@@ -29,6 +29,7 @@
 #include "features/zscript/compat/printf.h"
 #include "features/zscript/core/types.h"
 #include "features/zscript/vm/vmintern.h"
+#include "features/zscript/computation/fixedfield_compute.h"
 
 namespace zs {
 
@@ -42,6 +43,8 @@ PInt *TypeSInt16, *TypeUInt16;
 PInt *TypeSInt32, *TypeUInt32;
 PBool *TypeBool;
 PFloat *TypeFloat32, *TypeFloat64;
+PFixed *TypeFixed;
+PBAM *TypeBAM;
 PString *TypeString;
 PName *TypeName;
 PSound *TypeSound;
@@ -303,6 +306,9 @@ void PType::StaticInit()
 	TypeTable.AddType(TypeBool = new PBool, NAME_Bool);
 	TypeTable.AddType(TypeFloat32 = new PFloat(4), NAME_Float);
 	TypeTable.AddType(TypeFloat64 = new PFloat(8), NAME_Float);
+	// [rc4l] Only engine fields take these, through the field descriptions, so no script names them and the type table need not hold them.
+	TypeFixed = new PFixed;
+	TypeBAM = new PBAM;
 	TypeTable.AddType(TypeString = new PString, NAME_String);
 	TypeTable.AddType(TypeName = new PName, NAME_Name);
 	TypeTable.AddType(TypeSound = new PSound, NAME_Sound);
@@ -1056,6 +1062,69 @@ void PFloat::SetOps()
 	}
 	moveOp = OP_MOVEF;
 	RegType = REGT_FLOAT;
+}
+
+/* PConvertedFloat ********************************************************/
+
+//==========================================================================
+//
+// PConvertedFloat Constructor
+//
+// [rc4l] A float type for engine fields alone, loaded and stored by the given instructions.
+//
+//==========================================================================
+
+PConvertedFloat::PConvertedFloat(unsigned int size, int load, int store, const char *name)
+: PFloat(size)
+{
+	mDescriptiveName = name;
+	MemberOnly = true;
+	loadOp = load;
+	storeOp = store;
+}
+
+void PConvertedFloat::SetValue(void *addr, double val)
+{
+	FromDouble(addr, val);
+}
+
+double PConvertedFloat::GetValueFloat(void *addr) const
+{
+	return ToDouble(addr);
+}
+
+/* PFixed *****************************************************************/
+
+PFixed::PFixed()
+: PConvertedFloat(sizeof(int64_t), OP_LFX, OP_SFX, "Fixed")
+{
+}
+
+double PFixed::ToDouble(const void *addr) const
+{
+	return ComputeDoubleFromFixed(*(const int64_t *)addr);
+}
+
+void PFixed::FromDouble(void *addr, double val) const
+{
+	*(int64_t *)addr = ComputeFixedFromDouble(val);
+}
+
+/* PBAM *******************************************************************/
+
+PBAM::PBAM()
+: PConvertedFloat(sizeof(uint32_t), OP_LBAM, OP_SBAM, "BAM")
+{
+}
+
+double PBAM::ToDouble(const void *addr) const
+{
+	return ComputeDegreesFromBam(*(const uint32_t *)addr);
+}
+
+void PBAM::FromDouble(void *addr, double val) const
+{
+	*(uint32_t *)addr = ComputeBamFromDegrees(val);
 }
 
 /* PString ****************************************************************/

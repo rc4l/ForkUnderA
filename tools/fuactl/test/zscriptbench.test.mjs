@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { benchReadings, benchFaults, gateLines, BENCH_DIR } from "../scenarios/zscriptbench.mjs";
+import { benchReadings, benchFaults, gateLines, headlessBenchExe, headlessRun, medianRuns, BENCH_DIR } from "../scenarios/zscriptbench.mjs";
 
 test("a log's benchmark times become gate readings, prefixed and in milliseconds", () => {
   const { rows, done } = benchReadings("x\nzsbench loop 26.292\nzsbench calls 1.5\nzsbench done\n", "jit.");
@@ -24,8 +24,31 @@ test("the gate says where a first baseline went, or how the readings compare", (
 });
 
 test("the benchmark mod prints every benchmark it runs", () => {
-  const zs = fs.readFileSync(path.join(BENCH_DIR, "zscript.zs"), "utf8");
+  const zs = fs.readFileSync(path.join(BENCH_DIR, "zscript", "bench.zs"), "utf8");
   const reported = [...zs.matchAll(/Report\("(\w+)"/g)].map((m) => m[1]);
   assert.ok(reported.length >= 8);
   assert.ok(/zsbench done/.test(zs));
+});
+
+test("the headless binary is found where a build of tests/ leaves it, or not at all", () => {
+  const root = path.join("r");
+  assert.equal(headlessBenchExe(root, (p) => p === path.join(root, "build-tests", "zandrox_tests_zscript")), path.join(root, "build-tests", "zandrox_tests_zscript"));
+  assert.equal(headlessBenchExe(root, (p) => p.endsWith(".exe")), path.join(root, "build-tests", "Release", "zandrox_tests_zscript.exe"));
+  assert.equal(headlessBenchExe(root, () => false), null);
+});
+
+test("a headless run reads the binary's output and faults a failed exit", () => {
+  let seen;
+  const run = (exe, args, opts) => { seen = { exe, args, bench: opts.env.ZS_BENCH }; return { status: 0, stdout: "zsbench loop 2.5\nzsbench done\n" }; };
+  assert.deepEqual(headlessRun("t.exe", run), { rows: [{ name: "loop", unit: "ms", available: true, p50: 2.5, p99: 2.5 }], faults: [] });
+  assert.deepEqual(seen, { exe: "t.exe", args: ["--gtest_filter=Bench.*"], bench: "1" });
+  assert.deepEqual(headlessRun("t.exe", () => ({ status: 1, stdout: null })).faults, ["the headless benchmark exited 1", "the benchmarks never logged zsbench done"]);
+});
+
+test("runs combine as each benchmark's median and every run's faults", () => {
+  const runs = [[3, []], [1, ["slow"]], [2, []]];
+  let i = 0;
+  const { readings, faults } = medianRuns(3, () => { const [ms, f] = runs[i++]; return { rows: [{ name: "loop", unit: "ms", available: true, p50: ms, p99: ms }], faults: f }; });
+  assert.equal(readings[0].p50, 2);
+  assert.deepEqual(faults, ["slow"]);
 });

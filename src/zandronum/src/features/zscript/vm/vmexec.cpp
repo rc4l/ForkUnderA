@@ -29,11 +29,11 @@
 //#include "r_state.h"
 #include "features/zscript/vm/vmintern.h"
 #include "features/zscript/core/types.h"
+#include "features/zscript/computation/calltrace_compute.h"
+#include "features/zscript/computation/fixedfield_compute.h"
 
 namespace zs {
 
-extern cycle_t VMCycles[10];
-extern int VMCalls[10];
 
 // THe sprite ID to string cast is game specific so let's do it with a callback to remove the dependency and allow easier reuse.
 void (*VM_CastSpriteIDToString)(FString* a, unsigned int b) = [](FString* a, unsigned int b) { a->Format("%d", b); };
@@ -42,6 +42,7 @@ void (*VM_CastSpriteIDToString)(FString* a, unsigned int b) = [](FString* a, uns
 #if 0
 void ThrowVMException(VMException *x);
 #endif
+
 
 #define IMPLEMENT_VMEXEC
 
@@ -56,6 +57,16 @@ void ThrowVMException(VMException *x);
 #define OP(x)	case OP_##x
 #define NEXTOP	pc++; break
 #endif
+
+// [rc4l] Makes frame fr the one the loop runs, with its function's constants and registers.
+#define VM_ENTER_FRAME(fr) \
+	f = (fr); \
+	sfunc = static_cast<VMScriptFunction *>(f->Func); \
+	konstd = sfunc->KonstD; \
+	konstf = sfunc->KonstF; \
+	konsts = sfunc->KonstS; \
+	konsta = sfunc->KonstA; \
+	f->GetAllRegs(reg.d, reg.f, reg.s, reg.a, reg.param)
 
 #define luai_nummod(a,b)        ((a) - floor((a)/(b))*(b))
 
@@ -172,56 +183,6 @@ void VMSelectEngine(EVMEngine engine)
 		break;
 	}
 }
-
-//===========================================================================
-//
-// VMFillParams
-//
-// Takes parameters from the parameter stack and stores them in the callee's
-// registers.
-//
-//===========================================================================
-
-void VMFillParams(VMValue *params, VMFrame *callee, int numparam)
-{
-	unsigned int regd, regf, regs, rega;
-	VMScriptFunction *calleefunc = static_cast<VMScriptFunction *>(callee->Func);
-	const VMRegisters calleereg(callee);
-
-	assert(calleefunc != NULL && !(calleefunc->VarFlags & VARF_Native));
-	assert(numparam == calleefunc->NumArgs);
-	assert(REGT_INT == 0 && REGT_FLOAT == 1 && REGT_STRING == 2 && REGT_POINTER == 3);
-
-	regd = regf = regs = rega = 0;
-	const uint8_t *reginfo = calleefunc->RegTypes;
-	assert(reginfo != nullptr);
-	for (int i = 0; i < calleefunc->NumArgs; ++i, reginfo++)
-	{
-		// copy all parameters to the local registers.
-		VMValue &p = params[i];
-		if (*reginfo < REGT_STRING)
-		{
-			if (*reginfo == REGT_INT)
-			{
-				calleereg.d[regd++] = p.i;
-			}
-			else // p.Type == REGT_FLOAT
-			{
-				calleereg.f[regf++] = p.f;
-			}
-		}
-		else if (*reginfo == REGT_STRING)
-		{
-			calleereg.s[regs++] = p.s();
-		}
-		else
-		{
-			assert(*reginfo == REGT_POINTER);
-			calleereg.a[rega++] = p.a;
-		}
-	}
-}
-
 
 #ifndef NDEBUG
 bool AssertObject(void * ob)

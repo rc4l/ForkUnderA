@@ -1525,6 +1525,26 @@ void ZCCCompiler::CompileAllFields()
 
 //==========================================================================
 //
+// ConvertedFieldType
+//
+// [rc4l] The type an engine field takes for the one its script declares: the same when stored as declared, the converting type for a double or array of doubles stored in fixed point or BAM, and null when it should have been double.
+//
+//==========================================================================
+
+static PType *ConvertedFieldType(PType *declared, FieldConvert convert)
+{
+	if (convert == FieldConvert::None) return declared;
+	PType *to = convert == FieldConvert::Fixed ? static_cast<PType *>(TypeFixed) : TypeBAM;
+	if (declared == TypeFloat64) return to;
+	if (declared->isArray() && !declared->isStaticArray() && static_cast<PArray *>(declared)->ElementType == TypeFloat64)
+	{
+		return NewArray(to, static_cast<PArray *>(declared)->ElementCount);
+	}
+	return nullptr;
+}
+
+//==========================================================================
+//
 // ZCCCompiler :: CompileFields
 //
 // builds the internal structure of a single class or struct
@@ -1668,9 +1688,15 @@ bool ZCCCompiler::CompileFields(PContainerType *type, TArray<ZCC_VarDeclarator *
 					else
 					{
 						fd = FindField(type, FName(name->Name).GetChars());
+						PType *converted = fd == nullptr ? thisfieldtype : ConvertedFieldType(thisfieldtype, fd->Convert);
+						if (converted != nullptr) thisfieldtype = converted;
 						if (fd == nullptr)
 						{
 							Error(field, "The member variable '%s.%s' has not been exported from the executable.", type == nullptr? "" : type->TypeName.GetChars(), FName(name->Name).GetChars());
+						}
+						else if (converted == nullptr)
+						{
+							Error(field, "The member variable '%s.%s' is %s in the executable, so it must be declared double.", type == nullptr ? "" : type->TypeName.GetChars(), FName(name->Name).GetChars(), fd->Convert == FieldConvert::Fixed ? "fixed-point" : "a BAM angle");
 						}
 						// For native structs a size check cannot be done because they normally have no size. But for a native reference they are still fine.
 						else if (thisfieldtype->Size != ~0u && fd->FieldSize != ~0u && thisfieldtype->Size != fd->FieldSize && fd->BitValue == 0 &&

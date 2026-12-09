@@ -24,8 +24,13 @@ namespace zs_harness
 	// [rc4l] Adds the files as the next container and compiles the named root lumps among them in order, then builds; returns the errors.
 	int Compile(const Files &files, const std::vector<std::string> &roots);
 
+	// [rc4l] Adds the files to the library's container, where native declarations are allowed, and compiles the named roots; for tests of engine fields.
+	int CompileInLibrary(const Files &files, const std::vector<std::string> &roots);
+
 	// [rc4l] Parses one file after every container the harness holds without compiling it; false when the parser rejects it.
 	bool Parse(const std::string &text);
+	// [rc4l] Adds the files as the next container and parses the root lump among them without compiling, giving the symbol dump of what it declares; false when it does not parse.
+	bool DumpSymbols(const Files &files, const std::string &root, std::string &dump);
 
 	// [rc4l] Calls a static script function that takes nothing and returns nothing; false when there is no such function or the VM aborts, whose message goes to the output.
 	bool CallStatic(const char *cls, const char *func);

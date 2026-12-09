@@ -352,6 +352,7 @@ if(ZSCRIPT_TEST_SOURCES AND NOT CMAKE_CROSSCOMPILING)
     "${CMAKE_CURRENT_SOURCE_DIR}/shims/zscript/headless.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/shims/zscript/headless_services.cpp"
     "${ENGINE_SRC}/features/zscript/headless/harness.cpp"
+    "${ENGINE_SRC}/features/zscript/headless/symboldump.cpp"
     "${ENGINE_SRC}/dobject.cpp"
     "${ENGINE_SRC}/dobjgc.cpp"
     "${ENGINE_SRC}/dobjtype.cpp"
@@ -371,6 +372,8 @@ if(ZSCRIPT_TEST_SOURCES AND NOT CMAKE_CROSSCOMPILING)
     "${ENGINE_SRC}/features/zscript/computation/scriptcvar_compute.cpp"
     "${ENGINE_SRC}/features/zscript/computation/evalsource_compute.cpp"
     "${ENGINE_SRC}/features/zscript/computation/fuzzmutate_compute.cpp"
+    "${ENGINE_SRC}/features/zscript/computation/calltrace_compute.cpp"
+    "${ENGINE_SRC}/features/zscript/computation/symboldump_compute.cpp"
     "${ENGINE_SRC}/memarena.cpp"
     "${ENGINE_SRC}/features/dtoa-lock/dtoalock.cpp"
     "${ENGINE_SRC}/m_random.cpp" "${ENGINE_SRC}/sfmt/SFMT.cpp" "${ENGINE_SRC}/../zlib/crc32.c"
@@ -382,7 +385,7 @@ if(ZSCRIPT_TEST_SOURCES AND NOT CMAKE_CROSSCOMPILING)
     "${ZSCRIPT_GEN_DIR}" "${ENGINE_SRC}/math" "${ENGINE_SRC}/../zlib")
   target_link_libraries(zandrox_tests_zscript PRIVATE GTest::gtest_main gdtoa)
   # [rc4l] Where the harness reads FUA's script library and the trial mods.
-  target_compile_definitions(zandrox_tests_zscript PRIVATE ZS_LIBRARY_DIR="${ENGINE_SRC}/../wadsrc/static" ZS_TRIALS_DIR="${ENGINE_SRC}/features/zscript/trials")
+  target_compile_definitions(zandrox_tests_zscript PRIVATE ZS_LIBRARY_DIR="${ENGINE_SRC}/../wadsrc/static" ZS_TRIALS_DIR="${ENGINE_SRC}/features/zscript/trials" ZS_BENCH_DIR="${ENGINE_SRC}/features/zscript/bench")
   if(MSVC)
     target_compile_options(zandrox_tests_zscript PRIVATE /W3 /wd4996 /bigobj)
     target_compile_definitions(zandrox_tests_zscript PRIVATE _USE_MATH_DEFINES _CRT_SECURE_NO_WARNINGS)

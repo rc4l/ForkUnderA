@@ -20,7 +20,9 @@ import fnmatch
 import json
 import os
 import re
+import subprocess
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TRACKER = os.path.dirname(HERE)
@@ -230,15 +232,49 @@ def uzdoom_files(repo, sha):
     return {path: text for (_rev, path), text in blobs.items()}
 
 
-def extract(files):
+# [rc4l] Where a build of tests/ leaves the headless test binary that holds the ported compiler.
+SYMBOL_EXES = ("build-tests/Release/zandrox_tests_zscript.exe", "build-tests/zandrox_tests_zscript.exe",
+               "build-tests/zandrox_tests_zscript")
+SYMBOL_TEST = "SymbolDump.WritesTheTreeItIsPointedAt"
+
+
+def symbol_exe(root=ROOT, env=None):
+    """The headless test binary to dump symbols with: $ZS_SYMBOLS_EXE, or the one a build of tests/ left."""
+    env = os.environ if env is None else env
+    if env.get("ZS_SYMBOLS_EXE"):
+        return env["ZS_SYMBOLS_EXE"]
+    for rel in SYMBOL_EXES:
+        if os.path.isfile(os.path.join(root, rel)):
+            return os.path.join(root, rel)
+    sys.exit("zscript tracker: no headless test binary to dump UZDoom's symbols with; build tests/ into build-tests "
+             "(target zandrox_tests_zscript), or set ZS_SYMBOLS_EXE")
+
+
+def is_script(path):
+    return path == "wadsrc/static/zscript.txt" or (path.startswith("wadsrc/static/zscript/") and path.endswith(".zs"))
+
+
+def dump_symbols(files, exe=None, run=subprocess.run):
+    """UZDoom's files -> the ported compiler's symbol dump of its script library, written by the headless test binary."""
+    with tempfile.TemporaryDirectory() as tmp:
+        tree, out = os.path.join(tmp, "tree"), os.path.join(tmp, "dump.tsv")
+        for path in filter(is_script, files):
+            full = os.path.join(tree, path[len("wadsrc/static/"):])
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, "w", encoding="utf-8", newline="") as fh:
+                fh.write(files[path])
+        proc = run([exe or symbol_exe(), "--gtest_filter=" + SYMBOL_TEST], capture_output=True, text=True,
+                   env=dict(os.environ, ZS_SYMBOLS_ROOT=tree, ZS_SYMBOLS_OUT=out))
+        if proc.returncode != 0 or not os.path.isfile(out):
+            sys.exit("zscript tracker: the ported compiler could not dump UZDoom's symbols:\n" + (proc.stdout or "")[-3000:])
+        with open(out, encoding="utf-8") as fh:
+            return fh.read()
+
+
+def extract(files, dump=None):
     """UZDoom's files -> (language version, rows in include order, then the C++-only rows)."""
-    version, includes = S.include_list(files.get("wadsrc/static/zscript.txt", ""))
-    syms = []
-    for inc in includes:
-        path = "wadsrc/static/" + inc
-        if path in files:
-            syms += S.parse_zscript(path, files[path])
-    S.resolve(syms)
+    version, _includes = S.include_list(files.get("wadsrc/static/zscript.txt", ""))
+    syms = S.resolve(S.spell(S.read_dump((dump or dump_symbols)(files)), files))
     uz = dict(natives={}, fields={}, classes={}, flags={}, props={}, hooks=[], keywords=[], cpp_names={})
     for path in sorted(files):
         if not path.startswith("src/"):
@@ -298,8 +334,8 @@ def add_hints(rows, uz, fua):
     return rows
 
 
-def build(repo, sha, old_rows):
-    _version, rows, uz = extract(uzdoom_files(repo, sha))
+def build(repo, sha, old_rows, dump=None):
+    _version, rows, uz = extract(uzdoom_files(repo, sha), dump)
     add_hints(rows, uz, S.scan_fua(fua_files()))
     for r in rows:
         r.pop("_sym", None)

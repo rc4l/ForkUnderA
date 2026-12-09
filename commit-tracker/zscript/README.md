@@ -22,7 +22,7 @@ The viewer is `index.html` here, a ZScript view beside the commit tracker's ledg
 | `progress.json` | counts per status, kind and area, and how many verdicts went stale; CI holds it to the rows |
 | `config.json`   | the UZDoom commit the rows describe                                            |
 | `netfields.tsv` | the networking schema's engine half: how each engine field a script can write reaches clients today |
-| `surface.py`    | the extraction, pure functions over text, tested by `tools/zscript_tracker_test.py` |
+| `surface.py`    | the extraction: reading the compiler's symbol dump and scanning C++, tested by `tools/zscript_tracker_test.py` |
 | `zstracker.py`  | the commands; `commit-tracker/tracker.py zscript ...` and `fuactl tracker zscript ...` run it |
 
 ## Rows
@@ -31,7 +31,7 @@ Ids are `kind:Owner.Name`, with the case UZDoom declares:
 
 | kind     | read from                                                                        |
 |----------|----------------------------------------------------------------------------------|
-| `class` `struct` `mixin` `enum` `const` `field` `fn` `prop` `flag` | the `.zs` files `wadsrc/static/zscript.txt` includes |
+| `class` `struct` `mixin` `enum` `const` `field` `fn` `prop` `flag` | the ported compiler's symbol dump of the `.zs` files `wadsrc/static/zscript.txt` includes |
 | `flag` `prop` | also the actor flag and property tables in UZDoom's C++ (`thingdef_data.cpp`, `thingdef_properties.cpp`) |
 | `hook`   | each place UZDoom's C++ calls into script: `IFVIRTUAL*`, `IFOVERRIDENVIRTUALPTRNAME`, `IFVM` and `FindFunction` |
 | `kw`     | each keyword the scanner gates on the declared version (`sc_man_scanner.re`)     |
@@ -44,8 +44,8 @@ Columns: `id area scope version deprecated flags sig file native fua hash status
 - `fua` says where FUA already has the piece under the same name: a DECORATE `action`, a DECORATE `var`, a C++
   `member` of the same struct, a `class` or `struct`, a `decorate` actor, a `flag`, a `prop`, a DECORATE `const`, or
   for an enum how many of its values (`consts 3/5`). It is a hint for whoever binds the piece, not a verdict.
-- `hash` covers the declaration and its body, blind to spacing and comments; a hook's covers the C++ functions that
-  call it, not their lines.
+- `hash` covers the declaration's syntax tree and its body, blind to spacing, comments and letter case; a class's or
+  struct's covers its head, and a hook's the C++ functions that call it, not their lines.
 - `status`, `seen` and `note` are curated, and survive every regen and pull.
 
 ## Statuses
@@ -87,7 +87,10 @@ and changed, with the UZDoom commits that touched the file of each stale or remo
 file's last commits with their status in the commit tracker, so a change seen here can be ported there.
 
 `regen` extracts the pin again, after a change to the extraction or to FUA's tree, since the `fua` hints read our
-checkout. Both need the UZDoom clone the commit tracker uses (`../UZDoom`, or `$UZDOOM`).
+checkout. Both need the UZDoom clone the commit tracker uses (`../UZDoom`, or `$UZDOOM`), and the headless test
+binary that holds the ported compiler (`zandrox_tests_zscript`, from a build of `tests/` into `build-tests`, or
+`$ZS_SYMBOLS_EXE`): its `SymbolDump` test parses the revision's script library and writes one line per declaration,
+and the tracker reads each signature and the spelling of each name from the file at the line the dump gives.
 
 ## What CI checks
 
@@ -98,6 +101,5 @@ and audience.
 
 ## Later
 
-Phase 1 ports UZDoom's compiler, and its symbol table replaces `surface.py`'s parser as the source of rows. Phase 2
-adds FUA's binding registry, and statuses come from it: a row CI finds bound in the registry but not here, or here
-but not there, fails.
+Phase 2 adds FUA's binding registry, and statuses come from it: a row CI finds bound in the registry but not here,
+or here but not there, fails.

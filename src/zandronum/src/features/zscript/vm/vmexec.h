@@ -39,17 +39,19 @@ static int ExecScriptFunc(VMFrameStack *stack, VMReturn *ret, int numret)
 	//const VMOP *exception_frames[MAX_TRY_DEPTH];
 	//int try_depth = 0;
 	VMFrame *f = stack->TopFrame();
+	// [rc4l] The frame this call entered on; frames above it are script calls this loop made itself.
+	VMFrame *const entry = f;
+	int depth = 0;
 	VMScriptFunction *sfunc = static_cast<VMScriptFunction *>(f->Func);
 	const int *konstd = sfunc->KonstD;
 	const double *konstf = sfunc->KonstF;
 	const FString *konsts = sfunc->KonstS;
 	const FVoidObj *konsta = sfunc->KonstA;
-	f->PC = sfunc->Code;
-	const VMOP *&pc = f->PC;
+	const VMOP *pc = sfunc->Code;
 
 	assert(!(f->Func->VarFlags & VARF_Native) && "Only script functions should ever reach VMExec");
 
-	const VMRegisters reg(f);
+	VMRegisters reg(f);
 
 	void *ptr;
 	double fb, fc;
@@ -213,6 +215,26 @@ static int ExecScriptFunc(VMFrameStack *stack, VMReturn *ret, int numret)
 		ASSERTF(a); ASSERTA(B); ASSERTD(C);
 		GETADDR(PB,RC,X_READ_NIL);
 		reg.f[a] = *(double *)ptr;
+		NEXTOP;
+	OP(LFX):
+		ASSERTF(a); ASSERTA(B); ASSERTKD(C);
+		GETADDR(PB,KC,X_READ_NIL);
+		reg.f[a] = ComputeDoubleFromFixed(*(int64_t *)ptr);
+		NEXTOP;
+	OP(LFX_R):
+		ASSERTF(a); ASSERTA(B); ASSERTD(C);
+		GETADDR(PB,RC,X_READ_NIL);
+		reg.f[a] = ComputeDoubleFromFixed(*(int64_t *)ptr);
+		NEXTOP;
+	OP(LBAM):
+		ASSERTF(a); ASSERTA(B); ASSERTKD(C);
+		GETADDR(PB,KC,X_READ_NIL);
+		reg.f[a] = ComputeDegreesFromBam(*(uint32_t *)ptr);
+		NEXTOP;
+	OP(LBAM_R):
+		ASSERTF(a); ASSERTA(B); ASSERTD(C);
+		GETADDR(PB,RC,X_READ_NIL);
+		reg.f[a] = ComputeDegreesFromBam(*(uint32_t *)ptr);
 		NEXTOP;
 
 	OP(LS):
@@ -430,6 +452,26 @@ static int ExecScriptFunc(VMFrameStack *stack, VMReturn *ret, int numret)
 		ASSERTA(a); ASSERTF(B); ASSERTD(C);
 		GETADDR(PA,RC,X_WRITE_NIL);
 		*(double *)ptr = reg.f[B];
+		NEXTOP;
+	OP(SFX):
+		ASSERTA(a); ASSERTF(B); ASSERTKD(C);
+		GETADDR(PA,KC,X_WRITE_NIL);
+		*(int64_t *)ptr = ComputeFixedFromDouble(reg.f[B]);
+		NEXTOP;
+	OP(SFX_R):
+		ASSERTA(a); ASSERTF(B); ASSERTD(C);
+		GETADDR(PA,RC,X_WRITE_NIL);
+		*(int64_t *)ptr = ComputeFixedFromDouble(reg.f[B]);
+		NEXTOP;
+	OP(SBAM):
+		ASSERTA(a); ASSERTF(B); ASSERTKD(C);
+		GETADDR(PA,KC,X_WRITE_NIL);
+		*(uint32_t *)ptr = ComputeBamFromDegrees(reg.f[B]);
+		NEXTOP;
+	OP(SBAM_R):
+		ASSERTA(a); ASSERTF(B); ASSERTD(C);
+		GETADDR(PA,RC,X_WRITE_NIL);
+		*(uint32_t *)ptr = ComputeBamFromDegrees(reg.f[B]);
 		NEXTOP;
 	OP(SS):
 		ASSERTA(a); ASSERTS(B); ASSERTKD(C);
@@ -871,18 +913,30 @@ static int ExecScriptFunc(VMFrameStack *stack, VMReturn *ret, int numret)
 		assert(C <= MAX_RETURNS);
 		{
 			VMFunction *call = (VMFunction *)ptr;
+			b = B;
+			if (!(call->VarFlags & VARF_Native) && static_cast<VMScriptFunction *>(call)->ScriptCall == VMExec)
+			{
+				// [rc4l] A call to an interpreted function stays in this loop: the callee takes the next frame, and its RET resumes the caller here.
+				if (++depth > MaxNestedScriptCalls)
+				{
+					ThrowAbortException(X_OTHER, "script calls nested more than %d deep", MaxNestedScriptCalls);
+				}
+				f->PC = pc;
+				VMFrame *callee = stack->AllocFrame(static_cast<VMScriptFunction *>(call));
+				VMFillParams(reg.param + f->NumParam - b, callee, b);
+				VM_ENTER_FRAME(callee);
+				pc = sfunc->Code - 1;
+				NEXTOP;
+			}
 			VMReturn returns[MAX_RETURNS];
 			int numret1;
 
-			b = B;
 			FillReturns(reg, f, returns, pc+1, C);
 			if (call->VarFlags & VARF_Native)
 			{
 				try
 				{
-					VMCycles[0].Unclock();
 					numret1 = static_cast<VMNativeFunction *>(call)->NativeCall(VM_INVOKE(reg.param + f->NumParam - b, b, returns, C, call->RegTypes));
-					VMCycles[0].Clock();
 				}
 				catch (CVMAbortException &err)
 				{
@@ -902,35 +956,70 @@ static int ExecScriptFunc(VMFrameStack *stack, VMReturn *ret, int numret)
 			pc += C;			// Skip RESULTs
 		}
 		NEXTOP;
+	Do_RETURN:
+		// [rc4l] A script call this loop made returns: drop its frame and resume the caller after its CALL and RESULTs.
+		{
+			VMFrame *caller = f->ParentFrame;
+			stack->PopFrame();
+			depth--;
+			VM_ENTER_FRAME(caller);
+			pc = f->PC;
+			f->NumParam -= B;
+			pc += C;
+		}
+		NEXTOP;
 	OP(RET):
 		if (B == REGT_NIL)
 		{ // No return values
-			return 0;
+			if (f == entry) return 0;
+			goto Do_RETURN;
 		}
-		assert(ret != NULL || numret == 0);
 		{
 			int retnum = a & ~RET_FINAL;
-			if (retnum < numret)
+			if (f == entry)
 			{
-				SetReturn(reg, f, &ret[retnum], B, C);
+				assert(ret != NULL || numret == 0);
+				if (retnum < numret)
+				{
+					SetReturn(reg, f, &ret[retnum], B, C);
+				}
+				if (a & RET_FINAL)
+				{
+					return retnum < numret ? retnum + 1 : numret;
+				}
 			}
-			if (a & RET_FINAL)
+			else
 			{
-				return retnum < numret ? retnum + 1 : numret;
+				if (const VMOP *result = CallerResult(f, retnum))
+				{
+					MoveReturn(reg, sfunc, VMRegisters(f->ParentFrame), result->c, B, C);
+				}
+				if (a & RET_FINAL) goto Do_RETURN;
 			}
 		}
 		NEXTOP;
 	OP(RETI):
-		assert(ret != NULL || numret == 0);
 		{
 			int retnum = a & ~RET_FINAL;
-			if (retnum < numret)
+			if (f == entry)
 			{
-				ret[retnum].SetInt(BCs);
+				assert(ret != NULL || numret == 0);
+				if (retnum < numret)
+				{
+					ret[retnum].SetInt(BCs);
+				}
+				if (a & RET_FINAL)
+				{
+					return retnum < numret ? retnum + 1 : numret;
+				}
 			}
-			if (a & RET_FINAL)
+			else
 			{
-				return retnum < numret ? retnum + 1 : numret;
+				if (const VMOP *result = CallerResult(f, retnum))
+				{
+					VMRegisters(f->ParentFrame).d[result->c] = BCs;
+				}
+				if (a & RET_FINAL) goto Do_RETURN;
 			}
 		}
 		NEXTOP;
@@ -2012,9 +2101,93 @@ static int ExecScriptFunc(VMFrameStack *stack, VMReturn *ret, int numret)
 	catch (CVMAbortException &err)
 	{
 		err.MaybePrintMessage();
-		err.stacktrace.AppendFormat("Called from %s at %s, line %d\n", sfunc->PrintableName, sfunc->SourceFileName.GetChars(), sfunc->PCToLine(pc));
-		// PrintParameters(reg.param + f->NumParam - B, B);
+		// [rc4l] Each script call this loop made adds its line to the trace, innermost first, as nested loops did, with a long middle elided.
+		int total = 1;
+		for (VMFrame *frame = f; frame != entry; frame = frame->ParentFrame) total++;
+		int index = 0;
+		for (VMFrame *frame = f; ; frame = frame->ParentFrame, index++)
+		{
+			const TraceRow row = ComputeTraceRow(index, total);
+			if (row == TraceRow::Elided)
+			{
+				err.stacktrace.AppendFormat("... %d more script calls ...\n", ComputeTraceElided(total));
+			}
+			else if (row == TraceRow::Frame)
+			{
+				auto func = static_cast<VMScriptFunction *>(frame->Func);
+				const VMOP *at = frame == f ? pc : frame->PC;
+				err.stacktrace.AppendFormat("Called from %s at %s, line %d\n", func->PrintableName, func->SourceFileName.GetChars(), func->PCToLine(at));
+			}
+			if (frame == entry) break;
+		}
+		PopFramesAbove(stack, entry);
 		throw;
+	}
+	catch (...)
+	{
+		PopFramesAbove(stack, entry);
+		throw;
+	}
+}
+
+//===========================================================================
+//
+// CallerResult
+//
+// [rc4l] The RESULT after the caller's CALL that names where return retnum goes, or null when the caller takes fewer values.
+//
+//===========================================================================
+
+static ZS_FORCEINLINE const VMOP *CallerResult(VMFrame *callee, int retnum)
+{
+	const VMOP *site = callee->ParentFrame->PC;
+	return retnum < site->c ? site + 1 + retnum : nullptr;
+}
+
+//===========================================================================
+//
+// MoveReturn
+//
+// [rc4l] Moves a return value from a register or constant of the callee into register to of the caller, as SetReturn writes a VMReturn.
+//
+//===========================================================================
+
+static ZS_FORCEINLINE void MoveReturn(const VMRegisters &reg, const VMScriptFunction *func, const VMRegisters &caller, int to, VM_UBYTE regtype, int regnum)
+{
+	const bool konst = (regtype & REGT_KONST) != 0;
+	switch (regtype & REGT_TYPE)
+	{
+	case REGT_INT:
+		caller.d[to] = konst ? func->KonstD[regnum] : reg.d[regnum];
+		break;
+
+	case REGT_FLOAT:
+	{
+		const double *src = konst ? &func->KonstF[regnum] : &reg.f[regnum];
+		const int count = (regtype & REGT_MULTIREG4) ? 4 : (regtype & REGT_MULTIREG3) ? 3 : (regtype & REGT_MULTIREG2) ? 2 : 1;
+		for (int i = 0; i < count; i++)
+		{
+			caller.f[to + i] = src[i];
+		}
+		break;
+	}
+
+	case REGT_STRING:
+		caller.s[to] = konst ? func->KonstS[regnum] : reg.s[regnum];
+		break;
+
+	case REGT_POINTER:
+		caller.a[to] = konst ? func->KonstA[regnum].v : reg.a[regnum];
+		break;
+	}
+}
+
+// [rc4l] Drops the frames of the script calls an exception left on the stack.
+static void PopFramesAbove(VMFrameStack *stack, VMFrame *entry)
+{
+	while (stack->TopFrame() != entry)
+	{
+		stack->PopFrame();
 	}
 }
 
@@ -2309,7 +2482,6 @@ static void SetReturn(const VMRegisters &reg, VMFrame *frame, VMReturn *ret, VM_
 
 static int Exec(VMFunction *func, VMValue *params, int numparams, VMReturn *ret, int numret)
 {
-	VMCalls[0]++;
 	VMFrameStack *stack = &GlobalVMStack;
 	VMFrame *newf = stack->AllocFrame(static_cast<VMScriptFunction*>(func));
 	VMFillParams(params, newf, numparams);

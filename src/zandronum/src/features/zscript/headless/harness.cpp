@@ -11,6 +11,7 @@
 #include "dobject.h"
 #include "features/zscript/compat/filesystem.h"
 #include "features/zscript/frontend/zcc_parser.h"
+#include "features/zscript/headless/symboldump.h"
 #include "features/zscript/interface/eval.h"
 #include "features/zscript/interface/loader.h"
 #include "features/zscript/vm/vm.h"
@@ -48,6 +49,10 @@ namespace
 		{
 			const int container = int(containers.size());
 			containers.push_back(containerName);
+			return AddTo(container, files);
+		}
+		int AddTo(int container, const zs_harness::Files &files)
+		{
 			for (const auto &f : files) lumps.push_back({ container, f.first, f.second });
 			return container;
 		}
@@ -59,17 +64,24 @@ namespace
 		return lumps;
 	}
 
+	// [rc4l] The lump of that name in the container, or -1.
+	int RootLump(int container, const std::string &root)
+	{
+		int lump = -1;
+		const auto &all = Lumps().lumps;
+		for (int i = 0; i < int(all.size()); i++)
+		{
+			if (all[i].container == container && stricmp(all[i].name.c_str(), root.c_str()) == 0) lump = i;
+		}
+		return lump;
+	}
+
 	int CompileRoots(int container, const std::vector<std::string> &roots)
 	{
 		int errors = 0;
 		for (const auto &root : roots)
 		{
-			int lump = -1;
-			const auto &all = Lumps().lumps;
-			for (int i = 0; i < int(all.size()); i++)
-			{
-				if (all[i].container == container && stricmp(all[i].name.c_str(), root.c_str()) == 0) lump = i;
-			}
+			const int lump = RootLump(container, root);
 			if (lump < 0) return errors + 1;
 			errors += zs::CompileScriptLump(lump);
 			if (errors > 0)
@@ -130,6 +142,11 @@ int zs_harness::Compile(const Files &files, const std::vector<std::string> &root
 	return CompileRoots(container, roots);
 }
 
+int zs_harness::CompileInLibrary(const Files &files, const std::vector<std::string> &roots)
+{
+	return CompileRoots(Lumps().AddTo(0, files), roots);
+}
+
 bool zs_harness::Parse(const std::string &text)
 {
 	zs::EvalLumpSource lumps;
@@ -150,6 +167,25 @@ bool zs_harness::Parse(const std::string &text)
 	}
 	zs::SetLumpSource(&Lumps());
 	return parsed;
+}
+
+bool zs_harness::DumpSymbols(const Files &files, const std::string &root, std::string &dump)
+{
+	const int lump = RootLump(Lumps().Add("symbols" + std::to_string(Lumps().containers.size()), files), root);
+	if (lump < 0) return false;
+	zs::FScriptPosition::ResetErrorCounter();
+	try
+	{
+		zs::ZCCParseState state;
+		zs::ParseOneScript(lump, state);
+		dump = zs_symbols::Dump(state.TopNode);
+	}
+	catch (CDoomError &err)
+	{
+		Printf("%s\n", err.GetMessage());
+		return false;
+	}
+	return true;
 }
 
 bool zs_harness::CallStatic(const char *cls, const char *func)

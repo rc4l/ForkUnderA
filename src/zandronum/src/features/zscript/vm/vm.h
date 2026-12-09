@@ -887,6 +887,14 @@ bool AssertObject(void * ob);
 
 typedef int(*actionf_p)(VM_ARGS);
 
+// [rc4l] How an engine field stores the double a script declares it as, so the compiler gives it the type whose instructions convert it.
+enum class FieldConvert : uint8_t
+{
+	None,
+	Fixed,
+	BAM,
+};
+
 struct FieldDesc : FAutoSegEntry<FieldDesc>
 {
 	const char *ClassName;
@@ -894,9 +902,10 @@ struct FieldDesc : FAutoSegEntry<FieldDesc>
 	size_t FieldOffset;
 	unsigned FieldSize;
 	int BitValue;
+	FieldConvert Convert;
 
-	FieldDesc(const char * cn, const char * fn, size_t fo, unsigned fs, int bv)
-	: FAutoSegEntry(AutoSegs::ClassFields, this), ClassName(cn), FieldName(fn), FieldOffset(fo), FieldSize(fs), BitValue(bv) {}
+	FieldDesc(const char * cn, const char * fn, size_t fo, unsigned fs, int bv, FieldConvert convert = FieldConvert::None)
+	: FAutoSegEntry(AutoSegs::ClassFields, this), ClassName(cn), FieldName(fn), FieldOffset(fo), FieldSize(fs), BitValue(bv), Convert(convert) {}
 };
 
 namespace
@@ -990,6 +999,14 @@ struct AFuncDesc : FAutoSegEntry<AFuncDesc>
 
 #define DEFINE_FIELD_BIT(cls, name, scriptname, bitval) \
 		static const FieldDesc VMField_##cls##_##scriptname = { #cls, #scriptname, (unsigned)myoffsetof(cls, name), (unsigned)sizeof(cls::name), bitval }; \
+
+// [rc4l] An engine fixed_t field, or array of them, that a script declares double.
+#define DEFINE_FIELD_FIXED(cls, name, scriptname) \
+		static const FieldDesc VMField_##cls##_##scriptname = { #cls, #scriptname, (unsigned)myoffsetof(cls, name), (unsigned)sizeof(cls::name), 0, FieldConvert::Fixed };
+
+// [rc4l] An engine angle_t field, or array of them, that a script declares double, in degrees.
+#define DEFINE_FIELD_BAM(cls, name, scriptname) \
+		static const FieldDesc VMField_##cls##_##scriptname = { #cls, #scriptname, (unsigned)myoffsetof(cls, name), (unsigned)sizeof(cls::name), 0, FieldConvert::BAM };
 
 #define DEFINE_GLOBAL(name) \
 	static const FieldDesc VMGlobal_##name = { "", #name, (size_t)&name, (unsigned)sizeof(name), 0 }; \

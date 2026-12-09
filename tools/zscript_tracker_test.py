@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 rc4l
 #
-# [rc4l] Tests for the ZScript functionality tracker (commit-tracker/zscript): the ZScript declaration parser, the
-# scans of UZDoom's C++ and of FUA's tree, the hints, and the rows' merge, diff, progress, check and marking.
+# [rc4l] Tests for the ZScript functionality tracker (commit-tracker/zscript): reading the ported compiler's symbol
+# dump, the scans of UZDoom's C++ and of FUA's tree, the hints, and the rows' merge, diff, progress, check and marking.
 #
 # Stdlib only, no clone, no network:  python3 tools/zscript_tracker_test.py
 import os
@@ -47,8 +47,44 @@ const GLOBAL_C = 7;
 '''
 
 
+# [rc4l] What the headless test binary dumps of LIB as zscript/actors/doom/base.zs, its names as its name table spells them.
+DUMP = (
+    'class\t\tbase\tzscript/actors/doom/base.zs\t3\tnative\tplay\t4.10\t\tObject\tOldBase\t\ta7e8a5b49c\n'
+    'field\tbase\tHealth\tzscript/actors/doom/base.zs\t5\tnative\t\t\t\t\t\t\tbed16468ee\n'
+    'field\tbase\tArmor\tzscript/actors/doom/base.zs\t5\tnative\t\t\t\t\t\t\t942fee46d7\n'
+    'field\tbase\tItems\tzscript/actors/doom/base.zs\t6\tnative readonly\t\t\t\t\t\t\t479359320b\n'
+    'field\tbase\tAmmo\tzscript/actors/doom/base.zs\t7\tmeta\t\t\t\t\t\t\td90f4adbe0\n'
+    'field\tbase\tOldHealth\tzscript/actors/doom/base.zs\t8\tnative\t\t\t2.4\t\t\t\t1fd665ec45\n'
+    'const\tbase\tMAXHEALTH\tzscript/actors/doom/base.zs\t9\t\t\t\t\t\t\t\tdd8ca5e018\n'
+    'const\tbase\tTable\tzscript/actors/doom/base.zs\t10\t\t\t\t\t\t\t\t02db32d5aa\n'
+    'enum\tbase\tEMode\tzscript/actors/doom/base.zs\t11\t\t\t\t\t\t\tMODE_A,MODE_B,MODE_C\t13c07ca793\n'
+    'struct\tbase\tInner\tzscript/actors/doom/base.zs\t12\t\t\t\t\t\t\t\tf8b785ba10\n'
+    'field\tbase.Inner\tX\tzscript/actors/doom/base.zs\t12\t\t\t\t\t\t\t\t6fdfb2019a\n'
+    'prop\tbase\tHealth\tzscript/actors/doom/base.zs\t14\t\t\t\t\t\t\tHealth\tae9313cc99\n'
+    'flag\tbase\tShadow\tzscript/actors/doom/base.zs\t15\t\t\t\t\t\t\tFlags\t3201114ee1\n'
+    'fn\tbase\tA_Native\tzscript/actors/doom/base.zs\t18\tnative\t\t\t\t\t\t\t962947110a\n'
+    'fn\tbase\tPair\tzscript/actors/doom/base.zs\t19\tvirtual const\tui\t\t\t\t\t\t5f6c258db4\n'
+    'fn\tbase\tA_Act\tzscript/actors/doom/base.zs\t20\taction\t\t\t\t\t\t\ta985e4b265\n'
+    'fn\tbase\tFree\tzscript/actors/doom/base.zs\t21\t\tclearscope\t\t\t\t\t\taf65e34561\n'
+    'struct\t\tPlain\tzscript/actors/doom/base.zs\t23\t\t\t2.4\t\t\t\t\t5765a9bce1\n'
+    'field\tPlain\tY\tzscript/actors/doom/base.zs\t23\tnative\t\t\t\t\t\t\t281884971d\n'
+    'field\tbase\textra\tzscript/actors/doom/base.zs\t24\t\t\t\t\t\t\t\tb7d6c8f54f\n'
+    'fn\tbase\tMore\tzscript/actors/doom/base.zs\t24\t\t\t\t\t\t\t\t2241a2d72e\n'
+    'mixin\t\tMix\tzscript/actors/doom/base.zs\t25\t\t\t\t\t\t\t\t95555de94b\n'
+    'field\tMix\tmixed\tzscript/actors/doom/base.zs\t25\t\t\t\t\t\t\t\t309f500dc4\n'
+    'enum\t\tEGlobal\tzscript/actors/doom/base.zs\t26\t\t\t\t\t\t\tG_A,G_B\t50d75d5ebd\n'
+    'const\t\tGLOBAL_C\tzscript/actors/doom/base.zs\t27\t\t\t\t\t\t\t\tb60342de94\n'
+)
+LIB_PATH = "wadsrc/static/zscript/actors/doom/base.zs"
+
+
+def dump_for(path, extra=""):
+    """DUMP as if LIB were at another path, with extra dump lines after it."""
+    return DUMP.replace("zscript/actors/doom/base.zs", path[len("wadsrc/static/"):]) + extra
+
+
 def syms():
-    return S.resolve(S.parse_zscript("wadsrc/static/zscript/actors/doom/base.zs", LIB))
+    return S.resolve(S.spell(S.read_dump(DUMP), {LIB_PATH: LIB}))
 
 
 def by_id(ss):
@@ -61,13 +97,10 @@ class Tokens(unittest.TestCase):
         self.assertEqual([(t.kind, t.text, t.line) for t in toks],
                          [("id", "a", 1), ("id", "d", 3), ("str", '"e{"', 3), ("chr", "'f'", 3)])
 
-    def test_close_and_split(self):
+    def test_close(self):
         toks = S.tokenize("( a [ b ] { c } ) d")
         self.assertEqual(S.match_close(toks, 0), 8)
         self.assertEqual(S.match_close(S.tokenize("( a"), 0), 2)
-        parts = S.split_top(S.tokenize("Map<Name, int> a, b(c, d)"), ",", angles=True)
-        self.assertEqual([S.norm(p) for p in parts], ["Map < Name , int > a", "b ( c , d )"])
-        self.assertEqual(len(S.split_top(S.tokenize("Array<Class<Actor>> a, b"), ",", angles=True)), 2)
 
     def test_hash_ignores_spacing(self):
         a = S.short_hash(S.norm(S.tokenize("int  x ; // c")))
@@ -75,7 +108,7 @@ class Tokens(unittest.TestCase):
         self.assertEqual(len(a), 10)
 
 
-class Parse(unittest.TestCase):
+class Dump(unittest.TestCase):
     def setUp(self):
         self.s = by_id(syms())
 
@@ -118,20 +151,42 @@ class Parse(unittest.TestCase):
         self.assertEqual(self.s["enum:Base.EMode"]["values"], ["MODE_A", "MODE_B", "MODE_C"])
         self.assertEqual(self.s["enum:EGlobal"]["sig"], "enum EGlobal : uint8 { 2 values }")
 
-    def test_body_change_moves_the_hash(self):
-        changed = by_id(S.parse_zscript("x.zs", LIB.replace("return 1, 2;", "return 2, 1;")))
-        self.assertNotEqual(changed["fn:Base.Pair"]["hash"], self.s["fn:Base.Pair"]["hash"])
-        self.assertEqual(changed["fn:Base.Free"]["hash"], self.s["fn:Base.Free"]["hash"])
+    def test_names_and_owners_are_spelled_as_the_text_spells_them(self):
+        raw = by_id(S.read_dump(DUMP))
+        self.assertIn("field:base.Inner.X", raw)
+        self.assertEqual(raw["class:base"]["file"], LIB_PATH)
+        self.assertEqual(self.s["struct:Base.Inner"]["owner"], "")
+        self.assertEqual(self.s["field:Base.Inner.x"]["sig"], "int x")
+        self.assertEqual(self.s["class:Base"]["sig"], 'class Base : Object native play version ( "4.10" ) replaces OldBase')
+        self.assertEqual(self.s["const:Base.Table"]["sig"], "static const int Table [ ] = { 1 , 2 , 3 }")
 
-    def test_odd_input_does_not_hang(self):
-        self.assertEqual([s["name"] for s in S.parse_zscript("x.zs", "class A { int f( ")], ["A", "f"])
-        self.assertEqual([s["name"] for s in S.parse_zscript("x.zs", "stray class A { native; odd { } int x }")],
-                         ["A", "x"])
-        self.assertEqual([s["name"] for s in S.parse_zscript("x.zs", "class A { int x")], ["A"])
-        self.assertEqual([s["name"] for s in S.parse_zscript("x.zs", "const C = 1")], ["C"])
-        self.assertEqual(S.read_modifiers(S.tokenize("deprecated native int x"))[3], "yes")
-        self.assertEqual([s["name"] for s in S.parse_zscript("x.zs", 'version "4.1" ; enum E; class B : A;')], ["B"])
-        self.assertEqual([s["kind"] for s in S.parse_zscript("x.zs", "class C { mixin M; States { } }")], ["class"])
+    def test_a_declaration_the_text_does_not_hold_keeps_the_dump_spelling(self):
+        ss = S.spell(S.read_dump("fn\tthing\tgone\tzscript/a.zs\t2\t\t\t\t\t\t\t\t0123456789\n\n"),
+                     {"wadsrc/static/zscript/a.zs": "class Thing\n{ void Other() {} }"})
+        self.assertEqual([(x["owner"], x["name"], x["sig"]) for x in ss], [("thing", "gone", "")])
+        self.assertEqual(S.read_dump(""), [])
+
+    def test_a_head_is_found_by_where_its_kind_puts_the_name(self):
+        toks = S.tokenize("native readonly name Name; native Sector sector, other[2];\nvoid Name(); const Name = 1;")
+        self.assertEqual(S.norm(S.head_at(toks, 1, "field", "name")[0]), "native readonly name Name")
+        self.assertEqual(S.head_at(toks, 1, "field", "name")[1].text, "Name")
+        self.assertEqual(S.head_at(toks, 1, "field", "OTHER")[1].text, "other")
+        self.assertEqual(S.head_at(toks, 2, "fn", "name")[1].text, "Name")
+        self.assertEqual(S.norm(S.head_at(toks, 2, "const", "name")[0]), "const Name = 1")
+        self.assertIsNone(S.head_at(toks, 2, "class", "name"))
+        self.assertIsNone(S.head_at(toks, 9, "fn", "name"))
+        toks = S.tokenize("static const int[] T = { 1 }; class C : A.B replaces D {")
+        self.assertEqual(S.norm(S.head_at(toks, 1, "const", "t")[0]), "static const int [ ] T = { 1 }")
+        head = S.head_at(toks, 1, "class", "c")[0]
+        self.assertEqual((S.dotted_after(head, ":"), S.dotted_after(head, "replaces"), S.dotted_after(head, "x")),
+                         ("A.B", "D", ""))
+
+    def test_the_fixture_is_what_the_binary_dumps(self):
+        exe = next((os.path.join(ROOT, rel) for rel in Z.SYMBOL_EXES if os.path.isfile(os.path.join(ROOT, rel))), None)
+        if exe is None:
+            self.skipTest("no headless test binary built")
+        files = {"wadsrc/static/zscript.txt": 'version "4.15.1"\n#include "zscript/actors/doom/base.zs"\n', LIB_PATH: LIB}
+        self.assertEqual(Z.dump_symbols(files, exe), DUMP)
 
     def test_include_list(self):
         self.assertEqual(S.include_list('version "4.15.1"\n#include "zscript/a.zs"\n // #x\n#include "zscript/b.zs"'),
@@ -404,7 +459,8 @@ class Rows(unittest.TestCase):
         files = {"wadsrc/static/zscript.txt": 'version "4.15.1"\n#include "zscript/actors/base.zs"\n',
                  "wadsrc/static/zscript/actors/base.zs": LIB + "class Map_I32 native { native void Copy(); }",
                  "src/a.cpp": CPP, "src/s.re": "'ui' { RET(ParseVersion >= MakeVersion(2, 4)? TK_UI : TK_Identifier); }"}
-        version, rows, uz = Z.extract(files)
+        dump = lambda f: dump_for("wadsrc/static/zscript/actors/base.zs", MAP_I32)  # noqa: E731
+        version, rows, uz = Z.extract(files, dump)
         ids = {r["id"]: r for r in rows}
         self.assertEqual(version, "4.15.1")
         self.assertEqual(ids["fn:Map_I32.Copy"]["native"], "src/a.cpp:6")
@@ -415,9 +471,54 @@ class Rows(unittest.TestCase):
         self.assertEqual(ids["kw:ui"]["version"], "2.4.0")
         self.assertEqual(uz["cpp_names"]["actor"], "AActor")
         moved = dict(files, **{"src/a.cpp": "\n\n" + CPP})
-        hook = {r["id"]: r for r in Z.extract(moved)[1]}["hook:Thinker.Tick"]
+        hook = {r["id"]: r for r in Z.extract(moved, dump)[1]}["hook:Thinker.Tick"]
         self.assertEqual(hook["hash"], ids["hook:Thinker.Tick"]["hash"])
         self.assertNotEqual(hook["file"], ids["hook:Thinker.Tick"]["file"])
+
+
+MAP_I32 = ("class\t\tmap_i32\tzscript/actors/base.zs\t28\tnative\t\t\t\t\t\t\t1111111111\n"
+           "fn\tmap_i32\tcopy\tzscript/actors/base.zs\t28\tnative\t\t\t\t\t\t\t2222222222\n")
+
+
+class SymbolDump(unittest.TestCase):
+    """Running the headless test binary: where it is, what it is given, and what a failed run does."""
+
+    def test_the_binary_is_named_or_found(self):
+        import tempfile
+        self.assertEqual(Z.symbol_exe("nowhere", {"ZS_SYMBOLS_EXE": "x.exe"}), "x.exe")
+        with tempfile.TemporaryDirectory() as root:
+            write(root, Z.SYMBOL_EXES[1], "")
+            self.assertEqual(Z.symbol_exe(root, {}), os.path.join(root, Z.SYMBOL_EXES[1]))
+        with self.assertRaises(SystemExit):
+            Z.symbol_exe("nowhere", {})
+
+    def test_the_binary_gets_the_script_files_and_its_dump_is_read(self):
+        seen = {}
+
+        def run(argv, env=None, **_kw):
+            tree = env["ZS_SYMBOLS_ROOT"]
+            seen.update(argv=argv, files=sorted(os.path.relpath(os.path.join(d, n), tree).replace(os.sep, "/")
+                                               for d, _s, ns in os.walk(tree) for n in ns))
+            with open(env["ZS_SYMBOLS_OUT"], "w", encoding="utf-8") as fh:
+                fh.write("dump")
+            return mock_proc(0)
+
+        files = {"wadsrc/static/zscript.txt": "x", "wadsrc/static/zscript/a/b.zs": "y", "wadsrc/static/x.txt": "z",
+                 "src/a.cpp": "w", "wadsrc/static/zscript/c.txt": "v"}
+        self.assertEqual(Z.dump_symbols(files, "t.exe", run), "dump")
+        self.assertEqual(seen, {"argv": ["t.exe", "--gtest_filter=" + Z.SYMBOL_TEST], "files": ["zscript.txt", "zscript/a/b.zs"]})
+
+    def test_a_failed_dump_exits(self):
+        with self.assertRaises(SystemExit):
+            Z.dump_symbols({}, "t.exe", lambda argv, **kw: mock_proc(1, "error: no"))
+        with self.assertRaises(SystemExit):
+            Z.dump_symbols({}, "t.exe", lambda argv, **kw: mock_proc(0))
+
+
+def mock_proc(code, out=""):
+    class Proc:
+        returncode, stdout = code, out
+    return Proc()
 
 
 def git(path, *args):
@@ -439,6 +540,17 @@ class Commands(unittest.TestCase):
 
     V1 = "class Thing native {\n  native void Keep();\n  void Change() { a = 1; }\n  void Gone() { }\n}\n"
     V2 = "class Thing native {\n  native void Keep();\n  void Change() { a = 2; }\n  void Added() { }\n}\n"
+
+    DUMPS = {
+        V1: ("class\t\tthing\tzscript/thing.zs\t1\tnative\t\t\t\t\t\t\t1000000000\n"
+             "fn\tthing\tkeep\tzscript/thing.zs\t2\tnative\t\t\t\t\t\t\t2000000000\n"
+             "fn\tthing\tchange\tzscript/thing.zs\t3\t\t\t\t\t\t\t\t3000000000\n"
+             "fn\tthing\tgone\tzscript/thing.zs\t4\t\t\t\t\t\t\t\t4000000000\n"),
+        V2: ("class\t\tthing\tzscript/thing.zs\t1\tnative\t\t\t\t\t\t\t1000000000\n"
+             "fn\tthing\tkeep\tzscript/thing.zs\t2\tnative\t\t\t\t\t\t\t2000000000\n"
+             "fn\tthing\tchange\tzscript/thing.zs\t3\t\t\t\t\t\t\t\t3000000001\n"
+             "fn\tthing\tadded\tzscript/thing.zs\t4\t\t\t\t\t\t\t\t5000000000\n"),
+    }
 
     def setUp(self):
         import tempfile
@@ -471,7 +583,9 @@ class Commands(unittest.TestCase):
                         mock.patch.object(Z, "fua_files", lambda root=None: {}),
                         mock.patch.object(Z, "commit_history",
                                           lambda path, folder=None, limit=6: HISTORY(path, here, limit)),
-                        mock.patch.object(Z, "NETFIELDS", os.path.join(here, "netfields.tsv"))]
+                        mock.patch.object(Z, "NETFIELDS", os.path.join(here, "netfields.tsv")),
+                        mock.patch.object(Z, "dump_symbols",
+                                          lambda files: self.DUMPS[files["wadsrc/static/zscript/thing.zs"]])]
         for p in self.patches:
             p.start()
 

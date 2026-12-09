@@ -700,6 +700,8 @@ struct ZCC_MixinStmt : ZCC_Statement
 };
 
 FString ZCC_PrintAST(const ZCC_TreeNode *root);
+// [rc4l] One node without its siblings, as ZCC_PrintAST prints it.
+FString ZCC_PrintNode(const ZCC_TreeNode *node);
 
 
 struct ZCC_AST

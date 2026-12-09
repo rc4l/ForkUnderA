@@ -3,14 +3,17 @@ surface.py -- UZDoom's ZScript surface, and what FUA already has of each piece.
 
 Pure functions over text, so tools/zscript_tracker_test.py covers them without a clone:
 
-  parse_zscript(path, text)        classes, structs, enums, constants, fields, functions, properties, flags of one .zs file
+  read_dump(text)                  the ported compiler's symbol dump: classes, structs, enums, constants, fields, functions,
+                                   properties and flags, with their qualifiers and hashes
+  spell(syms, files)               each declaration's signature and spelling, read from its file at the line the dump gives
   resolve(syms)                    each member's effective scope and version from its class
   scan_natives / scan_fields / scan_classes / scan_cpp_flags / scan_cpp_props / scan_hooks / scan_keywords
                                    UZDoom's C++: where each native lives, where C++ calls into script, gated keywords
   scan_fua(files)                  FUA's tree: action functions, DECORATE variables, flags, properties, constants, actors, C++ classes
   fua_hint(row, uz, fua)           the one line saying where FUA already has a row's piece, or ""
 
-zstracker.py feeds these the files of a UZDoom revision and of our checkout.
+zstracker.py feeds these the files of a UZDoom revision and of our checkout, and the dump the headless test binary
+(tests/'s zandrox_tests_zscript) writes of the revision's script files.
 """
 import hashlib
 import re
@@ -75,256 +78,123 @@ def match_close(toks, i):
     return j - 1 if not stack else len(toks)
 
 
-def split_top(toks, sep=",", angles=False):
-    """Split tokens on `sep` outside brackets (and outside <...> when `angles`), as type lists need."""
-    parts, cur, depth, angle = [], [], 0, 0
-    for t in toks:
-        s = t.text if t.kind == "op" else ""
-        if s in ("(", "[", "{"):
-            depth += 1
-        elif s in (")", "]", "}"):
-            depth -= 1
-        elif angles and s == "<":
-            angle += 1
-        elif angles and s in (">", ">>", ">>>"):
-            angle = max(0, angle - len(s))
-        if s == sep and depth == 0 and angle == 0:
-            parts.append(cur)
-            cur = []
-        else:
-            cur.append(t)
-    parts.append(cur)
-    return parts
-
-
 # ---------------------------------------------------------------------------------------------
 # Declarations
 
-# [rc4l] Words that qualify a declaration rather than name its type; the ones in ARG_MODIFIERS take a bracketed argument.
-MODIFIERS = {"native", "static", "virtual", "override", "final", "action", "private", "protected", "clearscope",
-             "play", "ui", "virtualscope", "vararg", "deprecated", "version", "readonly", "internal", "transient",
-             "meta", "abstract", "sealed", "unsafe", "norollback", "latent"}
-ARG_MODIFIERS = {"action", "deprecated", "version", "sealed", "unsafe"}
-SCOPES = ("play", "ui", "clearscope", "virtualscope")
 # [rc4l] Flags the row's `flags` column keeps; scope, version and deprecation have columns of their own.
 FLAG_WORDS = ("native", "static", "virtual", "override", "final", "action", "private", "protected", "vararg",
               "readonly", "internal", "transient", "meta", "abstract", "sealed", "unsafe", "norollback", "const")
+
+# [rc4l] The dump's columns, as features/zscript/headless/symboldump.h writes them.
+DUMP_COLUMNS = ("kind", "owner", "name", "file", "line", "flags", "scope", "version", "deprecated", "parent", "replaces",
+                "parts", "hash")
+AGGREGATES = ("class", "struct", "mixin")
 
 
 def lower(t):
     return t.text.lower() if t.kind == "id" else t.text
 
 
-def str_arg(toks):
-    """The first string literal inside a modifier's brackets, unquoted."""
-    for t in toks:
-        if t.kind == "str":
-            return t.text.strip('"')
+def read_dump(text, prefix="wadsrc/static/"):
+    """The ported compiler's symbol dump -> its declarations, named as the compiler's name table spells them."""
+    syms = []
+    for line in text.splitlines():
+        if not line:
+            continue
+        s = dict(zip(DUMP_COLUMNS, line.split("\t")))
+        parts = s.pop("parts")
+        parts = parts.split(",") if parts else []
+        s.update(file=prefix + s["file"], line=int(s["line"]), flags=set(s["flags"].split()), sig="")
+        if s["kind"] == "enum":
+            s["values"] = parts
+        elif s["kind"] in ("prop", "flag"):
+            s["fields"] = parts
+        syms.append(s)
+    return syms
+
+
+# [rc4l] The words just before a declaration's name that say it is one of its kind.
+NAME_AFTER = {"class": ("class",), "struct": ("struct",), "mixin": ("class",), "enum": ("enum",),
+              "prop": ("property",), "flag": ("flagdef", "internal")}
+
+
+def names_it(kind, toks, k):
+    """Whether toks[k], already the declaration's name, sits where a declaration of that kind puts its name."""
+    before = lower(toks[k - 1]) if k > 0 else ""
+    after = toks[k + 1].text if k + 1 < len(toks) else ""
+    if kind in NAME_AFTER:
+        return before in NAME_AFTER[kind]
+    if kind == "fn":
+        return after == "("
+    if kind == "const":
+        return before in ("const", "]") or after == "["
+    # [rc4l] A field's name ends the head or comes before a comma, its array size or an initialiser, never its type.
+    return after in ("", ",", "[", "=")
+
+
+def dotted_after(head, word):
+    """The dotted name after the first `word` token of a head, as a class head names its parent or what it replaces."""
+    for k, t in enumerate(head):
+        if lower(t) == word:
+            names, k = [], k + 1
+            while k < len(head) and head[k].kind == "id":
+                names.append(head[k].text)
+                k += 2 if k + 1 < len(head) and head[k + 1].text == "." else len(head)
+            return ".".join(names)
     return ""
 
 
-def read_modifiers(toks):
-    """(flags, scope, version, deprecated, rest): a declaration head's qualifiers, and the tokens that are not."""
-    flags, scope, version, deprecated, rest = set(), "", "", "", []
-    i = 0
+def head_end(toks, i, kind):
+    """Where the head starting at toks[i] ends: its ; or, past a constant's braces, the { that opens a body."""
+    stops = (";",) if kind in ("const", "field", "prop", "flag") else (";", "{")
     while i < len(toks):
         t = toks[i]
-        w = lower(t)
-        if t.kind == "id" and w in MODIFIERS:
-            arg = []
-            if w in ARG_MODIFIERS and i + 1 < len(toks) and toks[i + 1].text == "(":
-                end = match_close(toks, i + 1)
-                arg = toks[i + 2:end]
-                i = end
-            if w in SCOPES:
-                scope = w
-            elif w == "version":
-                version = str_arg(arg)
-            elif w == "deprecated":
-                deprecated = str_arg(arg) or "yes"
-            else:
-                flags.add(w)
-        else:
-            rest.append(t)
+        if t.kind == "op" and t.text in stops:
+            return i
+        if t.kind == "op" and t.text in ("(", "[", "{"):
+            i = match_close(toks, i)
         i += 1
-    return flags, scope, version, deprecated, rest
+    return i
 
 
-def sym(kind, owner, name, toks, path, line, sig=None, **extra):
-    s = dict(kind=kind, owner=owner, name=name, file=path, line=line, sig=sig if sig is not None else norm(toks),
-             hash=short_hash(norm(toks)), flags=set(), scope="", version="", deprecated="")
-    s.update(extra)
-    return s
+def head_at(toks, line, kind, name):
+    """(head tokens, name token) of the declaration of that kind and name starting on a line, or None."""
+    starts = [i for i, t in enumerate(toks) if t.line == line and (i == 0 or toks[i - 1].line != line
+                                                                     or toks[i - 1].text in (";", "{", "}"))]
+    want = name.lower()
+    for i in starts:
+        head = toks[i:head_end(toks, i, kind)]
+        for k, t in enumerate(head):
+            if t.kind == "id" and t.text.lower() == want and names_it(kind, head, k):
+                return head, t
+    return None
 
 
-class Parser:
-    """Walks one file's tokens, keeping each declaration and skipping bodies, Default blocks and States."""
-
-    def __init__(self, path, toks):
-        self.path, self.toks, self.syms = path, toks, []
-
-    def until(self, i, *stops):
-        """Index of the first token from i that is one of `stops`, at bracket depth 0."""
-        while i < len(self.toks):
-            s = self.toks[i].text
-            if self.toks[i].kind == "op" and s in stops:
-                return i
-            if self.toks[i].kind == "op" and s in ("(", "[", "{"):
-                i = match_close(self.toks, i)
-            i += 1
-        return len(self.toks)
-
-    def top(self):
-        i = 0
-        while i < len(self.toks):
-            i = self.decl(i, "", top=True)
-        return self.syms
-
-    def decl(self, i, owner, top=False):
-        """Read one declaration at i (top level or inside `owner`), returning where the next one starts."""
-        t, toks = self.toks[i], self.toks
-        w = lower(t)
-        if t.kind == "op":
-            return i + 1
-        nxt = toks[i + 1] if i + 1 < len(toks) else None
-        if w in ("class", "struct") and nxt is not None and nxt.kind == "id":
-            return self.aggregate(i, owner, w)
-        if w in ("extend", "mixin") and nxt is not None and lower(nxt) in ("class", "struct") and i + 2 < len(toks):
-            return self.aggregate(i + 1, owner, "mixin" if w == "mixin" else None)
-        if w == "enum":
-            return self.enum(i, owner)
-        if w == "const":
-            end = self.until(i, ";")
-            name = toks[i + 1].text if nxt is not None and nxt.kind == "id" else ""
-            self.syms.append(sym("const", owner, name, toks[i:end], self.path, t.line))
-            return end + 1
-        if w == "static" and nxt is not None and lower(nxt) == "const":
-            end = self.until(i, ";")
-            body = toks[i:end]
-            names = [b.text for k, b in enumerate(body[:-1]) if b.kind == "id" and body[k + 1].text == "["]
-            self.syms.append(sym("const", owner, names[0] if names else "", body, self.path, t.line))
-            return end + 1
-        if w == "version" and top:
-            return i + 2
-        if top:
-            return i + 1
-        if w in ("default",) and nxt is not None and nxt.text == "{":
-            return match_close(toks, i + 1) + 1
-        if w == "states":
-            j = i + 1
-            if j < len(toks) and toks[j].text == "(":
-                j = match_close(toks, j) + 1
-            return match_close(toks, j) + 1 if j < len(toks) and toks[j].text == "{" else j
-        if w in ("property", "flagdef"):
-            end = self.until(i, ";")
-            if w == "property" and nxt is not None and lower(nxt) == "prefix":
-                return end + 1
-            kind = "prop" if w == "property" else "flag"
-            fields = [b.text for b in toks[i + 3:end] if b.kind == "id"]
-            self.syms.append(sym(kind, owner, nxt.text if nxt is not None else "", toks[i:end], self.path, t.line,
-                                 fields=fields))
-            return end + 1
-        if w == "mixin":
-            return self.until(i, ";") + 1
-        return self.member(i, owner)
-
-    def aggregate(self, i, owner, kind):
-        """class/struct NAME ... { body } -- or extend/mixin forms, where `kind` is None/'mixin'."""
-        toks = self.toks
-        word = lower(toks[i])
-        name_tok = toks[i + 1]
-        name = name_tok.text if not owner else owner + "." + name_tok.text
-        brace = self.until(i, "{", ";")
-        head = toks[i:brace]
-        if kind is not None:
-            flags, scope, version, deprecated, rest = read_modifiers(head[2:])
-            parent, replaces = "", ""
-            for k, r in enumerate(rest):
-                if r.text == ":" and k + 1 < len(rest):
-                    parent = rest[k + 1].text
-                if lower(r) == "replaces" and k + 1 < len(rest):
-                    replaces = rest[k + 1].text
-            s = sym(kind if kind == "mixin" else word, "", name, head, self.path, toks[i].line,
-                    parent=parent, replaces=replaces)
-            s.update(flags=flags, scope=scope, version=version, deprecated=deprecated)
-            self.syms.append(s)
-        if brace >= len(toks) or toks[brace].text == ";":
-            return brace + 1
-        close = match_close(toks, brace)
-        j = brace + 1
-        while j < close:
-            j = self.decl(j, name)
-        return close + 1
-
-    def enum(self, i, owner):
-        toks = self.toks
-        brace = self.until(i, "{", ";")
-        if brace >= len(toks) or toks[brace].text == ";":
-            return brace + 1
-        close = match_close(toks, brace)
-        name = toks[i + 1].text if toks[i + 1].kind == "id" else ""
-        values = [p[0].text for p in split_top(toks[brace + 1:close]) if p and p[0].kind == "id"]
-        sig = norm(toks[i:brace]) + " { %d values }" % len(values)
-        self.syms.append(sym("enum", owner, name, toks[i:close + 1], self.path, toks[i].line, sig=sig, values=values))
-        return close + 1
-
-    def member(self, i, owner):
-        """A field list or a function: whichever comes first, a name followed by ( or a ; at depth 0."""
-        toks = self.toks
-        j = i
-        while j < len(toks):
-            t = toks[j]
-            if t.kind == "op" and t.text in (";", "}"):
-                return self.fields(i, j, owner)
-            if t.kind == "op" and t.text == "{":
-                return match_close(toks, j) + 1
-            if t.kind == "op" and t.text in ("(", "["):
-                j = match_close(toks, j) + 1
-                continue
-            if t.kind == "id" and j + 1 < len(toks) and toks[j + 1].text == "(":
-                if lower(t) in ARG_MODIFIERS:
-                    j = match_close(toks, j + 1) + 1
-                    continue
-                return self.function(i, j, owner)
-            j += 1
-        return j
-
-    def fields(self, i, end, owner):
-        head = self.toks[i:end]
-        flags, scope, version, deprecated, rest = read_modifiers(head)
-        for part in split_top(rest, ",", angles=True):
-            cut = next((n for n, t in enumerate(part) if t.text == "["), len(part))
-            names = [t for t in part[:cut] if t.kind == "id"]
-            if not names:
-                continue
-            s = sym("field", owner, names[-1].text, head, self.path, names[-1].line)
-            s["hash"] = short_hash(norm(head) + "|" + names[-1].text)
-            s.update(flags=flags, scope=scope, version=version, deprecated=deprecated)
-            self.syms.append(s)
-        return end + 1
-
-    def function(self, i, name_at, owner):
-        toks = self.toks
-        close = match_close(toks, name_at + 1)
-        j = close + 1
-        while j < len(toks) and not (toks[j].kind == "op" and toks[j].text in (";", "{", "}")):
-            j += 1
-        head = toks[i:j]
-        flags, scope, version, deprecated, _ = read_modifiers(toks[i:name_at])
-        if any(lower(t) == "const" for t in toks[close + 1:j]):
-            flags.add("const")
-        end = j
-        if j < len(toks) and toks[j].text == "{":
-            end = match_close(toks, j)
-        s = sym("fn", owner, toks[name_at].text, toks[i:end + 1], self.path, toks[name_at].line, sig=norm(head))
-        s.update(flags=flags, scope=scope, version=version, deprecated=deprecated)
-        self.syms.append(s)
-        return end + 1
-
-
-def parse_zscript(path, text):
-    """One .zs file -> its declarations, each a dict with kind, owner, name, file, line, sig, hash and qualifiers."""
-    return Parser(path, tokenize(text)).top()
+def spell(syms, files):
+    """Give each declaration its signature and its name and owner as its file spells them, which the dump cannot."""
+    toks_of = {}
+    for s in syms:
+        if s["file"] not in toks_of:
+            toks_of[s["file"]] = tokenize(files.get(s["file"], ""))
+        found = head_at(toks_of[s["file"]], s["line"], s["kind"], s["name"])
+        if found is None:
+            continue
+        head, name = found
+        s["name"] = name.text
+        if s["kind"] == "class":
+            s["parent"], s["replaces"] = dotted_after(head, ":"), dotted_after(head, "replaces")
+        s["sig"] = norm(head) + (" { %d values }" % len(s["values"]) if s["kind"] == "enum" else "")
+    spelled = {}
+    for s in syms:
+        if s["owner"]:
+            s["owner"] = ".".join(spelled.get(".".join(s["owner"].lower().split(".")[:n + 1]), part)
+                                  for n, part in enumerate(s["owner"].split(".")))
+        if s["kind"] in AGGREGATES:
+            # [rc4l] A nested struct's row is named by its whole path, as its members' owner is.
+            s["name"] = s["owner"] + "." + s["name"] if s["owner"] else s["name"]
+            s["owner"] = ""
+            spelled[s["name"].lower()] = s["name"].split(".")[-1]
+    return syms
 
 
 def include_list(text):

@@ -55,8 +55,6 @@ FString JitCaptureStackTrace(int framesToSkip, bool includeNativeFrames, int max
 void JitRelease() {}
 #endif
 
-cycle_t VMCycles[10];
-int VMCalls[10];
 
 #if 0
 IMPLEMENT_CLASS(VMException, false, false)
@@ -345,9 +343,7 @@ int VMNativeFunction::NativeScriptCall(VMFunction *func, VMValue *params, int nu
 {
 	try
 	{
-		VMCycles[0].Unclock();
 		numret = static_cast<VMNativeFunction *>(func)->NativeCall(VM_INVOKE(params, numparams, returns, numret, func->RegTypes));
-		VMCycles[0].Clock();
 
 		return numret;
 	}
@@ -422,150 +418,68 @@ VMFrameStack::~VMFrameStack()
 
 //===========================================================================
 //
-// VMFrameStack :: AllocFrame
+// VMFrameStack :: NewBlock
 //
-// Allocates a frame from the stack suitable for calling a particular
-// function.
+// [rc4l] Makes a block with room for a frame of size bytes the top block, reusing an unused one that is big enough.
 //
 //===========================================================================
 
-VMFrame *VMFrameStack::AllocFrame(VMScriptFunction *func)
+VMFrameStack::BlockHeader *VMFrameStack::NewBlock(int size)
 {
-	VMFrame *frame = Alloc(func->StackSize);
-	frame->Func = func;
-	frame->NumRegD = func->NumRegD;
-	frame->NumRegF = func->NumRegF;
-	frame->NumRegS = func->NumRegS;
-	frame->NumRegA = func->NumRegA;
-	frame->MaxParam = func->MaxParam;
-	frame->Func = func;
-	frame->InitRegS();
-	if (func->SpecialInits.Size())
+	BlockHeader *block, **blockp;
+	int blocksize = ((sizeof(BlockHeader) + 15) & ~15) + size;
+	if (blocksize < BLOCK_SIZE)
 	{
-		func->InitExtra(frame->GetExtra());
+		blocksize = BLOCK_SIZE;
 	}
-	return frame;
-}
-
-//===========================================================================
-//
-// VMFrameStack :: Alloc
-//
-// Allocates space for a frame. Its size will be rounded up to a multiple
-// of 16 bytes.
-//
-//===========================================================================
-
-VMFrame *VMFrameStack::Alloc(int size)
-{
-	BlockHeader *block;
-	VMFrame *frame, *parent;
-
-	size = (size + 15) & ~15;
-	block = Blocks;
+	// [rc4l] The search advances blockp too, or taking a block drops every unused block before it.
+	for (blockp = &UnusedBlocks; (block = *blockp) != NULL; blockp = &block->NextBlock)
+	{
+		if (block->BlockSize >= blocksize)
+		{
+			break;
+		}
+	}
 	if (block != NULL)
 	{
-		parent = block->LastFrame;
+		*blockp = block->NextBlock;
 	}
 	else
 	{
-		parent = NULL;
+		block = (BlockHeader *)new VM_UBYTE[blocksize];
+		block->BlockSize = blocksize;
 	}
-	if (block == NULL || ((VM_UBYTE *)block + block->BlockSize) < (block->FreeSpace + size))
-	{ // Not enough space. Allocate a new block.
-		int blocksize = ((sizeof(BlockHeader) + 15) & ~15) + size;
-		BlockHeader **blockp;
-		if (blocksize < BLOCK_SIZE)
-		{
-			blocksize = BLOCK_SIZE;
-		}
-		for (blockp = &UnusedBlocks, block = *blockp; block != NULL; block = block->NextBlock)
-		{
-			if (block->BlockSize >= blocksize)
-			{
-				break;
-			}
-		}
-		if (block != NULL)
-		{
-			*blockp = block->NextBlock;
-		}
-		else
-		{
-			block = (BlockHeader *)new VM_UBYTE[blocksize];
-			block->BlockSize = blocksize;
-		}
-		block->InitFreeSpace();
-		block->LastFrame = NULL;
-		block->NextBlock = Blocks;
-		Blocks = block;
-	}
-	frame = (VMFrame *)block->FreeSpace;
-	memset(frame, 0, size);
-	frame->ParentFrame = parent;
-	block->FreeSpace += size;
-	block->LastFrame = frame;
-	return frame;
+	block->InitFreeSpace();
+	block->LastFrame = NULL;
+	block->NextBlock = Blocks;
+	Blocks = block;
+	return block;
 }
 
-
 //===========================================================================
 //
-// VMFrameStack :: PopFrame
+// VMFrameStack :: PopBlock
 //
-// Pops the top frame off the stack, returning a pointer to the new top
-// frame.
+// [rc4l] Finishes popping a frame whose parent is not in the top block: the stack empties, or the top block goes to the unused list.
 //
 //===========================================================================
 
-VMFrame *VMFrameStack::PopFrame()
+VMFrame *VMFrameStack::PopBlock(VMFrame *parent)
 {
-	if (Blocks == NULL)
-	{
-		return NULL;
-	}
-	VMFrame *frame = Blocks->LastFrame;
-	if (frame == NULL)
-	{
-		return NULL;
-	}
-	auto Func = static_cast<VMScriptFunction *>(frame->Func);
-	if (Func->SpecialInits.Size())
-	{
-		Func->DestroyExtra(frame->GetExtra());
-	}
-	// Free any string registers this frame had.
-	FString *regs = frame->GetRegS();
-	for (int i = frame->NumRegS; i != 0; --i)
-	{
-		(regs++)->~FString();
-	}
-	VMFrame *parent = frame->ParentFrame;
 	if (parent == NULL)
 	{
 		// Popping the last frame off the stack.
-		if (Blocks != NULL)
-		{
-			assert(Blocks->NextBlock == NULL);
-			Blocks->LastFrame = NULL;
-			Blocks->InitFreeSpace();
-		}
+		assert(Blocks->NextBlock == NULL);
+		Blocks->LastFrame = NULL;
+		Blocks->InitFreeSpace();
 		return NULL;
 	}
-	if ((VM_UBYTE *)parent < (VM_UBYTE *)Blocks || (VM_UBYTE *)parent >= (VM_UBYTE *)Blocks + Blocks->BlockSize)
-	{ // Parent frame is in a different block, so move this one to the unused list.
-		BlockHeader *next = Blocks->NextBlock;
-		assert(next != NULL);
-		assert((VM_UBYTE *)parent >= (VM_UBYTE *)next && (VM_UBYTE *)parent < (VM_UBYTE *)next + next->BlockSize);
-		Blocks->NextBlock = UnusedBlocks;
-		UnusedBlocks = Blocks;
-		Blocks = next;
-	}
-	else
-	{
-		Blocks->LastFrame = parent;
-		Blocks->FreeSpace = (VM_UBYTE *)frame;
-	}
+	BlockHeader *next = Blocks->NextBlock;
+	assert(next != NULL);
+	assert((VM_UBYTE *)parent >= (VM_UBYTE *)next && (VM_UBYTE *)parent < (VM_UBYTE *)next + next->BlockSize);
+	Blocks->NextBlock = UnusedBlocks;
+	UnusedBlocks = Blocks;
+	Blocks = next;
 	return parent;
 }
 
@@ -726,12 +640,8 @@ int VMCall(VMFunction *func, VMValue *params, int numparams, VMReturn *results, 
 			}
 			else
 			{
-				VMCycles[0].Clock();
-
 				auto sfunc = static_cast<VMScriptFunction *>(func);
-				int numret = sfunc->ScriptCall(sfunc, params, numparams, results, numresults);
-				VMCycles[0].Unclock();
-				return numret;
+				return sfunc->ScriptCall(sfunc, params, numparams, results, numresults);
 			}
 		}
 	}

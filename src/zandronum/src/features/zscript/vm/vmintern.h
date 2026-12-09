@@ -27,6 +27,16 @@
 
 #include "features/zscript/vm/vm.h"
 #include <csetjmp>
+#if defined(_M_X64) || defined(__SSE2__)
+#include <emmintrin.h>
+#endif
+
+// [rc4l] The frame stack's fast paths must inline into the interpreter loop, which is too big for the compiler to choose that itself.
+#if defined(_MSC_VER)
+#define ZS_FORCEINLINE __forceinline
+#else
+#define ZS_FORCEINLINE inline __attribute__((always_inline))
+#endif
 
 namespace zs {
 
@@ -382,8 +392,8 @@ class VMFrameStack
 public:
 	VMFrameStack();
 	~VMFrameStack();
-	VMFrame *AllocFrame(VMScriptFunction *func);
-	VMFrame *PopFrame();
+	inline VMFrame *AllocFrame(VMScriptFunction *func);
+	inline VMFrame *PopFrame();
 	VMFrame *TopFrame()
 	{
 		assert(Blocks != NULL && Blocks->LastFrame != NULL);
@@ -409,7 +419,9 @@ private:
 	};
 	BlockHeader *Blocks;
 	BlockHeader *UnusedBlocks;
-	VMFrame *Alloc(int size);
+	inline VMFrame *Alloc(int size);
+	BlockHeader *NewBlock(int size);
+	VMFrame *PopBlock(VMFrame *parent);
 };
 
 class VMParamFiller
@@ -465,7 +477,9 @@ enum EVMEngine
 
 void VMSelectEngine(EVMEngine engine);
 extern int (*VMExec)(VMFunction *func, VMValue *params, int numparams, VMReturn *ret, int numret);
-void VMFillParams(VMValue *params, VMFrame *callee, int numparam);
+
+// [rc4l] Script calls the interpreter nests in one loop before it aborts, more than UZDoom's recursive interpreter fits on a thread's stack.
+constexpr int MaxNestedScriptCalls = 30000;
 
 void VMDumpConstants(FILE *out, const VMScriptFunction *func);
 void VMDisasm(FILE *out, const VMOP *code, int codesize, const VMScriptFunction *func, uint64_t starting_offset = 0);
@@ -530,5 +544,136 @@ private:
 	void JitCompile();
 	friend class FFunctionBuildList;
 };
+
+//===========================================================================
+//
+// [rc4l] Pushing and popping frames and filling parameters live in the header so the interpreter's own calls inline them; only a block change leaves the fast path.
+//
+//===========================================================================
+
+// [rc4l] Frames are small multiples of 16 bytes on a 16-byte boundary, so aligned stores beat a call to memset, which compilers make of a plain loop.
+ZS_FORCEINLINE void ZeroFrame(void *frame, int size)
+{
+#if defined(_M_X64) || defined(__SSE2__)
+	const __m128i zero = _mm_setzero_si128();
+	for (VM_UBYTE *p = (VM_UBYTE *)frame, *end = p + size; p < end; p += 16)
+	{
+		_mm_store_si128((__m128i *)p, zero);
+	}
+#else
+	memset(frame, 0, size);
+#endif
+}
+
+ZS_FORCEINLINE VMFrame *VMFrameStack::Alloc(int size)
+{
+	size = (size + 15) & ~15;
+	BlockHeader *block = Blocks;
+	VMFrame *parent = block != NULL ? block->LastFrame : NULL;
+	if (block == NULL || ((VM_UBYTE *)block + block->BlockSize) < (block->FreeSpace + size))
+	{
+		block = NewBlock(size);
+	}
+	VMFrame *frame = (VMFrame *)block->FreeSpace;
+	ZeroFrame(frame, size);
+	frame->ParentFrame = parent;
+	block->FreeSpace += size;
+	block->LastFrame = frame;
+	return frame;
+}
+
+ZS_FORCEINLINE VMFrame *VMFrameStack::AllocFrame(VMScriptFunction *func)
+{
+	VMFrame *frame = Alloc(func->StackSize);
+	frame->Func = func;
+	frame->NumRegD = func->NumRegD;
+	frame->NumRegF = func->NumRegF;
+	frame->NumRegS = func->NumRegS;
+	frame->NumRegA = func->NumRegA;
+	frame->MaxParam = func->MaxParam;
+	if (func->NumRegS != 0)
+	{
+		frame->InitRegS();
+	}
+	if (func->SpecialInits.Size())
+	{
+		func->InitExtra(frame->GetExtra());
+	}
+	return frame;
+}
+
+// Pops the top frame off the stack, returning a pointer to the new top frame.
+ZS_FORCEINLINE VMFrame *VMFrameStack::PopFrame()
+{
+	if (Blocks == NULL)
+	{
+		return NULL;
+	}
+	VMFrame *frame = Blocks->LastFrame;
+	if (frame == NULL)
+	{
+		return NULL;
+	}
+	auto func = static_cast<VMScriptFunction *>(frame->Func);
+	if (func->SpecialInits.Size())
+	{
+		func->DestroyExtra(frame->GetExtra());
+	}
+	// Free any string registers this frame had.
+	FString *regs = frame->GetRegS();
+	for (int i = frame->NumRegS; i != 0; --i)
+	{
+		(regs++)->~FString();
+	}
+	VMFrame *parent = frame->ParentFrame;
+	if (parent == NULL || (VM_UBYTE *)parent < (VM_UBYTE *)Blocks || (VM_UBYTE *)parent >= (VM_UBYTE *)Blocks + Blocks->BlockSize)
+	{
+		return PopBlock(parent);
+	}
+	Blocks->LastFrame = parent;
+	Blocks->FreeSpace = (VM_UBYTE *)frame;
+	return parent;
+}
+
+// Copies a call's parameters into the callee's registers, in the order of its argument types.
+ZS_FORCEINLINE void VMFillParams(VMValue *params, VMFrame *callee, int numparam)
+{
+	unsigned int regd, regf, regs, rega;
+	VMScriptFunction *calleefunc = static_cast<VMScriptFunction *>(callee->Func);
+	const VMRegisters calleereg(callee);
+
+	assert(calleefunc != NULL && !(calleefunc->VarFlags & VARF_Native));
+	assert(numparam == calleefunc->NumArgs);
+	assert(REGT_INT == 0 && REGT_FLOAT == 1 && REGT_STRING == 2 && REGT_POINTER == 3);
+
+	regd = regf = regs = rega = 0;
+	const uint8_t *reginfo = calleefunc->RegTypes;
+	assert(reginfo != nullptr);
+	for (int i = 0; i < calleefunc->NumArgs; ++i, reginfo++)
+	{
+		// copy all parameters to the local registers.
+		VMValue &p = params[i];
+		if (*reginfo < REGT_STRING)
+		{
+			if (*reginfo == REGT_INT)
+			{
+				calleereg.d[regd++] = p.i;
+			}
+			else // p.Type == REGT_FLOAT
+			{
+				calleereg.f[regf++] = p.f;
+			}
+		}
+		else if (*reginfo == REGT_STRING)
+		{
+			calleereg.s[regs++] = p.s();
+		}
+		else
+		{
+			assert(*reginfo == REGT_POINTER);
+			calleereg.a[rega++] = p.a;
+		}
+	}
+}
 
 } // namespace zs

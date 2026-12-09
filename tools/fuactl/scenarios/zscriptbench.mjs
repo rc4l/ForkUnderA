@@ -1,9 +1,13 @@
-// [rc4l] The ZScript interpreter's benchmarks (features/zscript/bench) on ours, or with --uzdoom on a UZDoom build, gated against a saved baseline.
+// [rc4l] The ZScript interpreter's benchmarks (features/zscript/bench) on ours, in the headless test binary, or with --uzdoom on a UZDoom build, gated against a saved baseline.
 //
-// usage:  node scenarios/zscriptbench.mjs [--uzdoom [--jit]] [--runs N] [--update]
+// usage:  node scenarios/zscriptbench.mjs [--headless [--exe PATH] | --uzdoom [--jit]] [--runs N] [--update]
 //
 // The mod prints `zsbench <name> <ms>` per benchmark and `zsbench done`; each benchmark's reading is the median of the
 // runs. UZDoom runs with its JIT off, the interpreter FUA's is measured against, and --jit adds its JIT's readings.
+// --headless runs the benchmarks in tests/'s zandrox_tests_zscript, which needs no engine, from build-tests or --exe.
+import fs from "node:fs";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { pk3 } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareEachLaunch, isMain } from "../src/template.mjs";
@@ -34,31 +38,65 @@ export function gateLines(gate) {
   return gate.saved ? [`baseline saved to ${gate.saved}`] : telemetry.formatCompare(gate.rows);
 }
 
-const flag = (name) => process.argv.includes(name);
-const runsArg = () => Math.max(1, Number(process.argv[process.argv.indexOf("--runs") + 1]) || 3);
+const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 
-// [rc4l] Each run's readings on UZDoom, interpreter first and the JIT's after with --jit, and every fault any run logged.
-function uzdoomRuns(runs, jits) {
+// [rc4l] The headless test binary a build of tests/ into build-tests leaves, under a multi-config generator's Release or a single-config one.
+export function headlessBenchExe(root = REPO_ROOT, exists = fs.existsSync) {
+  const candidates = ["Release/zandrox_tests_zscript.exe", "zandrox_tests_zscript.exe", "zandrox_tests_zscript"];
+  return candidates.map((p) => path.join(root, "build-tests", p)).find((p) => exists(p)) ?? null;
+}
+
+// [rc4l] One run of the benchmarks in the headless binary, which compiles bench.zs alone and prints what the mod would.
+export function headlessRun(exe, run = spawnSync) {
+  const out = run(exe, ["--gtest_filter=Bench.*"], { env: { ...process.env, ZS_BENCH: "1" }, encoding: "utf8", timeout: 600000 });
+  const read = benchReadings(out.stdout ?? "");
+  return { rows: read.rows, faults: [...(out.status === 0 ? [] : [`the headless benchmark exited ${out.status}`]), ...benchFaults(read)] };
+}
+
+// [rc4l] One run on UZDoom: its interpreter, then its JIT with --jit, each launched afresh.
+function uzdoomRun(jits) {
+  const rows = [], faults = [];
+  for (const jit of jits) {
+    const played = playModInUzdoom(BENCH_SPEC, { extra: ["+vm_jit", jit] });
+    const read = benchReadings(played.log, jit ? "jit." : "");
+    faults.push(...played.faults, ...benchFaults(read));
+    rows.push(...read.rows);
+  }
+  return { rows, faults };
+}
+
+// [rc4l] Each benchmark's median over the runs, and every fault any run had.
+export function medianRuns(runs, runOnce) {
   const all = [], faults = [];
   for (let i = 0; i < runs; i++) {
-    const rows = [];
-    for (const jit of jits) {
-      const played = playModInUzdoom(BENCH_SPEC, { extra: ["+vm_jit", jit] });
-      const read = benchReadings(played.log, jit ? "jit." : "");
-      faults.push(...played.faults, ...benchFaults(read));
-      rows.push(...read.rows);
-    }
-    all.push(rows);
+    const one = runOnce();
+    all.push(one.rows);
+    faults.push(...one.faults);
   }
   return { readings: telemetry.medianReadings(all), faults };
 }
 
-if (isMain(import.meta.url) && flag("--uzdoom")) {
-  const { readings, faults } = uzdoomRuns(runsArg(), flag("--jit") ? [0, 1] : [0]);
+// [rc4l] Prints the readings, gates them against the named baseline when no run failed, and gives the verdict.
+function gateAndReport(label, baseline, { readings, faults }, update) {
   for (const r of readings) console.log(`zsbench ${r.name} ${r.p50.toFixed(3)} ms`);
-  const gate = faults.length ? null : telemetry.perfGate("zsbench-uzdoom", readings, { update: flag("--update") });
+  const gate = faults.length ? null : telemetry.perfGate(baseline, readings, { update });
   if (gate) for (const l of gateLines(gate)) console.log(l);
-  const r = verdict("zsbench uzdoom", gate && !gate.pass ? [...faults, "a benchmark regressed"] : faults, "the benchmarks ran");
+  return verdict(label, gate && !gate.pass ? [...faults, "a benchmark regressed"] : faults, "the benchmarks ran");
+}
+
+const flag = (name) => process.argv.includes(name);
+const argValue = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
+const runsArg = () => Math.max(1, Number(argValue("--runs")) || 3);
+
+if (isMain(import.meta.url) && (flag("--uzdoom") || flag("--headless"))) {
+  let r;
+  if (flag("--uzdoom")) {
+    r = gateAndReport("zsbench uzdoom", "zsbench-uzdoom", medianRuns(runsArg(), () => uzdoomRun(flag("--jit") ? [0, 1] : [0])), flag("--update"));
+  } else {
+    const exe = argValue("--exe") ?? headlessBenchExe();
+    r = exe ? gateAndReport("zsbench headless", "zsbench-headless", medianRuns(runsArg(), () => headlessRun(exe)), flag("--update"))
+      : verdict("zsbench headless", ["no headless test binary: build tests/ into build-tests, or pass --exe"], "");
+  }
   console.log(r.line);
   process.exit(r.failed);
 } else {
@@ -67,11 +105,7 @@ if (isMain(import.meta.url) && flag("--uzdoom")) {
     judgeLaunch: async (c, inst, label) => {
       await cap.waitTics(c, BENCH_SPEC.settleTics);
       const read = benchReadings(readLog(inst.log) + "\n" + readLog(inst.stdioLog));
-      const faults = benchFaults(read);
-      for (const row of read.rows) console.log(`zsbench ${row.name} ${row.p50.toFixed(3)} ms`);
-      const gate = faults.length ? null : telemetry.perfGate("zsbench-fua", read.rows, { update: flag("--update") });
-      if (gate) for (const l of gateLines(gate)) console.log(l);
-      return verdict(`zsbench ${label}`, gate && !gate.pass ? [...faults, "a benchmark regressed"] : faults, "the benchmarks ran");
+      return gateAndReport(`zsbench ${label}`, "zsbench-fua", { readings: read.rows, faults: benchFaults(read) }, flag("--update"));
     },
   }), compareEachLaunch);
 }

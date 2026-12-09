@@ -1,16 +1,16 @@
 {
  "pin": "da81b347eaa009b5a88a1aaf1d4b9406ffacc05f",
- "rows": 8987,
+ "rows": 9014,
  "status": {
-  "pending": 8837,
+  "pending": 8864,
   "lacking": 150
  },
  "stale": 0,
  "kinds": {
   "class": {
-   "rows": 1737,
+   "rows": 1743,
    "status": {
-    "pending": 1729,
+    "pending": 1735,
     "lacking": 8
    }
   },
@@ -43,9 +43,9 @@
    }
   },
   "fn": {
-   "rows": 3893,
+   "rows": 3914,
    "status": {
-    "pending": 3792,
+    "pending": 3813,
     "lacking": 101
    }
   },
@@ -78,9 +78,9 @@
  },
  "areas": {
   "actors": {
-   "rows": 4340,
+   "rows": 4367,
    "status": {
-    "pending": 4306,
+    "pending": 4333,
     "lacking": 34
    }
   },

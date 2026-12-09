@@ -56,11 +56,25 @@ unit tests, which compile FUA's script library and the trial with no engine.
 `bench/` times loops, maths, fields, calls, virtual calls, strings, arrays and maps in script and prints
 `zsbench <name> <ms>`. The scenario takes the median of its runs and gates it against a baseline saved in
 `~/.forkundera/baselines`; on UZDoom it runs the interpreter (`vm_jit 0`), and `--jit` adds the JIT's readings.
+`--headless` runs them in the headless test binary, with no engine, against a baseline of its own.
 
 ```sh
 node tools/fuactl/scenarios/zscriptbench.mjs                  # on ours
+node tools/fuactl/scenarios/zscriptbench.mjs --headless       # in zandrox_tests_zscript, from build-tests
 node tools/fuactl/scenarios/zscriptbench.mjs --uzdoom --jit   # on a UZDoom build
 ```
+
+## The interpreter
+
+A call from script to script stays inside the interpreter's loop: the callee's frame comes from the thread's one
+frame stack, its arguments are register moves, and its return pops back into the caller. Calls nested deeper than
+`MaxNestedScriptCalls` abort the script, and an abort's trace lists the innermost and outermost calls and counts the
+rest. Natives are called directly, with no per-call counter.
+
+An engine field the engine keeps in fixed point (`fixed_t`) or as a BAM angle (`angle_t`) is exported with
+`DEFINE_FIELD_FIXED` or `DEFINE_FIELD_BAM`, and the script declares it `double`. Each read and write is one
+instruction (`LFX`/`SFX`, `LBAM`/`SBAM`) that converts on the way: a fixed field rounds to the nearest 1/65536 and
+clamps, an angle reads as degrees in [0, 360) and wraps when written.
 
 ## Fuzzing
 
@@ -76,6 +90,14 @@ result, which must be parsed or rejected but never crash. CI runs 3000 edits fro
 | `ZS_FUZZ_LAST`       | a file each input is written to before it is parsed                  |
 
 A crash leaves its input in `ZS_FUZZ_LAST`; its fix comes with a test in `headless/parse_zstest.cpp`.
+
+## Symbol dump
+
+`SymbolDump` in the headless tests parses a script library with the ported parser and writes one line per
+declaration: kind, owner, name, file, line, flags, scope, version, deprecation, parent, what it replaces, its parts
+(an enum's values, a property's fields) and a hash of its syntax tree. The ZScript functionality tracker
+(`commit-tracker/zscript`) reads UZDoom's surface from it, with `ZS_SYMBOLS_ROOT` naming the tree and `ZS_SYMBOLS_OUT`
+the file.
 
 ## Dev tools
 

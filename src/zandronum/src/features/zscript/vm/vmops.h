@@ -68,6 +68,10 @@ xx(LSP,		lsp,	RFRPKI,		LSP_R,	4, REGT_INT)	// load single-precision fp
 xx(LSP_R,	lsp,	RFRPRI,		NOP,	0, 0)
 xx(LDP,		ldp,	RFRPKI,		LDP_R,	4, REGT_INT)	// load double-precision fp
 xx(LDP_R,	ldp,	RFRPRI,		NOP,	0, 0)
+xx(LFX,		lfx,	RFRPKI,		LFX_R,	4, REGT_INT)	// [rc4l] load a fixed_t (48.16) as a double
+xx(LFX_R,	lfx,	RFRPRI,		NOP,	0, 0)
+xx(LBAM,	lbam,	RFRPKI,		LBAM_R,	4, REGT_INT)	// [rc4l] load a BAM angle_t as a double of degrees
+xx(LBAM_R,	lbam,	RFRPRI,		NOP,	0, 0)
 xx(LS,		ls,		RSRPKI,		LS_R,	4, REGT_INT)	// load string
 xx(LS_R,	ls,		RSRPRI,		NOP,	0, 0)
 xx(LO,		lo,		RPRPKI,		LO_R,	4, REGT_INT)	// load object
@@ -102,6 +106,10 @@ xx(SSP,		ssp,	RPRFKI,		SSP_R,	4, REGT_INT)		// store single-precision fp
 xx(SSP_R,	ssp,	RPRFRI,		NOP,	0, 0)
 xx(SDP,		sdp,	RPRFKI,		SDP_R,	4, REGT_INT)		// store double-precision fp
 xx(SDP_R,	sdp,	RPRFRI,		NOP,	0, 0)
+xx(SFX,		sfx,	RPRFKI,		SFX_R,	4, REGT_INT)		// [rc4l] store a double as a fixed_t (48.16), rounded to nearest
+xx(SFX_R,	sfx,	RPRFRI,		NOP,	0, 0)
+xx(SBAM,	sbam,	RPRFKI,		SBAM_R,	4, REGT_INT)		// [rc4l] store a double of degrees as a BAM angle_t, wrapped to one turn
+xx(SBAM_R,	sbam,	RPRFRI,		NOP,	0, 0)
 xx(SS,		ss,		RPRSKI,		SS_R,	4, REGT_INT)		// store string
 xx(SS_R,	ss,		RPRSRI,		NOP,	0, 0)
 xx(SP,		sp,		RPRPKI,		SP_R,	4, REGT_INT)		// store pointer

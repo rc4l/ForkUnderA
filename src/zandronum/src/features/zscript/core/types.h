@@ -375,6 +375,40 @@ private:
 	void SetSymbols(const SymbolInitI *syminit, size_t count);
 };
 
+// [rc4l] A double in script stored some other way in an engine field, converted by its own load and store instructions.
+class PConvertedFloat : public PFloat
+{
+public:
+	PConvertedFloat(unsigned int size, int load, int store, const char *name);
+
+	using PFloat::SetValue;
+	void SetValue(void *addr, double val) override;
+	double GetValueFloat(void *addr) const override;
+protected:
+	virtual double ToDouble(const void *addr) const = 0;
+	virtual void FromDouble(void *addr, double val) const = 0;
+};
+
+// [rc4l] An engine fixed_t (48.16) a script reads and writes as a double of map units.
+class PFixed : public PConvertedFloat
+{
+public:
+	PFixed();
+protected:
+	double ToDouble(const void *addr) const override;
+	void FromDouble(void *addr, double val) const override;
+};
+
+// [rc4l] An engine BAM angle_t a script reads and writes as a double of degrees.
+class PBAM : public PConvertedFloat
+{
+public:
+	PBAM();
+protected:
+	double ToDouble(const void *addr) const override;
+	void FromDouble(void *addr, double val) const override;
+};
+
 class PString : public PBasicType
 {
 public:
@@ -505,9 +539,9 @@ public:
 class PClassPointer : public PPointer
 {
 public:
-	PClassPointer(class PClass *restrict = nullptr);
+	PClassPointer(PClass *restrict = nullptr);
 
-	class PClass *ClassRestriction;
+	PClass *ClassRestriction;
 
 	bool isCompatible(PType *type);
 	void WriteValue(FSerializer &ar, const char *key, const void *addr) const override;
@@ -756,6 +790,8 @@ extern PInt *TypeSInt16, *TypeUInt16;
 extern PInt *TypeSInt32, *TypeUInt32;
 extern PBool *TypeBool;
 extern PFloat *TypeFloat32, *TypeFloat64;
+extern PFixed *TypeFixed;
+extern PBAM *TypeBAM;
 extern PString *TypeString;
 extern PName *TypeName;
 extern PSound *TypeSound;

@@ -1102,6 +1102,14 @@ FString ZCC_PrintAST(const ZCC_TreeNode *root)
 	return out;
 }
 
+// [rc4l] One node and what hangs off it, without its siblings, for the symbol dump's hash of each declaration.
+FString ZCC_PrintNode(const ZCC_TreeNode *node)
+{
+	FLispString out;
+	PrintNode(out, node);
+	return out;
+}
+
 static void PrintNode(FLispString &out, const ZCC_TreeNode *node)
 {
 	static_assert(countof(TreeNodePrinter) == NUM_AST_NODE_TYPES, "All AST node types should have printers defined for them");
