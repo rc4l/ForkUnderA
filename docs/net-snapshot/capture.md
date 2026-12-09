@@ -362,6 +362,10 @@ Cosmetic classes and events (see [Cosmetic actors](design.md#63-cosmetic-actors)
   events setting, as its client copy or mirror makes it. The server still spawns it, as play code
   may find it. The unit's `ComputeTrailStep`, `ComputeTrailCorrection` and `ComputeTrailPoints`
   are the mirror's, which makes the trail itself (ghostactor.md, Mirror spawns).
+- `NoteCosmeticSpawn`'s speed-trail rule: on a server with the snapshot on, a `PlayerSpeedTrail`,
+  which `APowerSpeed::DoEffect` spawns, takes no NetID, as legacy never sent it. Its mirror drew
+  TNT1A, an invisible frame, so a level-3 client saw no other player's trail, and the player's own
+  client drew its own trail beside an invisible mirror (netspeedtrail).
 - `MakesSmokeTrails`, `ComputeMakesSmokeTrails` (`computation/trail_compute.h`): a server, the
   snapshot on or off, makes no rocket or grenade smoke in `AActor::Tick`, which each client makes
   for itself by its own `cl_rockettrails`. Before, the server's smoke reached a client as mirrors

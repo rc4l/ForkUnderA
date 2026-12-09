@@ -1379,8 +1379,9 @@ and stays captured. A rocket's or grenade's smoke, which stock spawns in `AActor
 server's: each client spawns its own, a mirror wherever stock's `Tick` would, at its cadence along
 its drawn advance, hidden or shown by the client's own `cl_rockettrails`. A mirror's smoke counts
 from its first drawn tic, and its puffs' lifetimes and a grenade puff's offset come from a hash of
-the mirror's id and the tic, so every client makes the same ones. Cosmetic classes in general are
-§6.3.
+the mirror's id and the tic, so every client makes the same ones. A player's speed trail takes no
+NetID either: legacy never sent it, and each client makes its own player's. Cosmetic classes in
+general are §6.3.
 
 **The contract runs the OTHER way too, and that is easier to miss.** `CLIENT_SpawnPlayer` calls
 `G_PlayerReborn`, which calls `GiveDefaultInventory` - the client derives a respawning player's
@@ -2764,6 +2765,10 @@ a 2-6 tic transient can be partly missed even when the event arrives promptly.
 **Mirror spawns (§6.3).**
 - Only the nine spawner actions run on a mirror: client-side ACS a state starts and native `Tick`
   effects other than a fast projectile's trail and rocket and grenade smoke still have no producer.
+- At level 3 no client draws another player's speed trail. The remote pawn is a hidden copy, whose
+  `Tick` returns before `APowerSpeed::DoEffect`, and it is placed, never given velocity. The
+  trail's mirror drew TNT1A before the trail lost its NetID, so nothing visible was lost. Step 6
+  derives it from the pawn's placements.
 - At level 3 a mirror's smoke reads its class's `NOINTERACTION`, which the wire never carries, as
   every mirror has it forced, so a server script's change to it neither stops nor starts the smoke.
 - A mirror never runs `A_Jump`, so it follows the default chain; a branch state's spawns come only

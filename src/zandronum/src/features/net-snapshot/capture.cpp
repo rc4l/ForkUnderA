@@ -1556,6 +1556,13 @@ static bool snap_CosClientMakes(const AActor* pActor)
 	return ComputeCosClientMakes(bFixed, pSpawner->NetID != 0);
 }
 
+// [Kaori-Chani] Whether an actor is a PowerSpeed's trail, a class a_artifacts.cpp keeps to itself.
+static bool snap_IsSpeedTrail(const AActor* pActor)
+{
+	static const PClass* const pTrail = PClass::FindClass("PlayerSpeedTrail");
+	return (pTrail != NULL) && pActor->IsKindOf(pTrail);
+}
+
 bool zx::netsnapshot::NoteCosmeticSpawn(AActor* pActor)
 {
 	if (pActor == NULL)
@@ -1572,6 +1579,10 @@ bool zx::netsnapshot::NoteCosmeticSpawn(AActor* pActor)
 	// [Kaori-Chani] Nor does a fast projectile's trail, which its client copy or mirror makes.
 	if ((NETWORK_GetState() == NETSTATE_SERVER) && ComputeTrailLeftToClients(snap_GateOn(),
 		g_pSnapTrailSelf != NULL, (g_pSnapTrailSelf != NULL) && (g_pSnapTrailSelf->NetID != 0)))
+		return true;
+	// [Kaori-Chani] Nor does a player's speed trail, which legacy never sent, as its mirror drew
+	// nothing.
+	if ((NETWORK_GetState() == NETSTATE_SERVER) && snap_GateOn() && snap_IsSpeedTrail(pActor))
 		return true;
 	if (snap_CosActive() == false)
 		return false;
