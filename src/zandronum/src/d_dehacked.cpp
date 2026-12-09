@@ -145,8 +145,8 @@ static TArray<StateMapper> StateMap;
 // use these sound names.
 static TArray<FSoundID> SoundMap;
 
-// [Doruk-Aksoy] DEHSUPP's SoundMap block from its opening brace, its sound names in order.
-static void ReadSoundMapNames(FScanner &sc, TArray<FString> &out)
+// [Doruk-Aksoy] A DEHSUPP list block from its opening brace, its names in order.
+static void ReadDehSuppNames(FScanner &sc, TArray<FString> &out)
 {
 	sc.MustGetStringName("{");
 	while (!sc.CheckString("}"))
@@ -155,6 +155,24 @@ static void ReadSoundMapNames(FScanner &sc, TArray<FString> &out)
 		out.Push(sc.String);
 		if (sc.CheckString("}")) break;
 		sc.MustGetStringName(",");
+	}
+}
+
+// [Doruk-Aksoy] The engine's own DEHSUPP list block on its own, for lumps read after the patches' tables are freed or when a game loads no patch.
+static void ReadDehSuppBlock(const char *block, TArray<FString> &out)
+{
+	const int lump = Wads.CheckNumForName("DEHSUPP");
+	if (lump == -1 || Wads.GetLumpFile(lump) != 0) return;
+	FScanner sc;
+	sc.OpenLumpNum(lump);
+	sc.SetCMode(true);
+	while (sc.GetString())
+	{
+		if (sc.Compare(block))
+		{
+			ReadDehSuppNames(sc, out);
+			return;
+		}
 	}
 }
 
@@ -760,25 +778,36 @@ FSoundID DEH_SoundForNumber(int number)
 	if (!read)
 	{
 		read = true;
-		const int lump = Wads.CheckNumForName("DEHSUPP");
-		if (lump != -1 && Wads.GetLumpFile(lump) == 0)
-		{
-			FScanner sc;
-			sc.OpenLumpNum(lump);
-			sc.SetCMode(true);
-			while (sc.GetString())
-			{
-				if (sc.Compare("SoundMap"))
-				{
-					ReadSoundMapNames(sc, names);
-					break;
-				}
-			}
-		}
+		ReadDehSuppBlock("SoundMap", names);
 	}
 	const unsigned int index = unsigned(number - 1);
 	if (index < names.Size()) return FSoundID(S_FindSound(names[index]));
 	return FSoundID(S_FindSound(zx::mbf21::ComputeDehTentativeSoundName(number - 1).c_str()));
+}
+
+// [Doruk-Aksoy] A class named by a DEHSUPP list at number, looked up on each call since a restart frees the classes the names stand for.
+static const PClass *DehSuppClass(const char *block, TArray<FString> &names, bool &read, int number)
+{
+	if (!read)
+	{
+		read = true;
+		ReadDehSuppBlock(block, names);
+	}
+	return number >= 0 && unsigned(number) < names.Size() ? PClass::FindClass(names[number]) : NULL;
+}
+
+const PClass *DEH_WeaponForNumber(int number)
+{
+	static TArray<FString> names;
+	static bool read = false;
+	return DehSuppClass("WeaponNames", names, read, number);
+}
+
+const PClass *DEH_AmmoForNumber(int number)
+{
+	static TArray<FString> names;
+	static bool read = false;
+	return DehSuppClass("AmmoNames", names, read, number);
 }
 
 // Hacks the parameter list for the given state so as to convert MBF-args (misc1 and misc2) into real args.
@@ -3820,7 +3849,7 @@ static bool LoadDehSupp ()
 			else if (sc.Compare("SoundMap"))
 			{
 				TArray<FString> names;
-				ReadSoundMapNames(sc, names);
+				ReadDehSuppNames(sc, names);
 				for (unsigned int n = 0; n < names.Size(); n++) SoundMap.Push(S_FindSound(names[n]));
 			}
 			else if (sc.Compare("InfoNames"))
