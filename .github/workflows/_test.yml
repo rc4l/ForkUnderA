@@ -114,6 +114,10 @@ jobs:
       - name: Commit tracker unit tests
         run: python3 tools/commit_tracker_test.py
 
+      # [rc4l] The ZScript functionality tracker's parser, scans, hints and commands, against a throwaway git repo.
+      - name: ZScript tracker unit tests
+        run: python3 tools/zscript_tracker_test.py
+
       # [rc4l] crash-sync reopen rule: it reopened closed crash issues forever (#79, #85) because it
       # treated "still unresolved in GlitchTip" as "the crash recurred". Pure, stdlib-only, no
       # network — a machine checks the rule, not a person.

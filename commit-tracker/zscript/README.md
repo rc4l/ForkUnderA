@@ -1,0 +1,85 @@
+# ZScript functionality tracker
+
+One row per piece of UZDoom's ZScript at a pinned UZDoom commit, and how much of it FUA has. The commit tracker
+records which UZDoom commits we have handled; this records which parts of the language and its library we have.
+
+```sh
+npx fuactl tracker zscript next             # the first pending row
+npx fuactl tracker zscript show fn:Actor.A_Chase
+npx fuactl tracker zscript list 'fn:Actor.*' --status pending
+npx fuactl tracker zscript mark 'fn:VisualThinker.*' lacking --note "FUA has no VisualThinker"
+npx fuactl tracker zscript pull             # move to UZDoom's newest commit and report what changed
+npx fuactl tracker zscript check            # what CI runs
+```
+
+The viewer is `index.html` here, a ZScript view beside the commit tracker's ledgers on its site.
+
+## Files
+
+| file            | what it is                                                                     |
+|-----------------|--------------------------------------------------------------------------------|
+| `zscript.tsv`   | the tracker, one row per piece; generated columns plus the three you curate    |
+| `progress.json` | counts per status, kind and area, and how many verdicts went stale; CI holds it to the rows |
+| `config.json`   | the UZDoom commit the rows describe                                            |
+| `surface.py`    | the extraction, pure functions over text, tested by `tools/zscript_tracker_test.py` |
+| `zstracker.py`  | the commands; `commit-tracker/tracker.py zscript ...` and `fuactl tracker zscript ...` run it |
+
+## Rows
+
+Ids are `kind:Owner.Name`, with the case UZDoom declares:
+
+| kind     | read from                                                                        |
+|----------|----------------------------------------------------------------------------------|
+| `class` `struct` `mixin` `enum` `const` `field` `fn` `prop` `flag` | the `.zs` files `wadsrc/static/zscript.txt` includes |
+| `flag` `prop` | also the actor flag and property tables in UZDoom's C++ (`thingdef_data.cpp`, `thingdef_properties.cpp`) |
+| `hook`   | each place UZDoom's C++ calls into script: `IFVIRTUAL*`, `IFOVERRIDENVIRTUALPTRNAME`, `IFVM` and `FindFunction` |
+| `kw`     | each keyword the scanner gates on the declared version (`sc_man_scanner.re`)     |
+
+Columns: `id area scope version deprecated flags sig file native fua hash status seen note`.
+
+- `scope` and `version` are what the compiler applies, the class's when the member names none.
+- `file` is the declaration in UZDoom; `native` is the C++ that implements a native function or field, or every site
+  of a hook.
+- `fua` says where FUA already has the piece under the same name: a DECORATE `action`, a DECORATE `var`, a C++
+  `member` of the same struct, a `class` or `struct`, a `decorate` actor, a `flag`, a `prop`, a DECORATE `const`, or
+  for an enum how many of its values (`consts 3/5`). It is a hint for whoever binds the piece, not a verdict.
+- `hash` covers the declaration and its body, blind to spacing and comments; a hook's covers the C++ functions that
+  call it, not their lines.
+- `status`, `seen` and `note` are curated, and survive every regen and pull.
+
+## Statuses
+
+| status          | meaning                                                         |
+|-----------------|-----------------------------------------------------------------|
+| `pending`       | not judged yet                                                  |
+| `bound`         | FUA has it: a typed binding, a hook FUA's C++ calls, a keyword FUA's compiler takes |
+| `script`        | UZDoom's own script body runs on FUA's VM unchanged             |
+| `stub-cosmetic` | declared, warns and is skipped; skipping it loses only visuals  |
+| `stub-gameplay` | declared, warns and is skipped; skipping it can change play     |
+| `refused`       | never bound, by NetsafeZScript                                  |
+| `lacking`       | the engine feature does not exist in FUA                        |
+
+`seen` is the `hash` a verdict was given against (`/` while pending). When UZDoom changes a piece after its
+verdict, `hash` moves and `seen` does not, so the row is stale: `next --stale` and `list --stale` find it, and `mark`
+judges it again. A stale verdict is reported, never failed, so a pull cannot break CI.
+
+## Keeping it current
+
+`pull` fetches UZDoom, extracts the newest commit, moves `config.json`'s pin, and lists the pieces added, removed
+and changed, with the UZDoom commits that touched the file of each stale or removed verdict. `show` lists a row's
+file's last commits with their status in the commit tracker, so a change seen here can be ported there.
+
+`regen` extracts the pin again, after a change to the extraction or to FUA's tree, since the `fua` hints read our
+checkout. Both need the UZDoom clone the commit tracker uses (`../UZDoom`, or `$UZDOOM`).
+
+## What CI checks
+
+`tools/commit-tracker-check.sh` runs `zscript check`: every row has the columns, a known kind and status, a 10-hex
+hash; a pending row's `seen` is `/` and a verdict's is a hash; the header's pin is `config.json`'s; and
+`progress.json` matches the rows.
+
+## Later
+
+Phase 1 ports UZDoom's compiler, and its symbol table replaces `surface.py`'s parser as the source of rows. Phase 2
+adds FUA's binding registry, and statuses come from it: a row CI finds bound in the registry but not here, or here
+but not there, fails.

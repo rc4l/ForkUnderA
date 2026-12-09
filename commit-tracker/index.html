@@ -209,7 +209,7 @@ const configLoaded = fetch("ledgers.json").then(r => r.ok ? r.json() : FALLBACK)
   LEDGERS = cfg;
   LED = cfg[PARAMS.get("ledger")] || cfg.uzdoom || Object.values(cfg)[0];
   document.getElementById("ledgers").innerHTML = Object.values(cfg).map(l =>
-    `<a href="?ledger=${l.name}" class="${l === LED ? "active" : ""}">${esc(l.label)}</a>`).join("");
+    `<a href="?ledger=${l.name}" class="${l === LED ? "active" : ""}">${esc(l.label)}</a>`).join("") + `<a href="zscript/">ZScript</a>`;
   if (LED.summary) document.getElementById("sub").innerHTML = LED.summary + " &middot; click a sha to open the commit";
   document.title = "fua commit tracker \u00b7 " + LED.label;
   return LED;

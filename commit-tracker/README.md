@@ -28,6 +28,7 @@ tail (after 2025-10) comes last**.
 | `ledger.py`, `vcs.py`, `overlap.py` | the shared rules, git/Mercurial history, and the overlap check; tested by `tools/commit_tracker_test.py` |
 | `regen.sh`, `progress.sh` | wrappers for `tracker.py regen` / `progress` |
 | `index.html`   | AG Grid viewer — a ledger switch, status filters, search, commit links (GitHub Pages-ready) |
+| `zscript/`     | the ZScript functionality tracker: one row per piece of UZDoom's ZScript and how much FUA has (`fuactl tracker zscript`; its own [README](zscript/README.md)) |
 
 ## coverage.tsv columns
 
@@ -185,4 +186,5 @@ for the record:
 ## Not here
 
 `tools/data/zscript-rosetta.tsv` stays separate — it's a lookup index (scriptification commit → the
-C++ ancestor files) the backport scout uses, not a status tracker.
+C++ ancestor files) the backport scout uses, not a status tracker. What of ZScript itself FUA has is
+`zscript/`'s.

@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fua commit tracker · ZScript</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ag-grid-community@32.3.3/styles/ag-grid.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ag-grid-community@32.3.3/styles/ag-theme-quartz.css">
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         display: flex; flex-direction: column; height: 100vh; background: #fff; color: #1a1a2e; }
+  @supports (height: 100dvh) { body { height: 100dvh; } }
+  header { padding: 14px 18px 10px; border-bottom: 1px solid #e5e7eb; }
+  h1 { margin: 0 0 2px; font-size: 17px; }
+  .sub { color: #6b7280; font-size: 12px; margin-bottom: 10px; }
+  .sub a { color: inherit; }
+  #ledgers { display: inline-flex; margin-left: 10px; vertical-align: 2px; border: 1px solid #d1d5db;
+             border-radius: 8px; overflow: hidden; }
+  #ledgers a { padding: 2px 10px; font-size: 12px; font-weight: 600; color: #1a1a2e; text-decoration: none;
+               background: #f9fafb; }
+  #ledgers a + a { border-left: 1px solid #d1d5db; }
+  #ledgers a.active { background: #1a1a2e; color: #fff; }
+  /* [rc4l] One bar, one segment per status, sized from progress.json so it paints before the table loads. */
+  #bar { display: flex; height: 8px; border-radius: 999px; overflow: hidden; background: #e5e7eb; max-width: 720px;
+         margin: 2px 0 10px; }
+  #bar span { height: 100%; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+  .chip { border: 1px solid #d1d5db; background: #f9fafb; border-radius: 999px; padding: 3px 10px;
+          font-size: 12px; cursor: pointer; user-select: none; white-space: nowrap; }
+  .chip:hover { background: #f3f4f6; }
+  .chip.active { background: #1a1a2e; color: #fff; border-color: #1a1a2e; }
+  .chip .n { opacity: .7; margin-left: 5px; font-variant-numeric: tabular-nums; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
+  #q { border: 1px solid #d1d5db; border-radius: 8px; padding: 4px 10px; font: inherit; font-size: 13px; width: 260px; }
+  #gridwrap { flex: 1; min-height: 0; }
+  #grid { height: 100%; }
+  .ag-theme-quartz { --ag-font-size: 13px; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  .ag-cell a { color: #1d4ed8; text-decoration: none; }
+  .ag-cell a:hover { text-decoration: underline; }
+  .status { font-weight: 600; font-size: 12px; }
+  #loading { padding: 24px; color: #6b7280; }
+</style>
+</head>
+<body>
+<header>
+  <h1>fua commit tracker<nav id="ledgers"></nav></h1>
+  <div class="sub" id="sub">One row per class, struct, field, function, flag, property, hook and keyword of UZDoom's ZScript</div>
+  <div id="bar"></div>
+  <div class="row" id="statuses"></div>
+  <div class="row" id="kinds"><input id="q" type="search" placeholder="Search ids, signatures, notes"></div>
+</header>
+<div id="gridwrap"><div id="grid" class="ag-theme-quartz"><div id="loading">Loading the ZScript surface&hellip;</div></div></div>
+<script src="https://cdn.jsdelivr.net/npm/ag-grid-community@32.3.3/dist/ag-grid-community.min.js"></script>
+<script>
+const UZ_FILE = "https://github.com/UZDoom/UZDoom/blob/{sha}/{path}";
+const FUA_FILE = "https://github.com/rc4l/ForkUnderA/blob/main/{path}";
+const COLOURS = { bound: "#047857", script: "#0d9488", "stub-cosmetic": "#d97706", "stub-gameplay": "#dc2626",
+                  refused: "#6b7280", lacking: "#7c3aed", pending: "#d1d5db" };
+const KIND_NAMES = { class: "classes", struct: "structs", mixin: "mixins", enum: "enums", const: "constants",
+                     field: "fields", fn: "functions", prop: "properties", flag: "flags", hook: "hooks", kw: "keywords" };
+const PARAMS = new URLSearchParams(location.search);
+const state = { status: PARAMS.get("status") || "", kind: PARAMS.get("kind") || "", q: PARAMS.get("q") || "" };
+let PIN = "", api = null;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// [rc4l] The same switch as the commit tracker's page, with ZScript as a third view of the site.
+fetch("../ledgers.json").then(r => r.ok ? r.json() : {}).catch(() => ({})).then(cfg => {
+  document.getElementById("ledgers").innerHTML = Object.entries(cfg).map(([name, l]) =>
+    `<a href="../?ledger=${encodeURIComponent(name)}">${esc(l.label)}</a>`).join("") + `<a class="active" href="./">ZScript</a>`;
+});
+
+function saveState() {
+  const p = new URLSearchParams();
+  for (const k of ["status", "kind", "q"]) if (state[k]) p.set(k, state[k]);
+  history.replaceState(null, "", p.toString() ? "?" + p : location.pathname);
+}
+
+function chips(el, entries, key) {
+  el.querySelectorAll(".chip").forEach(c => c.remove());
+  const anchor = el.querySelector("input");
+  for (const [value, label, n, colour] of entries) {
+    const c = document.createElement("span");
+    c.className = "chip" + (state[key] === value ? " active" : "");
+    c.innerHTML = (colour ? `<span class="dot" style="background:${colour}"></span>` : "") + esc(label) +
+                  (n === null ? "" : `<span class="n">${n.toLocaleString()}</span>`);
+    c.onclick = () => { state[key] = state[key] === value ? "" : value; saveState(); paint(); };
+    el.insertBefore(c, anchor);
+  }
+}
+
+let PROGRESS = null;
+function paint() {
+  const p = PROGRESS;
+  if (!p) return;
+  const kindStats = state.kind ? p.kinds[state.kind] : { rows: p.rows, status: p.status };
+  chips(document.getElementById("statuses"),
+        Object.keys(COLOURS).filter(s => p.status[s]).map(s => [s, s, (kindStats?.status || {})[s] || 0, COLOURS[s]])
+          .concat(p.stale ? [["stale", "stale verdicts", p.stale, "#b91c1c"]] : []), "status");
+  chips(document.getElementById("kinds"),
+        Object.entries(p.kinds).map(([k, v]) => [k, KIND_NAMES[k] || k, v.rows, null]), "kind");
+  if (api) api.onFilterChanged();
+}
+
+fetch("progress.json").then(r => r.json()).then(p => {
+  PROGRESS = p;
+  PIN = p.pin;
+  const done = p.rows - (p.status.pending || 0);
+  document.getElementById("sub").innerHTML =
+    `${p.rows.toLocaleString()} pieces of UZDoom's ZScript at <a href="https://github.com/UZDoom/UZDoom/commit/${esc(p.pin)}" target="_blank" rel="noopener"><code>${esc(p.pin.slice(0, 10))}</code></a>, ` +
+    `${done.toLocaleString()} with a verdict`;
+  document.getElementById("bar").innerHTML = Object.keys(COLOURS).filter(s => p.status[s] && s !== "pending").map(s =>
+    `<span title="${s}: ${p.status[s]}" style="width:${(100 * p.status[s] / p.rows).toFixed(3)}%;background:${COLOURS[s]}"></span>`).join("");
+  paint();
+});
+
+function link(template, loc, sha) {
+  const m = /^(.*?):(\d+)$/.exec(loc);
+  if (!m) return esc(loc);
+  const url = template.replace("{sha}", sha).replace("{path}", m[1]) + "#L" + m[2];
+  return `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(m[1].split("/").pop())}:${m[2]}</a>`;
+}
+
+const cols = [
+  { field: "id", pinned: "left", width: 300, cellClass: "mono" },
+  { field: "status", width: 115, cellRenderer: p => `<span class="status" style="color:${COLOURS[p.value] === "#d1d5db" ? "#6b7280" : COLOURS[p.value]}">${esc(p.value)}</span>` },
+  { field: "fua", headerName: "FUA has", width: 240,
+    cellRenderer: p => { const [what, loc] = p.value.split(" "); return p.value ? esc(what) + " " + (loc && loc.includes(":") ? link(FUA_FILE, loc, "") : esc(loc || "")) : ""; } },
+  { field: "note", width: 240, tooltipField: "note" },
+  { field: "sig", headerName: "declaration", width: 420, cellClass: "mono", tooltipField: "sig" },
+  { field: "file", headerName: "UZDoom", width: 180, cellRenderer: p => link(UZ_FILE, p.value, PIN) },
+  { field: "native", headerName: "UZDoom C++", width: 190,
+    cellRenderer: p => p.value.split(" ").filter(Boolean).map(l => link(UZ_FILE, l, PIN)).join(" ") },
+  { field: "area", width: 130 },
+  { field: "scope", width: 100 },
+  { field: "version", width: 100 },
+  { field: "flags", width: 170 },
+  { field: "deprecated", width: 110 },
+];
+
+fetch("zscript.tsv").then(r => r.text()).then(text => {
+  const lines = text.split("\n").filter(l => l && !l.startsWith("#"));
+  const head = lines.shift().split("\t");
+  const rows = lines.map(l => { const f = l.split("\t"), r = {}; head.forEach((h, i) => r[h] = f[i] || ""); return r; });
+  const el = document.getElementById("grid");
+  el.innerHTML = "";
+  api = agGrid.createGrid(el, {
+    columnDefs: cols, rowData: rows,
+    defaultColDef: { sortable: true, resizable: true, filter: true },
+    rowHeight: 30, headerHeight: 34,
+    tooltipShowDelay: 400,
+    quickFilterText: state.q,
+    isExternalFilterPresent: () => !!(state.status || state.kind),
+    doesExternalFilterPass: node => {
+      const r = node.data;
+      if (state.kind && r.id.split(":")[0] !== state.kind) return false;
+      if (state.status === "stale") return r.status !== "pending" && r.seen !== r.hash;
+      return !state.status || r.status === state.status;
+    },
+  });
+  const q = document.getElementById("q");
+  q.value = state.q;
+  q.oninput = () => { state.q = q.value; saveState(); api.setGridOption("quickFilterText", q.value); };
+});
+</script>
+</body>
+</html>
