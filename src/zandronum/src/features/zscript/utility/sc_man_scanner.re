@@ -55,6 +55,7 @@ std1:
 std2:
 /*!re2c
 	any	= [\000-\377];
+	/* [rc4l] A quoted string stops at the NUL after the buffer, or an unterminated one runs the scanner past its end. */
 	WSP	= ([\000- ]\[\n]);
 	NWS = (any\[\000- ]);
 	O	= [0-7];
@@ -84,7 +85,7 @@ std2:
 		("#region"|"#endregion") (any\"\n")* "\n"
 									{ goto newline; }	/* Region blocks [mxd] */
 
-		(["](([\\]["])|[^"])*["])	{ goto string_const; }
+		(["](([\\]["])|[^"\000])*["])	{ goto string_const; }
 		'stop'						{ RET(TK_Stop); }
 		'wait'						{ RET(TK_Wait); }
 		'fail'						{ RET(TK_Fail); }
@@ -232,7 +233,7 @@ std2:
 		(D+ E FS?) | (D* "." D+ E? FS?) | (D+ "." D* E? FS?)
 									{ RET(TK_FloatConst); }
 
-		(["](([\\]["])|[^"])*["])
+		(["](([\\]["])|[^"\000])*["])
 									{ goto string_const; }
 
 		(['] (any\[\n'])* ['])

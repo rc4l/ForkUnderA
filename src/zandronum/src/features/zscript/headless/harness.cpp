@@ -10,6 +10,8 @@
 
 #include "dobject.h"
 #include "features/zscript/compat/filesystem.h"
+#include "features/zscript/frontend/zcc_parser.h"
+#include "features/zscript/interface/eval.h"
 #include "features/zscript/interface/loader.h"
 #include "features/zscript/vm/vm.h"
 
@@ -70,7 +72,11 @@ namespace
 			}
 			if (lump < 0) return errors + 1;
 			errors += zs::CompileScriptLump(lump);
-			if (errors > 0) return errors;
+			if (errors > 0)
+			{
+				zs::DiscardScriptFunctions();
+				return errors;
+			}
 		}
 		return zs::BuildScriptFunctions();
 	}
@@ -122,6 +128,28 @@ int zs_harness::Compile(const Files &files, const std::vector<std::string> &root
 {
 	const int container = Lumps().Add("test" + std::to_string(Lumps().containers.size()), files);
 	return CompileRoots(container, roots);
+}
+
+bool zs_harness::Parse(const std::string &text)
+{
+	zs::EvalLumpSource lumps;
+	lumps.base = &Lumps();
+	lumps.name = "fuzz.zs";
+	lumps.text = text;
+	zs::SetLumpSource(&lumps);
+	bool parsed = true;
+	zs::FScriptPosition::ResetErrorCounter();
+	try
+	{
+		zs::ZCCParseState state;
+		zs::ParseOneScript(zs::EvalLump, state);
+	}
+	catch (CDoomError &)
+	{
+		parsed = false;
+	}
+	zs::SetLumpSource(&Lumps());
+	return parsed;
 }
 
 bool zs_harness::CallStatic(const char *cls, const char *func)

@@ -1597,7 +1597,8 @@ unary_expr(X) ::= primary(X).
 unary_expr(X) ::= SUB unary_expr(A). [UNARY]
 {
 	ZCC_ExprConstant *con = static_cast<ZCC_ExprConstant *>(A);
-	if (A->Operation == PEX_ConstValue && (con->Type->isInt() || con->Type->isFloat()))
+	// [rc4l] Error recovery can hand this rule a null operand, as in -(), which the node below then rejects.
+	if (A != nullptr && A->Operation == PEX_ConstValue && (con->Type->isInt() || con->Type->isFloat()))
 	{ // For constants, manipulate the child node directly, and don't create a new node.
 		if (con->Type->isInt())
 		{
@@ -1621,7 +1622,8 @@ unary_expr(X) ::= ADD unary_expr(A). [UNARY]
 	// it so we can type check that it is being applied to something numeric.
 	// But we can do that right now for constant numerals.
 	ZCC_ExprConstant *con = static_cast<ZCC_ExprConstant *>(A);
-	if (A->Operation != PEX_ConstValue || (!con->Type->isInt() && !con->Type->isFloat()))
+	// [rc4l] Error recovery can hand this rule a null operand, as in +(), which the node below then rejects.
+	if (A == nullptr || A->Operation != PEX_ConstValue || (!con->Type->isInt() && !con->Type->isFloat()))
 	{
 		UNARY_EXPR(A,PEX_AntiNegate);
 		X = expr1;

@@ -274,6 +274,7 @@ if(NET_TEST_SOURCES AND NOT EMSCRIPTEN)
     "${ENGINE_SRC}/zstring.cpp"
     "${ENGINE_SRC}/utf8.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/shims/net/frandom_stub.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shims/net/m_alloc_stub.cpp"
     "${ENGINE_SRC}/huffman/bitreader.cpp"
     "${ENGINE_SRC}/huffman/bitwriter.cpp"
     "${ENGINE_SRC}/huffman/huffcodec.cpp"
@@ -336,7 +337,8 @@ endif()
 # engine linked. Its *_zstest.cpp tests colocate in features/zscript; the zscript shim's i_system.h comes first on the
 # include path, and its headless.cpp stands in for the console and the error handler.
 file(GLOB_RECURSE ZSCRIPT_TEST_SOURCES CONFIGURE_DEPENDS "${ENGINE_SRC}/features/zscript/*_zstest.cpp")
-if(ZSCRIPT_TEST_SOURCES)
+# [rc4l] A cross build such as the browser's imports lemon and re2c from a native build, which this test build has none of.
+if(ZSCRIPT_TEST_SOURCES AND NOT CMAKE_CROSSCOMPILING)
   # [rc4l] The engine's lemon and re2c, which generate the ZScript parser and scanner as in the engine build.
   add_subdirectory("${ENGINE_SRC}/../tools/lemon" "${CMAKE_CURRENT_BINARY_DIR}/tools/lemon")
   add_subdirectory("${ENGINE_SRC}/../tools/re2c" "${CMAKE_CURRENT_BINARY_DIR}/tools/re2c")
@@ -368,6 +370,7 @@ if(ZSCRIPT_TEST_SOURCES)
     "${ENGINE_SRC}/features/zscript/computation/dictionaryjson_compute.cpp"
     "${ENGINE_SRC}/features/zscript/computation/scriptcvar_compute.cpp"
     "${ENGINE_SRC}/features/zscript/computation/evalsource_compute.cpp"
+    "${ENGINE_SRC}/features/zscript/computation/fuzzmutate_compute.cpp"
     "${ENGINE_SRC}/memarena.cpp"
     "${ENGINE_SRC}/features/dtoa-lock/dtoalock.cpp"
     "${ENGINE_SRC}/m_random.cpp" "${ENGINE_SRC}/sfmt/SFMT.cpp" "${ENGINE_SRC}/../zlib/crc32.c"

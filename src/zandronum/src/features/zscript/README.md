@@ -62,6 +62,21 @@ node tools/fuactl/scenarios/zscriptbench.mjs                  # on ours
 node tools/fuactl/scenarios/zscriptbench.mjs --uzdoom --jit   # on a UZDoom build
 ```
 
+## Fuzzing
+
+`ParserFuzz` in the headless tests edits FUA's script library and the trial mods at random and parses each
+result, which must be parsed or rejected but never crash. CI runs 3000 edits from seed 1; a local run widens it:
+
+| variable             | what it does                                                         |
+|----------------------|----------------------------------------------------------------------|
+| `ZS_FUZZ_SEED`       | the seed, so one seed names the same run on every platform           |
+| `ZS_FUZZ_ITERATIONS` | how many edits to make                                               |
+| `ZS_FUZZ_CORPUS`     | a folder of more scripts to edit, such as another engine's library   |
+| `ZS_FUZZ_FROM`       | makes the edits before this one without parsing them, to replay one  |
+| `ZS_FUZZ_LAST`       | a file each input is written to before it is parsed                  |
+
+A crash leaves its input in `ZS_FUZZ_LAST`; its fix comes with a test in `headless/parse_zstest.cpp`.
+
 ## Dev tools
 
 `fua_zs_eval <statements>` (dev mode) compiles a line as the body of a static function against FUA's script
