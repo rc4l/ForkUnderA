@@ -48,6 +48,9 @@ LightProps ComputeDirectLightProps(const UserLight &light);
 
 // [Doruk-Aksoy] The index of the light attached as `id`, or -1.
 int ComputeFindUserLight(const UserLight *lights, unsigned count, int id);
+// [Kaori-Chani] Whether two lists hold the same lights in the same order, every field alike.
+bool ComputeSameUserLights(const UserLight *a, unsigned countA, const UserLight *b,
+	unsigned countB);
 
 } }
 

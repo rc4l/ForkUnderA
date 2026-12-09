@@ -450,9 +450,13 @@ enum
 	SNAPEV_MAX = 31
 };
 
-// A self-describing length is 1-255: EventBytes returns 0 for an
+// A self-describing length is 1-254 in its one byte: EventBytes returns 0 for an
 // unknown type, so a zero length would collide with that sentinel.
-#define SNAP_EVLEN_MAX		255
+#define SNAP_EVLEN_MAX		254
+// [Kaori-Chani] From v39 a length byte of 255 says two length bytes follow, which no older stream
+// wrote, so a body may pass 254 bytes.
+#define SNAP_EVLEN_WIDE		255
+#define SNAP_EVLEN_WIDE_MAX	65535
 typedef char snap_assert_selfdesc_range[
 	((SNAPEV_SELFDESC == 0x10) && (SNAPEV_MAX == 0x1F)
 	&& (SNAPEV_BRANCH < SNAPEV_SELFDESC) && (SNAPEV_PSPRITE < SNAPEV_SELFDESC)
@@ -483,12 +487,31 @@ typedef char snap_assert_selfdesc_range[
 // its own length byte, the uniform mask with four floats a set slot, and the args mask
 // with four bytes a set arg.
 // [Kaori-Chani] Then stencil and gravity, and a second flags byte with exact alpha, the sprite,
-// the sprite offset, the view angles and the sprite angles.
+// the sprite offset, the view angles, the sprite angles, and a non-player's team and friend player.
+// [Kaori-Chani] Then a third flags byte with a species name and its length byte, and a shooter id,
+// the length being wide (three bytes) once the body passes 254.
+// [Kaori-Chani] Then a count of attached lights, each an id and a definition by name, a direct
+// light's look (type, colour, two radii and flags) standing in for the definition's name.
+// [Kaori-Chani] Then the ThruBits groups in four bytes, and a name tag with its length byte first.
+// [Kaori-Chani] Then the visible rotation's four angles in two bytes each.
 #define SNAP_PROPS_MATNAME_MAX	63
-#define SNAP_EVBYTES_PROPS	( 1 + 1 + 4 + 2 + 1 + SNAP_PROPS_MATNAME_MAX \
-	+ 1 + 8 * 4 * 4 + 1 + 5 * 4 + 3 + 2 + 1 + 2 + 5 + 8 + 6 + 4 )
-// [Kaori-Chani] The length byte counts the rest of the body, so the body past it fits a byte.
-typedef char snap_assert_props_length_byte[(SNAP_EVBYTES_PROPS - 1 <= 255) ? 1 : -1];
+#define SNAP_PROPS_SPECIES_MAX	63
+#define SNAP_PROPS_LIGHTS_MAX	4
+#define SNAP_PROPS_LIGHTNAME_MAX	31
+#define SNAP_PROPS_LIGHTLOOK	15
+#define SNAP_PROPS_TAG_MAX	63
+#define SNAP_PROPS_VISIBLE_ANGLES	4
+#define SNAP_EVBYTES_PROPS	( 3 + 1 + 4 + 2 + 1 + SNAP_PROPS_MATNAME_MAX \
+	+ 1 + 8 * 4 * 4 + 1 + 5 * 4 + 3 + 2 + 1 + 2 + 5 + 8 + 6 + 4 + 1 + 1 \
+	+ 1 + 1 + SNAP_PROPS_SPECIES_MAX + 2 \
+	+ 1 + SNAP_PROPS_LIGHTS_MAX * (2 + 2 * SNAP_PROPS_LIGHTNAME_MAX) \
+	+ 4 + 1 + SNAP_PROPS_TAG_MAX + 2 * SNAP_PROPS_VISIBLE_ANGLES )
+// [Kaori-Chani] A look no longer than a definition's name, so the widest light names one.
+typedef char snap_assert_props_light_look[
+	(SNAP_PROPS_LIGHTLOOK <= SNAP_PROPS_LIGHTNAME_MAX) ? 1 : -1];
+// [Kaori-Chani] A wide length counts the rest of the body, so the body past it fits two bytes.
+typedef char snap_assert_props_length_wide[
+	(SNAP_EVBYTES_PROPS - 3 <= SNAP_EVLEN_WIDE_MAX) ? 1 : -1];
 
 // The largest payload any type carries, which sizes every event buffer; a
 // larger new type goes here as well as in EventBytes.
@@ -525,6 +548,23 @@ inline bool EventSelfDescKnown(BYTE type)
 	}
 }
 
+// [Kaori-Chani] The bytes a self-describing record's length takes at `p`, one or three for a wide
+// one, 0 where `avail` cuts it.
+inline unsigned int EventLengthLead(const BYTE* p, unsigned int avail)
+{
+	if (avail < 1)
+		return 0;
+	if (p[0] != SNAP_EVLEN_WIDE)
+		return 1;
+	return (avail < 3) ? 0 : 3;
+}
+
+// [Kaori-Chani] The body length a lead of EventLengthLead's gives, a wide one's little-endian.
+inline unsigned int EventLengthOf(const BYTE* p, unsigned int lead)
+{
+	return (lead == 3) ? ((unsigned int)p[1] | ((unsigned int)p[2] << 8)) : (unsigned int)p[0];
+}
+
 // Payload bytes for a fixed-length type in frame `f`, or 0 (never a length) for
 // one this build does not know; test EventSelfDescribing first.
 inline unsigned int EventBytes(const SnapFrame& f, BYTE type)
@@ -554,12 +594,13 @@ inline int EventRecordBytes(const SnapFrame& f, BYTE type, const BYTE* p,
 	bSkip = false;
 	if (EventSelfDescribing(type))
 	{
-		if (avail < 1)
+		const unsigned int lead = EventLengthLead(p, avail);
+		if (lead == 0)
 			return SNAPEVLEN_BAD;
-		const unsigned int len = p[0];
-		if ((len == 0) || ((1 + len) > avail))
+		const unsigned int len = EventLengthOf(p, lead);
+		if ((len == 0) || ((lead + len) > avail))
 			return SNAPEVLEN_BAD;
-		n = 1 + len;
+		n = lead + len;
 		bSkip = (EventSelfDescKnown(type) == false);
 		return SNAPEVLEN_OK;
 	}
@@ -889,6 +930,11 @@ inline bool IsSteering(WORD misc)
 // as the value, since clients integrating the direction diverged.
 #define SNAPMISC_CROUCH_SHIFT	12
 #define SNAPMISC_CROUCH_MASK	((WORD)(0xF << SNAPMISC_CROUCH_SHIFT))
+// [Kaori-Chani] misc bit 12 on a non-player: a burrow run now, as only a player has a crouch.
+#define SNAPMISC_BURROWING	((WORD)(1 << SNAPMISC_CROUCH_SHIFT))
+// [Kaori-Chani] misc bits 13-14 on a non-player: the death entry its explosion took (SNAPDEATH_*).
+#define SNAPMISC_DEATHENTRY_SHIFT	13
+#define SNAPMISC_DEATHENTRY_MASK	((WORD)(3 << SNAPMISC_DEATHENTRY_SHIFT))
 
 namespace zx { namespace netsnapshot {
 
@@ -1697,8 +1743,21 @@ inline void ReadPSprite(const BYTE* p, SnapPSpriteState& s)
 #define SNAP_PROPS2_OFFSET	0x04	// [Kaori-Chani] the sprite offset, two floats
 #define SNAP_PROPS2_VIEW	0x08	// [Kaori-Chani] view yaw, pitch and roll, QuantDegrees's
 #define SNAP_PROPS2_SPRITEANGLES	0x10	// [Kaori-Chani] sprite angle and rotation, the same
+#define SNAP_PROPS2_TEAM	0x20	// [Kaori-Chani] a non-player's DesignatedTeam, a byte
+#define SNAP_PROPS2_FRIEND	0x40	// [Kaori-Chani] a non-player's FriendPlayer, a byte
 // [Kaori-Chani] The second byte's flags this build writes.
-#define SNAP_PROPS2_KNOWN	0x1F
+#define SNAP_PROPS2_KNOWN	0x7F
+// [Kaori-Chani] A third flags byte after the second byte's fields, set by the writer alone.
+#define SNAP_PROPS2_MORE	0x80
+
+#define SNAP_PROPS3_SPECIES	0x01	// [Kaori-Chani] a species off the class's, its length first
+#define SNAP_PROPS3_SHOOTER	0x02	// [Kaori-Chani] a shooter off its enter's, a net id
+#define SNAP_PROPS3_LIGHTS	0x04	// [Kaori-Chani] the attached lights, their count first
+#define SNAP_PROPS3_THRUBITS	0x08	// [Kaori-Chani] ThruBits off the class's, four bytes
+#define SNAP_PROPS3_TAG	0x10	// [Kaori-Chani] a name tag off the class's, 0 long for none
+#define SNAP_PROPS3_VISIBLE	0x20	// [Kaori-Chani] the visible rotation off the class's
+// [Kaori-Chani] The third byte's flags this build writes.
+#define SNAP_PROPS3_KNOWN	0x3F
 
 // Uniform slots an actor can hold values of its own in; capture.cpp asserts this against
 // the materials feature's own kActorUniformVec4s, which is where it comes from.
@@ -1706,6 +1765,18 @@ inline void ReadPSprite(const BYTE* p, SnapPSpriteState& s)
 
 // [Kaori-Chani] An actor's args, AActor::args; a mask bit past them is a bad body.
 #define SNAP_PROPS_ARG_COUNT	5
+
+// [Kaori-Chani] One attached light: its id and a GLDEFS definition by name, or for none (defLen 0)
+// A_AttachLight's type, colour (0xAARRGGBB), two radii and flags.
+struct SnapPropsLight
+{
+	BYTE	idLen, defLen;
+	char	id[SNAP_PROPS_LIGHTNAME_MAX + 1], def[SNAP_PROPS_LIGHTNAME_MAX + 1];
+	BYTE	type;
+	DWORD	color;
+	int		radius1, radius2;
+	WORD	flags;
+};
 
 // An entity's properties as they travel. `flags` says which are carried: one
 // left out is the class default, which is what a mirror already has.
@@ -1732,6 +1803,18 @@ struct SnapProps
 	float	offsetX, offsetY;	// [Kaori-Chani] A_SpriteOffset's
 	SWORD	viewYaw, viewPitch, viewRoll;	// [Kaori-Chani] QuantDegrees's of the view angles
 	SWORD	spriteAngle, spriteRotation;	// [Kaori-Chani] and of #578's sprite angles
+	BYTE	team, friendPlayer;	// [Kaori-Chani] a non-player's DesignatedTeam and FriendPlayer
+	BYTE	flags3;				// [Kaori-Chani] SNAP_PROPS3_*; never SNAP_PROPS2_MORE in flags2
+	BYTE	speciesLen;			// [Kaori-Chani] the species name, at most SNAP_PROPS_SPECIES_MAX
+	char	species[SNAP_PROPS_SPECIES_MAX + 1];
+	WORD	shooter;			// [Kaori-Chani] the shooter's net id, never 0 under the flag
+	BYTE	lightCount;			// [Kaori-Chani] at most SNAP_PROPS_LIGHTS_MAX, in its order
+	SnapPropsLight	lights[SNAP_PROPS_LIGHTS_MAX];
+	DWORD	thruBits;			// [Kaori-Chani] the ThruBits groups
+	BYTE	tagLen;				// [Kaori-Chani] the name tag, at most SNAP_PROPS_TAG_MAX
+	char	tag[SNAP_PROPS_TAG_MAX + 1];
+	// [Kaori-Chani] QuantDegrees's of the start and end angle, then the start and end pitch.
+	SWORD	visible[SNAP_PROPS_VISIBLE_ANGLES];
 };
 
 namespace zx { namespace netsnapshot {
@@ -1812,17 +1895,28 @@ inline int DequantViewAngle(SWORD q)
 	return (int)(DWORD)(long long)floor(DequantDegrees(q) * (4294967296.0 / 360.0) + 0.5);
 }
 
-// [Kaori-Chani] Whether a set carries anything in either flags byte, an exact alpha alone included.
+// [Kaori-Chani] Whether a set carries anything in any flags byte, an exact alpha alone included.
 inline bool PropsCarry(const SnapProps& s)
 {
-	return (s.flags | s.flags2) != 0;
+	return (s.flags | s.flags2 | s.flags3) != 0;
 }
 
-// [Kaori-Chani] Which fields two sets differ in, the first flags byte's in the low byte and the
-// second's in the high: a field moves when its flag or any value it carries differs.
-inline WORD PropsMoved(const SnapProps& a, const SnapProps& b)
+// [Kaori-Chani] Whether two lights differ in what travels, a definition's look being GLDEFS's own.
+inline bool PropsLightMoved(const SnapPropsLight& a, const SnapPropsLight& b)
 {
-	WORD m = (WORD)((a.flags ^ b.flags) | ((a.flags2 ^ b.flags2) << 8));
+	if ((a.idLen != b.idLen) || (a.defLen != b.defLen) || (memcmp(a.id, b.id, a.idLen) != 0)
+		|| (memcmp(a.def, b.def, a.defLen) != 0))
+		return true;
+	return (a.defLen == 0) && ((a.type != b.type) || (a.color != b.color)
+		|| (a.radius1 != b.radius1) || (a.radius2 != b.radius2) || (a.flags != b.flags));
+}
+
+// [Kaori-Chani] Which fields two sets differ in, the first flags byte's in the low byte, the
+// second's above it and the third's above that: a field moves when its flag or any value differs.
+inline DWORD PropsMoved(const SnapProps& a, const SnapProps& b)
+{
+	DWORD m = (DWORD)((a.flags ^ b.flags) | ((a.flags2 ^ b.flags2) << 8)
+		| ((a.flags3 ^ b.flags3) << 16));
 	if ((a.scaleX != b.scaleX) || (a.scaleY != b.scaleY))
 		m |= SNAP_PROPS_SCALE;
 	if (a.roll != b.roll)
@@ -1854,7 +1948,49 @@ inline WORD PropsMoved(const SnapProps& a, const SnapProps& b)
 		m |= (WORD)(SNAP_PROPS2_VIEW << 8);
 	if ((a.spriteAngle != b.spriteAngle) || (a.spriteRotation != b.spriteRotation))
 		m |= (WORD)(SNAP_PROPS2_SPRITEANGLES << 8);
+	if (a.team != b.team)
+		m |= (WORD)(SNAP_PROPS2_TEAM << 8);
+	if (a.friendPlayer != b.friendPlayer)
+		m |= (WORD)(SNAP_PROPS2_FRIEND << 8);
+	if ((a.speciesLen != b.speciesLen) || (memcmp(a.species, b.species, a.speciesLen) != 0))
+		m |= (DWORD)SNAP_PROPS3_SPECIES << 16;
+	if (a.shooter != b.shooter)
+		m |= (DWORD)SNAP_PROPS3_SHOOTER << 16;
+	if (a.lightCount != b.lightCount)
+		m |= (DWORD)SNAP_PROPS3_LIGHTS << 16;
+	for (unsigned int l = 0; (l < a.lightCount) && (l < SNAP_PROPS_LIGHTS_MAX); ++l)
+		if (PropsLightMoved(a.lights[l], b.lights[l]))
+			m |= (DWORD)SNAP_PROPS3_LIGHTS << 16;
+	if (a.thruBits != b.thruBits)
+		m |= (DWORD)SNAP_PROPS3_THRUBITS << 16;
+	if ((a.tagLen != b.tagLen) || (memcmp(a.tag, b.tag, a.tagLen) != 0))
+		m |= (DWORD)SNAP_PROPS3_TAG << 16;
+	if (memcmp(a.visible, b.visible, sizeof(a.visible)) != 0)
+		m |= (DWORD)SNAP_PROPS3_VISIBLE << 16;
 	return m;
+}
+
+// [Kaori-Chani] One light's bytes, each name capped, and a direct light's look after its names.
+inline unsigned int WritePropsLight(BYTE* p, const SnapPropsLight& l)
+{
+	const unsigned int idLen = (l.idLen <= SNAP_PROPS_LIGHTNAME_MAX)
+		? l.idLen : SNAP_PROPS_LIGHTNAME_MAX;
+	const unsigned int defLen = (l.defLen <= SNAP_PROPS_LIGHTNAME_MAX)
+		? l.defLen : SNAP_PROPS_LIGHTNAME_MAX;
+	unsigned int n = 0;
+	p[n++] = (BYTE)idLen;
+	memcpy(p + n, l.id, idLen);	n += idLen;
+	p[n++] = (BYTE)defLen;
+	memcpy(p + n, l.def, defLen);	n += defLen;
+	if (defLen == 0)
+	{
+		p[n++] = l.type;
+		Put32(p + n, l.color);	n += 4;
+		Put32(p + n, (DWORD)l.radius1);	n += 4;
+		Put32(p + n, (DWORD)l.radius2);	n += 4;
+		Put16(p + n, l.flags);	n += 2;
+	}
+	return n;
 }
 
 // Body only; see WriteEventBody. The length byte counts everything after it.
@@ -1863,8 +1999,10 @@ inline unsigned int WritePropsBody(BYTE* p, const SnapProps& s)
 	p[0] = (BYTE)(SNAPGRP_EVENT | SNAPEV_PROPS);
 	unsigned int n = SNAP_EVENT_MASK_BYTES;
 	const unsigned int lenAt = n++;
-	// [Kaori-Chani] MORE is the writer's own: set exactly when a second-byte flag is.
-	const BYTE flags2 = (BYTE)(s.flags2 & SNAP_PROPS2_KNOWN);
+	// [Kaori-Chani] Each MORE is the writer's own: set exactly when a later byte's flag is.
+	const BYTE flags3 = (BYTE)(s.flags3 & SNAP_PROPS3_KNOWN);
+	const BYTE flags2 = (BYTE)((s.flags2 & SNAP_PROPS2_KNOWN)
+		| ((flags3 != 0) ? SNAP_PROPS2_MORE : 0));
 	p[n++] = (BYTE)((flags2 != 0) ? (s.flags | SNAP_PROPS_MORE) : (s.flags & ~SNAP_PROPS_MORE));
 	if (s.flags & SNAP_PROPS_SCALE)
 	{
@@ -1951,10 +2089,94 @@ inline unsigned int WritePropsBody(BYTE* p, const SnapProps& s)
 			Put16(p + n, (WORD)s.spriteAngle);	n += 2;
 			Put16(p + n, (WORD)s.spriteRotation);	n += 2;
 		}
+		if (flags2 & SNAP_PROPS2_TEAM)
+			p[n++] = s.team;
+		if (flags2 & SNAP_PROPS2_FRIEND)
+			p[n++] = s.friendPlayer;
+	}
+	// [Kaori-Chani] After every second-byte field, as the second byte follows the first's.
+	if (flags3 != 0)
+	{
+		p[n++] = flags3;
+		if (flags3 & SNAP_PROPS3_SPECIES)
+		{
+			const unsigned int len = (s.speciesLen <= SNAP_PROPS_SPECIES_MAX)
+				? s.speciesLen : SNAP_PROPS_SPECIES_MAX;
+			p[n++] = (BYTE)len;
+			for (unsigned int i = 0; i < len; ++i)
+				p[n++] = (BYTE)s.species[i];
+		}
+		if (flags3 & SNAP_PROPS3_SHOOTER)
+		{
+			Put16(p + n, s.shooter);	n += 2;
+		}
+		if (flags3 & SNAP_PROPS3_LIGHTS)
+		{
+			const unsigned int count = (s.lightCount <= SNAP_PROPS_LIGHTS_MAX)
+				? s.lightCount : SNAP_PROPS_LIGHTS_MAX;
+			p[n++] = (BYTE)count;
+			for (unsigned int l = 0; l < count; ++l)
+				n += WritePropsLight(p + n, s.lights[l]);
+		}
+		if (flags3 & SNAP_PROPS3_THRUBITS)
+		{
+			Put32(p + n, s.thruBits);	n += 4;
+		}
+		if (flags3 & SNAP_PROPS3_TAG)
+		{
+			const unsigned int len = (s.tagLen <= SNAP_PROPS_TAG_MAX)
+				? s.tagLen : SNAP_PROPS_TAG_MAX;
+			p[n++] = (BYTE)len;
+			memcpy(p + n, s.tag, len);	n += len;
+		}
+		if (flags3 & SNAP_PROPS3_VISIBLE)
+		{
+			for (unsigned int v = 0; v < SNAP_PROPS_VISIBLE_ANGLES; ++v)
+			{
+				Put16(p + n, (WORD)s.visible[v]);	n += 2;
+			}
+		}
 	}
 	// Never 0: a zero length is EventRecordBytes' own sentinel for a bad body.
-	p[lenAt] = (BYTE)(n - lenAt - 1);
-	return n;
+	const unsigned int body = n - lenAt - 1;
+	if (body <= SNAP_EVLEN_MAX)
+	{
+		p[lenAt] = (BYTE)body;
+		return n;
+	}
+	// [Kaori-Chani] A body past one byte's lengths moves up two for the wide length.
+	memmove(p + lenAt + 3, p + lenAt + 1, body);
+	p[lenAt] = (BYTE)SNAP_EVLEN_WIDE;
+	Put16(p + lenAt + 1, (WORD)body);
+	return n + 2;
+}
+
+// [Kaori-Chani] One light at n, moving n past it; false for a body that cuts it short or a name
+// past the cap.
+inline bool ReadPropsLight(const BYTE* p, unsigned int len, unsigned int& n, SnapPropsLight& l)
+{
+	if ((n + 1) > len)
+		return false;
+	const unsigned int idLen = p[n++];
+	if ((idLen > SNAP_PROPS_LIGHTNAME_MAX) || ((n + idLen + 1) > len))
+		return false;
+	l.idLen = (BYTE)idLen;
+	memcpy(l.id, p + n, idLen);	n += idLen;
+	const unsigned int defLen = p[n++];
+	if ((defLen > SNAP_PROPS_LIGHTNAME_MAX) || ((n + defLen) > len))
+		return false;
+	l.defLen = (BYTE)defLen;
+	memcpy(l.def, p + n, defLen);	n += defLen;
+	if (defLen != 0)
+		return true;
+	if ((n + SNAP_PROPS_LIGHTLOOK) > len)
+		return false;
+	l.type = p[n++];
+	l.color = Read32(p + n);	n += 4;
+	l.radius1 = (int)Read32(p + n);	n += 4;
+	l.radius2 = (int)Read32(p + n);	n += 4;
+	l.flags = Read16(p + n);	n += 2;
+	return true;
 }
 
 // Payload only, past the length byte, `len` being what that byte said. False
@@ -2082,6 +2304,81 @@ inline bool ReadProps(const BYTE* p, unsigned int len, SnapProps& s)
 				return false;
 			s.spriteAngle = (SWORD)Read16(p + n);	n += 2;
 			s.spriteRotation = (SWORD)Read16(p + n);	n += 2;
+		}
+		if (s.flags2 & SNAP_PROPS2_TEAM)
+		{
+			if ((n + 1) > len)
+				return false;
+			s.team = p[n++];
+		}
+		if (s.flags2 & SNAP_PROPS2_FRIEND)
+		{
+			if ((n + 1) > len)
+				return false;
+			s.friendPlayer = p[n++];
+		}
+	}
+	// [Kaori-Chani] The third byte follows the second's fields, its MORE the writer's alone.
+	const bool more2 = (s.flags2 & SNAP_PROPS2_MORE) != 0;
+	s.flags2 &= (BYTE)~SNAP_PROPS2_MORE;
+	if (more2)
+	{
+		if ((n + 1) > len)
+			return false;
+		s.flags3 = p[n++];
+		if (s.flags3 & SNAP_PROPS3_SPECIES)
+		{
+			if ((n + 1) > len)
+				return false;
+			const unsigned int name = p[n++];
+			if ((name > SNAP_PROPS_SPECIES_MAX) || ((n + name) > len))
+				return false;
+			s.speciesLen = (BYTE)name;
+			for (unsigned int i = 0; i < name; ++i)
+				s.species[i] = (char)p[n++];
+		}
+		if (s.flags3 & SNAP_PROPS3_SHOOTER)
+		{
+			if ((n + 2) > len)
+				return false;
+			s.shooter = Read16(p + n);	n += 2;
+		}
+		if (s.flags3 & SNAP_PROPS3_LIGHTS)
+		{
+			if ((n + 1) > len)
+				return false;
+			const unsigned int count = p[n++];
+			if (count > SNAP_PROPS_LIGHTS_MAX)
+				return false;
+			s.lightCount = (BYTE)count;
+			for (unsigned int l = 0; l < count; ++l)
+				if (!ReadPropsLight(p, len, n, s.lights[l]))
+					return false;
+		}
+		if (s.flags3 & SNAP_PROPS3_THRUBITS)
+		{
+			if ((n + 4) > len)
+				return false;
+			s.thruBits = Read32(p + n);	n += 4;
+		}
+		if (s.flags3 & SNAP_PROPS3_TAG)
+		{
+			if ((n + 1) > len)
+				return false;
+			const unsigned int tag = p[n++];
+			if ((tag > SNAP_PROPS_TAG_MAX) || ((n + tag) > len))
+				return false;
+			s.tagLen = (BYTE)tag;
+			memcpy(s.tag, p + n, tag);	n += tag;
+		}
+		if (s.flags3 & SNAP_PROPS3_VISIBLE)
+		{
+			if ((n + 2 * SNAP_PROPS_VISIBLE_ANGLES) > len)
+				return false;
+			for (unsigned int v = 0; v < SNAP_PROPS_VISIBLE_ANGLES; ++v)
+			{
+				s.visible[v] = (SWORD)Read16(p + n);	n += 2;
+			}
 		}
 	}
 	return true;
@@ -3000,7 +3297,7 @@ inline unsigned int WriteMoverBody(BYTE* p, BYTE cls, BYTE flags,
 
 // The stream's version, raised for a change of meaning as well as of shape; the
 // history is in format.md.
-#define ZSNAP_VERSION		38
+#define ZSNAP_VERSION		39
 // The oldest stream this reader decodes (v22 gave APPEAR two widths), raised
 // whenever an older stream would be misread rather than skipped.
 #define ZSNAP_VERSION_MIN	22

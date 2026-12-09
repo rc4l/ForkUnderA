@@ -42,6 +42,7 @@ export const SPECIAL = Object.freeze({
   NoiseAlert: 173,
   SendToCommunicator: 174,
   Thing_ChangeTID: 176,
+  Thing_Move: 125,
   Thing_SetTranslation: 180,
   Sector_SetFloorScale2: 171,
   Sector_SetRotation: 185,
@@ -103,6 +104,7 @@ export const THING = Object.freeze({
   SkyViewpoint: 9080,
   SkyPicker: 9081,
   PointLight: 9800,
+  AmbientSound: 14065,
 });
 
 // [rc4l] Sector types (UDMF's sector special), named as p_lnspec.h's enum names them and checked against it.

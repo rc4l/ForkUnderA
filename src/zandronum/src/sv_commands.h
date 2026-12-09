@@ -396,6 +396,10 @@ void	SERVERCOMMANDS_FuaThingBurrow( AActor *pActor, const zx::burrow::WireRun &r
 void	SERVERCOMMANDS_FuaThingStick( AActor *pActor, const zx::sticky::WireStick &stick, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [MGOOOOOO] features/sticky
 void	SERVERCOMMANDS_FuaThingUserLight( AActor *pActor, const zx::attachlight::UserLight &light, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] A_AttachLightDef and A_AttachLight
 void	SERVERCOMMANDS_FuaRemoveThingUserLight( AActor *pActor, const char *id, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] A_RemoveLight
+// [Kaori-Chani] features/net-snapshot: a sector's skyboxes by net id, for a level-3 client.
+void	SERVERCOMMANDS_FuaSectorSkybox( sector_t *pSector, unsigned short ceiling,
+	unsigned short floor, bool noCeiling, bool noFloor, ULONG ulPlayerExtra = MAXPLAYERS,
+	ServerCommandFlags flags = 0 );
 void	SERVERCOMMANDS_FuaThingModelData( AActor *pActor, const char *data, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] A_ChangeModel and the model flag actions
 void	SERVERCOMMANDS_FuaPlayerItemModelData( ULONG ulPlayer, const PClass *item, const char *data, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );
 void	SERVERCOMMANDS_FuaSetPlayerField( AActor *pActor, int field, int element, int value, const char *text, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] features/acs-player-fields

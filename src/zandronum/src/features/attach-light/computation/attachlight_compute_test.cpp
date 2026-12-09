@@ -77,3 +77,29 @@ TEST(ComputeFindUserLight, FindsTheLightAttachedUnderAnIdAndNothingElse)
 	EXPECT_EQ(-1, ComputeFindUserLight(lights, 3, 8));
 	EXPECT_EQ(-1, ComputeFindUserLight(lights, 0, 7));
 }
+
+// [Kaori-Chani] A snapshot mirror's list is set again only when the count, the order or any field
+// of a light moves.
+TEST(ComputeSameUserLights, ADifferentCountOrderOrFieldIsNotTheSame)
+{
+	const UserLight a[2] = { Light(1, 0xff102030u), Light(2, 0, kSpot) };
+	UserLight b[2] = { a[0], a[1] };
+	EXPECT_TRUE(ComputeSameUserLights(a, 2, b, 2));
+	EXPECT_TRUE(ComputeSameUserLights(nullptr, 0, nullptr, 0));
+	EXPECT_FALSE(ComputeSameUserLights(a, 2, b, 1)) << "the count";
+	EXPECT_FALSE(ComputeSameUserLights(nullptr, 0, b, 1)) << "a list against none";
+	const UserLight swapped[2] = { a[1], a[0] };
+	EXPECT_FALSE(ComputeSameUserLights(a, 2, swapped, 2)) << "the order";
+	void (*const moves[])(UserLight &) = {
+		[](UserLight &l) { l.id = 9; }, [](UserLight &l) { l.def = 9; },
+		[](UserLight &l) { l.type = 9; }, [](UserLight &l) { l.color = 9; },
+		[](UserLight &l) { l.radius1 = 9; }, [](UserLight &l) { l.radius2 = 9; },
+		[](UserLight &l) { l.flags = 9; },
+	};
+	for (unsigned m = 0; m < sizeof(moves) / sizeof(moves[0]); m++)
+	{
+		b[1] = a[1];
+		moves[m](b[1]);
+		EXPECT_FALSE(ComputeSameUserLights(a, 2, b, 2)) << "field " << m;
+	}
+}

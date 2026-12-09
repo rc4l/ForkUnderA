@@ -61,6 +61,15 @@ struct WorldActorRow
 	uint32_t style = 0, flags = 0, flags8 = 0, bounceFlags = 0;   // [Doruk-Aksoy] its render style as a DWORD, its first and MBF21 flag words and its bounce flags
 	bool mirror = false;   // [Doruk-Aksoy] a snapshot client's mirror, listed under its snapshot id
 	bool dormant = false;   // [Kaori-Chani] MF2_DORMANT, a light's undrawn, listed when set
+	// [Kaori-Chani] How many sticks it carries and whether it rides a host, sticky's chain as a
+	// projectile mirror's stop reads it, each listed when set.
+	int stuck = 0;
+	bool rides = false;
+	// [Kaori-Chani] Its ThruBits groups, listed off 0, and the name tag it holds, listed where it
+	// holds its own or its class's.
+	int thruBits = 0;
+	bool hasTag = false;
+	std::string tag;
 	double spriteOffsetX = 0, spriteOffsetY = 0;   // [Doruk-Aksoy] A_SpriteOffset's shift, listed only when set
 	double viewYaw = 0, viewPitch = 0, viewRoll = 0;   // [Doruk-Aksoy] its view angles in degrees, listed only when set
 	double spriteAngle = 0, spriteRotation = 0;   // [Doruk-Aksoy] its SpriteAngle and SpriteRotation in degrees, listed only when set
@@ -72,6 +81,11 @@ struct WorldActorRow
 	double gravity = 1;   // [Kaori-Chani] its gravity factor, listed when not 1
 	double roll = 0;   // [Kaori-Chani] its sprite roll in signed degrees, listed when not 0
 	double viewAlpha = -1;   // [Kaori-Chani] its alpha in this client's own view, listed off alpha
+	bool hasFrom = false;   // [Kaori-Chani] it has a blend flag, so its pitch and `from` are listed
+	double pitch = 0;   // [Kaori-Chani] its pitch in signed degrees
+	// [Kaori-Chani] What its angle, pitch, roll, drawn scale and view alpha blend from this tic.
+	double fromAngle = 0, fromPitch = 0, fromRoll = 0;
+	double fromScaleX = 1, fromScaleY = 1, fromAlpha = 1;
 	// [Doruk-Aksoy] A dynamic light's colour, its two sizes, its type and its spot, with the pitch it keeps where one is set, listed for a light alone.
 	struct Light
 	{
@@ -199,6 +213,33 @@ struct ThinkerCountRow
 
 // [Kaori-Chani] A class's world.thinkers row.
 std::string ComputeThinkerCountJson(const ThinkerCountRow &row);
+
+// [Kaori-Chani] A skybox the level or a sector points at: whether there is one, its class and tid,
+// and whether it is a snapshot mirror.
+struct SkyboxRow
+{
+	bool present = false;
+	std::string cls;
+	int tid = 0;
+	bool mirror = false;
+};
+
+// [Kaori-Chani] A skybox's world.skybox value, null for none and `"mirror":1` only for a mirror.
+std::string ComputeSkyboxJson(const SkyboxRow &row);
+
+// [Kaori-Chani] One sector's skyboxes: its ceiling's and floor's, and the two bits a SkyPicker
+// with no viewpoint sets so the sector ignores the level's default.
+struct SectorSkyboxRow
+{
+	int index = 0;
+	SkyboxRow ceiling;
+	SkyboxRow floor;
+	bool noCeiling = false;
+	bool noFloor = false;
+};
+
+// [Kaori-Chani] A sector's world.skybox value: its index, both skyboxes and both bits as 0 or 1.
+std::string ComputeSectorSkyboxJson(const SectorSkyboxRow &row);
 
 // [Doruk-Aksoy] One of a player's weapon layers: its id, its state as owner class and offset, sprite and frame, tics left, offset, scale, turn, pivot, alpha, PSPF flags, translation and whether the player's own states made it.
 struct PSpriteLayerRow

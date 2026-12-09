@@ -6,6 +6,7 @@
 #include "features/gldefs/gldefs.h"
 #include "features/net-replication/actorstate.h"
 #include "features/net-session/netrole.h"
+#include "features/net-snapshot/format.h"
 #include "features/net-snapshot/ghostactor.h"
 #include "features/postprocess/postprocess.h"
 
@@ -84,6 +85,43 @@ void ReadLightNamePart(int, const zx::postprocess::DeclarationPart &part)
 	if (part.clearLights) g_serverNames.clear();
 	else if (!part.light.empty()) g_serverNames.insert(FName(part.light.c_str()).GetIndex());
 }
+
+// [Kaori-Chani] A light as a snapshot mirror's props carry it, by name, as #630's command sends it.
+UserLight LightOfProps(const SnapPropsLight &told)
+{
+	UserLight light;
+	light.id = FName(told.id, told.idLen, false).GetIndex();
+	if (told.defLen != 0)
+	{
+		light.def = FName(told.def, told.defLen, false).GetIndex();
+		return light;
+	}
+	light.type = told.type;
+	light.color = told.color;
+	light.radius1 = told.radius1;
+	light.radius2 = told.radius2;
+	light.flags = told.flags;
+	return light;
+}
+
+// [Kaori-Chani] Sets a mirror's lights to those its props carry, attaching them again only where
+// the list moved, since a change to any other field brings the props again.
+void MirrorLights(AActor *mirror, const SnapProps &props)
+{
+	TArray<UserLight> told;
+	if (props.flags3 & SNAP_PROPS3_LIGHTS)
+		for (unsigned i = 0; i < props.lightCount && i < SNAP_PROPS_LIGHTS_MAX; i++)
+			told.Push(LightOfProps(props.lights[i]));
+	const TArray<UserLight> &held = mirror->Ext().UserLights;
+	if (ComputeSameUserLights(told.Size() ? &told[0] : nullptr, told.Size(),
+		held.Size() ? &held[0] : nullptr, held.Size()))
+		return;
+	mirror->ExtW().UserLights = told;
+	Relight(mirror);
+}
+
+// [Kaori-Chani] Installed at start-up, since net-snapshot can't include this feature.
+static const bool s_mirrorLights = (zx::netsnapshot::SetMirrorLights(&MirrorLights), true);
 
 } // namespace
 

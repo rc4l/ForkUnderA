@@ -634,6 +634,20 @@ void SERVERCOMMANDS_FuaRemoveThingUserLight( AActor *pActor, const char *id, ULO
 	command.sendCommandToClients( ulPlayerExtra, flags );
 }
 
+// [Kaori-Chani] features/net-snapshot: a sector's skyboxes by net id and its no-skybox bits.
+void SERVERCOMMANDS_FuaSectorSkybox( sector_t *pSector, unsigned short ceiling,
+	unsigned short floor, bool noCeiling, bool noFloor, ULONG ulPlayerExtra,
+	ServerCommandFlags flags )
+{
+	ServerCommands::FuaSectorSkybox command;
+	command.SetSector( pSector );
+	command.SetCeiling( ceiling );
+	command.SetFloor( floor );
+	command.SetNoCeiling( noCeiling );
+	command.SetNoFloor( noFloor );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
 //*****************************************************************************
 //
 // [Doruk-Aksoy] features/change-model: an actor's changed models as their text, to every client or, with SVCF_ONLYTHISCLIENT, a joiner.
@@ -5140,25 +5154,17 @@ void SERVERCOMMANDS_SetThingSpriteOrientation( AActor *mobj, unsigned int orient
 	ServerCommands::SetThingSpriteOrientation command;
 	command.SetActor( mobj );
 	command.SetOrientflags( orientFlags );
-	if ( orientFlags & SPRITEORIENT_ROLL )
-		command.SetRoll( mobj->roll );
-	if ( orientFlags & SPRITEORIENT_OFFSET )
-	{
-		command.SetOffsetx( mobj->Ext().SpriteOffsetX );
-		command.SetOffsety( mobj->Ext().SpriteOffsetY );
-	}
-	if ( orientFlags & SPRITEORIENT_SPRITEANGLES )
-	{
-		command.SetSpriteangle( mobj->Ext().SpriteAngle );
-		command.SetSpriterotation( mobj->Ext().SpriteRotation );
-	}
-	if ( orientFlags & SPRITEORIENT_VISIBLEROTATION )
-	{
-		command.SetVisiblestartangle( mobj->Ext().VisibleStartAngle );
-		command.SetVisibleendangle( mobj->Ext().VisibleEndAngle );
-		command.SetVisiblestartpitch( mobj->Ext().VisibleStartPitch );
-		command.SetVisibleendpitch( mobj->Ext().VisibleEndPitch );
-	}
+	// [Kaori-Chani] Every field whatever the flags, as the generated check wants all of them and warns
+	// on each send otherwise, while the build still writes only the flagged ones.
+	command.SetRoll( mobj->roll );
+	command.SetOffsetx( mobj->Ext().SpriteOffsetX );
+	command.SetOffsety( mobj->Ext().SpriteOffsetY );
+	command.SetSpriteangle( mobj->Ext().SpriteAngle );
+	command.SetSpriterotation( mobj->Ext().SpriteRotation );
+	command.SetVisiblestartangle( mobj->Ext().VisibleStartAngle );
+	command.SetVisibleendangle( mobj->Ext().VisibleEndAngle );
+	command.SetVisiblestartpitch( mobj->Ext().VisibleStartPitch );
+	command.SetVisibleendpitch( mobj->Ext().VisibleEndPitch );
 	command.sendCommandToClients( ulPlayerExtra, flags );
 }
 

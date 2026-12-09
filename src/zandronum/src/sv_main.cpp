@@ -3193,6 +3193,8 @@ void SERVER_SendFullUpdate( ULONG ulClient )
 
 	// [BB]
 	SERVERCOMMANDS_SetDefaultSkybox( ulClient, SVCF_ONLYTHISCLIENT ); 
+	// [Kaori-Chani] features/net-snapshot: and each sector's, for a level-3 client.
+	zx::netsnapshot::SendSectorSkyboxes( ulClient );
 
 	// [BB] Inform the client about the values of server mod cvars.
 	SERVER_SyncServerModCVars ( ulClient );

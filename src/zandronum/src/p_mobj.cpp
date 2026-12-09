@@ -2032,6 +2032,8 @@ void P_ExplodeMissile (AActor *mo, line_t *line, AActor *target, bool bExplodeOn
 		if (nextstate == NULL) nextstate = mo->FindState(NAME_Death, NAME_Extreme);
 	}
 	if (nextstate == NULL) nextstate = mo->FindState(NAME_Death);
+	// [Kaori-Chani] features/net-snapshot: the entry taken, which the missile's mirror runs from.
+	zx::netsnapshot::NoteDeathEntry (mo, nextstate);
 
 	// [BC] Tell clients that this missile blew up.
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER && bExplodeOnClient )
@@ -4760,7 +4762,10 @@ void AActor::Tick ()
 		}
 
 
-		if (effects & FX_ROCKET) 
+		// [Kaori-Chani] features/net-snapshot: a server makes no smoke, which each client makes for
+		// itself, a mirror's included, hidden or shown by its own cl_rockettrails.
+		const bool bSmokes = zx::netsnapshot::MakesSmokeTrails();
+		if (bSmokes && (effects & FX_ROCKET))
 		{
 			if (++smokecounter == 4)
 			{
@@ -4775,7 +4780,7 @@ void AActor::Tick ()
 				}
 			}
 		}
-		else if (effects & FX_GRENADE) 
+		else if (bSmokes && (effects & FX_GRENADE))
 		{
 			if (++smokecounter == 8)
 			{
