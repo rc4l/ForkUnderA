@@ -78,6 +78,8 @@ void FinishDehPatch ();
 int DEH_FrameNumber (const FState *state);
 // [Doruk-Aksoy] The frame a DeHackEd number names once the patches are applied, or NULL (UZDoom's dehExtStates).
 FState *DEH_FrameByNumber (int number);
+// [Doruk-Aksoy] A DeHackEd sound number's sound (1 is the pistol, 0 none), a DSDHacked one past the table by its [SOUNDS] name, for lumps read after the patches (ID24 finales).
+FSoundID DEH_SoundForNumber (int number);
 // [Doruk-Aksoy] Forgets DSDHacked's classes and frames before a restart frees the classes they point into, so the next patches make them again.
 void DEH_ClearDsdTables ();
 

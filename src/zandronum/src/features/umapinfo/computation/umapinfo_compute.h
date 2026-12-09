@@ -46,6 +46,8 @@ struct MapEntry
 	std::string music;
 	std::string skyTexture;
 	std::string endPic;			// [rc4l] "$CAST" or "$BUNNY" for those endings, "-" for a false end flag.
+	std::string endFinale;		// [Doruk-Aksoy] ID24's finale lump, played in place of the end picture.
+	std::string finaleNextMap;	// [Doruk-Aksoy] The next map as given, for a finale that goes on to it.
 	std::string exitPic;
 	std::string enterPic;
 	std::string exitAnim;
@@ -91,6 +93,13 @@ InterText ComputeUMapInterText(const std::string &text);
 // [rc4l] What an end picture asks for: the cast call, the bunny scroller or a still picture.
 enum class EndKind { Cast, Bunny, Pic };
 EndKind ComputeUMapEndKind(const std::string &endPic);
+
+// [Doruk-Aksoy] What reading a map's finale lump came to: none named, unreadable, ending the game, or played before the next map.
+enum class FinaleLoad { None, Failed, Ending, NextMap };
+
+// [Doruk-Aksoy] Where a map's normal exit goes: as MAPINFO has it, its next map, its end picture, or its finale.
+enum class UMapExit { Default, NextMap, EndPic, FinaleEnding, FinaleThenNextMap };
+UMapExit ComputeUMapExit(bool hasNextMap, bool hasEndPic, FinaleLoad finale);
 
 // [rc4l] The level-flag bits the three player actions set or clear.
 struct PlayerActionBits

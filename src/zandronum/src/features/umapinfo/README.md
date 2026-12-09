@@ -19,6 +19,7 @@ is read, in order. A malformed lump stops start-up with the line and reason, as 
 | `endpic`, `endcast`, `endbunny`, `endgame` | Endings; any end key clears both exits, and `endgame = true` only clears them, as UZDoom has it |
 | `music`, `skytexture`, `partime`, `exitpic`, `enterpic`, `nointermission` | As their MAPINFO counterparts |
 | `exitanim`, `enteranim` | ID24 interlevel lumps for the tally and the entering screen (features/mapinfo-id24-interlevel) |
+| `endfinale` | An ID24 finale lump played in place of the ending, or before `next` with its `donextmap` (features/id24-finale) |
 | `intertext`, `intertextsecret`, `interbackdrop`, `intermusic` | The `normal` and `secret` exit texts (features/mapinfo-per-level-finale); `clear` turns a text off |
 | `episode` | Adds or replaces the episode this map starts; `clear` empties the list |
 | `bossaction` | Replaces the map's boss actions with Doom-format specials run when the last of a class dies; `clear` removes them |

@@ -1679,6 +1679,7 @@ add_executable( zdoom WIN32
 	features/decorate-uzdoom/clientside.cpp
 	features/id24-specials/id24specials.cpp
 	features/id24-skydefs/skydefs.cpp
+	features/id24-finale/finale.cpp
 	features/decorate-uzdoom/fieldreads.cpp
 	features/decorate-blocks/blocks.cpp
 	features/acs-handles/acshandles.cpp

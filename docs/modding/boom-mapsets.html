@@ -65,8 +65,14 @@ texture of the tagged sectors as the map loads, and <strong>2082 to 2086</strong
 texture burns in its palette's colours, everywhere it is drawn) or a foreground texture drawn over it (type 2), and maps a
 flat to a sky, so a floor or ceiling of that flat shows that sky. A lump that cannot be read prints why and changes
 nothing; an entry naming a missing texture is skipped with a warning. UZDoom has none of it.</li>
+<li><strong>Finale lumps</strong>, which UMAPINFO's <code>endfinale</code> names in place of <code>endpic</code>, <code>endbunny</code>
+or <code>endcast</code>: an art screen (type 0), the bunny scroller with its own pictures and overlays (type 1), or a cast call (type 2)
+whose members walk on with their alert sound, loop their alive frames, die on a key and give way to the next. Sounds are DeHackEd
+numbers, DSDHacked's included. With <code>donextmap</code> the finale plays after the exit's text and the game goes on to the map's
+<code>next</code>, on the normal exit of a single-player game only. A frame's <code>tranmap</code> and <code>translation</code> are not
+supported. A lump that cannot be read prints why, and the exit falls back to its end picture or next map. UZDoom has none of it.</li>
 </ul>
-<p>Not supported, as in UZDoom: <code>SBARDEF</code> and <code>XFINALE</code>.</p>
+<p>Not supported, as in UZDoom: <code>SBARDEF</code>.</p>
 <h3 id="sv_autocompat">sv_autocompat</h3>
 <p><code>sv_autocompat 1</code> turns on two behaviours Boom-era maps expect, without a compat flag each:</p>
 <ul>

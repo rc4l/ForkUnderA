@@ -248,4 +248,31 @@ const JsonValue *ComputeJsonArray(const JsonValue &obj, const char *key)
 	return v != nullptr && v->kind == JsonValue::Kind::Array ? v : nullptr;
 }
 
+bool ComputeJsonBool(const JsonValue &obj, const char *key, bool fallback)
+{
+	const JsonValue *v = obj.Find(key);
+	return v != nullptr && v->kind == JsonValue::Kind::Bool ? v->boolean : fallback;
+}
+
+bool ComputeJsonHasNumber(const JsonValue &obj, const char *key, double &out)
+{
+	const JsonValue *v = obj.Find(key);
+	if (v == nullptr || v->kind != JsonValue::Kind::Number) return false;
+	out = v->number;
+	return true;
+}
+
+bool ComputeJsonAbsent(const JsonValue &obj, const char *key)
+{
+	const JsonValue *v = obj.Find(key);
+	return v == nullptr || v->kind == JsonValue::Kind::Null;
+}
+
+const JsonValue *ComputeJsonLumpData(const JsonValue &doc, const char *type)
+{
+	if (ComputeJsonString(doc, "type") != type || ComputeJsonString(doc, "version").compare(0, 2, "1.") != 0) return nullptr;
+	const JsonValue *data = doc.Find("data");
+	return data != nullptr && data->kind == JsonValue::Kind::Object ? data : nullptr;
+}
+
 }} // namespace zx::json

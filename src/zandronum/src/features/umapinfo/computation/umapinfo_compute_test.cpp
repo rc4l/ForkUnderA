@@ -107,6 +107,20 @@ TEST(UMapInfoParse, EndgameTrueOnlyClearsTheExits)
 	EXPECT_EQ("Expected true or false", Fails("map MAP01 { endgame = 1 }").message);
 }
 
+// [Doruk-Aksoy] Legacy of Rust's Brink: an end picture with a finale, whose next map a donextmap finale would still need.
+TEST(UMapInfoParse, AFinaleIsALumpNameAndKeepsTheNextMapItMayGoOnTo)
+{
+	const MapEntry brink = One("next = \"map08\" endpic = \"CREDIT\" endfinale = \"xfinale1\"");
+	EXPECT_EQ("XFINALE1", brink.endFinale);
+	EXPECT_EQ("CREDIT", brink.endPic);
+	EXPECT_TRUE(brink.nextMap.empty());
+	EXPECT_EQ("MAP08", brink.finaleNextMap);
+
+	const MapEntry plain = One("next = \"MAP08\" endpic = \"CREDIT\"");
+	EXPECT_TRUE(plain.endFinale.empty());
+	EXPECT_TRUE(plain.finaleNextMap.empty());
+}
+
 TEST(UMapInfoParse, NoIntermissionAndParTime)
 {
 	const MapEntry e = One("nointermission = true partime = 30");
@@ -328,6 +342,16 @@ TEST(UMapInfoEnd, CastBunnyOrPicture)
 	EXPECT_EQ(EndKind::Pic, ComputeUMapEndKind("CREDIT"));
 	EXPECT_EQ(EndKind::Pic, ComputeUMapEndKind("$CASTS"));
 	EXPECT_EQ(EndKind::Pic, ComputeUMapEndKind("$CA"));
+}
+
+TEST(UMapInfoExit, AReadFinaleDecidesAndAnUnreadableOneFallsBackToTheEndPicture)
+{
+	EXPECT_EQ(UMapExit::FinaleEnding, ComputeUMapExit(true, true, FinaleLoad::Ending));
+	EXPECT_EQ(UMapExit::FinaleThenNextMap, ComputeUMapExit(false, true, FinaleLoad::NextMap));
+	EXPECT_EQ(UMapExit::EndPic, ComputeUMapExit(false, true, FinaleLoad::Failed));
+	EXPECT_EQ(UMapExit::EndPic, ComputeUMapExit(true, true, FinaleLoad::None));
+	EXPECT_EQ(UMapExit::NextMap, ComputeUMapExit(true, false, FinaleLoad::Failed));
+	EXPECT_EQ(UMapExit::Default, ComputeUMapExit(false, false, FinaleLoad::None));
 }
 
 TEST(UMapInfoPlayerActions, SetAndClearTheirFlags)
