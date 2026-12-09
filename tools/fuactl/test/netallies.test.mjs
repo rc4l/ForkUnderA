@@ -7,8 +7,8 @@ import { SPECIAL } from "../src/doomnums.mjs";
 import { ROCKET, ALLY, ALLY_ED, FOE, FOE_ED, PLAYER_TID, FRIEND_TID, ROCKET_RADIUS,
   MONSTER_RADIUS, SPEED, APROP_MASTER_TID, FLY_SPRITE, CENTRE, DISTANCE, LANES, LANE_BAND, EDGE,
   LIMIT, PASS_REACH, APPROACH, SHORT, READ_TICS, LAG, ALLIES_CVARS, DECORATE, STRINGS, SCRIPTS,
-  CONFIGS, buildAlliesMap, buildAlliesPk3, laneOf, pastIn, furthest, alliesFaults,
-  frontsText, snapshotDraws } from "../scenarios/netallies.mjs";
+  CONFIGS, STARTS, buildAlliesMap, buildAlliesPk3, laneOf, pastIn, countIn, furthest,
+  alliesFaults, frontsText, snapshotDraws } from "../scenarios/netallies.mjs";
 
 const section = (from, to) => DECORATE.slice(DECORATE.indexOf(`Actor ${from}`),
   to ? DECORATE.indexOf(`Actor ${to}`) : undefined);
@@ -18,10 +18,11 @@ const at = (name, along, sprite = FLY_SPRITE) => {
   return { c: ROCKET, sprite, x: CENTRE + dir[0] * along, y: CENTRE + dir[1] * along };
 };
 
-test("the starts stand at the centre, and each lane's monster its distance along the lane", () => {
+test("the DM starts stand off every lane, and each lane's monster its distance along it", () => {
   const things = buildAlliesMap().things;
   assert.deepEqual(things.filter((t) => (t.type === 1) || (t.type === 11))
-    .map((t) => [t.type, t.x, t.y]), [[1, CENTRE, CENTRE], [11, CENTRE, CENTRE]]);
+    .map((t) => [t.type, t.x, t.y]), [[1, CENTRE, CENTRE], [11, 512, 256], [11, 1536, 256]]);
+  assert.deepEqual(STARTS.map(([x, y]) => laneOf({ x, y })), [null, null]);
   const monsters = things.filter((t) => (t.type === ALLY_ED) || (t.type === FOE_ED));
   assert.deepEqual(monsters.map((t) => [laneOf(t).lane.name, laneOf(t).along, t.type, t.id]), [
     ["friend", DISTANCE, ALLY_ED, FRIEND_TID],
@@ -47,14 +48,21 @@ test("the ally is friendly and the foe isn't, both never waking and taking no da
     assert.ok(rocket.includes(line), line);
 });
 
-test("the player takes its TID on entering and becomes the friend's master", () => {
-  assert.deepEqual(SCRIPTS.map((s) => [s.number, s.type]), [[1, SCRIPT.CLOSED],
-    [2, SCRIPT.ENTER]]);
-  assert.deepEqual(SCRIPTS[1].code, [PCD.PUSHNUMBER, 0, PCD.PUSHNUMBER, PLAYER_TID, PCD.LSPEC1 + 1,
-    SPECIAL.Thing_ChangeTID, PCD.PUSHNUMBER, FRIEND_TID, PCD.PUSHNUMBER, APROP_MASTER_TID,
-    PCD.PUSHNUMBER, PLAYER_TID, PCD.SETACTORPROPERTY, PCD.TERMINATE]);
-  assert.equal(APROP_MASTER_TID, 25);
-});
+test("only the first player in takes the TID, moving to the centre and mastering the friend",
+  () => {
+    assert.deepEqual(SCRIPTS.map((s) => [s.number, s.type]), [[1, SCRIPT.CLOSED],
+      [2, SCRIPT.ENTER]]);
+    const push = (...v) => v.flatMap((w) => [PCD.PUSHNUMBER, w]);
+    const start = SCRIPTS[0].code.length;
+    const head = [...push(0, PLAYER_TID), PCD.THINGCOUNT, PCD.IFGOTO];
+    const body = [...push(0, PLAYER_TID), PCD.LSPEC1 + 1, SPECIAL.Thing_ChangeTID,
+      ...push(0, CENTRE * 65536, CENTRE * 65536, 0, 0), PCD.SETACTORPOSITION, PCD.DROP,
+      ...push(FRIEND_TID, APROP_MASTER_TID, PLAYER_TID), PCD.SETACTORPROPERTY];
+    const end = head.length + 1 + body.length;
+    assert.deepEqual(SCRIPTS[1].code(start), [...head, 8 + 4 * (start + end), ...body,
+      PCD.TERMINATE]);
+    assert.equal(APROP_MASTER_TID, 25);
+  });
 
 test("a puked script fires a rocket from the player down each lane at the rocket's speed", () => {
   assert.deepEqual(STRINGS, [ROCKET]);
@@ -98,16 +106,36 @@ test("pastIn reads only rockets in flight, each against its lane's monster", () 
   assert.deepEqual(pastIn(undefined), {});
 });
 
-test("furthest takes each lane's furthest reach and counts the reads that held it", () => {
-  const lanes = furthest([[], [at("foe", 300)], [at("foe", 360), at("stray", 100)],
-    [at("foe", 340)]]);
-  assert.deepEqual(lanes.foe, { past: 360 + ROCKET_RADIUS - EDGE, seen: 3 });
-  assert.deepEqual(lanes.stray, { past: 100 + ROCKET_RADIUS - EDGE, seen: 1 });
-  assert.deepEqual(lanes.friend, { past: null, seen: 0 });
+test("countIn counts each lane's rockets in flight in one read, none off the lanes", () => {
+  assert.deepEqual(countIn([at("foe", 300), at("foe", 500), at("stray", 100),
+    at("friend", 200, "MISLB"), { c: ROCKET, sprite: FLY_SPRITE, x: CENTRE, y: CENTRE - 300 },
+    { c: ALLY, sprite: FLY_SPRITE, x: CENTRE + 100, y: CENTRE }]), { foe: 2, stray: 1 });
+  assert.deepEqual(countIn(undefined), {});
 });
 
+test("furthest takes each lane's furthest reach, the reads that held it and the most at once",
+  () => {
+    const lanes = furthest([[], [at("foe", 300)], [at("foe", 360), at("stray", 100)],
+      [at("foe", 340), at("foe", 200)]]);
+    assert.deepEqual(lanes.foe, { past: 360 + ROCKET_RADIUS - EDGE, seen: 3, most: 2 });
+    assert.deepEqual(lanes.stray, { past: 100 + ROCKET_RADIUS - EDGE, seen: 1, most: 1 });
+    assert.deepEqual(lanes.friend, { past: null, seen: 0, most: 0 });
+  });
+
 const lanesOf = (pasts) => Object.fromEntries(LANES.map((l) => [l.name,
-  pasts[l.name] === undefined ? { past: null, seen: 0 } : { past: pasts[l.name], seen: 20 }]));
+  pasts[l.name] === undefined ? { past: null, seen: 0, most: 0 }
+    : { past: pasts[l.name], seen: 20, most: 1 }]));
+
+test("any machine faults a lane holding two rockets in flight at once, a second shooter's", () => {
+  const two = lanesOf({ friend: PASS_REACH, stray: LIMIT, foe: 0 });
+  two.foe = { ...two.foe, most: 2 };
+  const fault = `the foe lane held 2 ${ROCKET}s in flight in one read, where its one shooter `
+    + "fires one";
+  assert.deepEqual(alliesFaults(two, 70), [fault]);
+  assert.deepEqual(alliesFaults(two, 70, lanesOf({ friend: 600, stray: 0, foe: 0 }), [], false),
+    [fault]);
+  assert.deepEqual(alliesFaults(two, 70, null, ["foe"]), []);
+});
 
 test("a passing rocket's back must clear the ally, and a stop may fall a tic's travel short",
   () => {

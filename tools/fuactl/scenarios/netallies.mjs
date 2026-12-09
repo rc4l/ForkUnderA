@@ -4,7 +4,7 @@
 //
 // usage:  node scenarios/netallies.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
-import { acsScripts, callSpecial, PCD, SCRIPT } from "../src/acs.mjs";
+import { acsScripts, callSpecial, PCD, SCRIPT, AcsScript } from "../src/acs.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
@@ -21,6 +21,9 @@ export const APROP_MASTER_TID = 25;
 export const FLY_SPRITE = "MISLA";
 // [Kaori-Chani] The player stands at the room's centre, each lane's monster this far along it.
 export const CENTRE = 1024, DISTANCE = 384;
+// [Kaori-Chani] The deathmatch starts stand south of the centre, off every lane, so no player
+// spawns on the shooter there and telefrags it.
+export const STARTS = [[CENTRE - 512, 256], [CENTRE + 512, 256]];
 // [Kaori-Chani] The lanes by their angle byte and direction, and whether the server's rocket
 // passes the monster on it, as only the friend is the player's ally.
 export const LANES = [
@@ -107,16 +110,21 @@ Actor ${FOE} ${FOE_ED}
 export const STRINGS = [ROCKET];
 
 const push = (...values) => values.flatMap((v) => [PCD.PUSHNUMBER, v]);
+const fixed = (v) => Math.round(v * 65536);
 
-// [Kaori-Chani] On entering, the player takes its TID and the friend takes it as master, so the
-// friend's friend player is the player's; puked on the server, the player fires down each lane.
+// [Kaori-Chani] The first player to enter takes the TID, moves to the centre and becomes the
+// friend's master, a later one never firing; puked on the server, the shooter fires down each lane.
 export const SCRIPTS = [
   { number: 1, type: SCRIPT.CLOSED,
     code: [...LANES.flatMap((l) => [...push(PLAYER_TID, STRINGS.indexOf(ROCKET), l.angle,
       SPEED * 8, 0, 0, 0), PCD.SPAWNPROJECTILE]), PCD.TERMINATE] },
   { number: 2, type: SCRIPT.ENTER,
-    code: [...callSpecial(SPECIAL.Thing_ChangeTID, [0, PLAYER_TID]),
-      ...push(FRIEND_TID, APROP_MASTER_TID, PLAYER_TID), PCD.SETACTORPROPERTY, PCD.TERMINATE] },
+    code: (at) => new AcsScript()
+      .emit(...push(0, PLAYER_TID), PCD.THINGCOUNT).jump(PCD.IFGOTO, "taken")
+      .emit(...callSpecial(SPECIAL.Thing_ChangeTID, [0, PLAYER_TID]),
+        ...push(0, fixed(CENTRE), fixed(CENTRE), 0, 0), PCD.SETACTORPOSITION, PCD.DROP,
+        ...push(FRIEND_TID, APROP_MASTER_TID, PLAYER_TID), PCD.SETACTORPROPERTY)
+      .label("taken").emit(PCD.TERMINATE).words(at) },
 ];
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8",
@@ -129,7 +137,7 @@ export function buildAlliesMap() {
   const m = new UdmfMap();
   m.room(0, 0, 2 * CENTRE, 2 * CENTRE, ROOM, () => ({ side: { texturemiddle: "STARTAN2" } }));
   m.thing({ x: CENTRE, y: CENTRE, angle: 0, type: 1 });
-  m.thing({ x: CENTRE, y: CENTRE, angle: 0, type: 11 });
+  for (const [x, y] of STARTS) m.thing({ x, y, angle: 90, type: 11 });
   const [fx, fy] = spotOn(laneNamed("friend"), DISTANCE);
   m.thing({ x: fx, y: fy, angle: 180, type: ALLY_ED, id: FRIEND_TID });
   const [sx, sy] = spotOn(laneNamed("stray"), DISTANCE);
@@ -159,44 +167,55 @@ export function laneOf(r) {
   return null;
 }
 
+// [Kaori-Chani] Each rocket in flight in one read that stands on a lane, with how far along it.
+const onLanes = (rows) => (rows || []).filter((r) => (r.c === ROCKET) && (r.sprite === FLY_SPRITE))
+  .map((r) => laneOf(r)).filter((on) => on !== null);
+
 // [Kaori-Chani] How far past its lane's monster's near edge the front of each rocket in flight
 // reaches in one read, by lane.
 export function pastIn(rows) {
   const past = {};
-  for (const r of rows || []) {
-    if ((r.c !== ROCKET) || (r.sprite !== FLY_SPRITE)) continue;
-    const on = laneOf(r);
-    if (on === null) continue;
-    const p = on.along + ROCKET_RADIUS - EDGE;
-    const name = on.lane.name;
-    past[name] = (past[name] === undefined) ? p : Math.max(past[name], p);
+  for (const { lane, along } of onLanes(rows)) {
+    const p = along + ROCKET_RADIUS - EDGE;
+    past[lane.name] = (past[lane.name] === undefined) ? p : Math.max(past[lane.name], p);
   }
   return past;
 }
 
+// [Kaori-Chani] How many rockets in flight one read holds on each lane, one shooter firing one.
+export function countIn(rows) {
+  const count = {};
+  for (const { lane } of onLanes(rows)) count[lane.name] = (count[lane.name] ?? 0) + 1;
+  return count;
+}
+
 // [Kaori-Chani] Each lane's furthest reach past its monster over a flight's reads, null for none,
-// and how many reads held its rocket in flight.
+// how many reads held its rocket in flight, and the most rockets in flight on it in one read.
 export function furthest(reads) {
-  const lanes = Object.fromEntries(LANES.map((l) => [l.name, { past: null, seen: 0 }]));
+  const lanes = Object.fromEntries(LANES.map((l) => [l.name, { past: null, seen: 0, most: 0 }]));
   for (const rows of reads) {
     for (const [name, p] of Object.entries(pastIn(rows))) {
       const f = lanes[name];
       f.seen += 1;
       f.past = (f.past === null) ? p : Math.max(f.past, p);
     }
+    for (const [name, n] of Object.entries(countIn(rows)))
+      lanes[name].most = Math.max(lanes[name].most, n);
   }
   return lanes;
 }
 
-// [Kaori-Chani] A machine's faults by lane, those in `unjudged` aside: no rocket in flight, one
-// that didn't clear an ally, one that stopped short (of its monster for the server, else of the
-// server's reach where `drawn`), or one past a monster that isn't an ally by over the limit.
+// [Kaori-Chani] A machine's faults by lane, `unjudged` aside: two rockets in flight at once, none,
+// an ally not cleared, a stop short (a client's only where `drawn`), or one past over the limit.
 export function alliesFaults(lanes, tics, server = null, unjudged = [], drawn = true) {
   const faults = [];
   for (const { name, pass } of LANES) {
     if (unjudged.includes(name)) continue;
-    const { past, seen } = lanes[name];
+    const { past, seen, most } = lanes[name];
     const reach = server ? server[name].past : null;
+    if (most > 1)
+      faults.push(`the ${name} lane held ${most} ${ROCKET}s in flight in one read, where its one `
+        + "shooter fires one");
     if (!seen) faults.push(`the ${name} lane never showed ${ROCKET} in flight in ${tics} tics`);
     else if (pass && (past < PASS_REACH))
       faults.push(`the ${name} lane's ${ROCKET} reached ${past.toFixed(1)} units past the ally's `
