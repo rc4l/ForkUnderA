@@ -11,6 +11,30 @@ namespace
 {
 using namespace zx::bounce;
 
+// [Doruk-Aksoy] A 3-4-5 velocity is 5 exactly, where P_AproxDistance gives 5.5.
+TEST(ComputeBounceSpeedXY, IsTheExactLength)
+{
+	const int64_t unit = int64_t(1) << 16;
+	EXPECT_EQ(ComputeBounceSpeedXY(3 * unit, 4 * unit), 5 * unit);
+	EXPECT_EQ(ComputeBounceSpeedXY(-3 * unit, -4 * unit), 5 * unit);
+	EXPECT_EQ(ComputeBounceSpeedXY(8 * unit, 0), 8 * unit);
+	EXPECT_EQ(ComputeBounceSpeedXY(0, 0), 0);
+}
+
+// [Doruk-Aksoy] A diagonal speed stays what it was, so bouncing off a post every tic never speeds a bouncer up.
+TEST(ComputeBounceSpeedXY, KeepsADiagonalSpeedThroughRepeatedBounces)
+{
+	const int64_t unit = int64_t(1) << 16;
+	int64_t speed = 8 * unit;
+	for (int i = 0; i < 100; ++i)
+	{
+		const double angle = 0.3 + i * 0.7;
+		speed = ComputeBounceSpeedXY(static_cast<int64_t>(speed * std::cos(angle)), static_cast<int64_t>(speed * std::sin(angle)));
+	}
+	EXPECT_LE(speed, 8 * unit);
+	EXPECT_GE(speed, 8 * unit - 256);
+}
+
 // [Doruk-Aksoy] BounceCount 2: the first bounce leaves one, the second is the last and leaves none.
 TEST(ComputeBounceSpent, CountsDownToTheLast)
 {

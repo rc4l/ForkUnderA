@@ -4182,7 +4182,7 @@ bool P_BounceActor(AActor *mo, AActor *BlockingMobj, bool ontop)
 			fixed_t speed;
 			angle_t angle = R_PointToAngle2(BlockingMobj->x,
 				BlockingMobj->y, mo->x, mo->y) + ANGLE_1*((pr_bounce() % 16) - 8);
-			speed = P_AproxDistance(mo->velx, mo->vely);
+			speed = fixed_t::FromRaw(zx::bounce::ComputeBounceSpeedXY(mo->velx.Raw(), mo->vely.Raw()));	// [Doruk-Aksoy] uzdoom@9082ef7d: the exact speed, so a bouncer wedged against an actor never gains speed.
 			speed = FixedMul(speed, zx::mbf21::GetWallBounceFactor(mo)); // [GZ] was 0.75, using wallbouncefactor seems more consistent
 			if (!(mo->BounceFlags & BOUNCE_KeepAngle))
 				mo->angle = angle;
