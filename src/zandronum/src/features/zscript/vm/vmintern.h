@@ -26,6 +26,7 @@
 #pragma once
 
 #include "features/zscript/vm/vm.h"
+#include "features/zscript/core/types.h"
 #include <csetjmp>
 #if defined(_M_X64) || defined(__SSE2__)
 #include <emmintrin.h>
