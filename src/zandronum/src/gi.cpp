@@ -470,6 +470,7 @@ void FMapInfoParser::ParseGameInfo()
 		GAMEINFOKEY_BOOL(drawreadthis, "drawreadthis")
 		GAMEINFOKEY_BOOL(swapmenu, "swapmenu")
 		GAMEINFOKEY_BOOL(correctprintbold, "correctprintbold")
+		GAMEINFOKEY_BOOL(fua_partialTranslations, "fua_partialtranslations")	// [Doruk-Aksoy] features/materials
 		GAMEINFOKEY_BOOL(intermissioncounter, "intermissioncounter")
 		GAMEINFOKEY_BOOL(hidepartimes, "hidepartimes")
 		GAMEINFOKEY_BOOL(dontcrunchcorpses, "dontcrunchcorpses")

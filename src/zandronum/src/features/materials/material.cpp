@@ -37,7 +37,9 @@
 
 // [rc4l] GL's FMaterial and the CPU half of its FGLTexture, moved from gl/textures/gl_material.cpp; GL's binding of them stays there.
 
+#include <cstddef>
 #include <cstdint>
+#include <vector>
 #include "w_wad.h"
 #include "templates.h"
 #include "c_cvars.h"
@@ -48,6 +50,8 @@
 #include "features/materials/translationpalette.h"   // [Doruk-Aksoy] a truecolor font colour's brightness table
 #include "features/hwshaders/computation/hwshader_compute.h"   // [rc4l] kFirstUserShader
 #include "features/truecolorfont/computation/truecolorfont_compute.h"
+#include "features/materials/computation/texturepixels_compute.h"   // [Doruk-Aksoy] fua_partialtranslations
+#include "gi.h"
 
 EXTERN_CVAR(Bool, r_texture_usehires)
 
@@ -215,6 +219,18 @@ unsigned char * FTexturePixels::CreateTexBuffer(int translation, int & w, int & 
 			tex->CheckTrans(buffer, W*H, trans);
 			bIsTransparent = tex->gl_info.mIsTransparent;
 		}
+	}
+	else if (zx::materials::ComputeUsesPartialTranslation(gameinfo.fua_partialTranslations, tex->bComplex, tex->UseBasePalette(), translation))
+	{
+		// [Doruk-Aksoy] The picture's own colours and its base-palette copy tell which texels the translation changes (fua_partialtranslations).
+		std::vector<unsigned char> own((size_t)W * (H + 1) * 4, 0), flat(own.size(), 0);
+		FTextureBitmap ownBmp(own.data(), W * 4, W, H), flatBmp(flat.data(), W * 4, W, H);
+		int trans = tex->CopyTrueColorPixels(&ownBmp, exx, exx);
+		tex->FTexture::CopyTrueColorPixels(&flatBmp, exx, exx);
+		tex->FTexture::CopyTrueColorPixels(&bmp, exx, exx);
+		zx::materials::ComputePartialTranslation(own.data(), flat.data(), buffer, W * H);
+		tex->CheckTrans(buffer, W*H, trans);
+		bIsTransparent = tex->gl_info.mIsTransparent;
 	}
 	else if (translation<=0)
 	{

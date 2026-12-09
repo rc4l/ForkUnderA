@@ -119,6 +119,7 @@ struct gameinfo_t
 	bool dontcrunchcorpses;	// [ZandroX] uzdoom@388f09f78: crushers don't gib corpses
 	zx::monsterstairs::Setting fua_monsterStairs;	// [Doruk-Aksoy] fua_monsterstairs, Unset unless GAMEINFO chose (features/monster-stairs)
 	zx::decorateuzdoom::DuplicateClasses fua_duplicateClasses;	// [Doruk-Aksoy] fua_duplicateclasses, UZDoom's first-wins unless GAMEINFO chose (features/decorate-uzdoom)
+	bool fua_partialTranslations;	// [Doruk-Aksoy] fua_partialtranslations: a translation recolours only the pixels it changes on a true-colour picture (features/materials).
 	bool nightmarefast;
 	bool swapmenu;
 	bool correctprintbold;	// [Doruk-Aksoy] UZDoom's: PrintBold shows in the bold colour.
