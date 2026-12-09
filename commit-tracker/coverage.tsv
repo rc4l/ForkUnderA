@@ -4860,7 +4860,7 @@ c21090333fd1f65bccb0e9bc3621942012b502a9	2016-09-24T06:17:49Z	Merge remote-track
 fa52c9d098a04e3d2585edef6b2cb61097885181	2016-09-24T07:17:17Z	Add first level folder contents to SOURCES for PK3 targets, so I can open the files from Visual Studio.	pending		/
 19c3529d32f467ca0bec0344c450b8c89a9085f0	2016-09-24T07:17:17Z	Add a comment describing my enhancement to the CMake PK3 target rule.	pending		/
 e9f31e5f95c6a24040567f58fa8440d46387f4aa	2016-09-24T07:17:18Z	Fix tabbing of recent change to CMakeLists.txt to match previous version.	pending		/
-dfa4f38c8ffafdb9dc5b36d4badd2315f00a7f7d	2016-09-24T07:17:18Z	Updated to new save game code.	pending	MASKROTATION, ABSMASKANGLE/PITCH, VisibleAngles/VisiblePitch ported in cb32ba207; A_SetVisibleRotation and VRF_ wait for the functions PR (the fields then need saving and sending)	/
+dfa4f38c8ffafdb9dc5b36d4badd2315f00a7f7d	2016-09-24T07:17:18Z	Updated to new save game code.	adapted	MASKROTATION, ABSMASKANGLE/PITCH, VisibleAngles/VisiblePitch ported in cb32ba207; A_SetVisibleRotation and VRF_ in 746fc5702 as a DECORATE action, the range saved (SAVEVER 4576) and sent in SetThingSpriteOrientation	cb32ba207,746fc5702
 3862c77b4b70fdb213478f52e04228a0a7259f5e	2016-09-24T07:18:25Z	- undid savegame version bump because it's not needed.	pending		/
 6b02ea9871bc39680966602576b8b5f7bd11441d	2016-09-24T07:28:09Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
 561edd31eca39b8e6b3f0bf77cbd4a8454b9ff99	2016-09-24T07:29:00Z	Added check for angle visibility for GZDoom.	pending		/

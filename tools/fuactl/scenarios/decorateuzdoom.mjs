@@ -10,7 +10,7 @@ import { THING, SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareOfflineAndOnline, isMain } from "../src/template.mjs";
 import { runUzdoom } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS, addClient } from "../src/netplay.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 // [Doruk-Aksoy] Taller than wide, so new checks add rows and every older one keeps its spot and neighbours.
@@ -599,6 +599,14 @@ export const CHECKS = [
   { id: "jumpoffset", what: "a jump target given as a user variable and as a constant expression in parentheses", vars: ["var int user_n;"],
     states: ['TNT1 A 0 A_SetUserVar("user_n", 2)', "TNT1 A 0 A_Jump(256, user_n)", "TNT1 A 0", "Goto Failed",
       "TNT1 A 0 A_JumpIf(user_n == 2, (1 + 1))", "TNT1 A 0", "Goto Failed", "TNT1 A 0", "Goto Passed"] },
+  // [Doruk-Aksoy] uzdoom@dfa4f38c8f: A_SetVisibleRotation over the class's range, VRF_NOPITCHEND keeping one bound, then VRF_NOANGLE keeping both angles.
+  { id: "visiblerotation", what: "A_SetVisibleRotation sets VisibleAngles and VisiblePitch, each VRF_ flag keeping its bound",
+    props: ["+MASKROTATION", "VisibleAngles -45, 45", "VisiblePitch -90, 90"],
+    states: [need(all(near("VisibleStartAngle", -45), near("VisibleEndPitch", 90))),
+      "TNT1 A 0 A_SetVisibleRotation(-10, 20, -30, 40, VRF_NOPITCHEND)",
+      need(all(near("VisibleStartAngle", -10), near("VisibleEndAngle", 20), near("VisibleStartPitch", -30), near("VisibleEndPitch", 90))),
+      "TNT1 A 0 A_SetVisibleRotation(70, 80, 5, 6, VRF_NOANGLE)",
+      jumpIf(all(near("VisibleStartAngle", -10), near("VisibleEndAngle", 20), near("VisibleStartPitch", 5), near("VisibleEndPitch", 6)))] },
   // [Doruk-Aksoy] uzdoom@dfed6ac1fb: the class's sprite angles, then the setters', each read back by its query; ours only, as UZDoom reads them only from ZScript.
   { id: "spriteangle", fua: true, what: "SpriteAngle, SpriteRotation and +SPRITEANGLE, A_SetSpriteAngle and A_SetSpriteRotation, read by GetSpriteAngle and GetSpriteRotation",
     props: ["+SPRITEANGLE", "SpriteAngle 90", "SpriteRotation 45"], states: [need(all(near("GetSpriteAngle()", 90), near("GetSpriteRotation()", 45))),
@@ -821,6 +829,14 @@ export const LIVE = [
   { cls: "ZxLiveSpriteMaster", states: ["TNT1 A 2", spawn("ZxLiveSpriteSetter", 0, 0, 0, "SXF_NOCHECKPOSITION|SXF_SETMASTER")],
     defs: actorDef("ZxLiveSpriteSetter", ["+NOGRAVITY", "+NOINTERACTION"], ["TNT1 A 1", "TNT1 A 0 A_SetSpriteRotation(-60, AAPTR_MASTER)", "TNT1 A -1", "Stop"]),
     what: "sprite rotation -60", same: ["srot"], expect: (r) => close(r.srot, -60) },
+  // [Doruk-Aksoy] A_SetVisibleRotation's range, which world.actors lists as vang0, vang1, vpit0 and vpit1.
+  { cls: "ZxLiveVisible", props: ["+MASKROTATION", "VisibleAngles -45, 45"], states: ["TNT1 A 2", "TNT1 A 0 A_SetVisibleRotation(-10, 20, -30, 40, VRF_NOANGLEEND)"],
+    what: "visible range -10..45, -30..40", same: ["vang0", "vang1", "vpit0", "vpit1"],
+    expect: (r) => close(r.vang0, -10) && close(r.vang1, 45) && close(r.vpit0, -30) && close(r.vpit1, 40) },
+  // [Doruk-Aksoy] A child sets its master's range, a pointer no client holds, so only the server's send reaches it.
+  { cls: "ZxLiveVisibleMaster", states: ["TNT1 A 2", spawn("ZxLiveVisibleSetter", 0, 0, 0, "SXF_NOCHECKPOSITION|SXF_SETMASTER")],
+    defs: actorDef("ZxLiveVisibleSetter", ["+NOGRAVITY", "+NOINTERACTION"], ["TNT1 A 1", "TNT1 A 0 A_SetVisibleRotation(0, 0, -5, 15, VRF_NOANGLE, AAPTR_MASTER)", "TNT1 A -1", "Stop"]),
+    what: "visible pitch -5..15", same: ["vpit0", "vpit1"], expect: (r) => close(r.vpit0, -5) && close(r.vpit1, 15) },
   // [Doruk-Aksoy] An Ice-translated monster morphed with MRF_TRANSFERTRANSLATION, its beast's `row` judged against an unchanged Ice actor's, on every client too.
   { cls: "ZxLiveIceRef", props: ['Translation "Ice"'], states: ["TNT1 A 2"], expect: () => true, what: "the Ice translation", same: ["tr"] },
   { cls: "ZxLiveMorphee", row: "ZxLiveBeast", props: ['Translation "Ice"', "+ISMONSTER", "-COUNTKILL", "Health 100", "Radius 8", "Height 16"],
@@ -917,9 +933,9 @@ export const SETTLE_TICS = 70;
 
 // [Doruk-Aksoy] What is wrong with the live actors in one world, and with each against the server's when a server's world is given.
 // [Kaori-Chani] A client's world at `level` 3 is judged by each change's `mirror3` where it has one.
-export function judgeLive(actors, serverActors = null, { withFua = true, snapshot = false, level = 0 } = {}) {
+export function judgeLive(actors, serverActors = null, { withFua = true, snapshot = false, level = 0, only = null } = {}) {
   const faults = [];
-  for (const base of liveFor(withFua).filter((e) => !snapshot || e.snapshot !== false)) {
+  for (const base of liveFor(withFua).filter((e) => (!snapshot || e.snapshot !== false) && (!only || only.includes(e.cls)))) {
     const l = serverActors && level >= 3 && base.mirror3 ? { ...base, ...base.mirror3 } : base;
     const name = l.row || l.cls;
     const r = actors.find((a) => a.c === name);
@@ -1017,8 +1033,16 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
     lines.push(verdict(`${label} ${name}`, faults, `${CHECKS.length} checks and ${LIVE.length} live changes pass`));
     if (faults.length) failed++;
   }
+  const late = await addClient(set, { role: "latejoin" });
+  await cap.waitTics(late.c, 10);
+  const lateFaults = judgeLive(await worldOf(late.c), serverWorld, { snapshot, level, only: JOINER_LOOKS });
+  lines.push(verdict(`${label} late joiner`, lateFaults, `the ${JOINER_LOOKS.length} looks set before it joined are held`));
+  if (lateFaults.length) failed++;
   return { lines, failed };
 }
+
+// [Doruk-Aksoy] The live looks an action sets once and nothing resends, which a joiner gets only from the server's joiner sends.
+export const JOINER_LOOKS = ["ZxLiveOffset", "ZxLiveView", "ZxLiveViewMaster", "ZxLiveSpriteAngle", "ZxLiveSpriteMaster", "ZxLiveVisible", "ZxLiveVisibleMaster"];
 
 // [Doruk-Aksoy] Monsters kept offline, since the infighting checks are monsters (none of them moves or attacks).
 export const SIDES = [{ name: "vk", launchCvars: { sv_nomonsters: 0 } }];
