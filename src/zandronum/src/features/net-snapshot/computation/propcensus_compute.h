@@ -16,8 +16,8 @@
 #ifndef __SNAP_PROPCENSUS_COMPUTE_H__
 #define __SNAP_PROPCENSUS_COMPUTE_H__
 
-// [Kaori-Chani] The property bits counted apart, the caller's sixteen, whose meaning it decides.
-#define SNAPPROPCENSUS_BITS		16
+// [Kaori-Chani] The property bits counted apart, the caller's 24, whose meaning it decides.
+#define SNAPPROPCENSUS_BITS		24
 
 // One live slot, as the table holds it.
 struct SnapPropSlotSeen
@@ -53,7 +53,7 @@ void ComputePropClassCensus( const SnapPropSlotSeen * seen, unsigned int count,
 	SnapPropClassCount * out, unsigned int outMax, unsigned int & outCount );
 
 // [Kaori-Chani] One send noted on its class: a slot taken, or a set re-sent with the bits it moved.
-void ComputePropSendNote( SnapPropClassSends & c, bool taken, unsigned short moved,
+void ComputePropSendNote( SnapPropClassSends & c, bool taken, unsigned int moved,
 	unsigned int bytes );
 
 // [Kaori-Chani] The classes that sent anything, most re-sends first, then most taken, then the

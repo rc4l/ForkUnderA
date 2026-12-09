@@ -450,9 +450,13 @@ enum
 	SNAPEV_MAX = 31
 };
 
-// A self-describing length is 1-255: EventBytes returns 0 for an
+// A self-describing length is 1-254 in its one byte: EventBytes returns 0 for an
 // unknown type, so a zero length would collide with that sentinel.
-#define SNAP_EVLEN_MAX		255
+#define SNAP_EVLEN_MAX		254
+// [Kaori-Chani] From v39 a length byte of 255 says two length bytes follow, which no older stream
+// wrote, so a body may pass 254 bytes.
+#define SNAP_EVLEN_WIDE		255
+#define SNAP_EVLEN_WIDE_MAX	65535
 typedef char snap_assert_selfdesc_range[
 	((SNAPEV_SELFDESC == 0x10) && (SNAPEV_MAX == 0x1F)
 	&& (SNAPEV_BRANCH < SNAPEV_SELFDESC) && (SNAPEV_PSPRITE < SNAPEV_SELFDESC)
@@ -484,11 +488,16 @@ typedef char snap_assert_selfdesc_range[
 // with four bytes a set arg.
 // [Kaori-Chani] Then stencil and gravity, and a second flags byte with exact alpha, the sprite,
 // the sprite offset, the view angles, the sprite angles, and a non-player's team and friend player.
+// [Kaori-Chani] Then a third flags byte with a species name and its length byte, and a shooter id,
+// the length being wide (three bytes) once the body passes 254.
 #define SNAP_PROPS_MATNAME_MAX	63
-#define SNAP_EVBYTES_PROPS	( 1 + 1 + 4 + 2 + 1 + SNAP_PROPS_MATNAME_MAX \
-	+ 1 + 8 * 4 * 4 + 1 + 5 * 4 + 3 + 2 + 1 + 2 + 5 + 8 + 6 + 4 + 1 + 1 )
-// [Kaori-Chani] The length byte counts the rest of the body, so the body past it fits a byte.
-typedef char snap_assert_props_length_byte[(SNAP_EVBYTES_PROPS - 1 <= 255) ? 1 : -1];
+#define SNAP_PROPS_SPECIES_MAX	63
+#define SNAP_EVBYTES_PROPS	( 3 + 1 + 4 + 2 + 1 + SNAP_PROPS_MATNAME_MAX \
+	+ 1 + 8 * 4 * 4 + 1 + 5 * 4 + 3 + 2 + 1 + 2 + 5 + 8 + 6 + 4 + 1 + 1 \
+	+ 1 + 1 + SNAP_PROPS_SPECIES_MAX + 2 )
+// [Kaori-Chani] A wide length counts the rest of the body, so the body past it fits two bytes.
+typedef char snap_assert_props_length_wide[
+	(SNAP_EVBYTES_PROPS - 3 <= SNAP_EVLEN_WIDE_MAX) ? 1 : -1];
 
 // The largest payload any type carries, which sizes every event buffer; a
 // larger new type goes here as well as in EventBytes.
@@ -525,6 +534,23 @@ inline bool EventSelfDescKnown(BYTE type)
 	}
 }
 
+// [Kaori-Chani] The bytes a self-describing record's length takes at `p`, one or three for a wide
+// one, 0 where `avail` cuts it.
+inline unsigned int EventLengthLead(const BYTE* p, unsigned int avail)
+{
+	if (avail < 1)
+		return 0;
+	if (p[0] != SNAP_EVLEN_WIDE)
+		return 1;
+	return (avail < 3) ? 0 : 3;
+}
+
+// [Kaori-Chani] The body length a lead of EventLengthLead's gives, a wide one's little-endian.
+inline unsigned int EventLengthOf(const BYTE* p, unsigned int lead)
+{
+	return (lead == 3) ? ((unsigned int)p[1] | ((unsigned int)p[2] << 8)) : (unsigned int)p[0];
+}
+
 // Payload bytes for a fixed-length type in frame `f`, or 0 (never a length) for
 // one this build does not know; test EventSelfDescribing first.
 inline unsigned int EventBytes(const SnapFrame& f, BYTE type)
@@ -554,12 +580,13 @@ inline int EventRecordBytes(const SnapFrame& f, BYTE type, const BYTE* p,
 	bSkip = false;
 	if (EventSelfDescribing(type))
 	{
-		if (avail < 1)
+		const unsigned int lead = EventLengthLead(p, avail);
+		if (lead == 0)
 			return SNAPEVLEN_BAD;
-		const unsigned int len = p[0];
-		if ((len == 0) || ((1 + len) > avail))
+		const unsigned int len = EventLengthOf(p, lead);
+		if ((len == 0) || ((lead + len) > avail))
 			return SNAPEVLEN_BAD;
-		n = 1 + len;
+		n = lead + len;
 		bSkip = (EventSelfDescKnown(type) == false);
 		return SNAPEVLEN_OK;
 	}
@@ -891,6 +918,9 @@ inline bool IsSteering(WORD misc)
 #define SNAPMISC_CROUCH_MASK	((WORD)(0xF << SNAPMISC_CROUCH_SHIFT))
 // [Kaori-Chani] misc bit 12 on a non-player: a burrow run now, as only a player has a crouch.
 #define SNAPMISC_BURROWING	((WORD)(1 << SNAPMISC_CROUCH_SHIFT))
+// [Kaori-Chani] misc bits 13-14 on a non-player: the death entry its explosion took (SNAPDEATH_*).
+#define SNAPMISC_DEATHENTRY_SHIFT	13
+#define SNAPMISC_DEATHENTRY_MASK	((WORD)(3 << SNAPMISC_DEATHENTRY_SHIFT))
 
 namespace zx { namespace netsnapshot {
 
@@ -1703,6 +1733,13 @@ inline void ReadPSprite(const BYTE* p, SnapPSpriteState& s)
 #define SNAP_PROPS2_FRIEND	0x40	// [Kaori-Chani] a non-player's FriendPlayer, a byte
 // [Kaori-Chani] The second byte's flags this build writes.
 #define SNAP_PROPS2_KNOWN	0x7F
+// [Kaori-Chani] A third flags byte after the second byte's fields, set by the writer alone.
+#define SNAP_PROPS2_MORE	0x80
+
+#define SNAP_PROPS3_SPECIES	0x01	// [Kaori-Chani] a species off the class's, its length first
+#define SNAP_PROPS3_SHOOTER	0x02	// [Kaori-Chani] a shooter off its enter's, a net id
+// [Kaori-Chani] The third byte's flags this build writes.
+#define SNAP_PROPS3_KNOWN	0x03
 
 // Uniform slots an actor can hold values of its own in; capture.cpp asserts this against
 // the materials feature's own kActorUniformVec4s, which is where it comes from.
@@ -1737,6 +1774,10 @@ struct SnapProps
 	SWORD	viewYaw, viewPitch, viewRoll;	// [Kaori-Chani] QuantDegrees's of the view angles
 	SWORD	spriteAngle, spriteRotation;	// [Kaori-Chani] and of #578's sprite angles
 	BYTE	team, friendPlayer;	// [Kaori-Chani] a non-player's DesignatedTeam and FriendPlayer
+	BYTE	flags3;				// [Kaori-Chani] SNAP_PROPS3_*; never SNAP_PROPS2_MORE in flags2
+	BYTE	speciesLen;			// [Kaori-Chani] the species name, at most SNAP_PROPS_SPECIES_MAX
+	char	species[SNAP_PROPS_SPECIES_MAX + 1];
+	WORD	shooter;			// [Kaori-Chani] the shooter's net id, never 0 under the flag
 };
 
 namespace zx { namespace netsnapshot {
@@ -1817,17 +1858,18 @@ inline int DequantViewAngle(SWORD q)
 	return (int)(DWORD)(long long)floor(DequantDegrees(q) * (4294967296.0 / 360.0) + 0.5);
 }
 
-// [Kaori-Chani] Whether a set carries anything in either flags byte, an exact alpha alone included.
+// [Kaori-Chani] Whether a set carries anything in any flags byte, an exact alpha alone included.
 inline bool PropsCarry(const SnapProps& s)
 {
-	return (s.flags | s.flags2) != 0;
+	return (s.flags | s.flags2 | s.flags3) != 0;
 }
 
-// [Kaori-Chani] Which fields two sets differ in, the first flags byte's in the low byte and the
-// second's in the high: a field moves when its flag or any value it carries differs.
-inline WORD PropsMoved(const SnapProps& a, const SnapProps& b)
+// [Kaori-Chani] Which fields two sets differ in, the first flags byte's in the low byte, the
+// second's above it and the third's above that: a field moves when its flag or any value differs.
+inline DWORD PropsMoved(const SnapProps& a, const SnapProps& b)
 {
-	WORD m = (WORD)((a.flags ^ b.flags) | ((a.flags2 ^ b.flags2) << 8));
+	DWORD m = (DWORD)((a.flags ^ b.flags) | ((a.flags2 ^ b.flags2) << 8)
+		| ((a.flags3 ^ b.flags3) << 16));
 	if ((a.scaleX != b.scaleX) || (a.scaleY != b.scaleY))
 		m |= SNAP_PROPS_SCALE;
 	if (a.roll != b.roll)
@@ -1863,6 +1905,10 @@ inline WORD PropsMoved(const SnapProps& a, const SnapProps& b)
 		m |= (WORD)(SNAP_PROPS2_TEAM << 8);
 	if (a.friendPlayer != b.friendPlayer)
 		m |= (WORD)(SNAP_PROPS2_FRIEND << 8);
+	if ((a.speciesLen != b.speciesLen) || (memcmp(a.species, b.species, a.speciesLen) != 0))
+		m |= (DWORD)SNAP_PROPS3_SPECIES << 16;
+	if (a.shooter != b.shooter)
+		m |= (DWORD)SNAP_PROPS3_SHOOTER << 16;
 	return m;
 }
 
@@ -1872,8 +1918,10 @@ inline unsigned int WritePropsBody(BYTE* p, const SnapProps& s)
 	p[0] = (BYTE)(SNAPGRP_EVENT | SNAPEV_PROPS);
 	unsigned int n = SNAP_EVENT_MASK_BYTES;
 	const unsigned int lenAt = n++;
-	// [Kaori-Chani] MORE is the writer's own: set exactly when a second-byte flag is.
-	const BYTE flags2 = (BYTE)(s.flags2 & SNAP_PROPS2_KNOWN);
+	// [Kaori-Chani] Each MORE is the writer's own: set exactly when a later byte's flag is.
+	const BYTE flags3 = (BYTE)(s.flags3 & SNAP_PROPS3_KNOWN);
+	const BYTE flags2 = (BYTE)((s.flags2 & SNAP_PROPS2_KNOWN)
+		| ((flags3 != 0) ? SNAP_PROPS2_MORE : 0));
 	p[n++] = (BYTE)((flags2 != 0) ? (s.flags | SNAP_PROPS_MORE) : (s.flags & ~SNAP_PROPS_MORE));
 	if (s.flags & SNAP_PROPS_SCALE)
 	{
@@ -1965,9 +2013,35 @@ inline unsigned int WritePropsBody(BYTE* p, const SnapProps& s)
 		if (flags2 & SNAP_PROPS2_FRIEND)
 			p[n++] = s.friendPlayer;
 	}
+	// [Kaori-Chani] After every second-byte field, as the second byte follows the first's.
+	if (flags3 != 0)
+	{
+		p[n++] = flags3;
+		if (flags3 & SNAP_PROPS3_SPECIES)
+		{
+			const unsigned int len = (s.speciesLen <= SNAP_PROPS_SPECIES_MAX)
+				? s.speciesLen : SNAP_PROPS_SPECIES_MAX;
+			p[n++] = (BYTE)len;
+			for (unsigned int i = 0; i < len; ++i)
+				p[n++] = (BYTE)s.species[i];
+		}
+		if (flags3 & SNAP_PROPS3_SHOOTER)
+		{
+			Put16(p + n, s.shooter);	n += 2;
+		}
+	}
 	// Never 0: a zero length is EventRecordBytes' own sentinel for a bad body.
-	p[lenAt] = (BYTE)(n - lenAt - 1);
-	return n;
+	const unsigned int body = n - lenAt - 1;
+	if (body <= SNAP_EVLEN_MAX)
+	{
+		p[lenAt] = (BYTE)body;
+		return n;
+	}
+	// [Kaori-Chani] A body past one byte's lengths moves up two for the wide length.
+	memmove(p + lenAt + 3, p + lenAt + 1, body);
+	p[lenAt] = (BYTE)SNAP_EVLEN_WIDE;
+	Put16(p + lenAt + 1, (WORD)body);
+	return n + 2;
 }
 
 // Payload only, past the length byte, `len` being what that byte said. False
@@ -2107,6 +2181,32 @@ inline bool ReadProps(const BYTE* p, unsigned int len, SnapProps& s)
 			if ((n + 1) > len)
 				return false;
 			s.friendPlayer = p[n++];
+		}
+	}
+	// [Kaori-Chani] The third byte follows the second's fields, its MORE the writer's alone.
+	const bool more2 = (s.flags2 & SNAP_PROPS2_MORE) != 0;
+	s.flags2 &= (BYTE)~SNAP_PROPS2_MORE;
+	if (more2)
+	{
+		if ((n + 1) > len)
+			return false;
+		s.flags3 = p[n++];
+		if (s.flags3 & SNAP_PROPS3_SPECIES)
+		{
+			if ((n + 1) > len)
+				return false;
+			const unsigned int name = p[n++];
+			if ((name > SNAP_PROPS_SPECIES_MAX) || ((n + name) > len))
+				return false;
+			s.speciesLen = (BYTE)name;
+			for (unsigned int i = 0; i < name; ++i)
+				s.species[i] = (char)p[n++];
+		}
+		if (s.flags3 & SNAP_PROPS3_SHOOTER)
+		{
+			if ((n + 2) > len)
+				return false;
+			s.shooter = Read16(p + n);	n += 2;
 		}
 	}
 	return true;
@@ -3025,7 +3125,7 @@ inline unsigned int WriteMoverBody(BYTE* p, BYTE cls, BYTE flags,
 
 // The stream's version, raised for a change of meaning as well as of shape; the
 // history is in format.md.
-#define ZSNAP_VERSION		38
+#define ZSNAP_VERSION		39
 // The oldest stream this reader decodes (v22 gave APPEAR two widths), raised
 // whenever an older stream would be misread rather than skipped.
 #define ZSNAP_VERSION_MIN	22

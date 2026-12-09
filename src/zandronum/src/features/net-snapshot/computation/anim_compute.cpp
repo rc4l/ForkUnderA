@@ -54,6 +54,18 @@ int zx::netsnapshot::ComputeMsDeathEntry(const bool* lands, int count)
 	return -1;
 }
 
+int zx::netsnapshot::ComputeDeathEntry(bool isDeath, bool isExtreme, bool isCrash,
+	bool isBurrowEnd)
+{
+	if (isDeath)
+		return SNAPDEATH_DEATH;
+	if (isExtreme)
+		return SNAPDEATH_EXTREME;
+	if (isCrash)
+		return SNAPDEATH_CRASH;
+	return isBurrowEnd ? SNAPDEATH_BURROWEND : SNAPDEATH_DEATH;
+}
+
 unsigned int zx::netsnapshot::ComputeShadowBucket(int gapTics)
 {
 	const int gapMS = (int)((double)gapTics * 28.57);

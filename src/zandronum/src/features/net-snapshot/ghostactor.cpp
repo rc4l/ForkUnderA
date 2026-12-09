@@ -239,6 +239,16 @@ static void ghost_ApplyPropsTo(AActor * pMirror, const SnapProps & props,
 		(props.flags2 & SNAP_PROPS2_TEAM) ? (int)props.team : def.DesignatedTeam);
 	pMirror->FriendPlayer = (props.flags2 & SNAP_PROPS2_FRIEND) ? props.friendPlayer
 		: pDef->FriendPlayer;
+	// [Kaori-Chani] A species told by name, else none, which GetSpecies takes as the class's.
+	if (props.flags3 & SNAP_PROPS3_SPECIES)
+	{
+		char species[SNAP_PROPS_SPECIES_MAX + 1];
+		memcpy(species, props.species, props.speciesLen);
+		species[props.speciesLen] = '\0';
+		pMirror->Species = FName(species);
+	}
+	else
+		pMirror->Species = NAME_None;
 	if (props.flags & SNAP_PROPS_MATERIAL)
 	{
 		char name[SNAP_PROPS_MATNAME_MAX + 1];
@@ -460,6 +470,8 @@ static BYTE* g_hidRelinkPending = NULL;
 
 // [Kaori-Chani] Ids whose newest pose says a non-player is burrowing (SNAPMISC_BURROWING).
 static BYTE* g_mirrorBurrowing = NULL;
+// [Kaori-Chani] Each id's death entry its newest pose gives (SNAPDEATH_*), a non-player's alone.
+static BYTE* g_mirrorDeathEntry = NULL;
 
 // How many actors we hold hidden.
 static unsigned int g_hidCount = 0;
@@ -511,6 +523,8 @@ static void ghost_Init()
 		memset(g_hidRelinkPending, 0, SNAP_MAXID);
 		g_mirrorBurrowing = new BYTE[SNAP_MAXID];
 		memset(g_mirrorBurrowing, 0, SNAP_MAXID);
+		g_mirrorDeathEntry = new BYTE[SNAP_MAXID];
+		memset(g_mirrorDeathEntry, 0, SNAP_MAXID);
 		g_mirrorTier = new BYTE[SNAP_MAXID];
 		memset(g_mirrorTier, GTIER_NEAR, SNAP_MAXID);
 		g_mirrorAnimTic = new WORD[SNAP_MAXID];
@@ -1458,6 +1472,8 @@ void zx::netsnapshot::LevelUnloaded()
 		memset(g_mirrorAnimTic, 0, SNAP_MAXID * sizeof(WORD));
 	if (g_mirrorBurrowing != NULL)
 		memset(g_mirrorBurrowing, 0, SNAP_MAXID);
+	if (g_mirrorDeathEntry != NULL)
+		memset(g_mirrorDeathEntry, 0, SNAP_MAXID);
 
 	// The ghost table is keyed on NetIDs that the server is about to reissue to
 	// entirely different actors, so it has to go at the same moment.
@@ -2771,9 +2787,9 @@ static bool ghost_ThingStops(const AActor * pMirror, unsigned int selfId, const 
 	h.bSelf = (th == pMirror) || ((selfId != 0) && (th->NetID == selfId));
 	h.bShooter = (th == pShooter) || ((shooterId != 0) && (th->NetID == shooterId));
 	h.bThruActors = ((th->flags2 | def->flags2) & MF2_THRUACTORS) != 0;
-	// [Kaori-Chani] Unsettled here: ThruBits pass.
-	h.bMayPass = (def->ThruBits != 0) && zx::thrubits::ComputeThruBitsPass(def->ThruBits,
-		def->flags8.GetValue(), th->ThruBits, th->flags8.GetValue());
+	// [Kaori-Chani] The mirror's own ThruBits, which ACS changes through SetThingProperty.
+	h.bMayPass = (pMirror->ThruBits != 0) && zx::thrubits::ComputeThruBitsPass(pMirror->ThruBits,
+		pMirror->flags8.GetValue(), th->ThruBits, th->flags8.GetValue());
 	h.bBurrows = ghost_MayBurrow(pMirror);
 	h.bThingBurrows = ghost_MayBurrow(th);
 	// [Kaori-Chani] Known once resolved, or where the enter named none, as each missile's names it.
@@ -3156,14 +3172,24 @@ static void ghost_TakeBurrowing(unsigned int id, const SnapGhostPose& pose)
 	g_mirrorBurrowing[id] = ((pose.misc & SNAPMISC_BURROWING) != 0) ? 1 : 0;
 }
 
+// [Kaori-Chani] A non-player's death entry from the misc word, read by its death's jump.
+static void ghost_TakeDeathEntry(unsigned int id, const SnapGhostPose& pose)
+{
+	if ((id <= MAXPLAYERS) || (id >= SNAP_MAXID) || (g_mirrorDeathEntry == NULL))
+		return;
+	g_mirrorDeathEntry[id] = (BYTE)((pose.misc & SNAPMISC_DEATHENTRY_MASK)
+		>> SNAPMISC_DEATHENTRY_SHIFT);
+}
+
 // [Kaori-Chani] What a mirror takes from the server beside its pose: health, TID, MF_FRIENDLY, the
-// burrow bit, the flag words, its size and its floorclip.
+// burrow bit, the death entry, the flag words, its size and its floorclip.
 static void ghost_TakeCarried(unsigned int id, const SnapGhostPose& pose)
 {
 	ghost_TakeHealth(id, pose);
 	ghost_TakeTID(id, pose);
 	ghost_TakeFriendly(id, pose);
 	ghost_TakeBurrowing(id, pose);
+	ghost_TakeDeathEntry(id, pose);
 	ghost_TakeFlags(id);
 	ghost_TakeSize(id, pose);
 	ghost_TakeFloorClip(id, pose);
@@ -3588,12 +3614,31 @@ static bool ms_LandsOn(const FState* pEntry, const FState* pNamed)
 	return step == SNAP_MS_STEP_LANDS;
 }
 
-// [Kaori-Chani] Where a projectile's jump to pState runs from: the death entry whose zero-tic chain
-// lands on it, Death, then Death.Extreme and Crash as an actor hit may take them, or pState.
+// [Kaori-Chani] The death entry the server's explosion took, told for the mirror's id, else NULL.
+static FState* ms_ToldEntry(AActor* pActor)
+{
+	const unsigned int * pId = g_mirrorIdOf.CheckKey(pActor);
+	if ((pId == NULL) || (*pId >= SNAP_MAXID) || (g_mirrorDeathEntry == NULL))
+		return NULL;
+	FName burrowEnd[] = { NAME_Burrow, NAME_DeadEnd };
+	switch (g_mirrorDeathEntry[*pId])
+	{
+	case SNAPDEATH_EXTREME:		return pActor->FindState(NAME_Death, NAME_Extreme);
+	case SNAPDEATH_CRASH:		return pActor->FindState(NAME_Crash);
+	case SNAPDEATH_BURROWEND:	return pActor->FindState(2, burrowEnd, true);
+	default:					return NULL;
+	}
+}
+
+// [Kaori-Chani] Where a projectile's jump to pState runs from: the entry the server took where its
+// chain lands there, else the first entry whose chain does, Death, Death.Extreme, Crash, or pState.
 static FState* ms_DeathEntry(AActor* pActor, FState* pState)
 {
 	if ((pActor->GetDefault()->flags & MF_MISSILE) == 0)
 		return pState;
+	FState* const pTold = ms_ToldEntry(pActor);
+	if ((pTold != NULL) && (pState != NULL) && ms_LandsOn(pTold, pState))
+		return pTold;
 	FState* const pEntries[3] = { pActor->FindState(NAME_Death),
 		pActor->FindState(NAME_Death, NAME_Extreme), pActor->FindState(NAME_Crash) };
 	bool lands[3];

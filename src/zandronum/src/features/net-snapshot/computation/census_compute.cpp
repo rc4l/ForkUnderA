@@ -29,4 +29,9 @@ unsigned int ComputeEnterShooter(bool entering, bool hasTarget, unsigned int kep
 	return hasTarget ? kept : 0u;
 }
 
+unsigned int ComputeGhostShooter(unsigned int enterShooter, bool told, unsigned int toldShooter)
+{
+	return told ? toldShooter : enterShooter;
+}
+
 }} // namespace zx::netsnapshot

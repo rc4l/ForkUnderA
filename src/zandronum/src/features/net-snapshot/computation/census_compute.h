@@ -31,6 +31,9 @@ SnapCensusAbsence ComputeCensusAbsence(bool spectatorPawn, bool ownedInventory,
 unsigned int ComputeEnterShooter(bool entering, bool hasTarget, unsigned int kept,
 	unsigned int found);
 
+// [Kaori-Chani] A client's shooter for an id: one a property set told, standing over the enter's.
+unsigned int ComputeGhostShooter(unsigned int enterShooter, bool told, unsigned int toldShooter);
+
 }} // namespace zx::netsnapshot
 
 #endif // __SNAP_CENSUS_COMPUTE_H__

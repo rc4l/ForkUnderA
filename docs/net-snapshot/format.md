@@ -31,7 +31,9 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   the decoded ghost. `misc` carries the corpse, invisible, floorclip and waterlevel bits, the two
   missile bits, `MF_FRIENDLY` (bit 7, only where the legacy flag commands are suppressed), the
   4-bit checksum (bits 8-11) and the crouch value (bits 12-15), so every bit is in use. On a
-  non-player, which has no crouch, bit 12 is `SNAPMISC_BURROWING`: a missile in a burrow run.
+  non-player, which has no crouch, bit 12 is `SNAPMISC_BURROWING`: a missile in a burrow run, and
+  bits 13-14 (`SNAPMISC_DEATHENTRY_MASK`) the death entry its explosion took (`SnapDeathEntry`),
+  Death being 0.
 - The mask byte: `SNAPGRP_POS`, `SNAPGRP_POSZ`, `SNAPGRP_ANG`, `SNAPGRP_VELMISC`, `SNAPGRP_APPEAR`,
   `SNAPGRP_RENDER`, plus `SNAPGRP_EXT` (a second mask byte follows) and `SNAPGRP_EVENT` (the low
   five bits are an event type). All eight bits are used, and `SNAP_GROUP_COUNT` sizes every
@@ -100,7 +102,8 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
 - RENDER: translation index (16 bits) | legacy style index (5) | alpha in 1/63rds (6) | translation
   type (5), the word fully packed.
 - Event types: `SNAPEV_BRANCH`, `SNAPEV_PSPRITE`, `SNAPEV_LOCAL` (fixed length), and the
-  self-describing `SNAPEV_MOVER` and `SNAPEV_PROPS` (types 16-31 carry their own length byte).
+  self-describing `SNAPEV_MOVER` and `SNAPEV_PROPS` (types 16-31 carry their own length: a byte
+  of 1-254 (`SNAP_EVLEN_MAX`), or from v39 `SNAP_EVLEN_WIDE` and two little-endian bytes).
   Payloads are `SnapPSpriteState`, `SnapLocalState`, the mover structs and `SnapProps`.
 - `SnapProps`: an entity's material and drawing properties, by flag -- `SNAP_PROPS_SCALE` (scaleX
   and scaleY at 1/256 in two bytes each), `SNAP_PROPS_ROLL` (the top 16 bits of the angle, as its
@@ -114,9 +117,12 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   bytes), `SNAP_PROPS2_OFFSET` the sprite offset as two floats, `SNAP_PROPS2_VIEW` and
   `SNAP_PROPS2_SPRITEANGLES` the three view angles and the two sprite angles in signed 1/64ths of a
   degree, and `SNAP_PROPS2_TEAM` and `SNAP_PROPS2_FRIEND` a non-player's `DesignatedTeam` and
-  `FriendPlayer`, a byte each. The writer sets `SNAP_PROPS_MORE` from that byte alone and the reader
-  strips it; `SNAP_PROPS2_KNOWN` is what this build writes. The length byte bounds the body at 255,
-  254 used, so the next field needs the length widened. `SNAP_EVBYTES_PROPS` is the longest event
+  `FriendPlayer`, a byte each. The second byte's `SNAP_PROPS2_MORE` announces a third after its
+  fields, whose `SNAP_PROPS3_SPECIES` carries a species off the class's as a name with its length
+  first (`SNAP_PROPS_SPECIES_MAX` at most), and `SNAP_PROPS3_SHOOTER` a missile's shooter off the
+  one its enter named, as a 2-byte NetID. The writer sets each MORE from the byte after it alone
+  and the reader strips it; `SNAP_PROPS2_KNOWN` and `SNAP_PROPS3_KNOWN` are what this build
+  writes. A body past 254 bytes takes the wide length. `SNAP_EVBYTES_PROPS` is the longest event
   payload there is, so it, not the mover's, is what `SNAP_EVBYTES_MAX` follows.
 - `SnapIdCursor`: the previous record's id while one payload is written or read.
 - Mover bodies: `SnapMoverPlat`, `SnapMoverCeiling`, `SnapMoverFloor` (two shapes, `SNAPMVF_STAIR`),
@@ -169,13 +175,18 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
     FLAGS, `SNAPGRP_FLOORCLIP` its bit 4, after SIZE, and `SNAPGRP_EXACTVEL` its bit 6, an enter's
     velocity remainders after the shooter. A record without any of them is v37's, byte for byte,
     as above.
+  - v39: a self-describing length byte of 255 (`SNAP_EVLEN_WIDE`) says two little-endian bytes of
+    length follow, so a property set may pass 254 bytes; no older stream wrote 255, so the oldest
+    readable version stays. Within it the props' second flags byte gains `SNAP_PROPS2_MORE` and a
+    third byte, and a non-player's misc bits 13-14 the death entry, 0 being Death as before.
 
   `SNAPEV_PROPS` arrived after v34 and moved no version: a self-describing type is skipped by a
   reader that does not know it, which is what the version rule below means by not a break.
   `SNAP_PROPS_ARGS` is appended after the uniforms within v37 for the same reason: a reader
   without it stops at the uniforms and the length byte skips the rest. The stencil, the gravity and
   the second flags byte are appended after the args within v38 by the same rule, and the second
-  byte's fields after the alpha, the team and friend player last.
+  byte's fields after the alpha, the team and friend player last. The third byte came with v39,
+  as its widest set needs the wide length, which an older reader takes as a bad one.
 
 ## Public functions
 
@@ -269,12 +280,15 @@ Events:
   (`SNAPEVLEN_OK`: skip it, or read `n` bytes; `SNAPEVLEN_UNKNOWN`: a fixed-length type this build
   does not know, which stops the parse; `SNAPEVLEN_BAD`: truncated, or a self-describing length of
   0). It is the one skip contract, and every walk over a payload goes through it.
+- `EventLengthLead`, `EventLengthOf`: the bytes a self-describing length takes, one or a wide
+  one's three, 0 where the buffer cuts it, and the body length they give.
 - `WriteEventBody`, `ReadEvent`: a branch event, with the game tic it was observed on.
 - `WritePSpriteBody`, `ReadPSprite`, `WriteLocalBody`, `ReadLocal`: the psprite and local-block
   payloads.
-- `WritePropsBody`, `ReadProps`: the property payload, by set flag. `PropsCarry` is whether a set
-  names anything in either flags byte, an exact alpha alone included, and `PropsMoved` which fields
-  two sets differ in, the second byte's in the high byte. `QuantScale` is a scale at
+- `WritePropsBody`, `ReadProps`: the property payload, by set flag, the writer moving a body past
+  254 bytes up two for the wide length. `PropsCarry` is whether a set names anything in any flags
+  byte, an exact alpha alone included, and `PropsMoved` which fields two sets differ in, the second
+  byte's in bits 8-15 and the third's in bits 16-23. `QuantScale` is a scale at
   1/256 in two bytes, `PropsUniformCount` the slots a set mask names, and `PutFloat32` and
   `ReadFloat32` one uniform's or sprite offset's float, the only floats on the wire.
 

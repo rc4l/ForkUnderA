@@ -111,6 +111,19 @@ SnapMsEntryStep ComputeMsEntryStep(bool named, int tics, int ticRange, int step)
 // lands there, or -1 for none.
 int ComputeMsDeathEntry(const bool* lands, int count);
 
+// [Kaori-Chani] A missile's death entries as misc bits 13-14 carry them, Death's being 0.
+enum SnapDeathEntry
+{
+	SNAPDEATH_DEATH = 0,
+	SNAPDEATH_EXTREME = 1,
+	SNAPDEATH_CRASH = 2,
+	SNAPDEATH_BURROWEND = 3
+};
+
+// [Kaori-Chani] Which entry an explosion's next state is, Death's first, as a Death.Extreme a class
+// lacks finds its Death.
+int ComputeDeathEntry(bool isDeath, bool isExtreme, bool isCrash, bool isBurrowEnd);
+
 }} // namespace zx::netsnapshot
 
 //*****************************************************************************

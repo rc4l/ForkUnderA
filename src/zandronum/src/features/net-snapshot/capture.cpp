@@ -65,6 +65,7 @@
 #include "features/net-snapshot/computation/flags_compute.h"
 #include "features/net-snapshot/computation/cosmetic_compute.h"
 #include "features/net-snapshot/computation/missileprobe_compute.h"	// [Kaori-Chani] the turns
+#include "features/net-snapshot/computation/anim_compute.h"	// [Kaori-Chani] ComputeDeathEntry
 #include "features/actormaterials/actormaterials.h"	// MaterialName, for a props slot
 #include "features/sound-amplify/computation/sound_amplify_compute.h"
 #include "features/net-snapshot/clienttrack.h"
@@ -235,6 +236,14 @@ static BYTE * g_terminalSeq = NULL;
 // [Kaori-Chani] The shooter NetID a missile's id entered with, 0 for none, outside SnapEntityState
 // since only an enter carries it.
 static WORD * g_targetAtId = NULL;
+// [Kaori-Chani] The death entry each id's explosion took (SNAPDEATH_*), with the actor taking it,
+// so a later occupant of the id reads none.
+struct SnapDeathEntryAt
+{
+	const AActor *	pActor;
+	BYTE			entry;
+};
+static SnapDeathEntryAt * g_deathEntryAt = NULL;
 // [Kaori-Chani] Which ids the previous frame's capture held, which tells an entering id.
 static BYTE* g_prevPresent = NULL;
 
@@ -518,6 +527,10 @@ static void snap_CaptureActor(AActor* pActor, SnapEntityState& out)
 	else if ((pActor->flags & MF_MISSILE)
 		&& (pActor->Ext().BurrowRun.plan.outcome != zx::burrow::OUT_NothingSolid))
 		out.misc |= SNAPMISC_BURROWING;
+	// [Kaori-Chani] The entry a non-player's explosion took, in the two crouch bits above it.
+	if ((pActor->player == NULL) && (g_deathEntryAt != NULL)
+		&& (g_deathEntryAt[out.id].pActor == pActor))
+		out.misc |= (WORD)(g_deathEntryAt[out.id].entry << SNAPMISC_DEATHENTRY_SHIFT);
 
 	// The missile bits come from measured straightness, not the class: several
 	// straight tics earn them and one deviation loses them.
@@ -3248,6 +3261,8 @@ static void snap_Init()
 	g_idleTics = new WORD[SNAP_MAXID];
 	g_targetAtId = new WORD[SNAP_MAXID];
 	memset(g_targetAtId, 0, SNAP_MAXID * sizeof(WORD));
+	g_deathEntryAt = new SnapDeathEntryAt[SNAP_MAXID];
+	memset(g_deathEntryAt, 0, SNAP_MAXID * sizeof(SnapDeathEntryAt));
 	g_velFracAtId = new SnapVelFrac[SNAP_MAXID];
 	memset(g_velFracAtId, 0, SNAP_MAXID * sizeof(SnapVelFrac));
 	g_hasVelFrac = new BYTE[SNAP_MAXID];
@@ -3421,6 +3436,29 @@ static bool snap_HasAllies(const AActor * pActor)
 	return (pActor->flags & (MF_SOLID | MF_SHOOTABLE)) != 0;
 }
 
+// [Kaori-Chani] Whether an actor's species is off its class's, none yet being the class's.
+static bool snap_SpeciesOff(const AActor * pActor, const AActor * pDef)
+{
+	const FName own = pActor->Species;
+	if ((own == NAME_None) || (own == pDef->Species))
+		return false;
+	return own != AActor::SpeciesOfType(pActor->GetClass());
+}
+
+// [Kaori-Chani] A missile's shooter where it isn't the one its enter named, as a reflection or a
+// pointer action leaves it, else 0.
+static WORD snap_ShooterOff(const AActor * pActor)
+{
+	const unsigned int id = pActor->NetID;
+	if ((g_targetAtId == NULL) || (id == 0) || (id >= SNAP_MAXID)
+		|| (((pActor->flags & MF_MISSILE) == 0) && (g_targetAtId[id] == 0)))
+		return 0;
+	// [Kaori-Chani] A TObjPtr reads only on a non-const actor, as its barrier may clear it.
+	const AActor * const pTarget = const_cast<AActor *>(pActor)->target;
+	const WORD now = (pTarget != NULL) ? (WORD)pTarget->NetID : (WORD)0;
+	return ((now != 0) && (now != g_targetAtId[id])) ? now : (WORD)0;
+}
+
 // [Kaori-Chani] Whether anything is off the class defaults at all, answered from the fields
 // rather than by building the record, which is what the common entity costs.
 static bool snap_PropsOffDefaults(const AActor * pActor)
@@ -3442,7 +3480,8 @@ static bool snap_PropsOffDefaults(const AActor * pActor)
 		|| (pActor->Ext().SpriteRotation != pDef->Ext().SpriteRotation)
 		|| (snap_HasAllies(pActor)
 			&& ((pActor->Ext().DesignatedTeam != pDef->Ext().DesignatedTeam)
-				|| (pActor->FriendPlayer != pDef->FriendPlayer)));
+				|| (pActor->FriendPlayer != pDef->FriendPlayer)))
+		|| snap_SpeciesOff(pActor, pDef) || (snap_ShooterOff(pActor) != 0);
 }
 
 // What this actor carries away from its class: scale, roll, a material and args.
@@ -3569,6 +3608,26 @@ static SnapProps snap_PropsOf(const AActor * pActor)
 			p.friendPlayer = pActor->FriendPlayer;
 		}
 	}
+	// [Kaori-Chani] A species off the class's by name, one too long to carry counted and left out.
+	if (snap_SpeciesOff(pActor, pDef))
+	{
+		const char * const pszSpecies = pActor->Species.GetChars();
+		const size_t len = strlen(pszSpecies);
+		if (len <= SNAP_PROPS_SPECIES_MAX)
+		{
+			p.flags3 |= SNAP_PROPS3_SPECIES;
+			p.speciesLen = (BYTE)len;
+			memcpy(p.species, pszSpecies, len);
+		}
+		else
+			++g_propTruncated;
+	}
+	const WORD shooter = snap_ShooterOff(pActor);
+	if (shooter != 0)
+	{
+		p.flags3 |= SNAP_PROPS3_SHOOTER;
+		p.shooter = shooter;
+	}
 	return p;
 }
 
@@ -3638,7 +3697,8 @@ static void snap_PropSpriteNote(const AActor * pActor, WORD id)
 
 // [Kaori-Chani] A send from the table noted on the entity's class, with the size of the body that
 // goes to each client holding the entity.
-static void snap_PropNoteSend(const AActor * pActor, const SnapProps & live, bool taken, WORD moved)
+static void snap_PropNoteSend(const AActor * pActor, const SnapProps & live, bool taken,
+	DWORD moved)
 {
 	const unsigned int at = pActor->GetClass()->getActorNetworkIndex();
 	while (g_propSendsByClass.Size() <= at)
@@ -3682,8 +3742,8 @@ static void snap_PropCapture(const AActor * pActor)
 		++g_propSteps;
 		slot.seen = g_propPass;
 		const SnapProps live = snap_PropsOf(pActor);
-		const WORD moved = PropsMoved(slot.props, live);
-		const bool moves = ComputePropSlotMoves((moved & (WORD)~SNAP_PROPS_ARGS) != 0,
+		const DWORD moved = PropsMoved(slot.props, live);
+		const bool moves = ComputePropSlotMoves((moved & (DWORD)~SNAP_PROPS_ARGS) != 0,
 			(moved & SNAP_PROPS_ARGS) != 0, argsMarked);
 		// [Kaori-Chani] Kept live either way, so a client sent the slot later gets the args now.
 		slot.props = live;
@@ -3834,14 +3894,15 @@ void zx::netsnapshot::PropStats(unsigned int & live, unsigned int & changes,
 	}
 }
 
-// [Kaori-Chani] The census's sixteen bits by name, the first flags byte's and then the second's,
-// NULL for a bit no field uses.
+// [Kaori-Chani] The census's twenty-four bits by name, the first flags byte's, the second's, then
+// the third's, NULL for a bit no field uses.
 static const char * const g_propBitNames[SNAPPROPCENSUS_BITS] = { "scale", "roll", "material",
 	"uniforms", "args", "stencil", "gravity", NULL, "alpha", "sprite", "offset", "view",
-	"sprite angles", "team", "friend player", NULL };
-// [Kaori-Chani] A field added to either byte needs its name above.
+	"sprite angles", "team", "friend player", NULL, "species", "shooter", NULL, NULL, NULL, NULL,
+	NULL, NULL };
+// [Kaori-Chani] A field added to any byte needs its name above.
 typedef char snap_assert_prop_census_names[((SNAP_PROPS_GRAVITY == 0x40)
-	&& (SNAP_PROPS2_KNOWN == 0x7F)) ? 1 : -1];
+	&& (SNAP_PROPS2_KNOWN == 0x7F) && (SNAP_PROPS3_KNOWN == 0x03)) ? 1 : -1];
 
 // [Kaori-Chani] The named bits counted off 0, as "name count" pairs, or "none".
 static FString snap_PropBitList(const unsigned int * byBit)
@@ -4723,11 +4784,25 @@ bool zx::netsnapshot::SuppressesLegacySprite( const AActor *pActor, bool bEveryo
 
 bool zx::netsnapshot::SuppressesLegacyProperty( const AActor *pActor, int property, bool bEveryone )
 {
-	// [Kaori-Chani] StickHostAlpha rides no props, so it goes at any level for the mirror to hold.
-	if (property == APROP_FUA_StickHostAlpha)
+	// [Kaori-Chani] StickHostAlpha and ThruBits ride no props, so each goes at any level for the
+	// mirror to hold.
+	if ((property == APROP_FUA_StickHostAlpha) || (property == APROP_FUA_ThruBits))
 		return false;
 	return (property == APROP_Alpha) ? SuppressesLegacyAlpha(pActor, bEveryone)
 		: SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE);
+}
+
+void zx::netsnapshot::NoteDeathEntry( AActor *pMissile, FState *pNext )
+{
+	if ((g_deathEntryAt == NULL) || (pMissile == NULL) || (pMissile->NetID == 0)
+		|| (pMissile->NetID >= SNAP_MAXID) || (NETWORK_GetState() != NETSTATE_SERVER))
+		return;
+	FName burrowEnd[] = { NAME_Burrow, NAME_DeadEnd };
+	SnapDeathEntryAt & at = g_deathEntryAt[pMissile->NetID];
+	at.pActor = pMissile;
+	at.entry = (BYTE)ComputeDeathEntry(pNext == pMissile->FindState(NAME_Death),
+		pNext == pMissile->FindState(NAME_Death, NAME_Extreme),
+		pNext == pMissile->FindState(NAME_Crash), pNext == pMissile->FindState(2, burrowEnd, true));
 }
 
 void zx::netsnapshot::ForgetAlphaMark( const AActor *pActor )

@@ -36,6 +36,7 @@ enum
 };
 
 class AActor;
+struct FState;
 
 namespace zx { namespace netsnapshot {
 
@@ -60,8 +61,12 @@ bool SuppressesLegacyArgs( const AActor *pActor, bool bEveryone );
 bool SuppressesLegacyAlpha( const AActor *pActor, bool bEveryone );
 
 // [Kaori-Chani] SetThingProperty's test: APROP_Alpha's as SuppressesLegacyAlpha, StickHostAlpha
-// never, and any other property as SuppressesLegacy's existence class.
+// and ThruBits never, and any other property as SuppressesLegacy's existence class.
 bool SuppressesLegacyProperty( const AActor *pActor, int property, bool bEveryone );
+
+// [Kaori-Chani] On the server, the death entry a missile's explosion takes, which the misc word
+// carries to its mirror.
+void NoteDeathEntry( AActor *pMissile, FState *pNext );
 
 // [Kaori-Chani] A fade's alpha, sent every tic and held by the render word's 63rds, unmarked.
 void ForgetAlphaMark( const AActor *pActor );

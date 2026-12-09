@@ -97,9 +97,9 @@ unlike anything keyed on entity id.
 
 **`misc` is 16 bits and FULL in the low byte**: corpse, invisible, floorclip, two of waterlevel,
 ballistic, steering, crouch-present. Bits 8-11 are the state checksum, 12-15 the crouch factor,
-whose bit 12 on a non-player is a burrow run (`SNAPMISC_BURROWING`), as only a player crouches. All
-eight low bits are named in one place; four were bare literals in two files, which nearly handed one
-out twice.
+whose bit 12 on a non-player is a burrow run (`SNAPMISC_BURROWING`), as only a player crouches, and
+bits 13-14 the death entry its explosion took (`SNAPMISC_DEATHENTRY_MASK`). All eight low bits are
+named in one place; four were bare literals in two files, which nearly handed one out twice.
 
 **The mask byte is full, and that is no longer a constraint worth designing around.** Two escapes
 exist and neither grows it. **A new bit needed on MANY records widens an existing group** - one byte
@@ -1091,21 +1091,26 @@ The server's passes are followed. Two missiles both burrowing pass, a mirror's r
 misc word's burrow bit, as the run itself never reaches the client at level 3. One body passes by
 features/sticky's chains, which it installs (`SetOneBody`), and so does the shooter's body unless
 the missile has `+HITOWNER`. `+THRUSPECIES` passes the missile's own species, and `+MTHRUSPECIES`
-its shooter's. Shoot-through-allies follows `IsTeammate` and `IsFriend` (`ComputeAlliesPass`): a
-player's team and number are the client's own, and a non-player's designated team and friend player
-come in its property set where they are off its class's. A missile with no shooter has no allies.
+its shooter's, each actor's species coming in its property set where a script moved it off the
+class's. ThruBits pass by the mirror's own groups, which an ACS change reaches through legacy's
+`SetThingProperty` at every level, as no property set carries them. Shoot-through-allies follows
+`IsTeammate` and `IsFriend` (`ComputeAlliesPass`): a player's team and number are the client's own,
+and a non-player's designated team and friend player come in its property set where they are off
+its class's. A missile with no shooter has no allies.
 A class overriding `SpecialMissileHit` flies on (`ComputeOverridesMissileHit`), as its override may
 let it.
 
-The shooter is the one every missile's enter names (§6.3), so the client knows it, or knows there
-is none, except while the actor named hasn't resolved on the client. Only then is it unsure, and it
+The shooter is the one every missile's enter names (§6.3), or one its property set names since, as
+a reflection hands the missile to the reflector, so the client knows it, or knows there is none,
+except while the actor named hasn't resolved on the client. Only then is it unsure, and it
 flies on: an actor in a stick chain, an actor some shooter could be an ally of, and any actor under
 `+MTHRUSPECIES`.
 
 A speed-50 missile at 150 ms reached 40-58 units past a barrel's near edge before, and passes
 `netovershoot`'s 8 now; its graze, rolling-barrel and pillar lanes judge the box's walks and the
 moving target, and its carried lane a monster with a dart stuck in it, which the shooter settles.
-What it still misses is in §9.3's known limits.
+`netmissilerules` judges a species and a group a script changed, a reflected missile's way back
+and a crash's spawn. What it still misses is in §9.3's known limits.
 
 **Losing the bit instantly is deliberate.** Latching it cut class changes in flight from ~2,300 a
 window to ~400 and made tracers visibly worse: `A_Tracer` re-aims one tic in four, so they were
@@ -1558,8 +1563,9 @@ actions:
   target's spawn owed the record's age, capped at 8. A record reads a fresh ring, made with its
   mirror, as a seed only on the tic it was seeded, so a missile flying one looping state takes its
   Death as a jump. A projectile class's jump to a state that a death entry's zero-tic chain lands
-  on (Death, then Death.Extreme and Crash) runs from the entry, so the spawners of those zero-tic
-  states run as the server's did. The aging advance and the hard resync never spawn.
+  on runs from the entry the server's explosion took, which misc bits 13-14 carry, else from the
+  first of Death, Death.Extreme and Crash whose chain lands there, so the spawners of those
+  zero-tic states run as the server's did. The aging advance and the hard resync never spawn.
 - **`P_RemoveThing` and `P_DamageMobj` refuse a mirror**, so a child's `A_RemoveMaster`,
   `A_KillMaster` or `A_DamageMaster` cannot reach it.
 - **The missile's target crosses the wire.** `A_CustomMissile` in aim modes 0 and 1 spawns only with
@@ -2725,8 +2731,6 @@ a 2-6 tic transient can be partly missed even when the event arrives promptly.
 - Below ~35 fps eight frames exceed the 8-tic advance clamp, and a FAR mirror loses the tics past
   it, their spawns included.
 - A misprediction can double or miss one spawn; the jump and resync counts bound it.
-- Where two death entries' zero-tic chains land on the same state, a mirror runs Death's, then
-  Death.Extreme's, as a client can't tell which entry the server's hit took.
 - A missile whose Death reaches its mirror on the tic the mirror's ring was seeded spawns nothing
   from it, as a record that tic is a seed.
 - A hit is a jump the mirror learns late: the tics it owes as the record naming Death arrives would
@@ -2737,9 +2741,9 @@ a 2-6 tic transient can be partly missed even when the event arrives promptly.
   read as seeded (`ComputeMsEarlySeeded`), even while empty, or a missile flying one looping
   state, whose ring no record takes out of its first seed, or one hitting before its mirror's
   second frame, would never be held.
-- A missile mirror's target: a reflected missile keeps its first target; a shooter whose NetID is
-  reused inside the enter's re-send window gives the trail an unrelated target; a recreated mirror
-  keeps none; and a shooter's mirror destroyed while the server's shooter lives leaves the target
+- A missile mirror's target: a shooter whose NetID is reused inside the enter's re-send window
+  gives the trail an unrelated target; a recreated mirror keeps none; and a shooter's mirror
+  destroyed while the server's shooter lives leaves the target
   NULL. A moving missile's trail then aims back along its velocity, where the shooter it lost stood
   (`ComputeTrailFallback`), counted as `fell back` on the `[snap] missile target` line; a still one
   spawns nothing, counted as `missile caster`. A monster mirror's `A_CustomMissile` has no target,
@@ -2747,8 +2751,9 @@ a 2-6 tic transient can be partly missed even when the event arrives promptly.
 
 **A projectile mirror's stop at an actor (§6, Phase 6 step 3c2).** Each one either misses a stop, or
 makes one the server's missile wouldn't:
-- **Rules a client can't settle let it fly on:** ThruBits. The mirror flies on until the record
-  turns it.
+- **A joining client's mirror holds its class's ThruBits:** an ACS change reaches a mirror once,
+  through `SetThingProperty` to the clients in the game, so a joiner's or a recreated mirror misses
+  it until a property set carries the groups.
 - **An `MF2_REFLECTIVE` actor stops nothing:** whether the server reflects depends on the missile
   and the actor's chance, so the mirror flies on until the record turns it.
 - **An actor outside the blockmap isn't found.** At level 3 a standing mirror is linked as its class

@@ -759,6 +759,37 @@ TEST(SnapshotFormat, EveryEventTypeReportsItsOwnLength)
 						<< "frame " << fi << ", type " << t << " accepted " << avail
 						<< " of " << (1 + len) << " bytes";
 				}
+
+				// [Kaori-Chani] A wide length's two bytes follow its 255, cut or zero as a byte's.
+				ev[0] = SNAP_EVLEN_WIDE;
+				ev[1] = (BYTE)len;
+				ev[2] = 0;
+				EXPECT_EQ(SNAPEVLEN_OK, EventRecordBytes(fr, type, ev, 3 + len, n, bSkip))
+					<< "frame " << fi << ", type " << t;
+				EXPECT_EQ(3 + len, n) << "frame " << fi << ", type " << t;
+				EXPECT_EQ(bWantSkip, bSkip) << "frame " << fi << ", type " << t;
+				for (unsigned int avail = 0; avail < 3 + len; ++avail)
+				{
+					ASSERT_EQ(SNAPEVLEN_BAD, EventRecordBytes(fr, type, ev, avail, n, bSkip))
+						<< "frame " << fi << ", type " << t << " accepted " << avail
+						<< " of " << (3 + len) << " bytes, wide";
+				}
+				ev[1] = 0;
+				EXPECT_EQ(SNAPEVLEN_BAD, EventRecordBytes(fr, type, ev, 8, n, bSkip))
+					<< "frame " << fi << ", type " << t << " accepted a zero wide length";
+
+				// [Kaori-Chani] 254 is the last length a byte holds, and a wide one passes 255.
+				ev[0] = SNAP_EVLEN_MAX;
+				EXPECT_EQ(SNAPEVLEN_OK, EventRecordBytes(fr, type, ev, 1 + SNAP_EVLEN_MAX, n,
+					bSkip)) << "frame " << fi << ", type " << t;
+				EXPECT_EQ(1u + SNAP_EVLEN_MAX, n);
+				ev[0] = SNAP_EVLEN_WIDE;
+				ev[1] = 0x2C;
+				ev[2] = 0x01;
+				EXPECT_EQ(SNAPEVLEN_OK, EventRecordBytes(fr, type, ev, 3 + 300, n, bSkip))
+					<< "frame " << fi << ", type " << t;
+				EXPECT_EQ(3u + 300, n);
+				memset(ev, 0, 3);
 				continue;
 			}
 
@@ -2576,10 +2607,26 @@ TEST(SnapshotFormat, APropsCarriesOnlyTheUniformSlotsThatAreSet)
 	a.argSet = 0x1F;
 	a.matLen = SNAP_PROPS_MATNAME_MAX;
 	memset(a.material, 'm', SNAP_PROPS_MATNAME_MAX);
+	a.flags3 = SNAP_PROPS3_KNOWN;
+	a.speciesLen = SNAP_PROPS_SPECIES_MAX;
+	memset(a.species, 's', SNAP_PROPS_SPECIES_MAX);
+	a.shooter = 0x1234;
 	const unsigned int widest = WritePropsBody(body, a);
 	EXPECT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + SNAP_EVBYTES_PROPS), widest);
 	EXPECT_LE(SNAP_EVBYTES_PROPS, SNAP_EVBYTES_MAX) << "the envelope sizes every event buffer";
-	ASSERT_TRUE(ReadProps(body + 2, body[1], b));
+	ASSERT_EQ(SNAP_EVLEN_WIDE, body[1]) << "the widest body takes the wide length";
+	const unsigned int wideLen = Read16(body + 2);
+	ASSERT_TRUE(ReadProps(body + 4, wideLen, b));
+	unsigned int rn = 0;
+	bool bSkip = true;
+	ASSERT_EQ(SNAPEVLEN_OK, EventRecordBytes(FORMATTEST_NARROW, SNAPEV_PROPS, body + 1,
+		widest - 1, rn, bSkip));
+	EXPECT_EQ(widest - 1, rn);
+	EXPECT_FALSE(bSkip);
+	EXPECT_EQ(SNAP_PROPS3_KNOWN, b.flags3);
+	EXPECT_EQ(SNAP_PROPS_SPECIES_MAX, b.speciesLen);
+	EXPECT_EQ(0, memcmp(a.species, b.species, SNAP_PROPS_SPECIES_MAX));
+	EXPECT_EQ(0x1234, b.shooter);
 	EXPECT_EQ(0xFF, b.uniSet);
 	EXPECT_EQ(SNAP_PROPS_MATNAME_MAX, b.matLen);
 	EXPECT_EQ(0x1F, b.argSet);
@@ -2588,8 +2635,102 @@ TEST(SnapshotFormat, APropsCarriesOnlyTheUniformSlotsThatAreSet)
 	EXPECT_EQ(-3840, b.spriteRotation);
 	EXPECT_EQ(1, b.team);
 	EXPECT_EQ(64, b.friendPlayer);
-	EXPECT_EQ((unsigned int)(SNAP_EVBYTES_PROPS - 1), (unsigned int)body[1]);
-	EXPECT_EQ(254u, (unsigned int)body[1]) << "the length byte's 255, less one";
+	EXPECT_EQ((unsigned int)(SNAP_EVBYTES_PROPS - 3), wideLen);
+}
+
+// [Kaori-Chani] A body of 254 bytes keeps its one length byte, and one past it moves up two for
+// the wide length, both reading back the same set.
+TEST(SnapshotFormat, APropsBodyPast254TakesTheWideLength)
+{
+	bool sawByte = false, sawWide = false;
+	for (unsigned int len = 40; len <= SNAP_PROPS_SPECIES_MAX; ++len)
+	{
+		SnapProps a, b;
+		memset(&a, 0, sizeof(a));
+		a.flags = SNAP_PROPS_UNIFORMS | SNAP_PROPS_MATERIAL;
+		a.uniSet = 0xFF;
+		a.matLen = SNAP_PROPS_MATNAME_MAX;
+		memset(a.material, 'm', SNAP_PROPS_MATNAME_MAX);
+		a.flags3 = SNAP_PROPS3_SPECIES;
+		a.speciesLen = (BYTE)len;
+		memset(a.species, 'k', len);
+		BYTE body[SNAP_MAX_EVENT_BYTES];
+		const unsigned int n = WritePropsBody(body, a);
+		const unsigned int lead = EventLengthLead(body + 1, n - 1);
+		ASSERT_NE(0u, lead) << len;
+		const unsigned int bodyLen = EventLengthOf(body + 1, lead);
+		EXPECT_EQ(n, SNAP_EVENT_MASK_BYTES + lead + bodyLen) << len;
+		if (bodyLen <= SNAP_EVLEN_MAX)
+		{
+			EXPECT_EQ(1u, lead) << len;
+			sawByte |= (bodyLen == SNAP_EVLEN_MAX);
+		}
+		else
+		{
+			EXPECT_EQ(3u, lead) << len;
+			sawWide |= (bodyLen == SNAP_EVLEN_MAX + 1);
+		}
+		ASSERT_TRUE(ReadProps(body + 1 + lead, bodyLen, b)) << len;
+		EXPECT_EQ(0u, PropsMoved(a, b)) << len;
+		EXPECT_EQ(0, memcmp(a.material, b.material, SNAP_PROPS_MATNAME_MAX)) << len;
+	}
+	EXPECT_TRUE(sawByte) << "no body of exactly 254";
+	EXPECT_TRUE(sawWide) << "no body of exactly 255";
+	EXPECT_EQ(0u, EventLengthLead(nullptr, 0));
+	const BYTE cut[2] = { SNAP_EVLEN_WIDE, 1 };
+	EXPECT_EQ(0u, EventLengthLead(cut, 2)) << "a wide length short of its second byte";
+}
+
+// [Kaori-Chani] Species and shooter come back as written after the second byte's fields, a long
+// name is capped at the writer, and a body naming more than the cap is refused.
+TEST(SnapshotFormat, APropsCarriesASpeciesAndAShooter)
+{
+	SnapProps a, b;
+	memset(&a, 0, sizeof(a));
+	a.flags3 = SNAP_PROPS3_SPECIES;
+	a.speciesLen = 5;
+	memcpy(a.species, "ZxKin", 5);
+	BYTE body[SNAP_MAX_EVENT_BYTES];
+	unsigned int n = WritePropsBody(body, a);
+	EXPECT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + 1 + 1 + 1 + 1 + 1 + 5), n)
+		<< "flags, flags2, flags3, the name's length and the name";
+	EXPECT_EQ(SNAP_PROPS_MORE, body[2]) << "the first byte announces the second alone";
+	EXPECT_EQ(SNAP_PROPS2_MORE, body[3]) << "the second announces the third alone";
+	ASSERT_TRUE(ReadProps(body + 2, body[1], b));
+	EXPECT_EQ(0, b.flags) << "MORE is stripped";
+	EXPECT_EQ(0, b.flags2) << "MORE is stripped";
+	EXPECT_EQ(SNAP_PROPS3_SPECIES, b.flags3);
+	EXPECT_EQ(5, b.speciesLen);
+	EXPECT_EQ(0, memcmp("ZxKin", b.species, 5));
+	EXPECT_EQ(0, b.shooter);
+
+	a.flags3 = SNAP_PROPS3_SHOOTER;
+	a.shooter = 0x0BCD;
+	a.flags2 = SNAP_PROPS2_TEAM;
+	a.team = 3;
+	n = WritePropsBody(body, a);
+	ASSERT_TRUE(ReadProps(body + 2, body[1], b));
+	EXPECT_EQ(0x0BCD, b.shooter);
+	EXPECT_EQ(0, b.speciesLen) << "a name its flag doesn't carry doesn't travel";
+	EXPECT_EQ(3, b.team);
+	EXPECT_EQ(SNAP_PROPS2_TEAM, b.flags2);
+	for (unsigned int cut = 0; cut < body[1]; ++cut)
+		EXPECT_FALSE(ReadProps(body + 2, cut, b)) << "cut at " << cut;
+
+	a.flags3 = SNAP_PROPS3_KNOWN | 0x80;
+	a.speciesLen = 200;
+	memset(a.species, 'z', SNAP_PROPS_SPECIES_MAX);
+	n = WritePropsBody(body, a);
+	ASSERT_TRUE(ReadProps(body + 2, body[1], b));
+	EXPECT_EQ(SNAP_PROPS3_KNOWN, b.flags3) << "an unknown third-byte flag isn't written";
+	EXPECT_EQ(SNAP_PROPS_SPECIES_MAX, b.speciesLen) << "a long name is capped";
+	EXPECT_EQ(0x0BCD, b.shooter);
+
+	const unsigned int nameAt = 2 + 1 + 1 + 1 + 1;
+	ASSERT_EQ(SNAP_PROPS_SPECIES_MAX, body[nameAt]);
+	body[nameAt] = SNAP_PROPS_SPECIES_MAX + 1;
+	EXPECT_FALSE(ReadProps(body + 2, body[1], b)) << "a name past the cap";
+	(void)n;
 }
 
 // [Kaori-Chani] Stencil, gravity and exact alpha come back as written, after the args, and the
@@ -2676,6 +2817,10 @@ TEST(SnapshotFormat, PropsMovedNamesEachFieldThatMoves)
 			"sprite angles" },
 		{ [](SnapProps & s) { s.team = 1; }, SNAP_PROPS2_TEAM << 8, "team" },
 		{ [](SnapProps & s) { s.friendPlayer = 2; }, SNAP_PROPS2_FRIEND << 8, "friend player" },
+		{ [](SnapProps & s) { s.flags3 = SNAP_PROPS3_SHOOTER; }, SNAP_PROPS3_SHOOTER << 16,
+			"third-byte flag" },
+		{ [](SnapProps & s) { s.speciesLen = 1; }, SNAP_PROPS3_SPECIES << 16, "species length" },
+		{ [](SnapProps & s) { s.shooter = 9; }, SNAP_PROPS3_SHOOTER << 16, "shooter" },
 	};
 	for (const Case & c : cases)
 	{
@@ -2697,9 +2842,15 @@ TEST(SnapshotFormat, PropsMovedNamesEachFieldThatMoves)
 	b.viewYaw = 1;
 	EXPECT_EQ(SNAP_PROPS_UNIFORMS | SNAP_PROPS_ARGS | SNAP_PROPS_MATERIAL
 		| ((SNAP_PROPS2_OFFSET | SNAP_PROPS2_VIEW) << 8), PropsMoved(a, b)) << "fields together";
+	// [Kaori-Chani] A same-length species moves on its name alone.
+	a = b;
+	a.speciesLen = b.speciesLen = 2;
+	memcpy(a.species, "ab", 2);
+	memcpy(b.species, "ac", 2);
+	EXPECT_EQ((DWORD)SNAP_PROPS3_SPECIES << 16, PropsMoved(a, b));
 }
 
-// [Kaori-Chani] A body cut anywhere in the new fields is refused, and a second-byte flag no reader
+// [Kaori-Chani] A body cut anywhere in the new fields is refused, and a third-byte flag no reader
 // knows yet is skipped with the bytes after it, as a first-byte one is.
 TEST(SnapshotFormat, APropsBodyShortOfItsSecondByteIsRefused)
 {
@@ -2710,6 +2861,8 @@ TEST(SnapshotFormat, APropsBodyShortOfItsSecondByteIsRefused)
 	a.gravity = 0x0100;
 	a.flags2 = SNAP_PROPS2_ALPHA;
 	a.alpha = 0x1234;
+	a.flags3 = SNAP_PROPS3_SHOOTER;
+	a.shooter = 0x0102;
 	BYTE body[SNAP_MAX_EVENT_BYTES];
 	const unsigned int n = WritePropsBody(body, a);
 	const unsigned int len = body[1];
@@ -2718,11 +2871,12 @@ TEST(SnapshotFormat, APropsBodyShortOfItsSecondByteIsRefused)
 		EXPECT_FALSE(ReadProps(body + 2, cut, b)) << "cut at " << cut;
 	ASSERT_TRUE(ReadProps(body + 2, len, b));
 
-	body[2 + 1 + 3 + 2] |= 0x80;
+	body[2 + 1 + 3 + 2 + 1 + 2] |= 0x80;
 	body[2 + len] = 0xAB;
 	ASSERT_TRUE(ReadProps(body + 2, len + 1, b)) << "an unknown flag and its byte are skipped";
 	EXPECT_EQ(0x1234, b.alpha);
 	EXPECT_EQ(0x123456u, b.stencil);
+	EXPECT_EQ(0x0102, b.shooter);
 }
 
 // [Kaori-Chani] The sprite, its offset, the view angles and the sprite angles come back as written,

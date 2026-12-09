@@ -121,7 +121,7 @@ bool ComputeOpeningBlocks(const SnapBodyFlags& b, double top, double bottom, dou
 }} // namespace zx::netsnapshot
 
 // [Kaori-Chani] What PIT_CheckThing's missile branch reads of an actor in a projectile's path and
-// of the projectile, with the rule a client cannot settle (ThruBits) in bMayPass.
+// of the projectile, with ThruBits' pass, by the mirror's own groups, in bMayPass.
 struct SnapThingHit
 {
 	bool			bSolid, bShootable, bNonShootable, bGhost, bSpectral, bReflective;

@@ -43,3 +43,11 @@ TEST(SnapshotCensus, AnEnterKeepsTheShooterItsIdEnteredWith)
 	EXPECT_EQ(7u, ComputeEnterShooter(false, true, 7u, 9u)) << "a reflection changed its target";
 	EXPECT_EQ(0u, ComputeEnterShooter(false, false, 7u, 0u)) << "its shooter is gone";
 }
+
+// [Kaori-Chani] A told shooter stands over the enter's, which comes back once no set tells one.
+TEST(SnapshotCensus, AToldShooterStandsOverTheEntersUntilNoneIsTold)
+{
+	EXPECT_EQ(9u, ComputeGhostShooter(7u, true, 9u)) << "a reflection told";
+	EXPECT_EQ(7u, ComputeGhostShooter(7u, false, 9u)) << "the set left it out";
+	EXPECT_EQ(7u, ComputeGhostShooter(7u, false, 0u));
+}

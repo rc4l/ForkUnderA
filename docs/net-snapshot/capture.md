@@ -188,8 +188,12 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
   keeps its `ExactAlphaOf` for the props until the live alpha's 63rd moves. A fade sends every tic
   through `SendFadedAlpha`, which forgets the mark, so a fading alpha is the render word's alone.
 - `SuppressesLegacyProperty`: `SERVERCOMMANDS_SetThingProperty`'s one test: `APROP_Alpha` as
-  `SuppressesLegacyAlpha`, features/sticky's `StickHostAlpha` never, since no props carry it and a
-  level-3 mirror holds it from this command, and any other property as the existence class.
+  `SuppressesLegacyAlpha`, features/sticky's `StickHostAlpha` and `APROP_FUA_ThruBits` never,
+  since no props carry them and a level-3 mirror holds them from this command, and any other
+  property as the existence class.
+- `NoteDeathEntry`: on the server, the death entry `P_ExplodeMissile` takes for a missile
+  (`ComputeDeathEntry`: Death, Death.Extreme, Crash or the burrow's dead end), kept by id with the
+  actor, so a later occupant reads none; the capture puts it in a non-player's misc bits 13-14.
 - `SuppressesLegacySprite`: `SERVERCOMMANDS_SetThingSpriteFrame`'s test, the same answer; a send
   to everyone marks a non-player's id at any level, since a level-2 mirror draws from its state too.
   The next capture keeps the sprite and frame with the qstate while they differ from that state's,
@@ -296,7 +300,9 @@ Mirror spawns (the client reads these too):
   mirror to hold to spawn, by its aim mode and pointer (`ComputeAimNeed`: nothing, its target, a
   pointer the snapshot never carries, or unknown), and the shooter NetID the capture holds for a
   missile's enter, the one found at the capture its id entered at, kept while the missile holds a
-  target (`ComputeEnterShooter`), as the explosion clears the missile bit it is found by.
+  target (`ComputeEnterShooter`), as the explosion clears the missile bit it is found by. A
+  shooter other than that one, as a reflection leaves, goes in the property set
+  (`SNAP_PROPS3_SHOOTER`), as does a species off the class's (`SNAP_PROPS3_SPECIES`).
 - `EnterVelFrac`: a missile's velocity remainders (`QuantVelFrac`) the capture holds for its
   enter, where `SuppressesLegacy` stops its spawn at existence, which sent the exact velocity, and
   only when one is nonzero; NULL otherwise. The per-client emitter attaches them to every enter it

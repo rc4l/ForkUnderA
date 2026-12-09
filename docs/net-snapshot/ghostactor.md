@@ -127,7 +127,8 @@ rather than the previous frame's:
    mirror takes its legacy pawn's radius instead, which `SetThingSize` keeps, as a player's record
    carries no SIZE. At every level, too, the mirror's floorclip is set to FLOORCLIP's on every take
    (`ghost_TakeFloorClip`), over whatever its sector's `AdjustFloorClip` gave it, players included.
-   `ghost_TakeCarried` takes all six.
+   A non-player's death entry is taken from misc bits 13-14 (`ghost_TakeDeathEntry`).
+   `ghost_TakeCarried` takes all seven.
 6. Picks the work tier by distance from the camera, with a 256-unit hysteresis band: near and mid
    every frame, far on alternate tics, when the id's low bit matches the tic's. A far mirror off its
    phase keeps its last pose and frame.
@@ -213,7 +214,9 @@ where a gap re-seeded it or on the tic it was seeded (`ComputeMsRecordSeeded`), 
 whose mirror has animated since an earlier tic judges its first record: a missile flying one
 looping state, as stock's Rocket does, takes its Death as a jump. A projectile class's jump to a
 state that a death entry's zero-tic chain lands on runs from that entry (`ComputeMsEntryStep`,
-`ComputeMsDeathEntry`): Death, then Death.Extreme and Crash, which an actor hit may take, so the
+`ComputeMsDeathEntry`): the entry the server took where the wire's misc bits 13-14 name one
+(`ghost_TakeDeathEntry`, `ComputeDeathEntry` on the server) and its chain lands there, else Death,
+then Death.Extreme and Crash, which an actor hit may take, so the
 spawners of the zero-tic states before the named state run as the server's did. A record
 naming a state the mirror's run can't reach, as a missile's Death after a hit, holds back the
 spawners of the advance before it
@@ -282,7 +285,9 @@ between its arrival and the mirror's creation; the frame then writes scale, roll
 its uniforms, its args, its stencil colour and its gravity onto the mirror, so a client script reads
 the server's args, the sprite offset, view angles and sprite angles, and a non-player's designated
 team and friend player, which the projectile stop's ally test reads; a missile nothing can stop at
-isn't sent them, as every player's missile has a friend player. A told exact alpha is kept
+isn't sent them, as every player's missile has a friend player. A told species replaces the
+mirror's, and a set without one gives it back to its class, which `GetSpecies` reads. A told exact
+alpha is kept
 by NetID too, and each frame draws it while the render word's 63rd is the one it rounds to, the 63rd
 itself otherwise; a told copied sprite likewise, drawn over the state's while the pose is in the
 qstate it names, and before the recorder reads what the mirror draws.
@@ -667,8 +672,8 @@ The wall clamp (`computation/wall_compute.h`):
   `PIT_CheckThing`'s missile branch, passing a burrowing pair (`ComputeMayBurrow`: a mirror by its
   id's wire bit, `ghost_TakeBurrowing`, as no run reaches it), one body, the shooter's body or,
   with no shooter known, any actor in a chain, a species flag's species (`+MTHRUSPECIES` anything
-  for a shooter unknown), allies, and a class overriding `SpecialMissileHit`; a rule the client
-  can't settle lets it pass.
+  for a shooter unknown), the mirror's own ThruBits groups, allies, and a class overriding
+  `SpecialMissileHit`.
 - `ComputeOverridesMissileHit`: whether a class of that name overrides `SpecialMissileHit`, which
   only Hexen's `Lightning`, `LightningZap` and `MageStaffFX2` do. `ComputeAlliesPass` (`SnapAllies`,
   `kSnapAllyUnknown`, `kSnapAllyNone`): whether shoot-through-allies passes the actor, as

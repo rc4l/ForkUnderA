@@ -227,7 +227,9 @@ Ghost lookups:
 - `GhostPosition`, `GhostClassId`, `GhostDebug`, `GhostsWithEffects`. `GhostPosition` gives the
   newest record's position, the model later records merge onto, without a branch event's; where the
   sampler holds a ghost, event included, is `SnapGhostDebug`'s `posX`, `posY`, `posZ`.
-- `GhostTarget`, `GhostTargetResolved`: the shooter NetID the enter carried, kept after the leave.
+- `GhostTarget`, `GhostTargetResolved`: the shooter NetID the enter carried, kept after the leave,
+  or the one a property set told since, which stands until a set leaves it out or another
+  occupant enters (`ComputeGhostShooter`).
   `GhostShooterSent`: the same NetID, read without taking `GhostTarget`'s change.
 - `TakeGhostExactVelocity`: the exact velocity the enter's remainders gave, once. A client
   recording's baseline writes the remainders again on each axis whose step still holds it.

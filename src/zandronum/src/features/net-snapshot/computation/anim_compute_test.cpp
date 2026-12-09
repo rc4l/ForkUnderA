@@ -266,3 +266,15 @@ TEST(SnapshotAnim, AJumpRunsFromTheFirstDeathEntryThatLands)
 	EXPECT_EQ(-1, ComputeMsDeathEntry(none, 3));
 	EXPECT_EQ(-1, ComputeMsDeathEntry(none, 0));
 }
+
+// [Kaori-Chani] An explosion's entry is the first whose state it is, Death's where it is that.
+TEST(SnapshotAnim, AnExplosionsEntryIsTheFirstWhoseStateItTook)
+{
+	EXPECT_EQ(SNAPDEATH_DEATH, ComputeDeathEntry(true, true, false, false))
+		<< "a Death.Extreme the class lacks finds Death";
+	EXPECT_EQ(SNAPDEATH_EXTREME, ComputeDeathEntry(false, true, false, false));
+	EXPECT_EQ(SNAPDEATH_CRASH, ComputeDeathEntry(false, false, true, false));
+	EXPECT_EQ(SNAPDEATH_BURROWEND, ComputeDeathEntry(false, false, false, true));
+	EXPECT_EQ(SNAPDEATH_DEATH, ComputeDeathEntry(false, false, false, false)) << "none of them";
+	EXPECT_EQ(3, (int)SNAPDEATH_BURROWEND) << "two misc bits hold every entry";
+}
