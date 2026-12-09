@@ -29,6 +29,7 @@ struct ViewSetup
 	float    vectorX, vectorY;   // [rc4l] the unit vector the view faces in the plane
 	float    sky1Pos, sky2Pos;   // [rc4l] how far the two sky layers have scrolled this frame, in degrees
 	bool     dynamicLights;  // [rc4l] the level has a dynamic light, which decides whether a sprite is lit per pixel at all
+	long     frameMS = 0;    // [Doruk-Aksoy] the frame's clock the skies scroll by, for SKYDEFS' own scrolls
 };
 
 // [rc4l] Set the view up from the camera R_SetupFrame placed, through `lens` and at the frame's clock; call once a viewpoint, after R_SetupFrame.

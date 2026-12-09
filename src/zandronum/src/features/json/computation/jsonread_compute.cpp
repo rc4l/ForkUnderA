@@ -230,4 +230,22 @@ bool ComputeJsonParse(const std::string &text, JsonValue &out, std::string &erro
 	return true;
 }
 
+std::string ComputeJsonString(const JsonValue &obj, const char *key)
+{
+	const JsonValue *v = obj.Find(key);
+	return v != nullptr && v->kind == JsonValue::Kind::String ? v->text : std::string();
+}
+
+double ComputeJsonNumber(const JsonValue &obj, const char *key)
+{
+	const JsonValue *v = obj.Find(key);
+	return v != nullptr && v->kind == JsonValue::Kind::Number ? v->number : 0;
+}
+
+const JsonValue *ComputeJsonArray(const JsonValue &obj, const char *key)
+{
+	const JsonValue *v = obj.Find(key);
+	return v != nullptr && v->kind == JsonValue::Kind::Array ? v : nullptr;
+}
+
 }} // namespace zx::json

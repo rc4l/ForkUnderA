@@ -54,6 +54,7 @@ void SetupView(const zx::gamecopy::ActorRecord *camera, const FViewLens &lens, l
 	g_view.ratio = lens.ratio;
 	g_view.fovRatio = lens.fovRatio;
 	ComputeViewAngleVector(viewangle, g_view.yaw, g_view.vectorX, g_view.vectorY);
+	g_view.frameMS = frameMS;
 	g_view.sky1Pos = ComputeSkyScroll(frameMS, zx::gamecopy::Level().skyspeed1);
 	g_view.sky2Pos = ComputeSkyScroll(frameMS, zx::gamecopy::Level().skyspeed2);
 	int lights;

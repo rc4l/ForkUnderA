@@ -31,6 +31,8 @@
 #ifdef FUA_DILIGENT
 
 #include "features/hwrender/diligent/dgscene_internal.h"
+#include "features/gamecopy/level.h"   // [Doruk-Aksoy] the level clock fire skies step by
+#include "features/id24-skydefs/skydefs.h"   // [Doruk-Aksoy] StepFires
 #include "features/telemetry/telemetry.h"
 #include "features/hwrender/computation/uploadtally_compute.h"
 #include <algorithm>
@@ -1413,6 +1415,8 @@ static void PrepareFrame(Diligent::IDeviceContext *ctx)
 	{
 		const zx::framephase::Scope uploadPhase(zx::framephase::kPhaseUpload);
 		g_phase.geometry.Clock();  RefreshMovedGeometry(ctx);   g_phase.geometry.Unclock();
+		// [Doruk-Aksoy] SKYDEFS' fire skies step with the level's clock, each that burned on written into its texture before anything draws it.
+		zx::skydefs::StepFires(zx::gamecopy::Level().maptime, RefreshTexturePixels);
 	}
 	{
 		const zx::framephase::Scope lightsPhase(zx::framephase::kPhaseLights);
