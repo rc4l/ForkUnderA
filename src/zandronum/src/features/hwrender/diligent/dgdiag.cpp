@@ -513,7 +513,7 @@ bool SceneScreenshot(const char *path, FString &report)
 
 }} // namespace zx::hwrender
 
-DEV_MODE_CCMD( fua_diligent_scene )
+DIAG_ONLY_CCMD( fua_diligent_scene )
 {
 	FString report;
 	const bool ok = zx::hwrender::SceneUpload( report );
@@ -529,7 +529,7 @@ UNSAFE_CCMD( fua_diligent_shot )
 	Printf( "%s%s\n", ok ? "" : "FAILED: ", report.GetChars( ) );
 }
 
-DEV_MODE_CCMD( fua_diligent_bench )
+DIAG_ONLY_CCMD( fua_diligent_bench )
 {
 	const int n = ( argv.argc( ) > 1 ) ? atoi( argv[1] ) : 300;
 	FString report;
@@ -537,7 +537,7 @@ DEV_MODE_CCMD( fua_diligent_bench )
 	Printf( "%s%s\n", ok ? "" : "FAILED: ", report.GetChars( ) );
 }
 
-DEV_MODE_CCMD( fua_dg_dynstats )
+DIAG_ONLY_CCMD( fua_dg_dynstats )
 {
 	FString report;
 	zx::hwrender::DynStats( report );
@@ -567,13 +567,13 @@ DEV_MODE_CCMD( fua_dg_dynstats )
 // a pointer that merely happens to match. That is the standing suspect for bindless coming up wrong
 // after a map change and right on a fresh load, and this is how to ask it directly: if flushing here
 // repairs the frame, the fault is WHEN the cache was filled, not what the array or the vertices say.
-DEV_MODE_CCMD( fua_dg_flushtextures )
+DIAG_ONLY_CCMD( fua_dg_flushtextures )
 {
 	zx::hwrender::FlushTextureCache( );
 	Printf( "texture cache and every binding dropped; they rebuild next frame\n" );
 }
 
-DEV_MODE_CCMD( fua_dg_slots )
+DIAG_ONLY_CCMD( fua_dg_slots )
 {
 	const int n = ( argv.argc( ) > 1 ) ? atoi( argv[1] ) : 12;
 	FString report;
@@ -581,7 +581,7 @@ DEV_MODE_CCMD( fua_dg_slots )
 	Printf( "%s" "\n", report.GetChars( ) );
 }
 
-DEV_MODE_CCMD( fua_dg_srbcost )
+DIAG_ONLY_CCMD( fua_dg_srbcost )
 {
 	const int slots = ( argv.argc( ) > 1 ) ? atoi( argv[1] ) : 512;
 	int cached = 0, batch = 0;
@@ -596,7 +596,7 @@ DEV_MODE_CCMD( fua_dg_srbcost )
 		slots * (int)zx::hwrender::kWorldPipelines );
 }
 
-DEV_MODE_CCMD( fua_diligent_scale )
+DIAG_ONLY_CCMD( fua_diligent_scale )
 {
 	const int n = ( argv.argc( ) > 1 ) ? atoi( argv[1] ) : 60;
 	FString report;

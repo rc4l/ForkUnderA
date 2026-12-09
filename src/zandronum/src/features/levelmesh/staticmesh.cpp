@@ -681,7 +681,7 @@ unsigned int MeshRebatchRevision() { return g_rebatchRevision; }
 unsigned int MeshRepaintRevision() { return g_repaintRevision; }
 
 // [rc4l] fua_mesh_blank -- empty every piece of the level mesh, so whatever still draws the world is not reading it.
-DEV_MODE_CCMD( fua_mesh_blank )
+DIAG_ONLY_CCMD( fua_mesh_blank )
 {
 	unsigned int blanked = 0;
 	for (unsigned i = 0; i < g_pieceList.Size(); i++)

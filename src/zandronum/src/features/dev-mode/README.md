@@ -41,11 +41,28 @@ The repo's standard (`AGENTS.md`), as the first sweep sorted every cvar and comm
 - **Keep the other checks:** the gate replaces a tool's own "offline or cheats" check, not checks such
   as `demoplayback` or `gamestate`.
 
+## Public builds
+
+A public build (`FUA_DIAGNOSTICS` off, `docs/diagnostics.md`) leaves out every dev-mode tool but the
+netcode and snapshot ones and the hitbox overlay, which players reach from the Options menu:
+
+- **A setting** flagged `CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY` gets no name, as Zandronum's
+  `CVAR_DEBUGONLY` does in release builds: no console, config, menu or mod reaches it, and its code reads
+  its default.
+- **A command** declared `DIAG_ONLY_CCMD` is never registered, so the console answers "Unknown command".
+- **In a diagnostics build** both are dev-mode tools as above. A new tool takes these declarations unless
+  it belongs to netcode (`features/net-*`) or a player reaches it from a menu.
+
+```cpp
+DIAG_ONLY_CCMD( fua_light ) { ... }
+CVAR( Bool, fua_mesh_sky, true, CVAR_ARCHIVE | CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY )
+```
+
 ## Files (this folder)
 
-- `devmode.{h,cpp}`: `Refresh`, `MaySet`, `MayRun`, `HeldValue`.
+- `devmode.{h,cpp}`: `Refresh`, `MaySet`, `MayRun`, `HeldValue`, `kDiagnosticsBuild`.
 - `computation/devmode_compute.{h,cpp}`: `ComputeDevModeAllowed`, `ComputeDevModeChange`,
-  `ComputeDevModeHolds`, `ComputeDevModeArchivedValue`.
+  `ComputeDevModeHolds`, `ComputeDevModeArchivedValue`, `ComputeDevToolPresent`.
 - `computation/devmode_compute_test.cpp`: their tests.
 - `tools/fuactl/scenarios/devmode.mjs`: a client of a server without cheats is refused each setting and
   command in its `TOOLS` and gets its own values back once the server allows cheats; a server with cheats
@@ -53,9 +70,10 @@ The repo's standard (`AGENTS.md`), as the first sweep sorted every cvar and comm
 
 ## In-place engine edits
 
-- `c_cvars.h`: `CVAR_FUA_DEV_MODE`.
-- `c_cvars.cpp`: `FBaseCVar::SetGenericRep` asks `MaySet`; `C_ArchiveCVars` saves `HeldValue`.
-- `c_dispatch.h` / `c_dispatch.cpp`: `FDevModeConsoleCommand` and `DEV_MODE_CCMD`, beside
+- `c_cvars.h`: `CVAR_FUA_DEV_MODE`, `CVAR_FUA_DIAG_ONLY`.
+- `c_cvars.cpp`: `FBaseCVar::SetGenericRep` asks `MaySet`; `C_ArchiveCVars` saves `HeldValue`; the
+  `FBaseCVar` constructor leaves a `CVAR_FUA_DIAG_ONLY` setting nameless where `ComputeDevToolPresent` says so.
+- `c_dispatch.h` / `c_dispatch.cpp`: `FDevModeConsoleCommand`, `DEV_MODE_CCMD` and `DIAG_ONLY_CCMD`, beside
   `FUnsafeConsoleCommand` and `UNSAFE_CCMD`.
 - `network.cpp`: `NETWORK_SetState` calls `Refresh` (connect, disconnect, hosting).
 - `cl_main.cpp`: `Refresh` after each of the three places a client sets `sv_cheats` (the connect, the
