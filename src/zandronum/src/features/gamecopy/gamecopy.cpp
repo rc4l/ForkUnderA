@@ -81,11 +81,29 @@ CVAR(Bool, fua_copy_check, false, CVAR_FUA_DEV_MODE)
 CVAR(Bool, fua_copy_prescan_check, false, CVAR_FUA_DEV_MODE)
 // [Doruk-Aksoy] Takes the actor records on the thread that ran the tic, at its end, so the handoff only swaps them in; 0 takes them in the handoff as before.
 CVAR(Bool, fua_dev_copy_pretake, true, CVAR_FUA_DEV_MODE)
+EXTERN_CVAR(Bool, fua_csnap_ghosts)   // [Doruk-Aksoy] features/net-snapshot: mirrors GhostFrame moves at each fill
 
 namespace zx { namespace gamecopy {
 
 unsigned int g_actorLists = 0;
 unsigned int g_thinkerLists = 0;
+bool g_clientTicsThreaded = false;   // [Doruk-Aksoy] whether a client's tics run on the game thread, reading packets only as one starts
+
+void SetClientTicsThreaded(bool on)
+{
+	g_clientTicsThreaded = on;
+}
+
+// [Doruk-Aksoy] Whether the sectors, sides and lines, or the actors too, may change between a tic's end scan and its fill.
+static bool MapScanUntrusted()
+{
+	return ComputeMapScanUntrusted(zx::net::InClientMode(), g_clientTicsThreaded);
+}
+
+static bool ActorScanUntrusted()
+{
+	return ComputeActorScanUntrusted(zx::net::InClientMode(), g_clientTicsThreaded, fua_csnap_ghosts);
+}
 
 namespace {
 
@@ -1486,21 +1504,26 @@ void ScanAtTicEnd()
 	ZX_ZONE("copy/prescan");
 	g_prescan.stamp.found = false;
 	g_preTakenFresh = false;
-	// [Doruk-Aksoy] A client's fill never trusts a scan, and a client runs its tics inline, so a scan there only held its frames back.
-	if (!ComputePrescanWanted(zx::net::InClientMode())) return;
+	// [Doruk-Aksoy] A fill that cannot trust a scan, as an inline client's, only had its frames held back by one.
+	if (!ComputePrescanWanted(MapScanUntrusted())) return;
 	if (g_sectorTaken.size() != (size_t)numsectors || g_sideTaken.size() != (size_t)numsides || g_lineTaken.size() != (size_t)numlines) return;
 	// [rc4l] Each part timed on its own, since in a Complex Doom fight the whole was a quarter of the tic.
 	{ ZX_ZONE("copy/prescan_sectors"); ListChanges(numsectors, g_prescan.sectors, [](int i) { return SectorChangeFrom(g_sectorTaken[i], sectors[i]) != 0; }); }
 	{ ZX_ZONE("copy/prescan_sides"); ListSideChanges(g_prescan.sides); }
 	{ ZX_ZONE("copy/prescan_lines"); ListChanges(numlines, g_prescan.lines, [](int i) { return LineChangeFrom(g_lineTaken[i], lines[i]) != 0; }); }
-	static ActorChains chains;
-	{ ZX_ZONE("copy/prescan_actors"); ListActors(g_listed, chains); }
-	{ ZX_ZONE("copy/prescan_links"); LinkChains(g_listed, chains, g_listedFirstIn, g_listedNext); }
 	{ ZX_ZONE("copy/prescan_decals"); ScanDecalSides(); }
 	{ ZX_ZONE("copy/prescan_seen"); ScanSeen(g_prescan.sectors, g_prescan.lines); }
-	{ ZX_ZONE("copy/prescan_lights"); ScanLights(); }
+	// [Doruk-Aksoy] The actors' half only where the fill can trust it, since a client's ghost mirrors are relinked at every fill.
+	const bool actors = !ActorScanUntrusted();
+	if (actors)
+	{
+		static ActorChains chains;
+		{ ZX_ZONE("copy/prescan_actors"); ListActors(g_listed, chains); }
+		{ ZX_ZONE("copy/prescan_links"); LinkChains(g_listed, chains, g_listedFirstIn, g_listedNext); }
+		{ ZX_ZONE("copy/prescan_lights"); ScanLights(); }
+	}
 	g_prescan.stamp = StampNow(true);
-	PreTakeActors();
+	if (actors) PreTakeActors();
 }
 
 bool DrainTakenSectors(std::vector<int> &out) { return ComputeLogDrain(g_sectorsTaken, numsectors, out); }
@@ -1511,13 +1534,13 @@ void FillNow()
 	if (!g_levelLoaded) return;
 	// [Kaori-Chani] features/net-snapshot: the ghost table is mirrored here, ahead of the walk
 	// below, so this copy carries the mirrors it makes rather than the previous frame's.
-	zx::netsnapshot::GhostFrame();
+	{ ZX_ZONE("copy/ghost_frame"); zx::netsnapshot::GhostFrame(); }   // [Doruk-Aksoy] timed apart from the fill's own steps
 	g_filled = StampOfNow();
 	ZX_SEAM("copy/fill", Handoff);
 	// [rc4l] Whether the tic's end found the map's changes, which spares the handoff comparing the whole map (Sunder MAP16's 62,000 sides) while the frames wait.
 	const bool client = zx::net::InClientMode();
-	const bool scanned = ComputePrescanFresh(g_prescan.stamp, StampNow(true), client);
-	const bool listed = ComputeActorScanFresh(g_prescan.stamp, StampNow(true), client);
+	const bool scanned = ComputePrescanFresh(g_prescan.stamp, StampNow(true), MapScanUntrusted());
+	const bool listed = ComputeActorScanFresh(g_prescan.stamp, StampNow(true), ActorScanUntrusted());
 	// [Doruk-Aksoy] A client's tics leave no scan, so its fill lists the sides from their logs itself, where comparing all 65,929 of Sunder MAP11's took 5 ms of a DnD client's tic.
 	const bool logged = ComputeFillListsSides(scanned, client);
 	// [Doruk-Aksoy] A client fills on almost every frame a server packet reaches, and between its tics no thinker joins or leaves a list 97% of the time.

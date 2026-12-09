@@ -138,6 +138,7 @@ void AfterTic(bool drawn)
 	// reports beside the parse so a client's send cost reads apart from its receive.
 	{
 		const zx::netsnapshot::CensusScope netupd( zx::netsnapshot::SNAPCENSUS_NETUPDATE );
+		ZX_ZONE ("handoff/net_update");   // [Doruk-Aksoy] the input and the client's send, timed apart from the fill
 		NetUpdate ();	// check for new console commands
 	}
 	// [rc4l] The render copy of what this tic left, before any frame draws beside the next; a tic no frame draws leaves it to the next, which takes every change since.
@@ -271,6 +272,7 @@ bool GameThreadFrame()
 
 bool ClientThreadedFrame(bool inGame)
 {
+	zx::gamecopy::SetClientTicsThreaded (fua_client_gamethread);
 	return ComputeClientThreadedFrame (fua_client_gamethread, inGame, TicInFlight ());
 }
 

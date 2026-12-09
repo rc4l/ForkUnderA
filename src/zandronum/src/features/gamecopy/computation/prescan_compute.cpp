@@ -28,6 +28,16 @@ bool ComputeFillListsSides(bool scanned, bool client)
 	return client && !scanned;
 }
 
+bool ComputeMapScanUntrusted(bool client, bool ticsThreaded)
+{
+	return client && !ticsThreaded;
+}
+
+bool ComputeActorScanUntrusted(bool client, bool ticsThreaded, bool ghosts)
+{
+	return ComputeMapScanUntrusted(client, ticsThreaded) || (client && ghosts);
+}
+
 bool ComputePreTakeUsable(bool taken, bool listed, const void *cameraThen, const void *cameraNow, int cheatsThen, int cheatsNow)
 {
 	return taken && listed && cameraThen == cameraNow && cheatsThen == cheatsNow;
