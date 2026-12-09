@@ -39,6 +39,8 @@ test("a log fails on a missing, failed or unexpected failing check, and on a tri
 test("UZDoom's script errors are found in its log", () => {
   assert.deepEqual(uzdoomScriptErrors("ok\nScript error, \"x.pk3:zscript.zs\" line 3:\nfine"), ["Script error, \"x.pk3:zscript.zs\" line 3:"]);
   assert.deepEqual(uzdoomScriptErrors("all clear"), []);
+  assert.deepEqual(uzdoomScriptErrors("t.pk3:zscript/lang.zs, line 59: Invalid qualifiers"), ["t.pk3:zscript/lang.zs, line 59: Invalid qualifiers"]);
+  assert.equal(uzdoomScriptErrors("H.WorldLoaded: Unexpected JIT error: Unknown REGT").length, 1);
 });
 
 test("the trial is the first word that is no flag, flag value or port", () => {

@@ -10,6 +10,7 @@ build-up plan.
 | folder    | what it holds                                                                 |
 |-----------|-------------------------------------------------------------------------------|
 | `trials/` | the trial mods, one folder each, packed as a pk3 by the runner                |
+| `bench/`  | the interpreter's benchmark mod                                               |
 
 ## Trials
 
@@ -34,6 +35,18 @@ Trials that play the game run locally, never in CI.
 | trial         | proves                                                      | phase |
 |---------------|-------------------------------------------------------------|-------|
 | `trial_empty` | a ZSCRIPT lump with only its version line loads             | 0     |
+| `trial_lang`  | the language core gives UZDoom's results                    | 1     |
+
+## Benchmarks
+
+`bench/` times loops, maths, fields, calls, virtual calls, strings, arrays and maps in script and prints
+`zsbench <name> <ms>`. The scenario takes the median of its runs and gates it against a baseline saved in
+`~/.forkundera/baselines`; on UZDoom it runs the interpreter (`vm_jit 0`), and `--jit` adds the JIT's readings.
+
+```sh
+node tools/fuactl/scenarios/zscriptbench.mjs                  # on ours
+node tools/fuactl/scenarios/zscriptbench.mjs --uzdoom --jit   # on a UZDoom build
+```
 
 ## Engine hooks
 

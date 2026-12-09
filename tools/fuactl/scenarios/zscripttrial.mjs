@@ -59,19 +59,24 @@ export function judgeTrialLog(spec, log) {
 
 // [rc4l] The lines in UZDoom's log that say a script failed to compile or aborted, which a trial must never print.
 export function uzdoomScriptErrors(log) {
-  return String(log).split(/\r?\n/).filter((l) => /Script error|ZScript error|Execution could not continue|VM execution aborted/i.test(l));
+  return String(log).split(/\r?\n/).filter((l) => /Script error|ZScript error|Execution could not continue|VM execution aborted|JIT error|, line \d+: /i.test(l));
 }
 
-const verdict = (label, faults, pass) => ({ line: faults.length ? `FAIL ${label}: ${faults.join("; ")}` : `PASS ${label}: ${pass}`, failed: faults.length ? 1 : 0 });
-const readLog = (f) => (f && fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "");
+export const verdict = (label, faults, pass) => ({ line: faults.length ? `FAIL ${label}: ${faults.join("; ")}` : `PASS ${label}: ${pass}`, failed: faults.length ? 1 : 0 });
+export const readLog = (f) => (f && fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "");
 
-// [rc4l] The trial in UZDoom, judged by its log: the level must start, no script may fail, and every expected check must pass.
-export function runTrialInUzdoom(spec, { dir = fs.mkdtempSync(path.join(os.tmpdir(), `zstrial-${spec.name}-uz-`)), run = runUzdoom } = {}) {
+// [rc4l] A mod folder packed and played in UZDoom for its tics, with any extra command-line arguments; its log, and what went wrong before any check: a level never entered or a script that failed.
+export function playModInUzdoom(spec, { dir = fs.mkdtempSync(path.join(os.tmpdir(), `zstrial-${spec.name}-uz-`)), run = runUzdoom, extra = [] } = {}) {
   const file = path.join(dir, `${spec.name}.pk3`);
   fs.writeFileSync(file, pk3(trialFiles(spec.dir)));
-  const log = run({ pk3: file, map: spec.map, chain: `wait ${spec.settleTics};quit`, dir: path.join(dir, "run"), timeoutMs: 90000 });
-  const faults = [...(uzdoomEntered(log, spec.map) ? [] : [`UZDoom never entered ${spec.map}`]), ...uzdoomScriptErrors(log), ...judgeTrialLog(spec, log)];
-  return verdict(`${spec.name} uzdoom`, faults, spec.what);
+  const log = run({ pk3: file, map: spec.map, chain: `wait ${spec.settleTics};quit`, dir: path.join(dir, "run"), timeoutMs: 90000, extra });
+  return { log, faults: [...(uzdoomEntered(log, spec.map) ? [] : [`UZDoom never entered ${spec.map}`]), ...uzdoomScriptErrors(log)] };
+}
+
+// [rc4l] The trial in UZDoom, judged by its log: the level must start, no script may fail, and every expected check must pass.
+export function runTrialInUzdoom(spec, opts = {}) {
+  const { log, faults } = playModInUzdoom(spec, opts);
+  return verdict(`${spec.name} uzdoom`, [...faults, ...judgeTrialLog(spec, log)], spec.what);
 }
 
 // [rc4l] The trial on ours: launched into its map, given its tics, then judged by the engine's log.

@@ -59,12 +59,8 @@ every trial's reference run moves with it. `check` runs in CI.
   (`features/zscript/trials/`, run by `tools/fuactl/scenarios/zscripttrial.mjs <trial> [--uzdoom]`), each run on
   FUA and on upstream at the pin. Never gather or depend on existing mods. Language trials run in CI; trials that play
   the game run locally, since CI plays no game.
+- **Benchmarks** live in `features/zscript/bench/`, run by `tools/fuactl/scenarios/zscriptbench.mjs [--uzdoom [--jit]]`
+  and gated against a baseline in `~/.forkundera/baselines`. UZDoom's interpreter (`vm_jit 0`) is the number to
+  beat; a change to the interpreter or a binding's calling path is measured before and after.
 - **Ported code** carries provenance links (`provenance-links`), and identifiers FUA invents carry `fua_`
   (`fua-naming`).
-
-## Older policy still in the tree
-
-Until phase 0 rewrites them, `upstream-port`, `sequential-backport`, `netcode-adaptation`,
-`tools/zscript-tripwire.sh` and `docs/zscript-insulation.md` still say FUA never runs a VM. That policy is void;
-the VM will live in `features/zscript`. Their routes for porting an upstream engine feature into C++ still hold,
-since the base game stays C++.
