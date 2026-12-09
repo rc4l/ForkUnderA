@@ -18,11 +18,23 @@
 #ifndef ZX_FINETABLE_COMPUTE_H
 #define ZX_FINETABLE_COMPUTE_H
 
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
 
 namespace zx
 {
+
+// [Doruk-Aksoy] Entry i of finesine in raw units: the first quarter's sine rounded to the nearest unit, every other entry that quarter's exact mirror or negation, so one index's sine and cosine lie on the unit circle.
+inline int64_t ComputeFineSineEntry(int i, int fineAngles)
+{
+	const int q = ((i % fineAngles) + fineAngles) % fineAngles;
+	const int quarter = fineAngles / 4;
+	const int k = q < quarter ? q : q < 2 * quarter ? 2 * quarter - q : q < 3 * quarter ? q - 2 * quarter : fineAngles - q;
+	const int64_t magnitude = std::llround(65536.0 * std::sin(k * (2 * 3.14159265358979323846 / fineAngles)));
+	return q < 2 * quarter ? magnitude : -magnitude;
+}
 
 // [rc4l] Number of ELEMENTS in the finesine wraparound tail (a quarter circle). Element count,
 // never a byte size -- the byte size is derived from the array's own element type at the copy.
