@@ -900,6 +900,8 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		long first = 0, count = -1;
 		GetInt( args, "first", first );
 		GetInt( args, "count", count );
+		bool offsets = false;	// [Doruk-Aksoy] texture offsets, left out unless asked since scrollers move them on each machine's own clock
+		GetBool( args, "offsets", offsets );
 		const bool sectorsWanted = cmd == "world.sectorstate";
 		const bool linesWanted = cmd == "world.linestate";
 		const int total = !InLevel() ? 0 : ( sectorsWanted ? numsectors : linesWanted ? numlines : numsides );
@@ -949,6 +951,12 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				r.angleCeiling = s.GetAngle( sector_t::ceiling, false ) * ( 360.0 / 4294967296.0 );
 				for ( unsigned k = 0; k < s.e->XFloor.lightlist.Size( ); k++ )
 					r.lightTops.push_back( FIXED2DBL( s.e->XFloor.lightlist[k].plane.ZatPoint( s.soundorg[0], s.soundorg[1] )));
+				r.offsets = offsets;
+				for ( int pos = 0; pos < 2; pos++ )
+				{
+					r.planeOffsets[pos * 2] = FIXED2DBL( s.GetXOffset( pos ));
+					r.planeOffsets[pos * 2 + 1] = FIXED2DBL( s.GetYOffset( pos, false ));
+				}
 				body += zx::mcp::ComputeSectorStateJson( r );
 			}
 			else if ( linesWanted )
@@ -972,6 +980,12 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				r.bottom = textureName( d.GetTexture( side_t::bottom ));
 				r.light = d.Light;
 				r.flags = d.Flags;
+				r.offsets = offsets;
+				for ( int part = 0; part < 3; part++ )
+				{
+					r.partOffsets[part * 2] = FIXED2DBL( d.GetTextureXOffset( part ));
+					r.partOffsets[part * 2 + 1] = FIXED2DBL( d.GetTextureYOffset( part ));
+				}
 				body += zx::mcp::ComputeSideStateJson( r );
 			}
 		}

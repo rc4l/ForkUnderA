@@ -285,6 +285,29 @@ TEST(ComputeSideStateJson, TexturesLightAndFlags)
 	EXPECT_EQ("{\"i\":7,\"top\":\"STARTAN2\",\"mid\":\"-\",\"bottom\":\"SW1BRCOM\",\"light\":-16,\"flags\":5}", ComputeSideStateJson(r));
 }
 
+// [Doruk-Aksoy] Offsets come only when asked, top, middle then bottom, x then y.
+TEST(ComputeSideStateJson, OffsetsWhenAsked)
+{
+	SideStateRow r;
+	r.offsets = true;
+	const double offs[6] = { 1, 2, 3.5, -4, 0, 64 };
+	for (int k = 0; k < 6; k++)
+		r.partOffsets[k] = offs[k];
+	const std::string json = ComputeSideStateJson(r);
+	EXPECT_NE(std::string::npos, json.find(",\"offsets\":[1.000,2.000,3.500,-4.000,0.000,64.000]}")) << json;
+}
+
+// [Doruk-Aksoy] And a sector's, floor x and y then the ceiling's.
+TEST(ComputeSectorStateJson, OffsetsWhenAsked)
+{
+	SectorStateRow r;
+	EXPECT_EQ(std::string::npos, ComputeSectorStateJson(r).find("offsets"));
+	r.offsets = true;
+	r.planeOffsets[0] = -32;
+	r.planeOffsets[3] = 16;
+	EXPECT_NE(std::string::npos, ComputeSectorStateJson(r).find(",\"lights\":[],\"offsets\":[-32.000,0.000,0.000,16.000]}"));
+}
+
 TEST(ComputeLineStateJson, AlphaAndFlags)
 {
 	LineStateRow r;

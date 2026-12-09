@@ -49,3 +49,22 @@ lineflag 13 = ML_BLOCK_PLAYERS;		// [rc4l] MBF21
 1024 = 0,	Scroll_Texture_Offsets (0, tag, 0, 8)
 1025 = 0,	Scroll_Texture_Offsets (0, tag, 1, 8)
 1026 = 0,	Scroll_Texture_Offsets (0, tag, 2, 8)
+
+// [Doruk-Aksoy] ID24 (features/id24-specials): offset (1 floor, 2 ceiling) and rotate (4 floor, 8 ceiling) the tagged sectors'
+// textures by the line's direction and angle as the map loads.
+2048 = 0,	Static_Init (tag, Init_ID24FlatTransform, 1)
+2049 = 0,	Static_Init (tag, Init_ID24FlatTransform, 2)
+2050 = 0,	Static_Init (tag, Init_ID24FlatTransform, 3)
+2051 = 0,	Static_Init (tag, Init_ID24FlatTransform, 4)
+2052 = 0,	Static_Init (tag, Init_ID24FlatTransform, 8)
+2053 = 0,	Static_Init (tag, Init_ID24FlatTransform, 12)
+2054 = 0,	Static_Init (tag, Init_ID24FlatTransform, 5)
+2055 = 0,	Static_Init (tag, Init_ID24FlatTransform, 10)
+2056 = 0,	Static_Init (tag, Init_ID24FlatTransform, 15)
+
+// [Doruk-Aksoy] ID24: wall scrollers that move the back side too, in the same direction seen from the front.
+2082 = 0,	Scroll_Texture_Left (SCROLL_UNIT, 0, SCROLL_BOTHSIDES)
+2083 = 0,	Scroll_Texture_Right (SCROLL_UNIT, 0, SCROLL_BOTHSIDES)
+2084 = 0,	Scroll_Texture_Offsets (0, tag, 0, 8, SCROLL_BOTHSIDES)
+2085 = 0,	Scroll_Texture_Offsets (0, tag, 1, 8, SCROLL_BOTHSIDES)
+2086 = 0,	Scroll_Texture_Offsets (0, tag, 2, 8, SCROLL_BOTHSIDES)

@@ -114,6 +114,9 @@ struct SectorStateRow
 	int healthFloor = 0, healthCeiling = 0, health3d = 0;	// [Doruk-Aksoy] features/destructible: each part's health
 	// [rc4l] Each light list entry's plane height at the sector's centre, which the list copies and only a recalculation renews.
 	std::vector<double> lightTops;
+	// [Doruk-Aksoy] Asked for (offsets): the floor's x and y texture offsets, then the ceiling's, which a scroller moves on each machine's own clock.
+	bool offsets = false;
+	double planeOffsets[4] = { 0, 0, 0, 0 };
 };
 
 std::string ComputeSectorStateJson(const SectorStateRow &row);
@@ -125,6 +128,9 @@ struct SideStateRow
 	std::string top, mid, bottom;
 	int light = 0;
 	unsigned flags = 0;
+	// [Doruk-Aksoy] Asked for (offsets): the top's, middle's and bottom's x then y texture offsets.
+	bool offsets = false;
+	double partOffsets[6] = { 0, 0, 0, 0, 0, 0 };
 };
 
 std::string ComputeSideStateJson(const SideStateRow &row);
