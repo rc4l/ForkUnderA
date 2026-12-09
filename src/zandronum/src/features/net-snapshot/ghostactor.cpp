@@ -234,6 +234,11 @@ static void ghost_ApplyPropsTo(AActor * pMirror, const SnapProps & props,
 		bAngles ? DequantDegrees(props.spriteAngle) : def.SpriteAngle);
 	pMirror->SetExt(&ZxActorExt::SpriteRotation,
 		bAngles ? DequantDegrees(props.spriteRotation) : def.SpriteRotation);
+	// [Kaori-Chani] A non-player's team and friend player, the class's where not told.
+	pMirror->SetExt(&ZxActorExt::DesignatedTeam,
+		(props.flags2 & SNAP_PROPS2_TEAM) ? (int)props.team : def.DesignatedTeam);
+	pMirror->FriendPlayer = (props.flags2 & SNAP_PROPS2_FRIEND) ? props.friendPlayer
+		: pDef->FriendPlayer;
 	if (props.flags & SNAP_PROPS_MATERIAL)
 	{
 		char name[SNAP_PROPS_MATNAME_MAX + 1];
@@ -2660,6 +2665,19 @@ static int ghost_TeamOf(int player)
 	return (int)players[player].Team;
 }
 
+// [Kaori-Chani] A body's designated team, -1 for none.
+static int ghost_DesignatedOf(const AActor * pActor)
+{
+	const int team = pActor->Ext().DesignatedTeam;
+	return (team == TEAM_None) ? -1 : team;
+}
+
+// [Kaori-Chani] A body's friend player, 1-based, a player being its own as P_SpawnPlayer has.
+static int ghost_FriendPlayerOf(const AActor * pActor, int player)
+{
+	return (player >= 0) ? (player + 1) : (int)pActor->FriendPlayer;
+}
+
 // [Kaori-Chani] What shoot-through-allies reads of a projectile mirror, its shooter, which a NULL
 // leaves none where known and else unknown, and an actor in its path.
 static SnapAllies ghost_Allies(const AActor * pMirror, const AActor * pShooter, bool bShooterKnown,
@@ -2680,6 +2698,12 @@ static SnapAllies ghost_Allies(const AActor * pMirror, const AActor * pShooter, 
 	a.thingTeam = ghost_TeamOf(a.thing);
 	a.bShooterFriendly = (pShooter != NULL) && ((pShooter->flags & MF_FRIENDLY) != 0);
 	a.bThingFriendly = (th->flags & MF_FRIENDLY) != 0;
+	a.shooterDesignated = (pShooter != NULL) ? ghost_DesignatedOf(pShooter) : -1;
+	a.thingDesignated = ghost_DesignatedOf(th);
+	a.shooterFriendPlayer = (pShooter != NULL) ? ghost_FriendPlayerOf(pShooter, a.shooter) : 0;
+	a.thingFriendPlayer = ghost_FriendPlayerOf(th, a.thing);
+	a.shooterFriendTeam = ghost_TeamOf(a.shooterFriendPlayer - 1);
+	a.thingFriendTeam = ghost_TeamOf(a.thingFriendPlayer - 1);
 	return a;
 }
 

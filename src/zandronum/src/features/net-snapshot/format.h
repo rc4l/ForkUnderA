@@ -483,10 +483,10 @@ typedef char snap_assert_selfdesc_range[
 // its own length byte, the uniform mask with four floats a set slot, and the args mask
 // with four bytes a set arg.
 // [Kaori-Chani] Then stencil and gravity, and a second flags byte with exact alpha, the sprite,
-// the sprite offset, the view angles and the sprite angles.
+// the sprite offset, the view angles, the sprite angles, and a non-player's team and friend player.
 #define SNAP_PROPS_MATNAME_MAX	63
 #define SNAP_EVBYTES_PROPS	( 1 + 1 + 4 + 2 + 1 + SNAP_PROPS_MATNAME_MAX \
-	+ 1 + 8 * 4 * 4 + 1 + 5 * 4 + 3 + 2 + 1 + 2 + 5 + 8 + 6 + 4 )
+	+ 1 + 8 * 4 * 4 + 1 + 5 * 4 + 3 + 2 + 1 + 2 + 5 + 8 + 6 + 4 + 1 + 1 )
 // [Kaori-Chani] The length byte counts the rest of the body, so the body past it fits a byte.
 typedef char snap_assert_props_length_byte[(SNAP_EVBYTES_PROPS - 1 <= 255) ? 1 : -1];
 
@@ -1697,8 +1697,10 @@ inline void ReadPSprite(const BYTE* p, SnapPSpriteState& s)
 #define SNAP_PROPS2_OFFSET	0x04	// [Kaori-Chani] the sprite offset, two floats
 #define SNAP_PROPS2_VIEW	0x08	// [Kaori-Chani] view yaw, pitch and roll, QuantDegrees's
 #define SNAP_PROPS2_SPRITEANGLES	0x10	// [Kaori-Chani] sprite angle and rotation, the same
+#define SNAP_PROPS2_TEAM	0x20	// [Kaori-Chani] a non-player's DesignatedTeam, a byte
+#define SNAP_PROPS2_FRIEND	0x40	// [Kaori-Chani] a non-player's FriendPlayer, a byte
 // [Kaori-Chani] The second byte's flags this build writes.
-#define SNAP_PROPS2_KNOWN	0x1F
+#define SNAP_PROPS2_KNOWN	0x7F
 
 // Uniform slots an actor can hold values of its own in; capture.cpp asserts this against
 // the materials feature's own kActorUniformVec4s, which is where it comes from.
@@ -1732,6 +1734,7 @@ struct SnapProps
 	float	offsetX, offsetY;	// [Kaori-Chani] A_SpriteOffset's
 	SWORD	viewYaw, viewPitch, viewRoll;	// [Kaori-Chani] QuantDegrees's of the view angles
 	SWORD	spriteAngle, spriteRotation;	// [Kaori-Chani] and of #578's sprite angles
+	BYTE	team, friendPlayer;	// [Kaori-Chani] a non-player's DesignatedTeam and FriendPlayer
 };
 
 namespace zx { namespace netsnapshot {
@@ -1854,6 +1857,10 @@ inline WORD PropsMoved(const SnapProps& a, const SnapProps& b)
 		m |= (WORD)(SNAP_PROPS2_VIEW << 8);
 	if ((a.spriteAngle != b.spriteAngle) || (a.spriteRotation != b.spriteRotation))
 		m |= (WORD)(SNAP_PROPS2_SPRITEANGLES << 8);
+	if (a.team != b.team)
+		m |= (WORD)(SNAP_PROPS2_TEAM << 8);
+	if (a.friendPlayer != b.friendPlayer)
+		m |= (WORD)(SNAP_PROPS2_FRIEND << 8);
 	return m;
 }
 
@@ -1951,6 +1958,10 @@ inline unsigned int WritePropsBody(BYTE* p, const SnapProps& s)
 			Put16(p + n, (WORD)s.spriteAngle);	n += 2;
 			Put16(p + n, (WORD)s.spriteRotation);	n += 2;
 		}
+		if (flags2 & SNAP_PROPS2_TEAM)
+			p[n++] = s.team;
+		if (flags2 & SNAP_PROPS2_FRIEND)
+			p[n++] = s.friendPlayer;
 	}
 	// Never 0: a zero length is EventRecordBytes' own sentinel for a bad body.
 	p[lenAt] = (BYTE)(n - lenAt - 1);
@@ -2082,6 +2093,18 @@ inline bool ReadProps(const BYTE* p, unsigned int len, SnapProps& s)
 				return false;
 			s.spriteAngle = (SWORD)Read16(p + n);	n += 2;
 			s.spriteRotation = (SWORD)Read16(p + n);	n += 2;
+		}
+		if (s.flags2 & SNAP_PROPS2_TEAM)
+		{
+			if ((n + 1) > len)
+				return false;
+			s.team = p[n++];
+		}
+		if (s.flags2 & SNAP_PROPS2_FRIEND)
+		{
+			if ((n + 1) > len)
+				return false;
+			s.friendPlayer = p[n++];
 		}
 	}
 	return true;

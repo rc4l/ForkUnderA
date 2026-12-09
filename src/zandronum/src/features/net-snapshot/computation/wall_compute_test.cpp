@@ -536,6 +536,12 @@ static SnapAllies walltest_Allies(int shooter, int thing)
 	a.thing = thing;
 	a.shooterTeam = -1;
 	a.thingTeam = -1;
+	a.shooterDesignated = -1;
+	a.thingDesignated = -1;
+	a.shooterFriendPlayer = (shooter >= 0) ? (shooter + 1) : 0;
+	a.thingFriendPlayer = (thing >= 0) ? (thing + 1) : 0;
+	a.shooterFriendTeam = -1;
+	a.thingFriendTeam = -1;
 	return a;
 }
 
@@ -569,23 +575,57 @@ TEST(SnapshotWall, ShootThroughAlliesPassesTwoPlayersOnOneSide)
 	EXPECT_FALSE(ComputeAlliesPass(a)) << "neither on a team";
 }
 
-// [Kaori-Chani] A player and another actor pass where they may be allies: a player on a team, or
-// two friendlies; two non-players never do.
-TEST(SnapshotWall, ShootThroughAlliesPassesAPlayerAndAnotherWhereTheyMayBeAllies)
+// [Kaori-Chani] A player and a friendly pass as friends in co-op, and outside it only where the
+// friend player is that player or its teammate; two non-players never pass.
+TEST(SnapshotWall, ShootThroughAlliesPassesAPlayerAndAFriendByItsFriendPlayer)
 {
 	SnapAllies a = walltest_Allies(-1, -1);
-	EXPECT_FALSE(ComputeAlliesPass(a));
+	EXPECT_FALSE(ComputeAlliesPass(a)) << "two non-players";
 	a = walltest_Allies(0, -1);
 	EXPECT_FALSE(ComputeAlliesPass(a)) << "a co-op player and a monster";
 	a.bShooterFriendly = true;
 	a.bThingFriendly = true;
-	EXPECT_TRUE(ComputeAlliesPass(a)) << "two friendlies";
-	a = walltest_Allies(-1, 0);
+	EXPECT_TRUE(ComputeAlliesPass(a)) << "two co-op friendlies";
+	a.bCoop = false;
+	EXPECT_FALSE(ComputeAlliesPass(a)) << "a deathmatch friendly with no friend player";
+	a.thingFriendPlayer = 1;
+	EXPECT_TRUE(ComputeAlliesPass(a)) << "the player's own friend";
+	a.thingFriendPlayer = 2;
+	EXPECT_FALSE(ComputeAlliesPass(a)) << "another player's friend, without teams";
+	a.bTeams = true;
+	a.shooterTeam = 0;
+	a.shooterFriendTeam = 0;
+	a.thingDesignated = 1;
+	a.thingFriendTeam = 0;
+	EXPECT_TRUE(ComputeAlliesPass(a)) << "a teammate's friend, though designated the other team";
+	a.thingFriendTeam = 1;
+	EXPECT_FALSE(ComputeAlliesPass(a)) << "the other team's friend";
+	a.bThingFriendly = false;
+	a.thingDesignated = -1;
+	a.thingFriendTeam = 0;
+	EXPECT_TRUE(ComputeAlliesPass(a)) << "unfriendly, but on the team by its friend player";
+}
+
+// [Kaori-Chani] In team play a player and a non-player are teammates by the non-player's designated
+// team, else its friend player's, and never with the player on no team.
+TEST(SnapshotWall, ShootThroughAlliesPassesAPlayerAndATeammateByItsTeam)
+{
+	SnapAllies a = walltest_Allies(-1, 0);
+	a.bCoop = false;
 	a.bTeams = true;
 	a.thingTeam = 1;
-	EXPECT_TRUE(ComputeAlliesPass(a)) << "a player on a team";
+	a.shooterDesignated = 1;
+	EXPECT_TRUE(ComputeAlliesPass(a)) << "designated the player's team";
+	a.shooterDesignated = 0;
+	EXPECT_FALSE(ComputeAlliesPass(a)) << "designated the other";
+	a.shooterDesignated = -1;
+	a.shooterFriendTeam = 1;
+	EXPECT_TRUE(ComputeAlliesPass(a)) << "none designated, its friend player's";
 	a.thingTeam = -1;
-	EXPECT_FALSE(ComputeAlliesPass(a)) << "a player on none";
+	EXPECT_FALSE(ComputeAlliesPass(a)) << "a player on no team";
+	a.thingTeam = 1;
+	a.bTeams = false;
+	EXPECT_FALSE(ComputeAlliesPass(a)) << "no team play";
 }
 
 // [Kaori-Chani] A missile with no shooter has no allies, whatever the actor.

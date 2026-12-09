@@ -225,9 +225,10 @@ hits before the mirror's next frame is tested from its spawn state alone. A miss
 looping state never leaves it, as no record changes its state before Death. A missile action that
 would spawn on the server but lacks what it aims at on the mirror is counted on the
 `[snap] missile target` line (`MissileNeedsAim`): no target, or `never held` for a master, tracer
-or friend player, which the snapshot never carries. A moving missile with no target aims back
-along its velocity instead: `ZX_SpawnProjectile` in `thingdef_codeptr.cpp` asks `MirrorTrailAim`
-for a hidden point there (`ComputeTrailFallback`), counted as `fell back`.
+or friend player, which the snapshot doesn't carry for a missile nothing can stop at. A moving
+missile with no target aims back along its velocity instead: `ZX_SpawnProjectile` in
+`thingdef_codeptr.cpp` asks `MirrorTrailAim` for a hidden point there (`ComputeTrailFallback`),
+counted as `fell back`.
 
 A fast projectile's trail comes from its native `Tick`, not a state, so a mirror, which never
 ticks, runs its class's own `Effect` instead, along each tic's drawn advance (`ghost_DeriveTrail`,
@@ -279,7 +280,9 @@ destroyed actor's debt.
 The property sink takes a `SNAPEV_PROPS` payload and keeps it by NetID, so a set survives the frames
 between its arrival and the mirror's creation; the frame then writes scale, roll, the material,
 its uniforms, its args, its stencil colour and its gravity onto the mirror, so a client script reads
-the server's args, and the sprite offset, view angles and sprite angles. A told exact alpha is kept
+the server's args, the sprite offset, view angles and sprite angles, and a non-player's designated
+team and friend player, which the projectile stop's ally test reads; a missile nothing can stop at
+isn't sent them, as every player's missile has a friend player. A told exact alpha is kept
 by NetID too, and each frame draws it while the render word's 63rd is the one it rounds to, the 63rd
 itself otherwise; a told copied sprite likewise, drawn over the state's while the pose is in the
 qstate it names, and before the recorder reads what the mirror draws.
@@ -667,9 +670,9 @@ The wall clamp (`computation/wall_compute.h`):
   class overriding `SpecialMissileHit`; a rule the client can't settle lets it pass.
 - `ComputeOverridesMissileHit`: whether a class of that name overrides `SpecialMissileHit`, which
   only Hexen's `Lightning`, `LightningZap` and `MageStaffFX2` do. `ComputeAlliesPass` (`SnapAllies`,
-  `kSnapAllyUnknown`, `kSnapAllyNone`): whether shoot-through-allies passes the actor, exact for two
-  players and for no shooter, and where unsure, wherever some shooter or team could make them
-  allies.
+  `kSnapAllyUnknown`, `kSnapAllyNone`): whether shoot-through-allies passes the actor, as
+  `IsTeammate` and `IsFriend` have it from each side's player, team, designated team and friend
+  player, and while the shooter is unresolved, wherever some shooter could be its ally.
 - `ComputeThingContact`: where the path first stands in the actor's box, or its polygon hit shape,
   at a height within the actor's reach (`ComputeBandEntry`: the first time the arc's height lies in
   a band), or nothing nearer than what is already found. A path that starts inside passes, as the

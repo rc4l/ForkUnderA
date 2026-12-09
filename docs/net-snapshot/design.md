@@ -1090,14 +1090,16 @@ The server's passes are followed. Two missiles that may both be burrowing pass, 
 burrow flags standing in for its run, which never reaches the client. One body passes by
 features/sticky's chains, which it installs (`SetOneBody`), and so does the shooter's body unless
 the missile has `+HITOWNER`. `+THRUSPECIES` passes the missile's own species, and `+MTHRUSPECIES`
-its shooter's. Shoot-through-allies passes two players by their teams, as `IsTeammate` does
-(`ComputeAlliesPass`), and a missile with no shooter has no allies. A class overriding
-`SpecialMissileHit` flies on (`ComputeOverridesMissileHit`), as its override may let it.
+its shooter's. Shoot-through-allies follows `IsTeammate` and `IsFriend` (`ComputeAlliesPass`): a
+player's team and number are the client's own, and a non-player's designated team and friend player
+come in its property set where they are off its class's. A missile with no shooter has no allies.
+A class overriding `SpecialMissileHit` flies on (`ComputeOverridesMissileHit`), as its override may
+let it.
 
 The shooter is the one every missile's enter names (§6.3), so the client knows it, or knows there
 is none, except while the actor named hasn't resolved on the client. Only then is it unsure, and it
 flies on: an actor in a stick chain, an actor some shooter could be an ally of, and any actor under
-`+MTHRUSPECIES`. With one player and another actor, a player on a team or two friendlies also pass.
+`+MTHRUSPECIES`.
 
 A speed-50 missile at 150 ms reached 40-58 units past a barrel's near edge before, and passes
 `netovershoot`'s 8 now; its graze, rolling-barrel and pillar lanes judge the box's walks and the

@@ -104,18 +104,19 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
 - `SnapProps`: an entity's material and drawing properties, by flag -- `SNAP_PROPS_SCALE` (scaleX
   and scaleY at 1/256 in two bytes each), `SNAP_PROPS_ROLL` (the top 16 bits of the angle, as its
   own command sends), `SNAP_PROPS_MATERIAL` (a name with its length first, `SNAP_PROPS_MATNAME_MAX`
-  at most; a length of 0 means "no material"), `SNAP_PROPS_UNIFORMS` (a set mask, then four
-  floats per set slot, `SNAP_PROPS_UNIFORM_SLOTS` of them), `SNAP_PROPS_ARGS` (a set mask, then
-  each set arg as four signed bytes, `SNAP_PROPS_ARG_COUNT` of them; a mask bit past them is a bad
-  body), `SNAP_PROPS_STENCIL` (three RGB bytes), `SNAP_PROPS_GRAVITY` (a signed 8.8) and
-  `SNAP_PROPS_MORE`, a second flags byte after every first-byte field, whose `SNAP_PROPS2_ALPHA`
-  carries an exact alpha in 16 bits, `SNAP_PROPS2_SPRITE` a copied sprite, its frame and the qstate
-  it is drawn in (5 bytes), `SNAP_PROPS2_OFFSET` the sprite offset as two floats, and
-  `SNAP_PROPS2_VIEW` and `SNAP_PROPS2_SPRITEANGLES` the three view angles and the two sprite angles
-  in signed 1/64ths of a degree. The writer sets `SNAP_PROPS_MORE` from that byte alone and the
-  reader strips it; `SNAP_PROPS2_KNOWN` is what this build writes. The length byte bounds the body
-  at 255, 252 used, so the next field needs the length widened. `SNAP_EVBYTES_PROPS` is the
-  longest event payload there is, so it, not the mover's, is what `SNAP_EVBYTES_MAX` follows.
+  at most; a length of 0 means "no material"), `SNAP_PROPS_UNIFORMS` (a set mask, then four floats
+  per set slot, `SNAP_PROPS_UNIFORM_SLOTS` of them), `SNAP_PROPS_ARGS` (a set mask, then each set
+  arg as four signed bytes, `SNAP_PROPS_ARG_COUNT` of them; a mask bit past them is a bad body),
+  `SNAP_PROPS_STENCIL` (three RGB bytes), `SNAP_PROPS_GRAVITY` (a signed 8.8) and `SNAP_PROPS_MORE`,
+  a second flags byte after every first-byte field, whose `SNAP_PROPS2_ALPHA` carries an exact alpha
+  in 16 bits, `SNAP_PROPS2_SPRITE` a copied sprite, its frame and the qstate it is drawn in (5
+  bytes), `SNAP_PROPS2_OFFSET` the sprite offset as two floats, `SNAP_PROPS2_VIEW` and
+  `SNAP_PROPS2_SPRITEANGLES` the three view angles and the two sprite angles in signed 1/64ths of a
+  degree, and `SNAP_PROPS2_TEAM` and `SNAP_PROPS2_FRIEND` a non-player's `DesignatedTeam` and
+  `FriendPlayer`, a byte each. The writer sets `SNAP_PROPS_MORE` from that byte alone and the reader
+  strips it; `SNAP_PROPS2_KNOWN` is what this build writes. The length byte bounds the body at 255,
+  254 used, so the next field needs the length widened. `SNAP_EVBYTES_PROPS` is the longest event
+  payload there is, so it, not the mover's, is what `SNAP_EVBYTES_MAX` follows.
 - `SnapIdCursor`: the previous record's id while one payload is written or read.
 - Mover bodies: `SnapMoverPlat`, `SnapMoverCeiling`, `SnapMoverFloor` (two shapes, `SNAPMVF_STAIR`),
   `SnapMoverDoor`, `SnapMoverElevator`, `SnapMoverPillar`, and `SnapMoverPoly` with its
@@ -173,7 +174,7 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   `SNAP_PROPS_ARGS` is appended after the uniforms within v37 for the same reason: a reader
   without it stops at the uniforms and the length byte skips the rest. The stencil, the gravity and
   the second flags byte are appended after the args within v38 by the same rule, and the second
-  byte's fields after the alpha.
+  byte's fields after the alpha, the team and friend player last.
 
 ## Public functions
 

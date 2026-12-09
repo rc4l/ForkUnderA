@@ -3405,6 +3405,17 @@ static int snap_ClassMaterial(const AActor * pDef)
 	return (name == NAME_None) ? 0 : (zx::actormaterials::MaterialIndex(name.GetChars()) + 1);
 }
 
+// [Kaori-Chani] Whether a body's team and friend player can decide shoot-through-allies: a
+// non-player, but not a missile no missile can stop at, as every player's missile has one.
+static bool snap_HasAllies(const AActor * pActor)
+{
+	if (pActor->player != NULL)
+		return false;
+	if ((pActor->flags & MF_MISSILE) == 0)
+		return true;
+	return (pActor->flags & (MF_SOLID | MF_SHOOTABLE)) != 0;
+}
+
 // [Kaori-Chani] Whether anything is off the class defaults at all, answered from the fields
 // rather than by building the record, which is what the common entity costs.
 static bool snap_PropsOffDefaults(const AActor * pActor)
@@ -3423,12 +3434,15 @@ static bool snap_PropsOffDefaults(const AActor * pActor)
 		|| (pActor->Ext().ViewPitch != pDef->Ext().ViewPitch)
 		|| (pActor->Ext().ViewRoll != pDef->Ext().ViewRoll)
 		|| (pActor->Ext().SpriteAngle != pDef->Ext().SpriteAngle)
-		|| (pActor->Ext().SpriteRotation != pDef->Ext().SpriteRotation);
+		|| (pActor->Ext().SpriteRotation != pDef->Ext().SpriteRotation)
+		|| (snap_HasAllies(pActor)
+			&& ((pActor->Ext().DesignatedTeam != pDef->Ext().DesignatedTeam)
+				|| (pActor->FriendPlayer != pDef->FriendPlayer)));
 }
 
 // What this actor carries away from its class: scale, roll, a material and args.
 // [Kaori-Chani] Then its stencil colour, its gravity, an exact alpha it was told, a copied sprite,
-// and its sprite offset, view angles and sprite angles.
+// its sprite offset, view angles and sprite angles, and a non-player's team and friend player.
 static SnapProps snap_PropsOf(const AActor * pActor)
 {
 	SnapProps p;
@@ -3534,6 +3548,21 @@ static SnapProps snap_PropsOf(const AActor * pActor)
 		p.flags2 |= SNAP_PROPS2_SPRITEANGLES;
 		p.spriteAngle = QuantDegrees(ext.SpriteAngle);
 		p.spriteRotation = QuantDegrees(ext.SpriteRotation);
+	}
+	// [Kaori-Chani] A non-player's team and friend player off its class's, as a player's own are
+	// its team and its number, which the client has.
+	if (snap_HasAllies(pActor))
+	{
+		if (ext.DesignatedTeam != def.DesignatedTeam)
+		{
+			p.flags2 |= SNAP_PROPS2_TEAM;
+			p.team = (BYTE)ext.DesignatedTeam;
+		}
+		if (pActor->FriendPlayer != pDef->FriendPlayer)
+		{
+			p.flags2 |= SNAP_PROPS2_FRIEND;
+			p.friendPlayer = pActor->FriendPlayer;
+		}
 	}
 	return p;
 }
@@ -3804,10 +3833,10 @@ void zx::netsnapshot::PropStats(unsigned int & live, unsigned int & changes,
 // NULL for a bit no field uses.
 static const char * const g_propBitNames[SNAPPROPCENSUS_BITS] = { "scale", "roll", "material",
 	"uniforms", "args", "stencil", "gravity", NULL, "alpha", "sprite", "offset", "view",
-	"sprite angles", NULL, NULL, NULL };
+	"sprite angles", "team", "friend player", NULL };
 // [Kaori-Chani] A field added to either byte needs its name above.
 typedef char snap_assert_prop_census_names[((SNAP_PROPS_GRAVITY == 0x40)
-	&& (SNAP_PROPS2_KNOWN == 0x1F)) ? 1 : -1];
+	&& (SNAP_PROPS2_KNOWN == 0x7F)) ? 1 : -1];
 
 // [Kaori-Chani] The named bits counted off 0, as "name count" pairs, or "none".
 static FString snap_PropBitList(const unsigned int * byBit)

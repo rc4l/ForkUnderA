@@ -241,6 +241,15 @@ bool zx::netsnapshot::ComputeOverridesMissileHit(const char* className)
 	return false;
 }
 
+// [Kaori-Chani] IsTeammate's team for one side: a player's own, else its designated team, else its
+// friend player's, -1 for none.
+static int wall_AllyTeam(int player, int team, int designated, int friendTeam)
+{
+	if (player >= 0)
+		return team;
+	return (designated >= 0) ? designated : friendTeam;
+}
+
 bool zx::netsnapshot::ComputeAlliesPass(const SnapAllies& a)
 {
 	// [Kaori-Chani] No shooter has no allies, as PLAYER_CannotAffectAllyWith needs both actors.
@@ -264,10 +273,22 @@ bool zx::netsnapshot::ComputeAlliesPass(const SnapAllies& a)
 	}
 	if ((a.shooter < 0) && (a.thing < 0))
 		return false;
-	// [Kaori-Chani] One player: the other's team and friend player are on no wire, so a player on a
-	// team may be its ally, and two friendlies may be friends.
-	const int playerTeam = (a.shooter >= 0) ? a.shooterTeam : a.thingTeam;
-	return (a.bTeams && (playerTeam >= 0)) || (a.bShooterFriendly && a.bThingFriendly);
+	// [Kaori-Chani] One player: teammates by each side's team, then two friendlies are friends.
+	const int shooterTeam = wall_AllyTeam(a.shooter, a.shooterTeam, a.shooterDesignated,
+		a.shooterFriendTeam);
+	const int thingTeam = wall_AllyTeam(a.thing, a.thingTeam, a.thingDesignated, a.thingFriendTeam);
+	if (a.bTeams && (shooterTeam >= 0) && (shooterTeam == thingTeam))
+		return true;
+	if ((a.bShooterFriendly == false) || (a.bThingFriendly == false))
+		return false;
+	if (a.bCoop)
+		return true;
+	// [Kaori-Chani] Outside co-op, by friend players: one is its own teammate, two by their teams.
+	if ((a.shooterFriendPlayer == 0) || (a.thingFriendPlayer == 0))
+		return false;
+	if (a.shooterFriendPlayer == a.thingFriendPlayer)
+		return true;
+	return a.bTeams && (a.shooterFriendTeam >= 0) && (a.shooterFriendTeam == a.thingFriendTeam);
 }
 
 bool zx::netsnapshot::ComputeBandEntry(double t0, double t1, double oz, double vz, double accelZ,

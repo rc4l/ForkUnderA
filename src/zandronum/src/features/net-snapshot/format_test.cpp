@@ -2559,6 +2559,8 @@ TEST(SnapshotFormat, APropsCarriesOnlyTheUniformSlotsThatAreSet)
 	a.alpha = 0x4000;
 	a.sprite = 0x0123;
 	a.spriteRotation = -3840;
+	a.team = 1;
+	a.friendPlayer = 64;
 	a.uniSet = 0xFF;
 	a.argSet = 0x1F;
 	a.matLen = SNAP_PROPS_MATNAME_MAX;
@@ -2573,7 +2575,10 @@ TEST(SnapshotFormat, APropsCarriesOnlyTheUniformSlotsThatAreSet)
 	EXPECT_EQ(0x4000, b.alpha);
 	EXPECT_EQ(0x0123, b.sprite);
 	EXPECT_EQ(-3840, b.spriteRotation);
+	EXPECT_EQ(1, b.team);
+	EXPECT_EQ(64, b.friendPlayer);
 	EXPECT_EQ((unsigned int)(SNAP_EVBYTES_PROPS - 1), (unsigned int)body[1]);
+	EXPECT_EQ(254u, (unsigned int)body[1]) << "the length byte's 255, less one";
 }
 
 // [Kaori-Chani] Stencil, gravity and exact alpha come back as written, after the args, and the
@@ -2658,6 +2663,8 @@ TEST(SnapshotFormat, PropsMovedNamesEachFieldThatMoves)
 		{ [](SnapProps & s) { s.viewRoll = 9; }, SNAP_PROPS2_VIEW << 8, "view" },
 		{ [](SnapProps & s) { s.spriteRotation = 9; }, SNAP_PROPS2_SPRITEANGLES << 8,
 			"sprite angles" },
+		{ [](SnapProps & s) { s.team = 1; }, SNAP_PROPS2_TEAM << 8, "team" },
+		{ [](SnapProps & s) { s.friendPlayer = 2; }, SNAP_PROPS2_FRIEND << 8, "friend player" },
 	};
 	for (const Case & c : cases)
 	{
@@ -2747,6 +2754,35 @@ TEST(SnapshotFormat, APropsCarriesTheSpriteItsOffsetAndItsAngles)
 
 	for (unsigned int cut = 0; cut < body[1]; ++cut)
 		EXPECT_FALSE(ReadProps(body + 2, cut, b)) << "cut at " << cut;
+}
+
+// [Kaori-Chani] A non-player's team and friend player come back as written, a byte each after the
+// sprite angles, and a body cut short of either is refused.
+TEST(SnapshotFormat, APropsCarriesATeamAndAFriendPlayer)
+{
+	SnapProps a, b;
+	memset(&a, 0, sizeof(a));
+	a.flags2 = SNAP_PROPS2_SPRITEANGLES | SNAP_PROPS2_TEAM | SNAP_PROPS2_FRIEND;
+	a.spriteAngle = QuantDegrees(90);
+	a.team = 255;
+	a.friendPlayer = 3;
+	BYTE body[SNAP_MAX_EVENT_BYTES];
+	const unsigned int n = WritePropsBody(body, a);
+	EXPECT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + 1 + 1 + 1 + 4 + 1 + 1), n);
+	ASSERT_TRUE(ReadProps(body + 2, body[1], b));
+	EXPECT_EQ(a.flags2, b.flags2);
+	EXPECT_EQ(90.0, DequantDegrees(b.spriteAngle));
+	EXPECT_EQ(255, b.team);
+	EXPECT_EQ(3, b.friendPlayer);
+	for (unsigned int cut = 0; cut < body[1]; ++cut)
+		EXPECT_FALSE(ReadProps(body + 2, cut, b)) << "cut at " << cut;
+
+	a.flags2 = SNAP_PROPS2_FRIEND;
+	memset(&b, 0xEE, sizeof(b));
+	ASSERT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + 1 + 1 + 1 + 1), WritePropsBody(body, a));
+	ASSERT_TRUE(ReadProps(body + 2, body[1], b));
+	EXPECT_EQ(0, b.team) << "a team whose flag is clear is not read";
+	EXPECT_EQ(3, b.friendPlayer);
 }
 
 // [Kaori-Chani] Degrees cross in 1/64ths, so a whole degree comes back exact where BAM's top 16

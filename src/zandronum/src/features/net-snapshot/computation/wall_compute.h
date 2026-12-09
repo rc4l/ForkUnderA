@@ -145,6 +145,11 @@ struct SnapAllies
 	int				shooter, thing;
 	int				shooterTeam, thingTeam;		// [Kaori-Chani] a player's team, -1 for none
 	bool			bShooterFriendly, bThingFriendly;
+	// [Kaori-Chani] A non-player's designated team (-1 none), each side's friend player (player
+	// + 1, 0 none) and that player's team (-1 none).
+	int				shooterDesignated, thingDesignated;
+	int				shooterFriendPlayer, thingFriendPlayer;
+	int				shooterFriendTeam, thingFriendTeam;
 };
 
 namespace zx { namespace netsnapshot {
@@ -171,8 +176,8 @@ SnapStopperWalk ComputeStopperWalk(bool bRecord, bool bNewTic, bool bStopperId);
 // and Bloodscourge do, since DECORATE can't.
 bool ComputeOverridesMissileHit(const char* className);
 
-// [Kaori-Chani] Whether shoot-through-allies passes the actor: exact for two players, and where a
-// team or the shooter is not known, wherever it could (unsure flies on).
+// [Kaori-Chani] Whether shoot-through-allies passes the actor, as IsTeammate and IsFriend have it,
+// and wherever some shooter could be its ally while the shooter is unresolved (unsure flies on).
 bool ComputeAlliesPass(const SnapAllies& a);
 
 // [Kaori-Chani] The first time in t0..t1 the path's height lies in bottom..top, false if never.
