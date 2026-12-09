@@ -157,6 +157,8 @@ public:
 	float scale;
 	float lightDefIntensity = 1.f;	// [Doruk-Aksoy] GLDEFS intensity, which multiplies the colour where it is drawn as UZDoom's does.
 	float spotInner = 0.f, spotOuter = 0.f;	// [Doruk-Aksoy] a spot's cone in degrees, full light inside the inner and none past the outer.
+	bool spotPitchSet = false;	// [Doruk-Aksoy] uzdoom@1dcbe43d95: a spot A_AttachLight attached aims at spotPitch's degrees, not its carrier's pitch.
+	float spotPitch = 0.f;
 	const FLightDefaults *appliedDef = nullptr;	// [Doruk-Aksoy] the GLDEFS definition last applied to this attached light, which a state change naming it again leaves alone.
 	unsigned int appliedSettings = 0;	// [Doruk-Aksoy] the generation of the light settings it was applied under (zx::gldefs::LightSettingsGeneration).
 

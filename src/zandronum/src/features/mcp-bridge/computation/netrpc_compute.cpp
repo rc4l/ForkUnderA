@@ -23,6 +23,15 @@ std::string Quoted(const std::string &s)
 	return zx::json::ComputeJsonQuoted(s);
 }
 
+// [Doruk-Aksoy] A light row's light, or nothing for any other actor.
+std::string LightJson(const WorldActorRow::Light &l)
+{
+	if (!l.set) return "";
+	return ",\"light\":{\"r\":" + std::to_string(l.red) + ",\"g\":" + std::to_string(l.green) + ",\"b\":" + std::to_string(l.blue) +
+		",\"size1\":" + std::to_string(l.size1) + ",\"size2\":" + std::to_string(l.size2) + ",\"type\":" + std::to_string(l.type) +
+		",\"spot\":" + (l.spot ? "1" : "0") + (l.spotPitchSet ? ",\"spitch\":" + Num(l.spotPitch) : "") + "}";
+}
+
 std::string NumList(const std::vector<double> &values)
 {
 	std::string out;
@@ -76,7 +85,7 @@ std::string ComputeWorldActorJson(const WorldActorRow &row)
 		(row.roll != 0 ? ",\"roll\":" + Num(row.roll) : "") +
 		(row.prevAngle != row.angle ? ",\"pang\":" + Num(row.prevAngle) : "") +
 		(row.viewAlpha >= 0 && row.viewAlpha != row.alpha
-			? ",\"valpha\":" + Num(row.viewAlpha) : "") + "}";
+			? ",\"valpha\":" + Num(row.viewAlpha) : "") + LightJson(row.light) + "}";
 }
 
 bool ComputeListsMirror(bool idHasLegacy, bool allMirrors) { return allMirrors || !idHasLegacy; }

@@ -1301,6 +1301,37 @@ actor LaggingTurret
     }
 }
 </code></pre>
+<h3 id="attached-lights">Attached lights</h3>
+<p><code>A_AttachLightDef(lightid, lightdef)</code> gives the caller a GLDEFS light by its name, and
+<code>A_AttachLight(lightid, type, color, radius1, radius2, flags)</code> one described in place: <code>type</code> 0 is a point light, 1 a pulse,
+2 a flicker, 3 a random flicker and 4 a sector light, and <code>flags</code> adds 1 (subtractive), 2 (additive), 4 (does not
+light its carrier), 8 (attenuated), 16 (no shadow map), 32 (lights no actors), 64 (a spot, 10 to 25 degrees, level along
+the caller's angle), 128 (lights only its carrier) and 256 (lights no map). A light keeps its <code>lightid</code>: another light
+by the same id replaces it, and <code>A_RemoveLight(lightid)</code> takes it off. The caller shows these before its class's
+GLDEFS lights, and its state's light only when it has none of either. Each returns false for a light GLDEFS does not
+define or an id not attached, so an anonymous function can test it. In a netgame the server decides and sends each
+change, and a client that joins later gets every attached light.</p>
+<pre><code>// A brazier that lights when used, flares red as it burns down, and goes dark.
+actor UsableBrazier
+{
+    Radius 16
+    Height 40
+    +SOLID
+    +USESPECIAL
+    Activation THINGSPEC_Switch
+    States
+    {
+    Spawn:
+        CBRA A -1
+        Stop
+    Active:
+        CBRA A 70 A_AttachLight(&quot;flame&quot;, 0, &quot;ff c0 60&quot;, 64, 0)
+        CBRA A 35 A_AttachLight(&quot;flame&quot;, 1, &quot;ff 40 20&quot;, 48, 32)
+        CBRA A -1 A_RemoveLight(&quot;flame&quot;)
+        Stop
+    }
+}
+</code></pre>
 <h3 id="warping-and-particles">Warping and particles</h3>
 <p><code>A_Warp</code> takes UZDoom's last three parameters, <code>heightoffset</code>, <code>radiusoffset</code> and <code>pitch</code>:
 <code>A_Warp(ptr, xofs, yofs, zofs, angle, flags, success_state, heightoffset, radiusoffset, pitch)</code>. The height offset adds
@@ -2561,6 +2592,7 @@ most damage, but here every one reflects the same three quarters.</li>
 UZDoom drops a 10 or 25 piece for less, such as a 10 for 5 gold, and a coin for 0.</li>
 <li>A sprite shifted by <code>A_SpriteOffset</code> is drawn unshifted by the legacy OpenGL renderer; Vulkan and OpenGL shift it.</li>
 <li>A particle from <code>A_SpawnParticle</code> lives at most 255 tics.</li>
+<li>A saved game keeps the lights <code>A_AttachLightDef</code> and <code>A_AttachLight</code> attached; UZDoom's loses them.</li>
 <li>A string or name parameter takes a call here, such as <code>A_SetUserVar(GetCVarString(&quot;myvar&quot;), 1)</code>; UZDoom's DECORATE
 takes only a quoted string there and stops loading.</li>
 <li><code>GetSpriteAngle</code> and <code>GetSpriteRotation</code> read in DECORATE here, as GZDoom's DECORATE read them before ZScript;
@@ -2600,7 +2632,7 @@ UZDoom stops loading on one.</li>
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="../decorate/A_JumpIfInput.html"><span>Previous</span>A_JumpIfInput</a><a class="pn next" href="../decorate/ThruBits.html"><span>Next</span>ThruBits</a></nav>
     <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/decorate/UZDoom_features.html">Page source</a></footer>
   </main>
-  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#expressions">Expressions</a></li><li class="l2"><a href="#functions-and-parameters">Functions and parameters</a></li><li class="l3"><a href="#chasing-wandering-explosions-and-raising">Chasing, wandering, explosions and raising</a></li><li class="l3"><a href="#giving-to-everything-around">Giving to everything around</a></li><li class="l3"><a href="#weapons-and-missiles">Weapons and missiles</a></li><li class="l3"><a href="#inventory-morphing-and-monsters">Inventory, morphing and monsters</a></li><li class="l3"><a href="#sounds-the-view-and-the-status-bar">Sounds, the view and the status bar</a></li><li class="l3"><a href="#warping-and-particles">Warping and particles</a></li><li class="l2"><a href="#anonymous-functions">Anonymous functions</a></li><li class="l2"><a href="#properties">Properties</a></li><li class="l3"><a href="#movement-items-and-powerups">Movement, items and powerups</a></li><li class="l3"><a href="#the-view-weapons-and-drawing">The view, weapons and drawing</a></li><li class="l2"><a href="#flags">Flags</a></li><li class="l3"><a href="#item-and-weapon-flags">Item and weapon flags</a></li><li class="l2"><a href="#differences-from-uzdoom">Differences from UZDoom</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#expressions">Expressions</a></li><li class="l2"><a href="#functions-and-parameters">Functions and parameters</a></li><li class="l3"><a href="#chasing-wandering-explosions-and-raising">Chasing, wandering, explosions and raising</a></li><li class="l3"><a href="#giving-to-everything-around">Giving to everything around</a></li><li class="l3"><a href="#weapons-and-missiles">Weapons and missiles</a></li><li class="l3"><a href="#inventory-morphing-and-monsters">Inventory, morphing and monsters</a></li><li class="l3"><a href="#sounds-the-view-and-the-status-bar">Sounds, the view and the status bar</a></li><li class="l3"><a href="#attached-lights">Attached lights</a></li><li class="l3"><a href="#warping-and-particles">Warping and particles</a></li><li class="l2"><a href="#anonymous-functions">Anonymous functions</a></li><li class="l2"><a href="#properties">Properties</a></li><li class="l3"><a href="#movement-items-and-powerups">Movement, items and powerups</a></li><li class="l3"><a href="#the-view-weapons-and-drawing">The view, weapons and drawing</a></li><li class="l2"><a href="#flags">Flags</a></li><li class="l3"><a href="#item-and-weapon-flags">Item and weapon flags</a></li><li class="l2"><a href="#differences-from-uzdoom">Differences from UZDoom</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
 </div>
 <script src="../assets/search.js"></script>
 <script src="../assets/app.js"></script>

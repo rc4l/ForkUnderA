@@ -219,7 +219,8 @@ int GetRevisionNumber();
 // [MGOOOOOO] 4571: actors save their fua_HitSides, the attack hitbox's side count (features/hitshape, guarded in AActor::Serialize).
 // [Doruk-Aksoy] 4572: actors save the values DECORATE last wrote to angle, pitch, roll, alpha and scale, which reads give back as written (features/decorate-uzdoom, guarded in AActor::Serialize).
 // [Doruk-Aksoy] 4573: actors save their SpawnTime, which GetAge and GetLevelSpawnTime count from (features/decorate-uzdoom, guarded in AActor::Serialize).
-#define SAVEVER 4573
+// [Doruk-Aksoy] 4574: actors save the lights A_AttachLightDef and A_AttachLight gave them by id (features/attach-light, guarded in AActor::Serialize).
+#define SAVEVER 4574
 
 
 #define SAVEVERSTRINGIFY2(x) #x

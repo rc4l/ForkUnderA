@@ -114,6 +114,23 @@ TEST(ComputeWorldActorJson, ADormantActorIsMarked)
 	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"mirror\":1,\"dormant\":1}"));
 }
 
+// [Doruk-Aksoy] A light row lists its colour, sizes, type and spot, its spot pitch only where one is set, and any other row lists none.
+TEST(ComputeWorldActorJson, ALightRowListsItsLight)
+{
+	WorldActorRow r;
+	r.cls = "ZxCarrier";
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("light"));
+	r.cls = "DynamicLight";
+	r.light.set = true;
+	r.light.red = 255; r.light.green = 16; r.light.blue = 0;
+	r.light.size1 = 64; r.light.size2 = 32; r.light.type = 1;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"light\":{\"r\":255,\"g\":16,\"b\":0,\"size1\":64,\"size2\":32,\"type\":1,\"spot\":0}}"));
+	r.light.spot = true;
+	r.light.spotPitchSet = true;
+	r.light.spotPitch = 30;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find("\"spot\":1,\"spitch\":30.000}}"));
+}
+
 // [Doruk-Aksoy] The angle a tic began at is listed only when it differs from the angle, as a mirror that never ticks can hold it.
 TEST(ComputeWorldActorJson, APreviousAngleIsListedOnlyWhenItDiffers)
 {
