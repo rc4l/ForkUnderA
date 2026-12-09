@@ -40,8 +40,7 @@
 <p><strong>New in ZandroX; UZDoom's syntax.</strong> Zandronum has no post-process shaders. ZandroX reads UZDoom's
 <code>HardwareShader PostProcess</code> blocks as UZDoom writes them, so a block written for UZDoom works here, and
 the console commands are UZDoom's too.</p>
-<p>They draw on the Vulkan and WebGPU renderers. GL Legacy parses them and draws without them, and says so
-once at launch.</p>
+<p>They draw on every renderer: Vulkan, OpenGL, Direct3D 12, Direct3D 11 and WebGPU.</p>
 </blockquote>
 <h2 id="usage">Usage</h2>
 <p>Each block is a full-screen fragment shader run over the picture. Every shader that is on runs, in GLDEFS
