@@ -5,7 +5,8 @@ zstracker.py -- the ZScript functionality tracker: one row per piece of UZDoom's
   regen                                 rebuild zscript.tsv from the UZDoom clone at the pin, keeping every verdict
   pull     [--to REV]                   fetch UZDoom, move the pin to REV (its remote HEAD by default), report the change
   progress                              recompute progress.json
-  check                                 what CI enforces: columns, ids, statuses, verdict hashes, the pin, progress.json
+  check                                 what CI enforces: columns, ids, statuses, verdict hashes, the pin, progress.json,
+                                        and a carrier and audience in netfields.tsv for every engine field a script can write
   next     [--stale]                    the first pending row, or the first whose verdict UZDoom has changed since
   show     ID                           a row, with the UZDoom commits that touched its file and their commit-tracker status
   list     [PATTERN] [--status S] [--stale]   matching ids, one per line, with their status
@@ -40,6 +41,13 @@ CURATED = ("status", "seen", "note")
 STATUSES = ["pending", "bound", "script", "stub-cosmetic", "stub-gameplay", "refused", "lacking"]
 KINDS = ["class", "struct", "mixin", "enum", "const", "field", "fn", "prop", "flag", "hook", "kw"]
 HASH = re.compile(r"^[0-9a-f]{10}$")
+
+# [rc4l] The networking schema's engine half: how each engine field a script can write reaches clients today.
+NETFIELDS = os.path.join(HERE, "netfields.tsv")
+NET_COLUMNS = ["id", "carrier", "audience", "note"]
+ENGINE_OWNERS = ("Actor", "PlayerInfo", "Sector", "LevelLocals", "Line", "Side", "_")
+CARRIERS = ["snapshot", "changeset", "send", "none"]
+AUDIENCES = ["server", "owner", "team", "all"]
 
 # [rc4l] What FUA's tree offers to the hints: its engine source and the DECORATE actors of its pk3s.
 FUA_SOURCES = ("src/zandronum/src",)
@@ -404,6 +412,61 @@ def check_rows(pin, rows, cfg_pin, prog):
     return errs
 
 
+def is_engine_field(row):
+    """Whether a row is an engine field a script can write: a native, writable field of a world class or the globals."""
+    if kind_of(row["id"]) != "field":
+        return False
+    owner = row["id"].split(":", 1)[1].split(".", 1)[0]
+    flags = row["flags"].split()
+    return owner in ENGINE_OWNERS and "native" in flags and "readonly" not in flags
+
+
+def parse_netfields(text):
+    """netfields.tsv's rows as dicts, each with its field count as _nf."""
+    out = []
+    for line in text.splitlines()[1:]:
+        if line.strip():
+            f = line.split("\t")
+            row = {c: (f[i] if i < len(f) else "") for i, c in enumerate(NET_COLUMNS)}
+            row["_nf"] = len(f)
+            out.append(row)
+    return out
+
+
+def read_netfields(path=None):
+    path = path or NETFIELDS
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding="utf-8") as fh:
+        return parse_netfields(fh.read())
+
+
+def check_netfields(rows, net):
+    """The problems CI fails on in the schema's engine half: every engine field once, with a known carrier and audience."""
+    errs = []
+    want = [r["id"] for r in rows if is_engine_field(r)]
+    have = collections.Counter(n["id"] for n in net)
+    for i in want:
+        if not have[i]:
+            errs.append("netfields.tsv: engine field %s has no carrier and audience" % i)
+    wanted = set(want)
+    for n in net:
+        where = "netfields.tsv (%s)" % n["id"]
+        if n["_nf"] != len(NET_COLUMNS):
+            errs.append("%s: %d fields, want %d" % (where, n["_nf"], len(NET_COLUMNS)))
+        if n["id"] not in wanted:
+            errs.append("%s: not a writable engine field" % where)
+        if have[n["id"]] > 1:
+            errs.append("%s: listed %d times" % (where, have[n["id"]]))
+        if n["carrier"] not in CARRIERS:
+            errs.append("%s: carrier %r is not one of %s" % (where, n["carrier"], ", ".join(CARRIERS)))
+        if n["audience"] not in AUDIENCES:
+            errs.append("%s: audience %r is not one of %s" % (where, n["audience"], ", ".join(AUDIENCES)))
+        if (n["carrier"] == "none") != (n["audience"] == "server"):
+            errs.append("%s: a field nothing carries goes to the server alone, and only such a field does" % where)
+    return sorted(set(errs), key=errs.index)
+
+
 def cmd_check(_args):
     cfg = load_config()
     pin, rows = read_tsv()
@@ -411,7 +474,7 @@ def cmd_check(_args):
     if os.path.exists(PROGRESS):
         with open(PROGRESS, encoding="utf-8") as fh:
             prog = json.load(fh)
-    errs = check_rows(pin, rows, cfg.get("pin"), prog)
+    errs = check_rows(pin, rows, cfg.get("pin"), prog) + check_netfields(rows, read_netfields())
     for e in errs:
         print("zscript tracker: " + e)
     stale = sum(1 for r in rows if is_stale(r))
@@ -446,10 +509,13 @@ def commit_history(path, folder=None, limit=6):
     return [(s, rows[s]["status"] if s in rows else "?", rows[s]["title"] if s in rows else "") for s in shas]
 
 
-def show(row):
+def show(row, net=None):
     for c in COLUMNS:
         if row.get(c):
             print("%-10s %s" % (c, row[c]))
+    for n in (read_netfields() if net is None else net):
+        if n["id"] == row["id"]:
+            print("%-10s %s to %s (%s)" % ("network", n["carrier"], n["audience"], n["note"]))
     if is_stale(row):
         print("%-10s UZDoom changed this since the verdict (%s -> %s); judge it again and mark it"
               % ("stale", row["seen"], row["hash"]))

@@ -21,6 +21,7 @@ The viewer is `index.html` here, a ZScript view beside the commit tracker's ledg
 | `zscript.tsv`   | the tracker, one row per piece; generated columns plus the three you curate    |
 | `progress.json` | counts per status, kind and area, and how many verdicts went stale; CI holds it to the rows |
 | `config.json`   | the UZDoom commit the rows describe                                            |
+| `netfields.tsv` | the networking schema's engine half: how each engine field a script can write reaches clients today |
 | `surface.py`    | the extraction, pure functions over text, tested by `tools/zscript_tracker_test.py` |
 | `zstracker.py`  | the commands; `commit-tracker/tracker.py zscript ...` and `fuactl tracker zscript ...` run it |
 
@@ -63,6 +64,22 @@ Columns: `id area scope version deprecated flags sig file native fua hash status
 verdict, `hash` moves and `seen` does not, so the row is stale: `next --stale` and `list --stale` find it, and `mark`
 judges it again. A stale verdict is reported, never failed, so a pull cannot break CI.
 
+## Engine fields on the network
+
+An engine field a script can write is a native, writable `field` of `Actor`, `PlayerInfo`, `Sector`, `LevelLocals`,
+`Line`, `Side` or the globals (`_`). `netfields.tsv` gives each one, curated by hand from FUA's code, a carrier and an
+audience; `show` prints them.
+
+| carrier     | what sends a change today                                               |
+|-------------|-------------------------------------------------------------------------|
+| `snapshot`  | the per-tic actor snapshots (`features/net-snapshot`)                   |
+| `changeset` | the sector, line and side change set (`features/net-replication`)      |
+| `send`      | an existing `SERVERCOMMANDS_*` call made where the engine changes it    |
+| `none`      | nothing: it stays on the server, or each machine computes its own       |
+
+The audience is who receives it: `server` (no client, and only for `none`), `owner` (the owning player and whoever
+watches through their eyes), `team` or `all`. A pull that adds an engine field fails the check until it has a row.
+
 ## Keeping it current
 
 `pull` fetches UZDoom, extracts the newest commit, moves `config.json`'s pin, and lists the pieces added, removed
@@ -75,8 +92,9 @@ checkout. Both need the UZDoom clone the commit tracker uses (`../UZDoom`, or `$
 ## What CI checks
 
 `tools/commit-tracker-check.sh` runs `zscript check`: every row has the columns, a known kind and status, a 10-hex
-hash; a pending row's `seen` is `/` and a verdict's is a hash; the header's pin is `config.json`'s; and
-`progress.json` matches the rows.
+hash; a pending row's `seen` is `/` and a verdict's is a hash; the header's pin is `config.json`'s;
+`progress.json` matches the rows; and every engine field has exactly one row in `netfields.tsv`, with a known carrier
+and audience.
 
 ## Later
 

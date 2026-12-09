@@ -16793,7 +16793,8 @@ public:
 		BROWSER_SetSelectedServer( g_SortedServers[g_Selected] );
 		// [rc4l] fua_ variant: resolves the server's WADs locally and joins through the validated
 		// reload, instead of `restart -connect` tearing the game down first.
-		AddCommandString( "fua_join_selected_server" );
+		char join[] = "fua_join_selected_server";
+		AddCommandString( join );
 	}
 
 	// [rc4l] What the one button does, which depends on what is happening. Enter goes through here

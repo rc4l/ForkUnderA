@@ -167,8 +167,7 @@ Integration friction, found early and cheaply rather than late. Three real probl
 fixed in the build:
 
 1. **C++17.** Diligent's `RefCountedObjectImpl.hpp` uses `std::align_val_t` (aligned new). The engine
-   compiles at C++14, and raising the whole tree for one dependency is how something unrelated breaks
-   three files away — so the bump is confined to `dgprobe.cpp` via `set_source_files_properties`.
+   compiled at C++14 then, so the bump was confined to the Diligent files; the whole tree is C++20 now.
 2. **CRT mismatch.** The engine links the static CRT (`/MT`); Diligent defaults to dynamic, giving
    `LNK2038` on every Diligent object. The same failure `tests/CMakeLists.txt` documents for
    GoogleTest.

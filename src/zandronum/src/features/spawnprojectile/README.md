@@ -62,10 +62,10 @@ the aim of every mod using the new name.
 ## Provenance
 
 Adapted from `uzdoom@81fd6c819fd5a6b71a946ba6e95cb67a76e4cac7`
-(`src/playsim/p_actionfunctions.cpp`, `A_SpawnProjectile`). The upstream file is VM-tainted
-(`tools/backport-scout.sh` reports TAINTED; scriptified from `948ef62fcdbf…` onward), so this is a
-hand back-translation into our fixed-point form, not a cherry-pick — per
-`docs/zscript-insulation.md` and the "no post-2016 `thingdef/*` cherry-picks" rule.
+(`src/playsim/p_actionfunctions.cpp`, `A_SpawnProjectile`). The upstream file touches the script VM
+(`tools/backport-scout.sh` reports VM; scriptified from `948ef62fcdbf…` onward), so this is a
+hand back-translation into our fixed-point form, not a cherry-pick — per the "no post-2016
+`thingdef/*` cherry-picks" rule.
 
 ## Verification
 

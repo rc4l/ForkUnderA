@@ -1463,17 +1463,17 @@ BOOL CALLBACK SERVERCONSOLE_BanListCallback( HWND hDlg, UINT Message, WPARAM wPa
 			columnData.iSubItem = 0;
 
 			// [AK] Insert the IP address column.
-			columnData.pszText = "IP Address";
+			columnData.pszText = const_cast<LPSTR>( "IP Address" );
 			columnData.cx = 92;
 			SendDlgItemMessage( hDlg, IDC_BANLIST, LVM_INSERTCOLUMN, SERVERCONSOLE_COLUMN_IPADDRESS, (LPARAM)&columnData );
 
 			// [AK] Insert the expiration date column.
-			columnData.pszText = "Expiration Date";
+			columnData.pszText = const_cast<LPSTR>( "Expiration Date" );
 			columnData.cx = 106;
 			SendDlgItemMessage( hDlg, IDC_BANLIST, LVM_INSERTCOLUMN, SERVERCONSOLE_COLUMN_EXPIRATION, (LPARAM)&columnData );
 
 			// [AK] Insert the reason column.
-			columnData.pszText = "Reason";
+			columnData.pszText = const_cast<LPSTR>( "Reason" );
 			columnData.cx = 215;
 			SendDlgItemMessage( hDlg, IDC_BANLIST, LVM_INSERTCOLUMN, SERVERCONSOLE_COLUMN_REASON, (LPARAM)&columnData );
 
@@ -1609,7 +1609,7 @@ BOOL CALLBACK SERVERCONSOLE_BanListCallback( HWND hDlg, UINT Message, WPARAM wPa
 						if (( g_EditBanDate.wYear != 0 ) && ( g_EditBanDate.wMonth != 0 ) && ( g_EditBanDate.wDay != 0 ))
 							sprintf( listItem.pszText, "%02d/%02d/%04d %02d:%02d", g_EditBanDate.wMonth, g_EditBanDate.wDay, g_EditBanDate.wYear, g_EditBanDate.wHour, g_EditBanDate.wMinute );
 						else
-							listItem.pszText = "";
+							listItem.pszText = const_cast<LPSTR>( "" );
 
 						SendDlgItemMessage( hDlg, IDC_BANLIST, LVM_SETITEM, 0, (LPARAM)&listItem );
 
@@ -2144,13 +2144,13 @@ void SERVERCONSOLE_SetupColumns( void )
 		ColumnData.mask = LVCF_TEXT;
 
 		if ( GAMEMODE_GetCurrentFlags() & GMF_PLAYERSEARNWINS )
-			ColumnData.pszText = "Wins";
+			ColumnData.pszText = const_cast<LPSTR>( "Wins" );
 		else if (( GAMEMODE_GetCurrentFlags() & GMF_PLAYERSEARNFRAGS ) || ( domination ))
-			ColumnData.pszText = "Frags";
+			ColumnData.pszText = const_cast<LPSTR>( "Frags" );
 		else if (( GAMEMODE_GetCurrentFlags() & GMF_PLAYERSEARNPOINTS ) || (( GAMEMODE_GetCurrentFlags() & GMF_PLAYERSEARNKILLS ) && ( zadmflags & ZADF_AWARD_DAMAGE_INSTEAD_KILLS )))
-			ColumnData.pszText = "Points";
+			ColumnData.pszText = const_cast<LPSTR>( "Points" );
 		else
-			ColumnData.pszText = "Kills";
+			ColumnData.pszText = const_cast<LPSTR>( "Kills" );
 
 		SendDlgItemMessage( g_hDlg, IDC_PLAYERLIST, LVM_SETCOLUMN, SERVERCONSOLE_COLUMN_FRAGS, (LPARAM)&ColumnData );
 	}
@@ -2303,7 +2303,7 @@ void serverconsole_InsertTimestamp( char *pszBuffer )
 		time_t			CurrentTime;
 		struct	tm		*pTimeInfo;
 		char			szTimeStamp[32];
-		char			*pszTimeStampFormats[] = { "%H:%M:%S", "%I:%M:%S %p", "%I:%M:%S %p", "%H:%M", "%I:%M %p", "%I:%M %p" };
+		const char		*pszTimeStampFormats[] = { "%H:%M:%S", "%I:%M:%S %p", "%I:%M:%S %p", "%H:%M", "%I:%M %p", "%I:%M %p" };
 
 		time( &CurrentTime );
 		pTimeInfo = localtime( &CurrentTime );				

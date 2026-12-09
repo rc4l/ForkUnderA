@@ -1,0 +1,105 @@
+// [rc4l] One ZScript trial mod (features/zscript/trials/<trial>) loaded on ours, or with --uzdoom on a UZDoom build: exit 0 when the level starts and every check the trial expects logs a pass.
+//
+// usage:  node scenarios/zscripttrial.mjs <trial> [--uzdoom]
+//
+// A trial is a folder packed as a pk3. Its zscript prints `zstrial <check> pass|fail` per check and `zstrial done` at
+// the end; trial.json names the checks that must pass and what the trial proves.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { pk3 } from "../src/udmf.mjs";
+import { runScenarioIfMain, compareEachLaunch, isMain } from "../src/template.mjs";
+import { runUzdoom, uzdoomEntered } from "../src/uzdoom.mjs";
+import * as cap from "../src/capture.mjs";
+
+export const TRIALS_DIR = fileURLToPath(new URL("../../../src/zandronum/src/features/zscript/trials/", import.meta.url));
+// [rc4l] Tics a trial gets after the level starts before its log is read; a trial that needs longer says so in trial.json.
+export const SETTLE_TICS = 70;
+
+// [rc4l] Every file under dir as a pk3 entry named by its path from dir, trial.json left out since it describes the trial rather than being part of it.
+export function trialFiles(dir, read = fs.readFileSync, list = (d) => fs.readdirSync(d, { withFileTypes: true })) {
+  const out = [];
+  const walk = (d, prefix) => {
+    for (const e of list(d).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const rel = prefix ? `${prefix}/${e.name}` : e.name;
+      if (e.isDirectory()) walk(path.join(d, e.name), rel);
+      else if (rel !== "trial.json") out.push({ name: rel, data: read(path.join(d, e.name)) });
+    }
+  };
+  walk(dir, "");
+  return out;
+}
+
+// [rc4l] A trial's description and expectations from its trial.json, with defaults for what it leaves out.
+export function trialSpec(name, dir = path.join(TRIALS_DIR, name), read = fs.readFileSync) {
+  const spec = JSON.parse(read(path.join(dir, "trial.json"), "utf8"));
+  return { name, dir, what: spec.what || name, checks: spec.checks || [], map: spec.map || "MAP01", settleTics: spec.settleTics || SETTLE_TICS };
+}
+
+// [rc4l] Each check's last logged verdict, and whether the trial logged its end.
+export function trialResults(log) {
+  const text = String(log);
+  const results = new Map([...text.matchAll(/zstrial (\S+) (pass|fail)\b/g)].map((m) => [m[1], m[2]]));
+  return { results, done: /zstrial done\b/.test(text) };
+}
+
+// [rc4l] What is wrong with a trial's log: a check it expects that failed or logged nothing, a check that failed though not expected, and a trial with checks that never logged its end.
+export function judgeTrialLog(spec, log) {
+  const { results, done } = trialResults(log);
+  const faults = [];
+  for (const c of spec.checks) {
+    const v = results.get(c);
+    if (v !== "pass") faults.push(`${c} ${v ? "failed" : "logged nothing"}`);
+  }
+  for (const [c, v] of results) if (v === "fail" && !spec.checks.includes(c)) faults.push(`${c} failed`);
+  if (spec.checks.length && !done) faults.push("the trial never logged zstrial done");
+  return faults;
+}
+
+// [rc4l] The lines in UZDoom's log that say a script failed to compile or aborted, which a trial must never print.
+export function uzdoomScriptErrors(log) {
+  return String(log).split(/\r?\n/).filter((l) => /Script error|ZScript error|Execution could not continue|VM execution aborted/i.test(l));
+}
+
+const verdict = (label, faults, pass) => ({ line: faults.length ? `FAIL ${label}: ${faults.join("; ")}` : `PASS ${label}: ${pass}`, failed: faults.length ? 1 : 0 });
+const readLog = (f) => (f && fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "");
+
+// [rc4l] The trial in UZDoom, judged by its log: the level must start, no script may fail, and every expected check must pass.
+export function runTrialInUzdoom(spec, { dir = fs.mkdtempSync(path.join(os.tmpdir(), `zstrial-${spec.name}-uz-`)), run = runUzdoom } = {}) {
+  const file = path.join(dir, `${spec.name}.pk3`);
+  fs.writeFileSync(file, pk3(trialFiles(spec.dir)));
+  const log = run({ pk3: file, map: spec.map, chain: `wait ${spec.settleTics};quit`, dir: path.join(dir, "run"), timeoutMs: 90000 });
+  const faults = [...(uzdoomEntered(log, spec.map) ? [] : [`UZDoom never entered ${spec.map}`]), ...uzdoomScriptErrors(log), ...judgeTrialLog(spec, log)];
+  return verdict(`${spec.name} uzdoom`, faults, spec.what);
+}
+
+// [rc4l] The trial on ours: launched into its map, given its tics, then judged by the engine's log.
+export function judgeLaunchFor(spec) {
+  return async (c, inst, label) => {
+    await cap.waitTics(c, spec.settleTics);
+    return verdict(`${spec.name} ${label}`, judgeTrialLog(spec, readLog(inst.log) + "\n" + readLog(inst.stdioLog)), spec.what);
+  };
+}
+
+// [rc4l] The trial named on the command line: the first word that is neither a flag, a flag's value nor a port.
+export function trialArg(argv = process.argv.slice(2)) {
+  for (let i = 0; i < argv.length; i++) {
+    if (["--engine", "--map", "--config"].includes(argv[i])) i++;
+    else if (!argv[i].startsWith("--") && !/^\d+$/.test(argv[i])) return argv[i];
+  }
+  return null;
+}
+
+if (isMain(import.meta.url) && process.argv.includes("--uzdoom")) {
+  const name = trialArg();
+  if (!name) { console.error("usage: node scenarios/zscripttrial.mjs <trial> [--uzdoom]"); process.exit(2); }
+  const r = runTrialInUzdoom(trialSpec(name));
+  console.log(r.line);
+  process.exit(r.failed);
+} else {
+  runScenarioIfMain(import.meta.url, () => {
+    const spec = trialSpec(trialArg());
+    return { name: `zstrial-${spec.name}`, wad: pk3(trialFiles(spec.dir)), maps: [spec.map], sides: [{ name: "vk" }], judgeLaunch: judgeLaunchFor(spec) };
+  }, compareEachLaunch);
+}

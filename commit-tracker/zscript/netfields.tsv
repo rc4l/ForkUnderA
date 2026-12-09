@@ -1,0 +1,327 @@
+id	carrier	audience	note
+field:_.Bindings	none	server	client-local key bindings
+field:_.DoubleBindings	none	server	client-local key bindings
+field:_.AutomapBindings	none	server	client-local key bindings
+field:_.menuactive	none	server	client-local menu state
+field:_.BackbuttonTime	none	server	FUA lacks it; client-local menu state in UZDoom
+field:_.BackbuttonAlpha	none	server	FUA lacks it; client-local menu state in UZDoom
+field:_.menuDelegate	none	server	FUA lacks it; client-local menu state in UZDoom
+field:_.validcount	none	server	per-machine traversal counter
+field:_.deh	none	server	each machine loads it from DEHACKED
+field:_.StatusBar	none	server	client-local UI
+field:_.LocalViewPitch	none	server	FUA lacks it; client-local view state in UZDoom
+field:_.players	none	server	array container; members are the PlayerInfo rows
+field:_.Level	none	server	container; members are the LevelLocals rows
+field:LevelLocals.Sectors	none	server	array container; members are the Sector rows
+field:LevelLocals.Lines	none	server	array container; members are the Line rows
+field:LevelLocals.Sides	none	server	array container; members are the Side rows
+field:LevelLocals.NextMap	none	server	server picks the exit; clients never read it
+field:LevelLocals.NextSecretMap	none	server	server picks the exit; clients never read it
+field:LevelLocals.LightningSound	none	server	FUA keeps it on level_info from MAPINFO, read on each machine
+field:LevelLocals.skyspeed1	send	all	SetMapSkyScrollSpeed
+field:LevelLocals.skyspeed2	send	all	SetMapSkyScrollSpeed
+field:LevelLocals.skymistspeed	none	server	FUA lacks it
+field:LevelLocals.skymistyscale	none	server	FUA lacks it
+field:LevelLocals.total_secrets	send	all	SetMapNumTotalSecrets
+field:LevelLocals.found_secrets	send	all	SetMapNumFoundSecrets
+field:LevelLocals.total_items	send	all	SetMapNumTotalItems
+field:LevelLocals.found_items	send	all	SetMapNumFoundItems
+field:LevelLocals.total_monsters	send	all	SetMapNumTotalMonsters
+field:LevelLocals.killed_monsters	send	all	clients count deaths themselves; SetMapNumKilledMonsters at reset and join
+field:LevelLocals.gravity	send	all	SetGameModeLimits, sent by ACS SetGravity and the cvar
+field:LevelLocals.aircontrol	send	all	SetGameModeLimits, sent by ACS SetAirControl and the cvar
+field:LevelLocals.airfriction	send	all	clients derive it from SetGameModeLimits aircontrol
+field:LevelLocals.airsupply	none	server	from MAPINFO on each machine; never sent
+field:LevelLocals.allmap	none	server	LEVEL2_ALLMAP here; set on each machine by its own pickup or cheat, no send
+field:LevelLocals.frozen	none	server	LEVEL2_FROZEN here; each machine's own time freezer sets it
+field:LevelLocals.deathsequence	none	server	FUA keeps it on level_info from MAPINFO only
+field:Side.Light	none	server	no send; clients keep the map's
+field:Side.Flags	changeset	all	TouchSide, SetSideFlags
+field:Line.flags	changeset	all	only kClientLineFlags; ML_MAPPED and the rest stay local
+field:Line.flags2	none	server	ML2_ bits each machine derives at map load
+field:Line.activation	none	server	server runs line specials; never sent
+field:Line.special	none	server	server runs line specials; ACS SetLineSpecial sends nothing
+field:Line.args	none	server	server runs line specials; ACS SetLineSpecial sends nothing
+field:Line.alpha	changeset	all	kLineAlpha
+field:Line.validcount	none	server	per-machine traversal counter
+field:Line.locknumber	none	server	server checks locks; never sent
+field:Sector.SoundTarget	none	server	server-only AI state
+field:Sector.special	changeset	all	kSectorSpecial
+field:Sector.lightlevel	send	all	SetSectorLightLevel; light thinkers also run on clients
+field:Sector.seqType	none	server	StartSectorSequence sends the sequence played, not this
+field:Sector.sky	none	server	set at map load on each machine; never sent
+field:Sector.SeqName	none	server	StartSectorSequence sends the sequence played, not this
+field:Sector.validcount	none	server	per-machine traversal counter
+field:Sector.thinglist	none	server	each machine links its own actors
+field:Sector.friction	changeset	all	kSectorFriction
+field:Sector.movefactor	changeset	all	kSectorFriction
+field:Sector.terrainnum	changeset	all	kSectorTerrain
+field:Sector.floordata	none	server	thinker pointer; movers go as snapshot mover events
+field:Sector.ceilingdata	none	server	thinker pointer; movers go as snapshot mover events
+field:Sector.lightingdata	none	server	thinker pointer; light thinkers keep their own sends
+field:Sector.soundtraversed	none	server	server-only AI state
+field:Sector.stairlock	none	server	server-only stair builder state
+field:Sector.prevsec	none	server	server-only stair builder state
+field:Sector.nextsec	none	server	server-only stair builder state
+field:Sector.bottommap	none	server	Boom colormap set at map load on each machine
+field:Sector.midmap	none	server	Boom colormap set at map load on each machine
+field:Sector.topmap	none	server	Boom colormap set at map load on each machine
+field:Sector.gravity	changeset	all	kSectorGravity
+field:Sector.damagetype	changeset	all	kSectorDamage, sector_t::damage here
+field:Sector.damageamount	changeset	all	kSectorDamage, sector_t::damage here
+field:Sector.damageinterval	changeset	all	kSectorDamage, sector_t::damage here
+field:Sector.leakydamage	changeset	all	kSectorDamage, sector_t::damage here
+field:Sector.MoreFlags	none	server	no send; clients keep the map's
+field:Sector.Flags	none	server	Sector_ChangeFlags sends nothing
+field:Sector.SecActTarget	none	server	server-only sector action list
+field:Actor.Player	send	all	SpawnPlayer binds pawn and player
+field:Actor.Prev	none	server	PrevX/Y/Z here; each machine interpolates its own
+field:Actor.ThruBits	send	all	SetThingProperty APROP_FUA_ThruBits
+field:Actor.SpriteOffset	snapshot	all	props event; also SetThingSpriteOrientation
+field:Actor.WorldOffset	none	server	FUA lacks it
+field:Actor.spriteAngle	snapshot	all	props event; also SetThingSpriteOrientation
+field:Actor.spriteRotation	snapshot	all	props event; also SetThingSpriteOrientation
+field:Actor.VisibleStartAngle	none	server	only a class default here, never changed or sent
+field:Actor.VisibleStartPitch	none	server	only a class default here, never changed or sent
+field:Actor.VisibleEndAngle	none	server	only a class default here, never changed or sent
+field:Actor.VisibleEndPitch	none	server	only a class default here, never changed or sent
+field:Actor.Angle	snapshot	all	players also by MovePlayer
+field:Actor.Pitch	snapshot	all	entity record
+field:Actor.Roll	snapshot	all	props event; also SetThingSpriteOrientation
+field:Actor.AngledRollOffset	none	server	only a class default here, never changed or sent
+field:Actor.Vel	snapshot	all	players also by MovePlayer and MoveLocalPlayer
+field:Actor.Speed	send	all	SetThingProperty APROP_Speed from ACS
+field:Actor.FloatSpeed	none	server	no send
+field:Actor.sprite	snapshot	all	from the record's state; props carry a copied sprite
+field:Actor.frame	snapshot	all	from the record's state; props carry a copied frame
+field:Actor.Scale	snapshot	all	props event; also SetThingScale
+field:Actor.picnum	none	server	no send
+field:Actor.Alpha	snapshot	all	render word, exact via props; also SetThingProperty APROP_Alpha
+field:Actor.CurSector	none	server	each machine computes it from position
+field:Actor.CeilingZ	none	server	each machine computes it from position
+field:Actor.FloorZ	none	server	each machine computes it from position
+field:Actor.DropoffZ	none	server	each machine computes it from position
+field:Actor.floorsector	none	server	each machine computes it from position
+field:Actor.floorpic	none	server	each machine computes it from position
+field:Actor.floorterrain	none	server	FUA lacks it
+field:Actor.ceilingsector	none	server	each machine computes it from position
+field:Actor.ceilingpic	none	server	each machine computes it from position
+field:Actor.Height	snapshot	all	SIZE group for non-players; also SetThingSize
+field:Actor.projectilepassheight	none	server	no send
+field:Actor.tics	snapshot	all	APPEAR group; also SetThingTics
+field:Actor.projectilekickback	none	server	FUA keeps it per class, never changed per actor
+field:Actor.special1	send	all	SetThingSpecial1 from Hexen code only
+field:Actor.special2	send	all	SetThingSpecial2 from Heretic and Hexen code only
+field:Actor.specialf1	none	server	FUA lacks it
+field:Actor.specialf2	none	server	FUA lacks it
+field:Actor.weaponspecial	none	server	no send
+field:Actor.Health	send	all	SetThingHealth; a player's via SetPlayerHealth to teammates; snapshot only at nolegacy 3
+field:Actor.movedir	none	server	MoveThing carries it only with fua_snap_nolegacy 0
+field:Actor.visdir	none	server	server-only AI state
+field:Actor.movecount	none	server	server-only AI state
+field:Actor.strafecount	none	server	server-only AI state
+field:Actor.Target	send	all	SetThingTarget from some code; snapshot enter carries a missile's shooter
+field:Actor.Master	none	server	no send
+field:Actor.Tracer	none	server	no send
+field:Actor.LastHeard	none	server	server-only AI state
+field:Actor.LastEnemy	none	server	server-only AI state
+field:Actor.LastLookActor	none	server	server-only AI state
+field:Actor.ReactionTime	send	all	only TeleportThing carries it; AI countdown not sent
+field:Actor.Threshold	none	server	server-only AI state
+field:Actor.SpawnPoint	send	all	SetThingSpawnPoint at map reset and join
+field:Actor.SpawnAngle	none	server	no send
+field:Actor.StartHealth	none	server	no send
+field:Actor.WeaveIndexXY	none	server	no send
+field:Actor.WeaveIndexZ	none	server	no send
+field:Actor.skillrespawncount	none	server	server-only respawn state
+field:Actor.Args	send	all	SetThingArguments; snapshot props carry them once marked
+field:Actor.Mass	none	server	no send
+field:Actor.Special	none	server	only a joiner's full update sends it
+field:Actor.Score	none	server	no send
+field:Actor.Accuracy	none	server	no send
+field:Actor.Stamina	none	server	no send
+field:Actor.MeleeRange	none	server	no send
+field:Actor.PainThreshold	none	server	no send
+field:Actor.Gravity	snapshot	all	props event; also SetThingGravity
+field:Actor.FloorClip	snapshot	all	FLOORCLIP group; also SetThingFloorClip
+field:Actor.DamageType	none	server	no send
+field:Actor.DamageTypeReceived	send	team	players only, by DamagePlayerWithType to clients viewing them
+field:Actor.FloatBobPhase	none	server	no send; clients pick their own
+field:Actor.FloatBobStrength	none	server	FUA keeps it per class, never changed per actor
+field:Actor.FloatBobFactor	none	server	FUA keeps it per class, never changed per actor
+field:Actor.RipperLevel	none	server	no send
+field:Actor.RipLevelMin	none	server	no send
+field:Actor.RipLevelMax	none	server	no send
+field:Actor.Species	send	all	SetThingStringProperty APROP_Species
+field:Actor.Alternative	none	server	FUA lacks it
+field:Actor.goal	none	server	server-only AI state
+field:Actor.MinMissileChance	none	server	no send
+field:Actor.MissileChanceMult	none	server	FUA keeps it per class, never changed per actor
+field:Actor.LastLookPlayerNumber	none	server	server-only AI state
+field:Actor.SpawnFlags	none	server	no send
+field:Actor.meleethreshold	none	server	no send
+field:Actor.maxtargetrange	none	server	no send
+field:Actor.bouncefactor	none	server	FUA keeps it per class, never changed per actor
+field:Actor.wallbouncefactor	none	server	FUA keeps it per class, never changed per actor
+field:Actor.bouncecount	none	server	no send
+field:Actor.friction	send	all	SetThingProperty APROP_Friction
+field:Actor.FastChaseStrafeCount	send	all	SetFastChaseStrafeCount
+field:Actor.pushfactor	none	server	FUA keeps it per class, never changed per actor
+field:Actor.lastpush	none	server	no send
+field:Actor.activationtype	none	server	no send
+field:Actor.lastbump	none	server	no send
+field:Actor.DesignatedTeam	none	server	no send
+field:Actor.BlockingMobj	none	server	per-move scratch on each machine
+field:Actor.BlockingLine	none	server	per-move scratch on each machine
+field:Actor.MovementBlockingLine	none	server	FUA lacks it
+field:Actor.Blocking3DFloor	none	server	FUA lacks it
+field:Actor.BlockingCeiling	none	server	FUA lacks it
+field:Actor.BlockingFloor	none	server	FUA lacks it
+field:Actor.PoisonDamage	none	server	no send
+field:Actor.PoisonDamageType	none	server	no send
+field:Actor.PoisonDuration	none	server	no send
+field:Actor.PoisonPeriod	none	server	no send
+field:Actor.PoisonDamageReceived	none	server	no send
+field:Actor.PoisonDamageTypeReceived	none	server	no send
+field:Actor.PoisonDurationReceived	none	server	no send
+field:Actor.PoisonPeriodReceived	none	server	no send
+field:Actor.Poisoner	none	server	no send
+field:Actor.MinRespawnTics	none	server	FUA keeps it per class, never changed per actor
+field:Actor.RespawnDice	none	server	FUA keeps it per class, never changed per actor
+field:Actor.Inv	none	server	list head; items travel by GiveInventory and TakeInventory
+field:Actor.smokecounter	none	server	no send
+field:Actor.FriendPlayer	none	server	no send
+field:Actor.Translation	snapshot	all	render word; also SetThingTranslation
+field:Actor.AttackSound	send	all	SetThingSound from ACS SetActorProperty
+field:Actor.DeathSound	send	all	SetThingSound from ACS SetActorProperty
+field:Actor.SeeSound	send	all	SetThingSound from ACS SetActorProperty
+field:Actor.PainSound	send	all	SetThingSound from ACS SetActorProperty
+field:Actor.ActiveSound	send	all	SetThingSound from ACS SetActorProperty
+field:Actor.UseSound	none	server	FUA keeps it per class, never changed per actor
+field:Actor.BounceSound	none	server	FUA keeps it per class, never changed per actor
+field:Actor.WallBounceSound	none	server	FUA keeps it per class, never changed per actor
+field:Actor.CrushPainSound	none	server	FUA keeps it per class, never changed per actor
+field:Actor.MaxDropoffHeight	send	all	SetThingProperty APROP_MaxDropOffHeight
+field:Actor.MaxStepHeight	send	all	SetThingProperty APROP_MaxStepHeight
+field:Actor.MaxSlopeSteepness	none	server	FUA keeps it per class, never changed per actor
+field:Actor.PainChance	none	server	no send
+field:Actor.PainType	none	server	FUA keeps it per class, never changed per actor
+field:Actor.DeathType	none	server	FUA keeps it per class, never changed per actor
+field:Actor.DamageFactor	none	server	no send
+field:Actor.DamageMultiply	none	server	no send
+field:Actor.TelefogSourceType	none	server	no send
+field:Actor.TelefogDestType	none	server	no send
+field:Actor.MeleeState	none	server	no send
+field:Actor.MissileState	none	server	no send
+field:Actor.DecalGenerator	none	server	no send
+field:Actor.fountaincolor	snapshot	all	rides the effects byte's fountain bits; no field of its own
+field:Actor.CameraHeight	none	server	FUA keeps it per class, never changed per actor
+field:Actor.CameraFOV	none	server	FUA keeps it per class, never changed per actor
+field:Actor.ViewAngle	snapshot	all	props event; also SetThingViewAngles
+field:Actor.ViewPitch	snapshot	all	props event; also SetThingViewAngles
+field:Actor.ViewRoll	snapshot	all	props event; also SetThingViewAngles
+field:Actor.RadiusDamageFactor	none	server	FUA keeps it per class, never changed per actor
+field:Actor.SelfDamageFactor	none	server	FUA keeps it per class, never changed per actor
+field:Actor.ShadowAimFactor	none	server	FUA keeps it per class, never changed per actor
+field:Actor.ShadowPenaltyFactor	none	server	FUA keeps it per class, never changed per actor
+field:Actor.StealthAlpha	none	server	FUA keeps it per class, never changed per actor
+field:Actor.WoundHealth	none	server	FUA keeps it per class, never changed per actor
+field:Actor.RenderHidden	none	server	FUA keeps it per class, never changed per actor
+field:Actor.RenderRequired	none	server	FUA keeps it per class, never changed per actor
+field:Actor.FriendlySeeBlocks	none	server	ACS may set it per actor; no send
+field:Actor.lightlevel	none	server	only a class default here, never changed or sent
+field:Actor.InventoryID	none	server	no send
+field:Actor.freezetics	none	server	FUA lacks it
+field:Actor.AutomapOffsets	none	server	FUA lacks it
+field:Actor.LandingSpeed	none	server	FUA keeps it per class, never changed per actor
+field:Actor.RenderStyle	snapshot	all	render word; also SetThingProperty APROP_RenderStyle
+field:Actor.ScaleX	snapshot	all	props event; also SetThingScale
+field:Actor.ScaleY	snapshot	all	props event; also SetThingScale
+field:Actor.UnmorphTime	none	server	only on MorphedMonster here; server unmorphs
+field:Actor.MorphFlags	none	server	MorphStyle on MorphedMonster here; never sent
+field:Actor.MorphExitFlash	none	server	only on MorphedMonster here; never sent
+field:Actor.PremorphProperties	none	server	FUA lacks it
+field:PlayerInfo.mo	send	all	SpawnPlayer binds pawn and player
+field:PlayerInfo.playerstate	send	all	KillPlayer and SpawnPlayer
+field:PlayerInfo.original_oldbuttons	none	server	input bookkeeping on each machine
+field:PlayerInfo.cls	send	all	clients derive it from SpawnPlayer's class
+field:PlayerInfo.DesiredFOV	none	server	the client's own fov setting
+field:PlayerInfo.FOV	none	server	each client computes it from DesiredFOV and weapon zoom
+field:PlayerInfo.viewz	none	server	each machine computes it
+field:PlayerInfo.viewheight	none	server	each machine computes it; SetPlayerViewHeight sends the pawn's
+field:PlayerInfo.deltaviewheight	none	server	each machine computes it
+field:PlayerInfo.bob	none	server	each machine computes it
+field:PlayerInfo.BobTimer	none	server	FUA lacks it
+field:PlayerInfo.vel	none	server	velx/vely here; each machine computes it
+field:PlayerInfo.centering	none	server	each machine computes it
+field:PlayerInfo.turnticks	none	server	each machine computes it
+field:PlayerInfo.attackdown	none	server	each machine computes it from cmd
+field:PlayerInfo.usedown	none	server	each machine computes it from cmd
+field:PlayerInfo.oldbuttons	none	server	each machine computes it from cmd
+field:PlayerInfo.health	send	team	SetPlayerHealth and DamagePlayer to teammates, all in coop
+field:PlayerInfo.inventorytics	none	server	client-local inventory bar timer
+field:PlayerInfo.CurrentPlayerClass	send	all	SpawnPlayer
+field:PlayerInfo.frags	none	server	FUA lacks it
+field:PlayerInfo.fragcount	send	all	SetPlayerFrags
+field:PlayerInfo.lastkilltime	none	server	FUA lacks it; its own ulLastFragTick is not sent
+field:PlayerInfo.multicount	none	server	FUA lacks it
+field:PlayerInfo.spreecount	none	server	FUA lacks it; its own ulFragsWithoutDeath is not sent
+field:PlayerInfo.WeaponState	none	server	each machine computes it
+field:PlayerInfo.ReadyWeapon	send	all	clients raise SetPlayerPendingWeapon; WeaponChange to the owner
+field:PlayerInfo.PendingWeapon	send	all	SetPlayerPendingWeapon
+field:PlayerInfo.psprites	snapshot	all	psprite event to all but the owner; SetPlayerPSprite on jumps
+field:PlayerInfo.cheats	send	owner	SetPlayerCheats; m_cheat's instant-switch toggle goes to all
+field:PlayerInfo.timefreezer	none	server	each machine's own powerup sets it
+field:PlayerInfo.refire	none	server	each machine computes it
+field:PlayerInfo.inconsistent	none	server	FUA lacks it
+field:PlayerInfo.waiting	none	server	peer-to-peer d_net state only
+field:PlayerInfo.killcount	send	all	SetPlayerKillCount
+field:PlayerInfo.itemcount	send	all	clients count it from DoInventoryPickup
+field:PlayerInfo.secretcount	send	all	clients count it from SecretFound
+field:PlayerInfo.damagecount	send	team	clients derive it from DamagePlayer
+field:PlayerInfo.bonuscount	send	all	clients set it from DoInventoryPickup
+field:PlayerInfo.hazardcount	send	all	SetPlayerHazardCount
+field:PlayerInfo.hazardinterval	none	server	SetPlayerHazardCount sends only the count
+field:PlayerInfo.hazardtype	none	server	SetPlayerHazardCount sends only the count
+field:PlayerInfo.poisoncount	send	all	SetPlayerPoisonCount
+field:PlayerInfo.poisontype	none	server	SetPlayerPoisonCount sends only the count
+field:PlayerInfo.poisonpaintype	none	server	SetPlayerPoisonCount sends only the count
+field:PlayerInfo.poisoner	none	server	no send
+field:PlayerInfo.attacker	send	team	DamagePlayer to teammates; KillPlayer sets it on all
+field:PlayerInfo.extralight	none	server	each machine's weapon actions set it
+field:PlayerInfo.fixedcolormap	none	server	each machine's own powerups set it
+field:PlayerInfo.fixedlightlevel	none	server	each machine's own powerups set it
+field:PlayerInfo.morphtics	none	server	SpawnPlayer marks a morph as -1, not the tics
+field:PlayerInfo.MorphedPlayerClass	send	all	SpawnPlayer's morphed class
+field:PlayerInfo.MorphStyle	send	all	SpawnPlayer
+field:PlayerInfo.MorphExitFlash	none	server	server unmorphs; never sent
+field:PlayerInfo.PremorphWeapon	none	server	server unmorphs; never sent
+field:PlayerInfo.chickenPeck	none	server	each machine's weapon actions set it
+field:PlayerInfo.jumpTics	send	owner	SetLocalPlayerJumpTics; snapshot local block too
+field:PlayerInfo.onground	none	server	each machine computes it
+field:PlayerInfo.respawn_time	send	owner	SetLocalPlayerRespawnDelayTime
+field:PlayerInfo.camera	send	owner	SetPlayerCamera
+field:PlayerInfo.air_finished	none	server	no send
+field:PlayerInfo.LastDamageType	none	server	no send
+field:PlayerInfo.MUSINFOactor	none	server	no send
+field:PlayerInfo.MUSINFOtics	none	server	no send
+field:PlayerInfo.settings_controller	none	server	no send
+field:PlayerInfo.crouching	none	server	each machine computes it from cmd
+field:PlayerInfo.crouchdir	send	all	MovePlayer's crouch flag to other clients
+field:PlayerInfo.bot	none	server	FUA lacks it; it has pSkullBot instead
+field:PlayerInfo.BlendR	send	all	SetPlayerBlend
+field:PlayerInfo.BlendG	send	all	SetPlayerBlend
+field:PlayerInfo.BlendB	send	all	SetPlayerBlend
+field:PlayerInfo.BlendA	send	all	SetPlayerBlend
+field:PlayerInfo.LogText	send	all	SetPlayerLogNumber; clients look up the text
+field:PlayerInfo.MinPitch	none	server	each machine computes it
+field:PlayerInfo.MaxPitch	none	server	each machine computes it
+field:PlayerInfo.crouchfactor	snapshot	all	misc crouch bits
+field:PlayerInfo.crouchoffset	none	server	each machine computes it
+field:PlayerInfo.crouchviewdelta	none	server	each machine computes it
+field:PlayerInfo.ConversationNPC	send	all	StartConversation
+field:PlayerInfo.ConversationPC	send	all	StartConversation
+field:PlayerInfo.ConversationNPCAngle	send	all	StartConversation
+field:PlayerInfo.ConversationFaceTalker	send	all	StartConversation
+field:PlayerInfo.weapons	none	server	each machine builds its own slots
+field:PlayerInfo.cmd	send	all	MovePlayer carries only its attack buttons to other clients

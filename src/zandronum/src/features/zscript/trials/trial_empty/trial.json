@@ -1,0 +1,4 @@
+{
+  "what": "a ZSCRIPT lump with only its version line loads and the level starts",
+  "checks": []
+}

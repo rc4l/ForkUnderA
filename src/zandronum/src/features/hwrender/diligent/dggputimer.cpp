@@ -11,7 +11,7 @@
 #include "features/dynres/dynres.h"   // [rc4l] WantsGpuTime
 
 #include "RenderDevice.h"
-#include "Query.h"
+#include "DeviceContext.h"   // [rc4l] Declares IQuery through Diligent's own Query.h; a bare "Query.h" finds dxsdk's first.
 #include "RefCntAutoPtr.hpp"
 
 namespace zx { namespace hwrender {

@@ -4,7 +4,7 @@
 #
 # [rc4l] Backport scout: the automated front half of the engine back-translation workflow
 # (docs/engine-zscript-workflow.md). Given an upstream file, it answers in one run:
-#   1. Is it VM/ZScript-tainted? (tripwire)
+#   1. Does it touch the script VM? (its script-facing parts become features/zscript bindings)
 #   2. If it is ZScript (or scriptified): which commit scriptified it, and which C++ ancestor
 #      files hold the original? (Rosetta index)
 #   3. What changed since scriptification? (the delta a human translates)
@@ -18,12 +18,15 @@ ROSETTA="$ROOT/tools/data/zscript-rosetta.tsv"
 
 echo "== backport scout: $TARGET =="
 
-echo "-- 1. tripwire --"
+# [rc4l] Symbols only code that talks to the script VM uses; GC::WriteBarrier and DEFINE_ACTION_FUNCTION predate it, so they are left out.
+VM_PATTERN='VMFunction|VMValue|VMFrameStack|VMNativeFunction|IFVIRTUAL|PARAM_SELF_PROLOGUE|ZCC_|GlobalVMStack|scripting/vm'
+
+echo "-- 1. script VM surface --"
 if [ -f "$UP/$TARGET" ]; then
-    if "$ROOT/tools/zscript-tripwire.sh" "$UP/$TARGET" >/dev/null 2>&1; then
-        echo "CLEAN: no VM/ZScript symbols; candidate for direct adaptation (audit fixed_t + seams)."
+    if ! grep -qE "$VM_PATTERN" "$UP/$TARGET"; then
+        echo "NONE: no script VM symbols; candidate for direct adaptation (audit fixed_t + seams)."
     else
-        echo "TAINTED: VM/ZScript symbols present; back-translation required (see below)."
+        echo "VM: script VM symbols present; port the engine logic to C++ and its script-facing parts as features/zscript bindings."
     fi
 else
     echo "note: file not present at upstream HEAD (renamed or ZScript-only path)."

@@ -470,7 +470,8 @@ class Commands(unittest.TestCase):
                         mock.patch.object(Z, "uzdoom_repo", lambda: repo),
                         mock.patch.object(Z, "fua_files", lambda root=None: {}),
                         mock.patch.object(Z, "commit_history",
-                                          lambda path, folder=None, limit=6: HISTORY(path, here, limit))]
+                                          lambda path, folder=None, limit=6: HISTORY(path, here, limit)),
+                        mock.patch.object(Z, "NETFIELDS", os.path.join(here, "netfields.tsv"))]
         for p in self.patches:
             p.start()
 
@@ -555,6 +556,55 @@ class Commands(unittest.TestCase):
             self.patches[4].start()
 
 
+def field(i, flags="native"):
+    r = row(i)
+    r["flags"] = flags
+    return r
+
+
+def net(i, carrier="send", audience="all", note="n"):
+    return {"id": i, "carrier": carrier, "audience": audience, "note": note, "_nf": len(Z.NET_COLUMNS)}
+
+
+class NetFields(unittest.TestCase):
+    def test_engine_fields_are_native_writable_world_fields(self):
+        self.assertTrue(Z.is_engine_field(field("field:Actor.Health")))
+        self.assertTrue(Z.is_engine_field(field("field:_.menuactive")))
+        self.assertFalse(Z.is_engine_field(field("field:Actor.Gravity", "native readonly")))
+        self.assertFalse(Z.is_engine_field(field("field:Actor.MyField", "")))
+        self.assertFalse(Z.is_engine_field(field("field:PSprite.x")))
+        self.assertFalse(Z.is_engine_field(field("fn:Actor.A_Chase")))
+
+    def test_parse(self):
+        got = Z.parse_netfields("id\tcarrier\taudience\tnote\nfield:Actor.Health\tsnapshot\tall\thealth\n\n")
+        self.assertEqual(got, [dict(id="field:Actor.Health", carrier="snapshot", audience="all", note="health", _nf=4)])
+
+    def test_a_complete_schema_passes(self):
+        rows = [field("field:Actor.Health"), field("field:Line.special"), field("fn:Actor.A_Chase")]
+        self.assertEqual(Z.check_netfields(rows, [net("field:Actor.Health"), net("field:Line.special", "none", "server")]), [])
+
+    def test_each_fault_is_named(self):
+        rows = [field("field:Actor.Health"), field("field:Actor.Speed"), field("field:Sector.Flags")]
+        errs = Z.check_netfields(rows, [net("field:Actor.Health", "radio"), net("field:Actor.Health", "send", "friends"),
+                                        net("field:Sector.Flags", "none", "all"), net("field:Actor.Gone")])
+        self.assertEqual(errs, [
+            "netfields.tsv: engine field field:Actor.Speed has no carrier and audience",
+            "netfields.tsv (field:Actor.Health): listed 2 times",
+            "netfields.tsv (field:Actor.Health): carrier 'radio' is not one of snapshot, changeset, send, none",
+            "netfields.tsv (field:Actor.Health): audience 'friends' is not one of server, owner, team, all",
+            "netfields.tsv (field:Sector.Flags): a field nothing carries goes to the server alone, and only such a field does",
+            "netfields.tsv (field:Actor.Gone): not a writable engine field"])
+
+    def test_show_names_the_carrier(self):
+        import io
+        import contextlib
+        from unittest import mock
+        out = io.StringIO()
+        with mock.patch.object(Z, "commit_history", return_value=[]), contextlib.redirect_stdout(out):
+            Z.show(field("field:Actor.Health"), [net("field:Actor.Health", "snapshot", "all", "health")])
+        self.assertIn("network    snapshot to all (health)", out.getvalue())
+
+
 class Repo(unittest.TestCase):
     def test_committed_tracker_passes_its_check(self):
         cfg = Z.load_config()
@@ -563,6 +613,7 @@ class Repo(unittest.TestCase):
         with open(Z.PROGRESS, encoding="utf-8") as fh:
             prog = json.load(fh)
         self.assertEqual(Z.check_rows(pin, rows, cfg["pin"], prog), [])
+        self.assertEqual(Z.check_netfields(rows, Z.read_netfields()), [])
 
 
 if __name__ == "__main__":

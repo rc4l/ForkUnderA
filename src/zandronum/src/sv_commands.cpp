@@ -842,7 +842,7 @@ void SERVERCOMMANDS_SetPlayerArmor( ULONG ulPlayer, ULONG ulPlayerExtra, ServerC
 	ServerCommands::SetPlayerArmor command;
 	command.SetPlayer( &players[ulPlayer] );
 	command.SetArmorAmount( pArmor->Amount );
-	command.SetArmorIcon( pArmor->Icon.isValid() ? TexMan( pArmor->Icon )->Name : "" );
+	command.SetArmorIcon( pArmor->Icon.isValid() ? TexMan( pArmor->Icon )->Name : FString() );
 
 	for ( ClientIterator it ( ulPlayerExtra, flags ); it.notAtEnd(); ++it )
 	{
@@ -4271,7 +4271,7 @@ void SERVERCOMMANDS_SetLineTextureParts( ULONG ulLine, ULONG ulParts, ULONG ulPl
 				continue;
 
 			const FTextureID texture = lines[ulLine].sidedef[side]->GetTexture( position );
-			command.SetTextureName( texture.isValid() ? TexMan[texture]->Name : "-" );
+			command.SetTextureName( texture.isValid() ? TexMan[texture]->Name : FString( "-" ) );
 			command.SetSide( side );
 			command.SetPosition( position );
 			command.sendCommandToClients( ulPlayerExtra, flags );

@@ -661,7 +661,7 @@ void CALLVOTE_BeginVote( FString Command, FString Parameters, FString Reason, UL
 
 	// Display the message in the console.
 	{
-		FString	ReasonBlurb = ( g_VoteReason.Len( )) ? ( ", reason: \"" + g_VoteReason + "\"" ) : "";
+		FString	ReasonBlurb = ( g_VoteReason.Len( )) ? ( ", reason: \"" + g_VoteReason + "\"" ) : FString();
 		if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 			Printf( "%s (%s) has called a vote (\"%s\"%s).\n", players[ulPlayer].userinfo.GetName(), SERVER_GetClient( ulPlayer )->Address.ToString(), g_VoteCommand.GetChars(), ReasonBlurb.GetChars() );
 		else

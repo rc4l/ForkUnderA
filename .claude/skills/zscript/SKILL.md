@@ -52,9 +52,11 @@ every trial's reference run moves with it. `check` runs in CI.
   shadow storage. Cosmetic stubs skip quietly after one warning; gameplay stubs warn loudly.
 - **Networking.** Play code runs on the server only; clients see mirrors. One schema gives every field a script can
   write a carrier (snapshots, a change set, an existing send, or none) and an audience (`server`, `owner` plus any
-  client watching through their eyes, `team`, `all`). Engine fields keep today's audiences in the MVP. A binding
-  that changes actor, player or level state also follows `netcode-adaptation`.
-- **Trials, not mod collections.** Each phase is proven by small trial mods written in the repository, each run on
+  client watching through their eyes, `team`, `all`). Engine fields keep today's audiences in the MVP; each one's
+  is in `commit-tracker/zscript/netfields.tsv`, and CI fails on an engine field without one. A binding that changes
+  actor, player or level state also follows `netcode-adaptation`.
+- **Trials, not mod collections.** Each phase is proven by small trial mods written in the repository
+  (`features/zscript/trials/`, run by `tools/fuactl/scenarios/zscripttrial.mjs <trial> [--uzdoom]`), each run on
   FUA and on upstream at the pin. Never gather or depend on existing mods. Language trials run in CI; trials that play
   the game run locally, since CI plays no game.
 - **Ported code** carries provenance links (`provenance-links`), and identifiers FUA invents carry `fua_`

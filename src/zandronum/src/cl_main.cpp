@@ -6812,7 +6812,7 @@ void ServerCommands::PrintHUDMessage::Execute()
 		return;
 
 	// [BB] We can't create the message if the font doesn't exist.
-	FFont *font = V_GetFont( fontName.IsNotEmpty() ? fontName : "SmallFont" );
+	FFont *font = V_GetFont( fontName.IsNotEmpty() ? fontName.GetChars() : "SmallFont" );
 	if ( font == NULL )
 		return;
 

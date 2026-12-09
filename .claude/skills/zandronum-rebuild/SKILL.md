@@ -45,8 +45,7 @@ engine is running rather than killing them by name -- quit each by port first, o
 - A source for one platform only goes in that platform's list (`PLAT_SDL_SOURCES`, ...). On Windows the
   other platforms' lists are added as header-only, which wins over an entry in the main list too, so a
   Linux-only file is never compiled here; to compile-check one, move it to the main list for one build.
-- A Diligent pass (`features/hwrender/diligent/*.cpp`) goes in the `FUA_DILIGENT_SOURCES` list, which also
-  gives it the C++17 that Diligent's headers need. A platform's window code (`dgwin32.cpp`, `dgsdl.cpp`,
+- A Diligent pass (`features/hwrender/diligent/*.cpp`) goes in the `FUA_DILIGENT_SOURCES` list. A platform's window code (`dgwin32.cpp`, `dgsdl.cpp`,
   `dgcocoa.mm`) goes in that platform's branch of `FUA_DILIGENT_PLATFORM_SOURCES` instead, and includes no
   Diligent header (`dgplatform.h` is the seam).
 

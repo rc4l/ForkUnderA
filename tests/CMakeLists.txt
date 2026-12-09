@@ -5,8 +5,8 @@
 cmake_minimum_required(VERSION 3.14)
 project(zandrox_tests CXX)
 
-# [rc4l] Tests build at C++17 with RTTI on so GoogleMock works, independent of the engine's C++11/-fno-rtti flags.
-set(CMAKE_CXX_STANDARD 17)
+# [rc4l] Tests build at the engine's C++20 with RTTI on so GoogleMock works, independent of the engine's -fno-rtti flag.
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 # [rc4l] Emit compile_commands.json so clang-tidy can find each translation unit's flags.
