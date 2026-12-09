@@ -65,6 +65,38 @@ TEST(SpriteLook, ReversedRangesAreSwapped)
 	EXPECT_FALSE(ComputeInsideVisibleAngles(reversed, 0, 100, 0, 0, 0, false, false));
 }
 
+TEST(SpriteLook, SetVisibleRotationReplacesEveryBoundWithoutFlags)
+{
+	const VisibleRange want = { -10.f, 20.f, -30.f, 40.f };
+	const VisibleRange out = ComputeSetVisibleRange(kFront, want, 0);
+	EXPECT_TRUE(ComputeSameVisibleRange(out, want));
+}
+
+TEST(SpriteLook, SetVisibleRotationFlagsKeepTheirBounds)
+{
+	const VisibleRange want = { -10.f, 20.f, -30.f, 40.f };
+	// [Doruk-Aksoy] Each VRF_ flag alone keeps only its own bound.
+	VisibleRange out = ComputeSetVisibleRange(kFront, want, kVrfNoAngleStart);
+	EXPECT_EQ(out.startAngle, -45.f); EXPECT_EQ(out.endAngle, 20.f); EXPECT_EQ(out.startPitch, -30.f); EXPECT_EQ(out.endPitch, 40.f);
+	out = ComputeSetVisibleRange(kFront, want, kVrfNoAngleEnd);
+	EXPECT_EQ(out.startAngle, -10.f); EXPECT_EQ(out.endAngle, 45.f);
+	out = ComputeSetVisibleRange(kFront, want, kVrfNoPitchStart);
+	EXPECT_EQ(out.startPitch, -90.f); EXPECT_EQ(out.endPitch, 40.f);
+	out = ComputeSetVisibleRange(kFront, want, kVrfNoPitchEnd);
+	EXPECT_EQ(out.startPitch, -30.f); EXPECT_EQ(out.endPitch, 90.f);
+	// [Doruk-Aksoy] VRF_NOANGLE and VRF_NOPITCH together keep all four.
+	EXPECT_TRUE(ComputeSameVisibleRange(ComputeSetVisibleRange(kFront, want, 15), kFront));
+}
+
+TEST(SpriteLook, SameVisibleRangeComparesEachBound)
+{
+	EXPECT_TRUE(ComputeSameVisibleRange(kFront, kFront));
+	EXPECT_FALSE(ComputeSameVisibleRange(kFront, VisibleRange{ -44.f, 45.f, -90.f, 90.f }));
+	EXPECT_FALSE(ComputeSameVisibleRange(kFront, VisibleRange{ -45.f, 44.f, -90.f, 90.f }));
+	EXPECT_FALSE(ComputeSameVisibleRange(kFront, VisibleRange{ -45.f, 45.f, -89.f, 90.f }));
+	EXPECT_FALSE(ComputeSameVisibleRange(kFront, VisibleRange{ -45.f, 45.f, -90.f, 89.f }));
+}
+
 TEST(SpriteLook, PitchRangeHidesItFromAboveAndBelow)
 {
 	const VisibleRange level = { -180.f, 180.f, -10.f, 10.f };

@@ -5120,6 +5120,13 @@ void SERVERCOMMANDS_SetThingSpriteOrientation( AActor *mobj, unsigned int orient
 		command.SetSpriteangle( mobj->Ext().SpriteAngle );
 		command.SetSpriterotation( mobj->Ext().SpriteRotation );
 	}
+	if ( orientFlags & SPRITEORIENT_VISIBLEROTATION )
+	{
+		command.SetVisiblestartangle( mobj->Ext().VisibleStartAngle );
+		command.SetVisibleendangle( mobj->Ext().VisibleEndAngle );
+		command.SetVisiblestartpitch( mobj->Ext().VisibleStartPitch );
+		command.SetVisibleendpitch( mobj->Ext().VisibleEndPitch );
+	}
 	command.sendCommandToClients( ulPlayerExtra, flags );
 }
 

@@ -132,6 +132,15 @@ Command SetThingSpriteOrientation
 		Float spriteangle
 		Float spriterotation
 	EndIf
+
+	# [Doruk-Aksoy] VisibleAngles and VisiblePitch (uzdoom@dfa4f38c8f), which A_SetVisibleRotation sets.
+	If (orientflags & SPRITEORIENT_VISIBLEROTATION)
+		CheckFunction ContainsVisibleRotation
+		Float visiblestartangle
+		Float visibleendangle
+		Float visiblestartpitch
+		Float visibleendpitch
+	EndIf
 EndCommand
 
 # [MobiusU9B] fua_damagetaken: one damage roll, sent only to the player who took it; appended last so no existing id moves.
