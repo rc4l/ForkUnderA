@@ -172,11 +172,17 @@ async function picture(c, label) {
 }
 
 
+// [Doruk-Aksoy] The animation read on each of ten tics in turn, held between them, since reads several tics apart could each land on its first frame.
 async function judgeAnimation(c) {
   const seen = new Set();
-  for (let i = 0; i < 8; i++) {
-    for (const [n, x, y] of (await report(c)).draws) if (x === 300 && y === 188) seen.add(n);
-    await cap.waitTics(c, 2);
+  await cap.exec(c, "fua_debug_holdtics 1");
+  try {
+    for (let i = 0; i < 10; i++) {
+      for (const [n, x, y] of (await report(c)).draws) if (x === 300 && y === 188) seen.add(n);
+      await cap.stepTic(c);
+    }
+  } finally {
+    await cap.exec(c, "fua_debug_holdtics 0");
   }
   return seen.has("ZXANIA") && seen.has("ZXANIB") ? [] : [`the animation at 300,188 showed ${[...seen].join(",") || "nothing"}, not both ZXANIA and ZXANIB`];
 }

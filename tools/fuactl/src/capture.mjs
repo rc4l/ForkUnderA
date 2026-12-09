@@ -136,6 +136,19 @@ export async function waitTics(c, n, { timeoutMs = 30000 } = {}) {
   }
 }
 
+// [Doruk-Aksoy] Lets one tic through fua_debug_holdtics, waits until the game has run it, and fails when more ran, as then nothing held the game.
+export async function stepTic(c, { timeoutMs = 10000 } = {}) {
+  const before = await tic(c);
+  await exec(c, "fua_debug_steptic", { quietMs: 40 });
+  const deadline = Date.now() + timeoutMs;
+  let now;
+  while ((now = await tic(c)) === before) {
+    if (Date.now() > deadline) throw new Error(`fua_debug_steptic never ran a tic past ${before}`);
+    await sleep(2);
+  }
+  if (now !== before + 1) throw new Error(`a step ran ${now - before} tics, not 1: is fua_debug_holdtics on?`);
+}
+
 // [MGOOOOOO] Waits for the level's own clock (leveltime, which a savegame restores) to reach tic, and with paused for the sim to be held there; returns sim.tic's answer.
 export async function waitLevelTime(c, tic, { paused = false, timeoutMs = scaled(120000), pollMs = 30 } = {}) {
   const deadline = Date.now() + timeoutMs;

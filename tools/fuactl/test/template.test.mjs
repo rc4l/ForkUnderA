@@ -149,6 +149,9 @@ test("one side of a scenario takes extra cvars, and a side that is not there is 
   assert.deepEqual(opts.sides[1].cvars, { a: 1 });
   assert.deepEqual(withSideCvars({ name: "x" }, "vk", { b: 2 }).sides, [UZDOOM_VS_OURS[0], { ...UZDOOM_VS_OURS[1], cvars: { b: 2 } }]);
   assert.throws(() => withSideCvars(opts, "nope", {}), /mapreload has no side nope \(uz, reload\)/);
+  const both = { name: "b", sides: [{ name: "vk" }], configs: [{ name: "lan" }] };
+  assert.deepEqual(withSideCvars(both, "vk", { q: "1" }).sides, [{ name: "vk", cvars: { q: "1" } }]);
+  assert.deepEqual(withSideCvars(both, "lan", { q: "1" }).configs[0].serverCvars, { q: "1" });
 });
 
 test("only files that register a template scenario are run, all of them or those named", () => {
@@ -623,6 +626,10 @@ test("a matrix reaches every netplay config's server and clients, over each one'
   ]);
   assert.equal(run.sides, undefined);
   assert.deepEqual(net.configs[0].serverCvars, { fua_snap: 1, fua_snap_nolegacy: 2 });
+  // [Doruk-Aksoy] A scenario with offline sides and netplay configs both, such as id24sbardef, lost the setting on its sides.
+  const both = matrixAdjust({ y: "1" })({ name: "b", sides: [{ name: "vk", cvars: { x: "2" } }], configs: [{ name: "lan" }] });
+  assert.deepEqual(both.sides.map((s) => s.cvars), [{ x: "2", y: "1" }]);
+  assert.deepEqual(both.configs.map((c) => [c.serverCvars, c.clientCvars]), [[{ y: "1" }, { y: "1" }]]);
 });
 
 test("a suite's port goes on every scenario over the run's own adjustment, a skipped or absent one left as it is", () => {
