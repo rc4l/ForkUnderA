@@ -56,13 +56,17 @@ reference. Each folder holds the mod's files and a `trial.json`:
 
 ```json
 { "what": "what the trial proves, in a sentence", "checks": ["each check that must pass"], "map": "MAP01", "settleTics": 70,
-  "warnings": ["each load warning, without the mod's name"], "uzdoom": "error" }
+  "warnings": ["each load warning, without the mod's name"], "uzdoom": "error",
+  "summon": "TrialActorRunner", "saveload": { "saveAfterTics": 20 } }
 ```
 
 The trial's script prints `zstrial <check> pass` or `zstrial <check> fail` for each check, and `zstrial done` when it
 has finished. A check that fails, an expected check that logs nothing, or a trial with checks that never logs its end
 fails the run; on UZDoom so does any script error. With `warnings`, ours must give exactly those load warnings, order
-and case aside. With `"uzdoom": "error"`, UZDoom must refuse the mod with a script error.
+and case aside. With `"uzdoom": "error"`, UZDoom must refuse the mod with a script error. `summon` names a class
+the runner summons once the level starts, on both engines, for a trial that drives itself from an actor. With
+`saveload`, ours saves that many tics later and then loads the save: every `zstrial state <key> <value>` line the
+trial printed after the save must print again, the same, after the load.
 
 ```sh
 node tools/fuactl/scenarios/zscripttrial.mjs trial_empty            # on ours (the staged binary, or FUACTL_ENGINE)
@@ -80,6 +84,7 @@ the trial with no engine.
 | `trial_load`      | a lump with includes and a version line loads with exactly its warnings   | 2     |
 | `trial_sandbox`   | each surface NetsafeZScript never binds refuses with a warning, and the mod loads | 2 |
 | `trial_badsyntax` | a lump that does not parse is skipped with a warning, and the game starts | 2     |
+| `trial_actor`     | a script actor's overrides, fields and state function, a DECORATE child, and a save and load | 3 |
 
 `trial_lang` runs its checks from an event handler, so on ours it runs in the engine once event handlers do.
 

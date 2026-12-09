@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
-import { trialFiles, trialSpec, trialResults, judgeTrialLog, uzdoomScriptErrors, trialArg, runTrialInUzdoom, loadWarnings, judgeWarnings, judgeLaunchFor, TRIALS_DIR, SETTLE_TICS } from "../scenarios/zscripttrial.mjs";
+import { trialFiles, trialSpec, trialResults, judgeTrialLog, uzdoomScriptErrors, trialArg, runTrialInUzdoom, loadWarnings, judgeWarnings, judgeLaunchFor, trialState, judgeSaveLoad, TRIALS_DIR, SETTLE_TICS } from "../scenarios/zscripttrial.mjs";
 
 const spec = (checks) => ({ name: "t", checks, what: "w", map: "MAP01", settleTics: 1 });
 
@@ -17,7 +17,33 @@ test("a trial folder packs every file by its path, without trial.json", () => {
 
 test("a spec fills in its defaults", () => {
   const s = trialSpec("x", "/d", () => JSON.stringify({ checks: ["a"] }));
-  assert.deepEqual(s, { name: "x", dir: "/d", what: "x", checks: ["a"], map: "MAP01", settleTics: SETTLE_TICS, warnings: null, uzdoom: "loads" });
+  assert.deepEqual(s, { name: "x", dir: "/d", what: "x", checks: ["a"], map: "MAP01", settleTics: SETTLE_TICS, warnings: null, uzdoom: "loads", summon: null, saveload: null });
+});
+
+test("a trial's state is each key's last value", () => {
+  assert.deepEqual([...trialState("zstrial state hp 100\r\nzstrial state pos 1 2 3\nzstrial state hp 80\nzstrial a pass")], [["hp", "80"], ["pos", "1 2 3"]]);
+});
+
+test("a load must print again every state printed after the save, the same", () => {
+  assert.deepEqual(judgeSaveLoad("zstrial state hp 80\nzstrial state ticks 9", "zstrial state ticks 9\nzstrial state hp 80"), []);
+  assert.deepEqual(judgeSaveLoad("zstrial state hp 80\nzstrial state ticks 9", "zstrial state hp 70"), ["state hp was 80, after the load 70", "state ticks was not printed after the load"]);
+  assert.deepEqual(judgeSaveLoad("", "zstrial state hp 70"), ["the trial printed no zstrial state after the save"]);
+});
+
+test("ours summons the trial's class, saves, loads and judges the state either side", async () => {
+  const lines = [];
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(process.env.TEMP || "/tmp"), "zstrial-sl-"));
+  const logFile = path.join(dir, "e.log");
+  fs.writeFileSync(logFile, "");
+  const say = (t) => fs.appendFileSync(logFile, t + "\n");
+  const exec = async (c, text) => { lines.push(text); return ""; };
+  let waits = 0;
+  const waitTics = async () => { waits++; if (waits > 1) say("zstrial state hp 80"); };
+  const s = { ...spec([]), summon: "Runner", saveload: { saveAfterTics: 5 } };
+  const r = await judgeLaunchFor(s, exec, waitTics)({}, { log: logFile, stdioLog: null }, "vk");
+  assert.equal(r.failed, 0, r.line);
+  assert.deepEqual(lines, ["summon Runner", "save fuactl_zstrial_t.zds", "load fuactl_zstrial_t.zds"]);
+  assert.equal(waits, 3);
 });
 
 test("load warnings are read without the mod's name", () => {
@@ -86,6 +112,9 @@ test("UZDoom's run is judged by its log", () => {
   const entered = "Execution of the map MAP01 begins\n";
   const ok = runTrialInUzdoom(s, { dir, run: () => "\nMAP01 - Entryway\n" + entered });
   assert.equal(ok.failed, 0, ok.line);
+  let chain = null;
+  runTrialInUzdoom({ ...s, summon: "Runner" }, { dir, run: (o) => { chain = o.chain; return entered; } });
+  assert.match(chain, /^wait 2;summon Runner;wait \d+;quit$/);
   const bad = runTrialInUzdoom(s, { dir, run: () => "Script error, \"t.pk3:zscript.zs\" line 1:\n" });
   assert.equal(bad.failed, 1);
   assert.match(bad.line, /never entered MAP01/);

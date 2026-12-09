@@ -5,6 +5,9 @@
 // A trial is a folder packed as a pk3. Its zscript prints `zstrial <check> pass|fail` per check and `zstrial done` at
 // the end; trial.json names the checks that must pass and what the trial proves. A trial.json with "warnings" lists
 // the load warnings ours must give, without the mod's name, and "uzdoom": "error" says UZDoom must refuse the mod.
+// "summon" names a class the runner summons once the level starts, on both engines, for a trial that drives itself
+// from an actor. "saveload": { "saveAfterTics": N } saves N tics after that on ours, then loads the save: every
+// `zstrial state <key> <value>` line the trial printed after the save must print again, the same, after the load.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -35,7 +38,24 @@ export function trialFiles(dir, read = fs.readFileSync, list = (d) => fs.readdir
 // [rc4l] A trial's description and expectations from its trial.json, with defaults for what it leaves out.
 export function trialSpec(name, dir = path.join(TRIALS_DIR, name), read = fs.readFileSync) {
   const spec = JSON.parse(read(path.join(dir, "trial.json"), "utf8"));
-  return { name, dir, what: spec.what || name, checks: spec.checks || [], map: spec.map || "MAP01", settleTics: spec.settleTics || SETTLE_TICS, warnings: spec.warnings || null, uzdoom: spec.uzdoom || "loads" };
+  return { name, dir, what: spec.what || name, checks: spec.checks || [], map: spec.map || "MAP01", settleTics: spec.settleTics || SETTLE_TICS, warnings: spec.warnings || null, uzdoom: spec.uzdoom || "loads", summon: spec.summon || null, saveload: spec.saveload || null };
+}
+
+// [rc4l] The state a trial printed as `zstrial state <key> <value>`, each key's last value.
+export function trialState(log) {
+  return new Map([...String(log).matchAll(/zstrial state (\S+) ([^\r\n]*)/g)].map((m) => [m[1], m[2].trim()]));
+}
+
+// [rc4l] What differs between the state a trial printed after its save and after loading it: a key the load did not print again or printed with another value, or no state at all.
+export function judgeSaveLoad(before, after) {
+  const a = trialState(before), b = trialState(after);
+  if (!a.size) return ["the trial printed no zstrial state after the save"];
+  const faults = [];
+  for (const [k, v] of a) {
+    if (!b.has(k)) faults.push(`state ${k} was not printed after the load`);
+    else if (b.get(k) !== v) faults.push(`state ${k} was ${v}, after the load ${b.get(k)}`);
+  }
+  return faults;
 }
 
 // [rc4l] The load warnings fua_zs_warnings printed, each without the mod's name the trial cannot know.
@@ -89,7 +109,8 @@ export const readLog = (f) => (f && fs.existsSync(f) ? fs.readFileSync(f, "utf8"
 export function playModInUzdoom(spec, { dir = fs.mkdtempSync(path.join(os.tmpdir(), `zstrial-${spec.name}-uz-`)), run = runUzdoom, extra = [] } = {}) {
   const file = path.join(dir, `${spec.name}.pk3`);
   fs.writeFileSync(file, pk3(trialFiles(spec.dir)));
-  const log = run({ pk3: file, map: spec.map, chain: `wait ${spec.settleTics};quit`, dir: path.join(dir, "run"), timeoutMs: 90000, extra });
+  const summon = spec.summon ? `wait 2;summon ${spec.summon};` : "";
+  const log = run({ pk3: file, map: spec.map, chain: `${summon}wait ${spec.settleTics};quit`, dir: path.join(dir, "run"), timeoutMs: 90000, extra });
   return { log, faults: [...(uzdoomEntered(log, spec.map) ? [] : [`UZDoom never entered ${spec.map}`]), ...uzdoomScriptErrors(log)] };
 }
 
@@ -100,12 +121,30 @@ export function runTrialInUzdoom(spec, opts = {}) {
   return verdict(`${spec.name} uzdoom`, [...faults, ...judgeTrialLog(spec, log)], spec.what);
 }
 
-// [rc4l] The trial on ours: launched into its map, given its tics, then judged by the engine's log and the load warnings fua_zs_warnings lists.
-export function judgeLaunchFor(spec, exec = cap.exec) {
+// [rc4l] The trial on ours: launched into its map, its class summoned, given its tics, saved and loaded when it asks, then judged by the engine's log and the load warnings fua_zs_warnings lists.
+export function judgeLaunchFor(spec, exec = cap.exec, waitTics = cap.waitTics) {
   return async (c, inst, label) => {
-    await cap.waitTics(c, spec.settleTics);
+    const files = [inst.log, inst.stdioLog];
+    const marks = () => files.map((f) => readLog(f).length);
+    const since = (at) => files.map((f, i) => readLog(f).slice(at[i])).join("\n");
+    const log = () => since([0, 0]);
+    if (spec.summon) await exec(c, `summon ${spec.summon}`);
+    const faults = [];
+    if (spec.saveload) {
+      await waitTics(c, spec.saveload.saveAfterTics);
+      await exec(c, `save fuactl_zstrial_${spec.name}.zds`);
+      const saved = marks();
+      await waitTics(c, spec.settleTics);
+      const before = since(saved);
+      await exec(c, `load fuactl_zstrial_${spec.name}.zds`);
+      const loaded = marks();
+      await waitTics(c, spec.settleTics);
+      faults.push(...judgeSaveLoad(before, since(loaded)));
+    } else {
+      await waitTics(c, spec.settleTics);
+    }
     const warnings = spec.warnings ? await exec(c, "fua_zs_warnings") : "";
-    return verdict(`${spec.name} ${label}`, [...judgeTrialLog(spec, readLog(inst.log) + "\n" + readLog(inst.stdioLog)), ...judgeWarnings(spec, warnings)], spec.what);
+    return verdict(`${spec.name} ${label}`, [...judgeTrialLog(spec, log()), ...judgeWarnings(spec, warnings), ...faults], spec.what);
   };
 }
 
