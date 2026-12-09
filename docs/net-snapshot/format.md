@@ -130,7 +130,8 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
 - Cosmetic events: `SnapCosGeneric`, `SnapCosBlood`, and `SnapCosCursor`, which reads past its end
   the way `BYTESTREAM_s` does. `SVC2_SNAPCOSMETIC` is the map stamp (a byte), a count (a word), then
   each event's flags byte and body. Generic: class, x y z, an angle byte, velocity, then the state
-  and extras by flag. Blood: x y z, a direction byte, a damage byte, the originator. Splatter: x y
+  and extras by flag, the last of them `SNAP_COSX_TID`, the four-byte TID an ACS spawn gave a
+  client-side actor, which its client copy takes before its first state runs. Blood: x y z, a direction byte, a damage byte, the originator. Splatter: x y
   z, the originator.
 - Sizes that bound buffers, in the widest frame: `SNAP_MAX_RECORD_BYTES` (113 narrow, as
   `SNAP_MAX_RECORD_BYTES_NARROW`; `RecordBytesMax` for a frame), `SNAP_MAX_EVENT_BYTES`,

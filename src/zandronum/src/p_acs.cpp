@@ -149,6 +149,7 @@
 #include "features/acs-qzandronum/acsqzandronum.h"   // [Doruk-Aksoy] Q-Zandronum's standalone functions, 24110-24116
 #include "features/acs-qzandronum/computation/acsqzandronum_compute.h"
 #include "features/decorate-uzdoom/mugshot.h"   // [Doruk-Aksoy] SetMugshotState to the activator's viewers
+#include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
 #include <cstddef>
 
 // [BB] A std::pair inside TArray inside TArray didn't seem to work.
@@ -4154,7 +4155,7 @@ do_count:
 			}
 			return false;
 		};
-		TThinkerIterator<AActor> iterator;
+		zx::decorateuzdoom::TSideIterator<AActor> iterator(false);	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: the world's actors alone
 		while ( (actor = iterator.Next ()) )
 		{
 			if ( counts( actor ))
@@ -5756,10 +5757,10 @@ static FSoundID GetActorSound(const AActor *actor, int soundtype)
 	case SOUND_Pain:		return actor->PainSound;
 	case SOUND_Death:		return actor->DeathSound;
 	case SOUND_Active:		return actor->ActiveSound;
-	case SOUND_Use:			return actor->UseSound;
-	case SOUND_Bounce:		return actor->BounceSound;
-	case SOUND_WallBounce:	return actor->WallBounceSound;
-	case SOUND_CrushPain:	return actor->CrushPainSound;
+	case SOUND_Use:			return actor->Cls().UseSound;
+	case SOUND_Bounce:		return actor->Cls().BounceSound;
+	case SOUND_WallBounce:	return actor->Cls().WallBounceSound;
+	case SOUND_CrushPain:	return actor->Cls().CrushPainSound;
 	case SOUND_Howl:		return actor->GetClass()->Meta.GetMetaInt(AMETA_HowlSound);
 	case SOUND_Push:		return actor->GetClass()->Meta.GetMetaInt(AMETA_PushSound);
 	default:				return 0;

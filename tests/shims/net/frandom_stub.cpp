@@ -9,7 +9,7 @@
 #include "zstring.h"
 
 FRandom::FRandom() {}
-FRandom::FRandom(const char *) {}
+FRandom::FRandom(const char *, bool) {}
 FRandom::~FRandom() {}
 
 QWORD FRandom::GenRand64()

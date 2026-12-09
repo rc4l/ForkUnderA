@@ -169,6 +169,8 @@
 #include "features/acs-setmusicvolume/computation/musicvolume_compute.h"   // [Doruk-Aksoy] FuaSetMusicVolume's factor
 #include "features/burrow/burrow.h"   // [MGOOOOOO] FuaThingBurrow's run
 #include "features/sticky/sticky.h"   // [MGOOOOOO] FuaThingStick's stick
+#include "features/attach-light/attachlight.h"   // [Doruk-Aksoy] FuaThingUserLight's light
+#include "features/attach-light/computation/attachlight_compute.h"
 #include "features/acs-shaders/acsshaders.h"   // [Doruk-Aksoy] FuaSetShaderEnabled and FuaSetShaderUniform
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] FuaSetActorMaterial and FuaSetActorUniform
 #include "features/net-client/computation/serverfloor_compute.h"   // [Doruk-Aksoy] ComputeServerHeldFloorZ
@@ -1201,6 +1203,17 @@ void CLIENT_RequestSnapshot( void )
 	// [BB] Clear the value of the FriendlyFire bool defined in p_interaction.cpp. This is pretty hackish,
 	// but prevents the clients from needing to call P_DamageMobj.
 	FriendlyFire = false;
+}
+
+//*****************************************************************************
+//
+// [Kaori-Chani] features/net-snapshot's fua_dev_requestsnapshot: as SVCC_MAPLOAD asks, at once
+// rather than after a countdown.
+void CLIENT_RequestSnapshotNow( void )
+{
+	g_ulRetryTicks = 0;
+	CLIENT_SetConnectionState( CTS_REQUESTINGSNAPSHOT );
+	CLIENT_RequestSnapshot( );
 }
 
 //*****************************************************************************
@@ -2707,12 +2720,17 @@ void CLIENT_ProcessCommand( LONG lCommand, BYTESTREAM_s *pByteStream )
 
 			case SVC2_STOPALLSOUNDSONTHING:
 				{
-					AActor* actor = CLIENT_FindThingByNetID( pByteStream->ReadShort());
+					// [Kaori-Chani] The id is kept, as the mirror is stopped below too.
+					const unsigned short netID = pByteStream->ReadShort();
+					AActor* actor = CLIENT_FindThingByNetID( netID );
 
 					if ( actor )
 					{
 						S_StopAllSoundsFromActor( actor );
 					}
+					// [Kaori-Chani] features/net-snapshot: and its mirror's, where from level 2
+					// its sounds play.
+					zx::netsnapshot::StopMirrorSounds( netID );
 				}
 				break;
 
@@ -4896,6 +4914,12 @@ void ServerCommands::SetPlayerTeam::Execute()
 //
 void ServerCommands::SetPlayerCamera::Execute()
 {
+	// [Kaori-Chani] features/net-snapshot: a camera whose mirror hasn't entered yet is waited for,
+	// and this runs again with it, or with none, unless a later camera command came first.
+	if ( zx::netsnapshot::DeferUntilMirror( [copy = *this]( AActor *pActor ) mutable
+		{ copy.SetCamera( pActor ); copy.Execute( ); }, zx::netsnapshot::kSnapEarlyKeyCamera ))
+		return;
+
 	AActor *oldcamera = players[consoleplayer].camera;
 
 	if ( camera == NULL )
@@ -5914,7 +5938,7 @@ void ServerCommands::SetThingState::Execute()
 	{
 	case STATE_SEE:
 
-		newState = actor->SeeState;
+		newState = actor->Cls().SeeState;
 		break;
 	case STATE_SPAWN:
 
@@ -8481,6 +8505,29 @@ void ServerCommands::FuaThingStick::Execute()
 
 //*****************************************************************************
 //
+// [Doruk-Aksoy] features/attach-light: a light the server's DECORATE attached by id, which this actor and its mirror draw.
+void ServerCommands::FuaThingUserLight::Execute()
+{
+	zx::attachlight::UserLight light;
+	light.id = FName( id.GetChars( )).GetIndex( );
+	light.def = def.Len( ) > 0 ? FName( def.GetChars( )).GetIndex( ) : int( NAME_None );
+	light.type = type;
+	light.color = static_cast<unsigned>( color );
+	light.radius1 = radius1;
+	light.radius2 = radius2;
+	light.flags = flags;
+	zx::attachlight::TakeFromServer( actor, light );
+}
+
+//*****************************************************************************
+//
+void ServerCommands::FuaRemoveThingUserLight::Execute()
+{
+	zx::attachlight::RemoveFromServer( actor, FName( id.GetChars( )));
+}
+
+//*****************************************************************************
+//
 void ServerCommands::FuaSetPlayerField::Execute()
 {
 	// [Doruk-Aksoy] features/acs-player-fields: a server script's write to a pawn's field; a field the command never sends is refused.
@@ -10471,15 +10518,27 @@ static void client_EarthQuake( BYTESTREAM_s *pByteStream )
 	zx::quake::QuakeWire q;
 	zx::quake::ComputeReadQuake( source, q );
 
+	// Create the earthquake. Since this is client-side, damage is always 0.
+	const auto start = [quakesound, q]( AActor *pCenter )
+	{
+		new DEarthquake( pCenter, q.intensity[0] / 256.0, q.intensity[1] / 256.0,
+			q.intensity[2] / 256.0, q.duration, 0, q.tremorRadius, quakesound, q.flags,
+			q.waveSpeed[0], q.waveSpeed[1], q.waveSpeed[2], q.falloff, q.highpoint,
+			q.rollIntensity, q.rollWave, 0, 0, 0 );
+	};
+
 	// Find the actor that represents the center of the quake based on the network
 	// ID sent. If we can't find the actor, then the quake has no center.
 	AActor *pCenter = zx::netsnapshot::ActorForNetID( netID ); // [Kaori-Chani] or its mirror
+	// [Kaori-Chani] features/net-snapshot: a centre spawned in the quake's own tic, whose mirror
+	// hasn't entered yet, is waited for, and the quake started on it once found.
+	if ( zx::netsnapshot::DeferUntilMirrorFor( netID, pCenter, [start]( AActor *pFound )
+		{ if ( pFound != NULL ) start( pFound ); } ))
+		return;
 	if ( pCenter == NULL )
 		return;
 
-	// Create the earthquake. Since this is client-side, damage is always 0.
-	new DEarthquake( pCenter, q.intensity[0] / 256.0, q.intensity[1] / 256.0, q.intensity[2] / 256.0, q.duration, 0, q.tremorRadius, quakesound, q.flags,
-		q.waveSpeed[0], q.waveSpeed[1], q.waveSpeed[2], q.falloff, q.highpoint, q.rollIntensity, q.rollWave, 0, 0, 0 );
+	start( pCenter );
 }
 
 //*****************************************************************************
@@ -10666,18 +10725,24 @@ static void client_SetCameraToTexture( BYTESTREAM_s *pByteStream )
 	// Read in the FOV of the camera.
 	lFOV = pByteStream->ReadByte();
 
-	// Find the actor that represents the camera. If we can't find the actor, then
-	// break out.
-	pCamera = CLIENT_FindThingByNetID( netID );
-	if ( pCamera == NULL )
-		return;
-
 	picNum = TexMan.CheckForTexture( pszTexture, FTexture::TEX_Wall, FTextureManager::TEXMAN_Overridable );
 	if ( !picNum.Exists() )
 	{
 		CLIENT_PrintWarning( "client_SetCameraToTexture: %s is not a texture\n", pszTexture );
 		return;
 	}
+
+	// Find the actor that represents the camera. If we can't find the actor, then
+	// break out.
+	// [Kaori-Chani] features/net-snapshot: or its mirror, waited for when it hasn't entered yet,
+	// the last command for each texture winning.
+	pCamera = zx::netsnapshot::ActorForNetID( netID );
+	if ( zx::netsnapshot::DeferUntilMirrorFor( netID, pCamera, [picNum, lFOV]( AActor *pFound )
+		{ if ( pFound != NULL ) FCanvasTextureInfo::Add( pFound, picNum, lFOV ); },
+		zx::netsnapshot::kSnapEarlyKeyCameraTexture | (unsigned int)picNum.GetIndex( )))
+		return;
+	if ( pCamera == NULL )
+		return;
 
 	FCanvasTextureInfo::Add( pCamera, picNum, lFOV );
 }

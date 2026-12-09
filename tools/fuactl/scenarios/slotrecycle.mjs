@@ -1,4 +1,4 @@
-// [Doruk-Aksoy] Rooms of translated pillars, more of them than a 128-slot table holds but few in any one room, drawn with the full table and again with fua_dg_slotcap 160 in one launch: exit 0 when the small table recycles slots, stays bindless and draws every room exactly as the full one does.
+// [Doruk-Aksoy] Rooms of translated pillars, more of them than a 128-slot table holds but few in any one room, drawn with the full table and again with fua_dg_slotcap 160 in one launch: exit 0 when the cut's overflow drops the array from the scene shaders, and the small table recycles slots, stays bindless and draws every room exactly as the full one does.
 //
 // usage:  node scenarios/slotrecycle.mjs [port]
 import fs from "node:fs";
@@ -43,9 +43,12 @@ export const VISITS = [0, 1, 2, 3, 4, 0, 2];
 // [Doruk-Aksoy] The table line fua_dg_dynstats prints.
 export const SLOT_LINE = /material slots: (\d+) of (\d+) in the table, (\d+) pinned, (\d+) recycled since load, bindless (on|off)/;
 const PAST_FILL = /past the fill \((\d+) since load\)/;
+// [Doruk-Aksoy] Whether the world draws with the material array, and whether its shaders were built with it.
+export const ARRAY_LINE = /bindless (on|off), scene array (on|off)/;
 
 // [Doruk-Aksoy] The verdict: the small table must have recycled, stayed bindless, put nothing past the fill and drawn every visit as the full table did.
-export function judgeSlotRecycle(label, { stats, diffs }) {
+// [Doruk-Aksoy] And at the cut, which overflows the full table for the rest of its level, bindless must be off and the scene shaders without the array, which no binding per material writes.
+export function judgeSlotRecycle(label, { stats, cut, diffs }) {
   const m = SLOT_LINE.exec(stats), past = PAST_FILL.exec(stats);
   if (!m) return { line: `FAIL ${label}: fua_dg_dynstats printed no material slot line`, failed: 1 };
   const [, inTable, capacity, pinned, recycled, bindless] = m;
@@ -53,6 +56,10 @@ export function judgeSlotRecycle(label, { stats, diffs }) {
   if (!(Number(recycled) > 0)) why.push("nothing was recycled");
   if (bindless !== "on") why.push("bindless turned off");
   if (past && Number(past[1]) > 0) why.push(`${past[1]} slots past the fill`);
+  const atCut = ARRAY_LINE.exec(cut || "");
+  if (!atCut) why.push("the slot line at the cut names no scene array");
+  else if (atCut[1] !== "off") why.push("the cut left bindless on, so no overflow was drawn");
+  else if (atCut[2] !== "off") why.push("at the cut bindless is off but the scene shaders still carry the material array");
   const off = diffs.filter((d) => !(d.diff === 0));
   for (const d of off) why.push(`visit ${d.visit} (room ${d.room}) ${d.diff === null ? "not captured" : `differs by ${d.diff.toFixed(4)}`}`);
   const facts = `${inTable} of ${capacity} slots, ${pinned} pinned, ${recycled} recycled`;
@@ -79,13 +86,15 @@ const SCENE = [0, 0.03, 1, 1];
 export async function judgeLaunch(c, inst, label) {
   const full = await visitAll(c, "full");
   await cap.exec(c, "fua_dg_slotcap 160");
+  await cap.waitTics(c, 5);
+  const cut = await cap.exec(c, "fua_dg_dynstats", { quietMs: 400 });
   await cap.exec(c, "map MAP01", { quietMs: 400 });
   await cap.waitInLevel(c);
   const small = await visitAll(c, "small");
   const stats = await cap.exec(c, "fua_dg_dynstats", { quietMs: 400 });
   const diffs = VISITS.map((room, visit) => ({ visit, room,
     diff: full[visit] && small[visit] ? boxDiff(decodePNG(full[visit]), decodePNG(small[visit]), SCENE, 1) : null }));
-  return judgeSlotRecycle(label, { stats, diffs });
+  return judgeSlotRecycle(label, { stats, cut, diffs });
 }
 
 runScenarioIfMain(import.meta.url, () => ({ name: "slotrecycle", wad: buildSlotRecycleWad(), maps: ["MAP01"],

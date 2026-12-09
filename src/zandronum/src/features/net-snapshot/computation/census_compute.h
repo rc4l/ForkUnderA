@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Doruk-Aksoy
+//
+// Description: Why a networked actor is left out of a frame's capture, which a client reads as a
+// leave: a spectator's pawn, carried inventory, or a hide where the map resets. Pure: capture.cpp
+// asks it for each actor its walk takes.
+//
 
 #ifndef __SNAP_CENSUS_COMPUTE_H__
 #define __SNAP_CENSUS_COMPUTE_H__

@@ -23,6 +23,15 @@ std::string Quoted(const std::string &s)
 	return zx::json::ComputeJsonQuoted(s);
 }
 
+// [Doruk-Aksoy] A light row's light, or nothing for any other actor.
+std::string LightJson(const WorldActorRow::Light &l)
+{
+	if (!l.set) return "";
+	return ",\"light\":{\"r\":" + std::to_string(l.red) + ",\"g\":" + std::to_string(l.green) + ",\"b\":" + std::to_string(l.blue) +
+		",\"size1\":" + std::to_string(l.size1) + ",\"size2\":" + std::to_string(l.size2) + ",\"type\":" + std::to_string(l.type) +
+		",\"spot\":" + (l.spot ? "1" : "0") + (l.spotPitchSet ? ",\"spitch\":" + Num(l.spotPitch) : "") + "}";
+}
+
 std::string NumList(const std::vector<double> &values)
 {
 	std::string out;
@@ -65,6 +74,7 @@ std::string ComputeWorldActorJson(const WorldActorRow &row)
 		",\"dsx\":" + Num(row.drawnScaleX) + ",\"dsy\":" + Num(row.drawnScaleY) + ",\"sprite\":" + Quoted(row.sprite) + ",\"tr\":" + std::to_string(row.translation) +
 		",\"rf\":" + std::to_string(row.renderFlags) + ",\"rf2\":" + std::to_string(row.renderFlags2) + ",\"alpha\":" + Num(row.alpha) + ",\"style\":" + std::to_string(row.style) +
 		",\"fl\":" + std::to_string(row.flags) + ",\"fl8\":" + std::to_string(row.flags8) + ",\"bounce\":" + std::to_string(row.bounceFlags) + (row.mirror ? ",\"mirror\":1" : "") +
+		(row.dormant ? ",\"dormant\":1" : "") +
 		(row.spriteOffsetX != 0 || row.spriteOffsetY != 0 ? ",\"sox\":" + Num(row.spriteOffsetX) + ",\"soy\":" + Num(row.spriteOffsetY) : "") +
 		(row.viewYaw != 0 || row.viewPitch != 0 || row.viewRoll != 0 ? ",\"vyaw\":" + Num(row.viewYaw) + ",\"vpitch\":" + Num(row.viewPitch) + ",\"vroll\":" + Num(row.viewRoll) : "") +
 		(row.spriteAngle != 0 || row.spriteRotation != 0 ? ",\"sang\":" + Num(row.spriteAngle) + ",\"srot\":" + Num(row.spriteRotation) : "") +
@@ -73,8 +83,9 @@ std::string ComputeWorldActorJson(const WorldActorRow &row)
 		(row.stencil != 0 ? ",\"fill\":" + std::to_string(row.stencil) : "") +
 		(row.gravity != 1 ? ",\"grav\":" + Num(row.gravity) : "") +
 		(row.roll != 0 ? ",\"roll\":" + Num(row.roll) : "") +
+		(row.prevAngle != row.angle ? ",\"pang\":" + Num(row.prevAngle) : "") +
 		(row.viewAlpha >= 0 && row.viewAlpha != row.alpha
-			? ",\"valpha\":" + Num(row.viewAlpha) : "") + "}";
+			? ",\"valpha\":" + Num(row.viewAlpha) : "") + LightJson(row.light) + "}";
 }
 
 bool ComputeListsMirror(bool idHasLegacy, bool allMirrors) { return allMirrors || !idHasLegacy; }
@@ -82,6 +93,17 @@ bool ComputeListsMirror(bool idHasLegacy, bool allMirrors) { return allMirrors |
 void ComputeSortActorRows(std::vector<WorldActorRow> &rows)
 {
 	std::stable_sort(rows.begin(), rows.end(), [](const WorldActorRow &a, const WorldActorRow &b) { return a.netId < b.netId; });
+}
+
+// [Doruk-Aksoy] A row's ",offsets:[...]" when it was asked for, else nothing.
+static std::string OffsetsField(bool wanted, const double *v, int n)
+{
+	if (!wanted)
+		return "";
+	std::string out = ",\"offsets\":[";
+	for (int k = 0; k < n; k++)
+		out += (k ? "," : "") + Num(v[k]);
+	return out + "]";
 }
 
 std::string ComputeSectorStateJson(const SectorStateRow &row)
@@ -94,13 +116,14 @@ std::string ComputeSectorStateJson(const SectorStateRow &row)
 		Num(row.yScaleCeiling) + "],\"rotation\":[" + Num(row.angleFloor) + "," + Num(row.angleCeiling) + "],\"damage\":[" + std::to_string(row.damageAmount) + "," +
 		std::to_string(row.damageInterval) + "," + std::to_string(row.damageLeak) + "," + std::to_string(row.damageFlags) + "],\"damageType\":" + Quoted(row.damageType) +
 		",\"glow\":[" + std::to_string(row.glowFloorColor) + "," + Num(row.glowFloorHeight) + "," + std::to_string(row.glowCeilingColor) + "," + Num(row.glowCeilingHeight) +
-		"],\"fogDensity\":" + std::to_string(row.fogDensity) + ",\"health\":[" + std::to_string(row.healthFloor) + "," + std::to_string(row.healthCeiling) + "," + std::to_string(row.health3d) + "],\"lights\":[" + NumList(row.lightTops) + "]}";
+		"],\"fogDensity\":" + std::to_string(row.fogDensity) + ",\"health\":[" + std::to_string(row.healthFloor) + "," + std::to_string(row.healthCeiling) + "," + std::to_string(row.health3d) + "],\"lights\":[" + NumList(row.lightTops) + "]" +
+		OffsetsField(row.offsets, row.planeOffsets, 4) + "}";
 }
 
 std::string ComputeSideStateJson(const SideStateRow &row)
 {
 	return "{\"i\":" + std::to_string(row.index) + ",\"top\":" + Quoted(row.top) + ",\"mid\":" + Quoted(row.mid) + ",\"bottom\":" + Quoted(row.bottom) +
-		",\"light\":" + std::to_string(row.light) + ",\"flags\":" + std::to_string(row.flags) + "}";
+		",\"light\":" + std::to_string(row.light) + ",\"flags\":" + std::to_string(row.flags) + OffsetsField(row.offsets, row.partOffsets, 6) + "}";
 }
 
 std::string ComputeLineStateJson(const LineStateRow &row)
@@ -126,6 +149,17 @@ std::string ComputeQuakeRowJson(const QuakeRow &row)
 		+ ",\"roll\":" + Num(row.rollIntensity) + ",\"rollwave\":" + Num(row.rollWave) + ",\"damrad\":" + Num(row.damageRadius)
 		+ ",\"tremrad\":" + Num(row.tremorRadius) + ",\"damagemul\":" + Num(row.damageMultiplier) + ",\"thrustmul\":" + Num(row.thrustMultiplier)
 		+ ",\"damage\":" + std::to_string(row.damage) + "}";
+}
+
+std::string ComputeCameraTexRowJson(const CameraTexRow &row)
+{
+	return "{\"texture\":" + Quoted(row.texture) + ",\"fov\":" + std::to_string(row.fov)
+		+ ",\"netid\":" + std::to_string(row.netId) + (row.mirror ? ",\"mirror\":1" : "") + "}";
+}
+
+std::string ComputeThinkerCountJson(const ThinkerCountRow &row)
+{
+	return "{\"class\":" + Quoted(row.cls) + ",\"count\":" + std::to_string(row.count) + "}";
 }
 
 std::string ComputePSpriteLayerJson(const PSpriteLayerRow &row)

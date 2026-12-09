@@ -100,6 +100,9 @@
 #include "features/sector-damage/computation/sectordamage_compute.h"	// [Doruk-Aksoy] the sector damage model
 #include "features/mbf21/computation/smartmove_compute.h"	// [Doruk-Aksoy] lift sectors for MBF's AI
 #include "features/compat-rules/computation/compatrules_compute.h"	// [Doruk-Aksoy] UZDoom's Nov 2026 compat flags
+#include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
+#include "features/id24-specials/id24specials.h"	// [Doruk-Aksoy] ID24 flat transforms
+#include "features/id24-specials/computation/id24specials_compute.h"	// [Doruk-Aksoy] ID24 two-sided wall scrollers
 
 // [Doruk-Aksoy] The compute unit's lift specials are p_lnspec.h's.
 static_assert(zx::mbf21::kPlatDownWaitUpStay == Plat_DownWaitUpStay && zx::mbf21::kPlatUpWaitDownStay == Plat_UpWaitDownStay
@@ -716,7 +719,9 @@ void P_SectorDamage(int tag, int amount, FName type, const PClass *protectClass,
 		for (actor = sec->thinglist; actor != NULL; actor = next)
 		{
 			next = actor->snext;
-			DoSectorDamage(actor, sec, amount, type, protectClass, flags);
+			// [Doruk-Aksoy] uzdoom@f7e62a8cd6: a client-side actor is in no sector's list there, so no sector hurts it.
+			if (!zx::decorateuzdoom::IsClientSide(actor))
+				DoSectorDamage(actor, sec, amount, type, protectClass, flags);
 		}
 		// If this is a 3D floor control sector, also do for anything in/on
 		// those 3D floors.
@@ -727,6 +732,8 @@ void P_SectorDamage(int tag, int amount, FName type, const PClass *protectClass,
 			for (actor = sec2->thinglist; actor != NULL; actor = next)
 			{
 				next = actor->snext;
+				if (zx::decorateuzdoom::IsClientSide(actor))
+					continue;
 				// Only affect actors touching the 3D floor
 				fixed_t z1 = sec->floorplane.ZatPoint(actor->x, actor->y);
 				fixed_t z2 = sec->ceilingplane.ZatPoint(actor->x, actor->y);
@@ -1744,9 +1751,14 @@ void P_SpawnSpecials (void)
 				{
 					FSectorTagIterator itr(lines[i].args[0]);
 					while ((s = itr.Next()) >= 0)
-						 sectors[s].sky = (i + 1) | PL_SKYFLAT; 
+						 sectors[s].sky = (i + 1) | PL_SKYFLAT;
 					break;
 				}
+
+			// [Doruk-Aksoy] features/id24-specials: clients apply it too, as the map they load.
+			case Init_ID24FlatTransform:
+				zx::id24specials::ApplyFlatTransform (&lines[i]);
+				break;
 			}
 			break;
 		}
@@ -2274,6 +2286,10 @@ static void P_SpawnScrollers(void)
 				{
 					new DScroller (DScroller::sc_side, dx, dy, control,
 						int(lines[s].sidedef[0] - sides), accel, SCROLLTYPE(l->args[0]));
+					// [Doruk-Aksoy] features/id24-specials: 2084-2086 scroll the back side too, x reversed.
+					if (zx::id24specials::ComputeScrollsBackSide (l->args[4], lines[s].sidedef[1] != NULL))
+						new DScroller (DScroller::sc_side, -dx, dy, control,
+							int(lines[s].sidedef[1] - sides), accel, SCROLLTYPE(l->args[0]));
 				}
 			}
 			break;
@@ -2289,6 +2305,10 @@ static void P_SpawnScrollers(void)
 			s = int(lines[i].sidedef[0] - sides);
 			new DScroller (DScroller::sc_side, l->args[0] * (FRACUNIT/64), 0,
 						   -1, s, accel, SCROLLTYPE(l->args[1]));
+			// [Doruk-Aksoy] features/id24-specials: 2082 scrolls the back side too, x reversed.
+			if (zx::id24specials::ComputeScrollsBackSide (l->args[2], lines[i].sidedef[1] != NULL))
+				new DScroller (DScroller::sc_side, l->args[0] * (-FRACUNIT/64), 0,
+							   -1, int(lines[i].sidedef[1] - sides), accel, SCROLLTYPE(l->args[1]));
 			break;
 
 		case Scroll_Texture_Right:
@@ -2301,6 +2321,10 @@ static void P_SpawnScrollers(void)
 			s = int(lines[i].sidedef[0] - sides);
 			new DScroller (DScroller::sc_side, l->args[0] * (-FRACUNIT/64), 0,
 						   -1, s, accel, SCROLLTYPE(l->args[1]));
+			// [Doruk-Aksoy] features/id24-specials: 2083 scrolls the back side too, x reversed.
+			if (zx::id24specials::ComputeScrollsBackSide (l->args[2], lines[i].sidedef[1] != NULL))
+				new DScroller (DScroller::sc_side, l->args[0] * (FRACUNIT/64), 0,
+							   -1, int(lines[i].sidedef[1] - sides), accel, SCROLLTYPE(l->args[1]));
 			break;
 
 		case Scroll_Texture_Up:

@@ -31,17 +31,17 @@ EXTERN_CVAR(Int, fua_debug_ticfrac)
 
 namespace zx { namespace sprites {
 
-void ModelPoseFor(const zx::gamecopy::ActorRecord &a, const FSpriteModelFrame *smf, float x, float y, float z, ModelPose &p)
+void ModelPoseFor(const zx::gamecopy::ActorRecord &a, const FSpriteModelFrame *smf, float x, float y, float z, const ShownTurn &shown, ModelPose &p)
 {
 	const zx::gamecopy::ActorRecord *actor = &a;
-	const float angle = ANGLE2FLOAT(actor->angle);
+	const float angle = ANGLE2FLOAT(shown.yaw);
 	float pitch = 0, roll = 0;
 	if (smf->flags & MDL_PITCHFROMMOMENTUM)
 		pitch = ComputeMomentumPitch(static_cast<double>(actor->velx), static_cast<double>(actor->vely), static_cast<double>(actor->velz), angle);
 	// [rc4l] With both flags the actor's pitch adds to the momentum's.
-	if (smf->flags & MDL_INHERITACTORPITCH) pitch += ComputeInheritedDegrees(actor->pitch.Raw());
-	if (smf->flags & MDL_USEACTORPITCH) pitch -= ComputeInheritedDegrees(actor->pitch.Raw());
-	if (smf->flags & MDL_INHERITACTORROLL) roll += ComputeInheritedDegrees((long long)actor->roll);
+	if (smf->flags & MDL_INHERITACTORPITCH) pitch += ComputeInheritedDegrees((int32_t)shown.pitch);
+	if (smf->flags & MDL_USEACTORPITCH) pitch -= ComputeInheritedDegrees((int32_t)shown.pitch);
+	if (smf->flags & MDL_INHERITACTORROLL) roll += ComputeInheritedDegrees((long long)shown.roll);
 
 	// [rc4l] Model space is GL's (x, up, y).
 	p.position[0] = x; p.position[1] = z; p.position[2] = y;
@@ -60,9 +60,9 @@ void ModelPoseFor(const zx::gamecopy::ActorRecord &a, const FSpriteModelFrame *s
 	p.spinAxis[0] = smf->xrotate; p.spinAxis[1] = smf->yrotate; p.spinAxis[2] = smf->zrotate;
 
 	// [rc4l] A sprite's y scale is its height, so the model's up takes the actor's scaleY and both flat axes its scaleX.
-	p.scale[0] = FIXED2FLOAT(actor->scaleX) * smf->xscale;
-	p.scale[1] = FIXED2FLOAT(actor->scaleY) * smf->zscale;
-	p.scale[2] = FIXED2FLOAT(actor->scaleX) * smf->yscale;
+	p.scale[0] = shown.scaleX * smf->xscale;
+	p.scale[1] = shown.scaleY * smf->zscale;
+	p.scale[2] = shown.scaleX * smf->yscale;
 	p.offset[0] = smf->xoffset / smf->xscale;
 	p.offset[1] = smf->zoffset / smf->zscale;
 	p.offset[2] = smf->yoffset / smf->yscale;

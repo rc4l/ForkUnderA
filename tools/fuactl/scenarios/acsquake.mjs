@@ -33,8 +33,10 @@ export const AT = { affect: [500, 128], hit: [564, 128], far: [820, 128], plain:
 // [Doruk-Aksoy] Script 2's quake: one tic of intensity 3 on the player, so a single push of 1.5, half the intensity.
 export const PUSH = { intensity: 3, samples: 6 };
 
-export const quakeEx = (tid, q) => callFunc(ACSF.QuakeEx, [tid, ...q.intensity, q.duration, q.damrad, q.tremrad, S.none, q.flags, ...q.wave.map(fixed),
-  q.falloff, q.highpoint, fixed(q.roll), fixed(q.rollwave), fixed(q.damagemul), fixed(q.thrustmul), q.damage]);
+// [Kaori-Chani] `sound` is the quake sound's string index, none unless a caller's table holds one.
+export const quakeEx = (tid, q, sound = S.none) => callFunc(ACSF.QuakeEx, [tid, ...q.intensity,
+  q.duration, q.damrad, q.tremrad, sound, q.flags, ...q.wave.map(fixed), q.falloff, q.highpoint,
+  fixed(q.roll), fixed(q.rollwave), fixed(q.damagemul), fixed(q.thrustmul), q.damage]);
 const plain = (over) => ({ intensity: [1, 1, 0], duration: 105, damrad: 128, tremrad: 128, flags: 0, wave: [1, 1, 1], falloff: 0, highpoint: 0, roll: 0,
   rollwave: 0, damagemul: 1, thrustmul: 0.5, damage: 100, ...over });
 
@@ -95,7 +97,8 @@ export const DECORATE = `actor ZxQuaker ${QUAKER.ednum}
 }
 `;
 
-export function buildQuakeWad({ withScripts = (s) => s, withMap = () => {} } = {}) {
+export function buildQuakeWad({ withScripts = (s) => s, withMap = () => {},
+  strings = STRINGS } = {}) {
   const m = new UdmfMap();
   m.room(0, 0, 1024, 512, { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 }, () => ({ side: { texturemiddle: "STARTAN2" } }));
   m.thing({ x: 64, y: 256, angle: 0, type: 1 });
@@ -107,7 +110,8 @@ export function buildQuakeWad({ withScripts = (s) => s, withMap = () => {} } = {
   withMap(m);
   const scripts = [[2, pushScript(0)], [1, SCRIPT_FULL], [3, SCRIPT_BARRELS], [4, SCRIPT_STATUS], [5, SCRIPT_ROLL]];
   return wad([{ name: "DECORATE", data: Buffer.from(DECORATE, "latin1") },
-    ...mapLumps("MAP01", m, { behavior: acsScripts(withScripts(scripts.map(([number, code]) => ({ code, type: SCRIPT.CLOSED, number }))), STRINGS) })]);
+    ...mapLumps("MAP01", m, { behavior: acsScripts(withScripts(scripts.map(([number, code]) =>
+      ({ code, type: SCRIPT.CLOSED, number }))), strings) })]);
 }
 
 // [Doruk-Aksoy] What is wrong with the quake script 1 started, as world.quakes lists it.

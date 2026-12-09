@@ -42,6 +42,10 @@ fua_SetActorUniform1i(int tid, str uniform, int x)            24011
 - `fua_actormaterials` (dev mode) lists every actor with a tid and a material for netgame tests:
   the thinkers, then what a higher feature holds outside the thinker statnums through
   `SetExtraActorWalk`, which features/net-snapshot installs for its standing mirrors.
+- A map reset puts every thinker back on its DECORATE material and lets each instance go
+  (`ResetRound`), then calls what a higher feature installed through `SetExtraActorReset` for the
+  actors it holds outside the thinker statnums: features/net-snapshot's mirrors, which would
+  otherwise keep slots naming whichever actor takes them next.
 
 ## Drawing
 

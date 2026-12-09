@@ -65,6 +65,14 @@ world, posed as `gl_RenderHUDModel` poses it (`ComputeHUDModelMatrix`, in eye sp
 range so the world never covers it, as GL draws it after clearing the depth buffer. Scenario `hudmodel` puts
 a voxel box on the pistol, which covers the pixels the gun's sprite would.
 
+Sprite shadows are UZDoom's (uzdoom@5446a1a355, 15159a3c19, ad49d52b1c, 8d9d56c339). `DeriveActorSprite` derives an
+actor's shadow just before its sprite when `computation/spriteshadow_compute` says it casts one (`r_actorspriteshadow`,
+`+CASTSPRITESHADOW`, `+NOSPRITESHADOW`, its style) within `r_actorspriteshadowdist` of the view: the same frame squashed to
+0.15 of its height on the actor's floor, a black stencil at `r_actorspriteshadowalpha` times its alpha, faded over
+`r_actorspriteshadowfadeheight`, never alpha tested, and sorted just beyond its actor (`ComputeSpriteShadowSortPoint`). A model,
+flat or wall sprite casts none. An actor the tic stream draws keeps it, and `SplitFrameSprites` derives only its shadow for the
+frame (`ticstream/frame_shadows`). Scenario `spriteshadows`.
+
 ## The tic stream (`fua_dg_gpusprites`, on by default)
 
 Most actors look the same through a tic except for where they stand and which way they face the camera, so the
@@ -118,6 +126,8 @@ glowing floor carried as steady, on joining, after its own `reconnect` and after
   surfaces worked out on the CPU and drawn from.
 - `r_data/sprites.cpp` `R_InstallSprite`: a frame missing rotations is warned and drawn with its first
   (`ComputeFirstRotation`), where it was fatal.
+- `wadsrc/static/menudef.txt`: "Sprite shadows" (`r_actorspriteshadow`) in the display options; `thingdef/thingdef_data.cpp`:
+  the `CASTSPRITESHADOW` and `NOSPRITESHADOW` rows.
 - `features/frame/playerview.cpp` `RenderPlayerView`, every frame the backend draws: `CheckFrameSprites` after
   the scene, then `BuildPlayerSprites`, `BuildTargeterSprites` and `CheckFramePSprites`.
 

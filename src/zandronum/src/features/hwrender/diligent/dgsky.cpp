@@ -11,6 +11,7 @@
 #include "features/telemetry/telemetry.h"
 #include "features/rendersettings/rendersettings.h"   // [rc4l] glset.pixelstretch, which a skybox undoes
 #include "features/hwrender/computation/skybox_compute.h"   // [rc4l] the skybox's cube
+#include "features/id24-skydefs/skydefs.h"   // [Doruk-Aksoy] SKYDEFS' skies by texture and its mapped flats' skies
 
 namespace zx { namespace hwrender {
 
@@ -64,6 +65,7 @@ struct SkyDome
 	Diligent::RefCntAutoPtr<Diligent::IShaderResourceBinding> srb;
 	PalEntry cap[2];               // [rc4l] [0] top cap, [1] bottom cap, GetSkyCapColor(false/true)
 	float xscale = 4.f, vscale = 1.f;
+	float horizonV = 0.f;          // [Doruk-Aksoy] the dome's v at eye level, which a SKYDEFS layer's v scales about
 	bool valid = false;
 };
 static const int kSkyDomes = 12;
@@ -101,7 +103,8 @@ static Diligent::RefCntAutoPtr<Diligent::IPipelineState> g_skyBoxPSO;
 static int g_skyDraws = 0;
 
 // [rc4l] The dome draw's constants: its turn in radians, u's sign, v's raise and the layer (ComputeSkyDrawConstants).
-#define FUA_SKYDRAW_GLSL "layout(binding = 4) uniform SkyDraw { vec4 uSkyDraw; };\n"
+// [Doruk-Aksoy] Then a SKYDEFS layer's v scale, the horizon's v it scales about and whether v wraps.
+#define FUA_SKYDRAW_GLSL "layout(binding = 4) uniform SkyDraw { vec4 uSkyDraw; vec4 uSkyDraw2; };\n"
 
 static const char *kSkyVS =
 	"#version 450\n"
@@ -127,7 +130,7 @@ static const char *kSkyVS =
 	"    vec4 e = inverse(uMVP) * vec4(0.0, 0.0, 1.0, 0.0);\n"
 	"    gl_Position = uMVP * vec4(p + e.xyz / e.w, 1.0);\n"
 	// [rc4l] RenderDome's texture matrix: u negated for a mirrored sky, v raised by the sky's y offset.
-	"    vUV = vec2(aUV.x * uSkyDraw.y, aUV.y + uSkyDraw.z);\n"
+	"    vUV = vec2(aUV.x * uSkyDraw.y, (aUV.y - uSkyDraw2.y) * uSkyDraw2.x + uSkyDraw2.y + uSkyDraw.z);\n"
 	"    vSkyColor = aSkyColor;\n"
 	"    vSkyAlpha = aSkyAlpha;\n"
 	"}\n";
@@ -149,15 +152,17 @@ static const char *kSkyPS =
 	//   0  flat colour, opaque -- the caps
 	//  <0  flat colour, alpha = -a -- the sky fade layer GL draws over the whole sky
 	"    float sel = max(vSkyColor.a, 0.0);\n"
+	// [Doruk-Aksoy] A SKYDEFS layer scrolling up or down wraps, which the clamped sampler would smear.
+	"    vec2 uv = vec2(vUV.x, uSkyDraw2.z > 0.5 ? fract(vUV.y) : vUV.y);\n"
 	// [rc4l] A double sky's second layer (SKYMODE_SECONDLAYER): no caps, and the texture's own alpha over the first, below 0.05 dropped.
 	"    if (uSkyDraw.w > 0.5) {\n"
-	"        vec4 t = texture(sampler2D(uTex, uTex_sampler), vUV);\n"
+	"        vec4 t = texture(sampler2D(uTex, uTex_sampler), uv);\n"
 	"        if (sel < 0.5 || t.a < 0.05) discard;\n"
 	"        outColor = vec4(uFixedColormap.w > 0.5 ? fuaFixedColormap(t.rgb) : t.rgb, t.a * vSkyAlpha);\n"
 	"        return;\n"
 	"    }\n"
 	"    float al = vSkyColor.a < 0.0 ? -vSkyColor.a : 1.0;\n"
-	"    vec3 c = mix(vSkyColor.rgb, texture(sampler2D(uTex, uTex_sampler), vUV).rgb, sel);\n"
+	"    vec3 c = mix(vSkyColor.rgb, texture(sampler2D(uTex, uTex_sampler), uv).rgb, sel);\n"
 	// [rc4l] GL draws the dome and its caps through main.fp, so a fixed colormap recolours the sky too.
 	"    if (uFixedColormap.w > 0.5) c = fuaFixedColormap(c);\n"
 	"    outColor = vec4(c, al * vSkyAlpha);\n"
@@ -237,6 +242,7 @@ static void BuildSkyDome(SkyDome &d, int texw, int texh)
 	}
 	const float xscale = texw > 0 ? 1024.f / texw : 1.f;
 	d.xscale = xscale; d.vscale = vscale;
+	d.horizonV = zx::hwrender::ComputeSkyHorizonV(modelScaleY, modelTransY, vscale);
 
 	TArray<SkyVertexData> verts;
 	for (int hemi = 0; hemi < 2; hemi++)
@@ -381,7 +387,7 @@ static bool CreateSkyPipeline(Diligent::TEXTURE_ADDRESS_MODE addrU, const char *
 	{
 		Diligent::BufferDesc cbd;
 		cbd.Name = "fua sky draw constants";
-		cbd.Size = sizeof(float) * 4;
+		cbd.Size = sizeof(float) * 8;
 		cbd.Usage = Diligent::USAGE_DYNAMIC;
 		cbd.BindFlags = Diligent::BIND_UNIFORM_BUFFER;
 		cbd.CPUAccessFlags = Diligent::CPU_ACCESS_WRITE;
@@ -402,12 +408,12 @@ bool EnsureSkyPipeline()
 }
 
 // [rc4l] The next dome draw's constants, for its sky's scroll, mirror and raise and its layer.
-static void SetSkyDraw(Diligent::IDeviceContext *ctx, float xOffset, bool mirrored, float yOffset, const SkyDome *d, bool secondLayer)
+static void SetSkyDraw(Diligent::IDeviceContext *ctx, const zx::hwrender::SkyDrawIn &in)
 {
-	float c[4];
-	zx::hwrender::ComputeSkyDrawConstants(xOffset, mirrored, yOffset, d != NULL ? d->vscale : 1.f, d != NULL ? d->builtHeight : 0, secondLayer, c);
+	float c[8];
+	zx::hwrender::ComputeSkyDrawConstants(in, c);
 	Diligent::MapHelper<float> cb(ctx, g_skyDrawCB, Diligent::MAP_WRITE, Diligent::MAP_FLAG_DISCARD);
-	for (int i = 0; i < 4; i++) cb[i] = c[i];
+	for (int i = 0; i < 8; i++) cb[i] = c[i];
 }
 
 // [rc4l] Whether texture id draws, as GLSkyInfo's ValidateTexture and its TEX_Null test ask of a transfer line's.
@@ -415,6 +421,25 @@ static bool SkyTextureDraws(FTextureID id)
 {
 	FTexture *tex = id.isValid() ? TexMan[id] : NULL;
 	return tex != NULL && tex->UseType != FTexture::TEX_Null;
+}
+
+// [Doruk-Aksoy] The height texture index `texture` draws at now (its animation's frame), 0 for none.
+static int SkyTextureHeight(int texture)
+{
+	FTexture *tex = texture >= 0 ? TexMan.ByIndexTranslated(texture) : NULL;
+	return tex != NULL ? tex->GetHeight() : 0;
+}
+
+// [Doruk-Aksoy] look with its texture's SKYDEFS sky added, as the level's clock scrolls it, its foreground over it when it has one.
+static zx::hwrender::SkyLook WithSkyDef(const zx::hwrender::SkyLook &look)
+{
+	const zx::skydefs::SkyDef *sky = zx::skydefs::SkyOf(look.texture);
+	if (sky == NULL) return look;
+	const long ms = zx::viewsetup::CurrentView().frameMS;
+	const zx::skydefs::SkyLayerDraw bg = zx::skydefs::ComputeSkyLayerDraw(sky->background, ms, SkyTextureHeight(look.texture));
+	const int fgTexture = sky->type == zx::skydefs::kSkyWithForeground ? zx::skydefs::ForegroundTextureOf(*sky) : -1;
+	const zx::skydefs::SkyLayerDraw fg = zx::skydefs::ComputeSkyLayerDraw(sky->foreground, ms, SkyTextureHeight(fgTexture));
+	return zx::hwrender::ComputeSkyDefLook(look, &bg, fgTexture, &fg);
 }
 
 zx::hwrender::SkyLook LookOfSky(int sectorSky)
@@ -443,7 +468,8 @@ zx::hwrender::SkyLook LookOfSky(int sectorSky)
 	in.sky2 = zx::gamecopy::Level().sky2.GetIndex();
 	in.sky1Pos = zx::viewsetup::CurrentView().sky1Pos;
 	in.sky2Pos = zx::viewsetup::CurrentView().sky2Pos;
-	const zx::hwrender::SkyLook look = zx::hwrender::ComputeSkyLook(in);
+	if (sectorSky & zx::hwrender::kSkyDefFlag) in.flatSky = zx::skydefs::FlatMapSky(sectorSky & (zx::hwrender::kSkyDefFlag - 1));
+	const zx::hwrender::SkyLook look = WithSkyDef(zx::hwrender::ComputeSkyLook(in));
 	FTexture *raw = look.texture >= 0 ? TexMan.ByIndexTranslated(look.texture) : NULL;
 	zx::materials::SkyBoxFaces faces;
 	return raw != NULL && zx::materials::SkyBoxFacesOf(raw, faces) ? zx::hwrender::ComputeSkyBoxLook(look) : look;
@@ -491,10 +517,14 @@ SkyDome *DomeFor(int texture)
 }
 
 // [rc4l] One layer of a sky: RenderDome with its scroll, mirror and raise, the second layer of a double sky without its caps.
-static void DrawDome(Diligent::IDeviceContext *ctx, const SkyDome &d, float xOffset, bool mirrored, float yOffset, bool secondLayer)
+// [Doruk-Aksoy] With a SKYDEFS layer's scales and wrap; the dome gives its v scale, height and horizon.
+static void DrawDome(Diligent::IDeviceContext *ctx, const SkyDome &d, zx::hwrender::SkyDrawIn in)
 {
 	if (!d.valid || !d.vb || !d.srb) return;
-	SetSkyDraw(ctx, xOffset, mirrored, yOffset, &d, secondLayer);
+	in.vscale = d.vscale;
+	in.texh = d.builtHeight;
+	in.horizonV = d.horizonV;
+	SetSkyDraw(ctx, in);
 	Diligent::IBuffer *vbs[] = { d.vb };
 	const Diligent::Uint64 offsets[] = { 0 };
 	ctx->SetVertexBuffers(0, 1, vbs, offsets, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION, Diligent::SET_VERTEX_BUFFERS_FLAG_RESET);
@@ -593,7 +623,9 @@ static SkyBox *BoxFor(int texture)
 // [rc4l] The cube turned by the sky's scroll, as RenderBox turns it.
 static void DrawBox(Diligent::IDeviceContext *ctx, const SkyBox &box, float xOffset)
 {
-	SetSkyDraw(ctx, xOffset, false, 0.f, NULL, false);
+	zx::hwrender::SkyDrawIn in;
+	in.xOffset = xOffset;
+	SetSkyDraw(ctx, in);
 	Diligent::IBuffer *bvbs[] = { box.vb };
 	const Diligent::Uint64 boffsets[] = { 0 };
 	ctx->SetVertexBuffers(0, 1, bvbs, boffsets, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION,
@@ -619,8 +651,15 @@ void DrawLook(Diligent::IDeviceContext *ctx, const zx::hwrender::SkyLook &look)
 	if (SkyBox *box = BoxFor(look.texture)) DrawBox(ctx, *box, look.xOffset);
 	else
 	{
-		if (const SkyDome *main = DomeFor(look.texture)) DrawDome(ctx, *main, look.xOffset, look.mirrored, look.yOffset, false);
-		if (const SkyDome *second = DomeFor(look.secondTexture)) DrawDome(ctx, *second, look.secondXOffset, false, look.yOffset, true);
+		zx::hwrender::SkyDrawIn in;
+		in.xOffset = look.xOffset; in.mirrored = look.mirrored; in.yOffset = look.yOffset;
+		in.uScale = look.xScale; in.vScale = look.yScale; in.wrapV = look.wrapV;
+		if (const SkyDome *main = DomeFor(look.texture)) DrawDome(ctx, *main, in);
+		// [Doruk-Aksoy] The second layer at its own raise, which only a SKYDEFS foreground gives.
+		in = zx::hwrender::SkyDrawIn();
+		in.xOffset = look.secondXOffset; in.yOffset = look.secondYOffset; in.secondLayer = true;
+		in.uScale = look.secondXScale; in.vScale = look.secondYScale; in.wrapV = look.secondWrapV;
+		if (const SkyDome *second = DomeFor(look.secondTexture)) DrawDome(ctx, *second, in);
 	}
 	// [rc4l] UZDoom fades a box as it fades a dome (Eviternity II's fogged maps have box skies).
 	DrawSkyFade(ctx);
@@ -680,11 +719,12 @@ static bool EnsureSkyFadePipeline()
 	ps = CompileShader(Diligent::SHADER_TYPE_PIXEL, "fua sky fade PS", kSkyFadePS);
 	if (!vs || !ps) return false;
 
+	// [Doruk-Aksoy] The dome's vertex without its alpha, which the fade VS never reads, at the whole vertex's stride (Vulkan's WARNING-Shader-OutputNotConsumed).
+	const Diligent::Uint32 stride = sizeof(SkyVertexData);
 	Diligent::LayoutElement layout[] = {
-		Diligent::LayoutElement{0, 0, 3, Diligent::VT_FLOAT32, false},
-		Diligent::LayoutElement{1, 0, 2, Diligent::VT_FLOAT32, false},
-		Diligent::LayoutElement{2, 0, 4, Diligent::VT_FLOAT32, false},
-		Diligent::LayoutElement{3, 0, 1, Diligent::VT_FLOAT32, false},
+		Diligent::LayoutElement{0, 0, 3, Diligent::VT_FLOAT32, false, Diligent::LAYOUT_ELEMENT_AUTO_OFFSET, stride},
+		Diligent::LayoutElement{1, 0, 2, Diligent::VT_FLOAT32, false, Diligent::LAYOUT_ELEMENT_AUTO_OFFSET, stride},
+		Diligent::LayoutElement{2, 0, 4, Diligent::VT_FLOAT32, false, Diligent::LAYOUT_ELEMENT_AUTO_OFFSET, stride},
 	};
 	Diligent::GraphicsPipelineStateCreateInfo pci;
 	pci.PSODesc.Name = "fua sky fade PSO";
@@ -707,7 +747,7 @@ static bool EnsureSkyFadePipeline()
 		rt.BlendOpAlpha = Diligent::BLEND_OPERATION_ADD;
 	}
 	pci.GraphicsPipeline.InputLayout.LayoutElements = layout;
-	pci.GraphicsPipeline.InputLayout.NumElements = 4;
+	pci.GraphicsPipeline.InputLayout.NumElements = sizeof(layout) / sizeof(layout[0]);
 	// [rc4l] Without these the pipeline was refused every frame, so no foggy sky was ever hazed.
 	pci.pVS = vs;
 	pci.pPS = ps;
@@ -832,3 +872,20 @@ void GetSkyConstants(float &angle, float &xScale, float &vScale, unsigned char &
 int SkyDraws() { return g_skyDraws; }
 
 }} // namespace zx::hwrender
+
+// [Doruk-Aksoy] A texture index's name, or - for none.
+static const char *SkyTextureName(int texture)
+{
+	FTexture *tex = texture >= 0 ? TexMan.ByIndex(texture) : NULL;
+	return tex != NULL ? tex->Name.GetChars() : "-";
+}
+
+// [Doruk-Aksoy] The sky sector n shows (the level's when n is none) as the frame draws it, each layer's texture, turn, raise, scales and wrap, which the id24skydefs scenario reads.
+DEV_MODE_CCMD(fua_skylook)
+{
+	const int n = argv.argc() > 1 ? atoi(argv[1]) : -1;
+	const zx::hwrender::SkyLook l = zx::hwrender::LookOfSky(n >= 0 && n < numsectors ? sectors[n].sky : 0);
+	Printf("skylook %d: %s x %.2f y %.2f xs %.3f ys %.3f wrap %d | %s x %.2f y %.2f xs %.3f ys %.3f wrap %d\n", n,
+		SkyTextureName(l.texture), l.xOffset, l.yOffset, l.xScale, l.yScale, l.wrapV ? 1 : 0,
+		SkyTextureName(l.secondTexture), l.secondXOffset, l.secondYOffset, l.secondXScale, l.secondYScale, l.secondWrapV ? 1 : 0);
+}

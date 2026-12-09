@@ -17,6 +17,8 @@
 #include <functional>
 
 class AActor;	// declared here so an includer needs no particular header order
+struct PClass;
+struct sector_t;
 
 // Each present ghost is drawn by a client-side actor of its class that never
 // ticks, written from the sampler each frame (ghostactor.md).
@@ -76,9 +78,21 @@ AActor* MirrorForNetID(unsigned int id, bool bCount = true);
 // few commands that may use one, each resolution counted; a no-op for any other command.
 void ResolveThroughMirror(unsigned short netID, const PClass *subclass, AActor *&actor,
 	const char *commandName);
-// [Kaori-Chani] For a script command's Execute: true when its parse found nothing yet for a named
-// id, so the call waits and `run` is called with the actor once found (RunEarlyCalls).
-bool DeferUntilMirror(const std::function<void(AActor*)> &run);
+// [Kaori-Chani] The key a camera command passes DeferUntilMirror, so the last one wins; 0 is none.
+constexpr unsigned int kSnapEarlyKeyCamera = 1;
+// [Kaori-Chani] For a script or camera command's Execute: true when its parse found nothing yet for
+// a named id, so `run` is called with the actor once found (RunEarlyCalls); a `key` drops its own.
+bool DeferUntilMirror(const std::function<void(AActor*)> &run, unsigned int key = 0);
+// [Kaori-Chani] The key bit a camera texture's command sets on its texture's index, so the last
+// command for each texture wins.
+constexpr unsigned int kSnapEarlyKeyCameraTexture = 0x80000000u;
+// [Kaori-Chani] DeferUntilMirror for a hand-written command that looks its actor up itself: true
+// when `pFound` is NULL and `netID` may still enter as a mirror, so `run` waits for it.
+bool DeferUntilMirrorFor(unsigned int netID, const AActor *pFound,
+	const std::function<void(AActor*)> &run, unsigned int key = 0);
+// [Kaori-Chani] Stops every sound on `netID`'s mirror, where from level 2 its sounds play, for
+// StopAllSoundsOnThing.
+void StopMirrorSounds(unsigned int netID);
 // [Kaori-Chani] The client tic's drain, before the thinkers: a waiting call runs on its actor once
 // found, else with none once its id left, traffic stopped, or 35 tics and 35 frames passed.
 void RunEarlyCalls();
@@ -110,6 +124,9 @@ AActor* DrawnPlayerActor(int player);
 // [MGOOOOOO] Poses the mirror of copy (its legacy copy) when a higher feature holds that copy in place, features/sticky installing it; false leaves the pose as it is.
 typedef bool (*MirrorPoseFn)(const AActor *copy, fixed_t pos[3], fixed_t prev[3]);
 void SetMirrorPose(MirrorPoseFn pose);
+// [MGOOOOOO] Whether a burrowing mirror's flight from pos at vel meets, within tics, a face the server's missile would not get through, features/burrow installing it; true stops its extrapolation there as a non-burrower's.
+typedef bool (*MirrorStopsAheadFn)(AActor *mirror, const fixed_t pos[3], const fixed_t vel[3], double tics);
+void SetMirrorStopsAhead(MirrorStopsAheadFn stops);
 
 // A snapshot point sound for an entity with no mirror yet, moved onto the
 // mirror when it appears, if the S_Sound just made started it (bStarted).
@@ -168,6 +185,9 @@ bool MirrorIsDead(const AActor* pActor);
 // [Kaori-Chani] How many living mirrors that stand in for their actors `counts` keeps, for ACS
 // ThingCount's walk with tid 0.
 int CountStandingMirrors(const std::function<bool(AActor*)>& counts);
+// [Kaori-Chani] The first mirror standing in for an actor of `type` or a subclass in `pSector`, in
+// the table's order, else NULL: what a search for the first such actor adds after its walk.
+AActor* FirstStandingMirrorIn(const PClass* type, const sector_t* pSector);
 // [Kaori-Chani] A client's own trace and its hit, counted for the [snap] shots line, and the id
 // its shot log records: a mirror's snapshot id, else the NetID, -1 for no actor.
 int ClientShotHit(const AActor* pShooter, const AActor* pHit);

@@ -507,6 +507,8 @@ static const std::string kDynamicVS = std::string(
 	"        if (vActorLight.w > 1.5 && !fuaModelTakes(li)) continue;\n" \
 	"        vec4 lp = LightBufferIn.lights[li*4];\n" \
 	"        vec4 lc = LightBufferIn.lights[li*4+1];\n" \
+	/* [Doruk-Aksoy] uzdoom@31fa78d7c9 hw_walls.cpp and hw_flats.cpp: a light whose kind has bit 16 (DONTLIGHTMAP) lights no wall or flat. */ \
+	"        if (vLinkId >= 0 && (int(lc.a + 0.5) & 16) != 0) continue;\n" \
 	"        vec3 d = lp.xyz - vPixelPos.xyz;\n" \
 	/* The side test gl_GetLight does per surface: a light behind the plane does not light it.
 	   Without this the backs of walls and the room next door get lit, which reads as a scene far

@@ -43,6 +43,30 @@ every map, the base game's included. The lump holds the name alone; spaces and l
 <li><strong><code>compatmode</code></strong> has a preset for each: 3 (Boom), 5 (MBF), 7 (MBF strict), 8 (MBF21) and
 9 (MBF21 strict).</li>
 </ul>
+<h3 id="id24">ID24</h3>
+<p>ID24, the format of Legacy of Rust, adds actors, a support WAD and animated intermissions, as UZDoom has them:</p>
+<ul>
+<li><strong><code>id24res.wad</code></strong> loads after an id Doom IWAD when it sits beside it or in an IWAD folder. It holds the
+ID24 actors' sprites and sounds. <code>i_loadsupportwad 0</code> turns it off, and a netgame never loads it: a server
+lists it among its files like any other when it is named with <code>-file</code>.</li>
+<li><strong>The ID24 actors</strong> (the Incinerator, the Calamity Blade, fuel, the new monsters and decorations) are in the
+engine under UZDoom's class names, with UZDoom's editor numbers (-28672 to -28619).</li>
+<li><strong><code>exitanim</code> and <code>enteranim</code></strong> in UMAPINFO or MAPINFO name an interlevel lump: a background,
+music, and layers of animations shown by conditions. A lump that cannot be read prints why and falls back to the
+map's pictures. Where UZDoom differs: a map's number is MAPxx's xx or ExMy's y (or its MAPINFO <code>levelnum</code>),
+where UZDoom counts UMAPINFO maps in order; condition 1 means "greater than", where UZDoom tests for inequality;
+and condition 3 finds the map by that same number, within its episode for ExMy.</li>
+<li><strong><code>A_RadiusDamage</code></strong> takes its damage and distance from the frame's MBF21 arguments when DEHACKED
+calls it <code>RadiusDamage</code>.</li>
+<li><strong>Line specials 2048 to 2056</strong> offset (by the line's direction) and turn (by its angle) the floor or ceiling
+texture of the tagged sectors as the map loads, and <strong>2082 to 2086</strong> scroll a wall's back side as well as its front, as Boom's
+48, 85 and MBF21's 1024 to 1026 scroll the front. UZDoom has none of them.</li>
+<li><strong><code>SKYDEFS</code></strong> gives a sky texture its horizon (<code>mid</code>), scale and scroll, a fire (type 1: the
+texture burns in its palette's colours, everywhere it is drawn) or a foreground texture drawn over it (type 2), and maps a
+flat to a sky, so a floor or ceiling of that flat shows that sky. A lump that cannot be read prints why and changes
+nothing; an entry naming a missing texture is skipped with a warning. UZDoom has none of it.</li>
+</ul>
+<p>Not supported, as in UZDoom: <code>SBARDEF</code> and <code>XFINALE</code>.</p>
 <h3 id="sv_autocompat">sv_autocompat</h3>
 <p><code>sv_autocompat 1</code> turns on two behaviours Boom-era maps expect, without a compat flag each:</p>
 <ul>
@@ -97,7 +121,7 @@ join and whenever they change, since a client predicts its own movement and miss
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="models/FUAMODEL.html"><span>Previous</span>FUAMODEL</a><a class="pn next" href="MBF21.html"><span>Next</span>MBF21</a></nav>
     <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/boom-mapsets.html">Page source</a></footer>
   </main>
-  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#sv_autocompat">sv_autocompat</a></li><li class="l3"><a href="#compat_emulatemikoportals">compat_emulatemikoportals</a></li><li class="l3"><a href="#vanilla-and-boom-rules">Vanilla and Boom rules</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#online">Online</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#id24">ID24</a></li><li class="l3"><a href="#sv_autocompat">sv_autocompat</a></li><li class="l3"><a href="#compat_emulatemikoportals">compat_emulatemikoportals</a></li><li class="l3"><a href="#vanilla-and-boom-rules">Vanilla and Boom rules</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#online">Online</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
 </div>
 <script src="assets/search.js"></script>
 <script src="assets/app.js"></script>

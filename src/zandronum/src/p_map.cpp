@@ -100,6 +100,7 @@ static_assert(ZX_TRACE_HitActor == TRACE_HitActor, "TRACE_Hit mirror out of sync
 #include "features/ripper/computation/ripper_compute.h"	// [MGOOOOOO] rip budget decisions
 #include "features/thing-walks/computation/thingwalk_compute.h"
 #include "features/thru-bits/thrubits.h"	// [Doruk-Aksoy] UZDoom's ThruBits
+#include "features/decorate-uzdoom/shadowaim.h"
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] the cells' arrays the position check walks
 #include "features/bounce/computation/bounce_compute.h"   // [Doruk-Aksoy] how bounces end, and what a client leaves to the server
 #include "features/monster-stairs/monsterstairs.h"   // [Doruk-Aksoy] walkers on narrow stairs
@@ -145,9 +146,9 @@ bool P_MoverChecksThings(const AActor *mover)
 static zx::ripper::FRipLimits P_RipLimitsOf( AActor *projectile )
 {
 	zx::ripper::FRipLimits limits;
-	limits.maxDamage = projectile->RipperMaxDamage;
-	limits.perVictimHits = projectile->RipperCount;
-	limits.totalHits = projectile->RipperMaxCount;
+	limits.maxDamage = projectile->Cls().RipperMaxDamage;
+	limits.perVictimHits = projectile->Cls().RipperCount;
+	limits.totalHits = projectile->Cls().RipperMaxCount;
 	limits.explodeOnLimit = !!( projectile->fua_flags & FUAF_RIPEXPLODEONLIMIT );
 	return limits;
 }
@@ -186,6 +187,7 @@ static FRandom pr_tracebleed("TraceBleed");
 static FRandom pr_checkthing("CheckThing");
 static FRandom pr_lineattack("LineAttack");
 static FRandom pr_crunch("DoCrunch");
+static FRandom pr_shadowaimz("VerticalShadowAim");	// [Doruk-Aksoy] uzdoom@814c6f21
 
 static int		tmunstuck;     /* killough 8/1/98: whether to allow unsticking */
 
@@ -1461,7 +1463,7 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 							return false;
 						}
 						// [Doruk-Aksoy] UZDoom's P_ProjectileImmune: the victim's MBF21 projectile group stands in for the species test, which holds without one.
-						if (zx::mbf21::ComputeProjectileImmune(thing->ProjectileGroup, tm.thing->target->ProjectileGroup,
+						if (zx::mbf21::ComputeProjectileImmune(thing->Cls().ProjectileGroup, tm.thing->target->Cls().ProjectileGroup,
 								thing->GetSpecies() == tm.thing->target->GetSpecies() && !(thing->flags6 & MF6_DOHARMSPECIES),
 								thing == tm.thing->target))
 						{
@@ -1531,8 +1533,8 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 						// whether this exact sound is still playing. Note misc/ripslop is only
 						// defined for Heretic/Hexen in sndinfo, so on Doom it resolves to 0 and
 						// the fallback is silent -- Doom-based rippers want an explicit RipSound.
-						const FSoundID ripSnd = (tm.thing->RipSound != 0)
-							? FSoundID(tm.thing->RipSound)
+						const FSoundID ripSnd = (tm.thing->Cls().RipSound != 0)
+							? FSoundID(tm.thing->Cls().RipSound)
 							: FSoundID("misc/ripslop");
 
 						// A rip fires once per tic for as long as the projectile is inside a
@@ -1558,7 +1560,7 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 					// .Raw() because fixed_t is the strong zx::Fixed type; the helper takes the
 					// same 16.16 bits as a plain integer so it can stay engine-header-free.
 					damage = zx::ripper::ComputeScaledRipDamage(tm.thing->GetMissileDamage(3, 2),
-						tm.thing->RipperDamageFactor.Raw(), ripProgress.hitsOnVictim);
+						tm.thing->Cls().RipperDamageFactor.Raw(), ripProgress.hitsOnVictim);
 					// [MGOOOOOO] +RIPPERNOPAIN suppresses pain for the rip only; the terminal
 					// explosion still goes through P_DamageMobj without the flag.
 					const int ripDmgFlags = (tm.thing->fua_flags & FUAF_RIPPERNOPAIN) ? DMG_NO_PAIN : 0;
@@ -1575,8 +1577,8 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 					{ // Push thing
 						if (thing->lastpush != tm.PushTime)
 						{
-							thing->velx += FixedMul(tm.thing->velx, thing->pushfactor);
-							thing->vely += FixedMul(tm.thing->vely, thing->pushfactor);
+							thing->velx += FixedMul(tm.thing->velx, thing->Cls().pushfactor);
+							thing->vely += FixedMul(tm.thing->vely, thing->Cls().pushfactor);
 							thing->lastpush = tm.PushTime;
 						}
 					}
@@ -1671,8 +1673,8 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 			const int push = zx::decorateuzdoom::PushSound(thing);
 			if (push != 0)
 				S_Sound(thing, CHAN_BODY | CHAN_NOSTOP, FSoundID(push), 1, ATTN_NORM, true);
-			thing->velx += FixedMul(tm.thing->velx, thing->pushfactor);
-			thing->vely += FixedMul(tm.thing->vely, thing->pushfactor);
+			thing->velx += FixedMul(tm.thing->velx, thing->Cls().pushfactor);
+			thing->vely += FixedMul(tm.thing->vely, thing->Cls().pushfactor);
 			thing->lastpush = tm.PushTime;
 		}
 
@@ -3145,6 +3147,7 @@ void FSlide::HitSlideLine(line_t* ld)
 
 	// killough 10/98: only bounce if hit hard (prevents wobbling)
 	icyfloor =
+		!(slidemo->flags8 & MF8_NOFRICTIONBOUNCE) &&	// [Doruk-Aksoy] uzdoom@d2d684a3
 		(P_AproxDistance(tmxmove, tmymove) > 4 * FRACUNIT) &&
 		var_friction &&  // killough 8/28/98: calc friction on demand
 		slidemo->z <= slidemo->floorz &&
@@ -4179,7 +4182,7 @@ bool P_BounceActor(AActor *mo, AActor *BlockingMobj, bool ontop)
 			fixed_t speed;
 			angle_t angle = R_PointToAngle2(BlockingMobj->x,
 				BlockingMobj->y, mo->x, mo->y) + ANGLE_1*((pr_bounce() % 16) - 8);
-			speed = P_AproxDistance(mo->velx, mo->vely);
+			speed = fixed_t::FromRaw(zx::bounce::ComputeBounceSpeedXY(mo->velx.Raw(), mo->vely.Raw()));	// [Doruk-Aksoy] uzdoom@9082ef7d: the exact speed, so a bouncer wedged against an actor never gains speed.
 			speed = FixedMul(speed, zx::mbf21::GetWallBounceFactor(mo)); // [GZ] was 0.75, using wallbouncefactor seems more consistent
 			if (!(mo->BounceFlags & BOUNCE_KeepAngle))
 				mo->angle = angle;
@@ -4227,7 +4230,7 @@ bool P_BounceActor(AActor *mo, AActor *BlockingMobj, bool ontop)
 			else // Don't run through this for MBF-style bounces
 			{
 				// The reflected velocity keeps only about 70% of its original speed
-				mo->velz = FixedMul(mo->velz - MulScale15(FRACUNIT, dot), mo->bouncefactor);
+				mo->velz = FixedMul(mo->velz - MulScale15(FRACUNIT, dot), mo->Cls().bouncefactor);
 			}
 
 			// [Doruk-Aksoy] uzdoom: +BOUNCEMODIFIESPITCH points along its new velocity.
@@ -4752,6 +4755,18 @@ fixed_t P_AimLineAttack(AActor *t1, angle_t angle, fixed_t distance, AActor **pL
 		UNLAGGED_Restore( t1 );
 	}
 
+	// [Doruk-Aksoy] uzdoom@814c6f21: a SHADOWAIMVERT monster's aim at a shadow takes a random pitch, roughly the SSG's spread.
+	fixed_t shadowPenalty;
+	if (t1->player == NULL && (t1->flags9 & MF9_SHADOWAIMVERT) &&
+		zx::decorateuzdoom::PerformShadowChecks(t1, target != NULL ? target : aim.linetarget, t1->x, t1->y, aim.shootz, shadowPenalty))
+	{
+		const fixed_t pitch = fixed_t::FromSignedBits(zx::decorateuzdoom::ShadowSpread(t1, pr_shadowaimz.Random2(), zx::decorateuzdoom::SHADOW_STEP_AIMVERT, shadowPenalty));
+		if (aim.linetarget != NULL)
+			aim.aimpitch = pitch;
+		else
+			t1->pitch = pitch;
+	}
+
 	return aim.linetarget ? aim.aimpitch : t1->pitch;
 }
 
@@ -4770,6 +4785,7 @@ struct Origin
 	// [Doruk-Aksoy] features/thru-bits: what an ALLOWTHRUFLAGS puff lets the shot pass, and the puff's species.
 	zx::thrubits::PuffThru puffThru;
 	FName puffSpecies;
+	bool spectral;	// [Doruk-Aksoy] uzdoom@b5f80bb69c: the puff is +SPECTRAL
 
 	// [AK] Added hitscan puff and check for P_LinePickActor.
 	AActor *pPuff;
@@ -4786,7 +4802,8 @@ static ETraceStatus CheckForActor(FTraceResults &res, void *userdata)
 	Origin *data = (Origin *)userdata;
 
 	// check for physical attacks on spectrals
-	if (res.Actor->flags4 & MF4_SPECTRAL)
+	// [Doruk-Aksoy] uzdoom@b5f80bb69c: a spectral puff's shot hits spectral actors.
+	if (!data->spectral && res.Actor->flags4 & MF4_SPECTRAL)
 	{
 		return TRACE_Skip;
 	}
@@ -4904,6 +4921,7 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 	TData.puffThru = zx::thrubits::ComputePuffThru(puffDefaults->flags2.GetValue(), puffDefaults->flags6.GetValue(), puffDefaults->flags7.GetValue(),
 		puffDefaults->flags8.GetValue(), puffDefaults->ThruBits);
 	TData.puffSpecies = TData.puffThru.thruSpecies ? AActor::SpeciesOfType(pufftype->GetReplacement()) : FName(NAME_None);
+	TData.spectral = (puffDefaults && (puffDefaults->flags4 & MF4_SPECTRAL));
 
 	// if the puff uses a non-standard damage type, this will override default, hitscan and melee damage type.
 	// All other explicitly passed damage types (currenty only MDK) will be preserved.
@@ -5294,6 +5312,7 @@ AActor *P_LinePickActor(AActor *t1, angle_t angle, fixed_t distance, int pitch,
 	TData.hitSameSpecies = false;
 	TData.puffThru = zx::thrubits::PuffThru{ false, false, false, false, 0 };
 	TData.puffSpecies = NAME_None;
+	TData.spectral = false;
 	TData.pPuff = NULL;
 	TData.bIsLinePick = true;
 
@@ -5523,6 +5542,29 @@ static ETraceStatus ProcessRailHit(FTraceResults &res, void *userdata)
 
 //==========================================================================
 //
+// [Doruk-Aksoy] The height a rail fires from, which the shadow check of a rail's aim traces from too.
+//
+//==========================================================================
+fixed_t P_RailShootZ(const AActor *source, fixed_t offset_z, int flags)
+{
+	fixed_t shootz = source->z - source->floorclip + (source->height >> 1) + offset_z;
+
+	if (!(flags & RAF_CENTERZ))
+	{
+		if (source->player != NULL)
+		{
+			shootz += FixedMul(source->player->mo->AttackZOffset, source->player->crouchfactor);
+		}
+		else
+		{
+			shootz += 8 * FRACUNIT;
+		}
+	}
+	return shootz;
+}
+
+//==========================================================================
+//
 //
 //
 //==========================================================================
@@ -5553,19 +5595,7 @@ void P_RailAttack(const FRailParams &p)
 	x1 = source->x;
 	y1 = source->y;
 
-	shootz = source->z - source->floorclip + (source->height >> 1) + p.offset_z;
-
-	if (!(p.flags & RAF_CENTERZ))
-	{
-		if (source->player != NULL)
-		{
-			shootz += FixedMul(source->player->mo->AttackZOffset, source->player->crouchfactor);
-		}
-		else
-		{
-			shootz += 8 * FRACUNIT;
-		}
-	}
+	shootz = P_RailShootZ(source, p.offset_z, p.flags);
 
 	angle = ((source->angle + p.angleoffset) - ANG90) >> ANGLETOFINESHIFT;
 	x1 += p.offset_xy * finecosine[angle];
@@ -6482,7 +6512,7 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, int bo
 
 		// [rc4l] MBF21: an explosion doesn't splash-damage actors sharing the exploding thing's
 		// splash group. Semantics in features/mbf21/computation/damage_groups_compute.
-		if (zx::mbf21::ComputeSplashImmune(thing->SplashGroup, bombspot->SplashGroup))
+		if (zx::mbf21::ComputeSplashImmune(thing->Cls().SplashGroup, bombspot->Cls().SplashGroup))
 			continue;
 
 		// a much needed option: monsters that fire explosive projectiles cannot 
@@ -7034,9 +7064,9 @@ void P_DoCrunch(AActor *thing, FChangePosition *cpos)
 					P_DrawSplash2(32, thing->x, thing->y, thing->z + thing->height / 2, an, 2, bloodcolor);
 				}
 			}
-			if (thing->CrushPainSound != 0 && !S_GetSoundPlayingInfo(thing, thing->CrushPainSound))
+			if (thing->Cls().CrushPainSound != 0 && !S_GetSoundPlayingInfo(thing, thing->Cls().CrushPainSound))
 			{
-				S_Sound(thing, CHAN_VOICE, thing->CrushPainSound, 1.f, ATTN_NORM);
+				S_Sound(thing, CHAN_VOICE, thing->Cls().CrushPainSound, 1.f, ATTN_NORM);
 			}
 		}
 	}

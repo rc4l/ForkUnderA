@@ -49,6 +49,7 @@ struct WorldActorRow
 	double floorClip = 0; // [rc4l] how far it sinks into a TERRAIN floor, which a server sends for a small splash
 	double velX = 0, velY = 0, velZ = 0;
 	double angle = 0;
+	double prevAngle = 0;   // [Doruk-Aksoy] its angle when its last tic began, which the renderer turns from, listed only when it differs from angle
 	int health = 0;
 	int player = -1;     // [rc4l] the player whose pawn it is, or -1
 	double scaleX = 1, scaleY = 1;   // [rc4l] its sprite's scale, which a player's skin sets on their body
@@ -59,6 +60,7 @@ struct WorldActorRow
 	double alpha = 1;   // [Doruk-Aksoy] its alpha, which DEHACKED's flag codepointers change
 	uint32_t style = 0, flags = 0, flags8 = 0, bounceFlags = 0;   // [Doruk-Aksoy] its render style as a DWORD, its first and MBF21 flag words and its bounce flags
 	bool mirror = false;   // [Doruk-Aksoy] a snapshot client's mirror, listed under its snapshot id
+	bool dormant = false;   // [Kaori-Chani] MF2_DORMANT, a light's undrawn, listed when set
 	double spriteOffsetX = 0, spriteOffsetY = 0;   // [Doruk-Aksoy] A_SpriteOffset's shift, listed only when set
 	double viewYaw = 0, viewPitch = 0, viewRoll = 0;   // [Doruk-Aksoy] its view angles in degrees, listed only when set
 	double spriteAngle = 0, spriteRotation = 0;   // [Doruk-Aksoy] its SpriteAngle and SpriteRotation in degrees, listed only when set
@@ -68,6 +70,14 @@ struct WorldActorRow
 	double gravity = 1;   // [Kaori-Chani] its gravity factor, listed when not 1
 	double roll = 0;   // [Kaori-Chani] its sprite roll in signed degrees, listed when not 0
 	double viewAlpha = -1;   // [Kaori-Chani] its alpha in this client's own view, listed off alpha
+	// [Doruk-Aksoy] A dynamic light's colour, its two sizes, its type and its spot, with the pitch it keeps where one is set, listed for a light alone.
+	struct Light
+	{
+		bool set = false;
+		int red = 0, green = 0, blue = 0, size1 = 0, size2 = 0, type = 0;
+		bool spot = false, spotPitchSet = false;
+		double spotPitch = 0;
+	} light;
 };
 
 std::string ComputeWorldActorJson(const WorldActorRow &row);
@@ -104,6 +114,9 @@ struct SectorStateRow
 	int healthFloor = 0, healthCeiling = 0, health3d = 0;	// [Doruk-Aksoy] features/destructible: each part's health
 	// [rc4l] Each light list entry's plane height at the sector's centre, which the list copies and only a recalculation renews.
 	std::vector<double> lightTops;
+	// [Doruk-Aksoy] Asked for (offsets): the floor's x and y texture offsets, then the ceiling's, which a scroller moves on each machine's own clock.
+	bool offsets = false;
+	double planeOffsets[4] = { 0, 0, 0, 0 };
 };
 
 std::string ComputeSectorStateJson(const SectorStateRow &row);
@@ -115,6 +128,9 @@ struct SideStateRow
 	std::string top, mid, bottom;
 	int light = 0;
 	unsigned flags = 0;
+	// [Doruk-Aksoy] Asked for (offsets): the top's, middle's and bottom's x then y texture offsets.
+	bool offsets = false;
+	double partOffsets[6] = { 0, 0, 0, 0, 0, 0 };
 };
 
 std::string ComputeSideStateJson(const SideStateRow &row);
@@ -158,6 +174,29 @@ struct QuakeRow
 
 // [Doruk-Aksoy] A quake's world.quakes row, its fractions to a thousandth.
 std::string ComputeQuakeRowJson(const QuakeRow &row);
+
+// [Kaori-Chani] One camera texture (SetCameraToTexture): its texture's name, its field of view,
+// and its camera's net id, which may be a snapshot mirror's.
+struct CameraTexRow
+{
+	std::string texture;
+	int fov = 0;
+	unsigned netId = 0;
+	bool mirror = false;
+};
+
+// [Kaori-Chani] A camera texture's world.cameratextures row, `"mirror":1` only for a mirror.
+std::string ComputeCameraTexRowJson(const CameraTexRow &row);
+
+// [Kaori-Chani] How many live thinkers one class has, by its type name.
+struct ThinkerCountRow
+{
+	std::string cls;
+	int count = 0;
+};
+
+// [Kaori-Chani] A class's world.thinkers row.
+std::string ComputeThinkerCountJson(const ThinkerCountRow &row);
 
 // [Doruk-Aksoy] One of a player's weapon layers: its id, its state as owner class and offset, sprite and frame, tics left, offset, scale, turn, pivot, alpha, PSPF flags, translation and whether the player's own states made it.
 struct PSpriteLayerRow

@@ -658,9 +658,9 @@ DEFINE_ACTION_FUNCTION(AActor, A_M_BFGsound)
 	{
 		// [Dusk] Update the state change to clients.
 		if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-			SERVERCOMMANDS_SetThingFrame( self, self->SeeState );
+			SERVERCOMMANDS_SetThingFrame( self, self->Cls().SeeState );
 
-		self->SetState (self->SeeState);
+		self->SetState (self->Cls().SeeState);
 	}
 	else
 	{

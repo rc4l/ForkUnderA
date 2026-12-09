@@ -33,6 +33,33 @@ static int animtest_Next(int s)
 	return 0;
 }
 
+// [Doruk-Aksoy] A player's run as ZDoom Wars writes it: See 50 to 53 into Spawn's zero-tic 60 and its final 61, which loops on 60; a death 70 to 72 resting at 72; and a run 80 to 81 into a rest 85 that ends in Stop.
+static int animtest_RunNext(int s)
+{
+	if ((s >= 50) && (s <= 52))
+		return s + 1;
+	if (s == 53)
+		return 60;
+	if ((s == 60) || (s == 70) || (s == 71) || (s == 80))
+		return s + 1;
+	if (s == 61)
+		return 60;
+	if (s == 81)
+		return 85;
+	return 0;
+}
+
+static bool animtest_RunFinal(int s)
+{
+	return (s == 61) || (s == 72) || (s == 85);
+}
+
+// [Doruk-Aksoy] No state is final, a plain function so every call shares one instantiation, as CI's coverage counts.
+static bool animtest_NeverFinal(int)
+{
+	return false;
+}
+
 // [Kaori-Chani] Fills a ring with 22 states, state s entered at tic s + 10.
 static void animtest_Fill(SnapMsRing<int>& ring)
 {
@@ -167,4 +194,38 @@ TEST(SnapshotAnim, ShadowVerdictWalksTheStateGraph)
 		EXPECT_EQ(cases[i].want, ComputeShadowVerdict(cases[i].shadow, cases[i].wire, animtest_Next))
 			<< "case " << i << ": shadow " << cases[i].shadow << ", wire " << cases[i].wire;
 	}
+}
+
+TEST(SnapshotAnim, TerminalHoldLetsGoWhenTheServerWentBack)
+{
+	static const struct { bool rests; int rest, prev, wire; bool want; } cases[] =
+	{
+		{ false, 61, 52, 53, false },	// not resting ahead: nothing to hold
+		{ true, 72, 0, 71, true },		// no earlier wire: held, a death's event
+		{ true, 61, 70, 50, true },		// an earlier wire off the rest's chain: held
+		{ true, 61, 52, 52, true },		// the same state again, a replay: held
+		{ true, 61, 51, 53, true },		// forward along the run toward the rest: held
+		{ true, 72, 70, 71, true },		// a death catching up with its corpse: held
+		{ true, 85, 80, 81, true },		// forward toward a rest that ends in Stop: held
+		{ true, 61, 53, 50, false },	// See entered again past the rest: taken
+		{ true, 61, 52, 51, false },	// back up the run: taken
+		{ true, 61, 61, 50, false },	// from the rest itself, which goes nowhere new: taken
+		{ true, 85, 85, 80, false },	// from a rest that ends in Stop, which no walk reaches again: taken
+	};
+	for (unsigned int i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i)
+	{
+		EXPECT_EQ(cases[i].want, ComputeTerminalHold(cases[i].rests, cases[i].rest, cases[i].prev,
+			cases[i].wire, animtest_RunNext, animtest_RunFinal))
+			<< "case " << i << ": prev " << cases[i].prev << ", wire " << cases[i].wire;
+	}
+}
+
+TEST(SnapshotAnim, TerminalHoldWalkStopsAtAChainEnd)
+{
+	// [Doruk-Aksoy] 70's chain reaches the rest 72 and ends at 0 before any wire past it, so the server went elsewhere.
+	EXPECT_FALSE(ComputeTerminalHold(true, 72, 70, 99, animtest_RunNext, animtest_NeverFinal));
+	// [Doruk-Aksoy] A loop with no final state stops at the walk's bound, as ghost_RestsAhead does.
+	EXPECT_FALSE(ComputeTerminalHold(true, 3, 1, 99, animtest_Next, animtest_NeverFinal));
+	// [Doruk-Aksoy] A loop that never reaches the rest stops the previous wire's walk at the same bound: held.
+	EXPECT_TRUE(ComputeTerminalHold(true, 99, 1, 2, animtest_Next, animtest_NeverFinal));
 }

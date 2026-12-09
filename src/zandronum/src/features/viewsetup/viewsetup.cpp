@@ -54,6 +54,7 @@ void SetupView(const zx::gamecopy::ActorRecord *camera, const FViewLens &lens, l
 	g_view.ratio = lens.ratio;
 	g_view.fovRatio = lens.fovRatio;
 	ComputeViewAngleVector(viewangle, g_view.yaw, g_view.vectorX, g_view.vectorY);
+	g_view.frameMS = frameMS;
 	g_view.sky1Pos = ComputeSkyScroll(frameMS, zx::gamecopy::Level().skyspeed1);
 	g_view.sky2Pos = ComputeSkyScroll(frameMS, zx::gamecopy::Level().skyspeed2);
 	int lights;
@@ -165,6 +166,12 @@ void ViewCameraFromEngine(zx::hwrender::BackendCamera &c)
 
 // [rc4l] The render copy id of the camera the last frame was drawn from.
 static unsigned int g_lastCamera = 0;
+
+static KeptView g_mainView = { 0, 0, 0, 0, 0, 0, 0, false };
+
+void KeepMainView(const KeptView &view) { g_mainView = view; }
+
+const KeptView &MainViewKept() { return g_mainView; }
 
 bool CameraChanged(unsigned int camera)
 {

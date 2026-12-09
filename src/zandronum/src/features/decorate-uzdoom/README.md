@@ -9,10 +9,10 @@ compiles DECORATE onto its ZScript VM; each is rewritten in C++ from its ZScript
 
 | Area | Added |
 |---|---|
-| Expression math | `Min`, `Max` (int when every argument is), `Clamp`, `Floor`, `Ceil`, `Round`, `Exp`, `Log`, `Log10`, `Tan`, `ASin`, `ACos`, `ATan`, `ATan2`, `VectorAngle`, `SinH`, `CosH`, `TanH`, angles in degrees |
-| Actor queries | `CountInv`, `GetCVar`, `GetDistance`, `GetAngle`, `GetZAt`, `GetSpawnHealth`, `GetGibHealth`, `GetMissileDamage`, `GetCrouchFactor`, `CountProximity`, `GetPlayerInput`, `OverlayX`, `OverlayY`, `OverlayAlpha`, `GetCVarString`, `GetSpriteAngle`, `GetSpriteRotation` |
+| Expression math | `Min`, `Max` (int when every argument is), `Clamp`, `Floor`, `Ceil`, `Round`, `Exp`, `Log`, `Log10`, `Tan`, `ASin`, `ACos`, `ATan`, `ATan2`, `VectorAngle`, `SinH`, `CosH`, `TanH`, `deltaangle`, `absangle`, `Normalize180`, `BobSin`, angles in degrees |
+| Actor queries | `CountInv`, `GetCVar`, `GetDistance`, `GetAngle`, `GetZAt`, `GetSpawnHealth`, `GetGibHealth`, `GetMissileDamage`, `GetCrouchFactor`, `CountProximity`, `GetPlayerInput`, `OverlayX`, `OverlayY`, `OverlayAlpha`, `GetCVarString`, `GetSpriteAngle`, `GetSpriteRotation`, `CheckInventory`, `CheckArmorType`, `CheckIfSeen`, `CheckSightOrRange`, `CheckRange`, `CheckLOF`, `CheckIfTargetInLOS`, `CheckIfInTargetLOS`, `CheckProximity`, `CheckBlock`, `CheckMeleeRange`, `CheckMissileRange`, `CheckKeys`, `CheckLocalView`, `GetAge`, `GetLevelSpawnTime`, `GetTag`, `GetSpecies`, `PlayerNumber`, `CountsAsKill`, `isFrozen`, `GetGravity`, `GetDefaultSpeed`, `AccuracyFactor` |
 | Strings and states | `==` and `!=` on strings by text and on names regardless of case; a string parameter given by a call; `state("Label")`, `state(N)`, `ResolveState`; a jump target given as an expression |
-| Readable fields | `threshold`, `DefThreshold`, `FloatSpeed`, `tics`, `gravity`, `floorclip`, `bouncefactor`, `wallbouncefactor`, `bouncecount`, `DamageFactor`, `DamageMultiply`, `MaxStepHeight`, `MaxDropOffHeight`, `projectilepassheight`, `PainThreshold`, `Friction`, `meleethreshold`, `maxtargetrange`, `DesignatedTeam`, `lastpush`, `lastbump`, `weaponspecial`, `StartHealth`, `PoisonDamage`, `PoisonDuration`, `PoisonPeriod`, `skillrespawncount` |
+| Readable fields | `threshold`, `DefThreshold`, `FloatSpeed`, `tics`, `gravity`, `floorclip`, `bouncefactor`, `wallbouncefactor`, `bouncecount`, `DamageFactor`, `DamageMultiply`, `MaxStepHeight`, `MaxDropOffHeight`, `projectilepassheight`, `PainThreshold`, `Friction`, `meleethreshold`, `maxtargetrange`, `DesignatedTeam`, `lastpush`, `lastbump`, `weaponspecial`, `StartHealth`, `PoisonDamage`, `PoisonDuration`, `PoisonPeriod`, `skillrespawncount`, the Actor fields under "Field, flag and global reads", `b<FLAG>`, `gametic`, `multiplayer`, `consoleplayer`, `GameTicRate`, `demoplayback` |
 | User variables | `var float`, float arrays, `A_SetUserVarFloat`, `A_SetUserArrayFloat`; ACS reads and writes a float one as 16.16 |
 | Parameters | `src`, `inflict` on `A_Damage*` and `A_Kill*`, `DMSS_INFLICTORDMGTYPE`; `damagetype`, `nailrange`, `XF_EXPLICITDAMAGETYPE`, `XF_NOSPLASH` on `A_Explode`; `noz` on `A_JumpIf*Closer`; `usezero` on `A_SetScale`; `SXF_ISTARGET`, `SXF_ISMASTER`, `SXF_ISTRACER`; `local` on `A_Log`, `A_LogInt`; the `CHF_` turn, idle and look flags on `A_Chase` and `A_Wander`; `XF_THRUSTZ`, `XF_THRUSTLESS`, `XF_NOALLIES`, `XF_CIRCULAR`, `XF_CIRCULARTHRUST` on `A_Explode`; `RTF_THRUSTZ`, `RTF_CIRCULARTHRUST` and `species` on `A_RadiusThrust`; `RF_` flags on `A_Raise*` and `Thing_Raise`; `drop` on `A_NoBlocking`; `filter`, `species`, `mindist`, `limit` and `RGF_INCLUSIVE` to `RGF_EITHER` on `A_RadiusGive`; `traceang` on `A_Tracer2`; `BFGF_MISSILEORIGIN`, `BFGF_HURTSOURCE` and the shooter's species on `A_BFGSpray`; `offsetforward` on `A_CheckLOF`; `autoswitch` on `A_ReFire`; `SWF_SELECTPRIORITY` on `A_SelectWeapon`; `lifestealmax`, `armorbonustype`, `CPF_STEALARMOR`, `meleesound`, `misssound` on `A_CustomPunch`; `jumpto` on `A_M_Refire`; `gibtype`, `zofs` on `A_TossGib`; `WRF_ALLOWUSER1` to `WRF_ALLOWUSER4` on `A_WeaponReady`; `spiraloffset`, `limit` on `A_RailAttack` and `A_CustomRailgun`, `veleffect` on `A_CustomRailgun`; `missile`, `spawnheight`, `spawnofs_xy` on `A_FireBullets` and `A_CustomBulletAttack`; `A_Face*`'s pitch sign and short-caller height; `alpha2` on `A_SetBlend`; `amount` on `A_DropInventory`; `startTime` on `A_StartSound` and `A_StartSoundIfNotSame` |
 | Functions | `A_CheckSpecies`, `A_CheckProximity`, `A_CheckBlock`, `A_JumpIfHigherOrLower`, `A_SetSpecies`, `A_SetFloatSpeed`, `A_SetPainThreshold`, `A_LogFloat`, `A_RaiseSelf`, `A_SetInventory`, `A_SetChaseThreshold`, `A_Morph`, `A_RadiusDamageSelf`, `A_PainShootSkull`, `A_CheckForResurrection`, `A_SetFriendly`, `A_ChangeCountFlags`, `A_ChangeLinkFlags`, `A_SetRenderStyle`, `A_FaceMovementDirection`, `A_StopSounds`, `A_StopAllSounds`, `A_SoundVolume`, `A_SoundPitch`, `A_StartSoundIfNotSame`, `A_WeaponOffset`, `A_SetMugshotState`, `A_CopySpriteFrame`, `A_SprayDecal`, `A_SpriteOffset`, `A_SetViewAngle`, `A_SetViewPitch`, `A_SetViewRoll`, `A_SetSpriteAngle`, `A_SetSpriteRotation`, `A_OverlayRotate`, `A_OverlayPivot`, `A_OverlayPivotAlign`, `A_OverlayVertexOffset`, `A_OverlayTranslation`, `A_fua_ResetTranslation` (ours) |
@@ -75,6 +75,8 @@ does not pass through portals.
   testing the shooter's species (uzdoom@85449a6b8a) and, with `BFGF_MISSILEORIGIN`, aiming and hurting from the ball.
 - `A_CustomPunch` and `A_Saw` steal through `P_StealLife`: health as before, or with `CPF_STEALARMOR`/`SF_STEALARMOR` an
   `armorbonustype` scaled to the steal, whose armour the server sends at once (`SendPlayerArmor`).
+- `A_Saw`'s `SF_NORANDOMPUFFZ` (uzdoom@ffb4c52c96) keeps its puff at the hit's height (`ComputeSawLineAttackFlags`), the
+  spread cheat's two extra cuts too.
 - `A_CustomPunch`'s sounds go through `ComputePunchSound`, and `A_SelectWeapon`'s choice through `ComputeSelectWeapon`.
 - `A_WeaponReady` allows reload, zoom and the four user states from one table (uzdoom@1d759283c0), whose bits
   `ComputeReadyButtonStates` sets and `P_CheckWeaponButtons` reads in `ComputeNextButtonCheck`'s order: zoom, reload,
@@ -112,6 +114,13 @@ does not pass through portals.
   sides; anything else runs it on the server, which sends a take through `P_TakeItemBy` (ACS `TakeInventory`'s body,
   now shared) and a raise or a gift as `A_GiveInventory` does.
 - `A_Morph` calls `P_MorphPlayer` or `P_MorphMonster` on the server, as ACS `MorphActor` does; both check the class.
+- The `MRF_` constants are the engine's `MORPH_` values (uzdoom@24a505ed36): `MRF_UNDOALWAYS` was 4096, the engine's
+  `UNDOBYTIMEOUT`, and is now 8192, beside `MRF_UNDOBYTIMEOUT`. `MRF_TRANSFERTRANSLATION` (uzdoom@69a00ddabb) gives the
+  morphed actor the original's translation unless it is `DONTTRANSLATE`, sent with its spawn, and is a name the
+  `MorphStyle` properties take; `MRF_KEEPARMOR`
+  (uzdoom@6c64a4403c) leaves a player their armor; `MRF_IGNOREINVULN` (uzdoom@3033fafaa7) morphs or unmorphs an
+  invulnerable player whoever asks (`computation/morphflags_compute`). UZDoom also strips a morphed monster's armor
+  without `MRF_KEEPARMOR`; ours leaves it, since no monster wears any.
 - `A_SetChaseThreshold` floors a negative value at 0 (`ComputeChaseThreshold`) and sets `threshold` or `DefThreshold`
   on the server, whose AI alone reads them.
 - `A_PainShootSkull` takes an absolute angle (`a_painelemental.cpp`), `A_M_Refire` its `jumpto` state, and
@@ -126,6 +135,17 @@ does not pass through portals.
   `ComputeTossAmount`, and ammo and weapons pass it on. The server sends it as `PlayerDropInventory`'s new `amount`, so a
   client drops the same count. Strife's gold (`g_strife/a_coin.cpp`) picks its piece through `ComputeCoinToss`, which
   never drops a piece worth more than is held and drops nothing for 0, where UZDoom does both.
+
+## Constants and action flags
+
+- `A_Teleport`'s `TF_OVERRIDE` (uzdoom@dc00d61f4d) moves a `NOTELEPORT` actor, and `TF_SENSITIVEZ` (uzdoom@452c82cbe2)
+  fails where the actor would not fit at its landing height instead of moving it to fit (`computation/actionflags_compute`);
+  each early failure reports false.
+- `A_Blast`'s `BF_ONLYVISIBLETHINGS` (uzdoom@65d9d83ddd) pushes only what the blaster can see (`P_IsVisible`, so a
+  `+MVISBLOCKED` actor stays).
+- `constants.txt` takes UZDoom's `MAXPLAYERS`, `DEFMELEERANGE`, `SAWRANGE` (64 and the least fixed-point step),
+  `WEAPONBOTTOM`, `WEAPONTOP`, the `M_` math numbers, the `PSP_TARGET*` layer ids (uzdoom@2f5ae3b51e),
+  `TF_KEEPORIENTATION`, `TF_NOFOG` and `SF_STEALARMOR`, which the engine already read.
 
 ## Sounds, the view and the status bar
 
@@ -151,6 +171,15 @@ does not pass through portals.
 - `NOSAVEGAME` (uzdoom@58ec0e4594, e61ab4cbe2) is `OF_Transient`, bit 12 since our bit 11 is `OF_FuaSoundChannel`: a new
   object takes it from its class's defaults, `DThinker::SaveList` leaves it out, and `FArchive::WriteObject` saves a
   pointer to it as NULL. The object flags are not saved, so no SAVEVER.
+- `CLIENTSIDE` (uzdoom@f7e62a8cd6, 69b0932f23, 1c3d7f4e99, 67dde86d40) is `OF_ClientSide`, bit 13 (`clientside.h`). A
+  finished class with it is `CLIENTSIDEONLY`, so the server never spawns one and each client spawns its own through
+  Zandronum's paths; a new actor takes it from its class with `OF_Transient`, so no save keeps one. Offline the world
+  holds none, as a server holds none: no blockmap or sector-node links, a TID hash of its own (`ClientSideTIDHash`,
+  `FActorIterator::OnSide`), no noise, sector damage, ACS count or `Thing_Destroy`, and `TSideIterator` gives the
+  children, siblings, `A_RadiusGive` missiles, boss-death and monster lookups only the caller's side. Its spawn and
+  random tics draw from `SpawnClientsideActor` and `ClientsideStateTics`. A replacement across sides is refused with
+  UZDoom's message, a client-side thing hitting water uses its own sector and makes only client-side splashes, and
+  `A_ChangeFlag` leaves the flag alone. The sector thing list keeps it, since the renderer draws from it.
 - `PLAYERPAWN.MAKEFOOTSTEPS` (uzdoom@12d1afcc4e, 3a88281c10, d07d08ce9f) is `PPF_MAKEFOOTSTEPS`, UZDoom's bit 5.
   `MakeFootsteps` runs in `P_PlayerThink` after the view height, once a real tic (never while predicting). It reads the
   floor's TERRAIN `StepSounds`, `Left`/`RightStepSounds`, `WalkStepTics`/`RunStepTics`, `StepDistance` and
@@ -262,8 +291,25 @@ server's world: what they change reaches clients as any damage, state or movemen
 `NOSECTORDAMAGE` and `FORCESECTORDAMAGE` live with monster sector damage in `features/sector-damage`, and
 `AVOIDHAZARDS`, `STAYONLIFT`, `BLOCKASPLAYER` and Dehacked's `RETARGETAFTERSLAM` in `features/mbf21`.
 
+`NOFRICTION` turns off ground friction, a flyer's and a swimmer's vertical friction, MBF monster-move friction and
+the water and crouch speed caps; `NOFRICTIONBOUNCE` stops a hard slide bouncing off a wall on ice; `FALLDAMAGE` gives
+a monster falling damage on any map; every puff `P_SpawnPuff` makes carries `ISPUFF`, and a spectral puff is not held
+to the spectral inflictor rules (uzdoom@d61ec172). `CROSSLINECHECK` is a name only, as in UZDoom's DECORATE: it turns
+on ZScript's `CanCrossLine`, which DECORATE cannot override.
+
 `MASTERNOSEE` hides an actor from its master's own view: the render copy keeps each actor's `viewHider`
 (`ComputeViewHider`, the master when flagged, else the actor) and the sprite builder skips one whose hider is the view.
+
+## Shadow aim
+
+Every aim a shadowed target spoils asks `PerformShadowChecks` (`shadowaim.{h,cpp}`, UZDoom's `shadowinlines.h`,
+uzdoom@5b98eade91): `SHADOWAIM` spoils a `SEEINVISIBLE` shooter's aim too, and a `DOSHADOWBLOCK` shooter's aim through
+a `SHADOWBLOCK` actor is spoilt as a shadowed target's is (`ComputeAffectedByShadows`, `ComputeShadowTraces`,
+`ComputeShadowSeen`). `ShadowAimFactor` (the shooter's) and `ShadowPenaltyFactor` (the target's or blocker's) scale the
+random step (`ComputeShadowSpread`). `SHADOWAIMVERT` spoils the pitch as well: a missile's, `A_Face`'s, a rail's, and a
+monster's hitscan aim (`P_AimLineAttack`). The sites are `P_SpawnMissileXYZ`, `P_SpawnMissileZAimed`, `A_Face`,
+`A_MonsterRail`, `A_CustomRailgun` and `A_WolfAttack`'s hit chance; the steps stay Zandronum's (`1 << 20` a missile,
+`1 << 21` a face or rail). All of it runs on the server, its random numbers from the sync streams.
 
 ## Item and weapon flags
 
@@ -330,6 +376,87 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
   server sends each change and a joiner's in `SetThingSpriteOrientation`'s `SPRITEORIENT_SPRITEANGLES` block; a
   snapshot client runs them on its mirror itself.
 
+## Sprite looks
+
+The flags travel in their flag words like the others; the properties are class defaults, which nothing changes at run
+time, so they are neither saved nor sent.
+
+- `LightLevel` draws a sprite or model at that light in place of its sector's, `-1` for the sector's; `+ADDLIGHTLEVEL`
+  adds it to the sector's instead, `-1` included as UZDoom does (`ComputeActorLightLevel`, uzdoom@3d14cec191).
+- `+MASKROTATION` draws it only from view angles within `VisibleAngles` and pitches within `VisiblePitch`, both relative
+  to its own angle and pitch unless `+ABSMASKANGLE` or `+ABSMASKPITCH` (`ComputeInsideVisibleAngles`, uzdoom@dfa4f38c8f).
+- `+ANGLEDROLL` rolls a `ROLLSPRITE` about the axis of its angle plus `AngledRollOffset` rather than the view's, so a
+  roll leans the same way from every side, its rotation turned round when it leans away (`ComputeSpriteCorners`'
+  `AngledRoll`, `ComputeAngledRollBackfaced`, `ComputeAngledRollSortShift`, uzdoom@19291c5e5c); `LeanRoll` sets
+  `ROLLSPRITE`, `STRETCHPIXELS` and `ANGLEDROLL`.
+- `+INTERPOLATEANGLES` blends a sprite's and model's angle, pitch and roll across the tic, and only then; a `ROLLSPRITE`
+  roll blended always before (uzdoom@39fcea9176, 6bfbff2a69). `+INTERPOLATESCALE` and `+INTERPOLATEALPHA` blend its
+  scale and alpha (uzdoom@7d1f2df404), a player's scale never; `+DONTINTERPOLATE` draws it where it stands at the tic's
+  end (uzdoom@7a1f36bfb0). `SaveShownStart` keeps the pitch, scale and alpha at a tic's start for a flagged actor only,
+  in its `ZxActorExt` block, and the render copy blends from them only when they are this tic's (`ShownStartFresh`);
+  an actor that did not tick, such as a snapshot client's mirror, is drawn at its values.
+- `+ISOMETRICSPRITES` draws a face sprite its radius nearer the view and stretched up by `ComputeIsometricScaleY`
+  (`ComputeIsometricPullIn`, uzdoom@95b264bdb6); the orthographic camera and its depth sort are not here.
+- `+CAMFOLLOWSPLAYER` makes a camera texture show the player's view (features/viewsetup's `ComputeCamFollow`,
+  uzdoom@a1a916a823).
+- Each of these but the light level, the absolute masks and the camera follow keeps an actor off the tic stream
+  (`ComputeLooksPerFrame`), since they change within a tic or with the view.
+- `+INVENTORY.NEVERLOCAL`, `+BASICARMOR.ALTSEMANTICS` and `+PLAYERPAWN.WEAPONLEVEL2ENDED` load as dummy flags.
+
+## Colour render styles
+
+UZDoom's `STYLE_Multiply`, `STYLE_InverseMultiply`, `STYLE_ColorBlend`, `STYLE_Source` and `STYLE_ColorAdd` (14 to 18,
+uzdoom@211a7f2569, fbcf2033c6, fac7c7a31c) with their colour blend factors, `RenderStyle Multiply`, `ColorBlend` and
+`ColorAdd` in DECORATE and UDMF (uzdoom@59b4e297c0), and the `STYLE_` constants (uzdoom@3e9a43d7f0).
+
+- A style is saved and sent whole, as every style is; the snapshot's 5-bit style index holds 18.
+- `ComputeSpriteBlendMode` gives each its blend mode at any alpha, and Source's only below full alpha, where it is no
+  longer `STYLE_Normal`'s equal; each has a sprite and a HUD-model pipeline (`ComputeDynamicPipeline`) blending as
+  UZDoom's `ApplyBlendMode` does (`ComputeBlendEquation`).
+- `FRenderStyle::GetAlpha` reads half for a colour factor, as UZDoom does, so `IsVisible` keeps a ColorAdd actor.
+- A weapon sprite or overlay layer is drawn in 2D, which has alpha and additive blends only, so it falls back as the
+  subtract styles do.
+
+## Sprite shadows
+
+`+CASTSPRITESHADOW`, `+NOSPRITESHADOW` and the `r_actorspriteshadow` settings (uzdoom@5446a1a355): drawn by
+`features/sprites`, whose README has them.
+
+## Light class flags
+
+`+DYNAMICLIGHT.SUBTRACTIVE`, `ADDITIVE`, `DONTLIGHTSELF`, `NOSHADOWMAP`, `DONTLIGHTACTORS`, `DONTLIGHTOTHERS` and
+`DONTLIGHTMAP` beside `ATTENUATE` and `SPOT` (uzdoom@31fa78d7c9): the light's own flags, in `features/dynlights`, whose
+README has them.
+
+## Field, flag and global reads
+
+- `fieldreads.cpp`'s table reads UZDoom's Actor fields that ours keeps elsewhere: the actor's own (`DamageType`,
+  `Species`, `PainChance`, the sounds), its class metadata with UZDoom's sentinel when unset (`CameraHeight`,
+  `DeathHeight`, `BurnHeight`, `GibHealth`, `ExplosionDamage`, `ExplosionRadius`, `MissileHeight`, the blood types and
+  colour, the obituaries) and `SpawnTime`, an actor field saved from SAVEVER 4573.
+- `b<FLAG>` reads any flag by its DECORATE name (`ComputeFlagFieldName`), `gametic`, `multiplayer`, `consoleplayer`,
+  `GameTicRate` and `demoplayback` read the globals, and a field resolves before a global constant of its name.
+- A sound or colour compares with the text naming it, as ZScript's does, where UZDoom's DECORATE stops the load since
+  its parser makes every quoted string a name. Constant text becomes the sound or colour once at load, warning on an
+  unknown sound or text no colour reads as (`ComputeColorDigitsReadable`); a colour matches by red, green and blue alone
+  (`ComputeColorTextEquals`), since `BloodColor`'s alpha byte holds its blood translation and `fillcolor`'s a palette
+  index. An unset colour reads black. A set `BloodColor` reads with alpha 255 (`ComputeBloodColorRead`), UZDoom's value.
+- The `Check*` functions run the body their `A_` jump runs (`checks.h`) and answer true or false; `CheckKeys` checks
+  quietly, and `GetDefaultSpeed`, `AccuracyFactor`, `GetAge`, `GetLevelSpawnTime`, `isFrozen` and `CheckLocalView` take
+  `checks_compute`'s rules.
+- Not taken: `WaterDepth`, `floorterrain`, `specialf1`/`specialf2`, `RenderHidden`/`RenderRequired` as fields,
+  `PoisonDurationReceived` and `ViewAngle`/`ViewPitch`/`ViewRoll`, which ours keeps in another shape or not at all.
+
+## Client random
+
+`crandom`, `cfrandom`, `crandom2`, `crandompick` and `cfrandompick` (uzdoom@597b06ae52) draw on client streams, a list
+apart from the playsim's (`FRandom::CRNGList`): seeded with the rest at a new game, so the same `rngseed` repeats them,
+but never saved, summed into the consistency seed, dumped by `sim.rngdump` or found by `StaticHasCRC`. `crandom[X]` and
+`random[X]` are two streams. One parse serves the family and its playsim twins (`ComputeRandomFunction`); the client
+names are names, not keywords, so a constant called `crandom` still reads. Under `compat_oldrandom` a client stream
+never takes Doom's table (`ComputeDrawsOnDoomTable`), though no DECORATE call reaches that path, every one drawing with
+a range or a mask. `cfrandompick` picks a float, where UZDoom's DECORATE truncates it.
+
 ## Files
 
 - `computation/decoratemath_compute` — the math table and builtins, `GetDistance`, `GetAngle`, `GetZAt`'s point and its
@@ -343,6 +470,10 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
 - `computation/radiusattack_compute` — `P_RadiusAttack`'s `RADF_` rules, the ally test and the circular push.
 - `computation/raiseflags_compute` — `P_Thing_Raise`'s room check and side for its `RF_` flags.
 - `computation/radiusgive_compute` — who `A_RadiusGive` gives to, its range and its limit.
+- `computation/actionflags_compute` — `A_Saw`'s puff flags, `A_Teleport`'s `TF_OVERRIDE` and `TF_SENSITIVEZ`, and when
+  `A_Blast` checks sight.
+- `computation/morphflags_compute` — when invulnerability refuses a morph or an unmorph, and the armor and translation a
+  morph takes.
 - `computation/weaponparams_compute` — `A_Tracer2`'s turn, the BFG ray's skip, `A_SelectWeapon`'s choice,
   `A_CustomPunch`'s sound, where a rail stops and when its trail command is extended, a bullet missile's pointers
   and where a stand-in puff goes.
@@ -356,6 +487,8 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
   `sv_nohealth` and `sv_noarmor` remove.
 - `computation/physicsprops_compute` — the float bob's position and strength, the water climb, the ammo drop
   factor, the view bob's angle and height, `WeaponScaleY`'s reading and `LookScale`'s turn.
+- `computation/movementflags_compute` — who `FALLDAMAGE` hurts, the speed caps `NOFRICTION` lifts and the spectral
+  rule a puff skips.
 - `computation/vanillatrans_compute` — `r_vanillatrans`'s modes, which classes are the engine's own, and DEHACKED's
   `SHADOW` style and `TRANSLUCENT` check.
 - `computation/footsteps_compute` — `MAKEFOOTSTEPS`' cadence and feet, a ticcmd's running, and a remote pawn's stride.
@@ -370,6 +503,11 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
   and saved.
 - `computation/actioncontext_compute` — the names `invoker` and `stateinfo`, stateinfo's fields, how an action was
   reached, and the context an expression for an actor reads.
+- `computation/shadowaim_compute` — who shadow aim affects, when it traces for a blocker, what it saw, and the scaled step.
+- `shadowaim.{h,cpp}` — `PerformShadowChecks`, the blocker trace and `ShadowSpread`.
+- `computation/spritelook_compute` — which flags keep a tic's start or draw per frame, UZDoom's `deltaangle`, the masked
+  rotation's angles, the blended angle, scale and alpha, and an actor's own light.
+- `spritelook.{h,cpp}` — `SaveShownStart` and `ShownStartFresh`.
 - `actioncontext.h` — the running action's context, held by `CallAction` while the action runs.
 - `implicitpointers.{h,cpp}` — `self`, `invoker` and `stateinfo` as expressions, and `.` after them.
 - `decorateexpr.{h,cpp}` — the expression calls, one class for the math table and one for the query table, `state(N)`,
@@ -378,6 +516,10 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
 - `uservars.{h,cpp}` — the user-variable lookup every reader and writer shares.
 - `vanillatrans.{h,cpp}` — `r_vanillatrans`, each class's claim and what DECORATE and DEHACKED loaded.
 - `classprops.h` — the class properties' values.
+- `checks.h` — the `Check*` bodies the `A_` jumps and the expression functions share.
+- `computation/checks_compute` — the inventory goal, `AccuracyFactor`, an actor's age, `isFrozen` and `CheckLocalView`.
+- `fieldreads.{h,cpp}` and `computation/fieldreads_compute` — the field, `b<FLAG>` and global reads.
+- `computation/clientrandom_compute` — which random function a name is, and whether a stream draws on Doom's table.
 - `renderfeatures.{h,cpp}` — our renderers' features, a class's `RenderRequired`/`RenderHidden` test, `r_showcaps` and
   `r_debug_disable_vis_filter`.
 - `mugshot.{h,cpp}` — the mugshot changes from ACS and DECORATE and the state `player.camera` reports.
@@ -404,6 +546,10 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   removal), `g_shared/a_pickups.cpp` (`AInventory::Serialize`), `version.h` (SAVEVER 4564), `mcp_rpc.cpp`
   (`player.camera`'s `invBlendA`), `wadsrc/static/actors/shared/inventory.txt`, `shared/player.txt` and
   `doom/doomartifacts.txt` (the stock flags and freeze).
+- Movement and puff flags: `thingdef/thingdef_data.cpp` (the `NOFRICTION`, `NOFRICTIONBOUNCE`, `FALLDAMAGE`,
+  `CROSSLINECHECK` and `ISPUFF` rows), `p_mobj.cpp` (`P_MonsterFallingDamage`, `P_XYMovement`'s caps and friction,
+  `P_OldXYMovement`'s friction, `P_ZMovement`'s fly and water friction, `P_SpawnPuff`), `p_map.cpp`
+  (`FSlide::HitSlideLine`), `p_enemy.cpp` (`P_Move`'s MBF friction), `p_interaction.cpp` (the spectral inflictor).
 - Movement, item and powerup properties: `actor.h` (their `AMETA_` keys, `GetBobOffset`, `BobPosition`,
   `BobStrength`, `BobOffsetAt`), `thingdef/thingdef_properties.cpp`, `p_map.cpp` (the push, `P_CheckSlopeWalk`, the
   dropoff), `p_mobj.cpp` (the water climb, the landing, the slope slide), `p_enemy.cpp` (`ModifyDropAmount`),
@@ -431,6 +577,11 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   `thingdef/thingdef_codeptr.cpp` (`A_CheckLOF`, `A_SelectWeapon`, `A_CustomPunch`), `features/net-replication/playerstate`
   (`SendPlayerArmor`); `g_strife/a_strifestuff.cpp` and `g_doom/a_doommisc.cpp` include the compute header for the
   files they build.
+- Shadow aim: `actor.h` (`AMETA_ShadowAimFactor`, `AMETA_ShadowPenaltyFactor`), `thingdef/thingdef_properties.cpp`,
+  `thingdef/thingdef_data.cpp` (the four flags' names), `p_mobj.cpp` (`P_SpawnMissileXYZ`, `P_SpawnMissileZAimed`),
+  `p_enemy.cpp` (`A_Face`, `A_MonsterRail`), `p_map.cpp` (`P_AimLineAttack`, `P_RailShootZ` out of `P_RailAttack`),
+  `p_local.h` (`P_RailShootZ`), `thingdef/thingdef_codeptr.cpp` (`A_CustomRailgun`, whose `CRF_AIMDIRECT` offset now
+  reads the fine tables at the fine angle, and `A_WolfAttack`), `CMakeLists.txt` (`shadowaim.cpp`).
 - Railguns: `p_local.h` (`FRailParams`, `RAF_NORANDOMPUFFZ`), `p_map.cpp` (`ProcessRailHit`'s limit, `P_RailAttack`,
   `P_RailAttackWithPossibleSpread`), `p_effect.{h,cpp}` (`P_DrawRailTrail`'s spiral), `p_enemy.cpp` (`A_Railgun`),
   `g_doom/a_doomweaps.cpp` (`A_FireRailgun`), `thingdef/thingdef_codeptr.cpp` (`A_RailAttack`, `A_CustomRailgun`),
@@ -479,6 +630,12 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   `tests/CMakeLists.txt` (the net tests link `actionparams_compute`), `tools/data/protocol-snapshot.txt`.
 - `NOSAVEGAME`: `dobject.h` (`OF_Transient`), `dobjtype.cpp` (`CreateNew`), `dthinker.cpp` (`SaveList`), `farchive.cpp`
   (`WriteObject`), `thingdef/thingdef_data.cpp`, `tools/data/flag-bits-snapshot.txt`.
+- `CLIENTSIDE`: `dobject.h` (`OF_ClientSide`), `dobjtype.cpp` (`CreateNew`), `thingdef/thingdef_data.cpp`,
+  `thingdef/thingdef.cpp` (`FinishActor`), `info.{h,cpp}` (`GetClientSideTics`, `GetReplacement`, `GetReplacee`),
+  `actor.h` and `p_mobj.cpp` (the TID hashes, `StaticSpawn`, `GetTics`, `P_HitFloor`, `P_SpawnSplashPiece`), `p_maputl.cpp`
+  (`LinkToWorld`), `p_enemy.cpp` (`P_RecursiveSound`, `P_LookForMonsters`, `CheckBossDeath`, `P_Massacre`), `p_spec.cpp`
+  (`P_SectorDamage`), `p_acs.cpp` (`ThingCount`), `p_lnspec.cpp` (`Thing_Destroy`), `thingdef/thingdef_codeptr.cpp`
+  (children, siblings, `A_RadiusGive`, `A_Warp`), `features/actor-flags/actorflags.cpp`, `tools/data/flag-bits-snapshot.txt`.
 - `MAKEFOOTSTEPS`: `d_player.h` (`PPF_MAKEFOOTSTEPS`, the pawn's `TerrainSteps`), `p_user.cpp` (`P_PlayerThink`),
   `p_terrain.{h,cpp}` (the step keywords, `GEN_Tics`, `GEN_Double`), `p_local.h` and `p_mobj.cpp` (`P_HitWater`'s
   `THW_` flags, `P_SpawnSplashPiece`), `thingdef/thingdef_data.cpp`, `wadsrc/static/menudef.txt`, `CMakeLists.txt`,
@@ -507,6 +664,17 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   `cl_main.cpp`, `sv_main.cpp` (`server_SendSetLookTo`), `features/net-replication/effects` (`SendSpriteAngles`),
   `features/net-snapshot/capture.cpp`, `mcp_rpc.cpp` and `features/mcp-bridge`'s `WorldActorRow` (`sang`, `srot`),
   `wadsrc/static/actors/actor.txt`, `tools/data/flag-bits-snapshot.txt`.
+- Sprite looks: `actor.h` (the `ZxActorExt` fields), `p_mobj.cpp` (`AActor::Tick` calls `SaveShownStart`),
+  `thingdef/thingdef_data.cpp` (the eight flags' names), `thingdef/thingdef_properties.cpp`, `features/gamecopy/fields.h`
+  and `gamecopy.cpp` (`TakeActor`'s blend starts, light and masks), `features/sprites/spritebuild.cpp` (`SubjectOf`'s
+  shown turn, scale, alpha and position, `NeverDrawn`, the mask, the light, the angled roll and the tic stream's
+  eligibility), `features/sprites/computation/spritequad_compute`, `features/sprites/modelbuild.{h,cpp}` (`ShownTurn`).
+- Colour render styles: `r_data/renderstyle.{h,cpp}` (the styles, factors, `LegacyRenderStyles` and `GetAlpha`),
+  `thingdef/thingdef_properties.cpp`, `p_udmf.cpp` and `namedef.h` (the names), `p_mobj.cpp` (`PrintMiscActorInfo`'s
+  name past the list), `wadsrc/static/actors/constants.txt`, `features/sprites/computation/spritestyle_compute` and
+  `spritebuild.cpp`, `features/levelmesh/projdecals.cpp` and `walldecals.cpp` (the blend mode's source factor),
+  `features/hwrender/computation/worldpipelines_compute`, `features/hwrender/diligent/dgpipelines.cpp`
+  (`SetBlendEquation`'s factors).
 - Weapon layers: `p_pspr.{h,cpp}` (the `PSPF_` values, the fields and their save, the new actions, `OverlayOffset`'s
   `WOF_RELATIVE`, `A_OverlayScale`'s `WOF_ZEROY`), `computation/psprite_overlay_compute`,
   `features/sprites/computation/pspritequad_compute`, `features/sprites/pspritebuild.cpp` (`LayerQuad`'s corners and
@@ -540,6 +708,9 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   `thingdef/thingdef_exp.h` (`AsImplicitPointer`, a pointer's truth), `thingdef/thingdef_expression.cpp` (`FxCompareEq`
   on pointers), `features/decorate-blocks/blocks.cpp` (`FxBlockAssign` writes the target's own object).
 - `thingdef/thingdef_parse.cpp`: `ParseUserVariable` takes `float` and lays it out through `ComputeUserVarLayout`.
+- Client random: `m_random.{h,cpp}` (`CRNGList`, `bClient`, `pr_crandom`, the client constructors, `StaticFindRNG`'s
+  `client`, `StaticClearRandom` seeding both lists, `operator()` and `Random2` through `ComputeDrawsOnDoomTable`),
+  `thingdef/thingdef_exp.cpp` (`ParseRandomCall`, the family's keywords and the client names in `ParseExpression0`).
 - `thingdef/thingdef_codeptr.cpp`: the user-variable setters (a miss named with its class and line), `A_Damage*` and `A_Kill*` on one helper each, `A_Explode`,
   `DoJumpIfCloser`, `A_SetScale`, `InitSpawnedItem`'s `SXF_IS*`, `A_Log`, `A_LogInt`, `A_LogFloat`, the new jumps and
   setters, `A_SetTranslation` and `A_fua_ResetTranslation`.
@@ -554,6 +725,10 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   `CountProximity` share with ACS.
 - `features/net-snapshot/capture.cpp`: `A_SetUserVarFloat` is cosmetic-safe as `A_SetUserVar` is.
 - `wadsrc/static/actors/actor.txt`, `constants.txt`: the declarations, fields and constants.
+- Constants and action flags: `g_doom/a_doomweaps.cpp` (`A_Saw`), `thingdef/thingdef_codeptr.cpp` (`A_Teleport`),
+  `g_hexen/a_blastradius.cpp` (`A_Blast`) and `a_hexenmisc.cpp`, `p_enemy.h` (`P_IsVisible`), `g_shared/a_morph.{h,cpp}`
+  (the new `MORPH_` values, `P_MorphPlayer`, `P_UndoPlayerMorph`, `P_MorphMonster`), `thingdef/thingdef_parse.cpp`
+  (`ParseMorphStyle`).
 - Flag words: `actor.h` (UZDoom's `MF7_`/`MF8_`/`MF9_`, `FUAF_`, `fua_flags`), `p_mobj.cpp` (`AActor::Serialize`'s remap
   and the asserts tying it to the enums), `version.h` (SAVEVER 4538), `network.h` (`FLAGSET_FUAFLAGS`), `cl_main.cpp`,
   `sv_commands.cpp`, `thingdef/thingdef_codeptr.cpp` (`A_ChangeFlag`), `thingdef/thingdef_data.cpp`,
@@ -607,6 +782,10 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   `P_ZMovement`, `AdjustReflectionAngle`, `Slam`, `CanSeek`), `p_enemy.cpp` (`P_NewChaseDir`, `P_IsVisible`,
   `LookForEnemiesInBlock`, `P_LookForPlayers`, `A_Chase`), `p_sight.cpp`, `p_conversation.cpp`,
   `g_shared/a_fastprojectile.cpp`, and their rows in `thingdef/thingdef_data.cpp`.
+- Field reads and checks: `thingdef/thingdef_expression.cpp` (`FxIdentifier::Resolve` asks `CreateFieldRead` before the
+  globals), `thingdef/thingdef_codeptr.cpp` (each `A_` check jump calls its `checks.h` body), `g_shared/a_keys.{h,cpp}`
+  (`P_CheckKeys`' `quiet`), `actor.h` and `p_mobj.cpp` (`SpawnTime`, set in `StaticSpawn`, saved from SAVEVER 4573, and
+  `GetDefaultSpeed` no longer static), `version.h` (4573).
 
 ## Tests
 
@@ -615,7 +794,13 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   pass or fail marker, judged offline, then on a server and on a player and an observer; translation and scale are read
   off the actors' rows. A build without this feature crashes loading it.
 - `node scenarios/decorateuzdoom.mjs --uzdoom` runs the checks without ours-only ones in a UZDoom build and judges its
-  log, so each expectation is UZDoom's own: 130 of 130 pass there.
+  log, so each expectation is UZDoom's own: 166 of 166 pass there.
+- `fuactl scenarios decoraterandom` (`tools/fuactl/scenarios/decoraterandom.mjs`): the crandom family, 64 rounds of
+  draws each in range and `crandom(3, 5)` reaching both ends, from a world actor and a client-side one; the same
+  `rngseed` repeating `crandom[ZxSeq]`; and `sim.rngdump` holding the playsim's `ZxIso` as seeded while
+  `crandom[ZxIso]` draws every tic, after a save's load too, and on the server and every client. A build whose named
+  crandom took the playsim's stream fails it everywhere; a build without crandom stops loading it. `--uzdoom` runs the
+  shared checks in UZDoom.
 - `fuactl scenarios decorateweapons` (`tools/fuactl/scenarios/decorateweapons.mjs`): a player punches with
   `CPF_STEALARMOR`, fires an empty `A_ReFire("", false)` gun and uses an `SWF_SELECTPRIORITY` item, each judged by
   the inventory it leaves, offline and on the player's client; `--uzdoom` plays the same in UZDoom. Each step fails
@@ -641,8 +826,11 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   from this build's save, from a save an older build wrote (`--old PATH` or `FUACTL_OLD_ENGINE`), and on a server, its
   player, observer and late joiner. It fails with the remap left out, and online with `SetThingFlags` dropped.
 - `tools/flag_bits_snapshot.py` (CI): every DECORATE flag's bit, refusing a moved one until SAVEVER is bumped.
-- The gameplay flags are decorateuzdoom checks, so `--uzdoom` holds them to UZDoom too (130 of 130 pass there); each
+- The gameplay flags are decorateuzdoom checks, so `--uzdoom` holds them to UZDoom too (166 of 166 pass there); each
   behaviour check fails with its flag taken out.
+- The shadow aim checks (`shadowaim`, `shadowaimfactor`, `shadowblock`, `shadowpenalty`, `shadowaimvert`,
+  `shadowmissilevert`, `shadowbulletvert`) each fail with the shadow checks taken out, and `railaimdirect` crashes that
+  build at the old table read. The random ones face four times, so a false result is one in 2^32.
 - The chase, explosion, raise, give and missile checks are decorateuzdoom checks too. Fifteen of them parse on a build
   without them once the new constants are written as numbers, and each fails there by its behaviour; the rest are new
   syntax. The inventory, morph and monster checks (`setinventory`, `radiusdamageself`, `painshootskull`,
@@ -664,6 +852,13 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   fails the stops on a snapshot client, and dropping `FuaSoundVolume` (`232/103`) the volume. decorateweapons's
   `weaponoffset`, `blendfadein`, `blendclears` and `mugshot` steps read `player.camera`, and its observer must keep its
   own face; dropping `SetMugShotState` (`232/22`) fails the player. `FlashFaderWire` holds the fade's last byte.
+- `constnumbers`, `morphstylename`, `teleportoverride`, `teleportsensitivez` and `blastvisible` are shared checks, and
+  the live `ZxLiveBeast` (an Ice monster morphed with `MRF_TRANSFERTRANSLATION`) is held to `ZxLiveIceRef`'s
+  translation on the server and every client. decorateweapons's `sawpuffz` marks only a puff at the attack's height of 36, `morphinvuln` refuses an
+  invulnerable player's own plain morph, and `morphplayer` and `morphkeeparmor` morph them under
+  `MRF_IGNOREINVULN|MRF_KEEPARMOR`, keeping 100 armor. With the new constants but none of the engine changes, all of
+  them fail offline and on legacy and snapshot clients, `morphkeeparmor` fails alone with only the armor kept out, and
+  `morphstylename`'s property stops the load without its name.
 - `dropamount` (shared) drops 3, then one, then 40 of 10 held. The live `ZxLiveCopy` copies a spawned source's sprite
   and is judged on the server and on legacy clients. A snapshot client draws its state's sprite, since only the state
   crosses the snapshot wire, so it is not held to the copy. `SpriteFrameWire` holds `SetThingSpriteFrame`'s bytes and
@@ -715,7 +910,8 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   lump's name (`// CVARINFO`) is packed as that lump beside them.
 - The view, weapon and drawing properties: decorateweapons's `camerafov`, `camerafovback`, `viewbob`, `viewbobspeed`,
   `flybob` and `lookscale` steps read `player.camera` offline and on the player's client (`lookscale` turns through
-  `input.look`), and each fails with its property stripped. `node uzdoom/althudiconparity.mjs`,
+  `input.look`), and each fails with its property stripped; its `snap3` config, level 3, holds
+  the camera as a mirror (features/net-snapshot). `node uzdoom/althudiconparity.mjs`,
   `camerafovparity.mjs`, `weaponscaleparity.mjs`, `distancecheckparity.mjs` and `renderfeatureparity.mjs` read the
   icons, a block's width, the weapon's size and which blocks draw against UZDoom's picture on each API; the last two
   share `uzdoom/blocks.mjs`. A netgame client draws each alike, a weapon scaled without UZDoom's bottom anchor failed first,
@@ -732,6 +928,11 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
 - `fuactl scenarios mbfdehsounds` plays a DEH frame's `WeaponSound` and wants the pistol heard offline and on each
   client, and `tools/mbf21_params_check.py` (CI) holds every MBF21 codepointer's parameter count to its function's
   declaration, failing on A_WeaponSound's old 5.
+- `fuactl scenarios decorateclientside` (`tools/fuactl/scenarios/decorateclientside.mjs`): ACS counts a client-side mark
+  by class and by TID, a client-side replacement of a world class is refused, `A_RemoveChildren` leaves a client-side
+  child, `A_CheckFlag` finds the flag, the player walks through a client-side wall holding a client-side item, and a
+  save keeps none; `--uzdoom` judges the same log in UZDoom. Online, the server holds no client-side actor, each client
+  its own, and the player walks through on every machine, on legacy and snapshot netcode.
 - `fuactl scenarios decoratefootsteps` (`tools/fuactl/scenarios/decoratefootsteps.mjs`): a `MAKEFOOTSTEPS` player walks
   35 tics on one TERRAIN a map (step tics; left and right feet under the seconds keywords; step distance), each judged
   by `listsoundchannels` (the sounds at `StepVolume` times `snd_footstepvolume`, none after standing) and by the

@@ -8,6 +8,8 @@
 #include "features/gamecopy/lights.h"
 #include "features/actor-layout/actorprefetch.h"   // [Doruk-Aksoy] the lines TakeActor reads, fetched ahead
 #include "features/sticky/sticky.h"   // [MGOOOOOO] ViewerAlpha, for one stuck to the view's body
+#include "features/decorate-uzdoom/spritelook.h"   // [Doruk-Aksoy] ShownStartFresh
+#include "features/decorate-uzdoom/computation/spritelook_compute.h"   // [Doruk-Aksoy] ComputeKeepsShownStart
 #include "features/gamecopy/level.h"
 #include "features/gamecopy/particles.h"
 #include "features/gamecopy/decals.h"
@@ -1103,6 +1105,20 @@ void TakeActor(AActor &live, ActorRecord &out)
 	out.spriteAngleLock = (live.flags7 & MF7_SPRITEANGLE) != 0;
 	out.spriteAngle = FLOAT2ANGLE(ext.SpriteAngle);
 	out.spriteRotation = FLOAT2ANGLE(ext.SpriteRotation);
+	// [Doruk-Aksoy] features/decorate-uzdoom/spritelook: where an interpolating sprite starts this tic, read only when kept this tic, a player's scale and a sticky view's alpha never blended.
+	const bool fresh = zx::decorateuzdoom::ComputeKeepsShownStart(live.renderflags, live.renderflags2) && zx::decorateuzdoom::ShownStartFresh(live);
+	out.prevPitch = fresh && (live.renderflags & RF_INTERPOLATEANGLES) ? ext.PrevPitch : live.pitch;
+	const bool blendScale = fresh && live.player == NULL && (live.renderflags2 & RF2_INTERPOLATESCALE);
+	out.prevScaleX = blendScale ? ext.PrevScaleX : out.shownScaleX;
+	out.prevScaleY = blendScale ? ext.PrevScaleY : out.shownScaleY;
+	out.prevAlpha = fresh && (live.renderflags2 & RF2_INTERPOLATEALPHA) && out.alpha == live.alpha ? ext.PrevAlpha : out.alpha;
+	out.lightLevel = ext.LightLevel;
+	out.addLightLevel = (live.flags8 & MF8_ADDLIGHTLEVEL) != 0;
+	out.visibleStartAngle = ext.VisibleStartAngle;
+	out.visibleEndAngle = ext.VisibleEndAngle;
+	out.visibleStartPitch = ext.VisibleStartPitch;
+	out.visibleEndPitch = ext.VisibleEndPitch;
+	out.angledRollOffset = ext.AngledRollOffset;
 }
 
 const ActorRecord *Actors(int &count)

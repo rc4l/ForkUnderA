@@ -35,6 +35,7 @@
 
 #include <assert.h>
 #include <cstddef>	// [rc4l] size_t for the COMPLVL lump length
+#include <cstring>	// [Doruk-Aksoy] strlen for the default levelnums
 #include "templates.h"
 #include "g_level.h"
 #include "sc_man.h"
@@ -61,6 +62,7 @@
 #include "features/acs-handles/acshandles.h"	// [Doruk-Aksoy] ReleaseParked
 #include "features/umapinfo/umapinfo.h"	// [rc4l] ParseUMapInfo, CommitUMapInfo
 #include "features/umapinfo/computation/umapinfo_compute.h"	// [rc4l] ComputeUMapLumpUsed
+#include "features/mapinfo-id24-interlevel/computation/interlevel_compute.h"	// [Doruk-Aksoy] ComputeId24LevelNum
 #include "features/mbf21/computation/complvl_compute.h"	// [rc4l] ComputeComplevel
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
 
@@ -141,6 +143,15 @@ level_info_t *FindLevelByNum (int num)
 			return &wadlevelinfos[i];
 
 	return NULL;
+}
+
+// [Doruk-Aksoy] uzdoom@e88d91289: whether any secret map was visited, for ID24 interlevels.
+bool SecretLevelVisited()
+{
+	for (unsigned int i = 0; i < wadlevelinfos.Size(); i++)
+		if ((wadlevelinfos[i].flags3 & LEVEL3_SECRET) && (wadlevelinfos[i].flags & LEVEL_VISITED))
+			return true;
+	return false;
 }
 
 
@@ -256,6 +267,7 @@ void level_info_t::Reset()
 	MapName = "";
 	MapBackground = "";
 	levelnum = 0;
+	id24_levelnum = 0;	// [Doruk-Aksoy]
 	PName = "";
 	NextMap = "";
 	NextSecretMap = "";
@@ -301,6 +313,8 @@ void level_info_t::Reset()
 	fua_monsterStairs = zx::monsterstairs::Setting::Unset;	// [Doruk-Aksoy] features/monster-stairs
 	EnterPic = "";
 	ExitPic = "";
+	EnterAnim = "";	// [Doruk-Aksoy]
+	ExitAnim = "";
 	InterMusic = "";
 	intermusicorder = 0;
 	SoundInfo = "";
@@ -983,6 +997,7 @@ DEFINE_MAP_OPTION(levelnum, true)
 	parse.ParseAssign();
 	parse.sc.MustGetNumber();
 	info->levelnum = parse.sc.Number;
+	info->id24_levelnum = 0;	// [Doruk-Aksoy] uzdoom@61123d8cd: an explicit levelnum is the ID24 number too.
 }
 
 DEFINE_MAP_OPTION(next, true)
@@ -1228,6 +1243,22 @@ DEFINE_MAP_OPTION(enterpic, true)
 	parse.ParseAssign();
 	parse.sc.MustGetString();
 	info->EnterPic = parse.sc.String;
+}
+
+// [Doruk-Aksoy] uzdoom@e88d91289: an ID24 interlevel lump for the tally screen.
+DEFINE_MAP_OPTION(exitanim, true)
+{
+	parse.ParseAssign();
+	parse.sc.MustGetString();
+	info->ExitAnim = parse.sc.String;
+}
+
+// [Doruk-Aksoy] uzdoom@e88d91289: an ID24 interlevel lump for the entering screen.
+DEFINE_MAP_OPTION(enteranim, true)
+{
+	parse.ParseAssign();
+	parse.sc.MustGetString();
+	info->EnterAnim = parse.sc.String;
 }
 
 DEFINE_MAP_OPTION(specialaction, true)
@@ -1791,8 +1822,6 @@ static const ZXUnhandledMapInfoKey ZXUnhandledMapKeys[] =
 	// --- map value-options: needs a subsystem we lack (not-portable) ---
 	{ "intro",					ZXUH_UNSUPPORTED, "cda6394a9" },	// cutscene engine
 	{ "outro",					ZXUH_UNSUPPORTED, "cda6394a9" },	// cutscene engine
-	{ "enteranim",				ZXUH_UNSUPPORTED, "e88d91289" },	// ID24 interlevel anim
-	{ "exitanim",				ZXUH_UNSUPPORTED, "e88d91289" },	// ID24 interlevel anim
 	{ "eventhandlers",			ZXUH_UNSUPPORTED, "9b3b21c73" },	// per-map ZScript event handlers
 	{ "edata",					ZXUH_UNSUPPORTED, "6ae417725" },	// Eternity EDF extradata
 };
@@ -2004,7 +2033,8 @@ static int GetDefaultLevelNum(const char *mapname)
 	else if (mapname[0] == 'E' &&
 			mapname[1] >= '0' && mapname[1] <= '9' &&
 			mapname[2] == 'M' &&
-			mapname[3] >= '0' && mapname[3] <= '9')
+			mapname[3] >= '0' && mapname[3] <= '9' &&
+			strlen(mapname) == 4)	// [Doruk-Aksoy] uzdoom@61123d8cd: E1M10 and up have no default number.
 	{
 		int epinum = mapname[1] - '1';
 		int mapnum = mapname[3] - '0';
@@ -2084,6 +2114,7 @@ level_info_t *FMapInfoParser::ParseMapHeader(level_info_t &defaultinfo)
 	// Set up levelnum now so that you can use Teleport_NewMap specials
 	// to teleport to maps with standard names without needing a levelnum.
 	levelinfo->levelnum = GetDefaultLevelNum(levelinfo->MapName);
+	levelinfo->id24_levelnum = zx::interlevel::ComputeId24LevelNum(levelinfo->MapName);	// [Doruk-Aksoy] uzdoom@61123d8cd
 
 	// Does this map have a song defined via SNDINFO's $map command?
 	// Set that as this map's default music if it does.
@@ -2663,6 +2694,15 @@ void G_ParseMapInfo (FString basemapinfo)
 		parse.ParseMapInfo(lump, gamedefaults, defaultinfo);
 	}
 	zx::umapinfo::CommitUMapInfo(&gamedefaults);
+
+	// [Doruk-Aksoy] uzdoom@e88d91289: a map some other map's secret exit leads to is a secret map.
+	for (unsigned int i = 0; i < wadlevelinfos.Size(); i++)
+	{
+		const level_info_t &from = wadlevelinfos[i];
+		if (from.NextSecretMap.IsEmpty() || from.NextSecretMap.Compare(from.NextMap) == 0) continue;
+		level_info_t *secret = FindLevelInfo(from.NextSecretMap, false);
+		if (secret != NULL) secret->flags3 |= LEVEL3_SECRET;
+	}
 
 	if (AllEpisodes.Size() == 0)
 	{

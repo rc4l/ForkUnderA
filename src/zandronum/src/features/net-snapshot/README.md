@@ -106,6 +106,12 @@ checksum. `stream.h` reads a `.zsnap`, the server's recording, whose records are
     phase count is two, not the reference's eight, because the reference advanced per drawn
     frame at around 140 fps and so refreshed a far mirror about 18 times a second; eight
     phases off a 35 Hz tic clock would give 4.4, where two give 17.5.
+  - A mirror resting in a final state that the wire's state leads to stays there only while the
+    wire runs forward toward it (`ghost_HoldsTerminal`, `ComputeTerminalHold`). A server that went
+    back up that chain entered the sequence again in code, as a walking player's `PlayRunning`
+    enters See from Spawn, so the mirror takes the record, even on the rest's own frame. ZDoom
+    Wars' players, whose See runs once into `PLAY A -1`, otherwise slid on frame A on every other
+    client at levels 2 and 3 (`netrunanim`).
 - `localpred.{h,cpp}`: the local player's block read against the prediction it replaces —
   the shadow of each block, the comparison at the slot the replay is about to read, the
   reconciliation error and correction arrival censuses, and their report. `cl_pred.cpp` and
@@ -471,21 +477,27 @@ Each hook is one call from a stock file into the module, listed here as it lands
     must mask the kind: counting every `SVC2_MOVERSOUND` counts the ceiling's too, which made
     four plat sends read as eighteen.
 - `cl_main.cpp`, `CLIENT_ReadActorFromNetID`: an id with no legacy actor falls back to
-  `MirrorForNetID`, for the eight commands `ghost_CommandAcceptsGhost` admits -- `SoundActor`,
-  `SoundActorIfNotPlaying`, `StopSound`, `FuaSoundVolume`, `SpawnBlood`, `SpawnBloodSplatter`,
-  `SpawnBloodSplatter2` and `StartConversation` -- and, for the activator of `ACSScriptExecute`
-  and `ACSSendString` and a monster's `WeaponRailgun` (`ghost_StandInCommand`), to a mirror that
-  stands in for its actor. `FuaThingStick` and `SetThingProperty` (`ghost_MirrorHoldsCommand`) take
-  such a mirror too, uncounted, for features/sticky's stick and `StickHostAlpha`, the one property
-  `SuppressesLegacyProperty` lets through at level 3.
-  `client_EarthQuake` finds its centre through `ActorForNetID`. Of the 54
-  commands that resolve an actor by NetID, 36 have senders `SuppressesLegacy` stops, so 18 still
-  arrive at nolegacy 3 and must resolve an id whose actor the snapshot owns and `SpawnThing` never
-  made. Sound, blood, conversation and scripts keep separate counters, so one window's figures
-  stay comparable across them, and a miss records which of three causes it was: `LeftWithin`
-  (the client dropped the entity and the server's ack has not caught up), else `GhostPresent`
-  (the ghost is here without a mirror), else never known -- in that order, a departed ghost
-  being absent too.
+  `MirrorForNetID`, for the ten commands `ghost_CommandAcceptsGhost` admits -- `SoundActor`,
+  `SoundActorIfNotPlaying`, `StopSound`, `FuaSoundVolume`, `FuaSoundPitch`, `FuaSoundActorAt`,
+  `SpawnBlood`, `SpawnBloodSplatter`, `SpawnBloodSplatter2` and `StartConversation` -- and, for the
+  activator of `ACSScriptExecute` and `ACSSendString`, a monster's `WeaponRailgun` and a player's
+  `SetPlayerCamera` (`ghost_StandInCommand`), to a mirror that stands in for its actor.
+  `FuaThingStick` and `SetThingProperty` (`ghost_MirrorHoldsCommand`) take such a mirror too,
+  uncounted, for features/sticky's stick and `StickHostAlpha`, the one property
+  `SuppressesLegacyProperty` lets through at level 3. `client_EarthQuake` and
+  `client_SetCameraToTexture` find their actor through `ActorForNetID`, and
+  `SVC2_STOPALLSOUNDSONTHING` stops the mirror's sounds too (`StopMirrorSounds`), as from level 2 an
+  actor's sounds play there (`netresetsound`). Of the 63 generated commands that resolve an actor by
+  NetID (62 with an actor field of their own, and `SoundActorIfNotPlaying`, which inherits
+  `SoundActor`'s), 41 have senders that stop at nolegacy 3 for an actor the snapshot carries,
+  `SetWeaponAmmoGive` is never sent, and 21 still arrive there, where `SpawnThing` never made the
+  actor: the ten above, the four stand-ins, the two a mirror holds, and five that name a player (the
+  misses below). One of the 41, `FuaThingBurrow`, stops in its one caller, `SendThingBurrow`, rather
+  than in `SERVERCOMMANDS_FuaThingBurrow`. Sound, blood, conversation and scripts keep separate
+  counters, so one window's figures stay comparable across them, and a miss records which of three
+  causes it was: `LeftWithin` (the client dropped the entity and the server's ack has not caught
+  up), else `GhostPresent` (the ghost is here without a mirror), else never known -- in that order,
+  a departed ghost being absent too.
   - **A mirror stands in for its actor** (`MirrorStandsIn`) when no legacy actor holds its id on
     this client, `ComputeMirrorMayCollide`'s rule: at level 3, and never where a hidden legacy
     copy holds the id, which stays the actor below it. Such a mirror is what scripts' net ids
@@ -501,10 +513,23 @@ Each hook is one call from a stock file into the module, listed here as it lands
   - **Searches add the standing mirrors after their thinker walk**, since a mirror stays in
     `STAT_INFO` where no default walk looks (`StandingMirrorAt`): ACS `ThingCount` with tid 0
     (`CountStandingMirrors`, living ones only, a corpse told by the wire's bit, which lands with
-    its health: `MirrorIsDead`), `CheckProximity`, the class query,
-    `fua_actormaterials`' listing and the bridge's `state.actors` and `perf.counters`. Moving
-    mirrors to a thinking statnum was weighed and left: every default walk on a client would then
-    see them, some acting on what they find, and the thinker loop would visit each every tic.
+    its health: `MirrorIsDead`), `CheckProximity`, the class query, `fua_actormaterials`'
+    listing, the automap's easy-key pass and `fua_dev_automapkeys` (`CountStandingMirrors`,
+    `mbfdehkeys`' `snap3`), the bridge's `state.actors` and `perf.counters`, and a teleport to a
+    tagged sector, which a client runs only for its own spectator and the server never corrects
+    (`SelectTeleDest`, `FirstStandingMirrorIn`, `netspecteleport`). The `r_lights` remake walk
+    (`features/gldefs`) takes every mirror, standing or not, since a level-2 mirror holds lights
+    too; a hidden legacy copy's own go dormant at the hide and wake at the reveal, so one light
+    is drawn at every level (`netmirrorlights`). Moving mirrors to a thinking statnum was weighed
+    and left: every default walk on a client would then see them, some acting on what they find,
+    and the thinker loop would visit each every tic.
+  - **A map reset's clears reach every mirror,** which survives it when its actor does, keeping
+    its net id. Where the reset starts the ACS handle table over, `features/acs-handles`'
+    `ForgetSlots` clears each mirror's slot. Where `ResetRound` lets every material instance go,
+    `ghost_RedressMirrors` (installed through `actormaterials::SetExtraActorReset`) puts each
+    mirror back on its class's material and applies the props last held for its id again: the
+    server sends props only when they change, so an unchanged tint would not come again
+    (`netresetslots`).
   - **Traces see a standing mirror, which is in the blockmap as its class is** and blocks only
     in the collide band, `MF_NOCLIP` its switch (`ComputeMirrorLinked`); its corpse, by the wire's
     bit, is neither shootable nor solid (`ComputeMirrorLifeFlags`). A client's hitscan, autoaim,
@@ -583,7 +608,18 @@ Each hook is one call from a stock file into the module, listed here as it lands
     just left, at level 3 with snapshot traffic flowing (`fua_csnap_ghosts`), so a mirror may
     still enter for it, `ACSScriptExecute` and `ACSSendString` hand `DeferUntilMirror` a copy of
     themselves and return, and the copy runs later with the actor as activator. Anywhere else
-    a call runs at once, as before.
+    a call runs at once, as before. `SetPlayerCamera` waits the same way for its camera, so a
+    level-3 client looks through a camera the server just spawned (`decorateweapons`' `snap3`
+    `camerafov`), where the miss read as no camera and kept the player's own view. A camera
+    that can't come runs with none, that view. The last camera command wins: each, 0 included,
+    passes `kSnapEarlyKeyCamera`, and drops any camera call still waiting
+    (`ComputeEarlyCallSuperseded`), so a camera set and cleared within the wait stays cleared.
+    The hand-written `client_EarthQuake` and `client_SetCameraToTexture` wait the same way
+    through `DeferUntilMirrorFor`, which makes the parse's decision itself, so a quake or a camera
+    texture on an actor spawned in the command's own tic finds its mirror (`netacsquake`'s
+    `snap3`, `netcameratex`). The last command for a texture wins, its key the texture's index
+    with `kSnapEarlyKeyCameraTexture`. A quake that waited starts when the mirror enters, a tic
+    or two after the server's.
     - **Where the waiting calls run:** `RunEarlyCalls`, at the start of the client's tic in
       `P_Ticker`, before `DThinker::RunThinkers`. A mirror made at a fill is there by the next
       tic, and a script started before the thinkers starts in that tic, as one taken in the
@@ -608,13 +644,26 @@ Each hook is one call from a stock file into the module, listed here as it lands
     `SetThingScale`, `SetThingSpriteOrientation`, `FuaSetActorMaterial` and
     `FuaSetActorUniform` -- which a gated client loses until the props event carries them
     (Phase 6 step 3).
-  - The other misses are **deliberate**, because the snapshot already carries the effect:
-    `ThingActivate` and `ThingDeactivate` on the actor (activation moves the server's actor, and
-    the record carries the state and position that follow). `DamagePlayer`,
-    `DamagePlayerWithType`, `KillPlayer` and `SetPlayerCamera` pass `allowNull`, so only the
-    attacker or camera is lost, not the command; Phase 6 step 3's sweep decides each.
-    `SecretFound` and `SetWeaponAmmoGive` name a player or an inventory item, and a player id
-    is excluded from mirroring.
+  - Phase 6 step 3c stops three more where a level-3 client holds no copy for them to reach,
+    the record carrying what follows: `ThingActivate` and `ThingDeactivate` (the full update's
+    too) and `MoveThingExactWhole` (a death's place among its callers) at level 3, and
+    `PlayBounceSound` wherever `SoundEventsCarry` says the bounce's own sound goes as a sound
+    event, from level 2, where the command played it again on the hidden copy (`netsuppress`).
+    - **Not mirrored:** what an `AmbientSound` or `SoundSequence` actor's own `Activate` and
+      `Deactivate` do on a client. From level 2 the server's sounds for it reach the mirror as
+      sound events, and its stop reaches no client, since `S_StopSound` sends one for a player
+      alone (`SendPlayerStopSound`), so a looping sound switched off would play on; at level 2
+      the hidden copy plays its own beside them. This is read from the code, not yet heard;
+      Phase 6 step 3c2 takes it, with a fail-first on a client's channels on the actor after a
+      server `Thing_Deactivate`.
+  - The other misses, which Phase 6 step 3c's sweep leaves as they are, are the five commands
+    that name a player, whose id is never mirrored:
+    - `DamagePlayer`, `DamagePlayerWithType` and `KillPlayer` pass `allowNull`, so only the
+      attacker is lost: a level-3 client's dying view doesn't turn to a monster that killed it
+      (`P_DeathThink` reads `player->attacker`).
+    - `FuaSetPlayerField` names the player's pawn.
+    - `SecretFound` resolves a player, but a monster or a script's activator gets only a
+      warning, the count coming from `SetMapNumFoundSecrets`.
 - `po_man.cpp`, `cl_main.cpp` and `sv_commands.cpp`, the polyobject unit. `DPolyAction::Tick`
   becomes a wrapper -- `SnapCapture`, the class's `TickPoly`, then `SnapCapture` unless
   euthanized -- and each of the four classes' `Tick` is now `TickPoly`, which is the whole of

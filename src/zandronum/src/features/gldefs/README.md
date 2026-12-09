@@ -8,15 +8,23 @@ GLDEFS for every renderer, moved from GL's `gl/dynlights/gl_dynlight.cpp` and `g
   (`features/materials/textureinfo.cpp`), and `hardwareshader` (`features/hwshaders`). It also attaches the
   defined lights to actors as their frames change (`gl_SetActorLights`), and drops and remakes them
   (`gl_DeleteAllAttachedLights`, `gl_RecreateAllAttachedLights`) around a save or a light setting change.
+  The remake walk also takes every snapshot mirror (`zx::netsnapshot::MirrorAt`), which sits in
+  `STAT_INFO` where no thinker walk looks: a mirror settled in a lit state otherwise had no light
+  back until a state change that never came. The drop needs no mirror walk, as a destroyed light
+  takes itself off its carrier's list (`ADynamicLight::UnlinkLight`). A snapshot client's hidden
+  legacy copy (`STFL_SNAPGHOSTHIDDEN`) attaches no light and its own go dormant, since its mirror
+  draws them: the module calls `StateChanged` at the hide and the reveal (`netmirrorlights`).
 - `computation/lighttags_compute`: which word in a light block is which tag and which blocks take it, so the
   five light blocks, `object` and `frame` share one parser (`gl_ParseLight`). It takes every tag UZDoom's
   parser takes. `intensity` multiplies the light's colour where it is drawn (`ADynamicLight::lightDefIntensity`,
   carried in the render copy's light record), as UZDoom's does. `dontlightactors` keeps the light off every
   sprite, model and particle (`features/dynlights/computation/shouldlight_compute`) while it still lights walls,
-  flats and decals; `dontlightothers` lets only the actor carrying the light take it. `spot inner outer` makes it a
-  spot light (`features/dynlights/computation/spotlight_compute`), and `noshadowmap`, `dontlightmap` and the top-level
-  `colorization` read and dropped (we have no shadow maps, lightmaps or colourisation), so a UZDoom GLDEFS loads
-  instead of stopping on "Unknown tag".
+  flats and decals; `dontlightothers` lets only the actor carrying the light take it; `dontlightmap` keeps it off
+  every wall, flat and decal while it still lights actors (`LF_DONTLIGHTMAP`, light kind bit 16 in the scene shader).
+  These flags live in `ADynamicLight::lightflags`, where DECORATE's `+DYNAMICLIGHT.` flags set them too. `spot inner
+  outer` makes it a spot light (`features/dynlights/computation/spotlight_compute`); `noshadowmap` is kept with no
+  effect and the top-level `colorization` read and dropped (we have no shadow maps or colourisation), so a UZDoom
+  GLDEFS loads instead of stopping on "Unknown tag".
 - `computation/lightsize_compute`: `size` and `secondarySize` clamped to UZDoom's 1 to 1024 (they were bytes, cut at
   255), and a sector light's `scale` as UZDoom stores it, which `ApplyProperties` hands the light as its `args[3]`
   (`features/dynlights/computation/sectorlight_compute` turns it into a radius).

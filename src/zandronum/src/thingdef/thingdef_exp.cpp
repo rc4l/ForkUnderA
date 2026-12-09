@@ -52,8 +52,10 @@
 #include "features/decorate-uzdoom/decorateexpr.h"
 #include "features/decorate-uzdoom/implicitpointers.h"
 #include "features/decorate-blocks/blocks.h"
+#include "features/decorate-uzdoom/computation/clientrandom_compute.h"
 
 FRandom pr_exrandom ("EX_Random");
+extern FRandom pr_crandom;	// [Doruk-Aksoy] crandom's stream when it names none (m_random.cpp)
 
 //
 // ParseExpression
@@ -399,6 +401,53 @@ static FxExpression *ParseExpressionA (FScanner &sc, const PClass *cls)
 }
 
 
+// [Doruk-Aksoy] uzdoom@597b06ae52: one parse for random and its family and crandom's twins, which draw on the client streams.
+static FxExpression *ParseRandomCall (FScanner &sc, const PClass *cls, zx::decorateuzdoom::RandomFunction fn)
+{
+	FRandom *rng = fn.client ? &pr_crandom : &pr_exrandom;
+
+	if (sc.CheckToken('['))
+	{
+		sc.MustGetToken(TK_Identifier);
+		rng = FRandom::StaticFindRNG(sc.String, fn.client);
+		sc.MustGetToken(']');
+	}
+	sc.MustGetToken('(');
+
+	if (fn.kind == zx::decorateuzdoom::kRandom2)
+	{
+		FxExpression *mask = NULL;
+
+		if (!sc.CheckToken(')'))
+		{
+			mask = ParseExpressionM(sc, cls);
+			sc.MustGetToken(')');
+		}
+		return new FxRandom2(rng, mask, sc);
+	}
+	if (fn.kind == zx::decorateuzdoom::kRandomPick || fn.kind == zx::decorateuzdoom::kRandomFloatPick)
+	{
+		TArray<FxExpression*> list;
+
+		for (;;)
+		{
+			list.Push(ParseExpressionM(sc, cls));
+			if (sc.CheckToken(')'))
+				break;
+			sc.MustGetToken(',');
+		}
+		return new FxRandomPick(rng, list, fn.kind == zx::decorateuzdoom::kRandomFloatPick, sc);
+	}
+
+	FxExpression *min = ParseExpressionM (sc, cls);
+	sc.MustGetToken(',');
+	FxExpression *max = ParseExpressionM (sc, cls);
+	sc.MustGetToken(')');
+
+	if (fn.kind == zx::decorateuzdoom::kRandomFloat)
+		return new FxFRandom(rng, min, max, sc);
+	return new FxRandom(rng, min, max, sc);
+}
 
 static FxExpression *ParseExpression0 (FScanner &sc, const PClass *cls)
 {
@@ -455,107 +504,10 @@ static FxExpression *ParseExpression0 (FScanner &sc, const PClass *cls)
 		literal.String = sc.String;
 		return new FxConstant(literal, scpos);
 	}
-	else if (sc.CheckToken(TK_Random))
+	// [Doruk-Aksoy] uzdoom@597b06ae52: random, frandom, randompick, frandompick and random2, the keywords of the family.
+	else if (sc.CheckToken(TK_Random) || sc.CheckToken(TK_FRandom) || sc.CheckToken(TK_RandomPick) || sc.CheckToken(TK_FRandomPick) || sc.CheckToken(TK_Random2))
 	{
-		FRandom *rng;
-
-		if (sc.CheckToken('['))
-		{
-			sc.MustGetToken(TK_Identifier);
-			rng = FRandom::StaticFindRNG(sc.String);
-			sc.MustGetToken(']');
-		}
-		else
-		{
-			rng = &pr_exrandom;
-		}
-		sc.MustGetToken('(');
-
-		FxExpression *min = ParseExpressionM (sc, cls);
-		sc.MustGetToken(',');
-		FxExpression *max = ParseExpressionM (sc, cls);
-		sc.MustGetToken(')');
-
-		return new FxRandom(rng, min, max, sc);
-	}
-	else if (sc.CheckToken(TK_FRandom))
-	{
-		FRandom *rng;
-
-		if (sc.CheckToken('['))
-		{
-			sc.MustGetToken(TK_Identifier);
-			rng = FRandom::StaticFindRNG(sc.String);
-			sc.MustGetToken(']');
-		}
-		else
-		{
-			rng = &pr_exrandom;
-		}
-		sc.MustGetToken('(');
-
-		FxExpression *min = ParseExpressionM (sc, cls);
-		sc.MustGetToken(',');
-		FxExpression *max = ParseExpressionM (sc, cls);
-		sc.MustGetToken(')');
-
-		return new FxFRandom(rng, min, max, sc);
-	}
-	// [rc4l] uzdoom@8c5a8c54f cluster: randompick(a, b, c, ...) -- choose one of N at random.
-	else if (sc.CheckToken(TK_RandomPick) || sc.CheckToken(TK_FRandomPick))	// [rc4l] uzdoom@8e0151b4c
-	{
-		bool floaty = sc.TokenType == TK_FRandomPick;
-		FRandom *rng;
-		TArray<FxExpression*> list;
-		list.Clear();
-
-		if (sc.CheckToken('['))
-		{
-			sc.MustGetToken(TK_Identifier);
-			rng = FRandom::StaticFindRNG(sc.String);
-			sc.MustGetToken(']');
-		}
-		else
-		{
-			rng = &pr_exrandom;
-		}
-		sc.MustGetToken('(');
-
-		for (;;)
-		{
-			FxExpression *expr = ParseExpressionM(sc, cls);
-			list.Push(expr);
-			if (sc.CheckToken(')'))
-				break;
-			sc.MustGetToken(',');
-		}
-		return new FxRandomPick(rng, list, floaty, sc);
-	}
-	else if (sc.CheckToken(TK_Random2))
-	{
-		FRandom *rng;
-
-		if (sc.CheckToken('['))
-		{
-			sc.MustGetToken(TK_Identifier);
-			rng = FRandom::StaticFindRNG(sc.String);
-			sc.MustGetToken(']');
-		}
-		else
-		{
-			rng = &pr_exrandom;
-		}
-
-		sc.MustGetToken('(');
-
-		FxExpression *mask = NULL;
-
-		if (!sc.CheckToken(')'))
-		{
-			mask = ParseExpressionM(sc, cls);
-			sc.MustGetToken(')');
-		}
-		return new FxRandom2(rng, mask, sc);
+		return ParseRandomCall(sc, cls, zx::decorateuzdoom::ComputeRandomFunction(sc.String));
 	}
 	else if (sc.CheckToken(TK_Abs))
 	{
@@ -586,6 +538,13 @@ static FxExpression *ParseExpression0 (FScanner &sc, const PClass *cls)
 	else if (sc.CheckToken(TK_Identifier))
 	{
 		FName identifier = FName(sc.String);
+		// [Doruk-Aksoy] uzdoom@597b06ae52: crandom and its family are names, not keywords, so a lump's own crandom stays a name.
+		zx::decorateuzdoom::RandomFunction random = zx::decorateuzdoom::ComputeRandomFunction(sc.String);
+		if (random.client && (sc.CheckToken('[') || sc.CheckToken('(')))
+		{
+			sc.UnGet();
+			return ParseRandomCall(sc, cls, random);
+		}
 		// [Doruk-Aksoy] uzdoom@62afe5f0a9: an action function named in a { } block is a call, with or without its parentheses.
 		if (FxExpression *action = zx::decorateblocks::ParseActionCall(sc, cls, identifier))
 		{

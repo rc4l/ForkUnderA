@@ -71,6 +71,9 @@
 #include "thingdef/thingdef.h"
 #include "thingdef/thingdef_exp.h"	// [Doruk-Aksoy] a call's script position
 #include "features/decorate-uzdoom/uservars.h"
+#include "features/decorate-uzdoom/shadowaim.h"
+#include "features/decorate-uzdoom/checks.h"	// [Doruk-Aksoy] the Check* tests the A_ jumps share with expressions
+#include "features/decorate-uzdoom/computation/checks_compute.h"
 #include "features/net-session/netrole.h"
 #include "features/acs-parity/acsparity.h"
 #include "features/decorate-uzdoom/computation/decoratemath_compute.h"
@@ -99,6 +102,7 @@
 #include "features/net-replication/actorstate.h"
 #include "features/net-replication/playerstate.h"
 #include "features/net-replication/effects.h"	// [Doruk-Aksoy] A_SoundVolume to clients
+#include "features/attach-light/attachlight.h"	// [Doruk-Aksoy] A_AttachLightDef, A_AttachLight, A_RemoveLight
 #include "features/decorate-uzdoom/mugshot.h"	// [Doruk-Aksoy] A_SetMugshotState
 #include "cl_main.h"
 #include "cl_demo.h"
@@ -121,6 +125,8 @@
 #include "features/warp/warp.h"	// [Doruk-Aksoy] ThingWarp, UZDoom's P_Thing_Warp
 #include "features/sticky/sticky.h"	// [MGOOOOOO] A_fua_Stick, A_fua_Unstick
 #include "p_effect.h"	// [Doruk-Aksoy] P_SpawnAcsParticle for A_SpawnParticle
+#include "features/decorate-uzdoom/computation/actionflags_compute.h"	// [Doruk-Aksoy] A_Teleport's TF_OVERRIDE and TF_SENSITIVEZ
+#include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
 
 static FRandom pr_camissile ("CustomActorfire");
 static FRandom pr_camelee ("CustomMelee");
@@ -1248,20 +1254,14 @@ void DoJumpIfInventory(AActor * owner, DECLARE_PARAMINFO)
 	if (!Type) return;
 	COPY_AAPTR_NOT_NULL(owner, owner, setowner); //  returns if owner ends up being NULL
 
-	AInventory *Item = owner->FindInventory(Type);
+	if (zx::decorateuzdoom::CheckInventory(owner, Type, ItemAmount))
+		ACTION_JUMP(JumpOffset, clientUpdateFlags);	// [BC] Clients don't necessarily have inventory information.
+}
 
-	if (Item)
-	{
-		if (ItemAmount > 0)
-		{
-			if (Item->Amount >= ItemAmount)
-				ACTION_JUMP(JumpOffset, clientUpdateFlags);	// [BC] Clients don't necessarily have inventory information.
-		}
-		else if (Item->Amount >= Item->MaxAmount)
-		{
-			ACTION_JUMP(JumpOffset, clientUpdateFlags);	// [BC] Clients don't necessarily have inventory information.
-		}
-	}
+bool zx::decorateuzdoom::CheckInventory(AActor *owner, const PClass *type, int amount)
+{
+	AInventory *item = (owner != NULL && type != NULL) ? owner->FindInventory(type) : NULL;
+	return item != NULL && zx::decorateuzdoom::ComputeInventoryReached(item->Amount, item->MaxAmount, amount);
 }
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_JumpIfInventory)
@@ -1288,10 +1288,14 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_JumpIfArmorType)
 
 	ACTION_SET_RESULT(false);	// Jumps should never set the result for inventory state chains!
 
-	ABasicArmor * armor = (ABasicArmor *) self->FindInventory(NAME_BasicArmor);
-
-	if (armor && armor->ArmorType == Type && armor->Amount >= amount)
+	if (zx::decorateuzdoom::CheckArmorType(self, Type, amount))
 		ACTION_JUMP(JumpOffset, 0);	// [BB] Clients know the player's inventory, so this is hopefully okay.
+}
+
+bool zx::decorateuzdoom::CheckArmorType(AActor *self, FName type, int amount)
+{
+	ABasicArmor *armor = (ABasicArmor *)self->FindInventory(NAME_BasicArmor);
+	return armor != NULL && armor->ArmorType == type && armor->Amount >= amount;
 }
 
 //==========================================================================
@@ -1664,7 +1668,7 @@ static void ZX_SpawnProjectile( AActor *self, const PClass *ti, fixed_t SpawnHei
 		// Target is dead and the attack shall be aborted.
 		// [rc4l] uzdoom@2be3b776d: a dead monster must not jump back to its See state -- that
 		// resurrects the animation. Non-monsters are unaffected.
-		if (self->SeeState != NULL && (self->health > 0 || !(self->flags3 & MF3_ISMONSTER))) self->SetState(self->SeeState);
+		if (self->Cls().SeeState != NULL && (self->health > 0 || !(self->flags3 & MF3_ISMONSTER))) self->SetState(self->Cls().SeeState);
 	}
 }
 
@@ -2702,8 +2706,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomRailgun)
 		{
 			// Tricky: We must offset to the angle of the current position
 			// but then change the angle again to ensure proper aim.
-			self->x += Spawnofs_XY * finecosine[self->angle];
-			self->y += Spawnofs_XY * finesine[self->angle];
+			// [Doruk-Aksoy] The fine index of the angle, as uzdoom@671291227e's float angles have it: the whole angle read far past the tables.
+			self->x += Spawnofs_XY * finecosine[self->angle >> ANGLETOFINESHIFT];
+			self->y += Spawnofs_XY * finesine[self->angle >> ANGLETOFINESHIFT];
 			zx::cells::Refresh (self);	// [Doruk-Aksoy] features/blockmap-filter: offset without relinking while the rail fires
 			Spawnofs_XY = 0;
 			self->angle = R_PointToAngle2 (self->x, self->y,
@@ -2711,11 +2716,15 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomRailgun)
 											self->target->y - FixedMul(self->target->vely, VelEffect));
 		}
 
-		if (self->target->flags & MF_SHADOW)
+		// [Doruk-Aksoy] uzdoom@5b98eade's shadow check from where the rail fires; the angle is restored afterwards, not set to the spread (uzdoom@671291227e).
+		const angle_t shootAngle = (self->angle + Spread_XY - ANG90) >> ANGLETOFINESHIFT;
+		fixed_t shadowPenalty;
+		if (zx::decorateuzdoom::PerformShadowChecks(self, self->target, self->x + Spawnofs_XY * finecosine[shootAngle],
+			self->y + Spawnofs_XY * finesine[shootAngle], P_RailShootZ(self, Spawnofs_Z, Flags), shadowPenalty))
 		{
-			angle_t rnd = pr_crailgun.Random2() << 21;
-			self->angle += rnd;
-			saved_angle = rnd;
+			self->angle += zx::decorateuzdoom::ShadowSpread(self, pr_crailgun.Random2(), zx::decorateuzdoom::SHADOW_STEP_FACE, shadowPenalty);
+			if (self->flags9 & MF9_SHADOWAIMVERT)
+				self->pitch += fixed_t::FromSignedBits(zx::decorateuzdoom::ShadowSpread(self, pr_crailgun.Random2(), zx::decorateuzdoom::SHADOW_STEP_FACE, shadowPenalty));
 		}
 	}
 
@@ -2848,7 +2857,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_GiveToTarget)
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_GiveToChildren)
 {
-	TThinkerIterator<AActor> it;
+	zx::decorateuzdoom::TSideIterator<AActor> it(zx::decorateuzdoom::IsClientSide(self));	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: the caller's side of the world
 	AActor * mo;
 
 	while ((mo = it.Next()))
@@ -2859,7 +2868,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_GiveToChildren)
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_GiveToSiblings)
 {
-	TThinkerIterator<AActor> it;
+	zx::decorateuzdoom::TSideIterator<AActor> it(zx::decorateuzdoom::IsClientSide(self));	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: the caller's side of the world
 	AActor * mo;
 
 	if (self->master != NULL)
@@ -3004,7 +3013,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_TakeFromTarget)
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_TakeFromChildren)
 {
-	TThinkerIterator<AActor> it;
+	zx::decorateuzdoom::TSideIterator<AActor> it(zx::decorateuzdoom::IsClientSide(self));	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: the caller's side of the world
 	AActor * mo;
 
 	while ((mo = it.Next()))
@@ -3015,7 +3024,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_TakeFromChildren)
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_TakeFromSiblings)
 {
-	TThinkerIterator<AActor> it;
+	zx::decorateuzdoom::TSideIterator<AActor> it(zx::decorateuzdoom::IsClientSide(self));	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: the caller's side of the world
 	AActor * mo;
 
 	if (self->master != NULL)
@@ -4538,42 +4547,42 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CheckSight)
 
 	ACTION_SET_RESULT(false);	// Jumps should never set the result for inventory state chains!
 
+	if (zx::decorateuzdoom::CheckIfSeen(self))
+		ACTION_JUMP(jump, CLIENTUPDATE_FRAME);	// [BB] Inform the clients about the jump.
+}
+
+// [Doruk-Aksoy] UZDoom's CheckIfSeen: true when no player sees self, A_CheckSight's jump.
+bool zx::decorateuzdoom::CheckIfSeen(AActor *self)
+{
 	// [BB] If this is a CLIENTSIDEONLY actor, a client only checks whether the consoleplayer sees it.
 	// [Dusk] If the actor does NOT have CLIENTSIDEONLY, the client does nothing.
 	if ( NETWORK_InClientMode() )
 	{
-		if ( !( self->NetworkFlags & NETFL_CLIENTSIDEONLY ) ||
-			P_CheckSight( players[consoleplayer].camera, self, SF_IGNOREVISIBILITY ) )
-		{
-			return;
-		}
+		return ( self->NetworkFlags & NETFL_CLIENTSIDEONLY ) &&
+			!P_CheckSight( players[consoleplayer].camera, self, SF_IGNOREVISIBILITY );
 	}
-	else
+	for (int i = 0; i < MAXPLAYERS; i++)
 	{
-		for (int i = 0; i < MAXPLAYERS; i++) 
+		if (playeringame[i])
 		{
-			if (playeringame[i])
-			{
-				// [TP] Spectators do not count.
-				if (players[i].bSpectating)
-					continue;
+			// [TP] Spectators do not count.
+			if (players[i].bSpectating)
+				continue;
 
-				// Always check sight from each player.
-				if (P_CheckSight(players[i].mo, self, SF_IGNOREVISIBILITY))
-				{
-					return;
-				}
-				// If a player is viewing from a non-player, then check that too.
-				if (players[i].camera != NULL && players[i].camera->player == NULL &&
-					P_CheckSight(players[i].camera, self, SF_IGNOREVISIBILITY))
-				{
-					return;
-				}
+			// Always check sight from each player.
+			if (P_CheckSight(players[i].mo, self, SF_IGNOREVISIBILITY))
+			{
+				return false;
+			}
+			// If a player is viewing from a non-player, then check that too.
+			if (players[i].camera != NULL && players[i].camera->player == NULL &&
+				P_CheckSight(players[i].camera, self, SF_IGNOREVISIBILITY))
+			{
+				return false;
 			}
 		}
 	}
-
-	ACTION_JUMP(jump, CLIENTUPDATE_FRAME);	// [BB] Inform the clients about the jump.
+	return true;
 }
 
 //===========================================================================
@@ -4630,25 +4639,37 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CheckSightOrRange)
 
 	ACTION_SET_RESULT(false);	// Jumps should never set the result for inventory state chains!
 
+	if (zx::decorateuzdoom::CheckSightOrRange(self, range, twodi))
+		ACTION_JUMP(jump, 0);	// [BB] This is hopefully okay.
+}
+
+// [Doruk-Aksoy] Whether no player, nor a non-player camera a player views from, passes near: A_CheckSightOrRange's and A_CheckRange's jump.
+static bool NoPlayerNear(AActor *self, double range, bool twodi, bool (*near)(AActor *, AActor *, double, bool))
+{
 	range = (double)(range * range * (double(FRACUNIT) * double(FRACUNIT)));		// no need for square roots
 	for (int i = 0; i < MAXPLAYERS; ++i)
 	{
 		if (playeringame[i])
 		{
 			// Always check from each player.
-			if (DoCheckSightOrRange(self, players[i].mo, range, twodi))
+			if (near(self, players[i].mo, range, twodi))
 			{
-				return;
+				return false;
 			}
 			// If a player is viewing from a non-player, check that too.
 			if (players[i].camera != NULL && players[i].camera->player == NULL &&
-				DoCheckSightOrRange(self, players[i].camera, range, twodi))
+				near(self, players[i].camera, range, twodi))
 			{
-				return;
+				return false;
 			}
 		}
 	}
-	ACTION_JUMP(jump, 0);	// [BB] This is hopefully okay.
+	return true;
+}
+
+bool zx::decorateuzdoom::CheckSightOrRange(AActor *self, double range, bool twodi)
+{
+	return NoPlayerNear(self, range, twodi, DoCheckSightOrRange);
 }
 
 //===========================================================================
@@ -4696,25 +4717,13 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CheckRange)
 
 	ACTION_SET_RESULT(false);	// Jumps should never set the result for inventory state chains!
 
-	range = (double)(range * range * (double(FRACUNIT) * double(FRACUNIT)));		// no need for square roots
-	for (int i = 0; i < MAXPLAYERS; ++i)
-	{
-		if (playeringame[i])
-		{
-			// Always check from each player.
-			if (DoCheckRange(self, players[i].mo, range, twodi))
-			{
-				return;
-			}
-			// If a player is viewing from a non-player, check that too.
-			if (players[i].camera != NULL && players[i].camera->player == NULL &&
-				DoCheckRange(self, players[i].camera, range, twodi))
-			{
-				return;
-			}
-		}
-	}
-	ACTION_JUMP(jump, 0);	// [BB] Let's hope that the clients know enough.
+	if (zx::decorateuzdoom::CheckRange(self, range, twodi))
+		ACTION_JUMP(jump, 0);	// [BB] Let's hope that the clients know enough.
+}
+
+bool zx::decorateuzdoom::CheckRange(AActor *self, double range, bool twodi)
+{
+	return NoPlayerNear(self, range, twodi, DoCheckRange);
 }
 
 
@@ -5005,7 +5014,7 @@ static void ForEachRelated(AActor *self, ERelatedActors related, F act)
 	{
 		if (related == RELATED_Siblings && self->master == NULL)
 			break;
-		TThinkerIterator<AActor> it;
+		zx::decorateuzdoom::TSideIterator<AActor> it(zx::decorateuzdoom::IsClientSide(self));	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: the caller's side of the world
 		AActor *mo;
 		while ( (mo = it.Next()) )
 		{
@@ -5503,31 +5512,38 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CheckLOF)
 		Not accounted for / I don't know how it works: FLOORCLIP
 	*/
 
-	AActor *target;
-	fixed_t
-		x1, y1, z1,
-		vx, vy, vz;
-
 	ACTION_PARAM_START(10);
-	
+
 	ACTION_PARAM_STATE(jump, 0);
 	ACTION_PARAM_INT(flags, 1);
 	ACTION_PARAM_FIXED(range, 2);
 	ACTION_PARAM_FIXED(minrange, 3);
+	ACTION_PARAM_ANGLE(angle, 4);
+	ACTION_PARAM_ANGLE(pitch, 5);
+	ACTION_PARAM_FIXED(offsetheight, 6);
+	ACTION_PARAM_FIXED(offsetwidth, 7);
+	ACTION_PARAM_INT(ptr_target, 8);
+	ACTION_PARAM_FIXED(offsetforward, 9);	// [Doruk-Aksoy] uzdoom@fb3769a730: like A_SpawnItemEx's x offset, as offsetwidth is its y
+
+	// [EP/BB] This is handled by the server.
+	if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
+	    return;
+
+	ACTION_SET_RESULT(false);	// Jumps should never set the result for inventory state chains!
+
+	if (zx::decorateuzdoom::CheckLOF(self, flags, range, minrange, angle, pitch, offsetheight, offsetwidth, ptr_target, offsetforward))
+		ACTION_JUMP(jump, CLIENTUPDATE_FRAME );	// [EP] Since the actor's target is unknown on the client end, we need to send an update.
+}
+
+// [Doruk-Aksoy] UZDoom's CheckLOF: A_CheckLOF's jump, setting the pointers its flags name on the way.
+bool zx::decorateuzdoom::CheckLOF(AActor *self, int flags, fixed_t range, fixed_t minrange, angle_t angle, angle_t pitch,
+	fixed_t offsetheight, fixed_t offsetwidth, int ptr_target, fixed_t offsetforward)
+{
+	AActor *target;
+	fixed_t
+		x1, y1, z1,
+		vx, vy, vz;
 	{
-		ACTION_PARAM_ANGLE(angle, 4);
-		ACTION_PARAM_ANGLE(pitch, 5);
-		ACTION_PARAM_FIXED(offsetheight, 6);
-		ACTION_PARAM_FIXED(offsetwidth, 7);
-		ACTION_PARAM_INT(ptr_target, 8);
-		ACTION_PARAM_FIXED(offsetforward, 9);	// [Doruk-Aksoy] uzdoom@fb3769a730: like A_SpawnItemEx's x offset, as offsetwidth is its y
-
-		// [EP/BB] This is handled by the server.
-		if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
-		    return;
-
-		ACTION_SET_RESULT(false);	// Jumps should never set the result for inventory state chains!
-		
 		target = COPY_AAPTR(self, ptr_target == AAPTR_DEFAULT ? AAPTR_TARGET|AAPTR_PLAYER_GETTARGET|AAPTR_NULL : ptr_target); // no player-support by default
 
 		if (flags & CLOFF_MUL_HEIGHT)
@@ -5574,7 +5590,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CheckLOF)
 
 			if (range && !(flags & CLOFF_CHECKPARTIAL))
 			{
-				if (distance > range) return;
+				if (distance > range) return false;
 			}
 
 			{
@@ -5615,7 +5631,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CheckLOF)
 			x1 += FixedMul(offsetforward, finecosine[ang]) + FixedMul(offsetwidth, finesine[ang]);
 			y1 += FixedMul(offsetforward, finesine[ang]) - FixedMul(offsetwidth, finecosine[ang]);
 		}
-		else return;
+		else return false;
 
 		angle >>= ANGLETOFINESHIFT;
 		pitch = (0-pitch)>>ANGLETOFINESHIFT;
@@ -5656,7 +5672,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CheckLOF)
 	{
 		if (minrange > 0 && trace.Distance < minrange)
 		{
-			return;
+			return false;
 		}
 		// [rc4l] uzdoom@465d9ab89: adopt the actor the line of fire found, before jumping.
 		if ((trace.HitType == TRACE_HitActor) && (trace.Actor != NULL) && !lof_data.BadActor)
@@ -5665,8 +5681,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CheckLOF)
 			if (flags & CLOFF_SETMASTER)	self->master = trace.Actor;
 			if (flags & CLOFF_SETTRACER)	self->tracer = trace.Actor;
 		}
-		ACTION_JUMP(jump, CLIENTUPDATE_FRAME );	// [EP] Since the actor's target is unknown on the client end, we need to send an update.
+		return true;
 	}
+	return false;
 }
 
 //==========================================================================
@@ -5710,10 +5727,21 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_JumpIfTargetInLOS)
 	ACTION_PARAM_FIXED(dist_max, 3);
 	ACTION_PARAM_FIXED(dist_close, 4);
 
+	ACTION_SET_RESULT(false);	// Jumps should never set the result for inventory state chains!
+
+	// [BB] Since monsters don't have targets on the client end, we need to send an update.
+	// If it's not a player, also update the position. Since the client locally ignores the
+	// jump, the position of the monster possibly was changed on the client by the monster
+	// movement prediction.
+	if (zx::decorateuzdoom::CheckIfTargetInLOS(self, fov, flags, dist_max, dist_close))
+		ACTION_JUMP(jump, CLIENTUPDATE_FRAME|( !self->player ? CLIENTUPDATE_POSITION : ClientJumpUpdateFlags::FromInt ( 0 ) ));
+}
+
+// [Doruk-Aksoy] UZDoom's CheckIfTargetInLOS: A_JumpIfTargetInLOS's jump.
+bool zx::decorateuzdoom::CheckIfTargetInLOS(AActor *self, angle_t fov, int flags, fixed_t dist_max, fixed_t dist_close)
+{
 	angle_t an;
 	AActor *target, *viewport;
-
-	ACTION_SET_RESULT(false);	// Jumps should never set the result for inventory state chains!
 
 	bool doCheckSight;
 
@@ -5736,9 +5764,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_JumpIfTargetInLOS)
 			target = self->target;
 		}
 
-		if (!target) return; // [KS] Let's not call P_CheckSight unnecessarily in this case.
+		if (!target) return false; // [KS] Let's not call P_CheckSight unnecessarily in this case.
 		
-		if ((flags & JLOSF_DEADNOJUMP) && (target->health <= 0)) return;
+		if ((flags & JLOSF_DEADNOJUMP) && (target->health <= 0)) return false;
 
 		doCheckSight = !(flags & JLOSF_NOSIGHT);
 	}
@@ -5747,7 +5775,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_JumpIfTargetInLOS)
 		// Does the player aim at something that can be shot?
 		P_AimLineAttack(self, self->angle, MISSILERANGE, &target, (flags & JLOSF_NOAUTOAIM) ? ANGLE_1/2 : 0);
 		
-		if (!target) return;
+		if (!target) return false;
 
 		switch (flags & (JLOSF_TARGETLOS|JLOSF_FLIPFOV))
 		{
@@ -5769,20 +5797,20 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_JumpIfTargetInLOS)
 	}
 
 	// [FDARI] If target is not a combatant, don't jump
-	if ( (flags & JLOSF_COMBATANTONLY) && (!target->player) && !(target->flags3 & MF3_ISMONSTER)) return;
+	if ( (flags & JLOSF_COMBATANTONLY) && (!target->player) && !(target->flags3 & MF3_ISMONSTER)) return false;
 
 	// [FDARI] If actors share team, don't jump
-	if ((flags & JLOSF_ALLYNOJUMP) && self->IsFriend(target)) return;
+	if ((flags & JLOSF_ALLYNOJUMP) && self->IsFriend(target)) return false;
 
 	fixed_t distance = P_AproxDistance(target->x - self->x, target->y - self->y);
 	distance = P_AproxDistance(distance, target->z - self->z);
 
-	if (dist_max && (distance > dist_max)) return;
+	if (dist_max && (distance > dist_max)) return false;
 
 	if (dist_close && (distance < dist_close))
 	{
 		if (flags & JLOSF_CLOSENOJUMP)
-			return;
+			return false;
 
 		if (flags & JLOSF_CLOSENOFOV)
 			fov = 0;
@@ -5795,7 +5823,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_JumpIfTargetInLOS)
 	else { viewport = self; }
 
 	if (doCheckSight && !P_CheckSight (viewport, target, SF_IGNOREVISIBILITY))
-		return;
+		return false;
 
 	if (flags & JLOSF_FLIPFOV)
 	{
@@ -5813,16 +5841,11 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_JumpIfTargetInLOS)
 
 		if (an > (fov / 2) && an < (ANGLE_MAX - (fov / 2)))
 		{
-			return; // [KS] Outside of FOV - return
+			return false; // [KS] Outside of FOV - return
 		}
 
 	}
-
-	// [BB] Since monsters don't have targets on the client end, we need to send an update.
-	// If it's not a player, also update the position. Since the client locally ignores the
-	// jump, the position of the monster possibly was changed on the client by the monster
-	// movement prediction.
-	ACTION_JUMP(jump, CLIENTUPDATE_FRAME|( !self->player ? CLIENTUPDATE_POSITION : ClientJumpUpdateFlags::FromInt ( 0 ) ));
+	return true;
 }
 
 
@@ -5842,14 +5865,21 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_JumpIfInTargetLOS)
 	ACTION_PARAM_FIXED(dist_max, 3);
 	ACTION_PARAM_FIXED(dist_close, 4);
 
-	angle_t an;
-	AActor *target;
-
 	// [BB] This is handled by the server.
 	if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
 		return;
 
 	ACTION_SET_RESULT(false);	// Jumps should never set the result for inventory state chains!
+
+	if (zx::decorateuzdoom::CheckIfInTargetLOS(self, fov, flags, dist_max, dist_close))
+		ACTION_JUMP(jump,CLIENTUPDATE_FRAME);	// [BB] Since monsters don't have targets on the client end, we need to send an update.
+}
+
+// [Doruk-Aksoy] UZDoom's CheckIfInTargetLOS: A_JumpIfInTargetLOS's jump.
+bool zx::decorateuzdoom::CheckIfInTargetLOS(AActor *self, angle_t fov, int flags, fixed_t dist_max, fixed_t dist_close)
+{
+	angle_t an;
+	AActor *target;
 
 	if (flags & JLOSF_CHECKMASTER)
 	{
@@ -5867,21 +5897,21 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_JumpIfInTargetLOS)
 		target = self->target;
 	}
 
-	if (!target) return; // [KS] Let's not call P_CheckSight unnecessarily in this case.
+	if (!target) return false; // [KS] Let's not call P_CheckSight unnecessarily in this case.
 
-	if ((flags & JLOSF_DEADNOJUMP) && (target->health <= 0)) return;
+	if ((flags & JLOSF_DEADNOJUMP) && (target->health <= 0)) return false;
 
 	fixed_t distance = P_AproxDistance(target->x - self->x, target->y - self->y);
 	distance = P_AproxDistance(distance, target->z - self->z);
 
-	if (dist_max && (distance > dist_max)) return;
+	if (dist_max && (distance > dist_max)) return false;
 
 	bool doCheckSight = !(flags & JLOSF_NOSIGHT);
 
 	if (dist_close && (distance < dist_close))
 	{
 		if (flags & JLOSF_CLOSENOJUMP)
-			return;
+			return false;
 
 		if (flags & JLOSF_CLOSENOFOV)
 			fov = 0;
@@ -5900,14 +5930,14 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_JumpIfInTargetLOS)
 
 		if (an > (fov / 2) && an < (ANGLE_MAX - (fov / 2)))
 		{
-			return; // [KS] Outside of FOV - return
+			return false; // [KS] Outside of FOV - return
 		}
 	}
 
 	if (doCheckSight && !P_CheckSight (target, self, SF_IGNOREVISIBILITY))
-		return;
+		return false;
 
-	ACTION_JUMP(jump,CLIENTUPDATE_FRAME);	// [BB] Since monsters don't have targets on the client end, we need to send an update.
+	return true;
 }
 
 
@@ -6211,9 +6241,16 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CheckBlock)
 	ACTION_SET_RESULT(false);	// Jumps should never set the result for inventory state chains!
 	if (!JumpReadsWorldHere(self))
 		return;
+	if (zx::decorateuzdoom::CheckBlock(self, flags, ptr, xofs, yofs, zofs, angle))
+		ACTION_JUMP(jump, CLIENTUPDATE_FRAME);
+}
+
+// [Doruk-Aksoy] UZDoom's CheckBlock: A_CheckBlock's jump, setting the pointers its flags name on the way.
+bool zx::decorateuzdoom::CheckBlock(AActor *self, int flags, int ptr, double xofs, double yofs, double zofs, double angle)
+{
 	AActor *mobj = COPY_AAPTR(self, ptr);
 	if (mobj == NULL)
-		return;
+		return false;
 
 	// [Doruk-Aksoy] The offset turns by self's yaw from mobj's spot, as UZDoom's does.
 	using namespace zx::decorateuzdoom;
@@ -6241,7 +6278,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CheckBlock)
 		mobj->SetOrigin(ox, oy, oz);
 	}
 	if (passed)
-		return;
+		return false;
 
 	AActor *blocking = mobj->BlockingMobj;
 	if (blocking != NULL && !(blocking->ObjectFlags & OF_EuthanizeMe))
@@ -6251,8 +6288,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CheckBlock)
 		if (flags & kCbfSetMaster) setter->master = blocking;
 		if (flags & kCbfSetTracer) setter->tracer = blocking;
 	}
-	if (ComputeCheckBlockResult(false, blocking != NULL, mobj->BlockingLine != NULL, flags))
-		ACTION_JUMP(jump, CLIENTUPDATE_FRAME);
+	return ComputeCheckBlockResult(false, blocking != NULL, mobj->BlockingLine != NULL, flags);
 }
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_JumpIfHigherOrLower)
@@ -6436,7 +6472,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RemoveMaster)
 //===========================================================================
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RemoveChildren)
 {
-	TThinkerIterator<AActor> it;
+	zx::decorateuzdoom::TSideIterator<AActor> it(zx::decorateuzdoom::IsClientSide(self));	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: the caller's side of the world
 	AActor *mo;
 	ACTION_PARAM_START(4);
 	ACTION_PARAM_BOOL(removeall,0);
@@ -6460,7 +6496,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RemoveChildren)
 //===========================================================================
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RemoveSiblings)
 {
-	TThinkerIterator<AActor> it;
+	zx::decorateuzdoom::TSideIterator<AActor> it(zx::decorateuzdoom::IsClientSide(self));	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: the caller's side of the world
 	AActor *mo;
 	ACTION_PARAM_START(4);
 	ACTION_PARAM_BOOL(removeall,0);
@@ -6585,7 +6621,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RaiseChildren)
 	if ( NETWORK_InClientMode() )
 		return;
 
-	TThinkerIterator<AActor> it;
+	zx::decorateuzdoom::TSideIterator<AActor> it(zx::decorateuzdoom::IsClientSide(self));	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: the caller's side of the world
 	AActor *mo;
 
 	while ((mo = it.Next()) != NULL)
@@ -6611,7 +6647,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RaiseSiblings)
 	if ( NETWORK_InClientMode() )
 		return;
 
-	TThinkerIterator<AActor> it;
+	zx::decorateuzdoom::TSideIterator<AActor> it(zx::decorateuzdoom::IsClientSide(self));	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: the caller's side of the world
 	AActor *mo;
 
 	if (self->master != NULL)
@@ -6978,6 +7014,36 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SpriteOffset)
 	zx::netreplication::SendSpriteOffset(self);
 }
 
+// [Doruk-Aksoy] uzdoom@1dcbe43d95: a GLDEFS light attached to the caller by id, false when GLDEFS has none of that name (features/attach-light).
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_AttachLightDef)
+{
+	ACTION_PARAM_START(2);
+	ACTION_PARAM_NAME(lightid, 0);
+	ACTION_PARAM_NAME(lightdef, 1);
+	ACTION_SET_RESULT(zx::attachlight::AttachDef(self, lightid, lightdef));
+}
+
+// [Doruk-Aksoy] uzdoom@1dcbe43d95: a light of the caller's own type, colour, sizes and flags, the six arguments UZDoom's DECORATE can pass.
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_AttachLight)
+{
+	ACTION_PARAM_START(6);
+	ACTION_PARAM_NAME(lightid, 0);
+	ACTION_PARAM_INT(type, 1);
+	ACTION_PARAM_COLOR(color, 2);
+	ACTION_PARAM_INT(radius1, 3);
+	ACTION_PARAM_INT(radius2, 4);
+	ACTION_PARAM_INT(flags, 5);
+	ACTION_SET_RESULT(zx::attachlight::AttachDirect(self, lightid, type, color, radius1, radius2, flags));
+}
+
+// [Doruk-Aksoy] uzdoom@1dcbe43d95: the light attached by id taken off, false when the caller holds none of that id.
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RemoveLight)
+{
+	ACTION_PARAM_START(1);
+	ACTION_PARAM_NAME(lightid, 0);
+	ACTION_SET_RESULT(zx::attachlight::Remove(self, lightid));
+}
+
 //===========================================================================
 //
 // A_ScaleVelocity
@@ -7221,7 +7287,10 @@ enum T_Flags
 	TF_NODESTFOG =		0x00000080, // Don't spawn any fog at the arrival position.
 	TF_USEACTORFOG =	0x00000100, // Use the actor's TeleFogSourceType/TeleFogDestType.
 	TF_NOJUMP =			0x00000200, // Don't jump after teleporting.
+	TF_OVERRIDE =		0x00000400, // [Doruk-Aksoy] uzdoom@dc00d61f4d: ignore NOTELEPORT.
+	TF_SENSITIVEZ =		0x00000800, // [Doruk-Aksoy] uzdoom@452c82cbe2: fail if the actor would not fit at the spot's height.
 };
+static_assert(TF_USESPOTZ == zx::decorateuzdoom::kTfUseSpotZ && TF_OVERRIDE == zx::decorateuzdoom::kTfOverride && TF_SENSITIVEZ == zx::decorateuzdoom::kTfSensitiveZ, "A_Teleport's flags must match the compute unit's");
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Teleport)
 {
@@ -7249,8 +7318,12 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Teleport)
 	}
 
 	// [rc4l] uzdoom@1799ae91c: NOTELEPORT was being ignored here.
-	if (ref->flags2 & MF2_NOTELEPORT)
+	// [Doruk-Aksoy] uzdoom@dc00d61f4d: TF_OVERRIDE teleports it anyway, and each early failure reports false.
+	if (zx::decorateuzdoom::ComputeTeleportRefused(!!(ref->flags2 & MF2_NOTELEPORT), Flags))
+	{
+		ACTION_SET_RESULT(false);
 		return;
+	}
 
 	// Randomly choose not to teleport like A_Srcr2Decide.
 	if (Flags & TF_RANDOMDECIDE)
@@ -7279,12 +7352,27 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Teleport)
 	}
 
 	DSpotState *state = DSpotState::GetSpotState();
-	if (state == NULL) return;
+	if (state == NULL)
+	{
+		ACTION_SET_RESULT(false);
+		return;
+	}
 
 	if (!TargetType) TargetType = PClass::FindClass("BossSpot");
 
 	AActor * spot = state->GetSpotWithMinMaxDistance(TargetType, ref->x, ref->y, MinDist, MaxDist);
-	if (spot == NULL) return;
+	if (spot == NULL)
+	{
+		ACTION_SET_RESULT(false);
+		return;
+	}
+
+	// [Doruk-Aksoy] uzdoom@452c82cbe2: TF_SENSITIVEZ fails rather than squeeze the actor into a spot it does not fit.
+	if (zx::decorateuzdoom::ComputeTeleportMisfits(Flags, (int64_t)spot->z, (int64_t)spot->floorz, (int64_t)spot->ceilingz, (int64_t)ref->height))
+	{
+		ACTION_SET_RESULT(false);
+		return;
+	}
 
 	fixed_t prevX = ref->x;
 	fixed_t prevY = ref->y;
@@ -7586,7 +7674,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_WolfAttack)
 	hitchance -= (int)(dist * (dodge ? 16 : 8));
 
 	// While we're here, we may as well do something for this:
-	if (self->target->flags & MF_SHADOW)
+	// [Doruk-Aksoy] uzdoom@5b98eade's shadow check, which SEEINVISIBLE now passes as it does for every other attack.
+	fixed_t shadowPenalty;
+	if (zx::decorateuzdoom::PerformShadowChecks(self, self->target, self->x, self->y, self->z + self->height / 2, shadowPenalty))
 	{
 		hitchance >>= 2;
 	}
@@ -7672,7 +7762,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Warp)
 	AActor *reference;
 	if (flags & zx::warp::kUsePtr)
 	{
-		FActorIterator iterator(destination_selector);
+		FActorIterator iterator = FActorIterator::OnSide(destination_selector, zx::decorateuzdoom::IsClientSide(self));	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: a TID on the caller's side
 		reference = (destination_selector == 0) ? self : iterator.Next();
 	}
 	else
@@ -7921,7 +8011,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RadiusGive)
 	}
 	FBlockThingsIterator it(FBoundingBox(self->x, self->y, distance));
 
-	TThinkerIterator<AActor> it_missiles; // [JM] Iterator for missiles. (Temporary, until Zandronum catches up with later ZDoom revisions.)
+	zx::decorateuzdoom::TSideIterator<AActor> it_missiles(zx::decorateuzdoom::IsClientSide(self)); // [JM] Iterator for missiles. (Temporary, until Zandronum catches up with later ZDoom revisions.)
 
 	AActor *thing;
 	int given = 0;

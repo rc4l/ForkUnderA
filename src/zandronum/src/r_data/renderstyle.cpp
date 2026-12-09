@@ -108,6 +108,11 @@ FRenderStyle LegacyRenderStyles[STYLE_Count] =
 	{ { STYLEOP_RevSub, STYLEALPHA_Src, STYLEALPHA_One, 0 } },											/* STYLE_Subtract*/
 	{ { STYLEOP_Add, STYLEALPHA_Src, STYLEALPHA_One, STYLEF_ColorIsFixed } },							/* STYLE_AddStencil */
 	{ { STYLEOP_Add, STYLEALPHA_Src, STYLEALPHA_One, STYLEF_RedIsAlpha | STYLEF_ColorIsFixed } },		/* STYLE_AddShaded */
+	{ { STYLEOP_Add, STYLEALPHA_DstCol, STYLEALPHA_Zero, 0 } },											/* STYLE_Multiply */
+	{ { STYLEOP_Add, STYLEALPHA_InvDstCol, STYLEALPHA_Zero, 0 } },										/* STYLE_InverseMultiply */
+	{ { STYLEOP_Add, STYLEALPHA_SrcCol, STYLEALPHA_InvSrcCol, 0 } },									/* STYLE_ColorBlend */
+	{ { STYLEOP_Add, STYLEALPHA_One, STYLEALPHA_Zero, 0 } },											/* STYLE_Source */
+	{ { STYLEOP_Add, STYLEALPHA_SrcCol, STYLEALPHA_One, 0 } },											/* STYLE_ColorAdd */
 };
 #else
 FRenderStyle LegacyRenderStyles[STYLE_Count];
@@ -128,6 +133,11 @@ static const BYTE Styles[STYLE_Count * 4] =
 	STYLEOP_RevSub,		STYLEALPHA_Src,		STYLEALPHA_One,		0,
 	STYLEOP_Add,		STYLEALPHA_Src,		STYLEALPHA_One,		STYLEF_Alpha1 | STYLEF_ColorIsFixed,
 	STYLEOP_Add,		STYLEALPHA_Src,		STYLEALPHA_One,		STYLEF_RedIsAlpha | STYLEF_ColorIsFixed,
+	STYLEOP_Add,		STYLEALPHA_DstCol,	STYLEALPHA_Zero,	0,
+	STYLEOP_Add,		STYLEALPHA_InvDstCol,	STYLEALPHA_Zero,	0,
+	STYLEOP_Add,		STYLEALPHA_SrcCol,	STYLEALPHA_InvSrcCol,	0,
+	STYLEOP_Add,		STYLEALPHA_One,		STYLEALPHA_Zero,	0,
+	STYLEOP_Add,		STYLEALPHA_SrcCol,	STYLEALPHA_One,		0,
 };
 
 static struct LegacyInit
@@ -242,7 +252,8 @@ fixed_t GetAlpha(int type, fixed_t alpha)
 	case STYLEALPHA_One:		return FRACUNIT;
 	case STYLEALPHA_Src:		return alpha;
 	case STYLEALPHA_InvSrc:		return FRACUNIT - alpha;
-	default:					return 0;
+	// [Doruk-Aksoy] uzdoom@211a7f2569's half for a factor no alpha settles, the colour ones, so IsVisible keeps a ColorAdd actor.
+	default:					return FRACUNIT / 2;
 	}
 }
 

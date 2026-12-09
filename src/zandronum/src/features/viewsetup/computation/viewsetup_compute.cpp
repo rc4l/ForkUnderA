@@ -145,6 +145,12 @@ ViewAngleSet ComputeViewAngleBase(const ViewAngleSet &own, const ViewAngleSet &v
 	return absolute ? view : own;
 }
 
+CamFollow ComputeCamFollow(bool followsPlayer, bool cameraIsPlayer, bool titleLevel, bool haveBody, bool mainViewWasBody)
+{
+	if (!followsPlayer || cameraIsPlayer || titleLevel || !haveBody) return kCamOwnView;
+	return mainViewWasBody ? kCamMainView : kCamBodyView;
+}
+
 ViewAngleSet ComputeViewAngleOffset(const ViewAngleSet &before, const ViewAngleSet &now, bool absolute, bool interpolate, long long frac)
 {
 	if (absolute) return ViewAngleSet{ 0, 0, 0 };

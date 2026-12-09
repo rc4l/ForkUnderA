@@ -36,7 +36,11 @@
 #include "features/decorate-uzdoom/classprops.h"
 #include "features/decorate-uzdoom/computation/decorateprops_compute.h"
 #include "features/decorate-uzdoom/computation/physicsprops_compute.h"
+#include "features/decorate-uzdoom/computation/movementflags_compute.h"
+#include "features/decorate-uzdoom/shadowaim.h"
 #include "features/decorate-uzdoom/exactvalues.h"
+#include "features/attach-light/attachlight.h"	// [Doruk-Aksoy] the lights DECORATE attaches by id, saved
+#include "features/decorate-uzdoom/spritelook.h"
 #include "features/acs-parity/computation/acsparity_compute.h"
 #include "network.h"
 
@@ -121,6 +125,8 @@
 #include "features/bounce/computation/bounce_compute.h" // [Doruk-Aksoy] how bounces end
 #include "features/burrow/burrow.h" // [MGOOOOOO] burrowing missiles
 #include "features/sticky/sticky.h" // [MGOOOOOO] sticky missiles
+#include "features/plane-impact/planeimpact.h" // [MGOOOOOO] floor and ceiling impacts where the missile first touched
+#include "features/plane-impact/computation/planeimpact_compute.h" // [MGOOOOOO] zx::planeimpact::ComputeEndsOnPlane
 #include "computation/mapangle_compute.h" // [rc4l] ComputeMapThingAngle
 #include "computation/rejumpdelay_compute.h" // [rc4l] ComputeLandingDelaysJump, ComputeRisingDelaysJump
 #include "features/actormaterials/actormaterials.h" // [Doruk-Aksoy] an actor's fua_Material
@@ -132,11 +138,12 @@
 #include "features/autocompat/autocompat.h" // [rc4l] MikoportalWraps
 #include "features/decorate-uzdoom/computation/flagrehome_compute.h" // [Doruk-Aksoy] old saves' flag words moved to UZDoom's bits
 #include "features/mbf21/dehflags.h"	// [Doruk-Aksoy] MBF bounce factors
-#include "features/mbf21/computation/damage_groups_compute.h"	// [Doruk-Aksoy] old saves' MBF21 groups
 #include "features/acs-parity/computation/acsolder_compute.h"   // [Doruk-Aksoy] ComputeClearsItem
 #include "features/corpse-slide/corpseslide.h"   // [Doruk-Aksoy] corpses tipped off ledges
 #include "features/compat-rules/computation/compatrules_compute.h"	// [Doruk-Aksoy] UZDoom's Nov 2026 compat flags
 #include "features/mapinfo-mapthings/computation/mapthings_compute.h"   // [Doruk-Aksoy] a DoomEdNums entry's noskillflags
+#include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
+#include "features/decorate-uzdoom/checks.h"   // [Doruk-Aksoy] GetDefaultSpeed, which DECORATE now reads
 #include <cstring>
 
 // [Doruk-Aksoy] The old-save remap names today's bits by value, so each must still be the flag it says.
@@ -207,6 +214,7 @@ static	cycle_t	g_StaleSpawnCycles;
 // PUBLIC DATA DEFINITIONS -------------------------------------------------
 
 FRandom pr_spawnmobj ("SpawnActor");
+FRandom pr_spawncsmobj ("SpawnClientsideActor");	// [Doruk-Aksoy] uzdoom@f7e62a8cd6
 
 // [AK] Added CVAR_GAMEPLAYSETTING.
 CUSTOM_CVAR (Float, sv_gravity, 800.f, CVAR_SERVERINFO|CVAR_NOSAVE|CVAR_GAMEPLAYSETTING)
@@ -381,9 +389,9 @@ void AActor::RecordRipHit (AActor *victim)
 	ExtW().RipperHitsDone++;
 
 	zx::ripper::FRipLimits limits;
-	limits.perVictimHits = RipperCount;
+	limits.perVictimHits = Cls().RipperCount;
 	// .Raw() because fixed_t is the strong zx::Fixed type (see basictypes.h).
-	if (!zx::ripper::ComputeNeedsVictimLedger(limits, RipperDamageFactor.Raw()))
+	if (!zx::ripper::ComputeNeedsVictimLedger(limits, Cls().RipperDamageFactor.Raw()))
 		return;
 
 	TArray<FRipVictim> &RipVictims = ExtW().RipVictims;
@@ -436,6 +444,13 @@ template<class T> static void ArcExt (FArchive &arc, AActor *self, T ZxActorExt:
 		self->SetExt(field, value);
 }
 
+// [Doruk-Aksoy] Reads past a field the class now holds (FActorInfo::Fields) where a save before kClassFieldsSaveVer held it per actor.
+template<class T> static void ArcClassField (FArchive &arc, T value)
+{
+	if (SaveVersion < zx::actorlayout::kClassFieldsSaveVer)
+		arc << value;
+}
+
 void AActor::Serialize (FArchive &arc)
 {
 	Super::Serialize (arc);
@@ -484,7 +499,7 @@ void AActor::Serialize (FArchive &arc)
 		<< tics
 		<< state
 		<< Damage;
-	arc << projectileKickback;
+	ArcClassField(arc, Cls().projectileKickback);
 	arc	<< flags
 		<< flags2
 		<< flags3
@@ -555,18 +570,18 @@ void AActor::Serialize (FArchive &arc)
 		<< AttackSound
 		<< PainSound
 		<< DeathSound
-		<< ActiveSound
-		<< UseSound
-		<< BounceSound
-		<< WallBounceSound
-		<< CrushPainSound
-		<< Speed
+		<< ActiveSound;
+	ArcClassField(arc, Cls().UseSound);
+	ArcClassField(arc, Cls().BounceSound);
+	ArcClassField(arc, Cls().WallBounceSound);
+	ArcClassField(arc, Cls().CrushPainSound);
+	arc << Speed
 		<< FloatSpeed
 		<< Mass
 		<< PainChance
-		<< SpawnState
-		<< SeeState
-		<< MeleeState
+		<< SpawnState;
+	ArcClassField(arc, Cls().SeeState);
+	arc << MeleeState
 		<< MissileState
 		<< MaxDropOffHeight 
 		<< MaxStepHeight;
@@ -579,17 +594,16 @@ void AActor::Serialize (FArchive &arc)
 		arc << bounce16;
 		BounceFlags = bounce16;
 	}
-	arc	<< bouncefactor
-		<< wallbouncefactor
-		<< bouncecount
+	ArcClassField(arc, Cls().bouncefactor);
+	ArcClassField(arc, Cls().wallbouncefactor);
+	arc << bouncecount
 		<< maxtargetrange
 		<< meleethreshold
 		<< meleerange
 		<< DamageType;
 	arc << DamageTypeReceived;
-	arc
-	<< PainType
-	<< DeathType;
+	ArcClassField(arc, Cls().PainType);
+	ArcClassField(arc, Cls().DeathType);
 	arc	<< gravity
 		<< FastChaseStrafeCount
 		<< master
@@ -597,8 +611,8 @@ void AActor::Serialize (FArchive &arc)
 		<< BlockingMobj
 		<< BlockingLine;
 	ArcExt(arc, this, &ZxActorExt::VisibleToTeam); // [BB]
-	arc << pushfactor
-		<< Species;
+	ArcClassField(arc, Cls().pushfactor);
+	arc << Species;
 	ArcExt(arc, this, &ZxActorExt::Score);
 	ArcExt(arc, this, &ZxActorExt::DesignatedTeam);
 	arc << lastpush << lastbump
@@ -655,21 +669,13 @@ void AActor::Serialize (FArchive &arc)
 		arc << projectilepassradius;
 	}
 
-	// [rc4l] MBF21 damage groups. Version-guarded so older snapshots (which never stored them) load
-	// with the class default (0 = vanilla behaviour). These are per-actor state set from DeHackEd.
+	// [rc4l] MBF21 damage groups, saved per actor from 4509 until the class held them.
 	if (SaveVersion >= 4509)
 	{
-		arc << InfightingGroup
-			<< ProjectileGroup
-			<< SplashGroup
-			<< RipSound;
-		// [Doruk-Aksoy] Saves before 4560 stored the groups offset past the sentinels, DSDA's way.
-		if (arc.IsLoading() && SaveVersion < 4560)
-		{
-			InfightingGroup = zx::mbf21::ComputeGroupFromOldSave(InfightingGroup, false);
-			ProjectileGroup = zx::mbf21::ComputeGroupFromOldSave(ProjectileGroup, true);
-			SplashGroup = zx::mbf21::ComputeGroupFromOldSave(SplashGroup, false);
-		}
+		ArcClassField(arc, Cls().InfightingGroup);
+		ArcClassField(arc, Cls().ProjectileGroup);
+		ArcClassField(arc, Cls().SplashGroup);
+		ArcClassField(arc, Cls().RipSound);
 	}
 
 	// [MGOOOOOO] ZandroX's own flag word (fua_flags, held in flags9 before 4538) and the ripper controls (features/ripper). Version-guarded
@@ -682,10 +688,10 @@ void AActor::Serialize (FArchive &arc)
 		ArcExt(arc, this, &ZxActorExt::RipperLevel);
 		ArcExt(arc, this, &ZxActorExt::RipLevelMin);
 		ArcExt(arc, this, &ZxActorExt::RipLevelMax);
-		arc << RipperMaxDamage
-			<< RipperCount
-			<< RipperMaxCount
-			<< RipperDamageFactor;
+		ArcClassField(arc, Cls().RipperMaxDamage);
+		ArcClassField(arc, Cls().RipperCount);
+		ArcClassField(arc, Cls().RipperMaxCount);
+		ArcClassField(arc, Cls().RipperDamageFactor);
 		ArcExt(arc, this, &ZxActorExt::RipperDamageDone);
 		ArcExt(arc, this, &ZxActorExt::RipperHitsDone);
 		// [Doruk-Aksoy] An empty ledger stays in the block the actor reads; a stored one makes the actor's own.
@@ -787,6 +793,14 @@ void AActor::Serialize (FArchive &arc)
 	// [Doruk-Aksoy] uzdoom@62afe5f0a9: the values DECORATE last wrote exactly, from 4572 on.
 	if (SaveVersion >= 4572)
 		zx::decorateuzdoom::SerializeExact(arc, this);
+	// [Doruk-Aksoy] UZDoom's SpawnTime from 4573 on; an older save's actors count their age from the game's start.
+	if (SaveVersion >= 4573)
+		arc << SpawnTime;
+	else if (arc.IsLoading())
+		SpawnTime = 0;
+	// [Doruk-Aksoy] uzdoom@1dcbe43d95: the lights its DECORATE attached by id from 4574 on, which UZDoom's saves drop.
+	if (SaveVersion >= 4574)
+		zx::attachlight::Serialize(arc, this);
 
 	{
 		FString tagstr;
@@ -919,7 +933,7 @@ bool AActor::InStateSequence(FState * newstate, FState * basestate)
 
 int AActor::GetTics(FState * newstate)
 {
-	int tics = newstate->GetTics();
+	int tics = zx::decorateuzdoom::IsClientSide(this) ? newstate->GetClientSideTics() : newstate->GetTics();	// [Doruk-Aksoy] uzdoom@f7e62a8cd6
 	if (isFast() && newstate->Fast)
 	{
 		return tics - (tics>>1);
@@ -2115,15 +2129,25 @@ void AActor::PlayBounceSound(bool onfloor)
 		{
 			S_Sound (this, CHAN_VOICE, SeeSound, 1, ATTN_IDLE);
 		}
-		else if (onfloor || WallBounceSound <= 0)
+		else if (onfloor || Cls().WallBounceSound <= 0)
 		{
-			S_Sound (this, CHAN_VOICE, BounceSound, 1, ATTN_IDLE);
+			S_Sound (this, CHAN_VOICE, Cls().BounceSound, 1, ATTN_IDLE);
 		}
 		else
 		{
-			S_Sound (this, CHAN_VOICE, WallBounceSound, 1, ATTN_IDLE);
+			S_Sound (this, CHAN_VOICE, Cls().WallBounceSound, 1, ATTN_IDLE);
 		}
 	}
+}
+
+// [MGOOOOOO] features/plane-impact: a bouncer whose bounces end on the plane it struck explodes, or dies, where it first touched it.
+static void P_EndOnPlane (AActor *mo)
+{
+	zx::planeimpact::Place (mo);
+	if (mo->flags & MF_MISSILE)
+		P_ExplodeMissile (mo, NULL, NULL);
+	else
+		mo->Die (NULL, NULL);
 }
 
 //----------------------------------------------------------------------------
@@ -2141,10 +2165,7 @@ bool AActor::FloorBounceMissile (secplane_t &plane)
 		velx = vely = velz = 0;
 		Speed = 0;
 		bouncecount = 0;
-		if (flags & MF_MISSILE)
-			P_ExplodeMissile(this, NULL, NULL);
-		else
-			Die(NULL, NULL);
+		P_EndOnPlane(this);
 		return true;
 	}
 	// [Doruk-Aksoy] uzdoom: +DONTBOUNCEONSKY vanishes on a sky floor or ceiling it would bounce off (features/decorate-uzdoom).
@@ -2156,10 +2177,7 @@ bool AActor::FloorBounceMissile (secplane_t &plane)
 		// Landed in some sort of liquid
 		if (inLiquid && (BounceFlags & BOUNCE_ExplodeOnWater))
 		{
-			if (flags & MF_MISSILE)
-				P_ExplodeMissile(this, NULL, NULL);
-			else
-				Die(NULL, NULL);
+			P_EndOnPlane(this);
 			return true;
 		}
 		if (skyStop || !(BounceFlags & BOUNCE_CanBounceWater))
@@ -2180,10 +2198,7 @@ bool AActor::FloorBounceMissile (secplane_t &plane)
 	// The amount of bounces is limited
 	if (zx::bounce::ComputeBounceSpent(bouncecount))
 	{
-		if (flags & MF_MISSILE)
-			P_ExplodeMissile(this, NULL, NULL);
-		else
-			Die(NULL, NULL);
+		P_EndOnPlane(this);
 		return true;
 	}
 
@@ -2208,9 +2223,9 @@ bool AActor::FloorBounceMissile (secplane_t &plane)
 	else // Don't run through this for MBF-style bounces
 	{
 		// The reflected velocity keeps only about 70% of its original speed
-		velx = FixedMul (velx - MulScale15 (plane.a, dot), bouncefactor);
-		vely = FixedMul (vely - MulScale15 (plane.b, dot), bouncefactor);
-		velz = FixedMul (velz - MulScale15 (plane.c, dot), bouncefactor);
+		velx = FixedMul (velx - MulScale15 (plane.a, dot), Cls().bouncefactor);
+		vely = FixedMul (vely - MulScale15 (plane.b, dot), Cls().bouncefactor);
+		velz = FixedMul (velz - MulScale15 (plane.c, dot), Cls().bouncefactor);
 		if (!(BounceFlags & BOUNCE_KeepAngle))
 			angle = R_PointToAngle2 (0, 0, velx, vely);
 	}
@@ -2442,6 +2457,17 @@ bool P_SeekerMissile (AActor *actor, angle_t thresh, angle_t turnMax, bool preci
 	return true;
 }
 
+// [MGOOOOOO] features/ripper: a +USERIPSTATE projectile's Rip state, which PIT_CheckThing leaves pending until its mover is out of the blockmap walk, entered once; true when entering it destroyed the projectile.
+bool P_EnterRipState (AActor *mo, const FCheckPosition &tm)
+{
+	if (!tm.RipStatePending || (mo->ObjectFlags & OF_EuthanizeMe))
+		return false;
+	FState *ripstate = mo->FindState(NAME_Rip);
+	if (ripstate == NULL)
+		return false;
+	mo->SetState(ripstate);
+	return (mo->ObjectFlags & OF_EuthanizeMe) != 0;
+}
 
 //
 // P_XYMovement
@@ -2495,8 +2521,9 @@ fixed_t P_XYMovement (AActor *mo, fixed_t scrollx, fixed_t scrolly)
 	// it gets blocked.
 	// [rc4l] Ported from zandronum@1b8273be433593cf9647b196ec9cc02d555e20f8: spectators keep full speed underwater.
 	// [AK] Spectators can travel underwater without reducing their speed.
-	if ((mo->player != NULL && (i_compatflags & COMPATF_WALLRUN)) || (mo->waterlevel >= 1 && !(mo->player && mo->player->bSpectating)) ||
-		(mo->player != NULL && mo->player->crouchfactor < FRACUNIT*3/4))
+	// [Doruk-Aksoy] uzdoom@d2d684a3: +NOFRICTION lifts the water and crouch caps too.
+	if (zx::decorateuzdoom::ComputeMoveSpeedCapped(mo->player != NULL && (i_compatflags & COMPATF_WALLRUN), mo->waterlevel >= 1 && !(mo->player && mo->player->bSpectating),
+		mo->player != NULL && mo->player->crouchfactor < FRACUNIT*3/4, !!(mo->flags8 & MF8_NOFRICTION)))
 	{
 		// preserve the direction instead of clamping x and y independently.
 		xmove = clamp (mo->velx, -maxmove, maxmove);
@@ -2551,11 +2578,11 @@ fixed_t P_XYMovement (AActor *mo, fixed_t scrollx, fixed_t scrolly)
 				// velocity change.
 				if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 				{
-					SERVERCOMMANDS_SetThingState( mo, mo->SeeState != NULL ? STATE_SEE : STATE_IDLE );
+					SERVERCOMMANDS_SetThingState( mo, mo->Cls().SeeState != NULL ? STATE_SEE : STATE_IDLE );
 					SERVERCOMMANDS_MoveThing( mo, CM_VELX|CM_VELY|CM_VELZ );
 				}
 
-				if (mo->SeeState != NULL) mo->SetState (mo->SeeState);
+				if (mo->Cls().SeeState != NULL) mo->SetState (mo->Cls().SeeState);
 				else mo->SetIdle();
 			}
 			else
@@ -2960,16 +2987,8 @@ explode:
 	// several sub-steps, which matches the once-per-tic cadence of rip damage itself. Every
 	// missile-explode path above returns early, so a projectile that detonated during this move
 	// never reaches here and cannot have its Death state overwritten.
-	if (tm.RipStatePending && !(mo->ObjectFlags & OF_EuthanizeMe))
-	{
-		FState *ripstate = mo->FindState(NAME_Rip);
-		if (ripstate != NULL)
-		{
-			mo->SetState(ripstate);
-			if (mo->ObjectFlags & OF_EuthanizeMe)
-				return oldfloorz;
-		}
-	}
+	if (P_EnterRipState(mo, tm))
+		return oldfloorz;
 
 	// Friction
 
@@ -2980,7 +2999,7 @@ explode:
 		return oldfloorz;
 	}
 
-	if (mo->flags & (MF_MISSILE | MF_SKULLFLY))
+	if (mo->flags & (MF_MISSILE | MF_SKULLFLY) || mo->flags8 & MF8_NOFRICTION)	// [Doruk-Aksoy] uzdoom@d2d684a3
 	{ // no friction for missiles
 		return oldfloorz;
 	}
@@ -3141,7 +3160,7 @@ fixed_t P_OldXYMovement( AActor *mo )
 			mo->flags &= ~MF_SKULLFLY;
 			mo->velz = 0;
 
-			mo->SetState (mo->SeeState != NULL ? mo->SeeState : mo->SpawnState);
+			mo->SetState (mo->Cls().SeeState != NULL ? mo->Cls().SeeState : mo->SpawnState);
 		}
 		return oldfloorz;
 	}
@@ -3264,8 +3283,8 @@ fixed_t P_OldXYMovement( AActor *mo )
 	// slow down
 
 	/* no friction for missiles or skulls ever, no friction when airborne */
-	if (mo->flags & (MF_MISSILE | MF_SKULLFLY) || mo->z > mo->floorz)
-		return oldfloorz; 
+	if (mo->flags & (MF_MISSILE | MF_SKULLFLY) || mo->flags8 & MF8_NOFRICTION || mo->z > mo->floorz)	// [Doruk-Aksoy] +NOFRICTION here too, as in P_XYMovement
+		return oldfloorz;
 
 	if (mo->flags & MF_CORPSE)
 	{ // Don't stop sliding if halfway off a step with some momentum
@@ -3351,7 +3370,8 @@ void P_MonsterFallingDamage (AActor *mo)
 	int damage;
 	int vel;
 
-	if (!(level.flags2 & LEVEL2_MONSTERFALLINGDAMAGE))
+	// [Doruk-Aksoy] uzdoom@e74b9f19: +FALLDAMAGE hurts the monster whatever the map says.
+	if (!zx::decorateuzdoom::ComputeMonsterFallsHurt(!!(level.flags2 & LEVEL2_MONSTERFALLINGDAMAGE), !!(mo->flags8 & MF8_FALLDAMAGE)))
 		return;
 	if (mo->floorsector->Flags & SECF_NOFALLINGDAMAGE)
 		return;
@@ -3543,9 +3563,11 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz)
 			// [Doruk-Aksoy] uzdoom@0d23816179: Player.FlyBob scales the body's bob.
 			mo->z += FixedMul (fixed_t (finesine[(FINEANGLES/80*level.maptime)&FINEMASK]/8), zx::decorateuzdoom::FlyBob (mo));
 		}
-		mo->velz = FixedMul (mo->velz, FRICTION_FLY);
+		// [Doruk-Aksoy] uzdoom@071347d7: +NOFRICTION keeps a flyer's and a swimmer's vertical speed.
+		if (!(mo->flags8 & MF8_NOFRICTION))
+			mo->velz = FixedMul (mo->velz, FRICTION_FLY);
 	}
-	if (mo->waterlevel && !(mo->flags & MF_NOGRAVITY))
+	if (mo->waterlevel && !(mo->flags & MF_NOGRAVITY) && !(mo->flags8 & MF8_NOFRICTION))
 	{
 		mo->velz = FixedMul (mo->velz, mo->Sector->friction);
 	}
@@ -3596,9 +3618,12 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz)
 
 			if ((mo->flags & MF_MISSILE) && !(mo->flags & MF_NOCLIP))
 			{
+				// [MGOOOOOO] features/plane-impact: the strike, so a flight that ends on this floor ends where the missile first touched it.
+				const zx::planeimpact::StrikeScope fuaStrike (mo, false, oldz, mo->z, mo->velx, mo->vely);
+				const bool fuaEnds = zx::planeimpact::ComputeEndsOnPlane (!!(mo->BounceFlags & BOUNCE_Floors), !!(mo->flags3 & MF3_FLOORHUGGER), !!(mo->flags3 & MF3_NOEXPLODEFLOOR));
 				mo->z = mo->floorz;
 				// [MGOOOOOO] features/burrow: a missile that can burrow the floor goes in, before any bounce or explosion, unless +BOUNCEBEFOREBURROW bounces it off first.
-				if (!zx::burrow::BounceFirst (mo, BOUNCE_Floors) && zx::burrow::TryBegin (mo))
+				if (!zx::burrow::BounceFirst (mo, BOUNCE_Floors) && zx::planeimpact::TryBurrow (mo, fuaEnds))
 					return;
 				if (mo->BounceFlags & BOUNCE_Floors)
 				{
@@ -3633,6 +3658,8 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz)
 						mo->Destroy ();
 						return;
 					}
+					// [MGOOOOOO] features/plane-impact: it explodes where it first touched the floor, not where its step left it.
+					zx::planeimpact::Place (mo);
 					P_HitFloor (mo);
 					// [Doruk-Aksoy] features/destructible: the floor it hit takes its damage, as UZDoom's.
 					zx::destructible::ProjectileHitPlane(mo, zx::destructible::kPartFloor);
@@ -3768,9 +3795,12 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz)
 				return;
 			}
 
+			// [MGOOOOOO] features/plane-impact: a missile's strike, so a flight that ends on this ceiling ends where it first touched it.
+			const zx::planeimpact::StrikeScope fuaStrike (((mo->flags & MF_MISSILE) && !(mo->flags & MF_NOCLIP)) ? mo : NULL, true, oldz, mo->z, mo->velx, mo->vely);
+			const bool fuaEnds = zx::planeimpact::ComputeEndsOnPlane (!!(mo->BounceFlags & BOUNCE_Ceilings), !!(mo->flags3 & MF3_CEILINGHUGGER), false);
 			mo->z = mo->ceilingz - mo->height;
 			// [MGOOOOOO] features/burrow: a missile that can burrow the ceiling goes in, before any bounce or explosion, unless +BOUNCEBEFOREBURROW bounces it off first.
-			if (!zx::burrow::BounceFirst (mo, BOUNCE_Ceilings) && zx::burrow::TryBegin (mo))
+			if (!zx::burrow::BounceFirst (mo, BOUNCE_Ceilings) && zx::planeimpact::TryBurrow (mo, fuaEnds))
 				return;
 			if (mo->BounceFlags & BOUNCE_Ceilings)
 			{	// ceiling bounce
@@ -3795,6 +3825,8 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz)
 					return;
 				}
 
+				// [MGOOOOOO] features/plane-impact: it explodes where it first touched the ceiling, not where its step left it.
+				zx::planeimpact::Place (mo);
 				// [Doruk-Aksoy] features/destructible: the ceiling it hit takes its damage, as UZDoom's.
 				zx::destructible::ProjectileHitPlane(mo, zx::destructible::kPartCeiling);
 
@@ -4101,6 +4133,7 @@ void P_NightmareRespawn (AActor *mobj)
 
 
 AActor *AActor::TIDHash[kZxTidHashSize];
+AActor *AActor::ClientSideTIDHash[kZxTidHashSize];
 
 //
 // P_ClearTidHashes
@@ -4111,6 +4144,7 @@ AActor *AActor::TIDHash[kZxTidHashSize];
 void AActor::ClearTIDHashes ()
 {
 	memset(TIDHash, 0, sizeof(TIDHash));
+	memset(ClientSideTIDHash, 0, sizeof(ClientSideTIDHash));
 }
 
 //
@@ -4130,10 +4164,12 @@ void AActor::AddToHash ()
 	else
 	{
 		int hash = TIDHASH (tid);
+		// [Doruk-Aksoy] uzdoom@f7e62a8cd6: a client-side actor's TID is hashed apart, so the world's lookups never find it.
+		AActor **table = zx::decorateuzdoom::IsClientSide(this) ? ClientSideTIDHash : TIDHash;
 
-		inext = TIDHash[hash];
-		iprev = &TIDHash[hash];
-		TIDHash[hash] = this;
+		inext = table[hash];
+		iprev = &table[hash];
+		table[hash] = this;
 		if (inext)
 		{
 			inext->iprev = &inext;
@@ -4336,12 +4372,12 @@ bool AActor::Slam (AActor *thing)
 				}
 				else
 				{
-					const bool see = SeeState != NULL && !(flags8 & MF8_RETARGETAFTERSLAM);
+					const bool see = Cls().SeeState != NULL && !(flags8 & MF8_RETARGETAFTERSLAM);
 					// [BC] If we are the server, tell clients about the state change.
 					if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 						SERVERCOMMANDS_SetThingState( this, see ? STATE_SEE : STATE_IDLE );
 
-					if (see) SetState (SeeState);
+					if (see) SetState (Cls().SeeState);
 					else SetIdle();
 				}
 			}
@@ -4556,6 +4592,11 @@ void AActor::Tick ()
 	if ( STFlags & STFL_SNAPGHOSTHIDDEN )
 	{
 		++g_tickSkipped;
+		// [Doruk-Aksoy] Its tic still starts where it stands, since the renderer draws a hidden copy the server names as a skybox and would turn it from the angle it spawned with.
+		PrevX = x;
+		PrevY = y;
+		PrevZ = z;
+		PrevAngle = angle;
 		if ( measureTraffic )
 			NETWORK_StopTrafficMeasurement ( );
 		return;
@@ -4612,6 +4653,8 @@ void AActor::Tick ()
 		PrevAngle = angle;
 	}
 	PrevRoll = roll;	// [rc4l]
+	// [Doruk-Aksoy] And the pitch, scale and alpha an interpolating sprite blends from this tic (features/decorate-uzdoom/spritelook).
+	zx::decorateuzdoom::SaveShownStart(*this);
 
 	// [BC] There are times when we don't want to tick this actor if it's a player.
 	// [BB] Voodoo dolls are an exemption.
@@ -5577,6 +5620,7 @@ AActor *AActor::StaticSpawn (const PClass *type, fixed_t ix, fixed_t iy, fixed_t
 	actor->y = actor->PrevY = iy;
 	actor->z = actor->PrevZ = iz;
 	actor->fua_spawnTic = gametic;   // [MGOOOOOO] features/hitboxviz: one gone this same tic is drawn from its record
+	actor->SpawnTime = level.totaltime;	// [Doruk-Aksoy] UZDoom's SpawnTime, for GetAge and GetLevelSpawnTime
 
 	// [CK] Desync issues occur due to not having marked spawning actors with
 	// the proper lastX/Y/Z, this will hopefully fix the floating glitch where
@@ -5591,7 +5635,9 @@ AActor *AActor::StaticSpawn (const PClass *type, fixed_t ix, fixed_t iy, fixed_t
 	// Actors with zero gravity need the NOGRAVITY flag set.
 	if (actor->gravity == 0) actor->flags |= MF_NOGRAVITY;
 
-	FRandom &rng = pr_spawnmobj;
+	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: a client-side actor draws from streams of its own, so the world's draws stay the same online and off.
+	const bool clientSide = zx::decorateuzdoom::IsClientSide(actor);
+	FRandom &rng = clientSide ? pr_spawncsmobj : pr_spawnmobj;
 
 	// [rc4l] uzdoom gates instant reaction on the InstantReaction skill flag as well as fast
 	// monsters (p_mobj.cpp), so a skill can zero reaction time without also making monsters fast.
@@ -5609,7 +5655,7 @@ AActor *AActor::StaticSpawn (const PClass *type, fixed_t ix, fixed_t iy, fixed_t
 	// routine, it will not be called.
 	FState *st = actor->SpawnState;
 	actor->state = st;
-	actor->tics = st->GetTics();
+	actor->tics = clientSide ? st->GetClientSideTics() : st->GetTics();
 	
 	actor->sprite = st->sprite;
 	actor->frame = st->GetFrame();
@@ -5939,22 +5985,26 @@ void AActor::PostBeginPlay ()
 
 void AActor::MarkPrecacheSounds() const
 {
-	MarkPropertySounds();
+	MarkPropertySounds(GetClass());
 }
 
 // [ForkUnderA] Split out of MarkPrecacheSounds so fua-caching can mark a
 // never-spawned class's sounds through its Defaults without virtual dispatch.
-void AActor::MarkPropertySounds() const
+// [Doruk-Aksoy] `cls` names the class, as a class's defaults object may hold its parent's Class.
+void AActor::MarkPropertySounds(const PClass *cls) const
 {
 	SeeSound.MarkUsed();
 	AttackSound.MarkUsed();
 	PainSound.MarkUsed();
 	DeathSound.MarkUsed();
 	ActiveSound.MarkUsed();
-	UseSound.MarkUsed();
-	BounceSound.MarkUsed();
-	WallBounceSound.MarkUsed();
-	CrushPainSound.MarkUsed();
+	if (cls->ActorInfo == NULL)
+		return;
+	const ZxClassFields &fields = cls->ActorInfo->Fields;
+	fields.UseSound.MarkUsed();
+	fields.BounceSound.MarkUsed();
+	fields.WallBounceSound.MarkUsed();
+	fields.CrushPainSound.MarkUsed();
 }
 
 bool AActor::isFast()
@@ -6034,6 +6084,9 @@ void AActor::Destroy ()
 
 	// [Kaori-Chani] features/net-snapshot: the cosmetic events mark goes with the actor.
 	zx::netsnapshot::ForgetCosmetic( this );
+
+	// [Doruk-Aksoy] features/net-snapshot: and the mark that a capture carried it, so the next actor on its id starts uncarried.
+	zx::netsnapshot::ForgetCarried( this );
 
 	// [Doruk-Aksoy] features/chase-trim: its memo's pool entry goes back with it.
 	zx::chasetrim::ForgetMemo( this );
@@ -7254,6 +7307,9 @@ AActor *P_SpawnPuff (AActor *source, const PClass *pufftype, fixed_t x, fixed_t 
 
 	if (source != NULL) puff->angle = R_PointToAngle2(x, y, source->x, source->y);
 
+	// [Doruk-Aksoy] uzdoom@f13bc098: the spawned actor is marked a puff.
+	puff->flags9 |= MF9_ISPUFF;
+
 	// [BB] If the clients don't spawn it, make sure it doesn't have a netID.
 	if ( bTellClientToSpawn == false )
 		puff->FreeNetID();
@@ -7644,8 +7700,11 @@ int P_GetThingFloorType (AActor *thing)
 //---------------------------------------------------------------------------
 
 // [Doruk-Aksoy] A splash piece, kept to this client when THW_FUA_LOCAL asks for one nobody is sent.
-static AActor *P_SpawnSplashPiece (const PClass *type, fixed_t x, fixed_t y, fixed_t z, int flags)
+static AActor *P_SpawnSplashPiece (AActor *thing, const PClass *type, fixed_t x, fixed_t y, fixed_t z, int flags)
 {
+	// [Doruk-Aksoy] uzdoom@67dde86d40: a client-side thing makes only client-side splashes.
+	if (!zx::decorateuzdoom::ComputeSplashSpawns(zx::decorateuzdoom::IsClientSide(thing), zx::decorateuzdoom::IsClientSideClass(type)))
+		return NULL;
 	AActor *mo = Spawn (type, x, y, z, ALLOW_REPLACE);
 	if (mo != NULL && (flags & THW_FUA_LOCAL) && zx::net::InClientMode())
 		mo->NetworkFlags |= NETFL_CLIENTSIDEONLY;
@@ -7760,7 +7819,7 @@ foundone:
 
 	if (smallsplash && splash->SmallSplash)
 	{
-		mo = P_SpawnSplashPiece (splash->SmallSplash, x, y, z, flags);
+		mo = P_SpawnSplashPiece (thing, splash->SmallSplash, x, y, z, flags);
 		// [rc4l] Ported from zandronum@7e0d5383e6ab5f7ca2f27f26989c2a9bda059ef1: the server sends a small splash's SmallClip, which clients never applied.
 		// [RK] Save the current floorclip before adding SmallClip.
 		if (mo)
@@ -7781,9 +7840,8 @@ foundone:
 	}
 	else
 	{
-		if (splash->SplashChunk)
+		if (splash->SplashChunk && (mo = P_SpawnSplashPiece (thing, splash->SplashChunk, x, y, z, flags)) != NULL)
 		{
-			mo = P_SpawnSplashPiece (splash->SplashChunk, x, y, z, flags);
 			mo->target = thing;
 			if (splash->ChunkXVelShift != 255)
 			{
@@ -7804,7 +7862,7 @@ foundone:
 		}
 		if (splash->SplashBase)
 		{
-			mo = P_SpawnSplashPiece (splash->SplashBase, x, y, z, flags);
+			mo = P_SpawnSplashPiece (thing, splash->SplashBase, x, y, z, flags);
 
 			// [BC/BB] Tell clients to spawn the splash.
 			if ( mo && ( NETWORK_GetState( ) == NETSTATE_SERVER ) )
@@ -7859,8 +7917,16 @@ bool P_HitFloor (AActor *thing)
 	if (thing->flags3 & MF3_DONTSPLASH)
 		return false;
 
+	// [Doruk-Aksoy] uzdoom@67dde86d40: a client-side thing joins no sector's list, so the sector it stands in is the one it lands in.
+	msecnode_t ownSector;
+	if (zx::decorateuzdoom::IsClientSide(thing))
+	{
+		ownSector.m_sector = thing->Sector;
+		ownSector.m_tnext = NULL;
+	}
+
 	// don't splash if landing on the edge above water/lava/etc....
-	for (m = thing->touching_sectorlist; m; m = m->m_tnext)
+	for (m = zx::decorateuzdoom::IsClientSide(thing) ? &ownSector : thing->touching_sectorlist; m; m = m->m_tnext)
 	{
 		if (thing->z == m->m_sector->floorplane.ZatPoint (thing->x, thing->y))
 		{
@@ -8045,7 +8111,7 @@ void P_PlaySpawnSound(AActor *missile, AActor *spawner)
 	}
 }
 
-static fixed_t GetDefaultSpeed(const PClass *type)
+fixed_t GetDefaultSpeed(const PClass *type)
 {
 	if (type == NULL) return 0;
 	else if (G_SkillProperty(SKILLP_FastMonsters))
@@ -8143,15 +8209,24 @@ AActor *P_SpawnMissileXYZ (fixed_t x, fixed_t y, fixed_t z,
 
 	// invisible target: rotate velocity vector in 2D
 	// [RC] Now monsters can aim at invisible player as if they were fully visible.
-	if (dest->flags & MF_SHADOW && !(source->flags6 & MF6_SEEINVISIBLE))
+	// [Doruk-Aksoy] uzdoom@5b98eade's shadow check, with SHADOWAIM, SHADOWBLOCK, SHADOWAIMVERT and the aim factors (features/decorate-uzdoom/shadowaim).
+	fixed_t shadowPenalty;
+	if (zx::decorateuzdoom::PerformShadowChecks(source, dest, x, y, z, shadowPenalty))
 	{
-		angle_t an = pr_spawnmissile.Random2 () << 20;
+		angle_t an = zx::decorateuzdoom::ShadowSpread(source, pr_spawnmissile.Random2 (), zx::decorateuzdoom::SHADOW_STEP_MISSILE, shadowPenalty);
 		an >>= ANGLETOFINESHIFT;
-		
+
 		fixed_t newx = DMulScale16 (th->velx, finecosine[an], -th->vely, finesine[an]);
 		fixed_t newy = DMulScale16 (th->velx, finesine[an], th->vely, finecosine[an]);
 		th->velx = newx;
 		th->vely = newy;
+
+		// [Doruk-Aksoy] uzdoom@814c6f21: SHADOWAIMVERT replaces the vertical speed with a random pitch's.
+		if (source->flags9 & MF9_SHADOWAIMVERT)
+		{
+			const angle_t pitch = zx::decorateuzdoom::ShadowSpread(source, pr_spawnmissile.Random2 (), zx::decorateuzdoom::SHADOW_STEP_MISSILE, shadowPenalty) >> ANGLETOFINESHIFT;
+			th->velz = -FixedMul(finesine[pitch], th->Speed);
+		}
 	}
 
 	th->angle = R_PointToAngle2 (0, 0, th->velx, th->vely);
@@ -8250,14 +8325,22 @@ AActor *P_SpawnMissileZAimed (AActor *source, fixed_t z, AActor *dest, const PCl
 
 	an = source->angle;
 
-	if (dest->flags & MF_SHADOW)
-	{
-		an += pr_spawnmissile.Random2() << 20;
-	}
 	dist = P_AproxDistance (dest->x - source->x, dest->y - source->y);
 	speed = GetDefaultSpeed (type);
 	dist /= speed;
 	velz = dist != 0 ? (dest->z - source->z)/dist : speed;
+
+	// [Doruk-Aksoy] uzdoom@5b98eade's shadow check, SHADOWAIMVERT's pitch drawn first as uzdoom@814c6f21 draws it, each step Zandronum's 1 << 20.
+	fixed_t shadowPenalty;
+	if (zx::decorateuzdoom::PerformShadowChecks(source, dest, source->x, source->y, z, shadowPenalty))
+	{
+		if (source->flags9 & MF9_SHADOWAIMVERT)
+		{
+			const angle_t pitch = zx::decorateuzdoom::ShadowSpread(source, pr_spawnmissile.Random2(), zx::decorateuzdoom::SHADOW_STEP_MISSILE, shadowPenalty) >> ANGLETOFINESHIFT;
+			velz += -FixedMul(finesine[pitch], speed);
+		}
+		an += zx::decorateuzdoom::ShadowSpread(source, pr_spawnmissile.Random2(), zx::decorateuzdoom::SHADOW_STEP_MISSILE, shadowPenalty);
+	}
 	return P_SpawnMissileAngleZSpeed (source, z, type, an, velz, speed, NULL, true, bSpawnOnClient ); // [BB] Added bSpawnOnClient.
 }
 
@@ -8671,8 +8754,8 @@ int AActor::TakeSpecialDamage (AActor *inflictor, AActor *source, int damage, FN
 		return damage;
 	}
 	
-	if (inflictor && inflictor->DeathType != NAME_None)
-		damagetype = inflictor->DeathType;
+	if (inflictor && inflictor->Cls().DeathType != NAME_None)
+		damagetype = inflictor->Cls().DeathType;
 
 	if (damagetype == NAME_Ice)
 	{
@@ -8847,7 +8930,7 @@ fixed_t AActor::GetGravity() const
 // (left precisely the same as MBF even though it doesn't make much sense.)
 bool AActor::IsSentient() const
 {
-	return health > 0 && SeeState != NULL;
+	return health > 0 && Cls().SeeState != NULL;
 }
 
 
@@ -8996,12 +9079,13 @@ void PrintMiscActorInfo(AActor *query)
 		for (flagi = 0; flagi <= 31; flagi++)
 			if (query->flags7 & 1<<flagi) Printf(" %s", FLAG_NAME(1<<flagi, flags7));
 		Printf("\nBounce flags: %x\nBounce factors: f:%f, w:%f", 
-			query->BounceFlags, FIXED2FLOAT(query->bouncefactor), 
-			FIXED2FLOAT(query->wallbouncefactor));
+			query->BounceFlags, FIXED2FLOAT(query->Cls().bouncefactor), 
+			FIXED2FLOAT(query->Cls().wallbouncefactor));
 		/*for (flagi = 0; flagi < 31; flagi++)
 			if (query->BounceFlags & 1<<flagi) Printf(" %s", flagnamesb[flagi]);*/
 		Printf("\nRender style = %i:%s, alpha %f\nRender flags: %x", 
-			querystyle, (querystyle < STYLE_Count ? renderstyles[querystyle] : "Unknown"),
+			// [Doruk-Aksoy] uzdoom@59b4e297c0: a style past the names reads as custom, not past the array.
+			querystyle, (querystyle < (int)countof(renderstyles) ? renderstyles[querystyle] : "Custom"),
 			FIXED2FLOAT(query->alpha), query->renderflags.GetValue());
 		/*for (flagi = 0; flagi < 31; flagi++)
 			if (query->renderflags & 1<<flagi) Printf(" %s", flagnamesr[flagi]);*/

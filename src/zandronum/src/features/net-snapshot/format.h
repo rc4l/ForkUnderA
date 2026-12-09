@@ -3050,15 +3050,16 @@ inline unsigned int ZsnapHeaderBytes(unsigned int version)
 #define SNAP_COSE_SPLATTER2		0x40	// splatter: P_BloodSplatter2
 #define SNAP_COSE_EXTRAS		0x80	// generic: an extras mask byte and its fields
 
-// The longest generic body in the widest frame, every field present (31
+// The longest generic body in the widest frame, every field present (35
 // narrow).
-#define SNAP_COSE_GENERIC_MAX	( 31 + 3 * (SNAP_FRAME_WIDEST - SNAP_FRAME_NARROW) )
+#define SNAP_COSE_GENERIC_MAX	( 35 + 3 * (SNAP_FRAME_WIDEST - SNAP_FRAME_NARROW) )
 #define SNAP_COSX_TRANSLATION	0x01	// type BYTE, index WORD
 #define SNAP_COSX_ALPHA			0x02	// BYTE, 255 = opaque
 #define SNAP_COSX_SCALE			0x04	// x, y WORD at 1/256
 #define SNAP_COSX_STYLE			0x08	// LONG, FRenderStyle
 #define SNAP_COSX_ACTED			0x10	// no field: the state's action ran on the server, whose
 										// children and sounds went separately (a released hold)
+#define SNAP_COSX_TID			0x20	// [Doruk-Aksoy] LONG, the TID an ACS spawn gave it, which its own states may read
 
 // A cosmetic event's body in engine units, quantized by the writers.
 struct SnapCosGeneric
@@ -3074,6 +3075,7 @@ struct SnapCosGeneric
 	fixed_t		alpha;				// a byte, 255 opaque
 	fixed_t		scaleX, scaleY;		// 1/256
 	DWORD		style;
+	int			tid;				// [Doruk-Aksoy] under SNAP_COSX_TID
 };
 struct SnapCosBlood
 {
@@ -3204,6 +3206,10 @@ inline unsigned int CosWriteGeneric(BYTE* pOut, const SnapFrame& f, BYTE kind,
 		{
 			Put32(p, g.style);					p += 4;
 		}
+		if (g.extras & SNAP_COSX_TID)
+		{
+			Put32(p, (DWORD)g.tid);				p += 4;
+		}
 	}
 	*pFlags = flags;
 	return (unsigned int)(p - pOut);
@@ -3236,6 +3242,7 @@ inline void CosReadGeneric(SnapCosCursor& c, const SnapFrame& f, int flags,
 	g.alpha = 0;
 	g.scaleX = g.scaleY = 0;
 	g.style = 0;
+	g.tid = 0;
 	if (flags & SNAP_COSE_EXTRAS)
 	{
 		g.extras = CosRead8(c);
@@ -3253,6 +3260,8 @@ inline void CosReadGeneric(SnapCosCursor& c, const SnapFrame& f, int flags,
 		}
 		if (g.extras & SNAP_COSX_STYLE)
 			g.style = (DWORD)CosRead32(c);
+		if (g.extras & SNAP_COSX_TID)
+			g.tid = CosRead32(c);
 	}
 }
 

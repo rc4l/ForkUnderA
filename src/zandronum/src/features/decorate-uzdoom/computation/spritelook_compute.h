@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Doruk-Aksoy
+
+#ifndef ZX_SPRITELOOK_COMPUTE_H
+#define ZX_SPRITELOOK_COMPUTE_H
+
+#include <cstdint>
+
+namespace zx { namespace decorateuzdoom {
+
+// [Doruk-Aksoy] UZDoom's render flag bits these decisions read, renderflags then renderflags2.
+enum SpriteLookFlags : uint32_t
+{
+	kRfMaskRotation = 0x00200000,
+	kRfAbsMaskAngle = 0x00400000,
+	kRfAbsMaskPitch = 0x00800000,
+	kRfInterpolateAngles = 0x01000000,
+	kRfDontInterpolate = 0x04000000,
+	kRf2IsometricSprites = 0x0080,
+	kRf2AngledRoll = 0x0800,
+	kRf2InterpolateScale = 0x1000,
+	kRf2InterpolateAlpha = 0x2000,
+};
+
+// [Doruk-Aksoy] Whether an actor keeps its pitch, scale and alpha at each tic's start, which only a flag interpolating them reads.
+bool ComputeKeepsShownStart(uint32_t renderflags, uint32_t renderflags2);
+
+// [Doruk-Aksoy] Whether an actor's sprite changes within a tic or with the view in ways the tic stream's shader cannot follow, so it is derived each frame.
+bool ComputeLooksPerFrame(uint32_t renderflags, uint32_t renderflags2);
+
+// [Doruk-Aksoy] UZDoom's deltaangle: the turn from one angle to another in degrees, held within -180..180 through its BAM rounding.
+double ComputeUzDeltaAngle(double from, double to);
+
+// [Doruk-Aksoy] An actor's VisibleAngles and VisiblePitch in degrees, as UZDoom keeps them.
+struct VisibleRange
+{
+	float startAngle, endAngle, startPitch, endPitch;
+};
+
+// [Doruk-Aksoy] UZDoom's IsInsideVisibleAngles for a +MASKROTATION actor: whether the viewer, at (dx, dy, dz) from it, sees it within its ranges, taken from its own yaw and pitch unless +ABSMASKANGLE and +ABSMASKPITCH.
+bool ComputeInsideVisibleAngles(const VisibleRange &range, double dx, double dy, double dz, double yawDeg, double pitchDeg, bool absAngle, bool absPitch);
+
+// [Doruk-Aksoy] An angle (BAM) as a sprite shows it ticFrac (16.16) through its tic: turned the short way from where it was under +INTERPOLATEANGLES, else where it is.
+uint32_t ComputeShownAngle(uint32_t prev, uint32_t cur, int32_t ticFrac, bool interpolate);
+
+// [Doruk-Aksoy] A scale or alpha (16.16) as a sprite shows it ticFrac through its tic: blended from what it was under +INTERPOLATESCALE or +INTERPOLATEALPHA, else what it is.
+int64_t ComputeShownFixed(int64_t prev, int64_t cur, int32_t ticFrac, bool interpolate);
+
+// [Doruk-Aksoy] uzdoom@7a1f36bfb0: the tic fraction an actor's position is drawn at, the tic's end under +DONTINTERPOLATE.
+int32_t ComputePositionFrac(int32_t ticFrac, bool dontInterpolate);
+
+// [Doruk-Aksoy] UZDoom's AActor::GetLightLevel: the sector's sprite light, its own LightLevel instead when set, or the two added under +ADDLIGHTLEVEL (uzdoom@3d14cec191).
+int ComputeActorLightLevel(int spriteLight, int lightLevel, bool addLightLevel);
+
+}} // namespace zx::decorateuzdoom
+
+#endif // ZX_SPRITELOOK_COMPUTE_H

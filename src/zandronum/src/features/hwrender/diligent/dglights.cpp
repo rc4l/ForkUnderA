@@ -331,7 +331,7 @@ void CollectDynamicLights(Diligent::IDeviceContext *ctx)
 			g_lightData.Push(rgb[0]);
 			g_lightData.Push(rgb[1]);
 			g_lightData.Push(rgb[2]);
-			g_lightData.Push(zx::hwrender::ComputeDynLightKind(light.subtractive, light.attenuated, light.spot, additive));
+			g_lightData.Push(zx::hwrender::ComputeDynLightKind(light.subtractive, light.attenuated, light.spot, additive, light.dontLightMap));
 			// [Doruk-Aksoy] The spot's direction in the same (x, z, y) order, its inner cosine, then its outer.
 			g_lightData.Push(light.spot ? light.spotDirection[0] : 0.f);
 			g_lightData.Push(light.spot ? light.spotDirection[2] : 0.f);

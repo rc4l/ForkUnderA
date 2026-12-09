@@ -531,6 +531,7 @@ void	P_OldSlideMove (AActor* mo);
 bool	P_BounceWall (AActor *mo);
 bool	P_BounceActor (AActor *mo, AActor *BlockingMobj, bool ontop);
 bool	P_RipsThrough (const AActor *missile, const AActor *victim);	// [MGOOOOOO] features/ripper
+bool	P_EnterRipState (AActor *mo, const FCheckPosition &tm);	// [MGOOOOOO] features/ripper: the deferred Rip state, true when it destroyed mo
 bool	P_CheckSight (const AActor *t1, const AActor *t2, int flags=0);
 
 enum ESightFlags
@@ -626,6 +627,7 @@ struct FRailParams
 };
 
 void	P_RailAttack (const FRailParams &p);	// [RH] Shoot a railgun
+fixed_t	P_RailShootZ (const AActor *source, fixed_t offset_z, int flags);	// [Doruk-Aksoy] the height a rail fires from, shared with the shadow check
 void	P_RailAttackWithPossibleSpread (FRailParams p);	// [BB] Shoot a railgun with spread applied if necessary
 
 enum	// P_RailAttack / A_RailAttack / A_CustomRailgun / P_DrawRailTrail flags

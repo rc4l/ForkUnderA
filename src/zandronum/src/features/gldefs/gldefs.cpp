@@ -72,6 +72,8 @@
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] ClearDeclarations, as GLDEFS is read again
 #include "features/hwrender/backendonly.h"   // [Doruk-Aksoy] BackendOnly, for the post-process note
 #include "features/materials/skyboxtexture.h"
+#include "features/net-snapshot/ghostactor.h"	// [Kaori-Chani] MirrorAt, the mirrors' lights
+#include "features/attach-light/computation/attachlight_compute.h"
 // [BB] New #includes.
 #include "network.h"
 #include "features/net-session/netrole.h"
@@ -160,8 +162,12 @@ public:
    void SetLightDefIntensity(float intensity) { m_lightDefIntensity = intensity; }
    void SetDontLightActors(bool on) { m_dontLightActors = on; }
    void SetDontLightOthers(bool on) { m_dontLightOthers = on; }
+   void SetDontLightMap(bool on) { m_dontLightMap = on; }
+   void SetNoShadowmap(bool on) { m_noShadowmap = on; }
    void SetAttenuate(bool on) { m_attenuate = on ? 1 : 0; }
    void SetSpot(float inner, float outer) { m_spot = true; m_spotInner = inner; m_spotOuter = outer; }
+   // [Doruk-Aksoy] uzdoom@1dcbe43d95: a definition A_AttachLight describes, with the pitch its spot keeps.
+   FLightDefaults(FName name, const zx::attachlight::LightProps &p);
    // [Doruk-Aksoy] The GLDEFS lightsizefactor in force where the definition ends, as UZDoom's AddLightDefaults applies it.
    void ApplySizeFactor(double factor)
    {
@@ -176,10 +182,12 @@ protected:
    ELightType m_type;
    bool m_subtractive, m_additive, m_halo, m_dontlightself;
    float m_lightDefIntensity;
-   bool m_dontLightActors, m_dontLightOthers;
+   bool m_dontLightActors, m_dontLightOthers, m_dontLightMap, m_noShadowmap;
    int m_attenuate;   // [Doruk-Aksoy] the attenuate tag, 0 or 1, or zx::gldefs::kAttenuateUnset
    bool m_spot;   // [Doruk-Aksoy] the spot tag, with its inner and outer angles in degrees
    float m_spotInner, m_spotOuter;
+   bool m_spotPitchSet = false;   // [Doruk-Aksoy] A_AttachLight's spot pitch, in degrees, which GLDEFS never sets
+   float m_spotPitch = 0.f;
 };
 
 TArray<FLightDefaults *> LightDefaults;
@@ -205,9 +213,35 @@ FLightDefaults::FLightDefaults(FName name, ELightType type)
 	m_lightDefIntensity = 1.f;
 	m_dontLightActors = false;
 	m_dontLightOthers = false;
+	m_dontLightMap = false;
+	m_noShadowmap = false;
 	m_attenuate = zx::gldefs::kAttenuateUnset;
 	m_spot = false;
 	m_spotInner = m_spotOuter = 0.f;
+}
+
+FLightDefaults::FLightDefaults(FName name, const zx::attachlight::LightProps &p) : FLightDefaults(name, ELightType(p.type))
+{
+	m_Args[LIGHT_RED] = p.red;
+	m_Args[LIGHT_GREEN] = p.green;
+	m_Args[LIGHT_BLUE] = p.blue;
+	m_Args[LIGHT_INTENSITY] = p.intensity;
+	m_Args[LIGHT_SECONDARY_INTENSITY] = p.secondaryIntensity;
+	m_Angle = 0;
+	m_subtractive = p.subtractive;
+	m_additive = p.additive;
+	m_dontlightself = p.dontLightSelf;
+	m_attenuate = p.attenuate ? 1 : 0;
+	m_noShadowmap = p.noShadowmap;
+	m_dontLightActors = p.dontLightActors;
+	m_dontLightOthers = p.dontLightOthers;
+	m_dontLightMap = p.dontLightMap;
+	m_spot = p.spot;
+	m_spotInner = p.spotInner;
+	m_spotOuter = p.spotOuter;
+	m_spotPitchSet = p.explicitPitch;
+	m_spotPitch = p.spotPitch;
+	m_lightDefIntensity = p.lightDefIntensity;
 }
 
 void FLightDefaults::ApplyProperties(ADynamicLight * light) const
@@ -217,8 +251,8 @@ void FLightDefaults::ApplyProperties(ADynamicLight * light) const
 	light->SetOffset(m_X, m_Y, m_Z);
 	light->halo = m_halo;
 	light->lightDefIntensity = m_lightDefIntensity;
-	light->dontLightActors = m_dontLightActors;
-	light->dontLightOthers = m_dontLightOthers;
+	light->lightflags = (light->lightflags & ~(LF_DONTLIGHTACTORS | LF_DONTLIGHTOTHERS | LF_DONTLIGHTMAP | LF_NOSHADOWMAP)) | (m_dontLightActors ? LF_DONTLIGHTACTORS : 0) |
+		(m_dontLightOthers ? LF_DONTLIGHTOTHERS : 0) | (m_dontLightMap ? LF_DONTLIGHTMAP : 0) | (m_noShadowmap ? LF_NOSHADOWMAP : 0);
 	if (zx::gldefs::ComputeLightAttenuated(m_attenuate, (level.flags3 & LEVEL3_ATTENUATE) != 0)) light->lightflags |= LF_ATTENUATE;
 	else light->lightflags &= ~LF_ATTENUATE;
 	// [Doruk-Aksoy] A spot aims where its carrier faces (features/gamecopy), as uzdoom@62afe5f0 ApplyProperties turns it.
@@ -226,6 +260,8 @@ void FLightDefaults::ApplyProperties(ADynamicLight * light) const
 	else light->lightflags &= ~LF_SPOT;
 	light->spotInner = m_spotInner;
 	light->spotOuter = m_spotOuter;
+	light->spotPitchSet = m_spotPitchSet;
+	light->spotPitch = m_spotPitch;
 	for (int a = 0; a < 3; a++) light->args[a] = clamp<int>((int)(m_Args[a] * r_lights_intensity), 0, 255);
 	light->m_intensity[0] = int(m_Args[LIGHT_INTENSITY]);
 	light->m_intensity[1] = int(m_Args[LIGHT_SECONDARY_INTENSITY]);
@@ -288,10 +324,33 @@ void gl_ParseTriple(FScanner &sc, float floatVal[3])
 }
 
 
+// [Doruk-Aksoy] Each definition by its name's index, rebuilt after GLDEFS adds or drops one, for the lights DECORATE attaches by name.
+static TMap<int, FLightDefaults *> g_lightsByName;
+static bool g_lightsByNameBuilt = false;
+
+static const FLightDefaults *gl_FindLightDefaults(int nameIndex)
+{
+	if (!g_lightsByNameBuilt)
+	{
+		g_lightsByName.Clear();
+		for (unsigned int i = 0; i < LightDefaults.Size(); i++) g_lightsByName[LightDefaults[i]->GetName().GetIndex()] = LightDefaults[i];
+		g_lightsByNameBuilt = true;
+	}
+	FLightDefaults **found = g_lightsByName.CheckKey(nameIndex);
+	return found != NULL ? *found : NULL;
+}
+
+bool gl_HasLightDefaults(int nameIndex)
+{
+	return gl_FindLightDefaults(nameIndex) != NULL;
+}
+
 void gl_AddLightDefaults(FLightDefaults *defaults)
 {
    FLightDefaults *temp;
    unsigned int i;
+
+   g_lightsByNameBuilt = false;
 
    // remove duplicates
    for (i = 0; i < LightDefaults.Size(); i++)
@@ -402,9 +461,10 @@ static void gl_ParseLight(FScanner &sc, LightBlock block, ELightType lightType, 
 			defaults->SetDontLightOthers(gl_ParseInt(sc) != 0);
 			break;
 		case LightTag::NoShadowmap:
+			defaults->SetNoShadowmap(gl_ParseInt(sc) != 0);
+			break;
 		case LightTag::DontLightMap:
-			// [Doruk-Aksoy] UZDoom's shadow map and lightmap flags, read and dropped since we have neither, so a UZDoom GLDEFS loads.
-			gl_ParseInt(sc);
+			defaults->SetDontLightMap(gl_ParseInt(sc) != 0);
 			break;
 		case LightTag::Spot:
 			{
@@ -596,6 +656,7 @@ void gl_ReleaseLights()
 
    LightAssociations.Clear();
    LightDefaults.Clear();
+   g_lightsByNameBuilt = false;
 }
 
 //==========================================================================
@@ -872,7 +933,8 @@ void gl_InitializeActorLights()
 //
 //==========================================================================
 
-void gl_AttachLight(AActor *actor, unsigned int count, const FLightDefaults *lightdef)
+// [Doruk-Aksoy] A `described` definition lives only for this call (A_AttachLight's), so it is applied every time and never kept as applied.
+void gl_AttachLight(AActor *actor, unsigned int count, const FLightDefaults *lightdef, bool described = false)
 {
 	ADynamicLight *light;
 
@@ -892,12 +954,35 @@ void gl_AttachLight(AActor *actor, unsigned int count, const FLightDefaults *lig
 	}
 	light->flags2&=~MF2_DORMANT;
 	// [Doruk-Aksoy] A state change naming the definition the light already holds leaves it be: its own tic, after its carrier's, places it.
-	if (zx::gldefs::ComputeReappliesLight(light->appliedDef == lightdef, light->appliedSettings == zx::gldefs::LightSettingsGeneration()))
+	if (described || zx::gldefs::ComputeReappliesLight(light->appliedDef == lightdef, light->appliedSettings == zx::gldefs::LightSettingsGeneration()))
 	{
 		lightdef->ApplyProperties(light);
-		light->appliedDef = lightdef;
+		light->appliedDef = described ? NULL : lightdef;
 		light->appliedSettings = zx::gldefs::LightSettingsGeneration();
 	}
+}
+
+// [Doruk-Aksoy] uzdoom@1dcbe43d95: the lights DECORATE attached by id, in order, from slot 0; a name GLDEFS no longer defines is skipped.
+static unsigned int gl_AttachUserLights(AActor *actor)
+{
+	// [Doruk-Aksoy] A snapshot mirror shows the lights its legacy copy was given.
+	const AActor *source = actor;
+	if (actor->NetworkFlags & NETFL_MIRROR)
+		if (const AActor *behind = zx::netsnapshot::ActorBehindMirror(actor)) source = behind;
+	const TArray<zx::attachlight::UserLight> &lights = source->Ext().UserLights;
+	const unsigned int n = lights.Size();
+	unsigned int count = 0;
+	for (unsigned int i = 0; i < n; i++)
+	{
+		if (lights[i].def != NAME_None)
+		{
+			if (const FLightDefaults *def = gl_FindLightDefaults(lights[i].def)) gl_AttachLight(actor, count++, def);
+			continue;
+		}
+		const FLightDefaults described(ENamedName(lights[i].id), zx::attachlight::ComputeDirectLightProps(lights[i]));
+		gl_AttachLight(actor, count++, &described, true);
+	}
+	return count;
 }
 
 //==========================================================================
@@ -923,7 +1008,12 @@ void gl_SetActorLights(AActor *actor)
 	if (actor->state == NULL) return;
 	// [Doruk-Aksoy] Nothing to attach and none held, decided without reading the actor's own light list.
 	if (zx::gldefs::ComputeActorLightsIdle(l != NULL && l->Size() > 0, actor->state->Light, info->FuaLightsAttached)) return;
-	if (l)
+	// [Kaori-Chani] A snapshot client's hidden legacy copy attaches none, its own going dormant
+	// below, as its mirror draws them (netmirrorlights).
+	const bool hidden = (actor->STFlags & STFL_SNAPGHOSTHIDDEN) != 0;
+	// [Doruk-Aksoy] The lights DECORATE attached by id come first, and the state's own only where neither they nor the frame's give one, as UZDoom's SetDynamicLights.
+	if (!hidden) count = gl_AttachUserLights(actor);
+	if (l && !hidden)
 	{
 		TArray<FInternalLightAssociation *> & LightAssociations=*l;
 		ADynamicLight *lights, *tmpLight;
@@ -944,7 +1034,7 @@ void gl_SetActorLights(AActor *actor)
 			}
 		}
 	}
-	if (count == 0 && actor->state->Light > 0)
+	if (count == 0 && !hidden && actor->state->Light > 0)
 	{
 		for(int i= actor->state->Light; StateLights[i] != NULL; i++)
 		{
@@ -962,6 +1052,17 @@ void gl_SetActorLights(AActor *actor)
 		barrier_cast<ADynamicLight*>(actor->Ext().dynamiclights[count])->appliedDef = NULL;
 		memset(actor->Ext().dynamiclights[count]->args, 0, sizeof(actor->args));
 	}
+}
+
+// [Kaori-Chani] Every mirror, standing or not, as no thinker walk reaches STAT_INFO where they sit.
+static std::vector<AActor *> gldefs_Mirrors()
+{
+	std::vector<AActor *> out;
+	unsigned int id = 0;
+	for (unsigned int k = 0; k < zx::netsnapshot::MirrorCount(); ++k)
+		if (AActor *mirror = zx::netsnapshot::MirrorAt(k, id))
+			out.push_back(mirror);
+	return out;
 }
 
 //==========================================================================
@@ -1025,6 +1126,9 @@ void gl_RecreateAllAttachedLights()
 	{
 		gl_SetActorLights(a);
 	}
+	// [Kaori-Chani] And the mirrors, whose lights would otherwise wait for their next state change.
+	for (AActor *mirror : gldefs_Mirrors())
+		gl_SetActorLights(mirror);
 }
 
 

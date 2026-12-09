@@ -509,7 +509,7 @@ DEV_MODE_CCMD(fua_dg_ticstats)
 	Printf("ticstats pieces %d packed %u unpacked %d hidden %d shown %d framederived %d cameraticdraws %u builds %u fill %u\n", pieces, zx::hwrender::g_tic.runs.Size(), unpacked, hiddenNow, shown, frameDerived, zx::hwrender::g_cameraTicDraws,
 		zx::sprites::TakeTicBuilds(), zx::gamecopy::FillCount());
 	zx::hwrender::g_cameraTicDraws = 0;
-	int why[12];
+	int why[zx::sprites::kTicWhyReasons];
 	zx::sprites::LastTicWhy(why);
 	Printf("ticwhy never %d nosubject %d playerbob %d model %d shape %d sector %d shader %d clip %d glow %d shadowfog %d lane %d pieces %d\n",
 		why[0], why[1], why[2], why[3], why[4], why[5], why[6], why[7], why[8], why[9], why[10], why[11]);

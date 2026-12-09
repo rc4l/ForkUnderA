@@ -29,6 +29,11 @@ bounced the actor nor ended it:
   client saw a monster where the server's was not, its copy hung there. The server sends every actor
   bounce and every explosion with the position, so a client now leaves actor collisions to it, as it
   already does for non-bouncing missiles. Walls are still clipped on the client.
+- **Speed gained off an actor.** `P_BounceActor` kept `P_AproxDistance` of the velocity, up to 12% over
+  its real length. A bouncer wedged between a post and a wall bounces off the post every tic, in UZDoom
+  too, so its speed grew about 6% a tic until one tic's move split into millions of steps and the game
+  stopped ticking. It now keeps the exact speed (`ComputeBounceSpeedXY`), as UZDoom does
+  (uzdoom@9082ef7d).
 
 `computation/bounce_compute.*` holds the rules; `tools/fuactl/scenarios/bounce.mjs` (single player)
 and `netbounce.mjs` (a hosted game) are the regression tests.
@@ -38,7 +43,7 @@ and `netbounce.mjs` (a hosted game) are the regression tests.
 - `p_local.h`: `FCheckPosition::refusedline`.
 - `p_map.cpp`: `PIT_CheckLine` (the refusing line), `P_CheckPosition` and `P_TestMobjZ` (the thing walk a
   client skips), `P_TryMove`'s `pushline` (`ComputeBlockedLine`), `FSlide::BounceWall`, and
-  `P_BounceActor`.
+  `P_BounceActor` (`ComputeBounceSpeedXY`).
 - `p_mobj.cpp`: `AActor::FloorBounceMissile`, the on-top bounce in `AActor::Tick`, and
   `P_SendBounceOffActor`, called from `AActor::Tick`.
 - UZDoom's bounce flags (`features/decorate-uzdoom`): `DONTBOUNCEONSHOOTABLES`, `BOUNCEONUNRIPPABLES`,

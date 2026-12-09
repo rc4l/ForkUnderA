@@ -15,6 +15,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
+#include <algorithm>	// [Kaori-Chani] std::remove_if, for the early calls a later one drops
 #include <functional>
 #include <utility>
 #include <vector>
@@ -44,6 +45,7 @@
 #include "zstring.h"
 #include "s_sound.h"	// the respawn sound a mirrored item makes at its ghost
 #include "a_pickups.h"	// AInventory::DoRespawn, for the same
+#include "r_renderer.h"	// [Kaori-Chani] StateChanged, for a hidden copy's lights
 #include "features/actormaterials/actormaterials.h"	// a mirror's material
 #include "features/net-snapshot/format.h"
 #include "features/net-snapshot/entities.h"
@@ -255,6 +257,7 @@ struct GhostEarlyCall
 	int tic;
 	unsigned int frame;
 	std::function<void(AActor*)> run;
+	unsigned int key;	// [Kaori-Chani] what a later call drops it by, 0 for none
 };
 static std::vector<GhostEarlyCall> g_earlyCalls;
 // [Kaori-Chani] The id the last script command's parse found nothing for, which its Execute takes,
@@ -267,6 +270,8 @@ static unsigned int g_earlyQueued = 0, g_earlyFound = 0, g_earlyLeft = 0, g_earl
 static unsigned int g_earlyRefused = 0, g_earlyDropped = 0;
 // [Kaori-Chani] Calls for an id a client script removed, dropped rather than held for a mirror.
 static unsigned int g_earlyHidden = 0;
+// [Kaori-Chani] Waiting calls a later one of their key dropped, a camera's.
+static unsigned int g_earlySuperseded = 0;
 static unsigned int g_earlyWaitTics = 0, g_earlyWaitFrames = 0;
 // [Kaori-Chani] Remade mirrors whose old actor held an ACS handle, and with it any actor data.
 static unsigned int g_recreateHandles = 0;
@@ -286,6 +291,8 @@ struct GhostWallTrace
 	float	accelZ;
 	WORD	capMS;
 	float	stop;
+	// [MGOOOOOO] Whether its burrowing class meets a face ahead the server's missile stops at (SetMirrorStopsAhead).
+	bool	stopsAhead;
 };
 static GhostWallTrace * g_wallTrace = NULL;
 static unsigned int g_wallTraces = 0, g_wallClamped = 0, g_ceilClamped = 0;
@@ -1209,6 +1216,12 @@ void zx::netsnapshot::CosmeticEvents(BYTESTREAM_s* pByteStream)
 			}
 			if (g.extras & SNAP_COSX_STYLE)
 				pCopy->RenderStyle.AsDWORD = g.style;
+			// [Doruk-Aksoy] Before any of its states runs, since the first may read it.
+			if (g.extras & SNAP_COSX_TID)
+			{
+				pCopy->tid = g.tid;
+				pCopy->AddToHash();
+			}
 			// With its action, owed the copy's age, but not after a hold.
 			if (g.stateCode >= 0)
 			{
@@ -1693,6 +1706,9 @@ static void ghost_ShowLegacy(unsigned int id, bool reveal)
 			pReal->flags &= ~ActorFlags::FromInt(added);
 			pReal->LinkToWorld();
 		}
+		// [Kaori-Chani] Its lights wake with it, as ghost_HideLegacy left them dormant.
+		if (Renderer != NULL)
+			Renderer->StateChanged(pReal);
 	}
 	if (g_hidAddedFlags != NULL)
 		g_hidAddedFlags[id] = 0;
@@ -1728,9 +1744,16 @@ static void ghost_HideLegacy(unsigned int id, const AActor* pMirror, bool allowR
 
 	// [Doruk-Aksoy] Hidden by STFL_SNAPGHOSTHIDDEN alone, which the draw paths skip: an RF_INVISIBLE here read as the actor's own to every CheckFlag and A_CheckFlag on a client.
 
+	// [Kaori-Chani] Whether this call hides it, so its lights go dormant once, below.
+	const bool bNewlyHidden = (pReal->STFlags & STFL_SNAPGHOSTHIDDEN) == 0;
+
 	// Stop it ticking: the mirror carries its motion and animation,
 	// so its own Tick is pure cost.
 	pReal->STFlags |= STFL_SNAPGHOSTHIDDEN;
+
+	// [Kaori-Chani] Its lights go dormant, as the mirror attaches its own (netmirrorlights).
+	if (bNewlyHidden && (Renderer != NULL))
+		Renderer->StateChanged(pReal);
 
 	if (g_hidLegacy[id] == 0)
 	{
@@ -1918,6 +1941,25 @@ static void ghost_ListStandingMirrors(std::vector<AActor*>& out)
 static const bool s_listsMirrors =
 	(zx::actormaterials::SetExtraActorWalk(&ghost_ListStandingMirrors), true);
 
+// [Kaori-Chani] A round reset let every material instance go: each mirror forgets its slot, which
+// would name another's, and takes its props again, the server's word that may not come again.
+static void ghost_RedressMirrors()
+{
+	unsigned int id = 0;
+	for (unsigned int k = 0; k < zx::netsnapshot::MirrorCount(); ++k)
+	{
+		AActor* const pMirror = zx::netsnapshot::MirrorAt(k, id);
+		if (pMirror == NULL)
+			continue;
+		zx::actormaterials::InitActor(pMirror);
+		const SnapProps* const pProps = g_ghostProps.CheckKey(id);
+		if (pProps != NULL)
+			ghost_ApplyPropsTo(pMirror, *pProps);
+	}
+}
+static const bool s_redressesMirrors =
+	(zx::actormaterials::SetExtraActorReset(&ghost_RedressMirrors), true);
+
 bool zx::netsnapshot::MirrorIsDead(const AActor* pActor)
 {
 	if ((pActor == NULL) || ((pActor->NetworkFlags & NETFL_MIRROR) == 0))
@@ -1937,6 +1979,18 @@ int zx::netsnapshot::CountStandingMirrors(const std::function<bool(AActor*)>& co
 			++n;
 	}
 	return n;
+}
+
+AActor* zx::netsnapshot::FirstStandingMirrorIn(const PClass* type, const sector_t* pSector)
+{
+	unsigned int id = 0;
+	for (unsigned int k = 0; k < MirrorCount(); ++k)
+	{
+		AActor* const pMirror = StandingMirrorAt(k, id);
+		if ((pMirror != NULL) && (pMirror->Sector == pSector) && pMirror->IsKindOf(type))
+			return pMirror;
+	}
+	return NULL;
 }
 
 // [Kaori-Chani] The [snap] shots line: this client's own traces and predicted puffs against the
@@ -2384,6 +2438,14 @@ static bool ghost_RestsAhead(const AActor * pActor, const FState * pWire)
 	return false;
 }
 
+// [Doruk-Aksoy] ghost_RestsAhead, let go once the wire went back up the chain the previous wire state was on toward the rest (ComputeTerminalHold).
+static bool ghost_HoldsTerminal(const AActor * pActor, const FState * pPrevWire, const FState * pWire)
+{
+	return ComputeTerminalHold(ghost_RestsAhead(pActor, pWire), (const FState *)pActor->state, pPrevWire, pWire,
+		[](const FState * p) { return (const FState *)p->GetNextState(); },
+		[](const FState * p) { return p->Tics < 0; });
+}
+
 // Advances a mirror's animation, with a ring as the per-frame advance.
 static void ghost_AdvanceAnim(AActor * pActor, int tics, MsRing * pRing = NULL, bool bHold = false);
 
@@ -2420,7 +2482,7 @@ static bool ghost_LineBlocks(const SnapBodyFlags & body, bool bProjectile, const
 
 // How far an extrapolated ghost goes before its box touches a wall, negative
 // if nothing blocks within its cap (ghostactor.md).
-static float ghost_WallStop(const AActor * pActor, const SnapGhostPose & pose)
+static float ghost_WallStop(const AActor * pActor, const SnapGhostPose & pose, bool bStopsAhead)
 {
 	const double F = 65536.0;
 	const AActor * const def = pActor->GetDefault();
@@ -2432,7 +2494,8 @@ static float ghost_WallStop(const AActor * pActor, const SnapGhostPose & pose)
 	if ((def->flags & MF_NOCLIP) || (def->flags5 & MF5_NOINTERACTION))
 		return -1.0f;
 	// [Kaori-Chani] A class that burrows walls goes through one, as the server's missile does.
-	if (def->fua_flags & FUAF_CANBURROWWALLS)
+	// [MGOOOOOO] Unless the server's stops at a face ahead (refused, too thick, its burrows spent).
+	if (ComputeMirrorBurrows((def->fua_flags & FUAF_CANBURROWWALLS) != 0, bStopsAhead))
 		return -1.0f;
 	// A projectile by default or by the wire's bits, except a monster.
 	const bool bProjectile = ComputeWallProjectile((def->flags & MF_MISSILE) != 0,
@@ -3197,6 +3260,24 @@ void zx::netsnapshot::SetMirrorPose(MirrorPoseFn pose)
 	g_mirrorPose = pose;
 }
 
+// [MGOOOOOO] Who tells whether a burrowing mirror's flight meets a face the server's missile stops at (SetMirrorStopsAhead).
+static zx::netsnapshot::MirrorStopsAheadFn g_mirrorStopsAhead = NULL;
+
+void zx::netsnapshot::SetMirrorStopsAhead(MirrorStopsAheadFn stops)
+{
+	g_mirrorStopsAhead = stops;
+}
+
+// [MGOOOOOO] Whether an extrapolated mirror of a burrowing class meets, within its cap, a face the server's missile stops at, asked once a record.
+static bool ghost_StopsAhead(AActor * pActor, const SnapGhostPose & pose)
+{
+	if (!(pActor->GetDefault()->fua_flags & FUAF_CANBURROW) || (g_mirrorStopsAhead == NULL))
+		return false;
+	const fixed_t pos[3] = { pose.ox, pose.oy, pose.oz };
+	const fixed_t vel[3] = { pose.vx, pose.vy, pose.vz };
+	return g_mirrorStopsAhead(pActor, pos, vel, (double)pose.exCapMS * TICRATE / 1000.0);
+}
+
 void zx::netsnapshot::GhostFrame()
 {
 	// The hooks, here as this runs before any ghost is sampled.
@@ -3268,6 +3349,8 @@ void zx::netsnapshot::GhostFrame()
 			pM->PrevX = pM->x;
 			pM->PrevY = pM->y;
 			pM->PrevZ = pM->z;
+			// [Doruk-Aksoy] And its turn, for a far mirror the frame's pose skips, which a skybox drawn from it would turn by the tic fraction.
+			pM->PrevAngle = pM->angle;
 		}
 	}
 
@@ -3535,6 +3618,8 @@ void zx::netsnapshot::GhostFrame()
 		}
 
 		// The wall clamp on an extrapolated ghost's pose, swept once a record.
+		// [MGOOOOOO] With it, once a record, whether a burrowing class's flight meets a face the server's stops at, which the plane clamps below read too.
+		bool bStopsAhead = false;
 		if (pose.extrapolated && (pose.exCapMS > 0) && (g_wallTrace != NULL))
 		{
 			GhostWallTrace & wt = g_wallTrace[id];
@@ -3547,8 +3632,10 @@ void zx::netsnapshot::GhostFrame()
 				wt.vx = pose.vx; wt.vy = pose.vy; wt.vz = pose.vz;
 				wt.accelZ = accel;
 				wt.capMS = (WORD)pose.exCapMS;
-				wt.stop = ghost_WallStop(pActor, pose);
+				wt.stopsAhead = ghost_StopsAhead(pActor, pose);
+				wt.stop = ghost_WallStop(pActor, pose, wt.stopsAhead);
 			}
+			bStopsAhead = wt.stopsAhead;
 			if (wt.stop >= 0.0f)
 			{
 				const double ex = ((double)pose.x - (double)pose.ox) / 65536.0;
@@ -3594,11 +3681,12 @@ void zx::netsnapshot::GhostFrame()
 
 		// [Kaori-Chani] Neither clamp below holds a class that burrows that plane, as the
 		// server's goes through it.
+		// [MGOOOOOO] Unless the server's stops at a face ahead.
 		const int burrows = pActor->GetDefault()->fua_flags;
 		// The pose of a descending extrapolated ghost stops at its sector's
 		// floor plane, 3D floors and step-ups ignored.
 		fixed_t useZ = pose.z;
-		if (pose.extrapolated && (pose.z < pActor->z) && !(burrows & FUAF_CANBURROWFLOORS))
+		if (pose.extrapolated && (pose.z < pActor->z) && !ComputeMirrorBurrows((burrows & FUAF_CANBURROWFLOORS) != 0, bStopsAhead))
 		{
 			const sector_t * const pSec = P_PointInSector(pose.x, pose.y);
 			if (pSec != NULL)
@@ -3609,7 +3697,7 @@ void zx::netsnapshot::GhostFrame()
 			}
 		}
 		// And the ceiling, for a rising one: the floor clamp mirrored.
-		else if (pose.extrapolated && (pose.z > pActor->z) && !(burrows & FUAF_CANBURROWCEILINGS))
+		else if (pose.extrapolated && (pose.z > pActor->z) && !ComputeMirrorBurrows((burrows & FUAF_CANBURROWCEILINGS) != 0, bStopsAhead))
 		{
 			const sector_t * const pSec = P_PointInSector(pose.x, pose.y);
 			if (pSec != NULL)
@@ -3758,6 +3846,7 @@ void zx::netsnapshot::GhostFrame()
 			if ((pose.stateIdx != g_mirrorSyncedState[id]) || promotedToNear
 				|| bEvent)
 			{
+				const FState * const pPrevWire = ghost_StateFromIndex(pActor, g_mirrorSyncedState[id]);
 				g_mirrorSyncedState[id] = pose.stateIdx;
 
 				// If local animation already arrived at the same frame, it is
@@ -3771,7 +3860,11 @@ void zx::netsnapshot::GhostFrame()
 
 				// Not pulled back from a final state the wire's leads to, which
 				// replayed the last transition, an event's included.
-				const bool bHoldTerminal = ghost_RestsAhead(pActor, pWireState);
+				const bool bHoldTerminal = ghost_HoldsTerminal(pActor, pPrevWire, pWireState);
+				// [Doruk-Aksoy] A rest the server went back from is left on the wire's state, even on the rest's own frame (a See whose first frame is Spawn's).
+				if (bAgreed && (bHoldTerminal == false) && (pActor->state != pWireState)
+					&& ghost_RestsAhead(pActor, pWireState))
+					bAgreed = false;
 				if (bHoldTerminal && ((bAgreed == false) || bEvent))
 				{
 					++g_animTerminalHeld;
@@ -4230,13 +4323,14 @@ static void ghost_ResolveCounted( unsigned short netID, const PClass *subclass,
 		++g_ghostSndMirror;
 }
 
-// [Kaori-Chani] The commands whose actor a mirror that stands in may be: a script's activator and
-// a monster's rail; below level 3 the hidden legacy copy holds the id and stays the actor.
+// [Kaori-Chani] The commands whose actor a standing mirror may be: a script's activator, a
+// monster's rail and a camera; below level 3 the hidden legacy copy holds the id and stays it.
 static bool ghost_StandInCommand( const char *commandName )
 {
 	return ( commandName != NULL ) && (( stricmp( commandName, "ACSScriptExecute" ) == 0 )
 		|| ( stricmp( commandName, "ACSSendString" ) == 0 )
-		|| ( stricmp( commandName, "WeaponRailgun" ) == 0 ));
+		|| ( stricmp( commandName, "WeaponRailgun" ) == 0 )
+		|| ( stricmp( commandName, "SetPlayerCamera" ) == 0 ));
 }
 
 // [Kaori-Chani] A net id a standing mirror may answer: the legacy actor holding it, else that
@@ -4301,6 +4395,22 @@ static bool ghost_MirrorHoldsCommand( const char *commandName )
 		|| ( stricmp( commandName, "SetThingProperty" ) == 0 ));
 }
 
+// [Kaori-Chani] The id a call that found no actor waits on, else 0: a named id not just gone, at
+// level 3 with snapshot traffic flowing, so a mirror may still enter for it.
+static unsigned int ghost_EarlyPendingFor( unsigned int netID )
+{
+	if ( netID == 0 )
+		return 0;
+	// [Kaori-Chani] An id a client script removed gets no mirror to wait for, so it is dropped.
+	if ( GhostHiddenByScript( netID ))
+	{
+		++g_earlyHidden;
+		return 0;
+	}
+	const bool bMirrors = fua_csnap_ghosts && ( LegacyLevel( ) >= SNAPLEGACY_EXISTENCE );
+	return ( bMirrors && ( LeftWithin( netID, CLIENT_DEPARTED_SOUND_MS ) == false )) ? netID : 0;
+}
+
 void zx::netsnapshot::ResolveThroughMirror( unsigned short netID, const PClass *subclass,
 	AActor *&actor, const char *commandName )
 {
@@ -4316,28 +4426,40 @@ void zx::netsnapshot::ResolveThroughMirror( unsigned short netID, const PClass *
 	{
 		AActor *pFound = ghost_ResolveStandIn( netID, actor );
 		actor = (( pFound != NULL ) && pFound->IsKindOf( subclass )) ? pFound : actor;
-		// [Kaori-Chani] A script command's id naming an actor not here yet, nor just gone, is
-		// noted for its Execute where a mirror may still enter for it; other parses clear it.
-		const bool bScript = ( stricmp( commandName, "WeaponRailgun" ) != 0 );
-		const bool bMirrors = fua_csnap_ghosts && ( LegacyLevel( ) >= SNAPLEGACY_EXISTENCE );
-		// [Kaori-Chani] An id a client script removed gets no mirror to wait for, so it is dropped.
-		const bool bHidden = ( pFound == NULL ) && GhostHiddenByScript( netID );
-		if ( bScript && bHidden )
-			++g_earlyHidden;
-		g_earlyPendingID = ( bScript && bMirrors && ( pFound == NULL ) && ( netID != 0 )
-			&& ( bHidden == false )
-			&& ( LeftWithin( netID, CLIENT_DEPARTED_SOUND_MS ) == false )) ? netID : 0;
+		// [Kaori-Chani] A script's or a camera's id naming an actor not here yet, nor just gone,
+		// is noted for its Execute where a mirror may still enter; other parses clear it.
+		const bool bWaits = ( stricmp( commandName, "WeaponRailgun" ) != 0 );
+		g_earlyPendingID = ( bWaits && ( pFound == NULL )) ? ghost_EarlyPendingFor( netID ) : 0;
 	}
 }
 
-bool zx::netsnapshot::DeferUntilMirror( const std::function<void(AActor*)> &run )
+bool zx::netsnapshot::DeferUntilMirrorFor( unsigned int netID, const AActor *pFound,
+	const std::function<void(AActor*)> &run, unsigned int key )
 {
+	g_earlyPendingID = ( pFound == NULL ) ? ghost_EarlyPendingFor( netID ) : 0;
+	return DeferUntilMirror( run, key );
+}
+
+void zx::netsnapshot::StopMirrorSounds( unsigned int netID )
+{
+	if ( AActor *pMirror = MirrorForNetID( netID, false ))
+		S_StopAllSoundsFromActor( pMirror );
+}
+
+bool zx::netsnapshot::DeferUntilMirror( const std::function<void(AActor*)> &run, unsigned int key )
+{
+	// [Kaori-Chani] A keyed call drops any of its key still waiting, whether it waits or runs now.
+	const size_t waiting = g_earlyCalls.size( );
+	g_earlyCalls.erase( std::remove_if( g_earlyCalls.begin( ), g_earlyCalls.end( ),
+		[key]( const GhostEarlyCall &call )
+		{ return ComputeEarlyCallSuperseded( call.key, key ); } ), g_earlyCalls.end( ));
+	g_earlySuperseded += (unsigned int)( waiting - g_earlyCalls.size( ));
 	const unsigned int netID = g_earlyReplaying ? 0 : g_earlyPendingID;
 	g_earlyPendingID = 0;
 	switch ( ComputeEarlyCallQueue( netID != 0, (unsigned int)g_earlyCalls.size( )))
 	{
 	case kSnapEarlyWait:
-		g_earlyCalls.push_back( GhostEarlyCall{ netID, gametic, g_payloadsApplied, run } );
+		g_earlyCalls.push_back( GhostEarlyCall{ netID, gametic, g_payloadsApplied, run, key } );
 		++g_earlyQueued;
 		return true;
 	case kSnapEarlyRefused:
@@ -4786,13 +4908,13 @@ static void ghost_Report()
 			g_netidLegacy = g_netidMirror = g_netidLost = 0;
 			g_netidLostLeft = g_netidLostNoMirror = g_netidLostNoGhost = 0;
 			if (( g_earlyQueued | g_earlyFound | g_earlyLeft | g_earlyExpired | g_earlyRefused
-				| g_earlyDropped | g_earlyHidden | g_recreateHandles ) != 0 )
+				| g_earlyDropped | g_earlyHidden | g_earlySuperseded | g_recreateHandles ) != 0 )
 				ghost_Print("[snap] early calls: %u queued, %u waiting, %u found (longest %u tics,"
 					" %u frames), %u left, %u expired, %u refused, %u dropped, %u hidden by a"
-					" script | %u recreates held a handle\n", g_earlyQueued,
+					" script, %u superseded | %u recreates held a handle\n", g_earlyQueued,
 					(unsigned int)g_earlyCalls.size(), g_earlyFound, g_earlyWaitTics,
 					g_earlyWaitFrames, g_earlyLeft, g_earlyExpired, g_earlyRefused, g_earlyDropped,
-					g_earlyHidden, g_recreateHandles);
+					g_earlyHidden, g_earlySuperseded, g_recreateHandles);
 			if (( g_shotTraces | g_shotPredicted[0] | g_shotPredicted[1] | g_shotDoubles[0]
 				| g_shotDoubles[1] ) != 0 )
 				ghost_Print("[snap] shots: %u traced, %u hit an actor (%u a mirror)"
@@ -4806,7 +4928,7 @@ static void ghost_Report()
 			g_shotDoubles[0] = g_shotDoubles[1] = 0;
 			g_earlyQueued = g_earlyFound = g_earlyLeft = g_earlyExpired = 0;
 			g_earlyRefused = g_earlyDropped = g_earlyWaitTics = g_earlyWaitFrames = 0;
-			g_earlyHidden = 0;
+			g_earlyHidden = g_earlySuperseded = 0;
 			g_recreateHandles = 0;
 			g_ghostBloodLegacy = g_ghostBloodMirror = g_ghostBloodLost = 0;
 			g_ghostConvLegacy = g_ghostConvMirror = g_ghostConvLost = 0;
@@ -5373,11 +5495,11 @@ static void ghost_Report()
 		ghost_Print("[snap] scrollers: %u joined (%u controlled, %u accelerative,"
 			" %u moving) | point pushers: %u joined (%u no source),"
 			" %u resolved (%u mirror), %u again, %u unresolved tics, %u gone"
-			" | full update replaced %u scrollers, %u pushers, %u waggles\n",
+			" | full update replaced %u scrollers, %u pushers, %u waggles, %u lights\n",
 			sp.scrollers, sp.controlled, sp.accelerative, sp.moving,
 			sp.points, sp.noSource, sp.resolved, sp.resolvedMirror,
 			sp.reresolved, sp.unresolved, sp.gone, sp.replacedScrollers,
-			sp.replacedPushers, sp.replacedWaggles);
+			sp.replacedPushers, sp.replacedWaggles, sp.replacedLights);
 
 		// The join's own command, where every record must land on a mover.
 		ghost_Print("[snap] special state: %u chunks | %u scroller + %u pusher records applied"

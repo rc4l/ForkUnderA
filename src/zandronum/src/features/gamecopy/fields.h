@@ -139,6 +139,17 @@ ZX_ACTOR_DERIVED(bool, absViewAngles)        // [Doruk-Aksoy] +ABSVIEWANGLES, it
 ZX_ACTOR_DERIVED(bool, spriteAngleLock)      // [Doruk-Aksoy] +SPRITEANGLE (uzdoom@dfed6ac1fb), its rotation drawn at its SpriteAngle
 ZX_ACTOR_DERIVED(unsigned int, spriteAngle)  // [Doruk-Aksoy] its SpriteAngle and SpriteRotation as BAM, from the cold fields
 ZX_ACTOR_DERIVED(unsigned int, spriteRotation)
+ZX_ACTOR_DERIVED(fixed_t, prevPitch)         // [Doruk-Aksoy] its pitch, scale and alpha at the tic's start (uzdoom@a59a9e7420, 7d1f2df404), its current ones unless a flag interpolates them
+ZX_ACTOR_DERIVED(fixed_t, prevScaleX)
+ZX_ACTOR_DERIVED(fixed_t, prevScaleY)
+ZX_ACTOR_DERIVED(fixed_t, prevAlpha)
+ZX_ACTOR_DERIVED(int, lightLevel)            // [Doruk-Aksoy] its LightLevel (uzdoom@3d14cec191), -1 for its sector's, added to it under +ADDLIGHTLEVEL
+ZX_ACTOR_DERIVED(bool, addLightLevel)
+ZX_ACTOR_DERIVED(float, visibleStartAngle)   // [Doruk-Aksoy] its VisibleAngles and VisiblePitch, which +MASKROTATION reads
+ZX_ACTOR_DERIVED(float, visibleEndAngle)
+ZX_ACTOR_DERIVED(float, visibleStartPitch)
+ZX_ACTOR_DERIVED(float, visibleEndPitch)
+ZX_ACTOR_DERIVED(double, angledRollOffset)   // [Doruk-Aksoy] its AngledRollOffset (uzdoom@19291c5e5c)
 
 ZX_PLAYER_FIELD(viewz)
 ZX_PLAYER_FIELD(playerstate)

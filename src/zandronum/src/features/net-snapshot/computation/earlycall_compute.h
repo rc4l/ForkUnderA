@@ -5,10 +5,11 @@
 //
 // Filename: earlycall_compute.h
 //
-// Description: What becomes of a script call that arrives before the mirror
-// its activator names: whether it waits, and at each drain whether it runs on
-// the actor now found, runs with no activator, or keeps waiting. Pure:
-// ghostactor.cpp holds the queue and asks these at the parse and the drain.
+// Description: What becomes of a call that arrives before the mirror its actor
+// names, a script's activator or a camera: whether it waits, which waiting
+// calls a later one replaces, and at each drain whether it runs on the actor
+// now found, runs with none, or keeps waiting. Pure: ghostactor.cpp holds the
+// queue and asks these at the parse and the drain.
 //
 //-----------------------------------------------------------------------------
 
@@ -29,6 +30,10 @@ enum SnapEarlyCallQueue { kSnapEarlyRunNow = 0, kSnapEarlyWait, kSnapEarlyRefuse
 // [Kaori-Chani] A call waits when its parse found nothing for a named id (`unresolved`) and the
 // queue holds fewer than kSnapEarlyCallMax.
 SnapEarlyCallQueue ComputeEarlyCallQueue(bool unresolved, unsigned int queued);
+
+// [Kaori-Chani] Whether a call made with `newKey` drops a waiting call with `waitingKey`: the same
+// key, never 0, so the last call of a kind wins, a camera's, and an unkeyed call replaces none.
+bool ComputeEarlyCallSuperseded(unsigned int waitingKey, unsigned int newKey);
 
 // [Kaori-Chani] What a waiting call does at a drain: keep waiting, run on its actor, or run with
 // no activator because its id left, snapshot traffic stopped or both bounds passed.

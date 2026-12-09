@@ -39,6 +39,7 @@
 #include "autosegs.h"
 #include "v_text.h"
 #include "features/name-memo/computation/namememo_compute.h"   // [Doruk-Aksoy] class lookups remembered by the name's pointer
+#include "features/decorate-uzdoom/computation/clientside_compute.h"   // [Doruk-Aksoy] ComputeSpawnIsTransient
 
 #include <atomic>
 
@@ -302,8 +303,14 @@ DObject *PClass::CreateNew () const
 	ConstructNative (mem);
 
 	// [Doruk-Aksoy] uzdoom@e61ab4cbe2: NOSAVEGAME on a class's defaults outlives the constructor clearing the object's flags.
+	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: a client-side class's actors are client-side too, and never saved.
 	if (Defaults != NULL)
-		((DObject *)mem)->ObjectFlags |= ((DObject *)Defaults)->ObjectFlags & OF_Transient;
+	{
+		const DWORD classFlags = ((DObject *)Defaults)->ObjectFlags;
+		((DObject *)mem)->ObjectFlags |= classFlags & OF_ClientSide;
+		if (zx::decorateuzdoom::ComputeSpawnIsTransient((classFlags & OF_Transient) != 0, (classFlags & OF_ClientSide) != 0))
+			((DObject *)mem)->ObjectFlags |= OF_Transient;
+	}
 
 	((DObject *)mem)->SetClass (const_cast<PClass *>(this));
 	return (DObject *)mem;
@@ -386,6 +393,8 @@ PClass *PClass::CreateDerivedClass (FName name, unsigned int size)
 		info->DistanceCheck = this->ActorInfo->DistanceCheck;
 		info->RenderRequired = this->ActorInfo->RenderRequired;
 		info->RenderHidden = this->ActorInfo->RenderHidden;
+		// [Doruk-Aksoy] The class values its actors read (features/actor-layout), copied as its defaults just were.
+		info->Fields = this->ActorInfo->Fields;
 		m_RuntimeActors.Push (type);
 	}
 	return type;
@@ -489,6 +498,9 @@ void PClass::InitializeActorInfo ()
 	info->PainChances = NULL;
 	info->PainFlashes = NULL;
 	info->ColorSets = NULL;
+	// [Doruk-Aksoy] The class values its actors read (features/actor-layout), its parent's as its defaults are, else zero as theirs.
+	if (ParentClass->ActorInfo != NULL)
+		info->Fields = ParentClass->ActorInfo->Fields;
 	m_RuntimeActors.Push (this);
 }
 

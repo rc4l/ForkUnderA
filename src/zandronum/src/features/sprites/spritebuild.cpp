@@ -6,6 +6,7 @@
 #include "features/gamecopy/players.h"   // [rc4l] CameraOf
 #include "features/gamecopy/tintsubject.h"   // [rc4l] TintSubject
 #include "features/levelmesh/levelmesh.h"   // [rc4l] LightListBottom
+#include <cmath>
 #include <atomic>
 #include <cfloat>   // [Doruk-Aksoy] FLT_MAX
 #include <cstdint>  // [Doruk-Aksoy] uint32_t
@@ -64,12 +65,35 @@
 #include "features/decorate-uzdoom/vanillatrans.h"   // [Doruk-Aksoy] r_vanillatrans
 #include "features/sector-glow/sectorglow.h"	// [Doruk-Aksoy] the floor's glow
 #include "features/decorate-uzdoom/computation/decorateprops_compute.h"   // [Doruk-Aksoy] ComputeDistanceCheckHides
+#include "features/decorate-uzdoom/computation/spritelook_compute.h"   // [Doruk-Aksoy] the shown angles, scale, alpha and light, and the visible angles
 #include "features/decorate-uzdoom/renderfeatures.h"   // [Doruk-Aksoy] RenderFeatureHides
+#include "features/sprites/computation/spriteshadow_compute.h"   // [Doruk-Aksoy] which actors cast a sprite shadow, and its alpha
 
 // [Doruk-Aksoy] Face sprites built once a tic and turned and interpolated by the vertex shader (the tic stream), off only to compare against the CPU path.
 CVAR(Bool, fua_dg_gpusprites, true, CVAR_FUA_DEV_MODE)
 // [Doruk-Aksoy] Picks which actors fua_dg_gpuview draws, 1 those the tic stream may carry and 2 every other piece, the same in either path; here so a headless build without the backend still links.
 CVAR(Int, fua_dg_gpuview, 0, CVAR_FUA_DEV_MODE)
+// [Doruk-Aksoy] uzdoom@5446a1a355 and uzdoom@ad49d52b1c: sprite shadows, 0 off, 1 for +CASTSPRITESHADOW actors, 2 for monsters and players too.
+CUSTOM_CVAR(Int, r_actorspriteshadow, 1, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+{
+	if (self < 0) self = 0;
+	else if (self > 2) self = 2;
+}
+CUSTOM_CVAR(Float, r_actorspriteshadowdist, 1500.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+{
+	if (self < 0.f) self = 0.f;
+	else if (self > 8192.f) self = 8192.f;
+}
+CUSTOM_CVAR(Float, r_actorspriteshadowalpha, 0.5f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+{
+	if (self < 0.f) self = 0.f;
+	else if (self > 1.f) self = 1.f;
+}
+CUSTOM_CVAR(Float, r_actorspriteshadowfadeheight, 0.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+{
+	if (self < 0.f) self = 0.f;
+	else if (self > 8192.f) self = 8192.f;
+}
 EXTERN_CVAR(Int, r_spriteclip)
 EXTERN_CVAR(Float, r_sclipfactor)
 EXTERN_CVAR(Float, r_sclipthreshold)
@@ -95,7 +119,9 @@ using zx::levelmesh::MeshVertex;
 static_assert(STYLEOP_Add == zx::sprites::kOpAdd && STYLEOP_Sub == zx::sprites::kOpSub && STYLEOP_Fuzz == zx::sprites::kOpFuzz &&
               STYLEOP_Shadow == zx::sprites::kOpShadow, "ERenderOp must match spritestyle_compute.h");
 static_assert(STYLEALPHA_Zero == zx::sprites::kAlphaZero && STYLEALPHA_One == zx::sprites::kAlphaOne &&
-              STYLEALPHA_Src == zx::sprites::kAlphaSrc && STYLEALPHA_InvSrc == zx::sprites::kAlphaInvSrc, "ERenderAlpha must match");
+              STYLEALPHA_Src == zx::sprites::kAlphaSrc && STYLEALPHA_InvSrc == zx::sprites::kAlphaInvSrc &&
+              STYLEALPHA_SrcCol == zx::sprites::kAlphaSrcCol && STYLEALPHA_InvSrcCol == zx::sprites::kAlphaInvSrcCol &&
+              STYLEALPHA_DstCol == zx::sprites::kAlphaDstCol && STYLEALPHA_InvDstCol == zx::sprites::kAlphaInvDstCol, "ERenderAlpha must match");
 static_assert(STYLEF_TransSoulsAlpha == zx::sprites::kFlagTransSouls && STYLEF_Alpha1 == zx::sprites::kFlagAlpha1 &&
               STYLEF_RedIsAlpha == zx::sprites::kFlagRedIsAlpha && STYLEF_FadeToBlack == zx::sprites::kFlagFadeToBlack, "ERenderFlags must match");
 
@@ -138,7 +164,7 @@ FRenderStyle RenderStyleOf(const SpriteStyle &s)
 
 int StyleBlendMode(const FRenderStyle &s, float alpha)
 {
-	return ComputeSpriteBlendMode(s.BlendOp, s.DestAlpha, alpha);
+	return ComputeSpriteBlendMode(s.BlendOp, s.SrcAlpha, s.DestAlpha, alpha);
 }
 
 // [rc4l] The lower edge of each light list entry at the actor, as SplitSprite and SetSpriteColor measure it.
@@ -174,15 +200,18 @@ struct Subject
 	sector_t *rendersector;
 	float x, y, z;
 	FSpriteModelFrame *model;
+	uint32_t yaw, pitch, roll;   // [Doruk-Aksoy] the angles (BAM) it shows this frame, blended under +INTERPOLATEANGLES (features/decorate-uzdoom/spritelook)
+	fixed_t alpha;               // [Doruk-Aksoy] and its alpha, blended under +INTERPOLATEALPHA
 };
 
 // [Doruk-Aksoy] While true, actors are derived for the tic stream: at the tic's end, only those the shader draws as the CPU would, the rest returning nothing.
 static bool g_ticDerive = false;
 // [Doruk-Aksoy] Why the last tic derive left actors out of the tic stream, for fua_dg_ticstats.
 enum TicWhy { kWhyNever, kWhyNoSubject, kWhyPlayerOrBob, kWhyModel, kWhyShape, kWhySector, kWhyShader, kWhyClip, kWhyGlow, kWhyShadowOrFog, kWhyLane, kWhyPieces, kWhyCount };
+static_assert(kWhyCount == kTicWhyReasons, "LastTicWhy's reasons");
 static std::atomic<int> g_ticWhy[kWhyCount];
 static void NoteTicWhy(int why) { if (g_ticDerive) g_ticWhy[why].fetch_add(1, std::memory_order_relaxed); }
-void LastTicWhy(int out[12]) { for (int i = 0; i < kWhyCount; i++) out[i] = g_ticWhy[i].load(); }
+void LastTicWhy(int out[kTicWhyReasons]) { for (int i = 0; i < kWhyCount; i++) out[i] = g_ticWhy[i].load(); }
 static unsigned g_ticBuilds = 0;
 unsigned TakeTicBuilds() { const unsigned n = g_ticBuilds; g_ticBuilds = 0; return n; }
 
@@ -210,34 +239,82 @@ static bool ViewRejects(const ActorRecord *thing, int spritenum, fixed_t x, fixe
 	return view.PortalRejectsPoint(x, y);
 }
 
+// [Doruk-Aksoy] uzdoom R_ShouldDrawSpriteShadow: whether the setting, its flags and its style have it cast a sprite shadow, wherever the view is.
+static bool CastsShadow(const ActorRecord *thing)
+{
+	if (r_actorspriteshadow == kShadowsOff) return false;
+	FRenderStyle style = thing->RenderStyle;
+	style.CheckFuzz();
+	const int type = thing->renderflags & RF_SPRITETYPEMASK;
+	const SpriteShadowIn in = { r_actorspriteshadow, (thing->renderflags & RF_CASTSPRITESHADOW) != 0, (thing->renderflags & RF_NOSPRITESHADOW) != 0,
+		(thing->flags3 & MF3_ISMONSTER) != 0, thing->isPlayer, type == RF_FLOORSPRITE || type == RF_WALLSPRITE, style.BlendOp, style.DestAlpha };
+	return ComputeSpriteShadowCast(in);
+}
+
+// [Doruk-Aksoy] And whether it casts one this frame, measured from where it stands to the view as UZDoom's walk measures it.
+static bool ShadowThisFrame(const ActorRecord *thing)
+{
+	return CastsShadow(thing) && ComputeSpriteShadowInRange(FIXED2DBL(thing->x - viewx), FIXED2DBL(thing->y - viewy), FIXED2DBL(thing->z - viewz), r_actorspriteshadowdist);
+}
+
+// [rc4l] Whether night vision shows a stealthy actor its alpha or style would hide.
+static bool StealthShown(const ActorRecord *thing)
+{
+	return (thing->flags & MF_STEALTH) && gl_fixedcolormap && r_enhanced_nightvision;
+}
+
 // [rc4l] An actor no view draws as it stands: the view's own, without a sprite or hidden, or invisible unless night vision shows it.
-// [Doruk-Aksoy] None of it changes within a tic, so the tic stream's split asks it once a tic.
+// [Doruk-Aksoy] None of it changes within a tic, so the tic stream's split asks it once a tic, an alpha +INTERPOLATEALPHA blends hiding it only when both its ends do.
 static bool NeverDrawn(const ActorRecord *thing)
 {
 	if (thing->viewHider == zx::viewsetup::SpriteView().ViewActor()) return true;
 	if (thing->sprite == 0 || !thing->visible) return true;
 	// [Doruk-Aksoy] RenderRequired and RenderHidden against our renderers' features (uzdoom@712d21e26a).
 	if (zx::decorateuzdoom::RenderFeatureHides(thing->type)) return true;
-	return (thing->renderflags & RF_INVISIBLE || !thing->RenderStyle.IsVisible(thing->alpha)) &&
-		(!(thing->flags & MF_STEALTH) || !gl_fixedcolormap || !r_enhanced_nightvision);
+	const bool alphaHides = !thing->RenderStyle.IsVisible(thing->alpha) &&
+		(!(thing->renderflags2 & RF2_INTERPOLATEALPHA) || !thing->RenderStyle.IsVisible(thing->prevAlpha));
+	return (thing->renderflags & RF_INVISIBLE || alphaHides) && !StealthShown(thing);
+}
+
+// [Doruk-Aksoy] uzdoom IsInsideVisibleAngles: whether a +MASKROTATION actor is seen from the view within its VisibleAngles and VisiblePitch.
+static bool InsideVisibleAngles(const ActorRecord *thing)
+{
+	const zx::decorateuzdoom::VisibleRange range = { thing->visibleStartAngle, thing->visibleEndAngle, thing->visibleStartPitch, thing->visibleEndPitch };
+	return zx::decorateuzdoom::ComputeInsideVisibleAngles(range, FIXED2DBL(viewx - thing->x), FIXED2DBL(viewy - thing->y), FIXED2DBL(viewz - thing->z),
+		zx::SpriteRollToDegrees(thing->angle), zx::SpriteRollToDegrees((uint32_t)thing->pitch.Raw()),
+		(thing->renderflags & RF_ABSMASKANGLE) != 0, (thing->renderflags & RF_ABSMASKPITCH) != 0);
 }
 
 static bool SubjectOf(const ActorRecord *thing, Subject &s)
 {
 	if (NeverDrawn(thing)) return false;
 	s.spritenum = thing->shownSprite;
-	s.scaleX = thing->shownScaleX; s.scaleY = thing->shownScaleY;
+	// [Doruk-Aksoy] features/decorate-uzdoom/spritelook: the angles, scale and alpha it shows this frame, each blended from the tic's start only under its flag.
+	const int32_t ticFrac = (int32_t)r_ActorFrac.Raw();
+	const bool turns = (thing->renderflags & RF_INTERPOLATEANGLES) != 0;
+	s.yaw = zx::decorateuzdoom::ComputeShownAngle(thing->PrevAngle, thing->angle, ticFrac, turns);
+	s.pitch = zx::decorateuzdoom::ComputeShownAngle((uint32_t)thing->prevPitch.Raw(), (uint32_t)thing->pitch.Raw(), ticFrac, turns);
+	s.roll = zx::decorateuzdoom::ComputeShownAngle(thing->PrevRoll, thing->roll, ticFrac, turns);
+	const bool grows = (thing->renderflags2 & RF2_INTERPOLATESCALE) != 0;
+	s.scaleX = fixed_t::FromRaw(zx::decorateuzdoom::ComputeShownFixed(thing->prevScaleX.Raw(), thing->shownScaleX.Raw(), ticFrac, grows));
+	s.scaleY = fixed_t::FromRaw(zx::decorateuzdoom::ComputeShownFixed(thing->prevScaleY.Raw(), thing->shownScaleY.Raw(), ticFrac, grows));
+	const bool fades = (thing->renderflags2 & RF2_INTERPOLATEALPHA) != 0;
+	s.alpha = fixed_t::FromRaw(zx::decorateuzdoom::ComputeShownFixed(thing->prevAlpha.Raw(), thing->alpha.Raw(), ticFrac, fades));
+	if (fades && !(thing->renderflags & RF_INVISIBLE) && !thing->RenderStyle.IsVisible(s.alpha) && !StealthShown(thing)) return false;
 	// [Doruk-Aksoy] The tic stream carries neither a player, whose damage tint keeps per-actor state, nor a bobbing actor, whose bob is no straight line.
 	if (g_ticDerive && (thing->isPlayer || (thing->flags2 & MF2_FLOATBOB))) { NoteTicWhy(kWhyPlayerOrBob); return false; }
 
 	// [Doruk-Aksoy] The tic stream takes the tic's own position, which the shader slides back by the part of the tic not yet shown; the view's tests always take this frame's.
-	s.frac = g_ticDerive ? FRACUNIT : r_ActorFrac;
+	// [Doruk-Aksoy] uzdoom@7a1f36bfb0: +DONTINTERPOLATE stands it where the tic left it.
+	const fixed_t posFrac = fixed_t::FromRaw(zx::decorateuzdoom::ComputePositionFrac(ticFrac, (thing->renderflags & RF_DONTINTERPOLATE) != 0));
+	s.frac = g_ticDerive ? FRACUNIT : posFrac;
 	s.thingx = thing->PrevX + FixedMul(s.frac, thing->x - thing->PrevX);
 	s.thingy = thing->PrevY + FixedMul(s.frac, thing->y - thing->PrevY);
 	s.thingz = thing->PrevZ + FixedMul(s.frac, thing->z - thing->PrevZ);
-	s.rotx = thing->PrevX + FixedMul(r_ActorFrac, thing->x - thing->PrevX);
-	s.roty = thing->PrevY + FixedMul(r_ActorFrac, thing->y - thing->PrevY);
+	s.rotx = thing->PrevX + FixedMul(posFrac, thing->x - thing->PrevX);
+	s.roty = thing->PrevY + FixedMul(posFrac, thing->y - thing->PrevY);
 	if (ViewRejects(thing, s.spritenum, s.rotx, s.roty)) return false;
+	if ((thing->renderflags & RF_MASKROTATION) && !InsideVisibleAngles(thing)) return false;
 
 	// [rc4l] The sweep hands each actor its own sector, so GL never fakes the flat here.
 	s.rendersector = thing->Sector;
@@ -269,13 +346,22 @@ static bool FacesCamera(const ActorRecord *thing)
 		(thing->renderflags2 & RF2_BILLBOARDNOFACECAMERA) != 0);
 }
 
+// [Doruk-Aksoy] The texture mode and colour blending a look's style draws with.
+static void LookBlend(const Subject &s, bool textureTransparent, Look &l)
+{
+	l.inverse = zx::draw2d::ComputeTextureMode(l.so.style.flags, false) == zx::draw2d::kTexInverse;
+	const ColorBlendIn cb = { r_usecolorblending, gl_fixedcolormap != CM_DEFAULT, s.model == NULL, l.fullbright, textureTransparent };
+	l.colorBlend = ComputeColorBlending(l.so.style, l.so.trans, cb);
+}
+
 static bool LookOf(const ActorRecord *thing, const Subject &s, bool disableFullbright, bool textureTransparent, Look &l)
 {
 	// [rc4l] Fullbright unless GLDEFS turns it off for this frame, the sky-aware sector light, and a glowing floor.
 	l.fullbright = (thing->flags5 & MF5_BRIGHT) || ((thing->renderflags & RF_FULLBRIGHT) && !disableFullbright);
 	sector_t *rendersector = s.rendersector;
-	l.light = l.fullbright ? 255 : gl_ClampLight(rendersector->rc.GetTexture(sector_t::ceiling) == skyflatnum ?
-		rendersector->rc.GetCeilingLight() : rendersector->rc.GetFloorLight());
+	// [Doruk-Aksoy] uzdoom@3d14cec191: its own LightLevel over the sector's, or added to it under +ADDLIGHTLEVEL.
+	l.light = l.fullbright ? 255 : gl_ClampLight(zx::decorateuzdoom::ComputeActorLightLevel(rendersector->rc.GetTexture(sector_t::ceiling) == skyflatnum ?
+		rendersector->rc.GetCeilingLight() : rendersector->rc.GetFloorLight(), thing->lightLevel, thing->addLightLevel));
 	l.sectorLight = rendersector->rc.lightlevel;
 	{
 		// [Doruk-Aksoy] features/sector-glow: the floor's own glow over its flat's.
@@ -312,7 +398,7 @@ static bool LookOf(const ActorRecord *thing, const Subject &s, bool disableFullb
 	if (style.BlendOp >= STYLEOP_Fuzz && style.BlendOp <= STYLEOP_FuzzOrRevSub) style.CheckFuzz();
 	SpriteStyleIn si;
 	si.style = StyleOf(style);
-	si.alpha = FIXED2FLOAT(thing->alpha);
+	si.alpha = FIXED2FLOAT(s.alpha);
 	si.transSouls = transsouls;
 	si.fuzzType = r_fuzztype;
 	si.spriteBlend = r_sprite_blend;
@@ -324,9 +410,17 @@ static bool LookOf(const ActorRecord *thing, const Subject &s, bool disableFullb
 	si.stealth = !!(thing->flags & MF_STEALTH);
 	si.translucent = StyleOf(LegacyRenderStyles[STYLE_Translucent]);
 	l.so = ComputeSpriteStyle(si);
-	l.inverse = zx::draw2d::ComputeTextureMode(l.so.style.flags, false) == zx::draw2d::kTexInverse;
-	const ColorBlendIn cb = { r_usecolorblending, gl_fixedcolormap != CM_DEFAULT, s.model == NULL, l.fullbright, textureTransparent };
-	l.colorBlend = ComputeColorBlending(l.so.style, l.so.trans, cb);
+	LookBlend(s, textureTransparent, l);
+	return l.so.trans != 0.0f;
+}
+
+// [Doruk-Aksoy] uzdoom@15159a3c19 and uzdoom@ad49d52b1c: a sprite shadow's look, a black stencil at the shadow's alpha that is never alpha tested; false when it is fully transparent.
+static bool ShadowLookOf(const ActorRecord *thing, const Subject &s, bool textureTransparent, Look &l)
+{
+	l.so.style = StyleOf(LegacyRenderStyles[STYLE_Stencil]);
+	l.so.trans = ComputeSpriteShadowAlpha(l.so.trans, r_actorspriteshadowalpha, r_actorspriteshadowfadeheight, FIXED2DBL(s.thingz - thing->floorz));
+	l.so.hw = kHwNoAlphaTest;
+	LookBlend(s, textureTransparent, l);
 	return l.so.trans != 0.0f;
 }
 
@@ -388,7 +482,7 @@ static void ModelLookOf(const ActorRecord *thing, const Subject &s, const Look &
 	DrawLight(thing, l, dyn);
 	zx::levelmesh::ModelPieceLook(lightlevel, foglevel, l.fullbright ? 0 : getExtraLight(), cm, l.fullbright, dyn, ThingColorOf(thing).d,
 		SpriteDrawLookAt(l.so.style, l.so.trans, cm, lightlevel, s.x, s.y, true),
-		ComputeSpriteBlendMode(l.so.style.blendOp, l.so.style.destAlpha, l.so.trans), s.x, s.y, s.z, look);
+		ComputeSpriteBlendMode(l.so.style.blendOp, l.so.style.srcAlpha, l.so.style.destAlpha, l.so.trans), s.x, s.y, s.z, look);
 	look.inverse = l.inverse;
 	// [Doruk-Aksoy] uzdoom@62afe5f0 PutSprite: lit per pixel by the lights reaching each surface, which then takes no CPU light (its CPU-path surfaces keep it).
 	const FModel *const first = s.model->models[0];
@@ -399,7 +493,9 @@ static void ModelLookOf(const ActorRecord *thing, const Subject &s, const Look &
 	look.flatSurface = (s.model->flags & MDL_FUA_FLATSURFACE) != 0;
 
 	ModelPose pose;
-	ModelPoseFor(*thing, s.model, s.x, s.y, s.z, pose);
+	// [Doruk-Aksoy] A model takes the actor's own scale, not a player's skin-scaled sprite's, blended as its sprite's.
+	const ShownTurn shown = { s.yaw, s.pitch, s.roll, FIXED2FLOAT(thing->isPlayer ? thing->scaleX : s.scaleX), FIXED2FLOAT(thing->isPlayer ? thing->scaleY : s.scaleY) };
+	ModelPoseFor(*thing, s.model, s.x, s.y, s.z, shown, pose);
 	ComputeModelMatrix(pose, modelToWorld);
 }
 
@@ -420,38 +516,53 @@ static void DeriveModel(const ActorRecord *thing, const Subject &s, const Look &
 }
 
 // [Doruk-Aksoy] uzdoom@dfed6ac1fb: the angle its rotation is picked by from the view's angle to it, turned by its SpriteRotation or fixed at its SpriteAngle.
-static angle_t SpriteViewAngle(const ActorRecord *thing, angle_t viewToActor)
+// [Doruk-Aksoy] Its angle, yaw, the one it shows this frame (features/decorate-uzdoom/spritelook).
+static angle_t SpriteViewAngle(const ActorRecord *thing, angle_t yaw, angle_t viewToActor)
 {
-	return zx::sprites::ComputeSpriteViewAngle(viewToActor, thing->angle, thing->spriteAngleLock, thing->spriteAngle, thing->spriteRotation);
+	return zx::sprites::ComputeSpriteViewAngle(viewToActor, yaw, thing->spriteAngleLock, thing->spriteAngle, thing->spriteRotation);
+}
+
+// [Doruk-Aksoy] The view's angle to it the rotation is picked from, turned to 180 less it when an +ANGLEDROLL sprite is seen from behind (uzdoom@19291c5e5c).
+static angle_t RotationViewAngle(const ActorRecord *thing, const Subject &s)
+{
+	const angle_t toActor = R_PointToAngle(s.rotx, s.roty);
+	if (!(thing->renderflags2 & RF2_ANGLEDROLL)) return toActor;
+	const double yaw = zx::SpriteRollToDegrees(thing->angle) + thing->angledRollOffset;
+	const bool back = zx::sprites::ComputeAngledRollBackfaced(FIXED2DBL(s.rotx - viewx), FIXED2DBL(s.roty - viewy), FIXED2DBL(s.thingz - viewz),
+		yaw, zx::SpriteRollToDegrees(thing->roll));
+	return back ? ANGLE_180 - toActor : toActor;
 }
 
 // [rc4l] Derive an actor's sprite as GLSprite::Process and Draw do: the pieces drawn, 0 for none; on a worker thread (`lane`), -1 when its material is not made yet, which only the main thread may do.
-static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece *out, int max, bool lane = false)
+// [Doruk-Aksoy] With `shadow`, its sprite shadow as Process's isSpriteShadow draws it instead.
+static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece *out, int max, bool lane = false, bool shadow = false)
 {
 	const zx::viewsetup::SpriteViewProvider &view = zx::viewsetup::SpriteView();
 	const int spritenum = s.spritenum;
-	const fixed_t scaleX = s.scaleX, scaleY = s.scaleY, thingx = s.thingx, thingy = s.thingy, frac = s.frac;
+	const fixed_t scaleX = s.scaleX, scaleY = s.scaleY, thingx = s.thingx, thingy = s.thingy;
 	const int type = thing->renderflags & RF_SPRITETYPEMASK;
 	if (type != RF_FACESPRITE && type != RF_WALLSPRITE && type != RF_FLOORSPRITE) return 0;
 	const bool flat = type == RF_FLOORSPRITE;
 	// [Doruk-Aksoy] UZDoom sinks only a face sprite by its floor clip, wall and flat sprites being level geometry.
-	const float x = s.x, y = s.y, z = type == RF_FACESPRITE ? s.z : s.z + FIXED2FLOAT(thing->floorclip);
+	// [Doruk-Aksoy] uzdoom@15159a3c19: a shadow lies on the floor, unbobbed.
+	const float x = s.x, y = s.y, z = shadow ? FIXED2FLOAT(thing->floorz) : type == RF_FACESPRITE ? s.z : s.z + FIXED2FLOAT(thing->floorclip);
 
 	// [rc4l] The rotation the viewer sees, as GL picks it.
 	// [Doruk-Aksoy] uzdoom@d3ef3b585b: a flat sprite always takes its first rotation unless +SPRITEANGLE.
 	bool mirror = false;
-	const FTextureID patch = gl_GetActorSpriteFrame(spritenum, thing->frame, SpriteViewAngle(thing, R_PointToAngle(s.rotx, s.roty)), thing->renderflags, &mirror,
+	const FTextureID patch = gl_GetActorSpriteFrame(spritenum, thing->frame, SpriteViewAngle(thing, s.yaw, RotationViewAngle(thing, s)), thing->renderflags, &mirror,
 		flat && !thing->spriteAngleLock ? 0 : -1);
 	if (!patch.isValid()) return 0;
 	// [Doruk-Aksoy] Whether the tic stream may carry it, a face sprite of one band whose picture only the shader's turn and slide change within the tic; the tic derive draws nothing else.
 	const extsector_t::xfloorcopy &xfloors = thing->Sector->e->rcXFloor;
 	const bool offset = thing->spriteOffsetX != 0.f || thing->spriteOffsetY != 0.f;
-	bool eligible = (g_ticDerive || fua_dg_gpuview != 0) && type == RF_FACESPRITE && !(thing->renderflags & RF_ROLLSPRITE) && !offset && !thing->isPlayer &&
+	const bool perFrame = zx::decorateuzdoom::ComputeLooksPerFrame(thing->renderflags, thing->renderflags2);
+	bool eligible = !shadow && (g_ticDerive || fua_dg_gpuview != 0) && type == RF_FACESPRITE && !(thing->renderflags & RF_ROLLSPRITE) && !offset && !perFrame && !thing->isPlayer &&
 		!(thing->flags2 & MF2_FLOATBOB) && xfloors.ffloors.Size() == 0 && xfloors.lightlist.Size() == 0 && thing->Sector->heightsec == NULL &&
 		zx::hwshaders::ActorMaterialShader(thing->fua_material - 1) < 0 && zx::levelmesh::MirrorCaptureView() < 0 && zx::levelmesh::StackCaptureSlot() < 0;
 	if (g_ticDerive && !eligible)
 	{
-		NoteTicWhy(type != RF_FACESPRITE || (thing->renderflags & RF_ROLLSPRITE) || offset || thing->isPlayer || (thing->flags2 & MF2_FLOATBOB) ? kWhyShape :
+		NoteTicWhy(type != RF_FACESPRITE || (thing->renderflags & RF_ROLLSPRITE) || offset || perFrame || thing->isPlayer || (thing->flags2 & MF2_FLOATBOB) ? kWhyShape :
 			zx::hwshaders::ActorMaterialShader(thing->fua_material - 1) >= 0 ? kWhyShader : kWhySector);
 		return 0;
 	}
@@ -464,7 +575,17 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 
 	float ul, ur;
 	const SpriteRect frame = { fi.left, fi.top, fi.width, fi.height };
-	SpriteRect r = ComputeSpriteRect(frame, fi.ul, fi.ur, mirror, FIXED2FLOAT(scaleX), FIXED2FLOAT(scaleY), ul, ur);
+	// [Doruk-Aksoy] uzdoom@95b264bdb6: an +ISOMETRICSPRITES face sprite drawn taller against the view's Y-billboarding, its shadow too.
+	float isoScaleY = 1.f;
+	if (type == RF_FACESPRITE && (thing->renderflags2 & RF2_ISOMETRICSPRITES))
+	{
+		float yawCos, yawSin;
+		view.ViewVector(yawCos, yawSin);
+		const double pitch = (double)(int)viewpitch * (3.14159265358979323846 / 2147483648.0);
+		isoScaleY = ComputeIsometricScaleY(FIXED2FLOAT(thing->radius), fi.width, fi.height, yawCos, yawSin, (float)sin(pitch), (float)cos(pitch));
+	}
+	// [Doruk-Aksoy] uzdoom@15159a3c19: a shadow squashed to a sliver of its sprite's height.
+	SpriteRect r = ComputeSpriteRect(frame, fi.ul, fi.ur, mirror, FIXED2FLOAT(scaleX), FIXED2FLOAT(scaleY) * (shadow ? kSpriteShadowScaleY : 1.f) * isoScaleY, ul, ur);
 	// [Doruk-Aksoy] uzdoom@7ef6fa97, 5895f9b1, fa467073: a rolled or +SQUAREPIXELS sprite, unless +STRETCHPIXELS, with the map's pixel stretch undone.
 	float squareX, squareY;
 	if (ComputeSpriteSquarePixels((thing->renderflags & RF_ROLLSPRITE) != 0, (thing->renderflags2 & RF2_SQUAREPIXELS) != 0, (thing->renderflags2 & RF2_STRETCHPIXELS) != 0, glset.pixelstretch, squareX, squareY))
@@ -476,10 +597,12 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 	if (type == RF_FACESPRITE) view.ViewVector(dirX, dirY);
 	else
 	{
-		dirX = FIXED2FLOAT(finecosine[thing->angle >> ANGLETOFINESHIFT]);
-		dirY = FIXED2FLOAT(finesine[thing->angle >> ANGLETOFINESHIFT]);
+		dirX = FIXED2FLOAT(finecosine[s.yaw >> ANGLETOFINESHIFT]);
+		dirY = FIXED2FLOAT(finesine[s.yaw >> ANGLETOFINESHIFT]);
 	}
 	SpriteEdges e = ComputeSpriteEdges(x, y, z, r, type == RF_WALLSPRITE, dirX, dirY);
+	// [Doruk-Aksoy] uzdoom@95b264bdb6: an +ISOMETRICSPRITES face sprite is drawn nearer the viewer by its radius times the square root of two.
+	if (type == RF_FACESPRITE && (thing->renderflags2 & RF2_ISOMETRICSPRITES)) ComputeIsometricPullIn(FIXED2FLOAT(thing->radius), dirX, dirY, e);
 
 	// [Doruk-Aksoy] A steady actor's clip lift and floor glow hold all through the tic, which the tic derive bakes.
 	const auto &floorPlane = thing->Sector->rc.floorplane;
@@ -488,7 +611,7 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 		{ thing->PrevZ.Raw(), floorPlane.ZatPoint(thing->PrevX, thing->PrevY).Raw(), ceilingPlane.ZatPoint(thing->PrevX, thing->PrevY).Raw() },
 		{ thing->z.Raw(), floorPlane.ZatPoint(thing->x, thing->y).Raw(), ceilingPlane.ZatPoint(thing->x, thing->y).Raw() });
 	// [rc4l] GL scales the already scaled height once more here.
-	const float spriteheight = FIXED2FLOAT(scaleY) * r.height;
+	const float spriteheight = FIXED2FLOAT(scaleY) * r.height * isoScaleY;
 	const bool living = (thing->isPlayer || thing->flags3 & MF3_ISMONSTER || thing->inventory) &&
 		(thing->flags & MF_ICECORPSE || !(thing->flags & MF_CORPSE));
 	if (spriteheight > 0 && r_spriteclip > 0 && !(thing->flags2 & MF2_FLOATBOB) && type == RF_FACESPRITE &&
@@ -546,6 +669,7 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 
 	Look look;
 	if (!LookOf(thing, s, fi.disableFullbright, fi.transparent, look)) return 0;
+	if (shadow && !ShadowLookOf(thing, s, fi.transparent, look)) return 0;
 	const bool fullbright = look.fullbright;
 	const int lightlevel = look.light;
 	const FColormap cm = look.cm;
@@ -598,8 +722,16 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 
 	// [rc4l] Draw: the actor's dynamic light, and the corners an XY billboard or a roll turns.
 	float dyn[3];
-	DrawLight(thing, look, dyn);
-	const bool xyDraw = !(thing->renderflags & RF_FORCEYBILLBOARD) && (r_billboard_mode == 1 || thing->renderflags & RF_FORCEXYBILLBOARD);
+	// [Doruk-Aksoy] A shadow's black stencil takes no light, so its dynamic light goes unworked.
+	if (shadow) dyn[0] = dyn[1] = dyn[2] = 0.f;
+	else DrawLight(thing, look, dyn);
+	// [Doruk-Aksoy] uzdoom@19291c5e5c: an +ANGLEDROLL sprite is never XY-billboarded, its roll turning about its own axis and sorted by where its lean reaches unless +ROLLCENTER.
+	const bool angledRoll = (thing->renderflags2 & RF2_ANGLEDROLL) != 0;
+	const zx::sprites::AngledRoll angled = { zx::SpriteRollToDegrees(thing->angle) + thing->angledRollOffset, FIXED2FLOAT(viewx), FIXED2FLOAT(viewy), FIXED2FLOAT(viewz) };
+	float sortShift[2] = { 0.f, 0.f };
+	if (angledRoll && !(thing->renderflags & RF_ROLLCENTER))
+		ComputeAngledRollSortShift(e.z1, e.z2, angled.yawDeg, zx::SpriteRollToDegrees(thing->roll), sortShift[0], sortShift[1]);
+	const bool xyDraw = !angledRoll && !(thing->renderflags & RF_FORCEYBILLBOARD) && (r_billboard_mode == 1 || thing->renderflags & RF_FORCEXYBILLBOARD);
 	const bool roll = (thing->renderflags & RF_ROLLSPRITE) != 0;
 	// [Doruk-Aksoy] uzdoom@b3207871: a face sprite turned to the camera's bearing, a wall sprite never.
 	const bool face = type == RF_FACESPRITE && FacesCamera(thing);
@@ -611,7 +743,8 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 	if (offset)
 		ComputeSpriteOffsetShift(thing->spriteOffsetX, thing->spriteOffsetY, (thing->renderflags2 & RF2_FLIPSPRITEOFFSETX) != 0, (thing->renderflags2 & RF2_FLIPSPRITEOFFSETY) != 0,
 			viewYaw, viewPitch, xyDraw || face || type == RF_WALLSPRITE, glset.pixelstretch, shift);
-	const float rollDegrees = roll ? zx::ComputeSpriteRollDegrees(thing->PrevRoll, thing->roll, frac.Raw()) : 0.f;
+	// [Doruk-Aksoy] The roll it shows, blended only under +INTERPOLATEANGLES as UZDoom's.
+	const float rollDegrees = roll ? zx::SpriteRollToDegrees(s.roll) : 0.f;
 	const int rel = fullbright ? 0 : getExtraLight();
 	const zx::gamecopy::TintSubject tint = { thing->id, thing->playerBody, thing->tintActive, thing->tintTexture };
 
@@ -632,11 +765,11 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 		const float rollOrigin[3] = { x, y, z };
 		// [Doruk-Aksoy] uzdoom@66d20726c2: a flat sprite turns by its own yaw, pitch and roll and takes no sprite offset.
 		if (flat)
-			ComputeFlatSpriteCorners(x, y, z, r, zx::SpriteRollToDegrees(thing->angle), zx::SpriteRollToDegrees((uint32_t)thing->pitch.Raw()),
-				zx::ComputeSpriteRollDegrees(thing->PrevRoll, thing->roll, frac.Raw()), (thing->renderflags & RF_ROLLCENTER) != 0, c);
+			ComputeFlatSpriteCorners(x, y, z, r, zx::SpriteRollToDegrees(s.yaw), zx::SpriteRollToDegrees(s.pitch),
+				zx::SpriteRollToDegrees(s.roll), (thing->renderflags & RF_ROLLCENTER) != 0, c);
 		else
 			ComputeSpriteCorners(be, xyDraw && !gpuMove, roll, viewYaw, viewPitch, rollDegrees, (thing->renderflags & RF_ROLLCENTER) ? nullptr : rollOrigin, glset.pixelstretch,
-				face && !gpuMove ? camera : nullptr, c);
+				face && !gpuMove ? camera : nullptr, c, angledRoll ? &angled : nullptr);
 		for (int k = 0; k < 4 && offset && !flat; k++)
 			for (int a = 0; a < 3; a++) c[k][a] += shift[a];
 
@@ -652,7 +785,7 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 		mp.range.offset = 0;
 		mp.range.count = 0;
 		mp.material = material;
-		ActorMaterialOf(thing, mp);
+		if (!shadow) ActorMaterialOf(thing, mp);
 		mp.mirrorView = zx::levelmesh::MirrorCaptureView();
 		mp.stackSlot = zx::levelmesh::StackCaptureSlot();
 		mp.dynLightIndex = -1;
@@ -660,7 +793,7 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 		mp.lightColor = b.cm.LightColor.d;
 		mp.fadeColor = b.cm.FadeColor.d;
 		const SpriteDrawLook drawLook = SpriteDrawLookAt(so.style, so.trans, b.cm, b.light, x, y, false);
-		zx::levelmesh::CaptureSpriteShading(b.light, foglevel, rel, b.cm, drawLook, ThingColorOf(thing).d, mp);
+		zx::levelmesh::CaptureSpriteShading(b.light, foglevel, rel, b.cm, drawLook, shadow ? 0u : ThingColorOf(thing).d, mp);
 		mp.stencil = (so.style.flags & STYLEF_ColorIsFixed) != 0;
 		// [rc4l] Under a fog layer GL lets every texel with any alpha through, both passes.
 		mp.alphaTest = so.hw != kHwNoAlphaTest && !drawLook.fogLayer;
@@ -668,18 +801,20 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 		mp.colorBlend = look.colorBlend;
 		mp.fuzz = zx::hwrender::ComputeFuzzKind(r_fuzztype, so.overrideShader >= 0);
 		// [rc4l] GLSprite::Draw's damage tint, over this band's own texture span as GL takes each band's.
-		DamageTint_SpriteGradient(tint, so.style.blendOp, so.style.flags, b.vt, b.vb, mp.tint);
+		if (!shadow) DamageTint_SpriteGradient(tint, so.style.blendOp, so.style.flags, b.vt, b.vb, mp.tint);
 		if (!fullbright) { mp.dynR = dyn[0]; mp.dynG = dyn[1]; mp.dynB = dyn[2]; }
 		mp.cpuLight = true;
 		mp.normX = mp.normY = mp.normZ = 0.f;
 		mp.translation = thing->Translation;
-		mp.blendMode = ComputeSpriteBlendMode(so.style.blendOp, so.style.destAlpha, so.trans);
-		mp.sortX = x; mp.sortY = y; mp.sortZ = z;
+		mp.blendMode = ComputeSpriteBlendMode(so.style.blendOp, so.style.srcAlpha, so.style.destAlpha, so.trans);
+		// [Doruk-Aksoy] uzdoom@8d9d56c339: a shadow sorts at its actor's place pushed just beyond it, owning no record, so it lands behind the actor whichever stream draws that.
+		mp.sortX = x + sortShift[0]; mp.sortY = y + sortShift[1]; mp.sortZ = shadow ? s.z : z;
+		if (shadow) ComputeSpriteShadowSortPoint(FIXED2FLOAT(viewx), FIXED2FLOAT(viewy), FIXED2FLOAT(viewz), mp.sortX, mp.sortY, mp.sortZ);
 		mp.quad = true;
 		// [Doruk-Aksoy] uzdoom@a3ae05299b: a flat sprite takes the depth bias a decal does, off the floor it lies on.
 		mp.depthBias = flat;
 		mp.gpuEligible = eligible;
-		mp.sortWho = zx::gamecopy::IndexOf(thing);
+		mp.sortWho = shadow ? -1 : zx::gamecopy::IndexOf(thing);
 		if (gpuMove)
 		{
 			mp.gpuMove = true;
@@ -703,6 +838,22 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 		}
 	}
 	return drawn;
+}
+
+// [Doruk-Aksoy] The most pieces one actor draws, its sprite shadow's and its own.
+static const int kMaxActorPieces = kMaxPieces * 2;
+
+// [Doruk-Aksoy] uzdoom@15159a3c19: an actor's sprite shadow when it casts one this frame, then its sprite, as UZDoom's walk processes them; -1 as DeriveSprite's.
+static int DeriveActorSprite(const ActorRecord *thing, const Subject &s, SpritePiece *out, bool lane = false)
+{
+	int n = 0;
+	if (!g_ticDerive && ShadowThisFrame(thing))
+	{
+		n = DeriveSprite(thing, s, out, kMaxPieces, lane, true);
+		if (n < 0) return -1;
+	}
+	const int own = DeriveSprite(thing, s, out + n, kMaxPieces, lane);
+	return own < 0 ? -1 : n + own;
 }
 
 // [Doruk-Aksoy] What every particle of a frame draws with, made on the main thread since a texture or material is made on first use.
@@ -830,7 +981,8 @@ static bool DeriveParticle(particle_t *particle, const ParticleSector &room, con
 	return true;
 }
 
-void BuildSprite(const ActorRecord &record)
+// [Doruk-Aksoy] With `shadowOnly`, only its sprite shadow, for an actor the tic stream draws.
+static void BuildActor(const ActorRecord &record, bool shadowOnly)
 {
 	const ActorRecord *thing = &record;
 	Subject s;
@@ -838,15 +990,17 @@ void BuildSprite(const ActorRecord &record)
 	if (s.model != NULL)
 	{
 		Look l;
-		if (LookOf(thing, s, false, false, l)) DeriveModel(thing, s, l);
+		if (!shadowOnly && LookOf(thing, s, false, false, l)) DeriveModel(thing, s, l);
 		return;
 	}
 	// [rc4l] Kept between actors: constructing sixteen records an actor cost more than deriving it.
-	static SpritePiece pieces[kMaxPieces];
-	const int n = DeriveSprite(thing, s, pieces, kMaxPieces);
+	static SpritePiece pieces[kMaxActorPieces];
+	const int n = shadowOnly ? DeriveSprite(thing, s, pieces, kMaxPieces, false, true) : DeriveActorSprite(thing, s, pieces);
 	if (!zx::levelmesh::DynamicCaptureActive()) return;
 	for (int i = 0; i < n; i++) zx::levelmesh::DynAppend(pieces[i].quad, 4, pieces[i].piece);
 }
+
+void BuildSprite(const ActorRecord &record) { BuildActor(record, false); }
 
 // [rc4l] An actor a lane derived: its pieces in the lane's list, or that the main thread derives it.
 // [Doruk-Aksoy] `model` is its derived model among the chunk's, or -1.
@@ -919,7 +1073,8 @@ static std::vector<zx::jobs::Padded<SpriteChunk>> g_spriteChunks;
 // [rc4l] Actors a lane derives at a time: enough that a chunk outweighs taking it, few enough to spread a frame's actors.
 static const int kSpriteChunk = 32;
 
-static void DeriveChunk(const ActorRecord *const *things, int count, int chunk)
+// [Doruk-Aksoy] With `shadowsOnly`, only the actors' sprite shadows, for actors the tic stream draws.
+static void DeriveChunk(const ActorRecord *const *things, int count, int chunk, bool shadowsOnly)
 {
 	SpriteChunk &c = g_spriteChunks[chunk].value;
 	c.used = 0;
@@ -938,12 +1093,12 @@ static void DeriveChunk(const ActorRecord *const *things, int count, int chunk)
 		if (SubjectOf(things[i], s))
 		{
 			if (things[i]->isPlayer) ls.onGameThread = true;   // [rc4l] a player's damage tint keeps per-actor state
-			else if (s.model != NULL) ls.onGameThread = !DeriveLaneModel(things[i], s, c, ls);
+			else if (s.model != NULL) { if (!shadowsOnly) ls.onGameThread = !DeriveLaneModel(things[i], s, c, ls); }
 			else
 			{
 				// [Doruk-Aksoy] DeriveSprite writes every piece it draws afresh, so last frame's records are reused as they stand.
-				if ((int)c.pieces.size() < c.used + kMaxPieces) c.pieces.resize(c.used + kMaxPieces);
-				const int n = DeriveSprite(things[i], s, &c.pieces[c.used], kMaxPieces, true);
+				if ((int)c.pieces.size() < c.used + kMaxActorPieces) c.pieces.resize(c.used + kMaxActorPieces);
+				const int n = shadowsOnly ? DeriveSprite(things[i], s, &c.pieces[c.used], kMaxPieces, true, true) : DeriveActorSprite(things[i], s, &c.pieces[c.used], true);
 				ls.onGameThread = n < 0;
 				ls.count = n < 0 ? 0 : n;
 				c.used += ls.count;
@@ -1064,7 +1219,8 @@ static void PlaceItems(std::vector<PlaceItem> &items)
 	zx::jobs::Pool().ParallelChunks((int)n, kPlaceChunk, place);
 }
 
-void BuildSprites(const ActorRecord *const *things, int count)
+// [Doruk-Aksoy] BuildSprites, or with `shadowsOnly` only the sprite shadows of actors the tic stream draws.
+static void DeriveActors(const ActorRecord *const *things, int count, bool shadowsOnly)
 {
 	ZX_ZONE("scene/sprites");   // [rc4l] the actors in view derived as sprites
 	if (count <= 0) return;
@@ -1074,8 +1230,9 @@ void BuildSprites(const ActorRecord *const *things, int count)
 	{
 		const ActorRecord *const *things;
 		int count;
-		void operator()(int chunk, int) const { DeriveChunk(things, count, chunk); }
-	} derive = { things, count };
+		bool shadowsOnly;
+		void operator()(int chunk, int) const { DeriveChunk(things, count, chunk, shadowsOnly); }
+	} derive = { things, count, shadowsOnly };
 	zx::jobs::Pool().ParallelFor(chunks, derive);
 	const bool capture = zx::levelmesh::DynamicCaptureActive();
 	// [Doruk-Aksoy] The lanes' quads and models gathered in order, each run put on the stream before an actor the main thread derives, so the stream keeps the sweep's order.
@@ -1091,7 +1248,7 @@ void BuildSprites(const ActorRecord *const *things, int count)
 			{
 				PlaceItems(run);
 				run.clear();
-				BuildSprite(*things[c * kSpriteChunk + (int)k]);
+				BuildActor(*things[c * kSpriteChunk + (int)k], shadowsOnly);
 			}
 			else if (!capture) continue;
 			else if (ls.model >= 0) run.push_back(PlaceItem{ NULL, chunk.models.get(), ls.model, 0, 0, -1, 0, 0, 0 });
@@ -1100,6 +1257,8 @@ void BuildSprites(const ActorRecord *const *things, int count)
 	}
 	PlaceItems(run);
 }
+
+void BuildSprites(const ActorRecord *const *things, int count) { DeriveActors(things, count, false); }
 
 // [Doruk-Aksoy] One chunk of the tic derive, each actor's piece in the chunk's list, -1 for none, or -2 when only the main thread may derive it.
 struct TicChunk
@@ -1225,7 +1384,7 @@ static bool TicPieceHolds(const ActorRecord *thing, const MeshPiece &p)
 	const fixed_t ry = thing->PrevY + FixedMul(r_ActorFrac, thing->y - thing->PrevY);
 	if (ViewRejects(thing, thing->shownSprite, rx, ry)) return false;
 	bool mirror = false;
-	const FTextureID patch = gl_GetActorSpriteFrame(thing->shownSprite, thing->frame, SpriteViewAngle(thing, R_PointToAngle(rx, ry)), thing->renderflags, &mirror);
+	const FTextureID patch = gl_GetActorSpriteFrame(thing->shownSprite, thing->frame, SpriteViewAngle(thing, thing->angle, R_PointToAngle(rx, ry)), thing->renderflags, &mirror);
 	return patch.GetIndex() * 2 + (mirror ? 1 : 0) == p.gpuPatch;
 }
 
@@ -1244,12 +1403,14 @@ void SplitFrameSprites(const ActorRecord *const *things, int count)
 	// [Doruk-Aksoy] Checked across the pool: each actor holds at most one tic piece, so lanes clear different flags, and each chunk lists its frame actors to be joined in order.
 	zx::jobs::JobPool &pool = zx::jobs::Pool();
 	const int chunk = zx::jobs::ComputeChunkFor(count, 256, pool.Workers());
-	static std::vector<zx::jobs::Part<const ActorRecord *>> parts;
+	static std::vector<zx::jobs::Part<const ActorRecord *>> parts, shadowParts;
 	zx::jobs::ComputeEmptyParts(parts, zx::jobs::ComputeChunkCount(count, chunk));
+	zx::jobs::ComputeEmptyParts(shadowParts, zx::jobs::ComputeChunkCount(count, chunk));
 	std::atomic<int> shownAll(0);
 	auto check = [&](int lo, int hi, int)
 	{
 		std::vector<const ActorRecord *> &into = parts[lo / chunk].items;
+		std::vector<const ActorRecord *> &shadows = shadowParts[lo / chunk].items;
 		int shownHere = 0;
 		for (int i = lo; i < hi; i++)
 		{
@@ -1257,7 +1418,13 @@ void SplitFrameSprites(const ActorRecord *const *things, int count)
 			const int at = zx::gamecopy::IndexOf(thing);
 			const int t = at >= 0 && at < (int)g_ticPieceOf.size() ? g_ticPieceOf[at] : -1;
 			if (t == -2) continue;   // [Doruk-Aksoy] drawn by no view this tic
-			if (t >= 0 && t < hiddenCount && t < ticCount && TicPieceHolds(thing, tic[t])) { hidden[t] = 0; shownHere++; }
+			if (t >= 0 && t < hiddenCount && t < ticCount && TicPieceHolds(thing, tic[t]))
+			{
+				hidden[t] = 0;
+				shownHere++;
+				// [Doruk-Aksoy] Its sprite shadow is the frame's to draw, the shadow lying on the floor where the shader slides the actor.
+				if (ShadowThisFrame(thing)) shadows.push_back(thing);
+			}
 			else into.push_back(thing);
 		}
 		shownAll.fetch_add(shownHere, std::memory_order_relaxed);
@@ -1271,6 +1438,11 @@ void SplitFrameSprites(const ActorRecord *const *things, int count)
 	ZX_COUNT("ticstream/tic_shown", "sprites", shown);
 	ZX_COUNT("ticstream/frame_derived", "actors", (double)frame.size());
 	if (!frame.empty()) BuildSprites(&frame[0], (int)frame.size());
+	static std::vector<const ActorRecord *> shadowed;
+	static std::vector<int> shadowStarts;
+	zx::jobs::ComputeJoinParts(shadowParts, shadowed, shadowStarts);
+	ZX_COUNT("ticstream/frame_shadows", "actors", (double)shadowed.size());
+	if (!shadowed.empty()) DeriveActors(&shadowed[0], (int)shadowed.size(), true);
 }
 
 // [Doruk-Aksoy] A particle the walk reached, waiting for BuildQueuedParticles, with what it reads of its sector taken while that sector lived.

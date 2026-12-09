@@ -37,9 +37,9 @@ def table_rows(text):
     return rows
 
 
-def count_params(arglist):
-    """How many parameters a declaration's argument list names, a comma inside quotes or brackets not counting."""
-    depth, quoted, count, seen = 0, False, 0, False
+def split_params(arglist):
+    """The parameters of a declaration's argument list, split at commas outside quotes and brackets."""
+    depth, quoted, parts, cur = 0, False, [], ""
     for ch in arglist:
         if ch == '"':
             quoted = not quoted
@@ -48,25 +48,47 @@ def count_params(arglist):
         elif not quoted and ch in ")]":
             depth -= 1
         elif not quoted and depth == 0 and ch == ",":
-            count += 1
+            parts.append(cur)
+            cur = ""
             continue
-        if not ch.isspace():
-            seen = True
-    return count + 1 if seen else 0
+        cur += ch
+    if cur.strip() or parts:
+        parts.append(cur)
+    return parts
+
+
+def count_params(arglist):
+    """How many parameters a declaration's argument list names, a comma inside quotes or brackets not counting."""
+    return len(split_params(arglist))
+
+
+def _native_declarations(texts):
+    """(lowercased name, argument list) of every `action native` declaration in texts."""
+    for text in texts:
+        text = re.sub(r"//[^\n]*", "", text)
+        for name, args in re.findall(r"\baction\s+native\s+(\w+)\s*\(([^;]*)\)\s*;", text):
+            yield name.lower(), args
 
 
 def declarations(texts):
     """function name -> set of parameter counts over every `action native` declaration in texts."""
     out = {}
-    for text in texts:
-        text = re.sub(r"//[^\n]*", "", text)
-        for name, args in re.findall(r"\baction\s+native\s+(\w+)\s*\(([^;]*)\)\s*;", text):
-            out.setdefault(name.lower(), set()).add(count_params(args))
+    for name, args in _native_declarations(texts):
+        out.setdefault(name, set()).add(count_params(args))
     return out
 
 
-def problems(rows, decls):
-    """One line per row whose count or mapped parameter disagrees with its function's declaration."""
+def required_parameters(texts):
+    """function name -> the parameters without a default, over every `action native` declaration in texts."""
+    out = {}
+    for name, args in _native_declarations(texts):
+        out.setdefault(name, [])
+        out[name] += [p.strip() for p in split_params(args) if "=" not in p]
+    return out
+
+
+def problems(rows, decls, required=None):
+    """One line per row whose count or mapped parameter disagrees with its function's declaration, or whose function DEHACKED refuses."""
     out = []
     for name, function, numparams, params in rows:
         for p in params:
@@ -79,6 +101,9 @@ def problems(rows, decls):
             out.append("%s: no `action native %s` declaration found" % (name, function))
         elif numparams not in counts:
             out.append("%s: count %d, but %s declares %s" % (name, numparams, function, " or ".join(str(c) for c in sorted(counts))))
+        # [Doruk-Aksoy] DEHACKED refuses a function with a required parameter ("Incompatible code pointer") and clones every default.
+        for p in (required or {}).get(function.lower(), []):
+            out.append("%s: %s has no default for `%s`, so DEHACKED refuses it; give it one" % (name, function, p))
     return out
 
 
@@ -101,9 +126,10 @@ def main(argv):
     if not rows:
         print("mbf21-params: no MBF21CodePointers rows found in d_dehacked.cpp", file=sys.stderr)
         return 1
-    bad = problems(rows, declarations(read_actors(ACTORS)))
+    texts = read_actors(ACTORS)
+    bad = problems(rows, declarations(texts), required_parameters(texts))
     if bad:
-        print("mbf21-params: these MBF21 codepointers disagree with their DECORATE functions; set the row's count (the 4th number) to the declaration's:", file=sys.stderr)
+        print("mbf21-params: these MBF21 codepointers disagree with their DECORATE functions; set the row's count (the 4th number) to the declaration's, and give every parameter a default:", file=sys.stderr)
         for line in bad:
             print("  " + line, file=sys.stderr)
         return 1

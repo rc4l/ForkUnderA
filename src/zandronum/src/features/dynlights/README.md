@@ -46,7 +46,11 @@ The dynamic light actors as game data, which the renderer lights by, moved from 
   whose carrier went earlier in the tic no longer draws its flicker first.
 - `computation/shouldlight_compute`: UZDoom's `ShouldLightActor`, which of a light's GLDEFS flags (`dontlightself`,
   `dontlightothers`, `dontlightactors`) let it light a given actor or particle; `features/levelmesh/pointlight` asks it
-  for sprites, models and particles, never for decals, which UZDoom lights as their wall.
+  for sprites, models and particles. A decal is lit as UZDoom lights its wall (`ComputeShouldLightDecal`), so a
+  `dontlightmap` light leaves it unlit.
+- A light class's flags from DECORATE (`+DYNAMICLIGHT.SUBTRACTIVE` and the rest, uzdoom@31fa78d7c9's names, in
+  `thingdef_data.cpp`'s `DynamicLightFlagDefs`): `SUBTRACTIVE`, `ADDITIVE` and `DONTLIGHTSELF` on the `flags4` bits
+  GLDEFS sets, the others in `lightflags` (scenario `lightflags`, against UZDoom).
 - `computation/sectorlight_compute`: a sector light's radius, UZDoom's: the sector's light level times `args[3]` / 8
   (0 meaning 1), capped at 255. A GLDEFS `sectorlight`'s `scale` reaches `args[3]` through `ApplyProperties`, where
   before only a map-placed light's did, so GLDEFS sector lights ignored their scale as Zandronum 3.3's do.

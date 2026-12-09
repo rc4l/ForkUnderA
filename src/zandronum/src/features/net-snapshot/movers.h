@@ -244,6 +244,7 @@ struct SnapScrollPushClientStats
 	unsigned int	replacedScrollers;	// destroyed for a full update's re-send
 	unsigned int	replacedPushers;
 	unsigned int	replacedWaggles;
+	unsigned int	replacedLights;		// [Kaori-Chani] sector light thinkers, likewise
 	// The join's own command: what it carried and how each record was matched.
 	unsigned int	stateChunks;		// commands received
 	unsigned int	stateScrollers;		// scroller records applied by ordinal

@@ -14,17 +14,20 @@ import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 // [Doruk-Aksoy] Taller than wide, so new checks add rows and every older one keeps its spot and neighbours.
-export const ROOM_SIZE = 2048, ROOM_HEIGHT = 3584, SPACING = 192, FIRST_NUM = 31000;
+export const ROOM_SIZE = 2048, ROOM_HEIGHT = 5120, SPACING = 192, FIRST_NUM = 31000;
 // [Doruk-Aksoy] ACS's SetUserVariable and GetUserVariable function numbers (p_acs.cpp EACSFunctions).
 const ACSF_SET_USER_VAR = 24, ACSF_GET_USER_VAR = 25;
 export const STRINGS = ["user_f", "user_i", "user_h"];
 // [Doruk-Aksoy] The string CVar the cvarstring check reads, with the user variable's name it holds.
 export const CVARINFO_NAME = "zx_varname";
-export const CVARINFO_NOSAVE = "zx_nosavevar", CVARINFO_CHEAT = "zx_cheatvar", CVARINFO_MIXED = "zx_mixedvar", CVARINFO_FLAG = "zx_flagvar";
+export const CVARINFO_NOSAVE = "zx_nosavevar", CVARINFO_CHEAT = "zx_cheatvar", CVARINFO_MIXED = "zx_mixedvar", CVARINFO_FLAG = "zx_flagvar", CVARINFO_COLOUR = "zx_colourvar";
 export const CVARINFO = `server string ${CVARINFO_NAME} = "user_n";\nserver string ${CVARINFO_MIXED} = "MixedVal";\nserver string ${CVARINFO_FLAG} = "NOGRAVITY";\n`
-  + `nosave int ${CVARINFO_NOSAVE} = 4;\nserver cheat int ${CVARINFO_CHEAT} = 3;\n`;
+  + `nosave int ${CVARINFO_NOSAVE} = 4;\nserver cheat int ${CVARINFO_CHEAT} = 3;\nserver string ${CVARINFO_COLOUR} = "ff 00 00";\n`;
 // [Doruk-Aksoy] A skill with UZDoom's HealthFactor and ArmorFactor, each read after its '=' (uzdoom@f7cdb28eac), and a list menu of UZDoom's Size and coloured StaticText.
 export const MAPINFO = 'skill zxfactors\n{\n\tName = "ZX factors"\n\tHealthFactor = 0.5\n\tArmorFactor = 0.5\n}\n';
+// [Doruk-Aksoy] The GLDEFS light the attachlight check attaches by name.
+export const ATTACH_DEF = "ZXATTACHDEF";
+export const GLDEFS = `pointlight ${ATTACH_DEF}\n{\n\tcolor 0 1 0\n\tsize 40\n}\n`;
 export const MENUDEF = 'ListMenu "ZxSizedMenu"\n{\n\tSize 640, 400\n\tStaticText 320, 40, "ZX sized", Gold\n\tPosition 260, 120\n\tTextItem "Back", "b", "MainMenu"\n}\n';
 
 // [Doruk-Aksoy] An actor written a line each: its properties, then its Spawn states, a label being a line ending in a colon.
@@ -78,7 +81,9 @@ const flagsState = (want) => Object.entries(want).flatMap(([f, on]) => {
 // [Doruk-Aksoy] UZDoom's gameplay flags now at its bits (features/decorate-uzdoom).
 export const NEW_FLAGS = ["GETOWNER", "LAXTELEFRAGDMG", "ICESHATTER", "SMASHABLE", "NOSHIELDREFLECT", "FORCEZERORADIUSDMG", "NOINFIGHTSPECIES", "FORCEINFIGHTING",
   "FRIGHTENING", "DONTFACETALKER", "HITOWNER", "RETARGETAFTERSLAM", "STOPRAILS", "MINVISIBLE", "MVISBLOCKED", "DONTFOLLOWPLAYERS", "SEEFRIENDLYMONSTERS", "ONLYSLAMSOLID",
-  "NOAUTOOFFSKULLFLY", "DONTBOUNCEONSHOOTABLES", "BOUNCEONUNRIPPABLES", "DONTBOUNCEONSKY", "KEEPBOUNCEANGLE", "BOUNCEMODIFIESPITCH"];
+  "NOAUTOOFFSKULLFLY", "DONTBOUNCEONSHOOTABLES", "BOUNCEONUNRIPPABLES", "DONTBOUNCEONSKY", "KEEPBOUNCEANGLE", "BOUNCEMODIFIESPITCH",
+  "NOFRICTION", "NOFRICTIONBOUNCE", "FALLDAMAGE", "CROSSLINECHECK", "ISPUFF",
+  "SHADOWAIM", "DOSHADOWBLOCK", "SHADOWBLOCK", "SHADOWAIMVERT"];
 const solidBox = (name, extra = []) => actorDef(name, ["+SOLID", "+NOGRAVITY", "Radius 16", "Height 56", ...extra]);
 // [Doruk-Aksoy] n tics of A_Chase with no attack states and the given CHF_ flags.
 const chaseTics = (n, flags) => Array(n).fill(`TNT1 A 1 A_Chase("None", "None", ${flags})`);
@@ -107,6 +112,13 @@ const bfgSpray = (spray, flags = null) => `TNT1 A 0 A_BFGSpray("${spray}", 40, 1
 // [Doruk-Aksoy] A target as tall as a player, which a level rail from a check hits.
 const tallTarget = (name) => actorDef(name, [...TARGET_PROPS.filter((p) => !p.startsWith("Height")), "Height 56"]);
 const hurt = (ptr, to) => [`TNT1 A 0 A_JumpIfHealthLower(1000, "${to}", ${ptr})`];
+// [Doruk-Aksoy] The shadow aim checks' marks, blockers and target, defined once with shadowaim, and four A_FaceTarget calls each followed by `after`.
+const SHADOW_DEFS = dummy("ZxShadowMark", ["+SHADOW"]) + dummy("ZxPlainMark") + actorDef("ZxShadowWall", ["+NOGRAVITY", "+SHADOWBLOCK", "Radius 8", "Height 56"])
+  + actorDef("ZxShadowWallFree", ["+NOGRAVITY", "+SHADOWBLOCK", "ShadowPenaltyFactor 0", "Radius 8", "Height 56"]) + bfgTarget("ZxShadowTarget", ["+SHADOW", "+NOBLOOD"]);
+const shadowFaces = (args, after) => [0, 1, 2, 3].flatMap(() => [`TNT1 A 0 A_FaceTarget(${args})`, after()]);
+// [Doruk-Aksoy] A face's angle off its target, and its pitch off level, where ours reads pitch from 0 to 360 and UZDoom from -90 to 90.
+const SHADOW_OFF_ANGLE = "abs(GetAngle(GAF_RELATIVE)) > 0.01", SHADOW_OFF_PITCH = "pitch < -0.01 || (pitch > 0.01 && pitch < 359.99)";
+const SHADOW_BULLET = 'TNT1 A 0 A_CustomBulletAttack(0, 0, 1, 10, "BulletPuff", 0, CBAF_AIMFACING|CBAF_NORANDOM)';
 // [Doruk-Aksoy] Goes to Failed unless an expression holds.
 const need = (expr) => `TNT1 A 0 A_JumpIf(!(${expr}), "Failed")`;
 // [Doruk-Aksoy] A still missile that passes when it starts at `want`, and how a check fires it straight ahead from 40 up.
@@ -192,6 +204,13 @@ export const CHECKS = [
   renderFlagCheck("squarepixels", "UZDoom's square pixel flags", ["SQUAREPIXELS", "STRETCHPIXELS"], "STRETCHPIXELS"),
   renderFlagCheck("facecamera", "UZDoom's face-camera billboard flags", ["BILLBOARDFACECAMERA", "BILLBOARDNOFACECAMERA"], "BILLBOARDNOFACECAMERA"),
   renderFlagCheck("zdoomtrans", "UZDoom's ZDOOMTRANS", ["ZDOOMTRANS"], "ZDOOMTRANS"),
+  renderFlagCheck("interpflags", "UZDoom's interpolation flags", ["INTERPOLATEANGLES", "DONTINTERPOLATE", "INTERPOLATESCALE", "INTERPOLATEALPHA"], "INTERPOLATESCALE"),
+  renderFlagCheck("maskrotation", "UZDoom's masked rotation flags", ["MASKROTATION", "ABSMASKANGLE", "ABSMASKPITCH"], "ABSMASKPITCH"),
+  renderFlagCheck("angledroll", "UZDoom's ANGLEDROLL", ["ROLLSPRITE", "ANGLEDROLL"], "ANGLEDROLL"),
+  renderFlagCheck("addlightlevel", "UZDoom's ADDLIGHTLEVEL", ["ADDLIGHTLEVEL"], "ADDLIGHTLEVEL"),
+  renderFlagCheck("spriteshadowflags", "UZDoom's sprite shadow flags", ["CASTSPRITESHADOW", "NOSPRITESHADOW"], "NOSPRITESHADOW"),
+  { id: "spritelookprops", what: "VisibleAngles, VisiblePitch, LightLevel and AngledRollOffset load, and LeanRoll sets its three flags",
+    props: ["VisibleAngles -45, 45", "VisiblePitch -30, 30", "LightLevel 255", "AngledRollOffset 90", "LeanRoll"], states: allFlagsSet(["ROLLSPRITE", "STRETCHPIXELS", "ANGLEDROLL"]) },
   { id: "laxtelefrag", what: "+LAXTELEFRAGDMG lets DamageFactor cut telefrag damage", props: ["Health 1500000", "+SHOOTABLE", "PainChance 0", "DamageFactor 0.5", "+LAXTELEFRAGDMG"],
     states: ['TNT1 A 0 A_DamageSelf(1000000, "None", 0, "None", "None", AAPTR_DEFAULT, AAPTR_DEFAULT)', jumpIf("health == 1000000")] },
   { id: "forcezero", what: "+FORCEZERORADIUSDMG passes a zero-damage blast on (here as a forced pain)", verdictBy: "ZxZeroTarget", props: ["+FORCEZERORADIUSDMG", "+FORCEPAIN"],
@@ -220,6 +239,29 @@ export const CHECKS = [
   { id: "smashable", what: "+SMASHABLE dies landing", verdictBy: "ZxSmash",
     defs: actorDef("ZxSmash", ["Health 10", "+SHOOTABLE", "+SMASHABLE", "Radius 8", "Height 8"], ["TNT1 A -1", "Stop", "Death:", ...verdictFrom("pass", "smashable")]),
     states: [spawn("ZxSmash", 0, 0, 64), "TNT1 A -1", "Stop"] },
+  // [Doruk-Aksoy] A slide of 2 a tic: friction leaves a plain actor about 0.5 after 14 tics, +NOFRICTION all of it.
+  { id: "nofriction", what: "+NOFRICTION keeps a slide's speed on the floor", verdictBy: "ZxNoFriction",
+    defs: actorDef("ZxNoFriction", ["Radius 8", "Height 16", "+NOFRICTION"],
+      ["TNT1 A 14", 'TNT1 A 0 A_JumpIf(abs(velx) > 1.99, "Right")', ...verdictFrom("fail", "nofriction"), "Right:", ...verdictFrom("pass", "nofriction")]),
+    states: ['TNT1 A 0 A_SpawnItemEx("ZxNoFriction", 24, 0, 0, 2, 0, 0, 0, SXF_NOCHECKPOSITION)', "TNT1 A -1", "Stop"] },
+  { id: "friction", what: "and a plain actor's slide slows", verdictBy: "ZxFriction",
+    defs: actorDef("ZxFriction", ["Radius 8", "Height 16"],
+      ["TNT1 A 14", 'TNT1 A 0 A_JumpIf(abs(velx) < 1, "Right")', ...verdictFrom("fail", "friction"), "Right:", ...verdictFrom("pass", "friction")]),
+    states: ['TNT1 A 0 A_SpawnItemEx("ZxFriction", 24, 0, 0, 2, 0, 0, 0, SXF_NOCHECKPOSITION)', "TNT1 A -1", "Stop"] },
+  // [Doruk-Aksoy] Thrown down at 30 a tic from 128, past the 23 that hurts, which kills a monster outright on a map without propermonsterfallingdamage.
+  { id: "falldamage", what: "+FALLDAMAGE kills a monster's hard landing where the map gives monsters none", verdictBy: "ZxFaller",
+    defs: actorDef("ZxFaller", ["Monster", "-COUNTKILL", "Health 1000", "+FALLDAMAGE", "Radius 8", "Height 16"], ["TNT1 A -1", "Stop", "Death:", ...verdictFrom("pass", "falldamage")]),
+    states: ['TNT1 A 0 A_SpawnItemEx("ZxFaller", 0, 0, 128, 0, 0, -30, 0, SXF_NOCHECKPOSITION)', "TNT1 A -1", "Stop"] },
+  { id: "nofalldamage", what: "and a plain monster lands unhurt", defs: actorDef("ZxPlainFaller", ["Monster", "-COUNTKILL", "Health 1000", "Radius 8", "Height 16"], ["TNT1 A -1", "Stop", "Death:", "TNT1 A -1", "Stop"]),
+    states: [`TNT1 A 0 A_SpawnItemEx("ZxPlainFaller", 0, 0, 128, 0, 0, -30, 0, ${asTracer})`, "TNT1 A 20", ...hurt("AAPTR_TRACER", "Failed"), "Goto Passed"] },
+  { id: "ispuff", what: "a hitscan's puff carries +ISPUFF", verdictBy: "ZxIsPuff",
+    defs: actorDef("ZxIsPuff", ["+ALWAYSPUFF", "+NOGRAVITY"],
+      ["TNT1 A 1", 'TNT1 A 0 A_CheckFlag("ISPUFF", "Right")', ...verdictFrom("fail", "ispuff"), "Right:", ...verdictFrom("pass", "ispuff")]),
+    states: ['TNT1 A 0 A_CustomBulletAttack(0, 0, 1, 0, "ZxIsPuff", 32, CBAF_AIMFACING|CBAF_NORANDOM)', "TNT1 A -1", "Stop"] },
+  // [Doruk-Aksoy] A spectral puff against a spectral target of no side was skipped as a spectral inflictor before uzdoom@d61ec172.
+  { id: "spectralpuff", what: "a +SPECTRAL puff hurts a +SPECTRAL target", defs: actorDef("ZxSpectralPuff", ["+PUFFONACTORS", "+SPECTRAL", "+NOGRAVITY"]) + bfgTarget("ZxSpectralTarget", ["+SPECTRAL"]),
+    states: [spawn("ZxSpectralTarget", 48, 0, 0, asTracer), "TNT1 A 1", 'TNT1 A 0 A_CustomBulletAttack(0, 0, 1, 5, "ZxSpectralPuff", 128, CBAF_AIMFACING|CBAF_NORANDOM)',
+      "TNT1 A 2", ...hurt("AAPTR_TRACER", "Passed")] },
   { id: "noautooffskullfly", what: "+NOAUTOOFFSKULLFLY keeps a charge on at rest", props: ["+SKULLFLY", "+NOAUTOOFFSKULLFLY"],
     states: ["TNT1 A 3", 'TNT1 A 0 A_CheckFlag("SKULLFLY", "Passed")'] },
   // [Doruk-Aksoy] A user variable tells the second pass through Spawn, where a slam that goes idle lands, from the first; the charge starts with its velocity, since one at rest turns itself off.
@@ -451,6 +493,31 @@ export const CHECKS = [
     states: [spawn("ZxBulletTarget", 64, 0, 0, asTarget), "TNT1 A 1",
       'TNT1 A 0 A_CustomBulletAttack(0, 0, 1, 0, "ZxBulletPuff", 0, CBAF_NORANDOM|CBAF_NOPITCH|CBAF_NORANDOMPUFFZ|CBAF_PUFFTRACER, AAPTR_TARGET, "ZxBulletMissile", 32, 16)',
       "TNT1 A -1", "Stop"] },
+  // [Doruk-Aksoy] uzdoom@5b98eade's shadow aim: four faces each, as one random step in 256 is zero.
+  { id: "shadowaim", what: "+SHADOWAIM spoils a SEEINVISIBLE looker's aim at a shadowed target", props: ["+SHADOWAIM", "+SEEINVISIBLE"], defs: SHADOW_DEFS,
+    states: [pointAt("ZxShadowMark", 64, 0, 0), ...shadowFaces("0, 180", () => jumpIf(SHADOW_OFF_ANGLE))] },
+  { id: "shadowaimfactor", what: "ShadowAimFactor 0 aims exactly at a shadowed target", props: ["ShadowAimFactor 0"],
+    states: [pointAt("ZxShadowMark", 64, 0, 0), ...shadowFaces("0, 180", () => need(`!(${SHADOW_OFF_ANGLE})`)), "Goto Passed"] },
+  { id: "shadowblock", what: "+DOSHADOWBLOCK's aim through a +SHADOWBLOCK actor is spoilt", props: ["+DOSHADOWBLOCK"],
+    states: [spawn("ZxShadowWall", 32, 0, 0), pointAt("ZxPlainMark", 96, 0, 0), ...shadowFaces("0, 180", () => jumpIf(SHADOW_OFF_ANGLE))] },
+  // [Doruk-Aksoy] The blocker's penalty replaces the shadowed target's, so a zero one in front of it makes the aim exact where the target alone spoils it.
+  { id: "shadowpenalty", what: "a SHADOWBLOCK actor's ShadowPenaltyFactor 0 in front of a shadowed target leaves the aim exact",
+    states: [spawn("ZxShadowWallFree", 32, 0, 0), pointAt("ZxShadowMark", 96, 0, 0), ...shadowFaces("0, 180", () => need(`!(${SHADOW_OFF_ANGLE})`)), "Goto Passed"] },
+  { id: "shadowaimvert", what: "+SHADOWAIMVERT spoils A_FaceTarget's pitch at a shadowed target", props: ["+SHADOWAIMVERT"],
+    states: [pointAt("ZxShadowMark", 64, 0, 0), ...shadowFaces("0, 0", () => jumpIf(SHADOW_OFF_PITCH))] },
+  // [Doruk-Aksoy] Aimed, the missile climbs at 8.3 to a mark 96 above it; a shadowed pitch of at most 22.4 degrees climbs at 3.8.
+  { id: "shadowmissilevert", what: "+SHADOWAIMVERT gives a missile at a shadowed target a random pitch", props: ["+SHADOWAIMVERT"], verdictBy: "ZxShadowShot",
+    defs: actorDef("ZxShadowShot", ["Projectile", "Speed 10", "Radius 2", "Height 2", "Damage 0"],
+      ["TNT1 A 1", 'TNT1 A 0 A_JumpIf(abs(velz) < 5, "Low")', ...verdictFrom("fail", "shadowmissilevert"), "Low:", ...verdictFrom("pass", "shadowmissilevert")]),
+    states: [pointAt("ZxShadowMark", 64, 0, 128), 'TNT1 A 0 A_CustomMissile("ZxShadowShot", 32)', "TNT1 A -1", "Stop"] },
+  // [Doruk-Aksoy] The mark is 30 degrees up, which the aim reaches and a quarter of a shadowed pitch (at most 7 degrees) never does.
+  { id: "shadowbulletvert", what: "+SHADOWAIMVERT spoils a monster's hitscan pitch, and clearing it hits", props: ["+SHADOWAIMVERT", "ShadowAimFactor 0.25"],
+    states: [spawn("ZxShadowTarget", 128, 0, 82, asTarget), "TNT1 A 1", SHADOW_BULLET, ...hurt("AAPTR_TARGET", "Failed"),
+      'TNT1 A 0 A_ChangeFlag("SHADOWAIMVERT", false)', SHADOW_BULLET, ...hurt("AAPTR_TARGET", "Passed")] },
+  // [Doruk-Aksoy] uzdoom@671291227e: aim 2 (CRF_AIMDIRECT, which DECORATE has no name for) read the cosine table at the whole angle for its offset, past its end for a target to the north.
+  { id: "railaimdirect", what: "A_CustomRailgun's CRF_AIMDIRECT with an offset at a target north of it", defs: tallTarget("ZxRailNorth"),
+    states: [spawn("ZxRailNorth", 0, -64, 0, asTarget), "TNT1 A 1",
+      'TNT1 A 0 A_CustomRailgun(10, 8, "ff 00 00", "ff 00 00", RGF_SILENT, 2, 0, "BulletPuff", 0, 0, 128)', ...hurt("AAPTR_TARGET", "Passed")] },
   { id: "setfriendly", what: "A_SetFriendly sets and clears FRIENDLY",
     states: ["TNT1 A 0 A_SetFriendly(true)", 'TNT1 A 0 A_CheckFlag("FRIENDLY", "Friend")', "Goto Failed", "Friend:", "TNT1 A 0 A_SetFriendly(false)",
       'TNT1 A 0 A_CheckFlag("FRIENDLY", "Failed")', "Goto Passed"] },
@@ -605,6 +672,87 @@ export const CHECKS = [
     defs: invokerPickup("ZxInvDotItem", "invokeritemdot", ["TNT1 A 0 { invoker.user_c = 4; invoker.user_c *= 2; }",
       'TNT1 A 0 A_JumpIf(invoker.user_c == 8 && stateinfo.mStateType == 2 && stateinfo.mPSPIndex == 0 && invoker != self, "Right")']),
     states: ['TNT1 A 0 A_GiveInventory("ZxInvDotItem")', need("user_c == 0"), "TNT1 A -1", "Stop"], verdictBy: "ZxInvDotItem" },
+  { id: "constnumbers", what: "UZDoom's plain numbers, layer ids and the newer flag constants",
+    states: [need(all("MAXPLAYERS == 64", "DEFMELEERANGE == 64", near("SAWRANGE", 64), "WEAPONBOTTOM == 128", "WEAPONTOP == 32")),
+      need(all(near("M_PI", 3.14159), near("M_E", 2.71828), near("M_SQRT2", 1.41421), near("M_LN2", 0.69315))),
+      need(all("PSP_TARGETCENTER == 2147483645", "PSP_TARGETLEFT == 2147483646", "PSP_TARGETRIGHT == 2147483647")),
+      need(all("MRF_UNDOBYTIMEOUT == 4096", "MRF_UNDOALWAYS == 8192", "MRF_TRANSFERTRANSLATION == 16384", "MRF_KEEPARMOR == 32768",
+        "MRF_IGNOREINVULN == 65536", "MRF_STANDARDUNDOING == 4108", "MRF_OLDEFFECTS == 0")),
+      jumpIf(all("SF_STEALARMOR == 128", "SF_NORANDOMPUFFZ == 256", "BF_ONLYVISIBLETHINGS == 16", "TF_OVERRIDE == 1024", "TF_SENSITIVEZ == 2048",
+        "TF_KEEPORIENTATION == 24", "TF_NOFOG == 192"))] },
+  // [Doruk-Aksoy] A morph style property names MRF_TRANSFERTRANSLATION, which a build without it refuses to load.
+  { id: "morphstylename", what: "PowerMorph.MorphStyle takes MRF_TRANSFERTRANSLATION",
+    defs: actorDef("ZxStylePower : PowerMorph", ['PowerMorph.PlayerClass "DoomPlayer"', "PowerMorph.MorphStyle MRF_FULLHEALTH|MRF_TRANSFERTRANSLATION"]),
+    states: [jumpIf("MRF_TRANSFERTRANSLATION == 16384")] },
+  // [Doruk-Aksoy] A +NOTELEPORT target stays put without TF_OVERRIDE and goes to the spot with it, each refusal or move read by its distance.
+  { id: "teleportoverride", what: "A_Teleport's TF_OVERRIDE moves a NOTELEPORT actor",
+    defs: actorDef("ZxTeleSpotO : BossSpot", ["+NOGRAVITY"]) + actorDef("ZxNoTelee", ["+NOTELEPORT", "+NOGRAVITY", "Radius 8", "Height 16"]),
+    states: [spawn("ZxNoTelee", 0, 64, 0, "SXF_NOCHECKPOSITION|SXF_ISTARGET"), spawn("ZxTeleSpotO", 96, 0, 0), "TNT1 A 1",
+      'TNT1 A 0 A_Teleport("Failed", "ZxTeleSpotO", "", TF_NOFOG, 0, 0, AAPTR_TARGET)', need(near("GetDistance(false)", 64)),
+      'TNT1 A 0 A_Teleport("Moved", "ZxTeleSpotO", "", TF_OVERRIDE|TF_NOFOG, 0, 0, AAPTR_TARGET)', "Goto Failed", "Moved:", jumpIf(near("GetDistance(false)", 96))] },
+  // [Doruk-Aksoy] A spot 248 up leaves a 16-tall actor through the 256 ceiling, which TF_SENSITIVEZ refuses and a plain TF_USESPOTZ fits under.
+  { id: "teleportsensitivez", what: "A_Teleport's TF_SENSITIVEZ fails where the actor would not fit",
+    defs: actorDef("ZxTeleSpotZ : BossSpot", ["+NOGRAVITY", "Height 1"]) + actorDef("ZxTallTelee", ["+NOGRAVITY", "Radius 8", "Height 16"]),
+    states: [spawn("ZxTallTelee", 0, 64, 0, "SXF_NOCHECKPOSITION|SXF_ISTARGET"), spawn("ZxTeleSpotZ", 96, 0, 248), "TNT1 A 1",
+      'TNT1 A 0 A_Teleport("Failed", "ZxTeleSpotZ", "", TF_SENSITIVEZ|TF_USESPOTZ|TF_NOFOG, 0, 0, AAPTR_TARGET)', need(near("GetDistance(false)", 64)),
+      'TNT1 A 0 A_Teleport("Moved", "ZxTeleSpotZ", "", TF_USESPOTZ|TF_NOFOG, 0, 0, AAPTR_TARGET)', "Goto Failed", "Moved:", jumpIf(near("GetDistance(false)", 96))] },
+  // [Doruk-Aksoy] Of two monsters beside the blaster, the +MVISBLOCKED one it cannot see stays and the other is pushed away.
+  { id: "blastvisible", what: "A_Blast's BF_ONLYVISIBLETHINGS leaves what the blaster cannot see",
+    defs: actorDef("ZxBlastHidden", ["+ISMONSTER", "+MVISBLOCKED", "+NOGRAVITY", "Health 100", "Radius 8", "Height 16"])
+      + actorDef("ZxBlastSeen", ["+ISMONSTER", "+NOGRAVITY", "Health 100", "Radius 8", "Height 16"]),
+    states: [spawn("ZxBlastHidden", 32, 0, 0, "SXF_NOCHECKPOSITION|SXF_ISTARGET"), spawn("ZxBlastSeen", -32, 0, 0, "SXF_NOCHECKPOSITION|SXF_ISMASTER"), "TNT1 A 1",
+      'TNT1 A 0 A_Blast(BF_ONLYVISIBLETHINGS|BF_DONTWARN, 255, 48, 20)', "TNT1 A 4",
+      jumpIf(all(near("GetDistance(false, AAPTR_TARGET)", 32, 0.5), "GetDistance(false, AAPTR_MASTER) > 48"))] },
+  // [Doruk-Aksoy] Actor's static angle helpers, through binary angles as UZDoom's, so a half turn reads -180.
+  { id: "anglehelpers", what: "deltaangle, absangle, Normalize180, BobSin",
+    states: [jumpIf(all(near("deltaangle(350, 10)", 20), near("deltaangle(10, 350)", -20), near("absangle(10, 350)", 20), near("deltaangle(0, 180)", -180),
+      near("Normalize180(570)", -150), near("BobSin(16)", 8), near("BobSin(48)", -8)))] },
+  { id: "checkinventory", what: "CheckInventory and CheckArmorType as true/false functions",
+    defs: actorDef("ZxCheckToken : Inventory", ["Inventory.MaxAmount 3"]),
+    states: ['TNT1 A 0 A_GiveInventory("ZxCheckToken", 2)', need(all('CheckInventory("ZxCheckToken", 2)', '!CheckInventory("ZxCheckToken", 3)', '!CheckInventory("ZxCheckToken", 0)',
+      '!CheckInventory("ZxCheckToken", 1, AAPTR_TARGET)', '!CheckArmorType("GreenArmor")')),
+      'TNT1 A 0 A_GiveInventory("ZxCheckToken", 1)', jumpIf('CheckInventory("ZxCheckToken", 0)')] },
+  // [Doruk-Aksoy] No player stands within a unit of the check, and every player within a hundred thousand once a server has one.
+  { id: "checkrange", what: "CheckRange and CheckSightOrRange as true/false functions",
+    states: ["NoPlayer:", "TNT1 A 1", 'TNT1 A 0 A_JumpIf(CheckRange(100000), "NoPlayer")', jumpIf(all("CheckRange(1)", "CheckRange(1, true)", "!CheckRange(100000)", "!CheckSightOrRange(100000)"))] },
+  { id: "checklos", what: "CheckLOF, CheckIfTargetInLOS and CheckIfInTargetLOS on a target in the open",
+    defs: actorDef("ZxLosTarget", [...TARGET_PROPS, "+SOLID"]),
+    states: [pointAt("ZxLosTarget", 96, 0, 0), "TNT1 A 1", jumpIf(all("CheckLOF(0)", "CheckIfTargetInLOS(0)", "CheckIfInTargetLOS(0)", "CheckIfTargetInLOS(90)",
+      "!CheckIfTargetInLOS(0, 0, 50)", "!CheckLOF(0, 50)"))] },
+  { id: "checkproximity", what: "CheckProximity as a true/false function", defs: dummy("ZxProxDummy"),
+    states: [spawn("ZxProxDummy", 64, 0, 0), jumpIf(all('CheckProximity("ZxProxDummy", 100)', '!CheckProximity("ZxProxDummy", 32)', '!CheckProximity("ZxProxDummy", 100, 2)'))] },
+  { id: "checkblockfn", what: "CheckBlock as a true/false function", props: ["+SOLID", "Radius 16", "Height 56"],
+    defs: actorDef("ZxBlockerFn", ["+SOLID", "+NOGRAVITY", "Radius 16", "Height 56"]),
+    states: [spawn("ZxBlockerFn", 40, 0, 0), jumpIf(all("CheckBlock(0, AAPTR_DEFAULT, 30, 0)", "!CheckBlock(0, AAPTR_DEFAULT, -80, 0)"))] },
+  { id: "checkmonster", what: "CheckMeleeRange and CheckKeys", defs: actorDef("ZxMeleeTarget", [...TARGET_PROPS, "+SOLID"]),
+    states: [pointAt("ZxMeleeTarget", 32, 0, 0), "TNT1 A 1", jumpIf(all("CheckMeleeRange(-1)", "!CheckMeleeRange(1)", "CheckKeys(0, false)", "!CheckKeys(1, false, true)"))] },
+  { id: "actorqueries", what: "GetAge, GetLevelSpawnTime, GetTag, GetSpecies, PlayerNumber, CountsAsKill, isFrozen, GetGravity, GetDefaultSpeed, AccuracyFactor",
+    props: ["-NOGRAVITY", "Gravity 0.5", 'Tag "Zx Tagged"', 'Species "ZxKind"', "Accuracy 40"],
+    states: ["TNT1 A 5", jumpIf(all("GetAge() >= 5", "GetAge() < 10", "GetLevelSpawnTime() >= 0", 'GetTag("") == "Zx Tagged"',
+      'GetSpecies() == "ZxKind"', "PlayerNumber() == 0", "!CountsAsKill()", "!isFrozen()", near("GetGravity()", 0.5), near('GetDefaultSpeed("DoomImpBall")', 10),
+      near("AccuracyFactor()", 0.25)))] },
+  // [Doruk-Aksoy] UZDoom's Actor fields ours keeps elsewhere, read bare: each set one, each class value's own default, and a set sound or colour against an unset one.
+  { id: "fieldreads", what: "DamageType, PainChance, Species, SeeSound, ExplosionDamage, DeathHeight, WoundHealth, Obituary and their unset defaults",
+    props: ['DamageType "ZxFire"', "PainChance 77", 'Species "ZxKind"', 'SeeSound "imp/sight"', "ExplosionDamage 33", "DeathHeight 12", "WoundHealth 9",
+      'Obituary "zx ob"', 'BloodColor "ff 00 00"'],
+    states: [jumpIf(all('DamageType == "ZxFire"', "PainChance == 77", 'Species == "ZxKind"', "SeeSound != PainSound", "SeeSound == SeeSound",
+      "ExplosionDamage == 33", near("DeathHeight", 12), near("BurnHeight", -1), "WoundHealth == 9", 'Obituary == "zx ob"', near("MissileHeight", 32),
+      near("FastSpeed", -1), near("ExplosionRadius", -1), "MeleeDamage == 0", near("pushfactor", 0.25), near("CameraFOV", 90), near("RadiusDamageFactor", 1),
+      'BloodType == "Blood"', 'PainType == "None"', "BloodColor != fillcolor"))] },
+  // [Doruk-Aksoy] Ours only, as UZDoom's DECORATE refuses text there: a colour matches by red, green and blue whatever its alpha byte holds, text a script reads is looked up as it runs, and text naming nothing is warned of at load.
+  { id: "textcompare", fua: true, what: "a sound and a colour compared with the text naming them, and load warnings on text naming none",
+    props: ['SeeSound "imp/sight"', 'BloodColor "ff 00 00"', 'StencilColor "00 00 ff"'],
+    states: [need('SeeSound == "imp/sight"'), need('SeeSound != "imp/pain"'), need('PainSound == ""'), need('BloodColor == "ff 00 00"'), need('BloodColor == "red"'),
+      need('BloodColor != "00 00 fe"'), need('fillcolor == "#00f"'), need(`BloodColor == GetCVarString("${CVARINFO_COLOUR}")`),
+      `${need('SeeSound != "zx/nosuchsound"')} ${warnMark("sound")}`, `${need('BloodColor != "zxnotacolour" || 1')} ${warnMark("colour")}`, "Goto Passed"] },
+  { id: "flagreads", what: "b<FLAG> reads", props: ["+SHOOTABLE", "+DONTTHRUST"],
+    states: [jumpIf(all("bSHOOTABLE", "bDONTTHRUST", "!bNOBLOCKMAP", "bNOGRAVITY == 1", "bSolid == 0"))] },
+  { id: "globals", what: "gametic, multiplayer, consoleplayer, GameTicRate", states: ["TNT1 A 1", jumpIf(all("gametic > 0", "multiplayer >= 0", "consoleplayer >= 0", "GameTicRate == 35"))] },
+  // [Doruk-Aksoy] uzdoom@1dcbe43d95: a GLDEFS light attached is true and an undefined one false, a direct light true, a removal true once and false for an id not attached.
+  { id: "attachlight", what: "A_AttachLightDef, A_AttachLight and A_RemoveLight's results", vars: ["var int user_n;"],
+    states: [`TNT1 A 0 { if (A_AttachLightDef("a", "${ATTACH_DEF}")) { user_n = 1; } if (!A_AttachLightDef("b", "ZXNOSUCHLIGHT")) { user_n += 2; } `
+      + 'if (A_AttachLight("c", 0, "ff 00 00", 32, 32)) { user_n += 4; } if (A_RemoveLight("a")) { user_n += 8; } if (!A_RemoveLight("a")) { user_n += 16; } '
+      + 'if (!A_RemoveLight("b")) { user_n += 32; } }', jumpIf("user_n == 63")] },
 ];
 
 export const checkClass = (c) => `ZxChk_${c.id}`;
@@ -624,6 +772,13 @@ export function checkDecorate(c) {
 // [Doruk-Aksoy] The flags word's bits the live changes read (actor.h).
 const MF = { NOSECTOR: 0x8, NOBLOCKMAP: 0x10, COUNTKILL: 0x400000, COUNTITEM: 0x800000, FRIENDLY: 0x8000000 };
 
+// [Doruk-Aksoy] A colour style's DECORATE name and its STYLE_ constant must be one style, and A_SetRenderStyle's must reach every client.
+const colourStyleLive = (name) => [
+  { cls: `ZxLive${name}Ref`, props: [`RenderStyle ${name}`], states: ["TNT1 A 2"], expect: () => true, what: "the style it starts with", same: ["style"] },
+  { cls: `ZxLive${name}`, states: ["TNT1 A 2", `TNT1 A 0 A_SetRenderStyle(1, STYLE_${name})`], what: `drawn as ${name}`, same: ["style"],
+    expect: (r, actors) => r.style === actors.find((a) => a.c === `ZxLive${name}Ref`)?.style },
+];
+
 // [Doruk-Aksoy] Actors script 1 spawns once the clients are in, so their changes go out live rather than with the join: each one's class, what it does, and what a client must then hold.
 // [Doruk-Aksoy] `same` names the row fields a client must share with the server, and `bits` the only bits of one compared, since a snapshot client hides its legacy copy with NOSECTOR.
 export const LIVE = [
@@ -635,6 +790,7 @@ export const LIVE = [
   { cls: "ZxLiveAddRef", props: ["RenderStyle Add"], states: ["TNT1 A 2"], expect: () => true, what: "the style it starts with", same: ["style"] },
   { cls: "ZxLiveStyle", states: ["TNT1 A 2", "TNT1 A 0 A_SetRenderStyle(0.25, STYLE_Add)"], what: "alpha 0.25 drawn as Add", same: ["alpha", "style"],
     expect: (r, actors) => Math.abs(r.alpha - 0.25) < 1e-6 && r.style === actors.find((a) => a.c === "ZxLiveAddRef")?.style },
+  ...["Multiply", "ColorBlend", "ColorAdd"].flatMap(colourStyleLive),
   { cls: "ZxLiveFriend", states: ["TNT1 A 2", "TNT1 A 0 A_SetFriendly(true)"], expect: (r) => (r.fl & MF.FRIENDLY) !== 0, what: "FRIENDLY", same: ["fl"], bits: { fl: MF.FRIENDLY } },
   // [Kaori-Chani] At level 3 a client holds only the mirror, whose NOBLOCKMAP is the snapshot module's own, so there only the NOSECTOR the FLAGS group carries is held.
   { cls: "ZxLiveLink", states: ["TNT1 A 2", "TNT1 A 0 A_ChangeLinkFlags(1, 1)"], expect: (r) => (r.fl & (MF.NOBLOCKMAP | MF.NOSECTOR)) === (MF.NOBLOCKMAP | MF.NOSECTOR),
@@ -665,6 +821,12 @@ export const LIVE = [
   { cls: "ZxLiveSpriteMaster", states: ["TNT1 A 2", spawn("ZxLiveSpriteSetter", 0, 0, 0, "SXF_NOCHECKPOSITION|SXF_SETMASTER")],
     defs: actorDef("ZxLiveSpriteSetter", ["+NOGRAVITY", "+NOINTERACTION"], ["TNT1 A 1", "TNT1 A 0 A_SetSpriteRotation(-60, AAPTR_MASTER)", "TNT1 A -1", "Stop"]),
     what: "sprite rotation -60", same: ["srot"], expect: (r) => close(r.srot, -60) },
+  // [Doruk-Aksoy] An Ice-translated monster morphed with MRF_TRANSFERTRANSLATION, its beast's `row` judged against an unchanged Ice actor's, on every client too.
+  { cls: "ZxLiveIceRef", props: ['Translation "Ice"'], states: ["TNT1 A 2"], expect: () => true, what: "the Ice translation", same: ["tr"] },
+  { cls: "ZxLiveMorphee", row: "ZxLiveBeast", props: ['Translation "Ice"', "+ISMONSTER", "-COUNTKILL", "Health 100", "Radius 8", "Height 16"],
+    defs: actorDef("ZxLiveBeast : MorphedMonster", ["-SOLID", "-COUNTKILL", "Radius 8", "Height 16"]),
+    states: ["TNT1 A 2", 'TNT1 A 0 A_Morph("ZxLiveBeast", 35000, MRF_TRANSFERTRANSLATION)'], what: "the morphee's Ice translation", same: ["tr"],
+    expect: (r, actors) => r.tr !== 0 && r.tr === actors.find((a) => a.c === "ZxLiveIceRef")?.tr },
 ];
 export const LIVE_SPOT = 50, LIVE_SCRIPT = 1;
 export const liveFor = (withFua = true) => LIVE.filter((l) => withFua || !l.fua);
@@ -716,7 +878,7 @@ export function buildMap({ withFua = true } = {}) {
 export function buildDecorateUzdoomPk3({ withFua = true } = {}) {
   return pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildMap({ withFua }), { behavior: behavior({ withFua }) })) },
     { name: "decorate.txt", data: buildDecorate({ withFua }) }, { name: "cvarinfo.txt", data: CVARINFO }, { name: "mapinfo.txt", data: MAPINFO },
-    { name: "menudef.txt", data: MENUDEF }]);
+    { name: "menudef.txt", data: MENUDEF }, { name: "gldefs.txt", data: GLDEFS }]);
 }
 
 // [Doruk-Aksoy] What is wrong with one world's actors: a check with no marker or a fail marker, and the translation and scale checks read off their rows.
@@ -759,14 +921,15 @@ export function judgeLive(actors, serverActors = null, { withFua = true, snapsho
   const faults = [];
   for (const base of liveFor(withFua).filter((e) => !snapshot || e.snapshot !== false)) {
     const l = serverActors && level >= 3 && base.mirror3 ? { ...base, ...base.mirror3 } : base;
-    const r = actors.find((a) => a.c === l.cls);
-    if (!r) { faults.push(`${l.cls}: not held`); continue; }
+    const name = l.row || l.cls;
+    const r = actors.find((a) => a.c === name);
+    if (!r) { faults.push(`${name}: not held`); continue; }
     const held = l.same ? l.same.map((k) => `${k} ${r[k]}`).join(", ") : `translation ${r.tr}, scale ${r.sx}x${r.sy}`;
-    if (!l.expect(r, actors)) faults.push(`${l.cls}: ${held}, not ${l.what}`);
-    const s = serverActors && serverActors.find((a) => a.c === l.cls);
+    if (!l.expect(r, actors)) faults.push(`${name}: ${held}, not ${l.what}`);
+    const s = serverActors && serverActors.find((a) => a.c === name);
     const part = (row, k) => (l.bits && l.bits[k] !== undefined ? row[k] & l.bits[k] : row[k]);
     const differ = s ? (l.same || ["tr", "sx", "sy"]).filter((k) => part(s, k) !== part(r, k)) : [];
-    if (serverActors && (!s || differ.length)) faults.push(`${l.cls}: unlike the server's${differ.map((k) => ` (${k} ${r[k]}, server ${s[k]})`).join("")}`);
+    if (serverActors && (!s || differ.length)) faults.push(`${name}: unlike the server's${differ.map((k) => ` (${k} ${r[k]}, server ${s[k]})`).join("")}`);
   }
   return faults;
 }
@@ -804,15 +967,20 @@ async function saveAndLoad(c, inst) {
   return { before, after };
 }
 
-// [Doruk-Aksoy] What is wrong with the ambiguous-self warnings a log holds for decorate.txt: none on a line marked ambiguous, or one on a line marked none.
+// [Doruk-Aksoy] The load warnings a line can be marked for, each by the text the warning holds and the name a fault gives it.
+const WARNINGS = { ambiguous: ["Self pointer used in ambiguous context", "ambiguous-self"], sound: ["Unknown sound", "unknown-sound"], colour: ["is not a colour", "not-a-colour"] };
+
+// [Doruk-Aksoy] What is wrong with the load warnings a log holds for decorate.txt: none on a line marked for one, or an ambiguous-self one on a line marked none.
 export function judgeWarnings(decorate, log) {
   const text = String(log).replace(/\x1c./g, "");
-  const warned = new Set([...text.matchAll(/Script warning, "[^"]*decorate\.txt" line (\d+):\s*Self pointer used in ambiguous context/g)].map((m) => Number(m[1])));
+  const found = [...text.matchAll(/Script warning, "[^"]*decorate\.txt" line (\d+):\s*([^\r\n]*)/g)];
+  const warnedOf = (kind) => new Set(found.filter((m) => m[2].includes(WARNINGS[kind][0])).map((m) => Number(m[1])));
+  const warned = Object.fromEntries(Object.keys(WARNINGS).map((k) => [k, warnedOf(k)]));
   return String(decorate).split("\n").flatMap((line, i) => {
     const mark = /\/\/ zxwarn (\w+)/.exec(line);
     if (!mark) return [];
-    if (mark[1] === "ambiguous" && !warned.has(i + 1)) return [`line ${i + 1} has no ambiguous-self warning: ${line.trim()}`];
-    if (mark[1] === "none" && warned.has(i + 1)) return [`line ${i + 1} has an ambiguous-self warning it should not: ${line.trim()}`];
+    if (WARNINGS[mark[1]] && !warned[mark[1]].has(i + 1)) return [`line ${i + 1} has no ${WARNINGS[mark[1]][1]} warning: ${line.trim()}`];
+    if (mark[1] === "none" && warned.ambiguous.has(i + 1)) return [`line ${i + 1} has an ambiguous-self warning it should not: ${line.trim()}`];
     return [];
   });
 }

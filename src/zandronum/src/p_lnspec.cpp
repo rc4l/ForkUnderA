@@ -77,6 +77,7 @@
 #include "features/destructible/destructible.h"	// [Doruk-Aksoy] Line_SetHealth, Sector_SetHealth
 #include "features/line-specials/computation/automap_compute.h"   // [Doruk-Aksoy] automap flags and styles
 #include "features/sector-glow/sectorglow.h"	// [Doruk-Aksoy] the glow specials
+#include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
 
 #define FUNC(a) static int a (line_t *ln, AActor *it, bool backSide, \
 	int arg0, int arg1, int arg2, int arg3, int arg4)
@@ -1385,7 +1386,7 @@ FUNC(LS_Thing_Destroy)
 	}
 	else if (arg0 == 0)
 	{
-		TThinkerIterator<AActor> iterator;
+		zx::decorateuzdoom::TSideIterator<AActor> iterator(false);	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: the world's actors alone
 		
 		actor = iterator.Next ();
 		while (actor)
@@ -1483,7 +1484,7 @@ FUNC(LS_Thing_Hate)
 	while (hater != NULL)
 	{
 		// Can't hate if can't attack.
-		if (hater->SeeState != NULL)
+		if (hater->Cls().SeeState != NULL)
 		{
 			// If hating a group of things, record the TID and NULL
 			// the target (if its TID doesn't match). A_Look will
@@ -1580,7 +1581,7 @@ FUNC(LS_Thing_Hate)
 						if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 							SERVERCOMMANDS_SetThingState( hater, STATE_SEE );
 
-						hater->SetState (hater->SeeState);
+						hater->SetState (hater->Cls().SeeState);
 					}
 				}
 			}

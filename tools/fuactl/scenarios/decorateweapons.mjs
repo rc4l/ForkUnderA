@@ -69,7 +69,7 @@ ${[].concat(actions).map((a) => `\t\tTNT1 A 0 ${a}\n`).join("")}\t\tStop
 // [Doruk-Aksoy] NET script n+1 gives the player GIVES[n], since a client's give cheat hands it nothing; puke runs it in both engines.
 export const GIVES = ["ZxStealFist", "ZxReGun", "ZxBestGun", "ZxSelBest", "ZxSetInv3", "ZxSetInv8", "ZxSetInv2", "ZxUserGun", "ZxUserMark", "ZxMorphMe", "ZxRailGun", "ZxBulletGun",
   "ZxOffsetGun", "ZxFadeIn", "ZxGrinner", "ZxTeleA", "ZxCalmGiver", "ZxTeleB", "ZxBlinkGiver", "ZxGlowGiver", "ZxDeadGun", "ZxDeadUser", "ZxNumbGun", "ZxNumbUser",
-  "ZxTeleC", "ZxMirrorTest", "ZxDropTest", "ZxGoPush", "ZxPuzzle", "ZxGoPool", "ZxCamOn", "ZxCamOff", "ZxGoWalk", "ZxLookGun"];
+  "ZxTeleC", "ZxMirrorTest", "ZxDropTest", "ZxGoPush", "ZxPuzzle", "ZxGoPool", "ZxCamOn", "ZxCamOff", "ZxGoWalk", "ZxLookGun", "ZxSawGun", "ZxShieldUp", "ZxMorphNot"];
 // [Doruk-Aksoy] The TeleportDest each teleport step's item sends the player to, away from the bag, its posts and the other starts.
 const TELE_TID = 77;
 export const giveScript = (cls) => GIVES.indexOf(cls) + 1;
@@ -182,7 +182,34 @@ actor ZxPigPlayer : DoomPlayer
 \tPlayer.MorphWeapon "ZxPigGun"
 \tPlayer.TeleportFreezeTime 7
 }
-${usable("ZxMorphMe", 'A_Morph("ZxPigPlayer")')}
+// [Doruk-Aksoy] The player morphs themself while invulnerable: refused by default, done under MRF_IGNOREINVULN, their armor kept under MRF_KEEPARMOR.
+${usable("ZxMorphMe", 'A_Morph("ZxPigPlayer", 0, MRF_IGNOREINVULN|MRF_KEEPARMOR)')}
+${usable("ZxMorphNot", 'A_Morph("ZxPigPlayer")')}
+${usable("ZxShieldUp", ['A_GiveInventory("GreenArmor")', 'A_GiveInventory("InvulnerabilitySphere")'])}
+actor ZxSawMark : Inventory
+{
+	Inventory.MaxAmount 10
+}
+// [Doruk-Aksoy] A saw's puff on the bag marks its shooter when it sits at the attack's own height, 36 for a standing Doom player, which SF_NORANDOMPUFFZ keeps.
+actor ZxSawPuff
+{
+	+NOGRAVITY
+	+NOBLOCKMAP
+	+PUFFGETSOWNER
+	+PUFFONACTORS
+	States
+	{
+	Spawn:
+		TNT1 A 1
+		TNT1 A 0 A_JumpIf(z == 36, "Exact")
+		Stop
+	Exact:
+		TNT1 A 0 A_GiveToTarget("ZxSawMark", 1)
+		Stop
+	}
+}
+${weapon("ZxSawGun", "PUNG", ["Weapon.SelectionOrder 9100", "+WEAPON.MELEEWEAPON", "Weapon.AmmoUse 0"],
+  ['PUNG B 4 A_Saw("", "", 2, "ZxSawPuff", SF_NORANDOMPUFFZ|SF_NOTURN|SF_NOPULLIN|SF_NOUSEAMMO)', "PUNG C 8"])}
 ${weapon("ZxRailGun", "PISG", ["Weapon.SelectionOrder 2500", "Weapon.AmmoUse 0"],
   ['PISG A 0 A_RailAttack(10, 0, false, "", "", RGF_SILENT, 0, "ZxRailPuff", 0, 0, 0, 0, 1.0, 1.0, "None", 0, 90, 2)', "PISG A 10"])}
 actor ZxBulletMark : Inventory
@@ -447,6 +474,10 @@ const giveAndUse = (cls) => [`puke ${giveScript(cls)}`, "wait 10", `use ${cls}`,
 export const STEPS = [
   { id: "punchsteal", what: "A_CustomPunch's CPF_STEALARMOR drains 20 damage into 20 armour",
     play: [`puke ${giveScript("ZxStealFist")}`, "wait 10", "use ZxStealFist", "wait 40", "+attack;wait 3;-attack", "wait 20"], mark: "BasicArmor", ok: (n) => n === 20 },
+  // [Doruk-Aksoy] Still facing the bag, without autoaim so the saw cuts level, put back after.
+  { id: "sawpuffz", what: "A_Saw's SF_NORANDOMPUFFZ puts its puff at the attack's own height",
+    play: [`puke ${giveScript("ZxSawGun")}`, "autoaim 0", "wait 10", "use ZxSawGun", "wait 40", "+attack;wait 3;-attack", "wait 20", "autoaim 35"],
+    mark: "ZxSawMark", ok: (n) => n === 1 },
   { id: "refirekeep", what: "A_ReFire's autoswitch false keeps an empty weapon up",
     play: [`puke ${giveScript("ZxReGun")}`, "wait 10", "use ZxReGun", "wait 60", "+attack;wait 5;-attack", "wait 30"], mark: "ZxReKept", ok: (n) => n === 1 },
   { id: "selectbest", what: "A_SelectWeapon's SWF_SELECTPRIORITY picks the best weapon when the named one is missing",
@@ -513,8 +544,11 @@ export const STEPS = [
   { id: "numbinput", what: "WEAPON.NODEATHINPUT leaves the dead holder's User1 button unread", play: ["+user1;wait 3;-user1", "wait 20"],
     mark: "ZxNumbUser", ok: (n) => n === 0 },
   // [Doruk-Aksoy] Last, since the morphed player holds only its morph weapon.
-  { id: "morphplayer", what: "A_Morph turns the player into a player class, whose morph weapon it then holds", play: ["resurrect", "wait 20", ...giveAndUse("ZxMorphMe"), "wait 20"],
-    mark: "ZxPigGun", ok: (n) => n === 1 },
+  { id: "morphinvuln", what: "an invulnerable player's own A_Morph does nothing", mark: "ZxPigGun", ok: (n) => n === 0,
+    play: ["resurrect", "wait 20", ...giveAndUse("ZxShieldUp"), ...giveAndUse("ZxMorphNot"), "wait 20"] },
+  { id: "morphplayer", what: "A_Morph's MRF_IGNOREINVULN turns an invulnerable player into a player class, whose morph weapon it then holds",
+    play: [...giveAndUse("ZxMorphMe"), "wait 20"], mark: "ZxPigGun", ok: (n) => n === 1 },
+  { id: "morphkeeparmor", what: "A_Morph's MRF_KEEPARMOR leaves the player their armor", play: ["wait 1"], mark: "BasicArmor", ok: (n) => n === 100 },
   { id: "morphfreeze", what: "a teleport freezes the morphed player for its class's Player.TeleportFreezeTime of 7", play: giveAndUse("ZxTeleC"),
     mark: "ZxFreezeC", ok: (n) => n === 8 },
 ];
@@ -655,7 +689,11 @@ export function runInUzdoom({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "decor
 
 export const SIDES = [{ name: "vk" }];
 // [Doruk-Aksoy] The legacy netcode and the snapshot overhaul, a player who fires and an observer.
-export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
+// [Kaori-Chani] And level 3, where the client holds the CameraFOV step's camera only as a mirror.
+export const CONFIGS = [{ name: "lan", players: 1, observers: 1 },
+  { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
+  { name: "snap3", players: 1, observers: 1,
+    serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];
 
 if (process.argv.includes("--uzdoom") && isMain(import.meta.url)) {
   const r = runInUzdoom();

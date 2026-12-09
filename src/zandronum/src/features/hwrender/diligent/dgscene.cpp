@@ -31,6 +31,8 @@
 #ifdef FUA_DILIGENT
 
 #include "features/hwrender/diligent/dgscene_internal.h"
+#include "features/gamecopy/level.h"   // [Doruk-Aksoy] the level clock fire skies step by
+#include "features/id24-skydefs/skydefs.h"   // [Doruk-Aksoy] StepFires
 #include "features/telemetry/telemetry.h"
 #include "features/hwrender/computation/uploadtally_compute.h"
 #include <algorithm>
@@ -263,7 +265,7 @@ std::string ShaderText(const char *source, int userShader)
 	// [rc4l] Every shader learns the material array's size on this device, and whether it has the array at all.
 	// [Doruk-Aksoy] A GLDEFS shader's program is told so, which its vertex stage hands the model matrix on for.
 	// [Doruk-Aksoy] And which API it is for, so the few lines only one API needs are kept in the one source.
-	std::string text = zx::hwrender::ComputeShaderWithDefines(source, zx::hwrender::ComputeMaterialShaderDefines(MaterialSlotCapacity()) +
+	std::string text = zx::hwrender::ComputeShaderWithDefines(source, zx::hwrender::ComputeMaterialShaderDefines(MaterialSlotCapacity(), BindlessWanted()) +
 		zx::hwrender::ComputeApiShaderDefines(DeviceTraits()) + (userShader >= 0 ? "#define FUA_USER_SHADER 1\n" : ""));
 	// [Doruk-Aksoy] Where GL has no array, the scene stages bind each material's layers with it (LayersBoundWithMaterial).
 	text = zx::hwshaders::ComputeSpliceShaderBlock(text, FUA_LAYER_BINDINGS_MARKER, LayersBoundWithMaterial() ? zx::hwrender::ComputeLayerBindingsGlsl(zx::hwrender::kLayerBindingsFirst) : "");
@@ -1167,6 +1169,7 @@ void DrawSceneOnce(bool present, bool pump)
 	// [rc4l] The pipelines follow the texture filter, anisotropy, cull mode and material array size as they change in play, not only at the next level's upload.
 	{
 		FString err;
+		LatchMaterialSlotOverflow();
 		if (!EnsureScenePipeline(err)) return;
 		// [rc4l] And the decal pass's with them, made again here when a setting released both, not by the next mark.
 		EnsureDecalPipelines();
@@ -1412,6 +1415,8 @@ static void PrepareFrame(Diligent::IDeviceContext *ctx)
 	{
 		const zx::framephase::Scope uploadPhase(zx::framephase::kPhaseUpload);
 		g_phase.geometry.Clock();  RefreshMovedGeometry(ctx);   g_phase.geometry.Unclock();
+		// [Doruk-Aksoy] SKYDEFS' fire skies step with the level's clock, each that burned on written into its texture before anything draws it.
+		zx::skydefs::StepFires(zx::gamecopy::Level().maptime, RefreshTexturePixels);
 	}
 	{
 		const zx::framephase::Scope lightsPhase(zx::framephase::kPhaseLights);
@@ -1421,7 +1426,8 @@ static void PrepareFrame(Diligent::IDeviceContext *ctx)
 	UpdateSectorLightTable(ctx);
 	UploadActorUniforms(ctx);
 	// [rc4l] Before anything is recorded: rebuilding a binding that a command buffer already holds is a use-after-free, and this only works on the frames the material table changed.
-	if (fua_dg_bindless && MaterialSlotCapacity() > 0) { MeasureSlotWorkingSet(); ReserveDynamicSlots(); RefreshBindless(); }
+	// [Doruk-Aksoy] Not once the level overflowed, whose pipelines then have no array to fill.
+	if (BindlessWanted()) { MeasureSlotWorkingSet(); ReserveDynamicSlots(); RefreshBindless(); }
 	SealMaterialSlots();
 	g_phase.animation.Clock();
 	// [rc4l] Re-resolve animated textures, since a batch's material was resolved once at bake time and would freeze on its first frame.

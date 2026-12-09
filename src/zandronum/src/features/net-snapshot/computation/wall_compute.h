@@ -88,6 +88,9 @@ bool ComputeWallPath(fixed_t vx, fixed_t vy, unsigned int exCapMS, fixed_t radiu
 // MBF bouncer, or a non-monster whose wire bits flag it a missile.
 bool ComputeWallProjectile(bool bMissile, bool bBounceMBF, bool bMonster, WORD misc);
 
+// [MGOOOOOO] Whether an extrapolated mirror goes through a wall, floor or ceiling as the server's burrowing missile does: its class burrows that surface and no face ahead stops the server's (features/burrow).
+bool ComputeMirrorBurrows(bool bClassBurrows, bool bStopsAhead);
+
 // The path's contact with the segment from (x1, y1) along (lx, ly), `frac` of
 // traceLen standing in for a zero radius, false for a zero-length line or one
 // touched past the reach or no nearer than `best` (negative: none yet).

@@ -78,6 +78,7 @@ TEST(ComputeWorldActorJson, PositionsToAThousandthAndEveryField)
 	r.floorClip = 10;
 	r.velX = 3;
 	r.angle = 90;
+	r.prevAngle = 90;
 	r.health = 60;
 	r.sprite = "TROOA";
 	r.translation = (9u << 16) | 2;
@@ -100,6 +101,45 @@ TEST(ComputeWorldActorJson, AMirrorIsMarked)
 	r.mirror = true;
 	const std::string json = ComputeWorldActorJson(r);
 	EXPECT_NE(std::string::npos, json.find(",\"mirror\":1}"));
+}
+
+// [Kaori-Chani] A dormant actor, an undrawn light among them, is marked, and an awake one is not.
+TEST(ComputeWorldActorJson, ADormantActorIsMarked)
+{
+	WorldActorRow r;
+	r.cls = "PointLight";
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("dormant"));
+	r.dormant = true;
+	r.mirror = true;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"mirror\":1,\"dormant\":1}"));
+}
+
+// [Doruk-Aksoy] A light row lists its colour, sizes, type and spot, its spot pitch only where one is set, and any other row lists none.
+TEST(ComputeWorldActorJson, ALightRowListsItsLight)
+{
+	WorldActorRow r;
+	r.cls = "ZxCarrier";
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("light"));
+	r.cls = "DynamicLight";
+	r.light.set = true;
+	r.light.red = 255; r.light.green = 16; r.light.blue = 0;
+	r.light.size1 = 64; r.light.size2 = 32; r.light.type = 1;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"light\":{\"r\":255,\"g\":16,\"b\":0,\"size1\":64,\"size2\":32,\"type\":1,\"spot\":0}}"));
+	r.light.spot = true;
+	r.light.spotPitchSet = true;
+	r.light.spotPitch = 30;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find("\"spot\":1,\"spitch\":30.000}}"));
+}
+
+// [Doruk-Aksoy] The angle a tic began at is listed only when it differs from the angle, as a mirror that never ticks can hold it.
+TEST(ComputeWorldActorJson, APreviousAngleIsListedOnlyWhenItDiffers)
+{
+	WorldActorRow r;
+	r.angle = 270;
+	r.prevAngle = 270;
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("pang"));
+	r.prevAngle = 0;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"pang\":0.000"));
 }
 
 // [Doruk-Aksoy] A sprite offset and view angles are listed only when set, each pair or triple whole once any of it is.
@@ -245,6 +285,29 @@ TEST(ComputeSideStateJson, TexturesLightAndFlags)
 	EXPECT_EQ("{\"i\":7,\"top\":\"STARTAN2\",\"mid\":\"-\",\"bottom\":\"SW1BRCOM\",\"light\":-16,\"flags\":5}", ComputeSideStateJson(r));
 }
 
+// [Doruk-Aksoy] Offsets come only when asked, top, middle then bottom, x then y.
+TEST(ComputeSideStateJson, OffsetsWhenAsked)
+{
+	SideStateRow r;
+	r.offsets = true;
+	const double offs[6] = { 1, 2, 3.5, -4, 0, 64 };
+	for (int k = 0; k < 6; k++)
+		r.partOffsets[k] = offs[k];
+	const std::string json = ComputeSideStateJson(r);
+	EXPECT_NE(std::string::npos, json.find(",\"offsets\":[1.000,2.000,3.500,-4.000,0.000,64.000]}")) << json;
+}
+
+// [Doruk-Aksoy] And a sector's, floor x and y then the ceiling's.
+TEST(ComputeSectorStateJson, OffsetsWhenAsked)
+{
+	SectorStateRow r;
+	EXPECT_EQ(std::string::npos, ComputeSectorStateJson(r).find("offsets"));
+	r.offsets = true;
+	r.planeOffsets[0] = -32;
+	r.planeOffsets[3] = 16;
+	EXPECT_NE(std::string::npos, ComputeSectorStateJson(r).find(",\"lights\":[],\"offsets\":[-32.000,0.000,0.000,16.000]}"));
+}
+
 TEST(ComputeLineStateJson, AlphaAndFlags)
 {
 	LineStateRow r;
@@ -315,6 +378,23 @@ TEST(ComputeQuakeRowJson, EveryFieldWithFractionsToAThousandth)
 	EXPECT_EQ("{\"netid\":9,\"countdown\":30,\"start\":70,\"flags\":577,\"intensity\":[2.000,1.500,0.000],\"wave\":[0.000,0.000,0.250],"
 		"\"falloff\":128.000,\"highpoint\":20,\"minicount\":0,\"roll\":3.000,\"rollwave\":1.500,\"damrad\":256.000,\"tremrad\":640.000,"
 		"\"damagemul\":1.000,\"thrustmul\":0.500,\"damage\":5}", ComputeQuakeRowJson(row));
+}
+
+TEST(ComputeCameraTexRowJson, TheTextureItsFieldOfViewAndItsCamera)
+{
+	CameraTexRow row;
+	row.texture = "ZXCAMTEX"; row.fov = 90; row.netId = 70;
+	EXPECT_EQ("{\"texture\":\"ZXCAMTEX\",\"fov\":90,\"netid\":70}", ComputeCameraTexRowJson(row));
+	row.mirror = true;
+	EXPECT_EQ("{\"texture\":\"ZXCAMTEX\",\"fov\":90,\"netid\":70,\"mirror\":1}",
+		ComputeCameraTexRowJson(row));
+}
+
+TEST(ComputeThinkerCountJson, TheClassAndItsCount)
+{
+	ThinkerCountRow row;
+	row.cls = "Strobe"; row.count = 2;
+	EXPECT_EQ("{\"class\":\"Strobe\",\"count\":2}", ComputeThinkerCountJson(row));
 }
 
 TEST(ComputePSpriteLayerJson, EveryFieldWithFractionsToAThousandth)

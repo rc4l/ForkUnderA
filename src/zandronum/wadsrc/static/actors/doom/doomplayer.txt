@@ -21,8 +21,8 @@ ACTOR DoomPlayer : PlayerPawn
 	Player.WeaponSlot 3, Shotgun, SuperShotgun
 	Player.WeaponSlot 4, Chaingun, Minigun			// [BC] Create default binding for the minigun.
 	Player.WeaponSlot 5, RocketLauncher, GrenadeLauncher	// [BC] Create default binding for the grenade launcher.
-	Player.WeaponSlot 6, PlasmaRifle, Railgun		// [BC] Create default binding for the railgun.
-	Player.WeaponSlot 7, BFG9000, BFG10K			// [BC] Create default binding for the BFG10K.
+	Player.WeaponSlot 6, ID24Incinerator, PlasmaRifle, Railgun		// [BC] Create default binding for the railgun. [Doruk-Aksoy] uzdoom@987a07bcdf: the ID24 weapons first.
+	Player.WeaponSlot 7, ID24CalamityBlade, BFG9000, BFG10K			// [BC] Create default binding for the BFG10K.
 	
 	Player.ColorRange 112, 127
 	Player.Colorset 0, "Green",			0x70, 0x7F,  0x72

@@ -65,7 +65,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_BishopAttack2)
 	if (!self->target || !self->special1)
 	{
 		self->special1 = 0;
-		self->SetState (self->SeeState);
+		self->SetState (self->Cls().SeeState);
 
 		// [BB] If we're the server, tell the clients of the state change.
 		if ( NETWORK_GetState( ) == NETSTATE_SERVER )
@@ -188,7 +188,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_BishopSpawnBlur)
 			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 				SERVERCOMMANDS_SetThingState( self, STATE_SEE );
 
-			self->SetState (self->SeeState);
+			self->SetState (self->Cls().SeeState);
 		}
 		else
 		{

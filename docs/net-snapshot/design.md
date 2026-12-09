@@ -1563,8 +1563,12 @@ request after 3 s, so a late reply gave two full updates on one level load, and 
 scroller, pusher and waggle. `BeginSnapshot` destroys all three, and `SERVER_ConnectNewPlayer` sends
 it and `UpdateMovers` in one call; a map change loads a fresh level and sends no `BeginSnapshot`.
 Costs: a scroller a CLIENTSIDE script made before the snapshot is not re-sent, and a full update
-spanning datagrams leaves a tic or two without them. Light and sector-link creation commands
-presumably duplicate the same way; unchecked (Phase 6 step 3).
+spanning datagrams leaves a tic or two without them. Sector light thinkers did duplicate, as each
+re-sent one makes another, so `BeginSnapshot` destroys every `DLighting` too (Phase 6 step 3c),
+at the same cost: a light a CLIENTSIDE script made goes at the next full update. Sector links
+replay safely, as `AddSingleSector` rewrites a linked sector's move type in place rather than
+adding it twice; two edges stay recorded, a link the server refused while the plane moved, which
+a joiner installs, and one a joiner drops while its control plane moves.
 
 ### 7.1 Movers
 
@@ -2603,8 +2607,10 @@ state the client could have derived unaided, measured on the client stream after
 written it off. Its client half, local animation on MID and FAR, shipped; the predicate is a chain walk from `believed`, so the class-table form stays dead.
 
 **The slope commands are `AproxFixed`.** `SetSectorFloorPlaneSlope` and `SetSectorCeilingPlaneSlope`
-send `a`, `b` and `c` as whole units, so a plane normal's components round to 0 or ±1. Reached only
-by a runtime slope change; Phase 6.
+send `a`, `b` and `c` shifted down to whole units, which floors them, so a sloped plane's `c`
+between 0 and 1 arrives as 0 and the client's `DivScale32( 1, c )` divides by zero. It's latent:
+both senders are inside comments in `g_game.cpp`, and both ends compute slopes from the map at
+load. Left as they are (Phase 6 step 3c); a revived sender would need them retyped as `Fixed`.
 
 **A link cycle is still wrong on a joiner**, parked until a map has one (the census reports `CYCLE`,
 the join warns). No write order fixes it, since each absolute write propagates into the other. The

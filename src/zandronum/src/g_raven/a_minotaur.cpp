@@ -339,7 +339,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_MinotaurCharge)
 			SERVERCOMMANDS_SetThingState( self, STATE_SEE );
 		}
 
-		self->SetState (self->SeeState);
+		self->SetState (self->Cls().SeeState);
 	}
 }
 
@@ -667,7 +667,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_MinotaurLook)
 		if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 			SERVERCOMMANDS_SetThingState( self, STATE_SEE );
 
-		self->SetState (self->SeeState, true);
+		self->SetState (self->Cls().SeeState, true);
 	}
 	else
 	{

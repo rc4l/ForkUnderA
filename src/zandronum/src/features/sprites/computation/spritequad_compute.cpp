@@ -27,6 +27,26 @@ SpriteRect ComputeSpriteRect(const SpriteRect &frame, float ul, float ur, bool m
 	return r;
 }
 
+void ComputeIsometricPullIn(float radius, float dirX, float dirY, SpriteEdges &e)
+{
+	const float push = radius * 1.41421356237f;
+	e.x1 -= dirX * push; e.x2 -= dirX * push;
+	e.y1 -= dirY * push; e.y2 -= dirY * push;
+}
+
+float ComputeIsometricScaleY(float radius, float frameWidth, float frameHeight, float yawCos, float yawSin, float pitchSin, float pitchCos)
+{
+	if (radius <= 0.f || frameHeight <= 0.f) return 1.f;
+	const double ac = fabs((double)yawCos), as = fabs((double)yawSin);
+	const double floorDistFact = 1.4142135623730951 + (ac > as ? 1.0 / ac : 1.0 / as);
+	const double cotFloor = ac > as ? as / ac : ac / as;
+	const double sine = (radius * floorDistFact - 0.5 * frameWidth * cotFloor) / frameHeight;
+	const double scale = sqrt(1.0 + sine * sine - 2.0 * pitchSin * sine);
+	const double flat = fabs((double)pitchCos);
+	if (scale <= flat) return 1.f;
+	return (float)(scale / (flat > 0.01 ? flat : 0.01));
+}
+
 SpriteEdges ComputeSpriteEdges(float x, float y, float z, const SpriteRect &r, bool wallSprite, float dirX, float dirY)
 {
 	const float rightfac = -r.left;
@@ -136,8 +156,38 @@ bool ComputeSpriteFacesCamera(bool facesCamera, bool forcePreference, bool flagF
 	return flagFace || facesCamera;
 }
 
+static const double kPi = 3.14159265358979323846;
+
+// [Doruk-Aksoy] UZDoom's rolltilt: a vector turned by -rollDeg about the flat axis the actor faces along, in Matrix3x4's floats.
+static void RollTilt(double yawDeg, float rollDeg, float x, float y, float z, float out[3])
+{
+	M34 tilt;
+	tilt.Identity();
+	tilt.Rotate((float)cos(yawDeg * (kPi / 180.)), (float)sin(yawDeg * (kPi / 180.)), 0.f, -rollDeg);
+	tilt.Apply(x, y, z, out);
+}
+
+bool ComputeAngledRollBackfaced(double dx, double dy, double dz, double yawDeg, double rollDeg)
+{
+	const double ang = atan2(dy, dx) * (180. / kPi);
+	float tilted[3];
+	RollTilt(yawDeg, (float)rollDeg, (float)dx, (float)dy, (float)dz, tilted);
+	const double tempang = atan2((double)tilted[1], (double)tilted[0]) * (180. / kPi);
+	// [Doruk-Aksoy] UZDoom's raw difference of the two, never normalised.
+	return fabs(ang - tempang) > 90.0;
+}
+
+void ComputeAngledRollSortShift(float z1, float z2, double yawDeg, double rollDeg, float &dx, float &dy)
+{
+	const double rollsin = sin(rollDeg * (kPi / 180.));
+	const double ang = (yawDeg + (rollsin < 0.0 ? 90.0 : -90.0)) * (kPi / 180.);
+	const double r2 = 0.5 * fabs((z2 - z1) * rollsin);
+	dx = (float)(r2 * cos(ang));
+	dy = (float)(r2 * sin(ang));
+}
+
 void ComputeSpriteCorners(const SpriteEdges &e, bool xyBillboard, bool roll, float viewYaw, float viewPitch,
-	float rollDegrees, const float *rollOrigin, float pixelStretch, const float *faceFrom, float out[4][3])
+	float rollDegrees, const float *rollOrigin, float pixelStretch, const float *faceFrom, float out[4][3], const AngledRoll *angled)
 {
 	if (!xyBillboard && !roll && faceFrom == nullptr)
 	{
@@ -171,10 +221,24 @@ void ComputeSpriteCorners(const SpriteEdges &e, bool xyBillboard, bool roll, flo
 	const bool aboutOrigin = roll && rollOrigin != nullptr;
 	const float xx = aboutOrigin ? -xc + rollOrigin[0] : 0.f, yy = aboutOrigin ? -yc + rollOrigin[1] : 0.f, zz = aboutOrigin ? -zc + rollOrigin[2] : 0.f;
 	if (aboutOrigin) mat.Translate(xx, zz, yy);
+	// [Doruk-Aksoy] +ANGLEDROLL takes only the Y billboard's roll: the roll's axis from the actor's yaw and the billboard's turn about the rolled axis toward the viewer.
+	const bool angledHere = angled != nullptr && roll && !xyOrder;
+	float rollAxisRad = angleRad, rolled = rollDegrees, rolledYaw = 0.f;
+	if (angledHere)
+	{
+		rolled = fmodf(rollDegrees, 360.f);
+		rollAxisRad = (float)(((270.0 - viewYaw) + angled->yawDeg - 90.0) * (kPi / 180.));
+		const float rel[3] = { xc - angled->viewX + xx, yc - angled->viewY + yy, zc - angled->viewZ + zz };
+		float tilted[3];
+		RollTilt(angled->yawDeg, rolled, rel[0], rel[1], rel[2], tilted);
+		rolledYaw = (float)(270.0 - atan2((double)tilted[1], (double)tilted[0]) * (180. / kPi));
+	}
 	if (!xyOrder) mat.Scale(1.f, unstretch, 1.f);
 	// [rc4l] The float sin and cos, which is what GLSprite::Draw's call on a float resolves to; the double ones differ in the last bit.
 	if (xyBillboard) mat.Rotate(-sinf(angleRad), 0, cosf(angleRad), -viewPitch);
-	if (roll) mat.Rotate(cosf(angleRad), 0, sinf(angleRad), rollDegrees);
+	if (angledHere) mat.Rotate(0, 1, 0, -viewYaw);
+	if (roll) mat.Rotate(cosf(rollAxisRad), 0, sinf(rollAxisRad), rolled);
+	if (angledHere) mat.Rotate(0, 1, 0, rolledYaw);
 	if (!xyOrder) mat.Scale(1.f, pixelStretch, 1.f);
 	if (aboutOrigin) mat.Translate(-xx, -zz, -yy);
 	if (xyOrder) mat.Scale(1.f, pixelStretch, 1.f);

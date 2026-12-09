@@ -35,8 +35,10 @@ void BuildTicSprites(const zx::gamecopy::ActorRecord *const *things, int count);
 void SplitFrameSprites(const zx::gamecopy::ActorRecord *const *things, int count);
 // [Doruk-Aksoy] The last split's tic pieces shown and actors derived for the frame.
 void LastTicSplit(int &shown, int &frameDerived);
+// [Doruk-Aksoy] How many reasons LastTicWhy counts.
+enum { kTicWhyReasons = 12 };
 // [Doruk-Aksoy] The last tic derive's actors left out, by reason: never drawn this tic, not drawn here, player or bob, model, shape, sector, actor shader, clip, glow, shadow or fog layer, lane, pieces.
-void LastTicWhy(int out[12]);
+void LastTicWhy(int out[kTicWhyReasons]);
 // [Doruk-Aksoy] How many times the tic stream was made since the last call, which a test holds to the tics run.
 unsigned TakeTicBuilds();
 

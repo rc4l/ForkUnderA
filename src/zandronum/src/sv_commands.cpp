@@ -104,6 +104,7 @@
 #include "features/decorate-uzdoom/computation/weaponparams_compute.h"	// [Doruk-Aksoy] ComputeRailgunExtended
 #include "features/burrow/burrow.h"   // [MGOOOOOO] the burrow properties SetThingProperty carries
 #include "features/sticky/sticky.h"   // [MGOOOOOO] FuaThingStick's WireStick, and StickHostAlpha on SetThingProperty
+#include "features/attach-light/computation/attachlight_compute.h"	// [Doruk-Aksoy] FuaThingUserLight's UserLight
 
 CVAR (Bool, sv_showwarnings, false, CVAR_GLOBALCONFIG|CVAR_ARCHIVE)
 
@@ -589,6 +590,47 @@ void SERVERCOMMANDS_FuaThingStick( AActor *pActor, const zx::sticky::WireStick &
 	command.SetOffsetZ( stick.oz );
 	command.SetAngle( static_cast<int>( stick.angle ));
 	command.SetTics( stick.tics );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+//
+// [Doruk-Aksoy] features/attach-light: a light DECORATE attached by id, its GLDEFS name or its own type, colour, sizes and flags.
+void SERVERCOMMANDS_FuaThingUserLight( AActor *pActor, const zx::attachlight::UserLight &light, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	// [Doruk-Aksoy] features/net-snapshot: not sent for an actor the snapshot carries instead, as SetThingViewAngles.
+	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_EXISTENCE ))
+		return;
+
+	if ( EnsureActorHasNetID( pActor ) == false )
+		return;
+
+	ServerCommands::FuaThingUserLight command;
+	command.SetActor( pActor );
+	command.SetId( FName( ENamedName( light.id )).GetChars( ));
+	command.SetDef( light.def != NAME_None ? FName( ENamedName( light.def )).GetChars( ) : "" );
+	command.SetType( light.type );
+	command.SetColor( static_cast<int>( light.color ));
+	command.SetRadius1( light.radius1 );
+	command.SetRadius2( light.radius2 );
+	command.SetFlags( light.flags );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+//
+// [Doruk-Aksoy] features/attach-light: A_RemoveLight's id.
+void SERVERCOMMANDS_FuaRemoveThingUserLight( AActor *pActor, const char *id, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_EXISTENCE ))
+		return;
+
+	if ( EnsureActorHasNetID( pActor ) == false )
+		return;
+
+	ServerCommands::FuaRemoveThingUserLight command;
+	command.SetActor( pActor );
+	command.SetId( id );
 	command.sendCommandToClients( ulPlayerExtra, flags );
 }
 
@@ -2102,6 +2144,10 @@ void SERVERCOMMANDS_MoveThingExact( AActor *actor, ULONG bits, ULONG ulPlayerExt
 // [Doruk-Aksoy] A death's place: a client walks a monster itself between updates and keeps a walking update's rounded coordinates as its last, so one left out or reused put a corpse a unit, or a step of narrow stairs, from the server's.
 void SERVERCOMMANDS_MoveThingExactWhole( AActor *actor, ULONG bits )
 {
+	// [Kaori-Chani] features/net-snapshot: not sent for an actor the snapshot carries instead.
+	if ( zx::netsnapshot::SuppressesLegacy( actor, SNAPLEGACY_EXISTENCE ))
+		return;
+
 	MoveThingExactCommand( actor, bits, MAXPLAYERS, 0, false );
 }
 
@@ -2121,7 +2167,7 @@ void SERVERCOMMANDS_MoveThingExactAtSpawn( AActor *actor, ULONG bits )
 void SERVERCOMMANDS_KillThing( AActor *pActor, AActor *pSource, AActor *pInflictor )
 {
 	// [Kaori-Chani] features/net-snapshot: the snapshot carries this actor's animation instead.
-	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_ANIM ))
+	if ( zx::netsnapshot::SuppressesLegacyAnim( pActor ))
 		return;
 
 	if ( !EnsureActorHasNetID (pActor) )
@@ -2141,7 +2187,7 @@ void SERVERCOMMANDS_KillThing( AActor *pActor, AActor *pSource, AActor *pInflict
 void SERVERCOMMANDS_SetThingState( AActor *pActor, NetworkActorState state, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
 	// [Kaori-Chani] features/net-snapshot: the snapshot carries this actor's animation instead.
-	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_ANIM ))
+	if ( zx::netsnapshot::SuppressesLegacyAnim( pActor ))
 		return;
 
 	if ( !EnsureActorHasNetID (pActor) )
@@ -2676,7 +2722,7 @@ void SERVERCOMMANDS_SetThingGravity( AActor *pActor, ULONG ulPlayerExtra, Server
 void SERVERCOMMANDS_SetThingFrame( AActor *pActor, FState *pState, ULONG ulPlayerExtra, ServerCommandFlags flags, bool bCallStateFunction )
 {
 	// [Kaori-Chani] features/net-snapshot: the snapshot carries this actor's animation instead.
-	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_ANIM ))
+	if ( zx::netsnapshot::SuppressesLegacyAnim( pActor ))
 		return;
 
 	if ( !EnsureActorHasNetID (pActor) || (pState == NULL) )
@@ -2771,7 +2817,7 @@ void SERVERCOMMANDS_SetWeaponAmmoGive( AActor *pActor, ULONG ulPlayerExtra, Serv
 void SERVERCOMMANDS_ThingIsCorpse( AActor *pActor, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
 	// [Kaori-Chani] features/net-snapshot: the snapshot carries this actor's animation instead.
-	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_ANIM ))
+	if ( zx::netsnapshot::SuppressesLegacyAnim( pActor ))
 		return;
 
 	if ( !EnsureActorHasNetID (pActor) )
@@ -2834,6 +2880,10 @@ void SERVERCOMMANDS_ThingActivate( AActor *pActor, AActor *pActivator, ULONG ulP
 	if ( !EnsureActorHasNetID (pActor) )
 		return;
 
+	// [Kaori-Chani] features/net-snapshot: not sent for an actor the snapshot carries instead.
+	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_EXISTENCE ))
+		return;
+
 	ServerCommands::ThingActivate command;
 	command.SetActor( pActor );
 	command.SetActivator( pActivator );
@@ -2845,6 +2895,10 @@ void SERVERCOMMANDS_ThingActivate( AActor *pActor, AActor *pActivator, ULONG ulP
 void SERVERCOMMANDS_ThingDeactivate( AActor *pActor, AActor *pActivator, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
 	if ( !EnsureActorHasNetID (pActor) )
+		return;
+
+	// [Kaori-Chani] features/net-snapshot: not sent for an actor the snapshot carries instead.
+	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_EXISTENCE ))
 		return;
 
 	ServerCommands::ThingDeactivate command;
@@ -2875,7 +2929,7 @@ void SERVERCOMMANDS_RespawnDoomThing( AActor *pActor, bool bFog, ULONG ulPlayerE
 void SERVERCOMMANDS_RespawnRavenThing( AActor *pActor, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
 	// [Kaori-Chani] features/net-snapshot: the snapshot carries this actor's animation instead.
-	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_ANIM ))
+	if ( zx::netsnapshot::SuppressesLegacyAnim( pActor ))
 		return;
 
 	if ( !EnsureActorHasNetID (pActor) )
@@ -3543,7 +3597,7 @@ void SERVERCOMMANDS_SpawnMissileExact( AActor *pMissile, ULONG ulPlayerExtra, Se
 void SERVERCOMMANDS_MissileExplode( AActor *pMissile, line_t *pLine, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
 	// [Kaori-Chani] features/net-snapshot: the snapshot carries this actor's animation instead.
-	if ( zx::netsnapshot::SuppressesLegacy( pMissile, SNAPLEGACY_ANIM ))
+	if ( zx::netsnapshot::SuppressesLegacyAnim( pMissile ))
 		return;
 
 	if ( !EnsureActorHasNetID (pMissile) )
@@ -4062,7 +4116,8 @@ void SERVERCOMMANDS_DoSectorLightFlicker( ULONG ulSector, LONG lMaxLight, LONG l
 	if ( ulSector >= (ULONG)numsectors )
 		return;
 
-	ServerCommands::DoSectorLightFireFlicker command;
+	// [Kaori-Chani] Stock built a fire flicker, so a client ran one where the server flickered.
+	ServerCommands::DoSectorLightFlicker command;
 	command.SetSector( &sectors[ulSector] );
 	command.SetMaxLight( lMaxLight );
 	command.SetMinLight( lMinLight );
@@ -5288,6 +5343,10 @@ void SERVERCOMMANDS_CancelFade( const ULONG ulPlayer, ULONG ulPlayerExtra, Serve
 //
 void SERVERCOMMANDS_PlayBounceSound( const AActor *pActor, const bool bOnfloor, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
+	// [Kaori-Chani] features/net-snapshot: the bounce's own sound already goes as a sound event.
+	if ( zx::netsnapshot::SoundEventsCarry( pActor ))
+		return;
+
 	if ( !EnsureActorHasNetID (pActor) )
 		return;
 

@@ -140,7 +140,7 @@ int GetProjectedDecalsGpu(const GpuDecal **out)
 		// [rc4l] A shaded decal's texture is an alpha mask and its colour is its own AlphaColor.
 		g.redToAlpha = !!(d.RenderStyle.Flags & STYLEF_RedIsAlpha);
 		g.translation = d.Translation;
-		g.blend = zx::sprites::ComputeSpriteBlendMode(d.RenderStyle.BlendOp, d.RenderStyle.DestAlpha, alpha);
+		g.blend = zx::sprites::ComputeSpriteBlendMode(d.RenderStyle.BlendOp, d.RenderStyle.SrcAlpha, d.RenderStyle.DestAlpha, alpha);
 		g.fullbright = !!(d.RenderFlags & RF_FULLBRIGHT);
 		if (g.redToAlpha) ComputeUnpackRGB(d.AlphaColor, g.r, g.g, g.b);
 		else g.r = g.g = g.b = 1.f;

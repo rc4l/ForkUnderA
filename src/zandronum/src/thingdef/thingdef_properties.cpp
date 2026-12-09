@@ -475,6 +475,7 @@ DEFINE_PROPERTY(skip_super, 0, Actor)
 	}
 
 	defaults->CopyClassDefaults(GetDefault<AActor>());
+	info->Fields = RUNTIME_CLASS(AActor)->ActorInfo->Fields;	// [Doruk-Aksoy] And the class values its actors read (features/actor-layout).
 	if (bag.DropItemList != NULL)
 	{
 		FreeDropItemChain (bag.DropItemList);
@@ -597,19 +598,19 @@ static void SetGroupProperty(Baggage &bag, int value, zx::decorateuzdoom::GroupK
 DEFINE_PROPERTY(infightinggroup, I, Actor)
 {
 	PROP_INT_PARM(i, 0);
-	SetGroupProperty(bag, i, zx::decorateuzdoom::kInfightingGroup, defaults->InfightingGroup, "Infighting groups");
+	SetGroupProperty(bag, i, zx::decorateuzdoom::kInfightingGroup, info->Fields.InfightingGroup, "Infighting groups");
 }
 
 DEFINE_PROPERTY(projectilegroup, I, Actor)
 {
 	PROP_INT_PARM(i, 0);
-	SetGroupProperty(bag, i, zx::decorateuzdoom::kProjectileGroup, defaults->ProjectileGroup, "Projectile groups");
+	SetGroupProperty(bag, i, zx::decorateuzdoom::kProjectileGroup, info->Fields.ProjectileGroup, "Projectile groups");
 }
 
 DEFINE_PROPERTY(splashgroup, I, Actor)
 {
 	PROP_INT_PARM(i, 0);
-	SetGroupProperty(bag, i, zx::decorateuzdoom::kSplashGroup, defaults->SplashGroup, "Splash groups");
+	SetGroupProperty(bag, i, zx::decorateuzdoom::kSplashGroup, info->Fields.SplashGroup, "Splash groups");
 }
 
 DEFINE_PROPERTY(missilechancemult, F, Actor)
@@ -667,6 +668,20 @@ DEFINE_PROPERTY(landingspeed, F, Actor)
 {
 	PROP_FIXED_PARM(i, 0);
 	info->Class->Meta.SetMetaFixed(AMETA_LandingSpeed, i);
+}
+
+// [Doruk-Aksoy] uzdoom@150e893c: how much a shadow spoils this shooter's aim.
+DEFINE_PROPERTY(shadowaimfactor, F, Actor)
+{
+	PROP_FIXED_PARM(i, 0);
+	info->Class->Meta.SetMetaFixed(AMETA_ShadowAimFactor, i);
+}
+
+// [Doruk-Aksoy] uzdoom@150e893c: how much this actor's shadow, or its SHADOWBLOCK, spoils an aim at it.
+DEFINE_PROPERTY(shadowpenaltyfactor, F, Actor)
+{
+	PROP_FIXED_PARM(i, 0);
+	info->Class->Meta.SetMetaFixed(AMETA_ShadowPenaltyFactor, i);
 }
 
 // [Doruk-Aksoy] uzdoom@2c7a0c87: how far a FLOATBOB actor bobs, 1.0 being 8 units.
@@ -751,7 +766,7 @@ DEFINE_PROPERTY(projectilekickback, I, Actor)
 {
 	PROP_INT_PARM(id, 0);
 
-	defaults->projectileKickback = id;
+	info->Fields.projectileKickback = id;
 }
 
 //==========================================================================
@@ -942,7 +957,7 @@ DEFINE_PROPERTY(attacksound, S, Actor)
 DEFINE_PROPERTY(bouncesound, S, Actor)
 {
 	PROP_STRING_PARM(str, 0);
-	defaults->BounceSound = str;
+	info->Fields.BounceSound = str;
 }
 
 //==========================================================================
@@ -951,7 +966,7 @@ DEFINE_PROPERTY(bouncesound, S, Actor)
 DEFINE_PROPERTY(wallbouncesound, S, Actor)
 {
 	PROP_STRING_PARM(str, 0);
-	defaults->WallBounceSound = str;
+	info->Fields.WallBounceSound = str;
 }
 
 //==========================================================================
@@ -996,7 +1011,7 @@ DEFINE_PROPERTY(howlsound, S, Actor)
 DEFINE_PROPERTY(crushpainsound, S, Actor)
 {
 	PROP_STRING_PARM(str, 0);
-	defaults->CrushPainSound = str;
+	info->Fields.CrushPainSound = str;
 }
 
 //==========================================================================
@@ -1041,12 +1056,14 @@ DEFINE_PROPERTY(renderstyle, S, Actor)
 	PROP_STRING_PARM(str, 0);
 	static const char * renderstyles[]={
 		"NONE", "NORMAL", "FUZZY", "SOULTRANS", "OPTFUZZY", "STENCIL", 
-		"TRANSLUCENT", "ADD", "SHADED", "SHADOW", "SUBTRACT", "ADDSTENCIL", "ADDSHADED", NULL };
+		"TRANSLUCENT", "ADD", "SHADED", "SHADOW", "SUBTRACT", "ADDSTENCIL", "ADDSHADED",
+		"COLORBLEND", "COLORADD", "MULTIPLY", NULL };	// [Doruk-Aksoy] uzdoom@59b4e297c0's three colour styles
 
 	static const int renderstyle_values[]={
 		STYLE_None, STYLE_Normal, STYLE_Fuzzy, STYLE_SoulTrans, STYLE_OptFuzzy,
 			STYLE_TranslucentStencil, STYLE_Translucent, STYLE_Add, STYLE_Shaded,
-			STYLE_Shadow, STYLE_Subtract, STYLE_AddStencil, STYLE_AddShaded};
+			STYLE_Shadow, STYLE_Subtract, STYLE_AddStencil, STYLE_AddShaded,
+			STYLE_ColorBlend, STYLE_ColorAdd, STYLE_Multiply};
 
 	// make this work for old style decorations, too.
 	if (!strnicmp(str, "style_", 6)) str+=6;
@@ -1216,7 +1233,7 @@ DEFINE_PROPERTY(missileheight, F, Actor)
 DEFINE_PROPERTY(pushfactor, F, Actor)
 {
 	PROP_FIXED_PARM(id, 0);
-	defaults->pushfactor = id;
+	info->Fields.pushfactor = id;
 }
 
 //==========================================================================
@@ -1346,7 +1363,7 @@ DEFINE_PROPERTY(bouncetype, S, Actor)
 DEFINE_PROPERTY(bouncefactor, F, Actor)
 {
 	PROP_FIXED_PARM(id, 0);
-	defaults->bouncefactor = clamp<fixed_t>(id, 0, FRACUNIT);
+	info->Fields.bouncefactor = clamp<fixed_t>(id, 0, FRACUNIT);
 }
 
 //==========================================================================
@@ -1355,7 +1372,7 @@ DEFINE_PROPERTY(bouncefactor, F, Actor)
 DEFINE_PROPERTY(wallbouncefactor, F, Actor)
 {
 	PROP_FIXED_PARM(id, 0);
-	defaults->wallbouncefactor = clamp<fixed_t>(id, 0, FRACUNIT);
+	info->Fields.wallbouncefactor = clamp<fixed_t>(id, 0, FRACUNIT);
 }
 
 //==========================================================================
@@ -1376,25 +1393,25 @@ DEFINE_PROPERTY(bouncecount, I, Actor)
 DEFINE_PROPERTY(rippermaxdamage, I, Actor)
 {
 	PROP_INT_PARM(id, 0);
-	defaults->RipperMaxDamage = MAX<int>(0, id);
+	info->Fields.RipperMaxDamage = MAX<int>(0, id);
 }
 
 DEFINE_PROPERTY(rippercount, I, Actor)
 {
 	PROP_INT_PARM(id, 0);
-	defaults->RipperCount = MAX<int>(0, id);
+	info->Fields.RipperCount = MAX<int>(0, id);
 }
 
 DEFINE_PROPERTY(rippermaxcount, I, Actor)
 {
 	PROP_INT_PARM(id, 0);
-	defaults->RipperMaxCount = MAX<int>(0, id);
+	info->Fields.RipperMaxCount = MAX<int>(0, id);
 }
 
 DEFINE_PROPERTY(ripperdamagefactor, F, Actor)
 {
 	PROP_FIXED_PARM(id, 0);
-	defaults->RipperDamageFactor = MAX<fixed_t>(0, id);
+	info->Fields.RipperDamageFactor = MAX<fixed_t>(0, id);
 }
 
 //==========================================================================
@@ -1495,7 +1512,7 @@ DEFINE_PROPERTY(riplevelmax, I, Actor)
 DEFINE_PROPERTY(ripsound, S, Actor)
 {
 	PROP_STRING_PARM(str, 0);
-	defaults->RipSound = str;
+	info->Fields.RipSound = str;
 }
 
 //==========================================================================
@@ -1541,8 +1558,8 @@ DEFINE_PROPERTY(damagetype, S, Actor)
 DEFINE_PROPERTY(paintype, S, Actor)
 {
 	PROP_STRING_PARM(str, 0);
-	if (!stricmp(str, "Normal")) defaults->PainType = NAME_None;
-	else defaults->PainType=str;
+	if (!stricmp(str, "Normal")) info->Fields.PainType = NAME_None;
+	else info->Fields.PainType=str;
 }
 
 //==========================================================================
@@ -1551,8 +1568,8 @@ DEFINE_PROPERTY(paintype, S, Actor)
 DEFINE_PROPERTY(deathtype, S, Actor)
 {
 	PROP_STRING_PARM(str, 0);
-	if (!stricmp(str, "Normal")) defaults->DeathType = NAME_None;
-	else defaults->DeathType=str;
+	if (!stricmp(str, "Normal")) info->Fields.DeathType = NAME_None;
+	else info->Fields.DeathType=str;
 }
 
 //==========================================================================
@@ -1693,6 +1710,60 @@ DEFINE_PROPERTY(spriterotation, F, Actor)
 	PROP_FLOAT_PARM(i, 0);
 	// [Doruk-Aksoy] uzdoom@dfed6ac1fb: the turn its sprite's rotation takes beyond its angle.
 	defaults->ExtW().SpriteRotation = i;
+}
+
+//==========================================================================
+//
+//==========================================================================
+DEFINE_PROPERTY(visibleangles, FF, Actor)
+{
+	PROP_FLOAT_PARM(start, 0);
+	PROP_FLOAT_PARM(end, 1);
+	// [Doruk-Aksoy] uzdoom@dfa4f38c8f: the band of view angles +MASKROTATION shows it from.
+	defaults->ExtW().VisibleStartAngle = start;
+	defaults->ExtW().VisibleEndAngle = end;
+}
+
+//==========================================================================
+//
+//==========================================================================
+DEFINE_PROPERTY(visiblepitch, FF, Actor)
+{
+	PROP_FLOAT_PARM(start, 0);
+	PROP_FLOAT_PARM(end, 1);
+	// [Doruk-Aksoy] uzdoom@dfa4f38c8f: the band of view pitches +MASKROTATION shows it from.
+	defaults->ExtW().VisibleStartPitch = start;
+	defaults->ExtW().VisibleEndPitch = end;
+}
+
+//==========================================================================
+//
+//==========================================================================
+DEFINE_PROPERTY(lightlevel, I, Actor)
+{
+	PROP_INT_PARM(i, 0);
+	// [Doruk-Aksoy] uzdoom@3d14cec191: the light it is drawn at in place of its sector's, kept as UZDoom's int16_t field keeps it.
+	defaults->ExtW().LightLevel = (int16_t)i;
+}
+
+//==========================================================================
+//
+//==========================================================================
+DEFINE_PROPERTY(angledrolloffset, F, Actor)
+{
+	PROP_FLOAT_PARM(i, 0);
+	// [Doruk-Aksoy] uzdoom@19291c5e5c: the turn +ANGLEDROLL takes off its angle before leaning.
+	defaults->ExtW().AngledRollOffset = i;
+}
+
+//==========================================================================
+//
+//==========================================================================
+DEFINE_PROPERTY(leanroll, 0, Actor)
+{
+	// [Doruk-Aksoy] uzdoom@19291c5e5c: the standard flags for a roll that leans with its angle.
+	defaults->renderflags |= RF_ROLLSPRITE;
+	defaults->renderflags2 |= RF2_STRETCHPIXELS | RF2_ANGLEDROLL;
 }
 
 //==========================================================================
@@ -2171,7 +2242,7 @@ DEFINE_CLASS_PROPERTY(respawntics, I, Inventory)
 DEFINE_CLASS_PROPERTY(usesound, S, Inventory)
 {
 	PROP_STRING_PARM(str, 0);
-	defaults->UseSound = str;
+	info->Fields.UseSound = str;
 }
 
 //==========================================================================

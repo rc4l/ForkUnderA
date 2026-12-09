@@ -99,6 +99,61 @@ TEST(SpriteQuad, ARollTurnsAboutTheOriginUnlessAboutTheMiddle)
 	for (int i = 0; i < 4; i++) for (int k = 0; k < 3; k++) EXPECT_EQ(c[i][k], d[i][k]);
 }
 
+// [Doruk-Aksoy] The map y of a rolled sprite's top edge's middle, seen by a viewer at viewX on the x axis looking along it.
+static float TopLeanY(float viewX, const AngledRoll *angled)
+{
+	const float viewYaw = viewX < 0.f ? 270.f : 90.f;   // [Doruk-Aksoy] GL's yaw, 270 less the view's
+	const float dirX = viewX < 0.f ? 1.f : -1.f;
+	const SpriteRect r = { -8.f, 32.f, 16.f, 32.f };
+	const SpriteEdges e = ComputeSpriteEdges(0.f, 0.f, 0.f, r, false, dirX, 0.f);
+	const float origin[3] = { 0.f, 0.f, 0.f };
+	float c[4][3];
+	ComputeSpriteCorners(e, false, true, viewYaw, 0.f, 30.f, origin, 1.f, nullptr, c, angled);
+	return (c[0][2] + c[1][2]) * 0.5f;
+}
+
+// [Doruk-Aksoy] uzdoom@19291c5e5c: a plain roll leans toward the same side of each viewer's screen, so the two sides of the actor see opposite leans; +ANGLEDROLL leans the same way on the map for both.
+TEST(SpriteQuad, AnAngledRollLeansTheSameWayFromEitherSide)
+{
+	EXPECT_LT(TopLeanY(-100.f, nullptr) * TopLeanY(100.f, nullptr), 0.f);
+	const AngledRoll front = { 0.0, -100.f, 0.f, 16.f }, back = { 0.0, 100.f, 0.f, 16.f };
+	const float a = TopLeanY(-100.f, &front), b = TopLeanY(100.f, &back);
+	EXPECT_GT(fabsf(a), 1.f);
+	EXPECT_GT(a * b, 0.f);
+}
+
+TEST(SpriteQuad, AnAngledRollIsIgnoredByAnXYBillboardAndWithoutARoll)
+{
+	const SpriteEdges e = { -8.f, 0.f, 8.f, 0.f, 32.f, 0.f };
+	const AngledRoll angled = { 45.0, -100.f, 0.f, 16.f };
+	float c[4][3], d[4][3];
+	ComputeSpriteCorners(e, true, true, 180.f, 20.f, 30.f, nullptr, 1.f, nullptr, c, &angled);
+	ComputeSpriteCorners(e, true, true, 180.f, 20.f, 30.f, nullptr, 1.f, nullptr, d);
+	for (int i = 0; i < 4; i++) for (int k = 0; k < 3; k++) EXPECT_EQ(c[i][k], d[i][k]);
+	ComputeSpriteCorners(e, false, false, 180.f, 0.f, 30.f, nullptr, 1.f, nullptr, c, &angled);
+	ComputeSpriteCorners(e, false, false, 180.f, 0.f, 30.f, nullptr, 1.f, nullptr, d);
+	for (int i = 0; i < 4; i++) for (int k = 0; k < 3; k++) EXPECT_EQ(c[i][k], d[i][k]);
+}
+
+// [Doruk-Aksoy] Upside down about its own axis, it shows its back to a viewer off to its side and its front to one along the axis.
+TEST(SpriteQuad, AnAngledRollIsBackfacedOnlyWhenTurnedAwayFromTheViewer)
+{
+	EXPECT_FALSE(ComputeAngledRollBackfaced(0.0, 100.0, 0.0, 0.0, 0.0));
+	EXPECT_TRUE(ComputeAngledRollBackfaced(0.0, 100.0, 0.0, 0.0, 180.0));
+	EXPECT_FALSE(ComputeAngledRollBackfaced(100.0, 0.0, 0.0, 0.0, 180.0));
+}
+
+TEST(SpriteQuad, AnAngledRollSortsByWhereTheLeaningSpriteReaches)
+{
+	float dx = 1.f, dy = 1.f;
+	ComputeAngledRollSortShift(32.f, 0.f, 0.0, 0.0, dx, dy);
+	EXPECT_NEAR(dx, 0.f, 1e-6f); EXPECT_NEAR(dy, 0.f, 1e-6f);
+	ComputeAngledRollSortShift(32.f, 0.f, 0.0, 90.0, dx, dy);
+	EXPECT_NEAR(dx, 0.f, 1e-4f); EXPECT_NEAR(dy, -16.f, 1e-4f);
+	ComputeAngledRollSortShift(32.f, 0.f, 0.0, -90.0, dx, dy);
+	EXPECT_NEAR(dx, 0.f, 1e-4f); EXPECT_NEAR(dy, 16.f, 1e-4f);
+}
+
 // [Doruk-Aksoy] uzdoom@7ef6fa97, cf8a04c4, 5895f9b1, fa467073: a rolled or +SQUAREPIXELS sprite is widened by the root of the stretch and shortened by it, keeping its area, unless +STRETCHPIXELS.
 TEST(SpriteQuad, RolledAndSquarePixelSpritesUndoThePixelStretch)
 {
@@ -276,4 +331,42 @@ TEST(SpriteQuad, AFlatSpriteRollsAboutItsOriginUnlessAboutTheMiddle)
 	ExpectCorner(c[3], 132.f, 10.f, 168.f);
 	ComputeFlatSpriteCorners(100.f, 200.f, 10.f, r, 0.f, 0.f, 90.f, true, c);
 	ExpectCorner(c[3], 100.f, 10.f, 168.f);
+}
+
+// [Doruk-Aksoy] uzdoom@95b264bdb6: an isometric sprite stands its radius times the square root of two nearer the viewer, its height and width kept.
+TEST(SpriteQuad, AnIsometricSpriteIsDrawnNearerTheViewer)
+{
+	SpriteEdges e = { -8.f, 100.f, 8.f, 100.f, 56.f, 0.f };
+	ComputeIsometricPullIn(20.f, 0.f, 1.f, e);
+	EXPECT_FLOAT_EQ(-8.f, e.x1); EXPECT_FLOAT_EQ(8.f, e.x2);
+	EXPECT_NEAR(100.f - 20.f * sqrtf(2.f), e.y1, 1e-4f); EXPECT_NEAR(e.y1, e.y2, 1e-6f);
+	EXPECT_FLOAT_EQ(56.f, e.z1); EXPECT_FLOAT_EQ(0.f, e.z2);
+	SpriteEdges side = { 0.f, -8.f, 0.f, 8.f, 1.f, 0.f };
+	ComputeIsometricPullIn(10.f, -1.f, 0.f, side);
+	EXPECT_NEAR(10.f * sqrtf(2.f), side.x1, 1e-4f); EXPECT_FLOAT_EQ(-8.f, side.y1); EXPECT_FLOAT_EQ(8.f, side.y2);
+}
+
+// [Doruk-Aksoy] uzdoom@95b264bdb6: looking level along an axis, a 16-radius sprite 32 wide and 64 tall stands sqrt(1 + s^2) taller, s its floor distance over its height.
+TEST(SpriteQuad, AnIsometricSpriteIsStretchedByItsFloorDistance)
+{
+	const double s = 16.0 * (sqrt(2.0) + 1.0) / 64.0;
+	EXPECT_NEAR(sqrt(1.0 + s * s), ComputeIsometricScaleY(16.f, 32.f, 64.f, 1.f, 0.f, 0.f, 1.f), 1e-5);
+	// [Doruk-Aksoy] Along a diagonal the floor distance takes the larger factor and loses half the width times one.
+	const float d = sqrtf(0.5f);
+	const double sd = (16.0 * (sqrt(2.0) + 1.0 / d) - 16.0) / 64.0;
+	EXPECT_NEAR(sqrt(1.0 + sd * sd), ComputeIsometricScaleY(16.f, 32.f, 64.f, d, d, 0.f, 1.f), 1e-5);
+	// [Doruk-Aksoy] Looking down 30 degrees takes the pitch out of the stretch and divides by its cosine.
+	const double down = sqrt(1.0 + s * s - 2.0 * 0.5 * s) / cos(3.14159265358979 / 6.0);
+	EXPECT_NEAR(down, ComputeIsometricScaleY(16.f, 32.f, 64.f, 1.f, 0.f, 0.5f, (float)cos(3.14159265358979 / 6.0)), 1e-4);
+}
+
+// [Doruk-Aksoy] No radius, no height, or a floor distance of nothing leaves the sprite as it is.
+TEST(SpriteQuad, AnIsometricSpriteWithNothingToStretchKeepsItsHeight)
+{
+	EXPECT_FLOAT_EQ(1.f, ComputeIsometricScaleY(0.f, 32.f, 64.f, 1.f, 0.f, 0.f, 1.f));
+	EXPECT_FLOAT_EQ(1.f, ComputeIsometricScaleY(16.f, 32.f, 0.f, 1.f, 0.f, 0.f, 1.f));
+	EXPECT_FLOAT_EQ(1.f, ComputeIsometricScaleY(1.f, 2.f * (float)(sqrt(2.0) + 1.0), 64.f, 1.f, 1.f, 0.f, 1.f));
+	// [Doruk-Aksoy] Looking straight down the cosine it divides by is held at 0.01.
+	const double s = 16.0 * (sqrt(2.0) + 1.0) / 64.0;
+	EXPECT_NEAR(sqrt(1.0 + s * s) / 0.01, ComputeIsometricScaleY(16.f, 32.f, 64.f, 1.f, 0.f, 0.f, 0.f), 1e-2);
 }

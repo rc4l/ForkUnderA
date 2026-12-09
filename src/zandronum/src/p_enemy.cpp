@@ -32,6 +32,7 @@
 #include <stdlib.h>
 
 #include "features/decorate-uzdoom/classprops.h"
+#include "features/decorate-uzdoom/shadowaim.h"
 #include "templates.h"
 #include "m_random.h"
 #include "i_system.h"
@@ -79,6 +80,7 @@
 #include "features/mbf21/dehflags.h"	// [Doruk-Aksoy] CanJump
 #include "p_setup.h"	// [rc4l] P_TranslateLineDef for UMAPINFO boss actions
 #include "features/compat-rules/computation/compatrules_compute.h"	// [Doruk-Aksoy] compat_infinitemelee
+#include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
 
 static FRandom pr_checkmissilerange ("CheckMissileRange");
 static FRandom pr_opendoor ("OpenDoor");
@@ -184,7 +186,8 @@ static void NoiseMarkSector(sector_t *sec, AActor *soundtarget, bool splash, AAc
 	// [RH] Set this in the actors in the sector instead of the sector itself.
 	for (AActor *actor = sec->thinglist; actor != NULL; actor = actor->snext)
 	{
-		if (actor != soundtarget && (!splash || !(actor->flags4 & MF4_NOSPLASHALERT)) &&
+		// [Doruk-Aksoy] uzdoom@f7e62a8cd6: a client-side actor is in no sector's list there, so no noise reaches it.
+		if (actor != soundtarget && !zx::decorateuzdoom::IsClientSide(actor) && (!splash || !(actor->flags4 & MF4_NOSPLASHALERT)) &&
 			(!maxdist || (P_AproxDistance(actor->x - emitter->x, actor->y - emitter->y) <= maxdist)))
 		{
 			actor->LastHeard = soundtarget;
@@ -576,7 +579,7 @@ bool P_Move (AActor *actor)
 
 	// [RH] I'm not so sure this is such a good idea
 	// [GZ] That's why it's compat-optioned.
-	if (compatflags & COMPATF_MBFMONSTERMOVE)
+	if (compatflags & COMPATF_MBFMONSTERMOVE && !(actor->flags8 & MF8_NOFRICTION))	// [Doruk-Aksoy] uzdoom@d2d684a3
 	{
 		// killough 10/98: make monsters get affected by ice and sludge too:
 		movefactor = P_GetMoveFactor (actor, &friction);
@@ -1527,7 +1530,7 @@ bool P_LookForMonsters (AActor *actor)
 {
 	int count;
 	AActor *mo;
-	TThinkerIterator<AActor> iterator;
+	zx::decorateuzdoom::TSideIterator<AActor> iterator(zx::decorateuzdoom::IsClientSide(actor));	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: the caller's side of the world
 
 	// [BC] This is handled server side.
 	if ( NETWORK_InClientMode() )
@@ -1967,7 +1970,7 @@ bool P_LookForPlayers (AActor *actor, INTBOOL allaround, FLookExParams *params)
 
 						if (actor->MissileState != NULL)
 						{
-							actor->SetState(actor->SeeState, true);
+							actor->SetState(actor->Cls().SeeState, true);
 							actor->flags &= ~MF_JUSTHIT;
 						}
 
@@ -2187,13 +2190,13 @@ DEFINE_ACTION_FUNCTION(AActor, A_Look)
 				goto seeyou;
 
 			// Let the self wander around aimlessly looking for a fight
-			if (self->SeeState != NULL)
+			if (self->Cls().SeeState != NULL)
 			{
 				// [BC] Tell clients to set the thing's state.
 				if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 					SERVERCOMMANDS_SetThingState( self, STATE_SEE );
 
-				self->SetState (self->SeeState);
+				self->SetState (self->Cls().SeeState);
 			}
 			else
 			{
@@ -2244,7 +2247,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_Look)
 		if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 			SERVERCOMMANDS_SetThingState( self, STATE_SEE );
 
-		self->SetState (self->SeeState);
+		self->SetState (self->Cls().SeeState);
 	}
 }
 
@@ -2370,13 +2373,13 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_LookEx)
                     }
                     else
                     {
-                        if (self->SeeState != NULL)
+                        if (self->Cls().SeeState != NULL)
                         {
 							// [TP] Tell clients to set the thing's state.
 							if ( NETWORK_GetState() == NETSTATE_SERVER )
 								SERVERCOMMANDS_SetThingState( self, STATE_SEE );
 
-                            self->SetState (self->SeeState);
+                            self->SetState (self->Cls().SeeState);
                         }
                         else
                         {
@@ -2461,7 +2464,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_LookEx)
 				if ( NETWORK_GetState() == NETSTATE_SERVER )
 					SERVERCOMMANDS_SetThingState( self, STATE_SEE );
 
-                self->SetState (self->SeeState);
+                self->SetState (self->Cls().SeeState);
             }
         }
 	}
@@ -2587,7 +2590,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_Look2)
 			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 				SERVERCOMMANDS_SetThingState( self, STATE_SEE );
 
-			self->SetState (self->SeeState);
+			self->SetState (self->Cls().SeeState);
 			return;
 		}
 		else
@@ -2599,7 +2602,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_Look2)
 			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 				SERVERCOMMANDS_SetThingState( self, STATE_SEE );
 
-			self->SetState (self->SeeState);
+			self->SetState (self->Cls().SeeState);
 			self->flags4 |= MF4_INCOMBAT;
 			return;
 		}
@@ -3475,12 +3478,23 @@ void A_Face (AActor *self, AActor *other, angle_t max_turn, angle_t max_pitch, a
 		// [rc4l] uzdoom@10fec95cd -- the last FAF_NODISTFACTOR conditional; the offset is simply
 		// always applied now, which is what the flag was standing in the way of.
 		self->pitch += fixed_t::FromUnsignedBits(pitch_offset);
+
+		// [Doruk-Aksoy] uzdoom@814c6f21: SHADOWAIMVERT also spoils the pitch an unlimited face settles on.
+		fixed_t shadowPenalty;
+		if ((self->flags9 & MF9_SHADOWAIMVERT) && max_pitch == 0 && self->pitch == other_pitch &&
+			zx::decorateuzdoom::PerformShadowChecks(self, other, self->x, self->y, self->z + self->height / 2, shadowPenalty))
+		{
+			self->pitch += fixed_t::FromSignedBits(zx::decorateuzdoom::ShadowSpread(self, pr_facetarget.Random2(), zx::decorateuzdoom::SHADOW_STEP_FACE, shadowPenalty));
+		}
 	}
 
 	// This will never work well if the turn angle is limited.
-	if (max_turn == 0 && (self->angle == other_angle) && other->flags & MF_SHADOW && !(self->flags6 & MF6_SEEINVISIBLE) )
+	// [Doruk-Aksoy] uzdoom@5b98eade's shadow check (features/decorate-uzdoom/shadowaim).
+	fixed_t shadowPenalty;
+	if (max_turn == 0 && (self->angle == other_angle) &&
+		zx::decorateuzdoom::PerformShadowChecks(self, other, self->x, self->y, self->z + self->height / 2, shadowPenalty))
     {
-		self->angle += pr_facetarget.Random2() << 21;
+		self->angle += zx::decorateuzdoom::ShadowSpread(self, pr_facetarget.Random2(), zx::decorateuzdoom::SHADOW_STEP_FACE, shadowPenalty);
     }
 
 	// [BC] Update the thing's angle.
@@ -3589,9 +3603,13 @@ DEFINE_ACTION_FUNCTION(AActor, A_MonsterRail)
 									self->target->x - self->target->velx * 3,
 									self->target->y - self->target->vely * 3);
 
-	if (self->target->flags & MF_SHADOW && !(self->flags6 & MF6_SEEINVISIBLE))
+	// [Doruk-Aksoy] uzdoom@5b98eade's shadow check from where P_RailAttack fires (features/decorate-uzdoom/shadowaim).
+	fixed_t shadowPenalty;
+	if (zx::decorateuzdoom::PerformShadowChecks(self, self->target, self->x, self->y, P_RailShootZ(self, 0, 0), shadowPenalty))
 	{
-		self->angle += pr_railface.Random2() << 21;
+		self->angle += zx::decorateuzdoom::ShadowSpread(self, pr_railface.Random2(), zx::decorateuzdoom::SHADOW_STEP_FACE, shadowPenalty);
+		if (self->flags9 & MF9_SHADOWAIMVERT)
+			self->pitch += fixed_t::FromSignedBits(zx::decorateuzdoom::ShadowSpread(self, pr_railface.Random2(), zx::decorateuzdoom::SHADOW_STEP_FACE, shadowPenalty));
 	}
 
 	// [BC] Set the thing's angle.
@@ -3943,7 +3961,7 @@ bool CheckBossDeath (AActor *actor)
 		return false; // no one left alive, so do not end game
 	
 	// Make sure all bosses are dead
-	TThinkerIterator<AActor> iterator;
+	zx::decorateuzdoom::TSideIterator<AActor> iterator(zx::decorateuzdoom::IsClientSide(actor));	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: the caller's side of the world
 	AActor *other;
 
 	while ( (other = iterator.Next ()) )
@@ -4123,7 +4141,7 @@ int P_Massacre ()
 
 	int killcount = 0;
 	AActor *actor;
-	TThinkerIterator<AActor> iterator;
+	zx::decorateuzdoom::TSideIterator<AActor> iterator(false);	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: the world's actors alone
 
 	// [BC] This is handled server side.
 	if ( NETWORK_InClientMode() )
