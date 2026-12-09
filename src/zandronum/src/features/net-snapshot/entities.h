@@ -390,7 +390,8 @@ ClentAnimatesFn SetAnimatesLookup(ClentAnimatesFn fn);
 typedef void (*ClentPropsFn)(unsigned int id, const SnapProps & props);
 
 // A remote player's psprite record (state on the event bit) for player_t.
-typedef void (*ClentPSpriteFn)(unsigned int id, const SnapPSpriteState & st);
+// [Kaori-Chani] `ageTics` is how far the newest frame is past the one the record came in.
+typedef void (*ClentPSpriteFn)(unsigned int id, const SnapPSpriteState & st, unsigned int ageTics);
 
 namespace zx { namespace netsnapshot {
 

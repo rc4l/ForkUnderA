@@ -1532,7 +1532,9 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 		}
 		SnapPSpriteState st;
 		ReadPSprite(pPayload, st);
-		g_psprSink(id, st);
+		// [Kaori-Chani] A record is its frame's own capture, as old as the newest frame is past it.
+		const int age = g_newestGameTic - g_applyingGameTic;
+		g_psprSink(id, st, (age > 0) ? (unsigned int)age : 0);
 		++g_psprApplied;
 		return;
 	}

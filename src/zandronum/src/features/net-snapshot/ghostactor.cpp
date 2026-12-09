@@ -2507,12 +2507,71 @@ static FState * ghost_StateFromIndex(const AActor * pActor, WORD idx)
 	return StateFromQState(pActor->GetClass(), idx);
 }
 
-// Applies a psprite record to its remote player, writing the layers directly
-// so the weapon draws and never fires.
+// [Kaori-Chani] A psprite state's default successor, for a record's walks.
+static FState* ghost_PsprNext(FState* pState)
+{
+	return pState->GetNextState();
+}
+
+// [Kaori-Chani] A psprite state's duration, for a record's walks.
+static int ghost_PsprTics(FState* pState)
+{
+	return pState->Tics;
+}
+
+// [Kaori-Chani] Runs a psprite state's action for a remote player where it spawns, the pawn acting
+// and the layer's owner owning it, as the local advance would.
+static void ghost_PsprSpawn(player_t& player, int position, FState* pState)
+{
+	if ((IsSpawnerState(pState) == false)
+		|| OwnsSpecialExpression(FState::StaticFindStateOwner(pState)))
+		return;
+	const pspdef_t* const pPsp = player.psprites.Find(position);
+	AActor* const pOwner = ((pPsp != NULL) && pPsp->pawnOwned) ? static_cast<AActor*>(player.mo)
+		: static_cast<AActor*>(player.ReadyWeapon);
+	if ((player.mo != NULL) && (pOwner != NULL))
+		pState->CallAction(player.mo, pOwner, NULL, true, position);
+}
+
+// [Kaori-Chani] Runs the spawners from pFrom through pTo along the default chain, which the
+// record's verdict has bounded.
+static void ghost_PsprWalk(player_t& player, int position, FState* pFrom, FState* pTo)
+{
+	FState* p = pFrom;
+	for (int n = 0; (n < SNAP_MS_ENTRY_STEPS) && (p != NULL); ++n)
+	{
+		ghost_PsprSpawn(player, position, p);
+		if (p == pTo)
+			return;
+		p = p->GetNextState();
+	}
+}
+
+// [Kaori-Chani] Where a jump to pState runs from: the first weapon label whose zero-tic chain
+// lands there, else pState itself.
+static FState* ghost_PsprEntry(const PClass* pType, FState* pState)
+{
+	static const ENamedName labels[] = { NAME_Fire, NAME_AltFire, NAME_Hold, NAME_AltHold,
+		NAME_Flash, NAME_AltFlash, NAME_Reload, NAME_Zoom, NAME_User1, NAME_User2, NAME_User3,
+		NAME_User4, NAME_Select, NAME_Deselect, NAME_Ready };
+	if (pType->ActorInfo == NULL)
+		return pState;
+	for (unsigned int i = 0; i < sizeof(labels) / sizeof(labels[0]); ++i)
+	{
+		FState* const pEntry = pType->ActorInfo->FindState(labels[i]);
+		if ((pEntry != NULL)
+			&& (ComputePsprEntryWalk(pEntry, pState, ghost_PsprNext, ghost_PsprTics) >= 0))
+			return pEntry;
+	}
+	return pState;
+}
+
+// [Kaori-Chani] Applies a psprite record to its remote player's layers, running only the spawners
+// the server ran and the local advance missed, so the weapon draws and never fires.
 
 static unsigned int g_psprApply = 0, g_psprBadClass = 0, g_psprBadState = 0;
 
-static void ghost_ApplyPSprite(unsigned int id, const SnapPSpriteState & st)
+static void ghost_ApplyPSprite(unsigned int id, const SnapPSpriteState & st, unsigned int ageTics)
 {
 	if ((id == 0) || (id > (unsigned int)MAXPLAYERS))
 		return;
@@ -2556,7 +2615,8 @@ static void ghost_ApplyPSprite(unsigned int id, const SnapPSpriteState & st)
 
 	for (unsigned int L = 0; L < 2; ++L)
 	{
-		pspdef_t & psp = players[pl].psprites[(L == 0) ? ps_weapon : ps_flash];
+		const int position = (L == 0) ? ps_weapon : ps_flash;
+		pspdef_t & psp = players[pl].psprites[position];
 		if (st.qstate[L] == SNAP_STATE_UNKNOWN)
 		{
 			// Genuinely unset - an empty flash layer is the common case.
@@ -2570,8 +2630,19 @@ static void ghost_ApplyPSprite(unsigned int id, const SnapPSpriteState & st)
 			++g_psprBadState;
 			continue;
 		}
+		const int recTics = (st.qtics[L] == 255) ? -1 : (int)st.qtics[L];
+		const int verdict = ComputePsprVerdict(psp.state, psp.tics, pState, recTics, (int)ageTics,
+			ghost_PsprNext, ghost_PsprTics);
+		// [Kaori-Chani] A layer the local advance has run past the record keeps its place.
+		if (verdict == SNAP_PSPR_AHEAD)
+			continue;
+		// [Kaori-Chani] Else the spawners the server ran and the local advance didn't: the states
+		// after the layer's, or the entry's zero-tic chain, then the record's.
+		if (verdict != SNAP_PSPR_SAME)
+			ghost_PsprWalk(players[pl], position, (verdict == SNAP_PSPR_BEHIND)
+				? psp.state->GetNextState() : ghost_PsprEntry(pType, pState), pState);
 		psp.state = pState;
-		psp.tics = (st.qtics[L] == 255) ? -1 : (int)st.qtics[L];
+		psp.tics = recTics;
 	}
 	++g_psprApply;
 }

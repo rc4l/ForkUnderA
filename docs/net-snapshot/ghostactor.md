@@ -351,6 +351,17 @@ directly, without `P_SetPsprite`, so a remote weapon draws and never fires. It n
 local player's, resolves the state against the weapon's class, blanks both layers for weapon class
 0, and leaves a layer alone when its state cannot be resolved.
 
+Each layer is judged against its record first (`ComputePsprVerdict`, by the age the sink is given):
+- **Ahead**: the local advance reached the layer's state from the record's within the age plus a
+  tic, so the layer is left where it is.
+- **Behind**: the layer reaches the record's state within that bound, so `ghost_PsprWalk` runs the
+  spawners of the states between, then the record's.
+- **Jump**: neither, so `ghost_PsprEntry` finds the first weapon label (Fire, AltFire, Hold,
+  AltHold, Flash, AltFlash, Reload, Zoom, User1-4, Select, Deselect, Ready) whose zero-tic chain
+  lands on the record's state, and the walk runs from there.
+`ghost_PsprSpawn` runs a state's action only where `IsSpawnerState` holds and no special
+expression is owned, the pawn acting and the layer's owner owning it, as `P_SetPsprite` would.
+
 ## Reading the report
 
 Each `[snap]` line names its interval: a population (the tiers, solid mirrors) is a per-frame mean,
@@ -661,6 +672,12 @@ state pointer:
   only while the wire moved forward from the last record's state toward the rest, walked
   `SNAP_TERMINAL_WALK` steps. A last record's state that was the rest itself counts as on its chain,
   so a rest ending in `Stop` lets go when the server enters See again.
+- `ComputePsprReach`: the tics a psprite layer takes to enter a state along its default chain, or
+  -1 where the chain ends, holds or runs past the budget. `ComputePsprVerdict`: a layer against its
+  record, same, behind, ahead or a jump, each reach bounded by the record's age capped at
+  `SNAP_PSPR_MAXAGE` (8) plus a tic, the shorter winning and a tie reading as ahead.
+  `ComputePsprEntryWalk`: the zero-tic states an entry label's chain passes to land on the record's
+  state, or -1.
 
 The wall clamp (`computation/wall_compute.h`):
 - `ComputeSweepLine`: `PIT_CheckLine`'s contact test swept along a path: the box overlaps the
@@ -862,6 +879,8 @@ the 100% line gate:
   the wrap, the window and an endless state), a fresh ring not seeded to the early test, empty or
   not, where a gap's re-seed is, and the shadow verdict (each bucket's edges, and each
   verdict over a loop, a chain that ends, a state with no successor and the walk's last step).
+  The psprite walks run over a weapon's layer graph: the reach through zero-tic and held states,
+  each verdict, the age's cap and a negative age, a loop's tie, and the entry walk's landing.
 
 `fua_csnap_analyze` reproduces the sampler and smoothing against a recording, without mirrors
 ([csnap_replay.md](csnap_replay.md)); live, the `[snap] ghostframe`, `[snap] localanim`, `[snap]

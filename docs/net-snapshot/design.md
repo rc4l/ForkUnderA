@@ -442,6 +442,20 @@ deliberate rather than unresolved: the local run is authoritative for the pictur
 for players the local run has no input for, and neither can be deleted without the receiver-side clock
 above.
 
+**A record runs the spawners the local advance missed.** At level 3 no `MovePlayer` carries a remote
+player's buttons, so the local advance never enters Fire, and a record set the layer without its
+action: a Fire head's zero-tic spawns and the state each record lands on were lost, and a record
+behind the local advance re-ran the states after it. `ghost_ApplyPSprite` now judges the weapon and
+flash layers against their record (`ComputePsprVerdict`), each way's reach bounded by the record's
+age, capped at 8, plus a tic. A layer the local advance has run past keeps its place; one behind
+runs the spawners of the states between, then the record's; otherwise a jump runs the spawners of
+the zero-tic chain of the first weapon label that lands on the record's state
+(`ComputePsprEntryWalk`), then the record's. Only spawners run, a client making only client-side
+spawns, and the local advance still runs every action, sounds included. The bound matters: with no
+buttons every Fire state reaches Ready, so an unbounded reach would read Ready as ahead of a
+held-fire record and never write it. `netweaponspawns` judges five single shots and a held
+`A_ReFire` loop.
+
 **Psprite records are NOT suppressed, and that is a decision.** ~56% of weapon-layer changes are
 derivable by the walk appearance uses. A walker cannot predict a trigger pull or a weapon switch, and
 unlike a monster's walk cycle there is no ordinary record to correct a wrong verdict - the layer state
@@ -2748,9 +2762,8 @@ a 2-6 tic transient can be partly missed even when the event arrives promptly.
 #### Known limits
 
 **Mirror spawns (§6.3).**
-- Only the nine spawner actions run on a mirror: client-side ACS a state starts, native `Tick`
-  effects other than a fast projectile's trail and rocket and grenade smoke, and remote players'
-  weapon states still have no producer.
+- Only the nine spawner actions run on a mirror: client-side ACS a state starts and native `Tick`
+  effects other than a fast projectile's trail and rocket and grenade smoke still have no producer.
 - At level 3 a mirror's smoke reads its class's `NOINTERACTION`, which the wire never carries, as
   every mirror has it forced, so a server script's change to it neither stops nor starts the smoke.
 - A mirror never runs `A_Jump`, so it follows the default chain; a branch state's spawns come only
