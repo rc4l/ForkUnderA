@@ -16,6 +16,8 @@ Don't modify the base README file without explicit permission.
 
 Don't add CI steps that play the game. Tests that launch the engine or the browser page, such as `fuactl scenarios` on their template maps and `tools/web/check.mjs`, live in the repo and run locally.
 
+A change that renders (textures, render optimizations, dynamic lights, sprites, models, shaders, the backends) must pass its scenarios on every renderer: Vulkan, OpenGL, D3D11 and D3D12 (`fuactl scenarios` runs Vulkan and OpenGL; add `--d3d11` and `--d3d12` runs). A gameplay change runs on one renderer (`--no-opengl`) once a search of the renderer code finds nothing reading the fields or code it changed; name the scope chosen when reporting results.
+
 Never put a Claude session link (`claude.ai/code/session_...`, a `Claude-Session:` trailer) in a pull request, a commit message or anything else pushed; session links are private.
 
 Every test or debug cvar and console command is a dev-mode tool: flag it `CVAR_FUA_DEV_MODE` or declare it `DEV_MODE_CCMD`, never a check of its own. `src/zandronum/src/features/dev-mode/README.md` says which tools are.
