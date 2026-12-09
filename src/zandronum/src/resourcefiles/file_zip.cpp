@@ -118,6 +118,7 @@ struct FZipLump : public FResourceLump
 
 	virtual FileReader *GetReader();
 	virtual int FillCache();
+	virtual long ReadPrefix(void *buffer, long len);
 
 private:
 	void SetLumpAddress();
@@ -365,7 +366,18 @@ FileReader *FZipLump::GetReader()
 		Owner->Reader->Seek(Position, SEEK_SET);
 		return Owner->Reader;
 	}
-	else return NULL;	
+	else return NULL;
+}
+
+// [Doruk-Aksoy] A deflated lump not cached already inflated only as far as `len`, as a texture's probe reads its header alone.
+long FZipLump::ReadPrefix(void *buffer, long len)
+{
+	// [Doruk-Aksoy] An empty lump too, as zlib calls a read of nothing an error and CacheLump never reads one.
+	if (Method != METHOD_DEFLATE || Cache != NULL || len <= 0 || LumpSize <= 0) return -1;
+	if (Flags & LUMPFZIP_NEEDFILESTART) SetLumpAddress();
+	Owner->Reader->Seek(Position, SEEK_SET);
+	FileReaderZ frz(*Owner->Reader, true);
+	return frz.Read(buffer, MIN<long>(len, LumpSize));
 }
 
 //==========================================================================
