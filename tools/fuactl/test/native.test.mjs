@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -44,4 +45,28 @@ test("hiddenrun holds its program below normal priority when FUACTL_LOW_PRIORITY
   };
   assert.equal(priorityWith("1"), os.constants.priority.PRIORITY_BELOW_NORMAL);
   assert.equal(priorityWith("0"), os.constants.priority.PRIORITY_NORMAL);
+});
+
+// [Doruk-Aksoy] Each destroyed desktop left dwm.exe holding handles it never freed, 33k after a day of suites, until a click froze the screen.
+const desktopOf = (stderr) => (String(stderr).match(/on desktop (\S+)/) || [])[1];
+test("two hidden launches at once run on different pool desktops, never one made for a single launch", { skip: !hiddenrunBuilt && "hiddenrun is not built here" }, async () => {
+  const slow = spawn(hiddenrun.exe, [process.execPath, "-e", "setTimeout(() => {}, 1500)"], { stdio: ["ignore", "ignore", "pipe"] });
+  let slowErr = "";
+  slow.stderr.on("data", (d) => { slowErr += d; });
+  for (let i = 0; i < 50 && !desktopOf(slowErr); i++) await new Promise((r) => setTimeout(r, 100));
+  const quick = spawnSync(hiddenrun.exe, [process.execPath, "-e", "0"], { encoding: "utf8", timeout: 10000 });
+  await once(slow, "exit");
+  assert.equal(quick.error, undefined, "a launch returns as its program ends, the keeper it may start holding none of its output");
+  assert.match(desktopOf(slowErr), /^fuactl-hidden-slot-\d+$/);
+  assert.match(desktopOf(quick.stderr), /^fuactl-hidden-slot-\d+$/);
+  assert.notEqual(desktopOf(slowErr), desktopOf(quick.stderr));
+});
+
+// [Doruk-Aksoy] One keeper holds the pool for every session's launches.
+test("a keeper started while one runs exits at once", { skip: !hiddenrunBuilt && "hiddenrun is not built here" }, async () => {
+  spawnSync(hiddenrun.exe, ["--start-keeper"], { timeout: 10000 });
+  await new Promise((r) => setTimeout(r, 1000));
+  const second = spawnSync(hiddenrun.exe, ["--keep"], { timeout: 5000 });
+  assert.equal(second.error, undefined);
+  assert.equal(second.status, 0);
 });
