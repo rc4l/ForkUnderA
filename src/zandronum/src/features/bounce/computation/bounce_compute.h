@@ -15,8 +15,29 @@ enum { ZX_BOUNCE_Walls = 1 << 0, ZX_BOUNCE_Floors = 1 << 1, ZX_BOUNCE_Ceilings =
 // [Doruk-Aksoy] uzdoom: the pitch in degrees a +BOUNCEMODIFIESPITCH bouncer takes from its velocity, pointing along it (down positive).
 double ComputeBouncePitch(double velX, double velY, double velZ);
 
-// [Doruk-Aksoy] uzdoom: a velocity's exact horizontal speed in raw fixed units, which a bounce off an actor keeps where P_AproxDistance gained up to 12% each time.
-int64_t ComputeBounceSpeedXY(int64_t velX, int64_t velY);
+// [Doruk-Aksoy] A horizontal vector in raw fixed units.
+struct RawVector { int64_t x, y; };
+
+// [Doruk-Aksoy] uzdoom: a velocity's exact horizontal speed in raw fixed units times a raw fixed factor, unrounded.
+double ComputeBounceSpeed(int64_t velX, int64_t velY, int64_t factorRaw);
+
+// [Doruk-Aksoy] uzdoom: a wall bounce's speed, as above but never under one unit, which becomes two.
+double ComputeWallBounceSpeed(int64_t velX, int64_t velY, int64_t factorRaw);
+
+// [Doruk-Aksoy] uzdoom: a length along an angle in radians with exact trig, each component rounded once, so a bouncer that bounces every tic keeps its speed.
+RawVector ComputeAlongAngle(double lengthRaw, double angle);
+
+// [Doruk-Aksoy] uzdoom: the exact angle in radians from one point to another (AActor::AngleTo).
+double ComputeAngleTo(int64_t fromX, int64_t fromY, int64_t toX, int64_t toY);
+
+// [Doruk-Aksoy] uzdoom: the angle in radians a wall bounce leaves along, the move mirrored about the line, turned half a circle from its back side.
+double ComputeWallBounceAngle(int64_t lineDx, int64_t lineDy, bool backSide, int64_t velX, int64_t velY);
+
+// [Doruk-Aksoy] An angle in radians as a 32-bit binary angle, wrapped onto the circle.
+uint32_t ComputeAngleToBam(double angle);
+
+// [Doruk-Aksoy] Whole degrees in radians.
+double ComputeDegrees(int degrees);
 
 // [Doruk-Aksoy] Takes one bounce off a limited count and says whether it was the last; a count of 0 is unlimited and stays so.
 bool ComputeBounceSpent(int &bouncecount);

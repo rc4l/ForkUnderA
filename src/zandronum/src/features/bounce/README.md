@@ -32,8 +32,14 @@ bounced the actor nor ended it:
 - **Speed gained off an actor.** `P_BounceActor` kept `P_AproxDistance` of the velocity, up to 12% over
   its real length. A bouncer wedged between a post and a wall bounces off the post every tic, in UZDoom
   too, so its speed grew about 6% a tic until one tic's move split into millions of steps and the game
-  stopped ticking. It now keeps the exact speed (`ComputeBounceSpeedXY`), as UZDoom does
+  stopped ticking. It now keeps the exact speed (`ComputeBounceSpeed`), as UZDoom does
   (uzdoom@9082ef7d).
+- **Speed lost off walls and actors.** Both bounces then turned the speed into a velocity through the
+  fine tables: the angle cut to 8,192 steps, entries truncated, and a sine and cosine one entry apart,
+  so the pair's length was up to 0.04% short. The wedged bouncer lost about 0.03% a bounce, 10% in
+  eight seconds, where UZDoom's stays at its speed. Both bounces now use exact trig as UZDoom does: the
+  exact angle (`ComputeAngleTo`, `ComputeWallBounceAngle`) and the speed along it, each component
+  rounded once (`ComputeAlongAngle`).
 
 `computation/bounce_compute.*` holds the rules; `tools/fuactl/scenarios/bounce.mjs` (single player)
 and `netbounce.mjs` (a hosted game) are the regression tests.
@@ -42,8 +48,9 @@ and `netbounce.mjs` (a hosted game) are the regression tests.
 
 - `p_local.h`: `FCheckPosition::refusedline`.
 - `p_map.cpp`: `PIT_CheckLine` (the refusing line), `P_CheckPosition` and `P_TestMobjZ` (the thing walk a
-  client skips), `P_TryMove`'s `pushline` (`ComputeBlockedLine`), `FSlide::BounceWall`, and
-  `P_BounceActor` (`ComputeBounceSpeedXY`).
+  client skips), `P_TryMove`'s `pushline` (`ComputeBlockedLine`), `FSlide::BounceWall`
+  (`ComputeWallBounceAngle`, `ComputeWallBounceSpeed`, `ComputeAlongAngle`), and `P_BounceActor`
+  (`ComputeAngleTo`, `ComputeBounceSpeed`, `ComputeAlongAngle`).
 - `p_mobj.cpp`: `AActor::FloorBounceMissile`, the on-top bounce in `AActor::Tick`, and
   `P_SendBounceOffActor`, called from `AActor::Tick`.
 - UZDoom's bounce flags (`features/decorate-uzdoom`): `DONTBOUNCEONSHOOTABLES`, `BOUNCEONUNRIPPABLES`,
