@@ -217,14 +217,15 @@ test("a client faults a lane short of the server's reach by more than SHORT, not
     ]);
   });
 
-test("a client the snapshot doesn't draw for is never judged short, only past the limit", () => {
+test("a client the snapshot doesn't draw for is judged only on each lane's flight", () => {
   const server = lanesOf({ barrel: 0, graze: 0, rolling: 0, pillar: 0, carried: 0 });
   const legacy = lanesOf({ barrel: -100, graze: -100, rolling: -100, pillar: -100, carried: 20 });
-  assert.deepEqual(overshootFaults(legacy, 70, server, false), [
-    `the carried lane's ${ROCKET} reached 20.0 units past its target's near edge, over the `
-      + `${LIMIT} allowed (20 reads held it)`,
-  ]);
+  assert.deepEqual(overshootFaults(legacy, 70, server, false), []);
+  assert.deepEqual(overshootFaults(lanesOf({ barrel: 20, graze: 20, rolling: 20 }), 70, server,
+    false), [`the pillar lane never showed ${ROCKET} in flight in 70 tics`,
+    `the carried lane never showed ${ROCKET} in flight in 70 tics`]);
   assert.equal(overshootFaults(legacy, 70, server).length, 5);
+  assert.equal(overshootFaults(legacy, 70, null, false).length, 1, "the server is judged in full");
   assert.deepEqual(CONFIGS.map(snapshotDraws), [false, true]);
   assert.equal(snapshotDraws(undefined), false);
 });

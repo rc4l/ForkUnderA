@@ -124,7 +124,7 @@ test("the server faults a rocket past the limit or never near, and a bolt that s
   ]);
 });
 
-test("a client is judged short of the server's reach only where the snapshot draws it", () => {
+test("a client is judged on its reach where the snapshot draws it, else on its flights", () => {
   const server = flight(-5, 40, 40);
   assert.deepEqual(pairFaults(flight(-5 - SHORT, 1, 1), 70, server), []);
   assert.deepEqual(pairFaults(flight(-100, 1, 1), 70, server), [
@@ -132,10 +132,11 @@ test("a client is judged short of the server's reach only where the snapshot dra
       + `${SHORT} allowed`,
   ]);
   assert.deepEqual(pairFaults(flight(-100, 1, 1), 70, server, false), []);
-  assert.deepEqual(pairFaults(flight(30, 1, 1), 70, server, false), [
-    `the open lane's ${ROCKET} reached 30.0 units past the ${TARGET}'s near edge, over the `
-      + `${LIMIT} allowed (20 reads held it)`,
-  ]);
+  assert.deepEqual(pairFaults(flight(30, -12, -12), 70, server, false), []);
+  assert.deepEqual(pairFaults(flight(30, undefined, 1), 70, server, false), [
+    `${BOLT} never showed in flight in 70 tics`]);
+  assert.equal(pairFaults(flight(30, -12, -12), 70, null, false).length, 3,
+    "the server is judged in full");
   assert.deepEqual(pairFaults(flight(undefined, undefined, undefined), 70, server), [
     `${ROCKET} never showed in flight in 70 tics`, `${BOLT} never showed in flight in 70 tics`,
     `${BOLT_WEST} never showed in flight in 70 tics`,

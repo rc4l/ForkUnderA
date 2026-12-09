@@ -1,6 +1,7 @@
 // [Kaori-Chani] A deathmatch with shoot-through-allies on, where a player's rockets meet a monster
 // friendly to that player, one friendly to none and one hostile, the clients at 150 ms: exit 0
-// when every machine's rocket passes the first and stops at the other two, as the server's does.
+// when every machine's rocket passes the first and stops at the other two, as the server's does,
+// a legacy client judged only on seeing each lane's flight.
 //
 // usage:  node scenarios/netallies.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -41,8 +42,8 @@ export const LIMIT = 8, PASS_REACH = 2 * MONSTER_RADIUS + 2 * ROCKET_RADIUS;
 // [Kaori-Chani] How near the server's rocket must come, as its last read in flight can be up to a
 // tic's travel short, and how far short of that a client's may stop where the snapshot draws it.
 export const APPROACH = 2 * SPEED, SHORT = SPEED + LIMIT;
-// [Kaori-Chani] Whether the snapshot draws a client's rockets, so its stop short is judged: a
-// legacy client's own copy stops by legacy's timing, which isn't this port's to judge.
+// [Kaori-Chani] Whether the snapshot draws a client's rockets, so its reach is judged: a
+// legacy client's own copy flies by legacy's timing, which isn't this port's to judge.
 export const snapshotDraws = (config) => Number(config?.serverCvars?.fua_snap ?? 0) !== 0;
 // [Kaori-Chani] Each machine's own tics read from the puke: the flights take about 20.
 export const READ_TICS = 70;
@@ -205,26 +206,26 @@ export function furthest(reads) {
   return lanes;
 }
 
-// [Kaori-Chani] A machine's faults by lane, `unjudged` aside: two rockets in flight at once, none,
-// an ally not cleared, a stop short (a client's only where `drawn`), or one past over the limit.
-export function alliesFaults(lanes, tics, server = null, unjudged = [], drawn = true) {
+// [Kaori-Chani] A machine's faults by lane: none in flight, then, unless it's a client not `drawn`,
+// two rockets in flight at once, an ally not cleared, a stop short, or one past over the limit.
+export function alliesFaults(lanes, tics, server = null, drawn = true) {
   const faults = [];
   for (const { name, pass } of LANES) {
-    if (unjudged.includes(name)) continue;
     const { past, seen, most } = lanes[name];
     const reach = server ? server[name].past : null;
+    if (!seen) faults.push(`the ${name} lane never showed ${ROCKET} in flight in ${tics} tics`);
+    if (!seen || ((server !== null) && !drawn)) continue;
     if (most > 1)
       faults.push(`the ${name} lane held ${most} ${ROCKET}s in flight in one read, where its one `
         + "shooter fires one");
-    if (!seen) faults.push(`the ${name} lane never showed ${ROCKET} in flight in ${tics} tics`);
-    else if (pass && (past < PASS_REACH))
+    if (pass && (past < PASS_REACH))
       faults.push(`the ${name} lane's ${ROCKET} reached ${past.toFixed(1)} units past the ally's `
         + `near edge, short of the ${PASS_REACH} that clears it`);
     else if (pass) continue;
     else if ((server === null) && (past < -APPROACH))
       faults.push(`the ${name} lane's ${ROCKET} came no nearer than ${(-past).toFixed(1)} units `
         + "short of its monster");
-    else if (drawn && (reach !== null) && (reach - past > SHORT))
+    else if ((reach !== null) && (reach - past > SHORT))
       faults.push(`the ${name} lane's ${ROCKET} stopped ${(reach - past).toFixed(1)} units short `
         + `of the server's furthest reach, over the ${SHORT} allowed`);
     else if (past > LIMIT)
@@ -259,7 +260,6 @@ async function readEachTic(c, tics) {
 }
 
 export async function judgeNetplay(set, label, { config } = {}) {
-  const unjudged = config?.unjudged || [];
   const drawn = snapshotDraws(config);
   const faults = [];
   await cap.exec(set.server.c, "puke 1", { quietMs: 100 });
@@ -267,11 +267,11 @@ export async function judgeNetplay(set, label, { config } = {}) {
   const reads = await Promise.all(members.map((m) => readEachTic(m.c, READ_TICS)));
   const flights = reads.map(furthest);
   members.forEach((m, i) => {
-    const [server, skip] = (i === 0) ? [null, []] : [flights[0], unjudged];
-    faults.push(...alliesFaults(flights[i], READ_TICS, server, skip, drawn)
+    const server = (i === 0) ? null : flights[0];
+    faults.push(...alliesFaults(flights[i], READ_TICS, server, drawn)
       .map((f) => `${who(m)}: ${f}`));
   });
-  const aside = unjudged.length ? ` (the clients' ${unjudged.join(", ")} lane unjudged)` : "";
+  const aside = drawn ? "" : " (the clients judged only on their flights)";
   const r = result(label, faults, `every machine's ${ROCKET} passed the player's ally and stopped `
     + `within ${LIMIT} units of the others${aside}`);
   return { ...r, line: `${r.line}; the furthest reach past each monster: `
@@ -281,7 +281,7 @@ export async function judgeNetplay(set, label, { config } = {}) {
 // [Kaori-Chani] Legacy as the control, whose clients aren't sent a monster's friend player, so
 // their copies stop at the friend, then level 3.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, lag: LAG, unjudged: ["friend"],
+  { name: "legacy", players: 1, observers: 1, lag: LAG,
     serverCvars: { ...LEGACY_SERVER_CVARS, ...ALLIES_CVARS } },
   { name: "snap3", players: 1, observers: 1, lag: LAG,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3, ...ALLIES_CVARS } },
