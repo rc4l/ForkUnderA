@@ -96,7 +96,8 @@ premise. `ghost_SpeedForClass` caches by class id on that basis: the mapping is 
 unlike anything keyed on entity id.
 
 **`misc` is 16 bits and FULL in the low byte**: corpse, invisible, floorclip, two of waterlevel,
-ballistic, steering, crouch-present. Bits 8-11 are the state checksum, 12-15 the crouch factor. All
+ballistic, steering, crouch-present. Bits 8-11 are the state checksum, 12-15 the crouch factor,
+whose bit 12 on a non-player is a burrow run (`SNAPMISC_BURROWING`), as only a player crouches. All
 eight low bits are named in one place; four were bare literals in two files, which nearly handed one
 out twice.
 
@@ -1086,8 +1087,8 @@ the path between records, and the one it stops at is met again each frame where 
 target coming toward the missile stops it where it is; the nearer of the lines' stop and the actors'
 clamps (`ComputeNearerStop`).
 
-The server's passes are followed. Two missiles that may both be burrowing pass, a mirror's class
-burrow flags standing in for its run, which never reaches the client. One body passes by
+The server's passes are followed. Two missiles both burrowing pass, a mirror's run read from its
+misc word's burrow bit, as the run itself never reaches the client at level 3. One body passes by
 features/sticky's chains, which it installs (`SetOneBody`), and so does the shooter's body unless
 the missile has `+HITOWNER`. `+THRUSPECIES` passes the missile's own species, and `+MTHRUSPECIES`
 its shooter's. Shoot-through-allies follows `IsTeammate` and `IsFriend` (`ComputeAlliesPass`): a

@@ -999,6 +999,17 @@ TEST(SnapshotFormat, TheFriendlyBitIsMiscsLastSpareAndOverlapsNothing)
 	EXPECT_EQ(0xFFFF, others | SNAPMISC_FRIENDLY) << "every misc bit is now spoken for";
 }
 
+// [Kaori-Chani] A non-player's burrow bit is the crouch's lowest, and overlaps no other field.
+TEST(SnapshotFormat, TheBurrowBitIsTheCrouchsLowestAndOverlapsNoOtherField)
+{
+	EXPECT_EQ(0x1000, SNAPMISC_BURROWING);
+	EXPECT_EQ(SNAPMISC_BURROWING, SNAPMISC_CROUCH_MASK & SNAPMISC_BURROWING);
+	const WORD others = (WORD)(SNAPMISC_CORPSE | SNAPMISC_INVISIBLE | SNAPMISC_FLOORCLIP
+		| SNAPMISC_WATERMASK | SNAP_MISC_BALLISTIC | SNAP_MISC_STEERING | SNAP_MISC_CHECKSUM
+		| SNAPMISC_FRIENDLY);
+	EXPECT_EQ(0, others & SNAPMISC_BURROWING);
+}
+
 // [Kaori-Chani] An update carrying only TID, the second byte's bit 2, writes it in HEALTH's form
 // and reads back through the mask and the group codec with nothing else moved.
 TEST(SnapshotFormat, AnUpdateCarryingOnlyATidRoundTrips)

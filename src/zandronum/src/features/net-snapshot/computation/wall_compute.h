@@ -163,9 +163,9 @@ const int kSnapAllyUnknown = -2;
 // [Kaori-Chani] The shooter of a missile whose enter named none.
 const int kSnapAllyNone = -3;
 
-// [Kaori-Chani] Whether a missile may be burrowing: by its run, or for a mirror, which no run
-// reaches, by whether its class burrows.
-bool ComputeMayBurrow(bool bMissile, bool bMirror, bool bClassBurrows, bool bRunning);
+// [Kaori-Chani] Whether a missile is burrowing: by its run, or for a mirror, which no run reaches,
+// by the wire's burrow bit.
+bool ComputeMayBurrow(bool bMissile, bool bMirror, bool bWireBurrowing, bool bRunning);
 
 // [Kaori-Chani] What a frame does with a projectile mirror's actors: walk them on a new record or
 // tic, else meet the one it stops at again, or hold where none has an id.

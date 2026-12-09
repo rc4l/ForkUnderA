@@ -665,9 +665,10 @@ The wall clamp (`computation/wall_compute.h`):
   the body, and whether it is a railing. `ComputeOpeningBlocks`: whether the opening does.
 - `ComputeThingStops` (`SnapThingHit`): whether a projectile stops at an actor in its path, by
   `PIT_CheckThing`'s missile branch, passing a burrowing pair (`ComputeMayBurrow`: a mirror by its
-  class, as no run reaches it), one body, the shooter's body or, with no shooter known, any actor in
-  a chain, a species flag's species (`+MTHRUSPECIES` anything for a shooter unknown), allies, and a
-  class overriding `SpecialMissileHit`; a rule the client can't settle lets it pass.
+  id's wire bit, `ghost_TakeBurrowing`, as no run reaches it), one body, the shooter's body or,
+  with no shooter known, any actor in a chain, a species flag's species (`+MTHRUSPECIES` anything
+  for a shooter unknown), allies, and a class overriding `SpecialMissileHit`; a rule the client
+  can't settle lets it pass.
 - `ComputeOverridesMissileHit`: whether a class of that name overrides `SpecialMissileHit`, which
   only Hexen's `Lightning`, `LightningZap` and `MageStaffFX2` do. `ComputeAlliesPass` (`SnapAllies`,
   `kSnapAllyUnknown`, `kSnapAllyNone`): whether shoot-through-allies passes the actor, as

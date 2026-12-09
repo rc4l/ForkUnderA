@@ -700,8 +700,8 @@ TEST(SnapshotWall, AThingIsJudgedOverTheWholeCrossing)
 	EXPECT_NEAR(12.0, c.z, 1e-9);
 }
 
-// [Kaori-Chani] Only a missile may be burrowing, a mirror by its class and any other by its run.
-TEST(SnapshotWall, AMissileMayBurrowByItsRunOrAMirrorsClass)
+// [Kaori-Chani] Only a missile may be burrowing, a mirror by the wire's bit, any other by its run.
+TEST(SnapshotWall, AMissileIsBurrowingByItsRunOrAMirrorsWireBit)
 {
 	EXPECT_FALSE(ComputeMayBurrow(false, true, true, true));
 	EXPECT_TRUE(ComputeMayBurrow(true, true, true, false));

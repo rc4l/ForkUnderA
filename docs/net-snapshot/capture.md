@@ -29,7 +29,8 @@ In order:
    difference from `HealthBase` only where `SuppressesLegacy` stops the legacy
    `SERVERCOMMANDS_SetThingHealth`, never for a player, and an enter carries it only when nonzero;
    the TID likewise where `SuppressesLegacy` stops `SERVERCOMMANDS_SetThingTID` (`QuantTid`),
-   `MF_FRIENDLY` as `misc` bit 7 (`SNAPMISC_FRIENDLY`), and where it stops
+   `MF_FRIENDLY` as `misc` bit 7 (`SNAPMISC_FRIENDLY`), a missile's burrow run as bit 12
+   (`SNAPMISC_BURROWING`, a player's crouch bit), and where it stops
    `SERVERCOMMANDS_SetThingFlags` the 14 flag words' difference from the class's under the carried
    mask (`ComputeFlagCapture`), kept per id beside the state, which holds their mask and digest.
    A non-player's radius and height are captured at every level, as their difference from the

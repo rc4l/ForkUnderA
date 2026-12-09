@@ -458,6 +458,9 @@ static DWORD* g_hidAddedFlags = NULL;
 // Ids whose linkage waits for the frame loop, out of the packet path.
 static BYTE* g_hidRelinkPending = NULL;
 
+// [Kaori-Chani] Ids whose newest pose says a non-player is burrowing (SNAPMISC_BURROWING).
+static BYTE* g_mirrorBurrowing = NULL;
+
 // How many actors we hold hidden.
 static unsigned int g_hidCount = 0;
 
@@ -506,6 +509,8 @@ static void ghost_Init()
 		memset(g_hidAddedFlags, 0, SNAP_MAXID * sizeof(DWORD));
 		g_hidRelinkPending = new BYTE[SNAP_MAXID];
 		memset(g_hidRelinkPending, 0, SNAP_MAXID);
+		g_mirrorBurrowing = new BYTE[SNAP_MAXID];
+		memset(g_mirrorBurrowing, 0, SNAP_MAXID);
 		g_mirrorTier = new BYTE[SNAP_MAXID];
 		memset(g_mirrorTier, GTIER_NEAR, SNAP_MAXID);
 		g_mirrorAnimTic = new WORD[SNAP_MAXID];
@@ -1451,6 +1456,8 @@ void zx::netsnapshot::LevelUnloaded()
 		memset(g_mirrorTier, GTIER_NEAR, SNAP_MAXID);
 	if (g_mirrorAnimTic != NULL)
 		memset(g_mirrorAnimTic, 0, SNAP_MAXID * sizeof(WORD));
+	if (g_mirrorBurrowing != NULL)
+		memset(g_mirrorBurrowing, 0, SNAP_MAXID);
 
 	// The ghost table is keyed on NetIDs that the server is about to reissue to
 	// entirely different actors, so it has to go at the same moment.
@@ -2707,12 +2714,13 @@ static SnapAllies ghost_Allies(const AActor * pMirror, const AActor * pShooter, 
 	return a;
 }
 
-// [Kaori-Chani] Whether an actor may be burrowing (ComputeMayBurrow).
+// [Kaori-Chani] Whether an actor is burrowing (ComputeMayBurrow), a mirror by its id's wire bit.
 static bool ghost_MayBurrow(const AActor * pActor)
 {
-	return ComputeMayBurrow((pActor->flags & MF_MISSILE) != 0,
-		g_mirrorIdOf.CheckKey(pActor) != NULL,
-		(pActor->GetDefault()->fua_flags & FUAF_CANBURROW) != 0,
+	const unsigned int * pId = g_mirrorIdOf.CheckKey(pActor);
+	const bool bWire = (pId != NULL) && (*pId < SNAP_MAXID) && (g_mirrorBurrowing != NULL)
+		&& (g_mirrorBurrowing[*pId] != 0);
+	return ComputeMayBurrow((pActor->flags & MF_MISSILE) != 0, pId != NULL, bWire,
 		pActor->Ext().BurrowRun.plan.outcome != zx::burrow::OUT_NothingSolid);
 }
 
@@ -3139,13 +3147,23 @@ static void ghost_TakeFloorClip(unsigned int id, const SnapGhostPose& pose)
 		pActor->floorclip = FloorClipFromWire(pose.floorclip);
 }
 
+// [Kaori-Chani] A non-player's burrow run from the misc word, read by the projectile stop; a
+// player's bit 12 is its crouch.
+static void ghost_TakeBurrowing(unsigned int id, const SnapGhostPose& pose)
+{
+	if ((id <= MAXPLAYERS) || (id >= SNAP_MAXID) || (g_mirrorBurrowing == NULL))
+		return;
+	g_mirrorBurrowing[id] = ((pose.misc & SNAPMISC_BURROWING) != 0) ? 1 : 0;
+}
+
 // [Kaori-Chani] What a mirror takes from the server beside its pose: health, TID, MF_FRIENDLY, the
-// flag words, its size and its floorclip.
+// burrow bit, the flag words, its size and its floorclip.
 static void ghost_TakeCarried(unsigned int id, const SnapGhostPose& pose)
 {
 	ghost_TakeHealth(id, pose);
 	ghost_TakeTID(id, pose);
 	ghost_TakeFriendly(id, pose);
+	ghost_TakeBurrowing(id, pose);
 	ghost_TakeFlags(id);
 	ghost_TakeSize(id, pose);
 	ghost_TakeFloorClip(id, pose);

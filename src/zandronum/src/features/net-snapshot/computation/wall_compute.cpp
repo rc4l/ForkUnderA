@@ -215,12 +215,12 @@ bool zx::netsnapshot::ComputeThingStops(const SnapThingHit& h)
 	return h.bRipper == false;
 }
 
-bool zx::netsnapshot::ComputeMayBurrow(bool bMissile, bool bMirror, bool bClassBurrows,
+bool zx::netsnapshot::ComputeMayBurrow(bool bMissile, bool bMirror, bool bWireBurrowing,
 	bool bRunning)
 {
 	if (bMissile == false)
 		return false;
-	return bMirror ? bClassBurrows : bRunning;
+	return bMirror ? bWireBurrowing : bRunning;
 }
 
 SnapStopperWalk zx::netsnapshot::ComputeStopperWalk(bool bRecord, bool bNewTic, bool bStopperId)

@@ -889,6 +889,8 @@ inline bool IsSteering(WORD misc)
 // as the value, since clients integrating the direction diverged.
 #define SNAPMISC_CROUCH_SHIFT	12
 #define SNAPMISC_CROUCH_MASK	((WORD)(0xF << SNAPMISC_CROUCH_SHIFT))
+// [Kaori-Chani] misc bit 12 on a non-player: a burrow run now, as only a player has a crouch.
+#define SNAPMISC_BURROWING	((WORD)(1 << SNAPMISC_CROUCH_SHIFT))
 
 namespace zx { namespace netsnapshot {
 

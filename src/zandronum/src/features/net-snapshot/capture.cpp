@@ -513,6 +513,11 @@ static void snap_CaptureActor(AActor* pActor, SnapEntityState& out)
 	if (pActor->player != NULL)
 		out.misc |= (WORD)(QuantCrouch((int)pActor->player->crouchfactor, (int)FRACUNIT)
 			<< SNAPMISC_CROUCH_SHIFT);
+	// [Kaori-Chani] A missile's burrow run, as zx::burrow::Running tests it, its header being one
+	// layering keeps out, in the crouch's lowest bit, as only a player crouches.
+	else if ((pActor->flags & MF_MISSILE)
+		&& (pActor->Ext().BurrowRun.plan.outcome != zx::burrow::OUT_NothingSolid))
+		out.misc |= SNAPMISC_BURROWING;
 
 	// The missile bits come from measured straightness, not the class: several
 	// straight tics earn them and one deviation loses them.
