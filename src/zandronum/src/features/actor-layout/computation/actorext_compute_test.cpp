@@ -23,3 +23,18 @@ TEST(ActorExt, ABlockMemberCodeRoundTripsToItsOffsetInTheBlock)
 		EXPECT_EQ(ComputeExtMemberOffset(code), inBlock);
 	}
 }
+
+// [Doruk-Aksoy] A class value's code is neither an actor's offset nor a block member, and gives back its offset in ZxClassFields.
+TEST(ActorExt, AClassMemberCodeRoundTripsAndIsNoBlockMember)
+{
+	EXPECT_FALSE(ComputeIsClassMember(1352));
+	EXPECT_FALSE(ComputeIsClassMember(ComputeExtMemberCode(200)));
+	EXPECT_FALSE(ComputeIsClassMember(kClassMemberBase - 1));
+	for (size_t inFields : { (size_t)0, (size_t)8, (size_t)96 })
+	{
+		const intptr_t code = ComputeClassMemberCode(inFields);
+		EXPECT_TRUE(ComputeIsClassMember(code));
+		EXPECT_FALSE(ComputeIsExtMember(code));
+		EXPECT_EQ(ComputeClassMemberOffset(code), inFields);
+	}
+}

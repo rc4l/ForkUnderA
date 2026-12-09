@@ -5757,10 +5757,10 @@ static FSoundID GetActorSound(const AActor *actor, int soundtype)
 	case SOUND_Pain:		return actor->PainSound;
 	case SOUND_Death:		return actor->DeathSound;
 	case SOUND_Active:		return actor->ActiveSound;
-	case SOUND_Use:			return actor->UseSound;
-	case SOUND_Bounce:		return actor->BounceSound;
-	case SOUND_WallBounce:	return actor->WallBounceSound;
-	case SOUND_CrushPain:	return actor->CrushPainSound;
+	case SOUND_Use:			return actor->Cls().UseSound;
+	case SOUND_Bounce:		return actor->Cls().BounceSound;
+	case SOUND_WallBounce:	return actor->Cls().WallBounceSound;
+	case SOUND_CrushPain:	return actor->Cls().CrushPainSound;
 	case SOUND_Howl:		return actor->GetClass()->Meta.GetMetaInt(AMETA_HowlSound);
 	case SOUND_Push:		return actor->GetClass()->Meta.GetMetaInt(AMETA_PushSound);
 	default:				return 0;

@@ -5936,7 +5936,7 @@ void ServerCommands::SetThingState::Execute()
 	{
 	case STATE_SEE:
 
-		newState = actor->SeeState;
+		newState = actor->Cls().SeeState;
 		break;
 	case STATE_SPAWN:
 

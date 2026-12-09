@@ -131,7 +131,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_Beacon)
 		SERVERCOMMANDS_SetThingState( rebel, STATE_SEE );
 	}
 
-	rebel->SetState (rebel->SeeState);
+	rebel->SetState (rebel->Cls().SeeState);
 	rebel->angle = self->angle;
 	an = self->angle >> ANGLETOFINESHIFT;
 	pFog = Spawn<ATeleportFog> (rebel->x + 20*finecosine[an], rebel->y + 20*finesine[an], rebel->z + TELEFOGHEIGHT, ALLOW_REPLACE);

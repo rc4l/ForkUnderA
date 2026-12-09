@@ -451,7 +451,7 @@ void DIntermissionScreenCast::Init(FIntermissionAction *desc, bool first)
 		mCastSounds[i].mIndex = static_cast<FIntermissionActionCast*>(desc)->mCastSounds[i].mIndex;
 		mCastSounds[i].mSound = static_cast<FIntermissionActionCast*>(desc)->mCastSounds[i].mSound;
 	}
-	caststate = mDefaults->SeeState;
+	caststate = mClass->ActorInfo->Fields.SeeState;
 	if (mClass->IsDescendantOf(RUNTIME_CLASS(APlayerPawn)))
 	{
 		advplayerstate = mDefaults->MissileState;
@@ -581,12 +581,12 @@ int DIntermissionScreenCast::Ticker ()
 
 	if (castattacking)
 	{
-		if (castframes == 24 || caststate == mDefaults->SeeState )
+		if (castframes == 24 || caststate == mClass->ActorInfo->Fields.SeeState )
 		{
 		  stopattack:
 			castattacking = false;
 			castframes = 0;
-			caststate = mDefaults->SeeState;
+			caststate = mClass->ActorInfo->Fields.SeeState;
 		}
 	}
 

@@ -39,12 +39,4 @@ bool ComputeSplashImmune(int targetGroup, int sourceGroup)
 	       targetGroup == sourceGroup;
 }
 
-int ComputeGroupFromOldSave(int stored, bool projectile)
-{
-	// [Doruk-Aksoy] Projectile groups were offset past PG_DEFAULT and an unused PG_BARON, the others past their default.
-	if (projectile)
-		return stored >= 2 ? stored - 2 : (stored < 0 ? PG_GROUPLESS : PG_DEFAULT);
-	return stored > 0 ? stored - 1 : 0;
-}
-
 }} // namespace zx::mbf21

@@ -51,7 +51,7 @@ void ACustomBridge::BeginPlay ()
 {
 	if (args[2]) // Hexen bridge if there are balls
 	{
-		SetState(SeeState);
+		SetState(Cls().SeeState);
 		radius = args[0] ? args[0] << FRACBITS : 32 * FRACUNIT;
 		height = args[1] ? args[1] << FRACBITS : 2 * FRACUNIT;
 	}

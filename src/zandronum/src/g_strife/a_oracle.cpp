@@ -17,7 +17,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_WakeOracleSpectre)
 	{
 		spectre->Sector->SoundTarget = spectre->LastHeard = self->LastHeard;
 		spectre->target = self->target;
-		spectre->SetState (spectre->SeeState);
+		spectre->SetState (spectre->Cls().SeeState);
 	}
 }
 

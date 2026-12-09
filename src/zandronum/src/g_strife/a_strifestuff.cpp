@@ -503,7 +503,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_TurretLook)
 		}
 		self->LastHeard = NULL;
 		self->threshold = 10;
-		self->SetState (self->SeeState);
+		self->SetState (self->Cls().SeeState);
 	}
 }
 

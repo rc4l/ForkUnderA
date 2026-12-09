@@ -55,6 +55,19 @@ Fields most actors never use live outside it, so every actor is smaller: 1,576 b
   after it is freed (TSan found DeHackEd's pickups doing so). DECORATE's natives among them carry an offset past any actor (`DEFINE_EXT_MEMBER_VARIABLE`,
   `computation/actorext_compute.*`), which an expression and `features/acs-fields` resolve in the block. A save writes
   each field where it was, so the format is unchanged.
+- **Class-held fields** (`classfields.h`, 96 bytes): the values a class sets that nothing writes per actor (SeeState,
+  the MBF21 groups, ProjectileKickback, the ripper budgets and RipSound, the bounce and push factors, UseSound,
+  BounceSound, WallBounceSound, CrushPainSound, PainType and DeathType) are `ZxClassFields`, held once on the class's
+  `FActorInfo::Fields` and read through `AActor::Cls()`. DECORATE properties and DeHackEd write the class's copy; a new
+  class starts from its parent's (`PClass::CreateDerivedClass`, `InitializeActorInfo`), `skip_super` from AActor's, and
+  DeHackEd's pickup copies from the class they copy. Fields some code rewrites on one actor stay on it: MeleeState and
+  MissileState (`AScriptedMarine::SetWeapon`), meleethreshold, maxtargetrange and MinMissileChance (deprecated flags).
+  DECORATE's natives among them carry an offset in a range of their own (`DEFINE_CLASS_MEMBER_VARIABLE`), read in the
+  class by an expression and `features/acs-fields`. Saves from 4574 leave them out; an older save's copies are read past.
+  A defaults object's `Class` may be its parent's, so code holding a class reads `cls->ActorInfo->Fields`, never `Cls()`.
+  The actor went from 1,096 bytes to 1,000 (18 cache lines allocated to 16), with the hot lines unchanged; timed tic by
+  tic (`perf.ticprof`) over the Sunder MAP11 laps, four rounds each, thinkers took 3.1% less on Complex Doom's and 1.4%
+  less on DnD's, every round.
 - **Chase-trim's memo** (88 bytes): a jammed walker's blocked directions and blockers live in a pool in
   `features/chase-trim`, found by `FuaMemoIndex`; see that README.
 
@@ -67,7 +80,10 @@ their block), `thingdef/thingdef.h` and `thingdef/thingdef_expression.cpp` (the 
 `features/acs-fields/acsfields.cpp`, `sv_commands.cpp` (the sent motion), `g_game.cpp` (the map reset's reads and copies),
 `p_setup.cpp` (a map thing's user variables), `dobject.cpp` (`ResetUserVars`), `features/dynlights/a_dynlight.cpp`
 (`AActor::PropagateMark` calls `MarkPooled`), and every reader and writer of a moved field through `Ext()`, `ExtW()` and
-`SetExt()`.
+`SetExt()`. The class-held fields: `info.h` (`FActorInfo::Fields`), `dobjtype.cpp` (a class starts from its parent's),
+`thingdef/thingdef_properties.cpp` (the properties and `skip_super`), `d_dehacked.cpp` (Thing patches and the pickup
+copies), `p_states.cpp` (SeeState), `p_mobj.cpp` (`Serialize`, `MarkPropertySounds`), `intermission/intermission.cpp` and
+`menu/playerdisplay.cpp` (a class's SeeState), `features/decorate-uzdoom/fieldreads.cpp`, and every reader through `Cls()`.
 
 Tests:
 - `tools/fuactl/scenarios/resetsaved.mjs`: a killed statue and a changed one each restored by a map reset with every saved
@@ -77,5 +93,8 @@ Tests:
   DECORATE expression and `fua_GetField`, before and after a savegame; and 64 parents whose user variables grew their
   defaults keep their accuracy beside a child made after each (fails every run without `ReclaimExt`). The dev-mode
   `fua_dev_classblocks` counts classes reading a block they do not own; it must find none, beside a
-  `skip_super` class and Freedoom's DeHackEd pickups.
+  `skip_super` class and Freedoom's DeHackEd pickups. A run of its own reads the class-held bounce factors, push factor,
+  ProjectileKickback and PainType of each statue through DECORATE and `fua_GetField`, the child's own and the
+  `skip_super` class's Actor values among them, before and after the savegame.
+- `fuactl fixture savecompat --before BASE`: a save the build before 4574 wrote, loaded by both, traces the same.
 - `computation/actorext_compute_test.cpp`, `computation/ownedblock_compute_test.cpp`.

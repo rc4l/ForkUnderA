@@ -47,6 +47,7 @@
 #include "m_fixed.h"
 #include "m_random.h"
 #include "features/decorate-uzdoom/actioncontext.h"
+#include "features/actor-layout/classfields.h"   // [Doruk-Aksoy] ZxClassFields, the class values its actors read through Cls
 
 struct Baggage;
 class FScanner;
@@ -305,6 +306,7 @@ struct FActorInfo
 	FIntCVar *DistanceCheck = nullptr;	// [Doruk-Aksoy] uzdoom@3f0ed5d252: the int CVar past whose distance from the view the class is not drawn
 	uint32_t RenderRequired = 0;		// [Doruk-Aksoy] uzdoom@712d21e26a: the RFF_ features a renderer must have to draw the class
 	uint32_t RenderHidden = 0;		// [Doruk-Aksoy] uzdoom@712d21e26a: the RFF_ features that keep a renderer having one from drawing it
+	ZxClassFields Fields;	// [Doruk-Aksoy] features/actor-layout: what each of its actors once held a copy of, inherited as its defaults are
 };
 
 // [rc4l] uzdoom@15dbbc913 -- a plain TMap now, with the entry carrying the map special and its

@@ -7,12 +7,22 @@ namespace zx { namespace actorlayout {
 
 bool ComputeIsExtMember(intptr_t offset)
 {
-	return offset >= kExtMemberBase;
+	return offset >= kExtMemberBase && offset < kClassMemberBase;
 }
 
 size_t ComputeExtMemberOffset(intptr_t offset)
 {
 	return (size_t)(offset - kExtMemberBase);
+}
+
+bool ComputeIsClassMember(intptr_t offset)
+{
+	return offset >= kClassMemberBase;
+}
+
+size_t ComputeClassMemberOffset(intptr_t offset)
+{
+	return (size_t)(offset - kClassMemberBase);
 }
 
 } } // namespace zx::actorlayout

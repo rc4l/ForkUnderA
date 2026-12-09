@@ -107,8 +107,8 @@ DEFINE_MEMBER_VARIABLE(FloatSpeed, AActor)
 DEFINE_MEMBER_VARIABLE(tics, AActor)
 DEFINE_MEMBER_VARIABLE(gravity, AActor)
 DEFINE_MEMBER_VARIABLE(floorclip, AActor)
-DEFINE_MEMBER_VARIABLE(bouncefactor, AActor)
-DEFINE_MEMBER_VARIABLE(wallbouncefactor, AActor)
+DEFINE_CLASS_MEMBER_VARIABLE(bouncefactor)
+DEFINE_CLASS_MEMBER_VARIABLE(wallbouncefactor)
 DEFINE_MEMBER_VARIABLE(bouncecount, AActor)
 DEFINE_MEMBER_VARIABLE(DamageFactor, AActor)
 DEFINE_MEMBER_VARIABLE(DamageMultiply, AActor)
@@ -2507,6 +2507,12 @@ ExpVal FxClassMember::EvalExpression (AActor *self)
 		AActor *actor = reinterpret_cast<AActor *>(object);
 		object = AddressRequested ? reinterpret_cast<char *>(&actor->ExtW()) : const_cast<char *>(reinterpret_cast<const char *>(&actor->Ext()));
 		offset = (intptr_t)zx::actorlayout::ComputeExtMemberOffset(offset);
+	}
+	// [Doruk-Aksoy] features/actor-layout: a member the class holds for every actor is read in the actor's class.
+	else if (zx::actorlayout::ComputeIsClassMember(offset))
+	{
+		object = const_cast<char *>(reinterpret_cast<const char *>(&reinterpret_cast<AActor *>(object)->Cls()));
+		offset = (intptr_t)zx::actorlayout::ComputeClassMemberOffset(offset);
 	}
 
 	if (!AddressRequested)
