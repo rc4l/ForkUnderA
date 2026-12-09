@@ -65,6 +65,11 @@ struct WorldActorRow
 	// projectile mirror's stop reads it, each listed when set.
 	int stuck = 0;
 	bool rides = false;
+	// [Kaori-Chani] Its ThruBits groups, listed off 0, and the name tag it holds, listed where it
+	// holds its own or its class's.
+	int thruBits = 0;
+	bool hasTag = false;
+	std::string tag;
 	double spriteOffsetX = 0, spriteOffsetY = 0;   // [Doruk-Aksoy] A_SpriteOffset's shift, listed only when set
 	double viewYaw = 0, viewPitch = 0, viewRoll = 0;   // [Doruk-Aksoy] its view angles in degrees, listed only when set
 	double spriteAngle = 0, spriteRotation = 0;   // [Doruk-Aksoy] its SpriteAngle and SpriteRotation in degrees, listed only when set

@@ -829,6 +829,10 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				// [Kaori-Chani] Sticky's chain, as ghost_InChain reads it.
 				r.stuck = mo->Ext().StuckCount;
 				r.rides = (AActor *)mo->Ext().StickHost != NULL;
+				// [Kaori-Chani] Its groups and tag, which a level-3 mirror takes from its props.
+				r.thruBits = mo->ThruBits;
+				r.hasTag = mo->Ext().Tag != NULL;
+				r.tag = r.hasTag ? mo->GetTag() : "";
 				r.cls = ( mo->GetClass() != NULL ) ? mo->GetClass()->TypeName.GetChars() : "?";
 				r.x = FIXED2DBL( mo->x ); r.y = FIXED2DBL( mo->y ); r.z = FIXED2DBL( mo->z );
 				r.prevX = FIXED2DBL( mo->PrevX ); r.prevY = FIXED2DBL( mo->PrevY ); r.prevZ = FIXED2DBL( mo->PrevZ );

@@ -77,6 +77,8 @@ std::string ComputeWorldActorJson(const WorldActorRow &row)
 		(row.dormant ? ",\"dormant\":1" : "") +
 		(row.stuck != 0 ? ",\"stuck\":" + std::to_string(row.stuck) : "") +
 		(row.rides ? ",\"rides\":1" : "") +
+		(row.thruBits != 0 ? ",\"thru\":" + std::to_string(row.thruBits) : "") +
+		(row.hasTag ? ",\"tag\":" + Quoted(row.tag) : "") +
 		(row.spriteOffsetX != 0 || row.spriteOffsetY != 0 ? ",\"sox\":" + Num(row.spriteOffsetX) + ",\"soy\":" + Num(row.spriteOffsetY) : "") +
 		(row.viewYaw != 0 || row.viewPitch != 0 || row.viewRoll != 0 ? ",\"vyaw\":" + Num(row.viewYaw) + ",\"vpitch\":" + Num(row.viewPitch) + ",\"vroll\":" + Num(row.viewRoll) : "") +
 		(row.spriteAngle != 0 || row.spriteRotation != 0 ? ",\"sang\":" + Num(row.spriteAngle) + ",\"srot\":" + Num(row.spriteRotation) : "") +

@@ -71,7 +71,9 @@ hello    {"t":"hello","engine":"forkundera","bridge":"2.0.0","pid":N,"caps":[...
   (`MirrorCount`, `MirrorAt`), marked `mirror`: where no legacy copy holds the id, or every one with `mirrors`
   (`ComputeListsMirror`). A dormant actor is marked `dormant`, so a light left undrawn can be told
   from a drawn one. An actor in a sticky chain lists `stuck`, the sticks it carries, and
-  `rides`, set when it is stuck to a host, as a projectile mirror's stop reads the chain. A row
+  `rides`, set when it is stuck to a host, as a projectile mirror's stop reads the chain. An actor
+  in a ThruBits group lists `thru`, its groups, and one holding a name tag, its own or its class's,
+  lists `tag`, the tag it shows. A row
   with a blend flag (`+INTERPOLATEANGLES`, `+INTERPOLATESCALE`, `+INTERPOLATEALPHA`) adds its
   `pitch`, and under `from` the angle, pitch, roll, drawn scale and view alpha the renderer blends
   from this tic, by the render copy's own rule (`ShownStartsOf`).

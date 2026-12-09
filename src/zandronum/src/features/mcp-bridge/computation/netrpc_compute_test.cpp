@@ -212,6 +212,27 @@ TEST(ComputeWorldActorJson, ASticksCountAndARideAreListedWhenSet)
 	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"stuck\":1,\"rides\":1}"));
 }
 
+// [Kaori-Chani] ThruBits groups are listed off 0, the top group's sign kept, and a tag where one is
+// held, an empty one included, after `rides`.
+TEST(ComputeWorldActorJson, AGroupAndATagAreListedWhenSet)
+{
+	WorldActorRow r;
+	const std::string none = ComputeWorldActorJson(r);
+	EXPECT_EQ(std::string::npos, none.find("thru"));
+	EXPECT_EQ(std::string::npos, none.find("tag"));
+	r.rides = true;
+	r.thruBits = -2147483647;
+	EXPECT_NE(std::string::npos,
+		ComputeWorldActorJson(r).find(",\"rides\":1,\"thru\":-2147483647}"));
+	r.thruBits = 0;
+	r.hasTag = true;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"rides\":1,\"tag\":\"\"}"));
+	r.thruBits = 5;
+	r.tag = "Gate \"Keeper\"";
+	EXPECT_NE(std::string::npos,
+		ComputeWorldActorJson(r).find(",\"thru\":5,\"tag\":\"Gate \\\"Keeper\\\"\"}"));
+}
+
 TEST(ComputeWorldActorJson, ARollIsListedOffZero)
 {
 	WorldActorRow r;
