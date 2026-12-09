@@ -7,6 +7,7 @@
 
 #include <cmath>
 #include <string>
+#include <utility>
 
 using zx::json::ComputeJsonParse;
 using zx::json::JsonValue;
@@ -209,4 +210,22 @@ TEST(JsonRead, ALumpsDataComesOnlyWithItsTypeAndAVersionOne)
 	EXPECT_EQ(nullptr, data("{\"type\":\"finale\",\"data\":{}}"));
 	EXPECT_EQ(nullptr, data("{\"type\":\"finale\",\"version\":\"1.0.0\",\"data\":[]}"));
 	EXPECT_EQ(nullptr, data("{\"type\":\"finale\",\"version\":\"1.0.0\"}"));
+}
+
+TEST(JsonRead, AValueCopiesAndMovesWithItsMembers)
+{
+	JsonValue v;
+	std::string error;
+	ASSERT_TRUE(ComputeJsonParse("{\"a\":[1,2],\"b\":\"x\"}", v, error));
+	JsonValue copy(v);
+	JsonValue assigned;
+	assigned = copy;
+	JsonValue moved(std::move(copy));
+	JsonValue moveAssigned;
+	moveAssigned = std::move(assigned);
+	ASSERT_NE(nullptr, moved.Find("a"));
+	EXPECT_EQ(2u, moved.Find("a")->items.size());
+	ASSERT_NE(nullptr, moveAssigned.Find("b"));
+	EXPECT_EQ("x", moveAssigned.Find("b")->text);
+	EXPECT_EQ(2u, v.members.size());
 }
