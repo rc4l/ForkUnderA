@@ -66,6 +66,7 @@
 #include "features/sbarinfo-snap/computation/hudsnap_compute.h"	// [MGOOOOOO] fine art starts on a whole pixel
 #include "features/sbarinfo-flow/computation/sbarinfoflow_compute.h"	// [Doruk-Aksoy] IfCVarInt, IfWaterLevel, IfInvulnerable
 #include "c_cvars.h"	// [Doruk-Aksoy] IfCVarInt
+#include "features/id24-sbardef/sbardef.h"	// [Doruk-Aksoy] SBARDEF status bars
 
 #define ARTIFLASH_OFFSET (statusBar->invBarOffset+6)
 enum
@@ -1610,9 +1611,10 @@ DBaseStatusBar *CreateDoomStatusBar();
 // [BB] Zandronum collects the sbar generation code in this function.
 DBaseStatusBar *CreateStatusBar ()
 {
-	DBaseStatusBar *sbar = NULL;
+	// [Doruk-Aksoy] An ID24 SBARDEF draws the bar unless a mod's SBARINFO comes after it.
+	DBaseStatusBar *sbar = zx::id24sbardef::CreateStatusBar();
 
-	if (SBarInfoScript[SCRIPT_CUSTOM] != NULL)
+	if (sbar == NULL && SBarInfoScript[SCRIPT_CUSTOM] != NULL)
 	{
 		int cstype = SBarInfoScript[SCRIPT_CUSTOM]->GetGameType();
 
