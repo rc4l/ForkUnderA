@@ -52,6 +52,7 @@
 #include "statnums.h" // [Doruk-Aksoy] STAT_EARTHQUAKE
 #include "g_shared/a_pickups.h" // [rc4l] AInventory, which world.actors leaves out when carried
 #include "features/actormaterials/actormaterials.h" // [Kaori-Chani] for world.actors
+#include "features/change-model/changemodel.h" // [Doruk-Aksoy] SpecText, for world.actors
 #include "features/mcp-bridge/computation/netrpc_compute.h"
 #include "features/net-snapshot/ghostactor.h"	// [Doruk-Aksoy] MirrorCount, MirrorAt, MirrorPlayerNum, for world.actors
 #include "features/sticky/sticky.h"	// [Kaori-Chani] ViewerAlpha, for world.actors
@@ -839,6 +840,8 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				if ( (unsigned)mo->sprite < sprites.Size() ) r.sprite = std::string( sprites[mo->sprite].name, 4 ) + (char)( 'A' + mo->frame );
 				// [Kaori-Chani] Its material and own uniforms' mask, which the props carry.
 				r.material = zx::actormaterials::MaterialName( mo->fua_material - 1 );
+				// [Doruk-Aksoy] What A_ChangeModel changed of it (features/change-model).
+				r.models = zx::changemodel::SpecText( mo );
 				unsigned uniSet = 0;
 				float uniValues[zx::actormaterials::kActorUniformVec4s][4];
 				zx::actormaterials::ActorUniforms( mo, uniSet, uniValues );

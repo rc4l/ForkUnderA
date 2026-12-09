@@ -179,6 +179,15 @@ TEST(ComputeWorldActorJson, AMaterialAndItsOwnUniformsAreListedWhenSet)
 	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"uni\":5}"));
 }
 
+// [Doruk-Aksoy] What A_ChangeModel changed is listed only when the actor has any, its tabs and line breaks escaped.
+TEST(ComputeWorldActorJson, ChangedModelsAreListedWhenSet)
+{
+	WorldActorRow r;
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("\"mdl\""));
+	r.models = "ZXMDL1\nD\t\n";
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"mdl\":\"ZXMDL1\\nD\\t\\n\"}"));
+}
+
 // [Kaori-Chani] A stencil colour and a gravity are listed only off their defaults, 0 and 1.
 TEST(ComputeWorldActorJson, AStencilAndAGravityAreListedOffTheirDefaults)
 {

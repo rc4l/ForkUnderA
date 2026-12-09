@@ -170,6 +170,7 @@
 #include "features/burrow/burrow.h"   // [MGOOOOOO] FuaThingBurrow's run
 #include "features/sticky/sticky.h"   // [MGOOOOOO] FuaThingStick's stick
 #include "features/attach-light/attachlight.h"   // [Doruk-Aksoy] FuaThingUserLight's light
+#include "features/change-model/changemodel.h"   // [Doruk-Aksoy] FuaThingModelData's and FuaPlayerItemModelData's models
 #include "features/attach-light/computation/attachlight_compute.h"
 #include "features/acs-shaders/acsshaders.h"   // [Doruk-Aksoy] FuaSetShaderEnabled and FuaSetShaderUniform
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] FuaSetActorMaterial and FuaSetActorUniform
@@ -8524,6 +8525,20 @@ void ServerCommands::FuaThingUserLight::Execute()
 void ServerCommands::FuaRemoveThingUserLight::Execute()
 {
 	zx::attachlight::RemoveFromServer( actor, FName( id.GetChars( )));
+}
+
+//*****************************************************************************
+//
+void ServerCommands::FuaThingModelData::Execute()
+{
+	zx::changemodel::TakeFromServer( actor, data.GetChars( ));
+}
+
+//*****************************************************************************
+//
+void ServerCommands::FuaPlayerItemModelData::Execute()
+{
+	zx::changemodel::TakeFromServer( player->mo->FindInventory( item ), data.GetChars( ));
 }
 
 //*****************************************************************************

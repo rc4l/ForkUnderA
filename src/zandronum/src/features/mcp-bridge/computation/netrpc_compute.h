@@ -65,6 +65,7 @@ struct WorldActorRow
 	double viewYaw = 0, viewPitch = 0, viewRoll = 0;   // [Doruk-Aksoy] its view angles in degrees, listed only when set
 	double spriteAngle = 0, spriteRotation = 0;   // [Doruk-Aksoy] its SpriteAngle and SpriteRotation in degrees, listed only when set
 	std::string material;   // [Kaori-Chani] its fua_Material's name, listed only when it has one
+	std::string models;   // [Doruk-Aksoy] what A_ChangeModel and the model flag actions changed, as features/change-model's text, listed only when set
 	unsigned ownUniforms = 0;   // [Kaori-Chani] its own uniform values' mask, listed when set
 	unsigned stencil = 0;   // [Kaori-Chani] its stencil colour's rgb, listed when not 0
 	double gravity = 1;   // [Kaori-Chani] its gravity factor, listed when not 1

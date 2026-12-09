@@ -40,6 +40,7 @@
 #include "features/decorate-uzdoom/shadowaim.h"
 #include "features/decorate-uzdoom/exactvalues.h"
 #include "features/attach-light/attachlight.h"	// [Doruk-Aksoy] the lights DECORATE attaches by id, saved
+#include "features/change-model/changemodel.h"	// [Doruk-Aksoy] the models DECORATE changed, saved
 #include "features/decorate-uzdoom/spritelook.h"
 #include "features/acs-parity/computation/acsparity_compute.h"
 #include "network.h"
@@ -801,6 +802,9 @@ void AActor::Serialize (FArchive &arc)
 	// [Doruk-Aksoy] uzdoom@1dcbe43d95: the lights its DECORATE attached by id from 4574 on, which UZDoom's saves drop.
 	if (SaveVersion >= 4574)
 		zx::attachlight::Serialize(arc, this);
+	// [Doruk-Aksoy] uzdoom@6d00e4a3f3: what A_ChangeModel and the model flag actions changed, from 4577 on.
+	if (SaveVersion >= 4577)
+		zx::changemodel::Serialize(arc, this);
 
 	{
 		FString tagstr;

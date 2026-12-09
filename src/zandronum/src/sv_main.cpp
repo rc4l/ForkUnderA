@@ -156,6 +156,7 @@
 #include "features/burrow/burrow.h"   // [MGOOOOOO] SendToJoiner, for a missile mid-burrow
 #include "features/sticky/sticky.h"   // [MGOOOOOO] SendToJoiner, for every stuck actor
 #include "features/attach-light/attachlight.h"   // [Doruk-Aksoy] SendTo, the lights DECORATE attached by id
+#include "features/change-model/changemodel.h"   // [Doruk-Aksoy] SendTo, the models A_ChangeModel changed
 
 //*****************************************************************************
 //	MISC CRAP THAT SHOULDN'T BE HERE BUT HAS TO BE BECAUSE OF SLOPPY CODING
@@ -2725,6 +2726,8 @@ static void server_SendSetLookTo( AActor *pActor, ULONG ulClient )
 		SERVERCOMMANDS_SetThingViewAngles( pActor, ulClient, SVCF_ONLYTHISCLIENT );
 	// [Doruk-Aksoy] And the lights its DECORATE attached by id (features/attach-light).
 	zx::attachlight::SendTo( pActor, ulClient );
+	// [Doruk-Aksoy] And the models its DECORATE changed (features/change-model).
+	zx::changemodel::SendTo( pActor, ulClient );
 }
 
 //*****************************************************************************
@@ -4553,6 +4556,9 @@ void SERVER_ResetInventory( ULONG ulClient, const bool bChangeClientWeapon, bool
 		// [BB] Clients also need to know the max amount.
 		SERVERCOMMANDS_SetPlayerAmmoCapacity( ulClient, pInventory, ulClient, SVCF_ONLYTHISCLIENT );
 	}
+	// [Doruk-Aksoy] And what A_ChangeModel changed of each item, once the client holds it (features/change-model).
+	for ( pInventory = players[ulClient].mo->Inventory; pInventory != NULL; pInventory = pInventory->Inventory )
+		zx::changemodel::SendTo( pInventory, ulClient );
 	// [BB]: After giving back the inventory, inform the player about which weapon he is using.
 	// This at least partly fixes the "Using unknown weapon type" bug.
 	if ( bChangeClientWeapon )
