@@ -5,12 +5,12 @@ import assert from "node:assert/strict";
 import { PCD, SCRIPT } from "../src/acs.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 import { GUNNER, GUNNER_ED, GUNNER_TID, ROCKET, BARREL, BARREL_ED, ROLLER, ROLLER_ED, CARRIER,
-  CARRIER_ED, DART, DART_ED, DART_GAP, DART_SPEED, DART_HEIGHT,
+  CARRIER_ED, DART, DART_SPOT_TID, MAP_SPOT, DART_GAP, DART_SPEED, DART_HEIGHT, WAKE_TICS, STRINGS,
   ROCKET_RADIUS, BARREL_RADIUS, SPEED, FLY_SPRITE, GUNNER_X, BARREL_X, GRAZE, PILLAR_X,
   PILLAR_GAP, PILLAR_SIZE, ROLL_SPEED, LANES, LANE_BAND, LIMIT, APPROACH, SHORT, READ_TICS, LAG,
   DECORATE, SCRIPTS,
   CONFIGS, buildOvershootMap, buildOvershootPk3, laneOf, edgeOf, pastIn, furthest,
-  overshootFaults, frontsText } from "../scenarios/netovershoot.mjs";
+  overshootFaults, frontsText, chainedBefore, snapshotDraws } from "../scenarios/netovershoot.mjs";
 
 const section = (from, to) => DECORATE.slice(DECORATE.indexOf(`Actor ${from}`),
   to ? DECORATE.indexOf(`Actor ${to}`) : undefined);
@@ -52,22 +52,23 @@ test("the pillar is a closed block whose corner stands 6 off its lane, west face
     assert.equal(LANES.find((l) => l.name === "pillar").edge, PILLAR_X);
   });
 
-test("the carrier stands on its lane, and its dart sticks behind it on its first tic", () => {
+test("the carrier stands on its lane, and the dart's spot east of it on the same lane", () => {
   const things = buildOvershootMap().things;
   const [carrier] = things.filter((t) => t.type === CARRIER_ED);
   assert.deepEqual([carrier.x, carrier.y], [BARREL_X, laneY("carried")]);
   assert.equal(carrier.id, undefined);
-  const [dart] = things.filter((t) => t.type === DART_ED);
-  assert.deepEqual([dart.x, dart.y, dart.height], [BARREL_X + BARREL_RADIUS + DART_GAP,
-    laneY("carried"), DART_HEIGHT]);
-  assert.ok(DART_GAP - 4 < DART_SPEED);
+  const [spot] = things.filter((t) => t.type === MAP_SPOT);
+  assert.deepEqual([spot.x, spot.y, spot.height, spot.id], [BARREL_X + BARREL_RADIUS + DART_GAP,
+    laneY("carried"), DART_HEIGHT, DART_SPOT_TID]);
+  const tics = (DART_GAP - 4) / DART_SPEED;
+  assert.ok((tics > 4) && (tics < WAKE_TICS - 10), "after its mirror, well before the wake");
   const host = section(CARRIER, DART);
   for (const line of ["Monster", "-COUNTKILL", `Radius ${BARREL_RADIUS}`, "+NODAMAGE",
     "TROO A -1"])
     assert.ok(host.includes(line), line);
   const rider = section(DART);
-  for (const line of ["Projectile", "+STICKY", "Stick:",
-    `NoDelay A_ChangeVelocity(-${DART_SPEED}, 0, 0, CVF_REPLACE)`])
+  for (const line of [`Actor ${DART}\n`, "Projectile", `Speed ${DART_SPEED}`, "+STICKY", "Stick:",
+    "BAL1 A -1"])
     assert.ok(rider.includes(line), line);
   assert.equal(LANES.find((l) => l.name === "carried").edge, BARREL_X - BARREL_RADIUS);
 });
@@ -102,12 +103,30 @@ test("the rolling barrel holds until woken, then rolls west at its speed", () =>
     assert.ok(roller.includes(line), line);
 });
 
-test("a puked script wakes the gunners and the rolling barrel", () => {
+test("a puked script fires the dart west, then wakes the gunners and the rolling barrel", () => {
   assert.deepEqual(SCRIPTS.map((s) => [s.number, s.type]), [[1, SCRIPT.CLOSED]]);
-  assert.deepEqual(SCRIPTS[0].code, [PCD.PUSHNUMBER, GUNNER_TID, PCD.LSPEC1,
-    SPECIAL.Thing_Activate, PCD.TERMINATE]);
+  assert.deepEqual(STRINGS, [DART]);
+  assert.deepEqual(SCRIPTS[0].code, [PCD.PUSHNUMBER, DART_SPOT_TID, PCD.PUSHNUMBER, 0,
+    PCD.PUSHNUMBER, 128, PCD.PUSHNUMBER, DART_SPEED * 8, PCD.PUSHNUMBER, 0, PCD.PUSHNUMBER, 0,
+    PCD.PUSHNUMBER, 0, PCD.SPAWNPROJECTILE, PCD.DELAYDIRECT, WAKE_TICS, PCD.PUSHNUMBER,
+    GUNNER_TID, PCD.LSPEC1, SPECIAL.Thing_Activate, PCD.TERMINATE]);
+  assert.equal(WAKE_TICS, 20);
   assert.equal(READ_TICS, 70);
 });
+
+test("a machine's chain counts only from a read before its carried missile came within a tic",
+  () => {
+    const y = laneY("carried");
+    const carrier = (stuck) => ({ c: CARRIER, x: BARREL_X, y, stuck });
+    const near = { c: ROCKET, sprite: FLY_SPRITE, x: BARREL_X - BARREL_RADIUS - ROCKET_RADIUS
+      - SPEED + 1, y };
+    const far = { c: ROCKET, sprite: FLY_SPRITE, x: 500, y };
+    assert.equal(chainedBefore([[carrier(undefined)], [carrier(1)], [near]]), true);
+    assert.equal(chainedBefore([[carrier(0), far], [carrier(2), far]]), true);
+    assert.equal(chainedBefore([[carrier(0)], [carrier(1), near]]), false);
+    assert.equal(chainedBefore([[carrier(0)], [far]]), false);
+    assert.equal(chainedBefore([[], undefined]), false);
+  });
 
 test("the configs are legacy, then level 3, each client at 150 ms", () => {
   assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3"]);
@@ -197,6 +216,18 @@ test("a client faults a lane short of the server's reach by more than SHORT, not
       `the carried lane never showed ${ROCKET} in flight in 70 tics`,
     ]);
   });
+
+test("a client the snapshot doesn't draw for is never judged short, only past the limit", () => {
+  const server = lanesOf({ barrel: 0, graze: 0, rolling: 0, pillar: 0, carried: 0 });
+  const legacy = lanesOf({ barrel: -100, graze: -100, rolling: -100, pillar: -100, carried: 20 });
+  assert.deepEqual(overshootFaults(legacy, 70, server, false), [
+    `the carried lane's ${ROCKET} reached 20.0 units past its target's near edge, over the `
+      + `${LIMIT} allowed (20 reads held it)`,
+  ]);
+  assert.equal(overshootFaults(legacy, 70, server).length, 5);
+  assert.deepEqual(CONFIGS.map(snapshotDraws), [false, true]);
+  assert.equal(snapshotDraws(undefined), false);
+});
 
 test("the PASS and FAIL lines give each machine's furthest reach by lane", () => {
   assert.equal(frontsText([["the server", lanesOf({ barrel: -5, graze: -4.25, rolling: -1,

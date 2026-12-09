@@ -1,7 +1,8 @@
 // [Kaori-Chani] Speed-50 missiles fired at a barrel, a barrel's edge, a barrel rolling toward the
 // gunner, a pillar's corner and a monster carrying a stuck dart, the clients at 150 ms: exit 0
 // when no machine's copy of a missile in flight, read each tic, reaches more than 8 units past its
-// lane's target, as at level 3 a mirror flew past the last four until the death record came.
+// lane's target, as at level 3 a mirror flew past the last four until the death record came, and
+// every machine's carrier shows the dart's stick before its missile arrives.
 //
 // usage:  node scenarios/netovershoot.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -15,7 +16,9 @@ import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 export const GUNNER = "ZxRocketeer", GUNNER_ED = 20461, GUNNER_TID = 23;
 export const ROCKET = "ZxSlowRocket", BARREL = "ZxBarrel", BARREL_ED = 20462;
 export const ROLLER = "ZxRollingBarrel", ROLLER_ED = 20463;
-export const CARRIER = "ZxCarrier", CARRIER_ED = 20464, DART = "ZxStuckDart", DART_ED = 20465;
+export const CARRIER = "ZxCarrier", CARRIER_ED = 20464, DART = "ZxStuckDart";
+// [Kaori-Chani] The map spot the dart is fired from, a MapSpot.
+export const DART_SPOT_TID = 24, MAP_SPOT = 9001;
 export const ROCKET_RADIUS = 11, BARREL_RADIUS = 10, SPEED = 50;
 // [Kaori-Chani] The sprite a missile flies in, the only one read, as a death stands where it hit.
 export const FLY_SPRITE = "MISLA";
@@ -30,8 +33,11 @@ export const PILLAR_X = 1000, PILLAR_GAP = 6, PILLAR_SIZE = 64;
 // [Kaori-Chani] How fast the rolling barrel goes west once woken, in units a tic.
 export const ROLL_SPEED = 4;
 // [Kaori-Chani] The dart starts this far east of the carrier's east face, flying west at its
-// speed, so it sticks there on its first tic, behind the carrier from the gunner.
-export const DART_GAP = 8, DART_SPEED = 16, DART_HEIGHT = 24;
+// speed, so it sticks there some tics after its mirror enters, behind the carrier from the gunner.
+export const DART_GAP = 96, DART_SPEED = 16, DART_HEIGHT = 24;
+// [Kaori-Chani] The gunners wake this many tics after the dart is fired, once its stick has reached
+// the clients, as a level-3 stick arriving before its mirror is dropped.
+export const WAKE_TICS = 20;
 // [Kaori-Chani] The lanes by their y, each with its target's near edge, null for the rolling
 // barrel's, which each read gives.
 export const LANES = [
@@ -46,16 +52,20 @@ export const LANE_BAND = 64;
 // [Kaori-Chani] How far past its target's near edge a missile's front may reach.
 export const LIMIT = 8;
 // [Kaori-Chani] How near the server's missile must come, as its last read in flight can be up to a
-// tic's travel short, and how far short of that a client's may stop, as a legacy copy dies early.
+// tic's travel short, and how far short of that a client's may stop where the snapshot draws it.
 export const APPROACH = 2 * SPEED, SHORT = SPEED + LIMIT;
-// [Kaori-Chani] Each machine's own tics read from the wake: the flights take about 18.
+// [Kaori-Chani] Whether the snapshot draws a client's missiles, so its stop short is judged: a
+// legacy client's own copy stops by legacy's timing, which isn't this port's to judge.
+export const snapshotDraws = (config) => Number(config?.serverCvars?.fua_snap ?? 0) !== 0;
+// [Kaori-Chani] Each machine's own tics read from the puke: the gunners wake 20 tics in, and the
+// flights take about 18.
 export const READ_TICS = 70;
 export const LAG = "150,150";
 
 const laneNamed = (name) => LANES.find((l) => l.name === name);
 
 // [Kaori-Chani] The missiles do no damage, so the targets stand, the rolling barrel waits dormant
-// until the wake, then rolls west, and the carrier carries the dart that sticks to it at the start.
+// until the wake, then rolls west, and the carrier carries the dart the puke fires at it.
 export const DECORATE = `
 Actor ${GUNNER} ${GUNNER_ED}
 {
@@ -150,17 +160,18 @@ Actor ${CARRIER} ${CARRIER_ED}
   }
 }
 
-Actor ${DART} ${DART_ED}
+Actor ${DART}
 {
   Projectile
   Radius 4
   Height 8
+  Speed ${DART_SPEED}
   Damage 1
   +STICKY
   States
   {
   Spawn:
-    BAL1 A -1 NoDelay A_ChangeVelocity(-${DART_SPEED}, 0, 0, CVF_REPLACE)
+    BAL1 A -1
     Stop
   Stick:
     BAL1 B -1
@@ -172,11 +183,15 @@ Actor ${DART} ${DART_ED}
 }
 `;
 
-// [Kaori-Chani] Puked on the server: the gunners wake, each sees a player and fires once, and the
-// rolling barrel starts.
+export const STRINGS = [DART];
+
+// [Kaori-Chani] Puked on the server once every client is in: the dart is fired west at the carrier,
+// then the gunners wake, each sees a player and fires once, and the rolling barrel starts.
 export const SCRIPTS = [
   { number: 1, type: SCRIPT.CLOSED,
-    code: [...callSpecial(SPECIAL.Thing_Activate, [GUNNER_TID]), PCD.TERMINATE] },
+    code: [...[DART_SPOT_TID, STRINGS.indexOf(DART), 128, DART_SPEED * 8, 0, 0, 0]
+      .flatMap((v) => [PCD.PUSHNUMBER, v]), PCD.SPAWNPROJECTILE, PCD.DELAYDIRECT, WAKE_TICS,
+    ...callSpecial(SPECIAL.Thing_Activate, [GUNNER_TID]), PCD.TERMINATE] },
 ];
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8",
@@ -199,12 +214,12 @@ export function buildOvershootMap() {
   const carried = laneNamed("carried").y;
   m.thing({ x: BARREL_X, y: carried, angle: 180, type: CARRIER_ED });
   m.thing({ x: BARREL_X + BARREL_RADIUS + DART_GAP, y: carried, height: DART_HEIGHT, angle: 180,
-    type: DART_ED });
+    type: MAP_SPOT, id: DART_SPOT_TID });
   return m;
 }
 
 export function buildOvershootPk3() {
-  const behavior = acsScripts(SCRIPTS, []);
+  const behavior = acsScripts(SCRIPTS, STRINGS);
   return pk3([
     { name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildOvershootMap(), { behavior })) },
     { name: "decorate.txt", data: DECORATE },
@@ -254,8 +269,9 @@ export function furthest(reads) {
 }
 
 // [Kaori-Chani] A machine's faults by lane: no missile in flight, one that stopped short (of its
-// target for the server, else of the server's reach), or one past the target by over the limit.
-export function overshootFaults(lanes, tics, server = null) {
+// target for the server, else of the server's reach where `drawn`), or one past the target by over
+// the limit.
+export function overshootFaults(lanes, tics, server = null, drawn = true) {
   const faults = [];
   for (const { name } of LANES) {
     const { past, seen } = lanes[name];
@@ -264,7 +280,7 @@ export function overshootFaults(lanes, tics, server = null) {
     else if ((server === null) && (past < -APPROACH))
       faults.push(`the ${name} lane's ${ROCKET} came no nearer than ${(-past).toFixed(1)} units `
         + "short of its target");
-    else if ((reach !== null) && (reach - past > SHORT))
+    else if (drawn && (reach !== null) && (reach - past > SHORT))
       faults.push(`the ${name} lane's ${ROCKET} stopped ${(reach - past).toFixed(1)} units short `
         + `of the server's furthest reach, over the ${SHORT} allowed`);
     else if (past > LIMIT)
@@ -279,6 +295,17 @@ export function frontsText(named) {
   const reach = (p) => ((p === null) ? "none" : p.toFixed(1));
   return named.map(([name, lanes]) => `${name} `
     + LANES.map((l) => `${l.name} ${reach(lanes[l.name].past)}`).join(", ")).join("; ");
+}
+
+// [Kaori-Chani] Whether a machine's carrier showed a stick in a read before the carried lane's
+// missile came within a tic's travel of it, without which that lane judges no chain.
+export function chainedBefore(reads) {
+  for (const rows of reads) {
+    const past = pastIn(rows).carried;
+    if ((past !== undefined) && (past > -SPEED)) return false;
+    if ((rows || []).some((r) => (r.c === CARRIER) && (r.stuck > 0))) return true;
+  }
+  return false;
 }
 
 // [Kaori-Chani] One machine's world.actors on each of its own tics, from the first read for `tics`.
@@ -298,7 +325,8 @@ async function readEachTic(c, tics) {
   }
 }
 
-export async function judgeNetplay(set, label) {
+export async function judgeNetplay(set, label, { config } = {}) {
+  const drawn = snapshotDraws(config);
   const sc = set.server.c;
   const faults = [];
   await cap.exec(sc, "puke 1", { quietMs: 100 });
@@ -307,7 +335,11 @@ export async function judgeNetplay(set, label) {
   const flights = reads.map(furthest);
   members.forEach((m, i) => {
     const server = (i === 0) ? null : flights[0];
-    faults.push(...overshootFaults(flights[i], READ_TICS, server).map((f) => `${who(m)}: ${f}`));
+    if (!chainedBefore(reads[i]))
+      faults.push(`${who(m)}: the ${CARRIER} showed no stick before the carried lane's ${ROCKET} `
+        + "arrived, so that lane's fixture is invalid");
+    faults.push(...overshootFaults(flights[i], READ_TICS, server, drawn)
+      .map((f) => `${who(m)}: ${f}`));
   });
   const r = result(label, faults, `no machine's ${ROCKET} in flight reached more than ${LIMIT} `
     + "units past its lane's target");
@@ -315,7 +347,8 @@ export async function judgeNetplay(set, label) {
     + frontsText(members.map((m, i) => [who(m), flights[i]])) };
 }
 
-// [Kaori-Chani] Legacy as the control, where each client's own copy is blocked, then level 3.
+// [Kaori-Chani] Legacy as the control, where each client's own copy is blocked and only its
+// overshoot is judged, then level 3.
 export const CONFIGS = [
   { name: "legacy", players: 1, observers: 1, lag: LAG, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1, lag: LAG,
