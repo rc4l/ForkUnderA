@@ -38,8 +38,7 @@ int fua_SetShaderUniform1i(str shader, str uniform, int x [, bool activatorOnly]
 <p><strong>ZandroX only.</strong> These do what UZDoom's ZScript <code>PPShader.SetEnabled</code> and <code>PPShader.SetUniform*</code>
 do, from ACS. They control the post-process shaders a mod declares in GLDEFS
 (<a href="../gldefs/Post-process_shaders.html"><code>HardwareShader PostProcess</code></a>, UZDoom's syntax).</p>
-<p>Post-process shaders draw on the Vulkan and WebGPU renderers only. On GL Legacy the calls still
-work and are still sent, but nothing is drawn.</p>
+<p>Post-process shaders draw on every renderer: Vulkan, OpenGL, Direct3D 12, Direct3D 11 and WebGPU.</p>
 </blockquote>
 <p>zt-bcc's <code>zcommon.bcs</code> declares them: <code>#import &quot;zcommon.bcs&quot;</code> is all a library needs. With ACC,
 <code>#include &quot;fua.acs&quot;</code> in place of <code>zcommon.acs</code> (<a href="../index.html#compiling-acs-zt-bcc-or-acc">Compiling ACS</a>);
@@ -48,7 +47,7 @@ the examples below compile with either.</p>
 <p><code>fua_SetShaderEnabled</code> turns a shader on or off. <code>fua_SetShaderUniform*</code> sets one of its uniforms.</p>
 <p><code>fua_SetShaderUniform*</code> also sets a texture shader's uniforms, by the <code>fua_Name</code> its GLDEFS block gives
 (<a href="../gldefs/Texture_shaders.html#uniforms-scripts-set">texture shaders</a>). Everything below holds for them
-too, except that <code>fua_SetShaderEnabled</code> refuses a texture shader's name. They draw on Vulkan only.</p>
+too, except that <code>fua_SetShaderEnabled</code> refuses a texture shader's name. They draw on Vulkan, OpenGL, Direct3D 12 and Direct3D 11.</p>
 <ul>
 <li><strong>For everyone, or only the activator.</strong> With <code>activatorOnly</code> false (the default) the change applies
 to every player. With it true, only the player who activated the script sees it: fire on one
