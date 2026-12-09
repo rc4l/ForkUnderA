@@ -1663,6 +1663,7 @@ add_executable( zdoom WIN32
 	features/actorresize/actorresize.cpp
 	features/burrow/burrow.cpp
 	features/sticky/sticky.cpp
+	features/attach-light/attachlight.cpp
 	features/actor-flags/actorflags.cpp
 	features/decorate-uzdoom/decorateexpr.cpp
 	features/decorate-uzdoom/uservars.cpp
@@ -1675,6 +1676,8 @@ add_executable( zdoom WIN32
 	features/decorate-uzdoom/footsteps.cpp
 	features/decorate-uzdoom/spritelook.cpp
 	features/decorate-uzdoom/clientside.cpp
+	features/id24-specials/id24specials.cpp
+	features/decorate-uzdoom/fieldreads.cpp
 	features/decorate-blocks/blocks.cpp
 	features/acs-handles/acshandles.cpp
 	features/acs-fields/acsfields.cpp
@@ -1864,6 +1867,7 @@ add_executable( zdoom WIN32
 	features/latency/latency.cpp
 	features/dtoa-lock/dtoalock.cpp
 	features/umapinfo/umapinfo.cpp
+	features/mapinfo-id24-interlevel/interlevel.cpp
 	features/autocompat/autocompat.cpp
 	zzautozend.cpp
 )

@@ -68,3 +68,37 @@ TEST(VoxelFace, PaletteEntriesReadTexelCentres)
 	EXPECT_FLOAT_EQ(2.5f / 16.f, u);
 	EXPECT_FLOAT_EQ(1.5f / 16.f, v);
 }
+
+namespace {
+
+// [MGOOOOOO] The buffer index a translated copy reads for the texel entry `col`'s UV names (FTexture::CopyTrueColorTranslated steps Height per column and 1 per row).
+int TranslatedReadIndex(int col)
+{
+	float u, v;
+	ComputeVoxelPaletteUV(col, u, v);
+	return (int)(u * 16.f) * 16 + (int)(v * 16.f);
+}
+
+} // namespace
+
+// [MGOOOOOO] Every entry filled at its column-major index is read back by a translated copy at the texel its UV names.
+TEST(VoxelFace, TranslatedCopyReadsEachEntryAtItsUV)
+{
+	unsigned char pixels[256] = {};
+	for (int col = 0; col < 256; col++)
+		pixels[ComputeVoxelPaletteColumnMajorIndex(col)] = (unsigned char)col;
+	for (int col = 0; col < 256; col++)
+		EXPECT_EQ(col, pixels[TranslatedReadIndex(col)]) << col;
+}
+
+// [MGOOOOOO] Filled in entry order, as GetPixels did, entry 0x58's texel was read from entry 0x85 (MM8BDM's grey concrete drew dark green), and only the diagonal read its own.
+TEST(VoxelFace, EntryOrderFillSwappedTheHexDigits)
+{
+	EXPECT_EQ(0x85, TranslatedReadIndex(0x58));
+	EXPECT_EQ(0x10, TranslatedReadIndex(0x01));
+	EXPECT_EQ(0x33, TranslatedReadIndex(0x33));
+	EXPECT_EQ(0x85, ComputeVoxelPaletteColumnMajorIndex(0x58));
+	EXPECT_EQ(0x10, ComputeVoxelPaletteColumnMajorIndex(0x01));
+	EXPECT_EQ(0, ComputeVoxelPaletteColumnMajorIndex(0));
+	EXPECT_EQ(255, ComputeVoxelPaletteColumnMajorIndex(255));
+}

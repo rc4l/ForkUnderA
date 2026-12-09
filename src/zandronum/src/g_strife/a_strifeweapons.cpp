@@ -89,7 +89,7 @@ void P_DaggerAlert (AActor *target, AActor *emitter)
 			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 				SERVERCOMMANDS_SetThingState( looker, STATE_SEE );
 
-			looker->SetState (looker->SeeState);
+			looker->SetState (looker->Cls().SeeState);
 			looker->flags4 |= MF4_INCOMBAT;
 
 			// [EP] Tell the clients to update the flags, too.

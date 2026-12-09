@@ -393,6 +393,8 @@ PClass *PClass::CreateDerivedClass (FName name, unsigned int size)
 		info->DistanceCheck = this->ActorInfo->DistanceCheck;
 		info->RenderRequired = this->ActorInfo->RenderRequired;
 		info->RenderHidden = this->ActorInfo->RenderHidden;
+		// [Doruk-Aksoy] The class values its actors read (features/actor-layout), copied as its defaults just were.
+		info->Fields = this->ActorInfo->Fields;
 		m_RuntimeActors.Push (type);
 	}
 	return type;
@@ -496,6 +498,9 @@ void PClass::InitializeActorInfo ()
 	info->PainChances = NULL;
 	info->PainFlashes = NULL;
 	info->ColorSets = NULL;
+	// [Doruk-Aksoy] The class values its actors read (features/actor-layout), its parent's as its defaults are, else zero as theirs.
+	if (ParentClass->ActorInfo != NULL)
+		info->Fields = ParentClass->ActorInfo->Fields;
 	m_RuntimeActors.Push (this);
 }
 

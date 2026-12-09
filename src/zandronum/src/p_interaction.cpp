@@ -1504,8 +1504,8 @@ thrust:
 	{
 		int kickback;
 
-		if (inflictor && inflictor->projectileKickback)
-			kickback = inflictor->projectileKickback;
+		if (inflictor && inflictor->Cls().projectileKickback)
+			kickback = inflictor->Cls().projectileKickback;
 		else if (!source || !source->player || !source->player->ReadyWeapon)
 			kickback = gameinfo.defKickback;
 		else
@@ -1883,7 +1883,7 @@ thrust:
 		target->special1 = damage;
 
 		// use inflictor's death type if it got one.
-		if (inflictor && inflictor->DeathType != NAME_None) mod = inflictor->DeathType;
+		if (inflictor && inflictor->Cls().DeathType != NAME_None) mod = inflictor->Cls().DeathType;
 
 		// check for special fire damage or ice damage deaths
 		if (mod == NAME_Fire)
@@ -2009,7 +2009,7 @@ dopain:
 			else
 			{
 				justhit = true;
-				FState *painstate = target->FindState(NAME_Pain, ((inflictor && inflictor->PainType != NAME_None) ? inflictor->PainType : mod));
+				FState *painstate = target->FindState(NAME_Pain, ((inflictor && inflictor->Cls().PainType != NAME_None) ? FName(inflictor->Cls().PainType) : mod));
 				if (painstate != NULL)
 				{
 					// If we are the server, tell clients about the state change.
@@ -2039,13 +2039,13 @@ dopain:
 		if (source == target->target)
 		{
 			target->threshold = target->DefThreshold;	// [Doruk-Aksoy] uzdoom@62afe5f0a9
-			if (target->state == target->SpawnState && target->SeeState != NULL)
+			if (target->state == target->SpawnState && target->Cls().SeeState != NULL)
 			{
 				// [BB] If we are the server, tell clients about the state change.
 				if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 					SERVERCOMMANDS_SetThingState( target, STATE_SEE );
 
-				target->SetState (target->SeeState);
+				target->SetState (target->Cls().SeeState);
 			}
 		}
 		else if (source != target->target && target->OkayToSwitchTarget (source))
@@ -2064,13 +2064,13 @@ dopain:
 			}
 			target->target = source;
 			target->threshold = target->DefThreshold;	// [Doruk-Aksoy] uzdoom@62afe5f0a9
-			if (target->state == target->SpawnState && target->SeeState != NULL)
+			if (target->state == target->SpawnState && target->Cls().SeeState != NULL)
 			{
 				// If we are the server, tell clients about the state change.
 				if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 					SERVERCOMMANDS_SetThingState( target, STATE_SEE );
 
-				target->SetState (target->SeeState);
+				target->SetState (target->Cls().SeeState);
 			}
 		}
 	}
@@ -2171,7 +2171,7 @@ bool AActor::OkayToSwitchTarget (AActor *other)
 	}
 
 	// [rc4l] MBF21: never retaliate against a member of your own infighting group.
-	if (zx::mbf21::ComputeInfightingImmune(InfightingGroup, other->InfightingGroup))
+	if (zx::mbf21::ComputeInfightingImmune(Cls().InfightingGroup, other->Cls().InfightingGroup))
 		return false;
 
 	// [Doruk-Aksoy] uzdoom: +NOINFIGHTSPECIES never retaliates against its own species (features/decorate-uzdoom).
@@ -2243,7 +2243,7 @@ bool P_PoisonPlayer (player_t *player, AActor *poisoner, AActor *source, int poi
 		else
 		{ // We need to record these in case the poisoner disappears before poisoncount reaches 0.
 			player->poisontype = poisoner->DamageType;
-			player->poisonpaintype = poisoner->PainType != NAME_None ? poisoner->PainType : poisoner->DamageType;
+			player->poisonpaintype = poisoner->Cls().PainType != NAME_None ? FName(poisoner->Cls().PainType) : FName(poisoner->DamageType);
 		}
 		if(player->poisoncount > 100)
 		{

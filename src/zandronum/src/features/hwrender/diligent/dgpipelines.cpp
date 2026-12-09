@@ -290,6 +290,8 @@ static std::vector<unsigned> g_slotRemap;
 static std::vector<unsigned> g_layerRows;
 static unsigned g_layerDirtyLo = ~0u, g_layerDirtyHi = 0;
 static bool g_matSlotOverflow = false;
+// [Doruk-Aksoy] An overflow seen and not yet latched (LatchMaterialSlotOverflow), so a frame that overflows still draws with the array its pipelines carry.
+static bool g_matSlotOverflowSeen = false;
 // The static array copied into the pipelines is only as fresh as the last fill. Anything that
 // changes what a slot should point at -- a new material, an animated texture reaching its next
 // frame -- raises this, and the next frame refills and rebuilds the world bindings.
@@ -443,6 +445,7 @@ void ResetMaterialSlots()
 	g_recycleOrderFor = 0;
 	g_sealedFrame = ~0ull;
 	g_matSlotOverflow = false;
+	g_matSlotOverflowSeen = false;
 	g_matSlotsDirty = true;
 	g_forceFill = true;
 	g_layerRows.assign((size_t)zx::hwrender::kMaxMaterialSlots * zx::hwrender::kLayerRowWords, 0u);
@@ -518,10 +521,10 @@ static int NewMaterialSlot(const void *material, int translation, bool pin)
 	if (victim > 0) return RecycleSlot(victim, material, translation, pin);
 	// Loud, once: a level past the slot count draws its extra materials white, and white walls
 	// with no message is the kind of thing that gets diagnosed as a texture-loading fault.
-	if (!g_matSlotOverflow)
+	if (!g_matSlotOverflowSeen)
 		Printf("Diligent bindless: more than %u materials in use at once on this level -- falling back to a binding per material"
 			"\n", MaterialSlotCapacity());
-	g_matSlotOverflow = true;
+	g_matSlotOverflowSeen = true;
 	return 0;
 }
 
@@ -900,6 +903,7 @@ void FlushTextureCache()
 
 bool BindlessWanted() { return fua_dg_bindless && MaterialSlotCapacity() > 0 && !g_matSlotOverflow; }
 bool BindlessActive() { return BindlessWanted() && g_bindlessReady; }
+void LatchMaterialSlotOverflow() { g_matSlotOverflow = g_matSlotOverflow || g_matSlotOverflowSeen; }
 bool TicSpritesSupported() { return ComputeTicSpritesSupported(BindlessActive(), DeviceTraits().bindsEachMaterial); }
 
 
@@ -1036,6 +1040,7 @@ static int g_builtCull = -1;
 static int g_builtOptimize = -1;   // [Doruk-Aksoy] Whether the pipelines' shaders were compiled with SPIRV-Tools' optimizer (SpirvOptimizeOn)
 static Diligent::TEXTURE_FORMAT g_builtSceneFormat = Diligent::TEX_FORMAT_UNKNOWN;   // [Doruk-Aksoy] the scene's format the pipelines draw in
 static unsigned g_builtSlots = 0;   // [rc4l] the material array size the pipelines were built for
+static bool g_builtArray = false;   // [Doruk-Aksoy] whether the scene shaders were built with the array (BindlessWanted)
 static int g_builtPremul = -1;   // [Doruk-Aksoy] fua_dg_premulblend as the sprite translucent pipeline was made
 static float g_builtAniso = 0.f;    // [rc4l] the anisotropy the samplers were built with
 static int g_builtFilter = -1;
@@ -1370,7 +1375,8 @@ static void MakeWorldPipeline(int pass, Diligent::IShader *vs, Diligent::IShader
 		{ Diligent::SHADER_TYPE_PIXEL, "uMaterials", g_sceneSampler },
 	};
 	// [rc4l] The material array is the last of each, left out where the shaders have none (FUA_BINDLESS).
-	const size_t noArray = MaterialSlotCapacity() > 0 ? 0 : 1;
+	// [Doruk-Aksoy] ...or the scene draws with a binding per material, as ShaderText leaves FUA_BINDLESS out then too.
+	const size_t noArray = BindlessWanted() ? 0 : 1;
 	std::vector<Diligent::ShaderResourceVariableDesc> vars(kSceneVars, kSceneVars + sizeof(kSceneVars) / sizeof(kSceneVars[0]) - noArray);
 	std::vector<Diligent::ImmutableSamplerDesc> samps(samplers, samplers + sizeof(samplers) / sizeof(samplers[0]) - noArray);
 	// [Doruk-Aksoy] The level's buffers on the binding, so the next level, or a buffer outgrown mid-level, makes bindings rather than pipelines.
@@ -1868,6 +1874,9 @@ bool EnsureScenePipeline(FString &err)
 		if (g_matSlotTable.Size() > MaterialSlotCapacity()) g_matSlotOverflow = true;
 	}
 	g_builtSlots = MaterialSlotCapacity();
+	// [Doruk-Aksoy] The scene shaders carry the array only while the world draws with it, since a binding per material never writes it (Vulkan's VUID-vkCmdDraw-None-08114).
+	if (g_pso.world[kWpOpaque] && g_builtArray != BindlessWanted()) ReleaseScenePipelines();
+	g_builtArray = BindlessWanted();
 	// [Doruk-Aksoy] The level's buffers made or grown whether or not the pipelines are, since a binding holds them and a kept pipeline does not.
 	bool replaced = false;
 	if (!EnsureLevelBuffers(err, replaced)) return false;
@@ -2048,8 +2057,8 @@ void MaterialSlotsToWrite(uint32_t filledGen, bool fresh, std::vector<unsigned> 
 
 void MaterialSlotStats(FString &out)
 {
-	out.Format("material slots: %d of %u in the table, %d pinned, %d recycled since load, bindless %s",
-		MaterialSlotCount(), MaterialSlotCapacity(), PinnedSlotCount(), g_slotsRecycled, BindlessActive() ? "on" : "off");
+	out.Format("material slots: %d of %u in the table, %d pinned, %d recycled since load, bindless %s, scene array %s",
+		MaterialSlotCount(), MaterialSlotCapacity(), PinnedSlotCount(), g_slotsRecycled, BindlessActive() ? "on" : "off", g_builtArray ? "on" : "off");
 }
 
 // [rc4l] The slot table now describes the level being uploaded, so the array may be filled from it.

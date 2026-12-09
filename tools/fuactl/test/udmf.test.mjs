@@ -770,12 +770,18 @@ test("the slot-recycle template gives every pillar a class and translation of it
   // [Doruk-Aksoy] The verdict wants the table line, recycling, bindless on and every visit alike.
   const line = "material slots: 128 of 128 in the table, 4 pinned, 118 recycled since load, bindless on, past the fill (0 since load)";
   assert.match(line, SLOT_LINE);
-  assert.equal(judgeSlotRecycle("t", { stats: line, diffs: [{ visit: 0, room: 0, diff: 0 }] }).failed, 0);
-  assert.equal(judgeSlotRecycle("t", { stats: line.replace("118 recycled", "0 recycled"), diffs: [] }).failed, 1);
-  assert.equal(judgeSlotRecycle("t", { stats: line.replace("bindless on", "bindless off"), diffs: [] }).failed, 1);
-  assert.equal(judgeSlotRecycle("t", { stats: line.replace("(0 since", "(3 since"), diffs: [] }).failed, 1);
-  assert.equal(judgeSlotRecycle("t", { stats: line, diffs: [{ visit: 5, room: 0, diff: 0.5 }] }).failed, 1);
-  assert.equal(judgeSlotRecycle("t", { stats: line, diffs: [{ visit: 5, room: 0, diff: null }] }).failed, 1);
+  // [Doruk-Aksoy] At the cut the overflowed table draws without the array, and its shaders lack it.
+  const cut = "material slots: 128 of 128 in the table, 4 pinned, 0 recycled since load, bindless off, scene array off";
+  assert.equal(judgeSlotRecycle("t", { stats: line, cut, diffs: [{ visit: 0, room: 0, diff: 0 }] }).failed, 0);
+  assert.match(judgeSlotRecycle("t", { stats: line, cut: cut.replace("array off", "array on"), diffs: [] }).line, /still carry the material array/);
+  assert.match(judgeSlotRecycle("t", { stats: line, cut: cut.replace("bindless off", "bindless on"), diffs: [] }).line, /no overflow was drawn/);
+  assert.match(judgeSlotRecycle("t", { stats: line, cut: "bindless off, past the fill (0 since load)", diffs: [] }).line, /names no scene array/);
+  assert.match(judgeSlotRecycle("t", { stats: line, diffs: [] }).line, /names no scene array/);
+  assert.equal(judgeSlotRecycle("t", { stats: line.replace("118 recycled", "0 recycled"), cut, diffs: [] }).failed, 1);
+  assert.equal(judgeSlotRecycle("t", { stats: line.replace("bindless on", "bindless off"), cut, diffs: [] }).failed, 1);
+  assert.equal(judgeSlotRecycle("t", { stats: line.replace("(0 since", "(3 since"), cut, diffs: [] }).failed, 1);
+  assert.equal(judgeSlotRecycle("t", { stats: line, cut, diffs: [{ visit: 5, room: 0, diff: 0.5 }] }).failed, 1);
+  assert.equal(judgeSlotRecycle("t", { stats: line, cut, diffs: [{ visit: 5, room: 0, diff: null }] }).failed, 1);
   assert.equal(judgeSlotRecycle("t", { stats: "no line", diffs: [] }).failed, 1);
 });
 
@@ -840,4 +846,20 @@ test("a Doom-format map holds the UdmfMap's geometry, a line's raw flag bits, sp
   assert.equal(binaryMap(new Map([["THINGS", doomMapLumps("MAP01", m)[1].data]])).thing[1].flags, 0x7);
   m.lines[0].arg0 = 3;
   assert.throws(() => doomMapLumps("MAP01", m), /Doom format cannot hold arg0/);
+});
+
+// [MGOOOOOO] Both columns are the one red voxel box, only the second translated, and the texel main read for red (entry 16) is black.
+test("the voxel translation template draws two columns as the red voxel box and translates only the second", async () => {
+  const { buildVoxelTranslationWad, PLAIN, TRANSLATED } = await import("../scenarios/voxeltranslation.mjs");
+  const lumps = readWad(buildVoxelTranslationWad());
+  assert.deepEqual(lumps.map((l) => l.name), ["DECORATE", "MAP01", "TEXTMAP", "ENDMAP", "VOXELDEF", "VX_START", "ZXCUBE", "VX_END"]);
+  const dec = lumps[0].data.toString("latin1");
+  assert.match(dec, new RegExp(`actor ZXVoxelPlain : Column ${PLAIN}\n\\{\n\\}`));
+  assert.match(dec, new RegExp(`actor ZXVoxelTranslated : Column ${TRANSLATED}\n\\{\n  Translation "176:191=192:207"\n\\}`));
+  assert.match(lumps[4].data.toString("latin1"), /^COLUA = "ZXCUBE"/);
+  const palette = lumps[6].data.subarray(lumps[6].data.length - 768);
+  assert.deepEqual([...palette.subarray(3, 6)], [63, 0, 0]);
+  assert.deepEqual([...palette.subarray(48, 51)], [0, 0, 0]);
+  const textmap = lumps[2].data.toString("latin1");
+  for (const n of [PLAIN, TRANSLATED]) assert.match(textmap, new RegExp(`type = ${n};`));
 });

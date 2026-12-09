@@ -4,6 +4,7 @@
 #ifndef ZX_DECORATEEXPR_COMPUTE_H
 #define ZX_DECORATEEXPR_COMPUTE_H
 
+#include <cstdint>
 #include <string>
 
 namespace zx { namespace decorateuzdoom {
@@ -32,10 +33,18 @@ enum EqKind
 	kEqCompareNameText,	// [Doruk-Aksoy] A string with a name, the string made a name as UZDoom's compare makes it, so case-insensitively.
 	kEqCompareRaw,	// [Doruk-Aksoy] Two sounds or two colours, by their numbers.
 	kEqComparePointer,	// [Doruk-Aksoy] Two pointers, by what they point at.
+	kEqCompareSoundText,	// [Doruk-Aksoy] A sound with the text naming it, as ZScript compares them.
+	kEqCompareColorText,	// [Doruk-Aksoy] A colour with the text naming it, by red, green and blue alone.
 };
 
 // [Doruk-Aksoy] The comparison two sides take, invalid where UZDoom's DECORATE has none.
 EqKind ComputeEqualityKind(EqOperand left, EqOperand right);
+
+// [Doruk-Aksoy] Whether a colour is the one text names, by red, green and blue, since its alpha byte holds what the engine keeps there and text has none.
+bool ComputeColorTextEquals(std::uint32_t colour, std::uint32_t named);
+
+// [Doruk-Aksoy] Whether text reads as a colour by digits: #RGB, #RRGGBB, RRGGBB or up to three hex numbers between spaces.
+bool ComputeColorDigitsReadable(const char *text);
 
 // [Doruk-Aksoy] Whether the two texts are equal, case-sensitively.
 bool ComputeTextEquals(const char *left, const char *right);

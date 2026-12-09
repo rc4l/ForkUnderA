@@ -23,10 +23,16 @@ TEST(EqualityKind, TwoNamesCompareByNameAStringWithANameAsANameAndTwoStringsByTe
 	EXPECT_EQ(kEqCompareText, ComputeEqualityKind(kEqString, kEqString));
 }
 
-TEST(EqualityKind, SoundsAndColoursCompareOnlyWithTheirOwnKind)
+TEST(EqualityKind, SoundsAndColoursCompareWithTheirOwnKindOrTheTextNamingOne)
 {
 	EXPECT_EQ(kEqCompareRaw, ComputeEqualityKind(kEqSound, kEqSound));
 	EXPECT_EQ(kEqCompareRaw, ComputeEqualityKind(kEqColor, kEqColor));
+	EXPECT_EQ(kEqCompareSoundText, ComputeEqualityKind(kEqSound, kEqName));
+	EXPECT_EQ(kEqCompareSoundText, ComputeEqualityKind(kEqString, kEqSound));
+	EXPECT_EQ(kEqCompareColorText, ComputeEqualityKind(kEqColor, kEqString));
+	EXPECT_EQ(kEqCompareColorText, ComputeEqualityKind(kEqName, kEqColor));
+	EXPECT_EQ(kEqCompareInvalid, ComputeEqualityKind(kEqSound, kEqInt));
+	EXPECT_EQ(kEqCompareInvalid, ComputeEqualityKind(kEqColor, kEqFloat));
 	EXPECT_EQ(kEqCompareInvalid, ComputeEqualityKind(kEqSound, kEqColor));
 	EXPECT_EQ(kEqCompareInvalid, ComputeEqualityKind(kEqInt, kEqName));
 	EXPECT_EQ(kEqCompareInvalid, ComputeEqualityKind(kEqString, kEqFloat));
@@ -101,4 +107,29 @@ TEST(RuntimeFault, NamesTheClassAndTheScriptLineWhenKnown)
 	EXPECT_EQ("Division by 0 in class ZxProbe", ComputeRuntimeFaultText("Division by 0", "ZxProbe", "", 0));
 	EXPECT_EQ("Division by 0 (\"a.txt\" line 3)", ComputeRuntimeFaultText("Division by 0", nullptr, "a.txt", 3));
 	EXPECT_EQ("Division by 0", ComputeRuntimeFaultText("Division by 0", "", nullptr, 0));
+}
+
+TEST(ColorText, ABloodOrStencilColourMatchesItsTextWhateverItsAlphaByteHolds)
+{
+	EXPECT_TRUE(ComputeColorTextEquals(0xFFFF0000u, 0x00FF0000u));
+	EXPECT_TRUE(ComputeColorTextEquals(0x05FF0000u, 0x00FF0000u));
+	EXPECT_FALSE(ComputeColorTextEquals(0xFFFF0000u, 0x00FE0000u));
+	EXPECT_FALSE(ComputeColorTextEquals(0xFF00FF00u, 0x000000FFu));
+	EXPECT_TRUE(ComputeColorTextEquals(0, 0));
+}
+
+TEST(ColorText, DigitsReadAsAColourOnlyInTheFormsTheParserTakes)
+{
+	EXPECT_TRUE(ComputeColorDigitsReadable("#f00"));
+	EXPECT_TRUE(ComputeColorDigitsReadable("#ff0000"));
+	EXPECT_TRUE(ComputeColorDigitsReadable("ff0000"));
+	EXPECT_TRUE(ComputeColorDigitsReadable("ff 00 00"));
+	EXPECT_TRUE(ComputeColorDigitsReadable(" f\t0 0 "));
+	EXPECT_FALSE(ComputeColorDigitsReadable("#ff00"));
+	EXPECT_FALSE(ComputeColorDigitsReadable("#gg0000"));
+	EXPECT_FALSE(ComputeColorDigitsReadable("ff 00 00 00"));
+	EXPECT_FALSE(ComputeColorDigitsReadable("redd"));
+	EXPECT_FALSE(ComputeColorDigitsReadable("  "));
+	EXPECT_FALSE(ComputeColorDigitsReadable(""));
+	EXPECT_FALSE(ComputeColorDigitsReadable(nullptr));
 }

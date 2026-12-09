@@ -56,6 +56,7 @@
 #include "features/net-snapshot/ghostactor.h"	// [Doruk-Aksoy] MirrorCount, MirrorAt, MirrorPlayerNum, for world.actors
 #include "features/sticky/sticky.h"	// [Kaori-Chani] ViewerAlpha, for world.actors
 #include "features/decorate-uzdoom/spritelook.h"	// [Kaori-Chani] ShownStartsOf, for world.actors
+#include "features/dynlights/dynlight.h"	// [Doruk-Aksoy] ADynamicLight, a light row's light
 #include "features/net-session/netrole.h"
 #include "features/net-protocol/lineflags.h"
 #include "mcp_sample.h"
@@ -880,6 +881,18 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 					r.fromScaleX = from.scaleX / 65536.0; r.fromScaleY = from.scaleY / 65536.0;
 					r.fromAlpha = from.alpha / 65536.0;
 				}
+				// [Doruk-Aksoy] A dynamic light's own colour, sizes, type and spot (features/attach-light's tests read them).
+				if ( mo->IsKindOf( RUNTIME_CLASS( ADynamicLight )))
+				{
+					const ADynamicLight *dl = static_cast<const ADynamicLight *>( mo );
+					r.light.set = true;
+					r.light.red = dl->args[LIGHT_RED]; r.light.green = dl->args[LIGHT_GREEN]; r.light.blue = dl->args[LIGHT_BLUE];
+					r.light.size1 = dl->m_intensity[0]; r.light.size2 = dl->m_intensity[1];
+					r.light.type = dl->lighttype;
+					r.light.spot = dl->IsSpot();
+					r.light.spotPitchSet = dl->spotPitchSet;
+					r.light.spotPitch = dl->spotPitch;
+				}
 				rows.push_back( r );
 		};
 		if ( InLevel() )
@@ -921,6 +934,8 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		long first = 0, count = -1;
 		GetInt( args, "first", first );
 		GetInt( args, "count", count );
+		bool offsets = false;	// [Doruk-Aksoy] texture offsets, left out unless asked since scrollers move them on each machine's own clock
+		GetBool( args, "offsets", offsets );
 		const bool sectorsWanted = cmd == "world.sectorstate";
 		const bool linesWanted = cmd == "world.linestate";
 		const int total = !InLevel() ? 0 : ( sectorsWanted ? numsectors : linesWanted ? numlines : numsides );
@@ -970,6 +985,12 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				r.angleCeiling = s.GetAngle( sector_t::ceiling, false ) * ( 360.0 / 4294967296.0 );
 				for ( unsigned k = 0; k < s.e->XFloor.lightlist.Size( ); k++ )
 					r.lightTops.push_back( FIXED2DBL( s.e->XFloor.lightlist[k].plane.ZatPoint( s.soundorg[0], s.soundorg[1] )));
+				r.offsets = offsets;
+				for ( int pos = 0; pos < 2; pos++ )
+				{
+					r.planeOffsets[pos * 2] = FIXED2DBL( s.GetXOffset( pos ));
+					r.planeOffsets[pos * 2 + 1] = FIXED2DBL( s.GetYOffset( pos, false ));
+				}
 				body += zx::mcp::ComputeSectorStateJson( r );
 			}
 			else if ( linesWanted )
@@ -993,6 +1014,12 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				r.bottom = textureName( d.GetTexture( side_t::bottom ));
 				r.light = d.Light;
 				r.flags = d.Flags;
+				r.offsets = offsets;
+				for ( int part = 0; part < 3; part++ )
+				{
+					r.partOffsets[part * 2] = FIXED2DBL( d.GetTextureXOffset( part ));
+					r.partOffsets[part * 2 + 1] = FIXED2DBL( d.GetTextureYOffset( part ));
+				}
 				body += zx::mcp::ComputeSideStateJson( r );
 			}
 		}

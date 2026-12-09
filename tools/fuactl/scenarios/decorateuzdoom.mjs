@@ -14,17 +14,20 @@ import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 // [Doruk-Aksoy] Taller than wide, so new checks add rows and every older one keeps its spot and neighbours.
-export const ROOM_SIZE = 2048, ROOM_HEIGHT = 4096, SPACING = 192, FIRST_NUM = 31000;
+export const ROOM_SIZE = 2048, ROOM_HEIGHT = 5120, SPACING = 192, FIRST_NUM = 31000;
 // [Doruk-Aksoy] ACS's SetUserVariable and GetUserVariable function numbers (p_acs.cpp EACSFunctions).
 const ACSF_SET_USER_VAR = 24, ACSF_GET_USER_VAR = 25;
 export const STRINGS = ["user_f", "user_i", "user_h"];
 // [Doruk-Aksoy] The string CVar the cvarstring check reads, with the user variable's name it holds.
 export const CVARINFO_NAME = "zx_varname";
-export const CVARINFO_NOSAVE = "zx_nosavevar", CVARINFO_CHEAT = "zx_cheatvar", CVARINFO_MIXED = "zx_mixedvar", CVARINFO_FLAG = "zx_flagvar";
+export const CVARINFO_NOSAVE = "zx_nosavevar", CVARINFO_CHEAT = "zx_cheatvar", CVARINFO_MIXED = "zx_mixedvar", CVARINFO_FLAG = "zx_flagvar", CVARINFO_COLOUR = "zx_colourvar";
 export const CVARINFO = `server string ${CVARINFO_NAME} = "user_n";\nserver string ${CVARINFO_MIXED} = "MixedVal";\nserver string ${CVARINFO_FLAG} = "NOGRAVITY";\n`
-  + `nosave int ${CVARINFO_NOSAVE} = 4;\nserver cheat int ${CVARINFO_CHEAT} = 3;\n`;
+  + `nosave int ${CVARINFO_NOSAVE} = 4;\nserver cheat int ${CVARINFO_CHEAT} = 3;\nserver string ${CVARINFO_COLOUR} = "ff 00 00";\n`;
 // [Doruk-Aksoy] A skill with UZDoom's HealthFactor and ArmorFactor, each read after its '=' (uzdoom@f7cdb28eac), and a list menu of UZDoom's Size and coloured StaticText.
 export const MAPINFO = 'skill zxfactors\n{\n\tName = "ZX factors"\n\tHealthFactor = 0.5\n\tArmorFactor = 0.5\n}\n';
+// [Doruk-Aksoy] The GLDEFS light the attachlight check attaches by name.
+export const ATTACH_DEF = "ZXATTACHDEF";
+export const GLDEFS = `pointlight ${ATTACH_DEF}\n{\n\tcolor 0 1 0\n\tsize 40\n}\n`;
 export const MENUDEF = 'ListMenu "ZxSizedMenu"\n{\n\tSize 640, 400\n\tStaticText 320, 40, "ZX sized", Gold\n\tPosition 260, 120\n\tTextItem "Back", "b", "MainMenu"\n}\n';
 
 // [Doruk-Aksoy] An actor written a line each: its properties, then its Spawn states, a label being a line ending in a colon.
@@ -700,6 +703,56 @@ export const CHECKS = [
     states: [spawn("ZxBlastHidden", 32, 0, 0, "SXF_NOCHECKPOSITION|SXF_ISTARGET"), spawn("ZxBlastSeen", -32, 0, 0, "SXF_NOCHECKPOSITION|SXF_ISMASTER"), "TNT1 A 1",
       'TNT1 A 0 A_Blast(BF_ONLYVISIBLETHINGS|BF_DONTWARN, 255, 48, 20)', "TNT1 A 4",
       jumpIf(all(near("GetDistance(false, AAPTR_TARGET)", 32, 0.5), "GetDistance(false, AAPTR_MASTER) > 48"))] },
+  // [Doruk-Aksoy] Actor's static angle helpers, through binary angles as UZDoom's, so a half turn reads -180.
+  { id: "anglehelpers", what: "deltaangle, absangle, Normalize180, BobSin",
+    states: [jumpIf(all(near("deltaangle(350, 10)", 20), near("deltaangle(10, 350)", -20), near("absangle(10, 350)", 20), near("deltaangle(0, 180)", -180),
+      near("Normalize180(570)", -150), near("BobSin(16)", 8), near("BobSin(48)", -8)))] },
+  { id: "checkinventory", what: "CheckInventory and CheckArmorType as true/false functions",
+    defs: actorDef("ZxCheckToken : Inventory", ["Inventory.MaxAmount 3"]),
+    states: ['TNT1 A 0 A_GiveInventory("ZxCheckToken", 2)', need(all('CheckInventory("ZxCheckToken", 2)', '!CheckInventory("ZxCheckToken", 3)', '!CheckInventory("ZxCheckToken", 0)',
+      '!CheckInventory("ZxCheckToken", 1, AAPTR_TARGET)', '!CheckArmorType("GreenArmor")')),
+      'TNT1 A 0 A_GiveInventory("ZxCheckToken", 1)', jumpIf('CheckInventory("ZxCheckToken", 0)')] },
+  // [Doruk-Aksoy] No player stands within a unit of the check, and every player within a hundred thousand once a server has one.
+  { id: "checkrange", what: "CheckRange and CheckSightOrRange as true/false functions",
+    states: ["NoPlayer:", "TNT1 A 1", 'TNT1 A 0 A_JumpIf(CheckRange(100000), "NoPlayer")', jumpIf(all("CheckRange(1)", "CheckRange(1, true)", "!CheckRange(100000)", "!CheckSightOrRange(100000)"))] },
+  { id: "checklos", what: "CheckLOF, CheckIfTargetInLOS and CheckIfInTargetLOS on a target in the open",
+    defs: actorDef("ZxLosTarget", [...TARGET_PROPS, "+SOLID"]),
+    states: [pointAt("ZxLosTarget", 96, 0, 0), "TNT1 A 1", jumpIf(all("CheckLOF(0)", "CheckIfTargetInLOS(0)", "CheckIfInTargetLOS(0)", "CheckIfTargetInLOS(90)",
+      "!CheckIfTargetInLOS(0, 0, 50)", "!CheckLOF(0, 50)"))] },
+  { id: "checkproximity", what: "CheckProximity as a true/false function", defs: dummy("ZxProxDummy"),
+    states: [spawn("ZxProxDummy", 64, 0, 0), jumpIf(all('CheckProximity("ZxProxDummy", 100)', '!CheckProximity("ZxProxDummy", 32)', '!CheckProximity("ZxProxDummy", 100, 2)'))] },
+  { id: "checkblockfn", what: "CheckBlock as a true/false function", props: ["+SOLID", "Radius 16", "Height 56"],
+    defs: actorDef("ZxBlockerFn", ["+SOLID", "+NOGRAVITY", "Radius 16", "Height 56"]),
+    states: [spawn("ZxBlockerFn", 40, 0, 0), jumpIf(all("CheckBlock(0, AAPTR_DEFAULT, 30, 0)", "!CheckBlock(0, AAPTR_DEFAULT, -80, 0)"))] },
+  { id: "checkmonster", what: "CheckMeleeRange and CheckKeys", defs: actorDef("ZxMeleeTarget", [...TARGET_PROPS, "+SOLID"]),
+    states: [pointAt("ZxMeleeTarget", 32, 0, 0), "TNT1 A 1", jumpIf(all("CheckMeleeRange(-1)", "!CheckMeleeRange(1)", "CheckKeys(0, false)", "!CheckKeys(1, false, true)"))] },
+  { id: "actorqueries", what: "GetAge, GetLevelSpawnTime, GetTag, GetSpecies, PlayerNumber, CountsAsKill, isFrozen, GetGravity, GetDefaultSpeed, AccuracyFactor",
+    props: ["-NOGRAVITY", "Gravity 0.5", 'Tag "Zx Tagged"', 'Species "ZxKind"', "Accuracy 40"],
+    states: ["TNT1 A 5", jumpIf(all("GetAge() >= 5", "GetAge() < 10", "GetLevelSpawnTime() >= 0", 'GetTag("") == "Zx Tagged"',
+      'GetSpecies() == "ZxKind"', "PlayerNumber() == 0", "!CountsAsKill()", "!isFrozen()", near("GetGravity()", 0.5), near('GetDefaultSpeed("DoomImpBall")', 10),
+      near("AccuracyFactor()", 0.25)))] },
+  // [Doruk-Aksoy] UZDoom's Actor fields ours keeps elsewhere, read bare: each set one, each class value's own default, and a set sound or colour against an unset one.
+  { id: "fieldreads", what: "DamageType, PainChance, Species, SeeSound, ExplosionDamage, DeathHeight, WoundHealth, Obituary and their unset defaults",
+    props: ['DamageType "ZxFire"', "PainChance 77", 'Species "ZxKind"', 'SeeSound "imp/sight"', "ExplosionDamage 33", "DeathHeight 12", "WoundHealth 9",
+      'Obituary "zx ob"', 'BloodColor "ff 00 00"'],
+    states: [jumpIf(all('DamageType == "ZxFire"', "PainChance == 77", 'Species == "ZxKind"', "SeeSound != PainSound", "SeeSound == SeeSound",
+      "ExplosionDamage == 33", near("DeathHeight", 12), near("BurnHeight", -1), "WoundHealth == 9", 'Obituary == "zx ob"', near("MissileHeight", 32),
+      near("FastSpeed", -1), near("ExplosionRadius", -1), "MeleeDamage == 0", near("pushfactor", 0.25), near("CameraFOV", 90), near("RadiusDamageFactor", 1),
+      'BloodType == "Blood"', 'PainType == "None"', "BloodColor != fillcolor"))] },
+  // [Doruk-Aksoy] Ours only, as UZDoom's DECORATE refuses text there: a colour matches by red, green and blue whatever its alpha byte holds, text a script reads is looked up as it runs, and text naming nothing is warned of at load.
+  { id: "textcompare", fua: true, what: "a sound and a colour compared with the text naming them, and load warnings on text naming none",
+    props: ['SeeSound "imp/sight"', 'BloodColor "ff 00 00"', 'StencilColor "00 00 ff"'],
+    states: [need('SeeSound == "imp/sight"'), need('SeeSound != "imp/pain"'), need('PainSound == ""'), need('BloodColor == "ff 00 00"'), need('BloodColor == "red"'),
+      need('BloodColor != "00 00 fe"'), need('fillcolor == "#00f"'), need(`BloodColor == GetCVarString("${CVARINFO_COLOUR}")`),
+      `${need('SeeSound != "zx/nosuchsound"')} ${warnMark("sound")}`, `${need('BloodColor != "zxnotacolour" || 1')} ${warnMark("colour")}`, "Goto Passed"] },
+  { id: "flagreads", what: "b<FLAG> reads", props: ["+SHOOTABLE", "+DONTTHRUST"],
+    states: [jumpIf(all("bSHOOTABLE", "bDONTTHRUST", "!bNOBLOCKMAP", "bNOGRAVITY == 1", "bSolid == 0"))] },
+  { id: "globals", what: "gametic, multiplayer, consoleplayer, GameTicRate", states: ["TNT1 A 1", jumpIf(all("gametic > 0", "multiplayer >= 0", "consoleplayer >= 0", "GameTicRate == 35"))] },
+  // [Doruk-Aksoy] uzdoom@1dcbe43d95: a GLDEFS light attached is true and an undefined one false, a direct light true, a removal true once and false for an id not attached.
+  { id: "attachlight", what: "A_AttachLightDef, A_AttachLight and A_RemoveLight's results", vars: ["var int user_n;"],
+    states: [`TNT1 A 0 { if (A_AttachLightDef("a", "${ATTACH_DEF}")) { user_n = 1; } if (!A_AttachLightDef("b", "ZXNOSUCHLIGHT")) { user_n += 2; } `
+      + 'if (A_AttachLight("c", 0, "ff 00 00", 32, 32)) { user_n += 4; } if (A_RemoveLight("a")) { user_n += 8; } if (!A_RemoveLight("a")) { user_n += 16; } '
+      + 'if (!A_RemoveLight("b")) { user_n += 32; } }', jumpIf("user_n == 63")] },
 ];
 
 export const checkClass = (c) => `ZxChk_${c.id}`;
@@ -825,7 +878,7 @@ export function buildMap({ withFua = true } = {}) {
 export function buildDecorateUzdoomPk3({ withFua = true } = {}) {
   return pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildMap({ withFua }), { behavior: behavior({ withFua }) })) },
     { name: "decorate.txt", data: buildDecorate({ withFua }) }, { name: "cvarinfo.txt", data: CVARINFO }, { name: "mapinfo.txt", data: MAPINFO },
-    { name: "menudef.txt", data: MENUDEF }]);
+    { name: "menudef.txt", data: MENUDEF }, { name: "gldefs.txt", data: GLDEFS }]);
 }
 
 // [Doruk-Aksoy] What is wrong with one world's actors: a check with no marker or a fail marker, and the translation and scale checks read off their rows.
@@ -914,15 +967,20 @@ async function saveAndLoad(c, inst) {
   return { before, after };
 }
 
-// [Doruk-Aksoy] What is wrong with the ambiguous-self warnings a log holds for decorate.txt: none on a line marked ambiguous, or one on a line marked none.
+// [Doruk-Aksoy] The load warnings a line can be marked for, each by the text the warning holds and the name a fault gives it.
+const WARNINGS = { ambiguous: ["Self pointer used in ambiguous context", "ambiguous-self"], sound: ["Unknown sound", "unknown-sound"], colour: ["is not a colour", "not-a-colour"] };
+
+// [Doruk-Aksoy] What is wrong with the load warnings a log holds for decorate.txt: none on a line marked for one, or an ambiguous-self one on a line marked none.
 export function judgeWarnings(decorate, log) {
   const text = String(log).replace(/\x1c./g, "");
-  const warned = new Set([...text.matchAll(/Script warning, "[^"]*decorate\.txt" line (\d+):\s*Self pointer used in ambiguous context/g)].map((m) => Number(m[1])));
+  const found = [...text.matchAll(/Script warning, "[^"]*decorate\.txt" line (\d+):\s*([^\r\n]*)/g)];
+  const warnedOf = (kind) => new Set(found.filter((m) => m[2].includes(WARNINGS[kind][0])).map((m) => Number(m[1])));
+  const warned = Object.fromEntries(Object.keys(WARNINGS).map((k) => [k, warnedOf(k)]));
   return String(decorate).split("\n").flatMap((line, i) => {
     const mark = /\/\/ zxwarn (\w+)/.exec(line);
     if (!mark) return [];
-    if (mark[1] === "ambiguous" && !warned.has(i + 1)) return [`line ${i + 1} has no ambiguous-self warning: ${line.trim()}`];
-    if (mark[1] === "none" && warned.has(i + 1)) return [`line ${i + 1} has an ambiguous-self warning it should not: ${line.trim()}`];
+    if (WARNINGS[mark[1]] && !warned[mark[1]].has(i + 1)) return [`line ${i + 1} has no ${WARNINGS[mark[1]][1]} warning: ${line.trim()}`];
+    if (mark[1] === "none" && warned.ambiguous.has(i + 1)) return [`line ${i + 1} has an ambiguous-self warning it should not: ${line.trim()}`];
     return [];
   });
 }

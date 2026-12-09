@@ -105,10 +105,10 @@ std::string ComputeShaderWithDefines(const char *source, const std::string &defi
 	return out;
 }
 
-std::string ComputeMaterialShaderDefines(unsigned slots)
+std::string ComputeMaterialShaderDefines(unsigned slots, bool array)
 {
 	std::string d = "#define FUA_MAT_SLOTS " + std::to_string(slots > 0 ? slots : 1u) + "\n";
-	if (slots > 0) d += "#define FUA_BINDLESS 1\n";
+	if (slots > 0 && array) d += "#define FUA_BINDLESS 1\n";
 	return d;
 }
 

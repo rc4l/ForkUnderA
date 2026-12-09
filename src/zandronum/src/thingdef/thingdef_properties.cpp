@@ -475,6 +475,7 @@ DEFINE_PROPERTY(skip_super, 0, Actor)
 	}
 
 	defaults->CopyClassDefaults(GetDefault<AActor>());
+	info->Fields = RUNTIME_CLASS(AActor)->ActorInfo->Fields;	// [Doruk-Aksoy] And the class values its actors read (features/actor-layout).
 	if (bag.DropItemList != NULL)
 	{
 		FreeDropItemChain (bag.DropItemList);
@@ -597,19 +598,19 @@ static void SetGroupProperty(Baggage &bag, int value, zx::decorateuzdoom::GroupK
 DEFINE_PROPERTY(infightinggroup, I, Actor)
 {
 	PROP_INT_PARM(i, 0);
-	SetGroupProperty(bag, i, zx::decorateuzdoom::kInfightingGroup, defaults->InfightingGroup, "Infighting groups");
+	SetGroupProperty(bag, i, zx::decorateuzdoom::kInfightingGroup, info->Fields.InfightingGroup, "Infighting groups");
 }
 
 DEFINE_PROPERTY(projectilegroup, I, Actor)
 {
 	PROP_INT_PARM(i, 0);
-	SetGroupProperty(bag, i, zx::decorateuzdoom::kProjectileGroup, defaults->ProjectileGroup, "Projectile groups");
+	SetGroupProperty(bag, i, zx::decorateuzdoom::kProjectileGroup, info->Fields.ProjectileGroup, "Projectile groups");
 }
 
 DEFINE_PROPERTY(splashgroup, I, Actor)
 {
 	PROP_INT_PARM(i, 0);
-	SetGroupProperty(bag, i, zx::decorateuzdoom::kSplashGroup, defaults->SplashGroup, "Splash groups");
+	SetGroupProperty(bag, i, zx::decorateuzdoom::kSplashGroup, info->Fields.SplashGroup, "Splash groups");
 }
 
 DEFINE_PROPERTY(missilechancemult, F, Actor)
@@ -765,7 +766,7 @@ DEFINE_PROPERTY(projectilekickback, I, Actor)
 {
 	PROP_INT_PARM(id, 0);
 
-	defaults->projectileKickback = id;
+	info->Fields.projectileKickback = id;
 }
 
 //==========================================================================
@@ -956,7 +957,7 @@ DEFINE_PROPERTY(attacksound, S, Actor)
 DEFINE_PROPERTY(bouncesound, S, Actor)
 {
 	PROP_STRING_PARM(str, 0);
-	defaults->BounceSound = str;
+	info->Fields.BounceSound = str;
 }
 
 //==========================================================================
@@ -965,7 +966,7 @@ DEFINE_PROPERTY(bouncesound, S, Actor)
 DEFINE_PROPERTY(wallbouncesound, S, Actor)
 {
 	PROP_STRING_PARM(str, 0);
-	defaults->WallBounceSound = str;
+	info->Fields.WallBounceSound = str;
 }
 
 //==========================================================================
@@ -1010,7 +1011,7 @@ DEFINE_PROPERTY(howlsound, S, Actor)
 DEFINE_PROPERTY(crushpainsound, S, Actor)
 {
 	PROP_STRING_PARM(str, 0);
-	defaults->CrushPainSound = str;
+	info->Fields.CrushPainSound = str;
 }
 
 //==========================================================================
@@ -1232,7 +1233,7 @@ DEFINE_PROPERTY(missileheight, F, Actor)
 DEFINE_PROPERTY(pushfactor, F, Actor)
 {
 	PROP_FIXED_PARM(id, 0);
-	defaults->pushfactor = id;
+	info->Fields.pushfactor = id;
 }
 
 //==========================================================================
@@ -1362,7 +1363,7 @@ DEFINE_PROPERTY(bouncetype, S, Actor)
 DEFINE_PROPERTY(bouncefactor, F, Actor)
 {
 	PROP_FIXED_PARM(id, 0);
-	defaults->bouncefactor = clamp<fixed_t>(id, 0, FRACUNIT);
+	info->Fields.bouncefactor = clamp<fixed_t>(id, 0, FRACUNIT);
 }
 
 //==========================================================================
@@ -1371,7 +1372,7 @@ DEFINE_PROPERTY(bouncefactor, F, Actor)
 DEFINE_PROPERTY(wallbouncefactor, F, Actor)
 {
 	PROP_FIXED_PARM(id, 0);
-	defaults->wallbouncefactor = clamp<fixed_t>(id, 0, FRACUNIT);
+	info->Fields.wallbouncefactor = clamp<fixed_t>(id, 0, FRACUNIT);
 }
 
 //==========================================================================
@@ -1392,25 +1393,25 @@ DEFINE_PROPERTY(bouncecount, I, Actor)
 DEFINE_PROPERTY(rippermaxdamage, I, Actor)
 {
 	PROP_INT_PARM(id, 0);
-	defaults->RipperMaxDamage = MAX<int>(0, id);
+	info->Fields.RipperMaxDamage = MAX<int>(0, id);
 }
 
 DEFINE_PROPERTY(rippercount, I, Actor)
 {
 	PROP_INT_PARM(id, 0);
-	defaults->RipperCount = MAX<int>(0, id);
+	info->Fields.RipperCount = MAX<int>(0, id);
 }
 
 DEFINE_PROPERTY(rippermaxcount, I, Actor)
 {
 	PROP_INT_PARM(id, 0);
-	defaults->RipperMaxCount = MAX<int>(0, id);
+	info->Fields.RipperMaxCount = MAX<int>(0, id);
 }
 
 DEFINE_PROPERTY(ripperdamagefactor, F, Actor)
 {
 	PROP_FIXED_PARM(id, 0);
-	defaults->RipperDamageFactor = MAX<fixed_t>(0, id);
+	info->Fields.RipperDamageFactor = MAX<fixed_t>(0, id);
 }
 
 //==========================================================================
@@ -1511,7 +1512,7 @@ DEFINE_PROPERTY(riplevelmax, I, Actor)
 DEFINE_PROPERTY(ripsound, S, Actor)
 {
 	PROP_STRING_PARM(str, 0);
-	defaults->RipSound = str;
+	info->Fields.RipSound = str;
 }
 
 //==========================================================================
@@ -1557,8 +1558,8 @@ DEFINE_PROPERTY(damagetype, S, Actor)
 DEFINE_PROPERTY(paintype, S, Actor)
 {
 	PROP_STRING_PARM(str, 0);
-	if (!stricmp(str, "Normal")) defaults->PainType = NAME_None;
-	else defaults->PainType=str;
+	if (!stricmp(str, "Normal")) info->Fields.PainType = NAME_None;
+	else info->Fields.PainType=str;
 }
 
 //==========================================================================
@@ -1567,8 +1568,8 @@ DEFINE_PROPERTY(paintype, S, Actor)
 DEFINE_PROPERTY(deathtype, S, Actor)
 {
 	PROP_STRING_PARM(str, 0);
-	if (!stricmp(str, "Normal")) defaults->DeathType = NAME_None;
-	else defaults->DeathType=str;
+	if (!stricmp(str, "Normal")) info->Fields.DeathType = NAME_None;
+	else info->Fields.DeathType=str;
 }
 
 //==========================================================================
@@ -2241,7 +2242,7 @@ DEFINE_CLASS_PROPERTY(respawntics, I, Inventory)
 DEFINE_CLASS_PROPERTY(usesound, S, Inventory)
 {
 	PROP_STRING_PARM(str, 0);
-	defaults->UseSound = str;
+	info->Fields.UseSound = str;
 }
 
 //==========================================================================

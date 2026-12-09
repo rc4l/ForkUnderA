@@ -23,6 +23,15 @@ std::string Quoted(const std::string &s)
 	return zx::json::ComputeJsonQuoted(s);
 }
 
+// [Doruk-Aksoy] A light row's light, or nothing for any other actor.
+std::string LightJson(const WorldActorRow::Light &l)
+{
+	if (!l.set) return "";
+	return ",\"light\":{\"r\":" + std::to_string(l.red) + ",\"g\":" + std::to_string(l.green) + ",\"b\":" + std::to_string(l.blue) +
+		",\"size1\":" + std::to_string(l.size1) + ",\"size2\":" + std::to_string(l.size2) + ",\"type\":" + std::to_string(l.type) +
+		",\"spot\":" + (l.spot ? "1" : "0") + (l.spotPitchSet ? ",\"spitch\":" + Num(l.spotPitch) : "") + "}";
+}
+
 std::string NumList(const std::vector<double> &values)
 {
 	std::string out;
@@ -82,7 +91,7 @@ std::string ComputeWorldActorJson(const WorldActorRow &row)
 		(row.hasFrom ? ",\"pitch\":" + Num(row.pitch) + ",\"from\":{\"angle\":" + Num(row.fromAngle)
 			+ ",\"pitch\":" + Num(row.fromPitch) + ",\"roll\":" + Num(row.fromRoll)
 			+ ",\"sx\":" + Num(row.fromScaleX) + ",\"sy\":" + Num(row.fromScaleY)
-			+ ",\"alpha\":" + Num(row.fromAlpha) + "}" : "") + "}";
+			+ ",\"alpha\":" + Num(row.fromAlpha) + "}" : "") + LightJson(row.light) + "}";
 }
 
 bool ComputeListsMirror(bool idHasLegacy, bool allMirrors) { return allMirrors || !idHasLegacy; }
@@ -90,6 +99,17 @@ bool ComputeListsMirror(bool idHasLegacy, bool allMirrors) { return allMirrors |
 void ComputeSortActorRows(std::vector<WorldActorRow> &rows)
 {
 	std::stable_sort(rows.begin(), rows.end(), [](const WorldActorRow &a, const WorldActorRow &b) { return a.netId < b.netId; });
+}
+
+// [Doruk-Aksoy] A row's ",offsets:[...]" when it was asked for, else nothing.
+static std::string OffsetsField(bool wanted, const double *v, int n)
+{
+	if (!wanted)
+		return "";
+	std::string out = ",\"offsets\":[";
+	for (int k = 0; k < n; k++)
+		out += (k ? "," : "") + Num(v[k]);
+	return out + "]";
 }
 
 std::string ComputeSectorStateJson(const SectorStateRow &row)
@@ -102,13 +122,14 @@ std::string ComputeSectorStateJson(const SectorStateRow &row)
 		Num(row.yScaleCeiling) + "],\"rotation\":[" + Num(row.angleFloor) + "," + Num(row.angleCeiling) + "],\"damage\":[" + std::to_string(row.damageAmount) + "," +
 		std::to_string(row.damageInterval) + "," + std::to_string(row.damageLeak) + "," + std::to_string(row.damageFlags) + "],\"damageType\":" + Quoted(row.damageType) +
 		",\"glow\":[" + std::to_string(row.glowFloorColor) + "," + Num(row.glowFloorHeight) + "," + std::to_string(row.glowCeilingColor) + "," + Num(row.glowCeilingHeight) +
-		"],\"fogDensity\":" + std::to_string(row.fogDensity) + ",\"health\":[" + std::to_string(row.healthFloor) + "," + std::to_string(row.healthCeiling) + "," + std::to_string(row.health3d) + "],\"lights\":[" + NumList(row.lightTops) + "]}";
+		"],\"fogDensity\":" + std::to_string(row.fogDensity) + ",\"health\":[" + std::to_string(row.healthFloor) + "," + std::to_string(row.healthCeiling) + "," + std::to_string(row.health3d) + "],\"lights\":[" + NumList(row.lightTops) + "]" +
+		OffsetsField(row.offsets, row.planeOffsets, 4) + "}";
 }
 
 std::string ComputeSideStateJson(const SideStateRow &row)
 {
 	return "{\"i\":" + std::to_string(row.index) + ",\"top\":" + Quoted(row.top) + ",\"mid\":" + Quoted(row.mid) + ",\"bottom\":" + Quoted(row.bottom) +
-		",\"light\":" + std::to_string(row.light) + ",\"flags\":" + std::to_string(row.flags) + "}";
+		",\"light\":" + std::to_string(row.light) + ",\"flags\":" + std::to_string(row.flags) + OffsetsField(row.offsets, row.partOffsets, 6) + "}";
 }
 
 std::string ComputeLineStateJson(const LineStateRow &row)

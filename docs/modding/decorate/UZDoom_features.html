@@ -43,18 +43,58 @@ none of them, and stops loading a mod that uses one. They all work in netgames.<
 <tbody>
 <tr>
 <td>Math</td>
-<td><code>Min</code>, <code>Max</code>, <code>Clamp</code>, <code>Floor</code>, <code>Ceil</code>, <code>Round</code>, <code>Exp</code>, <code>Log</code>, <code>Log10</code>, <code>Tan</code>, <code>ACos</code>, <code>ASin</code>, <code>ATan</code>, <code>ATan2</code>, <code>VectorAngle</code>, <code>CosH</code>, <code>SinH</code>, <code>TanH</code></td>
+<td><code>Min</code>, <code>Max</code>, <code>Clamp</code>, <code>Floor</code>, <code>Ceil</code>, <code>Round</code>, <code>Exp</code>, <code>Log</code>, <code>Log10</code>, <code>Tan</code>, <code>ACos</code>, <code>ASin</code>, <code>ATan</code>, <code>ATan2</code>, <code>VectorAngle</code>, <code>CosH</code>, <code>SinH</code>, <code>TanH</code>, <code>deltaangle</code>, <code>absangle</code>, <code>Normalize180</code>, <code>BobSin</code></td>
 </tr>
 <tr>
 <td>Actor queries</td>
-<td><code>CountInv</code>, <code>GetCVar</code>, <code>GetDistance</code>, <code>GetAngle</code>, <code>GetZAt</code>, <code>GetSpawnHealth</code>, <code>GetGibHealth</code>, <code>GetMissileDamage</code>, <code>GetCrouchFactor</code>, <code>CountProximity</code>, <code>GetPlayerInput</code>, <code>OverlayX</code>, <code>OverlayY</code>, <code>OverlayAlpha</code>, <code>GetCVarString</code>, <code>GetSpriteAngle</code>, <code>GetSpriteRotation</code></td>
+<td><code>CountInv</code>, <code>GetCVar</code>, <code>GetDistance</code>, <code>GetAngle</code>, <code>GetZAt</code>, <code>GetSpawnHealth</code>, <code>GetGibHealth</code>, <code>GetMissileDamage</code>, <code>GetCrouchFactor</code>, <code>CountProximity</code>, <code>GetPlayerInput</code>, <code>OverlayX</code>, <code>OverlayY</code>, <code>OverlayAlpha</code>, <code>GetCVarString</code>, <code>GetSpriteAngle</code>, <code>GetSpriteRotation</code>, <code>GetAge</code>, <code>GetLevelSpawnTime</code>, <code>GetTag</code>, <code>GetSpecies</code>, <code>PlayerNumber</code>, <code>CountsAsKill</code>, <code>isFrozen</code>, <code>GetGravity</code>, <code>GetDefaultSpeed</code>, <code>AccuracyFactor</code></td>
+</tr>
+<tr>
+<td>True/false checks</td>
+<td><code>CheckInventory</code>, <code>CheckArmorType</code>, <code>CheckIfSeen</code>, <code>CheckSightOrRange</code>, <code>CheckRange</code>, <code>CheckLOF</code>, <code>CheckIfTargetInLOS</code>, <code>CheckIfInTargetLOS</code>, <code>CheckProximity</code>, <code>CheckBlock</code>, <code>CheckMeleeRange</code>, <code>CheckMissileRange</code>, <code>CheckKeys</code>, <code>CheckLocalView</code></td>
 </tr>
 <tr>
 <td>Actor fields</td>
-<td><code>threshold</code>, <code>DefThreshold</code>, <code>FloatSpeed</code>, <code>tics</code>, <code>gravity</code>, <code>floorclip</code>, <code>bouncefactor</code>, <code>wallbouncefactor</code>, <code>bouncecount</code>, <code>DamageFactor</code>, <code>DamageMultiply</code>, <code>MaxStepHeight</code>, <code>MaxDropOffHeight</code>, <code>projectilepassheight</code>, <code>PainThreshold</code>, <code>Friction</code>, <code>meleethreshold</code>, <code>maxtargetrange</code>, <code>DesignatedTeam</code>, <code>lastpush</code>, <code>lastbump</code>, <code>weaponspecial</code>, <code>StartHealth</code>, <code>PoisonDamage</code>, <code>PoisonDuration</code>, <code>PoisonPeriod</code>, <code>skillrespawncount</code></td>
+<td><code>threshold</code>, <code>DefThreshold</code>, <code>FloatSpeed</code>, <code>tics</code>, <code>gravity</code>, <code>floorclip</code>, <code>bouncefactor</code>, <code>wallbouncefactor</code>, <code>bouncecount</code>, <code>DamageFactor</code>, <code>DamageMultiply</code>, <code>MaxStepHeight</code>, <code>MaxDropOffHeight</code>, <code>projectilepassheight</code>, <code>PainThreshold</code>, <code>Friction</code>, <code>meleethreshold</code>, <code>maxtargetrange</code>, <code>DesignatedTeam</code>, <code>lastpush</code>, <code>lastbump</code>, <code>weaponspecial</code>, <code>StartHealth</code>, <code>PoisonDamage</code>, <code>PoisonDuration</code>, <code>PoisonPeriod</code>, <code>skillrespawncount</code>, <code>DamageType</code>, <code>Species</code>, <code>PainChance</code>, <code>PainType</code>, <code>DeathType</code>, the sounds (<code>SeeSound</code>, <code>PainSound</code> and the rest), <code>DeathHeight</code>, <code>BurnHeight</code>, <code>GibHealth</code>, <code>WoundHealth</code>, <code>ExplosionDamage</code>, <code>ExplosionRadius</code>, <code>MissileHeight</code>, <code>MeleeDamage</code>, <code>FastSpeed</code>, <code>CameraHeight</code>, <code>CameraFOV</code>, <code>BloodType</code>, <code>BloodColor</code>, <code>Obituary</code>, <code>HitObituary</code>, <code>SpawnTime</code> and more</td>
+</tr>
+<tr>
+<td>Flags and globals</td>
+<td><code>b</code> before any flag's name (<code>bSHOOTABLE</code>, <code>bNoGravity</code>), <code>gametic</code>, <code>multiplayer</code>, <code>consoleplayer</code>, <code>GameTicRate</code>, <code>demoplayback</code></td>
+</tr>
+<tr>
+<td>Client random</td>
+<td><code>crandom</code>, <code>cfrandom</code>, <code>crandom2</code>, <code>crandompick</code>, <code>cfrandompick</code>, each with an optional <code>[stream]</code> as <code>random</code> takes</td>
 </tr>
 </tbody>
 </table>
+<p>The checks answer what the <code>A_</code> jump of the same name would jump on, so <code>A_JumpIf(CheckLOF(0) &amp;&amp; !CheckRange(512), "Shoot")</code>
+needs no chain of jumps. A field the class never set reads UZDoom's own default, such as -1 for <code>DeathHeight</code> and 32 for
+<code>MissileHeight</code>. A sound or a colour compares with the text naming it, as in ZScript: <code>SeeSound == "imp/sight"</code>,
+<code>SeeSound == ""</code> for none, <code>BloodColor == "red"</code>. A colour matches by red, green and blue, so a blood colour
+written <code>"ff 00 00"</code> equals <code>"red"</code>, and an unset colour reads black. A sound no SNDINFO names, or text that is
+no colour, gets a warning at load. Give a check with optional parameters its first argument, as <code>CheckLOF(0)</code>: UZDoom stops loading on
+<code>CheckLOF()</code>, though this engine takes it.</p>
+<p>The client random functions draw on streams of their own, apart from the game's: <code>crandom[Sparks](0, 3)</code> never moves
+<code>random[Sparks]</code>, and no savegame keeps them. Use them for what only looks random, such as a client-side actor's sparks
+and smoke, so its draws leave alone the numbers the game's monsters and weapons draw. They start from the game's seed, so the
+same <code>rngseed</code> repeats them.</p>
+<pre><code>// A zombie that fires only with a clear shot, flees once it has been alive 30 seconds, and stands still while frozen.
+actor CarefulZombie : ZombieMan
+{
+    States
+    {
+    Missile:
+        POSS E 0 A_JumpIf(GetAge() &gt; 30 * GameTicRate, "Flee")
+        POSS E 0 A_JumpIf(!CheckLOF(0) || !bSHOOTABLE, "See")
+        POSS E 10 A_FaceTarget
+        POSS F 8 A_PosAttack
+        Goto See
+    Flee:
+        POSS AABBCCDD 3 A_Wander
+        Goto See
+    }
+}
+</code></pre>
 <p>User variables can be <code>var float</code>, arrays included, set with <code>A_SetUserVarFloat</code> and <code>A_SetUserArrayFloat</code>.
 ACS reads and writes them as fixed point. A constant index past an array, as <code>user_a[3]</code> on <code>var int user_a[3];</code>,
 stops the load with &quot;Array index out of bounds&quot;, as in UZDoom. An index past the array while the game runs, or a division
@@ -1258,6 +1298,37 @@ actor LaggingTurret
     Settle:
         POSS A 5 A_SetSpriteRotation(Max(GetSpriteRotation() - 15, 0))
         Goto Spawn
+    }
+}
+</code></pre>
+<h3 id="attached-lights">Attached lights</h3>
+<p><code>A_AttachLightDef(lightid, lightdef)</code> gives the caller a GLDEFS light by its name, and
+<code>A_AttachLight(lightid, type, color, radius1, radius2, flags)</code> one described in place: <code>type</code> 0 is a point light, 1 a pulse,
+2 a flicker, 3 a random flicker and 4 a sector light, and <code>flags</code> adds 1 (subtractive), 2 (additive), 4 (does not
+light its carrier), 8 (attenuated), 16 (no shadow map), 32 (lights no actors), 64 (a spot, 10 to 25 degrees, level along
+the caller's angle), 128 (lights only its carrier) and 256 (lights no map). A light keeps its <code>lightid</code>: another light
+by the same id replaces it, and <code>A_RemoveLight(lightid)</code> takes it off. The caller shows these before its class's
+GLDEFS lights, and its state's light only when it has none of either. Each returns false for a light GLDEFS does not
+define or an id not attached, so an anonymous function can test it. In a netgame the server decides and sends each
+change, and a client that joins later gets every attached light.</p>
+<pre><code>// A brazier that lights when used, flares red as it burns down, and goes dark.
+actor UsableBrazier
+{
+    Radius 16
+    Height 40
+    +SOLID
+    +USESPECIAL
+    Activation THINGSPEC_Switch
+    States
+    {
+    Spawn:
+        CBRA A -1
+        Stop
+    Active:
+        CBRA A 70 A_AttachLight(&quot;flame&quot;, 0, &quot;ff c0 60&quot;, 64, 0)
+        CBRA A 35 A_AttachLight(&quot;flame&quot;, 1, &quot;ff 40 20&quot;, 48, 32)
+        CBRA A -1 A_RemoveLight(&quot;flame&quot;)
+        Stop
     }
 }
 </code></pre>
@@ -2500,6 +2571,7 @@ actor PowerQuietSpeed : PowerSpeed
 </code></pre>
 <h2 id="differences-from-uzdoom">Differences from UZDoom</h2>
 <ul>
+<li>UZDoom's DECORATE stops loading on a sound or colour compared with text; ZScript takes it, and so does this engine.</li>
 <li><code>GetZAt</code> does not look through portals.</li>
 <li><code>A_CheckBlock</code>'s <code>CBF_DROPOFF</code> still tests lines and actors.</li>
 <li>A <code>+NOSECTORDAMAGE</code> player still finds a secret sector, where UZDoom skips the sector altogether.</li>
@@ -2520,6 +2592,7 @@ most damage, but here every one reflects the same three quarters.</li>
 UZDoom drops a 10 or 25 piece for less, such as a 10 for 5 gold, and a coin for 0.</li>
 <li>A sprite shifted by <code>A_SpriteOffset</code> is drawn unshifted by the legacy OpenGL renderer; Vulkan and OpenGL shift it.</li>
 <li>A particle from <code>A_SpawnParticle</code> lives at most 255 tics.</li>
+<li>A saved game keeps the lights <code>A_AttachLightDef</code> and <code>A_AttachLight</code> attached; UZDoom's loses them.</li>
 <li>A string or name parameter takes a call here, such as <code>A_SetUserVar(GetCVarString(&quot;myvar&quot;), 1)</code>; UZDoom's DECORATE
 takes only a quoted string there and stops loading.</li>
 <li><code>GetSpriteAngle</code> and <code>GetSpriteRotation</code> read in DECORATE here, as GZDoom's DECORATE read them before ZScript;
@@ -2549,6 +2622,9 @@ UZDoom's DECORATE knows them only in a <code>{ }</code> block. A damage expressi
 writing another, such as <code>speed = 5;</code>, stops the load with the action to use instead (<code>A_SetSpeed</code>).</li>
 <li>An angle the engine set itself, as <code>A_FaceTarget</code> does, reads from 0 up to 360; UZDoom reads one from <code>A_FaceTarget</code>
 from -180 up to 180.</li>
+<li><code>cfrandompick</code> picks a float, as <code>frandompick</code> does; UZDoom's DECORATE truncates its pick to a whole number.</li>
+<li><code>crandom</code> and its family are names only where a call follows, so a constant named <code>crandom</code> still reads;
+UZDoom stops loading on one.</li>
 </ul>
 <h2 id="implementation-notes">Implementation notes</h2>
 <p><a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/features/decorate-uzdoom/README.md"><code>src/zandronum/src/features/decorate-uzdoom/</code></a>.</p>
@@ -2556,7 +2632,7 @@ from -180 up to 180.</li>
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="../decorate/A_JumpIfInput.html"><span>Previous</span>A_JumpIfInput</a><a class="pn next" href="../decorate/ThruBits.html"><span>Next</span>ThruBits</a></nav>
     <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/decorate/UZDoom_features.html">Page source</a></footer>
   </main>
-  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#expressions">Expressions</a></li><li class="l2"><a href="#functions-and-parameters">Functions and parameters</a></li><li class="l3"><a href="#chasing-wandering-explosions-and-raising">Chasing, wandering, explosions and raising</a></li><li class="l3"><a href="#giving-to-everything-around">Giving to everything around</a></li><li class="l3"><a href="#weapons-and-missiles">Weapons and missiles</a></li><li class="l3"><a href="#inventory-morphing-and-monsters">Inventory, morphing and monsters</a></li><li class="l3"><a href="#sounds-the-view-and-the-status-bar">Sounds, the view and the status bar</a></li><li class="l3"><a href="#warping-and-particles">Warping and particles</a></li><li class="l2"><a href="#anonymous-functions">Anonymous functions</a></li><li class="l2"><a href="#properties">Properties</a></li><li class="l3"><a href="#movement-items-and-powerups">Movement, items and powerups</a></li><li class="l3"><a href="#the-view-weapons-and-drawing">The view, weapons and drawing</a></li><li class="l2"><a href="#flags">Flags</a></li><li class="l3"><a href="#item-and-weapon-flags">Item and weapon flags</a></li><li class="l2"><a href="#differences-from-uzdoom">Differences from UZDoom</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#expressions">Expressions</a></li><li class="l2"><a href="#functions-and-parameters">Functions and parameters</a></li><li class="l3"><a href="#chasing-wandering-explosions-and-raising">Chasing, wandering, explosions and raising</a></li><li class="l3"><a href="#giving-to-everything-around">Giving to everything around</a></li><li class="l3"><a href="#weapons-and-missiles">Weapons and missiles</a></li><li class="l3"><a href="#inventory-morphing-and-monsters">Inventory, morphing and monsters</a></li><li class="l3"><a href="#sounds-the-view-and-the-status-bar">Sounds, the view and the status bar</a></li><li class="l3"><a href="#attached-lights">Attached lights</a></li><li class="l3"><a href="#warping-and-particles">Warping and particles</a></li><li class="l2"><a href="#anonymous-functions">Anonymous functions</a></li><li class="l2"><a href="#properties">Properties</a></li><li class="l3"><a href="#movement-items-and-powerups">Movement, items and powerups</a></li><li class="l3"><a href="#the-view-weapons-and-drawing">The view, weapons and drawing</a></li><li class="l2"><a href="#flags">Flags</a></li><li class="l3"><a href="#item-and-weapon-flags">Item and weapon flags</a></li><li class="l2"><a href="#differences-from-uzdoom">Differences from UZDoom</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
 </div>
 <script src="../assets/search.js"></script>
 <script src="../assets/app.js"></script>

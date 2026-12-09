@@ -180,21 +180,30 @@ test("UZDoom's log judge wants a pass line for every shared check", () => {
   assert.equal(judgeUzdoomLog("").length, shared.length);
 });
 
-// [Doruk-Aksoy] A log with UZDoom's ambiguous-self warning on every line of decorate marked for one.
-const warningsFor = (decorate) => decorate.split("\n").flatMap((line, i) => (line.includes("// zxwarn ambiguous")
-  ? [`Script warning, "decorateuzdoom-uz.pk3:decorate.txt" line ${i + 1}:`, "Self pointer used in ambiguous context; VM execution may abort!"] : [])).join("\n");
+// [Doruk-Aksoy] Each mark's warning as the engine prints it.
+const WARNING_TEXT = { ambiguous: "Self pointer used in ambiguous context; VM execution may abort!", sound: "Unknown sound 'zx/nosuchsound'", colour: "'zxnotacolour' is not a colour" };
 
-test("the warning judge wants UZDoom's warning on each line marked ambiguous and none on a line marked none", () => {
+// [Doruk-Aksoy] A log with the warning each line of decorate is marked for.
+const warningsFor = (decorate) => decorate.split("\n").flatMap((line, i) => {
+  const kind = /\/\/ zxwarn (\w+)/.exec(line)?.[1];
+  return WARNING_TEXT[kind] ? [`Script warning, "decorateuzdoom-uz.pk3:decorate.txt" line ${i + 1}:`, WARNING_TEXT[kind]] : [];
+}).join("\n");
+
+test("the warning judge wants the marked warning on each line marked for one and no ambiguous-self one on a line marked none", () => {
   const decorate = buildDecorate();
   const lines = decorate.split("\n");
-  const ambiguous = lines.filter((l) => l.includes("// zxwarn ambiguous")).length;
-  assert.ok(ambiguous > 0);
+  const warnedLines = lines.filter((l) => /\/\/ zxwarn (ambiguous|sound|colour)/.test(l)).length;
+  assert.ok(warnedLines > 0);
+  const soundLine = lines.findIndex((l) => l.includes("// zxwarn sound")) + 1;
+  assert.ok(soundLine > 0);
+  const swapped = warningsFor(decorate).replace(WARNING_TEXT.sound, WARNING_TEXT.colour);
+  assert.match(judgeWarnings(decorate, swapped).join(), new RegExp(`line ${soundLine} has no unknown-sound warning`));
   const log = warningsFor(decorate);
   assert.deepEqual(judgeWarnings(decorate, log), []);
   assert.deepEqual(judgeWarnings(decorate, log.replace("Script", "\x1cGScript")), []);
   const first = lines.findIndex((l) => l.includes("// zxwarn ambiguous")) + 1;
   assert.match(judgeWarnings(decorate, log.replace(`line ${first}:`, "line 0:")).join(), new RegExp(`line ${first} has no ambiguous-self warning`));
-  assert.equal(judgeWarnings(decorate, "").length, ambiguous);
+  assert.equal(judgeWarnings(decorate, "").length, warnedLines);
   // [Doruk-Aksoy] A line marked none must stay unwarned, and an unmarked line is never judged.
   const marked = `${decorate}\n${"\t"}A_Log("x") // zxwarn none\n`;
   const none = marked.split("\n").length - 1;
@@ -257,4 +266,11 @@ test("the pk3's lumps carry UZDoom's CVARINFO kinds, skill factors after '=' and
   assert.match(MENUDEF, /Size 640, 400/);
   assert.match(MENUDEF, /StaticText 320, 40, "ZX sized", Gold/);
   assert.ok(CHECKS.some((c) => c.id === "cvarkinds"));
+});
+
+test("the attachlight check attaches the GLDEFS light the pk3 defines", async () => {
+  const { GLDEFS, ATTACH_DEF, buildDecorateUzdoomPk3 } = await import("../scenarios/decorateuzdoom.mjs");
+  assert.match(GLDEFS, new RegExp(`^pointlight ${ATTACH_DEF}$`, "m"));
+  assert.ok(buildDecorate({ withFua: false }).includes(`A_AttachLightDef("a", "${ATTACH_DEF}")`));
+  assert.ok(buildDecorateUzdoomPk3().toString("latin1").includes("gldefs.txt"));
 });

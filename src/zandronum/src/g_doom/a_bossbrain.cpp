@@ -310,9 +310,9 @@ static void SpawnFly(AActor *self, const PClass *spawntype, FSoundID sound)
 			// (if the player has made noise).
 			newmobj->LastHeard = newmobj->Sector->SoundTarget;
 
-			if (newmobj->SeeState != NULL && P_LookForPlayers (newmobj, true, NULL))
+			if (newmobj->Cls().SeeState != NULL && P_LookForPlayers (newmobj, true, NULL))
 			{
-				newmobj->SetState (newmobj->SeeState);
+				newmobj->SetState (newmobj->Cls().SeeState);
 			}
 			if (!(newmobj->ObjectFlags & OF_EuthanizeMe))
 			{
@@ -322,7 +322,7 @@ static void SpawnFly(AActor *self, const PClass *spawntype, FSoundID sound)
 				// [RK] The server updates the state info to the clients.
 				if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 				{
-					if ( newmobj->state == newmobj->SeeState )
+					if ( newmobj->state == newmobj->Cls().SeeState )
 						SERVERCOMMANDS_SetThingState( newmobj, STATE_SEE );
 				}
 			}

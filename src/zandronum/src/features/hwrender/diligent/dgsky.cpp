@@ -680,11 +680,12 @@ static bool EnsureSkyFadePipeline()
 	ps = CompileShader(Diligent::SHADER_TYPE_PIXEL, "fua sky fade PS", kSkyFadePS);
 	if (!vs || !ps) return false;
 
+	// [Doruk-Aksoy] The dome's vertex without its alpha, which the fade VS never reads, at the whole vertex's stride (Vulkan's WARNING-Shader-OutputNotConsumed).
+	const Diligent::Uint32 stride = sizeof(SkyVertexData);
 	Diligent::LayoutElement layout[] = {
-		Diligent::LayoutElement{0, 0, 3, Diligent::VT_FLOAT32, false},
-		Diligent::LayoutElement{1, 0, 2, Diligent::VT_FLOAT32, false},
-		Diligent::LayoutElement{2, 0, 4, Diligent::VT_FLOAT32, false},
-		Diligent::LayoutElement{3, 0, 1, Diligent::VT_FLOAT32, false},
+		Diligent::LayoutElement{0, 0, 3, Diligent::VT_FLOAT32, false, Diligent::LAYOUT_ELEMENT_AUTO_OFFSET, stride},
+		Diligent::LayoutElement{1, 0, 2, Diligent::VT_FLOAT32, false, Diligent::LAYOUT_ELEMENT_AUTO_OFFSET, stride},
+		Diligent::LayoutElement{2, 0, 4, Diligent::VT_FLOAT32, false, Diligent::LAYOUT_ELEMENT_AUTO_OFFSET, stride},
 	};
 	Diligent::GraphicsPipelineStateCreateInfo pci;
 	pci.PSODesc.Name = "fua sky fade PSO";
@@ -707,7 +708,7 @@ static bool EnsureSkyFadePipeline()
 		rt.BlendOpAlpha = Diligent::BLEND_OPERATION_ADD;
 	}
 	pci.GraphicsPipeline.InputLayout.LayoutElements = layout;
-	pci.GraphicsPipeline.InputLayout.NumElements = 4;
+	pci.GraphicsPipeline.InputLayout.NumElements = sizeof(layout) / sizeof(layout[0]);
 	// [rc4l] Without these the pipeline was refused every frame, so no foggy sky was ever hazed.
 	pci.pVS = vs;
 	pci.pPS = ps;

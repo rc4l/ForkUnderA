@@ -4,6 +4,7 @@
 #include "features/decorate-uzdoom/computation/decorateexpr_compute.h"
 
 #include <cctype>
+#include <cstddef>
 #include <cstring>
 
 namespace zx { namespace decorateuzdoom {
@@ -20,9 +21,51 @@ EqKind ComputeEqualityKind(EqOperand left, EqOperand right)
 		return (left == kEqName && right == kEqName) ? kEqCompareName : (left == kEqString && right == kEqString) ? kEqCompareText : kEqCompareNameText;
 	if (left == right && (left == kEqSound || left == kEqColor))
 		return kEqCompareRaw;
+	if ((left == kEqSound && rightText) || (right == kEqSound && leftText))
+		return kEqCompareSoundText;
+	if ((left == kEqColor && rightText) || (right == kEqColor && leftText))
+		return kEqCompareColorText;
 	if (left == kEqObject && right == kEqObject)
 		return kEqComparePointer;
 	return kEqCompareInvalid;
+}
+
+bool ComputeColorTextEquals(std::uint32_t colour, std::uint32_t named)
+{
+	return ((colour ^ named) & 0xFFFFFFu) == 0;
+}
+
+static bool IsHexDigits(const char *from, const char *to)
+{
+	for (; from != to; from++)
+		if (!std::isxdigit(static_cast<unsigned char>(*from)))
+			return false;
+	return true;
+}
+
+bool ComputeColorDigitsReadable(const char *text)
+{
+	if (text == nullptr)
+		return false;
+	const size_t len = strlen(text);
+	if (text[0] == '#')
+		return (len == 4 || len == 7) && IsHexDigits(text + 1, text + len);
+	int numbers = 0;
+	for (const char *p = text; *p != 0;)
+	{
+		if (*p == ' ' || *p == '\t')
+		{
+			p++;
+			continue;
+		}
+		const char *end = p;
+		while (*end != 0 && *end != ' ' && *end != '\t')
+			end++;
+		if (!IsHexDigits(p, end) || ++numbers > 3)
+			return false;
+		p = end;
+	}
+	return numbers > 0;
 }
 
 bool ComputeTextEquals(const char *left, const char *right)

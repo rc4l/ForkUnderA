@@ -449,6 +449,8 @@ BEGIN_ENUM( SVC2 )
 	ENUM_ELEMENT ( SVC2_FUASETPLAYERPSPRITELAYER ),	// [Doruk-Aksoy] a jump on a player's overlay layer (features/decorate-uzdoom)
 	ENUM_ELEMENT ( SVC2_FUATHINGBURROW ),	// [MGOOOOOO] a missile's burrow as the server decided it (features/burrow)
 	ENUM_ELEMENT ( SVC2_FUATHINGSTICK ),	// [MGOOOOOO] an actor's stick or release as the server decided it (features/sticky)
+	ENUM_ELEMENT ( SVC2_FUATHINGUSERLIGHT ),	// [Doruk-Aksoy] a light A_AttachLightDef or A_AttachLight attached by id (features/attach-light)
+	ENUM_ELEMENT ( SVC2_FUAREMOVETHINGUSERLIGHT ),	// [Doruk-Aksoy] A_RemoveLight's light taken off (features/attach-light)
 	ENUM_ELEMENT ( SVC2_FUASECTORSKYBOX ),	// [Kaori-Chani] sector skyboxes (net-snapshot)
 
 	ENUM_ELEMENT ( NUM_SVC2_COMMANDS ),

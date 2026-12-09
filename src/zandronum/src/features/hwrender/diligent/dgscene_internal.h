@@ -417,6 +417,8 @@ Diligent::IShaderResourceBinding *BatchSRB(SceneBatch &b);
 bool BindlessActive();
 // [Doruk-Aksoy] Whether the material array is to carry the world once it is filled, so a batch needs no binding of its own until something draws it without the array.
 bool BindlessWanted();
+// [Doruk-Aksoy] A table overflow seen since the last frame began turns bindless off from this frame, before its pipelines are made.
+void LatchMaterialSlotOverflow();
 void CommitInLoop(Diligent::IDeviceContext *ctx, zx::hwrender::LoopCommits &loop, Diligent::IShaderResourceBinding *srb);
 // [Doruk-Aksoy] Binds run unless it is bound already, counting the switch, and says whether it bound one, after which a binding must be committed again.
 bool SwitchPipeline(Diligent::IDeviceContext *ctx, Diligent::IPipelineState *&bound, Diligent::IPipelineState *run);

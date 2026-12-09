@@ -38,6 +38,13 @@ test("a clip must be said, inside the launch's folder, H.264 and long enough", (
   assert.deepEqual(judgeClip("C:/run/profile/clips/gone.mp4", "C:/run/profile", null), ["C:/run/profile/clips/gone.mp4 is not there"]);
 });
 
+// [Doruk-Aksoy] A build configured without FFmpeg read as a broken recorder, so its own log line names the cause.
+test("a binary without FFmpeg is named as such, not as a recorder that never saved", () => {
+  const log = "Instant replay was not built into this binary (no FFmpeg at build time).\n";
+  assert.match(judgeClip(null, "C:/run/profile", null, log)[0], /^this binary was built without FFmpeg/);
+  assert.deepEqual(judgeClip(null, "C:/run/profile", null, "some other line\n"), ["the engine never said it saved a clip"]);
+});
+
 test("the GPU timers must each read a finished time under the ceiling, the world inside its frame", () => {
   assert.deepEqual(TIMERS, ["gpu/frame_ms", "gpu/world_ms", "gpu/2d_ms"]);
   assert.deepEqual(judgeTimers({ "gpu/frame_ms": 1.2, "gpu/world_ms": 0.8, "gpu/2d_ms": 0.1 }), []);

@@ -39,6 +39,7 @@
 #include "features/decorate-uzdoom/computation/movementflags_compute.h"
 #include "features/decorate-uzdoom/shadowaim.h"
 #include "features/decorate-uzdoom/exactvalues.h"
+#include "features/attach-light/attachlight.h"	// [Doruk-Aksoy] the lights DECORATE attaches by id, saved
 #include "features/decorate-uzdoom/spritelook.h"
 #include "features/acs-parity/computation/acsparity_compute.h"
 #include "network.h"
@@ -135,12 +136,12 @@
 #include "features/autocompat/autocompat.h" // [rc4l] MikoportalWraps
 #include "features/decorate-uzdoom/computation/flagrehome_compute.h" // [Doruk-Aksoy] old saves' flag words moved to UZDoom's bits
 #include "features/mbf21/dehflags.h"	// [Doruk-Aksoy] MBF bounce factors
-#include "features/mbf21/computation/damage_groups_compute.h"	// [Doruk-Aksoy] old saves' MBF21 groups
 #include "features/acs-parity/computation/acsolder_compute.h"   // [Doruk-Aksoy] ComputeClearsItem
 #include "features/corpse-slide/corpseslide.h"   // [Doruk-Aksoy] corpses tipped off ledges
 #include "features/compat-rules/computation/compatrules_compute.h"	// [Doruk-Aksoy] UZDoom's Nov 2026 compat flags
 #include "features/mapinfo-mapthings/computation/mapthings_compute.h"   // [Doruk-Aksoy] a DoomEdNums entry's noskillflags
 #include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
+#include "features/decorate-uzdoom/checks.h"   // [Doruk-Aksoy] GetDefaultSpeed, which DECORATE now reads
 #include <cstring>
 
 // [Doruk-Aksoy] The old-save remap names today's bits by value, so each must still be the flag it says.
@@ -386,9 +387,9 @@ void AActor::RecordRipHit (AActor *victim)
 	ExtW().RipperHitsDone++;
 
 	zx::ripper::FRipLimits limits;
-	limits.perVictimHits = RipperCount;
+	limits.perVictimHits = Cls().RipperCount;
 	// .Raw() because fixed_t is the strong zx::Fixed type (see basictypes.h).
-	if (!zx::ripper::ComputeNeedsVictimLedger(limits, RipperDamageFactor.Raw()))
+	if (!zx::ripper::ComputeNeedsVictimLedger(limits, Cls().RipperDamageFactor.Raw()))
 		return;
 
 	TArray<FRipVictim> &RipVictims = ExtW().RipVictims;
@@ -441,6 +442,13 @@ template<class T> static void ArcExt (FArchive &arc, AActor *self, T ZxActorExt:
 		self->SetExt(field, value);
 }
 
+// [Doruk-Aksoy] Reads past a field the class now holds (FActorInfo::Fields) where a save before kClassFieldsSaveVer held it per actor.
+template<class T> static void ArcClassField (FArchive &arc, T value)
+{
+	if (SaveVersion < zx::actorlayout::kClassFieldsSaveVer)
+		arc << value;
+}
+
 void AActor::Serialize (FArchive &arc)
 {
 	Super::Serialize (arc);
@@ -489,7 +497,7 @@ void AActor::Serialize (FArchive &arc)
 		<< tics
 		<< state
 		<< Damage;
-	arc << projectileKickback;
+	ArcClassField(arc, Cls().projectileKickback);
 	arc	<< flags
 		<< flags2
 		<< flags3
@@ -560,18 +568,18 @@ void AActor::Serialize (FArchive &arc)
 		<< AttackSound
 		<< PainSound
 		<< DeathSound
-		<< ActiveSound
-		<< UseSound
-		<< BounceSound
-		<< WallBounceSound
-		<< CrushPainSound
-		<< Speed
+		<< ActiveSound;
+	ArcClassField(arc, Cls().UseSound);
+	ArcClassField(arc, Cls().BounceSound);
+	ArcClassField(arc, Cls().WallBounceSound);
+	ArcClassField(arc, Cls().CrushPainSound);
+	arc << Speed
 		<< FloatSpeed
 		<< Mass
 		<< PainChance
-		<< SpawnState
-		<< SeeState
-		<< MeleeState
+		<< SpawnState;
+	ArcClassField(arc, Cls().SeeState);
+	arc << MeleeState
 		<< MissileState
 		<< MaxDropOffHeight 
 		<< MaxStepHeight;
@@ -584,17 +592,16 @@ void AActor::Serialize (FArchive &arc)
 		arc << bounce16;
 		BounceFlags = bounce16;
 	}
-	arc	<< bouncefactor
-		<< wallbouncefactor
-		<< bouncecount
+	ArcClassField(arc, Cls().bouncefactor);
+	ArcClassField(arc, Cls().wallbouncefactor);
+	arc << bouncecount
 		<< maxtargetrange
 		<< meleethreshold
 		<< meleerange
 		<< DamageType;
 	arc << DamageTypeReceived;
-	arc
-	<< PainType
-	<< DeathType;
+	ArcClassField(arc, Cls().PainType);
+	ArcClassField(arc, Cls().DeathType);
 	arc	<< gravity
 		<< FastChaseStrafeCount
 		<< master
@@ -602,8 +609,8 @@ void AActor::Serialize (FArchive &arc)
 		<< BlockingMobj
 		<< BlockingLine;
 	ArcExt(arc, this, &ZxActorExt::VisibleToTeam); // [BB]
-	arc << pushfactor
-		<< Species;
+	ArcClassField(arc, Cls().pushfactor);
+	arc << Species;
 	ArcExt(arc, this, &ZxActorExt::Score);
 	ArcExt(arc, this, &ZxActorExt::DesignatedTeam);
 	arc << lastpush << lastbump
@@ -660,21 +667,13 @@ void AActor::Serialize (FArchive &arc)
 		arc << projectilepassradius;
 	}
 
-	// [rc4l] MBF21 damage groups. Version-guarded so older snapshots (which never stored them) load
-	// with the class default (0 = vanilla behaviour). These are per-actor state set from DeHackEd.
+	// [rc4l] MBF21 damage groups, saved per actor from 4509 until the class held them.
 	if (SaveVersion >= 4509)
 	{
-		arc << InfightingGroup
-			<< ProjectileGroup
-			<< SplashGroup
-			<< RipSound;
-		// [Doruk-Aksoy] Saves before 4560 stored the groups offset past the sentinels, DSDA's way.
-		if (arc.IsLoading() && SaveVersion < 4560)
-		{
-			InfightingGroup = zx::mbf21::ComputeGroupFromOldSave(InfightingGroup, false);
-			ProjectileGroup = zx::mbf21::ComputeGroupFromOldSave(ProjectileGroup, true);
-			SplashGroup = zx::mbf21::ComputeGroupFromOldSave(SplashGroup, false);
-		}
+		ArcClassField(arc, Cls().InfightingGroup);
+		ArcClassField(arc, Cls().ProjectileGroup);
+		ArcClassField(arc, Cls().SplashGroup);
+		ArcClassField(arc, Cls().RipSound);
 	}
 
 	// [MGOOOOOO] ZandroX's own flag word (fua_flags, held in flags9 before 4538) and the ripper controls (features/ripper). Version-guarded
@@ -687,10 +686,10 @@ void AActor::Serialize (FArchive &arc)
 		ArcExt(arc, this, &ZxActorExt::RipperLevel);
 		ArcExt(arc, this, &ZxActorExt::RipLevelMin);
 		ArcExt(arc, this, &ZxActorExt::RipLevelMax);
-		arc << RipperMaxDamage
-			<< RipperCount
-			<< RipperMaxCount
-			<< RipperDamageFactor;
+		ArcClassField(arc, Cls().RipperMaxDamage);
+		ArcClassField(arc, Cls().RipperCount);
+		ArcClassField(arc, Cls().RipperMaxCount);
+		ArcClassField(arc, Cls().RipperDamageFactor);
 		ArcExt(arc, this, &ZxActorExt::RipperDamageDone);
 		ArcExt(arc, this, &ZxActorExt::RipperHitsDone);
 		// [Doruk-Aksoy] An empty ledger stays in the block the actor reads; a stored one makes the actor's own.
@@ -792,6 +791,14 @@ void AActor::Serialize (FArchive &arc)
 	// [Doruk-Aksoy] uzdoom@62afe5f0a9: the values DECORATE last wrote exactly, from 4572 on.
 	if (SaveVersion >= 4572)
 		zx::decorateuzdoom::SerializeExact(arc, this);
+	// [Doruk-Aksoy] UZDoom's SpawnTime from 4573 on; an older save's actors count their age from the game's start.
+	if (SaveVersion >= 4573)
+		arc << SpawnTime;
+	else if (arc.IsLoading())
+		SpawnTime = 0;
+	// [Doruk-Aksoy] uzdoom@1dcbe43d95: the lights its DECORATE attached by id from 4574 on, which UZDoom's saves drop.
+	if (SaveVersion >= 4574)
+		zx::attachlight::Serialize(arc, this);
 
 	{
 		FString tagstr;
@@ -2120,13 +2127,13 @@ void AActor::PlayBounceSound(bool onfloor)
 		{
 			S_Sound (this, CHAN_VOICE, SeeSound, 1, ATTN_IDLE);
 		}
-		else if (onfloor || WallBounceSound <= 0)
+		else if (onfloor || Cls().WallBounceSound <= 0)
 		{
-			S_Sound (this, CHAN_VOICE, BounceSound, 1, ATTN_IDLE);
+			S_Sound (this, CHAN_VOICE, Cls().BounceSound, 1, ATTN_IDLE);
 		}
 		else
 		{
-			S_Sound (this, CHAN_VOICE, WallBounceSound, 1, ATTN_IDLE);
+			S_Sound (this, CHAN_VOICE, Cls().WallBounceSound, 1, ATTN_IDLE);
 		}
 	}
 }
@@ -2213,9 +2220,9 @@ bool AActor::FloorBounceMissile (secplane_t &plane)
 	else // Don't run through this for MBF-style bounces
 	{
 		// The reflected velocity keeps only about 70% of its original speed
-		velx = FixedMul (velx - MulScale15 (plane.a, dot), bouncefactor);
-		vely = FixedMul (vely - MulScale15 (plane.b, dot), bouncefactor);
-		velz = FixedMul (velz - MulScale15 (plane.c, dot), bouncefactor);
+		velx = FixedMul (velx - MulScale15 (plane.a, dot), Cls().bouncefactor);
+		vely = FixedMul (vely - MulScale15 (plane.b, dot), Cls().bouncefactor);
+		velz = FixedMul (velz - MulScale15 (plane.c, dot), Cls().bouncefactor);
 		if (!(BounceFlags & BOUNCE_KeepAngle))
 			angle = R_PointToAngle2 (0, 0, velx, vely);
 	}
@@ -2557,11 +2564,11 @@ fixed_t P_XYMovement (AActor *mo, fixed_t scrollx, fixed_t scrolly)
 				// velocity change.
 				if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 				{
-					SERVERCOMMANDS_SetThingState( mo, mo->SeeState != NULL ? STATE_SEE : STATE_IDLE );
+					SERVERCOMMANDS_SetThingState( mo, mo->Cls().SeeState != NULL ? STATE_SEE : STATE_IDLE );
 					SERVERCOMMANDS_MoveThing( mo, CM_VELX|CM_VELY|CM_VELZ );
 				}
 
-				if (mo->SeeState != NULL) mo->SetState (mo->SeeState);
+				if (mo->Cls().SeeState != NULL) mo->SetState (mo->Cls().SeeState);
 				else mo->SetIdle();
 			}
 			else
@@ -3147,7 +3154,7 @@ fixed_t P_OldXYMovement( AActor *mo )
 			mo->flags &= ~MF_SKULLFLY;
 			mo->velz = 0;
 
-			mo->SetState (mo->SeeState != NULL ? mo->SeeState : mo->SpawnState);
+			mo->SetState (mo->Cls().SeeState != NULL ? mo->Cls().SeeState : mo->SpawnState);
 		}
 		return oldfloorz;
 	}
@@ -4349,12 +4356,12 @@ bool AActor::Slam (AActor *thing)
 				}
 				else
 				{
-					const bool see = SeeState != NULL && !(flags8 & MF8_RETARGETAFTERSLAM);
+					const bool see = Cls().SeeState != NULL && !(flags8 & MF8_RETARGETAFTERSLAM);
 					// [BC] If we are the server, tell clients about the state change.
 					if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 						SERVERCOMMANDS_SetThingState( this, see ? STATE_SEE : STATE_IDLE );
 
-					if (see) SetState (SeeState);
+					if (see) SetState (Cls().SeeState);
 					else SetIdle();
 				}
 			}
@@ -5600,6 +5607,7 @@ AActor *AActor::StaticSpawn (const PClass *type, fixed_t ix, fixed_t iy, fixed_t
 	actor->y = actor->PrevY = iy;
 	actor->z = actor->PrevZ = iz;
 	actor->fua_spawnTic = gametic;   // [MGOOOOOO] features/hitboxviz: one gone this same tic is drawn from its record
+	actor->SpawnTime = level.totaltime;	// [Doruk-Aksoy] UZDoom's SpawnTime, for GetAge and GetLevelSpawnTime
 
 	// [CK] Desync issues occur due to not having marked spawning actors with
 	// the proper lastX/Y/Z, this will hopefully fix the floating glitch where
@@ -5964,22 +5972,26 @@ void AActor::PostBeginPlay ()
 
 void AActor::MarkPrecacheSounds() const
 {
-	MarkPropertySounds();
+	MarkPropertySounds(GetClass());
 }
 
 // [ForkUnderA] Split out of MarkPrecacheSounds so fua-caching can mark a
 // never-spawned class's sounds through its Defaults without virtual dispatch.
-void AActor::MarkPropertySounds() const
+// [Doruk-Aksoy] `cls` names the class, as a class's defaults object may hold its parent's Class.
+void AActor::MarkPropertySounds(const PClass *cls) const
 {
 	SeeSound.MarkUsed();
 	AttackSound.MarkUsed();
 	PainSound.MarkUsed();
 	DeathSound.MarkUsed();
 	ActiveSound.MarkUsed();
-	UseSound.MarkUsed();
-	BounceSound.MarkUsed();
-	WallBounceSound.MarkUsed();
-	CrushPainSound.MarkUsed();
+	if (cls->ActorInfo == NULL)
+		return;
+	const ZxClassFields &fields = cls->ActorInfo->Fields;
+	fields.UseSound.MarkUsed();
+	fields.BounceSound.MarkUsed();
+	fields.WallBounceSound.MarkUsed();
+	fields.CrushPainSound.MarkUsed();
 }
 
 bool AActor::isFast()
@@ -8086,7 +8098,7 @@ void P_PlaySpawnSound(AActor *missile, AActor *spawner)
 	}
 }
 
-static fixed_t GetDefaultSpeed(const PClass *type)
+fixed_t GetDefaultSpeed(const PClass *type)
 {
 	if (type == NULL) return 0;
 	else if (G_SkillProperty(SKILLP_FastMonsters))
@@ -8729,8 +8741,8 @@ int AActor::TakeSpecialDamage (AActor *inflictor, AActor *source, int damage, FN
 		return damage;
 	}
 	
-	if (inflictor && inflictor->DeathType != NAME_None)
-		damagetype = inflictor->DeathType;
+	if (inflictor && inflictor->Cls().DeathType != NAME_None)
+		damagetype = inflictor->Cls().DeathType;
 
 	if (damagetype == NAME_Ice)
 	{
@@ -8905,7 +8917,7 @@ fixed_t AActor::GetGravity() const
 // (left precisely the same as MBF even though it doesn't make much sense.)
 bool AActor::IsSentient() const
 {
-	return health > 0 && SeeState != NULL;
+	return health > 0 && Cls().SeeState != NULL;
 }
 
 
@@ -9054,8 +9066,8 @@ void PrintMiscActorInfo(AActor *query)
 		for (flagi = 0; flagi <= 31; flagi++)
 			if (query->flags7 & 1<<flagi) Printf(" %s", FLAG_NAME(1<<flagi, flags7));
 		Printf("\nBounce flags: %x\nBounce factors: f:%f, w:%f", 
-			query->BounceFlags, FIXED2FLOAT(query->bouncefactor), 
-			FIXED2FLOAT(query->wallbouncefactor));
+			query->BounceFlags, FIXED2FLOAT(query->Cls().bouncefactor), 
+			FIXED2FLOAT(query->Cls().wallbouncefactor));
 		/*for (flagi = 0; flagi < 31; flagi++)
 			if (query->BounceFlags & 1<<flagi) Printf(" %s", flagnamesb[flagi]);*/
 		Printf("\nRender style = %i:%s, alpha %f\nRender flags: %x", 

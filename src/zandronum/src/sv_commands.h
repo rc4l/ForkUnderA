@@ -75,6 +75,8 @@ namespace zx { namespace quake { struct QuakeWire; } }
 namespace zx { namespace burrow { struct WireRun; } }
 // [MGOOOOOO] See features/sticky/computation/sticky_compute.h.
 namespace zx { namespace sticky { struct WireStick; } }
+// [Doruk-Aksoy] See features/attach-light/computation/attachlight_compute.h.
+namespace zx { namespace attachlight { struct UserLight; } }
 
 //*****************************************************************************
 //	DEFINES
@@ -392,6 +394,8 @@ void	SERVERCOMMANDS_FuaSoundPitch( AActor *pActor, int channel, int pitch, ULONG
 void	SERVERCOMMANDS_FuaSoundActorAt( AActor *pActor, int channel, const char *pszSound, float fVolume, float fAttenuation, int pitch, float startTime, bool bIfNotPlaying = false, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] A_StartSound's startTime
 void	SERVERCOMMANDS_FuaThingBurrow( AActor *pActor, const zx::burrow::WireRun &run, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [MGOOOOOO] features/burrow
 void	SERVERCOMMANDS_FuaThingStick( AActor *pActor, const zx::sticky::WireStick &stick, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [MGOOOOOO] features/sticky
+void	SERVERCOMMANDS_FuaThingUserLight( AActor *pActor, const zx::attachlight::UserLight &light, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] A_AttachLightDef and A_AttachLight
+void	SERVERCOMMANDS_FuaRemoveThingUserLight( AActor *pActor, const char *id, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] A_RemoveLight
 // [Kaori-Chani] features/net-snapshot: a sector's skyboxes by net id, for a level-3 client.
 void	SERVERCOMMANDS_FuaSectorSkybox( sector_t *pSector, unsigned short ceiling,
 	unsigned short floor, bool noCeiling, bool noFloor, ULONG ulPlayerExtra = MAXPLAYERS,

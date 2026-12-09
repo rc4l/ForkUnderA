@@ -246,7 +246,7 @@ void FUA_MarkCachedSounds ()
 		// live-actor pass in S_PrecacheLevel.
 		const PClass *cls = classes[i];
 		if (cls->Defaults != NULL)
-			((const AActor *)cls->Defaults)->MarkPropertySounds ();
+			((const AActor *)cls->Defaults)->MarkPropertySounds (cls);
 
 		if (mode < 2)
 			continue;

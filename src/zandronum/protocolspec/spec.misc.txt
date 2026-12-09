@@ -523,6 +523,26 @@ Command FuaThingStick
 	Long tics
 EndCommand
 
+# [Doruk-Aksoy] features/attach-light: a light A_AttachLightDef (def, a GLDEFS name) or A_AttachLight (def empty, its type, colour, sizes and flags) attached by id; its id is appended last.
+Command FuaThingUserLight
+	ExtendedCommand
+	Actor actor
+	String id
+	String def
+	Byte type
+	Long color
+	Long radius1
+	Long radius2
+	Short flags
+EndCommand
+
+# [Doruk-Aksoy] features/attach-light: A_RemoveLight, the light attached by id taken off; its id is appended last.
+Command FuaRemoveThingUserLight
+	ExtendedCommand
+	Actor actor
+	String id
+EndCommand
+
 # [Kaori-Chani] features/net-snapshot: a sector's ceiling and floor skyboxes by net id, 0 leaving a
 # plane alone, and its two no-skybox bits, for a level-3 client, whose mirrors run no SkyPicker.
 Command FuaSectorSkybox

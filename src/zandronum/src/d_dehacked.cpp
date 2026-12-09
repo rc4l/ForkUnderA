@@ -1331,6 +1331,9 @@ static int PatchThing (int thingy)
 	int oldflags;
 	const PClass *type;
 	SWORD *ednum, dummyed;
+	// [Doruk-Aksoy] The class values its actors read (features/actor-layout), beside its defaults as info is.
+	ZxClassFields dummyFields;
+	ZxClassFields *fields = &dummyFields;
 
 	type = NULL;
 	info = (AActor *)&dummy;
@@ -1350,6 +1353,7 @@ static int PatchThing (int thingy)
 			DPrintf ("Thing %d (DSDHacked)\n", thingy);
 			type = FindOrCreateDsdActor (thingy);
 			info = GetDefaultByType (type);
+			fields = &type->ActorInfo->Fields;
 			ednum = &type->ActorInfo->DoomEdNum;
 		}
 		else
@@ -1371,6 +1375,7 @@ static int PatchThing (int thingy)
 		else
 		{
 			info = GetDefaultByType (type);
+			fields = &type->ActorInfo->Fields;
 			ednum = &type->ActorInfo->DoomEdNum;
 		}
 	}
@@ -1426,15 +1431,15 @@ static int PatchThing (int thingy)
 		// groupless). [Doruk-Aksoy] Stored as written, as UZDoom stores them; semantics in features/mbf21/computation.
 		else if (linelen == 16 && stricmp (Line1, "Infighting group") == 0)
 		{
-			info->InfightingGroup = DehGroup((int)val, false, "Infighting");
+			fields->InfightingGroup = DehGroup((int)val, false, "Infighting");
 		}
 		else if (linelen == 16 && stricmp (Line1, "Projectile group") == 0)
 		{
-			info->ProjectileGroup = DehGroup((int)val, true, "Projectile");
+			fields->ProjectileGroup = DehGroup((int)val, true, "Projectile");
 		}
 		else if (linelen == 12 && stricmp (Line1, "Splash group") == 0)
 		{
-			info->SplashGroup = DehGroup((int)val, false, "Splash");
+			fields->SplashGroup = DehGroup((int)val, false, "Splash");
 		}
 		// [Doruk-Aksoy] uzdoom@8354c4a5c: Crispy Doom's missile and melee fields, 16.16 like the vanilla ones.
 		else if (stricmp (Line1, "Melee threshold") == 0)
@@ -1686,7 +1691,7 @@ static int PatchThing (int thingy)
 				else if (!strnicmp (Line1, "Action", 6))
 					info->ActiveSound = snd;
 				else if (!strnicmp (Line1, "Rip", 3))	// [rc4l] MBF21
-					info->RipSound = snd;
+					fields->RipSound = snd;
 			}
 		}
 		else if (linelen == 4)
@@ -1796,8 +1801,8 @@ static int PatchThing (int thingy)
 						}
 
 						// [Doruk-Aksoy] uzdoom@9082ef7d: MBF's factors and jumping are read from the flags as it bounces (features/mbf21/dehflags.h); these are defaults.
-						info->bouncefactor = fixed_t::FromRaw (zx::mbf21::kDehBounceFactor);
-						info->wallbouncefactor = fixed_t::FromRaw (zx::mbf21::kDehWallBounceFactor);
+						fields->bouncefactor = fixed_t::FromRaw (zx::mbf21::kDehBounceFactor);
+						fields->wallbouncefactor = fixed_t::FromRaw (zx::mbf21::kDehWallBounceFactor);
 
 						// Non sentient actors can be damaged but they shouldn't bleed.
 						if (!info->IsSentient())
@@ -3961,6 +3966,7 @@ void FinishDehPatch ()
 			(typeNameBuilder, sizeof(ADehackedPickup));
 		AActor *defaults2 = GetDefaultByType (subclass);
 		defaults2->CopyClassDefaults (defaults1);
+		subclass->ActorInfo->Fields = type->ActorInfo->Fields;	// [Doruk-Aksoy] And the class values its actors read (features/actor-layout).
 
 		// Make a copy of the replaced class's state labels 
 		FStateDefinitions statedef;

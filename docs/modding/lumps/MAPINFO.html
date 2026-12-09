@@ -61,6 +61,7 @@ player only.</p>
 <tbody>
 <tr><td><code>author</code></td><td><code>= "Name"</code></td><td>Shown under the level name on the &quot;Finished&quot; screen, in the small font.</td></tr>
 <tr><td><code>label</code></td><td><code>= "E1"</code></td><td>The prefix shown before the level name on the automap. <code>"*"</code> shows none. Without it, the player's <code>am_showmaplabel</code> decides.</td></tr>
+<tr><td><code>exitanim</code>, <code>enteranim</code></td><td><code>= "LUMP"</code></td><td>An ID24 interlevel lump drawn on the tally of this level, or on the screen entering it, in place of <code>exitpic</code> and <code>enterpic</code>. UMAPINFO takes them too. See <a href="../boom-mapsets.html#id24">ID24</a>.</td></tr>
 <tr><td><code>mapintermusic</code></td><td><code>= "MAP05", "music"</code></td><td>The intermission music when this level leads to the named map. May be given once per map. It beats <code>intermusic</code>.</td></tr>
 <tr><td><code>exittext</code> (<strong>new</strong>)</td><td><code>= key, "text" [, "line" ...]</code>, <code>= key, lookup, "NAME"</code></td><td>A text screen shown on leaving this level. <code>key</code> is <code>"normal"</code>, <code>"secret"</code> or the name of the map the exit leads to. It beats the cluster's text.</td></tr>
 <tr><td><code>textflat</code> (<strong>new</strong>)</td><td><code>= key, "FLAT"</code></td><td>The flat tiled behind that text.</td></tr>
@@ -176,7 +177,7 @@ already behaves the way each would ask for.</p>
 <h2 id="accepted-and-ignored">Accepted and ignored</h2>
 <p>UZDoom keywords this engine reads past, so a mod using them still loads. Each prints one line in the console.</p>
 <ul>
-<li><strong>Map:</strong> <code>intro</code>, <code>outro</code>, <code>enteranim</code>, <code>exitanim</code>, <code>resetitems</code>,
+<li><strong>Map:</strong> <code>intro</code>, <code>outro</code>, <code>resetitems</code>,
 <code>eventhandlers</code>, <code>edata</code>, <code>fs_nocheckposition</code>, <code>lightadditivesurfaces</code>, <code>lightblendmode</code>,
 <code>forceworldpanning</code>, <code>forcefakecontrast</code>, <code>nolightfade</code>, <code>noambientocclusion</code>,
 <code>enableshadowmap</code>, <code>disableshadowmap</code>, <code>enableskyboxao</code>, <code>disableskyboxao</code>, <code>useskymist</code>,

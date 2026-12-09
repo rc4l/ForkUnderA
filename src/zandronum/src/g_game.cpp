@@ -148,6 +148,7 @@
 #include "features/telemetry/telemetry.h"
 #include "features/blockmap-filter/cellarrays.h"   // [Doruk-Aksoy] zx::cells::Refresh
 #include "computation/saveversion_compute.h"   // [rc4l] ComputeSaveVersionVerdict
+#include "computation/savemapwad_compute.h"   // [Doruk-Aksoy] ComputeSaveMapWadMatches
 #include "computation/mapangle_compute.h"   // [rc4l] ComputeMapThingAngle
 #include "features/command-safety/computation/commandsafety_compute.h" // [rc4l] ComputeOwnExtension
 #include "features/latency/latency.h"   // [rc4l] latency/ counters
@@ -4797,6 +4798,30 @@ bool G_CheckSaveGameWads (PNGHandle *png, bool printwarn)
 	return true;
 }
 
+// [Doruk-Aksoy] Whether the wad that supplies the save's map now is the one it was saved from, since another wad's map of that name crashed reading the save's world.
+static bool CheckSaveMapWad (PNGHandle *png, const char *map)
+{
+	MapData *now = P_OpenMapData (map, true);
+	if (now == NULL)
+	{
+		Printf ("This savegame's map %s is in none of the loaded files\n", map);
+		return false;
+	}
+	const int file = Wads.GetLumpFile (now->lumpnum);
+	delete now;
+	// [Doruk-Aksoy] A save names no map wad for the IWAD's, the engine's own or a file: map (PutSaveWads), so neither does this.
+	const char *nowWad = (file > FWadCollection::IWAD_FILENUM) ? Wads.GetWadName (file) : NULL;
+	char *savedWad = M_GetPNGText (png, "Map WAD");
+	const bool same = ComputeSaveMapWadMatches (savedWad, nowWad);
+	if (!same)
+	{
+		const char *iwad = Wads.GetWadName (FWadCollection::IWAD_FILENUM);
+		Printf ("This savegame's %s is from %s, but %s holds %s now\n", map, savedWad ? savedWad : iwad, nowWad ? nowWad : iwad, map);
+	}
+	delete[] savedWad;
+	return same;
+}
+
 
 void G_DoLoadGame ()
 {
@@ -4885,6 +4910,14 @@ void G_DoLoadGame ()
 	if (map == NULL)
 	{
 		Printf ("Savegame is missing the current map\n");
+		fclose (stdfile);
+		return;
+	}
+
+	if (!CheckSaveMapWad (png, map))
+	{
+		delete[] map;
+		delete png;
 		fclose (stdfile);
 		return;
 	}

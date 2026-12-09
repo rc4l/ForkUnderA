@@ -12,6 +12,9 @@
 #include "c_cvars.h"
 #include "cmdlib.h"
 #include "d_player.h"
+#include "g_level.h"
+#include "g_shared/a_keys.h"
+#include "p_enemy.h"
 #include "p_3dfloors.h"
 #include "p_acs.h"
 #include "p_local.h"
@@ -19,6 +22,8 @@
 #include "r_defs.h"
 #include "thingdef/thingdef.h"
 #include "features/acs-parity/acsparity.h"
+#include "features/decorate-uzdoom/checks.h"
+#include "features/decorate-uzdoom/computation/checks_compute.h"
 #include "features/decorate-uzdoom/computation/decorateexpr_compute.h"
 #include "features/decorate-uzdoom/computation/decoratemath_compute.h"
 
@@ -26,7 +31,7 @@ namespace zx { namespace decorateuzdoom {
 
 namespace {
 
-const unsigned kMaxQueryArgs = 5;
+const unsigned kMaxQueryArgs = 9;	// [Doruk-Aksoy] CheckLOF takes nine.
 
 ExpVal IntVal(int v)
 {
@@ -258,6 +263,152 @@ template<fixed_t pspdef_t::*Field> ExpVal OverlayField(AActor *self, const Query
 	return FloatVal(psp != NULL ? FIXED2DBL(psp->*Field) : 0);
 }
 
+ExpVal BoolVal(bool v)
+{
+	return IntVal(v ? 1 : 0);
+}
+
+ExpVal NameVal(FName v)
+{
+	ExpVal r;
+	r.Type = VAL_Name;
+	r.Int = v;
+	return r;
+}
+
+ExpVal StringVal(const char *v)
+{
+	ExpVal r;
+	r.Type = VAL_String;
+	r.String = v != NULL ? v : "";
+	return r;
+}
+
+// [Doruk-Aksoy] checks.zs and inventory_util.zs: the true/false forms of the A_ jumps, each the test its jump makes.
+ExpVal CheckInventoryQuery(AActor *self, const QueryArgs &a)
+{
+	return BoolVal(CheckInventory(COPY_AAPTR(self, a.Int(2)), ClassOf(a.v[0]), a.Int(1)));
+}
+
+ExpVal CheckArmorTypeQuery(AActor *self, const QueryArgs &a)
+{
+	return BoolVal(CheckArmorType(self, a.v[0].GetName(), a.Int(1)));
+}
+
+ExpVal CheckIfSeenQuery(AActor *self, const QueryArgs &)
+{
+	return BoolVal(CheckIfSeen(self));
+}
+
+ExpVal CheckSightOrRangeQuery(AActor *self, const QueryArgs &a)
+{
+	return BoolVal(CheckSightOrRange(self, a.Float(0), a.Int(1) != 0));
+}
+
+ExpVal CheckRangeQuery(AActor *self, const QueryArgs &a)
+{
+	return BoolVal(CheckRange(self, a.Float(0), a.Int(1) != 0));
+}
+
+ExpVal CheckLOFQuery(AActor *self, const QueryArgs &a)
+{
+	return BoolVal(CheckLOF(self, a.Int(0), FLOAT2FIXED(a.Float(1)), FLOAT2FIXED(a.Float(2)), FLOAT2ANGLE(a.Float(3)), FLOAT2ANGLE(a.Float(4)),
+		FLOAT2FIXED(a.Float(5)), FLOAT2FIXED(a.Float(6)), a.Int(7), FLOAT2FIXED(a.Float(8))));
+}
+
+template<bool (*Check)(AActor *, angle_t, int, fixed_t, fixed_t)> ExpVal LOSQuery(AActor *self, const QueryArgs &a)
+{
+	return BoolVal(Check(self, FLOAT2ANGLE(a.Float(0)), a.Int(1), FLOAT2FIXED(a.Float(2)), FLOAT2FIXED(a.Float(3))));
+}
+
+ExpVal CheckProximityQuery(AActor *self, const QueryArgs &a)
+{
+	return BoolVal(zx::acsparity::Proximity(self, ClassOf(a.v[0]), a.Float(1), a.Int(2), a.Int(3), a.Int(4), false));
+}
+
+ExpVal CheckBlockQuery(AActor *self, const QueryArgs &a)
+{
+	return BoolVal(CheckBlock(self, a.Int(0), a.Int(1), a.Float(2), a.Float(3), a.Float(4), a.Float(5)));
+}
+
+// [Doruk-Aksoy] actor.zs: the monster checks and the key check, UZDoom's natives over the engine's own.
+ExpVal CheckMeleeRangeQuery(AActor *self, const QueryArgs &a)
+{
+	return BoolVal(self->CheckMeleeRange(a.Float(0) < 0 ? fixed_t(-1) : FLOAT2FIXED(a.Float(0))));
+}
+
+ExpVal CheckMissileRangeQuery(AActor *self, const QueryArgs &)
+{
+	return BoolVal(P_CheckMissileRange(self));
+}
+
+ExpVal CheckKeysQuery(AActor *self, const QueryArgs &a)
+{
+	return BoolVal(P_CheckKeys(self, a.Int(0), a.Int(1) != 0, a.Int(2) != 0));
+}
+
+ExpVal CheckLocalViewQuery(AActor *self, const QueryArgs &a)
+{
+	const int num = a.Int(0) >= 0 && a.Int(0) < MAXPLAYERS ? a.Int(0) : consoleplayer;
+	AActor *cam = players[num].camera;
+	return BoolVal(ComputeIsLocalView(cam == self, players[num].mo == self, cam != NULL, cam != NULL && cam->player != NULL,
+		cam != NULL && (cam->flags3 & MF3_ISMONSTER)));
+}
+
+// [Doruk-Aksoy] actor.zs: what an actor reads of itself.
+ExpVal GetAgeQuery(AActor *self, const QueryArgs &)
+{
+	return IntVal(ComputeAge(level.totaltime, self->SpawnTime));
+}
+
+ExpVal GetLevelSpawnTimeQuery(AActor *self, const QueryArgs &)
+{
+	return IntVal(ComputeLevelSpawnTime(self->SpawnTime, level.totaltime, level.time));
+}
+
+ExpVal GetTagQuery(AActor *self, const QueryArgs &a)
+{
+	const FString def = a.v[0].GetString();
+	return StringVal(self->GetTag(def.Len() == 0 ? NULL : def.GetChars()));
+}
+
+ExpVal GetSpeciesQuery(AActor *self, const QueryArgs &)
+{
+	return NameVal(self->GetSpecies());
+}
+
+ExpVal PlayerNumberQuery(AActor *self, const QueryArgs &)
+{
+	return IntVal(self->player != NULL ? int(self->player - players) : 0);
+}
+
+ExpVal CountsAsKillQuery(AActor *self, const QueryArgs &)
+{
+	return BoolVal(self->CountsAsKill());
+}
+
+ExpVal IsFrozenQuery(AActor *self, const QueryArgs &)
+{
+	const player_t *p = self->player;
+	return BoolVal(ComputeIsFrozen((self->flags5 & MF5_NOTIMEFREEZE) != 0, (level.flags2 & LEVEL2_FROZEN) != 0, p != NULL,
+		p != NULL && p->timefreezer != 0, p != NULL && p->bSpectating));
+}
+
+ExpVal GetGravityQuery(AActor *self, const QueryArgs &)
+{
+	return FloatVal(FIXED2DBL(self->GetGravity()));
+}
+
+ExpVal GetDefaultSpeedQuery(AActor *, const QueryArgs &a)
+{
+	return FloatVal(FIXED2DBL(::GetDefaultSpeed(ClassOf(a.v[0]))));
+}
+
+ExpVal AccuracyFactorQuery(AActor *self, const QueryArgs &)
+{
+	return FloatVal(ComputeAccuracyFactor(self->Ext().accuracy));
+}
+
 // [Doruk-Aksoy] uzdoom@62afe5f0a9: actor.zs, compatibility.zs and inventory_util.zs, with each one's defaults.
 const QuerySpec kQueries[] = {
 	{ "CountInv", 1, 2, true, VAL_Int, { 0, AAPTR_DEFAULT }, CountInv },
@@ -277,6 +428,30 @@ const QuerySpec kQueries[] = {
 	{ "OverlayX", 0, 1, false, VAL_Float, { 0 }, OverlayField<&pspdef_t::sx> },
 	{ "OverlayY", 0, 1, false, VAL_Float, { 0 }, OverlayField<&pspdef_t::sy> },
 	{ "OverlayAlpha", 0, 1, false, VAL_Float, { 0 }, OverlayField<&pspdef_t::alpha> },
+	{ "CheckInventory", 2, 3, true, VAL_Int, { 0, 0, AAPTR_DEFAULT }, CheckInventoryQuery },
+	{ "CheckArmorType", 1, 2, true, VAL_Int, { 0, 1 }, CheckArmorTypeQuery },
+	{ "CheckIfSeen", 0, 0, false, VAL_Int, { 0 }, CheckIfSeenQuery },
+	{ "CheckSightOrRange", 1, 2, false, VAL_Int, { 0, 0 }, CheckSightOrRangeQuery },
+	{ "CheckRange", 1, 2, false, VAL_Int, { 0, 0 }, CheckRangeQuery },
+	{ "CheckLOF", 0, 9, false, VAL_Int, { 0, 0, 0, 0, 0, 0, 0, AAPTR_DEFAULT, 0 }, CheckLOFQuery },
+	{ "CheckIfTargetInLOS", 0, 4, false, VAL_Int, { 0, 0, 0, 0 }, LOSQuery<CheckIfTargetInLOS> },
+	{ "CheckIfInTargetLOS", 0, 4, false, VAL_Int, { 0, 0, 0, 0 }, LOSQuery<CheckIfInTargetLOS> },
+	{ "CheckProximity", 2, 5, true, VAL_Int, { 0, 0, 1, 0, AAPTR_DEFAULT }, CheckProximityQuery },
+	{ "CheckBlock", 0, 6, false, VAL_Int, { 0, AAPTR_DEFAULT, 0, 0, 0, 0 }, CheckBlockQuery },
+	{ "CheckMeleeRange", 0, 1, false, VAL_Int, { -1 }, CheckMeleeRangeQuery },
+	{ "CheckMissileRange", 0, 0, false, VAL_Int, { 0 }, CheckMissileRangeQuery },
+	{ "CheckKeys", 2, 3, false, VAL_Int, { 0, 0, 0 }, CheckKeysQuery },
+	{ "CheckLocalView", 0, 1, false, VAL_Int, { -1 }, CheckLocalViewQuery },
+	{ "GetAge", 0, 0, false, VAL_Int, { 0 }, GetAgeQuery },
+	{ "GetLevelSpawnTime", 0, 0, false, VAL_Int, { 0 }, GetLevelSpawnTimeQuery },
+	{ "GetTag", 0, 1, true, VAL_String, { 0 }, GetTagQuery },
+	{ "GetSpecies", 0, 0, false, VAL_Name, { 0 }, GetSpeciesQuery },
+	{ "PlayerNumber", 0, 0, false, VAL_Int, { 0 }, PlayerNumberQuery },
+	{ "CountsAsKill", 0, 0, false, VAL_Int, { 0 }, CountsAsKillQuery },
+	{ "isFrozen", 0, 0, false, VAL_Int, { 0 }, IsFrozenQuery },
+	{ "GetGravity", 0, 0, false, VAL_Float, { 0 }, GetGravityQuery },
+	{ "GetDefaultSpeed", 1, 1, true, VAL_Float, { 0 }, GetDefaultSpeedQuery },
+	{ "AccuracyFactor", 0, 0, false, VAL_Float, { 0 }, AccuracyFactorQuery },
 };
 
 const QuerySpec *FindQuery(FName name)
