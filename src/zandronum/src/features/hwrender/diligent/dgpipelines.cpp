@@ -41,7 +41,7 @@
 #include "cmdlib.h"   // [Doruk-Aksoy] FileExists
 
 // [rc4l] Off makes every commit in a draw loop check every resource again, the old cost, for an A/B in one session.
-CVAR(Bool, fua_dg_loopcommits, true, CVAR_FUA_DEV_MODE)
+CVAR(Bool, fua_dg_loopcommits, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 // [Doruk-Aksoy] Translucent and additive sprites drawn by one premultiplied pipeline, each by its own blend, so the sorted pass switches less; a colour differs by at most one level from off, which the Video Mode menu offers.
 CVAR(Bool, fua_dg_premulblend, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 EXTERN_CVAR(Float, r_texture_filter_anisotropic)
@@ -1072,7 +1072,7 @@ void BindLevelBuffers(Diligent::IShaderResourceBinding *srb, Diligent::SET_SHADE
 }
 
 // [Doruk-Aksoy] On, each binding committed has its level buffers compared with the current ones, the stale counted in gpu/stale_level_bindings, for the scenarios that require none.
-CVAR(Bool, fua_dg_check_level_bindings, false, CVAR_FUA_DEV_MODE)
+CVAR(Bool, fua_dg_check_level_bindings, false, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 static double s_staleLevelBindings = 0.0, s_levelBuffersReplaced = 0.0;
 static double StaleLevelBindings() { return s_staleLevelBindings; }
 static double LevelBuffersReplacedCount() { return s_levelBuffersReplaced; }
@@ -1531,7 +1531,7 @@ static bool TakeUserPrograms(const std::vector<bool> &ready, int most)
 
 EXTERN_CVAR(Bool, fua_dg_precompile_async)
 // [Doruk-Aksoy] Off links a launch's GLDEFS programs in the engine itself on OpenGL, for timing the helpers against.
-CVAR(Bool, fua_dg_gl_helpers, true, CVAR_FUA_DEV_MODE)
+CVAR(Bool, fua_dg_gl_helpers, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 // [Doruk-Aksoy] Programs a helper links before it exits, a few seconds' work, so each exit hands its links to the driver's cache early.
 static const int kGLProgramsPerHelper = 8;

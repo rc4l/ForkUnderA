@@ -794,7 +794,7 @@ bool P_Move (AActor *actor)
 // [Doruk-Aksoy] How many times P_SmartMove turned a walker for each SmartTurn since the last reset, for fua_dev_smartmove.
 static int g_SmartMoveTurns[3];
 
-DEV_MODE_CCMD (fua_dev_smartmove)
+DIAG_ONLY_CCMD (fua_dev_smartmove)
 {
 	if (argv.argc () > 1 && stricmp (argv[1], "reset") == 0)
 		memset (g_SmartMoveTurns, 0, sizeof(g_SmartMoveTurns));

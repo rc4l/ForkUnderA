@@ -12,7 +12,7 @@
 
 EXTERN_CVAR(Bool, r_drawvoxels)
 // [Doruk-Aksoy] uzdoom@b6c15b997a: draws every actor whatever it requires of the renderer, a debug switch.
-CVAR(Bool, r_debug_disable_vis_filter, false, CVAR_FUA_DEV_MODE)
+CVAR(Bool, r_debug_disable_vis_filter, false, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 namespace zx { namespace decorateuzdoom {
 

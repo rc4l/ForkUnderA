@@ -807,7 +807,7 @@ void CleanLevel()
 //
 //==========================================================================
 
-DEV_MODE_CCMD(listmapsections)
+DIAG_ONLY_CCMD(listmapsections)
 {
 	for(int i=0;i<100;i++)
 	{
@@ -828,7 +828,7 @@ DEV_MODE_CCMD(listmapsections)
 //
 //==========================================================================
 
-DEV_MODE_CCMD(dumpgeometry)
+DIAG_ONLY_CCMD(dumpgeometry)
 {
 	for(int i=0;i<numsectors;i++)
 	{

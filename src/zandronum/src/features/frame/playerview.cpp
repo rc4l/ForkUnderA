@@ -39,13 +39,13 @@
 
 EXTERN_CVAR(Bool, cl_capfps)
 // [rc4l] A frame clock pinned at this many milliseconds (0 runs it), so captures from two launches show shader animation, warps and fuzz, at the same moment.
-CVAR(Int, fua_debug_frameclock, 0, CVAR_FUA_DEV_MODE)
+CVAR(Int, fua_debug_frameclock, 0, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 // [Doruk-Aksoy] The tic fraction every frame takes, in thousandths, when 0 or more.
-CVAR(Int, fua_debug_ticfrac, -1, CVAR_FUA_DEV_MODE)
+CVAR(Int, fua_debug_ticfrac, -1, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 // [Doruk-Aksoy] The view turned by this many degrees and moved by these map units after it is interpolated, so a held tic can be drawn from another camera.
-CVAR(Int, fua_debug_viewyaw, 0, CVAR_FUA_DEV_MODE)
-CVAR(Int, fua_debug_viewdx, 0, CVAR_FUA_DEV_MODE)
-CVAR(Int, fua_debug_viewdy, 0, CVAR_FUA_DEV_MODE)
+CVAR(Int, fua_debug_viewyaw, 0, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
+CVAR(Int, fua_debug_viewdx, 0, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
+CVAR(Int, fua_debug_viewdy, 0, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 namespace zx { namespace frame {
 

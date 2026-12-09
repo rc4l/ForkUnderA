@@ -165,7 +165,7 @@ void AppendLightStats(FString &report)
 //
 //==========================================================================
 
-DEV_MODE_CCMD( fua_dg_lights )
+DIAG_ONLY_CCMD( fua_dg_lights )
 {
 	const float floorz = ( players[consoleplayer].mo != NULL )
 		? FIXED2FLOAT( players[consoleplayer].mo->floorz ) : 0.f;

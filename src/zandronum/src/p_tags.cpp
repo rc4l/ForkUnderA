@@ -304,7 +304,7 @@ void FTagManager::DumpTags()
 }
 
 // [rc4l] A debug command, so a dev-mode tool (AGENTS.md) where zandronum@566770b828b4 has a plain CCMD.
-DEV_MODE_CCMD(dumptags)
+DIAG_ONLY_CCMD(dumptags)
 {
 	tagManager.DumpTags();
 }
