@@ -176,3 +176,37 @@ TEST(JsonRead, TheMemberGettersFallBackOnAMissingOrMistypedMember)
 	EXPECT_EQ(nullptr, ComputeJsonArray(v, "z"));
 	EXPECT_EQ(nullptr, ComputeJsonArray(v, "missing"));
 }
+
+TEST(JsonRead, TheBoolNumberAndAbsentGettersTellAMissingMemberFromAGivenOne)
+{
+	JsonValue v;
+	std::string error;
+	ASSERT_TRUE(ComputeJsonParse("{\"t\":true,\"f\":false,\"n\":3,\"s\":\"x\",\"z\":null}", v, error));
+	EXPECT_TRUE(ComputeJsonBool(v, "t", false));
+	EXPECT_FALSE(ComputeJsonBool(v, "f", true));
+	EXPECT_TRUE(ComputeJsonBool(v, "n", true));
+	EXPECT_FALSE(ComputeJsonBool(v, "missing", false));
+	double out = -1;
+	EXPECT_TRUE(ComputeJsonHasNumber(v, "n", out));
+	EXPECT_DOUBLE_EQ(3, out);
+	EXPECT_FALSE(ComputeJsonHasNumber(v, "s", out));
+	EXPECT_FALSE(ComputeJsonHasNumber(v, "missing", out));
+	EXPECT_DOUBLE_EQ(3, out);
+	EXPECT_TRUE(ComputeJsonAbsent(v, "z"));
+	EXPECT_TRUE(ComputeJsonAbsent(v, "missing"));
+	EXPECT_FALSE(ComputeJsonAbsent(v, "f"));
+}
+
+TEST(JsonRead, ALumpsDataComesOnlyWithItsTypeAndAVersionOne)
+{
+	JsonValue v;
+	std::string error;
+	auto data = [&](const char *text) { EXPECT_TRUE(ComputeJsonParse(text, v, error)); return ComputeJsonLumpData(v, "finale"); };
+	EXPECT_NE(nullptr, data("{\"type\":\"finale\",\"version\":\"1.0.0\",\"data\":{}}"));
+	EXPECT_NE(nullptr, data("{\"type\":\"finale\",\"version\":\"1.2.0\",\"data\":{}}"));
+	EXPECT_EQ(nullptr, data("{\"type\":\"skydefs\",\"version\":\"1.0.0\",\"data\":{}}"));
+	EXPECT_EQ(nullptr, data("{\"type\":\"finale\",\"version\":\"2.0.0\",\"data\":{}}"));
+	EXPECT_EQ(nullptr, data("{\"type\":\"finale\",\"data\":{}}"));
+	EXPECT_EQ(nullptr, data("{\"type\":\"finale\",\"version\":\"1.0.0\",\"data\":[]}"));
+	EXPECT_EQ(nullptr, data("{\"type\":\"finale\",\"version\":\"1.0.0\"}"));
+}

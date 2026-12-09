@@ -268,6 +268,7 @@ void level_info_t::Reset()
 	MapBackground = "";
 	levelnum = 0;
 	id24_levelnum = 0;	// [Doruk-Aksoy]
+	NextMapFinale = NAME_None;	// [Doruk-Aksoy]
 	PName = "";
 	NextMap = "";
 	NextSecretMap = "";

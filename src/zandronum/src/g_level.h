@@ -342,6 +342,7 @@ struct level_info_t
 {
 	int			levelnum;
 	int			id24_levelnum;	// [Doruk-Aksoy] uzdoom@61123d8cd: MAPxx's or ExMy's number for ID24 interlevels, 0 once MAPINFO gives a levelnum
+	FName		NextMapFinale;	// [Doruk-Aksoy] an ID24 finale (UMAPINFO endfinale with donextmap) played on the normal exit before NextMap
 	
 	FString		MapName;
 	FString		NextMap;

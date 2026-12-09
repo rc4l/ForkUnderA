@@ -15,6 +15,9 @@
 #include "i_system.h"
 #include "intermission/intermission.h"
 #include "features/net-session/netrole.h"
+#include "features/id24-finale/finale.h"
+#include "c_console.h"
+#include "v_text.h"
 #include "w_wad.h"
 
 namespace zx { namespace umapinfo {
@@ -52,21 +55,36 @@ void ApplyEpisode(const MapEntry &entry, const EpisodeLine &line)
 }
 
 // [rc4l] The level an ending leads to: its end sequence, or on a server (which plays none) the first episode's map.
-void SetEnding(level_info_t *levelinfo, const MapEntry &map)
+void SetEnding(level_info_t *levelinfo, const MapEntry &map, FName finale)
 {
 	if (zx::net::IsServer())
 	{
 		if (AllEpisodes.Size() > 0) levelinfo->NextMap = AllEpisodes[0].mEpisodeMap;
 		return;
 	}
-	FName name;
-	switch (ComputeUMapEndKind(map.endPic))
+	FName name = finale;
+	if (name == NAME_None) switch (ComputeUMapEndKind(map.endPic))
 	{
 	case EndKind::Cast: name = "Inter_Cast"; break;
 	case EndKind::Bunny: name = "Inter_Bunny"; break;
 	default: name = MakeEndPic(map.endPic.c_str()); break;
 	}
 	levelinfo->NextMap.Format("enDSeQ%04x", int(name));
+}
+
+// [Doruk-Aksoy] Registers the map's ID24 finale, if it names one, as an intermission called name.
+FinaleLoad LoadFinale(const MapEntry &map, FName &name)
+{
+	if (map.endFinale.empty()) return FinaleLoad::None;
+	bool doNextMap = false;
+	FString error;
+	name = zx::id24finale::RegisterFinale(map.endFinale.c_str(), doNextMap, error);
+	if (name == NAME_None)
+	{
+		Printf(TEXTCOLOR_RED "UMAPINFO %s endfinale: %s\n", map.mapName.c_str(), error.GetChars());
+		return FinaleLoad::Failed;
+	}
+	return doNextMap ? FinaleLoad::NextMap : FinaleLoad::Ending;
 }
 
 void SetInterText(level_info_t *levelinfo, FName exit, const std::string &text, const MapEntry &map)
@@ -97,8 +115,25 @@ void Apply(level_info_t *levelinfo, const MapEntry &map)
 	if (!map.author.empty()) levelinfo->AuthorName = map.author.c_str();
 	if (!map.label.empty()) levelinfo->MapLabel = map.label.c_str();
 	if (!map.levelPic.empty()) levelinfo->PName = map.levelPic.c_str();
-	if (!map.nextMap.empty()) levelinfo->NextMap = map.nextMap.c_str();
-	else if (!map.endPic.empty()) SetEnding(levelinfo, map);
+	FName finale = NAME_None;
+	switch (ComputeUMapExit(!map.nextMap.empty(), !map.endPic.empty(), LoadFinale(map, finale)))
+	{
+	case UMapExit::NextMap:
+		levelinfo->NextMap = map.nextMap.c_str();
+		break;
+	case UMapExit::EndPic:
+		SetEnding(levelinfo, map, NAME_None);
+		break;
+	case UMapExit::FinaleEnding:
+		SetEnding(levelinfo, map, finale);
+		break;
+	case UMapExit::FinaleThenNextMap:
+		if (!map.finaleNextMap.empty()) levelinfo->NextMap = map.finaleNextMap.c_str();
+		levelinfo->NextMapFinale = finale;
+		break;
+	default:
+		break;
+	}
 	if (!map.nextSecret.empty()) levelinfo->NextSecretMap = map.nextSecret.c_str();
 	if (!map.music.empty())
 	{

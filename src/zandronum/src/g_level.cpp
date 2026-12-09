@@ -126,6 +126,7 @@
 #include "features/acs-queries/acsqueries.h"   // [Doruk-Aksoy] EnterLevel
 #include "features/acs-traces/acstraces.h"   // [Doruk-Aksoy] EnterLevel
 #include "features/handoff/effects.h"   // [Doruk-Aksoy] Deferred, for the music volume a tic sets
+#include "features/id24-finale/computation/finale_compute.h"   // [Doruk-Aksoy] ComputeNextMapFinalePlays
 #include "features/mapinfo-per-level-finale/computation/exittext_compute.h"   // [rc4l] ComputeExitTextKeys, ComputeFinaleSource
 
 void STAT_StartNewGame(const char *lev);
@@ -1846,6 +1847,10 @@ void G_WorldDone (void)
 	facts.sameCluster = nextcluster->cluster == level.cluster;
 	facts.nextClusterHasEnterText = nextcluster->EnterText.IsNotEmpty();
 	facts.thisClusterHasExitText = thiscluster->ExitText.IsNotEmpty();
+	// [Doruk-Aksoy] An ID24 finale with donextmap plays after this exit's text, before the next map (features/id24-finale).
+	const FName nextFinale = zx::id24finale::ComputeNextMapFinalePlays(level.info->NextMapFinale != NAME_None, ending,
+		facts.singlePlayer, ( level.flags3 & LEVEL3_EXITSECRETUSED ) != 0) ? level.info->NextMapFinale : FName(NAME_None);
+	const FName sequence = ending ? endsequence : nextFinale;
 
 	switch (zx::finale::ComputeFinaleSource (facts))
 	{
@@ -1858,7 +1863,7 @@ void G_WorldDone (void)
 			false,
 			ext->mDefined & FExitText::DEF_PIC,
 			ext->mDefined & FExitText::DEF_LOOKUP,
-			ending, endsequence);
+			ending, sequence);
 		break;
 
 	case zx::finale::FinaleSource::ClusterEnter:
@@ -1868,7 +1873,7 @@ void G_WorldDone (void)
 			nextcluster->flags & CLUSTER_ENTERTEXTINLUMP,
 			nextcluster->flags & CLUSTER_FINALEPIC,
 			nextcluster->flags & CLUSTER_LOOKUPENTERTEXT,
-			false);
+			false, nextFinale);
 		break;
 
 	case zx::finale::FinaleSource::ClusterExit:
@@ -1878,17 +1883,17 @@ void G_WorldDone (void)
 			thiscluster->flags & CLUSTER_EXITTEXTINLUMP,
 			thiscluster->flags & CLUSTER_FINALEPIC,
 			thiscluster->flags & CLUSTER_LOOKUPEXITTEXT,
-			ending, endsequence);
+			ending, sequence);
 		break;
 
 	default:
 		// [rc4l] An ending whose texts are turned off still plays its end sequence.
-		if (ending)
+		if (sequence != NAME_None)
 		{
 			F_StartFinale (thiscluster->MessageMusic, thiscluster->musicorder,
 				thiscluster->cdtrack, thiscluster->cdid,
 				thiscluster->FinaleFlat, "", false, false, false,
-				true, endsequence);
+				ending, sequence);
 		}
 		break;
 	}
