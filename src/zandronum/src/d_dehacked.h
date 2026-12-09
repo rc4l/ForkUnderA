@@ -80,6 +80,9 @@ int DEH_FrameNumber (const FState *state);
 FState *DEH_FrameByNumber (int number);
 // [Doruk-Aksoy] A DeHackEd sound number's sound (1 is the pistol, 0 none), a DSDHacked one past the table by its [SOUNDS] name, for lumps read after the patches (ID24 finales).
 FSoundID DEH_SoundForNumber (int number);
+// [Doruk-Aksoy] The weapon and ammo classes DeHackEd numbers name (0 the fist, 0 the clip), or NULL, for lumps read after the patches (ID24 SBARDEF).
+const class PClass *DEH_WeaponForNumber (int number);
+const class PClass *DEH_AmmoForNumber (int number);
 // [Doruk-Aksoy] Forgets DSDHacked's classes and frames before a restart frees the classes they point into, so the next patches make them again.
 void DEH_ClearDsdTables ();
 

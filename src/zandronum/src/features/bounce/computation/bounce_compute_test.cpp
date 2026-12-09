@@ -11,28 +11,88 @@ namespace
 {
 using namespace zx::bounce;
 
-// [Doruk-Aksoy] A 3-4-5 velocity is 5 exactly, where P_AproxDistance gives 5.5.
-TEST(ComputeBounceSpeedXY, IsTheExactLength)
+const int64_t kUnit = int64_t(1) << 16;
+const double kPi = 3.14159265358979323846;
+
+// [Doruk-Aksoy] A 3-4-5 velocity is 5 exactly, where P_AproxDistance gives 5.5, and the factor scales it.
+TEST(ComputeBounceSpeed, IsTheExactLengthTimesTheFactor)
 {
-	const int64_t unit = int64_t(1) << 16;
-	EXPECT_EQ(ComputeBounceSpeedXY(3 * unit, 4 * unit), 5 * unit);
-	EXPECT_EQ(ComputeBounceSpeedXY(-3 * unit, -4 * unit), 5 * unit);
-	EXPECT_EQ(ComputeBounceSpeedXY(8 * unit, 0), 8 * unit);
-	EXPECT_EQ(ComputeBounceSpeedXY(0, 0), 0);
+	EXPECT_DOUBLE_EQ(ComputeBounceSpeed(3 * kUnit, 4 * kUnit, kUnit), 5.0 * kUnit);
+	EXPECT_DOUBLE_EQ(ComputeBounceSpeed(-3 * kUnit, -4 * kUnit, kUnit), 5.0 * kUnit);
+	EXPECT_DOUBLE_EQ(ComputeBounceSpeed(8 * kUnit, 0, kUnit * 3 / 4), 6.0 * kUnit);
+	EXPECT_DOUBLE_EQ(ComputeBounceSpeed(0, 0, kUnit), 0.0);
 }
 
-// [Doruk-Aksoy] A diagonal speed stays what it was, so bouncing off a post every tic never speeds a bouncer up.
-TEST(ComputeBounceSpeedXY, KeepsADiagonalSpeedThroughRepeatedBounces)
+// [Doruk-Aksoy] uzdoom: a wall bounce under one unit of speed leaves at two.
+TEST(ComputeWallBounceSpeed, LiftsASpeedUnderOneUnitToTwo)
 {
-	const int64_t unit = int64_t(1) << 16;
-	int64_t speed = 8 * unit;
-	for (int i = 0; i < 100; ++i)
-	{
-		const double angle = 0.3 + i * 0.7;
-		speed = ComputeBounceSpeedXY(static_cast<int64_t>(speed * std::cos(angle)), static_cast<int64_t>(speed * std::sin(angle)));
-	}
-	EXPECT_LE(speed, 8 * unit);
-	EXPECT_GE(speed, 8 * unit - 256);
+	EXPECT_DOUBLE_EQ(ComputeWallBounceSpeed(kUnit / 2, 0, kUnit), 2.0 * kUnit);
+	EXPECT_DOUBLE_EQ(ComputeWallBounceSpeed(kUnit, 0, kUnit), 1.0 * kUnit);
+	EXPECT_DOUBLE_EQ(ComputeWallBounceSpeed(3 * kUnit, 4 * kUnit, kUnit), 5.0 * kUnit);
+}
+
+// [Doruk-Aksoy] Each component is the exact product, rounded to the nearest raw unit.
+TEST(ComputeAlongAngle, RoundsEachExactComponent)
+{
+	const RawVector east = ComputeAlongAngle(8.0 * kUnit, 0.0);
+	EXPECT_EQ(east.x, 8 * kUnit);
+	EXPECT_EQ(east.y, 0);
+	const RawVector diag = ComputeAlongAngle(8.0 * kUnit, kPi / 4);
+	EXPECT_EQ(diag.x, std::llround(8.0 * kUnit * std::cos(kPi / 4)));
+	EXPECT_EQ(diag.y, diag.x);
+	const RawVector west = ComputeAlongAngle(2.0 * kUnit, kPi);
+	EXPECT_EQ(west.x, -2 * kUnit);
+	EXPECT_EQ(west.y, 0);
+}
+
+// [Doruk-Aksoy] The wedged bouncer of bounce.mjs MAP06 bounces every tic; 10,000 bounces leave only rounding's unbiased walk of a few dozen raw units, where the fine tables lost about 164 a bounce.
+TEST(ComputeAlongAngle, KeepsASpeedThroughTenThousandBounces)
+{
+	RawVector vel = { std::llround(-4.12 * kUnit), std::llround(-6.86 * kUnit) };
+	const double start = ComputeBounceSpeed(vel.x, vel.y, kUnit);
+	for (int i = 0; i < 10000; ++i)
+		vel = ComputeAlongAngle(ComputeBounceSpeed(vel.x, vel.y, kUnit), 0.3 + i * 0.7);
+	EXPECT_NEAR(ComputeBounceSpeed(vel.x, vel.y, kUnit), start, 256.0);
+}
+
+// [Doruk-Aksoy] The angle from a post to a bouncer north-east of it is 45 degrees, and from one west of it half a circle.
+TEST(ComputeAngleTo, IsTheExactDirection)
+{
+	EXPECT_DOUBLE_EQ(ComputeAngleTo(0, 0, kUnit, kUnit), kPi / 4);
+	EXPECT_DOUBLE_EQ(ComputeAngleTo(512 * kUnit, 1056 * kUnit, 400 * kUnit, 1056 * kUnit), kPi);
+	EXPECT_DOUBLE_EQ(ComputeAngleTo(0, 0, 0, -kUnit), -kPi / 2);
+}
+
+// [Doruk-Aksoy] Off a wall running east, a move north-east leaves south-east; from the wall's back side the same mirror is turned a full circle, which is the same direction.
+TEST(ComputeWallBounceAngle, MirrorsTheMoveAboutTheLine)
+{
+	const double front = ComputeWallBounceAngle(kUnit, 0, false, kUnit, kUnit);
+	EXPECT_NEAR(std::cos(front), std::cos(-kPi / 4), 1e-12);
+	EXPECT_NEAR(std::sin(front), std::sin(-kPi / 4), 1e-12);
+	const double back = ComputeWallBounceAngle(kUnit, 0, true, kUnit, kUnit);
+	EXPECT_NEAR(std::cos(back), std::cos(-kPi / 4), 1e-12);
+	EXPECT_NEAR(std::sin(back), std::sin(-kPi / 4), 1e-12);
+	const double steep = ComputeWallBounceAngle(0, kUnit, false, kUnit, 0);
+	EXPECT_NEAR(std::cos(steep), -1.0, 1e-12);
+	EXPECT_NEAR(std::sin(steep), 0.0, 1e-12);
+}
+
+// [Doruk-Aksoy] Quarter turns land on the binary angles, and a negative or past-the-circle angle wraps.
+TEST(ComputeAngleToBam, WrapsOntoTheCircle)
+{
+	EXPECT_EQ(ComputeAngleToBam(0.0), 0u);
+	EXPECT_EQ(ComputeAngleToBam(kPi / 2), 0x40000000u);
+	EXPECT_EQ(ComputeAngleToBam(kPi), 0x80000000u);
+	EXPECT_EQ(ComputeAngleToBam(-kPi / 2), 0xC0000000u);
+	EXPECT_EQ(ComputeAngleToBam(2 * kPi + kPi / 2), 0x40000000u);
+}
+
+// [Doruk-Aksoy] P_BounceActor's random turn of -8 to 7 degrees.
+TEST(ComputeDegrees, IsInRadians)
+{
+	EXPECT_DOUBLE_EQ(ComputeDegrees(180), kPi);
+	EXPECT_DOUBLE_EQ(ComputeDegrees(-8), -8 * kPi / 180);
+	EXPECT_DOUBLE_EQ(ComputeDegrees(0), 0.0);
 }
 
 // [Doruk-Aksoy] BounceCount 2: the first bounce leaves one, the second is the last and leaves none.

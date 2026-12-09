@@ -34,7 +34,7 @@ a dev-mode tool. The `id24xfinale` scenario judges all of it, ours only.
 - `intermission/intermission_parse.cpp`: `ReplaceIntermission` exported, and `F_StartFinale` links and starts a sequence that does not
   end the game.
 - `intermission/intermission.h`: `ReplaceIntermission`, and `DIntermissionController::GetScreen` for `fua_finale`.
-- `d_dehacked.cpp`, `d_dehacked.h`: `DEH_SoundForNumber`, and `ReadSoundMapNames` shared with `LoadDehSupp`.
+- `d_dehacked.cpp`, `d_dehacked.h`: `DEH_SoundForNumber`, and `ReadDehSuppNames` shared with `LoadDehSupp`.
 - `features/json/computation/jsonread_compute`: `ComputeJsonBool`, `ComputeJsonHasNumber`, `ComputeJsonAbsent`, `ComputeJsonLumpData`,
   shared with `features/id24-skydefs`.
 - `CMakeLists.txt`: `finale.cpp` in the engine's list.
