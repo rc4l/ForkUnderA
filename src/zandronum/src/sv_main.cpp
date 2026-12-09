@@ -155,6 +155,7 @@
 #include "features/acs-player-fields/playerfields.h"   // [Doruk-Aksoy] SendChanged, for a joining client
 #include "features/burrow/burrow.h"   // [MGOOOOOO] SendToJoiner, for a missile mid-burrow
 #include "features/sticky/sticky.h"   // [MGOOOOOO] SendToJoiner, for every stuck actor
+#include "features/attach-light/attachlight.h"   // [Doruk-Aksoy] SendTo, the lights DECORATE attached by id
 
 //*****************************************************************************
 //	MISC CRAP THAT SHOULDN'T BE HERE BUT HAS TO BE BECAUSE OF SLOPPY CODING
@@ -2722,6 +2723,8 @@ static void server_SendSetLookTo( AActor *pActor, ULONG ulClient )
 		SERVERCOMMANDS_SetThingSpriteOrientation( pActor, SPRITEORIENT_SPRITEANGLES, ulClient, SVCF_ONLYTHISCLIENT );
 	if ( ext.ViewYaw != 0 || ext.ViewPitch != 0 || ext.ViewRoll != 0 )
 		SERVERCOMMANDS_SetThingViewAngles( pActor, ulClient, SVCF_ONLYTHISCLIENT );
+	// [Doruk-Aksoy] And the lights its DECORATE attached by id (features/attach-light).
+	zx::attachlight::SendTo( pActor, ulClient );
 }
 
 //*****************************************************************************

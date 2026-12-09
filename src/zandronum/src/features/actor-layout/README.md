@@ -63,7 +63,7 @@ Fields most actors never use live outside it, so every actor is smaller: 1,576 b
   DeHackEd's pickup copies from the class they copy. Fields some code rewrites on one actor stay on it: MeleeState and
   MissileState (`AScriptedMarine::SetWeapon`), meleethreshold, maxtargetrange and MinMissileChance (deprecated flags).
   DECORATE's natives among them carry an offset in a range of their own (`DEFINE_CLASS_MEMBER_VARIABLE`), read in the
-  class by an expression and `features/acs-fields`. Saves from 4574 leave them out; an older save's copies are read past.
+  class by an expression and `features/acs-fields`. Saves from 4575 leave them out; an older save's copies are read past.
   A defaults object's `Class` may be its parent's, so code holding a class reads `cls->ActorInfo->Fields`, never `Cls()`.
   The actor went from 1,096 bytes to 1,000 (18 cache lines allocated to 16), with the hot lines unchanged; timed tic by
   tic (`perf.ticprof`) over the Sunder MAP11 laps, four rounds each, thinkers took 3.1% less on Complex Doom's and 1.4%
@@ -96,5 +96,5 @@ Tests:
   `skip_super` class and Freedoom's DeHackEd pickups. A run of its own reads the class-held bounce factors, push factor,
   ProjectileKickback and PainType of each statue through DECORATE and `fua_GetField`, the child's own and the
   `skip_super` class's Actor values among them, before and after the savegame.
-- `fuactl fixture savecompat --before BASE`: a save the build before 4574 wrote, loaded by both, traces the same.
+- `fuactl fixture savecompat --before BASE`: a save the build before 4575 wrote, loaded by both, traces the same.
 - `computation/actorext_compute_test.cpp`, `computation/ownedblock_compute_test.cpp`.

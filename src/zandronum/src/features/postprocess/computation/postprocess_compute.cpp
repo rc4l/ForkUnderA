@@ -23,6 +23,14 @@ std::string Lower(const std::string &s)
 
 bool SameName(const std::string &a, const std::string &b) { return Lower(a) == Lower(b); }
 
+// [Doruk-Aksoy] The GLDEFS keywords that define a light by the name after them, as gldefs.cpp's CoreKeywords list them.
+bool IsLightKeyword(const std::string &word)
+{
+	for (const char *k : { "pointlight", "pulselight", "flickerlight", "flickerlight2", "sectorlight" })
+		if (SameName(word, k)) return true;
+	return false;
+}
+
 // [Doruk-Aksoy] A GLDEFS token: a word, a brace, or a quoted string's text, and where it ends.
 struct Token
 {
@@ -387,8 +395,22 @@ std::vector<DeclarationPart> ComputePostProcessDeclarations(const std::string &l
 	{
 		if (!t[k].quoted && t[k].text == "{") { depth++; continue; }
 		if (!t[k].quoted && t[k].text == "}") { depth = std::max(0, depth - 1); continue; }
-		if (depth > 0 || t[k].quoted || k + 1 >= t.size()) continue;
+		if (depth > 0 || t[k].quoted) continue;
+		if (SameName(t[k].text, "clearlights"))
+		{
+			DeclarationPart clear = { false, "" };
+			clear.clearLights = true;
+			out.push_back(clear);
+			continue;
+		}
+		if (k + 1 >= t.size()) continue;
 		if (SameName(t[k].text, "#include") && t[k + 1].quoted) out.push_back({ true, t[++k].text });
+		else if (IsLightKeyword(t[k].text))
+		{
+			DeclarationPart light = { false, "" };
+			light.light = t[++k].text;
+			out.push_back(light);
+		}
 		else if (SameName(t[k].text, "hardwareshader") && !t[k + 1].quoted && SameName(t[k + 1].text, "postprocess"))
 		{
 			const size_t start = t[++k].end;

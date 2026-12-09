@@ -70,6 +70,14 @@ struct WorldActorRow
 	double gravity = 1;   // [Kaori-Chani] its gravity factor, listed when not 1
 	double roll = 0;   // [Kaori-Chani] its sprite roll in signed degrees, listed when not 0
 	double viewAlpha = -1;   // [Kaori-Chani] its alpha in this client's own view, listed off alpha
+	// [Doruk-Aksoy] A dynamic light's colour, its two sizes, its type and its spot, with the pitch it keeps where one is set, listed for a light alone.
+	struct Light
+	{
+		bool set = false;
+		int red = 0, green = 0, blue = 0, size1 = 0, size2 = 0, type = 0;
+		bool spot = false, spotPitchSet = false;
+		double spotPitch = 0;
+	} light;
 };
 
 std::string ComputeWorldActorJson(const WorldActorRow &row);

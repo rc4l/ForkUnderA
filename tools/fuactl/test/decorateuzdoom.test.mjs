@@ -267,3 +267,10 @@ test("the pk3's lumps carry UZDoom's CVARINFO kinds, skill factors after '=' and
   assert.match(MENUDEF, /StaticText 320, 40, "ZX sized", Gold/);
   assert.ok(CHECKS.some((c) => c.id === "cvarkinds"));
 });
+
+test("the attachlight check attaches the GLDEFS light the pk3 defines", async () => {
+  const { GLDEFS, ATTACH_DEF, buildDecorateUzdoomPk3 } = await import("../scenarios/decorateuzdoom.mjs");
+  assert.match(GLDEFS, new RegExp(`^pointlight ${ATTACH_DEF}$`, "m"));
+  assert.ok(buildDecorate({ withFua: false }).includes(`A_AttachLightDef("a", "${ATTACH_DEF}")`));
+  assert.ok(buildDecorateUzdoomPk3().toString("latin1").includes("gldefs.txt"));
+});

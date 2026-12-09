@@ -45,7 +45,7 @@ struct ZxClassFields
 
 namespace zx { namespace actorlayout {
 // [Doruk-Aksoy] Saves before this one held these fields in every actor, which AActor::Serialize reads past.
-constexpr int kClassFieldsSaveVer = 4574;
+constexpr int kClassFieldsSaveVer = 4575;
 }}
 
 #endif
