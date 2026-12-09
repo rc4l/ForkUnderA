@@ -1,18 +1,47 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildRareFieldsMap, buildRareFieldsPk3, judgeCounter, CHECKS, READ, DECORATE, ED, TID, PARENT, CHILD, HEIR, S, GROWN, GROWN_DECORATE, GROWN_TIDS, grownName, SKIP_DECORATE, classBlocks, judgeClassBlocks } from "../scenarios/rarefields.mjs";
+import { buildRareFieldsMap, buildRareFieldsPk3, judgeCounter, CHECKS, READ, DECORATE, ED, TID, PARENT, CHILD, HEIR, S, GROWN, GROWN_DECORATE, GROWN_TIDS, grownName, SKIP_DECORATE, SKIP_ED, classBlocks, judgeClassBlocks, CLASS_CHECKS, bounceSum, classSum, rareFieldsBehavior } from "../scenarios/rarefields.mjs";
 import { parseUdmf, readPk3 } from "../src/udmf.mjs";
-import { PCD } from "../src/acs.mjs";
+import { PCD, checksScript } from "../src/acs.mjs";
 
-test("the map holds two parents, a child and an heir, each with its tid", () => {
+test("the map holds two parents, a child, an heir and a skip_super class, each with its tid", () => {
   const things = parseUdmf(buildRareFieldsMap().textmap()).thing.filter((t) => t.type !== 1 && t.type < GROWN.firstEd);
-  assert.deepEqual(things.map((t) => [t.type, t.id]), [[ED[PARENT], TID.changed], [ED[PARENT], TID.sibling], [ED[CHILD], TID.child], [ED[HEIR], TID.heir]]);
+  assert.deepEqual(things.map((t) => [t.type, t.id]), [[ED[PARENT], TID.changed], [ED[PARENT], TID.sibling], [ED[CHILD], TID.child], [ED[HEIR], TID.heir], [SKIP_ED, TID.skip]]);
 });
 
-test("the child sets its own accuracy and the heir nothing", () => {
-  assert.match(DECORATE, new RegExp(`actor ${CHILD} : ${PARENT} ${ED[CHILD]}\\n\\{\\n  Accuracy 44\\n\\}`));
+test("the child sets its own accuracy, bounce factor and pain type, and the heir nothing", () => {
+  assert.match(DECORATE, new RegExp(`actor ${CHILD} : ${PARENT} ${ED[CHILD]}\\n\\{\\n  Accuracy 44\\n  BounceFactor 0.125\\n  PainType "ZxChildPain"\\n\\}`));
   assert.match(DECORATE, new RegExp(`actor ${HEIR} : ${PARENT} ${ED[HEIR]}\\n\\{\\n\\}`));
   assert.match(DECORATE, /A_SetUserVar\("user_sum", accuracy \+ stamina\)/);
+  assert.match(DECORATE, /BounceFactor 0.5\n  WallBounceFactor 0.25\n  PushFactor 0.5\n  ProjectileKickback 7\n  PainType "ZxRarePain"/);
+  assert.match(DECORATE, /A_SetUserVar\("user_bounce", bouncefactor \* 1000 \+ wallbouncefactor \* 100\)/);
+  assert.match(DECORATE, /A_SetUserVar\("user_class", pushfactor \* 1000 \+ projectilekickback \+ \(PainType == "ZxRarePain"\) \* 10000\)/);
+});
+
+test("the class-held fields are checked in a run of their own, each class at its values", () => {
+  assert.ok(CLASS_CHECKS.length < 30);
+  assert.ok(CLASS_CHECKS.every(([, kind]) => READ[kind]));
+  assert.equal(bounceSum(0.5), 525);
+  assert.equal(bounceSum(0.125), 150);
+  assert.equal(classSum(true), 10507);
+  assert.equal(classSum(false), 507);
+  const want = (name) => CLASS_CHECKS.filter(([what]) => what.startsWith(`the ${name}'s`)).map((c) => c.at(-1));
+  assert.deepEqual(want("sibling"), [525, 10507, 32768, 16384]);
+  assert.deepEqual(want("child"), [150, 507, 8192, 16384]);
+  assert.deepEqual(CLASS_CHECKS.at(-1).slice(1), ["field", [TID.skip, S.wallbouncefactor], 49152]);
+  assert.deepEqual(READ.classSum(TID.heir), [PCD.PUSHNUMBER, TID.heir, PCD.PUSHNUMBER, S.user_class, PCD.CALLFUNC, 2, 25]);
+  assert.deepEqual(judgeCounter("after the load (class fields)", 1 + 2 ** 1, CLASS_CHECKS), ["after the load (class fields): the changed statue's DECORATE bounce factors"]);
+});
+
+test("script 3's jumps start where script 2's code ends", () => {
+  const behavior = rareFieldsBehavior();
+  assert.equal(behavior.toString("latin1", 0, 4), "ACS\0");
+  const n = checksScript(CHECKS, READ).length;
+  const alone = checksScript(CLASS_CHECKS, READ), placed = checksScript(CLASS_CHECKS, READ, { at: n });
+  const moved = alone.map((w, i) => placed[i] - w).filter((d) => d !== 0);
+  assert.equal(moved.length, CLASS_CHECKS.length);
+  assert.ok(moved.every((d) => d === 4 * n));
+  assert.ok(behavior.includes(Buffer.from(Int32Array.from(placed).buffer)));
 });
 
 test("each grown parent holds its own variables and a child after it that sets its own accuracy", () => {
@@ -56,7 +85,7 @@ test("the pk3 carries the map, its scripts, the statues and the counter", () => 
 });
 
 test("the skip_super class copies AActor's defaults and writes no rare field", () => {
-  assert.match(SKIP_DECORATE, /^actor ZXRareSkip\n\{\n  skip_super\n/);
+  assert.match(SKIP_DECORATE, new RegExp(`^actor ZXRareSkip ${SKIP_ED}\\n\\{\\n  skip_super\\n`));
   assert.doesNotMatch(SKIP_DECORATE, /Accuracy|Stamina|RipperLevel|Tag|Score/);
 });
 

@@ -1125,7 +1125,7 @@ public:
 	virtual void HandleSpawnFlags();	// Translates SpawnFlags into in-game flags.
 
 	virtual void MarkPrecacheSounds() const;	// Marks sounds used by this actor for precaching.
-	void MarkPropertySounds() const;			// [ForkUnderA] The property-sound list itself, non-virtual so
+	void MarkPropertySounds(const PClass *cls) const;	// [ForkUnderA] The property-sound list itself, non-virtual so
 												// fua-caching can call it on class Defaults (whose vtable
 												// pointer must not be trusted -- Defaults are memcpy-built).
 
@@ -1505,12 +1505,12 @@ public:
 	bool AttackHitboxEnlarged() const { return AttackHitboxIsEnlarged(GetAttackRadius(), radius, GetAttackHeight(), height); }
 	// [MGOOOOOO] features/hitshape: how many sides its attack hitbox has across the map, 4 for the box.
 	int GetAttackSides() const { return zx::hitshape::ComputeHitSides(Ext().HitSides); }
-	int				projectileKickback;
 	ActorFlags8		flags8;			// [Doruk-Aksoy] UZDoom's flags8 (see MF8_* above).
 	ActorFlags9		flags9;			// [Doruk-Aksoy] UZDoom's flags9 (see MF9_* above).
 	DWORD			fua_flags;		// [Doruk-Aksoy] ZandroX's own flags (see FUAF_* above).
 	DWORD			mvFlags;		// [rc4l] Movement-model flags (see MV_* above).
 	DWORD			ThruBits;		// [Doruk-Aksoy] features/thru-bits: UZDoom's pass-through groups, read only for a mover that has some.
+	int 			FastChaseStrafeCount;	// [Doruk-Aksoy] Beside ThruBits, where the fields moved to FActorInfo::Fields left no gap.
 
 	fixed_t			SpawnPoint[3]; 	// For nightmare respawn
 	WORD			SpawnAngle;
@@ -1521,39 +1521,16 @@ public:
 	TObjPtr<AActor>	master;			// Thing which spawned this one (prevents mutual attacks)
 
 	AActor			*inext, **iprev;// Links to other mobjs in same bucket
-	BYTE			MinMissileChance;// [RH] If a random # is > than this, then missile attack.
-	DWORD			SpawnFlags;		// Increased to DWORD because of Doom 64
+	// [Doruk-Aksoy] These three stay per actor, as a deprecated flag changed on one (HandleDeprecatedFlags) rewrites them.
 	fixed_t			meleethreshold;	// Distance below which a monster doesn't try to shoot missiles anynore
 									// but instead tries to come closer for a melee attack.
 									// This is not the same as meleerange
 	fixed_t			maxtargetrange;	// any target farther away cannot be attacked
-	// [rc4l] MBF21 damage groups (per actor type, set from DeHackEd). Default 0 = vanilla behaviour;
-	// the immunity semantics live in features/mbf21/computation/damage_groups_compute.
-	int				InfightingGroup;
-	int				ProjectileGroup;
-	int				SplashGroup;
-	// [rc4l] MBF21: sound a ripper missile makes ripping through a target (0 = default "misc/ripslop").
-	// [MGOOOOOO] Must be FSoundIDNoInit, like every other actor sound field below. PClass::CreateNew
-	// memcpy's the class defaults into the new object and THEN runs the constructor, so a plain
-	// FSoundID (whose ctor sets ID = 0) wipes the authored value on every single spawn -- the sound
-	// was never reachable at play time, from DECORATE or DeHackEd.
-	FSoundIDNoInit	RipSound;
-	// [MGOOOOOO] Ripper controls. RipperLevel is the projectile's rip tier; RipLevelMin/Max are the
-	// victim's resistance window (0 disables a bound). The three budgets are all 0 = unlimited, so
-	// a ripper that sets none of them behaves exactly as it did before this feature existed.
-	// Decision logic lives in features/ripper/computation/ripper_compute.
-	int				RipperMaxDamage;	// cumulative rip damage dealt before the Death state is forced
-	int				RipperCount;		// rip hits allowed against any one victim
-	int				RipperMaxCount;		// rip hits allowed over the projectile's whole life
-	// [Doruk-Aksoy] special2 sits beside the 4-byte fields above, so no padding follows either.
+	BYTE			MinMissileChance;// [RH] If a random # is > than this, then missile attack.
+	DWORD			SpawnFlags;		// Increased to DWORD because of Doom 64
 	int				special2;		// Special info
-	fixed_t			RipperDamageFactor;	// compounded per repeat hit on the same victim (FRACUNIT = none)
-	fixed_t			bouncefactor;	// Strife's grenades use 50%, Hexen's Flechettes 70.
-	fixed_t			wallbouncefactor;	// The bounce factor for walls can be different.
 	int				bouncecount;	// Strife's grenades only bounce twice before exploding
-	int 			FastChaseStrafeCount;
 	fixed_t			Friction;
-	fixed_t			pushfactor;
 	int				lastpush;
 	int				activationtype;	// How the thing behaves when activated with USESPECIAL or BUMPSPECIAL
 	int				lastbump;		// Last time the actor was bumped, used to control BUMPSPECIAL
@@ -1572,10 +1549,6 @@ public:
 	FSoundIDNoInit PainSound;
 	FSoundIDNoInit DeathSound;
 	FSoundIDNoInit ActiveSound;
-	FSoundIDNoInit UseSound;		// [RH] Sound to play when an actor is used.
-	FSoundIDNoInit BounceSound;
-	FSoundIDNoInit WallBounceSound;
-	FSoundIDNoInit CrushPainSound;
 	SDWORD Mass;					// [Doruk-Aksoy] Beside the sounds, so no padding follows them.
 
 	fixed_t FloatSpeed;
@@ -1589,13 +1562,12 @@ public:
 	const PClass *TeleFogSourceType;
 	const PClass *TeleFogDestType;
 
-	FNameNoInit PainType;
-	FNameNoInit DeathType;
-
 	FState *SpawnState;
-	FState *SeeState;
-	FState *MeleeState;
+	FState *MeleeState;		// [Doruk-Aksoy] Per actor, as a scripted marine's weapon (AScriptedMarine::SetWeapon) rewrites both.
 	FState *MissileState;
+
+	// [Doruk-Aksoy] The class values every actor of a class shares (features/actor-layout/classfields.h), read from its FActorInfo; a class's defaults object must read its class's own instead, as it may hold its parent's Class.
+	const ZxClassFields &Cls() const { return GetClass()->ActorInfo->Fields; }
 
 	// [BC] This is the state that the actor is put into after being spawned on a map (this
 	// isn't necessarily the spawn state).

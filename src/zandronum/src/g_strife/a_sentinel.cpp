@@ -105,9 +105,9 @@ DEFINE_ACTION_FUNCTION(AActor, A_SentinelRefire)
 		{
 			// [CW] Tell clients to set the frame.
 			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-				SERVERCOMMANDS_SetThingFrame( self, self->SeeState );
+				SERVERCOMMANDS_SetThingFrame( self, self->Cls().SeeState );
 
-			self->SetState (self->SeeState);
+			self->SetState (self->Cls().SeeState);
 		}
 	}
 }

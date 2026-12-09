@@ -157,7 +157,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_InquisitorCheckLand)
 		if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 			SERVERCOMMANDS_SetThingState( self, STATE_SEE );
 
-		self->SetState (self->SeeState);
+		self->SetState (self->Cls().SeeState);
 		self->reactiontime = 0;
 		self->flags &= ~MF_NOGRAVITY;
 		S_StopSound (self, CHAN_ITEM);

@@ -220,7 +220,8 @@ int GetRevisionNumber();
 // [Doruk-Aksoy] 4572: actors save the values DECORATE last wrote to angle, pitch, roll, alpha and scale, which reads give back as written (features/decorate-uzdoom, guarded in AActor::Serialize).
 // [Doruk-Aksoy] 4573: actors save their SpawnTime, which GetAge and GetLevelSpawnTime count from (features/decorate-uzdoom, guarded in AActor::Serialize).
 // [Doruk-Aksoy] 4574: actors save the lights A_AttachLightDef and A_AttachLight gave them by id (features/attach-light, guarded in AActor::Serialize).
-#define SAVEVER 4574
+// [Doruk-Aksoy] 4575: actors no longer save the fields their class holds for all of them, from SeeState to the ripper budgets (features/actor-layout, older saves read past in AActor::Serialize).
+#define SAVEVER 4575
 
 
 #define SAVEVERSTRINGIFY2(x) #x

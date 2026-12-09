@@ -1484,7 +1484,7 @@ FUNC(LS_Thing_Hate)
 	while (hater != NULL)
 	{
 		// Can't hate if can't attack.
-		if (hater->SeeState != NULL)
+		if (hater->Cls().SeeState != NULL)
 		{
 			// If hating a group of things, record the TID and NULL
 			// the target (if its TID doesn't match). A_Look will
@@ -1581,7 +1581,7 @@ FUNC(LS_Thing_Hate)
 						if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 							SERVERCOMMANDS_SetThingState( hater, STATE_SEE );
 
-						hater->SetState (hater->SeeState);
+						hater->SetState (hater->Cls().SeeState);
 					}
 				}
 			}

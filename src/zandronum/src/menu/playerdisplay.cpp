@@ -390,7 +390,7 @@ void FListMenuItemPlayerDisplay::UpdateRandomClass()
 		mRandomClass = zx::playerclass::ComputeNextPreviewClass(mRandomClass, (int)PlayerClasses.Size(),
 			[](int c) { return TEAM_IsClassAllowedForPlayer(c, &players[consoleplayer]); });
 		mPlayerClass = &PlayerClasses[mRandomClass];
-		mPlayerState = GetDefaultByType (mPlayerClass->Type)->SeeState;
+		mPlayerState = mPlayerClass->Type->ActorInfo->Fields.SeeState;
 		if (mPlayerState == NULL)
 		{ // No see state, so try spawn state.
 			mPlayerState = GetDefaultByType (mPlayerClass->Type)->SpawnState;
@@ -445,7 +445,7 @@ void FListMenuItemPlayerDisplay::SetPlayerClass(int classnum, bool force)
 	else if (mPlayerClass != &PlayerClasses[classnum] || force)
 	{
 		mPlayerClass = &PlayerClasses[classnum];
-		mPlayerState = GetDefaultByType (mPlayerClass->Type)->SeeState;
+		mPlayerState = mPlayerClass->Type->ActorInfo->Fields.SeeState;
 		if (mPlayerState == NULL)
 		{ // No see state, so try spawn state.
 			mPlayerState = GetDefaultByType (mPlayerClass->Type)->SpawnState;

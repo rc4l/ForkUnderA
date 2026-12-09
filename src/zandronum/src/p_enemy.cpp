@@ -1970,7 +1970,7 @@ bool P_LookForPlayers (AActor *actor, INTBOOL allaround, FLookExParams *params)
 
 						if (actor->MissileState != NULL)
 						{
-							actor->SetState(actor->SeeState, true);
+							actor->SetState(actor->Cls().SeeState, true);
 							actor->flags &= ~MF_JUSTHIT;
 						}
 
@@ -2190,13 +2190,13 @@ DEFINE_ACTION_FUNCTION(AActor, A_Look)
 				goto seeyou;
 
 			// Let the self wander around aimlessly looking for a fight
-			if (self->SeeState != NULL)
+			if (self->Cls().SeeState != NULL)
 			{
 				// [BC] Tell clients to set the thing's state.
 				if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 					SERVERCOMMANDS_SetThingState( self, STATE_SEE );
 
-				self->SetState (self->SeeState);
+				self->SetState (self->Cls().SeeState);
 			}
 			else
 			{
@@ -2247,7 +2247,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_Look)
 		if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 			SERVERCOMMANDS_SetThingState( self, STATE_SEE );
 
-		self->SetState (self->SeeState);
+		self->SetState (self->Cls().SeeState);
 	}
 }
 
@@ -2373,13 +2373,13 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_LookEx)
                     }
                     else
                     {
-                        if (self->SeeState != NULL)
+                        if (self->Cls().SeeState != NULL)
                         {
 							// [TP] Tell clients to set the thing's state.
 							if ( NETWORK_GetState() == NETSTATE_SERVER )
 								SERVERCOMMANDS_SetThingState( self, STATE_SEE );
 
-                            self->SetState (self->SeeState);
+                            self->SetState (self->Cls().SeeState);
                         }
                         else
                         {
@@ -2464,7 +2464,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_LookEx)
 				if ( NETWORK_GetState() == NETSTATE_SERVER )
 					SERVERCOMMANDS_SetThingState( self, STATE_SEE );
 
-                self->SetState (self->SeeState);
+                self->SetState (self->Cls().SeeState);
             }
         }
 	}
@@ -2590,7 +2590,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_Look2)
 			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 				SERVERCOMMANDS_SetThingState( self, STATE_SEE );
 
-			self->SetState (self->SeeState);
+			self->SetState (self->Cls().SeeState);
 			return;
 		}
 		else
@@ -2602,7 +2602,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_Look2)
 			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 				SERVERCOMMANDS_SetThingState( self, STATE_SEE );
 
-			self->SetState (self->SeeState);
+			self->SetState (self->Cls().SeeState);
 			self->flags4 |= MF4_INCOMBAT;
 			return;
 		}
