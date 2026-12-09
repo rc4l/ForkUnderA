@@ -18,9 +18,9 @@
 // without a rebuild -- the same role fua_dg_skyportal plays for the sky.
 CVAR(Bool, fua_mesh_models, true, CVAR_ARCHIVE)
 // [Doruk-Aksoy] Off: every model surface is blended and placed on the CPU again, to compare against the GPU's.
-CVAR(Bool, fua_mesh_gpumodels, true, CVAR_FUA_DEV_MODE)
+CVAR(Bool, fua_mesh_gpumodels, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 // [Doruk-Aksoy] Off: every model takes its actor's single light from the CPU again, as Zandronum 3.3 lights it, for an A/B against per-pixel lights.
-CVAR(Bool, fua_mesh_modellights, true, CVAR_FUA_DEV_MODE)
+CVAR(Bool, fua_mesh_modellights, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 namespace zx { namespace levelmesh {
 
@@ -265,7 +265,7 @@ void EmitModelSurface(const MeshVertex *tris, unsigned int indexCount, const voi
 
 }} // namespace zx::levelmesh
 
-DEV_MODE_CCMD(fua_models)
+DIAG_ONLY_CCMD(fua_models)
 {
 	int models = 0, surfaces = 0, triangles = 0, skipped = 0;
 	zx::levelmesh::ModelStatsGet(models, surfaces, triangles, skipped);

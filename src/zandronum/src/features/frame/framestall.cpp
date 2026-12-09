@@ -9,9 +9,9 @@
 #include <chrono>
 
 // [rc4l] Microseconds burned on every frame once its tics have run, as a heavy view's frame costs (debug).
-CVAR(Int, fua_debug_framestall_us, 0, CVAR_FUA_DEV_MODE)
+CVAR(Int, fua_debug_framestall_us, 0, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 // [rc4l] Microseconds burned inside each tic's playsim, on whichever thread runs it, as a heavy fight's tic costs (debug).
-CVAR(Int, fua_debug_playsim_us, 0, CVAR_FUA_DEV_MODE)
+CVAR(Int, fua_debug_playsim_us, 0, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 namespace zx { namespace frame {
 

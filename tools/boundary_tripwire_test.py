@@ -36,6 +36,8 @@ class BoundaryTripwire(unittest.TestCase):
     def test_a_dev_mode_command_is_a_console_command_too(self):
         text = 'DEV_MODE_CCMD(look) { f(players[0].mo); }' + NL
         self.assertNotIn('players', exempted(text, {}))
+        text = 'DIAG_ONLY_CCMD(look) { f(players[0].mo); }' + NL
+        self.assertNotIn('players', exempted(text, {}))
 
     def test_comments_and_strings_do_not_count(self):
         text = 'a = AActor; // AActor\n/* AActor\nAActor */ s = "AActor";\n'

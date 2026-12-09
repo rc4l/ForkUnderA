@@ -53,7 +53,7 @@
 // Check whether the player can look beyond this line
 //
 //==========================================================================
-CVAR(Bool, gltest_slopeopt, false, CVAR_FUA_DEV_MODE)
+CVAR(Bool, gltest_slopeopt, false, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 template <class Sel> static bool CheckClipOf(side_t * sidedef, sector_t * frontsectorptr, sector_t * backsectorptr)
 {

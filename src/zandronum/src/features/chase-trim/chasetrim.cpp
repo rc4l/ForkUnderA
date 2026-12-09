@@ -26,13 +26,13 @@ CVAR(Int, sv_fua_farchase, 0, CVAR_ARCHIVE | CVAR_SERVERINFO | CVAR_GAMEPLAYSETT
 CVAR(Bool, sv_fua_stuckattack, true, CVAR_ARCHIVE | CVAR_SERVERINFO | CVAR_GAMEPLAYSETTING)
 
 // [Doruk-Aksoy] Blocked-direction memo: 0 off, 1 on, 2 predicts but still tries every move and counts where it would have been wrong.
-CVAR(Int, fua_dev_blockmemo, 1, CVAR_FUA_DEV_MODE)
+CVAR(Int, fua_dev_blockmemo, 1, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 // [Doruk-Aksoy] Re-plans in a row that must fail every direction before a walker counts as jammed and its memo, jam skip and wait apply.
 CVAR(Int, sv_fua_jamafter, 3, CVAR_ARCHIVE | CVAR_SERVERINFO | CVAR_GAMEPLAYSETTING)
 
 // [Doruk-Aksoy] Whether a walker with every direction known blocked skips its re-plan.
-CVAR(Bool, fua_dev_jamskip, true, CVAR_FUA_DEV_MODE)
+CVAR(Bool, fua_dev_jamskip, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 // [Doruk-Aksoy] Chase calls a jammed walker waits after each failed re-plan before moving again; 0 never waits.
 CVAR(Int, sv_fua_jamwait, 2, CVAR_ARCHIVE | CVAR_SERVERINFO | CVAR_GAMEPLAYSETTING)
@@ -456,7 +456,7 @@ void MarkMemo(AActor *actor)
 } } // namespace zx::chasetrim
 
 // [Doruk-Aksoy] Prints the blocked-direction memo's counts since the last reset; any argument resets them.
-DEV_MODE_CCMD(fua_dev_blockmemo_report)
+DIAG_ONLY_CCMD(fua_dev_blockmemo_report)
 {
 	const zx::chasetrim::MemoStats &s = zx::chasetrim::g_stats;
 	Printf("blockmemo thingSkips %llu wallSkips %llu commits %llu full %llu predicted %llu wrongMoved %llu wrongOther %llu jamSkips %llu jamWaits %llu\n",

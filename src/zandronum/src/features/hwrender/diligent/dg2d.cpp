@@ -69,7 +69,7 @@ static unsigned int g_vb2DCapacity = 0;
 static int g_draws2D = 0, g_quads2D = 0;
 
 // [Doruk-Aksoy] Off draws each quad on its own again, for an A/B against quads in one state drawn at once (ComputeDrawRunAppend).
-CVAR(Bool, fua_dg_merge2d, true, CVAR_FUA_DEV_MODE)
+CVAR(Bool, fua_dg_merge2d, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 static const char *k2DVS =
 	"#version 450\n"

@@ -75,6 +75,7 @@
 #include "features/name-memo/computation/namememo_compute.h"   // [Doruk-Aksoy] lookups remembered by the name's pointer
 #include "features/save-settings/computation/cvarsave_compute.h"   // [MobiusU9B] which value cl_protectcvars records and a save writes
 #include "features/dev-mode/devmode.h"   // [rc4l] the gate on CVAR_FUA_DEV_MODE settings
+#include "features/dev-mode/computation/devmode_compute.h"   // [Doruk-Aksoy] which CVAR_FUA_DIAG_ONLY settings a build carries
 #include "features/dev-mode/computation/devmode_compute.h"   // [rc4l] ComputeDevModeArchivedValue
 
 #include <atomic>
@@ -173,6 +174,13 @@ FBaseCVar::FBaseCVar (const char *var_name, DWORD flags, void (*callback)(FBaseC
 		var_name = NULL;
 	}
 #endif
+
+	// [Doruk-Aksoy] A public build leaves a diagnostics-only setting nameless, so no console, config, menu or mod reaches it and its code reads the default.
+	if ( !zx::devmode::ComputeDevToolPresent( ( flags & CVAR_FUA_DIAG_ONLY ) != 0, zx::devmode::kDiagnosticsBuild ) )
+	{
+		flags |= CVAR_NOSET;
+		var_name = NULL;
+	}
 
 	FBaseCVar *var;
 

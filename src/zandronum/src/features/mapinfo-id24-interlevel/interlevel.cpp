@@ -192,7 +192,7 @@ void DrawScreen(bool tally, const char *current, const char *next, double width,
 }} // namespace zx::interlevel
 
 // [Doruk-Aksoy] The interlevel on screen and what its last drawn frame showed of each anim, for tests.
-DEV_MODE_CCMD(fua_interlevel)
+DIAG_ONLY_CCMD(fua_interlevel)
 {
 	using namespace zx::interlevel;
 	if (!g_active)

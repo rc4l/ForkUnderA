@@ -10,6 +10,13 @@ class FBaseCVar;
 
 namespace zx { namespace devmode {
 
+// [Doruk-Aksoy] Whether this build carries the diagnostics-only tools (CVAR_FUA_DIAG_ONLY, DIAG_ONLY_CCMD).
+#ifdef FUA_DIAGNOSTICS
+constexpr bool kDiagnosticsBuild = true;
+#else
+constexpr bool kDiagnosticsBuild = false;
+#endif
+
 // [rc4l] Holds every dev-mode setting at its default as the gate closes and gives each its player's value back as it opens.
 void Refresh();
 
