@@ -1092,8 +1092,8 @@ misc word's burrow bit, as the run itself never reaches the client at level 3. O
 features/sticky's chains, which it installs (`SetOneBody`), and so does the shooter's body unless
 the missile has `+HITOWNER`. `+THRUSPECIES` passes the missile's own species, and `+MTHRUSPECIES`
 its shooter's, each actor's species coming in its property set where a script moved it off the
-class's. ThruBits pass by the mirror's own groups, which an ACS change reaches through legacy's
-`SetThingProperty` at every level, as no property set carries them. Shoot-through-allies follows
+class's. ThruBits pass by the mirror's own groups, which its property set carries where a script
+moved them off the class's, a joiner's and a recreated mirror's too. Shoot-through-allies follows
 `IsTeammate` and `IsFriend` (`ComputeAlliesPass`): a player's team and number are the client's own,
 and a non-player's designated team and friend player come in its property set where they are off
 its class's. A missile with no shooter has no allies.
@@ -1110,7 +1110,8 @@ A speed-50 missile at 150 ms reached 40-58 units past a barrel's near edge befor
 `netovershoot`'s 8 now; its graze, rolling-barrel and pillar lanes judge the box's walks and the
 moving target, and its carried lane a monster with a dart stuck in it, which the shooter settles.
 `netmissilerules` judges a species and a group a script changed, a reflected missile's way back
-and a crash's spawn. What it still misses is in §9.3's known limits.
+and a crash's spawn. What it still misses is in §9.3's known limits. `netthrutag` judges a post's
+groups and name tag a script changed on every machine, a late joiner's included.
 
 **Losing the bit instantly is deliberate.** Latching it cut class changes in flight from ~2,300 a
 window to ~400 and made tracers visibly worse: `A_Tracer` re-aims one tic in four, so they were
@@ -2757,9 +2758,6 @@ a 2-6 tic transient can be partly missed even when the event arrives promptly.
 
 **A projectile mirror's stop at an actor (§6, Phase 6 step 3c2).** Each one either misses a stop, or
 makes one the server's missile wouldn't:
-- **A joining client's mirror holds its class's ThruBits:** an ACS change reaches a mirror once,
-  through `SetThingProperty` to the clients in the game, so a joiner's or a recreated mirror misses
-  it until a property set carries the groups.
 - **An `MF2_REFLECTIVE` actor stops nothing:** whether the server reflects depends on the missile
   and the actor's chance, so the mirror flies on until the record turns it.
 - **An actor outside the blockmap isn't found.** At level 3 a standing mirror is linked as its class

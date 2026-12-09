@@ -123,7 +123,10 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   one its enter named, as a 2-byte NetID, and `SNAP_PROPS3_LIGHTS` the attached lights: a count
   (`SNAP_PROPS_LIGHTS_MAX` at most), then each light's id and GLDEFS definition as names with
   their lengths first (`SNAP_PROPS_LIGHTNAME_MAX` at most), a definition length of 0 being a
-  direct light's, whose type, colour, two radii and flags follow (`SNAP_PROPS_LIGHTLOOK` bytes).
+  direct light's, whose type, colour, two radii and flags follow (`SNAP_PROPS_LIGHTLOOK` bytes),
+  `SNAP_PROPS3_THRUBITS` the ThruBits groups off the class's in four bytes, and `SNAP_PROPS3_TAG`
+  a name tag off the class's as its unresolved text with its length first (`SNAP_PROPS_TAG_MAX` at
+  most), a length of 0 meaning none where the class has one.
   A reader older than a third-byte flag skips its field with the bytes after it, so none takes a
   version. The writer sets each MORE from the byte after it alone
   and the reader strips it; `SNAP_PROPS2_KNOWN` and `SNAP_PROPS3_KNOWN` are what this build

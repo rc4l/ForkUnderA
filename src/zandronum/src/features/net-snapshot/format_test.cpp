@@ -2618,6 +2618,9 @@ TEST(SnapshotFormat, APropsCarriesOnlyTheUniformSlotsThatAreSet)
 		memset(a.lights[l].id, 'i', SNAP_PROPS_LIGHTNAME_MAX);
 		memset(a.lights[l].def, 'd', SNAP_PROPS_LIGHTNAME_MAX);
 	}
+	a.thruBits = 0x80000006u;
+	a.tagLen = SNAP_PROPS_TAG_MAX;
+	memset(a.tag, 't', SNAP_PROPS_TAG_MAX);
 	const unsigned int widest = WritePropsBody(body, a);
 	EXPECT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + SNAP_EVBYTES_PROPS), widest);
 	EXPECT_LE(SNAP_EVBYTES_PROPS, SNAP_EVBYTES_MAX) << "the envelope sizes every event buffer";
@@ -2635,6 +2638,8 @@ TEST(SnapshotFormat, APropsCarriesOnlyTheUniformSlotsThatAreSet)
 	EXPECT_EQ(0, memcmp(a.species, b.species, SNAP_PROPS_SPECIES_MAX));
 	EXPECT_EQ(0x1234, b.shooter);
 	EXPECT_EQ(SNAP_PROPS_LIGHTS_MAX, b.lightCount);
+	EXPECT_EQ(0x80000006u, b.thruBits);
+	EXPECT_EQ(SNAP_PROPS_TAG_MAX, b.tagLen);
 	EXPECT_EQ(0u, PropsMoved(a, b) & ((DWORD)0xFF << 16)) << "the lights come back as written";
 	EXPECT_EQ(0xFF, b.uniSet);
 	EXPECT_EQ(SNAP_PROPS_MATNAME_MAX, b.matLen);
@@ -2804,6 +2809,51 @@ TEST(SnapshotFormat, APropsCarriesAttachedLights)
 	EXPECT_FALSE(ReadProps(body + 2, body[1], b)) << "a definition past the cap";
 }
 
+// [Kaori-Chani] The groups and a tag come back as written after the lights, a tag of no text
+// told as none, a long tag capped at the writer, and a body cut anywhere or past the cap refused.
+TEST(SnapshotFormat, APropsCarriesThruBitsAndATag)
+{
+	SnapProps a, b;
+	memset(&a, 0, sizeof(a));
+	a.flags3 = SNAP_PROPS3_THRUBITS | SNAP_PROPS3_TAG;
+	a.thruBits = 0x80000006u;
+	a.tagLen = 7;
+	memcpy(a.tag, "Renamed", 7);
+	BYTE body[SNAP_MAX_EVENT_BYTES];
+	unsigned int n = WritePropsBody(body, a);
+	EXPECT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + 1 + 1 + 1 + 1 + 4 + 1 + 7), n)
+		<< "flags, flags2, flags3, the groups, the tag's length and the tag";
+	ASSERT_TRUE(ReadProps(body + 2, body[1], b));
+	EXPECT_EQ(SNAP_PROPS3_THRUBITS | SNAP_PROPS3_TAG, b.flags3);
+	EXPECT_EQ(0x80000006u, b.thruBits);
+	EXPECT_EQ(7, b.tagLen);
+	EXPECT_EQ(0, memcmp("Renamed", b.tag, 7));
+	EXPECT_EQ(0u, PropsMoved(a, b));
+	for (unsigned int cut = 0; cut < body[1]; ++cut)
+		EXPECT_FALSE(ReadProps(body + 2, cut, b)) << "cut at " << cut;
+
+	a.flags3 = SNAP_PROPS3_TAG;
+	a.tagLen = 0;
+	n = WritePropsBody(body, a);
+	ASSERT_TRUE(ReadProps(body + 2, body[1], b));
+	EXPECT_EQ(SNAP_PROPS3_TAG, b.flags3) << "a tag of no text is told";
+	EXPECT_EQ(0, b.tagLen);
+	EXPECT_EQ(0u, b.thruBits) << "groups their flag doesn't carry don't travel";
+	for (unsigned int cut = 0; cut < body[1]; ++cut)
+		EXPECT_FALSE(ReadProps(body + 2, cut, b)) << "cut at " << cut;
+
+	a.tagLen = 200;
+	memset(a.tag, 'z', SNAP_PROPS_TAG_MAX);
+	n = WritePropsBody(body, a);
+	ASSERT_TRUE(ReadProps(body + 2, body[1], b));
+	EXPECT_EQ(SNAP_PROPS_TAG_MAX, b.tagLen) << "a long tag is capped";
+	const unsigned int tagAt = 2 + 1 + 1 + 1;
+	ASSERT_EQ(SNAP_PROPS_TAG_MAX, body[tagAt]);
+	body[tagAt] = SNAP_PROPS_TAG_MAX + 1;
+	EXPECT_FALSE(ReadProps(body + 2, body[1], b)) << "a tag past the cap";
+	(void)n;
+}
+
 // [Kaori-Chani] Stencil, gravity and exact alpha come back as written, after the args, and the
 // second flags byte is announced by MORE, which the writer sets and the reader strips.
 TEST(SnapshotFormat, APropsCarriesStencilGravityAndExactAlpha)
@@ -2893,6 +2943,8 @@ TEST(SnapshotFormat, PropsMovedNamesEachFieldThatMoves)
 		{ [](SnapProps & s) { s.speciesLen = 1; }, SNAP_PROPS3_SPECIES << 16, "species length" },
 		{ [](SnapProps & s) { s.shooter = 9; }, SNAP_PROPS3_SHOOTER << 16, "shooter" },
 		{ [](SnapProps & s) { s.lightCount = 1; }, SNAP_PROPS3_LIGHTS << 16, "light count" },
+		{ [](SnapProps & s) { s.thruBits = 2; }, SNAP_PROPS3_THRUBITS << 16, "thru bits" },
+		{ [](SnapProps & s) { s.tagLen = 1; }, SNAP_PROPS3_TAG << 16, "tag length" },
 	};
 	for (const Case & c : cases)
 	{
@@ -2929,6 +2981,12 @@ TEST(SnapshotFormat, PropsMovedNamesEachFieldThatMoves)
 	EXPECT_EQ(0u, PropsMoved(a, b)) << "a definition's look doesn't travel";
 	b.lights[0].def[0] = 'x';
 	EXPECT_EQ((DWORD)SNAP_PROPS3_LIGHTS << 16, PropsMoved(a, b)) << "a definition's name";
+	// [Kaori-Chani] A same-length tag moves on its text alone.
+	a = b;
+	a.tagLen = b.tagLen = 2;
+	memcpy(a.tag, "ab", 2);
+	memcpy(b.tag, "ac", 2);
+	EXPECT_EQ((DWORD)SNAP_PROPS3_TAG << 16, PropsMoved(a, b));
 }
 
 // [Kaori-Chani] A body cut anywhere in the new fields is refused, and a third-byte flag no reader

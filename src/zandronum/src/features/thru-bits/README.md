@@ -15,7 +15,8 @@ UZDoom's `ThruBits` pass-through groups, `+ALLOWTHRUBITS` and `+ALLOWTHRUFLAGS`,
   stays Zandronum's, honoured without `ALLOWTHRUFLAGS`, where UZDoom's rails drop it.
 - ACS reaches the field as `APROP_FUA_ThruBits` (56). A change goes to clients through `SetThingProperty`,
   and `SERVER_UpdateActorProperties` sends one that differs from the class's to a joining client, since clients
-  collide their own pawn and missiles. At snapshot level 3 the snapshot carries the actor instead.
+  collide their own pawn and missiles. At snapshot level 3 the snapshot carries the actor instead,
+  its groups in its property set (`SNAP_PROPS3_THRUBITS`) where they are off the class's.
 
 ## Hooks
 
@@ -40,3 +41,5 @@ UZDoom's `ThruBits` pass-through groups, `+ALLOWTHRUBITS` and `+ALLOWTHRUFLAGS`,
   build with `ActorsPass` and the puff rules off fails them.
 - `fuactl scenarios netthrubits`: the server sets the pawn's groups 1 and 32, held by the server, its player's
   client and a late joiner, on the snapshot netcode (`--side lan --cvar fua_debug_netdrop=65` fails it).
+- `fuactl scenarios netthrutag`: a script moves a post's groups, held by every machine and a late
+  joiner, by legacy and at snapshot level 3, where the property set carries them; and two name tags.

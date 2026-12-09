@@ -188,9 +188,9 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
   keeps its `ExactAlphaOf` for the props until the live alpha's 63rd moves. A fade sends every tic
   through `SendFadedAlpha`, which forgets the mark, so a fading alpha is the render word's alone.
 - `SuppressesLegacyProperty`: `SERVERCOMMANDS_SetThingProperty`'s one test: `APROP_Alpha` as
-  `SuppressesLegacyAlpha`, features/sticky's `StickHostAlpha` and `APROP_FUA_ThruBits` never,
-  since no props carry them and a level-3 mirror holds them from this command, and any other
-  property as the existence class.
+  `SuppressesLegacyAlpha`, features/sticky's `StickHostAlpha` never, since no props carry it and a
+  level-3 mirror holds it from this command, and any other property as the existence class, the
+  ThruBits groups included, which the props carry (`SNAP_PROPS3_THRUBITS`).
 - `NoteDeathEntry`: on the server, the death entry `P_ExplodeMissile` takes for a missile
   (`ComputeDeathEntry`: Death, Death.Extreme, Crash or the burrow's dead end), kept by id with the
   actor, so a later occupant reads none; the capture puts it in a non-player's misc bits 13-14.
@@ -251,7 +251,7 @@ The property slots:
   to `SNAP_PROPS_MATNAME_MAX`, and the pass's own size and sweep time, for the report.
   The truncated count also takes a species left out for its length, and an attached light left
   out past `SNAP_PROPS_LIGHTS_MAX`, for a name past `SNAP_PROPS_LIGHTNAME_MAX`, or for a type or
-  flags past their bytes.
+  flags past their bytes, and a name tag past `SNAP_PROPS_TAG_MAX`.
 - `PropsToTell`, `PropsMarkedIds`: a set is told once to each client that holds the entity,
   rather than taking a slot, so the table carries what changes during a life and nothing else.
   The capture keeps one mark an id of what was told -- `ComputePropMark` over the bytes that

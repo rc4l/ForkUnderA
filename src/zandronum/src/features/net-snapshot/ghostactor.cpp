@@ -174,6 +174,23 @@ void zx::netsnapshot::SetMirrorLights(MirrorLightsFn lights)
 	g_mirrorLights = lights;
 }
 
+// [Kaori-Chani] A told name tag, set only where its text moved since each set allocates, a told
+// tag of no text being none, and else the class's.
+static void ghost_TakeTag(AActor * pMirror, const SnapProps & props)
+{
+	if ((props.flags3 & SNAP_PROPS3_TAG) == 0)
+	{
+		pMirror->SetExt(&ZxActorExt::Tag, pMirror->GetDefault()->Ext().Tag);
+		return;
+	}
+	char tag[SNAP_PROPS_TAG_MAX + 1];
+	memcpy(tag, props.tag, props.tagLen);
+	tag[props.tagLen] = '\0';
+	const FString * const pHeld = pMirror->Ext().Tag;
+	if ((pHeld == NULL) ? (tag[0] != '\0') : (strcmp(pHeld->GetChars(), tag) != 0))
+		pMirror->SetTag(tag);
+}
+
 // Scale, roll, material and args onto one mirror. A flag the set leaves out is the class
 // default, which a mirror spawned from that class already has.
 // [Kaori-Chani] A shown mirror's kept looks, where given, hold the scale and roll its flags blend.
@@ -258,6 +275,9 @@ static void ghost_ApplyPropsTo(AActor * pMirror, const SnapProps & props,
 	}
 	else
 		pMirror->Species = NAME_None;
+	// [Kaori-Chani] Its ThruBits groups and its name tag, the class's where not told.
+	pMirror->ThruBits = (props.flags3 & SNAP_PROPS3_THRUBITS) ? props.thruBits : pDef->ThruBits;
+	ghost_TakeTag(pMirror, props);
 	if (props.flags & SNAP_PROPS_MATERIAL)
 	{
 		char name[SNAP_PROPS_MATNAME_MAX + 1];

@@ -292,7 +292,9 @@ isn't sent them, as every player's missile has a friend player. A told species r
 mirror's, and a set without one gives it back to its class, which `GetSpecies` reads.
 Told attached lights replace the mirror's list through the listener features/attach-light
 installs (`SetMirrorLights`), which attaches them again only where the list moved, and a set
-without them leaves it none. A told exact alpha is kept
+without them leaves it none. Told ThruBits groups and a told name tag replace the mirror's, a
+tag of no text clearing it, and a set without them gives the class's back; the tag is set only
+where its text moved, as each `SetTag` allocates. A told exact alpha is kept
 by NetID too, and each frame draws it while the render word's 63rd is the one it rounds to, the 63rd
 itself otherwise; a told copied sprite likewise, drawn over the state's while the pose is in the
 qstate it names, and before the recorder reads what the mirror draws.

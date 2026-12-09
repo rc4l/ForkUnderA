@@ -3459,6 +3459,19 @@ static WORD snap_ShooterOff(const AActor * pActor)
 	return ((now != 0) && (now != g_targetAtId[id])) ? now : (WORD)0;
 }
 
+// [Kaori-Chani] Whether an actor's name tag is off its class's: none where the class has one, or
+// another text.
+static bool snap_TagOff(const AActor * pActor, const AActor * pDef)
+{
+	const FString * const pOwn = pActor->Ext().Tag;
+	const FString * const pClass = pDef->Ext().Tag;
+	if (pOwn == pClass)
+		return false;
+	if ((pOwn == NULL) || (pClass == NULL))
+		return true;
+	return pOwn->Compare(*pClass) != 0;
+}
+
 // [Kaori-Chani] Whether anything is off the class defaults at all, answered from the fields
 // rather than by building the record, which is what the common entity costs.
 static bool snap_PropsOffDefaults(const AActor * pActor)
@@ -3482,7 +3495,8 @@ static bool snap_PropsOffDefaults(const AActor * pActor)
 			&& ((pActor->Ext().DesignatedTeam != pDef->Ext().DesignatedTeam)
 				|| (pActor->FriendPlayer != pDef->FriendPlayer)))
 		|| snap_SpeciesOff(pActor, pDef) || (snap_ShooterOff(pActor) != 0)
-		|| (pActor->Ext().UserLights.Size() != 0);
+		|| (pActor->Ext().UserLights.Size() != 0) || (pActor->ThruBits != pDef->ThruBits)
+		|| snap_TagOff(pActor, pDef);
 }
 
 // [Kaori-Chani] One attached light as it travels, false for a name or a field it can't carry.
@@ -3665,6 +3679,26 @@ static SnapProps snap_PropsOf(const AActor * pActor)
 	}
 	if (p.lightCount != 0)
 		p.flags3 |= SNAP_PROPS3_LIGHTS;
+	if (pActor->ThruBits != pDef->ThruBits)
+	{
+		p.flags3 |= SNAP_PROPS3_THRUBITS;
+		p.thruBits = pActor->ThruBits;
+	}
+	// [Kaori-Chani] A name tag off the class's as its own text, unresolved, none as no text, and
+	// one too long to carry counted and left out.
+	if (snap_TagOff(pActor, pDef))
+	{
+		const char * const pszTag = (ext.Tag != NULL) ? ext.Tag->GetChars() : "";
+		const size_t len = strlen(pszTag);
+		if (len <= SNAP_PROPS_TAG_MAX)
+		{
+			p.flags3 |= SNAP_PROPS3_TAG;
+			p.tagLen = (BYTE)len;
+			memcpy(p.tag, pszTag, len);
+		}
+		else
+			++g_propTruncated;
+	}
 	return p;
 }
 
@@ -3935,11 +3969,11 @@ void zx::netsnapshot::PropStats(unsigned int & live, unsigned int & changes,
 // the third's, NULL for a bit no field uses.
 static const char * const g_propBitNames[SNAPPROPCENSUS_BITS] = { "scale", "roll", "material",
 	"uniforms", "args", "stencil", "gravity", NULL, "alpha", "sprite", "offset", "view",
-	"sprite angles", "team", "friend player", NULL, "species", "shooter", "lights", NULL, NULL,
-	NULL, NULL, NULL };
+	"sprite angles", "team", "friend player", NULL, "species", "shooter", "lights", "thru bits",
+	"tag", NULL, NULL, NULL };
 // [Kaori-Chani] A field added to any byte needs its name above.
 typedef char snap_assert_prop_census_names[((SNAP_PROPS_GRAVITY == 0x40)
-	&& (SNAP_PROPS2_KNOWN == 0x7F) && (SNAP_PROPS3_KNOWN == 0x07)) ? 1 : -1];
+	&& (SNAP_PROPS2_KNOWN == 0x7F) && (SNAP_PROPS3_KNOWN == 0x1F)) ? 1 : -1];
 
 // [Kaori-Chani] The named bits counted off 0, as "name count" pairs, or "none".
 static FString snap_PropBitList(const unsigned int * byBit)
@@ -4821,9 +4855,8 @@ bool zx::netsnapshot::SuppressesLegacySprite( const AActor *pActor, bool bEveryo
 
 bool zx::netsnapshot::SuppressesLegacyProperty( const AActor *pActor, int property, bool bEveryone )
 {
-	// [Kaori-Chani] StickHostAlpha and ThruBits ride no props, so each goes at any level for the
-	// mirror to hold.
-	if ((property == APROP_FUA_StickHostAlpha) || (property == APROP_FUA_ThruBits))
+	// [Kaori-Chani] StickHostAlpha rides no props, so it goes at any level for the mirror to hold.
+	if (property == APROP_FUA_StickHostAlpha)
 		return false;
 	return (property == APROP_Alpha) ? SuppressesLegacyAlpha(pActor, bEveryone)
 		: SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE);

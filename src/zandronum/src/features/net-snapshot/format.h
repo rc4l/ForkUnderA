@@ -492,15 +492,18 @@ typedef char snap_assert_selfdesc_range[
 // the length being wide (three bytes) once the body passes 254.
 // [Kaori-Chani] Then a count of attached lights, each an id and a definition by name, a direct
 // light's look (type, colour, two radii and flags) standing in for the definition's name.
+// [Kaori-Chani] Then the ThruBits groups in four bytes, and a name tag with its length byte first.
 #define SNAP_PROPS_MATNAME_MAX	63
 #define SNAP_PROPS_SPECIES_MAX	63
 #define SNAP_PROPS_LIGHTS_MAX	4
 #define SNAP_PROPS_LIGHTNAME_MAX	31
 #define SNAP_PROPS_LIGHTLOOK	15
+#define SNAP_PROPS_TAG_MAX	63
 #define SNAP_EVBYTES_PROPS	( 3 + 1 + 4 + 2 + 1 + SNAP_PROPS_MATNAME_MAX \
 	+ 1 + 8 * 4 * 4 + 1 + 5 * 4 + 3 + 2 + 1 + 2 + 5 + 8 + 6 + 4 + 1 + 1 \
 	+ 1 + 1 + SNAP_PROPS_SPECIES_MAX + 2 \
-	+ 1 + SNAP_PROPS_LIGHTS_MAX * (2 + 2 * SNAP_PROPS_LIGHTNAME_MAX) )
+	+ 1 + SNAP_PROPS_LIGHTS_MAX * (2 + 2 * SNAP_PROPS_LIGHTNAME_MAX) \
+	+ 4 + 1 + SNAP_PROPS_TAG_MAX )
 // [Kaori-Chani] A look no longer than a definition's name, so the widest light names one.
 typedef char snap_assert_props_light_look[
 	(SNAP_PROPS_LIGHTLOOK <= SNAP_PROPS_LIGHTNAME_MAX) ? 1 : -1];
@@ -1748,8 +1751,10 @@ inline void ReadPSprite(const BYTE* p, SnapPSpriteState& s)
 #define SNAP_PROPS3_SPECIES	0x01	// [Kaori-Chani] a species off the class's, its length first
 #define SNAP_PROPS3_SHOOTER	0x02	// [Kaori-Chani] a shooter off its enter's, a net id
 #define SNAP_PROPS3_LIGHTS	0x04	// [Kaori-Chani] the attached lights, their count first
+#define SNAP_PROPS3_THRUBITS	0x08	// [Kaori-Chani] ThruBits off the class's, four bytes
+#define SNAP_PROPS3_TAG	0x10	// [Kaori-Chani] a name tag off the class's, 0 long for none
 // [Kaori-Chani] The third byte's flags this build writes.
-#define SNAP_PROPS3_KNOWN	0x07
+#define SNAP_PROPS3_KNOWN	0x1F
 
 // Uniform slots an actor can hold values of its own in; capture.cpp asserts this against
 // the materials feature's own kActorUniformVec4s, which is where it comes from.
@@ -1802,6 +1807,9 @@ struct SnapProps
 	WORD	shooter;			// [Kaori-Chani] the shooter's net id, never 0 under the flag
 	BYTE	lightCount;			// [Kaori-Chani] at most SNAP_PROPS_LIGHTS_MAX, in its order
 	SnapPropsLight	lights[SNAP_PROPS_LIGHTS_MAX];
+	DWORD	thruBits;			// [Kaori-Chani] the ThruBits groups
+	BYTE	tagLen;				// [Kaori-Chani] the name tag, at most SNAP_PROPS_TAG_MAX
+	char	tag[SNAP_PROPS_TAG_MAX + 1];
 };
 
 namespace zx { namespace netsnapshot {
@@ -1948,6 +1956,10 @@ inline DWORD PropsMoved(const SnapProps& a, const SnapProps& b)
 	for (unsigned int l = 0; (l < a.lightCount) && (l < SNAP_PROPS_LIGHTS_MAX); ++l)
 		if (PropsLightMoved(a.lights[l], b.lights[l]))
 			m |= (DWORD)SNAP_PROPS3_LIGHTS << 16;
+	if (a.thruBits != b.thruBits)
+		m |= (DWORD)SNAP_PROPS3_THRUBITS << 16;
+	if ((a.tagLen != b.tagLen) || (memcmp(a.tag, b.tag, a.tagLen) != 0))
+		m |= (DWORD)SNAP_PROPS3_TAG << 16;
 	return m;
 }
 
@@ -2098,6 +2110,17 @@ inline unsigned int WritePropsBody(BYTE* p, const SnapProps& s)
 			p[n++] = (BYTE)count;
 			for (unsigned int l = 0; l < count; ++l)
 				n += WritePropsLight(p + n, s.lights[l]);
+		}
+		if (flags3 & SNAP_PROPS3_THRUBITS)
+		{
+			Put32(p + n, s.thruBits);	n += 4;
+		}
+		if (flags3 & SNAP_PROPS3_TAG)
+		{
+			const unsigned int len = (s.tagLen <= SNAP_PROPS_TAG_MAX)
+				? s.tagLen : SNAP_PROPS_TAG_MAX;
+			p[n++] = (BYTE)len;
+			memcpy(p + n, s.tag, len);	n += len;
 		}
 	}
 	// Never 0: a zero length is EventRecordBytes' own sentinel for a bad body.
@@ -2317,6 +2340,22 @@ inline bool ReadProps(const BYTE* p, unsigned int len, SnapProps& s)
 			for (unsigned int l = 0; l < count; ++l)
 				if (!ReadPropsLight(p, len, n, s.lights[l]))
 					return false;
+		}
+		if (s.flags3 & SNAP_PROPS3_THRUBITS)
+		{
+			if ((n + 4) > len)
+				return false;
+			s.thruBits = Read32(p + n);	n += 4;
+		}
+		if (s.flags3 & SNAP_PROPS3_TAG)
+		{
+			if ((n + 1) > len)
+				return false;
+			const unsigned int tag = p[n++];
+			if ((tag > SNAP_PROPS_TAG_MAX) || ((n + tag) > len))
+				return false;
+			s.tagLen = (BYTE)tag;
+			memcpy(s.tag, p + n, tag);	n += tag;
 		}
 	}
 	return true;
