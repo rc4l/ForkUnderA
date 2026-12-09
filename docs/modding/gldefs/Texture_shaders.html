@@ -57,9 +57,9 @@ Material [Texture | Flat | Sprite] &lt;name&gt;
 <blockquote>
 <p><code>Shader</code> and <code>Speed</code> are Zandronum's. <code>Texture</code>, <code>Define</code>, <code>DisableAlphaTest</code>, <code>Material</code> and the
 <code>Material</code> block are UZDoom's. <strong><code>fua_ProcessLighting</code>, <code>fua_Name</code> and <code>fua_Uniform</code> are ZandroX only</strong>.</p>
-<p>Zandronum 3.3's <code>Process</code> and GZDoom's <code>ProcessTexel</code> draw on GL and Vulkan. Everything else UZDoom
-added (<code>SetupMaterial</code>, <code>ProcessMaterial</code>, <code>GetTexCoord</code>, <code>Texture</code> lines, <code>Material</code> blocks and their
-light models) and <code>fua_Uniform</code> draw on Vulkan only; GL draws those textures without their shader.</p>
+<p>All of them, Zandronum 3.3's <code>Process</code>, GZDoom's <code>ProcessTexel</code>, what UZDoom added (<code>SetupMaterial</code>,
+<code>ProcessMaterial</code>, <code>GetTexCoord</code>, <code>Texture</code> lines, <code>Material</code> blocks and their light models) and
+<code>fua_Uniform</code>, draw on Vulkan, OpenGL, Direct3D 12 and Direct3D 11.</p>
 </blockquote>
 <h2 id="usage">Usage</h2>
 <p>A texture shader replaces how a texture, flat or sprite is coloured. Its lump defines one of these, and
@@ -142,7 +142,7 @@ above is noted in the console, and the default is kept.</p>
 	fua_Uniform vec3 tint = cvar my_lava_tint
 }
 </code></pre>
-<p><strong>ZandroX only, Vulkan only.</strong> <code>fua_Name</code> names a set of uniforms, and <code>fua_Uniform</code> declares one, with the
+<p><strong>ZandroX only.</strong> <code>fua_Name</code> names a set of uniforms, and <code>fua_Uniform</code> declares one, with the
 syntax of a <a href="Post-process_shaders.html">post-process shader's <code>Uniform</code></a>. ACS sets them with
 <a href="../acs/Post-process_shaders.html"><code>fua_SetShaderUniform*</code></a>, by the set's name, for everyone or for one
 player, until the level ends; savegames and netgames keep them.</p>
@@ -153,7 +153,6 @@ block may name a set without declaring anything, and reads the uniforms other bl
 allowed and ignored.</li>
 <li><code>fua_Uniform</code> comes after <code>fua_Name</code> in its block. A name declared again with another type is an error.</li>
 <li>All texture shaders share 64 uniforms between them.</li>
-<li>GL draws such a shader's textures without it.</li>
 </ul>
 <h2 id="examples">Examples</h2>
 <p>GLDEFS:</p>

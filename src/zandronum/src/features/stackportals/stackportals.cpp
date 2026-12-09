@@ -433,7 +433,7 @@ int StackPortalsInUse()
 	return (int)used.Size();
 }
 
-DEV_MODE_CCMD(dumpportals)
+DIAG_ONLY_CCMD(dumpportals)
 {
 	for(unsigned i=0;i<portals.Size(); i++)
 	{

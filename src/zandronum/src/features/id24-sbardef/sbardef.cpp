@@ -399,7 +399,7 @@ DBaseStatusBar *CreateStatusBar()
 
 }} // namespace zx::id24sbardef
 
-DEV_MODE_CCMD(fua_sbardef)
+DIAG_ONLY_CCMD(fua_sbardef)
 {
 	using namespace zx::id24sbardef;
 	if (!g_loaded)

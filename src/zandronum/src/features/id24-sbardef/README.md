@@ -26,7 +26,7 @@ UZDoom has none of it.
 - **Not supported**: `tranmap`, `translation` and `fillflat` (the sides keep the game's border flat), which Legacy of Rust does not use.
 
 `fua_sbardef` prints the bars and fonts read, whether the SBARDEF bar is up, the last frame's bar and facts, and every patch it drew
-with its corner in the 320x200 screen. It is a dev-mode tool. The `id24sbardef` scenario judges it, ours only.
+with its corner in the 320x200 screen. It is a dev-mode tool, left out of public builds. The `id24sbardef` scenario judges it, ours only.
 
 ## In-engine hooks
 

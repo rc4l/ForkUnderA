@@ -65,7 +65,7 @@ static void MadeInPlayFrame(bool ready)
 }
 
 #ifdef FUA_DIAGNOSTICS
-DEV_MODE_CCMD( fua_dg_made )
+DIAG_ONLY_CCMD( fua_dg_made )
 {
 	std::lock_guard<std::mutex> guard(g_madeLock);
 	Printf("%s", ComputeMadeInPlayReport(g_madeInPlay).c_str());

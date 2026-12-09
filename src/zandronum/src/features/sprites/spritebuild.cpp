@@ -70,9 +70,9 @@
 #include "features/sprites/computation/spriteshadow_compute.h"   // [Doruk-Aksoy] which actors cast a sprite shadow, and its alpha
 
 // [Doruk-Aksoy] Face sprites built once a tic and turned and interpolated by the vertex shader (the tic stream), off only to compare against the CPU path.
-CVAR(Bool, fua_dg_gpusprites, true, CVAR_FUA_DEV_MODE)
+CVAR(Bool, fua_dg_gpusprites, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 // [Doruk-Aksoy] Picks which actors fua_dg_gpuview draws, 1 those the tic stream may carry and 2 every other piece, the same in either path; here so a headless build without the backend still links.
-CVAR(Int, fua_dg_gpuview, 0, CVAR_FUA_DEV_MODE)
+CVAR(Int, fua_dg_gpuview, 0, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 // [Doruk-Aksoy] uzdoom@5446a1a355 and uzdoom@ad49d52b1c: sprite shadows, 0 off, 1 for +CASTSPRITESHADOW actors, 2 for monsters and players too.
 CUSTOM_CVAR(Int, r_actorspriteshadow, 1, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 {

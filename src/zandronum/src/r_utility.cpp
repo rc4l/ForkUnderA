@@ -1387,7 +1387,7 @@ void FCanvasTextureInfo::UpdateToClient( ULONG ulClient )
 
 #include "features/dev-mode/devmode.h"
 // [Doruk-Aksoy] The fractions the last frame drew with, to check a pinned one took.
-DEV_MODE_CCMD(fua_debug_fracs)
+DIAG_ONLY_CCMD(fua_debug_fracs)
 {
 	Printf("r_TicFrac %d r_ActorFrac %d (of %d)\n", (int)r_TicFrac, (int)r_ActorFrac, (int)FRACUNIT);
 }

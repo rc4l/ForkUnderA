@@ -4303,7 +4303,7 @@ FState *DEH_FrameByNumber (int number)
 }
 
 // [Doruk-Aksoy] Dev tool: the console player's weapon and flash layers by DeHackEd frame number (-1 for one no patch numbers, none for an empty layer).
-DEV_MODE_CCMD (fua_dev_dehframes)
+DIAG_ONLY_CCMD (fua_dev_dehframes)
 {
 	if (consoleplayer < 0 || consoleplayer >= MAXPLAYERS || players[consoleplayer].mo == NULL)
 		return;

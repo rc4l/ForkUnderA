@@ -10,7 +10,7 @@
 #include <vector>
 
 // [rc4l] Off draws the HUD live every frame, as GL does, so a scenario can hold the recording to it.
-CVAR(Bool, fua_hud_record, true, CVAR_FUA_DEV_MODE)
+CVAR(Bool, fua_hud_record, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 namespace zx { namespace gameloop {
 
