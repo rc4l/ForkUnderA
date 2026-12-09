@@ -43,6 +43,7 @@
 #include "textures/textures.h"
 #include "computation/pngdecode_compute.h"   // [Doruk-Aksoy] the palette from the file in memory
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <vector>
 
@@ -100,8 +101,11 @@ protected:
 	BYTE *PaletteMap;
 	int PaletteSize;
 	DWORD StartOfIDAT;
+	// [Doruk-Aksoy] A paletted picture whose PaletteMap waits for its first 8-bit pixels (MakePaletteMap).
+	bool PaletteMapPending = false;
 
 	void MakeTexture ();
+	void MakePaletteMap (FileReader &lump);
 
 	friend class FTexture;
 };
@@ -339,14 +343,13 @@ FPNGTexture::FPNGTexture (FileReader &lump, int lumpnum, const FString &filename
 		break;
 
 	case 3:		// Paletted
-		PaletteMap = new BYTE[PaletteSize];
-		GPalette.MakeRemap (p.palette, PaletteMap, trans, PaletteSize);
+		// [Doruk-Aksoy] Remapped when its 8-bit pixels are first made, as remapping each of a mod's 50000 paletted PNGs here took a second of every launch.
+		PaletteMapPending = true;
 		for (i = 0; i < PaletteSize; ++i)
 		{
 			if (trans[i] == 0)
 			{
 				bMasked = true;
-				PaletteMap[i] = 0;
 			}
 		}
 		break;
@@ -469,6 +472,30 @@ const BYTE *FPNGTexture::GetPixels ()
 //
 //==========================================================================
 
+// [Doruk-Aksoy] The paletted picture's remap to the game palette, PLTE's colours with tRNS's clear ones made colour 0, as the constructor once made it.
+void FPNGTexture::MakePaletteMap (FileReader &lump)
+{
+	PaletteMapPending = false;
+	std::vector<uint8_t> head(StartOfIDAT);
+	lump.Seek (0, SEEK_SET);
+	head.resize((size_t)MAX<long>(0, lump.Read (head.data(), (long)head.size())));
+	zx::png::PngColor colors[256];
+	zx::png::ComputePngTrueColorPalette (head.data(), head.size(), colors);
+	DWORD palette[256];
+	BYTE trans[256];
+	for (int i = 0; i < 256; ++i)
+	{
+		palette[i] = MAKERGB(colors[i].r, colors[i].g, colors[i].b);
+		trans[i] = colors[i].a;
+	}
+	PaletteMap = new BYTE[PaletteSize];
+	GPalette.MakeRemap (palette, PaletteMap, trans, PaletteSize);
+	for (int i = 0; i < PaletteSize; ++i)
+	{
+		if (trans[i] == 0) PaletteMap[i] = 0;
+	}
+}
+
 void FPNGTexture::MakeTexture ()
 {
 	FileReader *lump;
@@ -490,6 +517,7 @@ void FPNGTexture::MakeTexture ()
 	else
 	{
 		DWORD len, id;
+		if (PaletteMapPending) MakePaletteMap (*lump);
 		lump->Seek (StartOfIDAT, SEEK_SET);
 		lump->Read(&len, 4);
 		lump->Read(&id, 4);
