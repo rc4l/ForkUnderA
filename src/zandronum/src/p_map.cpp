@@ -3986,8 +3986,6 @@ bool FSlide::BounceWall(AActor *mo)
 {
 	fixed_t         leadx, leady;
 	int             side;
-	angle_t         lineangle, moveangle, deltaangle;
-	fixed_t         movelen;
 	line_t			*line;
 
 	// [Doruk-Aksoy] uzdoom@72ed0c437: the plane flags count too, since a ramp stops an XY move with no line in the way.
@@ -4075,35 +4073,23 @@ bool FSlide::BounceWall(AActor *mo)
 	}
 
 	side = P_PointOnLineSide(mo->x, mo->y, line);
-	lineangle = R_PointToAngle2(0, 0, line->dx, line->dy);
-	if (side == 1)
-	{
-		lineangle += ANG180;
-	}
-	moveangle = R_PointToAngle2(0, 0, mo->velx, mo->vely);
-	deltaangle = (2 * lineangle) - moveangle;
+	// [Doruk-Aksoy] uzdoom: the mirrored angle, the speed and the push off the line with exact trig, as the fine tables' truncated angles and entries lost speed every bounce.
+	const double deltaangle = zx::bounce::ComputeWallBounceAngle(line->dx.Raw(), line->dy.Raw(), side == 1, mo->velx.Raw(), mo->vely.Raw());
 	// [Doruk-Aksoy] uzdoom: +KEEPBOUNCEANGLE keeps its yaw through a bounce.
 	if (!(mo->BounceFlags & BOUNCE_KeepAngle))
-		mo->angle = deltaangle;
+		mo->angle = zx::bounce::ComputeAngleToBam(deltaangle);
 
-	lineangle >>= ANGLETOFINESHIFT;
-	deltaangle >>= ANGLETOFINESHIFT;
-
-	movelen = fixed_t(sqrt((double)(double(mo->velx)*double(mo->velx) + double(mo->vely)*double(mo->vely))));
-	movelen = FixedMul(movelen, zx::mbf21::GetWallBounceFactor(mo));	// [Doruk-Aksoy] uzdoom@9082ef7d
+	const double movelen = zx::bounce::ComputeWallBounceSpeed(mo->velx.Raw(), mo->vely.Raw(), zx::mbf21::GetWallBounceFactor(mo).Raw());	// [Doruk-Aksoy] uzdoom@9082ef7d
 
 	FBoundingBox box(mo->x, mo->y, mo->radius);
 	if (box.BoxOnLineSide(line) == -1)
 	{
-		mo->SetOrigin(mo->x + FixedMul(mo->radius,
-			finecosine[deltaangle]), mo->y + FixedMul(mo->radius, finesine[deltaangle]), mo->z);
+		const zx::bounce::RawVector push = zx::bounce::ComputeAlongAngle(double(mo->radius.Raw()), deltaangle);
+		mo->SetOrigin(mo->x + fixed_t::FromRaw(push.x), mo->y + fixed_t::FromRaw(push.y), mo->z);
 	}
-	if (movelen < FRACUNIT)
-	{
-		movelen = 2 * FRACUNIT;
-	}
-	mo->velx = FixedMul(movelen, finecosine[deltaangle]);
-	mo->vely = FixedMul(movelen, finesine[deltaangle]);
+	const zx::bounce::RawVector vel = zx::bounce::ComputeAlongAngle(movelen, deltaangle);
+	mo->velx = fixed_t::FromRaw(vel.x);
+	mo->vely = fixed_t::FromRaw(vel.y);
 	if (mo->BounceFlags & BOUNCE_UseBounceState)
 	{
 		FState *bouncestate = mo->FindState(NAME_Bounce, NAME_Wall);
@@ -4179,16 +4165,15 @@ bool P_BounceActor(AActor *mo, AActor *BlockingMobj, bool ontop)
 
 		if (!ontop)
 		{
-			fixed_t speed;
-			angle_t angle = R_PointToAngle2(BlockingMobj->x,
-				BlockingMobj->y, mo->x, mo->y) + ANGLE_1*((pr_bounce() % 16) - 8);
-			speed = fixed_t::FromRaw(zx::bounce::ComputeBounceSpeedXY(mo->velx.Raw(), mo->vely.Raw()));	// [Doruk-Aksoy] uzdoom@9082ef7d: the exact speed, so a bouncer wedged against an actor never gains speed.
-			speed = FixedMul(speed, zx::mbf21::GetWallBounceFactor(mo)); // [GZ] was 0.75, using wallbouncefactor seems more consistent
+			// [Doruk-Aksoy] uzdoom: the exact angle and speed along it with exact trig, so a bouncer wedged against an actor neither gains speed (P_AproxDistance) nor loses it (the fine tables).
+			const double angle = zx::bounce::ComputeAngleTo(BlockingMobj->x.Raw(), BlockingMobj->y.Raw(), mo->x.Raw(), mo->y.Raw())
+				+ zx::bounce::ComputeDegrees((pr_bounce() % 16) - 8);
+			const double speed = zx::bounce::ComputeBounceSpeed(mo->velx.Raw(), mo->vely.Raw(), zx::mbf21::GetWallBounceFactor(mo).Raw()); // [GZ] was 0.75, using wallbouncefactor seems more consistent
 			if (!(mo->BounceFlags & BOUNCE_KeepAngle))
-				mo->angle = angle;
-			angle >>= ANGLETOFINESHIFT;
-			mo->velx = FixedMul(speed, finecosine[angle]);
-			mo->vely = FixedMul(speed, finesine[angle]);
+				mo->angle = zx::bounce::ComputeAngleToBam(angle);
+			const zx::bounce::RawVector vel = zx::bounce::ComputeAlongAngle(speed, angle);
+			mo->velx = fixed_t::FromRaw(vel.x);
+			mo->vely = fixed_t::FromRaw(vel.y);
 			mo->PlayBounceSound(true);
 			if (mo->BounceFlags & BOUNCE_UseBounceState)
 			{
