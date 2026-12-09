@@ -44,7 +44,7 @@
 #include "a_sharedglobal.h"
 #include "dsectoreffect.h"
 #include "farchive.h"
-#include "features/zscript/engine/saves.h"
+#include "features/zscript/zscript.h"
 
 CCMD (dumpactors)
 {

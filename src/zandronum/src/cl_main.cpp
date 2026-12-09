@@ -191,7 +191,7 @@
 #include "features/decorate-uzdoom/mugshot.h"   // [Doruk-Aksoy] the mugshot state a server sends
 #include "features/acs-player-fields/playerfields.h"   // [Doruk-Aksoy] a pawn field a server sends
 #include "computation/psprite_overlay_compute.h"   // [Doruk-Aksoy] whose state line an overlay command takes
-#include "features/zscript/interface/overrides.h"	// [rc4l] a script class's overrides of the engine virtuals
+#include "features/zscript/zscript.h"	// [rc4l] a script class's overrides of the engine virtuals
 
 // [rc4l] fov-interp: the player's chosen FOV, restored on respawn.
 EXTERN_CVAR (Float, fov)
@@ -6377,7 +6377,7 @@ static void client_EnterThingFrame( AActor *pActor, FState *state, bool bCallSta
 	if ( (pActor->ObjectFlags & OF_JustSpawned) && pActor->state && pActor->state->GetNoDelay() )
 	{
 		zs::CallPostBeginPlay(pActor);
-		zs::CallTick(pActor);
+		pActor->CallTick();
 	}
 
 	pActor->SetState( state, ( bCallStateFunction == false ));

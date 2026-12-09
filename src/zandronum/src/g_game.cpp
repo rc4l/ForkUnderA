@@ -157,7 +157,7 @@
 #include "features/mcp-bridge/computation/mcprpc_compute.h"   // [Doruk-Aksoy] zx::mcp::ComputeTiccmdSource
 #include "features/decorate-uzdoom/classprops.h"   // [Doruk-Aksoy] LookScale
 #include "features/gameinfo-movespeed/computation/movespeed_compute.h"   // [Doruk-Aksoy] ComputeTierMove, ComputeTurboThreshold
-#include "features/zscript/interface/overrides.h"	// [rc4l] a script class's overrides of the engine virtuals
+#include "features/zscript/zscript.h"	// [rc4l] a script class's overrides of the engine virtuals
 
 static FRandom pr_dmspawn ("DMSpawn");
 static FRandom pr_pspawn ("PlayerSpawn");

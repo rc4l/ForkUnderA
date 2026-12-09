@@ -1,0 +1,6 @@
+{
+  "what": "two thousand script movers overriding Tick and CanCollideWith, and a handler on every spawn and damage event, run to their end; scenarios/zscriptstress.mjs times them",
+  "checks": [],
+  "summon": "StressRunner",
+  "settleTics": 720
+}

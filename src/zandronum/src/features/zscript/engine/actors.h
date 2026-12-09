@@ -4,13 +4,9 @@
 // [rc4l] Script actor classes on FUA's DECORATE machinery.
 #pragma once
 
-class AActor;
-class FName;
+#include "features/zscript/zscript.h"
 
 namespace zs {
-
-// [rc4l] Runs a script class's DamageMobj override, which the engine's damage calls in place of its own.
-int CallDamageMobj(AActor *target, AActor *inflictor, AActor *source, int damage, FName mod, int flags);
 
 // [rc4l] Points the compiler's actor hooks at FUA's DECORATE machinery, before a load.
 void InstallActorHooks();

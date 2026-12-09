@@ -96,8 +96,7 @@
 #include "features/net-replication/computation/actorstate_compute.h"   // [Doruk-Aksoy] ComputeSettledDeathZ
 #include "computation/playerskin_compute.h"
 #include "computation/inventoryselect_compute.h"	// [rc4l] ComputeSelectsInventory, ComputeInventoryBarTics
-#include "features/zscript/interface/overrides.h"	// [rc4l] a script class's DamageMobj override
-#include "features/zscript/engine/actors.h"
+#include "features/zscript/zscript.h"	// [rc4l] a script class's DamageMobj override
 
 // [BC] Ugh.
 void SERVERCONSOLE_UpdatePlayerInfo( LONG lPlayer, ULONG ulUpdateFlags );

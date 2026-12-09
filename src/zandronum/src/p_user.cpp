@@ -55,7 +55,7 @@
 #include "c_dispatch.h"
 #include "tarray.h"
 #include "thingdef/thingdef.h"
-#include "features/zscript/interface/overrides.h"	// [rc4l] a script class's overrides of the engine virtuals
+#include "features/zscript/zscript.h"	// [rc4l] a script class's overrides of the engine virtuals
 #include "g_level.h"
 #include "d_net.h"
 #include "gstrings.h"
@@ -4536,7 +4536,7 @@ void P_PredictPlayer (player_t *player)
 	{
 		player->cmd = localcmds[i % LOCALCMDTICS];
 		P_PlayerThink (player);
-		zs::CallTick(player->mo);
+		player->mo->CallTick();
 	}
 }
 */

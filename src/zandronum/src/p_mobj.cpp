@@ -77,7 +77,7 @@
 #include "a_keys.h"
 #include "p_conversation.h"
 #include "thingdef/thingdef.h"
-#include "features/zscript/interface/overrides.h"	// [rc4l] a script class's overrides of the engine virtuals
+#include "features/zscript/zscript.h"	// [rc4l] a script class's overrides of the engine virtuals
 #include "g_game.h"
 #include "teaminfo.h"
 #include "r_data/r_translate.h"

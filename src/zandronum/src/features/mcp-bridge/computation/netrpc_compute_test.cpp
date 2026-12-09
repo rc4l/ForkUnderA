@@ -320,6 +320,40 @@ TEST(ComputeLineStateJson, AlphaAndFlags)
 	EXPECT_EQ("{\"i\":31,\"alpha\":0.750,\"flags\":16777218,\"automapStyle\":7,\"mapped\":1,\"health\":0}", ComputeLineStateJson(r));
 }
 
+TEST(ComputePlayerStateJson, CountsWeaponAndInventorySortedByClass)
+{
+	PlayerStateRow r;
+	r.index = 1;
+	r.health = 100;
+	r.armor = 50;
+	r.frags = 2;
+	r.kills = 3;
+	r.items = 4;
+	r.secrets = 5;
+	r.weapon = "Pistol";
+	r.inventory = { { "Shell", 20 }, { "Clip", 50 } };
+	EXPECT_EQ("{\"i\":1,\"health\":100,\"armor\":50,\"frags\":2,\"kills\":3,\"items\":4,\"secrets\":5,\"weapon\":\"Pistol\",\"inventory\":[[\"Clip\",50],[\"Shell\",20]]}",
+		ComputePlayerStateJson(r));
+	r.inventory.clear();
+	EXPECT_EQ("{\"i\":1,\"health\":100,\"armor\":50,\"frags\":2,\"kills\":3,\"items\":4,\"secrets\":5,\"weapon\":\"Pistol\",\"inventory\":[]}", ComputePlayerStateJson(r));
+}
+
+TEST(ComputeLevelStateJson, GravityAirSkiesAndCounts)
+{
+	LevelStateRow r;
+	r.gravity = 400;
+	r.airControl = 0.25;
+	r.skySpeed1 = 1;
+	r.skySpeed2 = -0.5;
+	r.foundSecrets = 1;
+	r.totalSecrets = 2;
+	r.foundItems = 3;
+	r.totalItems = 4;
+	r.killedMonsters = 5;
+	r.totalMonsters = 6;
+	EXPECT_EQ("{\"gravity\":400.000,\"aircontrol\":0.250,\"skyspeed\":[1.000,-0.500],\"secrets\":[1,2],\"items\":[3,4],\"monsters\":[5,6]}", ComputeLevelStateJson(r));
+}
+
 TEST(ComputePageRange, ClampedToWhatExists)
 {
 	int b = -1, e = -1;

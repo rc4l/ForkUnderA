@@ -8,12 +8,15 @@
 // "summon" names a class the runner summons once the level starts, on both engines, for a trial that drives itself
 // from an actor. "saveload": { "saveAfterTics": N } saves N tics after that on ours, then loads the save: every
 // `zstrial state <key> <value>` line the trial printed after the save must print again, the same, after the load.
+// "hosted": { "players": N, "observers": M } plays it too on a server with N players and M observers: the checks
+// must pass in the server's log, and each client's world must agree with the server's (netdiff), with no replication misses.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { pk3 } from "../src/udmf.mjs";
-import { runScenarioIfMain, compareEachLaunch, isMain } from "../src/template.mjs";
+import { runScenarioIfMain, compareEachLaunch, compareOfflineAndOnline, isMain } from "../src/template.mjs";
+import { clientAgreement } from "../src/netdiff.mjs";
 import { runUzdoom, uzdoomEntered } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
 
@@ -148,6 +151,22 @@ export function judgeLaunchFor(spec, exec = cap.exec, waitTics = cap.waitTics) {
   };
 }
 
+// [rc4l] A hosted trial's one netplay configuration, its players and observers as trial.json asks.
+export function hostedConfigs(spec) {
+  return spec.hosted ? [{ name: "hosted", players: spec.hosted.players ?? 1, observers: spec.hosted.observers ?? 0 }] : [];
+}
+
+// [rc4l] The trial on a server: given its tics once every client is in, its checks judged by the server's log, then each client's world held to the server's.
+export function judgeHostedFor(spec, waitTics = cap.waitTics, agreement = clientAgreement) {
+  return async (set, label) => {
+    await waitTics(set.server.c, spec.settleTics);
+    const log = [set.server.inst.log, set.server.inst.stdioLog].map(readLog).join("\n");
+    const own = verdict(`${spec.name} ${label}`, judgeTrialLog(spec, log), spec.what);
+    const agreed = await agreement(set.server.c, set.clients, `${spec.name} ${label}`);
+    return { lines: [own.line, ...agreed.lines], failed: own.failed + agreed.failed };
+  };
+}
+
 // [rc4l] The trial named on the command line: the first word that is neither a flag, a flag's value nor a port.
 export function trialArg(argv = process.argv.slice(2)) {
   for (let i = 0; i < argv.length; i++) {
@@ -166,6 +185,7 @@ if (isMain(import.meta.url) && process.argv.includes("--uzdoom")) {
 } else {
   runScenarioIfMain(import.meta.url, () => {
     const spec = trialSpec(trialArg());
-    return { name: `zstrial-${spec.name}`, wad: pk3(trialFiles(spec.dir)), maps: [spec.map], sides: [{ name: "vk" }], judgeLaunch: judgeLaunchFor(spec) };
-  }, compareEachLaunch);
+    return { name: `zstrial-${spec.name}`, wad: pk3(trialFiles(spec.dir)), maps: [spec.map], sides: [{ name: "vk" }], judgeLaunch: judgeLaunchFor(spec),
+      configs: hostedConfigs(spec), judgeNetplay: judgeHostedFor(spec) };
+  }, (opts) => (opts.configs.length ? compareOfflineAndOnline(opts) : compareEachLaunch(opts)));
 }

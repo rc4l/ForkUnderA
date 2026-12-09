@@ -55,7 +55,7 @@
 
 #include <cstddef>
 #include <cstdint>
-#include "features/zscript/interface/overrides.h"	// [rc4l] a script class's overrides of the engine virtuals
+#include "features/zscript/zscript.h"	// [rc4l] a script class's overrides of the engine virtuals
 
 
 static cycle_t ThinkCycles;
@@ -517,12 +517,12 @@ int DThinker::TickThinkers (FThinkerList *list, FThinkerList *dest)
 				{
 					const PClass *cls = node->GetClass();
 					const int64_t start = zx::telemetry::NowNs();
-					zs::CallTick(node);
+					node->CallTick();
 					s_thinkerTimes.Add (cls, cls->TypeName.GetChars(), zx::telemetry::NowNs() - start);
 				}
-				else zs::CallTick(node);
+				else node->CallTick();
 #else
-				zs::CallTick(node);
+				node->CallTick();
 #endif
 			}
 			// [Kaori-Chani] features/net-snapshot: after its first Tick, a cosmetic copy held
@@ -542,6 +542,11 @@ int DThinker::TickThinkers (FThinkerList *list, FThinkerList *dest)
 
 void DThinker::Tick ()
 {
+}
+
+void DThinker::CallTick ()
+{
+	zs::CallTick (this);
 }
 
 size_t DThinker::PropagateMark()

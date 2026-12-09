@@ -67,6 +67,7 @@ public:
 	void Destroy ();
 	virtual ~DThinker ();
 	virtual void Tick ();
+	void CallTick ();	// [rc4l] Tick, or the class's script override of it.
 	virtual void PostBeginPlay ();	// Called just before the first tick
 	size_t PropagateMark();
 	

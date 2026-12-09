@@ -76,6 +76,10 @@ hello    {"t":"hello","engine":"forkundera","bridge":"2.0.0","pid":N,"caps":[...
   reflection, scale and rotation, every sidedef's textures, light and flags, and every line's alpha and the
   flags clients move by (`features/net-protocol/lineflags.h`). `offsets` adds the planes' and wall parts' texture offsets, which scrollers
   move on each machine's own clock, so netdiff leaves them out.
+  `world.playerstate` lists each player in the game: health, armor, frags, kills, items, secrets, the ready weapon
+  and the inventory, sorted by class. `world.levelstate` gives the level's gravity, air control, sky speeds and
+  its found and total secrets, items and monsters. netdiff holds every client to the server's level and to each
+  player's shared fields, and its own player's health, armor and inventory too.
   `world.translation {translation | name}` reads one translation table, by an actor's translation value or a
   TRNSLATE name: its remap and colours, with the game palette's colours and order (`ComputeIntListJson`).
   `world.cameratextures` lists every camera texture (`SetCameraToTexture`): its texture, field of

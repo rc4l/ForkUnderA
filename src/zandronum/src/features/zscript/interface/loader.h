@@ -4,6 +4,8 @@
 // [rc4l] FUA's way into the script compiler: UZDoom's LoadActors and ParseScripts without the actor work, which phase 3 adds.
 #pragma once
 
+#include "features/zscript/zscript.h"
+
 namespace zs {
 
 // [rc4l] Readies the type system and the native tables once per run, after PClass::StaticInit has registered the engine's classes.
@@ -20,9 +22,6 @@ int BuildScriptFunctions(bool stubModBodies = false);
 bool LoadScripts(bool build = true);
 // [rc4l] Builds the functions a load left for later, if any.
 void BuildLoadedScripts();
-
-// [rc4l] Frees everything a load made but its classes, which PClass::ClearRuntimeData frees on a restart; does nothing when nothing is loaded.
-void UnloadScripts();
 
 // [rc4l] Whether a load is in place, until UnloadScripts.
 bool ScriptsLoaded();

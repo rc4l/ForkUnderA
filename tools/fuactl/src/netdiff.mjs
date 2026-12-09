@@ -14,12 +14,39 @@ export async function readPaged(c, method, key, { page = 512 } = {}) {
   }
 }
 
-// [rc4l] One instance's world: its net state, synced actors, sectors, sidedefs and lines (none from an engine older than world.linestate).
+// [rc4l] One instance's world: its net state, synced actors, sectors, sidedefs and lines (none from an engine older than world.linestate), and its players and level (null from one older than world.playerstate).
 export async function readWorld(c, { sides = true } = {}) {
   const net = await c.rpc("net.state", {});
   const actors = await c.rpc("world.actors", { limit: 100000 });
   return { net, tic: actors?.tic ?? net?.gametic ?? 0, actors: actors?.actors || [], sectors: await readPaged(c, "world.sectorstate", "sectors"),
-    sides: sides ? await readPaged(c, "world.sidestate", "sides") : [], lines: sides ? await readPaged(c, "world.linestate", "lines").catch(() => []) : [] };
+    sides: sides ? await readPaged(c, "world.sidestate", "sides") : [], lines: sides ? await readPaged(c, "world.linestate", "lines").catch(() => []) : [],
+    players: (await c.rpc("world.playerstate", {}).catch(() => null))?.players ?? null, level: (await c.rpc("world.levelstate", {}).catch(() => null))?.level ?? null };
+}
+
+// [rc4l] The player fields every client is sent, and those only the player's own client is.
+export const PLAYER_FIELDS_ALL = ["frags", "kills", "items", "secrets", "weapon"];
+export const PLAYER_FIELDS_OWNER = ["health", "armor", "inventory"];
+
+// [rc4l] What differs between a server's players and a client's, by player number: each player's shared fields, and the client's own player's owner fields; nothing from an engine with no world.playerstate.
+export function diffPlayers(server, client, own) {
+  if (!server || !client) return [];
+  const out = [];
+  const k = new Map(client.map((p) => [p.i, p]));
+  for (const a of server) {
+    const b = k.get(a.i);
+    if (!b) { out.push({ kind: "player", i: a.i, what: `player ${a.i} only on the server` }); continue; }
+    const fields = [...PLAYER_FIELDS_ALL, ...(a.i === own ? PLAYER_FIELDS_OWNER : [])];
+    const differ = fields.filter((f) => JSON.stringify(a[f]) !== JSON.stringify(b[f])).map((f) => `${f} ${JSON.stringify(a[f])}/${JSON.stringify(b[f])}`);
+    if (differ.length) out.push({ kind: "player", i: a.i, what: `player ${a.i}: ${differ.join(", ")} (server/client)` });
+  }
+  return out;
+}
+
+// [rc4l] What differs between a server's level state and a client's, field by field; nothing from an engine with no world.levelstate.
+export function diffLevel(server, client) {
+  if (!server || !client) return [];
+  const differ = Object.keys(server).filter((f) => JSON.stringify(server[f]) !== JSON.stringify(client[f])).map((f) => `${f} ${JSON.stringify(server[f])}/${JSON.stringify(client[f])}`);
+  return differ.length ? [{ kind: "level", what: `level: ${differ.join(", ")} (server/client)` }] : [];
 }
 
 // [rc4l] The sample of a server's history nearest to tic, never later than it when an earlier one exists, or null for no history.
@@ -111,7 +138,7 @@ export async function recordServerHistory(sc, { seconds = 2, sleep = cap.sleep, 
 
 // [rc4l] A netdiff verdict as lines: agreed, or each difference.
 export function diffLines(label, diffs, compared) {
-  if (!diffs.length) return [`AGREE ${label}: ${compared.actors} actors, ${compared.sectors} sectors, ${compared.sides} sides${compared.lines ? `, ${compared.lines} lines` : ""}`];
+  if (!diffs.length) return [`AGREE ${label}: ${compared.actors} actors, ${compared.sectors} sectors, ${compared.sides} sides${compared.lines ? `, ${compared.lines} lines` : ""}${compared.players ? `, ${compared.players} players` : ""}`];
   return [`DIFFER ${label}: ${diffs.length} difference(s)`, ...diffs.slice(0, 40).map((d) => `  ${d.what}`), ...(diffs.length > 40 ? [`  ... ${diffs.length - 40} more`] : [])];
 }
 
@@ -124,8 +151,9 @@ export async function netdiff(sc, cc, { tolerance = DEFAULT_TOLERANCE, seconds =
   history.push({ tic: server.tic, actors: server.actors });
   const aligned = sampleAt(history, client.net?.serverTic ?? server.tic) || { tic: server.tic, actors: server.actors };
   const own = client.actors.filter((a) => a.player === client.net?.consoleplayer).map((a) => a.netid);
-  const diffs = [...diffMap(server, client, { tolerance }), ...diffActors(aligned.actors, client.actors, { tolerance, skip: new Set(own) })];
-  return { diffs, compared: { actors: client.actors.length, sectors: client.sectors.length, sides: client.sides.length, lines: (client.lines || []).length }, alignedTic: aligned.tic, clientTic: client.net?.serverTic };
+  const diffs = [...diffMap(server, client, { tolerance }), ...diffActors(aligned.actors, client.actors, { tolerance, skip: new Set(own) }),
+    ...diffPlayers(server.players, client.players, client.net?.consoleplayer), ...diffLevel(server.level, client.level)];
+  return { diffs, compared: { actors: client.actors.length, sectors: client.sectors.length, sides: client.sides.length, lines: (client.lines || []).length, players: (client.players || []).length }, alignedTic: aligned.tic, clientTic: client.net?.serverTic };
 }
 
 // [rc4l] Each client's netdiff against its server as PASS or FAIL lines named by its role and player, and how many failed.

@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace zx { namespace mcp {
@@ -147,6 +148,28 @@ struct LineStateRow
 };
 
 std::string ComputeLineStateJson(const LineStateRow &row);
+
+// [rc4l] One player as a netgame sends it: the counts and weapon every client is sent, and the health, armor and inventory its owner is.
+struct PlayerStateRow
+{
+	int index = 0;
+	int health = 0, armor = 0;
+	int frags = 0, kills = 0, items = 0, secrets = 0;
+	std::string weapon;
+	std::vector<std::pair<std::string, int>> inventory;   // [rc4l] each item's class and amount, in any order
+};
+
+// [rc4l] A player's world.playerstate row, its inventory sorted by class so two instances list it alike.
+std::string ComputePlayerStateJson(PlayerStateRow row);
+
+// [rc4l] The level's state every client is sent: its gravity, air control, sky scroll speeds and counts.
+struct LevelStateRow
+{
+	double gravity = 0, airControl = 0, skySpeed1 = 0, skySpeed2 = 0;
+	int totalSecrets = 0, foundSecrets = 0, totalItems = 0, foundItems = 0, totalMonsters = 0, killedMonsters = 0;
+};
+
+std::string ComputeLevelStateJson(const LevelStateRow &row);
 
 // [Doruk-Aksoy] One live particle: where it is in map units, its alpha, fade, size and size step, the tics it has left, its 0xRRGGBB and whether it is fullbright.
 struct ParticleRow

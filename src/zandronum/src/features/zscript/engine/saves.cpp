@@ -8,7 +8,7 @@
 #include "s_sound.h"
 #include "textures/textures.h"
 #include "features/zscript/interface/savefields.h"
-#include "features/zscript/engine/saves.h"
+#include "features/zscript/zscript.h"
 
 namespace zs {
 

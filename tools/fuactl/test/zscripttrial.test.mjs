@@ -3,7 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
-import { trialFiles, trialSpec, trialResults, judgeTrialLog, uzdoomScriptErrors, trialArg, runTrialInUzdoom, loadWarnings, judgeWarnings, judgeLaunchFor, trialState, judgeSaveLoad, TRIALS_DIR, SETTLE_TICS } from "../scenarios/zscripttrial.mjs";
+import os from "node:os";
+import { trialFiles, trialSpec, trialResults, judgeTrialLog, uzdoomScriptErrors, trialArg, runTrialInUzdoom, loadWarnings, judgeWarnings, judgeLaunchFor, trialState, judgeSaveLoad, hostedConfigs, judgeHostedFor, TRIALS_DIR, SETTLE_TICS } from "../scenarios/zscripttrial.mjs";
 
 const spec = (checks) => ({ name: "t", checks, what: "w", map: "MAP01", settleTics: 1 });
 
@@ -129,4 +130,27 @@ test("every trial in the repository has a trial.json naming what it proves", () 
     assert.ok(s.what && s.what !== name, `${name} says what it proves`);
     assert.ok(trialFiles(s.dir).some((f) => /^zscript(\.|$)/i.test(f.name)), `${name} has a ZSCRIPT lump`);
   }
+});
+
+test("a hosted trial plays one configuration with the players and observers it asks for", () => {
+  assert.deepEqual(hostedConfigs({}), []);
+  assert.deepEqual(hostedConfigs({ hosted: { players: 2 } }), [{ name: "hosted", players: 2, observers: 0 }]);
+  assert.deepEqual(hostedConfigs({ hosted: { observers: 1 } }), [{ name: "hosted", players: 1, observers: 1 }]);
+});
+
+test("a hosted trial is judged by the server's log and each client's agreement", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "zstrial-hosted-"));
+  const log = path.join(dir, "server.log");
+  fs.writeFileSync(log, "zstrial a pass\nzstrial done\n");
+  const set = { server: { c: "sc", inst: { log, stdioLog: null } }, clients: [{ c: "cc", role: "observer", player: 1 }] };
+  let waited = 0;
+  const agree = async (sc, clients, label) => ({ lines: [`PASS ${label} observer`], failed: 0 });
+  const judge = judgeHostedFor({ ...spec(["a"]), name: "t" }, async (c, n) => { waited = n; }, agree);
+  const r = await judge(set, "MAP01 hosted");
+  assert.equal(waited, 1);
+  assert.deepEqual(r.lines, ["PASS t MAP01 hosted: w", "PASS t MAP01 hosted observer"]);
+  assert.equal(r.failed, 0);
+  const differ = async () => ({ lines: ["FAIL x"], failed: 1 });
+  const bad = await judgeHostedFor({ ...spec(["a", "b"]), name: "t" }, async () => {}, differ)(set, "MAP01 hosted");
+  assert.equal(bad.failed, 2);
 });

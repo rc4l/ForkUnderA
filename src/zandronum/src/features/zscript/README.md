@@ -88,8 +88,13 @@ the trial with no engine.
 | `trial_badsyntax` | a lump that does not parse is skipped with a warning, and the game starts | 2     |
 | `trial_actor`     | a script actor's overrides, fields and state function, a DECORATE child, and a save and load | 3 |
 | `trial_badreplace` | a mod whose class replaced an actor and then failed is skipped, and the actor spawns as itself | 3 |
+| `trial_handler`   | static and per-map handlers count spawns, damage and deaths, give items, change a level setting and swap a monster, alike on a server and its clients | 4 |
+| `trial_stress`    | two thousand script movers and a handler on every spawn and damage, timed by `scenarios/zscriptstress.mjs` against their DECORATE twins | 4 |
 
 `trial_lang` runs its checks from an event handler, so on ours it runs in the engine once event handlers do.
+
+A trial.json with `"hosted": {"players": N, "observers": M}` also plays on a server: the checks must pass in the
+server's log, and each client's world must agree with the server's, with no replication misses.
 
 ## Actors
 
@@ -102,7 +107,7 @@ fixed_t fields and the BAM angles convert as they load and store. Fields FUA kee
 `pitch`, are not exported yet: they are declared, and a function that uses one does not compile and becomes a stub.
 
 A class records which of `Tick`, `PostBeginPlay`, `BeginPlay` and `DamageMobj` its scripts override, and the engine
-calls its C++ directly unless it has one (`interface/overrides.h`). A script's fields go into saves after the engine's
+calls its C++ directly unless it has one. The engine includes only `zscript.h`, which declares what it calls here. A script's fields go into saves after the engine's
 own, behind a signature of their names and types, and a save made with other scripts stops the load with an error.
 
 ## Benchmarks
@@ -179,9 +184,10 @@ fua_zs_eval "int a = 2; for (int i = 0; i < 5; i++) a *= 2; Console.Printf(\"%d\
 | `thingdef.cpp` `DecoDerivedClass` | a DECORATE class that extends a script class gets its script type (`DeriveScriptClass`) |
 | `thingdef_data.cpp` `GetFlagList` | the actor flags, which script reads as `b` fields                                   |
 | `thingdef_codeptr.cpp` `pr_cajump` | the random generator script's `random` calls in state functions share with DECORATE |
-| `dthinker.cpp`                | `PostBeginPlay` and `Tick` through `zs::CallPostBeginPlay` and `zs::CallTick`          |
+| `dthinker.h` `CallTick`       | `Tick` or its script override (`zs::CallTick`), which every engine tick calls           |
+| `dthinker.cpp`                | `PostBeginPlay` through `zs::CallPostBeginPlay`                                         |
 | `p_mobj.cpp`, `g_game.cpp`    | `BeginPlay` through `zs::CallBeginPlay`                                                 |
-| `p_user.cpp`, `cl_demo.cpp`, `cl_main.cpp`, `net-snapshot/ghostactor.cpp` | each direct `Tick`, `BeginPlay` and `PostBeginPlay` through `zs::Call*` |
+| `p_user.cpp`, `cl_demo.cpp`, `cl_main.cpp`, `net-snapshot/ghostactor.cpp` | each direct `Tick` through `CallTick`, `BeginPlay` and `PostBeginPlay` through `zs::Call*` |
 | `p_interaction.cpp` `P_DamageMobj` | calls a `DamageMobj` override; the C++ is `P_DamageMobjNative`, which `Super` reaches |
 | `dobject_engine.cpp` `SerializeUserVars` | a script's fields after the engine's (`zs::ArchiveScriptFields`)             |
 | `dobjtype_actor.cpp` `RemovingSince` | the classes that stay forget replacements by the classes a failed mod made       |

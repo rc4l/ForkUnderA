@@ -132,6 +132,24 @@ std::string ComputeLineStateJson(const LineStateRow &row)
 		+ ",\"automapStyle\":" + std::to_string(row.automapStyle) + ",\"mapped\":" + (row.mapped ? "1" : "0") + ",\"health\":" + std::to_string(row.health) + "}";
 }
 
+std::string ComputePlayerStateJson(PlayerStateRow row)
+{
+	std::sort(row.inventory.begin(), row.inventory.end());
+	std::string items;
+	for (size_t k = 0; k < row.inventory.size(); k++)
+		items += (k ? ",[" : "[") + Quoted(row.inventory[k].first) + "," + std::to_string(row.inventory[k].second) + "]";
+	return "{\"i\":" + std::to_string(row.index) + ",\"health\":" + std::to_string(row.health) + ",\"armor\":" + std::to_string(row.armor)
+		+ ",\"frags\":" + std::to_string(row.frags) + ",\"kills\":" + std::to_string(row.kills) + ",\"items\":" + std::to_string(row.items)
+		+ ",\"secrets\":" + std::to_string(row.secrets) + ",\"weapon\":" + Quoted(row.weapon) + ",\"inventory\":[" + items + "]}";
+}
+
+std::string ComputeLevelStateJson(const LevelStateRow &row)
+{
+	return "{\"gravity\":" + Num(row.gravity) + ",\"aircontrol\":" + Num(row.airControl) + ",\"skyspeed\":[" + Num(row.skySpeed1) + "," + Num(row.skySpeed2)
+		+ "],\"secrets\":[" + std::to_string(row.foundSecrets) + "," + std::to_string(row.totalSecrets) + "],\"items\":[" + std::to_string(row.foundItems) + ","
+		+ std::to_string(row.totalItems) + "],\"monsters\":[" + std::to_string(row.killedMonsters) + "," + std::to_string(row.totalMonsters) + "]}";
+}
+
 std::string ComputeParticleRowJson(const ParticleRow &row)
 {
 	char fine[160];

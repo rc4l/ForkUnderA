@@ -414,7 +414,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 			"\"sim.tic\",\"sim.hash\",\"sim.seed\",\"sim.pause\",\"sim.resume\",\"sim.step\",\"sim.cheatat\",\"sim.pauseat\",\"browser.refresh\",\"browser.list\",\"browser.add\",\"browser.select\",\"net.hostdiag\",\"net.clients\",\"sim.rngdump\",\"sim.trace\","
 			"\"sim.snapshot\",\"sim.restore\",\"state.player\",\"state.actors\",\"input.event\",\"input.axis\",\"input.look\",\"input.windowpoint\","
 			"\"perf.capture\",\"perf.ticprof\",\"perf.counters\",\"net.bandwidth\","
-			"\"world.sectors\",\"player.setpos\",\"player.camera\",\"player.layers\",\"ui.continue\",\"perf.sample\",\"world.actors\",\"world.sectorstate\",\"world.sidestate\",\"world.linestate\",\"world.translation\",\"world.particles\",\"world.quakes\",\"net.state\",\"view.angle\""
+			"\"world.sectors\",\"player.setpos\",\"player.camera\",\"player.layers\",\"ui.continue\",\"perf.sample\",\"world.actors\",\"world.sectorstate\",\"world.sidestate\",\"world.linestate\",\"world.playerstate\",\"world.levelstate\",\"world.translation\",\"world.particles\",\"world.quakes\",\"net.state\",\"view.angle\""
 			// [Kaori-Chani] And the camera textures' cameras.
 			",\"world.cameratextures\""
 			// [Kaori-Chani] And the live thinkers by class.
@@ -991,6 +991,48 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		}
 		body += "]}";
 		SendOk( id, body );
+	}
+	else if ( cmd == "world.playerstate" )
+	{
+		// [rc4l] Each player in the game as a netgame sends it, to compare a client's players with its server's.
+		std::string body = "{\"tic\":" + I( gametic ) + ",\"players\":[";
+		int n = 0;
+		for ( int i = 0; InLevel() && i < MAXPLAYERS; i++ )
+		{
+			const player_t &p = players[i];
+			if ( !playeringame[i] || p.mo == NULL ) continue;
+			zx::mcp::PlayerStateRow r;
+			r.index = i;
+			r.health = p.health;
+			ABasicArmor *armor = p.mo->FindInventory<ABasicArmor>();
+			r.armor = armor != NULL ? armor->Amount : 0;
+			r.frags = p.fragcount;
+			r.kills = p.killcount;
+			r.items = p.itemcount;
+			r.secrets = p.secretcount;
+			r.weapon = p.ReadyWeapon != NULL ? p.ReadyWeapon->GetClass()->TypeName.GetChars() : "";
+			for ( AInventory *item = p.mo->Inventory; item != NULL; item = item->Inventory )
+				r.inventory.emplace_back( item->GetClass()->TypeName.GetChars(), item->Amount );
+			body += ( n++ ? "," : "" ) + zx::mcp::ComputePlayerStateJson( r );
+		}
+		body += "]}";
+		SendOk( id, body );
+	}
+	else if ( cmd == "world.levelstate" )
+	{
+		// [rc4l] The level's state every client is sent, to compare a client's level with its server's.
+		zx::mcp::LevelStateRow r;
+		r.gravity = level.gravity;
+		r.airControl = FIXED2DBL( level.aircontrol );
+		r.skySpeed1 = level.skyspeed1;
+		r.skySpeed2 = level.skyspeed2;
+		r.totalSecrets = level.total_secrets;
+		r.foundSecrets = level.found_secrets;
+		r.totalItems = level.total_items;
+		r.foundItems = level.found_items;
+		r.totalMonsters = level.total_monsters;
+		r.killedMonsters = level.killed_monsters;
+		SendOk( id, "{\"tic\":" + I( gametic ) + ",\"inlevel\":" + ( InLevel() ? "true" : "false" ) + ",\"level\":" + zx::mcp::ComputeLevelStateJson( r ) + "}" );
 	}
 	else if ( cmd == "net.state" )
 	{

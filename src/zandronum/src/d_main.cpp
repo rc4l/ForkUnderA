@@ -199,7 +199,7 @@
 #include "features/latency/latency.h"   // [rc4l] latency/ counters
 #include "features/join-screen/joinscreen.h" // [Doruk-Aksoy] JoinScreen_Draw
 #include "features/stock-extras/computation/stockextras_compute.h" // [Doruk-Aksoy] lights.pk3 and brightmaps.pk3
-#include "features/zscript/interface/loader.h"   // [rc4l] UnloadScripts before the classes go
+#include "features/zscript/zscript.h"   // [rc4l] UnloadScripts before the classes go
 #include "computation/cvarinfo_compute.h" // [Doruk-Aksoy] CVARINFO's attribute words
 EXTERN_CVAR(Bool, hud_althud)
 void DrawHUD();

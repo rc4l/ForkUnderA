@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sampleAt, angleApart, diffActors, diffMap, diffLines, readPaged, readWorld, recordServerHistory, netdiff, clientAgreement, DEFAULT_TOLERANCE } from "../src/netdiff.mjs";
+import { sampleAt, angleApart, diffActors, diffMap, diffLines, readPaged, readWorld, recordServerHistory, netdiff, clientAgreement, diffPlayers, diffLevel, DEFAULT_TOLERANCE } from "../src/netdiff.mjs";
 
 const actor = (netid, extra = {}) => ({ netid, c: "DoomImp", x: 0, y: 0, z: 0, angle: 90, health: 60, player: -1, ...extra });
 const sector = (i, extra = {}) => ({ i, floor: 0, ceiling: 128, light: 160, color: 16777215, fade: 0, desat: 0, floorTex: "F", ceilingTex: "C", ...extra });
@@ -125,4 +125,29 @@ test("each client agrees or fails by name", async () => {
   assert.equal(r.failed, 1);
   assert.equal(r.lines[0], "PASS MAP01 lan player player 0: 2 actors, 3 sectors, 4 sides");
   assert.match(r.lines[1], /^FAIL MAP01 lan observer player 1: 1 difference/);
+});
+
+test("a world read takes the players and level, and null from an engine without them", async () => {
+  const rows = { "net.state": {}, "world.actors": { actors: [] }, "world.playerstate": { players: [{ i: 0 }] }, "world.levelstate": { level: { gravity: 400 } } };
+  const w = await readWorld({ rpc: async (m) => rows[m] }, { sides: false });
+  assert.deepEqual(w.players, [{ i: 0 }]);
+  assert.deepEqual(w.level, { gravity: 400 });
+  const old = await readWorld({ rpc: async (m) => { if (m.startsWith("world.p") || m.startsWith("world.l")) throw new Error("unknown"); return rows[m]; } }, { sides: false });
+  assert.equal(old.players, null);
+  assert.equal(old.level, null);
+});
+
+test("players differ by their shared fields, and the client's own by its health, armor and inventory too", () => {
+  const p = (i, more = {}) => ({ i, health: 100, armor: 0, frags: 0, kills: 0, items: 0, secrets: 0, weapon: "Pistol", inventory: [["Clip", 50]], ...more });
+  assert.deepEqual(diffPlayers(null, [p(0)], 0), []);
+  assert.deepEqual(diffPlayers([p(0), p(1)], [p(0, { health: 50 }), p(1, { health: 10, kills: 2 })], 0).map((d) => d.what),
+    ["player 0: health 100/50 (server/client)", "player 1: kills 0/2 (server/client)"]);
+  assert.deepEqual(diffPlayers([p(0, { inventory: [["Shell", 20]] })], [p(0)], 0).map((d) => d.what), ['player 0: inventory [["Shell",20]]/[["Clip",50]] (server/client)']);
+  assert.deepEqual(diffPlayers([p(2)], [], 0).map((d) => d.what), ["player 2 only on the server"]);
+});
+
+test("the level differs field by field", () => {
+  assert.deepEqual(diffLevel({ gravity: 800 }, null), []);
+  assert.deepEqual(diffLevel({ gravity: 400, monsters: [1, 2] }, { gravity: 800, monsters: [1, 2] }).map((d) => d.what), ["level: gravity 400/800 (server/client)"]);
+  assert.deepEqual(diffLevel({ gravity: 400 }, { gravity: 400 }), []);
 });

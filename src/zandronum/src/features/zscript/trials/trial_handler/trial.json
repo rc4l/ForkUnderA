@@ -1,0 +1,17 @@
+{
+  "what": "static and per-map handlers count spawns, damage and deaths, give a player items, change a level setting and swap a monster through CheckReplacement, as on UZDoom",
+  "checks": [
+    "handlers",
+    "spawned",
+    "damaged",
+    "died",
+    "items",
+    "level_setting",
+    "replacement"
+  ],
+  "settleTics": 105,
+  "hosted": {
+    "players": 1,
+    "observers": 1
+  }
+}

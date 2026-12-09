@@ -67,7 +67,7 @@
 #include "features/decorate-uzdoom/clientside.h"
 #include "features/decorate-uzdoom/computation/duplicateclass_compute.h"
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
-#include "features/zscript/engine/library.h"   // [rc4l] mods' ZSCRIPT, compiled between the engine's DECORATE and the mods'
+#include "features/zscript/zscript.h"   // [rc4l] mods' ZSCRIPT, compiled between the engine's DECORATE and the mods'
 #include "features/zscript/computation/decorateorder_compute.h"
 #include "features/wad-library/computation/wadlibrary_compute.h"
 
