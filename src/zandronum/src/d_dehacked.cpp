@@ -145,6 +145,19 @@ static TArray<StateMapper> StateMap;
 // use these sound names.
 static TArray<FSoundID> SoundMap;
 
+// [Doruk-Aksoy] DEHSUPP's SoundMap block from its opening brace, its sound names in order.
+static void ReadSoundMapNames(FScanner &sc, TArray<FString> &out)
+{
+	sc.MustGetStringName("{");
+	while (!sc.CheckString("}"))
+	{
+		sc.MustGetString();
+		out.Push(sc.String);
+		if (sc.CheckString("}")) break;
+		sc.MustGetStringName(",");
+	}
+}
+
 // Names of different actor types, in original Doom 2 order
 static TArray<const PClass *> InfoNames;
 
@@ -736,6 +749,36 @@ static FSoundID DehFindSound(int index, bool mustexist = false)
 	default:
 		return FSoundID(0);
 	}
+}
+
+FSoundID DEH_SoundForNumber(int number)
+{
+	// [Doruk-Aksoy] DEHSUPP's names, read once on their own, since SoundMap is freed with the patches' tables and a game may load none.
+	static TArray<FString> names;
+	static bool read = false;
+	if (number <= 0) return FSoundID(0);
+	if (!read)
+	{
+		read = true;
+		const int lump = Wads.CheckNumForName("DEHSUPP");
+		if (lump != -1 && Wads.GetLumpFile(lump) == 0)
+		{
+			FScanner sc;
+			sc.OpenLumpNum(lump);
+			sc.SetCMode(true);
+			while (sc.GetString())
+			{
+				if (sc.Compare("SoundMap"))
+				{
+					ReadSoundMapNames(sc, names);
+					break;
+				}
+			}
+		}
+	}
+	const unsigned int index = unsigned(number - 1);
+	if (index < names.Size()) return FSoundID(S_FindSound(names[index]));
+	return FSoundID(S_FindSound(zx::mbf21::ComputeDehTentativeSoundName(number - 1).c_str()));
 }
 
 // Hacks the parameter list for the given state so as to convert MBF-args (misc1 and misc2) into real args.
@@ -3776,14 +3819,9 @@ static bool LoadDehSupp ()
 			}
 			else if (sc.Compare("SoundMap"))
 			{
-				sc.MustGetStringName("{");
-				while (!sc.CheckString("}"))
-				{
-					sc.MustGetString();
-					SoundMap.Push(S_FindSound(sc.String));
-					if (sc.CheckString("}")) break;
-					sc.MustGetStringName(",");
-				}
+				TArray<FString> names;
+				ReadSoundMapNames(sc, names);
+				for (unsigned int n = 0; n < names.Size(); n++) SoundMap.Push(S_FindSound(names[n]));
 			}
 			else if (sc.Compare("InfoNames"))
 			{

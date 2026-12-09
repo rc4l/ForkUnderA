@@ -14,22 +14,6 @@ namespace {
 
 using json::JsonValue;
 
-// [Doruk-Aksoy] Whether key is missing or null, which the spec allows for a part a sky does not have.
-bool Absent(const JsonValue &obj, const char *key)
-{
-	const JsonValue *v = obj.Find(key);
-	return v == nullptr || v->kind == JsonValue::Kind::Null;
-}
-
-// [Doruk-Aksoy] The number under key into out; false when it is missing or no number.
-bool Number(const JsonValue &obj, const char *key, double &out)
-{
-	const JsonValue *v = obj.Find(key);
-	if (v == nullptr || v->kind != JsonValue::Kind::Number) return false;
-	out = v->number;
-	return true;
-}
-
 // [Doruk-Aksoy] A layer's texture and its five numbers, every one of which a sky must give.
 bool ReadLayer(const JsonValue &obj, SkyLayerDef &out, std::string &error)
 {
@@ -39,8 +23,8 @@ bool ReadLayer(const JsonValue &obj, SkyLayerDef &out, std::string &error)
 		error = "SKYDEFS: a sky has no texture name";
 		return false;
 	}
-	if (!Number(obj, "mid", out.mid) || !Number(obj, "scrollx", out.scrollx) || !Number(obj, "scrolly", out.scrolly) ||
-		!Number(obj, "scalex", out.scalex) || !Number(obj, "scaley", out.scaley))
+	if (!json::ComputeJsonHasNumber(obj, "mid", out.mid) || !json::ComputeJsonHasNumber(obj, "scrollx", out.scrollx) || !json::ComputeJsonHasNumber(obj, "scrolly", out.scrolly) ||
+		!json::ComputeJsonHasNumber(obj, "scalex", out.scalex) || !json::ComputeJsonHasNumber(obj, "scaley", out.scaley))
 	{
 		error = "SKYDEFS: sky " + out.name + " lacks mid, scrollx, scrolly, scalex or scaley";
 		return false;
@@ -66,7 +50,7 @@ bool ReadFire(const JsonValue *fire, SkyDef &out, std::string &error)
 		}
 		out.firePalette.push_back(int(c.number));
 	}
-	if (!Number(*fire, "updatetime", out.fireUpdateTime) || out.fireUpdateTime <= 0)
+	if (!json::ComputeJsonHasNumber(*fire, "updatetime", out.fireUpdateTime) || out.fireUpdateTime <= 0)
 	{
 		error = "SKYDEFS: fire sky " + out.background.name + " needs an updatetime above zero";
 		return false;
@@ -77,7 +61,7 @@ bool ReadFire(const JsonValue *fire, SkyDef &out, std::string &error)
 bool ReadSky(const JsonValue &obj, SkyDef &out, std::string &error)
 {
 	double type = -1;
-	if (obj.kind != JsonValue::Kind::Object || !Number(obj, "type", type) || (type != kSkyNormal && type != kSkyFire && type != kSkyWithForeground))
+	if (obj.kind != JsonValue::Kind::Object || !json::ComputeJsonHasNumber(obj, "type", type) || (type != kSkyNormal && type != kSkyFire && type != kSkyWithForeground))
 	{
 		error = "SKYDEFS: a sky's type is not 0, 1 or 2";
 		return false;
@@ -89,7 +73,7 @@ bool ReadSky(const JsonValue &obj, SkyDef &out, std::string &error)
 		const JsonValue *fire = obj.Find("fire");
 		if (!ReadFire(fire != nullptr && fire->kind == JsonValue::Kind::Object ? fire : nullptr, out, error)) return false;
 	}
-	else if (!Absent(obj, "fire"))
+	else if (!json::ComputeJsonAbsent(obj, "fire"))
 	{
 		error = "SKYDEFS: sky " + out.background.name + " has fire but is no fire sky";
 		return false;
@@ -104,7 +88,7 @@ bool ReadSky(const JsonValue &obj, SkyDef &out, std::string &error)
 		}
 		return ReadLayer(*fg, out.foreground, error);
 	}
-	if (!Absent(obj, "foregroundtex"))
+	if (!json::ComputeJsonAbsent(obj, "foregroundtex"))
 	{
 		error = "SKYDEFS: sky " + out.background.name + " has a foregroundtex but is no foreground sky";
 		return false;
@@ -116,7 +100,7 @@ bool ReadSky(const JsonValue &obj, SkyDef &out, std::string &error)
 bool OptionalArray(const JsonValue &data, const char *key, const JsonValue *&out, std::string &error)
 {
 	out = nullptr;
-	if (Absent(data, key)) return true;
+	if (json::ComputeJsonAbsent(data, key)) return true;
 	out = json::ComputeJsonArray(data, key);
 	if (out != nullptr && !out->items.empty()) return true;
 	error = std::string("SKYDEFS: ") + key + " is neither null nor an array of at least one entry";
@@ -143,15 +127,10 @@ bool ComputeSkyDefsRead(const std::string &text, SkyDefs &out, std::string &erro
 		error = "SKYDEFS: " + error;
 		return false;
 	}
-	if (json::ComputeJsonString(doc, "type") != "skydefs" || json::ComputeJsonString(doc, "version").compare(0, 2, "1.") != 0)
+	const JsonValue *data = json::ComputeJsonLumpData(doc, "skydefs");
+	if (data == nullptr)
 	{
-		error = "SKYDEFS: not a skydefs lump of version 1";
-		return false;
-	}
-	const JsonValue *data = doc.Find("data");
-	if (data == nullptr || data->kind != JsonValue::Kind::Object)
-	{
-		error = "SKYDEFS: no data";
+		error = "SKYDEFS: not a skydefs lump of version 1 with a data object";
 		return false;
 	}
 	const JsonValue *skies = nullptr, *flats = nullptr;
