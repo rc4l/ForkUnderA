@@ -8,12 +8,6 @@
 
 namespace zs_headless
 {
-	// [rc4l] Thrown by I_Error and I_FatalError with their formatted message.
-	struct EngineError : std::runtime_error
-	{
-		using std::runtime_error::runtime_error;
-	};
-
 	// [rc4l] Everything Printf and DPrintf wrote since the last call, which the call then clears.
 	std::string TakeOutput();
 }

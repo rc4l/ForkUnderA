@@ -5,7 +5,8 @@
 #pragma once
 #include <cstdint>
 
-// [rc4l] Both throw zs_headless::EngineError, so a test sees the message where the engine would end the game.
+// [rc4l] They throw FUA's CRecoverableError and CFatalError as the engine's do, so the compiler's own catch blocks see them.
 void I_Error(const char *error, ...);
 void I_FatalError(const char *error, ...);
 void atterm(void (*func)(void));
+unsigned int I_MSTime();

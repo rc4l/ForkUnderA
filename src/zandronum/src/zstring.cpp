@@ -35,9 +35,13 @@
 #include <stdlib.h>
 #include <ctype.h>
 #include <string.h>
+#include <assert.h>
+#include <stdint.h>
+#include <stddef.h>
 #include <new>		// for bad_alloc
 
 #include "zstring.h"
+#include "utf8.h"
 
 FNullStringData FString::NullString =
 {
@@ -1162,6 +1166,160 @@ FString FString::Quote() const
 
 	result += "\"";
 	return result;
+}
+
+// [rc4l] Ported from uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: FString's move, Split, case mapping and UTF-8 helpers.
+FString &FString::operator = (FString &&other) noexcept
+{
+	if (&other != this)
+	{
+		Data()->Release();
+		Chars = other.Chars;
+		other.ResetToNull();
+	}
+	return *this;
+}
+
+ptrdiff_t FString::LastIndexOfBroken (const FString &_substr, ptrdiff_t endIndex) const
+{
+	const char *substr = _substr.GetChars();
+	size_t substrlen = _substr.Len();
+	if ((size_t)endIndex > Len())
+	{
+		endIndex = Len();
+	}
+	substrlen--;
+	while (--endIndex >= ptrdiff_t(substrlen))
+	{
+		if (strncmp (substr, Chars + endIndex - substrlen, substrlen + 1) == 0)
+		{
+			return endIndex;
+		}
+	}
+	return -1;
+}
+
+size_t FString::CharacterCount() const
+{
+	size_t len = 0;
+	const uint8_t *cp = (const uint8_t*)Chars;
+	while (GetCharFromString(cp)) len++;
+	return len;
+}
+
+int FString::GetNextCharacter(int &position) const
+{
+	const uint8_t *cp = (const uint8_t*)Chars + position;
+	const uint8_t *cpread = cp;
+	int chr = GetCharFromString(cpread);
+	position += int(cpread - cp);
+	return chr;
+}
+
+void FString::Remove(size_t index, size_t remlen)
+{
+	if (index < Len())
+	{
+		if (index + remlen >= Len())
+		{
+			Truncate((long)index);
+		}
+		else
+		{
+			FString rest(Chars + index + remlen);
+			Truncate((long)index);
+			*this += rest;
+		}
+	}
+}
+
+void FString::AppendCharacter(int codepoint)
+{
+	(*this) << MakeUTF8(codepoint);
+}
+
+void FString::DeleteLastCharacter()
+{
+	if (Len() == 0) return;
+	auto pos = Len() - 1;
+	while (pos > 0 && uint8_t(Chars[pos]) >= 0x80 && uint8_t(Chars[pos]) < 0xc0) pos--;
+	Truncate((long)pos);
+}
+
+// [rc4l] The string with each character mapped through a case table, as UZDoom's MakeLower and MakeUpper build it.
+static FString CaseMapped(const FString &str, const uint16_t *map)
+{
+	FString out;
+	int pos = 0;
+	while (int c = str.GetNextCharacter(pos))
+	{
+		if (c < 65536) c = map[c];
+		out << MakeUTF8(c);
+	}
+	return out;
+}
+
+FString FString::MakeLower() const
+{
+	return CaseMapped(*this, lowerforupper);
+}
+
+FString FString::MakeUpper() const
+{
+	return CaseMapped(*this, upperforlower);
+}
+
+TArray<FString> FString::Split(const FString &delimiter, const EmptyTokenType keepEmpty) const
+{
+	return Split(delimiter.GetChars(), keepEmpty);
+}
+
+TArray<FString> FString::Split(const char *const delimiter, const EmptyTokenType keepEmpty) const
+{
+	TArray<FString> tokens;
+	Split(tokens, delimiter, keepEmpty);
+	return tokens;
+}
+
+void FString::Split(TArray<FString>& tokens, const FString &delimiter, EmptyTokenType keepEmpty) const
+{
+	Split(tokens, delimiter.GetChars(), keepEmpty);
+}
+
+void FString::Split(TArray<FString>& tokens, const char *delimiter, EmptyTokenType keepEmpty) const
+{
+	assert(nullptr != delimiter);
+
+	const auto selfLen = static_cast<ptrdiff_t>(Len());
+	const auto delimLen = static_cast<ptrdiff_t>(strlen(delimiter));
+	ptrdiff_t lastPos = 0;
+
+	if (selfLen == 0) return;	// Empty strings do not contain tokens, even with TOK_KEEPEMPTY.
+
+	while (lastPos <= selfLen)
+	{
+		ptrdiff_t pos = IndexOf(delimiter, (long)lastPos);
+
+		if (-1 == pos)
+		{
+			pos = selfLen;
+		}
+
+		if (pos != lastPos || TOK_KEEPEMPTY == keepEmpty)
+		{
+			tokens.Push(FString(GetChars() + lastPos, pos - lastPos));
+		}
+
+		lastPos = pos + delimLen;
+	}
+}
+
+FStringf::FStringf(const char *fmt, ...)
+{
+	va_list ap;
+	va_start(ap, fmt);
+	VFormat(fmt, ap);
+	va_end(ap);
 }
 
 // Under Windows, use the system heap functions for managing string memory.

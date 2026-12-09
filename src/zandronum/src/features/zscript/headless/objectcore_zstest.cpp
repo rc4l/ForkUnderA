@@ -3,17 +3,15 @@
 
 #include <gtest/gtest.h>
 #include "dobject.h"
+#include "features/zscript/headless/harness.h"
 
 namespace
 {
-	// [rc4l] The class table is registered once per process, as the engine does at startup.
 	struct ObjectCore : ::testing::Test
 	{
 		static void SetUpTestSuite()
 		{
-			static bool registered = false;
-			if (!registered) PClass::StaticInit();
-			registered = true;
+			zs_harness::RegisterClasses();
 		}
 	};
 }

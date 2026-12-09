@@ -1154,6 +1154,12 @@ if( EMSCRIPTEN )
 else()
 	set( ZX_TICTIME_WAIT i_tictime_wait.cpp )
 endif()
+# [rc4l] features/zscript: the ported compiler and VM, its generated parser and scanner, and UZDoom's maths library.
+set( ZSCRIPT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/features/zscript )
+set( ZSCRIPT_GEN_DIR ${CMAKE_CURRENT_BINARY_DIR}/zscript-gen )
+include( ${ZSCRIPT_DIR}/zscript.cmake )
+include_directories( ${ZSCRIPT_GEN_DIR} )
+
 add_executable( zdoom WIN32
 	${HEADER_FILES}
 	${NOT_COMPILED_SOURCE_FILES}
@@ -1251,6 +1257,7 @@ add_executable( zdoom WIN32
 	m_oldrandom.cpp #ST
 	m_png.cpp
 	m_random.cpp
+	m_random_engine.cpp
 	m_specialpaths.cpp
 	maprotation.cpp #ST
 	memarena.cpp
@@ -1366,6 +1373,7 @@ add_executable( zdoom WIN32
 	za_misc.cpp #ZA
 	zstrformat.cpp
 	zstring.cpp
+	utf8.cpp
 	# [BL] Huffman is ZAN
 	huffman/bitreader.cpp
 	huffman/bitwriter.cpp
@@ -1858,6 +1866,9 @@ add_executable( zdoom WIN32
 	features/umapinfo/umapinfo.cpp
 	features/mapinfo-id24-interlevel/interlevel.cpp
 	features/autocompat/autocompat.cpp
+	${ZSCRIPT_SOURCES}
+	${ZSCRIPT_MATH_SOURCES}
+	features/zscript/engine/services.cpp
 	zzautozend.cpp
 )
 

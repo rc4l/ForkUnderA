@@ -117,6 +117,11 @@ public:
 
 	// Copy constructors
 	FString (const FString &other) { AttachToOther (other); }
+	// [rc4l] Ported from uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: FString's moves, comparisons, Split and UTF-8 helpers, which the ZScript port uses.
+	FString (FString &&other) noexcept : Chars(other.Chars) { other.ResetToNull(); }
+	FString &operator = (FString &&other) noexcept;
+	void Swap(FString &other) { char *c = Chars; Chars = other.Chars; other.Chars = c; }
+	void ResetToNull() { Chars = &NullString.Nothing[0]; NullString.RefCount++; }
 	FString (const char *copyStr);
 	FString (const char *copyStr, size_t copyLen);
 	FString (char oneChar);
@@ -267,6 +272,34 @@ public:
 
 	FString Quote() const; // [TP]
 
+	const char &Back() const { assert(IsNotEmpty()); return Chars[Len() - 1]; }
+	// [rc4l] UZDoom keeps this off-by-one search for ZScript's LastIndexOf, which old mods rely on.
+	ptrdiff_t LastIndexOfBroken (const FString &substr, ptrdiff_t endIndex) const;
+	FString MakeUpper() const;
+	FString MakeLower() const;
+	size_t CharacterCount() const;
+	int GetNextCharacter(int &position) const;
+	void AppendCharacter(int codepoint);
+	void DeleteLastCharacter();
+	void Remove(size_t index, size_t remlen);
+
+	enum EmptyTokenType
+	{
+		TOK_SKIPEMPTY = 0,
+		TOK_KEEPEMPTY = 1,
+	};
+	TArray<FString> Split(const FString &delimiter, EmptyTokenType keepEmpty = TOK_KEEPEMPTY) const;
+	TArray<FString> Split(const char *delimiter, EmptyTokenType keepEmpty = TOK_KEEPEMPTY) const;
+	void Split(TArray<FString>& tokens, const FString &delimiter, EmptyTokenType keepEmpty = TOK_KEEPEMPTY) const;
+	void Split(TArray<FString>& tokens, const char *delimiter, EmptyTokenType keepEmpty = TOK_KEEPEMPTY) const;
+
+	bool operator == (const FString &other) const { return Compare(other) == 0; }
+	bool operator != (const FString &other) const { return Compare(other) != 0; }
+	bool operator < (const FString &other) const { return Compare(other) < 0; }
+	bool operator > (const FString &other) const { return Compare(other) > 0; }
+	bool operator <= (const FString &other) const { return Compare(other) <= 0; }
+	bool operator >= (const FString &other) const { return Compare(other) >= 0; }
+
 protected:
 	const FStringData *Data() const { return (FStringData *)Chars - 1; }
 	FStringData *Data() { return (FStringData *)Chars - 1; }
@@ -285,16 +318,13 @@ protected:
 
 	friend struct FStringData;
 
-private:
-	// [rc4l] uzdoom@845bcdf14 -- declared but never defined, so any use is a link/compile error.
-	// Without this an FString implicitly converts to const char* and the BUILT-IN pointer
-	// comparison runs, silently comparing addresses instead of text. Use Compare() instead.
-	bool operator == (const FString &illegal) const;
-	bool operator != (const FString &illegal) const;
-	bool operator < (const FString &illegal) const;
-	bool operator > (const FString &illegal) const;
-	bool operator <= (const FString &illegal) const;
-	bool operator >= (const FString &illegal) const;
+};
+
+// [rc4l] Ported from uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: a string made from a format in its constructor.
+class FStringf : public FString
+{
+public:
+	FStringf(const char *fmt, ...);
 };
 
 namespace StringFormat

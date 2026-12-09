@@ -217,22 +217,22 @@ void PClass::InsertIntoHash ()
 }
 
 // [Doruk-Aksoy] features/name-memo: a remembered class is checked against the name, since a pointer can come back holding another name.
-const PClass *PClass::FindClass (const char *name)
+PClass *PClass::FindClass (const char *name)
 {
 	if (name == NULL)
 		return NULL;
 	const unsigned generation = ClassMemoGeneration.load(std::memory_order_relaxed);
-	const PClass *memo = static_cast<const PClass *>(ComputeNameMemoFind(ComputeNameMemoFor(t_classMemo), name, generation));
+	PClass *memo = static_cast<PClass *>(ComputeNameMemoFind(ComputeNameMemoFor(t_classMemo), name, generation));
 	if (memo != NULL && stricmp(memo->TypeName.GetChars(), name) == 0)
 		return memo;
-	const PClass *cls = FindClass (FName (name, true));
+	PClass *cls = FindClass (FName (name, true));
 	if (cls != NULL)
-		ComputeNameMemoStore(ComputeNameMemoFor(t_classMemo), name, const_cast<PClass *>(cls), generation);
+		ComputeNameMemoStore(ComputeNameMemoFor(t_classMemo), name, cls, generation);
 	return cls;
 }
 
 // Find a type, passed the name as a name
-const PClass *PClass::FindClass (FName zaname)
+PClass *PClass::FindClass (FName zaname)
 {
 	if (zaname == NAME_None)
 	{
@@ -286,6 +286,8 @@ DObject *PClass::CreateNew () const
 	}
 
 	((DObject *)mem)->SetClass (const_cast<PClass *>(this));
+	// [rc4l] uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: script fields that need construction, such as strings and arrays, get it here.
+	const_cast<PClass *>(this)->InitializeSpecials (mem, Defaults, &PClass::SpecialInits);
 	return (DObject *)mem;
 }
 
@@ -369,7 +371,7 @@ unsigned int PClass::Extend(unsigned int extension)
 // Like FindClass but creates a placeholder if no class
 // is found. CreateDerivedClass will automatically fill
 // in the placeholder when the actual class is defined.
-const PClass *PClass::FindClassTentative (FName name)
+PClass *PClass::FindClassTentative (FName name)
 {
 	if (name == NAME_None)
 	{

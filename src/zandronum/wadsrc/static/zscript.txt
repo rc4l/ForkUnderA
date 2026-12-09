@@ -1,0 +1,7 @@
+version "5.0.0"
+
+// [rc4l] FUA's script library: UZDoom's engine part as far as FUA binds it.
+#include "zscript/engine/base.zs"
+#include "zscript/engine/dynarrays.zs"
+#include "zscript/engine/maps.zs"
+#include "zscript/engine/dictionary.zs"

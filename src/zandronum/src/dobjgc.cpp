@@ -243,7 +243,8 @@ static DObject **SweepList(DObject **p, size_t count, size_t *finalize_count)
 void Mark(DObject **obj)
 {
 	DObject *lobj = *obj;
-	if (lobj != NULL)
+	// [rc4l] uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: a released object is not the collector's to mark.
+	if (lobj != NULL && !(lobj->ObjectFlags & OF_Released))
 	{
 		if (lobj->ObjectFlags & OF_EuthanizeMe)
 		{
@@ -452,6 +453,8 @@ void Barrier(DObject *pointing, DObject *pointed)
 	assert(pointing == NULL || (pointing->IsBlack() && !pointing->IsDead()));
 	assert(pointed->IsWhite() && !pointed->IsDead());
 	assert(State != GCS_Finalize && State != GCS_Pause);
+	// [rc4l] uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: a released object is not the collector's to gray.
+	if (pointed->ObjectFlags & OF_Released) return;
 	// The invariant only needs to be maintained in the propagate state.
 	if (State == GCS_Propagate)
 	{

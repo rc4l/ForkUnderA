@@ -5,9 +5,12 @@
 #include "headless.h"
 #include "i_system.h"
 #include "doomtype.h"
+#include "doomerrors.h"
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <chrono>
 #include <vector>
 
 namespace
@@ -73,7 +76,7 @@ void I_Error(const char *fmt, ...)
 	va_start(args, fmt);
 	const std::string s = Format(fmt, args);
 	va_end(args);
-	throw zs_headless::EngineError(s);
+	throw CRecoverableError(s.c_str());
 }
 
 void I_FatalError(const char *fmt, ...)
@@ -82,7 +85,26 @@ void I_FatalError(const char *fmt, ...)
 	va_start(args, fmt);
 	const std::string s = Format(fmt, args);
 	va_end(args);
-	throw zs_headless::EngineError(s);
+	throw CFatalError(s.c_str());
+}
+
+int PrintString(int, const char *string)
+{
+	Output() += string;
+	return int(strlen(string));
+}
+
+int VPrintf(int, const char *format, va_list parms)
+{
+	const std::string s = Format(format, parms);
+	Output() += s;
+	return int(s.size());
+}
+
+unsigned int I_MSTime()
+{
+	static const auto start = std::chrono::steady_clock::now();
+	return unsigned(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count());
 }
 
 void atterm(void (*func)(void))

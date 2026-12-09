@@ -7,10 +7,23 @@ build-up plan.
 
 ## Layout
 
-| folder    | what it holds                                                                 |
-|-----------|-------------------------------------------------------------------------------|
-| `trials/` | the trial mods, one folder each, packed as a pk3 by the runner                |
-| `bench/`  | the interpreter's benchmark mod                                               |
+| folder         | what it holds                                                                     |
+|----------------|-----------------------------------------------------------------------------------|
+| `frontend/`    | UZDoom's scanner grammar, parser and compiler front end (`zcc_*`)                 |
+| `backend/`     | code generation and the instruction builder; `gamecodegen` holds the game's hooks |
+| `vm/`          | the interpreter, its frames and its instruction set                               |
+| `core/`        | types, symbols, script classes on FUA's `PClass`, arrays, maps and `Dictionary`   |
+| `interface/`   | the loader, natives every script sees, and string formatting                      |
+| `utility/`     | the scanner, vectors, version numbers and error mapping the port needs            |
+| `compat/`      | UZDoom's engine API as declarations FUA answers, so ported files stay unchanged   |
+| `computation/` | pure `Compute` helpers and their tests                                            |
+| `engine/`      | the engine's answers to `compat/`: arguments, sounds, textures, fonts, strings     |
+| `headless/`    | the harness and the tests that compile and run script with no engine              |
+| `trials/`      | the trial mods, one folder each, packed as a pk3 by the runner                    |
+| `bench/`       | the interpreter's benchmark mod                                                   |
+
+The ported files keep UZDoom's names and layout under namespace `zs`; FUA's `PClass` and `DObject` are the script
+classes and objects. FUA's script library is `zscript.txt` and `zscript/` in `wadsrc/static`.
 
 ## Trials
 
@@ -30,7 +43,8 @@ node tools/fuactl/scenarios/zscripttrial.mjs trial_empty            # on ours (t
 node tools/fuactl/scenarios/zscripttrial.mjs trial_empty --uzdoom   # on a UZDoom build (FUACTL_UZDOOM)
 ```
 
-Trials that play the game run locally, never in CI.
+Trials that play the game run locally, never in CI. `trial_lang` also runs headless in the `zandrox_tests_zscript`
+unit tests, which compile FUA's script library and the trial with no engine.
 
 | trial         | proves                                                      | phase |
 |---------------|-------------------------------------------------------------|-------|
@@ -50,4 +64,12 @@ node tools/fuactl/scenarios/zscriptbench.mjs --uzdoom --jit   # on a UZDoom buil
 
 ## Engine hooks
 
-None yet.
+| where                         | what                                                                                    |
+|-------------------------------|-----------------------------------------------------------------------------------------|
+| `dobject.cpp` `PropagateMark` | marks a script class's object fields, arrays and maps                                   |
+| `dobject.cpp` `PointerSubstitution` | substitutes in a script class's object fields, arrays and maps                    |
+| `dobjtype.cpp` `CreateNew`    | constructs a script class's strings, arrays and maps (`InitializeSpecials`)             |
+| `dobjtype.h`                  | the script members of `PClass` (`VMType`, `Virtuals`, `Fields`, script pointers)        |
+| `c_cvars.h` `ValueAddress`    | where a cvar's value lives, which compiled script reads directly                        |
+| `textures.h` `CountAddress`   | the live texture count, which compiled texture-index bounds checks read                 |
+| `CMakeLists.txt`              | `zscript.cmake`'s sources before `zzautozend.cpp`, and `engine/services.cpp`            |

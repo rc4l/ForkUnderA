@@ -229,9 +229,12 @@ enum EObjectFlags
 	OF_FuaSoundChannel	= 1 << 11,		// [Doruk-Aksoy] an actor a sound channel has pointed at, so the channel walks for one that never had a sound end at once
 	OF_Transient		= 1 << 12,		// [Doruk-Aksoy] uzdoom@58ec0e4594: never written to a save, and pointers to it are saved as NULL (UZDoom's bit 11 is ours above)
 	OF_ClientSide		= 1 << 13,		// [Doruk-Aksoy] uzdoom@f7e62a8cd6: a client-side actor, which the world never holds (features/decorate-uzdoom/clientside.h)
+	OF_Released			= 1 << 14,		// [rc4l] uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: taken out of the collector by Release, which then leaves it alone
 };
 
 template<class T> class TObjPtr;
+
+namespace zs { class PType; }
 
 namespace GC
 {
@@ -484,6 +487,19 @@ public:
 	void CheckIfSerialized () const;
 
 	virtual void Destroy ();
+
+	// [rc4l] uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: takes the object out of the collector, so its owner frees it.
+	void Release ();
+
+	// [rc4l] uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: a script field of this object by name, of the given type or any type for NULL.
+	void *ScriptVar (FName field, zs::PType *type);
+	bool &BoolVar (FName field) { return *(bool *)ScriptVar (field, NULL); }
+	int &IntVar (FName field) { return *(int *)ScriptVar (field, NULL); }
+	int *IntArray (FName field) { return (int *)ScriptVar (field, NULL); }
+	FName &NameVar (FName field) { return *(FName *)ScriptVar (field, NULL); }
+	double &FloatVar (FName field) { return *(double *)ScriptVar (field, NULL); }
+	inline FString &StringVar (FName field);
+	template<class T> T *&PointerVar (FName field) { return *(T **)ScriptVar (field, NULL); }
 
 	// If you need to replace one object with another and want to
 	// change any pointers from the old object to the new object,

@@ -41,9 +41,18 @@
 
 struct PNGHandle;
 
+// [rc4l] The engine's part of a draw, set by m_random_engine.cpp so the generator links without the engine.
+struct FRandomHooks
+{
+	bool (*DrawsOnDoomTable) (bool client);
+	int (*DoomTable) ();
+};
+
 class FRandom
 {
 public:
+	static FRandomHooks Hooks;
+
 	FRandom ();
 	explicit FRandom (bool client);	// [Doruk-Aksoy] uzdoom@597b06ae52: a nameless client stream, never saved
 	FRandom (const char *name, bool client = false);
@@ -84,6 +93,48 @@ public:
 	}
 
 	void Init(DWORD seed);
+
+	// [rc4l] Ported from uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: unbiased draws in a range, and floats, which ZScript's random and frandom use.
+	unsigned int GenRand32BoundExclusive(unsigned int bound)
+	{
+		unsigned int threshold = (0u - bound) % bound;
+		for (;;)
+		{
+			unsigned int r = GenRand32();
+			if (r >= threshold)
+			{
+				return r % bound;
+			}
+		}
+	}
+	int GenRand32MinMaxInclusive(int min, int max)
+	{
+		if (min == max)
+		{
+			return min;
+		}
+		if (min > max)
+		{
+			int t = min; min = max; max = t;
+		}
+		unsigned int lo = (unsigned int)min;
+		unsigned int hi = (unsigned int)max;
+		unsigned int bound = hi - lo + 1;
+		if (bound == 0)
+		{
+			return (int)GenRand32();
+		}
+		return (int)(GenRand32BoundExclusive(bound) + lo);
+	}
+	double RandomFloat()
+	{
+		return GenRand32() * (1.0 / 4294967296.0);
+	}
+	double RandomFloat(double r0, double r1)
+	{
+		double t = RandomFloat();
+		return r0 * (1.0 - t) + r1 * t;
+	}
 
 	// SFMT interface
 	unsigned int GenRand32();

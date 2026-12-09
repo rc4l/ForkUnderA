@@ -311,10 +311,11 @@ DObject::DObject (PClass *inClass)
 
 DObject::~DObject ()
 {
-	if (!(ObjectFlags & OF_Cleanup))
+	PClass *type = GetClass();
+	// [rc4l] A released object is no longer the collector's, so it is freed without a warning or an unlink.
+	if (!(ObjectFlags & (OF_Cleanup | OF_Released)))
 	{
 		DObject **probe;
-		PClass *type = GetClass();
 
 		if (!(ObjectFlags & OF_YesReallyDelete))
 		{
@@ -352,11 +353,52 @@ DObject::~DObject ()
 			}
 		}
 	}
+	// [rc4l] uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: a script class's strings, arrays and maps go with the object.
+	if (type != NULL && !PClass::bShutdown)
+	{
+		type->DestroySpecials(this);
+	}
 }
 
 void DObject::Destroy ()
 {
 	ObjectFlags = (ObjectFlags & ~OF_Fixed) | OF_EuthanizeMe;
+}
+
+// [rc4l] Ported from uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: src/common/objects/dobject.cpp, DObject::Release.
+void DObject::Release()
+{
+	DObject **probe;
+
+	// Unlink this object from the GC list.
+	for (probe = &GC::Root; *probe != NULL; probe = &((*probe)->ObjNext))
+	{
+		if (*probe == this)
+		{
+			*probe = ObjNext;
+			if (&ObjNext == GC::SweepPos)
+			{
+				GC::SweepPos = probe;
+			}
+			break;
+		}
+	}
+
+	// If it's gray, also unlink it from the gray list.
+	if (this->IsGray())
+	{
+		for (probe = &GC::Gray; *probe != NULL; probe = &((*probe)->GCNext))
+		{
+			if (*probe == this)
+			{
+				*probe = GCNext;
+				break;
+			}
+		}
+	}
+	ObjNext = NULL;
+	GCNext = NULL;
+	ObjectFlags |= OF_Released;
 }
 
 size_t DObject::PropagateMark()
@@ -375,6 +417,7 @@ size_t DObject::PropagateMark()
 			GC::Mark((DObject **)((BYTE *)this + *offsets));
 			offsets++;
 		}
+		const_cast<PClass *>(info)->MarkScriptFields(this);
 		return info->Size;
 	}
 	return 0;
@@ -400,6 +443,7 @@ size_t DObject::PointerSubstitution (DObject *old, DObject *notOld)
 		}
 		offsets++;
 	}
+	changed += const_cast<PClass *>(info)->SubstituteScriptFields(this, old, notOld);
 	return changed;
 }
 

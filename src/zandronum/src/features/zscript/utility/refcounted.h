@@ -1,0 +1,147 @@
+// [rc4l] Ported from uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: src/common/utility/refcounted.h, adapted to FUA's object core inside namespace zs.
+/*
+** refcounted.h
+**
+** Simple lightweight reference counting pointer
+**
+**---------------------------------------------------------------------------
+**
+** Copyright 2016 Marisa Heit
+** Copyright 2017-2025 GZDoom Maintainers and Contributors
+** Copyright 2025-2026 UZDoom Maintainers and Contributors
+**
+** SPDX-License-Identifier: GPL-3.0-or-later
+**
+**---------------------------------------------------------------------------
+**
+** Code written prior to 2026 is also licensed under:
+**
+** SPDX-License-Identifier: BSD-3-Clause
+**
+**---------------------------------------------------------------------------
+**
+** Simple lightweight reference counting pointer alternative
+** for std::shared_ptr which stores the reference counter in
+** the handled object itself.
+*/
+
+#pragma once
+
+//
+
+// Base class for handled objects
+
+namespace zs {
+class RefCountedBase
+{
+public:
+	void IncRef() { refCount++; }
+	void DecRef() { if (--refCount <= 0) delete this; }
+private:
+	int refCount = 0;
+protected:
+	virtual ~RefCountedBase() = default;
+};
+
+// The actual pointer object
+template<class T>
+class RefCountedPtr
+{
+public:
+	~RefCountedPtr()
+	{
+		if (ptr) ptr->DecRef();
+	}
+
+	RefCountedPtr() : ptr(nullptr)
+	{}
+
+	explicit RefCountedPtr(T* p) : ptr(p)
+	{
+		if (ptr) ptr->IncRef();
+	}
+
+	RefCountedPtr(const RefCountedPtr& r) : ptr(r.ptr)
+	{
+		if (ptr) ptr->IncRef();
+	}
+
+	RefCountedPtr(RefCountedPtr&& r) : ptr(r.ptr)
+	{
+		r.ptr = nullptr;
+	}
+
+	RefCountedPtr & operator=(const RefCountedPtr& r)
+	{
+		if (this != &r)
+		{
+			if (ptr) ptr->DecRef();
+			ptr = r.ptr;
+			if (ptr) ptr->IncRef();
+		}
+		return *this;
+	}
+
+	RefCountedPtr& operator=(T* r)
+	{
+		if (ptr != r)
+		{
+			if (ptr) ptr->DecRef();
+			ptr = r;
+			if (ptr) ptr->IncRef();
+		}
+		return *this;
+	}
+
+	RefCountedPtr & operator=(RefCountedPtr&& r)
+	{
+		if (this != &r)
+		{
+			if (ptr) ptr->DecRef();
+			ptr = r.ptr;
+			r.ptr = nullptr;
+		}
+		return *this;
+	}
+
+	bool operator==(T* p) const
+	{
+		return ptr == p;
+	}
+
+	bool operator!=(T* p) const
+	{
+		return ptr != p;
+	}
+
+	bool operator==(const RefCountedPtr &p) const
+	{
+		return ptr == p.ptr;
+	}
+
+	bool operator!=(const RefCountedPtr& p) const
+	{
+		return ptr != p.ptr;
+	}
+
+	T& operator* () const
+	{
+		return *ptr;
+	}
+
+	T* operator-> () const
+	{
+		return ptr;
+	}
+
+	T* get() const
+	{
+		return ptr;
+	}
+
+private:
+
+	T * ptr;
+};
+
+} // namespace zs
