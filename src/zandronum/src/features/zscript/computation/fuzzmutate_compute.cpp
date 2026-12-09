@@ -19,6 +19,14 @@ const char *const Tokens[] = {
 	"foreach ", "switch ", "case ", "goto ", "loop", "stop", "0x", "1e999", "4294967296", "Super.", "self.",
 };
 
+// [rc4l] Moves len characters from at to a random place in what remains.
+void MovePiece(std::string &s, size_t at, size_t len, FuzzRng &rng)
+{
+	const std::string piece = s.substr(at, len);
+	s.erase(at, len);
+	s.insert(std::min<size_t>(rng.Below(unsigned(s.size()) + 1), s.size()), piece);
+}
+
 } // namespace
 
 uint64_t FuzzRng::Next()
@@ -60,12 +68,8 @@ std::string ComputeFuzzMutation(const std::string &text, FuzzRng &rng)
 			s.resize(at);
 			break;
 		default:
-		{
-			const std::string piece = s.substr(at, len);
-			s.erase(at, len);
-			s.insert(std::min<size_t>(rng.Below(unsigned(s.size()) + 1), s.size()), piece);
+			MovePiece(s, at, len, rng);
 			break;
-		}
 		}
 	}
 	return s;
