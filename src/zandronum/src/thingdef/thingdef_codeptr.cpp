@@ -82,6 +82,7 @@
 #include "features/decorate-uzdoom/computation/weaponparams_compute.h"
 #include "features/decorate-uzdoom/computation/actionparams_compute.h"
 #include "features/decorate-uzdoom/computation/decorateexpr_compute.h"
+#include "features/decorate-uzdoom/computation/spritelook_compute.h"
 #include "features/decorate-uzdoom/exactvalues.h"
 #include "features/decals/decals.h"	// [Doruk-Aksoy] MarkActorSpray
 #include "v_video.h"
@@ -7001,6 +7002,36 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetSpriteRotation)
 	ACTION_PARAM_INT(ptr, 1);
 	if (!SetSpriteAngleAction(self, &ZxActorExt::SpriteRotation, angle, ptr))
 		ACTION_SET_RESULT(false);
+}
+
+// [Doruk-Aksoy] uzdoom@dfa4f38c8f: the VisibleAngles and VisiblePitch a +MASKROTATION actor is drawn within, each bound kept where its VRF_ flag says.
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetVisibleRotation)
+{
+	ACTION_PARAM_START(6);
+	ACTION_PARAM_FLOAT(anglestart, 0);
+	ACTION_PARAM_FLOAT(angleend, 1);
+	ACTION_PARAM_FLOAT(pitchstart, 2);
+	ACTION_PARAM_FLOAT(pitchend, 3);
+	ACTION_PARAM_INT(flags, 4);
+	ACTION_PARAM_INT(ptr, 5);
+	AActor *ref = COPY_AAPTR(self, ptr);
+	if (ref == NULL)
+	{
+		ACTION_SET_RESULT(false);
+		return;
+	}
+	using zx::decorateuzdoom::VisibleRange;
+	const ZxActorExt &ext = ref->Ext();
+	const VisibleRange current = { ext.VisibleStartAngle, ext.VisibleEndAngle, ext.VisibleStartPitch, ext.VisibleEndPitch };
+	const VisibleRange wanted = { anglestart, angleend, pitchstart, pitchend };
+	const VisibleRange next = zx::decorateuzdoom::ComputeSetVisibleRange(current, wanted, flags);
+	if (zx::decorateuzdoom::ComputeSameVisibleRange(current, next))
+		return;
+	ref->SetExt(&ZxActorExt::VisibleStartAngle, next.startAngle);
+	ref->SetExt(&ZxActorExt::VisibleEndAngle, next.endAngle);
+	ref->SetExt(&ZxActorExt::VisibleStartPitch, next.startPitch);
+	ref->SetExt(&ZxActorExt::VisibleEndPitch, next.endPitch);
+	zx::netreplication::SendVisibleRotation(ref);
 }
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SpriteOffset)

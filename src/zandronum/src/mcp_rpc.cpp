@@ -837,6 +837,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				r.spriteOffsetX = mo->Ext().SpriteOffsetX; r.spriteOffsetY = mo->Ext().SpriteOffsetY;
 				r.viewYaw = (double)(angle_t)mo->Ext().ViewYaw * ( 360.0 / 4294967296.0 ); r.viewPitch = (double)mo->Ext().ViewPitch * ( 360.0 / 4294967296.0 ); r.viewRoll = (double)(angle_t)mo->Ext().ViewRoll * ( 360.0 / 4294967296.0 );
 				r.spriteAngle = mo->Ext().SpriteAngle; r.spriteRotation = mo->Ext().SpriteRotation;
+				r.visibleStartAngle = mo->Ext().VisibleStartAngle; r.visibleEndAngle = mo->Ext().VisibleEndAngle; r.visibleStartPitch = mo->Ext().VisibleStartPitch; r.visibleEndPitch = mo->Ext().VisibleEndPitch;
 				if ( (unsigned)mo->sprite < sprites.Size() ) r.sprite = std::string( sprites[mo->sprite].name, 4 ) + (char)( 'A' + mo->frame );
 				// [Kaori-Chani] Its material and own uniforms' mask, which the props carry.
 				r.material = zx::actormaterials::MaterialName( mo->fua_material - 1 );

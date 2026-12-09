@@ -122,7 +122,7 @@ test("the live judge wants each change held and a client's rows like the server'
     { c: "ZxLiveAddRef", style: 5 }, { c: "ZxLiveStyle", alpha: 0.25, style: 5 }, { c: "ZxLiveFriend", fl: 0x8000000 }, { c: "ZxLiveLink", fl: 0x18 },
     { c: "ZxLiveCount", fl: 0x800000 }, { c: "ZxLiveCopy", sprite: "BON2C" }, { c: "ZxLiveOffset", sox: 12, soy: -6 },
     { c: "ZxLiveView", vyaw: 30, vpitch: -20, vroll: 45 }, { c: "ZxLiveViewMaster", vyaw: 320, vroll: 345 }, { c: "ZxLiveViewClamp", vpitch: 89 },
-    { c: "ZxLiveSpriteAngle", sang: 225, srot: 30 }, { c: "ZxLiveSpriteMaster", srot: -60 }, { c: "ZxLiveIceRef", tr: 0x30007 }, { c: "ZxLiveBeast", tr: 0x30007 },
+    { c: "ZxLiveSpriteAngle", sang: 225, srot: 30 }, { c: "ZxLiveSpriteMaster", srot: -60 }, { c: "ZxLiveVisible", vang0: -10, vang1: 45, vpit0: -30, vpit1: 40 }, { c: "ZxLiveVisibleMaster", vpit0: -5, vpit1: 15 }, { c: "ZxLiveIceRef", tr: 0x30007 }, { c: "ZxLiveBeast", tr: 0x30007 },
     ...COLOUR_ROWS];
   assert.deepEqual(judgeLive(good), []);
   // [Doruk-Aksoy] The morph row is judged by its beast, which must hold the Ice reference's translation on the server and every client.
@@ -152,6 +152,10 @@ test("the live judge wants each change held and a client's rows like the server'
   assert.ok(judgeLive(unturned, good).some((f) => /ZxLiveOffset: .*not sprite offset 12, -6/.test(f)));
   const unspun = good.map((r) => (r.c === "ZxLiveSpriteMaster" ? { c: r.c } : r));
   assert.ok(judgeLive(unspun, good).some((f) => /ZxLiveSpriteMaster: .*not sprite rotation -60/.test(f)));
+  // [Doruk-Aksoy] A client that missed A_SetVisibleRotation, or kept the end angle VRF_NOANGLEEND should not have.
+  const unmasked = good.map((r) => (r.c === "ZxLiveVisibleMaster" ? { c: r.c } : r.c === "ZxLiveVisible" ? { ...r, vang1: 20 } : r));
+  assert.ok(judgeLive(unmasked, good).some((f) => /ZxLiveVisibleMaster: .*not visible pitch -5..15/.test(f)));
+  assert.ok(judgeLive(unmasked, good).some((f) => /ZxLiveVisible: .*not visible range -10..45, -30..40/.test(f)));
 });
 
 // [Kaori-Chani] At level 3 a client's ZxLiveLink is a mirror, held to the server's NOSECTOR and not to the NOBLOCKMAP the module sets.
@@ -160,7 +164,7 @@ test("the live judge at level 3 holds a client's linked actor to NOSECTOR alone"
     { c: "ZxLiveAddRef", style: 5 }, { c: "ZxLiveStyle", alpha: 0.25, style: 5 }, { c: "ZxLiveFriend", fl: 0x8000000 }, { c: "ZxLiveLink", fl: 0x218 },
     { c: "ZxLiveCount", fl: 0x800000 }, { c: "ZxLiveCopy", sprite: "BON2C" }, { c: "ZxLiveOffset", sox: 12, soy: -6 },
     { c: "ZxLiveView", vyaw: 30, vpitch: -20, vroll: 45 }, { c: "ZxLiveViewMaster", vyaw: 320, vroll: 345 }, { c: "ZxLiveViewClamp", vpitch: 89 },
-    { c: "ZxLiveSpriteAngle", sang: 225, srot: 30 }, { c: "ZxLiveSpriteMaster", srot: -60 }, { c: "ZxLiveIceRef", tr: 0x30007 }, { c: "ZxLiveBeast", tr: 0x30007 },
+    { c: "ZxLiveSpriteAngle", sang: 225, srot: 30 }, { c: "ZxLiveSpriteMaster", srot: -60 }, { c: "ZxLiveVisible", vang0: -10, vang1: 45, vpit0: -30, vpit1: 40 }, { c: "ZxLiveVisibleMaster", vpit0: -5, vpit1: 15 }, { c: "ZxLiveIceRef", tr: 0x30007 }, { c: "ZxLiveBeast", tr: 0x30007 },
     ...COLOUR_ROWS];
   const mirror = good.map((r) => (r.c === "ZxLiveLink" ? { ...r, fl: 0x1208 } : r));
   assert.deepEqual(judgeLive(mirror, good, { level: 3 }), []);
@@ -273,4 +277,14 @@ test("the attachlight check attaches the GLDEFS light the pk3 defines", async ()
   assert.match(GLDEFS, new RegExp(`^pointlight ${ATTACH_DEF}$`, "m"));
   assert.ok(buildDecorate({ withFua: false }).includes(`A_AttachLightDef("a", "${ATTACH_DEF}")`));
   assert.ok(buildDecorateUzdoomPk3().toString("latin1").includes("gldefs.txt"));
+});
+
+// [Doruk-Aksoy] A late joiner is judged only on the looks the joiner sends carry, every one of them a live check.
+test("the late joiner's looks are live checks, and only they are judged", async () => {
+  const { JOINER_LOOKS, LIVE } = await import("../scenarios/decorateuzdoom.mjs");
+  for (const cls of JOINER_LOOKS) assert.ok(LIVE.some((l) => l.cls === cls), cls);
+  const rows = [{ c: "ZxLiveVisible", vang0: -10, vang1: 45, vpit0: -30, vpit1: 40 }];
+  const faults = judgeLive(rows, rows, { only: ["ZxLiveVisible"] });
+  assert.deepEqual(faults, []);
+  assert.deepEqual(judgeLive([], rows, { only: ["ZxLiveVisible"] }), ["ZxLiveVisible: not held"]);
 });

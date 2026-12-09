@@ -748,6 +748,14 @@ const int CBF_ABSOLUTEANGLE = 256;
 const int CPSF_NOSPRITE = 1;
 const int CPSF_NOFRAME = 2;
 
+// [Doruk-Aksoy] uzdoom@dfa4f38c8f: the bounds A_SetVisibleRotation leaves alone.
+const int VRF_NOANGLESTART = 1;
+const int VRF_NOANGLEEND = 2;
+const int VRF_NOPITCHSTART = 4;
+const int VRF_NOPITCHEND = 8;
+const int VRF_NOANGLE = 3;
+const int VRF_NOPITCH = 12;
+
 // [MGOOOOOO] features/sticky: A_fua_Stick's flags, and what StuckTo reads.
 const int FUA_STICK_OFFSET = 1;
 const int FUA_STICK_RELATIVE = 2;

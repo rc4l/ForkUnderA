@@ -163,6 +163,17 @@ TEST(ComputeWorldActorJson, ASpriteOffsetAndViewAnglesAreListedWhenSet)
 	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"sang\":0.000,\"srot\":270.000}"));
 	r.spriteRotation = 0; r.spriteAngle = 90;
 	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"sang\":90.000,\"srot\":0.000}"));
+	r.spriteAngle = 0;
+	// [Doruk-Aksoy] VisibleAngles and VisiblePitch, all four once any is set.
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("vang0"));
+	r.visibleStartAngle = -45;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"vang0\":-45.000,\"vang1\":0.000,\"vpit0\":0.000,\"vpit1\":0.000"));
+	r.visibleStartAngle = 0; r.visibleEndAngle = 45;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"vang0\":0.000,\"vang1\":45.000,\"vpit0\":0.000,\"vpit1\":0.000"));
+	r.visibleEndAngle = 0; r.visibleStartPitch = -10;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"vang0\":0.000,\"vang1\":0.000,\"vpit0\":-10.000,\"vpit1\":0.000"));
+	r.visibleStartPitch = 0; r.visibleEndPitch = 10;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"vang0\":0.000,\"vang1\":0.000,\"vpit0\":0.000,\"vpit1\":10.000"));
 }
 
 // [Kaori-Chani] A material and a mask of its own uniform values are listed only when it has them.
