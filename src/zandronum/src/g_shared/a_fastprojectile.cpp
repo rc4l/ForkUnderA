@@ -9,6 +9,7 @@
 #include "features/swept-missiles/sweptmove.h" // [Doruk-Aksoy] quiet steps skipped
 #include "features/burrow/burrow.h" // [MGOOOOOO] burrowing missiles
 #include "features/sticky/sticky.h" // [MGOOOOOO] sticky missiles
+#include "features/plane-impact/planeimpact.h" // [MGOOOOOO] floor and ceiling impacts where the missile first touched
 
 
 IMPLEMENT_CLASS(AFastProjectile)
@@ -147,6 +148,10 @@ void AFastProjectile::Tick ()
 					return;
 				}
 
+				// [MGOOOOOO] features/plane-impact: it ends where this sub-step first touched the floor, burrowing in or exploding.
+				const zx::planeimpact::StrikeScope fuaStrike(this, false, z - zfrac, z, xfrac, yfrac);
+				zx::planeimpact::Place(this);
+
 				// [MGOOOOOO] features/burrow: one that can burrow the floor goes in from its surface.
 				if (zx::burrow::TryBegin(this))
 					return;
@@ -168,6 +173,10 @@ void AFastProjectile::Tick ()
 					Destroy ();
 					return;
 				}
+
+				// [MGOOOOOO] features/plane-impact: it ends where this sub-step first touched the ceiling, burrowing in or exploding.
+				const zx::planeimpact::StrikeScope fuaStrike(this, true, z - zfrac, z, xfrac, yfrac);
+				zx::planeimpact::Place(this);
 
 				// [MGOOOOOO] features/burrow: one that can burrow the ceiling goes in from its surface.
 				if (zx::burrow::TryBegin(this))

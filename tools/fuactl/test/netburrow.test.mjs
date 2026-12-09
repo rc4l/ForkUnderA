@@ -42,8 +42,12 @@ test("a trace fails a drill off the path or past the refused face by more than t
 });
 
 test("a traced map's server drill must rest where its map says", () => {
-  assert.deepEqual(judgeServer("MAP08", [{ c: "ZXNetDrillDown", x: 708, y: 128, z: 0, vx: 0, vz: 0 }]), []);
-  assert.match(judgeServer("MAP08", [{ c: "ZXNetDrillDown", x: 708, y: 128, z: 0, vx: 8, vz: -4 }])[0], /not at rest on the room's floor/);
+  assert.deepEqual(judgeServer("MAP08", [{ c: "ZXNetDrillDown", x: 700, y: 128, z: 0, vx: 0, vz: 0 }]), []);
+  assert.match(judgeServer("MAP08", [{ c: "ZXNetDrillDown", x: 700, y: 128, z: 0, vx: 8, vz: -4 }])[0], /not at rest on the room's floor/);
+  // [MGOOOOOO] Where the tic's whole move across left it, before features/plane-impact, is past where its flight line meets the plane.
+  assert.match(judgeServer("MAP08", [{ c: "ZXNetDrillDown", x: 708, y: 128, z: 0, vx: 0, vz: 0 }])[0], /at \(708\.0, 0\.0\)/);
+  assert.deepEqual(judgeServer("MAP09", [{ c: "ZXNetDrillUp", x: 684, y: 128, z: 248, vx: 0, vz: 0 }]), []);
+  assert.match(judgeServer("MAP09", [{ c: "ZXNetDrillUp", x: 696.9, y: 128, z: 248, vx: 0, vz: 0 }])[0], /at \(696\.9, 248\.0\)/);
   assert.match(judgeServer("MAP12", [{ c: "ZXNetDrillShort", x: 560, y: 128, z: 64, vx: 0, vz: 0 }])[0], /at \(560\.0, 64\.0\)/);
   assert.equal(MAPS.MAP12.bound({ x: 515 }), 10);
   assert.equal(MAPS.MAP11.bound({ z: 120 }), 7);

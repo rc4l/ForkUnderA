@@ -36,10 +36,10 @@ export const MAPS = {
   // [MGOOOOOO] Traced maps are read every tic, each client's drill on the path the server's took and never past a face its bound names.
   // [MGOOOOOO] Straight down (8 along, 4 down a tic) into a block's top at x 444 and out its east side at z 90, then spent on the room's floor: a mirror held to the block's top leaves the server's path.
   MAP08: { title: "Down through a floor", build: blockRoom, spawn: [["ZXNetDrillDown", 300, 128, 200]], traced: true,
-    ends: [(d) => d.x > 700 && d.x < 720 && Math.abs(d.z) < 1, "on the room's floor past x 700"] },
-  // [MGOOOOOO] Straight up into a low ceiling, which holds it a tic's climb under its flight line from x 436 on, out its east side, then spent on the room's ceiling.
+    ends: [(d) => Math.abs(d.x - 700) < 1 && Math.abs(d.z) < 1, "on the room's floor at x 700, where its flight line meets it"] },
+  // [MGOOOOOO] Straight up (8 along, 4 up a tic) into a low ceiling at x 428, where its top first touches it, out its east side, then spent on the room's ceiling where its flight line meets it.
   MAP09: { title: "Up through a ceiling", build: lowCeilingRoom, spawn: [["ZXNetDrillUp", 300, 128, 56]], traced: true,
-    ends: [(d) => d.x > 684 && d.x < 704 && Math.abs(d.z - 248) < 1, "on the room's ceiling past x 684"] },
+    ends: [(d) => Math.abs(d.x - 684) < 1 && Math.abs(d.z - 248) < 1, "on the room's ceiling at x 684, where its flight line meets it"] },
   // [MGOOOOOO] A walls-only drill on the same path is refused by the block's top, and no copy goes under it.
   MAP10: { title: "Walls-only on a floor", build: blockRoom, spawn: [["ZXNetDrillWallsDown", 300, 128, 200]], traced: true,
     bound: (d) => 127 - d.z, ends: [(d) => d.x > 430 && d.x < 450 && Math.abs(d.z - 128) < 1, "on the block's top at x 444"] },
