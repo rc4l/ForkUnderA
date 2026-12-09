@@ -71,6 +71,10 @@ void ComputeFlagCapture(const uint32_t actor[SNAP_FLAGWORDS], const uint32_t cls
 // carried difference applied, every other bit as the mirror holds it.
 uint32_t ComputeFlagApply(int word, uint32_t mirror, uint32_t cls, uint32_t carriedXor);
 
+// [Kaori-Chani] The word a mirror's wall, actor and plane stops read: its own carried bits, which a
+// script's change reaches, and the class's for the rest, which the module forces on every mirror.
+uint32_t ComputeStopWord(int word, uint32_t mirror, uint32_t cls);
+
 // [Kaori-Chani] Adds one to each bit's count that differs between two captures' words, for the
 // report's records per flag bit.
 void ComputeFlagBitTally(const SnapFlagWords& was, const SnapFlagWords& now,

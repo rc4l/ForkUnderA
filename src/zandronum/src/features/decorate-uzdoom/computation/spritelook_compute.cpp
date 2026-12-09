@@ -71,6 +71,21 @@ int64_t ComputeShownFixed(int64_t prev, int64_t cur, int32_t ticFrac, bool inter
 	return prev + (((cur - prev) * ticFrac) >> 16);
 }
 
+ShownStarts ComputeShownStarts(const ShownStartsIn &in)
+{
+	const bool turns = in.keptThisTic && (in.renderflags & kRfInterpolateAngles) != 0;
+	const bool grows = in.keptThisTic && !in.isPlayer
+		&& (in.renderflags2 & kRf2InterpolateScale) != 0;
+	const bool fades = in.keptThisTic && in.ownAlpha
+		&& (in.renderflags2 & kRf2InterpolateAlpha) != 0;
+	ShownStarts out;
+	out.pitch = turns ? in.keptPitch : in.pitch;
+	out.scaleX = grows ? in.keptScaleX : in.scaleX;
+	out.scaleY = grows ? in.keptScaleY : in.scaleY;
+	out.alpha = fades ? in.keptAlpha : in.alpha;
+	return out;
+}
+
 int32_t ComputePositionFrac(int32_t ticFrac, bool dontInterpolate)
 {
 	return dontInterpolate ? 0x10000 : ticFrac;

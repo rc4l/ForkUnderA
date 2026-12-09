@@ -36,6 +36,7 @@ enum
 };
 
 class AActor;
+struct FState;
 
 namespace zx { namespace netsnapshot {
 
@@ -60,8 +61,12 @@ bool SuppressesLegacyArgs( const AActor *pActor, bool bEveryone );
 bool SuppressesLegacyAlpha( const AActor *pActor, bool bEveryone );
 
 // [Kaori-Chani] SetThingProperty's test: APROP_Alpha's as SuppressesLegacyAlpha, StickHostAlpha
-// never, and any other property as SuppressesLegacy's existence class.
+// and ThruBits never, and any other property as SuppressesLegacy's existence class.
 bool SuppressesLegacyProperty( const AActor *pActor, int property, bool bEveryone );
+
+// [Kaori-Chani] On the server, the death entry a missile's explosion takes, which the misc word
+// carries to its mirror.
+void NoteDeathEntry( AActor *pMissile, FState *pNext );
 
 // [Kaori-Chani] A fade's alpha, sent every tic and held by the render word's 63rds, unmarked.
 void ForgetAlphaMark( const AActor *pActor );
@@ -112,6 +117,9 @@ const SnapFlagWords* CapturedFlagWords(unsigned int id);
 // The end of a map reset: counts it and sends DestroyAllSectorMovers with the
 // count, or leaves that to the pump under fua_snap_debug_resetsplit.
 void ResetEnd();
+// [Kaori-Chani] SetDefaultSkybox to every client, for a map reset that moved the default to a
+// new actor, whose mirror on a level-3 client never takes the default itself.
+void SendDefaultSkybox();
 // For DestroyAllSectorMovers and SnapJoin.
 BYTE MapStamp();
 BYTE MapResetCount();
@@ -147,11 +155,18 @@ void NoteSpawnNetID(AActor *pActor);
 // Cosmetic events (fua_snap_cosmetic_events 1 reports, 2 acts).
 class DThinker;
 extern DThinker *g_pSnapTickSelf;            // the thinker ticking, for Spawn's spawner
+class AFastProjectile;
 
 namespace zx { namespace netsnapshot {
 
 // Every spawn, before its NetID; true when it must get none (mode 2, or a client makes it alone).
 bool NoteCosmeticSpawn(AActor *pActor);
+// [Kaori-Chani] Runs a fast projectile's Effect; with the snapshot on, a server leaves the trail
+// it spawns to each client's copy or mirror.
+void FastProjectileEffect(AFastProjectile *pProjectile);
+// [Kaori-Chani] Whether this machine makes rocket and grenade smoke in AActor::Tick: a server never
+// does, as each client makes its own, a mirror's included.
+bool MakesSmokeTrails();
 void NoteCosmeticNetID(AActor *pActor);  // after the NetID, for report mode
 void NoteFirstTick(DThinker *pThinker);  // after PostBeginPlay, before the first Tick
 void NoteFirstTickDone(DThinker *pThinker);  // after the first Tick
@@ -201,7 +216,11 @@ bool MirrorRemovedByScript(AActor *pActor);
 bool ServerPlaysActorSound(const AActor *pActor);
 // A player's stop, which no record can carry: sent whenever the gate is on, since with it
 // off a client runs that player's states and stops the sound itself.
-void SendPlayerStopSound(AActor *pActor, int channel);
+// [Kaori-Chani] And another actor's, to each client holding it, once its sounds go as events.
+void SendActorStopSound(AActor *pActor, int channel);
+// [Kaori-Chani] At a join, each sector's skyboxes (FuaSectorSkybox) to a level-3 client, whose
+// mirrors run no SkyPicker.
+void SendSectorSkyboxes(unsigned int client);
 
 // Both sides' hash of the first `count` names of S_sfx, in unsigned int, since
 // windows.h makes DWORD a different symbol in some units.

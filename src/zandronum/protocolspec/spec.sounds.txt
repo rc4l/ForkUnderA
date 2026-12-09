@@ -7,7 +7,9 @@ Command Sound
 EndCommand
 
 Command SoundActor
-	Actor actor
+	# [Kaori-Chani] features/net-snapshot: null reaches Execute, which keeps a loop for a mirror yet
+	# to enter; SoundActorIfNotPlaying inherits it.
+	Actor actor with NullAllowed
 	Short channel
 	String sound
 	Byte volume
@@ -45,7 +47,8 @@ EndCommand
 
 Command StopSound
 	ExtendedCommand
-	Actor actor
+	# [Kaori-Chani] features/net-snapshot: null reaches Execute, which stops a kept loop.
+	Actor actor with NullAllowed
 	Byte channel
 EndCommand
 
