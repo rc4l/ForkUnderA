@@ -28,11 +28,19 @@ export const MAPS = {
   MAP04: { title: "Walls only", spawn: [["ZXBounceWallsOnly", 256, 128, 16]], build: slopeMap },
   // [Doruk-Aksoy] A non-missile MBF bouncer with one bounce, spent on a post, which stopped there instead of dying.
   MAP05: { title: "MBF spent", spawn: [["ZXBouncePost", 400, 128, 0], ["ZXBounceGrenade", 256, 128, 16]], build: plainMap },
+  // [Doruk-Aksoy] Wedged between a post and a corridor wall, it bounced off the post every tic and gained speed each time until the game stopped ticking.
+  MAP06: { title: "Wedged", spawn: [["ZXBounceLowPost", 512, 1056, 0], ["ZXBounceWedged", 497.75, 1079.25, 4]], build: corridorMap },
 };
 
 // [Doruk-Aksoy] A 1024x256 room with the player at its west end.
 function plainMap(m) {
   m.room(0, 0, 1024, 256, ROOM, () => ({ side: WALL }));
+}
+
+// [Doruk-Aksoy] The plain room and, north of it, netbounce's closed 1024x64 corridor 16 high, where its bouncer wedged beside the post.
+function corridorMap(m) {
+  plainMap(m);
+  m.room(0, 1024, 1024, 1088, { ...ROOM, heightceiling: 16 }, () => ({ side: WALL }));
 }
 
 // [Doruk-Aksoy] Two closed lanes 1024 apart, so both share blockmap rows; the second lists its divider before the pillar, as a blockmap walks either order.
@@ -202,6 +210,41 @@ Actor ZXBounceGrenade
     Stop
   Death:
     BAL1 A 0 ${COUNT_OUT}
+    BAL1 A -1
+    Stop
+  }
+}
+
+Actor ZXBounceLowPost
+{
+  Radius 16
+  Height 16
+  +SOLID
+  States
+  {
+  Spawn:
+    COLU A -1
+    Stop
+  }
+}
+
+Actor ZXBounceWedged
+{
+  Projectile
+  Radius 6
+  Height 8
+  Damage 0
+  BounceType "Hexen"
+  BounceFactor 1.0
+  WallBounceFactor 1.0
+  States
+  {
+  Spawn:
+    BAL1 A 0 NoDelay ${COUNT_IN}
+    BAL1 A 70 A_ChangeVelocity(-4.12, -6.86, 10, CVF_REPLACE)
+    BAL1 A 0 A_JumpIf(velx * velx + vely * vely > 64.5, "Grown")
+    BAL1 A 0 ${COUNT_OUT}
+  Grown:
     BAL1 A -1
     Stop
   }
