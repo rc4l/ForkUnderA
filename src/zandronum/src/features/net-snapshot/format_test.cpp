@@ -2703,6 +2703,9 @@ TEST(SnapshotFormat, APropsCarriesASpeciesAndAShooter)
 	EXPECT_EQ(5, b.speciesLen);
 	EXPECT_EQ(0, memcmp("ZxKin", b.species, 5));
 	EXPECT_EQ(0, b.shooter);
+	// [Kaori-Chani] A name's set refuses every cut, its length byte's own included.
+	for (unsigned int cut = 0; cut < body[1]; ++cut)
+		EXPECT_FALSE(ReadProps(body + 2, cut, b)) << "cut at " << cut;
 
 	a.flags3 = SNAP_PROPS3_SHOOTER;
 	a.shooter = 0x0BCD;
