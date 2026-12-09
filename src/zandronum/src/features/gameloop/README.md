@@ -56,3 +56,7 @@ HUD recorded for the frames drawn beside it. It sits above `features/gamecopy`, 
   it over the same way.
 - `d_main.cpp` `D_RunFrame`'s single-player branch: `D_PrepareDisplay` (the render copy, its check and the console
   player's camera) in the handoff, then `D_Display` between `FrameBegins` and `FrameEnds`.
+- `d_main.cpp` `D_RunFrame`'s client branch: with `fua_client_gamethread` (dev mode) `ClientThreadedFrame` runs a
+  client's tics through `GameThreadFrame`, and `ClientReadsPacketsNow` parses packets only with no tic in flight
+  (`computation/threadedtic_compute`); `D_PrepareDisplay` attaches a lagging client's notice
+  (`computation/clientlag_compute`), which `D_Display` made beside a tic in flight.

@@ -188,6 +188,7 @@
 #include "features/decorate-uzdoom/classprops.h"   // [Doruk-Aksoy] CameraFOV
 #include "features/gameloop/loop.h"       // [rc4l] FrameBegins, FrameEnds
 #include "features/gameloop/hud.h"        // [rc4l] RecordHUD, ReplayHUD
+#include "features/gameloop/computation/clientlag_compute.h"   // [Doruk-Aksoy] ComputeClientLagMessage
 #include "features/handoff/gamethread.h" // [rc4l] TicInFlight
 #include "p_local.h"
 
@@ -1090,6 +1091,13 @@ void D_PrepareDisplay (bool input)
 	{
 		R_ExecuteSetViewSize ();
 	}
+	// [Doruk-Aksoy] A lagging client's notice, made here and not in D_Display, where it would join the collector's list beside a tic in flight.
+	const char *lagMessage = zx::gameloop::ComputeClientLagMessage( NETWORK_InClientMode( ), CLIENT_GetServerLagging( ), CLIENT_GetClientLagging( ));
+	if (lagMessage != nullptr && StatusBar != NULL && !zx::handoff::TicInFlight ())
+	{
+		DHUDMessageFadeOut *pMsg = new DHUDMessageFadeOut( SmallFont, lagMessage, 1.5f, 0.9f, 0, 0, CR_GREEN, 0.15f, 0.35f );
+		StatusBar->AttachMessage( pMsg, MAKE_ID( 'C', 'L', 'A', 'G' ));
+	}
 	// [rc4l] The level's HUD, recorded for a frame without GL to replay; D_Display draws it there only after a tic.
 	const zx::gameloop::HudKey hudKey = { gametic, SCREENWIDTH, SCREENHEIGHT, viewheight, (int)screenblocks, automapactive, viewactive, (bool)hud_althud, DrawFSHUD };
 	zx::gameloop::RecordHUD ((gamestate == GS_LEVEL || gamestate == GS_TITLELEVEL) && gametic != 0 && StatusBar != NULL, hudKey, D_DrawLevelHUD);
@@ -1333,24 +1341,6 @@ drawfullconsole:
 		// See features/server-browser/zx_joinserver.h.
 		zx::DrawJoinReadyNotice ( false );
 	}
-	if ( NETWORK_InClientMode() )
-	{
-		FString message;
-
-		// Draw a "Waiting for server..." message if the server is lagging.
-		if ( CLIENT_GetServerLagging( ) == true )
-			message = "Waiting for server...";
-		// Draw a "CONNECTION INTERRUPTED" message if the client is lagging.
-		else if ( CLIENT_GetClientLagging( ) == true )
-			message = "CONNECTION INTERRUPTED!";
-
-		if ( message.Len( ) > 0 )
-		{
-			DHUDMessageFadeOut *pMsg = new DHUDMessageFadeOut( SmallFont, message, 1.5f, 0.9f, 0, 0, CR_GREEN, 0.15f, 0.35f );
-			StatusBar->AttachMessage( pMsg, MAKE_ID( 'C', 'L', 'A', 'G' ));
-		}
-	}
-
 	// draw pause pic
 	// [Doruk-Aksoy] Not for a pause the bridge holds to take a picture, which the sign would land in.
 	if (zx::mcp::ComputeDrawPauseSign(paused != 0, menuactive != MENU_Off, MCP_HoldsPause()))
