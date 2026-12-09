@@ -114,6 +114,23 @@ TEST(ComputeWorldActorJson, ADormantActorIsMarked)
 	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"mirror\":1,\"dormant\":1}"));
 }
 
+// [Doruk-Aksoy] A light row lists its colour, sizes, type and spot, its spot pitch only where one is set, and any other row lists none.
+TEST(ComputeWorldActorJson, ALightRowListsItsLight)
+{
+	WorldActorRow r;
+	r.cls = "ZxCarrier";
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("light"));
+	r.cls = "DynamicLight";
+	r.light.set = true;
+	r.light.red = 255; r.light.green = 16; r.light.blue = 0;
+	r.light.size1 = 64; r.light.size2 = 32; r.light.type = 1;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"light\":{\"r\":255,\"g\":16,\"b\":0,\"size1\":64,\"size2\":32,\"type\":1,\"spot\":0}}"));
+	r.light.spot = true;
+	r.light.spotPitchSet = true;
+	r.light.spotPitch = 30;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find("\"spot\":1,\"spitch\":30.000}}"));
+}
+
 // [Doruk-Aksoy] The angle a tic began at is listed only when it differs from the angle, as a mirror that never ticks can hold it.
 TEST(ComputeWorldActorJson, APreviousAngleIsListedOnlyWhenItDiffers)
 {
@@ -266,6 +283,29 @@ TEST(ComputeSideStateJson, TexturesLightAndFlags)
 	r.light = -16;
 	r.flags = 5;
 	EXPECT_EQ("{\"i\":7,\"top\":\"STARTAN2\",\"mid\":\"-\",\"bottom\":\"SW1BRCOM\",\"light\":-16,\"flags\":5}", ComputeSideStateJson(r));
+}
+
+// [Doruk-Aksoy] Offsets come only when asked, top, middle then bottom, x then y.
+TEST(ComputeSideStateJson, OffsetsWhenAsked)
+{
+	SideStateRow r;
+	r.offsets = true;
+	const double offs[6] = { 1, 2, 3.5, -4, 0, 64 };
+	for (int k = 0; k < 6; k++)
+		r.partOffsets[k] = offs[k];
+	const std::string json = ComputeSideStateJson(r);
+	EXPECT_NE(std::string::npos, json.find(",\"offsets\":[1.000,2.000,3.500,-4.000,0.000,64.000]}")) << json;
+}
+
+// [Doruk-Aksoy] And a sector's, floor x and y then the ceiling's.
+TEST(ComputeSectorStateJson, OffsetsWhenAsked)
+{
+	SectorStateRow r;
+	EXPECT_EQ(std::string::npos, ComputeSectorStateJson(r).find("offsets"));
+	r.offsets = true;
+	r.planeOffsets[0] = -32;
+	r.planeOffsets[3] = 16;
+	EXPECT_NE(std::string::npos, ComputeSectorStateJson(r).find(",\"lights\":[],\"offsets\":[-32.000,0.000,0.000,16.000]}"));
 }
 
 TEST(ComputeLineStateJson, AlphaAndFlags)

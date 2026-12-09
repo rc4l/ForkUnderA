@@ -409,7 +409,7 @@ ACTOR Actor native //: Thinker
 	action native A_RadiusThrust(int force = 128, int distance = -1, int flags = RTF_AFFECTSOURCE, int fullthrustdistance = 0, name species = "none");	// [Doruk-Aksoy] uzdoom: species
 	action native A_Explode(int damage = -1, int distance = -1, int flags = XF_HURTSOURCE, bool alert = false, int fulldamagedistance = 0, int nails = 0, int naildamage = 10, class<Actor> pufftype = "BulletPuff", name damagetype = "none", float nailrange = MISSILERANGE);
 	action native A_NailBomb();	// [Doruk-Aksoy] uzdoom@3c961a2aa: for DeHackEd, A_Explode with 30 nails
-	action native A_RadiusDamage(int damage, int distance);	// [Doruk-Aksoy] uzdoom@3c961a2aa: for MBF21, A_Explode with its damage and distance
+	action native A_RadiusDamage(int damage = 0, int distance = 0);	// [Doruk-Aksoy] uzdoom@3c961a2aa: for MBF21, A_Explode with its damage and distance; defaults, since DEHACKED refuses a required parameter.
 	action native A_Stop();
 	action native A_Respawn(int flags = 1);
 	action native A_BarrelDestroy();
@@ -476,6 +476,9 @@ ACTOR Actor native //: Thinker
 	action native A_SprayDecal(string decalname, float dist = 172);	// [Doruk-Aksoy] uzdoom: what its DECORATE can pass
 	action native A_SpawnParticle(color color1, int flags = 0, int lifetime = 35, float size = 1, float angle = 0, float xoff = 0, float yoff = 0, float zoff = 0, float velx = 0, float vely = 0, float velz = 0, float accelx = 0, float accely = 0, float accelz = 0, float startalphaf = 1, float fadestepf = -1, float sizestep = 0);	// [Doruk-Aksoy] uzdoom@c099cd4581
 	action native A_SpriteOffset(float ox = 0, float oy = 0);	// [Doruk-Aksoy] uzdoom
+	action native A_AttachLightDef(name lightid, name lightdef);	// [Doruk-Aksoy] uzdoom@1dcbe43d95
+	action native A_AttachLight(name lightid, int type, color lightcolor, int radius1, int radius2, int flags = 0);	// [Doruk-Aksoy] uzdoom@1dcbe43d95: what its DECORATE can pass
+	action native A_RemoveLight(name lightid);	// [Doruk-Aksoy] uzdoom@1dcbe43d95
 	action native A_SetViewAngle(float angle = 0, int flags = 0, int ptr = AAPTR_DEFAULT);	// [Doruk-Aksoy] uzdoom
 	action native A_SetViewPitch(float pitch, int flags = 0, int ptr = AAPTR_DEFAULT);
 	action native A_SetViewRoll(float roll, int flags = 0, int ptr = AAPTR_DEFAULT);

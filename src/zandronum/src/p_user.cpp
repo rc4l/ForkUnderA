@@ -1173,7 +1173,7 @@ bool APlayerPawn::UseInventory (AInventory *item)
 	}
 	else if (player == &players[consoleplayer])
 	{
-		S_Sound (this, CHAN_ITEM, item->UseSound, 1, ATTN_NORM);
+		S_Sound (this, CHAN_ITEM, item->Cls().UseSound, 1, ATTN_NORM);
 		StatusBar->FlashItem (itemtype);
 	}
 	return true;
@@ -1640,7 +1640,7 @@ bool APlayerPawn::ResetAirSupply (bool playgasp)
 
 void APlayerPawn::PlayIdle ()
 {
-	if (InStateSequence(state, SeeState))
+	if (InStateSequence(state, Cls().SeeState))
 	{
 		// [BC] If we're the server, tell clients to update this player's state.
 		if ( NETWORK_GetState( ) == NETSTATE_SERVER )
@@ -1652,13 +1652,13 @@ void APlayerPawn::PlayIdle ()
 
 void APlayerPawn::PlayRunning ()
 {
-	if (InStateSequence(state, SpawnState) && SeeState != NULL)
+	if (InStateSequence(state, SpawnState) && Cls().SeeState != NULL)
 	{
 		// [BC] If we're the server, tell clients to update this player's state.
 		if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 			SERVERCOMMANDS_SetPlayerState( ULONG( player - players ), STATE_PLAYER_SEE, ULONG( player - players ), SVCF_SKIPTHISCLIENT );
 
-		SetState (SeeState);
+		SetState (Cls().SeeState);
 	}
 }
 

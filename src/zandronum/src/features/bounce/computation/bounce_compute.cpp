@@ -12,6 +12,11 @@ double ComputeBouncePitch(double velX, double velY, double velZ)
 	return -std::atan2(velZ, std::sqrt(velX * velX + velY * velY)) * (180.0 / 3.14159265358979323846);
 }
 
+int64_t ComputeBounceSpeedXY(int64_t velX, int64_t velY)
+{
+	return static_cast<int64_t>(std::sqrt(static_cast<double>(velX) * static_cast<double>(velX) + static_cast<double>(velY) * static_cast<double>(velY)));
+}
+
 bool ComputeBounceSpent(int &bouncecount)
 {
 	return bouncecount > 0 && --bouncecount == 0;

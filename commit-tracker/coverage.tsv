@@ -13260,7 +13260,7 @@ e93de62f98ff8c18ac6b422d8f40b409941b4b8e	2019-06-26T19:28:45Z	- eliminated depen
 1b1069dc786f423af628c919df898c4621867131	2019-06-27T07:56:08Z	- made the class definitions of the MIDI devices private to the implementations.	pending		/
 80c20b6a3b73cdd4d71c7251954e749a5ee0519a	2019-06-28T09:20:52Z	- added detection of macOS Catalina	pending		/
 5c29d8805854c379ca371de38802b32e21a3f201	2019-06-28T09:24:36Z	- updated bzip2 to version 1.0.7	pending		/
-1dcbe43d95b8292f64053e8f562d627eb8686781	2019-06-28T10:35:42Z	- User definable dynamic lights	pending		/
+1dcbe43d95b8292f64053e8f562d627eb8686781	2019-06-28T10:35:42Z	- User definable dynamic lights	adapted	DECORATE A_AttachLightDef/A_AttachLight/A_RemoveLight in features/attach-light: UZDoom's DECORATE parameters, server-sent lists, saved (SAVEVER 4574)	85c85eafa
 1b7aeb35e18053d1f92e1f471e0d505447ea1dfc	2019-06-29T18:32:41Z	Fixed copy-paste typo in SphericalCoords	pending		/
 6e29d8150291a276713bf394e68c0563f0313857	2019-06-30T19:13:15Z	- remove dead code	pending		/
 259909b6dd4e537703e7d9d4334b809519d5f03a	2019-06-30T19:13:56Z	- fix querying for the wrong interface when the UNICODE define is set	pending		/
@@ -13274,7 +13274,7 @@ b66b4ae0eca41805697321d8d0bb695a829a2ac3	2019-07-03T16:01:45Z	'Fixed' spacing.	p
 1533abcb064c11efceb2731c00b8188107eb1ee2	2019-07-05T07:13:21Z	- fixed missing dive and surface player sounds	pending		/
 953e388e1cbd35ce5d4c894fe7531ea4a9c3078d	2019-07-07T06:09:14Z	Merge branch 'master' of https://github.com/coelckers/gzdoom	pending		/
 5df8919b90d260e0a3a3358f6b350950cbfbf7bc	2019-07-07T06:11:09Z	Merge branch 'master' into userlights	pending		/
-8b4d85f0d70dca6c17cfde22127e2b50b70a24b4	2019-07-07T07:50:02Z	- tested and fixed the attachable lights.	pending		/
+8b4d85f0d70dca6c17cfde22127e2b50b70a24b4	2019-07-07T07:50:02Z	- tested and fixed the attachable lights.	adapted	no-file-overlap: UZDoom's fixes to a_dynlight.cpp/actor.zs land in features/attach-light (attachlight.cpp, attachlight_compute) and gldefs.cpp	85c85eafa
 1aeef146e0e235479ffb2c379fc34f023054f230	2019-07-07T08:39:57Z	- fixed linking without DYN_FLUIDSYNTH defined	pending		/
 7d88e2ec6b077c02d38a31a6025141d5d643cdfe	2019-07-07T08:51:34Z	- fixed compilation with GCC 5 and newer	pending		/
 9332a63ce50db3af10d9941f4247b5e091cbf525	2019-07-07T12:31:06Z	- fixed LevelLocals.isFrozen() return value with JIT disabled	pending		/
@@ -15162,7 +15162,7 @@ fa2058004bb3edd3fba818f726e24e9d1a249a96	2021-02-26T21:22:33Z	The two TArrays of
 c7edb9d22fbe4964c08780574897b0c735d94646	2021-02-28T19:01:59Z	Add a null check in PlayerPawn::CheckFOV	pending		/
 d6f8e8017726f714e0465ec7ec4d9c43bdc66af0	2021-03-01T01:24:15Z	Fix portals not working in softpoly (#1323)	pending		/
 996b4f9f5c55e68b16ce0fee1100852cd3f2600b	2021-03-02T02:22:18Z	Implement depth clamp	pending		/
-357163c60d381ee444e452d87dc3d973e2277e76	2021-03-04T13:45:29Z	- Backend update from Raze.	pending		/
+357163c60d381ee444e452d87dc3d973e2277e76	2021-03-04T13:45:29Z	- Backend update from Raze.	pending	pending: its FVoxelTexture::CreatePalettedPixels flips the voxel palette block (FlipSquareBlock); ours meanwhile fills GetPixels at ComputeVoxelPaletteColumnMajorIndex (features/models voxelmodel.cpp, translated voxels): on port take the flip and delete that mapping	/
 ecc4d31aa5869bc89b57034dced4b3136071cb60	2021-03-04T15:55:50Z	- fixed memory leak in UDMF loader.	pending		/
 7e74d1c4a12ff454ad226d2f7393d9f5504277d0	2021-03-04T21:54:36Z	- ported Eternity's Line_QuickPortal	pending		/
 16b0dd2fe8c37885e9d35154d1ad716d8b5849f3	2021-03-05T09:56:51Z	Fix random crash when travelling between hub maps in multiplayer.	pending		/
@@ -17591,7 +17591,7 @@ b2976444c95455e11bfedbb08e94361034a35e74	2024-08-25T15:18:05Z	Smaller aspect rat
 afcd38907c07848a0ab3b7e710d91bea833a5305	2024-09-08T20:10:33Z	add SpawnMultiCoopOnly mapinfo flag to spawn **only** coop spawns in single-player	pending		/
 aacc4d7278a62ad226a4aa3556df84ee42d59fc6	2024-09-10T14:58:36Z	PointToPseudoPitch() was being called even when viewpoint was not allowed out of bounds. And its sqrt was slow even when it was necessary (thanks dpjudas for the speedup code).	pending		/
 77519332e8ed232619417ebbf6eb01e4b58236f5	2024-09-11T11:18:07Z	- deactivate appimage for now, don't have enough interest looking into what's causing it to fail	pending		/
-a663d97961e736a56d362c1b09622114cb4504ed	2024-09-12T05:28:53Z	load id24res if present	pending		/
+a663d97961e736a56d362c1b09622114cb4504ed	2024-09-12T05:28:53Z	load id24res if present	adapted	SupportWAD in iwadinfo; i_loadsupportwad; never in netgames (features/support-wad)	ee92b9205
 ce24849adf2a0a94db1e073abb3e6bb67507158f	2024-09-12T06:38:19Z	Add support for fire textures in ANIMDEFS	pending		/
 38290b6615848c0c52ff8b71051869fce5153fbe	2024-09-12T06:38:19Z	Truecolor sky: Draw opaque black background on transparent texels	pending		/
 ed39413532ad13c6e875c3b9b73047cbdff2ab11	2024-09-12T06:47:00Z	Render the bottom sky layer always with full opacity in the SW true color renderer.	pending		/
@@ -17628,8 +17628,8 @@ bbeaea1ea75ef466b2f0e08b433af43bb8d89f45	2024-09-29T22:09:07Z	- implement anamor
 18c068fd1f803e97d96224994145f950bd78b82e	2024-09-30T07:28:15Z	Revert "- fix some issues with ClearInventory() that sometimes caused script errors"	pending		/
 568a39d20335cc4c6b1260f8a5102e1fec028166	2024-09-30T14:16:50Z	Removing pre-clipping of Frustum if pitch > 46 degrees and viewpoint is not allowed out of bounds. This is like old behavior.	pending		/
 2c9b8f4eec82e32b0b7771048b3027e213fe5c5e	2024-10-01T14:47:33Z	Fixed problem in CheckForShadows().	ported	no-file-overlap: no target when an unshadowed one is unblocked is ComputeShadowSeen in features/decorate-uzdoom	eb9fef473
-e88d912892646e8048131fd2d3555a6b87d1f5b9	2024-10-01T14:48:07Z	ID24 interlevel lumps implementation	pending		/
-59b567689a8cc971c43e513fc5ae5a692516b441	2024-10-01T14:48:07Z	make the broken ID24 levelnums work somehow so that Legacy of Rust's intermissions play.	pending		/
+e88d912892646e8048131fd2d3555a6b87d1f5b9	2024-10-01T14:48:07Z	ID24 interlevel lumps implementation	adapted	C++ in features/mapinfo-id24-interlevel; JSON reader in features/json; GREATER is >, VISITED within the episode	ee92b9205
+59b567689a8cc971c43e513fc5ae5a692516b441	2024-10-01T14:48:07Z	make the broken ID24 levelnums work somehow so that Legacy of Rust's intermissions play.	skip	superseded by 61123d8cd's numbering	/
 f13bc09840c1c215587fba2fd40e22f16a9c076b	2024-10-01T14:53:11Z	Add bIsPuff flag	ported		2421a9f26
 83165dccbf345172464c677391b2dc530f277e1e	2024-10-01T14:53:11Z	Add damagesource	pending		/
 f8b68a692768a3eb91b9a4c49fef473aa6255d0f	2024-10-01T14:53:11Z	Serialize damagesource, fix bad character in actor.zs	pending		/
@@ -17839,10 +17839,10 @@ aae8c12cdf5ed515aaacf9084a6d16282190e084	2025-01-29T20:00:12Z	Add a particle fla
 5bcbe1718b61b81d1db23d4cc502eb7fa9f5f161	2025-01-30T16:32:18Z	New "Translatable" property in DECALDEF which is just an alias for "OpaqueBlood" to reflect its general use, and also to support the new translation parameter of A_SprayDecal. "OpaqueBlood" should be considered deprecated. Note that specifying a translation directly in the DECALDEF will be added in future, in another commit.	pending		/
 d527829ee3fcc25dc4c78477f2fae1d2aa8da248	2025-01-30T16:33:33Z	Added NOAUTOOFFSKULLFLY flag	pending		/
 e543e26bdc1fc269a0c55721a843a4714460a41b	2025-01-30T16:34:25Z	expand deprecation allowance for gzdoom.pk3	pending		/
-987a07bcdf605f9a975a0f3190f9bd10f6f34a14	2025-01-30T16:34:25Z	add fuel/calamity blade/incinerator from id24	pending	Ammo.DropAmmoFactorMultiplier ported (2ff53875d); the id24 weapons not yet	/
+987a07bcdf605f9a975a0f3190f9bd10f6f34a14	2025-01-30T16:34:25Z	add fuel/calamity blade/incinerator from id24	adapted	DECORATE in actors/doom/id24	ee92b9205
 59ac494c1981c6d977bdd81bf3524c890b2bb2a8	2025-01-31T10:49:34Z	Make CopyBloodColor readonly	pending		/
 f21b68c8f6914f2038fb7749727331078712b50a	2025-01-31T11:07:14Z	- revamp priority changing on windows, add cvar `i_allowprioritychange` to disallow priority changing entirely, allowing batch scripts to dictate GZDoom's process priority	pending		/
-ec8e0e667c60ae0828f4d13ce11dddddc1d380e8	2025-02-01T12:38:47Z	- apparently, this was broken before which is why this neeeded this commit in the first place, but now it's been fixed in the official distribution, which makes this commit unnecessary. Or so I am told.	pending		/
+ec8e0e667c60ae0828f4d13ce11dddddc1d380e8	2025-02-01T12:38:47Z	- apparently, this was broken before which is why this neeeded this commit in the first place, but now it's been fixed in the official distribution, which makes this commit unnecessary. Or so I am told.	skip	superseded by 61123d8cd's numbering	/
 ec42c77289f8097c15568aa799e02ed6219f758b	2025-02-01T13:45:26Z	fix A_DoChase using the wrong type in non-jit	pending		/
 eb7c99b34a5a38266ffeaaeab3c3c0a7e981f097	2025-02-04T21:08:30Z	more misc animation fixes	pending		/
 a872097da11c860d27445def4ead9950a7c177dc	2025-02-04T21:08:30Z	fix out-of-bounds array access	pending		/
@@ -17852,7 +17852,7 @@ a872097da11c860d27445def4ead9950a7c177dc	2025-02-04T21:08:30Z	fix out-of-bounds 
 fcc2fc65deb174851a7e13e2cf7c10d0048edfa9	2025-02-08T15:56:55Z	change id type fixes version from 4.15 to 4.14.1	pending		/
 5bc5df842949bfe4ff81d72edb00987fd1bf5b84	2025-02-08T17:55:29Z	fix ammo give/autoaim for incinerator/calamity blade	pending		/
 fa2f03f60bcdab9d49bb6752e67554ffeccecc41	2025-02-08T18:05:16Z	replace incomplete flags from DECOHACK with projectile combo	pending		/
-f2ecdc5d96cf659f39eb94878acabaf0004867e7	2025-02-08T18:05:16Z	fix id24 weapons transparency	pending		/
+f2ecdc5d96cf659f39eb94878acabaf0004867e7	2025-02-08T18:05:16Z	fix id24 weapons transparency	adapted	no-file-overlap: upstream's ZScript render styles are DECORATE RenderStyle Add in actors/doom/id24	ee92b9205
 bfd9b6f720b61bb44522181453c276726d5b7ac7	2025-02-08T19:49:00Z	add static function to convert ints to names	pending		/
 7eaab2691bde0e5d19b48c53171570944b76155c	2025-02-08T20:55:51Z	fix out-of-bounds array access (again)	pending		/
 e12ef8074528f7e118961fcb55f55062b47e4657	2025-02-08T23:44:02Z	Add VKDoom's lm_ao and lm_bounce to the UDMF specs	pending		/
@@ -18012,11 +18012,11 @@ c0d17bbda34015b214d5c96cb141ad02d8b0ddb1	2025-04-29T18:47:28Z	limit light alpha 
 e9a067dd655fe4c17c0993a46ca6d4d1e9d892f1	2025-05-06T14:47:45Z	Skymist is a third sky layer with transparency, and adopts the fade color and skyfog density. Size not connected to SKY1 or SKY2. Works with 6-sided skyboxes. Three template pngs (skymist1, 2, & 3) all 1x544 pixels, 8-bit grayscale with transparency are part of gzdoom.pk3 for general usage. Can supply custom lump through mapinfo. Console command 'skymisttoggle' shows the effect (make sure fade has a non-zero color in mapinfo and skyfog has non-zero density). Oh, and skyfog now works with 6-sided skyboxes.	pending		/
 b68f04fa7556457866f8cd9b4cdded0ad4fb9cdf	2025-05-06T14:47:45Z	Allow skymist to animate	pending		/
 cfae4be8fb9326957d51d89b6541ddc93d023183	2025-05-06T14:47:45Z	Forgot to add the skymist lumps.	pending		/
-54a100d97556011dd23a906a293ff24dd38108db	2025-05-06T14:49:33Z	Add support for ID24 monsters and decorations	pending		/
-fc7e4c768e4fbc3c81f50162dc8fa9d1a2aae193	2025-05-06T14:49:33Z	Use correct ID24 actors ednums	pending		/
-eb22547fc9d2fbc652d68dd7a339072271ab3e4e	2025-05-06T14:50:17Z	ID24 Weapon Lights and Decals	pending		/
-d3ecb5b86ca5248ad5d596548c1315369990f86d	2025-05-07T01:02:38Z	Use old SNDINFO syntax for ID24 sounds	pending		/
-6564fa04e1b59d3a19063fa30f1b13c4c7a9c350	2025-05-07T01:05:23Z	Added obituaries to ID24 monsters	pending		/
+54a100d97556011dd23a906a293ff24dd38108db	2025-05-06T14:49:33Z	Add support for ID24 monsters and decorations	adapted	DECORATE in actors/doom/id24	ee92b9205
+fc7e4c768e4fbc3c81f50162dc8fa9d1a2aae193	2025-05-06T14:49:33Z	Use correct ID24 actors ednums	adapted	doomitems.txt -28672..-28619	ee92b9205
+eb22547fc9d2fbc652d68dd7a339072271ab3e4e	2025-05-06T14:50:17Z	ID24 Weapon Lights and Decals	adapted	decals; the lights were already in lights.pk3	ee92b9205
+d3ecb5b86ca5248ad5d596548c1315369990f86d	2025-05-07T01:02:38Z	Use old SNDINFO syntax for ID24 sounds	adapted	filter/doom/sndinfo.txt	ee92b9205
+6564fa04e1b59d3a19063fa30f1b13c4c7a9c350	2025-05-07T01:05:23Z	Added obituaries to ID24 monsters	adapted	no-file-overlap: upstream's ZScript obituaries are DECORATE Obituary properties in actors/doom/id24, strings in language.enu	ee92b9205
 9eaf47207198d375e1719f6d093dadf3f7281c41	2025-05-07T01:10:28Z	fix gldefs and decaldef being inverted	pending		/
 9e2b1f9c4ce3cce2fbbf39708542f224519016d4	2025-05-09T20:06:16Z	Bone Getters Part 2/3, plus fixed warnings for MSVC	pending		/
 78770184715d26771f665facb48d5f2eac1a1875	2025-05-09T23:39:56Z	Added CRC to packets	pending		/
@@ -18029,7 +18029,7 @@ f4ac616b5775877fe4c29d53bf4af8d846046d28	2025-05-15T23:50:22Z	save extraArgs to 
 c6a6ae23a6209467c6417c38230aa25673d44ca5	2025-05-16T02:24:49Z	ThickFogDistance and ThickFogMultiplier MAPINFO variables adds thicker fog (Vulkan and OpenGL only) beyond ThickFogDistance, as long as it is possible. But default it is -1.f (disabled).	pending		/
 f9f9fc602c8661e34a7f524967e3e695eeeed534	2025-05-16T02:24:49Z	ThickFogDistance and ThickFogMultiplier added to GLES main.fp shader file.	pending		/
 b56d184d8cdb2694fe7402ee90cbf439220eef4c	2025-05-16T02:24:49Z	Doing same thick fogdist calc for AmbientOcclusionColor.	pending		/
-b44f8f0cc985320c6760af503fa575fb9678dd5b	2025-05-17T03:42:01Z	- Add "Intensity" property for dynamic lights in GLDEFS that will multiply the brightness of the light, useful for overbrightening/underbrightening a light. - Also add an "intensity" parameter for A_AttachLight in ZScript.	pending		/
+b44f8f0cc985320c6760af503fa575fb9678dd5b	2025-05-17T03:42:01Z	- Add "Intensity" property for dynamic lights in GLDEFS that will multiply the brightness of the light, useful for overbrightening/underbrightening a light. - Also add an "intensity" parameter for A_AttachLight in ZScript.	pending	GLDEFS Intensity not ported; its A_AttachLight intensity is ZScript-only (features/attach-light)	/
 30a7ccb7da07074e26cb436b450a21d893690619	2025-05-20T19:29:23Z	Move additional includes out of the FileSys namespace.	pending		/
 706d1b6978cb579ff73410cf2181a32c5018dc7f	2025-05-21T13:50:34Z	Scriptified scoreboard drawing	pending		/
 b952e2d6fdc13fd1b52b74d6ce523c991ff90ba4	2025-05-21T13:50:34Z	remove commented out debug code	pending		/
@@ -18169,7 +18169,7 @@ a44632f41b87018ba977868c01c9d819e0329e3f	2025-07-17T06:19:52Z	Fixed EFX enum	pen
 f6481b2876bd8d18016aede6a870829b4ce52318	2025-07-18T02:26:25Z	Stacked-sector portal and reflective flat stencils rewrite to address rendering bug with stencil cap.	pending		/
 0909e12d621385c894e83ddce7894fee6ac1a9b3	2025-07-18T02:26:54Z	Expose m_simpleoptions_view cvar to menus	pending		/
 e2e9e76709149193bb3691c1b2cc7d51ffd8a61d	2025-07-18T02:28:10Z	Expose CloseDialog	pending		/
-0432a7b6dfbc844145b44b3b695470bdf2b1ad81	2025-07-18T02:30:14Z	Support WAD loading tweaks	pending		/
+0432a7b6dfbc844145b44b3b695470bdf2b1ad81	2025-07-18T02:30:14Z	Support WAD loading tweaks	adapted	IWAD folder first, then the WAD folders and Steam; a join keeps the loaded set when only the support wad differs	ee92b9205
 38373500a5c759b9ebefc2c383920b37314ecea7	2025-07-18T02:32:21Z	Add and install FreeDesktop metadata for Linux	pending		/
 d1304ec74f423a4e9f7a7bcc6785c0d999fa7fe9	2025-07-18T02:32:21Z	Update org.zdoom.GZDoom.metainfo.xml	pending		/
 88c2eac56bc19022b3702ec9045eddc765166080	2025-07-18T02:32:21Z	Update org.zdoom.GZDoom.metainfo.xml	pending		/
@@ -18402,14 +18402,14 @@ d5bed067b81e6875be77deb20bacc3a8d0f2c5f9	2025-10-11T15:05:51Z	Improved feature s
 b6c7c1d9050b6975a727278d245ea2de5f0077aa	2025-10-11T15:05:51Z	Added borders to tooltips	pending		/
 5342e6b7bd55d385930cf24f1f5a48442f447336	2025-10-11T15:05:51Z	Fixed improper ultrawide scaling for hover tooltips	pending		/
 82efa76e1cebebbfc63c64c2ccb2cea4afe44c15	2025-10-11T15:05:51Z	Added more dynamic scaling to hover tooltips	pending		/
-028a83093d493430715922efccd4fef27733be51	2025-10-12T07:42:48Z	Revert "- apparently, this was broken before which is why this neeeded this commit in the first place, but now it's been fixed in the official distribution, which makes this commit unnecessary. Or so I am told."	pending		/
+028a83093d493430715922efccd4fef27733be51	2025-10-12T07:42:48Z	Revert "- apparently, this was broken before which is why this neeeded this commit in the first place, but now it's been fixed in the official distribution, which makes this commit unnecessary. Or so I am told."	skip	superseded by 61123d8cd's numbering	/
 996251e9146ae282b6dc4734e1c3708a10176e4e	2025-10-12T20:08:23Z	added support for Boom's HELP01-HELP99 screens.	pending		/
 29f1f7cc2a2d5756aac1d8809b9357d3a8f29152	2025-10-12T20:41:14Z	fix subtitles in Strife intro	pending		/
 37ded64cb69ecdc71150abefa84ec05555bccf7d	2025-10-12T21:03:16Z	fixed some warnings	pending		/
 f4595456f606b517dc73ff4548492c5cc4cb99f0	2025-10-12T21:11:23Z	use the full path of the currently parsed lump for LANGUAGE lumps.	pending		/
 7cd16fbe0d0ebb2f6d94a08db5be2c97a22d0190	2025-10-12T21:54:51Z	updated the license readme.	pending		/
 e558d2be8a13f74ed16f70646bc442185e682db2	2025-10-11T22:03:10Z	properly handle reading from embedded compressed archives.	pending		/
-61123d8cdbc343b504bce7030fe501f62ba4baf6	2025-10-14T06:58:01Z	calculate ID24 levelnums the correct way.	pending		/
+61123d8cdbc343b504bce7030fe501f62ba4baf6	2025-10-14T06:58:01Z	calculate ID24 levelnums the correct way.	adapted	ComputeId24LevelNum; an explicit levelnum disables it	ee92b9205
 0891ab2c6ff5adca7fd131927be874888f12998c	2025-10-14T08:27:55Z	replaced MENUDEF with VkDoom's version that features a far better structure.	pending		/
 368d0af7ad5bbfddff29e07907eda7d4b719e097	2025-10-14T09:10:10Z	updated text files	pending		/
 af64c86077133615704f34e97da14093c1038101	2025-10-14T09:25:47Z	disabled the tooltips and gave them an off switch by setting the number of lines to 0.	pending		/
@@ -18715,7 +18715,7 @@ e2730fdf72f0ac5950f151307336e680289501ce	2025-12-26T23:59:35Z	Compile with C++20
 4f3d04abd0c343ed3b1ac6af2a845c37d23f9527	2025-12-26T23:59:35Z	manually specify ctors for StringBuilderTmp since that is a templated type	pending		/
 1db30258b04c24cdcd0db08fd71cb30677d3446b	2025-12-26T23:59:35Z	Revert "manually specify ctors for StringBuilderTmp since that is a templated type"	pending		/
 db1f1f74d2af0dbae5ed8500248849d5d2797f14	2025-12-26T23:59:35Z	no longer use __VA_ARGS__ to pass template args to ASMJIT ctors	pending		/
-e24c9c28ea92d540f35c2fd14b2632eb8a03fc09	2025-12-27T15:39:33Z	don't allow attaching lights to destroyed actors	pending		/
+e24c9c28ea92d540f35c2fd14b2632eb8a03fc09	2025-12-27T15:39:33Z	don't allow attaching lights to destroyed actors	adapted	no-file-overlap: UZDoom's AttachLight guard in a_dynlight.cpp lands in features/attach-light/attachlight.cpp (OF_EuthanizeMe refused)	85c85eafa
 2e074e1ccf412ef66bf79fa0e277a34e2191ba03	2025-12-27T23:47:23Z	Fix crash when CurrentMenu is null in IsVideoMenuActive	pending		/
 bad525435bc5a147aa2abdecf44285caf2784ab2	2025-12-28T17:35:46Z	Added tilde-suffix regex to blocked filenames. Eases developing mods from folders when text-editors/IDEs create backup files in the root location with tilde suffix.	pending		/
 f8ecbfea008eedb9f4c044a8009482522076aa8c	2025-12-29T01:13:13Z	Hide 'Normalize Line Endings'	pending		/
@@ -18981,7 +18981,7 @@ f11cb267eb84ad4ab1620c6cc7a8cad9c87a218f	2026-03-25T20:46:41Z	Update level_compa
 b05bf7d45e07c67cc97d07d3eb06dd6fb38c706b	2026-03-25T22:04:18Z	fix: guard against null wiper and out-of-range wipetype	pending		/
 bb2ae2c4b9fd10cfcd1ae598f48f7bd2d6d010b0	2026-03-25T22:04:18Z	Update wipe.cpp	pending		/
 6c70a7674c5cec7782240fccc84578726b015d71	2026-03-25T22:36:51Z	add sidedef alpha UDMF field; takes precedence over linedef alpha if set	pending		/
-5246069c3be40498c0a4ec359ba3990e7f227ffe	2026-03-26T00:15:31Z	Add id24's MinRespawnTics and RespawnDice	pending		/
+5246069c3be40498c0a4ec359ba3990e7f227ffe	2026-03-26T00:15:31Z	Add id24's MinRespawnTics and RespawnDice	adapted	no-file-overlap: upstream's ZScript defaults are DECORATE MinRespawnTics/RespawnDice in actors/doom/id24	ee92b9205
 06845c706ca3c4efa69c1fde2811e508c808b4fd	2026-03-26T00:15:31Z	Updated CONTRIBUTORS	pending		/
 8b16be8c8ef791b8d5129ffe6d6090e35852bc7f	2026-03-26T00:46:40Z	Allow of repo specification	pending		/
 7e40510d6e9c80aa126feab6a8115f08347f773f	2026-03-26T01:14:59Z	Updated metainfo	pending		/

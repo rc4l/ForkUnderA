@@ -71,10 +71,11 @@ hello    {"t":"hello","engine":"forkundera","bridge":"2.0.0","pid":N,"caps":[...
   (`MirrorCount`, `MirrorAt`), marked `mirror`: where no legacy copy holds the id, or every one with `mirrors`
   (`ComputeListsMirror`). A dormant actor is marked `dormant`, so a light left undrawn can be told
   from a drawn one.
-  `world.sectorstate {first, count}`, `world.sidestate {first, count}` and `world.linestate {first, count}`
+  `world.sectorstate {first, count, offsets}`, `world.sidestate {first, count, offsets}` and `world.linestate {first, count}`
   page through every sector's plane heights, light, colour, fade, flats, gravity, friction, special,
   reflection, scale and rotation, every sidedef's textures, light and flags, and every line's alpha and the
-  flags clients move by (`features/net-protocol/lineflags.h`).
+  flags clients move by (`features/net-protocol/lineflags.h`). `offsets` adds the planes' and wall parts' texture offsets, which scrollers
+  move on each machine's own clock, so netdiff leaves them out.
   `world.translation {translation | name}` reads one translation table, by an actor's translation value or a
   TRNSLATE name: its remap and colours, with the game palette's colours and order (`ComputeIntListJson`).
   `world.cameratextures` lists every camera texture (`SetCameraToTexture`): its texture, field of

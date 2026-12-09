@@ -23,7 +23,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_ImpMsAttack)
 {
     if (!self->target || pr_impmsatk() > 64)
     {
-        self->SetState (self->SeeState);
+        self->SetState (self->Cls().SeeState);
         return;
     }
 	A_SkullAttack(self, 12 * FRACUNIT);

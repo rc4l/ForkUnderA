@@ -375,7 +375,7 @@ void PartsNamed(const char *name, DefsPartReader use)
 // [Doruk-Aksoy] A post-process block or a texture block's fua_ lines; a fua_Material block is features/actormaterials'.
 void ReadPostProcessPart(int lump, const DeclarationPart &part)
 {
-	if (!part.material.empty()) return;
+	if (!part.material.empty() || !part.light.empty() || part.clearLights) return;
 	FScanner sc;
 	sc.OpenMem(Wads.GetLumpFullName(lump), part.text.c_str(), (int)part.text.size());
 	if (part.texture) ParseTextureSetStatements(sc);

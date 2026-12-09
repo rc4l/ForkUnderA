@@ -169,6 +169,8 @@
 #include "features/acs-setmusicvolume/computation/musicvolume_compute.h"   // [Doruk-Aksoy] FuaSetMusicVolume's factor
 #include "features/burrow/burrow.h"   // [MGOOOOOO] FuaThingBurrow's run
 #include "features/sticky/sticky.h"   // [MGOOOOOO] FuaThingStick's stick
+#include "features/attach-light/attachlight.h"   // [Doruk-Aksoy] FuaThingUserLight's light
+#include "features/attach-light/computation/attachlight_compute.h"
 #include "features/acs-shaders/acsshaders.h"   // [Doruk-Aksoy] FuaSetShaderEnabled and FuaSetShaderUniform
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] FuaSetActorMaterial and FuaSetActorUniform
 #include "features/net-client/computation/serverfloor_compute.h"   // [Doruk-Aksoy] ComputeServerHeldFloorZ
@@ -5936,7 +5938,7 @@ void ServerCommands::SetThingState::Execute()
 	{
 	case STATE_SEE:
 
-		newState = actor->SeeState;
+		newState = actor->Cls().SeeState;
 		break;
 	case STATE_SPAWN:
 
@@ -8499,6 +8501,29 @@ void ServerCommands::FuaThingStick::Execute()
 	stick.ox = offsetX; stick.oy = offsetY; stick.oz = offsetZ;
 	stick.angle = static_cast<uint32_t>( angle ); stick.tics = tics;
 	zx::sticky::ApplyFromServer( actor, stick );
+}
+
+//*****************************************************************************
+//
+// [Doruk-Aksoy] features/attach-light: a light the server's DECORATE attached by id, which this actor and its mirror draw.
+void ServerCommands::FuaThingUserLight::Execute()
+{
+	zx::attachlight::UserLight light;
+	light.id = FName( id.GetChars( )).GetIndex( );
+	light.def = def.Len( ) > 0 ? FName( def.GetChars( )).GetIndex( ) : int( NAME_None );
+	light.type = type;
+	light.color = static_cast<unsigned>( color );
+	light.radius1 = radius1;
+	light.radius2 = radius2;
+	light.flags = flags;
+	zx::attachlight::TakeFromServer( actor, light );
+}
+
+//*****************************************************************************
+//
+void ServerCommands::FuaRemoveThingUserLight::Execute()
+{
+	zx::attachlight::RemoveFromServer( actor, FName( id.GetChars( )));
 }
 
 //*****************************************************************************

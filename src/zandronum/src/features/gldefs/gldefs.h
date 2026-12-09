@@ -17,6 +17,9 @@ const char *gl_GameDefsLump();
 // [rc4l] Attach the lights an actor's sprite frame or state names, putting the rest to sleep.
 void gl_SetActorLights(AActor *actor);
 
+// [Doruk-Aksoy] Whether GLDEFS defines a light of this name index (features/attach-light).
+bool gl_HasLightDefaults(int nameIndex);
+
 // [rc4l] Drop every actor's attached lights (before a save, or with r_lights off), and attach them again.
 void gl_DeleteAllAttachedLights();
 void gl_RecreateAllAttachedLights();

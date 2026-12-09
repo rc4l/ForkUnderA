@@ -1,4 +1,4 @@
-// [Doruk-Aksoy] An actor's rare fields (features/actor-layout's block): a script's change to one statue stays that statue's, its siblings, a child class and a later spawn read their class values, through ACS properties, a DECORATE expression and fua_GetField, and all of it survives a savegame.
+// [Doruk-Aksoy] An actor's rare fields (features/actor-layout's block) and the fields its class holds (FActorInfo::Fields): a script's change to one statue stays that statue's, its siblings, a child class, a skip_super class and a later spawn read their class values, through ACS properties, DECORATE expressions and fua_GetField, and all of it survives a savegame.
 //
 // usage:  node scenarios/rarefields.mjs [port]
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -12,20 +12,22 @@ export const COUNTER_CVAR = "zx_rarefields_wrong";
 export const PARENT = "ZXRareParent", CHILD = "ZXRareChild", HEIR = "ZXRareHeir";
 export const ED = { [PARENT]: 15096, [CHILD]: 15097, [HEIR]: 15098 };
 // [Doruk-Aksoy] The statue the script changes, its sibling, the child that sets its own accuracy, the heir that sets nothing, and the one spawned after the change.
-export const TID = { changed: 31, sibling: 32, child: 33, heir: 34, spawned: 35 };
+export const TID = { changed: 31, sibling: 32, child: 33, heir: 34, spawned: 35, skip: 36 };
 // [Doruk-Aksoy] GetActorProperty's numbers (p_acs.cpp APROP_), GetUserVariable, and acs-fields' GetField.
 export const APROP = { score: 22, accuracy: 33, stamina: 34 };
 const FN = { GetUserVariable: 25, GetField: 24030, GetActorHandle: HANDLES.GetActorHandle };
-export const CLASS = { accuracy: 11, stamina: 22, ripperLevel: 3, childAccuracy: 44 };
+export const CLASS = { accuracy: 11, stamina: 22, ripperLevel: 3, childAccuracy: 44, bounce: 0.5, childBounce: 0.125, wallBounce: 0.25, push: 0.5, kickback: 7 };
+// [Doruk-Aksoy] Actor's own WallBounceFactor (actor.txt), which skip_super hands back.
+export const ACTOR_WALL_BOUNCE = 0.75;
 export const CHANGED = { score: 77, accuracy: 78, stamina: 79 };
 // [Doruk-Aksoy] String 0 is the counter checksScript adds to.
-export const STRINGS = [COUNTER_CVAR, "user_sum", "accuracy", "RipperLevel", PARENT];
+export const STRINGS = [COUNTER_CVAR, "user_sum", "accuracy", "RipperLevel", PARENT, "user_bounce", "bouncefactor", "wallbouncefactor", "user_class"];
 export const S = Object.fromEntries(STRINGS.map((s, i) => [s, i]));
 const FIXED = (v) => v * 65536;
 
 // [Doruk-Aksoy] Statues that are not monsters, so offline's sv_nomonsters keeps them, each tic summing accuracy and stamina through a DECORATE expression.
-export const DECORATE = `actor ${PARENT} ${ED[PARENT]}\n{\n  +SOLID\n  Radius 16\n  Height 56\n  Accuracy ${CLASS.accuracy}\n  Stamina ${CLASS.stamina}\n  RipperLevel ${CLASS.ripperLevel}\n  var int user_sum;\n  states\n  {\n  Spawn:\n    POSS A 1 A_SetUserVar("user_sum", accuracy + stamina)\n    loop\n  }\n}\n`
-  + `actor ${CHILD} : ${PARENT} ${ED[CHILD]}\n{\n  Accuracy ${CLASS.childAccuracy}\n}\n`
+export const DECORATE = `actor ${PARENT} ${ED[PARENT]}\n{\n  +SOLID\n  Radius 16\n  Height 56\n  Accuracy ${CLASS.accuracy}\n  Stamina ${CLASS.stamina}\n  RipperLevel ${CLASS.ripperLevel}\n  BounceFactor ${CLASS.bounce}\n  WallBounceFactor ${CLASS.wallBounce}\n  PushFactor ${CLASS.push}\n  ProjectileKickback ${CLASS.kickback}\n  PainType "ZxRarePain"\n  var int user_sum;\n  var int user_bounce;\n  var int user_class;\n  states\n  {\n  Spawn:\n    POSS A 0 A_SetUserVar("user_bounce", bouncefactor * 1000 + wallbouncefactor * 100)\n    POSS A 0 A_SetUserVar("user_class", pushfactor * 1000 + projectilekickback + (PainType == "ZxRarePain") * 10000)\n    POSS A 1 A_SetUserVar("user_sum", accuracy + stamina)\n    loop\n  }\n}\n`
+  + `actor ${CHILD} : ${PARENT} ${ED[CHILD]}\n{\n  Accuracy ${CLASS.childAccuracy}\n  BounceFactor ${CLASS.childBounce}\n  PainType "ZxChildPain"\n}\n`
   + `actor ${HEIR} : ${PARENT} ${ED[HEIR]}\n{\n}\n`;
 
 export const SPAWN_AT = { x: 640, y: 384 };
@@ -57,7 +59,8 @@ ${vars}  states
 }).join("");
 // [Doruk-Aksoy] A class whose skip_super copies AActor's defaults over its own and writes no rare field, which must still own its block or hold none.
 export const SKIP = "ZXRareSkip";
-export const SKIP_DECORATE = `actor ${SKIP}\n{\n  skip_super\n  +SOLID\n  states\n  {\n  Spawn:\n    POSS A -1\n    stop\n  }\n}\n`;
+export const SKIP_ED = 15099;
+export const SKIP_DECORATE = `actor ${SKIP} ${SKIP_ED}\n{\n  skip_super\n  +SOLID\n  states\n  {\n  Spawn:\n    POSS A -1\n    stop\n  }\n}\n`;
 
 // [Doruk-Aksoy] fua_dev_classblocks' counts, or null when it printed none.
 export function classBlocks(text) {
@@ -82,6 +85,7 @@ export function buildRareFieldsMap() {
   m.thing({ x: 256, y: 384, angle: 270, type: ED[PARENT], id: TID.sibling });
   m.thing({ x: 384, y: 384, angle: 270, type: ED[CHILD], id: TID.child });
   m.thing({ x: 512, y: 384, angle: 270, type: ED[HEIR], id: TID.heir });
+  m.thing({ x: 704, y: 448, angle: 270, type: SKIP_ED, id: TID.skip });
   GROWN_TIDS.forEach((tid, i) => m.thing({ x: 32 + (i % 16) * 44, y: 140 + Math.floor(i / 16) * 44, angle: 270, type: GROWN.firstEd + i, id: tid }));
   return m;
 }
@@ -90,6 +94,8 @@ export function buildRareFieldsMap() {
 export const READ = {
   prop: ([tid, prop]) => [PCD.PUSHNUMBER, tid, PCD.PUSHNUMBER, prop, PCD.GETACTORPROPERTY],
   user: (tid) => callFunc(FN.GetUserVariable, [tid, S.user_sum]),
+  bounce: (tid) => callFunc(FN.GetUserVariable, [tid, S.user_bounce]),
+  classSum: (tid) => callFunc(FN.GetUserVariable, [tid, S.user_class]),
   field: ([tid, name]) => callFunc(FN.GetField, [callFunc(FN.GetActorHandle, [tid]), name]),
   count: (tid) => [PCD.PUSHNUMBER, 0, PCD.PUSHNUMBER, tid, PCD.THINGCOUNT],
   accuracySum: (tids) => [PCD.PUSHNUMBER, 0, ...tids.flatMap((tid) => [PCD.PUSHNUMBER, tid, PCD.PUSHNUMBER, APROP.accuracy, PCD.GETACTORPROPERTY, PCD.ADD])],
@@ -101,6 +107,25 @@ const classChecks = (name, tid, accuracy) => [
   [`the ${name}'s stamina`, "prop", [tid, APROP.stamina], CLASS.stamina],
   [`the ${name}'s DECORATE sum`, "user", tid, accuracy + CLASS.stamina],
   [`the ${name}'s RipperLevel field`, "field", [tid, S.RipperLevel], CLASS.ripperLevel],
+];
+// [Doruk-Aksoy] What user_bounce holds for a class's bounce factors, read through a DECORATE expression.
+export const bounceSum = (bounce, wall = CLASS.wallBounce) => Math.trunc(bounce * 1000 + wall * 100);
+// [Doruk-Aksoy] What user_class holds: pushfactor, ProjectileKickback and whether PainType is the parent's, read through DECORATE expressions.
+export const classSum = (ownPain) => CLASS.push * 1000 + CLASS.kickback + (ownPain ? 10000 : 0);
+const fieldChecks = (name, tid, bounce = CLASS.bounce, ownPain = true) => [
+  [`the ${name}'s DECORATE bounce factors`, "bounce", tid, bounceSum(bounce)],
+  [`the ${name}'s DECORATE pushfactor, kickback and pain type`, "classSum", tid, classSum(ownPain)],
+  [`the ${name}'s bouncefactor field`, "field", [tid, S.bouncefactor], FIXED(bounce)],
+  [`the ${name}'s wallbouncefactor field`, "field", [tid, S.wallbouncefactor], FIXED(CLASS.wallBounce)],
+];
+// [Doruk-Aksoy] The fields each class holds for all its actors (FActorInfo::Fields), a run of their own since a counter holds 30 checks.
+export const CLASS_CHECKS = [
+  ...fieldChecks("changed statue", TID.changed),
+  ...fieldChecks("sibling", TID.sibling),
+  ...fieldChecks("child", TID.child, CLASS.childBounce, false),
+  ...fieldChecks("heir", TID.heir),
+  ...fieldChecks("spawned statue", TID.spawned),
+  ["the skip_super class's wallbouncefactor field, Actor's own", "field", [TID.skip, S.wallbouncefactor], FIXED(ACTOR_WALL_BOUNCE)],
 ];
 export const CHECKS = [
   ["the changed statue's score", "prop", [TID.changed, APROP.score], CHANGED.score],
@@ -123,10 +148,11 @@ function changeStatue() {
     ...callFunc(ACSF.SpawnForced, [S[PARENT], FIXED(SPAWN_AT.x), FIXED(SPAWN_AT.y), 0, TID.spawned, 0]), PCD.DROP, PCD.TERMINATE];
 }
 
-// [Doruk-Aksoy] Script 2 comes first: checksScript resolves its jumps from the lump's first word.
+// [Doruk-Aksoy] Script 2 comes first and script 3 gets its start: checksScript resolves its jumps from the lump's first word.
 export function rareFieldsBehavior() {
   return acsScripts([
     { code: checksScript(CHECKS, READ), open: false, number: 2 },
+    { code: (at) => checksScript(CLASS_CHECKS, READ, { at }), open: false, number: 3 },
     { code: changeStatue(), open: false, number: 1 },
   ], STRINGS);
 }
@@ -145,9 +171,9 @@ const cvarValue = (text, name) => {
 };
 
 // [Doruk-Aksoy] The failures one check run's counter shows, each named with when it ran.
-export function judgeCounter(when, value) {
+export function judgeCounter(when, value, checks = CHECKS) {
   if (value === null || value < 1) return [`the ${when} checks never ran`];
-  return failedChecks(CHECKS, value).map((what) => `${when}: ${what}`);
+  return failedChecks(checks, value).map((what) => `${when}: ${what}`);
 }
 
 export async function judgeLaunch(c, inst, label) {
@@ -155,20 +181,26 @@ export async function judgeLaunch(c, inst, label) {
   const counter = async () => cvarValue(await exec(COUNTER_CVAR), COUNTER_CVAR);
   await cap.waitTics(c, 10);
   await exec("puke 1");
+  // [Doruk-Aksoy] Each run of checks from a zeroed counter, the rare fields' (script 2) then the class-held ones' (script 3).
+  const runChecks = async (when) => {
+    const out = [];
+    for (const [script, checks, what] of [[2, CHECKS, when], [3, CLASS_CHECKS, `${when} (class fields)`]]) {
+      await exec(`${COUNTER_CVAR} 0`);
+      await exec(`puke ${script}`);
+      await cap.waitTics(c, 5);
+      out.push(...judgeCounter(what, await counter(), checks));
+    }
+    return out;
+  };
   await cap.waitTics(c, 10);
-  await exec("puke 2");
-  await cap.waitTics(c, 5);
-  const faults = judgeCounter("before the save", await counter());
+  const faults = await runChecks("before the save");
   faults.push(...judgeClassBlocks(classBlocks(await exec("fua_dev_classblocks list"))));
-  await exec(`${COUNTER_CVAR} 0`);
   await exec("save fuactl_rarefields.zds");
   await cap.waitTics(c, 10);
   await exec("load fuactl_rarefields.zds");
   await cap.waitInLevel(c);
   await cap.waitTics(c, 5);
-  await exec("puke 2");
-  await cap.waitTics(c, 5);
-  faults.push(...judgeCounter("after the load", await counter()));
+  faults.push(...await runChecks("after the load"));
   return faults.length ? { line: `FAIL ${label}: ${faults.join("; ")}`, failed: 1 }
     : { line: `PASS ${label}: the changed statue kept its values alone, its class read its own, before and after a savegame`, failed: 0 };
 }

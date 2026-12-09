@@ -63,7 +63,7 @@ WireStick OnActor() {
 TEST(StickyWire, IsAppendedAfterTheLastExistingCommand) {
 	// [MGOOOOOO] The ids shipped before it keep theirs, and the new one still fits the SVC2 byte.
 	EXPECT_EQ(SVC2_FUATHINGBURROW + 1, SVC2_FUATHINGSTICK);
-	EXPECT_EQ(SVC2_FUATHINGSTICK + 1, NUM_SVC2_COMMANDS);
+	EXPECT_LT(SVC2_FUATHINGSTICK, NUM_SVC2_COMMANDS);
 	EXPECT_LE(NUM_SVC2_COMMANDS, 0x100);
 }
 

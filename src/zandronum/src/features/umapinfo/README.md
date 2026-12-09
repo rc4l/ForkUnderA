@@ -18,14 +18,14 @@ is read, in order. A malformed lump stops start-up with the line and reason, as 
 | `next`, `nextsecret` | Exits |
 | `endpic`, `endcast`, `endbunny`, `endgame` | Endings; any end key clears both exits, and `endgame = true` only clears them, as UZDoom has it |
 | `music`, `skytexture`, `partime`, `exitpic`, `enterpic`, `nointermission` | As their MAPINFO counterparts |
+| `exitanim`, `enteranim` | ID24 interlevel lumps for the tally and the entering screen (features/mapinfo-id24-interlevel) |
 | `intertext`, `intertextsecret`, `interbackdrop`, `intermusic` | The `normal` and `secret` exit texts (features/mapinfo-per-level-finale); `clear` turns a text off |
 | `episode` | Adds or replaces the episode this map starts; `clear` empties the list |
 | `bossaction` | Replaces the map's boss actions with Doom-format specials run when the last of a class dies; `clear` removes them |
 | `jumping`, `crouching`, `freeaim` | `allow`, `disallow` or `require` |
 
-A UMAPINFO map ignores the clusters' texts unless MAPINFO's `needclustertext` asks for them. `exitanim` and
-`enteranim` are read and unused, since ID24's animated intermissions are not ported
-(features/mapinfo-id24-interlevel). A server, which plays no end sequences, sends an ending to the first
+A UMAPINFO map ignores the clusters' texts unless MAPINFO's `needclustertext` asks for them. A map only UMAPINFO
+defines keeps its name's ID24 number (MAPxx's xx, ExMy's y) for the interlevel's conditions. A server, which plays no end sequences, sends an ending to the first
 episode's map instead. Unknown keys are skipped with their values.
 
 ## Code hooks (in-place)
@@ -40,7 +40,8 @@ episode's map instead. Unknown keys are skipped with their values.
 
 ## Files
 
-- `umapinfo.cpp/.h`: the glue: reads the lump, applies episodes, commits blocks to `wadlevelinfos`.
+- `umapinfo.cpp/.h`: the glue: reads the lump, applies episodes, commits blocks to `wadlevelinfos`, the
+  interlevel lumps and a new map's ID24 number among them.
 - `computation/umapinfo_compute`: the parser (FScanner's tokens and strbin's escapes), merging, and the commit's
   decisions (lump override, kept boss actions, intertext, endings, player-action flags).
 - `computation/maplabel_compute`: `ComputeMapNamePrefix`, the label or lump name before a level's name.

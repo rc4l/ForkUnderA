@@ -138,11 +138,14 @@ rather than the previous frame's:
    The pose of an extrapolated ghost stops at
    the first line that blocks it along its path, a body of the mirror's own radius and height with
    its class's flags (`ghost_WallStop`, traced once per record), except a class that burrows walls
-   (`FUAF_CANBURROWWALLS`), as the server's missile goes through; every pose then passes through
+   (`FUAF_CANBURROWWALLS`), as the server's missile goes through, unless features/burrow, asked once a
+   record through the hook `burrow.cpp` installs with `SetMirrorStopsAhead`, says the flight meets a face
+   the server's stops at (refused, too thick, its burrows spent, the count read from the hidden copy through
+   `ActorBehindMirror`; `ComputeMirrorBurrows`); every pose then passes through
    the smoothing, which offsets extrapolated ghosts and the stepped ones `fua_csnap_smooth_entities`
    names (remote players by default); and an extrapolated one's descent is clamped to the floor and
    its rise to the ceiling, unless its class burrows that plane (`FUAF_CANBURROWFLOORS`,
-   `FUAF_CANBURROWCEILINGS`). A ghost the smoothing leaves alone (held, outside the smoothed
+   `FUAF_CANBURROWCEILINGS`) and that answer found no face ahead to stop at. A ghost the smoothing leaves alone (held, outside the smoothed
    population) moves only on its first frame of each tic and the engine's tic interpolation slides
    it over the tic from where it stood, as stock slides an actor its tic moved; on every other ghost
    that interpolation is neutralised. The relink is skipped when nothing moved, and a relink, like
@@ -608,7 +611,7 @@ ghost of one class.
 ## Engine hooks
 
 The stock call sites, each a `[Kaori-Chani]` line but the bridge's, ACS handles' and sticky's.
-Twenty files call this header:
+Twenty-one files call this header:
 - `features/gamecopy/gamecopy.cpp`: `GhostFrame` in `FillNow`, and `MirrorPlayerNum` in the sprite
   path for a player mirror's skin.
 - `mcp_rpc.cpp`: `MirrorCount`, `MirrorAt` and `MirrorPlayerNum` in `world.actors`, a
@@ -630,7 +633,10 @@ Twenty files call this header:
 - `thingdef/thingdef_codeptr.cpp`: `MirrorTrailAim` in `ZX_SpawnProjectile`, for a moving missile
   mirror with no target.
 - `features/gldefs/gldefs.cpp`: `MirrorCount` and `MirrorAt` in `gl_DeleteAllAttachedLights` and
-  `gl_RecreateAllAttachedLights`, after their thinker walks.
+  `gl_RecreateAllAttachedLights`, after their thinker walks; `ActorBehindMirror` in `gl_AttachUserLights`,
+  so a mirror shows the lights DECORATE attached to its legacy copy (a `[Doruk-Aksoy]` line).
+- `features/attach-light/attachlight.cpp`: `MirrorForNetID` in `Relight`, which attaches a mirror's lights again
+  with its legacy copy's (a `[Doruk-Aksoy]` line).
 - `features/acs-traces/acstraces.cpp`: `MirrorStandsIn` in `fua_LineTrace`'s decision and a rule
   tracer's, which pass only a mirror with a legacy copy.
 - `p_map.cpp`: `ClientShotHit` in `P_LineAttack`, which counts a client's own trace and hands

@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { DEHACKED, CHECKS, AMMO_CHECK, HEALTH_CHECK, TID, checksFor, buildDehPatchPk3, buildDehPatchMap, judgeLaunch, judgeNetplay } from "../scenarios/mbfdehpatch.mjs";
 import { judgeChecksCounter as judgeCounter } from "../src/acs.mjs";
 
-test("the patch drops nothing for the zombieman, gives the sergeant a nail bomb death and the shotgun a ConsumeAmmo fire frame", () => {
-  for (const line of ["Dropped item = 0", "Death frame = 1100", "FRAME 1100 = NailBomb", "Shooting frame = 1102", "FRAME 1102 = ConsumeAmmo", "MBF21 Bits = BOSS", "MBF21 Bits = HIGHERMPROB"])
+test("the patch drops nothing for the zombieman, gives the sergeant a nail bomb death, a DEHEXTRA monster a RadiusDamage death and the shotgun a ConsumeAmmo fire frame", () => {
+  for (const line of ["Dropped item = 0", "Death frame = 1100", "FRAME 1100 = NailBomb", "Death frame = 1104", "FRAME 1104 = RadiusDamage", "Shooting frame = 1102", "FRAME 1102 = ConsumeAmmo", "MBF21 Bits = BOSS", "MBF21 Bits = HIGHERMPROB"])
     assert.ok(DEHACKED.includes(line), line);
   const text = buildDehPatchPk3().toString("latin1");
   for (const s of ["dehacked.txt", "decorate.txt", "cvarinfo.txt", "A_AddFlags(8388608)"]) assert.ok(text.includes(s), s);

@@ -5,7 +5,8 @@ enum
 	Init_Gravity,
 	Init_Color,
 	Init_Damage,
-	Init_TransferSky = 255
+	Init_TransferSky = 255,
+	Init_ID24FlatTransform = 2048
 }
 
 // Speeds for ceilings/crushers (x/8 units per tic)
@@ -68,6 +69,9 @@ define DORATE			(4)
 
 // Texture scrollers operate at a rate of x/64 units per tic.
 define SCROLL_UNIT		(64)
+
+// [Doruk-Aksoy] ID24 wall scrollers: scroll the back side too (features/id24-specials), past a byte so no Hexen-format map sets it.
+define SCROLL_BOTHSIDES	(2048)
 
 define WALK				(0)
 define USE				(2)

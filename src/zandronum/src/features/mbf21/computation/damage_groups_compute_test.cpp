@@ -116,22 +116,3 @@ TEST(Mbf21Splash, GroupedBarrelsAreSplashImmuneToEachOther)
 	const int barrelGroup = 1;
 	EXPECT_TRUE(ComputeSplashImmune(barrelGroup, barrelGroup));
 }
-
-// ---- [Doruk-Aksoy] saves before 4560, which stored DeHackEd's value offset past the sentinels ----
-
-TEST(Mbf21OldSave, InfightingAndSplashDropTheirOffset)
-{
-	EXPECT_EQ(ComputeGroupFromOldSave(0, false), 0);   // unset stays no group
-	EXPECT_EQ(ComputeGroupFromOldSave(1, false), 0);   // DEH group 0, no group in UZDoom
-	EXPECT_EQ(ComputeGroupFromOldSave(6, false), 5);
-	EXPECT_EQ(ComputeGroupFromOldSave(-3, false), 0);
-}
-
-TEST(Mbf21OldSave, ProjectileDropsItsOffsetAndKeepsGroupless)
-{
-	EXPECT_EQ(ComputeGroupFromOldSave(PG_GROUPLESS, true), PG_GROUPLESS);
-	EXPECT_EQ(ComputeGroupFromOldSave(0, true), PG_DEFAULT);
-	EXPECT_EQ(ComputeGroupFromOldSave(1, true), PG_DEFAULT);   // the old PG_BARON, never assigned
-	EXPECT_EQ(ComputeGroupFromOldSave(2, true), PG_DEFAULT);   // DEH group 0
-	EXPECT_EQ(ComputeGroupFromOldSave(5, true), 3);
-}

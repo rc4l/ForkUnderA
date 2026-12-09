@@ -102,6 +102,7 @@
 #include "features/net-replication/actorstate.h"
 #include "features/net-replication/playerstate.h"
 #include "features/net-replication/effects.h"	// [Doruk-Aksoy] A_SoundVolume to clients
+#include "features/attach-light/attachlight.h"	// [Doruk-Aksoy] A_AttachLightDef, A_AttachLight, A_RemoveLight
 #include "features/decorate-uzdoom/mugshot.h"	// [Doruk-Aksoy] A_SetMugshotState
 #include "cl_main.h"
 #include "cl_demo.h"
@@ -1667,7 +1668,7 @@ static void ZX_SpawnProjectile( AActor *self, const PClass *ti, fixed_t SpawnHei
 		// Target is dead and the attack shall be aborted.
 		// [rc4l] uzdoom@2be3b776d: a dead monster must not jump back to its See state -- that
 		// resurrects the animation. Non-monsters are unaffected.
-		if (self->SeeState != NULL && (self->health > 0 || !(self->flags3 & MF3_ISMONSTER))) self->SetState(self->SeeState);
+		if (self->Cls().SeeState != NULL && (self->health > 0 || !(self->flags3 & MF3_ISMONSTER))) self->SetState(self->Cls().SeeState);
 	}
 }
 
@@ -7011,6 +7012,36 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SpriteOffset)
 	self->SetExt(&ZxActorExt::SpriteOffsetX, ox);
 	self->SetExt(&ZxActorExt::SpriteOffsetY, oy);
 	zx::netreplication::SendSpriteOffset(self);
+}
+
+// [Doruk-Aksoy] uzdoom@1dcbe43d95: a GLDEFS light attached to the caller by id, false when GLDEFS has none of that name (features/attach-light).
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_AttachLightDef)
+{
+	ACTION_PARAM_START(2);
+	ACTION_PARAM_NAME(lightid, 0);
+	ACTION_PARAM_NAME(lightdef, 1);
+	ACTION_SET_RESULT(zx::attachlight::AttachDef(self, lightid, lightdef));
+}
+
+// [Doruk-Aksoy] uzdoom@1dcbe43d95: a light of the caller's own type, colour, sizes and flags, the six arguments UZDoom's DECORATE can pass.
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_AttachLight)
+{
+	ACTION_PARAM_START(6);
+	ACTION_PARAM_NAME(lightid, 0);
+	ACTION_PARAM_INT(type, 1);
+	ACTION_PARAM_COLOR(color, 2);
+	ACTION_PARAM_INT(radius1, 3);
+	ACTION_PARAM_INT(radius2, 4);
+	ACTION_PARAM_INT(flags, 5);
+	ACTION_SET_RESULT(zx::attachlight::AttachDirect(self, lightid, type, color, radius1, radius2, flags));
+}
+
+// [Doruk-Aksoy] uzdoom@1dcbe43d95: the light attached by id taken off, false when the caller holds none of that id.
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RemoveLight)
+{
+	ACTION_PARAM_START(1);
+	ACTION_PARAM_NAME(lightid, 0);
+	ACTION_SET_RESULT(zx::attachlight::Remove(self, lightid));
 }
 
 //===========================================================================

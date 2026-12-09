@@ -54,6 +54,7 @@
 #include "features/iwad-registry/zx_iwadregistry.h" // [rc4l] fua IWAD registration
 #include "features/iwad-startup/computation/iwadstartup_compute.h" // [rc4l] which IWAD starts, and whether to ask
 #include "features/wad-folders/zx_wadfolders.h" // [rc4l] the player's WAD folders
+#include "features/support-wad/computation/supportwad_compute.h" // [Doruk-Aksoy] the IWAD's support WAD
 #include <cstddef>
 #include <cstring>
 #include <string>
@@ -64,6 +65,9 @@ CVAR (Bool, queryiwad, true, CVAR_ARCHIVE|CVAR_GLOBALCONFIG);
 CVAR (String, defaultiwad, "", CVAR_ARCHIVE|CVAR_GLOBALCONFIG);
 // [rc4l] The IWADs found when defaultiwad was last picked, so an IWAD added since is offered once.
 CVAR (String, fua_iwads_seen, "", CVAR_ARCHIVE|CVAR_GLOBALCONFIG);
+// [Doruk-Aksoy] uzdoom@0432a7b6d: whether an IWAD's support WAD loads with it, never in a netgame.
+CVAR (Bool, i_loadsupportwad, true, CVAR_ARCHIVE|CVAR_GLOBALCONFIG);
+bool D_SupportWadLoaded = false;
 
 //==========================================================================
 //
@@ -224,6 +228,12 @@ void FIWadManager::ParseIWadInfo(const char *fn, const char *data, int datasize,
 						iwad->Load.Push(FString(sc.String));
 					}
 					while (sc.CheckString(","));
+				}
+				else if (sc.Compare("SupportWAD"))	// [Doruk-Aksoy] uzdoom@a663d9796
+				{
+					sc.MustGetStringName("=");
+					sc.MustGetString();
+					iwad->SupportWAD = sc.String;
 				}
 				else if (sc.Compare("Required"))
 				{
@@ -580,6 +590,32 @@ int FIWadManager::CheckIWAD (const char *doomwaddir, WadStuff *wads, unsigned in
 //
 //==========================================================================
 
+// [Doruk-Aksoy] Every folder an IWAD is looked for in, where a support WAD may sit too.
+static std::vector<std::string> SupportWadFolders ()
+{
+	std::vector<std::string> folders;
+	if (GameConfig->SetSection ("IWADSearch.Directories"))
+	{
+		const char *key;
+		const char *value;
+		while (GameConfig->NextInSection (key, value))
+		{
+			if (stricmp (key, "Path") == 0)
+			{
+				FString nice = NicePath(value);
+				FixPathSeperator(nice);
+				folders.push_back(nice.GetChars());
+			}
+		}
+	}
+	const std::vector<std::string> wadFolders = zx::wadfolders::SearchRoots();
+	folders.insert(folders.end(), wadFolders.begin(), wadFolders.end());
+	TArray<FString> steam_path = I_GetSteamPath();
+	for (unsigned i = 0; i < steam_path.Size(); ++i)
+		folders.push_back(steam_path[i].GetChars());
+	return folders;
+}
+
 int FIWadManager::IdentifyVersion (TArray<FString> &wadfiles, const char *iwad, const char *zdoom_wad)
 {
 	TArray<WadStuff> wads;
@@ -802,6 +838,24 @@ rescan:
 		D_AddFile (wadfiles, wads[foundwads[mIWads[wads[pickwad].Type].preload]-1].Path);
 	}
 	D_AddFile (wadfiles, wads[pickwad].Path);
+
+	// [Doruk-Aksoy] uzdoom@a663d9796: the IWAD's support WAD, looked for beside it and in every IWAD folder.
+	D_SupportWadLoaded = false;
+	if (zx::supportwad::ComputeLoadSupportWad(i_loadsupportwad, Args->CheckParm("-host") != 0,
+		Args->CheckParm("-connect") != 0 || Args->CheckParm("+connect") != 0))
+	{
+		const std::vector<std::string> candidates = zx::supportwad::ComputeSupportWadCandidates(
+			mIWads[wads[pickwad].Type].SupportWAD.GetChars(), wads[pickwad].Path.GetChars(), SupportWadFolders());
+		for (size_t c = 0; c < candidates.size(); ++c)
+		{
+			if (FileExists(candidates[c].c_str()))
+			{
+				D_AddFile (wadfiles, candidates[c].c_str());
+				D_SupportWadLoaded = true;
+				break;
+			}
+		}
+	}
 
 	for (unsigned i=0; i < mIWads[wads[pickwad].Type].Load.Size(); i++)
 	{

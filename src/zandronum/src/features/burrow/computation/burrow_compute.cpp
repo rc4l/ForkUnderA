@@ -516,14 +516,23 @@ double ComputeBurrowDepth(const Flight &f, const Plan &p, Phase phase, double u)
 	return 0;
 }
 
-bool ComputeBurrowChecksThings(Phase phase)
+bool ComputeBurrowChecksThings(Phase phase, bool authority, bool rips)
 {
-	return phase != PHASE_None;
+	return phase != PHASE_None && (authority || rips);
 }
 
 bool ComputeRunsPass(bool moverBurrows, bool thingBurrows)
 {
 	return moverBurrows && thingBurrows;
+}
+
+bool ComputeStoppedAhead(const Flight &f, const std::vector<Cell> &cells, double uMax, const Request &r, bool deadEnds)
+{
+	const std::vector<Segment> segs = ComputeSegments(f, cells, -kBack, uMax);
+	if (segs.empty() || segs[0].material != MAT_Open)
+		return false;
+	const Plan p = ComputeBurrowPath(f, cells, uMax, r);
+	return p.outcome == OUT_Refused || (p.outcome == OUT_DeadEnd && !deadEnds);
 }
 
 bool ComputeEnclosed(const Cell &c, double x, double y, double zb, double height)

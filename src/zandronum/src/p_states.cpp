@@ -545,7 +545,7 @@ void FStateDefinitions::InstallStates(FActorInfo *info, AActor *defaults)
 
 	// Cache these states as member veriables.
 	defaults->SpawnState = info->FindState(NAME_Spawn);
-	defaults->SeeState = info->FindState(NAME_See);
+	info->Fields.SeeState = info->FindState(NAME_See);
 	// Melee and Missile states are manipulated by the scripted marines so they
 	// have to be stored locally
 	defaults->MeleeState = info->FindState(NAME_Melee);

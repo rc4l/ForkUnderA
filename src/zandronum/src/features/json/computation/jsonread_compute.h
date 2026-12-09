@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Doruk-Aksoy
+//
+// [Doruk-Aksoy] A JSON document read into values, for lumps written as JSON (ID24's interlevel, and the like).
+
+#ifndef ZX_JSONREAD_COMPUTE_H
+#define ZX_JSONREAD_COMPUTE_H
+
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace zx { namespace json {
+
+// [Doruk-Aksoy] One JSON value: null, true or false, a number, a string, an array or an object, its members in the document's order.
+struct JsonValue
+{
+	enum class Kind { Null, Bool, Number, String, Array, Object };
+
+	Kind kind = Kind::Null;
+	bool boolean = false;
+	double number = 0;
+	std::string text;
+	std::vector<JsonValue> items;
+	std::vector<std::pair<std::string, JsonValue>> members;
+
+	// [Doruk-Aksoy] The member named key, the first if it repeats, or null when this is no object or has none.
+	const JsonValue *Find(const std::string &key) const;
+};
+
+// [Doruk-Aksoy] How deep arrays and objects may nest before a document is refused, so a hostile lump cannot exhaust the stack.
+const int kJsonMaxDepth = 64;
+
+// [Doruk-Aksoy] Reads one JSON document into out; false with error naming the line and the reason for anything that is not exactly one valid value.
+bool ComputeJsonParse(const std::string &text, JsonValue &out, std::string &error);
+
+}} // namespace zx::json
+
+#endif // ZX_JSONREAD_COMPUTE_H

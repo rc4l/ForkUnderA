@@ -1,6 +1,7 @@
 // [Doruk-Aksoy] DeHackEd and MBF21 fixes ported from UZDoom: exit 0 when a patch's "MBF21 Bits = BOSS" keeps splash immunity, HIGHERMPROB leaves
-// MISSILEEVENMORE alone, "Dropped item = 0" drops nothing, NailBomb fires its nails, a patched missile gets its implicit flags, DeHackEd things slam back
-// to idle, A_AddFlags COUNTITEM counts the item, and offline A_ConsumeAmmo takes a patched weapon's ammo, each read by ACS on the game's own side.
+// MISSILEEVENMORE alone, "Dropped item = 0" drops nothing, NailBomb fires its nails, RadiusDamage hurts what is in its radius, a patched missile gets its
+// implicit flags, DeHackEd things slam back to idle, A_AddFlags COUNTITEM counts the item, and offline A_ConsumeAmmo takes a patched weapon's ammo, each
+// read by ACS on the game's own side.
 //
 // usage:  node scenarios/mbfdehpatch.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -13,7 +14,7 @@ import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 export const COUNTER_CVAR = "zx_dehpatch";
 export const STRINGS = [COUNTER_CVAR, "NORADIUSDMG", "BOSS", "MISSILEEVENMORE", "RETARGETAFTERSLAM", "NOTELEPORT", "ACTIVATEIMPACT", "ACTIVATEPCROSS", "Clip", "Shell", "HealthBonus", "HIGHERMPROB"];
 const S = Object.fromEntries(STRINGS.map((s, i) => [s, i]));
-export const TID = { zombie: 10, sergeant: 11, missile: 12, boss: 13, higher: 14, item: 15, target: 16, decoHigher: 17 };
+export const TID = { zombie: 10, sergeant: 11, missile: 12, boss: 13, higher: 14, item: 15, target: 16, decoHigher: 17, blastTarget: 18, blaster: 19 };
 const LEVELINFO_TOTAL_ITEMS = 5;
 // [Doruk-Aksoy] ZDoom's TakeInventory and CheckInventory p-codes, which act on the activator (the puking player).
 const TAKEINVENTORY = 145, CHECKINVENTORY = 147, APROP_HEALTH = 0, APROP_HEIGHT = 35, TARGET_HEALTH = 1000;
@@ -35,11 +36,14 @@ export const DEHACKED = [
   "Thing 152", "ID # = 20361", "Bits = SOLID", "MBF21 Bits = BOSS", "",
   "Thing 153", "ID # = 20362", "Bits = SOLID", "MBF21 Bits = HIGHERMPROB", `Physical height = ${FIX(40)}`, `Projectile pass height = ${FIX(64)}`, "",
   "Thing 154", "ID # = 20364", "Bits = SOLID+SHOOTABLE", `Hit points = ${TARGET_HEALTH}`, `Width = ${FIX(48)}`, `Height = ${FIX(56)}`, "",
+  // [Doruk-Aksoy] A monster whose death is RadiusDamage(200, 192), which DEHACKED refused while A_RadiusDamage's parameters had no defaults.
+  "Thing 155", "ID # = 20366", "Bits = SOLID+SHOOTABLE+COUNTKILL", "Hit points = 10", `Width = ${FIX(40)}`, `Height = ${FIX(56)}`, "Death frame = 1104", "",
+  "Frame 1104", "Duration = 1", "Next frame = 1101", "Args1 = 200", "Args2 = 192", "",
   "Weapon 2 (Shotgun)", "Bobbing frame = 1103", "Shooting frame = 1102", "",
   "Frame 1102", "Duration = 7", "Next frame = 1103", "",
   "Frame 1103", "Duration = 1", "Next frame = 1103", "",
   "Misc 0", "Max Health = 150", "",
-  "[CODEPTR]", "FRAME 1100 = NailBomb", "FRAME 1102 = ConsumeAmmo", "FRAME 1103 = WeaponReady", "",
+  "[CODEPTR]", "FRAME 1100 = NailBomb", "FRAME 1102 = ConsumeAmmo", "FRAME 1103 = WeaponReady", "FRAME 1104 = RadiusDamage", "",
 ].join("\n");
 
 // [Doruk-Aksoy] A COUNTITEM the actor gives itself through MBF21's pointer, as the map's item total must count.
@@ -70,6 +74,7 @@ export const CHECKS = [
   ["a patched missile crosses projectile lines", "flag", [TID.missile, "ACTIVATEPCROSS"], 1],
   ["Dropped item = 0 drops no clip", "count", "Clip", 0],
   ["NailBomb's nails hit a target past its explosion", "hurt", TID.target, 1],
+  ["DEHACKED RadiusDamage hurts a target in its radius", "hurt", TID.blastTarget, 1],
   ["A_AddFlags COUNTITEM counts the item", "items", null, 1],
   ["Physical height sets the height", "prop", [TID.higher, APROP_HEIGHT], FIX(40)],
 ];
@@ -89,6 +94,9 @@ export function buildDehPatchMap() {
   m.thing({ x: 640, y: 512, angle: 270, type: 20362, id: TID.higher });
   m.thing({ x: 512, y: 640, angle: 270, type: 20363, id: TID.item });
   m.thing({ x: 448, y: 640, angle: 270, type: 20365, id: TID.decoHigher });
+  // [Doruk-Aksoy] 128 units apart, south of the sergeant where no nail lines up with the target; the player starts 256 units from the blast.
+  m.thing({ x: 512, y: 384, angle: 90, type: 20366, id: TID.blaster });
+  m.thing({ x: 512, y: 256, angle: 90, type: 20364, id: TID.blastTarget });
   m.thing({ x: 512, y: 128, angle: 90, type: 1 });
   addPlayerStarts(m, [[384, 128], [640, 128]]);
   return m;

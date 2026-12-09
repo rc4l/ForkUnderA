@@ -82,4 +82,7 @@ at all, so the overlay there draws class defaults (see `net-snapshot`).
   octagon's flat side and diagonal face and past its corner, drills coming out past an octagon's corner beside
   the way out, the player's 24-radius 16-sided body, a stuck mine's octagon missed by a hitscan, and
   `+STICKFOLLOWANGLE` riders on octagons and a 16-gon turned round. `nethitcombo.mjs` meets its octagons only
-  along an axis, where an octagon and a box are one, so it checks the sticks on them online, not their shape.
+  along an axis, where an octagon and a box are one, so it checks the sticks on them online, not their shape,
+  but for its MAP11, a sticky drill past a corner the server's script trimmed, which clients are not told.
+- `tools/fuactl/scenarios/ripcombo.mjs`: rippers on one 45-degree line past an octagon's corner (untouched) and a
+  box's (ripped), offline, through a save and hosted, every machine's health and frames the server's.

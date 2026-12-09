@@ -146,9 +146,9 @@ bool P_MoverChecksThings(const AActor *mover)
 static zx::ripper::FRipLimits P_RipLimitsOf( AActor *projectile )
 {
 	zx::ripper::FRipLimits limits;
-	limits.maxDamage = projectile->RipperMaxDamage;
-	limits.perVictimHits = projectile->RipperCount;
-	limits.totalHits = projectile->RipperMaxCount;
+	limits.maxDamage = projectile->Cls().RipperMaxDamage;
+	limits.perVictimHits = projectile->Cls().RipperCount;
+	limits.totalHits = projectile->Cls().RipperMaxCount;
 	limits.explodeOnLimit = !!( projectile->fua_flags & FUAF_RIPEXPLODEONLIMIT );
 	return limits;
 }
@@ -1463,7 +1463,7 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 							return false;
 						}
 						// [Doruk-Aksoy] UZDoom's P_ProjectileImmune: the victim's MBF21 projectile group stands in for the species test, which holds without one.
-						if (zx::mbf21::ComputeProjectileImmune(thing->ProjectileGroup, tm.thing->target->ProjectileGroup,
+						if (zx::mbf21::ComputeProjectileImmune(thing->Cls().ProjectileGroup, tm.thing->target->Cls().ProjectileGroup,
 								thing->GetSpecies() == tm.thing->target->GetSpecies() && !(thing->flags6 & MF6_DOHARMSPECIES),
 								thing == tm.thing->target))
 						{
@@ -1533,8 +1533,8 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 						// whether this exact sound is still playing. Note misc/ripslop is only
 						// defined for Heretic/Hexen in sndinfo, so on Doom it resolves to 0 and
 						// the fallback is silent -- Doom-based rippers want an explicit RipSound.
-						const FSoundID ripSnd = (tm.thing->RipSound != 0)
-							? FSoundID(tm.thing->RipSound)
+						const FSoundID ripSnd = (tm.thing->Cls().RipSound != 0)
+							? FSoundID(tm.thing->Cls().RipSound)
 							: FSoundID("misc/ripslop");
 
 						// A rip fires once per tic for as long as the projectile is inside a
@@ -1560,7 +1560,7 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 					// .Raw() because fixed_t is the strong zx::Fixed type; the helper takes the
 					// same 16.16 bits as a plain integer so it can stay engine-header-free.
 					damage = zx::ripper::ComputeScaledRipDamage(tm.thing->GetMissileDamage(3, 2),
-						tm.thing->RipperDamageFactor.Raw(), ripProgress.hitsOnVictim);
+						tm.thing->Cls().RipperDamageFactor.Raw(), ripProgress.hitsOnVictim);
 					// [MGOOOOOO] +RIPPERNOPAIN suppresses pain for the rip only; the terminal
 					// explosion still goes through P_DamageMobj without the flag.
 					const int ripDmgFlags = (tm.thing->fua_flags & FUAF_RIPPERNOPAIN) ? DMG_NO_PAIN : 0;
@@ -1577,8 +1577,8 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 					{ // Push thing
 						if (thing->lastpush != tm.PushTime)
 						{
-							thing->velx += FixedMul(tm.thing->velx, thing->pushfactor);
-							thing->vely += FixedMul(tm.thing->vely, thing->pushfactor);
+							thing->velx += FixedMul(tm.thing->velx, thing->Cls().pushfactor);
+							thing->vely += FixedMul(tm.thing->vely, thing->Cls().pushfactor);
 							thing->lastpush = tm.PushTime;
 						}
 					}
@@ -1673,8 +1673,8 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 			const int push = zx::decorateuzdoom::PushSound(thing);
 			if (push != 0)
 				S_Sound(thing, CHAN_BODY | CHAN_NOSTOP, FSoundID(push), 1, ATTN_NORM, true);
-			thing->velx += FixedMul(tm.thing->velx, thing->pushfactor);
-			thing->vely += FixedMul(tm.thing->vely, thing->pushfactor);
+			thing->velx += FixedMul(tm.thing->velx, thing->Cls().pushfactor);
+			thing->vely += FixedMul(tm.thing->vely, thing->Cls().pushfactor);
 			thing->lastpush = tm.PushTime;
 		}
 
@@ -4182,7 +4182,7 @@ bool P_BounceActor(AActor *mo, AActor *BlockingMobj, bool ontop)
 			fixed_t speed;
 			angle_t angle = R_PointToAngle2(BlockingMobj->x,
 				BlockingMobj->y, mo->x, mo->y) + ANGLE_1*((pr_bounce() % 16) - 8);
-			speed = P_AproxDistance(mo->velx, mo->vely);
+			speed = fixed_t::FromRaw(zx::bounce::ComputeBounceSpeedXY(mo->velx.Raw(), mo->vely.Raw()));	// [Doruk-Aksoy] uzdoom@9082ef7d: the exact speed, so a bouncer wedged against an actor never gains speed.
 			speed = FixedMul(speed, zx::mbf21::GetWallBounceFactor(mo)); // [GZ] was 0.75, using wallbouncefactor seems more consistent
 			if (!(mo->BounceFlags & BOUNCE_KeepAngle))
 				mo->angle = angle;
@@ -4230,7 +4230,7 @@ bool P_BounceActor(AActor *mo, AActor *BlockingMobj, bool ontop)
 			else // Don't run through this for MBF-style bounces
 			{
 				// The reflected velocity keeps only about 70% of its original speed
-				mo->velz = FixedMul(mo->velz - MulScale15(FRACUNIT, dot), mo->bouncefactor);
+				mo->velz = FixedMul(mo->velz - MulScale15(FRACUNIT, dot), mo->Cls().bouncefactor);
 			}
 
 			// [Doruk-Aksoy] uzdoom: +BOUNCEMODIFIESPITCH points along its new velocity.
@@ -6512,7 +6512,7 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, int bo
 
 		// [rc4l] MBF21: an explosion doesn't splash-damage actors sharing the exploding thing's
 		// splash group. Semantics in features/mbf21/computation/damage_groups_compute.
-		if (zx::mbf21::ComputeSplashImmune(thing->SplashGroup, bombspot->SplashGroup))
+		if (zx::mbf21::ComputeSplashImmune(thing->Cls().SplashGroup, bombspot->Cls().SplashGroup))
 			continue;
 
 		// a much needed option: monsters that fire explosive projectiles cannot 
@@ -7064,9 +7064,9 @@ void P_DoCrunch(AActor *thing, FChangePosition *cpos)
 					P_DrawSplash2(32, thing->x, thing->y, thing->z + thing->height / 2, an, 2, bloodcolor);
 				}
 			}
-			if (thing->CrushPainSound != 0 && !S_GetSoundPlayingInfo(thing, thing->CrushPainSound))
+			if (thing->Cls().CrushPainSound != 0 && !S_GetSoundPlayingInfo(thing, thing->Cls().CrushPainSound))
 			{
-				S_Sound(thing, CHAN_VOICE, thing->CrushPainSound, 1.f, ATTN_NORM);
+				S_Sound(thing, CHAN_VOICE, thing->Cls().CrushPainSound, 1.f, ATTN_NORM);
 			}
 		}
 	}

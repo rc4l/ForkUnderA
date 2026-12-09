@@ -61,6 +61,11 @@ template<fixed_t AActor::*F> ExpVal FixedMember(AActor *a) { return Number(FIXED
 template<typename T, T ZxActorExt::*F> ExpVal ExtInt(AActor *a) { return Typed(VAL_Int, int(a->Ext().*F)); }
 template<typename T, T ZxActorExt::*F> ExpVal ExtNumber(AActor *a) { return Number(double(a->Ext().*F)); }
 template<FNameNoInit ZxActorExt::*F> ExpVal ExtName(AActor *a) { return Typed(VAL_Name, FName(a->Ext().*F)); }
+// [Doruk-Aksoy] A value of the actor's class (features/actor-layout/classfields.h).
+template<FNameNoInit ZxClassFields::*F> ExpVal ClassName(AActor *a) { return Typed(VAL_Name, FName(a->Cls().*F)); }
+template<FSoundIDNoInit ZxClassFields::*F> ExpVal ClassSound(AActor *a) { return Typed(VAL_Sound, int(a->Cls().*F)); }
+template<typename T, T ZxClassFields::*F> ExpVal ClassInt(AActor *a) { return Typed(VAL_Int, int(a->Cls().*F)); }
+template<fixed_t ZxClassFields::*F> ExpVal ClassFixed(AActor *a) { return Number(FIXED2DBL(a->Cls().*F)); }
 
 // [Doruk-Aksoy] A class value, the default given being UZDoom's own for a class that set none.
 template<uint32 Id, int Default> ExpVal MetaInt(AActor *a) { return Typed(VAL_Int, a->GetClass()->Meta.GetMetaInt(Id, Default)); }
@@ -96,7 +101,7 @@ const FieldSpec kFields[] = {
 	{ "fillcolor", VAL_Color, FillColorField },
 	{ "DropoffZ", VAL_Float, FixedMember<&AActor::dropoffz> },
 	{ "RenderRadius", VAL_Float, RenderRadiusField },
-	{ "projectilekickback", VAL_Int, IntMember<int, &AActor::projectileKickback> },
+	{ "projectilekickback", VAL_Int, ClassInt<int, &ZxClassFields::projectileKickback> },
 	{ "visdir", VAL_Int, IntMember<SBYTE, &AActor::visdir> },
 	{ "movecount", VAL_Int, IntMember<SWORD, &AActor::movecount> },
 	{ "strafecount", VAL_Int, IntMember<SWORD, &AActor::strafecount> },
@@ -108,7 +113,7 @@ const FieldSpec kFields[] = {
 	{ "MissileChanceMult", VAL_Float, PropFixed<MissileChanceMult> },
 	{ "LastLookPlayerNumber", VAL_Int, IntMember<SBYTE, &AActor::LastLookPlayerNumber> },
 	{ "FastChaseStrafeCount", VAL_Int, IntMember<int, &AActor::FastChaseStrafeCount> },
-	{ "pushfactor", VAL_Float, FixedMember<&AActor::pushfactor> },
+	{ "pushfactor", VAL_Float, ClassFixed<&ZxClassFields::pushfactor> },
 	{ "activationtype", VAL_Int, IntMember<int, &AActor::activationtype> },
 	{ "PoisonDamageType", VAL_Name, ExtName<&ZxActorExt::PoisonDamageType> },
 	{ "PoisonDamageReceived", VAL_Int, ExtInt<int, &ZxActorExt::PoisonDamageReceived> },
@@ -121,14 +126,14 @@ const FieldSpec kFields[] = {
 	{ "SeeSound", VAL_Sound, SoundMember<&AActor::SeeSound> },
 	{ "PainSound", VAL_Sound, SoundMember<&AActor::PainSound> },
 	{ "ActiveSound", VAL_Sound, SoundMember<&AActor::ActiveSound> },
-	{ "UseSound", VAL_Sound, SoundMember<&AActor::UseSound> },
-	{ "BounceSound", VAL_Sound, SoundMember<&AActor::BounceSound> },
-	{ "WallBounceSound", VAL_Sound, SoundMember<&AActor::WallBounceSound> },
-	{ "CrushPainSound", VAL_Sound, SoundMember<&AActor::CrushPainSound> },
+	{ "UseSound", VAL_Sound, ClassSound<&ZxClassFields::UseSound> },
+	{ "BounceSound", VAL_Sound, ClassSound<&ZxClassFields::BounceSound> },
+	{ "WallBounceSound", VAL_Sound, ClassSound<&ZxClassFields::WallBounceSound> },
+	{ "CrushPainSound", VAL_Sound, ClassSound<&ZxClassFields::CrushPainSound> },
 	{ "MaxSlopeSteepness", VAL_Float, ConstPropFixed<MaxSlopeSteepness> },
 	{ "PainChance", VAL_Int, IntMember<SWORD, &AActor::PainChance> },
-	{ "PainType", VAL_Name, NameMember<&AActor::PainType> },
-	{ "DeathType", VAL_Name, NameMember<&AActor::DeathType> },
+	{ "PainType", VAL_Name, ClassName<&ZxClassFields::PainType> },
+	{ "DeathType", VAL_Name, ClassName<&ZxClassFields::DeathType> },
 	{ "CameraHeight", VAL_Float, CameraHeight },
 	{ "CameraFOV", VAL_Float, CameraFOVField },
 	{ "RadiusDamageFactor", VAL_Float, MetaFixed<AMETA_RDFactor, 1> },
@@ -157,7 +162,7 @@ const FieldSpec kFields[] = {
 	{ "ExplosionDamage", VAL_Int, MetaInt<ACMETA_ExplosionDamage, 128> },
 	{ "MeleeDamage", VAL_Int, MetaInt<ACMETA_MeleeDamage, 0> },
 	{ "MeleeSound", VAL_Sound, MetaSound<ACMETA_MeleeSound> },
-	{ "RipSound", VAL_Sound, SoundMember<&AActor::RipSound> },
+	{ "RipSound", VAL_Sound, ClassSound<&ZxClassFields::RipSound> },
 	{ "MissileHeight", VAL_Float, MissileHeight },
 	{ "MissileName", VAL_Name, MetaName<ACMETA_MissileName, NAME_None> },
 	{ "FastSpeed", VAL_Float, MetaFixed<AMETA_FastSpeed, -1> },

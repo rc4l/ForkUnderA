@@ -110,9 +110,11 @@ export const pathTolerance = (r) => PATH_UNITS + Math.hypot(r.vx ?? 0, r.vy ?? 0
 export function judgeFollow(history, readings, bouncer) {
   const [first, second] = readings;
   if (!first || !second) return ["holds no bouncer"];
-  if (Math.hypot(second.x - first.x, second.y - first.y, second.z - first.z) < 1) return [`its bouncer stopped at (${second.x.toFixed(1)}, ${second.y.toFixed(1)})`];
   const samples = history.map((h) => h.actors.find((a) => a.c === bouncer)).filter(Boolean);
   if (!samples.length) return ["the server held no bouncer while it was read"];
+  // [Doruk-Aksoy] A copy that stayed put is wrong only while the server's moved, since a bouncer wedged beside the post stays put in UZDoom too.
+  const serverMoved = samples.some((s) => Math.hypot(s.x - samples[0].x, s.y - samples[0].y) >= 1);
+  if (serverMoved && Math.hypot(second.x - first.x, second.y - first.y, second.z - first.z) < 1) return [`its bouncer stopped at (${second.x.toFixed(1)}, ${second.y.toFixed(1)})`];
   const faults = [];
   for (const r of readings) {
     const apart = (s) => Math.hypot(s.x - r.x, s.y - r.y, s.z - r.z);

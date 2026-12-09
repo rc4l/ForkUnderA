@@ -396,6 +396,11 @@ int MatchString (const char *in, const char **strings);
 	static FVariableInfo GlobalDef__##name = { #name, zx::actorlayout::ComputeExtMemberCode(myoffsetof(ZxActorExt, name)), RUNTIME_CLASS(AActor) }; \
 	MSVC_MSEG FVariableInfo *infoptr_GlobalDef__##name GCC_MSEG = &GlobalDef__##name;
 
+// [Doruk-Aksoy] A native member of AActor its class holds for every actor (FActorInfo::Fields): an offset past any actor, read through AActor::Cls.
+#define DEFINE_CLASS_MEMBER_VARIABLE(name) \
+	static FVariableInfo GlobalDef__##name = { #name, zx::actorlayout::ComputeClassMemberCode(myoffsetof(ZxClassFields, name)), RUNTIME_CLASS(AActor) }; \
+	MSVC_MSEG FVariableInfo *infoptr_GlobalDef__##name GCC_MSEG = &GlobalDef__##name;
+
 #define DEFINE_MEMBER_VARIABLE_ALIAS(name, alias, cls) \
 	static FVariableInfo GlobalDef__##name = { #name, static_cast<intptr_t>(myoffsetof(cls, alias)), RUNTIME_CLASS(cls) }; \
 	MSVC_MSEG FVariableInfo *infoptr_GlobalDef__##name GCC_MSEG = &GlobalDef__##name;

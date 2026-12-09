@@ -206,16 +206,8 @@ void AFastProjectile::Tick ()
 	// outside the blockmap iterator, for the same reason as in P_XYMovement. A fast projectile
 	// resets tm.LastRipped each sub-step and can therefore rip several times in one tic; the
 	// state is still entered only once, and the explode paths above have all returned already.
-	if (tm.RipStatePending && !(ObjectFlags & OF_EuthanizeMe))
-	{
-		FState *ripstate = FindState(NAME_Rip);
-		if (ripstate != NULL)
-		{
-			SetState(ripstate);
-			if (ObjectFlags & OF_EuthanizeMe)
-				return;
-		}
-	}
+	if (P_EnterRipState(this, tm))
+		return;
 
 	// Advance the state
 	if (tics != -1)

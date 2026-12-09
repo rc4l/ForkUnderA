@@ -68,6 +68,7 @@
 #include "computation/intermissiontheme_compute.h"	// [rc4l] ComputePlaysIntermissionTheme
 #include "computation/intermissionstopwatch_compute.h"	// [rc4l] ComputeClientStopWatch
 #include "computation/intermissionscreen_compute.h"	// [Doruk-Aksoy] ComputeIntermissionScreen
+#include "features/mapinfo-id24-interlevel/interlevel.h"	// [Doruk-Aksoy] ID24 interlevel lumps
 
 // States for the intermission
 typedef enum
@@ -481,6 +482,17 @@ void WI_LoadBackground(bool isenterpic)
 	bcnt=0;
 
 	texture.SetInvalid();
+
+	// [Doruk-Aksoy] uzdoom@e88d91289: a map's ID24 interlevel lump stands in for its picture and script.
+	if (zx::interlevel::LoadScreen(isenterpic ? FindLevelInfo(wbs->next) : level.info, isenterpic))
+	{
+		lnodes.Clear();
+		anims.Clear();
+		yah.Clear();
+		splat = NULL;
+		background = zx::interlevel::ScreenBackground();
+		return;
+	}
 	if (isenterpic)
 	{
 		level_info_t * li = FindLevelInfo(wbs->next);
@@ -767,6 +779,8 @@ void WI_updateAnimatedBack()
 {
 	unsigned int i;
 
+	zx::interlevel::TickScreen(bcnt);	// [Doruk-Aksoy] uzdoom@e88d91289
+
 	for(i=0;i<anims.Size();i++)
 	{
 		in_anim_t * a = &anims[i];
@@ -807,7 +821,8 @@ void WI_drawBackground()
 	if (background)
 	{
 		// background
-		if (background->UseType == FTexture::TEX_MiscPatch)
+		// [Doruk-Aksoy] uzdoom@e88d91289: an ID24 interlevel's background is never tiled.
+		if (background->UseType == FTexture::TEX_MiscPatch || zx::interlevel::ScreenActive())
 		{
 			// scale all animations below to fit the size of the base pic
 			// The base pic is always scaled to fit the screen so this allows
@@ -873,6 +888,8 @@ void WI_drawBackground()
 			screen->DrawTexture(a->p[a->ctr], a->loc.x, a->loc.y, 
 								DTA_VirtualWidthF, animwidth, DTA_VirtualHeightF, animheight, TAG_DONE);
 	}
+	// [Doruk-Aksoy] uzdoom@e88d91289: StatCount means the tally, anything else the entering screen.
+	zx::interlevel::DrawScreen(state == StatCount, wbs->current, wbs->next, animwidth, animheight);
 }
 
 
@@ -2603,7 +2620,10 @@ void WI_Ticker(void)
 	// counter for general background animation
 	bcnt++;  
 	
-	if (bcnt == 1)
+	// [Doruk-Aksoy] uzdoom@e88d91289: an ID24 interlevel plays its own music.
+	if (bcnt == 1 && zx::interlevel::ScreenActive())
+		S_ChangeMusic(zx::interlevel::ScreenMusic());
+	else if (bcnt == 1)
 	{
 		// [BB] 
 		bool bUsingCustomMusic = false;

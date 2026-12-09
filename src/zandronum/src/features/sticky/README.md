@@ -150,7 +150,12 @@ floor or a polyobject. DECORATE and ACS can also stick any actor but a player's 
 - `fuactl scenarios nethitcombo`: the same combinations on a server with a player and an observer on the legacy and
   snapshot netcodes and at 100 ms, a monster the server morphs and unmorphs (by script and by its death) and a
   `+STICKPASTDEATH` dart through the player's respawn among them: every copy at the server's offset from its own
-  host, where the server's rests.
+  host, where the server's rests. It runs at snapshot level 3 too, reading each client as it draws, and its MAP11
+  reads a sticky drill mid-tunnel after it passed a corner the server trimmed by script, which clients are not told.
+- `fuactl scenarios ripcombo`: sticky rippers, one kept to a bite a victim (`RipperCount 1`) stuck to a walker whose
+  `RipLevelMin` it is below, one spent on its first bite stuck to the walker it bit, both carried off, the player's
+  own ripper passing the mine stuck on them, and a shootable sticky drill crossing a ripper drill in a wall,
+  offline (through a save too) and hosted.
 - `fuactl scenarios netsticky`: on a walker, on the player's own body as they walk (read mid-walk as their client
   draws it), joined while stuck, a host the server kills, let go, and on a lift the server raises, each with a
   player and an observer on the legacy and snapshot netcodes and at 100 ms: every copy at the server's offset from

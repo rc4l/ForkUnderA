@@ -29,7 +29,8 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
   missile at the point of its run nearest what it struck whose column has some open height (`ComputeStrikeParam`
   over the cells `BuildCells` finds again, `ComputeEnclosed`), `kFaceNudge` into the open when that point is at a
   face, and explodes it there, where its blast reaches what it struck. A reflective actor explodes it rather than
-  turning it.
+  turning it. A `+USERIPSTATE` ripper's rip there enters its `Rip` state once the walk is done (`P_EnterRipState`, the
+  movers' own), as in flight; its `BurrowPhase` tells a `Rip` state that it is mid-run.
 - **Two burrowers** pass each other (`ComputeRunsPass`, in `PIT_CheckThing`), as wherever they meet one of them is
   inside the solid.
 - **A stick ends a run** (`EndForStick`, from `features/sticky`) as coming out does: back to `Spawn` if a `Burrow`
@@ -64,7 +65,8 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
   server sends no word of a wall bounce; the server's run corrects a burrow it did not foresee. Any other
   clipped missile (a fast projectile's floor, a step-climber) that sees no way in is held at the face (`Hold`,
   a refused run) until the server's run or explosion arrives. Only the server strikes anything and only the
-  server kills a missile inside the wall.
+  server kills a missile inside the wall. A client walks its copy's touches in a run only for a ripper
+  (`ComputeBurrowChecksThings`), whose rips (`Rip` state, blood, the counts its budgets read) are its own, as in flight.
 - **Between commands** a burrowing missile's velocity is the step it takes each tic, constant within a phase,
   so a copy with no run (a joiner before the run arrives) moves with it.
 - **The four properties** set by `SetActorProperty` go to every client and to joiners on `SetThingProperty`, so
@@ -74,7 +76,10 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
   neither the run nor `SendBurrowedOut` is sent, and the mirror takes the tunnel's places and
   states from the snapshot. A mirror's extrapolation doesn't stop at a wall, floor or ceiling its
   class burrows, since the server holds a straight flight's positions back and the mirror must
-  follow it through.
+  follow it through, unless the face ahead is one the server's stops at: net-snapshot asks once a record
+  (`SetMirrorStopsAhead`, `MirrorStopsAhead`, `ComputeStoppedAhead`) whether the flight from the open meets, within the
+  extrapolation's cap, a face refused, too thick without `+BURROWDEADENDS`, or with its burrows spent (the hidden legacy
+  copy's count below level 3; a mirror at level 3 counts none).
 
 ## Files
 
@@ -102,6 +107,9 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
 - `protocolspec/spec.misc.txt`, `network_enums.h`, `sv_commands.{h,cpp}`, `cl_main.cpp`: `FuaThingBurrow`,
   appended last; `tools/data/protocol-snapshot.txt` holds it.
 - `features/net-replication/actorstate.{h,cpp}`: `SendThingBurrow` and `SendBurrowedOut`.
+- `features/net-snapshot/ghostactor.{h,cpp}`: `SetMirrorStopsAhead`, which `burrow.cpp` installs, so net-snapshot
+  asks the burrow rules about a mirror's flight without including burrow.
+- `p_local.h`, `p_mobj.cpp`: `P_EnterRipState`, the movers' deferred `Rip` state, which a run's walk enters too.
 - `sv_main.cpp`: a joiner's full update sends a burrowing missile's run and the properties a script changed.
 - `p_acs.{h,cpp}`: `APROP_FUA_Burrow*` (57-60) and `fua_BurrowProbe`, `fua_BurrowTexture`, `fua_BurrowAbort`
   (24090-24092), with `static_assert`s on their numbers; `sv_commands.cpp` and `cl_main.cpp` carry the properties
@@ -147,4 +155,11 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
   `+BOUNCEBEFOREBURROW` bouncer off a wall it could burrow (read as it flies back), each on a server with a player and an observer on the legacy and snapshot
   netcodes and at 100 ms of ping: every copy where the server's is, the struck monster's health the same
   everywhere. Under the snapshot each client is read through its mirrors, at levels 2 and 3, and at
-  level 3 the server sends no `SVC2_FUATHINGBURROW`.
+  level 3 the server sends no `SVC2_FUATHINGBURROW`. Its MAP08-12 are read every tic, also on the snapshot at
+  100 ms: a straight flight down through a block's top and out its side, and up through a low ceiling, every copy on
+  the server's flight line; a walls-only and a floors-only drill refused by the block's top, and a too-short one by
+  a wall, no copy past the face. Without `MirrorStopsAhead` MAP12's snapshot copies went 8 to 13 units into the wall at 100 ms.
+- `fuactl scenarios ripcombo`, with rippers: a ripper drill ripping a box in a gap inside a wall (its `Rip` state on
+  every machine), one spent coming out at the far face, a ripper drill down through a floor, one a client joins
+  while it digs, and a ripper drill crossing a shootable one in a wall, offline (and through a save) and hosted.
+  Before `P_EnterRipState` in the run, MAP02's drill never entered its `Rip` state.
