@@ -242,7 +242,8 @@ class TrialLang
 		Check("string_split_replace", parts.Size() == 4 && parts[3] == "c" && rep == "a--b--c");
 		Name nm = 'Imp';
 		Name nm2 = "IMP";
-		Check("name", nm == nm2 && nm != 'Demon' && ("" .. nm) == "Imp");
+		// [rc4l] A name prints the spelling the name table met first, which anything loaded before may have chosen, so both spellings must print alike.
+		Check("name", nm == nm2 && nm != 'Demon' && ("" .. nm) ~== "imp" && ("" .. nm) == ("" .. nm2));
 		int interp = 3;
 		Check("string_from_int", String.Format("%d", interp) == "3" && ("n" .. interp) == "n3");
 

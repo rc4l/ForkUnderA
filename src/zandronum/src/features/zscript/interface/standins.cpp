@@ -8,6 +8,7 @@
 #include "features/zscript/backend/codegen.h"
 #include "features/zscript/compat/filesystem.h"
 #include "features/zscript/compat/printf.h"
+#include "features/zscript/computation/shadowstorage_compute.h"
 #include "features/zscript/core/types.h"
 #include "features/zscript/interface/loadreport.h"
 #include "features/zscript/vm/vmintern.h"
@@ -27,13 +28,19 @@ struct ShadowGlobal
 	PField *Field;
 	PType *Type;
 	void *Storage;
+	size_t Align;
 	TArray<FTypeAndOffset> Specials;	// the strings, arrays and maps inside it, constructed and so destroyed
 };
 
 TMap<const VMFunction *, StubInfo> Stubs;
+TArray<FString> LibraryStubNames;
 TMap<const PContainerType *, bool> StandIns;
 TMap<const PField *, FString> ShadowFields;
+TMap<const PField *, FString> MissingFields;
 TArray<ShadowGlobal> ShadowGlobals;
+
+// [rc4l] What a stand-in native array view points at: an array with nothing in it.
+TArray<void *> EmptyArrayView;
 
 // [rc4l] A body of one no-op, so whatever looks at a stub's code finds a function that is neither empty nor a constant return.
 VMOP StubCode = {};
@@ -110,6 +117,17 @@ void MakeBodyStub(VMScriptFunction *func, int container, const FScriptPosition &
 	AddLoadWarning(container, WarnKind::Body, func->PrintableName, Place(where));
 }
 
+void MakeLibraryStub(VMScriptFunction *func)
+{
+	BecomeStub(func, WarnKind::StubGameplay);
+	LibraryStubNames.Push(func->QualifiedName);
+}
+
+const TArray<FString> &LibraryStubs()
+{
+	return LibraryStubNames;
+}
+
 bool IsStub(const VMFunction *func, WarnKind *kind)
 {
 	const StubInfo *info = Stubs.CheckKey(func);
@@ -137,7 +155,7 @@ void MarkStandIn(PContainerType *type)
 bool IsStandIn(PContainerType *type)
 {
 	if (StandIns.CheckKey(type) != nullptr) return true;
-	return type->isStruct() && static_cast<PStruct *>(type)->isNative && !HasExportedFields(type);
+	return type->isStruct() && !HasExportedFields(type);
 }
 
 void MakeShadowGlobal(PField *field)
@@ -154,9 +172,12 @@ void PlaceShadowGlobals()
 	for (auto &g : ShadowGlobals)
 	{
 		if (g.Storage != nullptr) continue;
-		g.Storage = ::operator new(g.Type->Size > 0 ? g.Type->Size : 1, std::align_val_t(g.Type->Align > 0 ? g.Type->Align : 1));
-		memset(g.Storage, 0, g.Type->Size);
-		g.Type->SetDefaultValue(g.Storage, 0, &g.Specials);
+		const ShadowStorage shape = ComputeShadowStorage(g.Type->Size, g.Type->Align);
+		g.Align = shape.Align;
+		g.Storage = ::operator new(shape.Size, std::align_val_t(shape.Align));
+		memset(g.Storage, 0, shape.Size);
+		if (shape.EmptyArrayView) *static_cast<void **>(g.Storage) = &EmptyArrayView;
+		else g.Type->SetDefaultValue(g.Storage, 0, &g.Specials);
 		g.Field->Offset = size_t(g.Storage);
 	}
 }
@@ -164,6 +185,22 @@ void PlaceShadowGlobals()
 void MarkShadowField(PField *field, PContainerType *owner)
 {
 	ShadowFields[field] = owner == nullptr ? FString(field->SymbolName.GetChars()) : FStringf("%s.%s", owner->TypeName.GetChars(), field->SymbolName.GetChars());
+}
+
+void MarkMissingField(PField *field, PContainerType *owner)
+{
+	MissingFields[field] = FStringf("%s.%s", owner->TypeName.GetChars(), field->SymbolName.GetChars());
+}
+
+bool IsMissingField(const PField *field)
+{
+	return MissingFields.CheckKey(field) != nullptr;
+}
+
+FString MissingFieldName(const PField *field)
+{
+	const FString *name = MissingFields.CheckKey(field);
+	return name != nullptr ? *name : FString();
 }
 
 void NoteShadowAccess(const PField *field, FCompileContext &ctx, const FScriptPosition &where)
@@ -190,12 +227,14 @@ void ClearStandIns()
 	{
 		if (g.Storage == nullptr) continue;
 		for (const auto &s : g.Specials) s.first->DestroyValue(static_cast<uint8_t *>(g.Storage) + s.second);
-		::operator delete(g.Storage, std::align_val_t(g.Type->Align > 0 ? g.Type->Align : 1));
+		::operator delete(g.Storage, std::align_val_t(g.Align));
 	}
 	ShadowGlobals.Clear();
 	Stubs.Clear();
+	LibraryStubNames.Clear();
 	StandIns.Clear();
 	ShadowFields.Clear();
+	MissingFields.Clear();
 }
 
 } // namespace zs

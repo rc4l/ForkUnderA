@@ -32,9 +32,12 @@
 #include "features/zscript/core/types.h"
 #include "features/zscript/vm/vmintern.h"
 
+struct FState; // needed for FxConstant. Maybe move the state constructor to a subclass later?
+
 namespace zs {
 
-struct FState; // needed for FxConstant. Maybe move the state constructor to a subclass later?
+// [rc4l] The engine's state, so a state the engine hands the compiler is the one scripts hold.
+using ::FState;
 
 #define CHECKRESOLVED() if (isresolved) return this; isresolved=true;
 #define SAFE_DELETE(p) if (p!=NULL) { delete p; p=NULL; }
@@ -334,8 +337,8 @@ public:
 	bool IsInteger() const { return ValueType->isNumeric() && ValueType->isIntCompatible(); }
 	bool IsPointer() const { return ValueType->isPointer(); }
 	bool IsVector() const { return IsVector2() || IsVector3() || IsVector4(); };
-	bool IsVector2() const { return ValueType == TypeVector2 || ValueType == TypeFVector2; };
-	bool IsVector3() const { return ValueType == TypeVector3 || ValueType == TypeFVector3; };
+	bool IsVector2() const { return ValueType == TypeVector2 || ValueType == TypeFVector2 || ValueType == TypeXVector2; };
+	bool IsVector3() const { return ValueType == TypeVector3 || ValueType == TypeFVector3 || ValueType == TypeXVector3; };
 	bool IsVector4() const { return ValueType == TypeVector4 || ValueType == TypeFVector4; };
 	bool IsQuaternion() const { return ValueType == TypeQuaternion || ValueType == TypeFQuaternion || ValueType == TypeQuaternionStruct; };
 	bool IsBoolCompat() const { return ValueType->isScalar(); }

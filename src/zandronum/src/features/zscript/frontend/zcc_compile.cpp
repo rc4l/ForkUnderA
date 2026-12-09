@@ -1547,6 +1547,8 @@ static PType *ConvertedFieldType(PType *declared, FieldConvert convert)
 	if (convert == FieldConvert::None) return declared;
 	PType *to = convert == FieldConvert::Fixed ? static_cast<PType *>(TypeFixed) : TypeBAM;
 	if (declared == TypeFloat64) return to;
+	if (convert == FieldConvert::Fixed && declared == TypeVector2) return TypeXVector2;
+	if (convert == FieldConvert::Fixed && declared == TypeVector3) return TypeXVector3;
 	if (declared->isArray() && !declared->isStaticArray() && static_cast<PArray *>(declared)->ElementType == TypeFloat64)
 	{
 		return NewArray(to, static_cast<PArray *>(declared)->ElementCount);
@@ -1670,6 +1672,13 @@ bool ZCCCompiler::CompileFields(PContainerType *type, TArray<ZCC_VarDeclarator *
 			const bool standinfield = unexported && type != nullptr && IsStandIn(type);
 			const bool shadowglobal = unexported && type == nullptr;
 			if (standinfield) varflags &= ~VARF_Native;
+			// [rc4l] A native struct FUA lacks has no size, so a stand-in's field of it gets a byte, which only its stub methods ever see.
+			if (standinfield && fieldtype->isStruct() && static_cast<PStruct *>(fieldtype)->isNative && fieldtype->Size == 0 && IsStandIn(static_cast<PStruct *>(fieldtype)))
+			{
+				fieldtype->Size = 1;
+				fieldtype->Align = 1;
+				fieldtype->SizeKnown = true;
+			}
 			if ((fieldtype->Size == 0 || !fieldtype->SizeKnown) && !(varflags & VARF_Native))	// Size not known yet.
 			{
 				if (type != nullptr)
@@ -1715,6 +1724,12 @@ bool ZCCCompiler::CompileFields(PContainerType *type, TArray<ZCC_VarDeclarator *
 								f->Destroy();
 								return false;
 							}
+						}
+						else if (fd == nullptr && unexported && type != nullptr)
+						{
+							// [rc4l] An engine class's field FUA does not export yet: declared, so code compiles up to the field, and code that uses it fails.
+							f = type->AddNativeField(name->Name, thisfieldtype, 0, varflags, 0);
+							if (f != nullptr) MarkMissingField(f, type);
 						}
 						else if (fd == nullptr)
 						{

@@ -131,7 +131,7 @@
 static FRandom pr_camissile ("CustomActorfire");
 static FRandom pr_camelee ("CustomMelee");
 static FRandom pr_cabullet ("CustomBullet");
-static FRandom pr_cajump ("CustomJump");
+FRandom pr_cajump ("CustomJump");	// [rc4l] features/zscript's A_Jump takes the same generator
 static FRandom pr_cwbullet ("CustomWpBullet");
 static FRandom pr_cwjump ("CustomWpJump");
 static FRandom pr_cwpunch ("CustomWpPunch");

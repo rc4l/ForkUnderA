@@ -9,6 +9,7 @@
 #include <sstream>
 
 #include "dobject.h"
+#include "features/zscript/backend/codegen_doom.h"
 #include "features/zscript/compat/filesystem.h"
 #include "features/zscript/frontend/zcc_parser.h"
 #include "features/zscript/headless/symboldump.h"
@@ -141,6 +142,7 @@ bool zs_harness::Start()
 
 	RegisterClasses();
 	zs::SetLumpSource(&Lumps());
+	zs::ActorCodegenHooks.LenientLibraryClasses = true;
 
 	Files library;
 	for (const auto &f : ReadDirectory(ZS_LIBRARY_DIR))
@@ -152,7 +154,7 @@ bool zs_harness::Start()
 	return started == 0;
 }
 
-bool zs_harness::Reload(const std::vector<std::pair<std::string, Files>> &mods)
+bool zs_harness::Reload(const std::vector<std::pair<std::string, Files>> &mods, bool build)
 {
 	if (!Start()) return false;
 	Lumps().loading.clear();
@@ -160,7 +162,7 @@ bool zs_harness::Reload(const std::vector<std::pair<std::string, Files>> &mods)
 	GC::FullGC();
 	zs::UnloadScripts();
 	PClass::ClearRuntimeData();
-	return zs::LoadScripts();
+	return zs::LoadScripts(build);
 }
 
 int zs_harness::Compile(const Files &files, const std::vector<std::string> &roots)

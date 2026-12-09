@@ -132,7 +132,7 @@ class TrialActorRunner : Actor
 		{
 			Check("actor_ref", subject.buddy == child);
 		}
-		else if (age == 50)
+		else if (age == 120)
 		{
 			Console.Printf("zstrial state health %d", subject.health);
 			Console.Printf("zstrial state ticks %d", subject.ticks);
@@ -141,7 +141,7 @@ class TrialActorRunner : Actor
 			Console.Printf("zstrial state moved %d %d", subject.pos.x - subject.start.x, subject.angle);
 			Console.Printf("zstrial state child %d %d", child.health, child.ticks);
 		}
-		else if (age == 60)
+		else if (age == 130)
 		{
 			Console.Printf("zstrial done");
 		}

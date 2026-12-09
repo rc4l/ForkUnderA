@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 rc4l
+//
+// [rc4l] Actor's fields and natives as FUA's AActor answers them: fixed_t fields convert on each access, and each C++ virtual's native is the Super call of a script override.
+
+#include "actor.h"
+#include "dthinker.h"
+#include "info.h"
+#include "p_local.h"
+#include "p_lnspec.h"
+
+// [rc4l] DECORATE's action macro of the same name, which the engine headers bring; these natives are the VM's.
+#undef DEFINE_ACTION_FUNCTION
+
+#include "features/zscript/vm/vm.h"
+#include "features/zscript/computation/fixedfield_compute.h"
+#include "features/zscript/core/types.h"
+#include "features/zscript/interface/overrides.h"
+#include "features/zscript/engine/actors.h"
+
+namespace zs {
+
+// [rc4l] The fields whose engine type has the library's size; each fixed_t field converts, and each angle_t reads in degrees.
+DEFINE_FIELD_NAMED(AActor, snext, snext)
+DEFINE_FIELD_FIXED_VECTOR(AActor, x, z, pos)
+DEFINE_FIELD_FIXED_VECTOR(AActor, PrevX, PrevZ, prev)
+DEFINE_FIELD_NAMED(AActor, ThruBits, thrubits)
+DEFINE_FIELD_BAM(AActor, angle, angle)
+DEFINE_FIELD_BAM(AActor, roll, roll)
+DEFINE_FIELD_FIXED_VECTOR(AActor, velx, velz, vel)
+DEFINE_FIELD_FIXED(AActor, Speed, speed)
+DEFINE_FIELD_FIXED(AActor, FloatSpeed, floatspeed)
+DEFINE_FIELD_NAMED(AActor, frame, frame)
+DEFINE_FIELD_FIXED_VECTOR(AActor, scaleX, scaleY, scale)
+DEFINE_FIELD_NAMED(AActor, picnum, picnum)
+DEFINE_FIELD_FIXED(AActor, alpha, alpha)
+DEFINE_FIELD_NAMED(AActor, Sector, cursector)
+DEFINE_FIELD_FIXED(AActor, ceilingz, ceilingz)
+DEFINE_FIELD_FIXED(AActor, floorz, floorz)
+DEFINE_FIELD_FIXED(AActor, dropoffz, dropoffz)
+DEFINE_FIELD_NAMED(AActor, floorsector, floorsector)
+DEFINE_FIELD_NAMED(AActor, floorpic, floorpic)
+DEFINE_FIELD_NAMED(AActor, ceilingsector, ceilingsector)
+DEFINE_FIELD_NAMED(AActor, ceilingpic, ceilingpic)
+DEFINE_FIELD_FIXED(AActor, height, height)
+DEFINE_FIELD_FIXED(AActor, radius, radius)
+DEFINE_FIELD_FIXED(AActor, projectilepassheight, projectilepassheight)
+DEFINE_FIELD_NAMED(AActor, tics, tics)
+DEFINE_FIELD_NAMED(AActor, state, curstate)
+DEFINE_FIELD_NAMED(AActor, Damage, damage)
+DEFINE_FIELD_NAMED(AActor, special1, special1)
+DEFINE_FIELD_NAMED(AActor, special2, special2)
+DEFINE_FIELD_NAMED(AActor, health, health)
+DEFINE_FIELD_NAMED(AActor, movedir, movedir)
+DEFINE_FIELD_NAMED(AActor, visdir, visdir)
+DEFINE_FIELD_NAMED(AActor, movecount, movecount)
+DEFINE_FIELD_NAMED(AActor, strafecount, strafecount)
+DEFINE_FIELD_NAMED(AActor, target, target)
+DEFINE_FIELD_NAMED(AActor, master, master)
+DEFINE_FIELD_NAMED(AActor, tracer, tracer)
+DEFINE_FIELD_NAMED(AActor, LastHeard, lastheard)
+DEFINE_FIELD_NAMED(AActor, lastenemy, lastenemy)
+DEFINE_FIELD_NAMED(AActor, reactiontime, reactiontime)
+DEFINE_FIELD_NAMED(AActor, threshold, threshold)
+DEFINE_FIELD_NAMED(AActor, DefThreshold, defthreshold)
+DEFINE_FIELD_FIXED(AActor, SpawnPoint, spawnpoint)
+DEFINE_FIELD_NAMED(AActor, SpawnAngle, spawnangle)
+DEFINE_FIELD_NAMED(AActor, WeaveIndexXY, weaveindexxy)
+DEFINE_FIELD_NAMED(AActor, WeaveIndexZ, weaveindexz)
+DEFINE_FIELD_NAMED(AActor, args, args)
+DEFINE_FIELD_NAMED(AActor, Mass, mass)
+DEFINE_FIELD_NAMED(AActor, special, special)
+DEFINE_FIELD_NAMED(AActor, tid, tid)
+DEFINE_FIELD_NAMED(AActor, TIDtoHate, tidtohate)
+DEFINE_FIELD_NAMED(AActor, waterlevel, waterlevel)
+DEFINE_FIELD_FIXED(AActor, meleerange, meleerange)
+DEFINE_FIELD_NAMED(AActor, PainThreshold, painthreshold)
+DEFINE_FIELD_FIXED(AActor, gravity, gravity)
+DEFINE_FIELD_FIXED(AActor, floorclip, floorclip)
+DEFINE_FIELD_NAMED(AActor, DamageType, damagetype)
+DEFINE_FIELD_NAMED(AActor, DamageTypeReceived, damagetypereceived)
+DEFINE_FIELD_NAMED(AActor, FloatBobPhase, floatbobphase)
+DEFINE_FIELD_NAMED(AActor, Species, species)
+DEFINE_FIELD_NAMED(AActor, goal, goal)
+DEFINE_FIELD_NAMED(AActor, MinMissileChance, minmissilechance)
+DEFINE_FIELD_NAMED(AActor, LastLookPlayerNumber, lastlookplayernumber)
+DEFINE_FIELD_NAMED(AActor, SpawnFlags, spawnflags)
+DEFINE_FIELD_FIXED(AActor, meleethreshold, meleethreshold)
+
+// [rc4l] A double of map units as the engine's fixed_t, rounded as a fixed field's store rounds it.
+static fixed_t FixedOf(double value)
+{
+	return fixed_t::FromRaw(ComputeFixedFromDouble(value));
+}
+
+DEFINE_ACTION_FUNCTION(DThinker, Tick)
+{
+	PARAM_SELF_PROLOGUE(DThinker);
+	self->Tick();
+	return 0;
+}
+
+DEFINE_ACTION_FUNCTION(DThinker, PostBeginPlay)
+{
+	PARAM_SELF_PROLOGUE(DThinker);
+	self->PostBeginPlay();
+	return 0;
+}
+
+DEFINE_ACTION_FUNCTION(AActor, BeginPlay)
+{
+	PARAM_SELF_PROLOGUE(AActor);
+	self->BeginPlay();
+	return 0;
+}
+
+// [rc4l] FUA's damage takes no angle, so the last parameter is read and left out.
+DEFINE_ACTION_FUNCTION(AActor, DamageMobj)
+{
+	PARAM_SELF_PROLOGUE(AActor);
+	PARAM_OBJECT(inflictor, AActor);
+	PARAM_OBJECT(source, AActor);
+	PARAM_INT(damage);
+	PARAM_NAME(mod);
+	PARAM_INT(flags);
+	PARAM_FLOAT(angle);
+	ACTION_RETURN_INT(P_DamageMobjNative(self, inflictor, source, damage, mod, flags));
+}
+
+DEFINE_ACTION_FUNCTION(AActor, Spawn)
+{
+	PARAM_PROLOGUE;
+	PARAM_CLASS_NOT_NULL(type, AActor);
+	PARAM_FLOAT(x);
+	PARAM_FLOAT(y);
+	PARAM_FLOAT(z);
+	PARAM_INT(replace);
+	ACTION_RETURN_OBJECT(AActor::StaticSpawn(type, FixedOf(x), FixedOf(y), FixedOf(z), replace_t(replace)));
+}
+
+// [rc4l] An origin set without moving leaves nothing to interpolate, as UZDoom's ClearInterpolation does.
+DEFINE_ACTION_FUNCTION(AActor, SetOrigin)
+{
+	PARAM_SELF_PROLOGUE(AActor);
+	PARAM_FLOAT(x);
+	PARAM_FLOAT(y);
+	PARAM_FLOAT(z);
+	PARAM_BOOL(moving);
+	self->SetOrigin(FixedOf(x), FixedOf(y), FixedOf(z));
+	if (!moving)
+	{
+		self->PrevX = self->x;
+		self->PrevY = self->y;
+		self->PrevZ = self->z;
+	}
+	return 0;
+}
+
+// [rc4l] A state some states on from this one, which must be the same class's.
+DEFINE_ACTION_FUNCTION(DObject, BuiltinStateOffset)
+{
+	PARAM_PROLOGUE;
+	PARAM_POINTER(state, FState);
+	PARAM_INT(offset);
+	const PClass *cls = FState::StaticFindStateOwner(state);
+	const ptrdiff_t index = state - cls->ActorInfo->OwnedStates;
+	if (index + offset < 0 || index + offset >= cls->ActorInfo->NumOwnedStates)
+	{
+		I_Error("Tried to fetch out-of-bounds state from Actor %s", cls->TypeName.GetChars());
+	}
+	ACTION_RETURN_STATE(&cls->ActorInfo->OwnedStates[index + offset]);
+}
+
+DEFINE_ACTION_FUNCTION(DObject, BuiltinCallLineSpecial)
+{
+	PARAM_PROLOGUE;
+	PARAM_INT(special);
+	PARAM_OBJECT(activator, AActor);
+	PARAM_INT(arg1);
+	PARAM_INT(arg2);
+	PARAM_INT(arg3);
+	PARAM_INT(arg4);
+	PARAM_INT(arg5);
+	ACTION_RETURN_INT(P_ExecuteSpecial(special, nullptr, activator, false, arg1, arg2, arg3, arg4, arg5));
+}
+
+int CallDamageMobj(AActor *target, AActor *inflictor, AActor *source, int damage, FName mod, int flags)
+{
+	VMValue params[7] = { VMValue(static_cast<DObject *>(target)), VMValue(static_cast<DObject *>(inflictor)), VMValue(static_cast<DObject *>(source)),
+		VMValue(damage), VMValue(int(mod.GetIndex())), VMValue(flags), VMValue(0.0) };
+	int dealt = 0;
+	VMReturn ret(&dealt);
+	CallOverride(target, SO_DamageMobj, params, 7, &ret, 1);
+	return dealt;
+}
+
+} // namespace zs

@@ -786,11 +786,16 @@ class Registry(unittest.TestCase):
         library = [dict(kind="fn", owner="A", name="Same", flags=set(), hash="1"),
                    dict(kind="fn", owner="A", name="Changed", flags=set(), hash="2"),
                    dict(kind="fn", owner="A", name="Bound", flags={"native"}, hash="3"),
-                   dict(kind="class", owner="", name="A", flags=set(), hash="4")]
-        rows = [row("fn:A.Same", h="1"), row("fn:A.Changed", h="9"), row("class:A", h="4")]
-        self.assertEqual(Z.derive(registry, {"fn:a.glue"}, library, rows),
+                   dict(kind="class", owner="", name="A", flags=set(), hash="4"),
+                   dict(kind="field", owner="A", name="Exported", flags={"native"}, hash="5"),
+                   dict(kind="field", owner="A", name="Unexported", flags={"native"}, hash="6"),
+                   dict(kind="field", owner="A", name="Script", flags=set(), hash="7")]
+        rows = [row("fn:A.Same", h="1"), row("fn:A.Changed", h="9"), row("class:A", h="4"),
+                dict(row("flag:A.HAS"), fua="flag thingdef_data.cpp:1"), row("flag:A.LACKS"),
+                dict(row("prop:A.Has"), fua="prop thingdef_properties.cpp:1"), dict(row("prop:A.Named"), fua="var thingdef.cpp:1")]
+        self.assertEqual(Z.derive(registry, {"fn:a.glue", "field:a.exported", "field:a.script"}, library, rows),
                          {"fn:a.bound": "bound", "fn:a.glue": "bound", "fn:a.stub": "stub-cosmetic", "fn:a.no": "refused",
-                          "fn:a.same": "script"})
+                          "fn:a.same": "script", "field:a.exported": "bound", "flag:a.has": "bound", "prop:a.has": "bound"})
 
     def test_a_row_must_agree_with_the_code_and_apply_makes_it(self):
         h = "aaaaaaaaaa"

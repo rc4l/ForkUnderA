@@ -61,6 +61,8 @@ PStruct* TypeVector4;
 PStruct* TypeQuaternion;
 PStruct* TypeFVector2;
 PStruct* TypeFVector3;
+PStruct* TypeXVector2;
+PStruct* TypeXVector3;
 PStruct* TypeFVector4;
 PStruct* TypeFQuaternion;
 PStruct *TypeColorStruct;
@@ -435,6 +437,35 @@ void PType::StaticInit()
 	TypeFVector4->isOrdered = true;
 	TypeFVector4->mDescriptiveName = "FVector4";
 	TypeFVector4->SetLocalType(TypeVector4);
+
+	// [rc4l] Engine vectors of fixed_t, which only native fields have, loading into the registers a Vector2 or Vector3 uses.
+	TypeXVector2 = new PStruct(FName("XVector2"), nullptr);
+	TypeXVector2->AddField(NAME_X, TypeFixed);
+	TypeXVector2->AddField(NAME_Y, TypeFixed);
+	TypeTable.AddType(TypeXVector2, NAME_Struct);
+	TypeXVector2->loadOp = OP_LXV2;
+	TypeXVector2->storeOp = OP_SXV2;
+	TypeXVector2->moveOp = OP_MOVEV2;
+	TypeXVector2->RegType = REGT_FLOAT;
+	TypeXVector2->RegCount = 2;
+	TypeXVector2->isOrdered = true;
+	TypeXVector2->mDescriptiveName = "Vector2";
+	TypeXVector2->SetLocalType(TypeVector2);
+
+	TypeXVector3 = new PStruct(FName("XVector3"), nullptr);
+	TypeXVector3->AddField(NAME_X, TypeFixed);
+	TypeXVector3->AddField(NAME_Y, TypeFixed);
+	TypeXVector3->AddField(NAME_Z, TypeFixed);
+	TypeXVector3->Symbols.AddSymbol(Create<PField>(NAME_XY, TypeXVector2, VARF_Transient | VARF_NoRollback, 0));
+	TypeTable.AddType(TypeXVector3, NAME_Struct);
+	TypeXVector3->loadOp = OP_LXV3;
+	TypeXVector3->storeOp = OP_SXV3;
+	TypeXVector3->moveOp = OP_MOVEV3;
+	TypeXVector3->RegType = REGT_FLOAT;
+	TypeXVector3->RegCount = 3;
+	TypeXVector3->isOrdered = true;
+	TypeXVector3->mDescriptiveName = "Vector3";
+	TypeXVector3->SetLocalType(TypeVector3);
 
 
 	TypeQuaternion = new PStruct(NAME_Quat, nullptr);
@@ -2511,40 +2542,6 @@ void PMap::GetTypeIDs(intptr_t &id1, intptr_t &id2) const
 // PMap :: InitializeValue
 //
 //==========================================================================
-
-#define FOR_EACH_MAP_TYPE(FN) \
-		case PMap::MAP_I32_I8: \
-			FN( uint32_t , uint8_t ) \
-		case PMap::MAP_I32_I16: \
-			FN( uint32_t , uint16_t ) \
-		case PMap::MAP_I32_I32: \
-			FN( uint32_t , uint32_t ) \
-		case PMap::MAP_I32_F32: \
-			FN( uint32_t , float ) \
-		case PMap::MAP_I32_F64: \
-			FN( uint32_t , double ) \
-		case PMap::MAP_I32_OBJ: \
-			FN( uint32_t , DObject* ) \
-		case PMap::MAP_I32_PTR: \
-			FN( uint32_t , void* ) \
-		case PMap::MAP_I32_STR: \
-			FN( uint32_t , FString ) \
-		case PMap::MAP_STR_I8: \
-			FN( FString , uint8_t ) \
-		case PMap::MAP_STR_I16: \
-			FN( FString , uint16_t ) \
-		case PMap::MAP_STR_I32: \
-			FN( FString , uint32_t ) \
-		case PMap::MAP_STR_F32: \
-			FN( FString , float ) \
-		case PMap::MAP_STR_F64: \
-			FN( FString , double ) \
-		case PMap::MAP_STR_OBJ: \
-			FN( FString , DObject* ) \
-		case PMap::MAP_STR_PTR: \
-			FN( FString , void* ) \
-		case PMap::MAP_STR_STR: \
-			FN( FString , FString )
 
 void PMap::Construct(void * addr) const {
 	switch(BackingClass)

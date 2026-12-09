@@ -165,6 +165,8 @@ void PClass::StaticShutdown ()
 void PClass::StaticRemoveSince (unsigned int mark)
 {
 	ClassMemoForget();
+	if (ActorHooks.RemovingSince != NULL)
+		ActorHooks.RemovingSince (mark);
 	for (unsigned int i = m_RuntimeActors.Size(); i-- > 0; )
 	{
 		if (m_RuntimeActors[i]->ClassIndex >= mark) m_RuntimeActors.Delete(i);

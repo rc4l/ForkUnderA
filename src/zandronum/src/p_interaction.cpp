@@ -96,6 +96,8 @@
 #include "features/net-replication/computation/actorstate_compute.h"   // [Doruk-Aksoy] ComputeSettledDeathZ
 #include "computation/playerskin_compute.h"
 #include "computation/inventoryselect_compute.h"	// [rc4l] ComputeSelectsInventory, ComputeInventoryBarTics
+#include "features/zscript/interface/overrides.h"	// [rc4l] a script class's DamageMobj override
+#include "features/zscript/engine/actors.h"
 
 // [BC] Ugh.
 void SERVERCONSOLE_UpdatePlayerInfo( LONG lPlayer, ULONG ulUpdateFlags );
@@ -1184,9 +1186,16 @@ static inline bool isFakePain(AActor *target, AActor *inflictor, int damage)
 	return ((target->flags7 & MF7_ALLOWPAIN && damage > 0) || ((inflictor != NULL) && (inflictor->flags7 & MF7_CAUSEPAIN)));
 }
 
+// [rc4l] features/zscript: a script class's DamageMobj override runs in place of the engine's, and its Super call reaches P_DamageMobjNative.
+int P_DamageMobj (AActor *target, AActor *inflictor, AActor *source, int damage, FName mod, int flags)
+{
+	if (target != NULL && (target->GetClass()->ScriptOverrides & zs::SO_DamageMobj)) return zs::CallDamageMobj (target, inflictor, source, damage, mod, flags);
+	return P_DamageMobjNative (target, inflictor, source, damage, mod, flags);
+}
+
 // Returns the amount of damage actually inflicted upon the target, or -1 if
 // the damage was cancelled.
-int P_DamageMobj (AActor *target, AActor *inflictor, AActor *source, int damage, FName mod, int flags)
+int P_DamageMobjNative (AActor *target, AActor *inflictor, AActor *source, int damage, FName mod, int flags)
 {
 	MCP_SimTrace_Damage (target, inflictor, damage); // [ForkUnderA] sim tracer anchor (no-op unless FUA_MCP_BRIDGE)
 	unsigned ang;

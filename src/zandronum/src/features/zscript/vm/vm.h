@@ -1004,6 +1004,10 @@ struct AFuncDesc : FAutoSegEntry<AFuncDesc>
 #define DEFINE_FIELD_FIXED(cls, name, scriptname) \
 		static const FieldDesc VMField_##cls##_##scriptname = { #cls, #scriptname, (unsigned)myoffsetof(cls, name), (unsigned)sizeof(cls::name), 0, FieldConvert::Fixed };
 
+// [rc4l] Consecutive engine fixed_t fields, first to last, that a script declares as one Vector2 or Vector3.
+#define DEFINE_FIELD_FIXED_VECTOR(cls, first, last, scriptname) \
+		static const FieldDesc VMField_##cls##_##scriptname = { #cls, #scriptname, (unsigned)myoffsetof(cls, first), (unsigned)(myoffsetof(cls, last) + sizeof(cls::last) - myoffsetof(cls, first)), 0, FieldConvert::Fixed };
+
 // [rc4l] An engine angle_t field, or array of them, that a script declares double, in degrees.
 #define DEFINE_FIELD_BAM(cls, name, scriptname) \
 		static const FieldDesc VMField_##cls##_##scriptname = { #cls, #scriptname, (unsigned)myoffsetof(cls, name), (unsigned)sizeof(cls::name), 0, FieldConvert::BAM };

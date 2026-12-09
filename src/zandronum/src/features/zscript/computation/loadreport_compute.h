@@ -24,10 +24,10 @@ enum class WarnKind
 // [rc4l] The kind as trial.json and the log spell it.
 const char *ComputeWarnKindName(WarnKind kind);
 
-// [rc4l] One warning as the log carries it: "zscript warning: <mod>: <kind> <subject> (<where>)", the place left out when unknown.
 // [rc4l] A warning without its mod: its kind, what it is about and where, as a trial's expected warnings give it.
 std::string ComputeWarningText(WarnKind kind, const std::string &subject, const std::string &where);
 
+// [rc4l] One warning as the log carries it: "zscript warning: <mod>: <kind> <subject> (<where>)", the place left out when unknown.
 std::string ComputeWarningLine(const std::string &mod, WarnKind kind, const std::string &subject, const std::string &where);
 
 // [rc4l] A mod's one summary line from its count of each kind, empty when it has none.

@@ -405,13 +405,21 @@ def fua_exports(files):
 
 def derive(registry, exports, library, rows):
     """{row id lowercased: status} wherever FUA's code decides it: each native of its library by the rules, bound or not,
-    and each script function of its library whose body is UZDoom's own."""
+    each script function of its library whose body is UZDoom's own, each native field the engine's C++ exports, which
+    the headless binary lays out as script where it stands in for the engine's class, and each actor flag and property
+    FUA's DECORATE has, which a script class's defaults and flag fields reach through DECORATE's own tables."""
     out = {rid: bound if here or rid in exports else unbound for rid, (bound, unbound, here) in registry.items()}
     hashes = {r["id"].lower(): r["hash"] for r in rows}
     for s in library:
         rid = row_id(s["kind"], s["owner"], s["name"]).lower()
         if s["kind"] == "fn" and "native" not in s["flags"] and hashes.get(rid) == s["hash"]:
             out.setdefault(rid, "script")
+        elif s["kind"] == "field" and "native" in s["flags"] and rid in exports:
+            out.setdefault(rid, "bound")
+    for r in rows:
+        kind = kind_of(r["id"])
+        if kind in ("flag", "prop") and r["fua"].startswith(kind + " "):
+            out.setdefault(r["id"].lower(), "bound")
     return out
 
 

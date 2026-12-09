@@ -134,7 +134,9 @@ public:
 	bool			MemberOnly = false;		// type may only be used as a struct/class member but not as a local variable or function argument.
 	FString			mDescriptiveName;
 	VersionInfo		mVersion = { 0,0,0 };
-	uint8_t loadOp, storeOp, moveOp, RegType, RegCount;
+	// [rc4l] Wider than a byte, for the builder's fixed_t vector opcodes past the VM's table.
+	uint16_t loadOp, storeOp;
+	uint8_t moveOp, RegType, RegCount;
 	EScopeFlags ScopeFlags = (EScopeFlags)0;
 	bool            SizeKnown = true;
 
@@ -659,6 +661,41 @@ public:
 };
 
 
+// [rc4l] A case for each map backing, FN given its key and value types; shared by PMap's own code and features/zscript's save code.
+#define FOR_EACH_MAP_TYPE(FN) \
+		case PMap::MAP_I32_I8: \
+			FN( uint32_t , uint8_t ) \
+		case PMap::MAP_I32_I16: \
+			FN( uint32_t , uint16_t ) \
+		case PMap::MAP_I32_I32: \
+			FN( uint32_t , uint32_t ) \
+		case PMap::MAP_I32_F32: \
+			FN( uint32_t , float ) \
+		case PMap::MAP_I32_F64: \
+			FN( uint32_t , double ) \
+		case PMap::MAP_I32_OBJ: \
+			FN( uint32_t , DObject* ) \
+		case PMap::MAP_I32_PTR: \
+			FN( uint32_t , void* ) \
+		case PMap::MAP_I32_STR: \
+			FN( uint32_t , FString ) \
+		case PMap::MAP_STR_I8: \
+			FN( FString , uint8_t ) \
+		case PMap::MAP_STR_I16: \
+			FN( FString , uint16_t ) \
+		case PMap::MAP_STR_I32: \
+			FN( FString , uint32_t ) \
+		case PMap::MAP_STR_F32: \
+			FN( FString , float ) \
+		case PMap::MAP_STR_F64: \
+			FN( FString , double ) \
+		case PMap::MAP_STR_OBJ: \
+			FN( FString , DObject* ) \
+		case PMap::MAP_STR_PTR: \
+			FN( FString , void* ) \
+		case PMap::MAP_STR_STR: \
+			FN( FString , FString )
+
 class PMapIterator : public PCompoundType
 {
 	void Construct(void * addr) const;
@@ -805,6 +842,8 @@ extern PStruct* TypeVector4;
 extern PStruct* TypeFVector2;
 extern PStruct* TypeFVector3;
 extern PStruct* TypeFVector4;
+extern PStruct* TypeXVector2;	// [rc4l] an engine vector of fixed_t a script reads and writes as a Vector2
+extern PStruct* TypeXVector3;	// [rc4l] an engine vector of fixed_t a script reads and writes as a Vector3
 extern PStruct* TypeQuaternion;
 extern PStruct* TypeFQuaternion;
 extern PStruct *TypeColorStruct;

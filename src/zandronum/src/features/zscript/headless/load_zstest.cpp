@@ -2,11 +2,14 @@
 // Copyright (C) 2026 rc4l
 
 #include <gtest/gtest.h>
+#include <algorithm>
+#include <fstream>
 #include "dobject.h"
 #include "features/zscript/compat/filesystem.h"
 #include "features/zscript/headless/harness.h"
 #include "features/zscript/interface/loader.h"
 #include "features/zscript/interface/loadreport.h"
+#include "features/zscript/interface/standins.h"
 #include "headless.h"
 
 namespace
@@ -58,9 +61,10 @@ namespace
 		void Included(int lump) const override { Includes.push_back(lump); }
 	};
 
-	// [rc4l] Loads from source in place of the harness's lumps, then puts those back and loads them again.
+	// [rc4l] Loads from source in place of the harness's lumps, started first so a test run alone has its classes registered.
 	bool LoadFrom(const zs::LumpSource &source)
 	{
+		if (!zs_harness::Start()) return false;
 		const zs::LumpSource *saved = zs::GetLumpSource();
 		GC::FullGC();
 		zs::UnloadScripts();
@@ -148,6 +152,35 @@ TEST(Load, ALibraryThatDoesNotCompileOrIsMissingLoadsNoScript)
 	EXPECT_TRUE(Printed(zs_headless::TakeOutput(), "FUA's script library did not compile"));
 	ASSERT_TRUE(zs_harness::Reload({})) << zs_headless::TakeOutput();
 	EXPECT_TRUE(zs::ScriptsLoaded());
+}
+
+TEST(Load, ALibraryBodyThatDoesNotCompileBecomesAQuietStub)
+{
+	LibraryOnly library;
+	library.Text = "version \"4.15.1\"\nclass Object native\n{\n}\nclass LoadLib\n{\n\tstatic void Broken() { int x = NoSuchName; }\n}\n";
+	library.Roots = { 0 };
+	ASSERT_TRUE(LoadFrom(library));
+	const std::string output = zs_headless::TakeOutput();
+	EXPECT_FALSE(Printed(output, "NoSuchName")) << output;
+	ASSERT_EQ(zs::LibraryStubs().Size(), 1u);
+	EXPECT_STREQ(zs::LibraryStubs()[0].GetChars(), "LoadLib.Broken");
+	EXPECT_TRUE(Warnings().empty());
+	ASSERT_TRUE(zs_harness::Reload({})) << zs_headless::TakeOutput();
+}
+
+// [rc4l] The library's bodies FUA cannot compile yet are pinned, so a port that breaks one more fails here instead of quietly stubbing it.
+TEST(Load, TheLibraryStubsOnlyTheBodiesItIsKnownToStub)
+{
+	ASSERT_TRUE(zs_harness::Reload({})) << zs_headless::TakeOutput();
+	std::ifstream in(std::string(ZS_ENGINE_DIR) + "/features/zscript/headless/library_stubs.txt");
+	Lines expected;
+	for (std::string line; std::getline(in, line);) if (!line.empty() && line[0] != '#') expected.push_back(line);
+	Lines actual;
+	for (const auto &name : zs::LibraryStubs()) actual.push_back(name.GetChars());
+	std::sort(actual.begin(), actual.end());
+	std::string listing;
+	for (const auto &name : actual) listing += name + "\n";
+	EXPECT_EQ(actual, expected) << listing;
 }
 
 TEST(Load, UnloadingWhatIsNotLoadedDoesNothing)

@@ -157,6 +157,7 @@
 #include "features/mcp-bridge/computation/mcprpc_compute.h"   // [Doruk-Aksoy] zx::mcp::ComputeTiccmdSource
 #include "features/decorate-uzdoom/classprops.h"   // [Doruk-Aksoy] LookScale
 #include "features/gameinfo-movespeed/computation/movespeed_compute.h"   // [Doruk-Aksoy] ComputeTierMove, ComputeTurboThreshold
+#include "features/zscript/interface/overrides.h"	// [rc4l] a script class's overrides of the engine virtuals
 
 static FRandom pr_dmspawn ("DMSpawn");
 static FRandom pr_pspawn ("PlayerSpawn");
@@ -4170,7 +4171,7 @@ void GAME_ResetMap( bool bRunEnterScripts )
 				// Handle the spawn flags of the item.
 				pNewActor->HandleSpawnFlags( );
 
-				pNewActor->BeginPlay ();
+				zs::CallBeginPlay(pNewActor);
 				zx::cells::Refresh (pNewActor);	// [Doruk-Aksoy] features/blockmap-filter: BeginPlay may resize what it linked
 				if (!(pNewActor->ObjectFlags & OF_EuthanizeMe))
 				{
@@ -4352,7 +4353,7 @@ void GAME_ResetMap( bool bRunEnterScripts )
 			// Handle the spawn flags of the item.
 			pNewActor->HandleSpawnFlags( );
 
-			pNewActor->BeginPlay ();
+			zs::CallBeginPlay(pNewActor);
 			zx::cells::Refresh (pNewActor);	// [Doruk-Aksoy] features/blockmap-filter: BeginPlay may resize what it linked
 			if (!(pNewActor->ObjectFlags & OF_EuthanizeMe))
 			{

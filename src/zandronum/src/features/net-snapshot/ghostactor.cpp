@@ -71,6 +71,7 @@
 #include "features/net-snapshot/selftest.h"
 #include "networkshared.h"	// BYTESTREAM_s, for SVC2_SNAPCOSMETIC
 #include "r_data/r_translate.h"	// TRANSLATION, for SVC2_SNAPCOSMETIC
+#include "features/zscript/interface/overrides.h"	// [rc4l] a script class's overrides of the engine virtuals
 
 using namespace zx::netsnapshot;
 
@@ -969,7 +970,7 @@ void zx::netsnapshot::CosmeticFirstTick(DThinker* pThinker)
 	for (unsigned int k = 0; (k < age) && ((pActor->ObjectFlags & OF_EuthanizeMe) == 0); ++k)
 	{
 		g_cosOwedNext = age - k - 1;
-		pActor->Tick();
+		zs::CallTick(pActor);
 		++g_cosCatchUpTicks;
 	}
 	g_cosOwedNext = owedNext;

@@ -88,3 +88,14 @@ TEST(FixedField, NaNAndInfiniteDegreesAreZero)
 	EXPECT_EQ(ComputeBamFromDegrees(std::numeric_limits<double>::infinity()), 0u);
 	EXPECT_EQ(ComputeBamFromDegrees(-std::numeric_limits<double>::infinity()), 0u);
 }
+
+TEST(FixedField, VectorOpcodesDecodeInTheirOrder)
+{
+	const int counts[] = { 2, 3, 2, 3 };
+	for (int i = 0; i < 4; i++)
+	{
+		const zs::FixedVectorAccess access = zs::ComputeFixedVectorAccess(i);
+		EXPECT_EQ(access.Count, counts[i]) << i;
+		EXPECT_EQ(access.Store, i >= 2) << i;
+	}
+}

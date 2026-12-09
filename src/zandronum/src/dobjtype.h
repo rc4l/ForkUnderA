@@ -138,6 +138,8 @@ struct FClassActorHooks
 	void (*FreeData) (PClass *type);
 	void (*Derived) (const PClass *parent, PClass *type);
 	void (*Resize) (PClass *type, unsigned int size);
+	// [rc4l] Before StaticRemoveSince frees the classes from mark on, so those that stay let go of them.
+	void (*RemovingSince) (unsigned int mark);
 };
 
 // Meta-info for every class derived from DObject ---------------------------
@@ -189,6 +191,7 @@ struct PClass
 	TArray<zs::FTypeAndOffset> SpecialInits;
 	TArray<zs::PField *> Fields;
 	zs::PClassType		*VMType = nullptr;
+	uint8_t				 ScriptOverrides = 0;	// [rc4l] features/zscript: which engine virtuals a script override replaces (zs::EScriptOverride)
 	TArray<FName>		 SealedRestriction;
 	const std::pair<size_t, zs::PType *> *ArrayPointers = nullptr;	// dynamic arrays holding object pointers
 	const std::pair<size_t, zs::PType *> *MapPointers = nullptr;	// maps holding object pointers
@@ -204,6 +207,10 @@ struct PClass
 	// [rc4l] Ported from uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: the script compiler's side of a class, in features/zscript/core/classes.cpp.
 	PClass *CreateDerivedClass (FName name, unsigned int size, bool *newlycreated, int fileno);
 	void InitializeDefaults ();
+	// [rc4l] Gives the class its own meta block, a copy of its parent's.
+	void InheritScriptMeta ();
+	// [rc4l] A class the engine derives from a script class, such as a DECORATE actor's, takes its script type, virtual table and script values.
+	void DeriveScriptClass (int fileno);
 	zs::PField *AddField (FName name, zs::PType *type, uint32_t flags, int fileno = 0);
 	zs::PSymbol *FindSymbol (FName symname, bool searchparents) const;
 	void InitializeSpecials (void *addr, void *defaults, TArray<zs::FTypeAndOffset> PClass::* Inits);

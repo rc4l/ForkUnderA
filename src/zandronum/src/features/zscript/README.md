@@ -27,10 +27,12 @@ classes and objects. FUA's script library is `zscript.txt` and `zscript/` in `wa
 
 ## Loading
 
-`LoadActors` compiles every mod's ZSCRIPT lumps in load order, before DECORATE, against FUA's script library; a game
-with no ZSCRIPT lump compiles nothing. A lump that does not parse or declare is left out with every class its mod
-made, and the mods after it still load. A function body that does not compile becomes a stub. A restart or
-`wad_reload` frees every script class, function and type before the next load.
+`LoadActors` reads the engine's own DECORATE, then compiles every mod's ZSCRIPT lumps in load order against FUA's
+script library, then reads the mods' DECORATE, and then compiles the scripts' function bodies, which may name the
+mods' DECORATE classes, as UZDoom's do. A game with no ZSCRIPT lump compiles nothing and reads DECORATE in one pass.
+A lump that does not parse or declare is left out with every class its mod made, and the mods after it still load;
+an engine class it already replaced gets its own spawns back. A function body that does not compile becomes a stub.
+A restart or `wad_reload` frees every script class, function and type before the next load.
 
 FUA's library declares UZDoom's API. Each native is bound to FUA's C++, stubbed or refused by NetsafeZScript, by the
 rules in `computation/nativestatus_compute.cpp`, and the functionality tracker takes its statuses from the same rules.
@@ -85,8 +87,23 @@ the trial with no engine.
 | `trial_sandbox`   | each surface NetsafeZScript never binds refuses with a warning, and the mod loads | 2 |
 | `trial_badsyntax` | a lump that does not parse is skipped with a warning, and the game starts | 2     |
 | `trial_actor`     | a script actor's overrides, fields and state function, a DECORATE child, and a save and load | 3 |
+| `trial_badreplace` | a mod whose class replaced an actor and then failed is skipped, and the actor spawns as itself | 3 |
 
 `trial_lang` runs its checks from an event handler, so on ours it runs in the engine once event handlers do.
+
+## Actors
+
+A script class that extends `Actor` becomes a runtime actor class as a DECORATE one does: its defaults, properties,
+flags, replacement and states go through DECORATE's own code (`engine/actors.cpp`), and a state's script function
+runs through the state's action. A DECORATE class may extend a script class and inherits its script fields.
+
+Engine fields are exported by `engine/actornatives.cpp`; `pos`, `vel`, `prev` and `scale` load per component, the
+fixed_t fields and the BAM angles convert as they load and store. Fields FUA keeps in the rare-field block, and
+`pitch`, are not exported yet: they are declared, and a function that uses one does not compile and becomes a stub.
+
+A class records which of `Tick`, `PostBeginPlay`, `BeginPlay` and `DamageMobj` its scripts override, and the engine
+calls its C++ directly unless it has one (`interface/overrides.h`). A script's fields go into saves after the engine's
+own, behind a signature of their names and types, and a save made with other scripts stops the load with an error.
 
 ## Benchmarks
 
@@ -158,7 +175,17 @@ fua_zs_eval "int a = 2; for (int i = 0; i < 5; i++) a *= 2; Console.Printf(\"%d\
 | `c_cvars.h` `ValueAddress`    | where a cvar's value lives, which compiled script reads directly                        |
 | `textures.h` `CountAddress`   | the live texture count, which compiled texture-index bounds checks read                 |
 | `CMakeLists.txt`              | `zscript.cmake`'s sources before `zzautozend.cpp`, and `engine/`'s files                |
-| `thingdef.cpp` `LoadActors`   | compiles the mods' ZSCRIPT lumps before DECORATE (`zs::LoadModScripts`)                 |
+| `thingdef.cpp` `LoadActors`   | the engine's DECORATE, the mods' ZSCRIPT (`zs::LoadModScripts`), the mods' DECORATE, then the function bodies (`zs::BuildModScripts`) |
+| `thingdef.cpp` `DecoDerivedClass` | a DECORATE class that extends a script class gets its script type (`DeriveScriptClass`) |
+| `thingdef_data.cpp` `GetFlagList` | the actor flags, which script reads as `b` fields                                   |
+| `thingdef_codeptr.cpp` `pr_cajump` | the random generator script's `random` calls in state functions share with DECORATE |
+| `dthinker.cpp`                | `PostBeginPlay` and `Tick` through `zs::CallPostBeginPlay` and `zs::CallTick`          |
+| `p_mobj.cpp`, `g_game.cpp`    | `BeginPlay` through `zs::CallBeginPlay`                                                 |
+| `p_user.cpp`, `cl_demo.cpp`, `cl_main.cpp`, `net-snapshot/ghostactor.cpp` | each direct `Tick`, `BeginPlay` and `PostBeginPlay` through `zs::Call*` |
+| `p_interaction.cpp` `P_DamageMobj` | calls a `DamageMobj` override; the C++ is `P_DamageMobjNative`, which `Super` reaches |
+| `dobject_engine.cpp` `SerializeUserVars` | a script's fields after the engine's (`zs::ArchiveScriptFields`)             |
+| `dobjtype_actor.cpp` `RemovingSince` | the classes that stay forget replacements by the classes a failed mod made       |
+| `namedef.h`                   | the names UZDoom's game code generation uses                                           |
 | `d_main.cpp` restart          | frees the scripts before `PClass::ClearRuntimeData` (`zs::UnloadScripts`)               |
 | `dobjtype.cpp` `StaticRemoveSince` | takes back the classes a mod that failed to load made                              |
 | `network.cpp` `NETWORK_Construct` | ZSCRIPT lumps under `sv_pure`; their includes join as the parser reads them         |

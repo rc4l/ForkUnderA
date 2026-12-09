@@ -23,8 +23,8 @@
 **
 */
 
-#ifndef __SC_MAN_H__
-#define __SC_MAN_H__
+#ifndef ZS_SC_MAN_H
+#define ZS_SC_MAN_H
 
 #include <vector>
 
@@ -287,6 +287,7 @@ struct FScriptPosition
 	static int WarnCounter;
 	static int ErrorCounter;
 	static bool StrictErrors;
+	static bool Quiet;	// [rc4l] counts messages without printing them, for library bodies FUA cannot compile yet
 	static int Developer;
 	static bool errorout;
 	FName FileName;

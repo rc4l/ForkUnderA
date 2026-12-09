@@ -49,4 +49,17 @@ inline uint32_t ComputeBamFromDegrees(double degrees)
 	return uint32_t(zx::ComputeXsRound(std::fmod(scaled, 4294967296.0), 6755399441055744.0));
 }
 
+// [rc4l] What a builder fixed_t vector opcode stands for: its component count and whether it stores.
+struct FixedVectorAccess
+{
+	int Count;
+	bool Store;
+};
+
+// [rc4l] Decodes a fixed_t vector opcode counted from the first, in the order LXV2, LXV3, SXV2, SXV3.
+inline FixedVectorAccess ComputeFixedVectorAccess(int index)
+{
+	return { 2 + (index & 1), index >= 2 };
+}
+
 } // namespace zs

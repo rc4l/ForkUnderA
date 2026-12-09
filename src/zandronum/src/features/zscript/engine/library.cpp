@@ -9,6 +9,7 @@
 #include "network.h"
 #include <set>
 #include "features/zscript/engine/library.h"
+#include "features/zscript/engine/actors.h"
 #include "features/zscript/compat/filesystem.h"
 #include "features/zscript/computation/evalsource_compute.h"
 #include "features/zscript/interface/eval.h"
@@ -46,26 +47,42 @@ struct WadLumps : LumpSource
 
 WadLumps EngineLumps;
 
+// [rc4l] Reads from the engine's lumps, with the actor hooks in place and nothing kept of an earlier load's classes.
+void PrepareLoad()
+{
+	SetLumpSource(&EngineLumps);
+	InstallActorHooks();
+	ForgetActorClasses();
+}
+
 } // namespace
+
+bool HasModScripts()
+{
+	for (int lump : EngineLumps.ScriptRoots())
+	{
+		if (Wads.GetLumpFile(lump) > 0) return true;
+	}
+	return false;
+}
 
 void LoadModScripts()
 {
-	SetLumpSource(&EngineLumps);
+	if (!HasModScripts()) return;
+	PrepareLoad();
 	EngineLumps.Authenticated.clear();
-	for (int lump : EngineLumps.ScriptRoots())
-	{
-		if (Wads.GetLumpFile(lump) > 0)
-		{
-			LoadScripts();
-			return;
-		}
-	}
+	LoadScripts(false);
+}
+
+void BuildModScripts()
+{
+	BuildLoadedScripts();
 }
 
 bool EnsureScriptLibrary()
 {
 	if (ScriptsLoaded()) return true;
-	SetLumpSource(&EngineLumps);
+	PrepareLoad();
 	return LoadScripts();
 }
 

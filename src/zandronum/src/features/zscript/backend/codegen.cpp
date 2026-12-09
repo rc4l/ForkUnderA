@@ -27,6 +27,7 @@
 #include "features/zscript/compat/basics.h"
 #include "cmdlib.h"
 #include "features/zscript/backend/codegen.h"
+#include "features/zscript/backend/codegen_doom.h"
 #include "features/zscript/compat/filesystem.h"
 #include "features/zscript/compat/engine.h"
 #include "features/zscript/compat/printf.h"
@@ -5878,7 +5879,7 @@ FxExpression *FxNew::Resolve(FCompileContext &ctx)
 //
 //==========================================================================
 
-static DObject *BuiltinNew(PClass *cls, int outerside, int backwardscompatible)
+DObject *BuiltinNew(PClass *cls, int outerside, int backwardscompatible)
 {
 	if (cls == nullptr)
 	{
@@ -7684,6 +7685,13 @@ FxExpression *FxStructMember::Resolve(FCompileContext &ctx)
 	SAFE_RESOLVE(classx, ctx);
 	// [rc4l] A mod's use of a field FUA's engine ignores is one of its load warnings.
 	NoteShadowAccess(membervar, ctx, ScriptPosition);
+	// [rc4l] A field the engine has but FUA does not export yet fails the code that uses it, which then becomes a stub.
+	if (IsMissingField(membervar))
+	{
+		ScriptPosition.Message(MSG_ERROR, "%s is not available in FUA yet", MissingFieldName(membervar).GetChars());
+		delete this;
+		return nullptr;
+	}
 
 	if (compileEnvironment.CheckSpecialMember)
 	{
@@ -10483,8 +10491,8 @@ ExpEmit FxVectorBuiltin::Emit(VMFunctionBuilder *build)
 	ExpEmit to(build, ValueType->GetRegType(), ValueType->GetRegCount());
 	ExpEmit op = Self->Emit(build);
 
-	const int vecSize = (Self->ValueType == TypeVector2 || Self->ValueType == TypeFVector2) ? 2
-		: (Self->ValueType == TypeVector3 || Self->ValueType == TypeFVector3) ? 3 : 4;
+	const int vecSize = (Self->ValueType == TypeVector2 || Self->ValueType == TypeFVector2 || Self->ValueType == TypeXVector2) ? 2
+		: (Self->ValueType == TypeVector3 || Self->ValueType == TypeFVector3 || Self->ValueType == TypeXVector3) ? 3 : 4;
 
 	if (Function == NAME_Length)
 	{
@@ -12427,7 +12435,12 @@ FxExpression *FxClassTypeCast::Resolve(FCompileContext &ctx)
 			if (Explicit) cls = FindClassType(clsname, ctx);
 			else cls = PClass::FindClass(clsname);
 
-			if (cls == nullptr || cls->VMType == nullptr)
+			// [rc4l] Without an engine, the library's references to DECORATE's classes are null so the library still compiles.
+			if ((cls == nullptr || cls->VMType == nullptr) && ActorCodegenHooks.LenientLibraryClasses && (ctx.Lump >= 0 ? fileSystem.GetFileContainer(ctx.Lump) == 0 : ctx.Class != nullptr && ctx.Class->mDefFileNo == 0))
+			{
+				cls = nullptr;
+			}
+			else if (cls == nullptr || cls->VMType == nullptr)
 			{
 				/* lax */
 				// Since this happens in released WADs it must pass without a terminal error... :(

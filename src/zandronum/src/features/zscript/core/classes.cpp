@@ -224,6 +224,7 @@ void PClass::ForgetScriptData()
 	SourceLumpName = NAME_None;
 	bDecorateClass = bAbstract = bSealed = bFinal = bOptional = false;
 	Virtuals.Clear();
+	ScriptOverrides = 0;
 	MetaInits.Clear();
 	SpecialInits.Clear();
 	Fields.Clear();
@@ -558,6 +559,26 @@ void PClass::FindFunction(VMFunction **pptr, FName clsname, FName funcname)
 	if (!func) return;
 	*pptr = func->Variants[0].Implementation;
 	FunctionPtrList.Push(pptr);
+}
+
+void PClass::InheritScriptMeta()
+{
+	if (MetaSize == 0 || ScriptMeta != nullptr) return;
+	ScriptMeta = (BYTE *)M_Malloc(MetaSize);
+	memset(ScriptMeta, 0, MetaSize);
+	if (ParentClass->ScriptMeta != nullptr) memcpy(ScriptMeta, ParentClass->ScriptMeta, ParentClass->MetaSize);
+}
+
+void PClass::DeriveScriptClass(int fileno)
+{
+	if (ParentClass == nullptr || ParentClass->VMType == nullptr || VMType != nullptr) return;
+	bRuntimeClass = true;
+	MetaSize = ParentClass->MetaSize;
+	zs::NewClassType(this, fileno);
+	Virtuals = ParentClass->Virtuals;
+	ScriptOverrides = ParentClass->ScriptOverrides;
+	InheritScriptMeta();
+	InitializeDefaults();
 }
 
 void PClass::InitializeDefaults()

@@ -2,13 +2,13 @@
  "pin": "da81b347eaa009b5a88a1aaf1d4b9406ffacc05f",
  "rows": 9014,
  "status": {
-  "pending": 8023,
-  "bound": 490,
-  "script": 82,
-  "stub-cosmetic": 106,
-  "stub-gameplay": 148,
-  "refused": 33,
-  "lacking": 132
+  "pending": 6242,
+  "bound": 1217,
+  "script": 370,
+  "stub-cosmetic": 125,
+  "stub-gameplay": 925,
+  "refused": 35,
+  "lacking": 100
  },
  "stale": 0,
  "kinds": {
@@ -43,42 +43,45 @@
   "field": {
    "rows": 1867,
    "status": {
-    "pending": 1790,
-    "bound": 9,
-    "stub-cosmetic": 5,
-    "stub-gameplay": 36,
+    "pending": 1708,
+    "bound": 70,
+    "stub-cosmetic": 8,
+    "stub-gameplay": 54,
     "lacking": 27
    }
   },
   "fn": {
    "rows": 3914,
    "status": {
-    "pending": 3022,
-    "bound": 481,
-    "script": 82,
-    "stub-cosmetic": 101,
-    "stub-gameplay": 112,
-    "refused": 33,
-    "lacking": 83
+    "pending": 1980,
+    "bound": 490,
+    "script": 370,
+    "stub-cosmetic": 117,
+    "stub-gameplay": 871,
+    "refused": 35,
+    "lacking": 51
    }
   },
   "prop": {
    "rows": 279,
    "status": {
-    "pending": 279
+    "pending": 18,
+    "bound": 261
    }
   },
   "flag": {
    "rows": 427,
    "status": {
-    "pending": 420,
+    "pending": 28,
+    "bound": 392,
     "lacking": 7
    }
   },
   "hook": {
    "rows": 207,
    "status": {
-    "pending": 206,
+    "pending": 202,
+    "bound": 4,
     "lacking": 1
    }
   },
@@ -93,21 +96,31 @@
   "actors": {
    "rows": 4367,
    "status": {
-    "pending": 4333,
-    "lacking": 34
+    "pending": 3339,
+    "bound": 289,
+    "script": 241,
+    "stub-cosmetic": 14,
+    "stub-gameplay": 469,
+    "lacking": 15
    }
   },
   "base": {
    "rows": 1274,
    "status": {
-    "pending": 1182,
-    "lacking": 92
+    "pending": 828,
+    "bound": 5,
+    "script": 47,
+    "stub-cosmetic": 5,
+    "stub-gameplay": 308,
+    "refused": 2,
+    "lacking": 79
    }
   },
   "c++": {
    "rows": 698,
    "status": {
-    "pending": 696,
+    "pending": 263,
+    "bound": 433,
     "lacking": 2
    }
   },

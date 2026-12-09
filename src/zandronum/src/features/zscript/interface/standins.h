@@ -6,6 +6,8 @@
 
 #include "features/zscript/computation/loadreport_compute.h"
 #include "features/zscript/computation/nativestatus_compute.h"
+#include "tarray.h"
+#include "zstring.h"
 
 struct PClass;
 class FString;
@@ -26,6 +28,12 @@ VMFunction *MakeNativeStub(PContainerType *owner, const char *name, NativeStatus
 // [rc4l] Turns a compiled function into a stub that warns the first time it runs, for a body that failed to compile.
 void MakeBodyStub(VMScriptFunction *func, int container, const FScriptPosition &where);
 
+// [rc4l] Turns a library function whose body uses what FUA lacks into a stub that warns when a mod's code calls it.
+void MakeLibraryStub(VMScriptFunction *func);
+
+// [rc4l] The library functions the last load made stubs, by qualified name.
+const TArray<FString> &LibraryStubs();
+
 // [rc4l] Whether a function is a stub, and if so its kind.
 bool IsStub(const VMFunction *func, WarnKind *kind = nullptr);
 
@@ -35,7 +43,7 @@ void NoteStubCall(const VMFunction *callee, FCompileContext &ctx, const FScriptP
 // [rc4l] Marks a native class FUA lacks, which the library declares as a script class the engine never creates.
 void MarkStandIn(PContainerType *type);
 
-// [rc4l] Whether a native type is one FUA lacks: a class marked so, or a native struct FUA exports no field of.
+// [rc4l] Whether a type is one FUA lacks: a class marked so, or a struct FUA exports no field of.
 bool IsStandIn(PContainerType *type);
 
 // [rc4l] Gives a native global FUA does not export storage of its own, placed once every type's size is known.
@@ -46,6 +54,13 @@ void PlaceShadowGlobals();
 
 // [rc4l] Marks a field the engine ignores, a stand-in type's or a global with storage of its own, by its owner (null for a global).
 void MarkShadowField(PField *field, PContainerType *owner);
+
+// [rc4l] Marks an engine class's field FUA does not export yet, which code may not use.
+void MarkMissingField(PField *field, PContainerType *owner);
+
+// [rc4l] Whether a field is one FUA does not export yet, and its owner-qualified name.
+bool IsMissingField(const PField *field);
+FString MissingFieldName(const PField *field);
 
 // [rc4l] Records a load warning when a mod's code reads or writes a field the engine ignores.
 void NoteShadowAccess(const PField *field, FCompileContext &ctx, const FScriptPosition &where);

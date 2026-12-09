@@ -1870,6 +1870,9 @@ add_executable( zdoom WIN32
 	${ZSCRIPT_MATH_SOURCES}
 	features/zscript/engine/services.cpp
 	features/zscript/engine/library.cpp
+	features/zscript/engine/actors.cpp
+	features/zscript/engine/actornatives.cpp
+	features/zscript/engine/saves.cpp
 	zzautozend.cpp
 )
 

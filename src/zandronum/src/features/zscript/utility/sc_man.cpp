@@ -1248,6 +1248,7 @@ int FScriptPosition::ErrorCounter;
 int FScriptPosition::WarnCounter;
 int FScriptPosition::Developer;
 bool FScriptPosition::StrictErrors;	// makes all OPTERROR messages real errors.
+bool FScriptPosition::Quiet;
 bool FScriptPosition::errorout;		// call I_Error instead of printing the error itself.
 
 
@@ -1343,6 +1344,7 @@ void FScriptPosition::Message (int severity, const char *message, ...) const
 			FileName.GetChars(), ScriptLine, composed.GetChars());
 		return;
 	}
+	if (Quiet) return;
 	Printf (level, "%sScript %s, \"%s\" line %d:\n%s%s\n",
 		color, type, FileName.GetChars(), ScriptLine, color, composed.GetChars());
 }

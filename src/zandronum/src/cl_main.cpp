@@ -191,6 +191,7 @@
 #include "features/decorate-uzdoom/mugshot.h"   // [Doruk-Aksoy] the mugshot state a server sends
 #include "features/acs-player-fields/playerfields.h"   // [Doruk-Aksoy] a pawn field a server sends
 #include "computation/psprite_overlay_compute.h"   // [Doruk-Aksoy] whose state line an overlay command takes
+#include "features/zscript/interface/overrides.h"	// [rc4l] a script class's overrides of the engine virtuals
 
 // [rc4l] fov-interp: the player's chosen FOV, restored on respawn.
 EXTERN_CVAR (Float, fov)
@@ -3240,7 +3241,7 @@ AActor *CLIENT_SpawnThing( const PClass *pType, fixed_t X, fixed_t Y, fixed_t Z,
 		// BeginPlay from being called on pActor, so we have to do this manually.
 		// [EP] Don't forget to drop the DROPPED flag if it wasn't present. See the comment in AActor::LevelSpawned for the reason.
 		if ( levelThing ) {
-			pActor->BeginPlay ();
+			zs::CallBeginPlay(pActor);
 			zx::cells::Refresh (pActor);	// [Doruk-Aksoy] features/blockmap-filter: BeginPlay may resize what it linked
 			if (!(pActor->GetDefault()->flags & MF_DROPPED))
 			{
@@ -6375,8 +6376,8 @@ static void client_EnterThingFrame( AActor *pActor, FState *state, bool bCallSta
 	// spawn state function before jumping to the new state.
 	if ( (pActor->ObjectFlags & OF_JustSpawned) && pActor->state && pActor->state->GetNoDelay() )
 	{
-		pActor->PostBeginPlay();
-		pActor->Tick();
+		zs::CallPostBeginPlay(pActor);
+		zs::CallTick(pActor);
 	}
 
 	pActor->SetState( state, ( bCallStateFunction == false ));

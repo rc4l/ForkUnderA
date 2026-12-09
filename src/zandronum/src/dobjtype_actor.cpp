@@ -36,6 +36,7 @@
 #include "actor.h"
 #include "info.h"
 #include "m_alloc.h"
+#include "features/zscript/computation/classremoval_compute.h"
 
 // [rc4l] StaticFreeData's actor part: the rare-field block its defaults own, its states and its actor info.
 static void FreeActorData (PClass *type)
@@ -118,6 +119,21 @@ static void ResizeActorDefaults (PClass *type, unsigned int size)
 		((AActor *)type->Defaults)->ReclaimExt ();
 }
 
+// [rc4l] StaticRemoveSince's actor part: classes that stay forget replacements by those it removes, as a script class of a mod left out may already have replaced one.
+static void ForgetRemovedReplacements (unsigned int mark)
+{
+	for (unsigned int i = 0; i < mark && i < PClass::m_Types.Size(); ++i)
+	{
+		FActorInfo *info = PClass::m_Types[i]->ActorInfo;
+		if (info == NULL)
+			continue;
+		if (info->Replacement != NULL && !zs::ComputeSurvivesRemoval (info->Replacement->Class->ClassIndex, mark))
+			info->Replacement = NULL;
+		if (info->Replacee != NULL && !zs::ComputeSurvivesRemoval (info->Replacee->Class->ClassIndex, mark))
+			info->Replacee = NULL;
+	}
+}
+
 // [rc4l] Fills in the hooks before any class registers, as this file is part of every engine build.
 static struct FActorHooksInstaller
 {
@@ -126,6 +142,7 @@ static struct FActorHooksInstaller
 		PClass::ActorHooks.FreeData = FreeActorData;
 		PClass::ActorHooks.Derived = DeriveActorClass;
 		PClass::ActorHooks.Resize = ResizeActorDefaults;
+		PClass::ActorHooks.RemovingSince = ForgetRemovedReplacements;
 	}
 } ActorHooksInstaller;
 

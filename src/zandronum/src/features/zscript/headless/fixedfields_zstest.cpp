@@ -26,6 +26,14 @@ namespace
 		fixed_t list[4];
 		angle_t turns[3];
 		angle_t pitch;
+		fixed_t x, y, z;
+		fixed_t scaleX, scaleY;
+	};
+
+	// [rc4l] Two fixed_t fields, which a Vector3 is too long for.
+	struct FBadVectorProbe
+	{
+		fixed_t x, y;
 	};
 
 	// [rc4l] A field the script declares as an int though the engine keeps it in fixed point.
@@ -47,6 +55,9 @@ namespace zs
 	DEFINE_FIELD_FIXED(FFixedProbe, list, list)
 	DEFINE_FIELD_BAM(FFixedProbe, turns, turns)
 	DEFINE_FIELD_BAM(FFixedProbe, pitch, pitch)
+	DEFINE_FIELD_FIXED_VECTOR(FFixedProbe, x, z, vec)
+	DEFINE_FIELD_FIXED_VECTOR(FFixedProbe, scaleX, scaleY, scale)
+	DEFINE_FIELD_FIXED_VECTOR(FBadVectorProbe, x, y, badvec)
 	DEFINE_GLOBAL_NAMED(fixedProbePointer, probeFields)
 	DEFINE_FIELD_FIXED(FBadProbe, pos, pos)
 }
@@ -62,6 +73,8 @@ namespace
 		"	native double list[4];\n"
 		"	native double turns[3];\n"
 		"	native double pitch;\n"
+		"	native Vector3 vec;\n"
+		"	native Vector2 scale;\n"
 		"}\n"
 		"struct _ native\n"
 		"{\n"
@@ -93,6 +106,16 @@ namespace
 		"		double b = probeFields.angle;\n"
 		"		Console.Printf(\"local %.2f %.1f\", a, b);\n"
 		"	}\n"
+		"	static void Vectors()\n"
+		"	{\n"
+		"		Vector3 v = probeFields.vec;\n"
+		"		Console.Printf(\"vec %.2f %.2f %.2f xy %.2f %.2f z %.2f scale %.2f %.2f\", v.x, v.y, v.z, probeFields.vec.xy.x, probeFields.vec.xy.y, probeFields.vec.z, probeFields.scale.x, probeFields.scale.y);\n"
+		"		probeFields.vec = (1.5, -2, 0.25);\n"
+		"		probeFields.vec += (1, 1, 1);\n"
+		"		probeFields.vec.z = 7;\n"
+		"		probeFields.scale = probeFields.vec.xy * 2;\n"
+		"		Console.Printf(\"length %.3f\", probeFields.scale.Length());\n"
+		"	}\n"
 		"}\n";
 
 	// [rc4l] Declares the probe in the library and compiles the script that reads and writes it, once per process.
@@ -108,6 +131,18 @@ namespace
 		}
 		if (started == 1) return ::testing::AssertionSuccess();
 		return ::testing::AssertionFailure() << output;
+	}
+}
+
+namespace
+{
+	// [rc4l] The instructions a compiled script function holds.
+	std::set<int> OpsOf(const char *cls, const char *func)
+	{
+		std::set<int> found;
+		auto fn = static_cast<zs::VMScriptFunction *>(PClass::FindFunction(FName(cls), FName(func)));
+		for (int i = 0; fn != nullptr && i < fn->CodeSize; i++) found.insert(fn->Code[i].op);
+		return found;
 	}
 }
 
@@ -146,6 +181,37 @@ TEST(FixedFields, WrittenDoublesRoundAndWrap)
 	EXPECT_EQ(fixedProbeInstance.turns[2], 0xAAAAAAABu);
 }
 
+TEST(FixedFields, VectorsOfFixedReadAndWriteAsVectors)
+{
+	ASSERT_TRUE(StartProbe());
+	fixedProbeInstance.x = fixed_t::FromRaw(65536);
+	fixedProbeInstance.y = fixed_t::FromRaw(-32768);
+	fixedProbeInstance.z = fixed_t::FromRaw(16384);
+	fixedProbeInstance.scaleX = fixed_t::FromRaw(98304);
+	fixedProbeInstance.scaleY = fixed_t::FromRaw(131072);
+	ASSERT_TRUE(zs_harness::CallStatic("FixedFieldsTest", "Vectors"));
+	EXPECT_EQ(zs_headless::TakeOutput(), "vec 1.00 -0.50 0.25 xy 1.00 -0.50 z 0.25 scale 1.50 2.00\nlength 5.385\n");
+	EXPECT_EQ(fixedProbeInstance.x.Raw(), 2 * 65536 + 32768);
+	EXPECT_EQ(fixedProbeInstance.y.Raw(), -65536);
+	EXPECT_EQ(fixedProbeInstance.z.Raw(), 7 * 65536);
+	EXPECT_EQ(fixedProbeInstance.scaleX.Raw(), 5 * 65536);
+	EXPECT_EQ(fixedProbeInstance.scaleY.Raw(), -2 * 65536);
+	// [rc4l] The VM has no fixed vector opcode, so each component is one converting instruction.
+	const std::set<int> ops = OpsOf("FixedFieldsTest", "Vectors");
+	EXPECT_EQ(ops.count(zs::OP_LFX), 1u);
+	EXPECT_EQ(ops.count(zs::OP_SFX), 1u);
+	for (int op : { zs::OP_LV2, zs::OP_LV3, zs::OP_SV2, zs::OP_SV3, zs::OP_LDP, zs::OP_SDP }) EXPECT_EQ(ops.count(op), 0u) << op;
+}
+
+TEST(FixedFields, AVectorOverFieldsOfTheWrongSpanIsAnError)
+{
+	ASSERT_TRUE(zs_harness::Start());
+	zs_headless::TakeOutput();
+	EXPECT_GT(zs_harness::CompileInLibrary({ { "badvec.zs", "version \"4.15.1\"\nstruct BadVectorProbe native { native Vector3 badvec; }\n" } }, { "badvec.zs" }), 0);
+	const std::string out = zs_headless::TakeOutput();
+	EXPECT_NE(out.find("mismatching sizes"), std::string::npos) << out;
+}
+
 TEST(FixedFields, AFixedFieldDeclaredAsIntIsAnError)
 {
 	ASSERT_TRUE(zs_harness::Start());
@@ -170,18 +236,6 @@ TEST(FixedFields, ConvertedTypesKeepTheirValuesThroughTheTypeInterface)
 	EXPECT_EQ(zs::TypeBAM->GetValueFloat(&bam), 180.0);
 	EXPECT_STREQ(zs::TypeFixed->DescriptiveName(), "Fixed");
 	EXPECT_STREQ(zs::TypeBAM->DescriptiveName(), "BAM");
-}
-
-namespace
-{
-	// [rc4l] The instructions a compiled script function holds.
-	std::set<int> OpsOf(const char *cls, const char *func)
-	{
-		std::set<int> found;
-		auto fn = static_cast<zs::VMScriptFunction *>(PClass::FindFunction(FName(cls), FName(func)));
-		for (int i = 0; fn != nullptr && i < fn->CodeSize; i++) found.insert(fn->Code[i].op);
-		return found;
-	}
 }
 
 TEST(FixedFields, EachAccessIsOneConvertingInstruction)

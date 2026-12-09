@@ -77,6 +77,7 @@
 #include "a_keys.h"
 #include "p_conversation.h"
 #include "thingdef/thingdef.h"
+#include "features/zscript/interface/overrides.h"	// [rc4l] a script class's overrides of the engine virtuals
 #include "g_game.h"
 #include "teaminfo.h"
 #include "r_data/r_translate.h"
@@ -5758,7 +5759,7 @@ AActor *AActor::StaticSpawn (const PClass *type, fixed_t ix, fixed_t iy, fixed_t
 	zx::actormaterials::InitActor (actor);
 	if (!SpawningMapThing)
 	{
-		actor->BeginPlay ();
+		zs::CallBeginPlay(actor);
 		zx::cells::Refresh (actor);	// [Doruk-Aksoy] features/blockmap-filter: BeginPlay may resize what it linked
 		if (actor->ObjectFlags & OF_EuthanizeMe)
 		{
@@ -7186,7 +7187,7 @@ AActor *P_SpawnMapThing (FMapThing *mthing, int position)
 	if (mthing->fillcolor)
 		mobj->SetExt(&ZxActorExt::fillcolor, mthing->fillcolor);
 
-	mobj->BeginPlay ();
+	zs::CallBeginPlay(mobj);
 	zx::cells::Refresh (mobj);	// [Doruk-Aksoy] features/blockmap-filter: BeginPlay may resize what it linked
 	if (!(mobj->ObjectFlags & OF_EuthanizeMe))
 	{

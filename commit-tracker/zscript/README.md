@@ -103,6 +103,10 @@ otherwise; `registry --apply` gives those rows the code's status.
   where FUA's C++ binds it, else a stub, cosmetic in ui scope or by rule.
 - It is bound where the headless test binary's export tables hold it, or where a file of FUA's C++ that binds script
   defines it: a file of `features/zscript`, or one that includes `features/zscript/vm/vm.h`.
+- A native field of an engine class the headless binary stands in for, such as `Actor`, is `bound` where FUA's C++
+  exports it.
+- An actor flag or property FUA's DECORATE has (its `fua` hint is `flag` or `prop`) is `bound`, since a script class's
+  defaults and `b` fields reach it through DECORATE's own tables.
 - A script function of FUA's library whose hash is UZDoom's is `script`.
 - A function or field the code decides nothing about can be `pending`, `refused` or `lacking`, never `bound`,
   `script` or a stub.

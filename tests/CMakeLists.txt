@@ -376,6 +376,7 @@ if(ZSCRIPT_TEST_SOURCES AND NOT CMAKE_CROSSCOMPILING)
     "${ENGINE_SRC}/features/zscript/computation/symboldump_compute.cpp"
     "${ENGINE_SRC}/features/zscript/computation/nativestatus_compute.cpp"
     "${ENGINE_SRC}/features/zscript/computation/loadreport_compute.cpp"
+    "${ENGINE_SRC}/features/zscript/computation/shadowstorage_compute.cpp"
     "${ENGINE_SRC}/memarena.cpp"
     "${ENGINE_SRC}/features/dtoa-lock/dtoalock.cpp"
     "${ENGINE_SRC}/m_random.cpp" "${ENGINE_SRC}/sfmt/SFMT.cpp" "${ENGINE_SRC}/../zlib/crc32.c"
@@ -387,12 +388,14 @@ if(ZSCRIPT_TEST_SOURCES AND NOT CMAKE_CROSSCOMPILING)
     "${ZSCRIPT_GEN_DIR}" "${ENGINE_SRC}/math" "${ENGINE_SRC}/../zlib")
   target_link_libraries(zandrox_tests_zscript PRIVATE GTest::gtest_main gdtoa)
   # [rc4l] Where the harness reads FUA's script library and the trial mods.
-  target_compile_definitions(zandrox_tests_zscript PRIVATE ZS_LIBRARY_DIR="${ENGINE_SRC}/../wadsrc/static" ZS_TRIALS_DIR="${ENGINE_SRC}/features/zscript/trials" ZS_BENCH_DIR="${ENGINE_SRC}/features/zscript/bench")
+  target_compile_definitions(zandrox_tests_zscript PRIVATE ZS_LIBRARY_DIR="${ENGINE_SRC}/../wadsrc/static" ZS_ENGINE_DIR="${ENGINE_SRC}" ZS_TRIALS_DIR="${ENGINE_SRC}/features/zscript/trials" ZS_BENCH_DIR="${ENGINE_SRC}/features/zscript/bench")
   if(MSVC)
     target_compile_options(zandrox_tests_zscript PRIVATE /W3 /wd4996 /bigobj)
     target_compile_definitions(zandrox_tests_zscript PRIVATE _USE_MATH_DEFINES _CRT_SECURE_NO_WARNINGS)
   else()
     target_compile_options(zandrox_tests_zscript PRIVATE -Wall -Wno-deprecated-declarations)
+    # [rc4l] The engine's math code spells MSVC's __forceinline, which the engine's own build defines away on other compilers.
+    target_compile_definitions(zandrox_tests_zscript PRIVATE __forceinline=inline)
     if(NOT WIN32)
       target_compile_definitions(zandrox_tests_zscript PRIVATE strnicmp=strncasecmp stricmp=strcasecmp)
     endif()

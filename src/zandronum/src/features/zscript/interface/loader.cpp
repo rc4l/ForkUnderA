@@ -10,9 +10,11 @@
 #include "features/zscript/compat/filesystem.h"
 #include "features/zscript/core/types.h"
 #include "features/zscript/frontend/zcc_parser.h"
-#include "features/zscript/frontend/zcc_compile.h"
+#include "features/zscript/frontend/zcc_compile_doom.h"
+#include "features/zscript/backend/codegen_doom.h"
 #include "features/zscript/backend/vmbuilder.h"
 #include "features/zscript/interface/loadreport.h"
+#include "features/zscript/interface/overrides.h"
 #include "features/zscript/interface/standins.h"
 
 namespace zs {
@@ -23,6 +25,8 @@ void ClearImports();
 namespace {
 
 bool Loaded = false;
+// [rc4l] False between a load that leaves its functions for later and BuildLoadedScripts.
+bool Built = true;
 
 // [rc4l] Compiles one root, a parse that throws counting as one error at least.
 int CompileRoot(int lump)
@@ -47,6 +51,7 @@ void FreeScriptData()
 	PClass::bVMOperational = false;
 	for (auto cls : PClass::m_Types) cls->DestroyScriptValues();
 	ClearStandIns();
+	ClearScriptOverrides();
 	for (auto cls : PClass::m_Types) cls->ForgetScriptData();
 	VMFunction::DeleteAll();
 	ClearImports();
@@ -61,6 +66,8 @@ void InitScriptSystem()
 {
 	Namespaces.GlobalNamespace = Namespaces.NewNamespace(0);
 	PType::StaticInit();
+	SetDoomCompileEnvironment();
+	StateLabels.Clear();
 	InitImports();
 	FScriptPosition::ResetErrorCounter();
 }
@@ -73,7 +80,7 @@ int CompileScriptLump(int lump)
 	ZCCParseState state;
 	auto newns = ParseOneScript(lump, state);
 	PSymbolTable symtable;
-	ZCCCompiler cc(state, nullptr, symtable, newns, lump, state.ParseVersion);
+	ZCCDoomCompiler cc(state, nullptr, symtable, newns, lump, state.ParseVersion);
 	cc.Compile();
 
 	if (FScriptPosition::ErrorCounter > 0)
@@ -104,7 +111,15 @@ void DiscardScriptFunctions()
 	FunctionBuildList.Discard();
 }
 
-bool LoadScripts()
+// [rc4l] What a load does once its functions are built.
+static void FinishLoad()
+{
+	Loaded = true;
+	FindScriptOverrides();
+	PrintLoadSummaries();
+}
+
+bool LoadScripts(bool build)
 {
 	const LumpSource *source = GetLumpSource();
 	const std::vector<int> roots = source != nullptr ? source->ScriptRoots() : std::vector<int>();
@@ -131,7 +146,7 @@ bool LoadScripts()
 			if (errors > 0) break;
 		}
 		if (!haveLibrary) libraryErrors++;
-		if (libraryErrors == 0 && failed < 0) libraryErrors = BuildScriptFunctions(true);
+		if (libraryErrors == 0 && failed < 0 && build) libraryErrors = BuildScriptFunctions(true);
 		if (libraryErrors == 0 && failed < 0) break;
 
 		FreeScriptData();
@@ -144,16 +159,26 @@ bool LoadScripts()
 		Printf(TEXTCOLOR_ORANGE "zscript: %s did not compile, so FUA leaves it out.\n", fileSystem.GetFileFullPath(failed).c_str());
 		skipped.push_back(failed);
 	}
-	Loaded = true;
-	PrintLoadSummaries();
+	Built = build;
+	if (build) FinishLoad();
 	return true;
+}
+
+// [rc4l] Bodies that fail become stubs, so building cannot fail the load.
+void BuildLoadedScripts()
+{
+	if (Built) return;
+	Built = true;
+	BuildScriptFunctions(true);
+	FinishLoad();
 }
 
 void UnloadScripts()
 {
-	if (!Loaded) return;
+	if (!Loaded && Built) return;
 	FreeScriptData();
 	Loaded = false;
+	Built = true;
 }
 
 bool ScriptsLoaded()

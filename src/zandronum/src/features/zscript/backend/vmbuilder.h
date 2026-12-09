@@ -117,6 +117,8 @@ public:
 	size_t Emit(int opcode, int opa, VM_SHALF opbc);
 	size_t Emit(int opcode, int opabc);
 	size_t EmitLoadInt(int regnum, int value);
+	// [rc4l] Writes a fixed_t vector access as one converting instruction per component.
+	size_t EmitFixedVector(int opcode, int opa, int opb, int opc);
 	size_t EmitRetInt(int retnum, bool final, int value);
 
 	void Backpatch(size_t addr, size_t target);

@@ -2,6 +2,6 @@
   "what": "a script actor's overrides, Super calls, fields of each kind and state function run as on UZDoom, a DECORATE actor inherits from it, and a save and load return the same state",
   "checks": ["postbeginplay", "defaults", "decorate_child", "string_name", "array_map", "virtual", "damage", "tick_override", "state_function", "angle", "pos", "actor_ref"],
   "summon": "TrialActorRunner",
-  "settleTics": 90,
+  "settleTics": 160,
   "saveload": { "saveAfterTics": 20 }
 }

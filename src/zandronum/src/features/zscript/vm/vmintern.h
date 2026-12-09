@@ -95,6 +95,15 @@ enum
 NUM_OPS
 };
 
+// [rc4l] An instruction's opcode is a byte, so past 256 entries later opcodes wrap into earlier ones.
+static_assert(NUM_OPS <= 256, "VM opcodes no longer fit in a byte");
+
+// [rc4l] Builder-only opcodes for engine fixed_t vectors, written as one LFX or SFX per component; only fields have them, so no register forms.
+enum
+{
+	OP_LXV2 = NUM_OPS, OP_LXV3, OP_SXV2, OP_SXV3, NUM_BUILDER_OPS
+};
+
 // Flags for A field of CMPS
 enum
 {

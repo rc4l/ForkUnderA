@@ -44,6 +44,7 @@
 #include "a_sharedglobal.h"
 #include "dsectoreffect.h"
 #include "farchive.h"
+#include "features/zscript/engine/saves.h"
 
 CCMD (dumpactors)
 {
@@ -409,4 +410,6 @@ void DObject::SerializeUserVars(FArchive &arc)
 			arc << varname;
 		}
 	}
+	// [rc4l] features/zscript: a script class's fields follow its user variables.
+	zs::ArchiveScriptFields(this, arc);
 }

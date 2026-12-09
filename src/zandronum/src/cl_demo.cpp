@@ -81,6 +81,7 @@
 #include "features/fov-interp/fovcvar.h"
 #include "features/command-safety/computation/commandsafety_compute.h" // [rc4l] ComputeOwnExtension
 #include "computation/demobytes_compute.h"	// [rc4l] ComputeDemoBytes
+#include "features/zscript/interface/overrides.h"	// [rc4l] a script class's overrides of the engine virtuals
 
 // [rc4l] fov-interp: the player's chosen FOV, restored on respawn.
 EXTERN_CVAR (Float, fov)
@@ -1004,7 +1005,7 @@ void CLIENTDEMO_FreeSpectatorPlayerThink( bool bTickBody )
 {
 	P_PlayerThink ( &g_demoCameraPlayer );
 	if ( bTickBody )
-		g_demoCameraPlayer.mo->Tick();
+		zs::CallTick(g_demoCameraPlayer.mo);
 }
 
 //*****************************************************************************

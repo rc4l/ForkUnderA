@@ -29,6 +29,7 @@
 #include "features/zscript/compat/jit.h"
 #include "features/zscript/compat/filesystem.h"
 #include "features/zscript/interface/standins.h"
+#include "features/zscript/computation/fixedfield_compute.h"
 
 namespace zs {
 
@@ -585,6 +586,26 @@ size_t VMFunctionBuilder::GetAddress()
 
 //==========================================================================
 //
+// [rc4l] VMFunctionBuilder :: EmitFixedVector
+//
+//==========================================================================
+
+size_t VMFunctionBuilder::EmitFixedVector(int opcode, int opa, int opb, int opc)
+{
+	const FixedVectorAccess access = ComputeFixedVectorAccess(opcode - OP_LXV2);
+	const size_t first = GetAddress();
+	const int base = IntConstantList[opc];
+	for (int i = 0; i < access.Count; i++)
+	{
+		const int offset = GetConstantInt(base + i * int(sizeof(int64_t)));
+		if (access.Store) Emit(OP_SFX, opa, opb + i, offset);
+		else Emit(OP_LFX, opa + i, opb, offset);
+	}
+	return first;
+}
+
+//==========================================================================
+//
 // VMFunctionBuilder :: Emit
 //
 // Just dumbly output an instruction. Returns instruction position, not
@@ -596,6 +617,7 @@ size_t VMFunctionBuilder::Emit(int opcode, int opa, int opb, int opc)
 {
 	static uint8_t opcodes[] = { OP_LK, OP_LKF, OP_LKS, OP_LKP };
 
+	if (opcode >= OP_LXV2 && opcode < NUM_BUILDER_OPS) return EmitFixedVector(opcode, opa, opb, opc);
 	assert(opcode >= 0 && opcode < NUM_OPS);
 	assert(opa >= 0);
 	assert(opb >= 0);
@@ -860,11 +882,15 @@ void FFunctionBuildList::Build(bool stubModBodies)
 
 		const int errors = FScriptPosition::ErrorCounter;
 		const FScriptPosition where = item.Code->ScriptPosition;
-		BuildItem(item, disasmdump);
 		const int container = item.Lump >= 0 ? fileSystem.GetFileContainer(item.Lump) : 0;
-		if (stubModBodies && container > 0 && FScriptPosition::ErrorCounter > errors)
+		// [rc4l] A library body that uses what FUA lacks becomes a stub a mod's call warns of, without printing its errors at every load.
+		FScriptPosition::Quiet = stubModBodies && container == 0;
+		BuildItem(item, disasmdump);
+		FScriptPosition::Quiet = false;
+		if (stubModBodies && FScriptPosition::ErrorCounter > errors)
 		{
-			MakeBodyStub(item.Function, container, where);
+			if (container > 0) MakeBodyStub(item.Function, container, where);
+			else MakeLibraryStub(item.Function);
 			FScriptPosition::ErrorCounter = errors;
 		}
 	}

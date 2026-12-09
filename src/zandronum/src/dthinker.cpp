@@ -55,6 +55,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include "features/zscript/interface/overrides.h"	// [rc4l] a script class's overrides of the engine virtuals
 
 
 static cycle_t ThinkCycles;
@@ -493,7 +494,7 @@ int DThinker::TickThinkers (FThinkerList *list, FThinkerList *dest)
 				node->Remove();
 				dest->AddTail(node);
 			}
-			node->PostBeginPlay();
+			zs::CallPostBeginPlay(node);
 			// [Kaori-Chani] features/net-snapshot: before its first Tick, its spawner having
 			// finished with it.
 			zx::netsnapshot::NoteFirstTick( node );
@@ -516,12 +517,12 @@ int DThinker::TickThinkers (FThinkerList *list, FThinkerList *dest)
 				{
 					const PClass *cls = node->GetClass();
 					const int64_t start = zx::telemetry::NowNs();
-					node->Tick();
+					zs::CallTick(node);
 					s_thinkerTimes.Add (cls, cls->TypeName.GetChars(), zx::telemetry::NowNs() - start);
 				}
-				else node->Tick();
+				else zs::CallTick(node);
 #else
-				node->Tick();
+				zs::CallTick(node);
 #endif
 			}
 			// [Kaori-Chani] features/net-snapshot: after its first Tick, a cosmetic copy held

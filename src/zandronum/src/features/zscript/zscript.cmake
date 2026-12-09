@@ -16,8 +16,10 @@ set(ZSCRIPT_SOURCES
 	"${ZSCRIPT_DIR}/core/vmdisasm.cpp"
 	"${ZSCRIPT_DIR}/frontend/ast.cpp"
 	"${ZSCRIPT_DIR}/frontend/zcc_compile.cpp"
+	"${ZSCRIPT_DIR}/frontend/zcc_compile_doom.cpp"
 	"${ZSCRIPT_DIR}/frontend/zcc_parser.cpp"
 	"${ZSCRIPT_DIR}/backend/codegen.cpp"
+	"${ZSCRIPT_DIR}/backend/codegen_doom.cpp"
 	"${ZSCRIPT_DIR}/backend/gamecodegen.cpp"
 	"${ZSCRIPT_DIR}/backend/vmbuilder.cpp"
 	"${ZSCRIPT_DIR}/vm/vmexec.cpp"
@@ -28,6 +30,8 @@ set(ZSCRIPT_SOURCES
 	"${ZSCRIPT_DIR}/interface/eval.cpp"
 	"${ZSCRIPT_DIR}/interface/loadreport.cpp"
 	"${ZSCRIPT_DIR}/interface/standins.cpp"
+	"${ZSCRIPT_DIR}/interface/overrides.cpp"
+	"${ZSCRIPT_DIR}/interface/savefields.cpp"
 	"${ZSCRIPT_GEN_DIR}/zs_sc_man_scanner.h"
 	"${ZSCRIPT_GEN_DIR}/zcc-parse.h")
 

@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 rc4l
+//
+// [rc4l] Which engine virtuals a script class overrides, read from its virtual table.
+#pragma once
+
+#include <cstdint>
+
+namespace zs {
+
+// [rc4l] One engine virtual: its slot in a virtual table, the function the engine's class has there, and its bit.
+struct OverrideSlot
+{
+	unsigned Index;
+	const void *Base;
+	uint8_t Bit;
+};
+
+// [rc4l] The bits of the slots whose function in the table is not the base's; a slot never found or past the table is no override.
+inline uint8_t ComputeOverrideMask(const void *const *table, unsigned size, const OverrideSlot *slots, int count)
+{
+	uint8_t mask = 0;
+	for (int i = 0; i < count; i++)
+	{
+		const OverrideSlot &slot = slots[i];
+		if (slot.Base != nullptr && slot.Index < size && table[slot.Index] != slot.Base) mask |= slot.Bit;
+	}
+	return mask;
+}
+
+// [rc4l] The place of a single bit among the slots, counted from the lowest.
+inline int ComputeOverrideSlot(uint8_t bit)
+{
+	int index = 0;
+	while (bit > 1)
+	{
+		bit >>= 1;
+		index++;
+	}
+	return index;
+}
+
+} // namespace zs
