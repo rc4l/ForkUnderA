@@ -91,3 +91,20 @@ TEST(ThreadedTic, AHeldGameRunsNoTicButAStepAskedFor)
 	EXPECT_EQ(1, zx::gameloop::ComputeHeldTics(true, true, 3));
 	EXPECT_EQ(0, zx::gameloop::ComputeHeldTics(true, true, 0));
 }
+
+// [Doruk-Aksoy] A client ran every tic inline on the main thread, so each frame carrying one missed a 144 Hz refresh.
+TEST(ThreadedTic, AClientFrameTakesTheGameThreadWhenSwitchedOnInGameOrATicIsInFlight)
+{
+	EXPECT_TRUE(zx::gameloop::ComputeClientThreadedFrame(true, true, false));
+	EXPECT_FALSE(zx::gameloop::ComputeClientThreadedFrame(true, false, false));
+	EXPECT_FALSE(zx::gameloop::ComputeClientThreadedFrame(false, true, false));
+	EXPECT_TRUE(zx::gameloop::ComputeClientThreadedFrame(false, false, true));
+}
+
+// [Doruk-Aksoy] A packet applied at a frame's top while a tic ran on the game thread would change the world under it.
+TEST(ThreadedTic, AClientReadsPacketsAtAFrameTopOnlyInGameWithNoTicInFlight)
+{
+	EXPECT_TRUE(zx::gameloop::ComputeClientReadsPacketsNow(true, false));
+	EXPECT_FALSE(zx::gameloop::ComputeClientReadsPacketsNow(true, true));
+	EXPECT_FALSE(zx::gameloop::ComputeClientReadsPacketsNow(false, false));
+}

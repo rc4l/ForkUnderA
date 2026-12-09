@@ -13,6 +13,10 @@ void RunTic(bool drawn);
 
 // [rc4l] fua_gamethread's single-player frame: a tic's playsim started on the game thread, a frame drawn beside one in flight, or the one in flight taken back on its boundary; false when this frame runs inline instead.
 bool GameThreadFrame();
+// [Doruk-Aksoy] Whether a client's frame takes GameThreadFrame (fua_client_gamethread), given it is in the game.
+bool ClientThreadedFrame(bool inGame);
+// [Doruk-Aksoy] Whether a client in the game reads the server's packets at this frame's top, which a tic in flight leaves to the next tic's start.
+bool ClientReadsPacketsNow(bool inGame);
 // [Doruk-Aksoy] The tics of `due` a frame runs under fua_debug_holdtics, in either loop, a step asked for used up by the one it lets through.
 int HoldTics(int due);
 // [Doruk-Aksoy] Whether fua_debug_holdtics holds the game, so the inline loop runs no tic it would have waited for.

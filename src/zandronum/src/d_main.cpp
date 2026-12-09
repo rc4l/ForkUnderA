@@ -1624,11 +1624,19 @@ void D_RunFrame ()
 				// for an accurate ping measurement.
 				// [BB] Possibly it's bad when we parse packets before we spawned in the map
 				// or the first tic was completed, so wait until then.
-				if ( ( CLIENT_GetConnectionState( ) == CTS_ACTIVE ) && level.maptime != 0 )
-					CLIENT_GetPackets( );
+				{
+					const bool inGame = ( CLIENT_GetConnectionState( ) == CTS_ACTIVE ) && level.maptime != 0;
+					// [Doruk-Aksoy] Not beside a tic in flight on the game thread, whose next start reads them.
+					if ( zx::gameloop::ClientReadsPacketsNow( inGame ))
+						CLIENT_GetPackets( );
 
-				// frame syncronous IO operations
-				D_StartFrameIO ();
+					// frame syncronous IO operations
+					D_StartFrameIO ();
+
+					// [Doruk-Aksoy] fua_client_gamethread: the tics on the game thread and this frame drawn beside them, as single player's.
+					if ( zx::gameloop::ClientThreadedFrame( inGame ) && zx::gameloop::GameThreadFrame( ))
+						break;
+				}
 
 				// Run at least 1 tick.
 				{

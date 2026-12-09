@@ -38,6 +38,8 @@
 
 // [rc4l] Runs each tic's playsim on the game thread while the main thread draws, wherever ComputeThreadedTic allows.
 CVAR(Bool, fua_gamethread, true, CVAR_ARCHIVE)
+// [Doruk-Aksoy] Experiment: a client's tics on the game thread too, as fua_gamethread runs single player's.
+CVAR(Bool, fua_client_gamethread, false, CVAR_FUA_DEV_MODE)
 
 extern bool singletics;
 extern bool advancedemo;
@@ -265,6 +267,16 @@ bool GameThreadFrame()
 	D_PrepareDisplay (false);
 	D_DisplayBesideTic ();
 	return true;
+}
+
+bool ClientThreadedFrame(bool inGame)
+{
+	return ComputeClientThreadedFrame (fua_client_gamethread, inGame, TicInFlight ());
+}
+
+bool ClientReadsPacketsNow(bool inGame)
+{
+	return ComputeClientReadsPacketsNow (inGame, TicInFlight ());
 }
 
 bool TicsRunThreaded()
