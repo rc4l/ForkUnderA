@@ -1183,6 +1183,7 @@ add_executable( zdoom WIN32
 	c_consolebuffer.cpp
 	c_cvars.cpp
 	c_dispatch.cpp
+	superfasthash.cpp
 	c_expr.cpp
 	chat.cpp #ST
 	cl_commands.cpp #ST
@@ -1205,8 +1206,11 @@ add_executable( zdoom WIN32
 	deathmatch.cpp #ST
 	decallib.cpp
 	dobject.cpp
+	dobject_engine.cpp
 	dobjgc.cpp
+	dobjgc_engine.cpp
 	dobjtype.cpp
+	dobjtype_actor.cpp
 	domination.cpp #ST
 	doomdef.cpp
 	doomstat.cpp

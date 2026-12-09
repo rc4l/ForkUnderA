@@ -118,10 +118,20 @@ private:
 	friend class DObject;
 };
 
+// [rc4l] The engine's part of a class's life when the class is an actor's, set by dobjtype_actor.cpp so the object core links without the engine.
+struct FClassActorHooks
+{
+	void (*FreeData) (PClass *type);
+	void (*Derived) (const PClass *parent, PClass *type);
+	void (*Resize) (PClass *type, unsigned int size);
+};
+
 // Meta-info for every class derived from DObject ---------------------------
 
 struct PClass
 {
+	static FClassActorHooks ActorHooks;
+
 	static void StaticInit ();
 	static void StaticShutdown ();
 	static void StaticFreeData (PClass *type);

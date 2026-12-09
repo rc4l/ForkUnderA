@@ -34,7 +34,6 @@
 
 #include "dobject.h"
 #include "i_system.h"
-#include "actor.h"
 #include "templates.h"
 #include "autosegs.h"
 #include "v_text.h"
@@ -46,6 +45,7 @@
 TArray<PClass *> PClass::m_RuntimeActors;
 TArray<PClass *> PClass::m_Types;
 PClass *PClass::TypeHash[PClass::HASH_SIZE];
+FClassActorHooks PClass::ActorHooks;
 bool PClass::bShutdown;
 
 // [Doruk-Aksoy] features/name-memo: each thread's class lookups by the name's pointer, ahead of the name table's hash and lock; a class registered or the table torn down starts a new generation.
@@ -153,40 +153,13 @@ void PClass::StaticShutdown ()
 
 void PClass::StaticFreeData (PClass *type)
 {
+	// [rc4l] An actor class's rare-field block, states and actor info go first, while its defaults are still there.
+	if (ActorHooks.FreeData != NULL)
+		ActorHooks.FreeData (type);
 	if (type->Defaults != NULL)
 	{
-		// [Doruk-Aksoy] Actor defaults free the rare-field block they own, so a restart leaves none behind; ActorInfo marks them without walking parents already freed.
-		if (type->ActorInfo != NULL)
-			((AActor *)type->Defaults)->FreeOwnedExt ();
 		M_Free(type->Defaults);
 		type->Defaults = NULL;
-	}
-	type->FreeStateList ();
-
-	if (type->ActorInfo != NULL)
-	{
-		if (type->ActorInfo->OwnedStates != NULL)
-		{
-			delete[] type->ActorInfo->OwnedStates;
-			type->ActorInfo->OwnedStates = NULL;
-		}
-		if (type->ActorInfo->DamageFactors != NULL)
-		{
-			delete type->ActorInfo->DamageFactors;
-			type->ActorInfo->DamageFactors = NULL;
-		}
-		if (type->ActorInfo->PainChances != NULL)
-		{
-			delete type->ActorInfo->PainChances;
-			type->ActorInfo->PainChances = NULL;
-		}
-		if (type->ActorInfo->ColorSets != NULL)
-		{
-			delete type->ActorInfo->ColorSets;
-			type->ActorInfo->ColorSets = NULL;
-		}
-		delete type->ActorInfo;
-		type->ActorInfo = NULL;
 	}
 	if (type->bRuntimeClass)
 	{
@@ -355,48 +328,24 @@ PClass *PClass::CreateDerivedClass (FName name, unsigned int size)
 
 	// Set up default instance of the new class.
 	type->Defaults = (BYTE *)M_Malloc(size);
-	memcpy (type->Defaults, Defaults, Size);
+	// [rc4l] A class with no defaults of its own, such as Object, gives its derived classes zeroed ones.
+	if (Defaults != NULL)
+		memcpy (type->Defaults, Defaults, Size);
+	else
+		memset (type->Defaults, 0, Size);
 	if (size > Size)
 	{
 		memset (type->Defaults + Size, 0, size - Size);
 	}
-	// [Doruk-Aksoy] A copied actor default owns its rare-field block, so a later write to the parent's (a decal, DeHackEd) stays the parent's.
-	if (type->IsDescendantOf (RUNTIME_CLASS(AActor)))
-		((AActor *)type->Defaults)->OwnExt ();
-
 	type->FlatPointers = NULL;
 	type->bRuntimeClass = true;
 	type->ActorInfo = NULL;
 	type->Symbols.SetParentTable (&this->Symbols);
 	if (!notnew) type->InsertIntoHash();
 
-	// If this class has an actor info, then any classes derived from it
-	// also need an actor info.
-	if (this->ActorInfo != NULL)
-	{
-		FActorInfo *info = type->ActorInfo = new FActorInfo;
-		info->Class = type;
-		info->GameFilter = GAME_Any;
-		info->SpawnID = 0;
-	info->ConversationID = 0;
-		info->DoomEdNum = -1;
-		info->OwnedStates = NULL;
-		info->NumOwnedStates = 0;
-		info->Replacement = NULL;
-		info->Replacee = NULL;
-		info->StateList = NULL;
-		info->DamageFactors = NULL;
-		info->PainChances = NULL;
-		info->PainFlashes = NULL;
-		info->ColorSets = NULL;
-		// [Doruk-Aksoy] A derived class keeps its parent's DistanceCheck, as UZDoom's copied actor info does.
-		info->DistanceCheck = this->ActorInfo->DistanceCheck;
-		info->RenderRequired = this->ActorInfo->RenderRequired;
-		info->RenderHidden = this->ActorInfo->RenderHidden;
-		// [Doruk-Aksoy] The class values its actors read (features/actor-layout), copied as its defaults just were.
-		info->Fields = this->ActorInfo->Fields;
-		m_RuntimeActors.Push (type);
-	}
+	// [rc4l] An actor class's copied defaults own their rare-field block, and its derived classes get actor info.
+	if (ActorHooks.Derived != NULL)
+		ActorHooks.Derived (this, type);
 	return type;
 }
 
@@ -408,11 +357,11 @@ unsigned int PClass::Extend(unsigned int extension)
 
 	unsigned int oldsize = Size;
 	Size += extension;
-	// [Doruk-Aksoy] Actor defaults that own their rare-field block keep it if the realloc moves them, or a child class made at the old address would write the parent's.
-	const bool ownsExt = IsDescendantOf (RUNTIME_CLASS(AActor)) && ((AActor *)Defaults)->OwnsExt ();
-	Defaults = (BYTE *)M_Realloc(Defaults, Size);
-	if (ownsExt)
-		((AActor *)Defaults)->ReclaimExt ();
+	// [rc4l] An actor class's defaults keep their rare-field block through the move.
+	if (ActorHooks.Resize != NULL)
+		ActorHooks.Resize (this, Size);
+	else
+		Defaults = (BYTE *)M_Realloc(Defaults, Size);
 	memset(Defaults + oldsize, 0, extension);
 	return oldsize;
 }
@@ -460,48 +409,6 @@ const PClass *PClass::FindClassTentative (FName name)
 	type->ActorInfo = NULL;
 	type->InsertIntoHash();
 	return type;
-}
-
-// This is used by DECORATE to assign ActorInfos to internal classes
-void PClass::InitializeActorInfo ()
-{
-	Symbols.SetParentTable (&ParentClass->Symbols);
-	Defaults = (BYTE *)M_Malloc(Size);
-	if (ParentClass->Defaults != NULL) 
-	{
-		memcpy (Defaults, ParentClass->Defaults, ParentClass->Size);
-		if (Size > ParentClass->Size)
-		{
-			memset (Defaults + ParentClass->Size, 0, Size - ParentClass->Size);
-		}
-		// [Doruk-Aksoy] A copied actor default owns its rare-field block, so a later write to the parent's (a decal, DeHackEd) stays the parent's.
-		if (IsDescendantOf (RUNTIME_CLASS(AActor)))
-			((AActor *)Defaults)->OwnExt ();
-	}
-	else
-	{
-		memset (Defaults, 0, Size);
-	}
-
-	FActorInfo *info = ActorInfo = new FActorInfo;
-	info->Class = this;
-	info->GameFilter = GAME_Any;
-	info->SpawnID = 0;
-	info->ConversationID = 0;
-	info->DoomEdNum = -1;
-	info->OwnedStates = NULL;
-	info->NumOwnedStates = 0;
-	info->Replacement = NULL;
-	info->Replacee = NULL;
-	info->StateList = NULL;
-	info->DamageFactors = NULL;
-	info->PainChances = NULL;
-	info->PainFlashes = NULL;
-	info->ColorSets = NULL;
-	// [Doruk-Aksoy] The class values its actors read (features/actor-layout), its parent's as its defaults are, else zero as theirs.
-	if (ParentClass->ActorInfo != NULL)
-		info->Fields = ParentClass->ActorInfo->Fields;
-	m_RuntimeActors.Push (this);
 }
 
 
@@ -556,16 +463,6 @@ void PClass::BuildFlatPointers ()
 	}
 }
 
-void PClass::FreeStateList ()
-{
-	if (ActorInfo != NULL && ActorInfo->StateList != NULL)
-	{
-		ActorInfo->StateList->Destroy();
-		M_Free (ActorInfo->StateList);
-		ActorInfo->StateList = NULL;
-	}
-}
-
 const PClass *PClass::NativeClass() const
 {
 	const PClass *cls = this;
@@ -574,11 +471,6 @@ const PClass *PClass::NativeClass() const
 		cls = cls->ParentClass;
 
 	return cls;
-}
-
-PClass *PClass::GetReplacement() const
-{
-	return ActorInfo->GetReplacement()->Class;
 }
 
 // Symbol tables ------------------------------------------------------------

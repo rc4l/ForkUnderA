@@ -60,21 +60,6 @@
 #include "features/handoff/seam.h"   // [rc4l] gc seams
 #include "templates.h"
 //#include "b_bot.h"
-#include "p_local.h"
-#include "g_game.h"
-#include "a_sharedglobal.h"
-#include "sbar.h"
-#include "stats.h"
-#include "c_dispatch.h"
-#include "p_acs.h"
-#include "s_sndseq.h"
-#include "r_data/r_interpolate.h"
-#include "doomstat.h"
-#include "m_argv.h"
-#include "po_man.h"
-#include "v_video.h"
-#include "menu/menu.h"
-#include "intermission/intermission.h"
 
 // MACROS ------------------------------------------------------------------
 
@@ -97,32 +82,12 @@
 */
 #define DEFAULT_GCMUL		400 // GC runs 'quadruple the speed' of memory allocation
 
-// Number of sectors to mark for each step.
-#define SECTORSTEPSIZE	32
-#define POLYSTEPSIZE 120
-#define SIDEDEFSTEPSIZE 240
-
 #define GCSTEPSIZE		1024u
 #define GCSWEEPMAX		40
 #define GCSWEEPCOST		10
 #define GCFINALIZECOST	100
 
 // TYPES -------------------------------------------------------------------
-
-// This object is responsible for marking sectors during the propagate
-// stage. In case there are many, many sectors, it lets us break them
-// up instead of marking them all at once.
-class DSectorMarker : public DObject
-{
-	DECLARE_CLASS(DSectorMarker, DObject)
-public:
-	DSectorMarker() : SecNum(0),PolyNum(0),SideNum(0) {}
-	size_t PropagateMark();
-	int SecNum;
-	int PolyNum;
-	int SideNum;
-};
-IMPLEMENT_CLASS(DSectorMarker)
 
 // EXTERNAL FUNCTION PROTOTYPES --------------------------------------------
 
@@ -131,8 +96,6 @@ IMPLEMENT_CLASS(DSectorMarker)
 // PRIVATE FUNCTION PROTOTYPES ---------------------------------------------
 
 // EXTERNAL DATA DECLARATIONS ----------------------------------------------
-
-extern DThinker *NextToThink;
 
 // PUBLIC DATA DEFINITIONS -------------------------------------------------
 
@@ -152,9 +115,17 @@ int StepMul = DEFAULT_GCMUL;
 int StepCount;
 size_t Dept;
 
-// PRIVATE DATA DEFINITIONS ------------------------------------------------
+// [rc4l] Root markers in plain arrays, so one registered by another file's static initializer finds them ready.
+static void (*MarkerFuncs[8])();
+static int NumMarkerFuncs;
 
-static DSectorMarker *SectorMarker;
+void AddMarkerFunc(void (*func)())
+{
+	assert(NumMarkerFuncs < 8);
+	MarkerFuncs[NumMarkerFuncs++] = func;
+}
+
+// PRIVATE DATA DEFINITIONS ------------------------------------------------
 
 // CODE --------------------------------------------------------------------
 
@@ -297,53 +268,12 @@ void Mark(DObject **obj)
 
 static void MarkRoot()
 {
-	int i;
-
 	Gray = NULL;
-	Mark(Args);
-	Mark(screen);
-	Mark(StatusBar);
-	Mark(DMenu::CurrentMenu);
-	Mark(DIntermissionController::CurrentIntermission);
-	DThinker::MarkRoots();
-	FCanvasTextureInfo::Mark();
-	Mark(DACSThinker::ActiveThinker);
-	Mark(level.DefaultSkybox);
-	// Mark dead bodies.
-	for (i = 0; i < BODYQUESIZE; ++i)
+	// [rc4l] The roots the engine registered, in the order it registered them.
+	for (int f = 0; f < NumMarkerFuncs; f++)
 	{
-		Mark(bodyque[i]);
+		MarkerFuncs[f]();
 	}
-	// Mark players.
-	for (i = 0; i < MAXPLAYERS; i++)
-	{
-		if (playeringame[i])
-			players[i].PropagateMark();
-	}
-	// Mark sound sequences.
-	DSeqNode::StaticMarkHead();
-	// Mark sectors.
-	if (SectorMarker == NULL && sectors != NULL)
-	{
-		SectorMarker = new DSectorMarker;
-	}
-	else if (sectors == NULL)
-	{
-		SectorMarker = NULL;
-	}
-	else
-	{
-		SectorMarker->SecNum = 0;
-	}
-	Mark(SectorMarker);
-	// Mark bot stuff.
-	/* [BB] ST doesn't have these.
-	Mark(bglobal.firstthing);
-	Mark(bglobal.body1);
-	Mark(bglobal.body2);
-	*/
-	// NextToThink must not be freed while thinkers are ticking.
-	Mark(NextToThink);
 	// Mark soft roots.
 	if (SoftRoots != NULL)
 	{
@@ -622,158 +552,4 @@ void DelSoftRoot(DObject *obj)
 	}
 }
 
-}
-
-//==========================================================================
-//
-// DSectorMarker :: PropagateMark
-//
-// Propagates marks across a few sectors and reinserts itself into the
-// gray list if it didn't do them all.
-//
-//==========================================================================
-
-size_t DSectorMarker::PropagateMark()
-{
-	int i;
-	int marked = 0;
-	bool moretodo = false;
-
-	if (sectors != NULL)
-	{
-		for (i = 0; i < SECTORSTEPSIZE && SecNum + i < numsectors; ++i)
-		{
-			sector_t *sec = &sectors[SecNum + i];
-			GC::Mark(sec->SoundTarget);
-			GC::Mark(sec->CeilingSkyBox);
-			GC::Mark(sec->FloorSkyBox);
-			GC::Mark(sec->SecActTarget);
-			GC::Mark(sec->floordata);
-			GC::Mark(sec->ceilingdata);
-			GC::Mark(sec->lightingdata);
-			for(int j=0;j<4;j++) GC::Mark(sec->interpolations[j]);
-		}
-		marked += i * sizeof(sector_t);
-		if (SecNum + i < numsectors)
-		{
-			SecNum += i;
-			moretodo = true;
-		}
-	}
-	if (!moretodo && polyobjs != NULL)
-	{
-		for (i = 0; i < POLYSTEPSIZE && PolyNum + i < po_NumPolyobjs; ++i)
-		{
-			GC::Mark(polyobjs[PolyNum + i].interpolation);
-		}
-		marked += i * sizeof(FPolyObj);
-		if (PolyNum + i < po_NumPolyobjs)
-		{
-			PolyNum += i;
-			moretodo = true;
-		}
-	}
-	if (!moretodo && sides != NULL)
-	{
-		for (i = 0; i < SIDEDEFSTEPSIZE && SideNum + i < numsides; ++i)
-		{
-			side_t *side = &sides[SideNum + i];
-			for(int j=0;j<3;j++) GC::Mark(side->textures[j].interpolation);
-		}
-		marked += i * sizeof(side_t);
-		if (SideNum + i < numsides)
-		{
-			SideNum += i;
-			moretodo = true;
-		}
-	}
-	// If there are more sectors to mark, put ourself back into the gray
-	// list.
-	if (moretodo)
-	{
-		Black2Gray();
-		GCNext = GC::Gray;
-		GC::Gray = this;
-	}
-	return marked;
-}
-
-//==========================================================================
-//
-// STAT gc
-//
-// Provides information about the current garbage collector state.
-//
-//==========================================================================
-
-ADD_STAT(gc)
-{
-	static const char *StateStrings[] = {
-		"  Pause  ",
-		"Propagate",
-		"  Sweep  ",
-		"Finalize " };
-	FString out;
-	out.Format("[%s] Alloc:%6zuK  Thresh:%6zuK  Est:%6zuK  Steps: %d",
-		StateStrings[GC::State],
-		(GC::AllocBytes + 1023) >> 10,
-		(GC::Threshold + 1023) >> 10,
-		(GC::Estimate + 1023) >> 10,
-		GC::StepCount);
-	if (GC::State != GC::GCS_Pause)
-	{
-		out.AppendFormat("  %zuK", (GC::Dept + 1023) >> 10);
-	}
-	return out;
-}
-
-//==========================================================================
-//
-// CCMD gc
-//
-// Controls various aspects of the collector.
-//
-//==========================================================================
-
-CCMD(gc)
-{
-	if (argv.argc() == 1)
-	{
-		Printf ("Usage: gc stop|now|full|pause [size]|stepmul [size]\n");
-		return;
-	}
-	if (stricmp(argv[1], "stop") == 0)
-	{
-		GC::Threshold = ~(size_t)0 - 2;
-	}
-	else if (stricmp(argv[1], "now") == 0)
-	{
-		GC::Threshold = GC::AllocBytes;
-	}
-	else if (stricmp(argv[1], "full") == 0)
-	{
-		GC::FullGC();
-	}
-	else if (stricmp(argv[1], "pause") == 0)
-	{
-		if (argv.argc() == 2)
-		{
-			Printf ("Current GC pause is %d\n", GC::Pause);
-		}
-		else
-		{
-			GC::Pause = MAX(1,atoi(argv[2]));
-		}
-	}
-	else if (stricmp(argv[1], "stepmul") == 0)
-	{
-		if (argv.argc() == 2)
-		{
-			Printf ("Current GC stepmul is %d\n", GC::StepMul);
-		}
-		else
-		{
-			GC::StepMul = MAX(100, atoi(argv[2]));
-		}
-	}
 }

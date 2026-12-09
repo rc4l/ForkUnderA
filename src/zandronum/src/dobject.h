@@ -271,6 +271,11 @@ namespace GC
 	// Size of GC steps.
 	extern int StepMul;
 
+	// [rc4l] The collector's estimate, step count and debt, which the gc stat in dobjgc_engine.cpp reads.
+	extern size_t Estimate;
+	extern int StepCount;
+	extern size_t Dept;
+
 	// Current white value for known-dead objects.
 	static inline uint32 OtherWhite()
 	{
@@ -321,6 +326,9 @@ namespace GC
 	// Marks a white object gray. If the object wants to die, the pointer
 	// is NULLed instead.
 	void Mark(DObject **obj);
+
+	// [rc4l] Adds a function that marks roots at the start of every collection, as UZDoom's GC::AddMarkerFunc does.
+	void AddMarkerFunc(void (*func)());
 
 	// For cleanup
 	void DelSoftRootHead();
@@ -482,6 +490,9 @@ public:
 	// use this method.
 	virtual size_t PointerSubstitution (DObject *old, DObject *notOld);
 	static size_t StaticPointerSubstitution (DObject *old, DObject *notOld);
+	// [rc4l] The engine's pointers outside any object, set by dobject_engine.cpp so the object core links without the engine.
+	static size_t (*EngineSubstitution) (DObject *old, DObject *notOld);
+	static size_t EnginePointerSubstitution (DObject *old, DObject *notOld);
 
 	PClass *GetClass() const
 	{

@@ -331,6 +331,50 @@ if(NET_TEST_SOURCES AND NOT EMSCRIPTEN)
   gtest_discover_tests(zandrox_tests_net)
 endif()
 
+# [rc4l] features/zscript's headless target: the ported compiler and interpreter on FUA's own object core, with no
+# engine linked. Its *_zstest.cpp tests colocate in features/zscript; the zscript shim's i_system.h comes first on the
+# include path, and its headless.cpp stands in for the console and the error handler.
+file(GLOB_RECURSE ZSCRIPT_TEST_SOURCES CONFIGURE_DEPENDS "${ENGINE_SRC}/features/zscript/*_zstest.cpp")
+if(ZSCRIPT_TEST_SOURCES)
+  # [rc4l] __autostart.cpp first and zzautozend.cpp last bracket the class registrations, as in the engine's list.
+  add_executable(zandrox_tests_zscript
+    "${ENGINE_SRC}/__autostart.cpp"
+    ${ZSCRIPT_TEST_SOURCES}
+    "${CMAKE_CURRENT_SOURCE_DIR}/shims/zscript/headless.cpp"
+    "${ENGINE_SRC}/dobject.cpp"
+    "${ENGINE_SRC}/dobjgc.cpp"
+    "${ENGINE_SRC}/dobjtype.cpp"
+    "${ENGINE_SRC}/m_alloc.cpp"
+    "${ENGINE_SRC}/name.cpp"
+    "${ENGINE_SRC}/zstring.cpp"
+    "${ENGINE_SRC}/zstrformat.cpp"
+    "${ENGINE_SRC}/superfasthash.cpp"
+    "${ENGINE_SRC}/cmdlib.cpp"
+    "${ENGINE_SRC}/features/strformat/computation/intmagnitude_compute.cpp"
+    "${ENGINE_SRC}/features/handoff/computation/lock_compute.cpp"
+    "${ENGINE_SRC}/features/name-memo/computation/namememo_compute.cpp"
+    "${ENGINE_SRC}/features/decorate-uzdoom/computation/clientside_compute.cpp"
+    "${ENGINE_SRC}/features/dtoa-lock/dtoalock.cpp"
+    "${ENGINE_SRC}/zzautozend.cpp")
+  target_include_directories(zandrox_tests_zscript BEFORE PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/shims/zscript" "${ENGINE_SRC}" "${ENGINE_SRC}/../gdtoa" "${CMAKE_CURRENT_BINARY_DIR}/gdtoa")
+  target_link_libraries(zandrox_tests_zscript PRIVATE GTest::gtest_main gdtoa)
+  if(MSVC)
+    target_compile_options(zandrox_tests_zscript PRIVATE /W3 /wd4996 /bigobj)
+    target_compile_definitions(zandrox_tests_zscript PRIVATE _USE_MATH_DEFINES _CRT_SECURE_NO_WARNINGS)
+  else()
+    target_compile_options(zandrox_tests_zscript PRIVATE -Wall -Wno-deprecated-declarations)
+    if(NOT WIN32)
+      target_compile_definitions(zandrox_tests_zscript PRIVATE strnicmp=strncasecmp stricmp=strcasecmp)
+    endif()
+  endif()
+  if(ZANDROX_TESTS_SANITIZE)
+    target_compile_options(zandrox_tests_zscript PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer -g)
+    target_link_options(zandrox_tests_zscript PRIVATE -fsanitize=address,undefined)
+  endif()
+  gtest_discover_tests(zandrox_tests_zscript)
+endif()
+
 # [Kaori-Chani] features/net-snapshot's decoder fuzzer. It stays a program of its own rather than
 # a test case: libFuzzer supplies its own main, the seeded mode takes a count, a seed and a corpus
 # folder, and the sanitizers it needs are build flags that would otherwise apply to the whole test
