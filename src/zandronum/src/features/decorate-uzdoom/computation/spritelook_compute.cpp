@@ -30,6 +30,21 @@ double ComputeUzDeltaAngle(double from, double to)
 	return (90. / 0x40000000) * bam;
 }
 
+VisibleRange ComputeSetVisibleRange(const VisibleRange &current, const VisibleRange &wanted, int flags)
+{
+	VisibleRange out = current;
+	if (!(flags & kVrfNoAngleStart)) out.startAngle = wanted.startAngle;
+	if (!(flags & kVrfNoAngleEnd)) out.endAngle = wanted.endAngle;
+	if (!(flags & kVrfNoPitchStart)) out.startPitch = wanted.startPitch;
+	if (!(flags & kVrfNoPitchEnd)) out.endPitch = wanted.endPitch;
+	return out;
+}
+
+bool ComputeSameVisibleRange(const VisibleRange &a, const VisibleRange &b)
+{
+	return a.startAngle == b.startAngle && a.endAngle == b.endAngle && a.startPitch == b.startPitch && a.endPitch == b.endPitch;
+}
+
 bool ComputeInsideVisibleAngles(const VisibleRange &range, double dx, double dy, double dz, double yawDeg, double pitchDeg, bool absAngle, bool absPitch)
 {
 	double angleStart = range.startAngle, angleEnd = range.endAngle;
@@ -54,6 +69,21 @@ int64_t ComputeShownFixed(int64_t prev, int64_t cur, int32_t ticFrac, bool inter
 {
 	if (!interpolate) return cur;
 	return prev + (((cur - prev) * ticFrac) >> 16);
+}
+
+ShownStarts ComputeShownStarts(const ShownStartsIn &in)
+{
+	const bool turns = in.keptThisTic && (in.renderflags & kRfInterpolateAngles) != 0;
+	const bool grows = in.keptThisTic && !in.isPlayer
+		&& (in.renderflags2 & kRf2InterpolateScale) != 0;
+	const bool fades = in.keptThisTic && in.ownAlpha
+		&& (in.renderflags2 & kRf2InterpolateAlpha) != 0;
+	ShownStarts out;
+	out.pitch = turns ? in.keptPitch : in.pitch;
+	out.scaleX = grows ? in.keptScaleX : in.scaleX;
+	out.scaleY = grows ? in.keptScaleY : in.scaleY;
+	out.alpha = fades ? in.keptAlpha : in.alpha;
+	return out;
 }
 
 int32_t ComputePositionFrac(int32_t ticFrac, bool dontInterpolate)

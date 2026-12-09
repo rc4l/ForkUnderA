@@ -7,7 +7,9 @@
 //
 // Description: The client's animation decisions over states as plain keys:
 // the ring of states a mirror entered, which tells a record's resync from a
-// jump, and the loop census's verdict on a shadow against the wire's state.
+// jump, the death entry a jump runs from, and the loop census's verdict on a
+// shadow against the wire's state.
+// [Kaori-Chani] Also a remote player's psprite layer against its record, and a weapon entry's walk.
 // The ring and the verdict are templates on the state key, defined here; the
 // engine's key is a state pointer, the tests' an int. ghostactor.cpp
 // walks the real states and counts by what these return.
@@ -91,6 +93,37 @@ bool ComputeMsAdvanceSpawns(bool recordPending, bool wireKnown, bool seeded, boo
 // [Kaori-Chani] Whether the early test reads a ring as seeded: re-seeded by a gap, as a fresh
 // ring's seed is its start, empty on a new mirror's first frames or never left by one loop.
 bool ComputeMsEarlySeeded(bool seed, bool fresh);
+
+// [Kaori-Chani] Whether a record reads a ring as seeded and spawns nothing: re-seeded by a gap,
+// or seeded this tic, as a fresh ring seeded earlier has followed the server since its mirror came.
+bool ComputeMsRecordSeeded(bool seed, bool fresh, bool seededThisTic);
+
+// [Kaori-Chani] One state of a death entry's walk to a record's named state: it lands there, passes
+// on as a zero-tic state, or ends the walk as a timed state or past the step limit.
+enum SnapMsEntryStep { SNAP_MS_STEP_LANDS, SNAP_MS_STEP_PASSES, SNAP_MS_STEP_OFF };
+
+// [Kaori-Chani] The most zero-tic states a death entry's walk passes, as the dead-end test's guard.
+static const int SNAP_MS_ENTRY_STEPS = 64;
+
+// [Kaori-Chani] The walk's verdict on its step-th state, the named one or not, by its duration.
+SnapMsEntryStep ComputeMsEntryStep(bool named, int tics, int ticRange, int step);
+
+// [Kaori-Chani] Which death entry a jump to its named state runs from: the first listed whose walk
+// lands there, or -1 for none.
+int ComputeMsDeathEntry(const bool* lands, int count);
+
+// [Kaori-Chani] A missile's death entries as misc bits 13-14 carry them, Death's being 0.
+enum SnapDeathEntry
+{
+	SNAPDEATH_DEATH = 0,
+	SNAPDEATH_EXTREME = 1,
+	SNAPDEATH_CRASH = 2,
+	SNAPDEATH_BURROWEND = 3
+};
+
+// [Kaori-Chani] Which entry an explosion's next state is, Death's first, as a Death.Extreme a class
+// lacks finds its Death.
+int ComputeDeathEntry(bool isDeath, bool isExtreme, bool isCrash, bool isBurrowEnd);
 
 }} // namespace zx::netsnapshot
 
@@ -176,6 +209,77 @@ inline bool ComputeTerminalHold(bool restsAhead, State rest, State prevWire, Sta
 			return true;
 	}
 	return false;
+}
+
+}} // namespace zx::netsnapshot
+
+//*****************************************************************************
+//	PSPRITE RECORDS
+
+// [Kaori-Chani] A remote player's layer against a psprite record: on its state, behind it, ahead
+// of it, or neither in reach, a jump.
+enum { SNAP_PSPR_SAME, SNAP_PSPR_BEHIND, SNAP_PSPR_AHEAD, SNAP_PSPR_JUMP };
+
+// [Kaori-Chani] The most tics of a record's age a layer's walks are bounded by, as a mirror's
+// advance clamp.
+static const int SNAP_PSPR_MAXAGE = 8;
+
+namespace zx { namespace netsnapshot {
+
+// [Kaori-Chani] The tics a layer on `from` with `ticsLeft` there takes to enter `to` along `next`,
+// or -1 for a chain that ends, holds or runs past `budget` first.
+template <typename State, typename Next, typename Tics>
+inline int ComputePsprReach(State from, int ticsLeft, State to, int budget, Next next, Tics tics)
+{
+	if ((from == State()) || (ticsLeft < 0))
+		return -1;
+	int spent = ticsLeft;
+	State p = from;
+	for (int n = 0; (n < SNAP_MS_ENTRY_STEPS) && (spent <= budget); ++n)
+	{
+		p = next(p);
+		if (p == State())
+			return -1;
+		if (p == to)
+			return spent;
+		if (tics(p) < 0)
+			return -1;
+		spent += tics(p);
+	}
+	return -1;
+}
+
+// [Kaori-Chani] A layer's verdict on a record, each way's reach bounded by the record's capped age
+// and a tic's slack, the shorter winning and a tie reading as ahead.
+template <typename State, typename Next, typename Tics>
+inline int ComputePsprVerdict(State local, int localTics, State rec, int recTics, int ageTics,
+	Next next, Tics tics)
+{
+	if (local == rec)
+		return SNAP_PSPR_SAME;
+	const int age = (ageTics < 0) ? 0 : (ageTics > SNAP_PSPR_MAXAGE) ? SNAP_PSPR_MAXAGE : ageTics;
+	const int ahead = ComputePsprReach(rec, recTics, local, age + 1, next, tics);
+	const int behind = ComputePsprReach(local, localTics, rec, age + 1, next, tics);
+	if ((ahead >= 0) && ((behind < 0) || (ahead <= behind)))
+		return SNAP_PSPR_AHEAD;
+	return (behind >= 0) ? SNAP_PSPR_BEHIND : SNAP_PSPR_JUMP;
+}
+
+// [Kaori-Chani] The zero-tic states an entry label's chain passes before it lands on `rec`, or -1
+// where a timed state, the chain's end or the step limit comes first.
+template <typename State, typename Next, typename Tics>
+inline int ComputePsprEntryWalk(State entry, State rec, Next next, Tics tics)
+{
+	State p = entry;
+	for (int n = 0; (n < SNAP_MS_ENTRY_STEPS) && (p != State()); ++n)
+	{
+		if (p == rec)
+			return n;
+		if (tics(p) != 0)
+			return -1;
+		p = next(p);
+	}
+	return -1;
 }
 
 }} // namespace zx::netsnapshot

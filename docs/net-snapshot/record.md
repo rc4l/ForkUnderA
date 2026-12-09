@@ -65,6 +65,8 @@ version of their own; `CSNAP_VERSION_MIN` is the oldest still read:
   v35, older as v28. A build check fails when either version moves, so the mapping is revisited.
 - v21: wire v37 payloads, whose second mask byte may carry TID.
 - v22: wire v38 payloads, whose second mask byte may carry FLAGS.
+- v23: wire v39 payloads, whose self-describing length may be wide and whose property set may
+  carry a third flags byte.
 
 The property event this port added moved neither version: it is self-describing, so a reader that
 does not know it steps over it by its length ([format.md](format.md)).

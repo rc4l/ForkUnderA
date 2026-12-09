@@ -64,7 +64,7 @@ void zx::netsnapshot::ComputePropClassCensus( const SnapPropSlotSeen * seen, uns
 	}
 }
 
-void zx::netsnapshot::ComputePropSendNote( SnapPropClassSends & c, bool taken, unsigned short moved,
+void zx::netsnapshot::ComputePropSendNote( SnapPropClassSends & c, bool taken, unsigned int moved,
 	unsigned int bytes )
 {
 	c.bytes += bytes;

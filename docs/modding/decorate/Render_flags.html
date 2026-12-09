@@ -177,6 +177,28 @@ reaches every client and players who join later.</p>
 <p><code>VisibleAngles</code> takes two angles in degrees and <code>VisiblePitch</code> two pitches, the view's direction to the actor
 as UZDoom measures it; both are <code>0, 0</code> by default, so a <code>+MASKROTATION</code> actor needs them set. A reversed pair is
 read the other way round.</p>
+<p><code>A_SetVisibleRotation(anglestart, angleend, pitchstart, pitchend, flags, ptr)</code> changes both pairs while the actor
+runs, on the actor <code>ptr</code> points to (<code>AAPTR_DEFAULT</code>, the caller, if left out). Each of <code>VRF_NOANGLESTART</code>,
+<code>VRF_NOANGLEEND</code>, <code>VRF_NOPITCHSTART</code> and <code>VRF_NOPITCHEND</code> keeps one bound as it is; <code>VRF_NOANGLE</code> keeps both
+angles and <code>VRF_NOPITCH</code> both pitches. Saves keep the new range, and in a netgame the server sends each change, and a
+client that joins later gets it.</p>
+<pre><code>// A hatch seen only from above once it opens.
+actor RoofHatch
+{
+    Radius 16
+    Height 8
+    +MASKROTATION
+    VisibleAngles -180, 180
+    VisiblePitch -90, 90
+    States
+    {
+    Spawn:
+        TNT1 A 35
+        COLU A -1 A_SetVisibleRotation(0, 0, -90, -10, VRF_NOANGLE)
+        Stop
+    }
+}
+</code></pre>
 <p><code>r_billboard_faces_camera</code> and <code>r_force_cambbpref</code> are UZDoom's <code>gl_billboard_faces_camera</code> and
 <code>hw_force_cambbpref</code>, under either name. <code>r_force_cambbpref 1</code> ignores both billboard flags.</p>
 <p><code>r_vanillatrans</code>: <code>0</code> never draws a <code>ZDOOMTRANS</code> actor opaque, <code>1</code> always does, <code>-1</code> only the engine's own, <code>2</code> when a

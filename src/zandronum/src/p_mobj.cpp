@@ -801,6 +801,14 @@ void AActor::Serialize (FArchive &arc)
 	// [Doruk-Aksoy] uzdoom@1dcbe43d95: the lights its DECORATE attached by id from 4574 on, which UZDoom's saves drop.
 	if (SaveVersion >= 4574)
 		zx::attachlight::Serialize(arc, this);
+	// [Doruk-Aksoy] uzdoom@dfa4f38c8f: its VisibleAngles and VisiblePitch from 4576 on, which A_SetVisibleRotation changes.
+	if (SaveVersion >= 4576)
+	{
+		ArcExt(arc, this, &ZxActorExt::VisibleStartAngle);
+		ArcExt(arc, this, &ZxActorExt::VisibleEndAngle);
+		ArcExt(arc, this, &ZxActorExt::VisibleStartPitch);
+		ArcExt(arc, this, &ZxActorExt::VisibleEndPitch);
+	}
 
 	{
 		FString tagstr;
@@ -2020,6 +2028,8 @@ void P_ExplodeMissile (AActor *mo, line_t *line, AActor *target, bool bExplodeOn
 		if (nextstate == NULL) nextstate = mo->FindState(NAME_Death, NAME_Extreme);
 	}
 	if (nextstate == NULL) nextstate = mo->FindState(NAME_Death);
+	// [Kaori-Chani] features/net-snapshot: the entry taken, which the missile's mirror runs from.
+	zx::netsnapshot::NoteDeathEntry (mo, nextstate);
 
 	// [BC] Tell clients that this missile blew up.
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER && bExplodeOnClient )
@@ -4748,7 +4758,10 @@ void AActor::Tick ()
 		}
 
 
-		if (effects & FX_ROCKET) 
+		// [Kaori-Chani] features/net-snapshot: a server makes no smoke, which each client makes for
+		// itself, a mirror's included, hidden or shown by its own cl_rockettrails.
+		const bool bSmokes = zx::netsnapshot::MakesSmokeTrails();
+		if (bSmokes && (effects & FX_ROCKET))
 		{
 			if (++smokecounter == 4)
 			{
@@ -4763,7 +4776,7 @@ void AActor::Tick ()
 				}
 			}
 		}
-		else if (effects & FX_GRENADE) 
+		else if (bSmokes && (effects & FX_GRENADE))
 		{
 			if (++smokecounter == 8)
 			{

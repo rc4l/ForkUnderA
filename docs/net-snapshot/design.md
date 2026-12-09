@@ -96,9 +96,10 @@ premise. `ghost_SpeedForClass` caches by class id on that basis: the mapping is 
 unlike anything keyed on entity id.
 
 **`misc` is 16 bits and FULL in the low byte**: corpse, invisible, floorclip, two of waterlevel,
-ballistic, steering, crouch-present. Bits 8-11 are the state checksum, 12-15 the crouch factor. All
-eight low bits are named in one place; four were bare literals in two files, which nearly handed one
-out twice.
+ballistic, steering, crouch-present. Bits 8-11 are the state checksum, 12-15 the crouch factor,
+whose bit 12 on a non-player is a burrow run (`SNAPMISC_BURROWING`), as only a player crouches, and
+bits 13-14 the death entry its explosion took (`SNAPMISC_DEATHENTRY_MASK`). All eight low bits are
+named in one place; four were bare literals in two files, which nearly handed one out twice.
 
 **The mask byte is full, and that is no longer a constraint worth designing around.** Two escapes
 exist and neither grows it. **A new bit needed on MANY records widens an existing group** - one byte
@@ -440,6 +441,20 @@ refreshing on an interval re-asserted the server's wrong branch once a second. S
 deliberate rather than unresolved: the local run is authoritative for the picture, the stream exists
 for players the local run has no input for, and neither can be deleted without the receiver-side clock
 above.
+
+**A record runs the spawners the local advance missed.** At level 3 no `MovePlayer` carries a remote
+player's buttons, so the local advance never enters Fire, and a record set the layer without its
+action: a Fire head's zero-tic spawns and the state each record lands on were lost, and a record
+behind the local advance re-ran the states after it. `ghost_ApplyPSprite` now judges the weapon and
+flash layers against their record (`ComputePsprVerdict`), each way's reach bounded by the record's
+age, capped at 8, plus a tic. A layer the local advance has run past keeps its place; one behind
+runs the spawners of the states between, then the record's; otherwise a jump runs the spawners of
+the zero-tic chain of the first weapon label that lands on the record's state
+(`ComputePsprEntryWalk`), then the record's. Only spawners run, a client making only client-side
+spawns, and the local advance still runs every action, sounds included. The bound matters: with no
+buttons every Fire state reaches Ready, so an unbounded reach would read Ready as ahead of a
+held-fire record and never write it. `netweaponspawns` judges five single shots and a held
+`A_ReFire` loop.
 
 **Psprite records are NOT suppressed, and that is a decision.** ~56% of weapon-layer changes are
 derivable by the walk appearance uses. A walker cannot predict a trigger pull or a weapon switch, and
@@ -1011,7 +1026,7 @@ items gone from the jump list, 0 DIVERGED under 33-52% loss.
 - **Stops** - a pickup, friction reaching zero, a hit on an actor - overshoot by up to one record gap
   of travel (0.9-5 u measured) before the record pulls the body back. A projectile dying in its first
   tic on a monster is carried through it from its first record (about 150 u for a fast tracer). Walls,
-  floors and ceilings are clamped (below).
+  floors and ceilings are clamped (below), and for a projectile an actor its missile stops at.
 - **Loss.** A lost record carrying new x/y or velocity leaves the older value until repair, bounded by
   the repair round trip and the cap.
 
@@ -1054,21 +1069,87 @@ to the sector's floor PLANE - one `ZatPoint`, not the `P_FindFloorCeiling` scan 
 mirrors a frame, so 3D floors and step-ups are ignored. The POSE is clamped, not the actor, or the
 movement test relinks every frame. A rising pose is clamped to the ceiling plane the same way.
 
+**A projectile's path stops at the floor and ceiling too** (Phase 6 step 3c2), where its box first
+touches the plane under its centre at a tic's end, slopes included, as #628 ends the server's
+missile there: `ghost_PlaneStop` steps the arc a tic at a time into `ComputePlaneStop`, on
+plane-impact's `ComputeContactBack`. Before, the clamp above held a missile's height on the floor
+while x and y ran on, so it slid along until the death record came and snapped back. The mirror's
+flags choose the planes as the server's `ComputeEndsOnPlane` does, a burrowing one goes through as
+it does past a wall, and the stop is found once a record with the lines'. Not seen: a higher floor
+under the box but not its centre (a step-up, or a step onto a raised block, where the server's
+missile ends only if its box rests on it), and 3D floors, each needing the box's own floor scan
+along the path.
+
+**Every stop reads the mirror's own flags** (Phase 6 step 3c2). The line, actor and plane stops,
+the floor and ceiling clamps' burrow test and the test that asks burrow for a face ahead
+(`ghost_StopsAhead`) read each flag word through `ComputeStopWord`
+(`ghost_StopWords`): the bits FLAGS carries as the mirror holds them, so a script's `SetActorFlag`
+or an `A_ChangeFlag` on the server's missile reaches its stops, and the class's for the bits the
+module forces on every mirror or never carries (`MF_NOCLIP`, `MF_NOBLOCKMAP`, `MF5_NOINTERACTION`
+among them), or every mirror would read as non-interacting. A change of the mirror's flag words is
+a new record for the cached lines and planes. Below level 3, where FLAGS isn't taken, a mirror
+holds its class's words, as before.
+
 **Walls are clamped on the extrapolation's own path.** Both wire-velocity exits put it in the pose:
-origin (the last x/y record), Z acceleration, cap. The mirror traces it once per record
-(`FPathTraverse`, cached per id on origin, velocity, acceleration and cap) over the exit's cap plus
-the box's half-diagonal, and stops the pose at the nearest contact with a line that blocks its class,
-at the height the path reaches there. **Contact is `PIT_CheckLine`'s own test swept along the path**:
-the square box overlaps the line's bounding box AND straddles the line. The infinite line alone stopped
-a shallow path in open air short of a pillar or jamb it passes (90 u back-off for a rocket at 10°).
-Blocking is `PIT_CheckLine`'s flags and railing and `P_TryMove`'s opening tests from the class
-defaults, since the mirror is `MF_NOCLIP`; the wire's missile bits count only for a non-monster, as a
-monster's mean a skull charge. Polyobject lines are seen. Not seen, each only missing a clamp: 3D
-floors and 3D midtextures (`P_LineOpening` without an actor), lines the box clips without the centre
-crossing them, a low wall cleared at contact that the path falls into while still straddling it
-(blocking is tested once, at contact), and a door moving under a cached trace. The x/y cell branch
-carries no path; it is already bounded to half a unit. Cost on Complex Doom: ~540 traces per 5 s
-against ~850 frames of ~340 mirrors, ghost frame 0.18 ms.
+origin (the last x/y record), Z acceleration, cap. Once per record (cached per id on origin,
+velocity, acceleration and cap) the mirror walks the lines in the blockmap box its own box sweeps
+(`ComputeSweptBox`), a block's length at a time, over the exit's cap plus the box's half-diagonal,
+and stops the pose at the nearest contact with a line that blocks its class, at the height the path
+reaches there. The walk is the box's, as the server's missile finds its lines, so a line the box
+clips beside its centre counts; a zero radius takes the centre's crossing (`ComputeCentreCrossing`).
+A line the box already overlaps at the origin counts only where the centre crosses it, as a record
+leaves the server's missile clear of a line, its rounding aside, and a missile flying beside a wall
+would otherwise stop where it was last sent. **Contact is `PIT_CheckLine`'s own test swept along the
+path**: the square box overlaps the line's bounding box AND straddles the line. The infinite line
+alone stopped a shallow path in open air short of a pillar or jamb it passes (90 u back-off for a
+rocket at 10°). Blocking is `PIT_CheckLine`'s flags and railing and `P_TryMove`'s opening tests from
+the mirror's own flags (above), since it is `MF_NOCLIP`; the wire's missile bits count only for a
+non-monster, as a monster's mean a skull charge. Polyobject lines are seen. Not seen, each only
+missing a clamp: 3D floors and 3D midtextures (`P_LineOpening` without an actor), a low wall cleared
+at contact that the path falls into while still straddling it (blocking is tested once, at contact),
+and a door moving under a cached trace. The x/y cell branch carries no path; it is already bounded
+to half a unit. Cost on Complex Doom: ~540 traces per 5 s against ~850 frames of ~340 mirrors, ghost
+frame 0.18 ms, measured on the centre line's trace.
+
+**A projectile stops at actors too** (Phase 6 step 3c2). For one, a second walk takes the actors in
+the same swept box, so one its box grazes beside its centre counts, and the nearest that
+`PIT_CheckThing`'s missile branch would stop at (`ComputeThingStops`) clamps the pose at the first
+point of the crossing where the arc's height lies within the actor's (`ComputeThingContact`,
+`ComputeBandEntry`), not only at its entry. A path that starts inside an actor passes it, since the
+server's missile would have stopped there already. Itself and its shooter are known by pointer or by
+id, so a hidden legacy copy counts as them. The actors are walked once a tic, as one may move into
+the path between records, and the one it stops at is met again each frame where it stands then, so a
+target coming toward the missile stops it where it is; the nearest of the lines', the actors' and
+the planes' stops clamps (`ComputeNearerStop`).
+
+The server's passes are followed. Two missiles both burrowing pass, a mirror's run read from its
+misc word's burrow bit, as the run itself never reaches the client at level 3. One body passes by
+features/sticky's chains, which it installs (`SetOneBody`), and so does the shooter's body unless
+the missile has `+HITOWNER`. `+THRUSPECIES` passes the missile's own species, and `+MTHRUSPECIES`
+its shooter's, each actor's species coming in its property set where a script moved it off the
+class's. ThruBits pass by the mirror's own groups, which its property set carries where a script
+moved them off the class's, a joiner's and a recreated mirror's too. Shoot-through-allies follows
+`IsTeammate` and `IsFriend` (`ComputeAlliesPass`): a player's team and number are the client's own,
+and a non-player's designated team and friend player come in its property set where they are off
+its class's. A missile with no shooter has no allies.
+A class overriding `SpecialMissileHit` flies on (`ComputeOverridesMissileHit`), as its override may
+let it.
+
+The shooter is the one every missile's enter names (§6.3), or one its property set names since, as
+a reflection hands the missile to the reflector, so the client knows it, or knows there is none,
+except while the actor named hasn't resolved on the client. Only then is it unsure, and it
+flies on: an actor in a stick chain, an actor some shooter could be an ally of, and any actor under
+`+MTHRUSPECIES`.
+
+A speed-50 missile at 150 ms reached 40-58 units past a barrel's near edge before, and passes
+`netovershoot`'s 8 now; its graze, rolling-barrel and pillar lanes judge the box's walks and the
+moving target, its carried lane a monster with a dart stuck in it, which the shooter settles, its
+floor lane a missile fired down at the floor, judged past where the server's struck it, and its
+unbounce and passed lanes a missile whose script stops it bouncing off floors or lets it through
+actors in flight.
+`netmissilerules` judges a species and a group a script changed, a reflected missile's way back
+and a crash's spawn. What it still misses is in §9.3's known limits. `netthrutag` judges a post's
+groups and name tag a script changed on every machine, a late joiner's included.
 
 **Losing the bit instantly is deliberate.** Latching it cut class changes in flight from ~2,300 a
 window to ~400 and made tracers visibly worse: `A_Tracer` re-aims one tic in four, so they were
@@ -1121,6 +1202,11 @@ carries an offset, `drawn = target + offset`:
   measure that scales with the frame rate rather than with visibility; by eye, live at a normal
   uncapped frame rate, 0 and 1 could not be told apart, so they stay at 0.
 - **Angle is not smoothed**: stock picks a sprite's rotation from `angle`, never between tics.
+- **A blend-flagged mirror's looks follow the same rule** (`+INTERPOLATEANGLES`,
+  `+INTERPOLATESCALE`, `+INTERPOLATEALPHA`; Phase 6 step 3c2). Its angle, pitch, roll, scale and
+  alpha change only at a tic's start, and the renderer blends each from where the last tic was
+  shown (ghostactor.md's "Blended looks"). So they're drawn a tic behind the newest record and,
+  after a missed record, hold a tic and then cover two steps, as the decay does for position.
 - **Order**: sampler, wall clamp on the model, offset, then the floor and ceiling clamps on the drawn
   position.
 - **Reset** on mirror creation (including after a hard resync), a level unload, a rebaseline (stream
@@ -1289,7 +1375,13 @@ NetID-less at the server's position. Every fog and flash goes through it: item r
 beacon, D'Sparil, the brain spawner, `A_Teleport`'s `FogType` and `PickupFlash`. A NetID-less actor
 is client-handled, so the client runs its code pointers itself; a custom flash whose states spawn
 actors therefore spawns local copies beside the server's. The Arch-vile's fire follows its target
-and stays captured. Cosmetic classes in general are §6.3.
+and stays captured. A rocket's or grenade's smoke, which stock spawns in `AActor::Tick`, is never a
+server's: each client spawns its own, a mirror wherever stock's `Tick` would, at its cadence along
+its drawn advance, hidden or shown by the client's own `cl_rockettrails`. A mirror's smoke counts
+from its first drawn tic, and its puffs' lifetimes and a grenade puff's offset come from a hash of
+the mirror's id and the tic, so every client makes the same ones. A player's speed trail takes no
+NetID either: legacy never sent it, and each client makes its own player's. Cosmetic classes in
+general are §6.3.
 
 **The contract runs the OTHER way too, and that is easier to miss.** `CLIENT_SpawnPlayer` calls
 `G_PlayerReborn`, which calls `GiveDefaultInventory` - the client derives a respawning player's
@@ -1508,16 +1600,22 @@ actions:
   classes with a spawner state: terminal hold; not animating (seed the ring); resync (in the ring,
   entered within the state's longest duration plus 4 tics of the record); behind (reachable
   forward); undecidable (reachable from the ring's oldest); otherwise a jump, which runs the
-  target's spawn owed the record's age, capped at 8. The aging advance and the hard resync never
-  spawn.
+  target's spawn owed the record's age, capped at 8. A record reads a fresh ring, made with its
+  mirror, as a seed only on the tic it was seeded, so a missile flying one looping state takes its
+  Death as a jump. A projectile class's jump to a state that a death entry's zero-tic chain lands
+  on runs from the entry the server's explosion took, which misc bits 13-14 carry, else from the
+  first of Death, Death.Extreme and Crash whose chain lands there, so the spawners of those
+  zero-tic states run as the server's did. The aging advance and the hard resync never spawn.
 - **`P_RemoveThing` and `P_DamageMobj` refuse a mirror**, so a child's `A_RemoveMaster`,
   `A_KillMaster` or `A_DamageMaster` cannot reach it.
 - **The missile's target crosses the wire.** `A_CustomMissile` in aim modes 0 and 1 spawns only with
-  a target, and a mirror had none. The enter of a missile whose class has a spawner state carries
-  its shooter's NetID: `SNAP_CLASS_TARGET`, the top bit of the enter's `classId`, says a 2-byte
-  NetID follows, so the record delimits itself and every reader masks the bit. The capture keeps it
-  outside `SnapEntityState`, never compared or checksummed; the client resolves it once, mirror
-  first (`MirrorForNetID`) and then the real actor, and the pointer lives only on the mirror.
+  a target, and a mirror had none. Every missile's enter carries its shooter's NetID, which the
+  spawns and the stop at actors read: `SNAP_CLASS_TARGET`, the top bit of the enter's `classId`,
+  says a 2-byte NetID follows, so the record delimits itself and every reader masks the bit. The
+  capture keeps it outside `SnapEntityState`, never compared or checksummed; the client resolves it
+  once, mirror first (`MirrorForNetID`) and then the real actor, and the pointer lives only on the
+  mirror. It is the shooter the id entered with, kept while the missile holds a target, so an enter
+  re-sent after the explosion, which clears the missile bit, still carries what the Death aims at.
 
 On Complex Doom MAP05, per 5 s: 18-90 jumps against 40-209 resyncs, undecidable 0-1.
 
@@ -1536,6 +1634,12 @@ no gameplay path, which is the condition that makes local simulation correct her
 actors. **Phase travels only where the cycle is deterministic**: `DPhased::Tick` counts 63 to 0 as a
 pure function of its phase, so `DoSectorLightPhased` carries `lPhase`; a flicker has none worth
 sending.
+
+**An actor's attached lights travel in its property set** (Phase 6 step 3c2). From level 3
+`SVC2_FUATHINGUSERLIGHT` stops at existence and no legacy copy stands behind a mirror to read them
+from, so the set names each light by its id and its GLDEFS definition, or a direct light's look,
+and the mirror's list is replaced whole when any of it moves, a joiner's with its enter. The caps
+are four lights and names of 31 characters; one past them is counted as truncated and left out.
 
 **Scrollers and pushers are definitions too, but a client builds none from the map.**
 `P_SpawnScrollers` and `P_SpawnPushers` make nothing in client mode, so a client creates them only
@@ -2659,8 +2763,14 @@ a 2-6 tic transient can be partly missed even when the event arrives promptly.
 #### Known limits
 
 **Mirror spawns (§6.3).**
-- Only the nine spawner actions run on a mirror: client-side ACS a state starts, native `Tick`
-  effects and remote players' weapon states still have no producer.
+- Only the nine spawner actions run on a mirror: client-side ACS a state starts and native `Tick`
+  effects other than a fast projectile's trail and rocket and grenade smoke still have no producer.
+- At level 3 no client draws another player's speed trail. The remote pawn is a hidden copy, whose
+  `Tick` returns before `APowerSpeed::DoEffect`, and it is placed, never given velocity. The
+  trail's mirror drew TNT1A before the trail lost its NetID, so nothing visible was lost. Step 6
+  derives it from the pawn's placements.
+- At level 3 a mirror's smoke reads its class's `NOINTERACTION`, which the wire never carries, as
+  every mirror has it forced, so a server script's change to it neither stops nor starts the smoke.
 - A mirror never runs `A_Jump`, so it follows the default chain; a branch state's spawns come only
   from a record's jump, late, and random tail variants lean to the default branch.
 - `A_SetUserVar` never runs on a mirror, so a spawner parameter reading a user variable sees the
@@ -2670,6 +2780,8 @@ a 2-6 tic transient can be partly missed even when the event arrives promptly.
 - Below ~35 fps eight frames exceed the 8-tic advance clamp, and a FAR mirror loses the tics past
   it, their spawns included.
 - A misprediction can double or miss one spawn; the jump and resync counts bound it.
+- A missile whose Death reaches its mirror on the tic the mirror's ring was seeded spawns nothing
+  from it, as a record that tic is a seed.
 - A hit is a jump the mirror learns late: the tics it owes as the record naming Death arrives would
   replay its flight loop's spawns at the impact point, which the server never made. That advance
   runs no spawners (`ComputeMsAdvanceSpawns`), counted as `after a jump`. The whole advance is held,
@@ -2678,13 +2790,27 @@ a 2-6 tic transient can be partly missed even when the event arrives promptly.
   read as seeded (`ComputeMsEarlySeeded`), even while empty, or a missile flying one looping
   state, whose ring no record takes out of its first seed, or one hitting before its mirror's
   second frame, would never be held.
-- A missile mirror's target: a reflected missile keeps its first target; a shooter whose NetID is
-  reused inside the enter's re-send window gives the trail an unrelated target; a recreated mirror
-  keeps none; and a shooter's mirror destroyed while the server's shooter lives leaves the target
+- A missile mirror's target: a shooter whose NetID is reused inside the enter's re-send window
+  gives the trail an unrelated target; a recreated mirror keeps none; and a shooter's mirror
+  destroyed while the server's shooter lives leaves the target
   NULL. A moving missile's trail then aims back along its velocity, where the shooter it lost stood
   (`ComputeTrailFallback`), counted as `fell back` on the `[snap] missile target` line; a still one
   spawns nothing, counted as `missile caster`. A monster mirror's `A_CustomMissile` has no target,
   as stock clients had none.
+
+**A projectile mirror's stop at an actor (§6, Phase 6 step 3c2).** Each one either misses a stop, or
+makes one the server's missile wouldn't:
+- **An `MF2_REFLECTIVE` actor stops nothing:** whether the server reflects depends on the missile
+  and the actor's chance, so the mirror flies on until the record turns it.
+- **An actor outside the blockmap isn't found.** At level 3 a standing mirror is linked as its class
+  is, and below it the hidden legacy copy is. Only under the dev-mode `fua_csnap_mirror_link 0`,
+  which links a mirror only while it is solid in the collide band, is a shootable actor that isn't
+  solid, or one out of the band, passed.
+
+**Legacy, upstream's gaps (Phase 6 step 8).**
+- A legacy server never sends an `A_ChangeFlag` change to the effects byte: `FlagSetOf` has no set
+  for it, so `SERVERCOMMANDS_SetThingFlags` sends nothing, and a client's copy keeps a trail the
+  server's actor dropped. `netsmoketrail`'s cut lane shows it, unjudged at legacy.
 
 **A routed copy is told once (§6.3)**, to the clients present and in range; a joiner or a late
 arrival misses any still alive, where stock's NetID copy reached both. Complex Doom, Chillax and stock

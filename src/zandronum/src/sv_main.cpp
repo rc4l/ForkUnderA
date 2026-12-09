@@ -2721,6 +2721,9 @@ static void server_SendSetLookTo( AActor *pActor, ULONG ulClient )
 	const ZxActorExt &def = pActor->GetDefault( )->Ext( );
 	if ( ext.SpriteAngle != def.SpriteAngle || ext.SpriteRotation != def.SpriteRotation )
 		SERVERCOMMANDS_SetThingSpriteOrientation( pActor, SPRITEORIENT_SPRITEANGLES, ulClient, SVCF_ONLYTHISCLIENT );
+	if ( ext.VisibleStartAngle != def.VisibleStartAngle || ext.VisibleEndAngle != def.VisibleEndAngle
+		|| ext.VisibleStartPitch != def.VisibleStartPitch || ext.VisibleEndPitch != def.VisibleEndPitch )
+		SERVERCOMMANDS_SetThingSpriteOrientation( pActor, SPRITEORIENT_VISIBLEROTATION, ulClient, SVCF_ONLYTHISCLIENT );
 	if ( ext.ViewYaw != 0 || ext.ViewPitch != 0 || ext.ViewRoll != 0 )
 		SERVERCOMMANDS_SetThingViewAngles( pActor, ulClient, SVCF_ONLYTHISCLIENT );
 	// [Doruk-Aksoy] And the lights its DECORATE attached by id (features/attach-light).
@@ -3187,6 +3190,8 @@ void SERVER_SendFullUpdate( ULONG ulClient )
 
 	// [BB]
 	SERVERCOMMANDS_SetDefaultSkybox( ulClient, SVCF_ONLYTHISCLIENT ); 
+	// [Kaori-Chani] features/net-snapshot: and each sector's, for a level-3 client.
+	zx::netsnapshot::SendSectorSkyboxes( ulClient );
 
 	// [BB] Inform the client about the values of server mod cvars.
 	SERVER_SyncServerModCVars ( ulClient );

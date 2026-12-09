@@ -70,7 +70,13 @@ hello    {"t":"hello","engine":"forkundera","bridge":"2.0.0","pid":N,"caps":[...
   A snapshot client's mirrors, parked in `STAT_INFO` with NetID 0, are listed under their snapshot id
   (`MirrorCount`, `MirrorAt`), marked `mirror`: where no legacy copy holds the id, or every one with `mirrors`
   (`ComputeListsMirror`). A dormant actor is marked `dormant`, so a light left undrawn can be told
-  from a drawn one.
+  from a drawn one. An actor in a sticky chain lists `stuck`, the sticks it carries, and
+  `rides`, set when it is stuck to a host, as a projectile mirror's stop reads the chain. An actor
+  in a ThruBits group lists `thru`, its groups, and one holding a name tag, its own or its class's,
+  lists `tag`, the tag it shows. A row
+  with a blend flag (`+INTERPOLATEANGLES`, `+INTERPOLATESCALE`, `+INTERPOLATEALPHA`) adds its
+  `pitch`, and under `from` the angle, pitch, roll, drawn scale and view alpha the renderer blends
+  from this tic, by the render copy's own rule (`ShownStartsOf`).
   `world.sectorstate {first, count, offsets}`, `world.sidestate {first, count, offsets}` and `world.linestate {first, count}`
   page through every sector's plane heights, light, colour, fade, flats, gravity, friction, special,
   reflection, scale and rotation, every sidedef's textures, light and flags, and every line's alpha and the
@@ -84,6 +90,10 @@ hello    {"t":"hello","engine":"forkundera","bridge":"2.0.0","pid":N,"caps":[...
   `world.thinkers {class}` counts the live thinkers of each class by type name (`Strobe` for
   `DStrobe`), `class` keeping that class and its subclasses (`ComputeThinkerCountJson`); it walks
   the thinking lists only, as `FThinkerIterator` does, so `STAT_INFO`'s mirrors aren't counted.
+  `world.skybox` gives the level's default skybox, `level.DefaultSkybox`: null for none, else its
+  class and tid, marked `mirror` for a snapshot mirror (`ComputeSkyboxJson`). With `args.sector`
+  it adds that sector's ceiling and floor skyboxes in the same form, and its `noceiling` and
+  `nofloor` bits, which a `SkyPicker` with no viewpoint sets (`ComputeSectorSkyboxJson`).
 - **Netgames**: `net.state` is this instance's side of a netgame: its role, a client's connection, the
   server tic it last heard of and its ping, and a server's clients with each one's ping and the last
   server tic it said it saw. `fuactl netdiff` and `netplay` read it.

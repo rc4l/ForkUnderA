@@ -200,7 +200,8 @@ export async function compareTemplate({ name, wad, maps, vantages, boxes, sides 
 
 // [rc4l] A scenario's options with cvars added to one named side, for running a regression test under the behaviour it guards against.
 export function withSideCvars(opts, sideName, cvars) {
-  if (opts.configs) return withConfigCvars(opts, sideName, cvars);
+  // [Doruk-Aksoy] A scenario with both runs its offline sides and its netplay configs, so the name says which.
+  if (opts.configs && !(opts.sides || []).some((s) => s.name === sideName)) return withConfigCvars(opts, sideName, cvars);
   const sides = opts.sides || UZDOOM_VS_OURS;
   if (!sides.some((s) => s.name === sideName)) throw new Error(`${opts.name} has no side ${sideName} (${sides.map((s) => s.name).join(", ")})`);
   return { ...opts, sides: sides.map((s) => (s.name === sideName ? { ...s, cvars: { ...(s.cvars || {}), ...cvars } } : s)) };
@@ -209,8 +210,11 @@ export function withSideCvars(opts, sideName, cvars) {
 // [rc4l] A scenario's options with cvars added to every side, for one setting of a matrix run.
 export function withEverySideCvars(opts, cvars) {
   // [Kaori-Chani] A netplay scenario runs its configs, not sides, so the cvars go on each config's server and clients.
-  if (opts.configs) return { ...opts, configs: opts.configs.map((c) => configWithCvars(c, cvars)) };
-  return { ...opts, sides: (opts.sides || UZDOOM_VS_OURS).map((s) => ({ ...s, cvars: { ...(s.cvars || {}), ...cvars } })) };
+  const out = { ...opts };
+  if (opts.configs) out.configs = opts.configs.map((c) => configWithCvars(c, cvars));
+  // [Doruk-Aksoy] A scenario with both also runs its sides offline, which take the setting as well.
+  if (opts.sides || !opts.configs) out.sides = (opts.sides || UZDOOM_VS_OURS).map((s) => ({ ...s, cvars: { ...(s.cvars || {}), ...cvars } }));
+  return out;
 }
 
 // [rc4l] The cvar sets a --matrix "k=a,b" names, one per value.

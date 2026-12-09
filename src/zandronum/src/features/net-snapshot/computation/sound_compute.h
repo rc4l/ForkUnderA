@@ -54,6 +54,14 @@ unsigned int WriteSnapSound(BYTE* p, const SnapFrame& f, const SnapSoundWire& s)
 // widths unless the server announced ones this build cannot read.
 void ReadSnapSound(SnapCosCursor& c, const SnapFrame& f, const BYTE wire[3], SnapSoundWire& s);
 
+// [Kaori-Chani] Whether an event-carried sound goes to a client by net id rather than as a point:
+// a loop always, which the client keeps until the mirror enters, else once believed for the grace.
+bool ComputeSoundGoesById(bool bLoop, bool bBelieves, unsigned int believedFor, unsigned int grace);
+
+// [Kaori-Chani] Whether a client out of earshot is spared a sound: a one-shot only, since a loop
+// starts evicted there and plays once the client comes near, as a legacy copy's does.
+bool ComputeSoundCulled(bool bLoop, bool bAudible);
+
 }} // namespace zx::netsnapshot
 
 #endif	// __SNAP_SOUND_COMPUTE_H__

@@ -60,7 +60,9 @@ node src/cli.mjs netplay --quit     # stops the set by its tokens
   `world.sectorstate` and `world.sidestate` page through the map's look. `sim.hash` is not comparable
   between a server and a client. `rpc world.cameratextures` lists each camera texture's camera by
   net id, a level-3 client's mirrors marked `mirror: 1`. `rpc world.thinkers {class}` counts live
-  thinkers by class, to hold a client's sector light thinkers to the server's.
+  thinkers by class, to hold a client's sector light thinkers to the server's. `rpc world.skybox`
+  gives the default skybox's class and tid, or null, a mirror marked `mirror: 1`; `{sector}` adds
+  that sector's ceiling and floor skyboxes and its `noceiling` and `nofloor` bits.
   `fua_dev_requestsnapshot` (dev mode) has a client in the game ask for its full update again.
 - `netdiff` compares the map once and the actors against the server's history at the tic each client last
   heard of, leaving the client's own predicted pawn's position out. Settle movers before trusting a map diff.

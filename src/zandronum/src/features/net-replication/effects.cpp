@@ -78,6 +78,12 @@ void SendSpriteAngles(AActor *actor)
 		SERVERCOMMANDS_SetThingSpriteOrientation(actor, SPRITEORIENT_SPRITEANGLES);
 }
 
+void SendVisibleRotation(AActor *actor)
+{
+	if (SendsActor(actor))
+		SERVERCOMMANDS_SetThingSpriteOrientation(actor, SPRITEORIENT_VISIBLEROTATION);
+}
+
 void SendViewAngles(AActor *actor, bool ownerRan)
 {
 	if (!SendsActor(actor))
