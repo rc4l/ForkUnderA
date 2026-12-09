@@ -43,5 +43,6 @@ action native A_ResetModelFlags();
 - `features/sprites/spritebuild.cpp`, `pspritebuild.cpp`, `modelbuild.*`: every frame lookup through `FindFrame`.
 - `protocolspec/spec.misc.txt`, `network_enums.h` (the two `SVC2_` ids, last), `sv_commands.*`, `cl_main.cpp`,
   `sv_main.cpp` (`server_SendSetLookTo`, `SERVER_ResetInventory`).
+- `features/net-replication/actorstate.*`: `SendModelData`, which picks the command.
 - `mcp_rpc.cpp`, `features/mcp-bridge/computation/netrpc_compute.*`: `world.actors`' `mdl`.
 - `CMakeLists.txt`: `changemodel.cpp` in `add_executable( zdoom … )`.

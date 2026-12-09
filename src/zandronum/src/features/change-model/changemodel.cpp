@@ -4,9 +4,9 @@
 #include "features/change-model/changemodel.h"
 #include "features/handoff/gamethread.h"
 #include "features/models/models.h"
+#include "features/net-replication/actorstate.h"
 #include "features/net-session/netrole.h"
 
-#include "a_pickups.h"
 #include "actor.h"
 #include "c_dispatch.h"
 #include "d_player.h"
@@ -14,7 +14,6 @@
 #include "info.h"
 #include "network.h"
 #include "networkshared.h"
-#include "sv_commands.h"
 #include "w_wad.h"
 
 #include <cstddef>
@@ -165,7 +164,7 @@ ModelSpec SpecOf(const AActor *actor)
 	return ov != nullptr ? ov->spec : ModelSpec();
 }
 
-// [Doruk-Aksoy] Sends the actor's overrides, an item a player carries by its player and class, since a client spawns its own copy without a net id.
+// [Doruk-Aksoy] Sends the actor's overrides from a server, unless the text is past what a packet's string carries.
 void Send(AActor *actor, int client)
 {
 	if (!zx::net::IsServer() || (actor->NetworkFlags & NETFL_CLIENTSIDEONLY)) return;
@@ -175,14 +174,7 @@ void Send(AActor *actor, int client)
 		Printf("A_ChangeModel: %s's models are too long to send\n", actor->GetClass()->TypeName.GetChars());
 		return;
 	}
-	const ULONG extra = client < 0 ? MAXPLAYERS : ULONG(client);
-	ServerCommandFlags flags = 0;
-	if (client >= 0) flags = SVCF_ONLYTHISCLIENT;
-	AInventory *item = actor->IsKindOf(RUNTIME_CLASS(AInventory)) ? static_cast<AInventory *>(actor) : NULL;
-	if (item != NULL && item->Owner != NULL && item->Owner->player != NULL)
-		SERVERCOMMANDS_FuaPlayerItemModelData(ULONG(item->Owner->player - players), item->GetClass(), text, extra, flags);
-	else
-		SERVERCOMMANDS_FuaThingModelData(actor, text, extra, flags);
+	zx::netreplication::SendModelData(actor, text, client);
 }
 
 // [Doruk-Aksoy] Gives the actor the spec's override, and sends it from a server, unless it already has that one.
