@@ -178,6 +178,23 @@ TEST(ComputeWorldActorJson, AStencilAndAGravityAreListedOffTheirDefaults)
 }
 
 // [Kaori-Chani] A roll is listed only off 0, in degrees.
+// [Kaori-Chani] A host's stick count and a rider's ride are listed when set, after `dormant`.
+TEST(ComputeWorldActorJson, ASticksCountAndARideAreListedWhenSet)
+{
+	WorldActorRow r;
+	const std::string none = ComputeWorldActorJson(r);
+	EXPECT_EQ(std::string::npos, none.find("stuck"));
+	EXPECT_EQ(std::string::npos, none.find("rides"));
+	r.dormant = true;
+	r.stuck = 2;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"dormant\":1,\"stuck\":2}"));
+	r.stuck = 0;
+	r.rides = true;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"dormant\":1,\"rides\":1}"));
+	r.stuck = 1;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"stuck\":1,\"rides\":1}"));
+}
+
 TEST(ComputeWorldActorJson, ARollIsListedOffZero)
 {
 	WorldActorRow r;
