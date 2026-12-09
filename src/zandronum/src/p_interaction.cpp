@@ -2009,7 +2009,7 @@ dopain:
 			else
 			{
 				justhit = true;
-				FState *painstate = target->FindState(NAME_Pain, ((inflictor && inflictor->Cls().PainType != NAME_None) ? inflictor->Cls().PainType : mod));
+				FState *painstate = target->FindState(NAME_Pain, ((inflictor && inflictor->Cls().PainType != NAME_None) ? FName(inflictor->Cls().PainType) : mod));
 				if (painstate != NULL)
 				{
 					// If we are the server, tell clients about the state change.
@@ -2243,7 +2243,7 @@ bool P_PoisonPlayer (player_t *player, AActor *poisoner, AActor *source, int poi
 		else
 		{ // We need to record these in case the poisoner disappears before poisoncount reaches 0.
 			player->poisontype = poisoner->DamageType;
-			player->poisonpaintype = poisoner->Cls().PainType != NAME_None ? poisoner->Cls().PainType : poisoner->DamageType;
+			player->poisonpaintype = poisoner->Cls().PainType != NAME_None ? FName(poisoner->Cls().PainType) : FName(poisoner->DamageType);
 		}
 		if(player->poisoncount > 100)
 		{
