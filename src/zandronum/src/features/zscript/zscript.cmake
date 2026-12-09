@@ -25,6 +25,7 @@ set(ZSCRIPT_SOURCES
 	"${ZSCRIPT_DIR}/interface/stringformat.cpp"
 	"${ZSCRIPT_DIR}/interface/vmnatives.cpp"
 	"${ZSCRIPT_DIR}/interface/loader.cpp"
+	"${ZSCRIPT_DIR}/interface/eval.cpp"
 	"${ZSCRIPT_GEN_DIR}/zs_sc_man_scanner.h"
 	"${ZSCRIPT_GEN_DIR}/zcc-parse.h")
 

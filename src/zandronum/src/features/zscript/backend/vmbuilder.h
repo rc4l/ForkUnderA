@@ -200,6 +200,8 @@ class FFunctionBuildList
 public:
 	VMFunction *AddFunction(PNamespace *curglobals, const VersionInfo &ver, PFunction *func, FxExpression *code, const FString &name, bool fromdecorate, int currentstate, int statecnt, int lumpnum);
 	void Build();
+	// [rc4l] Drops the functions a failed compile left without building them, so the next build starts clean.
+	void Discard();
 };
 
 extern FFunctionBuildList FunctionBuildList;

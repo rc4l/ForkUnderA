@@ -53,8 +53,13 @@ int BuildScriptFunctions()
 	{
 		Printf(TEXTCOLOR_RED "%d errors while building script functions\n", FScriptPosition::ErrorCounter);
 	}
-	PClass::bVMOperational = FScriptPosition::ErrorCounter == 0;
+	if (FScriptPosition::ErrorCounter == 0) PClass::bVMOperational = true;
 	return FScriptPosition::ErrorCounter;
+}
+
+void DiscardScriptFunctions()
+{
+	FunctionBuildList.Discard();
 }
 
 } // namespace zs

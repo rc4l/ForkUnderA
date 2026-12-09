@@ -23,6 +23,7 @@ struct LumpSource
 
 // [rc4l] The source the compiler reads from; null reads as an empty file system.
 void SetLumpSource(const LumpSource *source);
+const LumpSource *GetLumpSource();
 
 class FileSystem
 {

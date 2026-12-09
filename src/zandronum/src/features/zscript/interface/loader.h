@@ -12,7 +12,10 @@ void InitScriptSystem();
 // [rc4l] Parses and compiles one ZSCRIPT lump and what it includes; returns the errors it found, after which later lumps should not be compiled.
 int CompileScriptLump(int lump);
 
-// [rc4l] Generates code for every function the compiled lumps declared, and lets the VM run; returns the errors.
+// [rc4l] Generates code for every function the compiled lumps declared, and lets the VM run once a build succeeds; returns the errors.
 int BuildScriptFunctions();
+
+// [rc4l] Drops the functions a compile that failed declared, without generating their code.
+void DiscardScriptFunctions();
 
 } // namespace zs

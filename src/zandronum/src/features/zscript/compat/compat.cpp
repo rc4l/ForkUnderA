@@ -27,6 +27,11 @@ void SetLumpSource(const LumpSource *source)
 	Source = source;
 }
 
+const LumpSource *GetLumpSource()
+{
+	return Source;
+}
+
 FileSystem fileSystem;
 
 int FileSystem::CheckNumForFullName(const char *name, bool, int, bool) const

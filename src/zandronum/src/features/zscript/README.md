@@ -62,6 +62,16 @@ node tools/fuactl/scenarios/zscriptbench.mjs                  # on ours
 node tools/fuactl/scenarios/zscriptbench.mjs --uzdoom --jit   # on a UZDoom build
 ```
 
+## Dev tools
+
+`fua_zs_eval <statements>` (dev mode) compiles a line as the body of a static function against FUA's script
+library, which it compiles on first use, and runs it; quote a line holding semicolons.
+
+```
+fua_zs_eval Console.Printf("%d", 6 * 7)
+fua_zs_eval "int a = 2; for (int i = 0; i < 5; i++) a *= 2; Console.Printf(\"%d\", a)"
+```
+
 ## Engine hooks
 
 | where                         | what                                                                                    |
@@ -72,4 +82,4 @@ node tools/fuactl/scenarios/zscriptbench.mjs --uzdoom --jit   # on a UZDoom buil
 | `dobjtype.h`                  | the script members of `PClass` (`VMType`, `Virtuals`, `Fields`, script pointers)        |
 | `c_cvars.h` `ValueAddress`    | where a cvar's value lives, which compiled script reads directly                        |
 | `textures.h` `CountAddress`   | the live texture count, which compiled texture-index bounds checks read                 |
-| `CMakeLists.txt`              | `zscript.cmake`'s sources before `zzautozend.cpp`, and `engine/services.cpp`            |
+| `CMakeLists.txt`              | `zscript.cmake`'s sources before `zzautozend.cpp`, and `engine/`'s files                |

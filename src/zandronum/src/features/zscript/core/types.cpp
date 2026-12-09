@@ -2140,6 +2140,8 @@ void CreateOverrideFunction(MT *self, FName name)
 	}
 
 	Fn->AddVariant(NewPrototype(ret, args), argflags, argnames, *NativeFn->VMPointer, VARF_Method | VARF_Native | ExtraFlags, SUF_ACTOR | SUF_OVERLAY | SUF_WEAPON | SUF_ITEM);
+	// [rc4l] Out of the collector as a symbol table's entries are, since only FnOverrides holds it and a collection between compiles freed it.
+	Fn->Release();
 	self->FnOverrides.Insert(name, Fn);
 }
 

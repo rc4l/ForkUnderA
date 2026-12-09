@@ -981,6 +981,13 @@ void FFunctionBuildList::Build()
 	FxAlloc.FreeAllBlocks();
 }
 
+void FFunctionBuildList::Discard()
+{
+	for (auto &item : mItems) delete item.Code;
+	mItems.Clear();
+	FxAlloc.FreeAllBlocks();
+}
+
 void FFunctionBuildList::DumpJit(bool include_gzdoom_pk3)
 {
 #ifdef HAVE_VM_JIT
