@@ -30,7 +30,7 @@ constexpr int    FINEANGLES = 8192;
 // binary from compiling on Windows for the sake of one helper.
 int64_t fmul(int64_t a, int64_t b) { return zx::ComputeMulShiftS64(a, b, FRACBITS); }
 
-// [rc4l] The engine's finesine fill (r_utility.cpp R_InitTables), the version we corrected:
+// [rc4l] A finesine like the engine's (r_utility.cpp R_InitTables) once the fill was corrected:
 // double(FRACUNIT)*sin, giving a signed 16.16 sine that is negative across the lower half.
 int64_t finesine(int i)
 {
