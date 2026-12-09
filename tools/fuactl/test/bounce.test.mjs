@@ -83,6 +83,15 @@ test("MAP04's east floor is sloped by Plane_Align on its own front", () => {
   assert.equal(t.sector[t.sidedef[align[0].sidefront].sector].heightfloor, 128);
 });
 
+test("MAP06's bouncer starts in the gap between the post's north face and the corridor's wall, too narrow for a step its way", () => {
+  const t = textmap(files(bounce.buildBouncePk3(["MAP06"])), "MAP06");
+  assert.deepEqual(t.sector.map((s) => s.heightceiling), [256, 16]);
+  const [[, , postY], [, , y]] = bounce.MAPS.MAP06.spawn;
+  const gapToPost = y - 6 - (postY + 16), gapToWall = 1088 - (y + 6);
+  assert.ok(gapToPost > 0 && gapToWall > 0, "it fits");
+  assert.ok(gapToPost < 5 && gapToWall < 5, "each side's room is under a step of radius - 1");
+});
+
 test("netbounce.mjs: MAP01's post is spawned by a CLIENTSIDE script, MAP02's by the server inside a corridor 16 high", () => {
   const all = files(net.buildNetBouncePk3());
   const map1 = lump(all, "MAP01", "BEHAVIOR"), map2 = lump(all, "MAP02", "BEHAVIOR");
@@ -118,6 +127,13 @@ test("a client whose copy stopped, left the path, faces the other way or holds n
   assert.match(net.judgeFollow(flight, [at(8, 90), at(16, 0)], B)[0], /faces 90 where the server's faced 0/);
   assert.deepEqual(net.judgeFollow(flight, [undefined, at(16, 0)], B), ["holds no bouncer"]);
   assert.deepEqual(net.judgeFollow([{ tic: 0, actors: [] }], [at(8, 0), at(16, 0)], B), ["the server held no bouncer while it was read"]);
+});
+
+// [Doruk-Aksoy] A bouncer wedged beside the post bounces in place, flipping its facing every tic, in UZDoom too.
+test("a client whose copy stays put where the server's is wedged follows it, and one that stays put while the server's moves does not", () => {
+  const wedged = [0, 1, 2, 3].map((i) => ({ tic: i, actors: [{ c: B, x: 16, y: 0, z: 0, angle: i % 2 ? 240 : 120 }] }));
+  assert.deepEqual(net.judgeFollow(wedged, [at(16, 120), at(16, 240)], B), []);
+  assert.match(net.judgeFollow(flight, [at(16, 0), at(16, 0)], B)[0], /stopped/);
 });
 
 test("the server's recording keeps every new tic once until it is stopped", async () => {
