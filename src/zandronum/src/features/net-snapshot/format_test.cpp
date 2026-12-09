@@ -2611,6 +2611,13 @@ TEST(SnapshotFormat, APropsCarriesOnlyTheUniformSlotsThatAreSet)
 	a.speciesLen = SNAP_PROPS_SPECIES_MAX;
 	memset(a.species, 's', SNAP_PROPS_SPECIES_MAX);
 	a.shooter = 0x1234;
+	a.lightCount = SNAP_PROPS_LIGHTS_MAX;
+	for (unsigned int l = 0; l < SNAP_PROPS_LIGHTS_MAX; ++l)
+	{
+		a.lights[l].idLen = a.lights[l].defLen = SNAP_PROPS_LIGHTNAME_MAX;
+		memset(a.lights[l].id, 'i', SNAP_PROPS_LIGHTNAME_MAX);
+		memset(a.lights[l].def, 'd', SNAP_PROPS_LIGHTNAME_MAX);
+	}
 	const unsigned int widest = WritePropsBody(body, a);
 	EXPECT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + SNAP_EVBYTES_PROPS), widest);
 	EXPECT_LE(SNAP_EVBYTES_PROPS, SNAP_EVBYTES_MAX) << "the envelope sizes every event buffer";
@@ -2627,6 +2634,8 @@ TEST(SnapshotFormat, APropsCarriesOnlyTheUniformSlotsThatAreSet)
 	EXPECT_EQ(SNAP_PROPS_SPECIES_MAX, b.speciesLen);
 	EXPECT_EQ(0, memcmp(a.species, b.species, SNAP_PROPS_SPECIES_MAX));
 	EXPECT_EQ(0x1234, b.shooter);
+	EXPECT_EQ(SNAP_PROPS_LIGHTS_MAX, b.lightCount);
+	EXPECT_EQ(0u, PropsMoved(a, b) & ((DWORD)0xFF << 16)) << "the lights come back as written";
 	EXPECT_EQ(0xFF, b.uniSet);
 	EXPECT_EQ(SNAP_PROPS_MATNAME_MAX, b.matLen);
 	EXPECT_EQ(0x1F, b.argSet);
@@ -2736,6 +2745,65 @@ TEST(SnapshotFormat, APropsCarriesASpeciesAndAShooter)
 	(void)n;
 }
 
+// [Kaori-Chani] A definition's light carries its two names and a direct light its id and its look,
+// each coming back as written, and a body cut anywhere or naming past a cap is refused.
+TEST(SnapshotFormat, APropsCarriesAttachedLights)
+{
+	SnapProps a, b;
+	memset(&a, 0, sizeof(a));
+	a.flags3 = SNAP_PROPS3_LIGHTS;
+	a.lightCount = 2;
+	a.lights[0].idLen = 4;
+	memcpy(a.lights[0].id, "glow", 4);
+	a.lights[0].defLen = 8;
+	memcpy(a.lights[0].def, "REDLIGHT", 8);
+	a.lights[1].idLen = 3;
+	memcpy(a.lights[1].id, "aim", 3);
+	a.lights[1].type = 2;
+	a.lights[1].color = 0xFF2040F0u;
+	a.lights[1].radius1 = -48;
+	a.lights[1].radius2 = 0x12345678;
+	a.lights[1].flags = 0x0140;
+	BYTE body[SNAP_MAX_EVENT_BYTES];
+	const unsigned int n = WritePropsBody(body, a);
+	EXPECT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + 1 + 1 + 1 + 1 + 1 + (2 + 4 + 8)
+		+ (2 + 3 + SNAP_PROPS_LIGHTLOOK)), n)
+		<< "flags, flags2, flags3, the count, a definition's names, a direct light's id and look";
+	ASSERT_TRUE(ReadProps(body + 2, body[1], b));
+	EXPECT_EQ(SNAP_PROPS3_LIGHTS, b.flags3);
+	EXPECT_EQ(0u, PropsMoved(a, b));
+	EXPECT_EQ(0, memcmp("REDLIGHT", b.lights[0].def, 8));
+	EXPECT_EQ(2, b.lights[1].type);
+	EXPECT_EQ(0xFF2040F0u, b.lights[1].color);
+	EXPECT_EQ(-48, b.lights[1].radius1);
+	EXPECT_EQ(0x12345678, b.lights[1].radius2);
+	EXPECT_EQ(0x0140, b.lights[1].flags);
+	for (unsigned int cut = 0; cut < body[1]; ++cut)
+		EXPECT_FALSE(ReadProps(body + 2, cut, b)) << "cut at " << cut;
+
+	// [Kaori-Chani] Too many lights and a long id are capped at the writer, and refused past it.
+	a.lightCount = SNAP_PROPS_LIGHTS_MAX + 3;
+	a.lights[0].idLen = 200;
+	memset(a.lights[0].id, 'x', SNAP_PROPS_LIGHTNAME_MAX);
+	WritePropsBody(body, a);
+	ASSERT_TRUE(ReadProps(body + 2, body[1], b));
+	EXPECT_EQ(SNAP_PROPS_LIGHTS_MAX, b.lightCount) << "the count is capped";
+	EXPECT_EQ(SNAP_PROPS_LIGHTNAME_MAX, b.lights[0].idLen) << "a long id is capped";
+	const unsigned int countAt = 2 + 1 + 1 + 1;
+	ASSERT_EQ(SNAP_PROPS_LIGHTS_MAX, body[countAt]);
+	body[countAt] = SNAP_PROPS_LIGHTS_MAX + 1;
+	EXPECT_FALSE(ReadProps(body + 2, body[1], b)) << "a count past the cap";
+	body[countAt] = SNAP_PROPS_LIGHTS_MAX;
+	body[countAt + 1] = SNAP_PROPS_LIGHTNAME_MAX + 1;
+	EXPECT_FALSE(ReadProps(body + 2, body[1], b)) << "an id past the cap";
+	body[countAt + 1] = SNAP_PROPS_LIGHTNAME_MAX;
+	ASSERT_TRUE(ReadProps(body + 2, body[1], b));
+	const unsigned int defAt = countAt + 1 + 1 + SNAP_PROPS_LIGHTNAME_MAX;
+	ASSERT_EQ(8, body[defAt]);
+	body[defAt] = SNAP_PROPS_LIGHTNAME_MAX + 1;
+	EXPECT_FALSE(ReadProps(body + 2, body[1], b)) << "a definition past the cap";
+}
+
 // [Kaori-Chani] Stencil, gravity and exact alpha come back as written, after the args, and the
 // second flags byte is announced by MORE, which the writer sets and the reader strips.
 TEST(SnapshotFormat, APropsCarriesStencilGravityAndExactAlpha)
@@ -2824,6 +2892,7 @@ TEST(SnapshotFormat, PropsMovedNamesEachFieldThatMoves)
 			"third-byte flag" },
 		{ [](SnapProps & s) { s.speciesLen = 1; }, SNAP_PROPS3_SPECIES << 16, "species length" },
 		{ [](SnapProps & s) { s.shooter = 9; }, SNAP_PROPS3_SHOOTER << 16, "shooter" },
+		{ [](SnapProps & s) { s.lightCount = 1; }, SNAP_PROPS3_LIGHTS << 16, "light count" },
 	};
 	for (const Case & c : cases)
 	{
@@ -2851,6 +2920,15 @@ TEST(SnapshotFormat, PropsMovedNamesEachFieldThatMoves)
 	memcpy(a.species, "ab", 2);
 	memcpy(b.species, "ac", 2);
 	EXPECT_EQ((DWORD)SNAP_PROPS3_SPECIES << 16, PropsMoved(a, b));
+	// [Kaori-Chani] A light moves on a name or on a direct light's look, never a definition's.
+	a = b;
+	a.lightCount = b.lightCount = 1;
+	b.lights[0].type = 3;
+	EXPECT_EQ((DWORD)SNAP_PROPS3_LIGHTS << 16, PropsMoved(a, b)) << "a direct light's look";
+	a.lights[0].defLen = b.lights[0].defLen = 1;
+	EXPECT_EQ(0u, PropsMoved(a, b)) << "a definition's look doesn't travel";
+	b.lights[0].def[0] = 'x';
+	EXPECT_EQ((DWORD)SNAP_PROPS3_LIGHTS << 16, PropsMoved(a, b)) << "a definition's name";
 }
 
 // [Kaori-Chani] A body cut anywhere in the new fields is refused, and a third-byte flag no reader

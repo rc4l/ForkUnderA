@@ -19,6 +19,7 @@
 class AActor;	// declared here so an includer needs no particular header order
 struct PClass;
 struct sector_t;
+struct SnapProps;
 
 // Each present ghost is drawn by a client-side actor of its class that never
 // ticks, written from the sampler each frame (ghostactor.md).
@@ -128,6 +129,10 @@ void SetMirrorPose(MirrorPoseFn pose);
 // them as the server's missile does; features/sticky installs it.
 typedef bool (*OneBodyFn)(const AActor *a, const AActor *b);
 void SetOneBody(OneBodyFn oneBody);
+// [Kaori-Chani] Sets a mirror's attached lights to those its props carry, none without their flag,
+// features/attach-light installing it.
+typedef void (*MirrorLightsFn)(AActor *mirror, const SnapProps &props);
+void SetMirrorLights(MirrorLightsFn lights);
 // [MGOOOOOO] Whether a burrowing mirror's flight from pos at vel meets, within tics, a face the server's missile would not get through, features/burrow installing it; true stops its extrapolation there as a non-burrower's.
 typedef bool (*MirrorStopsAheadFn)(AActor *mirror, const fixed_t pos[3], const fixed_t vel[3], double tics);
 void SetMirrorStopsAhead(MirrorStopsAheadFn stops);

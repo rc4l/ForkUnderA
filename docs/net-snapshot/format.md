@@ -119,8 +119,13 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   degree, and `SNAP_PROPS2_TEAM` and `SNAP_PROPS2_FRIEND` a non-player's `DesignatedTeam` and
   `FriendPlayer`, a byte each. The second byte's `SNAP_PROPS2_MORE` announces a third after its
   fields, whose `SNAP_PROPS3_SPECIES` carries a species off the class's as a name with its length
-  first (`SNAP_PROPS_SPECIES_MAX` at most), and `SNAP_PROPS3_SHOOTER` a missile's shooter off the
-  one its enter named, as a 2-byte NetID. The writer sets each MORE from the byte after it alone
+  first (`SNAP_PROPS_SPECIES_MAX` at most), `SNAP_PROPS3_SHOOTER` a missile's shooter off the
+  one its enter named, as a 2-byte NetID, and `SNAP_PROPS3_LIGHTS` the attached lights: a count
+  (`SNAP_PROPS_LIGHTS_MAX` at most), then each light's id and GLDEFS definition as names with
+  their lengths first (`SNAP_PROPS_LIGHTNAME_MAX` at most), a definition length of 0 being a
+  direct light's, whose type, colour, two radii and flags follow (`SNAP_PROPS_LIGHTLOOK` bytes).
+  A reader older than a third-byte flag skips its field with the bytes after it, so none takes a
+  version. The writer sets each MORE from the byte after it alone
   and the reader strips it; `SNAP_PROPS2_KNOWN` and `SNAP_PROPS3_KNOWN` are what this build
   writes. A body past 254 bytes takes the wide length. `SNAP_EVBYTES_PROPS` is the longest event
   payload there is, so it, not the mover's, is what `SNAP_EVBYTES_MAX` follows.
@@ -288,7 +293,9 @@ Events:
 - `WritePropsBody`, `ReadProps`: the property payload, by set flag, the writer moving a body past
   254 bytes up two for the wide length. `PropsCarry` is whether a set names anything in any flags
   byte, an exact alpha alone included, and `PropsMoved` which fields two sets differ in, the second
-  byte's in bits 8-15 and the third's in bits 16-23. `QuantScale` is a scale at
+  byte's in bits 8-15 and the third's in bits 16-23. `WritePropsLight` and `ReadPropsLight` are
+  one attached light's bytes, and `PropsLightMoved` whether two lights differ in what travels,
+  never a definition's look, which GLDEFS holds. `QuantScale` is a scale at
   1/256 in two bytes, `PropsUniformCount` the slots a set mask names, and `PutFloat32` and
   `ReadFloat32` one uniform's or sprite offset's float, the only floats on the wire.
 

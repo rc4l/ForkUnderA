@@ -249,6 +249,9 @@ The property slots:
   so it pauses while the engine freezes time (a wipe, a save).
 - `PropStats`: live slots, changes seen, sets refused for want of a slot, material names cut
   to `SNAP_PROPS_MATNAME_MAX`, and the pass's own size and sweep time, for the report.
+  The truncated count also takes a species left out for its length, and an attached light left
+  out past `SNAP_PROPS_LIGHTS_MAX`, for a name past `SNAP_PROPS_LIGHTNAME_MAX`, or for a type or
+  flags past their bytes.
 - `PropsToTell`, `PropsMarkedIds`: a set is told once to each client that holds the entity,
   rather than taking a slot, so the table carries what changes during a life and nothing else.
   The capture keeps one mark an id of what was told -- `ComputePropMark` over the bytes that

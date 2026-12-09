@@ -490,11 +490,20 @@ typedef char snap_assert_selfdesc_range[
 // the sprite offset, the view angles, the sprite angles, and a non-player's team and friend player.
 // [Kaori-Chani] Then a third flags byte with a species name and its length byte, and a shooter id,
 // the length being wide (three bytes) once the body passes 254.
+// [Kaori-Chani] Then a count of attached lights, each an id and a definition by name, a direct
+// light's look (type, colour, two radii and flags) standing in for the definition's name.
 #define SNAP_PROPS_MATNAME_MAX	63
 #define SNAP_PROPS_SPECIES_MAX	63
+#define SNAP_PROPS_LIGHTS_MAX	4
+#define SNAP_PROPS_LIGHTNAME_MAX	31
+#define SNAP_PROPS_LIGHTLOOK	15
 #define SNAP_EVBYTES_PROPS	( 3 + 1 + 4 + 2 + 1 + SNAP_PROPS_MATNAME_MAX \
 	+ 1 + 8 * 4 * 4 + 1 + 5 * 4 + 3 + 2 + 1 + 2 + 5 + 8 + 6 + 4 + 1 + 1 \
-	+ 1 + 1 + SNAP_PROPS_SPECIES_MAX + 2 )
+	+ 1 + 1 + SNAP_PROPS_SPECIES_MAX + 2 \
+	+ 1 + SNAP_PROPS_LIGHTS_MAX * (2 + 2 * SNAP_PROPS_LIGHTNAME_MAX) )
+// [Kaori-Chani] A look no longer than a definition's name, so the widest light names one.
+typedef char snap_assert_props_light_look[
+	(SNAP_PROPS_LIGHTLOOK <= SNAP_PROPS_LIGHTNAME_MAX) ? 1 : -1];
 // [Kaori-Chani] A wide length counts the rest of the body, so the body past it fits two bytes.
 typedef char snap_assert_props_length_wide[
 	(SNAP_EVBYTES_PROPS - 3 <= SNAP_EVLEN_WIDE_MAX) ? 1 : -1];
@@ -1738,8 +1747,9 @@ inline void ReadPSprite(const BYTE* p, SnapPSpriteState& s)
 
 #define SNAP_PROPS3_SPECIES	0x01	// [Kaori-Chani] a species off the class's, its length first
 #define SNAP_PROPS3_SHOOTER	0x02	// [Kaori-Chani] a shooter off its enter's, a net id
+#define SNAP_PROPS3_LIGHTS	0x04	// [Kaori-Chani] the attached lights, their count first
 // [Kaori-Chani] The third byte's flags this build writes.
-#define SNAP_PROPS3_KNOWN	0x03
+#define SNAP_PROPS3_KNOWN	0x07
 
 // Uniform slots an actor can hold values of its own in; capture.cpp asserts this against
 // the materials feature's own kActorUniformVec4s, which is where it comes from.
@@ -1747,6 +1757,18 @@ inline void ReadPSprite(const BYTE* p, SnapPSpriteState& s)
 
 // [Kaori-Chani] An actor's args, AActor::args; a mask bit past them is a bad body.
 #define SNAP_PROPS_ARG_COUNT	5
+
+// [Kaori-Chani] One attached light: its id and a GLDEFS definition by name, or for none (defLen 0)
+// A_AttachLight's type, colour (0xAARRGGBB), two radii and flags.
+struct SnapPropsLight
+{
+	BYTE	idLen, defLen;
+	char	id[SNAP_PROPS_LIGHTNAME_MAX + 1], def[SNAP_PROPS_LIGHTNAME_MAX + 1];
+	BYTE	type;
+	DWORD	color;
+	int		radius1, radius2;
+	WORD	flags;
+};
 
 // An entity's properties as they travel. `flags` says which are carried: one
 // left out is the class default, which is what a mirror already has.
@@ -1778,6 +1800,8 @@ struct SnapProps
 	BYTE	speciesLen;			// [Kaori-Chani] the species name, at most SNAP_PROPS_SPECIES_MAX
 	char	species[SNAP_PROPS_SPECIES_MAX + 1];
 	WORD	shooter;			// [Kaori-Chani] the shooter's net id, never 0 under the flag
+	BYTE	lightCount;			// [Kaori-Chani] at most SNAP_PROPS_LIGHTS_MAX, in its order
+	SnapPropsLight	lights[SNAP_PROPS_LIGHTS_MAX];
 };
 
 namespace zx { namespace netsnapshot {
@@ -1864,6 +1888,16 @@ inline bool PropsCarry(const SnapProps& s)
 	return (s.flags | s.flags2 | s.flags3) != 0;
 }
 
+// [Kaori-Chani] Whether two lights differ in what travels, a definition's look being GLDEFS's own.
+inline bool PropsLightMoved(const SnapPropsLight& a, const SnapPropsLight& b)
+{
+	if ((a.idLen != b.idLen) || (a.defLen != b.defLen) || (memcmp(a.id, b.id, a.idLen) != 0)
+		|| (memcmp(a.def, b.def, a.defLen) != 0))
+		return true;
+	return (a.defLen == 0) && ((a.type != b.type) || (a.color != b.color)
+		|| (a.radius1 != b.radius1) || (a.radius2 != b.radius2) || (a.flags != b.flags));
+}
+
 // [Kaori-Chani] Which fields two sets differ in, the first flags byte's in the low byte, the
 // second's above it and the third's above that: a field moves when its flag or any value differs.
 inline DWORD PropsMoved(const SnapProps& a, const SnapProps& b)
@@ -1909,7 +1943,35 @@ inline DWORD PropsMoved(const SnapProps& a, const SnapProps& b)
 		m |= (DWORD)SNAP_PROPS3_SPECIES << 16;
 	if (a.shooter != b.shooter)
 		m |= (DWORD)SNAP_PROPS3_SHOOTER << 16;
+	if (a.lightCount != b.lightCount)
+		m |= (DWORD)SNAP_PROPS3_LIGHTS << 16;
+	for (unsigned int l = 0; (l < a.lightCount) && (l < SNAP_PROPS_LIGHTS_MAX); ++l)
+		if (PropsLightMoved(a.lights[l], b.lights[l]))
+			m |= (DWORD)SNAP_PROPS3_LIGHTS << 16;
 	return m;
+}
+
+// [Kaori-Chani] One light's bytes, each name capped, and a direct light's look after its names.
+inline unsigned int WritePropsLight(BYTE* p, const SnapPropsLight& l)
+{
+	const unsigned int idLen = (l.idLen <= SNAP_PROPS_LIGHTNAME_MAX)
+		? l.idLen : SNAP_PROPS_LIGHTNAME_MAX;
+	const unsigned int defLen = (l.defLen <= SNAP_PROPS_LIGHTNAME_MAX)
+		? l.defLen : SNAP_PROPS_LIGHTNAME_MAX;
+	unsigned int n = 0;
+	p[n++] = (BYTE)idLen;
+	memcpy(p + n, l.id, idLen);	n += idLen;
+	p[n++] = (BYTE)defLen;
+	memcpy(p + n, l.def, defLen);	n += defLen;
+	if (defLen == 0)
+	{
+		p[n++] = l.type;
+		Put32(p + n, l.color);	n += 4;
+		Put32(p + n, (DWORD)l.radius1);	n += 4;
+		Put32(p + n, (DWORD)l.radius2);	n += 4;
+		Put16(p + n, l.flags);	n += 2;
+	}
+	return n;
 }
 
 // Body only; see WriteEventBody. The length byte counts everything after it.
@@ -2029,6 +2091,14 @@ inline unsigned int WritePropsBody(BYTE* p, const SnapProps& s)
 		{
 			Put16(p + n, s.shooter);	n += 2;
 		}
+		if (flags3 & SNAP_PROPS3_LIGHTS)
+		{
+			const unsigned int count = (s.lightCount <= SNAP_PROPS_LIGHTS_MAX)
+				? s.lightCount : SNAP_PROPS_LIGHTS_MAX;
+			p[n++] = (BYTE)count;
+			for (unsigned int l = 0; l < count; ++l)
+				n += WritePropsLight(p + n, s.lights[l]);
+		}
 	}
 	// Never 0: a zero length is EventRecordBytes' own sentinel for a bad body.
 	const unsigned int body = n - lenAt - 1;
@@ -2042,6 +2112,34 @@ inline unsigned int WritePropsBody(BYTE* p, const SnapProps& s)
 	p[lenAt] = (BYTE)SNAP_EVLEN_WIDE;
 	Put16(p + lenAt + 1, (WORD)body);
 	return n + 2;
+}
+
+// [Kaori-Chani] One light at n, moving n past it; false for a body that cuts it short or a name
+// past the cap.
+inline bool ReadPropsLight(const BYTE* p, unsigned int len, unsigned int& n, SnapPropsLight& l)
+{
+	if ((n + 1) > len)
+		return false;
+	const unsigned int idLen = p[n++];
+	if ((idLen > SNAP_PROPS_LIGHTNAME_MAX) || ((n + idLen + 1) > len))
+		return false;
+	l.idLen = (BYTE)idLen;
+	memcpy(l.id, p + n, idLen);	n += idLen;
+	const unsigned int defLen = p[n++];
+	if ((defLen > SNAP_PROPS_LIGHTNAME_MAX) || ((n + defLen) > len))
+		return false;
+	l.defLen = (BYTE)defLen;
+	memcpy(l.def, p + n, defLen);	n += defLen;
+	if (defLen != 0)
+		return true;
+	if ((n + SNAP_PROPS_LIGHTLOOK) > len)
+		return false;
+	l.type = p[n++];
+	l.color = Read32(p + n);	n += 4;
+	l.radius1 = (int)Read32(p + n);	n += 4;
+	l.radius2 = (int)Read32(p + n);	n += 4;
+	l.flags = Read16(p + n);	n += 2;
+	return true;
 }
 
 // Payload only, past the length byte, `len` being what that byte said. False
@@ -2207,6 +2305,18 @@ inline bool ReadProps(const BYTE* p, unsigned int len, SnapProps& s)
 			if ((n + 2) > len)
 				return false;
 			s.shooter = Read16(p + n);	n += 2;
+		}
+		if (s.flags3 & SNAP_PROPS3_LIGHTS)
+		{
+			if ((n + 1) > len)
+				return false;
+			const unsigned int count = p[n++];
+			if (count > SNAP_PROPS_LIGHTS_MAX)
+				return false;
+			s.lightCount = (BYTE)count;
+			for (unsigned int l = 0; l < count; ++l)
+				if (!ReadPropsLight(p, len, n, s.lights[l]))
+					return false;
 		}
 	}
 	return true;

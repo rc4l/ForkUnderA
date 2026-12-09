@@ -165,6 +165,15 @@ struct GhostShown
 }
 static TMap<unsigned int, GhostShown> g_shown;
 
+// [Kaori-Chani] Who sets a mirror's attached lights (SetMirrorLights), none until attach-light
+// installs it.
+static zx::netsnapshot::MirrorLightsFn g_mirrorLights = NULL;
+
+void zx::netsnapshot::SetMirrorLights(MirrorLightsFn lights)
+{
+	g_mirrorLights = lights;
+}
+
 // Scale, roll, material and args onto one mirror. A flag the set leaves out is the class
 // default, which a mirror spawned from that class already has.
 // [Kaori-Chani] A shown mirror's kept looks, where given, hold the scale and roll its flags blend.
@@ -274,6 +283,9 @@ static void ghost_ApplyPropsTo(AActor * pMirror, const SnapProps & props,
 			zx::actormaterials::ApplyActorUniform(pMirror, (int)u, value);
 		}
 	}
+	// [Kaori-Chani] Its attached lights, which the listener sets again only where they moved.
+	if (g_mirrorLights != NULL)
+		g_mirrorLights(pMirror, props);
 }
 
 // From the event: kept for this id, and onto its mirror where one stands.

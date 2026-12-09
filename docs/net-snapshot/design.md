@@ -1595,6 +1595,12 @@ actors. **Phase travels only where the cycle is deterministic**: `DPhased::Tick`
 pure function of its phase, so `DoSectorLightPhased` carries `lPhase`; a flicker has none worth
 sending.
 
+**An actor's attached lights travel in its property set** (Phase 6 step 3c2). From level 3
+`SVC2_FUATHINGUSERLIGHT` stops at existence and no legacy copy stands behind a mirror to read them
+from, so the set names each light by its id and its GLDEFS definition, or a direct light's look,
+and the mirror's list is replaced whole when any of it moves, a joiner's with its enter. The caps
+are four lights and names of 31 characters; one past them is counted as truncated and left out.
+
 **Scrollers and pushers are definitions too, but a client builds none from the map.**
 `P_SpawnScrollers` and `P_SpawnPushers` make nothing in client mode, so a client creates them only
 from `DoScroller` and `DoPusher`, sent at the join (`SERVER_UpdateMovers`), and ACS's `SetScroller`,

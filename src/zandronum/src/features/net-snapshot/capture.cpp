@@ -3481,7 +3481,32 @@ static bool snap_PropsOffDefaults(const AActor * pActor)
 		|| (snap_HasAllies(pActor)
 			&& ((pActor->Ext().DesignatedTeam != pDef->Ext().DesignatedTeam)
 				|| (pActor->FriendPlayer != pDef->FriendPlayer)))
-		|| snap_SpeciesOff(pActor, pDef) || (snap_ShooterOff(pActor) != 0);
+		|| snap_SpeciesOff(pActor, pDef) || (snap_ShooterOff(pActor) != 0)
+		|| (pActor->Ext().UserLights.Size() != 0);
+}
+
+// [Kaori-Chani] One attached light as it travels, false for a name or a field it can't carry.
+static bool snap_PropsLightOf(const zx::attachlight::UserLight & light, SnapPropsLight & out)
+{
+	const char * const pszId = FName(ENamedName(light.id)).GetChars();
+	const char * const pszDef = (light.def != 0) ? FName(ENamedName(light.def)).GetChars() : "";
+	const size_t idLen = strlen(pszId), defLen = strlen(pszDef);
+	if ((idLen > SNAP_PROPS_LIGHTNAME_MAX) || (defLen > SNAP_PROPS_LIGHTNAME_MAX)
+		|| (light.type < 0) || (light.type > 0xFF) || (light.flags < 0) || (light.flags > 0xFFFF))
+		return false;
+	out.idLen = (BYTE)idLen;
+	memcpy(out.id, pszId, idLen);
+	out.defLen = (BYTE)defLen;
+	memcpy(out.def, pszDef, defLen);
+	if (defLen == 0)
+	{
+		out.type = (BYTE)light.type;
+		out.color = light.color;
+		out.radius1 = light.radius1;
+		out.radius2 = light.radius2;
+		out.flags = (WORD)light.flags;
+	}
+	return true;
 }
 
 // What this actor carries away from its class: scale, roll, a material and args.
@@ -3628,6 +3653,18 @@ static SnapProps snap_PropsOf(const AActor * pActor)
 		p.flags3 |= SNAP_PROPS3_SHOOTER;
 		p.shooter = shooter;
 	}
+	// [Kaori-Chani] Its attached lights in their order, one past the cap or one it can't carry
+	// counted and left out.
+	for (unsigned int l = 0; l < ext.UserLights.Size(); ++l)
+	{
+		if ((p.lightCount < SNAP_PROPS_LIGHTS_MAX)
+			&& snap_PropsLightOf(ext.UserLights[l], p.lights[p.lightCount]))
+			++p.lightCount;
+		else
+			++g_propTruncated;
+	}
+	if (p.lightCount != 0)
+		p.flags3 |= SNAP_PROPS3_LIGHTS;
 	return p;
 }
 
@@ -3898,11 +3935,11 @@ void zx::netsnapshot::PropStats(unsigned int & live, unsigned int & changes,
 // the third's, NULL for a bit no field uses.
 static const char * const g_propBitNames[SNAPPROPCENSUS_BITS] = { "scale", "roll", "material",
 	"uniforms", "args", "stencil", "gravity", NULL, "alpha", "sprite", "offset", "view",
-	"sprite angles", "team", "friend player", NULL, "species", "shooter", NULL, NULL, NULL, NULL,
-	NULL, NULL };
+	"sprite angles", "team", "friend player", NULL, "species", "shooter", "lights", NULL, NULL,
+	NULL, NULL, NULL };
 // [Kaori-Chani] A field added to any byte needs its name above.
 typedef char snap_assert_prop_census_names[((SNAP_PROPS_GRAVITY == 0x40)
-	&& (SNAP_PROPS2_KNOWN == 0x7F) && (SNAP_PROPS3_KNOWN == 0x03)) ? 1 : -1];
+	&& (SNAP_PROPS2_KNOWN == 0x7F) && (SNAP_PROPS3_KNOWN == 0x07)) ? 1 : -1];
 
 // [Kaori-Chani] The named bits counted off 0, as "name count" pairs, or "none".
 static FString snap_PropBitList(const unsigned int * byBit)

@@ -289,8 +289,10 @@ its uniforms, its args, its stencil colour and its gravity onto the mirror, so a
 the server's args, the sprite offset, view angles and sprite angles, and a non-player's designated
 team and friend player, which the projectile stop's ally test reads; a missile nothing can stop at
 isn't sent them, as every player's missile has a friend player. A told species replaces the
-mirror's, and a set without one gives it back to its class, which `GetSpecies` reads. A told exact
-alpha is kept
+mirror's, and a set without one gives it back to its class, which `GetSpecies` reads.
+Told attached lights replace the mirror's list through the listener features/attach-light
+installs (`SetMirrorLights`), which attaches them again only where the list moved, and a set
+without them leaves it none. A told exact alpha is kept
 by NetID too, and each frame draws it while the render word's 63rd is the one it rounds to, the 63rd
 itself otherwise; a told copied sprite likewise, drawn over the state's while the pose is in the
 qstate it names, and before the recorder reads what the mirror draws.
@@ -761,7 +763,8 @@ Twenty-one files call this header:
   `gl_RecreateAllAttachedLights`, after their thinker walks; `ActorBehindMirror` in `gl_AttachUserLights`,
   so a mirror shows the lights DECORATE attached to its legacy copy (a `[Doruk-Aksoy]` line).
 - `features/attach-light/attachlight.cpp`: `MirrorForNetID` in `Relight`, which attaches a mirror's lights again
-  with its legacy copy's (a `[Doruk-Aksoy]` line).
+  with its legacy copy's (a `[Doruk-Aksoy]` line), and installs `SetMirrorLights`, which sets a
+  mirror's list from its property set (`MirrorLights`).
 - `features/acs-traces/acstraces.cpp`: `MirrorStandsIn` in `fua_LineTrace`'s decision and a rule
   tracer's, which pass only a mirror with a legacy copy.
 - `p_map.cpp`: `ClientShotHit` in `P_LineAttack`, which counts a client's own trace and hands

@@ -22,7 +22,9 @@ action native A_RemoveLight(name lightid);
   The server sends `SVC2_FUATHINGUSERLIGHT` and `SVC2_FUAREMOVETHINGUSERLIGHT` (suppressed from netcode level 3,
   where the snapshot carries existence), and a joiner gets every attached light with the actor
   (`server_SendSetLookTo`). A client-side actor keeps its lights to itself. A snapshot mirror shows the lights of
-  the copy behind it.
+  the copy behind it, and from level 3, with no copy, its own, which its property set carries
+  (`SNAP_PROPS3_LIGHTS`: four, with names of 31 characters, at most) and `MirrorLights` sets, a
+  joiner's with its enter.
 - **Saves** keep the lists (SAVEVER 4574), which UZDoom's do not.
 
 ## In-engine hooks
@@ -39,3 +41,5 @@ action native A_RemoveLight(name lightid);
 - `mcp_rpc.cpp`, `features/mcp-bridge/computation/netrpc_compute.*`: `world.actors` lists a light's colour, sizes
   and spot pitch.
 - `CMakeLists.txt`: `attachlight.cpp` in `add_executable( zdoom … )`.
+- `features/net-snapshot/format.h`, `capture.cpp`, `ghostactor.*`: the lights in `SnapProps`, read
+  from `UserLights`, and the listener this feature installs (`SetMirrorLights`).
