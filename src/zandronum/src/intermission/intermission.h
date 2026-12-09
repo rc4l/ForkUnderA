@@ -304,6 +304,7 @@ public:
 	void Ticker ();
 	void Drawer ();
 	void Destroy();
+	DIntermissionScreen *GetScreen() { return mScreen; }	// [Doruk-Aksoy] for fua_finale
 
 	friend void F_AdvanceIntermission();
 };
@@ -325,6 +326,9 @@ void F_StartFinale (const char *music, int musicorder, int cdtrack, unsigned int
 
 // [rc4l] uzdoom@6389b6b91: registers an end sequence of one picture and returns its name.
 FName MakeEndPic(const char *string);
+
+// [Doruk-Aksoy] Registers desc under intname, replacing (and freeing) one already there.
+void ReplaceIntermission(FName intname, FIntermissionDescriptor *desc);
 
 
 
