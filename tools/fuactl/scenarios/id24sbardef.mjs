@@ -163,9 +163,10 @@ export function judgePictureCounts(counts, { barShare, fullCount, what }) {
   return faults;
 }
 
-async function picture(c) {
+// [Doruk-Aksoy] Each renderer's run shoots under its own name, since the jobs side by side share one sweep/ folder.
+async function picture(c, label) {
   await cap.waitTics(c, 3);
-  const shot = await ui.screenshot(c, resolveEngine(), "id24sbardef");
+  const shot = await ui.screenshot(c, resolveEngine(), `id24sbardef-${label.replace(/\W+/g, "_")}`);
   const palette = iwadPalette();
   return pictureCounts(decodePNG(shot.path), palette[COLOURS.ZXBAR], palette[COLOURS.ZXFULL]);
 }
@@ -180,14 +181,14 @@ async function judgeAnimation(c) {
   return seen.has("ZXANIA") && seen.has("ZXANIB") ? [] : [`the animation at 300,188 showed ${[...seen].join(",") || "nothing"}, not both ZXANIA and ZXANIB`];
 }
 
-async function judgeOffline(c) {
+async function judgeOffline(c, label) {
   await cap.exec(c, "screenblocks 10");
   await cap.waitTics(c, 5);
   const start = await report(c);
   const faults = judgeDraws(start, { bar: 0, want: START, absent: START_ABSENT, what: "a fresh player" });
   if (start.facts && (start.facts.session !== 0 || start.facts.hud !== 0 || start.facts.mode !== 2)) faults.push(`a fresh player: session ${start.facts.session} hud ${start.facts.hud} mode ${start.facts.mode}, not 0, 0 and 2`);
   if (!start.draws.some(([n, , y]) => /^STF/.test(n) && y >= 160)) faults.push("no face was drawn");
-  faults.push(...judgePictureCounts(await picture(c), { barShare: [0.4, 1], fullCount: [0, 50], what: "the status bar's picture" }));
+  faults.push(...judgePictureCounts(await picture(c, label), { barShare: [0.4, 1], fullCount: [0, 50], what: "the status bar's picture" }));
   faults.push(...await judgeAnimation(c));
   for (const cmd of ["give BlueCard", "give GreenArmor", "give Shotgun", "use Shotgun"]) await cap.exec(c, cmd);
   await cap.waitTics(c, 60);
@@ -199,7 +200,7 @@ async function judgeOffline(c) {
   await cap.exec(c, "screenblocks 11");
   await cap.waitTics(c, 5);
   faults.push(...judgeDraws(await report(c), { bar: 1, want: FULLSCREEN, only: true, what: "the fullscreen HUD" }));
-  faults.push(...judgePictureCounts(await picture(c), { barShare: [0, 0.05], fullCount: [300, Infinity], what: "the fullscreen HUD's picture" }));
+  faults.push(...judgePictureCounts(await picture(c, label), { barShare: [0, 0.05], fullCount: [300, Infinity], what: "the fullscreen HUD's picture" }));
   await cap.exec(c, "screenblocks 12");
   await cap.waitTics(c, 5);
   faults.push(...judgeDraws(await report(c), { bar: 2, only: true, what: "no HUD" }));
@@ -209,7 +210,7 @@ async function judgeOffline(c) {
 
 export async function judgeLaunch(c, inst, label) {
   await cap.waitTics(c, 10);
-  return result(label, await judgeOffline(c), "each element draws where its alignment puts it while its conditions hold, the fullscreen bar and the empty one in their HUD states");
+  return result(label, await judgeOffline(c, label), "each element draws where its alignment puts it while its conditions hold, the fullscreen bar and the empty one in their HUD states");
 }
 
 // [Doruk-Aksoy] A player client draws its own bar as a cooperative one: its colour behind the face, the coop mark, and the key it took up.
