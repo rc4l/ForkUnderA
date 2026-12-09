@@ -1,9 +1,10 @@
 // [Kaori-Chani] Speed-50 missiles fired at a barrel, a barrel's edge, a barrel rolling toward the
-// gunner, a pillar's corner and a monster carrying a stuck dart, the clients at 150 ms: exit 0
-// when no machine's copy of a missile in flight, read each tic, reaches more than 8 units past its
-// lane's target, as at level 3 a mirror flew past the last four until the death record came, and
-// every machine's carrier shows the dart's stick before its missile arrives, a legacy client
-// judged only on seeing each lane's flight.
+// gunner, a pillar's corner, a monster carrying a stuck dart and down at the floor, the clients at
+// 150 ms: exit 0 when no machine's copy of a missile in flight, read each tic, reaches more than 8
+// units past its lane's target, the floor's where the server's struck it, as at level 3 a mirror
+// flew past the targets, or slid along the floor, until the death record came, and every
+// machine's carrier shows the dart's stick before its missile arrives, a legacy client judged
+// only on seeing each lane's flight.
 //
 // usage:  node scenarios/netovershoot.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -15,6 +16,8 @@ import { addPlayerStarts, who, result } from "../src/netacs.mjs";
 import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const GUNNER = "ZxRocketeer", GUNNER_ED = 20461, GUNNER_TID = 23;
+// [Kaori-Chani] The floor lane's gunner, which fires its missile this many degrees down.
+export const DIVER = "ZxDiver", DIVER_ED = 20465, DIVE_PITCH = 4;
 export const ROCKET = "ZxSlowRocket", BARREL = "ZxBarrel", BARREL_ED = 20462;
 export const ROLLER = "ZxRollingBarrel", ROLLER_ED = 20463;
 export const CARRIER = "ZxCarrier", CARRIER_ED = 20464, DART = "ZxStuckDart";
@@ -40,13 +43,14 @@ export const DART_GAP = 96, DART_SPEED = 16, DART_HEIGHT = 24;
 // the clients, as a level-3 stick arriving before its mirror is dropped.
 export const WAKE_TICS = 20;
 // [Kaori-Chani] The lanes by their y, each with its target's near edge, null for the rolling
-// barrel's, which each read gives.
+// barrel's, which each read gives, and the floor's, which is where the server's missile struck.
 export const LANES = [
   { name: "barrel", y: 256, edge: BARREL_X - BARREL_RADIUS },
   { name: "graze", y: 448, edge: BARREL_X - BARREL_RADIUS },
   { name: "rolling", y: 640, edge: null },
   { name: "pillar", y: 832, edge: PILLAR_X },
   { name: "carried", y: 1024, edge: BARREL_X - BARREL_RADIUS },
+  { name: "floor", y: 1216, edge: null, struck: true },
 ];
 // [Kaori-Chani] How far off its lane's y a row still stands on it.
 export const LANE_BAND = 64;
@@ -82,6 +86,17 @@ Actor ${GUNNER} ${GUNNER_ED}
     Loop
   See:
     TROO F 1 A_SpawnProjectile("${ROCKET}", 32, 0, 0, CMF_AIMDIRECTION)
+    TROO A -1
+    Stop
+  }
+}
+
+Actor ${DIVER} : ${GUNNER} ${DIVER_ED}
+{
+  States
+  {
+  See:
+    TROO F 1 A_SpawnProjectile("${ROCKET}", 32, 0, 0, CMF_AIMDIRECTION, ${DIVE_PITCH})
     TROO A -1
     Stop
   }
@@ -200,14 +215,16 @@ const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8",
 
 export function buildOvershootMap() {
   const m = new UdmfMap();
-  const room = m.room(0, 0, 1536, 1216, ROOM, () => ({ side: { texturemiddle: "STARTAN2" } }));
+  const room = m.room(0, 0, 1536, 1408, ROOM, () => ({ side: { texturemiddle: "STARTAN2" } }));
   const pillarY = laneNamed("pillar").y + PILLAR_GAP;
   m.block(PILLAR_X, pillarY, PILLAR_X + PILLAR_SIZE, pillarY + PILLAR_SIZE,
     { ...ROOM, heightfloor: 256 }, room, () => ({ texturebottom: "STARTAN2" }));
   m.thing({ x: 448, y: 64, angle: 90, type: 1 });
   addPlayerStarts(m, [[640, 64], [832, 64], [1280, 64]]);
-  for (const lane of LANES)
-    m.thing({ x: GUNNER_X, y: lane.y, angle: 0, type: GUNNER_ED, id: GUNNER_TID, dormant: true });
+  for (const lane of LANES) {
+    m.thing({ x: GUNNER_X, y: lane.y, angle: 0, type: lane.struck ? DIVER_ED : GUNNER_ED,
+      id: GUNNER_TID, dormant: true });
+  }
   m.thing({ x: BARREL_X, y: laneNamed("barrel").y, angle: 0, type: BARREL_ED });
   m.thing({ x: BARREL_X, y: laneNamed("graze").y + GRAZE, angle: 0, type: BARREL_ED });
   m.thing({ x: BARREL_X, y: laneNamed("rolling").y, angle: 180, type: ROLLER_ED, id: GUNNER_TID,
@@ -232,22 +249,23 @@ export function laneOf(r) {
   return LANES.find((l) => Math.abs(r.y - l.y) < LANE_BAND) || null;
 }
 
-// [Kaori-Chani] A lane's target's near edge in one read: its own, or the rolling barrel's there,
-// null without it.
-export function edgeOf(lane, rows) {
+// [Kaori-Chani] A lane's target's near edge in one read: its own, the rolling barrel's there, or
+// the floor's, so its missile's centre is judged past `touch`, null without it.
+export function edgeOf(lane, rows, touch = null) {
   if (lane.edge !== null) return lane.edge;
+  if (lane.struck) return (touch === null) ? null : touch + ROCKET_RADIUS;
   const r = (rows || []).find((a) => a.c === ROLLER);
   return r ? r.x - BARREL_RADIUS : null;
 }
 
 // [Kaori-Chani] How far past its lane's target the front of each missile in flight reaches in one
-// read, by lane.
-export function pastIn(rows) {
+// read, by lane, the floor's struck at `touch`.
+export function pastIn(rows, touch = null) {
   const past = {};
   for (const r of rows || []) {
     if ((r.c !== ROCKET) || (r.sprite !== FLY_SPRITE)) continue;
     const lane = laneOf(r);
-    const edge = lane ? edgeOf(lane, rows) : null;
+    const edge = lane ? edgeOf(lane, rows, touch) : null;
     if (edge === null) continue;
     const p = r.x + ROCKET_RADIUS - edge;
     past[lane.name] = (past[lane.name] === undefined) ? p : Math.max(past[lane.name], p);
@@ -255,12 +273,23 @@ export function pastIn(rows) {
   return past;
 }
 
+// [Kaori-Chani] Where the server's floor-lane missile struck: its x in the first read that holds
+// it out of its flying sprite, null for none.
+export function touchOf(reads) {
+  for (const rows of reads || []) {
+    const r = (rows || []).find((a) => (a.c === ROCKET) && (a.sprite !== FLY_SPRITE)
+      && (laneOf(a)?.struck === true));
+    if (r) return r.x;
+  }
+  return null;
+}
+
 // [Kaori-Chani] Each lane's furthest reach past its target over a flight's reads, null for none,
 // and how many reads held its missile in flight.
-export function furthest(reads) {
+export function furthest(reads, touch = null) {
   const lanes = Object.fromEntries(LANES.map((l) => [l.name, { past: null, seen: 0 }]));
   for (const rows of reads) {
-    for (const [name, p] of Object.entries(pastIn(rows))) {
+    for (const [name, p] of Object.entries(pastIn(rows, touch))) {
       const f = lanes[name];
       f.seen += 1;
       f.past = (f.past === null) ? p : Math.max(f.past, p);
@@ -333,7 +362,10 @@ export async function judgeNetplay(set, label, { config } = {}) {
   await cap.exec(sc, "puke 1", { quietMs: 100 });
   const members = [set.server, ...set.clients];
   const reads = await Promise.all(members.map((m) => readEachTic(m.c, READ_TICS)));
-  const flights = reads.map(furthest);
+  const touch = touchOf(reads[0]);
+  if (touch === null)
+    faults.push(`${who(set.server)}: the floor lane's ${ROCKET} never struck the floor`);
+  const flights = reads.map((r) => furthest(r, touch));
   members.forEach((m, i) => {
     const server = (i === 0) ? null : flights[0];
     // [Kaori-Chani] A legacy client's carried lane isn't judged, so neither is its chain.

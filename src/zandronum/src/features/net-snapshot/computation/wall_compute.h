@@ -17,6 +17,7 @@
 #ifndef __SNAP_WALL_COMPUTE_H__
 #define __SNAP_WALL_COMPUTE_H__
 
+#include <cstdint>
 #include "basictypes.h"		// fixed_t, WORD
 
 namespace zx { namespace netsnapshot {
@@ -108,8 +109,12 @@ bool ComputeWallContact(const SnapWallPath& p, double x1, double y1, double lx, 
 void ComputeSweptBox(const SnapWallPath& p, double from, double to, double& left, double& bottom,
 	double& right, double& top);
 
-// [Kaori-Chani] The nearer of a line's stop and an actor's, each negative for none.
+// [Kaori-Chani] The nearer of two stops, a line's, an actor's or a plane's, each negative for none.
 float ComputeNearerStop(float lineStop, float thingStop);
+
+// [Kaori-Chani] Where along a path its box first touches a plane in tic step k, by plane-impact's
+// rule on its gap to the plane at the step's ends: negative for none, or past its reach.
+double ComputePlaneStop(const SnapWallPath& p, unsigned int k, int64_t gapFrom, int64_t gapTo);
 
 // Whether a two-sided line's flags stop the body outright; sets bRail for a
 // railing, which raises the opening's bottom instead.

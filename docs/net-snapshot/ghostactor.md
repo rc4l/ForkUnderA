@@ -145,7 +145,9 @@ rather than the previous frame's:
    burrows spent, the count read from the hidden copy through `ActorBehindMirror`;
    `ComputeMirrorBurrows`). A projectile's stops too where its path first stands in an actor the
    server's missile would stop at (`ghost_ThingStop`), the nearest in its swept box, walked once a
-   tic and met again each frame; every pose then passes through
+   tic and met again each frame, and where its box first touches the floor or ceiling under its
+   centre at a tic's end (`ghost_PlaneStop`, once a record), as #628 ends the server's; every pose
+   then passes through
    the smoothing, which offsets extrapolated ghosts and the stepped ones `fua_csnap_smooth_entities`
    names (remote players by default); and an extrapolated one's descent is clamped to the floor and
    its rise to the ceiling, unless its class burrows that plane (`FUAF_CANBURROWFLOORS`,
@@ -170,7 +172,8 @@ rather than the previous frame's:
    the one it stopped at again each frame: `ghost_ThingStops` reads their flags and its own into
    `ComputeThingStops`, with its shooter's allies (`ghost_Allies`, `ComputeAlliesPass`), sticky's
    one body (`SetOneBody`) and an override (`ComputeOverridesMissileHit`), and `ghost_ThingStop`
-   their hit shapes into `ComputeThingContact`; `ComputeNearerStop` takes the nearer stop.
+   their hit shapes into `ComputeThingContact`; `ghost_PlaneStop` steps the arc a tic at a time
+   into `ComputePlaneStop`; `ComputeNearerStop` takes the nearer stop.
    `smooth_compute` is the smoothing (`ComputeSmooth`); `ghost_SmoothCfg` fills its settings.
 8. Writes velocity (for particle trails and scripts), first taking a missile enter's exact
    velocity (`TakeGhostExactVelocity`), which `ComputeHeldVelocity` then keeps; the appearance
@@ -670,7 +673,9 @@ The wall clamp (`computation/wall_compute.h`):
   box already overlaps at the origin, which counts only there.
 - `ComputeSweptBox`: the box the path's box sweeps over a stretch of it, whose lines and actors are
   walked a block's length at a time, as the server's missile finds them by its box.
-  `ComputeNearerStop`: the nearer of the lines' stop and the actors'. `ComputeStopperWalk`
+  `ComputeNearerStop`: the nearer of two stops, the lines', the actors' or the planes'.
+  `ComputePlaneStop`: where a tic's step first carries the box onto a plane, by plane-impact's
+  `ComputeContactBack` on its gap to the plane at the step's ends. `ComputeStopperWalk`
   (`SnapStopperWalk`): whether a frame walks the actors, on a new record or tic, or meets the one it
   stops at again.
 - `ComputeLineFlagsBlock` (`SnapLineFlags`, `SnapBodyFlags`): whether a two-sided line's flags stop

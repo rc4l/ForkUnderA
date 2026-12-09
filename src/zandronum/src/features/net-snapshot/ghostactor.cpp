@@ -64,6 +64,7 @@
 #include "features/net-snapshot/computation/smooth_compute.h"
 #include "features/net-snapshot/computation/replay_compute.h"	// [Kaori-Chani] ComputeCensusAdd
 #include "features/net-snapshot/computation/wall_compute.h"
+#include "features/plane-impact/computation/planeimpact_compute.h"	// [Kaori-Chani] plane stops
 #include "features/decorate-uzdoom/computation/spritelook_compute.h"	// [Kaori-Chani] blend flags
 #include "features/thru-bits/computation/thrubits_compute.h"	// [Kaori-Chani] a projectile's stop
 #include "features/testmobjz/computation/testmobjz_compute.h"	// [Kaori-Chani] its clip height
@@ -404,6 +405,8 @@ struct GhostWallTrace
 	bool	bStopperMirror;
 	// [MGOOOOOO] Whether its burrowing class meets a face ahead the server's missile stops at (SetMirrorStopsAhead).
 	bool	stopsAhead;
+	// [Kaori-Chani] Where its box first touches the floor or ceiling under it (ghost_PlaneStop).
+	float	planeStop;
 };
 static GhostWallTrace * g_wallTrace = NULL;
 static unsigned int g_wallTraces = 0, g_wallClamped = 0, g_ceilClamped = 0;
@@ -2961,6 +2964,59 @@ static float ghost_WallStop(const AActor * pActor, const SnapGhostPose & pose, b
 	return (float)best;
 }
 
+// [Kaori-Chani] How far a projectile mirror goes before its box touches the floor or ceiling under
+// its centre at a tic's end, where #628 ends the server's flight, negative for none.
+static float ghost_PlaneStop(const AActor * pActor, const SnapGhostPose & pose, bool bStopsAhead)
+{
+	SnapWallPath path;
+	SnapBodyFlags body;
+	bool bProjectile = false, bLines = false;
+	if ((ghost_TracePath(pActor, pose, path, body, bProjectile, bLines) == false)
+		|| (bProjectile == false))
+		return -1.0f;
+	using zx::planeimpact::ComputeEndsOnPlane;
+	using zx::planeimpact::ComputePlaneGap;
+	const AActor * const def = pActor->GetDefault();
+	// [Kaori-Chani] Only a plane the server's flight ends on, and not one its class burrows.
+	const bool bFloor = ComputeEndsOnPlane((def->BounceFlags & BOUNCE_Floors) != 0,
+		(def->flags3 & MF3_FLOORHUGGER) != 0, (def->flags3 & MF3_NOEXPLODEFLOOR) != 0)
+		&& !ComputeMirrorBurrows((def->fua_flags & FUAF_CANBURROWFLOORS) != 0, bStopsAhead);
+	const bool bCeiling = ComputeEndsOnPlane((def->BounceFlags & BOUNCE_Ceilings) != 0,
+		(def->flags3 & MF3_CEILINGHUGGER) != 0, false)
+		&& !ComputeMirrorBurrows((def->fua_flags & FUAF_CANBURROWCEILINGS) != 0, bStopsAhead);
+	const int64_t height = pActor->height.Raw();
+	const double ox = (double)pose.ox, oy = (double)pose.oy, oz = (double)pose.oz;
+	const double vx = (double)pose.vx, vy = (double)pose.vy, vz = (double)pose.vz;
+	const double a = pose.exAccelZ;
+	for (unsigned int k = 1; (bFloor || bCeiling) && ((k - 1) * path.speed < path.reach); ++k)
+	{
+		// [Kaori-Chani] The step's ends on the arc the wall clamp draws, in raw fixed units, and
+		// the sector at its end, whose plane the server's box strikes, read at both.
+		const double t0 = (double)(k - 1), t1 = (double)k;
+		const fixed_t x0 = fixed_t::FromRaw((int64_t)(ox + vx * t0));
+		const fixed_t y0 = fixed_t::FromRaw((int64_t)(oy + vy * t0));
+		const fixed_t x1 = fixed_t::FromRaw((int64_t)(ox + vx * t1));
+		const fixed_t y1 = fixed_t::FromRaw((int64_t)(oy + vy * t1));
+		const int64_t z0 = (int64_t)(oz + vz * t0 + 0.5 * a * t0 * t0);
+		const int64_t z1 = (int64_t)(oz + vz * t1 + 0.5 * a * t1 * t1);
+		const sector_t * const pSec = P_PointInSector(x1, y1);
+		if (pSec == NULL)
+			continue;
+		double s = -1.0;
+		if (bFloor)
+			s = ComputePlaneStop(path, k,
+				ComputePlaneGap(false, z0, height, pSec->floorplane.ZatPoint(x0, y0).Raw()),
+				ComputePlaneGap(false, z1, height, pSec->floorplane.ZatPoint(x1, y1).Raw()));
+		if ((s < 0.0) && bCeiling)
+			s = ComputePlaneStop(path, k,
+				ComputePlaneGap(true, z0, height, pSec->ceilingplane.ZatPoint(x0, y0).Raw()),
+				ComputePlaneGap(true, z1, height, pSec->ceilingplane.ZatPoint(x1, y1).Raw()));
+		if (s >= 0.0)
+			return (float)s;
+	}
+	return -1.0f;
+}
+
 // [Kaori-Chani] How far a projectile mirror goes before it stops at an actor in its swept box, so
 // one its box grazes counts, negative for none; names the actor it stops at.
 static float ghost_ThingScan(const AActor * pActor, const SnapGhostPose & pose,
@@ -4448,8 +4504,8 @@ void zx::netsnapshot::GhostFrame()
 			++nNear;
 		}
 
-		// [Kaori-Chani] The wall clamp on an extrapolated ghost's pose: its lines swept once a
-		// record, its actors once a tic, and the actor it stops at met again each frame.
+		// [Kaori-Chani] The wall clamp on an extrapolated ghost's pose: its lines and planes swept
+		// once a record, its actors once a tic, and the actor it stops at met again each frame.
 		// [MGOOOOOO] With it, once a record, whether a burrowing class's flight meets a face the server's stops at, which the plane clamps below read too.
 		bool bStopsAhead = false;
 		if (pose.extrapolated && (pose.exCapMS > 0) && (g_wallTrace != NULL))
@@ -4467,6 +4523,7 @@ void zx::netsnapshot::GhostFrame()
 				wt.capMS = (WORD)pose.exCapMS;
 				wt.stopsAhead = ghost_StopsAhead(pActor, pose);
 				wt.lineStop = ghost_WallStop(pActor, pose, wt.stopsAhead);
+				wt.planeStop = ghost_PlaneStop(pActor, pose, wt.stopsAhead);
 			}
 			bStopsAhead = wt.stopsAhead;
 			const SnapStopperWalk walk = ComputeStopperWalk(bRecord, wt.thingTic != gametic,
@@ -4478,7 +4535,7 @@ void zx::netsnapshot::GhostFrame()
 				wt.thingStop = ghost_ThingScan(pActor, pose, wt.stopperId, wt.bStopperMirror);
 				wt.thingTic = gametic;
 			}
-			wt.stop = ComputeNearerStop(wt.lineStop, wt.thingStop);
+			wt.stop = ComputeNearerStop(ComputeNearerStop(wt.lineStop, wt.thingStop), wt.planeStop);
 			if (wt.stop >= 0.0f)
 			{
 				const double ex = ((double)pose.x - (double)pose.ox) / 65536.0;

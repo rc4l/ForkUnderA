@@ -17,6 +17,7 @@
 #include "features/net-snapshot/computation/wall_compute.h"
 #include "features/hitshape/computation/hitshape_compute.h"	// [Kaori-Chani] a polygon hit shape
 #include "features/burrow/computation/burrow_compute.h"	// [Kaori-Chani] a burrowing pair
+#include "features/plane-impact/computation/planeimpact_compute.h"	// [Kaori-Chani] contact
 
 using namespace zx::netsnapshot;
 
@@ -143,6 +144,19 @@ float zx::netsnapshot::ComputeNearerStop(float lineStop, float thingStop)
 	if (thingStop < 0.0f)
 		return lineStop;
 	return (thingStop < lineStop) ? thingStop : lineStop;
+}
+
+double zx::netsnapshot::ComputePlaneStop(const SnapWallPath& p, unsigned int k, int64_t gapFrom,
+	int64_t gapTo)
+{
+	// [Kaori-Chani] The step in raw fixed units, as the server's missile takes its share back.
+	const int64_t step = (int64_t)(p.speed * 65536.0);
+	const zx::planeimpact::ContactBack back = zx::planeimpact::ComputeContactBack(step, 0, gapFrom,
+		gapTo);
+	if (back.crossed == false)
+		return -1.0;
+	const double s = (double)k * p.speed - (double)back.x / 65536.0;
+	return (s <= p.reach) ? s : -1.0;
 }
 
 bool zx::netsnapshot::ComputeLineFlagsBlock(const SnapLineFlags& l, const SnapBodyFlags& b, bool bProjectile,

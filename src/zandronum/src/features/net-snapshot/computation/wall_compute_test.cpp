@@ -207,6 +207,21 @@ TEST(SnapshotWall, TheNearerOfALineAndAnActorStops)
 	EXPECT_EQ(3.0f, ComputeNearerStop(3.0f, 5.0f));
 }
 
+// [Kaori-Chani] A step carrying the box onto a plane touches it where the gap closes, at its end if
+// it ends there, and none does that stays clear, starts past it or lands past the reach.
+TEST(SnapshotWall, APlaneIsTouchedWhereTheStepsGapCloses)
+{
+	const SnapWallPath p = walltest_Path();
+	const int64_t F = 65536;
+	EXPECT_NEAR(17.5, ComputePlaneStop(p, 3, 4 * F, -4 * F), 1e-4);
+	EXPECT_NEAR(21.0, ComputePlaneStop(p, 3, 5 * F, 0), 1e-9);
+	EXPECT_NEAR(98.0, ComputePlaneStop(p, 14, 5 * F, 0), 1e-9);
+	EXPECT_EQ(-1.0, ComputePlaneStop(p, 15, 5 * F, 0));
+	EXPECT_EQ(-1.0, ComputePlaneStop(p, 3, 5 * F, F));
+	EXPECT_EQ(-1.0, ComputePlaneStop(p, 3, -F, -2 * F));
+	EXPECT_EQ(-1.0, ComputePlaneStop(p, 3, 0, 0));
+}
+
 // [Kaori-Chani] A line the box already overlaps is touched at once where the centre crosses it,
 // and passed where it never does, as one running beside the path or a corner left behind.
 TEST(SnapshotWall, ContactWithAnOverlappedLineIsImmediate)

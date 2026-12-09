@@ -1055,6 +1055,17 @@ to the sector's floor PLANE - one `ZatPoint`, not the `P_FindFloorCeiling` scan 
 mirrors a frame, so 3D floors and step-ups are ignored. The POSE is clamped, not the actor, or the
 movement test relinks every frame. A rising pose is clamped to the ceiling plane the same way.
 
+**A projectile's path stops at the floor and ceiling too** (Phase 6 step 3c2), where its box first
+touches the plane under its centre at a tic's end, slopes included, as #628 ends the server's
+missile there: `ghost_PlaneStop` steps the arc a tic at a time into `ComputePlaneStop`, on
+plane-impact's `ComputeContactBack`. Before, the clamp above held a missile's height on the floor
+while x and y ran on, so it slid along until the death record came and snapped back. The class's
+flags choose the planes as the server's `ComputeEndsOnPlane` does, a burrowing class goes through as
+it does past a wall, and the stop is found once a record with the lines'. Not seen: a higher floor
+under the box but not its centre (a step-up, or a step onto a raised block, where the server's
+missile ends only if its box rests on it), and 3D floors, each needing the box's own floor scan
+along the path.
+
 **Walls are clamped on the extrapolation's own path.** Both wire-velocity exits put it in the pose:
 origin (the last x/y record), Z acceleration, cap. Once per record (cached per id on origin,
 velocity, acceleration and cap) the mirror walks the lines in the blockmap box its own box sweeps
@@ -1084,8 +1095,8 @@ point of the crossing where the arc's height lies within the actor's (`ComputeTh
 server's missile would have stopped there already. Itself and its shooter are known by pointer or by
 id, so a hidden legacy copy counts as them. The actors are walked once a tic, as one may move into
 the path between records, and the one it stops at is met again each frame where it stands then, so a
-target coming toward the missile stops it where it is; the nearer of the lines' stop and the actors'
-clamps (`ComputeNearerStop`).
+target coming toward the missile stops it where it is; the nearest of the lines', the actors' and
+the planes' stops clamps (`ComputeNearerStop`).
 
 The server's passes are followed. Two missiles both burrowing pass, a mirror's run read from its
 misc word's burrow bit, as the run itself never reaches the client at level 3. One body passes by
@@ -1108,7 +1119,8 @@ flies on: an actor in a stick chain, an actor some shooter could be an ally of, 
 
 A speed-50 missile at 150 ms reached 40-58 units past a barrel's near edge before, and passes
 `netovershoot`'s 8 now; its graze, rolling-barrel and pillar lanes judge the box's walks and the
-moving target, and its carried lane a monster with a dart stuck in it, which the shooter settles.
+moving target, its carried lane a monster with a dart stuck in it, which the shooter settles, and
+its floor lane a missile fired down at the floor, judged past where the server's struck it.
 `netmissilerules` judges a species and a group a script changed, a reflected missile's way back
 and a crash's spawn. What it still misses is in §9.3's known limits. `netthrutag` judges a post's
 groups and name tag a script changed on every machine, a late joiner's included.
