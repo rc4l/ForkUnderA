@@ -35,7 +35,7 @@
 #include <cstring>
 
 #include "menu/menu.h"
-#include "features/skirmish-levels/computation/skirmishlevels_compute.h"   // [Doruk-Aksoy] ComputeMapPresence
+#include "p_setup.h"   // [Doruk-Aksoy] P_FindMap
 #include "c_dispatch.h"
 #include "w_wad.h"
 #include "sc_man.h"
@@ -2480,33 +2480,6 @@ static void InitKeySections()
 //==============================================================================
 
 // [Doruk-Aksoy] Whether a map is there, a pk3's map file by its lump alone, as opening each one unpacked every embedded wad at launch (4.5 s for DnD with Lexicon).
-static bool LevelListed( const char *mapname )
-{
-	FString fmt;
-	fmt.Format( "maps/%s.wad", mapname );
-	const int lumpWad = Wads.CheckNumForFullName( fmt );
-	fmt.Format( "maps/%s.map", mapname );
-	const int lumpMap = Wads.CheckNumForFullName( fmt );
-	const int lumpName = strlen( mapname ) <= 8 ? Wads.CheckNumForName( mapname ) : -1;
-	switch ( zx::skirmishlevels::ComputeMapPresence( !strnicmp( mapname, "file:", 5 ), lumpName, lumpWad, lumpMap ))
-	{
-	case zx::skirmishlevels::MapPresence::Absent: return false;
-	case zx::skirmishlevels::MapPresence::Present: return true;
-	case zx::skirmishlevels::MapPresence::Open: break;
-	}
-	// [TP] The "THINGS not found in" error still seem prevalent so we need the try-catch
-	// block here as well.
-	try
-	{
-		MapData *mdata = P_OpenMapData( mapname, false );
-		const bool there = mdata != NULL;
-		delete mdata;
-		return there;
-	}
-	catch ( CRecoverableError& ) {}
-	return false;
-}
-
 static void InitLevelsList()
 {
 	FOptionValues** opt = OptionValues.CheckKey( "ZA_Levels" );
@@ -2526,7 +2499,8 @@ static void InitLevelsList()
 		// [TP] If the map cannot be opened, then it shouldn't be on the level list.
 		// This filters out maps that are declared in MAPINFO but aren't actually present,
 		// e.g. No Rest For the Living maps in the BFG edition.
-		if ( !LevelListed( info.MapName.GetChars() ))
+		int lumpnum;
+		if ( !P_FindMap( info.MapName.GetChars(), lumpnum, NULL ))
 			continue;
 
 		pair.Value = i;
