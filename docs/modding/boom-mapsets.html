@@ -71,8 +71,13 @@ whose members walk on with their alert sound, loop their alive frames, die on a 
 numbers, DSDHacked's included. With <code>donextmap</code> the finale plays after the exit's text and the game goes on to the map's
 <code>next</code>, on the normal exit of a single-player game only. A frame's <code>tranmap</code> and <code>translation</code> are not
 supported. A lump that cannot be read prints why, and the exit falls back to its end picture or next map. UZDoom has none of it.</li>
+<li><strong><code>SBARDEF</code></strong> draws Doom's status bar from its number fonts and elements (graphics, animations, the face and
+its background, numbers and percentages), each shown while its conditions hold: weapons, slots, items, ammo, the session and the
+HUD mode. The first bar is the status bar, the second the fullscreen HUD (<code>screenblocks 11</code>), the third no HUD
+(<code>screenblocks 12</code>). An <code>SBARINFO</code> loaded after it keeps its own bar. An element's <code>tranmap</code> and
+<code>translation</code> and a bar's <code>fillflat</code> are not supported. A lump that cannot be read prints why, and the game keeps
+its own bar. UZDoom has none of it.</li>
 </ul>
-<p>Not supported, as in UZDoom: <code>SBARDEF</code>.</p>
 <h3 id="sv_autocompat">sv_autocompat</h3>
 <p><code>sv_autocompat 1</code> turns on two behaviours Boom-era maps expect, without a compat flag each:</p>
 <ul>

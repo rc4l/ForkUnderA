@@ -28,7 +28,7 @@ export const MAPS = {
   MAP04: { title: "Walls only", spawn: [["ZXBounceWallsOnly", 256, 128, 16]], build: slopeMap },
   // [Doruk-Aksoy] A non-missile MBF bouncer with one bounce, spent on a post, which stopped there instead of dying.
   MAP05: { title: "MBF spent", spawn: [["ZXBouncePost", 400, 128, 0], ["ZXBounceGrenade", 256, 128, 16]], build: plainMap },
-  // [Doruk-Aksoy] Wedged between a post and a corridor wall, it bounced off the post every tic and gained speed each time until the game stopped ticking.
+  // [Doruk-Aksoy] Wedged between a post and a corridor wall, it bounces off one every tic: it gained speed until the game stopped ticking, then lost 0.03% a bounce to the fine tables, where UZDoom's keeps its speed.
   MAP06: { title: "Wedged", spawn: [["ZXBounceLowPost", 512, 1056, 0], ["ZXBounceWedged", 497.75, 1079.25, 4]], build: corridorMap },
 };
 
@@ -242,9 +242,10 @@ Actor ZXBounceWedged
   Spawn:
     BAL1 A 0 NoDelay ${COUNT_IN}
     BAL1 A 70 A_ChangeVelocity(-4.12, -6.86, 10, CVF_REPLACE)
-    BAL1 A 0 A_JumpIf(velx * velx + vely * vely > 64.5, "Grown")
+    BAL1 A 0 A_JumpIf(velx * velx + vely * vely > 64.5, "Changed")
+    BAL1 A 0 A_JumpIf(velx * velx + vely * vely < 63.5, "Changed")
     BAL1 A 0 ${COUNT_OUT}
-  Grown:
+  Changed:
     BAL1 A -1
     Stop
   }
