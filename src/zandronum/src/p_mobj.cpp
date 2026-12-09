@@ -801,6 +801,14 @@ void AActor::Serialize (FArchive &arc)
 	// [Doruk-Aksoy] uzdoom@1dcbe43d95: the lights its DECORATE attached by id from 4574 on, which UZDoom's saves drop.
 	if (SaveVersion >= 4574)
 		zx::attachlight::Serialize(arc, this);
+	// [Doruk-Aksoy] uzdoom@dfa4f38c8f: its VisibleAngles and VisiblePitch from 4576 on, which A_SetVisibleRotation changes.
+	if (SaveVersion >= 4576)
+	{
+		ArcExt(arc, this, &ZxActorExt::VisibleStartAngle);
+		ArcExt(arc, this, &ZxActorExt::VisibleEndAngle);
+		ArcExt(arc, this, &ZxActorExt::VisibleStartPitch);
+		ArcExt(arc, this, &ZxActorExt::VisibleEndPitch);
+	}
 
 	{
 		FString tagstr;

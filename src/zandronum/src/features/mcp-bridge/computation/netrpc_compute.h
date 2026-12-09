@@ -73,6 +73,7 @@ struct WorldActorRow
 	double spriteOffsetX = 0, spriteOffsetY = 0;   // [Doruk-Aksoy] A_SpriteOffset's shift, listed only when set
 	double viewYaw = 0, viewPitch = 0, viewRoll = 0;   // [Doruk-Aksoy] its view angles in degrees, listed only when set
 	double spriteAngle = 0, spriteRotation = 0;   // [Doruk-Aksoy] its SpriteAngle and SpriteRotation in degrees, listed only when set
+	double visibleStartAngle = 0, visibleEndAngle = 0, visibleStartPitch = 0, visibleEndPitch = 0;   // [Doruk-Aksoy] its VisibleAngles and VisiblePitch in degrees, listed only when set
 	std::string material;   // [Kaori-Chani] its fua_Material's name, listed only when it has one
 	unsigned ownUniforms = 0;   // [Kaori-Chani] its own uniform values' mask, listed when set
 	unsigned stencil = 0;   // [Kaori-Chani] its stencil colour's rgb, listed when not 0

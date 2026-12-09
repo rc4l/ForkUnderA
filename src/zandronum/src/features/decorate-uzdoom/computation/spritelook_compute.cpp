@@ -30,6 +30,21 @@ double ComputeUzDeltaAngle(double from, double to)
 	return (90. / 0x40000000) * bam;
 }
 
+VisibleRange ComputeSetVisibleRange(const VisibleRange &current, const VisibleRange &wanted, int flags)
+{
+	VisibleRange out = current;
+	if (!(flags & kVrfNoAngleStart)) out.startAngle = wanted.startAngle;
+	if (!(flags & kVrfNoAngleEnd)) out.endAngle = wanted.endAngle;
+	if (!(flags & kVrfNoPitchStart)) out.startPitch = wanted.startPitch;
+	if (!(flags & kVrfNoPitchEnd)) out.endPitch = wanted.endPitch;
+	return out;
+}
+
+bool ComputeSameVisibleRange(const VisibleRange &a, const VisibleRange &b)
+{
+	return a.startAngle == b.startAngle && a.endAngle == b.endAngle && a.startPitch == b.startPitch && a.endPitch == b.endPitch;
+}
+
 bool ComputeInsideVisibleAngles(const VisibleRange &range, double dx, double dy, double dz, double yawDeg, double pitchDeg, bool absAngle, bool absPitch)
 {
 	double angleStart = range.startAngle, angleEnd = range.endAngle;

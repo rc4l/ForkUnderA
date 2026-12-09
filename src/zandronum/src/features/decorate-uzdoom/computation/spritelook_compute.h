@@ -37,6 +37,21 @@ struct VisibleRange
 	float startAngle, endAngle, startPitch, endPitch;
 };
 
+// [Doruk-Aksoy] uzdoom@dfa4f38c8f: A_SetVisibleRotation's VRF_ flags, each keeping one bound as it is.
+enum VisibleRotationFlags
+{
+	kVrfNoAngleStart = 1,
+	kVrfNoAngleEnd = 2,
+	kVrfNoPitchStart = 4,
+	kVrfNoPitchEnd = 8,
+};
+
+// [Doruk-Aksoy] The range A_SetVisibleRotation leaves: each bound the wanted one unless its VRF_ flag keeps the current.
+VisibleRange ComputeSetVisibleRange(const VisibleRange &current, const VisibleRange &wanted, int flags);
+
+// [Doruk-Aksoy] Whether two ranges hold the same four bounds, so a set that changes nothing sends nothing.
+bool ComputeSameVisibleRange(const VisibleRange &a, const VisibleRange &b);
+
 // [Doruk-Aksoy] UZDoom's IsInsideVisibleAngles for a +MASKROTATION actor: whether the viewer, at (dx, dy, dz) from it, sees it within its ranges, taken from its own yaw and pitch unless +ABSMASKANGLE and +ABSMASKPITCH.
 bool ComputeInsideVisibleAngles(const VisibleRange &range, double dx, double dy, double dz, double yawDeg, double pitchDeg, bool absAngle, bool absPitch);
 

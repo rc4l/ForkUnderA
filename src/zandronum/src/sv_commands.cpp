@@ -5122,13 +5122,17 @@ void SERVERCOMMANDS_SetThingSpriteOrientation( AActor *mobj, unsigned int orient
 	ServerCommands::SetThingSpriteOrientation command;
 	command.SetActor( mobj );
 	command.SetOrientflags( orientFlags );
-	// [Kaori-Chani] Every field whatever the flags, as the generated check wants all five and warns
+	// [Kaori-Chani] Every field whatever the flags, as the generated check wants all of them and warns
 	// on each send otherwise, while the build still writes only the flagged ones.
 	command.SetRoll( mobj->roll );
 	command.SetOffsetx( mobj->Ext().SpriteOffsetX );
 	command.SetOffsety( mobj->Ext().SpriteOffsetY );
 	command.SetSpriteangle( mobj->Ext().SpriteAngle );
 	command.SetSpriterotation( mobj->Ext().SpriteRotation );
+	command.SetVisiblestartangle( mobj->Ext().VisibleStartAngle );
+	command.SetVisibleendangle( mobj->Ext().VisibleEndAngle );
+	command.SetVisiblestartpitch( mobj->Ext().VisibleStartPitch );
+	command.SetVisibleendpitch( mobj->Ext().VisibleEndPitch );
 	command.sendCommandToClients( ulPlayerExtra, flags );
 }
 

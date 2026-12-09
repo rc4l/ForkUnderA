@@ -202,7 +202,7 @@
 149 SVC_SETDOMINATIONPOINTOWNER            : Byte Byte Bool
  42 SVC2_SETDOMINATIONPOINTSTATE           [Extended] : Byte Bool Array<Byte>{Byte}
  43 SVC2_DEBUGEXPLOSION                    [Extended] : AproxFixed AproxFixed AproxFixed Short Short
- 44 SVC2_SETTHINGSPRITEORIENTATION         [Extended] : Actor Byte AproxAngle?{orientflags & SPRITEORIENT_ROLL} Float?{orientflags & SPRITEORIENT_OFFSET} Float?{orientflags & SPRITEORIENT_OFFSET} Float?{orientflags & SPRITEORIENT_SPRITEANGLES} Float?{orientflags & SPRITEORIENT_SPRITEANGLES}
+ 44 SVC2_SETTHINGSPRITEORIENTATION         [Extended] : Actor Byte AproxAngle?{orientflags & SPRITEORIENT_ROLL} Float?{orientflags & SPRITEORIENT_OFFSET} Float?{orientflags & SPRITEORIENT_OFFSET} Float?{orientflags & SPRITEORIENT_SPRITEANGLES} Float?{orientflags & SPRITEORIENT_SPRITEANGLES} Float?{orientflags & SPRITEORIENT_VISIBLEROTATION} Float?{orientflags & SPRITEORIENT_VISIBLEROTATION} Float?{orientflags & SPRITEORIENT_VISIBLEROTATION} Float?{orientflags & SPRITEORIENT_VISIBLEROTATION}
  45 SVC2_FUADAMAGETAKEN                    [Extended] : Variable Variable Variable Variable Byte Class Class String Bool
  46 SVC2_FUASETMUSICVOLUME                 [Extended] : Float
  47 SVC2_FUASETSHADERENABLED               [Extended] : String Bool Bool Variable Variable

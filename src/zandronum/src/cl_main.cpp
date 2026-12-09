@@ -6514,6 +6514,13 @@ void ServerCommands::SetThingSpriteOrientation::Execute()
 		actor->SetExt( &ZxActorExt::SpriteAngle, spriteangle );
 		actor->SetExt( &ZxActorExt::SpriteRotation, spriterotation );
 	}
+	if ( ContainsVisibleRotation() )
+	{
+		actor->SetExt( &ZxActorExt::VisibleStartAngle, visiblestartangle );
+		actor->SetExt( &ZxActorExt::VisibleEndAngle, visibleendangle );
+		actor->SetExt( &ZxActorExt::VisibleStartPitch, visiblestartpitch );
+		actor->SetExt( &ZxActorExt::VisibleEndPitch, visibleendpitch );
+	}
 }
 
 //*****************************************************************************
