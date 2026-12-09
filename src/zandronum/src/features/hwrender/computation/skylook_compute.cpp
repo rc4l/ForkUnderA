@@ -3,11 +3,19 @@
 
 #include "features/hwrender/computation/skylook_compute.h"
 
+#include <cmath>
+
 namespace zx { namespace hwrender {
 
 SkyLook ComputeSkyLook(const SkyLookIn &in)
 {
 	SkyLook s = { -1, 0.f, 0.f, false, -1, 0.f };
+	// [Doruk-Aksoy] A mapped flat shows its sky as the level's own sky shows, without the level's scroll.
+	if ((in.sectorSky & kSkyDefFlag) && in.flatSky >= 0)
+	{
+		s.texture = in.flatSky;
+		return s;
+	}
 	if ((in.sectorSky & kSkyFlatFlag) && (in.sectorSky & (kSkyFlatFlag - 1)))
 	{
 		// [rc4l] Lightning swaps to the line's lower texture when it has one.
@@ -81,7 +89,7 @@ int ComputeSkyLookPicturesAhead(const SkyLook *looks, int count, int room)
 
 int ComputeSkyQuadKey(int sectorSky)
 {
-	if (!(sectorSky & kSkyFlatFlag)) return 0;
+	if (!(sectorSky & kSkyFlatFlag)) return (sectorSky & kSkyDefFlag) ? kSkyDefKeyBase + (sectorSky & (kSkyDefFlag - 1)) : 0;
 	const int line = sectorSky & (kSkyFlatFlag - 1);
 	return line == 0 ? 1 : line + 1;
 }
@@ -89,21 +97,72 @@ int ComputeSkyQuadKey(int sectorSky)
 int ComputeSkyFromQuadKey(int key)
 {
 	if (key <= 0) return 0;
+	if (key >= kSkyDefKeyBase) return kSkyDefFlag | (key - kSkyDefKeyBase);
 	return key == 1 ? kSkyFlatFlag : kSkyFlatFlag | (key - 1);
 }
 
-void ComputeSkyDrawConstants(float xOffsetDeg, bool mirrored, float yOffset, float vscale, int texh, bool secondLayer, float out[4])
+void ComputeSkyDrawConstants(const SkyDrawIn &in, float out[8])
 {
-	out[0] = (-180.0f + xOffsetDeg) * 3.14159265f / 180.0f;
-	out[1] = mirrored ? -1.f : 1.f;
-	out[2] = texh > 0 ? vscale * yOffset / (float)texh : 0.f;
-	out[3] = secondLayer ? 1.f : 0.f;
+	out[0] = (-180.0f + in.xOffset) * 3.14159265f / 180.0f;
+	out[1] = (in.mirrored ? -1.f : 1.f) * in.uScale;
+	out[2] = in.texh > 0 ? in.vscale * in.yOffset / (float)in.texh : 0.f;
+	out[3] = in.secondLayer ? 1.f : 0.f;
+	out[4] = in.vScale;
+	out[5] = in.horizonV;
+	out[6] = in.wrapV ? 1.f : 0.f;
+	out[7] = 0.f;
+}
+
+float ComputeSkyHorizonV(float modelScaleY, float modelTransY, float vscale)
+{
+	// [Doruk-Aksoy] SkyVertexAt's upper hemisphere: row r sits (rows - r) quarters of 60 degrees up, 300 units higher but for the last row, then scaled and translated.
+	const int rows = 4;
+	const float scale = 10000.f, maxSide = 60.f * 3.14159265f / 180.f;
+	float prevSlope = 0.f, prevV = 0.f;
+	for (int r = rows; r >= 0; r--)
+	{
+		const float side = maxSide * (float)(rows - r) / rows;
+		float y = scale * std::sin(side);
+		if (r != rows) y += 300.f;
+		const float slope = ((y - 1.f) * modelScaleY + modelTransY) / (scale * std::cos(side));
+		const float v = (float)r / rows * vscale;
+		// [Doruk-Aksoy] The bottom row already above eye level puts the horizon at the texture's foot.
+		if (slope >= 0.f) return r == rows ? v : prevV + (v - prevV) * (0.f - prevSlope) / (slope - prevSlope);
+		prevSlope = slope;
+		prevV = v;
+	}
+	return 0.f;
+}
+
+SkyLook ComputeSkyDefLook(const SkyLook &look, const skydefs::SkyLayerDraw *bg, int fgTexture, const skydefs::SkyLayerDraw *fg)
+{
+	SkyLook s = look;
+	if (bg != nullptr)
+	{
+		s.xOffset += bg->xOffset;
+		s.yOffset += bg->yRaise;
+		s.xScale = bg->uScale;
+		s.yScale = bg->vScale;
+		s.wrapV = bg->wrapV;
+	}
+	if (fgTexture >= 0 && fg != nullptr)
+	{
+		s.secondTexture = fgTexture;
+		s.secondXOffset = fg->xOffset;
+		s.secondYOffset = look.yOffset + fg->yRaise;
+		s.secondXScale = fg->uScale;
+		s.secondYScale = fg->vScale;
+		s.secondWrapV = fg->wrapV;
+	}
+	return s;
 }
 
 bool ComputeSameSkyLook(const SkyLook &a, const SkyLook &b)
 {
 	return a.texture == b.texture && a.xOffset == b.xOffset && a.yOffset == b.yOffset && a.mirrored == b.mirrored &&
-		a.secondTexture == b.secondTexture && (a.secondTexture < 0 || a.secondXOffset == b.secondXOffset);
+		a.xScale == b.xScale && a.yScale == b.yScale && a.wrapV == b.wrapV &&
+		a.secondTexture == b.secondTexture && (a.secondTexture < 0 || (a.secondXOffset == b.secondXOffset &&
+		a.secondYOffset == b.secondYOffset && a.secondXScale == b.secondXScale && a.secondYScale == b.secondYScale && a.secondWrapV == b.secondWrapV));
 }
 
 SkyLook ComputeSkyBoxLook(const SkyLook &look)
@@ -114,6 +173,11 @@ SkyLook ComputeSkyBoxLook(const SkyLook &look)
 	s.yOffset = 0.f;
 	s.secondTexture = -1;
 	s.secondXOffset = 0.f;
+	s.xScale = s.yScale = 1.f;
+	s.wrapV = false;
+	s.secondYOffset = 0.f;
+	s.secondXScale = s.secondYScale = 1.f;
+	s.secondWrapV = false;
 	return s;
 }
 

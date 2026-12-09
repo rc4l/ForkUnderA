@@ -227,6 +227,7 @@
 #include "features/hwrender/computation/userpipelines_compute.h"   // [Doruk-Aksoy] UserPipelines
 
 class FString;
+class FTexture;
 
 namespace zx { namespace hwrender {
 
@@ -433,6 +434,8 @@ void NoteTextureWritten(Diligent::ITexture *texture);
 int DecalPassTranslation(const void *material, int translation, bool redToAlpha);
 // [rc4l] The textures the engine marked for this level (QueueMaterialPrecache) made now, as its scene is set up, rather than by the frames that first draw them (dgtexture.cpp).
 void PrecacheQueuedMaterials();
+// [Doruk-Aksoy] A made texture's materials written again from its pixels as they are now and their mips rebuilt (features/id24-skydefs' fires), in place so every binding keeps them.
+void RefreshTexturePixels(FTexture *texture);
 // [rc4l] A grow-only buffer of at least count elements of stride bytes, made again from kind's name, usage, binding and access at ComputeGrownCapacity(count, pad) when short; false if none can be had.
 bool EnsureGrowingBuffer(Diligent::RefCntAutoPtr<Diligent::IBuffer> &buf, unsigned int &capacity, unsigned int count, unsigned int stride,
 	unsigned int pad, const Diligent::BufferDesc &kind);

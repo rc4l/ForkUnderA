@@ -322,6 +322,42 @@ Diligent::ITextureView *GetMaterialSRV(const void *materialPtr, int translation)
 	return BeginMaterial(materialPtr, translation, m, have) ? FinishMaterial(m) : have;
 }
 
+// [Doruk-Aksoy] One made material's untranslated texture written again from its pixels, nothing when it was never made or changed size.
+static void RefreshMaterialPixels(const void *materialPtr)
+{
+	const int kept = zx::hwrender::ComputeMaterialIndexFind(g_textureIndex, materialPtr, 0);
+	if (kept < 0 || !g_textures[kept].tex || GetContext() == NULL) return;
+	const TexEntry &e = g_textures[kept];
+	int w = 0, h = 0;
+	unsigned char *buf = zx::materials::MaterialPixels(materialPtr, 0, w, h);
+	const Diligent::TextureDesc &td = e.tex->GetDesc();
+	if (buf != NULL && (int)td.Width == w && (int)td.Height == h)
+	{
+		Diligent::Box box;
+		box.MaxX = (Diligent::Uint32)w;
+		box.MaxY = (Diligent::Uint32)h;
+		Diligent::TextureSubResData sub;
+		sub.pData = buf;
+		sub.Stride = (Diligent::Uint64)w * 4;
+		GetContext()->UpdateTexture(e.tex, 0, 0, box, sub,
+			Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION,
+			Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
+		NoteTextureWritten(e.tex);
+		NoteUploadSent(GetContext(), (size_t)w * h * 4);
+		if (td.MipLevels != 1 && e.srv != NULL) GetContext()->GenerateMips(e.srv);
+	}
+	delete[] buf;
+}
+
+void RefreshTexturePixels(FTexture *texture)
+{
+	for (int expand = 0; expand < 2; expand++)
+	{
+		zx::materials::MaterialRef m = NULL;
+		if (zx::materials::MaterialIfMade(texture, expand != 0, m) && m != NULL) RefreshMaterialPixels(m);
+	}
+}
+
 // [Doruk-Aksoy] A material and the translation it is asked in, as GetMaterialSRV takes them, for the precache to make in batches.
 struct MaterialAsk
 {

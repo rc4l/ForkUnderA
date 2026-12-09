@@ -159,3 +159,20 @@ TEST(JsonRead, AFailedReadLeavesNoStaleError)
 	EXPECT_EQ(JsonValue::Kind::Object, v.kind);
 	EXPECT_TRUE(v.items.empty());
 }
+
+TEST(JsonRead, TheMemberGettersFallBackOnAMissingOrMistypedMember)
+{
+	JsonValue v;
+	std::string error;
+	ASSERT_TRUE(ComputeJsonParse("{\"s\":\"x\",\"n\":2.5,\"a\":[1],\"z\":null}", v, error));
+	EXPECT_EQ("x", ComputeJsonString(v, "s"));
+	EXPECT_EQ("", ComputeJsonString(v, "n"));
+	EXPECT_EQ("", ComputeJsonString(v, "missing"));
+	EXPECT_DOUBLE_EQ(2.5, ComputeJsonNumber(v, "n"));
+	EXPECT_DOUBLE_EQ(0, ComputeJsonNumber(v, "s"));
+	EXPECT_DOUBLE_EQ(0, ComputeJsonNumber(v, "missing"));
+	ASSERT_NE(nullptr, ComputeJsonArray(v, "a"));
+	EXPECT_EQ(1u, ComputeJsonArray(v, "a")->items.size());
+	EXPECT_EQ(nullptr, ComputeJsonArray(v, "z"));
+	EXPECT_EQ(nullptr, ComputeJsonArray(v, "missing"));
+}

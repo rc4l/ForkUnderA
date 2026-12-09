@@ -112,6 +112,7 @@
 #include "features/hud-hidden/hudhidden.h"   // [Doruk-Aksoy] zx::hudhidden::Reset
 #include "features/decorate-uzdoom/computation/itemflags_compute.h"   // [Doruk-Aksoy] ComputeDmflagsRemovesItem
 #include "features/mapinfo-mapthings/computation/mapthings_compute.h"   // [Doruk-Aksoy] ComputeGameTypeMask
+#include "features/id24-skydefs/skydefs.h"   // [Doruk-Aksoy] zx::skydefs::ApplyFlatMaps
 
 static_assert( zx::mapthings::kMtfSingle == MTF_SINGLE && zx::mapthings::kMtfCooperative == MTF_COOPERATIVE && zx::mapthings::kMtfDeathmatch == MTF_DEATHMATCH, "[Doruk-Aksoy] mapthings_compute's game-type bits are doomdata.h's" );
 
@@ -4475,6 +4476,9 @@ void P_SetupLevel (const char *lumpname, int position)
 
 	// [TP] Set up a script name index for online script handling
 	NETWORK_MakeScriptNameIndex();
+
+	// [Doruk-Aksoy] features/id24-skydefs: SKYDEFS' mapped flats become sky before the specials save each sector's flats and transfer skies.
+	zx::skydefs::ApplyFlatMaps();
 
 	// set up world state
 	P_SpawnSpecials ();

@@ -58,6 +58,7 @@
 // [BB] New #includes.
 #include "cl_demo.h"
 #include "features/telemetry/telemetry.h"
+#include "features/id24-skydefs/skydefs.h"   // [Doruk-Aksoy] zx::skydefs::Load
 
 FTextureManager TexMan;
 
@@ -1043,6 +1044,9 @@ void FTextureManager::Init()
 			}
 		}
 	}
+
+	// [Doruk-Aksoy] features/id24-skydefs: SKYDEFS' foregrounds and fires before the animations copy their layers.
+	zx::skydefs::Load();
 
 	InitAnimated();
 	InitAnimDefs();

@@ -6,10 +6,18 @@
 #ifndef ZX_SKYLOOK_COMPUTE_H
 #define ZX_SKYLOOK_COMPUTE_H
 
+#include "features/id24-skydefs/computation/skydefs_compute.h"   // [Doruk-Aksoy] SkyLayerDraw, how a SKYDEFS layer draws
+
 namespace zx { namespace hwrender {
 
 // [rc4l] r_defs.h's PL_SKYFLAT: on its own a sector shows sky2, with a line number plus one under it that line's sky.
 const int kSkyFlatFlag = 0x40000000;
+
+// [Doruk-Aksoy] A sector features/id24-skydefs turned to sky for its SKYDEFS-mapped flat: the flat mapping's index under it.
+const int kSkyDefFlag = 0x20000000;
+
+// [Doruk-Aksoy] The first sky quad key of a mapped flat's sky, above every line's.
+const int kSkyDefKeyBase = 1 << 22;
 
 // [rc4l] One sky: its texture (an FTextureID index) turned xOffset degrees, raised yOffset texels and mirrored, and a double sky's second layer drawn over it (secondTexture -1 for none).
 struct SkyLook
@@ -19,6 +27,11 @@ struct SkyLook
 	bool mirrored;
 	int secondTexture;
 	float secondXOffset;
+	// [Doruk-Aksoy] A SKYDEFS layer's u and v scales and whether v wraps, then the second layer's own raise (from the look's before its layer's), scales and wrap.
+	float xScale = 1.f, yScale = 1.f;
+	bool wrapV = false;
+	float secondYOffset = 0.f, secondXScale = 1.f, secondYScale = 1.f;
+	bool secondWrapV = false;
 };
 
 // [rc4l] What GL reads to pick a sector's sky.
@@ -33,10 +46,14 @@ struct SkyLookIn
 	bool swapSkies, doubleSky;         // [rc4l] LEVEL_SWAPSKIES (lightning) and LEVEL_DOUBLESKY
 	int sky1, sky2;                    // [rc4l] sky1texture and sky2texture
 	float sky1Pos, sky2Pos;            // [rc4l] their scroll, in degrees
+	int flatSky = -1;                  // [Doruk-Aksoy] a mapped flat's sky texture (kSkyDefFlag), -1 for none
 };
 
 // [rc4l] The sky a sector shows: the line's texture when the line gives one that draws, else sky2 where the level or sector asks for it and it differs from sky1, else sky1, under sky1 again as a double sky's second layer.
 SkyLook ComputeSkyLook(const SkyLookIn &in);
+
+// [Doruk-Aksoy] look with its texture's SKYDEFS layer bg added (null for none) and a foreground sky's top layer fg over it in fgTexture (-1 for none).
+SkyLook ComputeSkyDefLook(const SkyLook &look, const skydefs::SkyLayerDraw *bg, int fgTexture, const skydefs::SkyLayerDraw *fg);
 
 // [rc4l] Whether two skies draw the same picture, so one picture serves both.
 bool ComputeSameSkyLook(const SkyLook &a, const SkyLook &b);
@@ -56,12 +73,28 @@ int ComputeLevelSkyKeys(const int *sectorSkies, int count, int *keys, int room);
 // [rc4l] How many pictures the player's view can ever ask for among a level's count looks: one for each different look but its background, which may be any of them, at most room.
 int ComputeSkyLookPicturesAhead(const SkyLook *looks, int count, int room);
 
-// [rc4l] A sector's sky as the small number its sky quads carry in their texture u: 0 the level's, 1 sky2, a line's that line plus 2; and back.
+// [rc4l] A sector's sky as the small number its sky quads carry in their texture u: 0 the level's, 1 sky2, a line's that line plus 2, a mapped flat's kSkyDefKeyBase plus its mapping; and back.
 int ComputeSkyQuadKey(int sectorSky);
 int ComputeSkyFromQuadKey(int key);
 
-// [rc4l] One dome draw's constants as RenderDome's matrices give them: its turn in radians (-180 degrees plus xOffset), u's sign (-1 mirrored), v's raise (yOffset texels of a texh-high texture at the dome's v scale), and 1 for a double sky's second layer.
-void ComputeSkyDrawConstants(float xOffsetDeg, bool mirrored, float yOffset, float vscale, int texh, bool secondLayer, float out[4]);
+// [rc4l] One dome draw: its turn in degrees, mirror, raise in texels, dome v scale and texture height, and whether it is a double sky's second layer.
+// [Doruk-Aksoy] With a SKYDEFS layer's u and v scales, the dome's v at the horizon that v scales about, and whether v wraps.
+struct SkyDrawIn
+{
+	float xOffset = 0.f;
+	bool mirrored = false;
+	float yOffset = 0.f, vscale = 1.f;
+	int texh = 0;
+	bool secondLayer = false;
+	float uScale = 1.f, vScale = 1.f, horizonV = 0.f;
+	bool wrapV = false;
+};
+
+// [rc4l] One dome draw's constants as RenderDome's matrices give them: its turn in radians (-180 degrees plus xOffset), u's multiplier (its scale, negated mirrored), v's raise (yOffset texels of a texh-high texture at the dome's v scale), 1 for a double sky's second layer, then v's scale, the horizon's v and 1 to wrap v.
+void ComputeSkyDrawConstants(const SkyDrawIn &in, float out[8]);
+
+// [Doruk-Aksoy] The v at eye level of a dome of four rows built with RenderDome's model scale and translate and texture v scale, which a SKYDEFS layer's v scales about.
+float ComputeSkyHorizonV(float modelScaleY, float modelTransY, float vscale);
 
 }} // namespace zx::hwrender
 
