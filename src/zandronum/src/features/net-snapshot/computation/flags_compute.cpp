@@ -10,7 +10,7 @@ namespace {
 struct FlagBit { int word; uint32_t bit; };
 
 // [Kaori-Chani] What ghostactor.cpp sets on a mirror: the parking and link bits, the life bits a
-// corpse clears, NOINTERACTION, and RF_INVISIBLE from misc and the trail-smoke rule.
+// corpse clears, NOINTERACTION, and RF_INVISIBLE from misc.
 const FlagBit kForced[] =
 {
 	{ SNAPFW_FLAGS, SNAP_MF_NOBLOCKMAP | SNAP_MF_NOGRAVITY | SNAP_MF_NOCLIP },
@@ -104,6 +104,12 @@ uint32_t zx::netsnapshot::ComputeFlagApply(int word, uint32_t mirror, uint32_t c
 {
 	const uint32_t carried = ComputeFlagCarried(word);
 	return (mirror & ~carried) | ((cls ^ carriedXor) & carried);
+}
+
+uint32_t zx::netsnapshot::ComputeStopWord(int word, uint32_t mirror, uint32_t cls)
+{
+	const uint32_t carried = ComputeFlagCarried(word);
+	return (mirror & carried) | (cls & ~carried);
 }
 
 void zx::netsnapshot::ComputeFlagBitTally(const SnapFlagWords& was, const SnapFlagWords& now,

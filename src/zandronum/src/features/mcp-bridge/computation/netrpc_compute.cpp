@@ -75,9 +75,14 @@ std::string ComputeWorldActorJson(const WorldActorRow &row)
 		",\"rf\":" + std::to_string(row.renderFlags) + ",\"rf2\":" + std::to_string(row.renderFlags2) + ",\"alpha\":" + Num(row.alpha) + ",\"style\":" + std::to_string(row.style) +
 		",\"fl\":" + std::to_string(row.flags) + ",\"fl8\":" + std::to_string(row.flags8) + ",\"bounce\":" + std::to_string(row.bounceFlags) + (row.mirror ? ",\"mirror\":1" : "") +
 		(row.dormant ? ",\"dormant\":1" : "") +
+		(row.stuck != 0 ? ",\"stuck\":" + std::to_string(row.stuck) : "") +
+		(row.rides ? ",\"rides\":1" : "") +
+		(row.thruBits != 0 ? ",\"thru\":" + std::to_string(row.thruBits) : "") +
+		(row.hasTag ? ",\"tag\":" + Quoted(row.tag) : "") +
 		(row.spriteOffsetX != 0 || row.spriteOffsetY != 0 ? ",\"sox\":" + Num(row.spriteOffsetX) + ",\"soy\":" + Num(row.spriteOffsetY) : "") +
 		(row.viewYaw != 0 || row.viewPitch != 0 || row.viewRoll != 0 ? ",\"vyaw\":" + Num(row.viewYaw) + ",\"vpitch\":" + Num(row.viewPitch) + ",\"vroll\":" + Num(row.viewRoll) : "") +
 		(row.spriteAngle != 0 || row.spriteRotation != 0 ? ",\"sang\":" + Num(row.spriteAngle) + ",\"srot\":" + Num(row.spriteRotation) : "") +
+		(row.visibleStartAngle != 0 || row.visibleEndAngle != 0 || row.visibleStartPitch != 0 || row.visibleEndPitch != 0 ? ",\"vang0\":" + Num(row.visibleStartAngle) + ",\"vang1\":" + Num(row.visibleEndAngle) + ",\"vpit0\":" + Num(row.visibleStartPitch) + ",\"vpit1\":" + Num(row.visibleEndPitch) : "") +
 		(row.material.empty() ? "" : ",\"mat\":" + Quoted(row.material)) +
 		(row.ownUniforms != 0 ? ",\"uni\":" + std::to_string(row.ownUniforms) : "") +
 		(row.stencil != 0 ? ",\"fill\":" + std::to_string(row.stencil) : "") +
@@ -85,7 +90,11 @@ std::string ComputeWorldActorJson(const WorldActorRow &row)
 		(row.roll != 0 ? ",\"roll\":" + Num(row.roll) : "") +
 		(row.prevAngle != row.angle ? ",\"pang\":" + Num(row.prevAngle) : "") +
 		(row.viewAlpha >= 0 && row.viewAlpha != row.alpha
-			? ",\"valpha\":" + Num(row.viewAlpha) : "") + LightJson(row.light) + "}";
+			? ",\"valpha\":" + Num(row.viewAlpha) : "") +
+		(row.hasFrom ? ",\"pitch\":" + Num(row.pitch) + ",\"from\":{\"angle\":" + Num(row.fromAngle)
+			+ ",\"pitch\":" + Num(row.fromPitch) + ",\"roll\":" + Num(row.fromRoll)
+			+ ",\"sx\":" + Num(row.fromScaleX) + ",\"sy\":" + Num(row.fromScaleY)
+			+ ",\"alpha\":" + Num(row.fromAlpha) + "}" : "") + LightJson(row.light) + "}";
 }
 
 bool ComputeListsMirror(bool idHasLegacy, bool allMirrors) { return allMirrors || !idHasLegacy; }
@@ -160,6 +169,22 @@ std::string ComputeCameraTexRowJson(const CameraTexRow &row)
 std::string ComputeThinkerCountJson(const ThinkerCountRow &row)
 {
 	return "{\"class\":" + Quoted(row.cls) + ",\"count\":" + std::to_string(row.count) + "}";
+}
+
+std::string ComputeSkyboxJson(const SkyboxRow &row)
+{
+	if (!row.present)
+		return "null";
+	return "{\"class\":" + Quoted(row.cls) + ",\"tid\":" + std::to_string(row.tid)
+		+ (row.mirror ? ",\"mirror\":1" : "") + "}";
+}
+
+std::string ComputeSectorSkyboxJson(const SectorSkyboxRow &row)
+{
+	return "{\"index\":" + std::to_string(row.index) + ",\"ceiling\":"
+		+ ComputeSkyboxJson(row.ceiling) + ",\"floor\":" + ComputeSkyboxJson(row.floor)
+		+ ",\"noceiling\":" + (row.noCeiling ? "1" : "0") + ",\"nofloor\":"
+		+ (row.noFloor ? "1" : "0") + "}";
 }
 
 std::string ComputePSpriteLayerJson(const PSpriteLayerRow &row)

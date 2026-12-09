@@ -2694,14 +2694,9 @@ void CLIENT_ProcessCommand( LONG lCommand, BYTESTREAM_s *pByteStream )
 			case SVC2_SETDEFAULTSKYBOX:
 				{
 					unsigned short mobjNetID = pByteStream->ReadShort();
-					if ( mobjNetID == 0  )
-						level.DefaultSkybox = NULL;
-					else
-					{
-						AActor *mo = CLIENT_FindThingByNetID( mobjNetID );
-						if ( mo && mo->GetClass()->IsDescendantOf( RUNTIME_CLASS( ASkyViewpoint ) ) )
-							level.DefaultSkybox = static_cast<ASkyViewpoint *>( mo );
-					}
+					// [Kaori-Chani] features/net-snapshot: kept by net id, so a mirror holding it
+					// takes it as it enters, as no legacy copy does at level 3.
+					zx::netsnapshot::TakeDefaultSkybox( mobjNetID );
 				}
 				break;
 
@@ -6519,6 +6514,13 @@ void ServerCommands::SetThingSpriteOrientation::Execute()
 		actor->SetExt( &ZxActorExt::SpriteAngle, spriteangle );
 		actor->SetExt( &ZxActorExt::SpriteRotation, spriterotation );
 	}
+	if ( ContainsVisibleRotation() )
+	{
+		actor->SetExt( &ZxActorExt::VisibleStartAngle, visiblestartangle );
+		actor->SetExt( &ZxActorExt::VisibleEndAngle, visibleendangle );
+		actor->SetExt( &ZxActorExt::VisibleStartPitch, visiblestartpitch );
+		actor->SetExt( &ZxActorExt::VisibleEndPitch, visibleendpitch );
+	}
 }
 
 //*****************************************************************************
@@ -8128,6 +8130,16 @@ void ServerCommands::Sound::Execute()
 //
 void ServerCommands::SoundActor::Execute()
 {
+	// [Kaori-Chani] features/net-snapshot: no actor here, as a level-3 mirror still to enter, keeps
+	// a loop for it.
+	if ( actor == NULL )
+	{
+		zx::netsnapshot::KeepSoundStart( "SoundActor", channel, sound.GetChars( ),
+			ComputeSoundVolumeFromWire( volume ), NETWORK_AttenuationIntToFloat( attenuation ),
+			pitch );
+		return;
+	}
+
 	// [Doruk-Aksoy] Not capped at 1 here, so S_StartSound applies the sound's own limit ($fua_allow_amplify).
 	// [rc4l] pitch: -1 means the server left it default, so the client computes its own.
 	S_Sound( actor, channel, sound, ComputeSoundVolumeFromWire( volume ), NETWORK_AttenuationIntToFloat ( attenuation ), false, pitch );
@@ -8137,6 +8149,15 @@ void ServerCommands::SoundActor::Execute()
 //
 void ServerCommands::SoundActorIfNotPlaying::Execute()
 {
+	// [Kaori-Chani] features/net-snapshot: as SoundActor's, a loop kept for a mirror yet to enter.
+	if ( actor == NULL )
+	{
+		zx::netsnapshot::KeepSoundStart( "SoundActorIfNotPlaying", channel, sound.GetChars( ),
+			ComputeSoundVolumeFromWire( volume ), NETWORK_AttenuationIntToFloat( attenuation ),
+			pitch );
+		return;
+	}
+
 	// [BB] Check whether the actor is already playing something.
 	// Note: The checking may not include CHAN_LOOP.
 	// [Doruk-Aksoy] The slot alone, since a flag left in (CHAN_OVERLAP or any other) never matches a playing sound's channel.
@@ -8178,6 +8199,13 @@ void ServerCommands::AnnouncerSound::Execute()
 //
 void ServerCommands::StopSound::Execute()
 {
+	// [Kaori-Chani] features/net-snapshot: no actor here stops the loop kept for its mirror.
+	if ( actor == NULL )
+	{
+		zx::netsnapshot::KeepSoundStop( "StopSound", channel );
+		return;
+	}
+
 	S_StopSound( actor, channel );
 }
 
@@ -8452,6 +8480,14 @@ void ServerCommands::SetMapMusic::Execute()
 //
 void ServerCommands::FuaSoundVolume::Execute()
 {
+	// [Kaori-Chani] features/net-snapshot: no actor here sets the kept loop's volume instead.
+	if ( actor == NULL )
+	{
+		zx::netsnapshot::KeepSoundVolume( "FuaSoundVolume", channel,
+			ComputeSoundVolumeFromWire( volume ));
+		return;
+	}
+
 	// [Doruk-Aksoy] ACS SoundVolume, run on the server: the sounds this client plays on the actor's channel take the new volume.
 	S_ChangeSoundVolume( actor, channel, ComputeSoundVolumeFromWire( volume ));
 }
@@ -8460,6 +8496,14 @@ void ServerCommands::FuaSoundVolume::Execute()
 //
 void ServerCommands::FuaSoundPitch::Execute()
 {
+	// [Kaori-Chani] features/net-snapshot: no actor here sets the kept loop's pitch, as the
+	// server's record holds it.
+	if ( actor == NULL )
+	{
+		zx::netsnapshot::KeepSoundPitch( "FuaSoundPitch", channel, pitch );
+		return;
+	}
+
 	// [Doruk-Aksoy] A_SoundPitch, run on the server: the sounds this client plays on the actor's channel take the new pitch.
 	S_ChangeSoundPitch( actor, channel, ComputeChannelPitchFromWire( pitch ));
 }
@@ -8524,6 +8568,15 @@ void ServerCommands::FuaThingUserLight::Execute()
 void ServerCommands::FuaRemoveThingUserLight::Execute()
 {
 	zx::attachlight::RemoveFromServer( actor, FName( id.GetChars( )));
+}
+
+//*****************************************************************************
+//
+void ServerCommands::FuaSectorSkybox::Execute()
+{
+	// [Kaori-Chani] features/net-snapshot: kept by net id, so a viewpoint's mirror that enters
+	// later takes its planes.
+	zx::netsnapshot::TakeSectorSkybox( sector, ceiling, floor, noCeiling, noFloor );
 }
 
 //*****************************************************************************

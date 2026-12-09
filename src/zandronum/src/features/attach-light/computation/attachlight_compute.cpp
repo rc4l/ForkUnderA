@@ -41,4 +41,18 @@ int ComputeFindUserLight(const UserLight *lights, unsigned count, int id)
 	return -1;
 }
 
+bool ComputeSameUserLights(const UserLight *a, unsigned countA, const UserLight *b,
+	unsigned countB)
+{
+	if (countA != countB) return false;
+	for (unsigned i = 0; i < countA; i++)
+	{
+		const UserLight &x = a[i], &y = b[i];
+		if (x.id != y.id || x.def != y.def || x.type != y.type || x.color != y.color
+			|| x.radius1 != y.radius1 || x.radius2 != y.radius2 || x.flags != y.flags)
+			return false;
+	}
+	return true;
+}
+
 } }

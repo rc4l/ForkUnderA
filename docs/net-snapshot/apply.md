@@ -84,6 +84,9 @@ server's `BroadcastActorSound` ([capture.md](capture.md)) and `OnSnapSound` cann
   through the codec's cursor. A volume of `SNAP_SOUND_VOLUME_NORM` and an attenuation of
   `SNAP_SOUND_ATTEN_NORM` are left out. The reader takes each axis's travelling width, so an axis
   this build cannot read is skipped and the rest stay in step.
+- `ComputeSoundGoesById`, `ComputeSoundCulled`: the sender's two choices per client. A loop goes
+  by id at any belief age and is never culled; a one-shot goes by id once believed for the grace,
+  and is culled out of earshot.
 
 ## Data structures
 
@@ -118,7 +121,8 @@ rejected payload still updates them. The payload buffer the decoder reads.
 None in the self-tests: a datagram needs a server. `computation/sound_compute_test.cpp` is a
 GoogleTest file under the 100% line gate: the stamp leading every body, the flags leaving out every
 default, an actor's sound at seven bytes, a point's three axes in the frame's width, every body
-reading back as written, a short body, and an unknown width skipped. The client's `[snap]` lines
+reading back as written, a short body, an unknown width skipped, a loop going by id at every
+belief age, and only an inaudible one-shot culled. The client's `[snap]` lines
 check the rest live: the datagram and ack counts, the checksum's verified, unsettled and DIVERGED
 counts, the ack-state resets at each join, and the reliable tail requests. `fua_snap_debug_loss` and
 `fua_snap_debug_ackdelay` on the server exercise the ack history under loss and reordering, and

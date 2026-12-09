@@ -163,6 +163,17 @@ TEST(ComputeWorldActorJson, ASpriteOffsetAndViewAnglesAreListedWhenSet)
 	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"sang\":0.000,\"srot\":270.000}"));
 	r.spriteRotation = 0; r.spriteAngle = 90;
 	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"sang\":90.000,\"srot\":0.000}"));
+	r.spriteAngle = 0;
+	// [Doruk-Aksoy] VisibleAngles and VisiblePitch, all four once any is set.
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("vang0"));
+	r.visibleStartAngle = -45;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"vang0\":-45.000,\"vang1\":0.000,\"vpit0\":0.000,\"vpit1\":0.000"));
+	r.visibleStartAngle = 0; r.visibleEndAngle = 45;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"vang0\":0.000,\"vang1\":45.000,\"vpit0\":0.000,\"vpit1\":0.000"));
+	r.visibleEndAngle = 0; r.visibleStartPitch = -10;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"vang0\":0.000,\"vang1\":0.000,\"vpit0\":-10.000,\"vpit1\":0.000"));
+	r.visibleStartPitch = 0; r.visibleEndPitch = 10;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"vang0\":0.000,\"vang1\":0.000,\"vpit0\":0.000,\"vpit1\":10.000"));
 }
 
 // [Kaori-Chani] A material and a mask of its own uniform values are listed only when it has them.
@@ -195,6 +206,44 @@ TEST(ComputeWorldActorJson, AStencilAndAGravityAreListedOffTheirDefaults)
 }
 
 // [Kaori-Chani] A roll is listed only off 0, in degrees.
+// [Kaori-Chani] A host's stick count and a rider's ride are listed when set, after `dormant`.
+TEST(ComputeWorldActorJson, ASticksCountAndARideAreListedWhenSet)
+{
+	WorldActorRow r;
+	const std::string none = ComputeWorldActorJson(r);
+	EXPECT_EQ(std::string::npos, none.find("stuck"));
+	EXPECT_EQ(std::string::npos, none.find("rides"));
+	r.dormant = true;
+	r.stuck = 2;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"dormant\":1,\"stuck\":2}"));
+	r.stuck = 0;
+	r.rides = true;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"dormant\":1,\"rides\":1}"));
+	r.stuck = 1;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"stuck\":1,\"rides\":1}"));
+}
+
+// [Kaori-Chani] ThruBits groups are listed off 0, the top group's sign kept, and a tag where one is
+// held, an empty one included, after `rides`.
+TEST(ComputeWorldActorJson, AGroupAndATagAreListedWhenSet)
+{
+	WorldActorRow r;
+	const std::string none = ComputeWorldActorJson(r);
+	EXPECT_EQ(std::string::npos, none.find("thru"));
+	EXPECT_EQ(std::string::npos, none.find("tag"));
+	r.rides = true;
+	r.thruBits = -2147483647;
+	EXPECT_NE(std::string::npos,
+		ComputeWorldActorJson(r).find(",\"rides\":1,\"thru\":-2147483647}"));
+	r.thruBits = 0;
+	r.hasTag = true;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"rides\":1,\"tag\":\"\"}"));
+	r.thruBits = 5;
+	r.tag = "Gate \"Keeper\"";
+	EXPECT_NE(std::string::npos,
+		ComputeWorldActorJson(r).find(",\"thru\":5,\"tag\":\"Gate \\\"Keeper\\\"\"}"));
+}
+
 TEST(ComputeWorldActorJson, ARollIsListedOffZero)
 {
 	WorldActorRow r;
@@ -214,6 +263,25 @@ TEST(ComputeWorldActorJson, AViewAlphaIsListedOffTheAlpha)
 	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"valpha\":0.250}"));
 	r.alpha = 0.25;
 	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("\"valpha\""));
+}
+
+// [Kaori-Chani] Only a row with a blend flag lists its pitch and what its looks blend from.
+TEST(ComputeWorldActorJson, ABlendFlaggedRowListsWhereItsLooksStart)
+{
+	WorldActorRow r;
+	r.pitch = -10;
+	r.fromAngle = 80;
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("\"from\""));
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("\"pitch\""));
+	r.hasFrom = true;
+	r.fromPitch = -5;
+	r.fromRoll = -20;
+	r.fromScaleX = 1.5;
+	r.fromScaleY = 0.5;
+	r.fromAlpha = 0.75;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"pitch\":-10.000,\"from\":"
+		"{\"angle\":80.000,\"pitch\":-5.000,\"roll\":-20.000,\"sx\":1.500,\"sy\":0.500,"
+		"\"alpha\":0.750}}"));
 }
 
 // [Doruk-Aksoy] Seen 2026-11-26: at legacy suppression 3 a client's 163 mirrors listed none, its world.actors walking only the thinking stat lists.
@@ -395,6 +463,30 @@ TEST(ComputeThinkerCountJson, TheClassAndItsCount)
 	ThinkerCountRow row;
 	row.cls = "Strobe"; row.count = 2;
 	EXPECT_EQ("{\"class\":\"Strobe\",\"count\":2}", ComputeThinkerCountJson(row));
+}
+
+TEST(ComputeSkyboxJson, NoneThenItsClassAndTidThenAMirror)
+{
+	SkyboxRow row;
+	EXPECT_EQ("null", ComputeSkyboxJson(row));
+	row.present = true; row.cls = "SkyViewpoint"; row.tid = 5;
+	EXPECT_EQ("{\"class\":\"SkyViewpoint\",\"tid\":5}", ComputeSkyboxJson(row));
+	row.mirror = true;
+	EXPECT_EQ("{\"class\":\"SkyViewpoint\",\"tid\":5,\"mirror\":1}", ComputeSkyboxJson(row));
+}
+
+// [Kaori-Chani] A sector with a ceiling skybox and none on its floor, then the picker's two bits.
+TEST(ComputeSectorSkyboxJson, ItsSkyboxesThenItsBits)
+{
+	SectorSkyboxRow row;
+	row.index = 3;
+	row.ceiling.present = true; row.ceiling.cls = "SkyViewpoint"; row.ceiling.tid = 5;
+	EXPECT_EQ("{\"index\":3,\"ceiling\":{\"class\":\"SkyViewpoint\",\"tid\":5},"
+		"\"floor\":null,\"noceiling\":0,\"nofloor\":0}", ComputeSectorSkyboxJson(row));
+	row.ceiling = SkyboxRow();
+	row.noCeiling = true; row.noFloor = true;
+	EXPECT_EQ("{\"index\":3,\"ceiling\":null,\"floor\":null,\"noceiling\":1,\"nofloor\":1}",
+		ComputeSectorSkyboxJson(row));
 }
 
 TEST(ComputePSpriteLayerJson, EveryFieldWithFractionsToAThousandth)

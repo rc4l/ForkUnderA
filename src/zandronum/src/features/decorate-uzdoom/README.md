@@ -15,7 +15,7 @@ compiles DECORATE onto its ZScript VM; each is rewritten in C++ from its ZScript
 | Readable fields | `threshold`, `DefThreshold`, `FloatSpeed`, `tics`, `gravity`, `floorclip`, `bouncefactor`, `wallbouncefactor`, `bouncecount`, `DamageFactor`, `DamageMultiply`, `MaxStepHeight`, `MaxDropOffHeight`, `projectilepassheight`, `PainThreshold`, `Friction`, `meleethreshold`, `maxtargetrange`, `DesignatedTeam`, `lastpush`, `lastbump`, `weaponspecial`, `StartHealth`, `PoisonDamage`, `PoisonDuration`, `PoisonPeriod`, `skillrespawncount`, the Actor fields under "Field, flag and global reads", `b<FLAG>`, `gametic`, `multiplayer`, `consoleplayer`, `GameTicRate`, `demoplayback` |
 | User variables | `var float`, float arrays, `A_SetUserVarFloat`, `A_SetUserArrayFloat`; ACS reads and writes a float one as 16.16 |
 | Parameters | `src`, `inflict` on `A_Damage*` and `A_Kill*`, `DMSS_INFLICTORDMGTYPE`; `damagetype`, `nailrange`, `XF_EXPLICITDAMAGETYPE`, `XF_NOSPLASH` on `A_Explode`; `noz` on `A_JumpIf*Closer`; `usezero` on `A_SetScale`; `SXF_ISTARGET`, `SXF_ISMASTER`, `SXF_ISTRACER`; `local` on `A_Log`, `A_LogInt`; the `CHF_` turn, idle and look flags on `A_Chase` and `A_Wander`; `XF_THRUSTZ`, `XF_THRUSTLESS`, `XF_NOALLIES`, `XF_CIRCULAR`, `XF_CIRCULARTHRUST` on `A_Explode`; `RTF_THRUSTZ`, `RTF_CIRCULARTHRUST` and `species` on `A_RadiusThrust`; `RF_` flags on `A_Raise*` and `Thing_Raise`; `drop` on `A_NoBlocking`; `filter`, `species`, `mindist`, `limit` and `RGF_INCLUSIVE` to `RGF_EITHER` on `A_RadiusGive`; `traceang` on `A_Tracer2`; `BFGF_MISSILEORIGIN`, `BFGF_HURTSOURCE` and the shooter's species on `A_BFGSpray`; `offsetforward` on `A_CheckLOF`; `autoswitch` on `A_ReFire`; `SWF_SELECTPRIORITY` on `A_SelectWeapon`; `lifestealmax`, `armorbonustype`, `CPF_STEALARMOR`, `meleesound`, `misssound` on `A_CustomPunch`; `jumpto` on `A_M_Refire`; `gibtype`, `zofs` on `A_TossGib`; `WRF_ALLOWUSER1` to `WRF_ALLOWUSER4` on `A_WeaponReady`; `spiraloffset`, `limit` on `A_RailAttack` and `A_CustomRailgun`, `veleffect` on `A_CustomRailgun`; `missile`, `spawnheight`, `spawnofs_xy` on `A_FireBullets` and `A_CustomBulletAttack`; `A_Face*`'s pitch sign and short-caller height; `alpha2` on `A_SetBlend`; `amount` on `A_DropInventory`; `startTime` on `A_StartSound` and `A_StartSoundIfNotSame` |
-| Functions | `A_CheckSpecies`, `A_CheckProximity`, `A_CheckBlock`, `A_JumpIfHigherOrLower`, `A_SetSpecies`, `A_SetFloatSpeed`, `A_SetPainThreshold`, `A_LogFloat`, `A_RaiseSelf`, `A_SetInventory`, `A_SetChaseThreshold`, `A_Morph`, `A_RadiusDamageSelf`, `A_PainShootSkull`, `A_CheckForResurrection`, `A_SetFriendly`, `A_ChangeCountFlags`, `A_ChangeLinkFlags`, `A_SetRenderStyle`, `A_FaceMovementDirection`, `A_StopSounds`, `A_StopAllSounds`, `A_SoundVolume`, `A_SoundPitch`, `A_StartSoundIfNotSame`, `A_WeaponOffset`, `A_SetMugshotState`, `A_CopySpriteFrame`, `A_SprayDecal`, `A_SpriteOffset`, `A_SetViewAngle`, `A_SetViewPitch`, `A_SetViewRoll`, `A_SetSpriteAngle`, `A_SetSpriteRotation`, `A_OverlayRotate`, `A_OverlayPivot`, `A_OverlayPivotAlign`, `A_OverlayVertexOffset`, `A_OverlayTranslation`, `A_fua_ResetTranslation` (ours) |
+| Functions | `A_CheckSpecies`, `A_CheckProximity`, `A_CheckBlock`, `A_JumpIfHigherOrLower`, `A_SetSpecies`, `A_SetFloatSpeed`, `A_SetPainThreshold`, `A_LogFloat`, `A_RaiseSelf`, `A_SetInventory`, `A_SetChaseThreshold`, `A_Morph`, `A_RadiusDamageSelf`, `A_PainShootSkull`, `A_CheckForResurrection`, `A_SetFriendly`, `A_ChangeCountFlags`, `A_ChangeLinkFlags`, `A_SetRenderStyle`, `A_FaceMovementDirection`, `A_StopSounds`, `A_StopAllSounds`, `A_SoundVolume`, `A_SoundPitch`, `A_StartSoundIfNotSame`, `A_WeaponOffset`, `A_SetMugshotState`, `A_CopySpriteFrame`, `A_SprayDecal`, `A_SpriteOffset`, `A_SetViewAngle`, `A_SetViewPitch`, `A_SetViewRoll`, `A_SetSpriteAngle`, `A_SetSpriteRotation`, `A_SetVisibleRotation`, `A_OverlayRotate`, `A_OverlayPivot`, `A_OverlayPivotAlign`, `A_OverlayVertexOffset`, `A_OverlayTranslation`, `A_fua_ResetTranslation` (ours) |
 | Properties | `Threshold`, `DefThreshold`, `InfightingGroup`, `ProjectileGroup`, `SplashGroup`, `MissileChanceMult`, `SelfDamageFactor`, `StealthAlpha`, `FriendlySeeBlocks`, `MinRespawnTics`, `RespawnDice`, `SpriteAngle`, `SpriteRotation` |
 | Constants | `GAF_`, `GZF_`, `INPUT_`, `MODINPUT_`, `CPXF_`, `CBF_`, `MISSILERANGE`, `PLAYERMISSILERANGE`, `RDSF_BFGDAMAGE`, `WRF_ALLOWUSER1` to `WRF_ALLOWUSER4`, `RGF_NORANDOMPUFFZ`, `FBF_PUFFTARGET`, `FBF_PUFFMASTER`, `FBF_PUFFTRACER`, `CBAF_PUFFTARGET`, `CBAF_PUFFMASTER`, `CBAF_PUFFTRACER`, `FLAG_NO_CHANGE`, `FMDF_`, `STYLE_AddStencil`, `STYLE_AddShaded`, `CPSF_NOSPRITE`, `CPSF_NOFRAME`, `PSPA_`, `WOF_RELATIVE`, `WOF_ZEROY`, `PSPF_PIVOTPERCENT` and UZDoom's `PSPF_` values |
 
@@ -379,12 +379,16 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
 ## Sprite looks
 
 The flags travel in their flag words like the others; the properties are class defaults, which nothing changes at run
-time, so they are neither saved nor sent.
+time, so they are neither saved nor sent, except `VisibleAngles` and `VisiblePitch`, which `A_SetVisibleRotation` changes.
 
 - `LightLevel` draws a sprite or model at that light in place of its sector's, `-1` for the sector's; `+ADDLIGHTLEVEL`
   adds it to the sector's instead, `-1` included as UZDoom does (`ComputeActorLightLevel`, uzdoom@3d14cec191).
 - `+MASKROTATION` draws it only from view angles within `VisibleAngles` and pitches within `VisiblePitch`, both relative
   to its own angle and pitch unless `+ABSMASKANGLE` or `+ABSMASKPITCH` (`ComputeInsideVisibleAngles`, uzdoom@dfa4f38c8f).
+  `A_SetVisibleRotation` sets both pairs on the pointed actor, each `VRF_` flag keeping one bound
+  (`ComputeSetVisibleRange`); it runs where the caller does, the server sends a change and a joiner's in
+  `SetThingSpriteOrientation`'s `SPRITEORIENT_VISIBLEROTATION` block, a snapshot client runs it on its mirror itself, and
+  saves keep the range from SAVEVER 4576. `world.actors` lists it as `vang0`, `vang1`, `vpit0` and `vpit1`.
 - `+ANGLEDROLL` rolls a `ROLLSPRITE` about the axis of its angle plus `AngledRollOffset` rather than the view's, so a
   roll leans the same way from every side, its rotation turned round when it leans away (`ComputeSpriteCorners`'
   `AngledRoll`, `ComputeAngledRollBackfaced`, `ComputeAngledRollSortShift`, uzdoom@19291c5e5c); `LeanRoll` sets
@@ -394,7 +398,11 @@ time, so they are neither saved nor sent.
   scale and alpha (uzdoom@7d1f2df404), a player's scale never; `+DONTINTERPOLATE` draws it where it stands at the tic's
   end (uzdoom@7a1f36bfb0). `SaveShownStart` keeps the pitch, scale and alpha at a tic's start for a flagged actor only,
   in its `ZxActorExt` block, and the render copy blends from them only when they are this tic's (`ShownStartFresh`);
-  an actor that did not tick, such as a snapshot client's mirror, is drawn at its values.
+  a snapshot client's mirror, which never ticks, has them kept at each new tic by
+  features/net-snapshot.
+  `ComputeShownStarts` is that choice for each value, and `ShownStartsOf` reads it off an actor,
+  for the render copy and for the bridge's `world.actors`, whose `from` gives a flagged actor's
+  starts.
 - `+ISOMETRICSPRITES` draws a face sprite its radius nearer the view and stretched up by `ComputeIsometricScaleY`
   (`ComputeIsometricPullIn`, uzdoom@95b264bdb6); the orthographic camera and its depth sort are not here.
 - `+CAMFOLLOWSPLAYER` makes a camera texture show the player's view (features/viewsetup's `ComputeCamFollow`,
@@ -506,8 +514,9 @@ a range or a mask. `cfrandompick` picks a float, where UZDoom's DECORATE truncat
 - `computation/shadowaim_compute` — who shadow aim affects, when it traces for a blocker, what it saw, and the scaled step.
 - `shadowaim.{h,cpp}` — `PerformShadowChecks`, the blocker trace and `ShadowSpread`.
 - `computation/spritelook_compute` — which flags keep a tic's start or draw per frame, UZDoom's `deltaangle`, the masked
-  rotation's angles, the blended angle, scale and alpha, and an actor's own light.
-- `spritelook.{h,cpp}` — `SaveShownStart` and `ShownStartFresh`.
+  rotation's angles, the blended angle, scale and alpha, where each starts, and an actor's own
+  light.
+- `spritelook.{h,cpp}` — `SaveShownStart`, `ShownStartFresh` and `ShownStartsOf`.
 - `actioncontext.h` — the running action's context, held by `CallAction` while the action runs.
 - `implicitpointers.{h,cpp}` — `self`, `invoker` and `stateinfo` as expressions, and `.` after them.
 - `decorateexpr.{h,cpp}` — the expression calls, one class for the math table and one for the query table, `state(N)`,
@@ -669,6 +678,11 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   and `gamecopy.cpp` (`TakeActor`'s blend starts, light and masks), `features/sprites/spritebuild.cpp` (`SubjectOf`'s
   shown turn, scale, alpha and position, `NeverDrawn`, the mask, the light, the angled roll and the tic stream's
   eligibility), `features/sprites/computation/spritequad_compute`, `features/sprites/modelbuild.{h,cpp}` (`ShownTurn`).
+  `A_SetVisibleRotation`: `thingdef/thingdef_codeptr.cpp`, `wadsrc/static/actors/actor.txt` and `constants.txt` (`VRF_`),
+  `p_mobj.cpp` (the save), `version.h` (SAVEVER 4576), `network.h` (`SPRITEORIENT_VISIBLEROTATION`),
+  `protocolspec/spec.misc.txt`, `sv_commands.cpp`, `cl_main.cpp`, `sv_main.cpp` (`server_SendSetLookTo`),
+  `features/net-replication/effects` (`SendVisibleRotation`), `features/net-snapshot/capture.cpp` (its client marks),
+  `mcp_rpc.cpp` and `features/mcp-bridge`'s `WorldActorRow`.
 - Colour render styles: `r_data/renderstyle.{h,cpp}` (the styles, factors, `LegacyRenderStyles` and `GetAlpha`),
   `thingdef/thingdef_properties.cpp`, `p_udmf.cpp` and `namedef.h` (the names), `p_mobj.cpp` (`PrintMiscActorInfo`'s
   name past the list), `wadsrc/static/actors/constants.txt`, `features/sprites/computation/spritestyle_compute` and
