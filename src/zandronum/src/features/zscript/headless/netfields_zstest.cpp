@@ -296,3 +296,27 @@ TEST(NetFields, APayloadThatDoesNotFitTheSchemaIsRefused)
 	got->Destroy();
 	GC::FullGC();
 }
+
+TEST(NetFields, AMovementPawnSendsItsFieldsToItsPlayerAndPredictsThePlainOnes)
+{
+	const char *const mover =
+		"version \"4.15.1\"\n"
+		"class NetMoverBase : PlayerPawn\n{\n\tint base;\n}\n"
+		"class NetMover : NetMoverBase\n{\n"
+		"\tint jumps; double peak; String tag; Actor pal; int marks[3]; Vector3 dir; Name nm; bool on; Color tint; uint8 small;\n"
+		"\toverride void CheckJump() { jumps++; }\n}\n"
+		"class NetMoverChild : NetMover\n{\n\tbool dashing;\n}\n"
+		"class NetStill : PlayerPawn\n{\n\tint idle;\n}\n"
+		"class NetMoverView ui\n{\n\tstatic void Show(NetMover m) { Console.Printf(\"%d\", m.jumps); }\n}\n";
+	ASSERT_TRUE(Loaded({ { "zscript.zs", mover } }));
+	EXPECT_EQ(SchemaNames("NetMover"), Lines({ "base owner", "jumps", "peak owner", "tag owner", "pal owner", "marks owner", "dir owner", "nm owner", "on owner", "tint owner", "small owner" }));
+	EXPECT_EQ(SchemaNames("NetMoverChild").back(), "dashing owner");
+	EXPECT_EQ(PClass::FindClass("NetStill")->ScriptNetSchema, nullptr);
+	EXPECT_EQ(SchemaNames("NetMoverBase"), Lines({ "base owner" }));
+	const zs::NetSchema *schema = PClass::FindClass("NetMover")->ScriptNetSchema;
+	ASSERT_NE(schema, nullptr);
+	std::vector<size_t> sizes;
+	for (const zs::FieldSpan &span : schema->Predicted) sizes.push_back(span.Size);
+	EXPECT_EQ(sizes, std::vector<size_t>({ 4, 4, 8, 12, 24, 4, 1, 4, 1 }));
+	EXPECT_EQ(PClass::FindClass("NetMoverChild")->ScriptNetSchema->Predicted.size(), 10u);
+}

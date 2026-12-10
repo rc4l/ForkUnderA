@@ -3317,7 +3317,7 @@ void GAME_CheckMode( void )
 
 	// Reset the status bar.
 	// [rc4l] A mod's script status bar lives for the game, as UZDoom's does, and only watches the console player again.
-	if ( NETWORK_GetState( ) != NETSTATE_SERVER && gamestate != GS_TITLELEVEL && StatusBarOutlivesLevel( StatusBar ) )
+	if ( zx::net::IsServer( ) == false && gamestate != GS_TITLELEVEL && StatusBarOutlivesLevel( StatusBar ) )
 	{
 		StatusBar->AttachToPlayer( &players[consoleplayer] );
 	}

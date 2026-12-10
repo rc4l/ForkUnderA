@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <map>
 #include <memory>
+#include <set>
 #include "features/zscript/zscript.h"
 #include "features/zscript/backend/codegen.h"
 #include "features/zscript/compat/filesystem.h"
@@ -64,6 +65,36 @@ bool ThroughConsolePlayer(FxExpression *object)
 bool ModField(const PField *field)
 {
 	return field != nullptr && field->mDefFileNo > 0 && !(field->Flags & (VARF_Native | VARF_Meta | VARF_Static)) && FScopeBarrier::SideFromFlags(field->Flags) != FScopeBarrier::Side_UI;
+}
+
+// [rc4l] Whether a field's value is all in its bytes, so a client may put back the bytes it saved.
+bool PlainValue(PType *type)
+{
+	if (type->isArray()) return PlainValue(static_cast<PArray *>(type)->ElementType);
+	return type->isNumeric() || type == TypeBool || type == TypeName || type == TypeSound || type == TypeColor || type == TypeTextureID ||
+		type == TypeVector2 || type == TypeVector3 || type == TypeVector4 || type == TypeFVector2 || type == TypeFVector3 || type == TypeFVector4;
+}
+
+// [rc4l] The mod fields of each PlayerPawn class whose movement script a client runs for its own pawn, from that class up to PlayerPawn: each goes to its player, as a read through the console player would send it.
+void ChooseMovementFields(std::map<const PField *, uint8_t> &chosen, std::set<const PField *> &predicted)
+{
+	const PClass *pawn = PClass::FindClass("PlayerPawn");
+	if (pawn == nullptr) return;
+	for (PClass *cls : PClass::m_Types)
+	{
+		if (!(cls->ScriptOverrides & (SO_PlayerThink | SO_MovePlayer | SO_CheckJump)) || !cls->IsDescendantOf(pawn)) continue;
+		for (PClass *c = cls; c != nullptr && c != pawn; c = c->ParentClass)
+		{
+			if (c->VMType == nullptr) continue;
+			for (PField *field : c->Fields)
+			{
+				if (!ModField(field)) continue;
+				auto was = chosen.find(field);
+				chosen[field] = was == chosen.end() ? NetAudience_Owner : ComputeNetAudienceMerge(was->second, NetAudience_Owner);
+				if (PlainValue(field->Type)) predicted.insert(field);
+			}
+		}
+	}
 }
 
 // [rc4l] The script field a FUANET line names on its class or an ancestor, or null.
@@ -293,6 +324,8 @@ void BuildNetSchemas()
 	Schemas.clear();
 	Lines.clear();
 	std::map<const PField *, uint8_t> chosen = Reads;
+	std::set<const PField *> predicted;
+	ChooseMovementFields(chosen, predicted);
 	const LumpSource *source = GetLumpSource();
 	if (source != nullptr)
 	{
@@ -311,7 +344,11 @@ void BuildNetSchemas()
 		}
 		auto schema = std::make_unique<NetSchema>();
 		schema->Fields = fields;
-		for (const PField *field : fields) schema->Audiences.push_back(chosen.at(field));
+		for (const PField *field : fields)
+		{
+			schema->Audiences.push_back(chosen.at(field));
+			if (predicted.count(field) != 0) schema->Predicted.push_back({ size_t(field->Offset), size_t(field->Type->Size) });
+		}
 		cls->ScriptNetSchema = schema.get();
 		Schemas.push_back(std::move(schema));
 	}

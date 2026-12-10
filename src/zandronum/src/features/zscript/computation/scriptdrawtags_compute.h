@@ -25,7 +25,7 @@ enum class ScriptTagKind { Plain, Translation, LegacyStyle, Skip };
 struct ScriptDrawTag
 {
 	unsigned fua;   // [rc4l] FUA's tag counted from its DTA_Base, 0 for a skipped one
-	ScriptTagKind kind;
+	ScriptTagKind kind = ScriptTagKind::Plain;
 };
 
 // [rc4l] The FUA tag for a script tag counted from UZDoom's DTA_Base; a tag FUA cannot draw, or no tag, is skipped with its value.

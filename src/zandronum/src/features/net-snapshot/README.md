@@ -123,7 +123,9 @@ checksum. `stream.h` reads a `.zsnap`, the server's recording, whose records are
 - `localpred.{h,cpp}`: the local player's block read against the prediction it replaces —
   the shadow of each block, the comparison at the slot the replay is about to read, the
   reconciliation error and correction arrival censuses, and their report. `cl_pred.cpp` and
-  `cl_main.cpp` hold only one-line calls into it.
+  `cl_main.cpp` hold only one-line calls into it. Apart from the censuses, every correction is
+  tallied against the prediction for its tic (`computation/predtally_compute`), a unit or more
+  off being a miss, which the bridge's `net.predict` reads and clears.
   - `CLIENT_ApplyLocalBlock` lives in `cl_main.cpp`, beside the command it replaces, because
     two of the side effects it reproduces read file statics there (`g_ulFirstSpawnedTic`,
     `g_ulEndFullUpdateTic`). Its ordering guard is a live case rather than a formality:

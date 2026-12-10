@@ -47,6 +47,9 @@ node src/cli.mjs netplay --quit     # stops the set by its tokens
 
 - `rpc net.state`: role, a client's connection, the server tic it last heard of and its ping, a server's
   clients with each one's slot state, ping and last confirmed tic.
+- `rpc net.predict '{"clear":true}'` on a client, then `rpc net.predict` after the moves: how many of the server's
+  corrections to its own pawn landed off what it had predicted. Exact (no misses) under lag alone; under loss the
+  server misses commands and plain C++ movement misses too (12 of 200 at 10%).
 - `rpc player.camera` on a client: where its player stands, and its `fov` and `desiredFov`, which a server's
   `sv_minfov` and `sv_maxfov` bound.
 - `rpc player.layers '{"player":N}'`: every weapon layer of a player (default the console player), each with its

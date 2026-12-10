@@ -4,6 +4,7 @@
 // [rc4l] Actor's fields and natives as FUA's AActor answers them: fixed_t fields convert on each access, and each C++ virtual's native is the Super call of a script override.
 
 #include "actor.h"
+#include "d_player.h"
 #include "dthinker.h"
 #include "info.h"
 #include "p_enemy.h"
@@ -87,6 +88,36 @@ DEFINE_FIELD_NAMED(AActor, MinMissileChance, minmissilechance)
 DEFINE_FIELD_NAMED(AActor, LastLookPlayerNumber, lastlookplayernumber)
 DEFINE_FIELD_NAMED(AActor, SpawnFlags, spawnflags)
 DEFINE_FIELD_FIXED(AActor, meleethreshold, meleethreshold)
+DEFINE_FIELD_NAMED(AActor, player, player)
+
+// [rc4l] The PlayerPawn fields FUA's engine keeps, its fixed_t ones declared double; UZDoom's others are declared and not exported.
+DEFINE_FIELD(APlayerPawn, crouchsprite)
+DEFINE_FIELD(APlayerPawn, MaxHealth)
+DEFINE_FIELD(APlayerPawn, MugShotMaxHealth)
+DEFINE_FIELD(APlayerPawn, RunHealth)
+DEFINE_FIELD(APlayerPawn, InvFirst)
+DEFINE_FIELD(APlayerPawn, InvSel)
+DEFINE_FIELD_FIXED(APlayerPawn, JumpZ, JumpZ)
+DEFINE_FIELD_FIXED(APlayerPawn, GruntSpeed, GruntSpeed)
+DEFINE_FIELD_FIXED(APlayerPawn, FallingScreamMinSpeed, FallingScreamMinSpeed)
+DEFINE_FIELD_FIXED(APlayerPawn, FallingScreamMaxSpeed, FallingScreamMaxSpeed)
+DEFINE_FIELD_FIXED(APlayerPawn, ViewHeight, ViewHeight)
+DEFINE_FIELD_FIXED(APlayerPawn, ForwardMove1, ForwardMove1)
+DEFINE_FIELD_FIXED(APlayerPawn, ForwardMove2, ForwardMove2)
+DEFINE_FIELD_FIXED(APlayerPawn, SideMove1, SideMove1)
+DEFINE_FIELD_FIXED(APlayerPawn, SideMove2, SideMove2)
+DEFINE_FIELD(APlayerPawn, ScoreIcon)
+DEFINE_FIELD(APlayerPawn, SpawnMask)
+DEFINE_FIELD(APlayerPawn, MorphWeapon)
+DEFINE_FIELD_FIXED(APlayerPawn, AttackZOffset, AttackZOffset)
+DEFINE_FIELD_FIXED(APlayerPawn, UseRange, UseRange)
+DEFINE_FIELD_FIXED(APlayerPawn, AirCapacity, AirCapacity)
+DEFINE_FIELD(APlayerPawn, FlechetteType)
+DEFINE_FIELD_FIXED(APlayerPawn, FlyBob, FlyBob)
+DEFINE_FIELD_FIXED(APlayerPawn, ViewBob, ViewBob)
+DEFINE_FIELD_FIXED(APlayerPawn, ViewBobSpeed, ViewBobSpeed)
+DEFINE_FIELD_FIXED(APlayerPawn, WaterClimbSpeed, WaterClimbSpeed)
+DEFINE_FIELD_FIXED(APlayerPawn, FullHeight, FullHeight)
 
 // [rc4l] A double of map units as the engine's fixed_t, rounded as a fixed field's store rounds it.
 static fixed_t FixedOf(double value)
@@ -155,6 +186,36 @@ DEFINE_ACTION_FUNCTION(AActor, SetOrigin)
 		self->PrevZ = self->z;
 	}
 	return 0;
+}
+
+// [rc4l] PlayerPawn's movement virtuals, which a script override's Super reaches, as the engine's C++ bodies.
+DEFINE_ACTION_FUNCTION(APlayerPawn, PlayerThink)
+{
+	PARAM_SELF_PROLOGUE(APlayerPawn);
+	if (self->player != nullptr) P_PlayerThinkNative(self->player);
+	return 0;
+}
+
+DEFINE_ACTION_FUNCTION(APlayerPawn, MovePlayer)
+{
+	PARAM_SELF_PROLOGUE(APlayerPawn);
+	if (self->player != nullptr) P_MovePlayerNative(self->player);
+	return 0;
+}
+
+DEFINE_ACTION_FUNCTION(APlayerPawn, CheckJump)
+{
+	PARAM_SELF_PROLOGUE(APlayerPawn);
+	if (self->player != nullptr) P_CheckJumpNative(self->player);
+	return 0;
+}
+
+DEFINE_ACTION_FUNCTION(AActor, AngleToVector)
+{
+	PARAM_PROLOGUE;
+	PARAM_FLOAT(angle);
+	PARAM_FLOAT(length);
+	ACTION_RETURN_VEC2(DAngle::fromDeg(angle).ToVector(length));
 }
 
 // [rc4l] UZDoom's A_Wander through the engine's own, which DECORATE's calls with the same CHF_ flags.

@@ -54,6 +54,7 @@
 #include "features/actormaterials/actormaterials.h" // [Kaori-Chani] for world.actors
 #include "features/mcp-bridge/computation/netrpc_compute.h"
 #include "features/net-snapshot/ghostactor.h"	// [Doruk-Aksoy] MirrorCount, MirrorAt, MirrorPlayerNum, for world.actors
+#include "features/net-snapshot/localpred.h"	// [rc4l] LocalPredTally, for net.predict
 #include "features/sticky/sticky.h"	// [Kaori-Chani] ViewerAlpha, for world.actors
 #include "features/dynlights/dynlight.h"	// [Doruk-Aksoy] ADynamicLight, a light row's light
 #include "features/net-session/netrole.h"
@@ -417,7 +418,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 			"\"ping\",\"capabilities\",\"console.exec\","
 			"\"sim.tic\",\"sim.hash\",\"sim.seed\",\"sim.pause\",\"sim.resume\",\"sim.step\",\"sim.cheatat\",\"sim.pauseat\",\"browser.refresh\",\"browser.list\",\"browser.add\",\"browser.select\",\"net.hostdiag\",\"net.clients\",\"sim.rngdump\",\"sim.trace\","
 			"\"sim.snapshot\",\"sim.restore\",\"state.player\",\"state.actors\",\"input.event\",\"input.axis\",\"input.look\",\"input.windowpoint\","
-			"\"perf.capture\",\"perf.ticprof\",\"perf.counters\",\"net.bandwidth\","
+			"\"perf.capture\",\"perf.ticprof\",\"perf.counters\",\"net.bandwidth\",\"net.predict\","
 			"\"world.sectors\",\"player.setpos\",\"player.camera\",\"player.layers\",\"ui.continue\",\"ui.hud\",\"perf.sample\",\"world.actors\",\"world.sectorstate\",\"world.sidestate\",\"world.linestate\",\"world.playerstate\",\"world.levelstate\",\"world.translation\",\"world.particles\",\"world.quakes\",\"net.state\",\"view.angle\""
 			// [Kaori-Chani] And the camera textures' cameras.
 			",\"world.cameratextures\""
@@ -1133,6 +1134,17 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 			body += "]";
 		}
 		body += "}";
+		SendOk( id, body );
+	}
+	else if ( cmd == "net.predict" )
+	{
+		// [rc4l] A client's reconciliation errors since the last clear, in map units, and with clear the tally starts again.
+		const zx::netsnapshot::PredTally &t = zx::netsnapshot::LocalPredTally( );
+		const std::string body = "{\"compared\":" + I( t.Compared ) + ",\"missed\":" + I( t.Missed ) +
+			",\"worstXY\":" + std::to_string( t.WorstXY / 65536.0 ) + ",\"worstZ\":" + std::to_string( t.WorstZ / 65536.0 ) + "}";
+		bool clear = false;
+		GetBool( args, "clear", clear );
+		if ( clear ) zx::netsnapshot::LocalPredTallyClear( );
 		SendOk( id, body );
 	}
 	else if ( cmd == "input.event" )

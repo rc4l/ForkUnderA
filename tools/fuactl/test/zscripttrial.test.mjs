@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
-import { trialFiles, trialSpec, trialPk3, trialResults, judgeTrialLog, uzdoomScriptErrors, trialArg, runTrialInUzdoom, loadWarnings, judgeWarnings, judgeLaunchFor, trialState, judgeSaveLoad, hostedConfigs, judgeHostedFor, runTrialSteps, runLaunchSteps, judgeChecks, hudJudge, TRIALS_DIR, SETTLE_TICS } from "../scenarios/zscripttrial.mjs";
+import { trialFiles, trialSpec, trialPk3, trialResults, judgeTrialLog, uzdoomScriptErrors, trialArg, runTrialInUzdoom, loadWarnings, judgeWarnings, judgeLaunchFor, trialState, judgeSaveLoad, hostedConfigs, judgeHostedFor, runTrialSteps, runLaunchSteps, judgeChecks, hudJudge, predictVerdict, predictJudge, uzdoomStepChain, TRIALS_DIR, SETTLE_TICS } from "../scenarios/zscripttrial.mjs";
 import { readPk3, readWad } from "../src/udmf.mjs";
 
 const spec = (checks) => ({ name: "t", checks, what: "w", map: "MAP01", settleTics: 1 });
@@ -20,7 +20,7 @@ test("a trial folder packs every file by its path, without trial.json", () => {
 test("a spec fills in its defaults", () => {
   const s = trialSpec("x", "/d", () => JSON.stringify({ checks: ["a"] }));
   assert.deepEqual(s, { name: "x", dir: "/d", what: "x", checks: ["a"], map: "MAP01", settleTics: SETTLE_TICS, warnings: null, uzdoom: "loads", summon: null, saveload: null, hosted: null, room: false,
-    steps: [], clientChecks: {}, serverChecks: null, netfields: null, hud: null });
+    steps: [], clientChecks: {}, serverChecks: null, netfields: null, hud: null, predict: null });
 });
 
 test("a trial asking for a room carries it as maps/MAP01.wad, and one that does not carries its own files alone", () => {
@@ -127,6 +127,11 @@ test("UZDoom's run is judged by its log", () => {
   let chain = null;
   runTrialInUzdoom({ ...s, summon: "Runner" }, { dir, run: (o) => { chain = o.chain; return entered; } });
   assert.match(chain, /^wait 2;summon Runner;wait \d+;quit$/);
+  const steps = [{ exec: "+jump", tics: 3 }, { exec: "-jump" }, { key: "k", tics: 5 }, { role: "observer", exec: "spynext" }];
+  runTrialInUzdoom({ ...s, steps }, { dir, run: (o) => { chain = o.chain; return entered; } });
+  assert.match(chain, /^wait \d+;quit$/);
+  runTrialInUzdoom({ ...s, steps, uzdoom: "steps" }, { dir, run: (o) => { chain = o.chain; return entered; } });
+  assert.match(chain, /^wait 35;\+jump;wait 3;-jump;wait 5;wait \d+;quit$/);
   const bad = runTrialInUzdoom(s, { dir, run: () => "Script error, \"t.pk3:zscript.zs\" line 1:\n" });
   assert.equal(bad.failed, 1);
   assert.match(bad.line, /never entered MAP01/);
@@ -248,4 +253,47 @@ test("a trial's launch and hosted judges run its HUD judge when it has one", asy
   assert.deepEqual(hosted, ["t MAP01 hosted"]);
   assert.equal(h.lines.at(-1), "FAIL t MAP01 hosted HUD");
   assert.equal(h.failed, 1);
+});
+
+test("a prediction verdict needs compared corrections, and none past its limits", () => {
+  assert.deepEqual(predictVerdict("p", { compared: 40, missed: 0, worstXY: 0, worstZ: 0 }), { line: "PASS p: 40 corrections, worst XY 0, Z 0", failed: 0 });
+  assert.deepEqual(predictVerdict("p", { compared: 0, missed: 0, worstXY: 0, worstZ: 0 }), { line: "FAIL p: it compared no corrections", failed: 1 });
+  assert.deepEqual(predictVerdict("p", null), { line: "FAIL p: it compared no corrections", failed: 1 });
+  assert.deepEqual(predictVerdict("p", { compared: 40, missed: 3, worstXY: 2.5, worstZ: 41 }), { line: "FAIL p: 3 of 40 corrections a unit or more off; worst XY 2.5; worst Z 41", failed: 1 });
+  assert.equal(predictVerdict("p", { compared: 40, missed: 3, worstXY: 2.5, worstZ: 4 }, { missed: 3, worstXY: 3, worstZ: 4 }).failed, 0);
+});
+
+test("a prediction trial clears each client of its roles before the steps and judges them after", async () => {
+  const calls = [];
+  const tallies = { pc: { compared: 9, missed: 0, worstXY: 0, worstZ: 0 }, oc: { compared: 9, missed: 1, worstXY: 0, worstZ: 3 } };
+  const client = (name, role, player) => ({ role, player, c: { rpc: async (m, a) => { calls.push(`${name} ${m} ${JSON.stringify(a)}`); return tallies[name]; } } });
+  const set = { clients: [client("pc", "player", 0), client("oc", "observer", 1)] };
+  const judge = predictJudge({ predict: { roles: ["player"] } });
+  assert.equal(judge.judges({ name: "any" }), true);
+  const named = predictJudge({ predict: { roles: ["player"], configs: ["lag"] } });
+  assert.deepEqual([named.judges({ name: "lag" }), named.judges({ name: "lossy" })], [true, false]);
+  await judge.begin(set);
+  const lines = (await judge.end(set, "t MAP01 lag")).map((v) => v.line);
+  assert.deepEqual(calls, ['pc net.predict {"clear":true}', "pc net.predict {}"]);
+  assert.deepEqual(lines, ["PASS t MAP01 lag player player 0 prediction: 9 corrections, worst XY 0, Z 0"]);
+  const order = [];
+  const predict = { judges: (config) => config.name === "lag", begin: async () => order.push("begin"), end: async (s, label) => { order.push(`end ${label}`); return [{ line: `FAIL ${label} prediction`, failed: 1 }]; } };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "zstrial-pred-"));
+  const log = path.join(dir, "server.log");
+  fs.writeFileSync(log, "zstrial done\n");
+  const hosted = judgeHostedFor({ ...spec([]), name: "t", steps: [], clientChecks: {} }, { waitTics: async () => {}, agreement: async () => ({ lines: [], failed: 0 }), steps: async () => order.push("steps"), predict });
+  const hostedSet = () => ({ server: { c: "sc", inst: { log, stdioLog: null } }, clients: [] });
+  const h = await hosted(hostedSet(), "MAP01 lag", { config: { name: "lag" } });
+  assert.deepEqual(order, ["begin", "steps", "end t MAP01 lag"]);
+  assert.equal(h.lines.at(-1), "FAIL t MAP01 lag prediction");
+  assert.equal(h.failed, 1);
+  order.length = 0;
+  const lossy = await hosted(hostedSet(), "MAP01 lossy", { config: { name: "lossy" } });
+  assert.deepEqual(order, ["steps"]);
+  assert.equal(lossy.failed, 0);
+});
+
+test("a trial's player steps become one UZDoom console chain, its keys and other roles left out", () => {
+  assert.equal(uzdoomStepChain([{ exec: "+user1", tics: 2 }, { tics: 4 }, { key: "k" }, { role: "server", exec: "kill" }]), "+user1;wait 2;wait 4;");
+  assert.equal(uzdoomStepChain(), "");
 });

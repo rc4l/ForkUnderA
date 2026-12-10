@@ -66,6 +66,7 @@
 #include "features/net-snapshot/localpred.h"   // [Kaori-Chani] the local block's census
 #include "features/net-snapshot/movers.h"   // [Kaori-Chani] MoverInstallSinks
 #include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] the client census scope
+#include "features/zscript/zscript.h"   // [rc4l] a movement script's predicted fields
 
 //*****************************************************************************
 //	VARIABLES
@@ -318,6 +319,9 @@ void CLIENT_PREDICT_PlayerPredict( void )
 	// Set the player's jumptics as told to him by the server.
 	pPlayer->jumpTics = g_JumpTicsBase[BaseTick % CLIENT_PREDICTION_TICS];
 
+	// [rc4l] features/zscript: and its movement script's fields.
+	zs::RestorePredictedFields( pPlayer->mo, BaseTick );
+
 	// If we don't want to do any prediction, just tick the player and get out.
 	if ( cl_predict_players == false )
 	{
@@ -527,6 +531,8 @@ static void client_predict_DoPrediction( player_t *pPlayer, ULONG ulTicks )
 		pPlayer->mo->isAirWallRunning = g_SavedIsAirWallRunning[lTick % CLIENT_PREDICTION_TICS];
 		pPlayer->mo->waterlevel = g_lSavedWaterLevel[lTick % CLIENT_PREDICTION_TICS];
 		memcpy( &pPlayer->cmd, &g_SavedTiccmd[lTick % CLIENT_PREDICTION_TICS], sizeof( ticcmd_t ));
+		// [rc4l] The buttons of the tic before, as the server's oldbuttons are when it runs this command, so a press reads as one in the replay too.
+		pPlayer->oldbuttons = g_SavedTiccmd[(ULONG)( lTick - 1 ) % CLIENT_PREDICTION_TICS].ucmd.buttons;
 
 		// Tick the player.
 		// [Kaori-Chani] features/net-snapshot: timed apart for the client's predict line, the
@@ -584,4 +590,6 @@ static void client_predict_EndPrediction( player_t *pPlayer )
 	pPlayer->mo->isAirWallRunning = g_SavedIsAirWallRunning[g_ulGameTick % CLIENT_PREDICTION_TICS];
 	pPlayer->mo->waterlevel = g_lSavedWaterLevel[g_ulGameTick % CLIENT_PREDICTION_TICS];
 	memcpy( &pPlayer->cmd, &g_SavedTiccmd[g_ulGameTick % CLIENT_PREDICTION_TICS], sizeof( ticcmd_t ));
+	// [rc4l] The buttons of the tic before this one, as after a replay of it.
+	pPlayer->oldbuttons = g_SavedTiccmd[( g_ulGameTick - 1 ) % CLIENT_PREDICTION_TICS].ucmd.buttons;
 }

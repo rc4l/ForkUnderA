@@ -30,6 +30,7 @@ static FLevelLocals *LevelPointer = &level;
 static int ScriptConsolePlayer = 0;
 
 DEFINE_NATIVE_STRUCT(PlayerInfo, player_t)
+DEFINE_NATIVE_STRUCT(UserCmd, usercmd_t)
 DEFINE_NATIVE_STRUCT(LevelLocals, FLevelLocals)
 
 // [rc4l] players has one slot past MAXPLAYERS in FUA, which script never sees, and playeringame is declared without its size.
@@ -41,6 +42,15 @@ DEFINE_GLOBAL_NAMED(ScriptConsolePlayer, consoleplayer)
 DEFINE_FIELD_NAMED(DThinker, Level, Level)
 
 DEFINE_FIELD_X(PlayerInfo, player_t, mo)
+// [rc4l] FUA keeps the move UZDoom's cmd is inside its ticcmd_t.
+DEFINE_FIELD_NAMED_X(PlayerInfo, player_t, cmd.ucmd, cmd)
+DEFINE_FIELD_X(UserCmd, usercmd_t, buttons)
+DEFINE_FIELD_X(UserCmd, usercmd_t, pitch)
+DEFINE_FIELD_X(UserCmd, usercmd_t, yaw)
+DEFINE_FIELD_X(UserCmd, usercmd_t, roll)
+DEFINE_FIELD_X(UserCmd, usercmd_t, forwardmove)
+DEFINE_FIELD_X(UserCmd, usercmd_t, sidemove)
+DEFINE_FIELD_X(UserCmd, usercmd_t, upmove)
 DEFINE_FIELD_X(PlayerInfo, player_t, playerstate)
 DEFINE_FIELD_X(PlayerInfo, player_t, original_oldbuttons)
 DEFINE_FIELD_X(PlayerInfo, player_t, cls)
@@ -144,6 +154,11 @@ DEFINE_FIELD_FIXED_X(LevelLocals, FLevelLocals, aircontrol, aircontrol)
 DEFINE_FIELD_FIXED_X(LevelLocals, FLevelLocals, airfriction, airfriction)
 DEFINE_FIELD_X(LevelLocals, FLevelLocals, airsupply)
 DEFINE_FIELD_SINGLE_X(LevelLocals, FLevelLocals, teamdamage, teamdamage)
+
+bool PlayerScriptRunsHere(const DObject *pawn)
+{
+	return PlayCodeRunsHere() || (consoleplayer >= 0 && consoleplayer < MAXPLAYERS && pawn == players[consoleplayer].mo);
+}
 
 void TicStarting()
 {

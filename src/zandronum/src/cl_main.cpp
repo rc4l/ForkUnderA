@@ -5266,6 +5266,8 @@ int CLIENT_ApplyLocalBlock( const SnapLocalState &st, int gameTic )
 	zx::netsnapshot::LocalPredArrival( );
 	CLIENT_PREDICT_SetVelocity( st.velx, st.vely, st.velz );
 	CLIENT_PREDICT_SetJumpTics( (int)st.jumpTics );
+	// [rc4l] features/zscript: the pawn's predicted script fields as the server had them at this tic, from the frame's events before this block.
+	zs::SavePredictedFields( st.clientTic );
 	return CLIENTLOCAL_APPLIED;
 }
 
@@ -5324,6 +5326,8 @@ void ServerCommands::MoveLocalPlayer::Execute()
 		// census keys its gaps on.
 		zx::netsnapshot::LocalPredArrival( );
 		CLIENT_PREDICT_SetVelocity( velx, vely, velz );
+		// [rc4l] features/zscript: the pawn's predicted script fields as the server last sent them.
+		zs::SavePredictedFields( CLIENT_GetLastConsolePlayerUpdateTick( ));
 	}
 	else
 	{

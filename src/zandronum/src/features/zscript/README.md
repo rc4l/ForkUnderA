@@ -93,6 +93,7 @@ the trial with no engine.
 | `trial_netfield`  | the play fields a HUD reads reach every client, and owner-only ones only their player's and a client watching it, through loss and to a late joiner | 5 |
 | `trial_netevent`  | a key bound to `netevent` runs `NetworkProcess` on the server with the sender's player, which answers that player with an interface event | 5 |
 | `trial_hud`       | a script status bar, a script HUD message and `RenderOverlay` draw the same on a player's screen, a hosted player's and an observer's | 6 |
+| `trial_movement`  | a PlayerPawn's `CheckJump` override jumps again in the air and its `MovePlayer` override dashes, on a server and as its own client predicts them at 150 ms of ping | 7 |
 
 `trial_lang` runs its checks from an event handler, in the engine and headless alike.
 
@@ -110,6 +111,10 @@ client to: `{"Class.field": "all"}`, or `{"audience": "owner", "unsent": [0]}` f
 whoever watches them may hold, the rest keeping the unsent value (`world.actors` with `script`, `net.state`'s
 `displayplayer`). `"hud": {"roles": ["player", "observer"]}` reads the offline run's script HUD (`ui.hud`), which must
 have quads, and holds each hosted client of those roles to it quad by quad, its clients at the offline window size.
+`"predict": {"roles": ["player"], "configs": ["lag"]}` holds those roles' clients in the named configurations to
+predicting their own movement exactly while the steps run (`net.predict`): every correction the server sends must land
+where the client had predicted, which no prediction holds under loss, as the server misses commands. With
+`"uzdoom": "steps"` the player's typed steps also run on UZDoom, a second into the level, with `wait` for their tics.
 
 ## Actors
 
@@ -124,7 +129,15 @@ fixed_t fields and the BAM angles convert as they load and store. Fields FUA kee
 A class records which of `Tick`, `PostBeginPlay`, `BeginPlay`, `DamageMobj` and `CanCollideWith` its scripts override,
 and the engine calls its C++ directly unless it has one. A client runs none of them, nor a state's script function, as
 it sees what the server's play code did; a state's native action, such as `A_Wander`, is the engine's own and runs there
-as DECORATE's does. The engine includes only `zscript.h`, which declares what it calls here. A script's fields go into saves after the engine's
+as DECORATE's does.
+
+`PlayerPawn` declares UZDoom's fields, those FUA's engine keeps bound and the rest failing the code that uses them, and
+UZDoom's movement virtuals `PlayerThink`, `MovePlayer` and `CheckJump`, whose bodies are FUA's C++ (`P_PlayerThinkNative`,
+`P_MovePlayerNative`, `P_CheckJumpNative` in `p_user.cpp`). As in UZDoom, `CheckJump` runs after `MovePlayer`, so an
+override of `MovePlayer` that never calls `Super` still jumps. A client runs its own pawn's overrides of these three,
+and only those, as it predicts its movement: what such an override spawns, gives or sounds also happens on the client,
+once per replayed tic, so movement overrides should only move. A script's write to a `PlayerPawn` engine field such as
+`JumpZ` stays on the server, where ACS's `SetActorProperty` would send it. The engine includes only `zscript.h`, which declares what it calls here. A script's fields go into saves after the engine's
 own, behind a signature of their names and types, and a save made with other scripts stops the load with an error.
 
 ## Event handlers
@@ -151,6 +164,13 @@ only its player's client and clients watching that player; any other read sends 
 lump sets a field's audience, one `Class.field all` or `Class.field owner` a line, for a read the compiler cannot tie
 to the console player, such as one through a local. Native, meta, static and `ui` fields, and the library's own, are
 never replicated.
+
+A `PlayerPawn` class that overrides a movement virtual sends every play field its mod declares on it and its ancestors
+up to `PlayerPawn` to its player, who predicts them: the client keeps the server's values of the plain-value ones
+(numbers, names, colours, vectors and arrays of them) for the tic each snapshot acknowledged, and puts them back before
+it replays its moves from that tic (`zs::SavePredictedFields`, `zs::RestorePredictedFields` in `engine/netwire.cpp`).
+An event for its own pawn is written over the values it kept, so a field the event leaves out is the server's and not a
+prediction (`computation/predfields_compute`).
 
 The server sends a changed field in the snapshot, as `SNAPEV_SCRIPT` for an actor and `SNAPEV_OBJECT` for an object
 it names by index, such as an event handler (features/net-snapshot `scriptevents.cpp`), until the client acknowledges
@@ -256,6 +276,9 @@ fua_zs_eval "int a = 2; for (int i = 0; i < 5; i++) a *= 2; Console.Printf(\"%d\
 | `p_mobj.cpp`, `g_game.cpp`    | `BeginPlay` through `zs::CallBeginPlay`                                                 |
 | `p_user.cpp`, `cl_demo.cpp`, `cl_main.cpp`, `net-snapshot/ghostactor.cpp` | each direct `Tick` through `CallTick`, `BeginPlay` and `PostBeginPlay` through `zs::Call*` |
 | `p_interaction.cpp` `P_DamageMobj` | calls a `DamageMobj` override; the C++ is `P_DamageMobjNative`, which `Super` reaches |
+| `p_user.cpp`, `p_local.h` `P_PlayerThink` | `PlayerThink`, `MovePlayer` and `CheckJump` through a script override (`zs::CallPlayerOverride`), the jump split out of `MovePlayer` into `CheckJump`; the C++ is `P_*Native`, which `Super` reaches |
+| `cl_pred.cpp` | the pawn's predicted script fields put back with its position (`zs::RestorePredictedFields`), and `oldbuttons` the tic before's buttons on each replayed tic, as the server's are |
+| `cl_main.cpp` `CLIENT_ApplyLocalBlock`, `MoveLocalPlayer` | the server's predicted script fields kept for the acknowledged tic (`zs::SavePredictedFields`) |
 | `dobject_engine.cpp` `SerializeUserVars` | a script's fields after the engine's (`zs::ArchiveScriptFields`)             |
 | `dobjtype_actor.cpp` `RemovingSince` | the classes that stay forget replacements by the classes a failed mod made       |
 | `namedef.h`                   | the names UZDoom's game code generation uses                                           |

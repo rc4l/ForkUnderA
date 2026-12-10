@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include "features/zscript/computation/predfields_compute.h"
 
 class DObject;
 struct FState;
@@ -24,6 +25,8 @@ struct NetSchema
 	std::vector<uint8_t> Audiences;
 	std::vector<std::string> Defaults;
 	bool HaveDefaults = false;
+	// [rc4l] The fields a client predicts for its own pawn, the plain-value ones of a PlayerPawn class whose movement script it runs.
+	std::vector<FieldSpan> Predicted;
 };
 
 // [rc4l] From FxStructMember::Resolve: a field read through object, marked replicated when a mod's ui code reads a play object's field.

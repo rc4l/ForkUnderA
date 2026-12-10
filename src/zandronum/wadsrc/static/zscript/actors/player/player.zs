@@ -35,6 +35,53 @@ struct UserCmd native
 
 class PlayerPawn : Actor native
 {
+	const CROUCHSPEED = (1./12);
+	// [RH] # of ticks to complete a turn180
+	const TURN180_TICKS = ((TICRATE / 4) + 1);
+	// 16 pixels of bob
+	const MAXBOB = 16.;
+
+	// [rc4l] UZDoom's fields, FUA's engine keeping all but the ones a mod's use of fails.
+	native int			crouchsprite;
+	native int			MaxHealth;
+	native int			BonusHealth;
+	native int			MugShotMaxHealth;
+	native int			MaxPickupHealth; // overrides MaxAmount of pickups and BonusHealth.
+	native int			RunHealth;
+	native clearscope Inventory	InvFirst;		// first inventory item displayed on inventory bar
+	native clearscope Inventory	InvSel;			// selected inventory item
+	native Name 		SoundClass;		// Sound class
+	native Name 		Portrait;
+	native Name 		Slot[10];
+	native double 		HexenArmor[5];
+
+	// [GRB] Player class properties
+	native double		JumpZ;
+	native double		GruntSpeed;
+	native double		FallingScreamMinSpeed, FallingScreamMaxSpeed;
+	native double		ViewHeight;
+	native double		ForwardMove1, ForwardMove2;
+	native double		SideMove1, SideMove2;
+	native TextureID	ScoreIcon;
+	native int			SpawnMask;
+	native Name			MorphWeapon;		// This should really be a class<Weapon> but it's too late to change now.
+	native double		AttackZOffset;			// attack height, relative to player center
+	native double		UseRange;				// [NS] Distance at which player can +use
+	native double		AirCapacity;			// Multiplier for air supply underwater.
+	native Class<Inventory> FlechetteType;
+	native color 		DamageFade;				// [CW] Fades for when you are being damaged.
+	native double		FlyBob;					// [B] Fly bobbing mulitplier
+	native double		ViewBob;				// [SP] ViewBob Multiplier
+	native double		ViewBobSpeed;			// [AA] ViewBob speed multiplier
+	native double		WaterClimbSpeed;		// [B] Speed when climbing up walls in water
+	native double		FullHeight;
+	native double		curBob;
+	native double		prevBob;
+
+	// [rc4l] UZDoom's movement virtuals, whose bodies are FUA's C++; a client runs its own pawn's overrides as it predicts its movement.
+	native virtual void PlayerThink();
+	native virtual void MovePlayer();
+	native virtual void CheckJump();
 }
 
 class PSprite : Object native play

@@ -95,7 +95,9 @@ hello    {"t":"hello","engine":"forkundera","bridge":"2.0.0","pid":N,"caps":[...
   the thinking lists only, as `FThinkerIterator` does, so `STAT_INFO`'s mirrors aren't counted.
 - **Netgames**: `net.state` is this instance's side of a netgame: its role, a client's connection, the
   server tic it last heard of, its ping and the player whose view it shows (`displayplayer`), and a server's clients with each one's ping and the last
-  server tic it said it saw. `fuactl netdiff` and `netplay` read it.
+  server tic it said it saw. `fuactl netdiff` and `netplay` read it. `net.predict {clear}` is a client's tally of the
+  server's corrections to its own pawn since the last clear: how many it compared with what it had predicted for their
+  tic, how many were a map unit or more off, and the worst horizontal and vertical miss.
 - **Input**: `input.event {evtype,subtype,data1,data2}`
 - **Perf**: `perf.capture {frames}` → async `perf` event with p50/p95/p99 + 1%-low fps and the coarse
   sim/render split; `perf.counters` → actor/segment counts and every `features/telemetry` counter. The sim|render boundary is one anchor

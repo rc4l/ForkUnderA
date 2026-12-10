@@ -133,6 +133,9 @@ enum EScriptOverride : uint32_t
 	SO_MsgTick = 1u << 17,
 	SO_MsgDraw = 1u << 18,
 	SO_MsgScreenSizeChanged = 1u << 19,
+	SO_PlayerThink = 1u << 20,
+	SO_MovePlayer = 1u << 21,
+	SO_CheckJump = 1u << 22,
 };
 
 // [rc4l] An argument of a ui virtual as its C++ caller holds it, so engine code passes it without the VM's headers.
@@ -171,6 +174,23 @@ bool PlayCodeRunsHere();
 
 // [rc4l] Calls the script override of a virtual that takes only self.
 void RunOverride(DObject *self, EScriptOverride which);
+
+// [rc4l] Whether a pawn's movement script runs here: where play code runs, and on a client for its own pawn, whose movement it predicts.
+bool PlayerScriptRunsHere(const DObject *pawn);
+
+// [rc4l] Runs a pawn's script override of a movement virtual in place of the C++ one; false when it has none or it does not run here.
+template<class T> inline bool CallPlayerOverride(T *pawn, EScriptOverride which)
+{
+	if (pawn == nullptr || !(pawn->GetClass()->ScriptOverrides & which) || !PlayerScriptRunsHere(pawn)) return false;
+	RunOverride(pawn, which);
+	return true;
+}
+
+// [rc4l] A client keeps the server's values of its pawn's predicted script fields for the tic a snapshot acknowledged.
+void SavePredictedFields(unsigned tic);
+
+// [rc4l] Puts the predicted script fields back as the server had them at tic, before the client replays its moves from there.
+void RestorePredictedFields(DObject *pawn, unsigned tic);
 
 // [rc4l] Runs a script class's DamageMobj override, which the engine's damage calls in place of its own.
 int CallDamageMobj(AActor *target, AActor *inflictor, AActor *source, int damage, FName mod, int flags);

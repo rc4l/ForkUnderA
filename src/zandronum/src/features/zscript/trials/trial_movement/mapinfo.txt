@@ -1,0 +1,9 @@
+GameInfo
+{
+	PlayerClasses = "TrialMover"
+}
+
+map MAP01 "Trial"
+{
+	EventHandlers = "TrialMoverHandler"
+}

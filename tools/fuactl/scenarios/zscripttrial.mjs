@@ -17,6 +17,8 @@ import * as cap from "../src/capture.mjs";
 export const TRIALS_DIR = fileURLToPath(new URL("../../../src/zandronum/src/features/zscript/trials/", import.meta.url));
 // [rc4l] Tics a trial gets after the level starts before its log is read; a trial that needs longer says so in trial.json.
 export const SETTLE_TICS = 70;
+// [rc4l] Doom's tics a second.
+const TICRATE = 35;
 
 // [rc4l] Every file under dir as a pk3 entry named by its path from dir, trial.json left out since it describes the trial rather than being part of it.
 export function trialFiles(dir, read = fs.readFileSync, list = (d) => fs.readdirSync(d, { withFileTypes: true })) {
@@ -36,7 +38,7 @@ export function trialFiles(dir, read = fs.readFileSync, list = (d) => fs.readdir
 export function trialSpec(name, dir = path.join(TRIALS_DIR, name), read = fs.readFileSync) {
   const spec = JSON.parse(read(path.join(dir, "trial.json"), "utf8"));
   return { name, dir, what: spec.what || name, checks: spec.checks || [], map: spec.map || "MAP01", settleTics: spec.settleTics || SETTLE_TICS, warnings: spec.warnings || null, uzdoom: spec.uzdoom || "loads", summon: spec.summon || null, saveload: spec.saveload || null, hosted: spec.hosted || null, room: !!spec.room,
-    steps: spec.steps || [], clientChecks: spec.clientChecks || {}, serverChecks: spec.serverChecks || null, netfields: spec.netfields || null, hud: spec.hud || null };
+    steps: spec.steps || [], clientChecks: spec.clientChecks || {}, serverChecks: spec.serverChecks || null, netfields: spec.netfields || null, hud: spec.hud || null, predict: spec.predict || null };
 }
 
 // [rc4l] A square lit room with four player starts facing east, for a trial that must not depend on the IWAD's map.
@@ -122,12 +124,20 @@ export function uzdoomScriptErrors(log) {
 export const verdict = (label, faults, pass) => ({ line: faults.length ? `FAIL ${label}: ${faults.join("; ")}` : `PASS ${label}: ${pass}`, failed: faults.length ? 1 : 0 });
 export const readLog = (f) => (f && fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "");
 
+// [rc4l] A trial's player steps as one UZDoom console chain, each typed command as itself and each wait as `wait`; a pressed key has no console form and is left out.
+export function uzdoomStepChain(steps = []) {
+  return steps.filter((s) => (s.role || "player") === "player").map((s) => `${s.exec ? `${s.exec};` : ""}${s.tics ? `wait ${s.tics};` : ""}`).join("");
+}
+
 // [rc4l] A mod folder packed and played in UZDoom for its tics, with any extra command-line arguments; its log, and what went wrong before any check: a level never entered or a script that failed.
 export function playModInUzdoom(spec, { dir = fs.mkdtempSync(path.join(os.tmpdir(), `zstrial-${spec.name}-uz-`)), run = runUzdoom, extra = [] } = {}) {
   const file = path.join(dir, `${spec.name}.pk3`);
   fs.writeFileSync(file, trialPk3(spec));
-  const summon = spec.summon ? `wait 2;summon ${spec.summon};` : "";
-  const log = run({ pk3: file, map: spec.map, chain: `${summon}wait ${spec.settleTics};quit`, dir: path.join(dir, "run"), timeoutMs: 90000, extra });
+  // [rc4l] With "uzdoom": "steps" the player's steps run there too, typed as ours types them, a second in as ours runs them once the level settled.
+  const steps = spec.uzdoom === "steps" ? uzdoomStepChain(spec.steps) : "";
+  const summon = spec.summon ? `summon ${spec.summon};` : "";
+  const start = steps ? `wait ${TICRATE};` : summon ? "wait 2;" : "";
+  const log = run({ pk3: file, map: spec.map, chain: `${start}${summon}${steps}wait ${spec.settleTics};quit`, dir: path.join(dir, "run"), timeoutMs: 90000, extra });
   return { log, faults: [...(uzdoomEntered(log, spec.map) ? [] : [`UZDoom never entered ${spec.map}`]), ...uzdoomScriptErrors(log)] };
 }
 
@@ -161,6 +171,36 @@ export function hudJudge(spec, { read = readHud } = {}) {
         const name = `${label} ${cl.role} player ${cl.player} HUD`;
         out.push(reference ? hudVerdict(name, reference, await read(cl.c), { tolerance: spec.hud.tolerance ?? 0.5 }) : { line: `FAIL ${name}: no offline HUD to match`, failed: 1 });
       }
+      return out;
+    },
+  };
+}
+
+// [rc4l] One client's prediction tally (net.predict) as a PASS or FAIL line: it must have compared corrections, with no more than `missed` a unit or more off, and none worse than worstXY and worstZ map units.
+export function predictVerdict(label, tally, { worstXY = 0, worstZ = 0, missed = 0 } = {}) {
+  const t = tally || {};
+  const faults = [];
+  if (!t.compared) faults.push("it compared no corrections");
+  else {
+    if (t.missed > missed) faults.push(`${t.missed} of ${t.compared} corrections a unit or more off`);
+    if (t.worstXY > worstXY) faults.push(`worst XY ${t.worstXY}`);
+    if (t.worstZ > worstZ) faults.push(`worst Z ${t.worstZ}`);
+  }
+  return faults.length ? { line: `FAIL ${label}: ${faults.join("; ")}`, failed: 1 } : { line: `PASS ${label}: ${t.compared} corrections, worst XY ${t.worstXY}, Z ${t.worstZ}`, failed: 0 };
+}
+
+// [rc4l] A trial's prediction judge for trial.json's predict: each hosted client of predict.roles clears its tally before the steps and is held to predictVerdict after them.
+export function predictJudge(spec) {
+  const of = (set) => set.clients.filter((cl) => spec.predict.roles.includes(cl.role));
+  return {
+    // [rc4l] Only the configurations predict.configs names, when it names any: under loss the server misses commands and no prediction holds.
+    judges: (config) => !spec.predict.configs || spec.predict.configs.includes(config.name),
+    async begin(set) {
+      for (const cl of of(set)) await cl.c.rpc("net.predict", { clear: true });
+    },
+    async end(set, label) {
+      const out = [];
+      for (const cl of of(set)) out.push(predictVerdict(`${label} ${cl.role} player ${cl.player} prediction`, await cl.c.rpc("net.predict", {}), spec.predict));
       return out;
     },
   };
@@ -217,10 +257,13 @@ export async function runTrialSteps(set, steps, { exec = cap.exec, waitTics = ca
 const logOf = (m) => [m.inst?.log, m.inst?.stdioLog].map(readLog).join("\n");
 
 // [rc4l] The trial on a server: given its tics once every client is in, its steps run, a late joiner added when the configuration asks and given the tics again, then judged by the server's log against its own checks when it has them, each client's own checks by role, and each client's world and named script fields held to the server's.
-export function judgeHostedFor(spec, { waitTics = cap.waitTics, agreement = clientAgreement, steps = runTrialSteps, join = addClient, hud = null } = {}) {
+export function judgeHostedFor(spec, { waitTics = cap.waitTics, agreement = clientAgreement, steps = runTrialSteps, join = addClient, hud = null, predict = null } = {}) {
   return async (set, label, { config = {} } = {}) => {
     await waitTics(set.server.c, spec.settleTics);
+    const judge = predict && predict.judges(config) ? predict : null;
+    if (judge) await judge.begin(set);
     await steps(set, spec.steps);
+    const predicted = judge ? await judge.end(set, `${spec.name} ${label}`) : [];
     if (config.lateJoin) {
       await join(set, { role: "latejoin" });
       await waitTics(set.server.c, spec.settleTics);
@@ -230,7 +273,7 @@ export function judgeHostedFor(spec, { waitTics = cap.waitTics, agreement = clie
       verdict(`${spec.name} ${label} ${c.role} player ${c.player}`, judgeChecks(spec.clientChecks[c.role], trialResults(logOf(c)).results), `its checks pass (${spec.clientChecks[c.role].join(", ") || "none expected"})`));
     const agreed = await agreement(set.server.c, set.clients, `${spec.name} ${label}`, undefined, spec.netfields ? { netfields: spec.netfields } : {});
     const huds = hud ? await hud.hosted(set, `${spec.name} ${label}`) : [];
-    return { lines: [own.line, ...clients.map((v) => v.line), ...agreed.lines, ...huds.map((v) => v.line)], failed: own.failed + [...clients, ...huds].reduce((n, v) => n + v.failed, 0) + agreed.failed };
+    return { lines: [own.line, ...clients.map((v) => v.line), ...agreed.lines, ...huds.map((v) => v.line), ...predicted.map((v) => v.line)], failed: own.failed + [...clients, ...huds, ...predicted].reduce((n, v) => n + v.failed, 0) + agreed.failed };
   };
 }
 
@@ -254,7 +297,8 @@ if (isMain(import.meta.url) && process.argv.includes("--uzdoom")) {
     const spec = trialSpec(trialArg());
     // [rc4l] A HUD trial's clients open the offline run's window size, so their HUDs lay out alike.
     const hud = spec.hud ? hudJudge(spec) : null;
+    const predict = spec.predict ? predictJudge(spec) : null;
     return { name: `zstrial-${spec.name}`, wad: trialPk3(spec), maps: [spec.map], sides: [{ name: "vk" }], judgeLaunch: judgeLaunchFor(spec, undefined, undefined, undefined, hud),
-      configs: hostedConfigs(spec), judgeNetplay: judgeHostedFor(spec, { hud }), ...(hud ? { clientSize: [1280, 720] } : {}) };
+      configs: hostedConfigs(spec), judgeNetplay: judgeHostedFor(spec, { hud, predict }), ...(hud ? { clientSize: [1280, 720] } : {}) };
   }, (opts) => (opts.configs.length ? compareOfflineAndOnline(opts) : compareEachLaunch(opts)));
 }

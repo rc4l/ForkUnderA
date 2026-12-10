@@ -42,6 +42,9 @@ const KnownVirtual KnownVirtuals[] = {
 	{ "HUDMessageBase", "Tick", SO_MsgTick },
 	{ "HUDMessageBase", "Draw", SO_MsgDraw },
 	{ "HUDMessageBase", "ScreenSizeChanged", SO_MsgScreenSizeChanged },
+	{ "PlayerPawn", "PlayerThink", SO_PlayerThink },
+	{ "PlayerPawn", "MovePlayer", SO_MovePlayer },
+	{ "PlayerPawn", "CheckJump", SO_CheckJump },
 };
 
 constexpr int KnownCount = int(sizeof(KnownVirtuals) / sizeof(KnownVirtuals[0]));

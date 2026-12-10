@@ -3322,7 +3322,7 @@ const:Actor.ORIG_FRICTION_FACTOR	actors					const ORIG_FRICTION_FACTOR = ( 2048 
 const:Actor.DEFMORPHTICS	actors					const DEFMORPHTICS = 40 * TICRATE	wadsrc/static/zscript/actors/actor.zs:184			220324acee	pending	/	
 const:Actor.MELEEDELTA	actors					const MELEEDELTA = 20	wadsrc/static/zscript/actors/actor.zs:185			2a05e588f4	pending	/	
 field:Actor.snext	actors				native readonly	native readonly Actor snext	wadsrc/static/zscript/actors/actor.zs:190	src/scripting/vmthunks_actors.cpp:1942	member src/zandronum/src/actor.h:1435	959b057f7f	bound	959b057f7f	
-field:Actor.Player	actors				native	native PlayerInfo Player	wadsrc/static/zscript/actors/actor.zs:191	src/scripting/vmthunks_actors.cpp:1943	member src/zandronum/src/actor.h:1382	f3d0ef7e6b	pending	/	
+field:Actor.Player	actors				native	native PlayerInfo Player	wadsrc/static/zscript/actors/actor.zs:191	src/scripting/vmthunks_actors.cpp:1943	member src/zandronum/src/actor.h:1382	f3d0ef7e6b	bound	f3d0ef7e6b	
 field:Actor.ViewPos	actors				native readonly	native readonly ViewPosition ViewPos	wadsrc/static/zscript/actors/actor.zs:192	src/scripting/vmthunks_actors.cpp:2128		4fc8c472d7	pending	/	
 field:Actor.Pos	actors				native readonly	native readonly vector3 Pos	wadsrc/static/zscript/actors/actor.zs:193	src/scripting/vmthunks_actors.cpp:1944		09896e6450	pending	/	
 field:Actor.Prev	actors				native	native vector3 Prev	wadsrc/static/zscript/actors/actor.zs:194	src/scripting/vmthunks_actors.cpp:1950		502f185222	pending	/	
@@ -3616,7 +3616,7 @@ field:Actor.ScaleX	actors			2.3	native	native deprecated ( "2.3" , "Use Scale.X 
 field:Actor.ScaleY	actors			2.3	native	native deprecated ( "2.3" , "Use Scale.Y instead" ) double ScaleY	wadsrc/static/zscript/actors/actor.zs:495	src/scripting/vmthunks_actors.cpp:1974	var src/zandronum/src/thingdef/thingdef_expression.cpp:94	01fd78def0	pending	/	
 fn:Actor.deltaangle	actors	clearscope			native static	native clearscope static double deltaangle ( double ang1 , double ang2 )	wadsrc/static/zscript/actors/actor.zs:576	src/scripting/vmthunks_actors.cpp:246		3f8b6fbe28	stub-gameplay	3f8b6fbe28	
 fn:Actor.absangle	actors	clearscope			native static	native clearscope static double absangle ( double ang1 , double ang2 )	wadsrc/static/zscript/actors/actor.zs:577	src/scripting/vmthunks_actors.cpp:259		d997fb96b6	stub-gameplay	d997fb96b6	
-fn:Actor.AngleToVector	actors	clearscope			native static	native clearscope static Vector2 AngleToVector ( double angle , double length = 1 )	wadsrc/static/zscript/actors/actor.zs:578	src/scripting/vmthunks_actors.cpp:460		dee9123a3f	stub-gameplay	dee9123a3f	
+fn:Actor.AngleToVector	actors	clearscope			native static	native clearscope static Vector2 AngleToVector ( double angle , double length = 1 )	wadsrc/static/zscript/actors/actor.zs:578	src/scripting/vmthunks_actors.cpp:460		dee9123a3f	bound	dee9123a3f	
 fn:Actor.RotateVector	actors	clearscope			native static	native clearscope static Vector2 RotateVector ( Vector2 vec , double angle )	wadsrc/static/zscript/actors/actor.zs:579	src/scripting/vmthunks_actors.cpp:473		3520394dae	stub-gameplay	3520394dae	
 fn:Actor.Normalize180	actors	clearscope			native static	native clearscope static double Normalize180 ( double ang )	wadsrc/static/zscript/actors/actor.zs:580	src/scripting/vmthunks_actors.cpp:487		7d64c11651	stub-gameplay	7d64c11651	
 fn:Actor.MarkPrecacheSounds	actors				virtual	virtual void MarkPrecacheSounds ( )	wadsrc/static/zscript/actors/actor.zs:582			f9426fcc77	script	f9426fcc77	
@@ -4864,52 +4864,52 @@ field:PowerMorph.MorphedPlayer	actors/inventory					PlayerInfo MorphedPlayer	wad
 fn:PowerMorph.InitEffect	actors/inventory				override	override void InitEffect ( )	wadsrc/static/zscript/actors/inventory/powerups.zs:1942			fac169456e	pending	/	
 fn:PowerMorph.EndEffect	actors/inventory				override	override void EndEffect ( )	wadsrc/static/zscript/actors/inventory/powerups.zs:1966			69fd35ac8d	pending	/	
 struct:UserCmd	actors/player				native	struct UserCmd native	wadsrc/static/zscript/actors/player/player.zs:24		struct src/zandronum/src/d_protocol.h:67	6250196046	pending	/	
-field:UserCmd.buttons	actors/player				native	native uint buttons	wadsrc/static/zscript/actors/player/player.zs:26	src/playsim/p_user.cpp:2174	member src/zandronum/src/d_protocol.h:69	c3862fd66c	pending	/	
-field:UserCmd.pitch	actors/player				native	native int16 pitch	wadsrc/static/zscript/actors/player/player.zs:27	src/playsim/p_user.cpp:2175	member src/zandronum/src/d_protocol.h:70	e040e4604b	pending	/	
-field:UserCmd.yaw	actors/player				native	native int16 yaw	wadsrc/static/zscript/actors/player/player.zs:28	src/playsim/p_user.cpp:2176	member src/zandronum/src/d_protocol.h:71	42a10eb6cf	pending	/	
-field:UserCmd.roll	actors/player				native	native int16 roll	wadsrc/static/zscript/actors/player/player.zs:29	src/playsim/p_user.cpp:2177	member src/zandronum/src/d_protocol.h:72	51dcfc13df	pending	/	
-field:UserCmd.forwardmove	actors/player				native	native int16 forwardmove	wadsrc/static/zscript/actors/player/player.zs:30	src/playsim/p_user.cpp:2178	member src/zandronum/src/d_protocol.h:73	a3080e841c	pending	/	
-field:UserCmd.sidemove	actors/player				native	native int16 sidemove	wadsrc/static/zscript/actors/player/player.zs:31	src/playsim/p_user.cpp:2179	member src/zandronum/src/d_protocol.h:74	cdea7746f5	pending	/	
-field:UserCmd.upmove	actors/player				native	native int16 upmove	wadsrc/static/zscript/actors/player/player.zs:32	src/playsim/p_user.cpp:2180	member src/zandronum/src/d_protocol.h:75	56c30d91bd	pending	/	
+field:UserCmd.buttons	actors/player				native	native uint buttons	wadsrc/static/zscript/actors/player/player.zs:26	src/playsim/p_user.cpp:2174	member src/zandronum/src/d_protocol.h:69	c3862fd66c	bound	c3862fd66c	
+field:UserCmd.pitch	actors/player				native	native int16 pitch	wadsrc/static/zscript/actors/player/player.zs:27	src/playsim/p_user.cpp:2175	member src/zandronum/src/d_protocol.h:70	e040e4604b	bound	e040e4604b	
+field:UserCmd.yaw	actors/player				native	native int16 yaw	wadsrc/static/zscript/actors/player/player.zs:28	src/playsim/p_user.cpp:2176	member src/zandronum/src/d_protocol.h:71	42a10eb6cf	bound	42a10eb6cf	
+field:UserCmd.roll	actors/player				native	native int16 roll	wadsrc/static/zscript/actors/player/player.zs:29	src/playsim/p_user.cpp:2177	member src/zandronum/src/d_protocol.h:72	51dcfc13df	bound	51dcfc13df	
+field:UserCmd.forwardmove	actors/player				native	native int16 forwardmove	wadsrc/static/zscript/actors/player/player.zs:30	src/playsim/p_user.cpp:2178	member src/zandronum/src/d_protocol.h:73	a3080e841c	bound	a3080e841c	
+field:UserCmd.sidemove	actors/player				native	native int16 sidemove	wadsrc/static/zscript/actors/player/player.zs:31	src/playsim/p_user.cpp:2179	member src/zandronum/src/d_protocol.h:74	cdea7746f5	bound	cdea7746f5	
+field:UserCmd.upmove	actors/player				native	native int16 upmove	wadsrc/static/zscript/actors/player/player.zs:32	src/playsim/p_user.cpp:2180	member src/zandronum/src/d_protocol.h:75	56c30d91bd	bound	56c30d91bd	
 class:PlayerPawn	actors/player				: Actor	class PlayerPawn : Actor	wadsrc/static/zscript/actors/player/player.zs:35		class src/zandronum/src/p_user.cpp:761	64eb613511	pending	/	
 const:PlayerPawn.CROUCHSPEED	actors/player					const CROUCHSPEED = ( 1. / 12 )	wadsrc/static/zscript/actors/player/player.zs:37			a2b95e6e19	pending	/	
 const:PlayerPawn.TURN180_TICKS	actors/player					const TURN180_TICKS = ( ( TICRATE / 4 ) + 1 )	wadsrc/static/zscript/actors/player/player.zs:39			f675dd0f3c	pending	/	
 const:PlayerPawn.MAXBOB	actors/player					const MAXBOB = 16.	wadsrc/static/zscript/actors/player/player.zs:41			ab374a1d12	pending	/	
-field:PlayerPawn.crouchsprite	actors/player					int crouchsprite	wadsrc/static/zscript/actors/player/player.zs:43			4b2d320a8e	pending	/	
-field:PlayerPawn.MaxHealth	actors/player					int MaxHealth	wadsrc/static/zscript/actors/player/player.zs:44			d122c4b4c9	pending	/	
+field:PlayerPawn.crouchsprite	actors/player					int crouchsprite	wadsrc/static/zscript/actors/player/player.zs:43			4b2d320a8e	bound	4b2d320a8e	
+field:PlayerPawn.MaxHealth	actors/player					int MaxHealth	wadsrc/static/zscript/actors/player/player.zs:44			d122c4b4c9	bound	d122c4b4c9	
 field:PlayerPawn.BonusHealth	actors/player					int BonusHealth	wadsrc/static/zscript/actors/player/player.zs:45			937378aea5	pending	/	
-field:PlayerPawn.MugShotMaxHealth	actors/player					int MugShotMaxHealth	wadsrc/static/zscript/actors/player/player.zs:46			744b5f9d8a	pending	/	
+field:PlayerPawn.MugShotMaxHealth	actors/player					int MugShotMaxHealth	wadsrc/static/zscript/actors/player/player.zs:46			744b5f9d8a	bound	744b5f9d8a	
 field:PlayerPawn.MaxPickupHealth	actors/player					int MaxPickupHealth	wadsrc/static/zscript/actors/player/player.zs:47			799d7547d9	pending	/	
-field:PlayerPawn.RunHealth	actors/player					int RunHealth	wadsrc/static/zscript/actors/player/player.zs:48			24874d2255	pending	/	
+field:PlayerPawn.RunHealth	actors/player					int RunHealth	wadsrc/static/zscript/actors/player/player.zs:48			24874d2255	bound	24874d2255	
 field:PlayerPawn.PlayerFlags	actors/player				private	private int PlayerFlags	wadsrc/static/zscript/actors/player/player.zs:49			68c860a5ad	pending	/	
-field:PlayerPawn.InvFirst	actors/player	clearscope				clearscope Inventory InvFirst	wadsrc/static/zscript/actors/player/player.zs:50			aa3d609c00	pending	/	
-field:PlayerPawn.InvSel	actors/player	clearscope			norollback	norollback clearscope Inventory InvSel	wadsrc/static/zscript/actors/player/player.zs:51			b297841f66	pending	/	
+field:PlayerPawn.InvFirst	actors/player	clearscope				clearscope Inventory InvFirst	wadsrc/static/zscript/actors/player/player.zs:50			aa3d609c00	bound	aa3d609c00	
+field:PlayerPawn.InvSel	actors/player	clearscope			norollback	norollback clearscope Inventory InvSel	wadsrc/static/zscript/actors/player/player.zs:51			b297841f66	bound	b297841f66	
 field:PlayerPawn.SoundClass	actors/player					Name SoundClass	wadsrc/static/zscript/actors/player/player.zs:52			b648ef5d4c	pending	/	
 field:PlayerPawn.Portrait	actors/player					Name Portrait	wadsrc/static/zscript/actors/player/player.zs:53			a5b70fb029	pending	/	
 field:PlayerPawn.Slot	actors/player					Name Slot [ 10 ]	wadsrc/static/zscript/actors/player/player.zs:54			eae6b12036	pending	/	
 field:PlayerPawn.HexenArmor	actors/player					double HexenArmor [ 5 ]	wadsrc/static/zscript/actors/player/player.zs:55			0fe9b1445e	pending	/	
-field:PlayerPawn.JumpZ	actors/player					double JumpZ	wadsrc/static/zscript/actors/player/player.zs:58			77b9cf32cb	pending	/	
-field:PlayerPawn.GruntSpeed	actors/player					double GruntSpeed	wadsrc/static/zscript/actors/player/player.zs:59			7f938c7ada	pending	/	
-field:PlayerPawn.FallingScreamMinSpeed	actors/player					double FallingScreamMinSpeed , FallingScreamMaxSpeed	wadsrc/static/zscript/actors/player/player.zs:60			6df71d7091	pending	/	
-field:PlayerPawn.FallingScreamMaxSpeed	actors/player					double FallingScreamMinSpeed , FallingScreamMaxSpeed	wadsrc/static/zscript/actors/player/player.zs:60			e17fb89590	pending	/	
-field:PlayerPawn.ViewHeight	actors/player					double ViewHeight	wadsrc/static/zscript/actors/player/player.zs:61			c50a82550b	pending	/	
-field:PlayerPawn.ForwardMove1	actors/player					double ForwardMove1 , ForwardMove2	wadsrc/static/zscript/actors/player/player.zs:62			94adba10c2	pending	/	
-field:PlayerPawn.ForwardMove2	actors/player					double ForwardMove1 , ForwardMove2	wadsrc/static/zscript/actors/player/player.zs:62			94adb910c2	pending	/	
-field:PlayerPawn.SideMove1	actors/player					double SideMove1 , SideMove2	wadsrc/static/zscript/actors/player/player.zs:63			8c7310f350	pending	/	
-field:PlayerPawn.SideMove2	actors/player					double SideMove1 , SideMove2	wadsrc/static/zscript/actors/player/player.zs:63			8c730ff350	pending	/	
-field:PlayerPawn.ScoreIcon	actors/player					TextureID ScoreIcon	wadsrc/static/zscript/actors/player/player.zs:64			b71e0d54e4	pending	/	
-field:PlayerPawn.SpawnMask	actors/player					int SpawnMask	wadsrc/static/zscript/actors/player/player.zs:65			4efc872c85	pending	/	
-field:PlayerPawn.MorphWeapon	actors/player					Name MorphWeapon	wadsrc/static/zscript/actors/player/player.zs:66			e29b13f5bf	pending	/	
-field:PlayerPawn.AttackZOffset	actors/player					double AttackZOffset	wadsrc/static/zscript/actors/player/player.zs:67			3cf252b22c	pending	/	
-field:PlayerPawn.UseRange	actors/player					double UseRange	wadsrc/static/zscript/actors/player/player.zs:68			744951f755	pending	/	
-field:PlayerPawn.AirCapacity	actors/player					double AirCapacity	wadsrc/static/zscript/actors/player/player.zs:69			031dfa7ab3	pending	/	
-field:PlayerPawn.FlechetteType	actors/player					Class < Inventory > FlechetteType	wadsrc/static/zscript/actors/player/player.zs:70			87e5f1fadf	pending	/	
+field:PlayerPawn.JumpZ	actors/player					double JumpZ	wadsrc/static/zscript/actors/player/player.zs:58			77b9cf32cb	bound	77b9cf32cb	
+field:PlayerPawn.GruntSpeed	actors/player					double GruntSpeed	wadsrc/static/zscript/actors/player/player.zs:59			7f938c7ada	bound	7f938c7ada	
+field:PlayerPawn.FallingScreamMinSpeed	actors/player					double FallingScreamMinSpeed , FallingScreamMaxSpeed	wadsrc/static/zscript/actors/player/player.zs:60			6df71d7091	bound	6df71d7091	
+field:PlayerPawn.FallingScreamMaxSpeed	actors/player					double FallingScreamMinSpeed , FallingScreamMaxSpeed	wadsrc/static/zscript/actors/player/player.zs:60			e17fb89590	bound	e17fb89590	
+field:PlayerPawn.ViewHeight	actors/player					double ViewHeight	wadsrc/static/zscript/actors/player/player.zs:61			c50a82550b	bound	c50a82550b	
+field:PlayerPawn.ForwardMove1	actors/player					double ForwardMove1 , ForwardMove2	wadsrc/static/zscript/actors/player/player.zs:62			94adba10c2	bound	94adba10c2	
+field:PlayerPawn.ForwardMove2	actors/player					double ForwardMove1 , ForwardMove2	wadsrc/static/zscript/actors/player/player.zs:62			94adb910c2	bound	94adb910c2	
+field:PlayerPawn.SideMove1	actors/player					double SideMove1 , SideMove2	wadsrc/static/zscript/actors/player/player.zs:63			8c7310f350	bound	8c7310f350	
+field:PlayerPawn.SideMove2	actors/player					double SideMove1 , SideMove2	wadsrc/static/zscript/actors/player/player.zs:63			8c730ff350	bound	8c730ff350	
+field:PlayerPawn.ScoreIcon	actors/player					TextureID ScoreIcon	wadsrc/static/zscript/actors/player/player.zs:64			b71e0d54e4	bound	b71e0d54e4	
+field:PlayerPawn.SpawnMask	actors/player					int SpawnMask	wadsrc/static/zscript/actors/player/player.zs:65			4efc872c85	bound	4efc872c85	
+field:PlayerPawn.MorphWeapon	actors/player					Name MorphWeapon	wadsrc/static/zscript/actors/player/player.zs:66			e29b13f5bf	bound	e29b13f5bf	
+field:PlayerPawn.AttackZOffset	actors/player					double AttackZOffset	wadsrc/static/zscript/actors/player/player.zs:67			3cf252b22c	bound	3cf252b22c	
+field:PlayerPawn.UseRange	actors/player					double UseRange	wadsrc/static/zscript/actors/player/player.zs:68			744951f755	bound	744951f755	
+field:PlayerPawn.AirCapacity	actors/player					double AirCapacity	wadsrc/static/zscript/actors/player/player.zs:69			031dfa7ab3	bound	031dfa7ab3	
+field:PlayerPawn.FlechetteType	actors/player					Class < Inventory > FlechetteType	wadsrc/static/zscript/actors/player/player.zs:70			87e5f1fadf	bound	87e5f1fadf	
 field:PlayerPawn.DamageFade	actors/player					color DamageFade	wadsrc/static/zscript/actors/player/player.zs:71			d8ae8dbb93	pending	/	
-field:PlayerPawn.FlyBob	actors/player					double FlyBob	wadsrc/static/zscript/actors/player/player.zs:72			7a375823b6	pending	/	
-field:PlayerPawn.ViewBob	actors/player					double ViewBob	wadsrc/static/zscript/actors/player/player.zs:73			cc21a2b684	pending	/	
-field:PlayerPawn.ViewBobSpeed	actors/player					double ViewBobSpeed	wadsrc/static/zscript/actors/player/player.zs:74			53915f138c	pending	/	
-field:PlayerPawn.WaterClimbSpeed	actors/player					double WaterClimbSpeed	wadsrc/static/zscript/actors/player/player.zs:75			bb360804ef	pending	/	
-field:PlayerPawn.FullHeight	actors/player					double FullHeight	wadsrc/static/zscript/actors/player/player.zs:76			4322c711d6	pending	/	
+field:PlayerPawn.FlyBob	actors/player					double FlyBob	wadsrc/static/zscript/actors/player/player.zs:72			7a375823b6	bound	7a375823b6	
+field:PlayerPawn.ViewBob	actors/player					double ViewBob	wadsrc/static/zscript/actors/player/player.zs:73			cc21a2b684	bound	cc21a2b684	
+field:PlayerPawn.ViewBobSpeed	actors/player					double ViewBobSpeed	wadsrc/static/zscript/actors/player/player.zs:74			53915f138c	bound	53915f138c	
+field:PlayerPawn.WaterClimbSpeed	actors/player					double WaterClimbSpeed	wadsrc/static/zscript/actors/player/player.zs:75			bb360804ef	bound	bb360804ef	
+field:PlayerPawn.FullHeight	actors/player					double FullHeight	wadsrc/static/zscript/actors/player/player.zs:76			4322c711d6	bound	4322c711d6	
 field:PlayerPawn.curBob	actors/player					double curBob	wadsrc/static/zscript/actors/player/player.zs:77			67f4c4c502	pending	/	
 field:PlayerPawn.prevBob	actors/player					double prevBob	wadsrc/static/zscript/actors/player/player.zs:78			9b9c304b1f	pending	/	
 field:PlayerPawn.HealingRadiusType	actors/player				meta	meta Name HealingRadiusType	wadsrc/static/zscript/actors/player/player.zs:80			a3ad315dcf	pending	/	
@@ -4977,16 +4977,16 @@ fn:PlayerPawn.ForwardThrust	actors/player					void ForwardThrust ( double move ,
 fn:PlayerPawn.Bob	actors/player					void Bob ( double angle , double move , bool forward )	wadsrc/static/zscript/actors/player/player.zs:1253			01adec9569	pending	/	
 fn:PlayerPawn.TweakSpeeds	actors/player				virtual	virtual double , double TweakSpeeds ( double forward , double side )	wadsrc/static/zscript/actors/player/player.zs:1268			483d70edc3	pending	/	
 fn:PlayerPawn.ApplyAirControl	actors/player				virtual	virtual void ApplyAirControl ( out double movefactor , out double bobfactor )	wadsrc/static/zscript/actors/player/player.zs:1309			6e4a027583	pending	/	
-fn:PlayerPawn.MovePlayer	actors/player				virtual	virtual void MovePlayer ( )	wadsrc/static/zscript/actors/player/player.zs:1321			f2f63a8021	pending	/	
+fn:PlayerPawn.MovePlayer	actors/player				virtual	virtual void MovePlayer ( )	wadsrc/static/zscript/actors/player/player.zs:1321			f2f63a8021	bound	f2f63a8021	
 fn:PlayerPawn.CheckPitch	actors/player				virtual	virtual void CheckPitch ( )	wadsrc/static/zscript/actors/player/player.zs:1410			b0addd9846	pending	/	
-fn:PlayerPawn.CheckJump	actors/player				virtual	virtual void CheckJump ( )	wadsrc/static/zscript/actors/player/player.zs:1464			8db804b34b	pending	/	
+fn:PlayerPawn.CheckJump	actors/player				virtual	virtual void CheckJump ( )	wadsrc/static/zscript/actors/player/player.zs:1464			8db804b34b	bound	8db804b34b	
 fn:PlayerPawn.CheckMoveUpDown	actors/player				virtual	virtual void CheckMoveUpDown ( )	wadsrc/static/zscript/actors/player/player.zs:1515			b9fc1160ef	pending	/	
 fn:PlayerPawn.HandleMovement	actors/player				virtual	virtual void HandleMovement ( )	wadsrc/static/zscript/actors/player/player.zs:1561			b0078b5992	pending	/	
 fn:PlayerPawn.CheckUndoMorph	actors/player				virtual	virtual void CheckUndoMorph ( )	wadsrc/static/zscript/actors/player/player.zs:1589			ac450d62d1	pending	/	
 fn:PlayerPawn.CheckPoison	actors/player				virtual	virtual void CheckPoison ( )	wadsrc/static/zscript/actors/player/player.zs:1612			4002254daa	pending	/	
 fn:PlayerPawn.CheckDegeneration	actors/player				virtual	virtual void CheckDegeneration ( )	wadsrc/static/zscript/actors/player/player.zs:1632			4b596ac554	pending	/	
 fn:PlayerPawn.CheckAirSupply	actors/player				virtual	virtual void CheckAirSupply ( )	wadsrc/static/zscript/actors/player/player.zs:1657			0dfe1938ce	pending	/	
-fn:PlayerPawn.PlayerThink	actors/player				virtual	virtual void PlayerThink ( )	wadsrc/static/zscript/actors/player/player.zs:1680			bf30ca72dc	pending	/	
+fn:PlayerPawn.PlayerThink	actors/player				virtual	virtual void PlayerThink ( )	wadsrc/static/zscript/actors/player/player.zs:1680			bf30ca72dc	bound	bf30ca72dc	
 field:PlayerPawn.footstepCounter	actors/player					int footstepCounter	wadsrc/static/zscript/actors/player/player.zs:1766			33fd9e93b1	pending	/	
 field:PlayerPawn.footstepLength	actors/player					double footstepLength	wadsrc/static/zscript/actors/player/player.zs:1767			9f01ec8a0e	pending	/	
 field:PlayerPawn.footstepFoot	actors/player					bool footstepFoot	wadsrc/static/zscript/actors/player/player.zs:1768			cce38e4593	pending	/	
@@ -5151,7 +5151,7 @@ field:PlayerInfo.ConversationPC	actors/player	play			native	native Actor Convers
 field:PlayerInfo.ConversationNPCAngle	actors/player	play			native	native double ConversationNPCAngle	wadsrc/static/zscript/actors/player/player.zs:2962	src/playsim/p_user.cpp:2165	member src/zandronum/src/d_player.h:852	6b2957efb9	pending	/	
 field:PlayerInfo.ConversationFaceTalker	actors/player	play			native	native bool ConversationFaceTalker	wadsrc/static/zscript/actors/player/player.zs:2963	src/playsim/p_user.cpp:2166	member src/zandronum/src/d_player.h:853	e6ef6100ee	bound	e6ef6100ee	
 field:PlayerInfo.weapons	actors/player	play			native	native @ WeaponSlots weapons	wadsrc/static/zscript/actors/player/player.zs:2964	src/playsim/p_user.cpp:2170	member src/zandronum/src/d_player.h:848	a119d06775	pending	/	
-field:PlayerInfo.cmd	actors/player	play			native	native @ UserCmd cmd	wadsrc/static/zscript/actors/player/player.zs:2965	src/playsim/p_user.cpp:2167	member src/zandronum/src/d_player.h:722	cbf41517d4	pending	/	
+field:PlayerInfo.cmd	actors/player	play			native	native @ UserCmd cmd	wadsrc/static/zscript/actors/player/player.zs:2965	src/playsim/p_user.cpp:2167	member src/zandronum/src/d_player.h:722	cbf41517d4	bound	cbf41517d4	
 field:PlayerInfo.original_cmd	actors/player	play			native readonly	native readonly @ UserCmd original_cmd	wadsrc/static/zscript/actors/player/player.zs:2966	src/playsim/p_user.cpp:2168	member src/zandronum/src/d_player.h:723	94208f6404	pending	/	
 fn:PlayerInfo.PoisonPlayer	actors/player	play			native	native bool PoisonPlayer ( Actor poisoner , Actor source , int poison )	wadsrc/static/zscript/actors/player/player.zs:2968	src/playsim/p_interaction.cpp:1798		b7b6c0756a	stub-gameplay	b7b6c0756a	
 fn:PlayerInfo.PoisonDamage	actors/player	play			native	native void PoisonDamage ( Actor source , int damage , bool playPainSound )	wadsrc/static/zscript/actors/player/player.zs:2969	src/playsim/p_interaction.cpp:1914		d317a02883	stub-gameplay	d317a02883	
@@ -8976,7 +8976,7 @@ hook:Actor.PostTeleport	c++					IFVIRTUALPTR P_Teleport	src/playsim/p_teleport.c
 hook:PlayerPawn.CalcHeight	c++					IFVIRTUALPTRNAME FLevelLocals::EV_SilentLineTeleport	src/playsim/p_teleport.cpp:629	src/playsim/p_teleport.cpp:629		d211a48ca8	pending	/	
 hook:LineTracer.TraceCallback	c++					IFVIRTUAL DLineTracer::CallZScriptCallback	src/playsim/p_trace.cpp:1122	src/playsim/p_trace.cpp:1122		a40f477456	pending	/	
 hook:PlayerPawn.PlayIdle	c++					IFVIRTUALPTRNAME PlayIdle	src/playsim/p_user.cpp:1244	src/playsim/p_user.cpp:1244		4ebc16d49e	pending	/	
-hook:PlayerPawn.PlayerThink	c++					IFVIRTUALPTRNAME P_PlayerThink	src/playsim/p_user.cpp:1686	src/playsim/p_user.cpp:1686		8c8fecb38f	pending	/	
+hook:PlayerPawn.PlayerThink	c++					IFVIRTUALPTRNAME P_PlayerThink	src/playsim/p_user.cpp:1686	src/playsim/p_user.cpp:1686		8c8fecb38f	bound	8c8fecb38f	FUA calls a script override when the class has one (interface/overrides.h), and a client runs its own pawn's as it predicts
 hook:Inventory.GetBlend	c++					IFVIRTUALPTRNAME V_AddPlayerBlend	src/rendering/2d/v_blend.cpp:99	src/rendering/2d/v_blend.cpp:99		54873b246b	pending	/	
 hook:PlayerPawn.GetPainFlash	c++					IFVIRTUALPTRNAME V_AddPlayerBlend	src/rendering/2d/v_blend.cpp:127	src/rendering/2d/v_blend.cpp:127		54873b246b	pending	/	
 hook:Actor.AnimateBones	c++					IFVIRTUALPTR HWSprite::DrawSprite	src/rendering/hwrenderer/scene/hw_sprites.cpp:310	src/rendering/hwrenderer/scene/hw_sprites.cpp:310		ed06ec4ae2	pending	/	

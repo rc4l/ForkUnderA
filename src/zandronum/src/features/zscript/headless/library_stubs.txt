@@ -55,7 +55,6 @@ Actor.MorphMonster
 Actor.ObtainInventory
 Actor.PlayerDiedMakeRumble
 Actor.PlayerHurtMakeRumble
-Actor.PlayerLandedMakeGruntSound
 Actor.PlayerLandedMakeRumble
 Actor.PlayerPushedSomethingMakeRumble
 Actor.PlayerTeleportedMakeRumble
@@ -91,11 +90,9 @@ BaseStatusBar.GetArmorSavePercent
 BaseStatusBar.GetCurrentAmmo
 BaseStatusBar.GetIcon
 BaseStatusBar.GetMaxAmount
-BaseStatusBar.GetScoreboardIconDimensions
 BaseStatusBar.GetScoreboardPlayerColor
 BaseStatusBar.GetScoreboardTextColor
 BaseStatusBar.GetSelectedInventoryAmount
-BaseStatusBar.GetSelectedInventoryTag
 BaseStatusBar.GetWeaponPieceMask
 BaseStatusBar.ValidateInvFirst
 BaseStatusBar.WeaponUsesAmmo

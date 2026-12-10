@@ -3284,8 +3284,34 @@ static void P_PlayerJump (player_t *player, ticcmd_t *cmd)
 	}
 }
 
-void P_MovePlayer (player_t *player)
+// [rc4l] features/zscript: whether MovePlayer left the jump to CheckJump this tic, which it does not for a player it did not move, a dead one or one whose Quake movement used the jump.
+static bool JumpLeftToCheck = false;
+
+// [rc4l] features/zscript: PlayerPawn.MovePlayer, a script override's or the engine's, with the jump left to CheckJump as UZDoom leaves it.
+static void P_MovePlayer (player_t *player)
 {
+	JumpLeftToCheck = true;
+	if (!zs::CallPlayerOverride (player->mo, zs::SO_MovePlayer))
+		P_MovePlayerNative (player);
+}
+
+// [rc4l] features/zscript: PlayerPawn.CheckJump, a script override's or the engine's.
+static void P_CheckJump (player_t *player)
+{
+	if (!zs::CallPlayerOverride (player->mo, zs::SO_CheckJump))
+		P_CheckJumpNative (player);
+}
+
+void P_CheckJumpNative (player_t *player)
+{
+	if (JumpLeftToCheck)
+		P_PlayerJump (player, &player->cmd);
+	JumpLeftToCheck = false;
+}
+
+void P_MovePlayerNative (player_t *player)
+{
+	JumpLeftToCheck = false;
 	// [BB] A client doesn't know enough about the other players to make their movement.
 	if ( NETWORK_InClientMode() &&
 		(( player - players ) != consoleplayer ) && !CLIENTDEMO_IsFreeSpectatorPlayer ( player ))
@@ -3367,8 +3393,7 @@ void P_MovePlayer (player_t *player)
 
 	// [rc4l] Swimming, flying and wall climbing all steer with the jump key, so running the jump
 	// block as well would fight them -- a climb would kick the player off the wall they are on.
-	if (jumpAlreadyConsumed == false)
-		P_PlayerJump (player, cmd);
+	JumpLeftToCheck = (jumpAlreadyConsumed == false);
 }		
 
 //==========================================================================
@@ -3798,7 +3823,14 @@ void P_CrouchMove(player_t * player, int direction)
 //
 //----------------------------------------------------------------------------
 
+// [rc4l] features/zscript: PlayerPawn.PlayerThink, a script override's or the engine's.
 void P_PlayerThink (player_t *player)
+{
+	if (!zs::CallPlayerOverride (player->mo, zs::SO_PlayerThink))
+		P_PlayerThinkNative (player);
+}
+
+void P_PlayerThinkNative (player_t *player)
 {
 	ticcmd_t *cmd;
 
@@ -4237,7 +4269,7 @@ void P_PlayerThink (player_t *player)
 	// to be updated. Update their angle now, then stop here.
 	if (player->playerstate == PST_DEAD)
 	{
-		P_MovePlayer(player);
+		P_MovePlayerNative(player);
 		return;
 	}
 
@@ -4249,6 +4281,7 @@ void P_PlayerThink (player_t *player)
 	else
 	{
 		P_MovePlayer (player);
+		P_CheckJump (player);
 
 		if (cmd->ucmd.upmove == -32768)
 		{ // Only land if in the air

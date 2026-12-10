@@ -114,6 +114,10 @@ void P_DropWeapon (player_t* player);
 void	P_FallingDamage (AActor *ent);
 bool	PLAYER_Responder( event_t *pEvent );
 void	P_PlayerThink (player_t *player);
+// [rc4l] features/zscript: the C++ bodies of PlayerPawn's PlayerThink, MovePlayer and CheckJump, which a script override's Super reaches.
+void	P_PlayerThinkNative (player_t *player);
+void	P_MovePlayerNative (player_t *player);
+void	P_CheckJumpNative (player_t *player);
 /*
 void	P_PredictPlayer (player_t *player);
 void	P_UnPredictPlayer ();
