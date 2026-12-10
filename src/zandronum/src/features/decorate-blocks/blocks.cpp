@@ -5,6 +5,7 @@
 
 #include "features/decorate-blocks/blocks.h"
 #include "features/decorate-blocks/computation/blocks_compute.h"
+#include "features/decorate-blocks/fieldwrites.h"
 #include "features/decorate-uzdoom/computation/decorateexpr_compute.h"
 #include "features/decorate-uzdoom/decorateexpr.h"
 #include "features/decorate-uzdoom/uservars.h"
@@ -312,7 +313,7 @@ public:
 	ExpVal EvalExpression(AActor *self);
 };
 
-// [Doruk-Aksoy] An assignment, a compound one or ++/-- on a user variable, an element of a user array, or a native field a setter writes.
+// [Doruk-Aksoy] An assignment, a compound one or ++/-- on a user variable, an element of a user array, a native field a setter writes, or a native member.
 class FxBlockAssign : public FxExpression
 {
 	FxExpression *target;
@@ -322,13 +323,16 @@ class FxBlockAssign : public FxExpression
 	bool isArray;
 	bool givesOld;
 	NativeField field;
+	// [Doruk-Aksoy] A native member written as it is, and the command a server sends its change with.
+	const PSymbolVariable *memberVar;
+	FieldSend send;
 	// [Doruk-Aksoy] The target's object, self or invoker, owned by the target.
 	FxExpression *object;
 public:
 	double current;
 
 	FxBlockAssign(FxExpression *t, FxExpression *v, bool old, const FScriptPosition &pos)
-		: FxExpression(pos), target(t), value(v), index(nullptr), name(NAME_None), isArray(false), givesOld(old), field(kNativeFieldNone), object(nullptr), current(0) {}
+		: FxExpression(pos), target(t), value(v), index(nullptr), name(NAME_None), isArray(false), givesOld(old), field(kNativeFieldNone), memberVar(nullptr), send(kSendNone), object(nullptr), current(0) {}
 	~FxBlockAssign() { SAFE_DELETE(target); SAFE_DELETE(value); }
 	void SetValue(FxExpression *v) { value = v; }
 
@@ -342,6 +346,42 @@ public:
 		ExpVal ret;
 		ret.Type = VAL_Float;
 		ret.Float = givesOld ? old : target->EvalExpression(self).GetFloat();
+		return ret;
+	}
+
+	// [Doruk-Aksoy] Prints a run's fault at the block's line and gives the zero of the target's type, the write skipped.
+	ExpVal Fault(AActor *obj, const FString &what)
+	{
+		Printf("%s\n", zx::decorateuzdoom::ComputeRuntimeFaultText(what.GetChars(), obj->GetClass()->TypeName.GetChars(), ScriptPosition.FileName.GetChars(), ScriptPosition.ScriptLine).c_str());
+		ExpVal ret;
+		ret.Type = static_cast<ExpValType>(ValueType.Type);
+		ret.Int = 0;
+		if (ret.Type == VAL_Float)
+			ret.Float = 0;
+		return ret;
+	}
+
+	// [Doruk-Aksoy] A native member's write as UZDoom stores it, typed as the member and giving it as it reads after, or before for a postfix ++/--.
+	ExpVal AssignMember(AActor *self, AActor *obj)
+	{
+		const int at = index != nullptr ? index->EvalExpression(self).GetInt() : 0;
+		if (!MemberIndexInBounds(memberVar, at))
+		{
+			FString what;
+			what.Format("%d is out of bounds in array %s", at, name.GetChars());
+			return Fault(obj, what);
+		}
+		current = ReadMember(obj, memberVar, at);
+		const double old = current;
+		const ExpVal v = value->EvalExpression(self);
+		WriteMember(obj, memberVar, at, v.Type == VAL_Float ? v.Float : v.GetInt(), send);
+		const double result = givesOld ? old : ReadMember(obj, memberVar, at);
+		ExpVal ret;
+		ret.Type = static_cast<ExpValType>(ValueType.Type);
+		if (ret.Type == VAL_Float)
+			ret.Float = result;
+		else
+			ret.Int = int(result);
 		return ret;
 	}
 
@@ -368,13 +408,24 @@ public:
 			field = isArray ? kNativeFieldNone : ComputeNativeField(fieldName);
 			if (field == kNativeFieldNone)
 			{
+				// [Doruk-Aksoy] UZDoom writes its writable members as they are; a read-only one, or one this engine keeps once per class, is refused.
+				const FieldWrite write = ComputeFieldWrite(fieldName);
 				const char *hint = ComputeFieldWriteHint(fieldName);
-				if (hint != nullptr)
-					ScriptPosition.Message(MSG_ERROR, "'%s' cannot be assigned in a { } block; use %s", fieldName, hint);
-				else
+				if (write.access == kFieldReadOnly && hint != nullptr)
+					ScriptPosition.Message(MSG_ERROR, "'%s' is read-only; use %s", fieldName, hint);
+				else if (write.access == kFieldReadOnly)
+					ScriptPosition.Message(MSG_ERROR, "'%s' is read-only", fieldName);
+				else if (write.access == kFieldNotAssignable)
 					ScriptPosition.Message(MSG_ERROR, "'%s' cannot be assigned in a { } block", fieldName);
-				delete this;
-				return nullptr;
+				else if (IsClassShared(member->membervar))
+					ScriptPosition.Message(MSG_ERROR, "'%s' is kept once for the whole class here and cannot be assigned in a { } block", fieldName);
+				if (write.access != kFieldWritable || IsClassShared(member->membervar))
+				{
+					delete this;
+					return nullptr;
+				}
+				memberVar = member->membervar;
+				send = write.send;
 			}
 		}
 		name = member->membervar->SymbolName;
@@ -399,6 +450,8 @@ public:
 		}
 		if (field != kNativeFieldNone)
 			return AssignField(self, obj);
+		if (memberVar != nullptr)
+			return AssignMember(self, obj);
 		const int at = index != nullptr ? index->EvalExpression(self).GetInt() : 0;
 		const UserVarSlot slot = FindUserVar(obj, name, isArray ? kUserVarArray : kUserVarScalar, at);
 		if (slot.miss != kUserVarFound)
@@ -408,10 +461,7 @@ public:
 				what.Format("%d is out of bounds in array %s", at, name.GetChars());
 			else
 				what.Format("%s is not a user %s", name.GetChars(), isArray ? "array" : "variable");
-			Printf("%s\n", zx::decorateuzdoom::ComputeRuntimeFaultText(what.GetChars(), obj->GetClass()->TypeName.GetChars(), ScriptPosition.FileName.GetChars(), ScriptPosition.ScriptLine).c_str());
-			if (ret.Type == VAL_Float)
-				ret.Float = 0;
-			return ret;
+			return Fault(obj, what);
 		}
 		current = LoadUserVar(slot);
 		const double old = current;
@@ -795,6 +845,9 @@ static void ZxRunBlock(AActor *self, AActor *stateowner, FState *CallingState, i
 	}
 	if (statecall != nullptr)
 		statecall->Result = ComputeChainResult(kind, kind == kReturnValue && run.value.GetBool());
+	// [Doruk-Aksoy] Once, as the outermost block ends, so a loop's many writes of one member go as one command, after any jump the block took.
+	if (outer == nullptr)
+		SendMemberChanges();
 }
 
 bool CaptureJump(AActor *self, FState *calling, FState *jumpto, unsigned int clientUpdateFlags)

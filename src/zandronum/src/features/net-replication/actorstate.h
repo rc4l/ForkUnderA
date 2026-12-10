@@ -6,6 +6,8 @@
 #ifndef ZX_ACTORSTATE_H
 #define ZX_ACTORSTATE_H
 
+#include "features/decorate-blocks/computation/blocks_compute.h"   // [Doruk-Aksoy] FieldSend
+
 class AActor;
 struct FState;
 struct MoveThingData;
@@ -101,6 +103,9 @@ void SendAttackBox(AActor *actor, int sizeflags);
 
 // [rc4l] A puff a server spawned, to its clients in state (STATE_SPAWN or the one it jumped to) as ComputePuffSend says, flags its P_SpawnPuff flags.
 void SendPuff(AActor *puff, AActor *source, unsigned state, int flags);
+
+// [Doruk-Aksoy] features/decorate-blocks: a native field a { } block changed, to every client with the command FieldSend names.
+void SendActorField(AActor *actor, zx::decorateblocks::FieldSend send);
 
 }} // namespace zx::netreplication
 
