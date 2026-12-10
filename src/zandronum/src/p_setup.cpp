@@ -75,6 +75,7 @@
 #include "s_sndseq.h"
 #include "sbar.h"
 #include "p_setup.h"
+#include "features/zscript/zscript.h"   // [rc4l] StartMapHandlers
 #include "za_database.h"
 #include "r_data/r_translate.h"
 #include "r_data/r_interpolate.h"
@@ -3988,6 +3989,9 @@ void P_SetupLevel (const char *lumpname, int position)
 	{
 		I_Error("Unable to open map '%s'\n", lumpname);
 	}
+
+	// [rc4l] features/zscript: the level's event handlers, before anything spawns.
+	zs::StartMapHandlers ();
 
 	// find map num
 	level.lumpnum = map->lumpnum;

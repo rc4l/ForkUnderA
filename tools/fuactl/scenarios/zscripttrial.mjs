@@ -1,20 +1,11 @@
 // [rc4l] One ZScript trial mod (features/zscript/trials/<trial>) loaded on ours, or with --uzdoom on a UZDoom build: exit 0 when the level starts and every check the trial expects logs a pass.
 //
 // usage:  node scenarios/zscripttrial.mjs <trial> [--uzdoom]
-//
-// A trial is a folder packed as a pk3. Its zscript prints `zstrial <check> pass|fail` per check and `zstrial done` at
-// the end; trial.json names the checks that must pass and what the trial proves. A trial.json with "warnings" lists
-// the load warnings ours must give, without the mod's name, and "uzdoom": "error" says UZDoom must refuse the mod.
-// "summon" names a class the runner summons once the level starts, on both engines, for a trial that drives itself
-// from an actor. "saveload": { "saveAfterTics": N } saves N tics after that on ours, then loads the save: every
-// `zstrial state <key> <value>` line the trial printed after the save must print again, the same, after the load.
-// "hosted": { "players": N, "observers": M } plays it too on a server with N players and M observers: the checks
-// must pass in the server's log, and each client's world must agree with the server's (netdiff), with no replication misses.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { pk3 } from "../src/udmf.mjs";
+import { pk3, wad, mapLumps, UdmfMap } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareEachLaunch, compareOfflineAndOnline, isMain } from "../src/template.mjs";
 import { clientAgreement } from "../src/netdiff.mjs";
 import { runUzdoom, uzdoomEntered } from "../src/uzdoom.mjs";
@@ -41,7 +32,20 @@ export function trialFiles(dir, read = fs.readFileSync, list = (d) => fs.readdir
 // [rc4l] A trial's description and expectations from its trial.json, with defaults for what it leaves out.
 export function trialSpec(name, dir = path.join(TRIALS_DIR, name), read = fs.readFileSync) {
   const spec = JSON.parse(read(path.join(dir, "trial.json"), "utf8"));
-  return { name, dir, what: spec.what || name, checks: spec.checks || [], map: spec.map || "MAP01", settleTics: spec.settleTics || SETTLE_TICS, warnings: spec.warnings || null, uzdoom: spec.uzdoom || "loads", summon: spec.summon || null, saveload: spec.saveload || null };
+  return { name, dir, what: spec.what || name, checks: spec.checks || [], map: spec.map || "MAP01", settleTics: spec.settleTics || SETTLE_TICS, warnings: spec.warnings || null, uzdoom: spec.uzdoom || "loads", summon: spec.summon || null, saveload: spec.saveload || null, hosted: spec.hosted || null, room: !!spec.room };
+}
+
+// [rc4l] A square lit room with four player starts facing east, for a trial that must not depend on the IWAD's map.
+export function trialRoom() {
+  const m = new UdmfMap();
+  m.room(0, 0, 1024, 1024, { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 }, () => ({ side: { texturemiddle: "STARTAN2" } }));
+  for (let i = 1; i <= 4; i++) m.thing({ x: 384, y: 320 + i * 64, angle: 0, type: i });
+  return wad(mapLumps("MAP01", m));
+}
+
+// [rc4l] A trial's folder as a pk3, with its room as maps/MAP01.wad when it asks for one.
+export function trialPk3(spec, files = trialFiles) {
+  return pk3([...files(spec.dir), ...(spec.room ? [{ name: "maps/MAP01.wad", data: trialRoom() }] : [])]);
 }
 
 // [rc4l] The state a trial printed as `zstrial state <key> <value>`, each key's last value.
@@ -111,7 +115,7 @@ export const readLog = (f) => (f && fs.existsSync(f) ? fs.readFileSync(f, "utf8"
 // [rc4l] A mod folder packed and played in UZDoom for its tics, with any extra command-line arguments; its log, and what went wrong before any check: a level never entered or a script that failed.
 export function playModInUzdoom(spec, { dir = fs.mkdtempSync(path.join(os.tmpdir(), `zstrial-${spec.name}-uz-`)), run = runUzdoom, extra = [] } = {}) {
   const file = path.join(dir, `${spec.name}.pk3`);
-  fs.writeFileSync(file, pk3(trialFiles(spec.dir)));
+  fs.writeFileSync(file, trialPk3(spec));
   const summon = spec.summon ? `wait 2;summon ${spec.summon};` : "";
   const log = run({ pk3: file, map: spec.map, chain: `${summon}wait ${spec.settleTics};quit`, dir: path.join(dir, "run"), timeoutMs: 90000, extra });
   return { log, faults: [...(uzdoomEntered(log, spec.map) ? [] : [`UZDoom never entered ${spec.map}`]), ...uzdoomScriptErrors(log)] };
@@ -185,7 +189,7 @@ if (isMain(import.meta.url) && process.argv.includes("--uzdoom")) {
 } else {
   runScenarioIfMain(import.meta.url, () => {
     const spec = trialSpec(trialArg());
-    return { name: `zstrial-${spec.name}`, wad: pk3(trialFiles(spec.dir)), maps: [spec.map], sides: [{ name: "vk" }], judgeLaunch: judgeLaunchFor(spec),
+    return { name: `zstrial-${spec.name}`, wad: trialPk3(spec), maps: [spec.map], sides: [{ name: "vk" }], judgeLaunch: judgeLaunchFor(spec),
       configs: hostedConfigs(spec), judgeNetplay: judgeHostedFor(spec) };
   }, (opts) => (opts.configs.length ? compareOfflineAndOnline(opts) : compareEachLaunch(opts)));
 }

@@ -156,6 +156,7 @@
 #include "features/burrow/burrow.h"   // [MGOOOOOO] SendToJoiner, for a missile mid-burrow
 #include "features/sticky/sticky.h"   // [MGOOOOOO] SendToJoiner, for every stuck actor
 #include "features/attach-light/attachlight.h"   // [Doruk-Aksoy] SendTo, the lights DECORATE attached by id
+#include "features/zscript/zscript.h"   // [rc4l] PlayerEntered
 
 //*****************************************************************************
 //	MISC CRAP THAT SHOULDN'T BE HERE BUT HAS TO BE BECAUSE OF SLOPPY CODING
@@ -1753,6 +1754,8 @@ void SERVER_ConnectNewPlayer( BYTESTREAM_s *pByteStream )
 	{
 		FBehavior::StaticStartTypedScripts( SCRIPT_Enter, players[g_lCurrentClient].mo, true );
 		g_aClients[g_lCurrentClient].bRunEnterScripts = false;
+		// [rc4l] features/zscript: PlayerEntered beside the client's enter scripts.
+		zs::PlayerEntered( int(g_lCurrentClient) );
 	}
 
 	if ( GAMEMODE_GetCurrentFlags() & GMF_USETEAMITEM )
@@ -3149,13 +3152,9 @@ void SERVER_SendFullUpdate( ULONG ulClient )
 	zx::sticky::SendToJoiner( ulClient );
 
 	// Tell clients the found/total item/secrets count.
+	// [rc4l] features/net-replication: the monsters' too, as the joiner's own spawns counted them only from the actors it was sent.
 	if ( GAMEMODE_GetCurrentFlags() & GMF_COOPERATIVE )
-	{
-		SERVERCOMMANDS_SetMapNumFoundItems( ulClient, SVCF_ONLYTHISCLIENT );
-		SERVERCOMMANDS_SetMapNumTotalItems( ulClient, SVCF_ONLYTHISCLIENT );
-		SERVERCOMMANDS_SetMapNumFoundSecrets( ulClient, SVCF_ONLYTHISCLIENT );
-		SERVERCOMMANDS_SetMapNumTotalSecrets( ulClient, SVCF_ONLYTHISCLIENT );
-	}
+		zx::netreplication::SendLevelToJoiner( ulClient );
 
 	// Also let the client know about any cameras set to textures.
 	FCanvasTextureInfo::UpdateToClient( ulClient );
@@ -7396,6 +7395,8 @@ static bool server_AuthenticateLevel( BYTESTREAM_s *pByteStream )
 	{
 		FBehavior::StaticStartTypedScripts( SCRIPT_Enter, players[g_lCurrentClient].mo, true );
 		g_aClients[g_lCurrentClient].bRunEnterScripts = false;
+		// [rc4l] features/zscript: PlayerEntered beside the client's enter scripts.
+		zs::PlayerEntered( int(g_lCurrentClient) );
 	}
 
 	// [BL] To remove pistol fire-fights if the player is supposed to be unarmed clear his inventory

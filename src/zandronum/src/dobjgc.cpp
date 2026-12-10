@@ -58,6 +58,7 @@
 
 #include "dobject.h"
 #include "features/handoff/seam.h"   // [rc4l] gc seams
+#include "features/telemetry/telemetry.h"   // [rc4l] the collector's time, which zscript/ reports beside script time
 #include "templates.h"
 //#include "b_bot.h"
 
@@ -375,6 +376,7 @@ static size_t SingleStep()
 void Step()
 {
 	ZX_SEAM_UNTIMED ("gc/collect", GameData);   // [rc4l] features/handoff: the collector steps in a tic's thinker loop or between tics, never beside a running one
+	ZX_ZONE("zscript/gc_step");
 	size_t lim = (GCSTEPSIZE/100) * StepMul;
 	size_t olim;
 	if (lim == 0)
@@ -418,6 +420,7 @@ void Step()
 void FullGC()
 {
 	ZX_SEAM_UNTIMED ("gc/full", Handoff);
+	ZX_ZONE("zscript/gc_full");
 	if (State <= GCS_Propagate)
 	{
 		// Reset sweep mark to sweep all elements (returning them to white)

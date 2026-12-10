@@ -1545,6 +1545,7 @@ void ZCCCompiler::CompileAllFields()
 static PType *ConvertedFieldType(PType *declared, FieldConvert convert)
 {
 	if (convert == FieldConvert::None) return declared;
+	if (convert == FieldConvert::Single) return declared == TypeFloat64 || declared == TypeFloat32 ? TypeFloat32 : nullptr;
 	PType *to = convert == FieldConvert::Fixed ? static_cast<PType *>(TypeFixed) : TypeBAM;
 	if (declared == TypeFloat64) return to;
 	if (convert == FieldConvert::Fixed && declared == TypeVector2) return TypeXVector2;
@@ -1737,7 +1738,7 @@ bool ZCCCompiler::CompileFields(PContainerType *type, TArray<ZCC_VarDeclarator *
 						}
 						else if (converted == nullptr)
 						{
-							Error(field, "The member variable '%s.%s' is %s in the executable, so it must be declared double.", type == nullptr ? "" : type->TypeName.GetChars(), FName(name->Name).GetChars(), fd->Convert == FieldConvert::Fixed ? "fixed-point" : "a BAM angle");
+							Error(field, "The member variable '%s.%s' is %s in the executable, so it must be declared double.", type == nullptr ? "" : type->TypeName.GetChars(), FName(name->Name).GetChars(), fd->Convert == FieldConvert::Fixed ? "fixed-point" : fd->Convert == FieldConvert::BAM ? "a BAM angle" : "a float");
 						}
 						// For native structs a size check cannot be done because they normally have no size. But for a native reference they are still fine.
 						else if (thisfieldtype->Size != ~0u && fd->FieldSize != ~0u && thisfieldtype->Size != fd->FieldSize && fd->BitValue == 0 &&

@@ -91,10 +91,11 @@ the trial with no engine.
 | `trial_handler`   | static and per-map handlers count spawns, damage and deaths, give items, change a level setting and swap a monster, alike on a server and its clients | 4 |
 | `trial_stress`    | two thousand script movers and a handler on every spawn and damage, timed by `scenarios/zscriptstress.mjs` against their DECORATE twins | 4 |
 
-`trial_lang` runs its checks from an event handler, so on ours it runs in the engine once event handlers do.
+`trial_lang` runs its checks from an event handler, in the engine and headless alike.
 
 A trial.json with `"hosted": {"players": N, "observers": M}` also plays on a server: the checks must pass in the
-server's log, and each client's world must agree with the server's, with no replication misses.
+server's log, and each client's world must agree with the server's, with no replication misses. With `"room": true`
+the trial plays in a generated lit room as MAP01 in place of the IWAD's, whose flickering lights each client runs alone.
 
 ## Actors
 
@@ -106,9 +107,26 @@ Engine fields are exported by `engine/actornatives.cpp`; `pos`, `vel`, `prev` an
 fixed_t fields and the BAM angles convert as they load and store. Fields FUA keeps in the rare-field block, and
 `pitch`, are not exported yet: they are declared, and a function that uses one does not compile and becomes a stub.
 
-A class records which of `Tick`, `PostBeginPlay`, `BeginPlay` and `DamageMobj` its scripts override, and the engine
-calls its C++ directly unless it has one. The engine includes only `zscript.h`, which declares what it calls here. A script's fields go into saves after the engine's
+A class records which of `Tick`, `PostBeginPlay`, `BeginPlay`, `DamageMobj` and `CanCollideWith` its scripts override,
+and the engine calls its C++ directly unless it has one. A client runs none of them, nor a state's script function, as
+it sees what the server's play code did; a state's native action, such as `A_Wander`, is the engine's own and runs there
+as DECORATE's does. The engine includes only `zscript.h`, which declares what it calls here. A script's fields go into saves after the engine's
 own, behind a signature of their names and types, and a save made with other scripts stops the load with an error.
+
+## Event handlers
+
+GameInfo's `AddEventHandlers` start once the scripts are built and live for the game; MAPINFO's `EventHandlers`, and
+GameInfo's that extend `EventHandler`, start with each level and are saved with it (`engine/events.cpp`, after UZDoom's
+events.cpp). An event calls only the handlers that override it (`interface/eventslots.cpp`), so an event nobody
+overrides costs a test of one bit, and a mod's override of an event FUA never sends is listed as a load warning.
+
+Play code runs only where the game is decided: a server and single player send events, a client sends none and sees
+what they did through what the server sends (features/net-replication's level and player rows, snapshots). On a
+server `consoleplayer` reads the first player in the game, and a play function that reads it is a load warning.
+
+Every call into script goes through `CallScript` (`interface/scriptcall.cpp`), which ends the game naming the class and
+member on an abort, and in a diagnostics build times it as `zscript/class/<cls>` or `zscript/handler/<cls>`, with
+`zscript/total` for the outermost call and `zscript/calls` counting them.
 
 ## Benchmarks
 
@@ -185,7 +203,7 @@ fua_zs_eval "int a = 2; for (int i = 0; i < 5; i++) a *= 2; Console.Printf(\"%d\
 | `thingdef_data.cpp` `GetFlagList` | the actor flags, which script reads as `b` fields                                   |
 | `thingdef_codeptr.cpp` `pr_cajump` | the random generator script's `random` calls in state functions share with DECORATE |
 | `dthinker.h` `CallTick`       | `Tick` or its script override (`zs::CallTick`), which every engine tick calls           |
-| `dthinker.cpp`                | `PostBeginPlay` through `zs::CallPostBeginPlay`                                         |
+| `dthinker.cpp`, `dthinker.h`  | `PostBeginPlay` through the virtual `CallPostBeginPlay` (`zs::CallPostBeginPlay`); `Level`, which script reads as `Thinker.Level` |
 | `p_mobj.cpp`, `g_game.cpp`    | `BeginPlay` through `zs::CallBeginPlay`                                                 |
 | `p_user.cpp`, `cl_demo.cpp`, `cl_main.cpp`, `net-snapshot/ghostactor.cpp` | each direct `Tick` through `CallTick`, `BeginPlay` and `PostBeginPlay` through `zs::Call*` |
 | `p_interaction.cpp` `P_DamageMobj` | calls a `DamageMobj` override; the C++ is `P_DamageMobjNative`, which `Super` reaches |
@@ -193,5 +211,22 @@ fua_zs_eval "int a = 2; for (int i = 0; i < 5; i++) a *= 2; Console.Printf(\"%d\
 | `dobjtype_actor.cpp` `RemovingSince` | the classes that stay forget replacements by the classes a failed mod made       |
 | `namedef.h`                   | the names UZDoom's game code generation uses                                           |
 | `d_main.cpp` restart          | frees the scripts before `PClass::ClearRuntimeData` (`zs::UnloadScripts`)               |
+| `p_map.cpp`                   | `CanCollideWith` where UZDoom asks it: `P_TeleportMove`, `PIT_CheckThing`, `P_TestMobjZ`, `P_PushUp`, `P_PushDown` |
+| `p_enemy.h`                   | `DoWander`, the engine's `A_Wander` that script's calls                                 |
+| `dobjgc.cpp`                  | `zscript/gc_step` and `zscript/gc_full`, the collector's time                           |
 | `dobjtype.cpp` `StaticRemoveSince` | takes back the classes a mod that failed to load made                              |
 | `network.cpp` `NETWORK_Construct` | ZSCRIPT lumps under `sv_pure`; their includes join as the parser reads them         |
+| `actor.h`, `p_mobj.cpp` `CallPostBeginPlay` | `WorldThingSpawned` once an actor's `PostBeginPlay` ran                    |
+| `cl_main.cpp`                 | an actor a client spawns runs `CallPostBeginPlay`                                       |
+| `p_mobj.cpp` `AActor::Destroy`, `Revive` | `WorldThingDestroyed`, `WorldThingRevived`                                   |
+| `p_mobj.cpp` `P_SpawnPlayer`  | `PlayerSpawned` and `PlayerEntered` beside the ENTER scripts, `PlayerRespawned` beside the RESPAWN ones |
+| `p_interaction.cpp`           | `WorldThingDied`, `PlayerDied`, `PlayerDisconnected`; `WorldThingDamaged` once per hit that dealt damage, from a wrapper around the damage body |
+| `p_spec.cpp` `P_ActivateLine` | `WorldLinePreActivated`, which may refuse, and `WorldLineActivated`                     |
+| `a_lightning.cpp`             | `WorldLightning` with each flash                                                        |
+| `p_tick.cpp` `P_Ticker`       | `TicStarting` before the thinkers, `WorldTick` after them                               |
+| `p_setup.cpp` `P_SetupLevel`  | the level's handlers start once the map opens (`StartMapHandlers`)                      |
+| `g_level.cpp`                 | `NewGameStarting` in `G_InitNew`, `LevelLoaded` before the deferred scripts, `LevelUnloading`, `ArchiveLevelHandlers` in the level's save |
+| `sv_main.cpp`                 | `PlayerEntered` after a client's deferred ENTER scripts                                 |
+| `info.cpp` `GetReplacement`, `GetReplacee` | `CheckReplacement` and `CheckReplacee` before the actor's own replacement  |
+| `gi.cpp`, `g_mapinfo.cpp`     | GameInfo's `AddEventHandlers`/`EventHandlers` and MAPINFO's `EventHandlers`             |
+| `version.h`                   | `SAVEVER` 4576, from which a level's save holds its handlers                            |

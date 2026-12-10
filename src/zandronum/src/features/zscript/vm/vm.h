@@ -893,6 +893,7 @@ enum class FieldConvert : uint8_t
 	None,
 	Fixed,
 	BAM,
+	Single,
 };
 
 struct FieldDesc : FAutoSegEntry<FieldDesc>
@@ -1011,6 +1012,26 @@ struct AFuncDesc : FAutoSegEntry<AFuncDesc>
 // [rc4l] An engine angle_t field, or array of them, that a script declares double, in degrees.
 #define DEFINE_FIELD_BAM(cls, name, scriptname) \
 		static const FieldDesc VMField_##cls##_##scriptname = { #cls, #scriptname, (unsigned)myoffsetof(cls, name), (unsigned)sizeof(cls::name), 0, FieldConvert::BAM };
+
+// [rc4l] A script's native struct that the engine lays out, as an array element or a value field, taking the C++ type's size and alignment.
+struct NativeStructDesc : FAutoSegEntry<NativeStructDesc>
+{
+	const char *StructName;
+	unsigned Size;
+	unsigned Align;
+
+	NativeStructDesc(const char *name, unsigned size, unsigned align)
+	: FAutoSegEntry(AutoSegs::NativeStructs, this), StructName(name), Size(size), Align(align) {}
+};
+
+#define DEFINE_NATIVE_STRUCT(cls, icls) 	static const NativeStructDesc VMStruct_##cls = { #cls, (unsigned)sizeof(icls), (unsigned)alignof(icls) };
+
+// [rc4l] Fields of a native struct whose engine field stores the declared double as fixed point or BAM, cls being the script's name and icls the engine's.
+#define DEFINE_FIELD_FIXED_X(cls, icls, name, scriptname) 	static const FieldDesc VMField_##cls##_##scriptname = { "A" #cls, #scriptname, (unsigned)myoffsetof(icls, name), (unsigned)sizeof(icls::name), 0, FieldConvert::Fixed };
+#define DEFINE_FIELD_FIXED_VECTOR_X(cls, icls, first, last, scriptname) 	static const FieldDesc VMField_##cls##_##scriptname = { "A" #cls, #scriptname, (unsigned)myoffsetof(icls, first), (unsigned)(myoffsetof(icls, last) + sizeof(icls::last) - myoffsetof(icls, first)), 0, FieldConvert::Fixed };
+#define DEFINE_FIELD_BAM_X(cls, icls, name, scriptname) 	static const FieldDesc VMField_##cls##_##scriptname = { "A" #cls, #scriptname, (unsigned)myoffsetof(icls, name), (unsigned)sizeof(icls::name), 0, FieldConvert::BAM };
+// [rc4l] An engine float field a script declares double.
+#define DEFINE_FIELD_SINGLE_X(cls, icls, name, scriptname) 	static const FieldDesc VMField_##cls##_##scriptname = { "A" #cls, #scriptname, (unsigned)myoffsetof(icls, name), (unsigned)sizeof(icls::name), 0, FieldConvert::Single };
 
 #define DEFINE_GLOBAL(name) \
 	static const FieldDesc VMGlobal_##name = { "", #name, (size_t)&name, (unsigned)sizeof(name), 0 }; \

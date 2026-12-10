@@ -1,10 +1,6 @@
 // [rc4l] The ZScript interpreter's benchmarks (features/zscript/bench) on ours, in the headless test binary, or with --uzdoom on a UZDoom build, gated against a saved baseline.
 //
 // usage:  node scenarios/zscriptbench.mjs [--headless [--exe PATH] | --uzdoom [--jit]] [--runs N] [--update]
-//
-// The mod prints `zsbench <name> <ms>` per benchmark and `zsbench done`; each benchmark's reading is the median of the
-// runs. UZDoom runs with its JIT off, the interpreter FUA's is measured against, and --jit adds its JIT's readings.
-// --headless runs the benchmarks in tests/'s zandrox_tests_zscript, which needs no engine, from build-tests or --exe.
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";

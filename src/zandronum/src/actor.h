@@ -1121,6 +1121,7 @@ public:
 
 	virtual void BeginPlay();			// Called immediately after the actor is created
 	virtual void PostBeginPlay();		// Called immediately before the actor's first tick
+	void CallPostBeginPlay();		// [rc4l] Then WorldThingSpawned, as UZDoom's actors do.
 	virtual void LevelSpawned();		// Called after BeginPlay if this actor was spawned by the world
 	virtual void HandleSpawnFlags();	// Translates SpawnFlags into in-game flags.
 

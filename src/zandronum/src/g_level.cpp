@@ -121,6 +121,7 @@
 #include "features/playerclass-fallback/zx_playerclassfallback.h" // [rc4l]
 #include "features/telemetry/telemetry.h"
 #include "features/acs-shaders/acsshaders.h"   // [Doruk-Aksoy] SerializeLevelShaders
+#include "features/zscript/zscript.h"   // [rc4l] the event handler hooks
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] ResetLevelInstances
 #include "features/acs-handles/acshandles.h"   // [Doruk-Aksoy] ParkLevel, EnterLevel
 #include "features/acs-queries/acsqueries.h"   // [Doruk-Aksoy] EnterLevel
@@ -491,6 +492,9 @@ void G_InitNew (const char *mapname, bool bTitleLevel)
 	bool wantFast;
 	int i;
 
+	// [rc4l] features/zscript: static handlers hear the old level go, and a new game is pending for the next one.
+	zs::NewGameStarting ();
+
 	G_ClearHubInfo();
 
 	// [rc4l] Tag crash reports with the map we're entering, so a crash says where it happened.
@@ -850,6 +854,8 @@ void G_ChangeLevel(const char *levelname, int position, int flags, int nextSkill
 	// [RK] The clients will only run client side Unloading scripts.
 	FBehavior::StaticStartTypedScripts (SCRIPT_Unloading, NULL, false, 0, true, NETWORK_InClientMode());
 	unloading = false;
+	// [rc4l] features/zscript: WorldUnloaded, the level's handlers first.
+	zs::LevelUnloading (nextlevel.GetChars());
 
 	// [BC] If we're the server, tell clients that the map has finished.
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
@@ -1706,6 +1712,8 @@ void G_DoLoadLevel (int position, bool autosave)
 	}
 	if ( StatusBar )
 		StatusBar->AttachToPlayer (&players[consoleplayer]);
+	// [rc4l] features/zscript: PlayerEntered for those who entered while it loaded, then WorldLoaded.
+	zs::LevelLoaded ();
 	P_DoDeferedScripts ();	// [RH] Do script actions that were triggered on another map.
 
 	C_FlushDisplay ();
@@ -2541,6 +2549,8 @@ void G_SerializeLevel (FArchive &arc, bool hubLoad)
 	P_SerializeSounds (arc);
 	// [Doruk-Aksoy] features/acs-shaders: what scripts turned the level's post-process shaders to.
 	zx::acsshaders::SerializeLevelShaders (arc);
+	// [rc4l] features/zscript: the level's event handlers.
+	zs::ArchiveLevelHandlers (arc);
 	if (arc.IsLoading())
 	{
 		for (i = 0; i < numsectors; i++)

@@ -10,6 +10,8 @@ class AActor;
 class DObject;
 class FArchive;
 class FName;
+struct line_t;
+struct PClass;
 
 namespace zs {
 
@@ -28,6 +30,47 @@ void UnloadScripts();
 // [rc4l] Writes or reads the object's script fields after its user variables, only for a class that has any, so other objects' saves keep their bytes.
 void ArchiveScriptFields(DObject *obj, FArchive &arc);
 
+// [rc4l] From LoadActors once the mods' scripts are built: the game's static event handlers, then their OnEngineInitialize.
+void StartStaticHandlers();
+
+// [rc4l] From G_InitNew: the static handlers' WorldUnloaded when a level was loaded, and a NewGame for the next level's start.
+void NewGameStarting();
+
+// [rc4l] From P_SetupLevel before anything spawns: the level's handlers, from GAMEINFO and the map's MAPINFO, and a pending NewGame.
+void StartMapHandlers();
+
+// [rc4l] From G_DoLoadLevel once the players are in: PlayerEntered for each player who entered while it loaded, then WorldLoaded.
+void LevelLoaded();
+
+// [rc4l] Before the level is left for nextMap: WorldUnloaded, the level's handlers first, each list backwards.
+void LevelUnloading(const char *nextMap);
+
+// [rc4l] The level's handlers in its save or hub snapshot, after its thinkers; nothing when no scripts are loaded.
+void ArchiveLevelHandlers(FArchive &arc);
+
+// [rc4l] From P_Ticker before any thinking: the globals script reads that change between tics, such as consoleplayer.
+void TicStarting();
+
+// [rc4l] The events the engine sends to script event handlers, each doing nothing unless some handler overrides it and play code runs here.
+void WorldThingSpawned(AActor *thing);
+void WorldThingDied(AActor *thing, AActor *inflictor);
+void WorldThingRevived(AActor *thing);
+void WorldThingDamaged(AActor *thing, AActor *inflictor, AActor *source, int damage, FName mod, int flags);
+void WorldThingDestroyed(AActor *thing);
+bool WorldLinePreActivated(line_t *line, AActor *actor, int activationType);
+void WorldLineActivated(line_t *line, AActor *actor, int activationType);
+void WorldLightning();
+void WorldTick();
+void PlayerEntered(int num);
+void PlayerSpawned(int num);
+void PlayerRespawned(int num);
+void PlayerDied(int num);
+void PlayerDisconnected(int num);
+
+// [rc4l] CheckReplacement and CheckReplacee, which may change the class; true when a handler made the answer final.
+bool CheckReplacement(const PClass *replacee, const PClass *&replacement);
+bool CheckReplacee(const PClass *&replacee, const PClass *replacement);
+
 // [rc4l] The engine virtuals a script class may override, one bit each in PClass::ScriptOverrides.
 enum EScriptOverride : uint8_t
 {
@@ -35,7 +78,11 @@ enum EScriptOverride : uint8_t
 	SO_PostBeginPlay = 2,
 	SO_BeginPlay = 4,
 	SO_DamageMobj = 8,
+	SO_CanCollideWith = 16,
 };
+
+// [rc4l] Whether play code runs in this process, which a client's does not, as it sees what the server's did.
+bool PlayCodeRunsHere();
 
 // [rc4l] Calls the script override of a virtual that takes only self.
 void RunOverride(DObject *self, EScriptOverride which);
@@ -43,23 +90,33 @@ void RunOverride(DObject *self, EScriptOverride which);
 // [rc4l] Runs a script class's DamageMobj override, which the engine's damage calls in place of its own.
 int CallDamageMobj(AActor *target, AActor *inflictor, AActor *source, int damage, FName mod, int flags);
 
-// [rc4l] Runs a thinker's virtual, its class's script override when it has one, else the C++ one.
+// [rc4l] Asks the mover's CanCollideWith override, then the other actor's as the passive one, as UZDoom's P_CanCollideWith; false when either refuses.
+bool CallCanCollideWith(DObject *mover, DObject *thing);
+
+// [rc4l] Runs a thinker's virtual, its class's script override when it has one and play code runs here, else the C++ one.
 template<class T> inline void CallTick(T *self)
 {
-	if (self->GetClass()->ScriptOverrides & SO_Tick) RunOverride(self, SO_Tick);
+	if ((self->GetClass()->ScriptOverrides & SO_Tick) && PlayCodeRunsHere()) RunOverride(self, SO_Tick);
 	else self->Tick();
 }
 
 template<class T> inline void CallPostBeginPlay(T *self)
 {
-	if (self->GetClass()->ScriptOverrides & SO_PostBeginPlay) RunOverride(self, SO_PostBeginPlay);
+	if ((self->GetClass()->ScriptOverrides & SO_PostBeginPlay) && PlayCodeRunsHere()) RunOverride(self, SO_PostBeginPlay);
 	else self->PostBeginPlay();
 }
 
 template<class T> inline void CallBeginPlay(T *self)
 {
-	if (self->GetClass()->ScriptOverrides & SO_BeginPlay) RunOverride(self, SO_BeginPlay);
+	if ((self->GetClass()->ScriptOverrides & SO_BeginPlay) && PlayCodeRunsHere()) RunOverride(self, SO_BeginPlay);
 	else self->BeginPlay();
+}
+
+// [rc4l] Whether two actors may collide: always, unless a script class of either overrides CanCollideWith and refuses.
+template<class T> inline bool CanCollideWith(T *mover, T *thing)
+{
+	if (!((mover->GetClass()->ScriptOverrides | thing->GetClass()->ScriptOverrides) & SO_CanCollideWith) || !PlayCodeRunsHere()) return true;
+	return CallCanCollideWith(mover, thing);
 }
 
 } // namespace zs

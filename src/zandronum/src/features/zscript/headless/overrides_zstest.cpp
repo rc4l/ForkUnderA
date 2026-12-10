@@ -21,7 +21,9 @@ namespace
 		"class OverrideTicker : Thinker\n{\n\toverride void Tick() { Console.Printf(\"ticked\"); }\n}\n"
 		"class OverridePlain : Thinker\n{\n}\n"
 		"class OverrideChild : OverrideTicker\n{\n\toverride void PostBeginPlay() { Super.PostBeginPlay(); }\n}\n"
-		"class OverrideBroken : Thinker\n{\n\toverride void Tick() { int z = 0; Console.Printf(\"%d\", 1 / z); }\n}\n";
+		"class OverrideBroken : Thinker\n{\n\toverride void Tick() { int z = 0; Console.Printf(\"%d\", 1 / z); }\n}\n"
+		"class OverrideCollider : Actor\n{\n\toverride bool CanCollideWith(Actor other, bool passive) { Console.Printf(\"asked %d\", passive); return passive; }\n}\n"
+		"class OverrideBlock : Actor\n{\n}\n";
 
 	// [rc4l] Compiles the script once per process and marks its overrides, as a load does once it builds.
 	::testing::AssertionResult Started()
@@ -91,6 +93,24 @@ TEST(Overrides, AnAbortInOneEndsTheGameWithAnError)
 	}
 	EXPECT_NE(zs_headless::TakeOutput().find("division by zero"), std::string::npos);
 	obj->Destroy();
+}
+
+TEST(Overrides, EachSideOfACollisionAsksItsOwnOverride)
+{
+	ASSERT_TRUE(Started());
+	PClass *collider = PClass::FindClass("OverrideCollider");
+	EXPECT_EQ(collider->ScriptOverrides, zs::SO_CanCollideWith);
+	DObject *mover = collider->CreateNew();
+	DObject *block = PClass::FindClass("OverrideBlock")->CreateNew();
+	zs_headless::TakeOutput();
+	EXPECT_FALSE(zs::CallCanCollideWith(mover, block));
+	EXPECT_EQ(zs_headless::TakeOutput(), "asked 0\n");
+	EXPECT_TRUE(zs::CallCanCollideWith(block, mover));
+	EXPECT_EQ(zs_headless::TakeOutput(), "asked 1\n");
+	EXPECT_TRUE(zs::CallCanCollideWith(block, block));
+	EXPECT_EQ(zs_headless::TakeOutput(), "");
+	mover->Destroy();
+	block->Destroy();
 }
 
 TEST(Overrides, ALibraryWithoutTheVirtualsMarksNothing)

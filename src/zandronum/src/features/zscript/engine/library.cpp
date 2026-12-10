@@ -10,6 +10,7 @@
 #include <set>
 #include "features/zscript/engine/library.h"
 #include "features/zscript/engine/actors.h"
+#include "features/zscript/engine/events.h"
 #include "features/zscript/compat/filesystem.h"
 #include "features/zscript/computation/evalsource_compute.h"
 #include "features/zscript/interface/eval.h"
@@ -51,6 +52,7 @@ WadLumps EngineLumps;
 void PrepareLoad()
 {
 	SetLumpSource(&EngineLumps);
+	BeforeUnload = ShutdownEventHandlers;
 	InstallActorHooks();
 	ForgetActorClasses();
 }
@@ -77,6 +79,7 @@ void LoadModScripts()
 void BuildModScripts()
 {
 	BuildLoadedScripts();
+	StartStaticHandlers();
 }
 
 bool EnsureScriptLibrary()

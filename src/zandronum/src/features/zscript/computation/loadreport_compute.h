@@ -18,6 +18,8 @@ enum class WarnKind
 	StandIn,		// a class that extends an engine class FUA lacks, whose hooks never run
 	Body,			// a function whose body failed to compile, kept as a stub
 	Skipped,		// a lump that failed to parse or declare, left out
+	NeverRuns,		// an event handler's override of an event FUA never sends
+	ConsolePlayer,	// play code that reads consoleplayer, which a server answers with its lowest player
 	Count
 };
 

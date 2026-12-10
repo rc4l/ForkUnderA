@@ -434,6 +434,9 @@ struct level_info_t
 
 	TArray<FSoundID> PrecacheSounds;
 
+	// [rc4l] The map's script event handler classes (features/zscript).
+	TArray<FString> EventHandlers;
+
 	// [ZandroX] loadacs: extra ACS library lumps to load for this level, in
 	// addition to any global LOADACS lumps. Ported from uzdoom@6ae417725.
 	TArray<FName> ACSLibraries;

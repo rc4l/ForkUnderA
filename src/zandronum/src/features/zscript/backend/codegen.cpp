@@ -6820,6 +6820,7 @@ FxExpression *FxIdentifier::Resolve(FCompileContext& ctx)
 			}
 
 
+			NoteGlobalRead(vsym, ctx, ScriptPosition);
 			newex = new FxGlobalVariable(static_cast<PField *>(sym), ScriptPosition);
 			goto foundit;
 		}

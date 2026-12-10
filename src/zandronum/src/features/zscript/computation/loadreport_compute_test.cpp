@@ -16,6 +16,8 @@ TEST(LoadReportCompute, KindsAreSpelledAsTrialsSpellThem)
 	EXPECT_STREQ(ComputeWarnKindName(WarnKind::StandIn), "standin");
 	EXPECT_STREQ(ComputeWarnKindName(WarnKind::Body), "body");
 	EXPECT_STREQ(ComputeWarnKindName(WarnKind::Skipped), "skipped");
+	EXPECT_STREQ(ComputeWarnKindName(WarnKind::NeverRuns), "never-runs");
+	EXPECT_STREQ(ComputeWarnKindName(WarnKind::ConsolePlayer), "consoleplayer");
 }
 
 TEST(LoadReportCompute, ALineNamesTheModTheKindAndThePlace)

@@ -42,7 +42,6 @@ Actor.CheckArmorType
 Actor.CheckInventory
 Actor.CheckStopped
 Actor.ClearInventory
-Actor.CountInv
 Actor.DaggerAlert
 Actor.DoAttack
 Actor.DoGiveInventory
@@ -50,7 +49,6 @@ Actor.DropInventory
 Actor.FirstInv
 Actor.GetAmmoCapacity
 Actor.GiveAmmo
-Actor.GiveInventory
 Actor.InitSpawnedItem
 Actor.Morph
 Actor.MorphMonster

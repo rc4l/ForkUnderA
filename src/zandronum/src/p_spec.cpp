@@ -110,6 +110,7 @@ static_assert(zx::mbf21::kPlatDownWaitUpStay == Plat_DownWaitUpStay && zx::mbf21
 	&& zx::mbf21::kPlatDownWaitUpStayLip == Plat_DownWaitUpStayLip, "lift specials");
 #include "features/net-session/netrole.h"	// [Doruk-Aksoy] zx::net::IsServer
 #include "features/net-snapshot/movers.h"	// [Kaori-Chani] SpecialResolveSource
+#include "features/zscript/zscript.h"   // [rc4l] WorldLinePreActivated, WorldLineActivated
 
 static FRandom pr_playerinspecialsector ("PlayerInSpecialSector");
 void P_SetupPortals();
@@ -297,6 +298,11 @@ bool P_ActivateLine (line_t *line, AActor *mo, int side, int activationType)
 	{
 		return false;
 	}
+	// [rc4l] features/zscript: a handler's WorldLinePreActivated may stop the activation.
+	if (!zs::WorldLinePreActivated (line, mo, activationType))
+	{
+		return false;
+	}
 	bool remote = (line->special != 7 && line->special != 8 && (line->special < 11 || line->special > 14));
 	if (line->locknumber > 0 && !P_CheckKeys (mo, line->locknumber, remote)) return false;
 	lineActivation = line->activation;
@@ -314,6 +320,10 @@ bool P_ActivateLine (line_t *line, AActor *mo, int side, int activationType)
 
 	// [BB] If the sectors were reconciled revert their actual to their reconciled positions now.
 	UNLAGGED_SwapSectorUnlaggedStatus ( );
+
+	// [rc4l] features/zscript: WorldLineActivated once the special ran.
+	if (buttonSuccess)
+		zs::WorldLineActivated (line, mo, activationType);
 
 	special = line->special;
 	if (!repeat && buttonSuccess)

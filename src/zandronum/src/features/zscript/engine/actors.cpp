@@ -13,6 +13,7 @@
 #include "features/zscript/backend/codegen_doom.h"
 #include "features/zscript/vm/vm.h"
 #include "features/zscript/engine/actors.h"
+#include "features/zscript/interface/scriptcall.h"
 
 // [rc4l] DECORATE's action macro of the same name; this file defines no natives of either kind.
 #undef DEFINE_ACTION_FUNCTION
@@ -53,21 +54,13 @@ struct FStateParamInfo
 void StateAction(AActor *self, AActor *stateowner, FState *state, int index, StateCallData *statecall)
 {
 	VMFunction *func = StateActions[index];
+	if (!(func->VarFlags & VARF_Native) && !PlayCodeRunsHere()) return;
 	FStateParamInfo info = { state, zx::decorateuzdoom::g_actionContext.stateType, zx::decorateuzdoom::g_actionContext.pspIndex };
 	VMValue params[3] = { VMValue(static_cast<DObject *>(self)), VMValue(static_cast<DObject *>(stateowner)), VMValue(static_cast<void *>(&info)) };
 	FState *next = nullptr;
 	const bool returnsState = func->Proto != nullptr && func->Proto->ReturnTypes.Size() > 0 && func->Proto->ReturnTypes[0] == TypeState;
-	try
-	{
-		VMReturn ret((void **)&next);
-		VMCall(func, params, func->ImplicitArgs, returnsState ? &ret : nullptr, returnsState ? 1 : 0);
-	}
-	catch (CVMAbortException &err)
-	{
-		err.MaybePrintMessage();
-		Printf("%s", err.stacktrace.GetChars());
-		I_Error("Script error in %s", self->GetClass()->TypeName.GetChars());
-	}
+	VMReturn ret((void **)&next);
+	CallScript(func, params, func->ImplicitArgs, returnsState ? &ret : nullptr, returnsState ? 1 : 0, self->GetClass(), ScriptCallKind::Class, nullptr);
 	if (next != nullptr) zx::decorateblocks::ApplyJump(self, state, next, statecall, CLIENTUPDATE_FRAME);
 }
 

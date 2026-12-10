@@ -75,6 +75,7 @@ DECLARE_ACTION(A_FreezeDeathChunks)
 DECLARE_ACTION(A_BossDeath)
 
 void A_Chase(AActor *self);
+void DoWander (AActor *self, int flags);	// [Doruk-Aksoy] A_Wander with its CHF_ flags, for A_Look, A_DoChase and script's A_Wander
 void A_FaceTarget (AActor *actor);	// [rc4l] uzdoom@c5161ee74
 // [rc4l] uzdoom@d7d022144: face an arbitrary actor, not just target.
 void A_Face (AActor *self, AActor *other, angle_t max_turn = 0, angle_t max_pitch = ANGLE_270, angle_t ang_offset = 0, angle_t pitch_offset = 0, int flags = 0, fixed_t z_add = 0);

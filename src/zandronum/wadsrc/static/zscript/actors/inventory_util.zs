@@ -1,3 +1,4 @@
+// [rc4l] Ported from uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: wadsrc/static/zscript/actors/inventory_util.zs, with GiveInventory and CountInv native, as FUA's inventory has no script members yet.
 /*
 ** inventory_util.zs
 **
@@ -78,48 +79,7 @@ extend class Actor
 	//
 	//============================================================================
 
-	bool GiveInventory(Class<Inventory> type, int amount, bool givecheat = false)
-	{
-		bool result = true;
-		let player = self.player;
-
-		// This can be called from places which do not check the given item's type.
-		if (type == null || !(type is 'Inventory')) return false;
-
-		Weapon savedPendingWeap = player != NULL ? player.PendingWeapon : NULL;
-		bool hadweap = player != NULL ? player.ReadyWeapon != NULL : true;
-
-		Inventory item;
-		if (!givecheat)
-		{
-			item = Inventory(Spawn (type));
-		}
-		else
-		{
-			item = Inventory(Spawn (type, Pos, NO_REPLACE));
-			if (item == NULL) return false;
-		}
-
-		// This shouldn't count for the item statistics.
-		item.ClearCounters();
-		if (!givecheat || amount > 0)
-		{
-			item.SetGiveAmount(self, amount, givecheat);
-		}
-		if (!item.CallTryPickup (self))
-		{
-			item.Destroy ();
-			result = false;
-		}
-		// If the item was a weapon, don't bring it up automatically
-		// unless the player was not already using a weapon.
-		// Don't bring it up automatically if this is called by the give cheat.
-		if (!givecheat && player != NULL && savedPendingWeap != NULL && hadweap)
-		{
-			player.PendingWeapon = savedPendingWeap;
-		}
-		return result;
-	}
+	native bool GiveInventory(Class<Inventory> type, int amount, bool givecheat = false);
 
 	//============================================================================
 	//
@@ -700,19 +660,7 @@ extend class Actor
 	//
 	//==========================================================================
 
-	clearscope int CountInv(class<Inventory> itemtype, int ptr_select = AAPTR_DEFAULT) const
-	{
-		let realself = GetPointer(ptr_select);
-		if (realself == NULL || itemtype == NULL)
-		{
-			return 0;
-		}
-		else
-		{
-			let item = realself.FindInventory(itemtype);
-			return item ? item.Amount : 0;
-		}
-	}
+	native clearscope int CountInv(class<Inventory> itemtype, int ptr_select = AAPTR_DEFAULT) const;
 
 	//==========================================================================
 	//

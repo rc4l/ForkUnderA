@@ -81,7 +81,7 @@ field:_.musplaying	engine				native readonly	native readonly @ MusPlayingInfo mu
 field:_.generic_ui	engine				native readonly	native readonly bool generic_ui	wadsrc/static/zscript/engine/base.zs:251	src/common/scripting/interface/vmnatives.cpp:1278		fdae54b9a0	stub-gameplay	fdae54b9a0	
 field:_.GameTicRate	engine				native readonly	native readonly int GameTicRate	wadsrc/static/zscript/engine/base.zs:252	src/common/menu/menu.cpp:1075		152353d39d	stub-gameplay	152353d39d	
 field:_.menuDelegate	engine				native	native MenuDelegateBase menuDelegate	wadsrc/static/zscript/engine/base.zs:253	src/common/menu/menu.cpp:1076		c84c0f8745	pending	/	
-field:_.consoleplayer	engine				native readonly	native readonly int consoleplayer	wadsrc/static/zscript/engine/base.zs:254	src/g_game.cpp:3214		150e9dda1e	stub-gameplay	150e9dda1e	
+field:_.consoleplayer	engine				native readonly	native readonly int consoleplayer	wadsrc/static/zscript/engine/base.zs:254	src/g_game.cpp:3214		150e9dda1e	bound	150e9dda1e	
 field:_.NotifyFontScale	engine				native readonly	native readonly double NotifyFontScale	wadsrc/static/zscript/engine/base.zs:255	src/common/console/c_console.cpp:85		244507f9ac	stub-gameplay	244507f9ac	
 field:_.paused	engine				native readonly	native readonly int paused	wadsrc/static/zscript/engine/base.zs:256	src/g_game.cpp:3229		d828ea9d47	stub-gameplay	d828ea9d47	
 field:_.ConsoleState	engine	ui			native readonly	native readonly ui uint8 ConsoleState	wadsrc/static/zscript/engine/base.zs:257	src/common/console/c_console.cpp:109		9d6baa4a09	stub-cosmetic	9d6baa4a09	
@@ -1976,9 +1976,9 @@ field:_.StatusBar	base	ui			native	native ui BaseStatusBar StatusBar	wadsrc/stat
 field:_.WP_NOCHANGE	base				native readonly	native readonly Weapon WP_NOCHANGE	wadsrc/static/zscript/doombase.zs:35	src/common/objects/dobjtype.cpp:64		9c70744e13	stub-gameplay	9c70744e13	
 field:_.globalfreeze	base			3.8	native readonly	deprecated ( "3.8" , "Use Actor.isFrozen() or Level.isFrozen() instead" ) native readonly bool globalfreeze	wadsrc/static/zscript/doombase.zs:36	src/g_game.cpp:3222		0783954bce	stub-gameplay	0783954bce	
 field:_.LocalViewPitch	base				native	native int LocalViewPitch	wadsrc/static/zscript/doombase.zs:37	src/rendering/r_utility.cpp:183		e3748f8b4c	stub-gameplay	e3748f8b4c	
-field:_.players	base	play			native	native play @ PlayerInfo players [ MAXPLAYERS ]	wadsrc/static/zscript/doombase.zs:40	src/g_game.cpp:3210		611c3d622f	stub-gameplay	611c3d622f	
-field:_.playeringame	base				native readonly	native readonly bool playeringame [ MAXPLAYERS ]	wadsrc/static/zscript/doombase.zs:41	src/g_game.cpp:3211		fbf8c7cb67	stub-gameplay	fbf8c7cb67	
-field:_.Level	base	play			native	native play LevelLocals Level	wadsrc/static/zscript/doombase.zs:42	src/scripting/vmthunks.cpp:2932		4804ddd4d2	stub-gameplay	4804ddd4d2	
+field:_.players	base	play			native	native play @ PlayerInfo players [ MAXPLAYERS ]	wadsrc/static/zscript/doombase.zs:40	src/g_game.cpp:3210		611c3d622f	bound	611c3d622f	
+field:_.playeringame	base				native readonly	native readonly bool playeringame [ MAXPLAYERS ]	wadsrc/static/zscript/doombase.zs:41	src/g_game.cpp:3211		fbf8c7cb67	bound	fbf8c7cb67	
+field:_.Level	base	play			native	native play LevelLocals Level	wadsrc/static/zscript/doombase.zs:42	src/scripting/vmthunks.cpp:2932		4804ddd4d2	bound	4804ddd4d2	
 field:_.AllEpisodes	base				native readonly	native readonly Array < @ EpisodeInfo > AllEpisodes	wadsrc/static/zscript/doombase.zs:44	src/gamedata/g_mapinfo.cpp:2859		0d2eed4329	stub-gameplay	0d2eed4329	
 field:_.AllSkills	base				native readonly	native readonly Array < @ SkillInfo > AllSkills	wadsrc/static/zscript/doombase.zs:45	src/gamedata/g_skill.cpp:641		95246b7bbc	stub-gameplay	95246b7bbc	
 struct:EpisodeInfo	base				native	struct EpisodeInfo native	wadsrc/static/zscript/doombase.zs:48		struct src/zandronum/src/g_level.h:778	d472791b92	pending	/	
@@ -2086,7 +2086,7 @@ fn:Object.BAM	base				native static	native static uint BAM ( double angle )	wads
 fn:Object.SetMusicVolume	base				native static	native static void SetMusicVolume ( float vol )	wadsrc/static/zscript/doombase.zs:216	src/scripting/vmthunks_actors.cpp:99		8e873986a7	stub-gameplay	8e873986a7	
 class:Thinker	base	play			native : Object	class Thinker : Object native play	wadsrc/static/zscript/doombase.zs:219	src/playsim/dthinker.cpp:48	class src/zandronum/src/dthinker.cpp:62	e5b1535584	pending	/	
 enum:Thinker.EStatnums	base					enum EStatnums { 26 values }	wadsrc/static/zscript/doombase.zs:221			8196280da3	pending	/	
-field:Thinker.Level	base	play			native	native LevelLocals Level	wadsrc/static/zscript/doombase.zs:257	src/scripting/vmthunks_actors.cpp:1941		5bed1e0bf9	pending	/	
+field:Thinker.Level	base	play			native	native LevelLocals Level	wadsrc/static/zscript/doombase.zs:257	src/scripting/vmthunks_actors.cpp:1941		5bed1e0bf9	bound	5bed1e0bf9	
 fn:Thinker.Tick	base	play			native virtual	virtual native void Tick ( )	wadsrc/static/zscript/doombase.zs:259	src/playsim/dthinker.cpp:1258		1552c93852	bound	1552c93852	
 fn:Thinker.PostBeginPlay	base	play			native virtual	virtual native void PostBeginPlay ( )	wadsrc/static/zscript/doombase.zs:260	src/playsim/dthinker.cpp:992		6a0f93932b	bound	6a0f93932b	
 fn:Thinker.OnLoad	base	play			virtual	virtual void OnLoad ( )	wadsrc/static/zscript/doombase.zs:261			8debf175d0	script	8debf175d0	
@@ -2226,42 +2226,42 @@ field:LevelLocals.Sides	base				native	native Array < @ Side > Sides	wadsrc/stat
 field:LevelLocals.Vertexes	base				native readonly	native readonly Array < @ Vertex > Vertexes	wadsrc/static/zscript/doombase.zs:517	src/scripting/vmthunks.cpp:2936		7daabdfb14	pending	/	
 field:LevelLocals.LinePortals	base				native readonly	native readonly Array < @ LinePortal > LinePortals	wadsrc/static/zscript/doombase.zs:518	src/scripting/vmthunks.cpp:2937		93fa67f506	pending	/	
 field:LevelLocals.SectorPortals	base				internal native readonly	native internal readonly Array < @ SectorPortal > SectorPortals	wadsrc/static/zscript/doombase.zs:519	src/scripting/vmthunks.cpp:2938		22ca0ce5f0	pending	/	
-field:LevelLocals.time	base				native readonly	native readonly int time	wadsrc/static/zscript/doombase.zs:521	src/scripting/vmthunks.cpp:2939	member src/zandronum/src/g_level.h:507	591dfbac87	pending	/	
-field:LevelLocals.maptime	base				native readonly	native readonly int maptime	wadsrc/static/zscript/doombase.zs:522	src/scripting/vmthunks.cpp:2940	member src/zandronum/src/g_level.h:508	2ab33bf762	pending	/	
-field:LevelLocals.totaltime	base				native readonly	native readonly int totaltime	wadsrc/static/zscript/doombase.zs:523	src/scripting/vmthunks.cpp:2941	member src/zandronum/src/g_level.h:509	374d2fd0fe	pending	/	
-field:LevelLocals.starttime	base				native readonly	native readonly int starttime	wadsrc/static/zscript/doombase.zs:524	src/scripting/vmthunks.cpp:2942	member src/zandronum/src/g_level.h:510	c90a87e7a6	pending	/	
-field:LevelLocals.partime	base				native readonly	native readonly int partime	wadsrc/static/zscript/doombase.zs:525	src/scripting/vmthunks.cpp:2943	member src/zandronum/src/g_level.h:511	ddf21d3b9f	pending	/	
-field:LevelLocals.sucktime	base				native readonly	native readonly int sucktime	wadsrc/static/zscript/doombase.zs:526	src/scripting/vmthunks.cpp:2944	member src/zandronum/src/g_level.h:512	c10d08b6b9	pending	/	
-field:LevelLocals.cluster	base				native readonly	native readonly int cluster	wadsrc/static/zscript/doombase.zs:527	src/scripting/vmthunks.cpp:2945	member src/zandronum/src/g_level.h:515	72ca013473	pending	/	
-field:LevelLocals.clusterflags	base				native readonly	native readonly int clusterflags	wadsrc/static/zscript/doombase.zs:528	src/scripting/vmthunks.cpp:2946	member src/zandronum/src/g_level.h:516	a56fb92336	pending	/	
-field:LevelLocals.levelnum	base				native readonly	native readonly int levelnum	wadsrc/static/zscript/doombase.zs:529	src/scripting/vmthunks.cpp:2947	member src/zandronum/src/g_level.h:517	087d864a3f	pending	/	
-field:LevelLocals.LevelName	base				native readonly	native readonly String LevelName	wadsrc/static/zscript/doombase.zs:530	src/scripting/vmthunks.cpp:2948	member src/zandronum/src/g_level.h:519	8f84488a48	pending	/	
-field:LevelLocals.MapName	base				native readonly	native readonly String MapName	wadsrc/static/zscript/doombase.zs:531	src/scripting/vmthunks.cpp:2949	member src/zandronum/src/g_level.h:520	55132a9bb1	pending	/	
-field:LevelLocals.NextMap	base				native	native String NextMap	wadsrc/static/zscript/doombase.zs:532	src/scripting/vmthunks.cpp:2950	member src/zandronum/src/g_level.h:521	020398107b	pending	/	
-field:LevelLocals.NextSecretMap	base				native	native String NextSecretMap	wadsrc/static/zscript/doombase.zs:533	src/scripting/vmthunks.cpp:2951	member src/zandronum/src/g_level.h:522	84776ffb8c	pending	/	
+field:LevelLocals.time	base				native readonly	native readonly int time	wadsrc/static/zscript/doombase.zs:521	src/scripting/vmthunks.cpp:2939	member src/zandronum/src/g_level.h:507	591dfbac87	bound	591dfbac87	
+field:LevelLocals.maptime	base				native readonly	native readonly int maptime	wadsrc/static/zscript/doombase.zs:522	src/scripting/vmthunks.cpp:2940	member src/zandronum/src/g_level.h:508	2ab33bf762	bound	2ab33bf762	
+field:LevelLocals.totaltime	base				native readonly	native readonly int totaltime	wadsrc/static/zscript/doombase.zs:523	src/scripting/vmthunks.cpp:2941	member src/zandronum/src/g_level.h:509	374d2fd0fe	bound	374d2fd0fe	
+field:LevelLocals.starttime	base				native readonly	native readonly int starttime	wadsrc/static/zscript/doombase.zs:524	src/scripting/vmthunks.cpp:2942	member src/zandronum/src/g_level.h:510	c90a87e7a6	bound	c90a87e7a6	
+field:LevelLocals.partime	base				native readonly	native readonly int partime	wadsrc/static/zscript/doombase.zs:525	src/scripting/vmthunks.cpp:2943	member src/zandronum/src/g_level.h:511	ddf21d3b9f	bound	ddf21d3b9f	
+field:LevelLocals.sucktime	base				native readonly	native readonly int sucktime	wadsrc/static/zscript/doombase.zs:526	src/scripting/vmthunks.cpp:2944	member src/zandronum/src/g_level.h:512	c10d08b6b9	bound	c10d08b6b9	
+field:LevelLocals.cluster	base				native readonly	native readonly int cluster	wadsrc/static/zscript/doombase.zs:527	src/scripting/vmthunks.cpp:2945	member src/zandronum/src/g_level.h:515	72ca013473	bound	72ca013473	
+field:LevelLocals.clusterflags	base				native readonly	native readonly int clusterflags	wadsrc/static/zscript/doombase.zs:528	src/scripting/vmthunks.cpp:2946	member src/zandronum/src/g_level.h:516	a56fb92336	bound	a56fb92336	
+field:LevelLocals.levelnum	base				native readonly	native readonly int levelnum	wadsrc/static/zscript/doombase.zs:529	src/scripting/vmthunks.cpp:2947	member src/zandronum/src/g_level.h:517	087d864a3f	bound	087d864a3f	
+field:LevelLocals.LevelName	base				native readonly	native readonly String LevelName	wadsrc/static/zscript/doombase.zs:530	src/scripting/vmthunks.cpp:2948	member src/zandronum/src/g_level.h:519	8f84488a48	bound	8f84488a48	
+field:LevelLocals.MapName	base				native readonly	native readonly String MapName	wadsrc/static/zscript/doombase.zs:531	src/scripting/vmthunks.cpp:2949	member src/zandronum/src/g_level.h:520	55132a9bb1	bound	55132a9bb1	
+field:LevelLocals.NextMap	base				native	native String NextMap	wadsrc/static/zscript/doombase.zs:532	src/scripting/vmthunks.cpp:2950	member src/zandronum/src/g_level.h:521	020398107b	bound	020398107b	
+field:LevelLocals.NextSecretMap	base				native	native String NextSecretMap	wadsrc/static/zscript/doombase.zs:533	src/scripting/vmthunks.cpp:2951	member src/zandronum/src/g_level.h:522	84776ffb8c	bound	84776ffb8c	
 field:LevelLocals.F1Pic	base				native readonly	native readonly String F1Pic	wadsrc/static/zscript/doombase.zs:534	src/scripting/vmthunks.cpp:2952		da5150fb50	pending	/	
-field:LevelLocals.maptype	base				native readonly	native readonly int maptype	wadsrc/static/zscript/doombase.zs:535	src/scripting/vmthunks.cpp:2954	member src/zandronum/src/g_level.h:523	58721475b3	pending	/	
+field:LevelLocals.maptype	base				native readonly	native readonly int maptype	wadsrc/static/zscript/doombase.zs:535	src/scripting/vmthunks.cpp:2954	member src/zandronum/src/g_level.h:523	58721475b3	bound	58721475b3	
 field:LevelLocals.AuthorName	base				native readonly	native readonly String AuthorName	wadsrc/static/zscript/doombase.zs:536	src/scripting/vmthunks.cpp:2953		16e61278bb	pending	/	
 field:LevelLocals.LightningSound	base				native	native String LightningSound	wadsrc/static/zscript/doombase.zs:537	src/scripting/vmthunks.cpp:2955		932eaf8764	pending	/	
-field:LevelLocals.Music	base				native readonly	native readonly String Music	wadsrc/static/zscript/doombase.zs:538	src/scripting/vmthunks.cpp:2956	member src/zandronum/src/g_level.h:534	27ab7f61e3	pending	/	
-field:LevelLocals.musicorder	base				native readonly	native readonly int musicorder	wadsrc/static/zscript/doombase.zs:539	src/scripting/vmthunks.cpp:2957	member src/zandronum/src/g_level.h:535	70ea9efe98	pending	/	
-field:LevelLocals.skytexture1	base				native readonly	native readonly TextureID skytexture1	wadsrc/static/zscript/doombase.zs:540	src/scripting/vmthunks.cpp:2958	member src/zandronum/src/g_level.h:538	14ed9645d3	pending	/	
-field:LevelLocals.skytexture2	base				native readonly	native readonly TextureID skytexture2	wadsrc/static/zscript/doombase.zs:541	src/scripting/vmthunks.cpp:2959	member src/zandronum/src/g_level.h:539	b0eba2ed8b	pending	/	
+field:LevelLocals.Music	base				native readonly	native readonly String Music	wadsrc/static/zscript/doombase.zs:538	src/scripting/vmthunks.cpp:2956	member src/zandronum/src/g_level.h:534	27ab7f61e3	bound	27ab7f61e3	
+field:LevelLocals.musicorder	base				native readonly	native readonly int musicorder	wadsrc/static/zscript/doombase.zs:539	src/scripting/vmthunks.cpp:2957	member src/zandronum/src/g_level.h:535	70ea9efe98	bound	70ea9efe98	
+field:LevelLocals.skytexture1	base				native readonly	native readonly TextureID skytexture1	wadsrc/static/zscript/doombase.zs:540	src/scripting/vmthunks.cpp:2958	member src/zandronum/src/g_level.h:538	14ed9645d3	bound	14ed9645d3	
+field:LevelLocals.skytexture2	base				native readonly	native readonly TextureID skytexture2	wadsrc/static/zscript/doombase.zs:541	src/scripting/vmthunks.cpp:2959	member src/zandronum/src/g_level.h:539	b0eba2ed8b	bound	b0eba2ed8b	
 field:LevelLocals.skymisttexture	base				native readonly	native readonly TextureID skymisttexture	wadsrc/static/zscript/doombase.zs:542	src/scripting/vmthunks.cpp:2960		a2bcd7f1c6	pending	/	
-field:LevelLocals.skyspeed1	base				native	native float skyspeed1	wadsrc/static/zscript/doombase.zs:543	src/scripting/vmthunks.cpp:2961	member src/zandronum/src/g_level.h:541	899d593d07	pending	/	
-field:LevelLocals.skyspeed2	base				native	native float skyspeed2	wadsrc/static/zscript/doombase.zs:544	src/scripting/vmthunks.cpp:2962	member src/zandronum/src/g_level.h:542	49e851ab9b	pending	/	
+field:LevelLocals.skyspeed1	base				native	native float skyspeed1	wadsrc/static/zscript/doombase.zs:543	src/scripting/vmthunks.cpp:2961	member src/zandronum/src/g_level.h:541	899d593d07	bound	899d593d07	
+field:LevelLocals.skyspeed2	base				native	native float skyspeed2	wadsrc/static/zscript/doombase.zs:544	src/scripting/vmthunks.cpp:2962	member src/zandronum/src/g_level.h:542	49e851ab9b	bound	49e851ab9b	
 field:LevelLocals.skymistspeed	base				native	native float skymistspeed	wadsrc/static/zscript/doombase.zs:545	src/scripting/vmthunks.cpp:2963		4dd252bcca	pending	/	
 field:LevelLocals.skymistyscale	base				native	native float skymistyscale	wadsrc/static/zscript/doombase.zs:546	src/scripting/vmthunks.cpp:2964		db7621784b	pending	/	
-field:LevelLocals.total_secrets	base				native	native int total_secrets	wadsrc/static/zscript/doombase.zs:547	src/scripting/vmthunks.cpp:2965	member src/zandronum/src/g_level.h:544	db54364bb5	pending	/	
-field:LevelLocals.found_secrets	base				native	native int found_secrets	wadsrc/static/zscript/doombase.zs:548	src/scripting/vmthunks.cpp:2966	member src/zandronum/src/g_level.h:545	aed9a4fdab	pending	/	
-field:LevelLocals.total_items	base				native	native int total_items	wadsrc/static/zscript/doombase.zs:549	src/scripting/vmthunks.cpp:2967	member src/zandronum/src/g_level.h:547	a51ea450d9	pending	/	
-field:LevelLocals.found_items	base				native	native int found_items	wadsrc/static/zscript/doombase.zs:550	src/scripting/vmthunks.cpp:2968	member src/zandronum/src/g_level.h:548	65508fdfbb	pending	/	
-field:LevelLocals.total_monsters	base				native	native int total_monsters	wadsrc/static/zscript/doombase.zs:551	src/scripting/vmthunks.cpp:2969	member src/zandronum/src/g_level.h:550	3b330ccaab	pending	/	
-field:LevelLocals.killed_monsters	base				native	native int killed_monsters	wadsrc/static/zscript/doombase.zs:552	src/scripting/vmthunks.cpp:2970	member src/zandronum/src/g_level.h:551	baa0acbec0	pending	/	
+field:LevelLocals.total_secrets	base				native	native int total_secrets	wadsrc/static/zscript/doombase.zs:547	src/scripting/vmthunks.cpp:2965	member src/zandronum/src/g_level.h:544	db54364bb5	bound	db54364bb5	
+field:LevelLocals.found_secrets	base				native	native int found_secrets	wadsrc/static/zscript/doombase.zs:548	src/scripting/vmthunks.cpp:2966	member src/zandronum/src/g_level.h:545	aed9a4fdab	bound	aed9a4fdab	
+field:LevelLocals.total_items	base				native	native int total_items	wadsrc/static/zscript/doombase.zs:549	src/scripting/vmthunks.cpp:2967	member src/zandronum/src/g_level.h:547	a51ea450d9	bound	a51ea450d9	
+field:LevelLocals.found_items	base				native	native int found_items	wadsrc/static/zscript/doombase.zs:550	src/scripting/vmthunks.cpp:2968	member src/zandronum/src/g_level.h:548	65508fdfbb	bound	65508fdfbb	
+field:LevelLocals.total_monsters	base				native	native int total_monsters	wadsrc/static/zscript/doombase.zs:551	src/scripting/vmthunks.cpp:2969	member src/zandronum/src/g_level.h:550	3b330ccaab	bound	3b330ccaab	
+field:LevelLocals.killed_monsters	base				native	native int killed_monsters	wadsrc/static/zscript/doombase.zs:552	src/scripting/vmthunks.cpp:2970	member src/zandronum/src/g_level.h:551	baa0acbec0	bound	baa0acbec0	
 field:LevelLocals.gravity	base	play			native	native play double gravity	wadsrc/static/zscript/doombase.zs:553	src/scripting/vmthunks.cpp:2971	member src/zandronum/src/g_level.h:553	37e5675ae9	pending	/	
 field:LevelLocals.aircontrol	base	play			native	native play double aircontrol	wadsrc/static/zscript/doombase.zs:554	src/scripting/vmthunks.cpp:2972	member src/zandronum/src/g_level.h:554	eac79ca688	pending	/	
 field:LevelLocals.airfriction	base	play			native	native play double airfriction	wadsrc/static/zscript/doombase.zs:555	src/scripting/vmthunks.cpp:2973	member src/zandronum/src/g_level.h:555	a7a687ef4d	pending	/	
-field:LevelLocals.airsupply	base	play			native	native play int airsupply	wadsrc/static/zscript/doombase.zs:556	src/scripting/vmthunks.cpp:2974	member src/zandronum/src/g_level.h:556	91a6327e65	pending	/	
+field:LevelLocals.airsupply	base	play			native	native play int airsupply	wadsrc/static/zscript/doombase.zs:556	src/scripting/vmthunks.cpp:2974	member src/zandronum/src/g_level.h:556	91a6327e65	bound	91a6327e65	
 field:LevelLocals.teamdamage	base				native readonly	native readonly double teamdamage	wadsrc/static/zscript/doombase.zs:557	src/scripting/vmthunks.cpp:2975	member src/zandronum/src/g_level.h:568	f0b3bc87fe	pending	/	
 field:LevelLocals.noinventorybar	base				native readonly	native readonly bool noinventorybar	wadsrc/static/zscript/doombase.zs:558	src/scripting/vmthunks.cpp:2989	member src/zandronum/src/g_level.h:525	ac4d55d426	pending	/	
 field:LevelLocals.monsterstelefrag	base				native readonly	native readonly bool monsterstelefrag	wadsrc/static/zscript/doombase.zs:559	src/scripting/vmthunks.cpp:2990	member src/zandronum/src/g_level.h:525	bd3e1da645	pending	/	
@@ -2979,40 +2979,40 @@ enum:ENetCmd	base					enum ENetCmd { 6 values }	wadsrc/static/zscript/events.zs:
 struct:NetworkCommand	base	play	4.12		native	struct NetworkCommand native play version ( "4.12" )	wadsrc/static/zscript/events.zs:30			3db33673f0	pending	/	
 field:NetworkCommand.Player	base	play	4.12		native readonly	native readonly int Player	wadsrc/static/zscript/events.zs:32	src/events.cpp:1141		e619a448d5	pending	/	
 field:NetworkCommand.Command	base	play	4.12		native readonly	native readonly Name Command	wadsrc/static/zscript/events.zs:33	src/events.cpp:1142		3725b2a91d	pending	/	
-fn:NetworkCommand.ReadInt8	base	play	4.12		native	native int ReadInt8 ( )	wadsrc/static/zscript/events.zs:35	src/events.cpp:1146		6a8258c8b1	pending	/	
-fn:NetworkCommand.ReadInt16	base	play	4.12		native	native int ReadInt16 ( )	wadsrc/static/zscript/events.zs:36	src/events.cpp:1155		86c8d4c130	pending	/	
-fn:NetworkCommand.ReadInt	base	play	4.12		native	native int ReadInt ( )	wadsrc/static/zscript/events.zs:37	src/events.cpp:1164		dc50ffc3e7	pending	/	
-fn:NetworkCommand.ReadFloat	base	play	4.12		native	native double ReadFloat ( )	wadsrc/static/zscript/events.zs:38	src/events.cpp:1173		0a4370622c	pending	/	
-fn:NetworkCommand.ReadDouble	base	play	4.12		native	native double ReadDouble ( )	wadsrc/static/zscript/events.zs:39	src/events.cpp:1182		419698af34	pending	/	
-fn:NetworkCommand.ReadString	base	play	4.12		native	native string ReadString ( )	wadsrc/static/zscript/events.zs:40	src/events.cpp:1196		ad8792b9b1	pending	/	
-fn:NetworkCommand.EndOfStream	base	play	4.12		native	native bool EndOfStream ( )	wadsrc/static/zscript/events.zs:41	src/events.cpp:1382		d8a25dfcfe	pending	/	
-fn:NetworkCommand.ReadName	base	play	4.12		native	native Name ReadName ( )	wadsrc/static/zscript/events.zs:44	src/events.cpp:1215		1613526427	pending	/	
-fn:NetworkCommand.ReadMapUnit	base	play	4.12		native	native double ReadMapUnit ( )	wadsrc/static/zscript/events.zs:45	src/events.cpp:1228		3468b44fa8	pending	/	
-fn:NetworkCommand.ReadAngle	base	play	4.12		native	native double ReadAngle ( )	wadsrc/static/zscript/events.zs:46	src/events.cpp:1237		da5c2a2724	pending	/	
-fn:NetworkCommand.ReadVector2	base	play	4.12		native	native Vector2 ReadVector2 ( )	wadsrc/static/zscript/events.zs:47	src/events.cpp:1250		05b870699c	pending	/	
-fn:NetworkCommand.ReadVector3	base	play	4.12		native	native Vector3 ReadVector3 ( )	wadsrc/static/zscript/events.zs:48	src/events.cpp:1264		b64c8e84c4	pending	/	
-fn:NetworkCommand.ReadVector4	base	play	4.12		native	native Vector4 ReadVector4 ( )	wadsrc/static/zscript/events.zs:49	src/events.cpp:1279		4bc753fe1e	pending	/	
-fn:NetworkCommand.ReadQuat	base	play	4.12		native	native Quat ReadQuat ( )	wadsrc/static/zscript/events.zs:50	src/events.cpp:1294		05ce99d17d	lacking	05ce99d17d	FUA has no quaternion type
-fn:NetworkCommand.ReadIntArray	base	play	4.12		native	native void ReadIntArray ( out Array < int > values , ENetCmd intSize = NET_INT )	wadsrc/static/zscript/events.zs:51	src/events.cpp:1323		27715798e3	pending	/	
-fn:NetworkCommand.ReadDoubleArray	base	play	4.12		native	native void ReadDoubleArray ( out Array < double > values , bool doublePrecision = true )	wadsrc/static/zscript/events.zs:52	src/events.cpp:1345		d5ae97b54e	pending	/	
-fn:NetworkCommand.ReadStringArray	base	play	4.12		native	native void ReadStringArray ( out Array < string > values , bool skipEmpty = false )	wadsrc/static/zscript/events.zs:53	src/events.cpp:1370		e3e5b66c49	pending	/	
+fn:NetworkCommand.ReadInt8	base	play	4.12		native	native int ReadInt8 ( )	wadsrc/static/zscript/events.zs:35	src/events.cpp:1146		6a8258c8b1	stub-gameplay	6a8258c8b1	
+fn:NetworkCommand.ReadInt16	base	play	4.12		native	native int ReadInt16 ( )	wadsrc/static/zscript/events.zs:36	src/events.cpp:1155		86c8d4c130	stub-gameplay	86c8d4c130	
+fn:NetworkCommand.ReadInt	base	play	4.12		native	native int ReadInt ( )	wadsrc/static/zscript/events.zs:37	src/events.cpp:1164		dc50ffc3e7	stub-gameplay	dc50ffc3e7	
+fn:NetworkCommand.ReadFloat	base	play	4.12		native	native double ReadFloat ( )	wadsrc/static/zscript/events.zs:38	src/events.cpp:1173		0a4370622c	stub-gameplay	0a4370622c	
+fn:NetworkCommand.ReadDouble	base	play	4.12		native	native double ReadDouble ( )	wadsrc/static/zscript/events.zs:39	src/events.cpp:1182		419698af34	stub-gameplay	419698af34	
+fn:NetworkCommand.ReadString	base	play	4.12		native	native string ReadString ( )	wadsrc/static/zscript/events.zs:40	src/events.cpp:1196		ad8792b9b1	stub-gameplay	ad8792b9b1	
+fn:NetworkCommand.EndOfStream	base	play	4.12		native	native bool EndOfStream ( )	wadsrc/static/zscript/events.zs:41	src/events.cpp:1382		d8a25dfcfe	stub-gameplay	d8a25dfcfe	
+fn:NetworkCommand.ReadName	base	play	4.12		native	native Name ReadName ( )	wadsrc/static/zscript/events.zs:44	src/events.cpp:1215		1613526427	stub-gameplay	1613526427	
+fn:NetworkCommand.ReadMapUnit	base	play	4.12		native	native double ReadMapUnit ( )	wadsrc/static/zscript/events.zs:45	src/events.cpp:1228		3468b44fa8	stub-gameplay	3468b44fa8	
+fn:NetworkCommand.ReadAngle	base	play	4.12		native	native double ReadAngle ( )	wadsrc/static/zscript/events.zs:46	src/events.cpp:1237		da5c2a2724	stub-gameplay	da5c2a2724	
+fn:NetworkCommand.ReadVector2	base	play	4.12		native	native Vector2 ReadVector2 ( )	wadsrc/static/zscript/events.zs:47	src/events.cpp:1250		05b870699c	stub-gameplay	05b870699c	
+fn:NetworkCommand.ReadVector3	base	play	4.12		native	native Vector3 ReadVector3 ( )	wadsrc/static/zscript/events.zs:48	src/events.cpp:1264		b64c8e84c4	stub-gameplay	b64c8e84c4	
+fn:NetworkCommand.ReadVector4	base	play	4.12		native	native Vector4 ReadVector4 ( )	wadsrc/static/zscript/events.zs:49	src/events.cpp:1279		4bc753fe1e	stub-gameplay	4bc753fe1e	
+fn:NetworkCommand.ReadQuat	base	play	4.12		native	native Quat ReadQuat ( )	wadsrc/static/zscript/events.zs:50	src/events.cpp:1294		05ce99d17d	stub-gameplay	05ce99d17d	FUA has no quaternion type
+fn:NetworkCommand.ReadIntArray	base	play	4.12		native	native void ReadIntArray ( out Array < int > values , ENetCmd intSize = NET_INT )	wadsrc/static/zscript/events.zs:51	src/events.cpp:1323		27715798e3	stub-gameplay	27715798e3	
+fn:NetworkCommand.ReadDoubleArray	base	play	4.12		native	native void ReadDoubleArray ( out Array < double > values , bool doublePrecision = true )	wadsrc/static/zscript/events.zs:52	src/events.cpp:1345		d5ae97b54e	stub-gameplay	d5ae97b54e	
+fn:NetworkCommand.ReadStringArray	base	play	4.12		native	native void ReadStringArray ( out Array < string > values , bool skipEmpty = false )	wadsrc/static/zscript/events.zs:53	src/events.cpp:1370		e3e5b66c49	stub-gameplay	e3e5b66c49	
 class:NetworkBuffer	base		4.12		native	class NetworkBuffer native version ( "4.12" )	wadsrc/static/zscript/events.zs:56	src/events.cpp:84		6eb0c2b811	pending	/	
-fn:NetworkBuffer.AddInt8	base		4.12		native	native void AddInt8 ( int value )	wadsrc/static/zscript/events.zs:58	src/events.cpp:1391		f2b7b01009	pending	/	
-fn:NetworkBuffer.AddInt16	base		4.12		native	native void AddInt16 ( int value )	wadsrc/static/zscript/events.zs:59	src/events.cpp:1401		e409a218d2	pending	/	
-fn:NetworkBuffer.AddInt	base		4.12		native	native void AddInt ( int value )	wadsrc/static/zscript/events.zs:60	src/events.cpp:1411		cd6372649e	pending	/	
-fn:NetworkBuffer.AddFloat	base		4.12		native	native void AddFloat ( double value )	wadsrc/static/zscript/events.zs:61	src/events.cpp:1421		5fa5a31db2	pending	/	
-fn:NetworkBuffer.AddDouble	base		4.12		native	native void AddDouble ( double value )	wadsrc/static/zscript/events.zs:62	src/events.cpp:1431		505255e7c5	pending	/	
-fn:NetworkBuffer.AddString	base		4.12		native	native void AddString ( string value )	wadsrc/static/zscript/events.zs:63	src/events.cpp:1441		06e725a855	pending	/	
-fn:NetworkBuffer.AddName	base		4.12		native	native void AddName ( Name value )	wadsrc/static/zscript/events.zs:66	src/events.cpp:1451		d54a041956	pending	/	
-fn:NetworkBuffer.AddMapUnit	base		4.12		native	native void AddMapUnit ( double value )	wadsrc/static/zscript/events.zs:67	src/events.cpp:1465		4c9306ced5	pending	/	
-fn:NetworkBuffer.AddAngle	base		4.12		native	native void AddAngle ( double value )	wadsrc/static/zscript/events.zs:68	src/events.cpp:1476		a8bd82f289	pending	/	
-fn:NetworkBuffer.AddVector2	base		4.12		native	native void AddVector2 ( Vector2 value )	wadsrc/static/zscript/events.zs:69	src/events.cpp:1490		148be2f587	pending	/	
-fn:NetworkBuffer.AddVector3	base		4.12		native	native void AddVector3 ( Vector3 value )	wadsrc/static/zscript/events.zs:70	src/events.cpp:1507		61320405d7	pending	/	
-fn:NetworkBuffer.AddVector4	base		4.12		native	native void AddVector4 ( Vector4 value )	wadsrc/static/zscript/events.zs:71	src/events.cpp:1527		e4c1aa8112	pending	/	
-fn:NetworkBuffer.AddQuat	base		4.12		native	native void AddQuat ( Quat value )	wadsrc/static/zscript/events.zs:72	src/events.cpp:1549		cc3a1ba789	lacking	cc3a1ba789	FUA has no quaternion type
-fn:NetworkBuffer.AddIntArray	base		4.12		native	native void AddIntArray ( Array < int > values , ENetCmd intSize = NET_INT )	wadsrc/static/zscript/events.zs:73	src/events.cpp:1586		119764b3a2	pending	/	
-fn:NetworkBuffer.AddDoubleArray	base		4.12		native	native void AddDoubleArray ( Array < double > values , bool doublePrecision = true )	wadsrc/static/zscript/events.zs:74	src/events.cpp:1609		cbc67af9ae	pending	/	
-fn:NetworkBuffer.AddStringArray	base		4.12		native	native void AddStringArray ( Array < string > values )	wadsrc/static/zscript/events.zs:75	src/events.cpp:1627		9836b1d65b	pending	/	
+fn:NetworkBuffer.AddInt8	base		4.12		native	native void AddInt8 ( int value )	wadsrc/static/zscript/events.zs:58	src/events.cpp:1391		f2b7b01009	stub-gameplay	f2b7b01009	
+fn:NetworkBuffer.AddInt16	base		4.12		native	native void AddInt16 ( int value )	wadsrc/static/zscript/events.zs:59	src/events.cpp:1401		e409a218d2	stub-gameplay	e409a218d2	
+fn:NetworkBuffer.AddInt	base		4.12		native	native void AddInt ( int value )	wadsrc/static/zscript/events.zs:60	src/events.cpp:1411		cd6372649e	stub-gameplay	cd6372649e	
+fn:NetworkBuffer.AddFloat	base		4.12		native	native void AddFloat ( double value )	wadsrc/static/zscript/events.zs:61	src/events.cpp:1421		5fa5a31db2	stub-gameplay	5fa5a31db2	
+fn:NetworkBuffer.AddDouble	base		4.12		native	native void AddDouble ( double value )	wadsrc/static/zscript/events.zs:62	src/events.cpp:1431		505255e7c5	stub-gameplay	505255e7c5	
+fn:NetworkBuffer.AddString	base		4.12		native	native void AddString ( string value )	wadsrc/static/zscript/events.zs:63	src/events.cpp:1441		06e725a855	stub-gameplay	06e725a855	
+fn:NetworkBuffer.AddName	base		4.12		native	native void AddName ( Name value )	wadsrc/static/zscript/events.zs:66	src/events.cpp:1451		d54a041956	stub-gameplay	d54a041956	
+fn:NetworkBuffer.AddMapUnit	base		4.12		native	native void AddMapUnit ( double value )	wadsrc/static/zscript/events.zs:67	src/events.cpp:1465		4c9306ced5	stub-gameplay	4c9306ced5	
+fn:NetworkBuffer.AddAngle	base		4.12		native	native void AddAngle ( double value )	wadsrc/static/zscript/events.zs:68	src/events.cpp:1476		a8bd82f289	stub-gameplay	a8bd82f289	
+fn:NetworkBuffer.AddVector2	base		4.12		native	native void AddVector2 ( Vector2 value )	wadsrc/static/zscript/events.zs:69	src/events.cpp:1490		148be2f587	stub-gameplay	148be2f587	
+fn:NetworkBuffer.AddVector3	base		4.12		native	native void AddVector3 ( Vector3 value )	wadsrc/static/zscript/events.zs:70	src/events.cpp:1507		61320405d7	stub-gameplay	61320405d7	
+fn:NetworkBuffer.AddVector4	base		4.12		native	native void AddVector4 ( Vector4 value )	wadsrc/static/zscript/events.zs:71	src/events.cpp:1527		e4c1aa8112	stub-gameplay	e4c1aa8112	
+fn:NetworkBuffer.AddQuat	base		4.12		native	native void AddQuat ( Quat value )	wadsrc/static/zscript/events.zs:72	src/events.cpp:1549		cc3a1ba789	stub-gameplay	cc3a1ba789	FUA has no quaternion type
+fn:NetworkBuffer.AddIntArray	base		4.12		native	native void AddIntArray ( Array < int > values , ENetCmd intSize = NET_INT )	wadsrc/static/zscript/events.zs:73	src/events.cpp:1586		119764b3a2	stub-gameplay	119764b3a2	
+fn:NetworkBuffer.AddDoubleArray	base		4.12		native	native void AddDoubleArray ( Array < double > values , bool doublePrecision = true )	wadsrc/static/zscript/events.zs:74	src/events.cpp:1609		cbc67af9ae	stub-gameplay	cbc67af9ae	
+fn:NetworkBuffer.AddStringArray	base		4.12		native	native void AddStringArray ( Array < string > values )	wadsrc/static/zscript/events.zs:75	src/events.cpp:1627		9836b1d65b	stub-gameplay	9836b1d65b	
 struct:RenderEvent	base	ui	2.4		native	struct RenderEvent native ui version ( "2.4" )	wadsrc/static/zscript/events.zs:78			6e9d9334ab	pending	/	
 field:RenderEvent.ViewPos	base	ui	2.4		native readonly	native readonly Vector3 ViewPos	wadsrc/static/zscript/events.zs:80	src/events.cpp:1086		cf9520aa31	pending	/	
 field:RenderEvent.ViewAngle	base	ui	2.4		native readonly	native readonly double ViewAngle	wadsrc/static/zscript/events.zs:81	src/events.cpp:1087		35554a6c85	pending	/	
@@ -3021,105 +3021,105 @@ field:RenderEvent.ViewRoll	base	ui	2.4		native readonly	native readonly double V
 field:RenderEvent.FracTic	base	ui	2.4		native readonly	native readonly double FracTic	wadsrc/static/zscript/events.zs:84	src/events.cpp:1090		7c035840dd	pending	/	
 field:RenderEvent.Camera	base	ui	2.4		native readonly	native readonly Actor Camera	wadsrc/static/zscript/events.zs:85	src/events.cpp:1091		29b41e44ea	pending	/	
 struct:WorldEvent	base	play	2.4		native	struct WorldEvent native play version ( "2.4" )	wadsrc/static/zscript/events.zs:88			d528a97ffe	pending	/	
-field:WorldEvent.IsSaveGame	base	play	2.4		native readonly	native readonly bool IsSaveGame	wadsrc/static/zscript/events.zs:91	src/events.cpp:1093		7d5095ddb4	pending	/	
-field:WorldEvent.IsReopen	base	play	2.4		native readonly	native readonly bool IsReopen	wadsrc/static/zscript/events.zs:93	src/events.cpp:1094		ff2cab4054	pending	/	
-field:WorldEvent.NextMap	base	play	2.4		native readonly	native readonly String NextMap	wadsrc/static/zscript/events.zs:95	src/events.cpp:1095		cc04e08121	pending	/	
-field:WorldEvent.Thing	base	play	2.4		native readonly	native readonly Actor Thing	wadsrc/static/zscript/events.zs:97	src/events.cpp:1096		e6fdcf1ec8	pending	/	
-field:WorldEvent.Inflictor	base	play	2.4		native readonly	native readonly Actor Inflictor	wadsrc/static/zscript/events.zs:99	src/events.cpp:1097		0df9ab9d1d	pending	/	
-field:WorldEvent.Damage	base	play	2.4		native readonly	native readonly int Damage	wadsrc/static/zscript/events.zs:101	src/events.cpp:1098		1e0295f988	pending	/	
-field:WorldEvent.DamageSource	base	play	2.4		native readonly	native readonly Actor DamageSource	wadsrc/static/zscript/events.zs:102	src/events.cpp:1099		9624b711bf	pending	/	
-field:WorldEvent.DamageType	base	play	2.4		native readonly	native readonly Name DamageType	wadsrc/static/zscript/events.zs:103	src/events.cpp:1100		a46e16b4ae	pending	/	
-field:WorldEvent.DamageFlags	base	play	2.4		native readonly	native readonly EDmgFlags DamageFlags	wadsrc/static/zscript/events.zs:104	src/events.cpp:1101		3639119975	pending	/	
-field:WorldEvent.DamageAngle	base	play	2.4		native readonly	native readonly double DamageAngle	wadsrc/static/zscript/events.zs:105	src/events.cpp:1102		e5024d5bfd	pending	/	
-field:WorldEvent.ActivatedLine	base	play	2.4		native readonly	native readonly Line ActivatedLine	wadsrc/static/zscript/events.zs:107	src/events.cpp:1103		0a9ad1164b	pending	/	
-field:WorldEvent.ActivationType	base	play	2.4		native readonly	native readonly int ActivationType	wadsrc/static/zscript/events.zs:108	src/events.cpp:1104		86e839d7ea	pending	/	
-field:WorldEvent.ShouldActivate	base	play	2.4		native	native bool ShouldActivate	wadsrc/static/zscript/events.zs:109	src/events.cpp:1105		1e1002cb57	pending	/	
-field:WorldEvent.DamageSectorPart	base	play	2.4		native readonly	native readonly SectorPart DamageSectorPart	wadsrc/static/zscript/events.zs:111	src/events.cpp:1106		d339d3d034	pending	/	
-field:WorldEvent.DamageLine	base	play	2.4		native readonly	native readonly Line DamageLine	wadsrc/static/zscript/events.zs:112	src/events.cpp:1107		bde912421c	pending	/	
-field:WorldEvent.DamageSector	base	play	2.4		native readonly	native readonly Sector DamageSector	wadsrc/static/zscript/events.zs:113	src/events.cpp:1108		5f5af8cf3e	pending	/	
-field:WorldEvent.DamageLineSide	base	play	2.4		native readonly	native readonly int DamageLineSide	wadsrc/static/zscript/events.zs:114	src/events.cpp:1109		b390639633	pending	/	
-field:WorldEvent.DamagePosition	base	play	2.4		native readonly	native readonly vector3 DamagePosition	wadsrc/static/zscript/events.zs:115	src/events.cpp:1110		b5b1941299	pending	/	
-field:WorldEvent.DamageIsRadius	base	play	2.4		native readonly	native readonly bool DamageIsRadius	wadsrc/static/zscript/events.zs:116	src/events.cpp:1111		ac7c05b64c	pending	/	
-field:WorldEvent.NewDamage	base	play	2.4		native	native int NewDamage	wadsrc/static/zscript/events.zs:117	src/events.cpp:1112		a66e6b4ebf	pending	/	
-field:WorldEvent.CrushedState	base	play	2.4		native readonly	native readonly State CrushedState	wadsrc/static/zscript/events.zs:118	src/events.cpp:1113		91aa34c75a	pending	/	
-field:WorldEvent.AttackLineFlags	base	play	2.4		native readonly	native readonly int AttackLineFlags	wadsrc/static/zscript/events.zs:119	src/events.cpp:1123		68da3bf1ed	pending	/	
-field:WorldEvent.AttackAngle	base	play	2.4		native readonly	native readonly double AttackAngle	wadsrc/static/zscript/events.zs:120	src/events.cpp:1115		3b4035099a	pending	/	
-field:WorldEvent.AttackPitch	base	play	2.4		native readonly	native readonly double AttackPitch	wadsrc/static/zscript/events.zs:121	src/events.cpp:1116		af7f6cedf4	pending	/	
-field:WorldEvent.AttackDistance	base	play	2.4		native readonly	native readonly double AttackDistance	wadsrc/static/zscript/events.zs:122	src/events.cpp:1117		2db7dfb48f	pending	/	
-field:WorldEvent.AttackPos	base	play	2.4		native readonly	native readonly vector3 AttackPos	wadsrc/static/zscript/events.zs:123	src/events.cpp:1114		fa7c8ba935	pending	/	
-field:WorldEvent.AttackOffsetForward	base	play	2.4		native readonly	native readonly double AttackOffsetForward	wadsrc/static/zscript/events.zs:124	src/events.cpp:1118		ec1e82787d	pending	/	
-field:WorldEvent.AttackOffsetSide	base	play	2.4		native readonly	native readonly double AttackOffsetSide	wadsrc/static/zscript/events.zs:125	src/events.cpp:1119		97ec04ae07	pending	/	
-field:WorldEvent.AttackZ	base	play	2.4		native readonly	native readonly double AttackZ	wadsrc/static/zscript/events.zs:126	src/events.cpp:1120		48d29cdd86	pending	/	
-field:WorldEvent.AttackPuffType	base	play	2.4		native readonly	native readonly class < Actor > AttackPuffType	wadsrc/static/zscript/events.zs:127	src/events.cpp:1121		b6bdf0fa53	pending	/	
+field:WorldEvent.IsSaveGame	base	play	2.4		native readonly	native readonly bool IsSaveGame	wadsrc/static/zscript/events.zs:91	src/events.cpp:1093		7d5095ddb4	bound	7d5095ddb4	
+field:WorldEvent.IsReopen	base	play	2.4		native readonly	native readonly bool IsReopen	wadsrc/static/zscript/events.zs:93	src/events.cpp:1094		ff2cab4054	bound	ff2cab4054	
+field:WorldEvent.NextMap	base	play	2.4		native readonly	native readonly String NextMap	wadsrc/static/zscript/events.zs:95	src/events.cpp:1095		cc04e08121	bound	cc04e08121	
+field:WorldEvent.Thing	base	play	2.4		native readonly	native readonly Actor Thing	wadsrc/static/zscript/events.zs:97	src/events.cpp:1096		e6fdcf1ec8	bound	e6fdcf1ec8	
+field:WorldEvent.Inflictor	base	play	2.4		native readonly	native readonly Actor Inflictor	wadsrc/static/zscript/events.zs:99	src/events.cpp:1097		0df9ab9d1d	bound	0df9ab9d1d	
+field:WorldEvent.Damage	base	play	2.4		native readonly	native readonly int Damage	wadsrc/static/zscript/events.zs:101	src/events.cpp:1098		1e0295f988	bound	1e0295f988	
+field:WorldEvent.DamageSource	base	play	2.4		native readonly	native readonly Actor DamageSource	wadsrc/static/zscript/events.zs:102	src/events.cpp:1099		9624b711bf	bound	9624b711bf	
+field:WorldEvent.DamageType	base	play	2.4		native readonly	native readonly Name DamageType	wadsrc/static/zscript/events.zs:103	src/events.cpp:1100		a46e16b4ae	bound	a46e16b4ae	
+field:WorldEvent.DamageFlags	base	play	2.4		native readonly	native readonly EDmgFlags DamageFlags	wadsrc/static/zscript/events.zs:104	src/events.cpp:1101		3639119975	bound	3639119975	
+field:WorldEvent.DamageAngle	base	play	2.4		native readonly	native readonly double DamageAngle	wadsrc/static/zscript/events.zs:105	src/events.cpp:1102		e5024d5bfd	bound	e5024d5bfd	
+field:WorldEvent.ActivatedLine	base	play	2.4		native readonly	native readonly Line ActivatedLine	wadsrc/static/zscript/events.zs:107	src/events.cpp:1103		0a9ad1164b	bound	0a9ad1164b	
+field:WorldEvent.ActivationType	base	play	2.4		native readonly	native readonly int ActivationType	wadsrc/static/zscript/events.zs:108	src/events.cpp:1104		86e839d7ea	bound	86e839d7ea	
+field:WorldEvent.ShouldActivate	base	play	2.4		native	native bool ShouldActivate	wadsrc/static/zscript/events.zs:109	src/events.cpp:1105		1e1002cb57	bound	1e1002cb57	
+field:WorldEvent.DamageSectorPart	base	play	2.4		native readonly	native readonly SectorPart DamageSectorPart	wadsrc/static/zscript/events.zs:111	src/events.cpp:1106		d339d3d034	bound	d339d3d034	
+field:WorldEvent.DamageLine	base	play	2.4		native readonly	native readonly Line DamageLine	wadsrc/static/zscript/events.zs:112	src/events.cpp:1107		bde912421c	bound	bde912421c	
+field:WorldEvent.DamageSector	base	play	2.4		native readonly	native readonly Sector DamageSector	wadsrc/static/zscript/events.zs:113	src/events.cpp:1108		5f5af8cf3e	bound	5f5af8cf3e	
+field:WorldEvent.DamageLineSide	base	play	2.4		native readonly	native readonly int DamageLineSide	wadsrc/static/zscript/events.zs:114	src/events.cpp:1109		b390639633	bound	b390639633	
+field:WorldEvent.DamagePosition	base	play	2.4		native readonly	native readonly vector3 DamagePosition	wadsrc/static/zscript/events.zs:115	src/events.cpp:1110		b5b1941299	bound	b5b1941299	
+field:WorldEvent.DamageIsRadius	base	play	2.4		native readonly	native readonly bool DamageIsRadius	wadsrc/static/zscript/events.zs:116	src/events.cpp:1111		ac7c05b64c	bound	ac7c05b64c	
+field:WorldEvent.NewDamage	base	play	2.4		native	native int NewDamage	wadsrc/static/zscript/events.zs:117	src/events.cpp:1112		a66e6b4ebf	bound	a66e6b4ebf	
+field:WorldEvent.CrushedState	base	play	2.4		native readonly	native readonly State CrushedState	wadsrc/static/zscript/events.zs:118	src/events.cpp:1113		91aa34c75a	bound	91aa34c75a	
+field:WorldEvent.AttackLineFlags	base	play	2.4		native readonly	native readonly int AttackLineFlags	wadsrc/static/zscript/events.zs:119	src/events.cpp:1123		68da3bf1ed	bound	68da3bf1ed	
+field:WorldEvent.AttackAngle	base	play	2.4		native readonly	native readonly double AttackAngle	wadsrc/static/zscript/events.zs:120	src/events.cpp:1115		3b4035099a	bound	3b4035099a	
+field:WorldEvent.AttackPitch	base	play	2.4		native readonly	native readonly double AttackPitch	wadsrc/static/zscript/events.zs:121	src/events.cpp:1116		af7f6cedf4	bound	af7f6cedf4	
+field:WorldEvent.AttackDistance	base	play	2.4		native readonly	native readonly double AttackDistance	wadsrc/static/zscript/events.zs:122	src/events.cpp:1117		2db7dfb48f	bound	2db7dfb48f	
+field:WorldEvent.AttackPos	base	play	2.4		native readonly	native readonly vector3 AttackPos	wadsrc/static/zscript/events.zs:123	src/events.cpp:1114		fa7c8ba935	bound	fa7c8ba935	
+field:WorldEvent.AttackOffsetForward	base	play	2.4		native readonly	native readonly double AttackOffsetForward	wadsrc/static/zscript/events.zs:124	src/events.cpp:1118		ec1e82787d	bound	ec1e82787d	
+field:WorldEvent.AttackOffsetSide	base	play	2.4		native readonly	native readonly double AttackOffsetSide	wadsrc/static/zscript/events.zs:125	src/events.cpp:1119		97ec04ae07	bound	97ec04ae07	
+field:WorldEvent.AttackZ	base	play	2.4		native readonly	native readonly double AttackZ	wadsrc/static/zscript/events.zs:126	src/events.cpp:1120		48d29cdd86	bound	48d29cdd86	
+field:WorldEvent.AttackPuffType	base	play	2.4		native readonly	native readonly class < Actor > AttackPuffType	wadsrc/static/zscript/events.zs:127	src/events.cpp:1121		b6bdf0fa53	bound	b6bdf0fa53	
 field:WorldEvent.RailParams	base	play	2.4		native readonly	native readonly FRailParams RailParams	wadsrc/static/zscript/events.zs:128	src/events.cpp:1122		caaa8813e9	pending	/	
 struct:PlayerEvent	base	play	2.4		native	struct PlayerEvent native play version ( "2.4" )	wadsrc/static/zscript/events.zs:131			eb23d7c430	pending	/	
-field:PlayerEvent.PlayerNumber	base	play	2.4		native readonly	native readonly int PlayerNumber	wadsrc/static/zscript/events.zs:135	src/events.cpp:1125		f6dffbf25e	pending	/	
-field:PlayerEvent.IsReturn	base	play	2.4		native readonly	native readonly bool IsReturn	wadsrc/static/zscript/events.zs:137	src/events.cpp:1126		685bd54ea3	pending	/	
+field:PlayerEvent.PlayerNumber	base	play	2.4		native readonly	native readonly int PlayerNumber	wadsrc/static/zscript/events.zs:135	src/events.cpp:1125		f6dffbf25e	bound	f6dffbf25e	
+field:PlayerEvent.IsReturn	base	play	2.4		native readonly	native readonly bool IsReturn	wadsrc/static/zscript/events.zs:137	src/events.cpp:1126		685bd54ea3	bound	685bd54ea3	
 struct:ConsoleEvent	base		2.4		native	struct ConsoleEvent native version ( "2.4" )	wadsrc/static/zscript/events.zs:140			3e2ef1f331	pending	/	
 field:ConsoleEvent.Player	base		2.4		native readonly	native readonly int Player	wadsrc/static/zscript/events.zs:144	src/events.cpp:1128		e619a448d5	pending	/	
 field:ConsoleEvent.Name	base		2.4		native readonly	native readonly String Name	wadsrc/static/zscript/events.zs:146	src/events.cpp:1129		b58935a2e2	pending	/	
 field:ConsoleEvent.Args	base		2.4		native readonly	native readonly int Args [ 3 ]	wadsrc/static/zscript/events.zs:147	src/events.cpp:1130		8cb0f99fe0	pending	/	
 field:ConsoleEvent.IsManual	base		2.4		native readonly	native readonly bool IsManual	wadsrc/static/zscript/events.zs:149	src/events.cpp:1131		ac144a2cd3	pending	/	
 struct:ReplaceEvent	base		2.4		native	struct ReplaceEvent native version ( "2.4" )	wadsrc/static/zscript/events.zs:152			e66cb8d0e4	pending	/	
-field:ReplaceEvent.Replacee	base		2.4		native readonly	native readonly Class < Actor > Replacee	wadsrc/static/zscript/events.zs:154	src/events.cpp:1133		bbb745b3df	pending	/	
-field:ReplaceEvent.Replacement	base		2.4		native	native Class < Actor > Replacement	wadsrc/static/zscript/events.zs:155	src/events.cpp:1134		b66339de23	pending	/	
-field:ReplaceEvent.IsFinal	base		2.4		native	native bool IsFinal	wadsrc/static/zscript/events.zs:156	src/events.cpp:1135		8711177998	pending	/	
+field:ReplaceEvent.Replacee	base		2.4		native readonly	native readonly Class < Actor > Replacee	wadsrc/static/zscript/events.zs:154	src/events.cpp:1133		bbb745b3df	bound	bbb745b3df	
+field:ReplaceEvent.Replacement	base		2.4		native	native Class < Actor > Replacement	wadsrc/static/zscript/events.zs:155	src/events.cpp:1134		b66339de23	bound	b66339de23	
+field:ReplaceEvent.IsFinal	base		2.4		native	native bool IsFinal	wadsrc/static/zscript/events.zs:156	src/events.cpp:1135		8711177998	bound	8711177998	
 struct:ReplacedEvent	base		3.7		native	struct ReplacedEvent native version ( "3.7" )	wadsrc/static/zscript/events.zs:159			83562318a9	pending	/	
-field:ReplacedEvent.Replacee	base		3.7		native	native Class < Actor > Replacee	wadsrc/static/zscript/events.zs:161	src/events.cpp:1137		677815b249	pending	/	
-field:ReplacedEvent.Replacement	base		3.7		native readonly	native readonly Class < Actor > Replacement	wadsrc/static/zscript/events.zs:162	src/events.cpp:1138		e7e8a6ecc2	pending	/	
-field:ReplacedEvent.IsFinal	base		3.7		native	native bool IsFinal	wadsrc/static/zscript/events.zs:163	src/events.cpp:1139		8711177998	pending	/	
+field:ReplacedEvent.Replacee	base		3.7		native	native Class < Actor > Replacee	wadsrc/static/zscript/events.zs:161	src/events.cpp:1137		677815b249	bound	677815b249	
+field:ReplacedEvent.Replacement	base		3.7		native readonly	native readonly Class < Actor > Replacement	wadsrc/static/zscript/events.zs:162	src/events.cpp:1138		e7e8a6ecc2	bound	e7e8a6ecc2	
+field:ReplacedEvent.IsFinal	base		3.7		native	native bool IsFinal	wadsrc/static/zscript/events.zs:163	src/events.cpp:1139		8711177998	bound	8711177998	
 class:StaticEventHandler	base	play	2.4		native : Object	class StaticEventHandler : Object native play version ( "2.4" )	wadsrc/static/zscript/events.zs:166	src/events.cpp:1073		7e0ccf6bf3	pending	/	
-fn:StaticEventHandler.Find	base	clearscope	2.4		native static	clearscope static native StaticEventHandler Find ( Class < StaticEventHandler > type )	wadsrc/static/zscript/events.zs:170	src/events.cpp:1702		58f81d5b3a	pending	/	
-fn:StaticEventHandler.OnRegister	base	play	2.4		virtual	virtual void OnRegister ( )	wadsrc/static/zscript/events.zs:174			72ce58692b	pending	/	
-fn:StaticEventHandler.OnUnregister	base	play	2.4		virtual	virtual void OnUnregister ( )	wadsrc/static/zscript/events.zs:175			f49a134321	pending	/	
-fn:StaticEventHandler.OnEngineInitialize	base	play	2.4		virtual	virtual void OnEngineInitialize ( )	wadsrc/static/zscript/events.zs:178			76cd8e28cd	pending	/	
-fn:StaticEventHandler.WorldLoaded	base	play	2.4		virtual	virtual void WorldLoaded ( WorldEvent e )	wadsrc/static/zscript/events.zs:179			aa0e8e8414	pending	/	
-fn:StaticEventHandler.WorldUnloaded	base	play	2.4		virtual	virtual void WorldUnloaded ( WorldEvent e )	wadsrc/static/zscript/events.zs:180			3fee29f77d	pending	/	
-fn:StaticEventHandler.WorldThingSpawned	base	play	2.4		virtual	virtual void WorldThingSpawned ( WorldEvent e )	wadsrc/static/zscript/events.zs:181			e48ba42bc2	pending	/	
-fn:StaticEventHandler.WorldThingDied	base	play	2.4		virtual	virtual void WorldThingDied ( WorldEvent e )	wadsrc/static/zscript/events.zs:182			44ee0a91f9	pending	/	
-fn:StaticEventHandler.WorldThingGround	base	play	2.4		virtual	virtual void WorldThingGround ( WorldEvent e )	wadsrc/static/zscript/events.zs:183			d690507cae	pending	/	
-fn:StaticEventHandler.WorldThingRevived	base	play	2.4		virtual	virtual void WorldThingRevived ( WorldEvent e )	wadsrc/static/zscript/events.zs:184			80b3c63d36	pending	/	
-fn:StaticEventHandler.WorldThingDamaged	base	play	2.4		virtual	virtual void WorldThingDamaged ( WorldEvent e )	wadsrc/static/zscript/events.zs:185			0adc4e039f	pending	/	
-fn:StaticEventHandler.WorldThingDestroyed	base	play	2.4		virtual	virtual void WorldThingDestroyed ( WorldEvent e )	wadsrc/static/zscript/events.zs:186			b9da83eb06	pending	/	
-fn:StaticEventHandler.WorldHitscanPreFired	base	play	2.4		virtual	virtual bool WorldHitscanPreFired ( WorldEvent e )	wadsrc/static/zscript/events.zs:187			1afac01d8d	pending	/	
-fn:StaticEventHandler.WorldRailgunPreFired	base	play	2.4		virtual	virtual bool WorldRailgunPreFired ( WorldEvent e )	wadsrc/static/zscript/events.zs:188			5d99ea0dde	pending	/	
-fn:StaticEventHandler.WorldRailgunFired	base	play	2.4		virtual	virtual void WorldRailgunFired ( WorldEvent e )	wadsrc/static/zscript/events.zs:189			387ce1d3df	pending	/	
-fn:StaticEventHandler.WorldHitscanFired	base	play	2.4		virtual	virtual void WorldHitscanFired ( WorldEvent e )	wadsrc/static/zscript/events.zs:190			97a7e53804	pending	/	
-fn:StaticEventHandler.WorldLinePreActivated	base	play	2.4		virtual	virtual void WorldLinePreActivated ( WorldEvent e )	wadsrc/static/zscript/events.zs:191			c81f9d27a7	pending	/	
-fn:StaticEventHandler.WorldLineActivated	base	play	2.4		virtual	virtual void WorldLineActivated ( WorldEvent e )	wadsrc/static/zscript/events.zs:192			4c033a69e7	pending	/	
-fn:StaticEventHandler.WorldSectorDamaged	base	play	2.4		virtual	virtual void WorldSectorDamaged ( WorldEvent e )	wadsrc/static/zscript/events.zs:193			dca3829ba0	pending	/	
-fn:StaticEventHandler.WorldLineDamaged	base	play	2.4		virtual	virtual void WorldLineDamaged ( WorldEvent e )	wadsrc/static/zscript/events.zs:194			75b960f353	pending	/	
-fn:StaticEventHandler.WorldLightning	base	play	2.4		virtual	virtual void WorldLightning ( WorldEvent e )	wadsrc/static/zscript/events.zs:195			cef75978cd	pending	/	
-fn:StaticEventHandler.WorldTick	base	play	2.4		virtual	virtual void WorldTick ( )	wadsrc/static/zscript/events.zs:196			1e887cdfbe	pending	/	
-fn:StaticEventHandler.RenderOverlay	base	ui	2.4		virtual	virtual ui void RenderOverlay ( RenderEvent e )	wadsrc/static/zscript/events.zs:200			ff74ac8091	pending	/	
-fn:StaticEventHandler.RenderUnderlay	base	ui	2.4		virtual	virtual ui void RenderUnderlay ( RenderEvent e )	wadsrc/static/zscript/events.zs:201			2e971f8a86	pending	/	
-fn:StaticEventHandler.PlayerEntered	base	play	2.4		virtual	virtual void PlayerEntered ( PlayerEvent e )	wadsrc/static/zscript/events.zs:204			f786da7f9c	pending	/	
-fn:StaticEventHandler.PlayerSpawned	base	play	2.4		virtual	virtual void PlayerSpawned ( PlayerEvent e )	wadsrc/static/zscript/events.zs:205			acdfe3d0a6	pending	/	
-fn:StaticEventHandler.PlayerRespawning	base	play	2.4		virtual	virtual bool PlayerRespawning ( PlayerEvent e )	wadsrc/static/zscript/events.zs:206			6f8ff2b7e0	pending	/	
-fn:StaticEventHandler.PlayerRespawned	base	play	2.4		virtual	virtual void PlayerRespawned ( PlayerEvent e )	wadsrc/static/zscript/events.zs:207			d85aa566b2	pending	/	
-fn:StaticEventHandler.PlayerDied	base	play	2.4		virtual	virtual void PlayerDied ( PlayerEvent e )	wadsrc/static/zscript/events.zs:208			60cb6e7799	pending	/	
-fn:StaticEventHandler.PlayerDisconnected	base	play	2.4		virtual	virtual void PlayerDisconnected ( PlayerEvent e )	wadsrc/static/zscript/events.zs:209			a771531756	pending	/	
-fn:StaticEventHandler.UiProcess	base	ui	2.4		virtual	virtual ui bool UiProcess ( UiEvent e )	wadsrc/static/zscript/events.zs:212			dbbc2d6603	pending	/	
-fn:StaticEventHandler.InputProcess	base	ui	2.4		virtual	virtual ui bool InputProcess ( InputEvent e )	wadsrc/static/zscript/events.zs:213			eaad69983f	pending	/	
-fn:StaticEventHandler.UiTick	base	ui	2.4		virtual	virtual ui void UiTick ( )	wadsrc/static/zscript/events.zs:214			2f708baa14	pending	/	
-fn:StaticEventHandler.PostUiTick	base	ui	2.4		virtual	virtual ui void PostUiTick ( )	wadsrc/static/zscript/events.zs:215			165ba82ccb	pending	/	
-fn:StaticEventHandler.ConsoleProcess	base	ui	2.4		virtual	virtual ui void ConsoleProcess ( ConsoleEvent e )	wadsrc/static/zscript/events.zs:218			70b1f9cd9f	pending	/	
-fn:StaticEventHandler.InterfaceProcess	base	ui	2.4		virtual	virtual ui void InterfaceProcess ( ConsoleEvent e )	wadsrc/static/zscript/events.zs:219			0ae19f61e7	pending	/	
-fn:StaticEventHandler.NetworkProcess	base	play	2.4		virtual	virtual void NetworkProcess ( ConsoleEvent e )	wadsrc/static/zscript/events.zs:220			4539e00d0d	pending	/	
-fn:StaticEventHandler.NetworkCommandProcess	base	play	4.12		virtual	version ( "4.12" ) virtual void NetworkCommandProcess ( NetworkCommand cmd )	wadsrc/static/zscript/events.zs:221			530f4f30ee	pending	/	
-fn:StaticEventHandler.CheckReplacement	base	play	2.4		virtual	virtual void CheckReplacement ( ReplaceEvent e )	wadsrc/static/zscript/events.zs:224			19063cc15f	pending	/	
-fn:StaticEventHandler.CheckReplacee	base	play	2.4		virtual	virtual void CheckReplacee ( ReplacedEvent e )	wadsrc/static/zscript/events.zs:225			24c3fb2ab3	pending	/	
-fn:StaticEventHandler.NewGame	base	play	2.4		virtual	virtual void NewGame ( )	wadsrc/static/zscript/events.zs:228			9775e7e0d9	pending	/	
-field:StaticEventHandler.Order	base	play	2.4		native readonly	native readonly int Order	wadsrc/static/zscript/events.zs:233	src/events.cpp:1082		114d41c374	pending	/	
-fn:StaticEventHandler.SetOrder	base	play	2.4		native	native void SetOrder ( int order )	wadsrc/static/zscript/events.zs:234	src/events.cpp:1636		2c730264bc	pending	/	
-field:StaticEventHandler.IsUiProcessor	base	play	2.4		native	native bool IsUiProcessor	wadsrc/static/zscript/events.zs:236	src/events.cpp:1083		863df6b60a	pending	/	
-field:StaticEventHandler.RequireMouse	base	play	2.4		native	native bool RequireMouse	wadsrc/static/zscript/events.zs:238	src/events.cpp:1084		1c980ba7c3	pending	/	
+fn:StaticEventHandler.Find	base	clearscope	2.4		native static	clearscope static native StaticEventHandler Find ( Class < StaticEventHandler > type )	wadsrc/static/zscript/events.zs:170	src/events.cpp:1702		58f81d5b3a	bound	58f81d5b3a	
+fn:StaticEventHandler.OnRegister	base	play	2.4		virtual	virtual void OnRegister ( )	wadsrc/static/zscript/events.zs:174			72ce58692b	script	72ce58692b	
+fn:StaticEventHandler.OnUnregister	base	play	2.4		virtual	virtual void OnUnregister ( )	wadsrc/static/zscript/events.zs:175			f49a134321	script	f49a134321	
+fn:StaticEventHandler.OnEngineInitialize	base	play	2.4		virtual	virtual void OnEngineInitialize ( )	wadsrc/static/zscript/events.zs:178			76cd8e28cd	script	76cd8e28cd	
+fn:StaticEventHandler.WorldLoaded	base	play	2.4		virtual	virtual void WorldLoaded ( WorldEvent e )	wadsrc/static/zscript/events.zs:179			aa0e8e8414	script	aa0e8e8414	
+fn:StaticEventHandler.WorldUnloaded	base	play	2.4		virtual	virtual void WorldUnloaded ( WorldEvent e )	wadsrc/static/zscript/events.zs:180			3fee29f77d	script	3fee29f77d	
+fn:StaticEventHandler.WorldThingSpawned	base	play	2.4		virtual	virtual void WorldThingSpawned ( WorldEvent e )	wadsrc/static/zscript/events.zs:181			e48ba42bc2	script	e48ba42bc2	
+fn:StaticEventHandler.WorldThingDied	base	play	2.4		virtual	virtual void WorldThingDied ( WorldEvent e )	wadsrc/static/zscript/events.zs:182			44ee0a91f9	script	44ee0a91f9	
+fn:StaticEventHandler.WorldThingGround	base	play	2.4		virtual	virtual void WorldThingGround ( WorldEvent e )	wadsrc/static/zscript/events.zs:183			d690507cae	script	d690507cae	
+fn:StaticEventHandler.WorldThingRevived	base	play	2.4		virtual	virtual void WorldThingRevived ( WorldEvent e )	wadsrc/static/zscript/events.zs:184			80b3c63d36	script	80b3c63d36	
+fn:StaticEventHandler.WorldThingDamaged	base	play	2.4		virtual	virtual void WorldThingDamaged ( WorldEvent e )	wadsrc/static/zscript/events.zs:185			0adc4e039f	script	0adc4e039f	
+fn:StaticEventHandler.WorldThingDestroyed	base	play	2.4		virtual	virtual void WorldThingDestroyed ( WorldEvent e )	wadsrc/static/zscript/events.zs:186			b9da83eb06	script	b9da83eb06	
+fn:StaticEventHandler.WorldHitscanPreFired	base	play	2.4		virtual	virtual bool WorldHitscanPreFired ( WorldEvent e )	wadsrc/static/zscript/events.zs:187			1afac01d8d	script	1afac01d8d	
+fn:StaticEventHandler.WorldRailgunPreFired	base	play	2.4		virtual	virtual bool WorldRailgunPreFired ( WorldEvent e )	wadsrc/static/zscript/events.zs:188			5d99ea0dde	script	5d99ea0dde	
+fn:StaticEventHandler.WorldRailgunFired	base	play	2.4		virtual	virtual void WorldRailgunFired ( WorldEvent e )	wadsrc/static/zscript/events.zs:189			387ce1d3df	script	387ce1d3df	
+fn:StaticEventHandler.WorldHitscanFired	base	play	2.4		virtual	virtual void WorldHitscanFired ( WorldEvent e )	wadsrc/static/zscript/events.zs:190			97a7e53804	script	97a7e53804	
+fn:StaticEventHandler.WorldLinePreActivated	base	play	2.4		virtual	virtual void WorldLinePreActivated ( WorldEvent e )	wadsrc/static/zscript/events.zs:191			c81f9d27a7	script	c81f9d27a7	
+fn:StaticEventHandler.WorldLineActivated	base	play	2.4		virtual	virtual void WorldLineActivated ( WorldEvent e )	wadsrc/static/zscript/events.zs:192			4c033a69e7	script	4c033a69e7	
+fn:StaticEventHandler.WorldSectorDamaged	base	play	2.4		virtual	virtual void WorldSectorDamaged ( WorldEvent e )	wadsrc/static/zscript/events.zs:193			dca3829ba0	script	dca3829ba0	
+fn:StaticEventHandler.WorldLineDamaged	base	play	2.4		virtual	virtual void WorldLineDamaged ( WorldEvent e )	wadsrc/static/zscript/events.zs:194			75b960f353	script	75b960f353	
+fn:StaticEventHandler.WorldLightning	base	play	2.4		virtual	virtual void WorldLightning ( WorldEvent e )	wadsrc/static/zscript/events.zs:195			cef75978cd	script	cef75978cd	
+fn:StaticEventHandler.WorldTick	base	play	2.4		virtual	virtual void WorldTick ( )	wadsrc/static/zscript/events.zs:196			1e887cdfbe	script	1e887cdfbe	
+fn:StaticEventHandler.RenderOverlay	base	ui	2.4		virtual	virtual ui void RenderOverlay ( RenderEvent e )	wadsrc/static/zscript/events.zs:200			ff74ac8091	script	ff74ac8091	
+fn:StaticEventHandler.RenderUnderlay	base	ui	2.4		virtual	virtual ui void RenderUnderlay ( RenderEvent e )	wadsrc/static/zscript/events.zs:201			2e971f8a86	script	2e971f8a86	
+fn:StaticEventHandler.PlayerEntered	base	play	2.4		virtual	virtual void PlayerEntered ( PlayerEvent e )	wadsrc/static/zscript/events.zs:204			f786da7f9c	script	f786da7f9c	
+fn:StaticEventHandler.PlayerSpawned	base	play	2.4		virtual	virtual void PlayerSpawned ( PlayerEvent e )	wadsrc/static/zscript/events.zs:205			acdfe3d0a6	script	acdfe3d0a6	
+fn:StaticEventHandler.PlayerRespawning	base	play	2.4		virtual	virtual bool PlayerRespawning ( PlayerEvent e )	wadsrc/static/zscript/events.zs:206			6f8ff2b7e0	script	6f8ff2b7e0	
+fn:StaticEventHandler.PlayerRespawned	base	play	2.4		virtual	virtual void PlayerRespawned ( PlayerEvent e )	wadsrc/static/zscript/events.zs:207			d85aa566b2	script	d85aa566b2	
+fn:StaticEventHandler.PlayerDied	base	play	2.4		virtual	virtual void PlayerDied ( PlayerEvent e )	wadsrc/static/zscript/events.zs:208			60cb6e7799	script	60cb6e7799	
+fn:StaticEventHandler.PlayerDisconnected	base	play	2.4		virtual	virtual void PlayerDisconnected ( PlayerEvent e )	wadsrc/static/zscript/events.zs:209			a771531756	script	a771531756	
+fn:StaticEventHandler.UiProcess	base	ui	2.4		virtual	virtual ui bool UiProcess ( UiEvent e )	wadsrc/static/zscript/events.zs:212			dbbc2d6603	script	dbbc2d6603	
+fn:StaticEventHandler.InputProcess	base	ui	2.4		virtual	virtual ui bool InputProcess ( InputEvent e )	wadsrc/static/zscript/events.zs:213			eaad69983f	script	eaad69983f	
+fn:StaticEventHandler.UiTick	base	ui	2.4		virtual	virtual ui void UiTick ( )	wadsrc/static/zscript/events.zs:214			2f708baa14	script	2f708baa14	
+fn:StaticEventHandler.PostUiTick	base	ui	2.4		virtual	virtual ui void PostUiTick ( )	wadsrc/static/zscript/events.zs:215			165ba82ccb	script	165ba82ccb	
+fn:StaticEventHandler.ConsoleProcess	base	ui	2.4		virtual	virtual ui void ConsoleProcess ( ConsoleEvent e )	wadsrc/static/zscript/events.zs:218			70b1f9cd9f	script	70b1f9cd9f	
+fn:StaticEventHandler.InterfaceProcess	base	ui	2.4		virtual	virtual ui void InterfaceProcess ( ConsoleEvent e )	wadsrc/static/zscript/events.zs:219			0ae19f61e7	script	0ae19f61e7	
+fn:StaticEventHandler.NetworkProcess	base	play	2.4		virtual	virtual void NetworkProcess ( ConsoleEvent e )	wadsrc/static/zscript/events.zs:220			4539e00d0d	script	4539e00d0d	
+fn:StaticEventHandler.NetworkCommandProcess	base	play	4.12		virtual	version ( "4.12" ) virtual void NetworkCommandProcess ( NetworkCommand cmd )	wadsrc/static/zscript/events.zs:221			530f4f30ee	script	530f4f30ee	
+fn:StaticEventHandler.CheckReplacement	base	play	2.4		virtual	virtual void CheckReplacement ( ReplaceEvent e )	wadsrc/static/zscript/events.zs:224			19063cc15f	script	19063cc15f	
+fn:StaticEventHandler.CheckReplacee	base	play	2.4		virtual	virtual void CheckReplacee ( ReplacedEvent e )	wadsrc/static/zscript/events.zs:225			24c3fb2ab3	script	24c3fb2ab3	
+fn:StaticEventHandler.NewGame	base	play	2.4		virtual	virtual void NewGame ( )	wadsrc/static/zscript/events.zs:228			9775e7e0d9	script	9775e7e0d9	
+field:StaticEventHandler.Order	base	play	2.4		native readonly	native readonly int Order	wadsrc/static/zscript/events.zs:233	src/events.cpp:1082		114d41c374	bound	114d41c374	
+fn:StaticEventHandler.SetOrder	base	play	2.4		native	native void SetOrder ( int order )	wadsrc/static/zscript/events.zs:234	src/events.cpp:1636		2c730264bc	bound	2c730264bc	
+field:StaticEventHandler.IsUiProcessor	base	play	2.4		native	native bool IsUiProcessor	wadsrc/static/zscript/events.zs:236	src/events.cpp:1083		863df6b60a	bound	863df6b60a	
+field:StaticEventHandler.RequireMouse	base	play	2.4		native	native bool RequireMouse	wadsrc/static/zscript/events.zs:238	src/events.cpp:1084		1c980ba7c3	bound	1c980ba7c3	
 class:EventHandler	base		2.4		native : StaticEventHandler	class EventHandler : StaticEventHandler native version ( "2.4" )	wadsrc/static/zscript/events.zs:241	src/events.cpp:1080		d29137f4f5	pending	/	
-fn:EventHandler.Find	base	clearscope	2.4		native static	clearscope static native StaticEventHandler Find ( class < StaticEventHandler > type )	wadsrc/static/zscript/events.zs:243	src/events.cpp:1691		58f81d5b3a	pending	/	
-fn:EventHandler.SendNetworkEvent	base	clearscope	2.4		native static	clearscope static native void SendNetworkEvent ( String name , int arg1 = 0 , int arg2 = 0 , int arg3 = 0 )	wadsrc/static/zscript/events.zs:244	src/events.cpp:1664		30bd056b83	pending	/	
-fn:EventHandler.SendNetworkCommand	base	clearscope	4.12		native static vararg	version ( "4.12" ) clearscope static native vararg bool SendNetworkCommand ( Name cmd , ... )	wadsrc/static/zscript/events.zs:245	src/events.cpp:1645		d4c5012730	pending	/	
-fn:EventHandler.SendNetworkBuffer	base	clearscope	4.12		native static	version ( "4.12" ) clearscope static native bool SendNetworkBuffer ( Name cmd , NetworkBuffer buffer )	wadsrc/static/zscript/events.zs:246	src/events.cpp:1655		caf18f30f3	pending	/	
-fn:EventHandler.SendInterfaceEvent	base	clearscope	2.4		native static	clearscope static native void SendInterfaceEvent ( int playerNum , string name , int arg1 = 0 , int arg2 = 0 , int arg3 = 0 )	wadsrc/static/zscript/events.zs:247	src/events.cpp:1676		d87e0a05b1	pending	/	
+fn:EventHandler.Find	base	clearscope	2.4		native static	clearscope static native StaticEventHandler Find ( class < StaticEventHandler > type )	wadsrc/static/zscript/events.zs:243	src/events.cpp:1691		58f81d5b3a	bound	58f81d5b3a	
+fn:EventHandler.SendNetworkEvent	base	clearscope	2.4		native static	clearscope static native void SendNetworkEvent ( String name , int arg1 = 0 , int arg2 = 0 , int arg3 = 0 )	wadsrc/static/zscript/events.zs:244	src/events.cpp:1664		30bd056b83	stub-gameplay	30bd056b83	
+fn:EventHandler.SendNetworkCommand	base	clearscope	4.12		native static vararg	version ( "4.12" ) clearscope static native vararg bool SendNetworkCommand ( Name cmd , ... )	wadsrc/static/zscript/events.zs:245	src/events.cpp:1645		d4c5012730	stub-gameplay	d4c5012730	
+fn:EventHandler.SendNetworkBuffer	base	clearscope	4.12		native static	version ( "4.12" ) clearscope static native bool SendNetworkBuffer ( Name cmd , NetworkBuffer buffer )	wadsrc/static/zscript/events.zs:246	src/events.cpp:1655		caf18f30f3	stub-gameplay	caf18f30f3	
+fn:EventHandler.SendInterfaceEvent	base	clearscope	2.4		native static	clearscope static native void SendInterfaceEvent ( int playerNum , string name , int arg1 = 0 , int arg2 = 0 , int arg3 = 0 )	wadsrc/static/zscript/events.zs:247	src/events.cpp:1676		d87e0a05b1	stub-gameplay	d87e0a05b1	
 struct:HealthGroup	base	play			native	struct HealthGroup native play	wadsrc/static/zscript/destructible.zs:20			e5b06e8284	pending	/	
 fn:HealthGroup.Find	base	clearscope		3.8	static	deprecated ( "3.8" , "Use Level.FindHealthGroup() instead" ) static clearscope HealthGroup Find ( int id )	wadsrc/static/zscript/destructible.zs:22			39fc5e3fbb	script	39fc5e3fbb	
 field:HealthGroup.id	base	play			readonly	readonly int id	wadsrc/static/zscript/destructible.zs:27	src/playsim/p_destructible.cpp:874		f46d4148c4	pending	/	
@@ -3717,7 +3717,7 @@ fn:Actor.Distance2DSquared	actors	clearscope			const native	native clearscope do
 fn:Actor.Distance3DSquared	actors	clearscope			const native	native clearscope double Distance3DSquared ( Actor other ) const	wadsrc/static/zscript/actors/actor.zs:862	src/scripting/vmthunks_actors.cpp:284		09c5b22ec8	stub-gameplay	09c5b22ec8	
 fn:Actor.SetOrigin	actors				native	native void SetOrigin ( vector3 newpos , bool moving )	wadsrc/static/zscript/actors/actor.zs:863	src/scripting/vmthunks_actors.cpp:1423		9afde9a5fb	bound	9afde9a5fb	
 fn:Actor.SetXYZ	actors				native	native void SetXYZ ( vector3 newpos )	wadsrc/static/zscript/actors/actor.zs:864	src/scripting/vmthunks_actors.cpp:512		0dd0915f17	stub-gameplay	0dd0915f17	
-fn:Actor.GetPointer	actors	clearscope			native	native clearscope Actor GetPointer ( int aaptr )	wadsrc/static/zscript/actors/actor.zs:865	src/scripting/vmthunks_actors.cpp:113		15e7025cdb	stub-gameplay	15e7025cdb	
+fn:Actor.GetPointer	actors	clearscope			native	native clearscope Actor GetPointer ( int aaptr )	wadsrc/static/zscript/actors/actor.zs:865	src/scripting/vmthunks_actors.cpp:113		15e7025cdb	bound	15e7025cdb	
 fn:Actor.BulletSlope	actors				native	native double BulletSlope ( out FTranslatedLineTarget pLineTarget = null , int aimflags = 0 )	wadsrc/static/zscript/actors/actor.zs:866	src/playsim/p_pspr.cpp:1284		066cc2683f	stub-gameplay	066cc2683f	
 fn:Actor.CheckFakeFloorTriggers	actors				native	native void CheckFakeFloorTriggers ( double oldz , bool oldz_has_viewheight = false )	wadsrc/static/zscript/actors/actor.zs:867	src/playsim/p_mobj.cpp:3258		9c15d20d1f	stub-gameplay	9c15d20d1f	
 fn:Actor.CheckFor3DFloorHit	actors				native	native bool CheckFor3DFloorHit ( double z , bool trigger )	wadsrc/static/zscript/actors/actor.zs:868	src/scripting/vmthunks_actors.cpp:1795		846126db40	stub-gameplay	846126db40	
@@ -3838,7 +3838,7 @@ fn:Actor.GetLevelSpawnTime	actors	clearscope			const	clearscope int GetLevelSpaw
 fn:Actor.GetAge	actors	clearscope			const	clearscope int GetAge ( ) const	wadsrc/static/zscript/actors/actor.zs:1035			b3e0270bd7	script	b3e0270bd7	
 fn:Actor.AccuracyFactor	actors	clearscope			const	clearscope double AccuracyFactor ( ) const	wadsrc/static/zscript/actors/actor.zs:1040			b14940b616	script	b14940b616	
 fn:Actor.DestroyAllInventory	actors				native protected	protected native void DestroyAllInventory ( )	wadsrc/static/zscript/actors/actor.zs:1045	src/playsim/p_mobj.cpp:1003		a7614224b0	stub-gameplay	a7614224b0	
-fn:Actor.FindInventory	actors	clearscope			const native	native clearscope Inventory FindInventory ( class < Inventory > itemtype , bool subclass = false ) const	wadsrc/static/zscript/actors/actor.zs:1046	src/playsim/p_mobj.cpp:1093		cfbbe11971	stub-gameplay	cfbbe11971	
+fn:Actor.FindInventory	actors	clearscope			const native	native clearscope Inventory FindInventory ( class < Inventory > itemtype , bool subclass = false ) const	wadsrc/static/zscript/actors/actor.zs:1046	src/playsim/p_mobj.cpp:1093		cfbbe11971	bound	cfbbe11971	
 fn:Actor.GiveInventoryType	actors				native	native Inventory GiveInventoryType ( class < Inventory > itemtype )	wadsrc/static/zscript/actors/actor.zs:1047	src/playsim/p_mobj.cpp:1122		c30173ae5b	stub-gameplay	c30173ae5b	
 fn:Actor.UsePuzzleItem	actors				native	native bool UsePuzzleItem ( int PuzzleItemType )	wadsrc/static/zscript/actors/actor.zs:1048	src/scripting/vmthunks_actors.cpp:1304		9843eaef90	stub-gameplay	9843eaef90	
 fn:Actor.SetCamera	actors				action native	action native void SetCamera ( Actor cam , bool revert = false )	wadsrc/static/zscript/actors/actor.zs:1050	src/playsim/p_actionfunctions.cpp:5023		8c45a4dbef	stub-gameplay	8c45a4dbef	
@@ -3923,7 +3923,7 @@ fn:Actor.A_CallSpecial	actors					bool A_CallSpecial ( int special , int arg1 = 
 fn:Actor.A_FastChase	actors				native	native void A_FastChase ( )	wadsrc/static/zscript/actors/actor.zs:1297	src/scripting/vmthunks_actors.cpp:1605	action src/zandronum/src/p_enemy.cpp:3309	372713e858	stub-gameplay	372713e858	
 fn:Actor.A_PlayerScream	actors				native	native void A_PlayerScream ( )	wadsrc/static/zscript/actors/actor.zs:1298	src/playsim/p_user.cpp:1260	action src/zandronum/src/p_user.cpp:2597	ca727cb98f	stub-gameplay	ca727cb98f	
 fn:Actor.A_CheckTerrain	actors				native	native void A_CheckTerrain ( )	wadsrc/static/zscript/actors/actor.zs:1299	src/playsim/p_actionfunctions.cpp:4965	action src/zandronum/src/g_strife/a_strifestuff.cpp:657	f466cdb19c	stub-gameplay	f466cdb19c	
-fn:Actor.A_Wander	actors				native	native void A_Wander ( int flags = 0 )	wadsrc/static/zscript/actors/actor.zs:1301	src/scripting/vmthunks_actors.cpp:1587	action src/zandronum/src/p_enemy.cpp:2542	c2935269ee	stub-gameplay	c2935269ee	
+fn:Actor.A_Wander	actors				native	native void A_Wander ( int flags = 0 )	wadsrc/static/zscript/actors/actor.zs:1301	src/scripting/vmthunks_actors.cpp:1587	action src/zandronum/src/p_enemy.cpp:2542	c2935269ee	bound	c2935269ee	
 fn:Actor.A_Look2	actors				native	native void A_Look2 ( )	wadsrc/static/zscript/actors/actor.zs:1302	src/playsim/p_enemy.cpp:2298	action src/zandronum/src/p_enemy.cpp:2555	c963de0d7b	stub-gameplay	c963de0d7b	
 fn:Actor.A_BulletAttack	actors			2.3	native	deprecated ( "2.3" , "Use A_CustomBulletAttack() instead" ) native void A_BulletAttack ( )	wadsrc/static/zscript/actors/actor.zs:1304	src/playsim/p_actionfunctions.cpp:769	action src/zandronum/src/thingdef/thingdef_codeptr.cpp:920	c9ef1f3e05	stub-gameplay	c9ef1f3e05	
 fn:Actor.A_WolfAttack	actors				native	native void A_WolfAttack ( int flags = 0 , sound whattoplay = "weapons/pistol" , double snipe = 1.0 , int maxdamage = 64 , int blocksize = 128 , int pointblank = 2 , int longrange = 4 , double runspeed = 160.0 , class < Actor > pufftype = "BulletPuff" )	wadsrc/static/zscript/actors/actor.zs:1305	src/playsim/p_actionfunctions.cpp:3459	action src/zandronum/src/thingdef/thingdef_codeptr.cpp:7626	5eed640af4	stub-gameplay	5eed640af4	
@@ -4200,7 +4200,7 @@ fn:Actor.A_JumpIfHigherOrLower	actors				action	action state A_JumpIfHigherOrLow
 fn:Actor.ApplyKickback	actors				virtual	virtual void ApplyKickback ( Actor inflictor , Actor source , int damage , double angle , Name mod , int flags )	wadsrc/static/zscript/actors/interaction.zs:23			603edc07ae	script	603edc07ae	
 fn:Actor.FirstInv	actors	clearscope				clearscope Inventory FirstInv ( )	wadsrc/static/zscript/actors/inventory_util.zs:31			c404cc6092	script	c404cc6092	
 fn:Actor.AddInventory	actors				virtual	virtual void AddInventory ( Inventory item )	wadsrc/static/zscript/actors/inventory_util.zs:50			ac353e7865	script	ac353e7865	
-fn:Actor.GiveInventory	actors					bool GiveInventory ( Class < Inventory > type , int amount , bool givecheat = false )	wadsrc/static/zscript/actors/inventory_util.zs:81			93ffbca64e	script	93ffbca64e	
+fn:Actor.GiveInventory	actors					bool GiveInventory ( Class < Inventory > type , int amount , bool givecheat = false )	wadsrc/static/zscript/actors/inventory_util.zs:81			93ffbca64e	bound	93ffbca64e	
 fn:Actor.RemoveInventory	actors				virtual	virtual void RemoveInventory ( Inventory item )	wadsrc/static/zscript/actors/inventory_util.zs:130			b5f13368d3	script	b5f13368d3	
 fn:Actor.TakeInventory	actors					bool TakeInventory ( class < Inventory > itemclass , int amount , bool fromdecorate = false , bool notakeinfinite = false )	wadsrc/static/zscript/actors/inventory_util.zs:158			db2ee6aa07	script	db2ee6aa07	
 fn:Actor.SetInventory	actors					bool SetInventory ( class < Inventory > itemclass , int amount , bool beyondMax = false )	wadsrc/static/zscript/actors/inventory_util.zs:202			d6ce20b59b	script	d6ce20b59b	
@@ -4221,7 +4221,7 @@ fn:Actor.A_TakeFromSiblings	actors					int A_TakeFromSiblings ( class < Inventor
 fn:Actor.A_SetInventory	actors					bool A_SetInventory ( class < Inventory > itemtype , int amount , int ptr = AAPTR_DEFAULT , bool beyondMax = false )	wadsrc/static/zscript/actors/inventory_util.zs:589		action src/zandronum/src/thingdef/thingdef_codeptr.cpp:3046	f58edb2318	script	f58edb2318	
 fn:Actor.TossItem	actors					void TossItem ( )	wadsrc/static/zscript/actors/inventory_util.zs:620			907c88bffa	script	907c88bffa	
 fn:Actor.A_DropItem	actors					Actor A_DropItem ( class < Actor > item , int dropamount = - 1 , int chance = 256 )	wadsrc/static/zscript/actors/inventory_util.zs:645		action src/zandronum/src/thingdef/thingdef_codeptr.cpp:8107	27f832e11e	script	27f832e11e	
-fn:Actor.CountInv	actors	clearscope			const	clearscope int CountInv ( class < Inventory > itemtype , int ptr_select = AAPTR_DEFAULT ) const	wadsrc/static/zscript/actors/inventory_util.zs:703			b0897d838f	script	b0897d838f	
+fn:Actor.CountInv	actors	clearscope			const	clearscope int CountInv ( class < Inventory > itemtype , int ptr_select = AAPTR_DEFAULT ) const	wadsrc/static/zscript/actors/inventory_util.zs:703			b0897d838f	bound	b0897d838f	
 fn:Actor.CheckInventory	actors					bool CheckInventory ( class < Inventory > itemtype , int itemamount , int owner = AAPTR_DEFAULT )	wadsrc/static/zscript/actors/inventory_util.zs:723			f91a492ded	script	f91a492ded	
 fn:Actor.ObtainInventory	actors					void ObtainInventory ( Actor other )	wadsrc/static/zscript/actors/inventory_util.zs:763			b841609c2a	script	b841609c2a	
 fn:Actor.A_SelectWeapon	actors					bool A_SelectWeapon ( class < Weapon > whichweapon , int flags = 0 )	wadsrc/static/zscript/actors/inventory_util.zs:798		action src/zandronum/src/thingdef/thingdef_codeptr.cpp:3661	08bc5ed274	script	08bc5ed274	
@@ -5067,89 +5067,89 @@ enum:EFullbrightMode	actors/player					enum EFullbrightMode { 5 values }	wadsrc/
 struct:PlayerInfo	actors/player	play			native	struct PlayerInfo native play	wadsrc/static/zscript/actors/player/player.zs:2875			d3de18ddec	pending	/	
 const:PlayerInfo.NOFIXEDCOLORMAP	actors/player					const NOFIXEDCOLORMAP = - 1	wadsrc/static/zscript/actors/player/player.zs:2878			a106efcf79	pending	/	
 const:PlayerInfo.NUMCOLORMAPS	actors/player					const NUMCOLORMAPS = 32	wadsrc/static/zscript/actors/player/player.zs:2879			c5513bae6c	pending	/	
-field:PlayerInfo.mo	actors/player	play			native	native PlayerPawn mo	wadsrc/static/zscript/actors/player/player.zs:2881	src/playsim/p_user.cpp:2085	member src/zandronum/src/d_player.h:720	8bbecbb77f	pending	/	
-field:PlayerInfo.playerstate	actors/player	play			native	native uint8 playerstate	wadsrc/static/zscript/actors/player/player.zs:2882	src/playsim/p_user.cpp:2086	member src/zandronum/src/d_player.h:721	99333b38ef	pending	/	
+field:PlayerInfo.mo	actors/player	play			native	native PlayerPawn mo	wadsrc/static/zscript/actors/player/player.zs:2881	src/playsim/p_user.cpp:2085	member src/zandronum/src/d_player.h:720	8bbecbb77f	bound	8bbecbb77f	
+field:PlayerInfo.playerstate	actors/player	play			native	native uint8 playerstate	wadsrc/static/zscript/actors/player/player.zs:2882	src/playsim/p_user.cpp:2086	member src/zandronum/src/d_player.h:721	99333b38ef	bound	99333b38ef	
 field:PlayerInfo.buttons	actors/player	play			native readonly	native readonly uint buttons	wadsrc/static/zscript/actors/player/player.zs:2883	src/playsim/p_user.cpp:2171		0b517097fe	pending	/	
-field:PlayerInfo.original_oldbuttons	actors/player	play			native	native uint original_oldbuttons	wadsrc/static/zscript/actors/player/player.zs:2884	src/playsim/p_user.cpp:2087	member src/zandronum/src/d_player.h:724	82250243ae	pending	/	
-field:PlayerInfo.cls	actors/player	play			native	native Class < PlayerPawn > cls	wadsrc/static/zscript/actors/player/player.zs:2885	src/playsim/p_user.cpp:2088	member src/zandronum/src/d_player.h:728	dda91540ce	pending	/	
-field:PlayerInfo.DesiredFOV	actors/player	play			native	native float DesiredFOV	wadsrc/static/zscript/actors/player/player.zs:2886	src/playsim/p_user.cpp:2089	member src/zandronum/src/d_player.h:730	a0f1fe7296	pending	/	
-field:PlayerInfo.FOV	actors/player	play			native	native float FOV	wadsrc/static/zscript/actors/player/player.zs:2887	src/playsim/p_user.cpp:2090	member src/zandronum/src/d_player.h:731	1c087dbcae	pending	/	
+field:PlayerInfo.original_oldbuttons	actors/player	play			native	native uint original_oldbuttons	wadsrc/static/zscript/actors/player/player.zs:2884	src/playsim/p_user.cpp:2087	member src/zandronum/src/d_player.h:724	82250243ae	bound	82250243ae	
+field:PlayerInfo.cls	actors/player	play			native	native Class < PlayerPawn > cls	wadsrc/static/zscript/actors/player/player.zs:2885	src/playsim/p_user.cpp:2088	member src/zandronum/src/d_player.h:728	dda91540ce	bound	dda91540ce	
+field:PlayerInfo.DesiredFOV	actors/player	play			native	native float DesiredFOV	wadsrc/static/zscript/actors/player/player.zs:2886	src/playsim/p_user.cpp:2089	member src/zandronum/src/d_player.h:730	a0f1fe7296	bound	a0f1fe7296	
+field:PlayerInfo.FOV	actors/player	play			native	native float FOV	wadsrc/static/zscript/actors/player/player.zs:2887	src/playsim/p_user.cpp:2090	member src/zandronum/src/d_player.h:731	1c087dbcae	bound	1c087dbcae	
 field:PlayerInfo.viewz	actors/player	play			native	native double viewz	wadsrc/static/zscript/actors/player/player.zs:2888	src/playsim/p_user.cpp:2091	member src/zandronum/src/d_player.h:736	4daaca5346	pending	/	
 field:PlayerInfo.viewheight	actors/player	play			native	native double viewheight	wadsrc/static/zscript/actors/player/player.zs:2889	src/playsim/p_user.cpp:2092	member src/zandronum/src/d_player.h:737	437e3b75b0	pending	/	
 field:PlayerInfo.deltaviewheight	actors/player	play			native	native double deltaviewheight	wadsrc/static/zscript/actors/player/player.zs:2890	src/playsim/p_user.cpp:2093	member src/zandronum/src/d_player.h:738	381486e60e	pending	/	
 field:PlayerInfo.bob	actors/player	play			native	native double bob	wadsrc/static/zscript/actors/player/player.zs:2891	src/playsim/p_user.cpp:2094	member src/zandronum/src/d_player.h:739	c8b446f5db	pending	/	
 field:PlayerInfo.BobTimer	actors/player	play			native	native int BobTimer	wadsrc/static/zscript/actors/player/player.zs:2892	src/playsim/p_user.cpp:2095		09ea09ac7a	pending	/	
 field:PlayerInfo.vel	actors/player	play			native	native vector2 vel	wadsrc/static/zscript/actors/player/player.zs:2893	src/playsim/p_user.cpp:2096		327777a67f	pending	/	
-field:PlayerInfo.centering	actors/player	play			native	native bool centering	wadsrc/static/zscript/actors/player/player.zs:2894	src/playsim/p_user.cpp:2097	member src/zandronum/src/d_player.h:753	d4413178ec	pending	/	
-field:PlayerInfo.turnticks	actors/player	play			native	native uint8 turnticks	wadsrc/static/zscript/actors/player/player.zs:2895	src/playsim/p_user.cpp:2098	member src/zandronum/src/d_player.h:754	009fc6a2ac	pending	/	
-field:PlayerInfo.attackdown	actors/player	play			native	native bool attackdown	wadsrc/static/zscript/actors/player/player.zs:2896	src/playsim/p_user.cpp:2099	member src/zandronum/src/d_player.h:757	6003aa107e	pending	/	
-field:PlayerInfo.usedown	actors/player	play			native	native bool usedown	wadsrc/static/zscript/actors/player/player.zs:2897	src/playsim/p_user.cpp:2100	member src/zandronum/src/d_player.h:758	1ec5172366	pending	/	
-field:PlayerInfo.oldbuttons	actors/player	play			native	native uint oldbuttons	wadsrc/static/zscript/actors/player/player.zs:2898	src/playsim/p_user.cpp:2101	member src/zandronum/src/d_player.h:759	c6397b7da0	pending	/	
-field:PlayerInfo.health	actors/player	play			native	native int health	wadsrc/static/zscript/actors/player/player.zs:2899	src/playsim/p_user.cpp:2102	member src/zandronum/src/d_player.h:760	49b6216a26	pending	/	
-field:PlayerInfo.inventorytics	actors/player	clearscope			native	native clearscope int inventorytics	wadsrc/static/zscript/actors/player/player.zs:2900	src/playsim/p_user.cpp:2103	member src/zandronum/src/d_player.h:763	6b851f5260	pending	/	
-field:PlayerInfo.CurrentPlayerClass	actors/player	play			native	native int CurrentPlayerClass	wadsrc/static/zscript/actors/player/player.zs:2901	src/playsim/p_user.cpp:2104	member src/zandronum/src/d_player.h:765	28756c5b7b	pending	/	
+field:PlayerInfo.centering	actors/player	play			native	native bool centering	wadsrc/static/zscript/actors/player/player.zs:2894	src/playsim/p_user.cpp:2097	member src/zandronum/src/d_player.h:753	d4413178ec	bound	d4413178ec	
+field:PlayerInfo.turnticks	actors/player	play			native	native uint8 turnticks	wadsrc/static/zscript/actors/player/player.zs:2895	src/playsim/p_user.cpp:2098	member src/zandronum/src/d_player.h:754	009fc6a2ac	bound	009fc6a2ac	
+field:PlayerInfo.attackdown	actors/player	play			native	native bool attackdown	wadsrc/static/zscript/actors/player/player.zs:2896	src/playsim/p_user.cpp:2099	member src/zandronum/src/d_player.h:757	6003aa107e	bound	6003aa107e	
+field:PlayerInfo.usedown	actors/player	play			native	native bool usedown	wadsrc/static/zscript/actors/player/player.zs:2897	src/playsim/p_user.cpp:2100	member src/zandronum/src/d_player.h:758	1ec5172366	bound	1ec5172366	
+field:PlayerInfo.oldbuttons	actors/player	play			native	native uint oldbuttons	wadsrc/static/zscript/actors/player/player.zs:2898	src/playsim/p_user.cpp:2101	member src/zandronum/src/d_player.h:759	c6397b7da0	bound	c6397b7da0	
+field:PlayerInfo.health	actors/player	play			native	native int health	wadsrc/static/zscript/actors/player/player.zs:2899	src/playsim/p_user.cpp:2102	member src/zandronum/src/d_player.h:760	49b6216a26	bound	49b6216a26	
+field:PlayerInfo.inventorytics	actors/player	clearscope			native	native clearscope int inventorytics	wadsrc/static/zscript/actors/player/player.zs:2900	src/playsim/p_user.cpp:2103	member src/zandronum/src/d_player.h:763	6b851f5260	bound	6b851f5260	
+field:PlayerInfo.CurrentPlayerClass	actors/player	play			native	native int CurrentPlayerClass	wadsrc/static/zscript/actors/player/player.zs:2901	src/playsim/p_user.cpp:2104	member src/zandronum/src/d_player.h:765	28756c5b7b	bound	28756c5b7b	
 field:PlayerInfo.frags	actors/player	play			native	native int frags [ MAXPLAYERS ]	wadsrc/static/zscript/actors/player/player.zs:2902	src/playsim/p_user.cpp:2105		8341453ea8	pending	/	
-field:PlayerInfo.fragcount	actors/player	play			native	native int fragcount	wadsrc/static/zscript/actors/player/player.zs:2903	src/playsim/p_user.cpp:2106	member src/zandronum/src/d_player.h:768	58130c3225	pending	/	
+field:PlayerInfo.fragcount	actors/player	play			native	native int fragcount	wadsrc/static/zscript/actors/player/player.zs:2903	src/playsim/p_user.cpp:2106	member src/zandronum/src/d_player.h:768	58130c3225	bound	58130c3225	
 field:PlayerInfo.lastkilltime	actors/player	play			native	native int lastkilltime	wadsrc/static/zscript/actors/player/player.zs:2904	src/playsim/p_user.cpp:2107		57c7e84d50	pending	/	
 field:PlayerInfo.multicount	actors/player	play			native	native uint8 multicount	wadsrc/static/zscript/actors/player/player.zs:2905	src/playsim/p_user.cpp:2108		8f92f0084b	pending	/	
 field:PlayerInfo.spreecount	actors/player	play			native	native uint8 spreecount	wadsrc/static/zscript/actors/player/player.zs:2906	src/playsim/p_user.cpp:2109		9b9d9bebb9	pending	/	
-field:PlayerInfo.WeaponState	actors/player	play			native	native uint16 WeaponState	wadsrc/static/zscript/actors/player/player.zs:2907	src/playsim/p_user.cpp:2110	member src/zandronum/src/d_player.h:769	1a03ced174	pending	/	
-field:PlayerInfo.ReadyWeapon	actors/player	play			native	native Weapon ReadyWeapon	wadsrc/static/zscript/actors/player/player.zs:2908	src/playsim/p_user.cpp:2111	member src/zandronum/src/d_player.h:771	c487762eba	pending	/	
-field:PlayerInfo.PendingWeapon	actors/player	play			native	native Weapon PendingWeapon	wadsrc/static/zscript/actors/player/player.zs:2909	src/playsim/p_user.cpp:2112	member src/zandronum/src/d_player.h:772	666492f113	pending	/	
+field:PlayerInfo.WeaponState	actors/player	play			native	native uint16 WeaponState	wadsrc/static/zscript/actors/player/player.zs:2907	src/playsim/p_user.cpp:2110	member src/zandronum/src/d_player.h:769	1a03ced174	bound	1a03ced174	
+field:PlayerInfo.ReadyWeapon	actors/player	play			native	native Weapon ReadyWeapon	wadsrc/static/zscript/actors/player/player.zs:2908	src/playsim/p_user.cpp:2111	member src/zandronum/src/d_player.h:771	c487762eba	bound	c487762eba	
+field:PlayerInfo.PendingWeapon	actors/player	play			native	native Weapon PendingWeapon	wadsrc/static/zscript/actors/player/player.zs:2909	src/playsim/p_user.cpp:2112	member src/zandronum/src/d_player.h:772	666492f113	bound	666492f113	
 field:PlayerInfo.psprites	actors/player	play			native	native PSprite psprites	wadsrc/static/zscript/actors/player/player.zs:2910	src/playsim/p_user.cpp:2113	member src/zandronum/src/d_player.h:792	3c0f930093	pending	/	
-field:PlayerInfo.cheats	actors/player	play			native	native int cheats	wadsrc/static/zscript/actors/player/player.zs:2911	src/playsim/p_user.cpp:2114	member src/zandronum/src/d_player.h:774	b8aed47a9e	pending	/	
-field:PlayerInfo.timefreezer	actors/player	play			native	native int timefreezer	wadsrc/static/zscript/actors/player/player.zs:2912	src/playsim/p_user.cpp:2115	member src/zandronum/src/d_player.h:776	5bc8e79d7a	pending	/	
-field:PlayerInfo.refire	actors/player	play			native	native int16 refire	wadsrc/static/zscript/actors/player/player.zs:2913	src/playsim/p_user.cpp:2116	member src/zandronum/src/d_player.h:777	5657993135	pending	/	
+field:PlayerInfo.cheats	actors/player	play			native	native int cheats	wadsrc/static/zscript/actors/player/player.zs:2911	src/playsim/p_user.cpp:2114	member src/zandronum/src/d_player.h:774	b8aed47a9e	bound	b8aed47a9e	
+field:PlayerInfo.timefreezer	actors/player	play			native	native int timefreezer	wadsrc/static/zscript/actors/player/player.zs:2912	src/playsim/p_user.cpp:2115	member src/zandronum/src/d_player.h:776	5bc8e79d7a	bound	5bc8e79d7a	
+field:PlayerInfo.refire	actors/player	play			native	native int16 refire	wadsrc/static/zscript/actors/player/player.zs:2913	src/playsim/p_user.cpp:2116	member src/zandronum/src/d_player.h:777	5657993135	bound	5657993135	
 field:PlayerInfo.inconsistent	actors/player	play			native	native int16 inconsistent	wadsrc/static/zscript/actors/player/player.zs:2914	src/playsim/p_user.cpp:2117		09debb9b59	pending	/	
-field:PlayerInfo.waiting	actors/player	play			native	native bool waiting	wadsrc/static/zscript/actors/player/player.zs:2915	src/playsim/p_user.cpp:2118	member src/zandronum/src/d_player.h:778	c21aa0b999	pending	/	
-field:PlayerInfo.killcount	actors/player	play			native	native int killcount	wadsrc/static/zscript/actors/player/player.zs:2916	src/playsim/p_user.cpp:2119	member src/zandronum/src/d_player.h:779	1c97b7317d	pending	/	
-field:PlayerInfo.itemcount	actors/player	play			native	native int itemcount	wadsrc/static/zscript/actors/player/player.zs:2917	src/playsim/p_user.cpp:2120	member src/zandronum/src/d_player.h:779	eabe06dd51	pending	/	
-field:PlayerInfo.secretcount	actors/player	play			native	native int secretcount	wadsrc/static/zscript/actors/player/player.zs:2918	src/playsim/p_user.cpp:2121	member src/zandronum/src/d_player.h:779	b190302846	pending	/	
-field:PlayerInfo.damagecount	actors/player	play			native	native uint damagecount	wadsrc/static/zscript/actors/player/player.zs:2919	src/playsim/p_user.cpp:2122	member src/zandronum/src/d_player.h:780	6d556ece8e	pending	/	
-field:PlayerInfo.bonuscount	actors/player	play			native	native uint bonuscount	wadsrc/static/zscript/actors/player/player.zs:2920	src/playsim/p_user.cpp:2123	member src/zandronum/src/d_player.h:780	74e49a1238	pending	/	
-field:PlayerInfo.hazardcount	actors/player	play			native	native int hazardcount	wadsrc/static/zscript/actors/player/player.zs:2921	src/playsim/p_user.cpp:2124	member src/zandronum/src/d_player.h:781	7c2b9d5bc2	pending	/	
-field:PlayerInfo.hazardinterval	actors/player	play			native	native int hazardinterval	wadsrc/static/zscript/actors/player/player.zs:2922	src/playsim/p_user.cpp:2125	member src/zandronum/src/d_player.h:783	d7fb92dae3	pending	/	
-field:PlayerInfo.hazardtype	actors/player	play			native	native Name hazardtype	wadsrc/static/zscript/actors/player/player.zs:2923	src/playsim/p_user.cpp:2126	member src/zandronum/src/d_player.h:782	71c498e71f	pending	/	
-field:PlayerInfo.poisoncount	actors/player	play			native	native int poisoncount	wadsrc/static/zscript/actors/player/player.zs:2924	src/playsim/p_user.cpp:2127	member src/zandronum/src/d_player.h:784	bf117b0aee	pending	/	
-field:PlayerInfo.poisontype	actors/player	play			native	native Name poisontype	wadsrc/static/zscript/actors/player/player.zs:2925	src/playsim/p_user.cpp:2128	member src/zandronum/src/d_player.h:785	8374d9c97a	pending	/	
-field:PlayerInfo.poisonpaintype	actors/player	play			native	native Name poisonpaintype	wadsrc/static/zscript/actors/player/player.zs:2926	src/playsim/p_user.cpp:2129	member src/zandronum/src/d_player.h:786	6b21736df8	pending	/	
-field:PlayerInfo.poisoner	actors/player	play			native	native Actor poisoner	wadsrc/static/zscript/actors/player/player.zs:2927	src/playsim/p_user.cpp:2130	member src/zandronum/src/d_player.h:787	17ed86c48c	pending	/	
-field:PlayerInfo.attacker	actors/player	play			native	native Actor attacker	wadsrc/static/zscript/actors/player/player.zs:2928	src/playsim/p_user.cpp:2131	member src/zandronum/src/d_player.h:788	e6e5de65fe	pending	/	
-field:PlayerInfo.extralight	actors/player	play			native	native int extralight	wadsrc/static/zscript/actors/player/player.zs:2929	src/playsim/p_user.cpp:2132	member src/zandronum/src/d_player.h:789	34649de23b	pending	/	
-field:PlayerInfo.fixedcolormap	actors/player	play			native	native int16 fixedcolormap	wadsrc/static/zscript/actors/player/player.zs:2930	src/playsim/p_user.cpp:2133	member src/zandronum/src/d_player.h:790	9da0c00a55	pending	/	
-field:PlayerInfo.fixedlightlevel	actors/player	play			native	native int16 fixedlightlevel	wadsrc/static/zscript/actors/player/player.zs:2931	src/playsim/p_user.cpp:2134	member src/zandronum/src/d_player.h:791	472f1530d1	pending	/	
-field:PlayerInfo.morphtics	actors/player	play			native	native int morphtics	wadsrc/static/zscript/actors/player/player.zs:2932	src/playsim/p_user.cpp:2135	member src/zandronum/src/d_player.h:793	806036df24	pending	/	
-field:PlayerInfo.MorphedPlayerClass	actors/player	play			native	native Class < PlayerPawn > MorphedPlayerClass	wadsrc/static/zscript/actors/player/player.zs:2933	src/playsim/p_user.cpp:2136	member src/zandronum/src/d_player.h:794	4cd51cf996	pending	/	
-field:PlayerInfo.MorphStyle	actors/player	play			native	native int MorphStyle	wadsrc/static/zscript/actors/player/player.zs:2934	src/playsim/p_user.cpp:2137	member src/zandronum/src/d_player.h:795	abd0cc68bd	pending	/	
-field:PlayerInfo.MorphExitFlash	actors/player	play			native	native Class < Actor > MorphExitFlash	wadsrc/static/zscript/actors/player/player.zs:2935	src/playsim/p_user.cpp:2138	member src/zandronum/src/d_player.h:796	2ae29bfe13	pending	/	
-field:PlayerInfo.PremorphWeapon	actors/player	play			native	native Weapon PremorphWeapon	wadsrc/static/zscript/actors/player/player.zs:2936	src/playsim/p_user.cpp:2139	member src/zandronum/src/d_player.h:797	1261464efa	pending	/	
-field:PlayerInfo.chickenPeck	actors/player	play			native	native int chickenPeck	wadsrc/static/zscript/actors/player/player.zs:2937	src/playsim/p_user.cpp:2140	member src/zandronum/src/d_player.h:798	6421c53dc6	pending	/	
-field:PlayerInfo.jumpTics	actors/player	play			native	native int jumpTics	wadsrc/static/zscript/actors/player/player.zs:2938	src/playsim/p_user.cpp:2141	member src/zandronum/src/d_player.h:799	7d18580c0e	pending	/	
-field:PlayerInfo.onground	actors/player	play			native	native bool onground	wadsrc/static/zscript/actors/player/player.zs:2939	src/playsim/p_user.cpp:2142	member src/zandronum/src/d_player.h:800	a85cc58c55	pending	/	
-field:PlayerInfo.respawn_time	actors/player	play			native	native int respawn_time	wadsrc/static/zscript/actors/player/player.zs:2940	src/playsim/p_user.cpp:2143	member src/zandronum/src/d_player.h:802	1b6e2afe38	pending	/	
-field:PlayerInfo.camera	actors/player	play			native	native Actor camera	wadsrc/static/zscript/actors/player/player.zs:2941	src/playsim/p_user.cpp:2144	member src/zandronum/src/d_player.h:803	5202ac768b	pending	/	
-field:PlayerInfo.air_finished	actors/player	play			native	native int air_finished	wadsrc/static/zscript/actors/player/player.zs:2942	src/playsim/p_user.cpp:2145	member src/zandronum/src/d_player.h:805	f9aafe3602	pending	/	
-field:PlayerInfo.LastDamageType	actors/player	play			native	native Name LastDamageType	wadsrc/static/zscript/actors/player/player.zs:2943	src/playsim/p_user.cpp:2146	member src/zandronum/src/d_player.h:807	558bb21562	pending	/	
-field:PlayerInfo.MUSINFOactor	actors/player	play			native	native Actor MUSINFOactor	wadsrc/static/zscript/actors/player/player.zs:2944	src/playsim/p_user.cpp:2147	member src/zandronum/src/d_player.h:827	1e7cb64a22	pending	/	
-field:PlayerInfo.MUSINFOtics	actors/player	play			native	native int8 MUSINFOtics	wadsrc/static/zscript/actors/player/player.zs:2945	src/playsim/p_user.cpp:2148	member src/zandronum/src/d_player.h:828	a4f4d94f11	pending	/	
-field:PlayerInfo.settings_controller	actors/player	play			native	native bool settings_controller	wadsrc/static/zscript/actors/player/player.zs:2946	src/playsim/p_user.cpp:2149	member src/zandronum/src/d_player.h:830	174663e259	pending	/	
-field:PlayerInfo.crouching	actors/player	play			native	native int8 crouching	wadsrc/static/zscript/actors/player/player.zs:2947	src/playsim/p_user.cpp:2150	member src/zandronum/src/d_player.h:842	76fdf8f106	pending	/	
-field:PlayerInfo.crouchdir	actors/player	play			native	native int8 crouchdir	wadsrc/static/zscript/actors/player/player.zs:2948	src/playsim/p_user.cpp:2151	member src/zandronum/src/d_player.h:843	e47e307a7d	pending	/	
+field:PlayerInfo.waiting	actors/player	play			native	native bool waiting	wadsrc/static/zscript/actors/player/player.zs:2915	src/playsim/p_user.cpp:2118	member src/zandronum/src/d_player.h:778	c21aa0b999	bound	c21aa0b999	
+field:PlayerInfo.killcount	actors/player	play			native	native int killcount	wadsrc/static/zscript/actors/player/player.zs:2916	src/playsim/p_user.cpp:2119	member src/zandronum/src/d_player.h:779	1c97b7317d	bound	1c97b7317d	
+field:PlayerInfo.itemcount	actors/player	play			native	native int itemcount	wadsrc/static/zscript/actors/player/player.zs:2917	src/playsim/p_user.cpp:2120	member src/zandronum/src/d_player.h:779	eabe06dd51	bound	eabe06dd51	
+field:PlayerInfo.secretcount	actors/player	play			native	native int secretcount	wadsrc/static/zscript/actors/player/player.zs:2918	src/playsim/p_user.cpp:2121	member src/zandronum/src/d_player.h:779	b190302846	bound	b190302846	
+field:PlayerInfo.damagecount	actors/player	play			native	native uint damagecount	wadsrc/static/zscript/actors/player/player.zs:2919	src/playsim/p_user.cpp:2122	member src/zandronum/src/d_player.h:780	6d556ece8e	bound	6d556ece8e	
+field:PlayerInfo.bonuscount	actors/player	play			native	native uint bonuscount	wadsrc/static/zscript/actors/player/player.zs:2920	src/playsim/p_user.cpp:2123	member src/zandronum/src/d_player.h:780	74e49a1238	bound	74e49a1238	
+field:PlayerInfo.hazardcount	actors/player	play			native	native int hazardcount	wadsrc/static/zscript/actors/player/player.zs:2921	src/playsim/p_user.cpp:2124	member src/zandronum/src/d_player.h:781	7c2b9d5bc2	bound	7c2b9d5bc2	
+field:PlayerInfo.hazardinterval	actors/player	play			native	native int hazardinterval	wadsrc/static/zscript/actors/player/player.zs:2922	src/playsim/p_user.cpp:2125	member src/zandronum/src/d_player.h:783	d7fb92dae3	bound	d7fb92dae3	
+field:PlayerInfo.hazardtype	actors/player	play			native	native Name hazardtype	wadsrc/static/zscript/actors/player/player.zs:2923	src/playsim/p_user.cpp:2126	member src/zandronum/src/d_player.h:782	71c498e71f	bound	71c498e71f	
+field:PlayerInfo.poisoncount	actors/player	play			native	native int poisoncount	wadsrc/static/zscript/actors/player/player.zs:2924	src/playsim/p_user.cpp:2127	member src/zandronum/src/d_player.h:784	bf117b0aee	bound	bf117b0aee	
+field:PlayerInfo.poisontype	actors/player	play			native	native Name poisontype	wadsrc/static/zscript/actors/player/player.zs:2925	src/playsim/p_user.cpp:2128	member src/zandronum/src/d_player.h:785	8374d9c97a	bound	8374d9c97a	
+field:PlayerInfo.poisonpaintype	actors/player	play			native	native Name poisonpaintype	wadsrc/static/zscript/actors/player/player.zs:2926	src/playsim/p_user.cpp:2129	member src/zandronum/src/d_player.h:786	6b21736df8	bound	6b21736df8	
+field:PlayerInfo.poisoner	actors/player	play			native	native Actor poisoner	wadsrc/static/zscript/actors/player/player.zs:2927	src/playsim/p_user.cpp:2130	member src/zandronum/src/d_player.h:787	17ed86c48c	bound	17ed86c48c	
+field:PlayerInfo.attacker	actors/player	play			native	native Actor attacker	wadsrc/static/zscript/actors/player/player.zs:2928	src/playsim/p_user.cpp:2131	member src/zandronum/src/d_player.h:788	e6e5de65fe	bound	e6e5de65fe	
+field:PlayerInfo.extralight	actors/player	play			native	native int extralight	wadsrc/static/zscript/actors/player/player.zs:2929	src/playsim/p_user.cpp:2132	member src/zandronum/src/d_player.h:789	34649de23b	bound	34649de23b	
+field:PlayerInfo.fixedcolormap	actors/player	play			native	native int16 fixedcolormap	wadsrc/static/zscript/actors/player/player.zs:2930	src/playsim/p_user.cpp:2133	member src/zandronum/src/d_player.h:790	9da0c00a55	bound	9da0c00a55	
+field:PlayerInfo.fixedlightlevel	actors/player	play			native	native int16 fixedlightlevel	wadsrc/static/zscript/actors/player/player.zs:2931	src/playsim/p_user.cpp:2134	member src/zandronum/src/d_player.h:791	472f1530d1	bound	472f1530d1	
+field:PlayerInfo.morphtics	actors/player	play			native	native int morphtics	wadsrc/static/zscript/actors/player/player.zs:2932	src/playsim/p_user.cpp:2135	member src/zandronum/src/d_player.h:793	806036df24	bound	806036df24	
+field:PlayerInfo.MorphedPlayerClass	actors/player	play			native	native Class < PlayerPawn > MorphedPlayerClass	wadsrc/static/zscript/actors/player/player.zs:2933	src/playsim/p_user.cpp:2136	member src/zandronum/src/d_player.h:794	4cd51cf996	bound	4cd51cf996	
+field:PlayerInfo.MorphStyle	actors/player	play			native	native int MorphStyle	wadsrc/static/zscript/actors/player/player.zs:2934	src/playsim/p_user.cpp:2137	member src/zandronum/src/d_player.h:795	abd0cc68bd	bound	abd0cc68bd	
+field:PlayerInfo.MorphExitFlash	actors/player	play			native	native Class < Actor > MorphExitFlash	wadsrc/static/zscript/actors/player/player.zs:2935	src/playsim/p_user.cpp:2138	member src/zandronum/src/d_player.h:796	2ae29bfe13	bound	2ae29bfe13	
+field:PlayerInfo.PremorphWeapon	actors/player	play			native	native Weapon PremorphWeapon	wadsrc/static/zscript/actors/player/player.zs:2936	src/playsim/p_user.cpp:2139	member src/zandronum/src/d_player.h:797	1261464efa	bound	1261464efa	
+field:PlayerInfo.chickenPeck	actors/player	play			native	native int chickenPeck	wadsrc/static/zscript/actors/player/player.zs:2937	src/playsim/p_user.cpp:2140	member src/zandronum/src/d_player.h:798	6421c53dc6	bound	6421c53dc6	
+field:PlayerInfo.jumpTics	actors/player	play			native	native int jumpTics	wadsrc/static/zscript/actors/player/player.zs:2938	src/playsim/p_user.cpp:2141	member src/zandronum/src/d_player.h:799	7d18580c0e	bound	7d18580c0e	
+field:PlayerInfo.onground	actors/player	play			native	native bool onground	wadsrc/static/zscript/actors/player/player.zs:2939	src/playsim/p_user.cpp:2142	member src/zandronum/src/d_player.h:800	a85cc58c55	bound	a85cc58c55	
+field:PlayerInfo.respawn_time	actors/player	play			native	native int respawn_time	wadsrc/static/zscript/actors/player/player.zs:2940	src/playsim/p_user.cpp:2143	member src/zandronum/src/d_player.h:802	1b6e2afe38	bound	1b6e2afe38	
+field:PlayerInfo.camera	actors/player	play			native	native Actor camera	wadsrc/static/zscript/actors/player/player.zs:2941	src/playsim/p_user.cpp:2144	member src/zandronum/src/d_player.h:803	5202ac768b	bound	5202ac768b	
+field:PlayerInfo.air_finished	actors/player	play			native	native int air_finished	wadsrc/static/zscript/actors/player/player.zs:2942	src/playsim/p_user.cpp:2145	member src/zandronum/src/d_player.h:805	f9aafe3602	bound	f9aafe3602	
+field:PlayerInfo.LastDamageType	actors/player	play			native	native Name LastDamageType	wadsrc/static/zscript/actors/player/player.zs:2943	src/playsim/p_user.cpp:2146	member src/zandronum/src/d_player.h:807	558bb21562	bound	558bb21562	
+field:PlayerInfo.MUSINFOactor	actors/player	play			native	native Actor MUSINFOactor	wadsrc/static/zscript/actors/player/player.zs:2944	src/playsim/p_user.cpp:2147	member src/zandronum/src/d_player.h:827	1e7cb64a22	bound	1e7cb64a22	
+field:PlayerInfo.MUSINFOtics	actors/player	play			native	native int8 MUSINFOtics	wadsrc/static/zscript/actors/player/player.zs:2945	src/playsim/p_user.cpp:2148	member src/zandronum/src/d_player.h:828	a4f4d94f11	bound	a4f4d94f11	
+field:PlayerInfo.settings_controller	actors/player	play			native	native bool settings_controller	wadsrc/static/zscript/actors/player/player.zs:2946	src/playsim/p_user.cpp:2149	member src/zandronum/src/d_player.h:830	174663e259	bound	174663e259	
+field:PlayerInfo.crouching	actors/player	play			native	native int8 crouching	wadsrc/static/zscript/actors/player/player.zs:2947	src/playsim/p_user.cpp:2150	member src/zandronum/src/d_player.h:842	76fdf8f106	bound	76fdf8f106	
+field:PlayerInfo.crouchdir	actors/player	play			native	native int8 crouchdir	wadsrc/static/zscript/actors/player/player.zs:2948	src/playsim/p_user.cpp:2151	member src/zandronum/src/d_player.h:843	e47e307a7d	bound	e47e307a7d	
 field:PlayerInfo.bot	actors/player	play			native	native Bot bot	wadsrc/static/zscript/actors/player/player.zs:2949	src/playsim/p_user.cpp:2152		1755df4aed	pending	/	
-field:PlayerInfo.BlendR	actors/player	play			native	native float BlendR	wadsrc/static/zscript/actors/player/player.zs:2950	src/playsim/p_user.cpp:2153	member src/zandronum/src/d_player.h:832	46359b4790	pending	/	
-field:PlayerInfo.BlendG	actors/player	play			native	native float BlendG	wadsrc/static/zscript/actors/player/player.zs:2951	src/playsim/p_user.cpp:2154	member src/zandronum/src/d_player.h:833	4c4a4b403a	pending	/	
-field:PlayerInfo.BlendB	actors/player	play			native	native float BlendB	wadsrc/static/zscript/actors/player/player.zs:2952	src/playsim/p_user.cpp:2155	member src/zandronum/src/d_player.h:834	1d03848ba8	pending	/	
-field:PlayerInfo.BlendA	actors/player	play			native	native float BlendA	wadsrc/static/zscript/actors/player/player.zs:2953	src/playsim/p_user.cpp:2156	member src/zandronum/src/d_player.h:835	e190c1b012	pending	/	
-field:PlayerInfo.LogText	actors/player	play			native	native String LogText	wadsrc/static/zscript/actors/player/player.zs:2954	src/playsim/p_user.cpp:2157	member src/zandronum/src/d_player.h:837	32f3b79447	pending	/	
+field:PlayerInfo.BlendR	actors/player	play			native	native float BlendR	wadsrc/static/zscript/actors/player/player.zs:2950	src/playsim/p_user.cpp:2153	member src/zandronum/src/d_player.h:832	46359b4790	bound	46359b4790	
+field:PlayerInfo.BlendG	actors/player	play			native	native float BlendG	wadsrc/static/zscript/actors/player/player.zs:2951	src/playsim/p_user.cpp:2154	member src/zandronum/src/d_player.h:833	4c4a4b403a	bound	4c4a4b403a	
+field:PlayerInfo.BlendB	actors/player	play			native	native float BlendB	wadsrc/static/zscript/actors/player/player.zs:2952	src/playsim/p_user.cpp:2155	member src/zandronum/src/d_player.h:834	1d03848ba8	bound	1d03848ba8	
+field:PlayerInfo.BlendA	actors/player	play			native	native float BlendA	wadsrc/static/zscript/actors/player/player.zs:2953	src/playsim/p_user.cpp:2156	member src/zandronum/src/d_player.h:835	e190c1b012	bound	e190c1b012	
+field:PlayerInfo.LogText	actors/player	play			native	native String LogText	wadsrc/static/zscript/actors/player/player.zs:2954	src/playsim/p_user.cpp:2157	member src/zandronum/src/d_player.h:837	32f3b79447	bound	32f3b79447	
 field:PlayerInfo.MinPitch	actors/player	play			native	native double MinPitch	wadsrc/static/zscript/actors/player/player.zs:2955	src/playsim/p_user.cpp:2158	member src/zandronum/src/d_player.h:839	d8e7d4c250	pending	/	
 field:PlayerInfo.MaxPitch	actors/player	play			native	native double MaxPitch	wadsrc/static/zscript/actors/player/player.zs:2956	src/playsim/p_user.cpp:2159	member src/zandronum/src/d_player.h:840	8ff4ea8067	pending	/	
 field:PlayerInfo.crouchfactor	actors/player	play			native	native double crouchfactor	wadsrc/static/zscript/actors/player/player.zs:2957	src/playsim/p_user.cpp:2160	member src/zandronum/src/d_player.h:844	c015144e8c	pending	/	
 field:PlayerInfo.crouchoffset	actors/player	play			native	native double crouchoffset	wadsrc/static/zscript/actors/player/player.zs:2958	src/playsim/p_user.cpp:2161	member src/zandronum/src/d_player.h:845	72bf1e6454	pending	/	
 field:PlayerInfo.crouchviewdelta	actors/player	play			native	native double crouchviewdelta	wadsrc/static/zscript/actors/player/player.zs:2959	src/playsim/p_user.cpp:2162	member src/zandronum/src/d_player.h:846	95e2b66289	pending	/	
-field:PlayerInfo.ConversationNPC	actors/player	play			native	native Actor ConversationNPC	wadsrc/static/zscript/actors/player/player.zs:2960	src/playsim/p_user.cpp:2163	member src/zandronum/src/d_player.h:851	641ee43cbf	pending	/	
-field:PlayerInfo.ConversationPC	actors/player	play			native	native Actor ConversationPC	wadsrc/static/zscript/actors/player/player.zs:2961	src/playsim/p_user.cpp:2164	member src/zandronum/src/d_player.h:851	e7fd53fd76	pending	/	
+field:PlayerInfo.ConversationNPC	actors/player	play			native	native Actor ConversationNPC	wadsrc/static/zscript/actors/player/player.zs:2960	src/playsim/p_user.cpp:2163	member src/zandronum/src/d_player.h:851	641ee43cbf	bound	641ee43cbf	
+field:PlayerInfo.ConversationPC	actors/player	play			native	native Actor ConversationPC	wadsrc/static/zscript/actors/player/player.zs:2961	src/playsim/p_user.cpp:2164	member src/zandronum/src/d_player.h:851	e7fd53fd76	bound	e7fd53fd76	
 field:PlayerInfo.ConversationNPCAngle	actors/player	play			native	native double ConversationNPCAngle	wadsrc/static/zscript/actors/player/player.zs:2962	src/playsim/p_user.cpp:2165	member src/zandronum/src/d_player.h:852	6b2957efb9	pending	/	
-field:PlayerInfo.ConversationFaceTalker	actors/player	play			native	native bool ConversationFaceTalker	wadsrc/static/zscript/actors/player/player.zs:2963	src/playsim/p_user.cpp:2166	member src/zandronum/src/d_player.h:853	e6ef6100ee	pending	/	
+field:PlayerInfo.ConversationFaceTalker	actors/player	play			native	native bool ConversationFaceTalker	wadsrc/static/zscript/actors/player/player.zs:2963	src/playsim/p_user.cpp:2166	member src/zandronum/src/d_player.h:853	e6ef6100ee	bound	e6ef6100ee	
 field:PlayerInfo.weapons	actors/player	play			native	native @ WeaponSlots weapons	wadsrc/static/zscript/actors/player/player.zs:2964	src/playsim/p_user.cpp:2170	member src/zandronum/src/d_player.h:848	a119d06775	pending	/	
 field:PlayerInfo.cmd	actors/player	play			native	native @ UserCmd cmd	wadsrc/static/zscript/actors/player/player.zs:2965	src/playsim/p_user.cpp:2167	member src/zandronum/src/d_player.h:722	cbf41517d4	pending	/	
 field:PlayerInfo.original_cmd	actors/player	play			native readonly	native readonly @ UserCmd original_cmd	wadsrc/static/zscript/actors/player/player.zs:2966	src/playsim/p_user.cpp:2168	member src/zandronum/src/d_player.h:723	94208f6404	pending	/	
@@ -8814,35 +8814,35 @@ hook:PlayerPawn.PickNextWeapon	c++					IFVIRTUALPTRNAME SelectWeapon	src/d_net.c
 hook:PlayerPawn.PickPrevWeapon	c++					IFVIRTUALPTRNAME SelectWeapon	src/d_net.cpp:2511	src/d_net.cpp:2511		86c0202b31	pending	/	
 hook:PlayerPawn.GetFlechetteItem	c++					IFVIRTUALPTRNAME UseFlechette	src/d_net.cpp:2556	src/d_net.cpp:2556		f1bf9e5777	pending	/	
 hook:Inventory.UseAll	c++					IFVIRTUALPTRNAME Net_DoCommand	src/d_net.cpp:2730	src/d_net.cpp:2730		397d39ed38	pending	/	
-hook:StaticEventHandler.OnRegister	c++					IFVIRTUAL DStaticEventHandler::OnRegister	src/events.cpp:1734	src/events.cpp:1734		e50780428b	pending	/	
-hook:StaticEventHandler.OnUnregister	c++					IFVIRTUAL DStaticEventHandler::OnUnregister	src/events.cpp:1745	src/events.cpp:1745		b81f45cbda	pending	/	
-hook:StaticEventHandler.OnEngineInitialize	c++					IFVIRTUAL DStaticEventHandler::OnEngineInitialize	src/events.cpp:1765	src/events.cpp:1765		34311c2f3c	pending	/	
-hook:StaticEventHandler.WorldLoaded	c++					IFVIRTUAL DStaticEventHandler::WorldLoaded	src/events.cpp:1777	src/events.cpp:1777		7454dbfdb7	pending	/	
-hook:StaticEventHandler.WorldUnloaded	c++					IFVIRTUAL DStaticEventHandler::WorldUnloaded	src/events.cpp:1789	src/events.cpp:1789		0377bf8d46	pending	/	
-hook:StaticEventHandler.WorldThingSpawned	c++					IFVIRTUAL DStaticEventHandler::WorldThingSpawned	src/events.cpp:1802	src/events.cpp:1802		5b8db32ef1	pending	/	
-hook:StaticEventHandler.WorldThingDied	c++					IFVIRTUAL DStaticEventHandler::WorldThingDied	src/events.cpp:1815	src/events.cpp:1815		3fb2a536b4	pending	/	
+hook:StaticEventHandler.OnRegister	c++					IFVIRTUAL DStaticEventHandler::OnRegister	src/events.cpp:1734	src/events.cpp:1734		e50780428b	bound	e50780428b	features/zscript engine/events.cpp, sent on a server and in single player
+hook:StaticEventHandler.OnUnregister	c++					IFVIRTUAL DStaticEventHandler::OnUnregister	src/events.cpp:1745	src/events.cpp:1745		b81f45cbda	bound	b81f45cbda	features/zscript engine/events.cpp, sent on a server and in single player
+hook:StaticEventHandler.OnEngineInitialize	c++					IFVIRTUAL DStaticEventHandler::OnEngineInitialize	src/events.cpp:1765	src/events.cpp:1765		34311c2f3c	bound	34311c2f3c	features/zscript engine/events.cpp, sent on a server and in single player
+hook:StaticEventHandler.WorldLoaded	c++					IFVIRTUAL DStaticEventHandler::WorldLoaded	src/events.cpp:1777	src/events.cpp:1777		7454dbfdb7	bound	7454dbfdb7	features/zscript engine/events.cpp, sent on a server and in single player
+hook:StaticEventHandler.WorldUnloaded	c++					IFVIRTUAL DStaticEventHandler::WorldUnloaded	src/events.cpp:1789	src/events.cpp:1789		0377bf8d46	bound	0377bf8d46	features/zscript engine/events.cpp, sent on a server and in single player
+hook:StaticEventHandler.WorldThingSpawned	c++					IFVIRTUAL DStaticEventHandler::WorldThingSpawned	src/events.cpp:1802	src/events.cpp:1802		5b8db32ef1	bound	5b8db32ef1	features/zscript engine/events.cpp, sent on a server and in single player
+hook:StaticEventHandler.WorldThingDied	c++					IFVIRTUAL DStaticEventHandler::WorldThingDied	src/events.cpp:1815	src/events.cpp:1815		3fb2a536b4	bound	3fb2a536b4	features/zscript engine/events.cpp, sent on a server and in single player
 hook:StaticEventHandler.WorldHitscanPreFired	c++					IFVIRTUAL DStaticEventHandler::WorldHitscanPreFired	src/events.cpp:1829	src/events.cpp:1829		bb53de03ac	pending	/	
 hook:StaticEventHandler.WorldRailgunPreFired	c++					IFVIRTUAL DStaticEventHandler::WorldRailgunPreFired	src/events.cpp:1857	src/events.cpp:1857		3fce8f5104	pending	/	
 hook:StaticEventHandler.WorldHitscanFired	c++					IFVIRTUAL DStaticEventHandler::WorldHitscanFired	src/events.cpp:1887	src/events.cpp:1887		8e6d866f99	pending	/	
 hook:StaticEventHandler.WorldRailgunFired	c++					IFVIRTUAL DStaticEventHandler::WorldRailgunFired	src/events.cpp:1904	src/events.cpp:1904		3b61cfee2d	pending	/	
 hook:StaticEventHandler.WorldThingGround	c++					IFVIRTUAL DStaticEventHandler::WorldThingGround	src/events.cpp:1921	src/events.cpp:1921		d773320d99	pending	/	
-hook:StaticEventHandler.WorldThingRevived	c++					IFVIRTUAL DStaticEventHandler::WorldThingRevived	src/events.cpp:1935	src/events.cpp:1935		86fd83a827	pending	/	
-hook:StaticEventHandler.WorldThingDamaged	c++					IFVIRTUAL DStaticEventHandler::WorldThingDamaged	src/events.cpp:1948	src/events.cpp:1948		9d84a6d668	pending	/	
-hook:StaticEventHandler.WorldThingDestroyed	c++					IFVIRTUAL DStaticEventHandler::WorldThingDestroyed	src/events.cpp:1967	src/events.cpp:1967		8a3da851c0	pending	/	
-hook:StaticEventHandler.WorldLinePreActivated	c++					IFVIRTUAL DStaticEventHandler::WorldLinePreActivated	src/events.cpp:1980	src/events.cpp:1980		ee696937db	pending	/	
-hook:StaticEventHandler.WorldLineActivated	c++					IFVIRTUAL DStaticEventHandler::WorldLineActivated	src/events.cpp:1997	src/events.cpp:1997		e59675d4ae	pending	/	
+hook:StaticEventHandler.WorldThingRevived	c++					IFVIRTUAL DStaticEventHandler::WorldThingRevived	src/events.cpp:1935	src/events.cpp:1935		86fd83a827	bound	86fd83a827	features/zscript engine/events.cpp, sent on a server and in single player
+hook:StaticEventHandler.WorldThingDamaged	c++					IFVIRTUAL DStaticEventHandler::WorldThingDamaged	src/events.cpp:1948	src/events.cpp:1948		9d84a6d668	bound	9d84a6d668	features/zscript engine/events.cpp, sent on a server and in single player
+hook:StaticEventHandler.WorldThingDestroyed	c++					IFVIRTUAL DStaticEventHandler::WorldThingDestroyed	src/events.cpp:1967	src/events.cpp:1967		8a3da851c0	bound	8a3da851c0	features/zscript engine/events.cpp, sent on a server and in single player
+hook:StaticEventHandler.WorldLinePreActivated	c++					IFVIRTUAL DStaticEventHandler::WorldLinePreActivated	src/events.cpp:1980	src/events.cpp:1980		ee696937db	bound	ee696937db	features/zscript engine/events.cpp, sent on a server and in single player
+hook:StaticEventHandler.WorldLineActivated	c++					IFVIRTUAL DStaticEventHandler::WorldLineActivated	src/events.cpp:1997	src/events.cpp:1997		e59675d4ae	bound	e59675d4ae	features/zscript engine/events.cpp, sent on a server and in single player
 hook:StaticEventHandler.WorldSectorDamaged	c++					IFVIRTUAL DStaticEventHandler::WorldSectorDamaged	src/events.cpp:2012	src/events.cpp:2012		88dcd84cd7	pending	/	
 hook:StaticEventHandler.WorldLineDamaged	c++					IFVIRTUAL DStaticEventHandler::WorldLineDamaged	src/events.cpp:2035	src/events.cpp:2035		50371e94c1	pending	/	
-hook:StaticEventHandler.WorldLightning	c++					IFVIRTUAL DStaticEventHandler::WorldLightning	src/events.cpp:2058	src/events.cpp:2058		1f8ba29863	pending	/	
-hook:StaticEventHandler.WorldTick	c++					IFVIRTUAL DStaticEventHandler::WorldTick	src/events.cpp:2070	src/events.cpp:2070		876f409d6b	pending	/	
+hook:StaticEventHandler.WorldLightning	c++					IFVIRTUAL DStaticEventHandler::WorldLightning	src/events.cpp:2058	src/events.cpp:2058		1f8ba29863	bound	1f8ba29863	features/zscript engine/events.cpp, sent on a server and in single player
+hook:StaticEventHandler.WorldTick	c++					IFVIRTUAL DStaticEventHandler::WorldTick	src/events.cpp:2070	src/events.cpp:2070		876f409d6b	bound	876f409d6b	features/zscript engine/events.cpp, sent on a server and in single player
 hook:StaticEventHandler.RenderOverlay	c++					IFVIRTUAL DStaticEventHandler::RenderOverlay	src/events.cpp:2108	src/events.cpp:2108		bdb80efd22	pending	/	
 hook:StaticEventHandler.RenderUnderlay	c++					IFVIRTUAL DStaticEventHandler::RenderUnderlay	src/events.cpp:2121	src/events.cpp:2121		a717779c52	pending	/	
-hook:StaticEventHandler.PlayerEntered	c++					IFVIRTUAL DStaticEventHandler::PlayerEntered	src/events.cpp:2134	src/events.cpp:2134		afdaaf964f	pending	/	
-hook:StaticEventHandler.PlayerSpawned	c++					IFVIRTUAL DStaticEventHandler::PlayerSpawned	src/events.cpp:2146	src/events.cpp:2146		8522a5244d	pending	/	
+hook:StaticEventHandler.PlayerEntered	c++					IFVIRTUAL DStaticEventHandler::PlayerEntered	src/events.cpp:2134	src/events.cpp:2134		afdaaf964f	bound	afdaaf964f	features/zscript engine/events.cpp, sent on a server and in single player
+hook:StaticEventHandler.PlayerSpawned	c++					IFVIRTUAL DStaticEventHandler::PlayerSpawned	src/events.cpp:2146	src/events.cpp:2146		8522a5244d	bound	8522a5244d	features/zscript engine/events.cpp, sent on a server and in single player
 hook:StaticEventHandler.PlayerRespawning	c++					IFVIRTUAL DStaticEventHandler::PlayerRespawning	src/events.cpp:2159	src/events.cpp:2159		6cd65238aa	pending	/	
-hook:StaticEventHandler.PlayerRespawned	c++					IFVIRTUAL DStaticEventHandler::PlayerRespawned	src/events.cpp:2174	src/events.cpp:2174		2fea5345e9	pending	/	
-hook:StaticEventHandler.PlayerDied	c++					IFVIRTUAL DStaticEventHandler::PlayerDied	src/events.cpp:2186	src/events.cpp:2186		d8aa30196b	pending	/	
-hook:StaticEventHandler.PlayerDisconnected	c++					IFVIRTUAL DStaticEventHandler::PlayerDisconnected	src/events.cpp:2198	src/events.cpp:2198		3f13ca21ea	pending	/	
+hook:StaticEventHandler.PlayerRespawned	c++					IFVIRTUAL DStaticEventHandler::PlayerRespawned	src/events.cpp:2174	src/events.cpp:2174		2fea5345e9	bound	2fea5345e9	features/zscript engine/events.cpp, sent on a server and in single player
+hook:StaticEventHandler.PlayerDied	c++					IFVIRTUAL DStaticEventHandler::PlayerDied	src/events.cpp:2186	src/events.cpp:2186		d8aa30196b	bound	d8aa30196b	features/zscript engine/events.cpp, sent on a server and in single player
+hook:StaticEventHandler.PlayerDisconnected	c++					IFVIRTUAL DStaticEventHandler::PlayerDisconnected	src/events.cpp:2198	src/events.cpp:2198		3f13ca21ea	bound	3f13ca21ea	features/zscript engine/events.cpp, sent on a server and in single player
 hook:StaticEventHandler.UiProcess	c++					IFVIRTUAL DStaticEventHandler::UiProcess	src/events.cpp:2210	src/events.cpp:2210		b4f6688ef7	pending	/	
 hook:StaticEventHandler.InputProcess	c++					IFVIRTUAL DStaticEventHandler::InputProcess	src/events.cpp:2228	src/events.cpp:2228		0470033030	pending	/	
 hook:StaticEventHandler.UiTick	c++					IFVIRTUAL DStaticEventHandler::UiTick	src/events.cpp:2247	src/events.cpp:2247		805e0aaad4	pending	/	
@@ -8851,9 +8851,9 @@ hook:StaticEventHandler.NetworkCommandProcess	c++					IFVIRTUAL DStaticEventHand
 hook:StaticEventHandler.InterfaceProcess	c++					IFVIRTUAL DStaticEventHandler::ConsoleProcess	src/events.cpp:2287	src/events.cpp:2287		52e2b85363	pending	/	
 hook:StaticEventHandler.ConsoleProcess	c++					IFVIRTUAL DStaticEventHandler::ConsoleProcess	src/events.cpp:2307	src/events.cpp:2307		52e2b85363	pending	/	
 hook:StaticEventHandler.NetworkProcess	c++					IFVIRTUAL DStaticEventHandler::ConsoleProcess	src/events.cpp:2328	src/events.cpp:2328		52e2b85363	pending	/	
-hook:StaticEventHandler.CheckReplacement	c++					IFVIRTUAL DStaticEventHandler::CheckReplacement	src/events.cpp:2350	src/events.cpp:2350		9e6107ae64	pending	/	
-hook:StaticEventHandler.CheckReplacee	c++					IFVIRTUAL DStaticEventHandler::CheckReplacee	src/events.cpp:2365	src/events.cpp:2365		47930aabea	pending	/	
-hook:StaticEventHandler.NewGame	c++					IFVIRTUAL DStaticEventHandler::NewGame	src/events.cpp:2380	src/events.cpp:2380		f7a2ab5907	pending	/	
+hook:StaticEventHandler.CheckReplacement	c++					IFVIRTUAL DStaticEventHandler::CheckReplacement	src/events.cpp:2350	src/events.cpp:2350		9e6107ae64	bound	9e6107ae64	features/zscript engine/events.cpp, sent on a server and in single player
+hook:StaticEventHandler.CheckReplacee	c++					IFVIRTUAL DStaticEventHandler::CheckReplacee	src/events.cpp:2365	src/events.cpp:2365		47930aabea	bound	47930aabea	features/zscript engine/events.cpp, sent on a server and in single player
+hook:StaticEventHandler.NewGame	c++					IFVIRTUAL DStaticEventHandler::NewGame	src/events.cpp:2380	src/events.cpp:2380		f7a2ab5907	bound	f7a2ab5907	features/zscript engine/events.cpp, sent on a server and in single player
 hook:PlayerPawn.InvNext	c++					IFVM CCMD	src/g_game.cpp:475	src/g_game.cpp:475		fa6c613440	pending	/	
 hook:PlayerPawn.InvPrev	c++					IFVM CCMD	src/g_game.cpp:486	src/g_game.cpp:486		fa6c613440	pending	/	
 hook:PlayerPawn.PlayerFinishLevel	c++					IFVM G_PlayerFinishLevel	src/g_game.cpp:1404	src/g_game.cpp:1404		61f4753b58	pending	/	

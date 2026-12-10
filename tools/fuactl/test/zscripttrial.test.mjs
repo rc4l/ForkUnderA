@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
-import { trialFiles, trialSpec, trialResults, judgeTrialLog, uzdoomScriptErrors, trialArg, runTrialInUzdoom, loadWarnings, judgeWarnings, judgeLaunchFor, trialState, judgeSaveLoad, hostedConfigs, judgeHostedFor, TRIALS_DIR, SETTLE_TICS } from "../scenarios/zscripttrial.mjs";
+import { trialFiles, trialSpec, trialPk3, trialResults, judgeTrialLog, uzdoomScriptErrors, trialArg, runTrialInUzdoom, loadWarnings, judgeWarnings, judgeLaunchFor, trialState, judgeSaveLoad, hostedConfigs, judgeHostedFor, TRIALS_DIR, SETTLE_TICS } from "../scenarios/zscripttrial.mjs";
+import { readPk3, readWad } from "../src/udmf.mjs";
 
 const spec = (checks) => ({ name: "t", checks, what: "w", map: "MAP01", settleTics: 1 });
 
@@ -18,7 +19,15 @@ test("a trial folder packs every file by its path, without trial.json", () => {
 
 test("a spec fills in its defaults", () => {
   const s = trialSpec("x", "/d", () => JSON.stringify({ checks: ["a"] }));
-  assert.deepEqual(s, { name: "x", dir: "/d", what: "x", checks: ["a"], map: "MAP01", settleTics: SETTLE_TICS, warnings: null, uzdoom: "loads", summon: null, saveload: null });
+  assert.deepEqual(s, { name: "x", dir: "/d", what: "x", checks: ["a"], map: "MAP01", settleTics: SETTLE_TICS, warnings: null, uzdoom: "loads", summon: null, saveload: null, hosted: null, room: false });
+});
+
+test("a trial asking for a room carries it as maps/MAP01.wad, and one that does not carries its own files alone", () => {
+  const files = () => [{ name: "zscript.zs", data: Buffer.from("x") }];
+  assert.deepEqual(readPk3(trialPk3({ dir: "/d", room: false }, files)).map((f) => f.name), ["zscript.zs"]);
+  const room = readPk3(trialPk3({ dir: "/d", room: true }, files));
+  assert.deepEqual(room.map((f) => f.name), ["zscript.zs", "maps/MAP01.wad"]);
+  assert.deepEqual(readWad(room[1].data).map((l) => l.name).slice(0, 2), ["MAP01", "TEXTMAP"]);
 });
 
 test("a trial's state is each key's last value", () => {
@@ -77,6 +86,7 @@ test("every trial's spec reads, and a trial UZDoom must refuse says so", () => {
   for (const name of fs.readdirSync(TRIALS_DIR)) trialSpec(name);
   assert.equal(trialSpec("trial_badsyntax").uzdoom, "error");
   assert.deepEqual(trialSpec("trial_badsyntax").warnings, ["skipped zscript.zs"]);
+  assert.deepEqual(hostedConfigs(trialSpec("trial_handler")), [{ name: "hosted", players: 1, observers: 1 }]);
 });
 
 test("the last verdict a check logged is its result", () => {

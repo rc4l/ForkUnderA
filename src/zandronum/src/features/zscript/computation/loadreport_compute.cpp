@@ -23,6 +23,8 @@ const KindWords Words[int(WarnKind::Count)] = {
 	{ "standin", "class FUA never runs", "classes FUA never runs" },
 	{ "body", "function that failed to compile", "functions that failed to compile" },
 	{ "skipped", "skipped lump", "skipped lumps" },
+	{ "never-runs", "override that never runs", "overrides that never run" },
+	{ "consoleplayer", "function reading consoleplayer in play", "functions reading consoleplayer in play" },
 };
 
 } // namespace

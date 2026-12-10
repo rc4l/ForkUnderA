@@ -48,6 +48,7 @@
 #include "features/net-session/computation/movebuffer_compute.h"
 #include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] the client census scope
 #include "features/sticky/sticky.h"   // [MGOOOOOO] the end-of-tic pass
+#include "features/zscript/zscript.h"   // [rc4l] TicStarting, WorldTick
 
 extern gamestate_t wipegamestate;
 
@@ -145,6 +146,9 @@ void P_Ticker (void)
 			return;
 		}
 	}
+
+	// [rc4l] features/zscript: what script reads as consoleplayer this tic.
+	zs::TicStarting ();
 
 	P_NewPspriteTick();
 
@@ -416,6 +420,9 @@ void P_Ticker (void)
 	// [AK] Also do this if we're using the free chasecam.
 	if ( CLIENTDEMO_IsPlaying() && CLIENTDEMO_ShouldLetFreeSpectatorThink() )
 		CLIENTDEMO_FreeSpectatorPlayerThink();
+
+	// [rc4l] features/zscript: WorldTick after the players think and before the thinkers, as on UZDoom.
+	zs::WorldTick ();
 
 	// [BB] The server has no status bar.
 	if ( NETWORK_GetState( ) != NETSTATE_SERVER )

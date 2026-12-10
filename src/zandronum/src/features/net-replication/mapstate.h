@@ -7,6 +7,7 @@
 #define ZX_MAPSTATE_H
 
 #include "features/net-replication/computation/mapstate_compute.h"
+#include "features/net-replication/computation/staterows_compute.h"
 
 namespace zx { namespace netreplication {
 
@@ -22,11 +23,18 @@ void TouchSide(int index);
 void NoteSentSector(int index, unsigned families);
 void NoteSentLine(int index, unsigned families);
 
-// [rc4l] The tic's end on a server: the touched rows' changes to every client, then a slice of every row compared, so a change nobody touched still goes out within a second and is counted as missed.
+// [rc4l] Families of the level's row or a player's that a command sent with these ServerCommandFlags, held as sent only when the command went to every client.
+void NoteSentLevel(unsigned families, unsigned flags);
+void NoteSentPlayer(int player, unsigned families, unsigned flags);
+
+// [rc4l] The tic's end on a server: the level's and players' changes and the touched rows' to every client, then a slice of every map row compared, so a change nobody touched still goes out within a second and is counted as missed.
 void SendChanges();
 
 // [rc4l] A joiner: every family that differs from the level's start, to it alone.
 void SendToJoiner(unsigned client);
+
+// [rc4l] A joiner: the level's counts, to it alone, once the actors whose spawns would have counted them again are sent.
+void SendLevelToJoiner(unsigned client);
 
 }} // namespace zx::netreplication
 

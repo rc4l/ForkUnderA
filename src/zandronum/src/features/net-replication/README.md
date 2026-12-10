@@ -26,6 +26,17 @@ polyobjects run on clients too and keep their own sends.
   sent a sector's gravity, reflection and plane angle to every client on each join, and never sent a sector's
   special or a line's monster, projectile or hitscan blocking at all.
 
+## The level and the players
+
+The level's gravity and air control and its six counts (monsters, items and secrets, total and found) are one row, and
+each player's health, frags and kills another. They are compared whole at the tic's end with what clients were last
+sent (`SendChanges`, `ComputeLevelChanges`, `ComputePlayerChanges`), so a change goes out whatever made it: a script's
+write, an ACS or DECORATE one, a spawn and removal inside one tic, or an engine path that sends nothing. The commands
+that already send a family to every client note it as sent (`NoteSentLevel`, `NoteSentPlayer` in `sv_commands.cpp`),
+so a kill or a hit is not sent twice. A player who entered gets their whole row sent once, as a script may change it in
+the tic they enter. A joiner gets every level count once its actors are sent (`SendLevelToJoiner`), since its own
+spawns counted from those actors alone (`netsync`, `zstrial-trial_handler`).
+
 ## Actors
 
 A monster or other non-player that takes damage and lives sends its health to every client at the tic's end, once
@@ -91,7 +102,7 @@ at most `kParticlesPerTic` a tic each, counting the rest in `net/particles_unsen
 
 ## Public header
 
-`mapstate.h` for the map state above, `actorstate.h` and `playerstate.h` for actors and players, `translations.h` and
+`mapstate.h` for the map state, the level and the players above, `actorstate.h` and `playerstate.h` for actors and players, `translations.h` and
 `effects.h` for scripts' translations and particles, and `sv_commands.h` for the rest. Calls to `sv_commands.h` from game
 code are counted by `net-sends-through-replication` (`tools/boundary-rules.json`), which may only shrink.
 
@@ -99,7 +110,8 @@ code are counted by `net-sends-through-replication` (`tools/boundary-rules.json`
 
 - `computation/mapstate_compute.{h,cpp}` (the families, what changed, what a compact send covered) with its
   `_test.cpp`.
-- `mapstate.{h,cpp}` (the snapshots, the touched rows, the audit, the joiner, `fua_net_replication`).
+- `mapstate.{h,cpp}` (the snapshots, the touched rows, the level and player rows, the audit, the joiner, `fua_net_replication`).
+- `computation/staterows_compute.{h,cpp}` (the level's and players' rows and families) with its `_test.cpp`.
 - `computation/actorstate_compute.{h,cpp}` with its `_test.cpp`, and `actorstate.{h,cpp}` (`NoteDamaged`, `SendWoundedHealth`, `SendFloorClip`, `SendThingAngle`, `SendThingProperty`, `SendFadedAlpha`, `SendThingTranslation`, `SendThingFrame`, `SendSpawnedThing`, `SendSpawnedMissile`, `SendPuff`).
 - `playerstate.{h,cpp}` (`SendUserCVar`, `SendSelectedInventory`, `SendPlayerSoundClass`, `SendWeaponAmmo`, `SendPlayerArmor`, `SendInventoryAmount`, `SendTakenInventory`, `SendGivenInventory`).
 - `rotation.{h,cpp}` (`SendMapUsedStatus`).
@@ -130,6 +142,9 @@ code are counted by `net-sends-through-replication` (`tools/boundary-rules.json`
 - `thingdef/thingdef_codeptr.cpp` `A_FireBullets` and `A_CustomBulletAttack`: `SendSpawnedMissile` for a bullet's missile once it is aimed at the puff (`features/decorate-uzdoom`).
 - `sv_main.cpp` `SERVER_Tick`: `SendChanges` after `G_Ticker`; the two full updates call `SendToJoiner` between
   `SERVER_UpdateLines` and `SERVER_UpdateSectors`, which keep only the families not here.
+- `sv_main.cpp` `SERVER_SendFullUpdate`: `SendLevelToJoiner` in a cooperative game, in place of its four item and secret counts.
+- `sv_commands.cpp`: the level count, game mode limit, player health, frag and kill commands call `NoteSentLevel` or
+  `NoteSentPlayer`.
 - Touches in `p_acs.cpp`, `p_ceiling.cpp`, `p_doors.cpp`, `p_floor.cpp`, `p_lnspec.cpp`, `p_plats.cpp`,
   `p_sectors.cpp`, `p_spec.cpp`, `p_switch.cpp` and `g_game.cpp`'s map reset, where those sends were.
 - `sv_commands.cpp`: `SERVERCOMMANDS_SetLineTextureParts` sends the textures a mask names, and

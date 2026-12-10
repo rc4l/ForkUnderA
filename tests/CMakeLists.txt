@@ -333,9 +333,7 @@ if(NET_TEST_SOURCES AND NOT EMSCRIPTEN)
   gtest_discover_tests(zandrox_tests_net)
 endif()
 
-# [rc4l] features/zscript's headless target: the ported compiler and interpreter on FUA's own object core, with no
-# engine linked. Its *_zstest.cpp tests colocate in features/zscript; the zscript shim's i_system.h comes first on the
-# include path, and its headless.cpp stands in for the console and the error handler.
+# [rc4l] features/zscript's headless target, the ported compiler and interpreter on FUA's own object core with no engine linked.
 file(GLOB_RECURSE ZSCRIPT_TEST_SOURCES CONFIGURE_DEPENDS "${ENGINE_SRC}/features/zscript/*_zstest.cpp")
 # [rc4l] A cross build such as the browser's imports lemon and re2c from a native build, which this test build has none of.
 if(ZSCRIPT_TEST_SOURCES AND NOT CMAKE_CROSSCOMPILING)
@@ -377,6 +375,7 @@ if(ZSCRIPT_TEST_SOURCES AND NOT CMAKE_CROSSCOMPILING)
     "${ENGINE_SRC}/features/zscript/computation/nativestatus_compute.cpp"
     "${ENGINE_SRC}/features/zscript/computation/loadreport_compute.cpp"
     "${ENGINE_SRC}/features/zscript/computation/shadowstorage_compute.cpp"
+    "${ENGINE_SRC}/features/zscript/computation/events_compute.cpp"
     "${ENGINE_SRC}/memarena.cpp"
     "${ENGINE_SRC}/features/dtoa-lock/dtoalock.cpp"
     "${ENGINE_SRC}/m_random.cpp" "${ENGINE_SRC}/sfmt/SFMT.cpp" "${ENGINE_SRC}/../zlib/crc32.c"

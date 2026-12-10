@@ -6,6 +6,7 @@
 #include "actor.h"
 #include "dthinker.h"
 #include "info.h"
+#include "p_enemy.h"
 #include "p_local.h"
 #include "p_lnspec.h"
 
@@ -153,6 +154,15 @@ DEFINE_ACTION_FUNCTION(AActor, SetOrigin)
 		self->PrevY = self->y;
 		self->PrevZ = self->z;
 	}
+	return 0;
+}
+
+// [rc4l] UZDoom's A_Wander through the engine's own, which DECORATE's calls with the same CHF_ flags.
+DEFINE_ACTION_FUNCTION(AActor, A_Wander)
+{
+	PARAM_SELF_PROLOGUE(AActor);
+	PARAM_INT(flags);
+	DoWander(self, flags);
 	return 0;
 }
 

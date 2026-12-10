@@ -43,6 +43,7 @@
 #include "i_system.h"
 #include "doomerrors.h"
 #include "farchive.h"
+#include "g_level.h"
 // [BB] New #includes.
 #include "cl_demo.h"
 #include "doomstat.h"
@@ -225,6 +226,7 @@ void DThinker::SerializeAll(FArchive &arc, bool hubLoad)
 
 DThinker::DThinker (int statnum) throw()
 {
+	Level = &level;
 	NextThinker = NULL;
 	PrevThinker = NULL;
 	if (bSerialOverride)
@@ -242,12 +244,18 @@ DThinker::DThinker (int statnum) throw()
 
 DThinker::DThinker(no_link_type foo) throw()
 {
+	Level = &level;
 	foo;	// Avoid unused argument warnings.
 }
 
 DThinker::~DThinker ()
 {
 	assert(NextThinker == NULL && PrevThinker == NULL);
+}
+
+void DThinker::CallPostBeginPlay ()
+{
+	zs::CallPostBeginPlay (this);
 }
 
 void DThinker::Destroy ()
@@ -494,7 +502,7 @@ int DThinker::TickThinkers (FThinkerList *list, FThinkerList *dest)
 				node->Remove();
 				dest->AddTail(node);
 			}
-			zs::CallPostBeginPlay(node);
+			node->CallPostBeginPlay();
 			// [Kaori-Chani] features/net-snapshot: before its first Tick, its spawner having
 			// finished with it.
 			zx::netsnapshot::NoteFirstTick( node );

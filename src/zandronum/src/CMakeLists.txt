@@ -1873,6 +1873,8 @@ add_executable( zdoom WIN32
 	features/zscript/engine/actors.cpp
 	features/zscript/engine/actornatives.cpp
 	features/zscript/engine/saves.cpp
+	features/zscript/engine/events.cpp
+	features/zscript/engine/players.cpp
 	zzautozend.cpp
 )
 

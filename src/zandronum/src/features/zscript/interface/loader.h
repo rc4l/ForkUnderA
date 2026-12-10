@@ -17,11 +17,13 @@ int CompileScriptLump(int lump);
 // [rc4l] Generates code for every function the compiled lumps declared, and lets the VM run once a build succeeds; returns the errors.
 int BuildScriptFunctions(bool stubModBodies = false);
 
-// [rc4l] Compiles FUA's library and every mod's ZSCRIPT lumps in load order and builds them; a mod lump that does not compile is skipped with a warning, taken back by loading again without it. False when the library fails, which leaves nothing loaded.
 // [rc4l] Compiles the library and mods' scripts, leaving out each mod that fails; with build false their functions wait for BuildLoadedScripts, as UZDoom builds them after DECORATE.
 bool LoadScripts(bool build = true);
 // [rc4l] Builds the functions a load left for later, if any.
 void BuildLoadedScripts();
+
+// [rc4l] What the engine frees before a load's classes go, its event handlers; null in a build without them.
+extern void (*BeforeUnload)();
 
 // [rc4l] Whether a load is in place, until UnloadScripts.
 bool ScriptsLoaded();

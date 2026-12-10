@@ -5,6 +5,7 @@
 
 #include "c_cvars.h"
 #include "c_dispatch.h"
+#include "d_player.h"
 #include "doomdef.h"
 #include "doomstat.h"
 #include "r_data/colormaps.h"
@@ -16,6 +17,7 @@
 #include "features/net-protocol/lineflags.h"
 #include "features/net-replication/actorstate.h"
 #include "features/net-replication/computation/mapstate_compute.h"
+#include "features/net-replication/computation/staterows_compute.h"
 #include "features/net-session/netrole.h"
 #include "features/telemetry/telemetry.h"
 
@@ -122,6 +124,62 @@ void SendLine(int i, unsigned bits, ULONG extra, ServerCommandFlags flags)
 
 void SendSide(int i, unsigned, ULONG extra, ServerCommandFlags flags) { SERVERCOMMANDS_SetSideFlags(i, extra, flags); }
 
+LevelRow ReadLevel(int)
+{
+	LevelRow row;
+	row.gravity = level.gravity;
+	row.airControl = level.aircontrol.Raw();
+	row.totalMonsters = level.total_monsters;
+	row.killedMonsters = level.killed_monsters;
+	row.totalItems = level.total_items;
+	row.foundItems = level.found_items;
+	row.totalSecrets = level.total_secrets;
+	row.foundSecrets = level.found_secrets;
+	return row;
+}
+
+PlayerRow ReadPlayer(int i)
+{
+	const player_t &p = players[i];
+	PlayerRow row;
+	row.inGame = playeringame[i];
+	row.health = p.health;
+	row.bodyHealth = p.mo != NULL ? p.mo->health : 0;
+	row.frags = p.fragcount;
+	row.kills = p.killcount;
+	return row;
+}
+
+LevelRow TakeLevel(const LevelRow &sent, const LevelRow &now, unsigned families) { return ComputeTakeFamilies(sent, now, families); }
+PlayerRow TakePlayer(const PlayerRow &sent, const PlayerRow &now, unsigned families) { return ComputeTakeFamilies(sent, now, families); }
+
+// [rc4l] The commands that send a level row's families, in LevelFamily's order.
+void (*const LevelSends[LF_Count])(ULONG, ServerCommandFlags) = {
+	SERVERCOMMANDS_SetGameModeLimits, SERVERCOMMANDS_SetMapNumTotalMonsters, SERVERCOMMANDS_SetMapNumKilledMonsters,
+	SERVERCOMMANDS_SetMapNumTotalItems, SERVERCOMMANDS_SetMapNumFoundItems, SERVERCOMMANDS_SetMapNumTotalSecrets,
+	SERVERCOMMANDS_SetMapNumFoundSecrets,
+};
+
+// [rc4l] The commands that send a player row's families, in PlayerFamily's order; presence has none.
+void (*const PlayerSends[PF_Count - 1])(ULONG, ULONG, ServerCommandFlags) = {
+	SERVERCOMMANDS_SetPlayerHealth, SERVERCOMMANDS_SetPlayerFrags, SERVERCOMMANDS_SetPlayerKillCount,
+};
+
+void SendLevel(int, unsigned bits, ULONG extra, ServerCommandFlags flags)
+{
+	for (int f = 0; f < LF_Count; f++)
+		if (bits & (1u << f)) LevelSends[f](extra, flags);
+}
+
+void SendPlayer(int i, unsigned bits, ULONG extra, ServerCommandFlags flags)
+{
+	for (int f = 0; f < PF_Count - 1; f++)
+		if (bits & (1u << f)) PlayerSends[f](i, extra, flags);
+}
+
+// [rc4l] Whether a command sent with these flags went to every client, a joiner's full update covering one it skipped for want of it.
+bool ToEveryClient(unsigned flags) { return (flags & (SVCF_SKIPTHISCLIENT | SVCF_ONLYTHISCLIENT | SVCF_ONLY_CONNECTIONTYPE_0 | SVCF_ONLY_CONNECTIONTYPE_1)) == 0; }
+
 // [rc4l] One kind of row (sectors, lines or sides): its look at the level's start and as last sent, the rows touched this tic, and the audit's place.
 template <typename Look>
 struct Rows
@@ -175,6 +233,15 @@ struct Rows
 		return bits;
 	}
 
+	// [rc4l] Every row compared and its changes sent, for kinds that change too often or from too many places to touch.
+	void SendAll()
+	{
+		int rows = 0;
+		for (int i = 0; i < (int)sent.size(); i++) rows += Flush(i) != 0;
+		g_totalSent += rows;
+		ZX_COUNT("net/replication_sent", "rows", rows);
+	}
+
 	void SendTouched()
 	{
 		int rows = 0;
@@ -219,12 +286,17 @@ struct Rows
 int SectorCount() { return numsectors; }
 int LineCount() { return numlines; }
 int SideCount() { return numsides; }
+int LevelCount() { return 1; }
+int PlayerCount() { return MAXPLAYERS; }
 
 Rows<SectorLook> g_sectors = { "sector", SectorCount, ReadSector, ComputeSectorChanges, SendSector, TakeSector };
 Rows<LineLook> g_lines = { "line", LineCount, ReadLine, ComputeLineChanges, SendLine, TakeLine };
 Rows<uint32_t> g_sides = { "side", SideCount, ReadSide, SideChanges, SendSide, TakeSide };
+Rows<LevelRow> g_level = { "level", LevelCount, ReadLevel, ComputeLevelChanges, SendLevel, TakeLevel };
+Rows<PlayerRow> g_players = { "player", PlayerCount, ReadPlayer, ComputePlayerChanges, SendPlayer, TakePlayer };
 
 template <typename Fn> void EachKind(Fn fn) { fn(g_sectors); fn(g_lines); fn(g_sides); }
+template <typename Fn> void EachWhole(Fn fn) { fn(g_level); fn(g_players); }
 
 } // namespace
 
@@ -234,6 +306,7 @@ void BeginLevel()
 {
 	if (!zx::net::IsServer()) return;
 	EachKind([](auto &rows) { rows.Begin(); });
+	EachWhole([](auto &rows) { rows.Begin(); });
 	g_totalSent = g_totalMissed = 0;
 	g_firstMiss = "";
 }
@@ -244,10 +317,24 @@ void TouchSide(int index) { g_sides.Touch(index); }
 void NoteSentSector(int index, unsigned families) { g_sectors.NoteSent(index, families); }
 void NoteSentLine(int index, unsigned families) { g_lines.NoteSent(index, families); }
 
+void NoteSentLevel(unsigned families, unsigned flags)
+{
+	if (zx::net::IsServer() && ToEveryClient(flags)) g_level.NoteSent(0, families);
+}
+
+void NoteSentPlayer(int player, unsigned families, unsigned flags)
+{
+	if (zx::net::IsServer() && ToEveryClient(flags)) g_players.NoteSent(player, families);
+}
+
 void SendChanges()
 {
 	if (!zx::net::IsServer()) return;
 	SendWoundedHealth();
+	EachWhole([](auto &rows) {
+		if (!rows.Ready()) rows.Begin();
+		rows.SendAll();
+	});
 	EachKind([](auto &rows) {
 		if (!rows.Ready()) rows.Begin();
 		rows.SendTouched();
@@ -260,6 +347,11 @@ void SendToJoiner(unsigned client)
 	EachKind([client](auto &rows) {
 		if (rows.Ready()) rows.Joiner(client);
 	});
+}
+
+void SendLevelToJoiner(unsigned client)
+{
+	if (zx::net::IsServer()) SendLevel(0, LF_Counts, client, SVCF_ONLYTHISCLIENT);
 }
 
 }} // namespace zx::netreplication

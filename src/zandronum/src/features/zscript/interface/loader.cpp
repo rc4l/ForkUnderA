@@ -14,6 +14,7 @@
 #include "features/zscript/backend/codegen_doom.h"
 #include "features/zscript/backend/vmbuilder.h"
 #include "features/zscript/interface/loadreport.h"
+#include "features/zscript/interface/eventslots.h"
 #include "features/zscript/interface/overrides.h"
 #include "features/zscript/interface/standins.h"
 
@@ -52,6 +53,7 @@ void FreeScriptData()
 	for (auto cls : PClass::m_Types) cls->DestroyScriptValues();
 	ClearStandIns();
 	ClearScriptOverrides();
+	ClearEventSlots();
 	for (auto cls : PClass::m_Types) cls->ForgetScriptData();
 	VMFunction::DeleteAll();
 	ClearImports();
@@ -116,6 +118,7 @@ static void FinishLoad()
 {
 	Loaded = true;
 	FindScriptOverrides();
+	FindEventSlots();
 	PrintLoadSummaries();
 }
 
@@ -173,9 +176,12 @@ void BuildLoadedScripts()
 	FinishLoad();
 }
 
+void (*BeforeUnload)() = nullptr;
+
 void UnloadScripts()
 {
 	if (!Loaded && Built) return;
+	if (BeforeUnload != nullptr) BeforeUnload();
 	FreeScriptData();
 	Loaded = false;
 	Built = true;

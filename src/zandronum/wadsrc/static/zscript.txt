@@ -20,6 +20,7 @@ version "5.0.0"
 #include "zscript/mapdata.zs"
 #include "zscript/constants.zs"
 #include "zscript/destructible.zs"
+#include "zscript/events.zs"
 #include "zscript/visualthinker.zs"
 
 #include "zscript/actors/actor.zs"

@@ -31,7 +31,7 @@ class TrialMapHandler : EventHandler
 	}
 }
 
-// [rc4l] The static handler GameInfo adds: it counts the targets' events, gives the first player items, sets the level's gravity, swaps Zombieman for ShotgunGuy, and prints each check.
+// [rc4l] The static handler GameInfo adds: it counts the targets' events, gives each entering player items, sets the level's gravity, swaps Zombieman for ShotgunGuy, and prints each check.
 class TrialStaticHandler : StaticEventHandler
 {
 	const TARGET_COUNT = 3;
@@ -39,7 +39,8 @@ class TrialStaticHandler : StaticEventHandler
 	bool loaded;
 	int spawned, damaged, died;
 	int ticsSinceTargets;
-	PlayerPawn first;
+	bool targetsUp;
+	Vector3 origin;
 	Array<Actor> targets;
 	Class<Actor> swapped;
 
@@ -73,12 +74,14 @@ class TrialStaticHandler : StaticEventHandler
 		{
 			spawned++;
 		}
-		else if (e.Thing is "PlayerPawn" && first == null)
+		else if (e.Thing is "PlayerPawn" && !targetsUp)
 		{
-			first = PlayerPawn(e.Thing);
+			// [rc4l] Once, by the first pawn, as a server may replace a spectator's pawn when it joins.
+			targetsUp = true;
+			origin = e.Thing.pos;
 			for (int i = 0; i < TARGET_COUNT; i++)
 			{
-				targets.Push(Actor.Spawn("TrialTarget", first.pos + (128, (i - 1) * 64, 32)));
+				targets.Push(Actor.Spawn("TrialTarget", origin + (128, (i - 1) * 64, 32)));
 			}
 		}
 	}
@@ -95,7 +98,7 @@ class TrialStaticHandler : StaticEventHandler
 
 	override void WorldTick()
 	{
-		if (first == null) return;
+		if (!targetsUp) return;
 		ticsSinceTargets++;
 		if (ticsSinceTargets == 10)
 		{
@@ -107,18 +110,19 @@ class TrialStaticHandler : StaticEventHandler
 		}
 		else if (ticsSinceTargets == 20)
 		{
-			Actor swap = Actor.Spawn("Zombieman", first.pos + (-128, 0, 0), ALLOW_REPLACE);
+			Actor swap = Actor.Spawn("Zombieman", origin + (-128, 0, 0), ALLOW_REPLACE);
 			swapped = swap.GetClass();
 			swap.Destroy();
 		}
 		else if (ticsSinceTargets == 25)
 		{
 			let map = TrialMapHandler(EventHandler.Find("TrialMapHandler"));
+			Actor player = players[0].mo;
 			Check("handlers", loaded && map != null && map.loaded);
 			Check("spawned", spawned == TARGET_COUNT);
 			Check("damaged", damaged == TARGET_COUNT * 2);
 			Check("died", died == TARGET_COUNT);
-			Check("items", first.CountInv("Shell") == 20 && first.CountInv("Chainsaw") == 1);
+			Check("items", player != null && player.CountInv("Shell") == 20 && player.CountInv("Chainsaw") == 1);
 			Check("level_setting", level.gravity == 400);
 			Check("replacement", swapped == "ShotgunGuy");
 			Console.Printf("zstrial done");

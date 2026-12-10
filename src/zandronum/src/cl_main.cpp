@@ -6376,7 +6376,7 @@ static void client_EnterThingFrame( AActor *pActor, FState *state, bool bCallSta
 	// spawn state function before jumping to the new state.
 	if ( (pActor->ObjectFlags & OF_JustSpawned) && pActor->state && pActor->state->GetNoDelay() )
 	{
-		zs::CallPostBeginPlay(pActor);
+		pActor->CallPostBeginPlay();
 		pActor->CallTick();
 	}
 
@@ -6590,8 +6590,7 @@ void ServerCommands::ThingIsCorpse::Execute()
 	// Set the thing to the last frame of its death state.
 	CLIENT_SetActorToLastDeathStateFrame ( actor );
 
-	if ( isMonster )
-		level.killed_monsters++;
+	// [rc4l] The kill count is the server's, which the level's change set sends.
 
 	// If this is a player, put the player in his dead state.
 	if ( actor->player )

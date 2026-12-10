@@ -33,6 +33,7 @@ namespace zs {
 
 FAutoSeg<AFuncDesc> AutoSegs::ActionFunctons;
 FAutoSeg<FieldDesc> AutoSegs::ClassFields;
+FAutoSeg<NativeStructDesc> AutoSegs::NativeStructs;
 
 static TArray<AFuncDesc> AFTable;
 static TArray<FieldDesc> FieldTable;
@@ -216,6 +217,13 @@ void InitImports()
 			return true;
 		}
 	);
+
+	AutoSegs::NativeStructs.ForEach([](NativeStructDesc *desc)
+	{
+		auto type = NewStruct(desc->StructName, nullptr, true);
+		type->Size = desc->Size;
+		type->Align = desc->Align;
+	});
 
 	// Create a sorted list of native action functions
 	AFTable.Clear();

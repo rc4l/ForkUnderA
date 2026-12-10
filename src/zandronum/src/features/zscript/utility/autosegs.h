@@ -103,12 +103,14 @@ struct FAutoSegEntry
 
 struct AFuncDesc;
 struct FieldDesc;
+struct NativeStructDesc;
 
-// [rc4l] Only the native functions and fields; FUA registers its classes through its own creg section.
+// [rc4l] Only the native functions, fields and engine-laid-out structs; FUA registers its classes through its own creg section.
 namespace AutoSegs
 {
 	extern FAutoSeg<AFuncDesc> ActionFunctons;
 	extern FAutoSeg<FieldDesc> ClassFields;
+	extern FAutoSeg<NativeStructDesc> NativeStructs;
 }
 
 

@@ -6,6 +6,7 @@
 #include "features/zscript/compat/printf.h"
 #include "features/zscript/computation/overridemask_compute.h"
 #include "features/zscript/core/types.h"
+#include "features/zscript/interface/scriptcall.h"
 #include "features/zscript/vm/vm.h"
 
 namespace zs {
@@ -25,35 +26,35 @@ const KnownVirtual KnownVirtuals[] = {
 	{ "Thinker", "PostBeginPlay", SO_PostBeginPlay },
 	{ "Actor", "BeginPlay", SO_BeginPlay },
 	{ "Actor", "DamageMobj", SO_DamageMobj },
+	{ "Actor", "CanCollideWith", SO_CanCollideWith },
 };
 
 constexpr int KnownCount = int(sizeof(KnownVirtuals) / sizeof(KnownVirtuals[0]));
 
 OverrideSlot Slots[KnownCount];
 
-// [rc4l] The engine class's own function for the virtual, null when the library does not declare it.
-VMFunction *BaseOf(const KnownVirtual &known)
+} // namespace
+
+VMFunction *FindBaseVirtual(const char *className, const char *function)
 {
-	PClass *cls = PClass::FindClass(known.Class);
-	auto sym = cls != nullptr ? dyn_cast<PFunction>(cls->FindSymbol(known.Function, false)) : nullptr;
+	PClass *cls = PClass::FindClass(className);
+	auto sym = cls != nullptr ? dyn_cast<PFunction>(cls->FindSymbol(function, false)) : nullptr;
 	if (sym == nullptr) return nullptr;
 	VMFunction *base = sym->Variants[0].Implementation;
 	return base->VirtualIndex != ~0u ? base : nullptr;
 }
 
-} // namespace
-
 void FindScriptOverrides()
 {
 	for (int i = 0; i < KnownCount; i++)
 	{
-		VMFunction *base = BaseOf(KnownVirtuals[i]);
+		VMFunction *base = FindBaseVirtual(KnownVirtuals[i].Class, KnownVirtuals[i].Function);
 		Slots[i] = { base != nullptr ? base->VirtualIndex : ~0u, base, KnownVirtuals[i].Bit };
 	}
 	for (PClass *cls : PClass::m_Types)
 	{
 		if (cls->VMType == nullptr) continue;
-		cls->ScriptOverrides = ComputeOverrideMask((const void *const *)cls->Virtuals.Data(), cls->Virtuals.Size(), Slots, KnownCount);
+		cls->ScriptOverrides = (uint8_t)ComputeOverrideMask((const void *const *)cls->Virtuals.Data(), cls->Virtuals.Size(), Slots, KnownCount);
 	}
 }
 
@@ -69,22 +70,29 @@ VMFunction *ScriptOverride(const PClass *cls, EScriptOverride which)
 
 void CallOverride(DObject *self, EScriptOverride which, VMValue *params, int count, VMReturn *ret, int numret)
 {
-	try
-	{
-		VMCall(ScriptOverride(self->GetClass(), which), params, count, ret, numret);
-	}
-	catch (CVMAbortException &err)
-	{
-		err.MaybePrintMessage();
-		Printf("%s", err.stacktrace.GetChars());
-		I_Error("Script error in %s", self->GetClass()->TypeName.GetChars());
-	}
+	CallScript(ScriptOverride(self->GetClass(), which), params, count, ret, numret, self->GetClass(), ScriptCallKind::Class, nullptr);
 }
 
 void RunOverride(DObject *self, EScriptOverride which)
 {
 	VMValue param(self);
 	CallOverride(self, which, &param, 1, nullptr, 0);
+}
+
+// [rc4l] One actor's answer to whether it collides with other, passive when other is the one moving; yes without an override.
+static bool Collides(DObject *self, DObject *other, bool passive)
+{
+	if (!(self->GetClass()->ScriptOverrides & SO_CanCollideWith)) return true;
+	int result = 1;
+	VMReturn ret(&result);
+	VMValue params[3] = { VMValue(self), VMValue(other), VMValue(int(passive)) };
+	CallOverride(self, SO_CanCollideWith, params, 3, &ret, 1);
+	return result != 0;
+}
+
+bool CallCanCollideWith(DObject *mover, DObject *thing)
+{
+	return Collides(mover, thing, false) && Collides(thing, mover, true);
 }
 
 } // namespace zs

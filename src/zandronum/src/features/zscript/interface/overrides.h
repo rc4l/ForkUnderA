@@ -15,6 +15,9 @@ class VMFunction;
 struct VMValue;
 struct VMReturn;
 
+// [rc4l] The engine class's own function for a virtual its script declares, null when the library does not declare it.
+VMFunction *FindBaseVirtual(const char *className, const char *function);
+
 // [rc4l] After a load builds: finds each engine virtual's slot and marks every script class that overrides one.
 void FindScriptOverrides();
 

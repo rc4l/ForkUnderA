@@ -65,6 +65,9 @@ FString MissingFieldName(const PField *field);
 // [rc4l] Records a load warning when a mod's code reads or writes a field the engine ignores.
 void NoteShadowAccess(const PField *field, FCompileContext &ctx, const FScriptPosition &where);
 
+// [rc4l] Warns when a mod's play or clearscope code reads consoleplayer, which a server answers with its lowest player.
+void NoteGlobalRead(const PField *field, FCompileContext &ctx, const FScriptPosition &where);
+
 // [rc4l] The flags a function's VM object carries: the VM calls an object with VARF_Native as native code, so a stub standing in for a native leaves it out.
 int StubSafeFlags(const VMFunction *impl, int flags);
 

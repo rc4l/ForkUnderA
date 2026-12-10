@@ -85,7 +85,6 @@
 static FRandom pr_checkmissilerange ("CheckMissileRange");
 static FRandom pr_opendoor ("OpenDoor");
 static FRandom pr_trywalk ("TryWalk");
-static void DoWander (AActor *self, int flags);	// [Doruk-Aksoy] A_Wander with its CHF_ flags, for A_Look and A_DoChase
 static FRandom pr_newchasedir ("NewChaseDir");
 static FRandom pr_lookformonsters ("LookForMonsters");
 static FRandom pr_lookforplayers ("LookForPlayers");
@@ -2489,7 +2488,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_ClearLastHeard)
 //
 //==========================================================================
 // [Doruk-Aksoy] UZDoom's A_Wander(flags): CHF_NODIRECTIONTURN, CHF_NORANDOMTURN and CHF_STOPIFBLOCKED as A_Chase takes them.
-static void DoWander (AActor *self, int flags)
+void DoWander (AActor *self, int flags)
 {
 	const zx::decorateuzdoom::ChaseRules rules = zx::decorateuzdoom::ComputeChaseRules(flags);
 

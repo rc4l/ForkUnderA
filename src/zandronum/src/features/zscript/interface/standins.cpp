@@ -209,6 +209,14 @@ void NoteShadowAccess(const PField *field, FCompileContext &ctx, const FScriptPo
 	if (name != nullptr) AddLoadWarning(ContainerOf(ctx), WarnKind::Shadow, *name, Place(where));
 }
 
+void NoteGlobalRead(const PField *field, FCompileContext &ctx, const FScriptPosition &where)
+{
+	static const FName consoleplayer("consoleplayer");
+	if (field->SymbolName != consoleplayer || ctx.Function == nullptr || ctx.Function->Variants.Size() == 0) return;
+	if (FScopeBarrier::SideFromFlags(ctx.Function->Variants[0].Flags) == FScopeBarrier::Side_UI) return;
+	AddLoadWarning(ContainerOf(ctx), WarnKind::ConsolePlayer, ctx.Function->SymbolName.GetChars(), Place(where));
+}
+
 void NoteStandInParent(PClass *cls, int container, const FString &file, int line)
 {
 	for (PClass *p = cls->ParentClass; p != nullptr; p = p->ParentClass)

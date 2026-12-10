@@ -127,6 +127,7 @@ struct gameinfo_t
 	TArray<FName> infoPages;
 	TArray<FName> DefaultWeaponSlots[10];
 	TArray<FName> PlayerClasses;
+	TArray<FString> EventHandlers;	// [rc4l] The script event handler classes GAMEINFO names (features/zscript).
 
 	FString titleMusic;
 	int titleOrder;

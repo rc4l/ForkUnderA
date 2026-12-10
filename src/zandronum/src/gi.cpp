@@ -245,8 +245,6 @@ namespace
 		{ "HelpMenuClass",			ZXGI_UNSUPPORTED, "58e66f480" },
 		{ "MenuDelegateClass",		ZXGI_UNSUPPORTED, "58e66f480" },
 		{ "defaultconversationmenuclass",ZXGI_UNSUPPORTED,"a1cc548af" },
-		{ "eventhandlers",			ZXGI_UNSUPPORTED, "a1cc548af" },
-		{ "addeventhandlers",		ZXGI_UNSUPPORTED, "a1cc548af" },
 		{ "statscreen_single",		ZXGI_UNSUPPORTED, "a1cc548af" },
 		{ "statscreen_coop",		ZXGI_UNSUPPORTED, "a1cc548af" },
 		{ "statscreen_dm",			ZXGI_UNSUPPORTED, "a1cc548af" },
@@ -441,6 +439,8 @@ void FMapInfoParser::ParseGameInfo()
 		GAMEINFOKEY_STRINGARRAY(creditPages, "CreditPage", 8, true)
 		GAMEINFOKEY_STRINGARRAY(PlayerClasses, "addplayerclasses", 0, false)
 		GAMEINFOKEY_STRINGARRAY(PlayerClasses, "playerclasses", 0, true)
+		GAMEINFOKEY_STRINGARRAY(EventHandlers, "addeventhandlers", 0, false)
+		GAMEINFOKEY_STRINGARRAY(EventHandlers, "eventhandlers", 0, true)
 		GAMEINFOKEY_MUSIC(titleMusic, titleOrder, "titleMusic")
 		GAMEINFOKEY_FLOAT(titleTime, "titleTime")
 		GAMEINFOKEY_FLOAT(advisoryTime, "advisoryTime")

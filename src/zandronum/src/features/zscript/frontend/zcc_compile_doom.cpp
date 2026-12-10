@@ -189,6 +189,8 @@ void ZCCDoomCompiler::Adopt(PClass *cls)
 	if (cls->VMType != nullptr) return;
 	if (cls->ParentClass->VMType == nullptr) Adopt(cls->ParentClass);
 	NewClassType(cls, AST.FileNo);
+	// [rc4l] A type symbol too, as UZDoom's script-declared actors have, so explicit class names and comparisons with strings find it.
+	Namespaces.GlobalNamespace->Symbols.AddSymbol(Create<PSymbolType>(cls->TypeName, cls->VMType));
 	Adopted.Push(cls);
 }
 

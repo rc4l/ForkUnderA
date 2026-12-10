@@ -31,6 +31,8 @@ set(ZSCRIPT_SOURCES
 	"${ZSCRIPT_DIR}/interface/loadreport.cpp"
 	"${ZSCRIPT_DIR}/interface/standins.cpp"
 	"${ZSCRIPT_DIR}/interface/overrides.cpp"
+	"${ZSCRIPT_DIR}/interface/eventslots.cpp"
+	"${ZSCRIPT_DIR}/interface/scriptcall.cpp"
 	"${ZSCRIPT_DIR}/interface/savefields.cpp"
 	"${ZSCRIPT_GEN_DIR}/zs_sc_man_scanner.h"
 	"${ZSCRIPT_GEN_DIR}/zcc-parse.h")

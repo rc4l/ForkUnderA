@@ -339,6 +339,7 @@ void level_info_t::Reset()
 	specialactions.Clear();
 	DefaultEnvironment = 0;
 	PrecacheSounds.Clear();
+	EventHandlers.Clear();
 	ACSLibraries.Clear();
 	PrecacheClasses.Clear();
 	PrecacheTextures.Clear();
@@ -1287,6 +1288,17 @@ DEFINE_MAP_OPTION(specialaction, true)
 	if (parse.format_type == parse.FMT_Old) parse.sc.SetCMode(false);
 }
 
+// [rc4l] Ported from uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: the map's event handler classes, which features/zscript starts with the level.
+DEFINE_MAP_OPTION(EventHandlers, true)
+{
+	parse.ParseAssign();
+	do
+	{
+		parse.sc.MustGetString();
+		info->EventHandlers.Push(parse.sc.String);
+	} while (parse.sc.CheckString(","));
+}
+
 DEFINE_MAP_OPTION(PrecacheSounds, true)
 {
 	parse.ParseAssign();
@@ -1823,7 +1835,6 @@ static const ZXUnhandledMapInfoKey ZXUnhandledMapKeys[] =
 	// --- map value-options: needs a subsystem we lack (not-portable) ---
 	{ "intro",					ZXUH_UNSUPPORTED, "cda6394a9" },	// cutscene engine
 	{ "outro",					ZXUH_UNSUPPORTED, "cda6394a9" },	// cutscene engine
-	{ "eventhandlers",			ZXUH_UNSUPPORTED, "9b3b21c73" },	// per-map ZScript event handlers
 	{ "edata",					ZXUH_UNSUPPORTED, "6ae417725" },	// Eternity EDF extradata
 };
 
