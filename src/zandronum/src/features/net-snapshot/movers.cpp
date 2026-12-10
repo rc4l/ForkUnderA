@@ -118,6 +118,42 @@ static unsigned int g_moverPlaneSuppressed = 0;
 static unsigned int g_moverLinkSuppressed = 0;
 // Legacy mid y offsets skipped on a line attached to an owned plane.
 static unsigned int g_moverMidtexSuppressed = 0;
+// [Kaori-Chani] GONEs that met a write their mover's ownership held back.
+static unsigned int g_moverGoneMetHeld = 0;
+
+// [Kaori-Chani] Per plane and sector, the write the plane's record owner refused, rebuilt when the
+// stream epoch moves and dropped at a map reset, a gate flip and a new owner.
+static SnapHeldWrite * g_moverHeldWrite[2] = { NULL, NULL };
+static int g_moverHeldWriteCount = 0;
+static unsigned int g_moverHeldWriteEpoch = 0;
+
+static void snapmv_DropHeldWrites( )
+{
+	for ( int p = 0; p < 2; ++p )
+	{
+		delete[] g_moverHeldWrite[p];
+		g_moverHeldWrite[p] = NULL;
+	}
+	g_moverHeldWriteCount = 0;
+}
+
+// [Kaori-Chani] The held write of a sector's plane (sector_t::floor or ceiling), or NULL.
+static SnapHeldWrite * snapmv_HeldWrite( sector_t * pSec, int plane )
+{
+	const unsigned int epoch = StreamEpoch( );
+	if (( g_moverHeldWrite[0] == NULL ) || ( g_moverHeldWriteCount != numsectors )
+		|| ( g_moverHeldWriteEpoch != epoch ))
+	{
+		snapmv_DropHeldWrites( );
+		for ( int p = 0; p < 2; ++p )
+			g_moverHeldWrite[p] = new SnapHeldWrite[numsectors + 1]( );
+		g_moverHeldWriteCount = numsectors;
+		g_moverHeldWriteEpoch = epoch;
+	}
+	if (( pSec == NULL ) || ( pSec < sectors ) || (( pSec - sectors ) >= numsectors ))
+		return NULL;
+	return &g_moverHeldWrite[plane][pSec - sectors];
+}
 
 // The client's map reset window (movers.md), and its counts, where
 // opened = closed + abandoned + one open.
@@ -273,6 +309,7 @@ void zx::netsnapshot::MoverResetBegin()
 	g_moverResetEpoch = StreamEpoch( );
 	++g_moverResetsOpened;
 	DestroySectorMovers( );
+	snapmv_DropHeldWrites( );
 }
 
 void zx::netsnapshot::MoverResetEnd()
@@ -375,6 +412,7 @@ static void snapmv_DropMovers( bool bLegacyMade )
 // adopt or evict an occupant, so a plane whose record is late or lost keeps moving meanwhile.
 static void snapmv_GateDrop( bool bLegacyMade )
 {
+	snapmv_DropHeldWrites( );
 	g_gateLeftPending = bLegacyMade;
 	if ( bLegacyMade )
 	{
@@ -532,11 +570,17 @@ void zx::netsnapshot::MoverCountLinkSuppressed()
 	++g_moverLinkSuppressed;
 }
 
-bool zx::netsnapshot::MoverSkipsPlaneWrite( sector_t *sec, bool bCeiling )
+bool zx::netsnapshot::MoverSkipsPlaneWrite( sector_t *sec, bool bCeiling, fixed_t height )
 {
 	if ( MoverOwnsPlane( sec, bCeiling ))
 	{
 		++g_moverPlaneSuppressed;
+		// [Kaori-Chani] Held for the owner's GONE, as a write sent after the server's mover ended
+		// can land while this client's still stands.
+		const int plane = bCeiling ? sector_t::ceiling : sector_t::floor;
+		SnapHeldWrite * pHeld = snapmv_HeldWrite( sec, plane );
+		if ( pHeld != NULL )
+			ComputeHoldWrite( *pHeld, height );
 		return true;
 	}
 	// A plane linked to one a record owns: a late absolute write would undo the record's.
@@ -644,6 +688,12 @@ void zx::netsnapshot::MoverApplyGonePlane( sector_t * pSec, int plane, BYTE cls,
 	if (( pSec == NULL ) || ( cls >= SNAPMV_COUNT ))
 		return;
 
+	// [Kaori-Chani] A write the mover's ownership held back, met here and counted.
+	SnapHeldWrite * pHeld = snapmv_HeldWrite( pSec, plane );
+	fixed_t heldD = planeD;
+	if (( pHeld != NULL ) && ComputeTakeHeldWrite( *pHeld, heldD ))
+		++g_moverGoneMetHeld;
+
 	secplane_t & sp = pSec->GetSecPlane( plane );
 	const fixed_t lastpos = sp.d;
 	if ( lastpos == planeD )
@@ -745,6 +795,7 @@ void zx::netsnapshot::MoverClientStats( SnapMoverClientStats & st, bool bReset )
 	st.stallPlane = g_moverStallPlane;
 	st.stallWorst = g_moverStallWorst;
 	st.planeSuppressed = g_moverPlaneSuppressed;
+	st.goneMetHeld = g_moverGoneMetHeld;
 	st.linkSuppressed = g_moverLinkSuppressed;
 	st.midtexSuppressed = g_moverMidtexSuppressed;
 	snapmv_ReapReset( );
@@ -789,6 +840,7 @@ void zx::netsnapshot::MoverClientStats( SnapMoverClientStats & st, bool bReset )
 		g_moverHeldOnePlane = 0;
 		g_moverStallPlane = g_moverStallWorst = 0;
 		g_moverPlaneSuppressed = g_moverLinkSuppressed = 0;
+		g_moverGoneMetHeld = 0;
 		g_moverMidtexSuppressed = 0;
 		memset( g_moverRestPlane, 0, sizeof( g_moverRestPlane ));
 		memset( g_moverRestWorst, 0, sizeof( g_moverRestWorst ));
@@ -1038,6 +1090,10 @@ static bool snapmv_IsInstance( DSectorEffect * pOcc, BYTE cls, BYTE gen )
 // not arrived, leaving its sound for the successor's to replace.
 static void snapmv_EvictOccupant( sector_t * pSec, int plane, BYTE cls )
 {
+	// [Kaori-Chani] A new owner's record is newer than any write the plane held back.
+	SnapHeldWrite * pHeld = snapmv_HeldWrite( pSec, plane );
+	if ( pHeld != NULL )
+		pHeld->bHave = false;
 	DSectorEffect * pOcc = snapmv_Occupant( pSec, plane );
 	if ( pOcc == NULL )
 		return;

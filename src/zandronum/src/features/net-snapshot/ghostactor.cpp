@@ -6584,7 +6584,8 @@ static void ghost_Report()
 			" | %u legacy calls suppressed"
 			" | at-rest planes corrected:%s"
 			" | on death:%s"
-			" | %u plane verifications suppressed, %u on linked planes"
+			" | %u plane verifications suppressed (%u met by the owner's gone),"
+			" %u on linked planes"
 			" | %u midtex offsets suppressed"
 			" | map resets %u (%u closed, %u abandoned%s), generation %u%s"
 			" | reset hold: %u deferred (%u ahead of a reset), %u replayed,"
@@ -6604,7 +6605,7 @@ static void ghost_Report()
 			mv.blockedRecv, mv.held, mv.heldOnePlane, mv.stallPlane, mv.stallWorst,
 			mv.derivedReversals,
 			mv.legacySuppressed,
-			szRest, szGone, mv.planeSuppressed, mv.linkSuppressed,
+			szRest, szGone, mv.planeSuppressed, mv.goneMetHeld, mv.linkSuppressed,
 			mv.midtexSuppressed, mv.resetsOpened, mv.resetsClosed,
 			mv.resetsAbandoned,
 			mv.bResetOpen ? ", one OPEN" : "",
