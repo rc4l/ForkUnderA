@@ -127,7 +127,7 @@ export async function judgeLaunch(c, inst, label) {
   const faults = /particles/.test(log) && /burst/.test(log) ? [] : [`scripts 1 and 2 never both logged (${String(log).trim().slice(0, 160)})`];
   await cap.waitTics(c, 5);
   faults.push(...judgeParticles((await c.rpc("world.particles", {}).catch(() => null))?.particles));
-  const shot = await ui.screenshot(c, resolveEngine(), "acsparticles");
+  const shot = await ui.screenshot(c, resolveEngine(), ui.shotName("acsparticles", label));
   faults.push(...judgeParticlePicture(decodePNG(shot.path)));
   return { line: faults.length ? `FAIL ${label}: ${faults.join("; ")}` : `PASS ${label}: every particle holds UZDoom's alpha, fade, size and size step, the end size ends one at its first tic, a lifetime of 0 spawns none, a burst of ${BURST.count} all spawn, and the picture shows each`, failed: faults.length ? 1 : 0 };
 }
