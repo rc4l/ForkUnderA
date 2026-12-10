@@ -650,6 +650,38 @@ void SERVERCOMMANDS_FuaSectorSkybox( sector_t *pSector, unsigned short ceiling,
 
 //*****************************************************************************
 //
+// [Doruk-Aksoy] features/change-model: an actor's changed models as their text, to every client or, with SVCF_ONLYTHISCLIENT, a joiner.
+void SERVERCOMMANDS_FuaThingModelData( AActor *pActor, const char *data, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_EXISTENCE ))
+		return;
+
+	if ( EnsureActorHasNetID( pActor ) == false )
+		return;
+
+	ServerCommands::FuaThingModelData command;
+	command.SetActor( pActor );
+	command.SetData( data );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+//
+// [Doruk-Aksoy] features/change-model: the same for an item a player carries, by its player and class.
+void SERVERCOMMANDS_FuaPlayerItemModelData( ULONG ulPlayer, const PClass *item, const char *data, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	if ( PLAYER_IsValidPlayer( ulPlayer ) == false )
+		return;
+
+	ServerCommands::FuaPlayerItemModelData command;
+	command.SetPlayer( &players[ulPlayer] );
+	command.SetItem( item );
+	command.SetData( data );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+//
 // [Doruk-Aksoy] features/acs-player-fields: a pawn's field by its place in the table, to every client or, with SVCF_ONLYTHISCLIENT, a joiner.
 void SERVERCOMMANDS_FuaSetPlayerField( AActor *pActor, int field, int element, int value, const char *text, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {

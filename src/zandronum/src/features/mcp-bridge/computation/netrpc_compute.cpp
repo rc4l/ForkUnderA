@@ -84,6 +84,7 @@ std::string ComputeWorldActorJson(const WorldActorRow &row)
 		(row.spriteAngle != 0 || row.spriteRotation != 0 ? ",\"sang\":" + Num(row.spriteAngle) + ",\"srot\":" + Num(row.spriteRotation) : "") +
 		(row.visibleStartAngle != 0 || row.visibleEndAngle != 0 || row.visibleStartPitch != 0 || row.visibleEndPitch != 0 ? ",\"vang0\":" + Num(row.visibleStartAngle) + ",\"vang1\":" + Num(row.visibleEndAngle) + ",\"vpit0\":" + Num(row.visibleStartPitch) + ",\"vpit1\":" + Num(row.visibleEndPitch) : "") +
 		(row.material.empty() ? "" : ",\"mat\":" + Quoted(row.material)) +
+		(row.models.empty() ? "" : ",\"mdl\":" + Quoted(row.models)) +
 		(row.ownUniforms != 0 ? ",\"uni\":" + std::to_string(row.ownUniforms) : "") +
 		(row.stencil != 0 ? ",\"fill\":" + std::to_string(row.stencil) : "") +
 		(row.gravity != 1 ? ",\"grav\":" + Num(row.gravity) : "") +

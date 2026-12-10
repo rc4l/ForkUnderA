@@ -78,6 +78,9 @@ void SendUserLight(AActor *actor, const zx::attachlight::UserLight &light, int c
 // [Doruk-Aksoy] features/attach-light: the light attached by `id` taken off, on a server: to every client.
 void SendUserLightRemoved(AActor *actor, const char *id);
 
+// [Doruk-Aksoy] features/change-model: an actor's changed models as text, on a server: to every client, or to `client` alone when it is not negative; an item a player carries by its player and class.
+void SendModelData(AActor *actor, const char *text, int client);
+
 // [Doruk-Aksoy] A walker whose direction a server's AI dropped (MBF's smart move), on a server: its place and direction to every client.
 void SendWalkerTurned(AActor *actor);
 

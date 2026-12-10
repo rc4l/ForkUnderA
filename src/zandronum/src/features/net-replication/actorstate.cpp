@@ -7,6 +7,7 @@
 #include "d_netinf.h"
 #include "d_player.h"
 #include "network.h"
+#include "a_pickups.h"   // [Doruk-Aksoy] AInventory, for SendModelData
 #include "p_acs.h"   // [Kaori-Chani] APROP_Alpha, for SendFadedAlpha
 #include "p_local.h"
 #include "sv_commands.h"
@@ -177,6 +178,22 @@ void SendUserLightRemoved(AActor *actor, const char *id)
 {
 	if (actor != NULL && zx::net::IsServer() && !(actor->NetworkFlags & NETFL_CLIENTSIDEONLY))
 		SERVERCOMMANDS_FuaRemoveThingUserLight(actor, id);
+}
+
+void SendModelData(AActor *actor, const char *text, int client)
+{
+	if (actor == NULL || !zx::net::IsServer() || (actor->NetworkFlags & NETFL_CLIENTSIDEONLY))
+		return;
+	const ULONG extra = client < 0 ? MAXPLAYERS : ULONG(client);
+	ServerCommandFlags flags = 0;
+	if (client >= 0)
+		flags = SVCF_ONLYTHISCLIENT;
+	// [Doruk-Aksoy] A client spawns the items a player carries without net ids, so those go by player and class.
+	AInventory *item = actor->IsKindOf(RUNTIME_CLASS(AInventory)) ? static_cast<AInventory *>(actor) : NULL;
+	if (item != NULL && item->Owner != NULL && item->Owner->player != NULL)
+		SERVERCOMMANDS_FuaPlayerItemModelData(ULONG(item->Owner->player - players), item->GetClass(), text, extra, flags);
+	else
+		SERVERCOMMANDS_FuaThingModelData(actor, text, extra, flags);
 }
 
 void SendBurrowedOut(AActor *actor)
