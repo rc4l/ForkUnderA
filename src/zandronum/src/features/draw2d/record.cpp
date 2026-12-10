@@ -16,6 +16,7 @@ static unsigned int   g_gen = 1;
 static int            g_screenW = 0, g_screenH = 0;
 static std::vector<Quad2D> *g_capture = NULL;   // [rc4l] where quads go while a capture runs
 static int            g_viewQuads = 0;   // [Doruk-Aksoy] how many of the first quads are the view's own
+static int            g_scriptDraws = 0;   // [rc4l] how deep in script ui calls the drawing is
 
 
 void Clear2D()
@@ -46,8 +47,20 @@ void Replay2D(const std::vector<Quad2D> &quads)
 	for (const Quad2D &q : quads) Record2D(q);
 }
 
-void Record2D(const Quad2D &q)
+void BeginScriptDraws() { g_scriptDraws++; }
+void EndScriptDraws() { if (g_scriptDraws > 0) g_scriptDraws--; }
+
+void Record2D(const Quad2D &drawn)
 {
+	Quad2D marked;
+	const Quad2D *pick = &drawn;
+	if (g_scriptDraws > 0 && drawn.script == 0)
+	{
+		marked = drawn;
+		marked.script = 1;
+		pick = &marked;
+	}
+	const Quad2D &q = *pick;
 	if (g_capture != NULL)
 	{
 		if (g_capture->size() < 65536) g_capture->push_back(q);

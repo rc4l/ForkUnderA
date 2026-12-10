@@ -95,6 +95,8 @@ public:
 
 	static FFont *FindFont (const char *fontname);
 	static void StaticPreloadFonts();
+	// [rc4l] The font whose character `pic` is, and its code, NULL when no font holds it (the bridge's ui.hud).
+	static const char *FindGlyph (const FTexture *pic, int &code);
 
 	// Return width of string in pixels (unscaled)
 	int StringWidth (const BYTE *str) const;

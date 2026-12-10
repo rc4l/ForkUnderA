@@ -66,6 +66,20 @@ std::string ComputeNetClientJson(const NetClientRow &row)
 		",\"spectating\":" + (row.spectating ? "true" : "false") + ",\"bot\":" + (row.bot ? "true" : "false") + ",\"account\":" + Quoted(row.account) + "}";
 }
 
+std::string ComputeHudJson(int screenW, int screenH, bool recorded, const std::vector<HudQuadRow> &rows, bool onlyScript)
+{
+	std::string out = "{\"w\":" + std::to_string(screenW) + ",\"h\":" + std::to_string(screenH) + ",\"recorded\":" + (recorded ? "true" : "false") + ",\"quads\":[";
+	size_t listed = 0;
+	for (const HudQuadRow &q : rows)
+	{
+		if (onlyScript && !q.script) continue;
+		out += std::string(listed++ ? "," : "") + "{\"m\":" + Quoted(q.material) + ",\"x\":" + Num(q.x) + ",\"y\":" + Num(q.y) + ",\"w\":" + Num(q.w) + ",\"h\":" + Num(q.h) +
+			",\"r\":" + Num(q.r) + ",\"g\":" + Num(q.g) + ",\"b\":" + Num(q.b) + ",\"a\":" + Num(q.a) + ",\"t\":" + std::to_string(q.translation) +
+			",\"k\":" + std::to_string(q.kind) + ",\"bl\":" + std::to_string(q.blend) + ",\"s\":" + (q.script ? "1" : "0") + "}";
+	}
+	return out + "],\"count\":" + std::to_string(listed) + "}";
+}
+
 std::string ComputeScriptObjectsJson(const std::vector<ScriptObjectRow> &rows)
 {
 	std::string out = "\"objects\":[";

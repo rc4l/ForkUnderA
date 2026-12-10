@@ -460,3 +460,16 @@ TEST(ComputeScriptObjectsJson, ListsEachObjectWithFieldsByIndex)
 	EXPECT_EQ("\"objects\":[{\"i\":1,\"c\":\"ModHandler\",\"script\":{\"ticks\":[70]}},{\"i\":2,\"c\":\"Other\\\"Q\",\"script\":{}}]", ComputeScriptObjectsJson(rows));
 	EXPECT_EQ("\"objects\":[]", ComputeScriptObjectsJson({}));
 }
+
+TEST(ComputeHudJson, ListsEachQuadOrTheScriptsAlone)
+{
+	std::vector<HudQuadRow> rows(2);
+	rows[0].material = "STBAR"; rows[0].x = 0; rows[0].y = 688; rows[0].w = 1280; rows[0].h = 32; rows[0].kind = 0; rows[0].blend = 0;
+	rows[1].material = ""; rows[1].x = 10.5; rows[1].y = 20; rows[1].w = 4; rows[1].h = 2; rows[1].r = 1; rows[1].g = 0; rows[1].b = 0.5; rows[1].a = 0.25; rows[1].translation = 3; rows[1].kind = 1; rows[1].blend = 2; rows[1].script = true;
+	const std::string second = "{\"m\":\"\",\"x\":10.500,\"y\":20.000,\"w\":4.000,\"h\":2.000,\"r\":1.000,\"g\":0.000,\"b\":0.500,\"a\":0.250,\"t\":3,\"k\":1,\"bl\":2,\"s\":1}";
+	EXPECT_EQ("{\"w\":1280,\"h\":720,\"recorded\":true,\"quads\":[" + second + "],\"count\":1}", ComputeHudJson(1280, 720, true, rows, true));
+	const std::string all = ComputeHudJson(1280, 720, true, rows, false);
+	EXPECT_EQ(0u, all.find("{\"w\":1280,\"h\":720,\"recorded\":true,\"quads\":[{\"m\":\"STBAR\",\"x\":0.000,\"y\":688.000,\"w\":1280.000,\"h\":32.000,"));
+	EXPECT_NE(std::string::npos, all.find("," + second + "],\"count\":2}"));
+	EXPECT_EQ("{\"w\":640,\"h\":480,\"recorded\":false,\"quads\":[],\"count\":0}", ComputeHudJson(640, 480, false, {}, false));
+}

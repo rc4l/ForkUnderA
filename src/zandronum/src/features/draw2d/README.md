@@ -16,6 +16,8 @@ screen, as one record that the 2D capture (`record.h`) hands the backend.
   `features/hwrender/hud2d`, so the engine records without reaching into the backend. `MarkViewQuads` and `ViewQuads` say how many of
   the first quads are the view's own (the weapon, the targeter, the screen's tint), which
   `features/postprocess`'s scene shaders run over.
+  `BeginScriptDraws` and `EndScriptDraws` mark the quads a script's ui code draws (`Quad2D::script`), which the
+  bridge's `ui.hud` can list alone.
 - `record2d.h`/`.cpp`: `Record2DCanvas`, the canvas every 2D draw is recorded through, moved from
   `features/hwrender`.
 - `draw2d.cpp`: `PrepareTexture`, the glue that reads the `DrawParms`, the material's corners and the

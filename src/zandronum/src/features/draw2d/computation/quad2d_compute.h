@@ -38,6 +38,8 @@ struct Quad2D
 	int         fuzz;
 	// [rc4l] The damage tint the weapon or status bar face is drawn with (features/damage-tint), strength 0 for none.
 	zx::damagetint::TintGradient tint;
+	// [rc4l] 1 for a quad a script's ui code drew (features/zscript), which the bridge's ui.hud can list alone.
+	int         script = 0;
 };
 
 // [rc4l] gl_interface.h's texture modes, which the glue checks these against.

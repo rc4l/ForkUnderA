@@ -95,6 +95,19 @@ struct ScriptObjectRow
 // [rc4l] The objects as world.actors' "objects" member, those without script fields left out.
 std::string ComputeScriptObjectsJson(const std::vector<ScriptObjectRow> &rows);
 
+// [rc4l] One quad of the recorded HUD as ui.hud lists it: its texture's name (empty for a fill), its screen rectangle, colour and alpha, translation, record kind, blend, and whether a script's ui code drew it.
+struct HudQuadRow
+{
+	std::string material;
+	double x = 0, y = 0, w = 0, h = 0;
+	double r = 1, g = 1, b = 1, a = 1;
+	int translation = 0, kind = 0, blend = 0;
+	bool script = false;
+};
+
+// [rc4l] ui.hud's answer: the screen's size, whether a HUD is recorded, and its quads in draw order, the script's alone when onlyScript.
+std::string ComputeHudJson(int screenW, int screenH, bool recorded, const std::vector<HudQuadRow> &rows, bool onlyScript);
+
 // [rc4l] Rows in network id order, so two instances list the same actors in the same order whatever their thinker lists hold.
 void ComputeSortActorRows(std::vector<WorldActorRow> &rows);
 

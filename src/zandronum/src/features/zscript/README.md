@@ -107,7 +107,8 @@ on the clients of a role (`player` when none is named, `server` for the server) 
 must pass, and `netfields` the script fields netdiff holds each
 client to: `{"Class.field": "all"}`, or `{"audience": "owner", "unsent": [0]}` for one only its player and
 whoever watches them may hold, the rest keeping the unsent value (`world.actors` with `script`, `net.state`'s
-`displayplayer`).
+`displayplayer`). `"hud": {"roles": ["player", "observer"]}` reads the offline run's script HUD (`ui.hud`), which must
+have quads, and holds each hosted client of those roles to it quad by quad, its clients at the offline window size.
 
 ## Actors
 

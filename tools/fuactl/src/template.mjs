@@ -779,7 +779,7 @@ export const FILL_CHECK = { fua_copy_prescan_check: 1 };
 
 // [rc4l] Each netplay configuration (a name and its players, observers, per-client lag and loss, client cvars) hosted on each map and judged by judgeNetplay(set, label, { wadPath, iwad, map, config }) with the whole set: for what a netgame splits between a server, the players and those watching them.
 // [Doruk-Aksoy] The game port follows the bridge port (7840 hosts on 10840), so two sessions' sets on bridge ports of their own never share a game port.
-export async function compareNetplay({ name, wad, maps, configs, iwad = FREEDOOM2, port = 7840, gamePort = gamePortFor(port), judgeNetplay }, deps = {}) {
+export async function compareNetplay({ name, wad, maps, configs, iwad = FREEDOOM2, port = 7840, gamePort = gamePortFor(port), judgeNetplay, clientSize = null }, deps = {}) {
   const { launch = launchNetplay, close = closeNetplay, seams = seamViolations, fills = fillMisses, crash = setCrash, mode = assertLaunchMode,
     replication = async (set) => replicationMisses(await cap.exec(set.server.c, "fua_net_replication")) } = deps;
   const wadPath = writeTemplateFile(name, wad);
@@ -794,7 +794,7 @@ export async function compareNetplay({ name, wad, maps, configs, iwad = FREEDOOM
     let set = null;
     try {
       set = await launch({ iwad, map, files: [filePath], players: config.players ?? 1, observers: config.observers ?? 0, lag: config.lag ?? "", loss: config.loss ?? "", jitter: config.jitter ?? "",
-        basePort: port, gamePort, cvars: config.serverCvars || {}, clientCvars: { ...FILL_CHECK, ...(config.clientCvars || {}) }, clientExtraArgs: config.clientExtraArgs || [], broadcast: !!config.broadcast, cheats: config.cheats ?? true, ...(config.api ? { api: config.api } : {}) });
+        basePort: port, gamePort, cvars: config.serverCvars || {}, clientCvars: { ...FILL_CHECK, ...(config.clientCvars || {}) }, clientExtraArgs: config.clientExtraArgs || [], broadcast: !!config.broadcast, cheats: config.cheats ?? true, ...(config.api ? { api: config.api } : {}), ...(clientSize ? { clientSize } : {}) });
       // [Doruk-Aksoy] A config on another API fails unless each of its clients runs on it.
       if (config.api) for (const cl of set.clients) await mode(cl.c, `${label} ${cl.role}`, config.api, "client");
       const r = await judgeNetplay(set, label, { wadPath: filePath, iwad, map, config });

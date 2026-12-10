@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
-import { trialFiles, trialSpec, trialPk3, trialResults, judgeTrialLog, uzdoomScriptErrors, trialArg, runTrialInUzdoom, loadWarnings, judgeWarnings, judgeLaunchFor, trialState, judgeSaveLoad, hostedConfigs, judgeHostedFor, runTrialSteps, runLaunchSteps, judgeChecks, TRIALS_DIR, SETTLE_TICS } from "../scenarios/zscripttrial.mjs";
+import { trialFiles, trialSpec, trialPk3, trialResults, judgeTrialLog, uzdoomScriptErrors, trialArg, runTrialInUzdoom, loadWarnings, judgeWarnings, judgeLaunchFor, trialState, judgeSaveLoad, hostedConfigs, judgeHostedFor, runTrialSteps, runLaunchSteps, judgeChecks, hudJudge, TRIALS_DIR, SETTLE_TICS } from "../scenarios/zscripttrial.mjs";
 import { readPk3, readWad } from "../src/udmf.mjs";
 
 const spec = (checks) => ({ name: "t", checks, what: "w", map: "MAP01", settleTics: 1 });
@@ -20,7 +20,7 @@ test("a trial folder packs every file by its path, without trial.json", () => {
 test("a spec fills in its defaults", () => {
   const s = trialSpec("x", "/d", () => JSON.stringify({ checks: ["a"] }));
   assert.deepEqual(s, { name: "x", dir: "/d", what: "x", checks: ["a"], map: "MAP01", settleTics: SETTLE_TICS, warnings: null, uzdoom: "loads", summon: null, saveload: null, hosted: null, room: false,
-    steps: [], clientChecks: {}, serverChecks: null, netfields: null });
+    steps: [], clientChecks: {}, serverChecks: null, netfields: null, hud: null });
 });
 
 test("a trial asking for a room carries it as maps/MAP01.wad, and one that does not carries its own files alone", () => {
@@ -212,4 +212,40 @@ test("a hosted trial adds its late joiner, judges each client's own checks and p
   assert.deepEqual(r.lines, ["PASS t MAP01 lan: w", "PASS t MAP01 lan player player 0: its checks pass (pong)", "FAIL t MAP01 lan latejoin player 1: pong failed",
     "PASS t MAP01 lan player", "PASS t MAP01 lan latejoin"]);
   assert.equal(r.failed, 1);
+});
+
+test("a HUD trial holds each hosted client of its roles to the offline run's script HUD, which must have quads", async () => {
+  const q = { m: "STBAR", x: 0, y: 0, w: 10, h: 10, r: 1, g: 1, b: 1, a: 1, t: 0, k: 0, bl: 0, s: 1 };
+  const huds = { off: { w: 1280, h: 720, recorded: true, quads: [q] }, pc: { w: 1280, h: 720, recorded: true, quads: [q] }, oc: { w: 1280, h: 720, recorded: true, quads: [{ ...q, x: 3 }] } };
+  const read = async (c) => huds[c];
+  const s = { hud: { roles: ["player", "observer"] } };
+  const set = { clients: [{ c: "pc", role: "player", player: 0 }, { c: "oc", role: "observer", player: 1 }, { c: "lc", role: "latejoin", player: 2 }] };
+  const early = hudJudge(s, { read });
+  assert.deepEqual(await early.hosted(set, "t MAP01 hosted"), [{ line: "FAIL t MAP01 hosted player player 0 HUD: no offline HUD to match", failed: 1 }, { line: "FAIL t MAP01 hosted observer player 1 HUD: no offline HUD to match", failed: 1 }]);
+  const judge = hudJudge(s, { read });
+  assert.deepEqual(await judge.offline("off"), []);
+  const lines = (await judge.hosted(set, "t MAP01 hosted")).map((v) => v.line);
+  assert.deepEqual(lines, ["PASS t MAP01 hosted player player 0 HUD: its HUD matches, 1 quads", "FAIL t MAP01 hosted observer player 1 HUD: its HUD differs (reference/this): quad 0 (STBAR): x 0/3"]);
+  const loose = hudJudge({ hud: { roles: ["observer"], tolerance: 4 } }, { read });
+  await loose.offline("off");
+  assert.equal((await loose.hosted(set, "t"))[0].failed, 0);
+  huds.empty = { w: 1280, h: 720, recorded: true, quads: [] };
+  assert.deepEqual(await hudJudge(s, { read }).offline("empty"), ["its script HUD drew nothing"]);
+});
+
+test("a trial's launch and hosted judges run its HUD judge when it has one", async () => {
+  const offline = [], hosted = [];
+  const hud = { offline: async (c) => { offline.push(c); return ["its script HUD drew nothing"]; }, hosted: async (set, label) => { hosted.push(label); return [{ line: `FAIL ${label} HUD`, failed: 1 }]; } };
+  const r = await judgeLaunchFor({ ...spec([]), settleTics: 0 }, async () => "", async () => {}, async () => {}, hud)("c", { log: null, stdioLog: null }, "vk");
+  assert.deepEqual(offline, ["c"]);
+  assert.match(r.line, /its script HUD drew nothing/);
+  assert.equal(r.failed, 1);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "zstrial-hud-"));
+  const log = path.join(dir, "server.log");
+  fs.writeFileSync(log, "zstrial done\n");
+  const set = { server: { c: "sc", inst: { log, stdioLog: null } }, clients: [] };
+  const h = await judgeHostedFor({ ...spec([]), name: "t", steps: [], clientChecks: {} }, { waitTics: async () => {}, agreement: async () => ({ lines: [], failed: 0 }), steps: async () => {}, hud })(set, "MAP01 hosted");
+  assert.deepEqual(hosted, ["t MAP01 hosted"]);
+  assert.equal(h.lines.at(-1), "FAIL t MAP01 hosted HUD");
+  assert.equal(h.failed, 1);
 });

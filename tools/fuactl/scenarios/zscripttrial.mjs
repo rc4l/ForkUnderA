@@ -10,6 +10,7 @@ import { runScenarioIfMain, compareEachLaunch, compareOfflineAndOnline, isMain }
 import { clientAgreement } from "../src/netdiff.mjs";
 import { addClient } from "../src/netplay.mjs";
 import { pressKey } from "../src/ui.mjs";
+import { readHud, hudVerdict } from "../src/hudquads.mjs";
 import { runUzdoom, uzdoomEntered } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
 
@@ -35,7 +36,7 @@ export function trialFiles(dir, read = fs.readFileSync, list = (d) => fs.readdir
 export function trialSpec(name, dir = path.join(TRIALS_DIR, name), read = fs.readFileSync) {
   const spec = JSON.parse(read(path.join(dir, "trial.json"), "utf8"));
   return { name, dir, what: spec.what || name, checks: spec.checks || [], map: spec.map || "MAP01", settleTics: spec.settleTics || SETTLE_TICS, warnings: spec.warnings || null, uzdoom: spec.uzdoom || "loads", summon: spec.summon || null, saveload: spec.saveload || null, hosted: spec.hosted || null, room: !!spec.room,
-    steps: spec.steps || [], clientChecks: spec.clientChecks || {}, serverChecks: spec.serverChecks || null, netfields: spec.netfields || null };
+    steps: spec.steps || [], clientChecks: spec.clientChecks || {}, serverChecks: spec.serverChecks || null, netfields: spec.netfields || null, hud: spec.hud || null };
 }
 
 // [rc4l] A square lit room with four player starts facing east, for a trial that must not depend on the IWAD's map.
@@ -146,8 +147,27 @@ export async function runLaunchSteps(c, steps, { exec = cap.exec, waitTics = cap
   }
 }
 
+// [rc4l] A trial's HUD judge for trial.json's hud: the offline run's script HUD is the reference, which must have quads, and each hosted client of hud.roles must draw it alike.
+export function hudJudge(spec, { read = readHud } = {}) {
+  let reference = null;
+  return {
+    async offline(c) {
+      reference = await read(c);
+      return reference.quads.length ? [] : ["its script HUD drew nothing"];
+    },
+    async hosted(set, label) {
+      const out = [];
+      for (const cl of set.clients.filter((cl) => spec.hud.roles.includes(cl.role))) {
+        const name = `${label} ${cl.role} player ${cl.player} HUD`;
+        out.push(reference ? hudVerdict(name, reference, await read(cl.c), { tolerance: spec.hud.tolerance ?? 0.5 }) : { line: `FAIL ${name}: no offline HUD to match`, failed: 1 });
+      }
+      return out;
+    },
+  };
+}
+
 // [rc4l] The trial on ours: launched into its map, its class summoned, its player steps run, given its tics, saved and loaded when it asks, then judged by the engine's log and the load warnings fua_zs_warnings lists.
-export function judgeLaunchFor(spec, exec = cap.exec, waitTics = cap.waitTics, press = pressKey) {
+export function judgeLaunchFor(spec, exec = cap.exec, waitTics = cap.waitTics, press = pressKey, hud = null) {
   return async (c, inst, label) => {
     const files = [inst.log, inst.stdioLog];
     const marks = () => files.map((f) => readLog(f).length);
@@ -170,6 +190,7 @@ export function judgeLaunchFor(spec, exec = cap.exec, waitTics = cap.waitTics, p
       await waitTics(c, spec.settleTics);
     }
     const warnings = spec.warnings ? await exec(c, "fua_zs_warnings") : "";
+    if (hud) faults.push(...await hud.offline(c));
     return verdict(`${spec.name} ${label}`, [...judgeTrialLog(spec, log()), ...judgeWarnings(spec, warnings), ...faults], spec.what);
   };
 }
@@ -196,7 +217,7 @@ export async function runTrialSteps(set, steps, { exec = cap.exec, waitTics = ca
 const logOf = (m) => [m.inst?.log, m.inst?.stdioLog].map(readLog).join("\n");
 
 // [rc4l] The trial on a server: given its tics once every client is in, its steps run, a late joiner added when the configuration asks and given the tics again, then judged by the server's log against its own checks when it has them, each client's own checks by role, and each client's world and named script fields held to the server's.
-export function judgeHostedFor(spec, { waitTics = cap.waitTics, agreement = clientAgreement, steps = runTrialSteps, join = addClient } = {}) {
+export function judgeHostedFor(spec, { waitTics = cap.waitTics, agreement = clientAgreement, steps = runTrialSteps, join = addClient, hud = null } = {}) {
   return async (set, label, { config = {} } = {}) => {
     await waitTics(set.server.c, spec.settleTics);
     await steps(set, spec.steps);
@@ -208,7 +229,8 @@ export function judgeHostedFor(spec, { waitTics = cap.waitTics, agreement = clie
     const clients = set.clients.filter((c) => spec.clientChecks[c.role]).map((c) =>
       verdict(`${spec.name} ${label} ${c.role} player ${c.player}`, judgeChecks(spec.clientChecks[c.role], trialResults(logOf(c)).results), `its checks pass (${spec.clientChecks[c.role].join(", ") || "none expected"})`));
     const agreed = await agreement(set.server.c, set.clients, `${spec.name} ${label}`, undefined, spec.netfields ? { netfields: spec.netfields } : {});
-    return { lines: [own.line, ...clients.map((v) => v.line), ...agreed.lines], failed: own.failed + clients.reduce((n, v) => n + v.failed, 0) + agreed.failed };
+    const huds = hud ? await hud.hosted(set, `${spec.name} ${label}`) : [];
+    return { lines: [own.line, ...clients.map((v) => v.line), ...agreed.lines, ...huds.map((v) => v.line)], failed: own.failed + [...clients, ...huds].reduce((n, v) => n + v.failed, 0) + agreed.failed };
   };
 }
 
@@ -230,7 +252,9 @@ if (isMain(import.meta.url) && process.argv.includes("--uzdoom")) {
 } else {
   runScenarioIfMain(import.meta.url, () => {
     const spec = trialSpec(trialArg());
-    return { name: `zstrial-${spec.name}`, wad: trialPk3(spec), maps: [spec.map], sides: [{ name: "vk" }], judgeLaunch: judgeLaunchFor(spec),
-      configs: hostedConfigs(spec), judgeNetplay: judgeHostedFor(spec) };
+    // [rc4l] A HUD trial's clients open the offline run's window size, so their HUDs lay out alike.
+    const hud = spec.hud ? hudJudge(spec) : null;
+    return { name: `zstrial-${spec.name}`, wad: trialPk3(spec), maps: [spec.map], sides: [{ name: "vk" }], judgeLaunch: judgeLaunchFor(spec, undefined, undefined, undefined, hud),
+      configs: hostedConfigs(spec), judgeNetplay: judgeHostedFor(spec, { hud }), ...(hud ? { clientSize: [1280, 720] } : {}) };
   }, (opts) => (opts.configs.length ? compareOfflineAndOnline(opts) : compareEachLaunch(opts)));
 }

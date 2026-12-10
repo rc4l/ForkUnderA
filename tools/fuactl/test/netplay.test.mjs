@@ -362,4 +362,7 @@ test("a client launch can run another binary and seed its ini, and names neither
   assert.equal(other.engine, "C:/x/forkundera.exe");
   assert.deepEqual(other.startCvars, { autoloadlights: "false" });
   assert.equal(other.port, 7872);
+  assert.equal("width" in plain, false);
+  const sized = clientLaunch({ ...set, clientSize: [1280, 720] }, 0, {});
+  assert.deepEqual([sized.width, sized.height], [1280, 720]);
 });

@@ -72,6 +72,10 @@ hello    {"t":"hello","engine":"forkundera","bridge":"2.0.0","pid":N,"caps":[...
   (`MirrorCount`, `MirrorAt`), marked `mirror`: where no legacy copy holds the id, or every one with `mirrors`
   (`ComputeListsMirror`). A dormant actor is marked `dormant`, so a light left undrawn can be told
   from a drawn one.
+- **HUD**: `ui.hud {script}` lists the level's HUD as last recorded (features/gameloop `RecordedHUD`), each quad's
+  texture (a glyph as its font and character, `v_font.cpp` `FFont::FindGlyph`), screen rectangle, colour, translation
+  and blend, and with `script` only those a script's ui code drew
+  (`ComputeHudJson`); fuactl's `src/hudquads.mjs` compares two machines' HUDs.
   `world.sectorstate {first, count, offsets}`, `world.sidestate {first, count, offsets}` and `world.linestate {first, count}`
   page through every sector's plane heights, light, colour, fade, flats, gravity, friction, special,
   reflection, scale and rotation, every sidedef's textures, light and flags, and every line's alpha and the

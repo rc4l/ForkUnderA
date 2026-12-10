@@ -24,6 +24,10 @@ void EndCapture2D();
 // [rc4l] Records captured quads into this frame's list, each for the windows it was captured for.
 void Replay2D(const std::vector<Quad2D> &quads);
 
+// [rc4l] Marks the quads recorded until the matching EndScriptDraws as a script's ui code's (features/zscript); calls nest.
+void BeginScriptDraws();
+void EndScriptDraws();
+
 // [Doruk-Aksoy] Marks the quads recorded so far as the view's own (the weapon, the targeter and the screen's tint), which a post-process scene shader runs over.
 void MarkViewQuads();
 // [Doruk-Aksoy] How many of this frame's first quads are the view's own, 0 when no view was drawn.

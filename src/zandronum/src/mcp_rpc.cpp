@@ -78,6 +78,9 @@
 #include "features/fov-interp/fovinterp.h"	// [Doruk-Aksoy] the view's FOV for player.camera
 #include "features/rendersettings/rendersettings.h"	// [Doruk-Aksoy] glset's bright fog, for sim.tic
 #include "features/zscript/zscript.h"	// [rc4l] ScriptFieldsJson, for world.actors script
+#include "features/gameloop/hud.h"	// [rc4l] RecordedHUD, for ui.hud
+#include "features/materials/materials.h"	// [rc4l] a HUD quad's texture name, for ui.hud
+#include "v_font.h"	// [rc4l] FindGlyph, for ui.hud
 
 extern fixed_t forwardmove[4], sidemove[4];	// [Doruk-Aksoy] g_game.cpp's moves, for sim.tic
 
@@ -415,7 +418,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 			"\"sim.tic\",\"sim.hash\",\"sim.seed\",\"sim.pause\",\"sim.resume\",\"sim.step\",\"sim.cheatat\",\"sim.pauseat\",\"browser.refresh\",\"browser.list\",\"browser.add\",\"browser.select\",\"net.hostdiag\",\"net.clients\",\"sim.rngdump\",\"sim.trace\","
 			"\"sim.snapshot\",\"sim.restore\",\"state.player\",\"state.actors\",\"input.event\",\"input.axis\",\"input.look\",\"input.windowpoint\","
 			"\"perf.capture\",\"perf.ticprof\",\"perf.counters\",\"net.bandwidth\","
-			"\"world.sectors\",\"player.setpos\",\"player.camera\",\"player.layers\",\"ui.continue\",\"perf.sample\",\"world.actors\",\"world.sectorstate\",\"world.sidestate\",\"world.linestate\",\"world.playerstate\",\"world.levelstate\",\"world.translation\",\"world.particles\",\"world.quakes\",\"net.state\",\"view.angle\""
+			"\"world.sectors\",\"player.setpos\",\"player.camera\",\"player.layers\",\"ui.continue\",\"ui.hud\",\"perf.sample\",\"world.actors\",\"world.sectorstate\",\"world.sidestate\",\"world.linestate\",\"world.playerstate\",\"world.levelstate\",\"world.translation\",\"world.particles\",\"world.quakes\",\"net.state\",\"view.angle\""
 			// [Kaori-Chani] And the camera textures' cameras.
 			",\"world.cameratextures\""
 			// [Kaori-Chani] And the live thinkers by class.
@@ -630,6 +633,33 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		std::string body = "{\"connected\":" + I( (long long)SERVER_CalcNumConnectedClients() );
 		body += ",\"players\":" + I( (long long)SERVER_CountPlayers( false ) ) + "}";
 		SendOk( id, body );
+	}
+	else if ( cmd == "ui.hud" )
+	{
+		// [rc4l] The level's HUD as last recorded (features/gameloop), each quad with its texture, rectangle and colour; script for those a script's ui code drew alone (features/zscript).
+		bool onlyScript = false;
+		GetBool( args, "script", onlyScript );
+		const std::vector<zx::draw2d::Quad2D> *hud = zx::gameloop::RecordedHUD( );
+		std::vector<zx::mcp::HudQuadRow> rows;
+		if ( hud != NULL )
+		{
+			for ( const zx::draw2d::Quad2D &q : *hud )
+			{
+				zx::mcp::HudQuadRow r;
+				const char *name = q.material != NULL ? zx::materials::MaterialName( q.material ) : NULL;
+				r.material = name != NULL ? name : "";
+				// [rc4l] A glyph has no texture name, so it reads as its font and character, which tells one number from another.
+				int code = 0;
+				const char *font = r.material == "?" ? FFont::FindGlyph( zx::materials::MaterialTexture( q.material ), code ) : NULL;
+				if ( font != NULL ) r.material = std::string( font ) + ":" + std::to_string( code );
+				r.x = q.x; r.y = q.y; r.w = q.w; r.h = q.h;
+				r.r = q.r; r.g = q.g; r.b = q.b; r.a = q.a;
+				r.translation = q.translation; r.kind = q.kind; r.blend = q.blend;
+				r.script = q.script != 0;
+				rows.push_back( r );
+			}
+		}
+		SendOk( id, zx::mcp::ComputeHudJson( screen != NULL ? screen->GetWidth( ) : 0, screen != NULL ? screen->GetHeight( ) : 0, hud != NULL, rows, onlyScript ));
 	}
 	else if ( cmd == "ui.continue" )
 	{
