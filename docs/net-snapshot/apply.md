@@ -130,11 +130,12 @@ GoogleTest file under the 100% line gate: the stamp leading every body, the flag
 default, an actor's sound at seven bytes, a point's three axes in the frame's width, every body
 reading back as written, a short body, an unknown width skipped, a loop or a one-shot that cut
 one going by id at every belief age, only an inaudible one-shot culled, a culled one-shot that
-cut a loop sent as a stop, a pitch only off its default, and an ambient's args to its
-distances. The client's `[snap]` lines check the rest live: the datagram and ack counts, the
-checksum's verified, unsettled and DIVERGED counts, the ack-state resets at each join, and the
-reliable tail requests. `fua_snap_debug_loss` and
-`fua_snap_debug_ackdelay` on the server exercise the ack history under loss and reordering, and
+cut a loop sent as a stop, a pitch only off its default, an ambient's args to its distances,
+and a kept miss quiet for a loop or a one-shot that cut one (`ComputeKeptMissQuiet`). The
+client's `[snap]` lines check the rest live: the datagram and ack counts, the checksum's
+verified, unsettled and DIVERGED counts, the ack-state resets at each join, and the reliable
+tail requests. `fua_snap_debug_loss`
+and `fua_snap_debug_ackdelay` on the server exercise the ack history under loss and reordering, and
 `fua_snap_debug_holdback` past the reorder window or the history.
 
 `fua_csnap_debug_presencelog`, a number of seconds, appends at that interval the newest frame

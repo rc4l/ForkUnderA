@@ -1461,7 +1461,9 @@ no net id makes outside its actions plays once at a point. Limit: after a map-lo
 later joiner can differ, and keeps names. **A one-shot ends a loop everywhere it does in stock.**
 Every server actor sound and stop reports to the looping registry, so a death sound on a hum's
 slot drops the hum there and a joiner is not sent it; that one-shot goes by id at any belief age,
-and a client it is culled for is sent a `StopSound` for the slot instead.
+and a client it is culled for is sent a `StopSound` for the slot instead. A client whose near
+limit or `$singular` refuses the one-shot still stops the actor's loops on the slot, and one
+that cuts a kept loop gives no missing-actor warning.
 
 **Timing: specified, measured, declined.** Carrying the emitting `serverTic` would let the client
 queue an event until that ghost's render clock reached it. With interpolation removed there is no

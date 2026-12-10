@@ -50,6 +50,8 @@ Every server `S_Sound` on an actor reports its one-shot to the record (`ComputeO
 every `S_StopSound` on an actor its stop, so a death or pain sound on a loop's slot drops the loop
 there as it does on each client, and a joiner is never sent a loop the server has stopped. The
 record notes the loop such a one-shot cut (`ZxLoopCut`), which features/net-snapshot's send asks.
+A client whose near limit or `$singular` refuses an actor's one-shot still stops that actor's
+loops on the slot (`ComputeRefusedStartCutsLoop`), as the record did; offline stays stock.
 
 ## In-engine hooks
 
@@ -63,7 +65,8 @@ record notes the loop such a one-shot cut (`ZxLoopCut`), which features/net-snap
 - `cl_main.cpp`: `SoundActorIfNotPlaying` checks the slot alone.
 - `sv_main.cpp`: the looping-sound record (`SERVER_UpdateLoopingChannels` and friends), and the
   loop a one-shot cut this tic (`SERVER_LoopCutThisTic`).
-- `s_sound.cpp`: the server's `S_Sound` and `S_StopSound` on an actor report to the record.
+- `s_sound.cpp`: the server's `S_Sound` and `S_StopSound` on an actor report to the record, and
+  a client's `S_StartSound` stops the slot's loops for a refused one-shot.
 - `wadsrc/static/actors/constants.txt`: the DECORATE flags above.
 
 The pure parts are `computation/sound_overlap_compute`; `soundactor_wire_nettest.cpp` pins the

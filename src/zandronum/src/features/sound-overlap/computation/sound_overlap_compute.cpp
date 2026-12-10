@@ -26,6 +26,13 @@ bool ComputeStartStopsChannel(int chanflags, bool hasSource)
 	return hasSource && !(chanflags & ZX_CHAN_OVERLAP);
 }
 
+bool ComputeRefusedStartCutsLoop(int channel, int chanflags, bool hasSource, bool bClient)
+{
+	const bool refusedOneShot = (chanflags & (ZX_CHAN_EVICTED | ZX_CHAN_LOOP)) == ZX_CHAN_EVICTED;
+	return bClient && refusedOneShot
+		&& ComputeStartStopsChannel(ComputeSoundChanFlags(channel, chanflags), hasSource);
+}
+
 bool ComputeNoStopBlocks(int chanflags, bool alreadyPlaying)
 {
 	return (chanflags & ZX_CHAN_NOSTOP) && alreadyPlaying;

@@ -112,6 +112,11 @@ bool zx::netsnapshot::ComputeCulledSoundStopsLoop(bool bCulled, bool bCutsLoop)
 	return bCulled && bCutsLoop;
 }
 
+bool zx::netsnapshot::ComputeKeptMissQuiet(bool bKnown, bool bLoop, bool bCutsKept)
+{
+	return bKnown && (bLoop || bCutsKept);
+}
+
 bool zx::netsnapshot::ComputeAmbientDistances(int minArg, int maxArg, int scaleArg,
 	float& minDist, float& maxDist)
 {

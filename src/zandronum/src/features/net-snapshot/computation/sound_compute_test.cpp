@@ -420,3 +420,13 @@ TEST(SnapshotSound, AnAmbientsArgsSelectItsDistances)
 	EXPECT_EQ(minDist, 0.f);
 	EXPECT_EQ(maxDist, 100.f);
 }
+
+// [Kaori-Chani] A miss is quiet for a known loop, kept, or a known one-shot that cut a kept loop.
+TEST(SnapshotSound, AMissIsQuietForAKeptLoopOrAOneShotThatCutOne)
+{
+	EXPECT_TRUE(ComputeKeptMissQuiet(true, true, false));
+	EXPECT_TRUE(ComputeKeptMissQuiet(true, false, true));
+	EXPECT_FALSE(ComputeKeptMissQuiet(true, false, false));
+	EXPECT_FALSE(ComputeKeptMissQuiet(false, true, false));
+	EXPECT_FALSE(ComputeKeptMissQuiet(false, false, true));
+}

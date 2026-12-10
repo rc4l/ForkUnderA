@@ -287,3 +287,18 @@ TEST(SoundOverlap, ASingularSoundIsBlockedByAnotherChannelPlayingItNotByItsOwn)
 	EXPECT_FALSE(ComputeSingularBlocks(8, 7, false));
 	EXPECT_FALSE(ComputeSingularBlocks(8, 7, true));
 }
+
+// [Kaori-Chani] Only an actor's refused one-shot that would have stopped its slot, online, cuts
+// the slot's loops: not offline, one not refused, a loop, an overlap or CHAN_AUTO, nor no actor.
+TEST(ComputeRefusedStartCutsLoop, AnActorsRefusedOneShotOnline)
+{
+	EXPECT_TRUE(ComputeRefusedStartCutsLoop(kBody, ZX_CHAN_EVICTED, true, true));
+	EXPECT_TRUE(ComputeRefusedStartCutsLoop(kBody, ZX_CHAN_EVICTED | ZX_CHAN_NOSTOP, true, true));
+	EXPECT_FALSE(ComputeRefusedStartCutsLoop(kBody, ZX_CHAN_EVICTED, true, false));
+	EXPECT_FALSE(ComputeRefusedStartCutsLoop(kBody, 0, true, true));
+	EXPECT_FALSE(ComputeRefusedStartCutsLoop(kBody, ZX_CHAN_EVICTED | ZX_CHAN_LOOP, true, true));
+	EXPECT_FALSE(ComputeRefusedStartCutsLoop(kBody, ZX_CHAN_EVICTED | ZX_CHAN_OVERLAP, true,
+		true));
+	EXPECT_FALSE(ComputeRefusedStartCutsLoop(ZX_CHAN_AUTO, ZX_CHAN_EVICTED, true, true));
+	EXPECT_FALSE(ComputeRefusedStartCutsLoop(kBody, ZX_CHAN_EVICTED, false, true));
+}

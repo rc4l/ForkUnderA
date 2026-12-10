@@ -562,7 +562,8 @@ Lookups:
   when the parse found no actor, which the spec lets reach `Execute`. Each keeps the loop's start,
   stop, volume or pitch by the net id the parse noted, under the server registry's rules
   (`ComputeLoopingSoundStarted` and its kin). Stock's warning prints only for a miss nothing is
-  kept for: a one-shot, an id just gone, or one a client script removed (`ghost_WarnUnkept`).
+  kept for: a one-shot that cut no kept loop, an id just gone, or one a client script removed
+  (`ComputeKeptMissQuiet`, `ghost_WarnUnkept`).
   `ghost_CreateMirror` starts an id's kept loops on its mirror as it enters; a leave drops them,
   and `LevelUnloaded` clears them. A one-shot is never kept, though it clears its slot as a
   client's own would.

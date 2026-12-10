@@ -1274,6 +1274,18 @@ static FSoundChan *S_StartSound(AActor *actor, const sector_t *sec, const FPolyO
 	// eventually play for real.
 	if ((chanflags & (CHAN_EVICTED | CHAN_LOOP)) == CHAN_EVICTED)
 	{
+		// [Kaori-Chani] Online the refused one-shot still ends its actor's loop on the channel, as
+		// the server's record and every client that played it did.
+		if (ComputeRefusedStartCutsLoop(channel, chanflags, type == SOURCE_Actor,
+			zx::net::InClientMode()))
+		{
+			ForActorChannels(actor, [channel](FSoundChan *chan)
+			{
+				if (chan->EntChannel == channel && (chan->ChanFlags & CHAN_LOOP))
+					S_StopChannel(chan);
+				return false;
+			});
+		}
 		return NULL;
 	}
 

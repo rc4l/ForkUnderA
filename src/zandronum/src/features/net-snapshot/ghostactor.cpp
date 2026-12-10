@@ -79,6 +79,7 @@
 #include "features/net-snapshot/computation/missileprobe_compute.h"	// [Kaori-Chani] the probe
 #include "features/net-snapshot/computation/trail_compute.h"	// [Kaori-Chani] fast trails
 #include "features/sound-overlap/computation/sound_overlap_compute.h"	// [Kaori-Chani] kept loops
+#include "features/net-snapshot/computation/sound_compute.h"	// [Kaori-Chani] a quiet miss
 #include "features/net-snapshot/capture.h"
 #include "features/net-snapshot/record.h"
 #include "features/net-snapshot/selftest.h"
@@ -5519,11 +5520,10 @@ void zx::netsnapshot::KeepSoundStart( const char *commandName, int channel, cons
 	const unsigned int netID = ghost_TakeKeptMiss( bKeeps );
 	const int soundId = bKeeps ? S_FindSound( sound ) : 0;
 	const bool bLoop = ( channel & CHAN_LOOP ) != 0;
-	// [Kaori-Chani] Only a loop is kept, so a one-shot still warns as stock's did.
-	ghost_WarnUnkept( commandName, netID, ( soundId != 0 ) && bLoop );
-	if ( soundId != 0 )
-		ComputeLoopingSoundStarted( g_keptLoops, ghost_KeptKey( netID ), channel, soundId, volume,
-			attenuation, bLoop, pitch );
+	const bool bCut = ( soundId != 0 ) && ComputeLoopingSoundStarted( g_keptLoops,
+		ghost_KeptKey( netID ), channel, soundId, volume, attenuation, bLoop, pitch );
+	// [Kaori-Chani] Only a loop is kept, so a one-shot warns as stock's did, unless it cut one.
+	ghost_WarnUnkept( commandName, netID, ComputeKeptMissQuiet( soundId != 0, bLoop, bCut ));
 }
 
 void zx::netsnapshot::KeepSoundStop( const char *commandName, int channel )

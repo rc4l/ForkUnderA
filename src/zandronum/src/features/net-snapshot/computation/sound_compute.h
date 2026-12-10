@@ -68,6 +68,10 @@ bool ComputeSoundCulled(bool bLoop, bool bAudible);
 // which it is when the one-shot cut a loop, so that client's copy of the loop ends too.
 bool ComputeCulledSoundStopsLoop(bool bCulled, bool bCutsLoop);
 
+// [Kaori-Chani] Whether a sound command for an actor not here yet goes without stock's warning:
+// a known sound that is a loop, kept for the mirror, or a one-shot that cut a kept loop.
+bool ComputeKeptMissQuiet(bool bKnown, bool bLoop, bool bCutsKept);
+
 // [Kaori-Chani] The min and max distances an AmbientSound's args 2 and 3 select, both scaled by a
 // positive arg 4; false for the standard rolloff, when both are 0 or the min is past the max.
 bool ComputeAmbientDistances(int minArg, int maxArg, int scaleArg, float& minDist, float& maxDist);

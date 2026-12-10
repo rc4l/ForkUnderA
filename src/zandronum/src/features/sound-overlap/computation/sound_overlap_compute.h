@@ -28,6 +28,10 @@ int ComputeSoundChanFlags(int channel, int chanflags);
 // [Doruk-Aksoy] Whether starting a sound stops everything its source already plays on that channel: not for an overlapping sound or one with no source.
 bool ComputeStartStopsChannel(int chanflags, bool hasSource);
 
+// [Kaori-Chani] Whether a one-shot the near limit or $singular refused still stops its actor's
+// loops on the channel, as its start would have: online only, where the server's record cut them.
+bool ComputeRefusedStartCutsLoop(int channel, int chanflags, bool hasSource, bool bClient);
+
 // [Doruk-Aksoy] uzdoom@e82565373f: whether CHAN_NOSTOP keeps a sound from starting, which it does while the actor already plays that sound on the slot.
 bool ComputeNoStopBlocks(int chanflags, bool alreadyPlaying);
 
