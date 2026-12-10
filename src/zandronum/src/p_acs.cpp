@@ -3787,9 +3787,9 @@ static void SetActorTeleFog(AActor *activator, int tid, FString telefogsrc, FStr
 		if (activator != NULL)
 		{
 			if (telefogsrc.IsNotEmpty())
-				activator->TeleFogSourceType = PClass::FindActor(telefogsrc);
+				activator->SetExt(&ZxActorExt::TeleFogSourceType, PClass::FindActor(telefogsrc));
 			if (telefogdest.IsNotEmpty())
-				activator->TeleFogDestType = PClass::FindActor(telefogdest);
+				activator->SetExt(&ZxActorExt::TeleFogDestType, PClass::FindActor(telefogdest));
 		}
 	}
 	else
@@ -3802,9 +3802,9 @@ static void SetActorTeleFog(AActor *activator, int tid, FString telefogsrc, FStr
 		while ((actor = iterator.Next()))
 		{
 			if (telefogsrc.IsNotEmpty())
-				actor->TeleFogSourceType = src;
+				actor->SetExt(&ZxActorExt::TeleFogSourceType, src);
 			if (telefogdest.IsNotEmpty())
-				actor->TeleFogDestType = dest;
+				actor->SetExt(&ZxActorExt::TeleFogDestType, dest);
 		}
 	}
 }
@@ -3815,9 +3815,9 @@ static int SwapActorTeleFog(AActor *activator, int tid)
 	int count = 0;
 	if (tid == 0)
 	{
-		if ((activator == NULL) || (activator->TeleFogSourceType == activator->TeleFogDestType))
+		if ((activator == NULL) || (activator->Ext().TeleFogSourceType == activator->Ext().TeleFogDestType))
 			return 0;
-		swapvalues(activator->TeleFogSourceType, activator->TeleFogDestType);
+		swapvalues(activator->ExtW().TeleFogSourceType, activator->ExtW().TeleFogDestType);
 		return 1;
 	}
 	else
@@ -3826,9 +3826,9 @@ static int SwapActorTeleFog(AActor *activator, int tid)
 		AActor *actor;
 		while ((actor = iterator.Next()))
 		{
-			if (actor->TeleFogSourceType == actor->TeleFogDestType)
+			if (actor->Ext().TeleFogSourceType == actor->Ext().TeleFogDestType)
 				continue;
-			swapvalues(actor->TeleFogSourceType, actor->TeleFogDestType);
+			swapvalues(actor->ExtW().TeleFogSourceType, actor->ExtW().TeleFogDestType);
 			count++;
 		}
 	}
@@ -5007,61 +5007,61 @@ void DLevelScript::DoSetActorProperty (AActor *actor, int property, int value)
 
 	case APROP_SeeSound:
 		// [AK] Save the original sound.
-		oldValue = actor->SeeSound;
+		oldValue = actor->Ext().SeeSound;
 
-		actor->SeeSound = FBehavior::StaticLookupString(value);
+		actor->SetExt(&ZxActorExt::SeeSound, FBehavior::StaticLookupString(value));
 
 		// [BC] If we're the server, tell clients to update this actor property.
 		// [AK] Only bother the clients if the sound has actually changed.
-		if ( ( NETWORK_GetState( ) == NETSTATE_SERVER ) && ( oldValue != actor->SeeSound ) )
+		if ( ( NETWORK_GetState( ) == NETSTATE_SERVER ) && ( oldValue != actor->Ext().SeeSound ) )
 			SERVERCOMMANDS_SetThingSound( actor, ACTORSOUND_SEESOUND, FBehavior::StaticLookupString( value ));
 		break;
 
 	case APROP_AttackSound:
 		// [AK] Save the original sound.
-		oldValue = actor->AttackSound;
+		oldValue = actor->Ext().AttackSound;
 
-		actor->AttackSound = FBehavior::StaticLookupString(value);
+		actor->SetExt(&ZxActorExt::AttackSound, FBehavior::StaticLookupString(value));
 
 		// [BC] If we're the server, tell clients to update this actor property.
 		// [AK] Only bother the clients if the sound has actually changed.
-		if ( ( NETWORK_GetState( ) == NETSTATE_SERVER ) && ( oldValue != actor->AttackSound ) )
+		if ( ( NETWORK_GetState( ) == NETSTATE_SERVER ) && ( oldValue != actor->Ext().AttackSound ) )
 			SERVERCOMMANDS_SetThingSound( actor, ACTORSOUND_ATTACKSOUND, FBehavior::StaticLookupString( value ));
 		break;
 
 	case APROP_PainSound:
 		// [AK] Save the original sound.
-		oldValue = actor->PainSound;
+		oldValue = actor->Ext().PainSound;
 
-		actor->PainSound = FBehavior::StaticLookupString(value);
+		actor->SetExt(&ZxActorExt::PainSound, FBehavior::StaticLookupString(value));
 
 		// [BC] If we're the server, tell clients to update this actor property.
 		// [AK] Only bother the clients if the sound has actually changed.
-		if ( ( NETWORK_GetState( ) == NETSTATE_SERVER ) && ( oldValue != actor->PainSound ) )
+		if ( ( NETWORK_GetState( ) == NETSTATE_SERVER ) && ( oldValue != actor->Ext().PainSound ) )
 			SERVERCOMMANDS_SetThingSound( actor, ACTORSOUND_PAINSOUND, FBehavior::StaticLookupString( value ));
 		break;
 
 	case APROP_DeathSound:
 		// [AK] Save the original sound.
-		oldValue = actor->DeathSound;
+		oldValue = actor->Ext().DeathSound;
 
-		actor->DeathSound = FBehavior::StaticLookupString(value);
+		actor->SetExt(&ZxActorExt::DeathSound, FBehavior::StaticLookupString(value));
 
 		// [BC] If we're the server, tell clients to update this actor property.
 		// [AK] Only bother the clients if the sound has actually changed.
-		if ( ( NETWORK_GetState( ) == NETSTATE_SERVER ) && ( oldValue != actor->DeathSound ) )
+		if ( ( NETWORK_GetState( ) == NETSTATE_SERVER ) && ( oldValue != actor->Ext().DeathSound ) )
 			SERVERCOMMANDS_SetThingSound( actor, ACTORSOUND_DEATHSOUND, FBehavior::StaticLookupString( value ));
 		break;
 
 	case APROP_ActiveSound:
 		// [AK] Save the original sound.
-		oldValue = actor->ActiveSound;
+		oldValue = actor->Ext().ActiveSound;
 
-		actor->ActiveSound = FBehavior::StaticLookupString(value);
+		actor->SetExt(&ZxActorExt::ActiveSound, FBehavior::StaticLookupString(value));
 
 		// [BC] If we're the server, tell clients to update this actor property.
 		// [AK] Only bother the clients if the sound has actually changed.
-		if ( ( NETWORK_GetState( ) == NETSTATE_SERVER ) && ( oldValue != actor->ActiveSound ) )
+		if ( ( NETWORK_GetState( ) == NETSTATE_SERVER ) && ( oldValue != actor->Ext().ActiveSound ) )
 			SERVERCOMMANDS_SetThingSound( actor, ACTORSOUND_ACTIVESOUND, FBehavior::StaticLookupString( value ));
 		break;
 
@@ -5128,7 +5128,7 @@ void DLevelScript::DoSetActorProperty (AActor *actor, int property, int value)
 		break;
 
 	case APROP_Mass:
-		actor->Mass = value;
+		actor->SetExt(&ZxActorExt::Mass, value);
 		break;
 
 	case APROP_Accuracy:
@@ -5352,7 +5352,7 @@ int DLevelScript::GetActorProperty (int tid, int property)
 	case APROP_WaterLevel:	return actor->waterlevel;
 	case APROP_ScaleX: 		return (int)(actor->scaleX);
 	case APROP_ScaleY: 		return (int)(actor->scaleY);
-	case APROP_Mass: 		return actor->Mass;
+	case APROP_Mass: 		return actor->Ext().Mass;
 	case APROP_Accuracy:    return actor->Ext().accuracy;
 	case APROP_Stamina:     return actor->Ext().stamina;
 	case APROP_Height:		return (int)(actor->height);
@@ -5396,11 +5396,11 @@ int DLevelScript::GetActorProperty (int tid, int property)
 								return 0;
 							}
 
-	case APROP_SeeSound:	return GlobalACSStrings.AddString(actor->SeeSound);
-	case APROP_AttackSound:	return GlobalACSStrings.AddString(actor->AttackSound);
-	case APROP_PainSound:	return GlobalACSStrings.AddString(actor->PainSound);
-	case APROP_DeathSound:	return GlobalACSStrings.AddString(actor->DeathSound);
-	case APROP_ActiveSound:	return GlobalACSStrings.AddString(actor->ActiveSound);
+	case APROP_SeeSound:	return GlobalACSStrings.AddString(actor->Ext().SeeSound);
+	case APROP_AttackSound:	return GlobalACSStrings.AddString(actor->Ext().AttackSound);
+	case APROP_PainSound:	return GlobalACSStrings.AddString(actor->Ext().PainSound);
+	case APROP_DeathSound:	return GlobalACSStrings.AddString(actor->Ext().DeathSound);
+	case APROP_ActiveSound:	return GlobalACSStrings.AddString(actor->Ext().ActiveSound);
 	case APROP_Species:		return GlobalACSStrings.AddString(actor->GetSpecies());
 	case APROP_NameTag:		return GlobalACSStrings.AddString(actor->GetTag());
 	case APROP_DamageMultiplier: return actor->Ext().DamageMultiply.Raw();	// [rc4l] uzdoom@99b2cfa14
@@ -5500,11 +5500,11 @@ int DLevelScript::CheckActorProperty (int tid, int property, int value)
 
 		// Strings are covered by GetActorProperty, but they're fairly
 		// heavy-duty, so make the check here.
-		case APROP_SeeSound:	string = actor->SeeSound; break;
-		case APROP_AttackSound:	string = actor->AttackSound; break;
-		case APROP_PainSound:	string = actor->PainSound; break;
-		case APROP_DeathSound:	string = actor->DeathSound; break;
-		case APROP_ActiveSound:	string = actor->ActiveSound; break; 
+		case APROP_SeeSound:	string = actor->Ext().SeeSound; break;
+		case APROP_AttackSound:	string = actor->Ext().AttackSound; break;
+		case APROP_PainSound:	string = actor->Ext().PainSound; break;
+		case APROP_DeathSound:	string = actor->Ext().DeathSound; break;
+		case APROP_ActiveSound:	string = actor->Ext().ActiveSound; break;
 		case APROP_Species:		string = actor->GetSpecies(); break;
 		case APROP_NameTag:		string = actor->GetTag(); break;
 		case APROP_DamageType:	string = actor->DamageType.GetChars(); break;
@@ -5752,11 +5752,11 @@ static FSoundID GetActorSound(const AActor *actor, int soundtype)
 {
 	switch (soundtype)
 	{
-	case SOUND_See:			return actor->SeeSound;
-	case SOUND_Attack:		return actor->AttackSound;
-	case SOUND_Pain:		return actor->PainSound;
-	case SOUND_Death:		return actor->DeathSound;
-	case SOUND_Active:		return actor->ActiveSound;
+	case SOUND_See:			return actor->Ext().SeeSound;
+	case SOUND_Attack:		return actor->Ext().AttackSound;
+	case SOUND_Pain:		return actor->Ext().PainSound;
+	case SOUND_Death:		return actor->Ext().DeathSound;
+	case SOUND_Active:		return actor->Ext().ActiveSound;
 	case SOUND_Use:			return actor->Cls().UseSound;
 	case SOUND_Bounce:		return actor->Cls().BounceSound;
 	case SOUND_WallBounce:	return actor->Cls().WallBounceSound;

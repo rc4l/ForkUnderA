@@ -432,6 +432,7 @@ static void ParseNativeVariable (FScanner &sc, PSymbolTable * symt, PClass *cls)
 
 	PSymbolVariable *sym = new PSymbolVariable(symname);
 	sym->offset = vi->address;	// todo
+	sym->Block = vi->block;
 	sym->ValueType = valuetype;
 	sym->bUserVar = false;
 

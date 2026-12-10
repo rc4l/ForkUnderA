@@ -67,14 +67,14 @@ DEFINE_ACTION_FUNCTION(AActor, A_SPosAttackUseAtkSound)
 	// [BC] Server takes care of the rest of this.
 	if ( NETWORK_InClientMode() )
 	{
-		S_Sound ( self, CHAN_WEAPON, self->AttackSound, 1, ATTN_NORM );
+		S_Sound ( self, CHAN_WEAPON, self->Ext().AttackSound, 1, ATTN_NORM );
 		return;
 	}
 
 	if (!self->target)
 		return;
 
-	S_Sound (self, CHAN_WEAPON, self->AttackSound, 1, ATTN_NORM);
+	S_Sound (self, CHAN_WEAPON, self->Ext().AttackSound, 1, ATTN_NORM);
 	A_SPosAttack2 (self);
 }
 
@@ -138,7 +138,7 @@ static void DoCPosAttack (AActor *self, FSoundID sound)
 
 DEFINE_ACTION_FUNCTION(AActor, A_CPosAttack)
 {
-	DoCPosAttack (self, self->AttackSound);
+	DoCPosAttack (self, self->Ext().AttackSound);
 }
 
 // [Doruk-Aksoy] uzdoom@f72da434a: what DeHackEd's CPosAttack runs, vanilla's chaingunner sound whatever the actor's AttackSound.

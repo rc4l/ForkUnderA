@@ -61,7 +61,7 @@ void BlastActor (AActor *victim, fixed_t strength, fixed_t speed, AActor * Owner
 	}
 	else
 	{
-		victim->velz = (1000 / victim->Mass) << FRACBITS;
+		victim->velz = (1000 / victim->Ext().Mass) << FRACBITS;
 	}
 	if (victim->player)
 	{

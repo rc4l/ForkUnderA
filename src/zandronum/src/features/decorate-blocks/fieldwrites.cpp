@@ -2,7 +2,8 @@
 // Copyright (C) 2026 Doruk-Aksoy
 
 #include "features/decorate-blocks/fieldwrites.h"
-#include "features/actor-layout/computation/actorext_compute.h"
+#include "features/actor-layout/computation/memberblock_compute.h"
+#include "features/actor-layout/memberblocks.h"
 #include "features/decorate-uzdoom/computation/decorateexpr_compute.h"
 #include "features/decorate-uzdoom/computation/uservar_compute.h"
 #include "features/net-replication/actorstate.h"
@@ -25,12 +26,10 @@ namespace {
 // [Doruk-Aksoy] The members blocks wrote on a server since the last SendMemberChanges.
 std::vector<PendingWrite> g_pending;
 
-// [Doruk-Aksoy] A member's address as FxClassMember reads it, in the rare-field block for one kept there.
-char *MemberAddress(AActor *actor, intptr_t offset)
+// [Doruk-Aksoy] A member's address to write, in the actor's own rare-field block for one kept there.
+char *MemberAddress(AActor *actor, const PSymbolVariable *var)
 {
-	if (zx::actorlayout::ComputeIsExtMember(offset))
-		return reinterpret_cast<char *>(&actor->ExtW()) + zx::actorlayout::ComputeExtMemberOffset(offset);
-	return reinterpret_cast<char *>(actor) + offset;
+	return zx::actorlayout::ComputeMemberBase(actor, var->Block, true) + var->offset;
 }
 
 int64_t LoadBits(const void *address, bool isFixed)
@@ -49,14 +48,14 @@ bool IsFixedMember(const PSymbolVariable *var)
 char *ElementAddress(AActor *actor, const PSymbolVariable *var, int index)
 {
 	const size_t element = IsFixedMember(var) ? sizeof(fixed_t) : sizeof(int);
-	return MemberAddress(actor, var->offset) + (var->ValueType.Type == VAL_Array ? index * element : 0);
+	return MemberAddress(actor, var) + (var->ValueType.Type == VAL_Array ? index * element : 0);
 }
 
 } // namespace
 
 bool IsClassShared(const PSymbolVariable *var)
 {
-	return zx::actorlayout::ComputeIsClassMember(var->offset);
+	return var->Block == zx::actorlayout::ClassBlock;
 }
 
 bool MemberIndexInBounds(const PSymbolVariable *var, int index)

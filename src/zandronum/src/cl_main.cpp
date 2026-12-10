@@ -3340,12 +3340,12 @@ void CLIENT_SpawnMissile( const PClass *pType, fixed_t X, fixed_t Y, fixed_t Z, 
 	// guard caught only once the missile's first record had beaten this command.
 	const bool bAtSource = ( pActor->flags & MF_SPAWNSOUNDSOURCE ) && pActor->target;
 	AActor *pSoundOn = bAtSource ? static_cast<AActor *>( pActor->target ) : pActor;
-	if ( pActor->SeeSound && ( zx::netsnapshot::ServerPlaysActorSound( pSoundOn ) == false ))
+	if ( pActor->Ext().SeeSound && ( zx::netsnapshot::ServerPlaysActorSound( pSoundOn ) == false ))
 	{
 		if ( bAtSource )
-			S_Sound( pActor->target, CHAN_WEAPON, pActor->SeeSound, 1, ATTN_NORM );
+			S_Sound( pActor->target, CHAN_WEAPON, pActor->Ext().SeeSound, 1, ATTN_NORM );
 		else
-			S_Sound( pActor, CHAN_VOICE, pActor->SeeSound, 1, ATTN_NORM );
+			S_Sound( pActor, CHAN_VOICE, pActor->Ext().SeeSound, 1, ATTN_NORM );
 	}
 }
 
@@ -6280,23 +6280,23 @@ void ServerCommands::SetThingSound::Execute()
 	switch ( soundType )
 	{
 	case ACTORSOUND_SEESOUND:
-		actor->SeeSound = sound;
+		actor->SetExt(&ZxActorExt::SeeSound, sound);
 		break;
 
 	case ACTORSOUND_ATTACKSOUND:
-		actor->AttackSound = sound;
+		actor->SetExt(&ZxActorExt::AttackSound, sound);
 		break;
 
 	case ACTORSOUND_PAINSOUND:
-		actor->PainSound = sound;
+		actor->SetExt(&ZxActorExt::PainSound, sound);
 		break;
 
 	case ACTORSOUND_DEATHSOUND:
-		actor->DeathSound = sound;
+		actor->SetExt(&ZxActorExt::DeathSound, sound);
 		break;
 
 	case ACTORSOUND_ACTIVESOUND:
-		actor->ActiveSound = sound;
+		actor->SetExt(&ZxActorExt::ActiveSound, sound);
 		break;
 
 	default:

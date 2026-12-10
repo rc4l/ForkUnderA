@@ -566,20 +566,20 @@ void AActor::Serialize (FArchive &arc)
 		<< InventoryID
 		<< id
 		<< FloatBobPhase
-		<< Translation
-		<< SeeSound
-		<< AttackSound
-		<< PainSound
-		<< DeathSound
-		<< ActiveSound;
+		<< Translation;
+	ArcExt(arc, this, &ZxActorExt::SeeSound);
+	ArcExt(arc, this, &ZxActorExt::AttackSound);
+	ArcExt(arc, this, &ZxActorExt::PainSound);
+	ArcExt(arc, this, &ZxActorExt::DeathSound);
+	ArcExt(arc, this, &ZxActorExt::ActiveSound);
 	ArcClassField(arc, Cls().UseSound);
 	ArcClassField(arc, Cls().BounceSound);
 	ArcClassField(arc, Cls().WallBounceSound);
 	ArcClassField(arc, Cls().CrushPainSound);
 	arc << Speed
-		<< FloatSpeed
-		<< Mass
-		<< PainChance
+		<< FloatSpeed;
+	ArcExt(arc, this, &ZxActorExt::Mass);
+	arc << PainChance
 		<< SpawnState;
 	ArcClassField(arc, Cls().SeeState);
 	arc << MeleeState
@@ -597,10 +597,10 @@ void AActor::Serialize (FArchive &arc)
 	}
 	ArcClassField(arc, Cls().bouncefactor);
 	ArcClassField(arc, Cls().wallbouncefactor);
-	arc << bouncecount
-		<< maxtargetrange
-		<< meleethreshold
-		<< meleerange
+	arc << bouncecount;
+	ArcExt(arc, this, &ZxActorExt::maxtargetrange);
+	ArcExt(arc, this, &ZxActorExt::meleethreshold);
+	arc << meleerange
 		<< DamageType;
 	arc << DamageTypeReceived;
 	ArcClassField(arc, Cls().PainType);
@@ -616,13 +616,14 @@ void AActor::Serialize (FArchive &arc)
 	arc << Species;
 	ArcExt(arc, this, &ZxActorExt::Score);
 	ArcExt(arc, this, &ZxActorExt::DesignatedTeam);
-	arc << lastpush << lastbump;
+	ArcExt(arc, this, &ZxActorExt::lastpush);
+	ArcExt(arc, this, &ZxActorExt::lastbump);
 	ArcExt(arc, this, &ZxActorExt::PainThreshold);
 	ArcExt(arc, this, &ZxActorExt::DamageFactor);
 	ArcExt(arc, this, &ZxActorExt::DamageMultiply);	// [rc4l] uzdoom@99b2cfa14
-	arc << TeleFogSourceType	// [rc4l] uzdoom@30acb7200
-		<< TeleFogDestType
-		<< WeaveIndexXY << WeaveIndexZ;
+	ArcExt(arc, this, &ZxActorExt::TeleFogSourceType);	// [rc4l] uzdoom@30acb7200
+	ArcExt(arc, this, &ZxActorExt::TeleFogDestType);
+	arc << WeaveIndexXY << WeaveIndexZ;
 	ArcExt(arc, this, &ZxActorExt::PoisonDamageReceived);
 	arc << PoisonDurationReceived;
 	ArcExt(arc, this, &ZxActorExt::PoisonPeriodReceived);
@@ -2061,9 +2062,9 @@ void P_ExplodeMissile (AActor *mo, line_t *line, AActor *target, bool bExplodeOn
 	zx::decals::MarkMissile (mo, line, target, fuaVelX, fuaVelY, fuaVelZ);
 
 	// play the sound before changing the state, so that AActor::Destroy can call S_RelinkSounds on it and the death state can override it.
-	if (mo->DeathSound)
+	if (mo->Ext().DeathSound)
 	{
-		S_Sound (mo, CHAN_VOICE, mo->DeathSound, 1,
+		S_Sound (mo, CHAN_VOICE, mo->Ext().DeathSound, 1,
 			(mo->flags3 & MF3_FULLVOLDEATH) ? ATTN_NONE : ATTN_NORM);
 	}
 
@@ -2141,7 +2142,7 @@ void AActor::PlayBounceSound(bool onfloor)
 	{
 		if (BounceFlags & BOUNCE_UseSeeSound)
 		{
-			S_Sound (this, CHAN_VOICE, SeeSound, 1, ATTN_IDLE);
+			S_Sound (this, CHAN_VOICE, Ext().SeeSound, 1, ATTN_IDLE);
 		}
 		else if (onfloor || Cls().WallBounceSound <= 0)
 		{
@@ -2267,7 +2268,7 @@ bool AActor::FloorBounceMissile (secplane_t &plane)
 
 	if (BounceFlags & BOUNCE_MBF) // Bring it to rest below a certain speed
 	{
-		if (abs(velz) < (fixed_t)(Mass * GetGravity() / 64))
+		if (abs(velz) < (fixed_t)(Ext().Mass * GetGravity() / 64))
 			velz = 0;
 	}
 	else if (BounceFlags & (BOUNCE_AutoOff|BOUNCE_AutoOffFloorOnly))
@@ -3483,7 +3484,7 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz)
 					// 100 being equivalent to a player.
 					if (mo->player == NULL)
 					{
-						sinkspeed = Scale(sinkspeed, clamp(mo->Mass, 1, 4000), 100);
+						sinkspeed = Scale(sinkspeed, clamp(mo->Ext().Mass, 1, 4000), 100);
 					}
 				}
 				if (mo->velz < sinkspeed)
@@ -4459,9 +4460,9 @@ bool AActor::AdjustReflectionAngle (AActor *thing, angle_t &angle)
 
 void AActor::PlayActiveSound ()
 {
-	if (ActiveSound && !S_IsActorPlayingSomething (this, CHAN_VOICE, -1))
+	if (Ext().ActiveSound && !S_IsActorPlayingSomething (this, CHAN_VOICE, -1))
 	{
-		S_Sound (this, CHAN_VOICE, ActiveSound, 1,
+		S_Sound (this, CHAN_VOICE, Ext().ActiveSound, 1,
 			(flags3 & MF3_FULLVOLACTIVE) ? ATTN_NONE : ATTN_IDLE);
 	}
 }
@@ -5163,13 +5164,13 @@ void AActor::Tick ()
 					if ((onmo->flags6 & MF6_BUMPSPECIAL) && ((player != NULL)
 						|| ((onmo->activationtype & THINGSPEC_MonsterTrigger) && (flags3 & MF3_ISMONSTER))
 						|| ((onmo->activationtype & THINGSPEC_MissileTrigger) && (flags & MF_MISSILE))
-						) && (level.maptime > onmo->lastbump)) // Leave the bumper enough time to go away
+						) && (level.maptime > onmo->Ext().lastbump)) // Leave the bumper enough time to go away
 					{
 						// [BB]
 						//if (player == NULL || !(player->cheats & CF_PREDICTING))
 						{
 							if (P_ActivateThingSpecial(onmo, this))
-								onmo->lastbump = level.maptime + TICRATE;
+								onmo->SetExt(&ZxActorExt::lastbump, level.maptime + TICRATE);
 						}
 					}
 					// [Doruk-Aksoy] uzdoom@5ca1bb397: a missile it did not bounce off explodes on it and anything else lands, where both hung in the air before.
@@ -6010,11 +6011,11 @@ void AActor::MarkPrecacheSounds() const
 // [Doruk-Aksoy] `cls` names the class, as a class's defaults object may hold its parent's Class.
 void AActor::MarkPropertySounds(const PClass *cls) const
 {
-	SeeSound.MarkUsed();
-	AttackSound.MarkUsed();
-	PainSound.MarkUsed();
-	DeathSound.MarkUsed();
-	ActiveSound.MarkUsed();
+	Ext().SeeSound.MarkUsed();
+	Ext().AttackSound.MarkUsed();
+	Ext().PainSound.MarkUsed();
+	Ext().DeathSound.MarkUsed();
+	Ext().ActiveSound.MarkUsed();
 	if (cls->ActorInfo == NULL)
 		return;
 	const ZxClassFields &fields = cls->ActorInfo->Fields;
@@ -7389,13 +7390,13 @@ AActor *P_SpawnPuff (AActor *source, const PClass *pufftype, fixed_t x, fixed_t 
 			puff->renderflags |= RF_INVISIBLE;
 		}
 
-		if ((flags & PF_HITTHING) && puff->SeeSound)
+		if ((flags & PF_HITTHING) && puff->Ext().SeeSound)
 		{ // Hit thing sound
-			S_Sound (puff, CHAN_BODY, puff->SeeSound, 1, ATTN_NORM, bTellClientToSpawn );	// [BC] Inform the clients.
+			S_Sound (puff, CHAN_BODY, puff->Ext().SeeSound, 1, ATTN_NORM, bTellClientToSpawn );	// [BC] Inform the clients.
 		}
-		else if (puff->AttackSound)
+		else if (puff->Ext().AttackSound)
 		{
-			S_Sound (puff, CHAN_BODY, puff->AttackSound, 1, ATTN_NORM, bTellClientToSpawn );	// [BC] Inform the clients.
+			S_Sound (puff, CHAN_BODY, puff->Ext().AttackSound, 1, ATTN_NORM, bTellClientToSpawn );	// [BC] Inform the clients.
 		}
 	}
 
@@ -7831,7 +7832,7 @@ foundone:
 	splash = &Splashes[splashnum];
 
 	// Small splash for small masses
-	if ((flags & THW_SMALL) || thing->Mass < 10)
+	if ((flags & THW_SMALL) || thing->Ext().Mass < 10)
 		smallsplash = true;
 
 	if (smallsplash && splash->SmallSplash)
@@ -8108,22 +8109,22 @@ bool P_CheckMissileSpawn (AActor* th, fixed_t maxdist, bool bExplode, bool bClie
 
 void P_PlaySpawnSound(AActor *missile, AActor *spawner)
 {
-	if (missile->SeeSound != 0)
+	if (missile->Ext().SeeSound != 0)
 	{
 		if (!(missile->flags & MF_SPAWNSOUNDSOURCE))
 		{
-			S_Sound (missile, CHAN_VOICE, missile->SeeSound, 1, ATTN_NORM);
+			S_Sound (missile, CHAN_VOICE, missile->Ext().SeeSound, 1, ATTN_NORM);
 		}
 		else if (spawner != NULL)
 		{
-			S_Sound (spawner, CHAN_WEAPON, missile->SeeSound, 1, ATTN_NORM);
+			S_Sound (spawner, CHAN_WEAPON, missile->Ext().SeeSound, 1, ATTN_NORM);
 		}
 		else
 		{
 			// If there is no spawner use the spawn position.
 			// But not in a silenced sector.
 			if (!(missile->Sector->Flags & SECF_SILENT))
-				S_Sound (missile->x, missile->y, missile->z, CHAN_WEAPON, missile->SeeSound, 1, ATTN_NORM, true); // [RK] Inform the client to play sound at the point.
+				S_Sound (missile->x, missile->y, missile->z, CHAN_WEAPON, missile->Ext().SeeSound, 1, ATTN_NORM, true); // [RK] Inform the client to play sound at the point.
 		}
 	}
 }
@@ -8469,7 +8470,7 @@ AActor *P_SpawnPlayerMissile (AActor *source, fixed_t x, fixed_t y, fixed_t z,
 		// [XA] If MaxTargetRange is defined in the spawned projectile, use this as the
 		//      maximum range for the P_AimLineAttack call later; this allows MaxTargetRange
 		//      to function as a "maximum tracer-acquisition range" for seeker missiles.
-		fixed_t linetargetrange = defaultobject->maxtargetrange > 0 ? defaultobject->maxtargetrange*64 : 16*64*FRACUNIT;
+		fixed_t linetargetrange = defaultobject->Ext().maxtargetrange > 0 ? defaultobject->Ext().maxtargetrange*64 : 16*64*FRACUNIT;
 
 		int i = 2;
 		do

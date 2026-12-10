@@ -437,10 +437,10 @@ bool AActor::SuggestMissileAttack (fixed_t dist)
 	// The advantage is that this allows inheriting the missile attack attributes from the
 	// various Doom monsters by custom monsters
 	
-	if (maxtargetrange > 0 && dist > maxtargetrange)
+	if (Ext().maxtargetrange > 0 && dist > Ext().maxtargetrange)
 		return false;	// The Arch Vile's special behavior turned into a property
 		
-	if (GetDefault()->MeleeState != NULL && dist < meleethreshold)
+	if (GetDefault()->MeleeState != NULL && dist < Ext().meleethreshold)
 		return false;	// From the Revenant: close enough for fist attack
 
 	if (flags4 & MF4_MISSILEMORE) dist >>= 1;
@@ -2228,16 +2228,16 @@ DEFINE_ACTION_FUNCTION(AActor, A_Look)
 		if (self->reactiontime > level.maptime)
 			self->target = NULL;
 	}
-	else if (self->SeeSound)
+	else if (self->Ext().SeeSound)
 	{
 		// [rc4l] MBF21 FULLVOLSOUNDS makes the see sound full-volume even on non-boss actors.
 		if (self->flags2 & MF2_BOSS || self->flags8 & MF8_FULLVOLSEE)
 		{ // full volume
-			S_Sound (self, CHAN_VOICE, self->SeeSound, 1, ATTN_NONE, true );	// [BC] Inform the clients.
+			S_Sound (self, CHAN_VOICE, self->Ext().SeeSound, 1, ATTN_NONE, true );	// [BC] Inform the clients.
 		}
 		else
 		{
-			S_Sound (self, CHAN_VOICE, self->SeeSound, 1, ATTN_NORM, true );	// [BC] Inform the clients.
+			S_Sound (self, CHAN_VOICE, self->Ext().SeeSound, 1, ATTN_NORM, true );	// [BC] Inform the clients.
 		}
 	}
 
@@ -2434,15 +2434,15 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_LookEx)
 		if (self->reactiontime > level.maptime)
 			self->target = NULL;
 	}
-	else if (self->SeeSound && !(flags & LOF_NOSEESOUND))
+	else if (self->Ext().SeeSound && !(flags & LOF_NOSEESOUND))
 	{
 		if (flags & LOF_FULLVOLSEESOUND)
 		{ // full volume
-			S_Sound (self, CHAN_VOICE, self->SeeSound, 1, ATTN_NONE, true );	// [TP] Inform the clients.
+			S_Sound (self, CHAN_VOICE, self->Ext().SeeSound, 1, ATTN_NONE, true );	// [TP] Inform the clients.
 		}
 		else
 		{
-			S_Sound (self, CHAN_VOICE, self->SeeSound, 1, ATTN_NORM, true );	// [TP] Inform the clients.
+			S_Sound (self, CHAN_VOICE, self->Ext().SeeSound, 1, ATTN_NORM, true );	// [TP] Inform the clients.
 		}
 	}
 
@@ -2943,8 +2943,8 @@ void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missi
 		// check for melee attack
 		if (meleestate && actor->CheckMeleeRange ())
 		{
-			if (actor->AttackSound)
-				S_Sound (actor, CHAN_WEAPON, actor->AttackSound, 1, ATTN_NORM, true );	// [BC] Inform the clients.
+			if (actor->Ext().AttackSound)
+				S_Sound (actor, CHAN_WEAPON, actor->Ext().AttackSound, 1, ATTN_NORM, true );	// [BC] Inform the clients.
 
 			// [BC] If we are the server, tell clients about the state change.
 			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
@@ -3625,18 +3625,18 @@ DEFINE_ACTION_FUNCTION(AActor, A_MonsterRail)
 
 DEFINE_ACTION_FUNCTION(AActor, A_Scream)
 {
-	if (self->DeathSound)
+	if (self->Ext().DeathSound)
 	{
 		// Check for bosses.
 		// [rc4l] MBF21 FULLVOLSOUNDS makes the death sound full-volume even on non-boss actors.
 		if (self->flags2 & MF2_BOSS || self->flags3 & MF3_FULLVOLDEATH)
 		{
 			// full volume
-			S_Sound (self, CHAN_VOICE, self->DeathSound, 1, ATTN_NONE);
+			S_Sound (self, CHAN_VOICE, self->Ext().DeathSound, 1, ATTN_NONE);
 		}
 		else
 		{
-			S_Sound (self, CHAN_VOICE, self->DeathSound, 1, ATTN_NORM);
+			S_Sound (self, CHAN_VOICE, self->Ext().DeathSound, 1, ATTN_NORM);
 		}
 	}
 }
@@ -3679,9 +3679,9 @@ DEFINE_ACTION_FUNCTION(AActor, A_ScreamAndUnblock)
 
 DEFINE_ACTION_FUNCTION(AActor, A_ActiveSound)
 {
-	if (self->ActiveSound)
+	if (self->Ext().ActiveSound)
 	{
-		S_Sound (self, CHAN_VOICE, self->ActiveSound, 1, ATTN_NORM);
+		S_Sound (self, CHAN_VOICE, self->Ext().ActiveSound, 1, ATTN_NORM);
 	}
 }
 
@@ -3905,9 +3905,9 @@ DEFINE_ACTION_FUNCTION(AActor, A_Pain)
 
 		S_Sound (self, CHAN_VOICE, sfx_id, 1, ATTN_NORM);
 	}
-	else if (self->PainSound)
+	else if (self->Ext().PainSound)
 	{
-		S_Sound (self, CHAN_VOICE, self->PainSound, 1, ATTN_NORM);
+		S_Sound (self, CHAN_VOICE, self->Ext().PainSound, 1, ATTN_NORM);
 	}
 }
 

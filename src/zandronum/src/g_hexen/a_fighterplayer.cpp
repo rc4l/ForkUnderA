@@ -9,6 +9,7 @@
 #include "a_action.h"
 #include "a_hexenglobal.h"
 #include "thingdef/thingdef.h"
+#include <climits>	// [Doruk-Aksoy] INT_MAX
 */
 
 IMPLEMENT_CLASS (AFighterWeapon)
@@ -80,7 +81,7 @@ static bool TryPunch(APlayerPawn *pmo, angle_t angle, int damage, fixed_t power)
 		if (linetarget != NULL)
 		{
 			if (linetarget->player != NULL || 
-				(linetarget->Mass != INT_MAX && (linetarget->flags3 & MF3_ISMONSTER)))
+				(linetarget->Ext().Mass != INT_MAX && (linetarget->flags3 & MF3_ISMONSTER)))
 			{
 				P_ThrustMobj (linetarget, angle, power);
 			}

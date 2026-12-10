@@ -941,7 +941,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_BulletAttack)
 
 	slope = (int)(P_AimLineAttack (self, bangle, MISSILERANGE));
 
-	S_Sound (self, CHAN_WEAPON, self->AttackSound, 1, ATTN_NORM, true );	// [BC] Inform the clients.
+	S_Sound (self, CHAN_WEAPON, self->Ext().AttackSound, 1, ATTN_NORM, true );	// [BC] Inform the clients.
 	for (i = self->GetMissileDamage (0, 1); i > 0; --i)
     {
 		int angle = bangle + (pr_cabullet.Random2() << 20);
@@ -1850,7 +1850,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomBulletAttack)
 
 		if (!(Flags & CBAF_NOPITCH)) bslope = (int)(P_AimLineAttack (self, bangle, MISSILERANGE));
 
-		S_Sound (self, CHAN_WEAPON, self->AttackSound, 1, ATTN_NORM, true );	// [BB] Inform the clients.
+		S_Sound (self, CHAN_WEAPON, self->Ext().AttackSound, 1, ATTN_NORM, true );	// [BB] Inform the clients.
 		for (i=0 ; i<NumBullets ; i++)
 		{
 			int angle = bangle;
@@ -2140,9 +2140,9 @@ void A_CustomFireBullets( AActor *self,
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 	{
 		if ( player )
-			SERVERCOMMANDS_WeaponSound( ULONG( player - players ), AttackSound ? AttackSound : S_GetName( weapon->AttackSound ), ULONG( player - players ), SVCF_SKIPTHISCLIENT );
+			SERVERCOMMANDS_WeaponSound( ULONG( player - players ), AttackSound ? AttackSound : S_GetName( weapon->Ext().AttackSound ), ULONG( player - players ), SVCF_SKIPTHISCLIENT );
 		else
-			SERVERCOMMANDS_SoundActor( self, CHAN_WEAPON, AttackSound ? AttackSound : S_GetName( weapon->AttackSound ), 1, ATTN_NORM, player ? ULONG( player - players ) : MAXPLAYERS, SVCF_SKIPTHISCLIENT );
+			SERVERCOMMANDS_SoundActor( self, CHAN_WEAPON, AttackSound ? AttackSound : S_GetName( weapon->Ext().AttackSound ), 1, ATTN_NORM, player ? ULONG( player - players ) : MAXPLAYERS, SVCF_SKIPTHISCLIENT );
 	}
 
 	// [BB] Client's should only play weapon sounds, if they are looking through the eyes of the player
@@ -2153,7 +2153,7 @@ void A_CustomFireBullets( AActor *self,
 		if ( AttackSound )
 			S_Sound (self, CHAN_WEAPON, AttackSound, 1, ATTN_NORM);
 		else
-			S_Sound (self, CHAN_WEAPON, weapon->AttackSound, 1, ATTN_NORM);
+			S_Sound (self, CHAN_WEAPON, weapon->Ext().AttackSound, 1, ATTN_NORM);
 	}
 
 	// [BC] Weapons are handled by the server.
@@ -2501,7 +2501,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomPunch)
 	{
 	case kPunchSoundMiss:	S_Sound (self, CHAN_WEAPON, MissSound, 1, ATTN_NORM, true );	break;
 	case kPunchSoundMelee:	S_Sound (self, CHAN_WEAPON, MeleeSound, 1, ATTN_NORM, true );	break;
-	case kPunchSoundAttack:	S_Sound (self, CHAN_WEAPON, weapon->AttackSound, 1, ATTN_NORM, true );	break;	// [BC] Inform the clients.
+	case kPunchSoundAttack:	S_Sound (self, CHAN_WEAPON, weapon->Ext().AttackSound, 1, ATTN_NORM, true );	break;	// [BC] Inform the clients.
 	default:	break;
 	}
 
@@ -4205,7 +4205,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetMass)
 	ACTION_PARAM_START(2);
 	ACTION_PARAM_INT(mass, 0);
 
-	self->Mass = mass;
+	self->SetExt(&ZxActorExt::Mass, mass);
 }
 
 //===========================================================================
@@ -6575,8 +6575,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetTeleFog)
 	ACTION_PARAM_CLASS(oldpos, 0);
 	ACTION_PARAM_CLASS(newpos, 1);
 
-	self->TeleFogSourceType = oldpos;
-	self->TeleFogDestType = newpos;
+	self->SetExt(&ZxActorExt::TeleFogSourceType, oldpos);
+	self->SetExt(&ZxActorExt::TeleFogDestType, newpos);
 }
 
 //===========================================================================
@@ -6590,11 +6590,11 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetTeleFog)
 
 DEFINE_ACTION_FUNCTION(AActor, A_SwapTeleFog)
 {
-	if ((self->TeleFogSourceType != self->TeleFogDestType)) //Does nothing if they're the same.
+	if ((self->Ext().TeleFogSourceType != self->Ext().TeleFogDestType)) //Does nothing if they're the same.
 	{
-		const PClass *temp = self->TeleFogSourceType;
-		self->TeleFogSourceType = self->TeleFogDestType;
-		self->TeleFogDestType = temp;
+		const PClass *temp = self->Ext().TeleFogSourceType;
+		self->SetExt(&ZxActorExt::TeleFogSourceType, self->Ext().TeleFogDestType);
+		self->SetExt(&ZxActorExt::TeleFogDestType, temp);
 	}
 }
 
@@ -8549,7 +8549,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_MonsterBulletAttack)
 	// [rc4l] The server handles monster attacks; clients only play the sound.
 	if ( NETWORK_InClientMode() )
 	{
-		S_Sound (self, CHAN_WEAPON, self->AttackSound, 1, ATTN_NORM);
+		S_Sound (self, CHAN_WEAPON, self->Ext().AttackSound, 1, ATTN_NORM);
 		return;
 	}
 
@@ -8560,7 +8560,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_MonsterBulletAttack)
 	const int bangle = self->angle;
 	const int bslope = (int)P_AimLineAttack(self, bangle, MISSILERANGE);
 
-	S_Sound (self, CHAN_WEAPON, self->AttackSound, 1, ATTN_NORM);
+	S_Sound (self, CHAN_WEAPON, self->Ext().AttackSound, 1, ATTN_NORM);
 	for (int i = 0; i < numbullets; i++)
 	{
 		const int damage = damagedice > 0 ? (pr_mbf21() % damagedice + 1) * damagebase : 0;

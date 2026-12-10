@@ -80,9 +80,9 @@ void P_DaggerAlert (AActor *target, AActor *emitter)
 				continue;
 
 			looker->target = target;
-			if (looker->SeeSound)
+			if (looker->Ext().SeeSound)
 			{
-				S_Sound (looker, CHAN_VOICE, looker->SeeSound, 1, ATTN_NORM, true);	// [BC/EP] Inform the clients.
+				S_Sound (looker, CHAN_VOICE, looker->Ext().SeeSound, 1, ATTN_NORM, true);	// [BC/EP] Inform the clients.
 			}
 
 			// [BC/EP] If we're the server, tell the clients to set the looker's state.
@@ -865,9 +865,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_FireGrenade)
 		if (grenade == NULL)
 			return;
 
-		if (grenade->SeeSound != 0)
+		if (grenade->Ext().SeeSound != 0)
 		{
-			S_Sound (grenade, CHAN_VOICE, grenade->SeeSound, 1, ATTN_NORM);
+			S_Sound (grenade, CHAN_VOICE, grenade->Ext().SeeSound, 1, ATTN_NORM);
 		}
 
 		grenade->velz = FixedMul (finetangent[(int)(FINEANGLES/4-(self->pitch>>ANGLETOFINESHIFT))], grenade->Speed) + 8*FRACUNIT;

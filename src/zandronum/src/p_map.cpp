@@ -917,7 +917,7 @@ bool PIT_CheckLine(line_t *ld, const FBoundingBox &box, FCheckPosition &tm)
 	{ // One sided line
 		if (tm.thing->flags2 & MF2_BLASTED)
 		{
-			P_DamageMobj(tm.thing, NULL, NULL, tm.thing->Mass >> 5, NAME_Melee);
+			P_DamageMobj(tm.thing, NULL, NULL, tm.thing->Ext().Mass >> 5, NAME_Melee);
 		}
 		tm.thing->BlockingLine = ld;
 		NoteRefusingLine(tm, ld);
@@ -944,7 +944,7 @@ bool PIT_CheckLine(line_t *ld, const FBoundingBox &box, FCheckPosition &tm)
 		{
 			if (tm.thing->flags2 & MF2_BLASTED)
 			{
-				P_DamageMobj(tm.thing, NULL, NULL, tm.thing->Mass >> 5, NAME_Melee);
+				P_DamageMobj(tm.thing, NULL, NULL, tm.thing->Ext().Mass >> 5, NAME_Melee);
 			}
 			tm.thing->BlockingLine = ld;
 			NoteRefusingLine(tm, ld);
@@ -1268,10 +1268,10 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 		if ((thing->flags6 & MF6_BUMPSPECIAL) && ((tm.thing->player != NULL)
 			|| ((thing->activationtype & THINGSPEC_MonsterTrigger) && (tm.thing->flags3 & MF3_ISMONSTER))
 			|| ((thing->activationtype & THINGSPEC_MissileTrigger) && (tm.thing->flags & MF_MISSILE))
-			) && (level.maptime > thing->lastbump)) // Leave the bumper enough time to go away
+			) && (level.maptime > thing->Ext().lastbump)) // Leave the bumper enough time to go away
 		{
 			if (P_ActivateThingSpecial(thing, tm.thing))
-				thing->lastbump = level.maptime + TICRATE;
+				thing->SetExt(&ZxActorExt::lastbump, level.maptime + TICRATE);
 		}
 		*/
 	}
@@ -1307,10 +1307,10 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 			if ((thing->velx + thing->vely) > 3 * FRACUNIT)
 			{
 				int newdam;
-				damage = (tm.thing->Mass / 100) + 1;
+				damage = (tm.thing->Ext().Mass / 100) + 1;
 				newdam = P_DamageMobj(thing, tm.thing, tm.thing, damage, tm.thing->DamageType);
 				P_TraceBleed(newdam > 0 ? newdam : damage, thing, tm.thing);
-				damage = (thing->Mass / 100) + 1;
+				damage = (thing->Ext().Mass / 100) + 1;
 				newdam = P_DamageMobj(tm.thing, thing, thing, damage >> 2, tm.thing->DamageType);
 				P_TraceBleed(newdam > 0 ? newdam : damage, tm.thing, thing);
 			}
@@ -1575,11 +1575,11 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 					if (thing->flags2 & MF2_PUSHABLE
 						&& !(tm.thing->flags2 & MF2_CANNOTPUSH))
 					{ // Push thing
-						if (thing->lastpush != tm.PushTime)
+						if (thing->Ext().lastpush != tm.PushTime)
 						{
 							thing->velx += FixedMul(tm.thing->velx, thing->Cls().pushfactor);
 							thing->vely += FixedMul(tm.thing->vely, thing->Cls().pushfactor);
-							thing->lastpush = tm.PushTime;
+							thing->SetExt(&ZxActorExt::lastpush, tm.PushTime);
 						}
 					}
 
@@ -1667,7 +1667,7 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 	if (thing->flags2 & MF2_PUSHABLE && !(tm.thing->flags2 & MF2_CANNOTPUSH)
 		&& ( NETWORK_InClientMode() == false ))
 	{ // Push thing
-		if (thing->lastpush != tm.PushTime)
+		if (thing->Ext().lastpush != tm.PushTime)
 		{
 			// [Doruk-Aksoy] Its PushSound, unless it already plays it, sent to clients (uzdoom@a21d0c70).
 			const int push = zx::decorateuzdoom::PushSound(thing);
@@ -1675,7 +1675,7 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 				S_Sound(thing, CHAN_BODY | CHAN_NOSTOP, FSoundID(push), 1, ATTN_NORM, true);
 			thing->velx += FixedMul(tm.thing->velx, thing->Cls().pushfactor);
 			thing->vely += FixedMul(tm.thing->vely, thing->Cls().pushfactor);
-			thing->lastpush = tm.PushTime;
+			thing->SetExt(&ZxActorExt::lastpush, tm.PushTime);
 		}
 
 		// [BC] If we're the server, tell clients to update the thing's position and
@@ -2829,7 +2829,7 @@ pushline:
 
 		if (tm.thing->flags2 & MF2_BLASTED)
 		{
-			P_DamageMobj(tm.thing, NULL, NULL, tm.thing->Mass >> 5, NAME_Melee);
+			P_DamageMobj(tm.thing, NULL, NULL, tm.thing->Ext().Mass >> 5, NAME_Melee);
 		}
 		numSpecHitTemp = (int)spechit.Size();
 		while (numSpecHitTemp > 0)
@@ -4042,7 +4042,7 @@ bool FSlide::BounceWall(AActor *mo)
 		((mo->BounceFlags & BOUNCE_NotOnSky) && line->backsector && line->backsector->GetTexture(sector_t::ceiling) == skyflatnum &&
 		 mo->z >= line->backsector->ceilingplane.ZatPoint(mo->x, mo->y)))
 	{
-		mo->SeeSound = 0;	// it might make a sound otherwise
+		mo->ExtW().SeeSound = 0;	// it might make a sound otherwise
 		if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 			SERVERCOMMANDS_DestroyThing( mo );
 		mo->Destroy();
@@ -4225,7 +4225,7 @@ bool P_BounceActor(AActor *mo, AActor *BlockingMobj, bool ontop)
 			mo->PlayBounceSound(true);
 			if (mo->BounceFlags & BOUNCE_MBF) // Bring it to rest below a certain speed
 			{
-				if (abs(mo->velz) < (fixed_t)(mo->Mass * mo->GetGravity() / 64))
+				if (abs(mo->velz) < (fixed_t)(mo->Ext().Mass * mo->GetGravity() / 64))
 					mo->velz = 0;
 			}
 			else if (mo->BounceFlags & (BOUNCE_AutoOff | BOUNCE_AutoOffFloorOnly))
@@ -4963,13 +4963,13 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 		if (puffDefaults == NULL)
 		{
 		}
-		else if (puffDefaults->ActiveSound)
+		else if (puffDefaults->Ext().ActiveSound)
 		{ // Play miss sound
-			S_Sound(t1, CHAN_WEAPON, puffDefaults->ActiveSound, 1, ATTN_NORM);
+			S_Sound(t1, CHAN_WEAPON, puffDefaults->Ext().ActiveSound, 1, ATTN_NORM);
 
 			// [BC] Play the hit sound to clients.
 			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-				SERVERCOMMANDS_SoundActor( t1, CHAN_WEAPON, S_GetName( puffDefaults->ActiveSound ), 1, ATTN_NORM );
+				SERVERCOMMANDS_SoundActor( t1, CHAN_WEAPON, S_GetName( puffDefaults->Ext().ActiveSound ), 1, ATTN_NORM );
 		}
 		if (puffDefaults != NULL && puffDefaults->flags3 & MF3_ALWAYSPUFF)
 		{ // Spawn the puff anyway
@@ -6644,7 +6644,7 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, int bo
 						// [Doruk-Aksoy] uzdoom: a +DONTTHRUST actor takes no blast's push.
 						if ((bombsource == NULL || !(bombsource->flags2 & MF2_NODMGTHRUST)) && !(thing->flags7 & MF7_DONTTHRUST))
 						{
-							thrust = points * 0.5f / (double)thing->Mass;
+							thrust = points * 0.5f / (double)thing->Ext().Mass;
 							if (bombsource == thing)
 							{
 								thrust *= selfthrustscale;
@@ -7072,7 +7072,7 @@ int P_PushUp(AActor *thing, FChangePosition *cpos)
 {
 	unsigned int firstintersect = intersectors.Size();
 	unsigned int lastintersect;
-	int mymass = thing->Mass;
+	int mymass = thing->Ext().Mass;
 
 	if (thing->z + thing->height > thing->ceilingz)
 	{
@@ -7094,7 +7094,7 @@ int P_PushUp(AActor *thing, FChangePosition *cpos)
 		if (P_CheckUnblock(thing, intersect) || (thing->flags6 & MF6_THRUSPECIES && thing->GetSpecies() == intersect->GetSpecies()))
 			continue;
 		if (!(intersect->flags2 & MF2_PASSMOBJ) ||
-			(!(intersect->flags3 & MF3_ISMONSTER) && intersect->Mass > mymass) ||
+			(!(intersect->flags3 & MF3_ISMONSTER) && intersect->Ext().Mass > mymass) ||
 			(intersect->flags4 & MF4_ACTLIKEBRIDGE)
 			)
 		{
@@ -7126,7 +7126,7 @@ int P_PushDown(AActor *thing, FChangePosition *cpos)
 {
 	unsigned int firstintersect = intersectors.Size();
 	unsigned int lastintersect;
-	int mymass = thing->Mass;
+	int mymass = thing->Ext().Mass;
 
 	if (thing->z <= thing->floorz)
 	{
@@ -7138,7 +7138,7 @@ int P_PushDown(AActor *thing, FChangePosition *cpos)
 	{
 		AActor *intersect = intersectors[firstintersect];
 		if (!(intersect->flags2 & MF2_PASSMOBJ) ||
-			(!(intersect->flags3 & MF3_ISMONSTER) && intersect->Mass > mymass) ||
+			(!(intersect->flags3 & MF3_ISMONSTER) && intersect->Ext().Mass > mymass) ||
 			(intersect->flags4 & MF4_ACTLIKEBRIDGE)
 			)
 		{

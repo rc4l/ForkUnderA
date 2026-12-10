@@ -59,7 +59,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_KnightAttack)
 		return;
 	}
 	// Throw axe
-	S_Sound (self, CHAN_BODY, self->AttackSound, 1, ATTN_NORM, true);	// [EP] Inform the clients.
+	S_Sound (self, CHAN_BODY, self->Ext().AttackSound, 1, ATTN_NORM, true);	// [EP] Inform the clients.
 	if (self->flags & MF_SHADOW || pr_knightatk () < 40)
 	{ // Red axe
 		P_SpawnMissileZ (self, self->z + 36*FRACUNIT, self->target, PClass::FindClass("RedAxe"), true); // [BB] Inform clients

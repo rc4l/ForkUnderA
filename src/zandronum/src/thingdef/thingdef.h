@@ -6,6 +6,8 @@
 #include "s_sound.h"
 #include "sc_man.h"
 #include "cmdlib.h"
+#include <cstdint>	// [Doruk-Aksoy] intptr_t
+#include "features/actor-layout/computation/memberblock_compute.h"   // [Doruk-Aksoy] MemberBlock
 
 
 class FScanner;
@@ -334,6 +336,7 @@ struct FVariableInfo
 	const char *name;
 	intptr_t address;
 	const PClass *owner;
+	zx::actorlayout::MemberBlock block;	// [Doruk-Aksoy] For a member kept off the object: the block its address counts from.
 };
 
 
@@ -385,21 +388,22 @@ int MatchString (const char *in, const char **strings);
 	static FVariableInfo GlobalDef__##name = { #name, intptr_t(&name), NULL }; \
 	MSVC_MSEG FVariableInfo *infoptr_GlobalDef__##name GCC_MSEG = &GlobalDef__##name;
 
-#include "features/actor-layout/computation/actorext_compute.h"   // [Doruk-Aksoy] ComputeExtMemberCode
+#include "features/actor-layout/memberblocks.h"   // [Doruk-Aksoy] ExtBlock, ClassBlock
 
 #define DEFINE_MEMBER_VARIABLE(name, cls) \
 	static FVariableInfo GlobalDef__##name = { #name, static_cast<intptr_t>(myoffsetof(cls, name)), RUNTIME_CLASS(cls) }; \
 	MSVC_MSEG FVariableInfo *infoptr_GlobalDef__##name GCC_MSEG = &GlobalDef__##name;
 
-// [Doruk-Aksoy] A native member of AActor kept in its rare-field block (features/actor-layout): an offset past any actor, read through AActor::Ext.
-#define DEFINE_EXT_MEMBER_VARIABLE(name) \
-	static FVariableInfo GlobalDef__##name = { #name, zx::actorlayout::ComputeExtMemberCode(myoffsetof(ZxActorExt, name)), RUNTIME_CLASS(AActor) }; \
+// [Doruk-Aksoy] A native member of AActor kept in a block off the actor (features/actor-layout): its offset in Block, which the locator finds for each actor.
+#define DEFINE_BLOCK_MEMBER_VARIABLE(name, Block, locator) \
+	static FVariableInfo GlobalDef__##name = { #name, static_cast<intptr_t>(myoffsetof(Block, name)), RUNTIME_CLASS(AActor), locator }; \
 	MSVC_MSEG FVariableInfo *infoptr_GlobalDef__##name GCC_MSEG = &GlobalDef__##name;
 
-// [Doruk-Aksoy] A native member of AActor its class holds for every actor (FActorInfo::Fields): an offset past any actor, read through AActor::Cls.
-#define DEFINE_CLASS_MEMBER_VARIABLE(name) \
-	static FVariableInfo GlobalDef__##name = { #name, zx::actorlayout::ComputeClassMemberCode(myoffsetof(ZxClassFields, name)), RUNTIME_CLASS(AActor) }; \
-	MSVC_MSEG FVariableInfo *infoptr_GlobalDef__##name GCC_MSEG = &GlobalDef__##name;
+// [Doruk-Aksoy] A native member of AActor kept in its rare-field block, read through AActor::Ext.
+#define DEFINE_EXT_MEMBER_VARIABLE(name) DEFINE_BLOCK_MEMBER_VARIABLE(name, ZxActorExt, zx::actorlayout::ExtBlock)
+
+// [Doruk-Aksoy] A native member of AActor its class holds for every actor (FActorInfo::Fields), read through AActor::Cls.
+#define DEFINE_CLASS_MEMBER_VARIABLE(name) DEFINE_BLOCK_MEMBER_VARIABLE(name, ZxClassFields, zx::actorlayout::ClassBlock)
 
 #define DEFINE_MEMBER_VARIABLE_ALIAS(name, alias, cls) \
 	static FVariableInfo GlobalDef__##name = { #name, static_cast<intptr_t>(myoffsetof(cls, alias)), RUNTIME_CLASS(cls) }; \

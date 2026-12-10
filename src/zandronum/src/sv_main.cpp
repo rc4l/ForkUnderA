@@ -4022,24 +4022,24 @@ void SERVER_UpdateActorProperties( AActor *pActor, ULONG ulClient )
 		SERVERCOMMANDS_SetThingGravity ( pActor, ulClient, SVCF_ONLYTHISCLIENT );
 
 	// [WS] Update the actor's see sound if it's changed.
-	if ( strcmp( S_GetName( pActor->SeeSound ), S_GetName( pActor->GetDefault()->SeeSound ) ) != 0 )
-		SERVERCOMMANDS_SetThingSound( pActor, ACTORSOUND_SEESOUND, S_GetName( pActor->SeeSound ), ulClient, SVCF_ONLYTHISCLIENT );
+	if ( strcmp( S_GetName( pActor->Ext().SeeSound ), S_GetName( pActor->GetDefault()->Ext().SeeSound ) ) != 0 )
+		SERVERCOMMANDS_SetThingSound( pActor, ACTORSOUND_SEESOUND, S_GetName( pActor->Ext().SeeSound ), ulClient, SVCF_ONLYTHISCLIENT );
 
 	// [WS] Update the actor's active sound if it's changed.
-	if ( strcmp( S_GetName( pActor->ActiveSound ), S_GetName( pActor->GetDefault()->ActiveSound ) ) != 0 )
-		SERVERCOMMANDS_SetThingSound( pActor, ACTORSOUND_ACTIVESOUND, S_GetName( pActor->ActiveSound ), ulClient, SVCF_ONLYTHISCLIENT );
+	if ( strcmp( S_GetName( pActor->Ext().ActiveSound ), S_GetName( pActor->GetDefault()->Ext().ActiveSound ) ) != 0 )
+		SERVERCOMMANDS_SetThingSound( pActor, ACTORSOUND_ACTIVESOUND, S_GetName( pActor->Ext().ActiveSound ), ulClient, SVCF_ONLYTHISCLIENT );
 
 	// [WS] Update the actor's attack sound if it's changed.
-	if ( strcmp( S_GetName( pActor->AttackSound ), S_GetName( pActor->GetDefault()->AttackSound ) ) != 0 )
-		SERVERCOMMANDS_SetThingSound( pActor, ACTORSOUND_ATTACKSOUND, S_GetName( pActor->AttackSound ), ulClient, SVCF_ONLYTHISCLIENT );
+	if ( strcmp( S_GetName( pActor->Ext().AttackSound ), S_GetName( pActor->GetDefault()->Ext().AttackSound ) ) != 0 )
+		SERVERCOMMANDS_SetThingSound( pActor, ACTORSOUND_ATTACKSOUND, S_GetName( pActor->Ext().AttackSound ), ulClient, SVCF_ONLYTHISCLIENT );
 
 	// [WS] Update the actor's pain sound if it's changed.
-	if ( strcmp( S_GetName( pActor->PainSound ), S_GetName( pActor->GetDefault()->PainSound ) ) != 0 )
-		SERVERCOMMANDS_SetThingSound( pActor, ACTORSOUND_PAINSOUND, S_GetName( pActor->PainSound ), ulClient, SVCF_ONLYTHISCLIENT );
+	if ( strcmp( S_GetName( pActor->Ext().PainSound ), S_GetName( pActor->GetDefault()->Ext().PainSound ) ) != 0 )
+		SERVERCOMMANDS_SetThingSound( pActor, ACTORSOUND_PAINSOUND, S_GetName( pActor->Ext().PainSound ), ulClient, SVCF_ONLYTHISCLIENT );
 
 	// [WS] Update the actor's death sound if it's changed.
-	if ( strcmp( S_GetName( pActor->DeathSound ), S_GetName( pActor->GetDefault()->DeathSound ) ) != 0 )
-		SERVERCOMMANDS_SetThingSound( pActor, ACTORSOUND_DEATHSOUND, S_GetName( pActor->DeathSound ), ulClient, SVCF_ONLYTHISCLIENT );
+	if ( strcmp( S_GetName( pActor->Ext().DeathSound ), S_GetName( pActor->GetDefault()->Ext().DeathSound ) ) != 0 )
+		SERVERCOMMANDS_SetThingSound( pActor, ACTORSOUND_DEATHSOUND, S_GetName( pActor->Ext().DeathSound ), ulClient, SVCF_ONLYTHISCLIENT );
 
 	// [WS] Update the actor's reaction time if it's changed.
 	if ( pActor->reactiontime != pActor->GetDefault()->reactiontime )

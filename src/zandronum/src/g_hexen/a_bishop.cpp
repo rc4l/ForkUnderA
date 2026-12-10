@@ -34,7 +34,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_BishopAttack)
 	{
 		return;
 	}
-	S_Sound (self, CHAN_BODY, self->AttackSound, 1, ATTN_NORM, true);	// [BB] Inform the clients.
+	S_Sound (self, CHAN_BODY, self->Ext().AttackSound, 1, ATTN_NORM, true);	// [BB] Inform the clients.
 	if (self->CheckMeleeRange())
 	{
 		int damage = pr_atk.HitDice (4);

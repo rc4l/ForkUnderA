@@ -72,7 +72,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_WizAtk3)
 	{
 		return;
 	}
-	S_Sound (self, CHAN_WEAPON, self->AttackSound, 1, ATTN_NORM, true);	// [BB] Inform the clients.
+	S_Sound (self, CHAN_WEAPON, self->Ext().AttackSound, 1, ATTN_NORM, true);	// [BB] Inform the clients.
 	if (self->CheckMeleeRange())
 	{
 		int damage = pr_wizatk3.HitDice (4);

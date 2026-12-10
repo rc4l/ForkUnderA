@@ -213,7 +213,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_CorpseExplode)
 		mo->velx = pr_foo.Random2()<<(FRACBITS-6);
 		mo->vely = pr_foo.Random2()<<(FRACBITS-6);
 	}
-	S_Sound (self, CHAN_BODY, self->DeathSound, 1, ATTN_IDLE);
+	S_Sound (self, CHAN_BODY, self->Ext().DeathSound, 1, ATTN_IDLE);
 	self->Destroy ();
 }
 
@@ -348,7 +348,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_SoAExplode)
 			}
 		}
 	}
-	S_Sound (self, CHAN_BODY, self->DeathSound, 1, ATTN_NORM);
+	S_Sound (self, CHAN_BODY, self->Ext().DeathSound, 1, ATTN_NORM);
 	self->Destroy ();
 }
 

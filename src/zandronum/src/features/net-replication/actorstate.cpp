@@ -254,7 +254,7 @@ void SendPuff(AActor *puff, AActor *source, unsigned state, int flags)
 	// [rc4l] Theirs also returns for no source, which sent such a puff to no client at all.
 	if (puff == NULL || !zx::net::IsServer()) return;
 	const bool obituary = puff->GetClass()->Meta.GetMetaString(AMETA_Obituary) != NULL && (flags & PF_TEMPORARY);
-	const int send = ComputePuffSend(state == STATE_SPAWN, (flags & PF_HITTHING) && puff->SeeSound != 0, puff->AttackSound != 0, obituary);
+	const int send = ComputePuffSend(state == STATE_SPAWN, (flags & PF_HITTHING) && puff->Ext().SeeSound != 0, puff->Ext().AttackSound != 0, obituary);
 	if (send == kPuffNoNetID)
 	{
 		SERVERCOMMANDS_SpawnPuffNoNetID(puff, state, false);

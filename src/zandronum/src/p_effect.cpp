@@ -779,8 +779,8 @@ void P_DrawRailTrail (AActor *source, const FVector3 &start, const FVector3 &end
 			FSoundID sound;
 			
 			// Allow other sounds than 'weapons/railgf'!
-			if (!source->player) sound = source->AttackSound;
-			else if (source->player->ReadyWeapon) sound = source->player->ReadyWeapon->AttackSound;
+			if (!source->player) sound = source->Ext().AttackSound;
+			else if (source->player->ReadyWeapon) sound = source->player->ReadyWeapon->Ext().AttackSound;
 			else sound = 0;
 			if (!sound) sound = "weapons/railgf";
 
