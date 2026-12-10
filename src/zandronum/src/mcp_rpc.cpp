@@ -813,6 +813,9 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		GetBool( args, "owned", owned );
 		// [Doruk-Aksoy] mirrors: every snapshot mirror too, beside the legacy copy that holds its id below level 3.
 		GetBool( args, "mirrors", allMirrors );
+		// [Doruk-Aksoy] members: the members a { } block writes and no other field lists.
+		bool members = false;
+		GetBool( args, "members", members );
 		std::vector<zx::mcp::WorldActorRow> rows;
 		// [Kaori-Chani] The view a client draws from, for each row's view alpha; a server has none.
 		const AActor *viewCamera = ( !zx::net::IsServer() && consoleplayer >= 0
@@ -897,6 +900,14 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 					r.light.spot = dl->IsSpot();
 					r.light.spotPitchSet = dl->spotPitchSet;
 					r.light.spotPitch = dl->spotPitch;
+				}
+				if ( members )
+				{
+					r.members.set = true;
+					r.members.speed = FIXED2DBL( mo->Speed ); r.members.friction = FIXED2DBL( mo->Friction );
+					r.members.maxStepHeight = FIXED2DBL( mo->MaxStepHeight ); r.members.maxDropOffHeight = FIXED2DBL( mo->MaxDropOffHeight );
+					r.members.special = mo->special; r.members.reactionTime = mo->reactiontime;
+					for ( int i = 0; i < 5; ++i ) r.members.args[i] = mo->args[i];
 				}
 				rows.push_back( r );
 		};

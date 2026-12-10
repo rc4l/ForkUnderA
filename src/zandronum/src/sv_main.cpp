@@ -4045,6 +4045,14 @@ void SERVER_UpdateActorProperties( AActor *pActor, ULONG ulClient )
 	if ( pActor->reactiontime != pActor->GetDefault()->reactiontime )
 		SERVERCOMMANDS_SetThingReactionTime( pActor, ulClient, SVCF_ONLYTHISCLIENT );
 
+	// [Doruk-Aksoy] features/decorate-blocks: and the friction, floor clip and special a { } block or a script changed, which nothing else sends a joiner.
+	if ( pActor->Friction != pActor->GetDefault( )->Friction )
+		SERVERCOMMANDS_SetThingProperty( pActor, APROP_Friction, ulClient, SVCF_ONLYTHISCLIENT );
+	if ( pActor->floorclip != 0 )
+		SERVERCOMMANDS_SetThingFloorClip( pActor, ulClient, SVCF_ONLYTHISCLIENT );
+	if ( pActor->special != pActor->GetDefault( )->special )
+		SERVERCOMMANDS_SetThingSpecial( pActor, ulClient, SVCF_ONLYTHISCLIENT );
+
 	// [EP] Update the actor's scale if it's changed.
 	SERVERCOMMANDS_UpdateThingScaleNotAtDefault ( pActor, ulClient, SVCF_ONLYTHISCLIENT );
 

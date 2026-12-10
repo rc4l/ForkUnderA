@@ -4,6 +4,10 @@
 #ifndef ZX_BLOCKS_COMPUTE_H
 #define ZX_BLOCKS_COMPUTE_H
 
+#include <cstdint>
+#include <utility>
+#include <vector>
+
 namespace zx { namespace decorateblocks {
 
 // [Doruk-Aksoy] How a statement left its block: on to the next, out of a loop, round a loop again, out of the block with or without a value, or stopped.
@@ -58,8 +62,44 @@ bool ComputeReturnsAgree(const BlockReturn *kinds, unsigned count);
 // [Doruk-Aksoy] Whether a block resolved cleanly: its statements did and no error was reported meanwhile, since an unknown name reports one yet resolves to 0.
 bool ComputeBlockResolved(bool statementsResolved, int errorsBefore, int errorsAfter);
 
-// [Doruk-Aksoy] The A_ function that writes a native field a block may not assign, or nullptr when there is none to suggest.
+// [Doruk-Aksoy] The A_ function or special that changes a read-only native field, or nullptr when there is none to suggest.
 const char *ComputeFieldWriteHint(const char *field);
+
+// [Doruk-Aksoy] Whether a block may write a native field: UZDoom's read-only ones and the fields it has no such member for may not be.
+enum FieldAccess
+{
+	kFieldNotAssignable,
+	kFieldReadOnly,
+	kFieldWritable,
+};
+
+// [Doruk-Aksoy] The command a server sends a block's change of a native field with, or kSendNone for one no client reads.
+enum FieldSend
+{
+	kSendNone,
+	kSendSpeed,
+	kSendFriction,
+	kSendMaxStepHeight,
+	kSendMaxDropOffHeight,
+	kSendThruBits,
+	kSendHealth,
+	kSendSpecial,
+	kSendArgs,
+	kSendTics,
+	kSendReactionTime,
+	kSendGravity,
+	kSendFloorClip,
+	kSendHeight,
+};
+
+struct FieldWrite
+{
+	FieldAccess access;
+	FieldSend send;
+};
+
+// [Doruk-Aksoy] How a block writes a native field other than the setter-written NativeField ones, ignoring case.
+FieldWrite ComputeFieldWrite(const char *field);
 
 // [Doruk-Aksoy] The native fields a block may assign, each written as its A_ setter writes it.
 enum NativeField
@@ -82,6 +122,24 @@ double ComputeSignedDegrees(double degrees);
 
 // [Doruk-Aksoy] Whether a block call of an action taking a state gives that state back, as UZDoom's state-returning jumps do, rather than acting on it itself as its void and bool ones (A_Overlay, the MBF21 jumps) do.
 bool ComputeCallReturnsState(const char *action, bool takesState);
+
+// [Doruk-Aksoy] One member a block wrote on a server: its actor, its address, the command it goes with, its bits before the first write and, once the blocks are done, after.
+struct PendingWrite
+{
+	const void *actor;
+	const void *address;
+	bool isFixed;	// [Doruk-Aksoy] A fixed_t member, else an int.
+	FieldSend send;
+	int64_t before;
+	int64_t after;
+	bool gone;	// [Doruk-Aksoy] The actor was destroyed meanwhile.
+};
+
+// [Doruk-Aksoy] Notes a write, keeping the bits before the first write of an address already noted.
+void ComputeNotePendingWrite(std::vector<PendingWrite> &list, const void *actor, const void *address, bool isFixed, FieldSend send, int64_t before);
+
+// [Doruk-Aksoy] Each actor and command to send once, in the order first written, for members whose bits changed on an actor still there.
+std::vector<std::pair<const void *, FieldSend>> ComputeChangedSends(const std::vector<PendingWrite> &list);
 
 }} // namespace zx::decorateblocks
 
