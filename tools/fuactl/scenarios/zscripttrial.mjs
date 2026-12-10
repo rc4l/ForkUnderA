@@ -9,7 +9,7 @@ import { pk3, wad, mapLumps, UdmfMap } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareEachLaunch, compareOfflineAndOnline, isMain } from "../src/template.mjs";
 import { clientAgreement } from "../src/netdiff.mjs";
 import { addClient } from "../src/netplay.mjs";
-import { pressKey } from "../src/ui.mjs";
+import { pressKey, readMenu } from "../src/ui.mjs";
 import { readHud, hudVerdict } from "../src/hudquads.mjs";
 import { runUzdoom, uzdoomEntered } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
@@ -129,6 +129,18 @@ export function uzdoomStepChain(steps = []) {
   return steps.filter((s) => (s.role || "player") === "player").map((s) => `${s.exec ? `${s.exec};` : ""}${s.tics ? `wait ${s.tics};` : ""}`).join("");
 }
 
+// [rc4l] The save and load a trial's saveload asks for, as UZDoom's console chain: saved its tics in, then loaded once it settled.
+export function uzdoomSaveLoadChain(spec) {
+  if (!spec.saveload) return "";
+  return `wait ${spec.saveload.saveAfterTics};save zstrial;wait ${spec.settleTics};load zstrial;`;
+}
+
+// [rc4l] The texts a read step expects that the screen's text does not hold, case aside, each as a fault naming who read it.
+export function missingText(lines, expected, who) {
+  const seen = lines.join("\n").toLowerCase();
+  return expected.filter((t) => !seen.includes(t.toLowerCase())).map((t) => `${who} read no "${t}" on its screen`);
+}
+
 // [rc4l] A mod folder packed and played in UZDoom for its tics, with any extra command-line arguments; its log, and what went wrong before any check: a level never entered or a script that failed.
 export function playModInUzdoom(spec, { dir = fs.mkdtempSync(path.join(os.tmpdir(), `zstrial-${spec.name}-uz-`)), run = runUzdoom, extra = [] } = {}) {
   const file = path.join(dir, `${spec.name}.pk3`);
@@ -137,7 +149,10 @@ export function playModInUzdoom(spec, { dir = fs.mkdtempSync(path.join(os.tmpdir
   const steps = spec.uzdoom === "steps" ? uzdoomStepChain(spec.steps) : "";
   const summon = spec.summon ? `summon ${spec.summon};` : "";
   const start = steps ? `wait ${TICRATE};` : summon ? "wait 2;" : "";
-  const log = run({ pk3: file, map: spec.map, chain: `${start}${summon}${steps}wait ${spec.settleTics};quit`, dir: path.join(dir, "run"), timeoutMs: 90000, extra });
+  // [rc4l] A save goes in the run's own folder, never the user's save directory.
+  const runDir = path.join(dir, "run");
+  const saves = spec.saveload ? ["-savedir", `"${runDir}"`] : [];
+  const log = run({ pk3: file, map: spec.map, chain: `${start}${summon}${steps}${uzdoomSaveLoadChain(spec)}wait ${spec.settleTics};quit`, dir: runDir, timeoutMs: 90000, extra: [...saves, ...extra] });
   return { log, faults: [...(uzdoomEntered(log, spec.map) ? [] : [`UZDoom never entered ${spec.map}`]), ...uzdoomScriptErrors(log)] };
 }
 
@@ -148,13 +163,16 @@ export function runTrialInUzdoom(spec, opts = {}) {
   return verdict(`${spec.name} uzdoom`, [...faults, ...judgeTrialLog(spec, log)], spec.what);
 }
 
-// [rc4l] A trial's player steps on a launch without a server, those naming another role left to netplay.
-export async function runLaunchSteps(c, steps, { exec = cap.exec, waitTics = cap.waitTics, press = pressKey } = {}) {
+// [rc4l] A trial's player steps on a launch without a server, those naming another role left to netplay; a read step's missing texts come back as faults.
+export async function runLaunchSteps(c, steps, { exec = cap.exec, waitTics = cap.waitTics, press = pressKey, read = readMenu } = {}) {
+  const faults = [];
   for (const s of steps.filter((s) => (s.role || "player") === "player")) {
     if (s.exec) await exec(c, s.exec);
     if (s.key) await press(c, s.key);
+    if (s.read) faults.push(...missingText((await read(c)).lines.map((l) => l.text), s.read, "the player"));
     if (s.tics) await waitTics(c, s.tics);
   }
+  return faults;
 }
 
 // [rc4l] A trial's HUD judge for trial.json's hud: the offline run's script HUD is the reference, which must have quads, and each hosted client of hud.roles must draw it alike.
@@ -207,15 +225,14 @@ export function predictJudge(spec) {
 }
 
 // [rc4l] The trial on ours: launched into its map, its class summoned, its player steps run, given its tics, saved and loaded when it asks, then judged by the engine's log and the load warnings fua_zs_warnings lists.
-export function judgeLaunchFor(spec, exec = cap.exec, waitTics = cap.waitTics, press = pressKey, hud = null) {
+export function judgeLaunchFor(spec, exec = cap.exec, waitTics = cap.waitTics, press = pressKey, hud = null, read = readMenu) {
   return async (c, inst, label) => {
     const files = [inst.log, inst.stdioLog];
     const marks = () => files.map((f) => readLog(f).length);
     const since = (at) => files.map((f, i) => readLog(f).slice(at[i])).join("\n");
     const log = () => since([0, 0]);
     if (spec.summon) await exec(c, `summon ${spec.summon}`);
-    await runLaunchSteps(c, spec.steps || [], { exec, waitTics, press });
-    const faults = [];
+    const faults = await runLaunchSteps(c, spec.steps || [], { exec, waitTics, press, read });
     if (spec.saveload) {
       await waitTics(c, spec.saveload.saveAfterTics);
       await exec(c, `save fuactl_zstrial_${spec.name}.zds`);
@@ -242,16 +259,19 @@ export function hostedConfigs(spec) {
   return list.map((h) => ({ name: h.name, players: h.players ?? 1, observers: h.observers ?? 0, ...(h.lag ? { lag: h.lag } : {}), ...(h.loss ? { loss: h.loss } : {}), lateJoin: !!h.lateJoin }));
 }
 
-// [rc4l] A trial's steps in a netgame: each run on every member of its role (the server for "server", players when it names none), a command typed in the console or a letter key pressed, then the tics it asks for.
-export async function runTrialSteps(set, steps, { exec = cap.exec, waitTics = cap.waitTics, press = pressKey } = {}) {
+// [rc4l] A trial's steps in a netgame: each run on every member of its role (the server for "server", players when it names none), a command typed in the console, a letter key pressed or the screen read, then the tics it asks for; a read's missing texts come back as faults.
+export async function runTrialSteps(set, steps, { exec = cap.exec, waitTics = cap.waitTics, press = pressKey, read = readMenu } = {}) {
+  const faults = [];
   for (const s of steps) {
     const members = s.role === "server" ? [set.server] : set.clients.filter((c) => c.role === (s.role || "player"));
     for (const m of members) {
       if (s.exec) await exec(m.c, s.exec);
       if (s.key) await press(m.c, s.key);
+      if (s.read) faults.push(...missingText((await read(m.c)).lines.map((l) => l.text), s.read, `${m.role} player ${m.player}`));
     }
     if (s.tics) await waitTics(set.server.c, s.tics);
   }
+  return faults;
 }
 
 const logOf = (m) => [m.inst?.log, m.inst?.stdioLog].map(readLog).join("\n");
@@ -262,7 +282,7 @@ export function judgeHostedFor(spec, { waitTics = cap.waitTics, agreement = clie
     await waitTics(set.server.c, spec.settleTics);
     const judge = predict && predict.judges(config) ? predict : null;
     if (judge) await judge.begin(set);
-    await steps(set, spec.steps);
+    const stepFaults = (await steps(set, spec.steps)) || [];
     const predicted = judge ? await judge.end(set, `${spec.name} ${label}`) : [];
     if (config.lateJoin) {
       await join(set, { role: "latejoin" });
@@ -273,7 +293,8 @@ export function judgeHostedFor(spec, { waitTics = cap.waitTics, agreement = clie
       verdict(`${spec.name} ${label} ${c.role} player ${c.player}`, judgeChecks(spec.clientChecks[c.role], trialResults(logOf(c)).results), `its checks pass (${spec.clientChecks[c.role].join(", ") || "none expected"})`));
     const agreed = await agreement(set.server.c, set.clients, `${spec.name} ${label}`, undefined, spec.netfields ? { netfields: spec.netfields } : {});
     const huds = hud ? await hud.hosted(set, `${spec.name} ${label}`) : [];
-    return { lines: [own.line, ...clients.map((v) => v.line), ...agreed.lines, ...huds.map((v) => v.line), ...predicted.map((v) => v.line)], failed: own.failed + [...clients, ...huds, ...predicted].reduce((n, v) => n + v.failed, 0) + agreed.failed };
+    const screens = spec.steps.some((s) => s.read) ? [verdict(`${spec.name} ${label} screens`, stepFaults, "each screen read shows the texts it expects")] : [];
+    return { lines: [own.line, ...clients.map((v) => v.line), ...agreed.lines, ...huds.map((v) => v.line), ...predicted.map((v) => v.line), ...screens.map((v) => v.line)], failed: own.failed + [...clients, ...huds, ...predicted, ...screens].reduce((n, v) => n + v.failed, 0) + agreed.failed };
   };
 }
 

@@ -68,7 +68,8 @@ fails the run; on UZDoom so does any script error. With `warnings`, ours must gi
 and case aside. With `"uzdoom": "error"`, UZDoom must refuse the mod with a script error. `summon` names a class
 the runner summons once the level starts, on both engines, for a trial that drives itself from an actor. With
 `saveload`, ours saves that many tics later and then loads the save: every `zstrial state <key> <value>` line the
-trial printed after the save must print again, the same, after the load.
+trial printed after the save must print again, the same, after the load. UZDoom saves and loads at the same points,
+into its run folder.
 
 ```sh
 node tools/fuactl/scenarios/zscripttrial.mjs trial_empty            # on ours (the staged binary, or FUACTL_ENGINE)
@@ -104,7 +105,9 @@ the trial plays in a generated lit room as MAP01 in place of the IWAD's, whose f
 `hosted` may instead list configurations, each with a `name`, its `players` and `observers`, per-client `lag` and
 `loss` as `fuactl netplay` takes them, and `"lateJoin": true` for a client that joins once the steps ran. `steps` run
 on the clients of a role (`player` when none is named, `server` for the server) once the trial settled: `{"exec":
-"bind k netevent ping"}` types a command, `{"key": "k"}` presses a letter key as a player does, and `tics` waits.
+"bind k netevent ping"}` types a command, `{"key": "k"}` presses a letter key as a player does, `{"read": ["Taps"]}`
+reads the screen's text (`dumphud`) and fails on any text it lacks, and `tics` waits. Offline the player's steps run
+the same way.
 `serverChecks` names the server's checks when they differ from `checks`, `clientChecks` the checks each role's own log
 must pass, and `netfields` the script fields netdiff holds each
 client to: `{"Class.field": "all"}`, or `{"audience": "owner", "unsent": [0]}` for one only its player and

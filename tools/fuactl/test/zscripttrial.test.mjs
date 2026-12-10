@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
-import { trialFiles, trialSpec, trialPk3, trialResults, judgeTrialLog, uzdoomScriptErrors, trialArg, runTrialInUzdoom, loadWarnings, judgeWarnings, judgeLaunchFor, trialState, judgeSaveLoad, hostedConfigs, judgeHostedFor, runTrialSteps, runLaunchSteps, judgeChecks, hudJudge, predictVerdict, predictJudge, uzdoomStepChain, TRIALS_DIR, SETTLE_TICS } from "../scenarios/zscripttrial.mjs";
+import { trialFiles, trialSpec, trialPk3, trialResults, judgeTrialLog, uzdoomScriptErrors, trialArg, runTrialInUzdoom, loadWarnings, judgeWarnings, judgeLaunchFor, trialState, judgeSaveLoad, hostedConfigs, judgeHostedFor, runTrialSteps, runLaunchSteps, judgeChecks, hudJudge, predictVerdict, predictJudge, uzdoomStepChain, uzdoomSaveLoadChain, missingText, TRIALS_DIR, SETTLE_TICS } from "../scenarios/zscripttrial.mjs";
 import { readPk3, readWad } from "../src/udmf.mjs";
 
 const spec = (checks) => ({ name: "t", checks, what: "w", map: "MAP01", settleTics: 1 });
@@ -132,6 +132,11 @@ test("UZDoom's run is judged by its log", () => {
   assert.match(chain, /^wait \d+;quit$/);
   runTrialInUzdoom({ ...s, steps, uzdoom: "steps" }, { dir, run: (o) => { chain = o.chain; return entered; } });
   assert.match(chain, /^wait 35;\+jump;wait 3;-jump;wait 5;wait \d+;quit$/);
+  let extra = null;
+  runTrialInUzdoom({ ...s, saveload: { saveAfterTics: 20 }, settleTics: 9 }, { dir, run: (o) => { chain = o.chain; extra = o.extra; return entered; } });
+  assert.equal(chain, "wait 20;save zstrial;wait 9;load zstrial;wait 9;quit");
+  assert.equal(extra[0], "-savedir");
+  assert.equal(extra[1], `"${path.join(dir, "run")}"`);
   const bad = runTrialInUzdoom(s, { dir, run: () => "Script error, \"t.pk3:zscript.zs\" line 1:\n" });
   assert.equal(bad.failed, 1);
   assert.match(bad.line, /never entered MAP01/);
@@ -162,6 +167,12 @@ test("a check fails when it failed or logged nothing, or failed unexpected", () 
   assert.deepEqual(judgeChecks(["a", "b", "d"], new Map([["a", "pass"], ["b", "fail"]])), ["b failed", "d logged nothing"]);
 });
 
+test("a hosted read step reads each member of its role and names who missed a text", async () => {
+  const set = { server: { c: "s", role: "server" }, clients: [{ c: "p", role: "player", player: 0 }, { c: "o", role: "observer", player: 1 }] };
+  const read = async (c) => ({ lines: [{ text: c === "p" ? "Taps 1" : "nothing" }] });
+  assert.deepEqual(await runTrialSteps(set, [{ read: ["Taps"] }, { role: "observer", read: ["Taps"] }], { read }), ['observer player 1 read no "Taps" on its screen']);
+});
+
 test("a trial's steps run on their role's members, then wait their tics", async () => {
   const set = { server: { c: "s", role: "server" }, clients: [{ c: "p", role: "player" }, { c: "o", role: "observer" }, { c: "p2", role: "player" }] };
   const did = [];
@@ -175,6 +186,8 @@ test("a launch runs a trial's player steps and leaves the other roles' to netpla
   await runLaunchSteps("c", [{ exec: "bind k netevent ping" }, { role: "player", key: "k", tics: 35 }, { role: "server", exec: "say hi" }, { role: "observer", key: "j" }],
     { exec: async (c, t) => did.push(`${c} exec ${t}`), press: async (c, k) => did.push(`${c} key ${k}`), waitTics: async (c, n) => did.push(`${c} wait ${n}`) });
   assert.deepEqual(did, ["c exec bind k netevent ping", "c key k", "c wait 35"]);
+  const read = async () => ({ lines: [{ text: "TRIAL OPTIONS" }, { text: "Taps 1" }] });
+  assert.deepEqual(await runLaunchSteps("c", [{ read: ["Trial options", "taps", "Never"] }], { read }), ['the player read no "Never" on its screen']);
   const pressed = [];
   const r = await judgeLaunchFor({ ...spec([]), settleTics: 0, steps: [{ key: "k" }] }, async () => "", async () => {}, async (c, k) => pressed.push(k))({}, { log: null, stdioLog: null }, "vk");
   assert.equal(r.failed, 0, r.line);
@@ -199,6 +212,12 @@ test("a hosted trial is judged by the server's log and each client's agreement",
   assert.equal(bad.failed, 2);
   const own = await judgeHostedFor({ ...spec(["a", "b"]), name: "t", steps: [], clientChecks: {}, serverChecks: ["a"] }, { waitTics: none, agreement: agree, steps: none })(set, "MAP01 hosted");
   assert.equal(own.failed, 0, own.lines.join("\n"));
+  const reads = [{ read: ["Taps"] }];
+  const unread = await judgeHostedFor({ ...spec(["a"]), name: "t", steps: reads, clientChecks: {} }, { waitTics: none, agreement: agree, steps: async () => ['observer player 1 read no "Taps" on its screen'] })(set, "MAP01 hosted");
+  assert.equal(unread.failed, 1);
+  assert.match(unread.lines.at(-1), /^FAIL t MAP01 hosted screens: observer player 1 read no "Taps"/);
+  const shown = await judgeHostedFor({ ...spec(["a"]), name: "t", steps: reads, clientChecks: {} }, { waitTics: none, agreement: agree, steps: async () => [] })(set, "MAP01 hosted");
+  assert.match(shown.lines.at(-1), /^PASS t MAP01 hosted screens/);
 });
 
 test("a hosted trial adds its late joiner, judges each client's own checks and passes its script fields to netdiff", async () => {
@@ -291,6 +310,16 @@ test("a prediction trial clears each client of its roles before the steps and ju
   const lossy = await hosted(hostedSet(), "MAP01 lossy", { config: { name: "lossy" } });
   assert.deepEqual(order, ["steps"]);
   assert.equal(lossy.failed, 0);
+});
+
+test("a trial's save and load become UZDoom's console chain, and none without a saveload", () => {
+  assert.equal(uzdoomSaveLoadChain({ saveload: { saveAfterTics: 30 }, settleTics: 70 }), "wait 30;save zstrial;wait 70;load zstrial;");
+  assert.equal(uzdoomSaveLoadChain({ saveload: null }), "");
+});
+
+test("a read misses only the texts no line holds, case aside", () => {
+  assert.deepEqual(missingText(["Trial Options", "Taps 3"], ["trial options", "TAPS", "Slider"], "x"), ['x read no "Slider" on its screen']);
+  assert.deepEqual(missingText([], [], "x"), []);
 });
 
 test("a trial's player steps become one UZDoom console chain, its keys and other roles left out", () => {
