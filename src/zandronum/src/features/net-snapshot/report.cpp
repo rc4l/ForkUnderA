@@ -1529,7 +1529,7 @@ void zx::netsnapshot::snap_MaybeReport()
 		{
 			unsigned int sent = 0;
 			TargetStats(sent, true);
-			snap_Say("[snap] missile target: world enters with one %u, spawner missiles with none %u"
+			snap_Say("[snap] missile target: world enters with one %u, missiles with none %u"
 				" | sent %.1f/frame, +%.0f B/frame\n",
 				g_targetEnters, g_targetNoneEnters, (double)sent * inv, 2.0 * (double)sent * inv);
 			g_targetEnters = g_targetNoneEnters = 0;

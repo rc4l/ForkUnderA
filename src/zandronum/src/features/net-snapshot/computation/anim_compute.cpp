@@ -31,6 +31,41 @@ bool zx::netsnapshot::ComputeMsEarlySeeded(bool seed, bool fresh)
 	return seed && (fresh == false);
 }
 
+bool zx::netsnapshot::ComputeMsRecordSeeded(bool seed, bool fresh, bool seededThisTic)
+{
+	return seed && ((fresh == false) || seededThisTic);
+}
+
+SnapMsEntryStep zx::netsnapshot::ComputeMsEntryStep(bool named, int tics, int ticRange, int step)
+{
+	if (named)
+		return SNAP_MS_STEP_LANDS;
+	return ((tics != 0) || (ticRange != 0) || (step >= SNAP_MS_ENTRY_STEPS)) ? SNAP_MS_STEP_OFF
+		: SNAP_MS_STEP_PASSES;
+}
+
+int zx::netsnapshot::ComputeMsDeathEntry(const bool* lands, int count)
+{
+	for (int k = 0; k < count; ++k)
+	{
+		if (lands[k])
+			return k;
+	}
+	return -1;
+}
+
+int zx::netsnapshot::ComputeDeathEntry(bool isDeath, bool isExtreme, bool isCrash,
+	bool isBurrowEnd)
+{
+	if (isDeath)
+		return SNAPDEATH_DEATH;
+	if (isExtreme)
+		return SNAPDEATH_EXTREME;
+	if (isCrash)
+		return SNAPDEATH_CRASH;
+	return isBurrowEnd ? SNAPDEATH_BURROWEND : SNAPDEATH_DEATH;
+}
+
 unsigned int zx::netsnapshot::ComputeShadowBucket(int gapTics)
 {
 	const int gapMS = (int)((double)gapTics * 28.57);

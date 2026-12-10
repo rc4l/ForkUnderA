@@ -189,7 +189,7 @@ IDGAP_MAXBYTES = 3
 REC_IDBYTES_RAW = 2
 
 # The wire version these tables describe, which both readers require.
-WIRE_VERSION = 38
+WIRE_VERSION = 39
 # [Kaori-Chani] The first wire version whose mask may take a second byte.
 WIRE_MASKEXT = 36
 # The versions whose payloads these tables read: v33 changed only the .zsnap
@@ -197,12 +197,18 @@ WIRE_MASKEXT = 36
 # in a map of 65,535 sectors or fewer, which is every map these readers have seen; v36 reads its
 # own mask's second byte, and an older payload has none; v37 adds TID and v38 FLAGS, SIZE and
 # FLOORCLIP, which no older one sets.
-WIRE_READABLE = (32, 33, 34, 35, 36, 37, 38)
+# [Kaori-Chani] v39 lets a self-describing length of 255 say two bytes of length follow, which no
+# older payload wrote.
+WIRE_READABLE = (32, 33, 34, 35, 36, 37, 38, 39)
+# [Kaori-Chani] The length byte that says two bytes of length follow, from v39.
+EVLEN_WIDE = 255
 
 
 def csnap_wire(ver):
     """The wire version of a .csnap's payloads, which carry none of their own, as
     CsnapStreamVersion in record.h gives it."""
+    if ver >= 23:
+        return 39
     if ver >= 22:
         return 38
     if ver >= 21:
@@ -559,6 +565,13 @@ def walk(buf, on_record=None, on_error=None, frame=NARROW, wire=WIRE_VERSION):
                     return errors + 1
                 ln = buf[off]
                 off += 1
+                # [Kaori-Chani] A wide length's two bytes, little-endian, after its 255.
+                if ln == EVLEN_WIDE:
+                    if off + 2 > n:
+                        err("truncated wide event length at offset %d" % off)
+                        return errors + 1
+                    ln = buf[off] | (buf[off + 1] << 8)
+                    off += 2
                 if (ln == 0) or (off + ln > n):
                     err("bad self-describing event length %d at offset %d"
                         % (ln, off))

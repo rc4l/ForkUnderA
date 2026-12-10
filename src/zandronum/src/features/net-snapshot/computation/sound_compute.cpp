@@ -87,3 +87,14 @@ void zx::netsnapshot::ReadSnapSound(SnapCosCursor& c, const SnapFrame& f, const 
 	s.volume = ((flags & SNAP_SOUND_VOLUME) != 0) ? CosRead8(c) : SNAP_SOUND_VOLUME_NORM;
 	s.atten = ((flags & SNAP_SOUND_ATTEN) != 0) ? CosRead8(c) : SNAP_SOUND_ATTEN_NORM;
 }
+
+bool zx::netsnapshot::ComputeSoundGoesById(bool bLoop, bool bBelieves, unsigned int believedFor,
+	unsigned int grace)
+{
+	return bLoop || (bBelieves && (believedFor >= grace));
+}
+
+bool zx::netsnapshot::ComputeSoundCulled(bool bLoop, bool bAudible)
+{
+	return (bLoop == false) && (bAudible == false);
+}

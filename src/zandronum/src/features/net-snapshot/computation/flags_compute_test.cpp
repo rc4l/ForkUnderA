@@ -94,6 +94,22 @@ TEST(SnapshotFlags, AMirrorTakesTheCarriedBitsAndKeepsTheForcedAndFriendly)
 		ComputeFlagApply(SNAPFW_FLAGS, SNAP_MF_INCHASE, 0, 0)) << "an internal bit is the mirror's";
 }
 
+// [Kaori-Chani] A stop reads a carried bit as the mirror holds it, a script's change included, and
+// a forced or internal bit as the class has it, so every mirror doesn't read as non-interacting.
+TEST(SnapshotFlags, AStopReadsTheMirrorsCarriedBitsAndTheClasssForcedOnes)
+{
+	const uint32_t missile = 0x00010000u, rip = 0x00000400u;
+	EXPECT_EQ(0u, ComputeStopWord(SNAPFW_FLAGS, SNAP_MF_NOCLIP | SNAP_MF_NOBLOCKMAP, missile)
+		& (missile | SNAP_MF_NOCLIP | SNAP_MF_NOBLOCKMAP)) << "missile cleared, forced bits not";
+	EXPECT_EQ(missile | SNAP_MF_SOLID, ComputeStopWord(SNAPFW_FLAGS, missile | SNAP_MF_NOCLIP,
+		SNAP_MF_SOLID)) << "the mirror's missile bit, the class's solid one";
+	EXPECT_EQ(0u, ComputeStopWord(SNAPFW_FLAGS5, SNAP_MF5_NOINTERACTION, 0));
+	EXPECT_EQ(rip, ComputeStopWord(SNAPFW_FLAGS2, rip, 0)) << "a ripper given by script";
+	EXPECT_EQ(SNAP_MF6_INTRYMOVE, ComputeStopWord(SNAPFW_FLAGS6, 0, SNAP_MF6_INTRYMOVE));
+	EXPECT_EQ(0x5u, ComputeStopWord(SNAPFW_BOUNCEFLAGS, 0x5u, 0x7u)) << "a bounce cleared";
+	EXPECT_EQ(0x3u, ComputeStopWord(-1, 0xCu, 0x3u)) << "no such word: the class's";
+}
+
 // [Kaori-Chani] The summary is zero for no words, so a state that carries none compares and sums
 // as a zeroed one, and changes with a word's value or its place.
 TEST(SnapshotFlags, TheSummaryIsZeroForNoneAndFollowsEachWord)

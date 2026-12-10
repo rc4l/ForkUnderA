@@ -50,10 +50,13 @@
 #include "features/net-snapshot/format.h"
 #include "features/net-snapshot/computation/law_compute.h"
 #include "features/net-snapshot/computation/join_compute.h"
+#include "features/net-snapshot/computation/skybox_compute.h"	// [Kaori-Chani] the table
+#include "g_shared/a_sharedglobal.h"	// [Kaori-Chani] ASkyViewpoint and AStackPoint
 #include "features/net-snapshot/computation/mover_compute.h"
 #include "features/net-snapshot/computation/budget_compute.h"
 #include "features/net-snapshot/computation/catchup_compute.h"
 #include "features/net-snapshot/computation/census_compute.h"
+#include "features/net-snapshot/computation/trail_compute.h"	// [Kaori-Chani] fast trails
 #include "features/net-snapshot/computation/legacy_compute.h"
 #include "features/net-snapshot/computation/propcensus_compute.h"
 #include "features/net-snapshot/computation/proptell_compute.h"
@@ -62,6 +65,7 @@
 #include "features/net-snapshot/computation/flags_compute.h"
 #include "features/net-snapshot/computation/cosmetic_compute.h"
 #include "features/net-snapshot/computation/missileprobe_compute.h"	// [Kaori-Chani] the turns
+#include "features/net-snapshot/computation/anim_compute.h"	// [Kaori-Chani] ComputeDeathEntry
 #include "features/actormaterials/actormaterials.h"	// MaterialName, for a props slot
 #include "features/sound-amplify/computation/sound_amplify_compute.h"
 #include "features/net-snapshot/clienttrack.h"
@@ -229,9 +233,19 @@ static unsigned int g_gravClassified = 0;
 static BYTE * g_wasMissile = NULL;
 static BYTE * g_terminalSeq = NULL;
 
-// The shooter NetID of a spawner-class missile at the last capture, 0 for none,
-// outside SnapEntityState since only an enter carries it.
+// [Kaori-Chani] The shooter NetID a missile's id entered with, 0 for none, outside SnapEntityState
+// since only an enter carries it.
 static WORD * g_targetAtId = NULL;
+// [Kaori-Chani] The death entry each id's explosion took (SNAPDEATH_*), with the actor taking it,
+// so a later occupant of the id reads none.
+struct SnapDeathEntryAt
+{
+	const AActor *	pActor;
+	BYTE			entry;
+};
+static SnapDeathEntryAt * g_deathEntryAt = NULL;
+// [Kaori-Chani] Which ids the previous frame's capture held, which tells an entering id.
+static BYTE* g_prevPresent = NULL;
 
 // [Kaori-Chani] A missile's velocity remainders at the last capture, and whether its enter carries
 // them, outside SnapEntityState as the shooter is.
@@ -462,12 +476,15 @@ static void snap_CaptureActor(AActor* pActor, SnapEntityState& out)
 		SummarizeFlagWords(fw, out.flagMask, out.flagDigest);
 	}
 
-	// A spawner missile's shooter, for its enter.
+	// [Kaori-Chani] A missile's shooter, for its enter, which a mirror's spawns and stop read.
 	if (g_targetAtId != NULL)
 	{
-		g_targetAtId[out.id] = ((pActor->flags & MF_MISSILE) && (pActor->target != NULL)
-			&& (pActor->target->NetID != 0) && ClassSpawns(pActor->GetClass()))
-			? (WORD)pActor->target->NetID : (WORD)0;
+		const WORD found = ((pActor->flags & MF_MISSILE) && (pActor->target != NULL)
+			&& (pActor->target->NetID != 0)) ? (WORD)pActor->target->NetID : (WORD)0;
+		// [Kaori-Chani] Kept from the capture the id entered at, so an enter re-sent after a hit
+		// keeps the shooter its Death aims at.
+		g_targetAtId[out.id] = (WORD)ComputeEnterShooter((g_prevPresent == NULL)
+			|| (g_prevPresent[out.id] == 0), pActor->target != NULL, g_targetAtId[out.id], found);
 	}
 
 	// [Kaori-Chani] A missile's remainders where its legacy spawn, which sent the exact velocity,
@@ -505,6 +522,15 @@ static void snap_CaptureActor(AActor* pActor, SnapEntityState& out)
 	if (pActor->player != NULL)
 		out.misc |= (WORD)(QuantCrouch((int)pActor->player->crouchfactor, (int)FRACUNIT)
 			<< SNAPMISC_CROUCH_SHIFT);
+	// [Kaori-Chani] A missile's burrow run, as zx::burrow::Running tests it, its header being one
+	// layering keeps out, in the crouch's lowest bit, as only a player crouches.
+	else if ((pActor->flags & MF_MISSILE)
+		&& (pActor->Ext().BurrowRun.plan.outcome != zx::burrow::OUT_NothingSolid))
+		out.misc |= SNAPMISC_BURROWING;
+	// [Kaori-Chani] The entry a non-player's explosion took, in the two crouch bits above it.
+	if ((pActor->player == NULL) && (g_deathEntryAt != NULL)
+		&& (g_deathEntryAt[out.id].pActor == pActor))
+		out.misc |= (WORD)(g_deathEntryAt[out.id].entry << SNAPMISC_DEATHENTRY_SHIFT);
 
 	// The missile bits come from measured straightness, not the class: several
 	// straight tics earn them and one deviation loses them.
@@ -1438,6 +1464,22 @@ static void snap_CosAlloc()
 // Spawn's spawner: the actor in an action, else the one ticking, else none.
 DThinker* g_pSnapTickSelf = NULL;
 
+// [Kaori-Chani] The fast projectile whose Effect is running, else NULL.
+static const AActor* g_pSnapTrailSelf = NULL;
+
+void zx::netsnapshot::FastProjectileEffect(AFastProjectile* pProjectile)
+{
+	const AActor* const pOuter = g_pSnapTrailSelf;
+	g_pSnapTrailSelf = pProjectile;
+	pProjectile->Effect();
+	g_pSnapTrailSelf = pOuter;
+}
+
+bool zx::netsnapshot::MakesSmokeTrails()
+{
+	return ComputeMakesSmokeTrails(NETWORK_GetState() == NETSTATE_SERVER);
+}
+
 static bool g_bSnapAcsSpawn = false;	// inside DoSpawn's Spawn
 
 static AActor* snap_CosSpawner()
@@ -1514,6 +1556,13 @@ static bool snap_CosClientMakes(const AActor* pActor)
 	return ComputeCosClientMakes(bFixed, pSpawner->NetID != 0);
 }
 
+// [Kaori-Chani] Whether an actor is a PowerSpeed's trail, a class a_artifacts.cpp keeps to itself.
+static bool snap_IsSpeedTrail(const AActor* pActor)
+{
+	static const PClass* const pTrail = PClass::FindClass("PlayerSpeedTrail");
+	return (pTrail != NULL) && pActor->IsKindOf(pTrail);
+}
+
 bool zx::netsnapshot::NoteCosmeticSpawn(AActor* pActor)
 {
 	if (pActor == NULL)
@@ -1526,6 +1575,14 @@ bool zx::netsnapshot::NoteCosmeticSpawn(AActor* pActor)
 	// [Kaori-Chani] Whatever its class's flags and the events setting, the server's copy of what a
 	// client makes alone takes neither a NetID nor an event.
 	if ((NETWORK_GetState() == NETSTATE_SERVER) && snap_CosClientMakes(pActor))
+		return true;
+	// [Kaori-Chani] Nor does a fast projectile's trail, which its client copy or mirror makes.
+	if ((NETWORK_GetState() == NETSTATE_SERVER) && ComputeTrailLeftToClients(snap_GateOn(),
+		g_pSnapTrailSelf != NULL, (g_pSnapTrailSelf != NULL) && (g_pSnapTrailSelf->NetID != 0)))
+		return true;
+	// [Kaori-Chani] Nor does a player's speed trail, which legacy never sent, as its mirror drew
+	// nothing.
+	if ((NETWORK_GetState() == NETSTATE_SERVER) && snap_GateOn() && snap_IsSpeedTrail(pActor))
 		return true;
 	if (snap_CosActive() == false)
 		return false;
@@ -2174,6 +2231,8 @@ CVAR(Int, fua_snap_debug_loss, 0, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)		// perce
 // reset inside the delay restarting it.
 CVAR(Int, fua_snap_debug_resetsplit, 0, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
 static int g_resetSplitDue = 0;			// gametic to send it at; 0 = none pending
+// [Kaori-Chani] The gametic a reset's sector skybox table goes out at, 0 for none.
+static int g_skyboxTableDue = 0;
 
 namespace {
 struct SnapDelayedAck
@@ -2966,7 +3025,6 @@ static unsigned int	g_ownedSkipped = 0;
 QWORD		g_ownedAccum = 0;
 unsigned int	g_huntingFrames = 0;
 }} // namespace zx::netsnapshot
-static BYTE* g_prevPresent = NULL;
 static BYTE* g_curPresent = NULL;
 static WORD* g_idleTics = NULL;
 // Which classes are entering, by rate, since enters re-sent over the ack round
@@ -3214,6 +3272,8 @@ static void snap_Init()
 	g_idleTics = new WORD[SNAP_MAXID];
 	g_targetAtId = new WORD[SNAP_MAXID];
 	memset(g_targetAtId, 0, SNAP_MAXID * sizeof(WORD));
+	g_deathEntryAt = new SnapDeathEntryAt[SNAP_MAXID];
+	memset(g_deathEntryAt, 0, SNAP_MAXID * sizeof(SnapDeathEntryAt));
 	g_velFracAtId = new SnapVelFrac[SNAP_MAXID];
 	memset(g_velFracAtId, 0, SNAP_MAXID * sizeof(SnapVelFrac));
 	g_hasVelFrac = new BYTE[SNAP_MAXID];
@@ -3376,6 +3436,64 @@ static int snap_ClassMaterial(const AActor * pDef)
 	return (name == NAME_None) ? 0 : (zx::actormaterials::MaterialIndex(name.GetChars()) + 1);
 }
 
+// [Kaori-Chani] Whether a body's team and friend player can decide shoot-through-allies: a
+// non-player, but not a missile no missile can stop at, as every player's missile has one.
+static bool snap_HasAllies(const AActor * pActor)
+{
+	if (pActor->player != NULL)
+		return false;
+	if ((pActor->flags & MF_MISSILE) == 0)
+		return true;
+	return (pActor->flags & (MF_SOLID | MF_SHOOTABLE)) != 0;
+}
+
+// [Kaori-Chani] Whether an actor's species is off its class's, none yet being the class's.
+static bool snap_SpeciesOff(const AActor * pActor, const AActor * pDef)
+{
+	const FName own = pActor->Species;
+	if ((own == NAME_None) || (own == pDef->Species))
+		return false;
+	return own != AActor::SpeciesOfType(pActor->GetClass());
+}
+
+// [Kaori-Chani] A missile's shooter where it isn't the one its enter named, as a reflection or a
+// pointer action leaves it, else 0.
+static WORD snap_ShooterOff(const AActor * pActor)
+{
+	const unsigned int id = pActor->NetID;
+	if ((g_targetAtId == NULL) || (id == 0) || (id >= SNAP_MAXID)
+		|| (((pActor->flags & MF_MISSILE) == 0) && (g_targetAtId[id] == 0)))
+		return 0;
+	// [Kaori-Chani] A TObjPtr reads only on a non-const actor, as its barrier may clear it.
+	const AActor * const pTarget = const_cast<AActor *>(pActor)->target;
+	const WORD now = (pTarget != NULL) ? (WORD)pTarget->NetID : (WORD)0;
+	return ((now != 0) && (now != g_targetAtId[id])) ? now : (WORD)0;
+}
+
+// [Kaori-Chani] Whether an actor's name tag is off its class's: none where the class has one, or
+// another text.
+static bool snap_TagOff(const AActor * pActor, const AActor * pDef)
+{
+	const FString * const pOwn = pActor->Ext().Tag;
+	const FString * const pClass = pDef->Ext().Tag;
+	if (pOwn == pClass)
+		return false;
+	if ((pOwn == NULL) || (pClass == NULL))
+		return true;
+	return pOwn->Compare(*pClass) != 0;
+}
+
+// [Kaori-Chani] Whether an actor's visible rotation, #644's four angles, is off its class's.
+static bool snap_VisibleOff(const AActor * pActor, const AActor * pDef)
+{
+	const ZxActorExt & ext = pActor->Ext();
+	const ZxActorExt & def = pDef->Ext();
+	return (ext.VisibleStartAngle != def.VisibleStartAngle)
+		|| (ext.VisibleEndAngle != def.VisibleEndAngle)
+		|| (ext.VisibleStartPitch != def.VisibleStartPitch)
+		|| (ext.VisibleEndPitch != def.VisibleEndPitch);
+}
+
 // [Kaori-Chani] Whether anything is off the class defaults at all, answered from the fields
 // rather than by building the record, which is what the common entity costs.
 static bool snap_PropsOffDefaults(const AActor * pActor)
@@ -3394,12 +3512,42 @@ static bool snap_PropsOffDefaults(const AActor * pActor)
 		|| (pActor->Ext().ViewPitch != pDef->Ext().ViewPitch)
 		|| (pActor->Ext().ViewRoll != pDef->Ext().ViewRoll)
 		|| (pActor->Ext().SpriteAngle != pDef->Ext().SpriteAngle)
-		|| (pActor->Ext().SpriteRotation != pDef->Ext().SpriteRotation);
+		|| (pActor->Ext().SpriteRotation != pDef->Ext().SpriteRotation)
+		|| (snap_HasAllies(pActor)
+			&& ((pActor->Ext().DesignatedTeam != pDef->Ext().DesignatedTeam)
+				|| (pActor->FriendPlayer != pDef->FriendPlayer)))
+		|| snap_SpeciesOff(pActor, pDef) || (snap_ShooterOff(pActor) != 0)
+		|| (pActor->Ext().UserLights.Size() != 0) || (pActor->ThruBits != pDef->ThruBits)
+		|| snap_TagOff(pActor, pDef) || snap_VisibleOff(pActor, pDef);
+}
+
+// [Kaori-Chani] One attached light as it travels, false for a name or a field it can't carry.
+static bool snap_PropsLightOf(const zx::attachlight::UserLight & light, SnapPropsLight & out)
+{
+	const char * const pszId = FName(ENamedName(light.id)).GetChars();
+	const char * const pszDef = (light.def != 0) ? FName(ENamedName(light.def)).GetChars() : "";
+	const size_t idLen = strlen(pszId), defLen = strlen(pszDef);
+	if ((idLen > SNAP_PROPS_LIGHTNAME_MAX) || (defLen > SNAP_PROPS_LIGHTNAME_MAX)
+		|| (light.type < 0) || (light.type > 0xFF) || (light.flags < 0) || (light.flags > 0xFFFF))
+		return false;
+	out.idLen = (BYTE)idLen;
+	memcpy(out.id, pszId, idLen);
+	out.defLen = (BYTE)defLen;
+	memcpy(out.def, pszDef, defLen);
+	if (defLen == 0)
+	{
+		out.type = (BYTE)light.type;
+		out.color = light.color;
+		out.radius1 = light.radius1;
+		out.radius2 = light.radius2;
+		out.flags = (WORD)light.flags;
+	}
+	return true;
 }
 
 // What this actor carries away from its class: scale, roll, a material and args.
 // [Kaori-Chani] Then its stencil colour, its gravity, an exact alpha it was told, a copied sprite,
-// and its sprite offset, view angles and sprite angles.
+// its sprite offset, view angles and sprite angles, and a non-player's team and friend player.
 static SnapProps snap_PropsOf(const AActor * pActor)
 {
 	SnapProps p;
@@ -3506,6 +3654,81 @@ static SnapProps snap_PropsOf(const AActor * pActor)
 		p.spriteAngle = QuantDegrees(ext.SpriteAngle);
 		p.spriteRotation = QuantDegrees(ext.SpriteRotation);
 	}
+	// [Kaori-Chani] A non-player's team and friend player off its class's, as a player's own are
+	// its team and its number, which the client has.
+	if (snap_HasAllies(pActor))
+	{
+		if (ext.DesignatedTeam != def.DesignatedTeam)
+		{
+			p.flags2 |= SNAP_PROPS2_TEAM;
+			p.team = (BYTE)ext.DesignatedTeam;
+		}
+		if (pActor->FriendPlayer != pDef->FriendPlayer)
+		{
+			p.flags2 |= SNAP_PROPS2_FRIEND;
+			p.friendPlayer = pActor->FriendPlayer;
+		}
+	}
+	// [Kaori-Chani] A species off the class's by name, one too long to carry counted and left out.
+	if (snap_SpeciesOff(pActor, pDef))
+	{
+		const char * const pszSpecies = pActor->Species.GetChars();
+		const size_t len = strlen(pszSpecies);
+		if (len <= SNAP_PROPS_SPECIES_MAX)
+		{
+			p.flags3 |= SNAP_PROPS3_SPECIES;
+			p.speciesLen = (BYTE)len;
+			memcpy(p.species, pszSpecies, len);
+		}
+		else
+			++g_propTruncated;
+	}
+	const WORD shooter = snap_ShooterOff(pActor);
+	if (shooter != 0)
+	{
+		p.flags3 |= SNAP_PROPS3_SHOOTER;
+		p.shooter = shooter;
+	}
+	// [Kaori-Chani] Its attached lights in their order, one past the cap or one it can't carry
+	// counted and left out.
+	for (unsigned int l = 0; l < ext.UserLights.Size(); ++l)
+	{
+		if ((p.lightCount < SNAP_PROPS_LIGHTS_MAX)
+			&& snap_PropsLightOf(ext.UserLights[l], p.lights[p.lightCount]))
+			++p.lightCount;
+		else
+			++g_propTruncated;
+	}
+	if (p.lightCount != 0)
+		p.flags3 |= SNAP_PROPS3_LIGHTS;
+	if (pActor->ThruBits != pDef->ThruBits)
+	{
+		p.flags3 |= SNAP_PROPS3_THRUBITS;
+		p.thruBits = pActor->ThruBits;
+	}
+	// [Kaori-Chani] A name tag off the class's as its own text, unresolved, none as no text, and
+	// one too long to carry counted and left out.
+	if (snap_TagOff(pActor, pDef))
+	{
+		const char * const pszTag = (ext.Tag != NULL) ? ext.Tag->GetChars() : "";
+		const size_t len = strlen(pszTag);
+		if (len <= SNAP_PROPS_TAG_MAX)
+		{
+			p.flags3 |= SNAP_PROPS3_TAG;
+			p.tagLen = (BYTE)len;
+			memcpy(p.tag, pszTag, len);
+		}
+		else
+			++g_propTruncated;
+	}
+	if (snap_VisibleOff(pActor, pDef))
+	{
+		p.flags3 |= SNAP_PROPS3_VISIBLE;
+		p.visible[0] = QuantDegrees(ext.VisibleStartAngle);
+		p.visible[1] = QuantDegrees(ext.VisibleEndAngle);
+		p.visible[2] = QuantDegrees(ext.VisibleStartPitch);
+		p.visible[3] = QuantDegrees(ext.VisibleEndPitch);
+	}
 	return p;
 }
 
@@ -3575,7 +3798,8 @@ static void snap_PropSpriteNote(const AActor * pActor, WORD id)
 
 // [Kaori-Chani] A send from the table noted on the entity's class, with the size of the body that
 // goes to each client holding the entity.
-static void snap_PropNoteSend(const AActor * pActor, const SnapProps & live, bool taken, WORD moved)
+static void snap_PropNoteSend(const AActor * pActor, const SnapProps & live, bool taken,
+	DWORD moved)
 {
 	const unsigned int at = pActor->GetClass()->getActorNetworkIndex();
 	while (g_propSendsByClass.Size() <= at)
@@ -3619,8 +3843,8 @@ static void snap_PropCapture(const AActor * pActor)
 		++g_propSteps;
 		slot.seen = g_propPass;
 		const SnapProps live = snap_PropsOf(pActor);
-		const WORD moved = PropsMoved(slot.props, live);
-		const bool moves = ComputePropSlotMoves((moved & (WORD)~SNAP_PROPS_ARGS) != 0,
+		const DWORD moved = PropsMoved(slot.props, live);
+		const bool moves = ComputePropSlotMoves((moved & (DWORD)~SNAP_PROPS_ARGS) != 0,
 			(moved & SNAP_PROPS_ARGS) != 0, argsMarked);
 		// [Kaori-Chani] Kept live either way, so a client sent the slot later gets the args now.
 		slot.props = live;
@@ -3771,14 +3995,15 @@ void zx::netsnapshot::PropStats(unsigned int & live, unsigned int & changes,
 	}
 }
 
-// [Kaori-Chani] The census's sixteen bits by name, the first flags byte's and then the second's,
-// NULL for a bit no field uses.
+// [Kaori-Chani] The census's twenty-four bits by name, the first flags byte's, the second's, then
+// the third's, NULL for a bit no field uses.
 static const char * const g_propBitNames[SNAPPROPCENSUS_BITS] = { "scale", "roll", "material",
 	"uniforms", "args", "stencil", "gravity", NULL, "alpha", "sprite", "offset", "view",
-	"sprite angles", NULL, NULL, NULL };
-// [Kaori-Chani] A field added to either byte needs its name above.
+	"sprite angles", "team", "friend player", NULL, "species", "shooter", "lights", "thru bits",
+	"tag", "visible rotation", NULL, NULL };
+// [Kaori-Chani] A field added to any byte needs its name above.
 typedef char snap_assert_prop_census_names[((SNAP_PROPS_GRAVITY == 0x40)
-	&& (SNAP_PROPS2_KNOWN == 0x1F)) ? 1 : -1];
+	&& (SNAP_PROPS2_KNOWN == 0x7F) && (SNAP_PROPS3_KNOWN == 0x3F)) ? 1 : -1];
 
 // [Kaori-Chani] The named bits counted off 0, as "name count" pairs, or "none".
 static FString snap_PropBitList(const unsigned int * byBit)
@@ -3947,7 +4172,10 @@ static void snap_CaptureAndMeasure()
 			const SnapCensusAbsence absence = ComputeCensusAbsence(
 				(pActor->player != NULL) && pActor->player->bSpectating,
 				pActor->IsKindOf(RUNTIME_CLASS(AInventory)) && (static_cast<AInventory *>(pActor)->Owner != NULL),
-				(pActor->STFlags & STFL_HIDDEN_INSTEAD_OF_DESTROYED) != 0);
+				(pActor->STFlags & STFL_HIDDEN_INSTEAD_OF_DESTROYED) != 0,
+				// [Kaori-Chani] And a map thing each client spawns itself.
+				((pActor->STFlags & STFL_LEVELSPAWNED) != 0)
+					&& ((pActor->NetworkFlags & NETFL_ALLOWCLIENTSPAWN) != 0));
 			if (absence == SNAPCENSUS_OWNED)
 				++g_ownedSkipped;
 			if (absence != SNAPCENSUS_PRESENT)
@@ -4045,8 +4273,7 @@ static void snap_CaptureAndMeasure()
 			const WORD target = EnterTarget(cur.id);
 			if (target != 0)
 				++g_targetEnters;
-			else if (MissileFlagged(cur.misc)
-				&& ClassSpawns(NETWORK_GetClassFromIdentification(cur.classId)))
+			else if (MissileFlagged(cur.misc))
 				++g_targetNoneEnters;
 			snap_AppendRecord(cur.id, EnterMask(cur), cur.classId, cur, target,
 				EnterVelFrac(cur.id));
@@ -4665,6 +4892,19 @@ bool zx::netsnapshot::SuppressesLegacyProperty( const AActor *pActor, int proper
 		: SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE);
 }
 
+void zx::netsnapshot::NoteDeathEntry( AActor *pMissile, FState *pNext )
+{
+	if ((g_deathEntryAt == NULL) || (pMissile == NULL) || (pMissile->NetID == 0)
+		|| (pMissile->NetID >= SNAP_MAXID) || (NETWORK_GetState() != NETSTATE_SERVER))
+		return;
+	FName burrowEnd[] = { NAME_Burrow, NAME_DeadEnd };
+	SnapDeathEntryAt & at = g_deathEntryAt[pMissile->NetID];
+	at.pActor = pMissile;
+	at.entry = (BYTE)ComputeDeathEntry(pNext == pMissile->FindState(NAME_Death),
+		pNext == pMissile->FindState(NAME_Death, NAME_Extreme),
+		pNext == pMissile->FindState(NAME_Crash), pNext == pMissile->FindState(2, burrowEnd, true));
+}
+
 void zx::netsnapshot::ForgetAlphaMark( const AActor *pActor )
 {
 	if ((pActor != NULL) && (pActor->NetID > 0) && (pActor->NetID < SNAP_MAXID))
@@ -4691,6 +4931,8 @@ bool zx::netsnapshot::SuppressesLegacy( const AActor *pActor, int updateClass )
 
 	// No net id means the capture sweep never sees it, so no snapshot record
 	// will ever replace what we would be suppressing here.
+	// [Kaori-Chani] A map thing each client spawns itself is uncaptured too, but its commands
+	// name a net id no client's own copy holds, so stopping them loses nothing.
 	if (pActor->NetID == 0)
 		return false;
 
@@ -4846,14 +5088,29 @@ unsigned int	g_soundNameOff = 0, g_soundNameUnmatched = 0;
 unsigned int	g_soundUnplayable = 0;
 }} // namespace zx::netsnapshot
 
-void zx::netsnapshot::SendPlayerStopSound(AActor *pActor, int channel)
+void zx::netsnapshot::SendActorStopSound(AActor *pActor, int channel)
 {
 	// No state record can carry a stop and a mirror runs no states, so the gate owes a player
 	// one; with the gate off stock's own sends stand and this adds nothing.
-	if ((NETWORK_GetState() != NETSTATE_SERVER) || (pActor == NULL)
-		|| (pActor->player == NULL) || (snap_GateOn() == false))
+	if ((NETWORK_GetState() != NETSTATE_SERVER) || (pActor == NULL) || (snap_GateOn() == false))
 		return;
-	SERVERCOMMANDS_StopSound(pActor, channel);
+	if (pActor->player != NULL)
+	{
+		SERVERCOMMANDS_StopSound(pActor, channel);
+		return;
+	}
+
+	// [Kaori-Chani] Another actor's sounds play on a client's mirror once they go as events, and
+	// no Deactivate runs there, so its stop goes to each client that holds it.
+	if (SoundEventsCarry(pActor) == false)
+		return;
+	for (unsigned int i = 0; i < MAXPLAYERS; ++i)
+	{
+		if (snap_ClientInMap(i) && Believes(i, pActor->NetID))
+			SERVERCOMMANDS_StopSound(pActor, channel, i, SVCF_ONLYTHISCLIENT);
+	}
+	// [Kaori-Chani] And its slot leaves the looping registry, as A_StopSound's does.
+	SERVER_UpdateLoopingChannels(pActor, channel, 0, 0, 0, true);
 }
 
 bool zx::netsnapshot::SoundUnplayable(int soundId, float volume)
@@ -5003,6 +5260,13 @@ bool zx::netsnapshot::BroadcastActorSound(AActor *pActor, int channel, int sound
 	if (pszName == NULL)
 		return true;				// nothing sensible to send; do not fall through
 
+	// [Kaori-Chani] A loop on an actor with a net id, registered so a joiner's full update replays
+	// it, as A_PlaySound's is; one already there replaces itself.
+	const bool bLoop = (bNoNetID == false) && ((channel & CHAN_LOOP) != 0);
+	if (bLoop)
+		SERVER_UpdateLoopingChannels(pActor, channel, FSoundID(soundId), volume, attenuation,
+			false, pitch);
+
 	// By id only below the hashed count, and when the channel fits the low
 	// byte plus CHAN_LOOP; anything else goes by name as before.
 	const bool bIdInRange = (soundId > 0) && ((unsigned int)soundId < g_soundTableCount);
@@ -5023,7 +5287,8 @@ bool zx::netsnapshot::BroadcastActorSound(AActor *pActor, int channel, int sound
 		const double dz = (double)(pActor->z - pListener->z) / 65536.0;
 		const float dist = (float)sqrt(dx * dx + dy * dy + dz * dz);
 
-		if (S_IsAudibleAtDistance(FSoundID(soundId), attenuation, dist) == false)
+		// [Kaori-Chani] A loop goes out of earshot too, so a client that comes near hears it.
+		if (ComputeSoundCulled(bLoop, S_IsAudibleAtDistance(FSoundID(soundId), attenuation, dist)))
 		{
 			++g_soundCulled;
 			continue;
@@ -5048,9 +5313,10 @@ bool zx::netsnapshot::BroadcastActorSound(AActor *pActor, int channel, int sound
 
 		// Positional until the client has believed in the entity for
 		// fua_snap_sound_entergrace frames (g_snapFrame, as `enterFrame` is).
+		// [Kaori-Chani] A loop goes by id at any age, kept by the client until the mirror enters.
 		const unsigned int believedFor = bNoNetID ? 0 : BelievedFrames(i, pActor->NetID, g_snapFrame);
-		if ((bNoNetID == false) && Believes(i, pActor->NetID)
-			&& (believedFor >= (unsigned int)fua_snap_sound_entergrace))
+		if ((bNoNetID == false) && ComputeSoundGoesById(bLoop, Believes(i, pActor->NetID),
+			believedFor, (unsigned int)fua_snap_sound_entergrace))
 		{
 			if (bById)
 				snap_SendSoundId(i, pActor, false, channel, soundId, volume, attenuation);
@@ -5097,6 +5363,7 @@ void zx::netsnapshot::MapChanged()
 	// A pending one belongs to the map being torn down; the next map's joiners
 	// take the count as it stands.
 	g_resetSplitDue = 0;
+	g_skyboxTableDue = 0;
 	g_snapResetCountSent = g_snapResetCount;
 
 	// The branch detector's FState* per NetID, which reused ids would
@@ -5145,8 +5412,46 @@ static void snap_SendResetEnd()
 		SERVERCOMMANDS_SnapMapReset(g_snapResetCount);
 }
 
+// [Kaori-Chani] Whether a client holds no legacy copy to run a SkyPicker on: level 3, gated.
+static bool snap_SkyboxTableGated()
+{
+	return snap_GateOn() && fua_snap_send && (fua_snap_nolegacy >= SNAPLEGACY_EXISTENCE);
+}
+
+// [Kaori-Chani] A plane's skybox as FuaSectorSkybox names it.
+static unsigned short snap_SkyboxWireID(ASkyViewpoint *pBox)
+{
+	return ComputeSkyboxWireID(pBox != NULL,
+		(pBox != NULL) && pBox->IsKindOf(RUNTIME_CLASS(AStackPoint)),
+		(pBox != NULL) ? pBox->NetID : 0);
+}
+
+// [Kaori-Chani] Each sector whose planes name a sky viewpoint, or whose no-skybox bits are set.
+static void snap_SendSectorSkyboxes(ULONG ulPlayerExtra, ServerCommandFlags flags)
+{
+	for (int i = 0; i < numsectors; ++i)
+	{
+		sector_t &sec = sectors[i];
+		const unsigned short ceiling = snap_SkyboxWireID(sec.CeilingSkyBox);
+		const unsigned short floor = snap_SkyboxWireID(sec.FloorSkyBox);
+		const bool noCeiling = (sec.MoreFlags & SECF_NOCEILINGSKYBOX) != 0;
+		const bool noFloor = (sec.MoreFlags & SECF_NOFLOORSKYBOX) != 0;
+		if (ComputeSectorSkyboxSends(ceiling, floor, noCeiling, noFloor))
+			SERVERCOMMANDS_FuaSectorSkybox(&sec, ceiling, floor, noCeiling, noFloor,
+				ulPlayerExtra, flags);
+	}
+}
+
+void zx::netsnapshot::SendSectorSkyboxes(unsigned int client)
+{
+	if (snap_SkyboxTableGated())
+		snap_SendSectorSkyboxes(client, SVCF_ONLYTHISCLIENT);
+}
+
 void zx::netsnapshot::ResetEnd()
 {
+	// [Kaori-Chani] Two tics on, once the reset's new SkyPickers have run their first tic.
+	g_skyboxTableDue = gametic + 2;
 	++g_snapResetCount;
 	if ((fua_snap_debug_resetsplit > 0) && MoversOn())
 	{
@@ -5156,6 +5461,12 @@ void zx::netsnapshot::ResetEnd()
 	// Sent now, it closes a deferred one as well.
 	g_resetSplitDue = 0;
 	snap_SendResetEnd();
+}
+
+// [Kaori-Chani] Ungated, at every level, as the full update sends it to each joiner.
+void zx::netsnapshot::SendDefaultSkybox()
+{
+	SERVERCOMMANDS_SetDefaultSkybox();
 }
 
 BYTE zx::netsnapshot::MapStamp()
@@ -5420,6 +5731,14 @@ void zx::netsnapshot::ServerTick()
 	// Above it for the same reason: fua_snap off must clear the gate.
 	if (NETWORK_GetState() == NETSTATE_SERVER)
 		snap_MoverGatePump();
+
+	// [Kaori-Chani] A reset's sector skybox table, to every client, when it falls due.
+	if ((g_skyboxTableDue != 0) && (gametic >= g_skyboxTableDue))
+	{
+		g_skyboxTableDue = 0;
+		if ((NETWORK_GetState() == NETSTATE_SERVER) && snap_SkyboxTableGated())
+			snap_SendSectorSkyboxes(MAXPLAYERS, 0);
+	}
 
 	if ((NETWORK_GetState() != NETSTATE_SERVER) || (snap_GateOn() == false))
 		return;

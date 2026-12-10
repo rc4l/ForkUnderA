@@ -407,7 +407,8 @@ EndCommand
 # [Doruk-Aksoy] ACS SoundVolume, UZDoom's: an actor's sounds on a channel (-1 every channel) at a new volume, which Zandronum never sent; appended last so no existing id moves.
 Command FuaSoundVolume
 	ExtendedCommand
-	Actor actor
+	# [Kaori-Chani] features/net-snapshot: null reaches Execute, which sets a kept loop's volume.
+	Actor actor with NullAllowed
 	Short channel
 	Byte volume
 EndCommand
@@ -459,7 +460,8 @@ EndCommand
 # [Doruk-Aksoy] features/decorate-uzdoom: A_SoundPitch, an actor's sounds on one channel at a new pitch (128 normal); its id is appended last.
 Command FuaSoundPitch
 	ExtendedCommand
-	Actor actor
+	# [Kaori-Chani] features/net-snapshot: null reaches Execute, which sets a kept loop's pitch.
+	Actor actor with NullAllowed
 	Short channel
 	Short pitch
 EndCommand
@@ -548,4 +550,15 @@ Command FuaRemoveThingUserLight
 	ExtendedCommand
 	Actor actor
 	String id
+EndCommand
+
+# [Kaori-Chani] features/net-snapshot: a sector's ceiling and floor skyboxes by net id, 0 leaving a
+# plane alone, and its two no-skybox bits, for a level-3 client, whose mirrors run no SkyPicker.
+Command FuaSectorSkybox
+	ExtendedCommand
+	Sector sector
+	UShort ceiling
+	UShort floor
+	Bool noCeiling
+	Bool noFloor
 EndCommand

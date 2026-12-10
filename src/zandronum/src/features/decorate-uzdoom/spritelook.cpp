@@ -33,4 +33,25 @@ bool ShownStartFresh(const AActor &actor)
 	return actor.Ext().ShownStartTic + 1 == level.maptime;
 }
 
+ShownStarts ShownStartsOf(const AActor &actor, fixed_t shownScaleX, fixed_t shownScaleY,
+	fixed_t shownAlpha)
+{
+	const ZxActorExt &ext = actor.Ext();
+	ShownStartsIn in;
+	in.renderflags = actor.renderflags;
+	in.renderflags2 = actor.renderflags2;
+	in.keptThisTic = ShownStartFresh(actor);
+	in.isPlayer = actor.player != NULL;
+	in.ownAlpha = shownAlpha == actor.alpha;
+	in.pitch = actor.pitch.Raw();
+	in.scaleX = shownScaleX.Raw();
+	in.scaleY = shownScaleY.Raw();
+	in.alpha = shownAlpha.Raw();
+	in.keptPitch = ext.PrevPitch.Raw();
+	in.keptScaleX = ext.PrevScaleX.Raw();
+	in.keptScaleY = ext.PrevScaleY.Raw();
+	in.keptAlpha = ext.PrevAlpha.Raw();
+	return ComputeShownStarts(in);
+}
+
 }} // namespace zx::decorateuzdoom

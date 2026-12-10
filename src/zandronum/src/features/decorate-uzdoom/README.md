@@ -398,7 +398,11 @@ time, so they are neither saved nor sent, except `VisibleAngles` and `VisiblePit
   scale and alpha (uzdoom@7d1f2df404), a player's scale never; `+DONTINTERPOLATE` draws it where it stands at the tic's
   end (uzdoom@7a1f36bfb0). `SaveShownStart` keeps the pitch, scale and alpha at a tic's start for a flagged actor only,
   in its `ZxActorExt` block, and the render copy blends from them only when they are this tic's (`ShownStartFresh`);
-  an actor that did not tick, such as a snapshot client's mirror, is drawn at its values.
+  a snapshot client's mirror, which never ticks, has them kept at each new tic by
+  features/net-snapshot.
+  `ComputeShownStarts` is that choice for each value, and `ShownStartsOf` reads it off an actor,
+  for the render copy and for the bridge's `world.actors`, whose `from` gives a flagged actor's
+  starts.
 - `+ISOMETRICSPRITES` draws a face sprite its radius nearer the view and stretched up by `ComputeIsometricScaleY`
   (`ComputeIsometricPullIn`, uzdoom@95b264bdb6); the orthographic camera and its depth sort are not here.
 - `+CAMFOLLOWSPLAYER` makes a camera texture show the player's view (features/viewsetup's `ComputeCamFollow`,
@@ -510,8 +514,9 @@ a range or a mask. `cfrandompick` picks a float, where UZDoom's DECORATE truncat
 - `computation/shadowaim_compute` — who shadow aim affects, when it traces for a blocker, what it saw, and the scaled step.
 - `shadowaim.{h,cpp}` — `PerformShadowChecks`, the blocker trace and `ShadowSpread`.
 - `computation/spritelook_compute` — which flags keep a tic's start or draw per frame, UZDoom's `deltaangle`, the masked
-  rotation's angles, the blended angle, scale and alpha, and an actor's own light.
-- `spritelook.{h,cpp}` — `SaveShownStart` and `ShownStartFresh`.
+  rotation's angles, the blended angle, scale and alpha, where each starts, and an actor's own
+  light.
+- `spritelook.{h,cpp}` — `SaveShownStart`, `ShownStartFresh` and `ShownStartsOf`.
 - `actioncontext.h` — the running action's context, held by `CallAction` while the action runs.
 - `implicitpointers.{h,cpp}` — `self`, `invoker` and `stateinfo` as expressions, and `.` after them.
 - `decorateexpr.{h,cpp}` — the expression calls, one class for the math table and one for the query table, `state(N)`,

@@ -793,6 +793,8 @@ bool MirrorPose(const AActor *copy, fixed_t pos[3], fixed_t prev[3])
 
 // [MGOOOOOO] net-snapshot asks this for a stuck mirror's pose, so it need not know sticky.
 static const bool s_posesMirrors = (zx::netsnapshot::SetMirrorPose(&MirrorPose), true);
+// [Kaori-Chani] And whether two actors are one body, which a projectile mirror's stop follows.
+static const bool s_bodiesMirrors = (zx::netsnapshot::SetOneBody(&OneBody), true);
 
 fixed_t ViewerAlpha(const AActor *mo, const AActor *camera)
 {

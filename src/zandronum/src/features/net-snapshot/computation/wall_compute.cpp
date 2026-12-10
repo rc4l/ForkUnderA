@@ -10,10 +10,14 @@
 //-----------------------------------------------------------------------------
 
 #include <math.h>
+#include <string.h>
 
 #include "doomdef.h"			// TICRATE
 #include "features/net-snapshot/format.h"		// MissileFlagged
 #include "features/net-snapshot/computation/wall_compute.h"
+#include "features/hitshape/computation/hitshape_compute.h"	// [Kaori-Chani] a polygon hit shape
+#include "features/burrow/computation/burrow_compute.h"	// [Kaori-Chani] a burrowing pair
+#include "features/plane-impact/computation/planeimpact_compute.h"	// [Kaori-Chani] contact
 
 using namespace zx::netsnapshot;
 
@@ -72,16 +76,36 @@ bool zx::netsnapshot::ComputeWallProjectile(bool bMissile, bool bBounceMBF, bool
 	return bMissile || bBounceMBF || ((bMonster == false) && MissileFlagged(misc));
 }
 
+bool zx::netsnapshot::ComputeCentreCrossing(const SnapWallPath& p, double x1, double y1, double lx,
+	double ly, double& s)
+{
+	const double den = p.dx * ly - p.dy * lx;
+	if (fabs(den) < 1e-12)
+		return false;
+	const double wx = x1 - p.ox, wy = y1 - p.oy;
+	const double u = (p.dy * wx - p.dx * wy) / den;
+	s = (wx * ly - wy * lx) / den;
+	return (u >= 0.0) && (u <= 1.0) && (s >= 0.0) && (s <= p.traceLen);
+}
+
 bool zx::netsnapshot::ComputeWallContact(const SnapWallPath& p, double x1, double y1, double lx, double ly,
-	double frac, double best, double oz, double vz, double accelZ, SnapWallContact& c)
+	double best, double oz, double vz, double accelZ, SnapWallContact& c)
 {
 	const double len2 = lx * lx + ly * ly;
 	if (len2 <= 0.0)
 		return false;
-	// The centre's crossing if a zero radius leaves no interval.
+	// [Kaori-Chani] The centre's crossing if a zero radius leaves no interval.
 	double s;
-	if (ComputeSweepLine(p.ox, p.oy, p.dx, p.dy, p.r, x1, y1, x1 + lx, y1 + ly, s) == false)
-		s = p.traceLen * frac;
+	double crossing = 0.0;
+	if (ComputeSweepLine(p.ox, p.oy, p.dx, p.dy, p.r, x1, y1, x1 + lx, y1 + ly, s))
+	{
+		// [Kaori-Chani] One the box overlaps at the origin counts only where the centre crosses it,
+		// as a record leaves the server's missile clear of a line, its rounding aside.
+		if ((s <= 0.0) && (ComputeCentreCrossing(p, x1, y1, lx, ly, crossing) == false))
+			return false;
+	}
+	else if (ComputeCentreCrossing(p, x1, y1, lx, ly, s) == false)
+		return false;
 	if (s < 0.0)
 		s = 0.0;
 	if ((s > p.reach) || ((best >= 0.0) && (s >= best)))
@@ -99,6 +123,40 @@ bool zx::netsnapshot::ComputeWallContact(const SnapWallPath& p, double x1, doubl
 	c.cy = cy;
 	c.z = oz + vz * t + 0.5 * accelZ * t * t;
 	return true;
+}
+
+void zx::netsnapshot::ComputeSweptBox(const SnapWallPath& p, double from, double to, double& left,
+	double& bottom, double& right, double& top)
+{
+	const double end = (to < p.traceLen) ? to : p.traceLen;
+	const double sx = p.ox + p.dx * from, sy = p.oy + p.dy * from;
+	const double ex = p.ox + p.dx * end, ey = p.oy + p.dy * end;
+	left = ((sx < ex) ? sx : ex) - p.r;
+	right = ((sx > ex) ? sx : ex) + p.r;
+	bottom = ((sy < ey) ? sy : ey) - p.r;
+	top = ((sy > ey) ? sy : ey) + p.r;
+}
+
+float zx::netsnapshot::ComputeNearerStop(float lineStop, float thingStop)
+{
+	if (lineStop < 0.0f)
+		return thingStop;
+	if (thingStop < 0.0f)
+		return lineStop;
+	return (thingStop < lineStop) ? thingStop : lineStop;
+}
+
+double zx::netsnapshot::ComputePlaneStop(const SnapWallPath& p, unsigned int k, int64_t gapFrom,
+	int64_t gapTo)
+{
+	// [Kaori-Chani] The step in raw fixed units, as the server's missile takes its share back.
+	const int64_t step = (int64_t)(p.speed * 65536.0);
+	const zx::planeimpact::ContactBack back = zx::planeimpact::ComputeContactBack(step, 0, gapFrom,
+		gapTo);
+	if (back.crossed == false)
+		return -1.0;
+	const double s = (double)k * p.speed - (double)back.x / 65536.0;
+	return (s <= p.reach) ? s : -1.0;
 }
 
 bool zx::netsnapshot::ComputeLineFlagsBlock(const SnapLineFlags& l, const SnapBodyFlags& b, bool bProjectile,
@@ -141,4 +199,200 @@ bool zx::netsnapshot::ComputeOpeningBlocks(const SnapBodyFlags& b, double top, d
 			return true;
 	}
 	return false;
+}
+
+bool zx::netsnapshot::ComputeThingStops(const SnapThingHit& h)
+{
+	if (h.bSelf || h.bMayPass || h.bThruActors || h.bNonShootable)
+		return false;
+	// [Kaori-Chani] A species flag passes its species, +MTHRUSPECIES all for a shooter unknown.
+	if (h.bThruSpecies && h.bSameSpecies)
+		return false;
+	if (h.bMThruSpecies && ((h.bShooterKnown == false) || h.bShooterSpecies))
+		return false;
+	// [Kaori-Chani] Two burrowers pass, as one is inside the solid, and so do one body's parts.
+	if (zx::burrow::ComputeRunsPass(h.bBurrows, h.bThingBurrows))
+		return false;
+	// [Kaori-Chani] With no shooter known, any actor in a chain may be its shooter's body.
+	const bool bShooterBody = h.bShooterKnown ? h.bShooterBody : h.bInChain;
+	if (h.bOneBody || (bShooterBody && (h.bHitOwner == false)))
+		return false;
+	// [Kaori-Chani] Allies pass, and a class overriding SpecialMissileHit flies on, as it may.
+	if (h.bAllies || h.bSpecialHit)
+		return false;
+	if (h.bGhost && h.bThruGhost)
+		return false;
+	if (h.bShooter && (h.bHitOwner == false))
+		return false;
+	// [Kaori-Chani] A bouncer off actors and a reflected one turn rather than stop.
+	if (h.bBounceActors || h.bReflective)
+		return false;
+	if (h.bShootable == false)
+		return h.bSolid;
+	if (h.bSpectral && (h.bSpectralMissile == false))
+		return false;
+	return h.bRipper == false;
+}
+
+bool zx::netsnapshot::ComputeMayBurrow(bool bMissile, bool bMirror, bool bWireBurrowing,
+	bool bRunning)
+{
+	if (bMissile == false)
+		return false;
+	return bMirror ? bWireBurrowing : bRunning;
+}
+
+SnapStopperWalk zx::netsnapshot::ComputeStopperWalk(bool bRecord, bool bNewTic, bool bStopperId)
+{
+	if (bRecord || bNewTic)
+		return SNAPSTOP_WALK;
+	return bStopperId ? SNAPSTOP_MEET : SNAPSTOP_HOLD;
+}
+
+bool zx::netsnapshot::ComputeOverridesMissileHit(const char* className)
+{
+	static const char* const kOverrides[] = { "Lightning", "LightningZap", "MageStaffFX2" };
+	for (const char* const name : kOverrides)
+	{
+		if ((className != NULL) && (strcmp(className, name) == 0))
+			return true;
+	}
+	return false;
+}
+
+// [Kaori-Chani] IsTeammate's team for one side: a player's own, else its designated team, else its
+// friend player's, -1 for none.
+static int wall_AllyTeam(int player, int team, int designated, int friendTeam)
+{
+	if (player >= 0)
+		return team;
+	return (designated >= 0) ? designated : friendTeam;
+}
+
+bool zx::netsnapshot::ComputeAlliesPass(const SnapAllies& a)
+{
+	// [Kaori-Chani] No shooter has no allies, as PLAYER_CannotAffectAllyWith needs both actors.
+	if ((a.bOn == false) || a.bForced || a.bDoll || (a.shooter == kSnapAllyNone))
+		return false;
+	if (a.shooter == kSnapAllyUnknown)
+	{
+		// [Kaori-Chani] Some shooter could be its ally: a player for a player, or a friend.
+		if (a.thing >= 0)
+			return (a.bCoop && (a.bTeams == false)) || (a.bTeams && (a.thingTeam >= 0))
+				|| a.bThingFriendly;
+		return a.bTeams || a.bThingFriendly;
+	}
+	if ((a.shooter >= 0) && (a.thing >= 0))
+	{
+		if (a.shooter == a.thing)
+			return false;
+		if (a.bTeams)
+			return (a.shooterTeam >= 0) && (a.shooterTeam == a.thingTeam);
+		return a.bCoop;
+	}
+	if ((a.shooter < 0) && (a.thing < 0))
+		return false;
+	// [Kaori-Chani] One player: teammates by each side's team, then two friendlies are friends.
+	const int shooterTeam = wall_AllyTeam(a.shooter, a.shooterTeam, a.shooterDesignated,
+		a.shooterFriendTeam);
+	const int thingTeam = wall_AllyTeam(a.thing, a.thingTeam, a.thingDesignated, a.thingFriendTeam);
+	if (a.bTeams && (shooterTeam >= 0) && (shooterTeam == thingTeam))
+		return true;
+	if ((a.bShooterFriendly == false) || (a.bThingFriendly == false))
+		return false;
+	if (a.bCoop)
+		return true;
+	// [Kaori-Chani] Outside co-op, by friend players: one is its own teammate, two by their teams.
+	if ((a.shooterFriendPlayer == 0) || (a.thingFriendPlayer == 0))
+		return false;
+	if (a.shooterFriendPlayer == a.thingFriendPlayer)
+		return true;
+	return a.bTeams && (a.shooterFriendTeam >= 0) && (a.shooterFriendTeam == a.thingFriendTeam);
+}
+
+bool zx::netsnapshot::ComputeBandEntry(double t0, double t1, double oz, double vz, double accelZ,
+	double bottom, double top, double& t)
+{
+	const double z0 = oz + vz * t0 + 0.5 * accelZ * t0 * t0;
+	if ((z0 >= bottom) && (z0 <= top))
+	{
+		t = t0;
+		return true;
+	}
+	// [Kaori-Chani] From outside, the height first reaches the band where it crosses an edge.
+	double first = -1.0;
+	const auto take = [&](double r) {
+		if ((r > t0) && (r <= t1) && ((first < 0.0) || (r < first)))
+			first = r;
+	};
+	const double levels[2] = { bottom, top };
+	for (const double level : levels)
+	{
+		if (fabs(accelZ) < 1e-12)
+		{
+			if (fabs(vz) >= 1e-12)
+				take((level - oz) / vz);
+			continue;
+		}
+		const double disc = vz * vz - 2.0 * accelZ * (oz - level);
+		if (disc < 0.0)
+			continue;
+		const double root = sqrt(disc);
+		take((-vz - root) / accelZ);
+		take((-vz + root) / accelZ);
+	}
+	if (first < 0.0)
+		return false;
+	t = first;
+	return true;
+}
+
+bool zx::netsnapshot::ComputeThingContact(const SnapWallPath& p, double tx, double ty,
+	double hitRadius, int sides, double bottom, double top, double best, double oz, double vz,
+	double accelZ, SnapWallContact& c)
+{
+	// [Kaori-Chani] PIT_CheckThing's blockdist: the hit shape widened by the projectile's radius.
+	const double blockdist = hitRadius + p.r;
+	double s0, s1;
+	if (sides > zx::hitshape::kHitSidesBox)
+	{
+		const zx::hitshape::HitSpan span = zx::hitshape::ComputeHitRaySpan(p.ox - tx, p.oy - ty,
+			p.dx, p.dy, blockdist, sides);
+		if (span.hit == false)
+			return false;
+		s0 = span.enter;
+		s1 = span.exit;
+	}
+	else
+	{
+		if (blockdist <= 0.0)
+			return false;
+		s0 = -1e30;
+		s1 = 1e30;
+		ComputeSweepSlab(p.ox, p.dx, tx - blockdist, tx + blockdist, s0, s1);
+		ComputeSweepSlab(p.oy, p.dy, ty - blockdist, ty + blockdist, s0, s1);
+		if (s0 >= s1)
+			return false;
+	}
+	// [Kaori-Chani] One the path starts inside is passed: the server's projectile would have
+	// stopped there already, so it is the shooter or something a rule lets through.
+	if (s0 <= 0.0)
+		return false;
+	// [Kaori-Chani] The height over the whole crossing, up to the reach, not only at its entry.
+	const double sEnd = (s1 < p.reach) ? s1 : p.reach;
+	double t;
+	if ((s0 > sEnd) || (ComputeBandEntry(s0 / p.speed, sEnd / p.speed, oz, vz, accelZ, bottom, top,
+		t) == false))
+		return false;
+	const double s = t * p.speed;
+	if ((best >= 0.0) && (s >= best))
+		return false;
+	const double z = oz + vz * t + 0.5 * accelZ * t * t;
+	c.s = s;
+	c.cx = p.ox + p.dx * s;
+	c.cy = p.oy + p.dy * s;
+	c.px = c.cx;
+	c.py = c.cy;
+	c.z = z;
+	return true;
 }
