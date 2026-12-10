@@ -11,6 +11,7 @@
 #include "dthinker.h"
 #include "g_level.h"
 #include "p_acs.h"
+#include "p_pspr.h"
 #include "features/net-session/netrole.h"
 
 // [rc4l] DECORATE's action macro of the same name, which the engine headers bring; these natives are the VM's.
@@ -203,6 +204,108 @@ DEFINE_ACTION_FUNCTION(AActor, GetPointer)
 	PARAM_SELF_PROLOGUE(AActor);
 	PARAM_INT(selector);
 	ACTION_RETURN_OBJECT(COPY_AAPTR(self, selector));
+}
+
+// [rc4l] Script's PSprite fields: a layer's, in the pspdef_t its object's block keeps just after the object, and the object's own.
+#define DEFINE_LAYER_FIELD(name, scriptname, convert) \
+	static const FieldDesc VMField_DPSprite_##scriptname = { "DPSprite", #scriptname, PSpriteLayerOffset + myoffsetof(pspdef_t, name), unsigned(sizeof(pspdef_t::name)), 0, convert };
+#define DEFINE_LAYER_PAIR(first, size, scriptname, convert) \
+	static const FieldDesc VMField_DPSprite_##scriptname = { "DPSprite", #scriptname, PSpriteLayerOffset + myoffsetof(pspdef_t, first), unsigned(2 * sizeof(size)), 0, convert };
+#define DEFINE_LAYER_FLAG(scriptname, bit) \
+	static const FieldDesc VMField_DPSprite_##scriptname = { "DPSprite", #scriptname, PSpriteLayerOffset + myoffsetof(pspdef_t, Flags), unsigned(sizeof(pspdef_t::Flags)), bit };
+
+DEFINE_LAYER_FIELD(state, CurState, FieldConvert::None)
+DEFINE_FIELD(DPSprite, Caller)
+DEFINE_FIELD(DPSprite, Next)
+DEFINE_FIELD(DPSprite, Owner)
+DEFINE_LAYER_FIELD(sprite, Sprite, FieldConvert::None)
+DEFINE_LAYER_FIELD(frame, Frame, FieldConvert::None)
+DEFINE_LAYER_FIELD(layer, ID, FieldConvert::None)
+DEFINE_LAYER_FIELD(processPending, processPending, FieldConvert::None)
+DEFINE_LAYER_FIELD(sx, x, FieldConvert::Fixed)
+DEFINE_LAYER_FIELD(sy, y, FieldConvert::Fixed)
+DEFINE_LAYER_FIELD(oldx, oldx, FieldConvert::Fixed)
+DEFINE_LAYER_FIELD(oldy, oldy, FieldConvert::Fixed)
+DEFINE_LAYER_PAIR(pivotx, double, pivot, FieldConvert::None)
+DEFINE_LAYER_PAIR(scalex, fixed_t, scale, FieldConvert::Fixed)
+DEFINE_LAYER_FIELD(rotation, rotation, FieldConvert::None)
+DEFINE_LAYER_FIELD(HAlign, HAlign, FieldConvert::None)
+DEFINE_LAYER_FIELD(VAlign, VAlign, FieldConvert::None)
+DEFINE_LAYER_FIELD(coord[0], Coord0, FieldConvert::None)
+DEFINE_LAYER_FIELD(coord[1], Coord1, FieldConvert::None)
+DEFINE_LAYER_FIELD(coord[2], Coord2, FieldConvert::None)
+DEFINE_LAYER_FIELD(coord[3], Coord3, FieldConvert::None)
+DEFINE_LAYER_FIELD(alpha, alpha, FieldConvert::Fixed)
+DEFINE_LAYER_FIELD(bInterpolate, InterpolateTic, FieldConvert::None)
+DEFINE_LAYER_FIELD(tics, Tics, FieldConvert::None)
+DEFINE_LAYER_FIELD(Translation, Translation, FieldConvert::None)
+DEFINE_LAYER_FLAG(bAddWeapon, PSPF_ADDWEAPON)
+DEFINE_LAYER_FLAG(bAddBob, PSPF_ADDBOB)
+DEFINE_LAYER_FLAG(bPowDouble, PSPF_POWDOUBLE)
+DEFINE_LAYER_FLAG(bCVarFast, PSPF_CVARFAST)
+DEFINE_LAYER_FLAG(bFlip, PSPF_FLIP)
+DEFINE_LAYER_FLAG(bMirror, PSPF_MIRROR)
+DEFINE_LAYER_FLAG(bPlayerTranslated, PSPF_PLAYERTRANSLATED)
+DEFINE_LAYER_FLAG(bPivotPercent, PSPF_PIVOTPERCENT)
+DEFINE_LAYER_FLAG(bInterpolate, PSPF_INTERPOLATE)
+static const FieldDesc VMField_PlayerInfo_psprites = { "APlayerInfo", "psprites", myoffsetof(player_t, psprites.Head), unsigned(sizeof(DPSprite *)), 0 };
+
+// [rc4l] A player's layer as script's PSprite, made when missing with the weapon as its caller, as UZDoom's GetPSprite; null without a weapon.
+static DPSprite *GetLayer(player_t *player, int id)
+{
+	if (id == 0) return nullptr;
+	pspdef_t *node = player->psprites.Find(id);
+	if (node == nullptr)
+	{
+		if (player->ReadyWeapon == nullptr) return nullptr;
+		node = &player->psprites[id];
+	}
+	DPSprite *object = player->psprites.ObjectOf(node);
+	if (object != nullptr && node->state == nullptr)
+		object->Caller = node->pawnOwned ? static_cast<AActor *>(player->mo) : static_cast<AActor *>(player->ReadyWeapon);
+	return object;
+}
+
+// [rc4l] A layer's state set as UZDoom's SetState sets it: its actions run, and pending says whether it still ticks this tic.
+static void SetLayerState(player_t *player, int id, FState *state, bool pending)
+{
+	P_SetPsprite(player, id, state);
+	if (pspdef_t *node = player->psprites.Find(id)) node->processPending = pending;
+}
+
+DEFINE_ACTION_FUNCTION(_PlayerInfo, GetPSprite)
+{
+	PARAM_SELF_STRUCT_PROLOGUE(player_t);
+	PARAM_INT(id);
+	ACTION_RETURN_OBJECT(GetLayer(self, id));
+}
+
+// [rc4l] A layer that exists, as UZDoom's do only while they have a state.
+DEFINE_ACTION_FUNCTION(_PlayerInfo, FindPSprite)
+{
+	PARAM_SELF_STRUCT_PROLOGUE(player_t);
+	PARAM_INT(id);
+	pspdef_t *node = id != 0 ? self->psprites.Find(id) : nullptr;
+	ACTION_RETURN_OBJECT(node != nullptr && node->state != nullptr ? self->psprites.ObjectOf(node) : nullptr);
+}
+
+DEFINE_ACTION_FUNCTION(_PlayerInfo, SetPSprite)
+{
+	PARAM_SELF_STRUCT_PROLOGUE(player_t);
+	PARAM_INT(id);
+	PARAM_POINTER(state, FState);
+	PARAM_BOOL(pending);
+	if (self->ReadyWeapon != nullptr || self->psprites.Find(id) != nullptr) SetLayerState(self, id, state, pending);
+	return 0;
+}
+
+DEFINE_ACTION_FUNCTION(DPSprite, SetState)
+{
+	PARAM_SELF_PROLOGUE(DPSprite);
+	PARAM_POINTER(state, FState);
+	PARAM_BOOL(pending);
+	if (self->LayerAlive() && self->Owner != nullptr) SetLayerState(self->Owner, self->Layer().layer, state, pending);
+	return 0;
 }
 
 } // namespace zs

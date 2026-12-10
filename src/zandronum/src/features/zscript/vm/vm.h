@@ -1046,10 +1046,11 @@ struct NativeStructDesc : FAutoSegEntry<NativeStructDesc>
 
 
 
-#define ACTION_RETURN_STATE(v) do { FState *state = v; if (numret > 0) { assert(ret != NULL); ret->SetPointer(state); return 1; } return 0; } while(0)
-#define ACTION_RETURN_CONST_POINTER(v) do { const void *state = v; if (numret > 0) { assert(ret != NULL); ret->SetConstPointer(state); return 1; } return 0; } while(0)
-#define ACTION_RETURN_POINTER(v) do { void *state = v; if (numret > 0) { assert(ret != NULL); ret->SetPointer(state); return 1; } return 0; } while(0)
-#define ACTION_RETURN_OBJECT(v) do { auto state = v; if (numret > 0) { assert(ret != NULL); ret->SetObject(state); return 1; } return 0; } while(0)
+// [rc4l] Their local is not named state, which a native's own variable of that name would initialize from itself.
+#define ACTION_RETURN_STATE(v) do { FState *returned_ = v; if (numret > 0) { assert(ret != NULL); ret->SetPointer(returned_); return 1; } return 0; } while(0)
+#define ACTION_RETURN_CONST_POINTER(v) do { const void *returned_ = v; if (numret > 0) { assert(ret != NULL); ret->SetConstPointer(returned_); return 1; } return 0; } while(0)
+#define ACTION_RETURN_POINTER(v) do { void *returned_ = v; if (numret > 0) { assert(ret != NULL); ret->SetPointer(returned_); return 1; } return 0; } while(0)
+#define ACTION_RETURN_OBJECT(v) do { auto returned_ = v; if (numret > 0) { assert(ret != NULL); ret->SetObject(returned_); return 1; } return 0; } while(0)
 #define ACTION_RETURN_FLOAT(v) do { double u = v; if (numret > 0) { assert(ret != nullptr); ret->SetFloat(u); return 1; } return 0; } while(0)
 #define ACTION_RETURN_VEC2(v) do { DVector2 u = v; if (numret > 0) { assert(ret != nullptr); ret[0].SetVector2(u); return 1; } return 0; } while(0)
 #define ACTION_RETURN_VEC3(v) do { DVector3 u = v; if (numret > 0) { assert(ret != nullptr); ret[0].SetVector(u); return 1; } return 0; } while(0)

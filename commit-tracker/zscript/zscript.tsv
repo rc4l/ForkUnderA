@@ -5023,9 +5023,9 @@ class:PlayerChunk	actors/player				: PlayerPawn	class PlayerChunk : PlayerPawn	w
 class:PSprite	actors/player	play			native : Object	class PSprite : Object native play	wadsrc/static/zscript/actors/player/player.zs:2759	src/playsim/p_pspr.cpp:111		807d205293	pending	/	
 enum:PSprite.PSPLayers	actors/player					enum PSPLayers { 6 values }	wadsrc/static/zscript/actors/player/player.zs:2761			a32ccfdda1	pending	/	
 field:PSprite.CurState	actors/player	play			native readonly	native readonly State CurState	wadsrc/static/zscript/actors/player/player.zs:2771	src/playsim/p_pspr.cpp:118		d416bfb205	pending	/	
-field:PSprite.Caller	actors/player	play			native	native Actor Caller	wadsrc/static/zscript/actors/player/player.zs:2772	src/playsim/p_pspr.cpp:119		82db41c58f	pending	/	
-field:PSprite.Next	actors/player	play			native readonly	native readonly PSprite Next	wadsrc/static/zscript/actors/player/player.zs:2773	src/playsim/p_pspr.cpp:120		2f1e04abd2	pending	/	
-field:PSprite.Owner	actors/player	play			native readonly	native readonly PlayerInfo Owner	wadsrc/static/zscript/actors/player/player.zs:2774	src/playsim/p_pspr.cpp:121		51aacd33b8	pending	/	
+field:PSprite.Caller	actors/player	play			native	native Actor Caller	wadsrc/static/zscript/actors/player/player.zs:2772	src/playsim/p_pspr.cpp:119		82db41c58f	bound	82db41c58f	
+field:PSprite.Next	actors/player	play			native readonly	native readonly PSprite Next	wadsrc/static/zscript/actors/player/player.zs:2773	src/playsim/p_pspr.cpp:120		2f1e04abd2	bound	2f1e04abd2	
+field:PSprite.Owner	actors/player	play			native readonly	native readonly PlayerInfo Owner	wadsrc/static/zscript/actors/player/player.zs:2774	src/playsim/p_pspr.cpp:121		51aacd33b8	bound	51aacd33b8	
 field:PSprite.Sprite	actors/player	play			native	native SpriteID Sprite	wadsrc/static/zscript/actors/player/player.zs:2775	src/playsim/p_pspr.cpp:122		19960ec97d	pending	/	
 field:PSprite.Frame	actors/player	play			native	native int Frame	wadsrc/static/zscript/actors/player/player.zs:2776	src/playsim/p_pspr.cpp:123		1bb159809d	pending	/	
 field:PSprite.ID	actors/player	play			native readonly	native readonly int ID	wadsrc/static/zscript/actors/player/player.zs:2778	src/playsim/p_pspr.cpp:125		1d9bcbe1e7	pending	/	
@@ -5058,7 +5058,7 @@ field:PSprite.bMirror	actors/player	play			native	native bool bMirror	wadsrc/sta
 field:PSprite.bPlayerTranslated	actors/player	play			native	native bool bPlayerTranslated	wadsrc/static/zscript/actors/player/player.zs:2804	src/playsim/p_pspr.cpp:152		90938a140b	pending	/	
 field:PSprite.bPivotPercent	actors/player	play			native	native bool bPivotPercent	wadsrc/static/zscript/actors/player/player.zs:2805	src/playsim/p_pspr.cpp:153		8d2debc8c2	pending	/	
 field:PSprite.bInterpolate	actors/player	play			native	native bool bInterpolate	wadsrc/static/zscript/actors/player/player.zs:2806	src/playsim/p_pspr.cpp:154		73e8daecef	pending	/	
-fn:PSprite.SetState	actors/player	play			native	native void SetState ( State newstate , bool pending = false )	wadsrc/static/zscript/actors/player/player.zs:2808	src/playsim/p_pspr.cpp:602		d546be3c15	stub-gameplay	d546be3c15	
+fn:PSprite.SetState	actors/player	play			native	native void SetState ( State newstate , bool pending = false )	wadsrc/static/zscript/actors/player/player.zs:2808	src/playsim/p_pspr.cpp:602		d546be3c15	bound	d546be3c15	
 fn:PSprite.Tick	actors/player	play				void Tick ( )	wadsrc/static/zscript/actors/player/player.zs:2816			c07280fd75	script	c07280fd75	
 fn:PSprite.ResetInterpolation	actors/player	play				void ResetInterpolation ( )	wadsrc/static/zscript/actors/player/player.zs:2841			35411ac239	script	35411ac239	
 enum:EPlayerState	actors/player					enum EPlayerState { 5 values }	wadsrc/static/zscript/actors/player/player.zs:2849			8762efcb61	pending	/	
@@ -5155,10 +5155,10 @@ field:PlayerInfo.cmd	actors/player	play			native	native @ UserCmd cmd	wadsrc/sta
 field:PlayerInfo.original_cmd	actors/player	play			native readonly	native readonly @ UserCmd original_cmd	wadsrc/static/zscript/actors/player/player.zs:2966	src/playsim/p_user.cpp:2168	member src/zandronum/src/d_player.h:723	94208f6404	pending	/	
 fn:PlayerInfo.PoisonPlayer	actors/player	play			native	native bool PoisonPlayer ( Actor poisoner , Actor source , int poison )	wadsrc/static/zscript/actors/player/player.zs:2968	src/playsim/p_interaction.cpp:1798		b7b6c0756a	stub-gameplay	b7b6c0756a	
 fn:PlayerInfo.PoisonDamage	actors/player	play			native	native void PoisonDamage ( Actor source , int damage , bool playPainSound )	wadsrc/static/zscript/actors/player/player.zs:2969	src/playsim/p_interaction.cpp:1914		d317a02883	stub-gameplay	d317a02883	
-fn:PlayerInfo.SetPsprite	actors/player	play			native	native void SetPsprite ( int id , State stat , bool pending = false )	wadsrc/static/zscript/actors/player/player.zs:2970	src/playsim/p_pspr.cpp:284		cdfc76b248	stub-gameplay	cdfc76b248	
+fn:PlayerInfo.SetPsprite	actors/player	play			native	native void SetPsprite ( int id , State stat , bool pending = false )	wadsrc/static/zscript/actors/player/player.zs:2970	src/playsim/p_pspr.cpp:284		cdfc76b248	bound	cdfc76b248	
 fn:PlayerInfo.SetSafeFlash	actors/player	play			native	native void SetSafeFlash ( Weapon weap , State flashstate , int index )	wadsrc/static/zscript/actors/player/player.zs:2971	src/playsim/p_pspr.cpp:1423		3493953e9f	stub-gameplay	3493953e9f	
-fn:PlayerInfo.GetPSprite	actors/player	play			const native	native PSprite GetPSprite ( int id ) const	wadsrc/static/zscript/actors/player/player.zs:2972	src/playsim/p_pspr.cpp:362		507d41afbe	stub-gameplay	507d41afbe	
-fn:PlayerInfo.FindPSprite	actors/player	play			const native	native PSprite FindPSprite ( int id ) const	wadsrc/static/zscript/actors/player/player.zs:2973	src/playsim/p_pspr.cpp:243		3a550683ac	stub-gameplay	3a550683ac	
+fn:PlayerInfo.GetPSprite	actors/player	play			const native	native PSprite GetPSprite ( int id ) const	wadsrc/static/zscript/actors/player/player.zs:2972	src/playsim/p_pspr.cpp:362		507d41afbe	bound	507d41afbe	
+fn:PlayerInfo.FindPSprite	actors/player	play			const native	native PSprite FindPSprite ( int id ) const	wadsrc/static/zscript/actors/player/player.zs:2973	src/playsim/p_pspr.cpp:243		3a550683ac	bound	3a550683ac	
 fn:PlayerInfo.SetLogNumber	actors/player	play			native	native void SetLogNumber ( int text )	wadsrc/static/zscript/actors/player/player.zs:2974	src/playsim/p_user.cpp:698		904dc0c98c	stub-gameplay	904dc0c98c	
 fn:PlayerInfo.SetLogText	actors/player	play			native	native void SetLogText ( String text )	wadsrc/static/zscript/actors/player/player.zs:2975	src/playsim/p_user.cpp:717		7b0996e29d	stub-gameplay	7b0996e29d	
 fn:PlayerInfo.SetSubtitleNumber	actors/player	play			native	native void SetSubtitleNumber ( int text , Sound sound_id = 0 )	wadsrc/static/zscript/actors/player/player.zs:2976	src/playsim/p_user.cpp:742		f80d4aa79f	stub-gameplay	f80d4aa79f	

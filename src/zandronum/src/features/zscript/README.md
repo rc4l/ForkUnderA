@@ -108,6 +108,7 @@ the trial with no engine.
 | `trial_inventory` | script items of FUA's C++ inventory classes run their overrides where the C++ calls them, along an owner's chain and through `Super`, with the hit's source; a player's held amounts that script changed reach its client | 9 |
 | `trial_weapon` | a script weapon fires through the engine's weapon actions and its own state function, its overrides of the C++ weapon's virtuals running, its ammo used and its target hit | 9 |
 | `trial_custominventory` | script CustomInventory items run their pickup state on the toucher with the item as invoker, refuse a toucher when it returns false, use themselves up through their use state, run a chain from `CallStateChain`, and run their drop state when a monster drops them, alike on a server and its client | 9 |
+| `trial_psprite` | a script weapon reads its own layer, makes an overlay from script and writes its fields, sets its state, walks the player's layers in order, and finds the overlay and a reference to it gone once it ended, on a server and as its client predicts it | 9 |
 | `trial_input`  | a key reaches `InputProcess` before its binding, which does not run for a key the handler takes, a script menu's `OnInputEvent` takes a key while it is open, and a handler the server makes a UI processor takes typed text in `UiProcess`, offline and on a client | 9 |
 
 `trial_lang` runs its checks from an event handler, in the engine and headless alike.
@@ -205,6 +206,15 @@ back (features/decorate-blocks `HandBackActors`). A native called bare from a st
 takes DECORATE's defaults for them. FUA's `A_Lower` and `A_Raise` take UZDoom's speed and `A_FireRailgun` its offset. A weapon's state
 functions, and its overrides of the virtuals that pick its states and use its ammo, run on its owner's client too,
 which predicts its weapon as it does with DECORATE's: what they change on the weapon also changes there.
+
+`PSprite` is FUA's weapon layer (`pspdef_t`, `p_pspr.h`), whose block keeps room for a `DPSprite` in front of it, so
+a script's field reads and writes go straight to the layer the engine ticks and draws. A player's layer gets its
+object the first time script asks for it while mod scripts are loaded; a collector root keeps the object while the
+layer lives, and the layer's removal destroys it, so a kept reference reads null once the layer has ended.
+`psprites` and `Next` list the layers that have a state, in order, as UZDoom's do, and `Caller` is the weapon, or
+the pawn for a layer the player's own states made, set again whenever the layers change. `PSpriteTick`,
+`TickPSprites` and `ResetPSprite` stay FUA's C++, `baseScale` and `firstTic` are not exported, and a saved reference
+to a layer loads as null.
 
 ## Event handlers
 
@@ -324,6 +334,9 @@ or `LDP`) and an increment then its store (`ADDI` then `SW`). They fill the opco
 A function's code, line table and constants share one allocation, each part starting on its own alignment
 (`computation/blocklayout_compute`), where UZDoom packs them and its doubles and pointers can land misaligned.
 
+Script `int` addition, subtraction, multiplication and negation wrap as two's complement
+(`computation/intwrap_compute`), where C++ leaves a signed overflow undefined.
+
 ## Fuzzing
 
 `ParserFuzz` in the headless tests edits FUA's script library and the trial mods at random and parses each
@@ -394,6 +407,8 @@ picked the interpreter's fused instructions.
 | `p_map.cpp`                   | `CanCollideWith` where UZDoom asks it: `P_TeleportMove`, `PIT_CheckThing`, `P_TestMobjZ`, `P_PushUp`, `P_PushDown` |
 | `p_enemy.h`                   | `DoWander`, the engine's `A_Wander` that script's calls                                 |
 | `p_enemy.cpp` `P_DropItem`    | clients are told a dropped item its drop state used up is gone, as they were told of its spawn |
+| `p_pspr.h`, `p_pspr.cpp`      | a weapon layer's block keeps room for its script object (`DPSprite`); the layers make, link and destroy their objects, and a collector root marks them |
+| `features/sprites/pspritebuild.cpp` | a layer's corner offsets read from `coord`, the shape the script's `Coord0` to `Coord3` take |
 | `features/decorate-blocks/blocks.cpp` | `RunActionCall`, which runs a DECORATE action for a native and hands back its jump and result |
 | `dobjgc.cpp`                  | `zscript/gc_step` and `zscript/gc_full`, the collector's time                           |
 | `dobjtype.cpp` `StaticRemoveSince` | takes back the classes a mod that failed to load made                              |

@@ -1229,11 +1229,11 @@ static int ExecScriptFunc(VMFrameStack *stack, VMReturn *ret, int numret)
 
 	OP(ADD_RR):
 		ASSERTD(a); ASSERTD(B); ASSERTD(C);
-		reg.d[a] = reg.d[B] + reg.d[C];
+		reg.d[a] = ComputeWrapAdd(reg.d[B], reg.d[C]);
 		NEXTOP;
 	OP(ADD_RK):
 		ASSERTD(a); ASSERTD(B); ASSERTKD(C);
-		reg.d[a] = reg.d[B] + konstd[C];
+		reg.d[a] = ComputeWrapAdd(reg.d[B], konstd[C]);
 		NEXTOP;
 	OP(ADDI):
 		ADD_I;
@@ -1244,24 +1244,24 @@ static int ExecScriptFunc(VMFrameStack *stack, VMReturn *ret, int numret)
 
 	OP(SUB_RR):
 		ASSERTD(a); ASSERTD(B); ASSERTD(C);
-		reg.d[a] = reg.d[B] - reg.d[C];
+		reg.d[a] = ComputeWrapSub(reg.d[B], reg.d[C]);
 		NEXTOP;
 	OP(SUB_RK):
 		ASSERTD(a); ASSERTD(B); ASSERTKD(C);
-		reg.d[a] = reg.d[B] - konstd[C];
+		reg.d[a] = ComputeWrapSub(reg.d[B], konstd[C]);
 		NEXTOP;
 	OP(SUB_KR):
 		ASSERTD(a); ASSERTKD(B); ASSERTD(C);
-		reg.d[a] = konstd[B] - reg.d[C];
+		reg.d[a] = ComputeWrapSub(konstd[B], reg.d[C]);
 		NEXTOP;
 
 	OP(MUL_RR):
 		ASSERTD(a); ASSERTD(B); ASSERTD(C);
-		reg.d[a] = reg.d[B] * reg.d[C];
+		reg.d[a] = ComputeWrapMul(reg.d[B], reg.d[C]);
 		NEXTOP;
 	OP(MUL_RK):
 		ASSERTD(a); ASSERTD(B); ASSERTKD(C);
-		reg.d[a] = reg.d[B] * konstd[C];
+		reg.d[a] = ComputeWrapMul(reg.d[B], konstd[C]);
 		NEXTOP;
 
 	OP(DIV_RR):
@@ -1444,7 +1444,7 @@ static int ExecScriptFunc(VMFrameStack *stack, VMReturn *ret, int numret)
 
 	OP(NEG):
 		ASSERTD(a); ASSERTD(B);
-		reg.d[a] = -reg.d[B];
+		reg.d[a] = ComputeWrapNeg(reg.d[B]);
 		NEXTOP;
 
 	OP(NOT):

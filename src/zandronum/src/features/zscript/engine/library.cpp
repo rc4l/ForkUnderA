@@ -10,6 +10,7 @@
 #include "sv_main.h"
 #include <set>
 #include "features/net-replication/heldstate.h"
+#include "p_pspr.h"
 #include "features/zscript/engine/library.h"
 #include "features/zscript/engine/actors.h"
 #include "features/zscript/engine/events.h"
@@ -68,6 +69,7 @@ void BeforeScriptsUnload()
 	ForgetScriptMenus();
 	ForgetDecorateCalls();
 	zx::netreplication::TrackHeldAmounts(false);
+	FPSpriteLayers::ObjectsWanted = false;
 }
 
 // [rc4l] Reads from the engine's lumps, with the actor hooks in place and nothing kept of an earlier load's classes.
@@ -106,6 +108,7 @@ void BuildModScripts()
 	StartStaticHandlers();
 	// [rc4l] A server sends the held amounts script changes, which no command of FUA's C++ sends.
 	zx::netreplication::TrackHeldAmounts(ScriptsLoaded());
+	FPSpriteLayers::ObjectsWanted = ScriptsLoaded();
 }
 
 bool EnsureScriptLibrary()

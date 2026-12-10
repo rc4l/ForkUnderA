@@ -5,6 +5,7 @@
 
 #include "farchive.h"
 #include "info.h"
+#include "p_pspr.h"
 #include "s_sound.h"
 #include "textures/textures.h"
 #include "features/zscript/interface/savefields.h"
@@ -38,7 +39,13 @@ public:
 		Arc << *reinterpret_cast<FTextureID *>(&id);
 	}
 	// [rc4l] FArchive's own DObject operator only reads, so a pointer goes through SerializeObject both ways.
-	void Object(DObject *&value) override { Arc.SerializeObject(value, RUNTIME_CLASS(DObject)); }
+	// [rc4l] A PSprite is its layer's, which the save keeps on its own, so a reference to one is saved as null.
+	void Object(DObject *&value) override
+	{
+		DObject *saved = Arc.IsStoring() && value != nullptr && value->IsKindOf(RUNTIME_CLASS(DPSprite)) ? nullptr : value;
+		Arc.SerializeObject(saved, RUNTIME_CLASS(DObject));
+		if (Arc.IsLoading()) value = saved;
+	}
 	void State(FState *&value) override { Arc << value; }
 	void Class(PClass *&value) override
 	{

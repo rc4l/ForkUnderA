@@ -255,8 +255,8 @@ DEFINE_ACTION_FUNCTION(AActor, FindStateByString)
 DEFINE_ACTION_FUNCTION(AActor, ResolveState)
 {
 	PARAM_ACTION_PROLOGUE(AActor);
-	PARAM_STATE_ACTION(state);
-	ACTION_RETURN_STATE(state);
+	PARAM_STATE_ACTION(newstate);
+	ACTION_RETURN_STATE(newstate);
 }
 
 // [rc4l] A state some states on from this one, which must be the same class's.

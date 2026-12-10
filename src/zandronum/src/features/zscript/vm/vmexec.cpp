@@ -32,6 +32,7 @@
 #include "features/zscript/core/types.h"
 #include "features/zscript/computation/calltrace_compute.h"
 #include "features/zscript/computation/fixedfield_compute.h"
+#include "features/zscript/computation/intwrap_compute.h"
 
 namespace zs {
 
@@ -81,7 +82,7 @@ void ThrowVMException(VMException *x);
 
 // [rc4l] ADDA_RK's and ADDI's work, which their fused forms share.
 #define ADDA_K		ASSERTA(a); ASSERTA(B); ASSERTKD(C); reg.a[a] = reg.a[B] == NULL ? NULL : (VM_UBYTE *)reg.a[B] + konstd[C]
-#define ADD_I		ASSERTD(a); ASSERTD(B); reg.d[a] = reg.d[B] + Cs
+#define ADD_I		ASSERTD(a); ASSERTD(B); reg.d[a] = ComputeWrapAdd(reg.d[B], Cs)
 
 #define luai_nummod(a,b)        ((a) - floor((a)/(b))*(b))
 

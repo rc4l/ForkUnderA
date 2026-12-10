@@ -123,7 +123,7 @@ void LayerQuad(const PlayerRecord *player, const pspdef_t *psp, fixed_t sx, fixe
 	if (!ComputePSpriteQuad(in, r)) return;
 	// [Doruk-Aksoy] uzdoom@8f74cebd44: its corners shifted, scaled and turned about its pivot, eased from the last tic's when it interpolates.
 	PSpriteTransform t;
-	for (int i = 0; i < 4; i++) { t.coordX[i] = (float)psp->coordx[i]; t.coordY[i] = (float)psp->coordy[i]; }
+	for (int i = 0; i < 4; i++) { t.coordX[i] = (float)psp->coord[i][0]; t.coordY[i] = (float)psp->coord[i][1]; }
 	t.rotation = psp->rotation;
 	t.pivotX = (float)psp->pivotx; t.pivotY = (float)psp->pivoty;
 	t.hAlign = psp->HAlign; t.vAlign = psp->VAlign;
