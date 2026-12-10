@@ -135,6 +135,11 @@ export async function stickHold(c, axes, { hold = 300 } = {}) {
 export const look = (c, { yaw = 0, pitch = 0 } = {}) => c.rpc("input.look", { yaw, pitch });
 export async function typeText(c, text, { delay = 30 } = {}) { for (const ch of text) { await post(c, charEvent(ch)); await sleep(delay); } }
 
+// [Doruk-Aksoy] A scenario's screenshot named by its launch's label too, since its renderers' runs side by side share one sweep/ folder.
+export function shotName(base, label) {
+  return `${base}-${String(label).replace(/\W+/g, "_")}`;
+}
+
 // Capture the frame via the engine's built-in `screenshot` CCMD (writes <name>.png relative to the binary),
 // then read it back. engineBinPath is FUACTL_ENGINE (the folder that also holds the IWAD/pk3).
 // [Doruk-Aksoy] A bare name goes into sweep/, as every other capture does, so the staged folder beside the binary collects no PNGs.

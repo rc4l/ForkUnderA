@@ -166,7 +166,7 @@ export function judgePictureCounts(counts, { barShare, fullCount, what }) {
 // [Doruk-Aksoy] Each renderer's run shoots under its own name, since the jobs side by side share one sweep/ folder.
 async function picture(c, label) {
   await cap.waitTics(c, 3);
-  const shot = await ui.screenshot(c, resolveEngine(), `id24sbardef-${label.replace(/\W+/g, "_")}`);
+  const shot = await ui.screenshot(c, resolveEngine(), ui.shotName("id24sbardef", label));
   const palette = iwadPalette();
   return pictureCounts(decodePNG(shot.path), palette[COLOURS.ZXBAR], palette[COLOURS.ZXFULL]);
 }
