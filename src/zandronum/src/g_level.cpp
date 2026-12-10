@@ -128,6 +128,7 @@
 #include "features/handoff/effects.h"   // [Doruk-Aksoy] Deferred, for the music volume a tic sets
 #include "features/id24-finale/computation/finale_compute.h"   // [Doruk-Aksoy] ComputeNextMapFinalePlays
 #include "features/mapinfo-per-level-finale/computation/exittext_compute.h"   // [rc4l] ComputeExitTextKeys, ComputeFinaleSource
+#include "features/savegame-snapshots/computation/snapnames_compute.h"   // [Doruk-Aksoy] ComputeSnapshotNamesAreStrings
 
 void STAT_StartNewGame(const char *lev);
 void STAT_ChangeLevel(const char *newl);
@@ -2733,11 +2734,26 @@ void G_WriteSnapshots (FILE *file)
 //
 //==========================================================================
 
+// [Doruk-Aksoy] Reads one map name in the form the save's version wrote it; an empty name ends a list in either form.
+static FString ReadSnapshotMapName (FArchive &arc)
+{
+	FString name;
+	if (zx::ComputeSnapshotNamesAreStrings(SaveVersion))
+	{
+		arc << name;
+		return name;
+	}
+	BYTE namelen;
+	char mapname[256];
+	arc << namelen;
+	arc.Read(mapname, namelen);
+	mapname[namelen] = 0;
+	return mapname;
+}
+
 void G_ReadSnapshots (PNGHandle *png)
 {
 	DWORD chunkLen;
-	BYTE namelen;
-	char mapname[256];
 	FString MapName;
 	level_info_t *i;
 
@@ -2750,17 +2766,7 @@ void G_ReadSnapshots (PNGHandle *png)
 		DWORD snapver;
 
 		arc << snapver;
-		// [rc4l] 4513 is OUR version point, not upstream's 4508. Every save this engine has written
-		// from MINSAVEVER (4507) through 4512 carries the old fixed-width map name, so gating at
-		// 4508 would read all of them as the new full-string format.
-		if (SaveVersion < 4513)
-		{
-			arc << namelen;
-			arc.Read(mapname, namelen);
-			mapname[namelen] = 0;
-			MapName = mapname;
-		}
-		else arc << MapName;
+		MapName = ReadSnapshotMapName(arc);
 		i = FindLevelInfo (MapName);
 		i->snapshotVer = snapver;
 		i->snapshot = new FCompressedMemFile;
@@ -2775,8 +2781,8 @@ void G_ReadSnapshots (PNGHandle *png)
 		DWORD snapver;
 
 		arc << snapver;
-		arc << namelen;
-		arc.Read (mapname, namelen);
+		// [Doruk-Aksoy] The default level's name is only stepped over, but in the same form the other snapshots use.
+		ReadSnapshotMapName(arc);
 		TheDefaultLevelInfo.snapshotVer = snapver;
 		TheDefaultLevelInfo.snapshot = new FCompressedMemFile;
 		TheDefaultLevelInfo.snapshot->Serialize (arc);
@@ -2787,25 +2793,10 @@ void G_ReadSnapshots (PNGHandle *png)
 	{
 		FPNGChunkArchive arc (png->File->GetFile(), VIST_ID, chunkLen);
 
-		if (SaveVersion < 4513)
+		while ((MapName = ReadSnapshotMapName(arc)).Len() > 0)
 		{
-			arc << namelen;
-			while (namelen != 0)
-			{
-				arc.Read(mapname, namelen);
-				mapname[namelen] = 0;
-				i = FindLevelInfo(mapname);
-				i->flags |= LEVEL_VISITED;
-				arc << namelen;
-			}
-		}
-		else
-		{
-			while (arc << MapName, MapName.Len() > 0)
-			{
-				i = FindLevelInfo(MapName);
-				i->flags |= LEVEL_VISITED;
-			}
+			i = FindLevelInfo(MapName);
+			i->flags |= LEVEL_VISITED;
 		}
 	}
 
@@ -2901,8 +2892,6 @@ void P_WriteACSDefereds (FILE *file)
 
 void P_ReadACSDefereds (PNGHandle *png)
 {
-	BYTE namelen;
-	char mapname[256];
 	FString MapName;
 	size_t chunklen;
 
@@ -2912,33 +2901,14 @@ void P_ReadACSDefereds (PNGHandle *png)
 	{
 		FPNGChunkArchive arc (png->File->GetFile(), ACSD_ID, chunklen);
 
-		if (SaveVersion < 4513)
+		while ((MapName = ReadSnapshotMapName(arc)).Len() > 0)
 		{
-			arc << namelen;
-			while (namelen != 0)
+			level_info_t *i = FindLevelInfo(MapName);
+			if (i == NULL)
 			{
-				arc.Read(mapname, namelen);
-				mapname[namelen] = 0;
-				level_info_t *i = FindLevelInfo(mapname);
-				if (i == NULL)
-				{
-					I_Error("Unknown map '%s' in savegame", mapname);
-				}
-				arc << i->defered;
-				arc << namelen;
+				I_Error("Unknown map '%s' in savegame", MapName.GetChars());
 			}
-		}
-		else
-		{
-			while (arc << MapName, MapName.Len() > 0)
-			{
-				level_info_t *i = FindLevelInfo(MapName);
-				if (i == NULL)
-				{
-					I_Error("Unknown map '%s' in savegame", MapName.GetChars());
-				}
-				arc << i->defered;
-			}
+			arc << i->defered;
 		}
 	}
 	png->File->ResetFilePtr();
