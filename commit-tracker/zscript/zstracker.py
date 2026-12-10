@@ -261,11 +261,11 @@ def is_script(path):
 
 
 def run_headless(test, env, out, exe=None, run=subprocess.run):
-    """One test of the headless test binary, run with env naming out as the file it writes: that file's text; a failed run exits with its output's end and its exit code."""
+    """One test of the headless test binary, run with env naming out as the file it writes: that file's text; a failed run exits with its output's end, the start of its errors, where a leak report names the largest, and its exit code."""
     proc = run([exe or symbol_exe(), "--gtest_filter=" + test], capture_output=True, text=True, env=dict(os.environ, **env))
     if proc.returncode != 0 or not os.path.isfile(out):
         sys.exit("zscript tracker: the headless test binary failed %s (exit %s):\n%s\n%s"
-                 % (test, proc.returncode, (proc.stdout or "")[-3000:], (getattr(proc, "stderr", "") or "")[-3000:]))
+                 % (test, proc.returncode, (proc.stdout or "")[-3000:], (getattr(proc, "stderr", "") or "")[:12000]))
     with open(out, encoding="utf-8") as fh:
         return fh.read()
 
