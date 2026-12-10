@@ -143,6 +143,9 @@ bool BroadcastActorSound(AActor *pActor, int channel, int soundId,
 // [Kaori-Chani] Whether BroadcastActorSound sends this actor's sounds as sound events, so that
 // a legacy command playing the same sound would double it.
 bool SoundEventsCarry(const AActor *pActor);
+// [Kaori-Chani] Whether BroadcastActorSound took this sound on this actor and channel this tic,
+// so the caller's own SoundActor for it, arriving second to play nothing, is left unsent.
+bool SoundTaken(const AActor *pActor, int channel, int soundId);
 
 // True, and counted, for a sound no client can play (no sound, or no volume).
 bool SoundUnplayable(int soundId, float volume);

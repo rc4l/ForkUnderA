@@ -6,7 +6,8 @@
 // Filename: sound_compute_test.cpp
 //
 // Description: Tests for sound_compute: the stamp, the flags, and the bytes
-// an actor's sound and a point's sound are today, every field read back as it
+// an actor's sound and a point's sound are today, a pitch only off its default,
+// every field read back as it
 // was written, a short body refused, and an axis width this build cannot read
 // skipped without taking the rest of the body with it.
 //
@@ -53,6 +54,7 @@ static SnapSoundWire sndtest_Actor(BYTE stamp, unsigned short netID, int channel
 	s.soundId = soundId;
 	s.volume = SNAP_SOUND_VOLUME_NORM;
 	s.atten = SNAP_SOUND_ATTEN_NORM;
+	s.pitch = -1;
 	return s;
 }
 
@@ -117,6 +119,13 @@ TEST(SnapshotSound, TheFlagsByteLeavesOutEveryDefault)
 	// The stamp is not a flag: it changes no bit of it.
 	s.stamp = 255;
 	EXPECT_EQ(SnapSoundFlags(s), SNAP_SOUND_POINT | SNAP_SOUND_VOLUME | SNAP_SOUND_ATTEN);
+
+	// [Kaori-Chani] A pitch is a flag of its own, -1 alone being the default.
+	s.pitch = 160;
+	EXPECT_EQ(SnapSoundFlags(s),
+		SNAP_SOUND_POINT | SNAP_SOUND_VOLUME | SNAP_SOUND_ATTEN | SNAP_SOUND_PITCH);
+	s.pitch = 0;
+	EXPECT_EQ(SnapSoundFlags(s) & SNAP_SOUND_PITCH, SNAP_SOUND_PITCH);
 }
 
 // [Kaori-Chani] The bytes an actor's sound travels as today: stamp, flags, NetID, channel,
@@ -237,6 +246,7 @@ TEST(SnapshotSound, EveryBodyReadsBackAsItWasWritten)
 		EXPECT_EQ(got.soundId, s.soundId) << cases[i].pszWhat;
 		EXPECT_EQ(got.volume, s.volume) << cases[i].pszWhat;
 		EXPECT_EQ(got.atten, s.atten) << cases[i].pszWhat;
+		EXPECT_EQ(got.pitch, -1) << cases[i].pszWhat;
 		EXPECT_EQ((long long)got.x, s.bPoint ? (long long)s.x : 0LL) << cases[i].pszWhat;
 		EXPECT_EQ((long long)got.y, s.bPoint ? (long long)s.y : 0LL) << cases[i].pszWhat;
 		EXPECT_EQ((long long)got.z, s.bPoint ? (long long)s.z : 0LL) << cases[i].pszWhat;
@@ -258,6 +268,7 @@ TEST(SnapshotSound, AShortBodyLeavesTheCursorPastTheEnd)
 	s.z = DequantPos(1);
 	s.volume = 20;
 	s.atten = 2;
+	s.pitch = 160;
 
 	BYTE buf[SNAP_SOUND_MAX_BYTES];
 	const unsigned int n = WriteSnapSound(buf, f, s);
@@ -277,6 +288,41 @@ TEST(SnapshotSound, AShortBodyLeavesTheCursorPastTheEnd)
 	ReadSnapSound(cur, f, wire, got);
 	EXPECT_EQ(cur.p, buf + n);
 	EXPECT_EQ(got.stamp, s.stamp);
+	EXPECT_EQ(got.pitch, 160);
+}
+
+// [Kaori-Chani] A pitch is a little-endian Short after the attenuation, flagged, and -1 writes no
+// field and reads back as -1.
+TEST(SnapshotSound, APitchFollowsTheAttenuationAndMinusOneWritesNone)
+{
+	const SnapFrame f = FrameNarrow();
+	BYTE wire[3];
+	sndtest_Wire(f, wire);
+	BYTE buf[SNAP_SOUND_MAX_BYTES];
+	SnapSoundWire s = sndtest_Actor(0x29, 0x1234, 0, 0x0056);
+	ASSERT_EQ(WriteSnapSound(buf, f, s), 7u);
+	EXPECT_EQ(buf[1] & SNAP_SOUND_PITCH, 0);
+
+	s.atten = 3;
+	s.pitch = 160;
+	ASSERT_EQ(WriteSnapSound(buf, f, s), 10u);
+	const BYTE want[] = { 0x29, 0x18, 0x34, 0x12, 0x00, 0x56, 0x00, 0x03, 0xA0, 0x00 };
+	for (unsigned int b = 0; b < sizeof(want); ++b)
+		EXPECT_EQ(buf[b], want[b]) << "byte " << b;
+
+	// Each end of the range the engine makes, and the default, read back as they went out.
+	for (int pitch : { -1, 1, 80, 128, 160, 32767 })
+	{
+		s.pitch = pitch;
+		const unsigned int n = WriteSnapSound(buf, f, s);
+		EXPECT_EQ(n, (pitch == -1) ? 8u : 10u) << "pitch " << pitch;
+		SnapSoundWire got;
+		SnapCosCursor cur = { buf, buf + n };
+		ReadSnapSound(cur, f, wire, got);
+		EXPECT_EQ(cur.p, buf + n) << "pitch " << pitch;
+		EXPECT_EQ(got.pitch, pitch);
+		EXPECT_EQ(got.atten, 3) << "pitch " << pitch;
+	}
 }
 
 // [Kaori-Chani] A width this build cannot read is skipped: the axes are nothing, and the

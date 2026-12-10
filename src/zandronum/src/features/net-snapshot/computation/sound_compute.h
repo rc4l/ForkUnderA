@@ -22,9 +22,9 @@
 #define SNAP_SOUND_VOLUME_NORM	127
 #define SNAP_SOUND_ATTEN_NORM	1
 
-// The map stamp, the flags, three positions at their widest, the NetID, the
-// channel, the sound id, and the two bytes a body may add.
-#define SNAP_SOUND_MAX_BYTES	( 1 + 1 + 3 * SNAP_FRAME_WIDEST + 2 + 1 + 2 + 1 + 1 )
+// [Kaori-Chani] The map stamp, the flags, three positions at their widest, the NetID, the
+// channel, the sound id, and the volume, attenuation and pitch a body may add.
+#define SNAP_SOUND_MAX_BYTES	( 1 + 1 + 3 * SNAP_FRAME_WIDEST + 2 + 1 + 2 + 1 + 1 + 2 )
 
 // One SVC2_SNAPSOUND body. A point carries the NetID too: the client moves the
 // sound onto the mirror once one exists, as stock's travels with the entity.
@@ -39,6 +39,7 @@ struct SnapSoundWire
 	int				soundId;	// an index into the table the client matched
 	int				volume;		// SNAP_SOUND_VOLUME_NORM is left out
 	int				atten;		// SNAP_SOUND_ATTEN_NORM is left out
+	int				pitch;		// [Kaori-Chani] -1, the client's own default, is left out
 };
 
 namespace zx { namespace netsnapshot {

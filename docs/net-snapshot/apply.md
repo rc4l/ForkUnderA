@@ -76,14 +76,15 @@ command in that dispatch, are read in `ghostactor.cpp` ([ghostactor.md](ghostact
 server's `BroadcastActorSound` ([capture.md](capture.md)) and `OnSnapSound` cannot drift apart:
 - `SnapSoundWire`: one body: the map stamp, whether it is a point (x, y and z travel, in the map's
   frame) or on an actor, the loop bit, the NetID (a point carries it too, so the client can move
-  the sound onto a mirror that appears late), the channel's low byte, the table id, volume and
-  attenuation.
+  the sound onto a mirror that appears late), the channel's low byte, the table id, volume,
+  attenuation and pitch.
 - `SnapSoundFlags`: the flags byte those fields imply. A point drops the loop, since a loop with no
   actor could never be stopped.
 - `WriteSnapSound`, `ReadSnapSound`: the body into a buffer of `SNAP_SOUND_MAX_BYTES`, and back
-  through the codec's cursor. A volume of `SNAP_SOUND_VOLUME_NORM` and an attenuation of
-  `SNAP_SOUND_ATTEN_NORM` are left out. The reader takes each axis's travelling width, so an axis
-  this build cannot read is skipped and the rest stay in step.
+  through the codec's cursor. A volume of `SNAP_SOUND_VOLUME_NORM`, an attenuation of
+  `SNAP_SOUND_ATTEN_NORM` and a pitch of -1, which the client computes for itself, are left out.
+  The reader takes each axis's travelling width, so an axis this build cannot read is skipped and
+  the rest stay in step.
 - `ComputeSoundGoesById`, `ComputeSoundCulled`: the sender's two choices per client. A loop goes
   by id at any belief age and is never culled; a one-shot goes by id once believed for the grace,
   and is culled out of earshot.

@@ -545,7 +545,10 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_PlaySound)
 			// [AK] Add this channel to the list of looping channels.
 			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 			{
-				SERVERCOMMANDS_SoundActor( self, channel | CHAN_LOOP, S_GetName( soundid ), volume, attenuation, MAXPLAYERS, 0, true, enginePitch );
+				// [Kaori-Chani] features/net-snapshot: not where the sound event already took it.
+				if ( zx::netsnapshot::SoundTaken( self, channel | CHAN_LOOP, soundid ) == false )
+					SERVERCOMMANDS_SoundActor( self, channel | CHAN_LOOP, S_GetName( soundid ),
+						volume, attenuation, MAXPLAYERS, 0, true, enginePitch );
 				SERVER_UpdateLoopingChannels( self, channel, soundid, volume, attenuation, false, enginePitch );
 			}
 		}
@@ -726,7 +729,11 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_PlaySoundEx)
 			// [AK] Add this channel to the list of looping channels.
 			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 			{
-				SERVERCOMMANDS_SoundActor( self, (int(channel) - NAME_Auto) | CHAN_LOOP, S_GetName( soundid ), 1, attenuation, MAXPLAYERS, 0, true );
+				// [Kaori-Chani] features/net-snapshot: not where the sound event already took it.
+				const int loopSlot = ( int(channel) - NAME_Auto ) | CHAN_LOOP;
+				if ( zx::netsnapshot::SoundTaken( self, loopSlot, soundid ) == false )
+					SERVERCOMMANDS_SoundActor( self, loopSlot, S_GetName( soundid ), 1, attenuation,
+						MAXPLAYERS, 0, true );
 				SERVER_UpdateLoopingChannels( self, int(channel) - NAME_Auto, soundid, 1, attenuation, false );
 			}
 		}
@@ -783,10 +790,12 @@ static void StartSoundFromState(AActor *self, FSoundID soundid, int slot, int fl
 		if ( NETWORK_GetState() == NETSTATE_SERVER )
 		{
 			// [Doruk-Aksoy] uzdoom@1b80b7bf2f: a loop started partway in goes with its start time.
+			// [Kaori-Chani] features/net-snapshot: else SoundActor, unless the sound event took it.
 			if ( startTime > 0.f )
 				zx::netreplication::SendSoundAt( self, channel | CHAN_LOOP, soundid, volume, attenuation, enginePitch, startTime, true );
-			else
-				SERVERCOMMANDS_SoundActor( self, channel | CHAN_LOOP, S_GetName( soundid ), volume, attenuation, MAXPLAYERS, 0, true, enginePitch );
+			else if ( zx::netsnapshot::SoundTaken( self, channel | CHAN_LOOP, soundid ) == false )
+				SERVERCOMMANDS_SoundActor( self, channel | CHAN_LOOP, S_GetName( soundid ),
+					volume, attenuation, MAXPLAYERS, 0, true, enginePitch );
 			SERVER_UpdateLoopingChannels( self, channel, soundid, volume, attenuation, false, enginePitch );
 		}
 	}

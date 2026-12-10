@@ -403,6 +403,9 @@ contract](design.md#61-sounds-and-the-derivation-contract)):
   age (`ComputeSoundGoesById`), since the client keeps it until the mirror enters.
 - `SoundEventsCarry`: whether `BroadcastActorSound` takes an actor's sounds, a net id's from level
   2 with `fua_snap_soundevents` on, so `PlayBounceSound` doesn't play a bounce's sound twice.
+- `SoundTaken`: whether `BroadcastActorSound` took a sound on that actor and channel this tic, so
+  `A_PlaySound`'s, `A_PlaySoundEx`'s and `A_StartSound`'s own loop `SoundActor`, which would
+  arrive second and play nothing, is left unsent.
 - `SoundUnplayable`: a sound no client can play (no sound, or no volume), counted and skipped.
 - `GhostSoundHandled`, `SendActorStopSound`: whether a mirror's own copy has taken a sound, and a
   channel stop for the gated client, a player's or that of an actor whose sounds go as events,
@@ -596,7 +599,8 @@ Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this hea
 - `a_pickups.cpp`, `p_things.cpp`, `p_map.cpp`, `invasion.cpp`, `a_morph.cpp`, `a_bossbrain.cpp`,
   `a_dsparil.cpp`, `a_rebels.cpp`, `thingdef_codeptr.cpp`: `ClientEffect` for an effect the clients
   draw, and `CosmeticRouted` where a legacy command would describe a routed copy; `p_things.cpp`
-  also `MirrorRemovedByScript` as `P_RemoveThing`'s guard.
+  also `MirrorRemovedByScript` as `P_RemoveThing`'s guard, and `thingdef_codeptr.cpp` `SoundTaken`
+  before `A_PlaySound`'s, `A_PlaySoundEx`'s and `A_StartSound`'s own loop `SoundActor`.
 - `netcommand.cpp`, `packetarchive.cpp`: legacy command and resend accounting.
 
 ## Tests

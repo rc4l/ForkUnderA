@@ -1433,7 +1433,7 @@ the return path has no retransmission. Content loaded after the server's files a
 matches; content loaded before shifts the prefix, and that client gets names for the map, as does a
 client that has not answered. A matched client gets `SVC2_SNAPSOUND`: flags, NetID or position, the
 channel's low byte (`CHAN_LOOP` as a flag, never on a point, since a loop with no actor could not be
-stopped), a 2-byte index below N, and volume and attenuation only off their defaults - ~8 B for an
+stopped), a 2-byte index below N, then volume, attenuation and pitch if not default - ~8 B for an
 actor sound and ~14 for a point, against ~24 and ~29 by name. It is reliable, so a sound cannot
 arrive before the entity it names; a routed cosmetic's NetID-less sound goes as an unreliable point
 (§6.3). The index names a logical sound, so `$random` and skin-remapped `*pain` still resolve on the
