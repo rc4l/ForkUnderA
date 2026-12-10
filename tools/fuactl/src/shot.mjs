@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { exec, waitTics, sleep } from "./capture.mjs";
 import { engineProcessCount, slashed } from "./launch.mjs";
-import { decodePNG, boxMean, pngSize } from "./pngcore.mjs";
+import { decodePNG, boxMean, pngSize, waitForPng } from "./pngcore.mjs";
 
 
 // [rc4l] Find the running hands-on instance without depending on a pipe still existing.
@@ -160,19 +160,6 @@ export function cameraFromFlags(flags, spotsPath, defaultFace = "0,0") {
   return at;
 }
 
-// [rc4l] Wait for the FILE, not for a guess about how long the engine takes to write it.
-//
-// These were fixed sleeps totalling seven seconds a capture, which was most of a capture -- and
-// still occasionally short, producing a zero-byte png that read as a renderer that drew nothing.
-async function waitForFile(p, { timeoutMs = 10000 } = {}) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    try { if (fs.statSync(p).size > 0) return true; } catch { /* not yet */ }
-    await sleep(250);
-  }
-  return false;
-}
-
 // A PNG whose IHDR says 1x1 is a swapchain that had no window yet, not a picture. The header is at a
 // fixed offset, so this needs no decoder.
 function pngIsUsable(file) {
@@ -216,7 +203,7 @@ export async function captureVulkan(c, file) {
   for (let attempt = 0; attempt < 4; attempt++) {
     try { fs.rmSync(file, { force: true }); } catch { /* fine */ }
     await exec(c, `fua_diligent_shot ${file}`);
-    if (await waitForFile(file) && pngIsUsable(file)) return file;
+    if (await waitForPng(file, { pollMs: 250 }) && pngIsUsable(file)) return file;
     await sleep(250);
   }
   return null;

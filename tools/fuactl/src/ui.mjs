@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseHudDump, hudLines, findHudLabel } from "./proto.mjs";
 import { sleep } from "./capture.mjs";
+import { waitForPng } from "./pngcore.mjs";
 
 // d_event.h / d_gui.h (EGUIEvent enum)
 export const EV_GUI_EVENT = 4;
@@ -148,10 +149,8 @@ export async function commandShot(c, command, file, { tries = 40, delay = 150 } 
   fs.mkdirSync(path.dirname(file), { recursive: true });
   try { fs.rmSync(file, { force: true }); } catch { /* ignore */ }
   await c.rpc("console.exec", { text: command });
-  for (let i = 0; i < tries; i++) { // wait for the PNG to land (a busy frame can take a moment)
-    if (fs.existsSync(file) && fs.statSync(file).size > 0) return { path: file, base64: fs.readFileSync(file).toString("base64") };
-    await sleep(delay);
-  }
+  // [Doruk-Aksoy] A busy frame can take a moment, and a PNG is read only once it is whole, never while the engine still writes it.
+  if (await waitForPng(file, { timeoutMs: tries * delay, pollMs: delay })) return { path: file, base64: fs.readFileSync(file).toString("base64") };
   throw new Error(`screenshot did not appear at ${file}`);
 }
 
