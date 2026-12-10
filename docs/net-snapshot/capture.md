@@ -402,7 +402,10 @@ contract](design.md#61-sounds-and-the-derivation-contract)):
   to every client however far (`ComputeSoundCulled`); and it goes by id whatever the belief's
   age (`ComputeSoundGoesById`), since the client keeps it until the mirror enters. From
   `S_SoundMinMaxDist`, an AmbientSound's sound with min and max distances goes the same way,
-  culled past its max distance rather than by the attenuation's curve.
+  culled past its max distance rather than by the attenuation's curve. A one-shot that cut a
+  loop from the registry this tic (`SERVER_LoopCutThisTic`) goes by id at any belief age too,
+  and a client it is culled for gets a `StopSound` for that slot (`ComputeCulledSoundStopsLoop`),
+  so no client keeps a loop the server has cut.
 - `SoundEventsCarry`: whether `BroadcastActorSound` takes an actor's sounds, a net id's from level
   2 with `fua_snap_soundevents` on, so `PlayBounceSound` doesn't play a bounce's sound twice.
 - `SoundTaken`: whether `BroadcastActorSound` took a sound on that actor and channel this tic, so
@@ -410,8 +413,8 @@ contract](design.md#61-sounds-and-the-derivation-contract)):
   arrive second and play nothing, is left unsent.
 - `SoundUnplayable`: a sound no client can play (no sound, or no volume), counted and skipped.
 - `GhostSoundHandled`, `SendActorStopSound`: whether a mirror's own copy has taken a sound, and a
-  channel stop for the gated client, a player's or that of an actor whose sounds go as events,
-  whose slot also leaves the looping registry.
+  channel stop for the gated client, a player's or that of an actor whose sounds go as events;
+  `S_StopSound` takes the slot out of the looping registry itself, at every level.
 - `MirrorRemovedByScript`: `P_RemoveThing`'s guard, true for any mirror, which it never removes
   itself; a client script's removal of a standing one, or of the legacy copy in front of one,
   drops it and hides its id ([ghostactor.md](ghostactor.md#the-mirror)).

@@ -133,6 +133,47 @@ TEST(ComputeLoopingSoundStarted, OtherActorsAndSlotsStay)
 	EXPECT_EQ(list[2].flags, ZX_CHAN_LOOP);
 }
 
+// [Kaori-Chani] Only a one-shot that drops a loop says it cut one: not one that overlaps, finds no
+// loop, is held off by CHAN_NOSTOP or is another actor's, nor a loop replacing a loop.
+TEST(ComputeLoopingSoundStarted, SaysWhenAOneShotCutsALoop)
+{
+	std::vector<ZxLoopingSound> list;
+	EXPECT_FALSE(ComputeLoopingSoundStarted(list, kActorA, kBody, kSoundB, 1.f, 1.f, false));
+	Loop(list, kActorA, kBody, kSoundA);
+	EXPECT_FALSE(ComputeLoopingSoundStarted(list, kActorA, kBody | ZX_CHAN_OVERLAP, kSoundB, 1.f,
+		1.f, false));
+	EXPECT_FALSE(ComputeLoopingSoundStarted(list, kActorA, kBody | ZX_CHAN_NOSTOP, kSoundA, 1.f,
+		1.f, false));
+	EXPECT_FALSE(ComputeLoopingSoundStarted(list, kActorB, kBody, kSoundB, 1.f, 1.f, false));
+	EXPECT_FALSE(ComputeLoopingSoundStarted(list, kActorA, kBody, kSoundB, 1.f, 1.f, true));
+	ASSERT_EQ(list.size(), 1u);
+	EXPECT_TRUE(ComputeLoopingSoundStarted(list, kActorA, kBody, kSoundA, 1.f, 1.f, false));
+	EXPECT_TRUE(list.empty());
+}
+
+// [Kaori-Chani] A server's actor sound is reported as a one-shot only when a client would start it.
+TEST(ComputeOneShotReported, NotALoopWithASoundAndAVolume)
+{
+	EXPECT_TRUE(ComputeOneShotReported(kBody, kSoundA, 1.f));
+	EXPECT_TRUE(ComputeOneShotReported(kBody | ZX_CHAN_OVERLAP, kSoundA, 0.5f));
+	EXPECT_FALSE(ComputeOneShotReported(kBody | ZX_CHAN_LOOP, kSoundA, 1.f));
+	EXPECT_FALSE(ComputeOneShotReported(kBody, 0, 1.f));
+	EXPECT_FALSE(ComputeOneShotReported(kBody, kSoundA, 0.f));
+}
+
+// [Kaori-Chani] A cut names one actor's slot in one tic, whatever flags the asking channel carries.
+TEST(ComputeLoopCutNow, OneActorsSlotInOneTic)
+{
+	const ZxLoopCut cut = { kActorA, kBody, 7 };
+	EXPECT_TRUE(ComputeLoopCutNow(cut, kActorA, kBody, 7));
+	EXPECT_TRUE(ComputeLoopCutNow(cut, kActorA, kBody | ZX_CHAN_NOSTOP, 7));
+	EXPECT_FALSE(ComputeLoopCutNow(cut, kActorB, kBody, 7));
+	EXPECT_FALSE(ComputeLoopCutNow(cut, kActorA, kWeapon, 7));
+	EXPECT_FALSE(ComputeLoopCutNow(cut, kActorA, kBody, 8));
+	const ZxLoopCut none = { nullptr, 0, 0 };
+	EXPECT_FALSE(ComputeLoopCutNow(none, nullptr, 0, 0));
+}
+
 // [Doruk-Aksoy] Stopping a slot drops every loop on it, overlapped or not, for that actor alone.
 TEST(ComputeLoopingSoundStopped, ClearsTheWholeSlot)
 {

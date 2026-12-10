@@ -56,12 +56,17 @@ unsigned int WriteSnapSound(BYTE* p, const SnapFrame& f, const SnapSoundWire& s)
 void ReadSnapSound(SnapCosCursor& c, const SnapFrame& f, const BYTE wire[3], SnapSoundWire& s);
 
 // [Kaori-Chani] Whether an event-carried sound goes to a client by net id rather than as a point:
-// a loop always, which the client keeps until the mirror enters, else once believed for the grace.
-bool ComputeSoundGoesById(bool bLoop, bool bBelieves, unsigned int believedFor, unsigned int grace);
+// a loop or a one-shot that cut one always, else once believed for the grace.
+bool ComputeSoundGoesById(bool bLoop, bool bCutsLoop, bool bBelieves, unsigned int believedFor,
+	unsigned int grace);
 
 // [Kaori-Chani] Whether a client out of earshot is spared a sound: a one-shot only, since a loop
 // starts evicted there and plays once the client comes near, as a legacy copy's does.
 bool ComputeSoundCulled(bool bLoop, bool bAudible);
+
+// [Kaori-Chani] Whether a client the one-shot is culled for is sent a stop for its slot instead,
+// which it is when the one-shot cut a loop, so that client's copy of the loop ends too.
+bool ComputeCulledSoundStopsLoop(bool bCulled, bool bCutsLoop);
 
 // [Kaori-Chani] The min and max distances an AmbientSound's args 2 and 3 select, both scaled by a
 // positive arg 4; false for the standard rolloff, when both are 0 or the min is past the max.

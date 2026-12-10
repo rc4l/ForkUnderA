@@ -637,6 +637,8 @@ void		SERVER_AddSectorLink( ULONG ulSector, int iArg1, int iArg2, int iArg3 );
 void		SERVER_ClearSectorLinks( void );
 void		SERVER_UpdateLoopingChannels( AActor *pActor, int channel, FSoundID soundid, float fVolume, float fAttenuation, bool bRemove, int pitch = -1 );	// [Doruk-Aksoy] pitch -1 is the sound's own
 bool		SERVER_IsChannelLooping( AActor *pActor, int channel, int soundid );
+// [Kaori-Chani] Whether a one-shot cut pActor's loop on channel from the record this tic.
+bool		SERVER_LoopCutThisTic( const AActor *pActor, int channel );
 void		SERVER_ClearLoopingChannels( AActor *pActor );
 void		SERVER_SetLoopingVolume( AActor *pActor, int channel, float fVolume );	// [Doruk-Aksoy] ACS SoundVolume, for joiners
 void		SERVER_SetLoopingPitch( AActor *pActor, int channel, int pitch );	// [Doruk-Aksoy] A_SoundPitch, for joiners

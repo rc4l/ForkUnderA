@@ -355,17 +355,29 @@ TEST(SnapshotSound, AnUnknownWidthSkipsItsAxisAndKeepsTheRestInStep)
 	EXPECT_EQ(got.soundId, 77);
 }
 
-// [Kaori-Chani] A loop goes by id at every belief age, believed or not; a one-shot after the grace.
+// [Kaori-Chani] A loop, or a one-shot that cut one, goes by id at every belief age, believed or
+// not; another one-shot after the grace.
 TEST(SnapshotSound, ALoopGoesByIdWhateverTheBeliefsAge)
 {
 	for (unsigned int age : { 0u, 1u, 2u, 3u, 100u })
 	{
-		EXPECT_TRUE(ComputeSoundGoesById(true, true, age, 3));
-		EXPECT_TRUE(ComputeSoundGoesById(true, false, age, 3));
+		EXPECT_TRUE(ComputeSoundGoesById(true, false, true, age, 3));
+		EXPECT_TRUE(ComputeSoundGoesById(true, false, false, age, 3));
+		EXPECT_TRUE(ComputeSoundGoesById(false, true, true, age, 3));
+		EXPECT_TRUE(ComputeSoundGoesById(false, true, false, age, 3));
 	}
-	EXPECT_FALSE(ComputeSoundGoesById(false, false, 100, 3));
-	EXPECT_FALSE(ComputeSoundGoesById(false, true, 2, 3));
-	EXPECT_TRUE(ComputeSoundGoesById(false, true, 3, 3));
+	EXPECT_FALSE(ComputeSoundGoesById(false, false, false, 100, 3));
+	EXPECT_FALSE(ComputeSoundGoesById(false, false, true, 2, 3));
+	EXPECT_TRUE(ComputeSoundGoesById(false, false, true, 3, 3));
+}
+
+// [Kaori-Chani] A culled one-shot that cut a loop is a stop for that client; nothing else is.
+TEST(SnapshotSound, ACulledOneShotThatCutALoopStopsItInstead)
+{
+	EXPECT_TRUE(ComputeCulledSoundStopsLoop(true, true));
+	EXPECT_FALSE(ComputeCulledSoundStopsLoop(true, false));
+	EXPECT_FALSE(ComputeCulledSoundStopsLoop(false, true));
+	EXPECT_FALSE(ComputeCulledSoundStopsLoop(false, false));
 }
 
 // [Kaori-Chani] Only a one-shot out of earshot is culled; a loop goes whatever the distance.

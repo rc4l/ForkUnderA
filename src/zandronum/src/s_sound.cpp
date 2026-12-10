@@ -89,6 +89,7 @@ static_assert(ZX_ROLLOFF_LOG == ROLLOFF_Log, "rolloff mirror out of sync");
 #include <vector>
 #include "features/net-snapshot/capture.h"   // [Kaori-Chani] the sound hooks
 #include "features/net-session/netrole.h"   // [Kaori-Chani] the role a min/max ambient asks
+#include "sv_main.h"   // [Kaori-Chani] the looping record every server actor sound reports to
 #include "features/net-replication/effects.h"   // [Doruk-Aksoy] SendSoundAt
 #include "computation/soundlump_compute.h"   // [Doruk-Aksoy] which lumps reach a decoder
 #include "features/jobs/jobs.h"   // [Doruk-Aksoy] a level's sounds decoded on the loading thread's pool
@@ -1576,6 +1577,12 @@ void S_Sound (AActor *ent, int channel, FSoundID sound_id, float volume, float a
 				pitch, startTime);
 	}
 
+	// [Kaori-Chani] A server's one-shot drops its slot's loop from the record as it does on each
+	// client, before the send, which asks whether it cut one.
+	if ( zx::net::IsServer( )
+		&& ComputeOneShotReported( channel, static_cast<int>( sound_id ), volume ))
+		SERVER_UpdateLoopingChannels( ent, channel, sound_id, volume, attenuation, true, pitch );
+
 	// [EP] If we're the server, tell the clients to make a sound.
 	// [rc4l] Forward the explicit pitch so the client plays it at the same pitch.
 	// [Kaori-Chani] features/net-snapshot: the choke point for every actor sound, flagged or not,
@@ -1908,6 +1915,9 @@ void S_StopSound (AActor *actor, int channel)
 	// [Kaori-Chani] features/net-snapshot: a player's stop goes out under the gate, and another
 	// actor's once its sounds go as events, since a mirror runs no states and no Deactivate.
 	zx::netsnapshot::SendActorStopSound( actor, channel );
+	// [Kaori-Chani] And any stop leaves the looping record, so a joiner is not sent the loop.
+	if ( zx::net::IsServer( ))
+		SERVER_UpdateLoopingChannels( actor, channel, 0, 0, 0, true );
 
 	ZX_SEAM_UNTIMED("sound/channels", GameData);   // [rc4l] features/handoff: the channels are game data, a tic's or the handoff's
 	ForActorChannels(actor, [channel](FSoundChan *chan)

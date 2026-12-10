@@ -90,7 +90,8 @@ server's `BroadcastActorSound` ([capture.md](capture.md)) and `OnSnapSound` cann
   ambient's own sound from the server with them, so the two cannot drift apart.
 - `ComputeSoundGoesById`, `ComputeSoundCulled`: the sender's two choices per client. A loop goes
   by id at any belief age and is never culled; a one-shot goes by id once believed for the grace,
-  and is culled out of earshot.
+  and is culled out of earshot, unless it cut a loop: then it goes by id at any age, and
+  `ComputeCulledSoundStopsLoop` sends a client it is culled for a stop for the slot instead.
 
 ## Data structures
 
@@ -127,11 +128,12 @@ rejected payload still updates them. The payload buffer the decoder reads.
 None in the self-tests: a datagram needs a server. `computation/sound_compute_test.cpp` is a
 GoogleTest file under the 100% line gate: the stamp leading every body, the flags leaving out every
 default, an actor's sound at seven bytes, a point's three axes in the frame's width, every body
-reading back as written, a short body, an unknown width skipped, a loop going by id at every
-belief age, only an inaudible one-shot culled, a pitch only off its default, and an ambient's
-args to its distances. The client's `[snap]` lines
-check the rest live: the datagram and ack counts, the checksum's verified, unsettled and DIVERGED
-counts, the ack-state resets at each join, and the reliable tail requests. `fua_snap_debug_loss` and
+reading back as written, a short body, an unknown width skipped, a loop or a one-shot that cut
+one going by id at every belief age, only an inaudible one-shot culled, a culled one-shot that
+cut a loop sent as a stop, a pitch only off its default, and an ambient's args to its
+distances. The client's `[snap]` lines check the rest live: the datagram and ack counts, the
+checksum's verified, unsettled and DIVERGED counts, the ack-state resets at each join, and the
+reliable tail requests. `fua_snap_debug_loss` and
 `fua_snap_debug_ackdelay` on the server exercise the ack history under loss and reordering, and
 `fua_snap_debug_holdback` past the reorder window or the history.
 

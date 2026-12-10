@@ -96,15 +96,20 @@ void zx::netsnapshot::ReadSnapSound(SnapCosCursor& c, const SnapFrame& f, const 
 	s.pitch = ((flags & SNAP_SOUND_PITCH) != 0) ? CosRead16(c) : -1;
 }
 
-bool zx::netsnapshot::ComputeSoundGoesById(bool bLoop, bool bBelieves, unsigned int believedFor,
-	unsigned int grace)
+bool zx::netsnapshot::ComputeSoundGoesById(bool bLoop, bool bCutsLoop, bool bBelieves,
+	unsigned int believedFor, unsigned int grace)
 {
-	return bLoop || (bBelieves && (believedFor >= grace));
+	return bLoop || bCutsLoop || (bBelieves && (believedFor >= grace));
 }
 
 bool zx::netsnapshot::ComputeSoundCulled(bool bLoop, bool bAudible)
 {
 	return (bLoop == false) && (bAudible == false);
+}
+
+bool zx::netsnapshot::ComputeCulledSoundStopsLoop(bool bCulled, bool bCutsLoop)
+{
+	return bCulled && bCutsLoop;
 }
 
 bool zx::netsnapshot::ComputeAmbientDistances(int minArg, int maxArg, int scaleArg,

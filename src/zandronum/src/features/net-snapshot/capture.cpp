@@ -5109,8 +5109,6 @@ void zx::netsnapshot::SendActorStopSound(AActor *pActor, int channel)
 		if (snap_ClientInMap(i) && Believes(i, pActor->NetID))
 			SERVERCOMMANDS_StopSound(pActor, channel, i, SVCF_ONLYTHISCLIENT);
 	}
-	// [Kaori-Chani] And its slot leaves the looping registry, as A_StopSound's does.
-	SERVER_UpdateLoopingChannels(pActor, channel, 0, 0, 0, true);
 }
 
 bool zx::netsnapshot::SoundUnplayable(int soundId, float volume)
@@ -5293,6 +5291,10 @@ bool zx::netsnapshot::BroadcastActorSound(AActor *pActor, int channel, int sound
 		g_soundTaken.soundId = soundId;
 		g_soundTaken.tic = gametic;
 	}
+	// [Kaori-Chani] A one-shot that cut a loop from the registry this tic, which must end the loop
+	// on every client: by id whatever the belief, and as a stop where the one-shot is culled.
+	const bool bCutsLoop = (bNoNetID == false) && (bLoop == false)
+		&& SERVER_LoopCutThisTic(pActor, channel);
 
 	// By id only below the hashed count, and when the channel fits the low
 	// byte plus CHAN_LOOP; anything else goes by name as before.
@@ -5318,7 +5320,10 @@ bool zx::netsnapshot::BroadcastActorSound(AActor *pActor, int channel, int sound
 		const bool bAudible = (maxDist > 0.f) ? (dist < maxDist)
 			: S_IsAudibleAtDistance(FSoundID(soundId), attenuation, dist);
 		// [Kaori-Chani] A loop goes out of earshot too, so a client that comes near hears it.
-		if (ComputeSoundCulled(bLoop, bAudible))
+		const bool bCulled = ComputeSoundCulled(bLoop, bAudible);
+		if (ComputeCulledSoundStopsLoop(bCulled, bCutsLoop))
+			SERVERCOMMANDS_StopSound(pActor, channel & 7, i, SVCF_ONLYTHISCLIENT);
+		if (bCulled)
 		{
 			++g_soundCulled;
 			continue;
@@ -5345,8 +5350,8 @@ bool zx::netsnapshot::BroadcastActorSound(AActor *pActor, int channel, int sound
 		// fua_snap_sound_entergrace frames (g_snapFrame, as `enterFrame` is).
 		// [Kaori-Chani] A loop goes by id at any age, kept by the client until the mirror enters.
 		const unsigned int believedFor = bNoNetID ? 0 : BelievedFrames(i, pActor->NetID, g_snapFrame);
-		if ((bNoNetID == false) && ComputeSoundGoesById(bLoop, Believes(i, pActor->NetID),
-			believedFor, (unsigned int)fua_snap_sound_entergrace))
+		if ((bNoNetID == false) && ComputeSoundGoesById(bLoop, bCutsLoop,
+			Believes(i, pActor->NetID), believedFor, (unsigned int)fua_snap_sound_entergrace))
 		{
 			if (bById)
 				snap_SendSoundId(i, pActor, false, channel, soundId, volume, attenuation, pitch);

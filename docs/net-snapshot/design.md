@@ -1458,7 +1458,10 @@ with no free channel - so the near-limit share wants its own counter at the `S_C
 refusal. A looping sound started while its entity is unknown is kept by its net id and starts on
 the mirror as it enters (`KeepSoundStart`, `ghost_PlayKeptLoops`); only a loop that an actor with
 no net id makes outside its actions plays once at a point. Limit: after a map-local `SNDINFO` a
-later joiner can differ, and keeps names.
+later joiner can differ, and keeps names. **A one-shot ends a loop everywhere it does in stock.**
+Every server actor sound and stop reports to the looping registry, so a death sound on a hum's
+slot drops the hum there and a joiner is not sent it; that one-shot goes by id at any belief age,
+and a client it is culled for is sent a `StopSound` for the slot instead.
 
 **Timing: specified, measured, declined.** Carrying the emitting `serverTic` would let the client
 queue an event until that ghost's render clock reached it. With interpolation removed there is no
