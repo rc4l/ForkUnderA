@@ -14,13 +14,18 @@ import { silentWav } from "./netmusic.mjs";
 
 export const EMITTER_TID = 31, SOUND_SECONDS = 2, REPEAT_TICS = 35;
 export const MUTED = { snd_sfxvolume: 0 };
-// [Kaori-Chani] Each emitter's sound, rate and call; the rates keep every pitch apart and off 128.
+// [Kaori-Chani] Each emitter's sound, lump, rate and call; the rates keep every pitch apart and
+// off 128, and each sound has its own lump, as sounds sharing one link to the first loaded and a
+// later play is listed under that one's name.
 export const EMITTERS = [
-  { cls: "ZxPitchShot", ed: 20491, spot: [256, 256], sound: "fua/pitchshot", rate: 0.75,
+  { cls: "ZxPitchShot", ed: 20491, spot: [256, 256], sound: "fua/pitchshot", lump: "fpshot",
+    rate: 0.75,
     call: (r) => `A_PlaySound("fua/pitchshot", CHAN_BODY, 1.0, false, ATTN_NORM, false, ${r})` },
-  { cls: "ZxPitchLoop", ed: 20492, spot: [256, 320], sound: "fua/pitchloop", rate: 1.25, loop: true,
+  { cls: "ZxPitchLoop", ed: 20492, spot: [256, 320], sound: "fua/pitchloop", lump: "fploop",
+    rate: 1.25, loop: true,
     call: (r) => `A_PlaySound("fua/pitchloop", CHAN_BODY, 1.0, true, ATTN_NORM, false, ${r})` },
-  { cls: "ZxPitchStart", ed: 20493, spot: [320, 256], sound: "fua/pitchstart", rate: 0.625,
+  { cls: "ZxPitchStart", ed: 20493, spot: [320, 256], sound: "fua/pitchstart", lump: "fpstart",
+    rate: 0.625,
     call: (r) => `A_StartSound("fua/pitchstart", CHAN_BODY, 0, 1.0, ATTN_NORM, ${r})` },
 ];
 
@@ -49,7 +54,7 @@ export const DECORATE = EMITTERS.map(emitterDef).join("");
 
 // [Kaori-Chani] Doom's last $pitchshiftrange carries into a later SNDINFO, so this one clears it
 // and no client draws a random pitch of its own.
-export const SNDINFO = ["$pitchshiftrange 0", ...EMITTERS.map((e) => `${e.sound} fuapitch`), ""]
+export const SNDINFO = ["$pitchshiftrange 0", ...EMITTERS.map((e) => `${e.sound} ${e.lump}`), ""]
   .join("\n");
 
 // [Kaori-Chani] Puked on the server once every client is in: the three emitters start together.
@@ -74,7 +79,7 @@ export function buildPitchPk3() {
   const behavior = acsScripts(SCRIPTS, []);
   return pk3([
     { name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildPitchMap(), { behavior })) },
-    { name: "sounds/fuapitch.wav", data: silentWav(SOUND_SECONDS) },
+    ...EMITTERS.map((e) => ({ name: `sounds/${e.lump}.wav`, data: silentWav(SOUND_SECONDS) })),
     { name: "SNDINFO", data: Buffer.from(SNDINFO, "latin1") },
     { name: "DECORATE", data: Buffer.from(DECORATE, "latin1") },
   ]);

@@ -39,11 +39,15 @@ test("a pitched A_PlaySound one-shot and loop and a pitched A_StartSound, on one
   assert.equal(things.filter((t) => t.type >= 1 && t.type <= 3).length, 3);
 });
 
-test("no sound of the scenario's takes a random pitch, and the pk3 holds its four lumps", () => {
+test("no sound takes a random pitch or shares a lump, and the pk3 holds its six lumps", () => {
   assert.ok(SNDINFO.startsWith("$pitchshiftrange 0\n"));
-  for (const e of EMITTERS) assert.ok(SNDINFO.includes(`${e.sound} fuapitch\n`), e.sound);
+  for (const e of EMITTERS) assert.ok(SNDINFO.includes(`${e.sound} ${e.lump}\n`), e.sound);
+  const lumps = EMITTERS.map((e) => e.lump);
+  assert.equal(new Set(lumps).size, EMITTERS.length);
+  for (const l of lumps) assert.ok(l.length <= 8, l);
   const text = buildPitchPk3().toString("latin1");
-  for (const name of ["maps/MAP01.wad", "sounds/fuapitch.wav", "SNDINFO", "DECORATE"])
+  for (const name of ["maps/MAP01.wad", ...lumps.map((l) => `sounds/${l}.wav`), "SNDINFO",
+    "DECORATE"])
     assert.ok(text.includes(name), name);
   assert.deepEqual(SCRIPTS.map((s) => [s.number, s.type, s.code.at(-1)]),
     [[1, SCRIPT.CLOSED, PCD.TERMINATE]]);
