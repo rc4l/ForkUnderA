@@ -246,19 +246,21 @@ const int kFunctionArgsCount = int(sizeof(kFunctionArgs) / sizeof(kFunctionArgs[
 
 namespace {
 
-// [Doruk-Aksoy] Indices below this, which hold every function but GetLineX, GetLineY and ZDaemon's, are looked up directly, since CallFunction asks on every call.
+// [Doruk-Aksoy] The stock functions below 256 and the fua_ ones from 24000 are looked up directly, since CallFunction asks on every call; GetLineX, GetLineY and ZDaemon's are searched.
 const int kDirect = 256;
+const int kFuaBase = 24000;
 
 struct DirectTable
 {
 	const FunctionArgs *entries[kDirect];
 
-	DirectTable()
+	explicit DirectTable(int base)
 	{
 		for (int i = 0; i < kDirect; i++) entries[i] = nullptr;
 		for (int i = 0; i < kFunctionArgsCount; i++)
 		{
-			if (kFunctionArgs[i].index < kDirect) entries[kFunctionArgs[i].index] = &kFunctionArgs[i];
+			const int slot = kFunctionArgs[i].index - base;
+			if (slot >= 0 && slot < kDirect) entries[slot] = &kFunctionArgs[i];
 		}
 	}
 };
@@ -268,11 +270,9 @@ struct DirectTable
 const FunctionArgs *ComputeFunctionArgs(int funcIndex)
 {
 	if (funcIndex < 0) return nullptr;
-	if (funcIndex < kDirect)
-	{
-		static const DirectTable direct;
-		return direct.entries[funcIndex];
-	}
+	static const DirectTable stock(0), fua(kFuaBase);
+	if (funcIndex < kDirect) return stock.entries[funcIndex];
+	if (funcIndex >= kFuaBase && funcIndex < kFuaBase + kDirect) return fua.entries[funcIndex - kFuaBase];
 	const FunctionArgs *end = kFunctionArgs + kFunctionArgsCount;
 	const FunctionArgs *it = std::lower_bound(kFunctionArgs, end, funcIndex,
 		[](const FunctionArgs &entry, int index) { return entry.index < index; });

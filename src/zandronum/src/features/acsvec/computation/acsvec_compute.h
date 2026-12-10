@@ -62,6 +62,12 @@ void ComputeVecCross(const int32_t* a, const int32_t* b, int32_t* out);
 // [Doruk-Aksoy] round(sqrt(s)), exactly.
 uint64_t ComputeVecRoundSqrt(uint64_t s);
 
+// [Doruk-Aksoy] round(sqrt(s)), exactly, whatever starting guess at it is given.
+uint64_t ComputeVecRoundSqrtFrom(uint64_t s, uint64_t guess);
+
+// [Doruk-Aksoy] round(q / sqrt(s)) for 0 < s and q <= sqrt(s) * 65536, exactly, whatever starting guess it is given.
+int32_t ComputeVecRoundQuotient(uint64_t q, uint64_t s, int32_t guess);
+
 // [Doruk-Aksoy] The sum of signed products a[i] * b[i] * sign[i], divided by 65536, rounded half away from zero and saturated.
 int32_t ComputeVecSumProducts(const int32_t* a, const int32_t* b, const int* sign, int count);
 
