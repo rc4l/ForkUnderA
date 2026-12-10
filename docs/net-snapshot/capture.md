@@ -1,6 +1,6 @@
 # capture: the server's snapshot tick
 
-Covers: src/zandronum/src/features/net-snapshot/computation/proptell_compute.h, src/zandronum/src/features/net-snapshot/computation/proptell_compute.cpp, src/zandronum/src/features/net-snapshot/computation/proptell_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.h, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute_test.cpp, src/zandronum/src/features/net-snapshot/capture.h, src/zandronum/src/features/net-snapshot/capture.cpp, src/zandronum/src/features/net-snapshot/report.h, src/zandronum/src/features/net-snapshot/report.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute.h, src/zandronum/src/features/net-snapshot/computation/budget_compute.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute.h, src/zandronum/src/features/net-snapshot/computation/law_compute.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute.h, src/zandronum/src/features/net-snapshot/computation/catchup_compute.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.h, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/flags_compute.h, src/zandronum/src/features/net-snapshot/computation/flags_compute.cpp, src/zandronum/src/features/net-snapshot/computation/flags_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/skybox_compute.h, src/zandronum/src/features/net-snapshot/computation/skybox_compute.cpp, src/zandronum/src/features/net-snapshot/computation/skybox_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/trail_compute.h, src/zandronum/src/features/net-snapshot/computation/trail_compute.cpp, src/zandronum/src/features/net-snapshot/computation/trail_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/legacy_compute.h, src/zandronum/src/features/net-snapshot/computation/legacy_compute.cpp, src/zandronum/src/features/net-snapshot/computation/legacy_compute_test.cpp
+Covers: src/zandronum/src/features/net-snapshot/computation/proptell_compute.h, src/zandronum/src/features/net-snapshot/computation/proptell_compute.cpp, src/zandronum/src/features/net-snapshot/computation/proptell_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.h, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute_test.cpp, src/zandronum/src/features/net-snapshot/capture.h, src/zandronum/src/features/net-snapshot/capture.cpp, src/zandronum/src/features/net-snapshot/report.h, src/zandronum/src/features/net-snapshot/report.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute.h, src/zandronum/src/features/net-snapshot/computation/budget_compute.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute.h, src/zandronum/src/features/net-snapshot/computation/law_compute.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute.h, src/zandronum/src/features/net-snapshot/computation/catchup_compute.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.h, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/flags_compute.h, src/zandronum/src/features/net-snapshot/computation/flags_compute.cpp, src/zandronum/src/features/net-snapshot/computation/flags_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/skybox_compute.h, src/zandronum/src/features/net-snapshot/computation/skybox_compute.cpp, src/zandronum/src/features/net-snapshot/computation/skybox_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/modeltext_compute.h, src/zandronum/src/features/net-snapshot/computation/modeltext_compute.cpp, src/zandronum/src/features/net-snapshot/computation/modeltext_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/trail_compute.h, src/zandronum/src/features/net-snapshot/computation/trail_compute.cpp, src/zandronum/src/features/net-snapshot/computation/trail_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/legacy_compute.h, src/zandronum/src/features/net-snapshot/computation/legacy_compute.cpp, src/zandronum/src/features/net-snapshot/computation/legacy_compute_test.cpp
 
 ## Responsibility
 
@@ -136,6 +136,12 @@ The pump and the client lifecycle:
   viewpoint as the table names it, and whether a sector goes in the table; and for the client,
   `ComputeKeepSkyboxPlane` and `ComputeSkyboxPlanesOf`: the kept planes, one viewpoint each, and
   those one net id holds.
+- `ComputeModelTextSends` (`computation/modeltext_compute.h`): whether
+  `SERVERCOMMANDS_FuaThingModelData` sends an actor's changed models: at every level, since a
+  level-3 mirror has no legacy copy behind it to draw them from, but not for a routed cosmetic,
+  whose client copy changes its own; and for the client, `ComputeKeepModelText` and
+  `ComputeKeptModelText`: the latest text kept by net id, an empty one forgetting it, and the
+  text one id holds.
 - `ReadFlagWords`, `CapturedFlagWords`: an actor's 14 flag words in `flags_compute.h`'s order,
   which the capture and a mirror both read, and the words the last capture took for an id, which
   the emitter's FLAGS writes.
@@ -576,7 +582,8 @@ Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this hea
   (`CatchUpTics`).
 - `sv_commands.cpp`: the legacy suppression tests in the actor and local-player commands
   (`SuppressesLegacy`, `SuppressesLegacyAnim`, `SuppressesLegacyLocal`, and `SoundEventsCarry` on the
-  bounce sound),
+  bounce sound), `CosmeticRouted` and `ComputeModelTextSends` in
+  `SERVERCOMMANDS_FuaThingModelData`,
   `GateOn`, the mover gate's stops, the reset count, map stamp and frame on
   `DestroyAllSectorMovers` and `SnapJoin`.
 - `features/net-replication/actorstate.cpp`: `SendDeathHealth` sends a dead non-player's health when
@@ -613,7 +620,7 @@ Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this hea
 
 ## Tests
 
-The six units are GoogleTest files under the 100% line gate, and each takes all of its unit's
+The eleven units are GoogleTest files under the 100% line gate, and each takes all of its unit's
 lines and branches. `computation/law_compute_test.cpp` takes the gravity law at `GetGravity`'s
 values, truncation included, and the run step through a stop, a first moving tic, held headings,
 turns either way, velz changing, constant acceleration, each ended run's bucket, the caps, the wrap
@@ -634,7 +641,10 @@ ones, the corpse rule's changes left out and every other counted, and the tally 
 overflow and its ranking. `computation/skybox_compute_test.cpp` takes the wire id, which only a
 present viewpoint with a 16-bit net id that is not a stack point carries, a sector going in the
 table for a plane or a bit, a kept plane replaced by its latest viewpoint and an id of 0 kept as
-nothing, and the planes of one net id in the order kept. `computation/trail_compute_test.cpp` takes
+nothing, and the planes of one net id in the order kept. `computation/modeltext_compute_test.cpp`
+takes the send, refused only for a routed cosmetic without a net id, an id's latest text kept, an
+empty or null one forgetting it, and id 0 keeping nothing.
+`computation/trail_compute_test.cpp` takes
 the server's rule, which leaves a spawn to clients only inside a networked projectile's `Effect`
 with the gate on, the step as an eighth of the xy velocity or else of the speed, and the mirror's
 spawns: eight to a tic's advance, as many however frames split it, a short advance only carrying,

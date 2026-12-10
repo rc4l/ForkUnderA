@@ -29,11 +29,13 @@ action native A_ResetModelFlags();
 - **Limits.** Four models a frame and 32 surfaces a model, past which a change is refused with a message.
   The animation arguments are IQM's and ignored, VOXELDEF frames are never changed, and a model loaded at run
   time does not widen the sprite's model reach (`features/modelreach`), its MODELDEF frames' or RenderRadius.
-- **Online.** The server decides and sends the actor's text (`SVC2_FUATHINGMODELDATA`, suppressed from netcode
-  level 3) or, for an item a player carries, which a client spawns without a net id, its player and class
-  (`SVC2_FUAPLAYERITEMMODELDATA`). A client runs the change itself for its own weapon and other actors of its
-  own. A joiner gets every actor's with the actor and its own items' with its inventory. A snapshot mirror
-  shows the models of the copy behind it. `world.actors` lists the text as `mdl`.
+- **Online.** The server decides and sends the actor's text (`SVC2_FUATHINGMODELDATA`, at every
+  netcode level) or, for an item a player carries, which a client spawns without a net id, its
+  player and class (`SVC2_FUAPLAYERITEMMODELDATA`). A client runs the change itself for its own
+  weapon and other actors of its own. A joiner gets every actor's with the actor and its own items'
+  with its inventory. A snapshot mirror shows the models of the copy behind it, and at level 3,
+  where it has none, the text its client keeps for its net id (`features/net-snapshot`'s
+  `KeepModelText`). `world.actors` lists the text as `mdl`.
 - **Saves** keep the text (SAVEVER 4577); a model or skin gone from the wads since is the frame's own again.
 
 ## In-engine hooks

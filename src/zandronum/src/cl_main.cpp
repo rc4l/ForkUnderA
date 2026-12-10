@@ -8636,7 +8636,20 @@ void ServerCommands::FuaSectorSkybox::Execute()
 //
 void ServerCommands::FuaThingModelData::Execute()
 {
+	// [Kaori-Chani] features/net-snapshot: kept by net id for a mirror yet to enter, and taken by a
+	// mirror already here as well as by its legacy copy, since at level 3 there is none behind it.
+	AActor *pMirror = zx::netsnapshot::KeepModelText( data.GetChars( ));
 	zx::changemodel::TakeFromServer( actor, data.GetChars( ));
+	if ( pMirror != actor )
+		zx::changemodel::TakeFromServer( pMirror, data.GetChars( ));
+}
+
+//*****************************************************************************
+// [Kaori-Chani] features/net-snapshot's: an entering mirror takes the model text kept for its id.
+//
+void CLIENT_TakeModelText( AActor *pActor, const char *text )
+{
+	zx::changemodel::TakeFromServer( pActor, text );
 }
 
 //*****************************************************************************

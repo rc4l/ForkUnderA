@@ -76,7 +76,7 @@ COLUMNS = [
             'propcensus_compute', 'proptell_compute', 'follow_compute', 'earlycall_compute',
             'flags_compute', 'shot_compute', 'ownfire_compute', 'cosmetic_compute',
             'missileprobe_compute', 'census_compute', 'skybox_compute', 'trail_compute',
-            'legacy_compute')
+            'legacy_compute', 'modeltext_compute')
     ]),
     ('format', 'Wire format and clock', 'engine-free', [
         ('format.h', [MODULE + '/format.h']),

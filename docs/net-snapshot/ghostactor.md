@@ -567,6 +567,14 @@ Lookups:
   `ghost_CreateMirror` starts an id's kept loops on its mirror as it enters; a leave drops them,
   and `LevelUnloaded` clears them. A one-shot is never kept, though it clears its slot as a
   client's own would.
+- `KeepModelText`: `FuaThingModelData`'s `Execute`, which the spec lets a parse that found no
+  actor reach. It keeps the text by the net id the parse noted (`ComputeKeepModelText`) and
+  returns the id's mirror, which `Execute` gives the text beside the legacy copy, since at level
+  3 no copy stands behind a mirror to draw the models of. `ghost_CreateMirror` gives a mirror its
+  id's kept text as it enters (`ComputeKeptModelText`), through `CLIENT_TakeModelText`, which
+  `cl_main.cpp` defines because change-model reaches this module through net-replication. A
+  leave drops an id's text and `LevelUnloaded` clears them all; a reset keeps them, so a mirror
+  made again takes its text.
 - `RunEarlyCalls`: the drain at the start of the client's tic, before the thinkers: a waiting call
   runs on its actor once found, else with none once its id left, snapshot traffic stopped or both
   bounds passed (`ComputeEarlyCallFate`).
@@ -804,6 +812,7 @@ Twenty-one files call this header:
   `TakeDefaultSkybox` for `SVC2_SETDEFAULTSKYBOX`; `TakeSectorSkybox` for
   `SVC2_FUASECTORSKYBOX`; `KeepSoundStart`, `KeepSoundStop`, `KeepSoundVolume` and
   `KeepSoundPitch` in the `Execute` of those five sound commands, for an actor not found;
+  `KeepModelText` in `FuaThingModelData`'s `Execute`, with `CLIENT_TakeModelText` beside it;
   `DeferUntilMirror` in the `Execute` of
   `ACSScriptExecute`, `ACSSendString` and `SetPlayerCamera`; `RespawnBehindMirror` for an item
   respawn behind a mirror; and `NoteServerPuff` in the `Execute` of `SpawnPuff` and

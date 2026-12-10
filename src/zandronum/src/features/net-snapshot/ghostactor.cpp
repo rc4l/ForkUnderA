@@ -17,6 +17,8 @@
 #include <math.h>
 #include <algorithm>	// [Kaori-Chani] std::remove_if, for the early calls a later one drops
 #include <functional>
+#include <map>	// [Kaori-Chani] the kept model texts
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -57,6 +59,7 @@
 #include "features/net-snapshot/polyobj.h"
 #include "features/net-snapshot/computation/anim_compute.h"
 #include "features/net-snapshot/computation/skybox_compute.h"	// [Kaori-Chani] the kept planes
+#include "features/net-snapshot/computation/modeltext_compute.h"	// [Kaori-Chani] the kept models
 #include "features/net-snapshot/computation/mover_compute.h"
 #include "features/net-snapshot/computation/sample_compute.h"
 #include "features/net-snapshot/computation/flags_compute.h"
@@ -1418,6 +1421,13 @@ static unsigned int g_defaultSkyboxID = 0;
 // [Kaori-Chani] The server's sector skyboxes by net id (FuaSectorSkybox), kept the same way.
 static std::vector<SkyboxPlaneKept> g_skyboxPlanes;
 
+// [Kaori-Chani] The server's model text by net id (FuaThingModelData), kept until the id leaves or
+// the map goes, so a mirror that enters later, or again after a reset, takes it.
+static std::map<unsigned int, std::string> g_keptModels;
+
+// [Kaori-Chani] The net id the last FuaThingModelData parse named, which its Execute keeps.
+static unsigned int g_modelTextID = 0;
+
 // [Kaori-Chani] Loops started on a net id with no actor here yet, kept by that id under the rules
 // of the server's own registry, for its mirror to take as it enters.
 static std::vector<ZxLoopingSound> g_keptLoops;
@@ -1456,6 +1466,9 @@ void zx::netsnapshot::LevelUnloaded()
 	// [Kaori-Chani] And the kept loops, whose ids the next map reissues.
 	g_keptLoops.clear();
 	g_keptMissID = 0;
+	// [Kaori-Chani] And the kept model texts, for the same reason.
+	g_keptModels.clear();
+	g_modelTextID = 0;
 	// [Kaori-Chani] Held sets too: the next map reissues the ids, and a set kept here would
 	// dress the mirror that takes one.
 	g_ghostProps.Clear();
@@ -1858,6 +1871,9 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 	// [Kaori-Chani] And the loops kept for its id, which it plays from here.
 	if (!g_keptLoops.empty())
 		ghost_PlayKeptLoops(id, pActor);
+	// [Kaori-Chani] And the models the server changed on its id, which no record carries.
+	if (const char *pszModels = ComputeKeptModelText(g_keptModels, id))
+		CLIENT_TakeModelText(pActor, pszModels);
 	++g_mirrorCount;
 	return pActor;
 }
@@ -5156,6 +5172,9 @@ void zx::netsnapshot::GhostFrame()
 			g_ghostProps.Remove(id);
 			g_ghostAlpha[id] = 0;
 			g_ghostSprite[id].held = 0;
+			// [Kaori-Chani] Its kept models too, when a leave and not a reset took it.
+			if (LeftWithin(id, 0xFFFFFFFFu))
+				g_keptModels.erase(id);
 			g_mirrorIdOf.Remove(g_mirror[id]);
 			// Unpin before destroying (see ghost_CreateMirror): a mirror whose
 			// ghost has genuinely left should be collectable again.
@@ -5472,6 +5491,10 @@ void zx::netsnapshot::ResolveThroughMirror( unsigned short netID, const PClass *
 {
 	// [Kaori-Chani] Each parse clears the last miss; a sound command that finds nothing notes it.
 	g_keptMissID = 0;
+	// [Kaori-Chani] And a model text notes its id, found or not, for its Execute to keep.
+	const bool bModelText = ( commandName != NULL )
+		&& ( stricmp( commandName, "FuaThingModelData" ) == 0 );
+	g_modelTextID = bModelText ? netID : 0;
 	if ( ghost_CommandAcceptsGhost( commandName ))
 	{
 		ghost_ResolveCounted( netID, subclass, actor, commandName );
@@ -5544,6 +5567,15 @@ void zx::netsnapshot::KeepSoundVolume( const char *commandName, int channel, flo
 	if ( bKeeps )
 		ComputeLoopingSoundVolume( g_keptLoops, ghost_KeptKey( netID ), ComputeStopSlot( channel ),
 			volume );
+}
+
+AActor *zx::netsnapshot::KeepModelText( const char *text )
+{
+	const unsigned int netID = g_modelTextID;
+	g_modelTextID = 0;
+	if ( ComputeKeepModelText( g_keptModels, netID, text ) == false )
+		return NULL;
+	return MirrorForNetID( netID, false );
 }
 
 void zx::netsnapshot::KeepSoundPitch( const char *commandName, int channel, int pitch )
