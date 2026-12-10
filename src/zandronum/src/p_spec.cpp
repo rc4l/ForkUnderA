@@ -2176,7 +2176,7 @@ static void P_SpawnScrollers(void)
 
 		switch (special)
 		{
-			register int s;
+			int s;
 
 		case Scroll_Ceiling:
 		{
@@ -2837,7 +2837,7 @@ static void P_SpawnPushers ()
 {
 	int i;
 	line_t *l = lines;
-	register int s;
+	int s;
 
 	// [Leo] The server takes care of the pushers.
 	if ( NETWORK_InClientMode() )
