@@ -52,6 +52,7 @@
 #include "features/truecolorfont/computation/truecolorfont_compute.h"
 #include "features/materials/computation/texturepixels_compute.h"   // [Doruk-Aksoy] fua_partialtranslations
 #include "gi.h"
+#include "v_palette.h"   // [Doruk-Aksoy] GPalette, the loaded palette a translation is built on
 
 EXTERN_CVAR(Bool, r_texture_usehires)
 
@@ -223,12 +224,25 @@ unsigned char * FTexturePixels::CreateTexBuffer(int translation, int & w, int & 
 	else if (zx::materials::ComputeUsesPartialTranslation(gameinfo.fua_partialTranslations, tex->bComplex, tex->UseBasePalette(), translation))
 	{
 		// [Doruk-Aksoy] The picture's own colours and its base-palette copy tell which texels the translation changes (fua_partialtranslations).
-		std::vector<unsigned char> own((size_t)W * (H + 1) * 4, 0), flat(own.size(), 0);
-		FTextureBitmap ownBmp(own.data(), W * 4, W, H), flatBmp(flat.data(), W * 4, W, H);
+		std::vector<unsigned char> own((size_t)W * (H + 1) * 4, 0);
+		FTextureBitmap ownBmp(own.data(), W * 4, W, H);
 		int trans = tex->CopyTrueColorPixels(&ownBmp, exx, exx);
-		tex->FTexture::CopyTrueColorPixels(&flatBmp, exx, exx);
-		tex->FTexture::CopyTrueColorPixels(&bmp, exx, exx);
-		zx::materials::ComputePartialTranslation(own.data(), flat.data(), buffer, W * H);
+		if (const zx::materials::ReferencePalette *ref = zx::materials::GetTranslationReference())
+		{
+			// [Doruk-Aksoy] fua_translationpalette: texels match the mod's palette, and the translation's table says which of its entries change.
+			const uint32_t *translated = (const uint32_t *)FTranslationPalette::GetPalette(translation);
+			bool changed[256];
+			zx::materials::ComputeChangedEntries(translated, (const uint32_t *)GPalette.BaseColors, changed);
+			zx::materials::ComputeReferenceTranslation(own.data(), buffer, W * H, *ref, translated, changed);
+		}
+		else
+		{
+			std::vector<unsigned char> flat(own.size(), 0);
+			FTextureBitmap flatBmp(flat.data(), W * 4, W, H);
+			tex->FTexture::CopyTrueColorPixels(&flatBmp, exx, exx);
+			tex->FTexture::CopyTrueColorPixels(&bmp, exx, exx);
+			zx::materials::ComputePartialTranslation(own.data(), flat.data(), buffer, W * H);
+		}
 		tex->CheckTrans(buffer, W*H, trans);
 		bIsTransparent = tex->gl_info.mIsTransparent;
 	}
