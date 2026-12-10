@@ -102,7 +102,7 @@ struct TeaserSpeech
 	Response Responses[5];
 };
 
-static FRandom pr_randomspeech("RandomSpeech");
+static FCRandom pr_randomspeech("RandomSpeech");	// [Doruk-Aksoy] uzdoom@3ea5be1ea7: a client stream
 
 void GiveSpawner (player_t *player, const PClass *type);
 

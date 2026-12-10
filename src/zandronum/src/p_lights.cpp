@@ -43,10 +43,10 @@
 #include "statnums.h"
 #include "farchive.h"
 
-static FRandom pr_flicker ("Flicker");
-static FRandom pr_lightflash ("LightFlash");
-static FRandom pr_strobeflash ("StrobeFlash");
-static FRandom pr_fireflicker ("FireFlicker");
+static FCRandom pr_flicker ("Flicker");	// [Doruk-Aksoy] uzdoom@3ea5be1ea7: a client stream
+static FCRandom pr_lightflash ("LightFlash");	// [Doruk-Aksoy] uzdoom@3ea5be1ea7: a client stream
+static FCRandom pr_strobeflash ("StrobeFlash");	// [Doruk-Aksoy] uzdoom@3ea5be1ea7: a client stream
+static FCRandom pr_fireflicker ("FireFlicker");	// [Doruk-Aksoy] uzdoom@3ea5be1ea7: a client stream
 
 //-----------------------------------------------------------------------------
 //

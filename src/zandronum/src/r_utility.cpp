@@ -109,7 +109,7 @@ struct InterpolationViewer
 // PRIVATE DATA DECLARATIONS -----------------------------------------------
 static TArray<InterpolationViewer> PastViewers;
 bool r_liveInterpolated;   // [rc4l] the last R_SetupFrame moved the live game, which EndViewpoint puts back
-static FRandom rr_torchflicker ("TorchFlicker");   // [rc4l] rr_: streams only the renderer draws from, never the game
+static FCRandom rr_torchflicker ("TorchFlicker");   // [rc4l] rr_: streams only the renderer draws from, never the game
 static FRandom rr_hom;
 static bool NoInterpolateView;
 

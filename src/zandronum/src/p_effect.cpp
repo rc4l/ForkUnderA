@@ -70,7 +70,7 @@ CVAR (Int, r_rail_spiralsparsity, 1, CVAR_ARCHIVE);
 CVAR (Int, r_rail_trailsparsity, 1, CVAR_ARCHIVE);
 CVAR (Bool, r_particles, true, 0);
 
-FRandom pr_railtrail("RailTrail");
+FCRandom pr_railtrail("RailTrail");	// [Doruk-Aksoy] uzdoom@3ea5be1ea7: a client stream
 
 // [Doruk-Aksoy] UZDoom's, a float alpha step.
 #define FADEFROMTTL(a)	zx::acsparity::ComputeFadeFromTtl(a)

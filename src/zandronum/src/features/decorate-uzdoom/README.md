@@ -462,8 +462,14 @@ apart from the playsim's (`FRandom::CRNGList`): seeded with the rest at a new ga
 but never saved, summed into the consistency seed, dumped by `sim.rngdump` or found by `StaticHasCRC`. `crandom[X]` and
 `random[X]` are two streams. One parse serves the family and its playsim twins (`ComputeRandomFunction`); the client
 names are names, not keywords, so a constant called `crandom` still reads. Under `compat_oldrandom` a client stream
-never takes Doom's table (`ComputeDrawsOnDoomTable`), though no DECORATE call reaches that path, every one drawing with
-a range or a mask. `cfrandompick` picks a float, where UZDoom's DECORATE truncates it.
+never takes Doom's table (`ComputeDrawsOnDoomTable`). `cfrandompick` picks a float, where UZDoom's DECORATE truncates it.
+
+The engine's own effect streams are client streams too (`FCRandom`, uzdoom@3ea5be1ea7): sector light flicker, flash,
+strobe and fire, dynamic light flicker, quake shake and damage, the torch, animations, switch timings, decals, rail
+trails, sound pitch, random sounds and sequences, Strife's random speech, the status bar's chain wiggle, and the client
+actors' spawns and state tics. So a frame drawn, a sound started or a save loaded no longer moves the game's seed sum
+or `sim.hash`, and under `compat_oldrandom` the sector lights no longer advance Doom's table. `M_Random` stays as it
+was. A server still decides every quake hit.
 
 ## Files
 
@@ -722,8 +728,11 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   `thingdef/thingdef_exp.h` (`AsImplicitPointer`, a pointer's truth), `thingdef/thingdef_expression.cpp` (`FxCompareEq`
   on pointers), `features/decorate-blocks/blocks.cpp` (`FxBlockAssign` writes the target's own object).
 - `thingdef/thingdef_parse.cpp`: `ParseUserVariable` takes `float` and lays it out through `ComputeUserVarLayout`.
-- Client random: `m_random.{h,cpp}` (`CRNGList`, `bClient`, `pr_crandom`, the client constructors, `StaticFindRNG`'s
+- Client random: `m_random.{h,cpp}` (`CRNGList`, `bClient`, `pr_crandom`, the client constructors, `FCRandom`, `StaticFindRNG`'s
   `client`, `StaticClearRandom` seeding both lists, `operator()` and `Random2` through `ComputeDrawsOnDoomTable`),
+  the effect streams declared `FCRandom` in `p_lights.cpp`, `a_dynlight.cpp`, `a_quake.cpp`, `r_utility.cpp`,
+  `animations.cpp`, `p_switch.cpp`, `decallib.cpp`, `p_effect.cpp`, `s_sound.cpp`, `s_advsound.cpp`, `s_sndseq.cpp`,
+  `p_conversation.cpp`, `sbarinfo_commands.cpp`, `info.{h,cpp}` and `p_mobj.cpp`,
   `thingdef/thingdef_exp.cpp` (`ParseRandomCall`, the family's keywords and the client names in `ParseExpression0`).
 - `thingdef/thingdef_codeptr.cpp`: the user-variable setters (a miss named with its class and line), `A_Damage*` and `A_Kill*` on one helper each, `A_Explode`,
   `DoJumpIfCloser`, `A_SetScale`, `InitSpawnedItem`'s `SXF_IS*`, `A_Log`, `A_LogInt`, `A_LogFloat`, the new jumps and

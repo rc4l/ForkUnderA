@@ -224,7 +224,7 @@ static bool S_NeverHeard(sfxinfo_t *sfx, int chanflags, const FRolloffInfo *roll
 }
 
 // [rc4l] uzdoom@3ea49a66d: dedicated pitch-variation stream -- see the use site in S_StartSound.
-static FRandom pr_soundpitch ("SoundPitch");
+static FCRandom pr_soundpitch ("SoundPitch");	// [Doruk-Aksoy] uzdoom@3ea5be1ea7: a client stream
 
 // PRIVATE DATA DEFINITIONS ------------------------------------------------
 
