@@ -5,6 +5,7 @@
 #include "features/zscript/computation/overridemask_compute.h"
 
 using zs::ComputeOverrideMask;
+using zs::ComputeOverrideRunsHere;
 using zs::ComputeOverrideSlot;
 using zs::OverrideSlot;
 
@@ -28,6 +29,14 @@ TEST(OverrideMask, SlotsNeverFoundOrPastTheTableAreNot)
 	const OverrideSlot slots[3] = { { 0, nullptr, 1 }, { 5, &baseA, 2 }, { 1, &baseA, 4 } };
 	EXPECT_EQ(ComputeOverrideMask(table, 2, slots, 3), 4);
 	EXPECT_EQ(ComputeOverrideMask(nullptr, 0, slots, 3), 0);
+}
+
+TEST(OverrideMask, AClientSideObjectRunsItsOverridesWherePlayCodeDoesNot)
+{
+	EXPECT_TRUE(ComputeOverrideRunsHere(true, false));
+	EXPECT_TRUE(ComputeOverrideRunsHere(false, true));
+	EXPECT_TRUE(ComputeOverrideRunsHere(true, true));
+	EXPECT_FALSE(ComputeOverrideRunsHere(false, false));
 }
 
 TEST(OverrideMask, ABitNamesItsSlot)

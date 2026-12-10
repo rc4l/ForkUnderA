@@ -30,6 +30,7 @@ IMPLEMENT_CLASS (DEventHandler)
 #include "features/zscript/interface/loader.h"
 #include "features/zscript/interface/scriptcall.h"
 #include "features/zscript/computation/fixedfield_compute.h"
+#include "features/zscript/computation/overridemask_compute.h"
 #include "features/zscript/engine/screen.h"
 
 namespace zs {
@@ -196,6 +197,11 @@ void SendEventHere(EScriptEvent ev, void *payload)
 bool PlayCodeRunsHere()
 {
 	return !zx::net::InClientMode();
+}
+
+bool OverrideRunsHere(const DObject *self)
+{
+	return ComputeOverrideRunsHere(PlayCodeRunsHere(), self != nullptr && (self->ObjectFlags & OF_ClientSide) != 0);
 }
 
 unsigned NetObjectCount()
@@ -384,6 +390,16 @@ void WorldLightning()
 void WorldTick()
 {
 	Send(EV_WorldTick);
+}
+
+void UiTick()
+{
+	if (ScriptsLoaded()) SendEventHere(EV_UiTick, nullptr);
+}
+
+void PostUiTick()
+{
+	if (ScriptsLoaded()) SendEventHere(EV_PostUiTick, nullptr);
 }
 
 // [rc4l] A render event from the console player's camera, sent where script may draw and marked as a script's drawing.

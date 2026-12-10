@@ -28,6 +28,12 @@ inline uint64_t ComputeOverrideMask(const void *const *table, unsigned size, con
 	return mask;
 }
 
+// [rc4l] Whether an object's play overrides run on this machine: where play code runs, and anywhere for a client-side object, which lives where it was made.
+inline bool ComputeOverrideRunsHere(bool playCodeRunsHere, bool clientSide)
+{
+	return playCodeRunsHere || clientSide;
+}
+
 // [rc4l] The place of a single bit among the slots, counted from the lowest.
 inline int ComputeOverrideSlot(uint64_t bit)
 {

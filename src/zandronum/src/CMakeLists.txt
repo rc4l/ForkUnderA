@@ -1879,6 +1879,7 @@ add_executable( zdoom WIN32
 	features/zscript/engine/netevents.cpp
 	features/zscript/engine/screen.cpp
 	features/zscript/engine/statusbar.cpp
+	features/zscript/engine/thinkers.cpp
 	features/statusbar-core/statusbarcore.cpp
 	zzautozend.cpp
 )

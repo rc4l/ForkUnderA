@@ -95,6 +95,7 @@ the trial with no engine.
 | `trial_netevent`  | a key bound to `netevent` runs `NetworkProcess` on the server with the sender's player, which answers that player with an interface event | 5 |
 | `trial_hud`       | a script status bar, a script HUD message and `RenderOverlay` draw the same on a player's screen, a hosted player's and an observer's | 6 |
 | `trial_movement`  | a PlayerPawn's `CheckJump` override jumps again in the air and its `MovePlayer` override dashes, on a server and as its own client predicts them at 150 ms of ping | 7 |
+| `trial_cosmetic`  | a ui handler's client-side thinker and actor run their overrides where they were made, only a client-side iterator finds them, a save keeps neither, and a server holds none | 8 |
 
 `trial_lang` runs its checks from an event handler, in the engine and headless alike.
 
@@ -133,6 +134,16 @@ A class records which of `Tick`, `PostBeginPlay`, `BeginPlay`, `DamageMobj` and 
 and the engine calls its C++ directly unless it has one. A client runs none of them, nor a state's script function, as
 it sees what the server's play code did; a state's native action, such as `A_Wander`, is the engine's own and runs there
 as DECORATE's does.
+
+A client-side object runs its overrides and state functions on whatever machine made it (`zs::OverrideRunsHere`).
+`Level.CreateClientSideThinker` and `Actor.SpawnClientSide`, which ui code may call, make one on this machine alone
+(`engine/thinkers.cpp`): a thinker gets `OF_ClientSide` and `OF_Transient`, and an actor's class must be `CLIENTSIDE`
+(features/decorate-uzdoom), so no save keeps either and no snapshot sends one. A server makes none and returns null, as
+it holds no client-side actor, so play code that spawns a cosmetic on a server shows it to nobody. FUA keeps them in
+the world's thinker lists, where UZDoom keeps a second set, so `ThinkerIterator.Create` walks one side: the world's
+unless it asks for the client-side one. `UiTick` and `PostUiTick` run each tic the world runs on a machine with a
+screen, beside the status bar's tick and after the thinkers, and not while the game is paused, where UZDoom runs them
+every tic.
 
 `PlayerPawn` declares UZDoom's fields, those FUA's engine keeps bound and the rest failing the code that uses them, and
 UZDoom's movement virtuals `PlayerThink`, `MovePlayer` and `CheckJump`, whose bodies are FUA's C++ (`P_PlayerThinkNative`,
@@ -298,7 +309,7 @@ fua_zs_eval "int a = 2; for (int i = 0; i < 5; i++) a *= 2; Console.Printf(\"%d\
 | `p_interaction.cpp`           | `WorldThingDied`, `PlayerDied`, `PlayerDisconnected`; `WorldThingDamaged` once per hit that dealt damage, from a wrapper around the damage body |
 | `p_spec.cpp` `P_ActivateLine` | `WorldLinePreActivated`, which may refuse, and `WorldLineActivated`                     |
 | `a_lightning.cpp`             | `WorldLightning` with each flash                                                        |
-| `p_tick.cpp` `P_Ticker`       | `TicStarting` before the thinkers, `WorldTick` after them                               |
+| `p_tick.cpp` `P_Ticker`       | `TicStarting` before the thinkers, `WorldTick` after them; where a screen is, `UiTick` beside the status bar's tick and `PostUiTick` at the tic's end |
 | `p_setup.cpp` `P_SetupLevel`  | the level's handlers start once the map opens (`StartMapHandlers`)                      |
 | `g_level.cpp`                 | `NewGameStarting` in `G_InitNew`, `LevelLoaded` before the deferred scripts, `LevelUnloading`, `ArchiveLevelHandlers` in the level's save |
 | `sv_main.cpp`                 | `PlayerEntered` after a client's deferred ENTER scripts                                 |

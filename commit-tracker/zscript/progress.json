@@ -2,11 +2,11 @@
  "pin": "da81b347eaa009b5a88a1aaf1d4b9406ffacc05f",
  "rows": 9014,
  "status": {
-  "pending": 5834,
-  "bound": 1530,
+  "pending": 5831,
+  "bound": 1539,
   "script": 480,
   "stub-cosmetic": 103,
-  "stub-gameplay": 934,
+  "stub-gameplay": 928,
   "refused": 35,
   "lacking": 98
  },
@@ -15,7 +15,8 @@
   "class": {
    "rows": 1743,
    "status": {
-    "pending": 1735,
+    "pending": 1734,
+    "bound": 1,
     "lacking": 8
    }
   },
@@ -54,10 +55,10 @@
    "rows": 3914,
    "status": {
     "pending": 1789,
-    "bound": 568,
+    "bound": 574,
     "script": 480,
     "stub-cosmetic": 96,
-    "stub-gameplay": 897,
+    "stub-gameplay": 891,
     "refused": 35,
     "lacking": 49
    }
@@ -80,8 +81,8 @@
   "hook": {
    "rows": 207,
    "status": {
-    "pending": 179,
-    "bound": 27,
+    "pending": 177,
+    "bound": 29,
     "lacking": 1
    }
   },
@@ -97,21 +98,21 @@
    "rows": 4367,
    "status": {
     "pending": 3237,
-    "bound": 397,
+    "bound": 398,
     "script": 239,
     "stub-cosmetic": 14,
-    "stub-gameplay": 465,
+    "stub-gameplay": 464,
     "lacking": 15
    }
   },
   "base": {
    "rows": 1274,
    "status": {
-    "pending": 671,
-    "bound": 93,
+    "pending": 670,
+    "bound": 98,
     "script": 87,
     "stub-cosmetic": 4,
-    "stub-gameplay": 340,
+    "stub-gameplay": 336,
     "refused": 2,
     "lacking": 77
    }
@@ -119,8 +120,8 @@
   "c++": {
    "rows": 698,
    "status": {
-    "pending": 240,
-    "bound": 456,
+    "pending": 238,
+    "bound": 458,
     "lacking": 2
    }
   },
@@ -128,10 +129,10 @@
    "rows": 1960,
    "status": {
     "pending": 1067,
-    "bound": 562,
+    "bound": 563,
     "script": 91,
     "stub-cosmetic": 74,
-    "stub-gameplay": 129,
+    "stub-gameplay": 128,
     "refused": 33,
     "lacking": 4
    }

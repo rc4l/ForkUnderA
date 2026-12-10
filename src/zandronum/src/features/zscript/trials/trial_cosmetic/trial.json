@@ -1,0 +1,13 @@
+{
+  "what": "a ui handler makes a client-side thinker and a client-side actor, whose script overrides run where they were made, the actor rising; only a client-side iterator finds them, a save keeps neither, and a server holds none",
+  "checks": ["thinker", "actor", "side", "iterator", "world", "saved"],
+  "serverChecks": ["world"],
+  "clientChecks": { "player": ["thinker", "actor", "side", "iterator"], "observer": ["thinker", "actor", "side", "iterator"] },
+  "settleTics": 70,
+  "saveload": { "saveAfterTics": 80 },
+  "room": true,
+  "hosted": [
+    { "name": "hosted", "players": 1, "observers": 1 },
+    { "name": "lossy", "players": 1, "observers": 1, "loss": "20,20" }
+  ]
+}

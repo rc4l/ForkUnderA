@@ -426,7 +426,10 @@ void P_Ticker (void)
 
 	// [BB] The server has no status bar.
 	if ( NETWORK_GetState( ) != NETSTATE_SERVER )
+	{
 		StatusBar->Tick ();		// [RH] moved this here
+		zs::UiTick ();			// [rc4l] features/zscript: UiTick, where a screen is, which may make client-side thinkers that tick below.
+	}
 	level.Tick ();			// [RH] let the level tick
 
 	// [BB] Some things like AMovingCamera rely on the AActor tid in the PostBeginPlay functions,
@@ -486,6 +489,10 @@ void P_Ticker (void)
 			}
 		}
 	}
+
+	// [rc4l] features/zscript: PostUiTick, after everything else this tic ran.
+	if ( NETWORK_GetState( ) != NETSTATE_SERVER )
+		zs::PostUiTick ();
 
 	// for par times
 	level.time++;

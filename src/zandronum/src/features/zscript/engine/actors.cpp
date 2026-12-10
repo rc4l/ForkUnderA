@@ -54,7 +54,7 @@ struct FStateParamInfo
 void StateAction(AActor *self, AActor *stateowner, FState *state, int index, StateCallData *statecall)
 {
 	VMFunction *func = StateActions[index];
-	if (!(func->VarFlags & VARF_Native) && !PlayCodeRunsHere()) return;
+	if (!(func->VarFlags & VARF_Native) && !OverrideRunsHere(self)) return;
 	FStateParamInfo info = { state, zx::decorateuzdoom::g_actionContext.stateType, zx::decorateuzdoom::g_actionContext.pspIndex };
 	VMValue params[3] = { VMValue(static_cast<DObject *>(self)), VMValue(static_cast<DObject *>(stateowner)), VMValue(static_cast<void *>(&info)) };
 	FState *next = nullptr;

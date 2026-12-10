@@ -97,6 +97,10 @@ bool WorldLinePreActivated(line_t *line, AActor *actor, int activationType);
 void WorldLineActivated(line_t *line, AActor *actor, int activationType);
 void WorldLightning();
 void WorldTick();
+
+// [rc4l] UiTick and PostUiTick, each tic the world runs on a machine with a screen, beside the status bar's tick and after the thinkers.
+void UiTick();
+void PostUiTick();
 // [rc4l] The HUD's render events with the status bar's state, the underlay before its messages under the HUD and the overlay after those over it, on every machine that draws.
 void RenderUnderlay(int state);
 void RenderOverlay(int state);
@@ -172,6 +176,9 @@ template<class T> inline bool UiOverride(T *self, EScriptOverride which, std::in
 // [rc4l] Whether play code runs in this process, which a client's does not, as it sees what the server's did.
 bool PlayCodeRunsHere();
 
+// [rc4l] Whether an object's play overrides run here: where play code runs, and on any machine for a client-side object, which lives where it was made.
+bool OverrideRunsHere(const DObject *self);
+
 // [rc4l] Calls the script override of a virtual that takes only self.
 void RunOverride(DObject *self, EScriptOverride which);
 
@@ -201,26 +208,26 @@ bool CallCanCollideWith(DObject *mover, DObject *thing);
 // [rc4l] Runs a thinker's virtual, its class's script override when it has one and play code runs here, else the C++ one.
 template<class T> inline void CallTick(T *self)
 {
-	if ((self->GetClass()->ScriptOverrides & SO_Tick) && PlayCodeRunsHere()) RunOverride(self, SO_Tick);
+	if ((self->GetClass()->ScriptOverrides & SO_Tick) && OverrideRunsHere(self)) RunOverride(self, SO_Tick);
 	else self->Tick();
 }
 
 template<class T> inline void CallPostBeginPlay(T *self)
 {
-	if ((self->GetClass()->ScriptOverrides & SO_PostBeginPlay) && PlayCodeRunsHere()) RunOverride(self, SO_PostBeginPlay);
+	if ((self->GetClass()->ScriptOverrides & SO_PostBeginPlay) && OverrideRunsHere(self)) RunOverride(self, SO_PostBeginPlay);
 	else self->PostBeginPlay();
 }
 
 template<class T> inline void CallBeginPlay(T *self)
 {
-	if ((self->GetClass()->ScriptOverrides & SO_BeginPlay) && PlayCodeRunsHere()) RunOverride(self, SO_BeginPlay);
+	if ((self->GetClass()->ScriptOverrides & SO_BeginPlay) && OverrideRunsHere(self)) RunOverride(self, SO_BeginPlay);
 	else self->BeginPlay();
 }
 
 // [rc4l] Whether two actors may collide: always, unless a script class of either overrides CanCollideWith and refuses.
 template<class T> inline bool CanCollideWith(T *mover, T *thing)
 {
-	if (!((mover->GetClass()->ScriptOverrides | thing->GetClass()->ScriptOverrides) & SO_CanCollideWith) || !PlayCodeRunsHere()) return true;
+	if (!((mover->GetClass()->ScriptOverrides | thing->GetClass()->ScriptOverrides) & SO_CanCollideWith) || !OverrideRunsHere(mover)) return true;
 	return CallCanCollideWith(mover, thing);
 }
 
