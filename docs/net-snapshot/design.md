@@ -1455,8 +1455,10 @@ at `sim` 8 most projectiles die before their enter, and about 10% of point sound
 The cure is entering them sooner, where having just made a sound is a candidate input to enter
 priority. "Refused" there is any start that got no channel - the near limit, `$singular`, a backend
 with no free channel - so the near-limit share wants its own counter at the `S_CheckSoundLimit`
-refusal. Limits: a looping sound started while its entity is unknown plays once at a point and never
-loops on the mirror; after a map-local `SNDINFO` a later joiner can differ, and keeps names.
+refusal. A looping sound started while its entity is unknown is kept by its net id and starts on
+the mirror as it enters (`KeepSoundStart`, `ghost_PlayKeptLoops`); only a loop that an actor with
+no net id makes outside its actions plays once at a point. Limit: after a map-local `SNDINFO` a
+later joiner can differ, and keeps names.
 
 **Timing: specified, measured, declined.** Carrying the emitting `serverTic` would let the client
 queue an event until that ghost's render clock reached it. With interpolation removed there is no
