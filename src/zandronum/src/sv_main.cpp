@@ -157,6 +157,7 @@
 #include "features/sticky/sticky.h"   // [MGOOOOOO] SendToJoiner, for every stuck actor
 #include "features/attach-light/attachlight.h"   // [Doruk-Aksoy] SendTo, the lights DECORATE attached by id
 #include "features/zscript/zscript.h"   // [rc4l] PlayerEntered
+#include "features/change-model/changemodel.h"   // [Doruk-Aksoy] SendTo, the models A_ChangeModel changed
 
 //*****************************************************************************
 //	MISC CRAP THAT SHOULDN'T BE HERE BUT HAS TO BE BECAUSE OF SLOPPY CODING
@@ -283,6 +284,8 @@ static	TArray<SECTORLINK_s>		g_SectorLinkList;
 // [AK] List of all actor sound channels containing looping sounds.
 // [Doruk-Aksoy] One entry per loop rather than per channel, since overlapping loops share one (features/sound-overlap).
 static	std::vector<ZxLoopingSound>	g_LoopingSounds;
+// [Kaori-Chani] The loop a one-shot last cut from the record, which that one-shot's send asks.
+static	ZxLoopCut					g_LoopCut = { nullptr, 0, -1 };
 
 // [RC] File to log packets to.
 #ifdef CREATE_PACKET_LOG
@@ -2736,10 +2739,15 @@ static void server_SendSetLookTo( AActor *pActor, ULONG ulClient )
 	const ZxActorExt &def = pActor->GetDefault( )->Ext( );
 	if ( ext.SpriteAngle != def.SpriteAngle || ext.SpriteRotation != def.SpriteRotation )
 		SERVERCOMMANDS_SetThingSpriteOrientation( pActor, SPRITEORIENT_SPRITEANGLES, ulClient, SVCF_ONLYTHISCLIENT );
+	if ( ext.VisibleStartAngle != def.VisibleStartAngle || ext.VisibleEndAngle != def.VisibleEndAngle
+		|| ext.VisibleStartPitch != def.VisibleStartPitch || ext.VisibleEndPitch != def.VisibleEndPitch )
+		SERVERCOMMANDS_SetThingSpriteOrientation( pActor, SPRITEORIENT_VISIBLEROTATION, ulClient, SVCF_ONLYTHISCLIENT );
 	if ( ext.ViewYaw != 0 || ext.ViewPitch != 0 || ext.ViewRoll != 0 )
 		SERVERCOMMANDS_SetThingViewAngles( pActor, ulClient, SVCF_ONLYTHISCLIENT );
 	// [Doruk-Aksoy] And the lights its DECORATE attached by id (features/attach-light).
 	zx::attachlight::SendTo( pActor, ulClient );
+	// [Doruk-Aksoy] And the models its DECORATE changed (features/change-model).
+	zx::changemodel::SendTo( pActor, ulClient );
 }
 
 //*****************************************************************************
@@ -3198,6 +3206,8 @@ void SERVER_SendFullUpdate( ULONG ulClient )
 
 	// [BB]
 	SERVERCOMMANDS_SetDefaultSkybox( ulClient, SVCF_ONLYTHISCLIENT ); 
+	// [Kaori-Chani] features/net-snapshot: and each sector's, for a level-3 client.
+	zx::netsnapshot::SendSectorSkyboxes( ulClient );
 
 	// [BB] Inform the client about the values of server mod cvars.
 	SERVER_SyncServerModCVars ( ulClient );
@@ -4025,28 +4035,36 @@ void SERVER_UpdateActorProperties( AActor *pActor, ULONG ulClient )
 		SERVERCOMMANDS_SetThingGravity ( pActor, ulClient, SVCF_ONLYTHISCLIENT );
 
 	// [WS] Update the actor's see sound if it's changed.
-	if ( strcmp( S_GetName( pActor->SeeSound ), S_GetName( pActor->GetDefault()->SeeSound ) ) != 0 )
-		SERVERCOMMANDS_SetThingSound( pActor, ACTORSOUND_SEESOUND, S_GetName( pActor->SeeSound ), ulClient, SVCF_ONLYTHISCLIENT );
+	if ( strcmp( S_GetName( pActor->Ext().SeeSound ), S_GetName( pActor->GetDefault()->Ext().SeeSound ) ) != 0 )
+		SERVERCOMMANDS_SetThingSound( pActor, ACTORSOUND_SEESOUND, S_GetName( pActor->Ext().SeeSound ), ulClient, SVCF_ONLYTHISCLIENT );
 
 	// [WS] Update the actor's active sound if it's changed.
-	if ( strcmp( S_GetName( pActor->ActiveSound ), S_GetName( pActor->GetDefault()->ActiveSound ) ) != 0 )
-		SERVERCOMMANDS_SetThingSound( pActor, ACTORSOUND_ACTIVESOUND, S_GetName( pActor->ActiveSound ), ulClient, SVCF_ONLYTHISCLIENT );
+	if ( strcmp( S_GetName( pActor->Ext().ActiveSound ), S_GetName( pActor->GetDefault()->Ext().ActiveSound ) ) != 0 )
+		SERVERCOMMANDS_SetThingSound( pActor, ACTORSOUND_ACTIVESOUND, S_GetName( pActor->Ext().ActiveSound ), ulClient, SVCF_ONLYTHISCLIENT );
 
 	// [WS] Update the actor's attack sound if it's changed.
-	if ( strcmp( S_GetName( pActor->AttackSound ), S_GetName( pActor->GetDefault()->AttackSound ) ) != 0 )
-		SERVERCOMMANDS_SetThingSound( pActor, ACTORSOUND_ATTACKSOUND, S_GetName( pActor->AttackSound ), ulClient, SVCF_ONLYTHISCLIENT );
+	if ( strcmp( S_GetName( pActor->Ext().AttackSound ), S_GetName( pActor->GetDefault()->Ext().AttackSound ) ) != 0 )
+		SERVERCOMMANDS_SetThingSound( pActor, ACTORSOUND_ATTACKSOUND, S_GetName( pActor->Ext().AttackSound ), ulClient, SVCF_ONLYTHISCLIENT );
 
 	// [WS] Update the actor's pain sound if it's changed.
-	if ( strcmp( S_GetName( pActor->PainSound ), S_GetName( pActor->GetDefault()->PainSound ) ) != 0 )
-		SERVERCOMMANDS_SetThingSound( pActor, ACTORSOUND_PAINSOUND, S_GetName( pActor->PainSound ), ulClient, SVCF_ONLYTHISCLIENT );
+	if ( strcmp( S_GetName( pActor->Ext().PainSound ), S_GetName( pActor->GetDefault()->Ext().PainSound ) ) != 0 )
+		SERVERCOMMANDS_SetThingSound( pActor, ACTORSOUND_PAINSOUND, S_GetName( pActor->Ext().PainSound ), ulClient, SVCF_ONLYTHISCLIENT );
 
 	// [WS] Update the actor's death sound if it's changed.
-	if ( strcmp( S_GetName( pActor->DeathSound ), S_GetName( pActor->GetDefault()->DeathSound ) ) != 0 )
-		SERVERCOMMANDS_SetThingSound( pActor, ACTORSOUND_DEATHSOUND, S_GetName( pActor->DeathSound ), ulClient, SVCF_ONLYTHISCLIENT );
+	if ( strcmp( S_GetName( pActor->Ext().DeathSound ), S_GetName( pActor->GetDefault()->Ext().DeathSound ) ) != 0 )
+		SERVERCOMMANDS_SetThingSound( pActor, ACTORSOUND_DEATHSOUND, S_GetName( pActor->Ext().DeathSound ), ulClient, SVCF_ONLYTHISCLIENT );
 
 	// [WS] Update the actor's reaction time if it's changed.
 	if ( pActor->reactiontime != pActor->GetDefault()->reactiontime )
 		SERVERCOMMANDS_SetThingReactionTime( pActor, ulClient, SVCF_ONLYTHISCLIENT );
+
+	// [Doruk-Aksoy] features/decorate-blocks: and the friction, floor clip and special a { } block or a script changed, which nothing else sends a joiner.
+	if ( pActor->Friction != pActor->GetDefault( )->Friction )
+		SERVERCOMMANDS_SetThingProperty( pActor, APROP_Friction, ulClient, SVCF_ONLYTHISCLIENT );
+	if ( pActor->floorclip != 0 )
+		SERVERCOMMANDS_SetThingFloorClip( pActor, ulClient, SVCF_ONLYTHISCLIENT );
+	if ( pActor->special != pActor->GetDefault( )->special )
+		SERVERCOMMANDS_SetThingSpecial( pActor, ulClient, SVCF_ONLYTHISCLIENT );
 
 	// [EP] Update the actor's scale if it's changed.
 	SERVERCOMMANDS_UpdateThingScaleNotAtDefault ( pActor, ulClient, SVCF_ONLYTHISCLIENT );
@@ -4564,6 +4582,9 @@ void SERVER_ResetInventory( ULONG ulClient, const bool bChangeClientWeapon, bool
 		// [BB] Clients also need to know the max amount.
 		SERVERCOMMANDS_SetPlayerAmmoCapacity( ulClient, pInventory, ulClient, SVCF_ONLYTHISCLIENT );
 	}
+	// [Doruk-Aksoy] And what A_ChangeModel changed of each item, once the client holds it (features/change-model).
+	for ( pInventory = players[ulClient].mo->Inventory; pInventory != NULL; pInventory = pInventory->Inventory )
+		zx::changemodel::SendTo( pInventory, ulClient );
 	// [BB]: After giving back the inventory, inform the player about which weapon he is using.
 	// This at least partly fixes the "Using unknown weapon type" bug.
 	if ( bChangeClientWeapon )
@@ -4655,8 +4676,16 @@ void SERVER_UpdateLoopingChannels( AActor *pActor, int channel, FSoundID soundid
 	// [Doruk-Aksoy] Callers stop a channel with sound 0, and otherwise bRemove marks a one-shot sound rather than a loop.
 	if ( soundid == 0 )
 		ComputeLoopingSoundStopped( g_LoopingSounds, pActor, ComputeStopSlot( channel ));
-	else
-		ComputeLoopingSoundStarted( g_LoopingSounds, pActor, channel, soundid, fVolume, fAttenuation, bRemove == false, pitch );
+	else if ( ComputeLoopingSoundStarted( g_LoopingSounds, pActor, channel, soundid, fVolume,
+		fAttenuation, bRemove == false, pitch ))
+		g_LoopCut = ZxLoopCut{ pActor, channel & 7, gametic };
+}
+
+//*****************************************************************************
+//
+bool SERVER_LoopCutThisTic( const AActor *pActor, int channel )
+{
+	return ComputeLoopCutNow( g_LoopCut, pActor, channel, gametic );
 }
 
 //*****************************************************************************

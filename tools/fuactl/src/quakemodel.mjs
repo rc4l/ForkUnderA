@@ -44,19 +44,35 @@ export function md3({ frames, tris, uvs, label = "zx", shader = "" }) {
   return b;
 }
 
-// [Doruk-Aksoy] An MD2 over keyframes `frames` (each [[x, y, z], ...], z up, packed to bytes over each frame's own box), triangles `tris` and texture coordinates `uvs` in pixels of a skinW by skinH skin, as FMD2Model::Load reads it; its one GL command is never drawn.
-export function md2({ frames, tris, uvs, skinW = 64, skinH = 64, skin = "" }) {
+// [Doruk-Aksoy] An MD2 over keyframes `frames` (each [[x, y, z], ...], z up, packed to bytes over each frame's own box), triangles `tris` and texture coordinates `uvs` in pixels of a skinW by skinH skin, as FMD2Model::Load reads it.
+// [MGOOOOOO] `gl` writes GL commands, each { strip: [...] } or { fan: [...] } over vertex indices with each vertex's coordinate from `uvs` over the skin's size, where by default the list is only its end and the engine draws the triangles; `st` writes the texture coordinate table in place of `uvs`.
+export function md2({ frames, tris, uvs, skinW = 64, skinH = 64, skin = "", gl = [], st = uvs }) {
   const nverts = frames[0]?.length ?? 0, nframes = frames.length;
   if (!nframes || frames.some((f) => f.length !== nverts)) throw new Error("md2: every frame needs the same vertices");
+  if (st.length !== uvs.length) throw new Error("md2: st needs one coordinate per uv");
   const header = 68, frameSize = 40 + nverts * 4;
+  const glWords = gl.reduce((n, c) => n + 1 + (c.strip || c.fan).length * 3, 1);
   const ofsSkins = header, ofsST = ofsSkins + (skin ? 64 : 0), ofsTris = ofsST + uvs.length * 4;
-  const ofsFrames = ofsTris + tris.length * 12, ofsGl = ofsFrames + nframes * frameSize, ofsEnd = ofsGl + 4;
+  const ofsFrames = ofsTris + tris.length * 12, ofsGl = ofsFrames + nframes * frameSize, ofsEnd = ofsGl + glWords * 4;
   const b = Buffer.alloc(ofsEnd);
   b.write("IDP2", 0, "latin1");
-  [8, skinW, skinH, frameSize, skin ? 1 : 0, nverts, uvs.length, tris.length, 1, nframes, ofsSkins, ofsST, ofsTris, ofsFrames, ofsGl, ofsEnd]
+  [8, skinW, skinH, frameSize, skin ? 1 : 0, nverts, uvs.length, tris.length, glWords, nframes, ofsSkins, ofsST, ofsTris, ofsFrames, ofsGl, ofsEnd]
     .forEach((v, i) => b.writeInt32LE(v, 4 + i * 4));
   if (skin) name(b, ofsSkins, skin, 64);
-  uvs.forEach(([u, v], i) => { b.writeInt16LE(u, ofsST + i * 4); b.writeInt16LE(v, ofsST + i * 4 + 2); });
+  st.forEach(([u, v], i) => { b.writeInt16LE(u, ofsST + i * 4); b.writeInt16LE(v, ofsST + i * 4 + 2); });
+  // [MGOOOOOO] A command is its corner count, negative for a fan, then each corner's s and t as fractions of the skin and its vertex.
+  let at = ofsGl;
+  for (const c of gl) {
+    const corners = c.strip || c.fan;
+    b.writeInt32LE(c.strip ? corners.length : -corners.length, at);
+    at += 4;
+    for (const v of corners) {
+      b.writeFloatLE(uvs[v][0] / skinW, at);
+      b.writeFloatLE(uvs[v][1] / skinH, at + 4);
+      b.writeInt32LE(v, at + 8);
+      at += 12;
+    }
+  }
   // [Doruk-Aksoy] A triangle is its vertex indices then its texture coordinate indices, a vertex's own coordinate here.
   tris.forEach((t, i) => t.forEach((v, c) => { b.writeInt16LE(v, ofsTris + i * 12 + c * 2); b.writeInt16LE(v, ofsTris + i * 12 + 6 + c * 2); }));
   frames.forEach((f, k) => {

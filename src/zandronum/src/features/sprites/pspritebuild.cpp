@@ -24,6 +24,7 @@
 #include "features/sprites/computation/modelpose_compute.h"        // [rc4l] ComputeHUDModelMatrix
 #include "features/levelmesh/modelmesh.h"                          // [rc4l] the model capture
 #include "features/models/models.h"   // [rc4l] gl_FindModelFrame and the models
+#include "features/change-model/changemodel.h"   // [Doruk-Aksoy] FindFrame, a HUD model under A_ChangeModel
 #include "p_pspr.h"                                                // [rc4l] WEAPONTOP
 #include <cstddef>
 
@@ -174,7 +175,7 @@ void HUDModelLayer(const PlayerRecord *player, const pspdef_t *psp, fixed_t sx, 
 	const PClass *weapon = player->weaponType;
 	const ActorRecord *const mo = zx::gamecopy::Record(player->mo);
 	if (weapon == NULL || mo == NULL) return;
-	FSpriteModelFrame *smf = gl_FindModelFrame(weapon, psp->state->sprite, psp->state->GetFrame(), false);
+	const FSpriteModelFrame *smf = zx::changemodel::FindFrame(player->weaponModels, weapon, psp->state->sprite, psp->state->GetFrame(), false);
 	if (smf == NULL) return;
 	const HUDModelPose pose = { { smf->xscale, smf->zscale, smf->yscale },
 		{ smf->xoffset / smf->xscale, smf->zoffset / smf->zscale, smf->yoffset / smf->yscale },
@@ -204,7 +205,7 @@ void HUDModelLayer(const PlayerRecord *player, const pspdef_t *psp, fixed_t sx, 
 		(mo->renderflags2 & RF2_NODYNAMICLIGHTING) != 0), look);
 	look.cullFace = ActorModelCull(mo->RenderStyle, true, smf->flags);
 	zx::levelmesh::ModelCaptureBegin(look, toMesh);
-	CaptureModelFrames(smf, psp->state, psp->tics, weapon, 0);
+	CaptureModelFrames(smf, psp->state, psp->tics, weapon, player->weaponModels, 0);
 	zx::levelmesh::ModelCaptureEnd();
 }
 

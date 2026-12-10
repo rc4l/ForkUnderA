@@ -68,6 +68,7 @@
 #include "c_cvars.h"	// [Doruk-Aksoy] IfCVarInt
 #include "features/zscript/zscript.h"	// [rc4l] a mod's script status bar
 #include "features/statusbar-core/computation/statusbarcore_compute.h"	// [rc4l] ComputeUseStatusBarClass
+#include "features/id24-sbardef/sbardef.h"	// [Doruk-Aksoy] SBARDEF status bars
 
 #define ARTIFLASH_OFFSET (statusBar->invBarOffset+6)
 enum
@@ -1625,19 +1626,21 @@ bool StatusBarOutlivesLevel (DBaseStatusBar *bar)
 // [BB] Zandronum collects the sbar generation code in this function.
 DBaseStatusBar *CreateStatusBar ()
 {
-	DBaseStatusBar *sbar = NULL;
-
+	// [rc4l] A mod's script status bar class comes first where it came last, as UZDoom picks it over SBARINFO.
 	if (UseStatusBarClass ())
 	{
-		sbar = static_cast<DBaseStatusBar *>(zs::CreateScriptStatusBar (gameinfo.statusbarclass.GetChars ()));
-		if (sbar != NULL)
+		DBaseStatusBar *script = static_cast<DBaseStatusBar *>(zs::CreateScriptStatusBar (gameinfo.statusbarclass.GetChars ()));
+		if (script != NULL)
 		{
-			zs::StatusBarCreated (sbar);
-			return sbar;
+			zs::StatusBarCreated (script);
+			return script;
 		}
 	}
 
-	if (SBarInfoScript[SCRIPT_CUSTOM] != NULL)
+	// [Doruk-Aksoy] An ID24 SBARDEF draws the bar unless a mod's SBARINFO comes after it.
+	DBaseStatusBar *sbar = zx::id24sbardef::CreateStatusBar();
+
+	if (sbar == NULL && SBarInfoScript[SCRIPT_CUSTOM] != NULL)
 	{
 		int cstype = SBarInfoScript[SCRIPT_CUSTOM]->GetGameType();
 

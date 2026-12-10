@@ -77,7 +77,8 @@ The event applier handles the five types:
   out-of-order payload's records are still applied, and a stale block stamped with the newer clock
   would defeat the sink's ordering guard. Branch events take the newest tic instead, as the epoch of
   their 16-bit field.
-- **Psprite**: to the psprite sink, for a present ghost.
+- **Psprite**: to the psprite sink, for a present ghost, with the record's age: how far the newest
+  frame is past the one being applied, as the record is its frame's own capture.
 - **Properties**: to the property sink, for a present ghost; a body that does not hold what its
   flags claimed is refused and counted (`PropsEventStats`). The payload is whole rather than a diff,
   so a client that missed one never holds half a set ([format.md](format.md)).
@@ -227,7 +228,10 @@ Ghost lookups:
 - `GhostPosition`, `GhostClassId`, `GhostDebug`, `GhostsWithEffects`. `GhostPosition` gives the
   newest record's position, the model later records merge onto, without a branch event's; where the
   sampler holds a ghost, event included, is `SnapGhostDebug`'s `posX`, `posY`, `posZ`.
-- `GhostTarget`, `GhostTargetResolved`: the shooter NetID the enter carried, kept after the leave.
+- `GhostTarget`, `GhostTargetResolved`: the shooter NetID the enter carried, kept after the leave,
+  or the one a property set told since, which stands until a set leaves it out or another
+  occupant enters (`ComputeGhostShooter`).
+  `GhostShooterSent`: the same NetID, read without taking `GhostTarget`'s change.
 - `TakeGhostExactVelocity`: the exact velocity the enter's remainders gave, once. A client
   recording's baseline writes the remainders again on each axis whose step still holds it.
 

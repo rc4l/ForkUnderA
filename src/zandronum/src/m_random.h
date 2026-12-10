@@ -279,6 +279,14 @@ extern DWORD staticrngseed;		// Static rngseed that can be set by the user
 extern bool use_staticrng;
 
 
+// [Doruk-Aksoy] uzdoom@3ea5be1ea7: a stream for effects the game never reads back, on the client list, so never saved, summed or drawn from Doom's table.
+class FCRandom : public FRandom
+{
+public:
+	FCRandom() : FRandom(true) {}
+	FCRandom(const char *name) : FRandom(name, true) {}
+};
+
 // M_Random can be used for numbers that do not affect gameplay
 extern FRandom M_Random;
 

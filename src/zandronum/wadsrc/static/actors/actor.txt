@@ -479,11 +479,16 @@ ACTOR Actor native //: Thinker
 	action native A_AttachLightDef(name lightid, name lightdef);	// [Doruk-Aksoy] uzdoom@1dcbe43d95
 	action native A_AttachLight(name lightid, int type, color lightcolor, int radius1, int radius2, int flags = 0);	// [Doruk-Aksoy] uzdoom@1dcbe43d95: what its DECORATE can pass
 	action native A_RemoveLight(name lightid);	// [Doruk-Aksoy] uzdoom@1dcbe43d95
+	action native A_ChangeModel(name modeldef, int modelindex = 0, string modelpath = "", name model = "", int skinindex = 0, string skinpath = "", name skin = "", int flags = 0, int generatorindex = -1, int animationindex = 0, string animationpath = "", name animation = "");	// [Doruk-Aksoy] uzdoom@b55ffdbfd3, the animation ones IQM's and ignored
+	action native A_SetModelFlag(int flag);	// [Doruk-Aksoy] uzdoom@98e6330eaa
+	action native A_ClearModelFlag(int flag);
+	action native A_ResetModelFlags();
 	action native A_SetViewAngle(float angle = 0, int flags = 0, int ptr = AAPTR_DEFAULT);	// [Doruk-Aksoy] uzdoom
 	action native A_SetViewPitch(float pitch, int flags = 0, int ptr = AAPTR_DEFAULT);
 	action native A_SetViewRoll(float roll, int flags = 0, int ptr = AAPTR_DEFAULT);
 	action native A_SetSpriteAngle(float angle = 0, int ptr = AAPTR_DEFAULT);	// [Doruk-Aksoy] uzdoom
 	action native A_SetSpriteRotation(float angle = 0, int ptr = AAPTR_DEFAULT);
+	action native A_SetVisibleRotation(float anglestart = 0, float angleend = 0, float pitchstart = 0, float pitchend = 0, int flags = 0, int ptr = AAPTR_DEFAULT);	// [Doruk-Aksoy] uzdoom
 
 	action native ACS_NamedExecute(string script, int mapnum=0, int arg1=0, int arg2=0, int arg3=0);
 	action native ACS_NamedSuspend(string script, int mapnum=0);

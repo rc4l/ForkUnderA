@@ -1646,7 +1646,7 @@ void APowerDamage::InitEffect( )
 	Super::InitEffect();
 
 	// Use sound channel 5 to avoid interference with other actions.
-	if (Owner != NULL) S_Sound(Owner, 5, SeeSound, 1.0f, ATTN_NONE);
+	if (Owner != NULL) S_Sound(Owner, 5, Ext().SeeSound, 1.0f, ATTN_NONE);
 }
 
 //===========================================================================
@@ -1659,7 +1659,7 @@ void APowerDamage::EndEffect( )
 {
 	Super::EndEffect();
 	// Use sound channel 5 to avoid interference with other actions.
-	if (Owner != NULL) S_Sound(Owner, 5, DeathSound, 1.0f, ATTN_NONE);
+	if (Owner != NULL) S_Sound(Owner, 5, Ext().DeathSound, 1.0f, ATTN_NONE);
 }
 
 //===========================================================================
@@ -1687,7 +1687,7 @@ void APowerDamage::ModifyDamage(int damage, FName damageType, int &newdamage, bo
 		{
 			damage = newdamage = (int)(FixedMul(damage, *pdf));
 			if (*pdf > 0 && damage == 0) damage = newdamage = 1;	// don't allow zero damage as result of an underflow
-			if (Owner != NULL && *pdf > FRACUNIT) S_Sound(Owner, 5, ActiveSound, 1.0f, ATTN_NONE);
+			if (Owner != NULL && *pdf > FRACUNIT) S_Sound(Owner, 5, Ext().ActiveSound, 1.0f, ATTN_NONE);
 		}
 	}
 	if (Inventory != NULL && zs::ChainContinues (this)) Inventory->ModifyDamage(damage, damageType, newdamage, passive);	// [rc4l] features/zscript
@@ -1712,7 +1712,7 @@ void APowerProtection::InitEffect( )
 
 	if (Owner != NULL)
 	{
-		S_Sound(Owner, CHAN_AUTO, SeeSound, 1.0f, ATTN_NONE);
+		S_Sound(Owner, CHAN_AUTO, Ext().SeeSound, 1.0f, ATTN_NONE);
 
 		// Transfer various protection flags if owner does not already have them.
 		// If the owner already has the flag, clear it from the powerup.
@@ -1736,7 +1736,7 @@ void APowerProtection::EndEffect( )
 	Super::EndEffect();
 	if (Owner != NULL)
 	{
-		S_Sound(Owner, CHAN_AUTO, DeathSound, 1.0f, ATTN_NONE);
+		S_Sound(Owner, CHAN_AUTO, Ext().DeathSound, 1.0f, ATTN_NONE);
 		Owner->flags3 &= ~(flags3 & PROTECTION_FLAGS3);
 		Owner->flags5 &= ~(flags5 & PROTECTION_FLAGS5);
 	}
@@ -1764,7 +1764,7 @@ void APowerProtection::ModifyDamage(int damage, FName damageType, int &newdamage
 		if (pdf != NULL)
 		{
 			damage = newdamage = (int)(FixedMul(damage, *pdf));
-			if (Owner != NULL && *pdf < FRACUNIT) S_Sound(Owner, CHAN_AUTO, ActiveSound, 1.0f, ATTN_NONE, true);	// [EP] Inform the clients.
+			if (Owner != NULL && *pdf < FRACUNIT) S_Sound(Owner, CHAN_AUTO, Ext().ActiveSound, 1.0f, ATTN_NONE, true);	// [EP] Inform the clients.
 		}
 	}
 	if (Inventory != NULL && zs::ChainContinues (this))	// [rc4l] features/zscript

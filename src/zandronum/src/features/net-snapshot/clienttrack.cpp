@@ -1634,7 +1634,8 @@ struct SnapEmitRec
 	WORD			id;
 	BYTE			kind;
 	// Body bytes, mask and payload, the id written at encode after the cut.
-	BYTE			len;
+	// [Kaori-Chani] Two bytes, as a props record with a wide length passes 255.
+	WORD			len;
 	bool			census;		// drain records only; the prefix is not tiered
 	BYTE			bytes[SNAP_MAX_EMIT_BYTES];
 	// The census needs the record's final payload offset to know which chunk
@@ -1661,7 +1662,7 @@ static SnapEmitRec & snapcl_PushPrefix(const BYTE * p, unsigned int n,
 	SnapEmitRec er;
 	er.id = id;
 	er.kind = kind;
-	er.len = (BYTE)n;
+	er.len = (WORD)n;
 	er.census = false;
 	er.censusTier = 0;
 	er.censusMask = 0;
@@ -3105,7 +3106,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 					mask, classId, cur, &willHold, targetId, CapturedFlagWords(cur.id), pFrac);
 				er.id = cur.id;
 				er.kind = SNAPEMIT_ENTITY;
-				er.len = (BYTE)n;
+				er.len = (WORD)n;
 				er.census = true;
 				er.censusTier = t;
 				er.censusMask = mask;

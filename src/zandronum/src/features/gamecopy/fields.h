@@ -150,6 +150,7 @@ ZX_ACTOR_DERIVED(float, visibleEndAngle)
 ZX_ACTOR_DERIVED(float, visibleStartPitch)
 ZX_ACTOR_DERIVED(float, visibleEndPitch)
 ZX_ACTOR_DERIVED(double, angledRollOffset)   // [Doruk-Aksoy] its AngledRollOffset (uzdoom@19291c5e5c)
+ZX_ACTOR_DERIVED(const zx::changemodel::ModelOverride *, changedModels)   // [Doruk-Aksoy] what A_ChangeModel changed of its models (features/change-model), interned, so read on any thread
 
 ZX_PLAYER_FIELD(viewz)
 ZX_PLAYER_FIELD(playerstate)
@@ -177,6 +178,7 @@ ZX_PLAYER_DERIVED(bool, hasWeapon)
 ZX_PLAYER_DERIVED(float, weaponFOVScale)
 ZX_PLAYER_DERIVED(const PClass *, weaponType)
 ZX_PLAYER_DERIVED(fixed_t, weaponYAdjust)
+ZX_PLAYER_DERIVED(const zx::changemodel::ModelOverride *, weaponModels)   // [Doruk-Aksoy] what A_ChangeModel changed of its ready weapon's models
 ZX_PLAYER_DERIVED(bool, hudModel)            // [rc4l] MODELDEF draws its weapon as a HUD model
 ZX_PLAYER_DERIVED(FWeaponBobIn, bobIn)       // [rc4l] what P_BobWeapon reads of it
 ZX_PLAYER_DERIVED(std::vector<pspdef_t>, layers)   // [rc4l] its weapon's layers, in draw order

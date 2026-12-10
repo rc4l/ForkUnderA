@@ -29,6 +29,7 @@
 
 
 #include <math.h>
+#include <cstring>
 #ifdef _MSC_VER
 #include <malloc.h>		// for alloca()
 #endif
@@ -114,6 +115,7 @@
 #include "features/decorate-uzdoom/computation/itemflags_compute.h"   // [Doruk-Aksoy] ComputeDmflagsRemovesItem
 #include "features/mapinfo-mapthings/computation/mapthings_compute.h"   // [Doruk-Aksoy] ComputeGameTypeMask
 #include "features/id24-skydefs/skydefs.h"   // [Doruk-Aksoy] zx::skydefs::ApplyFlatMaps
+#include "features/map-lookup/computation/maplookup_compute.h"   // [Doruk-Aksoy] ComputeMapPresence
 
 static_assert( zx::mapthings::kMtfSingle == MTF_SINGLE && zx::mapthings::kMtfCooperative == MTF_COOPERATIVE && zx::mapthings::kMtfDeathmatch == MTF_DEATHMATCH, "[Doruk-Aksoy] mapthings_compute's game-type bits are doomdata.h's" );
 
@@ -587,6 +589,38 @@ bool P_CheckMapData(const char *mapname)
 	if (mapd == NULL) return false;
 	delete mapd;
 	return true;
+}
+
+bool P_FindMap(const char *mapname, int &lumpnum, FString *error)
+{
+	FString fmt;
+	fmt.Format("maps/%s.wad", mapname);
+	const int lumpWad = Wads.CheckNumForFullName(fmt);
+	fmt.Format("maps/%s.map", mapname);
+	const int lumpMap = Wads.CheckNumForFullName(fmt);
+	const int lumpName = strlen(mapname) <= 8 ? Wads.CheckNumForName(mapname) : -1;
+	lumpnum = -1;
+	switch (zx::maplookup::ComputeMapPresence(!strnicmp(mapname, "file:", 5), lumpName, lumpWad, lumpMap))
+	{
+	case zx::maplookup::MapPresence::Absent: return false;
+	case zx::maplookup::MapPresence::Present: lumpnum = zx::maplookup::ComputeMapFileLump(lumpWad, lumpMap); return true;
+	case zx::maplookup::MapPresence::Open: break;
+	}
+	// [TP] P_OpenMapData can throw an error in some cases with the cryptic error message
+	// "'THINGS' not found in'.
+	try
+	{
+		MapData *mdata = P_OpenMapData(mapname, false);
+		if (mdata == NULL) return false;
+		lumpnum = mdata->lumpnum;
+		delete mdata;
+		return true;
+	}
+	catch (CRecoverableError &e)
+	{
+		if (error != NULL) *error = e.GetMessage();
+	}
+	return false;
 }
 
 //===========================================================================

@@ -69,6 +69,7 @@
 #include "sbar.h"
 #include "sv_commands.h"
 #include "features/net-snapshot/capture.h"   // [Kaori-Chani] what the snapshot carries instead
+#include "features/net-snapshot/computation/modeltext_compute.h"   // [Kaori-Chani] model text
 #include "features/net-protocol/lineflags.h"
 #include "features/skywire/computation/sky_wire_compute.h"
 #include "features/hitboxviz/hitboxviz.h"
@@ -647,6 +648,55 @@ void SERVERCOMMANDS_FuaRemoveThingUserLight( AActor *pActor, const char *id, ULO
 	ServerCommands::FuaRemoveThingUserLight command;
 	command.SetActor( pActor );
 	command.SetId( id );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+// [Kaori-Chani] features/net-snapshot: a sector's skyboxes by net id and its no-skybox bits.
+void SERVERCOMMANDS_FuaSectorSkybox( sector_t *pSector, unsigned short ceiling,
+	unsigned short floor, bool noCeiling, bool noFloor, ULONG ulPlayerExtra,
+	ServerCommandFlags flags )
+{
+	ServerCommands::FuaSectorSkybox command;
+	command.SetSector( pSector );
+	command.SetCeiling( ceiling );
+	command.SetFloor( floor );
+	command.SetNoCeiling( noCeiling );
+	command.SetNoFloor( noFloor );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+//
+// [Doruk-Aksoy] features/change-model: an actor's changed models as their text, to every client or, with SVCF_ONLYTHISCLIENT, a joiner.
+void SERVERCOMMANDS_FuaThingModelData( AActor *pActor, const char *data, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	// [Kaori-Chani] features/net-snapshot: at level 3 too, where a mirror draws its own models,
+	// but not for a routed cosmetic, whose client copy changes its own.
+	if (( pActor != NULL ) && ( zx::netsnapshot::ComputeModelTextSends( pActor->NetID != 0,
+		zx::netsnapshot::CosmeticRouted( pActor )) == false ))
+		return;
+
+	if ( EnsureActorHasNetID( pActor ) == false )
+		return;
+
+	ServerCommands::FuaThingModelData command;
+	command.SetActor( pActor );
+	command.SetData( data );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+//
+// [Doruk-Aksoy] features/change-model: the same for an item a player carries, by its player and class.
+void SERVERCOMMANDS_FuaPlayerItemModelData( ULONG ulPlayer, const PClass *item, const char *data, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	if ( PLAYER_IsValidPlayer( ulPlayer ) == false )
+		return;
+
+	ServerCommands::FuaPlayerItemModelData command;
+	command.SetPlayer( &players[ulPlayer] );
+	command.SetItem( item );
+	command.SetData( data );
 	command.sendCommandToClients( ulPlayerExtra, flags );
 }
 
@@ -4481,7 +4531,7 @@ void SERVERCOMMANDS_SetSideFlags( ULONG ulSide, ULONG ulPlayerExtra, ServerComma
 //*****************************************************************************
 //*****************************************************************************
 //
-void SERVERCOMMANDS_Sound( LONG lChannel, const char *pszSound, float fVolume, float fAttenuation, ULONG ulPlayerExtra, ServerCommandFlags flags, int pitch )
+void SERVERCOMMANDS_Sound( LONG lChannel, const char *pszSound, float fVolume, float fAttenuation, ULONG ulPlayerExtra, ServerCommandFlags flags, int pitch, float startTime )
 {
 	ServerCommands::Sound command;
 	command.SetChannel( lChannel );
@@ -4489,6 +4539,7 @@ void SERVERCOMMANDS_Sound( LONG lChannel, const char *pszSound, float fVolume, f
 	command.SetVolume( ComputeSoundVolumeToWire( fVolume ) );
 	command.SetAttenuation( NETWORK_AttenuationFloatToInt ( fAttenuation ) );
 	command.SetPitch( pitch );	// [rc4l] -1 = default
+	command.SetStartTime( startTime );	// [Doruk-Aksoy] uzdoom@b7e1a35e6f: a local sound started partway in
 	command.sendCommandToClients ( ulPlayerExtra, flags );
 }
 
@@ -5136,18 +5187,17 @@ void SERVERCOMMANDS_SetThingSpriteOrientation( AActor *mobj, unsigned int orient
 	ServerCommands::SetThingSpriteOrientation command;
 	command.SetActor( mobj );
 	command.SetOrientflags( orientFlags );
-	if ( orientFlags & SPRITEORIENT_ROLL )
-		command.SetRoll( mobj->roll );
-	if ( orientFlags & SPRITEORIENT_OFFSET )
-	{
-		command.SetOffsetx( mobj->Ext().SpriteOffsetX );
-		command.SetOffsety( mobj->Ext().SpriteOffsetY );
-	}
-	if ( orientFlags & SPRITEORIENT_SPRITEANGLES )
-	{
-		command.SetSpriteangle( mobj->Ext().SpriteAngle );
-		command.SetSpriterotation( mobj->Ext().SpriteRotation );
-	}
+	// [Kaori-Chani] Every field whatever the flags, as the generated check wants all of them and warns
+	// on each send otherwise, while the build still writes only the flagged ones.
+	command.SetRoll( mobj->roll );
+	command.SetOffsetx( mobj->Ext().SpriteOffsetX );
+	command.SetOffsety( mobj->Ext().SpriteOffsetY );
+	command.SetSpriteangle( mobj->Ext().SpriteAngle );
+	command.SetSpriterotation( mobj->Ext().SpriteRotation );
+	command.SetVisiblestartangle( mobj->Ext().VisibleStartAngle );
+	command.SetVisibleendangle( mobj->Ext().VisibleEndAngle );
+	command.SetVisiblestartpitch( mobj->Ext().VisibleStartPitch );
+	command.SetVisibleendpitch( mobj->Ext().VisibleEndPitch );
 	command.sendCommandToClients( ulPlayerExtra, flags );
 }
 

@@ -65,6 +65,7 @@
 #include "features/mapinfo-id24-interlevel/computation/interlevel_compute.h"	// [Doruk-Aksoy] ComputeId24LevelNum
 #include "features/mbf21/computation/complvl_compute.h"	// [rc4l] ComputeComplevel
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
+#include "features/materials/materials.h"	// [Doruk-Aksoy] LoadTranslationReference
 
 TArray<cluster_info_t> wadclusterinfos;
 TArray<level_info_t> wadlevelinfos;
@@ -2658,6 +2659,8 @@ void G_ParseMapInfo (FString basemapinfo)
 	atterm(ClearMapinfo);
 	zx::monsterstairs::ResetGameInfo();	// [Doruk-Aksoy] GAMEINFO's choice is read again below, never inherited from the last wad set
 	gameinfo.fua_duplicateClasses = zx::decorateuzdoom::kDuplicateFirstWins;	// [Doruk-Aksoy] likewise read again below
+	gameinfo.fua_partialTranslations = false;	// [Doruk-Aksoy] likewise read again below
+	gameinfo.fua_translationPalette = "";	// [Doruk-Aksoy] likewise read again below
 	GI_ResetMoveSpeeds();
 
 	// Parse the default MAPINFO for the current game. This lump *MUST* come from zdoom.pk3.
@@ -2706,6 +2709,7 @@ void G_ParseMapInfo (FString basemapinfo)
 		parse.ParseMapInfo(lump, gamedefaults, defaultinfo);
 	}
 	zx::umapinfo::CommitUMapInfo(&gamedefaults);
+	zx::materials::LoadTranslationReference();	// [Doruk-Aksoy] GAMEINFO's fua_translationpalette, now read
 
 	// [Doruk-Aksoy] uzdoom@e88d91289: a map some other map's secret exit leads to is a secret map.
 	for (unsigned int i = 0; i < wadlevelinfos.Size(); i++)

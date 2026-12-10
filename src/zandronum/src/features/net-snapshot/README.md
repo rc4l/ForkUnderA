@@ -67,9 +67,26 @@ checksum. `stream.h` reads a `.zsnap`, the server's recording, whose records are
     destroyed where the map resets (`ComputeCensusAbsence`), so each reaches clients as a leave. A
     hidden actor sits in `AInventory`'s `HideIndefinitely`, which no other class's state index can
     name, so without the leave a client's mirror holds its last frame for good (`netresethide`).
+    Since Phase 6 step 3c2 it leaves out a level-spawned `ALLOWCLIENTSPAWN` thing too, which every
+    client spawns itself and stock's full update skips (`sv_main.cpp`): a stack point, whose mirror
+    stood beside the client's own (`netstackpoints`). A sky viewpoint is not one: only `StackPoint`
+    carries the flag. A map-placed dynamic light carries it but never had a mirror, as
+    `network.cpp` gives no `DynamicLight` class a network index, so the leave only spares its
+    capture.
+  - A mirror's `BeginPlay` runs at tid 0 and net id 0, where `ASkyViewpoint::BeginPlay` takes an
+    empty default skybox, so `ghost_CreateMirror` puts the default back around the spawn. Since
+    Phase 6 step 3c2 the client keeps the server's default by net id (`TakeDefaultSkybox`, from
+    `SetDefaultSkybox`) and makes the legacy copy or mirror holding it the default, or the mirror as
+    it enters, again after a leave, and a map reset that moves the default to a new actor sends the
+    command again (`SendDefaultSkybox`). The cull never evicts a mirror: a ghost leaves only when
+    its id leaves the capture (`netskybox`, read through `world.skybox`). A level-3 client has no
+    legacy `SkyPicker` to run, so the server sends each sector's skyboxes by net id and its
+    no-skybox bits (`SVC2_FUASECTORSKYBOX`, from `SendSectorSkyboxes`) at a join and two tics
+    after a map reset, stack points left to the client's own, and the client keeps each plane by
+    id and points it the same way (`TakeSectorSkybox`).
   - Below level 3 the flag commands still reach the hidden legacy copy, so each frame the mirror a
     client draws takes the copy's `renderflags` and `renderflags2` (`ghost_FollowRenderFlags`,
-    `ComputeMirrorRenderWord`), all but two bits. `SNAPMISC_INVISIBLE` and the trail-smoke rule set
+    `ComputeMirrorRenderWord`), all but two bits. `SNAPMISC_INVISIBLE` sets
     `RF_INVISIBLE` just after, and `RF_FULLBRIGHT` is the mirror's own `SetState`'s, as the copy's
     state is assigned, not entered. `decorateflags`' snapshot config compares each client's mirrors
     with the server's render words and fails without the rule, and its bright-cycling actor holds
@@ -490,10 +507,15 @@ Each hook is one call from a stock file into the module, listed here as it lands
   `MirrorForNetID`, for the ten commands `ghost_CommandAcceptsGhost` admits -- `SoundActor`,
   `SoundActorIfNotPlaying`, `StopSound`, `FuaSoundVolume`, `FuaSoundPitch`, `FuaSoundActorAt`,
   `SpawnBlood`, `SpawnBloodSplatter`, `SpawnBloodSplatter2` and `StartConversation` -- and, for the
-  activator of `ACSScriptExecute` and `ACSSendString`, a monster's `WeaponRailgun` and a player's
-  `SetPlayerCamera` (`ghost_StandInCommand`), to a mirror that stands in for its actor.
-  `FuaThingStick` and `SetThingProperty` (`ghost_MirrorHoldsCommand`) take such a mirror too,
-  uncounted, for features/sticky's stick and `StickHostAlpha`, the one property
+  activator of `ACSScriptExecute` and `ACSSendString`, a monster's `WeaponRailgun`, a player's
+  `SetPlayerCamera`, and the attacker `DamagePlayer`, `DamagePlayerWithType` and `KillPlayer` name,
+  with `KillPlayer`'s inflictor (`ghost_StandInCommand`), to a mirror that stands in for its actor.
+  Only a script's and a camera's wait for a mirror yet to enter (`ghost_StandInWaits`); a rail, a
+  hurt and a death run at once with what they find, as legacy's do. Since Phase 6 step 3c2, a
+  level-3 client's dying view turns to a monster that killed it (`P_DeathThink` reads
+  `player->attacker`), and `ClientObituary` prints that monster's obituary rather than the generic
+  death (`netobituary`). `FuaThingStick` and `SetThingProperty` (`ghost_MirrorHoldsCommand`) take
+  such a mirror too, uncounted, for features/sticky's stick and `StickHostAlpha`, the one property
   `SuppressesLegacyProperty` lets through at level 3. `client_EarthQuake` and
   `client_SetCameraToTexture` find their actor through `ActorForNetID`, and
   `SVC2_STOPALLSOUNDSONTHING` stops the mirror's sounds too (`StopMirrorSounds`), as from level 2 an
@@ -501,7 +523,7 @@ Each hook is one call from a stock file into the module, listed here as it lands
   NetID (62 with an actor field of their own, and `SoundActorIfNotPlaying`, which inherits
   `SoundActor`'s), 41 have senders that stop at nolegacy 3 for an actor the snapshot carries,
   `SetWeaponAmmoGive` is never sent, and 21 still arrive there, where `SpawnThing` never made the
-  actor: the ten above, the four stand-ins, the two a mirror holds, and five that name a player (the
+  actor: the ten above, the seven stand-ins, the two a mirror holds, and two that name a player (the
   misses below). One of the 41, `FuaThingBurrow`, stops in its one caller, `SendThingBurrow`, rather
   than in `SERVERCOMMANDS_FuaThingBurrow`. Sound, blood, conversation and scripts keep separate
   counters, so one window's figures stay comparable across them, and a miss records which of three
@@ -517,9 +539,9 @@ Each hook is one call from a stock file into the module, listed here as it lands
     the other way (`g_mirrorIdOf`), so `NetIDOf` and `ActorBehindMirror` take one read. A
     mirror never enters `g_ActorNetIDList`, where every hand-written resolver would find it,
     some to destroy or replace what holds the id. The `[snap] netid` line counts the net ids a
-    standing mirror may answer, scripts', a monster's rail and a quake's centre: to a mirror,
-    legacy, and lost by the three causes. The bridge's `world.quakes` lists a quake on a mirror
-    under its snapshot id (`NetIDOf`).
+    standing mirror may answer, scripts', a monster's rail, a player's attacker and a quake's
+    centre: to a mirror, legacy, and lost by the three causes. The bridge's `world.quakes` lists a
+    quake on a mirror under its snapshot id (`NetIDOf`).
   - **Searches add the standing mirrors after their thinker walk**, since a mirror stays in
     `STAT_INFO` where no default walk looks (`StandingMirrorAt`): ACS `ThingCount` with tid 0
     (`CountStandingMirrors`, living ones only, a corpse told by the wire's bit, which lands with
@@ -612,6 +634,18 @@ Each hook is one call from a stock file into the module, listed here as it lands
     any events setting (`ComputeCosClientMakes`), as either would double them. Before the mirror
     ran it, a Revenant's tracer smoked on no client at either level (`netmirrorworld` part I), and
     on a client `A_Tracer` returns before it steers, so running it on a mirror moves nothing.
+  - **A fast projectile's trail is each client's own.** `AFastProjectile::Tick` runs `Effect`
+    eight times a tic, and the server's trail spawns there now take neither a net id nor an event
+    (`ComputeTrailLeftToClients`), where at level 3 each went as a cosmetic event. A level-3
+    mirror with no legacy copy runs its own `Effect` along its drawn advance at stock's spacing
+    (`ComputeTrailPoints`, `netfasttrail`); below level 3 the legacy copy makes the trail, as at
+    legacy.
+  - **Rocket and grenade smoke is each client's own.** A server, snapshot or not, skips
+    `AActor::Tick`'s smoke (`MakesSmokeTrails`), which reached a client as mirrors carrying the
+    server's `RF_INVISIBLE`. A mirror standing alone spawns its own wherever stock's `Tick` would
+    (`ComputeSmokes`), at its cadence along the drawn advance (`ghost_DeriveSmoke`,
+    `netsmoketrail`), at level 2 too, as the hidden copy doesn't tick, and hides it by this client's
+    `cl_rockettrails`.
   - **A script call can arrive before its activator's mirror.** The call is reliable, and the
     mirror's enter is unreliable and budgeted, so a script started on a fresh spawn, or for a
     late joiner, can find no actor. Where the parse found nothing for a named id that has not
@@ -659,18 +693,27 @@ Each hook is one call from a stock file into the module, listed here as it lands
     too) and `MoveThingExactWhole` (a death's place among its callers) at level 3, and
     `PlayBounceSound` wherever `SoundEventsCarry` says the bounce's own sound goes as a sound
     event, from level 2, where the command played it again on the hidden copy (`netsuppress`).
-    - **Not mirrored:** what an `AmbientSound` or `SoundSequence` actor's own `Activate` and
-      `Deactivate` do on a client. From level 2 the server's sounds for it reach the mirror as
-      sound events, and its stop reaches no client, since `S_StopSound` sends one for a player
-      alone (`SendPlayerStopSound`), so a looping sound switched off would play on; at level 2
-      the hidden copy plays its own beside them. This is read from the code, not yet heard;
-      Phase 6 step 3c2 takes it, with a fail-first on a client's channels on the actor after a
-      server `Thing_Deactivate`.
-  - The other misses, which Phase 6 step 3c's sweep leaves as they are, are the five commands
+    - **The ambient stop:** since Phase 6 step 3c2 `S_StopSound` sends `StopSound` for any actor
+      whose sounds go as sound events (`SoundEventsCarry`), to each client holding it, as it did for
+      a player alone (`SendActorStopSound`). From level 2 an `AmbientSound`'s or `SoundSequence`'s
+      sounds play on its mirror, which runs no `Deactivate`, so a loop switched off on the server
+      played on (`netambient`). Neither class carries `ALLOWCLIENTSPAWN`, so a client's copy is the
+      server's. A level-2 limit: a `SoundSequence`'s hidden copy runs its own sequence beside the
+      server's sound events, so it plays twice. Still open at level 3: an `AmbientSound` with
+      distances plays through `S_SoundMinMaxDist`, which sends nothing (step 3d).
+    - **Kept loops:** since Phase 6 step 3c2 a client keeps a loop started on a net id with no
+      actor here yet by that id (`KeepSoundStart`), with its later stop, volume and pitch, and the
+      mirror starts it as it enters. The spec lets the actor of `SoundActor`, `StopSound`,
+      `FuaSoundVolume` and `FuaSoundPitch` be null for that. The full update's looping sounds come
+      before any mirror enters, so a level-3 joiner lost them (`netsoundvolume`'s `snap3`).
+    - **Loops at the join:** since Phase 6 step 3c2 `BroadcastActorSound` registers a loop on an
+      actor with a net id in the server's looping registry, which only `A_PlaySound` and ACS fed,
+      so the full update replays a continuous `AmbientSound` the map started before anyone joined.
+      It sends a loop to every client however far, since a client starts it evicted, as a legacy
+      copy does, and by id whatever the belief's age, never as a point, which drops the loop.
+      `SendActorStopSound` drops the stopped slot (`netambientjoin`).
+  - The other misses, which Phase 6 step 3c's sweep leaves as they are, are the two commands
     that name a player, whose id is never mirrored:
-    - `DamagePlayer`, `DamagePlayerWithType` and `KillPlayer` pass `allowNull`, so only the
-      attacker is lost: a level-3 client's dying view doesn't turn to a monster that killed it
-      (`P_DeathThink` reads `player->attacker`).
     - `FuaSetPlayerField` names the player's pawn.
     - `SecretFound` resolves a player, but a monster or a script's activator gets only a
       warning, the count coming from `SetMapNumFoundSecrets`.
@@ -857,7 +900,7 @@ Each hook is one call from a stock file into the module, listed here as it lands
   age; `GhostSoundHandled( )` at the head of the actor form of `S_Sound`, the double-play guard;
   `SoundUnplayable( )` ahead of each of the three stock sends, screening out a call with no sound
   or no volume; and `BroadcastActorSound( )` on the actor send, which takes that send by table
-  index under the gate and answers true when it has. `S_StopSound` calls `SendPlayerStopSound( )`,
+  index under the gate and answers true when it has. `S_StopSound` calls `SendActorStopSound( )`,
   since no state record carries a stop and a mirror runs no states. Beside them `S_SoundStarts( )`,
   the channels `S_StartSound` has handed out, which a point sound's pending record reads to know
   whether its own sound started.
@@ -1002,6 +1045,12 @@ Each hook is one call from a stock file into the module, listed here as it lands
   runs and cleared after it, so a spawn from `PostBeginPlay` or `Tick` has a spawner while ACS
   and level code outside a thinker's turn have none. Read on the same terms as the pointer
   above.
+- `a_fastprojectile.cpp`, `AFastProjectile::Tick`: `FastProjectileEffect` in place of the
+  `Effect` call, which notes the projectile around it, so the cosmetic route knows a spawn there
+  is its trail. `EmulateQuietFastStep` (features/swept-missiles) calls it the same way for the
+  quiet steps the sweep skips, which in open space are most of them.
+- `p_mobj.cpp`, `AActor::Tick`: `MakesSmokeTrails` before the rocket and grenade smoke, which a
+  server skips.
 - `p_spec.cpp`, `P_SpawnSpecials`: `sector->SavedTimedDoor` beside each of the two timed-door
   spawner calls, and `g_game.cpp`, `GAME_ResetMap`: the loop that spawns them again after the
   plane writes. `SavedSpecial` cannot hold these two, the spawner zeroing `special` as it

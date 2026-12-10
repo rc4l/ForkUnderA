@@ -4441,7 +4441,7 @@ a4142ad9fba4fb26eea2b60277012d6f78dc7766	2016-08-07T20:09:59Z	Re-allow action fu
 db9f4c13857f785b589bfdb01684c38557611a79	2016-08-07T20:10:00Z	Re-allow indexes as state parameter in sequences	adapted	jump offsets in thingdef_parse via CreateJumpOffset (features/decorate-uzdoom decorateexpr)	708187d12
 2ef51d0d501dccf4d2151f0a2cc85802e7758153	2016-08-07T20:10:00Z	Re-allow casts in sequences	adapted	features/decorate-blocks runs { } blocks on the pre-VM expression tree, no VM: bool(), int() and float() casts.	6203da08c
 8437313e7c2d5d8c2db8419da8c00cf4b0759cdf	2016-08-07T20:10:01Z	Added post/pre increment/decrement operators to DECORATE	adapted	features/decorate-blocks runs { } blocks on the pre-VM expression tree, no VM: ++ and -- on the same targets.	6203da08c
-90cc79a902002c68f5a910dccee1b9e018024459	2016-08-07T20:10:01Z	Added the direct assignment operator to DECORATE	adapted	features/decorate-blocks runs { } blocks on the pre-VM expression tree, no VM: = on user variables and arrays, and on angle, pitch, roll, alpha, scalex, scaley through their A_ setters; other native fields are a load error.	6203da08c
+90cc79a902002c68f5a910dccee1b9e018024459	2016-08-07T20:10:01Z	Added the direct assignment operator to DECORATE	adapted	features/decorate-blocks runs { } blocks on the pre-VM expression tree, no VM: = on user variables and arrays, on angle, pitch, roll, alpha, scalex, scaley through their A_ setters, and on every member UZDoom leaves writable through its address, the server sending each change; UZDoom's read-only members and the class-kept bounce factors are a load error. no-file-overlap: blocks live in features/decorate-blocks, not upstream's thingdef files	6203da08c,4415a4b39
 e79c0225ed7a635870f1d22e31cc9ad45be5fb2f	2016-08-07T20:10:02Z	Added all compound assignment operators to DECORATE	adapted	features/decorate-blocks runs { } blocks on the pre-VM expression tree, no VM: compound assignments on the same targets.	6203da08c
 b97024b710ff796391f0c7dda9606b38d8e4608b	2016-08-07T20:10:02Z	The return statement now accepts any expression as its return value	adapted	features/decorate-blocks runs { } blocks on the pre-VM expression tree, no VM: return takes any expression: a state, a state call, or a value for CallStateChain.	6203da08c
 9a5cbbe6d8d49740caa94f17eb9eca0bc19e0f5a	2016-08-07T20:13:55Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
@@ -4860,7 +4860,7 @@ c21090333fd1f65bccb0e9bc3621942012b502a9	2016-09-24T06:17:49Z	Merge remote-track
 fa52c9d098a04e3d2585edef6b2cb61097885181	2016-09-24T07:17:17Z	Add first level folder contents to SOURCES for PK3 targets, so I can open the files from Visual Studio.	pending		/
 19c3529d32f467ca0bec0344c450b8c89a9085f0	2016-09-24T07:17:17Z	Add a comment describing my enhancement to the CMake PK3 target rule.	pending		/
 e9f31e5f95c6a24040567f58fa8440d46387f4aa	2016-09-24T07:17:18Z	Fix tabbing of recent change to CMakeLists.txt to match previous version.	pending		/
-dfa4f38c8ffafdb9dc5b36d4badd2315f00a7f7d	2016-09-24T07:17:18Z	Updated to new save game code.	pending	MASKROTATION, ABSMASKANGLE/PITCH, VisibleAngles/VisiblePitch ported in cb32ba207; A_SetVisibleRotation and VRF_ wait for the functions PR (the fields then need saving and sending)	/
+dfa4f38c8ffafdb9dc5b36d4badd2315f00a7f7d	2016-09-24T07:17:18Z	Updated to new save game code.	adapted	MASKROTATION, ABSMASKANGLE/PITCH, VisibleAngles/VisiblePitch ported in cb32ba207; A_SetVisibleRotation and VRF_ in 746fc5702 as a DECORATE action, the range saved (SAVEVER 4576) and sent in SetThingSpriteOrientation	cb32ba207,746fc5702
 3862c77b4b70fdb213478f52e04228a0a7259f5e	2016-09-24T07:18:25Z	- undid savegame version bump because it's not needed.	pending		/
 6b02ea9871bc39680966602576b8b5f7bd11441d	2016-09-24T07:28:09Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
 561edd31eca39b8e6b3f0bf77cbd4a8454b9ff99	2016-09-24T07:29:00Z	Added check for angle visibility for GZDoom.	pending		/
@@ -14013,7 +14013,7 @@ fca3da8af4d614abd882f829d37de76aad884d32	2020-01-03T04:52:01Z	Update and clarify
 4253fb6b4a8149c84dd76d3ede0c9728d92728d2	2020-01-04T08:48:04Z	Merge branch 'zmusic_dll'	pending		/
 8b3c03d41602828b1c3e5973cb18bce6b79023c3	2020-01-04T09:45:22Z	- fixed Doom64 style lighting.	pending		/
 651dfbc49fcb06cb63c7e23191972d86f16e856e	2020-01-04T10:59:26Z	- fixed a few compilation warnings	pending		/
-b7e1a35e6f1881f1040e9488a413be7db8bb96d9	2020-01-04T13:25:55Z	- cleaned up the parameters of A_StartSound.	pending		/
+b7e1a35e6f1881f1040e9488a413be7db8bb96d9	2020-01-04T13:25:55Z	- cleaned up the parameters of A_StartSound.	adapted	CHANF_LOCAL through PlayLocalSound (a source-less NOSTOP check), A_PlaySound/ACS local loops add NOSTOP, ACS channel CHANF_LOCAL; ZScript signature cleanup n/a	fc3b09c1f54ce2aaae151ec8a0162253e22cdb53
 4a67bfcddb1f6927482f5a9014290d490f28d931	2020-01-04T13:25:55Z	- deprecated A_PlaySound for real and transitoned the internal scripts to A_StartSound	pending		/
 c0b9bb6e760bd88158373c52b36b6d96472bb493	2020-01-04T13:25:56Z	- bumped ZScript version to 4.3 and silenced the remaining deprecation warnings.	pending		/
 6ccbccc3de82259a8362b3673977ff6eab37ac43	2020-01-04T18:11:31Z	Removed a redundant switch and added a default case to the mixin parsing code to shut GCC up.	pending		/
@@ -16134,19 +16134,19 @@ f13e95ccbee7bd2610fc0603fddda62aff4bb6c8	2022-07-17T08:22:48Z	- also allocate FD
 d2454d4b3b8d896d3b6a693c4a7db1177aff2e7b	2022-07-20T12:41:06Z	- DirectInput cleanup	pending		/
 f4f701a45cb7e31b4fc0f7ae25eb20f65a8de5d1	2022-07-21T17:22:52Z	- add longsavemessages to simple menu. set longsavemessages default to false.	pending		/
 e649357d4eaface190f770dd1358f3e59ff39168	2022-07-22T06:35:56Z	- fixed return values of FTextureAnimator::AddAnim	pending		/
-5abadd3aabe14fbfa72accd62e1996655045cdc0	2022-07-22T15:11:59Z	A_ChangeModeldef	pending		/
+5abadd3aabe14fbfa72accd62e1996655045cdc0	2022-07-22T15:11:59Z	A_ChangeModeldef	adapted	features/change-model: A_ChangeModel's spec kept as text (saves, wire), drawn through interned MODELDEF frame copies; IQM animation args ignored	85d7d0ee469e00756b71793a9545570c96b03616
 c304a8f9747320a9209f8eadea12e96c4bef4f38	2022-07-22T15:11:59Z	Changed static arrays to TArrays	pending		/
 e827e9b0860f92beb4711226085e44b5e04e2411	2022-07-22T15:11:59Z	TArrays to TObjPtr	pending		/
 83a23c65253414132d837f5d19eeb102f5386fd1	2022-07-22T15:11:59Z	Other updates	pending		/
 5b8789977a3c833cdf00ad3158c9b6d387918883	2022-07-22T15:11:59Z	Another fix, most serialization is working	pending		/
-6d00e4a3f36288297d13376000142faf83371b90	2022-07-22T15:11:59Z	Finished serializing	pending		/
+6d00e4a3f36288297d13376000142faf83371b90	2022-07-22T15:11:59Z	Finished serializing	adapted	features/change-model: A_ChangeModel's spec kept as text (saves, wire), drawn through interned MODELDEF frame copies; IQM animation args ignored | no-file-overlap: UZDoom wrote it in ZScript and models.cpp; ours is DECORATE natives in features/change-model and thingdef_codeptr.cpp	85d7d0ee469e00756b71793a9545570c96b03616
 9f2c7c850d5329e8823937253ff5f32d35be1987	2022-07-22T15:11:59Z	Update p_actionfunctions.cpp	pending		/
 9805851bd8f005ea79adc584b78d48b7a3cbad3e	2022-07-22T15:11:59Z	Update p_actionfunctions.cpp	pending		/
 11f342795b174f5e5eba46b3160f1ffd123d1aad	2022-07-22T15:11:59Z	I did a no no	pending		/
-ec3d81a34ff99d0226a239073bbb13a0013c53fb	2022-07-22T15:11:59Z	More fixes	pending		/
-69ee1eb0a2404fefb62436a7dc89312347b24397	2022-07-22T15:11:59Z	Surfaceskin modification	pending		/
+ec3d81a34ff99d0226a239073bbb13a0013c53fb	2022-07-22T15:11:59Z	More fixes	adapted	features/change-model: A_ChangeModel's spec kept as text (saves, wire), drawn through interned MODELDEF frame copies; IQM animation args ignored | no-file-overlap: UZDoom wrote it in ZScript and models.cpp; ours is DECORATE natives in features/change-model and thingdef_codeptr.cpp	85d7d0ee469e00756b71793a9545570c96b03616
+69ee1eb0a2404fefb62436a7dc89312347b24397	2022-07-22T15:11:59Z	Surfaceskin modification	adapted	features/change-model: A_ChangeModel's spec kept as text (saves, wire), drawn through interned MODELDEF frame copies; IQM animation args ignored	85d7d0ee469e00756b71793a9545570c96b03616
 fa6dfdf64c60b8984c18185af0a21bbef453080b	2022-07-22T15:11:59Z	Update p_actionfunctions.cpp	pending		/
-9ab65578226b69583ca257edbe96f260ac365e57	2022-07-22T15:11:59Z	A_ChangeModel now has generatorIndex	pending		/
+9ab65578226b69583ca257edbe96f260ac365e57	2022-07-22T15:11:59Z	A_ChangeModel now has generatorIndex	adapted	features/change-model: A_ChangeModel's spec kept as text (saves, wire), drawn through interned MODELDEF frame copies; IQM animation args ignored	85d7d0ee469e00756b71793a9545570c96b03616
 0665a2825335fe5d3b285cfaee548b9cc6d3bf1f	2022-07-23T06:51:27Z	- removed some redundant chaaracters from the Doom SmallFont.	pending		/
 76c8214d677dc0172a313905d3571fb5e53ced65	2022-07-23T08:10:15Z	- fixed destructive logic and memory allocation issues in RenderFrameModels.	pending		/
 9875850c195012b50d52ae16b2a4df7720084cdc	2022-07-23T08:35:01Z	- got rid of the state variables in the model class entirely.	pending		/
@@ -16684,7 +16684,7 @@ a5f0174e0780563325509c99d596d451ece48c73	2023-04-30T14:50:14Z	- addendum to prev
 ca0db39027f7042376e8cc5e6571fc464f3d0eda	2023-05-14T05:21:27Z	Fix BUILD_SHARED_LIBS build option on Windows	pending		/
 1589afb46e3ae50a00886ad20f8a8d85802f63fd	2023-05-14T06:14:47Z	Add Voodoo Zombie Compatflag	pending		/
 677b08406405693ab53c281c4d71c19b9b078030	2023-05-14T06:14:47Z	Fill in ECompatFlags	pending		/
-acfe82b9a832f84a30b93a14172aead7307be1fe	2023-05-27T07:31:17Z	- Backend update from Raze.	pending		/
+acfe82b9a832f84a30b93a14172aead7307be1fe	2023-05-27T07:31:17Z	- Backend update from Raze.	pending	CHANF_SINGULAR taken in fc3b09c1f54ce2aaae151ec8a0162253e22cdb53 (A_StartSound flag beside $singular); the rest of the Raze backend update pending	/
 245dac814ee84bcb1403a0c95f6a1f0a6d0c2734	2023-05-29T05:35:26Z	Add missing include guards	pending		/
 170cc8d7bacb65ae7694ed4639f8ed9fccdb4448	2023-06-11T09:14:35Z	- reduced string duplication in macOS detection	pending		/
 3ddf72104bf14519fb3df3eef7d5eb328525c160	2023-06-11T09:14:58Z	- added detection of macOS 14	pending		/
@@ -16696,11 +16696,11 @@ acfe82b9a832f84a30b93a14172aead7307be1fe	2023-05-27T07:31:17Z	- Backend update f
 c675d60bacefd9c6651b8006f799f7bb55d0870b	2023-06-18T07:44:34Z	- finish the implementation for nosectionmerge.	pending		/
 01dfcc7d9564013ae26c79ecb642e4e5578905b1	2023-06-19T08:31:18Z	Fix compilation on FreeBSD	pending		/
 bc41356b35c29c2b0fec55bb345bc6a5ac824e40	2023-06-19T08:38:35Z	- minor formatting fix	pending		/
-7dda6570ec2cce9799dc26ea794fadb125713349	2023-06-26T04:36:36Z	remove memory leak in `A_ChangeModel`	pending		/
+7dda6570ec2cce9799dc26ea794fadb125713349	2023-06-26T04:36:36Z	remove memory leak in `A_ChangeModel`	skip	features/change-model's A_ChangeModel allocates nothing per call, so it has no leak to remove	/
 30e7b30c45cad7e65339be8f54ea2e2f746362e7	2023-06-26T04:36:36Z	Simplify DirectNativeDesc, allow FName as a native parameter	pending		/
 5b85557ddbc59d6ad2e46d07d1f5d777404e0db2	2023-06-26T04:36:36Z	add TArray::AppendFill for appending a single value multiple times	pending		/
-b55ffdbfd3e0045a05af7b6fb017543b629966e0	2023-06-26T04:36:36Z	major A_ChangeModel cleanup	pending		/
-61d68eb2d6141f6b254df508f4f155ba80cb28d1	2023-06-26T04:36:36Z	Rewrite changed model rendering code, and change how model skins are handled	pending		/
+b55ffdbfd3e0045a05af7b6fb017543b629966e0	2023-06-26T04:36:36Z	major A_ChangeModel cleanup	adapted	features/change-model: A_ChangeModel's spec kept as text (saves, wire), drawn through interned MODELDEF frame copies; IQM animation args ignored	85d7d0ee469e00756b71793a9545570c96b03616
+61d68eb2d6141f6b254df508f4f155ba80cb28d1	2023-06-26T04:36:36Z	Rewrite changed model rendering code, and change how model skins are handled	adapted	features/change-model: A_ChangeModel's spec kept as text (saves, wire), drawn through interned MODELDEF frame copies; IQM animation args ignored	85d7d0ee469e00756b71793a9545570c96b03616
 49eae742721b85e01d8035c1d4d7d83dd23e11f8	2023-06-26T04:36:36Z	assert that FName is a POD and as such is passed directly on registers, so that if it changes to be a non-pod, it won't silently break parameters	pending		/
 0e438f10f3f0bf08e3f51a899bb9d221e77e03c0	2023-06-26T04:36:36Z	fix CMDL_HideModel	pending		/
 c6978c23ab70ed8b464f26f6dda5aab102aeb063	2023-06-26T04:36:36Z	Disable FName as a native parameter	pending		/
@@ -17295,9 +17295,9 @@ a0f52411d3e1a1396957455b4837799d4b32fbe0	2024-01-10T16:09:50Z	Add tabs to the la
 63f1326e621495173cd80a6082cafb3028543ec1	2024-01-11T15:52:12Z	Add support for changing the tab labels	pending		/
 04e6eba9e05162534761460b3bb1d3ebd186fe87	2024-01-11T16:50:26Z	activate localization of tabs and text update.	pending		/
 d789676b26da43d1a67acdaadb498c6e79e52241	2024-01-12T15:53:56Z	Fixed music unpausing when alt-tabbing back.	adapted	stops a pause command being unpaused by alt-tabbing back; our resume guard is paused <= 0 rather than !paused because the background mark occupies the negative range	a92711a
-98e6330eaac751b0cf648f13f18c7ee0383e335c	2024-01-16T15:27:08Z	allow modeldef flags to be overriden	pending		/
-b708e16193dceccd25a25fe4233edafa8f26e17e	2024-01-16T15:27:08Z	fix serialization	pending		/
-79d9217340add28af0c9a7c6565b8bd1be92bff9	2024-01-16T15:27:08Z	Add action versions of the animation/model methods	pending		/
+98e6330eaac751b0cf648f13f18c7ee0383e335c	2024-01-16T15:27:08Z	allow modeldef flags to be overriden	adapted	features/change-model: A_ChangeModel's spec kept as text (saves, wire), drawn through interned MODELDEF frame copies; IQM animation args ignored	85d7d0ee469e00756b71793a9545570c96b03616
+b708e16193dceccd25a25fe4233edafa8f26e17e	2024-01-16T15:27:08Z	fix serialization	adapted	features/change-model: A_ChangeModel's spec kept as text (saves, wire), drawn through interned MODELDEF frame copies; IQM animation args ignored	85d7d0ee469e00756b71793a9545570c96b03616
+79d9217340add28af0c9a7c6565b8bd1be92bff9	2024-01-16T15:27:08Z	Add action versions of the animation/model methods	adapted	features/change-model: A_SetModelFlag, A_ClearModelFlag, A_ResetModelFlags; the IQM animation actions left out | no-file-overlap: UZDoom wrote it in ZScript and models.cpp; ours is DECORATE natives in features/change-model and thingdef_codeptr.cpp	85d7d0ee469e00756b71793a9545570c96b03616
 cfb4e4f105671fb9139f2d8158719b75414bc72a	2024-01-18T06:05:32Z	fix file names in mounted directories.	pending		/
 f9a88f10ed890ed05bfd118e40538a974004b00e	2024-01-18T07:59:48Z	- use correct isHostile checks for target considerations	pending		/
 1c7f1953536b9e13eb1cd84d2190db9544a44e1c	2024-01-18T08:00:44Z	- reverse y offset for SpriteOffset to be consistent with software renderer and past versions	adapted	no-file-overlap: upstream fixed hw_sprites.cpp; here +Y moves down in features/sprites' ComputeSpriteOffsetShift	3a2c6f733
@@ -17405,7 +17405,7 @@ c73ec9702782ffb139b085dbbed19a5b76b63a22	2024-03-17T03:22:42Z	- accidentally add
 caa4728bd447854a5a59f32ce92d651b2402ca63	2024-03-17T20:02:52Z	Export A_DoChase to zscript and make A_Chase a direct native function	pending		/
 e62651e3cfd85886bb01a691136b67fa368e6451	2024-03-17T20:03:54Z	Fixed: A_LookEx did not account for the +LOOKALLAROUND flag.	pending		/
 631eb5847b617a2a09daf7b6859102bc8a7e6ed6	2024-03-17T20:03:54Z	Use fromDeg for angle of 0.	pending		/
-ce479e09ff65216f4b0c65494c3d8b25fdbfb06d	2024-03-17T21:07:50Z	Fix A_ChangeModel serialization	pending		/
+ce479e09ff65216f4b0c65494c3d8b25fdbfb06d	2024-03-17T21:07:50Z	Fix A_ChangeModel serialization	adapted	features/change-model: A_ChangeModel's spec kept as text (saves, wire), drawn through interned MODELDEF frame copies; IQM animation args ignored	85d7d0ee469e00756b71793a9545570c96b03616
 458d81cede493a8e3b2f2d7a64223d206e935ef8	2024-03-17T21:07:50Z	Make TArray take functions by forward-reference and call them by invoke	pending		/
 b1f53e7eb5c470dd3d2afbc840c2712956366de7	2024-03-18T02:00:00Z	src: filesystem: move includes out of the FileSys namespace	pending		/
 071b5c5180566c00c0b9584668dfd1f685a29398	2024-03-22T16:28:02Z	fix argument pointer wrapping in function pointers	pending		/
@@ -17746,9 +17746,9 @@ e898139690d9effdc5309fc4f91753aad3577a09	2024-11-16T02:54:04Z	Fixed static error
 b6fd65988bc4ca7ae4870a2532c99c46b90985cc	2024-11-16T02:54:04Z	Added stubs for NetClose on other platforms	pending		/
 8a14497d8c3658fbcce84e5aee462297977434a2	2024-11-16T02:54:04Z	Port NCMD_EXIT to i_net file	pending		/
 4c140224a25816884e23e68fd98ef1806895dc00	2024-11-16T02:54:04Z	Removed network message entirely	pending		/
-597b06ae52f82a7d38b7887721dd998d0e443401	2024-11-16T02:56:23Z	Added CRandom functions	adapted	DECORATE crandom family and the client stream list; the engine streams UZDoom moved to the client list not taken	72c61e521
+597b06ae52f82a7d38b7887721dd998d0e443401	2024-11-16T02:56:23Z	Added CRandom functions	adapted	DECORATE crandom family and the client stream list; the engine streams followed with uzdoom@3ea5be1ea7	72c61e521908867bf46a76294d161d03213ed01d
 a1a4a97dcd2715ee4a1a062a0557d3d1790a1c66	2024-11-16T02:56:23Z	Added RNG snapshotting for predicting	pending		/
-3ea5be1ea7674e7945355cf4fb3caa95ca7bea8e	2024-11-16T02:56:23Z	Reworked FRandom constructors	pending		/
+3ea5be1ea7674e7945355cf4fb3caa95ca7bea8e	2024-11-16T02:56:23Z	Reworked FRandom constructors	adapted	FCRandom and the engine's effect streams moved to the client list (lights, quake, torch, animations, switches, decals, rail trails, sounds, speech, chain wiggle, client actors); M_Random stays a game stream; FRandom's other constructor rework not needed here	d23b4f541c6d34a5cb854b39d63d274944272538
 268dad18f75f7cce125dfe4c31d65951f9dd1b56	2024-11-16T02:58:28Z	Discs no longer blast players with collision disabled	pending		/
 ab9b6320cb67843980d4c4e6f81323e8b5b04959	2024-11-16T02:58:39Z	Allow easier piece weapon replacing	pending		/
 702ef493f0147fd01f29874bfd6fa7d705f34f8d	2024-11-18T13:04:05Z	Fix and restrict level postprocessor instance	pending		/

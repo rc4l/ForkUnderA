@@ -16,7 +16,7 @@
 #include <math.h>
 #include <cstring>   // [Doruk-Aksoy] memset
 
-static FRandom pr_quake ("Quake");
+static FCRandom pr_quake ("Quake");	// [Doruk-Aksoy] uzdoom@3ea5be1ea7: a client stream
 
 IMPLEMENT_POINTY_CLASS (DEarthquake)
  DECLARE_POINTER (m_Spot)

@@ -2721,7 +2721,7 @@ void AM_drawKeys ()
 }
 
 // [Doruk-Aksoy] Dev tool: the keys the automap draws on easy-key skills, each with the colour its lock gives.
-DEV_MODE_CCMD (fua_dev_automapkeys)
+DIAG_ONLY_CCMD (fua_dev_automapkeys)
 {
 	int P_GetMapColorForKey (AInventory * key);
 	TThinkerIterator<AInventory> it;

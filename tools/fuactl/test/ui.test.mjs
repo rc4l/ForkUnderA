@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   EV_GUI_EVENT, keyDownEvent, keyUpEvent, charEvent, mouseMoveEvent, mouseButtonEvent, wheelEvent, isNavKey,
-  padButtonEvent, padDpadEvent, padButtonKeycode, letterKeycode, pressKey,
+  padButtonEvent, padDpadEvent, padButtonKeycode, letterKeycode, pressKey, shotName,
 } from "../src/ui.mjs";
 
 test("a letter key has its DirectInput scan code", () => {
@@ -73,4 +73,9 @@ test("controller d-pad posts POV-hat keycodes", () => {
   assert.deepEqual(padDpadEvent("up", true), { evtype: 1, subtype: 0, data1: 0x188, data2: 0 });
   assert.deepEqual(padDpadEvent("left", false), { evtype: 2, subtype: 0, data1: 0x18b, data2: 0 });
   assert.throws(() => padDpadEvent("diagonal"));
+});
+
+test("a scenario's screenshot carries its launch's label, so renderers' runs side by side never share one file", () => {
+  assert.equal(shotName("viewroll-level", "MAP01 vk"), "viewroll-level-MAP01_vk");
+  assert.notEqual(shotName("acsranges", "MAP01 vk"), shotName("acsranges", "MAP01 ogl"));
 });

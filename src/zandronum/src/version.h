@@ -222,8 +222,10 @@ int GetRevisionNumber();
 // [Doruk-Aksoy] 4573: actors save their SpawnTime, which GetAge and GetLevelSpawnTime count from (features/decorate-uzdoom, guarded in AActor::Serialize).
 // [Doruk-Aksoy] 4574: actors save the lights A_AttachLightDef and A_AttachLight gave them by id (features/attach-light, guarded in AActor::Serialize).
 // [Doruk-Aksoy] 4575: actors no longer save the fields their class holds for all of them, from SeeState to the ripper budgets (features/actor-layout, older saves read past in AActor::Serialize).
-// [rc4l] 4576: the level saves its script event handlers after its thinkers, none when no scripts are loaded (features/zscript, guarded in ArchiveLevelHandlers).
-#define SAVEVER 4576
+// [Doruk-Aksoy] 4576: actors save their VisibleAngles and VisiblePitch, which A_SetVisibleRotation changes (features/decorate-uzdoom, guarded in AActor::Serialize).
+// [Doruk-Aksoy] 4577: actors save what A_ChangeModel and the model flag actions changed of their models (features/change-model, guarded in AActor::Serialize).
+// [rc4l] 4578: the level saves its script event handlers after its thinkers, none when no scripts are loaded (features/zscript, guarded in ArchiveLevelHandlers).
+#define SAVEVER 4578
 
 
 #define SAVEVERSTRINGIFY2(x) #x

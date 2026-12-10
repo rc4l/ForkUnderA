@@ -169,6 +169,14 @@ public:
 	static FDevModeConsoleCommand Cmd_##n##_Ref (#n, Cmd_##n); \
 	void Cmd_##n (FCommandLine &argv, APlayerPawn *who, int key)
 
+// [Doruk-Aksoy] A dev-mode command a public build (FUA_DIAGNOSTICS off) never registers, so its console does not know the name.
+#ifdef FUA_DIAGNOSTICS
+#define DIAG_ONLY_CCMD(n) DEV_MODE_CCMD(n)
+#else
+#define DIAG_ONLY_CCMD(n) \
+	[[maybe_unused]] static void Cmd_##n (FCommandLine &argv, APlayerPawn *who, int key)
+#endif
+
 const int KEY_DBLCLICKED = 0x8000;
 
 class FConsoleAlias : public FConsoleCommand

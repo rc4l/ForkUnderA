@@ -201,6 +201,7 @@
 #include "features/stock-extras/computation/stockextras_compute.h" // [Doruk-Aksoy] lights.pk3 and brightmaps.pk3
 #include "features/zscript/zscript.h"   // [rc4l] UnloadScripts before the classes go
 #include "computation/cvarinfo_compute.h" // [Doruk-Aksoy] CVARINFO's attribute words
+#include "features/id24-sbardef/sbardef.h" // [Doruk-Aksoy] SBARDEF read beside SBARINFO
 EXTERN_CVAR(Bool, hud_althud)
 void DrawHUD();
 
@@ -3703,6 +3704,7 @@ void D_DoomMain (void)
 
 		//SBarInfo support.
 		SBarInfo::Load();
+		zx::id24sbardef::Load(); // [Doruk-Aksoy] ID24 SBARDEF, drawn by a status bar of its own
 		HUD_InitHud();
 
 		// [AK] Parse any SCORINFO lumps.

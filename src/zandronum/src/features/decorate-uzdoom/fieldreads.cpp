@@ -55,7 +55,7 @@ struct FieldSpec
 };
 
 template<FNameNoInit AActor::*F> ExpVal NameMember(AActor *a) { return Typed(VAL_Name, FName(a->*F)); }
-template<FSoundIDNoInit AActor::*F> ExpVal SoundMember(AActor *a) { return Typed(VAL_Sound, int(a->*F)); }
+template<FSoundID ZxActorExt::*F> ExpVal ExtSound(AActor *a) { return Typed(VAL_Sound, int(a->Ext().*F)); }
 template<typename T, T AActor::*F> ExpVal IntMember(AActor *a) { return Typed(VAL_Int, int(a->*F)); }
 template<fixed_t AActor::*F> ExpVal FixedMember(AActor *a) { return Number(FIXED2DBL(a->*F)); }
 template<typename T, T ZxActorExt::*F> ExpVal ExtInt(AActor *a) { return Typed(VAL_Int, int(a->Ext().*F)); }
@@ -121,11 +121,11 @@ const FieldSpec kFields[] = {
 	{ "PoisonPeriodReceived", VAL_Int, ExtInt<int, &ZxActorExt::PoisonPeriodReceived> },
 	{ "MinRespawnTics", VAL_Int, MinRespawnTicsField },
 	{ "RespawnDice", VAL_Int, RespawnDiceField },
-	{ "AttackSound", VAL_Sound, SoundMember<&AActor::AttackSound> },
-	{ "DeathSound", VAL_Sound, SoundMember<&AActor::DeathSound> },
-	{ "SeeSound", VAL_Sound, SoundMember<&AActor::SeeSound> },
-	{ "PainSound", VAL_Sound, SoundMember<&AActor::PainSound> },
-	{ "ActiveSound", VAL_Sound, SoundMember<&AActor::ActiveSound> },
+	{ "AttackSound", VAL_Sound, ExtSound<&ZxActorExt::AttackSound> },
+	{ "DeathSound", VAL_Sound, ExtSound<&ZxActorExt::DeathSound> },
+	{ "SeeSound", VAL_Sound, ExtSound<&ZxActorExt::SeeSound> },
+	{ "PainSound", VAL_Sound, ExtSound<&ZxActorExt::PainSound> },
+	{ "ActiveSound", VAL_Sound, ExtSound<&ZxActorExt::ActiveSound> },
 	{ "UseSound", VAL_Sound, ClassSound<&ZxClassFields::UseSound> },
 	{ "BounceSound", VAL_Sound, ClassSound<&ZxClassFields::BounceSound> },
 	{ "WallBounceSound", VAL_Sound, ClassSound<&ZxClassFields::WallBounceSound> },

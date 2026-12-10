@@ -17,6 +17,8 @@
 #include <math.h>
 #include <algorithm>	// [Kaori-Chani] std::remove_if, for the early calls a later one drops
 #include <functional>
+#include <map>	// [Kaori-Chani] the kept model texts
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -47,6 +49,8 @@
 #include "s_sound.h"	// the respawn sound a mirrored item makes at its ghost
 #include "a_pickups.h"	// AInventory::DoRespawn, for the same
 #include "r_renderer.h"	// [Kaori-Chani] StateChanged, for a hidden copy's lights
+#include "g_level.h"	// [Kaori-Chani] level.DefaultSkybox, which a mirror never takes itself
+#include "g_shared/a_sharedglobal.h"	// [Kaori-Chani] ASkyViewpoint, the default's class
 #include "features/actormaterials/actormaterials.h"	// a mirror's material
 #include "features/net-snapshot/format.h"
 #include "features/net-snapshot/entities.h"
@@ -55,6 +59,8 @@
 #include "features/net-snapshot/movers.h"
 #include "features/net-snapshot/polyobj.h"
 #include "features/net-snapshot/computation/anim_compute.h"
+#include "features/net-snapshot/computation/skybox_compute.h"	// [Kaori-Chani] the kept planes
+#include "features/net-snapshot/computation/modeltext_compute.h"	// [Kaori-Chani] the kept models
 #include "features/net-snapshot/computation/mover_compute.h"
 #include "features/net-snapshot/computation/sample_compute.h"
 #include "features/net-snapshot/computation/flags_compute.h"
@@ -62,11 +68,22 @@
 #include "features/net-snapshot/computation/smooth_compute.h"
 #include "features/net-snapshot/computation/replay_compute.h"	// [Kaori-Chani] ComputeCensusAdd
 #include "features/net-snapshot/computation/wall_compute.h"
+#include "features/plane-impact/computation/planeimpact_compute.h"	// [Kaori-Chani] plane stops
+#include "features/decorate-uzdoom/computation/spritelook_compute.h"	// [Kaori-Chani] blend flags
+#include "features/thru-bits/computation/thrubits_compute.h"	// [Kaori-Chani] a projectile's stop
+#include "features/testmobjz/computation/testmobjz_compute.h"	// [Kaori-Chani] its clip height
+#include "deathmatch.h"	// [Kaori-Chani] the game mode, for shoot-through-allies
+#include "m_bbox.h"	// [Kaori-Chani] FBoundingBox, a swept path's box
+#include "team.h"
+#include "gamemode.h"
 #include "p_acs.h"	// [Kaori-Chani] ACS_IsCalledFromScript
 #include "features/net-snapshot/computation/follow_compute.h"	// [Doruk-Aksoy] a hidden legacy copy's life
 #include "features/net-snapshot/computation/earlycall_compute.h"	// [Kaori-Chani] early calls
 #include "features/net-snapshot/computation/shot_compute.h"	// [Kaori-Chani] the [snap] shots line
 #include "features/net-snapshot/computation/missileprobe_compute.h"	// [Kaori-Chani] the probe
+#include "features/net-snapshot/computation/trail_compute.h"	// [Kaori-Chani] fast trails
+#include "features/sound-overlap/computation/sound_overlap_compute.h"	// [Kaori-Chani] kept loops
+#include "features/net-snapshot/computation/sound_compute.h"	// [Kaori-Chani] a quiet miss
 #include "features/net-snapshot/capture.h"
 #include "features/net-snapshot/record.h"
 #include "features/net-snapshot/selftest.h"
@@ -140,20 +157,89 @@ struct SnapGhostSprite
 };
 }
 static SnapGhostSprite g_ghostSprite[SNAP_MAXID];
+// [Kaori-Chani] A blend-flagged mirror's looks as last shown, its next tic's starts, the roll and
+// scale told in a tic, held for the next, and the pose's yaw, pitch and alpha held for this one.
+namespace {
+struct GhostShown
+{
+	const AActor *	pMirror;
+	angle_t			angle, roll, heldRoll, ticAngle;
+	fixed_t			pitch, scaleX, scaleY, alpha, heldScaleX, heldScaleY, ticPitch, ticAlpha;
+	int				startTic, looksTic;
+	bool			rollHeld, scaleHeld;
+};
+}
+static TMap<unsigned int, GhostShown> g_shown;
+
+// [Kaori-Chani] Who sets a mirror's attached lights (SetMirrorLights), none until attach-light
+// installs it.
+static zx::netsnapshot::MirrorLightsFn g_mirrorLights = NULL;
+
+void zx::netsnapshot::SetMirrorLights(MirrorLightsFn lights)
+{
+	g_mirrorLights = lights;
+}
+
+// [Kaori-Chani] A told name tag, set only where its text moved since each set allocates, a told
+// tag of no text being none, and else the class's.
+static void ghost_TakeTag(AActor * pMirror, const SnapProps & props)
+{
+	if ((props.flags3 & SNAP_PROPS3_TAG) == 0)
+	{
+		pMirror->SetExt(&ZxActorExt::Tag, pMirror->GetDefault()->Ext().Tag);
+		return;
+	}
+	char tag[SNAP_PROPS_TAG_MAX + 1];
+	memcpy(tag, props.tag, props.tagLen);
+	tag[props.tagLen] = '\0';
+	const FString * const pHeld = pMirror->Ext().Tag;
+	if ((pHeld == NULL) ? (tag[0] != '\0') : (strcmp(pHeld->GetChars(), tag) != 0))
+		pMirror->SetTag(tag);
+}
 
 // Scale, roll, material and args onto one mirror. A flag the set leaves out is the class
 // default, which a mirror spawned from that class already has.
-static void ghost_ApplyPropsTo(AActor * pMirror, const SnapProps & props)
+// [Kaori-Chani] A shown mirror's kept looks, where given, hold the scale and roll its flags blend.
+static void ghost_ApplyPropsTo(AActor * pMirror, const SnapProps & props,
+	GhostShown * pShown = NULL)
 {
 	if (pMirror == NULL)
 		return;
 	const AActor * pDef = pMirror->GetDefault();
-	pMirror->scaleX = (props.flags & SNAP_PROPS_SCALE)
+	const fixed_t scaleX = (props.flags & SNAP_PROPS_SCALE)
 		? DequantScale(props.scaleX) : pDef->scaleX;
-	pMirror->scaleY = (props.flags & SNAP_PROPS_SCALE)
+	const fixed_t scaleY = (props.flags & SNAP_PROPS_SCALE)
 		? DequantScale(props.scaleY) : pDef->scaleY;
-	pMirror->roll = (props.flags & SNAP_PROPS_ROLL)
+	const angle_t roll = (props.flags & SNAP_PROPS_ROLL)
 		? (((angle_t)props.roll) << 16) : pDef->roll;
+	// [Kaori-Chani] Each held for the next tic while its flag blends it, so it changes only where a
+	// tic starts, as the pose does; else taken at once.
+	if ((pShown != NULL) && (pMirror->renderflags2 & RF2_INTERPOLATESCALE))
+	{
+		pShown->heldScaleX = scaleX;
+		pShown->heldScaleY = scaleY;
+		pShown->scaleHeld = true;
+	}
+	else
+	{
+		pMirror->scaleX = scaleX;
+		pMirror->scaleY = scaleY;
+		if (pShown != NULL)
+			pShown->scaleHeld = false;
+	}
+	if ((pShown != NULL) && (pMirror->renderflags & RF_INTERPOLATEANGLES))
+	{
+		pShown->heldRoll = roll;
+		pShown->rollHeld = true;
+	}
+	else
+	{
+		// [Kaori-Chani] With its start, as stock's SetThingSpriteOrientation sets both.
+		pMirror->roll = roll;
+		pMirror->PrevRoll = roll;
+		if (pShown != NULL)
+			pShown->rollHeld = false;
+	}
 	for (unsigned int a = 0; a < SNAP_PROPS_ARG_COUNT; ++a)
 		pMirror->args[a] = ((props.argSet & (1u << a)) != 0) ? props.args[a] : pDef->args[a];
 	// [Kaori-Chani] SetShade picks the palette index from the colour, as the server's did.
@@ -180,6 +266,34 @@ static void ghost_ApplyPropsTo(AActor * pMirror, const SnapProps & props)
 		bAngles ? DequantDegrees(props.spriteAngle) : def.SpriteAngle);
 	pMirror->SetExt(&ZxActorExt::SpriteRotation,
 		bAngles ? DequantDegrees(props.spriteRotation) : def.SpriteRotation);
+	// [Kaori-Chani] A non-player's team and friend player, the class's where not told.
+	pMirror->SetExt(&ZxActorExt::DesignatedTeam,
+		(props.flags2 & SNAP_PROPS2_TEAM) ? (int)props.team : def.DesignatedTeam);
+	pMirror->FriendPlayer = (props.flags2 & SNAP_PROPS2_FRIEND) ? props.friendPlayer
+		: pDef->FriendPlayer;
+	// [Kaori-Chani] A species told by name, else none, which GetSpecies takes as the class's.
+	if (props.flags3 & SNAP_PROPS3_SPECIES)
+	{
+		char species[SNAP_PROPS_SPECIES_MAX + 1];
+		memcpy(species, props.species, props.speciesLen);
+		species[props.speciesLen] = '\0';
+		pMirror->Species = FName(species);
+	}
+	else
+		pMirror->Species = NAME_None;
+	// [Kaori-Chani] Its ThruBits groups and its name tag, the class's where not told.
+	pMirror->ThruBits = (props.flags3 & SNAP_PROPS3_THRUBITS) ? props.thruBits : pDef->ThruBits;
+	ghost_TakeTag(pMirror, props);
+	// [Kaori-Chani] Its visible rotation, #644's four angles, the class's where not told.
+	const bool bVisible = (props.flags3 & SNAP_PROPS3_VISIBLE) != 0;
+	pMirror->SetExt(&ZxActorExt::VisibleStartAngle,
+		bVisible ? (float)DequantDegrees(props.visible[0]) : def.VisibleStartAngle);
+	pMirror->SetExt(&ZxActorExt::VisibleEndAngle,
+		bVisible ? (float)DequantDegrees(props.visible[1]) : def.VisibleEndAngle);
+	pMirror->SetExt(&ZxActorExt::VisibleStartPitch,
+		bVisible ? (float)DequantDegrees(props.visible[2]) : def.VisibleStartPitch);
+	pMirror->SetExt(&ZxActorExt::VisibleEndPitch,
+		bVisible ? (float)DequantDegrees(props.visible[3]) : def.VisibleEndPitch);
 	if (props.flags & SNAP_PROPS_MATERIAL)
 	{
 		char name[SNAP_PROPS_MATNAME_MAX + 1];
@@ -205,6 +319,9 @@ static void ghost_ApplyPropsTo(AActor * pMirror, const SnapProps & props)
 			zx::actormaterials::ApplyActorUniform(pMirror, (int)u, value);
 		}
 	}
+	// [Kaori-Chani] Its attached lights, which the listener sets again only where they moved.
+	if (g_mirrorLights != NULL)
+		g_mirrorLights(pMirror, props);
 }
 
 // From the event: kept for this id, and onto its mirror where one stands.
@@ -222,7 +339,10 @@ static void ghost_ApplyProps(unsigned int id, const SnapProps & props)
 	}
 	if ((g_mirror != NULL) && (id < SNAP_MAXID) && (g_mirror[id] != NULL))
 	{
-		ghost_ApplyPropsTo(g_mirror[id], props);
+		// [Kaori-Chani] A mirror already shown holds what its flags blend for its next tic.
+		GhostShown * const pShown = (g_shown.CountUsed() > 0) ? g_shown.CheckKey(id) : NULL;
+		ghost_ApplyPropsTo(g_mirror[id], props,
+			((pShown != NULL) && (pShown->pMirror == g_mirror[id])) ? pShown : NULL);
 		++g_propsToMirror;
 	}
 	else
@@ -292,8 +412,19 @@ struct GhostWallTrace
 	float	accelZ;
 	WORD	capMS;
 	float	stop;
+	// [Kaori-Chani] The lines' stop and the actors', the tic the actors were walked, and the one it
+	// stops at: a mirror's id, else a NetID, 0 for none.
+	float	lineStop, thingStop;
+	int		thingTic;
+	unsigned int	stopperId;
+	bool	bStopperMirror;
 	// [MGOOOOOO] Whether its burrowing class meets a face ahead the server's missile stops at (SetMirrorStopsAhead).
 	bool	stopsAhead;
+	// [Kaori-Chani] Where its box first touches the floor or ceiling under it (ghost_PlaneStop).
+	float	planeStop;
+	// [Kaori-Chani] Its flag words' summary when the stops were found (SummarizeFlagWords).
+	WORD	flagMask;
+	DWORD	flagDigest;
 };
 static GhostWallTrace * g_wallTrace = NULL;
 static unsigned int g_wallTraces = 0, g_wallClamped = 0, g_ceilClamped = 0;
@@ -392,6 +523,11 @@ static DWORD* g_hidAddedFlags = NULL;
 // Ids whose linkage waits for the frame loop, out of the packet path.
 static BYTE* g_hidRelinkPending = NULL;
 
+// [Kaori-Chani] Ids whose newest pose says a non-player is burrowing (SNAPMISC_BURROWING).
+static BYTE* g_mirrorBurrowing = NULL;
+// [Kaori-Chani] Each id's death entry its newest pose gives (SNAPDEATH_*), a non-player's alone.
+static BYTE* g_mirrorDeathEntry = NULL;
+
 // How many actors we hold hidden.
 static unsigned int g_hidCount = 0;
 
@@ -440,6 +576,10 @@ static void ghost_Init()
 		memset(g_hidAddedFlags, 0, SNAP_MAXID * sizeof(DWORD));
 		g_hidRelinkPending = new BYTE[SNAP_MAXID];
 		memset(g_hidRelinkPending, 0, SNAP_MAXID);
+		g_mirrorBurrowing = new BYTE[SNAP_MAXID];
+		memset(g_mirrorBurrowing, 0, SNAP_MAXID);
+		g_mirrorDeathEntry = new BYTE[SNAP_MAXID];
+		memset(g_mirrorDeathEntry, 0, SNAP_MAXID);
 		g_mirrorTier = new BYTE[SNAP_MAXID];
 		memset(g_mirrorTier, GTIER_NEAR, SNAP_MAXID);
 		g_mirrorAnimTic = new WORD[SNAP_MAXID];
@@ -456,50 +596,6 @@ static void ghost_Init()
 		for (unsigned int i = 0; i < SNAP_MAXID; ++i)
 			g_mirror[i] = NULL;
 	}
-}
-
-// The engine's trail smoke classes through their replacements, resolved per
-// level, as GetReplacement reads the skill.
-static const PClass * g_pTrailSmoke[4] = { NULL, NULL, NULL, NULL };
-static bool g_bTrailSmokeResolved = false;
-
-static void ghost_ResolveTrailSmoke()
-{
-	for (unsigned int i = 0; i < 4; ++i)
-		g_pTrailSmoke[i] = NULL;
-	
-	static const char* const szNames[2] = { "RocketSmokeTrail", "GrenadeSmokeTrail" };
-	for (unsigned int i = 0; i < 2; ++i)
-	{
-		const PClass * pBase = PClass::FindClass(szNames[i]);
-		g_pTrailSmoke[i * 2] = pBase;
-		if ((pBase != NULL) && (pBase->ActorInfo != NULL))
-		{
-			FActorInfo * pRepl = pBase->ActorInfo->GetReplacement();
-			if (pRepl != NULL)
-				g_pTrailSmoke[i * 2 + 1] = pRepl->Class;
-		}
-	}
-	g_bTrailSmokeResolved = true;
-}
-
-static bool ghost_IsTrailSmoke(const PClass * pCls)
-{
-	if (pCls == NULL)
-		return false;
-	
-	if (g_bTrailSmokeResolved == false)
-		ghost_ResolveTrailSmoke();
-
-	for (unsigned int i = 0; i < 4; ++i)
-	{
-		if (g_pTrailSmoke[i] == NULL)
-			continue;
-	
-		if ((pCls == g_pTrailSmoke[i]) || pCls->IsDescendantOf(g_pTrailSmoke[i]))
-			return true;
-	}
-	return false;
 }
 
 // A pending snapshot point sound, by NetID and point, never a pointer.
@@ -591,8 +687,21 @@ struct MsRing : SnapMsRing<const FState*>
 	int				lastAnim;		// gametic of the last per-frame advance
 	bool			bSeed;			// not animating until now: the next record seeds
 	bool			bFresh;			// [Kaori-Chani] made this life, no gap re-seeding it since
+	int				seedTic;		// [Kaori-Chani] gametic of its last seed
 };
 static TMap<unsigned int, MsRing>			g_msRings;		// by id, spawner classes only
+
+// [Kaori-Chani] A fast projectile or smoking mirror's trail: the mirror it is kept for, where and
+// on which tic its last drawn advance ended, the distance past its last spawn, and the smoke count.
+struct GhostTrail
+{
+	const AActor*	pMirror;
+	fixed_t			from[3];
+	int				tic;
+	double			carry;
+	int				smoke;
+};
+static TMap<unsigned int, GhostTrail>		g_trails;		// by id, fast projectiles and smoke
 static TMap<const FState*, bool>			g_msStateOk;	// a spawner whose owner runs no special
 static TMap<const PClass*, unsigned int>	g_msByClass;	// spawned this window
 static int									g_msSetOwed = -1;	// ghost_SetStateSafe spawns, owed this
@@ -749,13 +858,16 @@ static bool ms_Reaches(const FState* pFrom, int ticsLeft, const FState* pTo, int
 // The note's order, after the terminal hold its callers apply.
 static int ms_Classify(const MsRing& ring, const AActor* pActor, const FState* pWire, int recTic, int age)
 {
-	if (ring.bSeed || (ring.count == 0))
+	if (ComputeMsRecordSeeded(ring.bSeed, ring.bFresh, ring.seedTic == gametic))
 		return MS_SEED;
 	const int longest = (pWire->Tics < 0) ? -1 : (pWire->Tics + pWire->TicRange);
 	if (ComputeMsResync(ring, pWire, longest, recTic))
 		return MS_RESYNC;
 	if (ms_Reaches(pActor->state, pActor->tics, pWire, age + SNAP_MS_BEHIND))
 		return MS_BEHIND;
+	// [Kaori-Chani] A fresh ring left empty has entered only the state the behind test walked from.
+	if (ring.count == 0)
+		return MS_JUMP;
 	const SnapMsEntry<const FState*>& oldest = ComputeMsOldest(ring);
 	if (ms_Reaches(oldest.state, oldest.state->Tics, pWire, age + SNAP_MS_SLACK))
 		return MS_UNDECIDED;
@@ -882,6 +994,12 @@ static void ms_Forget(unsigned int id)
 {
 	if (g_msRings.CountUsed() > 0)
 		g_msRings.Remove(id);
+	// [Kaori-Chani] And its kept looks, with any roll or scale held for its next tic.
+	if (g_shown.CountUsed() > 0)
+		g_shown.Remove(id);
+	// [Kaori-Chani] And its trail and smoke count, so a mirror later made at the id starts its own.
+	if (g_trails.CountUsed() > 0)
+		g_trails.Remove(id);
 	// [Kaori-Chani] Every way a mirror goes forgets its ring, so its probe is judged and dropped
 	// here.
 	GhostProbe* const pP = (g_probes.CountUsed() > 0) ? g_probes.CheckKey(id) : NULL;
@@ -1297,8 +1415,61 @@ void zx::netsnapshot::CosmeticCountsReset()
 	g_cosByClass.Clear();
 }
 
+// [Kaori-Chani] The server's default skybox by net id (SetDefaultSkybox), kept until the map goes,
+// so a mirror that enters with it later, or again after a leave, takes it.
+static unsigned int g_defaultSkyboxID = 0;
+
+// [Kaori-Chani] The server's sector skyboxes by net id (FuaSectorSkybox), kept the same way.
+static std::vector<SkyboxPlaneKept> g_skyboxPlanes;
+
+// [Kaori-Chani] The server's model text by net id (FuaThingModelData), kept until the id leaves or
+// the map goes, so a mirror that enters later, or again after a reset, takes it.
+static std::map<unsigned int, std::string> g_keptModels;
+
+// [Kaori-Chani] The net id the last FuaThingModelData parse named, which its Execute keeps.
+static unsigned int g_modelTextID = 0;
+
+// [Kaori-Chani] Loops started on a net id with no actor here yet, kept by that id under the rules
+// of the server's own registry, for its mirror to take as it enters.
+static std::vector<ZxLoopingSound> g_keptLoops;
+
+// [Kaori-Chani] The id the last sound command's parse found no actor for, which its Execute keeps.
+static unsigned int g_keptMissID = 0;
+
+// [Kaori-Chani] A kept loop's key: its net id, where the server's registry holds an actor.
+static void* ghost_KeptKey(unsigned int netID)
+{
+	return reinterpret_cast<void*>(static_cast<size_t>(netID));
+}
+
+// [Kaori-Chani] Starts an id's kept loops on its mirror, as the full update starts the server's,
+// then forgets them, since from here the commands find the mirror.
+static void ghost_PlayKeptLoops(unsigned int netID, AActor *pMirror)
+{
+	void* const key = ghost_KeptKey(netID);
+	for (const ZxLoopingSound &loop : g_keptLoops)
+	{
+		if (loop.actor == key)
+			S_Sound(pMirror, loop.channel | loop.flags | CHAN_LOOP, FSoundID(loop.soundId),
+				loop.volume, loop.attenuation, false, loop.pitch);
+	}
+	ComputeForgetLooping(g_keptLoops, key);
+}
+
+// [Kaori-Chani] Drops the kept loops of each id that has just left, before its mirror entered.
+static void ghost_ForgetLeftLoops();
+
 void zx::netsnapshot::LevelUnloaded()
 {
+	// [Kaori-Chani] The next map's full update sends its own default skybox and sector table.
+	g_defaultSkyboxID = 0;
+	g_skyboxPlanes.clear();
+	// [Kaori-Chani] And the kept loops, whose ids the next map reissues.
+	g_keptLoops.clear();
+	g_keptMissID = 0;
+	// [Kaori-Chani] And the kept model texts, for the same reason.
+	g_keptModels.clear();
+	g_modelTextID = 0;
 	// [Kaori-Chani] Held sets too: the next map reissues the ids, and a set kept here would
 	// dress the mirror that takes one.
 	g_ghostProps.Clear();
@@ -1308,15 +1479,14 @@ void zx::netsnapshot::LevelUnloaded()
 	g_pointSounds.Clear();
 	g_cosOwed.Clear();
 	g_msRings.Clear();
+	g_trails.Clear();
+	g_shown.Clear();
 	g_probes.Clear();
 	g_msAimPoint = NULL;
 
 	// The teardown goes into any recording first (9.2).
 	if (RecorderActive())
 		RecorderReset("level unloaded");
-
-	// Class replacements are skill-dependent and skill can change with the map.
-	g_bTrailSmokeResolved = false;
 
 	// Shadows are keyed by id, and must not outlive the map (9.2).
 	if (g_shadow != NULL)
@@ -1366,6 +1536,10 @@ void zx::netsnapshot::LevelUnloaded()
 		memset(g_mirrorTier, GTIER_NEAR, SNAP_MAXID);
 	if (g_mirrorAnimTic != NULL)
 		memset(g_mirrorAnimTic, 0, SNAP_MAXID * sizeof(WORD));
+	if (g_mirrorBurrowing != NULL)
+		memset(g_mirrorBurrowing, 0, SNAP_MAXID);
+	if (g_mirrorDeathEntry != NULL)
+		memset(g_mirrorDeathEntry, 0, SNAP_MAXID);
 
 	// The ghost table is keyed on NetIDs that the server is about to reissue to
 	// entirely different actors, so it has to go at the same moment.
@@ -1476,6 +1650,8 @@ void zx::netsnapshot::GhostClearAll()
 	memset(g_ghostSprite, 0, sizeof(g_ghostSprite));
 	g_pointSounds.Clear();
 	g_msRings.Clear();
+	g_trails.Clear();
+	g_shown.Clear();
 	g_probes.Clear();
 	if (g_mirror == NULL)
 		return;
@@ -1577,6 +1753,33 @@ unsigned int zx::netsnapshot::SpeedForClass(unsigned int classId)
 
 // Creates one ghost's hollow mirror at its current position, as a far mirror
 // may wait for its pose.
+// [Kaori-Chani] Makes `pActor` the level's default skybox if it is a sky viewpoint.
+static void ghost_TakeSkybox(AActor* pActor)
+{
+	if ((pActor != NULL) && pActor->IsKindOf(RUNTIME_CLASS(ASkyViewpoint)))
+		level.DefaultSkybox = static_cast<ASkyViewpoint*>(pActor);
+}
+
+// [Kaori-Chani] Points one sector plane at `pActor` if it is a sky viewpoint.
+static void ghost_TakeSkyboxPlane(const SkyboxPlaneKept& plane, AActor* pActor)
+{
+	if ((pActor == NULL) || !pActor->IsKindOf(RUNTIME_CLASS(ASkyViewpoint))
+		|| (plane.sector < 0) || (plane.sector >= numsectors))
+		return;
+	ASkyViewpoint* const pBox = static_cast<ASkyViewpoint*>(pActor);
+	if (plane.ceiling)
+		sectors[plane.sector].CeilingSkyBox = pBox;
+	else
+		sectors[plane.sector].FloorSkyBox = pBox;
+}
+
+// [Kaori-Chani] The actor holding a net id: its legacy copy, else a mirror already here.
+static AActor* ghost_HolderOf(unsigned int netID)
+{
+	AActor* const pFound = g_ActorNetIDList.findPointerByID((unsigned short)netID);
+	return (pFound != NULL) ? pFound : MirrorForNetID(netID, false);
+}
+
 static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 	fixed_t x, fixed_t y, fixed_t z)
 {
@@ -1584,7 +1787,11 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 	if (pType == NULL)
 		return NULL;
 
+	// [Kaori-Chani] Its BeginPlay runs at tid 0 and net id 0, where a sky viewpoint takes an empty
+	// default skybox, so the default is put back: the server's id says which one it is.
+	ASkyViewpoint* const pDefaultSkybox = level.DefaultSkybox;
 	AActor* pActor = Spawn(pType, x, y, z, NO_REPLACE);
+	level.DefaultSkybox = pDefaultSkybox;
 	if (pActor == NULL)
 		return NULL;
 	// A new mirror, including one recreated after a hard resync, draws its
@@ -1652,8 +1859,60 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 
 	// The spawn state is the synced one, as a state index.
 	g_mirrorSyncedState[id] = QStateForState(pActor->GetClass(), pActor->state);
+	// [Kaori-Chani] It is the default skybox when the server's has its id and no legacy copy does.
+	if ((g_defaultSkyboxID != 0) && (g_defaultSkyboxID == id)
+		&& (g_ActorNetIDList.findPointerByID((unsigned short)id) == NULL))
+		ghost_TakeSkybox(pActor);
+	// [Kaori-Chani] And the sector planes the server points at its id, on the same terms.
+	if (!g_skyboxPlanes.empty() && (g_ActorNetIDList.findPointerByID((unsigned short)id) == NULL))
+	{
+		const std::vector<SkyboxPlaneKept> planes =
+			ComputeSkyboxPlanesOf(g_skyboxPlanes, (unsigned short)id);
+		for (const SkyboxPlaneKept& plane : planes)
+			ghost_TakeSkyboxPlane(plane, pActor);
+	}
+	// [Kaori-Chani] And the loops kept for its id, which it plays from here.
+	if (!g_keptLoops.empty())
+		ghost_PlayKeptLoops(id, pActor);
+	// [Kaori-Chani] And the models the server changed on its id, which no record carries.
+	if (const char *pszModels = ComputeKeptModelText(g_keptModels, id))
+		CLIENT_TakeModelText(pActor, pszModels);
 	++g_mirrorCount;
 	return pActor;
+}
+
+void zx::netsnapshot::TakeDefaultSkybox(unsigned int netID)
+{
+	g_defaultSkyboxID = netID;
+	if (netID == 0)
+	{
+		level.DefaultSkybox = NULL;
+		return;
+	}
+	// [Kaori-Chani] Its legacy copy where there is one, as stock found it, else a mirror already
+	// here; with neither, the mirror takes it as it enters.
+	ghost_TakeSkybox(ghost_HolderOf(netID));
+}
+
+void zx::netsnapshot::TakeSectorSkybox(sector_t* pSector, unsigned int ceiling, unsigned int floor,
+	bool noCeiling, bool noFloor)
+{
+	if (pSector == NULL)
+		return;
+	const int index = (int)(pSector - sectors);
+	// [Kaori-Chani] The bits a SkyPicker with no viewpoint sets, so the sector ignores the default.
+	if (noCeiling)
+		pSector->MoreFlags |= SECF_NOCEILINGSKYBOX;
+	if (noFloor)
+		pSector->MoreFlags |= SECF_NOFLOORSKYBOX;
+	ComputeKeepSkyboxPlane(g_skyboxPlanes, index, true, (unsigned short)ceiling);
+	ComputeKeepSkyboxPlane(g_skyboxPlanes, index, false, (unsigned short)floor);
+	if (ceiling != 0)
+		ghost_TakeSkyboxPlane(SkyboxPlaneKept{ index, true, (unsigned short)ceiling },
+			ghost_HolderOf(ceiling));
+	if (floor != 0)
+		ghost_TakeSkyboxPlane(SkyboxPlaneKept{ index, false, (unsigned short)floor },
+			ghost_HolderOf(floor));
 }
 
 //*****************************************************************************
@@ -1850,7 +2109,7 @@ static void ghost_FollowLegacy(unsigned int id, const AActor* pMirror, unsigned 
 	++g_legacyFollowed;
 }
 
-// [Doruk-Aksoy] Below level 3 the flag commands (A_ChangeFlag's SetThingFlags) still reach the hidden legacy copy, so the mirror the client draws takes its render words each frame, before the snapshot's own bits, keeping the RF_INVISIBLE the snapshot and the trail-smoke rule drive.
+// [Doruk-Aksoy] Below level 3 the flag commands (A_ChangeFlag's SetThingFlags) still reach the hidden legacy copy, so the mirror the client draws takes its render words each frame, before the snapshot's own bits, keeping the RF_INVISIBLE the snapshot drives.
 static void ghost_FollowRenderFlags(unsigned int id, AActor* pMirror)
 {
 	if ((g_hidLegacy == NULL) || (g_hidLegacy[id] == 0))
@@ -2278,12 +2537,71 @@ static FState * ghost_StateFromIndex(const AActor * pActor, WORD idx)
 	return StateFromQState(pActor->GetClass(), idx);
 }
 
-// Applies a psprite record to its remote player, writing the layers directly
-// so the weapon draws and never fires.
+// [Kaori-Chani] A psprite state's default successor, for a record's walks.
+static FState* ghost_PsprNext(FState* pState)
+{
+	return pState->GetNextState();
+}
+
+// [Kaori-Chani] A psprite state's duration, for a record's walks.
+static int ghost_PsprTics(FState* pState)
+{
+	return pState->Tics;
+}
+
+// [Kaori-Chani] Runs a psprite state's action for a remote player where it spawns, the pawn acting
+// and the layer's owner owning it, as the local advance would.
+static void ghost_PsprSpawn(player_t& player, int position, FState* pState)
+{
+	if ((IsSpawnerState(pState) == false)
+		|| OwnsSpecialExpression(FState::StaticFindStateOwner(pState)))
+		return;
+	const pspdef_t* const pPsp = player.psprites.Find(position);
+	AActor* const pOwner = ((pPsp != NULL) && pPsp->pawnOwned) ? static_cast<AActor*>(player.mo)
+		: static_cast<AActor*>(player.ReadyWeapon);
+	if ((player.mo != NULL) && (pOwner != NULL))
+		pState->CallAction(player.mo, pOwner, NULL, true, position);
+}
+
+// [Kaori-Chani] Runs the spawners from pFrom through pTo along the default chain, which the
+// record's verdict has bounded.
+static void ghost_PsprWalk(player_t& player, int position, FState* pFrom, FState* pTo)
+{
+	FState* p = pFrom;
+	for (int n = 0; (n < SNAP_MS_ENTRY_STEPS) && (p != NULL); ++n)
+	{
+		ghost_PsprSpawn(player, position, p);
+		if (p == pTo)
+			return;
+		p = p->GetNextState();
+	}
+}
+
+// [Kaori-Chani] Where a jump to pState runs from: the first weapon label whose zero-tic chain
+// lands there, else pState itself.
+static FState* ghost_PsprEntry(const PClass* pType, FState* pState)
+{
+	static const ENamedName labels[] = { NAME_Fire, NAME_AltFire, NAME_Hold, NAME_AltHold,
+		NAME_Flash, NAME_AltFlash, NAME_Reload, NAME_Zoom, NAME_User1, NAME_User2, NAME_User3,
+		NAME_User4, NAME_Select, NAME_Deselect, NAME_Ready };
+	if (pType->ActorInfo == NULL)
+		return pState;
+	for (unsigned int i = 0; i < sizeof(labels) / sizeof(labels[0]); ++i)
+	{
+		FState* const pEntry = pType->ActorInfo->FindState(labels[i]);
+		if ((pEntry != NULL)
+			&& (ComputePsprEntryWalk(pEntry, pState, ghost_PsprNext, ghost_PsprTics) >= 0))
+			return pEntry;
+	}
+	return pState;
+}
+
+// [Kaori-Chani] Applies a psprite record to its remote player's layers, running only the spawners
+// the server ran and the local advance missed, so the weapon draws and never fires.
 
 static unsigned int g_psprApply = 0, g_psprBadClass = 0, g_psprBadState = 0;
 
-static void ghost_ApplyPSprite(unsigned int id, const SnapPSpriteState & st)
+static void ghost_ApplyPSprite(unsigned int id, const SnapPSpriteState & st, unsigned int ageTics)
 {
 	if ((id == 0) || (id > (unsigned int)MAXPLAYERS))
 		return;
@@ -2327,7 +2645,8 @@ static void ghost_ApplyPSprite(unsigned int id, const SnapPSpriteState & st)
 
 	for (unsigned int L = 0; L < 2; ++L)
 	{
-		pspdef_t & psp = players[pl].psprites[(L == 0) ? ps_weapon : ps_flash];
+		const int position = (L == 0) ? ps_weapon : ps_flash;
+		pspdef_t & psp = players[pl].psprites[position];
 		if (st.qstate[L] == SNAP_STATE_UNKNOWN)
 		{
 			// Genuinely unset - an empty flash layer is the common case.
@@ -2341,8 +2660,19 @@ static void ghost_ApplyPSprite(unsigned int id, const SnapPSpriteState & st)
 			++g_psprBadState;
 			continue;
 		}
+		const int recTics = (st.qtics[L] == 255) ? -1 : (int)st.qtics[L];
+		const int verdict = ComputePsprVerdict(psp.state, psp.tics, pState, recTics, (int)ageTics,
+			ghost_PsprNext, ghost_PsprTics);
+		// [Kaori-Chani] A layer the local advance has run past the record keeps its place.
+		if (verdict == SNAP_PSPR_AHEAD)
+			continue;
+		// [Kaori-Chani] Else the spawners the server ran and the local advance didn't: the states
+		// after the layer's, or the entry's zero-tic chain, then the record's.
+		if (verdict != SNAP_PSPR_SAME)
+			ghost_PsprWalk(players[pl], position, (verdict == SNAP_PSPR_BEHIND)
+				? psp.state->GetNextState() : ghost_PsprEntry(pType, pState), pState);
 		psp.state = pState;
-		psp.tics = (st.qtics[L] == 255) ? -1 : (int)st.qtics[L];
+		psp.tics = recTics;
 	}
 	++g_psprApply;
 }
@@ -2483,55 +2813,379 @@ static bool ghost_LineBlocks(const SnapBodyFlags & body, bool bProjectile, const
 	return ComputeOpeningBlocks(body, (double)open.top, bottom, z);
 }
 
-// How far an extrapolated ghost goes before its box touches a wall, negative
-// if nothing blocks within its cap (ghostactor.md).
-static float ghost_WallStop(const AActor * pActor, const SnapGhostPose & pose, bool bStopsAhead)
+// [Kaori-Chani] A body's player: its own, or the one the wire names a mirror's, else -1.
+static int ghost_PlayerOf(const AActor * pActor)
 {
+	if (pActor->player != NULL)
+		return (int)(pActor->player - players);
+	return zx::netsnapshot::MirrorPlayerNum(pActor);
+}
+
+// [Kaori-Chani] A player's team, -1 for none or no player.
+static int ghost_TeamOf(int player)
+{
+	if ((player < 0) || (player >= MAXPLAYERS) || (players[player].bOnTeam == false))
+		return -1;
+	return (int)players[player].Team;
+}
+
+// [Kaori-Chani] A body's designated team, -1 for none.
+static int ghost_DesignatedOf(const AActor * pActor)
+{
+	const int team = pActor->Ext().DesignatedTeam;
+	return (team == TEAM_None) ? -1 : team;
+}
+
+// [Kaori-Chani] A body's friend player, 1-based, a player being its own as P_SpawnPlayer has.
+static int ghost_FriendPlayerOf(const AActor * pActor, int player)
+{
+	return (player >= 0) ? (player + 1) : (int)pActor->FriendPlayer;
+}
+
+// [Kaori-Chani] What shoot-through-allies reads of a projectile mirror, its shooter, which a NULL
+// leaves none where known and else unknown, and an actor in its path.
+static SnapAllies ghost_Allies(const AActor * pMirror, const AActor * pShooter, bool bShooterKnown,
+	const AActor * th)
+{
+	SnapAllies a;
+	memset(&a, 0, sizeof(a));
+	a.bOn = (zadmflags & ZADF_SHOOT_THROUGH_ALLIES) != 0;
+	a.bForced = ((pMirror->STFlags | pMirror->GetDefault()->STFlags)
+		& STFL_FORCEALLYCOLLISION) != 0;
+	a.bDoll = (th->player != NULL) && (th->player->mo != th);
+	a.bCoop = (!deathmatch) && (!teamgame);
+	a.bTeams = (GAMEMODE_GetCurrentFlags() & GMF_PLAYERSONTEAMS) != 0;
+	a.shooter = (pShooter != NULL) ? ghost_PlayerOf(pShooter)
+		: (bShooterKnown ? kSnapAllyNone : kSnapAllyUnknown);
+	a.thing = ghost_PlayerOf(th);
+	a.shooterTeam = ghost_TeamOf(a.shooter);
+	a.thingTeam = ghost_TeamOf(a.thing);
+	a.bShooterFriendly = (pShooter != NULL) && ((pShooter->flags & MF_FRIENDLY) != 0);
+	a.bThingFriendly = (th->flags & MF_FRIENDLY) != 0;
+	a.shooterDesignated = (pShooter != NULL) ? ghost_DesignatedOf(pShooter) : -1;
+	a.thingDesignated = ghost_DesignatedOf(th);
+	a.shooterFriendPlayer = (pShooter != NULL) ? ghost_FriendPlayerOf(pShooter, a.shooter) : 0;
+	a.thingFriendPlayer = ghost_FriendPlayerOf(th, a.thing);
+	a.shooterFriendTeam = ghost_TeamOf(a.shooterFriendPlayer - 1);
+	a.thingFriendTeam = ghost_TeamOf(a.thingFriendPlayer - 1);
+	return a;
+}
+
+// [Kaori-Chani] Whether an actor is burrowing (ComputeMayBurrow), a mirror by its id's wire bit.
+static bool ghost_MayBurrow(const AActor * pActor)
+{
+	const unsigned int * pId = g_mirrorIdOf.CheckKey(pActor);
+	const bool bWire = (pId != NULL) && (*pId < SNAP_MAXID) && (g_mirrorBurrowing != NULL)
+		&& (g_mirrorBurrowing[*pId] != 0);
+	return ComputeMayBurrow((pActor->flags & MF_MISSILE) != 0, pId != NULL, bWire,
+		pActor->Ext().BurrowRun.plan.outcome != zx::burrow::OUT_NothingSolid);
+}
+
+// [Kaori-Chani] Whether two actors are one body (SetOneBody), none until sticky installs it.
+static zx::netsnapshot::OneBodyFn g_oneBody = NULL;
+
+void zx::netsnapshot::SetOneBody(OneBodyFn oneBody)
+{
+	g_oneBody = oneBody;
+}
+
+// [Kaori-Chani] Whether an actor rides a host or carries a rider, so a shooter may share its body.
+static bool ghost_InChain(const AActor * pActor)
+{
+	return (pActor->Ext().StuckCount > 0) || ((AActor *)pActor->Ext().StickHost != NULL);
+}
+
+// [Kaori-Chani] Whether a class or an ancestor overrides SpecialMissileHit.
+static bool ghost_OverridesMissileHit(const PClass * pType)
+{
+	for (const PClass * p = pType; (p != NULL) && (p != RUNTIME_CLASS(AActor)); p = p->ParentClass)
+	{
+		if (ComputeOverridesMissileHit(p->TypeName.GetChars()))
+			return true;
+	}
+	return false;
+}
+
+// [Kaori-Chani] A mirror's flag words as its stops read them, its own where FLAGS carries a
+// script's change and its class's where the module forces a bit (ComputeStopWord).
+static void ghost_StopWords(const AActor * pMirror, DWORD words[SNAP_FLAGWORDS])
+{
+	DWORD cls[SNAP_FLAGWORDS];
+	ReadFlagWords(pMirror->GetDefault(), cls);
+	ReadFlagWords(pMirror, words);
+	for (int k = 0; k < SNAP_FLAGWORDS; ++k)
+		words[k] = ComputeStopWord(k, words[k], cls[k]);
+}
+
+// [Kaori-Chani] Whether a projectile mirror stops at an actor as the server's missile would: their
+// flags, and itself and its shooter by pointer or by id, which a hidden legacy copy holds.
+static bool ghost_ThingStops(const AActor * pMirror, unsigned int selfId, const AActor * th)
+{
+	DWORD w[SNAP_FLAGWORDS];
+	ghost_StopWords(pMirror, w);
+	// [Kaori-Chani] A TObjPtr reads only on a non-const actor, as its barrier may clear it.
+	const AActor * const pShooter = const_cast<AActor *>(pMirror)->target;
+	const unsigned int * const pShooterMirror =
+		(pShooter != NULL) ? g_mirrorIdOf.CheckKey(pShooter) : NULL;
+	const unsigned int shooterId = (pShooterMirror != NULL) ? *pShooterMirror
+		: ((pShooter != NULL) ? (unsigned int)pShooter->NetID : 0);
+	SnapThingHit h;
+	memset(&h, 0, sizeof(h));
+	h.bSolid = (th->flags & MF_SOLID) != 0;
+	h.bShootable = (th->flags & MF_SHOOTABLE) != 0;
+	h.bNonShootable = (th->flags2 & MF2_NONSHOOTABLE) != 0;
+	h.bGhost = (th->flags3 & MF3_GHOST) != 0;
+	h.bSpectral = (th->flags4 & MF4_SPECTRAL) != 0;
+	h.bReflective = (th->flags2 & MF2_REFLECTIVE) != 0;
+	h.bSelf = (th == pMirror) || ((selfId != 0) && (th->NetID == selfId));
+	h.bShooter = (th == pShooter) || ((shooterId != 0) && (th->NetID == shooterId));
+	h.bThruActors = ((th->flags2 | w[SNAPFW_FLAGS2]) & MF2_THRUACTORS) != 0;
+	// [Kaori-Chani] The mirror's own ThruBits, which ACS changes through SetThingProperty.
+	h.bMayPass = (pMirror->ThruBits != 0) && zx::thrubits::ComputeThruBitsPass(pMirror->ThruBits,
+		pMirror->flags8.GetValue(), th->ThruBits, th->flags8.GetValue());
+	h.bBurrows = ghost_MayBurrow(pMirror);
+	h.bThingBurrows = ghost_MayBurrow(th);
+	// [Kaori-Chani] Known once resolved, or where the enter named none, as each missile's names it.
+	h.bShooterKnown = (pShooter != NULL) || (GhostShooterSent(selfId) == 0);
+	// [Kaori-Chani] GetSpecies caches the class's species, so it reads only on a non-const actor.
+	const FName thingSpecies = const_cast<AActor *>(th)->GetSpecies();
+	h.bThruSpecies = (w[SNAPFW_FLAGS6] & MF6_THRUSPECIES) != 0;
+	h.bSameSpecies = (const_cast<AActor *>(pMirror)->GetSpecies() == thingSpecies);
+	h.bMThruSpecies = (w[SNAPFW_FLAGS6] & MF6_MTHRUSPECIES) != 0;
+	h.bShooterSpecies = (pShooter != NULL)
+		&& (const_cast<AActor *>(pShooter)->GetSpecies() == thingSpecies);
+	// [Kaori-Chani] One body by sticky's chains, which a client without sticky has none of.
+	if (g_oneBody != NULL)
+	{
+		h.bOneBody = g_oneBody(pMirror, th);
+		h.bShooterBody = h.bShooterKnown && g_oneBody(th, pShooter);
+		h.bInChain = ghost_InChain(th);
+	}
+	h.bSpecialHit = ghost_OverridesMissileHit(pMirror->GetClass());
+	h.bAllies = ComputeAlliesPass(ghost_Allies(pMirror, pShooter, h.bShooterKnown, th));
+	h.bThruGhost = (w[SNAPFW_FLAGS2] & MF2_THRUGHOST) != 0;
+	h.bRipper = (w[SNAPFW_FLAGS2] & MF2_RIP) != 0;
+	h.bBounceActors = (w[SNAPFW_BOUNCEFLAGS] & BOUNCE_Actors) != 0;
+	h.bSpectralMissile = (w[SNAPFW_FLAGS4] & MF4_SPECTRAL) != 0;
+	h.bHitOwner = (w[SNAPFW_FLAGS8] & MF8_HITOWNER) != 0;
+	return ComputeThingStops(h);
+}
+
+// [Kaori-Chani] A projectile mirror's path against an actor its trace returns: `best` moves to
+// where the path enters one the server's missile would stop at.
+static void ghost_ThingStop(const SnapWallPath & path, const AActor * pMirror, unsigned int selfId,
+	const AActor * th, const SnapGhostPose & pose, double & best)
+{
+	if ((th == NULL) || (ghost_ThingStops(pMirror, selfId, th) == false))
+		return;
 	const double F = 65536.0;
-	const AActor * const def = pActor->GetDefault();
-	SnapWallPath path;
+	// [Kaori-Chani] A widened attack box needs a sight check the client can't make, so the body's.
+	const fixed_t hitRadius = th->AttackHitboxEnlarged() ? th->radius : th->GetAttackRadius();
+	const long long pass = th->projectilepassheight.Raw();
+	const long long attack = (pass > 0) ? th->GetAttackHeight().Raw() : 0;
+	// [Kaori-Chani] The lower of compat_missileclip's two heights, unsure being no stop.
+	const long long clipOn = zx::testmobjz::ComputeProjectileClipHeight(pass, attack,
+		th->height.Raw(), true);
+	const long long clipOff = zx::testmobjz::ComputeProjectileClipHeight(pass, attack,
+		th->height.Raw(), false);
+	const double clip = (double)((clipOn < clipOff) ? clipOn : clipOff);
+	SnapWallContact c;
+	if (ComputeThingContact(path, (double)th->x / F, (double)th->y / F, (double)hitRadius / F,
+		th->GetAttackSides(), (double)th->z - (double)pMirror->height, (double)th->z + clip, best,
+		(double)pose.oz, (double)pose.vz, pose.exAccelZ, c))
+		best = c.s;
+}
+
+// [Kaori-Chani] What the walks below share: the mirror's path, its body, and whether it is a
+// projectile, which stops at actors, and meets lines; false where neither walk runs.
+static bool ghost_TracePath(const AActor * pActor, const SnapGhostPose & pose, SnapWallPath & path,
+	SnapBodyFlags & body, bool & bProjectile, bool & bLines, bool bStopsAhead = false)
+{
 	// [Kaori-Chani] The mirror's own size, which SIZE and a crouch set, not the class's.
 	if (ComputeWallPath(pose.vx, pose.vy, pose.exCapMS, pActor->radius, pose.ox, pose.oy, path)
 		== false)
-		return -1.0f;
-	if ((def->flags & MF_NOCLIP) || (def->flags5 & MF5_NOINTERACTION))
-		return -1.0f;
-	// [Kaori-Chani] A class that burrows walls goes through one, as the server's missile does.
+		return false;
+	DWORD w[SNAP_FLAGWORDS];
+	ghost_StopWords(pActor, w);
+	if ((w[SNAPFW_FLAGS] & MF_NOCLIP) || (w[SNAPFW_FLAGS5] & MF5_NOINTERACTION))
+		return false;
+	// A projectile by its flags or by the wire's bits, except a monster.
+	bProjectile = ComputeWallProjectile((w[SNAPFW_FLAGS] & MF_MISSILE) != 0,
+		(w[SNAPFW_BOUNCEFLAGS] & BOUNCE_MBF) != 0, (w[SNAPFW_FLAGS3] & MF3_ISMONSTER) != 0,
+		pose.misc);
+	// [Kaori-Chani] A class that burrows walls goes through one, as the server's missile does, but
+	// still stops at an actor.
 	// [MGOOOOOO] Unless the server's stops at a face ahead (refused, too thick, its burrows spent).
-	if (ComputeMirrorBurrows((def->fua_flags & FUAF_CANBURROWWALLS) != 0, bStopsAhead))
-		return -1.0f;
-	// A projectile by default or by the wire's bits, except a monster.
-	const bool bProjectile = ComputeWallProjectile((def->flags & MF_MISSILE) != 0,
-		(def->BounceFlags & BOUNCE_MBF) != 0, (def->flags3 & MF3_ISMONSTER) != 0, pose.misc);
-	SnapBodyFlags body;
-	body.bNoBlockMonst = (def->flags3 & MF3_NOBLOCKMONST) != 0;
-	body.bFloat = (def->flags & MF_FLOAT) != 0;
-	body.bCeilingHugger = (def->flags3 & MF3_CEILINGHUGGER) != 0;
-	body.bFloorHugger = (def->flags3 & MF3_FLOORHUGGER) != 0;
-	body.bMissile = (def->flags & MF_MISSILE) != 0;
-	body.bStepMissile = (def->flags6 & MF6_STEPMISSILE) != 0;
+	bLines = !ComputeMirrorBurrows((w[SNAPFW_FUAFLAGS] & FUAF_CANBURROWWALLS) != 0, bStopsAhead);
+	body.bNoBlockMonst = (w[SNAPFW_FLAGS3] & MF3_NOBLOCKMONST) != 0;
+	body.bFloat = (w[SNAPFW_FLAGS] & MF_FLOAT) != 0;
+	body.bCeilingHugger = (w[SNAPFW_FLAGS3] & MF3_CEILINGHUGGER) != 0;
+	body.bFloorHugger = (w[SNAPFW_FLAGS3] & MF3_FLOORHUGGER) != 0;
+	body.bMissile = (w[SNAPFW_FLAGS] & MF_MISSILE) != 0;
+	body.bStepMissile = (w[SNAPFW_FLAGS6] & MF6_STEPMISSILE) != 0;
 	body.height = (double)pActor->height;
-	body.maxStep = (double)def->MaxStepHeight;
+	body.maxStep = (double)pActor->GetDefault()->MaxStepHeight;
+	return bLines || bProjectile;
+}
 
+// [Kaori-Chani] The blockmap box a path's own box sweeps over a block's length from `from`, which
+// the server's missile finds its lines and actors by, rather than its centre's line.
+static FBoundingBox ghost_SweptBox(const SnapWallPath & path, double from)
+{
+	const double F = 65536.0;
+	double left = 0.0, bottom = 0.0, right = 0.0, top = 0.0;
+	ComputeSweptBox(path, from, from + (double)MAPBLOCKUNITS, left, bottom, right, top);
+	return FBoundingBox((fixed_t)(left * F), (fixed_t)(bottom * F), (fixed_t)(right * F),
+		(fixed_t)(top * F));
+}
+
+// [Kaori-Chani] The id an actor is found by again: a mirror's own, else its NetID, 0 for neither.
+static void ghost_StopperId(const AActor * th, unsigned int & id, bool & bMirror)
+{
+	const unsigned int * const pId = g_mirrorIdOf.CheckKey(th);
+	bMirror = (pId != NULL);
+	id = bMirror ? *pId : (unsigned int)th->NetID;
+}
+
+// How far an extrapolated ghost goes before its box touches a wall, negative
+// if nothing blocks within its cap (ghostactor.md).
+// [Kaori-Chani] The lines come from its swept box, so one the box clips beside its centre counts.
+static float ghost_WallStop(const AActor * pActor, const SnapGhostPose & pose, bool bStopsAhead)
+{
+	const double F = 65536.0;
+	SnapWallPath path;
+	SnapBodyFlags body;
+	bool bProjectile = false, bLines = false;
+	if ((ghost_TracePath(pActor, pose, path, body, bProjectile, bLines, bStopsAhead) == false)
+		|| (bLines == false))
+		return -1.0f;
 	++g_wallTraces;
-	FPathTraverse it(pose.ox, pose.oy, pose.ox + (fixed_t)(path.dx * path.traceLen * F),
-		pose.oy + (fixed_t)(path.dy * path.traceLen * F), PT_ADDLINES);
 	double best = -1.0;
-	intercept_t * in;
-	while ((in = it.Next()) != NULL)
+	// [Kaori-Chani] A block's length at a time, so a slanting path walks the cells along it, not
+	// its whole bounding square; a line met twice only repeats its test.
+	for (double from = 0.0; from < path.traceLen; from += (double)MAPBLOCKUNITS)
 	{
-		if (in->isaline == false)
-			continue;
-		const line_t * const ld = in->d.line;
-		SnapWallContact c;
-		if (ComputeWallContact(path, (double)ld->v1->x / F, (double)ld->v1->y / F,
-			(double)ld->dx / F, (double)ld->dy / F, (double)in->frac / 65536.0, best,
-			(double)pose.oz, (double)pose.vz, pose.exAccelZ, c) == false)
-			continue;
-		if (ghost_LineBlocks(body, bProjectile, ld, (fixed_t)(c.px * F), (fixed_t)(c.py * F),
-			(fixed_t)(c.cx * F), (fixed_t)(c.cy * F), c.z))
-			best = c.s;
+		FBlockLinesIterator it(ghost_SweptBox(path, from));
+		line_t * ld;
+		while ((ld = it.Next()) != NULL)
+		{
+			SnapWallContact c;
+			if (ComputeWallContact(path, (double)ld->v1->x / F, (double)ld->v1->y / F,
+				(double)ld->dx / F, (double)ld->dy / F, best, (double)pose.oz, (double)pose.vz,
+				pose.exAccelZ, c) == false)
+				continue;
+			if (ghost_LineBlocks(body, bProjectile, ld, (fixed_t)(c.px * F), (fixed_t)(c.py * F),
+				(fixed_t)(c.cx * F), (fixed_t)(c.cy * F), c.z))
+				best = c.s;
+		}
 	}
+	return (float)best;
+}
+
+// [Kaori-Chani] How far a projectile mirror goes before its box touches the floor or ceiling under
+// its centre at a tic's end, where #628 ends the server's flight, negative for none.
+static float ghost_PlaneStop(const AActor * pActor, const SnapGhostPose & pose, bool bStopsAhead)
+{
+	SnapWallPath path;
+	SnapBodyFlags body;
+	bool bProjectile = false, bLines = false;
+	if ((ghost_TracePath(pActor, pose, path, body, bProjectile, bLines) == false)
+		|| (bProjectile == false))
+		return -1.0f;
+	using zx::planeimpact::ComputeEndsOnPlane;
+	using zx::planeimpact::ComputePlaneGap;
+	DWORD w[SNAP_FLAGWORDS];
+	ghost_StopWords(pActor, w);
+	// [Kaori-Chani] Only a plane the server's flight ends on, and not one the mirror burrows.
+	const bool bFloor = ComputeEndsOnPlane((w[SNAPFW_BOUNCEFLAGS] & BOUNCE_Floors) != 0,
+		(w[SNAPFW_FLAGS3] & MF3_FLOORHUGGER) != 0, (w[SNAPFW_FLAGS3] & MF3_NOEXPLODEFLOOR) != 0)
+		&& !ComputeMirrorBurrows((w[SNAPFW_FUAFLAGS] & FUAF_CANBURROWFLOORS) != 0, bStopsAhead);
+	const bool bCeiling = ComputeEndsOnPlane((w[SNAPFW_BOUNCEFLAGS] & BOUNCE_Ceilings) != 0,
+		(w[SNAPFW_FLAGS3] & MF3_CEILINGHUGGER) != 0, false)
+		&& !ComputeMirrorBurrows((w[SNAPFW_FUAFLAGS] & FUAF_CANBURROWCEILINGS) != 0, bStopsAhead);
+	const int64_t height = pActor->height.Raw();
+	const double ox = (double)pose.ox, oy = (double)pose.oy, oz = (double)pose.oz;
+	const double vx = (double)pose.vx, vy = (double)pose.vy, vz = (double)pose.vz;
+	const double a = pose.exAccelZ;
+	for (unsigned int k = 1; (bFloor || bCeiling) && ((k - 1) * path.speed < path.reach); ++k)
+	{
+		// [Kaori-Chani] The step's ends on the arc the wall clamp draws, in raw fixed units, and
+		// the sector at its end, whose plane the server's box strikes, read at both.
+		const double t0 = (double)(k - 1), t1 = (double)k;
+		const fixed_t x0 = fixed_t::FromRaw((int64_t)(ox + vx * t0));
+		const fixed_t y0 = fixed_t::FromRaw((int64_t)(oy + vy * t0));
+		const fixed_t x1 = fixed_t::FromRaw((int64_t)(ox + vx * t1));
+		const fixed_t y1 = fixed_t::FromRaw((int64_t)(oy + vy * t1));
+		const int64_t z0 = (int64_t)(oz + vz * t0 + 0.5 * a * t0 * t0);
+		const int64_t z1 = (int64_t)(oz + vz * t1 + 0.5 * a * t1 * t1);
+		const sector_t * const pSec = P_PointInSector(x1, y1);
+		if (pSec == NULL)
+			continue;
+		double s = -1.0;
+		if (bFloor)
+			s = ComputePlaneStop(path, k,
+				ComputePlaneGap(false, z0, height, pSec->floorplane.ZatPoint(x0, y0).Raw()),
+				ComputePlaneGap(false, z1, height, pSec->floorplane.ZatPoint(x1, y1).Raw()));
+		if ((s < 0.0) && bCeiling)
+			s = ComputePlaneStop(path, k,
+				ComputePlaneGap(true, z0, height, pSec->ceilingplane.ZatPoint(x0, y0).Raw()),
+				ComputePlaneGap(true, z1, height, pSec->ceilingplane.ZatPoint(x1, y1).Raw()));
+		if (s >= 0.0)
+			return (float)s;
+	}
+	return -1.0f;
+}
+
+// [Kaori-Chani] How far a projectile mirror goes before it stops at an actor in its swept box, so
+// one its box grazes counts, negative for none; names the actor it stops at.
+static float ghost_ThingScan(const AActor * pActor, const SnapGhostPose & pose,
+	unsigned int & stopId, bool & bStopMirror)
+{
+	stopId = 0;
+	bStopMirror = false;
+	SnapWallPath path;
+	SnapBodyFlags body;
+	bool bProjectile = false, bLines = false;
+	if ((ghost_TracePath(pActor, pose, path, body, bProjectile, bLines) == false)
+		|| (bProjectile == false))
+		return -1.0f;
+	const unsigned int * const pSelfId = g_mirrorIdOf.CheckKey(pActor);
+	const unsigned int selfId = (pSelfId != NULL) ? *pSelfId : 0;
+	++g_wallTraces;
+	double best = -1.0;
+	// [Kaori-Chani] A block's length at a time, as the lines are walked.
+	for (double from = 0.0; from < path.traceLen; from += (double)MAPBLOCKUNITS)
+	{
+		FBlockThingsIterator it(ghost_SweptBox(path, from));
+		AActor * th;
+		while ((th = it.Next()) != NULL)
+		{
+			const double was = best;
+			ghost_ThingStop(path, pActor, selfId, th, pose, best);
+			if (best != was)
+				ghost_StopperId(th, stopId, bStopMirror);
+		}
+	}
+	return (float)best;
+}
+
+// [Kaori-Chani] Where a projectile mirror's path meets the actor it stopped at, as that actor
+// stands now, negative if it no longer does or is gone.
+static float ghost_StopperAgain(const AActor * pActor, const SnapGhostPose & pose,
+	unsigned int stopId, bool bStopMirror)
+{
+	const AActor * const th = bStopMirror
+		? (((g_mirror != NULL) && (stopId < SNAP_MAXID)) ? (AActor*)g_mirror[stopId] : NULL)
+		: g_ActorNetIDList.findPointerByID((unsigned short)stopId);
+	SnapWallPath path;
+	SnapBodyFlags body;
+	bool bProjectile = false, bLines = false;
+	if ((th == NULL) || (ghost_TracePath(pActor, pose, path, body, bProjectile, bLines) == false)
+		|| (bProjectile == false))
+		return -1.0f;
+	const unsigned int * const pSelfId = g_mirrorIdOf.CheckKey(pActor);
+	double best = -1.0;
+	ghost_ThingStop(path, pActor, (pSelfId != NULL) ? *pSelfId : 0, th, pose, best);
 	return (float)best;
 }
 
@@ -2719,13 +3373,33 @@ static void ghost_TakeFloorClip(unsigned int id, const SnapGhostPose& pose)
 		pActor->floorclip = FloorClipFromWire(pose.floorclip);
 }
 
+// [Kaori-Chani] A non-player's burrow run from the misc word, read by the projectile stop; a
+// player's bit 12 is its crouch.
+static void ghost_TakeBurrowing(unsigned int id, const SnapGhostPose& pose)
+{
+	if ((id <= MAXPLAYERS) || (id >= SNAP_MAXID) || (g_mirrorBurrowing == NULL))
+		return;
+	g_mirrorBurrowing[id] = ((pose.misc & SNAPMISC_BURROWING) != 0) ? 1 : 0;
+}
+
+// [Kaori-Chani] A non-player's death entry from the misc word, read by its death's jump.
+static void ghost_TakeDeathEntry(unsigned int id, const SnapGhostPose& pose)
+{
+	if ((id <= MAXPLAYERS) || (id >= SNAP_MAXID) || (g_mirrorDeathEntry == NULL))
+		return;
+	g_mirrorDeathEntry[id] = (BYTE)((pose.misc & SNAPMISC_DEATHENTRY_MASK)
+		>> SNAPMISC_DEATHENTRY_SHIFT);
+}
+
 // [Kaori-Chani] What a mirror takes from the server beside its pose: health, TID, MF_FRIENDLY, the
-// flag words, its size and its floorclip.
+// burrow bit, the death entry, the flag words, its size and its floorclip.
 static void ghost_TakeCarried(unsigned int id, const SnapGhostPose& pose)
 {
 	ghost_TakeHealth(id, pose);
 	ghost_TakeTID(id, pose);
 	ghost_TakeFriendly(id, pose);
+	ghost_TakeBurrowing(id, pose);
+	ghost_TakeDeathEntry(id, pose);
 	ghost_TakeFlags(id);
 	ghost_TakeSize(id, pose);
 	ghost_TakeFloorClip(id, pose);
@@ -3138,6 +3812,52 @@ static void probe_Report()
 	g_probeStopLines.Clear();
 }
 
+// [Kaori-Chani] Whether pEntry's default chain lands on pNamed through zero-tic states alone.
+static bool ms_LandsOn(const FState* pEntry, const FState* pNamed)
+{
+	SnapMsEntryStep step = SNAP_MS_STEP_PASSES;
+	for (int n = 0; (pEntry != NULL) && (step == SNAP_MS_STEP_PASSES); ++n)
+	{
+		step = ComputeMsEntryStep(pEntry == pNamed, pEntry->Tics, pEntry->TicRange, n);
+		pEntry = pEntry->GetNextState();
+	}
+	return step == SNAP_MS_STEP_LANDS;
+}
+
+// [Kaori-Chani] The death entry the server's explosion took, told for the mirror's id, else NULL.
+static FState* ms_ToldEntry(AActor* pActor)
+{
+	const unsigned int * pId = g_mirrorIdOf.CheckKey(pActor);
+	if ((pId == NULL) || (*pId >= SNAP_MAXID) || (g_mirrorDeathEntry == NULL))
+		return NULL;
+	FName burrowEnd[] = { NAME_Burrow, NAME_DeadEnd };
+	switch (g_mirrorDeathEntry[*pId])
+	{
+	case SNAPDEATH_EXTREME:		return pActor->FindState(NAME_Death, NAME_Extreme);
+	case SNAPDEATH_CRASH:		return pActor->FindState(NAME_Crash);
+	case SNAPDEATH_BURROWEND:	return pActor->FindState(2, burrowEnd, true);
+	default:					return NULL;
+	}
+}
+
+// [Kaori-Chani] Where a projectile's jump to pState runs from: the entry the server took where its
+// chain lands there, else the first entry whose chain does, Death, Death.Extreme, Crash, or pState.
+static FState* ms_DeathEntry(AActor* pActor, FState* pState)
+{
+	if ((pActor->GetDefault()->flags & MF_MISSILE) == 0)
+		return pState;
+	FState* const pTold = ms_ToldEntry(pActor);
+	if ((pTold != NULL) && (pState != NULL) && ms_LandsOn(pTold, pState))
+		return pTold;
+	FState* const pEntries[3] = { pActor->FindState(NAME_Death),
+		pActor->FindState(NAME_Death, NAME_Extreme), pActor->FindState(NAME_Crash) };
+	bool lands[3];
+	for (int k = 0; k < 3; ++k)
+		lands[k] = (pState != NULL) && ms_LandsOn(pEntries[k], pState);
+	const int entry = ComputeMsDeathEntry(lands, 3);
+	return (entry >= 0) ? pEntries[entry] : pState;
+}
+
 // A record sets the mirror's state, a jump running its spawners.
 static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNamed, bool bHard,
 	WORD wantSprite, BYTE wantFrame, BYTE wireTics, unsigned int ageTics, int route)
@@ -3176,11 +3896,14 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 			: ((bNamed == false) || (pState == NULL) || (pActor->state == NULL))
 			? SNAPPROBE_V_UNNAMED : probe_Verdict(verdict));
 	g_msSetOwed = (verdict == MS_JUMP) ? (int)MIN<unsigned int>(ageTics, MS_MAXOWED) : -1;
-	ghost_SetStateSafe(pActor, pState, wantSprite, wantFrame, wireTics, ageTics);
+	// [Kaori-Chani] A projectile's jump into its death runs from the entry, so the spawners of the
+	// zero-tic states before the named state run as the server's did.
+	FState* const pFrom = (verdict == MS_JUMP) ? ms_DeathEntry(pActor, pState) : pState;
+	ghost_SetStateSafe(pActor, pFrom, wantSprite, wantFrame, wireTics, ageTics);
 	g_msSetOwed = -1;
 	pRing->bSeed = false;
 	if (pState != NULL)
-		ms_PushChain(*pRing, pState, NULL, recTic);
+		ms_PushChain(*pRing, pFrom, NULL, recTic);
 	if (pActor->state != NULL)
 		ComputeMsPush(*pRing, pActor->state, gametic);
 }
@@ -3263,6 +3986,282 @@ void zx::netsnapshot::SetMirrorPose(MirrorPoseFn pose)
 	g_mirrorPose = pose;
 }
 
+// [Kaori-Chani] A kept mirror's new tic: its yaw, roll, pitch, scale and alpha start where the last
+// tic was shown, then the roll and scale told since become current.
+static void ghost_StartShownTic(unsigned int id, AActor* pMirror)
+{
+	GhostShown* const pShown = (g_shown.CountUsed() > 0) ? g_shown.CheckKey(id) : NULL;
+	if ((pShown == NULL) || (pShown->pMirror != pMirror))
+		return;
+	pMirror->PrevAngle = pShown->angle;
+	pMirror->PrevRoll = pShown->roll;
+	// [Kaori-Chani] Stamped with the tic just ended, which the render copy reads as this tic's
+	// start, since the ticker has already moved the map's time on.
+	ZxActorExt& ext = pMirror->ExtW();
+	ext.PrevPitch = pShown->pitch;
+	ext.PrevScaleX = pShown->scaleX;
+	ext.PrevScaleY = pShown->scaleY;
+	ext.PrevAlpha = pShown->alpha;
+	ext.ShownStartTic = level.maptime - 1;
+	pShown->startTic = gametic;
+	if (pShown->rollHeld)
+	{
+		pMirror->roll = pShown->heldRoll;
+		pShown->rollHeld = false;
+	}
+	if (pShown->scaleHeld)
+	{
+		pMirror->scaleX = pShown->heldScaleX;
+		pMirror->scaleY = pShown->heldScaleY;
+		pShown->scaleHeld = false;
+	}
+}
+
+// [Kaori-Chani] Whether a +INTERPOLATEANGLES mirror's yaw start was set where this tic started.
+static bool ghost_YawStartHeld(unsigned int id, const AActor* pMirror)
+{
+	if (((pMirror->renderflags & RF_INTERPOLATEANGLES) == 0) || (g_shown.CountUsed() == 0))
+		return false;
+	const GhostShown* const pShown = g_shown.CheckKey(id);
+	return (pShown != NULL) && (pShown->pMirror == pMirror) && (pShown->startTic == gametic);
+}
+
+// [Kaori-Chani] A pose's alpha: its word's 63rd, or the exact alpha told for it while it is that
+// 63rd.
+static fixed_t ghost_PoseAlpha(unsigned int id, const SnapGhostPose& pose)
+{
+	return HeldAlpha((BYTE)((pose.renderstate >> SNAP_RS_ALPHA_SHIFT) & SNAP_RS_ALPHA_MASK),
+		g_ghostAlpha[id]);
+}
+
+// [Kaori-Chani] A shown mirror's entry, its yaw, pitch and alpha taken from the pose at its tic's
+// first frame and held for the tic, so a record parsed mid-tic waits for the next.
+static GhostShown* ghost_TicLooks(unsigned int id, const AActor* pMirror, const SnapGhostPose& pose)
+{
+	if (g_shown.CountUsed() == 0)
+		return NULL;
+	GhostShown* const pShown = g_shown.CheckKey(id);
+	if ((pShown == NULL) || (pShown->pMirror != pMirror))
+		return NULL;
+	if (pShown->looksTic != gametic)
+	{
+		pShown->ticAngle = pose.angle;
+		pShown->ticPitch = pose.pitch;
+		pShown->ticAlpha = ghost_PoseAlpha(id, pose);
+		pShown->looksTic = gametic;
+	}
+	return pShown;
+}
+
+// [Kaori-Chani] Each blend-flagged mirror's looks as this frame shows them, the next tic's starts,
+// where one whose flag a set turned off takes what it held at once.
+static void ghost_KeepShown()
+{
+	for (unsigned int k = 0; k < g_mirrorIds.Size(); ++k)
+	{
+		const unsigned int id = g_mirrorIds[k];
+		AActor* const pM = g_mirror[id];
+		if (pM == NULL)
+			continue;
+		GhostShown* pShown = (g_shown.CountUsed() > 0) ? g_shown.CheckKey(id) : NULL;
+		if ((pShown != NULL) && (pShown->pMirror != pM))
+		{
+			g_shown.Remove(id);
+			pShown = NULL;
+		}
+		if ((pShown != NULL) && pShown->rollHeld && ((pM->renderflags & RF_INTERPOLATEANGLES) == 0))
+		{
+			pM->roll = pShown->heldRoll;
+			pM->PrevRoll = pShown->heldRoll;
+			pShown->rollHeld = false;
+		}
+		if ((pShown != NULL) && pShown->scaleHeld
+			&& ((pM->renderflags2 & RF2_INTERPOLATESCALE) == 0))
+		{
+			pM->scaleX = pShown->heldScaleX;
+			pM->scaleY = pShown->heldScaleY;
+			pShown->scaleHeld = false;
+		}
+		if (zx::decorateuzdoom::ComputeKeepsShownStart(pM->renderflags, pM->renderflags2) == false)
+		{
+			if (pShown != NULL)
+				g_shown.Remove(id);
+			continue;
+		}
+		if (pShown == NULL)
+		{
+			GhostShown fresh = {};
+			fresh.pMirror = pM;
+			fresh.startTic = -1;
+			// [Kaori-Chani] Its looks as this frame shows them hold for the rest of the tic.
+			fresh.ticAngle = pM->angle;
+			fresh.ticPitch = pM->pitch;
+			fresh.ticAlpha = pM->alpha;
+			fresh.looksTic = gametic;
+			pShown = &g_shown.Insert(id, fresh);
+		}
+		pShown->angle = pM->angle;
+		pShown->roll = pM->roll;
+		pShown->pitch = pM->pitch;
+		pShown->scaleX = pM->scaleX;
+		pShown->scaleY = pM->scaleY;
+		pShown->alpha = pM->alpha;
+	}
+}
+
+// [Kaori-Chani] The flags the smoke's rule reads, as this client knows them: the hidden copy's
+// below level 3, else the class's with the wire's changes, which never carry NOINTERACTION.
+static void ghost_SmokeFlags(unsigned int id, const AActor* pMirror, const AActor* pLegacy,
+	bool& bNoInteraction, bool& bNoTimeFreeze, bool& bUnmorphed)
+{
+	if ((pLegacy != NULL) && (pLegacy != pMirror))
+	{
+		bNoInteraction = (pLegacy->flags5 & MF5_NOINTERACTION) != 0;
+		bNoTimeFreeze = (pLegacy->flags5 & MF5_NOTIMEFREEZE) != 0;
+		bUnmorphed = (pLegacy->flags & MF_UNMORPHED) != 0;
+		return;
+	}
+	DWORD words[SNAP_FLAGWORDS];
+	ReadFlagWords(pMirror->GetDefault(), words);
+	const SnapFlagWords* const pWire = GhostFlagWords(id);
+	if (pWire != NULL)
+	{
+		for (int k = 0; k < SNAP_FLAGWORDS; ++k)
+			words[k] = ComputeFlagApply(k, words[k], words[k], pWire->w[k]);
+	}
+	bNoInteraction = (words[SNAPFW_FLAGS5] & MF5_NOINTERACTION) != 0;
+	bNoTimeFreeze = (words[SNAPFW_FLAGS5] & MF5_NOTIMEFREEZE) != 0;
+	bUnmorphed = (words[SNAPFW_FLAGS] & MF_UNMORPHED) != 0;
+}
+
+// [Kaori-Chani] Smoke wherever stock's Tick would reach it, at its cadence and place, each due
+// tic's start and velocity its share of the drawn advance, and hidden by this client's setting.
+static void ghost_DeriveSmoke(unsigned int id, AActor* pMirror, const AActor* pLegacy,
+	GhostTrail& trail, const fixed_t from[3], int elapsed, int period)
+{
+	bool bNoInteraction = false, bNoTimeFreeze = false, bUnmorphed = false;
+	ghost_SmokeFlags(id, pMirror, pLegacy, bNoInteraction, bNoTimeFreeze, bUnmorphed);
+	if (ComputeSmokes(period, bNoInteraction, (level.flags2 & LEVEL2_FROZEN) != 0, bNoTimeFreeze,
+		bUnmorphed) == false)
+		return;
+	const SnapSmokeTics run = ComputeSmokeTics(trail.smoke, period, elapsed);
+	trail.smoke = run.counter;
+	const double advance[3] = { (double)pMirror->x - (double)from[0],
+		(double)pMirror->y - (double)from[1], (double)pMirror->z - (double)from[2] };
+	// [Kaori-Chani] A correction, by the fast trail's bound, runs the count but places no puff.
+	const double length = sqrt((advance[0] * advance[0]) + (advance[1] * advance[1]));
+	if (ComputeTrailCorrection(length, ComputeTrailStep((double)pMirror->velx,
+		(double)pMirror->vely, (double)pMirror->Speed), elapsed))
+		return;
+	const bool bRocket = (pMirror->effects & FX_ROCKET) != 0;
+	for (int t = 0; t < run.tics; ++t)
+	{
+		if ((run.due & (1u << t)) == 0)
+			continue;
+		const int tic = gametic - run.tics + t;
+		double start[3], vel[3], at[3];
+		for (int a = 0; a < 3; ++a)
+		{
+			vel[a] = advance[a] / (double)run.tics;
+			start[a] = (double)from[a] + (vel[a] * (double)t);
+		}
+		// [Kaori-Chani] The hash gives every client the same puffs, though the spawn still takes
+		// Spawn's own float-bob draw, through the old table under compat_oldrandom.
+		if (bRocket)
+			ComputeRocketSmokeAt(start, vel, at);
+		else
+			ComputeGrenadeSmokeAt(start, vel, (double)pMirror->radius, (double)pMirror->height,
+				ComputeSmokeJitter(id, tic, 0), ComputeSmokeJitter(id, tic, 1), at);
+		AActor* const pSmoke = Spawn(bRocket ? "RocketSmokeTrail" : "GrenadeSmokeTrail",
+			(fixed_t)at[0], (fixed_t)at[1], (fixed_t)at[2], ALLOW_REPLACE);
+		if (pSmoke == NULL)
+			continue;
+		pSmoke->tics -= (SDWORD)(ComputeSmokeJitter(id, tic, 2) & 3u);
+		if (pSmoke->tics < 1)
+			pSmoke->tics = 1;
+		if ((cl_rockettrails & 2) == 0)
+			pSmoke->renderflags |= RF_INVISIBLE;
+	}
+}
+
+// [Kaori-Chani] A lone mirror makes along the tic's drawn advance what a legacy copy's Tick makes
+// along its move: a flying fast projectile its Effect at stock's spacing, else its smoke.
+static void ghost_DeriveTrail(unsigned int id, AActor* pMirror)
+{
+	const bool bFast = pMirror->IsKindOf(RUNTIME_CLASS(AFastProjectile));
+	// [Kaori-Chani] A fast projectile's Tick never reaches AActor::Tick's smoke, so it makes none.
+	const int smokePeriod = bFast ? 0 : ComputeSmokePeriod((pMirror->effects & FX_ROCKET) != 0,
+		(pMirror->effects & FX_GRENADE) != 0);
+	if ((bFast == false) && (smokePeriod == 0))
+		return;
+	GhostTrail* pTrail = g_trails.CheckKey(id);
+	if (pTrail == NULL)
+	{
+		const GhostTrail fresh = {};
+		pTrail = &g_trails.Insert(id, fresh);
+	}
+	GhostTrail& trail = *pTrail;
+	const bool bKnown = (trail.pMirror == pMirror);
+	const fixed_t from[3] = { trail.from[0], trail.from[1], trail.from[2] };
+	const int elapsed = gametic - trail.tic;
+	const double carry = trail.carry;
+	trail.pMirror = pMirror;
+	trail.from[0] = pMirror->x;
+	trail.from[1] = pMirror->y;
+	trail.from[2] = pMirror->z;
+	trail.tic = gametic;
+	trail.carry = 0.0;
+	if (bKnown == false)
+	{
+		trail.smoke = 0;
+		return;
+	}
+
+	// [Kaori-Chani] The legacy copy at the id, if any, which makes its own unless hidden.
+	const AActor* const pLegacy = g_ActorNetIDList.findPointerByID((unsigned short)id);
+	if (smokePeriod != 0)
+	{
+		// [Kaori-Chani] A hidden copy doesn't tick, so below level 3 its mirror smokes for it.
+		if ((pLegacy == NULL) || (pLegacy == pMirror)
+			|| ((pLegacy->STFlags & STFL_SNAPGHOSTHIDDEN) != 0))
+			ghost_DeriveSmoke(id, pMirror, pLegacy, trail, from, elapsed, smokePeriod);
+		return;
+	}
+
+	// [Kaori-Chani] Beside a legacy copy, which makes its own, the mirror makes none.
+	const bool bFlying = ((pLegacy == NULL) || (pLegacy == pMirror))
+		&& ((pMirror->flags & MF_MISSILE) != 0);
+	// [Kaori-Chani] In raw units throughout, the step's velocity and speed as much as the advance.
+	const double dx = (double)pMirror->x - (double)from[0];
+	const double dy = (double)pMirror->y - (double)from[1];
+	const double dz = (double)pMirror->z - (double)from[2];
+	const double length = sqrt((dx * dx) + (dy * dy));
+	const double step = ComputeTrailStep((double)pMirror->velx, (double)pMirror->vely,
+		(double)pMirror->Speed);
+	const SnapTrailPoints points = ComputeTrailPoints(bFlying, length, step, carry, elapsed);
+	trail.carry = points.carry;
+	if (points.count == 0)
+		return;
+
+	// [Kaori-Chani] Each Effect runs with the mirror stood at its point, then put back.
+	const fixed_t x = pMirror->x, y = pMirror->y, z = pMirror->z, floorz = pMirror->floorz;
+	for (unsigned int k = 0; k < points.count; ++k)
+	{
+		const double f = (points.first + (step * (double)k)) / length;
+		pMirror->x = from[0] + (fixed_t)(dx * f);
+		pMirror->y = from[1] + (fixed_t)(dy * f);
+		pMirror->z = from[2] + (fixed_t)(dz * f);
+		const sector_t * const pSec = P_PointInSector(pMirror->x, pMirror->y);
+		if (pSec != NULL)
+			pMirror->floorz = pSec->floorplane.ZatPoint(pMirror->x, pMirror->y);
+		static_cast<AFastProjectile*>(pMirror)->Effect();
+	}
+	pMirror->x = x;
+	pMirror->y = y;
+	pMirror->z = z;
+	pMirror->floorz = floorz;
+}
+
 // [MGOOOOOO] Who tells whether a burrowing mirror's flight meets a face the server's missile stops at (SetMirrorStopsAhead).
 static zx::netsnapshot::MirrorStopsAheadFn g_mirrorStopsAhead = NULL;
 
@@ -3274,7 +4273,9 @@ void zx::netsnapshot::SetMirrorStopsAhead(MirrorStopsAheadFn stops)
 // [MGOOOOOO] Whether an extrapolated mirror of a burrowing class meets, within its cap, a face the server's missile stops at, asked once a record.
 static bool ghost_StopsAhead(AActor * pActor, const SnapGhostPose & pose)
 {
-	if (!(pActor->GetDefault()->fua_flags & FUAF_CANBURROW) || (g_mirrorStopsAhead == NULL))
+	// [Kaori-Chani] The mirror's own burrow flags, as its stops read them (ComputeStopWord).
+	if (!(ComputeStopWord(SNAPFW_FUAFLAGS, pActor->fua_flags, pActor->GetDefault()->fua_flags)
+		& FUAF_CANBURROW) || (g_mirrorStopsAhead == NULL))
 		return false;
 	const fixed_t pos[3] = { pose.ox, pose.oy, pose.oz };
 	const fixed_t vel[3] = { pose.vx, pose.vy, pose.vz };
@@ -3349,11 +4350,15 @@ void zx::netsnapshot::GhostFrame()
 			AActor * const pM = g_mirror[g_mirrorIds[k]];
 			if (pM == NULL)
 				continue;
+			// [Kaori-Chani] A fast trail or a rocket's smoke, along the drawn advance ending here.
+			ghost_DeriveTrail(g_mirrorIds[k], pM);
 			pM->PrevX = pM->x;
 			pM->PrevY = pM->y;
 			pM->PrevZ = pM->z;
 			// [Doruk-Aksoy] And its turn, for a far mirror the frame's pose skips, which a skybox drawn from it would turn by the tic fraction.
 			pM->PrevAngle = pM->angle;
+			// [Kaori-Chani] A flagged mirror's looks start where its last tic was shown.
+			ghost_StartShownTic(g_mirrorIds[k], pM);
 		}
 	}
 
@@ -3620,25 +4625,48 @@ void zx::netsnapshot::GhostFrame()
 			++nNear;
 		}
 
-		// The wall clamp on an extrapolated ghost's pose, swept once a record.
+		// [Kaori-Chani] The wall clamp on an extrapolated ghost's pose: its lines and planes swept
+		// once a record, its actors once a tic, and the actor it stops at met again each frame.
 		// [MGOOOOOO] With it, once a record, whether a burrowing class's flight meets a face the server's stops at, which the plane clamps below read too.
 		bool bStopsAhead = false;
 		if (pose.extrapolated && (pose.exCapMS > 0) && (g_wallTrace != NULL))
 		{
 			GhostWallTrace & wt = g_wallTrace[id];
 			const float accel = (float)pose.exAccelZ;
-			if ((wt.ox != pose.ox) || (wt.oy != pose.oy) || (wt.oz != pose.oz)
+			// [Kaori-Chani] A change of the mirror's flag words, as a script's, is a new record
+			// for its stops too.
+			SnapFlagWords fw;
+			ReadFlagWords(pActor, fw.w);
+			WORD flagMask = 0;
+			DWORD flagDigest = 0;
+			SummarizeFlagWords(fw, flagMask, flagDigest);
+			const bool bRecord = (wt.ox != pose.ox) || (wt.oy != pose.oy) || (wt.oz != pose.oz)
 				|| (wt.vx != pose.vx) || (wt.vy != pose.vy) || (wt.vz != pose.vz)
-				|| (wt.accelZ != accel) || (wt.capMS != (WORD)pose.exCapMS))
+				|| (wt.accelZ != accel) || (wt.capMS != (WORD)pose.exCapMS)
+				|| (wt.flagMask != flagMask) || (wt.flagDigest != flagDigest);
+			if (bRecord)
 			{
+				wt.flagMask = flagMask;
+				wt.flagDigest = flagDigest;
 				wt.ox = pose.ox; wt.oy = pose.oy; wt.oz = pose.oz;
 				wt.vx = pose.vx; wt.vy = pose.vy; wt.vz = pose.vz;
 				wt.accelZ = accel;
 				wt.capMS = (WORD)pose.exCapMS;
 				wt.stopsAhead = ghost_StopsAhead(pActor, pose);
-				wt.stop = ghost_WallStop(pActor, pose, wt.stopsAhead);
+				wt.lineStop = ghost_WallStop(pActor, pose, wt.stopsAhead);
+				wt.planeStop = ghost_PlaneStop(pActor, pose, wt.stopsAhead);
 			}
 			bStopsAhead = wt.stopsAhead;
+			const SnapStopperWalk walk = ComputeStopperWalk(bRecord, wt.thingTic != gametic,
+				wt.stopperId != 0);
+			if (walk == SNAPSTOP_MEET)
+				wt.thingStop = ghost_StopperAgain(pActor, pose, wt.stopperId, wt.bStopperMirror);
+			if ((walk == SNAPSTOP_WALK) || ((walk == SNAPSTOP_MEET) && (wt.thingStop < 0.0f)))
+			{
+				wt.thingStop = ghost_ThingScan(pActor, pose, wt.stopperId, wt.bStopperMirror);
+				wt.thingTic = gametic;
+			}
+			wt.stop = ComputeNearerStop(ComputeNearerStop(wt.lineStop, wt.thingStop), wt.planeStop);
 			if (wt.stop >= 0.0f)
 			{
 				const double ex = ((double)pose.x - (double)pose.ox) / 65536.0;
@@ -3682,10 +4710,11 @@ void zx::netsnapshot::GhostFrame()
 				nomonsterinterpolation && ((pActor->GetDefault()->flags3 & MF3_ISMONSTER) != 0));
 		}
 
-		// [Kaori-Chani] Neither clamp below holds a class that burrows that plane, as the
+		// [Kaori-Chani] Neither clamp below holds a mirror that burrows that plane, as the
 		// server's goes through it.
 		// [MGOOOOOO] Unless the server's stops at a face ahead.
-		const int burrows = pActor->GetDefault()->fua_flags;
+		const int burrows = (int)ComputeStopWord(SNAPFW_FUAFLAGS, pActor->fua_flags,
+			pActor->GetDefault()->fua_flags);
 		// The pose of a descending extrapolated ghost stops at its sector's
 		// floor plane, 3D floors and step-ups ignored.
 		fixed_t useZ = pose.z;
@@ -3761,10 +4790,17 @@ void zx::netsnapshot::GhostFrame()
 		pActor->PrevX = prev[0];
 		pActor->PrevY = prev[1];
 		pActor->PrevZ = prev[2];
-		pActor->PrevAngle = pose.angle;
+		// [Kaori-Chani] A shown mirror's looks for the tic, held where its flags blend them.
+		const GhostShown* const pTicLooks = ghost_TicLooks(id, pActor, pose);
+		const bool bHoldAngles = (pTicLooks != NULL)
+			&& ((pActor->renderflags & RF_INTERPOLATEANGLES) != 0);
+		const angle_t angleNow = bHoldAngles ? pTicLooks->ticAngle : pose.angle;
+		// [Kaori-Chani] Unless a flagged mirror's yaw start was set where this tic started.
+		if (ghost_YawStartHeld(id, pActor) == false)
+			pActor->PrevAngle = angleNow;
 
-		pActor->angle = pose.angle;
-		pActor->pitch = pose.pitch;
+		pActor->angle = angleNow;
+		pActor->pitch = bHoldAngles ? pTicLooks->ticPitch : pose.pitch;
 		// [Kaori-Chani] Where the probe's mirror was drawn, for the next record to be read against.
 		if (fua_csnap_missileprobe)
 			probe_Drawn(id, pActor, pose);
@@ -3830,6 +4866,7 @@ void zx::netsnapshot::GhostFrame()
 					pRing->bFresh = pRing->bFresh && (pRing->lastAnim == 0);
 					pRing->count = 0;
 					pRing->bSeed = true;
+					pRing->seedTic = gametic;
 				}
 				pRing->lastAnim = gametic;
 			}
@@ -4019,9 +5056,10 @@ void zx::netsnapshot::GhostFrame()
 		}
 
 		pActor->Translation = TranslationFromState(pose.renderstate);
-		// [Kaori-Chani] The word's 63rd, or the exact alpha told for it while it is that 63rd.
-		pActor->alpha = HeldAlpha((BYTE)((pose.renderstate >> SNAP_RS_ALPHA_SHIFT)
-			& SNAP_RS_ALPHA_MASK), g_ghostAlpha[id]);
+		// [Kaori-Chani] The pose's alpha, or the tic's held one while +INTERPOLATEALPHA blends it.
+		pActor->alpha = ((pTicLooks != NULL)
+			&& ((pActor->renderflags2 & RF2_INTERPOLATEALPHA) != 0))
+			? pTicLooks->ticAlpha : ghost_PoseAlpha(id, pose);
 
 		BYTE styleIndex = StyleIndexFromState(pose.renderstate);
 		// STYLE_None means do not draw, and a mirror holds a real renderstate
@@ -4059,12 +5097,6 @@ void zx::netsnapshot::GhostFrame()
 					: pActor->GetDefault()->height, cf);
 			}
 		}
-
-		// Trail smoke follows this client's cl_rockettrails bit 2, matched
-		// through the replacement and by descent.
-		if (((cl_rockettrails & 2) == 0) && ghost_IsTrailSmoke(pActor->GetClass()))
-			pActor->renderflags |= RF_INVISIBLE;
-
 	}
 
 	// Every remote player's own actor follows its ghost once a gametic, as
@@ -4106,6 +5138,10 @@ void zx::netsnapshot::GhostFrame()
 		}
 	}
 
+	// [Kaori-Chani] Kept loops whose id left before its mirror entered go with it.
+	if (!g_keptLoops.empty())
+		ghost_ForgetLeftLoops();
+
 	// Destroys mirrors whose ghost has left, by swap-with-last removal.
 	for (unsigned int k = 0; k < g_mirrorIds.Size(); )
 	{
@@ -4139,6 +5175,9 @@ void zx::netsnapshot::GhostFrame()
 			g_ghostProps.Remove(id);
 			g_ghostAlpha[id] = 0;
 			g_ghostSprite[id].held = 0;
+			// [Kaori-Chani] Its kept models too, when a leave and not a reset took it.
+			if (LeftWithin(id, 0xFFFFFFFFu))
+				g_keptModels.erase(id);
 			g_mirrorIdOf.Remove(g_mirror[id]);
 			// Unpin before destroying (see ghost_CreateMirror): a mirror whose
 			// ghost has genuinely left should be collectable again.
@@ -4164,6 +5203,9 @@ void zx::netsnapshot::GhostFrame()
 		unsigned int popped;
 		g_mirrorIds.Pop(popped);
 	}
+
+	// [Kaori-Chani] After placement and alpha: what each flagged mirror was shown with.
+	ghost_KeepShown();
 
 	// Which ids hold a mirror this frame, telling next frame's recreate from
 	// a new ghost.
@@ -4261,8 +5303,8 @@ static void ghost_ResolveCounted( unsigned short netID, const PClass *subclass,
 
 	if ( actor != NULL )
 	{
-		// [Kaori-Chani] From level 2 the guard in S_Sound silences a sound on the hidden copy,
-		// so a sound command, a stop included, takes the mirror, whose net id of 0 lets it play.
+		// [Kaori-Chani] From level 2 this actor's sound events play on its mirror, the one drawn,
+		// so a sound command, a stop included, takes the mirror too and finds what plays there.
 		AActor *pMirror = (( bBlood == false ) && ( bConv == false ) && ( actor->player == NULL )
 			&& ( LegacyLevel( ) >= SNAPLEGACY_ANIM )) ? MirrorForNetID( netID, false ) : NULL;
 		if (( pMirror != NULL ) && pMirror->IsKindOf( subclass ))
@@ -4327,13 +5369,25 @@ static void ghost_ResolveCounted( unsigned short netID, const PClass *subclass,
 }
 
 // [Kaori-Chani] The commands whose actor a standing mirror may be: a script's activator, a
-// monster's rail and a camera; below level 3 the hidden legacy copy holds the id and stays it.
+// monster's rail, a camera and what hurt or killed a player; below level 3 a hidden copy is it.
 static bool ghost_StandInCommand( const char *commandName )
 {
 	return ( commandName != NULL ) && (( stricmp( commandName, "ACSScriptExecute" ) == 0 )
 		|| ( stricmp( commandName, "ACSSendString" ) == 0 )
 		|| ( stricmp( commandName, "WeaponRailgun" ) == 0 )
-		|| ( stricmp( commandName, "SetPlayerCamera" ) == 0 ));
+		|| ( stricmp( commandName, "SetPlayerCamera" ) == 0 )
+		|| ( stricmp( commandName, "DamagePlayer" ) == 0 )
+		|| ( stricmp( commandName, "DamagePlayerWithType" ) == 0 )
+		|| ( stricmp( commandName, "KillPlayer" ) == 0 ));
+}
+
+// [Kaori-Chani] The stand-ins whose Execute waits for a mirror yet to enter, a script's and a
+// camera's; a rail, a hurt and a death run at once with what they find, as legacy's do.
+static bool ghost_StandInWaits( const char *commandName )
+{
+	return ( stricmp( commandName, "ACSScriptExecute" ) == 0 )
+		|| ( stricmp( commandName, "ACSSendString" ) == 0 )
+		|| ( stricmp( commandName, "SetPlayerCamera" ) == 0 );
 }
 
 // [Kaori-Chani] A net id a standing mirror may answer: the legacy actor holding it, else that
@@ -4414,11 +5468,42 @@ static unsigned int ghost_EarlyPendingFor( unsigned int netID )
 	return ( bMirrors && ( LeftWithin( netID, CLIENT_DEPARTED_SOUND_MS ) == false )) ? netID : 0;
 }
 
+static void ghost_ForgetLeftLoops()
+{
+	g_keptLoops.erase(std::remove_if(g_keptLoops.begin(), g_keptLoops.end(),
+		[](const ZxLoopingSound &loop)
+		{
+			const size_t netID = reinterpret_cast<size_t>(loop.actor);
+			return LeftWithin((unsigned int)netID, CLIENT_DEPARTED_SOUND_MS);
+		}), g_keptLoops.end());
+}
+
+// [Kaori-Chani] The sound commands whose actor may be null, so that a loop's start, stop, volume
+// or pitch for a mirror yet to enter is kept for it.
+static bool ghost_CommandKeepsSound( const char *commandName )
+{
+	return ( stricmp( commandName, "SoundActor" ) == 0 )
+		|| ( stricmp( commandName, "SoundActorIfNotPlaying" ) == 0 )
+		|| ( stricmp( commandName, "StopSound" ) == 0 )
+		|| ( stricmp( commandName, "FuaSoundVolume" ) == 0 )
+		|| ( stricmp( commandName, "FuaSoundPitch" ) == 0 );
+}
+
 void zx::netsnapshot::ResolveThroughMirror( unsigned short netID, const PClass *subclass,
 	AActor *&actor, const char *commandName )
 {
+	// [Kaori-Chani] Each parse clears the last miss; a sound command that finds nothing notes it.
+	g_keptMissID = 0;
+	// [Kaori-Chani] And a model text notes its id, found or not, for its Execute to keep.
+	const bool bModelText = ( commandName != NULL )
+		&& ( stricmp( commandName, "FuaThingModelData" ) == 0 );
+	g_modelTextID = bModelText ? netID : 0;
 	if ( ghost_CommandAcceptsGhost( commandName ))
+	{
 		ghost_ResolveCounted( netID, subclass, actor, commandName );
+		if (( actor == NULL ) && ghost_CommandKeepsSound( commandName ))
+			g_keptMissID = netID;
+	}
 	else if (( actor == NULL ) && ghost_MirrorHoldsCommand( commandName ))
 	{
 		AActor *pMirror = MirrorForNetID( netID, false );
@@ -4431,9 +5516,78 @@ void zx::netsnapshot::ResolveThroughMirror( unsigned short netID, const PClass *
 		actor = (( pFound != NULL ) && pFound->IsKindOf( subclass )) ? pFound : actor;
 		// [Kaori-Chani] A script's or a camera's id naming an actor not here yet, nor just gone,
 		// is noted for its Execute where a mirror may still enter; other parses clear it.
-		const bool bWaits = ( stricmp( commandName, "WeaponRailgun" ) != 0 );
+		const bool bWaits = ghost_StandInWaits( commandName );
 		g_earlyPendingID = ( bWaits && ( pFound == NULL )) ? ghost_EarlyPendingFor( netID ) : 0;
 	}
+}
+
+// [Kaori-Chani] The id a sound command's Execute missed, and whether a mirror may still take it:
+// not one just gone, nor one a client script removed.
+static unsigned int ghost_TakeKeptMiss( bool &bKeeps )
+{
+	const unsigned int netID = g_keptMissID;
+	g_keptMissID = 0;
+	bKeeps = ( netID != 0 ) && ( GhostHiddenByScript( netID ) == false )
+		&& ( LeftWithin( netID, CLIENT_DEPARTED_SOUND_MS ) == false );
+	return netID;
+}
+
+// [Kaori-Chani] Stock's warning for a miss, which one kept for a mirror yet to enter doesn't give.
+static void ghost_WarnUnkept( const char *commandName, unsigned int netID, bool bKept )
+{
+	if ( bKept == false )
+		CLIENT_PrintWarning( "%s: couldn't find actor: %u\n", commandName, netID );
+}
+
+void zx::netsnapshot::KeepSoundStart( const char *commandName, int channel, const char *sound,
+	float volume, float attenuation, int pitch )
+{
+	bool bKeeps = false;
+	const unsigned int netID = ghost_TakeKeptMiss( bKeeps );
+	const int soundId = bKeeps ? S_FindSound( sound ) : 0;
+	const bool bLoop = ( channel & CHAN_LOOP ) != 0;
+	const bool bCut = ( soundId != 0 ) && ComputeLoopingSoundStarted( g_keptLoops,
+		ghost_KeptKey( netID ), channel, soundId, volume, attenuation, bLoop, pitch );
+	// [Kaori-Chani] Only a loop is kept, so a one-shot warns as stock's did, unless it cut one.
+	ghost_WarnUnkept( commandName, netID, ComputeKeptMissQuiet( soundId != 0, bLoop, bCut ));
+}
+
+void zx::netsnapshot::KeepSoundStop( const char *commandName, int channel )
+{
+	bool bKeeps = false;
+	const unsigned int netID = ghost_TakeKeptMiss( bKeeps );
+	ghost_WarnUnkept( commandName, netID, bKeeps );
+	if ( bKeeps )
+		ComputeLoopingSoundStopped( g_keptLoops, ghost_KeptKey( netID ),
+			ComputeStopSlot( channel ));
+}
+
+void zx::netsnapshot::KeepSoundVolume( const char *commandName, int channel, float volume )
+{
+	bool bKeeps = false;
+	const unsigned int netID = ghost_TakeKeptMiss( bKeeps );
+	ghost_WarnUnkept( commandName, netID, bKeeps );
+	if ( bKeeps )
+		ComputeLoopingSoundVolume( g_keptLoops, ghost_KeptKey( netID ), ComputeStopSlot( channel ),
+			volume );
+}
+
+AActor *zx::netsnapshot::KeepModelText( const char *text )
+{
+	const unsigned int netID = g_modelTextID;
+	g_modelTextID = 0;
+	if ( ComputeKeepModelText( g_keptModels, netID, text ) == false )
+		return NULL;
+	return MirrorForNetID( netID, false );
+}
+
+void zx::netsnapshot::KeepSoundPitch( const char *commandName, int channel, int pitch )
+{
+	bool bKeeps = false;
+	const unsigned int netID = ghost_TakeKeptMiss( bKeeps );
+	ghost_WarnUnkept( commandName, netID, bKeeps );
+	if ( bKeeps )
+		ComputeLoopingSoundPitch( g_keptLoops, ghost_KeptKey( netID ), channel, pitch );
 }
 
 bool zx::netsnapshot::DeferUntilMirrorFor( unsigned int netID, const AActor *pFound,
@@ -4982,6 +6136,26 @@ static void ghost_Report()
 					" | %u played by id, %u DROPPED, %u for another map\n",
 					bKnown ? (bMatch ? "matched" : "DIFFERS, names") : "not received",
 					serverN, localN, idPlayed, idDropped, idOtherMap);
+		}
+
+		// [Kaori-Chani] Reliable packets that waited for an earlier one, and the sound commands
+		// they held, printed at zero too, which is the finding on a clean link.
+		{
+			zx::netclient::ReliableHoldReport rh;
+			CLIENT_ReliableHoldStats(rh, true);
+			ghost_Print("[snap] reliable holds: %u of %u packets held, %u ms in all, longest %u ms"
+				" | held %.1f%% of %u ms\n", rh.holds, rh.packets, rh.heldMS, rh.longestMS,
+				rh.holdingShare, rh.windowMS);
+			FString kinds;
+			static const char *const names[zx::netclient::kHeldSoundKinds] = {
+				"one-shots", "loop starts", "stops", "volume and pitch" };
+			for (int k = 0; k < zx::netclient::kHeldSoundKinds; ++k)
+			{
+				const zx::netclient::HeldSoundFigures &f = rh.sounds[k];
+				kinds.AppendFormat("%s%s %u of %u (p50 %u, p95 %u, max %u ms)",
+					(k > 0) ? " | " : "", names[k], f.held, f.parsed, f.p50, f.p95, f.max);
+			}
+			ghost_Print("[snap] held sounds: %s\n", kinds.GetChars());
 		}
 
 		// Cosmetic events, and the catch-up, which also runs spawns' children.

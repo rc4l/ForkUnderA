@@ -3546,6 +3546,8 @@ void GAME_ResetMap( bool bRunEnterScripts )
 	fixed_t							Z;
 	TThinkerIterator<AActor>		ActorIterator;
 	TArray<AActor *>				untouchedActors;
+	// [Kaori-Chani] features/net-snapshot: whether the default skybox moved to a new actor.
+	bool							bDefaultSkyboxMoved = false;
 
 	// Unload decals.
 	DECAL_ClearDecals( );
@@ -4354,7 +4356,10 @@ void GAME_ResetMap( bool bRunEnterScripts )
 
 			// [BOF] If the default Skybox, then transfer to new the actor.
 			if (level.DefaultSkybox == pActor)
+			{
 				level.DefaultSkybox = static_cast<ASkyViewpoint *>( pNewActor );
+				bDefaultSkyboxMoved = true;
+			}
 
 			// [BOF] Restore UDMF Variables given on Map Spawn.
 			GAME_ResetActorUDMFValues(pActor, pNewActor);
@@ -4470,6 +4475,10 @@ void GAME_ResetMap( bool bRunEnterScripts )
 		SERVERCOMMANDS_SetMapNumTotalMonsters( );
 		SERVERCOMMANDS_SetMapNumTotalItems( );
 		SERVERCOMMANDS_SetMapNumTotalSecrets( );
+		// [Kaori-Chani] features/net-snapshot: the default skybox's new net id, since a level-3
+		// client's mirror of it never takes the default itself.
+		if ( bDefaultSkyboxMoved )
+			zx::netsnapshot::SendDefaultSkybox( );
 	}
 
 	// Also, delete all floors, plats, etc. that are in progress.

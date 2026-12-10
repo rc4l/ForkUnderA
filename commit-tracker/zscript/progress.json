@@ -2,11 +2,11 @@
  "pin": "da81b347eaa009b5a88a1aaf1d4b9406ffacc05f",
  "rows": 9014,
  "status": {
-  "pending": 5363,
-  "bound": 1988,
+  "pending": 5366,
+  "bound": 1987,
   "script": 649,
   "stub-cosmetic": 103,
-  "stub-gameplay": 777,
+  "stub-gameplay": 775,
   "refused": 36,
   "lacking": 98
  },
@@ -44,8 +44,8 @@
   "field": {
    "rows": 1867,
    "status": {
-    "pending": 1419,
-    "bound": 381,
+    "pending": 1422,
+    "bound": 378,
     "stub-cosmetic": 7,
     "stub-gameplay": 33,
     "lacking": 27
@@ -55,10 +55,10 @@
    "rows": 3914,
    "status": {
     "pending": 1416,
-    "bound": 924,
+    "bound": 926,
     "script": 649,
     "stub-cosmetic": 96,
-    "stub-gameplay": 744,
+    "stub-gameplay": 742,
     "refused": 36,
     "lacking": 49
    }
@@ -97,11 +97,11 @@
   "actors": {
    "rows": 4367,
    "status": {
-    "pending": 2999,
-    "bound": 758,
+    "pending": 3002,
+    "bound": 757,
     "script": 245,
     "stub-cosmetic": 14,
-    "stub-gameplay": 336,
+    "stub-gameplay": 334,
     "lacking": 15
    }
   },

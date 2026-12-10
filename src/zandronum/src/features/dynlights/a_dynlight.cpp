@@ -126,7 +126,7 @@ void AVavoomLightColor::BeginPlay ()
 	Super::BeginPlay();
 }
 
-static FRandom randLight;
+static FCRandom randLight;	// [Doruk-Aksoy] uzdoom@3ea5be1ea7: a client stream
 
 //==========================================================================
 //
@@ -780,7 +780,7 @@ size_t AActor::PropagateMark()
 
 
 
-DEV_MODE_CCMD(listlights)
+DIAG_ONLY_CCMD(listlights)
 {
 	int walls, sectors, subsecs;
 	int allwalls=0, allsectors=0, allsubsecs = 0;
@@ -840,7 +840,7 @@ DEV_MODE_CCMD(listlights)
 	Printf("%i dynamic lights, %d walls, %d subsectors, %d sectors\n\n\n", i, allwalls, allsubsecs, allsectors);
 }
 
-DEV_MODE_CCMD(listsublights)
+DIAG_ONLY_CCMD(listsublights)
 {
 	for(int i=0;i<numsubsectors;i++)
 	{

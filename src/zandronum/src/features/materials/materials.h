@@ -167,6 +167,14 @@ template <class F> void ForEachDecodedAhead(const void *const *textures, const i
 	}
 }
 
+struct ReferencePalette;
+
+// [Doruk-Aksoy] Reads the palette lump GAMEINFO's fua_translationpalette names, once MAPINFO is read, or forgets the last one.
+void LoadTranslationReference();
+
+// [Doruk-Aksoy] The palette a partial translation matches true-colour texels against, or null for the loaded one.
+const ReferencePalette *GetTranslationReference();
+
 }} // namespace zx::materials
 
 #endif // ZX_MATERIALS_H

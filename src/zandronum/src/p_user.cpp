@@ -2606,11 +2606,11 @@ DEFINE_ACTION_FUNCTION(AActor, A_PlayerScream)
 	// not have to alter the code below.
 	const bool usedOldPlayer = G_TransferPlayerFromCorpse(self);
 
-	if (self->player == NULL || self->DeathSound != 0)
+	if (self->player == NULL || self->Ext().DeathSound != 0)
 	{
-		if (self->DeathSound != 0)
+		if (self->Ext().DeathSound != 0)
 		{
-			S_Sound (self, CHAN_VOICE, self->DeathSound, 1, ATTN_NORM);
+			S_Sound (self, CHAN_VOICE, self->Ext().DeathSound, 1, ATTN_NORM);
 		}
 		else
 		{

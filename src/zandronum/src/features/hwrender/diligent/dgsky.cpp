@@ -881,7 +881,7 @@ static const char *SkyTextureName(int texture)
 }
 
 // [Doruk-Aksoy] The sky sector n shows (the level's when n is none) as the frame draws it, each layer's texture, turn, raise, scales and wrap, which the id24skydefs scenario reads.
-DEV_MODE_CCMD(fua_skylook)
+DIAG_ONLY_CCMD(fua_skylook)
 {
 	const int n = argv.argc() > 1 ? atoi(argv[1]) : -1;
 	const zx::hwrender::SkyLook l = zx::hwrender::LookOfSky(n >= 0 && n < numsectors ? sectors[n].sky : 0);

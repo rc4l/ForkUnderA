@@ -276,7 +276,7 @@ FName RegisterFinale(const char *lumpName, bool &doNextMap, FString &error)
 }} // namespace zx::id24finale
 
 // [Doruk-Aksoy] What the finale shows: the screen, its background and tic, a cast member's frame or an overlay, and the last sound it played.
-DEV_MODE_CCMD(fua_finale)
+DIAG_ONLY_CCMD(fua_finale)
 {
 	using namespace zx::id24finale;
 	Printf("finale gamestate %d map %s\n", int(gamestate), level.MapName.GetChars());

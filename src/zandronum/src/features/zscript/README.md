@@ -423,7 +423,7 @@ picked the interpreter's fused instructions.
 | `sv_main.cpp`                 | `PlayerEntered` after a client's deferred ENTER scripts                                 |
 | `info.cpp` `GetReplacement`, `GetReplacee` | `CheckReplacement` and `CheckReplacee` before the actor's own replacement  |
 | `gi.cpp`, `g_mapinfo.cpp`     | GameInfo's `AddEventHandlers`/`EventHandlers` and MAPINFO's `EventHandlers`             |
-| `version.h`                   | `SAVEVER` 4576, from which a level's save holds its handlers                            |
+| `version.h`                   | `SAVEVER` 4578, from which a level's save holds its handlers                            |
 | `cl_main.cpp`, `sv_main.cpp` handshake | the schema hash, and `NETWORK_ERRORCODE_WRONGSCRIPTSCHEMA` for a client whose hash differs |
 | `cl_main.cpp` `CLIENT_SendCmd` | a client's network events (`zs::WriteNetEvents`)                                        |
 | `sv_main.cpp` `CLC_FUANETEVENT` | a client's network event read and queued for the next tic (`zs::ReadNetEvent`)        |

@@ -170,6 +170,7 @@
 #include "features/burrow/burrow.h"   // [MGOOOOOO] FuaThingBurrow's run
 #include "features/sticky/sticky.h"   // [MGOOOOOO] FuaThingStick's stick
 #include "features/attach-light/attachlight.h"   // [Doruk-Aksoy] FuaThingUserLight's light
+#include "features/change-model/changemodel.h"   // [Doruk-Aksoy] FuaThingModelData's and FuaPlayerItemModelData's models
 #include "features/attach-light/computation/attachlight_compute.h"
 #include "features/acs-shaders/acsshaders.h"   // [Doruk-Aksoy] FuaSetShaderEnabled and FuaSetShaderUniform
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] FuaSetActorMaterial and FuaSetActorUniform
@@ -511,6 +512,37 @@ static	LONG				g_lLastParsedSequence;
 
 // This is the highest sequence of any packet we've received.
 static	LONG				g_lHighestReceivedSequence;
+
+// [Kaori-Chani] Each stored packet's arrival, and whether an earlier one was missing then.
+static	unsigned int		g_ulPacketArrivalMS[PACKET_BUFFER_SIZE];
+static	bool				g_bPacketWaits[PACKET_BUFFER_SIZE];
+
+// [Kaori-Chani] The slot CLIENT_GetNextPacket last returned.
+static	ULONG				g_ulNextPacketSlot;
+
+// [Kaori-Chani] The hold report's window, and the reliable packet being parsed: whether it
+// waited for an earlier one, and how long.
+static	zx::netclient::ReliableHoldWindow	g_ReliableHolds;
+static	bool				g_bParsingReliable = false;
+static	bool				g_bParseWaited = false;
+static	unsigned int		g_ulParseWaitedMS = 0;
+
+// [Kaori-Chani] The drain starts parsing the packet in g_ulNextPacketSlot, which the report times.
+static void client_BeginReliableParse( void )
+{
+	g_bParseWaited = g_bPacketWaits[g_ulNextPacketSlot];
+	g_ulParseWaitedMS = zx::netclient::ComputeWaitedMS( g_bParseWaited,
+		g_ulPacketArrivalMS[g_ulNextPacketSlot], I_MSTime( ));
+	g_bParsingReliable = true;
+	zx::netclient::ComputeNotePacketParsed( g_ReliableHolds, g_bParseWaited, g_ulParseWaitedMS );
+}
+
+// [Kaori-Chani] A sound command parsed, which the report counts when a reliable packet carries it.
+static void client_NoteHeldSound( zx::netclient::HeldSoundKind kind )
+{
+	zx::netclient::ComputeNoteHeldSound( g_ReliableHolds, kind, g_bParsingReliable,
+		g_bParseWaited, g_ulParseWaitedMS );
+}
 
 // Delay for sending a request missing packets.
 static	LONG				g_lMissingPacketTicks;
@@ -1232,6 +1264,7 @@ bool CLIENT_GetNextPacket( void )
 		// Found it!
 		if ( g_lPacketSequence[ulIdx] == ( g_lLastParsedSequence + 1 ))
 		{
+			g_ulNextPacketSlot = ulIdx;
 			memset( NETWORK_GetNetworkMessageBuffer( )->pbData, -1, MAX_UDP_PACKET );
 			memcpy( NETWORK_GetNetworkMessageBuffer( )->pbData, g_ReceivedPacketBuffer.abData + g_lPacketBeginning[ulIdx], g_lPacketSize[ulIdx] );
 			NETWORK_GetNetworkMessageBuffer( )->ulCurrentSize = g_lPacketSize[ulIdx];
@@ -1323,12 +1356,17 @@ void CLIENT_GetPackets( void )
 					pByteStream = &NETWORK_GetNetworkMessageBuffer( )->ByteStream;
 
 					// Parse this packet.
+					client_BeginReliableParse( );
 					CLIENT_ParsePacket( pByteStream, true );
+					g_bParsingReliable = false;
 
 					// Don't continue parsing if we've exited the network game.
 					if ( CLIENT_GetConnectionState( ) == CTS_DISCONNECTED )
 						break;
 				}
+				// [Kaori-Chani] A hold runs while a received packet still waits for an earlier one.
+				zx::netclient::ComputeNoteWaiting( g_ReliableHolds, I_MSTime( ),
+					g_lHighestReceivedSequence > g_lLastParsedSequence );
 			}
 
 			// We've heard from the server; don't time out!
@@ -1659,6 +1697,10 @@ bool CLIENT_ReadPacketHeader( BYTESTREAM_s *pByteStream )
 	}
 
 	// Save a bunch of information about this incoming packet.
+	// [Kaori-Chani] Its arrival too, and whether it waits for an earlier one, for the hold report.
+	g_ulPacketArrivalMS[g_ulPacketNum] = I_MSTime( );
+	g_bPacketWaits[g_ulPacketNum] = zx::netclient::ComputeReliableWaits( lSequence,
+		g_lLastParsedSequence );
 	g_lPacketBeginning[g_ulPacketNum] = g_lCurrentPosition;
 	g_lPacketSize[g_ulPacketNum] = NETWORK_GetNetworkMessageBuffer( )->CalcSize();
 	g_lPacketSequence[g_ulPacketNum] = lSequence;
@@ -2702,14 +2744,9 @@ void CLIENT_ProcessCommand( LONG lCommand, BYTESTREAM_s *pByteStream )
 			case SVC2_SETDEFAULTSKYBOX:
 				{
 					unsigned short mobjNetID = pByteStream->ReadShort();
-					if ( mobjNetID == 0  )
-						level.DefaultSkybox = NULL;
-					else
-					{
-						AActor *mo = CLIENT_FindThingByNetID( mobjNetID );
-						if ( mo && mo->GetClass()->IsDescendantOf( RUNTIME_CLASS( ASkyViewpoint ) ) )
-							level.DefaultSkybox = static_cast<ASkyViewpoint *>( mo );
-					}
+					// [Kaori-Chani] features/net-snapshot: kept by net id, so a mirror holding it
+					// takes it as it enters, as no legacy copy does at level 3.
+					zx::netsnapshot::TakeDefaultSkybox( mobjNetID );
 				}
 				break;
 
@@ -3359,12 +3396,12 @@ void CLIENT_SpawnMissile( const PClass *pType, fixed_t X, fixed_t Y, fixed_t Z, 
 	// guard caught only once the missile's first record had beaten this command.
 	const bool bAtSource = ( pActor->flags & MF_SPAWNSOUNDSOURCE ) && pActor->target;
 	AActor *pSoundOn = bAtSource ? static_cast<AActor *>( pActor->target ) : pActor;
-	if ( pActor->SeeSound && ( zx::netsnapshot::ServerPlaysActorSound( pSoundOn ) == false ))
+	if ( pActor->Ext().SeeSound && ( zx::netsnapshot::ServerPlaysActorSound( pSoundOn ) == false ))
 	{
 		if ( bAtSource )
-			S_Sound( pActor->target, CHAN_WEAPON, pActor->SeeSound, 1, ATTN_NORM );
+			S_Sound( pActor->target, CHAN_WEAPON, pActor->Ext().SeeSound, 1, ATTN_NORM );
 		else
-			S_Sound( pActor, CHAN_VOICE, pActor->SeeSound, 1, ATTN_NORM );
+			S_Sound( pActor, CHAN_VOICE, pActor->Ext().SeeSound, 1, ATTN_NORM );
 	}
 }
 
@@ -6307,23 +6344,23 @@ void ServerCommands::SetThingSound::Execute()
 	switch ( soundType )
 	{
 	case ACTORSOUND_SEESOUND:
-		actor->SeeSound = sound;
+		actor->SetExt(&ZxActorExt::SeeSound, sound);
 		break;
 
 	case ACTORSOUND_ATTACKSOUND:
-		actor->AttackSound = sound;
+		actor->SetExt(&ZxActorExt::AttackSound, sound);
 		break;
 
 	case ACTORSOUND_PAINSOUND:
-		actor->PainSound = sound;
+		actor->SetExt(&ZxActorExt::PainSound, sound);
 		break;
 
 	case ACTORSOUND_DEATHSOUND:
-		actor->DeathSound = sound;
+		actor->SetExt(&ZxActorExt::DeathSound, sound);
 		break;
 
 	case ACTORSOUND_ACTIVESOUND:
-		actor->ActiveSound = sound;
+		actor->SetExt(&ZxActorExt::ActiveSound, sound);
 		break;
 
 	default:
@@ -6541,6 +6578,13 @@ void ServerCommands::SetThingSpriteOrientation::Execute()
 	{
 		actor->SetExt( &ZxActorExt::SpriteAngle, spriteangle );
 		actor->SetExt( &ZxActorExt::SpriteRotation, spriterotation );
+	}
+	if ( ContainsVisibleRotation() )
+	{
+		actor->SetExt( &ZxActorExt::VisibleStartAngle, visiblestartangle );
+		actor->SetExt( &ZxActorExt::VisibleEndAngle, visibleendangle );
+		actor->SetExt( &ZxActorExt::VisibleStartPitch, visiblestartpitch );
+		actor->SetExt( &ZxActorExt::VisibleEndPitch, visibleendpitch );
 	}
 }
 
@@ -7472,6 +7516,7 @@ void ServerCommands::MissileExplode::Execute()
 //
 void ServerCommands::WeaponSound::Execute()
 {
+	client_NoteHeldSound( zx::netclient::kHeldOneShot );
 	// Don't play the sound if the console player is spying through this player's eyes.
 	if ( player->mo->CheckLocalView( consoleplayer ) )
 		return;
@@ -8141,15 +8186,27 @@ void ServerCommands::ACSSendString::Execute()
 //
 void ServerCommands::Sound::Execute()
 {
+	client_NoteHeldSound( zx::netclient::ComputeStartSoundKind( channel, CHAN_LOOP ));
 	// [Doruk-Aksoy] Not capped at 1 here, so S_StartSound applies the sound's own limit ($fua_allow_amplify).
 	// [rc4l] pitch: -1 means the server left it default, so the client computes its own.
-	S_Sound( channel, sound, ComputeSoundVolumeFromWire( volume ), NETWORK_AttenuationIntToFloat ( attenuation ), false, pitch );
+	S_Sound( channel, sound, ComputeSoundVolumeFromWire( volume ), NETWORK_AttenuationIntToFloat ( attenuation ), false, pitch, startTime );
 }
 
 //*****************************************************************************
 //
 void ServerCommands::SoundActor::Execute()
 {
+	client_NoteHeldSound( zx::netclient::ComputeStartSoundKind( channel, CHAN_LOOP ));
+	// [Kaori-Chani] features/net-snapshot: no actor here, as a level-3 mirror still to enter, keeps
+	// a loop for it.
+	if ( actor == NULL )
+	{
+		zx::netsnapshot::KeepSoundStart( "SoundActor", channel, sound.GetChars( ),
+			ComputeSoundVolumeFromWire( volume ), NETWORK_AttenuationIntToFloat( attenuation ),
+			pitch );
+		return;
+	}
+
 	// [Doruk-Aksoy] Not capped at 1 here, so S_StartSound applies the sound's own limit ($fua_allow_amplify).
 	// [rc4l] pitch: -1 means the server left it default, so the client computes its own.
 	S_Sound( actor, channel, sound, ComputeSoundVolumeFromWire( volume ), NETWORK_AttenuationIntToFloat ( attenuation ), false, pitch );
@@ -8159,6 +8216,16 @@ void ServerCommands::SoundActor::Execute()
 //
 void ServerCommands::SoundActorIfNotPlaying::Execute()
 {
+	client_NoteHeldSound( zx::netclient::ComputeStartSoundKind( channel, CHAN_LOOP ));
+	// [Kaori-Chani] features/net-snapshot: as SoundActor's, a loop kept for a mirror yet to enter.
+	if ( actor == NULL )
+	{
+		zx::netsnapshot::KeepSoundStart( "SoundActorIfNotPlaying", channel, sound.GetChars( ),
+			ComputeSoundVolumeFromWire( volume ), NETWORK_AttenuationIntToFloat( attenuation ),
+			pitch );
+		return;
+	}
+
 	// [BB] Check whether the actor is already playing something.
 	// Note: The checking may not include CHAN_LOOP.
 	// [Doruk-Aksoy] The slot alone, since a flag left in (CHAN_OVERLAP or any other) never matches a playing sound's channel.
@@ -8174,6 +8241,7 @@ void ServerCommands::SoundActorIfNotPlaying::Execute()
 //
 void ServerCommands::SoundSector::Execute()
 {
+	client_NoteHeldSound( zx::netclient::ComputeStartSoundKind( channel, CHAN_LOOP ));
 	// [Doruk-Aksoy] Not capped at 1 here, so S_StartSound applies the sound's own limit ($fua_allow_amplify).
 	// [rc4l] pitch: -1 means the server left it default, so the client computes its own.
 	S_Sound( sector, channel, sound, ComputeSoundVolumeFromWire( volume ), NETWORK_AttenuationIntToFloat ( attenuation ), pitch );
@@ -8183,6 +8251,7 @@ void ServerCommands::SoundSector::Execute()
 //
 void ServerCommands::SoundPoint::Execute()
 {
+	client_NoteHeldSound( zx::netclient::ComputeStartSoundKind( channel, CHAN_LOOP ));
 	// Finally, play the sound.
 	// [Doruk-Aksoy] Not capped at 1 here, so S_StartSound applies the sound's own limit ($fua_allow_amplify).
 	// [rc4l] pitch: -1 means the server left it default, so the client computes its own.
@@ -8200,6 +8269,14 @@ void ServerCommands::AnnouncerSound::Execute()
 //
 void ServerCommands::StopSound::Execute()
 {
+	client_NoteHeldSound( zx::netclient::kHeldStop );
+	// [Kaori-Chani] features/net-snapshot: no actor here stops the loop kept for its mirror.
+	if ( actor == NULL )
+	{
+		zx::netsnapshot::KeepSoundStop( "StopSound", channel );
+		return;
+	}
+
 	S_StopSound( actor, channel );
 }
 
@@ -8207,6 +8284,7 @@ void ServerCommands::StopSound::Execute()
 //
 void ServerCommands::StopOriginlessSound::Execute()
 {
+	client_NoteHeldSound( zx::netclient::kHeldStop );
 	S_StopSound( channel );
 }
 
@@ -8474,6 +8552,15 @@ void ServerCommands::SetMapMusic::Execute()
 //
 void ServerCommands::FuaSoundVolume::Execute()
 {
+	client_NoteHeldSound( zx::netclient::kHeldLevel );
+	// [Kaori-Chani] features/net-snapshot: no actor here sets the kept loop's volume instead.
+	if ( actor == NULL )
+	{
+		zx::netsnapshot::KeepSoundVolume( "FuaSoundVolume", channel,
+			ComputeSoundVolumeFromWire( volume ));
+		return;
+	}
+
 	// [Doruk-Aksoy] ACS SoundVolume, run on the server: the sounds this client plays on the actor's channel take the new volume.
 	S_ChangeSoundVolume( actor, channel, ComputeSoundVolumeFromWire( volume ));
 }
@@ -8482,6 +8569,15 @@ void ServerCommands::FuaSoundVolume::Execute()
 //
 void ServerCommands::FuaSoundPitch::Execute()
 {
+	client_NoteHeldSound( zx::netclient::kHeldLevel );
+	// [Kaori-Chani] features/net-snapshot: no actor here sets the kept loop's pitch, as the
+	// server's record holds it.
+	if ( actor == NULL )
+	{
+		zx::netsnapshot::KeepSoundPitch( "FuaSoundPitch", channel, pitch );
+		return;
+	}
+
 	// [Doruk-Aksoy] A_SoundPitch, run on the server: the sounds this client plays on the actor's channel take the new pitch.
 	S_ChangeSoundPitch( actor, channel, ComputeChannelPitchFromWire( pitch ));
 }
@@ -8490,6 +8586,7 @@ void ServerCommands::FuaSoundPitch::Execute()
 //
 void ServerCommands::FuaSoundActorAt::Execute()
 {
+	client_NoteHeldSound( zx::netclient::ComputeStartSoundKind( channel, CHAN_LOOP ));
 	// [Doruk-Aksoy] As SoundActor and SoundActorIfNotPlaying, but started startTime seconds in.
 	if ( ifNotPlaying && S_IsActorPlayingSomething( actor, channel & 7, S_FindSound( sound )))
 		return;
@@ -8546,6 +8643,42 @@ void ServerCommands::FuaThingUserLight::Execute()
 void ServerCommands::FuaRemoveThingUserLight::Execute()
 {
 	zx::attachlight::RemoveFromServer( actor, FName( id.GetChars( )));
+}
+
+//*****************************************************************************
+//
+void ServerCommands::FuaSectorSkybox::Execute()
+{
+	// [Kaori-Chani] features/net-snapshot: kept by net id, so a viewpoint's mirror that enters
+	// later takes its planes.
+	zx::netsnapshot::TakeSectorSkybox( sector, ceiling, floor, noCeiling, noFloor );
+}
+
+//*****************************************************************************
+//
+void ServerCommands::FuaThingModelData::Execute()
+{
+	// [Kaori-Chani] features/net-snapshot: kept by net id for a mirror yet to enter, and taken by a
+	// mirror already here as well as by its legacy copy, since at level 3 there is none behind it.
+	AActor *pMirror = zx::netsnapshot::KeepModelText( data.GetChars( ));
+	zx::changemodel::TakeFromServer( actor, data.GetChars( ));
+	if ( pMirror != actor )
+		zx::changemodel::TakeFromServer( pMirror, data.GetChars( ));
+}
+
+//*****************************************************************************
+// [Kaori-Chani] features/net-snapshot's: an entering mirror takes the model text kept for its id.
+//
+void CLIENT_TakeModelText( AActor *pActor, const char *text )
+{
+	zx::changemodel::TakeFromServer( pActor, text );
+}
+
+//*****************************************************************************
+//
+void ServerCommands::FuaPlayerItemModelData::Execute()
+{
+	zx::changemodel::TakeFromServer( player->mo->FindInventory( item ), data.GetChars( ));
 }
 
 //*****************************************************************************
@@ -11472,4 +11605,13 @@ unsigned int CLIENT_TailPacketsRequested( bool bReset )
 	if ( bReset )
 		g_ulTailRequested = 0;
 	return n;
+}
+
+//*****************************************************************************
+//
+// [Kaori-Chani] The hold report's window to now, a reset starting the next.
+//
+void CLIENT_ReliableHoldStats( zx::netclient::ReliableHoldReport &report, bool bReset )
+{
+	zx::netclient::ComputeHoldReport( g_ReliableHolds, I_MSTime( ), bReset, report );
 }

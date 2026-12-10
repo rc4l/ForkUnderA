@@ -133,11 +133,26 @@ test("commandShot runs its command, makes the folder, and reads back the file th
   const path = await import("node:path");
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-cs-")), "sweep", "x.png");
   const sent = [];
-  const c = { rpc: async (_m, args) => { sent.push(args.text); fs.writeFileSync(file, "png"); return {}; } };
+  const { solidPNG } = await import("../src/pngcore.mjs");
+  const png = solidPNG([1, 2, 3], 8);
+  const c = { rpc: async (_m, args) => { sent.push(args.text); fs.writeFileSync(file, png); return {}; } };
   const s = await commandShot(c, `fua_diligent_shot "${file}"`, file, { tries: 3, delay: 1 });
   assert.deepEqual(sent, [`fua_diligent_shot "${file}"`]);
   assert.equal(s.path, file);
-  assert.equal(Buffer.from(s.base64, "base64").toString(), "png");
+  assert.deepEqual(Buffer.from(s.base64, "base64"), png);
+});
+
+// [Doruk-Aksoy] A screenshot the engine is still writing is read only once its last chunk lands, not at its first bytes.
+test("commandShot reads a PNG back only once it is whole", async () => {
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const { solidPNG } = await import("../src/pngcore.mjs");
+  const png = solidPNG([4, 5, 6], 32);
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-cs-")), "half.png");
+  const c = { rpc: async () => { fs.writeFileSync(file, png.subarray(0, 50)); setTimeout(() => fs.appendFileSync(file, png.subarray(50)), 20); return {}; } };
+  const s = await commandShot(c, "screenshot half", file, { tries: 200, delay: 2 });
+  assert.deepEqual(Buffer.from(s.base64, "base64"), png);
 });
 
 test("verifyMenu opens, navigates, and screenshots", async () => {
@@ -146,15 +161,17 @@ test("verifyMenu opens, navigates, and screenshots", async () => {
   const path = await import("node:path");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-vm-"));
   const engineBin = path.join(dir, "forkundera");
+  const { solidPNG } = await import("../src/pngcore.mjs");
+  const png = solidPNG([7, 7, 7], 8);
   const calls = [];
   const c = {
-    rpc: async (cmd, args) => { calls.push({ cmd, args }); if (cmd === "console.exec" && String(args.text).startsWith("screenshot")) fs.writeFileSync(path.join(dir, "sweep", "fuactl_verify.png"), "V"); return {}; },
+    rpc: async (cmd, args) => { calls.push({ cmd, args }); if (cmd === "console.exec" && String(args.text).startsWith("screenshot")) fs.writeFileSync(path.join(dir, "sweep", "fuactl_verify.png"), png); return {}; },
     onEvent: () => () => {},
   };
   const s = await verifyMenu(c, engineBin, { open: "menu_main", steps: ["down"] });
   assert.equal(calls[0].args.text, "menu_main");
   assert.ok(calls.some((x) => x.cmd === "input.event")); // the nav step
-  assert.equal(Buffer.from(s.base64, "base64").toString(), "V");
+  assert.deepEqual(Buffer.from(s.base64, "base64"), png);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -165,11 +182,13 @@ test("screenshot execs the CCMD into sweep/ and reads the PNG back as base64", a
   const path = await import("node:path");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-shot-"));
   const engineBin = path.join(dir, "forkundera");
+  const { solidPNG } = await import("../src/pngcore.mjs");
+  const png = solidPNG([9, 9, 9], 8);
   const c = {
     calls: [],
     rpc: async (cmd, args) => {
       c.calls.push({ cmd, args });
-      if (cmd === "console.exec") fs.writeFileSync(path.join(dir, `${String(args.text).split(" ")[1]}.png`), Buffer.from("PNGDATA"));
+      if (cmd === "console.exec") fs.writeFileSync(path.join(dir, `${String(args.text).split(" ")[1]}.png`), png);
       return {};
     },
     onEvent: () => () => {},
@@ -177,7 +196,7 @@ test("screenshot execs the CCMD into sweep/ and reads the PNG back as base64", a
   const s = await screenshot(c, engineBin, "shotX");
   assert.equal(c.calls[0].args.text, "screenshot sweep/shotX");
   assert.equal(s.path, path.join(dir, "sweep", "shotX.png"));
-  assert.equal(Buffer.from(s.base64, "base64").toString(), "PNGDATA");
+  assert.deepEqual(Buffer.from(s.base64, "base64"), png);
   assert.equal(fs.existsSync(path.join(dir, "shotX.png")), false);
   await screenshot(c, engineBin, "sweep/shotY");
   assert.equal(c.calls[1].args.text, "screenshot sweep/shotY");

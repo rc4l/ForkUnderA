@@ -27,6 +27,7 @@
 #include "features/net-snapshot/computation/join_compute.h"
 #include "features/net-snapshot/computation/ownfire_compute.h"
 #include "features/net-snapshot/computation/follow_compute.h"	// [Kaori-Chani] ComputeMirrorHidden
+#include "features/net-snapshot/computation/census_compute.h"
 #include "features/net-snapshot/entities.h"
 #include "features/net-snapshot/capture.h"	// NowMS, the clock the arrival is on
 #include "features/net-snapshot/record.h"
@@ -107,6 +108,10 @@ struct SnapGhost
 	WORD			targetNetID;
 	bool			targetResolved;
 	bool			targetChanged;	// one-shot: the mirror drops its old target
+	// [Kaori-Chani] The enter's shooter, and one a property set told since, standing over it.
+	WORD			enterTargetNetID;
+	WORD			toldShooterNetID;
+	bool			shooterTold;
 
 	// [Kaori-Chani] The exact velocity the enter's remainders gave, and whether the mirror has yet
 	// to take it.
@@ -1171,6 +1176,24 @@ void zx::netsnapshot::GhostTargetResolved(unsigned int id)
 		g_ghosts[id].targetResolved = true;
 }
 
+unsigned short zx::netsnapshot::GhostShooterSent(unsigned int id)
+{
+	return ((g_ghosts != NULL) && (id < SNAP_MAXID)) ? g_ghosts[id].targetNetID : (WORD)0;
+}
+
+// [Kaori-Chani] A ghost's shooter from its enter's and a told one, a change dropping the target.
+static void clent_TakeShooter(SnapGhost& g)
+{
+	const WORD want = (WORD)ComputeGhostShooter(g.enterTargetNetID, g.shooterTold,
+		g.toldShooterNetID);
+	if (g.targetNetID != want)
+	{
+		g.targetResolved = false;
+		g.targetChanged = true;
+	}
+	g.targetNetID = want;
+}
+
 //*****************************************************************************
 //	DELTA APPLICATION (the decoder state machine)
 
@@ -1498,6 +1521,10 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 			++g_propsBad;
 			return;
 		}
+		// [Kaori-Chani] A shooter the set tells stands over the enter's until a set leaves it out.
+		g.shooterTold = (props.flags3 & SNAP_PROPS3_SHOOTER) != 0;
+		g.toldShooterNetID = props.shooter;
+		clent_TakeShooter(g);
 		if (g_propsSink != NULL)
 			g_propsSink(id, props);
 		++g_propsApplied;
@@ -1513,7 +1540,9 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 		}
 		SnapPSpriteState st;
 		ReadPSprite(pPayload, st);
-		g_psprSink(id, st);
+		// [Kaori-Chani] A record is its frame's own capture, as old as the newest frame is past it.
+		const int age = g_newestGameTic - g_applyingGameTic;
+		g_psprSink(id, st, (age > 0) ? (unsigned int)age : 0);
 		++g_psprApplied;
 		return;
 	}
@@ -1730,8 +1759,9 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			{
 				// A self-describing payload starts past its length byte, which
 				// evBytes counts.
-				const unsigned int lead =
-					EventSelfDescribing(evType) ? 1u : 0u;
+				// [Kaori-Chani] Three bytes where the length is wide.
+				const unsigned int lead = EventSelfDescribing(evType)
+					? EventLengthLead(pData + off, size - off) : 0u;
 				clent_ApplyEvent(id, evType, pData + off + lead,
 					evBytes - lead, wallMS);
 			}
@@ -2026,14 +2056,13 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 		{
 			g.haveLastR = false;
 			g.recsSinceRender = 0;
+			// [Kaori-Chani] A new occupant, or an enter naming another shooter, drops a told one.
+			if ((g.present == false) || (g.enterTargetNetID != targetId))
+				g.shooterTold = false;
+			g.enterTargetNetID = targetId;
 			// A different shooter is a different missile in a reused slot
 			// (a lost leave); a re-sent enter carries the same one.
-			if (g.targetNetID != targetId)
-			{
-				g.targetResolved = false;
-				g.targetChanged = true;
-			}
-			g.targetNetID = targetId;
+			clent_TakeShooter(g);
 			// [Kaori-Chani] The exact velocity, each step its remainder completes, for the mirror.
 			g.haveExactVel = hasFrac;
 			g.exactVelFresh = hasFrac;

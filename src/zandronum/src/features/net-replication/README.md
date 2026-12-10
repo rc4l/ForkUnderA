@@ -135,7 +135,7 @@ code are counted by `net-sends-through-replication` (`tools/boundary-rules.json`
   `_test.cpp`.
 - `mapstate.{h,cpp}` (the snapshots, the touched rows, the level and player rows, the audit, the joiner, `fua_net_replication`).
 - `computation/staterows_compute.{h,cpp}` (the level's and players' rows and families) with its `_test.cpp`.
-- `computation/actorstate_compute.{h,cpp}` with its `_test.cpp`, and `actorstate.{h,cpp}` (`NoteDamaged`, `SendWoundedHealth`, `SendFloorClip`, `SendThingAngle`, `SendThingProperty`, `SendFadedAlpha`, `SendThingTranslation`, `SendThingFrame`, `SendSpawnedThing`, `SendScriptDestroy`, `SendPickedItemFate`, `SendScriptPickup`, `SendSpawnedMissile`, `SendPuff`).
+- `computation/actorstate_compute.{h,cpp}` with its `_test.cpp`, and `actorstate.{h,cpp}` (`NoteDamaged`, `SendWoundedHealth`, `SendFloorClip`, `SendThingAngle`, `SendThingProperty`, `SendFadedAlpha`, `SendThingTranslation`, `SendThingFrame`, `SendSpawnedThing`, `SendScriptDestroy`, `SendPickedItemFate`, `SendScriptPickup`, `SendSpawnedMissile`, `SendPuff`, `SendModelData`).
 - `computation/heldstate_compute.{h,cpp}` with its `_test.cpp`, and `heldstate.{h,cpp}` (`TrackHeldAmounts`, `NoteSentHeld`, `SendHeldAmounts`, `PredictedHeldScope`).
 - `playerstate.{h,cpp}` (`SendUserCVar`, `SendSelectedInventory`, `SendPlayerSoundClass`, `SendWeaponAmmo`, `SendPlayerArmor`, `SendInventoryAmount`, `SendTakenInventory`, `SendGivenInventory`).
 - `rotation.{h,cpp}` (`SendMapUsedStatus`).

@@ -7,6 +7,7 @@
 
 #include <utility>
 #include "thingdef/thingdef_type.h"
+#include "features/actor-layout/computation/memberblock_compute.h"   // [Doruk-Aksoy] MemberBlock
 
 // [rc4l] The ZScript types a class keeps for the script compiler, defined in features/zscript.
 namespace zs
@@ -64,6 +65,7 @@ struct PSymbolVariable : public PSymbol
 	//int size;
 	intptr_t offset;
 	bool bUserVar;
+	zx::actorlayout::MemberBlock Block = nullptr;	// [Doruk-Aksoy] Where offset counts from for one object, NULL for the object itself (features/actor-layout).
 
 	PSymbolVariable(FName name) : PSymbol(name, SYM_Variable) {}
 };

@@ -109,7 +109,7 @@ struct InterpolationViewer
 // PRIVATE DATA DECLARATIONS -----------------------------------------------
 static TArray<InterpolationViewer> PastViewers;
 bool r_liveInterpolated;   // [rc4l] the last R_SetupFrame moved the live game, which EndViewpoint puts back
-static FRandom rr_torchflicker ("TorchFlicker");   // [rc4l] rr_: streams only the renderer draws from, never the game
+static FCRandom rr_torchflicker ("TorchFlicker");   // [rc4l] rr_: streams only the renderer draws from, never the game
 static FRandom rr_hom;
 static bool NoInterpolateView;
 
@@ -362,24 +362,11 @@ void R_InitTables (void)
 	}
 	
 	// finesine table
-	// [rc4l] double(FRACUNIT), not bare FRACUNIT: FRACUNIT is now the strong Fixed type, so
-	// FRACUNIT * sin(...) bound to operator*(Fixed,int) and truncated sin (which is in [0,1)
-	// across this quarter) to 0 -- zeroing the whole sine/cosine table except the quarter points.
-	// That killed movement/hitscan/sight/rendering at every non-cardinal angle.
-	for (i = 0; i < FINEANGLES/4; i++)
+	// [Doruk-Aksoy] Each entry rounded and mirrored at whole steps (ComputeFineSineEntry): the old second quarter mirrored Doom's half-step table, so one index's sine and cosine sat a step apart and their pair was up to 0.04% short.
+	for (i = 0; i < FINEANGLES; i++)
 	{
-		finesine[i] = (fixed_t)(double(FRACUNIT) * sin (i*pimul));
+		finesine[i] = fixed_t::FromRaw(zx::ComputeFineSineEntry(i, FINEANGLES));
 	}
-	for (i = 0; i < FINEANGLES/4; i++)
-	{
-		finesine[i+FINEANGLES/4] = finesine[FINEANGLES/4-1-i];
-	}
-	for (i = 0; i < FINEANGLES/2; i++)
-	{
-		finesine[i+FINEANGLES/2] = -finesine[i];
-	}
-	finesine[FINEANGLES/4] = FRACUNIT;
-	finesine[FINEANGLES*3/4] = -FRACUNIT;
 	// [rc4l] Size the wraparound copy off finesine's own element type, not angle_t. They were
 	// the same width at 32-bit fixed_t; after widening to 64 bits a sizeof(angle_t) copy moved
 	// only half the tail and zeroed finecosine across ~315-360 deg (the "forward = slide south"
@@ -1387,7 +1374,7 @@ void FCanvasTextureInfo::UpdateToClient( ULONG ulClient )
 
 #include "features/dev-mode/devmode.h"
 // [Doruk-Aksoy] The fractions the last frame drew with, to check a pinned one took.
-DEV_MODE_CCMD(fua_debug_fracs)
+DIAG_ONLY_CCMD(fua_debug_fracs)
 {
 	Printf("r_TicFrac %d r_ActorFrac %d (of %d)\n", (int)r_TicFrac, (int)r_ActorFrac, (int)FRACUNIT);
 }

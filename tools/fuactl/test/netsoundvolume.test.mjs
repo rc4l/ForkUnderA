@@ -24,6 +24,12 @@ test("each machine is judged on one copy at each step's volume", () => {
 test("the pk3 holds the emitter and both netgames run, the snapshot one too", () => {
   assert.ok(buildPk3().length > 500);
   assert.match(DECORATE, /Actor ZxHum \d+/);
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["lan", "snap"]);
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["lan", "snap", "snap3"]);
   assert.ok(CONFIGS[1].serverCvars.fua_snap);
+});
+
+test("snap3 runs the server at level 3", () => {
+  const snap3 = CONFIGS.find((c) => c.name === "snap3");
+  assert.equal(snap3.serverCvars.fua_snap, 1);
+  assert.equal(snap3.serverCvars.fua_snap_nolegacy, 3);
 });

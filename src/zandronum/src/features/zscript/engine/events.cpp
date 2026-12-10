@@ -342,7 +342,7 @@ void LevelUnloading(const char *nextMap)
 
 void ArchiveLevelHandlers(FArchive &arc)
 {
-	if (SaveVersion < 4576) return;
+	if (SaveVersion < 4578) return;
 	if (arc.IsStoring())
 	{
 		arc.WriteCount(Levels.All.Size());

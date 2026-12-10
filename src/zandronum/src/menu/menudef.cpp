@@ -32,8 +32,10 @@
 **
 */
 #include <float.h>
+#include <cstring>
 
 #include "menu/menu.h"
+#include "p_setup.h"   // [Doruk-Aksoy] P_FindMap
 #include "c_dispatch.h"
 #include "w_wad.h"
 #include "sc_man.h"
@@ -2511,6 +2513,7 @@ static void InitKeySections()
 //
 //==============================================================================
 
+// [Doruk-Aksoy] Whether a map is there, a pk3's map file by its lump alone, as opening each one unpacked every embedded wad at launch (4.5 s for DnD with Lexicon).
 static void InitLevelsList()
 {
 	FOptionValues** opt = OptionValues.CheckKey( "ZA_Levels" );
@@ -2521,31 +2524,22 @@ static void InitLevelsList()
 
 	for ( unsigned int i = 0; i < wadlevelinfos.Size(); ++i )
 	{
+		level_info_t& info = wadlevelinfos[i];
+
+		// [TRSR] Don't add to list if "noskirmish" flag is set.
+		if ( info.flagsZA & LEVEL_ZA_NOSKIRMISH )
+			continue;
+
 		// [TP] If the map cannot be opened, then it shouldn't be on the level list.
 		// This filters out maps that are declared in MAPINFO but aren't actually present,
 		// e.g. No Rest For the Living maps in the BFG edition.
-		MapData* mdata = NULL;
+		int lumpnum;
+		if ( !P_FindMap( info.MapName.GetChars(), lumpnum, NULL ))
+			continue;
 
-		// [TP] The "THINGS not found in" error still seem prevalent so we need the try-catch
-		// block here as well.
-		try
-		{
-			if (( mdata = P_OpenMapData( wadlevelinfos[i].MapName, false )) != NULL )
-			{
-				level_info_t& info = wadlevelinfos[i];
-
-				// [TRSR] Don't add to list if "noskirmish" flag is set.
-				if ( info.flagsZA & LEVEL_ZA_NOSKIRMISH )
-					continue;
-
-				pair.Value = i;
-				pair.Text.Format( "%s - %s", info.MapName.GetChars(), info.LookupLevelName().GetChars() );
-				( *opt )->mValues.Push( pair );
-			}
-		}
-		catch ( CRecoverableError& ) {}
-
-		delete mdata;
+		pair.Value = i;
+		pair.Text.Format( "%s - %s", info.MapName.GetChars(), info.LookupLevelName().GetChars() );
+		( *opt )->mValues.Push( pair );
 	}
 }
 

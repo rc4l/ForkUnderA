@@ -190,6 +190,8 @@ public:
 	FWadLump OpenLumpNum (int lump);
 	FWadLump OpenLumpName (const char *name) { return OpenLumpNum (GetNumForName (name)); }
 	FWadLump *ReopenLumpNum (int lump);	// Opens a new, independent FILE
+	// [Doruk-Aksoy] The lump read from its first `prefix` bytes unpacked alone where that saves work, unpacked whole once a read goes past them (features/lump-prefix); the caller deletes it.
+	FileReader *OpenLumpPrefix (int lump, long prefix);
 	
 	FileReader * GetFileReader(int wadnum);	// Gets a FileReader object to the entire WAD
 

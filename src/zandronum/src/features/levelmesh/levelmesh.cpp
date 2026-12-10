@@ -276,7 +276,7 @@ static void PrintOneLine( int idx )
 	}
 }
 
-DEV_MODE_CCMD( fua_line )
+DIAG_ONLY_CCMD( fua_line )
 {
 	if ( lines == NULL || numlines <= 0 ) { Printf( "no level loaded.\n" ); return; }
 	if ( argv.argc( ) < 2 ) { Printf( "usage: fua_line <index>\n" ); return; }
@@ -286,7 +286,7 @@ DEV_MODE_CCMD( fua_line )
 }
 
 // [rc4l] fua_sector_at x y [x y ...] -- the subsector, sector and render sector under each map point, with both planes' heights and textures, for walking a ray past what the engine's trace stops at.
-DEV_MODE_CCMD( fua_sector_at )
+DIAG_ONLY_CCMD( fua_sector_at )
 {
 	if ( subsectors == NULL || numsubsectors <= 0 || argv.argc( ) < 3 ) { Printf( "usage: fua_sector_at x y [x y ...]\n" ); return; }
 	for ( int a = 1; a + 1 < argv.argc( ); a += 2 )
@@ -304,7 +304,7 @@ DEV_MODE_CCMD( fua_sector_at )
 	}
 }
 
-DEV_MODE_CCMD( fua_lines_at )
+DIAG_ONLY_CCMD( fua_lines_at )
 {
 	if ( lines == NULL || numlines <= 0 ) { Printf( "no level loaded.\n" ); return; }
 	if ( argv.argc( ) < 3 ) { Printf( "usage: fua_lines_at <x> <y> [radius]\n" ); return; }
@@ -330,7 +330,7 @@ DEV_MODE_CCMD( fua_lines_at )
 	Printf( "fua_lines_at: %d line(s) within %.0f of (%.0f, %.0f)\n", shown, rad, px, py );
 }
 
-DEV_MODE_CCMD( fua_find_lines )
+DIAG_ONLY_CCMD( fua_find_lines )
 {
 	if ( lines == NULL || numlines <= 0 )
 	{
@@ -403,7 +403,7 @@ DEV_MODE_CCMD( fua_find_lines )
 	Printf( "fua_find_lines: %d shown, %d specialled lines scanned of %d\n", found, scanned, numlines );
 }
 
-DEV_MODE_CCMD( fua_levelmesh_bakeall )
+DIAG_ONLY_CCMD( fua_levelmesh_bakeall )
 {
 	Printf( "levelmesh: %d wall parts and %d planes baked from the map.\n", zx::levelmesh::BakeLevelFromMap( ), zx::levelmesh::BakeFlatsFromMap( ) );
 }
@@ -414,7 +414,7 @@ DEV_MODE_CCMD( fua_levelmesh_bakeall )
 //
 //==========================================================================
 
-DEV_MODE_CCMD( fua_levelmesh_stats )
+DIAG_ONLY_CCMD( fua_levelmesh_stats )
 {
 	using namespace zx::levelmesh;
 
@@ -531,7 +531,7 @@ DEV_MODE_CCMD( fua_levelmesh_stats )
 
 EXTERN_CVAR( Bool, r_mirrors )
 
-DEV_MODE_CCMD( fua_make_mirror )
+DIAG_ONLY_CCMD( fua_make_mirror )
 {
 	if ( players[consoleplayer].mo == NULL ) { Printf( "no player\n" ); return; }
 	AActor *mo = players[consoleplayer].mo;
@@ -595,7 +595,7 @@ static void PrintLinkedLights( FLightNode *head )
 	if ( linked == 0 ) Printf( "          no light is linked to it\n" );
 }
 
-DEV_MODE_CCMD( fua_look )
+DIAG_ONLY_CCMD( fua_look )
 {
 	if ( players[consoleplayer].mo == NULL ) { Printf( "no player\n" ); return; }
 	AActor *mo = players[consoleplayer].mo;
@@ -849,7 +849,7 @@ DEV_MODE_CCMD( fua_look )
 //
 //==========================================================================
 
-DEV_MODE_CCMD( fua_lightnodes )
+DIAG_ONLY_CCMD( fua_lightnodes )
 {
 	if ( sides == NULL || numsides <= 0 ) { Printf( "no level loaded.\n" ); return; }
 
@@ -931,7 +931,7 @@ DEV_MODE_CCMD( fua_lightnodes )
 //
 //==========================================================================
 
-DEV_MODE_CCMD( fua_light_field )
+DIAG_ONLY_CCMD( fua_light_field )
 {
 	if ( sectors == NULL || numsectors <= 0 ) { Printf( "no level loaded.\n" ); return; }
 	AActor *pmo = players[consoleplayer].mo;
@@ -980,7 +980,7 @@ DEV_MODE_CCMD( fua_light_field )
 //==========================================================================
 
 // [rc4l] A sector's 3D-floor light list as the wall split reads it: each entry's plane height at the sector's sound origin, its light and colour.
-DEV_MODE_CCMD( fua_sector_lights )
+DIAG_ONLY_CCMD( fua_sector_lights )
 {
 	if ( argv.argc( ) < 2 ) { Printf( "usage: fua_sector_lights <sector>\n" ); return; }
 	const int s = atoi( argv[1] );
@@ -1012,7 +1012,7 @@ DEV_MODE_CCMD( fua_sector_lights )
 }
 
 // [rc4l] Recolour a sector as a script's Sector_SetColor does, to watch which renderer follows it.
-DEV_MODE_CCMD( fua_sector_color )
+DIAG_ONLY_CCMD( fua_sector_color )
 {
 	if ( argv.argc( ) < 5 ) { Printf( "usage: fua_sector_color <sector> <r> <g> <b>\n" ); return; }
 	const int s = atoi( argv[1] );
@@ -1020,7 +1020,7 @@ DEV_MODE_CCMD( fua_sector_color )
 	sectors[s].SetColor( atoi( argv[2] ), atoi( argv[3] ), atoi( argv[4] ), sectors[s].rc.ColorMap != NULL ? sectors[s].rc.ColorMap->Desaturate : 0 );
 }
 
-DEV_MODE_CCMD( fua_light )
+DIAG_ONLY_CCMD( fua_light )
 {
 	if ( sectors == NULL || numsectors <= 0 ) { Printf( "no level loaded.\n" ); return; }
 	if ( argv.argc( ) < 2 )
@@ -1071,7 +1071,7 @@ DEV_MODE_CCMD( fua_light )
 		FIXED2FLOAT( x ), FIXED2FLOAT( y ), FIXED2FLOAT( z ) );
 }
 
-DEV_MODE_CCMD( fua_light_clear )
+DIAG_ONLY_CCMD( fua_light_clear )
 {
 	TThinkerIterator<ADynamicLight> it( STAT_DLIGHT );
 	ADynamicLight *lt;

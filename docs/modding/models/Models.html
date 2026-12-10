@@ -30,8 +30,8 @@
 <blockquote>
 <p><strong>ZandroX only</strong> among Zandronum versions. The keywords and the OBJ format come from UZDoom under UZDoom's names,
 so a UZDoom <code>MODELDEF</code> that uses them loads as written.</p>
-<p><strong>Works in netgames.</strong> A model only changes what each machine draws. Nothing about it is sent, and every
-machine reads the same lumps.</p>
+<p><strong>Works in netgames.</strong> A model only changes what each machine draws, and every machine reads the same lumps.
+The server sends what <a href="#changing-a-model-in-play"><code>A_ChangeModel</code> and the model flag actions</a> change.</p>
 </blockquote>
 <h2 id="usage">Usage</h2>
 <p>Models are defined in <code>MODELDEF</code> as in Zandronum: a <code>Model</code> block per actor class, with
@@ -121,6 +121,45 @@ looks the same here.</li>
 <li><code>r_use_models</code>: draw models (default on). Off draws the actors' sprites instead.</li>
 <li><code>r_interpolate_model_frames</code>: blend between a model's frames (default on).</li>
 </ul>
+<h2 id="changing-a-model-in-play">Changing a model in play</h2>
+<p>UZDoom's DECORATE actions, under UZDoom's names and numbers:</p>
+<pre><code>A_ChangeModel(name modeldef, int modelindex = 0, string modelpath = &quot;&quot;, name model = &quot;&quot;,
+	int skinindex = 0, string skinpath = &quot;&quot;, name skin = &quot;&quot;, int flags = 0, int generatorindex = -1)
+A_SetModelFlag(int flag)
+A_ClearModelFlag(int flag)
+A_ResetModelFlags()
+</code></pre>
+<ul>
+<li><code>modeldef</code> names the class whose <code>MODELDEF</code> frames the actor uses from then on; <code>&quot;&quot;</code> means its own class's.</li>
+<li><code>model</code> replaces the model in slot <code>modelindex</code>, loaded from <code>modelpath</code>; an empty name or a file
+that is not found leaves the slot as it was. <code>skin</code> replaces slot <code>skinindex</code>'s skin, from <code>skinpath</code>;
+an empty name or a file that is not found gives the slot back the frame's own skin.</li>
+<li><code>generatorindex</code> makes slot <code>modelindex</code> show the frame that slot <code>generatorindex</code> shows.</li>
+<li>Flags: <code>CMDL_HIDEMODEL</code> hides the slot; <code>CMDL_USESURFACESKIN</code> makes <code>skinindex</code> a surface of slot
+<code>modelindex</code>; <code>CMDL_WEAPONTOPLAYER</code>, from a weapon's state, changes its player instead of the weapon. From a
+<code>CustomInventory</code> state the player changes.</li>
+<li><code>A_SetModelFlag</code> and <code>A_ClearModelFlag</code> take the <code>MDL_</code> constants (<code>MDL_USEACTORPITCH</code>,
+<code>MDL_USEACTORROLL</code>, <code>MDL_DONTCULLBACKFACES</code>, <code>MDL_FORCECULLBACKFACES</code>, <code>MDL_NOPERPIXELLIGHTING</code>…)
+over what <code>MODELDEF</code> says; <code>A_ResetModelFlags</code> drops both. Bits of UZDoom's keywords listed as not supported
+below do nothing. UZDoom lets only ZScript call these three; here DECORATE can.</li>
+<li>Four models a frame and 32 surfaces a model: a change past them is refused with a message in the console.</li>
+<li>Saves keep the change, and a player joining late sees it.</li>
+</ul>
+<p>Not supported: the animation arguments (IQM's), changes to <code>VOXELDEF</code> voxels, and wider reach: a model swapped in
+is drawn while the frame's own model would be in view (see <a href="#wide-models">Wide models</a>).</p>
+<pre><code>actor GlowLamp
+{
+	States
+	{
+	Spawn:
+		LAMP A 35
+		LAMP A 0 A_ChangeModel(&quot;&quot;, 0, &quot;models/lamp&quot;, &quot;lamp_lit.obj&quot;, 0, &quot;models/lamp&quot;, &quot;lamp_lit.png&quot;)
+		LAMP A 0 A_SetModelFlag(MDL_NOPERPIXELLIGHTING)
+		LAMP A -1
+		Stop
+	}
+}
+</code></pre>
 <h2 id="examples">Examples</h2>
 <p>A column replaced by an OBJ, lit per pixel, and a translucent MD3 that shows its back faces:</p>
 <pre><code>// MODELDEF
@@ -169,7 +208,7 @@ y and z.</p>
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="../lumps/UZDoom_lump_keywords.html"><span>Previous</span>UZDoom's lump keywords</a><a class="pn next" href="../models/FUAMODEL.html"><span>Next</span>FUAMODEL</a></nav>
     <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/models/Models.html">Page source</a></footer>
   </main>
-  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#formats">Formats</a></li><li class="l3"><a href="#keywords-forkundera-adds">Keywords ForkUnderA adds</a></li><li class="l3"><a href="#back-faces">Back faces</a></li><li class="l3"><a href="#dynamic-lights-on-models">Dynamic lights on models</a></li><li class="l3"><a href="#wide-models">Wide models</a></li><li class="l3"><a href="#obj-models">OBJ models</a></li><li class="l3"><a href="#errors">Errors</a></li><li class="l3"><a href="#settings">Settings</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#formats">Formats</a></li><li class="l3"><a href="#keywords-forkundera-adds">Keywords ForkUnderA adds</a></li><li class="l3"><a href="#back-faces">Back faces</a></li><li class="l3"><a href="#dynamic-lights-on-models">Dynamic lights on models</a></li><li class="l3"><a href="#wide-models">Wide models</a></li><li class="l3"><a href="#obj-models">OBJ models</a></li><li class="l3"><a href="#errors">Errors</a></li><li class="l3"><a href="#settings">Settings</a></li><li class="l2"><a href="#changing-a-model-in-play">Changing a model in play</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
 </div>
 <script src="../assets/search.js"></script>
 <script src="../assets/app.js"></script>

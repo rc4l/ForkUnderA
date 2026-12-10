@@ -78,6 +78,7 @@
 #include "features/crosshair/crosshair.h"	// [MobiusU9B] target info beside the crosshair
 #include "features/crosshair/computation/targetinfo_compute.h"
 #include "features/hud-hidden/hudhidden.h"	// [Doruk-Aksoy] HUD parts a script hides
+#include "features/coop-info/computation/coopinfo_compute.h"	// [Doruk-Aksoy] who the co-op info lists under a scripted camera
 
 //*****************************************************************************
 //	VARIABLES
@@ -630,6 +631,12 @@ void HUD_DrawCoopInfo( void )
 	const int yOffset = ( 1 + con_notifylines ) * SmallFont->GetHeight( );
 	int playersDrawn = 0;
 
+	// [Doruk-Aksoy] A scripted camera has no team, so the console player's own body judges who is a teammate (features/coop-info).
+	AActor *camera = players[consoleplayer].camera;
+	const int judge = zx::coopinfo::ComputeCoopInfoJudge( camera != NULL, camera != NULL && camera->player != NULL, players[consoleplayer].mo != NULL );
+	AActor *judgeActor = ( judge == zx::coopinfo::kJudgeBody ) ? players[consoleplayer].mo : camera;
+	const bool judgeSpectating = ( judge == zx::coopinfo::kJudgeBody ) ? players[consoleplayer].bSpectating : ( camera != NULL && camera->player != NULL && camera->player->bSpectating );
+
 	for ( int i = 0; i < MAXPLAYERS; i++ )
 	{
 		// [BB] Only draw the info of players who are actually in the game.
@@ -641,8 +648,7 @@ void HUD_DrawCoopInfo( void )
 			continue;
 
 		// [BB] Only display team mates (in coop all players are team mates). Spectators see everybody.
-		if ( players[consoleplayer].camera && !players[consoleplayer].camera->IsTeammate ( players[i].mo )
-			&& !( players[consoleplayer].camera->player && players[consoleplayer].camera->player->bSpectating ) )
+		if ( !zx::coopinfo::ComputeCoopInfoListed( judge, i == consoleplayer, judgeActor != NULL && judgeActor->IsTeammate( players[i].mo ), judgeSpectating ))
 			continue;
 
 		// [BB] We need more spacing if there is SECTINFO.

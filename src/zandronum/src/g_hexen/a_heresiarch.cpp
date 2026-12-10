@@ -1135,7 +1135,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_SpawnBishop)
 DEFINE_ACTION_FUNCTION(AActor, A_SorcererBishopEntry)
 {
 	Spawn("SorcFX3Explosion", self->x, self->y, self->z, ALLOW_REPLACE);
-	S_Sound (self, CHAN_VOICE, self->SeeSound, 1, ATTN_NORM);
+	S_Sound (self, CHAN_VOICE, self->Ext().SeeSound, 1, ATTN_NORM);
 }
 
 //============================================================================

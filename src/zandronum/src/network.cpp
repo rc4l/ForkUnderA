@@ -864,26 +864,22 @@ void NETWORK_Construct( USHORT usPort, bool bAllocateLANSocket )
 	for ( unsigned int i = 0; i < wadlevelinfos.Size(); i++ )
 	{
 		level_info_t& info = wadlevelinfos[i];
-		MapData* mdata = NULL;
+		int lumpnum;
+		FString error;
 
-		// [TP] P_OpenMapData can throw an error in some cases with the cryptic error message
-		// "'THINGS' not found in'. I don't think this is the case in recent ZDoom versions?
-		try
+		// [Doruk-Aksoy] features/map-lookup -- a pk3's map file is found by its lump, as opening each one unpacked every embedded wad at launch.
+		if ( P_FindMap( info.MapName, lumpnum, &error ))
 		{
-			if (( mdata = P_OpenMapData( info.MapName, false )) != NULL )
-			{
-				// [TP] The wad that had this map is no longer optional.
-				Wads.LumpIsMandatory( mdata->lumpnum );
-			}
+			// [TP] The wad that had this map is no longer optional.
+			if ( lumpnum != -1 )
+				Wads.LumpIsMandatory( lumpnum );
 		}
-		catch ( CRecoverableError& e )
+		else if ( error.IsNotEmpty( ))
 		{
 			// [TP] Might as well warn the user now that we're here.
 			Printf( "NETWORK_Construct: " TEXTCOLOR_RED "WARNING: Cannot open map %s: %s\n",
-				info.MapName.GetChars(), e.GetMessage() );
+				info.MapName.GetChars(), error.GetChars() );
 		}
-
-		delete mdata;
 	}
 
 	// [RC/BB] Init the list of PWADs.

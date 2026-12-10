@@ -1403,7 +1403,7 @@ static int DamageMobjBody (AActor *target, AActor *inflictor, AActor *source, in
 
 			if (damage > 0 && source != NULL)
 			{
-				damage = (int)(FixedMul(damage, source->DamageMultiply));
+				damage = (int)(FixedMul(damage, source->Ext().DamageMultiply));
 
 				// Handle active damage modifiers (e.g. PowerDamage)
 				if (damage > 0 && source->Inventory != NULL)
@@ -1433,7 +1433,7 @@ static int DamageMobjBody (AActor *target, AActor *inflictor, AActor *source, in
 
 			if (damage > 0 && !(flags & DMG_NO_FACTOR))
 			{
-				damage = (int)(FixedMul(damage, target->DamageFactor));
+				damage = (int)(FixedMul(damage, target->Ext().DamageFactor));
 				if (damage > 0)
 				{
 					damage = DamageTypeDefinition::ApplyMobjDamageFactor(damage, mod, target->GetClass()->ActorInfo->DamageFactors);
@@ -1996,7 +1996,7 @@ fakepain: // [rc4l] uzdoom pain cluster: skip everything above, but still obey t
 		// [rc4l] uzdoom@f161c0c50 briefly let fakedPain reach the pain chance below the
 		// threshold; uzdoom@d45d45583 took that back eight minutes later so PainThreshold is
 		// honoured again. This is the settled form -- do not reintroduce the || fakedPain.
-		if (((damage >= target->PainThreshold && pr_damagemobj() < painchance) ||
+		if (((damage >= target->Ext().PainThreshold && pr_damagemobj() < painchance) ||
 			(inflictor != NULL && (inflictor->flags6 & MF6_FORCEPAIN))) &&
 			( NETWORK_InClientMode() == false ))
 		{
@@ -2057,7 +2057,7 @@ dopain:
 	{
 		if (source == target->target)
 		{
-			target->threshold = target->DefThreshold;	// [Doruk-Aksoy] uzdoom@62afe5f0a9
+			target->threshold = target->Ext().DefThreshold;	// [Doruk-Aksoy] uzdoom@62afe5f0a9
 			if (target->state == target->SpawnState && target->Cls().SeeState != NULL)
 			{
 				// [BB] If we are the server, tell clients about the state change.
@@ -2082,7 +2082,7 @@ dopain:
 				target->lastenemy = target->target; // remember last enemy - killough
 			}
 			target->target = source;
-			target->threshold = target->DefThreshold;	// [Doruk-Aksoy] uzdoom@62afe5f0a9
+			target->threshold = target->Ext().DefThreshold;	// [Doruk-Aksoy] uzdoom@62afe5f0a9
 			if (target->state == target->SpawnState && target->Cls().SeeState != NULL)
 			{
 				// If we are the server, tell clients about the state change.
@@ -2330,7 +2330,7 @@ void P_PoisonDamage (player_t *player, AActor *source, int damage,
 		target->Inventory->ModifyDamage(damage, player->poisontype, damage, true);
 	}
 	// Modify with damage factors
-	damage = (int)(FixedMul(damage, target->DamageFactor));
+	damage = (int)(FixedMul(damage, target->Ext().DamageFactor));
 	if (damage > 0)
 	{
 		damage = DamageTypeDefinition::ApplyMobjDamageFactor(damage, player->poisontype, target->GetClass()->ActorInfo->DamageFactors);

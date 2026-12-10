@@ -44,6 +44,8 @@ struct FResourceLump
 	virtual FileReader *NewReader();
 	virtual int GetFileOffset() { return -1; }
 	virtual int GetIndexNum() const { return 0; }
+	// [Doruk-Aksoy] The lump's first `len` bytes (at most its size) unpacked alone into buffer, or -1 where that saves nothing over caching it whole.
+	virtual long ReadPrefix(void *buffer, long len) { return -1; }
 	void LumpNameSetup(FString iname);
 	void CheckEmbedded();
 

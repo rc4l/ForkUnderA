@@ -84,10 +84,10 @@ export async function judgeLaunch(c, inst, label) {
   await cap.waitTics(c, 10);
   for (const line of VIEW) await cap.exec(c, line);
   await cap.waitTics(c, 5);
-  const level = decodePNG((await ui.screenshot(c, resolveEngine(), "viewroll-level")).path);
+  const level = decodePNG((await ui.screenshot(c, resolveEngine(), ui.shotName("viewroll-level", label))).path);
   await cap.exec(c, "puke 1", { quietMs: 100 });
   await cap.waitTics(c, 5);
-  const rolled = decodePNG((await ui.screenshot(c, resolveEngine(), "viewroll-rolled")).path);
+  const rolled = decodePNG((await ui.screenshot(c, resolveEngine(), ui.shotName("viewroll-rolled", label))).path);
   const threshold = wallFloorThreshold(level);
   const leans = [footLean(level, threshold), footLean(rolled, threshold)];
   const faults = judgeLeans(...leans);

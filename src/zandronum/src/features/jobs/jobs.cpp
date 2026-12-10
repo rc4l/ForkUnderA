@@ -14,14 +14,14 @@
 #include "features/handoff/seam.h"   // [Doruk-Aksoy] OnMainThread/OnGameThread, which pool PoolHere hands out
 
 // [rc4l] Workers beside the main thread for a frame's parallel work: -1 picks by the machine, 0 runs everything on the main thread.
-CVAR(Int, fua_jobs_threads, -1, CVAR_FUA_DEV_MODE)
+CVAR(Int, fua_jobs_threads, -1, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 EXTERN_CVAR(Bool, fua_gamethread)   // [rc4l] features/handoff: the game thread runs beside the pool's workers
 // [rc4l] Microseconds an idle worker polls for the next job before it sleeps; none by default, as the poll cost ~0.4 of a core and, on a busy machine, the frame's own threads their cores, with no frame-time gain (README).
-CVAR(Int, fua_jobs_spin_us, 0, CVAR_FUA_DEV_MODE)
+CVAR(Int, fua_jobs_spin_us, 0, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 // [rc4l] Runs the frame's and the tic's threads and their workers above normal priority where the platform allows it, so other programs cannot preempt a job's slice (README).
-CVAR(Bool, fua_jobs_raise_priority, true, CVAR_FUA_DEV_MODE)
+CVAR(Bool, fua_jobs_raise_priority, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 // [Doruk-Aksoy] Workers beside the game thread for the reads a tic splits across threads, as the render copy's scan at its end: -1 picks by the machine, 0 runs them on the game thread alone.
-CVAR(Int, fua_jobs_tic_threads, -1, CVAR_FUA_DEV_MODE)
+CVAR(Int, fua_jobs_tic_threads, -1, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 namespace zx { namespace jobs {
 

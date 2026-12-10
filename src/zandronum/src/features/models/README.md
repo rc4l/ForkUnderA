@@ -11,14 +11,19 @@ Models as game data, which the backend draws. This was all in `gl/models/`.
   a pair of frames draws (`FrameSurfaces`), whether its frames blend (`Interpolates`, not a voxel's) and
   whether its skin is sampled unfiltered (`NoFilter`, a voxel's palette). None of it calls GL.
 - `modeldef.cpp`: MODELDEF and the voxels VOXELDEF names (`gl_InitModels`), the sprite frame to model lookup
-  (`gl_FindModelFrame`, `gl_IsHUDModelForPlayerAvailable`), the skins (`LoadSkin`), every model loaded
+  (`gl_FindModelFrame`, a class's frames `gl_ModelFramesOf`), the skins (`LoadSkin`) and models (`FindModel`), every model loaded
   (`ModelCount`, `ModelAt`), and the cvars the renderer reads (`r_use_models`,
   `r_interpolate_model_frames`). The names are GL's, kept from the code they moved out of. Its flags are
   Zandronum's, plus UZDoom's `DONTCULLBACKFACES` and `FORCECULLBACKFACES` (`MDL_DONTCULLBACKFACES` 1024 and
   `MDL_FORCECULLBACKFACES` 2048, renumbered past ours), which the sprites' culling reads through `ActorModelCull`,
   and `NOPERPIXELLIGHTING` (`MDL_NOPERPIXELLIGHTING` 8192), which keeps a model on its actor's single CPU light.
 - Plain MD2 normals (`tab_anorms.h`) are put on their positions' axes (`ComputeMd2Normal`), so MD2 lights as MD3
-  does; UZDoom copies them raw, swapping y and z against the positions. This is the one deliberate divergence.
+  does; UZDoom copies them raw, swapping y and z against the positions. This is a deliberate divergence.
+- `computation/md2glcommands_compute`: the triangles an MD2's or DMD's GL commands draw (`ComputeGlCommandTriangles`),
+  strips and fans unrolled as OpenGL winds them. `BuildGeometry` draws from them, as Zandronum did, and from the
+  triangle list only when they draw nothing (a file written with an empty list), since a file's texture coordinate table
+  can point every corner at one texel where its GL commands are right (CCBM's Sniper Joe crate drew black). UZDoom draws
+  the triangle list; this is the other deliberate divergence. Scenario `md2glcommands`.
 - `computation/modelskin_compute`: the skin a surface draws with, MODELDEF's `Skin`, then `SurfaceSkin`, then the
   file's own; a MODELDEF voxel with no `Skin` takes its palette, as a VOXELDEF one does, where GL crashed on it.
 - `computation/voxelface_compute`'s `ComputeVoxelPaletteColumnMajorIndex`: where a voxel's 16x16 palette skin keeps each

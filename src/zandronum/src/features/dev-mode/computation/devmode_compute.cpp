@@ -19,4 +19,6 @@ bool ComputeDevModeHolds(const char *value, const char *defaultValue) { return s
 
 const char *ComputeDevModeArchivedValue(const char *held, const char *live) { return held != NULL ? held : live; }
 
+bool ComputeDevToolPresent(bool diagnosticsOnly, bool diagnosticsBuild) { return !diagnosticsOnly || diagnosticsBuild; }
+
 }} // namespace zx::devmode

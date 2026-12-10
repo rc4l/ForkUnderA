@@ -64,7 +64,7 @@ extern void InitBotStuff();
 extern void ClearStrifeTypes();
 
 FRandom FState::pr_statetics("StateTics");
-FRandom FState::pr_csstatetics("ClientsideStateTics");	// [Doruk-Aksoy] uzdoom@f7e62a8cd6
+FCRandom FState::pr_csstatetics("ClientsideStateTics");	// [Doruk-Aksoy] uzdoom@f7e62a8cd6
 
 //==========================================================================
 //

@@ -14,6 +14,12 @@ What a client does with what arrives from its server.
 - The packet ring uses all its `PACKET_BUFFER_SIZE` slots (`ComputeNextPacketSlot`); its index was a byte, so it
   kept 256. With every slot live the stored bytes can wrap over a packet still waiting for a gap to fill, so a
   slot whose bytes a new packet lands on is forgotten (`ComputeOverwritesSlot`) and asked for again.
+- A reliable packet that arrives past the next one waits until the gap fills
+  (`ComputeReliableWaits`). Each stored packet keeps its arrival, and the drain times its wait;
+  the sound commands it carries are counted by kind with that wait (`ComputeNoteHeldSound`), and a
+  hold runs while any received packet waits (`ComputeNoteWaiting`). features/net-snapshot's report
+  prints the window (`CLIENT_ReliableHoldStats`, `ComputeHoldReport`) as `[snap] reliable holds`
+  and `[snap] held sounds` (`netsoundloss`).
 
 - A player the server's `map` command disconnects (`SERVER_ReconnectNewLevel`) reconnects without
   `CCF_STARTASSPECTATOR` (`ComputeRejoinsAfterMapNew`, `ComputeConnectFlags`), so it comes back playing where
@@ -50,6 +56,8 @@ the watched player's repeats).
 ## Files
 
 - `computation/packetheader_compute.{h,cpp}` with its `_test.cpp`.
+- `computation/reliablehold_compute.{h,cpp}` (the hold report's window and figures) with its
+  `_test.cpp`.
 - `computation/rejoin_compute.{h,cpp}` with its `_test.cpp`.
 - `computation/netstats_compute.{h,cpp}` (`ComputeSharePercent`, the percentage behind `stat nettraffic`'s
   compression factor and zstd share from Zandronum 3.3, called by `cl_statistics.cpp`'s tracker getters)
@@ -78,6 +86,9 @@ the watched player's repeats).
   (`NoteParsedPacket`) for `features/gamecopy`'s fill.
 - `cl_main.cpp` `CLIENT_ReadPacketHeader` (the header kind, the ring slot, the overwritten slots, the jump warning) and
   `CLIENT_CheckForMissingPackets` (the quit's sequences).
+- `cl_main.cpp` the hold report: `CLIENT_ReadPacketHeader` stamps a packet's arrival and whether
+  it waits, `CLIENT_GetPackets`' drain times each parse and notes the hold, and each sound
+  command's `Execute` counts itself (`client_NoteHeldSound`).
 - `cl_main.cpp` `CLIENT_GetPackets`: `SERVER_LAUNCHER_IGNORING` is among the launcher replies routed to the
   browser.
 - `cl_main.cpp` `MapNew::Execute` (`NoteMapNew`), `CLIENT_AttemptConnection` (`ConnectFlags`), and
