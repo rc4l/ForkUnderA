@@ -9761,6 +9761,8 @@ FxVMFunctionCall::FxVMFunctionCall(FxExpression *self, PFunction *func, FArgumen
 
 FxVMFunctionCall::~FxVMFunctionCall()
 {
+	// [rc4l] Every construction hands the call its own Self, which leaked with its argument list when the arena was freed.
+	SAFE_DELETE(Self);
 }
 
 //==========================================================================
@@ -12889,6 +12891,8 @@ FxLocalVariableDeclaration::FxLocalVariableDeclaration(PType *type, FName name, 
 FxLocalVariableDeclaration::~FxLocalVariableDeclaration()
 {
 	SAFE_DELETE(Init);
+	// [rc4l] A dynamic array's clearing call is the declaration's alone, and its argument list leaked when the arena was freed.
+	SAFE_DELETE(clearExpr);
 }
 
 FxExpression *FxLocalVariableDeclaration::Resolve(FCompileContext &ctx)

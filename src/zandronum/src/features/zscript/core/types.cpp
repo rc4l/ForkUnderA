@@ -2248,6 +2248,20 @@ void CreateOverrideFunction(MT *self, FName name)
 	self->FnOverrides.Insert(name, Fn);
 }
 
+// [rc4l] Deletes a container type's override functions, which only its FnOverrides holds once they left the collector.
+static void DeleteOverrides(TMap<FName,PFunction*> &overrides)
+{
+	TMap<FName,PFunction*>::Iterator it(overrides);
+	TMap<FName,PFunction*>::Pair *pair;
+	while (it.NextPair(pair)) delete pair->Value;
+	overrides.Clear();
+}
+
+PDynArray::~PDynArray()
+{
+	DeleteOverrides(FnOverrides);
+}
+
 PDynArray::PDynArray(PType *etype,PStruct *backing)
 : ElementType(etype), BackingType(backing)
 {
@@ -2495,6 +2509,11 @@ PDynArray *NewDynArray(PType *type)
 // PMap - Parameterized Constructor
 //
 //==========================================================================
+
+PMap::~PMap()
+{
+	DeleteOverrides(FnOverrides);
+}
 
 PMap::PMap(PType *keytype, PType *valtype, PStruct *backing, int backing_class)
 : KeyType(keytype), ValueType(valtype), BackingType(backing), BackingClass((decltype(BackingClass)) backing_class)
@@ -2919,6 +2938,11 @@ PMap *NewMap(PType *keyType, PType *valueType)
 // PMapIterator - Parameterized Constructor
 //
 //==========================================================================
+
+PMapIterator::~PMapIterator()
+{
+	DeleteOverrides(FnOverrides);
+}
 
 PMapIterator::PMapIterator(PType *keytype, PType *valtype, PStruct *backing, int backing_class)
 	: KeyType(keytype), ValueType(valtype), BackingType(backing), BackingClass((decltype(BackingClass)) backing_class)

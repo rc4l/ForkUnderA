@@ -599,6 +599,7 @@ class PDynArray : public PCompoundType
 {
 public:
 	PDynArray(PType *etype, PStruct *backing);
+	~PDynArray();
 
 	PType *ElementType;
 	PStruct *BackingType;
@@ -621,6 +622,7 @@ class PMap : public PCompoundType
 	void Construct(void * addr) const;
 public:
 	PMap(PType *keytype, PType *valtype, PStruct *backing, int backing_class);
+	~PMap();
 
 	PType *KeyType;
 	PType *ValueType;
@@ -701,6 +703,7 @@ class PMapIterator : public PCompoundType
 	void Construct(void * addr) const;
 public:
 	PMapIterator(PType *keytype, PType *valtype, PStruct *backing, int backing_class);
+	~PMapIterator();
 
 	PType *KeyType;
 	PType *ValueType;
