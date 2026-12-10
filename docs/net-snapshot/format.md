@@ -10,7 +10,7 @@ codecs and the `.zsnap` file framing. The server's encoder (`capture.cpp`, `clie
 client's decoder (`entities.cpp`), the recorders and the offline tools all use these definitions;
 nothing about the layout may be restated on one side. Why the layout is what it is: the design
 doc's [The entity state block](design.md#3-the-entity-state-block) and [Appendix
-B](design.md#appendix-b--the-zsnap-fixture-format).
+D](design.md#appendix-d--the-zsnap-fixture-format).
 
 The header includes `basictypes.h`, `tables.h` and `<string.h>` and no other engine header, so the
 test files and the standalone fuzzer build it without the engine ([formattest.md](formattest.md)).

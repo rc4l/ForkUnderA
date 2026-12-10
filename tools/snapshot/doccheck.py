@@ -44,7 +44,9 @@
 #   - none of the source tree's own file or unit names in a module comment, the port having
 #     renamed every one of them;
 #   - no `file.cpp:NNN` line citation in a page, a module file or the module's README, since line
-#     numbers move with every edit and a citation by function does not.
+#     numbers move with every edit and a citation by function does not;
+#   - every rule or limit label (A1, B2) cited names a heading of the design doc's appendices, and
+#     no heading takes a label twice, since a label is cited bare and no link checks it.
 #
 # These are checked on every page and the design doc, every line of a module-owned file, and every
 # [Kaori-Chani] block in a stock source or protocol spec file.
@@ -296,6 +298,9 @@ def slug(heading):
 
 design_path = os.path.join(DOCS, DESIGN)
 slugs = set()
+# [Kaori-Chani] The labels the appendices' headings take (`### A1. ...`), and a citation's form.
+labels = set()
+LABEL_RE = re.compile(r'\b([AB]\d{1,2})\b')
 if os.path.exists(design_path):
     seen = {}
     for line in read(design_path).split('\n'):
@@ -305,6 +310,11 @@ if os.path.exists(design_path):
             n = seen.get(s, 0)
             seen[s] = n + 1
             slugs.add(s if n == 0 else '%s-%d' % (s, n))
+        m = re.match(r'^###\s+([AB]\d{1,2})\.\s', line)
+        if m:
+            if m.group(1) in labels:
+                failures.append('%s: label %s heads two entries' % (DESIGN, m.group(1)))
+            labels.add(m.group(1))
 else:
     failures.append('%s: missing' % DESIGN)
 
@@ -482,6 +492,11 @@ for p, i, l in note_scan:
     ref = LINEREF_RE.search(l)
     if ref and (p.endswith(DESIGN) is False) and (p in owned or p.endswith('.md')):
         failures.append('%s: line %d cites %s by line number' % (p, i, ref.group(0)))
+    # [Kaori-Chani] A label cited bare in the guide or the module has to head an appendix entry.
+    for label in (LABEL_RE.findall(l) if p.endswith('.md') or p.startswith(MODULE + '/') else ()):
+        if label not in labels:
+            failures.append('%s: line %d cites %s, which no appendix entry in %s takes'
+                            % (p, i, label, DESIGN))
     # A page this comment names has to exist: a renamed page leaves citations pointing nowhere.
     if p.endswith(('.cpp', '.h', '.c', '.py', '.txt')):
         for m in MD_RE.findall(l):

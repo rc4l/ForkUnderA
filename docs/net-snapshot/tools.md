@@ -11,7 +11,7 @@ server `.zsnap` ([stream.md](stream.md)); `csnap2.py` summarises a client `.csna
 presence logs of a server and a client. `snap_anchor_compare.py` holds a replay report to the
 source tree's. `doccheck.py` holds this guide to the code, and `modmap.py` draws the module map
 from it. The design: [The recorders](design.md#94-the-recorders) and [Appendix
-B](design.md#appendix-b--the-zsnap-fixture-format).
+D](design.md#appendix-d--the-zsnap-fixture-format).
 
 The source tree's standalone runner and its fuzzer are not here. Step 1 replaced all three of their
 jobs inside this repo's own build: the runner became the `*_compute_test.cpp` GoogleTest files, the

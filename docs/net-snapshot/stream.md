@@ -8,7 +8,7 @@ Reads a `.zsnap` server recording record by record: the file header, each record
 decompression, and a file that ends mid-record. It knows nothing of what a payload holds; the caller
 hands each payload to the client's decoder. The format is `format.h`'s (`ZSNAP_VERSION`,
 `ZSNAP_HEADER_SIZE`, `ZSNAP_HEADER_FRAME`, `ZSNAP_RECHDR_SIZE`, `ZSNAP_FLAG_ZSTD`) and the design
-doc's [Appendix B](design.md#appendix-b--the-zsnap-fixture-format). The writer is the server's
+doc's [Appendix D](design.md#appendix-d--the-zsnap-fixture-format). The writer is the server's
 `fua_snap_record`, in `capture.cpp`.
 
 ## Data structures
