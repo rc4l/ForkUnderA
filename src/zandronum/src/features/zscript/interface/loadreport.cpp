@@ -2,7 +2,6 @@
 // Copyright (C) 2026 rc4l
 
 #include "features/zscript/interface/loadreport.h"
-#include "features/zscript/zscript.h"
 #include "features/zscript/compat/filesystem.h"
 #include <algorithm>
 #include "features/zscript/compat/printf.h"
@@ -65,23 +64,6 @@ void PrintLoadSummaries()
 		}
 		Printf(TEXTCOLOR_ORANGE "%s\n", ComputeLoadSummary(ModName(container).GetChars(), counts).c_str());
 	}
-}
-
-std::vector<std::string> ModWarningLines()
-{
-	std::vector<int> containers;
-	for (const auto &w : Warnings)
-	{
-		if (std::find(containers.begin(), containers.end(), w.Container) == containers.end()) containers.push_back(w.Container);
-	}
-	std::vector<std::string> lines;
-	for (int container : containers)
-	{
-		int counts[int(WarnKind::Count)] = {};
-		for (const auto &w : Warnings) if (w.Container == container) counts[int(w.Kind)]++;
-		lines.push_back(std::string(ModName(container).GetChars()) + ": " + ComputeLoadCounts(counts));
-	}
-	return lines;
 }
 
 void PrintLoadWarnings()

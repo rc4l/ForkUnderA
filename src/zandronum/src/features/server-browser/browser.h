@@ -163,9 +163,6 @@ typedef struct
 	// as "not sent", deliberately: both mean we cannot say how big it is, and neither is a small file.
 	TArray<unsigned int>	PWADSizes;
 
-	// [rc4l] features/zscript: one line per mod whose scripts met what FUA stubs or refuses (SQF2_FUA_SCRIPT_WARNINGS).
-	TArray<FString>	ScriptWarnings;
-
 	// [rc4l] And the IWAD's, which is never downloaded but is listed beside them -- one line lacking
 	// the number every other line has reads as a bug, not as a distinction.
 	unsigned int	IWADSize;
@@ -422,10 +419,6 @@ bool			BROWSER_PrefersMirrors( ULONG ulServer );
 
 // [rc4l] MD5 of the IWAD build this server runs, or "" when it did not say. Never NULL.
 const char		*BROWSER_GetIWADHash( ULONG ulServer );
-
-// [rc4l] features/zscript: the server's script warning lines, "" past the last.
-ULONG			BROWSER_GetNumScriptWarnings( ULONG ulServer );
-const char		*BROWSER_GetScriptWarning( ULONG ulServer, ULONG ulIdx );
 
 // [rc4l] Whether getting in needs a password of either kind. What the Public/Private tabs sort on.
 bool			BROWSER_IsPasswordProtected( ULONG ulServer );

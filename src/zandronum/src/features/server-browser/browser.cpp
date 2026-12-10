@@ -586,26 +586,6 @@ unsigned int BROWSER_GetPWADSize( ULONG ulServer, ULONG ulWadIdx )
 
 //*****************************************************************************
 //
-ULONG BROWSER_GetNumScriptWarnings( ULONG ulServer )
-{
-	if (( ulServer >= MAX_BROWSER_SERVERS ) || ( g_BrowserServerList[ulServer].ulActiveState != AS_ACTIVE ))
-		return ( 0 );
-
-	return ( g_BrowserServerList[ulServer].ScriptWarnings.Size( ));
-}
-
-//*****************************************************************************
-//
-const char *BROWSER_GetScriptWarning( ULONG ulServer, ULONG ulIdx )
-{
-	if ( ulIdx >= BROWSER_GetNumScriptWarnings( ulServer ))
-		return ( "" );
-
-	return ( g_BrowserServerList[ulServer].ScriptWarnings[ulIdx].GetChars( ));
-}
-
-//*****************************************************************************
-//
 unsigned int BROWSER_GetIWADSize( ULONG ulServer )
 {
 	if (( ulServer >= MAX_BROWSER_SERVERS ) || ( g_BrowserServerList[ulServer].ulActiveState != AS_ACTIVE ))
@@ -1254,7 +1234,6 @@ void BROWSER_ClearServerList( void )
 		g_BrowserServerList[ulIdx].usDirectDownloadPort = 0;
 		g_BrowserServerList[ulIdx].bPrefersMirrors = false;
 		g_BrowserServerList[ulIdx].IWADHash = "";
-		g_BrowserServerList[ulIdx].ScriptWarnings.Clear();
 		g_BrowserServerList[ulIdx].bForcePassword = false;
 		g_BrowserServerList[ulIdx].bForceJoinPassword = false;
 	}
@@ -2027,14 +2006,6 @@ void BROWSER_ParseServerQuery( BYTESTREAM_s *pByteStream, bool bLAN )
 			for ( size_t i = 0; i < extended.pwadSizes.size( ); ++i )
 				g_BrowserServerList[lServer].PWADSizes.Push( static_cast<unsigned int>( extended.pwadSizes[i] ));
 		}
-
-		// [rc4l] features/zscript: what the server's mods use that FUA stubs or refuses.
-		if ( ulFlags2 & SQF2_FUA_SCRIPT_WARNINGS )
-		{
-			g_BrowserServerList[lServer].ScriptWarnings.Clear( );
-			for ( size_t i = 0; i < extended.scriptWarnings.size( ); ++i )
-				g_BrowserServerList[lServer].ScriptWarnings.Push( extended.scriptWarnings[i].c_str( ));
-		}
 	}
 
 	// [rc4l] The old browser cached a sorted index that had to be rebuilt from here whenever a reply
@@ -2589,8 +2560,7 @@ static void browser_QueryServer( ULONG ulServer )
 	// load the copy that will actually pass level authentication.
 	// [rc4l] SQF2_FUA_WAD_SIZES added: how big each PWAD is, so the browser can say what agreeing to
 	// a download costs before the player agrees to it.
-	// [rc4l] SQF2_FUA_SCRIPT_WARNINGS added: what the server's mods' scripts use that FUA stubs or refuses.
-	g_ServerBuffer.ByteStream.WriteLong( SQF2_GAMEMODE_NAME|SQF2_GAMEMODE_SHORTNAME|SQF2_COUNTRY|SQF2_PWAD_HASHES|SQF2_FUA_DIRECT_DOWNLOAD|SQF2_FUA_IWAD_HASH|SQF2_FUA_WAD_SIZES|SQF2_FUA_SCRIPT_WARNINGS );
+	g_ServerBuffer.ByteStream.WriteLong( SQF2_GAMEMODE_NAME|SQF2_GAMEMODE_SHORTNAME|SQF2_COUNTRY|SQF2_PWAD_HASHES|SQF2_FUA_DIRECT_DOWNLOAD|SQF2_FUA_IWAD_HASH|SQF2_FUA_WAD_SIZES );
 
 	// [rc4l] Ask for a segmented reply if it does not fit one datagram. The server enables it on a
 	// trailing byte of exactly 2 (sv_main.cpp), and an older server simply never reads this far --

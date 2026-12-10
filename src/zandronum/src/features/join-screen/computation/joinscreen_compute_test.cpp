@@ -93,22 +93,6 @@ TEST(JoinScreen, LayoutStacksInsideABandAtTheBottom)
 	EXPECT_EQ(160, l.barX);
 }
 
-TEST(JoinScreen, ScriptWarningsShowOnceTheServersFilesAreLoaded)
-{
-	EXPECT_FALSE(zx::ComputeJoinShowsWarnings(zx::JoinStage::None));
-	EXPECT_FALSE(zx::ComputeJoinShowsWarnings(zx::JoinStage::LoadingFiles));
-	EXPECT_FALSE(zx::ComputeJoinShowsWarnings(zx::JoinStage::Connecting));
-	EXPECT_TRUE(zx::ComputeJoinShowsWarnings(zx::JoinStage::Authenticating));
-	EXPECT_TRUE(zx::ComputeJoinShowsWarnings(zx::JoinStage::ReceivingGame));
-}
-
-TEST(JoinScreen, ScriptWarningsStackAboveTheBand)
-{
-	const zx::JoinScreenLayout l = zx::ComputeJoinScreenLayout(640, 480, 10);
-	EXPECT_EQ(l.bandY - 5 - 20, zx::ComputeJoinWarningsTop(l, 10, 2));
-	EXPECT_EQ(l.bandY - 2 - 1, zx::ComputeJoinWarningsTop(l, 0, 1));
-}
-
 TEST(JoinScreen, LayoutSurvivesDegenerateSizes)
 {
 	const JoinScreenLayout l = ComputeJoinScreenLayout(0, 0, 0);

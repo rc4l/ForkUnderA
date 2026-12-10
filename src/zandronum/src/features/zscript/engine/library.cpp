@@ -7,7 +7,6 @@
 #include "v_text.h"
 #include "w_wad.h"
 #include "network.h"
-#include "sv_main.h"
 #include <set>
 #include "features/net-replication/heldstate.h"
 #include "p_pspr.h"
@@ -22,7 +21,6 @@
 #include "features/zscript/interface/loadreport.h"
 #include "features/zscript/computation/oppairs_compute.h"
 #include "features/zscript/vm/vmpairs.h"
-#include "features/zscript/zscript.h"
 
 namespace zs {
 
@@ -119,9 +117,6 @@ bool EnsureScriptLibrary()
 }
 
 } // namespace zs
-
-// [rc4l] A server's launcher replies carry each mod's warning counts from here, since the registry cannot include features/zscript.
-static const bool ScriptWarningSourceInstalled = ( SERVER_SERVERREGISTRY_SetScriptWarningSource( zs::ModWarningLines ), true );
 
 // [rc4l] Runs a line of script statements against FUA's script library, printing what it prints and any error.
 DEV_MODE_CCMD (fua_zs_eval)

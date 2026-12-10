@@ -64,8 +64,6 @@
 #include <list>
 #include <queue>
 #include <memory>
-#include <string>
-#include <vector>
 
 //*****************************************************************************
 //	DEFINES
@@ -188,16 +186,12 @@
 // launcher query, and a fixed width keeps the field skippable by shape.
 #define SQF2_FUA_WAD_SIZES			0x00000080
 
-// [rc4l] features/zscript: one line per mod whose scripts met what FUA stubs or refuses, a byte count then each
-// line as a string, at most 8 of 120 characters (launcherfields_compute), so a player sees them before joining.
-#define SQF2_FUA_SCRIPT_WARNINGS		0x00000100
-
 #define	SQF_ALL						( SQF_NAME|SQF_URL|SQF_EMAIL|SQF_MAPNAME|SQF_MAXCLIENTS|SQF_MAXPLAYERS| \
 									  SQF_PWADS|SQF_GAMETYPE|SQF_GAMENAME|SQF_IWAD|SQF_FORCEPASSWORD|SQF_FORCEJOINPASSWORD|SQF_GAMESKILL| \
 									  SQF_BOTSKILL|SQF_DMFLAGS|SQF_LIMITS|SQF_TEAMDAMAGE|SQF_TEAMSCORES|SQF_NUMPLAYERS|SQF_PLAYERDATA|SQF_TEAMINFO_NUMBER|SQF_TEAMINFO_NAME|SQF_TEAMINFO_COLOR|SQF_TEAMINFO_SCORE| \
 									  SQF_TESTING_SERVER|SQF_DATA_MD5SUM|SQF_ALL_DMFLAGS|SQF_SECURITY_SETTINGS|SQF_OPTIONAL_WADS|SQF_DEH|SQF_EXTENDED_INFO )
 
-#define SQF2_ALL					( SQF2_PWAD_HASHES|SQF2_COUNTRY|SQF2_GAMEMODE_NAME|SQF2_GAMEMODE_SHORTNAME|SQF2_VOICECHAT|SQF2_FUA_DIRECT_DOWNLOAD|SQF2_FUA_IWAD_HASH|SQF2_FUA_WAD_SIZES|SQF2_FUA_SCRIPT_WARNINGS )
+#define SQF2_ALL					( SQF2_PWAD_HASHES|SQF2_COUNTRY|SQF2_GAMEMODE_NAME|SQF2_GAMEMODE_SHORTNAME|SQF2_VOICECHAT|SQF2_FUA_DIRECT_DOWNLOAD|SQF2_FUA_IWAD_HASH|SQF2_FUA_WAD_SIZES )
 
 #define	MAX_STORED_QUERY_IPS		512
 
@@ -686,8 +680,6 @@ zx::ListingProof SERVER_SERVERREGISTRY_GetListingProof( bool bIPv6 );
 // [rc4l] False when the registry has no AAAA record, in which case an absent IPv6 listing is
 // expected rather than broken.
 bool SERVER_SERVERREGISTRY_HasV6Registry( void );
-// [rc4l] Where a launcher reply's script warning lines come from, which features/zscript installs since the registry sits below it.
-void		SERVER_SERVERREGISTRY_SetScriptWarningSource( std::vector<std::string> ( *source )( void ));
 void		SERVER_SERVERREGISTRY_HandleVerificationRequest( BYTESTREAM_s *pByteStream );
 
 // [rc4l] Send a packet at a joiner who cannot reach us, so our own router will accept the

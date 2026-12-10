@@ -122,9 +122,6 @@ bool CheckReplacee(const PClass *&replacee, const PClass *replacement);
 // [rc4l] Offers a game event to the handlers' InputProcess, or a GUI event to their UiProcess, the level's handlers last to first and then the static ones; true when one took it.
 bool InputResponder(const event_t *ev);
 
-// [rc4l] One line for each mod whose scripts met what FUA stubs, refuses or left out, "mod.pk3: 1 refused call", for a browser or join screen.
-std::vector<std::string> ModWarningLines();
-
 // [rc4l] The engine virtuals a script class may override, one bit each in PClass::ScriptOverrides, a class getting only its ancestors' bits.
 enum EScriptOverride : uint64_t
 {

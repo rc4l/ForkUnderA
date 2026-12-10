@@ -48,11 +48,6 @@ const unsigned kSqf2VoiceChat			= 0x00000010;
 const unsigned kSqf2DirectDownload		= 0x00000020;
 const unsigned kSqf2IwadHash			= 0x00000040;
 const unsigned kSqf2WadSizes			= 0x00000080;
-const unsigned kSqf2ScriptWarnings		= 0x00000100;
-
-// [rc4l] The most script warning lines a server sends, and the longest, so one reply stays small whatever its mods met.
-const size_t kMaxScriptWarningLines = 8;
-const size_t kMaxScriptWarningLength = 120;
 
 enum class ExtendedParse
 {
@@ -77,14 +72,8 @@ struct LauncherExtendedInfo
 	unsigned long long iwadSize;
 	std::vector<unsigned long long> pwadSizes;
 
-	// [rc4l] One line per mod whose scripts met what FUA stubs or refuses (SQF2_FUA_SCRIPT_WARNINGS).
-	std::vector<std::string> scriptWarnings;
-
 	LauncherExtendedInfo() : voiceChat(0), directDownloadPort(0), prefersMirrors(false), iwadSize(0) {}
 };
-
-// [rc4l] The script warning lines a server sends: the first kMaxScriptWarningLines, each cut to kMaxScriptWarningLength.
-std::vector<std::string> ComputeLauncherWarningLines(const std::vector<std::string> &lines);
 
 // Every bit this build knows how to consume. Anything outside it makes ParseExtendedInfo refuse.
 unsigned KnownExtendedFields();

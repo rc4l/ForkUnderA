@@ -6,7 +6,6 @@
 #include "features/join-screen/computation/joinscreen_compute.h"
 #include "features/server-browser/zx_joinserver.h"
 #include "features/net-session/netrole.h"
-#include "features/zscript/zscript.h"
 
 #include "c_cvars.h"
 #include "cl_main.h"
@@ -140,19 +139,6 @@ bool JoinScreen_Draw( )
 		screen->Clear( l.barX, l.barY, l.barX + fill, l.barY + l.barH, -1, MAKEARGB( 255, fg.r, fg.g, fg.b ));
 
 	DrawCentered( "Esc opens the menu, the console key shows the console", l.hintY, bDarkText ? CR_DARKGRAY : CR_GRAY );
-
-	// [rc4l] features/zscript: what the server's mods use that FUA stubs or refuses, once those mods are loaded.
-	if ( ComputeJoinShowsWarnings( stage ))
-	{
-		const std::vector<std::string> warnings = zs::ModWarningLines( );
-		const int lineH = SmallFont->GetHeight( ) * CleanYfac_1;
-		int y = ComputeJoinWarningsTop( l, lineH, static_cast<int>( warnings.size( )));
-		for ( const std::string &line : warnings )
-		{
-			DrawCentered( ( "Scripts: " + line ).c_str( ), y, CR_ORANGE );
-			y += lineH;
-		}
-	}
 	return true;
 }
 

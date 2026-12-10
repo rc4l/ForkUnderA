@@ -41,9 +41,7 @@ A string constant still listed when the arena goes would leak its text, so the f
 FUA's library declares UZDoom's API. Each native is bound to FUA's C++, stubbed or refused by NetsafeZScript, by the
 rules in `computation/nativestatus_compute.cpp`, and the functionality tracker takes its statuses from the same rules.
 A mod that uses what FUA stubs, refuses or lacks still loads, with one warning per use: the console prints each mod's
-counts, the log every warning, and `fua_zs_warnings` lists them again. A server sends each mod's counts in its launcher
-reply (`SQF2_FUA_SCRIPT_WARNINGS`, `zs::ModWarningLines`), which the server browser shows under the server's files, and
-the join screen shows a client's own once the server's files are loaded.
+counts, the log every warning, and `fua_zs_warnings` lists them again.
 
 | warning         | given for                                                                |
 |-----------------|--------------------------------------------------------------------------|
@@ -71,9 +69,8 @@ reference. Each folder holds the mod's files and a `trial.json`:
 The trial's script prints `zstrial <check> pass` or `zstrial <check> fail` for each check, and `zstrial done` when it
 has finished. A check that fails, an expected check that logs nothing, or a trial with checks that never logs its end
 fails the run; on UZDoom so does any script error. With `warnings`, ours must give exactly those load warnings, order
-and case aside, and hosted, the first client's server browser must list the lines the server's log summarised. With
-`"uzdoom": "error"`, UZDoom must refuse the mod with a script error. `summon` names a class the runner summons once
-the level starts, on both engines, for a trial that drives itself from an actor. With
+and case aside. With `"uzdoom": "error"`, UZDoom must refuse the mod with a script error. `summon` names a class
+the runner summons once the level starts, on both engines, for a trial that drives itself from an actor. With
 `saveload`, ours saves that many tics later and then loads the save: every `zstrial state <key> <value>` line the
 trial printed after the save must print again, the same, after the load. UZDoom saves and loads at the same points,
 into its run folder.
@@ -92,7 +89,7 @@ the trial with no engine.
 | `trial_empty`     | a ZSCRIPT lump with only its version line loads                           | 0     |
 | `trial_lang`      | the language core gives UZDoom's results                                  | 1     |
 | `trial_load`      | a lump with includes and a version line loads with exactly its warnings   | 2     |
-| `trial_sandbox`   | each surface NetsafeZScript never binds refuses with a warning, the mod loads, and a client's server browser lists the server's warning counts | 2, 9 |
+| `trial_sandbox`   | each surface NetsafeZScript never binds refuses with a warning, and the mod loads | 2 |
 | `trial_badsyntax` | a lump that does not parse is skipped with a warning, and the game starts | 2     |
 | `trial_actor`     | a script actor's overrides, fields and state function, a DECORATE child, and a save and load | 3 |
 | `trial_badreplace` | a mod whose class replaced an actor and then failed is skipped, and the actor spawns as itself | 3 |
@@ -449,8 +446,5 @@ picked the interpreter's fused instructions.
 | `win32/i_input.cpp`, `posix/sdl/i_input.cpp`, `posix/cocoa/i_input.mm` | a UI processor turns GUI capture on (`zs::WantsGuiCapture`); on SDL and Cocoa one that requires the mouse shows the pointer (`zs::WantsNativeMouse`) |
 | `win32/i_mouse.cpp`, features/mouse-capture `nativemouse_compute` | a UI processor that requires the mouse shows the pointer, fullscreen too |
 | `menu/menu.cpp` `M_Responder` | a click opens no menu while a UI processor holds input |
-| `sv_main.h`, features/federated-server-registry `sv_serverregistry.cpp` | `SQF2_FUA_SCRIPT_WARNINGS` sends each mod's warning counts in a launcher reply, from the source `engine/library.cpp` installs (`SERVER_SERVERREGISTRY_SetScriptWarningSource`) |
-| features/server-browser `browser.cpp`, `zx_serverbrowsermenu.cpp` | the browser asks for the warnings, reads them (`launcherfields_compute`) and lists them under the server's files |
-| features/join-screen `joinscreen.cpp` | the join screen lists the warnings above its band from authenticating on |
 | `menu/menudef.cpp`            | an option menu with a script class or script items built by `zs::ParseScriptOptionMenu`, each menu noted as a mod's or the engine's (`zs::NoteMenuDefined`), script menus pushed down for the tab bar (`zs::ShiftScriptMenusDown`) |
 | `dobject.h`, `menu/optionmenu.cpp`, `menu/menuinput.cpp` | `IMPLEMENT_CLASS_NAMED`, which registers `DOptionMenu` and `DTextEnterMenu` under other names so `OptionMenu` and `TextEnterMenu` are the script classes |

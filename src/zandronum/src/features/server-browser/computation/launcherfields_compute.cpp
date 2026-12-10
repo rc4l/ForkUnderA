@@ -86,15 +86,7 @@ struct Cursor
 unsigned KnownExtendedFields()
 {
 	return kSqf2PwadHashes | kSqf2Country | kSqf2GameModeName | kSqf2GameModeShortName |
-		kSqf2VoiceChat | kSqf2DirectDownload | kSqf2IwadHash | kSqf2WadSizes | kSqf2ScriptWarnings;
-}
-
-std::vector<std::string> ComputeLauncherWarningLines(const std::vector<std::string> &lines)
-{
-	std::vector<std::string> out;
-	for (size_t i = 0; i < lines.size() && i < kMaxScriptWarningLines; ++i)
-		out.push_back(lines[i].substr(0, kMaxScriptWarningLength));
-	return out;
+		kSqf2VoiceChat | kSqf2DirectDownload | kSqf2IwadHash | kSqf2WadSizes;
 }
 
 ExtendedParse ParseExtendedInfo(const unsigned char *data, size_t length, unsigned flags2,
@@ -192,21 +184,6 @@ ExtendedParse ParseExtendedInfo(const unsigned char *data, size_t length, unsign
 			if (!cursor.ReadLong(size))
 				return ExtendedParse::Truncated;
 			parsed.pwadSizes.push_back(size);
-		}
-	}
-
-	if (flags2 & kSqf2ScriptWarnings)
-	{
-		int count = 0;
-		if (!cursor.ReadByte(count))
-			return ExtendedParse::Truncated;
-
-		for (int i = 0; i < count; ++i)
-		{
-			std::string line;
-			if (!cursor.ReadString(line))
-				return ExtendedParse::Truncated;
-			parsed.scriptWarnings.push_back(line);
 		}
 	}
 

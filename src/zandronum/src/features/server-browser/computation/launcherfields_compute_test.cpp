@@ -16,7 +16,7 @@ namespace
 
 const unsigned kAllBits =
 	zx::kSqf2PwadHashes | zx::kSqf2Country | zx::kSqf2GameModeName | zx::kSqf2GameModeShortName |
-	zx::kSqf2VoiceChat | zx::kSqf2DirectDownload | zx::kSqf2IwadHash | zx::kSqf2WadSizes | zx::kSqf2ScriptWarnings;
+	zx::kSqf2VoiceChat | zx::kSqf2DirectDownload | zx::kSqf2IwadHash | zx::kSqf2WadSizes;
 
 const int kPort = 10777;					// 0x2A19 -- the value from the real bug
 
@@ -70,12 +70,6 @@ vector<unsigned char> BuildBlock(unsigned flags2)
 		w.Byte(2);
 		w.Long(14263296UL);					// doom2.wad, comfortably inside a signed int
 		w.Long(3221225472UL);				// 3 GB -- has its top bit set, so a signed read goes negative
-	}
-	if (flags2 & zx::kSqf2ScriptWarnings)
-	{
-		w.Byte(2);
-		w.Str("mod.pk3: 1 refused call");
-		w.Str("more.pk3: 2 gameplay stubs");
 	}
 
 	return w.bytes;
@@ -182,11 +176,6 @@ TEST(LauncherFields, EveryCombinationRecoversTheValuesItCarried)
 			// file -- it is a nonsense one, and it would print as garbage next to the filename.
 			EXPECT_EQ(3221225472ULL, info.pwadSizes[1]) << "flags " << flags;
 		}
-		if (flags & zx::kSqf2ScriptWarnings)
-		{
-			ASSERT_EQ(2u, info.scriptWarnings.size()) << "flags " << flags;
-			EXPECT_EQ("more.pk3: 2 gameplay stubs", info.scriptWarnings[1]) << "flags " << flags;
-		}
 	}
 }
 
@@ -197,7 +186,7 @@ TEST(LauncherFields, RefusesABitItCannotConsume)
 	// The structural fix. A variable-length field cannot be stepped over without knowing its width,
 	// so meeting an unknown bit means we have already lost our place -- refuse the block instead of
 	// returning confident nonsense.
-	const unsigned unknown = 0x00000200;
+	const unsigned unknown = 0x00000100;
 	ASSERT_EQ(0u, KnownExtendedFields() & unknown);
 
 	LauncherExtendedInfo info;
@@ -212,18 +201,6 @@ TEST(LauncherFields, KnownFieldsIsExactlyWhatTheParserHandles)
 	// If a bit is added to the header without a parse, this fails rather than the field silently
 	// becoming unreadable at runtime.
 	EXPECT_EQ(kAllBits, KnownExtendedFields());
-}
-
-TEST(LauncherFields, AServerSendsItsFirstScriptWarningLinesEachCutShort)
-{
-	vector<string> lines;
-	for (size_t i = 0; i < zx::kMaxScriptWarningLines + 2; ++i)
-		lines.push_back(string(zx::kMaxScriptWarningLength + i, 'a'));
-	const vector<string> sent = zx::ComputeLauncherWarningLines(lines);
-	ASSERT_EQ(zx::kMaxScriptWarningLines, sent.size());
-	for (const string &line : sent)
-		EXPECT_EQ(zx::kMaxScriptWarningLength, line.size());
-	EXPECT_EQ(vector<string>({ "short" }), zx::ComputeLauncherWarningLines({ "short" }));
 }
 
 TEST(LauncherFields, RefusesEveryTruncationOfAFullBlock)

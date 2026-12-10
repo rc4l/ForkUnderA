@@ -75,14 +75,6 @@ RowWindow ComputeRowWindow( int total, int perPage, int selected, int currentFir
 	return out;
 }
 
-int ComputeRowsShown( int first, int total, int perPage )
-{
-	const int left = total - first;
-	if (( left <= 0 ) || ( perPage <= 0 ))
-		return 0;
-	return ( left < perPage ) ? left : perPage;
-}
-
 int ComputeRestoredScroll( int remembered, int total, int perPage )
 {
 	if (( total <= 0 ) || ( perPage <= 0 ))

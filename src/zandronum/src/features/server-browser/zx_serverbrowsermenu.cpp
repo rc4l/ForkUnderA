@@ -17033,16 +17033,6 @@ public:
 		y += 6;
 		y = DrawWadList( x, y );
 
-		// [rc4l] features/zscript: what the server's mods use that FUA stubs or refuses, under the files that bring it, in the list's spare rows when it has them.
-		int warnY = g_WadListTop + zx::ComputeRowsShown( g_WadScroll, static_cast<int>( g_DetailWads.Size( )), g_WadListRows ) * SB_DETAIL_LINE + 3;
-		for ( ULONG i = 0; i < BROWSER_GetNumScriptWarnings( lServer ); i++ )
-		{
-			FString line;
-			line << "Scripts: " << BROWSER_GetScriptWarning( lServer, i );
-			warnY = DrawWrapped( line, x, warnY, CR_ORANGE );
-			y = MAX( y, warnY );
-		}
-
 		// [rc4l] Under the files, behind its own rule. Two lists stacked with nothing between them
 		// would read as one list that changed its mind about what it was listing halfway down.
 		//

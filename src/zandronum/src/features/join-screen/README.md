@@ -9,8 +9,6 @@ A loading screen while joining a server, in place of the bare full console. It s
 | Authenticating | `CTS_ATTEMPTINGAUTHENTICATION` | Verifying the map with *server* |
 | Receiving | `CTS_REQUESTINGSNAPSHOT` / `CTS_RECEIVINGSNAPSHOT` | Receiving the game from *server* |
 
-From Authenticating on, the server's files are loaded, so each mod's ZScript warning counts (`zs::ModWarningLines`) show above the band in orange.
-
 A refused or dropped connect is back to `CTS_DISCONNECTED`, so the console shows the reason. The console key swaps the screen for the console and back, and Escape still opens the menu over it. `fua_joinscreen 0` turns it off.
 
 The reload itself cannot be drawn: the restart rebuilds textures and fonts before anything can use them. So the frame drawn as the join starts is what stays up meanwhile, since a restart is only thrown at the top of the next frame (`D_RunFrame`).

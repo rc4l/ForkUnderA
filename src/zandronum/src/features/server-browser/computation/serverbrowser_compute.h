@@ -73,9 +73,6 @@ RowWindow ComputeRowWindow( int total, int perPage, int selected, int currentFir
 // which is also what makes the scrollbar's disappearance harmless.
 int ComputeRestoredScroll( int remembered, int total, int perPage );
 
-// [rc4l] How many rows a list scrolled to `first` draws with room for `perPage`, which leaves the rest of its room spare.
-int ComputeRowsShown( int first, int total, int perPage );
-
 // Keep a selection valid as the list grows and shrinks under it. Returns -1 for an empty list.
 int ComputeClampedSelection( int selected, int total );
 

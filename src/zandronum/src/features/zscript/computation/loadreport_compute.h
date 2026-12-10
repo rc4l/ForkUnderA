@@ -33,9 +33,6 @@ std::string ComputeWarningText(WarnKind kind, const std::string &subject, const 
 // [rc4l] One warning as the log carries it: "zscript warning: <mod>: <kind> <subject> (<where>)", the place left out when unknown.
 std::string ComputeWarningLine(const std::string &mod, WarnKind kind, const std::string &subject, const std::string &where);
 
-// [rc4l] A mod's count of each kind in words, "1 refused call, 2 gameplay stubs", empty when it has none.
-std::string ComputeLoadCounts(const int (&counts)[int(WarnKind::Count)]);
-
 // [rc4l] A mod's one summary line from its count of each kind, empty when it has none.
 std::string ComputeLoadSummary(const std::string &mod, const int (&counts)[int(WarnKind::Count)]);
 
