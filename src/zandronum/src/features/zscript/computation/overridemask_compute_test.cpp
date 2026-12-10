@@ -39,6 +39,16 @@ TEST(OverrideMask, AClientSideObjectRunsItsOverridesWherePlayCodeDoesNot)
 	EXPECT_FALSE(ComputeOverrideRunsHere(false, false));
 }
 
+TEST(OverrideMask, ATableIsInBitOrderOnlyWhenEachBitIsItsPlace)
+{
+	struct Entry { uint64_t Bit; };
+	constexpr Entry inOrder[] = { { 1 }, { 2 }, { 4 } };
+	constexpr Entry swapped[] = { { 1 }, { 4 }, { 2 } };
+	static_assert(zs::ComputeInBitOrder(inOrder), "in order");
+	EXPECT_TRUE(zs::ComputeInBitOrder(inOrder));
+	EXPECT_FALSE(zs::ComputeInBitOrder(swapped));
+}
+
 TEST(OverrideMask, ABitNamesItsSlot)
 {
 	EXPECT_EQ(ComputeOverrideSlot(1), 0);

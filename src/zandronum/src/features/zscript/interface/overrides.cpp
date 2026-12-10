@@ -21,7 +21,7 @@ struct KnownVirtual
 };
 
 // [rc4l] In bit order, so a bit's place among the slots is its place here.
-const KnownVirtual KnownVirtuals[] = {
+constexpr KnownVirtual KnownVirtuals[] = {
 	{ "Thinker", "Tick", SO_Tick },
 	{ "Thinker", "PostBeginPlay", SO_PostBeginPlay },
 	{ "Actor", "BeginPlay", SO_BeginPlay },
@@ -83,9 +83,11 @@ const KnownVirtual KnownVirtuals[] = {
 	{ "Weapon", "EndPowerup", SO_WeapEndPowerup },
 	{ "Weapon", "CheckAmmo", SO_WeapCheckAmmo },
 	{ "Weapon", "DepleteAmmo", SO_WeapDepleteAmmo },
+	{ "Menu", "OnInputEvent", SO_MenuInputEvent },
 };
 
 constexpr int KnownCount = int(sizeof(KnownVirtuals) / sizeof(KnownVirtuals[0]));
+static_assert(ComputeInBitOrder(KnownVirtuals), "KnownVirtuals lists the overrides in bit order");
 
 OverrideSlot Slots[KnownCount];
 PClass *SlotClasses[KnownCount];

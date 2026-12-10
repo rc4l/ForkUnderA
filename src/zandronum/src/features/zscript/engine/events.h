@@ -11,6 +11,7 @@
 #include "features/zscript/computation/events_compute.h"
 
 class AActor;
+struct event_t;
 struct FState;
 struct line_t;
 struct sector_t;
@@ -113,6 +114,33 @@ struct FRenderEvent
 	double FracTic = 0;
 	AActor *Camera = nullptr;
 };
+
+// [rc4l] A GUI event as a script's UiEvent holds it.
+struct FUiEvent
+{
+	int Type;
+	FString KeyString;
+	int KeyChar;
+	int MouseX;
+	int MouseY;
+	bool IsShift;
+	bool IsCtrl;
+	bool IsAlt;
+};
+
+// [rc4l] A game event as a script's InputEvent holds it.
+struct FInputEvent
+{
+	int Type;
+	int KeyScan;
+	FString KeyString;
+	int KeyChar;
+	int MouseX;
+	int MouseY;
+};
+
+FUiEvent UiEventOf(const event_t &ev);
+FInputEvent InputEventOf(const event_t &ev);
 
 // [rc4l] Every event some registered handler overrides, one bit each, which the engine checks before it builds a payload.
 extern uint64_t HandledEvents;

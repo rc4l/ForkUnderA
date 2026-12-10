@@ -180,6 +180,15 @@ TEST(NetFields, AModWithoutUiReadsHasNoSchemaAndNoHash)
 	GC::FullGC();
 }
 
+TEST(NetFields, AHandlerThatTakesGuiEventsSendsItsUiFlagsAndOneThatTakesInputDoesNot)
+{
+	ASSERT_TRUE(Loaded({ { "zscript.zs", "version \"4.15.1\"\nclass UiTaker : EventHandler { override bool UiProcess(UiEvent e) { return false; } }\n" } }));
+	EXPECT_EQ(SchemaNames("UiTaker"), Lines({ "isuiprocessor", "requiremouse" }));
+	EXPECT_EQ(SchemaNames("StaticEventHandler"), Lines({ "isuiprocessor", "requiremouse" }));
+	ASSERT_TRUE(Loaded({ { "zscript.zs", "version \"4.15.1\"\nclass KeyTaker : EventHandler { override bool InputProcess(InputEvent e) { return false; } }\n" } }));
+	EXPECT_FALSE(zs::HasNetFields());
+}
+
 TEST(NetFields, TheSameReadsGiveTheSameHashAndAnotherAudienceAnother)
 {
 	ASSERT_TRUE(Loaded({ { "zscript.zs", Script } }));

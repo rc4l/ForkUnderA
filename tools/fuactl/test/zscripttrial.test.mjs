@@ -140,6 +140,8 @@ test("UZDoom's run is judged by its log", () => {
   const bad = runTrialInUzdoom(s, { dir, run: () => "Script error, \"t.pk3:zscript.zs\" line 1:\n" });
   assert.equal(bad.failed, 1);
   assert.match(bad.line, /never entered MAP01/);
+  assert.equal(runTrialInUzdoom({ ...s, uzdoom: "compiles" }, { dir, run: () => "\nMAP01 - Entryway\n" + entered }).failed, 0);
+  assert.equal(runTrialInUzdoom({ ...s, uzdoom: "compiles" }, { dir, run: () => "Script error, \"t.pk3:zscript.zs\" line 1:\nMAP01 - Entryway\n" + entered }).failed, 1);
   const refuse = trialSpec("trial_badsyntax");
   assert.equal(runTrialInUzdoom(refuse, { dir, run: () => "Script error, \"t.pk3:zscript.zs\" line 6:\n" }).failed, 0);
   assert.match(runTrialInUzdoom(refuse, { dir, run: () => "\nMAP01 - Entryway\n" + entered }).line, /without a script error/);
@@ -176,16 +178,16 @@ test("a hosted read step reads each member of its role and names who missed a te
 test("a trial's steps run on their role's members, then wait their tics", async () => {
   const set = { server: { c: "s", role: "server" }, clients: [{ c: "p", role: "player" }, { c: "o", role: "observer" }, { c: "p2", role: "player" }] };
   const did = [];
-  await runTrialSteps(set, [{ exec: "bind k netevent ping" }, { role: "player", key: "k", tics: 35 }, { role: "server", exec: "say hi" }, { role: "observer", key: "j" }],
-    { exec: async (c, t) => did.push(`${c} exec ${t}`), press: async (c, k) => did.push(`${c} key ${k}`), waitTics: async (c, n) => did.push(`${c} wait ${n}`) });
-  assert.deepEqual(did, ["p exec bind k netevent ping", "p2 exec bind k netevent ping", "p key k", "p2 key k", "s wait 35", "s exec say hi", "o key j"]);
+  await runTrialSteps(set, [{ exec: "bind k netevent ping" }, { role: "player", key: "k", tics: 35 }, { role: "server", exec: "say hi" }, { role: "observer", key: "j" }, { role: "observer", type: "hi" }],
+    { exec: async (c, t) => did.push(`${c} exec ${t}`), press: async (c, k) => did.push(`${c} key ${k}`), waitTics: async (c, n) => did.push(`${c} wait ${n}`), type: async (c, t) => did.push(`${c} type ${t}`) });
+  assert.deepEqual(did, ["p exec bind k netevent ping", "p2 exec bind k netevent ping", "p key k", "p2 key k", "s wait 35", "s exec say hi", "o key j", "o type hi"]);
 });
 
 test("a launch runs a trial's player steps and leaves the other roles' to netplay", async () => {
   const did = [];
-  await runLaunchSteps("c", [{ exec: "bind k netevent ping" }, { role: "player", key: "k", tics: 35 }, { role: "server", exec: "say hi" }, { role: "observer", key: "j" }],
-    { exec: async (c, t) => did.push(`${c} exec ${t}`), press: async (c, k) => did.push(`${c} key ${k}`), waitTics: async (c, n) => did.push(`${c} wait ${n}`) });
-  assert.deepEqual(did, ["c exec bind k netevent ping", "c key k", "c wait 35"]);
+  await runLaunchSteps("c", [{ exec: "bind k netevent ping" }, { role: "player", key: "k", tics: 35 }, { role: "server", exec: "say hi" }, { role: "observer", key: "j" }, { type: "hi" }],
+    { exec: async (c, t) => did.push(`${c} exec ${t}`), press: async (c, k) => did.push(`${c} key ${k}`), waitTics: async (c, n) => did.push(`${c} wait ${n}`), type: async (c, t) => did.push(`${c} type ${t}`) });
+  assert.deepEqual(did, ["c exec bind k netevent ping", "c key k", "c wait 35", "c type hi"]);
   const read = async () => ({ lines: [{ text: "TRIAL OPTIONS" }, { text: "Taps 1" }] });
   assert.deepEqual(await runLaunchSteps("c", [{ read: ["Trial options", "taps", "Never"] }], { read }), ['the player read no "Never" on its screen']);
   const pressed = [];

@@ -13,7 +13,9 @@
 #include "features/zscript/compat/filesystem.h"
 #include "features/zscript/core/scopebarrier.h"
 #include "features/zscript/core/types.h"
+#include "features/zscript/computation/events_compute.h"
 #include "features/zscript/computation/netschema_compute.h"
+#include "features/zscript/interface/eventslots.h"
 #include "features/zscript/interface/loadreport.h"
 #include "features/zscript/interface/savefields.h"
 #include "features/zscript/interface/standins.h"
@@ -98,6 +100,21 @@ void ChooseMovementFields(std::map<const PField *, uint8_t> &chosen, std::set<co
 }
 
 // [rc4l] The script field a FUANET line names on its class or an ancestor, or null.
+// [rc4l] A handler's UI flags, which the server's play code sets and each client's input reads, once a mod's handler takes GUI events.
+void ChooseHandlerUiFields(std::map<const PField *, uint8_t> &chosen)
+{
+	PClass *base = PClass::FindClass("StaticEventHandler");
+	if (base == nullptr) return;
+	bool takesGui = false;
+	for (PClass *cls : PClass::m_Types) takesGui |= cls->IsDescendantOf(base) && (EventMask(cls) & ComputeEventBit(EV_UiProcess)) != 0;
+	if (!takesGui) return;
+	for (const char *name : { "IsUiProcessor", "RequireMouse" })
+	{
+		PField *field = dyn_cast<PField>(base->FindSymbol(name, false));
+		if (field != nullptr) chosen.emplace(field, uint8_t(NetAudience_All));
+	}
+}
+
 PField *FindRuleField(const NetFieldRule &rule)
 {
 	for (const PClass *cls = PClass::FindClass(rule.cls.c_str()); cls != nullptr && cls->VMType != nullptr; cls = cls->ParentClass)
@@ -326,6 +343,7 @@ void BuildNetSchemas()
 	std::map<const PField *, uint8_t> chosen = Reads;
 	std::set<const PField *> predicted;
 	ChooseMovementFields(chosen, predicted);
+	ChooseHandlerUiFields(chosen);
 	const LumpSource *source = GetLumpSource();
 	if (source != nullptr)
 	{

@@ -929,12 +929,12 @@ field:UiEvent.IsAlt	engine	ui	2.4		native readonly	native readonly bool IsAlt	wa
 struct:InputEvent	engine	play	2.4		native	struct InputEvent native play version ( "2.4" )	wadsrc/static/zscript/engine/inputevents.zs:110			211ca2439a	pending	/	
 enum:InputEvent.EGenericEvent	engine		2.4			enum EGenericEvent { 6 values }	wadsrc/static/zscript/engine/inputevents.zs:112			948825f97b	pending	/	
 enum:InputEvent.EDoomInputKeys	engine		2.4			enum EDoomInputKeys { 130 values }	wadsrc/static/zscript/engine/inputevents.zs:123			725540e2d2	pending	/	
-field:InputEvent.Type	engine	play	2.4		native readonly	native readonly EGenericEvent Type	wadsrc/static/zscript/engine/inputevents.zs:274	src/common/engine/d_event.cpp:268		1d89e767ee	pending	/	
-field:InputEvent.KeyScan	engine	play	2.4		native readonly	native readonly int KeyScan	wadsrc/static/zscript/engine/inputevents.zs:276	src/common/engine/d_event.cpp:269		5f163b1be8	pending	/	
-field:InputEvent.KeyString	engine	play	2.4		native readonly	native readonly String KeyString	wadsrc/static/zscript/engine/inputevents.zs:277	src/common/engine/d_event.cpp:270		9b94b7cd5e	pending	/	
-field:InputEvent.KeyChar	engine	play	2.4		native readonly	native readonly int KeyChar	wadsrc/static/zscript/engine/inputevents.zs:278	src/common/engine/d_event.cpp:271		a9a6ee19fb	pending	/	
-field:InputEvent.MouseX	engine	play	2.4		native readonly	native readonly int MouseX	wadsrc/static/zscript/engine/inputevents.zs:280	src/common/engine/d_event.cpp:272		dfe4c462b9	pending	/	
-field:InputEvent.MouseY	engine	play	2.4		native readonly	native readonly int MouseY	wadsrc/static/zscript/engine/inputevents.zs:281	src/common/engine/d_event.cpp:273		3fa2a2a2b6	pending	/	
+field:InputEvent.Type	engine	play	2.4		native readonly	native readonly EGenericEvent Type	wadsrc/static/zscript/engine/inputevents.zs:274	src/common/engine/d_event.cpp:268		1d89e767ee	bound	1d89e767ee	
+field:InputEvent.KeyScan	engine	play	2.4		native readonly	native readonly int KeyScan	wadsrc/static/zscript/engine/inputevents.zs:276	src/common/engine/d_event.cpp:269		5f163b1be8	bound	5f163b1be8	
+field:InputEvent.KeyString	engine	play	2.4		native readonly	native readonly String KeyString	wadsrc/static/zscript/engine/inputevents.zs:277	src/common/engine/d_event.cpp:270		9b94b7cd5e	bound	9b94b7cd5e	
+field:InputEvent.KeyChar	engine	play	2.4		native readonly	native readonly int KeyChar	wadsrc/static/zscript/engine/inputevents.zs:278	src/common/engine/d_event.cpp:271		a9a6ee19fb	bound	a9a6ee19fb	
+field:InputEvent.MouseX	engine	play	2.4		native readonly	native readonly int MouseX	wadsrc/static/zscript/engine/inputevents.zs:280	src/common/engine/d_event.cpp:272		dfe4c462b9	bound	dfe4c462b9	
+field:InputEvent.MouseY	engine	play	2.4		native readonly	native readonly int MouseY	wadsrc/static/zscript/engine/inputevents.zs:281	src/common/engine/d_event.cpp:273		3fa2a2a2b6	bound	3fa2a2a2b6	
 class:Service	engine				abstract	class Service abstract	wadsrc/static/zscript/engine/service.zs:29			2a664dc154	pending	/	
 fn:Service.Get	engine	play		4.6.1	virtual	deprecated ( "4.6.1" , "Use GetString() instead" ) virtual play String Get ( String request )	wadsrc/static/zscript/engine/service.zs:31			2a7b2709fb	script	2a7b2709fb	
 fn:Service.UiGet	engine	ui		4.6.1	virtual	deprecated ( "4.6.1" , "Use GetStringUI() instead" ) virtual ui String UiGet ( String request )	wadsrc/static/zscript/engine/service.zs:36			bbae0d0fcb	script	bbae0d0fcb	

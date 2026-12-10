@@ -44,6 +44,7 @@
 #include "d_event.h"
 #include "d_gui.h"
 #include "chat.h"   // [rc4l] CHAT_GetChatMode
+#include "features/zscript/inputwants.h"   // [rc4l] WantsGuiCapture, WantsNativeMouse
 #include "dikeys.h"
 #include "mcp_bridge.h" // [rc4l] MCP_InputLocked: drop OS input on a hands-off harness-driven instance
 #include "doomdef.h"
@@ -94,7 +95,8 @@ size_t s_skipMouseMoves;
 
 void CheckGUICapture()
 {
-	const bool wantCapture = (MENU_Off == menuactive)
+	// [rc4l] features/zscript: a script UI processor takes keys and the mouse as GUI events, as on UZDoom.
+	const bool wantCapture = zs::WantsGuiCapture() || (MENU_Off == menuactive)
 		? (c_down == ConsoleState || c_falling == ConsoleState || CHAT_GetChatMode() != CHATMODE_NONE)
 		: (MENU_On == menuactive || MENU_OnNoPause == menuactive);
 
@@ -184,6 +186,9 @@ void CheckNativeMouse()
 		wantNative = m_use_mouse
 			&& (MENU_On == menuactive || MENU_OnNoPause == menuactive);
 	}
+	// [rc4l] features/zscript: a script UI processor that requires the mouse shows the pointer, as on UZDoom.
+	if (!wantNative && zs::WantsNativeMouse())
+		wantNative = true;
 
 	I_SetNativeMouse(wantNative);
 }

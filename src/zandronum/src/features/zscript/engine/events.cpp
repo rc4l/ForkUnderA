@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 rc4l
 //
-// [rc4l] Script event handlers on FUA, after UZDoom's events.cpp: the game's static handlers and the level's, each event calling only the handlers that override it, and only where play code runs.
+// [rc4l] Script event handlers on FUA, after UZDoom's events.cpp: the game's static handlers and the level's, each event calling only the handlers that override it, and only where play code runs; input goes to them where it is typed.
+
+#include <atomic>
 
 #include "actor.h"
+#include "d_event.h"
+#include "d_gui.h"
 #include "d_player.h"
+#include "doomdef.h"
 #include "doomstat.h"
 #include "farchive.h"
 #include "g_level.h"
@@ -14,7 +19,9 @@
 #include "r_defs.h"
 #include "v_text.h"
 #include "features/zscript/engine/events.h"
+#include "features/zscript/inputwants.h"
 #include "features/net-session/netrole.h"
+#include "features/handoff/gamethread.h"
 
 // [rc4l] Registered with the engine's macro, before the library's compat headers redefine it for ported files.
 IMPLEMENT_CLASS (DStaticEventHandler)
@@ -31,6 +38,7 @@ IMPLEMENT_CLASS (DEventHandler)
 #include "features/zscript/interface/scriptcall.h"
 #include "features/zscript/computation/fixedfield_compute.h"
 #include "features/zscript/computation/overridemask_compute.h"
+#include "features/zscript/computation/inputevents_compute.h"
 #include "features/zscript/engine/screen.h"
 
 namespace zs {
@@ -101,6 +109,47 @@ void CallList(HandlerList &list, EScriptEvent ev, void *payload, bool backwards)
 		DStaticEventHandler *h = handlers[backwards ? count - 1 - i : i];
 		if (!(h->ObjectFlags & OF_EuthanizeMe)) Call(h, ev, payload);
 	}
+}
+
+// [rc4l] Runs one handler's UiProcess or InputProcess, true when it took the event.
+bool CallProcess(DStaticEventHandler *h, EScriptEvent ev, void *payload)
+{
+	int taken = 0;
+	VMReturn ret(&taken);
+	VMValue params[2] = { (DObject *)h, payload };
+	CallScript(EventFunction(h->GetClass(), ev), params, 2, &ret, 1, h->GetClass(), ScriptCallKind::Handler, ComputeScriptEvent(ev).Name);
+	return taken != 0;
+}
+
+// [rc4l] Offers an input event to one list's handlers, last to first as UZDoom's Responder; true when one took it or a UI processor among them holds it back.
+bool RespondList(HandlerList &list, const InputEventKind &kind, void *payload)
+{
+	bool anyUiProcessor = false;
+	for (auto h : list.All) anyUiProcessor |= h->IsUiProcessor;
+	if (ComputeInputHeldBack(kind, anyUiProcessor)) return true;
+	const EScriptEvent ev = kind.Gui ? EV_UiProcess : EV_InputProcess;
+	TArray<DStaticEventHandler *> handlers = list.Overriding[ev];
+	for (int i = int(handlers.Size()) - 1; i >= 0; i--)
+	{
+		DStaticEventHandler *h = handlers[i];
+		if ((h->ObjectFlags & OF_EuthanizeMe) || !ComputeHandlerTakesInput(kind, h->IsUiProcessor, h->RequireMouse)) continue;
+		if (CallProcess(h, ev, payload)) return true;
+	}
+	return false;
+}
+
+// [rc4l] Whether a handler is a UI processor (bit 1) and one that requires the mouse (bit 2), as last read while no tic ran beside the main thread.
+std::atomic<int> InputWants{0};
+
+int ReadInputWants()
+{
+	if (!ScriptsLoaded()) return 0;
+	if (zx::handoff::TicInFlight()) return InputWants.load(std::memory_order_relaxed);
+	int wants = 0;
+	for (HandlerList *list : { &Statics, &Levels })
+		for (auto h : list->All) if (h->IsUiProcessor) wants |= h->RequireMouse ? 3 : 1;
+	InputWants.store(wants, std::memory_order_relaxed);
+	return wants;
 }
 
 // [rc4l] Which handlers an event goes to.
@@ -402,6 +451,38 @@ void PostUiTick()
 	if (ScriptsLoaded()) SendEventHere(EV_PostUiTick, nullptr);
 }
 
+static_assert(InputEv_Mouse == EV_Mouse && InputEv_Gui == EV_GUI_Event && kGuiFirstMouseEvent == EV_GUI_FirstMouseEvent && kGuiLastMouseEvent == EV_GUI_LastMouseEvent, "inputevents_compute numbers the engine's events");
+static_assert(kKeyMouse1 == KEY_MOUSE1 && kKeyMouse8 == KEY_MOUSE8, "inputevents_compute numbers the mouse buttons");
+
+FInputEvent InputEventOf(const event_t &ev)
+{
+	const InputEventFields f = ComputeInputEventFields(ev.type, ev.data1, ev.data2, ev.x, ev.y);
+	return { f.Type, f.KeyScan, f.KeyScan != 0 ? FString(char(f.KeyScan)) : FString(), f.KeyChar, f.MouseX, f.MouseY };
+}
+
+// [rc4l] Input reaches scripts between tics, as the main thread reads it; one beside a running tic is the game's alone.
+bool InputResponder(const event_t *ev)
+{
+	if (!ScriptsLoaded() || zx::handoff::TicInFlight() || Statics.All.Size() + Levels.All.Size() == 0) return false;
+	const InputEventKind kind = ComputeInputEventKind(ev->type, ev->subtype, ev->data1);
+	FUiEvent gui = {};
+	FInputEvent input = {};
+	if (kind.Gui) gui = UiEventOf(*ev);
+	else input = InputEventOf(*ev);
+	void *payload = kind.Gui ? (void *)&gui : (void *)&input;
+	return RespondList(Levels, kind, payload) || RespondList(Statics, kind, payload);
+}
+
+bool WantsGuiCapture()
+{
+	return (ReadInputWants() & 1) != 0;
+}
+
+bool WantsNativeMouse()
+{
+	return (ReadInputWants() & 2) != 0;
+}
+
 // [rc4l] A render event from the console player's camera, sent where script may draw and marked as a script's drawing.
 static void SendRender(EScriptEvent ev)
 {
@@ -557,6 +638,13 @@ DEFINE_FIELD_X(ReplaceEvent, FReplaceEvent, IsFinal)
 DEFINE_FIELD_X(ReplacedEvent, FReplacedEvent, Replacee)
 DEFINE_FIELD_X(ReplacedEvent, FReplacedEvent, Replacement)
 DEFINE_FIELD_X(ReplacedEvent, FReplacedEvent, IsFinal)
+
+DEFINE_FIELD_X(InputEvent, FInputEvent, Type)
+DEFINE_FIELD_X(InputEvent, FInputEvent, KeyScan)
+DEFINE_FIELD_X(InputEvent, FInputEvent, KeyString)
+DEFINE_FIELD_X(InputEvent, FInputEvent, KeyChar)
+DEFINE_FIELD_X(InputEvent, FInputEvent, MouseX)
+DEFINE_FIELD_X(InputEvent, FInputEvent, MouseY)
 
 } // namespace zs
 

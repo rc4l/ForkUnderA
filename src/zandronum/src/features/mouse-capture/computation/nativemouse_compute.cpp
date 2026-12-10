@@ -13,6 +13,9 @@ bool ComputeWantNativeMouse(const NativeMouseInputs &in)
 	// [Doruk-Aksoy] Fullscreen used to skip this, so alt-tab left the raw grab on and the pointer could not reach another monitor.
 	if (!in.foreground || in.preferNative)
 		return true;
+	// [rc4l] A script's UI that requires the mouse shows the pointer, fullscreen too, as UZDoom's event handler result does.
+	if (in.scriptMouse)
+		return true;
 
 	if (in.fullscreen)
 		return in.menuMouse && in.menuOpen;

@@ -91,6 +91,17 @@ TEST(NativeMouse, WindowedReleasesOutsideOfAimingPlay)
 	EXPECT_TRUE(ComputeWantNativeMouse(in));
 }
 
+TEST(NativeMouse, AScriptUiThatRequiresTheMouseShowsThePointerInBothModes)
+{
+	NativeMouseInputs in = Playing(true);
+	in.scriptMouse = true;
+	EXPECT_TRUE(ComputeWantNativeMouse(in));
+	in = Playing(false);
+	in.scriptMouse = true;
+	in.menuWaitKey = true;
+	EXPECT_TRUE(ComputeWantNativeMouse(in));
+}
+
 TEST(NativeMouse, AHandsOffInstanceNeverGrabs)
 {
 	NativeMouseInputs in = Playing(true);

@@ -21,10 +21,11 @@ struct NativeMouseInputs
 	bool paused;
 	bool demoPlayback;
 	bool inputLocked;     // [Doruk-Aksoy] A hands-off fuactl instance, which never takes the user's pointer.
+	bool scriptMouse;     // [rc4l] A script event handler's UI requires the mouse (zs::WantsNativeMouse).
 
 	NativeMouseInputs()
 		: fullscreen(false), foreground(true), preferNative(false), useMouse(true), menuMouse(true), menuOpen(false),
-		  menuWaitKey(false), captureInGame(true), guiCapture(false), paused(false), demoPlayback(false), inputLocked(false) {}
+		  menuWaitKey(false), captureInGame(true), guiCapture(false), paused(false), demoPlayback(false), inputLocked(false), scriptMouse(false) {}
 };
 
 // [Doruk-Aksoy] True when the pointer should be Windows', which it always is once our window is not in front, fullscreen or not.

@@ -100,6 +100,7 @@ the trial with no engine.
 | `trial_actions`   | a script actor's states and override call the engine's actions, which run FUA's DECORATE code: jumps returned as states, a list of labels, values of each kind, and the zombieman's attack, alike on a server and its clients | 9 |
 | `trial_inventory` | script items of FUA's C++ inventory classes run their overrides where the C++ calls them, along an owner's chain and through `Super`, with the hit's source; a player's held amounts that script changed reach its client | 9 |
 | `trial_weapon` | a script weapon fires through the engine's weapon actions and its own state function, its overrides of the C++ weapon's virtuals running, its ammo used and its target hit | 9 |
+| `trial_input`  | a key reaches `InputProcess` before its binding, which does not run for a key the handler takes, a script menu's `OnInputEvent` takes a key while it is open, and a handler the server makes a UI processor takes typed text in `UiProcess`, offline and on a client | 9 |
 
 `trial_lang` runs its checks from an event handler, in the engine and headless alike.
 
@@ -110,7 +111,8 @@ the trial plays in a generated lit room as MAP01 in place of the IWAD's, whose f
 `hosted` may instead list configurations, each with a `name`, its `players` and `observers`, per-client `lag` and
 `loss` as `fuactl netplay` takes them, and `"lateJoin": true` for a client that joins once the steps ran. `steps` run
 on the clients of a role (`player` when none is named, `server` for the server) once the trial settled: `{"exec":
-"bind k netevent ping"}` types a command, `{"key": "k"}` presses a letter key as a player does, `{"read": ["Taps"]}`
+"bind k netevent ping"}` types a command, `{"key": "k"}` presses a letter key as a player does, `{"type": "hi"}` types text as GUI
+character events, `{"read": ["Taps"]}`
 reads the screen's text (`dumphud`) and fails on any text it lacks, and `tics` waits. Offline the player's steps run
 the same way.
 `serverChecks` names the server's checks when they differ from `checks`, `clientChecks` the checks each role's own log
@@ -122,7 +124,9 @@ have quads, and holds each hosted client of those roles to it quad by quad, its 
 `"predict": {"roles": ["player"], "configs": ["lag"]}` holds those roles' clients in the named configurations to
 predicting their own movement exactly while the steps run (`net.predict`): every correction the server sends must land
 where the client had predicted, which no prediction holds under loss, as the server misses commands. With
-`"uzdoom": "steps"` the player's typed steps also run on UZDoom, a second into the level, with `wait` for their tics.
+`"uzdoom": "steps"` the player's typed steps also run on UZDoom, a second into the level, with `wait` for their tics;
+a trial whose checks need a pressed key or typed text, which UZDoom's console cannot send, says `"uzdoom": "compiles"`
+and is held there only to UZDoom taking the mod and entering the level.
 
 ## Actors
 
@@ -201,6 +205,14 @@ Play code runs only where the game is decided: a server and single player send e
 what they did through what the server sends (features/net-replication's level and player rows, snapshots). On a
 server `consoleplayer` reads the first player in the game, and a play function that reads it is a load warning.
 
+Input goes to handlers where it is typed, between tics, as UZDoom's `Responder` sends it (`zs::InputResponder`,
+`computation/inputevents_compute`): a key, and a mouse move before it turns the view, to `InputProcess`, the level's
+handlers last to first and then the static ones, and a key a handler takes goes no further. A handler that is a UI
+processor takes keys and the mouse as GUI events in `UiProcess`, the mouse's only with `RequireMouse`, which shows the
+pointer; game input from the mouse is held back while one is. A click opens no menu then. Since play code runs on the
+server, a mod whose handler overrides `UiProcess` sends its handlers' `IsUiProcessor` and `RequireMouse` to every
+client, so one the server's play code sets is every client's.
+
 Every call into script goes through `CallScript` (`interface/scriptcall.cpp`), which ends the game naming the class and
 member on an abort, and in a diagnostics build times it as `zscript/class/<cls>` or `zscript/handler/<cls>`, with
 `zscript/total` for the outermost call and `zscript/calls` counting them.
@@ -213,7 +225,7 @@ parent's, at most 64 a class. A field read through `players[consoleplayer].mo` o
 only its player's client and clients watching that player; any other read sends it to every client. A mod's `FUANET`
 lump sets a field's audience, one `Class.field all` or `Class.field owner` a line, for a read the compiler cannot tie
 to the console player, such as one through a local. Native, meta, static and `ui` fields, and the library's own, are
-never replicated.
+never replicated, apart from a handler's UI flags (see Event handlers).
 
 A `PlayerPawn` class that overrides a movement virtual sends every play field its mod declares on it and its ancestors
 up to `PlayerPawn` to its player, who predicts them: the client keeps the server's values of the plain-value ones
@@ -260,7 +272,7 @@ keys, mouse, ticks and back button and runs each override (`zs::UiOverride`); `O
 A mod reaches only what NetsafeZScript allows (`computation/scriptcvar_compute`): `CVar.FindCVar`, and a cvar named
 in its code, find no password or private server setting, the engine's public and listed cvars only read, and only
 the mod's own CVARINFO cvars change; `Menu.SetMenu` opens only the menus the mod defined. Script menus have no key
-binding items, colour picker or list menus, keep UZDoom's tooltip settings and send no `OnInputEvent`; a script item
+binding items, colour picker or list menus, keep UZDoom's tooltip settings; a script item
 cannot join one of FUA's own menus, and `AddOptionMenu` adds at the end. `Menu.SetMenu` from a tic on the game thread
 opens the menu when the tic is handed back.
 
@@ -387,6 +399,10 @@ fua_zs_eval "int a = 2; for (int i = 0; i < 5; i++) a *= 2; Console.Printf(\"%d\
 | `g_doom/a_doomweaps.cpp`, `wadsrc/static/actors/shared/inventory.txt` | `A_FireRailgun` takes UZDoom's offset; DECORATE's declarations of the three |
 | `a_pickups.cpp`, `a_armor.cpp`, `a_artifacts.cpp`, `a_keys.cpp`, `a_weapons.cpp`, `g_strife/a_coin.cpp`, `g_hexen/a_flechette.cpp` | each step along an owner's inventory asks `zs::ChainContinues` |
 | `p_interaction.cpp` `P_DamageMobjNative` | the hit's inflictor, source and flags for inventory overrides (`zs::DamageScope`) |
-| `menu/menu.h`, `menu/menu.cpp` | `DMenu`'s script fields; each virtual runs its script override (`zs::UiOverride`), a GUI event `OnUIEvent` (`zs::MenuUiEvent`), a closing submenu its parent's `OnReturn`, and `M_SetMenu` opens a script menu first (`zs::OpenScriptMenu`) |
+| `menu/menu.h`, `menu/menu.cpp` | `DMenu`'s script fields; each virtual runs its script override (`zs::UiOverride`), a GUI event `OnUIEvent` (`zs::MenuUiEvent`) and any other `OnInputEvent` (`zs::MenuInputEvent`), a closing submenu its parent's `OnReturn`, and `M_SetMenu` opens a script menu first (`zs::OpenScriptMenu`) |
+| `g_game.cpp` `G_Responder`, `d_main.cpp` `D_PostEvent` | a key or GUI event, and a mouse move before it turns the view, offered to the handlers first (`zs::InputResponder`) |
+| `win32/i_input.cpp`, `posix/sdl/i_input.cpp`, `posix/cocoa/i_input.mm` | a UI processor turns GUI capture on (`zs::WantsGuiCapture`); on SDL and Cocoa one that requires the mouse shows the pointer (`zs::WantsNativeMouse`) |
+| `win32/i_mouse.cpp`, features/mouse-capture `nativemouse_compute` | a UI processor that requires the mouse shows the pointer, fullscreen too |
+| `menu/menu.cpp` `M_Responder` | a click opens no menu while a UI processor holds input |
 | `menu/menudef.cpp`            | an option menu with a script class or script items built by `zs::ParseScriptOptionMenu`, each menu noted as a mod's or the engine's (`zs::NoteMenuDefined`), script menus pushed down for the tab bar (`zs::ShiftScriptMenusDown`) |
 | `dobject.h`, `menu/optionmenu.cpp`, `menu/menuinput.cpp` | `IMPLEMENT_CLASS_NAMED`, which registers `DOptionMenu` and `DTextEnterMenu` under other names so `OptionMenu` and `TextEnterMenu` are the script classes |

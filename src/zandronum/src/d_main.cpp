@@ -395,9 +395,13 @@ void D_PostEvent (const event_t *ev)
 	{
 		return;
 	}
+	// [rc4l] features/zscript: a script handler's InputProcess sees a mouse move before the view turns and may take it, which then goes no further.
+	const bool uiFree = menuactive == MENU_Off && ConsoleState != c_down && ConsoleState != c_falling;
+	if (ev->type == EV_Mouse && uiFree && zs::InputResponder (ev))
+		return;
 	events[eventhead] = *ev;
 	// [rc4l] A mouse move turns the view unless the game is paused or a menu or the console is up.
-	const bool mouseTurnsView = !paused && menuactive == MENU_Off && ConsoleState != c_down && ConsoleState != c_falling;
+	const bool mouseTurnsView = !paused && uiFree;
 	if (ev->type == EV_Mouse)
 		zx::frame::NoteMouseEvent(mouseTurnsView);   // [rc4l] fua_viewtrace
 	if (ev->type == EV_Mouse && mouseTurnsView)

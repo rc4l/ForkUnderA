@@ -119,6 +119,9 @@ void PlayerDisconnected(int num);
 bool CheckReplacement(const PClass *replacee, const PClass *&replacement);
 bool CheckReplacee(const PClass *&replacee, const PClass *replacement);
 
+// [rc4l] Offers a game event to the handlers' InputProcess, or a GUI event to their UiProcess, the level's handlers last to first and then the static ones; true when one took it.
+bool InputResponder(const event_t *ev);
+
 // [rc4l] The engine virtuals a script class may override, one bit each in PClass::ScriptOverrides, a class getting only its ancestors' bits.
 enum EScriptOverride : uint64_t
 {
@@ -183,6 +186,7 @@ enum EScriptOverride : uint64_t
 	SO_WeapEndPowerup = 1ull << 58,
 	SO_WeapCheckAmmo = 1ull << 59,
 	SO_WeapDepleteAmmo = 1ull << 60,
+	SO_MenuInputEvent = 1ull << 61,
 };
 
 // [rc4l] The virtuals a script shim runs (TScriptShim), whose classes a script class that overrides one is made as.
@@ -373,5 +377,8 @@ void ForgetScriptMenus();
 
 // [rc4l] Runs a menu's OnUIEvent override for a GUI event, false when its class has none; handled takes what the override returned.
 bool MenuUiEvent(DMenu *menu, const event_t *ev, int &handled);
+
+// [rc4l] Runs a menu's OnInputEvent override for any other event, false when its class has none; handled takes what the override returned.
+bool MenuInputEvent(DMenu *menu, const event_t *ev, int &handled);
 
 } // namespace zs

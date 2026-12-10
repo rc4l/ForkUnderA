@@ -109,6 +109,7 @@
 #include "features/video-scale/computation/videoscale_compute.h" // [rc4l] VID_SCALE_UI_MIN_*
 #include "mcp_bridge.h" // [rc4l] MCP_InputLocked: drop OS input on a hands-off harness-driven instance
 #include "features/frame/viewtrace.h" // [rc4l] NoteAppActive
+#include "features/zscript/inputwants.h" // [rc4l] WantsGuiCapture
 
 // Prototypes and declarations.
 #include "rawinput.h"
@@ -195,6 +196,9 @@ static void I_CheckGUICapture ()
 	{
 		wantCapt = (menuactive == MENU_On || menuactive == MENU_OnNoPause);
 	}
+	// [rc4l] features/zscript: a script UI processor takes keys and the mouse as GUI events, as on UZDoom.
+	if (!wantCapt && zs::WantsGuiCapture ())
+		wantCapt = true;
 
 	if (wantCapt != GUICapture)
 	{

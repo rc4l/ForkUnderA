@@ -5,6 +5,7 @@
   "clientChecks": { "player": ["pong", "console"] },
   "settleTics": 35,
   "room": true,
+  "uzdoom": "compiles",
   "steps": [
     { "exec": "bind k \"netevent ping 7 -2\"" },
     { "exec": "event local 3" },

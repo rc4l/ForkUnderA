@@ -1442,6 +1442,10 @@ const char* G_DescribeJoinMenuKey()
 //
 bool G_Responder (event_t *ev)
 {
+	// [rc4l] features/zscript: a script handler's InputProcess or UiProcess sees a key or GUI event first and may take it, as on UZDoom.
+	if (ev->type != EV_Mouse && zs::InputResponder (ev))
+		return true;
+
 	// any other key pops up menu if in demos
 	// [RH] But only if the key isn't bound to a "special" command
 	// [BB] We explicitly don't check if a client side demo is played to allow binding demo_pause, etc..

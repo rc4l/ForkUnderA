@@ -74,6 +74,7 @@
 #include "features/global-header/computation/globalheader_compute.h" // [Doruk-Aksoy] ComputeHeaderKeyRoute
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
 #include "features/zscript/zscript.h"   // [rc4l] script menus' ui overrides
+#include "features/zscript/inputwants.h"   // [rc4l] WantsGuiCapture
 
 //
 // Todo: Move these elsewhere
@@ -129,6 +130,7 @@ bool DMenu::Responder (event_t *ev)
 { 
 	int handled = 0;
 	if (ev->type == EV_GUI_Event && zs::MenuUiEvent(this, ev, handled)) return handled != 0;   // [rc4l] features/zscript
+	if (ev->type != EV_GUI_Event && zs::MenuInputEvent(this, ev, handled)) return handled != 0;   // [rc4l] features/zscript
 	bool res = false;
 	if (ev->type == EV_GUI_Event)
 	{
@@ -1083,8 +1085,9 @@ bool M_Responder (event_t *ev)
 			}
 			return false;
 		}
+		// [rc4l] features/zscript: a script UI processor's clicks are its own, as UZDoom opens no menu on a click in a level.
 		else if (ev->type == EV_GUI_Event && ev->subtype == EV_GUI_LButtonDown && 
-				 ConsoleState != c_down && m_use_mouse)
+				 ConsoleState != c_down && m_use_mouse && !zs::WantsGuiCapture())
 		{
 			// [rc4l] A download finished while the player was away, so its join is waiting. Opening
 			// the menu is the one deliberate "I am ready to stop playing" gesture there is, so it is

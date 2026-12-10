@@ -9,7 +9,7 @@ import { pk3, wad, mapLumps, UdmfMap } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareEachLaunch, compareOfflineAndOnline, isMain } from "../src/template.mjs";
 import { clientAgreement } from "../src/netdiff.mjs";
 import { addClient } from "../src/netplay.mjs";
-import { pressKey, readMenu } from "../src/ui.mjs";
+import { pressKey, readMenu, typeText } from "../src/ui.mjs";
 import { readHud, hudVerdict } from "../src/hudquads.mjs";
 import { runUzdoom, uzdoomEntered } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
@@ -160,15 +160,18 @@ export function playModInUzdoom(spec, { dir = fs.mkdtempSync(path.join(os.tmpdir
 export function runTrialInUzdoom(spec, opts = {}) {
   const { log, faults } = playModInUzdoom(spec, opts);
   if (spec.uzdoom === "error") return verdict(`${spec.name} uzdoom`, uzdoomScriptErrors(log).length ? [] : ["UZDoom took the mod without a script error"], "UZDoom refuses the mod");
+  // [rc4l] A trial whose checks need input UZDoom's console cannot send, a pressed key or typed text, is held only to UZDoom taking the mod.
+  if (spec.uzdoom === "compiles") return verdict(`${spec.name} uzdoom`, faults, "UZDoom takes the mod and enters the level");
   return verdict(`${spec.name} uzdoom`, [...faults, ...judgeTrialLog(spec, log)], spec.what);
 }
 
 // [rc4l] A trial's player steps on a launch without a server, those naming another role left to netplay; a read step's missing texts come back as faults.
-export async function runLaunchSteps(c, steps, { exec = cap.exec, waitTics = cap.waitTics, press = pressKey, read = readMenu } = {}) {
+export async function runLaunchSteps(c, steps, { exec = cap.exec, waitTics = cap.waitTics, press = pressKey, read = readMenu, type = typeText } = {}) {
   const faults = [];
   for (const s of steps.filter((s) => (s.role || "player") === "player")) {
     if (s.exec) await exec(c, s.exec);
     if (s.key) await press(c, s.key);
+    if (s.type) await type(c, s.type);
     if (s.read) faults.push(...missingText((await read(c)).lines.map((l) => l.text), s.read, "the player"));
     if (s.tics) await waitTics(c, s.tics);
   }
@@ -260,13 +263,14 @@ export function hostedConfigs(spec) {
 }
 
 // [rc4l] A trial's steps in a netgame: each run on every member of its role (the server for "server", players when it names none), a command typed in the console, a letter key pressed or the screen read, then the tics it asks for; a read's missing texts come back as faults.
-export async function runTrialSteps(set, steps, { exec = cap.exec, waitTics = cap.waitTics, press = pressKey, read = readMenu } = {}) {
+export async function runTrialSteps(set, steps, { exec = cap.exec, waitTics = cap.waitTics, press = pressKey, read = readMenu, type = typeText } = {}) {
   const faults = [];
   for (const s of steps) {
     const members = s.role === "server" ? [set.server] : set.clients.filter((c) => c.role === (s.role || "player"));
     for (const m of members) {
       if (s.exec) await exec(m.c, s.exec);
       if (s.key) await press(m.c, s.key);
+      if (s.type) await type(m.c, s.type);
       if (s.read) faults.push(...missingText((await read(m.c)).lines.map((l) => l.text), s.read, `${m.role} player ${m.player}`));
     }
     if (s.tics) await waitTics(set.server.c, s.tics);

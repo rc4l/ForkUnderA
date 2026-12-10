@@ -78,25 +78,13 @@ public:
 
 IMPLEMENT_CLASS(DMenuItemBase)
 
-// [rc4l] A GUI event as a script's UiEvent holds it.
-struct FUiEvent
-{
-	int Type;
-	FString KeyString;
-	int KeyChar;
-	int MouseX;
-	int MouseY;
-	bool IsShift;
-	bool IsCtrl;
-	bool IsAlt;
-};
-
 // [rc4l] DECORATE's action macro of the same name, which the engine headers bring; these natives are the VM's.
 #undef DEFINE_ACTION_FUNCTION
 
 #include "features/zscript/zscript.h"
 #include "features/zscript/vm/vm.h"
 #include "features/zscript/core/types.h"
+#include "features/zscript/engine/events.h"
 #include "features/zscript/interface/loader.h"
 #include "features/zscript/interface/overrides.h"
 #include "features/zscript/interface/scriptcall.h"
@@ -163,15 +151,6 @@ bool MayOpen(FName name)
 	if (cls != nullptr && cls->bRuntimeClass && cls->IsDescendantOf(RUNTIME_CLASS(DMenu))) return true;
 	Printf(TEXTCOLOR_ORANGE "A script tried to open the menu %s, and FUA lets a script open only its own mod's menus.\n", name.GetChars());
 	return false;
-}
-
-FUiEvent UiEventOf(const event_t &ev)
-{
-	const UiEventFields f = ComputeUiEventFields(ev.subtype, ev.data1, ev.data2, ev.data3);
-	FUiEvent e = { f.Type, FString(), f.KeyChar, f.MouseX, f.MouseY, f.IsShift, f.IsCtrl, f.IsAlt };
-	if (f.Type == EV_GUI_Char) e.KeyString = MakeUTF8(f.KeyChar);
-	else if (f.Type >= EV_GUI_KeyDown && f.Type <= EV_GUI_KeyUp && f.KeyChar > 0) e.KeyString = FString(char(f.KeyChar));
-	return e;
 }
 
 event_t GuiEventOf(const FUiEvent &e)
@@ -469,11 +448,27 @@ void ForgetScriptMenus()
 	MenuDelegate = nullptr;
 }
 
+FUiEvent UiEventOf(const event_t &ev)
+{
+	const UiEventFields f = ComputeUiEventFields(ev.subtype, ev.data1, ev.data2, ev.data3);
+	FUiEvent e = { f.Type, FString(), f.KeyChar, f.MouseX, f.MouseY, f.IsShift, f.IsCtrl, f.IsAlt };
+	if (f.Type == EV_GUI_Char) e.KeyString = MakeUTF8(f.KeyChar);
+	else if (f.Type >= EV_GUI_KeyDown && f.Type <= EV_GUI_KeyUp && f.KeyChar > 0) e.KeyString = FString(char(f.KeyChar));
+	return e;
+}
+
 bool MenuUiEvent(DMenu *menu, const event_t *ev, int &handled)
 {
 	if (!(menu->GetClass()->ScriptOverrides & SO_MenuUiEvent)) return false;
 	FUiEvent e = UiEventOf(*ev);
 	return RunUiOverride(menu, SO_MenuUiEvent, { (const void *)&e }, &handled);
+}
+
+bool MenuInputEvent(DMenu *menu, const event_t *ev, int &handled)
+{
+	if (!(menu->GetClass()->ScriptOverrides & SO_MenuInputEvent)) return false;
+	FInputEvent e = InputEventOf(*ev);
+	return RunUiOverride(menu, SO_MenuInputEvent, { (const void *)&e }, &handled);
 }
 
 

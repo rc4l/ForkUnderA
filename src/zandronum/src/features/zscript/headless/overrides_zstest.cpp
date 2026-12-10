@@ -30,7 +30,10 @@ namespace
 		"class OverrideGun : Weapon\n{\n"
 		"\toverride State GetAtkState(bool hold) { return Super.GetAtkState(hold); }\n"
 		"\toverride bool DepleteAmmo(bool altFire, bool checkEnough, int ammouse, bool forceammouse) { return true; }\n"
-		"\toverride void DoEffect() {}\n}\n";
+		"\toverride void DoEffect() {}\n}\n"
+		"class OverrideMenu : GenericMenu\n{\n"
+		"\toverride bool OnInputEvent(InputEvent e) { return true; }\n"
+		"\toverride bool OnUIEvent(UIEvent e) { return true; }\n}\n";
 
 	// [rc4l] Compiles the script once per process and marks its overrides, as a load does once it builds.
 	::testing::AssertionResult Started()
@@ -83,6 +86,12 @@ TEST(Overrides, AWeaponsOverridesOfInventoryAndWeaponVirtualsAreMarked)
 {
 	ASSERT_TRUE(Started());
 	EXPECT_EQ(PClass::FindClass("OverrideGun")->ScriptOverrides, zs::SO_WeapGetAtkState | zs::SO_WeapDepleteAmmo | zs::SO_InvDoEffect);
+}
+
+TEST(Overrides, AMenusOverridesOfItsInputEventsAreMarked)
+{
+	ASSERT_TRUE(Started());
+	EXPECT_EQ(PClass::FindClass("OverrideMenu")->ScriptOverrides & (zs::SO_MenuInputEvent | zs::SO_MenuUiEvent), zs::SO_MenuInputEvent | zs::SO_MenuUiEvent);
 }
 
 TEST(Overrides, RunningOneCallsTheScript)

@@ -20,9 +20,9 @@ TEST(ComputeUnsentEvents, ListsOnlyTheEventsFuaNeverSends)
 {
 	EXPECT_TRUE(ComputeUnsentEvents(0).empty());
 	EXPECT_TRUE(ComputeUnsentEvents(ComputeEventBit(EV_WorldTick) | ComputeEventBit(EV_PlayerEntered)).empty());
-	std::vector<std::string> unsent = ComputeUnsentEvents(ComputeEventBit(EV_WorldTick) | ComputeEventBit(EV_UiTick) | ComputeEventBit(EV_UiProcess) | ComputeEventBit(EV_NetworkProcess));
+	std::vector<std::string> unsent = ComputeUnsentEvents(ComputeEventBit(EV_WorldTick) | ComputeEventBit(EV_UiTick) | ComputeEventBit(EV_WorldThingGround) | ComputeEventBit(EV_NetworkProcess));
 	ASSERT_EQ(1u, unsent.size());
-	EXPECT_EQ("UiProcess", unsent[0]);
+	EXPECT_EQ("WorldThingGround", unsent[0]);
 }
 
 TEST(ComputeHandlerInsertAt, AfterTheSameOrderAndBeforeAHigherOne)
