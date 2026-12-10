@@ -681,17 +681,17 @@ void zx::netsnapshot::MoverMoveAttached( sector_t * pSec, fixed_t move, bool bCe
 	P_MoveLinkedSectors( pSec, false, move, bCeiling, who );
 }
 
-// Writes the plane a GONE carries, as the server destroyed it, with its
-// attached geometry, since nothing after a death corrects a mid-travel plane.
+// Writes the plane a GONE carries, or a newer write its ownership held back, with
+// its attached geometry, since nothing after a death corrects a mid-travel plane.
 void zx::netsnapshot::MoverApplyGonePlane( sector_t * pSec, int plane, BYTE cls, fixed_t planeD )
 {
 	if (( pSec == NULL ) || ( cls >= SNAPMV_COUNT ))
 		return;
 
-	// [Kaori-Chani] A write the mover's ownership held back, met here and counted.
+	// [Kaori-Chani] A write the mover's ownership held back was sent after the server's mover
+	// ended, so it stands over the GONE's plane: an animated door's open (design.md 7.1).
 	SnapHeldWrite * pHeld = snapmv_HeldWrite( pSec, plane );
-	fixed_t heldD = planeD;
-	if (( pHeld != NULL ) && ComputeTakeHeldWrite( *pHeld, heldD ))
+	if (( pHeld != NULL ) && ComputeTakeHeldWrite( *pHeld, planeD ))
 		++g_moverGoneMetHeld;
 
 	secplane_t & sp = pSec->GetSecPlane( plane );

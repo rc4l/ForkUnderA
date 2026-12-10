@@ -91,7 +91,7 @@ void MoverCountPlaneSuppressed();
 void MoverCountLinkSuppressed();
 void MoverCountMidtexSuppressed();
 // One call per write site, folding the reference's test and its count: a plane a record owns,
-// or one linked to it, must not take an absolute write; the owner's GONE meets `height`.
+// or one linked to it, must not take an absolute write; the owner's GONE writes `height`.
 bool MoverSkipsPlaneWrite( sector_t *sec, bool bCeiling, fixed_t height );
 // The same for a 3D midtexture's y offset on such a plane, which records move.
 bool MoverSkipsMidtexY( line_t *line );

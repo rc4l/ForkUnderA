@@ -1854,10 +1854,11 @@ transition to capture; the server sends its full state at creation and join and 
 it a sliver short.
 
 **`DAnimatedDoor` is replicated by its effects**: `SetLineTexture`, `SetSomeLineFlags`, an instant
-`SetSectorCeilingPlane`, `StartSectorSequence`, and the join's textures, flags and heights. One rare
-race is open: if the predecessor's GONE has not arrived when the door starts, the client skips its
-open write as owned and the GONE writes the old height, so the ceiling reads closed until the door's
-closing write.
+`SetSectorCeilingPlane`, `StartSectorSequence`, and the join's textures, flags and heights. **Its
+open can land before its predecessor's GONE**, while the client's copy of the predecessor still owns
+the ceiling: the client holds the write it refused and the GONE writes it in place of its own closed
+height (`netdoorrace`; the `[snap] movers` line counts each). Unheld, the ceiling read closed until
+the door started closing, and for good under a door with no delay.
 
 **CLIENTSIDE movers are unsupported.** A client-only action with no record ends on a server destroy
 that never comes, as in stock.
