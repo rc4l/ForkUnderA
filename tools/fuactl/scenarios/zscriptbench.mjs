@@ -1,6 +1,6 @@
-// [rc4l] The ZScript interpreter's benchmarks (features/zscript/bench) on ours, in the headless test binary, or with --uzdoom on a UZDoom build, gated against a saved baseline.
+// [rc4l] The ZScript interpreter's benchmarks (features/zscript/bench) on ours, in the headless test binary, in a browser on a staged web build, or with --uzdoom on a UZDoom build, gated against a saved baseline.
 //
-// usage:  node scenarios/zscriptbench.mjs [--headless [--exe PATH] | --uzdoom [--jit]] [--runs N] [--update]
+// usage:  node scenarios/zscriptbench.mjs [--headless [--exe PATH] | --browser chrome|firefox [--dir dist-web] | --uzdoom [--jit]] [--runs N] [--update]
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -61,11 +61,34 @@ function uzdoomRun(jits) {
   return { rows, faults };
 }
 
-// [rc4l] Each benchmark's median over the runs, and every fault any run had.
-export function medianRuns(runs, runOnce) {
+// [rc4l] The page a staged web build serves, with the bench served as if staged and run on its map.
+export const BENCH_PAGE = { file: "zsbench.pk3", query: `file=zsbench.pk3&map=${BENCH_SPEC.map}` };
+
+// [rc4l] The browser tools in tools/web, which a test replaces.
+async function webTools() {
+  const [{ serveLocally }, { smokeIn }, { initFor }] = await Promise.all([import("../../web/serve.mjs"), import("../../web/firefox.mjs"), import("../../web/probe.mjs")]);
+  return { serveLocally, smokeIn, initFor };
+}
+
+// [rc4l] One run in a browser: the staged build in dir loads the bench, and its console is read until the mod logs its end or the time runs out.
+export async function browserRun(browser, dir, { web, seconds = 240 } = {}) {
+  const { serveLocally, smokeIn, initFor } = web ?? (await webTools());
+  const { server, origin } = await serveLocally(dir);
+  try {
+    const { lines } = await smokeIn(browser)({ url: `${origin}/?${BENCH_PAGE.query}`, seconds, focus: true, until: "zsbench done", onLine: () => {},
+      init: initFor({ wads: [{ name: BENCH_PAGE.file, bytes: pk3(trialFiles(BENCH_DIR)) }] }) });
+    const read = benchReadings(lines.join("\n"));
+    return { rows: read.rows, faults: benchFaults(read) };
+  } finally {
+    server.close();
+  }
+}
+
+// [rc4l] Each benchmark's median over the runs, and every fault any run had; a run may be async.
+export async function medianRuns(runs, runOnce) {
   const all = [], faults = [];
   for (let i = 0; i < runs; i++) {
-    const one = runOnce();
+    const one = await runOnce();
     all.push(one.rows);
     faults.push(...one.faults);
   }
@@ -84,13 +107,19 @@ const flag = (name) => process.argv.includes(name);
 const argValue = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
 const runsArg = () => Math.max(1, Number(argValue("--runs")) || 3);
 
-if (isMain(import.meta.url) && (flag("--uzdoom") || flag("--headless"))) {
+if (isMain(import.meta.url) && (flag("--uzdoom") || flag("--headless") || flag("--browser"))) {
   let r;
   if (flag("--uzdoom")) {
-    r = gateAndReport("zsbench uzdoom", "zsbench-uzdoom", medianRuns(runsArg(), () => uzdoomRun(flag("--jit") ? [0, 1] : [0])), flag("--update"));
+    r = gateAndReport("zsbench uzdoom", "zsbench-uzdoom", await medianRuns(runsArg(), () => uzdoomRun(flag("--jit") ? [0, 1] : [0])), flag("--update"));
+  } else if (flag("--browser")) {
+    const browser = argValue("--browser") ?? "chrome";
+    const dir = path.resolve(argValue("--dir") ?? path.join(REPO_ROOT, "dist-web"));
+    r = fs.existsSync(path.join(dir, "index.html"))
+      ? gateAndReport(`zsbench ${browser}`, `zsbench-${browser}`, await medianRuns(runsArg(), () => browserRun(browser, dir)), flag("--update"))
+      : verdict(`zsbench ${browser}`, [`no staged web build in ${dir}: run web_compile.sh, or pass --dir`], "");
   } else {
     const exe = argValue("--exe") ?? headlessBenchExe();
-    r = exe ? gateAndReport("zsbench headless", "zsbench-headless", medianRuns(runsArg(), () => headlessRun(exe)), flag("--update"))
+    r = exe ? gateAndReport("zsbench headless", "zsbench-headless", await medianRuns(runsArg(), () => headlessRun(exe)), flag("--update"))
       : verdict("zsbench headless", ["no headless test binary: build tests/ into build-tests, or pass --exe"], "");
   }
   console.log(r.line);

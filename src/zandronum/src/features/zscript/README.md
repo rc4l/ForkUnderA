@@ -288,11 +288,13 @@ opens the menu when the tic is handed back.
 `bench/` times loops, maths, fields, calls, virtual calls, strings, arrays and maps in script and prints
 `zsbench <name> <ms>`. The scenario takes the median of its runs and gates it against a baseline saved in
 `~/.forkundera/baselines`; on UZDoom it runs the interpreter (`vm_jit 0`), and `--jit` adds the JIT's readings.
-`--headless` runs them in the headless test binary, with no engine, against a baseline of its own.
+`--headless` runs them in the headless test binary, with no engine, and `--browser chrome|firefox` in that browser on a
+staged web build (`web_compile.sh`'s `dist-web`, or `--dir`), each against a baseline of its own.
 
 ```sh
 node tools/fuactl/scenarios/zscriptbench.mjs                  # on ours
 node tools/fuactl/scenarios/zscriptbench.mjs --headless       # in zandrox_tests_zscript, from build-tests
+node tools/fuactl/scenarios/zscriptbench.mjs --browser chrome # on dist-web in headless Chrome; firefox runs headed, off-screen
 node tools/fuactl/scenarios/zscriptbench.mjs --uzdoom --jit   # on a UZDoom build
 ```
 
