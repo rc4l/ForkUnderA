@@ -880,7 +880,7 @@ DEFINE_PROPERTY(fua_material, S, Actor)
 DEFINE_PROPERTY(mass, I, Actor)
 {
 	PROP_INT_PARM(id, 0);
-	defaults->SetExt(&ZxActorExt::Mass, id);
+	defaults->Mass = id;
 }
 
 //==========================================================================

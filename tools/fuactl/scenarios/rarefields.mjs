@@ -23,7 +23,7 @@ export const ACTOR_DAMAGE = { painThreshold: 0, defThreshold: 100, damageFactor:
 // [Doruk-Aksoy] Actor's own WallBounceFactor (actor.txt), which skip_super hands back.
 export const ACTOR_WALL_BOUNCE = 0.75;
 export const CHANGED = { score: 77, accuracy: 78, stamina: 79, damageFactor: 0.75, damageMultiply: 3, mass: 999, seeSound: "zxrare/changed" };
-// [Doruk-Aksoy] The fields moved into the block from the actor, the child setting its own Mass and SeeSound.
+// [Doruk-Aksoy] The fields moved into the block from the actor, read beside Mass, which stays on it, the child setting its own Mass and SeeSound.
 export const MOVED = { mass: 321, childMass: 654, meleeThreshold: 48, maxTargetRange: 900, seeSound: "zxrare/see", childSeeSound: "zxrare/childsee", activeSound: "zxrare/active" };
 // [Doruk-Aksoy] Actor's own Mass (actor.txt), which skip_super hands back.
 export const ACTOR_MASS = 100;
