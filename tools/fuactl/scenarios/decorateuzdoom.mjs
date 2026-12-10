@@ -1054,7 +1054,12 @@ export const JOINER_LOOKS = ["ZxLiveOffset", "ZxLiveView", "ZxLiveViewMaster", "
 // [Doruk-Aksoy] Monsters kept offline, since the infighting checks are monsters (none of them moves or attacks).
 export const SIDES = [{ name: "vk", launchCvars: { sv_nomonsters: 0 } }];
 // [Doruk-Aksoy] The legacy netcode and the snapshot overhaul.
-export const CONFIGS = [{ name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
+// [Kaori-Chani] And level 3, where a mirror has no legacy copy behind it to draw the models of.
+export const CONFIGS = [
+  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
+  { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
+  { name: "snap3", players: 1, observers: 1,
+    serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];
 
 // [Doruk-Aksoy] What is wrong with UZDoom's log of the checks it shares with ours, each check logging its verdict.
 export function judgeUzdoomLog(log) {

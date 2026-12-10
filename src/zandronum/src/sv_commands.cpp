@@ -69,6 +69,7 @@
 #include "sbar.h"
 #include "sv_commands.h"
 #include "features/net-snapshot/capture.h"   // [Kaori-Chani] what the snapshot carries instead
+#include "features/net-snapshot/computation/modeltext_compute.h"   // [Kaori-Chani] model text
 #include "features/net-protocol/lineflags.h"
 #include "features/skywire/computation/sky_wire_compute.h"
 #include "features/hitboxviz/hitboxviz.h"
@@ -653,7 +654,10 @@ void SERVERCOMMANDS_FuaSectorSkybox( sector_t *pSector, unsigned short ceiling,
 // [Doruk-Aksoy] features/change-model: an actor's changed models as their text, to every client or, with SVCF_ONLYTHISCLIENT, a joiner.
 void SERVERCOMMANDS_FuaThingModelData( AActor *pActor, const char *data, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
-	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_EXISTENCE ))
+	// [Kaori-Chani] features/net-snapshot: at level 3 too, where a mirror draws its own models,
+	// but not for a routed cosmetic, whose client copy changes its own.
+	if (( pActor != NULL ) && ( zx::netsnapshot::ComputeModelTextSends( pActor->NetID != 0,
+		zx::netsnapshot::CosmeticRouted( pActor )) == false ))
 		return;
 
 	if ( EnsureActorHasNetID( pActor ) == false )

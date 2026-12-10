@@ -241,6 +241,8 @@ void S_CacheSound (sfxinfo_t *sfx);
 void S_Sound (int channel, FSoundID sfxid, float volume, float attenuation, bool bSoundOnClient = false, int pitch = -1, float startTime = 0.f); // [EP] Added bSoundOnClient. [rc4l] explicit pitch (-1 = default).
 void S_Sound (AActor *ent, int channel, FSoundID sfxid, float volume, float attenuation, bool bSoundOnClient = false, int pitch = -1, float startTime = 0.f); // [EP] Added bSoundOnClient. [rc4l] explicit pitch (-1 = default). [Doruk-Aksoy] startTime in seconds.
 void S_SoundMinMaxDist (AActor *ent, int channel, FSoundID sfxid, float volume, float mindist, float maxdist);
+// [Kaori-Chani] features/net-snapshot: an AmbientSound's own sound, and its args' distances.
+bool S_AmbientMinMax (const AActor *actor, FSoundID sound, float &mindist, float &maxdist);
 void S_Sound (const FPolyObj *poly, int channel, FSoundID sfxid, float volume, float attenuation);
 void S_Sound (const sector_t *sec, int channel, FSoundID sfxid, float volume, float attenuation, int pitch = -1); // [rc4l] explicit pitch (-1 = default).
 void S_Sound (fixed_t x, fixed_t y, fixed_t z, int channel, FSoundID sfxid, float volume, float attenuation, bool bSoundOnClient = false, int pitch = -1); // [RK] Added bSoundOnClient. [rc4l] explicit pitch.

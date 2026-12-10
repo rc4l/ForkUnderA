@@ -566,7 +566,9 @@ EndCommand
 # [Doruk-Aksoy] features/change-model: what A_ChangeModel and the model flag actions changed of an actor, as ComputeSpecText writes it, empty for nothing.
 Command FuaThingModelData
 	ExtendedCommand
-	Actor actor
+	# [Kaori-Chani] features/net-snapshot: null reaches Execute, which keeps the text for a mirror
+	# yet to enter.
+	Actor actor with NullAllowed
 	String data
 EndCommand
 

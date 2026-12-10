@@ -26,6 +26,13 @@ bool ComputeStartStopsChannel(int chanflags, bool hasSource)
 	return hasSource && !(chanflags & ZX_CHAN_OVERLAP);
 }
 
+bool ComputeRefusedStartCutsLoop(int channel, int chanflags, bool hasSource, bool bClient)
+{
+	const bool refusedOneShot = (chanflags & (ZX_CHAN_EVICTED | ZX_CHAN_LOOP)) == ZX_CHAN_EVICTED;
+	return bClient && refusedOneShot
+		&& ComputeStartStopsChannel(ComputeSoundChanFlags(channel, chanflags), hasSource);
+}
+
 bool ComputeNoStopBlocks(int chanflags, bool alreadyPlaying)
 {
 	return (chanflags & ZX_CHAN_NOSTOP) && alreadyPlaying;
@@ -47,8 +54,8 @@ int ComputeStartSoundChannel(int slot, int flags)
 	return (slot & 7) | (flags & passed);
 }
 
-void ComputeLoopingSoundStarted(std::vector<ZxLoopingSound> &list, void *actor, int channel, int soundId,
-	float volume, float attenuation, bool looping, int pitch)
+bool ComputeLoopingSoundStarted(std::vector<ZxLoopingSound> &list, void *actor, int channel,
+	int soundId, float volume, float attenuation, bool looping, int pitch)
 {
 	const int slot = channel & 7;
 	const int flags = channel & ~7;
@@ -56,15 +63,29 @@ void ComputeLoopingSoundStarted(std::vector<ZxLoopingSound> &list, void *actor, 
 
 	// [Doruk-Aksoy] A sound CHAN_NOSTOP keeps from starting, as clients do while the same loop plays, changes nothing.
 	if (ComputeNoStopBlocks(flags, ComputeIsLooping(list, actor, slot, soundId)))
-		return;
+		return false;
 
 	// [Doruk-Aksoy] Clients stop the slot for a sound that does not overlap, and the same loop started again replaces itself.
+	const size_t held = list.size();
 	EraseIf(list, [&](const ZxLoopingSound &s)
 	{
 		return s.actor == actor && s.channel == slot && (!overlaps || (looping && s.soundId == soundId));
 	});
+	const bool cut = !looping && (list.size() < held);
 	if (looping)
 		list.push_back(ZxLoopingSound{ actor, slot, flags, soundId, volume, attenuation, pitch });
+	return cut;
+}
+
+bool ComputeOneShotReported(int channel, int soundId, float volume)
+{
+	return !(channel & ZX_CHAN_LOOP) && (soundId > 0) && (volume > 0.f);
+}
+
+bool ComputeLoopCutNow(const ZxLoopCut &cut, const void *actor, int channel, int tic)
+{
+	return (actor != nullptr) && (cut.actor == actor) && (cut.slot == (channel & 7))
+		&& (cut.tic == tic);
 }
 
 void ComputeLoopingSoundStopped(std::vector<ZxLoopingSound> &list, const void *actor, int slot)

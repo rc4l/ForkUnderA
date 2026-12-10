@@ -30,6 +30,10 @@ int ComputeSoundChanFlags(int channel, int chanflags);
 // [Doruk-Aksoy] Whether starting a sound stops everything its source already plays on that channel: not for an overlapping sound or one with no source.
 bool ComputeStartStopsChannel(int chanflags, bool hasSource);
 
+// [Kaori-Chani] Whether a one-shot the near limit or $singular refused still stops its actor's
+// loops on the channel, as its start would have: online only, where the server's record cut them.
+bool ComputeRefusedStartCutsLoop(int channel, int chanflags, bool hasSource, bool bClient);
+
 // [Doruk-Aksoy] uzdoom@e82565373f: whether CHAN_NOSTOP keeps a sound from starting, which it does while the actor already plays that sound on the slot.
 bool ComputeNoStopBlocks(int chanflags, bool alreadyPlaying);
 
@@ -61,8 +65,25 @@ struct ZxLoopingSound
 };
 
 // [Doruk-Aksoy] The record after a sound starts on actor's channel (slot and flags packed as callers pass them): a non-overlapping start clears what the slot held, and a loop is kept, beside the slot's other loops when it overlaps.
-void ComputeLoopingSoundStarted(std::vector<ZxLoopingSound> &list, void *actor, int channel, int soundId,
-	float volume, float attenuation, bool looping, int pitch = -1);
+// [Kaori-Chani] True when the start is a one-shot that cut a loop from the record.
+bool ComputeLoopingSoundStarted(std::vector<ZxLoopingSound> &list, void *actor, int channel,
+	int soundId, float volume, float attenuation, bool looping, int pitch = -1);
+
+// [Kaori-Chani] Whether a server's actor sound is reported to the record as a one-shot: not a
+// loop, and one a client starts, with a sound and a volume, so it cuts what a client's cuts.
+bool ComputeOneShotReported(int channel, int soundId, float volume);
+
+// [Kaori-Chani] The last loop a one-shot cut from the record: its actor, slot and tic.
+struct ZxLoopCut
+{
+	const void *actor;
+	int slot;
+	int tic;
+};
+
+// [Kaori-Chani] Whether cut is actor's slot (channel's low three bits) in tic, so the send of
+// the one-shot that cut it knows the loop must end on every client.
+bool ComputeLoopCutNow(const ZxLoopCut &cut, const void *actor, int channel, int tic);
 
 // [Doruk-Aksoy] The record after actor's slot is stopped, which stops every sound on it; a negative slot stops every slot, as UZDoom's StopSound.
 void ComputeLoopingSoundStopped(std::vector<ZxLoopingSound> &list, const void *actor, int slot);

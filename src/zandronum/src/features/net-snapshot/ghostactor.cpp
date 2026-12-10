@@ -17,6 +17,8 @@
 #include <math.h>
 #include <algorithm>	// [Kaori-Chani] std::remove_if, for the early calls a later one drops
 #include <functional>
+#include <map>	// [Kaori-Chani] the kept model texts
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -57,6 +59,7 @@
 #include "features/net-snapshot/polyobj.h"
 #include "features/net-snapshot/computation/anim_compute.h"
 #include "features/net-snapshot/computation/skybox_compute.h"	// [Kaori-Chani] the kept planes
+#include "features/net-snapshot/computation/modeltext_compute.h"	// [Kaori-Chani] the kept models
 #include "features/net-snapshot/computation/mover_compute.h"
 #include "features/net-snapshot/computation/sample_compute.h"
 #include "features/net-snapshot/computation/flags_compute.h"
@@ -79,6 +82,7 @@
 #include "features/net-snapshot/computation/missileprobe_compute.h"	// [Kaori-Chani] the probe
 #include "features/net-snapshot/computation/trail_compute.h"	// [Kaori-Chani] fast trails
 #include "features/sound-overlap/computation/sound_overlap_compute.h"	// [Kaori-Chani] kept loops
+#include "features/net-snapshot/computation/sound_compute.h"	// [Kaori-Chani] a quiet miss
 #include "features/net-snapshot/capture.h"
 #include "features/net-snapshot/record.h"
 #include "features/net-snapshot/selftest.h"
@@ -1417,6 +1421,13 @@ static unsigned int g_defaultSkyboxID = 0;
 // [Kaori-Chani] The server's sector skyboxes by net id (FuaSectorSkybox), kept the same way.
 static std::vector<SkyboxPlaneKept> g_skyboxPlanes;
 
+// [Kaori-Chani] The server's model text by net id (FuaThingModelData), kept until the id leaves or
+// the map goes, so a mirror that enters later, or again after a reset, takes it.
+static std::map<unsigned int, std::string> g_keptModels;
+
+// [Kaori-Chani] The net id the last FuaThingModelData parse named, which its Execute keeps.
+static unsigned int g_modelTextID = 0;
+
 // [Kaori-Chani] Loops started on a net id with no actor here yet, kept by that id under the rules
 // of the server's own registry, for its mirror to take as it enters.
 static std::vector<ZxLoopingSound> g_keptLoops;
@@ -1455,6 +1466,9 @@ void zx::netsnapshot::LevelUnloaded()
 	// [Kaori-Chani] And the kept loops, whose ids the next map reissues.
 	g_keptLoops.clear();
 	g_keptMissID = 0;
+	// [Kaori-Chani] And the kept model texts, for the same reason.
+	g_keptModels.clear();
+	g_modelTextID = 0;
 	// [Kaori-Chani] Held sets too: the next map reissues the ids, and a set kept here would
 	// dress the mirror that takes one.
 	g_ghostProps.Clear();
@@ -1857,6 +1871,9 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 	// [Kaori-Chani] And the loops kept for its id, which it plays from here.
 	if (!g_keptLoops.empty())
 		ghost_PlayKeptLoops(id, pActor);
+	// [Kaori-Chani] And the models the server changed on its id, which no record carries.
+	if (const char *pszModels = ComputeKeptModelText(g_keptModels, id))
+		CLIENT_TakeModelText(pActor, pszModels);
 	++g_mirrorCount;
 	return pActor;
 }
@@ -5155,6 +5172,9 @@ void zx::netsnapshot::GhostFrame()
 			g_ghostProps.Remove(id);
 			g_ghostAlpha[id] = 0;
 			g_ghostSprite[id].held = 0;
+			// [Kaori-Chani] Its kept models too, when a leave and not a reset took it.
+			if (LeftWithin(id, 0xFFFFFFFFu))
+				g_keptModels.erase(id);
 			g_mirrorIdOf.Remove(g_mirror[id]);
 			// Unpin before destroying (see ghost_CreateMirror): a mirror whose
 			// ghost has genuinely left should be collectable again.
@@ -5471,6 +5491,10 @@ void zx::netsnapshot::ResolveThroughMirror( unsigned short netID, const PClass *
 {
 	// [Kaori-Chani] Each parse clears the last miss; a sound command that finds nothing notes it.
 	g_keptMissID = 0;
+	// [Kaori-Chani] And a model text notes its id, found or not, for its Execute to keep.
+	const bool bModelText = ( commandName != NULL )
+		&& ( stricmp( commandName, "FuaThingModelData" ) == 0 );
+	g_modelTextID = bModelText ? netID : 0;
 	if ( ghost_CommandAcceptsGhost( commandName ))
 	{
 		ghost_ResolveCounted( netID, subclass, actor, commandName );
@@ -5519,11 +5543,10 @@ void zx::netsnapshot::KeepSoundStart( const char *commandName, int channel, cons
 	const unsigned int netID = ghost_TakeKeptMiss( bKeeps );
 	const int soundId = bKeeps ? S_FindSound( sound ) : 0;
 	const bool bLoop = ( channel & CHAN_LOOP ) != 0;
-	// [Kaori-Chani] Only a loop is kept, so a one-shot still warns as stock's did.
-	ghost_WarnUnkept( commandName, netID, ( soundId != 0 ) && bLoop );
-	if ( soundId != 0 )
-		ComputeLoopingSoundStarted( g_keptLoops, ghost_KeptKey( netID ), channel, soundId, volume,
-			attenuation, bLoop, pitch );
+	const bool bCut = ( soundId != 0 ) && ComputeLoopingSoundStarted( g_keptLoops,
+		ghost_KeptKey( netID ), channel, soundId, volume, attenuation, bLoop, pitch );
+	// [Kaori-Chani] Only a loop is kept, so a one-shot warns as stock's did, unless it cut one.
+	ghost_WarnUnkept( commandName, netID, ComputeKeptMissQuiet( soundId != 0, bLoop, bCut ));
 }
 
 void zx::netsnapshot::KeepSoundStop( const char *commandName, int channel )
@@ -5544,6 +5567,15 @@ void zx::netsnapshot::KeepSoundVolume( const char *commandName, int channel, flo
 	if ( bKeeps )
 		ComputeLoopingSoundVolume( g_keptLoops, ghost_KeptKey( netID ), ComputeStopSlot( channel ),
 			volume );
+}
+
+AActor *zx::netsnapshot::KeepModelText( const char *text )
+{
+	const unsigned int netID = g_modelTextID;
+	g_modelTextID = 0;
+	if ( ComputeKeepModelText( g_keptModels, netID, text ) == false )
+		return NULL;
+	return MirrorForNetID( netID, false );
 }
 
 void zx::netsnapshot::KeepSoundPitch( const char *commandName, int channel, int pitch )
@@ -6101,6 +6133,26 @@ static void ghost_Report()
 					" | %u played by id, %u DROPPED, %u for another map\n",
 					bKnown ? (bMatch ? "matched" : "DIFFERS, names") : "not received",
 					serverN, localN, idPlayed, idDropped, idOtherMap);
+		}
+
+		// [Kaori-Chani] Reliable packets that waited for an earlier one, and the sound commands
+		// they held, printed at zero too, which is the finding on a clean link.
+		{
+			zx::netclient::ReliableHoldReport rh;
+			CLIENT_ReliableHoldStats(rh, true);
+			ghost_Print("[snap] reliable holds: %u of %u packets held, %u ms in all, longest %u ms"
+				" | held %.1f%% of %u ms\n", rh.holds, rh.packets, rh.heldMS, rh.longestMS,
+				rh.holdingShare, rh.windowMS);
+			FString kinds;
+			static const char *const names[zx::netclient::kHeldSoundKinds] = {
+				"one-shots", "loop starts", "stops", "volume and pitch" };
+			for (int k = 0; k < zx::netclient::kHeldSoundKinds; ++k)
+			{
+				const zx::netclient::HeldSoundFigures &f = rh.sounds[k];
+				kinds.AppendFormat("%s%s %u of %u (p50 %u, p95 %u, max %u ms)",
+					(k > 0) ? " | " : "", names[k], f.held, f.parsed, f.p50, f.p95, f.max);
+			}
+			ghost_Print("[snap] held sounds: %s\n", kinds.GetChars());
 		}
 
 		// Cosmetic events, and the catch-up, which also runs spawns' children.

@@ -137,12 +137,16 @@ void CountLegacySendRaw(QWORD raw);
 // From S_Sound: an actor's sound to the clients that could hear it, for an
 // entity whose legacy replication is suppressed, false when the caller should
 // fall back to the legacy broadcast (bSoundOnClient: whether stock tells any).
+// [Kaori-Chani] maxDist, when positive, culls past it in place of the attenuation's curve.
 bool BroadcastActorSound(AActor *pActor, int channel, int soundId,
 	float volume, float attenuation, bool bSoundOnClient = true, bool bNoStop = false,
-	int pitch = -1);
+	int pitch = -1, float maxDist = 0.f);
 // [Kaori-Chani] Whether BroadcastActorSound sends this actor's sounds as sound events, so that
 // a legacy command playing the same sound would double it.
 bool SoundEventsCarry(const AActor *pActor);
+// [Kaori-Chani] Whether BroadcastActorSound took this sound on this actor and channel this tic,
+// so the caller's own SoundActor for it, arriving second to play nothing, is left unsent.
+bool SoundTaken(const AActor *pActor, int channel, int soundId);
 
 // True, and counted, for a sound no client can play (no sound, or no volume).
 bool SoundUnplayable(int soundId, float volume);
