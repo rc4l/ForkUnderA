@@ -23,6 +23,9 @@ void TouchSide(int index);
 void NoteSentSector(int index, unsigned families);
 void NoteSentLine(int index, unsigned families);
 
+// [rc4l] Whether a command sent with these ServerCommandFlags went to every client, a joiner's full update covering one it skipped for want of it.
+bool ToEveryClient(unsigned flags);
+
 // [rc4l] Families of the level's row or a player's that a command sent with these ServerCommandFlags, held as sent only when the command went to every client.
 void NoteSentLevel(unsigned families, unsigned flags);
 void NoteSentPlayer(int player, unsigned families, unsigned flags);

@@ -177,6 +177,7 @@ struct PClass
 	}
 
 	void (*ConstructNative)(void *);
+	void (*ConstructShim)(void *) = nullptr;	// [rc4l] features/zscript: the native class's script shim (TScriptShim), which a script class that overrides its virtuals is made as
 
 	// [rc4l] What ZScript keeps per class, as UZDoom's PClass holds it; features/zscript fills and frees it.
 	BYTE				*ScriptMeta = nullptr;	// per-class static script data
@@ -192,7 +193,7 @@ struct PClass
 	TArray<zs::FTypeAndOffset> SpecialInits;
 	TArray<zs::PField *> Fields;
 	zs::PClassType		*VMType = nullptr;
-	uint32_t			 ScriptOverrides = 0;	// [rc4l] features/zscript: which engine virtuals a script override replaces (zs::EScriptOverride)
+	uint64_t			 ScriptOverrides = 0;	// [rc4l] features/zscript: which engine virtuals a script override replaces (zs::EScriptOverride)
 	const zs::NetSchema	*ScriptNetSchema = nullptr;	// [rc4l] features/zscript: the fields of this class a snapshot carries, none for most
 	TArray<FName>		 SealedRestriction;
 	const std::pair<size_t, zs::PType *> *ArrayPointers = nullptr;	// dynamic arrays holding object pointers

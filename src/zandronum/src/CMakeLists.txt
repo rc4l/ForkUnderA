@@ -1854,6 +1854,7 @@ add_executable( zdoom WIN32
 	features/net-session/syncedcvars.cpp
 	features/net-replication/mapstate.cpp
 	features/net-replication/actorstate.cpp
+	features/net-replication/heldstate.cpp
 	features/net-replication/playerstate.cpp
 	features/net-replication/rotation.cpp
 	features/net-replication/translations.cpp
@@ -1883,6 +1884,7 @@ add_executable( zdoom WIN32
 	features/zscript/engine/menus.cpp
 	features/zscript/engine/cvars.cpp
 	features/zscript/engine/decorateactions.cpp
+	features/zscript/engine/inventory.cpp
 	features/statusbar-core/statusbarcore.cpp
 	zzautozend.cpp
 )

@@ -98,6 +98,7 @@ the trial with no engine.
 | `trial_cosmetic`  | a ui handler's client-side thinker and actor run their overrides where they were made, only a client-side iterator finds them, a save keeps neither, and a server holds none | 8 |
 | `trial_menu`      | a ui handler opens a script option menu MENUDEF builds with an item class of the mod's own, which works its counter, option and slider into the mod's cvars, opens a submenu and is returned to, and finds no password cvar | 8 |
 | `trial_actions`   | a script actor's states and override call the engine's actions, which run FUA's DECORATE code: jumps returned as states, a list of labels, values of each kind, and the zombieman's attack, alike on a server and its clients | 9 |
+| `trial_inventory` | script items of FUA's C++ inventory classes run their overrides where the C++ calls them, along an owner's chain and through `Super`, with the hit's source; a player's held amounts that script changed reach its client | 9 |
 
 `trial_lang` runs its checks from an event handler, in the engine and headless alike.
 
@@ -165,6 +166,19 @@ once per replayed tic, so movement overrides should only move. A script's write 
 `JumpZ` stays on the server, where ACS's `SetActorProperty` would send it. The engine includes only `zscript.h`, which declares what it calls here. A script's fields go into saves after the engine's
 own, behind a signature of their names and types, and a save made with other scripts stops the load with an error.
 
+`Inventory` declares UZDoom's fields that FUA's C++ keeps, and its virtuals as natives whose bodies are FUA's C++
+(`engine/inventory.cpp`), so an override's `Super` runs FUA's code, which descends from ZDoom 2.8 and Zandronum rather
+than UZDoom's current script. Each C++ inventory class registers a shim, a subclass whose virtuals run a script
+override when the object's class has one (`inventoryshim.h`, `TInventoryShim`), and a script class that overrides an
+inventory virtual is made as its engine class's shim (`ClassReg::ConstructShim`, chosen in `FindScriptOverrides`).
+FUA's C++ steps along an owner's inventory inside each item's `HandlePickup`, `ModifyDamage`, `AbsorbDamage` and
+`GetSpeedFactor`, where UZDoom's caller walks the list: for an item with a script override the shim takes the next
+step after the script, and the C++ inside the script's `Super` takes none (`zs::ChainContinues`), so each item is
+asked once whether its script calls `Super` or not. `ModifyDamage` and `AbsorbDamage` receive the hit's inflictor,
+source and flags (`zs::DamageScope`), which FUA's C++ does not pass on. A script's `CallTryPickup` on a server tells
+clients of the item as a touch does (`SendScriptPickup`, features/net-replication). The library's inventory helpers
+are UZDoom's script, `DepleteBy` among them.
+
 ## Event handlers
 
 GameInfo's `AddEventHandlers` start once the scripts are built and live for the game; MAPINFO's `EventHandlers`, and
@@ -196,6 +210,10 @@ up to `PlayerPawn` to its player, who predicts them: the client keeps the server
 it replays its moves from that tic (`zs::SavePredictedFields`, `zs::RestorePredictedFields` in `engine/netwire.cpp`).
 An event for its own pawn is written over the values it kept, so a field the event leaves out is the server's and not a
 prediction (`computation/predfields_compute`).
+
+A server with a mod's scripts loaded compares each player's held amounts with what its clients were told, at the
+tic's end, and sends each difference (features/net-replication `heldstate`), since script writes `Amount`, destroys a
+held item or calls the library's `TakeInventory` where no command of FUA's C++ sends anything.
 
 The server sends a changed field in the snapshot, as `SNAPEV_SCRIPT` for an actor and `SNAPEV_OBJECT` for an object
 it names by index, such as an event handler (features/net-snapshot `scriptevents.cpp`), until the client acknowledges
@@ -351,7 +369,11 @@ fua_zs_eval "int a = 2; for (int i = 0; i < 5; i++) a *= 2; Console.Printf(\"%d\
 | `mcp_rpc.cpp` `ui.hud`        | a quad's palette remap as its colours' checksum (`MaterialRemapChecksum`), alike on every machine |
 | `g_shared/shared_sbar.cpp`    | `RenderUnderlay` in `DrawBottomStuff`, `RenderOverlay` in `DrawTopStuff` (`zs::RenderUnderlay`, `zs::RenderOverlay`) |
 | `v_video.h`, `v_draw.cpp`, `v_text.cpp` | `FDrawTags`, a draw's tags read through a reader, which a script's draw supplies |
-| `dobjtype.h` `ScriptOverrides` | the ui virtuals a class's scripts override, which the status bar hooks test       |
+| `dobjtype.h` `ScriptOverrides` | the virtuals a class's scripts override, which the status bar and inventory hooks test |
+| `dobject.h` `IMPLEMENT_CLASS`, `dobjtype.h`, `dobjtype.cpp` | each class's `TScriptShim` constructor as `ClassReg::ConstructShim`, copied to the classes derived from it |
+| `g_shared/a_pickups.h`        | includes `inventoryshim.h`, whose `TInventoryShim` overrides each inventory virtual for a script override |
+| `a_pickups.cpp`, `a_armor.cpp`, `a_artifacts.cpp`, `a_keys.cpp`, `a_weapons.cpp`, `g_strife/a_coin.cpp`, `g_hexen/a_flechette.cpp` | each step along an owner's inventory asks `zs::ChainContinues` |
+| `p_interaction.cpp` `P_DamageMobjNative` | the hit's inflictor, source and flags for inventory overrides (`zs::DamageScope`) |
 | `menu/menu.h`, `menu/menu.cpp` | `DMenu`'s script fields; each virtual runs its script override (`zs::UiOverride`), a GUI event `OnUIEvent` (`zs::MenuUiEvent`), a closing submenu its parent's `OnReturn`, and `M_SetMenu` opens a script menu first (`zs::OpenScriptMenu`) |
 | `menu/menudef.cpp`            | an option menu with a script class or script items built by `zs::ParseScriptOptionMenu`, each menu noted as a mod's or the engine's (`zs::NoteMenuDefined`), script menus pushed down for the tab bar (`zs::ShiftScriptMenusDown`) |
 | `dobject.h`, `menu/optionmenu.cpp`, `menu/menuinput.cpp` | `IMPLEMENT_CLASS_NAMED`, which registers `DOptionMenu` and `DTextEnterMenu` under other names so `OptionMenu` and `TextEnterMenu` are the script classes |

@@ -52,6 +52,29 @@ const KnownVirtual KnownVirtuals[] = {
 	{ "Menu", "Ticker", SO_MenuTicker },
 	{ "Menu", "TranslateKeyboardEvents", SO_MenuTranslateKeys },
 	{ "Menu", "OnReturn", SO_MenuOnReturn },
+	{ "Inventory", "Use", SO_InvUse },
+	{ "Inventory", "TryPickup", SO_InvTryPickup },
+	{ "Inventory", "TryPickupRestricted", SO_InvTryPickupRestricted },
+	{ "Inventory", "HandlePickup", SO_InvHandlePickup },
+	{ "Inventory", "CreateCopy", SO_InvCreateCopy },
+	{ "Inventory", "CreateTossable", SO_InvCreateTossable },
+	{ "Inventory", "AttachToOwner", SO_InvAttachToOwner },
+	{ "Inventory", "DetachFromOwner", SO_InvDetachFromOwner },
+	{ "Inventory", "DoEffect", SO_InvDoEffect },
+	{ "Inventory", "ModifyDamage", SO_InvModifyDamage },
+	{ "Inventory", "AbsorbDamage", SO_InvAbsorbDamage },
+	{ "Inventory", "GetSpeedFactor", SO_InvGetSpeedFactor },
+	{ "Inventory", "GetBlend", SO_InvGetBlend },
+	{ "Inventory", "OwnerDied", SO_InvOwnerDied },
+	{ "Inventory", "PickupMessage", SO_InvPickupMessage },
+	{ "Inventory", "PlayPickupSound", SO_InvPlayPickupSound },
+	{ "Inventory", "DoPickupSpecial", SO_InvDoPickupSpecial },
+	{ "Inventory", "SpecialDropAction", SO_InvSpecialDropAction },
+	{ "Inventory", "ShouldStay", SO_InvShouldStay },
+	{ "Inventory", "ShouldRespawn", SO_InvShouldRespawn },
+	{ "Inventory", "Hide", SO_InvHide },
+	{ "Inventory", "DepleteOrDestroy", SO_InvDepleteOrDestroy },
+	{ "Inventory", "DrawPowerup", SO_InvDrawPowerup },
 };
 
 constexpr int KnownCount = int(sizeof(KnownVirtuals) / sizeof(KnownVirtuals[0]));
@@ -84,7 +107,9 @@ void FindScriptOverrides()
 		// [rc4l] A slot's index means its virtual only in the classes that descend from the one declaring it.
 		uint64_t ancestors = 0;
 		for (int i = 0; i < KnownCount; i++) if (SlotClasses[i] != nullptr && cls->IsDescendantOf(SlotClasses[i])) ancestors |= Slots[i].Bit;
-		cls->ScriptOverrides = uint32_t(ComputeOverrideMask((const void *const *)cls->Virtuals.Data(), cls->Virtuals.Size(), Slots, KnownCount) & ancestors);
+		cls->ScriptOverrides = ComputeOverrideMask((const void *const *)cls->Virtuals.Data(), cls->Virtuals.Size(), Slots, KnownCount) & ancestors;
+		// [rc4l] A class overriding a shim virtual is made as its C++ class's shim, whose virtuals run the overrides.
+		if ((cls->ScriptOverrides & SO_ShimVirtuals) && cls->ConstructShim != nullptr) cls->ConstructNative = cls->ConstructShim;
 	}
 }
 
@@ -102,6 +127,41 @@ VMFunction *ScriptOverride(const PClass *cls, EScriptOverride which)
 void CallOverride(DObject *self, EScriptOverride which, VMValue *params, int count, VMReturn *ret, int numret)
 {
 	CallScript(ScriptOverride(self->GetClass(), which), params, count, ret, numret, self->GetClass(), ScriptCallKind::Class, nullptr);
+}
+
+void CallOverrideWith(DObject *self, EScriptOverride which, std::initializer_list<OverrideArg> args, OverrideResult result)
+{
+	constexpr int MaxParams = 10;
+	VMValue params[MaxParams];
+	FString strings[MaxParams];
+	int count = 0;
+	params[count++] = VMValue(self);
+	for (const OverrideArg &arg : args)
+	{
+		assert(count < MaxParams);
+		switch (arg.kind)
+		{
+		case OverrideArg::Int: params[count] = VMValue(arg.i); break;
+		case OverrideArg::Float: params[count] = VMValue(arg.f); break;
+		case OverrideArg::Pointer: params[count] = VMValue(const_cast<void *>(arg.p)); break;
+		case OverrideArg::String:
+			strings[count] = arg.s;
+			params[count] = VMValue(&strings[count]);
+			break;
+		}
+		count++;
+	}
+	VMReturn ret;
+	switch (result.kind)
+	{
+	case OverrideResult::None: break;
+	case OverrideResult::Int: ret.IntAt(static_cast<int *>(result.at)); break;
+	case OverrideResult::Float: ret.FloatAt(static_cast<double *>(result.at)); break;
+	case OverrideResult::Pointer: ret.PointerAt(static_cast<void **>(result.at)); break;
+	case OverrideResult::String: ret.StringAt(static_cast<FString *>(result.at)); break;
+	}
+	const bool returns = result.kind != OverrideResult::None;
+	CallOverride(self, which, params, count, returns ? &ret : nullptr, returns ? 1 : 0);
 }
 
 void RunOverride(DObject *self, EScriptOverride which)

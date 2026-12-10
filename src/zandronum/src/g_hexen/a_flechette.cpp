@@ -263,7 +263,7 @@ bool AArtiPoisonBag::HandlePickup (AInventory *item)
 		}
 		return true;
 	}
-	if (Inventory != NULL)
+	if (Inventory != NULL && zs::ChainContinues (this))	// [rc4l] features/zscript
 	{
 		return Inventory->HandlePickup (item);
 	}

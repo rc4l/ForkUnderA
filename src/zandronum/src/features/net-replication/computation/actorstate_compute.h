@@ -20,6 +20,12 @@ bool ComputeSendsDeathHealth(bool isPlayer, bool killSuppressed);
 // [rc4l] Whether a script's Destroy of an actor tells the clients, as P_RemoveThing does: never for a live player's pawn or an item someone holds.
 bool ComputeSendsScriptDestroy(bool livePawn, bool heldItem);
 
+// [rc4l] What clients are told of an item a server's pickup took: nothing while it stays, else that it is gone or hidden to respawn.
+enum PickedItemFate { kItemStays, kItemDestroyed, kItemHidden };
+
+// [rc4l] An item put in a state that destroys it is gone, one in a state that hides it is hidden, and one in neither stays.
+int ComputePickedItemFate(bool destroying, bool hiding);
+
 // [rc4l] Add a wounded actor's network id to the tic's pending list once, so a shotgun's seven pellets send one health; false for no id (a server-only actor) or one already pending.
 bool ComputeAddPendingHealth(std::vector<int> &pending, int netId);
 

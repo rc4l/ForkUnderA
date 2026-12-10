@@ -18,6 +18,7 @@
 #include "features/net-replication/actorstate.h"
 #include "features/net-replication/computation/mapstate_compute.h"
 #include "features/net-replication/computation/staterows_compute.h"
+#include "features/net-replication/heldstate.h"
 #include "features/net-session/netrole.h"
 #include "features/telemetry/telemetry.h"
 
@@ -177,9 +178,6 @@ void SendPlayer(int i, unsigned bits, ULONG extra, ServerCommandFlags flags)
 		if (bits & (1u << f)) PlayerSends[f](i, extra, flags);
 }
 
-// [rc4l] Whether a command sent with these flags went to every client, a joiner's full update covering one it skipped for want of it.
-bool ToEveryClient(unsigned flags) { return (flags & (SVCF_SKIPTHISCLIENT | SVCF_ONLYTHISCLIENT | SVCF_ONLY_CONNECTIONTYPE_0 | SVCF_ONLY_CONNECTIONTYPE_1)) == 0; }
-
 // [rc4l] One kind of row (sectors, lines or sides): its look at the level's start and as last sent, the rows touched this tic, and the audit's place.
 template <typename Look>
 struct Rows
@@ -302,6 +300,8 @@ template <typename Fn> void EachWhole(Fn fn) { fn(g_level); fn(g_players); }
 
 namespace zx { namespace netreplication {
 
+bool ToEveryClient(unsigned flags) { return (flags & (SVCF_SKIPTHISCLIENT | SVCF_ONLYTHISCLIENT | SVCF_ONLY_CONNECTIONTYPE_0 | SVCF_ONLY_CONNECTIONTYPE_1)) == 0; }
+
 void BeginLevel()
 {
 	if (!zx::net::IsServer()) return;
@@ -331,6 +331,7 @@ void SendChanges()
 {
 	if (!zx::net::IsServer()) return;
 	SendWoundedHealth();
+	SendHeldAmounts();
 	EachWhole([](auto &rows) {
 		if (!rows.Ready()) rows.Begin();
 		rows.SendAll();

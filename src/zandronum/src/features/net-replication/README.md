@@ -37,6 +37,22 @@ so a kill or a hit is not sent twice. A player who entered gets their whole row 
 the tic they enter. A joiner gets every level count once its actors are sent (`SendLevelToJoiner`), since its own
 spawns counted from those actors alone (`netsync`, `zstrial-trial_handler`).
 
+## Held amounts
+
+While a mod's scripts are loaded (`TrackHeldAmounts`, from features/zscript), a server compares each player's held
+amounts at the tic's end with what its clients were told and sends each one that differs, a vanished item at 0, with
+`SVC_TAKEINVENTORY`, which sets the amount outright (`heldstate`, `SendHeldAmounts`, `ComputeHeldSends`). Script writes
+`Amount`, destroys a held item and calls the library's `TakeInventory`, where no command of FUA's C++ sends anything
+(`zstrial-trial_inventory`). A type clients were never told of is left to the give that brought it. `GiveInventory`
+and `TakeInventory` note what they sent (`NoteSentHeld` in `sv_commands.cpp`), so the compare does not send it again.
+The player's own weapon states run on its client too, taking ammo and items there as the server does, so their
+changes are taken into what clients were told without a send (`PredictedHeldScope` around `P_MovePsprites`,
+`ComputeAbsorbRun`); a script's earlier change in the same tic still goes out. Without scripts nothing is compared.
+
+An item a server's pickup took goes to every client gone or hidden as its state has it (`SendPickedItemFate`,
+`ComputePickedItemFate`), from a touch and from a script's `CallTryPickup` (`SendScriptPickup`, which first gives a
+player taker's client the item).
+
 ## Actors
 
 A monster or other non-player that takes damage and lives sends its health to every client at the tic's end, once
@@ -109,7 +125,7 @@ A server script's `Spawn` announces its actor at once (`SendSpawnedThing`) and i
 
 ## Public header
 
-`mapstate.h` for the map state, the level and the players above, `actorstate.h` and `playerstate.h` for actors and players, `translations.h` and
+`mapstate.h` for the map state, the level and the players above, `heldstate.h` for held amounts, `actorstate.h` and `playerstate.h` for actors and players, `translations.h` and
 `effects.h` for scripts' translations and particles, and `sv_commands.h` for the rest. Calls to `sv_commands.h` from game
 code are counted by `net-sends-through-replication` (`tools/boundary-rules.json`), which may only shrink.
 
@@ -119,7 +135,8 @@ code are counted by `net-sends-through-replication` (`tools/boundary-rules.json`
   `_test.cpp`.
 - `mapstate.{h,cpp}` (the snapshots, the touched rows, the level and player rows, the audit, the joiner, `fua_net_replication`).
 - `computation/staterows_compute.{h,cpp}` (the level's and players' rows and families) with its `_test.cpp`.
-- `computation/actorstate_compute.{h,cpp}` with its `_test.cpp`, and `actorstate.{h,cpp}` (`NoteDamaged`, `SendWoundedHealth`, `SendFloorClip`, `SendThingAngle`, `SendThingProperty`, `SendFadedAlpha`, `SendThingTranslation`, `SendThingFrame`, `SendSpawnedThing`, `SendScriptDestroy`, `SendSpawnedMissile`, `SendPuff`).
+- `computation/actorstate_compute.{h,cpp}` with its `_test.cpp`, and `actorstate.{h,cpp}` (`NoteDamaged`, `SendWoundedHealth`, `SendFloorClip`, `SendThingAngle`, `SendThingProperty`, `SendFadedAlpha`, `SendThingTranslation`, `SendThingFrame`, `SendSpawnedThing`, `SendScriptDestroy`, `SendPickedItemFate`, `SendScriptPickup`, `SendSpawnedMissile`, `SendPuff`).
+- `computation/heldstate_compute.{h,cpp}` with its `_test.cpp`, and `heldstate.{h,cpp}` (`TrackHeldAmounts`, `NoteSentHeld`, `SendHeldAmounts`, `PredictedHeldScope`).
 - `playerstate.{h,cpp}` (`SendUserCVar`, `SendSelectedInventory`, `SendPlayerSoundClass`, `SendWeaponAmmo`, `SendPlayerArmor`, `SendInventoryAmount`, `SendTakenInventory`, `SendGivenInventory`).
 - `rotation.{h,cpp}` (`SendMapUsedStatus`).
 - `translations.{h,cpp}` (`SendTranslationRange`, `SendTranslationEnd`) and `effects.{h,cpp}` (`SendParticle`, `PlayLocalSound`, `SendSoundVolume`, `SendSoundPitch`, `SendSoundAt`, `SendCopiedLook`, `SendSpriteOffset`, `SendViewAngles`).
@@ -151,7 +168,9 @@ code are counted by `net-sends-through-replication` (`tools/boundary-rules.json`
   `SERVER_UpdateLines` and `SERVER_UpdateSectors`, which keep only the families not here.
 - `sv_main.cpp` `SERVER_SendFullUpdate`: `SendLevelToJoiner` in a cooperative game, in place of its four item and secret counts.
 - `sv_commands.cpp`: the level count, game mode limit, player health, frag and kill commands call `NoteSentLevel` or
-  `NoteSentPlayer`.
+  `NoteSentPlayer`, and `GiveInventory` and `TakeInventory` call `NoteSentHeld`.
+- `p_pspr.cpp` `P_MovePsprites`: `PredictedHeldScope` around the player's weapon states.
+- `g_shared/a_pickups.cpp` `AInventory::Touch`: `SendPickedItemFate` where it sent the item's destroy or hide.
 - Touches in `p_acs.cpp`, `p_ceiling.cpp`, `p_doors.cpp`, `p_floor.cpp`, `p_lnspec.cpp`, `p_plats.cpp`,
   `p_sectors.cpp`, `p_spec.cpp`, `p_switch.cpp` and `g_game.cpp`'s map reset, where those sends were.
 - `sv_commands.cpp`: `SERVERCOMMANDS_SetLineTextureParts` sends the textures a mask names, and

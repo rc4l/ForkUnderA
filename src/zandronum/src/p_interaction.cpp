@@ -2111,6 +2111,8 @@ dopain:
 // [rc4l] features/zscript: the damage, then WorldThingDamaged for what it dealt unless a death already told the handlers, as UZDoom's DoDamageMobj does.
 int P_DamageMobjNative (AActor *target, AActor *inflictor, AActor *source, int damage, FName mod, int flags)
 {
+	// [rc4l] features/zscript: the inflictor, source and flags that inventory ModifyDamage and AbsorbDamage overrides receive.
+	zs::DamageScope scope (inflictor, source, flags);
 	bool needevent = true;
 	const int dealt = DamageMobjBody (target, inflictor, source, damage, mod, flags, needevent);
 	if (dealt > 0 && needevent)

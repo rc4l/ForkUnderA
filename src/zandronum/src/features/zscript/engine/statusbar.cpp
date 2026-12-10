@@ -49,29 +49,10 @@ bool RunUiOverride(DObject *self, EScriptOverride which, std::initializer_list<O
 {
 	for (const RunningOverride &running : Running) if (running.Self == self && running.Which == which) return false;
 
-	VMValue params[8];
-	FString strings[8];
-	int count = 0;
-	params[count++] = VMValue(self);
-	for (const OverrideArg &arg : args)
-	{
-		switch (arg.kind)
-		{
-		case OverrideArg::Int: params[count] = VMValue(arg.i); break;
-		case OverrideArg::Float: params[count] = VMValue(arg.f); break;
-		case OverrideArg::Pointer: params[count] = VMValue(const_cast<void *>(arg.p)); break;
-		case OverrideArg::String:
-			strings[count] = arg.s;
-			params[count] = VMValue(&strings[count]);
-			break;
-		}
-		count++;
-	}
 	UiBaseScope mark(self, which);
 	std::optional<ScriptDrawScope> scope;
-	if (which & (SO_SBarDraw | SO_MsgDraw | SO_MenuDrawer)) scope.emplace();
-	VMReturn ret(result);
-	CallOverride(self, which, params, count, result != nullptr ? &ret : nullptr, result != nullptr ? 1 : 0);
+	if (which & (SO_SBarDraw | SO_MsgDraw | SO_MenuDrawer | SO_InvDrawPowerup)) scope.emplace();
+	CallOverrideWith(self, which, args, result != nullptr ? OverrideResult(result) : OverrideResult());
 	return true;
 }
 

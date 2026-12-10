@@ -13,6 +13,8 @@ bool ComputeSendsDeathHealth(bool isPlayer, bool killSuppressed) { return !isPla
 
 bool ComputeSendsScriptDestroy(bool livePawn, bool heldItem) { return !livePawn && !heldItem; }
 
+int ComputePickedItemFate(bool destroying, bool hiding) { return destroying ? kItemDestroyed : hiding ? kItemHidden : kItemStays; }
+
 bool ComputeAddPendingHealth(std::vector<int> &pending, int netId)
 {
 	if (netId <= 0 || std::find(pending.begin(), pending.end(), netId) != pending.end()) return false;

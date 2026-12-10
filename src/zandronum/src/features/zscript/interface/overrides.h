@@ -30,4 +30,7 @@ VMFunction *ScriptOverride(const PClass *cls, EScriptOverride which);
 // [rc4l] Calls a class's script override with its parameters, self first; a script abort ends the game, as on UZDoom.
 void CallOverride(DObject *self, EScriptOverride which, VMValue *params, int count, VMReturn *ret, int numret);
 
+// [rc4l] Calls a class's script override with self and args as the engine holds them, its return value going where result says.
+void CallOverrideWith(DObject *self, EScriptOverride which, std::initializer_list<OverrideArg> args, OverrideResult result);
+
 } // namespace zs

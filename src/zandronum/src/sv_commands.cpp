@@ -106,6 +106,7 @@
 #include "features/sticky/sticky.h"   // [MGOOOOOO] FuaThingStick's WireStick, and StickHostAlpha on SetThingProperty
 #include "features/attach-light/computation/attachlight_compute.h"	// [Doruk-Aksoy] FuaThingUserLight's UserLight
 #include "features/net-replication/mapstate.h"	// [rc4l] NoteSentLevel and NoteSentPlayer, for the level's and players' change set
+#include "features/net-replication/heldstate.h"	// [rc4l] NoteSentHeld, for the held amounts' compare
 
 CVAR (Bool, sv_showwarnings, false, CVAR_GLOBALCONFIG|CVAR_ARCHIVE)
 
@@ -4874,6 +4875,7 @@ void SERVERCOMMANDS_GiveInventory( ULONG ulPlayer, AInventory *pInventory, ULONG
 		pCommand->addLong(pInventory->MaxAmount);
 
 	pCommand->sendCommandToClients ( ulPlayerExtra, flags );
+	zx::netreplication::NoteSentHeld( ulPlayer, pInventory->GetClass(), pInventory->Amount, flags.GetValue() );	// [rc4l] so the compare does not send it again
 
 	// [BB] Clients don't know that a BackpackItem may be depleted. In this case we have to resync the ammo count.
 	if ( pInventory->IsKindOf (RUNTIME_CLASS(ABackpackItem)) && static_cast<ABackpackItem*> ( pInventory )->bDepleted )
@@ -4916,6 +4918,7 @@ void SERVERCOMMANDS_TakeInventory( ULONG ulPlayer, const PClass *inventoryClass,
 	command.addShort ( inventoryClass->getActorNetworkIndex() );
 	command.addLong ( ulAmount );
 	command.sendCommandToClients ( ulPlayerExtra, flags );
+	zx::netreplication::NoteSentHeld( ulPlayer, inventoryClass, ulAmount, flags.GetValue() );	// [rc4l] so the compare does not send it again
 }
 
 //*****************************************************************************

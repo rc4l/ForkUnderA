@@ -3449,7 +3449,7 @@ field:Actor.PoisonPeriodReceived	actors				native	native int PoisonPeriodReceive
 field:Actor.Poisoner	actors				native	native Actor Poisoner	wadsrc/static/zscript/actors/actor.zs:315	src/scripting/vmthunks_actors.cpp:2080		17ed86c48c	pending	/	
 field:Actor.MinRespawnTics	actors				native	native int MinRespawnTics	wadsrc/static/zscript/actors/actor.zs:316	src/scripting/vmthunks_actors.cpp:2081		74377ca610	pending	/	
 field:Actor.RespawnDice	actors				native	native int RespawnDice	wadsrc/static/zscript/actors/actor.zs:317	src/scripting/vmthunks_actors.cpp:2082		30cdc52452	pending	/	
-field:Actor.Inv	actors				native	native Inventory Inv	wadsrc/static/zscript/actors/actor.zs:319	src/scripting/vmthunks_actors.cpp:2083	member src/zandronum/src/actor.h:1398	74eb419519	pending	/	
+field:Actor.Inv	actors				native	native Inventory Inv	wadsrc/static/zscript/actors/actor.zs:319	src/scripting/vmthunks_actors.cpp:2083	member src/zandronum/src/actor.h:1398	74eb419519	bound	74eb419519	
 field:Actor.smokecounter	actors				native	native uint8 smokecounter	wadsrc/static/zscript/actors/actor.zs:320	src/scripting/vmthunks_actors.cpp:2084	member src/zandronum/src/actor.h:1543	a86a592090	pending	/	
 field:Actor.FriendPlayer	actors				native	native uint8 FriendPlayer	wadsrc/static/zscript/actors/actor.zs:321	src/scripting/vmthunks_actors.cpp:2085	member src/zandronum/src/actor.h:1544	9f0cbc13f9	pending	/	
 field:Actor.Translation	actors				native	native TranslationID Translation	wadsrc/static/zscript/actors/actor.zs:322	src/scripting/vmthunks_actors.cpp:2086	member src/zandronum/src/actor.h:1419	2cf81b8fc2	pending	/	
@@ -3496,7 +3496,7 @@ field:Actor.RenderRequired	actors				native	native int RenderRequired	wadsrc/sta
 field:Actor.FriendlySeeBlocks	actors				native	native int FriendlySeeBlocks	wadsrc/static/zscript/actors/actor.zs:360	src/scripting/vmthunks_actors.cpp:2124		3afbe22fd6	pending	/	
 field:Actor.lightlevel	actors				native	native int16 lightlevel	wadsrc/static/zscript/actors/actor.zs:361	src/scripting/vmthunks_actors.cpp:2132		ac5e98f29f	pending	/	
 field:Actor.SpawnTime	actors				native readonly	native readonly int SpawnTime	wadsrc/static/zscript/actors/actor.zs:362	src/scripting/vmthunks_actors.cpp:2125	member src/zandronum/src/actor.h:1493	edf2d69b06	pending	/	
-field:Actor.InventoryID	actors				native private	private native int InventoryID	wadsrc/static/zscript/actors/actor.zs:363	src/scripting/vmthunks_actors.cpp:2126	member src/zandronum/src/actor.h:1538	bdefd08f74	pending	/	
+field:Actor.InventoryID	actors				native private	private native int InventoryID	wadsrc/static/zscript/actors/actor.zs:363	src/scripting/vmthunks_actors.cpp:2126	member src/zandronum/src/actor.h:1538	bdefd08f74	bound	bdefd08f74	
 field:Actor.freezetics	actors				native	native uint freezetics	wadsrc/static/zscript/actors/actor.zs:364	src/scripting/vmthunks_actors.cpp:2071		87c833f425	pending	/	
 field:Actor.AutomapOffsets	actors				native	native Vector2 AutomapOffsets	wadsrc/static/zscript/actors/actor.zs:365	src/scripting/vmthunks_actors.cpp:2135		ceb1df4f24	pending	/	
 field:Actor.LandingSpeed	actors				native	native double LandingSpeed	wadsrc/static/zscript/actors/actor.zs:366	src/scripting/vmthunks_actors.cpp:2136		53f025f82e	pending	/	
@@ -4299,20 +4299,20 @@ field:Inventory.bSharingItem	actors/inventory				private	private bool bSharingIt
 field:Inventory.pickedUp	actors/inventory				private	private bool pickedUp [ MAXPLAYERS ]	wadsrc/static/zscript/actors/inventory/inventory.zs:33			91794fcffe	pending	/	
 field:Inventory.bCreatingCopy	actors/inventory				private	private bool bCreatingCopy	wadsrc/static/zscript/actors/inventory/inventory.zs:34			f0a4aa2fcb	pending	/	
 field:Inventory.ItemFlags	actors/inventory			3.7	private	deprecated ( "3.7" ) private int ItemFlags	wadsrc/static/zscript/actors/inventory/inventory.zs:36			7624c272b8	pending	/	
-field:Inventory.Owner	actors/inventory					Actor Owner	wadsrc/static/zscript/actors/inventory/inventory.zs:37			b95519601c	pending	/	
-field:Inventory.Amount	actors/inventory					int Amount	wadsrc/static/zscript/actors/inventory/inventory.zs:38			134a56174c	pending	/	
-field:Inventory.MaxAmount	actors/inventory					int MaxAmount	wadsrc/static/zscript/actors/inventory/inventory.zs:39			765c66a589	pending	/	
-field:Inventory.InterHubAmount	actors/inventory					int InterHubAmount	wadsrc/static/zscript/actors/inventory/inventory.zs:40			f607e40ff3	pending	/	
-field:Inventory.RespawnTics	actors/inventory					int RespawnTics	wadsrc/static/zscript/actors/inventory/inventory.zs:41			49f71908b7	pending	/	
-field:Inventory.Icon	actors/inventory					TextureID Icon	wadsrc/static/zscript/actors/inventory/inventory.zs:42			fd1b12ca20	pending	/	
+field:Inventory.Owner	actors/inventory					Actor Owner	wadsrc/static/zscript/actors/inventory/inventory.zs:37			b95519601c	bound	b95519601c	
+field:Inventory.Amount	actors/inventory					int Amount	wadsrc/static/zscript/actors/inventory/inventory.zs:38			134a56174c	bound	134a56174c	
+field:Inventory.MaxAmount	actors/inventory					int MaxAmount	wadsrc/static/zscript/actors/inventory/inventory.zs:39			765c66a589	bound	765c66a589	
+field:Inventory.InterHubAmount	actors/inventory					int InterHubAmount	wadsrc/static/zscript/actors/inventory/inventory.zs:40			f607e40ff3	bound	f607e40ff3	
+field:Inventory.RespawnTics	actors/inventory					int RespawnTics	wadsrc/static/zscript/actors/inventory/inventory.zs:41			49f71908b7	bound	49f71908b7	
+field:Inventory.Icon	actors/inventory					TextureID Icon	wadsrc/static/zscript/actors/inventory/inventory.zs:42			fd1b12ca20	bound	fd1b12ca20	
 field:Inventory.AltHUDIcon	actors/inventory					TextureID AltHUDIcon	wadsrc/static/zscript/actors/inventory/inventory.zs:43			177bcc1a96	pending	/	
-field:Inventory.DropTime	actors/inventory					int DropTime	wadsrc/static/zscript/actors/inventory/inventory.zs:44			b76191f75d	pending	/	
-field:Inventory.SpawnPointClass	actors/inventory					Class < Actor > SpawnPointClass	wadsrc/static/zscript/actors/inventory/inventory.zs:45			dd6ebe6f90	pending	/	
-field:Inventory.PickupFlash	actors/inventory					Class < Actor > PickupFlash	wadsrc/static/zscript/actors/inventory/inventory.zs:46			6ac88679aa	pending	/	
-field:Inventory.PickupSound	actors/inventory					Sound PickupSound	wadsrc/static/zscript/actors/inventory/inventory.zs:47			3597d5374a	pending	/	
-field:Inventory.bPickupGood	actors/inventory					bool bPickupGood	wadsrc/static/zscript/actors/inventory/inventory.zs:48			193c676a2b	pending	/	
-field:Inventory.bCreateCopyMoved	actors/inventory					bool bCreateCopyMoved	wadsrc/static/zscript/actors/inventory/inventory.zs:49			38286a6450	pending	/	
-field:Inventory.bInitEffectFailed	actors/inventory					bool bInitEffectFailed	wadsrc/static/zscript/actors/inventory/inventory.zs:50			eedbc3948c	pending	/	
+field:Inventory.DropTime	actors/inventory					int DropTime	wadsrc/static/zscript/actors/inventory/inventory.zs:44			b76191f75d	bound	b76191f75d	
+field:Inventory.SpawnPointClass	actors/inventory					Class < Actor > SpawnPointClass	wadsrc/static/zscript/actors/inventory/inventory.zs:45			dd6ebe6f90	bound	dd6ebe6f90	
+field:Inventory.PickupFlash	actors/inventory					Class < Actor > PickupFlash	wadsrc/static/zscript/actors/inventory/inventory.zs:46			6ac88679aa	bound	6ac88679aa	
+field:Inventory.PickupSound	actors/inventory					Sound PickupSound	wadsrc/static/zscript/actors/inventory/inventory.zs:47			3597d5374a	bound	3597d5374a	
+field:Inventory.bPickupGood	actors/inventory					bool bPickupGood	wadsrc/static/zscript/actors/inventory/inventory.zs:48			193c676a2b	bound	193c676a2b	
+field:Inventory.bCreateCopyMoved	actors/inventory					bool bCreateCopyMoved	wadsrc/static/zscript/actors/inventory/inventory.zs:49			38286a6450	bound	38286a6450	
+field:Inventory.bInitEffectFailed	actors/inventory					bool bInitEffectFailed	wadsrc/static/zscript/actors/inventory/inventory.zs:50			eedbc3948c	bound	eedbc3948c	
 field:Inventory.PickupMsg	actors/inventory				meta	meta String PickupMsg	wadsrc/static/zscript/actors/inventory/inventory.zs:51			c69aaae8f3	pending	/	
 field:Inventory.GiveQuest	actors/inventory				meta	meta int GiveQuest	wadsrc/static/zscript/actors/inventory/inventory.zs:52			390ecff329	pending	/	
 field:Inventory.ForbiddenToPlayerClass	actors/inventory				meta	meta array < class < Actor > > ForbiddenToPlayerClass	wadsrc/static/zscript/actors/inventory/inventory.zs:53			cabb11dfea	pending	/	
@@ -4358,7 +4358,7 @@ flag:Inventory.PickupFlash	actors/inventory					flagdef PickupFlash : none , 6	w
 flag:Inventory.InterHubStrip	actors/inventory					flagdef InterHubStrip : none , 12	wadsrc/static/zscript/actors/inventory/inventory.zs:96		flag src/zandronum/src/thingdef/thingdef_data.cpp:524	8b623dc099	bound	8b623dc099	
 fn:Inventory.OnLoad	actors/inventory				override	override void OnLoad ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:108			c636b663a2	pending	/	
 fn:Inventory.Tick	actors/inventory				override	override void Tick ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:115			d5153bd693	pending	/	
-fn:Inventory.PrintPickupMessage	actors/inventory				native static	native static void PrintPickupMessage ( bool localview , String str )	wadsrc/static/zscript/actors/inventory/inventory.zs:152	src/scripting/vmthunks_actors.cpp:1737		839451ad9d	pending	/	
+fn:Inventory.PrintPickupMessage	actors/inventory				native static	native static void PrintPickupMessage ( bool localview , String str )	wadsrc/static/zscript/actors/inventory/inventory.zs:152	src/scripting/vmthunks_actors.cpp:1737		839451ad9d	bound	839451ad9d	
 fn:Inventory.MarkPrecacheSounds	actors/inventory				override	override void MarkPrecacheSounds ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:182			3a19697e4f	pending	/	
 fn:Inventory.BeginPlay	actors/inventory				override	override void BeginPlay ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:194			b7065760ae	pending	/	
 fn:Inventory.OnDestroy	actors/inventory				override	override void OnDestroy ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:206			3704ac8219	pending	/	
@@ -4368,31 +4368,31 @@ fn:Inventory.A_RestoreSpecialThing2	actors/inventory					void A_RestoreSpecialTh
 fn:Inventory.A_RestoreSpecialDoomThing	actors/inventory					void A_RestoreSpecialDoomThing ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:272		action src/zandronum/src/g_shared/a_pickups.cpp:441	f8093a014d	pending	/	
 fn:Inventory.ShouldShareItem	actors/inventory				virtual	virtual bool ShouldShareItem ( Actor giver )	wadsrc/static/zscript/actors/inventory/inventory.zs:288			8e34c13b77	pending	/	
 fn:Inventory.ShareItemWithPlayers	actors/inventory				protected	protected void ShareItemWithPlayers ( Actor giver )	wadsrc/static/zscript/actors/inventory/inventory.zs:293			66efe9fae5	pending	/	
-fn:Inventory.DoRespawn	actors/inventory					bool DoRespawn ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:335			676c3286b6	pending	/	
+fn:Inventory.DoRespawn	actors/inventory					bool DoRespawn ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:335			676c3286b6	bound	676c3286b6	
 fn:Inventory.Grind	actors/inventory				override	override bool Grind ( bool items )	wadsrc/static/zscript/actors/inventory/inventory.zs:358			63fe8d3b1c	pending	/	
-fn:Inventory.BecomeItem	actors/inventory					void BecomeItem ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:387			4ef93c80b2	pending	/	
-fn:Inventory.BecomePickup	actors/inventory					void BecomePickup ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:412			3d0925d02a	pending	/	
-fn:Inventory.CreateCopy	actors/inventory				virtual	virtual Inventory CreateCopy ( Actor other )	wadsrc/static/zscript/actors/inventory/inventory.zs:441			ed34973858	pending	/	
-fn:Inventory.HandlePickup	actors/inventory				virtual	virtual bool HandlePickup ( Inventory item )	wadsrc/static/zscript/actors/inventory/inventory.zs:471			ce6d0e4303	pending	/	
+fn:Inventory.BecomeItem	actors/inventory					void BecomeItem ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:387			4ef93c80b2	bound	4ef93c80b2	
+fn:Inventory.BecomePickup	actors/inventory					void BecomePickup ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:412			3d0925d02a	bound	3d0925d02a	
+fn:Inventory.CreateCopy	actors/inventory				virtual	virtual Inventory CreateCopy ( Actor other )	wadsrc/static/zscript/actors/inventory/inventory.zs:441			ed34973858	bound	ed34973858	
+fn:Inventory.HandlePickup	actors/inventory				virtual	virtual bool HandlePickup ( Inventory item )	wadsrc/static/zscript/actors/inventory/inventory.zs:471			ce6d0e4303	bound	ce6d0e4303	
 fn:Inventory.CallHandlePickup	actors/inventory				private	private bool CallHandlePickup ( Inventory item )	wadsrc/static/zscript/actors/inventory/inventory.zs:505			898481424e	pending	/	
-fn:Inventory.TryPickup	actors/inventory				protected virtual	virtual protected bool TryPickup ( in out Actor toucher )	wadsrc/static/zscript/actors/inventory/inventory.zs:522			4baaf6f2dd	pending	/	
+fn:Inventory.TryPickup	actors/inventory				protected virtual	virtual protected bool TryPickup ( in out Actor toucher )	wadsrc/static/zscript/actors/inventory/inventory.zs:522			4baaf6f2dd	bound	4baaf6f2dd	
 fn:Inventory.GiveQuestItem	actors/inventory					void GiveQuestItem ( Actor toucher )	wadsrc/static/zscript/actors/inventory/inventory.zs:614			302c785dee	pending	/	
 fn:Inventory.CanPickup	actors/inventory				virtual	virtual bool CanPickup ( Actor toucher )	wadsrc/static/zscript/actors/inventory/inventory.zs:633			71a17e555b	pending	/	
-fn:Inventory.CallTryPickup	actors/inventory					bool , Actor CallTryPickup ( Actor toucher )	wadsrc/static/zscript/actors/inventory/inventory.zs:666			d139a80825	pending	/	
-fn:Inventory.ShouldStay	actors/inventory				virtual	virtual bool ShouldStay ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:741			e16aa3a052	pending	/	
-fn:Inventory.TryPickupRestricted	actors/inventory				virtual	virtual bool TryPickupRestricted ( in out Actor toucher )	wadsrc/static/zscript/actors/inventory/inventory.zs:752			f5f811005d	pending	/	
-fn:Inventory.AttachToOwner	actors/inventory				virtual	virtual void AttachToOwner ( Actor other )	wadsrc/static/zscript/actors/inventory/inventory.zs:763			5ae8c1b9be	pending	/	
-fn:Inventory.DetachFromOwner	actors/inventory				virtual	virtual void DetachFromOwner ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:778			76b10817d7	pending	/	
-fn:Inventory.CreateTossable	actors/inventory				virtual	virtual Inventory CreateTossable ( int amt = - 1 )	wadsrc/static/zscript/actors/inventory/inventory.zs:792			bfb9bda475	pending	/	
-fn:Inventory.PickupMessage	actors/inventory				virtual	virtual String PickupMessage ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:833			b82a15d7f5	pending	/	
+fn:Inventory.CallTryPickup	actors/inventory					bool , Actor CallTryPickup ( Actor toucher )	wadsrc/static/zscript/actors/inventory/inventory.zs:666			d139a80825	bound	d139a80825	
+fn:Inventory.ShouldStay	actors/inventory				virtual	virtual bool ShouldStay ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:741			e16aa3a052	bound	e16aa3a052	
+fn:Inventory.TryPickupRestricted	actors/inventory				virtual	virtual bool TryPickupRestricted ( in out Actor toucher )	wadsrc/static/zscript/actors/inventory/inventory.zs:752			f5f811005d	bound	f5f811005d	
+fn:Inventory.AttachToOwner	actors/inventory				virtual	virtual void AttachToOwner ( Actor other )	wadsrc/static/zscript/actors/inventory/inventory.zs:763			5ae8c1b9be	bound	5ae8c1b9be	
+fn:Inventory.DetachFromOwner	actors/inventory				virtual	virtual void DetachFromOwner ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:778			76b10817d7	bound	76b10817d7	
+fn:Inventory.CreateTossable	actors/inventory				virtual	virtual Inventory CreateTossable ( int amt = - 1 )	wadsrc/static/zscript/actors/inventory/inventory.zs:792			bfb9bda475	bound	bfb9bda475	
+fn:Inventory.PickupMessage	actors/inventory				virtual	virtual String PickupMessage ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:833			b82a15d7f5	bound	b82a15d7f5	
 fn:Inventory.Touch	actors/inventory				override	override void Touch ( Actor toucher )	wadsrc/static/zscript/actors/inventory/inventory.zs:847			87659b4d3c	pending	/	
-fn:Inventory.DepleteBy	actors/inventory				virtual	virtual void DepleteBy ( int by )	wadsrc/static/zscript/actors/inventory/inventory.zs:951			fa0523c131	pending	/	
-fn:Inventory.DepleteOrDestroy	actors/inventory				virtual	virtual void DepleteOrDestroy ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:971			38979a044e	pending	/	
-fn:Inventory.DoEffect	actors/inventory				virtual	virtual void DoEffect ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:998			b0f7e153ec	pending	/	
-fn:Inventory.Hide	actors/inventory				virtual	virtual void Hide ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:1008			4213fcbfbd	pending	/	
-fn:Inventory.ShouldRespawn	actors/inventory				virtual	virtual bool ShouldRespawn ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:1061			60ac2fb88e	pending	/	
-fn:Inventory.GoAway	actors/inventory				protected	protected bool GoAway ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:1077			da79eb0654	pending	/	
-fn:Inventory.GoAwayAndDie	actors/inventory				protected	protected void GoAwayAndDie ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:1109			8af05870ca	pending	/	
+fn:Inventory.DepleteBy	actors/inventory				virtual	virtual void DepleteBy ( int by )	wadsrc/static/zscript/actors/inventory/inventory.zs:951			fa0523c131	script	fa0523c131	
+fn:Inventory.DepleteOrDestroy	actors/inventory				virtual	virtual void DepleteOrDestroy ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:971			38979a044e	bound	38979a044e	
+fn:Inventory.DoEffect	actors/inventory				virtual	virtual void DoEffect ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:998			b0f7e153ec	bound	b0f7e153ec	
+fn:Inventory.Hide	actors/inventory				virtual	virtual void Hide ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:1008			4213fcbfbd	bound	4213fcbfbd	
+fn:Inventory.ShouldRespawn	actors/inventory				virtual	virtual bool ShouldRespawn ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:1061			60ac2fb88e	bound	60ac2fb88e	
+fn:Inventory.GoAway	actors/inventory				protected	protected bool GoAway ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:1077			da79eb0654	bound	da79eb0654	
+fn:Inventory.GoAwayAndDie	actors/inventory				protected	protected void GoAwayAndDie ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:1109			8af05870ca	bound	8af05870ca	
 fn:Inventory.CanPickUpLocally	actors/inventory	clearscope			const	clearscope bool CanPickUpLocally ( Actor other ) const	wadsrc/static/zscript/actors/inventory/inventory.zs:1123			985c7a9f26	pending	/	
 fn:Inventory.HasPickedUpLocally	actors/inventory	clearscope			const	clearscope bool HasPickedUpLocally ( Actor client ) const	wadsrc/static/zscript/actors/inventory/inventory.zs:1131			1874732a37	pending	/	
 fn:Inventory.UpdateLocalPickupStatus	actors/inventory					void UpdateLocalPickupStatus ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:1136			edd0d0c797	pending	/	
@@ -4400,23 +4400,23 @@ fn:Inventory.ClearLocalPickUps	actors/inventory					void ClearLocalPickUps ( )	w
 fn:Inventory.PickUpLocally	actors/inventory				protected	protected void PickUpLocally ( Actor client )	wadsrc/static/zscript/actors/inventory/inventory.zs:1151			2f2c376abb	pending	/	
 fn:Inventory.CreateLocalCopy	actors/inventory					Inventory CreateLocalCopy ( Actor client )	wadsrc/static/zscript/actors/inventory/inventory.zs:1161			3656971fea	pending	/	
 fn:Inventory.IsCreatingLocalCopy	actors/inventory	clearscope			const protected	protected clearscope bool IsCreatingLocalCopy ( ) const	wadsrc/static/zscript/actors/inventory/inventory.zs:1170			65e590c12d	pending	/	
-fn:Inventory.ModifyDamage	actors/inventory				virtual	virtual void ModifyDamage ( int damage , Name damageType , out int newdamage , bool passive , Actor inflictor = null , Actor source = null , int flags = 0 , double angle = 0.0 )	wadsrc/static/zscript/actors/inventory/inventory.zs:1190			e82fcfb118	pending	/	
+fn:Inventory.ModifyDamage	actors/inventory				virtual	virtual void ModifyDamage ( int damage , Name damageType , out int newdamage , bool passive , Actor inflictor = null , Actor source = null , int flags = 0 , double angle = 0.0 )	wadsrc/static/zscript/actors/inventory/inventory.zs:1190			e82fcfb118	bound	e82fcfb118	
 fn:Inventory.ModifyBob	actors/inventory				virtual	virtual Vector2 ModifyBob ( Vector2 Bob , double ticfrac )	wadsrc/static/zscript/actors/inventory/inventory.zs:1192			0f550c3803	pending	/	
 fn:Inventory.ModifyBob3D	actors/inventory				virtual	virtual Vector3 , Vector3 ModifyBob3D ( Vector3 Translation , Vector3 Rotation , double ticfrac )	wadsrc/static/zscript/actors/inventory/inventory.zs:1194			bfc736d4ea	pending	/	
-fn:Inventory.Use	actors/inventory				virtual	virtual bool Use ( bool pickup )	wadsrc/static/zscript/actors/inventory/inventory.zs:1197			d2abebea86	pending	/	
-fn:Inventory.GetSpeedFactor	actors/inventory				virtual	virtual double GetSpeedFactor ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:1198			1f44613585	pending	/	
+fn:Inventory.Use	actors/inventory				virtual	virtual bool Use ( bool pickup )	wadsrc/static/zscript/actors/inventory/inventory.zs:1197			d2abebea86	bound	d2abebea86	
+fn:Inventory.GetSpeedFactor	actors/inventory				virtual	virtual double GetSpeedFactor ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:1198			1f44613585	bound	1f44613585	
 fn:Inventory.GetNoTeleportFreeze	actors/inventory				virtual	virtual bool GetNoTeleportFreeze ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:1199			b9d61d5c0e	pending	/	
 fn:Inventory.AlterWeaponSprite	actors/inventory	ui	2.4		virtual	virtual version ( "2.4" ) ui void AlterWeaponSprite ( VisStyle vis , in out int changed )	wadsrc/static/zscript/actors/inventory/inventory.zs:1200			8f0a9d014d	pending	/	
-fn:Inventory.OwnerDied	actors/inventory				virtual	virtual void OwnerDied ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:1201			405e851182	pending	/	
-fn:Inventory.GetBlend	actors/inventory				virtual	virtual Color GetBlend ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:1202			4d901aa9b2	pending	/	
+fn:Inventory.OwnerDied	actors/inventory				virtual	virtual void OwnerDied ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:1201			405e851182	bound	405e851182	
+fn:Inventory.GetBlend	actors/inventory				virtual	virtual Color GetBlend ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:1202			4d901aa9b2	bound	4d901aa9b2	
 fn:Inventory.UseAll	actors/inventory				virtual	virtual void UseAll ( Actor user )	wadsrc/static/zscript/actors/inventory/inventory.zs:1204			d6ec38f1e8	pending	/	
-fn:Inventory.DoPickupSpecial	actors/inventory				virtual	virtual void DoPickupSpecial ( Actor toucher )	wadsrc/static/zscript/actors/inventory/inventory.zs:1217			e6f6eddc1e	pending	/	
-fn:Inventory.PlayPickupSound	actors/inventory				virtual	virtual void PlayPickupSound ( Actor toucher )	wadsrc/static/zscript/actors/inventory/inventory.zs:1231			71b4a48ebc	pending	/	
-fn:Inventory.DrawPowerup	actors/inventory	ui	2.4		virtual	virtual ui version ( "2.4" ) bool DrawPowerup ( int x , int y )	wadsrc/static/zscript/actors/inventory/inventory.zs:1275			020282b990	pending	/	
-fn:Inventory.AbsorbDamage	actors/inventory				virtual	virtual void AbsorbDamage ( int damage , Name damageType , out int newdamage , Actor inflictor = null , Actor source = null , int flags = 0 , double angle = 0.0 )	wadsrc/static/zscript/actors/inventory/inventory.zs:1288			7533608cf1	pending	/	
-fn:Inventory.SpecialDropAction	actors/inventory				virtual	virtual bool SpecialDropAction ( Actor dropper )	wadsrc/static/zscript/actors/inventory/inventory.zs:1300			b9d0e3189a	pending	/	
-fn:Inventory.NextInv	actors/inventory	clearscope			const	clearscope Inventory NextInv ( ) const	wadsrc/static/zscript/actors/inventory/inventory.zs:1313			032ded74b6	pending	/	
-fn:Inventory.PrevInv	actors/inventory	clearscope				clearscope Inventory PrevInv ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:1333			30a28dde13	pending	/	
+fn:Inventory.DoPickupSpecial	actors/inventory				virtual	virtual void DoPickupSpecial ( Actor toucher )	wadsrc/static/zscript/actors/inventory/inventory.zs:1217			e6f6eddc1e	bound	e6f6eddc1e	
+fn:Inventory.PlayPickupSound	actors/inventory				virtual	virtual void PlayPickupSound ( Actor toucher )	wadsrc/static/zscript/actors/inventory/inventory.zs:1231			71b4a48ebc	bound	71b4a48ebc	
+fn:Inventory.DrawPowerup	actors/inventory	ui	2.4		virtual	virtual ui version ( "2.4" ) bool DrawPowerup ( int x , int y )	wadsrc/static/zscript/actors/inventory/inventory.zs:1275			020282b990	bound	020282b990	
+fn:Inventory.AbsorbDamage	actors/inventory				virtual	virtual void AbsorbDamage ( int damage , Name damageType , out int newdamage , Actor inflictor = null , Actor source = null , int flags = 0 , double angle = 0.0 )	wadsrc/static/zscript/actors/inventory/inventory.zs:1288			7533608cf1	bound	7533608cf1	
+fn:Inventory.SpecialDropAction	actors/inventory				virtual	virtual bool SpecialDropAction ( Actor dropper )	wadsrc/static/zscript/actors/inventory/inventory.zs:1300			b9d0e3189a	bound	b9d0e3189a	
+fn:Inventory.NextInv	actors/inventory	clearscope			const	clearscope Inventory NextInv ( ) const	wadsrc/static/zscript/actors/inventory/inventory.zs:1313			032ded74b6	bound	032ded74b6	
+fn:Inventory.PrevInv	actors/inventory	clearscope				clearscope Inventory PrevInv ( )	wadsrc/static/zscript/actors/inventory/inventory.zs:1333			30a28dde13	bound	30a28dde13	
 fn:Inventory.OnDrop	actors/inventory				virtual	virtual void OnDrop ( Actor dropper )	wadsrc/static/zscript/actors/inventory/inventory.zs:1358			46674f51aa	pending	/	
 fn:Inventory.ModifyDropAmount	actors/inventory				virtual	virtual void ModifyDropAmount ( int dropamount )	wadsrc/static/zscript/actors/inventory/inventory.zs:1367			d7fc59825a	pending	/	
 fn:Inventory.SetGiveAmount	actors/inventory				virtual	virtual void SetGiveAmount ( Actor receiver , int amount , bool givecheat )	wadsrc/static/zscript/actors/inventory/inventory.zs:1381			6ad06e4076	pending	/	

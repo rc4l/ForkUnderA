@@ -46,6 +46,7 @@
 #include "features/decorate-uzdoom/computation/itemflags_compute.h"
 #include "features/decorate-uzdoom/classprops.h"   // [Doruk-Aksoy] ViewBob
 #include "features/trnslate/trnslate.h"   // [Doruk-Aksoy] R_FindCustomTranslation, for A_OverlayTranslation
+#include "features/net-replication/heldstate.h"   // [rc4l] PredictedHeldScope
 
 enum EWRF_Options
 {
@@ -1958,6 +1959,8 @@ static void P_TickPSpriteLayers (player_t *player, bool pawnOnly)
 
 void P_MovePsprites (player_t *player)
 {
+	// [rc4l] features/net-replication: the held amounts these states change, which the player's client changes itself.
+	zx::netreplication::PredictedHeldScope predicted (player);
 	// [RH] If you don't have a weapon, then the psprites should be NULL.
 	if (player->ReadyWeapon == NULL && (player->health > 0 || player->mo->DamageType != NAME_Fire))
 	{

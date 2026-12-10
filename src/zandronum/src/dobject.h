@@ -143,11 +143,19 @@ struct ClassReg
 	unsigned int SizeOf;
 	const size_t *Pointers;
 	void (*ConstructNative)(void *);
+	void (*ConstructShim)(void *);	// [rc4l] features/zscript: the class's script shim, which runs a script subclass's overrides of its C++ virtuals; null for most
 
 	void RegisterClass() const;
 };
 
 enum EInPlace { EC_InPlace };
+
+// [rc4l] features/zscript: the in-place constructor of a C++ subclass of T that runs a script class's overrides of T's virtuals, null where T has none a script may override.
+typedef void (*ScriptShimConstructor)(void *);
+template<class T, class Enable = void> struct TScriptShim
+{
+	static constexpr ScriptShimConstructor Get() { return nullptr; }
+};
 
 // [Doruk-Aksoy] The alignment of every DObject block, one cache line, so an actor's fields fall on the same lines in every actor.
 #define ZX_OBJECT_ALIGN 64
@@ -181,8 +189,8 @@ private: \
 #	define _DECLARE_TI(cls) ClassReg *cls::RegistrationInfoPtr __attribute__((section(SECTION_CREG))) __attribute__((used)) = &cls::RegistrationInfo;
 #endif
 
-// [rc4l] features/zscript: regname, the name with its first letter that the class registers under in place of its own.
-#define _IMP_PCLASS_NAMED(cls,ptrs,create,regname) \
+// [rc4l] features/zscript: regname, the name with its first letter that the class registers under in place of its own, and shim its script shim's constructor.
+#define _IMP_PCLASS_SHIM(cls,ptrs,create,regname,shim) \
 	PClass cls::_StaticType; \
 	ClassReg cls::RegistrationInfo = {\
 		RUNTIME_CLASS(cls), \
@@ -190,9 +198,11 @@ private: \
 		RUNTIME_CLASS(cls::Super), \
 		sizeof(cls), \
 		ptrs, \
-		create }; \
+		create, \
+		shim }; \
 	_DECLARE_TI(cls)
 
+#define _IMP_PCLASS_NAMED(cls,ptrs,create,regname) _IMP_PCLASS_SHIM(cls,ptrs,create,regname,NULL)
 #define _IMP_PCLASS(cls,ptrs,create) _IMP_PCLASS_NAMED(cls,ptrs,create,#cls)
 
 #define _IMP_CREATE_OBJ(cls) \
@@ -200,12 +210,12 @@ private: \
 
 #define IMPLEMENT_POINTY_CLASS(cls) \
 	_IMP_CREATE_OBJ(cls) \
-	_IMP_PCLASS(cls,cls::PointerOffsets,cls::InPlaceConstructor) \
+	_IMP_PCLASS_SHIM(cls,cls::PointerOffsets,cls::InPlaceConstructor,#cls,TScriptShim<cls>::Get()) \
 	const size_t cls::PointerOffsets[] = {
 
 #define IMPLEMENT_CLASS(cls) \
 	_IMP_CREATE_OBJ(cls) \
-	_IMP_PCLASS(cls,NULL,cls::InPlaceConstructor) 
+	_IMP_PCLASS_SHIM(cls,NULL,cls::InPlaceConstructor,#cls,TScriptShim<cls>::Get())
 
 #define IMPLEMENT_ABSTRACT_CLASS(cls) \
 	_IMP_PCLASS(cls,NULL,NULL)

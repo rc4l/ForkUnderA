@@ -250,6 +250,7 @@ PClass *PClass::CreateDerivedClass(FName name, unsigned int size, bool *newlycre
 		type->bRuntimeClass = true;
 		type->ParentClass = this;
 		type->ConstructNative = ConstructNative;
+		type->ConstructShim = ConstructShim;
 		type->MetaSize = MetaSize;
 		type->bOptional = false;
 		return type;

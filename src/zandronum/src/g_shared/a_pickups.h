@@ -594,4 +594,7 @@ public:
 // [Dusk]
 extern TArray<unsigned short> g_keysFound;
 
+// [rc4l] features/zscript: each inventory class's script shim, which its IMPLEMENT_CLASS registers.
+#include "features/zscript/inventoryshim.h"
+
 #endif //__A_PICKUPS_H__

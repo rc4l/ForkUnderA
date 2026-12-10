@@ -11,11 +11,13 @@
 #include <vector>
 
 class AActor;
+class AInventory;
 class DMenu;
 class DObject;
 class FArchive;
 class FName;
 class FScanner;
+class FString;
 struct event_t;
 struct line_t;
 struct PClass;
@@ -118,7 +120,7 @@ bool CheckReplacement(const PClass *replacee, const PClass *&replacement);
 bool CheckReplacee(const PClass *&replacee, const PClass *replacement);
 
 // [rc4l] The engine virtuals a script class may override, one bit each in PClass::ScriptOverrides, a class getting only its ancestors' bits.
-enum EScriptOverride : uint32_t
+enum EScriptOverride : uint64_t
 {
 	SO_Tick = 1,
 	SO_PostBeginPlay = 2,
@@ -150,7 +152,36 @@ enum EScriptOverride : uint32_t
 	SO_MenuTicker = 1u << 27,
 	SO_MenuTranslateKeys = 1u << 28,
 	SO_MenuOnReturn = 1u << 29,
+	SO_InvUse = 1ull << 30,
+	SO_InvTryPickup = 1ull << 31,
+	SO_InvTryPickupRestricted = 1ull << 32,
+	SO_InvHandlePickup = 1ull << 33,
+	SO_InvCreateCopy = 1ull << 34,
+	SO_InvCreateTossable = 1ull << 35,
+	SO_InvAttachToOwner = 1ull << 36,
+	SO_InvDetachFromOwner = 1ull << 37,
+	SO_InvDoEffect = 1ull << 38,
+	SO_InvModifyDamage = 1ull << 39,
+	SO_InvAbsorbDamage = 1ull << 40,
+	SO_InvGetSpeedFactor = 1ull << 41,
+	SO_InvGetBlend = 1ull << 42,
+	SO_InvOwnerDied = 1ull << 43,
+	SO_InvPickupMessage = 1ull << 44,
+	SO_InvPlayPickupSound = 1ull << 45,
+	SO_InvDoPickupSpecial = 1ull << 46,
+	SO_InvSpecialDropAction = 1ull << 47,
+	SO_InvShouldStay = 1ull << 48,
+	SO_InvShouldRespawn = 1ull << 49,
+	SO_InvHide = 1ull << 50,
+	SO_InvDepleteOrDestroy = 1ull << 51,
+	SO_InvDrawPowerup = 1ull << 52,
 };
+
+// [rc4l] The virtuals a script shim runs (TScriptShim), whose classes a script class that overrides one is made as.
+constexpr uint64_t SO_ShimVirtuals = ~((1ull << 30) - 1);
+
+// [rc4l] The shim virtuals that only answer a question, which run wherever the engine asks them, a client too, as it draws, predicts and prints what they answer.
+constexpr uint64_t SO_QueryVirtuals = SO_InvGetSpeedFactor | SO_InvGetBlend | SO_InvPickupMessage | SO_InvDrawPowerup;
 
 // [rc4l] An argument of a ui virtual as its C++ caller holds it, so engine code passes it without the VM's headers.
 struct OverrideArg
@@ -192,6 +223,54 @@ template<class T> inline bool UiOverride(T *self, EScriptOverride which, std::in
 {
 	return (self->GetClass()->ScriptOverrides & which) && RunUiOverride(self, which, args, result);
 }
+
+// [rc4l] Where a play override's return value goes: an int or bool, a float, an object or a string.
+struct OverrideResult
+{
+	enum Kind : uint8_t { None, Int, Float, Pointer, String };
+	Kind kind = None;
+	void *at = nullptr;
+	OverrideResult() {}
+	OverrideResult(int *v) : kind(Int), at(v) {}
+	OverrideResult(double *v) : kind(Float), at(v) {}
+	OverrideResult(FString *v) : kind(String), at(v) {}
+	template<class T> OverrideResult(T **v) : kind(Pointer), at(v) {}
+};
+
+// [rc4l] Runs self's script override of a shim virtual in place of the C++ one; false when it does not run here or a Super call of self's asked for the C++ one.
+bool RunPlayOverride(DObject *self, EScriptOverride which, std::initializer_list<OverrideArg> args, OverrideResult result);
+
+// [rc4l] True when self's class overrides the shim virtual and its override ran in place of the C++ one.
+template<class T> inline bool PlayOverride(T *self, EScriptOverride which, std::initializer_list<OverrideArg> args = {}, OverrideResult result = {})
+{
+	return (self->GetClass()->ScriptOverrides & which) && RunPlayOverride(self, which, args, result);
+}
+
+// [rc4l] While one lives, a call of which on self runs the C++ virtual, as the native Super of a script override does, and self's C++ inventory chain stops at self.
+class PlayBaseScope
+{
+public:
+	PlayBaseScope(DObject *self, EScriptOverride which);
+	~PlayBaseScope();
+	PlayBaseScope(const PlayBaseScope &) = delete;
+	PlayBaseScope &operator=(const PlayBaseScope &) = delete;
+};
+
+// [rc4l] Whether an item's C++ asks the next item in its owner's chain, which it does not while a Super call of the item's runs, so the script's caller asks the next as UZDoom's loop does.
+bool ChainContinues(const DObject *item);
+
+// [rc4l] The damage a call runs within, which ModifyDamage and AbsorbDamage overrides receive though FUA's C++ virtuals do not carry it.
+class DamageScope
+{
+public:
+	DamageScope(AActor *inflictor, AActor *source, int flags);
+	~DamageScope();
+	DamageScope(const DamageScope &) = delete;
+	DamageScope &operator=(const DamageScope &) = delete;
+};
+
+// [rc4l] The inflictor, source and flags of the damage being dealt, nulls and 0 outside one.
+void CurrentDamage(AActor *&inflictor, AActor *&source, int &flags);
 
 // [rc4l] Whether play code runs in this process, which a client's does not, as it sees what the server's did.
 bool PlayCodeRunsHere();

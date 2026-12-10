@@ -81,6 +81,8 @@ unsigned PFunction::AddVariant(PPrototype *proto, TArray<uint32_t> &argflags, TA
 	variant.ArgNames = std::move(argnames);
 	variant.Implementation = impl;
 	if (impl != nullptr) impl->Proto = proto;
+	// [rc4l] A native's VM object takes its out and ref flags too, which an override of a native virtual is matched against; the builder gives a script function its own.
+	if (impl != nullptr && impl->ArgFlags.Size() == 0) impl->ArgFlags = variant.ArgFlags;
 
 	// SelfClass can differ from OwningClass, but this is variant-dependent.
 	// Unlike the owner there can be cases where different variants can have different SelfClasses.

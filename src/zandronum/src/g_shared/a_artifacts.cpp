@@ -314,7 +314,7 @@ bool APowerup::HandlePickup (AInventory *item)
 		power->ItemFlags |= IF_PICKUPGOOD;
 		return true;
 	}
-	if (Inventory != NULL)
+	if (Inventory != NULL && zs::ChainContinues (this))	// [rc4l] features/zscript
 	{
 		return Inventory->HandlePickup (item);
 	}
@@ -823,7 +823,7 @@ void APowerIronFeet::AbsorbDamage (int damage, FName damageType, int &newdamage)
 	{
 		newdamage = 0;
 	}
-	else if (Inventory != NULL)
+	else if (Inventory != NULL && zs::ChainContinues (this))	// [rc4l] features/zscript
 	{
 		Inventory->AbsorbDamage (damage, damageType, newdamage);
 	}
@@ -1252,7 +1252,7 @@ void APowerSpeed::Serialize(FArchive &arc)
 
 fixed_t APowerSpeed ::GetSpeedFactor ()
 {
-	if (Inventory != NULL)
+	if (Inventory != NULL && zs::ChainContinues (this))	// [rc4l] features/zscript
 		return FixedMul(Speed, Inventory->GetSpeedFactor());
 	else
 		return Speed;
@@ -1690,7 +1690,7 @@ void APowerDamage::ModifyDamage(int damage, FName damageType, int &newdamage, bo
 			if (Owner != NULL && *pdf > FRACUNIT) S_Sound(Owner, 5, ActiveSound, 1.0f, ATTN_NONE);
 		}
 	}
-	if (Inventory != NULL) Inventory->ModifyDamage(damage, damageType, newdamage, passive);
+	if (Inventory != NULL && zs::ChainContinues (this)) Inventory->ModifyDamage(damage, damageType, newdamage, passive);	// [rc4l] features/zscript
 }
 
 // Quarter damage powerup ------------------------------------------------------
@@ -1767,7 +1767,7 @@ void APowerProtection::ModifyDamage(int damage, FName damageType, int &newdamage
 			if (Owner != NULL && *pdf < FRACUNIT) S_Sound(Owner, CHAN_AUTO, ActiveSound, 1.0f, ATTN_NONE, true);	// [EP] Inform the clients.
 		}
 	}
-	if (Inventory != NULL)
+	if (Inventory != NULL && zs::ChainContinues (this))	// [rc4l] features/zscript
 	{
 		Inventory->ModifyDamage(damage, damageType, newdamage, passive);
 	}
@@ -2233,7 +2233,7 @@ void APowerTerminatorArtifact::ModifyDamage( int damage, FName damageType, int &
 	}
 
 	// Go onto the next item.
-	if ( Inventory != NULL )
+	if ( Inventory != NULL && zs::ChainContinues (this) )	// [rc4l] features/zscript
 		Inventory->ModifyDamage( damage, damageType, newdamage, passive );
 }
 

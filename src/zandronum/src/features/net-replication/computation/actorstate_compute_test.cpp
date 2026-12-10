@@ -35,6 +35,14 @@ TEST(ComputeSendsScriptDestroy, NeitherALivePawnNorAHeldItem)
 	EXPECT_FALSE(ComputeSendsScriptDestroy(true, true));
 }
 
+// [rc4l] trial_inventory's stim, which a script's CallTryPickup took on the server, stayed on its client.
+TEST(ComputePickedItemFate, GoneOrHiddenByItsState)
+{
+	EXPECT_EQ(ComputePickedItemFate(true, false), kItemDestroyed);
+	EXPECT_EQ(ComputePickedItemFate(false, true), kItemHidden);
+	EXPECT_EQ(ComputePickedItemFate(false, false), kItemStays);
+}
+
 TEST(ComputeSendsWoundedHealth, AWoundedMonsterOnly)
 {
 	// [rc4l] farhitscan's wounded monsters read full health on the shooter and the observer while the server had them at 5 to 12.

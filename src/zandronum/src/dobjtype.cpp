@@ -212,6 +212,7 @@ void ClassReg::RegisterClass () const
 	MyClass->Size = SizeOf;
 	MyClass->Pointers = Pointers;
 	MyClass->ConstructNative = ConstructNative;
+	MyClass->ConstructShim = ConstructShim;	// [rc4l] features/zscript
 	MyClass->InsertIntoHash ();
 }
 
@@ -351,6 +352,7 @@ PClass *PClass::CreateDerivedClass (FName name, unsigned int size)
 	type->Size = size;
 	type->Pointers = NULL;
 	type->ConstructNative = ConstructNative;
+	type->ConstructShim = ConstructShim;	// [rc4l] features/zscript
 	if (!notnew)
 	{
 		type->ClassIndex = m_Types.Push (type);

@@ -23,7 +23,10 @@ namespace
 		"class OverrideChild : OverrideTicker\n{\n\toverride void PostBeginPlay() { Super.PostBeginPlay(); }\n}\n"
 		"class OverrideBroken : Thinker\n{\n\toverride void Tick() { int z = 0; Console.Printf(\"%d\", 1 / z); }\n}\n"
 		"class OverrideCollider : Actor\n{\n\toverride bool CanCollideWith(Actor other, bool passive) { Console.Printf(\"asked %d\", passive); return passive; }\n}\n"
-		"class OverrideBlock : Actor\n{\n}\n";
+		"class OverrideBlock : Actor\n{\n}\n"
+		"class OverrideItem : Inventory\n{\n"
+		"\toverride void ModifyDamage(int damage, Name damageType, out int newdamage, bool passive, Actor inflictor, Actor source, int flags, double angle) { newdamage = damage / 2; }\n"
+		"\toverride bool TryPickup(in out Actor toucher) { return false; }\n}\n";
 
 	// [rc4l] Compiles the script once per process and marks its overrides, as a load does once it builds.
 	::testing::AssertionResult Started()
@@ -63,6 +66,13 @@ TEST(Overrides, EachClassMarksTheVirtualsItsScriptReplaces)
 	EXPECT_EQ(PClass::FindClass("OverrideChild")->ScriptOverrides, zs::SO_Tick | zs::SO_PostBeginPlay);
 	EXPECT_EQ(PClass::FindClass("Thinker")->ScriptOverrides, 0);
 	EXPECT_EQ(PClass::FindClass("Actor")->ScriptOverrides, 0);
+}
+
+// [rc4l] trial_inventory's ModifyDamage and TryPickup overrides failed to compile: a native's VM object lacked its out flags, so no override matched it.
+TEST(Overrides, AnOverrideOfANativeVirtualWithAnOutParameterIsMarked)
+{
+	ASSERT_TRUE(Started());
+	EXPECT_EQ(PClass::FindClass("OverrideItem")->ScriptOverrides, zs::SO_InvModifyDamage | zs::SO_InvTryPickup);
 }
 
 TEST(Overrides, RunningOneCallsTheScript)
