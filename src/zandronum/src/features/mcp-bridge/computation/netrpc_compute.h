@@ -94,6 +94,14 @@ struct WorldActorRow
 		bool spot = false, spotPitchSet = false;
 		double spotPitch = 0;
 	} light;
+	// [Doruk-Aksoy] Members a { } block writes and a server sends with no other row field, listed when asked for.
+	struct Members
+	{
+		bool set = false;
+		double speed = 0, friction = 0, maxStepHeight = 0, maxDropOffHeight = 0;
+		int special = 0, reactionTime = 0;
+		int args[5] = { 0, 0, 0, 0, 0 };
+	} members;
 };
 
 std::string ComputeWorldActorJson(const WorldActorRow &row);

@@ -18,6 +18,7 @@
 #include "features/net-snapshot/capture.h"   // [Doruk-Aksoy] SuppressesLegacy, for SendDeathHealth
 #include "features/sticky/computation/sticky_compute.h"   // [MGOOOOOO] WireStick, for SendThingStick
 #include "features/attach-light/computation/attachlight_compute.h"   // [Doruk-Aksoy] UserLight, for SendUserLight
+#include "features/decorate-blocks/computation/blocks_compute.h"   // [Doruk-Aksoy] FieldSend, for SendActorField
 
 #include <vector>
 
@@ -284,6 +285,30 @@ void SendPuff(AActor *puff, AActor *source, unsigned state, int flags)
 		if (ComputeSkipsPuffFor(player == shooter, (puff->NetworkFlags & NETFL_NONETID) != 0, clientSide)) continue;
 		// [BB] If the puff has a net ID, it must be spawned with one.
 		SERVERCOMMANDS_SpawnPuff(puff, player, SVCF_ONLYTHISCLIENT);
+	}
+}
+
+void SendActorField(AActor *actor, zx::decorateblocks::FieldSend send)
+{
+	using namespace zx::decorateblocks;
+	if (actor == NULL || !zx::net::IsServer() || (actor->NetworkFlags & NETFL_CLIENTSIDEONLY))
+		return;
+	switch (send)
+	{
+	case kSendSpeed: SERVERCOMMANDS_SetThingProperty(actor, APROP_Speed); break;
+	case kSendFriction: SERVERCOMMANDS_SetThingProperty(actor, APROP_Friction); break;
+	case kSendMaxStepHeight: SERVERCOMMANDS_SetThingProperty(actor, APROP_MaxStepHeight); break;
+	case kSendMaxDropOffHeight: SERVERCOMMANDS_SetThingProperty(actor, APROP_MaxDropOffHeight); break;
+	case kSendThruBits: SERVERCOMMANDS_SetThingProperty(actor, APROP_FUA_ThruBits); break;
+	case kSendHealth: SERVERCOMMANDS_SetThingHealth(actor); break;
+	case kSendSpecial: SERVERCOMMANDS_SetThingSpecial(actor); break;
+	case kSendArgs: SERVERCOMMANDS_SetThingArguments(actor); break;
+	case kSendTics: SERVERCOMMANDS_SetThingTics(actor); break;
+	case kSendReactionTime: SERVERCOMMANDS_SetThingReactionTime(actor); break;
+	case kSendGravity: SERVERCOMMANDS_SetThingGravity(actor); break;
+	case kSendFloorClip: SERVERCOMMANDS_SetThingFloorClip(actor); break;
+	case kSendHeight: SERVERCOMMANDS_SetThingSize(actor, ACTORSIZE_HEIGHT); break;
+	case kSendNone: break;
 	}
 }
 

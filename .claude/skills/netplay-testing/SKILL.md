@@ -56,7 +56,8 @@ node src/cli.mjs netplay --quit     # stops the set by its tokens
   (carried inventory left out, `owned: 1` keeps it), and its `rf`/`rf2` render words. On a snapshot
   client an id held by a mirror alone (level 3) lists that mirror, marked `mirror: 1`, and `mirrors: 1`
   lists every mirror beside the legacy copy that shares its id (levels 1-2), which is what the client draws;
-  `dormant: 1` marks a dormant actor, an undrawn light among them, and `all: 1` lists lights at all;
+  `dormant: 1` marks a dormant actor, an undrawn light among them, `all: 1` lists lights at all, and
+  `members: 1` adds each actor's speed, friction, step and drop heights, special, reaction time and args;
   `world.sectorstate` and `world.sidestate` page through the map's look. `sim.hash` is not comparable
   between a server and a client. `rpc world.cameratextures` lists each camera texture's camera by
   net id, a level-3 client's mirrors marked `mirror: 1`. `rpc world.thinkers {class}` counts live
