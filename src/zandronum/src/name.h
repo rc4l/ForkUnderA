@@ -36,7 +36,8 @@
 
 #include <cstddef>   // [Doruk-Aksoy] size_t, which Linux GCC does not get from a header included before this one
 
-enum ENamedName
+// [rc4l] Int-typed, since a name made at run time is held as one and an enum without a type only takes its own enumerators' range.
+enum ENamedName : int
 {
 #define xx(n) NAME_##n,
 #include "namedef.h"
