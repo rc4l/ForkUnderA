@@ -304,6 +304,12 @@ An engine field the engine keeps in fixed point (`fixed_t`) or as a BAM angle (`
 instruction (`LFX`/`SFX`, `LBAM`/`SBAM`) that converts on the way: a fixed field rounds to the nearest 1/65536 and
 clamps, an angle reads as degrees in [0, 360) and wraps when written.
 
+The pairs of instructions the trial mods run back to back most are fused (`vm/vmpairs`, `computation/fusion_compute`).
+When a function is built, the first of each such pair takes a fused opcode that does its own work and then runs the
+second's handler with no dispatch; the second stays in place, so a jump to it still runs it alone. The pairs are a
+call's arguments (`PARAM` then `PARAM`, `PARAM` then `CALL_K`), a field's address then its read (`ADDA_RK` then `LW`
+or `LDP`) and an increment then its store (`ADDI` then `SW`). They fill the opcode byte's last five values.
+
 ## Fuzzing
 
 `ParserFuzz` in the headless tests edits FUA's script library and the trial mods at random and parses each
@@ -337,6 +343,12 @@ library, which it compiles on first use, and runs it; quote a line holding semic
 fua_zs_eval Console.Printf("%d", 6 * 7)
 fua_zs_eval "int a = 2; for (int i = 0; i < 5; i++) a *= 2; Console.Printf(\"%d\", a)"
 ```
+
+In a diagnostics build, `fua_zs_countpairs 1` (dev mode) counts each pair of instructions the interpreter runs back to
+back (`vm/vmpairs`), and `fua_zs_pairs [n|clear]` prints the n run most as `zspair <first> <second> <count>`, every
+one with 0; a public build has no counting check in its loop. `scenarios/zscriptpairs.mjs` runs every trial with
+counting on and prints the pairs run most across them (`--skip trial_stress` leaves out its one hot loop), which
+picked the interpreter's fused instructions.
 
 ## Engine hooks
 

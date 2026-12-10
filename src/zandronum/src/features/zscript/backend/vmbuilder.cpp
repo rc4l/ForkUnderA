@@ -30,6 +30,7 @@
 #include "features/zscript/compat/filesystem.h"
 #include "features/zscript/interface/standins.h"
 #include "features/zscript/computation/fixedfield_compute.h"
+#include "features/zscript/vm/vmpairs.h"
 
 namespace zs {
 
@@ -120,6 +121,8 @@ void VMFunctionBuilder::MakeFunction(VMScriptFunction *func)
 
 	// Copy code block.
 	memcpy(func->Code, &Code[0], Code.Size() * sizeof(VMOP));
+	// [rc4l] The pairs the trials run most become one instruction each.
+	FuseCode(func->Code, Code.Size());
 	memcpy(func->LineInfo, &LineNumbers[0], LineNumbers.Size() * sizeof(LineNumbers[0]));
 
 	// Create constant tables.

@@ -166,6 +166,7 @@ static int ExecScriptFunc(VMFrameStack *stack, VMReturn *ret, int numret)
 		reg.d[a] = *(VM_SHALF *)ptr;
 		NEXTOP;
 	OP(LW):
+	fuse_LW:
 		ASSERTD(a); ASSERTA(B); ASSERTKD(C);
 		GETADDR(PB,KC,X_READ_NIL);
 		reg.d[a] = *(VM_SWORD *)ptr;
@@ -207,6 +208,7 @@ static int ExecScriptFunc(VMFrameStack *stack, VMReturn *ret, int numret)
 		reg.f[a] = *(float *)ptr;
 		NEXTOP;
 	OP(LDP):
+	fuse_LDP:
 		ASSERTF(a); ASSERTA(B); ASSERTKD(C);
 		GETADDR(PB,KC,X_READ_NIL);
 		reg.f[a] = *(double *)ptr;
@@ -424,6 +426,7 @@ static int ExecScriptFunc(VMFrameStack *stack, VMReturn *ret, int numret)
 		*(VM_SHALF *)ptr = reg.d[B];
 		NEXTOP;
 	OP(SW):
+	fuse_SW:
 		ASSERTA(a); ASSERTD(B); ASSERTKD(C);
 		GETADDR(PA,KC,X_WRITE_NIL);
 		*(VM_SWORD *)ptr = reg.d[B];
@@ -777,7 +780,10 @@ static int ExecScriptFunc(VMFrameStack *stack, VMReturn *ret, int numret)
 			::new(param) VMValue(ABCs);
 		}
 		NEXTOP;
+	OP(PARAM_PARAM):
+	OP(PARAM_CALL_K):
 	OP(PARAM):
+	fuse_PARAM:
 		assert(f->NumParam < sfunc->MaxParam);
 		{
 			VMValue *param = &reg.param[f->NumParam++];
@@ -872,6 +878,9 @@ static int ExecScriptFunc(VMFrameStack *stack, VMReturn *ret, int numret)
 				}
 			}
 		}
+		// [rc4l] A fused PARAM goes on to the instruction after it with no dispatch.
+		if (pc->op == OP_PARAM_PARAM) FUSED_THEN(PARAM);
+		if (pc->op == OP_PARAM_CALL_K) FUSED_THEN(CALL_K);
 		NEXTOP;
 	OP(VTBL):
 		ASSERTA(a); ASSERTA(B);
@@ -902,6 +911,7 @@ static int ExecScriptFunc(VMFrameStack *stack, VMReturn *ret, int numret)
 		NEXTOP;
 
 	OP(CALL_K):
+	fuse_CALL_K:
 		ASSERTKA(a);
 		ptr = konsta[a].o;
 		goto Do_CALL;
@@ -1226,9 +1236,11 @@ static int ExecScriptFunc(VMFrameStack *stack, VMReturn *ret, int numret)
 		reg.d[a] = reg.d[B] + konstd[C];
 		NEXTOP;
 	OP(ADDI):
-		ASSERTD(a); ASSERTD(B);
-		reg.d[a] = reg.d[B] + Cs;
+		ADD_I;
 		NEXTOP;
+	OP(ADDI_SW):
+		ADD_I;
+		FUSED_THEN(SW);
 
 	OP(SUB_RR):
 		ASSERTD(a); ASSERTD(B); ASSERTD(C);
@@ -1999,7 +2011,6 @@ static int ExecScriptFunc(VMFrameStack *stack, VMReturn *ret, int numret)
 	OP(ADDA_RR):
 		ASSERTA(a); ASSERTA(B); ASSERTD(C);
 		c = reg.d[C];
-	Do_ADDA:
 		if (reg.a[B] == NULL)	// Leave NULL pointers as NULL pointers
 		{
 			c = 0;
@@ -2007,9 +2018,14 @@ static int ExecScriptFunc(VMFrameStack *stack, VMReturn *ret, int numret)
 		reg.a[a] = (VM_UBYTE *)reg.a[B] + c;
 		NEXTOP;
 	OP(ADDA_RK):
-		ASSERTA(a); ASSERTA(B); ASSERTKD(C);
-		c = konstd[C];
-		goto Do_ADDA;
+		ADDA_K;
+		NEXTOP;
+	OP(ADDA_RK_LW):
+		ADDA_K;
+		FUSED_THEN(LW);
+	OP(ADDA_RK_LDP):
+		ADDA_K;
+		FUSED_THEN(LDP);
 
 	OP(SUBA):
 		ASSERTD(a); ASSERTA(B); ASSERTA(C);

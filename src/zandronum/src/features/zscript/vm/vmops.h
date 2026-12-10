@@ -328,6 +328,13 @@ xx(EQA_K,		beq,	CPRK,		EQA_R,	4, REGT_POINTER)
 // Null check
 xx(NULLCHECK, nullcheck, RP,	NOP, 0, 0) // EmitNullPointerThrow(pA)
 
+// [rc4l] Fused instructions, each the first of a pair the trials run most, which then runs the second, left in place, with no dispatch (vm/vmpairs).
+xx(PARAM_PARAM,	param,	__BCP,		NOP,	0, 0)
+xx(PARAM_CALL_K,	param,	__BCP,		NOP,	0, 0)
+xx(ADDA_RK_LW,	add,	RPRPKI,		NOP,	0, 0)
+xx(ADDA_RK_LDP,	add,	RPRPKI,		NOP,	0, 0)
+xx(ADDI_SW,		addi,	RIRIIs,		NOP,	0, 0)
+
 #undef xx
 
 // clang-format on

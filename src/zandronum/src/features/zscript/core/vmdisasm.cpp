@@ -26,6 +26,7 @@
 #include "features/zscript/compat/engine.h"
 
 #include "features/zscript/vm/vmintern.h"
+#include "features/zscript/vm/vmpairs.h"
 #include "features/zscript/compat/printf.h"
 
 namespace zs {
@@ -291,7 +292,7 @@ void VMDisasm(FILE *out, const VMOP *code, int codesize, const VMScriptFunction 
 			a &= CMP_CHECK | CMP_APPROX;
 			cmp = true;
 		}
-		if (code[i].op == OP_PARAM && code[i].a & REGT_ADDROF)
+		if (UnfusedOp(code[i].op) == OP_PARAM && code[i].a & REGT_ADDROF)
 		{
 			name = "parama";
 		}
@@ -317,7 +318,7 @@ void VMDisasm(FILE *out, const VMOP *code, int codesize, const VMScriptFunction 
 		}
 		printf_wrapper(out, "%08llx: %02x%02x%02x%02x %-8s", starting_offset + (i << 2), code[i].op, code[i].a, code[i].b, code[i].c, name);
 		col = 0;
-		switch (code[i].op)
+		switch (UnfusedOp(code[i].op))
 		{
 		case OP_JMP:
 		//case OP_TRY:

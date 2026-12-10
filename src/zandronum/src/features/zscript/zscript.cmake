@@ -24,6 +24,7 @@ set(ZSCRIPT_SOURCES
 	"${ZSCRIPT_DIR}/backend/vmbuilder.cpp"
 	"${ZSCRIPT_DIR}/vm/vmexec.cpp"
 	"${ZSCRIPT_DIR}/vm/vmframe.cpp"
+	"${ZSCRIPT_DIR}/vm/vmpairs.cpp"
 	"${ZSCRIPT_DIR}/interface/stringformat.cpp"
 	"${ZSCRIPT_DIR}/interface/vmnatives.cpp"
 	"${ZSCRIPT_DIR}/interface/loader.cpp"

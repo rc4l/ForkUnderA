@@ -19,6 +19,8 @@
 #include "features/zscript/interface/eval.h"
 #include "features/zscript/interface/loader.h"
 #include "features/zscript/interface/loadreport.h"
+#include "features/zscript/computation/oppairs_compute.h"
+#include "features/zscript/vm/vmpairs.h"
 #include "features/zscript/zscript.h"
 
 namespace zs {
@@ -133,6 +135,30 @@ DEV_MODE_CCMD (fua_zs_eval)
 	}
 	zs::EvalLine(zs::ComputeEvalCommandLine(argv.args(), argv.argc(), argv[1]).c_str());
 }
+
+#ifdef FUA_DIAGNOSTICS
+// [rc4l] Whether the interpreter counts the instruction pairs it runs back to back, for fua_zs_pairs.
+CUSTOM_CVAR (Bool, fua_zs_countpairs, false, CVAR_FUA_DEV_MODE)
+{
+	zs::PairCounting = self;
+}
+
+// [rc4l] Prints the n instruction pairs run most since the counts were cleared, every one with 0, or clears them with clear.
+DEV_MODE_CCMD (fua_zs_pairs)
+{
+	if (argv.argc() > 1 && !stricmp(argv[1], "clear"))
+	{
+		zs::ClearPairs();
+		return;
+	}
+	const size_t n = argv.argc() > 1 ? size_t(atoi(argv[1])) : 20;
+	uint64_t total = 0;
+	for (const zs::OpPairCount &p : zs::ComputeTopPairs(zs::PairCounts(), 0)) total += p.Count;
+	Printf("zspairs total %llu\n", (unsigned long long)total);
+	for (const zs::OpPairCount &p : zs::ComputeTopPairs(zs::PairCounts(), n))
+		Printf("zspair %s %s %llu\n", zs::OpcodeName(p.First), zs::OpcodeName(p.Second), (unsigned long long)p.Count);
+}
+#endif
 
 // [rc4l] Lists what each mod's ZScript met that FUA stubs, refuses or left out; the load's summary asks players to run it, so it is no dev-mode tool.
 CCMD (fua_zs_warnings)

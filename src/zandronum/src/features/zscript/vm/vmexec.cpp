@@ -28,6 +28,7 @@
 #include "features/zscript/compat/basics.h"
 //#include "r_state.h"
 #include "features/zscript/vm/vmintern.h"
+#include "features/zscript/vm/vmpairs.h"
 #include "features/zscript/core/types.h"
 #include "features/zscript/computation/calltrace_compute.h"
 #include "features/zscript/computation/fixedfield_compute.h"
@@ -50,12 +51,19 @@ void ThrowVMException(VMException *x);
 #define COMPGOTO 1
 #endif
 
+// [rc4l] A diagnostics build counts the pairs run back to back while fua_zs_countpairs is on; a public build has no check at all.
+#ifdef FUA_DIAGNOSTICS
+#define COUNTPAIR	do { if (zs::PairCounting) zs::CountPair(pc); } while (0)
+#else
+#define COUNTPAIR	(void)0
+#endif
+
 #if COMPGOTO
 #define OP(x)	x
-#define NEXTOP	do { pc++; unsigned op = pc->op; a = pc->a; goto *ops[op]; } while(0)
+#define NEXTOP	do { pc++; COUNTPAIR; unsigned op = pc->op; a = pc->a; goto *ops[op]; } while(0)
 #else
 #define OP(x)	case OP_##x
-#define NEXTOP	pc++; break
+#define NEXTOP	pc++; COUNTPAIR; break
 #endif
 
 // [rc4l] Makes frame fr the one the loop runs, with its function's constants and registers.
@@ -67,6 +75,13 @@ void ThrowVMException(VMException *x);
 	konsts = sfunc->KonstS; \
 	konsta = sfunc->KonstA; \
 	f->GetAllRegs(reg.d, reg.f, reg.s, reg.a, reg.param)
+
+// [rc4l] A fused instruction's second half: the instruction after it, which stays in place, run by its own handler with no dispatch.
+#define FUSED_THEN(second)	do { pc++; COUNTPAIR; a = pc->a; goto fuse_##second; } while (0)
+
+// [rc4l] ADDA_RK's and ADDI's work, which their fused forms share.
+#define ADDA_K		ASSERTA(a); ASSERTA(B); ASSERTKD(C); reg.a[a] = reg.a[B] == NULL ? NULL : (VM_UBYTE *)reg.a[B] + konstd[C]
+#define ADD_I		ASSERTD(a); ASSERTD(B); reg.d[a] = reg.d[B] + Cs
 
 #define luai_nummod(a,b)        ((a) - floor((a)/(b))*(b))
 
