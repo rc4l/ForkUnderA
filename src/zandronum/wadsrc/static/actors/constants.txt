@@ -420,6 +420,8 @@ enum
 	CHANF_LOOP = 256,
 	CHANF_NOSTOP = 4096,
 	CHANF_OVERLAP = 8192,
+	CHANF_LOCAL = 16384,	// [Doruk-Aksoy] uzdoom@b7e1a35e6f: only the player whose view the actor is hears it
+	CHANF_SINGULAR = 0x20000,	// [Doruk-Aksoy] uzdoom@acfe82b9a8: start nothing while this sound already plays
 	CHANF_LOOPING = CHANF_LOOP|CHANF_NOSTOP	// [Doruk-Aksoy] uzdoom's stand-in for A_PlaySound's old looping argument
 };
 

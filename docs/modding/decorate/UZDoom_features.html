@@ -1136,6 +1136,33 @@ actor QuietSwitch : CustomInventory
     }
 }
 </code></pre>
+<p><code>A_StartSound</code>'s flags take <code>CHANF_LOCAL</code> and <code>CHANF_SINGULAR</code> too. <code>CHANF_LOCAL</code> plays the sound as
+<code>A_PlaySound</code>'s <code>local</code> does, heard without attenuation only by whoever views from the caller; a local loop with
+<code>CHANF_NOSTOP</code> does not restart while that player hears it, and ACS <code>PlaySound</code> takes the flag in its channel.
+<code>CHANF_SINGULAR</code> starts nothing while the same sound already plays anywhere, as SNDINFO's <code>$singular</code> does for every
+start of a sound. In a netgame each client weighs both flags against the sounds it holds.</p>
+<pre><code>// A beacon that hums once however many are placed, and tells only the player carrying it that it is armed.
+actor HummingBeacon
+{
+    States
+    {
+    Spawn:
+        TNT1 A 0
+        TNT1 A -1 A_StartSound(&quot;plats/pt1_mid&quot;, CHAN_BODY, CHANF_SINGULAR|CHANF_LOOPING)
+        Stop
+    }
+}
+
+actor BeaconArmer : CustomInventory
+{
+    States
+    {
+    Pickup:
+        TNT1 A 0 A_StartSound(&quot;misc/spawn&quot;, CHAN_ITEM, CHANF_LOCAL)
+        Stop
+    }
+}
+</code></pre>
 <p><code>A_SetBlend(color1, alpha, tics, color2, alpha2)</code> takes the alpha it fades to as its last argument, so a fade can come
 in as well as go out; either way the view is clear when it ends, as in UZDoom. Given no <code>color2</code> and no <code>alpha2</code>, the fade
 keeps its colour as it goes out, as Zandronum's always did (UZDoom's turns it black on the way). <code>A_WeaponOffset(x, y, flags)</code> moves the weapon as <code>A_OverlayOffset</code> moves its layer, with the same <code>WOF_</code> flags; <code>A_WeaponReady</code> sets it back

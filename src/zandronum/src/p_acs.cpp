@@ -7100,9 +7100,9 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 						{
 							sid = GetActorSound(spot, args[1]);
 						}
-						if (sid != 0 && spot != NULL && local)
+						if (sid != 0 && spot != NULL && (local || (chan & CHAN_LOCAL)))	// [Doruk-Aksoy] uzdoom@b7e1a35e6f: or CHANF_LOCAL in the channel
 						{
-							zx::netreplication::PlayLocalSound(spot, looping ? (chan | CHAN_LOOP) : chan, sid, vol);
+							zx::netreplication::PlayLocalSound(spot, looping ? (chan | CHAN_LOOP | CHAN_NOSTOP) : chan, sid, vol);	// [Doruk-Aksoy] uzdoom@b7e1a35e6f: a loop does not restart itself
 						}
 						else if (sid != 0)
 						{

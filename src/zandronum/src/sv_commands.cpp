@@ -4507,7 +4507,7 @@ void SERVERCOMMANDS_SetSideFlags( ULONG ulSide, ULONG ulPlayerExtra, ServerComma
 //*****************************************************************************
 //*****************************************************************************
 //
-void SERVERCOMMANDS_Sound( LONG lChannel, const char *pszSound, float fVolume, float fAttenuation, ULONG ulPlayerExtra, ServerCommandFlags flags, int pitch )
+void SERVERCOMMANDS_Sound( LONG lChannel, const char *pszSound, float fVolume, float fAttenuation, ULONG ulPlayerExtra, ServerCommandFlags flags, int pitch, float startTime )
 {
 	ServerCommands::Sound command;
 	command.SetChannel( lChannel );
@@ -4515,6 +4515,7 @@ void SERVERCOMMANDS_Sound( LONG lChannel, const char *pszSound, float fVolume, f
 	command.SetVolume( ComputeSoundVolumeToWire( fVolume ) );
 	command.SetAttenuation( NETWORK_AttenuationFloatToInt ( fAttenuation ) );
 	command.SetPitch( pitch );	// [rc4l] -1 = default
+	command.SetStartTime( startTime );	// [Doruk-Aksoy] uzdoom@b7e1a35e6f: a local sound started partway in
 	command.sendCommandToClients ( ulPlayerExtra, flags );
 }
 

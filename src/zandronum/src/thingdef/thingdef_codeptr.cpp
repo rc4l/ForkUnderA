@@ -513,7 +513,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_PlaySound)
 	const int enginePitch = ComputeStartSoundPitch( pitch );
 	if ( local )
 	{
-		zx::netreplication::PlayLocalSound( self, looping ? ( channel | CHAN_LOOP ) : channel, soundid, volume, enginePitch );
+		zx::netreplication::PlayLocalSound( self, looping ? ( channel | CHAN_LOOP | CHAN_NOSTOP ) : channel, soundid, volume, enginePitch );	// [Doruk-Aksoy] uzdoom@b7e1a35e6f: a loop does not restart itself
 		return;
 	}
 
@@ -743,6 +743,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_PlaySoundEx)
 //   CHANF_NOSTOP  -- do not start while the actor already plays this sound on the slot, as uzdoom's S_PlaySoundPitch checks.
 //   CHANF_LOOP    -- loop, with the same server-side looping-channel bookkeeping as A_PlaySound.
 //   CHANF_LISTENERZ, CHANF_MAYBE_LOCAL, CHANF_UI, CHANF_NOPAUSE -- passed on with the sound, as the channel flags they are here.
+//   CHANF_LOCAL    -- [Doruk-Aksoy] heard unplaced at full volume only by the player whose view the actor is.
+//   CHANF_SINGULAR -- [Doruk-Aksoy] start nothing while this sound already plays anywhere, as SNDINFO's $singular.
 // `pitch` is honoured by the networked-sound-pitch change, and `startTime` starts the sound that many seconds in.
 //
 //==========================================================================
@@ -768,6 +770,13 @@ static void StartSoundFromState(AActor *self, FSoundID soundid, int slot, int fl
 	// to this engine's NORM_PITCH=128 integer scale; -1 means "no explicit pitch" so the normal
 	// (possibly randomised) default is used and the client computes its own.
 	const int enginePitch = ComputeStartSoundPitch( pitch );
+
+	// [Doruk-Aksoy] uzdoom@b7e1a35e6f: a local sound plays with no source for whoever views from this actor, its loop and CHANF_NOSTOP with it.
+	if ( flags & CHAN_LOCAL )
+	{
+		zx::netreplication::PlayLocalSound( self, ( flags & CHANF_LOOP ) ? ( channel | CHAN_LOOP ) : channel, soundid, volume, enginePitch, startTime );
+		return;
+	}
 
 	if ( flags & CHANF_LOOP )
 	{
