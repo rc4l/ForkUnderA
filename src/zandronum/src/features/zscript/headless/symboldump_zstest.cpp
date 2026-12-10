@@ -170,6 +170,17 @@ TEST(SymbolDump, HashesFollowTheCodeAndNotItsLayout)
 	EXPECT_NE(edited["class:Base"][Hash], rows["class:Base"][Hash]);
 }
 
+// [rc4l] A default longer than the printer's old buffer, which overran it under AddressSanitizer when the tracker dumped UZDoom's library.
+TEST(SymbolDump, AFloatDefaultOfAnyLengthIsPrintedWithinItsText)
+{
+	Rows one, two;
+	ASSERT_TRUE(DumpRows("class Far { void Reach(double d = 1e300) {} }", one));
+	ASSERT_TRUE(DumpRows("class Far { void Reach(double d = 2e300) {} }", two));
+	ASSERT_EQ(one.count("fn:Far.Reach"), 1u);
+	ASSERT_EQ(two.count("fn:Far.Reach"), 1u);
+	EXPECT_NE(one["fn:Far.Reach"][Hash], two["fn:Far.Reach"][Hash]);
+}
+
 TEST(SymbolDump, AScriptThatDoesNotParseGivesNoDump)
 {
 	Rows rows;

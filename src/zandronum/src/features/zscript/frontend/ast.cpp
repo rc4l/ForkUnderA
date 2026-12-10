@@ -28,6 +28,7 @@
 #include "features/zscript/frontend/zcc_parser.h"
 #include "zcc-parse.h"
 #include "features/zscript/compat/printf.h"
+#include "features/zscript/computation/floatliteral_compute.h"
 
 namespace zs {
 
@@ -194,16 +195,11 @@ public:
 		size_t len = mysnprintf(buf, countof(buf), "%08x", x);
 		Add(buf, len);
 	}
+	// [rc4l] Written at its full length, where a fixed buffer took a large value's digits past its end.
 	void AddFloat(double f, bool single)
 	{
-		char buf[32];
-		size_t len = mysnprintf(buf, countof(buf), "%.4f", f);
-		if (single)
-		{
-			buf[len++] = 'f';
-			buf[len] = '\0';
-		}
-		Add(buf, len);
+		const std::string text = ComputeFloatLiteral(f, single);
+		Add(text.c_str(), text.size());
 	}
 private:
 	FString Str;
