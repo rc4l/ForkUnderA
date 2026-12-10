@@ -377,40 +377,6 @@ TEST(ProbeDrawnKeep, PlacesAreKeptHalfATicApartTheOldestOut)
 	EXPECT_EQ(fixed_t((long long)SNAP_PROBE_DRAWN + 2), ring[SNAP_PROBE_DRAWN - 1].x);
 }
 
-TEST(FlightTurn, AStraightOrFallingFlightNeverTurns)
-{
-	SnapTurnTrack t;
-	EXPECT_EQ(SNAPTURN_NONE, ComputeFlightTurn(t, 10 * PT_UNIT, 0, 0));
-	EXPECT_EQ(SNAPTURN_NONE, ComputeFlightTurn(t, 10 * PT_UNIT, 0, 0));
-	SnapTurnTrack g;
-	for (int k = 0; k < 6; ++k)
-		EXPECT_EQ(SNAPTURN_NONE, ComputeFlightTurn(g, PT_UNIT, 0, -k * PT_UNIT));
-	EXPECT_FALSE(g.turned);
-}
-
-TEST(FlightTurn, AChangeTurnsAndTheFirstIsMarked)
-{
-	SnapTurnTrack t;
-	ComputeFlightTurn(t, 10 * PT_UNIT, 0, 0);
-	EXPECT_EQ(SNAPTURN_FIRST, ComputeFlightTurn(t, 9 * PT_UNIT, 1, 0));
-	EXPECT_EQ(SNAPTURN_TURN, ComputeFlightTurn(t, 9 * PT_UNIT, 2, 0));
-	// [Kaori-Chani] Stopping forgets the last velocity, so the next flight starts afresh.
-	EXPECT_EQ(SNAPTURN_NONE, ComputeFlightTurn(t, 0, 0, 0));
-	EXPECT_EQ(SNAPTURN_NONE, ComputeFlightTurn(t, PT_UNIT, 0, 0));
-	EXPECT_TRUE(t.turned);
-}
-
-TEST(FlightTurn, ABounceCountsOnce)
-{
-	SnapTurnTrack t;
-	ComputeFlightTurn(t, PT_UNIT, 0, -2 * PT_UNIT);
-	ComputeFlightTurn(t, PT_UNIT, 0, -3 * PT_UNIT);
-	ComputeFlightTurn(t, PT_UNIT, 0, -4 * PT_UNIT);
-	EXPECT_EQ(SNAPTURN_FIRST, ComputeFlightTurn(t, PT_UNIT, 0, 4 * PT_UNIT));
-	EXPECT_EQ(SNAPTURN_NONE, ComputeFlightTurn(t, PT_UNIT, 0, 3 * PT_UNIT));
-	EXPECT_EQ(SNAPTURN_NONE, ComputeFlightTurn(t, PT_UNIT, 0, 2 * PT_UNIT));
-}
-
 TEST(ProbeText, TheStopsLineCarriesEveryCount)
 {
 	SnapProbeTotals tot;
@@ -513,12 +479,4 @@ TEST(ProbeText, TheGravityAndSeekerLines)
 	EXPECT_STREQ("[snap] missile seekers: 38 mirrors turned in flight (210 turns) | drawn place"
 		" off the server's at a fresh record after a turn: avg 4.1, max 22.5 units, straight"
 		" flight avg 0.5 | top: Tracer 38", text);
-}
-
-TEST(ProbeText, TheServersTurnsLine)
-{
-	char text[256];
-	ComputeFlightTurnsText(1840, 212, 4457, text, sizeof(text));
-	EXPECT_STREQ("[snap] missile turns: 1840 in flight on 212 missiles over 4457 tics"
-		" | remainders 6 B each (SNAP_ENTER_VELFRAC_BYTES), 10.8 KB before markers", text);
 }

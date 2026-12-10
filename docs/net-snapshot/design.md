@@ -3068,7 +3068,8 @@ traces, `snap_monstersnear`, the first ghost harness (`snap_ghosttest`, `snap_gh
 `shadow walk`, `stateidx`, the qstate marginals, `ptickphase` with its stock-file timers,
 `missile leave age`, `re-entry classes`, `cone exempt` and `terminal detail`. The experiment
 `fua_snap_event_copies` went too, its answer one copy (§5.5), now `SNAPCL_EVENT_COPIES`, the
-`[snap] flags` line's records per flag bit, and the `[snap] flags forced` census (§9.3).
+`[snap] flags` line's records per flag bit, the `[snap] flags forced` census (§9.3), and
+`fua_snap_missileturns`, the server's count of missile turns in flight.
 
 **A sweep in two directions, neither done.** A field written every capture and read nowhere is live
 work producing nothing; a field read but no longer written reads as data. Both have cost sessions

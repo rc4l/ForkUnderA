@@ -475,9 +475,7 @@ a client's own to its console), `fua_snap_cosmetics` with an optional filter (th
 cosmetic set), `fua_snap_record` with a file name and `fua_snap_stoprecord` (the `.zsnap` recorder,
 server only), `fua_snap_planedump` (no argument, all, or a sector index), `fua_snap_sectorcheck`
 with a tag, `fua_snap_soundcount`, `fua_snap_polycheck`, `fua_csnap_planetrace` (client only; a
-sector index, -1 for every write), `fua_snap_linkcensus` (the link graph at each join) and
-`fua_snap_missileturns` (`start`, then no argument: missile turns in flight and their re-send's
-cost, ghostactor.md's missile probe).
+sector index, -1 for every write) and `fua_snap_linkcensus` (the link graph at each join).
 `fua_snap_planedump` walks `sectors[]` by index, since a linked lift is driven from a control sector
 that is not the one on screen; run it on the server and each client at the same moment and diff the
 output. `d` is the authoritative plane, so a sector at another `d` on one machine is the divergence;

@@ -463,12 +463,6 @@ group isn't taken.
 place, and `ComputeProbeStopsText`, `ComputeProbeStopText`, `ComputeProbeGravityText` and
 `ComputeProbeSeekersText` write the lines.
 
-On the server, `fua_snap_missileturns start` counts missile turns in flight from then, and
-`fua_snap_missileturns` prints them with the cost of re-sending their remainders, before markers
-(`ComputeFlightTurnsText`, `SNAP_ENTER_VELFRAC_BYTES` each). A turn (`ComputeFlightTurn`) is any
-velocity change other than the steady Z change of the tics before, while the missile moved on
-both; a bounce counts once.
-
 ## Data structures
 
 Per id, for the whole id space and allocated on first use: the mirror pointer (`g_mirror`) with the
@@ -852,8 +846,7 @@ the 100% line gate:
   and after a turn, the turn's own aside; the marks taken once; a trail only from the stop to
   Death; settling; finishing with Death with the stop, after it or never, each clear and a trail;
   the drawn places kept half a tic apart, the oldest out; the drawn place interpolated, exact, the
-  nearer within a tic, or none; the server's turn test
-  (straight, falling, a change, the first, a stop, a bounce once); and the five lines.
+  nearer within a tic, or none; and the four lines.
 - `computation/shot_compute_test.cpp`: a server spawn counted only when its class was predicted in
   the window (`ComputeShotPuffCandidate`), a server puff doubling the predicted one it lands on,
   class, place and time each refusing a pair at its edge, and each predicted puff pairing once,

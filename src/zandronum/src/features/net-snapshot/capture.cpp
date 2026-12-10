@@ -2751,65 +2751,6 @@ static void snap_NoteTerminal(AActor * pActor)
 
 
 
-// [Kaori-Chani] The missile turns fua_snap_missileturns counts once started: each id's missile and
-// the velocity it last saw, the turns, the missiles that made them, and the tic counting began.
-struct SnapTurnSeen
-{
-	SnapTurnTrack	t;
-	const AActor*	pActor;
-};
-static TMap<unsigned int, SnapTurnSeen>	g_turnSeen;
-static unsigned int						g_turns = 0, g_turnMissiles = 0;
-static int								g_turnSince = -1;
-
-// [Kaori-Chani] One missile's velocity this tic against its last, a turn in flight counted.
-static void snap_NoteTurn(AActor* pActor)
-{
-	if ((g_turnSince < 0) || ((pActor->flags & MF_MISSILE) == 0) || (pActor->NetID == 0))
-		return;
-	SnapTurnSeen* pSeen = g_turnSeen.CheckKey(pActor->NetID);
-	if ((pSeen == NULL) || (pSeen->pActor != pActor))
-	{
-		SnapTurnSeen fresh;
-		fresh.pActor = pActor;
-		g_turnSeen[pActor->NetID] = fresh;
-		pSeen = g_turnSeen.CheckKey(pActor->NetID);
-	}
-	const int turn = ComputeFlightTurn(pSeen->t, pActor->velx, pActor->vely, pActor->velz);
-	if (turn != SNAPTURN_NONE)
-		++g_turns;
-	if (turn == SNAPTURN_FIRST)
-		++g_turnMissiles;
-}
-
-// [Kaori-Chani] The re-send's cost: with `start`, counts missile turns in flight from now, and
-// without, prints them since the start (ghostactor.md, The missile probe).
-DEV_MODE_CCMD(fua_snap_missileturns)
-{
-	if (NETWORK_GetState() != NETSTATE_SERVER)
-	{
-		Printf("fua_snap_missileturns is only available on a server.\n");
-		return;
-	}
-	if ((argv.argc() > 1) && (stricmp(argv[1], "start") == 0))
-	{
-		g_turnSeen.Clear();
-		g_turns = g_turnMissiles = 0;
-		g_turnSince = gametic;
-		Printf("[snap] missile turns: counting from tic %d\n", gametic);
-		return;
-	}
-	if (g_turnSince < 0)
-	{
-		Printf("fua_snap_missileturns: not counting; start it with fua_snap_missileturns start.\n");
-		return;
-	}
-	char text[256];
-	ComputeFlightTurnsText(g_turns, g_turnMissiles, (unsigned int)(gametic - g_turnSince), text,
-		sizeof(text));
-	Printf("%s\n", text);
-}
-
 static void snap_NoteStraightness(AActor* pActor)
 {
 	if ((pActor == NULL) || (pActor->NetID == 0) || (pActor->NetID >= SNAP_MAXID))
@@ -4149,7 +4090,6 @@ static void snap_CaptureAndMeasure()
 			// the PREVIOUS tic.
 			snap_NoteBranch(pActor);
 			snap_NoteStraightness(pActor);
-			snap_NoteTurn(pActor);
 
 			SnapEntityState state;
 			snap_CaptureActor(pActor, state);
