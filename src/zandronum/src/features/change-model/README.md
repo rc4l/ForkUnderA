@@ -15,6 +15,8 @@ action native A_ResetModelFlags();
   surfaces' skins under `CMDL_USESURFACESKIN`), a skin per slot, and UZDoom's `MDL_` bits set and cleared. Each
   rule is UZDoom's `ChangeModelNative`, `SetModelFlag`, `ClearModelFlag` and `ResetModelFlags`. A model file
   that is not there keeps the frame's own model, a skin that is not there the frame's own skin.
+- **DECORATE.** UZDoom's flag actions are ZScript's alone (`version("4.12")`); ours are DECORATE's too. A DECORATE
+  `""` reaches a string parameter as the name `None`, which the two paths read as empty.
 - **Who changes.** `A_ChangeModel` changes the item or weapon whose state runs it, its player with
   `CMDL_WEAPONTOPLAYER`, and the player for a `CustomInventory` state, as UZDoom; the flag actions the actor
   whose state runs them.

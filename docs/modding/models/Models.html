@@ -141,7 +141,7 @@ an empty name or a file that is not found gives the slot back the frame's own sk
 <li><code>A_SetModelFlag</code> and <code>A_ClearModelFlag</code> take the <code>MDL_</code> constants (<code>MDL_USEACTORPITCH</code>,
 <code>MDL_USEACTORROLL</code>, <code>MDL_DONTCULLBACKFACES</code>, <code>MDL_FORCECULLBACKFACES</code>, <code>MDL_NOPERPIXELLIGHTING</code>…)
 over what <code>MODELDEF</code> says; <code>A_ResetModelFlags</code> drops both. Bits of UZDoom's keywords listed as not supported
-below do nothing.</li>
+below do nothing. UZDoom lets only ZScript call these three; here DECORATE can.</li>
 <li>Four models a frame and 32 surfaces a model: a change past them is refused with a message in the console.</li>
 <li>Saves keep the change, and a player joining late sees it.</li>
 </ul>

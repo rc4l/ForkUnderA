@@ -7082,6 +7082,12 @@ static std::string ChangeModelName(FName name)
 	return name == NAME_None ? std::string() : std::string(name.GetChars());
 }
 
+// [Doruk-Aksoy] A DECORATE "" is kept as the name None, which a string parameter reads as its text, so that is empty too.
+static std::string ChangeModelPath(const char *path)
+{
+	return stricmp(path, FName(NAME_None).GetChars()) == 0 ? std::string() : std::string(path);
+}
+
 // [Doruk-Aksoy] uzdoom@b55ffdbfd3: the caller's models, skins and frames changed (features/change-model), on the item or weapon whose state runs it unless CMDL_WEAPONTOPLAYER moves a weapon's to its player; the animation arguments are IQM's and ignored.
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_ChangeModel)
 {
@@ -7098,10 +7104,10 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_ChangeModel)
 	zx::changemodel::ChangeArgs args;
 	args.modelDef = ChangeModelName(modeldef);
 	args.modelIndex = modelindex;
-	args.modelPath = modelpath;
+	args.modelPath = ChangeModelPath(modelpath);
 	args.model = ChangeModelName(model);
 	args.skinIndex = skinindex;
-	args.skinPath = skinpath;
+	args.skinPath = ChangeModelPath(skinpath);
 	args.skin = ChangeModelName(skin);
 	args.flags = flags;
 	args.generator = generatorindex;
