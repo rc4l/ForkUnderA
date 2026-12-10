@@ -1361,12 +1361,8 @@ unsigned int zx::netsnapshot::LastCosmetic()
 //*****************************************************************************
 //	BRANCH EVENTS
 
-// Blind copies of each event on consecutive frames: two cost twice the bytes
-// and turn 5% loss into 0.25%.
-CVAR(Int, fua_snap_event_copies, 1, CVAR_ARCHIVE | CVAR_NOSETBYACS)
-
-// Deaths take SNAPCL_EVENT_TERMINAL_COPIES copies spaced apart, since a burst
-// drops consecutive frames together.
+// [Kaori-Chani] Events take SNAPCL_EVENT_COPIES blind copies on consecutive frames and deaths
+// SNAPCL_EVENT_TERMINAL_COPIES spaced apart, since a burst drops consecutive frames together.
 
 // The share of a frame's budget the missile band may take, so a plasma burst
 // cannot starve every monster (`bands capped` on the reserve line).
@@ -1899,7 +1895,7 @@ void zx::netsnapshot::QueueEvent(unsigned int client, WORD id, BYTE type,
 static void snapcl_EventDelivery(const SnapPendingEvent& ev, unsigned int& copies,
 	unsigned int& spacing, unsigned int& deadline)
 {
-	ComputeEventDelivery(ev.bTerminal, (int)fua_snap_event_copies, copies, spacing, deadline);
+	ComputeEventDelivery(ev.bTerminal, copies, spacing, deadline);
 }
 
 // Drop everything past its deadline, counting the two expiry causes apart.
