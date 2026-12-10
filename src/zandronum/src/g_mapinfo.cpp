@@ -2647,6 +2647,7 @@ void G_ParseMapInfo (FString basemapinfo)
 	atterm(ClearMapinfo);
 	zx::monsterstairs::ResetGameInfo();	// [Doruk-Aksoy] GAMEINFO's choice is read again below, never inherited from the last wad set
 	gameinfo.fua_duplicateClasses = zx::decorateuzdoom::kDuplicateFirstWins;	// [Doruk-Aksoy] likewise read again below
+	gameinfo.fua_partialTranslations = false;	// [Doruk-Aksoy] likewise read again below
 	GI_ResetMoveSpeeds();
 
 	// Parse the default MAPINFO for the current game. This lump *MUST* come from zdoom.pk3.

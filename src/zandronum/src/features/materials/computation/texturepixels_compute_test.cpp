@@ -222,3 +222,111 @@ TEST(TexturePixels, ReadsTrueColorUnlessPaletteTranslated)
 	EXPECT_TRUE(ComputeReadsTrueColor(false, 5, true));
 	EXPECT_FALSE(ComputeReadsTrueColor(false, 5, false));
 }
+
+// [Doruk-Aksoy] A partial translation needs it switched on, a picture of its own colours, not composited, and a real translation.
+TEST(TexturePixels, UsesPartialTranslationOnlyWhenAllHold)
+{
+	EXPECT_TRUE(ComputeUsesPartialTranslation(true, false, false, 5));
+	EXPECT_FALSE(ComputeUsesPartialTranslation(false, false, false, 5));
+	EXPECT_FALSE(ComputeUsesPartialTranslation(true, true, false, 5));
+	EXPECT_FALSE(ComputeUsesPartialTranslation(true, false, true, 5));
+	EXPECT_FALSE(ComputeUsesPartialTranslation(true, false, false, 0));
+	EXPECT_FALSE(ComputeUsesPartialTranslation(true, false, false, -1));
+}
+
+namespace {
+
+// [Doruk-Aksoy] A picture as CreateTexBuffer copies it three ways: its own colours, on the base palette, and translated.
+struct PartialPicture
+{
+	std::vector<unsigned char> own, flat, translated;
+
+	void Add(const unsigned char ownRgba[4], const unsigned char base[4], const unsigned char trans[4])
+	{
+		own.insert(own.end(), ownRgba, ownRgba + 4);
+		flat.insert(flat.end(), base, base + 4);
+		translated.insert(translated.end(), trans, trans + 4);
+	}
+
+	std::vector<unsigned char> Run()
+	{
+		ComputePartialTranslation(own.data(), flat.data(), translated.data(), (int)own.size() / 4);
+		return translated;
+	}
+};
+
+const unsigned char kSuitGreen[4] = { 0, 167, 0, 255 };   // [Doruk-Aksoy] a suit index on the base palette
+const unsigned char kSuitRed[4] = { 167, 0, 0, 255 };     // [Doruk-Aksoy] that index translated
+const unsigned char kGold[4] = { 200, 160, 40, 255 };     // [Doruk-Aksoy] an index the translation leaves alone
+const unsigned char kClear[4] = { 0, 0, 0, 0 };
+
+} // namespace
+
+// [Doruk-Aksoy] A Doom-format picture's own colours are its palette's, so its result is the translated picture byte for byte.
+TEST(TexturePixels, PartialTranslationOfPalettedPictureIsTheTranslation)
+{
+	PartialPicture p;
+	p.Add(kSuitGreen, kSuitGreen, kSuitRed);
+	p.Add(kGold, kGold, kGold);
+	p.Add(kClear, kClear, kClear);
+	const std::vector<unsigned char> expected = p.translated;
+	EXPECT_EQ(expected, p.Run());
+}
+
+// [Doruk-Aksoy] A translation that changes no index leaves every texel its own colour, partial alpha included.
+TEST(TexturePixels, IdentityPartialTranslationKeepsOwnColours)
+{
+	const unsigned char ownGreen[4] = { 10, 180, 20, 255 };
+	const unsigned char ownGold[4] = { 210, 150, 30, 128 };
+	PartialPicture p;
+	p.Add(ownGreen, kSuitGreen, kSuitGreen);
+	p.Add(ownGold, kGold, kGold);
+	const std::vector<unsigned char> expected = p.own;
+	EXPECT_EQ(expected, p.Run());
+}
+
+// [Doruk-Aksoy] Unchanged indices keep their exact colour; changed ones take the translated colour, scaled, with the texel's own alpha.
+TEST(TexturePixels, MixedPartialTranslation)
+{
+	const unsigned char ownGreen[4] = { 0, 167, 0, 200 };
+	const unsigned char ownGold[4] = { 201, 161, 41, 255 };
+	const unsigned char ownClear[4] = { 5, 6, 7, 0 };
+	PartialPicture p;
+	p.Add(ownGreen, kSuitGreen, kSuitRed);
+	p.Add(ownGold, kGold, kGold);
+	p.Add(ownClear, kSuitGreen, kSuitRed);
+	const std::vector<unsigned char> out = p.Run();
+	const std::vector<unsigned char> expected = { 167, 0, 0, 200, 201, 161, 41, 255, 5, 6, 7, 0 };
+	EXPECT_EQ(expected, out);
+}
+
+// [Doruk-Aksoy] Two greens the palette matched to one index stay two shades, and a bright one clamps at full.
+TEST(TexturePixels, PartialTranslationKeepsShadesOfOneIndex)
+{
+	const unsigned char bright[4] = { 0, 239, 0, 255 };
+	const unsigned char dim[4] = { 0, 120, 0, 255 };
+	const unsigned char base[4] = { 0, 160, 0, 255 };
+	const unsigned char trans[4] = { 250, 100, 0, 255 };
+	PartialPicture p;
+	p.Add(bright, base, trans);
+	p.Add(dim, base, trans);
+	const std::vector<unsigned char> out = p.Run();
+	EXPECT_EQ(255, out[0]);
+	EXPECT_EQ(149, out[1]);
+	EXPECT_EQ(0, out[2]);
+	EXPECT_EQ(188, out[4]);
+	EXPECT_EQ(75, out[5]);
+	EXPECT_NE(out[1], out[5]);
+}
+
+// [Doruk-Aksoy] A changed index of black on the base palette has no brightness to scale by, so the texel takes the translated colour as is.
+TEST(TexturePixels, PartialTranslationOfBlackIndexIsUnscaled)
+{
+	const unsigned char own[4] = { 3, 3, 3, 255 };
+	const unsigned char base[4] = { 0, 0, 0, 255 };
+	const unsigned char trans[4] = { 40, 0, 0, 255 };
+	PartialPicture p;
+	p.Add(own, base, trans);
+	const std::vector<unsigned char> expected = { 40, 0, 0, 255 };
+	EXPECT_EQ(expected, p.Run());
+}

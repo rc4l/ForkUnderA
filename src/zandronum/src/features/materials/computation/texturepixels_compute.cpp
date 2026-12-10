@@ -2,6 +2,7 @@
 // Copyright (C) 2026 rc4l
 
 #include "features/materials/computation/texturepixels_compute.h"
+#include "features/truecolorfont/computation/truecolorfont_compute.h"
 
 #include <string.h>
 #include <cstddef>
@@ -22,6 +23,32 @@ size_t ComputeDecodeWindow(const size_t *bytes, size_t count, size_t budget)
 bool ComputeReadsTrueColor(bool complex, int translation, bool luminance)
 {
 	return complex || luminance || translation <= 0;
+}
+
+bool ComputeUsesPartialTranslation(bool enabled, bool complex, bool basePalette, int translation)
+{
+	return enabled && !complex && !basePalette && translation > 0;
+}
+
+void ComputePartialTranslation(const unsigned char *own, const unsigned char *flat, unsigned char *translated, int count)
+{
+	for (int i = 0; i < count; i++, own += 4, flat += 4, translated += 4)
+	{
+		const bool changed = translated[0] != flat[0] || translated[1] != flat[1] || translated[2] != flat[2];
+		if (!changed || own[3] == 0)
+		{
+			memcpy(translated, own, 4);
+			continue;
+		}
+		const int lumOwn = zx::truecolorfont::ComputeLuminance(own[0], own[1], own[2]);
+		const int lumFlat = zx::truecolorfont::ComputeLuminance(flat[0], flat[1], flat[2]);
+		for (int c = 0; lumFlat > 0 && c < 3; c++)
+		{
+			const int v = (translated[c] * lumOwn + lumFlat / 2) / lumFlat;
+			translated[c] = (unsigned char)(v < 255 ? v : 255);
+		}
+		translated[3] = own[3];
+	}
 }
 
 unsigned int ComputeAverageColor(const unsigned char *rgba, int count, bool scale, int maxOut)

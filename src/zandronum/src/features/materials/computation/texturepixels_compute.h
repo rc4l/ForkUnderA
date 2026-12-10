@@ -16,6 +16,12 @@ size_t ComputeDecodeWindow(const size_t *bytes, size_t count, size_t budget);
 // [Doruk-Aksoy] Whether FTexturePixels::CreateTexBuffer copies the texture's own true colours, which a translation not by luminance replaces with its paletted pixels.
 bool ComputeReadsTrueColor(bool complex, int translation, bool luminance);
 
+// [Doruk-Aksoy] Whether a translated picture keeps its own true colours where the translation changes nothing: GAMEINFO's fua_partialtranslations on, a picture not of the base palette.
+bool ComputeUsesPartialTranslation(bool enabled, bool complex, bool basePalette, int translation);
+
+// [Doruk-Aksoy] Over `count` RGBA texels in place: where `translated` equals `flat` (the picture on the base palette) the texel becomes `own`, else `translated` scaled by own's brightness over flat's, with own's alpha.
+void ComputePartialTranslation(const unsigned char *own, const unsigned char *flat, unsigned char *translated, int count);
+
 // [rc4l] The average colour of `count` RGBA texels as 0xFFRRGGBB, scaled so its brightest channel reaches `maxOut` when `scale`; white for no texels.
 unsigned int ComputeAverageColor(const unsigned char *rgba, int count, bool scale, int maxOut);
 
