@@ -6,7 +6,7 @@ import { PCD, SCRIPT } from "../src/acs.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 import { HUMMER, HUMMER_ED, HUMMER_TID, HUM, DEATH, CLIENT_CVARS, HUMMER_SPOTS, NEAR_START,
   MID_START, FAR_STARTS, LIMIT_RANGE, CULL_DIST, DECORATE, SNDINFO, SCRIPTS, CONFIGS,
-  buildCrowdMap, buildCrowdPk3, humming, warned, crowdFaults, mustHear }
+  buildCrowdMap, buildCrowdPk3, humming, warned, crowdFaults }
   from "../scenarios/netloopcrowd.mjs";
 
 const dist = ([x, y], [u, v]) => Math.hypot(x - u, y - v);
@@ -72,12 +72,6 @@ test("a client fails on missing hums it must hear, any hum after, or any warning
     [`x still plays ${HUM} on 3 channel(s) after the deaths`]);
   assert.deepEqual(crowdFaults("x", { ...ok, warnings: 4 }),
     [`x warned "couldn't find actor" 4 time(s) at the deaths`]);
-});
-
-test("all must hear the hums at legacy; at level 3 one that hears none is past the cull", () => {
-  assert.equal(mustHear("legacy", 0), true);
-  assert.equal(mustHear("snap3", 4), true);
-  assert.equal(mustHear("snap3", 0), false);
 });
 
 test("legacy and level 3, each with a player and two observers, muted and showing warnings", () => {

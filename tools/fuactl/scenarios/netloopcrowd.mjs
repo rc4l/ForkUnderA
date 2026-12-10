@@ -19,7 +19,8 @@ export const CLIENT_CVARS = { snd_sfxvolume: 0, cl_showwarnings: 1 };
 // [Kaori-Chani] Four hummers well inside the death sound's 256-unit limit range of each other.
 export const HUMMER_SPOTS = [[224, 224], [224, 288], [288, 224], [288, 288]];
 // [Kaori-Chani] The player's start, then the starts the observers take by player number: one
-// inside the 4096 cull, which holds mirrors, and past it, where only kept loops are.
+// inside fua_snap_cull_dist and one past it, which only lowers a record's band, so every client
+// holds the hummers' mirrors.
 export const NEAR_START = [64, 256], MID_START = [2400, 256];
 export const FAR_STARTS = [[4960, 256], [4960, 384]];
 export const LIMIT_RANGE = 256, CULL_DIST = 4096;
@@ -103,11 +104,7 @@ export function crowdFaults(name, { before, after, warnings, mustHear }) {
   return faults;
 }
 
-// [Kaori-Chani] Whether a client must hear the hums before the deaths: every client at legacy; at
-// level 3 one past the cull holds them kept, unheard, and is the one whose warning is judged.
-export const mustHear = (configName, before) => (configName !== "snap3") || (before !== 0);
-
-export async function judgeNetplay(set, label, { config }) {
+export async function judgeNetplay(set, label) {
   const sc = set.server.c;
   const listed = async (m) => humming(await cap.exec(m.c, "listsoundchannels", { quietMs: 300 }));
   // [Kaori-Chani] Two seconds in, so every hum has started, a level-3 one on its mirror.
@@ -121,16 +118,14 @@ export async function judgeNetplay(set, label, { config }) {
   for (const [k, m] of set.clients.entries()) {
     const warnings = warned(readEngineLog(m.inst).slice(from[k]));
     faults.push(...crowdFaults(`${who(m)} ${k + 1}`, { before: before[k], after: await listed(m),
-      warnings, mustHear: mustHear(config.name, before[k]) }));
+      warnings, mustHear: true }));
   }
-  // [Kaori-Chani] At level 3 a client past the cull, so a kept loop's cut is judged at all.
-  if ((config.name === "snap3") && !before.includes(0))
-    faults.push("no client was past the cull, so no kept loop was cut");
   return result(label, faults, `no client plays ${HUM} after the deaths, and none warns of a `
     + "missing actor");
 }
 
-// [Kaori-Chani] Legacy, then level 3, each with a player and two observers, one past the cull.
+// [Kaori-Chani] Legacy, then level 3, each with a player and two observers, one past the cull
+// distance.
 export const CONFIGS = [
   { name: "legacy", players: 1, observers: 2, clientCvars: CLIENT_CVARS,
     serverCvars: LEGACY_SERVER_CVARS },
