@@ -82,7 +82,6 @@ private:
 	int ID;
 };
 
-constexpr FSoundID NO_SOUND = FSoundID::fromInt(0);
 constexpr FSoundID INVALID_SOUND = FSoundID::fromInt(-1);
 
 FSoundID S_FindSound(const char *name);

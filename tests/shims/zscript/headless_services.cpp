@@ -29,7 +29,7 @@ const char *ArgList::CheckValue(const char *) const
 
 FSoundID S_FindSound(const char *)
 {
-	return NO_SOUND;
+	return FSoundID::fromInt(0);
 }
 
 static SoundEngine NoSounds;
