@@ -6103,6 +6103,26 @@ static void ghost_Report()
 					serverN, localN, idPlayed, idDropped, idOtherMap);
 		}
 
+		// [Kaori-Chani] Reliable packets that waited for an earlier one, and the sound commands
+		// they held, printed at zero too, which is the finding on a clean link.
+		{
+			zx::netclient::ReliableHoldReport rh;
+			CLIENT_ReliableHoldStats(rh, true);
+			ghost_Print("[snap] reliable holds: %u of %u packets held, %u ms in all, longest %u ms"
+				" | held %.1f%% of %u ms\n", rh.holds, rh.packets, rh.heldMS, rh.longestMS,
+				rh.holdingShare, rh.windowMS);
+			FString kinds;
+			static const char *const names[zx::netclient::kHeldSoundKinds] = {
+				"one-shots", "loop starts", "stops", "volume and pitch" };
+			for (int k = 0; k < zx::netclient::kHeldSoundKinds; ++k)
+			{
+				const zx::netclient::HeldSoundFigures &f = rh.sounds[k];
+				kinds.AppendFormat("%s%s %u of %u (p50 %u, p95 %u, max %u ms)",
+					(k > 0) ? " | " : "", names[k], f.held, f.parsed, f.p50, f.p95, f.max);
+			}
+			ghost_Print("[snap] held sounds: %s\n", kinds.GetChars());
+		}
+
 		// Cosmetic events, and the catch-up, which also runs spawns' children.
 		if ((g_cosEvents > 0) || (g_cosCatchUpTicks > 0))
 		{

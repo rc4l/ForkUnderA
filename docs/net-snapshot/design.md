@@ -1440,6 +1440,10 @@ arrive before the entity it names; a routed cosmetic's NetID-less sound goes as 
 client. Stock senders (player and weapon sounds, ACS) keep names. A sound no client can play - id 0,
 the `{ no sound }` placeholder, or volume 0 - is not broadcast. `fua_snap_soundids` switches it;
 `[snap] sound ids` counts sends by index and by name and clients matched, DIFFER and unanswered.
+On the client `[snap] reliable holds` times the reliable packets that waited for an earlier one,
+and `[snap] held sounds` the sound commands they carried by kind (features/net-client), which
+`netsoundloss` reads at 0, 2 and 5% loss; the catch-up's held sounds are the `cosmetic events`
+line's "sounds held back".
 **The same constraint applies to anything else tempted to index into client-extensible content**,
 sprites and skin classes included.
 
