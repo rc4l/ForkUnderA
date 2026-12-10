@@ -193,6 +193,9 @@ EXTERN_CVAR(Bool, fua_snap_wirecensus)
 // it above that point.
 EXTERN_CVAR(Bool, fua_snap_movers)
 
+// [Kaori-Chani] The props send census counts only under it (snap_PropNoteSend).
+EXTERN_CVAR(Bool, sv_cheats)
+
 // [Kaori-Chani] Frames a client must have believed in an entity before its one-shots go attached
 // rather than positional, 2 since belief already waits out the round trip (0 at once).
 CVAR(Int, fua_snap_sound_entergrace, 2, CVAR_ARCHIVE | CVAR_NOSETBYACS)
@@ -252,10 +255,8 @@ static BYTE* g_prevPresent = NULL;
 static SnapVelFrac * g_velFracAtId = NULL;
 static BYTE * g_hasVelFrac = NULL;
 
-// [Kaori-Chani] Each id's flag words at the last capture, which FLAGS writes, and at the one
-// before, which the report's per-bit count compares.
+// [Kaori-Chani] Each id's flag words at the last capture, which FLAGS writes.
 static SnapFlagWords * g_flagWords = NULL;
-static SnapFlagWords * g_prevFlagWords = NULL;
 // [Kaori-Chani] Each id's forced bits as ComputeForcedPack packs them, this capture's and the last,
 // SNAP_FORCED_PLAYER for a player's, which the census leaves out.
 static BYTE * g_forcedNow = NULL;
@@ -3073,18 +3074,6 @@ static void snap_TallyGroups(WORD mask, const SnapEntityState& st)
 	}
 }
 
-// [Kaori-Chani] A FLAGS record's changed bits, for the report's records per flag bit; an enter's
-// are those off the class's.
-static void snap_TallyFlagBits(WORD mask, const SnapEntityState& st, bool enter)
-{
-	if (((mask & SNAPGRP_FLAGS) == 0) || (g_flagWords == NULL))
-		return;
-	SnapFlagWords none;
-	memset(&none, 0, sizeof(none));
-	++g_stats.flagRecs;
-	ComputeFlagBitTally(enter ? none : g_prevFlagWords[st.id], g_flagWords[st.id],
-		g_stats.flagBitRecs);
-}
 // [Kaori-Chani] The forced bits a captured non-player actor changed since the last capture, less
 // what the mirror's corpse rule makes, for the report's census.
 static void snap_TallyForced(const SnapEntityState& cur)
@@ -3280,8 +3269,6 @@ static void snap_Init()
 	memset(g_hasVelFrac, 0, SNAP_MAXID);
 	g_flagWords = new SnapFlagWords[SNAP_MAXID];
 	memset(g_flagWords, 0, SNAP_MAXID * sizeof(SnapFlagWords));
-	g_prevFlagWords = new SnapFlagWords[SNAP_MAXID];
-	memset(g_prevFlagWords, 0, SNAP_MAXID * sizeof(SnapFlagWords));
 	g_forcedNow = new BYTE[SNAP_MAXID];
 	memset(g_forcedNow, 0, SNAP_MAXID);
 	g_forcedPrev = new BYTE[SNAP_MAXID];
@@ -3801,6 +3788,10 @@ static void snap_PropSpriteNote(const AActor * pActor, WORD id)
 static void snap_PropNoteSend(const AActor * pActor, const SnapProps & live, bool taken,
 	DWORD moved)
 {
+	// [Kaori-Chani] Only under sv_cheats, which a server's own dev-mode gate never reads, since
+	// it writes each body a second time to count it.
+	if (sv_cheats == false)
+		return;
 	const unsigned int at = pActor->GetClass()->getActorNetworkIndex();
 	while (g_propSendsByClass.Size() <= at)
 	{
@@ -4278,7 +4269,6 @@ static void snap_CaptureAndMeasure()
 				++g_targetNoneEnters;
 			snap_AppendRecord(cur.id, EnterMask(cur), cur.classId, cur, target,
 				EnterVelFrac(cur.id));
-			snap_TallyFlagBits(EnterMask(cur), cur, true);
 			g_idleTics[cur.id] = 0;
 		}
 		else
@@ -4294,7 +4284,6 @@ static void snap_CaptureAndMeasure()
 					++animOnly;
 
 				snap_TallyGroups(mask, cur);
-				snap_TallyFlagBits(mask, cur, false);
 
 				snap_AppendRecord(cur.id, mask, 0, cur);
 				g_idleTics[cur.id] = 0;
@@ -4323,8 +4312,6 @@ static void snap_CaptureAndMeasure()
 		}
 
 		g_prevState[cur.id] = cur;
-		if (g_flagWords != NULL)
-			g_prevFlagWords[cur.id] = g_flagWords[cur.id];
 		if (g_forcedNow != NULL)
 			g_forcedPrev[cur.id] = g_forcedNow[cur.id];
 	}
@@ -5070,7 +5057,8 @@ void zx::netsnapshot::ClientDisconnected(unsigned int client)
 
 // Snapshot sounds for entities with a mirror, which runs no action functions,
 // culled per client against the engine's rolloff.
-CVAR(Bool, fua_snap_soundevents, true, CVAR_ARCHIVE | CVAR_NOSETBYACS)
+// [Kaori-Chani] Unarchived, an A/B switch as fua_snap_soundids is.
+CVAR(Bool, fua_snap_soundevents, true, CVAR_NOSETBYACS)
 
 namespace zx { namespace netsnapshot {
 unsigned int g_soundSent = 0, g_soundCulled = 0, g_soundPositional = 0;

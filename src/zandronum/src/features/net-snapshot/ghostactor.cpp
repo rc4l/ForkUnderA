@@ -495,9 +495,10 @@ CVAR(Int, fua_csnap_collide_dist, 512, CVAR_NOSETBYACS| CVAR_ARCHIVE)
 // dev-mode switch for the relink A/B.
 CVAR(Bool, fua_csnap_mirror_link, true, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
 
-CVAR(Bool, fua_csnap_rendercull, true, CVAR_ARCHIVE)
-CVAR(Int, fua_csnap_cull_near, 3000, CVAR_ARCHIVE)	// full work within this radius
-CVAR(Int, fua_csnap_cull_far, 6000, CVAR_ARCHIVE)	// skip-most beyond this radius
+CVAR(Bool, fua_csnap_rendercull, true, CVAR_ARCHIVE | CVAR_NOSETBYACS)
+// [Kaori-Chani] Full work within the near radius, and skip-most beyond the far one.
+CVAR(Int, fua_csnap_cull_near, 3000, CVAR_ARCHIVE | CVAR_NOSETBYACS)
+CVAR(Int, fua_csnap_cull_far, 6000, CVAR_ARCHIVE | CVAR_NOSETBYACS)
 
 // A hidden legacy actor also leaves the sector lists the renderer walks.
 

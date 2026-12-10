@@ -593,10 +593,9 @@ Each hook is one call from a stock file into the module, listed here as it lands
   - **A mirror's flag words are the server's** at level 3, where the legacy `SetThingFlags` is
     suppressed: the record's FLAGS group carries each word's difference from the class's, but for
     the bits the module sets on a mirror, `MF_FRIENDLY` and the engine-internal list in
-    `computation/flags_compute.cpp`, the one place to edit it. The server's `[snap] flags` line
-    counts records per flag bit over each window, and `[snap] flags forced` the forced bits a
-    non-player actor changed after its enter, by class, at any level; no fuactl parser reads
-    either.
+    `computation/flags_compute.cpp`, the one place to edit it. The server's `[snap] flags forced`
+    line counts the forced bits a non-player actor changed after its enter, by class, at any
+    level; no fuactl parser reads it.
   - **A mirror is as big as the server's actor** at every level: the record's SIZE group carries
     a non-player's radius and height off the class's, which the mirror takes through `SetSize`, so
     its wall clamp and collision read the server's size, not its class's. A player mirror takes

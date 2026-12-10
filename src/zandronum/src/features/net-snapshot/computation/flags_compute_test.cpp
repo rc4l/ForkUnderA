@@ -31,7 +31,7 @@ TEST(SnapshotFlags, TheInternalListIsLeftOutOfItsWords)
 	EXPECT_EQ(SNAP_MF7_HANDLENODELAY, ComputeFlagInternal(SNAPFW_FLAGS7));
 	EXPECT_EQ(SNAP_RF_FULLBRIGHT, ComputeFlagInternal(SNAPFW_RENDERFLAGS));
 	for (int k = 0; k < SNAPFW_COUNT; ++k)
-		EXPECT_EQ(0u, ComputeFlagCarried(k) & ComputeFlagInternal(k)) << ComputeFlagWordName(k);
+		EXPECT_EQ(0u, ComputeFlagCarried(k) & ComputeFlagInternal(k)) << "word " << k;
 }
 
 // [Kaori-Chani] A capture holds only the carried difference, so an actor at its class's words, or
@@ -134,44 +134,6 @@ TEST(SnapshotFlags, TheSummaryIsZeroForNoneAndFollowsEachWord)
 	SummarizeFlagWords(fw, mask, digest);
 	EXPECT_EQ(1 << 4, mask);
 	EXPECT_NE(d1, digest);
-}
-
-// [Kaori-Chani] The report's tally counts each bit that changed, and its top list ranks them.
-TEST(SnapshotFlags, TheReportCountsEachChangedBitAndRanksThem)
-{
-	static uint64_t counts[SNAP_FLAGWORDS][32];
-	memset(counts, 0, sizeof(counts));
-	SnapFlagWords a, b;
-	memset(&a, 0, sizeof(a));
-	memset(&b, 0, sizeof(b));
-	b.w[SNAPFW_FLAGS] = 0x00400000u | 0x80000000u;
-	b.w[SNAPFW_FLAGS4] = 0x00000400u;
-	ComputeFlagBitTally(a, b, counts);
-	ComputeFlagBitTally(b, a, counts);
-	a.w[SNAPFW_FLAGS4] = 0x00000400u;
-	ComputeFlagBitTally(b, a, counts);
-	EXPECT_EQ(3u, counts[SNAPFW_FLAGS][22]);
-	EXPECT_EQ(3u, counts[SNAPFW_FLAGS][31]);
-	EXPECT_EQ(2u, counts[SNAPFW_FLAGS4][10]);
-
-	SnapFlagBitCount top[2];
-	ASSERT_EQ(2u, ComputeFlagBitTop(counts, top, 2));
-	EXPECT_EQ(SNAPFW_FLAGS, top[0].word);
-	EXPECT_EQ(0x00400000u, top[0].bit) << "equals in bit order";
-	EXPECT_EQ(0x80000000u, top[1].bit);
-	SnapFlagBitCount all[8];
-	ASSERT_EQ(3u, ComputeFlagBitTop(counts, all, 8));
-	EXPECT_EQ(SNAPFW_FLAGS4, all[2].word);
-	EXPECT_EQ(2u, all[2].recs);
-	counts[SNAPFW_RENDERFLAGS][0] = 5;
-	ASSERT_EQ(2u, ComputeFlagBitTop(counts, top, 2));
-	EXPECT_EQ(SNAPFW_RENDERFLAGS, top[0].word) << "a later, larger count moves ahead";
-	EXPECT_EQ(0x00400000u, top[1].bit);
-	ASSERT_EQ(4u, ComputeFlagBitTop(counts, all, 8));
-	EXPECT_EQ(5u, all[0].recs);
-	EXPECT_EQ(SNAPFW_FLAGS4, all[3].word);
-	EXPECT_STREQ("renderflags2", ComputeFlagWordName(SNAPFW_RENDERFLAGS2));
-	EXPECT_STREQ("?", ComputeFlagWordName(-1));
 }
 
 // [Kaori-Chani] The census's seven bits are ComputeFlagForced's, one index a bit, and nothing else.

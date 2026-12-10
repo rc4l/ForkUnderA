@@ -3067,7 +3067,8 @@ traces, `snap_monstersnear`, the first ghost harness (`snap_ghosttest`, `snap_gh
 `snap_ghoststop`; `fua_csnap_analyze` replaced it), and the report lines `appear probe`,
 `shadow walk`, `stateidx`, the qstate marginals, `ptickphase` with its stock-file timers,
 `missile leave age`, `re-entry classes`, `cone exempt` and `terminal detail`. The experiment
-`fua_snap_event_copies` went too, its answer one copy (§5.5), now `SNAPCL_EVENT_COPIES`.
+`fua_snap_event_copies` went too, its answer one copy (§5.5), now `SNAPCL_EVENT_COPIES`, and the
+`[snap] flags` line's records per flag bit.
 
 **A sweep in two directions, neither done.** A field written every capture and read nowhere is live
 work producing nothing; a field read but no longer written reads as data. Both have cost sessions

@@ -2342,7 +2342,7 @@ bool S_IsUnpositionedPlayingSomething (int channel, int sound_id)
 
 // [Kaori-Chani] ROLLOFF_Log never reaches zero, so a "volume is zero" test would never cull it;
 // where this floor sits is a judgement about what a player expects to hear, not arithmetic.
-CVAR( Float, fua_snap_cullfloor, 0.02f, CVAR_ARCHIVE )
+CVAR( Float, fua_snap_cullfloor, 0.02f, CVAR_ARCHIVE | CVAR_NOSETBYACS )
 
 bool S_IsAudibleAtDistance( FSoundID sound_id, float attenuation, float dist )
 {

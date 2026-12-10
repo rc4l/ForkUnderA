@@ -43,8 +43,6 @@ enum
 // round trip being a large share of the budget.
 #define SNAP_ENTERCLASS_REPORT		6
 
-// [Kaori-Chani] How many flag bits the [snap] flags line names, the most changed first.
-#define SNAP_FLAGS_REPORT_BITS		16
 // [Kaori-Chani] How many classes the forced-bit census names for each bit, the most first.
 #define SNAP_FORCED_REPORT_CLASSES	3
 
@@ -64,9 +62,6 @@ struct SnapStats
 	QWORD grpRecs[SNAP_GROUP_COUNT];
 	QWORD grpBytes[SNAP_GROUP_COUNT];
 
-	// [Kaori-Chani] FLAGS records, enters included, and how many changed each word's each bit.
-	QWORD flagRecs;
-	uint64_t flagBitRecs[SNAP_FLAGWORDS][32];
 	// [Kaori-Chani] The forced bits a non-player actor changed after its enter, by bit and class.
 	SnapForcedTally forced;
 

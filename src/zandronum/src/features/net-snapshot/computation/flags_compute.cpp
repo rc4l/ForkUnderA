@@ -112,50 +112,6 @@ uint32_t zx::netsnapshot::ComputeStopWord(int word, uint32_t mirror, uint32_t cl
 	return (mirror & carried) | (cls & ~carried);
 }
 
-void zx::netsnapshot::ComputeFlagBitTally(const SnapFlagWords& was, const SnapFlagWords& now,
-	uint64_t counts[SNAP_FLAGWORDS][32])
-{
-	for (int k = 0; k < SNAP_FLAGWORDS; ++k)
-	{
-		const uint32_t changed = was.w[k] ^ now.w[k];
-		for (int b = 0; (b < 32) && ((changed >> b) != 0); ++b)
-		{
-			if (changed & (1u << b))
-				++counts[k][b];
-		}
-	}
-}
-
-unsigned int zx::netsnapshot::ComputeFlagBitTop(const uint64_t counts[SNAP_FLAGWORDS][32],
-	SnapFlagBitCount* out, unsigned int max)
-{
-	unsigned int n = 0;
-	for (int k = 0; k < SNAP_FLAGWORDS; ++k)
-	{
-		for (int b = 0; b < 32; ++b)
-		{
-			const uint64_t recs = counts[k][b];
-			if (recs == 0)
-				continue;
-			// [Kaori-Chani] An insertion into the sorted list, a later equal behind an earlier one.
-			unsigned int at = n;
-			while ((at > 0) && (out[at - 1].recs < recs))
-				--at;
-			if (at >= max)
-				continue;
-			const unsigned int last = (n < max) ? n : (max - 1);
-			for (unsigned int i = last; i > at; --i)
-				out[i] = out[i - 1];
-			out[at].word = k;
-			out[at].bit = 1u << b;
-			out[at].recs = recs;
-			if (n < max)
-				++n;
-		}
-	}
-	return n;
-}
-
 uint32_t zx::netsnapshot::ComputeForcedPack(const uint32_t words[SNAP_FLAGWORDS])
 {
 	uint32_t packed = 0;
@@ -232,14 +188,4 @@ unsigned int zx::netsnapshot::ComputeForcedTop(const SnapForcedTally& tally, int
 const char* zx::netsnapshot::ComputeForcedBitName(int bit)
 {
 	return ((bit >= 0) && (bit < SNAP_FORCED_BITS)) ? kForcedBits[bit].name : "?";
-}
-
-const char* zx::netsnapshot::ComputeFlagWordName(int word)
-{
-	static const char* const kNames[SNAPFW_COUNT] =
-	{
-		"flags", "flags2", "flags3", "flags4", "flags5", "flags6", "flags7", "flags8", "flags9",
-		"mvFlags", "fua_flags", "renderflags", "BounceFlags", "renderflags2",
-	};
-	return ((word >= 0) && (word < SNAPFW_COUNT)) ? kNames[word] : "?";
 }

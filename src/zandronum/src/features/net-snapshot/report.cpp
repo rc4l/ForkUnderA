@@ -32,7 +32,7 @@
 #include "features/net-snapshot/format.h"
 #include "features/net-snapshot/computation/budget_compute.h"	// SNAP_PACKET_OVERHEAD
 #include "features/net-snapshot/computation/mover_compute.h"	// ComputeMoverClassName
-#include "features/net-snapshot/computation/flags_compute.h"	// [Kaori-Chani] the flags line
+#include "features/net-snapshot/computation/flags_compute.h"	// [Kaori-Chani] the census
 #include "features/net-snapshot/capture.h"
 #include "features/net-snapshot/clienttrack.h"
 #include "features/net-snapshot/entities.h"
@@ -701,28 +701,6 @@ void zx::netsnapshot::snap_MaybeReport()
 		snap_Say("[snap] frame: origin %d %d %d, %u %u %u bytes an axis | %u positions clamped\n",
 			g_mapFrame.origin[0], g_mapFrame.origin[1], g_mapFrame.origin[2],
 			g_mapFrame.width[0], g_mapFrame.width[1], g_mapFrame.width[2], g_frameClamps);
-	}
-
-	// [Kaori-Chani] FLAGS records, enters included, and the bits they changed most, so the internal
-	// list is settled from what mods send; no fuactl parser reads this line.
-	if (g_stats.flagRecs > 0)
-	{
-		SnapFlagBitCount top[SNAP_FLAGS_REPORT_BITS];
-		const unsigned int nTop = ComputeFlagBitTop(g_stats.flagBitRecs, top,
-			SNAP_FLAGS_REPORT_BITS);
-		char szBits[640];
-		size_t at = 0;
-		szBits[0] = '\0';
-		for (unsigned int i = 0; i < nTop; ++i)
-		{
-			const int wrote = mysnprintf(szBits + at, sizeof(szBits) - at, " | %s:0x%08x %llu",
-				ComputeFlagWordName(top[i].word), (unsigned int)top[i].bit,
-				(unsigned long long)top[i].recs);
-			if ((wrote <= 0) || ((size_t)wrote >= sizeof(szBits) - at))
-				break;
-			at += (size_t)wrote;
-		}
-		snap_Say("[snap] flags: %llu records%s\n", (unsigned long long)g_stats.flagRecs, szBits);
 	}
 
 	// [Kaori-Chani] The forced bits a script changed on a non-player actor, and the classes that

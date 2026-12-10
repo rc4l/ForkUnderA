@@ -75,22 +75,6 @@ uint32_t ComputeFlagApply(int word, uint32_t mirror, uint32_t cls, uint32_t carr
 // script's change reaches, and the class's for the rest, which the module forces on every mirror.
 uint32_t ComputeStopWord(int word, uint32_t mirror, uint32_t cls);
 
-// [Kaori-Chani] Adds one to each bit's count that differs between two captures' words, for the
-// report's records per flag bit.
-void ComputeFlagBitTally(const SnapFlagWords& was, const SnapFlagWords& now,
-	uint64_t counts[SNAP_FLAGWORDS][32]);
-
-// [Kaori-Chani] One bit's count, as the report lists it.
-struct SnapFlagBitCount { int word; uint32_t bit; uint64_t recs; };
-
-// [Kaori-Chani] The `max` bits most counted, most first and in word and bit order between equals,
-// returning how many it wrote.
-unsigned int ComputeFlagBitTop(const uint64_t counts[SNAP_FLAGWORDS][32], SnapFlagBitCount* out,
-	unsigned int max);
-
-// [Kaori-Chani] A word's name, as actor.h gives it.
-const char* ComputeFlagWordName(int word);
-
 // [Kaori-Chani] The forced bits the census counts, by index: SOLID, SHOOTABLE, NOBLOCKMAP,
 // NOGRAVITY, NOCLIP, NOINTERACTION and RF_INVISIBLE, which together are ComputeFlagForced's.
 #define SNAP_FORCED_BITS		7
