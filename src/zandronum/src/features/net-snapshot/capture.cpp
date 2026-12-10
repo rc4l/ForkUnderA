@@ -257,12 +257,6 @@ static BYTE * g_hasVelFrac = NULL;
 
 // [Kaori-Chani] Each id's flag words at the last capture, which FLAGS writes.
 static SnapFlagWords * g_flagWords = NULL;
-// [Kaori-Chani] Each id's forced bits as ComputeForcedPack packs them, this capture's and the last,
-// SNAP_FORCED_PLAYER for a player's, which the census leaves out.
-static BYTE * g_forcedNow = NULL;
-static BYTE * g_forcedPrev = NULL;
-#define SNAP_FORCED_PLAYER	0x80
-typedef char snap_assert_forced_byte[(SNAP_FORCED_BITS < 8) ? 1 : -1];
 
 // [Kaori-Chani] The restated bits and the word order, which fail the build if actor.h or network.h
 // moves either.
@@ -460,10 +454,6 @@ static void snap_CaptureActor(AActor* pActor, SnapEntityState& out)
 	out.flagDigest = 0;
 	DWORD actor[SNAP_FLAGWORDS];
 	ReadFlagWords(pActor, actor);
-	// [Kaori-Chani] The forced bits at every level, for the census of the ones a script changes.
-	if (g_forcedNow != NULL)
-		g_forcedNow[out.id] = (pActor->player != NULL) ? (BYTE)SNAP_FORCED_PLAYER
-			: (BYTE)ComputeForcedPack(actor);
 	if (g_flagWords != NULL)
 	{
 		SnapFlagWords& fw = g_flagWords[out.id];
@@ -3074,20 +3064,6 @@ static void snap_TallyGroups(WORD mask, const SnapEntityState& st)
 	}
 }
 
-// [Kaori-Chani] The forced bits a captured non-player actor changed since the last capture, less
-// what the mirror's corpse rule makes, for the report's census.
-static void snap_TallyForced(const SnapEntityState& cur)
-{
-	if (g_forcedNow == NULL)
-		return;
-	const BYTE was = g_forcedPrev[cur.id], now = g_forcedNow[cur.id];
-	if ((was | now) & SNAP_FORCED_PLAYER)
-		return;
-	const uint32_t changed = ComputeForcedChanged(was, now,
-		(g_prevState[cur.id].misc & SNAPMISC_CORPSE) != 0, (cur.misc & SNAPMISC_CORPSE) != 0);
-	if (changed != 0)
-		ComputeForcedTally(changed, cur.classId, g_stats.forced);
-}
 static int g_lastCaptureTic = -1;
 
 //*****************************************************************************
@@ -3269,10 +3245,6 @@ static void snap_Init()
 	memset(g_hasVelFrac, 0, SNAP_MAXID);
 	g_flagWords = new SnapFlagWords[SNAP_MAXID];
 	memset(g_flagWords, 0, SNAP_MAXID * sizeof(SnapFlagWords));
-	g_forcedNow = new BYTE[SNAP_MAXID];
-	memset(g_forcedNow, 0, SNAP_MAXID);
-	g_forcedPrev = new BYTE[SNAP_MAXID];
-	memset(g_forcedPrev, 0, SNAP_MAXID);
 	// classId is an actor network index, bounded by the same 16-bit space the
 	// wire format uses for entity ids.
 	g_enterByClass = new unsigned int[SNAP_MAXID];
@@ -4295,7 +4267,6 @@ static void snap_CaptureAndMeasure()
 			}
 			else
 				++settled;
-			snap_TallyForced(cur);
 		}
 
 		// The population census, per capture, which the report divides by
@@ -4312,8 +4283,6 @@ static void snap_CaptureAndMeasure()
 		}
 
 		g_prevState[cur.id] = cur;
-		if (g_forcedNow != NULL)
-			g_forcedPrev[cur.id] = g_forcedNow[cur.id];
 	}
 
 	// Leaves, present last frame and absent now, as id-with-mask-0 tombstones.

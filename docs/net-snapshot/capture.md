@@ -36,9 +36,6 @@ In order:
    A non-player's radius and height are captured at every level, as their difference from the
    class's (`QuantSize`), since a mirror never reads its hidden legacy copy's size. Every actor's
    floorclip is too (`QuantFloorClip`), since no mirror runs `P_HitWater` or the sinking actions.
-   At every level the capture packs a non-player actor's forced bits (`ComputeForcedPack`) and,
-   from the capture after its enter, counts each one that changes by class for the
-   `[snap] flags forced` line, less what a mirror's corpse rule makes (`ComputeForcedChanged`).
    Branch detection, the straightness
    tracker that sets the missile bits, the priority hints and the property capture run here, and the
    property sweep closes behind the pass.
@@ -151,12 +148,6 @@ The pump and the client lifecycle:
   their carried difference from the class's, and a mirror's word with that difference applied.
 - `ComputeStopWord` (`computation/flags_compute.h`): the word a mirror's wall, actor and plane
   stops read, its own carried bits and the class's forced and internal ones.
-- `ComputeForcedPack`, `ComputeForcedChanged`, `ComputeForcedTally`, `ComputeForcedTop`,
-  `ComputeForcedBitName` (`computation/flags_compute.h`): the forced-bit census, which measures
-  how often content changes a bit a mirror takes from its class (decision 12 of step 3): an
-  actor's seven forced bits, those that changed less `SOLID` and `SHOOTABLE` cleared on a corpse
-  or set back by a raise, each change counted against its class, a bit's most-counted classes,
-  and a bit's name.
 - `ServerMapFrame`: the loaded map's position frame, which `SnapJoin` carries and every position
   written for the map is relative to. It is computed on first use in a level after `MapChanged`,
   from the map's vertices, the sector heights at each line's ends, the polyobjects' start spots and
@@ -632,10 +623,8 @@ client makes alone, and each other case, which stays the server's, and each row 
 verdict, an unflagged inert class networked. `computation/flags_compute_test.cpp` takes the carried
 mask, which leaves out the module's own bits and `MF_FRIENDLY`, the internal list word by word, a
 capture holding only the carried difference, a bright state's bit left to the mirror's own state,
-the apply rule keeping the forced bits and `MF_FRIENDLY`, the summary's zero for no words, and
-the census of the forced bits a script changes: its seven bits being exactly the forced
-ones, the corpse rule's changes left out and every other counted, and the tally by class, its
-overflow and its ranking. `computation/skybox_compute_test.cpp` takes the wire id, which only a
+the apply rule keeping the forced bits and `MF_FRIENDLY`, and the summary's zero for no words.
+`computation/skybox_compute_test.cpp` takes the wire id, which only a
 present viewpoint with a 16-bit net id that is not a stack point carries, a sector going in the
 table for a plane or a bit, a kept plane replaced by its latest viewpoint and an id of 0 kept as
 nothing, and the planes of one net id in the order kept. `computation/modeltext_compute_test.cpp`

@@ -2762,14 +2762,14 @@ One byte per join write, and a wire change.
 Spectators were a second producer and are excluded from the capture instead (§3.1); what remains is
 content clearing `MF_SOLID` at runtime, e.g. by ACS. **Measured, and not worth building against**:
 generalising the bit changes the meaning of a shipped one, which needs a version bump though no byte
-moves. The census is the server's `[snap] flags forced` line: each forced bit a non-player actor
-changes after its enter, less the corpse rule's, by class. Its answer, on Sunder MAP11 with Complex
-Doom and with DnD at level 3, kept the limit: nothing changed `MF_SOLID`, `MF_NOCLIP` or
-`RF_INVISIBLE` at runtime, and the three DnD classes that changed a forced bit do no harm. Its
-projectiles' `MF_NOGRAVITY` reaches only the ballistic law's class gravity (`LawGravity`), whose
-prediction stays 99% right; one attack's `MF_SHOOTABLE` is seen on a mirror only by client-side
-traces, the server deciding every hit; and an armour dropper's `MF_NOBLOCKMAP` changes at join time
-only.
+moves. The census was the server's `[snap] flags forced` line, removed in 4a: each forced bit a
+non-player actor changed after its enter, less the corpse rule's, by class. Its answer, on Sunder
+MAP11 with Complex Doom and with DnD at level 3, kept the limit: nothing changed `MF_SOLID`,
+`MF_NOCLIP` or `RF_INVISIBLE` at runtime, and the three DnD classes that changed a forced bit do no
+harm. Its projectiles' `MF_NOGRAVITY` reaches only the ballistic law's class gravity (`LawGravity`),
+whose prediction stays 99% right; one attack's `MF_SHOOTABLE` is seen on a mirror only by
+client-side traces, the server deciding every hit; and an armour dropper's `MF_NOBLOCKMAP` changes
+at join time only.
 
 **Appearance suppression's FAR-tier cost is unattributed** (§5.2 carries the numbers). The player
 half had a nameable cause and is fixed; the monster half did not move with that fix. It needs no new
@@ -3067,8 +3067,8 @@ traces, `snap_monstersnear`, the first ghost harness (`snap_ghosttest`, `snap_gh
 `snap_ghoststop`; `fua_csnap_analyze` replaced it), and the report lines `appear probe`,
 `shadow walk`, `stateidx`, the qstate marginals, `ptickphase` with its stock-file timers,
 `missile leave age`, `re-entry classes`, `cone exempt` and `terminal detail`. The experiment
-`fua_snap_event_copies` went too, its answer one copy (§5.5), now `SNAPCL_EVENT_COPIES`, and the
-`[snap] flags` line's records per flag bit.
+`fua_snap_event_copies` went too, its answer one copy (§5.5), now `SNAPCL_EVENT_COPIES`, the
+`[snap] flags` line's records per flag bit, and the `[snap] flags forced` census (§9.3).
 
 **A sweep in two directions, neither done.** A field written every capture and read nowhere is live
 work producing nothing; a field read but no longer written reads as data. Both have cost sessions

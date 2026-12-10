@@ -44,21 +44,6 @@ const FlagBit kInternal[] =
 	{ SNAPFW_FLAGS7, SNAP_MF7_HANDLENODELAY },
 };
 
-// [Kaori-Chani] The census's forced bits in index order, kForced's bits one by one.
-struct ForcedBit { int word; uint32_t bit; const char* name; };
-const ForcedBit kForcedBits[SNAP_FORCED_BITS] =
-{
-	{ SNAPFW_FLAGS, SNAP_MF_SOLID, "SOLID" },
-	{ SNAPFW_FLAGS, SNAP_MF_SHOOTABLE, "SHOOTABLE" },
-	{ SNAPFW_FLAGS, SNAP_MF_NOBLOCKMAP, "NOBLOCKMAP" },
-	{ SNAPFW_FLAGS, SNAP_MF_NOGRAVITY, "NOGRAVITY" },
-	{ SNAPFW_FLAGS, SNAP_MF_NOCLIP, "NOCLIP" },
-	{ SNAPFW_FLAGS5, SNAP_MF5_NOINTERACTION, "NOINTERACTION" },
-	{ SNAPFW_RENDERFLAGS, SNAP_RF_INVISIBLE, "INVISIBLE" },
-};
-// [Kaori-Chani] SOLID's and SHOOTABLE's indices, the life bits a corpse clears.
-const uint32_t kForcedLife = (1u << 0) | (1u << 1);
-
 uint32_t flag_Collect(const FlagBit* pList, unsigned int n, int word)
 {
 	uint32_t bits = 0;
@@ -112,80 +97,3 @@ uint32_t zx::netsnapshot::ComputeStopWord(int word, uint32_t mirror, uint32_t cl
 	return (mirror & carried) | (cls & ~carried);
 }
 
-uint32_t zx::netsnapshot::ComputeForcedPack(const uint32_t words[SNAP_FLAGWORDS])
-{
-	uint32_t packed = 0;
-	for (int i = 0; i < SNAP_FORCED_BITS; ++i)
-	{
-		if (words[kForcedBits[i].word] & kForcedBits[i].bit)
-			packed |= 1u << i;
-	}
-	return packed;
-}
-
-uint32_t zx::netsnapshot::ComputeForcedChanged(uint32_t was, uint32_t now, bool corpseWas,
-	bool corpseNow)
-{
-	uint32_t changed = was ^ now;
-	// [Kaori-Chani] A death clears SHOOTABLE with the corpse bit, and A_Unblock SOLID tics later.
-	if (corpseNow)
-		changed &= ~(kForcedLife & was & ~now);
-	// [Kaori-Chani] A raise restores both from the class as it clears the corpse bit.
-	if (corpseWas && !corpseNow)
-		changed &= ~(kForcedLife & ~was & now);
-	return changed;
-}
-
-void zx::netsnapshot::ComputeForcedTally(uint32_t changed, uint32_t classId,
-	SnapForcedTally& tally)
-{
-	for (int i = 0; i < SNAP_FORCED_BITS; ++i)
-	{
-		if ((changed & (1u << i)) == 0)
-			continue;
-		++tally.changes[i];
-		unsigned int k = 0;
-		while ((k < tally.nClasses[i]) && (tally.classes[i][k].classId != classId))
-			++k;
-		if (k < tally.nClasses[i])
-			++tally.classes[i][k].changes;
-		else if (k < SNAP_FORCED_CLASSES)
-		{
-			tally.classes[i][k].classId = classId;
-			tally.classes[i][k].changes = 1;
-			++tally.nClasses[i];
-		}
-		else
-			++tally.others[i];
-	}
-}
-
-unsigned int zx::netsnapshot::ComputeForcedTop(const SnapForcedTally& tally, int bit,
-	SnapForcedClassCount* out, unsigned int max)
-{
-	if ((bit < 0) || (bit >= SNAP_FORCED_BITS))
-		return 0;
-	unsigned int n = 0;
-	for (unsigned int k = 0; k < tally.nClasses[bit]; ++k)
-	{
-		const SnapForcedClassCount c = tally.classes[bit][k];
-		// [Kaori-Chani] An insertion into the sorted list, a later equal behind an earlier one.
-		unsigned int at = n;
-		while ((at > 0) && (out[at - 1].changes < c.changes))
-			--at;
-		if (at >= max)
-			continue;
-		const unsigned int last = (n < max) ? n : (max - 1);
-		for (unsigned int i = last; i > at; --i)
-			out[i] = out[i - 1];
-		out[at] = c;
-		if (n < max)
-			++n;
-	}
-	return n;
-}
-
-const char* zx::netsnapshot::ComputeForcedBitName(int bit)
-{
-	return ((bit >= 0) && (bit < SNAP_FORCED_BITS)) ? kForcedBits[bit].name : "?";
-}
