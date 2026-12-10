@@ -31,6 +31,8 @@
 #include "features/zscript/core/scopebarrier.h"
 #include "features/zscript/core/types.h"
 #include "features/zscript/vm/vmintern.h"
+#include <string>
+#include <vector>
 
 struct FState; // needed for FxConstant. Maybe move the state constructor to a subclass later?
 
@@ -50,6 +52,18 @@ class VMFunctionBuilder;
 class FxJumpStatement;
 
 extern FMemArena FxAlloc;
+
+class FxExpression;
+
+// [rc4l] The newest expression constructed and not yet deleted, linked to the older ones.
+extern FxExpression *NewestLiveExpression;
+
+// [rc4l] Notes each string constant still undeleted as the expression arena is about to be freed, whose text would leak with it, as "file:line", and forgets every expression left.
+void RecordDroppedExpressions();
+
+// [rc4l] What RecordDroppedExpressions noted since ClearDroppedExpressions.
+const std::vector<std::string> &DroppedExpressions();
+void ClearDroppedExpressions();
 
 //==========================================================================
 //
@@ -320,10 +334,20 @@ protected:
 	FxExpression(EFxType type, const FScriptPosition &pos)
 	: ScriptPosition(pos), ExprType(type)
 	{
+		OlderLive = NewestLiveExpression;
+		if (OlderLive != nullptr) OlderLive->NewerLive = this;
+		NewestLiveExpression = this;
 	}
 
 public:
-	virtual ~FxExpression() {}
+	FxExpression(const FxExpression &) = delete;
+	FxExpression &operator=(const FxExpression &) = delete;
+	virtual ~FxExpression()
+	{
+		if (OlderLive != nullptr) OlderLive->NewerLive = NewerLive;
+		if (NewerLive != nullptr) NewerLive->OlderLive = OlderLive;
+		else NewestLiveExpression = OlderLive;
+	}
 	virtual FxExpression *Resolve(FCompileContext &ctx);
 
 	virtual bool isConstant() const;
@@ -369,6 +393,10 @@ public:
 
 	void operator delete(void *block) {}
 	void operator delete[](void *block) {}
+
+	// [rc4l] Neighbours in the list of expressions not yet deleted, which RecordDroppedExpressions walks.
+	FxExpression *OlderLive = nullptr;
+	FxExpression *NewerLive = nullptr;
 };
 
 //==========================================================================

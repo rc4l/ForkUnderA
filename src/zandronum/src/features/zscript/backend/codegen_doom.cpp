@@ -238,7 +238,7 @@ static FxExpression *CustomTypeCast(FxTypeCast *func, FCompileContext &ctx)
 			}
 			FxExpression *x = new FxMultiNameState(s.GetChars(), basex->ScriptPosition);
 			x = x->Resolve(ctx);
-			basex = nullptr;
+			// [rc4l] The label's string constant goes with the cast, as the state holds a copy.
 			delete func;
 			return x;
 		}

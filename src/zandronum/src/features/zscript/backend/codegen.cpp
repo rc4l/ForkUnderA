@@ -38,6 +38,31 @@
 namespace zs {
 
 FMemArena FxAlloc(65536);
+
+FxExpression *NewestLiveExpression = nullptr;
+
+static std::vector<std::string> Dropped;
+
+void RecordDroppedExpressions()
+{
+	for (const FxExpression *x = NewestLiveExpression; x != nullptr; x = x->OlderLive)
+	{
+		// [rc4l] The others' memory goes with the arena; a string constant's text is the string arena's, shared and counted, so it outlives it.
+		if (x->ExprType == EFX_Constant && x->ValueType == TypeString)
+			Dropped.push_back(FStringf("%s:%d", x->ScriptPosition.FileName.GetChars(), x->ScriptPosition.ScriptLine).GetChars());
+	}
+	NewestLiveExpression = nullptr;
+}
+
+const std::vector<std::string> &DroppedExpressions()
+{
+	return Dropped;
+}
+
+void ClearDroppedExpressions()
+{
+	Dropped.clear();
+}
 CompileEnvironment compileEnvironment;
 
 struct FLOP
@@ -1075,8 +1100,8 @@ FxExpression *FxIntCast::Resolve(FCompileContext &ctx)
 		FxExpression *x = StringConstToChar(basex);
 		if (x)
 		{
+			// [rc4l] The string constant goes with the cast, as nothing else holds it.
 			x->ValueType = ValueType;
-			basex = nullptr;
 			delete this;
 			return x;
 		}

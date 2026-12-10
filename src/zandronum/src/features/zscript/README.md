@@ -34,6 +34,10 @@ A lump that does not parse or declare is left out with every class its mod made,
 an engine class it already replaced gets its own spawns back. A function body that does not compile becomes a stub.
 A restart or `wad_reload` frees every script class, function and type before the next load.
 
+The compiler's expressions live in one arena, freed once the bodies are built, and each is listed until it is deleted.
+A string constant still listed when the arena goes would leak its text, so the free notes where it was written;
+`ExpressionArena` in the headless tests compiles the library and every trial and expects none.
+
 FUA's library declares UZDoom's API. Each native is bound to FUA's C++, stubbed or refused by NetsafeZScript, by the
 rules in `computation/nativestatus_compute.cpp`, and the functionality tracker takes its statuses from the same rules.
 A mod that uses what FUA stubs, refuses or lacks still loads, with one warning per use: the console prints each mod's

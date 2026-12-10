@@ -907,6 +907,7 @@ void FFunctionBuildList::Build(bool stubModBodies)
 	}
 	mItems.Clear();
 	mItems.ShrinkToFit();
+	RecordDroppedExpressions();
 	FxAlloc.FreeAllBlocks();
 }
 
@@ -1031,6 +1032,7 @@ void FFunctionBuildList::Discard()
 {
 	for (auto &item : mItems) delete item.Code;
 	mItems.Clear();
+	RecordDroppedExpressions();
 	FxAlloc.FreeAllBlocks();
 }
 
