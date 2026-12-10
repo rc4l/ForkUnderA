@@ -1434,8 +1434,9 @@ matches; content loaded before shifts the prefix, and that client gets names for
 client that has not answered. A matched client gets `SVC2_SNAPSOUND`: flags, NetID or position, the
 channel's low byte (`CHAN_LOOP` as a flag, never on a point, since a loop with no actor could not be
 stopped), a 2-byte index below N, then volume, attenuation and pitch if not default - ~8 B for an
-actor sound and ~14 for a point, against ~24 and ~29 by name. It is reliable, so a sound cannot
-arrive before the entity it names; a routed cosmetic's NetID-less sound goes as an unreliable point
+actor sound and ~14 for a point, against ~24 and ~29 by name. It is reliable (the channel decision
+below), and belief, not the channel, keeps one on an actor behind its entity's enter; a routed
+cosmetic's NetID-less sound goes as an unreliable point
 (§6.3). The index names a logical sound, so `$random` and skin-remapped `*pain` still resolve on the
 client. Stock senders (player and weapon sounds, ACS) keep names. A sound no client can play - id 0,
 the `{ no sound }` placeholder, or volume 0 - is not broadcast. `fua_snap_soundids` switches it;
@@ -1469,6 +1470,23 @@ and a client it is culled for is sent a `StopSound` for the slot instead. A clie
 limit or `$singular` refuses the one-shot still stops the actor's loops on the slot, and one
 that cuts a kept loop gives no missing-actor warning.
 
+**The channel decision: one-shots stay reliable.** The reliable stream parses in order, so one lost
+packet holds every later reliable command until its resend. `netsoundloss` measured that on runner A
+(20a192a9): level 3, a player and an observer at 100 ms ping and 20 ms jitter, about 6 reliable
+packets a second. At 2% loss the stream was held 1.2-4.5% of the time, 1-4% of one-shots arrived
+late, and the longest hold was 374 ms; at 5%, it was held 0.8-8.6% of the time, 1-11% of one-shots
+were late (about 5% on average), and the longest was 646 ms. The catch-up held no sound, and every
+client's sound table matched. **Option (a), one-shots on the unreliable channel**, needed no wire
+change and was rejected: it turns about as many late sounds into silent ones, about one in 20 at 5%
+loss, and a late sound still places its source where a missing one tells the player nothing.
+**Option (b) is recorded, not built**: a branch event sent three times, three tics apart, with a
+deadline past which a copy is dropped, would make a sound whose first copy is lost about 86 ms late,
+against 150-650 ms today, and lose nothing, at the cost of a wire change and duplicate dropping on
+the client. It gets built only if players report late sounds under loss.
+
+**Footsteps** from a script are sounds like any other, so online they arrive late or bunched; the
+engine's native footsteps (`MAKEFOOTSTEPS`) are worked out on each client from the drawn player.
+
 **Timing: specified, measured, declined.** Carrying the emitting `serverTic` would let the client
 queue an event until that ghost's render clock reached it. With interpolation removed there is no
 render delay to be behind, and the queue has a failure mode current behaviour does not: a queued sound
@@ -1501,7 +1519,9 @@ Three details the engine's own code makes visible:
 entering the radius after the loop began has missed its start. `misc` no longer has a spare bit for
 it (§3). Its home is a self-describing event type (§9 item 2), which is the shape `SNAPEV_PSPRITE`
 already uses to carry state on the event encoding: delta'd against a reference and re-sent while
-unacked, borrowing the ENCODING and not the blind-copy machinery.
+unacked, borrowing the ENCODING and not the blind-copy machinery. **Built instead on the reliable
+events** (§6.1): a loop goes by id to every client at any distance or belief age, a client keeps
+it until the mirror enters, and the looping registry replays it to a joiner.
 
 **Status: built and closed**, with the `SetThing*` gate classification complete (§9.2). The `S_Sound`
 choke point on the `SuppressesLegacy` gate, per-client emission with the audibility cull, the

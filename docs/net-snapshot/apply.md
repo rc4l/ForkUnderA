@@ -92,6 +92,9 @@ server's `BroadcastActorSound` ([capture.md](capture.md)) and `OnSnapSound` cann
   by id at any belief age and is never culled; a one-shot goes by id once believed for the grace,
   and is culled out of earshot, unless it cut a loop: then it goes by id at any age, and
   `ComputeCulledSoundStopsLoop` sends a client it is culled for a stop for the slot instead.
+- `ComputeKeptMissQuiet`: whether a sound command for an actor this client lacks goes without
+  stock's missing-actor warning: a known loop, kept for the mirror, or a one-shot that cut a kept
+  loop (`KeepSoundStart`, [ghostactor.md](ghostactor.md)).
 
 ## Data structures
 

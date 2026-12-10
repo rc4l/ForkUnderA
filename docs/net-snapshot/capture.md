@@ -393,8 +393,9 @@ contract](design.md#61-sounds-and-the-derivation-contract)):
 - `BroadcastActorSound`: asked by `S_Sound` about every actor sound, flagged for the clients or not,
   since a mirror runs no actions; false when the caller should fall back to the legacy broadcast.
   For an entity whose legacy animation is suppressed, level 2 up, it sends per client, culled by
-  rolloff. A sound id goes reliable, so it cannot arrive before the entity it names: attached once
-  the client has believed the entity for `fua_snap_sound_entergrace` frames (2), and before that
+  rolloff. A sound id goes reliable, design.md §6.1's channel decision, and belief, not the
+  channel, keeps it behind the entity it names: attached once the client has believed the entity
+  for `fua_snap_sound_entergrace` frames (2), and before that
   positional as `SVC2_SNAPSOUND` through the shared codec (`computation/sound_compute.h`),
   carrying the NetID for a client matched on the sound table, which moves it onto the mirror once
   one exists. A loop on an actor with a net id is different: it goes into the server's looping
