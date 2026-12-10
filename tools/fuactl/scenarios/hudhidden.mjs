@@ -13,7 +13,7 @@ import { onSnapshots, result } from "../src/netacs.mjs";
 export const SET_HUD_HIDDEN = 24080;
 export const PART = { coopinfo: 1, targetname: 2 };
 export const HIDE_SCRIPT = 1;
-const PREV = "zx_hud_prev";
+export const PREV = "zx_hud_prev";
 
 // [Doruk-Aksoy] Closed and clientside, its argument the parts: hides them and keeps what was hidden before in the client's own user cvar.
 export function hideScript() {

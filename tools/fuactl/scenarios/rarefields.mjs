@@ -14,20 +14,23 @@ export const ED = { [PARENT]: 15096, [CHILD]: 15097, [HEIR]: 15098 };
 // [Doruk-Aksoy] The statue the script changes, its sibling, the child that sets its own accuracy, the heir that sets nothing, and the one spawned after the change.
 export const TID = { changed: 31, sibling: 32, child: 33, heir: 34, spawned: 35, skip: 36 };
 // [Doruk-Aksoy] GetActorProperty's numbers (p_acs.cpp APROP_), GetUserVariable, and acs-fields' GetField.
-export const APROP = { score: 22, accuracy: 33, stamina: 34 };
+export const APROP = { score: 22, accuracy: 33, stamina: 34, damageFactor: 24, damageMultiplier: 43 };
 const FN = { GetUserVariable: 25, GetField: 24030, GetActorHandle: HANDLES.GetActorHandle };
-export const CLASS = { accuracy: 11, stamina: 22, ripperLevel: 3, childAccuracy: 44, bounce: 0.5, childBounce: 0.125, wallBounce: 0.25, push: 0.5, kickback: 7 };
+export const CLASS = { accuracy: 11, stamina: 22, ripperLevel: 3, childAccuracy: 44, bounce: 0.5, childBounce: 0.125, wallBounce: 0.25, push: 0.5, kickback: 7,
+  painThreshold: 5, defThreshold: 9, damageFactor: 0.5, damageMultiply: 2, childDamageFactor: 0.25 };
+// [Doruk-Aksoy] Actor's own damage values (actor.txt), which skip_super hands back.
+export const ACTOR_DAMAGE = { painThreshold: 0, defThreshold: 100, damageFactor: 1, damageMultiply: 1 };
 // [Doruk-Aksoy] Actor's own WallBounceFactor (actor.txt), which skip_super hands back.
 export const ACTOR_WALL_BOUNCE = 0.75;
-export const CHANGED = { score: 77, accuracy: 78, stamina: 79 };
+export const CHANGED = { score: 77, accuracy: 78, stamina: 79, damageFactor: 0.75, damageMultiply: 3 };
 // [Doruk-Aksoy] String 0 is the counter checksScript adds to.
-export const STRINGS = [COUNTER_CVAR, "user_sum", "accuracy", "RipperLevel", PARENT, "user_bounce", "bouncefactor", "wallbouncefactor", "user_class"];
+export const STRINGS = [COUNTER_CVAR, "user_sum", "accuracy", "RipperLevel", PARENT, "user_bounce", "bouncefactor", "wallbouncefactor", "user_class", "user_damage", "painthreshold", "defthreshold"];
 export const S = Object.fromEntries(STRINGS.map((s, i) => [s, i]));
 const FIXED = (v) => v * 65536;
 
 // [Doruk-Aksoy] Statues that are not monsters, so offline's sv_nomonsters keeps them, each tic summing accuracy and stamina through a DECORATE expression.
-export const DECORATE = `actor ${PARENT} ${ED[PARENT]}\n{\n  +SOLID\n  Radius 16\n  Height 56\n  Accuracy ${CLASS.accuracy}\n  Stamina ${CLASS.stamina}\n  RipperLevel ${CLASS.ripperLevel}\n  BounceFactor ${CLASS.bounce}\n  WallBounceFactor ${CLASS.wallBounce}\n  PushFactor ${CLASS.push}\n  ProjectileKickback ${CLASS.kickback}\n  PainType "ZxRarePain"\n  var int user_sum;\n  var int user_bounce;\n  var int user_class;\n  states\n  {\n  Spawn:\n    POSS A 0 A_SetUserVar("user_bounce", bouncefactor * 1000 + wallbouncefactor * 100)\n    POSS A 0 A_SetUserVar("user_class", pushfactor * 1000 + projectilekickback + (PainType == "ZxRarePain") * 10000)\n    POSS A 1 A_SetUserVar("user_sum", accuracy + stamina)\n    loop\n  }\n}\n`
-  + `actor ${CHILD} : ${PARENT} ${ED[CHILD]}\n{\n  Accuracy ${CLASS.childAccuracy}\n  BounceFactor ${CLASS.childBounce}\n  PainType "ZxChildPain"\n}\n`
+export const DECORATE = `actor ${PARENT} ${ED[PARENT]}\n{\n  +SOLID\n  Radius 16\n  Height 56\n  Accuracy ${CLASS.accuracy}\n  Stamina ${CLASS.stamina}\n  RipperLevel ${CLASS.ripperLevel}\n  BounceFactor ${CLASS.bounce}\n  WallBounceFactor ${CLASS.wallBounce}\n  PushFactor ${CLASS.push}\n  ProjectileKickback ${CLASS.kickback}\n  PainType "ZxRarePain"\n  PainThreshold ${CLASS.painThreshold}\n  DefThreshold ${CLASS.defThreshold}\n  DamageFactor ${CLASS.damageFactor}\n  DamageMultiply ${CLASS.damageMultiply}\n  var int user_sum;\n  var int user_bounce;\n  var int user_class;\n  var int user_damage;\n  states\n  {\n  Spawn:\n    POSS A 0 A_SetUserVar("user_bounce", bouncefactor * 1000 + wallbouncefactor * 100)\n    POSS A 0 A_SetUserVar("user_class", pushfactor * 1000 + projectilekickback + (PainType == "ZxRarePain") * 10000)\n    POSS A 0 A_SetUserVar("user_damage", damagefactor * 1000 + damagemultiply * 100 + painthreshold * 10 + defthreshold)\n    POSS A 1 A_SetUserVar("user_sum", accuracy + stamina)\n    loop\n  }\n}\n`
+  + `actor ${CHILD} : ${PARENT} ${ED[CHILD]}\n{\n  Accuracy ${CLASS.childAccuracy}\n  BounceFactor ${CLASS.childBounce}\n  PainType "ZxChildPain"\n  DamageFactor ${CLASS.childDamageFactor}\n}\n`
   + `actor ${HEIR} : ${PARENT} ${ED[HEIR]}\n{\n}\n`;
 
 export const SPAWN_AT = { x: 640, y: 384 };
@@ -96,6 +99,7 @@ export const READ = {
   user: (tid) => callFunc(FN.GetUserVariable, [tid, S.user_sum]),
   bounce: (tid) => callFunc(FN.GetUserVariable, [tid, S.user_bounce]),
   classSum: (tid) => callFunc(FN.GetUserVariable, [tid, S.user_class]),
+  damageSum: (tid) => callFunc(FN.GetUserVariable, [tid, S.user_damage]),
   field: ([tid, name]) => callFunc(FN.GetField, [callFunc(FN.GetActorHandle, [tid]), name]),
   count: (tid) => [PCD.PUSHNUMBER, 0, PCD.PUSHNUMBER, tid, PCD.THINGCOUNT],
   accuracySum: (tids) => [PCD.PUSHNUMBER, 0, ...tids.flatMap((tid) => [PCD.PUSHNUMBER, tid, PCD.PUSHNUMBER, APROP.accuracy, PCD.GETACTORPROPERTY, PCD.ADD])],
@@ -127,6 +131,27 @@ export const CLASS_CHECKS = [
   ...fieldChecks("spawned statue", TID.spawned),
   ["the skip_super class's wallbouncefactor field, Actor's own", "field", [TID.skip, S.wallbouncefactor], FIXED(ACTOR_WALL_BOUNCE)],
 ];
+// [Doruk-Aksoy] What user_damage holds for an actor's damage factor and multiplier and its class's pain and chase thresholds, read through a DECORATE expression.
+export const damageSum = (factor, multiply = CLASS.damageMultiply) => Math.trunc(factor * 1000 + multiply * 100 + CLASS.painThreshold * 10 + CLASS.defThreshold);
+const damageChecks = (name, tid, factor = CLASS.damageFactor, multiply = CLASS.damageMultiply) => [
+  [`the ${name}'s DamageFactor`, "prop", [tid, APROP.damageFactor], FIXED(factor)],
+  [`the ${name}'s DamageMultiplier`, "prop", [tid, APROP.damageMultiplier], FIXED(multiply)],
+  [`the ${name}'s DECORATE damage values`, "damageSum", tid, damageSum(factor, multiply)],
+];
+// [Doruk-Aksoy] The damage values the rare-field block holds, a run of their own, the changed statue's set by script 1 and the rest at their class's.
+export const DAMAGE_CHECKS = [
+  ...damageChecks("changed statue", TID.changed, CHANGED.damageFactor, CHANGED.damageMultiply),
+  ["the changed statue's PainThreshold field", "field", [TID.changed, S.painthreshold], CLASS.painThreshold],
+  ...damageChecks("sibling", TID.sibling),
+  ["the sibling's DefThreshold field", "field", [TID.sibling, S.defthreshold], CLASS.defThreshold],
+  ...damageChecks("child", TID.child, CLASS.childDamageFactor),
+  ...damageChecks("heir", TID.heir),
+  ...damageChecks("spawned statue", TID.spawned),
+  ["the skip_super class's DamageFactor, Actor's own", "prop", [TID.skip, APROP.damageFactor], FIXED(ACTOR_DAMAGE.damageFactor)],
+  ["the skip_super class's DamageMultiplier, Actor's own", "prop", [TID.skip, APROP.damageMultiplier], FIXED(ACTOR_DAMAGE.damageMultiply)],
+  ["the skip_super class's DefThreshold field, Actor's own", "field", [TID.skip, S.defthreshold], ACTOR_DAMAGE.defThreshold],
+  ["the skip_super class's PainThreshold field, Actor's own", "field", [TID.skip, S.painthreshold], ACTOR_DAMAGE.painThreshold],
+];
 export const CHECKS = [
   ["the changed statue's score", "prop", [TID.changed, APROP.score], CHANGED.score],
   ["the changed statue's accuracy", "prop", [TID.changed, APROP.accuracy], CHANGED.accuracy],
@@ -141,18 +166,20 @@ export const CHECKS = [
   ["every grown parent's accuracy beside its child's", "accuracySum", GROWN_TIDS, GROWN.count * CLASS.accuracy],
 ];
 
-// [Doruk-Aksoy] Script 1: one statue's score, accuracy and stamina change, then another of its class is spawned.
+// [Doruk-Aksoy] Script 1: one statue's score, accuracy, stamina, damage factor and multiplier change, then another of its class is spawned.
 function changeStatue() {
   const set = (prop, value) => [PCD.PUSHNUMBER, TID.changed, PCD.PUSHNUMBER, prop, PCD.PUSHNUMBER, value, PCD.SETACTORPROPERTY];
   return [...set(APROP.score, CHANGED.score), ...set(APROP.accuracy, CHANGED.accuracy), ...set(APROP.stamina, CHANGED.stamina),
+    ...set(APROP.damageFactor, FIXED(CHANGED.damageFactor)), ...set(APROP.damageMultiplier, FIXED(CHANGED.damageMultiply)),
     ...callFunc(ACSF.SpawnForced, [S[PARENT], FIXED(SPAWN_AT.x), FIXED(SPAWN_AT.y), 0, TID.spawned, 0]), PCD.DROP, PCD.TERMINATE];
 }
 
-// [Doruk-Aksoy] Script 2 comes first and script 3 gets its start: checksScript resolves its jumps from the lump's first word.
+// [Doruk-Aksoy] Script 2 comes first and scripts 3 and 4 get their starts: checksScript resolves its jumps from the lump's first word.
 export function rareFieldsBehavior() {
   return acsScripts([
     { code: checksScript(CHECKS, READ), open: false, number: 2 },
     { code: (at) => checksScript(CLASS_CHECKS, READ, { at }), open: false, number: 3 },
+    { code: (at) => checksScript(DAMAGE_CHECKS, READ, { at }), open: false, number: 4 },
     { code: changeStatue(), open: false, number: 1 },
   ], STRINGS);
 }
@@ -181,10 +208,10 @@ export async function judgeLaunch(c, inst, label) {
   const counter = async () => cvarValue(await exec(COUNTER_CVAR), COUNTER_CVAR);
   await cap.waitTics(c, 10);
   await exec("puke 1");
-  // [Doruk-Aksoy] Each run of checks from a zeroed counter, the rare fields' (script 2) then the class-held ones' (script 3).
+  // [Doruk-Aksoy] Each run of checks from a zeroed counter: the rare fields' (script 2), the class-held ones' (script 3), then the damage values' (script 4).
   const runChecks = async (when) => {
     const out = [];
-    for (const [script, checks, what] of [[2, CHECKS, when], [3, CLASS_CHECKS, `${when} (class fields)`]]) {
+    for (const [script, checks, what] of [[2, CHECKS, when], [3, CLASS_CHECKS, `${when} (class fields)`], [4, DAMAGE_CHECKS, `${when} (damage values)`]]) {
       await exec(`${COUNTER_CVAR} 0`);
       await exec(`puke ${script}`);
       await cap.waitTics(c, 5);

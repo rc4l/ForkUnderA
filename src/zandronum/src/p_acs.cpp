@@ -5094,7 +5094,7 @@ void DLevelScript::DoSetActorProperty (AActor *actor, int property, int value)
 		break;
 
 	case APROP_DamageFactor:
-		actor->DamageFactor = value;
+		actor->SetExt(&ZxActorExt::DamageFactor, value);
 		break;
 
 	case APROP_MasterTID:
@@ -5201,7 +5201,7 @@ void DLevelScript::DoSetActorProperty (AActor *actor, int property, int value)
 
 	// [rc4l] uzdoom@99b2cfa14
 	case APROP_DamageMultiplier:
-		actor->DamageMultiply = fixed_t::FromRaw(value);
+		actor->SetExt(&ZxActorExt::DamageMultiply, fixed_t::FromRaw(value));
 		break;
 
 	case APROP_StencilColor:
@@ -5305,7 +5305,7 @@ int DLevelScript::GetActorProperty (int tid, int property)
 	case APROP_Speed:		return (int)(actor->Speed);
 	// [Doruk-Aksoy] UZDoom's: the missile damage as dealt, a damage expression evaluated.
 	case APROP_Damage:		return actor->GetMissileDamage(0, 1);
-	case APROP_DamageFactor:return (int)(actor->DamageFactor);
+	case APROP_DamageFactor:return (int)(actor->Ext().DamageFactor);
 	case APROP_Alpha:		return (int)(actor->alpha);
 	case APROP_RenderStyle:	for (int style = STYLE_None; style < STYLE_Count; ++style)
 							{ // Check for a legacy render style that matches.
@@ -5403,7 +5403,7 @@ int DLevelScript::GetActorProperty (int tid, int property)
 	case APROP_ActiveSound:	return GlobalACSStrings.AddString(actor->ActiveSound);
 	case APROP_Species:		return GlobalACSStrings.AddString(actor->GetSpecies());
 	case APROP_NameTag:		return GlobalACSStrings.AddString(actor->GetTag());
-	case APROP_DamageMultiplier: return actor->DamageMultiply.Raw();	// [rc4l] uzdoom@99b2cfa14
+	case APROP_DamageMultiplier: return actor->Ext().DamageMultiply.Raw();	// [rc4l] uzdoom@99b2cfa14
 	case APROP_StencilColor:return actor->Ext().fillcolor;
 	case APROP_Friction:	return (int)(actor->Friction);
 	case APROP_MaxStepHeight:	return (int)(actor->MaxStepHeight);

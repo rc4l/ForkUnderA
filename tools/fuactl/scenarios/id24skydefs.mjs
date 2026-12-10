@@ -160,9 +160,9 @@ export async function judgeLaunch(c, inst, label, files = {}, deps = {}) {
   faults.push(...(await judgeDrawn(c, map, deps)));
   for (const line of VIEW) await cap.exec(c, line);
   await cap.waitTics(c, 5);
-  const a = decodePNG((await ui.screenshot(c, resolveEngine(), "id24skydefs-a")).path);
+  const a = decodePNG((await ui.screenshot(c, resolveEngine(), ui.shotName("id24skydefs-a", label))).path);
   await cap.waitTics(c, 18);
-  const b = decodePNG((await ui.screenshot(c, resolveEngine(), "id24skydefs-b")).path);
+  const b = decodePNG((await ui.screenshot(c, resolveEngine(), ui.shotName("id24skydefs-b", label))).path);
   const { moved, warm } = fireChange(a, b);
   if (moved < 0.05) faults.push(`the SKY2 wall changed ${(moved * 100).toFixed(1)}% between two pictures half a second apart, so it does not burn`);
   else if (warm < 0.9) faults.push(`only ${(warm * 100).toFixed(1)}% of the burning wall's changed pixels are warm, so the fire is not in its palette's colours`);

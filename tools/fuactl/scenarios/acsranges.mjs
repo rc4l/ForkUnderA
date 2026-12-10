@@ -167,7 +167,7 @@ export async function judgeLaunch(c, inst, label) {
   faults.push(...await judgeTables((args) => c.rpc("world.translation", args).catch(() => null)));
   await cap.waitTics(c, 10);
   const table = await c.rpc("world.translation", { translation: acsTranslation(COLOURISE.acs) }).catch(() => null);
-  const shot = await ui.screenshot(c, resolveEngine(), "acsranges");
+  const shot = await ui.screenshot(c, resolveEngine(), ui.shotName("acsranges", label));
   faults.push(...judgePicture(decodePNG(shot.path), table ? table.base.map(rgbOf) : iwadPalette()));
   return { line: faults.length ? `FAIL ${label}: ${faults.join("; ")}` : `PASS ${label}: colourise and tint write UZDoom's formula over ${COLOURISE.end - COLOURISE.start} entries each, the end left out, a range past the palette changes nothing, a translation started again with no range is the identity, TRNSLATE's # and @ build the same tables, and the squares draw them`, failed: faults.length ? 1 : 0 };
 }

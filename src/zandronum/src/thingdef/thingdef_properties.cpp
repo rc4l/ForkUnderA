@@ -556,7 +556,7 @@ DEFINE_PROPERTY(painthreshold, I, Actor)
 {
 	PROP_INT_PARM(id, 0);
 
-	defaults->PainThreshold = id;
+	defaults->ExtW().PainThreshold = id;
 }
 
 //==========================================================================
@@ -583,7 +583,7 @@ DEFINE_PROPERTY(threshold, I, Actor)
 DEFINE_PROPERTY(defthreshold, I, Actor)
 {
 	PROP_INT_PARM(id, 0);
-	defaults->DefThreshold = NonNegativeProperty(bag, id, "DefThreshold");
+	defaults->ExtW().DefThreshold = NonNegativeProperty(bag, id, "DefThreshold");
 }
 
 // [Doruk-Aksoy] One group property onto the field our DEHACKED fills too.
@@ -1486,7 +1486,7 @@ DEFINE_PROPERTY(telefogdesttype, S, Actor)
 DEFINE_PROPERTY(damagemultiply, F, Actor)
 {
 	PROP_FIXED_PARM(id, 0);
-	defaults->DamageMultiply = id;
+	defaults->ExtW().DamageMultiply = id;
 }
 
 DEFINE_PROPERTY(ripperlevel, I, Actor)
@@ -1582,7 +1582,7 @@ DEFINE_PROPERTY(damagefactor, ZF, Actor)
 
 	if (str == NULL)
 	{
-		defaults->DamageFactor = id;
+		defaults->ExtW().DamageFactor = id;
 	}
 	else
 	{
