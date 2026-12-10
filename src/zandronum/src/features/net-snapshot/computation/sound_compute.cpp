@@ -32,6 +32,8 @@ int zx::netsnapshot::SnapSoundFlags(const SnapSoundWire& s)
 		flags |= SNAP_SOUND_VOLUME;
 	if (s.atten != SNAP_SOUND_ATTEN_NORM)
 		flags |= SNAP_SOUND_ATTEN;
+	if (s.pitch != -1)
+		flags |= SNAP_SOUND_PITCH;
 	return flags;
 }
 
@@ -60,6 +62,11 @@ unsigned int zx::netsnapshot::WriteSnapSound(BYTE* p, const SnapFrame& f, const 
 		p[n++] = (BYTE)s.volume;
 	if ((flags & SNAP_SOUND_ATTEN) != 0)
 		p[n++] = (BYTE)s.atten;
+	if ((flags & SNAP_SOUND_PITCH) != 0)
+	{
+		Put16(p + n, (WORD)s.pitch);
+		n += 2;
+	}
 	return n;
 }
 
@@ -86,15 +93,37 @@ void zx::netsnapshot::ReadSnapSound(SnapCosCursor& c, const SnapFrame& f, const 
 	s.soundId = (WORD)CosRead16(c);
 	s.volume = ((flags & SNAP_SOUND_VOLUME) != 0) ? CosRead8(c) : SNAP_SOUND_VOLUME_NORM;
 	s.atten = ((flags & SNAP_SOUND_ATTEN) != 0) ? CosRead8(c) : SNAP_SOUND_ATTEN_NORM;
+	s.pitch = ((flags & SNAP_SOUND_PITCH) != 0) ? CosRead16(c) : -1;
 }
 
-bool zx::netsnapshot::ComputeSoundGoesById(bool bLoop, bool bBelieves, unsigned int believedFor,
-	unsigned int grace)
+bool zx::netsnapshot::ComputeSoundGoesById(bool bLoop, bool bCutsLoop, bool bBelieves,
+	unsigned int believedFor, unsigned int grace)
 {
-	return bLoop || (bBelieves && (believedFor >= grace));
+	return bLoop || bCutsLoop || (bBelieves && (believedFor >= grace));
 }
 
 bool zx::netsnapshot::ComputeSoundCulled(bool bLoop, bool bAudible)
 {
 	return (bLoop == false) && (bAudible == false);
+}
+
+bool zx::netsnapshot::ComputeCulledSoundStopsLoop(bool bCulled, bool bCutsLoop)
+{
+	return bCulled && bCutsLoop;
+}
+
+bool zx::netsnapshot::ComputeKeptMissQuiet(bool bKnown, bool bLoop, bool bCutsKept)
+{
+	return bKnown && (bLoop || bCutsKept);
+}
+
+bool zx::netsnapshot::ComputeAmbientDistances(int minArg, int maxArg, int scaleArg,
+	float& minDist, float& maxDist)
+{
+	if (((minArg | maxArg) == 0) || (minArg > maxArg))
+		return false;
+	const float scale = (scaleArg > 0) ? (float)scaleArg : 1.f;
+	minDist = (float)minArg * scale;
+	maxDist = (float)maxArg * scale;
+	return true;
 }

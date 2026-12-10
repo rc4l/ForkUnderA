@@ -54,6 +54,7 @@
 #include "i_net.h"
 #include "d_ticcmd.h"
 #include "sv_main.h"
+#include "features/net-client/computation/reliablehold_compute.h"   // [Kaori-Chani] the hold report
 
 //*****************************************************************************
 //	DEFINES
@@ -166,6 +167,10 @@ void				CLIENT_CheckForMissingPackets( void );
 // [Kaori-Chani] features/net-snapshot: reliable packets asked for past the highest received, read
 // and cleared together; declared only, since the counter it reads is a step 3 hook.
 unsigned int		CLIENT_TailPacketsRequested( bool bReset );
+// [Kaori-Chani] features/net-snapshot: the reliable packets that waited for an earlier one and
+// the sound commands they carried, over the window a reset starts.
+void				CLIENT_ReliableHoldStats( zx::netclient::ReliableHoldReport &report,
+					bool bReset );
 bool				CLIENT_ReadPacketHeader( BYTESTREAM_s *pByteStream );
 void				CLIENT_ParsePacket( BYTESTREAM_s *pByteStream, bool bSequencedPacket );
 void				CLIENT_ProcessCommand( LONG lCommand, BYTESTREAM_s *pByteStream );

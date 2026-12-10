@@ -233,10 +233,18 @@ void KeepSoundStop(const char *commandName, int channel);
 void KeepSoundVolume(const char *commandName, int channel, float volume);
 void KeepSoundPitch(const char *commandName, int channel, int pitch);
 
+// [Kaori-Chani] FuaThingModelData's Execute: keeps the text by the net id its parse named, for a
+// mirror yet to enter, and returns that id's mirror already here, else NULL.
+AActor* KeepModelText(const char *text);
+
 // Enable/disable ghost mirroring because live snapshot traffic started or
 // stopped, without the player toggling anything.
 void GhostsFromNetwork(bool active);
 
 }} // namespace zx::netsnapshot
+
+// [Kaori-Chani] cl_main.cpp's: change-model's TakeFromServer for a mirror, which this module can't
+// include, since change-model reaches it through net-replication.
+void CLIENT_TakeModelText( AActor *pActor, const char *text );
 
 #endif // ZX_NETSNAPSHOT_GHOSTACTOR_H

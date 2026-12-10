@@ -193,9 +193,9 @@ EXTERN_CVAR(Bool, fua_snap_wirecensus)
 // it above that point.
 EXTERN_CVAR(Bool, fua_snap_movers)
 
-// Frames a client must have believed in an entity before its sounds go attached
-// rather than positional (18: about 510 ms; 0 as soon as it is believed).
-CVAR(Int, fua_snap_sound_entergrace, 18, CVAR_ARCHIVE | CVAR_NOSETBYACS)
+// [Kaori-Chani] Frames a client must have believed in an entity before its one-shots go attached
+// rather than positional, 2 since belief already waits out the round trip (0 at once).
+CVAR(Int, fua_snap_sound_entergrace, 2, CVAR_ARCHIVE | CVAR_NOSETBYACS)
 
 // 0 every enter to ENTER, 1 always distance-grade, 2 grade only while the
 // client fills its baseline, leaving a fight's projectile enters fast.
@@ -5109,8 +5109,6 @@ void zx::netsnapshot::SendActorStopSound(AActor *pActor, int channel)
 		if (snap_ClientInMap(i) && Believes(i, pActor->NetID))
 			SERVERCOMMANDS_StopSound(pActor, channel, i, SVCF_ONLYTHISCLIENT);
 	}
-	// [Kaori-Chani] And its slot leaves the looping registry, as A_StopSound's does.
-	SERVER_UpdateLoopingChannels(pActor, channel, 0, 0, 0, true);
 }
 
 bool zx::netsnapshot::SoundUnplayable(int soundId, float volume)
@@ -5182,10 +5180,10 @@ static bool snap_ClientTakesSoundIds(unsigned int client)
 		&& ((a & SNAP_SOUNDIDS_STAMP) == (g_snapMapStamp & SNAP_SOUNDIDS_STAMP));
 }
 
-// Sends SoundActor's or SoundPoint's values with the index for the name, volume
-// and attenuation omitted at their defaults.
+// [Kaori-Chani] Sends SoundActor's or SoundPoint's values with the index for the name, and the
+// volume, attenuation and pitch omitted at their defaults.
 static void snap_SendSoundId(unsigned int client, const AActor *pActor, bool bPoint,
-	int channel, int soundId, float volume, float attenuation)
+	int channel, int soundId, float volume, float attenuation, int pitch)
 {
 	SnapSoundWire snd;
 	snd.stamp = g_snapMapStamp;
@@ -5203,6 +5201,7 @@ static void snap_SendSoundId(unsigned int client, const AActor *pActor, bool bPo
 	snd.soundId = soundId;
 	snd.volume = ComputeSoundVolumeToWire(volume);
 	snd.atten = NETWORK_AttenuationFloatToInt(attenuation);
+	snd.pitch = pitch;
 
 	BYTE body[SNAP_SOUND_MAX_BYTES];
 	const unsigned int bytes = WriteSnapSound(body, ServerMapFrame(), snd);
@@ -5233,9 +5232,28 @@ bool zx::netsnapshot::SoundEventsCarry(const AActor *pActor)
 		&& SuppressesLegacy(pActor, SNAPLEGACY_ANIM);
 }
 
-bool zx::netsnapshot::BroadcastActorSound(AActor *pActor, int channel, int soundId,
-	float volume, float attenuation, bool bSoundOnClient, bool bNoStop, int pitch)
+// [Kaori-Chani] The last sound BroadcastActorSound took on an actor with a net id, for SoundTaken.
+struct SnapSoundTaken
 {
+	const AActor	*pActor;
+	int				channel;
+	int				soundId;
+	int				tic;
+};
+static SnapSoundTaken g_soundTaken = { NULL, 0, 0, -1 };
+
+bool zx::netsnapshot::SoundTaken(const AActor *pActor, int channel, int soundId)
+{
+	const bool bTaken = (g_soundTaken.pActor == pActor) && (g_soundTaken.channel == channel)
+		&& (g_soundTaken.soundId == soundId) && (g_soundTaken.tic == gametic);
+	g_soundTaken.pActor = NULL;
+	return bTaken;
+}
+
+bool zx::netsnapshot::BroadcastActorSound(AActor *pActor, int channel, int soundId,
+	float volume, float attenuation, bool bSoundOnClient, bool bNoStop, int pitch, float maxDist)
+{
+	g_soundTaken.pActor = NULL;
 	if ((fua_snap_soundevents == false) || (pActor == NULL))
 		return false;
 
@@ -5266,6 +5284,17 @@ bool zx::netsnapshot::BroadcastActorSound(AActor *pActor, int channel, int sound
 	if (bLoop)
 		SERVER_UpdateLoopingChannels(pActor, channel, FSoundID(soundId), volume, attenuation,
 			false, pitch);
+	if (bNoNetID == false)
+	{
+		g_soundTaken.pActor = pActor;
+		g_soundTaken.channel = channel;
+		g_soundTaken.soundId = soundId;
+		g_soundTaken.tic = gametic;
+	}
+	// [Kaori-Chani] A one-shot that cut a loop from the registry this tic, which must end the loop
+	// on every client: by id whatever the belief, and as a stop where the one-shot is culled.
+	const bool bCutsLoop = (bNoNetID == false) && (bLoop == false)
+		&& SERVER_LoopCutThisTic(pActor, channel);
 
 	// By id only below the hashed count, and when the channel fits the low
 	// byte plus CHAN_LOOP; anything else goes by name as before.
@@ -5287,8 +5316,14 @@ bool zx::netsnapshot::BroadcastActorSound(AActor *pActor, int channel, int sound
 		const double dz = (double)(pActor->z - pListener->z) / 65536.0;
 		const float dist = (float)sqrt(dx * dx + dy * dy + dz * dz);
 
+		// [Kaori-Chani] A min/max sound is out of earshot past its max distance, where it ends.
+		const bool bAudible = (maxDist > 0.f) ? (dist < maxDist)
+			: S_IsAudibleAtDistance(FSoundID(soundId), attenuation, dist);
 		// [Kaori-Chani] A loop goes out of earshot too, so a client that comes near hears it.
-		if (ComputeSoundCulled(bLoop, S_IsAudibleAtDistance(FSoundID(soundId), attenuation, dist)))
+		const bool bCulled = ComputeSoundCulled(bLoop, bAudible);
+		if (ComputeCulledSoundStopsLoop(bCulled, bCutsLoop))
+			SERVERCOMMANDS_StopSound(pActor, channel & 7, i, SVCF_ONLYTHISCLIENT);
+		if (bCulled)
 		{
 			++g_soundCulled;
 			continue;
@@ -5315,14 +5350,14 @@ bool zx::netsnapshot::BroadcastActorSound(AActor *pActor, int channel, int sound
 		// fua_snap_sound_entergrace frames (g_snapFrame, as `enterFrame` is).
 		// [Kaori-Chani] A loop goes by id at any age, kept by the client until the mirror enters.
 		const unsigned int believedFor = bNoNetID ? 0 : BelievedFrames(i, pActor->NetID, g_snapFrame);
-		if ((bNoNetID == false) && ComputeSoundGoesById(bLoop, Believes(i, pActor->NetID),
-			believedFor, (unsigned int)fua_snap_sound_entergrace))
+		if ((bNoNetID == false) && ComputeSoundGoesById(bLoop, bCutsLoop,
+			Believes(i, pActor->NetID), believedFor, (unsigned int)fua_snap_sound_entergrace))
 		{
 			if (bById)
-				snap_SendSoundId(i, pActor, false, channel, soundId, volume, attenuation);
+				snap_SendSoundId(i, pActor, false, channel, soundId, volume, attenuation, pitch);
 			else
-				// Stock's own call carries these two, so the fallback does as well; the
-				// index route has no field for either yet.
+				// [Kaori-Chani] Stock's own call carries the no-stop and the pitch, so the fallback
+				// does as well, where the index route carries the pitch alone.
 				SERVERCOMMANDS_SoundActor(pActor, channel, pszName, volume, attenuation,
 					i, SVCF_ONLYTHISCLIENT, bNoStop, pitch);
 		}
@@ -5330,7 +5365,7 @@ bool zx::netsnapshot::BroadcastActorSound(AActor *pActor, int channel, int sound
 		{
 			++g_soundPositional;
 			if (bById)
-				snap_SendSoundId(i, pActor, true, channel, soundId, volume, attenuation);
+				snap_SendSoundId(i, pActor, true, channel, soundId, volume, attenuation, pitch);
 			else
 				// [Kaori-Chani] The stock command's coordinates are LONG, so a 48.16 position
 				// is cast as every other engine caller casts it: the raw, truncated to 32 bits.

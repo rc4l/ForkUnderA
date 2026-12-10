@@ -3331,6 +3331,7 @@ inline unsigned int ZsnapHeaderBytes(unsigned int version)
 #define SNAP_SOUND_LOOP		0x02	// CHAN_LOOP (never on a point, as SoundPoint)
 #define SNAP_SOUND_VOLUME	0x04	// volume byte follows; else 127
 #define SNAP_SOUND_ATTEN	0x08	// attenuation byte follows; else ATTN_INT_NORM
+#define SNAP_SOUND_PITCH	0x10	// [Kaori-Chani] pitch Short follows; else -1, the client's own
 
 // SVC2_SNAPCOSMETIC: the map stamp, a count, then each event's flags byte and
 // body (format.md).

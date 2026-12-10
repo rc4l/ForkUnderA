@@ -6,7 +6,8 @@
 // Filename: sound_compute_test.cpp
 //
 // Description: Tests for sound_compute: the stamp, the flags, and the bytes
-// an actor's sound and a point's sound are today, every field read back as it
+// an actor's sound and a point's sound are today, a pitch only off its default,
+// every field read back as it
 // was written, a short body refused, and an axis width this build cannot read
 // skipped without taking the rest of the body with it.
 //
@@ -53,6 +54,7 @@ static SnapSoundWire sndtest_Actor(BYTE stamp, unsigned short netID, int channel
 	s.soundId = soundId;
 	s.volume = SNAP_SOUND_VOLUME_NORM;
 	s.atten = SNAP_SOUND_ATTEN_NORM;
+	s.pitch = -1;
 	return s;
 }
 
@@ -117,6 +119,13 @@ TEST(SnapshotSound, TheFlagsByteLeavesOutEveryDefault)
 	// The stamp is not a flag: it changes no bit of it.
 	s.stamp = 255;
 	EXPECT_EQ(SnapSoundFlags(s), SNAP_SOUND_POINT | SNAP_SOUND_VOLUME | SNAP_SOUND_ATTEN);
+
+	// [Kaori-Chani] A pitch is a flag of its own, -1 alone being the default.
+	s.pitch = 160;
+	EXPECT_EQ(SnapSoundFlags(s),
+		SNAP_SOUND_POINT | SNAP_SOUND_VOLUME | SNAP_SOUND_ATTEN | SNAP_SOUND_PITCH);
+	s.pitch = 0;
+	EXPECT_EQ(SnapSoundFlags(s) & SNAP_SOUND_PITCH, SNAP_SOUND_PITCH);
 }
 
 // [Kaori-Chani] The bytes an actor's sound travels as today: stamp, flags, NetID, channel,
@@ -237,6 +246,7 @@ TEST(SnapshotSound, EveryBodyReadsBackAsItWasWritten)
 		EXPECT_EQ(got.soundId, s.soundId) << cases[i].pszWhat;
 		EXPECT_EQ(got.volume, s.volume) << cases[i].pszWhat;
 		EXPECT_EQ(got.atten, s.atten) << cases[i].pszWhat;
+		EXPECT_EQ(got.pitch, -1) << cases[i].pszWhat;
 		EXPECT_EQ((long long)got.x, s.bPoint ? (long long)s.x : 0LL) << cases[i].pszWhat;
 		EXPECT_EQ((long long)got.y, s.bPoint ? (long long)s.y : 0LL) << cases[i].pszWhat;
 		EXPECT_EQ((long long)got.z, s.bPoint ? (long long)s.z : 0LL) << cases[i].pszWhat;
@@ -258,6 +268,7 @@ TEST(SnapshotSound, AShortBodyLeavesTheCursorPastTheEnd)
 	s.z = DequantPos(1);
 	s.volume = 20;
 	s.atten = 2;
+	s.pitch = 160;
 
 	BYTE buf[SNAP_SOUND_MAX_BYTES];
 	const unsigned int n = WriteSnapSound(buf, f, s);
@@ -277,6 +288,41 @@ TEST(SnapshotSound, AShortBodyLeavesTheCursorPastTheEnd)
 	ReadSnapSound(cur, f, wire, got);
 	EXPECT_EQ(cur.p, buf + n);
 	EXPECT_EQ(got.stamp, s.stamp);
+	EXPECT_EQ(got.pitch, 160);
+}
+
+// [Kaori-Chani] A pitch is a little-endian Short after the attenuation, flagged, and -1 writes no
+// field and reads back as -1.
+TEST(SnapshotSound, APitchFollowsTheAttenuationAndMinusOneWritesNone)
+{
+	const SnapFrame f = FrameNarrow();
+	BYTE wire[3];
+	sndtest_Wire(f, wire);
+	BYTE buf[SNAP_SOUND_MAX_BYTES];
+	SnapSoundWire s = sndtest_Actor(0x29, 0x1234, 0, 0x0056);
+	ASSERT_EQ(WriteSnapSound(buf, f, s), 7u);
+	EXPECT_EQ(buf[1] & SNAP_SOUND_PITCH, 0);
+
+	s.atten = 3;
+	s.pitch = 160;
+	ASSERT_EQ(WriteSnapSound(buf, f, s), 10u);
+	const BYTE want[] = { 0x29, 0x18, 0x34, 0x12, 0x00, 0x56, 0x00, 0x03, 0xA0, 0x00 };
+	for (unsigned int b = 0; b < sizeof(want); ++b)
+		EXPECT_EQ(buf[b], want[b]) << "byte " << b;
+
+	// Each end of the range the engine makes, and the default, read back as they went out.
+	for (int pitch : { -1, 1, 80, 128, 160, 32767 })
+	{
+		s.pitch = pitch;
+		const unsigned int n = WriteSnapSound(buf, f, s);
+		EXPECT_EQ(n, (pitch == -1) ? 8u : 10u) << "pitch " << pitch;
+		SnapSoundWire got;
+		SnapCosCursor cur = { buf, buf + n };
+		ReadSnapSound(cur, f, wire, got);
+		EXPECT_EQ(cur.p, buf + n) << "pitch " << pitch;
+		EXPECT_EQ(got.pitch, pitch);
+		EXPECT_EQ(got.atten, 3) << "pitch " << pitch;
+	}
 }
 
 // [Kaori-Chani] A width this build cannot read is skipped: the axes are nothing, and the
@@ -309,17 +355,29 @@ TEST(SnapshotSound, AnUnknownWidthSkipsItsAxisAndKeepsTheRestInStep)
 	EXPECT_EQ(got.soundId, 77);
 }
 
-// [Kaori-Chani] A loop goes by id at every belief age, believed or not; a one-shot after the grace.
+// [Kaori-Chani] A loop, or a one-shot that cut one, goes by id at every belief age, believed or
+// not; another one-shot after the grace.
 TEST(SnapshotSound, ALoopGoesByIdWhateverTheBeliefsAge)
 {
 	for (unsigned int age : { 0u, 1u, 2u, 3u, 100u })
 	{
-		EXPECT_TRUE(ComputeSoundGoesById(true, true, age, 3));
-		EXPECT_TRUE(ComputeSoundGoesById(true, false, age, 3));
+		EXPECT_TRUE(ComputeSoundGoesById(true, false, true, age, 3));
+		EXPECT_TRUE(ComputeSoundGoesById(true, false, false, age, 3));
+		EXPECT_TRUE(ComputeSoundGoesById(false, true, true, age, 3));
+		EXPECT_TRUE(ComputeSoundGoesById(false, true, false, age, 3));
 	}
-	EXPECT_FALSE(ComputeSoundGoesById(false, false, 100, 3));
-	EXPECT_FALSE(ComputeSoundGoesById(false, true, 2, 3));
-	EXPECT_TRUE(ComputeSoundGoesById(false, true, 3, 3));
+	EXPECT_FALSE(ComputeSoundGoesById(false, false, false, 100, 3));
+	EXPECT_FALSE(ComputeSoundGoesById(false, false, true, 2, 3));
+	EXPECT_TRUE(ComputeSoundGoesById(false, false, true, 3, 3));
+}
+
+// [Kaori-Chani] A culled one-shot that cut a loop is a stop for that client; nothing else is.
+TEST(SnapshotSound, ACulledOneShotThatCutALoopStopsItInstead)
+{
+	EXPECT_TRUE(ComputeCulledSoundStopsLoop(true, true));
+	EXPECT_FALSE(ComputeCulledSoundStopsLoop(true, false));
+	EXPECT_FALSE(ComputeCulledSoundStopsLoop(false, true));
+	EXPECT_FALSE(ComputeCulledSoundStopsLoop(false, false));
 }
 
 // [Kaori-Chani] Only a one-shot out of earshot is culled; a loop goes whatever the distance.
@@ -329,4 +387,46 @@ TEST(SnapshotSound, OnlyAnInaudibleOneShotIsCulled)
 	EXPECT_FALSE(ComputeSoundCulled(false, true));
 	EXPECT_FALSE(ComputeSoundCulled(true, false));
 	EXPECT_FALSE(ComputeSoundCulled(true, true));
+}
+
+// [Kaori-Chani] An ambient's args select its distances unless both are 0 or the min is past the
+// max, a positive fifth scaling both, as AmbientSound's Tick has always read them.
+TEST(SnapshotSound, AnAmbientsArgsSelectItsDistances)
+{
+	float minDist = -1.f, maxDist = -1.f;
+	EXPECT_FALSE(ComputeAmbientDistances(0, 0, 0, minDist, maxDist));
+	EXPECT_FALSE(ComputeAmbientDistances(0, 0, 4, minDist, maxDist));
+	EXPECT_FALSE(ComputeAmbientDistances(300, 200, 0, minDist, maxDist));
+	EXPECT_FALSE(ComputeAmbientDistances(300, 200, 2, minDist, maxDist));
+	EXPECT_EQ(minDist, -1.f);
+	EXPECT_EQ(maxDist, -1.f);
+
+	ASSERT_TRUE(ComputeAmbientDistances(32, 640, 0, minDist, maxDist));
+	EXPECT_EQ(minDist, 32.f);
+	EXPECT_EQ(maxDist, 640.f);
+	ASSERT_TRUE(ComputeAmbientDistances(16, 320, 2, minDist, maxDist));
+	EXPECT_EQ(minDist, 32.f);
+	EXPECT_EQ(maxDist, 640.f);
+
+	// A scale of 1 or below 1 leaves both, and an equal min and max, or a min of 0, still select.
+	ASSERT_TRUE(ComputeAmbientDistances(16, 320, -3, minDist, maxDist));
+	EXPECT_EQ(maxDist, 320.f);
+	ASSERT_TRUE(ComputeAmbientDistances(16, 320, 1, minDist, maxDist));
+	EXPECT_EQ(maxDist, 320.f);
+	ASSERT_TRUE(ComputeAmbientDistances(50, 50, 0, minDist, maxDist));
+	EXPECT_EQ(minDist, 50.f);
+	EXPECT_EQ(maxDist, 50.f);
+	ASSERT_TRUE(ComputeAmbientDistances(0, 100, 0, minDist, maxDist));
+	EXPECT_EQ(minDist, 0.f);
+	EXPECT_EQ(maxDist, 100.f);
+}
+
+// [Kaori-Chani] A miss is quiet for a known loop, kept, or a known one-shot that cut a kept loop.
+TEST(SnapshotSound, AMissIsQuietForAKeptLoopOrAOneShotThatCutOne)
+{
+	EXPECT_TRUE(ComputeKeptMissQuiet(true, true, false));
+	EXPECT_TRUE(ComputeKeptMissQuiet(true, false, true));
+	EXPECT_FALSE(ComputeKeptMissQuiet(true, false, false));
+	EXPECT_FALSE(ComputeKeptMissQuiet(false, true, false));
+	EXPECT_FALSE(ComputeKeptMissQuiet(false, false, true));
 }

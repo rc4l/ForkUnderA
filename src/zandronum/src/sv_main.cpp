@@ -283,6 +283,8 @@ static	TArray<SECTORLINK_s>		g_SectorLinkList;
 // [AK] List of all actor sound channels containing looping sounds.
 // [Doruk-Aksoy] One entry per loop rather than per channel, since overlapping loops share one (features/sound-overlap).
 static	std::vector<ZxLoopingSound>	g_LoopingSounds;
+// [Kaori-Chani] The loop a one-shot last cut from the record, which that one-shot's send asks.
+static	ZxLoopCut					g_LoopCut = { nullptr, 0, -1 };
 
 // [RC] File to log packets to.
 #ifdef CREATE_PACKET_LOG
@@ -4663,8 +4665,16 @@ void SERVER_UpdateLoopingChannels( AActor *pActor, int channel, FSoundID soundid
 	// [Doruk-Aksoy] Callers stop a channel with sound 0, and otherwise bRemove marks a one-shot sound rather than a loop.
 	if ( soundid == 0 )
 		ComputeLoopingSoundStopped( g_LoopingSounds, pActor, ComputeStopSlot( channel ));
-	else
-		ComputeLoopingSoundStarted( g_LoopingSounds, pActor, channel, soundid, fVolume, fAttenuation, bRemove == false, pitch );
+	else if ( ComputeLoopingSoundStarted( g_LoopingSounds, pActor, channel, soundid, fVolume,
+		fAttenuation, bRemove == false, pitch ))
+		g_LoopCut = ZxLoopCut{ pActor, channel & 7, gametic };
+}
+
+//*****************************************************************************
+//
+bool SERVER_LoopCutThisTic( const AActor *pActor, int channel )
+{
+	return ComputeLoopCutNow( g_LoopCut, pActor, channel, gametic );
 }
 
 //*****************************************************************************
