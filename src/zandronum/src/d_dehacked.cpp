@@ -1770,7 +1770,7 @@ static int PatchThing (int thingy)
 		{
 			if (stricmp (Line1, "Mass") == 0)
 			{
-				info->SetExt(&ZxActorExt::Mass, val);
+				info->Mass = val;
 			}
 			else if (stricmp (Line1, "Bits") == 0)
 			{

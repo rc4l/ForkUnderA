@@ -44,9 +44,12 @@ Fields most actors never use live outside it, so every actor is smaller: 1,576 b
 - **Rare fields** (`ZxActorExt` in `actor.h`, 800 bytes): Strife's conversation, accuracy, stamina and tag; team, score
   and invasion fields; poison; ripper levels and ledger; the decal generator, start health, respawn count, fill colour,
   weapon special and fixed colormap; the dynamic lights and `fua_Material` name; DamageFactor, DamageMultiply,
-  PainThreshold and DefThreshold, which only dealing or taking damage reads; Mass, meleethreshold, maxtargetrange,
+  PainThreshold and DefThreshold, which only dealing or taking damage reads; meleethreshold, maxtargetrange,
   lastpush, lastbump, the five actor sounds and the two teleport fogs, which the access trace saw read under once in 70
-  tics an actor (`report2-all.md`'s most, a missile's SeeSound) and push and bump times never. `FuaExt` points at the class defaults'
+  tics an actor (`report2-all.md`'s most, a missile's SeeSound) and push and bump times never. The trace counts the
+  engine's reads only, not a DECORATE expression's or ACS's at the native's offset: Mass moved too and came back, as DnD
+  keeps its own values in it (a drop's owner, a burn's height), each such actor then making a block of its own and its
+  states reading it every tic, 3% more thinker time on the DnD lap. `FuaExt` points at the class defaults'
   block until the actor writes one of them: `Ext()` reads, `ExtW()` copies the block for this actor on the first write,
   and `SetExt()` writes only a value the actor does not already read, so spawn-time writes of the default make nothing.
   Every class's defaults own their block (`OwnExt` after `dobjtype.cpp`'s copy), so a later decal or DeHackEd write to a
@@ -76,7 +79,7 @@ Fields most actors never use live outside it, so every actor is smaller: 1,576 b
   `features/chase-trim`, found by `FuaMemoIndex`; see that README.
 
 A copied actor gets its own copy of each block (`computation/ownedblock_compute.h` for the two it owns alone). The cold
-fields are ordered so no padding falls between them but four bytes after `id`, as they hold an odd number of 4-byte fields.
+fields are ordered so no padding falls between them; Mass fills the four bytes after `id`.
 
 - **Natives off the actor.** A DECORATE native in the rare or class block names the block it lives in: its
   `FVariableInfo` and `PSymbolVariable` carry a `MemberBlock` (`DEFINE_EXT_MEMBER_VARIABLE` gives `ExtBlock`,
@@ -105,7 +108,7 @@ Tests:
   `fua_dev_classblocks` counts classes reading a block they do not own; it must find none, beside a
   `skip_super` class and Freedoom's DeHackEd pickups. A run of its own reads the class-held bounce factors, push factor,
   ProjectileKickback and PainType of each statue through DECORATE and `fua_GetField`, the child's own and the
-  `skip_super` class's Actor values among them, before and after the savegame; another reads the moved Mass, thresholds,
+  `skip_super` class's Actor values among them, before and after the savegame; another reads Mass and the moved thresholds,
   bump time and sounds through ACS properties, DECORATE and `fua_GetField`, one statue's Mass and SeeSound set by script.
 - `fuactl fixture savecompat --before BASE`: a save the build before 4575 wrote, loaded by both, traces the same.
 - `computation/memberblock_compute_test.cpp`, `computation/ownedblock_compute_test.cpp`.

@@ -577,9 +577,9 @@ void AActor::Serialize (FArchive &arc)
 	ArcClassField(arc, Cls().WallBounceSound);
 	ArcClassField(arc, Cls().CrushPainSound);
 	arc << Speed
-		<< FloatSpeed;
-	ArcExt(arc, this, &ZxActorExt::Mass);
-	arc << PainChance
+		<< FloatSpeed
+		<< Mass
+		<< PainChance
 		<< SpawnState;
 	ArcClassField(arc, Cls().SeeState);
 	arc << MeleeState
@@ -2268,7 +2268,7 @@ bool AActor::FloorBounceMissile (secplane_t &plane)
 
 	if (BounceFlags & BOUNCE_MBF) // Bring it to rest below a certain speed
 	{
-		if (abs(velz) < (fixed_t)(Ext().Mass * GetGravity() / 64))
+		if (abs(velz) < (fixed_t)(Mass * GetGravity() / 64))
 			velz = 0;
 	}
 	else if (BounceFlags & (BOUNCE_AutoOff|BOUNCE_AutoOffFloorOnly))
@@ -3484,7 +3484,7 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz)
 					// 100 being equivalent to a player.
 					if (mo->player == NULL)
 					{
-						sinkspeed = Scale(sinkspeed, clamp(mo->Ext().Mass, 1, 4000), 100);
+						sinkspeed = Scale(sinkspeed, clamp(mo->Mass, 1, 4000), 100);
 					}
 				}
 				if (mo->velz < sinkspeed)
@@ -7832,7 +7832,7 @@ foundone:
 	splash = &Splashes[splashnum];
 
 	// Small splash for small masses
-	if ((flags & THW_SMALL) || thing->Ext().Mass < 10)
+	if ((flags & THW_SMALL) || thing->Mass < 10)
 		smallsplash = true;
 
 	if (smallsplash && splash->SmallSplash)
