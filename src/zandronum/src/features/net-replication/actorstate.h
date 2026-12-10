@@ -54,7 +54,7 @@ void SendThingFrame(AActor *actor, FState *state);
 // [Doruk-Aksoy] An actor a codepointer spawned on a server, such as a flash: sent to every client.
 void SendSpawnedThing(AActor *actor);
 
-// [rc4l] An actor a server script destroyed, which its clients destroy too (ComputeSendsScriptDestroy).
+// [rc4l] An actor a server destroyed where no engine command tells clients, such as by script or a drop state using it up, which its clients destroy too (ComputeSendsScriptDestroy).
 void SendScriptDestroy(AActor *actor);
 
 // [rc4l] An item a server's pickup took, on a server: to every client gone or hidden as its state has it (ComputePickedItemFate).

@@ -73,6 +73,14 @@ TEST(ComputeNoteHeld, AToldTypeTakesTheAmount)
 {
 	HeldList told = { { &A, 5 } };
 	ComputeNoteHeld(told, &A, 7);
-	ComputeNoteHeld(told, &B, 2);
 	EXPECT_TRUE(Same(told, { { &A, 7 } }));
+}
+
+// [rc4l] A script gave 2 kits and used one in the same tic, and clients kept the 2 they were told of.
+TEST(ComputeNoteHeld, ATypeGivenAndChangedInOneTicIsSentItsNewAmount)
+{
+	HeldList told = { { &A, 5 } };
+	ComputeNoteHeld(told, &B, 2);
+	EXPECT_TRUE(Same(told, { { &A, 5 }, { &B, 2 } }));
+	EXPECT_TRUE(Same(ComputeHeldSends(told, { { &A, 5 }, { &B, 1 } }), { { &B, 1 } }));
 }

@@ -44,7 +44,7 @@ std::map<PClass *, std::unique_ptr<::Baggage>> Bags;
 // [rc4l] The script functions states run, a state holding its place plus one in ParameterIndex.
 TArray<VMFunction *> StateActions;
 
-// [rc4l] A state's action: calls its script function with self, invoker and stateinfo, and takes the state it returns as a jump.
+// [rc4l] A state's action: calls its script function with self, invoker and stateinfo, takes the state it returns as a jump, and a false it returns as its chain's failure.
 void StateAction(AActor *self, AActor *stateowner, FState *state, int index, StateCallData *statecall)
 {
 	VMFunction *func = StateActions[index];
@@ -54,9 +54,15 @@ void StateAction(AActor *self, AActor *stateowner, FState *state, int index, Sta
 	FStateParamInfo info = { state, zx::decorateuzdoom::g_actionContext.stateType, zx::decorateuzdoom::g_actionContext.pspIndex };
 	VMValue params[3] = { VMValue(static_cast<DObject *>(self)), VMValue(static_cast<DObject *>(stateowner)), VMValue(static_cast<void *>(&info)) };
 	FState *next = nullptr;
-	const bool returnsState = func->Proto != nullptr && func->Proto->ReturnTypes.Size() > 0 && func->Proto->ReturnTypes[0] == TypeState;
-	VMReturn ret((void **)&next);
-	CallScript(func, params, func->ImplicitArgs, returnsState ? &ret : nullptr, returnsState ? 1 : 0, self->GetClass(), ScriptCallKind::Class, nullptr);
+	int succeeded = 1;
+	const PType *returns = func->Proto != nullptr && func->Proto->ReturnTypes.Size() > 0 ? func->Proto->ReturnTypes[0] : nullptr;
+	VMReturn ret;
+	if (returns == TypeState) ret.PointerAt((void **)&next);
+	else if (returns == TypeBool) ret.IntAt(&succeeded);
+	const bool wants = returns == TypeState || returns == TypeBool;
+	CallScript(func, params, func->ImplicitArgs, wants ? &ret : nullptr, wants ? 1 : 0, self->GetClass(), ScriptCallKind::Class, nullptr);
+	// [rc4l] A CustomInventory state that returns false fails its chain, as UZDoom's CallStateChain counts it.
+	if (statecall != nullptr && !succeeded) statecall->Result = false;
 	if (next != nullptr) zx::decorateblocks::ApplyJump(self, state, next, statecall, CLIENTUPDATE_FRAME);
 }
 

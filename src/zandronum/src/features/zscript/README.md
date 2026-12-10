@@ -107,6 +107,7 @@ the trial with no engine.
 | `trial_actions`   | a script actor's states and override call the engine's actions, which run FUA's DECORATE code: jumps returned as states, a list of labels, values of each kind, and the zombieman's attack, alike on a server and its clients | 9 |
 | `trial_inventory` | script items of FUA's C++ inventory classes run their overrides where the C++ calls them, along an owner's chain and through `Super`, with the hit's source; a player's held amounts that script changed reach its client | 9 |
 | `trial_weapon` | a script weapon fires through the engine's weapon actions and its own state function, its overrides of the C++ weapon's virtuals running, its ammo used and its target hit | 9 |
+| `trial_custominventory` | script CustomInventory items run their pickup state on the toucher with the item as invoker, refuse a toucher when it returns false, use themselves up through their use state, run a chain from `CallStateChain`, and run their drop state when a monster drops them, alike on a server and its client | 9 |
 | `trial_input`  | a key reaches `InputProcess` before its binding, which does not run for a key the handler takes, a script menu's `OnInputEvent` takes a key while it is open, and a handler the server makes a UI processor takes typed text in `UiProcess`, offline and on a client | 9 |
 
 `trial_lang` runs its checks from an event handler, in the engine and headless alike.
@@ -190,6 +191,10 @@ asked once whether its script calls `Super` or not. `ModifyDamage` and `AbsorbDa
 source and flags (`zs::DamageScope`), which FUA's C++ does not pass on. A script's `CallTryPickup` on a server tells
 clients of the item as a touch does (`SendScriptPickup`, features/net-replication). The library's inventory helpers
 are UZDoom's script, `DepleteBy` among them.
+
+`CustomInventory` is FUA's `ACustomInventory`, whose `TryPickup`, `Use` and `SpecialDropAction` run the item's
+`Pickup`, `Use` and `Drop` states as UZDoom's script does; a state function that returns `false` fails its chain
+(`StateAction` in `engine/actors.cpp`), and `CallStateChain` runs one from script.
 
 `Weapon` declares UZDoom's fields, those FUA's `AWeapon` keeps bound, and its virtuals `GetReadyState`, `GetUpState`,
 `GetDownState`, `GetAtkState`, `GetAltAtkState`, `EndPowerup`, `CheckAmmo` and `DepleteAmmo` as natives whose bodies
@@ -316,6 +321,9 @@ second's handler with no dispatch; the second stays in place, so a jump to it st
 call's arguments (`PARAM` then `PARAM`, `PARAM` then `CALL_K`), a field's address then its read (`ADDA_RK` then `LW`
 or `LDP`) and an increment then its store (`ADDI` then `SW`). They fill the opcode byte's last five values.
 
+A function's code, line table and constants share one allocation, each part starting on its own alignment
+(`computation/blocklayout_compute`), where UZDoom packs them and its doubles and pointers can land misaligned.
+
 ## Fuzzing
 
 `ParserFuzz` in the headless tests edits FUA's script library and the trial mods at random and parses each
@@ -329,7 +337,7 @@ result, which must be parsed or rejected but never crash. CI runs 3000 edits fro
 | `ZS_FUZZ_FROM`       | makes the edits before this one without parsing them, to replay one  |
 | `ZS_FUZZ_LAST`       | a file each input is written to before it is parsed                  |
 
-A crash leaves its input in `ZS_FUZZ_LAST`; its fix comes with a test in `headless/parse_zstest.cpp`.
+A crash or a hang leaves its input in `ZS_FUZZ_LAST`; its fix comes with a test in `headless/parse_zstest.cpp`.
 
 ## Symbol dump
 
@@ -385,6 +393,7 @@ picked the interpreter's fused instructions.
 | `d_main.cpp` restart          | frees the scripts before `PClass::ClearRuntimeData` (`zs::UnloadScripts`)               |
 | `p_map.cpp`                   | `CanCollideWith` where UZDoom asks it: `P_TeleportMove`, `PIT_CheckThing`, `P_TestMobjZ`, `P_PushUp`, `P_PushDown` |
 | `p_enemy.h`                   | `DoWander`, the engine's `A_Wander` that script's calls                                 |
+| `p_enemy.cpp` `P_DropItem`    | clients are told a dropped item its drop state used up is gone, as they were told of its spawn |
 | `features/decorate-blocks/blocks.cpp` | `RunActionCall`, which runs a DECORATE action for a native and hands back its jump and result |
 | `dobjgc.cpp`                  | `zscript/gc_step` and `zscript/gc_full`, the collector's time                           |
 | `dobjtype.cpp` `StaticRemoveSince` | takes back the classes a mod that failed to load made                              |

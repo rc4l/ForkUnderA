@@ -25,7 +25,7 @@ HeldList ComputeHeldSends(const HeldList &told, const HeldList &now);
 // [rc4l] What clients hold after a run each makes too, the player's own weapon states: a told type moves by the run's change, one the run took is gone, and one it gave is held.
 void ComputeAbsorbRun(HeldList &told, const HeldList &before, const HeldList &after);
 
-// [rc4l] A command told clients a type's amount: a told type takes it, and an untold one stays untold.
+// [rc4l] A command told clients a type's amount, which the compare holds them to from now, a type new to it included.
 void ComputeNoteHeld(HeldList &told, const void *type, int amount);
 
 }} // namespace zx::netreplication

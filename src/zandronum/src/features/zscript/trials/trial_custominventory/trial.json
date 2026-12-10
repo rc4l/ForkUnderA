@@ -1,0 +1,8 @@
+{
+  "what": "script CustomInventory items: a pickup state run on its toucher with the item as invoker, one refusing its toucher, a TryPickup override reaching the engine's through Super, a use state using the item up, CallStateChain from script, and a monster's drop running its drop state",
+  "checks": ["pickup", "refused", "super", "use", "chain", "marks", "drop"],
+  "settleTics": 40,
+  "warnings": [],
+  "room": true,
+  "hosted": { "players": 1 }
+}

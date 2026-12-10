@@ -3821,6 +3821,8 @@ AInventory *P_DropItem (AActor *source, const PClass *type, int dropamount, int 
 				if (inv->SpecialDropAction (source))
 				{
 					// The special action indicates that the item should not spawn
+					// [rc4l] Clients were sent its spawn above, so they are told it is gone.
+					zx::netreplication::SendScriptDestroy( inv );
 					inv->Destroy();
 					return NULL;
 				}

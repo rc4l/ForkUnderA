@@ -102,6 +102,12 @@ std2:
 		TOKS* ([/] (TOKS\[*]) TOKS*)*
 									{ RET(TK_NonWhitespace); }
 
+		/* [rc4l] A quote left open matched no rule here, so the scanner never moved past it. */
+		any
+		{
+			ScriptError ("Unexpected character: %c (ASCII %d)\n", *tok, *tok);
+			goto std1;
+		}
 	*/
 	}
 	else if (tokens)	// A well-defined scanner, based on the c.re example.

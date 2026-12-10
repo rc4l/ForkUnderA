@@ -43,7 +43,7 @@ While a mod's scripts are loaded (`TrackHeldAmounts`, from features/zscript), a 
 amounts at the tic's end with what its clients were told and sends each one that differs, a vanished item at 0, with
 `SVC_TAKEINVENTORY`, which sets the amount outright (`heldstate`, `SendHeldAmounts`, `ComputeHeldSends`). Script writes
 `Amount`, destroys a held item and calls the library's `TakeInventory`, where no command of FUA's C++ sends anything
-(`zstrial-trial_inventory`). A type clients were never told of is left to the give that brought it. `GiveInventory`
+(`zstrial-trial_inventory`). A type no command told clients of is left to the give that brought it. `GiveInventory`
 and `TakeInventory` note what they sent (`NoteSentHeld` in `sv_commands.cpp`), so the compare does not send it again.
 The player's own weapon states run on its client too, taking ammo and items there as the server does, so their
 changes are taken into what clients were told without a send (`PredictedHeldScope` around `P_MovePsprites`,

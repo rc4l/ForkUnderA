@@ -64,6 +64,7 @@ void ComputeNoteHeld(HeldList &told, const void *type, int amount)
 {
 	HeldAmount *t = Find(told, type);
 	if (t != nullptr) t->amount = amount;
+	else told.push_back({ type, amount });
 }
 
 }} // namespace zx::netreplication

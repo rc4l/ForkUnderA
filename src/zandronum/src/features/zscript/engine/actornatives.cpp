@@ -19,6 +19,7 @@
 #include "features/zscript/computation/fixedfield_compute.h"
 #include "features/zscript/core/types.h"
 #include "features/zscript/interface/overrides.h"
+#include "features/zscript/backend/codegen_doom.h"
 #include "features/zscript/engine/actors.h"
 
 namespace zs {
@@ -231,6 +232,31 @@ DEFINE_ACTION_FUNCTION(AActor, A_Wander)
 	PARAM_INT(flags);
 	DoWander(self, flags);
 	return 0;
+}
+
+// [rc4l] A state label found in this actor's class, as UZDoom's p_states.cpp finds it.
+DEFINE_ACTION_FUNCTION(AActor, FindState)
+{
+	PARAM_SELF_PROLOGUE(AActor);
+	PARAM_INT(label);
+	PARAM_BOOL(exact);
+	ACTION_RETURN_STATE(StateLabels.GetState(label, self->GetClass(), exact));
+}
+
+DEFINE_ACTION_FUNCTION(AActor, FindStateByString)
+{
+	PARAM_SELF_PROLOGUE(AActor);
+	PARAM_STRING(label);
+	PARAM_BOOL(exact);
+	ACTION_RETURN_STATE(self->GetClass()->ActorInfo->FindStateByString(label.GetChars(), exact));
+}
+
+// [rc4l] A state label found in the class of the state's owner, such as a weapon's for a player.
+DEFINE_ACTION_FUNCTION(AActor, ResolveState)
+{
+	PARAM_ACTION_PROLOGUE(AActor);
+	PARAM_STATE_ACTION(state);
+	ACTION_RETURN_STATE(state);
 }
 
 // [rc4l] A state some states on from this one, which must be the same class's.

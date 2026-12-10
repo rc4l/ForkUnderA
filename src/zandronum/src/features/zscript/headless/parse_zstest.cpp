@@ -14,6 +14,15 @@ TEST(Scanner, UnterminatedStringAtTheEndIsRejected)
 	zs_headless::TakeOutput();
 }
 
+// [rc4l] Found by the parser fuzz: after a syntax error in a state's function the scanner was back in state mode, which had no rule for a quote left open, so it never moved on.
+TEST(Scanner, AQuoteLeftOpenInStatesIsRejected)
+{
+	ASSERT_TRUE(zs_harness::Start());
+	EXPECT_FALSE(zs_harness::Parse("class ScanStates : Actor { States { TNT1 A 1 { A_Log(1 J\"x); }"));
+	EXPECT_FALSE(zs_harness::Parse("class ScanStateQuote : Actor { States { Spawn: TNT1 A 1 \""));
+	zs_headless::TakeOutput();
+}
+
 TEST(Scanner, StringsStillEscapeQuotes)
 {
 	ASSERT_TRUE(zs_harness::Start());

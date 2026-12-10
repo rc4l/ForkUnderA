@@ -277,6 +277,15 @@ DEFINE_ACTION_FUNCTION(AInventory, SpecialDropAction)
 	ACTION_RETURN_BOOL(self->SpecialDropAction(dropper));
 }
 
+// [rc4l] Runs a chain of states with actor as self and the item as invoker, as its Pickup, Use and Drop states run.
+DEFINE_ACTION_FUNCTION(ACustomInventory, CallStateChain)
+{
+	PARAM_SELF_PROLOGUE(ACustomInventory);
+	PARAM_OBJECT(actor, AActor);
+	PARAM_POINTER(state, FState);
+	ACTION_RETURN_BOOL(self->CallStateChain(actor, state));
+}
+
 DEFINE_ACTION_FUNCTION(AInventory, ShouldStay)
 {
 	PARAM_SELF_PROLOGUE(AInventory);

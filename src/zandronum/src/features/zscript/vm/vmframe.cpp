@@ -32,6 +32,7 @@
 #include "features/zscript/vm/vmintern.h"
 #include "features/zscript/core/types.h"
 #include "features/zscript/compat/jit.h"
+#include "features/zscript/computation/blocklayout_compute.h"
 
 namespace zs {
 
@@ -153,65 +154,29 @@ void VMScriptFunction::Alloc(int numops, int numkonstd, int numkonstf, int numko
 	assert(numkonsts >= 0 && numkonsts <= 65535);
 	assert(numkonsta >= 0 && numkonsta <= 65535);
 	assert(numlinenumbers >= 0 && numlinenumbers <= 65535);
-	void *mem = ClassDataAllocator.Alloc(numops * sizeof(VMOP) +
-						 numkonstd * sizeof(int) +
-						 numkonstf * sizeof(double) +
-						 numkonsts * sizeof(FString) +
-						 numkonsta * sizeof(FVoidObj) +
-						 numlinenumbers * sizeof(FStatementInfo));
-	Code = (VMOP *)mem;
-	mem = (void *)((VMOP *)mem + numops);
-
-	if (numlinenumbers > 0)
+	// [rc4l] Each part starts on its own alignment, where UZDoom packs them and leaves the doubles and pointers after an odd count of instructions misaligned.
+	const BlockPart parts[] =
 	{
-		LineInfo = (FStatementInfo*)mem;
-		LineInfoCount = numlinenumbers;
-		mem = LineInfo + numlinenumbers;
-	}
-	else
+		{ size_t(numops), sizeof(VMOP), alignof(VMOP) },
+		{ size_t(numlinenumbers), sizeof(FStatementInfo), alignof(FStatementInfo) },
+		{ size_t(numkonstd), sizeof(int), alignof(int) },
+		{ size_t(numkonstf), sizeof(double), alignof(double) },
+		{ size_t(numkonsts), sizeof(FString), alignof(FString) },
+		{ size_t(numkonsta), sizeof(FVoidObj), alignof(FVoidObj) },
+	};
+	size_t at[6];
+	uint8_t *mem = (uint8_t *)ClassDataAllocator.Alloc(ComputeBlockLayout(parts, 6, at));
+	Code = (VMOP *)(mem + at[0]);
+	LineInfo = numlinenumbers > 0 ? (FStatementInfo *)(mem + at[1]) : nullptr;
+	LineInfoCount = numlinenumbers;
+	KonstD = numkonstd > 0 ? (int *)(mem + at[2]) : nullptr;
+	KonstF = numkonstf > 0 ? (double *)(mem + at[3]) : nullptr;
+	KonstS = numkonsts > 0 ? (FString *)(mem + at[4]) : nullptr;
+	for (int i = 0; i < numkonsts; ++i)
 	{
-		LineInfo = nullptr;
-		LineInfoCount = 0;
+		::new(&KonstS[i]) FString;
 	}
-	if (numkonstd > 0)
-	{
-		KonstD = (int *)mem;
-		mem = (void *)((int *)mem + numkonstd);
-	}
-	else
-	{
-		KonstD = NULL;
-	}
-	if (numkonstf > 0)
-	{
-		KonstF = (double *)mem;
-		mem = (void *)((double *)mem + numkonstf);
-	}
-	else
-	{
-		KonstF = NULL;
-	}
-	if (numkonsts > 0)
-	{
-		KonstS = (FString *)mem;
-		for (int i = 0; i < numkonsts; ++i)
-		{
-			::new(&KonstS[i]) FString;
-		}
-		mem = (void *)((FString *)mem + numkonsts);
-	}
-	else
-	{
-		KonstS = NULL;
-	}
-	if (numkonsta > 0)
-	{
-		KonstA = (FVoidObj *)mem;
-	}
-	else
-	{
-		KonstA = NULL;
-	}
+	KonstA = numkonsta > 0 ? (FVoidObj *)(mem + at[5]) : nullptr;
 	CodeSize = numops;
 	NumKonstD = numkonstd;
 	NumKonstF = numkonstf;
