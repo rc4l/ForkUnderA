@@ -43,6 +43,7 @@
 #include "i_system.h"
 #include "doomerrors.h"
 #include "farchive.h"
+#include "g_level.h"
 // [BB] New #includes.
 #include "cl_demo.h"
 #include "doomstat.h"
@@ -55,6 +56,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include "features/zscript/zscript.h"	// [rc4l] a script class's overrides of the engine virtuals
 
 
 static cycle_t ThinkCycles;
@@ -224,6 +226,7 @@ void DThinker::SerializeAll(FArchive &arc, bool hubLoad)
 
 DThinker::DThinker (int statnum) throw()
 {
+	Level = &level;
 	NextThinker = NULL;
 	PrevThinker = NULL;
 	if (bSerialOverride)
@@ -241,12 +244,18 @@ DThinker::DThinker (int statnum) throw()
 
 DThinker::DThinker(no_link_type foo) throw()
 {
+	Level = &level;
 	foo;	// Avoid unused argument warnings.
 }
 
 DThinker::~DThinker ()
 {
 	assert(NextThinker == NULL && PrevThinker == NULL);
+}
+
+void DThinker::CallPostBeginPlay ()
+{
+	zs::CallPostBeginPlay (this);
 }
 
 void DThinker::Destroy ()
@@ -493,7 +502,7 @@ int DThinker::TickThinkers (FThinkerList *list, FThinkerList *dest)
 				node->Remove();
 				dest->AddTail(node);
 			}
-			node->PostBeginPlay();
+			node->CallPostBeginPlay();
 			// [Kaori-Chani] features/net-snapshot: before its first Tick, its spawner having
 			// finished with it.
 			zx::netsnapshot::NoteFirstTick( node );
@@ -516,12 +525,12 @@ int DThinker::TickThinkers (FThinkerList *list, FThinkerList *dest)
 				{
 					const PClass *cls = node->GetClass();
 					const int64_t start = zx::telemetry::NowNs();
-					node->Tick();
+					node->CallTick();
 					s_thinkerTimes.Add (cls, cls->TypeName.GetChars(), zx::telemetry::NowNs() - start);
 				}
-				else node->Tick();
+				else node->CallTick();
 #else
-				node->Tick();
+				node->CallTick();
 #endif
 			}
 			// [Kaori-Chani] features/net-snapshot: after its first Tick, a cosmetic copy held
@@ -541,6 +550,11 @@ int DThinker::TickThinkers (FThinkerList *list, FThinkerList *dest)
 
 void DThinker::Tick ()
 {
+}
+
+void DThinker::CallTick ()
+{
+	zs::CallTick (this);
 }
 
 size_t DThinker::PropagateMark()

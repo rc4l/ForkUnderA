@@ -55,6 +55,7 @@
 #include "features/change-model/changemodel.h" // [Doruk-Aksoy] SpecText, for world.actors
 #include "features/mcp-bridge/computation/netrpc_compute.h"
 #include "features/net-snapshot/ghostactor.h"	// [Doruk-Aksoy] MirrorCount, MirrorAt, MirrorPlayerNum, for world.actors
+#include "features/net-snapshot/localpred.h"	// [rc4l] LocalPredTally, for net.predict
 #include "features/sticky/sticky.h"	// [Kaori-Chani] ViewerAlpha, for world.actors
 #include "features/decorate-uzdoom/spritelook.h"	// [Kaori-Chani] ShownStartsOf, for world.actors
 #include "features/dynlights/dynlight.h"	// [Doruk-Aksoy] ADynamicLight, a light row's light
@@ -79,6 +80,10 @@
 #include "features/decorate-uzdoom/mugshot.h"	// [Doruk-Aksoy] LastLocalMugShotState for player.camera
 #include "features/fov-interp/fovinterp.h"	// [Doruk-Aksoy] the view's FOV for player.camera
 #include "features/rendersettings/rendersettings.h"	// [Doruk-Aksoy] glset's bright fog, for sim.tic
+#include "features/zscript/zscript.h"	// [rc4l] ScriptFieldsJson, for world.actors script
+#include "features/gameloop/hud.h"	// [rc4l] RecordedHUD, for ui.hud
+#include "features/materials/materials.h"	// [rc4l] a HUD quad's texture name, for ui.hud
+#include "v_font.h"	// [rc4l] FindGlyph, for ui.hud
 
 extern fixed_t forwardmove[4], sidemove[4];	// [Doruk-Aksoy] g_game.cpp's moves, for sim.tic
 
@@ -424,8 +429,8 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 			"\"ping\",\"capabilities\",\"console.exec\","
 			"\"sim.tic\",\"sim.hash\",\"sim.seed\",\"sim.pause\",\"sim.resume\",\"sim.step\",\"sim.cheatat\",\"sim.pauseat\",\"browser.refresh\",\"browser.list\",\"browser.add\",\"browser.select\",\"net.hostdiag\",\"net.clients\",\"sim.rngdump\",\"sim.trace\","
 			"\"sim.snapshot\",\"sim.restore\",\"state.player\",\"state.actors\",\"input.event\",\"input.axis\",\"input.look\",\"input.windowpoint\","
-			"\"perf.capture\",\"perf.ticprof\",\"perf.counters\",\"net.bandwidth\","
-			"\"world.sectors\",\"player.setpos\",\"player.camera\",\"player.layers\",\"ui.continue\",\"perf.sample\",\"world.actors\",\"world.sectorstate\",\"world.sidestate\",\"world.linestate\",\"world.translation\",\"world.particles\",\"world.quakes\",\"net.state\",\"view.angle\""
+			"\"perf.capture\",\"perf.ticprof\",\"perf.counters\",\"net.bandwidth\",\"net.predict\","
+			"\"world.sectors\",\"player.setpos\",\"player.camera\",\"player.layers\",\"ui.continue\",\"ui.hud\",\"perf.sample\",\"world.actors\",\"world.sectorstate\",\"world.sidestate\",\"world.linestate\",\"world.playerstate\",\"world.levelstate\",\"world.translation\",\"world.particles\",\"world.quakes\",\"net.state\",\"view.angle\""
 			// [Kaori-Chani] And the camera textures' cameras.
 			",\"world.cameratextures\""
 			// [Kaori-Chani] And the live thinkers by class.
@@ -643,6 +648,35 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		body += ",\"players\":" + I( (long long)SERVER_CountPlayers( false ) ) + "}";
 		SendOk( id, body );
 	}
+	else if ( cmd == "ui.hud" )
+	{
+		// [rc4l] The level's HUD as last recorded (features/gameloop), each quad with its texture, rectangle and colour; script for those a script's ui code drew alone (features/zscript).
+		bool onlyScript = false;
+		GetBool( args, "script", onlyScript );
+		const std::vector<zx::draw2d::Quad2D> *hud = zx::gameloop::RecordedHUD( );
+		std::vector<zx::mcp::HudQuadRow> rows;
+		if ( hud != NULL )
+		{
+			for ( const zx::draw2d::Quad2D &q : *hud )
+			{
+				zx::mcp::HudQuadRow r;
+				const char *name = q.material != NULL ? zx::materials::MaterialName( q.material ) : NULL;
+				r.material = name != NULL ? name : "";
+				// [rc4l] A glyph has no texture name, so it reads as its font and character, which tells one number from another.
+				int code = 0;
+				const char *font = r.material == "?" ? FFont::FindGlyph( zx::materials::MaterialTexture( q.material ), code ) : NULL;
+				if ( font != NULL ) r.material = std::string( font ) + ":" + std::to_string( code );
+				r.x = q.x; r.y = q.y; r.w = q.w; r.h = q.h;
+				r.r = q.r; r.g = q.g; r.b = q.b; r.a = q.a;
+				// [rc4l] A palette remap reads as its colours' checksum, since its index is the order each machine happened to make them in.
+				r.translation = q.translation < 0 ? zx::materials::MaterialRemapChecksum( -q.translation ) : q.translation;
+				r.kind = q.kind; r.blend = q.blend;
+				r.script = q.script != 0;
+				rows.push_back( r );
+			}
+		}
+		SendOk( id, zx::mcp::ComputeHudJson( screen != NULL ? screen->GetWidth( ) : 0, screen != NULL ? screen->GetHeight( ) : 0, hud != NULL, rows, onlyScript ));
+	}
 	else if ( cmd == "ui.continue" )
 	{
 		// [rc4l] What the Continue button is doing, so an E2E can assert on the decision rather than
@@ -813,6 +847,9 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		GetBool( args, "owned", owned );
 		// [Doruk-Aksoy] mirrors: every snapshot mirror too, beside the legacy copy that holds its id below level 3.
 		GetBool( args, "mirrors", allMirrors );
+		// [rc4l] script: each row's script fields too (features/zscript), for netdiff to hold a client's to the server's.
+		bool withScript = false;
+		GetBool( args, "script", withScript );
 		// [Doruk-Aksoy] members: the members a { } block writes and no other field lists.
 		bool members = false;
 		GetBool( args, "members", members );
@@ -844,6 +881,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				r.prevAngle = (double)mo->PrevAngle * ( 360.0 / 4294967296.0 );
 				r.health = mo->health;
 				r.player = playerNum;
+				if ( withScript ) r.script = zs::ScriptFieldsJson( mo );
 				r.scaleX = FIXED2DBL( mo->scaleX ); r.scaleY = FIXED2DBL( mo->scaleY );
 				int drawnSprite = mo->sprite;
 				fixed_t drawnScaleX = mo->scaleX, drawnScaleY = mo->scaleY;
@@ -941,7 +979,24 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		std::string body = "{\"tic\":" + I( gametic ) + ",\"actors\":[";
 		const size_t n = std::min( rows.size(), (size_t)( limit > 0 ? limit : 0 ));
 		for ( size_t k = 0; k < n; k++ ) body += ( k ? "," : "" ) + zx::mcp::ComputeWorldActorJson( rows[k] );
-		body += "],\"count\":" + I( (long long)n ) + ",\"total\":" + I( (long long)rows.size() ) + "}";
+		body += "],\"count\":" + I( (long long)n ) + ",\"total\":" + I( (long long)rows.size() );
+		// [rc4l] script: the script objects a snapshot names by index too, such as event handlers, for netdiff to compare by index.
+		if ( withScript )
+		{
+			std::vector<zx::mcp::ScriptObjectRow> objects;
+			for ( unsigned k = 0; k < zs::NetObjectCount( ); k++ )
+			{
+				DObject *obj = zs::NetObject( k );
+				if ( obj == NULL ) continue;
+				zx::mcp::ScriptObjectRow o;
+				o.index = k;
+				o.cls = obj->GetClass( )->TypeName.GetChars( );
+				o.script = zs::ScriptFieldsJson( obj );
+				objects.push_back( o );
+			}
+			body += "," + zx::mcp::ComputeScriptObjectsJson( objects );
+		}
+		body += "}";
 		SendOk( id, body );
 	}
 	else if ( cmd == "world.sectorstate" || cmd == "world.sidestate" || cmd == "world.linestate" )
@@ -1042,6 +1097,48 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		body += "]}";
 		SendOk( id, body );
 	}
+	else if ( cmd == "world.playerstate" )
+	{
+		// [rc4l] Each player in the game as a netgame sends it, to compare a client's players with its server's.
+		std::string body = "{\"tic\":" + I( gametic ) + ",\"players\":[";
+		int n = 0;
+		for ( int i = 0; InLevel() && i < MAXPLAYERS; i++ )
+		{
+			const player_t &p = players[i];
+			if ( !playeringame[i] || p.mo == NULL ) continue;
+			zx::mcp::PlayerStateRow r;
+			r.index = i;
+			r.health = p.health;
+			ABasicArmor *armor = p.mo->FindInventory<ABasicArmor>();
+			r.armor = armor != NULL ? armor->Amount : 0;
+			r.frags = p.fragcount;
+			r.kills = p.killcount;
+			r.items = p.itemcount;
+			r.secrets = p.secretcount;
+			r.weapon = p.ReadyWeapon != NULL ? p.ReadyWeapon->GetClass()->TypeName.GetChars() : "";
+			for ( AInventory *item = p.mo->Inventory; item != NULL; item = item->Inventory )
+				r.inventory.emplace_back( item->GetClass()->TypeName.GetChars(), item->Amount );
+			body += ( n++ ? "," : "" ) + zx::mcp::ComputePlayerStateJson( r );
+		}
+		body += "]}";
+		SendOk( id, body );
+	}
+	else if ( cmd == "world.levelstate" )
+	{
+		// [rc4l] The level's state every client is sent, to compare a client's level with its server's.
+		zx::mcp::LevelStateRow r;
+		r.gravity = level.gravity;
+		r.airControl = FIXED2DBL( level.aircontrol );
+		r.skySpeed1 = level.skyspeed1;
+		r.skySpeed2 = level.skyspeed2;
+		r.totalSecrets = level.total_secrets;
+		r.foundSecrets = level.found_secrets;
+		r.totalItems = level.total_items;
+		r.foundItems = level.found_items;
+		r.totalMonsters = level.total_monsters;
+		r.killedMonsters = level.killed_monsters;
+		SendOk( id, "{\"tic\":" + I( gametic ) + ",\"inlevel\":" + ( InLevel() ? "true" : "false" ) + ",\"level\":" + zx::mcp::ComputeLevelStateJson( r ) + "}" );
+	}
 	else if ( cmd == "net.state" )
 	{
 		// [rc4l] This instance's side of a netgame: its role and tic, a client's connection, the server tic it last heard of and its ping, and a server's clients.
@@ -1059,6 +1156,9 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 			body += ",\"account\":\"" + zx::json::ComputeJsonEscape( CLIENT_GetPlayerAccountName( consoleplayer ).GetChars() ) + "\"";
 			// [Doruk-Aksoy] Whether this client still holds itself a spectator, which it does for a round trip after the server already holds it playing.
 			body += ",\"spectating\":" + B( players[consoleplayer].bSpectating );
+			// [rc4l] The player whose view it shows, itself unless it watches another, which an owner-only script field reaches too.
+			const AActor *viewed = players[consoleplayer].camera;
+			body += ",\"displayplayer\":" + I( ( viewed != NULL && viewed->player != NULL ) ? (long long)( viewed->player - players ) : (long long)consoleplayer );
 		}
 		if ( state == NETSTATE_SERVER )
 		{
@@ -1084,6 +1184,17 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 			body += "]";
 		}
 		body += "}";
+		SendOk( id, body );
+	}
+	else if ( cmd == "net.predict" )
+	{
+		// [rc4l] A client's reconciliation errors since the last clear, in map units, and with clear the tally starts again.
+		const zx::netsnapshot::PredTally &t = zx::netsnapshot::LocalPredTally( );
+		const std::string body = "{\"compared\":" + I( t.Compared ) + ",\"missed\":" + I( t.Missed ) +
+			",\"worstXY\":" + std::to_string( t.WorstXY / 65536.0 ) + ",\"worstZ\":" + std::to_string( t.WorstZ / 65536.0 ) + "}";
+		bool clear = false;
+		GetBool( args, "clear", clear );
+		if ( clear ) zx::netsnapshot::LocalPredTallyClear( );
 		SendOk( id, body );
 	}
 	else if ( cmd == "input.event" )

@@ -44,6 +44,11 @@ mid-session costs nothing it cannot measure.
 The prediction depth figures the client's own report prints are taken ahead of that gate, since
 `[snap] predict` is part of the 5-second report and not of this census.
 
+So is the tally: every correction whose tic the ring holds is set against the prediction for that
+tic, a map unit or more off in xy or z being a miss, with the worst of each kept
+(`computation/predtally_compute`). It counts whatever the census says, for a test that asks whether
+a client predicted its own movement exactly.
+
 ## The report
 
 With `fua_csnap_predcensus` set to an interval in seconds:
@@ -81,6 +86,8 @@ Each is one call from the stock prediction code:
   client's `[snap] predict` counters are taken here too, and the tic's local time for the own-fire
   wait ([entities.md](entities.md)'s `NoteLocalTic`).
 - `LocalPredStamp`: this slot now holds this tick.
+- `LocalPredTally` and `LocalPredTallyClear`: the tally since the last clear, and its clear, which
+  the bridge's `net.predict` in `mcp_rpc.cpp` reads.
 
 ## Settings
 

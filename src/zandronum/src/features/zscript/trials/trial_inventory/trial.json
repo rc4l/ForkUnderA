@@ -1,0 +1,8 @@
+{
+  "what": "script items of FUA's C++ inventory classes run their overrides where the engine's C++ calls the virtuals: pickups asked along the chain past an item that keeps to itself, Super reaching the C++, damage halved with its source known, an item used up on pickup, a health pickup healing, a player's held amounts that script changed, and the library's GiveAmmo, SetInventory, TakeInventory and FirstInv, reaching their client, and its owner's death and the item's removal heard",
+  "checks": ["chain", "super", "effect", "damage", "absorb", "use", "health", "held", "helpers", "detach", "died"],
+  "settleTics": 40,
+  "warnings": [],
+  "room": true,
+  "hosted": { "players": 1, "observers": 1 }
+}

@@ -128,7 +128,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_FAxeCheckUp)
 	}
 	else
 	{
-		CALL_ACTION(A_Raise, self);
+		P_RaiseWeapon (self, 6);	// [rc4l] features/zscript: A_Raise takes a speed now
 	}
 }
 
@@ -152,7 +152,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_FAxeCheckUpG)
 	}
 	else
 	{
-		CALL_ACTION(A_Raise, self);
+		P_RaiseWeapon (self, 6);	// [rc4l] features/zscript: A_Raise takes a speed now
 	}
 }
 

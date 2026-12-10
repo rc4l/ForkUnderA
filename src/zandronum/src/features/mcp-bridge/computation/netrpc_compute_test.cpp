@@ -131,6 +131,16 @@ TEST(ComputeWorldActorJson, ALightRowListsItsLight)
 	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find("\"spot\":1,\"spitch\":30.000}}"));
 }
 
+// [rc4l] A row lists its script fields last, and only when it has them.
+TEST(ComputeWorldActorJson, ScriptFieldsAreListedWhenPresent)
+{
+	WorldActorRow r;
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("script"));
+	r.script = "{\"count\":[3]}";
+	const std::string json = ComputeWorldActorJson(r), tail = ",\"script\":{\"count\":[3]}}";
+	EXPECT_EQ(json.substr(json.size() - tail.size()), tail);
+}
+
 // [Doruk-Aksoy] Written members are listed last and only when asked for, each arg in order.
 TEST(ComputeWorldActorJson, MembersAreListedWhenAskedFor)
 {
@@ -409,6 +419,40 @@ TEST(ComputeLineStateJson, AlphaAndFlags)
 	EXPECT_EQ("{\"i\":31,\"alpha\":0.750,\"flags\":16777218,\"automapStyle\":7,\"mapped\":1,\"health\":0}", ComputeLineStateJson(r));
 }
 
+TEST(ComputePlayerStateJson, CountsWeaponAndInventorySortedByClass)
+{
+	PlayerStateRow r;
+	r.index = 1;
+	r.health = 100;
+	r.armor = 50;
+	r.frags = 2;
+	r.kills = 3;
+	r.items = 4;
+	r.secrets = 5;
+	r.weapon = "Pistol";
+	r.inventory = { { "Shell", 20 }, { "Clip", 50 } };
+	EXPECT_EQ("{\"i\":1,\"health\":100,\"armor\":50,\"frags\":2,\"kills\":3,\"items\":4,\"secrets\":5,\"weapon\":\"Pistol\",\"inventory\":[[\"Clip\",50],[\"Shell\",20]]}",
+		ComputePlayerStateJson(r));
+	r.inventory.clear();
+	EXPECT_EQ("{\"i\":1,\"health\":100,\"armor\":50,\"frags\":2,\"kills\":3,\"items\":4,\"secrets\":5,\"weapon\":\"Pistol\",\"inventory\":[]}", ComputePlayerStateJson(r));
+}
+
+TEST(ComputeLevelStateJson, GravityAirSkiesAndCounts)
+{
+	LevelStateRow r;
+	r.gravity = 400;
+	r.airControl = 0.25;
+	r.skySpeed1 = 1;
+	r.skySpeed2 = -0.5;
+	r.foundSecrets = 1;
+	r.totalSecrets = 2;
+	r.foundItems = 3;
+	r.totalItems = 4;
+	r.killedMonsters = 5;
+	r.totalMonsters = 6;
+	EXPECT_EQ("{\"gravity\":400.000,\"aircontrol\":0.250,\"skyspeed\":[1.000,-0.500],\"secrets\":[1,2],\"items\":[3,4],\"monsters\":[5,6]}", ComputeLevelStateJson(r));
+}
+
 TEST(ComputePageRange, ClampedToWhatExists)
 {
 	int b = -1, e = -1;
@@ -518,4 +562,27 @@ TEST(ComputePSpriteLayerJson, EveryFieldWithFractionsToAThousandth)
 	EXPECT_EQ("{\"layer\":-2,\"owner\":\"ZxGun\",\"offset\":7,\"sprite\":\"PISG\",\"frame\":1,\"tics\":4,\"sx\":12.500,\"sy\":32.000,"
 		"\"scalex\":1.500,\"scaley\":0.250,\"rotation\":-30.000,\"pivotx\":0.500,\"pivoty\":1.000,\"alpha\":0.750,\"flags\":2063,\"translation\":589824,\"pawn\":true}",
 		ComputePSpriteLayerJson(row));
+}
+
+TEST(ComputeScriptObjectsJson, ListsEachObjectWithFieldsByIndex)
+{
+	std::vector<ScriptObjectRow> rows(3);
+	rows[0].index = 0; rows[0].cls = "Lib"; rows[0].script = "";
+	rows[1].index = 1; rows[1].cls = "ModHandler"; rows[1].script = "{\"ticks\":[70]}";
+	rows[2].index = 2; rows[2].cls = "Other\"Q"; rows[2].script = "{}";
+	EXPECT_EQ("\"objects\":[{\"i\":1,\"c\":\"ModHandler\",\"script\":{\"ticks\":[70]}},{\"i\":2,\"c\":\"Other\\\"Q\",\"script\":{}}]", ComputeScriptObjectsJson(rows));
+	EXPECT_EQ("\"objects\":[]", ComputeScriptObjectsJson({}));
+}
+
+TEST(ComputeHudJson, ListsEachQuadOrTheScriptsAlone)
+{
+	std::vector<HudQuadRow> rows(2);
+	rows[0].material = "STBAR"; rows[0].x = 0; rows[0].y = 688; rows[0].w = 1280; rows[0].h = 32; rows[0].kind = 0; rows[0].blend = 0;
+	rows[1].material = ""; rows[1].x = 10.5; rows[1].y = 20; rows[1].w = 4; rows[1].h = 2; rows[1].r = 1; rows[1].g = 0; rows[1].b = 0.5; rows[1].a = 0.25; rows[1].translation = 3; rows[1].kind = 1; rows[1].blend = 2; rows[1].script = true;
+	const std::string second = "{\"m\":\"\",\"x\":10.500,\"y\":20.000,\"w\":4.000,\"h\":2.000,\"r\":1.000,\"g\":0.000,\"b\":0.500,\"a\":0.250,\"t\":3,\"k\":1,\"bl\":2,\"s\":1}";
+	EXPECT_EQ("{\"w\":1280,\"h\":720,\"recorded\":true,\"quads\":[" + second + "],\"count\":1}", ComputeHudJson(1280, 720, true, rows, true));
+	const std::string all = ComputeHudJson(1280, 720, true, rows, false);
+	EXPECT_EQ(0u, all.find("{\"w\":1280,\"h\":720,\"recorded\":true,\"quads\":[{\"m\":\"STBAR\",\"x\":0.000,\"y\":688.000,\"w\":1280.000,\"h\":32.000,"));
+	EXPECT_NE(std::string::npos, all.find("," + second + "],\"count\":2}"));
+	EXPECT_EQ("{\"w\":640,\"h\":480,\"recorded\":false,\"quads\":[],\"count\":0}", ComputeHudJson(640, 480, false, {}, false));
 }

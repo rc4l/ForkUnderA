@@ -602,6 +602,15 @@ static const struct FFlagList { const PClass *Type; FFlagDef *Defs; int NumDefs;
 };
 #define NUM_FLAG_LISTS (countof(FlagLists))
 
+// [rc4l] features/zscript: a flag table and the class it belongs to, for the b<Flag> fields script reads; NULL past the last.
+const PClass *GetFlagList(unsigned int index, FFlagDef *&defs, int &count)
+{
+	if (index >= NUM_FLAG_LISTS) return NULL;
+	defs = FlagLists[index].Defs;
+	count = FlagLists[index].NumDefs;
+	return FlagLists[index].Type;
+}
+
 //==========================================================================
 //
 // Find a flag by name using a binary search

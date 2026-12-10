@@ -1,0 +1,8 @@
+{
+  "what": "a script actor calls the engine's actions from its states' anonymous functions, as a state's own action and from an override, which run FUA's DECORATE code: jumps handed back as states, a list of labels, values through each kind of argument, and the zombieman's attack",
+  "checks": ["log", "jump", "varargs", "direct", "values", "result", "override", "monster"],
+  "settleTics": 60,
+  "warnings": [],
+  "room": true,
+  "hosted": { "players": 1, "observers": 1 }
+}

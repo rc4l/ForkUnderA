@@ -569,6 +569,23 @@ FFont::~FFont ()
 //
 //==========================================================================
 
+const char *FFont::FindGlyph (const FTexture *pic, int &code)
+{
+	for (FFont *font = FirstFont; font != NULL; font = font->Next)
+	{
+		if (font->Chars == NULL) continue;
+		for (int i = 0; i <= font->LastChar - font->FirstChar; i++)
+		{
+			if (font->Chars[i].Pic == pic)
+			{
+				code = font->FirstChar + i;
+				return font->Name;
+			}
+		}
+	}
+	return NULL;
+}
+
 FFont *FFont::FindFont (const char *name)
 {
 	if (name == NULL)

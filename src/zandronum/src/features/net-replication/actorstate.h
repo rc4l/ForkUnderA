@@ -9,6 +9,7 @@
 #include "features/decorate-blocks/computation/blocks_compute.h"   // [Doruk-Aksoy] FieldSend
 
 class AActor;
+class AInventory;
 struct FState;
 struct MoveThingData;
 namespace zx { namespace sticky { struct WireStick; } }
@@ -54,6 +55,15 @@ void SendThingFrame(AActor *actor, FState *state);
 
 // [Doruk-Aksoy] An actor a codepointer spawned on a server, such as a flash: sent to every client.
 void SendSpawnedThing(AActor *actor);
+
+// [rc4l] An actor a server destroyed where no engine command tells clients, such as by script or a drop state using it up, which its clients destroy too (ComputeSendsScriptDestroy).
+void SendScriptDestroy(AActor *actor);
+
+// [rc4l] An item a server's pickup took, on a server: to every client gone or hidden as its state has it (ComputePickedItemFate).
+void SendPickedItemFate(AInventory *item);
+
+// [rc4l] An item a server script's CallTryPickup gave, on a server: to a player taker's client, then its fate.
+void SendScriptPickup(AInventory *item, AActor *taker);
 
 // [Doruk-Aksoy] A missile a codepointer spawned unsent and then aimed, on a server: sent to every client where it is and as it moves.
 void SendSpawnedMissile(AActor *missile);

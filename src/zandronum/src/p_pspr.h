@@ -36,6 +36,7 @@
 #include "tarray.h"
 #include "r_data/renderstyle.h"
 #include "thingdef/thingdef.h"
+#include "dobject.h"
 
 #define WEAPONBOTTOM			128*FRACUNIT
 
@@ -158,7 +159,7 @@ struct pspdef_t
 	double		rotation;		// [Doruk-Aksoy] degrees, counter-clockwise on the screen
 	double		pivotx, pivoty;	// [Doruk-Aksoy] the turn's and scale's centre from the aligned corner, a share of the frame under PSPF_PIVOTPERCENT
 	int			HAlign, VAlign;	// [Doruk-Aksoy] PSPA_* corner the pivot is measured from
-	double		coordx[4], coordy[4];	// [Doruk-Aksoy] each corner's own shift: top left, bottom left, top right, bottom right
+	double		coord[4][2];	// [Doruk-Aksoy] each corner's own shift (x, y): top left, bottom left, top right, bottom right
 	int			Translation;	// [Doruk-Aksoy] a TRNSLATE translation the layer is drawn in, 0 for none
 	bool		pawnOwned;		// [Doruk-Aksoy] made by the player's own states (UZDoom's Caller is the pawn): runs them as its owner and outlives weapon changes
 
@@ -172,7 +173,7 @@ struct pspdef_t
 	{
 		RenderStyle.AsDWORD = 0;
 		for (int i = 0; i < 4; i++)
-			coordx[i] = coordy[i] = 0;
+			coord[i][0] = coord[i][1] = 0;
 	}
 };
 
@@ -186,9 +187,36 @@ FArchive &operator<< (FArchive &, pspdef_t &);
 // [overlay] Owns the player's psprite layers. Nodes are heap-allocated so that
 // pointers taken with operator[] stay valid across A_Overlay calls that add new
 // layers mid-tick (as P_SetPsprite does while dispatching a state's action).
+class player_t;
+class AActor;
+
+// [rc4l] features/zscript: a layer as script's PSprite, made in its layer's block just before the pspdef_t, so the engine's pointers to layers never move and the object's fields are the layer's.
+class DPSprite : public DObject
+{
+	DECLARE_CLASS (DPSprite, DObject)
+	HAS_OBJECT_POINTERS
+public:
+	TObjPtr<AActor> Caller;	// [rc4l] whose states the layer runs: the pawn for the player's own layers, else the weapon
+	DPSprite *Next;			// [rc4l] the next active layer's object
+	player_t *Owner;
+
+	DPSprite() : Next(NULL), Owner(NULL) {}
+	pspdef_t &Layer();
+	bool LayerAlive() const;
+	void Destroy ();
+	static DPSprite *MakeIn(void *mem);
+	void operator delete (void *mem);
+	void operator delete (void *, EInPlace *) {}
+};
+
+// [rc4l] Where a layer's pspdef_t sits after its object's start, which script's PSprite fields are offset by.
+static const size_t PSpriteLayerOffset = (sizeof(DPSprite) + alignof(pspdef_t) - 1) / alignof(pspdef_t) * alignof(pspdef_t);
+
 struct FPSpriteLayers
 {
+	DPSprite			*Head;	// [rc4l] features/zscript: the first active layer's object, script's PlayerInfo.psprites
 	TArray<pspdef_t *>	list;	// sorted ascending by ->layer; this owns the nodes
+	static bool			ObjectsWanted;	// [rc4l] whether scripts are loaded, which a player's layers make objects for
 
 	FPSpriteLayers();
 	FPSpriteLayers(const FPSpriteLayers &other);
@@ -202,14 +230,21 @@ struct FPSpriteLayers
 	int ClearRange(int start, int stop, bool safety);		// [Doruk-Aksoy] how many active layers it removed
 	void ClearOverlays();						// [Doruk-Aksoy] remove every layer its weapon made (ComputeWeaponChangeRemovesLayer)
 	void ResetToReserved();						// drop everything, recreate the 5 reserved (inactive)
+	DPSprite *ObjectOf(pspdef_t *node);			// [rc4l] features/zscript: a layer's object, made if wanted, or null
+	void Relink();								// [rc4l] features/zscript: points Head, each object's Next and Caller at the active layers
+	void MarkObjects();							// [rc4l] keeps the layers' objects from the collector
+	player_t *OwningPlayer() const;				// [rc4l] the player whose layers these are; a copy kept aside is no one's and makes no objects
+	static pspdef_t *NewNode();					// [rc4l] a layer in a block of its own, with room for its object
+	void Free(pspdef_t *node);					// [rc4l] its object, if any, is destroyed and frees the block once collected
 
 	unsigned int Size() const { return list.Size(); }
 	pspdef_t &Element(unsigned int i) { return *list[i]; }
 	const pspdef_t &Element(unsigned int i) const { return *list[i]; }
 
+	void DeleteAll();
+
 private:
 	pspdef_t *CreateSorted(int layer);
-	void DeleteAll();
 	template <typename Removes> int RemoveIf(Removes removes);	// [Doruk-Aksoy] removes each layer the test picks, counting the active ones
 };
 
@@ -231,6 +266,7 @@ void P_CalcSwing (player_t *player);
 void P_BringUpWeapon (player_t *player);
 void P_FireWeapon (player_t *player);
 void P_DropWeapon (player_t *player);
+void P_RaiseWeapon (AActor *self, int raisespeed);	// [rc4l] features/zscript: A_Raise's body
 void P_BobWeapon (player_t *player, pspdef_t *psp, fixed_t *x, fixed_t *y);
 // [rc4l] Everything P_BobWeapon reads of a player and its weapon, taken live for GL or between tics into features/gamecopy's player record.
 struct FWeaponBobIn

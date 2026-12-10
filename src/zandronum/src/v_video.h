@@ -153,6 +153,42 @@ typedef uint32 angle_t;
 //
 // [RH] Made screens more implementation-independant:
 //
+// [rc4l] A 2D draw's tags read one at a time, from a C++ va_list or a script's argument list (features/zscript), so one parser serves both.
+struct FDrawTags
+{
+	virtual ~FDrawTags () {}
+	// [rc4l] The next tag, TAG_DONE at the end of the list.
+	virtual uint32 Next () = 0;
+	virtual int Int () = 0;
+	virtual double Double () = 0;
+	virtual uint32 Dword () = 0;
+	virtual zx::draw2d::TagFixed Fixed () = 0;
+	virtual void *Pointer () = 0;
+	// [rc4l] Back to the first tag, as text reads its list once and again for each glyph.
+	virtual void Rewind () = 0;
+};
+
+// [rc4l] A C++ draw's tags, its first given apart from the list or not, with TAG_MORE followed into the list it names.
+class FVaDrawTags : public FDrawTags
+{
+public:
+	FVaDrawTags (uint32 first, va_list tags);
+	explicit FVaDrawTags (va_list tags);
+	~FVaDrawTags ();
+	uint32 Next ();
+	int Int ();
+	double Double ();
+	uint32 Dword ();
+	zx::draw2d::TagFixed Fixed ();
+	void *Pointer ();
+	void Rewind ();
+
+private:
+	va_list Start, Cur;
+	uint32 First;
+	bool HasFirst, FirstPending;
+};
+
 class DCanvas : public DObject
 {
 	DECLARE_ABSTRACT_CLASS (DCanvas, DObject)
@@ -250,6 +286,10 @@ public:
 #endif
 	void STACK_ARGS DrawTextList (FFont *font, int normalcolor, int x, int y, const char *string, ...);
 	void DrawTextV (FFont *font, int normalcolor, int x, int y, const char *string, va_list tags);
+	// [rc4l] A string with its tags from a reader, which DrawTextV and a script's Screen.DrawText (features/zscript) both draw through.
+	void DrawTextTags (FFont *font, int normalcolor, double x, double y, const char *string, FDrawTags &tags);
+	// [rc4l] A texture with its tags from a reader, which every DrawTexture and a script's Screen.DrawTexture end in; a canvas that draws 2D overrides it.
+	virtual void DrawTextureTags (FTexture *img, double x, double y, FDrawTags &tags);
 	// [Doruk-Aksoy] Each tag value checked as DrawTexture's are, then the character drawn by DrawCharList.
 	template <typename... Tags> void DrawChar (FFont *font, int normalcolor, int x, int y, BYTE character, Tags... tags)
 	{
@@ -300,8 +340,8 @@ protected:
 	int LockCount;
 
 	bool ClipBox (int &left, int &top, int &width, int &height, const BYTE *&src, const int srcpitch) const;
-	virtual void STACK_ARGS DrawTextureV (FTexture *img, double x, double y, uint32 tag, va_list tags);
-	bool ParseDrawTextureTags (FTexture *img, double x, double y, uint32 tag, va_list tags, DrawParms *parms, bool hw) const;
+	void STACK_ARGS DrawTextureV (FTexture *img, double x, double y, uint32 tag, va_list tags);
+	bool ParseDrawTags (FTexture *img, double x, double y, FDrawTags &tags, DrawParms *parms, bool hw) const;
 
 	DCanvas() {}
 

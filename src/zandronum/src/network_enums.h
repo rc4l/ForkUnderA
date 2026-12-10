@@ -454,6 +454,7 @@ BEGIN_ENUM( SVC2 )
 	ENUM_ELEMENT ( SVC2_FUASECTORSKYBOX ),	// [Kaori-Chani] sector skyboxes (net-snapshot)
 	ENUM_ELEMENT ( SVC2_FUATHINGMODELDATA ),	// [Doruk-Aksoy] what A_ChangeModel and the model flag actions changed of an actor (features/change-model)
 	ENUM_ELEMENT ( SVC2_FUAPLAYERITEMMODELDATA ),	// [Doruk-Aksoy] the same for an item a player carries (features/change-model)
+	ENUM_ELEMENT ( SVC2_FUAINTERFACEEVENT ),	// [rc4l] SendInterfaceEvent's event for one player's InterfaceProcess (features/zscript)
 
 	ENUM_ELEMENT ( NUM_SVC2_COMMANDS ),
 }
@@ -528,6 +529,8 @@ BEGIN_ENUM( CLC )
 	// [Kaori-Chani] features/net-snapshot: acknowledges the newest frame a client has applied.
 	// This one lands where our tree has it, since CLC_ACSUSERINFO ends both enums.
 	ENUM_ELEMENT( CLC_SNAPSHOTACK ),
+	// [rc4l] features/zscript: a network event for the server's NetworkProcess.
+	ENUM_ELEMENT( CLC_FUANETEVENT ),
 
 	ENUM_ELEMENT( NUM_CLIENT_COMMANDS )
 }
@@ -571,6 +574,8 @@ BEGIN_ENUM ( NetworkErrorCode )
 	// [SB] The client is using a different Zstandard dictionary than the server.
 	// [KI] Ported from zandronum@1caada743db48a07d712817cef9e5439bc099512, appended after our own codes rather than at 3.3's position so none of ours renumber.
 	ENUM_ELEMENT( NETWORK_ERRORCODE_WRONGZSTDDICTIONARY ),
+	// [rc4l] features/zscript: the client's scripts replicate other fields than the server's, so their snapshots would not read.
+	ENUM_ELEMENT( NETWORK_ERRORCODE_WRONGSCRIPTSCHEMA ),
 
 	ENUM_ELEMENT( NUM_NETWORK_ERRORCODES )
 }

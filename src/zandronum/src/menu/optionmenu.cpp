@@ -70,7 +70,7 @@ void M_DrawConText (int color, int x, int y, const char *str)
 }
 
 
-IMPLEMENT_CLASS(DOptionMenu)
+IMPLEMENT_CLASS_NAMED(DOptionMenu, "DFuaOptionMenu")   // [rc4l] features/zscript: OptionMenu is the script class of script menus.
 
 //=============================================================================
 //

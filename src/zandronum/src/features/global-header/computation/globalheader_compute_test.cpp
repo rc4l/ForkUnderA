@@ -16,6 +16,7 @@ using zx::HeaderTabAtPoint;
 using zx::HeaderTabRect;
 using zx::StepHeaderTabPinned;
 using zx::MenuClearanceY;
+using zx::ComputeShiftedOptionMenuPosition;
 using zx::kHeaderTabCount;
 using zx::StepHeaderTab;
 using zx::CursorAtTopRow;
@@ -673,6 +674,13 @@ TEST( HeaderPinned, ATabAfterThePinnedOneStillLandsInTheRightPlace )
 
 	EXPECT_EQ( second.x + second.w + m.gap, third.x );
 	EXPECT_EQ( m.leftPad, HeaderTabRect( m, kPinnedWidths, 3, pinnedFirst, pinnedFirst ).x );
+}
+
+TEST( GlobalHeader, AShiftedOptionMenuMovesDownWhicheverWayItsPositionReads )
+{
+	EXPECT_EQ( 50, ComputeShiftedOptionMenuPosition( 30, 20 ));
+	EXPECT_EQ( -35, ComputeShiftedOptionMenuPosition( -15, 20 ));
+	EXPECT_EQ( -20, ComputeShiftedOptionMenuPosition( 0, 20 ));
 }
 
 TEST( HeaderPinned, AnEmptyBarStepsNowhere )

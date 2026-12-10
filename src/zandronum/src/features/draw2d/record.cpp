@@ -16,6 +16,7 @@ static unsigned int   g_gen = 1;
 static int            g_screenW = 0, g_screenH = 0;
 static std::vector<Quad2D> *g_capture = NULL;   // [rc4l] where quads go while a capture runs
 static int            g_viewQuads = 0;   // [Doruk-Aksoy] how many of the first quads are the view's own
+static int            g_scriptDraws = 0;   // [rc4l] how deep in script ui calls the drawing is
 
 
 void Clear2D()
@@ -46,8 +47,48 @@ void Replay2D(const std::vector<Quad2D> &quads)
 	for (const Quad2D &q : quads) Record2D(q);
 }
 
-void Record2D(const Quad2D &q)
+static bool           g_scriptClipSet = false;   // [rc4l] whether a script set a clip rectangle
+static int            g_scriptClip[4] = {};      // [rc4l] its left, top, width and height
+
+void BeginScriptDraws()
 {
+	if (g_scriptDraws++ == 0) g_scriptClipSet = false;
+}
+void EndScriptDraws() { if (g_scriptDraws > 0) g_scriptDraws--; }
+bool ScriptDrawsOpen() { return g_scriptDraws > 0; }
+
+void SetScriptClip(int x, int y, int w, int h)
+{
+	g_scriptClipSet = true;
+	g_scriptClip[0] = x;
+	g_scriptClip[1] = y;
+	g_scriptClip[2] = w;
+	g_scriptClip[3] = h;
+}
+
+void ClearScriptClip() { g_scriptClipSet = false; }
+
+bool ScriptClip(int &x, int &y, int &w, int &h)
+{
+	if (!g_scriptClipSet) return false;
+	x = g_scriptClip[0];
+	y = g_scriptClip[1];
+	w = g_scriptClip[2];
+	h = g_scriptClip[3];
+	return true;
+}
+
+void Record2D(const Quad2D &drawn)
+{
+	Quad2D marked;
+	const Quad2D *pick = &drawn;
+	if (g_scriptDraws > 0 && drawn.script == 0)
+	{
+		marked = drawn;
+		marked.script = 1;
+		pick = &marked;
+	}
+	const Quad2D &q = *pick;
 	if (g_capture != NULL)
 	{
 		if (g_capture->size() < 65536) g_capture->push_back(q);

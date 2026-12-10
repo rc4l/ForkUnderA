@@ -69,6 +69,7 @@
 #include "features/crosshair/crosshair.h"	// [MobiusU9B] Crosshair Options size and offsets
 #include "features/umapinfo/computation/maplabel_compute.h"	// [rc4l] ComputeMapNamePrefix
 #include "features/hudmsg-layers/hudlayers.h"	// [Doruk-Aksoy] ComputeHudLayer and the top layer
+#include "features/zscript/zscript.h"	// [rc4l] the render events and a script status bar's overrides
 
 #define XHAIRSHRINKSIZE		(FRACUNIT/18)
 #define XHAIRPICKUPSIZE		(FRACUNIT*2+XHAIRSHRINKSIZE)
@@ -277,10 +278,10 @@ void DBaseStatusBar::Destroy ()
 {
 	for (unsigned int i = 0; i < countof(Messages); ++i)
 	{
-		DHUDMessage *msg = Messages[i];
+		DHUDMessageBase *msg = Messages[i];
 		while (msg)
 		{
-			DHUDMessage *next = msg->Next;
+			DHUDMessageBase *next = msg->Next;
 			msg->Destroy();
 			msg = next;
 		}
@@ -349,6 +350,7 @@ void DBaseStatusBar::SetScaled (bool scale, bool force)
 
 void DBaseStatusBar::AttachToPlayer (player_t *player)
 {
+	if (zs::UiOverride (this, zs::SO_SBarAttachToPlayer, { (const void *)player })) return;   // [rc4l] features/zscript
 	CPlayer = player;
 	ST_SetNeedRefresh();
 }
@@ -383,14 +385,15 @@ void DBaseStatusBar::MultiplayerChanged ()
 
 void DBaseStatusBar::Tick ()
 {
+	if (zs::UiOverride (this, zs::SO_SBarTick)) return;   // [rc4l] features/zscript
 	for (unsigned int i = 0; i < countof(Messages); ++i)
 	{
-		DHUDMessage *msg = Messages[i];
-		DHUDMessage **prev = &Messages[i];
+		DHUDMessageBase *msg = Messages[i];
+		DHUDMessageBase **prev = &Messages[i];
 
 		while (msg)
 		{
-			DHUDMessage *next = msg->Next;
+			DHUDMessageBase *next = msg->Next;
 
 			if (msg->Tick ())
 			{
@@ -422,10 +425,10 @@ void DBaseStatusBar::Tick ()
 //
 //---------------------------------------------------------------------------
 
-void DBaseStatusBar::AttachMessage (DHUDMessage *msg, DWORD id, int layer)
+void DBaseStatusBar::AttachMessage (DHUDMessageBase *msg, DWORD id, int layer)
 {
-	DHUDMessage *old = NULL;
-	DHUDMessage **prev;
+	DHUDMessageBase *old = NULL;
+	DHUDMessageBase **prev;
 
 	old = (id == 0 || id == 0xFFFFFFFF) ? NULL : DetachMessage (id);
 	if (old != NULL)
@@ -458,12 +461,12 @@ void DBaseStatusBar::AttachMessage (DHUDMessage *msg, DWORD id, int layer)
 //
 //---------------------------------------------------------------------------
 
-DHUDMessage *DBaseStatusBar::DetachMessage (DHUDMessage *msg)
+DHUDMessageBase *DBaseStatusBar::DetachMessage (DHUDMessageBase *msg)
 {
 	for (unsigned int i = 0; i < countof(Messages); ++i)
 	{
-		DHUDMessage *probe = Messages[i];
-		DHUDMessage **prev = &Messages[i];
+		DHUDMessageBase *probe = Messages[i];
+		DHUDMessageBase **prev = &Messages[i];
 
 		while (probe && probe != msg)
 		{
@@ -485,12 +488,12 @@ DHUDMessage *DBaseStatusBar::DetachMessage (DHUDMessage *msg)
 	return NULL;
 }
 
-DHUDMessage *DBaseStatusBar::DetachMessage (DWORD id)
+DHUDMessageBase *DBaseStatusBar::DetachMessage (DWORD id)
 {
 	for (unsigned int i = 0; i < countof(Messages); ++i)
 	{
-		DHUDMessage *probe = Messages[i];
-		DHUDMessage **prev = &Messages[i];
+		DHUDMessageBase *probe = Messages[i];
+		DHUDMessageBase **prev = &Messages[i];
 
 		while (probe && probe->SBarID != id)
 		{
@@ -522,12 +525,12 @@ void DBaseStatusBar::DetachAllMessages ()
 {
 	for (unsigned int i = 0; i < countof(Messages); ++i)
 	{
-		DHUDMessage *probe = Messages[i];
+		DHUDMessageBase *probe = Messages[i];
 
 		Messages[i] = NULL;
 		while (probe != NULL)
 		{
-			DHUDMessage *next = probe->Next;
+			DHUDMessageBase *next = probe->Next;
 			probe->Destroy();
 			probe = next;
 		}
@@ -1307,6 +1310,7 @@ void DBaseStatusBar::DrawCrosshair ()
 
 void DBaseStatusBar::FlashCrosshair ()
 {
+	if (zs::UiOverride (this, zs::SO_SBarFlashCrosshair)) return;   // [rc4l] features/zscript
 	CrosshairSize = XHAIRPICKUPSIZE;
 }
 
@@ -1318,7 +1322,7 @@ void DBaseStatusBar::FlashCrosshair ()
 
 void DBaseStatusBar::DrawMessages (int layer, int bottom)
 {
-	DHUDMessage *msg = Messages[layer];
+	DHUDMessageBase *msg = Messages[layer];
 	int visibility = 0;
 
 	if (viewactive)
@@ -1331,7 +1335,7 @@ void DBaseStatusBar::DrawMessages (int layer, int bottom)
 	}
 	while (msg)
 	{
-		DHUDMessage *next = msg->Next;
+		DHUDMessageBase *next = msg->Next;
 		msg->Draw (bottom, visibility);
 		msg = next;
 	}
@@ -1345,6 +1349,8 @@ void DBaseStatusBar::DrawMessages (int layer, int bottom)
 
 void DBaseStatusBar::Draw (EHudState state)
 {
+	// [rc4l] features/zscript: FUA records the HUD once a tic, so a script's draw sees no fraction of one.
+	if (zs::UiOverride (this, zs::SO_SBarDraw, { int(state), 0.0 })) return;
 	// HUD_AltHud state is for popups only
 	if (state == HUD_AltHud)
 		return;
@@ -1578,13 +1584,16 @@ void DBaseStatusBar::DrawLog ()
 	}
 }
 
-bool DBaseStatusBar::MustDrawLog(EHudState)
+bool DBaseStatusBar::MustDrawLog(EHudState state)
 {
-	return true;
+	int draws = 1;
+	zs::UiOverride (this, zs::SO_SBarMustDrawLog, { int(state) }, &draws);   // [rc4l] features/zscript
+	return draws != 0;
 }
 
 void DBaseStatusBar::SetMugShotState(const char *stateName, bool waitTillDone, bool reset)
 {
+	zs::UiOverride (this, zs::SO_SBarSetMugShotState, { stateName, waitTillDone, reset });   // [rc4l] features/zscript
 }
 
 void DBaseStatusBar::DrawTeamScores ()
@@ -1661,6 +1670,7 @@ void DBaseStatusBar::DrawCornerScore ()
 
 void DBaseStatusBar::DrawBottomStuff (EHudState state)
 {
+	zs::RenderUnderlay (state);   // [rc4l] features/zscript
 	DrawMessages (HUDMSGLayer_UnderHUD, (state == HUD_StatusBar) ? ::ST_Y : SCREENHEIGHT);
 }
 
@@ -1686,6 +1696,7 @@ void DBaseStatusBar::DrawTopStuff (EHudState state)
 		DrawMessages (HUDMSGLayer_OverMap, (state == HUD_StatusBar) ? ::ST_Y : SCREENHEIGHT);
 	}
 	DrawMessages (HUDMSGLayer_OverHUD, (state == HUD_StatusBar) ? ::ST_Y : SCREENHEIGHT);
+	zs::RenderOverlay (state);   // [rc4l] features/zscript
 	// [BB] Zandronum doesn't do this.
 	//DrawConsistancy ();
 	//DrawWaiting ();
@@ -1848,10 +1859,12 @@ void DBaseStatusBar::DrawWaiting () const
 
 void DBaseStatusBar::FlashItem (const PClass *itemtype)
 {
+	zs::UiOverride (this, zs::SO_SBarFlashItem, { (const void *)itemtype });   // [rc4l] features/zscript
 }
 
 void DBaseStatusBar::NewGame ()
 {
+	zs::UiOverride (this, zs::SO_SBarNewGame);   // [rc4l] features/zscript
 }
 
 void DBaseStatusBar::SetInteger (int pname, int param)
@@ -1860,11 +1873,13 @@ void DBaseStatusBar::SetInteger (int pname, int param)
 
 void DBaseStatusBar::ShowPop (int popnum)
 {
+	if (zs::UiOverride (this, zs::SO_SBarShowPop, { popnum })) return;   // [rc4l] features/zscript
 	ShowLog = (popnum == POP_Log && !ShowLog);
 }
 
 void DBaseStatusBar::ReceivedWeapon (AWeapon *weapon)
 {
+	zs::UiOverride (this, zs::SO_SBarReceivedWeapon, { (const void *)weapon });   // [rc4l] features/zscript
 }
 
 void DBaseStatusBar::Serialize (FArchive &arc)
@@ -1883,12 +1898,13 @@ void DBaseStatusBar::Serialize (FArchive &arc)
 
 void DBaseStatusBar::ScreenSizeChanged ()
 {
+	if (zs::UiOverride (this, zs::SO_SBarScreenSizeChanged)) return;   // [rc4l] features/zscript
 	st_scale.Callback ();
 	ST_SetNeedRefresh();
 
 	for (unsigned int i = 0; i < countof(Messages); ++i)
 	{
-		DHUDMessage *message = Messages[i];
+		DHUDMessageBase *message = Messages[i];
 		while (message != NULL)
 		{
 			message->ScreenSizeChanged ();

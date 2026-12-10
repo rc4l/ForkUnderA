@@ -1978,7 +1978,7 @@ static int GetPlayerValue ( const PlayerValue &Val )
 		case DATATYPE_TEXTURE:
 		{
 			FTexture *pTexture = Val.GetValue<FTexture *>( );
-			return GlobalACSStrings.AddString( pTexture != NULL ? pTexture->Name : "" );
+			return GlobalACSStrings.AddString( pTexture != NULL ? pTexture->Name : FString() );
 		}
 
 		default:

@@ -19,8 +19,8 @@ ACTOR Inventory native
 	action native A_Light2();
 	action native A_LightInverse();
 	action native A_WeaponReady(int flags = 0);
-	action native A_Lower();
-	action native A_Raise();
+	action native A_Lower(int lowerspeed = 6);	// [rc4l] UZDoom's speed
+	action native A_Raise(int raisespeed = 6);
 	action native A_FirePistol();
 	action native A_FireShotgun();
 	action native A_FireShotgun2();
@@ -31,7 +31,7 @@ ACTOR Inventory native
 	action native A_FireSTGrenade(class<Actor> grenadetype = "Grenade");
 	action native A_FireMissile();
 	action native A_FirePlasma();
-	action native A_FireRailgun( class<Actor> puffType = "None" ); // [TP] Now takes a puff parameter
+	action native A_FireRailgun( class<Actor> puffType = "None", int offset_xy = 0 ); // [TP] Now takes a puff parameter; [rc4l] and UZDoom's offset
 	action native A_FireRailgunLeft();
 	action native A_FireRailgunRight();
 	action native A_RailWait();

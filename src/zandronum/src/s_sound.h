@@ -140,7 +140,7 @@ public:
 	}
 	operator FString() const
 	{
-		return ID ? S_sfx[ID].name : "";
+		return ID ? S_sfx[ID].name : FString();
 	}
 	operator const char *() const
 	{

@@ -28,6 +28,7 @@ tail (after 2025-10) comes last**.
 | `ledger.py`, `vcs.py`, `overlap.py` | the shared rules, git/Mercurial history, and the overlap check; tested by `tools/commit_tracker_test.py` |
 | `regen.sh`, `progress.sh` | wrappers for `tracker.py regen` / `progress` |
 | `index.html`   | AG Grid viewer — a ledger switch, status filters, search, commit links (GitHub Pages-ready) |
+| `zscript/`     | the ZScript functionality tracker: one row per piece of UZDoom's ZScript and how much FUA has (`fuactl tracker zscript`; its own [README](zscript/README.md)) |
 
 ## coverage.tsv columns
 
@@ -78,7 +79,8 @@ just infrastructure. The ZScript *language* arrives at `433bf4601` (2016-10-13),
 converts `inventory.txt`/`player.txt`/`specialspot.txt` to ZSCRIPT and drops them from the
 DECORATE include list. `g2.3pre` does not contain it; `g2.4pre` does. So **GZDoom 2.4 is the
 first release with ZScript**, and 2.3 is the wall to walk to — see `deferred` /
-`partially-deferred` below and `docs/zscript-insulation.md`.
+`partially-deferred` below. ZScript itself comes in whole at a pinned commit (`zscript/`), not
+commit by commit.
 
 ## status vocabulary
 
@@ -162,7 +164,7 @@ is unclear, ours wins. The note opens with `ours-wins:` or `theirs-wins:` and sa
 
 | policy | held in | refuses |
 |---|---|---|
-| `zscript` | `docs/zscript-insulation.md` | anything that needs the ZScript VM |
+| `zscript` | the ZScript program (`.claude/skills/zscript/SKILL.md`) | changes to the VM and compiler, which FUA takes whole at the pin in `zscript/config.json`; once that port lands its rows become `adapted` |
 
 A Zandronum row is never `zandronum-base`: every one of them is after our base, so the check
 rejects it. A full `<ledger>@<node>` provenance tag whose first 12 digits match a row must carry
@@ -185,4 +187,5 @@ for the record:
 ## Not here
 
 `tools/data/zscript-rosetta.tsv` stays separate — it's a lookup index (scriptification commit → the
-C++ ancestor files) the backport scout uses, not a status tracker.
+C++ ancestor files) the backport scout uses, not a status tracker. What of ZScript itself FUA has is
+`zscript/`'s.

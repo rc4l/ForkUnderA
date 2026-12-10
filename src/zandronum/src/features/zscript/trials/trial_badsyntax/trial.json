@@ -1,0 +1,6 @@
+{
+  "what": "a lump that fails to parse is skipped with a warning, and the game still starts",
+  "checks": [],
+  "warnings": ["skipped zscript.zs"],
+  "uzdoom": "error"
+}

@@ -192,6 +192,7 @@
 #include "features/decorate-uzdoom/mugshot.h"   // [Doruk-Aksoy] the mugshot state a server sends
 #include "features/acs-player-fields/playerfields.h"   // [Doruk-Aksoy] a pawn field a server sends
 #include "computation/psprite_overlay_compute.h"   // [Doruk-Aksoy] whose state line an overlay command takes
+#include "features/zscript/zscript.h"	// [rc4l] a script class's overrides of the engine virtuals
 
 // [rc4l] fov-interp: the player's chosen FOV, restored on respawn.
 EXTERN_CVAR (Float, fov)
@@ -1172,6 +1173,9 @@ void CLIENT_AttemptConnection( void )
 	g_LocalBuffer.ByteStream.WriteString( g_lumpsAuthenticationChecksum.GetChars() );
 	// [KI] Ported from zandronum@65c18dca9d3cd2a2f9624dc90daa56991ecac303: the dictionary id the server must match, one long grown onto the connect packet, which the version refusal gates for older peers.
 	g_LocalBuffer.ByteStream.WriteLong( static_cast<int>( NETWORK_GetZstdDictId() ) );
+	// [rc4l] features/zscript: the replicated script fields this client reads, which must be the server's.
+	g_LocalBuffer.ByteStream.WriteLong( static_cast<int>( zs::NetSchemaHash() ) );
+	zs::ForgetNetEvents( -1 );
 
 	// [rc4l] Anonymous accounts: the same nonce on every retry, so the answer we get back is one
 	// we can still check.
@@ -2089,6 +2093,10 @@ void CLIENT_ProcessCommand( LONG lCommand, BYTESTREAM_s *pByteStream )
 			case NETWORK_ERRORCODE_WRONGZSTDDICTIONARY:
 
 				szErrorString = "A different Zstandard dictionary is being used by the server.";
+				break;
+			case NETWORK_ERRORCODE_WRONGSCRIPTSCHEMA:
+
+				szErrorString = "Your scripts send other fields than the server's. Load the same mods as the server.";
 				break;
 			default:
 
@@ -3143,6 +3151,13 @@ void CLIENT_SendCmd( void )
 		return;
 	}
 
+	// [rc4l] features/zscript: the network events waiting, spectating or not.
+	zs::WriteNetEvents( );
+
+	// [rc4l] features/net-client: the player this client watches again when due, which decides the owner-only fields the server sends it.
+	if ( zx::netclient::DisplayPlayerDue( HUD_GetViewPlayer( )))
+		CLIENTCOMMANDS_ChangeDisplayPlayer( HUD_GetViewPlayer( ));
+
 	// Don't send movement information if we're spectating!
 	if ( players[consoleplayer].bSpectating )
 	{
@@ -3277,7 +3292,7 @@ AActor *CLIENT_SpawnThing( const PClass *pType, fixed_t X, fixed_t Y, fixed_t Z,
 		// BeginPlay from being called on pActor, so we have to do this manually.
 		// [EP] Don't forget to drop the DROPPED flag if it wasn't present. See the comment in AActor::LevelSpawned for the reason.
 		if ( levelThing ) {
-			pActor->BeginPlay ();
+			zs::CallBeginPlay(pActor);
 			zx::cells::Refresh (pActor);	// [Doruk-Aksoy] features/blockmap-filter: BeginPlay may resize what it linked
 			if (!(pActor->GetDefault()->flags & MF_DROPPED))
 			{
@@ -3998,13 +4013,16 @@ void ServerCommands::EndSnapshot::Execute()
 	C_FlushDisplay( );
 
 	// Now that we've received the snapshot, create the status bar.
-	if ( StatusBar != NULL )
+	// [rc4l] A mod's script status bar lives for the game, as UZDoom's does, and only watches the console player again.
+	const bool keptStatusBar = StatusBarOutlivesLevel( StatusBar );
+	if ( StatusBar != NULL && !keptStatusBar )
 	{
 		StatusBar->Destroy();
 		StatusBar = NULL;
 	}
 
-	StatusBar = CreateStatusBar ();
+	if ( !keptStatusBar )
+		StatusBar = CreateStatusBar ();
 	/*  [BB] Moved to CreateStatusBar()
 	switch ( gameinfo.gametype )
 	{
@@ -4034,7 +4052,8 @@ void ServerCommands::EndSnapshot::Execute()
 	if ( StatusBar )
 	{
 		StatusBar->AttachToPlayer( &players[consoleplayer] );
-		StatusBar->NewGame( );
+		if ( !keptStatusBar )
+			StatusBar->NewGame( );
 	}
 
 	// [AK] Reset the scoreboard.
@@ -5284,6 +5303,8 @@ int CLIENT_ApplyLocalBlock( const SnapLocalState &st, int gameTic )
 	zx::netsnapshot::LocalPredArrival( );
 	CLIENT_PREDICT_SetVelocity( st.velx, st.vely, st.velz );
 	CLIENT_PREDICT_SetJumpTics( (int)st.jumpTics );
+	// [rc4l] features/zscript: the pawn's predicted script fields as the server had them at this tic, from the frame's events before this block.
+	zs::SavePredictedFields( st.clientTic );
 	return CLIENTLOCAL_APPLIED;
 }
 
@@ -5342,6 +5363,8 @@ void ServerCommands::MoveLocalPlayer::Execute()
 		// census keys its gaps on.
 		zx::netsnapshot::LocalPredArrival( );
 		CLIENT_PREDICT_SetVelocity( velx, vely, velz );
+		// [rc4l] features/zscript: the pawn's predicted script fields as the server last sent them.
+		zs::SavePredictedFields( CLIENT_GetLastConsolePlayerUpdateTick( ));
 	}
 	else
 	{
@@ -6412,8 +6435,8 @@ static void client_EnterThingFrame( AActor *pActor, FState *state, bool bCallSta
 	// spawn state function before jumping to the new state.
 	if ( (pActor->ObjectFlags & OF_JustSpawned) && pActor->state && pActor->state->GetNoDelay() )
 	{
-		pActor->PostBeginPlay();
-		pActor->Tick();
+		pActor->CallPostBeginPlay();
+		pActor->CallTick();
 	}
 
 	pActor->SetState( state, ( bCallStateFunction == false ));
@@ -6633,8 +6656,7 @@ void ServerCommands::ThingIsCorpse::Execute()
 	// Set the thing to the last frame of its death state.
 	CLIENT_SetActorToLastDeathStateFrame ( actor );
 
-	if ( isMonster )
-		level.killed_monsters++;
+	// [rc4l] The kill count is the server's, which the level's change set sends.
 
 	// If this is a player, put the player in his dead state.
 	if ( actor->player )
@@ -6856,7 +6878,7 @@ void ServerCommands::PrintHUDMessage::Execute()
 		return;
 
 	// [BB] We can't create the message if the font doesn't exist.
-	FFont *font = V_GetFont( fontName.IsNotEmpty() ? fontName : "SmallFont" );
+	FFont *font = V_GetFont( fontName.IsNotEmpty() ? fontName.GetChars() : "SmallFont" );
 	if ( font == NULL )
 		return;
 
@@ -8657,6 +8679,13 @@ void CLIENT_TakeModelText( AActor *pActor, const char *text )
 void ServerCommands::FuaPlayerItemModelData::Execute()
 {
 	zx::changemodel::TakeFromServer( player->mo->FindInventory( item ), data.GetChars( ));
+}
+
+//*****************************************************************************
+//
+void ServerCommands::FuaInterfaceEvent::Execute()
+{
+	zs::InterfaceEventArrived( name.GetChars( ), arg1, arg2, arg3 );
 }
 
 //*****************************************************************************

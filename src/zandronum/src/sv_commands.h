@@ -402,6 +402,7 @@ void	SERVERCOMMANDS_FuaSectorSkybox( sector_t *pSector, unsigned short ceiling,
 	ServerCommandFlags flags = 0 );
 void	SERVERCOMMANDS_FuaThingModelData( AActor *pActor, const char *data, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] A_ChangeModel and the model flag actions
 void	SERVERCOMMANDS_FuaPlayerItemModelData( ULONG ulPlayer, const PClass *item, const char *data, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );
+void	SERVERCOMMANDS_FuaInterfaceEvent( const char *name, int arg1, int arg2, int arg3, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [rc4l] SendInterfaceEvent
 void	SERVERCOMMANDS_FuaSetPlayerField( AActor *pActor, int field, int element, int value, const char *text, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] features/acs-player-fields
 void	SERVERCOMMANDS_SetThingSpriteFrame( AActor *pActor, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] A_CopySpriteFrame
 void	SERVERCOMMANDS_SetThingViewAngles( AActor *pActor, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] A_SetViewAngle and the rest

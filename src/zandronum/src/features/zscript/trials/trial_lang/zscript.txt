@@ -1,0 +1,11 @@
+version "4.0"
+
+// [rc4l] A lump older than 4.10, where foreach is still a name a mod may use.
+class LangOldLump
+{
+	static int ForeachValue()
+	{
+		int foreach = 3;
+		return foreach;
+	}
+}

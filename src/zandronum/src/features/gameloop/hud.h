@@ -7,6 +7,8 @@
 #define ZX_GAMELOOP_HUD_H
 
 #include "features/gameloop/computation/hudrecord_compute.h"
+#include "features/draw2d/computation/quad2d_compute.h"
+#include <vector>
 
 namespace zx { namespace gameloop {
 
@@ -14,6 +16,9 @@ namespace zx { namespace gameloop {
 void RecordHUD(bool shows, const HudKey &now, void (*draw)());
 // [rc4l] Replays the recording into this frame's 2D, false when there is none and the frame draws the HUD itself.
 bool ReplayHUD();
+
+// [rc4l] The recorded HUD's quads, null when there is no recording (the bridge's ui.hud).
+const std::vector<zx::draw2d::Quad2D> *RecordedHUD();
 
 }} // namespace zx::gameloop
 

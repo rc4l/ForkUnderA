@@ -48,6 +48,8 @@
 #include "features/net-session/computation/movebuffer_compute.h"
 #include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] the client census scope
 #include "features/sticky/sticky.h"   // [MGOOOOOO] the end-of-tic pass
+#include "features/zscript/zscript.h"   // [rc4l] TicStarting, WorldTick
+#include "features/net-session/netrole.h"   // [rc4l] who runs PostUiTick
 
 extern gamestate_t wipegamestate;
 
@@ -145,6 +147,9 @@ void P_Ticker (void)
 			return;
 		}
 	}
+
+	// [rc4l] features/zscript: what script reads as consoleplayer this tic.
+	zs::TicStarting ();
 
 	P_NewPspriteTick();
 
@@ -417,9 +422,15 @@ void P_Ticker (void)
 	if ( CLIENTDEMO_IsPlaying() && CLIENTDEMO_ShouldLetFreeSpectatorThink() )
 		CLIENTDEMO_FreeSpectatorPlayerThink();
 
+	// [rc4l] features/zscript: WorldTick after the players think and before the thinkers, as on UZDoom.
+	zs::WorldTick ();
+
 	// [BB] The server has no status bar.
 	if ( NETWORK_GetState( ) != NETSTATE_SERVER )
+	{
 		StatusBar->Tick ();		// [RH] moved this here
+		zs::UiTick ();			// [rc4l] features/zscript: UiTick, where a screen is, which may make client-side thinkers that tick below.
+	}
 	level.Tick ();			// [RH] let the level tick
 
 	// [BB] Some things like AMovingCamera rely on the AActor tid in the PostBeginPlay functions,
@@ -479,6 +490,10 @@ void P_Ticker (void)
 			}
 		}
 	}
+
+	// [rc4l] features/zscript: PostUiTick, after everything else this tic ran.
+	if ( !zx::net::IsServer( ))
+		zs::PostUiTick ();
 
 	// for par times
 	level.time++;

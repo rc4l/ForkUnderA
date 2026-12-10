@@ -1,0 +1,4 @@
+nosave int trial_menu_taps = 0;
+nosave bool trial_menu_lamp = false;
+nosave float trial_menu_level = 0;
+nosave bool trial_menu_done = false;

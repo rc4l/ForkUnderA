@@ -38,6 +38,7 @@
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] ClientEffect
 #include "features/mbf21/computation/dehthing_compute.h"	// [Doruk-Aksoy] ComputeHealthBonusMax
 #include "features/net-replication/playerstate.h"	// [Doruk-Aksoy] SendPlayerArmor
+#include "features/net-replication/actorstate.h"	// [rc4l] SendPickedItemFate
 #include "features/acs-parity/computation/acsolder_compute.h"	// [Doruk-Aksoy] ComputeDepletes
 #include "features/decorate-uzdoom/computation/actionparams_compute.h"	// [Doruk-Aksoy] ComputeTossAmount
 #include "features/mapinfo-skill-healthfactor/computation/healthfactor_compute.h"	// [Doruk-Aksoy] ComputeHealthPickupAmount
@@ -140,7 +141,7 @@ bool AAmmo::HandlePickup (AInventory *item)
 		}
 		return true;
 	}
-	if (Inventory != NULL)
+	if (Inventory != NULL && zs::ChainContinues (this))	// [rc4l] features/zscript
 	{
 		return Inventory->HandlePickup (item);
 	}
@@ -780,7 +781,7 @@ bool AInventory::HandlePickup (AInventory *item)
 		}
 		return true;
 	}
-	if (Inventory != NULL)
+	if (Inventory != NULL && zs::ChainContinues (this))	// [rc4l] features/zscript
 	{
 		return Inventory->HandlePickup (item);
 	}
@@ -1004,7 +1005,7 @@ void AInventory::BecomePickup ()
 
 void AInventory::AbsorbDamage (int damage, FName damageType, int &newdamage)
 {
-	if (Inventory != NULL)
+	if (Inventory != NULL && zs::ChainContinues (this))	// [rc4l] features/zscript
 	{
 		Inventory->AbsorbDamage (damage, damageType, newdamage);
 	}
@@ -1027,7 +1028,7 @@ void AInventory::AbsorbDamage (int damage, FName damageType, int &newdamage)
 
 void AInventory::ModifyDamage (int damage, FName damageType, int &newdamage, bool passive)
 {
-	if (Inventory != NULL)
+	if (Inventory != NULL && zs::ChainContinues (this))	// [rc4l] features/zscript
 	{
 		Inventory->ModifyDamage (damage, damageType, newdamage, passive);
 	}
@@ -1041,7 +1042,7 @@ void AInventory::ModifyDamage (int damage, FName damageType, int &newdamage, boo
 
 fixed_t AInventory::GetSpeedFactor ()
 {
-	if (Inventory != NULL)
+	if (Inventory != NULL && zs::ChainContinues (this))	// [rc4l] features/zscript
 	{
 		return Inventory->GetSpeedFactor();
 	}
@@ -1351,23 +1352,8 @@ void AInventory::Touch (AActor *toucher)
 		ANNOUNCER_PlayEntry( cl_announcer, this->PickupAnnouncerEntry( ));
 
 	// [BC] Potentially give clients update about this item.
-	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-	{
-		// If this item was destroyed, and we're the server, tell clients to
-		// destroy the object.
-		if (( this->state == FindState(ZX_STATE_NAME("HoldAndDestroy")) ) ||
-			( this->state == FindState(ZX_STATE_NAME("Held")) ))
-		{
-			SERVERCOMMANDS_DestroyThing( this );
-		}
-		// If this item was hidden, tell clients to hide the object.
-		else if (( this->state == FindState(ZX_STATE_NAME("HideIndefinitely")) ) ||
-			( this->state == FindState(ZX_STATE_NAME("HideDoomish")) ) ||
-			( this->state == FindState(ZX_STATE_NAME("HideSpecial")) ))
-		{
-			SERVERCOMMANDS_HideThing( this );
-		}
-	}
+	// [rc4l] features/net-replication sends it, as it does for a script's CallTryPickup.
+	zx::netreplication::SendPickedItemFate( this );
 
 	// [BC] Finally, refresh the HUD.
 	if ( NETWORK_GetState( ) != NETSTATE_SERVER )
@@ -2062,7 +2048,7 @@ bool AHealthPickup::HandlePickup (AInventory *item)
 	{
 		return Super::HandlePickup (item);
 	}
-	if (Inventory != NULL)
+	if (Inventory != NULL && zs::ChainContinues (this))	// [rc4l] features/zscript
 	{
 		return Inventory->HandlePickup (item);
 	}
@@ -2312,7 +2298,7 @@ bool ABackpackItem::HandlePickup (AInventory *item)
 		item->ItemFlags |= IF_PICKUPGOOD;
 		return true;
 	}
-	else if (Inventory != NULL)
+	else if (Inventory != NULL && zs::ChainContinues (this))	// [rc4l] features/zscript
 	{
 		return Inventory->HandlePickup (item);
 	}

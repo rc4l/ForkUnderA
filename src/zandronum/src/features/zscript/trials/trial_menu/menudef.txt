@@ -1,0 +1,17 @@
+OptionMenu "TrialMenu"
+{
+	Class "TrialOptionMenu"
+	Title "TRIAL MENU"
+	TrialCounter "Taps", "trial_menu_taps"
+	Option "Lamp", "trial_menu_lamp", "OnOff"
+	Slider "Level", "trial_menu_level", 0, 10, 1
+	StaticText "Words that do nothing"
+	Submenu "Deeper", "TrialSubMenu"
+}
+
+OptionMenu "TrialSubMenu"
+{
+	Class "TrialSubOptionMenu"
+	Title "DEEPER"
+	StaticText "Nothing down here"
+}

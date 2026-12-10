@@ -32,6 +32,7 @@
 #include "features/net-snapshot/capture.h"	// NowMS, the clock the arrival is on
 #include "features/net-snapshot/record.h"
 #include "features/net-snapshot/selftest.h"
+#include "features/net-snapshot/scriptevents.h"
 #include "networkshared.h"	// BYTESTREAM_s, for the point sound's position
 
 using namespace zx::netsnapshot;
@@ -1473,6 +1474,13 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 		}
 		g_moverSink(cls, mflags, gen, index, pPayload + hdrBytes, bodyBytes);
 		++g_moverApplied;
+		return;
+	}
+
+	// [rc4l] Ahead of the id and presence tests too: an object's event names no entity, and an actor's lands on whatever copy the client holds, a player's own pawn included.
+	if (((type & SNAPEV_TYPEMASK) == SNAPEV_OBJECT) || ((type & SNAPEV_TYPEMASK) == SNAPEV_SCRIPT))
+	{
+		ScriptApplyEvent(id, (BYTE)(type & SNAPEV_TYPEMASK), pPayload, payloadBytes);
 		return;
 	}
 

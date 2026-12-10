@@ -19,6 +19,7 @@ EXTERN_CVAR(Int, m_use_mouse);
 struct event_t;
 class FTexture;
 class FFont;
+class FScanner;
 enum EColorRange;
 class FPlayerClass;
 class FKeyBindings;
@@ -260,11 +261,21 @@ class DMenu : public DObject
 	DECLARE_CLASS (DMenu, DObject)
 	HAS_OBJECT_POINTERS
 
-protected:
+public:
 	bool mMouseCapture;
 	bool mBackbuttonSelected;
 
-public:
+	// [rc4l] features/zscript: the fields UZDoom's script Menu has, which script menus set and FUA's own leave alone.
+	bool DontDim = false;
+	bool DontBlur = false;
+	bool AnimatedTransition = false;
+	bool Animated = false;
+	bool DrawTooltips = false;
+	FString mCurrentTooltip;
+	double mTooltipScrollTimer = 0;
+	double mTooltipScrollOffset = 0;
+	FFont *mTooltipFont = nullptr;
+
 	enum
 	{
 		MOUSE_Click,
@@ -972,6 +983,11 @@ void M_Drawer (void);
 void M_Init (void);
 void M_CreateMenus();
 void M_ActivateMenu(DMenu *menu);
+
+// [rc4l] MENUDEF's block conditions, which features/zscript's script option menus share.
+void SkipSubBlock(FScanner &sc);
+bool CheckSkipGameBlock(FScanner &sc);
+bool CheckSkipOptionBlock(FScanner &sc);
 void M_ClearMenus ();
 void M_ParseMenuDefs();
 void M_StartupSkillMenu(FGameStartup *gs);

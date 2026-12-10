@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace zx { namespace mcp {
@@ -61,6 +62,7 @@ struct WorldActorRow
 	uint32_t style = 0, flags = 0, flags8 = 0, bounceFlags = 0;   // [Doruk-Aksoy] its render style as a DWORD, its first and MBF21 flag words and its bounce flags
 	bool mirror = false;   // [Doruk-Aksoy] a snapshot client's mirror, listed under its snapshot id
 	bool dormant = false;   // [Kaori-Chani] MF2_DORMANT, a light's undrawn, listed when set
+	std::string script;   // [rc4l] its script fields as a JSON object, listed when asked for and its class has any
 	// [Kaori-Chani] How many sticks it carries and whether it rides a host, sticky's chain as a
 	// projectile mirror's stop reads it, each listed when set.
 	int stuck = 0;
@@ -105,6 +107,30 @@ struct WorldActorRow
 };
 
 std::string ComputeWorldActorJson(const WorldActorRow &row);
+
+// [rc4l] A script object world.actors lists beside the actors: its index among the objects a snapshot names, its class, and its script fields as a JSON object.
+struct ScriptObjectRow
+{
+	unsigned index = 0;
+	std::string cls;
+	std::string script;
+};
+
+// [rc4l] The objects as world.actors' "objects" member, those without script fields left out.
+std::string ComputeScriptObjectsJson(const std::vector<ScriptObjectRow> &rows);
+
+// [rc4l] One quad of the recorded HUD as ui.hud lists it: its texture's name (empty for a fill), its screen rectangle, colour and alpha, translation, record kind, blend, and whether a script's ui code drew it.
+struct HudQuadRow
+{
+	std::string material;
+	double x = 0, y = 0, w = 0, h = 0;
+	double r = 1, g = 1, b = 1, a = 1;
+	int translation = 0, kind = 0, blend = 0;
+	bool script = false;
+};
+
+// [rc4l] ui.hud's answer: the screen's size, whether a HUD is recorded, and its quads in draw order, the script's alone when onlyScript.
+std::string ComputeHudJson(int screenW, int screenH, bool recorded, const std::vector<HudQuadRow> &rows, bool onlyScript);
 
 // [rc4l] Rows in network id order, so two instances list the same actors in the same order whatever their thinker lists hold.
 void ComputeSortActorRows(std::vector<WorldActorRow> &rows);
@@ -171,6 +197,28 @@ struct LineStateRow
 };
 
 std::string ComputeLineStateJson(const LineStateRow &row);
+
+// [rc4l] One player as a netgame sends it: the counts and weapon every client is sent, and the health, armor and inventory its owner is.
+struct PlayerStateRow
+{
+	int index = 0;
+	int health = 0, armor = 0;
+	int frags = 0, kills = 0, items = 0, secrets = 0;
+	std::string weapon;
+	std::vector<std::pair<std::string, int>> inventory;   // [rc4l] each item's class and amount, in any order
+};
+
+// [rc4l] A player's world.playerstate row, its inventory sorted by class so two instances list it alike.
+std::string ComputePlayerStateJson(PlayerStateRow row);
+
+// [rc4l] The level's state every client is sent: its gravity, air control, sky scroll speeds and counts.
+struct LevelStateRow
+{
+	double gravity = 0, airControl = 0, skySpeed1 = 0, skySpeed2 = 0;
+	int totalSecrets = 0, foundSecrets = 0, totalItems = 0, foundItems = 0, totalMonsters = 0, killedMonsters = 0;
+};
+
+std::string ComputeLevelStateJson(const LevelStateRow &row);
 
 // [Doruk-Aksoy] One live particle: where it is in map units, its alpha, fade, size and size step, the tics it has left, its 0xRRGGBB and whether it is fullbright.
 struct ParticleRow

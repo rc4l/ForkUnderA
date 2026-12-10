@@ -51,7 +51,9 @@ export const ANSWERS = {
     "SetActorFlag(far, COUNTKILL), then the map's total monsters": 0 },
   latejoin: { "APROP_MaxStepHeight": 40 * 65536, "the barrel's health after": 10, "the new activator's health": 10,
     // [Doruk-Aksoy] It joins after the server's script 7 gave the player zxmarine and script 9 the mud floor ZxIce, which the join sends it.
-    "APROP_SoundClass, the player's class's": "zxmarine", "GetActorFloorTerrain(barrel on mud)": "ZxIce" },
+    "APROP_SoundClass, the player's class's": "zxmarine", "GetActorFloorTerrain(barrel on mud)": "ZxIce",
+    // [rc4l] It is sent the server's totals, which the server's own SetActorFlag counted.
+    "SetActorFlag(far, COUNTKILL), then the map's total monsters": 1 },
 };
 // [Doruk-Aksoy] A client's SetSectorDamage copies log the health the server holds then: untouched through script 3, the server's 90 through script 4; and after
 // both, the server's 70.

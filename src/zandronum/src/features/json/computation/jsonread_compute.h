@@ -24,6 +24,14 @@ struct JsonValue
 	std::vector<JsonValue> items;
 	std::vector<std::pair<std::string, JsonValue>> members;
 
+	// [rc4l] Defined in the .cpp, where JsonValue is complete: at C++20 an inline one makes libstdc++ destroy a pair of the type still being declared.
+	JsonValue();
+	JsonValue(const JsonValue &other);
+	JsonValue(JsonValue &&other) noexcept;
+	JsonValue &operator=(const JsonValue &other);
+	JsonValue &operator=(JsonValue &&other) noexcept;
+	~JsonValue();
+
 	// [Doruk-Aksoy] The member named key, the first if it repeats, or null when this is no object or has none.
 	const JsonValue *Find(const std::string &key) const;
 };

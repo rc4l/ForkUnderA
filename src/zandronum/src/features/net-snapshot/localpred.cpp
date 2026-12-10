@@ -327,9 +327,29 @@ void zx::netsnapshot::LocalPredArrival()
 	g_predLastCorrectionTic = gametic;
 }
 
+// [rc4l] What a harness reads, summed whether the census counts or not.
+static zx::netsnapshot::PredTally g_predTally;
+
+const zx::netsnapshot::PredTally &zx::netsnapshot::LocalPredTally()
+{
+	return g_predTally;
+}
+
+void zx::netsnapshot::LocalPredTallyClear()
+{
+	g_predTally = PredTally();
+}
+
 void zx::netsnapshot::LocalPredError(unsigned int tick, const fixed_t landed[3],
 	const fixed_t base[3])
 {
+	// [rc4l] A tick this client predicted, ahead of the census gate, so the tally counts without it.
+	{
+		const unsigned int slot = tick % CLIENT_PREDICTION_TICS;
+		if (g_predStampValid[slot] && g_predStampTick[slot] == tick)
+			ComputePredTallyAdd(g_predTally, (long long)zx::raw(base[0] - landed[0]), (long long)zx::raw(base[1] - landed[1]), (long long)zx::raw(base[2] - landed[2]));
+	}
+
 	if (fua_csnap_predcensus <= 0)
 		return;
 

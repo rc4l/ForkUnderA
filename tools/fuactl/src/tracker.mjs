@@ -37,6 +37,7 @@ export const TRACKER_USAGE = `usage: fuactl tracker <command> [args]   (commit-t
   pull [--ledger L]                          fetch upstream, regen, tags, progress, check
   check [--ledger L]                         what CI enforces for every ledger
   regen | progress [--ledger L]              rebuild a ledger from its clone / recompute its progress bar
+  zscript next|show|list|mark|pull|check|registry|regen|progress [args]   the ZScript functionality tracker (commit-tracker/zscript): UZDoom's ZScript, one row per piece, and how much of it FUA has
 ledgers: uzdoom (clone ../UZDoom or $UZDOOM), zandronum (clone ../Zandronum or $ZANDRONUM; needs Mercurial: hg on PATH or $HG)`;
 
 // [rc4l] The command line tracker.py gets: the script, then the arguments as given.

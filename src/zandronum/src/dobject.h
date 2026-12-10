@@ -143,11 +143,19 @@ struct ClassReg
 	unsigned int SizeOf;
 	const size_t *Pointers;
 	void (*ConstructNative)(void *);
+	void (*ConstructShim)(void *);	// [rc4l] features/zscript: the class's script shim, which runs a script subclass's overrides of its C++ virtuals; null for most
 
 	void RegisterClass() const;
 };
 
 enum EInPlace { EC_InPlace };
+
+// [rc4l] features/zscript: the in-place constructor of a C++ subclass of T that runs a script class's overrides of T's virtuals, null where T has none a script may override.
+typedef void (*ScriptShimConstructor)(void *);
+template<class T, class Enable = void> struct TScriptShim
+{
+	static constexpr ScriptShimConstructor Get() { return nullptr; }
+};
 
 // [Doruk-Aksoy] The alignment of every DObject block, one cache line, so an actor's fields fall on the same lines in every actor.
 #define ZX_OBJECT_ALIGN 64
@@ -181,31 +189,44 @@ private: \
 #	define _DECLARE_TI(cls) ClassReg *cls::RegistrationInfoPtr __attribute__((section(SECTION_CREG))) __attribute__((used)) = &cls::RegistrationInfo;
 #endif
 
-#define _IMP_PCLASS(cls,ptrs,create) \
+// [rc4l] features/zscript: regname, the name with its first letter that the class registers under in place of its own, and shim its script shim's constructor.
+#define _IMP_PCLASS_SHIM(cls,ptrs,create,regname,shim) \
 	PClass cls::_StaticType; \
 	ClassReg cls::RegistrationInfo = {\
 		RUNTIME_CLASS(cls), \
-		#cls, \
+		regname, \
 		RUNTIME_CLASS(cls::Super), \
 		sizeof(cls), \
 		ptrs, \
-		create }; \
+		create, \
+		shim }; \
 	_DECLARE_TI(cls)
+
+#define _IMP_PCLASS_NAMED(cls,ptrs,create,regname) _IMP_PCLASS_SHIM(cls,ptrs,create,regname,NULL)
+#define _IMP_PCLASS(cls,ptrs,create) _IMP_PCLASS_NAMED(cls,ptrs,create,#cls)
 
 #define _IMP_CREATE_OBJ(cls) \
 	void cls::InPlaceConstructor(void *mem) { new((EInPlace *)mem) cls; }
 
 #define IMPLEMENT_POINTY_CLASS(cls) \
 	_IMP_CREATE_OBJ(cls) \
-	_IMP_PCLASS(cls,cls::PointerOffsets,cls::InPlaceConstructor) \
+	_IMP_PCLASS_SHIM(cls,cls::PointerOffsets,cls::InPlaceConstructor,#cls,TScriptShim<cls>::Get()) \
 	const size_t cls::PointerOffsets[] = {
 
 #define IMPLEMENT_CLASS(cls) \
 	_IMP_CREATE_OBJ(cls) \
-	_IMP_PCLASS(cls,NULL,cls::InPlaceConstructor) 
+	_IMP_PCLASS_SHIM(cls,NULL,cls::InPlaceConstructor,#cls,TScriptShim<cls>::Get())
 
 #define IMPLEMENT_ABSTRACT_CLASS(cls) \
 	_IMP_PCLASS(cls,NULL,NULL)
+
+// [rc4l] features/zscript: a C++ class under another name, which leaves its own to the UZDoom script class that takes its place in script menus.
+#define IMPLEMENT_CLASS_NAMED(cls,regname) \
+	_IMP_CREATE_OBJ(cls) \
+	_IMP_PCLASS_NAMED(cls,NULL,cls::InPlaceConstructor,regname)
+
+#define IMPLEMENT_ABSTRACT_CLASS_NAMED(cls,regname) \
+	_IMP_PCLASS_NAMED(cls,NULL,NULL,regname)
 
 enum EObjectFlags
 {
@@ -229,9 +250,12 @@ enum EObjectFlags
 	OF_FuaSoundChannel	= 1 << 11,		// [Doruk-Aksoy] an actor a sound channel has pointed at, so the channel walks for one that never had a sound end at once
 	OF_Transient		= 1 << 12,		// [Doruk-Aksoy] uzdoom@58ec0e4594: never written to a save, and pointers to it are saved as NULL (UZDoom's bit 11 is ours above)
 	OF_ClientSide		= 1 << 13,		// [Doruk-Aksoy] uzdoom@f7e62a8cd6: a client-side actor, which the world never holds (features/decorate-uzdoom/clientside.h)
+	OF_Released			= 1 << 14,		// [rc4l] uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: taken out of the collector by Release, which then leaves it alone
 };
 
 template<class T> class TObjPtr;
+
+namespace zs { class PType; }
 
 namespace GC
 {
@@ -270,6 +294,11 @@ namespace GC
 
 	// Size of GC steps.
 	extern int StepMul;
+
+	// [rc4l] The collector's estimate, step count and debt, which the gc stat in dobjgc_engine.cpp reads.
+	extern size_t Estimate;
+	extern int StepCount;
+	extern size_t Dept;
 
 	// Current white value for known-dead objects.
 	static inline uint32 OtherWhite()
@@ -321,6 +350,9 @@ namespace GC
 	// Marks a white object gray. If the object wants to die, the pointer
 	// is NULLed instead.
 	void Mark(DObject **obj);
+
+	// [rc4l] Adds a function that marks roots at the start of every collection, as UZDoom's GC::AddMarkerFunc does.
+	void AddMarkerFunc(void (*func)());
 
 	// For cleanup
 	void DelSoftRootHead();
@@ -477,11 +509,27 @@ public:
 
 	virtual void Destroy ();
 
+	// [rc4l] uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: takes the object out of the collector, so its owner frees it.
+	void Release ();
+
+	// [rc4l] uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: a script field of this object by name, of the given type or any type for NULL.
+	void *ScriptVar (FName field, zs::PType *type);
+	bool &BoolVar (FName field) { return *(bool *)ScriptVar (field, NULL); }
+	int &IntVar (FName field) { return *(int *)ScriptVar (field, NULL); }
+	int *IntArray (FName field) { return (int *)ScriptVar (field, NULL); }
+	FName &NameVar (FName field) { return *(FName *)ScriptVar (field, NULL); }
+	double &FloatVar (FName field) { return *(double *)ScriptVar (field, NULL); }
+	inline FString &StringVar (FName field);
+	template<class T> T *&PointerVar (FName field) { return *(T **)ScriptVar (field, NULL); }
+
 	// If you need to replace one object with another and want to
 	// change any pointers from the old object to the new object,
 	// use this method.
 	virtual size_t PointerSubstitution (DObject *old, DObject *notOld);
 	static size_t StaticPointerSubstitution (DObject *old, DObject *notOld);
+	// [rc4l] The engine's pointers outside any object, set by dobject_engine.cpp so the object core links without the engine.
+	static size_t (*EngineSubstitution) (DObject *old, DObject *notOld);
+	static size_t EnginePointerSubstitution (DObject *old, DObject *notOld);
 
 	PClass *GetClass() const
 	{

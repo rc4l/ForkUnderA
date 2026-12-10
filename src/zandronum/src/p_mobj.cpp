@@ -78,6 +78,7 @@
 #include "a_keys.h"
 #include "p_conversation.h"
 #include "thingdef/thingdef.h"
+#include "features/zscript/zscript.h"	// [rc4l] a script class's overrides of the engine virtuals
 #include "g_game.h"
 #include "teaminfo.h"
 #include "r_data/r_translate.h"
@@ -5776,7 +5777,7 @@ AActor *AActor::StaticSpawn (const PClass *type, fixed_t ix, fixed_t iy, fixed_t
 	zx::actormaterials::InitActor (actor);
 	if (!SpawningMapThing)
 	{
-		actor->BeginPlay ();
+		zs::CallBeginPlay(actor);
 		zx::cells::Refresh (actor);	// [Doruk-Aksoy] features/blockmap-filter: BeginPlay may resize what it linked
 		if (actor->ObjectFlags & OF_EuthanizeMe)
 		{
@@ -5789,7 +5790,9 @@ AActor *AActor::StaticSpawn (const PClass *type, fixed_t ix, fixed_t iy, fixed_t
 		actor->flags &= ~MF_FRIENDLY;
 	}
 	// [RH] Count monsters whenever they are spawned.
-	if (actor->CountsAsKill())
+	// [rc4l] Not on a client, which holds the server's counts and would count its copies of the server's spawns again.
+	const bool bCountHere = !zx::net::InClientMode( );
+	if (bCountHere && actor->CountsAsKill())
 	{
 		level.total_monsters++;
 
@@ -5797,7 +5800,7 @@ AActor *AActor::StaticSpawn (const PClass *type, fixed_t ix, fixed_t iy, fixed_t
 		INVASION_UpdateMonsterCount( actor, false );
 	}
 	// [RH] Same, for items
-	if (actor->flags & MF_COUNTITEM)
+	if (bCountHere && (actor->flags & MF_COUNTITEM))
 	{
 		level.total_items++;
 	}
@@ -6095,8 +6098,17 @@ bool AActor::IsActive( void ) const
 // P_RemoveMobj
 //
 
+void AActor::CallPostBeginPlay ()
+{
+	Super::CallPostBeginPlay ();
+	zs::WorldThingSpawned (this);
+}
+
 void AActor::Destroy ()
 {
+	// [rc4l] features/zscript: WorldThingDestroyed while the thing is whole.
+	zs::WorldThingDestroyed ( this );
+
 	// [MGOOOOOO] features/hitboxviz: an actor spawned this same tic leaves its box for the tic's frames, while it still stands where it went.
 	zx::hitboxviz::NoteDestroyed( this );
 
@@ -6647,6 +6659,8 @@ APlayerPawn *P_SpawnPlayer (FPlayerStart *mthing, int playernum, int flags)
 				// [BC] If we're the server, just mark this client as needing to have his enter
 				// scripts run when he actually authenticates the level.
 				// [BB] Enter scripts of bots have to be called immediately.
+				// [rc4l] features/zscript: PlayerSpawned now, and PlayerEntered beside the enter scripts, whenever they run.
+				zs::PlayerSpawned ( int(p - players) );
 				if (( NETWORK_GetState( ) == NETSTATE_SERVER ) &&
 					( p->bIsBot == false ) &&
 					( SERVER_GetClient( p - players )->State != CLS_SPAWNED ))
@@ -6654,7 +6668,10 @@ APlayerPawn *P_SpawnPlayer (FPlayerStart *mthing, int playernum, int flags)
 					SERVER_GetClient( p - players )->bRunEnterScripts = true;
 				}
 				else
+				{
 					FBehavior::StaticStartTypedScripts (SCRIPT_Enter, p->mo, true);
+					zs::PlayerEntered ( int(p - players) );
+				}
 
 				// [BB] If there is any stored inventory picked up by unassigned voodoo dolls
 				// give it to the entering player.
@@ -6696,7 +6713,11 @@ APlayerPawn *P_SpawnPlayer (FPlayerStart *mthing, int playernum, int flags)
 			}
 			// [BB] Don't run respawn scripts if we're spawning a dead spectator body.
 			if ( p->bDeadSpectator == false )
+			{
+				// [rc4l] features/zscript: PlayerRespawned before the respawn scripts, as on UZDoom.
+				zs::PlayerRespawned ( int(p - players) );
 				FBehavior::StaticStartTypedScripts (SCRIPT_Respawn, p->mo, true);
+			}
 		}
 	}
 
@@ -7204,7 +7225,7 @@ AActor *P_SpawnMapThing (FMapThing *mthing, int position)
 	if (mthing->fillcolor)
 		mobj->SetExt(&ZxActorExt::fillcolor, mthing->fillcolor);
 
-	mobj->BeginPlay ();
+	zs::CallBeginPlay(mobj);
 	zx::cells::Refresh (mobj);	// [Doruk-Aksoy] features/blockmap-filter: BeginPlay may resize what it linked
 	if (!(mobj->ObjectFlags & OF_EuthanizeMe))
 	{
@@ -8917,13 +8938,17 @@ void AActor::Revive()
 	lastenemy = NULL;
 
 	// [RH] If it's a monster, it gets to count as another kill
-	if (CountsAsKill())
+	// [rc4l] On a server or alone, whose counts a client holds.
+	if (CountsAsKill() && !zx::net::InClientMode( ))
 	{
 		level.total_monsters++;
 
 		// [BB] The number of total monsters was increased, update the invasion monster count accordingly.
 		INVASION_UpdateMonsterCount( this, false );
 	}
+
+	// [rc4l] features/zscript: WorldThingRevived, as on UZDoom.
+	zs::WorldThingRevived (this);
 }
 
 FDropItem *AActor::GetDropItems()
@@ -8993,9 +9018,12 @@ void AActor::SetTag(const char *def)
 
 void AActor::ClearCounters()
 {
+	// [rc4l] A client holds the server's counts, which never counted its copy, so it only clears the flags.
+	const bool bCountHere = !zx::net::InClientMode( );
 	if (CountsAsKill() && health > 0)
 	{
-		level.total_monsters--;
+		if ( bCountHere )
+			level.total_monsters--;
 
 		// [BB] Since a monster was removed, we also need to correct the number of monsters in invasion mode.
 		INVASION_UpdateMonsterCount( this, true );
@@ -9009,7 +9037,8 @@ void AActor::ClearCounters()
 	// Same, for items
 	if (flags & MF_COUNTITEM)
 	{
-		level.total_items--;
+		if ( bCountHere )
+			level.total_items--;
 
 		// [BB] Inform the clients.
 		if ( NETWORK_GetState( ) == NETSTATE_SERVER )
@@ -9020,7 +9049,8 @@ void AActor::ClearCounters()
 	// And finally for secrets
 	if (flags5 & MF5_COUNTSECRET)
 	{
-		level.total_secrets--;
+		if ( bCountHere )
+			level.total_secrets--;
 		flags5 &= ~MF5_COUNTSECRET;
 	}
 }

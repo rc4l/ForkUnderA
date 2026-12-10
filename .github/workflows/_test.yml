@@ -49,11 +49,6 @@ jobs:
       - name: Build
         run: cmake --build build-tests
 
-      # [rc4l] ZScript tripwire: fail the build if VM/ZScript symbols enter compiled engine code
-      # (policy: docs/zscript-insulation.md). A machine checks, not a person.
-      - name: ZScript tripwire
-        run: bash tools/zscript-tripwire.sh
-
       # [rc4l] Calls to APIs a staircase flight removed (born from the gluPerspective slip:
       # dependency removal is only as strict as the loosest platform unless a machine checks).
       - name: Removed-API tripwire
@@ -113,6 +108,10 @@ jobs:
       # [rc4l] The tracker's parsers and rules (git and Mercurial logs, twins, progress), stdlib only.
       - name: Commit tracker unit tests
         run: python3 tools/commit_tracker_test.py
+
+      # [rc4l] The ZScript functionality tracker's parser, scans, hints and commands, against a throwaway git repo.
+      - name: ZScript tracker unit tests
+        run: python3 tools/zscript_tracker_test.py
 
       # [rc4l] crash-sync reopen rule: it reopened closed crash issues forever (#79, #85) because it
       # treated "still unresolved in GlitchTip" as "the crash recurred". Pure, stdlib-only, no
@@ -188,6 +187,10 @@ jobs:
           ASAN_OPTIONS: detect_leaks=1
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
         run: python3 tests/run_all.py build-tests
+
+      # [rc4l] Each ZScript tracker status FUA's code decides, from the headless binary the tests just built and FUA's C++.
+      - name: ZScript tracker against the binding registry
+        run: python3 commit-tracker/tracker.py zscript registry
 
   # [rc4l] Enforce 100% line coverage on every tested unit, in a job of its own beside the sanitized run rather than after it; --auto derives the list from each *_test.cpp's sibling.
   coverage:

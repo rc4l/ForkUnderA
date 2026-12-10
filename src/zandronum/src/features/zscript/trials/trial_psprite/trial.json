@@ -1,0 +1,16 @@
+{
+  "what": "a script weapon reads its own layer, makes an overlay from script and writes its fields, sets its state, walks the player's layers in order, and finds the overlay and a reference to it gone once it ended, on a server and as its client predicts it",
+  "checks": ["weapon", "flash", "overlay", "fields", "order", "setstate", "removed"],
+  "settleTics": 60,
+  "warnings": [],
+  "room": true,
+  "uzdoom": "steps",
+  "steps": [
+    { "exec": "use TrialOverlayGun", "tics": 50 },
+    { "exec": "+attack", "tics": 3 },
+    { "exec": "-attack", "tics": 60 }
+  ],
+  "hosted": [
+    { "name": "hosted", "players": 1 }
+  ]
+}

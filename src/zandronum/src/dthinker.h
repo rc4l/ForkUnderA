@@ -40,6 +40,7 @@
 
 class AActor;
 class player_t;
+struct FLevelLocals;
 struct pspdef_s;
 struct FState;
 
@@ -67,7 +68,9 @@ public:
 	void Destroy ();
 	virtual ~DThinker ();
 	virtual void Tick ();
+	void CallTick ();	// [rc4l] Tick, or the class's script override of it.
 	virtual void PostBeginPlay ();	// Called just before the first tick
+	virtual void CallPostBeginPlay ();	// [rc4l] PostBeginPlay or its script override, and for an actor WorldThingSpawned after.
 	size_t PropagateMark();
 	
 	void ChangeStatNum (int statnum);
@@ -83,6 +86,9 @@ public:
 
 	// [Doruk-Aksoy] features/gamecopy: where the array mirroring this thinker's list holds it, -1 when none does.
 	int rcOrderBucket = -1, rcOrderSlot = -1;
+
+	// [rc4l] The level a script reads as Thinker.Level, as UZDoom's thinkers carry it; FUA has one.
+	FLevelLocals *Level;
 
 private:
 	enum no_link_type { NO_LINK };

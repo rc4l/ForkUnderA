@@ -199,6 +199,7 @@
 #include "features/latency/latency.h"   // [rc4l] latency/ counters
 #include "features/join-screen/joinscreen.h" // [Doruk-Aksoy] JoinScreen_Draw
 #include "features/stock-extras/computation/stockextras_compute.h" // [Doruk-Aksoy] lights.pk3 and brightmaps.pk3
+#include "features/zscript/zscript.h"   // [rc4l] UnloadScripts before the classes go
 #include "computation/cvarinfo_compute.h" // [Doruk-Aksoy] CVARINFO's attribute words
 #include "features/id24-sbardef/sbardef.h" // [Doruk-Aksoy] SBARDEF read beside SBARINFO
 EXTERN_CVAR(Bool, hud_althud)
@@ -395,9 +396,13 @@ void D_PostEvent (const event_t *ev)
 	{
 		return;
 	}
+	// [rc4l] features/zscript: a script handler's InputProcess sees a mouse move before the view turns and may take it, which then goes no further.
+	const bool uiFree = menuactive == MENU_Off && ConsoleState != c_down && ConsoleState != c_falling;
+	if (ev->type == EV_Mouse && uiFree && zs::InputResponder (ev))
+		return;
 	events[eventhead] = *ev;
 	// [rc4l] A mouse move turns the view unless the game is paused or a menu or the console is up.
-	const bool mouseTurnsView = !paused && menuactive == MENU_Off && ConsoleState != c_down && ConsoleState != c_falling;
+	const bool mouseTurnsView = !paused && uiFree;
 	if (ev->type == EV_Mouse)
 		zx::frame::NoteMouseEvent(mouseTurnsView);   // [rc4l] fua_viewtrace
 	if (ev->type == EV_Mouse && mouseTurnsView)
@@ -3993,6 +3998,7 @@ void D_DoomMain (void)
 
 			GC::FullGC();					// perform one final garbage collection before deleting the class data
 			DEH_ClearDsdTables();			// [Doruk-Aksoy] DSDHacked's classes and frames, which the next line frees
+			zs::UnloadScripts();			// [rc4l] ZScript's types, functions and class data, while the classes it extended are still registered
 			PClass::ClearRuntimeData();		// clear all runtime generated class data
 			restart++;
 		}

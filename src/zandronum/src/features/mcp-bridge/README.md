@@ -64,9 +64,10 @@ hello    {"t":"hello","engine":"forkundera","bridge":"2.0.0","pid":N,"caps":[...
 - **Determinism**: `sim.tic`, `sim.hash`, `sim.seed {op:get|set,value}`, `sim.pause`, `sim.resume`,
   `sim.step {tics}`, `sim.snapshot {slot}`, `sim.restore {slot}`; `sim.tic` also answers the map and the level's
   effective `compatflags` and `compatflags2`, its `levelname`, and the `maptitle` the automap draws
-- **Structured state**: `state.player`, `state.actors {limit}`; `world.actors {netid, limit, players, all, owned, mirrors}`
+- **Structured state**: `state.player`, `state.actors {limit}`; `world.actors {netid, limit, players, all, owned, mirrors, script}`
   lists the synced actors in network id order (`netrpc_compute`), with positions and velocities to a
   thousandth of a map unit and both render words, so two instances of one netgame can be compared actor by actor.
+  With `script` a row also lists its script fields' values by name (features/zscript `ScriptFieldsJson`).
   A snapshot client's mirrors, parked in `STAT_INFO` with NetID 0, are listed under their snapshot id
   (`MirrorCount`, `MirrorAt`), marked `mirror`: where no legacy copy holds the id, or every one with `mirrors`
   (`ComputeListsMirror`). A dormant actor is marked `dormant`, so a light left undrawn can be told
@@ -77,11 +78,19 @@ hello    {"t":"hello","engine":"forkundera","bridge":"2.0.0","pid":N,"caps":[...
   with a blend flag (`+INTERPOLATEANGLES`, `+INTERPOLATESCALE`, `+INTERPOLATEALPHA`) adds its
   `pitch`, and under `from` the angle, pitch, roll, drawn scale and view alpha the renderer blends
   from this tic, by the render copy's own rule (`ShownStartsOf`).
+- **HUD**: `ui.hud {script}` lists the level's HUD as last recorded (features/gameloop `RecordedHUD`), each quad's
+  texture (a glyph as its font and character, `v_font.cpp` `FFont::FindGlyph`), screen rectangle, colour, translation
+  and blend, and with `script` only those a script's ui code drew
+  (`ComputeHudJson`); fuactl's `src/hudquads.mjs` compares two machines' HUDs.
   `world.sectorstate {first, count, offsets}`, `world.sidestate {first, count, offsets}` and `world.linestate {first, count}`
   page through every sector's plane heights, light, colour, fade, flats, gravity, friction, special,
   reflection, scale and rotation, every sidedef's textures, light and flags, and every line's alpha and the
   flags clients move by (`features/net-protocol/lineflags.h`). `offsets` adds the planes' and wall parts' texture offsets, which scrollers
   move on each machine's own clock, so netdiff leaves them out.
+  `world.playerstate` lists each player in the game: health, armor, frags, kills, items, secrets, the ready weapon
+  and the inventory, sorted by class. `world.levelstate` gives the level's gravity, air control, sky speeds and
+  its found and total secrets, items and monsters. netdiff holds every client to the server's level and to each
+  player's shared fields, and its own player's health, armor and inventory too.
   `world.translation {translation | name}` reads one translation table, by an actor's translation value or a
   TRNSLATE name: its remap and colours, with the game palette's colours and order (`ComputeIntListJson`).
   `world.cameratextures` lists every camera texture (`SetCameraToTexture`): its texture, field of
@@ -95,8 +104,10 @@ hello    {"t":"hello","engine":"forkundera","bridge":"2.0.0","pid":N,"caps":[...
   it adds that sector's ceiling and floor skyboxes in the same form, and its `noceiling` and
   `nofloor` bits, which a `SkyPicker` with no viewpoint sets (`ComputeSectorSkyboxJson`).
 - **Netgames**: `net.state` is this instance's side of a netgame: its role, a client's connection, the
-  server tic it last heard of and its ping, and a server's clients with each one's ping and the last
-  server tic it said it saw. `fuactl netdiff` and `netplay` read it.
+  server tic it last heard of, its ping and the player whose view it shows (`displayplayer`), and a server's clients with each one's ping and the last
+  server tic it said it saw. `fuactl netdiff` and `netplay` read it. `net.predict {clear}` is a client's tally of the
+  server's corrections to its own pawn since the last clear: how many it compared with what it had predicted for their
+  tic, how many were a map unit or more off, and the worst horizontal and vertical miss.
 - **Input**: `input.event {evtype,subtype,data1,data2}`
 - **Perf**: `perf.capture {frames}` → async `perf` event with p50/p95/p99 + 1%-low fps and the coarse
   sim/render split; `perf.counters` → actor/segment counts and every `features/telemetry` counter. The sim|render boundary is one anchor

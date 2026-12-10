@@ -19,6 +19,8 @@
 
 #include "doomtype.h"
 
+#include "features/net-snapshot/computation/predtally_compute.h"	// [rc4l] PredTally
+
 namespace zx { namespace netsnapshot {
 
 // Installs the sink the apply layer writes a local block through; with none
@@ -52,6 +54,10 @@ void LocalPredSample(unsigned int predictionTics);
 // This slot now holds this tick, so a slot reused 70 tics later is not read as
 // the tick it once held.
 void LocalPredStamp(unsigned int tick);
+
+// [rc4l] The reconciliation errors summed since the last clear, counted with or without the census, for the bridge's net.predict.
+const PredTally &LocalPredTally();
+void LocalPredTallyClear();
 
 }} // namespace zx::netsnapshot
 

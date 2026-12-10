@@ -129,6 +129,12 @@ void SendLineMapped(int line)
 		SERVERCOMMANDS_SetLineMapped(line);
 }
 
+void SendInterfaceEvent(int player, const char *name, const int args[3])
+{
+	if (zx::net::IsServer() && player >= 0 && player < MAXPLAYERS && SERVER_IsValidClient(player))
+		SERVERCOMMANDS_FuaInterfaceEvent(name, args[0], args[1], args[2], ULONG(player), SVCF_ONLYTHISCLIENT);
+}
+
 void SendParticle(const acsparity::ParticleSpawn &particle)
 {
 	if (!zx::net::IsServer())

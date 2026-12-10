@@ -19,7 +19,13 @@
 # There is deliberately no "no pending behind the frontier" rule: ledgers are walked scatter-wise
 # (twins land at their Zandronum position, fixes get pulled forward), so pending rows among
 # resolved ones are normal, not a silent gap.
+#
+# Then the ZScript functionality tracker (commit-tracker/zscript): its columns, ids, statuses, verdict
+# hashes, pin and progress.json. A verdict UZDoom has changed since is reported, not failed.
 set -u
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
 . "$DIR/commit-tracker/python.sh"
-exec "${PY[@]}" "$DIR/commit-tracker/tracker.py" check "$@"
+rc=0
+"${PY[@]}" "$DIR/commit-tracker/tracker.py" check "$@" || rc=1
+"${PY[@]}" "$DIR/commit-tracker/tracker.py" zscript check || rc=1
+exit $rc

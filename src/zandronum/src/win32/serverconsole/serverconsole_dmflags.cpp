@@ -268,7 +268,7 @@ static	void			flags_ReadValuesFromForm( void );
 static	void			flags_WriteValuesToForm( void );
 static	void			flags_ReadNewValue( HWND hDlg, int iControlID, ULONG &ulFlags );
 static	BOOL			flags_HandleTabSwitch( HWND hDlg, LPNMHDR nmhdr );
-static	void			flags_InsertTab( char *pszTitle, int iResource, HWND hDlg, TCITEM tcitem, HWND edit, RECT tabrect, RECT tcrect, int &index );
+static	void			flags_InsertTab( const char *pszTitle, int iResource, HWND hDlg, TCITEM tcitem, HWND edit, RECT tabrect, RECT tcrect, int &index );
 BOOL	CALLBACK		flags_GenericTabCallback( HWND hDlg, UINT Message, WPARAM wParam, LPARAM lParam );
 
 //--------------------------------------------------------------------------------------------------------------------------------------------------
@@ -542,9 +542,9 @@ void flags_ReadNewValue( HWND hDlg, int iControlID, ULONG &ulFlags )
 //
 //==========================================================================
 
-static void flags_InsertTab( char *pszTitle, int iResource, HWND hDlg, TCITEM tcitem, HWND edit, RECT tabrect, RECT tcrect, int &index )
+static void flags_InsertTab( const char *pszTitle, int iResource, HWND hDlg, TCITEM tcitem, HWND edit, RECT tabrect, RECT tcrect, int &index )
 {
-	tcitem.pszText = pszTitle;
+	tcitem.pszText = const_cast<LPSTR>( pszTitle );
 	tcitem.lParam = (LPARAM) CreateDialogParam( g_hInst, MAKEINTRESOURCE( iResource ), hDlg, (DLGPROC)flags_GenericTabCallback, (LPARAM) edit );
 	TabCtrl_InsertItem( edit, index, &tcitem );
 	SetWindowPos( (HWND) tcitem.lParam, HWND_TOP, tcrect.left + 3, tcrect.top + tabrect.bottom + 3,

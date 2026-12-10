@@ -39,6 +39,13 @@
 #include <assert.h>
 #include <string.h>
 #include <new>
+#include <algorithm>
+#include <functional>
+#include <initializer_list>
+#include <iterator>
+#include <type_traits>
+#include <utility>
+#include <cstdint>
 
 #if !defined(_WIN32)
 #include <inttypes.h>		// for intptr_t
@@ -108,6 +115,243 @@ public:
 		}
 		return *this;
 	}
+	// [rc4l] Ported from uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: TArray's moves, reserving constructor, list constructor, iterators and the helpers below, which the ZScript port uses.
+	TArray (TArray<T, TT> &&other) noexcept
+	{
+		Array = other.Array; other.Array = NULL;
+		Most = other.Most; other.Most = 0;
+		Count = other.Count; other.Count = 0;
+	}
+	TArray<T, TT> &operator= (TArray<T, TT> &&other) noexcept
+	{
+		if (Array)
+		{
+			if (Count > 0)
+			{
+				DoDelete (0, Count-1);
+			}
+			M_Free (Array);
+		}
+		Array = other.Array; other.Array = NULL;
+		Most = other.Most; other.Most = 0;
+		Count = other.Count; other.Count = 0;
+		return *this;
+	}
+	TArray (size_t max, bool reserve)
+	{
+		Most = (unsigned)max;
+		Count = (unsigned)(reserve ? max : 0);
+		Array = max > 0 ? (T *)M_Malloc (sizeof(T)*max) : nullptr;
+		if (Count > 0)
+		{
+			ConstructEmpty(0, Count - 1);
+		}
+	}
+	TArray (std::initializer_list<T> list)
+	{
+		Most = Count = (unsigned)list.size();
+		Array = Count > 0 ? (T *)M_Malloc (sizeof(T) * Count) : nullptr;
+		unsigned i = 0;
+		for (const T &item : list)
+		{
+			::new((void*)&Array[i++]) T(item);
+		}
+	}
+
+	typedef T *iterator;
+	typedef const T *const_iterator;
+	typedef std::reverse_iterator<iterator> reverse_iterator;
+	typedef std::reverse_iterator<const_iterator> const_reverse_iterator;
+	typedef T value_type;
+
+	iterator begin() { return Array; }
+	const_iterator begin() const { return Array; }
+	const_iterator cbegin() const { return Array; }
+	iterator end() { return Array + Count; }
+	const_iterator end() const { return Array + Count; }
+	const_iterator cend() const { return Array + Count; }
+	reverse_iterator rbegin() { return reverse_iterator(end()); }
+	const_reverse_iterator rbegin() const { return const_reverse_iterator(end()); }
+	reverse_iterator rend() { return reverse_iterator(begin()); }
+	const_reverse_iterator rend() const { return const_reverse_iterator(begin()); }
+
+	bool operator==(const TArray<T> &other) const
+	{
+		if (Count != other.Count)
+		{
+			return false;
+		}
+		for (unsigned int i = 0; i < Count; ++i)
+		{
+			if (!(Array[i] == other.Array[i]))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+	T SafeGet (size_t index, const T& defaultval) const
+	{
+		if (index < Count) return Array[index];
+		else return defaultval;
+	}
+	// returns address of first element
+	T *Data(size_t index = 0) const
+	{
+		return &Array[index];
+	}
+	unsigned IndexOf(const T& elem) const
+	{
+		return unsigned(&elem - Array);
+	}
+	unsigned IndexOf(const T* elem) const
+	{
+		return unsigned(elem - Array);
+	}
+	unsigned int SortedFind(const T& item, bool exact = true) const
+	{
+		unsigned int index = (unsigned int)(std::lower_bound(begin(), end(), item) - begin());
+		if (exact)
+		{
+			return (index < Count && Array[index] == item) ? index : Count;
+		}
+		return index;
+	}
+	template<typename Func>
+	unsigned int SortedFind(const T& item, Func &&lt, bool exact = true) const
+	{
+		unsigned int index = (unsigned int)(std::lower_bound(begin(), end(), item, lt) - begin());
+		if (exact)
+		{
+			return (index < Count && !std::invoke(lt, Array[index], item) && !std::invoke(lt, item, Array[index])) ? index : Count;
+		}
+		return index;
+	}
+	bool Contains(const T& item) const
+	{
+		return Find(item) < Count;
+	}
+	template<class Func>
+	unsigned int FindEx(Func &&compare) const
+	{
+		unsigned int i;
+		for (i = 0; i < Count; ++i)
+		{
+			if (std::invoke(compare, Array[i]))
+				break;
+		}
+		return i;
+	}
+	unsigned int Push(T &&item)
+	{
+		Grow(1);
+		::new((void*)&Array[Count]) T(std::move(item));
+		return Count++;
+	}
+	unsigned Append(const TArray<T> &item)
+	{
+		unsigned start = Count;
+		Grow(item.Size());
+		for (unsigned i = 0; i < item.Size(); i++)
+		{
+			::new((void*)&Array[start + i]) T(item[i]);
+		}
+		Count += item.Size();
+		return start;
+	}
+	unsigned Append(TArray<T> &&item)
+	{
+		unsigned start = Count;
+		Grow(item.Size());
+		for (unsigned i = 0; i < item.Size(); i++)
+		{
+			::new((void*)&Array[start + i]) T(std::move(item[i]));
+		}
+		Count += item.Size();
+		item.Clear();
+		return start;
+	}
+	unsigned AppendFill(const T& val, unsigned append_count)
+	{
+		unsigned start = Count;
+		Grow(append_count);
+		for (unsigned i = 0; i < append_count; i++)
+		{
+			::new((void*)&Array[start + i]) T(val);
+		}
+		Count += append_count;
+		return start;
+	}
+	unsigned AddUnique(const T& obj)
+	{
+		auto f = Find(obj);
+		if (f == Size()) Push(obj);
+		return f;
+	}
+	unsigned SortedAddUnique(const T& obj)
+	{
+		auto f = SortedFind(obj, true);
+		if (f == Size()) Push(obj);
+		return f;
+	}
+	void SortedInsert (const T &item)
+	{
+		Insert (SortedFind (item, false), item);
+	}
+	template<typename Func>
+	void SortedInsert (const T &item, Func &&lt)
+	{
+		Insert (SortedFind (item, std::forward<Func>(lt), false), item);
+	}
+	void Clamp(unsigned int amount)
+	{
+		if (Count > amount)
+		{
+			DoDelete(amount, Count - 1);
+			Count = amount;
+		}
+	}
+	void Alloc(unsigned int amount)
+	{
+		if (Count > 0) DoDelete(0, Count - 1);
+		Count = 0;
+		Resize(amount);
+		ShrinkToFit();
+	}
+	int SSize() const
+	{
+		return (int)Count;
+	}
+	void Reset()
+	{
+		Clear();
+		Most = 0;
+		if (Array != nullptr)
+		{
+			M_Free(Array);
+			Array = nullptr;
+		}
+	}
+	void Swap(TArray<T> &other)
+	{
+		std::swap(Array, other.Array);
+		std::swap(Count, other.Count);
+		std::swap(Most, other.Most);
+	}
+	void ConstructEmpty(unsigned int first, unsigned int last)
+	{
+		for (unsigned int i = first; i <= last; ++i)
+		{
+			::new((void *)&Array[i]) T;
+		}
+	}
+	size_t size() const { return Count; }
+	T* data() const { return Array; }
+	T& front() const { return *Array; }
+	T& back() const { return Last(); }
+	void resize(size_t i) { Resize((unsigned)i); }
+	void push_back(const T& elem) { Push(elem); }
+	void clear() { Clear(); }
 	~TArray ()
 	{
 		if (Array)
@@ -357,7 +601,16 @@ template<class T, class TT=T>
 class TDeletingArray : public TArray<T, TT>
 {
 public:
-	~TDeletingArray<T, TT> ()
+	TDeletingArray () : TArray<T, TT>() {}
+	// [rc4l] uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: moves, so a moved-from array cannot delete the elements it handed over.
+	TDeletingArray (TDeletingArray<T, TT> &&other) : TArray<T, TT>(std::move(other)) {}
+	TDeletingArray<T, TT> &operator= (TDeletingArray<T, TT> &&other)
+	{
+		DeleteAndClear ();
+		TArray<T, TT>::operator= (std::move(other));
+		return *this;
+	}
+	~TDeletingArray ()
 	{
 		DeleteAll ();
 	}
@@ -464,6 +717,7 @@ template<class VT> struct TValueTraits
 template<class KT, class VT, class MapType> class TMapIterator;
 template<class KT, class VT, class MapType> class TMapConstIterator;
 
+// [rc4l] Ported from uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: TMap and its iterators, which add moves, Swap, InsertNew, TryEmplace and range-for to FUA's.
 template<class KT, class VT, class HashTraits=THashTraits<KT>, class ValueTraits=TValueTraits<VT> >
 class TMap
 {
@@ -477,6 +731,15 @@ public:
 	typedef struct { const KT Key; VT Value; } Pair;
 	typedef const Pair ConstPair;
 
+  // STL-standard type traits for iteration
+  using iterator = Iterator;
+  using const_iterator = ConstIterator;
+  using reverse_iterator = std::reverse_iterator<iterator>;
+  using const_reverse_iterator = std::reverse_iterator<const_iterator>;
+
+	typedef KT KeyType;
+	typedef VT ValueType;
+
 	TMap() { NumUsed = 0; SetNodeVector(1); }
 	TMap(hash_t size) { NumUsed = 0; SetNodeVector(size); }
 	~TMap() { ClearNodeVector(); }
@@ -488,6 +751,18 @@ public:
 		CopyNodes(o.Nodes, o.Size);
 	}
 
+	TMap(TMap &&o)
+	{
+		Nodes = o.Nodes;
+		LastFree = o.LastFree;		/* any free position is before this position */
+		Size = o.Size;		/* must be a power of 2 */
+		NumUsed = o.NumUsed;
+
+		o.Size = 0;
+		o.NumUsed = 0;
+		o.SetNodeVector(1);
+	}
+
 	TMap &operator= (const TMap &o)
 	{
 		NumUsed = 0;
@@ -496,6 +771,75 @@ public:
 		CopyNodes(o.Nodes, o.Size);
 		return *this;
 	}
+
+	TMap &operator= (TMap &&o)
+	{
+		TransferFrom(o);
+		return *this;
+	}
+
+  iterator begin()
+  {
+	return iterator(*this);
+  }
+  const_iterator begin() const
+  {
+	return const_iterator(*this);
+  }
+  const_iterator cbegin() const
+  {
+	return const_iterator(*this);
+  }
+
+  iterator end()
+  {
+	auto it = iterator(*this, Size);
+	return it;
+  }
+
+  const_iterator end() const
+  {
+	auto it = const_iterator(
+			*this,
+			Size
+	);
+	return it;
+  }
+
+  const_iterator cend() const
+  {
+	auto it = const_iterator(
+			*this,
+			Size
+	);
+	return it;
+  }
+
+  reverse_iterator rbegin()
+  {
+	return reverse_iterator(end());
+  }
+  const_reverse_iterator rbegin() const
+  {
+	return const_reverse_iterator(end());
+  }
+  const_reverse_iterator crbegin() const
+  {
+	return const_reverse_iterator(cend());
+  }
+
+  reverse_iterator rend()
+  {
+	return reverse_iterator(begin());
+  }
+  const_reverse_iterator rend() const
+  {
+	return const_reverse_iterator(begin());
+  }
+  const_reverse_iterator crend() const
+  {
+	return const_reverse_iterator(cbegin());
+  }
 
 	//=======================================================================
 	//
@@ -635,6 +979,48 @@ public:
 		return n->Pair.Value;
 	}
 
+	VT &Insert(const KT key, VT &&value)
+	{
+		Node *n = FindKey(key);
+		if (n != NULL)
+		{
+			n->Pair.Value = value;
+		}
+		else
+		{
+			n = NewKey(key);
+			::new(&n->Pair.Value) VT(value);
+		}
+		return n->Pair.Value;
+	}
+
+	VT &InsertNew(const KT key)
+	{
+		Node *n = FindKey(key);
+		if (n != NULL)
+		{
+			n->Pair.Value.~VT();
+		}
+		else
+		{
+			n = NewKey(key);
+		}
+		::new(&n->Pair.Value) VT;
+		return n->Pair.Value;
+	}
+
+	template<typename... Args>
+	VT &TryEmplace(const KT key, Args&&... args)
+	{
+		Node *n = FindKey(key);
+		if (n == NULL)
+		{
+			n = NewKey(key);
+			::new(&n->Pair.Value) VT(std::forward<Args>(args)...);
+		}
+		return n->Pair.Value;
+	}
+
 	//=======================================================================
 	//
 	// Remove
@@ -646,6 +1032,14 @@ public:
 	void Remove(const KT key)
 	{
 		DelKey(key);
+	}
+
+	void Swap(MyType &other)
+	{
+		std::swap(Nodes, other.Nodes);
+		std::swap(LastFree, other.LastFree);
+		std::swap(Size, other.Size);
+		std::swap(NumUsed, other.NumUsed);
 	}
 
 protected:
@@ -732,7 +1126,7 @@ protected:
 			if (!nold[i].IsNil())
 			{
 				Node *n = NewKey(nold[i].Pair.Key);
-				::new(&n->Pair.Value) VT(nold[i].Pair.Value);
+				::new(&n->Pair.Value) VT(std::move(nold[i].Pair.Value));
 				nold[i].~Node();
 			}
 		}
@@ -757,11 +1151,11 @@ protected:
 	}
 
 	/*
-	** Inserts a new key into a hash table; first, check whether key's main 
-	** position is free. If not, check whether colliding node is in its main 
-	** position or not: if it is not, move colliding node to an empty place and 
-	** put new key in its main position; otherwise (colliding node is in its main 
-	** position), new key goes to an empty position. 
+	** Inserts a new key into a hash table; first, check whether key's main
+	** position is free. If not, check whether colliding node is in its main
+	** position or not: if it is not, move colliding node to an empty place and
+	** put new key in its main position; otherwise (colliding node is in its main
+	** position), new key goes to an empty position.
 	**
 	** The Value field is left unconstructed.
 	*/
@@ -898,17 +1292,87 @@ protected:
 	}
 };
 
+// [rc4l] Any TArray's layout in FUA's member order, for code that handles arrays without their types.
+struct FArray
+{
+	void *Array;
+	unsigned int Most;
+	unsigned int Count;
+};
+
+// [rc4l] Ported from uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: any TMap's layout, for code that handles maps without their types.
+struct FMap
+{
+	void *Nodes;
+	void *LastFree;
+	hash_t Size;
+	hash_t NumUsed;
+};
+
 // TMapIterator -------------------------------------------------------------
 // A class to iterate over all the pairs in a TMap.
 
 template<class KT, class VT, class MapType=TMap<KT,VT> >
 class TMapIterator
 {
+  friend class TMap<KT,VT>;
 public:
-	TMapIterator(MapType &map)
+  // STL standard type traits for iteration
+  using iterator_category = std::forward_iterator_tag;
+  using value_type = typename MapType::Pair;
+  using difference_type = hash_t;
+  using pointer = value_type*;
+  using reference = value_type&;
+
+  TMapIterator(MapType &map)
 		: Map(map), Position(0)
 	{
 	}
+protected:
+  explicit TMapIterator(MapType &map, hash_t position)
+		: Map(map), Position(position)
+  {
+  }
+public:
+
+  // Comparison operators
+  bool operator==(const TMapIterator& other) const { return Position == other.Position; }
+  bool operator!=(const TMapIterator& other) const { return Position != other.Position; }
+  bool operator< (const TMapIterator& other) const { return Position < other.Position; }
+  bool operator> (const TMapIterator& other) const { return Position > other.Position; }
+  bool operator<=(const TMapIterator& other) const { return Position <= other.Position; }
+  bool operator>=(const TMapIterator& other) const { return Position >= other.Position; }
+
+  // Arithmetic operators
+  TMapIterator& operator++() {
+	if (Position >= Map.Size){
+		return *this;
+	}
+	while (++Position < Map.Size){
+		if (!Map.Nodes[Position].IsNil())
+		{
+			return *this;
+		}
+	}
+	return *this;
+  }
+  TMapIterator operator++(int) { TMapIterator tmp(*this); tmp++; return tmp;}
+  TMapIterator& operator--() {
+	if (Position == 0){
+		return *this;
+	}
+	while (--Position > 0) {
+		if (Position < Map.Size && !Map.Nodes[Position].IsNil())
+		{
+			return *this;
+		}
+	}
+	return *this;
+  }
+  TMapIterator operator--(int) { TMapIterator tmp(*this); tmp--; return tmp;}
+
+  value_type& operator*() const { return *reinterpret_cast<value_type *>(&Map.Nodes[Position].Pair); }
+  value_type* operator->() { return reinterpret_cast<value_type *>(&Map.Nodes[Position].Pair); }
 
 	//=======================================================================
 	//
@@ -963,10 +1427,48 @@ template<class KT, class VT, class MapType=TMap<KT,VT> >
 class TMapConstIterator
 {
 public:
+	// STL standard type traits for iteration
+	using iterator_category = std::forward_iterator_tag;
+	using value_type = typename MapType::ConstPair;
+	using difference_type = hash_t;
+	using pointer = value_type*;
+	using reference = value_type&;
+
 	TMapConstIterator(const MapType &map)
 		: Map(map), Position(0)
 	{
 	}
+
+	// Arithmetic operators
+	TMapConstIterator& operator++() {
+		if (Position >= Map.Size){
+			return *this;
+		}
+		while (++Position < Map.Size){
+			if (!Map.Nodes[Position].IsNil())
+			{
+				return *this;
+			}
+		}
+		return *this;
+	}
+	TMapConstIterator operator++(int) { TMapIterator tmp(*this); tmp++; return tmp;}
+	TMapConstIterator& operator--() {
+		if (Position == 0){
+			return *this;
+		}
+		while (--Position > 0) {
+			if (Position < Map.Size && !Map.Nodes[Position].IsNil())
+			{
+				return *this;
+			}
+		}
+		return *this;
+	}
+	TMapConstIterator operator--(int) { TMapConstIterator tmp(*this); tmp--; return tmp;}
+
+	value_type& operator*() const { return *reinterpret_cast<value_type *>(&Map.Nodes[Position].Pair); }
+	value_type* operator->() { return reinterpret_cast<value_type *>(&Map.Nodes[Position].Pair); }
 
 	bool NextPair(typename MapType::ConstPair *&pair)
 	{

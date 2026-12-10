@@ -77,6 +77,33 @@ std::string ComputeNetClientJson(const NetClientRow &row)
 		",\"spectating\":" + (row.spectating ? "true" : "false") + ",\"bot\":" + (row.bot ? "true" : "false") + ",\"account\":" + Quoted(row.account) + "}";
 }
 
+std::string ComputeHudJson(int screenW, int screenH, bool recorded, const std::vector<HudQuadRow> &rows, bool onlyScript)
+{
+	std::string out = "{\"w\":" + std::to_string(screenW) + ",\"h\":" + std::to_string(screenH) + ",\"recorded\":" + (recorded ? "true" : "false") + ",\"quads\":[";
+	size_t listed = 0;
+	for (const HudQuadRow &q : rows)
+	{
+		if (onlyScript && !q.script) continue;
+		out += std::string(listed++ ? "," : "") + "{\"m\":" + Quoted(q.material) + ",\"x\":" + Num(q.x) + ",\"y\":" + Num(q.y) + ",\"w\":" + Num(q.w) + ",\"h\":" + Num(q.h) +
+			",\"r\":" + Num(q.r) + ",\"g\":" + Num(q.g) + ",\"b\":" + Num(q.b) + ",\"a\":" + Num(q.a) + ",\"t\":" + std::to_string(q.translation) +
+			",\"k\":" + std::to_string(q.kind) + ",\"bl\":" + std::to_string(q.blend) + ",\"s\":" + (q.script ? "1" : "0") + "}";
+	}
+	return out + "],\"count\":" + std::to_string(listed) + "}";
+}
+
+std::string ComputeScriptObjectsJson(const std::vector<ScriptObjectRow> &rows)
+{
+	std::string out = "\"objects\":[";
+	bool first = true;
+	for (const ScriptObjectRow &row : rows)
+	{
+		if (row.script.empty()) continue;
+		out += (first ? "" : ",") + std::string("{\"i\":") + std::to_string(row.index) + ",\"c\":" + Quoted(row.cls) + ",\"script\":" + row.script + "}";
+		first = false;
+	}
+	return out + "]";
+}
+
 std::string ComputeWorldActorJson(const WorldActorRow &row)
 {
 	return "{\"netid\":" + std::to_string(row.netId) + ",\"c\":" + Quoted(row.cls) + ",\"x\":" + Num(row.x) + ",\"y\":" + Num(row.y) + ",\"z\":" + Num(row.z) + ",\"px\":" + Num(row.prevX) + ",\"py\":" + Num(row.prevY) + ",\"pz\":" + Num(row.prevZ) + ",\"rad\":" + Num(row.radius) + ",\"hgt\":" + Num(row.height) + ",\"fz\":" + Num(row.floorZ) + ",\"clip\":" + Num(row.floorClip) +
@@ -106,7 +133,8 @@ std::string ComputeWorldActorJson(const WorldActorRow &row)
 		(row.hasFrom ? ",\"pitch\":" + Num(row.pitch) + ",\"from\":{\"angle\":" + Num(row.fromAngle)
 			+ ",\"pitch\":" + Num(row.fromPitch) + ",\"roll\":" + Num(row.fromRoll)
 			+ ",\"sx\":" + Num(row.fromScaleX) + ",\"sy\":" + Num(row.fromScaleY)
-			+ ",\"alpha\":" + Num(row.fromAlpha) + "}" : "") + LightJson(row.light) + MembersJson(row.members) + "}";
+			+ ",\"alpha\":" + Num(row.fromAlpha) + "}" : "") + LightJson(row.light) + MembersJson(row.members) +
+		(row.script.empty() ? "" : ",\"script\":" + row.script) + "}";
 }
 
 bool ComputeListsMirror(bool idHasLegacy, bool allMirrors) { return allMirrors || !idHasLegacy; }
@@ -151,6 +179,24 @@ std::string ComputeLineStateJson(const LineStateRow &row)
 {
 	return "{\"i\":" + std::to_string(row.index) + ",\"alpha\":" + Num(row.alpha) + ",\"flags\":" + std::to_string(row.flags)
 		+ ",\"automapStyle\":" + std::to_string(row.automapStyle) + ",\"mapped\":" + (row.mapped ? "1" : "0") + ",\"health\":" + std::to_string(row.health) + "}";
+}
+
+std::string ComputePlayerStateJson(PlayerStateRow row)
+{
+	std::sort(row.inventory.begin(), row.inventory.end());
+	std::string items;
+	for (size_t k = 0; k < row.inventory.size(); k++)
+		items += (k ? ",[" : "[") + Quoted(row.inventory[k].first) + "," + std::to_string(row.inventory[k].second) + "]";
+	return "{\"i\":" + std::to_string(row.index) + ",\"health\":" + std::to_string(row.health) + ",\"armor\":" + std::to_string(row.armor)
+		+ ",\"frags\":" + std::to_string(row.frags) + ",\"kills\":" + std::to_string(row.kills) + ",\"items\":" + std::to_string(row.items)
+		+ ",\"secrets\":" + std::to_string(row.secrets) + ",\"weapon\":" + Quoted(row.weapon) + ",\"inventory\":[" + items + "]}";
+}
+
+std::string ComputeLevelStateJson(const LevelStateRow &row)
+{
+	return "{\"gravity\":" + Num(row.gravity) + ",\"aircontrol\":" + Num(row.airControl) + ",\"skyspeed\":[" + Num(row.skySpeed1) + "," + Num(row.skySpeed2)
+		+ "],\"secrets\":[" + std::to_string(row.foundSecrets) + "," + std::to_string(row.totalSecrets) + "],\"items\":[" + std::to_string(row.foundItems) + ","
+		+ std::to_string(row.totalItems) + "],\"monsters\":[" + std::to_string(row.killedMonsters) + "," + std::to_string(row.totalMonsters) + "]}";
 }
 
 std::string ComputeParticleRowJson(const ParticleRow &row)

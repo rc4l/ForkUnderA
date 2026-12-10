@@ -10,6 +10,7 @@ tracker.py -- the commit tracker's command line, for every ledger in ledgers.jso
   diff     SHA [--ledger L] [--apply]  its diff minus ignored paths; --apply lands it in our tree
   mark     SHA STATUS [--ours S,..] [--note TEXT]   set a verdict, and the twin's with it
   pull     [--ledger L]                fetch upstream, regen, tags, progress, check
+  zscript  ...                         the ZScript functionality tracker (zscript/zstracker.py; zscript --help)
 
 `fuactl tracker ...` runs this. regen.sh and progress.sh are wrappers kept for muscle memory.
 """
@@ -527,6 +528,12 @@ def cmd_pull(cfg, args):
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["zscript"]:
+        # [rc4l] The ZScript functionality tracker keeps its own command line; everything after `zscript` is its.
+        sys.path.insert(0, os.path.join(HERE, "zscript"))
+        import zstracker
+        return zstracker.main(argv[1:])
     cfg = L.load_config()
     ap = argparse.ArgumentParser(prog="tracker", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)

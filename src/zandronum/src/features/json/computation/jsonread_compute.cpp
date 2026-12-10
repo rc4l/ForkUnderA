@@ -8,6 +8,13 @@
 
 namespace zx { namespace json {
 
+JsonValue::JsonValue() = default;
+JsonValue::JsonValue(const JsonValue &other) = default;
+JsonValue::JsonValue(JsonValue &&other) noexcept = default;
+JsonValue &JsonValue::operator=(const JsonValue &other) = default;
+JsonValue &JsonValue::operator=(JsonValue &&other) noexcept = default;
+JsonValue::~JsonValue() = default;
+
 const JsonValue *JsonValue::Find(const std::string &key) const
 {
 	if (kind != Kind::Object) return nullptr;

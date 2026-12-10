@@ -24,6 +24,18 @@ void EndCapture2D();
 // [rc4l] Records captured quads into this frame's list, each for the windows it was captured for.
 void Replay2D(const std::vector<Quad2D> &quads);
 
+// [rc4l] Marks the quads recorded until the matching EndScriptDraws as a script's ui code's (features/zscript); calls nest.
+void BeginScriptDraws();
+void EndScriptDraws();
+
+// [rc4l] Whether script ui code may draw now, which only inside a BeginScriptDraws it may.
+bool ScriptDrawsOpen();
+
+// [rc4l] The clip rectangle a script set with Screen.SetClipRect or a status bar's SetClipRect, in screen pixels; the outermost BeginScriptDraws clears it.
+void SetScriptClip(int x, int y, int w, int h);
+void ClearScriptClip();
+bool ScriptClip(int &x, int &y, int &w, int &h);
+
 // [Doruk-Aksoy] Marks the quads recorded so far as the view's own (the weapon, the targeter and the screen's tint), which a post-process scene shader runs over.
 void MarkViewQuads();
 // [Doruk-Aksoy] How many of this frame's first quads are the view's own, 0 when no view was drawn.

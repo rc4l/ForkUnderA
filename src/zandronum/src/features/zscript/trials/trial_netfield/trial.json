@@ -1,0 +1,25 @@
+{
+  "what": "the play fields a HUD reads reach clients: a marker's and a handler's every client, a player's owner-only ones its own client and an observer watching it, through loss and to a late joiner",
+  "checks": ["filled"],
+  "settleTics": 105,
+  "room": true,
+  "steps": [
+    { "role": "observer", "exec": "spynext", "tics": 35 }
+  ],
+  "netfields": {
+    "NetFieldPlayer.secret": { "audience": "owner", "unsent": [0] },
+    "NetFieldPlayer.viaLocal": { "audience": "owner", "unsent": [0] },
+    "NetFieldPlayer.shown": "all",
+    "NetFieldMarker.counter": "all",
+    "NetFieldMarker.label": "all",
+    "NetFieldMarker.ratio": "all",
+    "NetFieldMarker.tag": "all",
+    "NetFieldMarker.list": "all",
+    "NetFieldHandler.ticks": "all",
+    "NetFieldHandler.phase": "all"
+  },
+  "hosted": [
+    { "name": "hosted", "players": 2, "observers": 1, "lateJoin": true },
+    { "name": "lossy", "players": 1, "observers": 1, "loss": "20,20" }
+  ]
+}

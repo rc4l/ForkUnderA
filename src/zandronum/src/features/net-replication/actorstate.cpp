@@ -10,6 +10,7 @@
 #include "a_pickups.h"   // [Doruk-Aksoy] AInventory, for SendModelData
 #include "p_acs.h"   // [Kaori-Chani] APROP_Alpha, for SendFadedAlpha
 #include "p_local.h"
+#include "a_pickups.h"   // [rc4l] AInventory, for SendScriptDestroy and SendPickedItemFate
 #include "sv_commands.h"
 #include "sv_main.h"
 
@@ -117,6 +118,50 @@ void SendSpawnedThing(AActor *actor)
 {
 	if (actor != NULL && zx::net::IsServer())
 		SERVERCOMMANDS_SpawnThing(actor);
+}
+
+void SendScriptDestroy(AActor *actor)
+{
+	if (actor == NULL || !zx::net::IsServer())
+		return;
+	const bool livePawn = actor->player != NULL && actor->player->mo == actor;
+	const bool heldItem = actor->IsKindOf(RUNTIME_CLASS(AInventory)) && static_cast<AInventory *>(actor)->Owner != NULL;
+	if (ComputeSendsScriptDestroy(livePawn, heldItem))
+		SERVERCOMMANDS_DestroyThing(actor);
+}
+
+// [rc4l] Whether an actor is in one of its class's states of these names.
+static bool InNamedState(AActor *actor, const FName *names, size_t count)
+{
+	for (size_t i = 0; i < count; i++)
+		if (actor->state == actor->FindState(names[i]))
+			return true;
+	return false;
+}
+
+void SendPickedItemFate(AInventory *item)
+{
+	if (item == NULL || !zx::net::IsServer())
+		return;
+	static const FName destroying[] = { "HoldAndDestroy", "Held" };
+	static const FName hiding[] = { "HideIndefinitely", "HideDoomish", "HideSpecial" };
+	switch (ComputePickedItemFate(InNamedState(item, destroying, 2), InNamedState(item, hiding, 3)))
+	{
+	case kItemDestroyed: SERVERCOMMANDS_DestroyThing(item); break;
+	case kItemHidden: SERVERCOMMANDS_HideThing(item); break;
+	}
+}
+
+void SendScriptPickup(AInventory *item, AActor *taker)
+{
+	if (item == NULL || !zx::net::IsServer())
+		return;
+	if (taker != NULL && taker->player != NULL)
+	{
+		AInventory *held = taker->FindInventory(item->GetClass());
+		SERVERCOMMANDS_GiveInventory(ULONG(taker->player - players), held != NULL ? held : item);
+	}
+	SendPickedItemFate(item);
 }
 
 void SendSpawnedMissile(AActor *missile)

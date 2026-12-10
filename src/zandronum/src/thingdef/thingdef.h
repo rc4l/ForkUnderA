@@ -28,6 +28,7 @@ struct FFlagDef
 };
 
 FFlagDef *FindFlag (const PClass *type, const char *part1, const char *part2);
+const PClass *GetFlagList(unsigned int index, FFlagDef *&defs, int &count);
 void HandleDeprecatedFlags(AActor *defaults, FActorInfo *info, bool set, int index);
 bool CheckDeprecatedFlags(const AActor *actor, FActorInfo *info, int index);
 const char *GetFlagName(unsigned int flagnum, int flagoffset);
@@ -232,6 +233,7 @@ PSymbolActionFunction *FindGlobalActionFunction(const char *name);
 //==========================================================================
 
 FActorInfo *CreateNewActor(const FScriptPosition &sc, FName typeName, FName parentName, bool native);
+void InheritActorInfo(FActorInfo *info, const FActorInfo *parent);
 PClass *DecoDerivedClass(const FScriptPosition &sc, PClass *parent, FName typeName);	// [Doruk-Aksoy] a class of a name already defined is renamed (uzdoom@d819aafcf3)
 void SetReplacement(FScanner &sc, FActorInfo *info, FName replaceName);
 

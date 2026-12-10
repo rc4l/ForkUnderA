@@ -111,6 +111,7 @@ static_assert(ZX_TRACE_HitActor == TRACE_HitActor, "TRACE_Hit mirror out of sync
 #include "features/compat-rules/computation/compatrules_compute.h"	// [Doruk-Aksoy] UZDoom's Nov 2026 compat flags
 #include "features/burrow/burrow.h"   // [MGOOOOOO] burrowing missiles pass each other
 #include "features/sticky/sticky.h"   // [MGOOOOOO] an actor and what rides it are one body
+#include "features/zscript/zscript.h"   // [rc4l] script classes' CanCollideWith
 static_assert(ZX_MF2_THRUACTORS == MF2_THRUACTORS, "features/thing-walks mirrors MF2_THRUACTORS");
 using zx::thrubits::ActorsPass;
 static_assert(zx::bounce::ZX_BOUNCE_Walls == BOUNCE_Walls && zx::bounce::ZX_BOUNCE_Floors == BOUNCE_Floors &&
@@ -590,6 +591,10 @@ bool P_TeleportMove(AActor *thing, fixed_t x, fixed_t y, fixed_t z, bool telefra
 					continue;
 			}
 		}
+
+		// [rc4l] features/zscript: script classes may refuse the collision, as UZDoom asks here.
+		if (!zs::CanCollideWith(tmf.thing, th))
+			continue;
 
 		// monsters don't stomp things except on boss level
 		// [RH] Some Heretic/Hexen monsters can telestomp
@@ -1227,6 +1232,13 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 			if ((tm.thing->z >= topz) || (tm.thing->z + tm.thing->height <= thing->z))
 				return true;
 		}
+	}
+
+	// [rc4l] features/zscript: script classes may refuse the collision before anything acts on it, asked only where UZDoom asks.
+	if (((thing->flags & MF_SOLID) || (thing->flags6 & (MF6_TOUCHY | MF6_BUMPSPECIAL))) &&
+		((tm.thing->flags & (MF_SOLID | MF_MISSILE)) || (tm.thing->flags2 & MF2_BLASTED) || (tm.thing->flags6 & MF6_BLOCKEDBYSOLIDACTORS) || (tm.thing->BounceFlags & BOUNCE_MBF)))
+	{
+		if (!zs::CanCollideWith(tm.thing, thing)) return true;
 	}
 
 	// [Kaori-Chani] features/net-snapshot: a mirror blocks and can be stood on, nothing else, and
@@ -2249,6 +2261,11 @@ bool P_TestMobjZ(AActor *actor, bool quick, AActor **pOnmobj)
 		}
 		if (actor->z + actor->height <= thing->z)
 		{ // under thing
+			continue;
+		}
+		// [rc4l] features/zscript: actors that cannot collide cannot block each other.
+		if (!zs::CanCollideWith(actor, thing))
+		{
 			continue;
 		}
 		if ((actor->flags & MF_MISSILE) || ((actor->BounceFlags & BOUNCE_MBF) && !(actor->flags & MF_SOLID)))
@@ -7093,6 +7110,9 @@ int P_PushUp(AActor *thing, FChangePosition *cpos)
 		// [BB] Adapted this for ZADF_UNBLOCK_PLAYERS.
 		if (P_CheckUnblock(thing, intersect) || (thing->flags6 & MF6_THRUSPECIES && thing->GetSpecies() == intersect->GetSpecies()))
 			continue;
+		// [rc4l] features/zscript: as UZDoom's P_PushUp asks.
+		if (!zs::CanCollideWith(thing, intersect))
+			continue;
 		if (!(intersect->flags2 & MF2_PASSMOBJ) ||
 			(!(intersect->flags3 & MF3_ISMONSTER) && intersect->Mass > mymass) ||
 			(intersect->flags4 & MF4_ACTLIKEBRIDGE)
@@ -7137,6 +7157,9 @@ int P_PushDown(AActor *thing, FChangePosition *cpos)
 	for (; firstintersect < lastintersect; firstintersect++)
 	{
 		AActor *intersect = intersectors[firstintersect];
+		// [rc4l] features/zscript: as UZDoom's P_PushDown asks.
+		if (!zs::CanCollideWith(thing, intersect))
+			continue;
 		if (!(intersect->flags2 & MF2_PASSMOBJ) ||
 			(!(intersect->flags3 & MF3_ISMONSTER) && intersect->Mass > mymass) ||
 			(intersect->flags4 & MF4_ACTLIKEBRIDGE)

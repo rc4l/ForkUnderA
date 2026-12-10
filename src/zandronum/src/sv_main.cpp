@@ -156,6 +156,7 @@
 #include "features/burrow/burrow.h"   // [MGOOOOOO] SendToJoiner, for a missile mid-burrow
 #include "features/sticky/sticky.h"   // [MGOOOOOO] SendToJoiner, for every stuck actor
 #include "features/attach-light/attachlight.h"   // [Doruk-Aksoy] SendTo, the lights DECORATE attached by id
+#include "features/zscript/zscript.h"   // [rc4l] PlayerEntered
 #include "features/change-model/changemodel.h"   // [Doruk-Aksoy] SendTo, the models A_ChangeModel changed
 
 //*****************************************************************************
@@ -1756,6 +1757,8 @@ void SERVER_ConnectNewPlayer( BYTESTREAM_s *pByteStream )
 	{
 		FBehavior::StaticStartTypedScripts( SCRIPT_Enter, players[g_lCurrentClient].mo, true );
 		g_aClients[g_lCurrentClient].bRunEnterScripts = false;
+		// [rc4l] features/zscript: PlayerEntered beside the client's enter scripts.
+		zs::PlayerEntered( int(g_lCurrentClient) );
 	}
 
 	if ( GAMEMODE_GetCurrentFlags() & GMF_USETEAMITEM )
@@ -2255,6 +2258,14 @@ void SERVER_SetupNewConnection( BYTESTREAM_s *pByteStream, bool bNewPlayer )
 		return;
 	}
 
+	// [rc4l] features/zscript: both ends must replicate the same script fields, or a snapshot's script events would not read.
+	if ( static_cast<unsigned>( pByteStream->ReadLong() ) != zs::NetSchemaHash() )
+	{
+		SERVER_ClientError( lClient, NETWORK_ERRORCODE_WRONGSCRIPTSCHEMA );
+		return;
+	}
+	zs::ForgetNetEvents( lClient );
+
 	// [rc4l] Anonymous accounts: mint this slot's challenge, or replay the one it already has.
 	if ( SERVER_FuaAuthReadHello( lClient, pByteStream ) == false )
 	{
@@ -2694,6 +2705,10 @@ void SERVER_ClientError( ULONG ulClient, ULONG ulErrorCode )
 	case NETWORK_ERRORCODE_WRONGZSTDDICTIONARY:
 
 		printMessage.Format( "Mismatched Zstandard dictionary.\n" );
+		break;
+	case NETWORK_ERRORCODE_WRONGSCRIPTSCHEMA:
+
+		printMessage.Format( "Mismatched script fields.\n" );
 		break;
 	}
 
@@ -3157,13 +3172,9 @@ void SERVER_SendFullUpdate( ULONG ulClient )
 	zx::sticky::SendToJoiner( ulClient );
 
 	// Tell clients the found/total item/secrets count.
+	// [rc4l] features/net-replication: the monsters' too, as the joiner's own spawns counted them only from the actors it was sent.
 	if ( GAMEMODE_GetCurrentFlags() & GMF_COOPERATIVE )
-	{
-		SERVERCOMMANDS_SetMapNumFoundItems( ulClient, SVCF_ONLYTHISCLIENT );
-		SERVERCOMMANDS_SetMapNumTotalItems( ulClient, SVCF_ONLYTHISCLIENT );
-		SERVERCOMMANDS_SetMapNumFoundSecrets( ulClient, SVCF_ONLYTHISCLIENT );
-		SERVERCOMMANDS_SetMapNumTotalSecrets( ulClient, SVCF_ONLYTHISCLIENT );
-	}
+		zx::netreplication::SendLevelToJoiner( ulClient );
 
 	// Also let the client know about any cameras set to textures.
 	FCanvasTextureInfo::UpdateToClient( ulClient );
@@ -5337,6 +5348,11 @@ bool SERVER_ProcessCommand( LONG lCommand, BYTESTREAM_s *pByteStream )
 
 		// Client is sending a remote control command to the server.
 		return ( server_RCONCommand( pByteStream ));
+	case CLC_FUANETEVENT:
+
+		// [rc4l] features/zscript: a network event for NetworkProcess, from this client's player.
+		zs::ReadNetEvent( g_lCurrentClient, pByteStream );
+		return ( false );
 	case CLC_SNAPSHOTACK:
 
 		// [Kaori-Chani] features/net-snapshot: the newest snapshot datagram the client has, and
@@ -7425,6 +7441,8 @@ static bool server_AuthenticateLevel( BYTESTREAM_s *pByteStream )
 	{
 		FBehavior::StaticStartTypedScripts( SCRIPT_Enter, players[g_lCurrentClient].mo, true );
 		g_aClients[g_lCurrentClient].bRunEnterScripts = false;
+		// [rc4l] features/zscript: PlayerEntered beside the client's enter scripts.
+		zs::PlayerEntered( int(g_lCurrentClient) );
 	}
 
 	// [BL] To remove pistol fire-fights if the player is supposed to be unarmed clear his inventory

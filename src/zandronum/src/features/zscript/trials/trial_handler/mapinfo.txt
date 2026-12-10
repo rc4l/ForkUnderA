@@ -1,0 +1,9 @@
+GameInfo
+{
+	AddEventHandlers = "TrialStaticHandler"
+}
+
+map MAP01 "Trial"
+{
+	EventHandlers = "TrialMapHandler"
+}

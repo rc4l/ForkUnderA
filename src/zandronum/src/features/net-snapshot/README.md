@@ -129,10 +129,20 @@ checksum. `stream.h` reads a `.zsnap`, the server's recording, whose records are
     enters See from Spawn, so the mirror takes the record, even on the rest's own frame. ZDoom
     Wars' players, whose See runs once into `PLAY A -1`, otherwise slid on frame A on every other
     client at levels 2 and 3 (`netrunanim`).
+- `scriptevents.{h,cpp}`: features/zscript's replicated fields. The capture notes each actor whose class has a schema
+  and each object `zs::NetObject` names, and each client is given the fields changed since it acknowledged them that
+  reach it, within `SNAPCL_SCRIPT_SHARE_PCT` of its budget, as self-describing `SNAPEV_SCRIPT` (an actor's, by its id)
+  and `SNAPEV_OBJECT` (record id 0, the object's index in the payload) events; a lost one is due again. A client applies
+  one to the mirror and the legacy actor holding its id, and holds one whose actor has not arrived, trying it again
+  after each delta (`ScriptWaitList`, 64 held, 35 tries). The channel is `computation/scriptchannel_compute` and the
+  payload, an id, a field mask and the values, `computation/scriptwire_compute`. features/zscript installs what the
+  fields need of it as its library starts (`SetScriptFieldSource`), so the module never includes it.
 - `localpred.{h,cpp}`: the local player's block read against the prediction it replaces —
   the shadow of each block, the comparison at the slot the replay is about to read, the
   reconciliation error and correction arrival censuses, and their report. `cl_pred.cpp` and
-  `cl_main.cpp` hold only one-line calls into it.
+  `cl_main.cpp` hold only one-line calls into it. Apart from the censuses, every correction is
+  tallied against the prediction for its tic (`computation/predtally_compute`), a unit or more
+  off being a miss, which the bridge's `net.predict` reads and clears.
   - `CLIENT_ApplyLocalBlock` lives in `cl_main.cpp`, beside the command it replaces, because
     two of the side effects it reproduces read file statics there (`g_ulFirstSpawnedTic`,
     `g_ulEndFullUpdateTic`). Its ordering guard is a live case rather than a formality:

@@ -57,6 +57,7 @@
 #include "computation/doomednum_compute.h"
 #include "features/line-specials/computation/linespecials_compute.h"   // [Doruk-Aksoy] ComputeSpecialFitsByte
 #include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] ReplacementAllowed
+#include "features/zscript/zscript.h"   // [rc4l] CheckReplacement, CheckReplacee
 
 extern void LoadActors ();
 extern void InitBotStuff();
@@ -256,7 +257,15 @@ FActorInfo *FActorInfo::GetReplacement (bool lookskill)
 			lookskill = false; skillrepname = NAME_None;
 		}
 	}
-	if (Replacement == NULL && (!lookskill || skillrepname == NAME_None))
+	// [rc4l] uzdoom@da81b347e: script event handlers answer first, a final answer ending the chain and any other going on in place of this class's own.
+	const PClass *scriptrep = Replacement != NULL ? Replacement->Class : NULL;
+	if (zs::CheckReplacement(Class, scriptrep))
+	{
+		FActorInfo *chosen = scriptrep != NULL ? scriptrep->ActorInfo : NULL;
+		return chosen != NULL && zx::decorateuzdoom::ReplacementAllowed(this, chosen) ? chosen : this;
+	}
+	FActorInfo *ownrep = scriptrep != NULL ? scriptrep->ActorInfo : NULL;
+	if (ownrep == NULL && (!lookskill || skillrepname == NAME_None))
 	{
 		return this;
 	}
@@ -264,7 +273,7 @@ FActorInfo *FActorInfo::GetReplacement (bool lookskill)
 	// potential infinite recursion.
 	FActorInfo *savedrep = Replacement;
 	Replacement = NULL;
-	FActorInfo *rep = savedrep;
+	FActorInfo *rep = ownrep;
 	// Handle skill-based replacement here. It has precedence on DECORATE replacement
 	// in that the skill replacement is applied first, followed by DECORATE replacement
 	// on the actor indicated by the skill replacement.
@@ -318,7 +327,15 @@ FActorInfo *FActorInfo::GetReplacee (bool lookskill)
 			lookskill = false;
 		}
 	}
-	if (Replacee == NULL && (!lookskill || skillrepname == NAME_None))
+	// [rc4l] uzdoom@da81b347e: script event handlers answer first, as for GetReplacement.
+	const PClass *scriptrep = Replacee != NULL ? Replacee->Class : NULL;
+	if (zs::CheckReplacee(scriptrep, Class))
+	{
+		FActorInfo *chosen = scriptrep != NULL ? scriptrep->ActorInfo : NULL;
+		return chosen != NULL && zx::decorateuzdoom::ReplacementAllowed(chosen, this) ? chosen : this;
+	}
+	FActorInfo *ownrep = scriptrep != NULL ? scriptrep->ActorInfo : NULL;
+	if (ownrep == NULL && (!lookskill || skillrepname == NAME_None))
 	{
 		return this;
 	}
@@ -326,7 +343,7 @@ FActorInfo *FActorInfo::GetReplacee (bool lookskill)
 	// potential infinite recursion.
 	FActorInfo *savedrep = Replacee;
 	Replacee = NULL;
-	FActorInfo *rep = savedrep;
+	FActorInfo *rep = ownrep;
 	if (lookskill && (skillrepname != NAME_None) && (PClass::FindClass(skillrepname) != NULL))
 	{
 		rep = PClass::FindClass(skillrepname)->ActorInfo;

@@ -13,6 +13,7 @@
 // HEADER FILES ------------------------------------------------------------
 
 #include <stdlib.h>
+#include <new>
 
 #include "doomdef.h"
 #include "d_event.h"
@@ -41,11 +42,13 @@
 #include "p_tick.h"
 #include "cl_main.h"
 #include "computation/psprite_overlay_compute.h"
+#include "computation/psprite_links_compute.h"
 #include "features/net-snapshot/entities.h"   // [Kaori-Chani] the local fire's own stamp
 #include "features/decorate-uzdoom/computation/weaponbuttons_compute.h"
 #include "features/decorate-uzdoom/computation/itemflags_compute.h"
 #include "features/decorate-uzdoom/classprops.h"   // [Doruk-Aksoy] ViewBob
 #include "features/trnslate/trnslate.h"   // [Doruk-Aksoy] R_FindCustomTranslation, for A_OverlayTranslation
+#include "features/net-replication/heldstate.h"   // [rc4l] PredictedHeldScope
 
 enum EWRF_Options
 {
@@ -79,8 +82,6 @@ static const ENamedName ButtonStateNames[] = { NAME_Zoom, NAME_Reload, NAME_User
 
 // MACROS ------------------------------------------------------------------
 
-#define LOWERSPEED				FRACUNIT*6
-#define RAISESPEED				FRACUNIT*6
 
 // [CK] The minimum binary angle for autoaim to trigger against other players.
 // This was determined by making a triangle from the max autoaim range (1024) by
@@ -203,24 +204,128 @@ int P_GetCurrentPSpriteLayer()
 //
 //---------------------------------------------------------------------------
 
+IMPLEMENT_POINTY_CLASS (DPSprite)
+ DECLARE_POINTER (Caller)
+ DECLARE_POINTER (Next)
+END_POINTERS
+
+bool FPSpriteLayers::ObjectsWanted = false;
+
+namespace {
+
+// [rc4l] A layer's block starts with who still holds it, then its object's room, then its pspdef_t.
+struct LayerBlockHead
+{
+	bool NodeAlive;
+	bool ObjectAlive;
+};
+const size_t LayerBlockHeadSize = 16;
+
+LayerBlockHead *BlockHeadOf(void *object)
+{
+	return reinterpret_cast<LayerBlockHead *>(static_cast<char *>(object) - LayerBlockHeadSize);
+}
+
+void *ObjectRoomOf(pspdef_t *node)
+{
+	return reinterpret_cast<char *>(node) - PSpriteLayerOffset;
+}
+
+// [rc4l] A player's layers' objects are roots while their layers live, whether or not the player is in the game.
+void MarkPSpriteObjects()
+{
+	for (size_t i = 0; i < countof(players); i++)
+		players[i].psprites.MarkObjects();
+}
+
+struct FPSpriteRootsInstaller
+{
+	FPSpriteRootsInstaller() { GC::AddMarkerFunc(MarkPSpriteObjects); }
+} PSpriteRootsInstaller;
+
+} // namespace
+
+pspdef_t &DPSprite::Layer()
+{
+	return *reinterpret_cast<pspdef_t *>(reinterpret_cast<char *>(this) + PSpriteLayerOffset);
+}
+
+bool DPSprite::LayerAlive() const
+{
+	return BlockHeadOf(const_cast<DPSprite *>(this))->NodeAlive;
+}
+
+DPSprite *DPSprite::MakeIn(void *mem)
+{
+	return new ((EInPlace *)mem) DPSprite;
+}
+
+// [rc4l] Script destroying a layer's object removes the layer, as UZDoom's does; a reserved layer is left without a state and keeps its object.
+void DPSprite::Destroy ()
+{
+	if (LayerAlive() && Owner != NULL)
+	{
+		const int layer = Layer().layer;
+		if (!P_IsReservedPSpriteLayer(layer))
+		{
+			Owner->psprites.RemoveLayer(layer);
+			return;
+		}
+		Layer().state = NULL;
+		Owner->psprites.Relink();
+		return;
+	}
+	Super::Destroy();
+}
+
+// [rc4l] The collector freed the object: the block goes once its layer has gone too.
+void DPSprite::operator delete (void *mem)
+{
+	LayerBlockHead *head = BlockHeadOf(mem);
+	head->ObjectAlive = false;
+	if (!head->NodeAlive)
+	{
+		reinterpret_cast<pspdef_t *>(static_cast<char *>(mem) + PSpriteLayerOffset)->~pspdef_t();
+		M_Free(head);
+	}
+}
+
 FPSpriteLayers::FPSpriteLayers()
+: Head(NULL)
 {
 	ResetToReserved();
 }
 
 FPSpriteLayers::FPSpriteLayers(const FPSpriteLayers &other)
+: Head(NULL)
 {
 	*this = other;
 }
 
+// [rc4l] A layer of an id both hold keeps its block and object, so script's references live through a prediction's restore.
 FPSpriteLayers &FPSpriteLayers::operator=(const FPSpriteLayers &other)
 {
 	if (this == &other)
 		return *this;
 
-	DeleteAll();
-	for (unsigned int i = 0; i < other.list.Size(); i++)
-		list.Push(new pspdef_t(*other.list[i]));
+	const unsigned int held = list.Size(), brought = other.list.Size();
+	TArray<int> heldIds(held), broughtIds(brought), reuse(brought);
+	TArray<bool> removes(held);
+	for (unsigned int i = 0; i < held; i++) heldIds.Push(list[i]->layer), removes.Push(false);
+	for (unsigned int i = 0; i < brought; i++) broughtIds.Push(other.list[i]->layer), reuse.Push(-1);
+	ComputeLayerReuse(held ? &heldIds[0] : NULL, held, brought ? &broughtIds[0] : NULL, brought, brought ? &reuse[0] : NULL, held ? &removes[0] : NULL);
+
+	TArray<pspdef_t *> merged(brought);
+	for (unsigned int i = 0; i < brought; i++)
+	{
+		pspdef_t *node = reuse[i] >= 0 ? list[reuse[i]] : NewNode();
+		*node = *other.list[i];
+		merged.Push(node);
+	}
+	for (unsigned int i = 0; i < held; i++)
+		if (removes[i]) Free(list[i]);
+	list = merged;
+	Relink();
 
 	return *this;
 }
@@ -233,13 +338,106 @@ FPSpriteLayers::~FPSpriteLayers()
 void FPSpriteLayers::DeleteAll()
 {
 	for (unsigned int i = 0; i < list.Size(); i++)
-		delete list[i];
+		Free(list[i]);
 	list.Clear();
+	Head = NULL;
+}
+
+pspdef_t *FPSpriteLayers::NewNode()
+{
+	char *block = static_cast<char *>(M_Malloc(LayerBlockHeadSize + PSpriteLayerOffset + sizeof(pspdef_t)));
+	LayerBlockHead *head = new (block) LayerBlockHead;
+	head->NodeAlive = true;
+	head->ObjectAlive = false;
+	return new (block + LayerBlockHeadSize + PSpriteLayerOffset) pspdef_t;
+}
+
+void FPSpriteLayers::Free(pspdef_t *node)
+{
+	void *room = ObjectRoomOf(node);
+	LayerBlockHead *head = BlockHeadOf(room);
+	head->NodeAlive = false;
+	if (head->ObjectAlive)
+	{
+		DPSprite *object = static_cast<DPSprite *>(room);
+		object->Next = NULL;
+		object->Caller = NULL;
+		if (!(object->ObjectFlags & OF_EuthanizeMe))
+			object->Destroy();
+		return;
+	}
+	node->~pspdef_t();
+	M_Free(head);
+}
+
+DPSprite *FPSpriteLayers::ObjectOf(pspdef_t *node)
+{
+	void *room = ObjectRoomOf(node);
+	LayerBlockHead *head = BlockHeadOf(room);
+	if (head->ObjectAlive)
+	{
+		DPSprite *object = static_cast<DPSprite *>(room);
+		return (object->ObjectFlags & OF_EuthanizeMe) ? NULL : object;
+	}
+	player_t *owner = ObjectsWanted ? OwningPlayer() : NULL;
+	if (owner == NULL)
+		return NULL;
+	DPSprite *object = DPSprite::MakeIn(room);
+	head->ObjectAlive = true;
+	object->Owner = owner;
+	GC::WriteBarrier(object);
+	return object;
+}
+
+void FPSpriteLayers::Relink()
+{
+	Head = NULL;
+	const unsigned int count = list.Size();
+	player_t *const owner = ObjectsWanted && count != 0 ? OwningPlayer() : NULL;
+	if (owner == NULL)
+		return;
+	TArray<bool> active(count);
+	TArray<int> next(count);
+	for (unsigned int i = 0; i < count; i++) active.Push(list[i]->state != NULL), next.Push(-1);
+	int head = -1;
+	ComputePSpriteLinks(&active[0], count, &next[0], &head);
+	for (unsigned int i = 0; i < count; i++)
+	{
+		DPSprite *object = active[i] ? ObjectOf(list[i]) : NULL;
+		if (object == NULL)
+			continue;
+		object->Next = next[i] >= 0 ? ObjectOf(list[next[i]]) : NULL;
+		object->Caller = list[i]->pawnOwned ? static_cast<AActor *>(owner->mo) : static_cast<AActor *>(owner->ReadyWeapon);
+		GC::WriteBarrier(object, object->Next);
+		GC::WriteBarrier(object, object->Caller);
+	}
+	Head = head >= 0 ? ObjectOf(list[head]) : NULL;
+}
+
+player_t *FPSpriteLayers::OwningPlayer() const
+{
+	for (size_t i = 0; i < countof(players); i++)
+		if (&players[i].psprites == this)
+			return &players[i];
+	return NULL;
+}
+
+void FPSpriteLayers::MarkObjects()
+{
+	for (unsigned int i = 0; i < list.Size(); i++)
+	{
+		void *room = ObjectRoomOf(list[i]);
+		if (BlockHeadOf(room)->ObjectAlive)
+		{
+			DObject *object = static_cast<DObject *>(room);
+			GC::Mark(object);
+		}
+	}
 }
 
 pspdef_t *FPSpriteLayers::CreateSorted(int layer)
 {
-	pspdef_t *node = new pspdef_t;
+	pspdef_t *node = NewNode();
 	node->layer = layer;
 
 	// Gather the current ids so the insert position is decided by the pure helper.
@@ -250,6 +448,7 @@ pspdef_t *FPSpriteLayers::CreateSorted(int layer)
 	const int *idptr = ids.Size() ? &ids[0] : NULL;
 	unsigned int index = ComputeSortedInsertIndex(idptr, ids.Size(), layer);
 	list.Insert(index, node);
+	Relink();
 
 	return node;
 }
@@ -282,8 +481,10 @@ void FPSpriteLayers::RemoveLayer(int layer)
 	{
 		if (list[i]->layer == layer)
 		{
-			delete list[i];
+			pspdef_t *node = list[i];
 			list.Delete(i);
+			Free(node);
+			Relink();
 			return;
 		}
 	}
@@ -297,14 +498,16 @@ template <typename Removes> int FPSpriteLayers::RemoveIf(Removes removes)
 		if (removes(*list[i]))
 		{
 			active += list[i]->state != NULL;
-			delete list[i];
+			pspdef_t *node = list[i];
 			list.Delete(i);
+			Free(node);
 		}
 		else
 		{
 			i++;
 		}
 	}
+	Relink();
 	return active;
 }
 
@@ -327,6 +530,7 @@ void FPSpriteLayers::ResetToReserved()
 		{ ps_weapon, ps_flash, ps_targetcenter, ps_targetleft, ps_targetright };
 	for (int i = 0; i < NUM_RESERVED_PSPRITES; i++)
 		CreateSorted(reserved[i]);
+	Relink();
 }
 
 //---------------------------------------------------------------------------
@@ -352,6 +556,7 @@ void P_NewPspriteTick(player_t *player)
 			{
 				pspr.Element(j).processPending = true;
 			}
+			pspr.Relink();	// [rc4l] each object's Caller follows a weapon change
 		}
 	}
 }
@@ -443,6 +648,8 @@ void P_SetPsprite (player_t *player, int position, FState *state, bool nofunctio
 	// [overlay] An overlay whose state chain ended removes itself; reserved layers persist.
 	if (psp != NULL && psp->state == NULL && !P_IsReservedPSpriteLayer(position))
 		player->psprites.RemoveLayer(position);
+	else
+		player->psprites.Relink();	// [rc4l] a layer that started or stopped joins or leaves script's walk
 }
 
 //---------------------------------------------------------------------------
@@ -1283,8 +1490,11 @@ DEFINE_ACTION_FUNCTION(AInventory, A_CheckReload)
 //
 //---------------------------------------------------------------------------
 
-DEFINE_ACTION_FUNCTION(AInventory, A_Lower)
+// [rc4l] features/zscript: the speed in map units a tic that UZDoom's A_Lower takes, 6 by default as before.
+DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_Lower)
 {
+	ACTION_PARAM_START(1);
+	ACTION_PARAM_INT(lowerspeed, 0);
 	player_t *player = self->player;
 	pspdef_t *psp;
 
@@ -1308,7 +1518,7 @@ DEFINE_ACTION_FUNCTION(AInventory, A_Lower)
 	}
 	else
 	{
-		psp->sy += LOWERSPEED;
+		psp->sy += lowerspeed * FRACUNIT;
 	}
 	if (psp->sy < WEAPONBOTTOM)
 	{ // Not lowered all the way yet
@@ -1333,7 +1543,8 @@ DEFINE_ACTION_FUNCTION(AInventory, A_Lower)
 //
 //---------------------------------------------------------------------------
 
-DEFINE_ACTION_FUNCTION(AInventory, A_Raise)
+// [rc4l] features/zscript: A_Raise's body, which raises by the speed in map units a tic that UZDoom's A_Raise takes.
+void P_RaiseWeapon (AActor *self, int raisespeed)
 {
 	if (self == NULL)
 	{
@@ -1354,7 +1565,7 @@ DEFINE_ACTION_FUNCTION(AInventory, A_Raise)
 		return;
 	}
 	psp = &player->psprites[ps_weapon];
-	psp->sy -= RAISESPEED;
+	psp->sy -= raisespeed * FRACUNIT;
 	if (psp->sy > WEAPONTOP)
 	{ // Not raised all the way yet
 		return;
@@ -1384,6 +1595,14 @@ DEFINE_ACTION_FUNCTION(AInventory, A_Raise)
 				SERVERCOMMANDS_TakeInventory (static_cast<unsigned>(player - players), RUNTIME_CLASS(APowerRespawnInvulnerable), 0);
 		}
 	}
+}
+
+// [rc4l] features/zscript: the speed UZDoom's A_Raise takes, 6 by default as before.
+DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_Raise)
+{
+	ACTION_PARAM_START(1);
+	ACTION_PARAM_INT(raisespeed, 0);
+	P_RaiseWeapon (self, raisespeed);
 }
 
 
@@ -1751,8 +1970,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_OverlayVertexOffset)
 	pspdef_t *psp = OverlayActionLayer(self, layer);
 	if (psp == NULL)
 		return;
-	psp->coordx[index] = ComputeOverlayAxisF(psp->coordx[index], x, (flags & WOF_KEEPX) != 0, (flags & WOF_ADD) != 0);
-	psp->coordy[index] = ComputeOverlayAxisF(psp->coordy[index], y, (flags & WOF_KEEPY) != 0, (flags & WOF_ADD) != 0);
+	psp->coord[index][0] = ComputeOverlayAxisF(psp->coord[index][0], x, (flags & WOF_KEEPX) != 0, (flags & WOF_ADD) != 0);
+	psp->coord[index][1] = ComputeOverlayAxisF(psp->coord[index][1], y, (flags & WOF_KEEPY) != 0, (flags & WOF_ADD) != 0);
 	if (flags & (WOF_ADD | WOF_INTERPOLATE))
 		psp->bInterpolate = true;
 }
@@ -1958,6 +2177,8 @@ static void P_TickPSpriteLayers (player_t *player, bool pawnOnly)
 
 void P_MovePsprites (player_t *player)
 {
+	// [rc4l] features/net-replication: the held amounts these states change, which the player's client changes itself.
+	zx::netreplication::PredictedHeldScope predicted (player);
 	// [RH] If you don't have a weapon, then the psprites should be NULL.
 	if (player->ReadyWeapon == NULL && (player->health > 0 || player->mo->DamageType != NAME_Fire))
 	{
@@ -1998,7 +2219,7 @@ FArchive &operator<< (FArchive &arc, pspdef_t &def)
 	{
 		arc << def.rotation << def.pivotx << def.pivoty << def.HAlign << def.VAlign << def.Translation;
 		for (int i = 0; i < 4; i++)
-			arc << def.coordx[i] << def.coordy[i];
+			arc << def.coord[i][0] << def.coord[i][1];
 	}
 	else if (arc.IsLoading())
 		def.Flags = ComputePSpriteFlagsFromSave(def.Flags);
@@ -2020,18 +2241,17 @@ FArchive &operator<< (FArchive &arc, FPSpriteLayers &layers)
 	}
 	else
 	{
-		for (unsigned int i = 0; i < layers.list.Size(); i++)
-			delete layers.list[i];
-		layers.list.Clear();
+		layers.DeleteAll();
 
 		DWORD count = 0;
 		arc << count;
 		for (DWORD i = 0; i < count; i++)
 		{
-			pspdef_t *node = new pspdef_t;
+			pspdef_t *node = FPSpriteLayers::NewNode();
 			arc << *node;
 			layers.list.Push(node);
 		}
+		layers.Relink();
 	}
 	return arc;
 }

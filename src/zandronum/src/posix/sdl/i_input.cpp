@@ -21,6 +21,7 @@
 #include "chat.h"
 #include "features/mouse-capture/computation/mousecapture_compute.h"
 #include "sdlhost.h"   // [rc4l] MouseHeld
+#include "features/zscript/inputwants.h"   // [rc4l] WantsGuiCapture, WantsNativeMouse
 
 static void I_CheckGUICapture ();
 static void I_CheckNativeMouse ();
@@ -120,6 +121,9 @@ static void I_CheckGUICapture ()
 	{
 		wantCapt = (menuactive == MENU_On || menuactive == MENU_OnNoPause);
 	}
+	// [rc4l] features/zscript: a script UI processor takes keys and the mouse as GUI events, as on UZDoom.
+	if (!wantCapt && zs::WantsGuiCapture ())
+		wantCapt = true;
 
 	if (wantCapt != GUICapture)
 	{
@@ -255,7 +259,8 @@ static void I_CheckNativeMouse ()
 	bool focus = (flags & (SDL_WINDOW_INPUT_FOCUS | SDL_WINDOW_SHOWN))
 			== (SDL_WINDOW_INPUT_FOCUS | SDL_WINDOW_SHOWN);
 
-	bool wantNative = !focus || (!use_mouse || GUICapture || paused || demoplayback || !inGame());
+	// [rc4l] features/zscript: a script UI processor that requires the mouse shows the pointer, as on UZDoom.
+	bool wantNative = !focus || (!use_mouse || GUICapture || paused || demoplayback || !inGame()) || zs::WantsNativeMouse ();
 
 	if (wantNative != NativeMouse)
 	{

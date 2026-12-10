@@ -79,14 +79,16 @@ Filing a policy decision as `skip` is the failure this vocabulary exists to prev
 says "checked, nothing here" — so when the policy later changes, nobody goes looking, and the work
 is silently erased rather than deferred. Same shape as the per-hunk failure below, one level up.
 
-**The case this was written for: ZScript / the VM.** `docs/zscript-insulation.md` is a *policy* —
-ZandroX must not link the VM — not a statement that the code is absent. So a commit refused under
-it is `deferred`, never `skip`, and its note must carry:
+**The case this was written for: ZScript / the VM.** The `zscript` policy (`commit-tracker/README.md`)
+holds back VM and compiler commits because FUA takes the language whole at one pinned commit
+(the `zscript` skill), not because the code is absent. So such a commit is `deferred`, never `skip`,
+and its note must carry:
 
 1. `deferred: zscript` as the opening token, so the whole class greps out in one shot.
-2. What it would give us, in a sentence — the thing we are choosing to go without.
-3. Which policy refuses it (`docs/zscript-insulation.md`), so the decision is traceable to a
-   document that can be revised rather than to a verdict that looks like a fact.
+2. What it would give us, in a sentence.
+3. Which policy holds it (`zscript`), so the decision is traceable to a rule that can be revised
+   rather than to a verdict that looks like a fact. When the port at the pin lands, these rows
+   become `adapted` with the port's commit.
 
 Timeline that makes this matter: the VM infrastructure lands 2014-12-20 (`2d87eb0ba`) but stays
 inert — 0–5% of commits touch it for the next 22 months. ZScript the *language* arrives 2016-10-13
@@ -273,10 +275,10 @@ merge checkpoint → next batch. Sequential means *verified* sequential, not fas
   survives to upstream HEAD (`git -C $UP log --oneline -- <path>`); if it was reverted, skip with that
   reason.
 - **Merge commits:** no unique content (their changes live in the parents) → skip as topology.
-- **VM / ZScript:** relevance-negative, but DERIVED via the scout tripwire detecting VM symbols — not a
-  feature list. Post-2016 DECORATE (`thingdef/*`) is VM-backed → route as scriptified/born-in-ZScript,
-  never a raw cherry-pick. **Record these `deferred`, not `skip`** — see the vocabulary section: the
-  code applies to us and a policy is what refuses it.
+- **VM / ZScript:** DERIVED via the scout detecting VM symbols — not a feature list. The VM and
+  compiler come in whole at the ZScript pin, so their commits are **`deferred`, not `skip`** (see the
+  vocabulary section); the engine logic in the same commit is ported to C++ as usual. Post-2016
+  DECORATE (`thingdef/*`) is VM-backed → route as scriptified/born-in-ZScript, never a raw cherry-pick.
 - **The float-sim wall (2016–17):** later renderer commits assume `DVector` positions. Caught by the
   fixed64 audit and the strong `zx::Fixed` type at compile time — you detect it from the code, not a
   hardcoded cutoff date.

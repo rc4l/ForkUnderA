@@ -106,6 +106,8 @@
 #include "features/burrow/burrow.h"   // [MGOOOOOO] the burrow properties SetThingProperty carries
 #include "features/sticky/sticky.h"   // [MGOOOOOO] FuaThingStick's WireStick, and StickHostAlpha on SetThingProperty
 #include "features/attach-light/computation/attachlight_compute.h"	// [Doruk-Aksoy] FuaThingUserLight's UserLight
+#include "features/net-replication/mapstate.h"	// [rc4l] NoteSentLevel and NoteSentPlayer, for the level's and players' change set
+#include "features/net-replication/heldstate.h"	// [rc4l] NoteSentHeld, for the held amounts' compare
 
 CVAR (Bool, sv_showwarnings, false, CVAR_GLOBALCONFIG|CVAR_ARCHIVE)
 
@@ -454,6 +456,7 @@ void SERVERCOMMANDS_DamagePlayer( ULONG ulPlayer )
 				fullCommand.sendCommandToClients( *it, SVCF_ONLYTHISCLIENT );
 		}
 	}
+	zx::netreplication::NoteSentPlayer( ulPlayer, zx::netreplication::PF_Health, 0 );	// [rc4l] so the change set does not send it again
 }
 
 //*****************************************************************************
@@ -621,6 +624,19 @@ void SERVERCOMMANDS_FuaThingUserLight( AActor *pActor, const zx::attachlight::Us
 //*****************************************************************************
 //
 // [Doruk-Aksoy] features/attach-light: A_RemoveLight's id.
+// [rc4l] features/zscript: SendInterfaceEvent's event, for one client's InterfaceProcess.
+void SERVERCOMMANDS_FuaInterfaceEvent( const char *name, int arg1, int arg2, int arg3, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	ServerCommands::FuaInterfaceEvent command;
+	command.SetName( name );
+	command.SetArg1( arg1 );
+	command.SetArg2( arg2 );
+	command.SetArg3( arg3 );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+//
 void SERVERCOMMANDS_FuaRemoveThingUserLight( AActor *pActor, const char *id, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
 	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_EXISTENCE ))
@@ -875,6 +891,7 @@ void SERVERCOMMANDS_SetPlayerHealth( ULONG ulPlayer, ULONG ulPlayerExtra, Server
 		if ( SERVER_IsPlayerAllowedToKnowHealth( *it, ulPlayer ))
 			command.sendCommandToClients( *it, SVCF_ONLYTHISCLIENT );
 	}
+	zx::netreplication::NoteSentPlayer( ulPlayer, zx::netreplication::PF_Health, flags.GetValue() );	// [rc4l] so the change set does not send it again
 }
 
 //*****************************************************************************
@@ -892,7 +909,7 @@ void SERVERCOMMANDS_SetPlayerArmor( ULONG ulPlayer, ULONG ulPlayerExtra, ServerC
 	ServerCommands::SetPlayerArmor command;
 	command.SetPlayer( &players[ulPlayer] );
 	command.SetArmorAmount( pArmor->Amount );
-	command.SetArmorIcon( pArmor->Icon.isValid() ? TexMan( pArmor->Icon )->Name : "" );
+	command.SetArmorIcon( pArmor->Icon.isValid() ? TexMan( pArmor->Icon )->Name : FString() );
 
 	for ( ClientIterator it ( ulPlayerExtra, flags ); it.notAtEnd(); ++it )
 	{
@@ -1083,6 +1100,7 @@ void SERVERCOMMANDS_SetPlayerFrags( ULONG ulPlayer, ULONG ulPlayerExtra, ServerC
 	command.SetPlayer( &players[ulPlayer] );
 	command.SetFragCount( players[ulPlayer].fragcount );
 	command.sendCommandToClients ( ulPlayerExtra, flags );
+	zx::netreplication::NoteSentPlayer( ulPlayer, zx::netreplication::PF_Frags, flags.GetValue() );	// [rc4l] so the change set does not send it again
 }
 
 //*****************************************************************************
@@ -1135,6 +1153,7 @@ void SERVERCOMMANDS_SetPlayerKillCount( ULONG ulPlayer, ULONG ulPlayerExtra, Ser
 	command.SetPlayer( &players[ulPlayer] );
 	command.SetKillCount( players[ulPlayer].killcount );
 	command.sendCommandToClients( ulPlayerExtra, flags );
+	zx::netreplication::NoteSentPlayer( ulPlayer, zx::netreplication::PF_Kills, flags.GetValue() );	// [rc4l] so the change set does not send it again
 }
 
 //*****************************************************************************
@@ -3336,6 +3355,7 @@ void SERVERCOMMANDS_SetGameModeLimits( ULONG ulPlayerExtra, ServerCommandFlags f
 	// [RK] Send in the maximum FOV.
 	command.addFloat( sv_maxfov );
 	command.sendCommandToClients( ulPlayerExtra, flags );
+	zx::netreplication::NoteSentLevel( zx::netreplication::LF_Limits, flags.GetValue() );	// [rc4l] so the change set does not send it again
 }
 
 //*****************************************************************************
@@ -4321,7 +4341,7 @@ void SERVERCOMMANDS_SetLineTextureParts( ULONG ulLine, ULONG ulParts, ULONG ulPl
 				continue;
 
 			const FTextureID texture = lines[ulLine].sidedef[side]->GetTexture( position );
-			command.SetTextureName( texture.isValid() ? TexMan[texture]->Name : "-" );
+			command.SetTextureName( texture.isValid() ? TexMan[texture]->Name : FString( "-" ) );
 			command.SetSide( side );
 			command.SetPosition( position );
 			command.sendCommandToClients( ulPlayerExtra, flags );
@@ -4786,6 +4806,7 @@ void SERVERCOMMANDS_SetMapNumKilledMonsters( ULONG ulPlayerExtra, ServerCommandF
 	ServerCommands::SetMapNumKilledMonsters command;
 	command.SetKilledMonsters( level.killed_monsters );
 	command.sendCommandToClients ( ulPlayerExtra, flags );
+	zx::netreplication::NoteSentLevel( zx::netreplication::LF_KilledMonsters, flags.GetValue() );	// [rc4l] so the change set does not send it again
 }
 
 //*****************************************************************************
@@ -4795,6 +4816,7 @@ void SERVERCOMMANDS_SetMapNumFoundItems( ULONG ulPlayerExtra, ServerCommandFlags
 	ServerCommands::SetMapNumFoundItems command;
 	command.SetFoundItems( level.found_items );
 	command.sendCommandToClients ( ulPlayerExtra, flags );
+	zx::netreplication::NoteSentLevel( zx::netreplication::LF_FoundItems, flags.GetValue() );	// [rc4l] so the change set does not send it again
 }
 
 //*****************************************************************************
@@ -4804,6 +4826,7 @@ void SERVERCOMMANDS_SetMapNumFoundSecrets( ULONG ulPlayerExtra, ServerCommandFla
 	ServerCommands::SetMapNumFoundSecrets command;
 	command.SetFoundSecrets( level.found_secrets );
 	command.sendCommandToClients ( ulPlayerExtra, flags );
+	zx::netreplication::NoteSentLevel( zx::netreplication::LF_FoundSecrets, flags.GetValue() );	// [rc4l] so the change set does not send it again
 }
 
 //*****************************************************************************
@@ -4813,6 +4836,7 @@ void SERVERCOMMANDS_SetMapNumTotalMonsters( ULONG ulPlayerExtra, ServerCommandFl
 	ServerCommands::SetMapNumTotalMonsters command;
 	command.SetTotalMonsters( level.total_monsters );
 	command.sendCommandToClients ( ulPlayerExtra, flags );
+	zx::netreplication::NoteSentLevel( zx::netreplication::LF_TotalMonsters, flags.GetValue() );	// [rc4l] so the change set does not send it again
 }
 
 //*****************************************************************************
@@ -4822,6 +4846,7 @@ void SERVERCOMMANDS_SetMapNumTotalItems( ULONG ulPlayerExtra, ServerCommandFlags
 	ServerCommands::SetMapNumTotalItems command;
 	command.SetTotalItems( level.total_items );
 	command.sendCommandToClients ( ulPlayerExtra, flags );
+	zx::netreplication::NoteSentLevel( zx::netreplication::LF_TotalItems, flags.GetValue() );	// [rc4l] so the change set does not send it again
 }
 
 //*****************************************************************************
@@ -4831,6 +4856,7 @@ void SERVERCOMMANDS_SetMapNumTotalSecrets( ULONG ulPlayerExtra, ServerCommandFla
 	ServerCommands::SetMapNumTotalSecrets command;
 	command.SetTotalSecrets( level.total_secrets );
 	command.sendCommandToClients ( ulPlayerExtra, flags );
+	zx::netreplication::NoteSentLevel( zx::netreplication::LF_TotalSecrets, flags.GetValue() );	// [rc4l] so the change set does not send it again
 }
 
 //*****************************************************************************
@@ -4900,6 +4926,7 @@ void SERVERCOMMANDS_GiveInventory( ULONG ulPlayer, AInventory *pInventory, ULONG
 		pCommand->addLong(pInventory->MaxAmount);
 
 	pCommand->sendCommandToClients ( ulPlayerExtra, flags );
+	zx::netreplication::NoteSentHeld( ulPlayer, pInventory->GetClass(), pInventory->Amount, flags.GetValue() );	// [rc4l] so the compare does not send it again
 
 	// [BB] Clients don't know that a BackpackItem may be depleted. In this case we have to resync the ammo count.
 	if ( pInventory->IsKindOf (RUNTIME_CLASS(ABackpackItem)) && static_cast<ABackpackItem*> ( pInventory )->bDepleted )
@@ -4942,6 +4969,7 @@ void SERVERCOMMANDS_TakeInventory( ULONG ulPlayer, const PClass *inventoryClass,
 	command.addShort ( inventoryClass->getActorNetworkIndex() );
 	command.addLong ( ulAmount );
 	command.sendCommandToClients ( ulPlayerExtra, flags );
+	zx::netreplication::NoteSentHeld( ulPlayer, inventoryClass, ulAmount, flags.GetValue() );	// [rc4l] so the compare does not send it again
 }
 
 //*****************************************************************************

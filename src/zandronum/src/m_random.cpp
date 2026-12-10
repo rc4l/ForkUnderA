@@ -59,22 +59,14 @@
 
 #include <assert.h>
 
-#include "doomstat.h"
+#include <string.h>
 #include "m_random.h"
-#include "farchive.h"
-#include "m_png.h"
 #include "m_crc32.h"
-#include "i_system.h"
-#include "c_dispatch.h"
-#include "files.h"
+#include "tarray.h"
 // [BB] New #includes.
-#include "m_oldrandom.h"
-#include "doomdef.h"
-#include "features/decorate-uzdoom/computation/clientrandom_compute.h"	// [Doruk-Aksoy] crandom's streams
 
 // MACROS ------------------------------------------------------------------
 
-#define RAND_ID MAKE_ID('r','a','N','d')
 
 // TYPES -------------------------------------------------------------------
 
@@ -86,11 +78,7 @@
 
 // EXTERNAL DATA DECLARATIONS ----------------------------------------------
 
-extern FRandom pr_spawnmobj;
-extern FRandom pr_acs;
-extern FRandom pr_chase;
 extern FRandom pr_exrandom;
-extern FRandom pr_damagemobj;
 
 // PUBLIC DATA DEFINITIONS -------------------------------------------------
 
@@ -106,41 +94,10 @@ DWORD rngseed;
 DWORD staticrngseed;
 bool use_staticrng;
 
-// Allows checking or staticly setting the global seed.
-CCMD(rngseed)
-{
-	if (argv.argc() == 1)
-	{
-		Printf("Usage: rngseed get|set|clear\n");
-		return;
-	}
-	if (stricmp(argv[1], "get") == 0)
-	{
-		Printf("rngseed is %d\n", rngseed);
-	}
-	else if (stricmp(argv[1], "set") == 0)
-	{
-		if (argv.argc() == 2)
-		{
-			Printf("You need to specify a value to set\n");
-		}
-		else
-		{
-			staticrngseed = atoi(argv[2]);
-			use_staticrng = true;
-			Printf("Static rngseed %d will be set for next game\n", staticrngseed);
-		}
-	}
-	else if (stricmp(argv[1], "clear") == 0)
-	{
-		use_staticrng = false;
-		Printf("Static rngseed cleared\n");
-	}
-}
-
 // PRIVATE DATA DEFINITIONS ------------------------------------------------
 
 FRandom *FRandom::RNGList;
+FRandomHooks FRandom::Hooks;
 FRandom *FRandom::CRNGList;
 static TDeletingArray<FRandom *> NewRNGs;
 static TDeletingArray<FRandom *> NewCRNGs;	// [Doruk-Aksoy] the client streams DECORATE named
@@ -254,8 +211,8 @@ FRandom::~FRandom ()
 int FRandom::operator()()
 {
 	// [BB] Use Doom's original random numbers if the user wants it.
-	if ( zx::decorateuzdoom::ComputeDrawsOnDoomTable( !!( zacompatflags & ZACOMPATF_OLD_RANDOM_GENERATOR ), bClient ) )
-		return P_Random();
+	if ( Hooks.DrawsOnDoomTable != NULL && Hooks.DrawsOnDoomTable( bClient ) )
+		return Hooks.DoomTable();
 
 	return GenRand32() & 255;
 }
@@ -264,8 +221,8 @@ int FRandom::operator()()
 int FRandom::Random2()
 {
 	// [BB] Use Doom's original random numbers if the user wants it.
-	if ( zx::decorateuzdoom::ComputeDrawsOnDoomTable( !!( zacompatflags & ZACOMPATF_OLD_RANDOM_GENERATOR ), bClient ) )
-		return ( P_Random() - P_Random() );
+	if ( Hooks.DrawsOnDoomTable != NULL && Hooks.DrawsOnDoomTable( bClient ) )
+		return ( Hooks.DoomTable() - Hooks.DoomTable() );
 
 	return Random2(255);
 }
@@ -313,25 +270,6 @@ void FRandom::Init(DWORD seed)
 
 //==========================================================================
 //
-// FRandom :: StaticSumSeeds
-//
-// This function produces a DWORD that can be used to check the consistancy
-// of network games between different machines. Only a select few RNGs are
-// used for the sum, because not all RNGs are important to network sync.
-//
-//==========================================================================
-
-DWORD FRandom::StaticSumSeeds ()
-{
-	return
-		pr_spawnmobj.sfmt.u[0] + pr_spawnmobj.idx +
-		pr_acs.sfmt.u[0] + pr_acs.idx +
-		pr_chase.sfmt.u[0] + pr_chase.idx +
-		pr_damagemobj.sfmt.u[0] + pr_damagemobj.idx;
-}
-
-//==========================================================================
-//
 // FRandom :: StaticEnumStates
 //
 // [ForkUnderA] See the declaration: per-stream state enumeration for the
@@ -348,92 +286,6 @@ void FRandom::StaticEnumStates (void (*fn)(DWORD crc, unsigned int idx, DWORD u0
 	}
 }
 #endif
-
-//==========================================================================
-//
-// FRandom :: StaticWriteRNGState
-//
-// Stores the state of every RNG into a savegame.
-//
-//==========================================================================
-
-void FRandom::StaticWriteRNGState (FILE *file)
-{
-	FRandom *rng;
-	FPNGChunkArchive arc (file, RAND_ID);
-
-	arc << rngseed;
-
-	for (rng = FRandom::RNGList; rng != NULL; rng = rng->Next)
-	{
-		// Only write those RNGs that have names
-		if (rng->NameCRC != 0)
-		{
-			arc << rng->NameCRC << rng->idx;
-			for (int i = 0; i < SFMT::N32; ++i)
-			{
-				arc << rng->sfmt.u[i];
-			}
-		}
-	}
-}
-
-//==========================================================================
-//
-// FRandom :: StaticReadRNGState
-//
-// Restores the state of every RNG from a savegame. RNGs that were added
-// since the savegame was created are cleared to their initial value.
-//
-//==========================================================================
-
-void FRandom::StaticReadRNGState (PNGHandle *png)
-{
-	FRandom *rng;
-
-	size_t len = M_FindPNGChunk (png, RAND_ID);
-
-	if (len != 0)
-	{
-		const size_t sizeof_rng = sizeof(rng->NameCRC) + sizeof(rng->idx) + sizeof(rng->sfmt.u);
-		const int rngcount = (int)((len-4) / sizeof_rng);
-		int i;
-		DWORD crc;
-
-		FPNGChunkArchive arc (png->File->GetFile(), RAND_ID, len);
-
-		arc << rngseed;
-		FRandom::StaticClearRandom ();
-
-		for (i = rngcount; i; --i)
-		{
-			arc << crc;
-			for (rng = FRandom::RNGList; rng != NULL; rng = rng->Next)
-			{
-				if (rng->NameCRC == crc)
-				{
-					arc << rng->idx;
-					for (int i = 0; i < SFMT::N32; ++i)
-					{
-						arc << rng->sfmt.u[i];
-					}
-					break;
-				}
-			}
-			if (rng == NULL)
-			{ // The RNG was removed. Skip it.
-				int idx;
-				DWORD sfmt;
-				arc << idx;
-				for (int i = 0; i < SFMT::N32; ++i)
-				{
-					arc << sfmt;
-				}
-			}
-		}
-		png->File->ResetFilePtr();
-	}
-}
 
 //==========================================================================
 //
@@ -488,31 +340,3 @@ FRandom *FRandom::StaticFindRNG (const char *name, bool client)
 	}
 	return probe;
 }
-
-//==========================================================================
-//
-// FRandom :: StaticPrintSeeds
-//
-// Prints a snapshot of the current RNG states. This is probably wrong.
-//
-//==========================================================================
-
-#ifndef NDEBUG
-void FRandom::StaticPrintSeeds ()
-{
-	FRandom *rng = RNGList;
-
-	while (rng != NULL)
-	{
-		int idx = rng->idx < SFMT::N32 ? rng->idx : 0;
-		Printf ("%s: %08x .. %d\n", rng->Name, rng->sfmt.u[idx], idx);
-		rng = rng->Next;
-	}
-}
-
-CCMD (showrngs)
-{
-	FRandom::StaticPrintSeeds ();
-}
-#endif
-

@@ -1,0 +1,23 @@
+{
+  "what": "a key reaches a handler's InputProcess before its binding, which does not run for a key the handler takes, a script menu's OnInputEvent takes a key while it is open, and a handler the server's play code makes a UI processor takes typed text in UiProcess",
+  "checks": ["key", "taken", "passed", "menukey", "ui", "uioff"],
+  "serverChecks": ["uioff"],
+  "clientChecks": { "player": ["key", "taken", "passed", "menukey", "ui"] },
+  "settleTics": 35,
+  "room": true,
+  "uzdoom": "compiles",
+  "steps": [
+    { "exec": "bind k \"event bound\"" },
+    { "exec": "bind j \"event passed\"" },
+    { "key": "k", "tics": 10 },
+    { "key": "j", "tics": 10 },
+    { "exec": "event menu", "tics": 10 },
+    { "key": "j", "tics": 10 },
+    { "exec": "netevent uion", "tics": 35 },
+    { "type": "zs", "tics": 35 },
+    { "exec": "event done", "tics": 10 }
+  ],
+  "hosted": [
+    { "name": "hosted", "players": 1 }
+  ]
+}

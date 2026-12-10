@@ -111,7 +111,7 @@ bool ABasicArmor::HandlePickup (AInventory *item)
 
 		armor->SaveAmount = FixedMul(armor->SaveAmount, G_SkillProperty(SKILLP_ArmorFactor));
 	}
-	if (Inventory != NULL)
+	if (Inventory != NULL && zs::ChainContinues (this))	// [rc4l] features/zscript
 	{
 		return Inventory->HandlePickup (item);
 	}
@@ -197,7 +197,7 @@ void ABasicArmor::AbsorbDamage (int damage, FName damageType, int &newdamage)
 			}
 		}
 	}
-	if (Inventory != NULL)
+	if (Inventory != NULL && zs::ChainContinues (this))	// [rc4l] features/zscript
 	{
 		Inventory->AbsorbDamage (damage, damageType, newdamage);
 	}
@@ -484,7 +484,7 @@ bool AHexenArmor::HandlePickup (AInventory *item)
 		}
 		return true;
 	}
-	else if (Inventory != NULL)
+	else if (Inventory != NULL && zs::ChainContinues (this))	// [rc4l] features/zscript
 	{
 		return Inventory->HandlePickup (item);
 	}
@@ -591,7 +591,7 @@ void AHexenArmor::AbsorbDamage (int damage, FName damageType, int &newdamage)
 			damage = newdamage;
 		}
 	}
-	if (Inventory != NULL)
+	if (Inventory != NULL && zs::ChainContinues (this))	// [rc4l] features/zscript
 	{
 		Inventory->AbsorbDamage (damage, damageType, newdamage);
 	}

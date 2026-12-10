@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sampleAt, angleApart, diffActors, diffMap, diffLines, readPaged, readWorld, recordServerHistory, netdiff, clientAgreement, DEFAULT_TOLERANCE } from "../src/netdiff.mjs";
+import { sampleAt, angleApart, diffActors, diffMap, diffLines, readPaged, readWorld, recordServerHistory, netdiff, clientAgreement, diffPlayers, diffLevel, diffScriptFields, seesField, DEFAULT_TOLERANCE } from "../src/netdiff.mjs";
 
 const actor = (netid, extra = {}) => ({ netid, c: "DoomImp", x: 0, y: 0, z: 0, angle: 90, health: 60, player: -1, ...extra });
 const sector = (i, extra = {}) => ({ i, floor: 0, ceiling: 128, light: 160, color: 16777215, fade: 0, desat: 0, floorTex: "F", ceilingTex: "C", ...extra });
@@ -118,6 +118,16 @@ test("netdiff sets the client's actors against the server at its heard tic and l
   assert.equal(r.compared.actors, 2);
 });
 
+test("netdiff holds a client's script objects to the server's by index", async () => {
+  const rows = (ticks) => ({ "net.state": { consoleplayer: 0 }, "world.actors": { actors: [], objects: [{ i: 2, c: "ModHandler", script: { ticks } }] } });
+  const server = await readWorld({ rpc: async (m) => rows([70])[m] }, { sides: false, script: true });
+  assert.deepEqual(server.objects, [{ netid: "object 2", c: "ModHandler", player: -1, script: { ticks: [70] } }]);
+  assert.deepEqual((await readWorld({ rpc: async (m) => ({ ...rows([1]), "world.actors": { actors: [] } })[m] }, { sides: false })).objects, []);
+  const reads = [server, await readWorld({ rpc: async (m) => rows([3])[m] }, { sides: false, script: true })];
+  const r = await netdiff({}, {}, { netfields: { "ModHandler.ticks": "all" }, deps: { record: async () => [], read: async () => reads.shift() } });
+  assert.deepEqual(r.diffs.map((d) => d.what), ["ModHandler object 2 ticks: [70]/[3] (server/client)"]);
+});
+
 test("each client agrees or fails by name", async () => {
   const clients = [{ c: "a", role: "player", player: 0 }, { c: "b", role: "observer", player: 1 }];
   const diff = async (sc, c) => (c === "a" ? { diffs: [], compared: { actors: 2, sectors: 3, sides: 4 } } : { diffs: [{ what: "sector 1: light 1/2 (server/client)" }], compared: {} });
@@ -125,4 +135,53 @@ test("each client agrees or fails by name", async () => {
   assert.equal(r.failed, 1);
   assert.equal(r.lines[0], "PASS MAP01 lan player player 0: 2 actors, 3 sectors, 4 sides");
   assert.match(r.lines[1], /^FAIL MAP01 lan observer player 1: 1 difference/);
+});
+
+test("a world read takes the players and level, and null from an engine without them", async () => {
+  const rows = { "net.state": {}, "world.actors": { actors: [] }, "world.playerstate": { players: [{ i: 0 }] }, "world.levelstate": { level: { gravity: 400 } } };
+  const w = await readWorld({ rpc: async (m) => rows[m] }, { sides: false });
+  assert.deepEqual(w.players, [{ i: 0 }]);
+  assert.deepEqual(w.level, { gravity: 400 });
+  const old = await readWorld({ rpc: async (m) => { if (m.startsWith("world.p") || m.startsWith("world.l")) throw new Error("unknown"); return rows[m]; } }, { sides: false });
+  assert.equal(old.players, null);
+  assert.equal(old.level, null);
+});
+
+test("players differ by their shared fields, and the client's own by its health, armor and inventory too", () => {
+  const p = (i, more = {}) => ({ i, health: 100, armor: 0, frags: 0, kills: 0, items: 0, secrets: 0, weapon: "Pistol", inventory: [["Clip", 50]], ...more });
+  assert.deepEqual(diffPlayers(null, [p(0)], 0), []);
+  assert.deepEqual(diffPlayers([p(0), p(1)], [p(0, { health: 50 }), p(1, { health: 10, kills: 2 })], 0).map((d) => d.what),
+    ["player 0: health 100/50 (server/client)", "player 1: kills 0/2 (server/client)"]);
+  assert.deepEqual(diffPlayers([p(0, { inventory: [["Shell", 20]] })], [p(0)], 0).map((d) => d.what), ['player 0: inventory [["Shell",20]]/[["Clip",50]] (server/client)']);
+  assert.deepEqual(diffPlayers([p(2)], [], 0).map((d) => d.what), ["player 2 only on the server"]);
+});
+
+test("the level differs field by field", () => {
+  assert.deepEqual(diffLevel({ gravity: 800 }, null), []);
+  assert.deepEqual(diffLevel({ gravity: 400, monsters: [1, 2] }, { gravity: 800, monsters: [1, 2] }).map((d) => d.what), ["level: gravity 400/800 (server/client)"]);
+  assert.deepEqual(diffLevel({ gravity: 400 }, { gravity: 400 }), []);
+});
+
+test("a script field reaches every client, or for an owner field the owner and whoever watches them", () => {
+  const pawn = { c: "NetPawn", netid: 5, player: 1, health: 100 };
+  assert.equal(seesField({ audience: "all" }, { player: -1 }, { player: 0 }), true);
+  assert.equal(seesField({ audience: "owner" }, pawn, { player: 1, watching: 1 }), true);
+  assert.equal(seesField({ audience: "owner" }, pawn, { player: 0, watching: 1 }), true);
+  assert.equal(seesField({ audience: "owner" }, pawn, { player: 0, watching: 0 }), false);
+  assert.equal(seesField({ audience: "owner" }, { player: -1 }, { player: -1, watching: -1 }), false);
+});
+
+test("script fields differ by audience, unsent values held where a client should not see them", () => {
+  const server = [{ c: "NetPawn", netid: 5, player: 1, health: 100, script: { Shown: [3], Secret: [7], other: [1] } }, { c: "NetPawn", netid: 6, player: 0, health: 100 },
+    { c: "NetPawn", netid: 9, player: 0, health: 100, script: { shown: [1] } }];
+  const expect = { "netpawn.shown": "all", "NetPawn.secret": { audience: "owner", unsent: [0] } };
+  const client = (shown, secret) => [{ c: "NetPawn", netid: 5, player: 1, health: 100, script: { shown, SECRET: secret } }, { c: "NetPawn", netid: 6, player: 0, health: 100, script: {} }];
+  assert.deepEqual(diffScriptFields(server, client([3], [7]), null, {}), []);
+  assert.deepEqual(diffScriptFields(server, client([3], [7]), expect, { player: 1, watching: 1 }), []);
+  assert.deepEqual(diffScriptFields(server, client([3], [0]), expect, { player: 0, watching: 0 }), []);
+  assert.deepEqual(diffScriptFields(server, client([2], [7]), expect, { player: 0, watching: 0 }).map((d) => d.what),
+    ["NetPawn 5 Shown: [3]/[2] (server/client)", "NetPawn 5 Secret: [0]/[7] (unsent/client)"]);
+  assert.deepEqual(diffScriptFields(server, [{ c: "NetPawn", netid: 5, player: 1, health: 100 }], expect, { player: 1 }).map((d) => d.what),
+    ["NetPawn 5 Shown: [3]/null (server/client)", "NetPawn 5 Secret: [7]/null (server/client)"]);
+  assert.deepEqual(diffScriptFields(server, client([3], [5]), { "NetPawn.secret": "owner" }, { player: 0, watching: 0 }), []);
 });

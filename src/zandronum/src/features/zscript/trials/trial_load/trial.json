@@ -1,0 +1,10 @@
+{
+  "what": "a ZSCRIPT lump with includes and a version line loads, and its uses of what FUA stubs or ignores give exactly the expected warnings",
+  "checks": [],
+  "warnings": [
+    "standin TrialLoadShape extends Shape2D (zscript/load/stubs.zs:2)",
+    "stub-cosmetic Screen.ClearStencil (zscript/load/stubs.zs:10)",
+    "shadow gameaction (zscript/load/stubs.zs:15)",
+    "stub-gameplay Wads.FindLump (zscript/load/stubs.zs:20)"
+  ]
+}

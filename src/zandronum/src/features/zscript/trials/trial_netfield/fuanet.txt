@@ -1,0 +1,2 @@
+// [rc4l] The HUD reads viaLocal through a local, which the compiler cannot tie to the console player, so this narrows it to the player's own client.
+NetFieldPlayer.viaLocal owner

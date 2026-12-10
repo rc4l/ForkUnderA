@@ -239,14 +239,11 @@ namespace
 		{ "fullscreenautoaspect",	ZXGI_PARSEONLY,   "db5efddf1" },	// aspect-aware fullscreen-image scaling modes; this base's DTA_Fullscreen is a fixed stretch with no aspect-mode plumbing
 		{ "BasicArmorClass",		ZXGI_PARSEONLY,   "0d43272c8" },	// overrides the ABasicArmor class; this base hardcodes RUNTIME_CLASS(ABasicArmor) at the armor-add sites, so honoring it needs a broader class-indirection change
 		// NOT-PORTABLE (ZScript class references / VM event handlers)
-		{ "statusbarclass",			ZXGI_UNSUPPORTED, "a1cc548af" },
 		{ "althudclass",			ZXGI_UNSUPPORTED, "a7f2df4fe" },
 		{ "MessageBoxClass",		ZXGI_UNSUPPORTED, "a1cc548af" },
 		{ "HelpMenuClass",			ZXGI_UNSUPPORTED, "58e66f480" },
 		{ "MenuDelegateClass",		ZXGI_UNSUPPORTED, "58e66f480" },
 		{ "defaultconversationmenuclass",ZXGI_UNSUPPORTED,"a1cc548af" },
-		{ "eventhandlers",			ZXGI_UNSUPPORTED, "a1cc548af" },
-		{ "addeventhandlers",		ZXGI_UNSUPPORTED, "a1cc548af" },
 		{ "statscreen_single",		ZXGI_UNSUPPORTED, "a1cc548af" },
 		{ "statscreen_coop",		ZXGI_UNSUPPORTED, "a1cc548af" },
 		{ "statscreen_dm",			ZXGI_UNSUPPORTED, "a1cc548af" },
@@ -441,6 +438,8 @@ void FMapInfoParser::ParseGameInfo()
 		GAMEINFOKEY_STRINGARRAY(creditPages, "CreditPage", 8, true)
 		GAMEINFOKEY_STRINGARRAY(PlayerClasses, "addplayerclasses", 0, false)
 		GAMEINFOKEY_STRINGARRAY(PlayerClasses, "playerclasses", 0, true)
+		GAMEINFOKEY_STRINGARRAY(EventHandlers, "addeventhandlers", 0, false)
+		GAMEINFOKEY_STRINGARRAY(EventHandlers, "eventhandlers", 0, true)
 		GAMEINFOKEY_MUSIC(titleMusic, titleOrder, "titleMusic")
 		GAMEINFOKEY_FLOAT(titleTime, "titleTime")
 		GAMEINFOKEY_FLOAT(advisoryTime, "advisoryTime")
@@ -463,7 +462,19 @@ void FMapInfoParser::ParseGameInfo()
 		GAMEINFOKEY_COLOR(defaultbloodcolor, "defaultbloodcolor")
 		GAMEINFOKEY_COLOR(defaultbloodparticlecolor, "defaultbloodparticlecolor")
 		GAMEINFOKEY_STRING(backpacktype, "backpacktype")
-		GAMEINFOKEY_STRING(statusbar, "statusbar")
+		// [rc4l] uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: each remembers its file, as the later of the two wins.
+		else if (nextKey.CompareNoCase("statusbar") == 0)
+		{
+			sc.MustGetToken(TK_StringConst);
+			gameinfo.statusbar = sc.String;
+			gameinfo.statusbarfile = Wads.GetLumpFile(sc.LumpNum);
+		}
+		else if (nextKey.CompareNoCase("statusbarclass") == 0)
+		{
+			sc.MustGetToken(TK_StringConst);
+			gameinfo.statusbarclass = sc.String;
+			gameinfo.statusbarclassfile = Wads.GetLumpFile(sc.LumpNum);
+		}
 		GAMEINFOKEY_MUSIC(intermissionMusic, intermissionOrder, "intermissionMusic")
 		GAMEINFOKEY_STRING(CursorPic, "CursorPic")
 		GAMEINFOKEY_BOOL(noloopfinalemusic, "noloopfinalemusic")

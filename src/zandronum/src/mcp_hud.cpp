@@ -65,8 +65,15 @@ void DBaseStatusBar::MCP_DumpMessages()
 {
 	for ( size_t layer = 0; layer < NUM_HUDMSGLAYERS; ++layer )
 	{
-		for ( DHUDMessage *msg = Messages[layer]; msg != NULL; msg = msg->Next )
+		for ( DHUDMessageBase *base = Messages[layer]; base != NULL; base = base->Next )
 		{
+			// [rc4l] A script's message (features/zscript) has no text of its own, so its class names it.
+			if ( !base->IsKindOf( RUNTIME_CLASS( DHUDMessage )))
+			{
+				Printf( "msg %d script %s\n", (int)layer, base->GetClass()->TypeName.GetChars() );
+				continue;
+			}
+			DHUDMessage *msg = static_cast<DHUDMessage *>( base );
 			FString line;
 			line.AppendFormat( "msg %d %.3f %.3f %d ", (int)layer, msg->Left, msg->Top, msg->Tics );
 			MCP_AppendSanitized( line, msg->SourceText );

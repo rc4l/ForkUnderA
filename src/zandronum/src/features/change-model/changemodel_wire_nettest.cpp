@@ -48,7 +48,8 @@ TEST(FuaModelDataWire, AreAppendedAfterTheLastExistingCommand) {
 	// [Doruk-Aksoy] The ids shipped before them keep their values, and they fit the SVC2 byte.
 	EXPECT_EQ(SVC2_FUASECTORSKYBOX + 1, SVC2_FUATHINGMODELDATA);
 	EXPECT_EQ(SVC2_FUATHINGMODELDATA + 1, SVC2_FUAPLAYERITEMMODELDATA);
-	EXPECT_EQ(SVC2_FUAPLAYERITEMMODELDATA + 1, NUM_SVC2_COMMANDS);
+	// [rc4l] Not the last, as features/zscript's interface event now follows them.
+	EXPECT_LT(SVC2_FUAPLAYERITEMMODELDATA, NUM_SVC2_COMMANDS);
 	EXPECT_LE(NUM_SVC2_COMMANDS, 0x100);
 }
 

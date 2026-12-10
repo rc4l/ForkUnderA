@@ -68,6 +68,9 @@ struct FName::NameManager::NameBlock
 
 // PRIVATE DATA DEFINITIONS ------------------------------------------------
 
+// [rc4l] The name arrays a growth replaced, kept for readers still holding one and freed with the table, so defined before it.
+static std::vector<void *> RetiredNameArrays;
+
 FName::NameManager FName::NameData;
 bool FName::NameManager::Inited;
 
@@ -237,8 +240,7 @@ int FName::NameManager::AddName (const char *text, unsigned int hash, unsigned i
 
 		NameEntry *grown = (NameEntry *)M_Malloc (MaxNames * sizeof(NameEntry));
 		if (NumNames > 0) memcpy (grown, NameArray, NumNames * sizeof(NameEntry));
-		static std::vector<NameEntry *> retired;
-		if (NameArray != NULL) retired.push_back (NameArray);
+		if (NameArray != NULL) RetiredNameArrays.push_back (NameArray);
 		NameArray = grown;
 	}
 
@@ -301,6 +303,8 @@ FName::NameManager::~NameManager()
 		M_Free (NameArray);
 		NameArray = NULL;
 	}
+	for (void *retired : RetiredNameArrays) M_Free (retired);
+	RetiredNameArrays.clear ();
 	NumNames = MaxNames = 0;
 	memset (Buckets, -1, sizeof(Buckets));
 }

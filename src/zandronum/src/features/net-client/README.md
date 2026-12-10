@@ -37,6 +37,11 @@ What a client does with what arrives from its server.
   client. Its floor is then read from the map's lines alone (`ComputeRereadFloorFromLines`, `P_FindFloorCeiling`),
   except for the console player, whose prediction keeps its own.
 
+- A client's packets are never resent, so the player it watches, which decides the owner-only script fields the server
+  sends it, goes in the packet that changes it and the next three, and again every 35th packet
+  (`DisplayPlayerRepeat`). An observer's lost `spynext` left it without the watched player's fields for good under 20%
+  loss (`trial_netfield`'s lossy configuration).
+
 ## Owns
 
 `cl_main.cpp`, `cl_main.h`, `cl_commands.cpp`, `cl_commands.h`, `cl_pred.cpp`, `cl_demo.cpp`, `cl_demo.h`,
@@ -45,7 +50,8 @@ What a client does with what arrives from its server.
 ## Public header
 
 `cl_main.h` (the connection, the server tic it holds), `cl_commands.h` (what a client sends) and `netclient.h`
-(`ParsedPackets`, the server packets applied, which the render copy refills on).
+(`ParsedPackets`, the server packets applied, which the render copy refills on, and `DisplayPlayerSent`/`DisplayPlayerDue`,
+the watched player's repeats).
 
 ## Files
 
@@ -61,7 +67,8 @@ What a client does with what arrives from its server.
   Zandronum 3.3; `cl_statistics.cpp`'s `NetGraph::Draw` only draws them) with its `_test.cpp`.
 - `computation/movedrain_compute.{h,cpp}` (`ComputeConsistentArrivals`, `ComputeMoveDrainOrder` on the server's own
   `ComputeRunsSecondMoveCmd`, `ComputeTickSavesPrevPosition`) with its `_test.cpp`.
-- `netclient.{h,cpp}` (the packets applied) and `rejoin.{h,cpp}` (the map command's reconnect).
+- `computation/displayplayer_compute.{h,cpp}` (`DisplayPlayerRepeat`) with its `_test.cpp`.
+- `netclient.{h,cpp}` (the packets applied, the watched player's repeats) and `rejoin.{h,cpp}` (the map command's reconnect).
 
 ## In-engine hooks
 
@@ -73,6 +80,8 @@ What a client does with what arrives from its server.
   (`tools/fuactl/scenarios/netmovebuffer.mjs`, `tools/fuactl/scenarios/clientdemo.mjs`).
 - `stats.cpp` `FStat::PrintStat` draws the net graph above the stats while `nettraffic` is one
   (`CLIENTSTATISTICS_DrawNetGraph`, `tools/fuactl/scenarios/netgraph.mjs`).
+- `cl_commands.cpp` `CLIENTCOMMANDS_ChangeDisplayPlayer` notes what it sent (`DisplayPlayerSent`), and `cl_main.cpp`
+  `CLIENT_SendCmd` sends the watched player again when due (`DisplayPlayerDue`).
 - `cl_main.cpp` `CLIENT_ParsePacket` is the seam `net/parse`, owned by the main thread, and counts the packet
   (`NoteParsedPacket`) for `features/gamecopy`'s fill.
 - `cl_main.cpp` `CLIENT_ReadPacketHeader` (the header kind, the ring slot, the overwritten slots, the jump warning) and

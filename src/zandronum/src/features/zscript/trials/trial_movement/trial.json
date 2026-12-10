@@ -1,0 +1,24 @@
+{
+  "what": "a PlayerPawn's CheckJump override jumps again in the air and its MovePlayer override dashes, on the server and as its own client predicts them at 150 ms of ping",
+  "checks": ["double", "dash"],
+  "settleTics": 35,
+  "room": true,
+  "uzdoom": "steps",
+  "steps": [
+    { "exec": "+jump", "tics": 2 },
+    { "exec": "-jump", "tics": 6 },
+    { "exec": "+jump", "tics": 2 },
+    { "exec": "-jump", "tics": 70 },
+    { "exec": "+user1", "tics": 4 },
+    { "exec": "-user1", "tics": 45 }
+  ],
+  "predict": { "roles": ["player"], "configs": ["lag"] },
+  "netfields": {
+    "TrialMover.airJumps": { "audience": "owner", "unsent": [0] },
+    "TrialMover.dashCooldown": { "audience": "owner", "unsent": [0] }
+  },
+  "hosted": [
+    { "name": "lag", "players": 1, "observers": 1, "lag": "150,0" },
+    { "name": "lossy", "players": 1, "lag": "150", "loss": "10" }
+  ]
+}

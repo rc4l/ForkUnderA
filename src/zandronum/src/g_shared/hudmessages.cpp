@@ -45,13 +45,16 @@
 #include "chat.h"
 #include "c_console.h"
 #include "st_hud.h"
+#include "features/zscript/zscript.h"	// [rc4l] a script message's overrides
 
 // [BC] This is just a boolean now.
 EXTERN_CVAR (Bool, con_scaletext)
 
-IMPLEMENT_POINTY_CLASS (DHUDMessage)
+IMPLEMENT_POINTY_CLASS (DHUDMessageBase)
  DECLARE_POINTER(Next)
 END_POINTERS
+
+IMPLEMENT_CLASS (DHUDMessage)
 
 IMPLEMENT_CLASS (DHUDMessageFadeOut)
 IMPLEMENT_CLASS (DHUDMessageFadeInOut)
@@ -206,6 +209,41 @@ void DHUDMessage::Serialize (FArchive &arc)
 	}
 	arc << VisibilityFlags;
 	arc << Style << Alpha;
+}
+
+//============================================================================
+//
+// DHUDMessageBase
+//
+// [rc4l] A script message's virtuals run its script overrides (features/zscript); an ACS message overrides them all.
+//
+//============================================================================
+
+void DHUDMessageBase::Serialize (FArchive &arc)
+{
+	Super::Serialize (arc);
+	// [rc4l] An ACS message writes its link where it always has, so only a script message writes it here.
+	if (!IsKindOf (RUNTIME_CLASS(DHUDMessage)))
+	{
+		arc << SBarID << Next;
+	}
+}
+
+bool DHUDMessageBase::Tick ()
+{
+	int remove = 0;
+	zs::UiOverride (this, zs::SO_MsgTick, {}, &remove);
+	return remove != 0;
+}
+
+void DHUDMessageBase::ScreenSizeChanged ()
+{
+	zs::UiOverride (this, zs::SO_MsgScreenSizeChanged);
+}
+
+void DHUDMessageBase::Draw (int bottom, int visibility)
+{
+	zs::UiOverride (this, zs::SO_MsgDraw, { bottom, visibility });
 }
 
 //============================================================================

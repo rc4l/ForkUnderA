@@ -1,33 +1,23 @@
+// [rc4l] Ported from uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: src/common/utility/memarena.cpp, which adds sized blocks, Calloc and Strdup to FUA's arena for the ZScript port.
 /*
 ** memarena.cpp
+**
 ** Implements memory arenas.
 **
 **---------------------------------------------------------------------------
-** Copyright 2010 Randy Heit
-** All rights reserved.
 **
-** Redistribution and use in source and binary forms, with or without
-** modification, are permitted provided that the following conditions
-** are met:
+** Copyright 2010-2016 Marisa Heit
+** Copyright 2017-2025 GZDoom Maintainers and Contributors
+** Copyright 2025-2026 UZDoom Maintainers and Contributors
 **
-** 1. Redistributions of source code must retain the above copyright
-**    notice, this list of conditions and the following disclaimer.
-** 2. Redistributions in binary form must reproduce the above copyright
-**    notice, this list of conditions and the following disclaimer in the
-**    documentation and/or other materials provided with the distribution.
-** 3. The name of the author may not be used to endorse or promote products
-**    derived from this software without specific prior written permission.
+** SPDX-License-Identifier: GPL-3.0-or-later
 **
-** THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR
-** IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
-** OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
-** IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT,
-** INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
-** NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
-** DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
-** THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-** (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
-** THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+**---------------------------------------------------------------------------
+**
+** Code written prior to 2026 is also licensed under:
+**
+** SPDX-License-Identifier: BSD-3-Clause
+**
 **---------------------------------------------------------------------------
 **
 ** A memory arena is used for efficient allocation of many small objects that
@@ -38,18 +28,23 @@
 */
 
 #include "doomtype.h"
-#include "m_alloc.h"
 #include "memarena.h"
-#include "c_dispatch.h"
-#include "zstring.h"
+#include "cmdlib.h"
 
-#define BLOCK_SIZE			(10*1024)
+#if __has_include("m_alloc.h")
+	#include "m_alloc.h"
+#else
+	#define M_Malloc malloc
+	#define M_Realloc realloc
+	#define M_Free free
+#endif
 
 struct FMemArena::Block
 {
 	Block *NextBlock;
 	void *Limit;			// End of this block
 	void *Avail;			// Start of free space in this block
+	void *alignme;			// align to 16 bytes.
 
 	void Reset();
 	void *Alloc(size_t size);
@@ -74,10 +69,11 @@ static inline void *RoundPointer(void *ptr)
 //
 //==========================================================================
 
-FMemArena::FMemArena()
+FMemArena::FMemArena(size_t blocksize)
 {
 	TopBlock = NULL;
 	FreeBlocks = NULL;
+	BlockSize = blocksize;
 }
 
 //==========================================================================
@@ -97,7 +93,7 @@ FMemArena::~FMemArena()
 //
 //==========================================================================
 
-void *FMemArena::Alloc(size_t size)
+void *FMemArena::iAlloc(size_t size)
 {
 	Block *block;
 
@@ -111,6 +107,26 @@ void *FMemArena::Alloc(size_t size)
 	}
 	block = AddBlock(size);
 	return block->Alloc(size);
+}
+
+void *FMemArena::Alloc(size_t size)
+{
+	return iAlloc((size + 15) & ~15);
+}
+
+void* FMemArena::Calloc(size_t size)
+{
+	size = (size + 15) & ~15;
+	auto mem = iAlloc(size);
+	memset(mem, 0, size);
+	return mem;
+}
+
+const char* FMemArena::Strdup(const char* str)
+{
+	char* p = (char*)Alloc(strlen(str) + 1);
+	strcpy(p, str);
+	return p;
 }
 
 //==========================================================================
@@ -149,6 +165,43 @@ void FMemArena::FreeAllBlocks()
 
 //==========================================================================
 //
+// FMemArena :: DumpInfo
+//
+// Prints some info about this arena
+//
+//==========================================================================
+
+FString FMemArena::DumpInfo()
+{
+	size_t allocated = 0;
+	size_t used = 0;
+	for (auto block = TopBlock; block != NULL; block = block->NextBlock)
+	{
+		allocated += BlockSize;
+		used += BlockSize - ((char*)block->Limit - (char*)block->Avail);
+	}
+	return FStringf("%zu bytes allocated, %zu bytes in use\n", allocated, used);
+}
+
+//==========================================================================
+//
+// FMemArena :: DumpInfo
+//
+// Dumps the arena to a file (for debugging)
+//
+//==========================================================================
+
+void FMemArena::DumpData(FILE *f)
+{
+	for (auto block = TopBlock; block != NULL; block = block->NextBlock)
+	{
+		auto used = BlockSize - ((char*)block->Limit - (char*)block->Avail);
+		fwrite(block, 1, used, f);
+	}
+}
+
+//==========================================================================
+//
 // FMemArena :: FreeBlockChain
 //
 // Frees a chain of blocks.
@@ -182,7 +235,7 @@ FMemArena::Block *FMemArena::AddBlock(size_t size)
 	// Search for a free block to use
 	for (last = &FreeBlocks, mem = FreeBlocks; mem != NULL; last = &mem->NextBlock, mem = mem->NextBlock)
 	{
-		if ((BYTE *)mem->Limit - (BYTE *)mem >= (ptrdiff_t)size)
+		if ((uint8_t *)mem->Limit - (uint8_t *)mem >= (ptrdiff_t)size)
 		{
 			*last = mem->NextBlock;
 			break;
@@ -191,17 +244,17 @@ FMemArena::Block *FMemArena::AddBlock(size_t size)
 	if (mem == NULL)
 	{
 		// Allocate a new block
-		if (size < BLOCK_SIZE)
+		if (size < BlockSize)
 		{
-			size = BLOCK_SIZE;
+			size = BlockSize;
 		}
 		else
 		{ // Stick some free space at the end so we can use this block for
 		  // other things.
-			size += BLOCK_SIZE/2;
+			size += BlockSize/2;
 		}
 		mem = (Block *)M_Malloc(size);
-		mem->Limit = (BYTE *)mem + size;
+		mem->Limit = (uint8_t *)mem + size;
 	}
 	mem->Reset();
 	mem->NextBlock = TopBlock;
@@ -219,7 +272,7 @@ FMemArena::Block *FMemArena::AddBlock(size_t size)
 
 void FMemArena::Block::Reset()
 {
-	Avail = RoundPointer(this + sizeof(*this));
+	Avail = RoundPointer(reinterpret_cast<char*>(this) + sizeof(*this));
 }
 
 //==========================================================================
@@ -279,10 +332,10 @@ FString *FSharedStringArena::Alloc(const FString &source)
 	unsigned int hash;
 	Node *strnode;
 
-	strnode = FindString(source, source.Len(), hash);
+	strnode = FindString(source.GetChars(), source.Len(), hash);
 	if (strnode == NULL)
 	{
-		strnode = (Node *)FMemArena::Alloc(sizeof(Node));
+		strnode = (Node *)iAlloc(sizeof(Node));
 		::new(&strnode->String) FString(source);
 		strnode->Hash = hash;
 		hash %= countof(Buckets);
@@ -317,7 +370,7 @@ FString *FSharedStringArena::Alloc(const char *source, size_t strlen)
 	strnode = FindString(source, strlen, hash);
 	if (strnode == NULL)
 	{
-		strnode = (Node *)FMemArena::Alloc(sizeof(Node));
+		strnode = (Node *)iAlloc(sizeof(Node));
 		::new(&strnode->String) FString(source, strlen);
 		strnode->Hash = hash;
 		hash %= countof(Buckets);
@@ -341,7 +394,7 @@ FSharedStringArena::Node *FSharedStringArena::FindString(const char *str, size_t
 
 	for (Node *node = Buckets[hash % countof(Buckets)]; node != NULL; node = node->Next)
 	{
-		if (node->Hash == hash && node->String.Len() == strlen && memcmp(&node->String[0], str, strlen) == 0)
+		if (node->Hash == hash && node->String.Len() == strlen && memcmp(node->String.GetChars(), str, strlen) == 0)
 		{
 			return node;
 		}

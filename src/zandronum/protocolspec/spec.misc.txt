@@ -579,3 +579,12 @@ Command FuaPlayerItemModelData
 	Class item
 	String data
 EndCommand
+
+# [rc4l] features/zscript: SendInterfaceEvent's event, which the one client it goes to runs as InterfaceProcess; its id is appended last.
+Command FuaInterfaceEvent
+	ExtendedCommand
+	String name
+	Long arg1
+	Long arg2
+	Long arg3
+EndCommand

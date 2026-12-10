@@ -30,7 +30,7 @@ struct FRemapTable
 	~FRemapTable();
 
 	FRemapTable &operator= (const FRemapTable &o);
-	bool operator==(const FRemapTable &o);
+	bool operator==(const FRemapTable &o) const;
 	void MakeIdentity();
 	void KillNative();
 	void UpdateNative();

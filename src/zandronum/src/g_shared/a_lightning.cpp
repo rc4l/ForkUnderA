@@ -13,6 +13,7 @@
 // [BC] New #includes.
 #include "network.h"
 #include "sv_commands.h"
+#include "features/zscript/zscript.h"   // [rc4l] WorldLightning
 
 static FRandom pr_lightning ("Lightning");
 
@@ -174,6 +175,8 @@ void DLightningThinker::LightningFlash ()
 	}
 
 nextflash: // [Dusk] Server jumps back in here
+	// [rc4l] features/zscript: WorldLightning before the lightning scripts, as on UZDoom.
+	zs::WorldLightning ();
 	bool bClientOnly = NETWORK_InClientMode();
 	FBehavior::StaticStartTypedScripts (SCRIPT_Lightning, NULL, false, 0, false, bClientOnly);	// [RH] Run lightning scripts
 

@@ -5,8 +5,8 @@
 cmake_minimum_required(VERSION 3.14)
 project(zandrox_tests CXX)
 
-# [rc4l] Tests build at C++17 with RTTI on so GoogleMock works, independent of the engine's C++11/-fno-rtti flags.
-set(CMAKE_CXX_STANDARD 17)
+# [rc4l] Tests build at the engine's C++20 with RTTI on so GoogleMock works, independent of the engine's -fno-rtti flag.
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 # [rc4l] Emit compile_commands.json so clang-tidy can find each translation unit's flags.
@@ -272,7 +272,9 @@ if(NET_TEST_SOURCES AND NOT EMSCRIPTEN)
     # code whose only heavy dependency is shimmed away, and a truncation bug in it reached players.
     "${ENGINE_SRC}/configfile.cpp"
     "${ENGINE_SRC}/zstring.cpp"
+    "${ENGINE_SRC}/utf8.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/shims/net/frandom_stub.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shims/net/m_alloc_stub.cpp"
     "${ENGINE_SRC}/huffman/bitreader.cpp"
     "${ENGINE_SRC}/huffman/bitwriter.cpp"
     "${ENGINE_SRC}/huffman/huffcodec.cpp"
@@ -329,6 +331,86 @@ if(NET_TEST_SOURCES AND NOT EMSCRIPTEN)
       PROPERTIES COMPILE_OPTIONS "-fno-sanitize=shift")
   endif()
   gtest_discover_tests(zandrox_tests_net)
+endif()
+
+# [rc4l] features/zscript's headless target, the ported compiler and interpreter on FUA's own object core with no engine linked.
+file(GLOB_RECURSE ZSCRIPT_TEST_SOURCES CONFIGURE_DEPENDS "${ENGINE_SRC}/features/zscript/*_zstest.cpp")
+# [rc4l] A cross build such as the browser's imports lemon and re2c from a native build, which this test build has none of.
+if(ZSCRIPT_TEST_SOURCES AND NOT CMAKE_CROSSCOMPILING)
+  # [rc4l] The engine's lemon and re2c, which generate the ZScript parser and scanner as in the engine build.
+  add_subdirectory("${ENGINE_SRC}/../tools/lemon" "${CMAKE_CURRENT_BINARY_DIR}/tools/lemon")
+  add_subdirectory("${ENGINE_SRC}/../tools/re2c" "${CMAKE_CURRENT_BINARY_DIR}/tools/re2c")
+  set(ZSCRIPT_DIR "${ENGINE_SRC}/features/zscript")
+  set(ZSCRIPT_GEN_DIR "${CMAKE_CURRENT_BINARY_DIR}/zscript-gen")
+  include("${ZSCRIPT_DIR}/zscript.cmake")
+  # [rc4l] __autostart.cpp first and zzautozend.cpp last bracket the class registrations, as in the engine's list.
+  add_executable(zandrox_tests_zscript
+    "${ENGINE_SRC}/__autostart.cpp"
+    ${ZSCRIPT_TEST_SOURCES}
+    "${CMAKE_CURRENT_SOURCE_DIR}/shims/zscript/headless.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shims/zscript/headless_services.cpp"
+    "${ENGINE_SRC}/features/zscript/headless/harness.cpp"
+    "${ENGINE_SRC}/features/zscript/headless/symboldump.cpp"
+    "${ENGINE_SRC}/dobject.cpp"
+    "${ENGINE_SRC}/dobjgc.cpp"
+    "${ENGINE_SRC}/dobjtype.cpp"
+    "${ENGINE_SRC}/m_alloc.cpp"
+    "${ENGINE_SRC}/name.cpp"
+    "${ENGINE_SRC}/zstring.cpp"
+    "${ENGINE_SRC}/utf8.cpp"
+    "${ENGINE_SRC}/zstrformat.cpp"
+    "${ENGINE_SRC}/superfasthash.cpp"
+    "${ENGINE_SRC}/cmdlib.cpp"
+    "${ENGINE_SRC}/features/strformat/computation/intmagnitude_compute.cpp"
+    "${ENGINE_SRC}/features/handoff/computation/lock_compute.cpp"
+    "${ENGINE_SRC}/features/name-memo/computation/namememo_compute.cpp"
+    "${ENGINE_SRC}/features/decorate-uzdoom/computation/clientside_compute.cpp"
+    "${ENGINE_SRC}/features/json/computation/json_compute.cpp" "${ENGINE_SRC}/features/json/computation/jsonread_compute.cpp"
+    "${ENGINE_SRC}/features/zscript/computation/dictionaryjson_compute.cpp"
+    "${ENGINE_SRC}/features/zscript/computation/scriptcvar_compute.cpp"
+    "${ENGINE_SRC}/features/zscript/computation/evalsource_compute.cpp"
+    "${ENGINE_SRC}/features/zscript/computation/fuzzmutate_compute.cpp"
+    "${ENGINE_SRC}/features/zscript/computation/calltrace_compute.cpp"
+    "${ENGINE_SRC}/features/zscript/computation/symboldump_compute.cpp"
+    "${ENGINE_SRC}/features/zscript/computation/nativestatus_compute.cpp"
+    "${ENGINE_SRC}/features/zscript/computation/decorateactions_compute.cpp"
+    "${ENGINE_SRC}/features/zscript/computation/loadreport_compute.cpp"
+    "${ENGINE_SRC}/features/zscript/computation/shadowstorage_compute.cpp"
+    "${ENGINE_SRC}/features/zscript/computation/events_compute.cpp"
+    "${ENGINE_SRC}/features/zscript/computation/fieldsjson_compute.cpp"
+    "${ENGINE_SRC}/features/zscript/computation/netschema_compute.cpp"
+    "${ENGINE_SRC}/features/zscript/computation/fusion_compute.cpp"
+    "${ENGINE_SRC}/features/zscript/computation/blocklayout_compute.cpp"
+    "${ENGINE_SRC}/features/zscript/computation/floatliteral_compute.cpp"
+    "${ENGINE_SRC}/features/net-snapshot/computation/scriptwire_compute.cpp"
+    "${ENGINE_SRC}/memarena.cpp"
+    "${ENGINE_SRC}/features/dtoa-lock/dtoalock.cpp"
+    "${ENGINE_SRC}/m_random.cpp" "${ENGINE_SRC}/sfmt/SFMT.cpp" "${ENGINE_SRC}/../zlib/crc32.c"
+    ${ZSCRIPT_SOURCES} ${ZSCRIPT_MATH_SOURCES}
+    "${ENGINE_SRC}/math/atan.c" "${ENGINE_SRC}/math/const.c" "${ENGINE_SRC}/math/isnan.c" "${ENGINE_SRC}/math/mtherr.c" "${ENGINE_SRC}/math/polevl.c"
+    "${ENGINE_SRC}/zzautozend.cpp")
+  target_include_directories(zandrox_tests_zscript BEFORE PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/shims/zscript" "${ENGINE_SRC}" "${ENGINE_SRC}/../gdtoa" "${CMAKE_CURRENT_BINARY_DIR}/gdtoa"
+    "${ZSCRIPT_GEN_DIR}" "${ENGINE_SRC}/math" "${ENGINE_SRC}/../zlib")
+  target_link_libraries(zandrox_tests_zscript PRIVATE GTest::gtest_main gdtoa)
+  # [rc4l] Where the harness reads FUA's script library and the trial mods.
+  target_compile_definitions(zandrox_tests_zscript PRIVATE ZS_LIBRARY_DIR="${ENGINE_SRC}/../wadsrc/static" ZS_ENGINE_DIR="${ENGINE_SRC}" ZS_TRIALS_DIR="${ENGINE_SRC}/features/zscript/trials" ZS_BENCH_DIR="${ENGINE_SRC}/features/zscript/bench")
+  if(MSVC)
+    target_compile_options(zandrox_tests_zscript PRIVATE /W3 /wd4996 /bigobj)
+    target_compile_definitions(zandrox_tests_zscript PRIVATE _USE_MATH_DEFINES _CRT_SECURE_NO_WARNINGS)
+  else()
+    target_compile_options(zandrox_tests_zscript PRIVATE -Wall -Wno-deprecated-declarations)
+    # [rc4l] The engine's math code spells MSVC's __forceinline, which the engine's own build defines away on other compilers.
+    target_compile_definitions(zandrox_tests_zscript PRIVATE __forceinline=inline)
+    if(NOT WIN32)
+      target_compile_definitions(zandrox_tests_zscript PRIVATE strnicmp=strncasecmp stricmp=strcasecmp)
+    endif()
+  endif()
+  if(ZANDROX_TESTS_SANITIZE)
+    target_compile_options(zandrox_tests_zscript PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer -g)
+    target_link_options(zandrox_tests_zscript PRIVATE -fsanitize=address,undefined)
+  endif()
+  gtest_discover_tests(zandrox_tests_zscript)
 endif()
 
 # [Kaori-Chani] features/net-snapshot's decoder fuzzer. It stays a program of its own rather than

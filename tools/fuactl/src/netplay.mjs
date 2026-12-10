@@ -108,7 +108,9 @@ export async function joinThroughBrowser(c, address, deps = {}, { lan = false } 
 export function clientLaunch(set, index, { lag = 0, loss = 0, jitter = 0, cvars = set.clientCvars || {}, forUser = false, files = set.files, via = "connect", args = [], userDir, engine, startCvars } = {}) {
   // [rc4l] -record starts a clientside demo only beside -connect on the command line, so a recording client connects that way.
   const reach = via === "browser" || via === "lan" ? {} : { connect: `127.0.0.1:${set.gamePort}`, connectArg: via === "launch" || args.includes("-record") };
-  return { port: set.basePort + 1 + index, iwad: set.iwad, extraArgs: [...clientArgs({ ...set, files }), ...args], cvars: clientCvars({ lag, loss, jitter, cvars }), allowOsInput: forUser, ...(userDir ? { userDir } : {}), ...(engine ? { engine } : {}), ...(startCvars ? { startCvars } : {}), ...reach };
+  // [rc4l] A set's clientSize gives every client that window, so two machines' HUDs lay out alike.
+  const size = set.clientSize ? { width: set.clientSize[0], height: set.clientSize[1] } : {};
+  return { port: set.basePort + 1 + index, iwad: set.iwad, extraArgs: [...clientArgs({ ...set, files }), ...args], cvars: clientCvars({ lag, loss, jitter, cvars }), allowOsInput: forUser, ...(userDir ? { userDir } : {}), ...(engine ? { engine } : {}), ...(startCvars ? { startCvars } : {}), ...size, ...reach };
 }
 
 // [Doruk-Aksoy] booted is the slot's instance when it was launched already (clientLaunch), as a set's first client is beside its server.
@@ -260,11 +262,11 @@ export async function closeNetplay(set, stop = stopInstance) {
 export async function launchNetplay(opts = {}, deps = {}) {
   const { launch = launchInstance, connect = attach, waitInLevel = cap.waitInLevel, stop = stopInstance, readLog = readEngineLog, portFree = udpPortFree, portWaitMs = scaled(15000), timeoutMs = scaled(60000) } = deps;
   const { iwad, map, files = [], players = 1, observers = 0, lag = "", loss = "", jitter = "", basePort = NETPLAY_BRIDGE_PORT, gamePort = NETPLAY_GAME_PORT,
-    forUser = false, cvars = {}, clientCvars: perClientCvars = {}, clientExtraArgs = [], broadcast = false, cheats = true, api = "vulkan" } = opts;
+    forUser = false, cvars = {}, clientCvars: perClientCvars = {}, clientExtraArgs = [], broadcast = false, cheats = true, api = "vulkan", clientSize = null } = opts;
   const roles = clientRoles({ players, observers });
   const lags = perClient(lag, roles.length), losses = perClient(loss, roles.length), jitters = perClient(jitter, roles.length);
   // [Doruk-Aksoy] The set keeps its clients' API, so a client added later runs on it too.
-  const set = { iwad, map, files, basePort, gamePort, api, clientCvars: perClientCvars, server: null, clients: [] };
+  const set = { iwad, map, files, basePort, gamePort, api, clientCvars: perClientCvars, server: null, clients: [], ...(clientSize ? { clientSize } : {}) };
   const specs = roles.map((role, i) => ({ role, lag: lags[i], loss: losses[i], jitter: jitters[i], cvars: perClientCvars, forUser: forUser && i === 0, args: clientExtraArgs[i] || [] }));
   // [Doruk-Aksoy] Checked before any launch, since the first client connects while its server boots and would join another engine holding the port; a worker's last server may still be letting go of it, hence the wait.
   if (!(await portFreeWithin(portFree, gamePort, portWaitMs))) throw new Error(`game port ${gamePort} is held by another engine, so its clients would join that one: run on another --port`);

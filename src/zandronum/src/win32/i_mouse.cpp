@@ -21,6 +21,7 @@
 #include "menu/menu.h"
 #include "features/frame/viewtrace.h"   // [rc4l] NoteRawMouse, NoteMouseGrabbed
 #include "features/mouse-capture/computation/nativemouse_compute.h"   // [Doruk-Aksoy] ComputeWantNativeMouse
+#include "features/zscript/inputwants.h"   // [rc4l] WantsNativeMouse
 
 // MACROS ------------------------------------------------------------------
 
@@ -274,6 +275,7 @@ void I_CheckNativeMouse(bool preferNative)
 	in.paused = paused != 0;
 	in.demoPlayback = demoplayback;
 	in.inputLocked = MCP_InputLocked();
+	in.scriptMouse = zs::WantsNativeMouse();
 	const bool want_native = zx::ComputeWantNativeMouse(in);
 
 	if (want_native != NativeMouse)

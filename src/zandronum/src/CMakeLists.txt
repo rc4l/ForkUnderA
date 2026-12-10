@@ -5,6 +5,11 @@ if( COMMAND cmake_policy )
 	cmake_policy( SET CMP0003 NEW )
 endif( COMMAND cmake_policy )
 
+# [rc4l] The engine compiles at C++20, the standard the ZScript compiler port needs; its dependencies keep their own.
+set( CMAKE_CXX_STANDARD 20 )
+set( CMAKE_CXX_STANDARD_REQUIRED ON )
+set( CMAKE_CXX_EXTENSIONS OFF )
+
 include( CheckCXXSourceCompiles )
 include( CheckFunctionExists )
 include( CheckCXXCompilerFlag )
@@ -426,29 +431,6 @@ if( "${CMAKE_CXX_COMPILER_ID}" STREQUAL "GNU" OR "${CMAKE_CXX_COMPILER_ID}" STRE
 	endif()
 	set( CMAKE_CXX_FLAGS "-Wall -Wextra -Wno-unused -Wno-unused-parameter -Wno-missing-field-initializers ${CMAKE_CXX_FLAGS}" )
 
-	# Use the highest C++ standard available since VS2015 compiles with C++14
-	# but we only require C++11.  The recommended way to do this in CMake is to
-	# probably to use target_compile_features, but I don't feel like maintaining
-	# a list of features we use.
-	CHECK_CXX_COMPILER_FLAG( "-std=c++14" CAN_DO_CPP14 )
-	if ( CAN_DO_CPP14 )
-		set ( CMAKE_CXX_FLAGS "-std=c++14 ${CMAKE_CXX_FLAGS}" )
-	else ()
-		CHECK_CXX_COMPILER_FLAG( "-std=c++1y" CAN_DO_CPP1Y )
-		if ( CAN_DO_CPP1Y )
-			set ( CMAKE_CXX_FLAGS "-std=c++1y ${CMAKE_CXX_FLAGS}" )
-		else ()
-			CHECK_CXX_COMPILER_FLAG( "-std=c++11" CAN_DO_CPP11 )
-			if ( CAN_DO_CPP11 )
-				set ( CMAKE_CXX_FLAGS "-std=c++11 ${CMAKE_CXX_FLAGS}" )
-			else ()
-				CHECK_CXX_COMPILER_FLAG( "-std=c++0x" CAN_DO_CPP0X )
-				if ( CAN_DO_CPP0X )
-					set ( CMAKE_CXX_FLAGS "-std=c++0x ${CMAKE_CXX_FLAGS}" )
-				endif ()
-			endif ()
-		endif ()
-	endif ()
 
 	# With standard Apple tools -stdlib=libc++ needs to be specified in order to get
 	# C++11 support using SDKs 10.7 and 10.8.
@@ -1172,6 +1154,12 @@ if( EMSCRIPTEN )
 else()
 	set( ZX_TICTIME_WAIT i_tictime_wait.cpp )
 endif()
+# [rc4l] features/zscript: the ported compiler and VM, its generated parser and scanner, and UZDoom's maths library.
+set( ZSCRIPT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/features/zscript )
+set( ZSCRIPT_GEN_DIR ${CMAKE_CURRENT_BINARY_DIR}/zscript-gen )
+include( ${ZSCRIPT_DIR}/zscript.cmake )
+include_directories( ${ZSCRIPT_GEN_DIR} )
+
 add_executable( zdoom WIN32
 	${HEADER_FILES}
 	${NOT_COMPILED_SOURCE_FILES}
@@ -1201,6 +1189,7 @@ add_executable( zdoom WIN32
 	c_consolebuffer.cpp
 	c_cvars.cpp
 	c_dispatch.cpp
+	superfasthash.cpp
 	c_expr.cpp
 	chat.cpp #ST
 	cl_commands.cpp #ST
@@ -1223,8 +1212,11 @@ add_executable( zdoom WIN32
 	deathmatch.cpp #ST
 	decallib.cpp
 	dobject.cpp
+	dobject_engine.cpp
 	dobjgc.cpp
+	dobjgc_engine.cpp
 	dobjtype.cpp
+	dobjtype_actor.cpp
 	domination.cpp #ST
 	doomdef.cpp
 	doomstat.cpp
@@ -1265,6 +1257,7 @@ add_executable( zdoom WIN32
 	m_oldrandom.cpp #ST
 	m_png.cpp
 	m_random.cpp
+	m_random_engine.cpp
 	m_specialpaths.cpp
 	maprotation.cpp #ST
 	memarena.cpp
@@ -1380,6 +1373,7 @@ add_executable( zdoom WIN32
 	za_misc.cpp #ZA
 	zstrformat.cpp
 	zstring.cpp
+	utf8.cpp
 	# [BL] Huffman is ZAN
 	huffman/bitreader.cpp
 	huffman/bitwriter.cpp
@@ -1864,6 +1858,7 @@ add_executable( zdoom WIN32
 	features/net-session/syncedcvars.cpp
 	features/net-replication/mapstate.cpp
 	features/net-replication/actorstate.cpp
+	features/net-replication/heldstate.cpp
 	features/net-replication/playerstate.cpp
 	features/net-replication/rotation.cpp
 	features/net-replication/translations.cpp
@@ -1876,6 +1871,26 @@ add_executable( zdoom WIN32
 	features/umapinfo/umapinfo.cpp
 	features/mapinfo-id24-interlevel/interlevel.cpp
 	features/autocompat/autocompat.cpp
+	${ZSCRIPT_SOURCES}
+	${ZSCRIPT_MATH_SOURCES}
+	features/zscript/engine/services.cpp
+	features/zscript/engine/library.cpp
+	features/zscript/engine/actors.cpp
+	features/zscript/engine/actornatives.cpp
+	features/zscript/engine/saves.cpp
+	features/zscript/engine/events.cpp
+	features/zscript/engine/players.cpp
+	features/zscript/engine/netwire.cpp
+	features/zscript/engine/netevents.cpp
+	features/zscript/engine/screen.cpp
+	features/zscript/engine/statusbar.cpp
+	features/zscript/engine/thinkers.cpp
+	features/zscript/engine/menus.cpp
+	features/zscript/engine/cvars.cpp
+	features/zscript/engine/decorateactions.cpp
+	features/zscript/engine/inventory.cpp
+	features/zscript/engine/weapons.cpp
+	features/statusbar-core/statusbarcore.cpp
 	zzautozend.cpp
 )
 
@@ -2158,15 +2173,6 @@ if( FUA_DILIGENT )
 		set( FUA_DILIGENT_PLATFORM_DIR Linux )
 	endif()
 	target_sources( zdoom PRIVATE ${FUA_DILIGENT_SOURCES} ${FUA_DILIGENT_PLATFORM_SOURCES} )
-	# [rc4l] Diligent's RefCountedObjectImpl.hpp uses std::align_val_t (aligned new), which is C++17.
-	# The engine compiles at C++14, and raising the whole tree for one dependency is exactly the kind
-	# of change that breaks something unrelated three files away -- so the bump is confined to the one
-	# translation unit that includes Diligent headers.
-	if( MSVC )
-		set_source_files_properties( ${FUA_DILIGENT_SOURCES} PROPERTIES COMPILE_FLAGS "/std:c++17" )
-	else()
-		set_source_files_properties( ${FUA_DILIGENT_SOURCES} PROPERTIES COMPILE_FLAGS "-std=c++17" )
-	endif()
 	target_compile_definitions( zdoom PRIVATE FUA_DILIGENT ${FUA_DILIGENT_PLATFORM} )
 	# [rc4l] Vulkan everywhere but the browser; volk for the entry points Diligent loaded, which dgdevice_vk.cpp reads the device's limits through.
 	if( NOT EMSCRIPTEN )
@@ -2260,6 +2266,7 @@ add_library( netsnapshot_layers OBJECT
 	features/net-snapshot/localpred.cpp
 	features/net-snapshot/movers.cpp
 	features/net-snapshot/polyobj.cpp
+	features/net-snapshot/scriptevents.cpp
 	features/net-snapshot/record.cpp
 # [Kaori-Chani] The format layer, which the tests have built all along and the game needs now that
 # it links the rest: a .zsnap frame is zstd, built above as fua_zstd.

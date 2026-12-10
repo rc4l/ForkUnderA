@@ -36,6 +36,11 @@ HeaderMetrics DefaultHeaderMetrics()
 	return m;
 }
 
+int ComputeShiftedOptionMenuPosition(int position, int off)
+{
+	return position > 0 ? position + off : position - off;
+}
+
 int MenuClearanceY(const HeaderMetrics &m)
 {
 	// Two conversions in one, both rounded UP because half a pixel of overlap is still overlap.

@@ -29,6 +29,9 @@
 #ifndef stricmp
 #define stricmp(x,y) strcasecmp(x,y)
 #endif
+#ifndef strnicmp
+#define strnicmp(x,y,z) strncasecmp(x,y,z)
+#endif
 #define _stricmp(x,y) strcasecmp(x,y)
 #define _itoa(x,y,z) itoa(x,y,z)
 

@@ -73,6 +73,8 @@
 #include "features/global-header/zx_globalheader.h" // [rc4l] the tab bar drawn over every menu
 #include "features/global-header/computation/globalheader_compute.h" // [Doruk-Aksoy] ComputeHeaderKeyRoute
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
+#include "features/zscript/zscript.h"   // [rc4l] script menus' ui overrides
+#include "features/zscript/inputwants.h"   // [rc4l] WantsGuiCapture
 
 //
 // Todo: Move these elsewhere
@@ -126,6 +128,9 @@ DMenu::DMenu(DMenu *parent)
 	
 bool DMenu::Responder (event_t *ev) 
 { 
+	int handled = 0;
+	if (ev->type == EV_GUI_Event && zs::MenuUiEvent(this, ev, handled)) return handled != 0;   // [rc4l] features/zscript
+	if (ev->type != EV_GUI_Event && zs::MenuInputEvent(this, ev, handled)) return handled != 0;   // [rc4l] features/zscript
 	bool res = false;
 	if (ev->type == EV_GUI_Event)
 	{
@@ -194,6 +199,8 @@ bool DMenu::Responder (event_t *ev)
 
 bool DMenu::MenuEvent (int mkey, bool fromcontroller)
 {
+	int handled = 0;
+	if (zs::UiOverride(this, zs::SO_MenuEvent, { mkey, fromcontroller }, &handled)) return handled != 0;   // [rc4l] features/zscript
 	switch (mkey)
 	{
 	case MKEY_Back:
@@ -230,6 +237,7 @@ void DMenu::Close ()
 	if (DMenu::CurrentMenu != NULL)
 	{
 		GC::WriteBarrier(DMenu::CurrentMenu);
+		zs::UiOverride(DMenu::CurrentMenu, zs::SO_MenuOnReturn);   // [rc4l] features/zscript
 	}
 	else
 	{
@@ -245,7 +253,9 @@ void DMenu::Close ()
 
 bool DMenu::MouseEvent(int type, int x, int y)
 {
-	return true;
+	int handled = 1;
+	zs::UiOverride(this, zs::SO_MenuMouseEvent, { type, x, y }, &handled);   // [rc4l] features/zscript
+	return handled != 0;
 }
 
 //=============================================================================
@@ -391,10 +401,12 @@ void DMenu::ReleaseCapture()
 
 void DMenu::Ticker () 
 {
+	zs::UiOverride(this, zs::SO_MenuTicker);   // [rc4l] features/zscript
 }
 
 void DMenu::Drawer () 
 {
+	if (zs::UiOverride(this, zs::SO_MenuDrawer)) return;   // [rc4l] features/zscript
 	if (this == DMenu::CurrentMenu && BackbuttonAlpha > 0 && m_show_backbutton >= 0 && m_use_mouse)
 	{
 		FTexture *tex = TexMan(gameinfo.mBackButton);
@@ -415,12 +427,14 @@ void DMenu::Drawer ()
 
 bool DMenu::DimAllowed()
 {
-	return true;
+	return !DontDim;   // [rc4l] features/zscript: a script menu's choice, which FUA's own leave false.
 }
 
 bool DMenu::TranslateKeyboardEvents()
 {
-	return true;
+	int translates = 1;
+	zs::UiOverride(this, zs::SO_MenuTranslateKeys, {}, &translates);   // [rc4l] features/zscript
+	return translates != 0;
 }
 
 //=============================================================================
@@ -724,6 +738,8 @@ void M_SetMenu(FName menu, int param)
 	}
 
 	// End of special checks
+
+	if (zs::OpenScriptMenu(menu, param)) return;   // [rc4l] features/zscript
 
 	FMenuDescriptor **desc = MenuDescriptors.CheckKey(menu);
 	if (desc != NULL)
@@ -1069,8 +1085,9 @@ bool M_Responder (event_t *ev)
 			}
 			return false;
 		}
+		// [rc4l] features/zscript: a script UI processor's clicks are its own, as UZDoom opens no menu on a click in a level.
 		else if (ev->type == EV_GUI_Event && ev->subtype == EV_GUI_LButtonDown && 
-				 ConsoleState != c_down && m_use_mouse)
+				 ConsoleState != c_down && m_use_mouse && !zs::WantsGuiCapture())
 		{
 			// [rc4l] A download finished while the player was away, so its join is waiting. Opening
 			// the menu is the one deliberate "I am ready to stop playing" gesture there is, so it is

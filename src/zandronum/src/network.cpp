@@ -546,6 +546,7 @@ void NETWORK_Construct( USHORT usPort, bool bAllocateLANSocket )
 		{ "DOOMDEFS", ALL_LUMPS, ns_global },
 		{ "GLDEFS", ALL_LUMPS, ns_global },
 		{ "DECORATE", ALL_LUMPS, ns_global },
+		{ "ZSCRIPT", ALL_LUMPS, ns_global },	// [rc4l] features/zscript: a mod's scripts, whose includes the compiler adds as DECORATE's parser adds its own
 		{ "LOADACS", ALL_LUMPS, ns_global },
 		{ "DEHACKED", ALL_LUMPS, ns_global },
 		{ "GAMEMODE", ALL_LUMPS, ns_global },

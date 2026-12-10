@@ -14,6 +14,12 @@ void NoteParsedPacket();
 // [rc4l] How many server packets this process has applied since it started.
 unsigned ParsedPackets();
 
+// [rc4l] A packet now tells the server this client watches `player` (CLIENTCOMMANDS_ChangeDisplayPlayer).
+void DisplayPlayerSent(int player);
+
+// [rc4l] Whether the packet being written should tell the server again that this client watches `viewing`, since a lost client packet is never resent.
+bool DisplayPlayerDue(int viewing);
+
 }} // namespace zx::netclient
 
 #endif // ZX_NETCLIENT_H

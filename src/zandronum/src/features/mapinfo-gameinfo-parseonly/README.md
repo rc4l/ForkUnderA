@@ -25,9 +25,9 @@ speeds).
 | fullscreenautoaspect | db5efddf1 | `DTA_Fullscreen` is a fixed stretch here |
 | BasicArmorClass | 0d43272c8 | the armor-add sites name `ABasicArmor` directly |
 
-**Not supported** (ZScript classes and event handlers): statusbarclass, althudclass,
-MessageBoxClass, HelpMenuClass, MenuDelegateClass, defaultconversationmenuclass, eventhandlers,
-addeventhandlers, statscreen_single, statscreen_coop, statscreen_dm.
+**Not supported** (ZScript classes): statusbarclass, althudclass,
+MessageBoxClass, HelpMenuClass, MenuDelegateClass, defaultconversationmenuclass, statscreen_single,
+statscreen_coop, statscreen_dm. eventhandlers and addeventhandlers start script event handlers (features/zscript).
 
 \* `a1cc548af` is the 2019 gamedata-reorg commit (the literal's earliest touch in the current path);
 the true introduction predates it.

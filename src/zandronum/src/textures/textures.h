@@ -492,6 +492,8 @@ public:
 	void UnloadAll ();
 
 	int NumTextures () const { return (int)Textures.Size(); }
+	// [rc4l] Where the live texture count is, which compiled ZScript bounds checks read.
+	const unsigned int *CountAddress () const { return &reinterpret_cast<const FArray &>(Textures).Count; }
 	void PrecacheLevel (void);
 
 	void WriteTexture (FArchive &arc, int picnum);

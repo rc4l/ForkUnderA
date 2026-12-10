@@ -114,6 +114,10 @@ void P_DropWeapon (player_t* player);
 void	P_FallingDamage (AActor *ent);
 bool	PLAYER_Responder( event_t *pEvent );
 void	P_PlayerThink (player_t *player);
+// [rc4l] features/zscript: the C++ bodies of PlayerPawn's PlayerThink, MovePlayer and CheckJump, which a script override's Super reaches.
+void	P_PlayerThinkNative (player_t *player);
+void	P_MovePlayerNative (player_t *player);
+void	P_CheckJumpNative (player_t *player);
 /*
 void	P_PredictPlayer (player_t *player);
 void	P_UnPredictPlayer ();
@@ -712,6 +716,7 @@ extern FBlockNode**		blocklinks; 	// for thing chains
 //
 void P_TouchSpecialThing (AActor *special, AActor *toucher);
 int  P_DamageMobj (AActor *target, AActor *inflictor, AActor *source, int damage, FName mod, int flags=0);
+int  P_DamageMobjNative (AActor *target, AActor *inflictor, AActor *source, int damage, FName mod, int flags=0);	// [rc4l] the engine's own, which a script override's Super call reaches
 void P_PoisonMobj (AActor *target, AActor *inflictor, AActor *source, int damage, int duration, int period, FName type);
 bool P_GiveBody (AActor *actor, int num, int max=0);
 void P_StealLife (AActor *self, int amount, int max, bool stealArmor, const PClass *armorbonustype);	// [Doruk-Aksoy] A_Saw and A_CustomPunch

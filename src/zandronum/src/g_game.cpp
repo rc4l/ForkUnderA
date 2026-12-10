@@ -157,6 +157,7 @@
 #include "features/mcp-bridge/computation/mcprpc_compute.h"   // [Doruk-Aksoy] zx::mcp::ComputeTiccmdSource
 #include "features/decorate-uzdoom/classprops.h"   // [Doruk-Aksoy] LookScale
 #include "features/gameinfo-movespeed/computation/movespeed_compute.h"   // [Doruk-Aksoy] ComputeTierMove, ComputeTurboThreshold
+#include "features/zscript/zscript.h"	// [rc4l] a script class's overrides of the engine virtuals
 
 static FRandom pr_dmspawn ("DMSpawn");
 static FRandom pr_pspawn ("PlayerSpawn");
@@ -1441,6 +1442,10 @@ const char* G_DescribeJoinMenuKey()
 //
 bool G_Responder (event_t *ev)
 {
+	// [rc4l] features/zscript: a script handler's InputProcess or UiProcess sees a key or GUI event first and may take it, as on UZDoom.
+	if (ev->type != EV_Mouse && zs::InputResponder (ev))
+		return true;
+
 	// any other key pops up menu if in demos
 	// [RH] But only if the key isn't bound to a "special" command
 	// [BB] We explicitly don't check if a client side demo is played to allow binding demo_pause, etc..
@@ -3315,7 +3320,12 @@ void GAME_CheckMode( void )
 	}
 
 	// Reset the status bar.
-	if ( NETWORK_GetState( ) != NETSTATE_SERVER )
+	// [rc4l] A mod's script status bar lives for the game, as UZDoom's does, and only watches the console player again.
+	if ( zx::net::IsServer( ) == false && gamestate != GS_TITLELEVEL && StatusBarOutlivesLevel( StatusBar ) )
+	{
+		StatusBar->AttachToPlayer( &players[consoleplayer] );
+	}
+	else if ( NETWORK_GetState( ) != NETSTATE_SERVER )
 	{
 		if ( StatusBar )
 		{
@@ -4172,7 +4182,7 @@ void GAME_ResetMap( bool bRunEnterScripts )
 				// Handle the spawn flags of the item.
 				pNewActor->HandleSpawnFlags( );
 
-				pNewActor->BeginPlay ();
+				zs::CallBeginPlay(pNewActor);
 				zx::cells::Refresh (pNewActor);	// [Doruk-Aksoy] features/blockmap-filter: BeginPlay may resize what it linked
 				if (!(pNewActor->ObjectFlags & OF_EuthanizeMe))
 				{
@@ -4357,7 +4367,7 @@ void GAME_ResetMap( bool bRunEnterScripts )
 			// Handle the spawn flags of the item.
 			pNewActor->HandleSpawnFlags( );
 
-			pNewActor->BeginPlay ();
+			zs::CallBeginPlay(pNewActor);
 			zx::cells::Refresh (pNewActor);	// [Doruk-Aksoy] features/blockmap-filter: BeginPlay may resize what it linked
 			if (!(pNewActor->ObjectFlags & OF_EuthanizeMe))
 			{

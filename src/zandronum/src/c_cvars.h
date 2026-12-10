@@ -272,6 +272,8 @@ public:
 		{ UCVarValue val; val.Bool = boolval; SetGenericRep (val, CVAR_Bool); return boolval; }
 	inline operator bool () const { return Value; }
 	inline bool operator *() const { return Value; }
+	// [rc4l] Where the value lives, for compiled scripts that read it in place.
+	const bool *ValueAddress () const { return &Value; }
 
 protected:
 	virtual void DoSet (UCVarValue value, ECVarType type);
@@ -297,6 +299,8 @@ public:
 		{ UCVarValue val; val.Int = intval; SetGenericRep (val, CVAR_Int); return intval; }
 	inline operator int () const { return Value; }
 	inline int operator *() const { return Value; }
+	// [rc4l] Where the value lives, for compiled scripts that read it in place.
+	const int *ValueAddress () const { return &Value; }
 
 	// [Dusk]
 	inline int GetPastValue() const { return PastValue; }
@@ -328,6 +332,8 @@ public:
 		{ UCVarValue val; val.Float = floatval; SetGenericRep (val, CVAR_Float); return floatval; }
 	inline operator float () const { return Value; }
 	inline float operator *() const { return Value; }
+	// [rc4l] Where the value lives, for compiled scripts that read it in place.
+	const float *ValueAddress () const { return &Value; }
 
 protected:
 	virtual void DoSet (UCVarValue value, ECVarType type);
@@ -354,6 +360,8 @@ public:
 		{ UCVarValue val; val.String = const_cast<char *>(stringrep); SetGenericRep (val, CVAR_String); return stringrep; }
 	inline operator const char * () const { return Value; }
 	inline const char *operator *() const { return Value; }
+	// [rc4l] Where the text pointer lives, for compiled scripts that read it in place.
+	char *const *ValueAddress () const { return &Value; }
 
 protected:
 	virtual void DoSet (UCVarValue value, ECVarType type);

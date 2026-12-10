@@ -38,6 +38,9 @@ TNT1 A 0
   `SendActorField`). A member UZDoom keeps read-only is a load error naming the action to use, such as `A_Warp` for
   `x` (`ComputeFieldWriteHint`), and so are `bouncefactor` and `wallbouncefactor`, which this engine keeps once per
   class. A `pitch` reads signed, as UZDoom's does (`ComputeSignedDegrees`).
+- `RunActionCall` runs one action as a block's call does, outside a block, for ZScript's natives that run DECORATE's
+  actions (features/zscript): the jump it takes, if it returns a state, its result, and the actors it hands back
+  with `HandBackActors`, as `A_FireProjectile` does its missile.
 - Line specials called as functions, which a client skips for an actor it does not make itself, as `A_CallSpecial`.
 - `bool(x)`, `int(x)` and `float(x)` casts (uzdoom@2ef51d0d50), and a bare word as the class or cvar a query names
   first, `GetCVar(name)` being `GetCVar("name")` as UZDoom's parameter parser reads it, and `CheckClass`'s class
@@ -85,7 +88,7 @@ sends (`ComputeBlockTakesJump`). The snapshot netcode's readers of a frame's act
 | `thingdef/thingdef.h` | Declares `ParseActionParameters`; `ACTION_SET_RESULT` and `ACTION_SET_RESULT_INT` report to `NoteResult` |
 | `thingdef/thingdef_exp.h` | `FxExpression::AsClassMember`, `AsArrayElement`; `ParseExpressionUnresolved` |
 | `thingdef/thingdef_exp.cpp` | In a block: assignments, prefix and postfix `++`/`--`, action calls (`ParseActionCall`), gated specials (`GateSpecialCall`); casts; a query's bare-word name |
-| `thingdef/thingdef_codeptr.cpp` | `DoJump` hands a block call's jump to `CaptureJump`; `ApplyJump` takes a block's returned jump; `WriteNativeField`, with `SetActorScale` and `SetActorRoll` split out of `A_SetScale` and `A_SetRoll` |
+| `thingdef/thingdef_codeptr.cpp` | `ZX_FireProjectile` hands its missile back (`HandBackActors`); `DoJump` hands a block call's jump to `CaptureJump`; `ApplyJump` takes a block's returned jump; `WriteNativeField`, with `SetActorScale` and `SetActorRoll` split out of `A_SetScale` and `A_SetRoll` |
 | `thingdef/thingdef_expression.cpp` | `FxClassMember` reads `pitch` signed |
 | `features/net-snapshot/capture.h/.cpp` | `SetFrameCallReader`, which `blocks.cpp` installs; `IsSpawnerState`, `MissileNeedsAim`, `snap_CosActionOk`, `snap_CosClientMakes` read a block's calls through it |
 | `features/net-snapshot/computation/follow_compute` | `ComputeCombinedAimNeed` |

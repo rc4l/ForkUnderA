@@ -645,10 +645,7 @@ void GlobalHeader_ShiftMenusDown( )
 			// drawer NEGATES it to get there -- so making an auto-positioned menu start lower means
 			// subtracting, not adding. Getting this backwards moves the title menus UP, into the
 			// exact overlap the shift exists to prevent.
-			if ( od->mPosition > 0 )
-				od->mPosition += off;
-			else
-				od->mPosition -= off;
+			od->mPosition = ComputeShiftedOptionMenuPosition( od->mPosition, off );
 		}
 	}
 }

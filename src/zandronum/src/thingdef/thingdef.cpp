@@ -67,6 +67,9 @@
 #include "features/decorate-uzdoom/clientside.h"
 #include "features/decorate-uzdoom/computation/duplicateclass_compute.h"
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
+#include "features/zscript/zscript.h"   // [rc4l] mods' ZSCRIPT, compiled between the engine's DECORATE and the mods'
+#include "features/zscript/computation/decorateorder_compute.h"
+#include "features/wad-library/computation/wadlibrary_compute.h"
 
 #include <string>
 
@@ -84,7 +87,7 @@ PSymbolTable		 GlobalSymbols;
 // fua_duplicateclasses keeps Zandronum's way, where the later one takes the name.
 //
 //==========================================================================
-PClass *DecoDerivedClass(const FScriptPosition &sc, PClass *parent, FName typeName)
+static PClass *DecoNamedClass(const FScriptPosition &sc, PClass *parent, FName typeName)
 {
 	using namespace zx::decorateuzdoom;
 	const PClass *existing = PClass::FindClass(typeName);
@@ -95,6 +98,14 @@ PClass *DecoDerivedClass(const FScriptPosition &sc, PClass *parent, FName typeNa
 		sc.Message(MSG_FATAL, "Tried to define class '%s' more than twice in the same file.", typeName.GetChars());
 	sc.Message(MSG_WARNING, "Tried to define class '%s' more than once. Renaming class to '%s'", typeName.GetChars(), renamed.c_str());
 	return parent->CreateDerivedClass(renamed.c_str(), parent->Size);
+}
+
+// [rc4l] features/zscript: a DECORATE actor whose parent a script declares or adopted takes its script type, virtual table and script fields.
+PClass *DecoDerivedClass(const FScriptPosition &sc, PClass *parent, FName typeName)
+{
+	PClass *cls = DecoNamedClass(sc, parent, typeName);
+	cls->DeriveScriptClass(0);
+	return cls;
 }
 
 //==========================================================================
@@ -171,32 +182,43 @@ FActorInfo *CreateNewActor(const FScriptPosition &sc, FName typeName, FName pare
 		info = ti->ActorInfo;
 	}
 
-	// Copy class lists from parent
-	info->ForbiddenToPlayerClass = parent->ActorInfo->ForbiddenToPlayerClass;
-	info->RestrictedToPlayerClass = parent->ActorInfo->RestrictedToPlayerClass;
-	info->VisibleToPlayerClass = parent->ActorInfo->VisibleToPlayerClass;
+	InheritActorInfo(info, parent->ActorInfo);
+	return info;
+}
 
-	if (parent->ActorInfo->DamageFactors != NULL)
+//==========================================================================
+//
+// [rc4l] The parent's class lists and damage, pain and colour tables, which a new actor class starts with; features/zscript's classes too.
+//
+//==========================================================================
+
+void InheritActorInfo(FActorInfo *info, const FActorInfo *parent)
+{
+	// Copy class lists from parent
+	info->ForbiddenToPlayerClass = parent->ForbiddenToPlayerClass;
+	info->RestrictedToPlayerClass = parent->RestrictedToPlayerClass;
+	info->VisibleToPlayerClass = parent->VisibleToPlayerClass;
+
+	if (parent->DamageFactors != NULL)
 	{
 		// copy damage factors from parent
 		info->DamageFactors = new DmgFactors;
-		*info->DamageFactors = *parent->ActorInfo->DamageFactors;
+		*info->DamageFactors = *parent->DamageFactors;
 	}
-	if (parent->ActorInfo->PainChances != NULL)
+	if (parent->PainChances != NULL)
 	{
 		// copy pain chances from parent
 		info->PainChances = new PainChanceList;
-		*info->PainChances = *parent->ActorInfo->PainChances;
+		*info->PainChances = *parent->PainChances;
 	}
-	if (parent->ActorInfo->ColorSets != NULL)
+	if (parent->ColorSets != NULL)
 	{
 		// copy color sets from parent
 		info->ColorSets = new FPlayerColorSetMap;
-		*info->ColorSets = *parent->ActorInfo->ColorSets;
+		*info->ColorSets = *parent->ColorSets;
 	}
 	info->Replacee = info->Replacement = NULL;
 	info->DoomEdNum = -1;
-	return info;
 }
 
 //==========================================================================
@@ -365,24 +387,39 @@ static void FinishThingdef()
 //
 //==========================================================================
 
+// [rc4l] Parses the DECORATE lumps one of LoadActors' passes reads.
+static void ParseDecorateLumps (zs::DecoratePass pass)
+{
+	int lastlump = 0, lump;
+	while ((lump = Wads.FindLump ("DECORATE", &lastlump)) != -1)
+	{
+		const char *wad = Wads.GetWadName (Wads.GetLumpFile (lump));
+		if (!zs::ComputeDecoratePassReads (pass, wad != NULL && zx::IsEngineOwnedName (wad)))
+			continue;
+		FScanner sc(lump);
+		ParseDecorate (sc);
+		// [Doruk-Aksoy] uzdoom@1b452194, 72791b33: which ZDOOMTRANS classes are the engine's own, for r_vanillatrans's auto modes.
+		zx::decorateuzdoom::VanillaTransClaimLump(lump);
+	}
+}
+
 void LoadActors ()
 {
 	ZX_ZONE("load/startup_actors");   // [Doruk-Aksoy] DECORATE read.
-	int lastlump, lump;
-
 	StateParams.Clear();
 	GlobalSymbols.ReleaseSymbols();
 	DropItemList.Clear();
 	FScriptPosition::ResetErrorCounter();
 	InitThingdef();
 	zx::decorateuzdoom::VanillaTransReset();
-	lastlump = 0;
-	while ((lump = Wads.FindLump ("DECORATE", &lastlump)) != -1)
+	// [rc4l] features/zscript: mods' ZSCRIPT compiles after the engine's DECORATE, whose actors scripts inherit, and before the mods', which inherit scripts' actors, as on UZDoom.
+	const bool scripts = zs::HasModScripts ();
+	ParseDecorateLumps (scripts ? zs::DecoratePass::Engine : zs::DecoratePass::All);
+	if (scripts)
 	{
-		FScanner sc(lump);
-		ParseDecorate (sc);
-		// [Doruk-Aksoy] uzdoom@1b452194, 72791b33: which ZDOOMTRANS classes are the engine's own, for r_vanillatrans's auto modes.
-		zx::decorateuzdoom::VanillaTransClaimLump(lump);
+		zs::LoadModScripts ();
+		ParseDecorateLumps (zs::DecoratePass::Mods);
+		zs::BuildModScripts ();
 	}
 	if (FScriptPosition::ErrorCounter > 0)
 	{

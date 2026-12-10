@@ -110,7 +110,8 @@ int GetRevisionNumber();
 // SoundActor pitch field below), so reusing their number would mean two different demo formats
 // sharing one version and every existing 0x21A demo being read with the wrong map-name width.
 // [Doruk-Aksoy] 0x21C: DEM_GIVECHEAT/DEM_TAKECHEAT amounts are longs (uzdoom@a2a1d214c0, which left the version alone).
-#define DEMOGAMEVERSION 0x21C	// [rc4l] 0x21A: SoundActor pitch field; 0x21B: full-length map names in demos
+// [rc4l] 0x21D: the scripts' replicated-field hash after the map checksum (features/zscript).
+#define DEMOGAMEVERSION 0x21D	// [rc4l] 0x21A: SoundActor pitch field; 0x21B: full-length map names in demos
 
 // Minimum demo version we can play.
 // Bump it whenever you change or remove existing DEM_ commands.
@@ -223,7 +224,8 @@ int GetRevisionNumber();
 // [Doruk-Aksoy] 4575: actors no longer save the fields their class holds for all of them, from SeeState to the ripper budgets (features/actor-layout, older saves read past in AActor::Serialize).
 // [Doruk-Aksoy] 4576: actors save their VisibleAngles and VisiblePitch, which A_SetVisibleRotation changes (features/decorate-uzdoom, guarded in AActor::Serialize).
 // [Doruk-Aksoy] 4577: actors save what A_ChangeModel and the model flag actions changed of their models (features/change-model, guarded in AActor::Serialize).
-#define SAVEVER 4577
+// [rc4l] 4578: the level saves its script event handlers after its thinkers, none when no scripts are loaded (features/zscript, guarded in ArchiveLevelHandlers).
+#define SAVEVER 4578
 
 
 #define SAVEVERSTRINGIFY2(x) #x

@@ -47,4 +47,9 @@ bool ReplayHUD()
 	return true;
 }
 
+const std::vector<zx::draw2d::Quad2D> *RecordedHUD()
+{
+	return g_valid ? &g_hud : nullptr;
+}
+
 }} // namespace zx::gameloop

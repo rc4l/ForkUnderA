@@ -96,6 +96,8 @@
 #include "features/net-replication/computation/actorstate_compute.h"   // [Doruk-Aksoy] ComputeSettledDeathZ
 #include "computation/playerskin_compute.h"
 #include "computation/inventoryselect_compute.h"	// [rc4l] ComputeSelectsInventory, ComputeInventoryBarTics
+#include "features/zscript/zscript.h"	// [rc4l] a script class's DamageMobj override
+#include "features/net-session/netrole.h"	// [rc4l] a client counts no kill of its own
 
 // [BC] Ugh.
 void SERVERCONSOLE_UpdatePlayerInfo( LONG lPlayer, ULONG ulUpdateFlags );
@@ -517,6 +519,9 @@ void AActor::Die (AActor *source, AActor *inflictor, int dmgflags)
 		target = source;
 	}
 
+	// [rc4l] features/zscript: WorldThingDied, as on UZDoom once the killer is the target.
+	zs::WorldThingDied (this, inflictor);
+
 	// [JM] Fire KILL type scripts for actor. Not needed for players, since they have the "DEATH" script type.
 	if (!player && !(flags7 & MF7_NOKILLSCRIPTS) && ((flags7 & MF7_USEKILLSCRIPTS) || gameinfo.forcekillscripts))
 	{
@@ -571,7 +576,8 @@ void AActor::Die (AActor *source, AActor *inflictor, int dmgflags)
 		P_ActivateThingSpecial(this, source, true); 
 	}
 
-	if (CountsAsKill())
+	// [rc4l] On a server or alone, whose count the level's change set sends a client.
+	if (CountsAsKill() && !zx::net::InClientMode( ))
 	{
 		level.killed_monsters++;
 		
@@ -755,6 +761,9 @@ void AActor::Die (AActor *source, AActor *inflictor, int dmgflags)
 			else
 				player->pSkullBot->PostEvent( BOTEVENT_KILLED_BYENVIORNMENT );
 		}
+
+		// [rc4l] features/zscript: PlayerDied before the death scripts, as on UZDoom.
+		zs::PlayerDied (int(player - players));
 
 		// Death script execution, care of Skull Tag
 		FBehavior::StaticStartTypedScripts (SCRIPT_Death, this, true);
@@ -1184,9 +1193,16 @@ static inline bool isFakePain(AActor *target, AActor *inflictor, int damage)
 	return ((target->flags7 & MF7_ALLOWPAIN && damage > 0) || ((inflictor != NULL) && (inflictor->flags7 & MF7_CAUSEPAIN)));
 }
 
-// Returns the amount of damage actually inflicted upon the target, or -1 if
-// the damage was cancelled.
+// [rc4l] features/zscript: a script class's DamageMobj override runs in place of the engine's, and its Super call reaches P_DamageMobjNative.
 int P_DamageMobj (AActor *target, AActor *inflictor, AActor *source, int damage, FName mod, int flags)
+{
+	if (target != NULL && (target->GetClass()->ScriptOverrides & zs::SO_DamageMobj)) return zs::CallDamageMobj (target, inflictor, source, damage, mod, flags);
+	return P_DamageMobjNative (target, inflictor, source, damage, mod, flags);
+}
+
+// Returns the amount of damage actually inflicted upon the target, or -1 if
+// the damage was cancelled; needevent is cleared once handlers heard a killing blow.
+static int DamageMobjBody (AActor *target, AActor *inflictor, AActor *source, int damage, FName mod, int flags, bool &needevent)
 {
 	MCP_SimTrace_Damage (target, inflictor, damage); // [ForkUnderA] sim tracer anchor (no-op unless FUA_MCP_BRIDGE)
 	unsigned ang;
@@ -1924,6 +1940,9 @@ thrust:
 		// Deaths are server side.
 		if ( NETWORK_InClientMode() == false )
 		{
+			// [rc4l] features/zscript: handlers hear the killing blow before the death, as on UZDoom.
+			zs::WorldThingDamaged (target, inflictor, source, MAX(0, damage), mod, flags);
+			needevent = false;
 			target->Die (source, inflictor, flags);
 		}
 		return damage;
@@ -2087,6 +2106,18 @@ dopain:
 		return -1;
 	}
 	return damage;
+}
+
+// [rc4l] features/zscript: the damage, then WorldThingDamaged for what it dealt unless a death already told the handlers, as UZDoom's DoDamageMobj does.
+int P_DamageMobjNative (AActor *target, AActor *inflictor, AActor *source, int damage, FName mod, int flags)
+{
+	// [rc4l] features/zscript: the inflictor, source and flags that inventory ModifyDamage and AbsorbDamage overrides receive.
+	zs::DamageScope scope (inflictor, source, flags);
+	bool needevent = true;
+	const int dealt = DamageMobjBody (target, inflictor, source, damage, mod, flags, needevent);
+	if (dealt > 0 && needevent)
+		zs::WorldThingDamaged (target, inflictor, source, dealt, mod, flags);
+	return dealt;
 }
 
 void P_PoisonMobj (AActor *target, AActor *inflictor, AActor *source, int damage, int duration, int period, FName type)
@@ -3690,6 +3721,8 @@ void PLAYER_LeavesGame( const ULONG ulPlayer )
 	// Run the disconnect scripts now that the player is leaving.
 	if ( NETWORK_InClientMode() == false )
 	{
+		// [rc4l] features/zscript: PlayerDisconnected before the disconnect scripts, as on UZDoom.
+		zs::PlayerDisconnected ( int(ulPlayer) );
 		FBehavior::StaticStartTypedScripts( SCRIPT_Disconnect, NULL, true, ulPlayer );
 		PLAYER_RemoveFriends ( ulPlayer );
 		PLAYER_ClearEnemySoundFields( ulPlayer );

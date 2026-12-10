@@ -1,15 +1,15 @@
 ---
 name: upstream-port
-description: How to port anything from GZDoom/UZDoom (or Zandronum's zandronum-stable) into ZandroX — staircase renderer batches, post-wall C++ features, scriptified features, and born-in-ZScript features — using the features/ pattern, the tripwire, the Rosetta index, and the fixed64 + manual-E2E verification gates. Use whenever bringing upstream code, features, or fixes into this engine.
+description: How to port anything from GZDoom/UZDoom (or Zandronum's zandronum-stable) into ZandroX — staircase renderer batches, post-wall C++ features, scriptified features, and born-in-ZScript features — using the features/ pattern, the scout, the Rosetta index, and the fixed64 + manual-E2E verification gates. Use whenever bringing upstream code, features, or fixes into this engine.
 ---
 
 # Porting upstream (GZDoom/UZDoom) work into ZandroX
 
 ZandroX is a fixed-point (64-bit 48.16), client/server engine. Upstream is float-sim and
 ZScript-heavy. Every port goes through ONE of four routes, decided by the scout — never freehand.
-Prior art and rationale: `docs/renderer-staircase.md`, `docs/zscript-insulation.md`,
-`docs/zscript-deep-checks.md`, `docs/hwrender-portability-scope.md` (the seam catalog — read §12
-before touching textures).
+Prior art and rationale: `docs/renderer-staircase.md`, `docs/hwrender-portability-scope.md` (the
+seam catalog — read §12 before touching textures). The routes below bring engine features into C++;
+ZScript itself (the language, the VM and its bindings) comes in through the `zscript` skill.
 
 ## Step 0 — always run the scout first
 
@@ -17,7 +17,7 @@ before touching textures).
 tools/backport-scout.sh ../UZDoom <upstream path>
 ```
 
-It answers: VM-tainted or clean, scriptification ancestor (Rosetta), and the delta since. Regenerate
+It answers: whether the file touches the script VM, scriptification ancestor (Rosetta), and the delta since. Regenerate
 the index after upstream pulls: `tools/zscript-rosetta-gen.sh <clone> > tools/data/zscript-rosetta.tsv`.
 
 When porting a specific fix rather than a whole file, trace it to its origin commit (`cd $UP && git log --oneline -- <path>` or `git log -S<symbol>`) and port that change with its rationale — don't reason from the HEAD snapshot alone.
@@ -47,8 +47,8 @@ Tag it `zandronum@<node>` (`provenance-links`).
 
 1. **Staircase batch** (renderer commits, 2013-12→2016-01 window): cherry-pick the upstream commits
    of one flight (see the flight table in `docs/renderer-staircase.md`), hand-merge around the
-   [BB]/[AK] Zandronum divergence. The window is verified ZScript-free; run the tripwire anyway.
-2. **Post-wall clean C++** (scout says CLEAN, e.g. `common/rendering`): adapt directly, but check
+   [BB]/[AK] Zandronum divergence. The window is ZScript-free.
+2. **Post-wall clean C++** (scout says NONE, e.g. `common/rendering`): adapt directly, but check
    the seam catalog first — never adopt their scene layer, texture model (`FGameTexture`), or frame
    loop wholesale; the hybrid attempt's 15 seams are the map of what goes wrong.
 3. **Scriptified feature** (Rosetta has an ancestor): take the C++ ancestor at `<commit>~1` as the
@@ -62,8 +62,8 @@ Tag it `zandronum@<node>` (`provenance-links`).
 
 - New feature → `features/<kebab-name>/` with a README listing every in-place engine edit.
 - Pure decisions → `features/<name>/computation/<x>_compute.{h,cpp}` + colocated `_test.cpp`.
-  Globbed into the tests only, so list each in the engine's `add_executable` too — **must be header-pure** (no engine/GL/SDL includes) and
-  C++14-clean (no namespace-scope `inline constexpr` variables).
+  Globbed into the tests only, so list each in the engine's `add_executable` too — **must be header-pure** (no engine/GL/SDL includes).
+  The engine and the tests both build at C++20.
 - Feature glue `.cpp` → add to `add_executable( zdoom … )` **before `zzautozend.cpp`** (the creg
   link-order rule); never a trailing `target_sources` for anything with `IMPLEMENT_CLASS`.
 - In-place edits to existing files stay in place; enumerate them in the feature README.
@@ -77,10 +77,10 @@ Tag it `zandronum@<node>` (`provenance-links`).
    the tripwire. Never rely on one platform's strictness to catch stragglers (the gluPerspective
    lesson: mac/linux tolerated a missed call for a full CI round because GLU was still linked
    there; only Windows enforced it).
-1. **Tripwires**: `tools/zscript-tripwire.sh` and `tools/removed-api-tripwire.sh` (both in CI). ZScript false-positive traps already excluded:
-   `GC::WriteBarrier` (2008 GC, ours) and `DEFINE_ACTION_FUNCTION` (classic DECORATE macro). If a
-   ported file needs its VM surface stripped, the F2DDrawer precedent says script exports are
-   typically self-contained blocks under ~6% of the file.
+1. **Tripwire**: `tools/removed-api-tripwire.sh` (in CI). A ported file's script exports (its
+   `DEFINE_ACTION_FUNCTION`s, `IFVIRTUAL` calls and fields) are left out of the C++ port and become
+   `features/zscript` bindings (the `zscript` skill); the F2DDrawer precedent says they are typically
+   self-contained blocks under ~6% of the file.
 2. **fixed64 audit** (see the `fixed64-widening` skill): every fixed→float crossing goes
    `int64 → double → float` (`features/hwrender/computation/vertexconvert_compute` is the tested
    reference); grep applied hunks for `fixed_t`, `FRACBITS`, `<<16`, `(int)` casts. Upstream code
@@ -154,7 +154,7 @@ script 2, DamageActor on a missing tid): its crash dialog lands on the user's sc
 
 ## Hard prohibitions
 
-- No ZScript VM code compiled into the engine, ever (`docs/zscript-insulation.md`).
+- No script VM code outside `features/zscript`; the base game stays C++ (the `zscript` skill).
 - No float-sim adoption; the sim stays fixed-point — conversions are draw-side and one-way.
 - No post-2016 `thingdef/*` cherry-picks (upstream DECORATE is VM-backed after 2016-10).
 - No second render pipeline coexisting with the first (the 15-seam lesson).

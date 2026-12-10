@@ -453,25 +453,25 @@ BOOL CALLBACK settings_Dialog_Callback( HWND hDlg, UINT Message, WPARAM wParam, 
 		TabCtrl_GetItemRect( edit, 0, &tabrect );
 
 		// Create the tabs.
-		tcitem.pszText = "Server information";
+		tcitem.pszText = const_cast<LPSTR>( "Server information" );
 		tcitem.lParam = (LPARAM) CreateDialogParam( g_hInst, MAKEINTRESOURCE( IDD_SERVERSETTINGS_SERVERTAB ), hDlg, (DLGPROC)settings_ServerTab_Callback, (LPARAM) edit );
 		TabCtrl_InsertItem( edit, 0, &tcitem );
 		SetWindowPos( (HWND) tcitem.lParam, HWND_TOP, tcrect.left + 3, tcrect.top + tabrect.bottom + 3,
 			tcrect.right - tcrect.left - 8, tcrect.bottom - tcrect.top - tabrect.bottom - 8, 0 );
 
-		tcitem.pszText = "Gameplay";
+		tcitem.pszText = const_cast<LPSTR>( "Gameplay" );
 		tcitem.lParam = (LPARAM) CreateDialogParam( g_hInst, MAKEINTRESOURCE( IDD_SERVERSETTINGS_GAMEPLAYTAB ), hDlg, (DLGPROC)settings_GameplayTab_Callback, (LPARAM) edit );
 		TabCtrl_InsertItem( edit, 1, &tcitem );		
 		SetWindowPos( (HWND) tcitem.lParam, HWND_TOP, tcrect.left + 3, tcrect.top + tabrect.bottom + 3,
 			tcrect.right - tcrect.left - 8, tcrect.bottom - tcrect.top - tabrect.bottom - 8, 0 );
 
-		tcitem.pszText = "Access";
+		tcitem.pszText = const_cast<LPSTR>( "Access" );
 		tcitem.lParam = (LPARAM) CreateDialogParam( g_hInst, MAKEINTRESOURCE( IDD_SERVERSETTINGS_ACCESSTAB ), hDlg, (DLGPROC)settings_AccessTab_Callback, (LPARAM) edit );
 		TabCtrl_InsertItem( edit, 3, &tcitem );		
 		SetWindowPos( (HWND) tcitem.lParam, HWND_TOP, tcrect.left + 3, tcrect.top + tabrect.bottom + 3,
 			tcrect.right - tcrect.left - 8, tcrect.bottom - tcrect.top - tabrect.bottom - 8, 0 );
 
-		tcitem.pszText = "Administration";
+		tcitem.pszText = const_cast<LPSTR>( "Administration" );
 		tcitem.lParam = (LPARAM) CreateDialogParam( g_hInst, MAKEINTRESOURCE( IDD_SERVERSETTINGS_ADMINTAB ), hDlg, (DLGPROC)settings_AdminTab_Callback, (LPARAM) edit );
 		TabCtrl_InsertItem( edit, 4, &tcitem );		
 		SetWindowPos( (HWND) tcitem.lParam, HWND_TOP, tcrect.left + 3, tcrect.top + tabrect.bottom + 3,

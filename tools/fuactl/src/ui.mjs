@@ -73,8 +73,24 @@ export function padDpadEvent(dir, down = true) {
   return { evtype: down ? EV_KEYDOWN : EV_KEYUP, subtype: 0, data1: padDpadKeycode(dir), data2: 0 };
 }
 
+// [rc4l] A letter key's DirectInput scan code, which raw key events carry and the game's bindings read.
+const LETTER_ROWS = [["qwertyuiop", 16], ["asdfghjkl", 30], ["zxcvbnm", 44]];
+export function letterKeycode(letter) {
+  const l = String(letter).toLowerCase();
+  for (const [row, first] of LETTER_ROWS) if (l.length === 1 && row.includes(l)) return first + row.indexOf(l);
+  throw new Error(`not a letter key: ${letter}`);
+}
+
 // ---- Client-driving helpers ------------------------------------------------
 const post = (c, ev) => c.rpc("input.event", ev);
+
+// [rc4l] A letter key pressed and released in the game, as a player presses it, so whatever it is bound to runs.
+export async function pressKey(c, letter, { delay = 60 } = {}) {
+  const data1 = letterKeycode(letter);
+  await post(c, { evtype: EV_KEYDOWN, subtype: 0, data1, data2: 0 });
+  await sleep(delay);
+  await post(c, { evtype: EV_KEYUP, subtype: 0, data1, data2: 0 });
+}
 
 export async function menuNav(c, steps, { delay = 60 } = {}) {
   for (const s of steps) {

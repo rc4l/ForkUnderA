@@ -1,0 +1,7 @@
+{
+  "what": "a mod whose class replaces an actor and then fails to compile is skipped, and the actor it replaced still spawns as itself",
+  "checks": [],
+  "warnings": ["skipped zscript.zs"],
+  "summon": "DoomImp",
+  "uzdoom": "error"
+}

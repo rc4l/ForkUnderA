@@ -356,8 +356,9 @@ public:
 		AltFire,
 		EitherFire
 	};
-	bool CheckAmmo (int fireMode, bool autoSwitch, bool requireAmmo=false, int ammocount = -1);
-	bool DepleteAmmo (bool altFire, bool checkEnough=true, int ammouse = -1, bool forceammouse = false);	// [Doruk-Aksoy] forceammouse: uzdoom, for MBF21's A_ConsumeAmmo
+	// [rc4l] features/zscript: virtual, as UZDoom's are, so a script weapon's overrides run.
+	virtual bool CheckAmmo (int fireMode, bool autoSwitch, bool requireAmmo=false, int ammocount = -1);
+	virtual bool DepleteAmmo (bool altFire, bool checkEnough=true, int ammouse = -1, bool forceammouse = false);	// [Doruk-Aksoy] forceammouse: uzdoom, for MBF21's A_ConsumeAmmo
 
 	enum
 	{
@@ -593,5 +594,8 @@ public:
 
 // [Dusk]
 extern TArray<unsigned short> g_keysFound;
+
+// [rc4l] features/zscript: each inventory class's script shim, which its IMPLEMENT_CLASS registers.
+#include "features/zscript/inventoryshim.h"
 
 #endif //__A_PICKUPS_H__
