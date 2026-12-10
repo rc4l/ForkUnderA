@@ -115,7 +115,9 @@ server's log, and each client's world must agree with the server's, with no repl
 the trial plays in a generated lit room as MAP01 in place of the IWAD's, whose flickering lights each client runs alone.
 
 `hosted` may instead list configurations, each with a `name`, its `players` and `observers`, per-client `lag` and
-`loss` as `fuactl netplay` takes them, and `"lateJoin": true` for a client that joins once the steps ran. `steps` run
+`loss` as `fuactl netplay` takes them, and `"lateJoin": true` for a client that joins once the steps ran. A client
+under loss resends its commands (`cl_backupcommands 3`), as a server leaves a player unarmed whose one weapon select
+was lost. `steps` run
 on the clients of a role (`player` when none is named, `server` for the server) once the trial settled: `{"exec":
 "bind k netevent ping"}` types a command, `{"key": "k"}` presses a letter key as a player does, `{"type": "hi"}` types text as GUI
 character events, `{"read": ["Taps"]}`

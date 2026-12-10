@@ -255,11 +255,14 @@ export function judgeLaunchFor(spec, exec = cap.exec, waitTics = cap.waitTics, p
   };
 }
 
+// [rc4l] A lossy client resends its commands for this many tics, as a server waits for a spawned client's one weapon select and one lost leaves it unarmed there.
+export const LOSSY_BACKUP_COMMANDS = 3;
+
 // [rc4l] A hosted trial's netplay configurations as trial.json's hosted lists them, one object standing for one named "hosted": players, observers, per-client lag and loss, and a late joiner.
 export function hostedConfigs(spec) {
   if (!spec.hosted) return [];
   const list = Array.isArray(spec.hosted) ? spec.hosted : [{ name: "hosted", ...spec.hosted }];
-  return list.map((h) => ({ name: h.name, players: h.players ?? 1, observers: h.observers ?? 0, ...(h.lag ? { lag: h.lag } : {}), ...(h.loss ? { loss: h.loss } : {}), lateJoin: !!h.lateJoin }));
+  return list.map((h) => ({ name: h.name, players: h.players ?? 1, observers: h.observers ?? 0, ...(h.lag ? { lag: h.lag } : {}), ...(h.loss ? { loss: h.loss, clientCvars: { cl_backupcommands: LOSSY_BACKUP_COMMANDS } } : {}), lateJoin: !!h.lateJoin }));
 }
 
 // [rc4l] A trial's steps in a netgame: each run on every member of its role (the server for "server", players when it names none), a command typed in the console, a letter key pressed or the screen read, then the tics it asks for; a read's missing texts come back as faults.

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
-import { trialFiles, trialSpec, trialPk3, trialResults, judgeTrialLog, uzdoomScriptErrors, trialArg, runTrialInUzdoom, loadWarnings, judgeWarnings, judgeLaunchFor, trialState, judgeSaveLoad, hostedConfigs, judgeHostedFor, runTrialSteps, runLaunchSteps, judgeChecks, hudJudge, predictVerdict, predictJudge, uzdoomStepChain, uzdoomSaveLoadChain, missingText, TRIALS_DIR, SETTLE_TICS } from "../scenarios/zscripttrial.mjs";
+import { trialFiles, trialSpec, trialPk3, trialResults, judgeTrialLog, uzdoomScriptErrors, trialArg, runTrialInUzdoom, loadWarnings, judgeWarnings, judgeLaunchFor, trialState, judgeSaveLoad, hostedConfigs, LOSSY_BACKUP_COMMANDS, judgeHostedFor, runTrialSteps, runLaunchSteps, judgeChecks, hudJudge, predictVerdict, predictJudge, uzdoomStepChain, uzdoomSaveLoadChain, missingText, TRIALS_DIR, SETTLE_TICS } from "../scenarios/zscripttrial.mjs";
 import { readPk3, readWad } from "../src/udmf.mjs";
 
 const spec = (checks) => ({ name: "t", checks, what: "w", map: "MAP01", settleTics: 1 });
@@ -160,7 +160,7 @@ test("a hosted trial plays each configuration it lists, or one named hosted", ()
   assert.deepEqual(hostedConfigs({ hosted: { players: 2 } }), [{ name: "hosted", players: 2, observers: 0, lateJoin: false }]);
   assert.deepEqual(hostedConfigs({ hosted: { observers: 1 } }), [{ name: "hosted", players: 1, observers: 1, lateJoin: false }]);
   assert.deepEqual(hostedConfigs({ hosted: [{ name: "lan", observers: 1, lateJoin: true }, { name: "lossy", observers: 1, loss: "0,10", lag: "50" }] }),
-    [{ name: "lan", players: 1, observers: 1, lateJoin: true }, { name: "lossy", players: 1, observers: 1, lag: "50", loss: "0,10", lateJoin: false }]);
+    [{ name: "lan", players: 1, observers: 1, lateJoin: true }, { name: "lossy", players: 1, observers: 1, lag: "50", loss: "0,10", clientCvars: { cl_backupcommands: LOSSY_BACKUP_COMMANDS }, lateJoin: false }]);
 });
 
 test("a check fails when it failed or logged nothing, or failed unexpected", () => {
