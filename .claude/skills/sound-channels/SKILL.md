@@ -60,6 +60,10 @@ server crashes at startup (a separate bug, `G_InitNew` → `SetLogText` with no 
 | `FuaOvStopAll` | `A_StopAllSounds` stops every slot, `CHAN_AUTO`'s overlapping one too. |
 | `FuaOvVolume` | `A_SoundVolume` sets a slot's loop to 0.25 and holds 3 at 1; a late joiner hears the record's 0.25 (a server sends 1/127 steps, so 0.24 passes). |
 | `FuaOvIfNotSame` | `A_StartSoundIfNotSame` skips a sound checked against itself and starts one checked against another. |
+| `FuaOvSingularFlag` | `CHANF_SINGULAR` on two slots starts the loop once, and the flag (`0x20000`) reaches a client. |
+| `FuaOvSingularTwice` | A `$singular` loop on two slots in one tic plays once; on the game thread the second's evicted copy once refused the first, so neither played. |
+| `FuaOvLocal` | A `CHANF_LOCAL` loop on an emitter plays for no one, since no player views from it. |
+| `FuaOvLocalItem` | A pickup `give`n to the player: its `CHANF_LOCAL` loop plays unplaced for that player alone, and in a netgame an observer hears its `ATTN_NONE` loop and not the local one. |
 
 A new channel rule gets an emitter in `make_pk3.py`'s `CASES` and a row in `check.mjs`'s `RULES`,
 named for what it checks.
@@ -70,11 +74,11 @@ named for what it checks.
 (`+` = it overlaps), its `ChanFlags` in hex, its volume after the `$fua_allow_amplify` limit, and the
 device gain (`snd_sfxvolume` × volume × the mono pan lift × rolloff; 0 when muted). Flag bits:
 `1` 3D, `8` LISTENERZ, `0x10` MAYBE_LOCAL, `0x20` UI, `0x40` NOPAUSE, `0x80` AREA, `0x100` LOOP,
-`0x200`/`0x400`/`0x800` internal, `0x1000` NOSTOP, `0x2000` OVERLAP.
+`0x200`/`0x400`/`0x800` internal, `0x1000` NOSTOP, `0x2000` OVERLAP, `0x20000` SINGULAR.
 
 ## What bites
 
-- **A netgame runs the snapshot netcode unless told otherwise.** There `FuaOvCut`, `FuaOvLoopFlag` and `FuaOvStart`'s
+- **A netgame runs the snapshot netcode unless told otherwise.** There `FuaOvCut`, `FuaOvPlayPitch` (the sound-id route carries no pitch) and `FuaOvStart`'s
   stop 3 s in fail on the player (the sounds sit on the mirror, the stock commands reach the hidden legacy copy), which
   the netcode author holds (`.claude/notes/snapshot-sound-findings.md` in the main checkout). `--cvar fua_snap=0` runs
   the legacy netcode, where all of them pass.

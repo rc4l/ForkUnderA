@@ -78,6 +78,7 @@ static_assert(ZX_CHAN_NOPAUSE == CHAN_NOPAUSE, "channel mirror out of sync");
 static_assert(ZX_CHAN_LOOP == CHAN_LOOP, "channel mirror out of sync");
 static_assert(ZX_CHAN_NOSTOP == CHAN_NOSTOP, "channel mirror out of sync");
 static_assert(ZX_CHAN_OVERLAP == CHAN_OVERLAP, "channel mirror out of sync");
+static_assert(ZX_CHAN_LOCAL == CHAN_LOCAL && ZX_CHAN_SINGULAR == CHAN_SINGULAR, "channel mirror out of sync");
 static_assert(ZX_CHAN_EVICTED == CHAN_EVICTED && ZX_CHAN_QUEUED == CHAN_QUEUED, "channel mirror out of sync");
 static_assert(ZX_ROLLOFF_LOG == ROLLOFF_Log, "rolloff mirror out of sync");
 
@@ -1247,7 +1248,7 @@ static FSoundChan *S_StartSound(AActor *actor, const sector_t *sec, const FPolyO
 	}
 
 	// If this is a singular sound, don't play it if it's already playing.
-	if (sfx->bSingular && S_CheckSingular(sound_id))
+	if (ComputeIsSingular(sfx->bSingular, chanflags) && S_CheckSingular(sound_id))
 	{
 		chanflags |= CHAN_EVICTED;
 	}
@@ -1468,7 +1469,7 @@ void S_RestartSound(FSoundChan *chan)
 
 	// If this is a singular sound, don't play it if it's already playing.
 	// [Doruk-Aksoy] Not counting chan itself, which a tic on the game thread queued and so is linked before it plays.
-	if (sfx->bSingular && S_CheckSingular(chan->SoundID, chan))
+	if (ComputeIsSingular(sfx->bSingular, chan->ChanFlags) && S_CheckSingular(chan->SoundID, chan))
 		return;
 
 	sfx = S_LoadSound(sfx);
@@ -1532,15 +1533,17 @@ void S_RestartSound(FSoundChan *chan)
 //
 //==========================================================================
 
-void S_Sound (int channel, FSoundID sound_id, float volume, float attenuation, bool bSoundOnClient, int pitch) // [EP] Added bSoundOnClient. [rc4l] explicit pitch.
+void S_Sound (int channel, FSoundID sound_id, float volume, float attenuation, bool bSoundOnClient, int pitch, float startTime) // [EP] Added bSoundOnClient. [rc4l] explicit pitch.
 {
-	S_StartSound (NULL, NULL, NULL, NULL, channel, sound_id, volume, attenuation, NULL, pitch);
+	// [Doruk-Aksoy] uzdoom@b7e1a35e6f: a local sound's CHAN_NOSTOP weighs the sounds with no source, as UZDoom's S_PlaySoundPitch does.
+	if (!ComputeNoStopBlocks(channel, (channel & CHAN_NOSTOP) && S_IsUnpositionedPlayingSomething(channel & 7, sound_id)))
+		S_StartSound (NULL, NULL, NULL, NULL, channel, sound_id, volume, attenuation, NULL, pitch, startTime);
 
 	// [EP] If we're the server, tell the clients to make a sound.
 	// [Kaori-Chani] features/net-snapshot: not one no client can play.
 	if ( bSoundOnClient && ( NETWORK_GetState( ) == NETSTATE_SERVER )
 		&& ( zx::netsnapshot::SoundUnplayable( static_cast<int>( sound_id ), volume ) == false ) )
-		SERVERCOMMANDS_Sound( channel, S_GetName( sound_id ), volume, attenuation, MAXPLAYERS, 0, pitch );
+		SERVERCOMMANDS_Sound( channel, S_GetName( sound_id ), volume, attenuation, MAXPLAYERS, 0, pitch, startTime );
 }
 
 //==========================================================================
@@ -1769,7 +1772,7 @@ bool S_CheckSingular(int sound_id, const FSoundChan *starting)
 {
 	for (FSoundChan *chan = Channels; chan != NULL; chan = chan->NextChan)
 	{
-		if (ComputeSingularBlocks(chan->OrgID, sound_id, chan == starting))
+		if (ComputeSingularBlocks(chan->OrgID, sound_id, chan == starting, chan->ChanFlags))
 		{
 			return true;
 		}
@@ -2266,9 +2269,26 @@ bool S_IsActorPlayingSomething (AActor *actor, int channel, int sound_id)
 	bool found = false;
 	ForActorChannels(actor, [&](FSoundChan *chan)
 	{
-		return found = ((channel == 0 || chan->EntChannel == channel) && (sound_id <= 0 || chan->OrgID == sound_id));
+		return found = ComputeChannelPlays(channel, sound_id, chan->EntChannel, chan->OrgID);
 	});
 	return found;
+}
+
+//==========================================================================
+//
+// [Doruk-Aksoy] S_IsUnpositionedPlayingSomething: whether a sound with no source plays sound_id (0 any) on channel (0 any).
+//
+//==========================================================================
+
+bool S_IsUnpositionedPlayingSomething (int channel, int sound_id)
+{
+	ZX_SEAM_UNTIMED("sound/channels", GameData);   // [Doruk-Aksoy] features/handoff: the channels are game data, a tic's or the handoff's
+	for (FSoundChan *chan = Channels; chan != NULL; chan = chan->NextChan)
+	{
+		if (chan->SourceType == SOURCE_None && ComputeChannelPlays(channel, sound_id, chan->EntChannel, chan->OrgID))
+			return true;
+	}
+	return false;
 }
 
 //==========================================================================

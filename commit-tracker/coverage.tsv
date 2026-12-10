@@ -14013,7 +14013,7 @@ fca3da8af4d614abd882f829d37de76aad884d32	2020-01-03T04:52:01Z	Update and clarify
 4253fb6b4a8149c84dd76d3ede0c9728d92728d2	2020-01-04T08:48:04Z	Merge branch 'zmusic_dll'	pending		/
 8b3c03d41602828b1c3e5973cb18bce6b79023c3	2020-01-04T09:45:22Z	- fixed Doom64 style lighting.	pending		/
 651dfbc49fcb06cb63c7e23191972d86f16e856e	2020-01-04T10:59:26Z	- fixed a few compilation warnings	pending		/
-b7e1a35e6f1881f1040e9488a413be7db8bb96d9	2020-01-04T13:25:55Z	- cleaned up the parameters of A_StartSound.	pending		/
+b7e1a35e6f1881f1040e9488a413be7db8bb96d9	2020-01-04T13:25:55Z	- cleaned up the parameters of A_StartSound.	adapted	CHANF_LOCAL through PlayLocalSound (a source-less NOSTOP check), A_PlaySound/ACS local loops add NOSTOP, ACS channel CHANF_LOCAL; ZScript signature cleanup n/a	fc3b09c1f54ce2aaae151ec8a0162253e22cdb53
 4a67bfcddb1f6927482f5a9014290d490f28d931	2020-01-04T13:25:55Z	- deprecated A_PlaySound for real and transitoned the internal scripts to A_StartSound	pending		/
 c0b9bb6e760bd88158373c52b36b6d96472bb493	2020-01-04T13:25:56Z	- bumped ZScript version to 4.3 and silenced the remaining deprecation warnings.	pending		/
 6ccbccc3de82259a8362b3673977ff6eab37ac43	2020-01-04T18:11:31Z	Removed a redundant switch and added a default case to the mixin parsing code to shut GCC up.	pending		/
@@ -16684,7 +16684,7 @@ a5f0174e0780563325509c99d596d451ece48c73	2023-04-30T14:50:14Z	- addendum to prev
 ca0db39027f7042376e8cc5e6571fc464f3d0eda	2023-05-14T05:21:27Z	Fix BUILD_SHARED_LIBS build option on Windows	pending		/
 1589afb46e3ae50a00886ad20f8a8d85802f63fd	2023-05-14T06:14:47Z	Add Voodoo Zombie Compatflag	pending		/
 677b08406405693ab53c281c4d71c19b9b078030	2023-05-14T06:14:47Z	Fill in ECompatFlags	pending		/
-acfe82b9a832f84a30b93a14172aead7307be1fe	2023-05-27T07:31:17Z	- Backend update from Raze.	pending		/
+acfe82b9a832f84a30b93a14172aead7307be1fe	2023-05-27T07:31:17Z	- Backend update from Raze.	pending	CHANF_SINGULAR taken in fc3b09c1f54ce2aaae151ec8a0162253e22cdb53 (A_StartSound flag beside $singular); the rest of the Raze backend update pending	/
 245dac814ee84bcb1403a0c95f6a1f0a6d0c2734	2023-05-29T05:35:26Z	Add missing include guards	pending		/
 170cc8d7bacb65ae7694ed4639f8ed9fccdb4448	2023-06-11T09:14:35Z	- reduced string duplication in macOS detection	pending		/
 3ddf72104bf14519fb3df3eef7d5eb328525c160	2023-06-11T09:14:58Z	- added detection of macOS 14	pending		/

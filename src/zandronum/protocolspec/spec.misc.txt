@@ -470,7 +470,7 @@ EndCommand
 Command FuaSoundActorAt
 	ExtendedCommand
 	Actor actor
-	Short channel
+	Variable channel
 	String sound
 	Byte volume
 	Byte attenuation

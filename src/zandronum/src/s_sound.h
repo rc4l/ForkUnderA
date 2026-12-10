@@ -238,7 +238,7 @@ void S_PrecacheLevel ();
 void S_CacheSound (sfxinfo_t *sfx);
 
 // Start sound for thing at <ent>
-void S_Sound (int channel, FSoundID sfxid, float volume, float attenuation, bool bSoundOnClient = false, int pitch = -1); // [EP] Added bSoundOnClient. [rc4l] explicit pitch (-1 = default).
+void S_Sound (int channel, FSoundID sfxid, float volume, float attenuation, bool bSoundOnClient = false, int pitch = -1, float startTime = 0.f); // [EP] Added bSoundOnClient. [rc4l] explicit pitch (-1 = default).
 void S_Sound (AActor *ent, int channel, FSoundID sfxid, float volume, float attenuation, bool bSoundOnClient = false, int pitch = -1, float startTime = 0.f); // [EP] Added bSoundOnClient. [rc4l] explicit pitch (-1 = default). [Doruk-Aksoy] startTime in seconds.
 void S_SoundMinMaxDist (AActor *ent, int channel, FSoundID sfxid, float volume, float mindist, float maxdist);
 void S_Sound (const FPolyObj *poly, int channel, FSoundID sfxid, float volume, float attenuation);
@@ -281,6 +281,8 @@ unsigned int S_SoundStarts ();
 #define CHAN_LOOP				256
 #define CHAN_NOSTOP				4096	// [Doruk-Aksoy] uzdoom@e82565373f: start nothing while the actor already plays this sound on the channel.
 #define CHAN_OVERLAP			8192	// [Doruk-Aksoy] uzdoom@e82565373f: play beside what the channel already holds instead of stopping it.
+#define CHAN_LOCAL				16384	// [Doruk-Aksoy] uzdoom@b7e1a35e6f: heard only by the player whose view the actor is, at full volume.
+#define CHAN_SINGULAR			0x20000	// [Doruk-Aksoy] uzdoom@acfe82b9a8: start nothing while this sound already plays anywhere, as SNDINFO's $singular.
 
 #define CHAN_PICKUP				(CHAN_ITEM|CHAN_MAYBE_LOCAL)
 
@@ -290,7 +292,7 @@ unsigned int S_SoundStarts ();
 #define CHAN_JUSTSTARTED		512	// internal: Sound has not been updated yet.
 #define CHAN_ABSTIME			1024// internal: Start time is absolute and does not depend on current time.
 #define CHAN_VIRTUAL			2048// internal: Channel is currently virtual
-#define CHAN_QUEUED				16384// internal: [Doruk-Aksoy] started by a tic on the game thread and waiting for S_RunDeferredSounds to give it a voice
+#define CHAN_QUEUED				0x100000// internal: [Doruk-Aksoy] started by a tic on the game thread and waiting for S_RunDeferredSounds to give it a voice
 
 // sound attenuation values
 #define ATTN_NONE				0.f	// full volume the entire level
@@ -336,6 +338,7 @@ bool S_IsAudibleAtDistance ( FSoundID sound_id, float attenuation, float dist );
 bool S_GetSoundPlayingInfo (const FPolyObj *poly, int sound_id);
 
 bool S_IsActorPlayingSomething (AActor *actor, int channel, int sound_id);
+bool S_IsUnpositionedPlayingSomething (int channel, int sound_id);	// [Doruk-Aksoy] a local sound's CHAN_NOSTOP
 
 // Change a playing sound's volume
 bool S_ChangeSoundVolume(AActor *actor, int channel, float volume);

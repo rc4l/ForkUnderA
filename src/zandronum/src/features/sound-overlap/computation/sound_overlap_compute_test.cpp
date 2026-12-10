@@ -54,7 +54,8 @@ TEST(ComputeStartSoundChannel, PassesTheChannelFlags)
 	EXPECT_EQ(ComputeStartSoundChannel(kBody, ZX_CHAN_OVERLAP | ZX_CHAN_NOSTOP), kBody | ZX_CHAN_OVERLAP | ZX_CHAN_NOSTOP);
 	EXPECT_EQ(ComputeStartSoundChannel(kWeapon, ZX_CHAN_LISTENERZ | ZX_CHAN_MAYBE_LOCAL | ZX_CHAN_UI | ZX_CHAN_NOPAUSE),
 		kWeapon | ZX_CHAN_LISTENERZ | ZX_CHAN_MAYBE_LOCAL | ZX_CHAN_UI | ZX_CHAN_NOPAUSE);
-	EXPECT_EQ(ComputeStartSoundChannel(kBody, ZX_CHAN_LOOP | 16384 | 65536), kBody);
+	EXPECT_EQ(ComputeStartSoundChannel(kBody, ZX_CHAN_SINGULAR), kBody | ZX_CHAN_SINGULAR);
+	EXPECT_EQ(ComputeStartSoundChannel(kBody, ZX_CHAN_LOOP | ZX_CHAN_LOCAL | 65536), kBody);
 	EXPECT_EQ(ComputeStartSoundChannel(12, 0), kBody);
 }
 
@@ -241,8 +242,34 @@ TEST(SoundOverlap, AQueuedSoundCountsTowardTheNearLimitOnlyWhereTheTicAsks)
 // [Doruk-Aksoy] Every sound a tic on the game thread starts is restarted at the handoff, and a $singular one found its own channel playing it and never played.
 TEST(SoundOverlap, ASingularSoundIsBlockedByAnotherChannelPlayingItNotByItsOwn)
 {
-	EXPECT_TRUE(ComputeSingularBlocks(7, 7, false));
-	EXPECT_FALSE(ComputeSingularBlocks(7, 7, true));
-	EXPECT_FALSE(ComputeSingularBlocks(8, 7, false));
-	EXPECT_FALSE(ComputeSingularBlocks(8, 7, true));
+	EXPECT_TRUE(ComputeSingularBlocks(7, 7, false, 0));
+	EXPECT_FALSE(ComputeSingularBlocks(7, 7, true, 0));
+	EXPECT_FALSE(ComputeSingularBlocks(8, 7, false, 0));
+	EXPECT_FALSE(ComputeSingularBlocks(8, 7, true, 0));
+}
+
+// [Doruk-Aksoy] Two singular loops in one tic on the game thread: the second kept an evicted channel, which refused the first its start at the handoff, so neither played.
+TEST(SoundOverlap, ASingularSoundIsBlockedByAQueuedCopyNotAnEvictedOne)
+{
+	EXPECT_TRUE(ComputeSingularBlocks(7, 7, false, ZX_CHAN_EVICTED | ZX_CHAN_QUEUED));
+	EXPECT_FALSE(ComputeSingularBlocks(7, 7, false, ZX_CHAN_EVICTED | ZX_CHAN_LOOP));
+}
+
+// [Doruk-Aksoy] uzdoom@acfe82b9a8: CHANF_SINGULAR made a sound singular for one start, which played over its own copy here.
+TEST(SoundOverlap, ASoundIsSingularByItsSndinfoOrByTheStartsFlag)
+{
+	EXPECT_FALSE(ComputeIsSingular(false, 0));
+	EXPECT_FALSE(ComputeIsSingular(false, ZX_CHAN_OVERLAP | ZX_CHAN_LOCAL));
+	EXPECT_TRUE(ComputeIsSingular(true, 0));
+	EXPECT_TRUE(ComputeIsSingular(false, ZX_CHAN_SINGULAR));
+}
+
+// [Doruk-Aksoy] A local sound's CHANF_NOSTOP asks about sounds with no source, which no actor's channel walk found.
+TEST(SoundOverlap, AChannelPlaysTheSlotAndSoundAskedAboutOrAnyWhereNoneIsAsked)
+{
+	EXPECT_TRUE(ComputeChannelPlays(0, 0, kBody, kSoundA));
+	EXPECT_TRUE(ComputeChannelPlays(kBody, kSoundA, kBody, kSoundA));
+	EXPECT_TRUE(ComputeChannelPlays(kBody, -1, kBody, kSoundB));
+	EXPECT_FALSE(ComputeChannelPlays(kWeapon, 0, kBody, kSoundA));
+	EXPECT_FALSE(ComputeChannelPlays(kBody, kSoundA, kBody, kSoundB));
 }
