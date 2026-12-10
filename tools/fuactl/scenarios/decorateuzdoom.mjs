@@ -789,6 +789,8 @@ const colourStyleLive = (name) => [
 
 // [Doruk-Aksoy] Actors script 1 spawns once the clients are in, so their changes go out live rather than with the join: each one's class, what it does, and what a client must then hold.
 // [Doruk-Aksoy] `same` names the row fields a client must share with the server, and `bits` the only bits of one compared, since a snapshot client hides its legacy copy with NOSECTOR.
+// [Doruk-Aksoy] ZxLiveModel's overrides as features/change-model writes them.
+export const MODEL_TEXT = "ZXMDL1\nD\t\nF\t1\t64\t0\nS\t-1\t-1\t\t\t0\nS\t-2\t0\t\t\t0\nK\t\tBROWN1\n";
 export const LIVE = [
   { cls: "ZxLiveNone", props: ['Translation "Ice"'], states: ["TNT1 A 2", 'TNT1 A 0 A_SetTranslation("None")'], expect: (r) => r.tr === 0, what: "translation 0" },
   { cls: "ZxLiveReset", props: ['Translation "Ice"'], fua: true, what: "the class's translation back",
@@ -837,6 +839,9 @@ export const LIVE = [
   { cls: "ZxLiveVisibleMaster", states: ["TNT1 A 2", spawn("ZxLiveVisibleSetter", 0, 0, 0, "SXF_NOCHECKPOSITION|SXF_SETMASTER")],
     defs: actorDef("ZxLiveVisibleSetter", ["+NOGRAVITY", "+NOINTERACTION"], ["TNT1 A 1", "TNT1 A 0 A_SetVisibleRotation(0, 0, -5, 15, VRF_NOANGLE, AAPTR_MASTER)", "TNT1 A -1", "Stop"]),
     what: "visible pitch -5..15", same: ["vpit0", "vpit1"], expect: (r) => close(r.vpit0, -5) && close(r.vpit1, 15) },
+  // [Doruk-Aksoy] What A_ChangeModel and A_SetModelFlag changed, which world.actors lists as mdl: slot 1 hidden with slot 0's frames, BROWN1 as slot 0's skin, USEACTORROLL set.
+  { cls: "ZxLiveModel", states: ["TNT1 A 2", 'TNT1 A 0 A_ChangeModel("", 1, "", "", 0, "", "BROWN1", CMDL_HIDEMODEL, 0)', "TNT1 A 0 A_SetModelFlag(MDL_USEACTORROLL)"],
+    what: "slot 1 hidden, skin BROWN1, USEACTORROLL", same: ["mdl"], expect: (r) => r.mdl === MODEL_TEXT },
   // [Doruk-Aksoy] An Ice-translated monster morphed with MRF_TRANSFERTRANSLATION, its beast's `row` judged against an unchanged Ice actor's, on every client too.
   { cls: "ZxLiveIceRef", props: ['Translation "Ice"'], states: ["TNT1 A 2"], expect: () => true, what: "the Ice translation", same: ["tr"] },
   { cls: "ZxLiveMorphee", row: "ZxLiveBeast", props: ['Translation "Ice"', "+ISMONSTER", "-COUNTKILL", "Health 100", "Radius 8", "Height 16"],
@@ -1011,6 +1016,8 @@ export async function judgeLaunch(c, inst, label) {
   faults.push(...judgeLive(await worldOf(c)));
   const { before, after } = await saveAndLoad(c, inst);
   faults.push(...judgeSave(before, after));
+  // [Doruk-Aksoy] And the model changes a save keeps.
+  faults.push(...judgeLive(after, null, { only: ["ZxLiveModel"] }).map((f) => `after the load, ${f}`));
   return { line: verdict(label, faults, `${CHECKS.length} checks, ${LIVE.length} live changes and a NOSAVEGAME save pass offline`), failed: faults.length ? 1 : 0 };
 }
 
@@ -1042,7 +1049,7 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
 }
 
 // [Doruk-Aksoy] The live looks an action sets once and nothing resends, which a joiner gets only from the server's joiner sends.
-export const JOINER_LOOKS = ["ZxLiveOffset", "ZxLiveView", "ZxLiveViewMaster", "ZxLiveSpriteAngle", "ZxLiveSpriteMaster", "ZxLiveVisible", "ZxLiveVisibleMaster"];
+export const JOINER_LOOKS = ["ZxLiveOffset", "ZxLiveView", "ZxLiveViewMaster", "ZxLiveSpriteAngle", "ZxLiveSpriteMaster", "ZxLiveVisible", "ZxLiveVisibleMaster", "ZxLiveModel"];
 
 // [Doruk-Aksoy] Monsters kept offline, since the infighting checks are monsters (none of them moves or attacks).
 export const SIDES = [{ name: "vk", launchCvars: { sv_nomonsters: 0 } }];
