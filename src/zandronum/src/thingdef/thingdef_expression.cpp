@@ -3173,6 +3173,18 @@ void FStateExpressions::Clear()
 	expressions.Clear();
 }
 
+unsigned int FxActionSpecialResolveCount()
+{
+	return g_ActionSpecialResolves;
+}
+
+// [Doruk-Aksoy] A parameter resolves as it is parsed, so ResolveAll finds it resolved and never sees its special call.
+void FStateExpressions::SetParsed(int num, FxExpression *x, unsigned int specialsBefore)
+{
+	Set(num, x);
+	if (num >= 0 && num < int(Size())) expressions[num].callsSpecial = g_ActionSpecialResolves != specialsBefore;
+}
+
 //==========================================================================
 //
 //
@@ -3272,7 +3284,8 @@ int FStateExpressions::ResolveAll()
 			ctx.selfAmbiguous = expressions[i].selfAmbiguous;
 			const unsigned int specialsBefore = g_ActionSpecialResolves;	// [Kaori-Chani]
 			expressions[i].expr = expressions[i].expr->Resolve(ctx);
-			expressions[i].callsSpecial = ( g_ActionSpecialResolves != specialsBefore );	// [Kaori-Chani]
+			// [Doruk-Aksoy] Kept when SetParsed found the call, as an expression resolved while parsed resolves to itself here.
+			expressions[i].callsSpecial = expressions[i].callsSpecial || ( g_ActionSpecialResolves != specialsBefore );	// [Kaori-Chani]
 			if (expressions[i].expr == NULL)
 			{
 				errorcount++;

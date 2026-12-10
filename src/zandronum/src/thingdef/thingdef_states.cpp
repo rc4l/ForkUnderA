@@ -101,7 +101,8 @@ bool DoActionSpecials(FScanner &sc, FState & state, Baggage &bag)
 		{
 			for (i = 0; i < 5;)
 			{
-				StateParams.Set(paramindex+i+1, ParseExpression (sc, bag.Info->Class));
+				const unsigned int specialsBefore = FxActionSpecialResolveCount();
+				StateParams.SetParsed(paramindex+i+1, ParseExpression (sc, bag.Info->Class), specialsBefore);
 				i++;
 				if (!sc.CheckToken (',')) break;
 			}
@@ -185,6 +186,7 @@ int ParseActionParameters(FScanner &sc, PClass *cls, PSymbolActionFunction *afd,
 	while (*params)
 	{
 		FxExpression *x;
+		const unsigned int specialsBefore = FxActionSpecialResolveCount();
 		if ((*params == 'l' || *params == 'L') && sc.CheckNumber())
 		{
 			// Special case: State label as an offset
@@ -213,7 +215,7 @@ int ParseActionParameters(FScanner &sc, PClass *cls, PSymbolActionFunction *afd,
 			// Use the generic parameter parser for everything else
 			x = ParseParameter(sc, cls, *params, false);
 		}
-		StateParams.Set(paramindex++, x);
+		StateParams.SetParsed(paramindex++, x, specialsBefore);
 		params++;
 		if (varargs)
 		{

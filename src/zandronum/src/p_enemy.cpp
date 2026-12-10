@@ -81,6 +81,7 @@
 #include "p_setup.h"	// [rc4l] P_TranslateLineDef for UMAPINFO boss actions
 #include "features/compat-rules/computation/compatrules_compute.h"	// [Doruk-Aksoy] compat_infinitemelee
 #include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
+#include "features/effects/effects.h"	// [Doruk-Aksoy] FUA_EFFECT records' countdowns and deaths
 
 static FRandom pr_checkmissilerange ("CheckMissileRange");
 static FRandom pr_opendoor ("OpenDoor");
@@ -3916,6 +3917,17 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Die)
 {
 	ACTION_PARAM_START(1);
 	ACTION_PARAM_NAME(damagetype, 0);
+	// [Doruk-Aksoy] features/effects: an effect ends as A_Countdown ends it, a record's or an actor's alike, online and off.
+	if (zx::effects::IsStandIn(self))
+	{
+		zx::effects::EndStandIn(self);
+		return;
+	}
+	if (self->fua_flags & FUAF_EFFECT)
+	{
+		P_ExplodeMissile(self, NULL, NULL);
+		return;
+	}
 	// [BC] This is handled server-side.
 	if ( NETWORK_InClientMode() )
 	{

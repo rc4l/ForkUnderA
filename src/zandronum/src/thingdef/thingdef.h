@@ -149,6 +149,8 @@ public:
 	int Add(FxExpression *x, const PClass *o, bool c);
 	int Reserve(int num, const PClass *cls);
 	void Set(int num, FxExpression *x, bool cloned = false);
+	// [Doruk-Aksoy] Set for a parameter parsed (and so resolved) since specialsBefore, marking it when that resolve made a special call.
+	void SetParsed(int num, FxExpression *x, unsigned int specialsBefore);
 	void Copy(int dest, int src, int cnt);
 	int ResolveAll();
 	FxExpression *Get(int no);
@@ -167,6 +169,9 @@ public:
 };
 
 extern FStateExpressions StateParams;
+
+// [Doruk-Aksoy] How many line special or script calls have been resolved, for SetParsed.
+unsigned int FxActionSpecialResolveCount();
 
 // [Kaori-Chani] features/net-snapshot: the DECORATE name of an action function, for the
 // cosmetic classifier's report. Defined with the action function table.

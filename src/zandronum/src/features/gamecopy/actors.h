@@ -24,6 +24,12 @@ struct ActorRecord
 // [rc4l] Fills a record from a live actor, for the copy and for GL's code that shares a helper with the backend.
 void TakeActor(AActor &live, ActorRecord &out);
 
+// [Doruk-Aksoy] A new render id from the actors' own count, for a record with no live actor (features/effects).
+unsigned int NextSerial();
+
+// [Doruk-Aksoy] Records no live actor holds (features/effects installs them), appended at each fill: how many to try, and the n-th, false to skip it.
+void SetExtraActorSource(int (*count)(), bool (*take)(int n, ActorRecord &out));
+
 // [rc4l] The actors of the last fill, in thinker order.
 const ActorRecord *Actors(int &count);
 // [Doruk-Aksoy] Each record's frustum test inputs, in record order, written as the record is taken.

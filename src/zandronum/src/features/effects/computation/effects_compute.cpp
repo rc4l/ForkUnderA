@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Doruk-Aksoy
+
+#include "features/effects/computation/effects_compute.h"
+
+#include <cctype>
+#include <cstddef>
+
+namespace zx { namespace effects {
+
+namespace {
+
+struct NamedKind { const char *name; ActionKind kind; };
+
+// [Doruk-Aksoy] Each changes only how the effect looks or moves, picks its next state, or spawns another effect.
+const NamedKind kActions[] =
+{
+	{ "A_FadeOut", ActionKind::Plain }, { "A_FadeIn", ActionKind::Plain }, { "A_FadeTo", ActionKind::Plain },
+	{ "A_SetScale", ActionKind::Plain }, { "A_SetRoll", ActionKind::Plain }, { "A_SetAngle", ActionKind::Plain },
+	{ "A_SetPitch", ActionKind::Plain }, { "A_SetRenderStyle", ActionKind::Plain }, { "A_SetTranslucent", ActionKind::Plain },
+	{ "A_ChangeVelocity", ActionKind::Plain }, { "A_ScaleVelocity", ActionKind::Plain }, { "A_Stop", ActionKind::Plain },
+	{ "A_Jump", ActionKind::Plain }, { "A_JumpIf", ActionKind::Plain }, { "A_SetTics", ActionKind::Plain },
+	{ "A_SpawnParticle", ActionKind::Plain },
+	{ "A_SpawnItem", ActionKind::Spawner }, { "A_SpawnItemEx", ActionKind::Spawner }, { "A_CustomMissile", ActionKind::Spawner },
+	{ "A_Countdown", ActionKind::Countdown }, { "A_Die", ActionKind::Die },
+};
+
+bool SameName(const char *a, const char *b)
+{
+	for (; *a != '\0' && *b != '\0'; a++, b++)
+		if (std::tolower((unsigned char)*a) != std::tolower((unsigned char)*b)) return false;
+	return *a == *b;
+}
+
+const int64_t kUnit = 65536;
+const int64_t kStopSpeed = 0x1000;
+
+} // namespace
+
+ActionKind ComputeActionKind(const char *name)
+{
+	if (name == NULL) return ActionKind::Refused;
+	for (const NamedKind &k : kActions)
+		if (SameName(name, k.name)) return k.kind;
+	return ActionKind::Refused;
+}
+
+Refusal ComputeVerdict(const ClassFacts &facts)
+{
+	if (facts.nativeBase) return Refusal::NativeBase;
+	if (facts.hasLights) return Refusal::Lights;
+	if (facts.refusedAction) return Refusal::Action;
+	if (facts.spawnsActor) return Refusal::SpawnsActor;
+	if (facts.callsSpecial) return Refusal::SpecialCall;
+	if (facts.particleTrail) return Refusal::ParticleTrail;
+	return Refusal::None;
+}
+
+const char *ComputeRefusalText(Refusal refusal)
+{
+	switch (refusal)
+	{
+	case Refusal::NativeBase: return "it inherits from a native class other than Actor";
+	case Refusal::Lights: return "it has a dynamic light";
+	case Refusal::Action: return "it calls an action effects cannot run";
+	case Refusal::SpawnsActor: return "it spawns a class that is not FUA_EFFECT, or one named by an expression";
+	case Refusal::SpecialCall: return "an argument runs a line special or a script";
+	case Refusal::ParticleTrail: return "it has a rocket or grenade trail";
+	case Refusal::SpawnsRefused: return "it spawns an FUA_EFFECT class that stays an actor";
+	case Refusal::None: break;
+	}
+	return "";
+}
+
+bool ComputeAdoptable(bool enabled, bool server, bool eligible, bool named)
+{
+	return enabled && !server && eligible && !named;
+}
+
+bool ComputeDrawsApart(bool eligible, bool named)
+{
+	return eligible && !named;
+}
+
+void ComputeRefuseSpawners(std::vector<bool> &eligible, const std::vector<std::vector<size_t>> &spawns)
+{
+	for (bool changed = true; changed;)
+	{
+		changed = false;
+		for (size_t i = 0; i < eligible.size(); i++)
+			for (size_t j : spawns[i])
+				if (eligible[i] && !eligible[j])
+				{
+					eligible[i] = false;
+					changed = true;
+				}
+	}
+}
+
+int ComputeEvictions(int live, int cap)
+{
+	const int over = live + 1 - cap;
+	return over > 0 ? over : 0;
+}
+
+Opening ComputeOpening(int64_t frontFloor, int64_t frontCeiling, int64_t backFloor, int64_t backCeiling)
+{
+	Opening o;
+	o.bottom = frontFloor > backFloor ? frontFloor : backFloor;
+	o.top = frontCeiling < backCeiling ? frontCeiling : backCeiling;
+	return o;
+}
+
+LineHit ComputeLineHit(const LineFacts &line, const Mover &mover)
+{
+	if (mover.missile && line.horizon && !mover.skyExplode) return LineHit::Sky;
+	if (line.oneSided || line.blockEverything) return LineHit::Block;
+	if (mover.missile ? line.blockProjectiles : line.blocking) return LineHit::Block;
+	if (mover.missile)
+	{
+		if (mover.z + mover.height <= line.open.top && mover.z >= line.open.bottom) return LineHit::Pass;
+		// [Doruk-Aksoy] P_XYMovement's hack: a missile above the sky ceiling beyond vanishes instead of exploding on the upper wall.
+		if (line.skyBeyond && !mover.skyExplode && mover.z >= line.skyCeiling) return LineHit::Sky;
+		return LineHit::Block;
+	}
+	int64_t base = mover.z;
+	if (line.open.bottom > mover.z)
+	{
+		if (!mover.onFloor || line.open.bottom - mover.z > mover.maxStep) return LineHit::Block;
+		base = line.open.bottom;
+	}
+	return base + mover.height <= line.open.top ? LineHit::Pass : LineHit::Block;
+}
+
+int64_t ComputeBackedFrac(int64_t fracRaw, int64_t moveLengthRaw)
+{
+	if (moveLengthRaw <= 0) return 0;
+	const int64_t back = fracRaw - kUnit * kUnit / moveLengthRaw;
+	return back > 0 ? back : 0;
+}
+
+PlaneHit ComputeZMove(ZState &s, int64_t gravity, bool noGravity, int64_t floorz, int64_t ceilingz, int64_t height, int64_t oldFloorz)
+{
+	// [Doruk-Aksoy] AActor::Tick runs no Z move for one at rest on its floor.
+	if (s.velz == 0 && s.z == floorz) return PlaneHit::None;
+	s.z += s.velz;
+	if (s.z > floorz && !noGravity)
+	{
+		if (s.velz == 0 && oldFloorz > floorz && s.z == oldFloorz) s.velz -= gravity + gravity;
+		else s.velz -= gravity;
+	}
+	if (s.z <= floorz) return PlaneHit::Floor;
+	if (s.z + height > ceilingz) return PlaneHit::Ceiling;
+	return PlaneHit::None;
+}
+
+Vel3 ComputePlaneBounce(Vel3 v, int64_t a, int64_t b, int64_t c, int64_t factorRaw)
+{
+	const int64_t dot = (v.x * a + v.y * b + v.z * c) >> 16;
+	Vel3 out;
+	out.x = ((v.x - ((a * dot) >> 15)) * factorRaw) >> 16;
+	out.y = ((v.y - ((b * dot) >> 15)) * factorRaw) >> 16;
+	out.z = ((v.z - ((c * dot) >> 15)) * factorRaw) >> 16;
+	return out;
+}
+
+int ComputeAutoOff(int bounceFlags, bool floor, bool noGravity, int64_t velzRaw)
+{
+	if (bounceFlags & ZX_EFFECT_BOUNCE_MBF) return bounceFlags;
+	if (!(bounceFlags & (ZX_EFFECT_BOUNCE_AutoOff | ZX_EFFECT_BOUNCE_AutoOffFloorOnly))) return bounceFlags;
+	if (!floor && !(bounceFlags & ZX_EFFECT_BOUNCE_AutoOff)) return bounceFlags;
+	if (noGravity || velzRaw >= 3 * kUnit) return bounceFlags;
+	return bounceFlags & ~ZX_EFFECT_BOUNCE_TypeMask;
+}
+
+BounceSound ComputeBounceSound(bool skulltagSound, bool onFloor, int bounceFlags, bool wallSoundSet)
+{
+	if (skulltagSound) return BounceSound::Grenade;
+	if (!onFloor && (bounceFlags & ZX_EFFECT_BOUNCE_NoWallSound)) return BounceSound::None;
+	if (bounceFlags & ZX_EFFECT_BOUNCE_Quiet) return BounceSound::None;
+	if (bounceFlags & ZX_EFFECT_BOUNCE_UseSeeSound) return BounceSound::See;
+	if (onFloor || !wallSoundSet) return BounceSound::Bounce;
+	return BounceSound::WallBounce;
+}
+
+void ComputeGroundFriction(int64_t &velx, int64_t &vely, int64_t frictionRaw)
+{
+	if (velx > -kStopSpeed && velx < kStopSpeed && vely > -kStopSpeed && vely < kStopSpeed)
+	{
+		velx = vely = 0;
+		return;
+	}
+	velx = (velx * frictionRaw) >> 16;
+	vely = (vely * frictionRaw) >> 16;
+}
+
+}} // namespace zx::effects

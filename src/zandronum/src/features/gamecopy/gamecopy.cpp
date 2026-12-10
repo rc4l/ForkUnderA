@@ -815,6 +815,31 @@ void RetakeIcons()
 	for (int i = 0; i < (int)g_records.actors.size(); i++) if (RecordIsWide(g_records.actors[i])) g_records.wide.push_back(i);
 }
 
+int g_extraRecords = 0;   // [Doruk-Aksoy] how many records at the end of the last fill came from the extra source, which no live actor holds
+int (*g_extraCount)() = NULL;
+bool (*g_extraTake)(int, ActorRecord &) = NULL;
+
+// [Doruk-Aksoy] Each extra record after the actors', first in its sector's list.
+void AppendExtraActors()
+{
+	g_extraRecords = 0;
+	if (g_extraCount == NULL) return;
+	const int count = g_extraCount();
+	ActorRecord record;
+	for (int i = 0; i < count; i++)
+	{
+		if (!g_extraTake(i, record) || record.Sector == NULL) continue;
+		const int index = (int)g_records.actors.size();
+		const int sector = int(record.Sector - sectors);
+		record.nextInSector = g_firstIn[sector];
+		g_firstIn[sector] = index;
+		g_records.actors.push_back(record);
+		g_records.cullPoints.push_back(ComputeActorCullPoint(true, FIXED2FLOAT(record.x), FIXED2FLOAT(record.y), FIXED2FLOAT(record.z), FIXED2FLOAT(record.height),
+			FIXED2FLOAT(record.radius), record.modelReach));
+		g_extraRecords++;
+	}
+}
+
 // [rc4l] Every actor in thinker order, then each sector's records linked in its thinglist's order, the list and links the tic's end made when they still hold (listed).
 // [Doruk-Aksoy] Or the list the last fill held, its chains read again, when no thinker joined or left a list since (kept); a listed fill swaps in the records the tic's end took when they still hold.
 void FillActors(bool listed, bool kept)
@@ -856,6 +881,7 @@ void FillActors(bool listed, bool kept)
 		ZX_ZONE("copy/actor_take");
 		TakeRecords(g_held, g_heldNext, g_records, zx::jobs::Pool(), true);
 	}
+	AppendExtraActors();
 	ZX_COUNT("copy/actors", "actors", g_records.actors.size());
 }
 
@@ -1044,6 +1070,17 @@ bool Put(zx::Fixed &rc, zx::Fixed value)
 Blends &GatheringBlends()
 {
 	return g_gathering;
+}
+
+unsigned int NextSerial()
+{
+	return g_lastSerial = ComputeNextSerial(g_lastSerial);
+}
+
+void SetExtraActorSource(int (*count)(), bool (*take)(int n, ActorRecord &out))
+{
+	g_extraCount = count;
+	g_extraTake = take;
 }
 
 void TakeActor(AActor &live, ActorRecord &out)
@@ -1696,8 +1733,8 @@ void CheckBeforeViews()
 		n++;
 	}
 	g_before.checked++;
-	if (n != (int)g_actors.size() && zx::frame::ComputeOracleDiffer(g_before, 6))
-		zx::frame::ComputeOracleNote(g_before, "  the copy holds %d actors and the game %d\n", (int)g_actors.size(), n);
+	if (n != (int)g_actors.size() - g_extraRecords && zx::frame::ComputeOracleDiffer(g_before, 6))
+		zx::frame::ComputeOracleNote(g_before, "  the copy holds %d actors and the game %d\n", (int)g_actors.size() - g_extraRecords, n);
 	// [rc4l] Each player and view source against what the live game gives now.
 	PlayerRecord freshPlayer;
 	for (int i = 0; i < MAXPLAYERS; i++)

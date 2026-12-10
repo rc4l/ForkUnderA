@@ -289,6 +289,10 @@ bool P_ActivateLine (line_t *line, AActor *mo, int side, int activationType)
 	INTBOOL buttonSuccess;
 	int special;	// [Doruk-Aksoy] a byte wrapped a special past 255 into another
 
+	// [Doruk-Aksoy] features/effects: an effect is cosmetic, so it activates no line, crossed or struck, as a record or an actor.
+	if ( mo != NULL && ( mo->fua_flags & FUAF_EFFECT ))
+		return false;
+
 	// Special Zandronum checks
 	if ( GAMEMODE_IsHandledSpecial (mo, line->special) == false )
 		return false;
