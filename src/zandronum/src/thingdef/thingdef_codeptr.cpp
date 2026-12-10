@@ -3125,7 +3125,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetChaseThreshold)
 	if (mobj == NULL)
 		return;
 	if (def)
-		mobj->DefThreshold = ComputeChaseThreshold(threshold);
+		mobj->SetExt(&ZxActorExt::DefThreshold, ComputeChaseThreshold(threshold));
 	else
 		mobj->threshold = ComputeChaseThreshold(threshold);
 }
@@ -6354,7 +6354,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetPainThreshold)
 
 	AActor *mobj = COPY_AAPTR(self, ptr);
 	if (mobj != NULL)
-		mobj->PainThreshold = threshold;
+		mobj->SetExt(&ZxActorExt::PainThreshold, threshold);
 }
 
 

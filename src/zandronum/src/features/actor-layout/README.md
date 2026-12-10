@@ -41,9 +41,10 @@ Fields most actors never use live outside it, so every actor is smaller: 1,576 b
   `ZxNetDelta`, pointed to by `FuaNetDelta` and made when the first MoveThing goes out. The snapshot carries every other
   actor's motion at the defaults, so only players and a server without snapshots make one. `lastX/Y/Z` stay on the actor:
   every spawn writes them.
-- **Rare fields** (`ZxActorExt` in `actor.h`, 232 bytes): Strife's conversation, accuracy, stamina and tag; team, score
+- **Rare fields** (`ZxActorExt` in `actor.h`, 728 bytes): Strife's conversation, accuracy, stamina and tag; team, score
   and invasion fields; poison; ripper levels and ledger; the decal generator, start health, respawn count, fill colour,
-  weapon special and fixed colormap; the dynamic lights and `fua_Material` name. `FuaExt` points at the class defaults'
+  weapon special and fixed colormap; the dynamic lights and `fua_Material` name; DamageFactor, DamageMultiply,
+  PainThreshold and DefThreshold, which only dealing or taking damage reads. `FuaExt` points at the class defaults'
   block until the actor writes one of them: `Ext()` reads, `ExtW()` copies the block for this actor on the first write,
   and `SetExt()` writes only a value the actor does not already read, so spawn-time writes of the default make nothing.
   Every class's defaults own their block (`OwnExt` after `dobjtype.cpp`'s copy), so a later decal or DeHackEd write to a
@@ -68,6 +69,10 @@ Fields most actors never use live outside it, so every actor is smaller: 1,576 b
   The actor went from 1,096 bytes to 1,000 (18 cache lines allocated to 16), with the hot lines unchanged; timed tic by
   tic (`perf.ticprof`) over the Sunder MAP11 laps, four rounds each, thinkers took 3.1% less on Complex Doom's and 1.4%
   less on DnD's, every round.
+- **Packing.** The damage fields' move took the actor to 984 bytes, still 16 lines, so the cold fields were packed: PainChance
+  and four single-byte cold fields (MinMissileChance, smokecounter, FriendPlayer, hasmodel) sit in the padding after
+  `movedir` and `BounceFlags`, which moves no hot field, and the rest run with no gap between them, Mass last. The actor is
+  960 bytes, 15 lines.
 - **Chase-trim's memo** (88 bytes): a jammed walker's blocked directions and blockers live in a pool in
   `features/chase-trim`, found by `FuaMemoIndex`; see that README.
 
