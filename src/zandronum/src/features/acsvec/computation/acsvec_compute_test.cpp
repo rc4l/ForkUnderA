@@ -236,7 +236,7 @@ TEST(AcsVec, SquareRootMatchesTheReference)
 	int differences = 0;
 	for (int i = 0; i < 200000; ++i)
 	{
-		const uint64_t k = draw.Next() >> (32 + draw.Next() % 33);
+		const uint64_t k = draw.Next() >> (32 + draw.Next() % 32);
 		const uint64_t cases[] = { draw.Next() >> (draw.Next() % 64), k * k, k * k - 1, k * k + 1, k * k + k, k * k + k + 1, ~uint64_t(0) - (draw.Next() & 0xFFFFF) };
 		for (uint64_t s : cases)
 			differences += ComputeVecRoundSqrt(s) != reference::RoundSqrt(s);
