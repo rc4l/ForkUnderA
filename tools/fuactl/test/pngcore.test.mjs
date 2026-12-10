@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { decodePNG, decodePNGBytes, px, writePNG, encodePNG, solidRGB, solidPNG, cropImage, boxDiff, boxDiffMax, blockDiffs, abDiff, samplePoints, isBlankImage, boxMean, boxStats, filesAndBox, boxArgs } from "../src/pngcore.mjs";
+import { decodePNG, decodePNGBytes, px, writePNG, encodePNG, solidRGB, solidPNG, cropImage, boxDiff, boxDiffMax, blockDiffs, abDiff, samplePoints, isBlankImage, boxMean, boxStats, filesAndBox, boxArgs, pngComplete, waitForPng } from "../src/pngcore.mjs";
 
 // [rc4l] A w x h RGB image whose pixel colour is f(x, y), written and read back through the real codec.
 function image(w, h, f) {
@@ -152,4 +152,33 @@ test("solidPNG fills one colour, standing on its bottom middle unless told other
   assert.deepEqual([img.w, img.h, ...px(img, 3, 3)], [4, 4, 0, 200, 255]);
   assert.deepEqual(solidPNG([9, 9, 9], 4), encodePNG(4, 4, solidRGB(4, 4, [9, 9, 9]), { grab: [2, 4] }));
   assert.deepEqual(solidPNG([9, 9, 9], 4, { grab: null }), encodePNG(4, 4, solidRGB(4, 4, [9, 9, 9])));
+});
+
+// [Doruk-Aksoy] A PNG cut anywhere before its IEND, as one the engine is still writing, is not complete; the whole file and a non-PNG are judged by their bytes.
+test("pngComplete is true only for a whole PNG", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pngcomplete-"));
+  const whole = solidPNG([10, 20, 30], 16);
+  const file = path.join(dir, "shot.png");
+  fs.writeFileSync(file, whole);
+  assert.equal(pngComplete(file), true);
+  for (const cut of [0, 8, 33, whole.length - 20, whole.length - 1]) {
+    fs.writeFileSync(file, whole.subarray(0, cut));
+    assert.equal(pngComplete(file), false, `cut at ${cut} of ${whole.length}`);
+  }
+  fs.writeFileSync(file, Buffer.concat([Buffer.from("GIF89a"), whole.subarray(6)]));
+  assert.equal(pngComplete(file), false);
+  assert.equal(pngComplete(path.join(dir, "missing.png")), false);
+});
+
+// [Doruk-Aksoy] The wait holds while the file is half written and returns once it ends in IEND; a file that never completes times out.
+test("waitForPng waits for the rest of a PNG being written", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pngwait-"));
+  const whole = solidPNG([10, 20, 30], 16);
+  const file = path.join(dir, "shot.png");
+  fs.writeFileSync(file, whole.subarray(0, 40));
+  setTimeout(() => fs.appendFileSync(file, whole.subarray(40)), 30);
+  assert.equal(await waitForPng(file, { timeoutMs: 2000, pollMs: 5 }), true);
+  assert.deepEqual(fs.readFileSync(file), whole);
+  fs.writeFileSync(file, whole.subarray(0, 40));
+  assert.equal(await waitForPng(file, { timeoutMs: 20, pollMs: 5 }), false);
 });
