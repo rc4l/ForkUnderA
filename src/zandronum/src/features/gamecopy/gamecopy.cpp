@@ -16,7 +16,8 @@
 #include "features/gamecopy/polyobjs.h"
 #include "features/gamecopy/scanpool.h"   // [Doruk-Aksoy] the game thread's own pool at a tic's end
 #include "features/postprocess/postprocess.h"   // [Doruk-Aksoy] SetDrawnShaders
-#include "features/models/models.h"   // [rc4l] gl_IsHUDModelFor; [Doruk-Aksoy] SpriteModelReach
+#include "features/models/models.h"   // [Doruk-Aksoy] SpriteModelReach
+#include "features/change-model/changemodel.h"   // [Doruk-Aksoy] FindFrame, a weapon's HUD model under A_ChangeModel
 #include "features/modelreach/computation/modelreach_compute.h"   // [Doruk-Aksoy] an actor's reach at its scale
 #include "features/sprites/computation/spriteframe_compute.h"   // [Doruk-Aksoy] ComputeViewHider
 #include "features/viewsetup/computation/viewsetup_compute.h"   // [rc4l] kTorchPower, kLightAmpPower
@@ -957,7 +958,9 @@ void TakePlayer(player_t &live, PlayerRecord &out)
 	out.weaponYAdjust = live.ReadyWeapon != NULL ? live.ReadyWeapon->YAdjust : fixed_t(0);
 	// [rc4l] Find, not operator[], which would make the layer it looks for.
 	const pspdef_t *const weaponLayer = live.psprites.Find(ps_weapon);
-	out.hudModel = live.ReadyWeapon != NULL && weaponLayer != NULL && gl_IsHUDModelFor(live.ReadyWeapon->GetClass(), weaponLayer->state);
+	out.weaponModels = live.ReadyWeapon != NULL ? live.ReadyWeapon->Ext().ChangedModels : NULL;
+	out.hudModel = live.ReadyWeapon != NULL && weaponLayer != NULL && weaponLayer->state != NULL &&
+		zx::changemodel::FindFrame(out.weaponModels, live.ReadyWeapon->GetClass(), weaponLayer->state->sprite, weaponLayer->state->GetFrame(), false) != NULL;
 	out.bobIn = P_WeaponBobInputs(&live);
 	out.layers.clear();
 	for (unsigned i = 0; i < live.psprites.Size(); i++) out.layers.push_back(live.psprites.Element(i));
@@ -1118,6 +1121,11 @@ void TakeActor(AActor &live, ActorRecord &out)
 	out.visibleStartPitch = ext.VisibleStartPitch;
 	out.visibleEndPitch = ext.VisibleEndPitch;
 	out.angledRollOffset = ext.AngledRollOffset;
+	// [Doruk-Aksoy] A snapshot mirror shows the models its legacy copy was given, as its attached lights.
+	const AActor *models = &live;
+	if (live.NetworkFlags & NETFL_MIRROR)
+		if (const AActor *behind = zx::netsnapshot::ActorBehindMirror(&live)) models = behind;
+	out.changedModels = models->Ext().ChangedModels;
 }
 
 const ActorRecord *Actors(int &count)

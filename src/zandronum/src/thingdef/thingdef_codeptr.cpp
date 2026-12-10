@@ -104,6 +104,7 @@
 #include "features/net-replication/playerstate.h"
 #include "features/net-replication/effects.h"	// [Doruk-Aksoy] A_SoundVolume to clients
 #include "features/attach-light/attachlight.h"	// [Doruk-Aksoy] A_AttachLightDef, A_AttachLight, A_RemoveLight
+#include "features/change-model/changemodel.h"	// [Doruk-Aksoy] A_ChangeModel and the model flag actions
 #include "features/decorate-uzdoom/mugshot.h"	// [Doruk-Aksoy] A_SetMugshotState
 #include "cl_main.h"
 #include "cl_demo.h"
@@ -7073,6 +7074,65 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RemoveLight)
 	ACTION_PARAM_START(1);
 	ACTION_PARAM_NAME(lightid, 0);
 	ACTION_SET_RESULT(zx::attachlight::Remove(self, lightid));
+}
+
+// [Doruk-Aksoy] A name argument as features/change-model keeps it, None (and "") as no name.
+static std::string ChangeModelName(FName name)
+{
+	return name == NAME_None ? std::string() : std::string(name.GetChars());
+}
+
+// [Doruk-Aksoy] A DECORATE "" is kept as the name None, which a string parameter reads as its text, so that is empty too.
+static std::string ChangeModelPath(const char *path)
+{
+	return stricmp(path, FName(NAME_None).GetChars()) == 0 ? std::string() : std::string(path);
+}
+
+// [Doruk-Aksoy] uzdoom@b55ffdbfd3: the caller's models, skins and frames changed (features/change-model), on the item or weapon whose state runs it unless CMDL_WEAPONTOPLAYER moves a weapon's to its player; the animation arguments are IQM's and ignored.
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_ChangeModel)
+{
+	ACTION_PARAM_START(12);
+	ACTION_PARAM_NAME(modeldef, 0);
+	ACTION_PARAM_INT(modelindex, 1);
+	ACTION_PARAM_STRING(modelpath, 2);
+	ACTION_PARAM_NAME(model, 3);
+	ACTION_PARAM_INT(skinindex, 4);
+	ACTION_PARAM_STRING(skinpath, 5);
+	ACTION_PARAM_NAME(skin, 6);
+	ACTION_PARAM_INT(flags, 7);
+	ACTION_PARAM_INT(generatorindex, 8);
+	zx::changemodel::ChangeArgs args;
+	args.modelDef = ChangeModelName(modeldef);
+	args.modelIndex = modelindex;
+	args.modelPath = ChangeModelPath(modelpath);
+	args.model = ChangeModelName(model);
+	args.skinIndex = skinindex;
+	args.skinPath = ChangeModelPath(skinpath);
+	args.skin = ChangeModelName(skin);
+	args.flags = flags;
+	args.generator = generatorindex;
+	const bool toSelf = (ACTION_CALL_FROM_WEAPON() && (flags & zx::changemodel::kCmdlWeaponToPlayer)) || ACTION_CALL_FROM_INVENTORY();
+	zx::changemodel::Change(toSelf ? self : stateowner, args);
+}
+
+// [Doruk-Aksoy] uzdoom@98e6330eaa: UZDoom's MDL_ bits set on, cleared from, or reset to the MODELDEF flags of the actor whose state runs it.
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetModelFlag)
+{
+	ACTION_PARAM_START(1);
+	ACTION_PARAM_INT(flag, 0);
+	zx::changemodel::SetFlag(stateowner, unsigned(flag));
+}
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_ClearModelFlag)
+{
+	ACTION_PARAM_START(1);
+	ACTION_PARAM_INT(flag, 0);
+	zx::changemodel::ClearFlag(stateowner, unsigned(flag));
+}
+
+DEFINE_ACTION_FUNCTION(AActor, A_ResetModelFlags)
+{
+	zx::changemodel::ResetFlags(stateowner);
 }
 
 //===========================================================================

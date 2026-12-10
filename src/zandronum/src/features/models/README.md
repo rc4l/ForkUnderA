@@ -11,7 +11,7 @@ Models as game data, which the backend draws. This was all in `gl/models/`.
   a pair of frames draws (`FrameSurfaces`), whether its frames blend (`Interpolates`, not a voxel's) and
   whether its skin is sampled unfiltered (`NoFilter`, a voxel's palette). None of it calls GL.
 - `modeldef.cpp`: MODELDEF and the voxels VOXELDEF names (`gl_InitModels`), the sprite frame to model lookup
-  (`gl_FindModelFrame`, `gl_IsHUDModelForPlayerAvailable`), the skins (`LoadSkin`), every model loaded
+  (`gl_FindModelFrame`, a class's frames `gl_ModelFramesOf`), the skins (`LoadSkin`) and models (`FindModel`), every model loaded
   (`ModelCount`, `ModelAt`), and the cvars the renderer reads (`r_use_models`,
   `r_interpolate_model_frames`). The names are GL's, kept from the code they moved out of. Its flags are
   Zandronum's, plus UZDoom's `DONTCULLBACKFACES` and `FORCECULLBACKFACES` (`MDL_DONTCULLBACKFACES` 1024 and

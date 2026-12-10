@@ -101,6 +101,8 @@ struct MapData
 
 MapData * P_OpenMapData(const char * mapname, bool justcheck);
 bool P_CheckMapData(const char * mapname);
+// [Doruk-Aksoy] features/map-lookup -- whether a map is there and the lump holding it (-1 for an external file), opening only a map its lumps cannot tell; a map that fails to open leaves its error in *error.
+bool P_FindMap(const char * mapname, int &lumpnum, FString *error);
 
 // [BB]
 bool P_CheckIfMapExists(const char * mapname);

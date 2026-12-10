@@ -18,7 +18,8 @@ warp, palette), which the backend reads from here.
 - `computation/texturepixels_compute`: what a texture's pixels say about it: its average colour
   (`ComputeAverageColor`, glows and sky caps), partial transparency (`ComputeTransparency`), its edges
   smoothed (`ComputeSmoothEdges`), its bands of opaque rows (`ComputeTextureBands`) and the COLORMAP's
-  fullbright entries a default brightmap shows (`ComputeFullbrightEntries`).
+  fullbright entries a default brightmap shows (`ComputeFullbrightEntries`), and a partial translation's
+  texels (`ComputeUsesPartialTranslation`, `ComputePartialTranslation`).
 - `computation/texcoord_compute`: `FTexCoordInfo` and how a wall's texture coordinates scale on a
   material (`ComputeTexCoordInfo`).
 - `spriteframe.h/.cpp`: a sprite frame's texture for a rotation and whether it is drawn mirrored
@@ -50,5 +51,8 @@ It also keeps glstuff's square (plain white `glsquare.png`), round and smooth pa
 
 - `textures/textures.h`: `gl_info.SystemTexture` holds `FTexturePixels`.
 - `win32/win32video_backend.cpp`, `posix/sdl/sdlvideo.cpp`: `FMaterial::FlushAll` on a mode change.
+- `gi.h`, `gi.cpp`, `g_mapinfo.cpp`: GAMEINFO's `fua_partialtranslations` (`gameinfo.fua_partialTranslations`), which
+  `FTexturePixels::CreateTexBuffer` and `DecodeTexturesAhead` read: a translated true-colour picture keeps its own
+  colours where the translation changes nothing, and its changed texels keep their brightness.
 
 `materials.cpp` reads `FMaterial`, `FTexture`, `TexMan` and `FTranslationPalette`.

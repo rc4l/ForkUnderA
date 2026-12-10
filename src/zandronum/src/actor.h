@@ -997,6 +997,8 @@ struct FRipVictim
 
 FArchive &operator<< (FArchive &arc, FRipVictim &rv);
 
+namespace zx { namespace changemodel { struct ModelOverride; } }
+
 // [Doruk-Aksoy] features/actor-layout: the fields few actors ever move off their class's values (Strife dialogue and stats, game-mode spots and teams,
 // poison, ripper runtime, rare state, lights and materials), kept off the actor. An actor without a block of its own reads its class defaults' block,
 // so a class whose DECORATE sets any of them shares that one; the first write gives the actor its own copy (AActor::ExtW).
@@ -1065,6 +1067,7 @@ struct ZxActorExt
 	double AngledRollOffset = 0;	// [Doruk-Aksoy] uzdoom@19291c5e5c: the turn from its angle that +ANGLEDROLL rolls about, in degrees
 	fixed_t PrevPitch = 0, PrevScaleX = 65536, PrevScaleY = 65536, PrevAlpha = 65536;	// [Doruk-Aksoy] Its pitch, scale and alpha at the start of tic ShownStartTic, kept unsaved only while a flag interpolates them (features/decorate-uzdoom/spritelook)
 	int ShownStartTic = -2;
+	const zx::changemodel::ModelOverride *ChangedModels = nullptr;	// [Doruk-Aksoy] uzdoom@5abadd3aab: what A_ChangeModel and the model flag actions changed, interned and never freed (features/change-model)
 	TArray<zx::decorateuzdoom::ExactValue> FuaExact;	// [Doruk-Aksoy] What DECORATE last wrote to each block-assignable NativeField, empty until it writes one (features/decorate-uzdoom/exactvalues)
 	TArray<zx::attachlight::UserLight> UserLights;	// [Doruk-Aksoy] uzdoom@1dcbe43d95: the lights A_AttachLightDef and A_AttachLight gave it by id, in the order they were first attached (features/attach-light)
 
