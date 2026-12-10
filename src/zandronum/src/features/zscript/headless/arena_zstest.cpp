@@ -43,13 +43,15 @@ TEST(ExpressionArena, AStringConstantLeftUndeletedIsNamedWhereItWasWrittenAndOth
 	zs::FScriptPosition where;
 	where.FileName = "leak.zs";
 	where.ScriptLine = 12;
-	new zs::FxConstant(FString("leaked text"), where);
+	zs::FxConstant *leaked = new zs::FxConstant(FString("leaked text"), where);
 	new zs::FxConstant(7, where);
 	delete new zs::FxConstant(FString("freed text"), where);
 	zs::RecordDroppedExpressions();
 	EXPECT_EQ(zs::DroppedExpressions(), std::vector<std::string>({ "leak.zs:12" }));
 	zs::RecordDroppedExpressions();
 	EXPECT_EQ(zs::DroppedExpressions().size(), 1u);
+	// [rc4l] The constant left undeleted on purpose is deleted once named, so its text is not leaked for the sanitizer to find.
+	delete leaked;
 	zs::ClearDroppedExpressions();
 	zs::FxAlloc.FreeAllBlocks();
 }
