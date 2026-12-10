@@ -55,7 +55,7 @@
 
 // PRIVATE DATA DEFINITIONS ------------------------------------------------
 
-static FRandom pr_animatepictures ("AnimatePics");
+static FCRandom pr_animatepictures ("AnimatePics");	// [Doruk-Aksoy] uzdoom@3ea5be1ea7: a client stream
 
 // CODE --------------------------------------------------------------------
 

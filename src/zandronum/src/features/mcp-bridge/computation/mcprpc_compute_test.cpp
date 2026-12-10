@@ -189,10 +189,10 @@ TEST(McpRpc, ABridgePauseReadsNoDemoCommands)
 	EXPECT_EQ(ComputeTiccmdSource(true, 0, true), TiccmdSource::Demo);     // the hold ended with the pause
 }
 
-TEST(McpRpc, FrameRandomStreamsIncludeAnimatedTexturesSoundPicksAndTheFace)
+TEST(McpRpc, FrameRandomStreamsAreTheProjectileDecalsAndTheFace)
 {
 	const std::vector<std::string> &s = ComputeFrameRandomStreams();
-	EXPECT_EQ(s, (std::vector<std::string>{ "TorchFlicker", "ProjDecal", "AnimatePics", "RandSound", "MugShot" }));
+	EXPECT_EQ(s, (std::vector<std::string>{ "ProjDecal", "MugShot" }));
 }
 
 TEST(McpRpc, HashMixStrDistinguishesStrings)

@@ -65,8 +65,8 @@ static TArray<BYTE> DecalTranslations;
 // Sometimes two machines in a game will disagree on the state of
 // decals. I do not know why.
 
-static FRandom pr_decalchoice ("DecalChoice");
-static FRandom pr_decal ("Decal");
+static FCRandom pr_decalchoice ("DecalChoice");	// [Doruk-Aksoy] uzdoom@3ea5be1ea7: a client stream
+static FCRandom pr_decal ("Decal");	// [Doruk-Aksoy] uzdoom@3ea5be1ea7: a client stream
 
 class FDecalGroup : public FDecalBase
 {

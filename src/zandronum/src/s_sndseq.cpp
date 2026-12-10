@@ -274,7 +274,7 @@ static const hexenseq_t HexenSequences[] = {
 
 static int SeqTrans[64*3];
 
-static FRandom pr_sndseq ("SndSeq");
+static FCRandom pr_sndseq ("SndSeq");	// [Doruk-Aksoy] uzdoom@3ea5be1ea7: a client stream
 
 // CODE --------------------------------------------------------------------
 
