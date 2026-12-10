@@ -6,6 +6,7 @@
 #include "features/models/modelgeometry.h"
 #include "features/modelreach/computation/modelreach_compute.h"   // [Doruk-Aksoy] ModelReach
 #include "features/models/computation/objmodel_compute.h"   // [Doruk-Aksoy] ObjData, an OBJ model's parse
+#include "features/models/computation/md2glcommands_compute.h"   // [MGOOOOOO] GlCommandCorner, an MD2's GL commands as triangles
 #include "p_pspr.h"
 #include "r_data/voxels.h"
 #include "xs_Float.h"
@@ -156,6 +157,10 @@ protected:
 	ModelFrameVertexData *framevtx;
 	DMDLoDInfo		lodInfo[MAX_LODS];
 	DMDLoD			lods[MAX_LODS];
+	std::vector<zx::models::GlCommandCorner> glCorners;   // [MGOOOOOO] LOD 0's triangles as its GL commands draw them.
+	unsigned int	cornersPerFrame;   // [MGOOOOOO] The corners BuildGeometry gave each frame.
+
+	void ReadGlCommands(const char *buffer, size_t length);
 
 public:
 	FDMDModel()
@@ -170,6 +175,7 @@ public:
 		info.numLODs = 0;
 		texCoords = NULL;
 		framevtx = NULL;
+		cornersPerFrame = 0;
 	}
 	virtual ~FDMDModel();
 

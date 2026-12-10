@@ -218,6 +218,8 @@ void FDMDModel::LoadGeometry()
 	{
 		lodInfo[i].numTriangles = LittleLong(lodInfo[i].numTriangles);
 		lodInfo[i].offsetTriangles = LittleLong(lodInfo[i].offsetTriangles);
+		lodInfo[i].numGlCommands = LittleLong(lodInfo[i].numGlCommands);
+		lodInfo[i].offsetGlCommands = LittleLong(lodInfo[i].offsetGlCommands);
 		if (lodInfo[i].numTriangles > 0)
 		{
 			lods[i].triangles = new FTriangle[lodInfo[i].numTriangles];
@@ -232,7 +234,22 @@ void FDMDModel::LoadGeometry()
 			}
 		}
 	}
+	ReadGlCommands(buffer, lumpdata.GetSize());
+}
 
+//===========================================================================
+//
+// [MGOOOOOO] LOD 0's GL commands as triangles, read within the file's `length` bytes.
+//
+//===========================================================================
+
+void FDMDModel::ReadGlCommands(const char *buffer, size_t length)
+{
+	const int offset = lodInfo[0].offsetGlCommands, count = lodInfo[0].numGlCommands;
+	glCorners.clear();
+	if (info.numLODs < 1 || offset < 0 || count <= 0 || (size_t)offset >= length) return;
+	const size_t room = length - offset, size = (size_t)count * 4 < room ? (size_t)count * 4 : room;
+	glCorners = zx::models::ComputeGlCommandTriangles((const unsigned char *)buffer + offset, size, info.numVertices);
 }
 
 //===========================================================================
@@ -267,6 +284,7 @@ void FDMDModel::UnloadGeometry()
 
 	if (texCoords != NULL) delete[] texCoords;
 	texCoords = NULL;
+	std::vector<zx::models::GlCommandCorner>().swap(glCorners);
 }
 
 //===========================================================================
@@ -296,7 +314,10 @@ void FDMDModel::BuildGeometry()
 	{
 		LoadGeometry();
 
-		int VertexBufferSize = info.numFrames * lodInfo[0].numTriangles * 3;
+		// [MGOOOOOO] Drawn from the GL commands as Zandronum drew MD2 and DMD models, the triangle list only when they draw nothing, since a file's list can point every corner at one texel (CCBM's Sniper Joe crate drew black).
+		const bool fromCommands = !glCorners.empty();
+		cornersPerFrame = fromCommands ? (unsigned int)glCorners.size() : (unsigned int)lodInfo[0].numTriangles * 3;
+		int VertexBufferSize = info.numFrames * cornersPerFrame;
 		unsigned int vindex = 0;
 
 		mGeometry.verts.Resize(VertexBufferSize);
@@ -309,6 +330,14 @@ void FDMDModel::BuildGeometry()
 			DMDModelVertex *norm = framevtx[i].normals;
 
 			frames[i].vindex = vindex;
+
+			for (const zx::models::GlCommandCorner &c : glCorners)
+			{
+				FModelVertex *bvert = &vertptr[vindex++];
+				bvert->Set(vert[c.vertex].xyz[0], vert[c.vertex].xyz[1], vert[c.vertex].xyz[2], c.s, c.t);
+				bvert->SetNormal(norm[c.vertex].xyz[0], norm[c.vertex].xyz[1], norm[c.vertex].xyz[2]);
+			}
+			if (fromCommands) continue;
 
 			FTriangle *tri = lods[0].triangles;
 
@@ -365,7 +394,7 @@ int FDMDModel::FrameSurfaces(const FSpriteModelFrame *, int, FTexture * skin, in
 	out->base1 = frames[frameno].vindex;
 	out->base2 = frames[frameno2].vindex;
 	out->firstIndex = 0;
-	out->count = lodInfo[0].numTriangles * 3;
+	out->count = cornersPerFrame;
 	return 1;
 }
 
@@ -536,6 +565,7 @@ void FMD2Model::LoadGeometry()
 			lods[0].triangles[j].vertexIndices[k] = LittleShort(lods[0].triangles[j].vertexIndices[k]);
 		}
 	}
+	ReadGlCommands(buffer, lumpdata.GetSize());
 }
 
 FMD2Model::~FMD2Model()
