@@ -3,6 +3,12 @@
 
 #include "features/acsvec/computation/acsvec_compute.h"
 
+#include <cmath>
+#include <cstdint>
+#if defined(_MSC_VER) && defined(_M_X64) && !defined(__SIZEOF_INT128__)
+#include <intrin.h>
+#endif
+
 namespace zx { namespace acsvec {
 
 namespace {
@@ -14,13 +20,24 @@ struct Wide
 	uint64_t lo;
 };
 
+// [Doruk-Aksoy] One wide multiply where the compiler offers it, four 32-bit ones elsewhere; the randomized tests hold each platform's form to the reference.
 Wide Multiply(uint64_t a, uint64_t b)
 {
+#if defined(__SIZEOF_INT128__)
+	__extension__ typedef unsigned __int128 Product;
+	const Product p = static_cast<Product>(a) * b;
+	return Wide { static_cast<uint64_t>(p >> 64), static_cast<uint64_t>(p) };
+#elif defined(_MSC_VER) && defined(_M_X64)
+	uint64_t hi;
+	const uint64_t lo = _umul128(a, b, &hi);
+	return Wide { hi, lo };
+#else
 	const uint64_t a0 = a & 0xFFFFFFFFu, a1 = a >> 32;
 	const uint64_t b0 = b & 0xFFFFFFFFu, b1 = b >> 32;
 	const uint64_t p00 = a0 * b0, p01 = a0 * b1, p10 = a1 * b0, p11 = a1 * b1;
 	const uint64_t mid = (p00 >> 32) + (p01 & 0xFFFFFFFFu) + (p10 & 0xFFFFFFFFu);
 	return Wide { p11 + (p01 >> 32) + (p10 >> 32) + (mid >> 32), (p00 & 0xFFFFFFFFu) | (mid << 32) };
+#endif
 }
 
 bool NotAbove(Wide a, Wide b)
@@ -46,21 +63,11 @@ uint64_t Magnitude(int32_t v)
 	return v < 0 ? static_cast<uint64_t>(-static_cast<int64_t>(v)) : static_cast<uint64_t>(v);
 }
 
-// [Doruk-Aksoy] round(q / sqrt(s)) for q <= sqrt(s) * 65536: the largest n with (2n - 1)^2 * s <= (2q)^2, so a tie rounds up.
-int32_t RoundQuotient(uint64_t q, uint64_t s)
+// [Doruk-Aksoy] Whether n >= 1 is at most round(q / sqrt(s)): (2n - 1)^2 * s <= (2q)^2, so a tie rounds up.
+bool RoundsTo(int32_t n, uint64_t s, Wide target)
 {
-	const Wide target = Multiply(2 * q, 2 * q);
-	int32_t lo = 0, hi = 65536;
-	while (lo < hi)
-	{
-		const int32_t mid = (lo + hi + 1) / 2;
-		const uint64_t odd = 2 * static_cast<uint64_t>(mid) - 1;
-		if (NotAbove(Multiply(odd * odd, s), target))
-			lo = mid;
-		else
-			hi = mid - 1;
-	}
-	return lo;
+	const uint64_t odd = 2 * static_cast<uint64_t>(n) - 1;
+	return NotAbove(Multiply(odd * odd, s), target);
 }
 
 } // namespace
@@ -80,22 +87,32 @@ int ComputeVecOperandCount(int op)
 
 uint64_t ComputeVecRoundSqrt(uint64_t s)
 {
-	uint64_t rest = s, root = 0, bit = uint64_t(1) << 62;
-	while (bit > rest)
-		bit >>= 2;
-	while (bit != 0)
-	{
-		if (rest >= root + bit)
-		{
-			rest -= root + bit;
-			root = (root >> 1) + bit;
-		}
-		else
-			root >>= 1;
-		bit >>= 2;
-	}
-	// [Doruk-Aksoy] s - root^2 is `rest`; s is an integer, so it never sits exactly halfway.
-	return rest > root ? root + 1 : root;
+	// [Doruk-Aksoy] A floating-point guess is only a starting point, so the CPU's rounding never reaches a result.
+	return ComputeVecRoundSqrtFrom(s, static_cast<uint64_t>(std::sqrt(static_cast<double>(s))));
+}
+
+uint64_t ComputeVecRoundSqrtFrom(uint64_t s, uint64_t guess)
+{
+	// [Doruk-Aksoy] The guess moves onto floor(sqrt(s)); root < 2^32, so root^2 fits, and (root + 1)^2 is only formed below 2^32 - 1.
+	uint64_t root = guess > 4294967295u ? 4294967295u : guess;
+	while (root * root > s)
+		--root;
+	while (root < 4294967295u && (root + 1) * (root + 1) <= s)
+		++root;
+	// [Doruk-Aksoy] s is an integer, so it never sits exactly halfway between two squares' roots.
+	return s - root * root > root ? root + 1 : root;
+}
+
+int32_t ComputeVecRoundQuotient(uint64_t q, uint64_t s, int32_t guess)
+{
+	// [Doruk-Aksoy] The exact test moves the guess onto the largest n that passes it.
+	const Wide target = Multiply(2 * q, 2 * q);
+	int32_t n = guess < 0 ? 0 : guess > 65536 ? 65536 : guess;
+	while (n < 65536 && RoundsTo(n + 1, s, target))
+		++n;
+	while (n > 0 && !RoundsTo(n, s, target))
+		--n;
+	return n;
 }
 
 int32_t ComputeVecLength(const int32_t* v, int count)
@@ -107,9 +124,12 @@ int32_t ComputeVecLength(const int32_t* v, int count)
 void ComputeVecUnit(const int32_t* v, int count, int32_t* out)
 {
 	const uint64_t s = SumOfSquares(v, count);
+	// [Doruk-Aksoy] One floating-point scale guesses every component; the exact test in ComputeVecRoundQuotient decides each.
+	const double scale = s == 0 ? 0.0 : 65536.0 / std::sqrt(static_cast<double>(s));
 	for (int i = 0; i < count; ++i)
 	{
-		const int32_t n = s == 0 ? 0 : RoundQuotient(Magnitude(v[i]) << 16, s);
+		const uint64_t q = Magnitude(v[i]);
+		const int32_t n = s == 0 ? 0 : ComputeVecRoundQuotient(q << 16, s, static_cast<int32_t>(static_cast<double>(q) * scale + 0.5));
 		out[i] = v[i] < 0 ? -n : n;
 	}
 }
