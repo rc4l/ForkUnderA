@@ -58,6 +58,19 @@ namespace
 			}
 			return roots;
 		}
+		std::vector<int> LumpsNamed(const char *name) const override
+		{
+			std::vector<int> found;
+			const size_t n = strlen(name);
+			for (int i = 0; i < int(lumps.size()); i++)
+			{
+				const int c = lumps[i].container;
+				const std::string &l = lumps[i].name;
+				const bool named = l.find('/') == std::string::npos && strnicmp(l.c_str(), name, n) == 0 && (l.size() == n || l[n] == '.');
+				if (named && (c == 0 || std::find(loading.begin(), loading.end(), c) != loading.end())) found.push_back(i);
+			}
+			return found;
+		}
 		static bool IsRoot(const std::string &name)
 		{
 			return name.find('/') == std::string::npos && strnicmp(name.c_str(), "zscript", 7) == 0 && (name.size() == 7 || name[7] == '.');
@@ -135,10 +148,19 @@ void zs_harness::RegisterClasses()
 	registered = true;
 }
 
+// [rc4l] Frees the last load as a restart does, before the process's statics go, so a leak check at exit sees only what a load loses.
+static void FreeAtExit()
+{
+	GC::FullGC();
+	zs::UnloadScripts();
+	PClass::ClearRuntimeData();
+}
+
 bool zs_harness::Start()
 {
 	static int started = -1;
 	if (started >= 0) return started == 0;
+	atexit(FreeAtExit);
 
 	RegisterClasses();
 	zs::SetLumpSource(&Lumps());
