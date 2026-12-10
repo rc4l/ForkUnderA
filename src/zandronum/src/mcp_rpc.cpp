@@ -77,6 +77,7 @@
 #include "features/decorate-uzdoom/mugshot.h"	// [Doruk-Aksoy] LastLocalMugShotState for player.camera
 #include "features/fov-interp/fovinterp.h"	// [Doruk-Aksoy] the view's FOV for player.camera
 #include "features/rendersettings/rendersettings.h"	// [Doruk-Aksoy] glset's bright fog, for sim.tic
+#include "features/zscript/zscript.h"	// [rc4l] ScriptFieldsJson, for world.actors script
 
 extern fixed_t forwardmove[4], sidemove[4];	// [Doruk-Aksoy] g_game.cpp's moves, for sim.tic
 
@@ -800,6 +801,9 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		GetBool( args, "owned", owned );
 		// [Doruk-Aksoy] mirrors: every snapshot mirror too, beside the legacy copy that holds its id below level 3.
 		GetBool( args, "mirrors", allMirrors );
+		// [rc4l] script: each row's script fields too (features/zscript), for netdiff to hold a client's to the server's.
+		bool withScript = false;
+		GetBool( args, "script", withScript );
 		std::vector<zx::mcp::WorldActorRow> rows;
 		// [Kaori-Chani] The view a client draws from, for each row's view alpha; a server has none.
 		const AActor *viewCamera = ( !zx::net::IsServer() && consoleplayer >= 0
@@ -821,6 +825,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				r.prevAngle = (double)mo->PrevAngle * ( 360.0 / 4294967296.0 );
 				r.health = mo->health;
 				r.player = playerNum;
+				if ( withScript ) r.script = zs::ScriptFieldsJson( mo );
 				r.scaleX = FIXED2DBL( mo->scaleX ); r.scaleY = FIXED2DBL( mo->scaleY );
 				int drawnSprite = mo->sprite;
 				fixed_t drawnScaleX = mo->scaleX, drawnScaleY = mo->scaleY;
@@ -1051,6 +1056,9 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 			body += ",\"account\":\"" + zx::json::ComputeJsonEscape( CLIENT_GetPlayerAccountName( consoleplayer ).GetChars() ) + "\"";
 			// [Doruk-Aksoy] Whether this client still holds itself a spectator, which it does for a round trip after the server already holds it playing.
 			body += ",\"spectating\":" + B( players[consoleplayer].bSpectating );
+			// [rc4l] The player whose view it shows, itself unless it watches another, which an owner-only script field reaches too.
+			const AActor *viewed = players[consoleplayer].camera;
+			body += ",\"displayplayer\":" + I( ( viewed != NULL && viewed->player != NULL ) ? (long long)( viewed->player - players ) : (long long)consoleplayer );
 		}
 		if ( state == NETSTATE_SERVER )
 		{

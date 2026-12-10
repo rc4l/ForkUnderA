@@ -8,6 +8,7 @@
 #include <vector>
 #include "features/zscript/headless/harness.h"
 #include "features/zscript/interface/savefields.h"
+#include "features/zscript/zscript.h"
 #include "features/zscript/vm/vm.h"
 #include "dobject.h"
 #include "doomerrors.h"
@@ -188,4 +189,21 @@ TEST(SaveFields, OnlyClassesWithSavedFieldsHaveAny)
 	EXPECT_FALSE(zs::HasSavedScriptFields(PClass::FindClass("SaveTransient")));
 	EXPECT_FALSE(zs::HasSavedScriptFields(PClass::FindClass("Thinker")));
 	EXPECT_FALSE(zs::HasSavedScriptFields(nullptr));
+}
+
+TEST(SaveFields, TheBridgeListsEachSavedFieldByName)
+{
+	ASSERT_TRUE(Started());
+	DObject *obj = PClass::FindClass("SaveChild")->CreateNew();
+	Call(obj, "Fill");
+	*(int *)obj->ScriptVar("extra", nullptr) = 11;
+	// [rc4l] A name keeps the case the name table first saw it in, which other tests set, so the listing is compared folded.
+	std::string json = zs::ScriptFieldsJson(obj);
+	for (char &ch : json) ch = char(tolower((unsigned char)ch));
+	EXPECT_EQ(json.rfind("{\"i\":[7],\"b\":[1],\"d\":[2.5],\"f\":[0.25],\"str\":[\"text\"],\"nm\":[\"savefieldstag\"],\"v\":[1,2,3],\"fixed\":[0,9,0],\"small\":[200],\"ints\":[2,4,5]", 0), 0u) << json;
+	EXPECT_NE(json.find("\"inner\":[3,\"in\"],\"other\":[\"saveother\"],\"cls\":[\"savechild\"],\"st\":[null]"), std::string::npos) << json;
+	EXPECT_EQ(json.substr(json.size() - 14), ",\"extra\":[11]}");
+	EXPECT_EQ(json.find("skipped"), std::string::npos);
+	EXPECT_EQ(zs::ScriptFieldsJson(PClass::FindClass("SaveTransient")->CreateNew()), "");
+	EXPECT_EQ(zs::ScriptFieldsJson(nullptr), "");
 }

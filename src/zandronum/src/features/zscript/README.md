@@ -97,6 +97,15 @@ A trial.json with `"hosted": {"players": N, "observers": M}` also plays on a ser
 server's log, and each client's world must agree with the server's, with no replication misses. With `"room": true`
 the trial plays in a generated lit room as MAP01 in place of the IWAD's, whose flickering lights each client runs alone.
 
+`hosted` may instead list configurations, each with a `name`, its `players` and `observers`, per-client `lag` and
+`loss` as `fuactl netplay` takes them, and `"lateJoin": true` for a client that joins once the steps ran. `steps` run
+on the clients of a role (`player` when none is named, `server` for the server) once the trial settled: `{"exec":
+"bind k netevent ping"}` types a command, `{"key": "k"}` presses a letter key as a player does, and `tics` waits.
+`clientChecks` names the checks each role's own log must pass, and `netfields` the script fields netdiff holds each
+client to: `{"Class.field": "all"}`, or `{"audience": "owner", "unsent": [0]}` for one only its player and
+whoever watches them may hold, the rest keeping the unsent value (`world.actors` with `script`, `net.state`'s
+`displayplayer`).
+
 ## Actors
 
 A script class that extends `Actor` becomes a runtime actor class as a DECORATE one does: its defaults, properties,

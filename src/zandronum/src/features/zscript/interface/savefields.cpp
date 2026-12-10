@@ -171,4 +171,15 @@ void SerializeScriptFields(DObject *obj, FieldArchive &arc)
 	for (const PField *field : fields) ArchiveValue(field->Type, (uint8_t *)obj + field->Offset, arc);
 }
 
+void ListScriptFields(DObject *obj, FieldArchive &arc)
+{
+	TArray<const PField *> fields;
+	ClassFields(obj->GetClass(), fields);
+	for (const PField *field : fields)
+	{
+		arc.Field(field->SymbolName.GetChars());
+		ArchiveValue(field->Type, (uint8_t *)obj + field->Offset, arc);
+	}
+}
+
 } // namespace zs

@@ -8,6 +8,8 @@ import { fileURLToPath } from "node:url";
 import { pk3, wad, mapLumps, UdmfMap } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareEachLaunch, compareOfflineAndOnline, isMain } from "../src/template.mjs";
 import { clientAgreement } from "../src/netdiff.mjs";
+import { addClient } from "../src/netplay.mjs";
+import { pressKey } from "../src/ui.mjs";
 import { runUzdoom, uzdoomEntered } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
 
@@ -32,7 +34,8 @@ export function trialFiles(dir, read = fs.readFileSync, list = (d) => fs.readdir
 // [rc4l] A trial's description and expectations from its trial.json, with defaults for what it leaves out.
 export function trialSpec(name, dir = path.join(TRIALS_DIR, name), read = fs.readFileSync) {
   const spec = JSON.parse(read(path.join(dir, "trial.json"), "utf8"));
-  return { name, dir, what: spec.what || name, checks: spec.checks || [], map: spec.map || "MAP01", settleTics: spec.settleTics || SETTLE_TICS, warnings: spec.warnings || null, uzdoom: spec.uzdoom || "loads", summon: spec.summon || null, saveload: spec.saveload || null, hosted: spec.hosted || null, room: !!spec.room };
+  return { name, dir, what: spec.what || name, checks: spec.checks || [], map: spec.map || "MAP01", settleTics: spec.settleTics || SETTLE_TICS, warnings: spec.warnings || null, uzdoom: spec.uzdoom || "loads", summon: spec.summon || null, saveload: spec.saveload || null, hosted: spec.hosted || null, room: !!spec.room,
+    steps: spec.steps || [], clientChecks: spec.clientChecks || {}, netfields: spec.netfields || null };
 }
 
 // [rc4l] A square lit room with four player starts facing east, for a trial that must not depend on the IWAD's map.
@@ -91,15 +94,21 @@ export function trialResults(log) {
   return { results, done: /zstrial done\b/.test(text) };
 }
 
-// [rc4l] What is wrong with a trial's log: a check it expects that failed or logged nothing, a check that failed though not expected, and a trial with checks that never logged its end.
-export function judgeTrialLog(spec, log) {
-  const { results, done } = trialResults(log);
+// [rc4l] What is wrong with a log's check results: a check it expects that failed or logged nothing, and a check that failed though not expected.
+export function judgeChecks(checks, results) {
   const faults = [];
-  for (const c of spec.checks) {
+  for (const c of checks) {
     const v = results.get(c);
     if (v !== "pass") faults.push(`${c} ${v ? "failed" : "logged nothing"}`);
   }
-  for (const [c, v] of results) if (v === "fail" && !spec.checks.includes(c)) faults.push(`${c} failed`);
+  for (const [c, v] of results) if (v === "fail" && !checks.includes(c)) faults.push(`${c} failed`);
+  return faults;
+}
+
+// [rc4l] What is wrong with a trial's log: its checks' faults, and a trial with checks that never logged its end.
+export function judgeTrialLog(spec, log) {
+  const { results, done } = trialResults(log);
+  const faults = judgeChecks(spec.checks, results);
   if (spec.checks.length && !done) faults.push("the trial never logged zstrial done");
   return faults;
 }
@@ -155,19 +164,41 @@ export function judgeLaunchFor(spec, exec = cap.exec, waitTics = cap.waitTics) {
   };
 }
 
-// [rc4l] A hosted trial's one netplay configuration, its players and observers as trial.json asks.
+// [rc4l] A hosted trial's netplay configurations as trial.json's hosted lists them, one object standing for one named "hosted": players, observers, per-client lag and loss, and a late joiner.
 export function hostedConfigs(spec) {
-  return spec.hosted ? [{ name: "hosted", players: spec.hosted.players ?? 1, observers: spec.hosted.observers ?? 0 }] : [];
+  if (!spec.hosted) return [];
+  const list = Array.isArray(spec.hosted) ? spec.hosted : [{ name: "hosted", ...spec.hosted }];
+  return list.map((h) => ({ name: h.name, players: h.players ?? 1, observers: h.observers ?? 0, ...(h.lag ? { lag: h.lag } : {}), ...(h.loss ? { loss: h.loss } : {}), lateJoin: !!h.lateJoin }));
 }
 
-// [rc4l] The trial on a server: given its tics once every client is in, its checks judged by the server's log, then each client's world held to the server's.
-export function judgeHostedFor(spec, waitTics = cap.waitTics, agreement = clientAgreement) {
-  return async (set, label) => {
+// [rc4l] A trial's steps in a netgame: each run on every member of its role (the server for "server", players when it names none), a command typed in the console or a letter key pressed, then the tics it asks for.
+export async function runTrialSteps(set, steps, { exec = cap.exec, waitTics = cap.waitTics, press = pressKey } = {}) {
+  for (const s of steps) {
+    const members = s.role === "server" ? [set.server] : set.clients.filter((c) => c.role === (s.role || "player"));
+    for (const m of members) {
+      if (s.exec) await exec(m.c, s.exec);
+      if (s.key) await press(m.c, s.key);
+    }
+    if (s.tics) await waitTics(set.server.c, s.tics);
+  }
+}
+
+const logOf = (m) => [m.inst?.log, m.inst?.stdioLog].map(readLog).join("\n");
+
+// [rc4l] The trial on a server: given its tics once every client is in, its steps run, a late joiner added when the configuration asks and given the tics again, then judged by the server's log, each client's own checks by role, and each client's world and named script fields held to the server's.
+export function judgeHostedFor(spec, { waitTics = cap.waitTics, agreement = clientAgreement, steps = runTrialSteps, join = addClient } = {}) {
+  return async (set, label, { config = {} } = {}) => {
     await waitTics(set.server.c, spec.settleTics);
-    const log = [set.server.inst.log, set.server.inst.stdioLog].map(readLog).join("\n");
-    const own = verdict(`${spec.name} ${label}`, judgeTrialLog(spec, log), spec.what);
-    const agreed = await agreement(set.server.c, set.clients, `${spec.name} ${label}`);
-    return { lines: [own.line, ...agreed.lines], failed: own.failed + agreed.failed };
+    await steps(set, spec.steps);
+    if (config.lateJoin) {
+      await join(set, { role: "latejoin" });
+      await waitTics(set.server.c, spec.settleTics);
+    }
+    const own = verdict(`${spec.name} ${label}`, judgeTrialLog(spec, logOf(set.server)), spec.what);
+    const clients = set.clients.filter((c) => spec.clientChecks[c.role]).map((c) =>
+      verdict(`${spec.name} ${label} ${c.role} player ${c.player}`, judgeChecks(spec.clientChecks[c.role], trialResults(logOf(c)).results), `its checks pass (${spec.clientChecks[c.role].join(", ") || "none expected"})`));
+    const agreed = await agreement(set.server.c, set.clients, `${spec.name} ${label}`, undefined, spec.netfields ? { netfields: spec.netfields } : {});
+    return { lines: [own.line, ...clients.map((v) => v.line), ...agreed.lines], failed: own.failed + clients.reduce((n, v) => n + v.failed, 0) + agreed.failed };
   };
 }
 

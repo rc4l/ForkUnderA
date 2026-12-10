@@ -62,6 +62,7 @@ struct WorldActorRow
 	uint32_t style = 0, flags = 0, flags8 = 0, bounceFlags = 0;   // [Doruk-Aksoy] its render style as a DWORD, its first and MBF21 flag words and its bounce flags
 	bool mirror = false;   // [Doruk-Aksoy] a snapshot client's mirror, listed under its snapshot id
 	bool dormant = false;   // [Kaori-Chani] MF2_DORMANT, a light's undrawn, listed when set
+	std::string script;   // [rc4l] its script fields as a JSON object, listed when asked for and its class has any
 	double spriteOffsetX = 0, spriteOffsetY = 0;   // [Doruk-Aksoy] A_SpriteOffset's shift, listed only when set
 	double viewYaw = 0, viewPitch = 0, viewRoll = 0;   // [Doruk-Aksoy] its view angles in degrees, listed only when set
 	double spriteAngle = 0, spriteRotation = 0;   // [Doruk-Aksoy] its SpriteAngle and SpriteRotation in degrees, listed only when set

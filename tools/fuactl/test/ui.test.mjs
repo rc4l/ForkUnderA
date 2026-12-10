@@ -2,8 +2,23 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   EV_GUI_EVENT, keyDownEvent, keyUpEvent, charEvent, mouseMoveEvent, mouseButtonEvent, wheelEvent, isNavKey,
-  padButtonEvent, padDpadEvent, padButtonKeycode,
+  padButtonEvent, padDpadEvent, padButtonKeycode, letterKeycode, pressKey,
 } from "../src/ui.mjs";
+
+test("a letter key has its DirectInput scan code", () => {
+  assert.equal(letterKeycode("q"), 16);
+  assert.equal(letterKeycode("W"), 17);
+  assert.equal(letterKeycode("k"), 37);
+  assert.equal(letterKeycode("m"), 50);
+  assert.throws(() => letterKeycode("1"));
+  assert.throws(() => letterKeycode("kk"));
+});
+
+test("a key press posts a raw key down, then its key up", async () => {
+  const posted = [];
+  await pressKey({ rpc: async (m, ev) => posted.push([m, ev]) }, "k", { delay: 0 });
+  assert.deepEqual(posted, [["input.event", { evtype: 1, subtype: 0, data1: 37, data2: 0 }], ["input.event", { evtype: 2, subtype: 0, data1: 37, data2: 0 }]]);
+});
 
 test("nav keys build EV_GUI keydown/up with the right GK codes", () => {
   assert.deepEqual(keyDownEvent("up"), { evtype: 4, subtype: 1, data1: 11, data2: 0 });

@@ -5,6 +5,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 
 class AActor;
 class DObject;
@@ -29,6 +30,9 @@ void UnloadScripts();
 
 // [rc4l] Writes or reads the object's script fields after its user variables, only for a class that has any, so other objects' saves keep their bytes.
 void ArchiveScriptFields(DObject *obj, FArchive &arc);
+
+// [rc4l] The object's saved script fields as a JSON object of each field's values, or empty when its class has none (the bridge's world.actors script).
+std::string ScriptFieldsJson(DObject *obj);
 
 // [rc4l] From LoadActors once the mods' scripts are built: the game's static event handlers, then their OnEngineInitialize.
 void StartStaticHandlers();

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sampleAt, angleApart, diffActors, diffMap, diffLines, readPaged, readWorld, recordServerHistory, netdiff, clientAgreement, diffPlayers, diffLevel, DEFAULT_TOLERANCE } from "../src/netdiff.mjs";
+import { sampleAt, angleApart, diffActors, diffMap, diffLines, readPaged, readWorld, recordServerHistory, netdiff, clientAgreement, diffPlayers, diffLevel, diffScriptFields, seesField, DEFAULT_TOLERANCE } from "../src/netdiff.mjs";
 
 const actor = (netid, extra = {}) => ({ netid, c: "DoomImp", x: 0, y: 0, z: 0, angle: 90, health: 60, player: -1, ...extra });
 const sector = (i, extra = {}) => ({ i, floor: 0, ceiling: 128, light: 160, color: 16777215, fade: 0, desat: 0, floorTex: "F", ceilingTex: "C", ...extra });
@@ -150,4 +150,28 @@ test("the level differs field by field", () => {
   assert.deepEqual(diffLevel({ gravity: 800 }, null), []);
   assert.deepEqual(diffLevel({ gravity: 400, monsters: [1, 2] }, { gravity: 800, monsters: [1, 2] }).map((d) => d.what), ["level: gravity 400/800 (server/client)"]);
   assert.deepEqual(diffLevel({ gravity: 400 }, { gravity: 400 }), []);
+});
+
+test("a script field reaches every client, or for an owner field the owner and whoever watches them", () => {
+  const pawn = { c: "NetPawn", netid: 5, player: 1, health: 100 };
+  assert.equal(seesField({ audience: "all" }, { player: -1 }, { player: 0 }), true);
+  assert.equal(seesField({ audience: "owner" }, pawn, { player: 1, watching: 1 }), true);
+  assert.equal(seesField({ audience: "owner" }, pawn, { player: 0, watching: 1 }), true);
+  assert.equal(seesField({ audience: "owner" }, pawn, { player: 0, watching: 0 }), false);
+  assert.equal(seesField({ audience: "owner" }, { player: -1 }, { player: -1, watching: -1 }), false);
+});
+
+test("script fields differ by audience, unsent values held where a client should not see them", () => {
+  const server = [{ c: "NetPawn", netid: 5, player: 1, health: 100, script: { Shown: [3], Secret: [7], other: [1] } }, { c: "NetPawn", netid: 6, player: 0, health: 100 },
+    { c: "NetPawn", netid: 9, player: 0, health: 100, script: { shown: [1] } }];
+  const expect = { "netpawn.shown": "all", "NetPawn.secret": { audience: "owner", unsent: [0] } };
+  const client = (shown, secret) => [{ c: "NetPawn", netid: 5, player: 1, health: 100, script: { shown, SECRET: secret } }, { c: "NetPawn", netid: 6, player: 0, health: 100, script: {} }];
+  assert.deepEqual(diffScriptFields(server, client([3], [7]), null, {}), []);
+  assert.deepEqual(diffScriptFields(server, client([3], [7]), expect, { player: 1, watching: 1 }), []);
+  assert.deepEqual(diffScriptFields(server, client([3], [0]), expect, { player: 0, watching: 0 }), []);
+  assert.deepEqual(diffScriptFields(server, client([2], [7]), expect, { player: 0, watching: 0 }).map((d) => d.what),
+    ["NetPawn 5 Shown: [3]/[2] (server/client)", "NetPawn 5 Secret: [0]/[7] (unsent/client)"]);
+  assert.deepEqual(diffScriptFields(server, [{ c: "NetPawn", netid: 5, player: 1, health: 100 }], expect, { player: 1 }).map((d) => d.what),
+    ["NetPawn 5 Shown: [3]/null (server/client)", "NetPawn 5 Secret: [7]/null (server/client)"]);
+  assert.deepEqual(diffScriptFields(server, client([3], [5]), { "NetPawn.secret": "owner" }, { player: 0, watching: 0 }), []);
 });

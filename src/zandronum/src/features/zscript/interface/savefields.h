@@ -30,6 +30,8 @@ public:
 	virtual void State(FState *&value) = 0;
 	virtual void Class(PClass *&value) = 0;
 	virtual void Count(unsigned &count) = 0;
+	// [rc4l] Names the field whose values come next, for an archive that lists fields; a save's ignores it.
+	virtual void Field(const char *name) {}
 };
 
 // [rc4l] Whether objects of the class have script fields a save holds.
@@ -37,5 +39,8 @@ bool HasSavedScriptFields(const PClass *cls);
 
 // [rc4l] Writes or reads the object's script fields; a save read with other scripts' fields ends the game with an error.
 void SerializeScriptFields(DObject *obj, FieldArchive &arc);
+
+// [rc4l] Reads the object's saved script fields in declaration order, each named before its values, for an archive that only reads.
+void ListScriptFields(DObject *obj, FieldArchive &arc);
 
 } // namespace zs

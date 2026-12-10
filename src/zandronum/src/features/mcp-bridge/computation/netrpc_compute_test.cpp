@@ -131,6 +131,16 @@ TEST(ComputeWorldActorJson, ALightRowListsItsLight)
 	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find("\"spot\":1,\"spitch\":30.000}}"));
 }
 
+// [rc4l] A row lists its script fields last, and only when it has them.
+TEST(ComputeWorldActorJson, ScriptFieldsAreListedWhenPresent)
+{
+	WorldActorRow r;
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("script"));
+	r.script = "{\"count\":[3]}";
+	const std::string json = ComputeWorldActorJson(r), tail = ",\"script\":{\"count\":[3]}}";
+	EXPECT_EQ(json.substr(json.size() - tail.size()), tail);
+}
+
 // [Doruk-Aksoy] The angle a tic began at is listed only when it differs from the angle, as a mirror that never ticks can hold it.
 TEST(ComputeWorldActorJson, APreviousAngleIsListedOnlyWhenItDiffers)
 {

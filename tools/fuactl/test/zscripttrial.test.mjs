@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
-import { trialFiles, trialSpec, trialPk3, trialResults, judgeTrialLog, uzdoomScriptErrors, trialArg, runTrialInUzdoom, loadWarnings, judgeWarnings, judgeLaunchFor, trialState, judgeSaveLoad, hostedConfigs, judgeHostedFor, TRIALS_DIR, SETTLE_TICS } from "../scenarios/zscripttrial.mjs";
+import { trialFiles, trialSpec, trialPk3, trialResults, judgeTrialLog, uzdoomScriptErrors, trialArg, runTrialInUzdoom, loadWarnings, judgeWarnings, judgeLaunchFor, trialState, judgeSaveLoad, hostedConfigs, judgeHostedFor, runTrialSteps, judgeChecks, TRIALS_DIR, SETTLE_TICS } from "../scenarios/zscripttrial.mjs";
 import { readPk3, readWad } from "../src/udmf.mjs";
 
 const spec = (checks) => ({ name: "t", checks, what: "w", map: "MAP01", settleTics: 1 });
@@ -19,7 +19,8 @@ test("a trial folder packs every file by its path, without trial.json", () => {
 
 test("a spec fills in its defaults", () => {
   const s = trialSpec("x", "/d", () => JSON.stringify({ checks: ["a"] }));
-  assert.deepEqual(s, { name: "x", dir: "/d", what: "x", checks: ["a"], map: "MAP01", settleTics: SETTLE_TICS, warnings: null, uzdoom: "loads", summon: null, saveload: null, hosted: null, room: false });
+  assert.deepEqual(s, { name: "x", dir: "/d", what: "x", checks: ["a"], map: "MAP01", settleTics: SETTLE_TICS, warnings: null, uzdoom: "loads", summon: null, saveload: null, hosted: null, room: false,
+    steps: [], clientChecks: {}, netfields: null });
 });
 
 test("a trial asking for a room carries it as maps/MAP01.wad, and one that does not carries its own files alone", () => {
@@ -86,7 +87,7 @@ test("every trial's spec reads, and a trial UZDoom must refuse says so", () => {
   for (const name of fs.readdirSync(TRIALS_DIR)) trialSpec(name);
   assert.equal(trialSpec("trial_badsyntax").uzdoom, "error");
   assert.deepEqual(trialSpec("trial_badsyntax").warnings, ["skipped zscript.zs"]);
-  assert.deepEqual(hostedConfigs(trialSpec("trial_handler")), [{ name: "hosted", players: 1, observers: 1 }]);
+  assert.deepEqual(hostedConfigs(trialSpec("trial_handler")), [{ name: "hosted", players: 1, observers: 1, lateJoin: false }]);
 });
 
 test("the last verdict a check logged is its result", () => {
@@ -142,10 +143,26 @@ test("every trial in the repository has a trial.json naming what it proves", () 
   }
 });
 
-test("a hosted trial plays one configuration with the players and observers it asks for", () => {
+test("a hosted trial plays each configuration it lists, or one named hosted", () => {
   assert.deepEqual(hostedConfigs({}), []);
-  assert.deepEqual(hostedConfigs({ hosted: { players: 2 } }), [{ name: "hosted", players: 2, observers: 0 }]);
-  assert.deepEqual(hostedConfigs({ hosted: { observers: 1 } }), [{ name: "hosted", players: 1, observers: 1 }]);
+  assert.deepEqual(hostedConfigs({ hosted: { players: 2 } }), [{ name: "hosted", players: 2, observers: 0, lateJoin: false }]);
+  assert.deepEqual(hostedConfigs({ hosted: { observers: 1 } }), [{ name: "hosted", players: 1, observers: 1, lateJoin: false }]);
+  assert.deepEqual(hostedConfigs({ hosted: [{ name: "lan", observers: 1, lateJoin: true }, { name: "lossy", observers: 1, loss: "0,10", lag: "50" }] }),
+    [{ name: "lan", players: 1, observers: 1, lateJoin: true }, { name: "lossy", players: 1, observers: 1, lag: "50", loss: "0,10", lateJoin: false }]);
+});
+
+test("a check fails when it failed or logged nothing, or failed unexpected", () => {
+  const results = new Map([["a", "pass"], ["b", "fail"], ["c", "fail"]]);
+  assert.deepEqual(judgeChecks(["a"], results), ["b failed", "c failed"]);
+  assert.deepEqual(judgeChecks(["a", "b", "d"], new Map([["a", "pass"], ["b", "fail"]])), ["b failed", "d logged nothing"]);
+});
+
+test("a trial's steps run on their role's members, then wait their tics", async () => {
+  const set = { server: { c: "s", role: "server" }, clients: [{ c: "p", role: "player" }, { c: "o", role: "observer" }, { c: "p2", role: "player" }] };
+  const did = [];
+  await runTrialSteps(set, [{ exec: "bind k netevent ping" }, { role: "player", key: "k", tics: 35 }, { role: "server", exec: "say hi" }, { role: "observer", key: "j" }],
+    { exec: async (c, t) => did.push(`${c} exec ${t}`), press: async (c, k) => did.push(`${c} key ${k}`), waitTics: async (c, n) => did.push(`${c} wait ${n}`) });
+  assert.deepEqual(did, ["p exec bind k netevent ping", "p2 exec bind k netevent ping", "p key k", "p2 key k", "s wait 35", "s exec say hi", "o key j"]);
 });
 
 test("a hosted trial is judged by the server's log and each client's agreement", async () => {
@@ -155,12 +172,31 @@ test("a hosted trial is judged by the server's log and each client's agreement",
   const set = { server: { c: "sc", inst: { log, stdioLog: null } }, clients: [{ c: "cc", role: "observer", player: 1 }] };
   let waited = 0;
   const agree = async (sc, clients, label) => ({ lines: [`PASS ${label} observer`], failed: 0 });
-  const judge = judgeHostedFor({ ...spec(["a"]), name: "t" }, async (c, n) => { waited = n; }, agree);
+  const none = async () => {};
+  const judge = judgeHostedFor({ ...spec(["a"]), name: "t", steps: [], clientChecks: {} }, { waitTics: async (c, n) => { waited = n; }, agreement: agree, steps: none });
   const r = await judge(set, "MAP01 hosted");
   assert.equal(waited, 1);
   assert.deepEqual(r.lines, ["PASS t MAP01 hosted: w", "PASS t MAP01 hosted observer"]);
   assert.equal(r.failed, 0);
   const differ = async () => ({ lines: ["FAIL x"], failed: 1 });
-  const bad = await judgeHostedFor({ ...spec(["a", "b"]), name: "t" }, async () => {}, differ)(set, "MAP01 hosted");
+  const bad = await judgeHostedFor({ ...spec(["a", "b"]), name: "t", steps: [], clientChecks: {} }, { waitTics: none, agreement: differ, steps: none })(set, "MAP01 hosted");
   assert.equal(bad.failed, 2);
+});
+
+test("a hosted trial adds its late joiner, judges each client's own checks and passes its script fields to netdiff", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "zstrial-hosted-"));
+  const write = (name, text) => { const f = path.join(dir, name); fs.writeFileSync(f, text); return { log: f, stdioLog: null }; };
+  const set = { server: { c: "sc", inst: write("server.log", "zstrial a pass\nzstrial done\n") }, clients: [{ c: "pc", role: "player", player: 0, inst: write("player.log", "zstrial pong pass\n") }] };
+  const joined = [], waits = [];
+  let extra = null;
+  const join = async (s, spec2) => { joined.push(spec2.role); const c = { c: "lc", role: "latejoin", player: 1, inst: write("late.log", "zstrial pong fail\n") }; s.clients.push(c); return c; };
+  const agree = async (sc, clients, label, diff, x) => { extra = x; return { lines: clients.map((c) => `PASS ${label} ${c.role}`), failed: 0 }; };
+  const s = { ...spec(["a"]), name: "t", steps: [], clientChecks: { player: ["pong"], latejoin: ["pong"] }, netfields: { "P.f": "all" } };
+  const r = await judgeHostedFor(s, { waitTics: async (c, n) => waits.push(n), agreement: agree, steps: async () => {}, join })(set, "MAP01 lan", { config: { lateJoin: true } });
+  assert.deepEqual(joined, ["latejoin"]);
+  assert.deepEqual(waits, [1, 1]);
+  assert.deepEqual(extra, { netfields: { "P.f": "all" } });
+  assert.deepEqual(r.lines, ["PASS t MAP01 lan: w", "PASS t MAP01 lan player player 0: its checks pass (pong)", "FAIL t MAP01 lan latejoin player 1: pong failed",
+    "PASS t MAP01 lan player", "PASS t MAP01 lan latejoin"]);
+  assert.equal(r.failed, 1);
 });

@@ -64,9 +64,10 @@ hello    {"t":"hello","engine":"forkundera","bridge":"2.0.0","pid":N,"caps":[...
 - **Determinism**: `sim.tic`, `sim.hash`, `sim.seed {op:get|set,value}`, `sim.pause`, `sim.resume`,
   `sim.step {tics}`, `sim.snapshot {slot}`, `sim.restore {slot}`; `sim.tic` also answers the map and the level's
   effective `compatflags` and `compatflags2`, its `levelname`, and the `maptitle` the automap draws
-- **Structured state**: `state.player`, `state.actors {limit}`; `world.actors {netid, limit, players, all, owned, mirrors}`
+- **Structured state**: `state.player`, `state.actors {limit}`; `world.actors {netid, limit, players, all, owned, mirrors, script}`
   lists the synced actors in network id order (`netrpc_compute`), with positions and velocities to a
   thousandth of a map unit and both render words, so two instances of one netgame can be compared actor by actor.
+  With `script` a row also lists its script fields' values by name (features/zscript `ScriptFieldsJson`).
   A snapshot client's mirrors, parked in `STAT_INFO` with NetID 0, are listed under their snapshot id
   (`MirrorCount`, `MirrorAt`), marked `mirror`: where no legacy copy holds the id, or every one with `mirrors`
   (`ComputeListsMirror`). A dormant actor is marked `dormant`, so a light left undrawn can be told
@@ -89,7 +90,7 @@ hello    {"t":"hello","engine":"forkundera","bridge":"2.0.0","pid":N,"caps":[...
   `DStrobe`), `class` keeping that class and its subclasses (`ComputeThinkerCountJson`); it walks
   the thinking lists only, as `FThinkerIterator` does, so `STAT_INFO`'s mirrors aren't counted.
 - **Netgames**: `net.state` is this instance's side of a netgame: its role, a client's connection, the
-  server tic it last heard of and its ping, and a server's clients with each one's ping and the last
+  server tic it last heard of, its ping and the player whose view it shows (`displayplayer`), and a server's clients with each one's ping and the last
   server tic it said it saw. `fuactl netdiff` and `netplay` read it.
 - **Input**: `input.event {evtype,subtype,data1,data2}`
 - **Perf**: `perf.capture {frames}` → async `perf` event with p50/p95/p99 + 1%-low fps and the coarse
