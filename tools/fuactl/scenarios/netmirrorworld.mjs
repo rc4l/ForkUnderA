@@ -19,7 +19,7 @@ export const STRINGS = ["mwa", "mwb", "mwc", "mwd", "mwe1", "mwe2", " ", "Explos
   "MwSoundPistol", "MwLanePost", "MwPlainPistol", "mwf", "MwVictim", "mwg", "MwSparker",
   "MwSpark", "MwShot", "MwExSpark", "mwh", "mwi", "mwis", "RevenantTracer", "RevenantTracerSmoke",
   "mwfs", "MwLauncher", "MwSeeker", "MwTrail", "mwj", "MwBall", "MwBallTrail", "MwBallLoop",
-  "MwBlock", "mwl", "mwm", "args", "mwn", "mwnr", "mwns", "MwHidePost"];
+  "MwBlock", "mwl", "mwm", "args", "mwn", "mwnr", "mwns", "MwHidePost", "mwes"];
 const S = Object.fromEntries(STRINGS.map((s, i) => [s, i]));
 // [Kaori-Chani] fua_ handles, queries and traces (acshandles, acsqueries, acstraces).
 const FN = { GetActorHandle: 24020, HandleValid: 24021, QueryCreate: 24040, QueryClear: 24042,
@@ -53,10 +53,14 @@ export const TID = { a: 11, b: 12, c: 13, removed: 14, spawned: 20, lane: 21, vi
   hurt: 32, tracer: 33, launcher: 34, seeker: 35, launcherA: 40, launcherB: 41, ballA: 42,
   ballB: 43, blockA: 44, blockB: 45, tagged: 46, retagged: 47, argsPost: 48, hidden: 49,
   launcherC: 50, ballC: 51, blockC: 52, launcherD: 53, ballD: 54, blockD: 55 };
-// [Kaori-Chani] Each inside part C's area, and barrel a, read by parts A and F after the lane's
-// fire, 30 degrees or more off each lane zombieman's line to the shooter, past its 22.4 spread.
-export const BARRELS = [[1000, 1000, TID.a], [1000, 700, TID.b], [1100, 900, TID.c],
-  [900, 600, TID.removed]];
+// [Kaori-Chani] Each inside part C's area; barrel a and part E's, read after the lane's fire, 30
+// degrees or more off each lane zombieman's line to the shooter, past its 22.4 spread.
+export const BARRELS = [[1000, 1000, TID.a], [1420, 700, TID.b], [1100, 900, TID.c],
+  [1300, 860, TID.removed]];
+// [Kaori-Chani] Barrel b, on part D's lane, at 25 degrees or more, as 30 is outside part C's area.
+export const B_OFF = 25;
+// [Kaori-Chani] How far a barrel's blast reaches another on the larger axis, 128 and its radius.
+export const BLAST_REACH = 138;
 export const ZOMBIES = [1628, 1700, 1772];
 export const SHOOTER_X = 128, SHOOTER_Y = 512, SHOTS = 8;
 // [Kaori-Chani] Part D's lane post, 592 units from the shooter, outside the collide band: a
@@ -111,7 +115,7 @@ export const DECORATE = "actor MwSoundPuff : BulletPuff\n{\n  SeeSound \"weapons
   + lasting("MwBallTrail", "  +MISSILE\n  +NOCLIP\n  Speed 0\n")
   + pistol("MwPlainPistol", "BulletPuff") + pistol("MwSoundPistol", "MwSoundPuff");
 export const AREA = [1000, 600, 0, 450];
-const LANE = { x: 600, y: 700, z: 16 };
+export const LANE = { x: 600, y: 700, z: 16 };
 // [Kaori-Chani] Ten seconds, since the shooter's client, busy with its shots, can print late.
 const MORE = 350;
 // [Kaori-Chani] Server scripts are puked on its console; C and D get copies at +1000 for START.
@@ -193,8 +197,10 @@ const serverLane = () => [...callFunc(ACSF.SpawnForced, [S.MwLanePost,
 const serverLaneRemove = () => [...num(TID.lane), PCD.LSPEC1, SPECIAL.Thing_Remove, PCD.TERMINATE];
 const giveLanePistols = () => [...num(S.MwPlainPistol), ...num(1), PCD.GIVEINVENTORY,
   ...num(S.MwSoundPistol), ...num(1), PCD.GIVEINVENTORY, PCD.TERMINATE];
-// [Kaori-Chani] Part E: a handle kept to the barrel the server then removes, read again after.
-const serverEKeep = () => [...activator(TID.removed),
+// [Kaori-Chani] Part E: a handle kept to the barrel the server then removes, read again after,
+// and the server's line, whether that barrel is there and whole as the clients look.
+const serverEKeep = () => [...logWords("mwes", [[...num(0), ...num(TID.removed), PCD.THINGCOUNT],
+  [...num(TID.removed), ...num(APROP_HEALTH), PCD.GETACTORPROPERTY]]), ...activator(TID.removed),
   ...executeAlways(N.CL_E_KEEP, netOf(TID.removed), num(0)), PCD.TERMINATE];
 const clientEKeep = () => logScript("mwe1", [kept, fn("HandleValid", kept)],
   [...callFunc(ACSF.SetActivatorByNetID, [sv(0)]), PCD.DROP, ...fn("GetActorHandle", 0),
@@ -407,6 +413,17 @@ export function judgeE(keep, read) {
   if (!(k[0] > 0 && k[1] === 1)) faults.push(`E: the handle by net id was ${k[0]}, valid ${k[1]}`);
   if (r[0] !== 0) faults.push(`E: after the server removed the barrel its handle read ${r[0]}`);
   return faults;
+}
+
+// [Kaori-Chani] Part E's server faults: its barrel present and whole when the clients look.
+export function judgeEServer(rows) {
+  const r = rows[0];
+  if (!r) return ["E: the server logged nothing as the clients looked"];
+  const [present, hp] = r;
+  if (present !== 1) return ["E: the barrel was gone on the server as the clients looked"];
+  if (hp !== BARREL_HEALTH)
+    return [`E: the barrel's health was ${hp} on the server as the clients looked, not 20`];
+  return [];
 }
 
 export function judgeB(rows) {
@@ -815,7 +832,10 @@ export async function judgeNetplay(set, label, { config }) {
     sound: shotTotals(text.slice(lane.soundFrom, lane.soundTo)),
     zombies: shotTotals(text.slice(lane.soundTo)) }, serverLevel(config), serverEvents(config)));
   await cap.exec(shooter.c, `fua_snap_stats ${clientStats(config)}`, { quietMs: 120 });
+  const heardE = cap.listen(sc);
   const keep = await all(`puke ${N.E_KEEP}`, 70, "mwe1");
+  add(set.server, judgeEServer(rowsOf(heardE.text(), "mwes")));
+  heardE.off();
   await cap.exec(sc, `puke ${N.E_REMOVE}`, { quietMs: 300 });
   await cap.waitTics(sc, 105);
   const read = await all(`puke ${N.E_READ}`, 70, "mwe2");

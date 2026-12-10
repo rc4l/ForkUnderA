@@ -4,7 +4,7 @@ import { readPk3, readWad } from "../src/udmf.mjs";
 import { withEverySideCvars } from "../src/template.mjs";
 import { buildNetMirrorWorldPk3, rowsOf, judgeA, judgeB, judgeC, judgeD, judgeE, judgeF, judgeG,
   judgeH, judgeI, judgeIServer, judgeJ, judgeShots, shotTotals, judgePuffs, judgeRouted,
-  judgeFServer, J_SPOT, J_SPEED, J_LEAD, J_TICS,
+  judgeFServer, judgeEServer, B_OFF, BLAST_REACH, LANE, J_SPOT, J_SPEED, J_LEAD, J_TICS,
   CONFIGS, BARRELS, SHOTS, VICTIM_HEALTH, OVERKILL, A_HEALTH, BARREL_HEALTH, B_SPOT, TRACER_SPOT,
   LANE_BARREL, VICTIM, SPARKER, ZOMBIES, SHOOTER_X, SHOOTER_Y, TID, AREA, serverLevel,
   serverEvents, clientStats, eventsReceived, judgeIEvents, SMOKE_LIFE, judgeK, castersOf,
@@ -81,6 +81,15 @@ test("netmirrorworld judges counts, a trace, a stale handle and a fresh barrel",
   assert.deepEqual(judgeE([], [[0]]), ["E: logged no handle"]);
   assert.deepEqual(judgeB([[70, 1, 70]]), []);
   assert.match(judgeB([[70, 0, 0]])[0], /class 0, net id 0/);
+});
+
+test("netmirrorworld's part E fails by name when its barrel was hurt or gone on the server", () => {
+  assert.deepEqual(judgeEServer([[1, BARREL_HEALTH]]), []);
+  assert.deepEqual(judgeEServer([]), ["E: the server logged nothing as the clients looked"]);
+  assert.deepEqual(judgeEServer([[0, 0]]),
+    ["E: the barrel was gone on the server as the clients looked"]);
+  assert.deepEqual(judgeEServer([[1, 4]]),
+    ["E: the barrel's health was 4 on the server as the clients looked, not 20"]);
 });
 
 test("netmirrorworld's part F wants the server's health by net id, a dead monster dead", () => {
@@ -170,17 +179,25 @@ test("netmirrorworld judges part D by what the server runs under a --matrix sett
   assert.deepEqual(laid.map(serverLevel), [3, 3, 3, 3]);
 });
 
-test("netmirrorworld's barrels sit in part C's area, barrel a clear of the lane's fire", () => {
-  for (const [x, y] of BARRELS)
-    assert.ok(Math.hypot(x - AREA[0], y - AREA[1]) <= AREA[3], `${x}, ${y}`);
-  const [ax, ay] = BARRELS.find((b) => b[2] === TID.a);
-  const degrees = (u, v) => Math.acos((u[0] * v[0] + u[1] * v[1])
-    / Math.hypot(...u) / Math.hypot(...v)) * 180 / Math.PI;
-  for (const zx of ZOMBIES) {
-    const off = degrees([SHOOTER_X - zx, 0], [ax - zx, ay - SHOOTER_Y]);
-    assert.ok(off >= 30, `${off.toFixed(1)} degrees off the zombieman at ${zx}'s line`);
-  }
-});
+test("netmirrorworld's barrels sit in part C's area, those read later clear of the lane's fire",
+  () => {
+    for (const [x, y] of BARRELS)
+      assert.ok(Math.hypot(x - AREA[0], y - AREA[1]) <= AREA[3], `${x}, ${y}`);
+    const at = (tid) => BARRELS.find((b) => b[2] === tid);
+    const degrees = (u, v) => Math.acos((u[0] * v[0] + u[1] * v[1])
+      / Math.hypot(...u) / Math.hypot(...v)) * 180 / Math.PI;
+    for (const [tid, least] of [[TID.a, 30], [TID.removed, 30], [TID.b, B_OFF]]) {
+      const [bx, by] = at(tid);
+      for (const zx of ZOMBIES) {
+        const off = degrees([SHOOTER_X - zx, 0], [bx - zx, by - SHOOTER_Y]);
+        assert.ok(off >= least, `tid ${tid} ${off.toFixed(1)} degrees off the zombieman at ${zx}`);
+      }
+    }
+    assert.equal(at(TID.b)[1], LANE.y, "barrel b on part D's lane");
+    const [bx, by] = at(TID.b), [ex, ey] = at(TID.removed);
+    assert.ok(Math.max(Math.abs(bx - ex), Math.abs(by - ey)) > BLAST_REACH,
+      "barrel b's blast short of part E's");
+  });
 
 test("netmirrorworld's part J wants trail on a client after the seeker's launcher went", () => {
   assert.deepEqual(judgeJ([[12, 30]]), []);
