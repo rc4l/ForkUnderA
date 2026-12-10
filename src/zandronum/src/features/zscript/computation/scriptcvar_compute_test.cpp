@@ -27,6 +27,36 @@ TEST(ScriptCVar, GuidsAreUnreadable)
 	EXPECT_EQ(ComputeScriptCVarKind(CVAR_GUID, false, false), ScriptCVarKind::Unreadable);
 }
 
+TEST(ScriptCVar, PasswordsAndPrivateServerSettingsAreHidden)
+{
+	EXPECT_EQ(ComputeScriptCVarAccess("sv_rconpassword", CVAR_ARCHIVE | CVAR_SENSITIVESERVERSETTING), ScriptCVarAccess::None);
+	EXPECT_EQ(ComputeScriptCVarAccess("anything", CVAR_PASSWORD | CVAR_SERVERINFO), ScriptCVarAccess::None);
+	EXPECT_EQ(ComputeScriptCVarAccess("cl_joinPassword", 0), ScriptCVarAccess::None);
+	EXPECT_EQ(ComputeScriptCVarAccess("mod_password", CVAR_MOD), ScriptCVarAccess::None);
+}
+
+TEST(ScriptCVar, AModChangesItsOwnCVars)
+{
+	EXPECT_EQ(ComputeScriptCVarAccess("trial_menu_taps", CVAR_MOD | CVAR_ARCHIVE), ScriptCVarAccess::ReadWrite);
+	EXPECT_EQ(ComputeScriptCVarAccess("trial_user", CVAR_MOD | CVAR_USERINFO), ScriptCVarAccess::ReadWrite);
+}
+
+TEST(ScriptCVar, PublicAndListedEngineCVarsAreReadOnly)
+{
+	EXPECT_EQ(ComputeScriptCVarAccess("sv_maxplayers", CVAR_SERVERINFO), ScriptCVarAccess::Read);
+	EXPECT_EQ(ComputeScriptCVarAccess("name", CVAR_USERINFO | CVAR_ARCHIVE), ScriptCVarAccess::Read);
+	EXPECT_EQ(ComputeScriptCVarAccess("Crosshair", CVAR_ARCHIVE), ScriptCVarAccess::Read);
+	EXPECT_TRUE(ComputeEngineCVarListed("m_use_mouse"));
+	EXPECT_FALSE(ComputeEngineCVarListed("m_use_mous"));
+	EXPECT_FALSE(ComputeEngineCVarListed("m_use_mouse2"));
+}
+
+TEST(ScriptCVar, OtherEngineCVarsAreHidden)
+{
+	EXPECT_EQ(ComputeScriptCVarAccess("vid_renderer", CVAR_ARCHIVE), ScriptCVarAccess::None);
+	EXPECT_EQ(ComputeScriptCVarAccess("fua_dev_mode", 0), ScriptCVarAccess::None);
+}
+
 TEST(ScriptCVar, FlagBitNumIsTheShift)
 {
 	EXPECT_EQ(ComputeFlagBitNum(1u), 0);

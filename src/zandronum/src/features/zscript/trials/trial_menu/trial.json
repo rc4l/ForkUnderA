@@ -1,0 +1,18 @@
+{
+  "what": "a ui handler opens a script option menu MENUDEF builds with an item class of the mod's own, whose ticker works its counter, option and slider into the mod's cvars, opens a submenu and is returned to, finds no password cvar, and closes",
+  "checks": ["open", "item", "option", "slider", "draw", "submenu", "return", "cvars", "closed"],
+  "serverChecks": [],
+  "clientChecks": { "player": ["open", "item", "option", "slider", "draw", "submenu", "return", "cvars", "closed"] },
+  "settleTics": 40,
+  "warnings": [],
+  "uzdoom": "steps",
+  "room": true,
+  "steps": [
+    { "tics": 20 },
+    { "read": ["TRIAL MENU", "Taps"] },
+    { "exec": "set trial_menu_done 1", "tics": 40 }
+  ],
+  "hosted": [
+    { "name": "hosted", "players": 1 }
+  ]
+}

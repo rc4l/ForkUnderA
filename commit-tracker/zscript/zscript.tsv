@@ -52,13 +52,13 @@ field:_.AutomapBindings	engine				native	native @ KeyBindings AutomapBindings	wa
 field:_.gameinfo	engine				native readonly	native readonly @ GameInfoStruct gameinfo	wadsrc/static/zscript/engine/base.zs:222	src/gamedata/gi.cpp:39		f13a4138df	stub-gameplay	f13a4138df	
 field:_.netgame	engine	ui			native readonly	native readonly ui bool netgame	wadsrc/static/zscript/engine/base.zs:223	src/g_game.cpp:3228		9de2beee6f	stub-cosmetic	9de2beee6f	
 field:_.gameaction	engine				native readonly	native readonly uint gameaction	wadsrc/static/zscript/engine/base.zs:224	src/g_game.cpp:3219		628644246a	stub-gameplay	628644246a	
-field:_.gamestate	engine				native readonly	native readonly int gamestate	wadsrc/static/zscript/engine/base.zs:225	src/g_game.cpp:3220		95494b1334	stub-gameplay	95494b1334	
+field:_.gamestate	engine				native readonly	native readonly int gamestate	wadsrc/static/zscript/engine/base.zs:225	src/g_game.cpp:3220		95494b1334	bound	95494b1334	
 field:_.smallfont	engine				native readonly	native readonly Font smallfont	wadsrc/static/zscript/engine/base.zs:226	src/common/rendering/v_video.cpp:456		83b1515473	bound	83b1515473	
 field:_.smallfont2	engine				native readonly	native readonly Font smallfont2	wadsrc/static/zscript/engine/base.zs:227	src/common/rendering/v_video.cpp:457		ae93b43760	bound	ae93b43760	
 field:_.bigfont	engine				native readonly	native readonly Font bigfont	wadsrc/static/zscript/engine/base.zs:228	src/common/rendering/v_video.cpp:458		23507f77af	bound	23507f77af	
 field:_.confont	engine				native readonly	native readonly Font confont	wadsrc/static/zscript/engine/base.zs:229	src/common/rendering/v_video.cpp:459		b474b0bbdc	bound	b474b0bbdc	
-field:_.NewConsoleFont	engine				native readonly	native readonly Font NewConsoleFont	wadsrc/static/zscript/engine/base.zs:230	src/common/rendering/v_video.cpp:460		6c4aae3299	stub-gameplay	6c4aae3299	
-field:_.NewSmallFont	engine				native readonly	native readonly Font NewSmallFont	wadsrc/static/zscript/engine/base.zs:231	src/common/rendering/v_video.cpp:461		31b4dccdc0	stub-gameplay	31b4dccdc0	
+field:_.NewConsoleFont	engine				native readonly	native readonly Font NewConsoleFont	wadsrc/static/zscript/engine/base.zs:230	src/common/rendering/v_video.cpp:460		6c4aae3299	bound	6c4aae3299	
+field:_.NewSmallFont	engine				native readonly	native readonly Font NewSmallFont	wadsrc/static/zscript/engine/base.zs:231	src/common/rendering/v_video.cpp:461		31b4dccdc0	bound	31b4dccdc0	
 field:_.AlternativeSmallFont	engine				native readonly	native readonly Font AlternativeSmallFont	wadsrc/static/zscript/engine/base.zs:232	src/common/rendering/v_video.cpp:462		b4f0117a5c	stub-gameplay	b4f0117a5c	
 field:_.AlternativeBigFont	engine				native readonly	native readonly Font AlternativeBigFont	wadsrc/static/zscript/engine/base.zs:233	src/common/rendering/v_video.cpp:463		90448ddba7	stub-gameplay	90448ddba7	
 field:_.OriginalSmallFont	engine				native readonly	native readonly Font OriginalSmallFont	wadsrc/static/zscript/engine/base.zs:234	src/common/rendering/v_video.cpp:464		669c036215	stub-gameplay	669c036215	
@@ -73,14 +73,14 @@ field:_.CleanYFac_1	engine				native readonly	native readonly int CleanYFac_1	wa
 field:_.CleanWidth_1	engine				native readonly	native readonly int CleanWidth_1	wadsrc/static/zscript/engine/base.zs:243	src/common/rendering/v_video.cpp:473		e0d83b8f1f	bound	e0d83b8f1f	
 field:_.CleanHeight_1	engine				native readonly	native readonly int CleanHeight_1	wadsrc/static/zscript/engine/base.zs:244	src/common/rendering/v_video.cpp:474		f4386719b0	bound	f4386719b0	
 field:_.menuactive	engine	ui			native	native ui int menuactive	wadsrc/static/zscript/engine/base.zs:245	src/common/menu/menu.cpp:1072		210a2696c1	stub-cosmetic	210a2696c1	
-field:_.OptionMenuSettings	engine				native readonly	native readonly @ FOptionMenuSettings OptionMenuSettings	wadsrc/static/zscript/engine/base.zs:246	src/common/menu/menudef.cpp:66		6172d4df1a	stub-gameplay	6172d4df1a	
+field:_.OptionMenuSettings	engine				native readonly	native readonly @ FOptionMenuSettings OptionMenuSettings	wadsrc/static/zscript/engine/base.zs:246	src/common/menu/menudef.cpp:66		6172d4df1a	bound	6172d4df1a	
 field:_.demoplayback	engine				native readonly	native readonly bool demoplayback	wadsrc/static/zscript/engine/base.zs:247	src/g_game.cpp:3224		11c2cef15d	stub-gameplay	11c2cef15d	
 field:_.BackbuttonTime	engine	ui			native	native ui int BackbuttonTime	wadsrc/static/zscript/engine/base.zs:248	src/common/menu/menu.cpp:1073		38c2700609	stub-cosmetic	38c2700609	
 field:_.BackbuttonAlpha	engine	ui			native	native ui float BackbuttonAlpha	wadsrc/static/zscript/engine/base.zs:249	src/common/menu/menu.cpp:1074		4029bee076	stub-cosmetic	4029bee076	
 field:_.musplaying	engine				native readonly	native readonly @ MusPlayingInfo musplaying	wadsrc/static/zscript/engine/base.zs:250	src/common/scripting/interface/vmnatives.cpp:1265		71f698d6f4	stub-gameplay	71f698d6f4	
 field:_.generic_ui	engine				native readonly	native readonly bool generic_ui	wadsrc/static/zscript/engine/base.zs:251	src/common/scripting/interface/vmnatives.cpp:1278		fdae54b9a0	stub-gameplay	fdae54b9a0	
 field:_.GameTicRate	engine				native readonly	native readonly int GameTicRate	wadsrc/static/zscript/engine/base.zs:252	src/common/menu/menu.cpp:1075		152353d39d	stub-gameplay	152353d39d	
-field:_.menuDelegate	engine				native	native MenuDelegateBase menuDelegate	wadsrc/static/zscript/engine/base.zs:253	src/common/menu/menu.cpp:1076		c84c0f8745	pending	/	
+field:_.menuDelegate	engine				native	native MenuDelegateBase menuDelegate	wadsrc/static/zscript/engine/base.zs:253	src/common/menu/menu.cpp:1076		c84c0f8745	bound	c84c0f8745	
 field:_.consoleplayer	engine				native readonly	native readonly int consoleplayer	wadsrc/static/zscript/engine/base.zs:254	src/g_game.cpp:3214		150e9dda1e	bound	150e9dda1e	
 field:_.NotifyFontScale	engine				native readonly	native readonly double NotifyFontScale	wadsrc/static/zscript/engine/base.zs:255	src/common/console/c_console.cpp:85		244507f9ac	stub-gameplay	244507f9ac	
 field:_.paused	engine				native readonly	native readonly int paused	wadsrc/static/zscript/engine/base.zs:256	src/g_game.cpp:3229		d828ea9d47	stub-gameplay	d828ea9d47	
@@ -241,22 +241,22 @@ fn:Console.PrintfEx	engine				native static vararg	native static vararg void Pri
 fn:Console.DebugPrintf	engine				native static vararg	native static vararg void DebugPrintf ( int debuglevel , string fmt , ... )	wadsrc/static/zscript/engine/base.zs:705	src/common/scripting/interface/vmnatives.cpp:1197		4a22fd6341	bound	4a22fd6341	
 struct:CVar	engine				native	struct CVar native	wadsrc/static/zscript/engine/base.zs:708			a8657dfad0	pending	/	
 enum:CVar.ECVarType	engine					enum ECVarType { 5 values }	wadsrc/static/zscript/engine/base.zs:710			51a09e4c63	pending	/	
-fn:CVar.FindCVar	engine				native static	native static CVar FindCVar ( Name name )	wadsrc/static/zscript/engine/base.zs:719	src/common/scripting/interface/vmnatives.cpp:1059		c038d92af9	stub-gameplay	c038d92af9	
+fn:CVar.FindCVar	engine				native static	native static CVar FindCVar ( Name name )	wadsrc/static/zscript/engine/base.zs:719	src/common/scripting/interface/vmnatives.cpp:1059		c038d92af9	bound	c038d92af9	
 fn:CVar.SaveConfig	engine				native static	native static bool SaveConfig ( )	wadsrc/static/zscript/engine/base.zs:720	src/m_misc.cpp:790		7ce217ddf3	refused	7ce217ddf3	
 fn:CVar.GetBool	engine					bool GetBool ( )	wadsrc/static/zscript/engine/base.zs:721			ea5463755a	script	ea5463755a	
-fn:CVar.GetInt	engine				native	native int GetInt ( )	wadsrc/static/zscript/engine/base.zs:722	src/common/scripting/interface/vmnatives.cpp:894		1432354a8a	stub-gameplay	1432354a8a	
-fn:CVar.GetFloat	engine				native	native double GetFloat ( )	wadsrc/static/zscript/engine/base.zs:723	src/common/scripting/interface/vmnatives.cpp:901		0ebf1e2117	stub-gameplay	0ebf1e2117	
-fn:CVar.GetString	engine				native	native String GetString ( )	wadsrc/static/zscript/engine/base.zs:724	src/common/scripting/interface/vmnatives.cpp:908		89eadbb225	stub-gameplay	89eadbb225	
+fn:CVar.GetInt	engine				native	native int GetInt ( )	wadsrc/static/zscript/engine/base.zs:722	src/common/scripting/interface/vmnatives.cpp:894		1432354a8a	bound	1432354a8a	
+fn:CVar.GetFloat	engine				native	native double GetFloat ( )	wadsrc/static/zscript/engine/base.zs:723	src/common/scripting/interface/vmnatives.cpp:901		0ebf1e2117	bound	0ebf1e2117	
+fn:CVar.GetString	engine				native	native String GetString ( )	wadsrc/static/zscript/engine/base.zs:724	src/common/scripting/interface/vmnatives.cpp:908		89eadbb225	bound	89eadbb225	
 fn:CVar.GetDefaultBool	engine					bool GetDefaultBool ( )	wadsrc/static/zscript/engine/base.zs:725			c08b7c2590	script	c08b7c2590	
-fn:CVar.GetDefaultInt	engine				native	native int GetDefaultInt ( )	wadsrc/static/zscript/engine/base.zs:726	src/common/scripting/interface/vmnatives.cpp:915		83964c16ec	stub-gameplay	83964c16ec	
-fn:CVar.GetDefaultFloat	engine				native	native double GetDefaultFloat ( )	wadsrc/static/zscript/engine/base.zs:727	src/common/scripting/interface/vmnatives.cpp:922		bc801ed311	stub-gameplay	bc801ed311	
-fn:CVar.GetDefaultString	engine				native	native String GetDefaultString ( )	wadsrc/static/zscript/engine/base.zs:728	src/common/scripting/interface/vmnatives.cpp:929		88d2bf3c7a	stub-gameplay	88d2bf3c7a	
+fn:CVar.GetDefaultInt	engine				native	native int GetDefaultInt ( )	wadsrc/static/zscript/engine/base.zs:726	src/common/scripting/interface/vmnatives.cpp:915		83964c16ec	bound	83964c16ec	
+fn:CVar.GetDefaultFloat	engine				native	native double GetDefaultFloat ( )	wadsrc/static/zscript/engine/base.zs:727	src/common/scripting/interface/vmnatives.cpp:922		bc801ed311	bound	bc801ed311	
+fn:CVar.GetDefaultString	engine				native	native String GetDefaultString ( )	wadsrc/static/zscript/engine/base.zs:728	src/common/scripting/interface/vmnatives.cpp:929		88d2bf3c7a	bound	88d2bf3c7a	
 fn:CVar.SetBool	engine					void SetBool ( bool b )	wadsrc/static/zscript/engine/base.zs:729			e244264a48	script	e244264a48	
-fn:CVar.SetInt	engine				native	native void SetInt ( int v )	wadsrc/static/zscript/engine/base.zs:730	src/common/scripting/interface/vmnatives.cpp:936		88723b8b7c	stub-gameplay	88723b8b7c	
-fn:CVar.SetFloat	engine				native	native void SetFloat ( double v )	wadsrc/static/zscript/engine/base.zs:731	src/common/scripting/interface/vmnatives.cpp:970		6afdfff9ce	stub-gameplay	6afdfff9ce	
-fn:CVar.SetString	engine				native	native void SetString ( String s )	wadsrc/static/zscript/engine/base.zs:732	src/common/scripting/interface/vmnatives.cpp:1003		119cd45a40	stub-gameplay	119cd45a40	
-fn:CVar.GetRealType	engine				native	native int GetRealType ( )	wadsrc/static/zscript/engine/base.zs:733	src/common/scripting/interface/vmnatives.cpp:1037		8af1a8f329	stub-gameplay	8af1a8f329	
-fn:CVar.ResetToDefault	engine				native	native int ResetToDefault ( )	wadsrc/static/zscript/engine/base.zs:734	src/common/scripting/interface/vmnatives.cpp:1043		7ca33dc508	stub-gameplay	7ca33dc508	
+fn:CVar.SetInt	engine				native	native void SetInt ( int v )	wadsrc/static/zscript/engine/base.zs:730	src/common/scripting/interface/vmnatives.cpp:936		88723b8b7c	bound	88723b8b7c	
+fn:CVar.SetFloat	engine				native	native void SetFloat ( double v )	wadsrc/static/zscript/engine/base.zs:731	src/common/scripting/interface/vmnatives.cpp:970		6afdfff9ce	bound	6afdfff9ce	
+fn:CVar.SetString	engine				native	native void SetString ( String s )	wadsrc/static/zscript/engine/base.zs:732	src/common/scripting/interface/vmnatives.cpp:1003		119cd45a40	bound	119cd45a40	
+fn:CVar.GetRealType	engine				native	native int GetRealType ( )	wadsrc/static/zscript/engine/base.zs:733	src/common/scripting/interface/vmnatives.cpp:1037		8af1a8f329	bound	8af1a8f329	
+fn:CVar.ResetToDefault	engine				native	native int ResetToDefault ( )	wadsrc/static/zscript/engine/base.zs:734	src/common/scripting/interface/vmnatives.cpp:1043		7ca33dc508	bound	7ca33dc508	
 class:CustomIntCVar	engine				abstract	class CustomIntCVar abstract	wadsrc/static/zscript/engine/base.zs:737			8017f90cdf	pending	/	
 fn:CustomIntCVar.ModifyValue	engine				abstract	abstract int ModifyValue ( Name CVarName , int val )	wadsrc/static/zscript/engine/base.zs:739			da6c417c23	script	da6c417c23	
 class:CustomFloatCVar	engine				abstract	class CustomFloatCVar abstract	wadsrc/static/zscript/engine/base.zs:742			e8b668b6bd	pending	/	
@@ -918,14 +918,14 @@ fn:DictionaryIterator.Value	engine				const native	native String Value ( ) const
 struct:UiEvent	engine	ui	2.4		native	struct UiEvent native ui version ( "2.4" )	wadsrc/static/zscript/engine/inputevents.zs:26			5a8307b548	pending	/	
 enum:UiEvent.EGUIEvent	engine		2.4			enum EGUIEvent { 25 values }	wadsrc/static/zscript/engine/inputevents.zs:29			35185c82b8	pending	/	
 enum:UiEvent.ESpecialGUIKeys	engine		2.4			enum ESpecialGUIKeys { 33 values }	wadsrc/static/zscript/engine/inputevents.zs:59			4c80978914	pending	/	
-field:UiEvent.Type	engine	ui	2.4		native readonly	native readonly EGUIEvent Type	wadsrc/static/zscript/engine/inputevents.zs:97	src/common/engine/d_event.cpp:259		616e047008	pending	/	
-field:UiEvent.KeyString	engine	ui	2.4		native readonly	native readonly String KeyString	wadsrc/static/zscript/engine/inputevents.zs:99	src/common/engine/d_event.cpp:260		9b94b7cd5e	pending	/	
-field:UiEvent.KeyChar	engine	ui	2.4		native readonly	native readonly int KeyChar	wadsrc/static/zscript/engine/inputevents.zs:100	src/common/engine/d_event.cpp:261		a9a6ee19fb	pending	/	
-field:UiEvent.MouseX	engine	ui	2.4		native readonly	native readonly int MouseX	wadsrc/static/zscript/engine/inputevents.zs:102	src/common/engine/d_event.cpp:262		dfe4c462b9	pending	/	
-field:UiEvent.MouseY	engine	ui	2.4		native readonly	native readonly int MouseY	wadsrc/static/zscript/engine/inputevents.zs:103	src/common/engine/d_event.cpp:263		3fa2a2a2b6	pending	/	
-field:UiEvent.IsShift	engine	ui	2.4		native readonly	native readonly bool IsShift	wadsrc/static/zscript/engine/inputevents.zs:105	src/common/engine/d_event.cpp:264		9a23841b63	pending	/	
-field:UiEvent.IsCtrl	engine	ui	2.4		native readonly	native readonly bool IsCtrl	wadsrc/static/zscript/engine/inputevents.zs:106	src/common/engine/d_event.cpp:266		7cb627539f	pending	/	
-field:UiEvent.IsAlt	engine	ui	2.4		native readonly	native readonly bool IsAlt	wadsrc/static/zscript/engine/inputevents.zs:107	src/common/engine/d_event.cpp:265		b2dba48f66	pending	/	
+field:UiEvent.Type	engine	ui	2.4		native readonly	native readonly EGUIEvent Type	wadsrc/static/zscript/engine/inputevents.zs:97	src/common/engine/d_event.cpp:259		616e047008	bound	616e047008	
+field:UiEvent.KeyString	engine	ui	2.4		native readonly	native readonly String KeyString	wadsrc/static/zscript/engine/inputevents.zs:99	src/common/engine/d_event.cpp:260		9b94b7cd5e	bound	9b94b7cd5e	
+field:UiEvent.KeyChar	engine	ui	2.4		native readonly	native readonly int KeyChar	wadsrc/static/zscript/engine/inputevents.zs:100	src/common/engine/d_event.cpp:261		a9a6ee19fb	bound	a9a6ee19fb	
+field:UiEvent.MouseX	engine	ui	2.4		native readonly	native readonly int MouseX	wadsrc/static/zscript/engine/inputevents.zs:102	src/common/engine/d_event.cpp:262		dfe4c462b9	bound	dfe4c462b9	
+field:UiEvent.MouseY	engine	ui	2.4		native readonly	native readonly int MouseY	wadsrc/static/zscript/engine/inputevents.zs:103	src/common/engine/d_event.cpp:263		3fa2a2a2b6	bound	3fa2a2a2b6	
+field:UiEvent.IsShift	engine	ui	2.4		native readonly	native readonly bool IsShift	wadsrc/static/zscript/engine/inputevents.zs:105	src/common/engine/d_event.cpp:264		9a23841b63	bound	9a23841b63	
+field:UiEvent.IsCtrl	engine	ui	2.4		native readonly	native readonly bool IsCtrl	wadsrc/static/zscript/engine/inputevents.zs:106	src/common/engine/d_event.cpp:266		7cb627539f	bound	7cb627539f	
+field:UiEvent.IsAlt	engine	ui	2.4		native readonly	native readonly bool IsAlt	wadsrc/static/zscript/engine/inputevents.zs:107	src/common/engine/d_event.cpp:265		b2dba48f66	bound	b2dba48f66	
 struct:InputEvent	engine	play	2.4		native	struct InputEvent native play version ( "2.4" )	wadsrc/static/zscript/engine/inputevents.zs:110			211ca2439a	pending	/	
 enum:InputEvent.EGenericEvent	engine		2.4			enum EGenericEvent { 6 values }	wadsrc/static/zscript/engine/inputevents.zs:112			948825f97b	pending	/	
 enum:InputEvent.EDoomInputKeys	engine		2.4			enum EDoomInputKeys { 130 values }	wadsrc/static/zscript/engine/inputevents.zs:123			725540e2d2	pending	/	
@@ -1343,11 +1343,11 @@ fn:KeyBindings.GetBinding	engine/ui		2.4		native	native String GetBinding ( int 
 fn:KeyBindings.SetBind	engine/ui		2.4		native	native void SetBind ( int key , String cmd )	wadsrc/static/zscript/engine/ui/menu/menu.zs:33	src/common/scripting/interface/vmnatives.cpp:1072		79c637a090	refused	79c637a090	
 fn:KeyBindings.UnbindACommand	engine/ui		2.4		native	native void UnbindACommand ( String str )	wadsrc/static/zscript/engine/ui/menu/menu.zs:34	src/common/scripting/interface/vmnatives.cpp:1136		0954fa0d61	refused	0954fa0d61	
 struct:OptionValues	engine/ui		2.4		native	struct OptionValues native version ( "2.4" )	wadsrc/static/zscript/engine/ui/menu/menu.zs:37		struct src/zandronum/src/menu/menu.h:845	0671034719	pending	/	
-fn:OptionValues.GetCount	engine/ui		2.4		native static	native static int GetCount ( Name group )	wadsrc/static/zscript/engine/ui/menu/menu.zs:39	src/common/menu/menudef.cpp:68		a09197ba3a	stub-gameplay	a09197ba3a	
-fn:OptionValues.GetText	engine/ui		2.4		native static	native static String GetText ( Name group , int index )	wadsrc/static/zscript/engine/ui/menu/menu.zs:40	src/common/menu/menudef.cpp:115		289cbbeb61	stub-gameplay	289cbbeb61	
-fn:OptionValues.GetValue	engine/ui		2.4		native static	native static double GetValue ( Name group , int index )	wadsrc/static/zscript/engine/ui/menu/menu.zs:41	src/common/menu/menudef.cpp:81		5aa49e1b9d	stub-gameplay	5aa49e1b9d	
-fn:OptionValues.GetTextValue	engine/ui		2.4		native static	native static String GetTextValue ( Name group , int index )	wadsrc/static/zscript/engine/ui/menu/menu.zs:42	src/common/menu/menudef.cpp:98		e9ba1c46e5	stub-gameplay	e9ba1c46e5	
-fn:OptionValues.GetTooltip	engine/ui		2.4		native static	native static String GetTooltip ( Name group , int index )	wadsrc/static/zscript/engine/ui/menu/menu.zs:43	src/common/menu/menudef.cpp:132		e937b3ac54	stub-gameplay	e937b3ac54	
+fn:OptionValues.GetCount	engine/ui		2.4		native static	native static int GetCount ( Name group )	wadsrc/static/zscript/engine/ui/menu/menu.zs:39	src/common/menu/menudef.cpp:68		a09197ba3a	bound	a09197ba3a	
+fn:OptionValues.GetText	engine/ui		2.4		native static	native static String GetText ( Name group , int index )	wadsrc/static/zscript/engine/ui/menu/menu.zs:40	src/common/menu/menudef.cpp:115		289cbbeb61	bound	289cbbeb61	
+fn:OptionValues.GetValue	engine/ui		2.4		native static	native static double GetValue ( Name group , int index )	wadsrc/static/zscript/engine/ui/menu/menu.zs:41	src/common/menu/menudef.cpp:81		5aa49e1b9d	bound	5aa49e1b9d	
+fn:OptionValues.GetTextValue	engine/ui		2.4		native static	native static String GetTextValue ( Name group , int index )	wadsrc/static/zscript/engine/ui/menu/menu.zs:42	src/common/menu/menudef.cpp:98		e9ba1c46e5	bound	e9ba1c46e5	
+fn:OptionValues.GetTooltip	engine/ui		2.4		native static	native static String GetTooltip ( Name group , int index )	wadsrc/static/zscript/engine/ui/menu/menu.zs:43	src/common/menu/menudef.cpp:132		e937b3ac54	bound	e937b3ac54	
 struct:JoystickConfig	engine/ui		2.4		native	struct JoystickConfig native version ( "2.4" )	wadsrc/static/zscript/engine/ui/menu/menu.zs:46		struct src/zandronum/src/m_joy.h:21	cf270e568c	pending	/	
 enum:JoystickConfig.EJoyAxis	engine/ui		2.4			enum EJoyAxis { 7 values }	wadsrc/static/zscript/engine/ui/menu/menu.zs:48			32c1806d39	pending	/	
 enum:JoystickConfig.EJoyCurve	engine/ui		2.4			enum EJoyCurve { 6 values }	wadsrc/static/zscript/engine/ui/menu/menu.zs:60			d21650dd75	pending	/	
@@ -1387,96 +1387,96 @@ class:Menu	engine/ui	ui	2.4		native : Object	class Menu : Object native ui versi
 enum:Menu.EMenuKey	engine/ui		2.4			enum EMenuKey { 16 values }	wadsrc/static/zscript/engine/ui/menu/menu.zs:132			eeffc66acd	pending	/	
 enum:Menu.EMenuMouse	engine/ui		2.4			enum EMenuMouse { 3 values }	wadsrc/static/zscript/engine/ui/menu/menu.zs:155			1c8ded3997	pending	/	
 enum:Menu.EMenuState	engine/ui		2.4			enum EMenuState { 4 values }	wadsrc/static/zscript/engine/ui/menu/menu.zs:162			88a24b9fa3	pending	/	
-field:Menu.mParentMenu	engine/ui	ui	2.4		native	native Menu mParentMenu	wadsrc/static/zscript/engine/ui/menu/menu.zs:170	src/common/menu/menu.cpp:1078	member src/zandronum/src/menu/menu.h:285	e82e80c9e6	pending	/	
-field:Menu.mMouseCapture	engine/ui	ui	2.4		native	native bool mMouseCapture	wadsrc/static/zscript/engine/ui/menu/menu.zs:171	src/common/menu/menu.cpp:1079		843c2a3d2a	pending	/	
-field:Menu.mBackbuttonSelected	engine/ui	ui	2.4		native	native bool mBackbuttonSelected	wadsrc/static/zscript/engine/ui/menu/menu.zs:172	src/common/menu/menu.cpp:1080	member src/zandronum/src/menu/menu.h:265	8931626498	pending	/	
-field:Menu.DontDim	engine/ui	ui	2.4		native	native bool DontDim	wadsrc/static/zscript/engine/ui/menu/menu.zs:173	src/common/menu/menu.cpp:1081		487f2fd2d1	pending	/	
-field:Menu.DontBlur	engine/ui	ui	2.4		native	native bool DontBlur	wadsrc/static/zscript/engine/ui/menu/menu.zs:174	src/common/menu/menu.cpp:1082		91bc0477ad	pending	/	
-field:Menu.AnimatedTransition	engine/ui	ui	2.4		native	native bool AnimatedTransition	wadsrc/static/zscript/engine/ui/menu/menu.zs:175	src/common/menu/menu.cpp:1083		7bbd37868c	pending	/	
-field:Menu.Animated	engine/ui	ui	2.4		native	native bool Animated	wadsrc/static/zscript/engine/ui/menu/menu.zs:176	src/common/menu/menu.cpp:1084		0f086ca098	pending	/	
-field:Menu.mCurrentTooltip	engine/ui	ui	2.4		native	native string mCurrentTooltip	wadsrc/static/zscript/engine/ui/menu/menu.zs:178	src/common/menu/menu.cpp:1085		80b9902a9a	pending	/	
-field:Menu.mTooltipScrollTimer	engine/ui	ui	2.4		native	native double mTooltipScrollTimer	wadsrc/static/zscript/engine/ui/menu/menu.zs:179	src/common/menu/menu.cpp:1086		b53fab442a	pending	/	
-field:Menu.mTooltipScrollOffset	engine/ui	ui	2.4		native	native double mTooltipScrollOffset	wadsrc/static/zscript/engine/ui/menu/menu.zs:180	src/common/menu/menu.cpp:1087		8ec8c798f4	pending	/	
-field:Menu.mTooltipFont	engine/ui	ui	2.4		native	native Font mTooltipFont	wadsrc/static/zscript/engine/ui/menu/menu.zs:181	src/common/menu/menu.cpp:1088		b82771f7b5	pending	/	
-field:Menu.DrawTooltips	engine/ui	ui	2.4		native	native bool DrawTooltips	wadsrc/static/zscript/engine/ui/menu/menu.zs:182	src/common/menu/menu.cpp:1089		c384449d26	pending	/	
-fn:Menu.MenuTime	engine/ui	ui	2.4		native static	native static int MenuTime ( )	wadsrc/static/zscript/engine/ui/menu/menu.zs:184	src/common/menu/menu.cpp:108		14834a776b	pending	/	
-fn:Menu.GetCurrentMenu	engine/ui	ui	2.4		native static	native static Menu GetCurrentMenu ( )	wadsrc/static/zscript/engine/ui/menu/menu.zs:185	src/common/menu/menu.cpp:98		cbab4cfbba	pending	/	
-fn:Menu.SetMenu	engine/ui	clearscope	2.4		native static	native static clearscope void SetMenu ( Name mnu , int param = 0 )	wadsrc/static/zscript/engine/ui/menu/menu.zs:186	src/common/menu/menu.cpp:619		4248e72956	pending	/	
-fn:Menu.StartMessage	engine/ui	ui	2.4		native static	native static void StartMessage ( String msg , int mode = 0 , Name command = 'none' )	wadsrc/static/zscript/engine/ui/menu/menu.zs:187	src/common/menu/messagebox.cpp:88		ce8d358220	pending	/	
-fn:Menu.SetMouseCapture	engine/ui	ui	2.4		native static	native static void SetMouseCapture ( bool on )	wadsrc/static/zscript/engine/ui/menu/menu.zs:188	src/common/menu/menu.cpp:366		1b995b1de0	pending	/	
-fn:Menu.Close	engine/ui	ui	2.4		native	native void Close ( )	wadsrc/static/zscript/engine/ui/menu/menu.zs:189	src/common/menu/menu.cpp:407		c74aac602e	pending	/	
-fn:Menu.ActivateMenu	engine/ui	ui	2.4		native	native void ActivateMenu ( )	wadsrc/static/zscript/engine/ui/menu/menu.zs:190	src/common/menu/menu.cpp:520		0a14fba7bf	pending	/	
-fn:Menu.Init	engine/ui	ui	2.4			void Init ( Menu parent )	wadsrc/static/zscript/engine/ui/menu/menu.zs:198			c466ee083f	pending	/	
-fn:Menu.MenuEvent	engine/ui	ui	2.4		virtual	virtual bool MenuEvent ( int mkey , bool fromcontroller )	wadsrc/static/zscript/engine/ui/menu/menu.zs:219			412fd77ea6	pending	/	
-fn:Menu.MouseEventBack	engine/ui	ui	2.4		protected	protected bool MouseEventBack ( int type , int x , int y )	wadsrc/static/zscript/engine/ui/menu/menu.zs:241			fe17c511e9	pending	/	
-fn:Menu.OnUIEvent	engine/ui	ui	2.4		virtual	virtual bool OnUIEvent ( UIEvent ev )	wadsrc/static/zscript/engine/ui/menu/menu.zs:271			ce364359c2	pending	/	
-fn:Menu.OnInputEvent	engine/ui	ui	2.4		virtual	virtual bool OnInputEvent ( InputEvent ev )	wadsrc/static/zscript/engine/ui/menu/menu.zs:310			0fc0ece250	pending	/	
-fn:Menu.GetTooltipArea	engine/ui	ui	4.15.1		virtual	version ( "4.15.1" ) virtual void GetTooltipArea ( ScreenArea body , ScreenArea text = null )	wadsrc/static/zscript/engine/ui/menu/menu.zs:315			2b3ccc71ae	pending	/	
-fn:Menu.UpdateTooltip	engine/ui	ui	4.15.1		virtual	version ( "4.15.1" ) virtual void UpdateTooltip ( string tooltip )	wadsrc/static/zscript/engine/ui/menu/menu.zs:339			1f98d96a0b	pending	/	
-fn:Menu.DrawTooltip	engine/ui	ui	4.15.1		virtual	version ( "4.15.1" ) virtual void DrawTooltip ( )	wadsrc/static/zscript/engine/ui/menu/menu.zs:349			9a56c69ef8	pending	/	
+field:Menu.mParentMenu	engine/ui	ui	2.4		native	native Menu mParentMenu	wadsrc/static/zscript/engine/ui/menu/menu.zs:170	src/common/menu/menu.cpp:1078	member src/zandronum/src/menu/menu.h:285	e82e80c9e6	bound	e82e80c9e6	
+field:Menu.mMouseCapture	engine/ui	ui	2.4		native	native bool mMouseCapture	wadsrc/static/zscript/engine/ui/menu/menu.zs:171	src/common/menu/menu.cpp:1079		843c2a3d2a	bound	843c2a3d2a	
+field:Menu.mBackbuttonSelected	engine/ui	ui	2.4		native	native bool mBackbuttonSelected	wadsrc/static/zscript/engine/ui/menu/menu.zs:172	src/common/menu/menu.cpp:1080	member src/zandronum/src/menu/menu.h:265	8931626498	bound	8931626498	
+field:Menu.DontDim	engine/ui	ui	2.4		native	native bool DontDim	wadsrc/static/zscript/engine/ui/menu/menu.zs:173	src/common/menu/menu.cpp:1081		487f2fd2d1	bound	487f2fd2d1	
+field:Menu.DontBlur	engine/ui	ui	2.4		native	native bool DontBlur	wadsrc/static/zscript/engine/ui/menu/menu.zs:174	src/common/menu/menu.cpp:1082		91bc0477ad	bound	91bc0477ad	
+field:Menu.AnimatedTransition	engine/ui	ui	2.4		native	native bool AnimatedTransition	wadsrc/static/zscript/engine/ui/menu/menu.zs:175	src/common/menu/menu.cpp:1083		7bbd37868c	bound	7bbd37868c	
+field:Menu.Animated	engine/ui	ui	2.4		native	native bool Animated	wadsrc/static/zscript/engine/ui/menu/menu.zs:176	src/common/menu/menu.cpp:1084		0f086ca098	bound	0f086ca098	
+field:Menu.mCurrentTooltip	engine/ui	ui	2.4		native	native string mCurrentTooltip	wadsrc/static/zscript/engine/ui/menu/menu.zs:178	src/common/menu/menu.cpp:1085		80b9902a9a	bound	80b9902a9a	
+field:Menu.mTooltipScrollTimer	engine/ui	ui	2.4		native	native double mTooltipScrollTimer	wadsrc/static/zscript/engine/ui/menu/menu.zs:179	src/common/menu/menu.cpp:1086		b53fab442a	bound	b53fab442a	
+field:Menu.mTooltipScrollOffset	engine/ui	ui	2.4		native	native double mTooltipScrollOffset	wadsrc/static/zscript/engine/ui/menu/menu.zs:180	src/common/menu/menu.cpp:1087		8ec8c798f4	bound	8ec8c798f4	
+field:Menu.mTooltipFont	engine/ui	ui	2.4		native	native Font mTooltipFont	wadsrc/static/zscript/engine/ui/menu/menu.zs:181	src/common/menu/menu.cpp:1088		b82771f7b5	bound	b82771f7b5	
+field:Menu.DrawTooltips	engine/ui	ui	2.4		native	native bool DrawTooltips	wadsrc/static/zscript/engine/ui/menu/menu.zs:182	src/common/menu/menu.cpp:1089		c384449d26	bound	c384449d26	
+fn:Menu.MenuTime	engine/ui	ui	2.4		native static	native static int MenuTime ( )	wadsrc/static/zscript/engine/ui/menu/menu.zs:184	src/common/menu/menu.cpp:108		14834a776b	bound	14834a776b	
+fn:Menu.GetCurrentMenu	engine/ui	ui	2.4		native static	native static Menu GetCurrentMenu ( )	wadsrc/static/zscript/engine/ui/menu/menu.zs:185	src/common/menu/menu.cpp:98		cbab4cfbba	bound	cbab4cfbba	
+fn:Menu.SetMenu	engine/ui	clearscope	2.4		native static	native static clearscope void SetMenu ( Name mnu , int param = 0 )	wadsrc/static/zscript/engine/ui/menu/menu.zs:186	src/common/menu/menu.cpp:619		4248e72956	bound	4248e72956	
+fn:Menu.StartMessage	engine/ui	ui	2.4		native static	native static void StartMessage ( String msg , int mode = 0 , Name command = 'none' )	wadsrc/static/zscript/engine/ui/menu/menu.zs:187	src/common/menu/messagebox.cpp:88		ce8d358220	bound	ce8d358220	
+fn:Menu.SetMouseCapture	engine/ui	ui	2.4		native static	native static void SetMouseCapture ( bool on )	wadsrc/static/zscript/engine/ui/menu/menu.zs:188	src/common/menu/menu.cpp:366		1b995b1de0	bound	1b995b1de0	
+fn:Menu.Close	engine/ui	ui	2.4		native	native void Close ( )	wadsrc/static/zscript/engine/ui/menu/menu.zs:189	src/common/menu/menu.cpp:407		c74aac602e	bound	c74aac602e	
+fn:Menu.ActivateMenu	engine/ui	ui	2.4		native	native void ActivateMenu ( )	wadsrc/static/zscript/engine/ui/menu/menu.zs:190	src/common/menu/menu.cpp:520		0a14fba7bf	bound	0a14fba7bf	
+fn:Menu.Init	engine/ui	ui	2.4			void Init ( Menu parent )	wadsrc/static/zscript/engine/ui/menu/menu.zs:198			c466ee083f	script	c466ee083f	
+fn:Menu.MenuEvent	engine/ui	ui	2.4		virtual	virtual bool MenuEvent ( int mkey , bool fromcontroller )	wadsrc/static/zscript/engine/ui/menu/menu.zs:219			412fd77ea6	bound	412fd77ea6	
+fn:Menu.MouseEventBack	engine/ui	ui	2.4		protected	protected bool MouseEventBack ( int type , int x , int y )	wadsrc/static/zscript/engine/ui/menu/menu.zs:241			fe17c511e9	bound	fe17c511e9	
+fn:Menu.OnUIEvent	engine/ui	ui	2.4		virtual	virtual bool OnUIEvent ( UIEvent ev )	wadsrc/static/zscript/engine/ui/menu/menu.zs:271			ce364359c2	bound	ce364359c2	
+fn:Menu.OnInputEvent	engine/ui	ui	2.4		virtual	virtual bool OnInputEvent ( InputEvent ev )	wadsrc/static/zscript/engine/ui/menu/menu.zs:310			0fc0ece250	script	0fc0ece250	
+fn:Menu.GetTooltipArea	engine/ui	ui	4.15.1		virtual	version ( "4.15.1" ) virtual void GetTooltipArea ( ScreenArea body , ScreenArea text = null )	wadsrc/static/zscript/engine/ui/menu/menu.zs:315			2b3ccc71ae	script	2b3ccc71ae	
+fn:Menu.UpdateTooltip	engine/ui	ui	4.15.1		virtual	version ( "4.15.1" ) virtual void UpdateTooltip ( string tooltip )	wadsrc/static/zscript/engine/ui/menu/menu.zs:339			1f98d96a0b	script	1f98d96a0b	
+fn:Menu.DrawTooltip	engine/ui	ui	4.15.1		virtual	version ( "4.15.1" ) virtual void DrawTooltip ( )	wadsrc/static/zscript/engine/ui/menu/menu.zs:349			9a56c69ef8	script	9a56c69ef8	
 fn:Menu.Drawer	engine/ui	ui	2.4		virtual	virtual void Drawer ( )	wadsrc/static/zscript/engine/ui/menu/menu.zs:431			8233ee373d	pending	/	
-fn:Menu.SetCapture	engine/ui	ui	2.4			void SetCapture ( bool on )	wadsrc/static/zscript/engine/ui/menu/menu.zs:467			4d6319dd2c	pending	/	
-fn:Menu.TranslateKeyboardEvents	engine/ui	ui	2.4		virtual	virtual bool TranslateKeyboardEvents ( )	wadsrc/static/zscript/engine/ui/menu/menu.zs:482			e31288dd9b	pending	/	
-fn:Menu.SetFocus	engine/ui	ui	2.4		virtual	virtual void SetFocus ( MenuItemBase fc )	wadsrc/static/zscript/engine/ui/menu/menu.zs:483			bb1142ffa2	pending	/	
-fn:Menu.CheckFocus	engine/ui	ui	2.4		virtual	virtual bool CheckFocus ( MenuItemBase fc )	wadsrc/static/zscript/engine/ui/menu/menu.zs:484			e3e0ea98e3	pending	/	
-fn:Menu.ReleaseFocus	engine/ui	ui	2.4		virtual	virtual void ReleaseFocus ( )	wadsrc/static/zscript/engine/ui/menu/menu.zs:485			325c48925b	pending	/	
-fn:Menu.ResetColor	engine/ui	ui	2.4		virtual	virtual void ResetColor ( )	wadsrc/static/zscript/engine/ui/menu/menu.zs:486			1626737e38	pending	/	
-fn:Menu.MouseEvent	engine/ui	ui	2.4		virtual	virtual bool MouseEvent ( int type , int mx , int my )	wadsrc/static/zscript/engine/ui/menu/menu.zs:487			0b7c5a4f98	pending	/	
-fn:Menu.Ticker	engine/ui	ui	2.4		virtual	virtual void Ticker ( )	wadsrc/static/zscript/engine/ui/menu/menu.zs:488			05a0260fff	pending	/	
-fn:Menu.OnReturn	engine/ui	ui	2.4		virtual	virtual void OnReturn ( )	wadsrc/static/zscript/engine/ui/menu/menu.zs:489			2e2c15d93b	pending	/	
+fn:Menu.SetCapture	engine/ui	ui	2.4			void SetCapture ( bool on )	wadsrc/static/zscript/engine/ui/menu/menu.zs:467			4d6319dd2c	script	4d6319dd2c	
+fn:Menu.TranslateKeyboardEvents	engine/ui	ui	2.4		virtual	virtual bool TranslateKeyboardEvents ( )	wadsrc/static/zscript/engine/ui/menu/menu.zs:482			e31288dd9b	bound	e31288dd9b	
+fn:Menu.SetFocus	engine/ui	ui	2.4		virtual	virtual void SetFocus ( MenuItemBase fc )	wadsrc/static/zscript/engine/ui/menu/menu.zs:483			bb1142ffa2	script	bb1142ffa2	
+fn:Menu.CheckFocus	engine/ui	ui	2.4		virtual	virtual bool CheckFocus ( MenuItemBase fc )	wadsrc/static/zscript/engine/ui/menu/menu.zs:484			e3e0ea98e3	script	e3e0ea98e3	
+fn:Menu.ReleaseFocus	engine/ui	ui	2.4		virtual	virtual void ReleaseFocus ( )	wadsrc/static/zscript/engine/ui/menu/menu.zs:485			325c48925b	script	325c48925b	
+fn:Menu.ResetColor	engine/ui	ui	2.4		virtual	virtual void ResetColor ( )	wadsrc/static/zscript/engine/ui/menu/menu.zs:486			1626737e38	script	1626737e38	
+fn:Menu.MouseEvent	engine/ui	ui	2.4		virtual	virtual bool MouseEvent ( int type , int mx , int my )	wadsrc/static/zscript/engine/ui/menu/menu.zs:487			0b7c5a4f98	bound	0b7c5a4f98	
+fn:Menu.Ticker	engine/ui	ui	2.4		virtual	virtual void Ticker ( )	wadsrc/static/zscript/engine/ui/menu/menu.zs:488			05a0260fff	bound	05a0260fff	
+fn:Menu.OnReturn	engine/ui	ui	2.4		virtual	virtual void OnReturn ( )	wadsrc/static/zscript/engine/ui/menu/menu.zs:489			2e2c15d93b	script	2e2c15d93b	
 fn:Menu.MenuSound	engine/ui	ui	2.4		static	static void MenuSound ( Name snd , bool rumble = true )	wadsrc/static/zscript/engine/ui/menu/menu.zs:497			5ebde959a5	pending	/	
-fn:Menu.DrawConText	engine/ui	ui	2.4	4.0	static	deprecated ( "4.0" ) static void DrawConText ( int color , int x , int y , String str )	wadsrc/static/zscript/engine/ui/menu/menu.zs:506			3004dcf855	pending	/	
-fn:Menu.OptionFont	engine/ui	ui	2.4		static	static Font OptionFont ( )	wadsrc/static/zscript/engine/ui/menu/menu.zs:511			437a92a9fb	pending	/	
-fn:Menu.OptionHeight	engine/ui	ui	2.4		static	static int OptionHeight ( )	wadsrc/static/zscript/engine/ui/menu/menu.zs:516			f731483d05	pending	/	
-fn:Menu.OptionWidth	engine/ui	ui	2.4		static	static int OptionWidth ( String s , bool localize = true )	wadsrc/static/zscript/engine/ui/menu/menu.zs:521			b7d429d3b8	pending	/	
-fn:Menu.DrawOptionText	engine/ui	ui	2.4		static	static void DrawOptionText ( int x , int y , int color , String text , bool grayed = false , bool localize = true )	wadsrc/static/zscript/engine/ui/menu/menu.zs:526			d324a13427	pending	/	
+fn:Menu.DrawConText	engine/ui	ui	2.4	4.0	static	deprecated ( "4.0" ) static void DrawConText ( int color , int x , int y , String str )	wadsrc/static/zscript/engine/ui/menu/menu.zs:506			3004dcf855	script	3004dcf855	
+fn:Menu.OptionFont	engine/ui	ui	2.4		static	static Font OptionFont ( )	wadsrc/static/zscript/engine/ui/menu/menu.zs:511			437a92a9fb	script	437a92a9fb	
+fn:Menu.OptionHeight	engine/ui	ui	2.4		static	static int OptionHeight ( )	wadsrc/static/zscript/engine/ui/menu/menu.zs:516			f731483d05	script	f731483d05	
+fn:Menu.OptionWidth	engine/ui	ui	2.4		static	static int OptionWidth ( String s , bool localize = true )	wadsrc/static/zscript/engine/ui/menu/menu.zs:521			b7d429d3b8	script	b7d429d3b8	
+fn:Menu.DrawOptionText	engine/ui	ui	2.4		static	static void DrawOptionText ( int x , int y , int color , String text , bool grayed = false , bool localize = true )	wadsrc/static/zscript/engine/ui/menu/menu.zs:526			d324a13427	script	d324a13427	
 class:MenuDescriptor	engine/ui	ui	2.4		native : Object	class MenuDescriptor : Object native ui version ( "2.4" )	wadsrc/static/zscript/engine/ui/menu/menu.zs:535	src/common/menu/menu.cpp:139		36900afd51	pending	/	
-field:MenuDescriptor.mMenuName	engine/ui	ui	2.4		native	native Name mMenuName	wadsrc/static/zscript/engine/ui/menu/menu.zs:537	src/common/menu/menu.cpp:1091		b710d3a8e9	pending	/	
-field:MenuDescriptor.mNetgameMessage	engine/ui	ui	2.4		native	native String mNetgameMessage	wadsrc/static/zscript/engine/ui/menu/menu.zs:538	src/common/menu/menu.cpp:1092		cc6d7ac770	pending	/	
-field:MenuDescriptor.mClass	engine/ui	ui	2.4		native	native Class < Menu > mClass	wadsrc/static/zscript/engine/ui/menu/menu.zs:539	src/common/menu/menu.cpp:1093		6e67cf68b6	pending	/	
-field:MenuDescriptor.mTooltipFont	engine/ui	ui	2.4		native	native Font mTooltipFont	wadsrc/static/zscript/engine/ui/menu/menu.zs:540	src/common/menu/menu.cpp:1094		b82771f7b5	pending	/	
-fn:MenuDescriptor.GetDescriptor	engine/ui	ui	2.4		native static	native static MenuDescriptor GetDescriptor ( Name n )	wadsrc/static/zscript/engine/ui/menu/menu.zs:542	src/common/menu/menu.cpp:150		b7ce8f55dd	pending	/	
+field:MenuDescriptor.mMenuName	engine/ui	ui	2.4		native	native Name mMenuName	wadsrc/static/zscript/engine/ui/menu/menu.zs:537	src/common/menu/menu.cpp:1091		b710d3a8e9	bound	b710d3a8e9	
+field:MenuDescriptor.mNetgameMessage	engine/ui	ui	2.4		native	native String mNetgameMessage	wadsrc/static/zscript/engine/ui/menu/menu.zs:538	src/common/menu/menu.cpp:1092		cc6d7ac770	bound	cc6d7ac770	
+field:MenuDescriptor.mClass	engine/ui	ui	2.4		native	native Class < Menu > mClass	wadsrc/static/zscript/engine/ui/menu/menu.zs:539	src/common/menu/menu.cpp:1093		6e67cf68b6	bound	6e67cf68b6	
+field:MenuDescriptor.mTooltipFont	engine/ui	ui	2.4		native	native Font mTooltipFont	wadsrc/static/zscript/engine/ui/menu/menu.zs:540	src/common/menu/menu.cpp:1094		b82771f7b5	bound	b82771f7b5	
+fn:MenuDescriptor.GetDescriptor	engine/ui	ui	2.4		native static	native static MenuDescriptor GetDescriptor ( Name n )	wadsrc/static/zscript/engine/ui/menu/menu.zs:542	src/common/menu/menu.cpp:150		b7ce8f55dd	bound	b7ce8f55dd	
 class:GenericMenu	engine/ui				: Menu	class GenericMenu : Menu	wadsrc/static/zscript/engine/ui/menu/menu.zs:546			66bc7fd7b5	pending	/	
-fn:GenericMenu.Init	engine/ui				virtual	virtual void Init ( Menu parent )	wadsrc/static/zscript/engine/ui/menu/menu.zs:548			225ef1e27c	pending	/	
+fn:GenericMenu.Init	engine/ui				virtual	virtual void Init ( Menu parent )	wadsrc/static/zscript/engine/ui/menu/menu.zs:548			225ef1e27c	script	225ef1e27c	
 class:MenuDelegateBase	engine/ui	ui				class MenuDelegateBase ui	wadsrc/static/zscript/engine/ui/menu/menucustomize.zs:27			bcd79e71e3	pending	/	
 fn:MenuDelegateBase.DrawCaption	engine/ui	ui			virtual	virtual int DrawCaption ( String title , Font fnt , int y , bool drawit )	wadsrc/static/zscript/engine/ui/menu/menucustomize.zs:29			c77eb5f8c6	pending	/	
-fn:MenuDelegateBase.PlaySound	engine/ui	ui			virtual	virtual void PlaySound ( Name sound )	wadsrc/static/zscript/engine/ui/menu/menucustomize.zs:35			609b9f5fa7	pending	/	
+fn:MenuDelegateBase.PlaySound	engine/ui	ui			virtual	virtual void PlaySound ( Name sound )	wadsrc/static/zscript/engine/ui/menu/menucustomize.zs:35			609b9f5fa7	script	609b9f5fa7	
 fn:MenuDelegateBase.DrawSelector	engine/ui	ui			virtual	virtual bool DrawSelector ( ListMenuDescriptor desc )	wadsrc/static/zscript/engine/ui/menu/menucustomize.zs:39			73cd2aac90	pending	/	
-fn:MenuDelegateBase.MenuDismissed	engine/ui	ui			virtual	virtual void MenuDismissed ( )	wadsrc/static/zscript/engine/ui/menu/menucustomize.zs:44			ab37872d56	pending	/	
+fn:MenuDelegateBase.MenuDismissed	engine/ui	ui			virtual	virtual void MenuDismissed ( )	wadsrc/static/zscript/engine/ui/menu/menucustomize.zs:44			ab37872d56	script	ab37872d56	
 fn:MenuDelegateBase.PickFont	engine/ui	ui			virtual	virtual Font PickFont ( Font fnt )	wadsrc/static/zscript/engine/ui/menu/menucustomize.zs:49			f25c57dd7f	pending	/	
 class:MenuItemBase	engine/ui	ui	2.4		native : Object	class MenuItemBase : Object native ui version ( "2.4" )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:32	src/common/menu/menu.cpp:1345		cfb3eca112	pending	/	
-field:MenuItemBase.mTooltip	engine/ui	ui	2.4		native protected	protected native string mTooltip	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:34	src/common/menu/menu.cpp:1100		1c9cac7fd0	pending	/	
-field:MenuItemBase.mXpos	engine/ui	ui	2.4		native protected	protected native double mXpos , mYpos	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:35	src/common/menu/menu.cpp:1096		80e9b2b105	pending	/	
-field:MenuItemBase.mYpos	engine/ui	ui	2.4		native protected	protected native double mXpos , mYpos	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:35	src/common/menu/menu.cpp:1097		77abaca59e	pending	/	
-field:MenuItemBase.mAction	engine/ui	ui	2.4		native protected	protected native Name mAction	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:36	src/common/menu/menu.cpp:1098		599cb898e4	pending	/	
-field:MenuItemBase.mEnabled	engine/ui	ui	2.4		native	native int mEnabled	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:37	src/common/menu/menu.cpp:1099		be6bcb72e7	pending	/	
-fn:MenuItemBase.Init	engine/ui	ui	2.4			void Init ( double xpos = 0 , double ypos = 0 , Name actionname = 'None' )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:39			f7e57b6734	pending	/	
-fn:MenuItemBase.CheckCoordinate	engine/ui	ui	2.4		virtual	virtual bool CheckCoordinate ( int x , int y )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:47			2c012b221a	pending	/	
-fn:MenuItemBase.Ticker	engine/ui	ui	2.4		virtual	virtual void Ticker ( )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:48			05a0260fff	pending	/	
-fn:MenuItemBase.Drawer	engine/ui	ui	2.4		virtual	virtual void Drawer ( bool selected )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:49			f865f91db2	pending	/	
-fn:MenuItemBase.Selectable	engine/ui	ui	2.4		virtual	virtual bool Selectable ( )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:50			6a9ee55daf	pending	/	
-fn:MenuItemBase.Visible	engine/ui	ui	2.4		virtual	virtual bool Visible ( )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:51			ea104525d2	pending	/	
-fn:MenuItemBase.Activate	engine/ui	ui	2.4		virtual	virtual bool Activate ( )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:52			8bc2fa1e35	pending	/	
-fn:MenuItemBase.GetAction	engine/ui	ui	2.4		virtual	virtual Name , int GetAction ( )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:53			7125bad08c	pending	/	
-fn:MenuItemBase.SetString	engine/ui	ui	2.4		virtual	virtual bool SetString ( int i , String s )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:54			44af2f86a1	pending	/	
-fn:MenuItemBase.GetString	engine/ui	ui	2.4		virtual	virtual bool , String GetString ( int i )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:55			6dc2481e3c	pending	/	
-fn:MenuItemBase.SetValue	engine/ui	ui	2.4		virtual	virtual bool SetValue ( int i , int value )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:56			e1a5d2b341	pending	/	
-fn:MenuItemBase.GetValue	engine/ui	ui	2.4		virtual	virtual bool , int GetValue ( int i )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:57			7569b17a23	pending	/	
-fn:MenuItemBase.Enable	engine/ui	ui	2.4		virtual	virtual void Enable ( bool on )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:58			fc82bd8500	pending	/	
-fn:MenuItemBase.MenuEvent	engine/ui	ui	2.4		virtual	virtual bool MenuEvent ( int mkey , bool fromcontroller )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:59			e206fab4de	pending	/	
-fn:MenuItemBase.MouseEvent	engine/ui	ui	2.4		virtual	virtual bool MouseEvent ( int type , int x , int y )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:60			fdd5b6146f	pending	/	
-fn:MenuItemBase.CheckHotkey	engine/ui	ui	2.4		virtual	virtual bool CheckHotkey ( int c )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:61			f9d30b29e5	pending	/	
-fn:MenuItemBase.GetWidth	engine/ui	ui	2.4		virtual	virtual int GetWidth ( )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:62			3b4c34f051	pending	/	
-fn:MenuItemBase.GetIndent	engine/ui	ui	2.4		virtual	virtual int GetIndent ( )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:63			b1e78e1e3e	pending	/	
-fn:MenuItemBase.Draw	engine/ui	ui	2.4		virtual	virtual int Draw ( OptionMenuDescriptor desc , int y , int indent , bool selected )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:64			4975893ce5	pending	/	
-fn:MenuItemBase.GetTooltip	engine/ui	ui	4.15.1		const	version ( "4.15.1" ) string GetTooltip ( ) const	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:66			b865c91749	pending	/	
-fn:MenuItemBase.SetTooltip	engine/ui	ui	4.15.1			version ( "4.15.1" ) void SetTooltip ( string tooltip )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:67			0df40c0479	pending	/	
-fn:MenuItemBase.OffsetPositionY	engine/ui	ui	2.4			void OffsetPositionY ( double ydelta )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:68			2bb831fa1f	pending	/	
-fn:MenuItemBase.GetY	engine/ui	ui	2.4			double GetY ( )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:69			f8c9e8bdf5	pending	/	
-fn:MenuItemBase.GetX	engine/ui	ui	2.4			double GetX ( )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:70			d3320224bf	pending	/	
-fn:MenuItemBase.SetX	engine/ui	ui	2.4			void SetX ( double x )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:71			33a7b3422b	pending	/	
-fn:MenuItemBase.SetY	engine/ui	ui	2.4			void SetY ( double x )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:72			390b8d288b	pending	/	
-fn:MenuItemBase.OnMenuCreated	engine/ui	ui	2.4		virtual	virtual void OnMenuCreated ( )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:73			6158357c2e	pending	/	
+field:MenuItemBase.mTooltip	engine/ui	ui	2.4		native protected	protected native string mTooltip	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:34	src/common/menu/menu.cpp:1100		1c9cac7fd0	bound	1c9cac7fd0	
+field:MenuItemBase.mXpos	engine/ui	ui	2.4		native protected	protected native double mXpos , mYpos	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:35	src/common/menu/menu.cpp:1096		80e9b2b105	bound	80e9b2b105	
+field:MenuItemBase.mYpos	engine/ui	ui	2.4		native protected	protected native double mXpos , mYpos	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:35	src/common/menu/menu.cpp:1097		77abaca59e	bound	77abaca59e	
+field:MenuItemBase.mAction	engine/ui	ui	2.4		native protected	protected native Name mAction	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:36	src/common/menu/menu.cpp:1098		599cb898e4	bound	599cb898e4	
+field:MenuItemBase.mEnabled	engine/ui	ui	2.4		native	native int mEnabled	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:37	src/common/menu/menu.cpp:1099		be6bcb72e7	bound	be6bcb72e7	
+fn:MenuItemBase.Init	engine/ui	ui	2.4			void Init ( double xpos = 0 , double ypos = 0 , Name actionname = 'None' )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:39			f7e57b6734	script	f7e57b6734	
+fn:MenuItemBase.CheckCoordinate	engine/ui	ui	2.4		virtual	virtual bool CheckCoordinate ( int x , int y )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:47			2c012b221a	script	2c012b221a	
+fn:MenuItemBase.Ticker	engine/ui	ui	2.4		virtual	virtual void Ticker ( )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:48			05a0260fff	script	05a0260fff	
+fn:MenuItemBase.Drawer	engine/ui	ui	2.4		virtual	virtual void Drawer ( bool selected )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:49			f865f91db2	script	f865f91db2	
+fn:MenuItemBase.Selectable	engine/ui	ui	2.4		virtual	virtual bool Selectable ( )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:50			6a9ee55daf	script	6a9ee55daf	
+fn:MenuItemBase.Visible	engine/ui	ui	2.4		virtual	virtual bool Visible ( )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:51			ea104525d2	script	ea104525d2	
+fn:MenuItemBase.Activate	engine/ui	ui	2.4		virtual	virtual bool Activate ( )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:52			8bc2fa1e35	script	8bc2fa1e35	
+fn:MenuItemBase.GetAction	engine/ui	ui	2.4		virtual	virtual Name , int GetAction ( )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:53			7125bad08c	script	7125bad08c	
+fn:MenuItemBase.SetString	engine/ui	ui	2.4		virtual	virtual bool SetString ( int i , String s )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:54			44af2f86a1	script	44af2f86a1	
+fn:MenuItemBase.GetString	engine/ui	ui	2.4		virtual	virtual bool , String GetString ( int i )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:55			6dc2481e3c	script	6dc2481e3c	
+fn:MenuItemBase.SetValue	engine/ui	ui	2.4		virtual	virtual bool SetValue ( int i , int value )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:56			e1a5d2b341	script	e1a5d2b341	
+fn:MenuItemBase.GetValue	engine/ui	ui	2.4		virtual	virtual bool , int GetValue ( int i )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:57			7569b17a23	script	7569b17a23	
+fn:MenuItemBase.Enable	engine/ui	ui	2.4		virtual	virtual void Enable ( bool on )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:58			fc82bd8500	script	fc82bd8500	
+fn:MenuItemBase.MenuEvent	engine/ui	ui	2.4		virtual	virtual bool MenuEvent ( int mkey , bool fromcontroller )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:59			e206fab4de	script	e206fab4de	
+fn:MenuItemBase.MouseEvent	engine/ui	ui	2.4		virtual	virtual bool MouseEvent ( int type , int x , int y )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:60			fdd5b6146f	script	fdd5b6146f	
+fn:MenuItemBase.CheckHotkey	engine/ui	ui	2.4		virtual	virtual bool CheckHotkey ( int c )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:61			f9d30b29e5	script	f9d30b29e5	
+fn:MenuItemBase.GetWidth	engine/ui	ui	2.4		virtual	virtual int GetWidth ( )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:62			3b4c34f051	script	3b4c34f051	
+fn:MenuItemBase.GetIndent	engine/ui	ui	2.4		virtual	virtual int GetIndent ( )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:63			b1e78e1e3e	script	b1e78e1e3e	
+fn:MenuItemBase.Draw	engine/ui	ui	2.4		virtual	virtual int Draw ( OptionMenuDescriptor desc , int y , int indent , bool selected )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:64			4975893ce5	script	4975893ce5	
+fn:MenuItemBase.GetTooltip	engine/ui	ui	4.15.1		const	version ( "4.15.1" ) string GetTooltip ( ) const	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:66			b865c91749	script	b865c91749	
+fn:MenuItemBase.SetTooltip	engine/ui	ui	4.15.1			version ( "4.15.1" ) void SetTooltip ( string tooltip )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:67			0df40c0479	script	0df40c0479	
+fn:MenuItemBase.OffsetPositionY	engine/ui	ui	2.4			void OffsetPositionY ( double ydelta )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:68			2bb831fa1f	script	2bb831fa1f	
+fn:MenuItemBase.GetY	engine/ui	ui	2.4			double GetY ( )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:69			f8c9e8bdf5	script	f8c9e8bdf5	
+fn:MenuItemBase.GetX	engine/ui	ui	2.4			double GetX ( )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:70			d3320224bf	script	d3320224bf	
+fn:MenuItemBase.SetX	engine/ui	ui	2.4			void SetX ( double x )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:71			33a7b3422b	script	33a7b3422b	
+fn:MenuItemBase.SetY	engine/ui	ui	2.4			void SetY ( double x )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:72			390b8d288b	script	390b8d288b	
+fn:MenuItemBase.OnMenuCreated	engine/ui	ui	2.4		virtual	virtual void OnMenuCreated ( )	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:73			6158357c2e	script	6158357c2e	
 enum:MenudefColorRange	engine/ui					enum MenudefColorRange { 1 values }	wadsrc/static/zscript/engine/ui/menu/menuitembase.zs:77			c174668b2a	pending	/	
 class:MessageBoxMenu	engine/ui				: Menu	class MessageBoxMenu : Menu	wadsrc/static/zscript/engine/ui/menu/messagebox.zs:24		class src/zandronum/src/menu/messagebox.cpp:82	967445af92	pending	/	
 field:MessageBoxMenu.InternalHandler	engine/ui				private readonly	private readonly voidptr InternalHandler	wadsrc/static/zscript/engine/ui/menu/messagebox.zs:26			836b7c6ac8	pending	/	
@@ -1535,21 +1535,21 @@ field:FOptionMenuSettings.mFontColorHighlight	engine/ui		2.4			int mFontColorHig
 field:FOptionMenuSettings.mFontColorSelection	engine/ui		2.4			int mFontColorSelection	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:32			4570adfb7c	pending	/	
 field:FOptionMenuSettings.mLinespacing	engine/ui		2.4			int mLinespacing	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:33			2f10cc048d	pending	/	
 class:OptionMenuDescriptor	engine/ui				native : MenuDescriptor	class OptionMenuDescriptor : MenuDescriptor native	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:36	src/common/menu/menu.cpp:141		1a712f31c3	pending	/	
-field:OptionMenuDescriptor.mItems	engine/ui				native	native Array < OptionMenuItem > mItems	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:38	src/common/menu/menu.cpp:1126		4ba95175f3	pending	/	
-field:OptionMenuDescriptor.mTitle	engine/ui				native	native String mTitle	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:39	src/common/menu/menu.cpp:1127		1c855d6a1b	pending	/	
-field:OptionMenuDescriptor.mSelectedItem	engine/ui				native	native int mSelectedItem	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:40	src/common/menu/menu.cpp:1128		c83acd16a7	pending	/	
-field:OptionMenuDescriptor.mDrawTop	engine/ui				native	native int mDrawTop	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:41	src/common/menu/menu.cpp:1129		03b94c1485	pending	/	
-field:OptionMenuDescriptor.mScrollTop	engine/ui				native	native int mScrollTop	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:42	src/common/menu/menu.cpp:1130		989c5a4606	pending	/	
-field:OptionMenuDescriptor.mScrollPos	engine/ui				native	native int mScrollPos	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:43	src/common/menu/menu.cpp:1131		b72a07a948	pending	/	
-field:OptionMenuDescriptor.mIndent	engine/ui				native	native int mIndent	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:44	src/common/menu/menu.cpp:1132		a7db3a054b	pending	/	
-field:OptionMenuDescriptor.mPosition	engine/ui				native	native int mPosition	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:45	src/common/menu/menu.cpp:1133		735e467bcb	pending	/	
-field:OptionMenuDescriptor.mDontDim	engine/ui				native	native bool mDontDim	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:46	src/common/menu/menu.cpp:1134		6afa6917a9	pending	/	
-field:OptionMenuDescriptor.mDontBlur	engine/ui				native	native bool mDontBlur	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:47	src/common/menu/menu.cpp:1135		e445dfdc8c	pending	/	
-field:OptionMenuDescriptor.mAnimatedTransition	engine/ui				native	native bool mAnimatedTransition	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:48	src/common/menu/menu.cpp:1136		7e9578c94c	pending	/	
-field:OptionMenuDescriptor.mAnimated	engine/ui				native	native bool mAnimated	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:49	src/common/menu/menu.cpp:1137		7c24564125	pending	/	
-field:OptionMenuDescriptor.mFont	engine/ui				native	native Font mFont	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:50	src/common/menu/menu.cpp:1138		fda2e781d3	pending	/	
-fn:OptionMenuDescriptor.Reset	engine/ui					void Reset ( )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:52			6b39276ebf	pending	/	
-fn:OptionMenuDescriptor.CalcIndent	engine/ui					void CalcIndent ( )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:67			ec62122898	pending	/	
+field:OptionMenuDescriptor.mItems	engine/ui				native	native Array < OptionMenuItem > mItems	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:38	src/common/menu/menu.cpp:1126		4ba95175f3	bound	4ba95175f3	
+field:OptionMenuDescriptor.mTitle	engine/ui				native	native String mTitle	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:39	src/common/menu/menu.cpp:1127		1c855d6a1b	bound	1c855d6a1b	
+field:OptionMenuDescriptor.mSelectedItem	engine/ui				native	native int mSelectedItem	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:40	src/common/menu/menu.cpp:1128		c83acd16a7	bound	c83acd16a7	
+field:OptionMenuDescriptor.mDrawTop	engine/ui				native	native int mDrawTop	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:41	src/common/menu/menu.cpp:1129		03b94c1485	bound	03b94c1485	
+field:OptionMenuDescriptor.mScrollTop	engine/ui				native	native int mScrollTop	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:42	src/common/menu/menu.cpp:1130		989c5a4606	bound	989c5a4606	
+field:OptionMenuDescriptor.mScrollPos	engine/ui				native	native int mScrollPos	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:43	src/common/menu/menu.cpp:1131		b72a07a948	bound	b72a07a948	
+field:OptionMenuDescriptor.mIndent	engine/ui				native	native int mIndent	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:44	src/common/menu/menu.cpp:1132		a7db3a054b	bound	a7db3a054b	
+field:OptionMenuDescriptor.mPosition	engine/ui				native	native int mPosition	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:45	src/common/menu/menu.cpp:1133		735e467bcb	bound	735e467bcb	
+field:OptionMenuDescriptor.mDontDim	engine/ui				native	native bool mDontDim	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:46	src/common/menu/menu.cpp:1134		6afa6917a9	bound	6afa6917a9	
+field:OptionMenuDescriptor.mDontBlur	engine/ui				native	native bool mDontBlur	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:47	src/common/menu/menu.cpp:1135		e445dfdc8c	bound	e445dfdc8c	
+field:OptionMenuDescriptor.mAnimatedTransition	engine/ui				native	native bool mAnimatedTransition	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:48	src/common/menu/menu.cpp:1136		7e9578c94c	bound	7e9578c94c	
+field:OptionMenuDescriptor.mAnimated	engine/ui				native	native bool mAnimated	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:49	src/common/menu/menu.cpp:1137		7c24564125	bound	7c24564125	
+field:OptionMenuDescriptor.mFont	engine/ui				native	native Font mFont	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:50	src/common/menu/menu.cpp:1138		fda2e781d3	bound	fda2e781d3	
+fn:OptionMenuDescriptor.Reset	engine/ui					void Reset ( )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:52			6b39276ebf	script	6b39276ebf	
+fn:OptionMenuDescriptor.CalcIndent	engine/ui					void CalcIndent ( )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:67			ec62122898	script	ec62122898	
 class:OptionMenu	engine/ui				: Menu	class OptionMenu : Menu	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:83			460c3879f1	pending	/	
 const:OptionMenu.OPTION_VALUE_TOOLTIP_DELAY	engine/ui					const OPTION_VALUE_TOOLTIP_DELAY = 1.0	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:85			4eb6696854	pending	/	
 field:OptionMenu.mDesc	engine/ui					OptionMenuDescriptor mDesc	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:87			1744210337	pending	/	
@@ -1568,27 +1568,27 @@ field:OptionMenu.mOptionValueTooltipTimer	engine/ui					double mOptionValueToolt
 field:OptionMenu.mOptionValueTooltipScrollTimer	engine/ui					double mOptionValueTooltipScrollTimer	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:102			60f37fa957	pending	/	
 field:OptionMenu.mOptionValueTooltipScrollOffset	engine/ui					double mOptionValueTooltipScrollOffset	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:103			259402031e	pending	/	
 fn:OptionMenu.Init	engine/ui				virtual	virtual void Init ( Menu parent , OptionMenuDescriptor desc )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:111			af16a7ac5c	pending	/	
-fn:OptionMenu.GetSelectedTooltip	engine/ui		4.15.1		const	version ( "4.15.1" ) string GetSelectedTooltip ( ) const	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:185			d3c8aeed10	pending	/	
-fn:OptionMenu.UpdateTooltip	engine/ui				override	override void UpdateTooltip ( string tooltip )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:192			dfab624468	pending	/	
-fn:OptionMenu.DrawHoverTooltip	engine/ui		4.15.1		virtual	version ( "4.15.1" ) virtual void DrawHoverTooltip ( OptionMenuItemOptionBase selected , int indent , int y , int bottom )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:201			5ab6baead5	pending	/	
-fn:OptionMenu.GetItem	engine/ui					OptionMenuItem GetItem ( Name name )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:323			3ca06ef219	pending	/	
-fn:OptionMenu.FirstSelectable	engine/ui					int FirstSelectable ( int start = - 1 )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:339			a237dbe767	pending	/	
-fn:OptionMenu.LastVisibleItem	engine/ui					int LastVisibleItem ( )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:358			1bb177297b	pending	/	
-fn:OptionMenu.LastSelectableItem	engine/ui					int LastSelectableItem ( )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:375			2733161652	pending	/	
-fn:OptionMenu.RemainingVisibleItems	engine/ui					int RemainingVisibleItems ( int start )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:392			c1eaeb9a24	pending	/	
-fn:OptionMenu.OnUIEvent	engine/ui				override	override bool OnUIEvent ( UIEvent ev )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:411			723a298c3d	pending	/	
-fn:OptionMenu.MenuMoveCursor	engine/ui					int MenuMoveCursor ( int items )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:465			754caebab4	pending	/	
-fn:OptionMenu.ClampCursor	engine/ui					void ClampCursor ( )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:633			70378e8485	pending	/	
-fn:OptionMenu.MenuScrollViewport	engine/ui					int MenuScrollViewport ( int lines , bool cursor )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:672			5dacd1f8a7	pending	/	
-fn:OptionMenu.MenuEvent	engine/ui				override	override bool MenuEvent ( int mkey , bool fromcontroller )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:737			7b2015a226	pending	/	
-fn:OptionMenu.MouseEvent	engine/ui				override	override bool MouseEvent ( int type , int x , int y )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:799			7dce3191bf	pending	/	
-fn:OptionMenu.Ticker	engine/ui				override	override void Ticker ( )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:863			61d376dc2f	pending	/	
-fn:OptionMenu.GetIndent	engine/ui				virtual	virtual int GetIndent ( )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:878			8957f892ad	pending	/	
-fn:OptionMenu.DrawCaption	engine/ui				virtual	virtual int DrawCaption ( String title , int y , bool drawit )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:890			a630163364	pending	/	
+fn:OptionMenu.GetSelectedTooltip	engine/ui		4.15.1		const	version ( "4.15.1" ) string GetSelectedTooltip ( ) const	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:185			d3c8aeed10	script	d3c8aeed10	
+fn:OptionMenu.UpdateTooltip	engine/ui				override	override void UpdateTooltip ( string tooltip )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:192			dfab624468	script	dfab624468	
+fn:OptionMenu.DrawHoverTooltip	engine/ui		4.15.1		virtual	version ( "4.15.1" ) virtual void DrawHoverTooltip ( OptionMenuItemOptionBase selected , int indent , int y , int bottom )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:201			5ab6baead5	script	5ab6baead5	
+fn:OptionMenu.GetItem	engine/ui					OptionMenuItem GetItem ( Name name )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:323			3ca06ef219	script	3ca06ef219	
+fn:OptionMenu.FirstSelectable	engine/ui					int FirstSelectable ( int start = - 1 )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:339			a237dbe767	script	a237dbe767	
+fn:OptionMenu.LastVisibleItem	engine/ui					int LastVisibleItem ( )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:358			1bb177297b	script	1bb177297b	
+fn:OptionMenu.LastSelectableItem	engine/ui					int LastSelectableItem ( )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:375			2733161652	script	2733161652	
+fn:OptionMenu.RemainingVisibleItems	engine/ui					int RemainingVisibleItems ( int start )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:392			c1eaeb9a24	script	c1eaeb9a24	
+fn:OptionMenu.OnUIEvent	engine/ui				override	override bool OnUIEvent ( UIEvent ev )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:411			723a298c3d	script	723a298c3d	
+fn:OptionMenu.MenuMoveCursor	engine/ui					int MenuMoveCursor ( int items )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:465			754caebab4	script	754caebab4	
+fn:OptionMenu.ClampCursor	engine/ui					void ClampCursor ( )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:633			70378e8485	script	70378e8485	
+fn:OptionMenu.MenuScrollViewport	engine/ui					int MenuScrollViewport ( int lines , bool cursor )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:672			5dacd1f8a7	script	5dacd1f8a7	
+fn:OptionMenu.MenuEvent	engine/ui				override	override bool MenuEvent ( int mkey , bool fromcontroller )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:737			7b2015a226	script	7b2015a226	
+fn:OptionMenu.MouseEvent	engine/ui				override	override bool MouseEvent ( int type , int x , int y )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:799			7dce3191bf	script	7dce3191bf	
+fn:OptionMenu.Ticker	engine/ui				override	override void Ticker ( )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:863			61d376dc2f	script	61d376dc2f	
+fn:OptionMenu.GetIndent	engine/ui				virtual	virtual int GetIndent ( )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:878			8957f892ad	script	8957f892ad	
+fn:OptionMenu.DrawCaption	engine/ui				virtual	virtual int DrawCaption ( String title , int y , bool drawit )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:890			a630163364	script	a630163364	
 fn:OptionMenu.Drawer	engine/ui				override	override void Drawer ( )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:909			b2d2162a15	pending	/	
-fn:OptionMenu.SetFocus	engine/ui				override	override void SetFocus ( MenuItemBase fc )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:1007			dbaaeaf23c	pending	/	
-fn:OptionMenu.CheckFocus	engine/ui				override	override bool CheckFocus ( MenuItemBase fc )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:1012			b75e7b91a2	pending	/	
-fn:OptionMenu.ReleaseFocus	engine/ui				override	override void ReleaseFocus ( )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:1017			6e0021d378	pending	/	
+fn:OptionMenu.SetFocus	engine/ui				override	override void SetFocus ( MenuItemBase fc )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:1007			dbaaeaf23c	script	dbaaeaf23c	
+fn:OptionMenu.CheckFocus	engine/ui				override	override bool CheckFocus ( MenuItemBase fc )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:1012			b75e7b91a2	script	b75e7b91a2	
+fn:OptionMenu.ReleaseFocus	engine/ui				override	override void ReleaseFocus ( )	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:1017			6e0021d378	script	6e0021d378	
 class:GLTextureGLOptions	engine/ui				: OptionMenu	class GLTextureGLOptions : OptionMenu	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:1024			1fbcdab9c0	pending	/	
 field:GLTextureGLOptions.mWarningIndex	engine/ui				private	private int mWarningIndex	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:1026			68b96863de	pending	/	
 field:GLTextureGLOptions.mWarningLabel	engine/ui				private	private string mWarningLabel	wadsrc/static/zscript/engine/ui/menu/optionmenu.zs:1027			bfce9e6793	pending	/	
@@ -1602,56 +1602,56 @@ field:OptionMenuItem.mCentered	engine/ui					bool mCentered	wadsrc/static/zscrip
 field:OptionMenuItem.mGrayCheck	engine/ui					CVar mGrayCheck	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:36			0eac9e9ad7	pending	/	
 field:OptionMenuItem.mGrayCheckVal	engine/ui					int mGrayCheckVal	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:37			46b145664e	pending	/	
 field:OptionMenuItem.mGrayCheckMode	engine/ui					int mGrayCheckMode	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:38			e11045e82f	pending	/	
-fn:OptionMenuItem.Init	engine/ui				protected	protected void Init ( String label , String command , bool center = false , CVar graycheck = null , int graycheckVal = 0 , name graycheckMode = 'Gray' )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:40			75e65f84c9	pending	/	
-fn:OptionMenuItem.drawText	engine/ui				protected	protected void drawText ( int x , int y , int color , String text , bool grayed = false )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:70			7f9fae3e3f	pending	/	
-fn:OptionMenuItem.drawLabel	engine/ui				protected	protected int drawLabel ( int indent , int y , int color , bool grayed = false )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:75			984e3c4365	pending	/	
-fn:OptionMenuItem.drawValue	engine/ui				protected	protected void drawValue ( int indent , int y , int color , String text , bool grayed = false , bool localize = true )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:87			f5b9035fc1	pending	/	
-fn:OptionMenuItem.CursorSpace	engine/ui					int CursorSpace ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:92			e10ade23a5	pending	/	
-fn:OptionMenuItem.ViewTest	engine/ui					bool ViewTest ( GrayCheckMode flag )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:97			52bc7803f0	pending	/	
-fn:OptionMenuItem.IsGrayed	engine/ui				virtual	virtual bool IsGrayed ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:108			de449d6887	pending	/	
-fn:OptionMenuItem.Visible	engine/ui				override	override bool Visible ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:113			780631408e	pending	/	
-fn:OptionMenuItem.Selectable	engine/ui				override	override bool Selectable ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:118			064cd33e1c	pending	/	
-fn:OptionMenuItem.GetIndent	engine/ui				override	override int GetIndent ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:123			3bd1089fba	pending	/	
-fn:OptionMenuItem.MouseEvent	engine/ui				override	override bool MouseEvent ( int type , int x , int y )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:130			a23544e5e8	pending	/	
+fn:OptionMenuItem.Init	engine/ui				protected	protected void Init ( String label , String command , bool center = false , CVar graycheck = null , int graycheckVal = 0 , name graycheckMode = 'Gray' )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:40			75e65f84c9	script	75e65f84c9	
+fn:OptionMenuItem.drawText	engine/ui				protected	protected void drawText ( int x , int y , int color , String text , bool grayed = false )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:70			7f9fae3e3f	script	7f9fae3e3f	
+fn:OptionMenuItem.drawLabel	engine/ui				protected	protected int drawLabel ( int indent , int y , int color , bool grayed = false )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:75			984e3c4365	script	984e3c4365	
+fn:OptionMenuItem.drawValue	engine/ui				protected	protected void drawValue ( int indent , int y , int color , String text , bool grayed = false , bool localize = true )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:87			f5b9035fc1	script	f5b9035fc1	
+fn:OptionMenuItem.CursorSpace	engine/ui					int CursorSpace ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:92			e10ade23a5	script	e10ade23a5	
+fn:OptionMenuItem.ViewTest	engine/ui					bool ViewTest ( GrayCheckMode flag )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:97			52bc7803f0	script	52bc7803f0	
+fn:OptionMenuItem.IsGrayed	engine/ui				virtual	virtual bool IsGrayed ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:108			de449d6887	script	de449d6887	
+fn:OptionMenuItem.Visible	engine/ui				override	override bool Visible ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:113			780631408e	script	780631408e	
+fn:OptionMenuItem.Selectable	engine/ui				override	override bool Selectable ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:118			064cd33e1c	script	064cd33e1c	
+fn:OptionMenuItem.GetIndent	engine/ui				override	override int GetIndent ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:123			3bd1089fba	script	3bd1089fba	
+fn:OptionMenuItem.MouseEvent	engine/ui				override	override bool MouseEvent ( int type , int x , int y )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:130			a23544e5e8	script	a23544e5e8	
 class:OptionMenuItemSubmenu	engine/ui				: OptionMenuItem	class OptionMenuItemSubmenu : OptionMenuItem	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:146			bad621a8fb	pending	/	
 field:OptionMenuItemSubmenu.mParam	engine/ui					int mParam	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:148			8ec4608c1e	pending	/	
-fn:OptionMenuItemSubmenu.Init	engine/ui					OptionMenuItemSubmenu Init ( String label , Name command , int param = 0 , bool centered = false , CVar graycheck = null , int graycheckVal = 0 , name graycheckMode = 'Hide' )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:149			70ced209b7	pending	/	
-fn:OptionMenuItemSubmenu.Draw	engine/ui				override	override int Draw ( OptionMenuDescriptor desc , int y , int indent , bool selected )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:164			094a18c74d	pending	/	
-fn:OptionMenuItemSubmenu.Activate	engine/ui				override	override bool Activate ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:174			c8679eeda6	pending	/	
+fn:OptionMenuItemSubmenu.Init	engine/ui					OptionMenuItemSubmenu Init ( String label , Name command , int param = 0 , bool centered = false , CVar graycheck = null , int graycheckVal = 0 , name graycheckMode = 'Hide' )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:149			70ced209b7	script	70ced209b7	
+fn:OptionMenuItemSubmenu.Draw	engine/ui				override	override int Draw ( OptionMenuDescriptor desc , int y , int indent , bool selected )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:164			094a18c74d	script	094a18c74d	
+fn:OptionMenuItemSubmenu.Activate	engine/ui				override	override bool Activate ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:174			c8679eeda6	script	c8679eeda6	
 class:OptionMenuItemLabeledSubmenu	engine/ui				: OptionMenuItemSubmenu	class OptionMenuItemLabeledSubmenu : OptionMenuItemSubmenu	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:188			0b1e55c463	pending	/	
 field:OptionMenuItemLabeledSubmenu.mLabelCVar	engine/ui					CVar mLabelCVar	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:190			be20457d5f	pending	/	
-fn:OptionMenuItemLabeledSubmenu.Init	engine/ui					OptionMenuItemSubmenu Init ( String label , CVar labelcvar , Name command , int param = 0 , CVar graycheck = null , int graycheckVal = 0 , name graycheckMode = 'Hide' )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:191			15dd2da831	pending	/	
-fn:OptionMenuItemLabeledSubmenu.Draw	engine/ui				override	override int Draw ( OptionMenuDescriptor desc , int y , int indent , bool selected )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:206			98044578ac	pending	/	
+fn:OptionMenuItemLabeledSubmenu.Init	engine/ui					OptionMenuItemSubmenu Init ( String label , CVar labelcvar , Name command , int param = 0 , CVar graycheck = null , int graycheckVal = 0 , name graycheckMode = 'Hide' )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:191			15dd2da831	script	15dd2da831	
+fn:OptionMenuItemLabeledSubmenu.Draw	engine/ui				override	override int Draw ( OptionMenuDescriptor desc , int y , int indent , bool selected )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:206			98044578ac	script	98044578ac	
 class:OptionMenuItemCommand	engine/ui				: OptionMenuItemSubmenu	class OptionMenuItemCommand : OptionMenuItemSubmenu	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:223			995cf3028b	pending	/	
 field:OptionMenuItemCommand.ccmd	engine/ui				private	private String ccmd	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:225			25c631bbd5	pending	/	
 field:OptionMenuItemCommand.mCloseOnSelect	engine/ui					bool mCloseOnSelect	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:226			3ec460bf30	pending	/	
 field:OptionMenuItemCommand.mUnsafe	engine/ui				private	private bool mUnsafe	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:227			61fef5e9a5	pending	/	
-fn:OptionMenuItemCommand.Init	engine/ui					OptionMenuItemCommand Init ( String label , Name command , bool centered = false , bool closeonselect = false , CVar graycheck = null , int graycheckVal = 0 , name graycheckMode = 'Hide' )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:229			8804997d53	pending	/	
-fn:OptionMenuItemCommand.DoCommand	engine/ui				native private static	private native static void DoCommand ( String cmd , bool is_unsafe )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:246	src/common/scripting/interface/vmnatives.cpp:1152		3196a318c1	pending	/	
-fn:OptionMenuItemCommand.Activate	engine/ui				override	override bool Activate ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:248			eac4c4006f	pending	/	
+fn:OptionMenuItemCommand.Init	engine/ui					OptionMenuItemCommand Init ( String label , Name command , bool centered = false , bool closeonselect = false , CVar graycheck = null , int graycheckVal = 0 , name graycheckMode = 'Hide' )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:229			8804997d53	script	8804997d53	
+fn:OptionMenuItemCommand.DoCommand	engine/ui				native private static	private native static void DoCommand ( String cmd , bool is_unsafe )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:246	src/common/scripting/interface/vmnatives.cpp:1152		3196a318c1	refused	3196a318c1	
+fn:OptionMenuItemCommand.Activate	engine/ui				override	override bool Activate ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:248			eac4c4006f	script	eac4c4006f	
 class:OptionMenuItemSafeCommand	engine/ui				: OptionMenuItemCommand	class OptionMenuItemSafeCommand : OptionMenuItemCommand	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:278			12545ddad6	pending	/	
 field:OptionMenuItemSafeCommand.mPrompt	engine/ui					String mPrompt	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:280			6e070d7581	pending	/	
-fn:OptionMenuItemSafeCommand.Init	engine/ui					OptionMenuItemSafeCommand Init ( String label , Name command , String prompt = "" , CVar graycheck = null , int graycheckVal = 0 , name graycheckMode = 'Gray' )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:282			18fe20e6a0	pending	/	
-fn:OptionMenuItemSafeCommand.MenuEvent	engine/ui				override	override bool MenuEvent ( int mkey , bool fromcontroller )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:296			63df8722e6	pending	/	
-fn:OptionMenuItemSafeCommand.Activate	engine/ui				override	override bool Activate ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:306			01a341e8fa	pending	/	
+fn:OptionMenuItemSafeCommand.Init	engine/ui					OptionMenuItemSafeCommand Init ( String label , Name command , String prompt = "" , CVar graycheck = null , int graycheckVal = 0 , name graycheckMode = 'Gray' )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:282			18fe20e6a0	script	18fe20e6a0	
+fn:OptionMenuItemSafeCommand.MenuEvent	engine/ui				override	override bool MenuEvent ( int mkey , bool fromcontroller )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:296			63df8722e6	script	63df8722e6	
+fn:OptionMenuItemSafeCommand.Activate	engine/ui				override	override bool Activate ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:306			01a341e8fa	script	01a341e8fa	
 class:OptionMenuItemOptionBase	engine/ui				: OptionMenuItem	class OptionMenuItemOptionBase : OptionMenuItem	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:325			1acd494f2a	pending	/	
 field:OptionMenuItemOptionBase.mValues	engine/ui					Name mValues	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:328			9c70c68f08	pending	/	
 field:OptionMenuItemOptionBase.mCenter	engine/ui					int mCenter	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:329			11f640d070	pending	/	
 const:OptionMenuItemOptionBase.OP_VALUES	engine/ui					const OP_VALUES = 0x11001	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:331			c54764ae4e	pending	/	
-fn:OptionMenuItemOptionBase.Init	engine/ui				protected	protected void Init ( String label , Name command , Name values , CVar graycheck , int center , int graycheckVal = 0 , name graycheckMode = 'Gray' )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:333			e3c2a0a79f	pending	/	
-fn:OptionMenuItemOptionBase.SetString	engine/ui				override	override bool SetString ( int i , String newtext )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:348			a821fe71d1	pending	/	
-fn:OptionMenuItemOptionBase.GetSelection	engine/ui				virtual	virtual int GetSelection ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:366			b01927fb06	pending	/	
-fn:OptionMenuItemOptionBase.SetSelection	engine/ui				virtual	virtual void SetSelection ( int Selection )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:371			d9bd122671	pending	/	
-fn:OptionMenuItemOptionBase.Draw	engine/ui				override	override int Draw ( OptionMenuDescriptor desc , int y , int indent , bool selected )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:376			c7c9627df2	pending	/	
-fn:OptionMenuItemOptionBase.MenuEvent	engine/ui				override	override bool MenuEvent ( int mkey , bool fromcontroller )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:392			687abb5ec1	pending	/	
-fn:OptionMenuItemOptionBase.Selectable	engine/ui				override	override bool Selectable ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:421			cbc22a59d1	pending	/	
+fn:OptionMenuItemOptionBase.Init	engine/ui				protected	protected void Init ( String label , Name command , Name values , CVar graycheck , int center , int graycheckVal = 0 , name graycheckMode = 'Gray' )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:333			e3c2a0a79f	script	e3c2a0a79f	
+fn:OptionMenuItemOptionBase.SetString	engine/ui				override	override bool SetString ( int i , String newtext )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:348			a821fe71d1	script	a821fe71d1	
+fn:OptionMenuItemOptionBase.GetSelection	engine/ui				virtual	virtual int GetSelection ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:366			b01927fb06	script	b01927fb06	
+fn:OptionMenuItemOptionBase.SetSelection	engine/ui				virtual	virtual void SetSelection ( int Selection )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:371			d9bd122671	script	d9bd122671	
+fn:OptionMenuItemOptionBase.Draw	engine/ui				override	override int Draw ( OptionMenuDescriptor desc , int y , int indent , bool selected )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:376			c7c9627df2	script	c7c9627df2	
+fn:OptionMenuItemOptionBase.MenuEvent	engine/ui				override	override bool MenuEvent ( int mkey , bool fromcontroller )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:392			687abb5ec1	script	687abb5ec1	
+fn:OptionMenuItemOptionBase.Selectable	engine/ui				override	override bool Selectable ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:421			cbc22a59d1	script	cbc22a59d1	
 class:OptionMenuItemOption	engine/ui				: OptionMenuItemOptionBase	class OptionMenuItemOption : OptionMenuItemOptionBase	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:433			2ff2862f3e	pending	/	
 field:OptionMenuItemOption.mCVar	engine/ui					CVar mCVar	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:435			c530a631e0	pending	/	
-fn:OptionMenuItemOption.SetCVarDescription	engine/ui				native private static	private static native void SetCVarDescription ( CVar cv , String label )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:437	src/common/menu/optionmenu.cpp:55		26b6913281	pending	/	
-fn:OptionMenuItemOption.Init	engine/ui					OptionMenuItemOption Init ( String label , Name command , Name values , CVar graycheck = null , int center = 0 , int graycheckVal = 0 , name graycheckMode = 'Gray' )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:439			e0b3c70e49	pending	/	
-fn:OptionMenuItemOption.GetSelection	engine/ui				override	override int GetSelection ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:456			66734368a7	pending	/	
-fn:OptionMenuItemOption.SetSelection	engine/ui				override	override void SetSelection ( int Selection )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:490			48e8b202c6	pending	/	
-fn:OptionMenuItemOption.MenuEvent	engine/ui				override	override bool MenuEvent ( int mkey , bool fromcontroller )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:506			8cddb2514d	pending	/	
+fn:OptionMenuItemOption.SetCVarDescription	engine/ui				native private static	private static native void SetCVarDescription ( CVar cv , String label )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:437	src/common/menu/optionmenu.cpp:55		26b6913281	bound	26b6913281	
+fn:OptionMenuItemOption.Init	engine/ui					OptionMenuItemOption Init ( String label , Name command , Name values , CVar graycheck = null , int center = 0 , int graycheckVal = 0 , name graycheckMode = 'Gray' )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:439			e0b3c70e49	script	e0b3c70e49	
+fn:OptionMenuItemOption.GetSelection	engine/ui				override	override int GetSelection ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:456			66734368a7	script	66734368a7	
+fn:OptionMenuItemOption.SetSelection	engine/ui				override	override void SetSelection ( int Selection )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:490			48e8b202c6	script	48e8b202c6	
+fn:OptionMenuItemOption.MenuEvent	engine/ui				override	override bool MenuEvent ( int mkey , bool fromcontroller )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:506			8cddb2514d	script	8cddb2514d	
 class:EnterKey	engine/ui				: Menu	class EnterKey : Menu	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:525			c148cf6b92	pending	/	
 field:EnterKey.mOwner	engine/ui					OptionMenuItemControlBase mOwner	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:527			e9d5fd9511	pending	/	
 fn:EnterKey.Init	engine/ui					void Init ( Menu parent , OptionMenuItemControlBase owner )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:529			686278d922	pending	/	
@@ -1681,20 +1681,20 @@ class:OptionMenuItemMapControl	engine/ui				: OptionMenuItemControlBase	class Op
 fn:OptionMenuItemMapControl.Init	engine/ui					OptionMenuItemMapControl Init ( String label , Name command )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:712			2e90b60f67	pending	/	
 class:OptionMenuItemStaticText	engine/ui				: OptionMenuItem	class OptionMenuItemStaticText : OptionMenuItem	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:725			ecb110166a	pending	/	
 field:OptionMenuItemStaticText.mColor	engine/ui					int mColor	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:727			4d3210d8d5	pending	/	
-fn:OptionMenuItemStaticText.Init	engine/ui					OptionMenuItemStaticText Init ( String label , int cr = - 1 , CVar graycheck = null , int graycheckVal = 0 , name graycheckMode = 'Hide' )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:730			11d3923549	pending	/	
-fn:OptionMenuItemStaticText.InitDirect	engine/ui					OptionMenuItemStaticText InitDirect ( String label , int cr )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:745			0a2fee78be	pending	/	
-fn:OptionMenuItemStaticText.Draw	engine/ui				override	override int Draw ( OptionMenuDescriptor desc , int y , int indent , bool selected )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:752			bb197b54b1	pending	/	
-fn:OptionMenuItemStaticText.Selectable	engine/ui				override	override bool Selectable ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:758			0fba728684	pending	/	
+fn:OptionMenuItemStaticText.Init	engine/ui					OptionMenuItemStaticText Init ( String label , int cr = - 1 , CVar graycheck = null , int graycheckVal = 0 , name graycheckMode = 'Hide' )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:730			11d3923549	script	11d3923549	
+fn:OptionMenuItemStaticText.InitDirect	engine/ui					OptionMenuItemStaticText InitDirect ( String label , int cr )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:745			0a2fee78be	script	0a2fee78be	
+fn:OptionMenuItemStaticText.Draw	engine/ui				override	override int Draw ( OptionMenuDescriptor desc , int y , int indent , bool selected )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:752			bb197b54b1	script	bb197b54b1	
+fn:OptionMenuItemStaticText.Selectable	engine/ui				override	override bool Selectable ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:758			0fba728684	script	0fba728684	
 class:OptionMenuItemStaticTextSwitchable	engine/ui				: OptionMenuItem	class OptionMenuItemStaticTextSwitchable : OptionMenuItem	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:771			3b7cbc226b	pending	/	
 field:OptionMenuItemStaticTextSwitchable.mColor	engine/ui					int mColor	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:773			4d3210d8d5	pending	/	
 field:OptionMenuItemStaticTextSwitchable.mAltText	engine/ui					String mAltText	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:774			efb0f3d680	pending	/	
 field:OptionMenuItemStaticTextSwitchable.mCurrent	engine/ui					int mCurrent	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:775			80120c246d	pending	/	
-fn:OptionMenuItemStaticTextSwitchable.Init	engine/ui					OptionMenuItemStaticTextSwitchable Init ( String label , String label2 , Name command , int cr = - 1 , CVar graycheck = null , int graycheckVal = 0 , name graycheckMode = 'Hide' )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:778			6e1ae5faaf	pending	/	
-fn:OptionMenuItemStaticTextSwitchable.InitDirect	engine/ui					OptionMenuItemStaticTextSwitchable InitDirect ( String label , String label2 , Name command , int cr )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:798			0af5f74609	pending	/	
-fn:OptionMenuItemStaticTextSwitchable.Draw	engine/ui				override	override int Draw ( OptionMenuDescriptor desc , int y , int indent , bool selected )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:807			34622867b3	pending	/	
-fn:OptionMenuItemStaticTextSwitchable.SetValue	engine/ui				override	override bool SetValue ( int i , int val )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:816			9f33ac2bf0	pending	/	
-fn:OptionMenuItemStaticTextSwitchable.SetString	engine/ui				override	override bool SetString ( int i , String newtext )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:826			69a316d683	pending	/	
-fn:OptionMenuItemStaticTextSwitchable.Selectable	engine/ui				override	override bool Selectable ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:836			0fba728684	pending	/	
+fn:OptionMenuItemStaticTextSwitchable.Init	engine/ui					OptionMenuItemStaticTextSwitchable Init ( String label , String label2 , Name command , int cr = - 1 , CVar graycheck = null , int graycheckVal = 0 , name graycheckMode = 'Hide' )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:778			6e1ae5faaf	script	6e1ae5faaf	
+fn:OptionMenuItemStaticTextSwitchable.InitDirect	engine/ui					OptionMenuItemStaticTextSwitchable InitDirect ( String label , String label2 , Name command , int cr )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:798			0af5f74609	script	0af5f74609	
+fn:OptionMenuItemStaticTextSwitchable.Draw	engine/ui				override	override int Draw ( OptionMenuDescriptor desc , int y , int indent , bool selected )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:807			34622867b3	script	34622867b3	
+fn:OptionMenuItemStaticTextSwitchable.SetValue	engine/ui				override	override bool SetValue ( int i , int val )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:816			9f33ac2bf0	script	9f33ac2bf0	
+fn:OptionMenuItemStaticTextSwitchable.SetString	engine/ui				override	override bool SetString ( int i , String newtext )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:826			69a316d683	script	69a316d683	
+fn:OptionMenuItemStaticTextSwitchable.Selectable	engine/ui				override	override bool Selectable ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:836			0fba728684	script	0fba728684	
 class:OptionMenuSliderBase	engine/ui				: OptionMenuItem	class OptionMenuSliderBase : OptionMenuItem	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:848			47fc9c492c	pending	/	
 const:OptionMenuSliderBase.HELD_RESET_TICS	engine/ui					CONST HELD_RESET_TICS = 6	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:850			fbb1898754	pending	/	
 field:OptionMenuSliderBase.mCVar	engine/ui					CVar mCVar	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:853			c530a631e0	pending	/	
@@ -1710,32 +1710,32 @@ field:OptionMenuSliderBase.mHeldTics	engine/ui				protected	protected int mHeldT
 field:OptionMenuSliderBase.mHeldTimer	engine/ui				protected	protected int mHeldTimer	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:862			2f160bc064	pending	/	
 field:OptionMenuSliderBase.mHeldDir	engine/ui				protected	protected int mHeldDir	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:863			97666f7497	pending	/	
 field:OptionMenuSliderBase.mEnter	engine/ui				protected	protected TextEnterMenu mEnter	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:864			c420b440c1	pending	/	
-fn:OptionMenuSliderBase.Init	engine/ui				protected	protected void Init ( String label , double min , double max , double step , int showval , Name command = 'none' , CVar graycheck = null , int graycheckVal = 0 , name graycheckMode = 'Gray' , double displayScale = 1.0 , String valueFormat = "" )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:866			1f06acaf27	pending	/	
-fn:OptionMenuSliderBase.GetSliderValue	engine/ui				virtual	virtual double GetSliderValue ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:900			f6f97bf156	pending	/	
-fn:OptionMenuSliderBase.GetSliderValueText	engine/ui				protected	protected String GetSliderValueText ( double val )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:905			55bf8a13d9	pending	/	
-fn:OptionMenuSliderBase.SetSliderValue	engine/ui				virtual	virtual void SetSliderValue ( double val )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:920			0cecd322c4	pending	/	
-fn:OptionMenuSliderBase.Selectable	engine/ui				override	override bool Selectable ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:924			cbc22a59d1	pending	/	
-fn:OptionMenuSliderBase.CanInputSliderValue	engine/ui				protected virtual	protected virtual bool CanInputSliderValue ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:929			8527c0bb69	pending	/	
-fn:OptionMenuSliderBase.FormatSliderValue	engine/ui				protected virtual	protected virtual String FormatSliderValue ( double val )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:934			af97b5bfcc	pending	/	
-fn:OptionMenuSliderBase.ParseSliderValue	engine/ui				protected virtual	protected virtual double ParseSliderValue ( String text , double fallback )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:953			75141a2642	pending	/	
-fn:OptionMenuSliderBase.GetHoldStepSize	engine/ui				protected virtual	protected virtual double GetHoldStepSize ( int heldTics )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:963			120abb1cdd	pending	/	
-fn:OptionMenuSliderBase.ClampSliderValue	engine/ui				protected	protected double ClampSliderValue ( double val )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:983			8feb43b58d	pending	/	
-fn:OptionMenuSliderBase.SlideValue	engine/ui				protected	protected double SlideValue ( double val , int dir )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:992			f712f9f789	pending	/	
-fn:OptionMenuSliderBase.StartSliderValueInput	engine/ui				protected	protected void StartSliderValueInput ( bool fromcontroller )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1006			826e6dc4e6	pending	/	
-fn:OptionMenuSliderBase.EndSliderValueInput	engine/ui				protected	protected void EndSliderValueInput ( bool accepted )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1027			256f71e7ee	pending	/	
-fn:OptionMenuSliderBase.FitEnteredSliderValueText	engine/ui				protected	protected String FitEnteredSliderValueText ( String text , int maxWidth )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1049			6d0a09370c	pending	/	
-fn:OptionMenuSliderBase.ResetHoldState	engine/ui				protected	protected void ResetHoldState ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1075			cf307db468	pending	/	
-fn:OptionMenuSliderBase.Ticker	engine/ui				override	override void Ticker ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1080			f85236541e	pending	/	
+fn:OptionMenuSliderBase.Init	engine/ui				protected	protected void Init ( String label , double min , double max , double step , int showval , Name command = 'none' , CVar graycheck = null , int graycheckVal = 0 , name graycheckMode = 'Gray' , double displayScale = 1.0 , String valueFormat = "" )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:866			1f06acaf27	script	1f06acaf27	
+fn:OptionMenuSliderBase.GetSliderValue	engine/ui				virtual	virtual double GetSliderValue ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:900			f6f97bf156	script	f6f97bf156	
+fn:OptionMenuSliderBase.GetSliderValueText	engine/ui				protected	protected String GetSliderValueText ( double val )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:905			55bf8a13d9	script	55bf8a13d9	
+fn:OptionMenuSliderBase.SetSliderValue	engine/ui				virtual	virtual void SetSliderValue ( double val )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:920			0cecd322c4	script	0cecd322c4	
+fn:OptionMenuSliderBase.Selectable	engine/ui				override	override bool Selectable ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:924			cbc22a59d1	script	cbc22a59d1	
+fn:OptionMenuSliderBase.CanInputSliderValue	engine/ui				protected virtual	protected virtual bool CanInputSliderValue ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:929			8527c0bb69	script	8527c0bb69	
+fn:OptionMenuSliderBase.FormatSliderValue	engine/ui				protected virtual	protected virtual String FormatSliderValue ( double val )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:934			af97b5bfcc	script	af97b5bfcc	
+fn:OptionMenuSliderBase.ParseSliderValue	engine/ui				protected virtual	protected virtual double ParseSliderValue ( String text , double fallback )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:953			75141a2642	script	75141a2642	
+fn:OptionMenuSliderBase.GetHoldStepSize	engine/ui				protected virtual	protected virtual double GetHoldStepSize ( int heldTics )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:963			120abb1cdd	script	120abb1cdd	
+fn:OptionMenuSliderBase.ClampSliderValue	engine/ui				protected	protected double ClampSliderValue ( double val )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:983			8feb43b58d	script	8feb43b58d	
+fn:OptionMenuSliderBase.SlideValue	engine/ui				protected	protected double SlideValue ( double val , int dir )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:992			f712f9f789	script	f712f9f789	
+fn:OptionMenuSliderBase.StartSliderValueInput	engine/ui				protected	protected void StartSliderValueInput ( bool fromcontroller )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1006			826e6dc4e6	script	826e6dc4e6	
+fn:OptionMenuSliderBase.EndSliderValueInput	engine/ui				protected	protected void EndSliderValueInput ( bool accepted )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1027			256f71e7ee	script	256f71e7ee	
+fn:OptionMenuSliderBase.FitEnteredSliderValueText	engine/ui				protected	protected String FitEnteredSliderValueText ( String text , int maxWidth )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1049			6d0a09370c	script	6d0a09370c	
+fn:OptionMenuSliderBase.ResetHoldState	engine/ui				protected	protected void ResetHoldState ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1075			cf307db468	script	cf307db468	
+fn:OptionMenuSliderBase.Ticker	engine/ui				override	override void Ticker ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1080			f85236541e	script	f85236541e	
 fn:OptionMenuSliderBase.DrawSliderElement	engine/ui				private	private void DrawSliderElement ( int color , int x , int y , String str , bool grayed = false )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1098			4ef0d567a8	pending	/	
 fn:OptionMenuSliderBase.DrawSlider	engine/ui				protected	protected void DrawSlider ( int x , int y , double min , double max , double cur , int fracdigits , int indent , bool grayed = false )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1104			52fd2bda37	pending	/	
-fn:OptionMenuSliderBase.Draw	engine/ui				override	override int Draw ( OptionMenuDescriptor desc , int y , int indent , bool selected )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1154			7c5833123f	pending	/	
-fn:OptionMenuSliderBase.MenuEvent	engine/ui				override	override bool MenuEvent ( int mkey , bool fromcontroller )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1163			21efbdd52f	pending	/	
-fn:OptionMenuSliderBase.MouseEvent	engine/ui				override	override bool MouseEvent ( int type , int x , int y )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1208			ed06be2c36	pending	/	
+fn:OptionMenuSliderBase.Draw	engine/ui				override	override int Draw ( OptionMenuDescriptor desc , int y , int indent , bool selected )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1154			7c5833123f	script	7c5833123f	
+fn:OptionMenuSliderBase.MenuEvent	engine/ui				override	override bool MenuEvent ( int mkey , bool fromcontroller )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1163			21efbdd52f	script	21efbdd52f	
+fn:OptionMenuSliderBase.MouseEvent	engine/ui				override	override bool MouseEvent ( int type , int x , int y )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1208			ed06be2c36	script	ed06be2c36	
 class:OptionMenuItemSlider	engine/ui				: OptionMenuSliderBase	class OptionMenuItemSlider : OptionMenuSliderBase	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1254			c74933b9ad	pending	/	
 field:OptionMenuItemSlider.scale	engine/ui					double scale	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1256			098a3e6b9c	pending	/	
-fn:OptionMenuItemSlider.Init	engine/ui					OptionMenuItemSlider Init ( String label , Name command , double min , double max , double step , int showval = 1 , CVar graycheck = null , int graycheckVal = 0 , name graycheckMode = 'Gray' , double displayScale = 1.0 , String valueFormat = "" )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1258			c1eb138989	pending	/	
-fn:OptionMenuItemSlider.GetSliderValue	engine/ui				override	override double GetSliderValue ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1277			399e23a149	pending	/	
-fn:OptionMenuItemSlider.SetSliderValue	engine/ui				override	override void SetSliderValue ( double val )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1286			73239c38c2	pending	/	
+fn:OptionMenuItemSlider.Init	engine/ui					OptionMenuItemSlider Init ( String label , Name command , double min , double max , double step , int showval = 1 , CVar graycheck = null , int graycheckVal = 0 , name graycheckMode = 'Gray' , double displayScale = 1.0 , String valueFormat = "" )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1258			c1eb138989	script	c1eb138989	
+fn:OptionMenuItemSlider.GetSliderValue	engine/ui				override	override double GetSliderValue ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1277			399e23a149	script	399e23a149	
+fn:OptionMenuItemSlider.SetSliderValue	engine/ui				override	override void SetSliderValue ( double val )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1286			73239c38c2	script	73239c38c2	
 class:OptionMenuItemColorPicker	engine/ui				: OptionMenuItem	class OptionMenuItemColorPicker : OptionMenuItem	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1301			23a45066ee	pending	/	
 field:OptionMenuItemColorPicker.mCVar	engine/ui					CVar mCVar	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1303			c530a631e0	pending	/	
 const:OptionMenuItemColorPicker.CPF_RESET	engine/ui					const CPF_RESET = 0x20001	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1305			b07aab2748	pending	/	
@@ -1747,23 +1747,23 @@ fn:OptionMenuItemColorPicker.Selectable	engine/ui				override	override bool Sele
 fn:OptionMenuItemColorPicker.MenuEvent	engine/ui				override	override bool MenuEvent ( int mkey , bool fromcontroller )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1379			3e7d4783a2	pending	/	
 class:OptionMenuFieldBase	engine/ui				: OptionMenuItem	class OptionMenuFieldBase : OptionMenuItem	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1400			e78f97af9f	pending	/	
 field:OptionMenuFieldBase.mCVar	engine/ui					CVar mCVar	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1402			c530a631e0	pending	/	
-fn:OptionMenuFieldBase.Init	engine/ui					void Init ( String label , Name command , CVar graycheck = null , int graycheckVal = 0 , name graycheckMode = 'Gray' )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1404			61ab3c44fc	pending	/	
-fn:OptionMenuFieldBase.GetCVarString	engine/ui					String GetCVarString ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1416			48a2443bc1	pending	/	
-fn:OptionMenuFieldBase.Represent	engine/ui				virtual	virtual String Represent ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1424			abe1591be5	pending	/	
-fn:OptionMenuFieldBase.Draw	engine/ui				override	override int Draw ( OptionMenuDescriptor d , int y , int indent , bool selected )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1429			f33308b0a5	pending	/	
-fn:OptionMenuFieldBase.GetString	engine/ui				override	override bool , String GetString ( int i )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1436			e3755a92f6	pending	/	
-fn:OptionMenuFieldBase.SetString	engine/ui				override	override bool SetString ( int i , String s )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1445			b05251fdb6	pending	/	
-fn:OptionMenuFieldBase.Selectable	engine/ui				override	override bool Selectable ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1455			cbc22a59d1	pending	/	
+fn:OptionMenuFieldBase.Init	engine/ui					void Init ( String label , Name command , CVar graycheck = null , int graycheckVal = 0 , name graycheckMode = 'Gray' )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1404			61ab3c44fc	script	61ab3c44fc	
+fn:OptionMenuFieldBase.GetCVarString	engine/ui					String GetCVarString ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1416			48a2443bc1	script	48a2443bc1	
+fn:OptionMenuFieldBase.Represent	engine/ui				virtual	virtual String Represent ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1424			abe1591be5	script	abe1591be5	
+fn:OptionMenuFieldBase.Draw	engine/ui				override	override int Draw ( OptionMenuDescriptor d , int y , int indent , bool selected )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1429			f33308b0a5	script	f33308b0a5	
+fn:OptionMenuFieldBase.GetString	engine/ui				override	override bool , String GetString ( int i )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1436			e3755a92f6	script	e3755a92f6	
+fn:OptionMenuFieldBase.SetString	engine/ui				override	override bool SetString ( int i , String s )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1445			b05251fdb6	script	b05251fdb6	
+fn:OptionMenuFieldBase.Selectable	engine/ui				override	override bool Selectable ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1455			cbc22a59d1	script	cbc22a59d1	
 class:OptionMenuItemTextField	engine/ui				: OptionMenuFieldBase	class OptionMenuItemTextField : OptionMenuFieldBase	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1469			1458475253	pending	/	
 field:OptionMenuItemTextField.mEnter	engine/ui					TextEnterMenu mEnter	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1471			bda5a88bdc	pending	/	
-fn:OptionMenuItemTextField.Init	engine/ui					OptionMenuItemTextField Init ( String label , Name command , CVar graycheck = null , int graycheckVal = 0 , name graycheckMode = 'Gray' )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1473			77750afa9e	pending	/	
-fn:OptionMenuItemTextField.Represent	engine/ui				override	override String Represent ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1486			512fd8826b	pending	/	
-fn:OptionMenuItemTextField.Draw	engine/ui				override	override int Draw ( OptionMenuDescriptor desc , int y , int indent , bool selected )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1498			2c9aa553e8	pending	/	
-fn:OptionMenuItemTextField.MenuEvent	engine/ui				override	override bool MenuEvent ( int mkey , bool fromcontroller )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1511			678c2cb4d6	pending	/	
+fn:OptionMenuItemTextField.Init	engine/ui					OptionMenuItemTextField Init ( String label , Name command , CVar graycheck = null , int graycheckVal = 0 , name graycheckMode = 'Gray' )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1473			77750afa9e	script	77750afa9e	
+fn:OptionMenuItemTextField.Represent	engine/ui				override	override String Represent ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1486			512fd8826b	script	512fd8826b	
+fn:OptionMenuItemTextField.Draw	engine/ui				override	override int Draw ( OptionMenuDescriptor desc , int y , int indent , bool selected )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1498			2c9aa553e8	script	2c9aa553e8	
+fn:OptionMenuItemTextField.MenuEvent	engine/ui				override	override bool MenuEvent ( int mkey , bool fromcontroller )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1511			678c2cb4d6	script	678c2cb4d6	
 class:OptionMenuItemNumberField	engine/ui				: OptionMenuFieldBase	class OptionMenuItemNumberField : OptionMenuFieldBase	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1549			66ed5b8905	pending	/	
-fn:OptionMenuItemNumberField.Init	engine/ui					OptionMenuItemNumberField Init ( String label , Name command , float minimum = 0 , float maximum = 100 , float step = 1 , CVar graycheck = null , int graycheckVal = 0 , name graycheckMode = 'Gray' )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1551			46bd3456f2	pending	/	
-fn:OptionMenuItemNumberField.Represent	engine/ui				override	override String Represent ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1569			5b9458d867	pending	/	
-fn:OptionMenuItemNumberField.MenuEvent	engine/ui				override	override bool MenuEvent ( int mkey , bool fromcontroller )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1575			d8668792e4	pending	/	
+fn:OptionMenuItemNumberField.Init	engine/ui					OptionMenuItemNumberField Init ( String label , Name command , float minimum = 0 , float maximum = 100 , float step = 1 , CVar graycheck = null , int graycheckVal = 0 , name graycheckMode = 'Gray' )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1551			46bd3456f2	script	46bd3456f2	
+fn:OptionMenuItemNumberField.Represent	engine/ui				override	override String Represent ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1569			5b9458d867	script	5b9458d867	
+fn:OptionMenuItemNumberField.MenuEvent	engine/ui				override	override bool MenuEvent ( int mkey , bool fromcontroller )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1575			d8668792e4	script	d8668792e4	
 field:OptionMenuItemNumberField.mMinimum	engine/ui					float mMinimum	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1602			87bc413cbd	pending	/	
 field:OptionMenuItemNumberField.mMaximum	engine/ui					float mMaximum	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1603			f167d0b891	pending	/	
 field:OptionMenuItemNumberField.mStep	engine/ui					float mStep	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1604			2ad95d04c9	pending	/	
@@ -1771,14 +1771,14 @@ class:OptionMenuItemScaleSlider	engine/ui				: OptionMenuItemSlider	class Option
 field:OptionMenuItemScaleSlider.TextZero	engine/ui					String TextZero	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1616			d6b1e94fdf	pending	/	
 field:OptionMenuItemScaleSlider.TextNegOne	engine/ui					String TextNegOne	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1617			f32e634bab	pending	/	
 field:OptionMenuItemScaleSlider.mClickVal	engine/ui					int mClickVal	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1618			3a3f547512	pending	/	
-fn:OptionMenuItemScaleSlider.Init	engine/ui					OptionMenuItemScaleSlider Init ( String label , Name command , double min , double max , double step , String zero = "$OPTVAL_OFF" , String negone = "" , CVar graycheck = null , int graycheckVal = 0 , name graycheckMode = 'Gray' , int showval = 0 )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1620			516d8735dc	pending	/	
-fn:OptionMenuItemScaleSlider.Draw	engine/ui				override	override int Draw ( OptionMenuDescriptor desc , int y , int indent , bool selected )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1642			484e3d1ec5	pending	/	
-fn:OptionMenuItemScaleSlider.MouseEvent	engine/ui				override	override bool MouseEvent ( int type , int x , int y )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1663			2d311b4ff9	pending	/	
+fn:OptionMenuItemScaleSlider.Init	engine/ui					OptionMenuItemScaleSlider Init ( String label , Name command , double min , double max , double step , String zero = "$OPTVAL_OFF" , String negone = "" , CVar graycheck = null , int graycheckVal = 0 , name graycheckMode = 'Gray' , int showval = 0 )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1620			516d8735dc	script	516d8735dc	
+fn:OptionMenuItemScaleSlider.Draw	engine/ui				override	override int Draw ( OptionMenuDescriptor desc , int y , int indent , bool selected )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1642			484e3d1ec5	script	484e3d1ec5	
+fn:OptionMenuItemScaleSlider.MouseEvent	engine/ui				override	override bool MouseEvent ( int type , int x , int y )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1663			2d311b4ff9	script	2d311b4ff9	
 class:OptionMenuItemFlagOption	engine/ui				: OptionMenuItemOption	class OptionMenuItemFlagOption : OptionMenuItemOption	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1698			2ee63a6350	pending	/	
 field:OptionMenuItemFlagOption.mBitShift	engine/ui					int mBitShift	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1700			4255519ec0	pending	/	
-fn:OptionMenuItemFlagOption.Init	engine/ui					OptionMenuItemFlagOption Init ( String label , Name command , Name values , int bitShift , CVar greycheck = null , int center = 0 , int graycheckVal = 0 , name graycheckMode = 'Gray' )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1702			bedca16215	pending	/	
-fn:OptionMenuItemFlagOption.GetSelection	engine/ui				override	override int GetSelection ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1719			e166aedecf	pending	/	
-fn:OptionMenuItemFlagOption.SetSelection	engine/ui				override	override void SetSelection ( int Selection )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1743			6cce3a2236	pending	/	
+fn:OptionMenuItemFlagOption.Init	engine/ui					OptionMenuItemFlagOption Init ( String label , Name command , Name values , int bitShift , CVar greycheck = null , int center = 0 , int graycheckVal = 0 , name graycheckMode = 'Gray' )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1702			bedca16215	script	bedca16215	
+fn:OptionMenuItemFlagOption.GetSelection	engine/ui				override	override int GetSelection ( )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1719			e166aedecf	script	e166aedecf	
+fn:OptionMenuItemFlagOption.SetSelection	engine/ui				override	override void SetSelection ( int Selection )	wadsrc/static/zscript/engine/ui/menu/optionmenuitems.zs:1743			6cce3a2236	script	6cce3a2236	
 class:ReverbEdit	engine/ui				: OptionMenu	class ReverbEdit : OptionMenu	wadsrc/static/zscript/engine/ui/menu/reverbedit.zs:26			8842ec50d6	pending	/	
 fn:ReverbEdit.GetValue	engine/ui				native static	static native double GetValue ( int index )	wadsrc/static/zscript/engine/ui/menu/reverbedit.zs:28	src/common/audio/sound/s_reverbedit.cpp:278		57a7c55946	pending	/	
 fn:ReverbEdit.SetValue	engine/ui				native static	static native double SetValue ( int index , double value )	wadsrc/static/zscript/engine/ui/menu/reverbedit.zs:29	src/common/audio/sound/s_reverbedit.cpp:303		d3ba2acb43	pending	/	
@@ -1827,16 +1827,16 @@ field:TextEnterMenu.InputGridY	engine/ui					int InputGridY	wadsrc/static/zscrip
 field:TextEnterMenu.CursorSize	engine/ui					int CursorSize	wadsrc/static/zscript/engine/ui/menu/textentermenu.zs:38			119def5137	pending	/	
 field:TextEnterMenu.AllowColors	engine/ui					bool AllowColors	wadsrc/static/zscript/engine/ui/menu/textentermenu.zs:39			0ce082b81f	pending	/	
 field:TextEnterMenu.displayFont	engine/ui					Font displayFont	wadsrc/static/zscript/engine/ui/menu/textentermenu.zs:40			7a7b152937	pending	/	
-fn:TextEnterMenu.Init	engine/ui				private	private void Init ( Menu parent , Font dpf , String textbuffer , int maxlen , bool showgrid , bool allowcolors )	wadsrc/static/zscript/engine/ui/menu/textentermenu.zs:49			253534617f	pending	/	
-fn:TextEnterMenu.Open	engine/ui			3.8	static	deprecated ( "3.8" ) static TextEnterMenu Open ( Menu parent , String textbuffer , int maxlen , int sizemode , bool showgrid = false , bool allowcolors = false )	wadsrc/static/zscript/engine/ui/menu/textentermenu.zs:72			5403695537	pending	/	
-fn:TextEnterMenu.OpenTextEnter	engine/ui				static	static TextEnterMenu OpenTextEnter ( Menu parent , Font displayfnt , String textbuffer , int maxlen , bool showgrid = false , bool allowcolors = false )	wadsrc/static/zscript/engine/ui/menu/textentermenu.zs:79			205080d800	pending	/	
-fn:TextEnterMenu.GetText	engine/ui					String GetText ( )	wadsrc/static/zscript/engine/ui/menu/textentermenu.zs:93			b12a3c1701	pending	/	
-fn:TextEnterMenu.TranslateKeyboardEvents	engine/ui				override	override bool TranslateKeyboardEvents ( )	wadsrc/static/zscript/engine/ui/menu/textentermenu.zs:98			d496b6e6a5	pending	/	
-fn:TextEnterMenu.OnUIEvent	engine/ui				override	override bool OnUIEvent ( UIEvent ev )	wadsrc/static/zscript/engine/ui/menu/textentermenu.zs:110			730e4b6fed	pending	/	
-fn:TextEnterMenu.MouseEvent	engine/ui				override	override bool MouseEvent ( int type , int x , int y )	wadsrc/static/zscript/engine/ui/menu/textentermenu.zs:164			e7def26ad0	pending	/	
-fn:TextEnterMenu.AppendChar	engine/ui				private	private void AppendChar ( int ch )	wadsrc/static/zscript/engine/ui/menu/textentermenu.zs:198			401e02fb25	pending	/	
-fn:TextEnterMenu.MenuEvent	engine/ui				override	override bool MenuEvent ( int key , bool fromcontroller )	wadsrc/static/zscript/engine/ui/menu/textentermenu.zs:213			eeccc7b682	pending	/	
-fn:TextEnterMenu.Drawer	engine/ui				override	override void Drawer ( )	wadsrc/static/zscript/engine/ui/menu/textentermenu.zs:301			c69eda7658	pending	/	
+fn:TextEnterMenu.Init	engine/ui				private	private void Init ( Menu parent , Font dpf , String textbuffer , int maxlen , bool showgrid , bool allowcolors )	wadsrc/static/zscript/engine/ui/menu/textentermenu.zs:49			253534617f	script	253534617f	
+fn:TextEnterMenu.Open	engine/ui			3.8	static	deprecated ( "3.8" ) static TextEnterMenu Open ( Menu parent , String textbuffer , int maxlen , int sizemode , bool showgrid = false , bool allowcolors = false )	wadsrc/static/zscript/engine/ui/menu/textentermenu.zs:72			5403695537	script	5403695537	
+fn:TextEnterMenu.OpenTextEnter	engine/ui				static	static TextEnterMenu OpenTextEnter ( Menu parent , Font displayfnt , String textbuffer , int maxlen , bool showgrid = false , bool allowcolors = false )	wadsrc/static/zscript/engine/ui/menu/textentermenu.zs:79			205080d800	script	205080d800	
+fn:TextEnterMenu.GetText	engine/ui					String GetText ( )	wadsrc/static/zscript/engine/ui/menu/textentermenu.zs:93			b12a3c1701	script	b12a3c1701	
+fn:TextEnterMenu.TranslateKeyboardEvents	engine/ui				override	override bool TranslateKeyboardEvents ( )	wadsrc/static/zscript/engine/ui/menu/textentermenu.zs:98			d496b6e6a5	script	d496b6e6a5	
+fn:TextEnterMenu.OnUIEvent	engine/ui				override	override bool OnUIEvent ( UIEvent ev )	wadsrc/static/zscript/engine/ui/menu/textentermenu.zs:110			730e4b6fed	script	730e4b6fed	
+fn:TextEnterMenu.MouseEvent	engine/ui				override	override bool MouseEvent ( int type , int x , int y )	wadsrc/static/zscript/engine/ui/menu/textentermenu.zs:164			e7def26ad0	script	e7def26ad0	
+fn:TextEnterMenu.AppendChar	engine/ui				private	private void AppendChar ( int ch )	wadsrc/static/zscript/engine/ui/menu/textentermenu.zs:198			401e02fb25	script	401e02fb25	
+fn:TextEnterMenu.MenuEvent	engine/ui				override	override bool MenuEvent ( int key , bool fromcontroller )	wadsrc/static/zscript/engine/ui/menu/textentermenu.zs:213			eeccc7b682	script	eeccc7b682	
+fn:TextEnterMenu.Drawer	engine/ui				override	override void Drawer ( )	wadsrc/static/zscript/engine/ui/menu/textentermenu.zs:301			c69eda7658	script	c69eda7658	
 class:ImageScrollerDescriptor	engine/ui				native : MenuDescriptor	class ImageScrollerDescriptor : MenuDescriptor native	wadsrc/static/zscript/engine/ui/menu/imagescroller.zs:24	src/common/menu/menu.cpp:142		c1c4609386	pending	/	
 field:ImageScrollerDescriptor.mItems	engine/ui				native	native Array < ImageScrollerPage > mItems	wadsrc/static/zscript/engine/ui/menu/imagescroller.zs:26	src/common/menu/menu.cpp:1149		8fd7729070	pending	/	
 field:ImageScrollerDescriptor.textFont	engine/ui				native	native Font textFont	wadsrc/static/zscript/engine/ui/menu/imagescroller.zs:27	src/common/menu/menu.cpp:1152		77c82d907b	pending	/	
@@ -2039,7 +2039,7 @@ fn:Translate.SetPlayerTranslation	base		4.5		static	static bool SetPlayerTransla
 fn:Translate.GetID	base		4.5		static	static TranslationID GetID ( Name transname )	wadsrc/static/zscript/doombase.zs:141			955aed52c3	script	955aed52c3	
 struct:DamageTypeDefinition	base				native	struct DamageTypeDefinition native	wadsrc/static/zscript/doombase.zs:147			35d2569d8e	pending	/	
 fn:DamageTypeDefinition.IgnoreArmor	base				native static	native static bool IgnoreArmor ( Name type )	wadsrc/static/zscript/doombase.zs:149	src/gamedata/info.cpp:885		c65bef88b5	stub-gameplay	c65bef88b5	
-fn:CVar.GetCVar	base				native static	native static CVar GetCVar ( Name name , PlayerInfo player = null )	wadsrc/static/zscript/doombase.zs:154	src/scripting/vmthunks.cpp:2739		18cfb70eb5	stub-gameplay	18cfb70eb5	
+fn:CVar.GetCVar	base				native static	native static CVar GetCVar ( Name name , PlayerInfo player = null )	wadsrc/static/zscript/doombase.zs:154	src/scripting/vmthunks.cpp:2739		18cfb70eb5	bound	18cfb70eb5	
 field:GameInfoStruct.backpacktype	base				native	native Name backpacktype	wadsrc/static/zscript/doombase.zs:160	src/gamedata/gi.cpp:40	member src/zandronum/src/gi.h:154	cf830b5c36	pending	/	
 field:GameInfoStruct.Armor2Percent	base				native	native double Armor2Percent	wadsrc/static/zscript/doombase.zs:161	src/gamedata/gi.cpp:41	member src/zandronum/src/gi.h:146	23413a8426	pending	/	
 field:GameInfoStruct.ArmorIcon1	base				native	native String ArmorIcon1	wadsrc/static/zscript/doombase.zs:162	src/gamedata/gi.cpp:42	member src/zandronum/src/gi.h:142	4f10c25bef	pending	/	
@@ -2075,7 +2075,7 @@ fn:Object.G_SkillPropertyFloat	base				native static	native static double G_Skil
 fn:Object.G_PickDeathmatchStart	base			3.8	static	deprecated ( "3.8" , "Use Level.PickDeathMatchStart() instead" ) static vector3 , int G_PickDeathmatchStart ( )	wadsrc/static/zscript/doombase.zs:197			437449cdf6	script	437449cdf6	
 fn:Object.G_PickPlayerStart	base			3.8	static	deprecated ( "3.8" , "Use Level.PickPlayerStart() instead" ) static vector3 , int G_PickPlayerStart ( int pnum , int flags = 0 )	wadsrc/static/zscript/doombase.zs:202			e58133c7c0	script	e58133c7c0	
 fn:Object.S_Sound	base			4.3	native static	deprecated ( "4.3" , "Use S_StartSound() instead" ) native static void S_Sound ( Sound sound_id , int channel , float volume = 1 , float attenuation = ATTN_NORM , float pitch = 0.0 , float startTime = 0.0 )	wadsrc/static/zscript/doombase.zs:207	src/sound/s_doomsound.cpp:377		4746841590	stub-gameplay	4746841590	
-fn:Object.S_StartSound	base				native static	native static void S_StartSound ( Sound sound_id , int channel , int flags = 0 , float volume = 1 , float attenuation = ATTN_NORM , float pitch = 0.0 , float startTime = 0.0 )	wadsrc/static/zscript/doombase.zs:208	src/sound/s_doomsound.cpp:390		4f2002ea08	stub-gameplay	4f2002ea08	
+fn:Object.S_StartSound	base				native static	native static void S_StartSound ( Sound sound_id , int channel , int flags = 0 , float volume = 1 , float attenuation = ATTN_NORM , float pitch = 0.0 , float startTime = 0.0 )	wadsrc/static/zscript/doombase.zs:208	src/sound/s_doomsound.cpp:390		4f2002ea08	bound	4f2002ea08	
 fn:Object.S_StartSoundAt	base				native static	native static void S_StartSoundAt ( Vector3 pos , Sound sound_id , int channel , int flags = 0 , double volume = 1 , double attenuation = ATTN_NORM , double pitch = 0.0 , double startTime = 0.0 )	wadsrc/static/zscript/doombase.zs:209	src/sound/s_doomsound.cpp:410		a619c382b9	stub-gameplay	a619c382b9	
 fn:Object.S_PauseSound	base				native static	native static void S_PauseSound ( bool notmusic , bool notsfx )	wadsrc/static/zscript/doombase.zs:210	src/common/audio/sound/s_sound.cpp:1772		548a0b3fe3	stub-gameplay	548a0b3fe3	
 fn:Object.S_ResumeSound	base				native static	native static void S_ResumeSound ( bool notsfx )	wadsrc/static/zscript/doombase.zs:211	src/common/audio/sound/s_sound.cpp:1798		20fbb760ee	stub-gameplay	20fbb760ee	
@@ -7651,7 +7651,7 @@ fn:OptionMenuItemScreenResolution.Selectable	ui/menu				override	override bool S
 class:VideoModeMenu	ui/menu				: OptionMenu	class VideoModeMenu : OptionMenu	wadsrc/static/zscript/ui/menu/doommenus.zs:78			96a164af83	pending	/	
 fn:VideoModeMenu.SetSelectedSize	ui/menu				static	static bool SetSelectedSize ( )	wadsrc/static/zscript/ui/menu/doommenus.zs:80			21be84dd2f	pending	/	
 class:DoomMenuDelegate	ui/menu				: MenuDelegateBase	class DoomMenuDelegate : MenuDelegateBase	wadsrc/static/zscript/ui/menu/doommenus.zs:86			cbb0029f79	pending	/	
-fn:DoomMenuDelegate.PlaySound	ui/menu				override	override void PlaySound ( Name snd )	wadsrc/static/zscript/ui/menu/doommenus.zs:88			ea6f8a311e	pending	/	
+fn:DoomMenuDelegate.PlaySound	ui/menu				override	override void PlaySound ( Name snd )	wadsrc/static/zscript/ui/menu/doommenus.zs:88			ea6f8a311e	script	ea6f8a311e	
 class:OptionMenuItemPlayerNameField	ui/menu				: OptionMenuItemTextField	class OptionMenuItemPlayerNameField : OptionMenuItemTextField	wadsrc/static/zscript/ui/menu/newplayermenu.zs:31			91a221ebf9	pending	/	
 fn:OptionMenuItemPlayerNameField.Init	ui/menu					OptionMenuItemTextField Init ( String label )	wadsrc/static/zscript/ui/menu/newplayermenu.zs:33			56da35d674	pending	/	
 fn:OptionMenuItemPlayerNameField.GetString	ui/menu				override	override bool , String GetString ( int i )	wadsrc/static/zscript/ui/menu/newplayermenu.zs:40			fe3052d9da	pending	/	

@@ -43,7 +43,7 @@
 // [TP] New #includes
 #include "v_text.h"
 
-IMPLEMENT_ABSTRACT_CLASS(DTextEnterMenu)
+IMPLEMENT_ABSTRACT_CLASS_NAMED(DTextEnterMenu, "DFuaTextEnterMenu")   // [rc4l] features/zscript: TextEnterMenu is the script class of script menus.
 
 #define INPUTGRID_WIDTH		13
 #define INPUTGRID_HEIGHT	5

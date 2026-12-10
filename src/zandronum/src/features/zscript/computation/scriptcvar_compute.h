@@ -17,6 +17,14 @@ ScriptCVarKind ComputeScriptCVarKind(ECVarType type, bool isFlag, bool isMask);
 // [rc4l] The bit a single-bit flag stands at, as a shift.
 int ComputeFlagBitNum(unsigned int bitval);
 
+enum class ScriptCVarAccess { None, Read, ReadWrite };
+
+// [rc4l] Whether an engine cvar a mod's script may read is one FUA lists for it: menu and display settings players see anyway.
+bool ComputeEngineCVarListed(const char *name);
+
+// [rc4l] What a mod's script may do with a cvar: nothing with a password or a private server setting, change its mod's own, and read the engine's public or listed ones.
+ScriptCVarAccess ComputeScriptCVarAccess(const char *name, unsigned int flags);
+
 }} // namespace zx::zscript
 
 #endif // ZX_SCRIPTCVAR_COMPUTE_H

@@ -38,6 +38,8 @@ DEFINE_GLOBAL_UNSIZED(players)
 DEFINE_GLOBAL_UNSIZED(playeringame)
 DEFINE_GLOBAL_NAMED(LevelPointer, level)
 DEFINE_GLOBAL_NAMED(ScriptConsolePlayer, consoleplayer)
+// [rc4l] The game's state, numbered as UZDoom numbers it.
+DEFINE_GLOBAL(gamestate)
 
 DEFINE_FIELD_NAMED(DThinker, Level, Level)
 

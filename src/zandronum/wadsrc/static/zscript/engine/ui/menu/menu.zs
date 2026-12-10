@@ -1,4 +1,4 @@
-// [rc4l] Ported from uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: wadsrc/static/zscript/engine/ui/menu/menu.zs, the structs before class Menu; the menu classes come with script menus.
+// [rc4l] Ported from uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: wadsrc/static/zscript/engine/ui/menu/menu.zs, the Menu class on FUA's C++ menu, which sends its keys, mouse, ticks and back button; Home and End come last and tooltips keep UZDoom's settings.
 /*
 ** menu.zs
 **
@@ -125,5 +125,346 @@ struct ScreenArea
 		y = yPos;
 		width = w;
 		height = h;
+	}
+}
+
+class Menu : Object native ui version("2.4")
+{
+	enum EMenuKey
+	{
+		MKEY_Up,
+		MKEY_Down,
+		MKEY_Left,
+		MKEY_Right,
+		MKEY_PageUp,
+		MKEY_PageDown,
+		MKEY_Enter,
+		MKEY_Back,
+		MKEY_Clear,
+		NUM_MKEYS,
+
+		// These are not buttons but events sent from other menus
+
+		MKEY_Input,
+		MKEY_Abort,
+		MKEY_MBYes,
+		MKEY_MBNo,
+
+		// [rc4l] FUA's menus send no Home or End key, so these come after the ones its C++ numbers.
+		MKEY_Home,
+		MKEY_End,
+	}
+
+	enum EMenuMouse
+	{
+		MOUSE_Click,
+		MOUSE_Move,
+		MOUSE_Release
+	};
+
+	enum EMenuState
+	{
+		Off,			// Menu is closed
+		On,				// Menu is opened
+		WaitKey,		// Menu is opened and waiting for a key in the controls menu
+		OnNoPause,		// Menu is opened but does not pause the game
+	};
+
+	native Menu mParentMenu;
+	native bool mMouseCapture;
+	native bool mBackbuttonSelected;
+	native bool DontDim;
+	native bool DontBlur;
+	native bool AnimatedTransition;
+	native bool Animated;
+
+	native string mCurrentTooltip;
+	native double mTooltipScrollTimer;
+	native double mTooltipScrollOffset;
+	native Font mTooltipFont; // This is here so generic menus can still use it.
+	native bool DrawTooltips;
+
+	// [rc4l] FUA has no tooltip settings, so a script menu's tooltips keep UZDoom's defaults.
+	const m_tooltip_delay = 9.0;
+	const m_tooltip_speed = 3.0;
+	const m_tooltip_alpha = 0.6;
+	const m_tooltip_lines = 3;
+	const m_tooltip_small = 1;
+	const m_tooltip_capratio = 4.0 / 3.0;
+
+	native static int MenuTime();
+	native static Menu GetCurrentMenu();
+	native static clearscope void SetMenu(Name mnu, int param = 0);	// This is not 100% safe but needs to be available - but always make sure to check that only the desired player opens it!
+	native static void StartMessage(String msg, int mode = 0, Name command = 'none');
+	native static void SetMouseCapture(bool on);
+	native void Close();
+	native void ActivateMenu();
+
+	//=============================================================================
+	//
+	//
+	//
+	//=============================================================================
+
+	void Init(Menu parent)
+	{
+		mParentMenu = parent;
+		mMouseCapture = false;
+		mBackbuttonSelected = false;
+		DontDim = false;
+		DontBlur = false;
+		AnimatedTransition = false;
+		Animated = false;
+		mTooltipFont = NewConsoleFont;
+		mCurrentTooltip = "";
+		mTooltipScrollTimer = m_tooltip_delay;
+		mTooltipScrollOffset = 0.0;
+	}
+
+	//=============================================================================
+	//
+	//
+	//
+	//=============================================================================
+
+	// [rc4l] FUA's C++ menu goes back a menu, with its sound.
+	virtual native bool MenuEvent (int mkey, bool fromcontroller);
+
+	//=============================================================================
+	//
+	//
+	//
+	//=============================================================================
+
+	// [rc4l] FUA's C++ menu finds its back button.
+	protected native bool MouseEventBack(int type, int x, int y);
+
+	//=============================================================================
+	//
+	//
+	//
+	//=============================================================================
+
+	// [rc4l] FUA's C++ menu turns the mouse into MouseEvent calls and the keys into MenuEvent calls.
+	virtual native bool OnUIEvent(UIEvent ev);
+
+	virtual bool OnInputEvent(InputEvent ev)
+	{
+		return false;
+	}
+
+	version("4.15.1") virtual void GetTooltipArea(ScreenArea body, ScreenArea text = null)
+	{
+		int xPad = 10 * CleanXFac;
+		int yPad = 5 * CleanYFac;
+		int textHeight = mTooltipFont.GetHeight() * m_tooltip_lines * (m_tooltip_small ? CleanYFac_1 : CleanYFac);
+
+		int w = Screen.GetWidth();
+		int h = Screen.GetHeight();
+		double minratio = 0.4; // if this gets changed, change it in the menudef too
+		if (m_tooltip_capratio > minratio+double.equal_epsilon && double(w) / h > m_tooltip_capratio)
+		{
+			// Cap it to prevent it from stretching to the far corners of the screen. Defaults to 4:3
+			int width = int(h * m_tooltip_capratio) - xPad * 2;
+			body.SetArea((w - width) / 2, h - textHeight - yPad * 3, width, textHeight + yPad * 2);
+		}
+		else
+		{
+			body.SetArea(xPad, h - textHeight - yPad * 3, w - xPad * 2, textHeight + yPad * 2);
+		}
+
+		if (text)
+			text.SetArea(body.x + xPad, body.y + yPad, body.width - xPad * 2, body.height - yPad * 2);
+	}
+
+	version("4.15.1") virtual void UpdateTooltip(string tooltip)
+	{
+		if (tooltip == mCurrentTooltip)
+			return;
+
+		mCurrentTooltip = tooltip;
+		mTooltipScrollOffset = 0.0;
+		mTooltipScrollTimer = m_tooltip_delay;
+	}
+
+	version("4.15.1") virtual void DrawTooltip()
+	{
+		ScreenArea box, text;
+		GetTooltipArea(box, text);
+
+		Screen.Dim(0u, m_tooltip_alpha, box.x, box.y, box.width, box.height);
+		Color col = (int(255 * m_tooltip_alpha) << 24) | 0x404040;
+		Screen.DrawLineFrame(col, box.x, box.y, box.width, box.height, CleanXFac_1);
+
+		if (mCurrentTooltip.IsEmpty())
+			return;
+
+		DrawTextureTags scaleType;
+		int textXScale, textYScale;
+		if (m_tooltip_small)
+		{
+			textXScale = CleanXFac_1;
+			textYScale = CleanYFac_1;
+			scaleType = DTA_CleanNoMove_1;
+		}
+		else
+		{
+			textXScale = CleanXFac;
+			textYScale = CleanYFac;
+			scaleType = DTA_CleanNoMove;
+		}
+
+		BrokenLines bl = mTooltipFont.BreakLines(StringTable.Localize(mCurrentTooltip), text.width / textXScale);
+		int maxOffset;
+		if (bl.Count() > m_tooltip_lines)
+		{
+			maxOffset = bl.Count() - m_tooltip_lines;
+			double delta = GetDeltaTime();
+			if (mTooltipScrollTimer <= 0.0)
+				mTooltipScrollOffset = Clamp(mTooltipScrollOffset + (1.0 / m_tooltip_speed) * delta, 0.0, maxOffset);
+
+			if (mTooltipScrollTimer > 0.0)
+			{
+				mTooltipScrollTimer -= delta;
+				if (mTooltipScrollTimer <= 0.0)
+					mTooltipScrollTimer = -m_tooltip_delay;
+			}
+			else if (mTooltipScrollTimer < 0.0 && mTooltipScrollOffset >= maxOffset)
+			{
+				mTooltipScrollTimer += delta;
+				if (mTooltipScrollTimer >= 0.0)
+				{
+					mTooltipScrollOffset = 0.0;
+					mTooltipScrollTimer = m_tooltip_delay;
+				}
+			}
+		}
+
+		let [cx, cy, cw, ch] = Screen.GetClipRect();
+		Screen.SetClipRect(text.x, text.y, text.width, text.height);
+
+		int height = mTooltipFont.GetHeight() * textYScale;
+		int curY = text.y - int(mTooltipScrollOffset * height);
+		for (int i; i < bl.Count(); ++i)
+		{
+			int xPos = text.x + (text.width - bl.StringWidth(i) * textXScale) / 2;
+			Screen.DrawText(mTooltipFont, Font.CR_UNTRANSLATED, xPos, curY, bl.StringAt(i), scaleType, true);
+			curY += height;
+		}
+
+		Screen.SetClipRect(cx, cy, cw, ch);
+
+		if (mTooltipScrollOffset < maxOffset)
+		{
+			int xPos = box.x + box.width - mTooltipFont.StringWidth(".") * textXScale;
+			int yPos = text.y - height / 2;
+			for (int i = 0; i < 3; ++i)
+				Screen.DrawText(mTooltipFont, Font.CR_UNTRANSLATED, xPos, yPos + height / 3 * i, ".", scaleType, true);
+		}
+	}
+
+	//=============================================================================
+	//
+	//
+	//
+	//=============================================================================
+
+	// [rc4l] FUA's C++ menu draws the back button; the tooltips are drawn here.
+	virtual void Drawer ()
+	{
+		DrawBackButton();
+		if (self == GetCurrentMenu() && DrawTooltips)
+			DrawTooltip();
+	}
+
+	private native void DrawBackButton();
+
+	//=============================================================================
+	//
+	//
+	//
+	//=============================================================================
+
+	void SetCapture(bool on)
+	{
+		if (mMouseCapture != on)
+		{
+			mMouseCapture = on;
+			SetMouseCapture(on);
+		}
+	}
+
+	//=============================================================================
+	//
+	//
+	//
+	//=============================================================================
+
+	virtual native bool TranslateKeyboardEvents();
+	virtual void SetFocus(MenuItemBase fc) {}
+	virtual bool CheckFocus(MenuItemBase fc) { return false;  }
+	virtual void ReleaseFocus() {}
+	virtual void ResetColor() {}
+	virtual native bool MouseEvent(int type, int mx, int my);
+	virtual native void Ticker();
+	virtual void OnReturn() {}
+
+	//=============================================================================
+	//
+	//
+	//
+	//=============================================================================
+
+	// [rc4l] Without UZDoom's rumble, which FUA's menus have none of.
+	static void MenuSound(Name snd, bool rumble = true)
+	{
+		menuDelegate.PlaySound(snd);
+	}
+
+	deprecated("4.0") static void DrawConText (int color, int x, int y, String str)
+	{
+		screen.DrawText (ConFont, color, x, y, str, DTA_CellX, 8 * CleanXfac, DTA_CellY, 8 * CleanYfac);
+	}
+
+	static Font OptionFont()
+	{
+		return NewSmallFont;
+	}
+
+	static int OptionHeight()
+	{
+		return OptionFont().GetHeight();
+	}
+
+	static int OptionWidth(String s, bool localize = true)
+	{
+		return OptionFont().StringWidth(s, localize);
+	}
+
+	static void DrawOptionText(int x, int y, int color, String text, bool grayed = false, bool localize = true)
+	{
+		String label = localize ? Stringtable.Localize(text) : text;
+		int overlay = grayed? Color(96,48,0,0) : 0;
+		screen.DrawText (OptionFont(), color, x, y, text, DTA_CleanNoMove_1, true, DTA_ColorOverlay, overlay, DTA_Localize, localize);
+	}
+
+}
+
+class MenuDescriptor : Object native ui version("2.4")
+{
+	native Name mMenuName;
+	native String mNetgameMessage;
+	native Class<Menu> mClass;
+	native Font mTooltipFont;
+
+	native static MenuDescriptor GetDescriptor(Name n);
+}
+
+// This class is only needed to give it a virtual Init method that doesn't belong to Menu itself
+class GenericMenu : Menu
+{
+	virtual void Init(Menu parent)
+	{
+		Super.Init(parent);
 	}
 }

@@ -96,6 +96,7 @@ the trial with no engine.
 | `trial_hud`       | a script status bar, a script HUD message and `RenderOverlay` draw the same on a player's screen, a hosted player's and an observer's | 6 |
 | `trial_movement`  | a PlayerPawn's `CheckJump` override jumps again in the air and its `MovePlayer` override dashes, on a server and as its own client predicts them at 150 ms of ping | 7 |
 | `trial_cosmetic`  | a ui handler's client-side thinker and actor run their overrides where they were made, only a client-side iterator finds them, a save keeps neither, and a server holds none | 8 |
+| `trial_menu`      | a ui handler opens a script option menu MENUDEF builds with an item class of the mod's own, which works its counter, option and slider into the mod's cvars, opens a submenu and is returned to, and finds no password cvar | 8 |
 
 `trial_lang` runs its checks from an event handler, in the engine and headless alike.
 
@@ -210,6 +211,19 @@ FUA's C++ status bars run each script override of a `BaseStatusBar` or `HUDMessa
 (`interface/overrides.cpp`), and a script's `Super` call to a native virtual runs the C++. FUA passes `TicFrac` as 0,
 since a frame draws the last tic. The status bar helpers that read inventory stay stubs until FUA's inventory classes
 are script classes, and FUA's own status bars stay C++, so a mod's bar extends `BaseStatusBar`, not `DoomStatusBar`.
+
+## Menus
+
+MENUDEF builds an option menu as a script menu (`engine/menus.cpp`) when its `Class` is a script `OptionMenu` or one
+of its items is a script `OptionMenuItem` class, as UZDoom's parser builds it: each item through its class's `Init`
+and the arguments that takes. FUA's own menus stay C++. Script `Menu` is `DMenu`, whose C++ sends a script menu its
+keys, mouse, ticks and back button and runs each override (`zs::UiOverride`); `OnReturn` runs when a submenu closes.
+A mod reaches only what NetsafeZScript allows (`computation/scriptcvar_compute`): `CVar.FindCVar`, and a cvar named
+in its code, find no password or private server setting, the engine's public and listed cvars only read, and only
+the mod's own CVARINFO cvars change; `Menu.SetMenu` opens only the menus the mod defined. Script menus have no key
+binding items, colour picker or list menus, keep UZDoom's tooltip settings and send no `OnInputEvent`; a script item
+cannot join one of FUA's own menus, and `AddOptionMenu` adds at the end. `Menu.SetMenu` from a tic on the game thread
+opens the menu when the tic is handed back.
 
 ## Benchmarks
 
@@ -327,3 +341,6 @@ fua_zs_eval "int a = 2; for (int i = 0; i < 5; i++) a *= 2; Console.Printf(\"%d\
 | `g_shared/shared_sbar.cpp`    | `RenderUnderlay` in `DrawBottomStuff`, `RenderOverlay` in `DrawTopStuff` (`zs::RenderUnderlay`, `zs::RenderOverlay`) |
 | `v_video.h`, `v_draw.cpp`, `v_text.cpp` | `FDrawTags`, a draw's tags read through a reader, which a script's draw supplies |
 | `dobjtype.h` `ScriptOverrides` | the ui virtuals a class's scripts override, which the status bar hooks test       |
+| `menu/menu.h`, `menu/menu.cpp` | `DMenu`'s script fields; each virtual runs its script override (`zs::UiOverride`), a GUI event `OnUIEvent` (`zs::MenuUiEvent`), a closing submenu its parent's `OnReturn`, and `M_SetMenu` opens a script menu first (`zs::OpenScriptMenu`) |
+| `menu/menudef.cpp`            | an option menu with a script class or script items built by `zs::ParseScriptOptionMenu`, each menu noted as a mod's or the engine's (`zs::NoteMenuDefined`), script menus pushed down for the tab bar (`zs::ShiftScriptMenusDown`) |
+| `dobject.h`, `menu/optionmenu.cpp`, `menu/menuinput.cpp` | `IMPLEMENT_CLASS_NAMED`, which registers `DOptionMenu` and `DTextEnterMenu` under other names so `OptionMenu` and `TextEnterMenu` are the script classes |

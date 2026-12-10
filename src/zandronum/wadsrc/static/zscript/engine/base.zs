@@ -1,4 +1,4 @@
-// [rc4l] Ported from uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: wadsrc/static/zscript/engine/base.zs, without the global menuDelegate, whose class comes with script menus.
+// [rc4l] Ported from uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: wadsrc/static/zscript/engine/base.zs.
 /*
 ** base.zs
 **
@@ -251,6 +251,7 @@ struct _ native unsafe(internal)	// These are the global variables, the struct i
 	native readonly @MusPlayingInfo musplaying;
 	native readonly bool generic_ui;
 	native readonly int GameTicRate;
+	native MenuDelegateBase menuDelegate;
 	native readonly int consoleplayer;
 	native readonly double NotifyFontScale;
 	native readonly int paused;

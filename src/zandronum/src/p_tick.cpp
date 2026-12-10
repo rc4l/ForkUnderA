@@ -49,6 +49,7 @@
 #include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] the client census scope
 #include "features/sticky/sticky.h"   // [MGOOOOOO] the end-of-tic pass
 #include "features/zscript/zscript.h"   // [rc4l] TicStarting, WorldTick
+#include "features/net-session/netrole.h"   // [rc4l] who runs PostUiTick
 
 extern gamestate_t wipegamestate;
 
@@ -491,7 +492,7 @@ void P_Ticker (void)
 	}
 
 	// [rc4l] features/zscript: PostUiTick, after everything else this tic ran.
-	if ( NETWORK_GetState( ) != NETSTATE_SERVER )
+	if ( !zx::net::IsServer( ))
 		zs::PostUiTick ();
 
 	// for par times

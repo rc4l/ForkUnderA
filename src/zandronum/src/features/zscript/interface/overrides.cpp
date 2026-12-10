@@ -45,6 +45,13 @@ const KnownVirtual KnownVirtuals[] = {
 	{ "PlayerPawn", "PlayerThink", SO_PlayerThink },
 	{ "PlayerPawn", "MovePlayer", SO_MovePlayer },
 	{ "PlayerPawn", "CheckJump", SO_CheckJump },
+	{ "Menu", "MenuEvent", SO_MenuEvent },
+	{ "Menu", "OnUIEvent", SO_MenuUiEvent },
+	{ "Menu", "MouseEvent", SO_MenuMouseEvent },
+	{ "Menu", "Drawer", SO_MenuDrawer },
+	{ "Menu", "Ticker", SO_MenuTicker },
+	{ "Menu", "TranslateKeyboardEvents", SO_MenuTranslateKeys },
+	{ "Menu", "OnReturn", SO_MenuOnReturn },
 };
 
 constexpr int KnownCount = int(sizeof(KnownVirtuals) / sizeof(KnownVirtuals[0]));

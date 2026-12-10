@@ -103,6 +103,9 @@ HeaderMetrics DefaultHeaderMetrics();
 // of overlap is still overlap.
 int MenuClearanceY(const HeaderMetrics &m);
 
+// [rc4l] An option menu's position pushed down by off: a positive one is a y and grows, and zero or less is worked out from the title by negating it, so it shrinks.
+int ComputeShiftedOptionMenuPosition(int position, int off);
+
 struct HeaderRect
 {
 	int x, y, w, h;

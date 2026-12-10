@@ -38,12 +38,6 @@ struct RunningOverride
 
 std::vector<RunningOverride> Running;
 
-struct RunningMark
-{
-	RunningMark(DObject *self, EScriptOverride which) { Running.push_back({ self, which }); }
-	~RunningMark() { Running.pop_back(); }
-};
-
 FTextureID ScriptTextureID(int texid)
 {
 	return ::FNullTextureID() + texid;
@@ -73,12 +67,22 @@ bool RunUiOverride(DObject *self, EScriptOverride which, std::initializer_list<O
 		}
 		count++;
 	}
-	RunningMark mark(self, which);
+	UiBaseScope mark(self, which);
 	std::optional<ScriptDrawScope> scope;
-	if (which & (SO_SBarDraw | SO_MsgDraw)) scope.emplace();
+	if (which & (SO_SBarDraw | SO_MsgDraw | SO_MenuDrawer)) scope.emplace();
 	VMReturn ret(result);
 	CallOverride(self, which, params, count, result != nullptr ? &ret : nullptr, result != nullptr ? 1 : 0);
 	return true;
+}
+
+UiBaseScope::UiBaseScope(DObject *self, EScriptOverride which)
+{
+	Running.push_back({ self, which });
+}
+
+UiBaseScope::~UiBaseScope()
+{
+	Running.pop_back();
 }
 
 DObject *CreateScriptStatusBar(const char *className)
@@ -371,6 +375,7 @@ DEFINE_ACTION_FUNCTION(DBaseStatusBar, UpdateScreenGeometry)
 DEFINE_ACTION_FUNCTION(DBaseStatusBar, Tick)
 {
 	PARAM_SELF_PROLOGUE(DBaseStatusBar);
+	UiBaseScope base(self, SO_SBarTick);
 	self->Tick();
 	return 0;
 }
@@ -378,6 +383,7 @@ DEFINE_ACTION_FUNCTION(DBaseStatusBar, Tick)
 DEFINE_ACTION_FUNCTION(DBaseStatusBar, ScreenSizeChanged)
 {
 	PARAM_SELF_PROLOGUE(DBaseStatusBar);
+	UiBaseScope base(self, SO_SBarScreenSizeChanged);
 	self->ScreenSizeChanged();
 	return 0;
 }
@@ -386,6 +392,7 @@ DEFINE_ACTION_FUNCTION(DBaseStatusBar, ReceivedWeapon)
 {
 	PARAM_SELF_PROLOGUE(DBaseStatusBar);
 	PARAM_OBJECT(weapon, AWeapon);
+	UiBaseScope base(self, SO_SBarReceivedWeapon);
 	self->ReceivedWeapon(weapon);
 	return 0;
 }
@@ -396,6 +403,7 @@ DEFINE_ACTION_FUNCTION(DBaseStatusBar, SetMugShotState)
 	PARAM_STRING(name);
 	PARAM_BOOL(waitTillDone);
 	PARAM_BOOL(reset);
+	UiBaseScope base(self, SO_SBarSetMugShotState);
 	self->SetMugShotState(name.GetChars(), waitTillDone, reset);
 	return 0;
 }
@@ -439,12 +447,14 @@ DEFINE_ACTION_FUNCTION(DBaseStatusBar, GetInventoryIcon)
 DEFINE_ACTION_FUNCTION(DHUDMessageBase, Tick)
 {
 	PARAM_SELF_PROLOGUE(DHUDMessageBase);
+	UiBaseScope base(self, SO_MsgTick);
 	ACTION_RETURN_BOOL(self->Tick());
 }
 
 DEFINE_ACTION_FUNCTION(DHUDMessageBase, ScreenSizeChanged)
 {
 	PARAM_SELF_PROLOGUE(DHUDMessageBase);
+	UiBaseScope base(self, SO_MsgScreenSizeChanged);
 	self->ScreenSizeChanged();
 	return 0;
 }
@@ -455,6 +465,7 @@ DEFINE_ACTION_FUNCTION(DHUDMessageBase, Draw)
 	PARAM_INT(bottom);
 	PARAM_INT(visibility);
 	RequireDrawScope();
+	UiBaseScope base(self, SO_MsgDraw);
 	self->Draw(bottom, visibility);
 	return 0;
 }

@@ -56,11 +56,18 @@ struct WadLumps : LumpSource
 
 WadLumps EngineLumps;
 
+// [rc4l] Ends the handlers and closes the script menus while their classes still stand.
+void BeforeScriptsUnload()
+{
+	ShutdownEventHandlers();
+	ForgetScriptMenus();
+}
+
 // [rc4l] Reads from the engine's lumps, with the actor hooks in place and nothing kept of an earlier load's classes.
 void PrepareLoad()
 {
 	SetLumpSource(&EngineLumps);
-	BeforeUnload = ShutdownEventHandlers;
+	BeforeUnload = BeforeScriptsUnload;
 	InstallActorHooks();
 	InstallNetWireHooks();
 	ForgetActorClasses();

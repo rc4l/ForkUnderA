@@ -6841,6 +6841,13 @@ FxExpression *FxIdentifier::Resolve(FCompileContext& ctx)
 
 	if (auto *cvar = FindCVar(Identifier.GetChars(), nullptr))
 	{
+		// [rc4l] A mod's code names only the cvars NetsafeZScript lets it read, as CVar.FindCVar finds only those.
+		if (ContainerOf(ctx) > 0 && zx::zscript::ComputeScriptCVarAccess(cvar->GetName(), cvar->GetFlags()) == zx::zscript::ScriptCVarAccess::None)
+		{
+			ScriptPosition.Message(MSG_ERROR, "Unknown identifier '%s'", Identifier.GetChars());
+			delete this;
+			return nullptr;
+		}
 		if (cvar->GetFlags() & CVAR_USERINFO)
 		{
 			ScriptPosition.Message(MSG_ERROR, "Cannot access userinfo CVARs directly. Use GetCVar() instead.");

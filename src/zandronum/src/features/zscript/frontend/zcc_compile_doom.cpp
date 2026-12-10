@@ -198,10 +198,15 @@ void ZCCDoomCompiler::AdoptEngineClasses()
 {
 	auto actor = PClass::FindClass(NAME_Actor);
 	if (actor == nullptr || actor->VMType == nullptr) return;
+	// [rc4l] FUA's C++ menus too, so a script holding one of them calls Menu's virtuals on it.
+	auto menu = PClass::FindClass("Menu");
+	if (menu != nullptr && menu->VMType == nullptr) menu = nullptr;
 	for (unsigned i = 0; i < PClass::m_Types.Size(); i++)
 	{
 		auto cls = PClass::m_Types[i];
-		if (cls->VMType == nullptr && cls->ActorInfo != nullptr && cls->Size != TentativeClass && cls->IsDescendantOf(actor)) Adopt(cls);
+		if (cls->VMType != nullptr || cls->Size == TentativeClass) continue;
+		if (cls->ActorInfo != nullptr && cls->IsDescendantOf(actor)) Adopt(cls);
+		else if (menu != nullptr && !cls->bRuntimeClass && cls->IsDescendantOf(menu)) Adopt(cls);
 	}
 }
 

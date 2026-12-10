@@ -181,16 +181,19 @@ private: \
 #	define _DECLARE_TI(cls) ClassReg *cls::RegistrationInfoPtr __attribute__((section(SECTION_CREG))) __attribute__((used)) = &cls::RegistrationInfo;
 #endif
 
-#define _IMP_PCLASS(cls,ptrs,create) \
+// [rc4l] features/zscript: regname, the name with its first letter that the class registers under in place of its own.
+#define _IMP_PCLASS_NAMED(cls,ptrs,create,regname) \
 	PClass cls::_StaticType; \
 	ClassReg cls::RegistrationInfo = {\
 		RUNTIME_CLASS(cls), \
-		#cls, \
+		regname, \
 		RUNTIME_CLASS(cls::Super), \
 		sizeof(cls), \
 		ptrs, \
 		create }; \
 	_DECLARE_TI(cls)
+
+#define _IMP_PCLASS(cls,ptrs,create) _IMP_PCLASS_NAMED(cls,ptrs,create,#cls)
 
 #define _IMP_CREATE_OBJ(cls) \
 	void cls::InPlaceConstructor(void *mem) { new((EInPlace *)mem) cls; }
@@ -206,6 +209,14 @@ private: \
 
 #define IMPLEMENT_ABSTRACT_CLASS(cls) \
 	_IMP_PCLASS(cls,NULL,NULL)
+
+// [rc4l] features/zscript: a C++ class under another name, which leaves its own to the UZDoom script class that takes its place in script menus.
+#define IMPLEMENT_CLASS_NAMED(cls,regname) \
+	_IMP_CREATE_OBJ(cls) \
+	_IMP_PCLASS_NAMED(cls,NULL,cls::InPlaceConstructor,regname)
+
+#define IMPLEMENT_ABSTRACT_CLASS_NAMED(cls,regname) \
+	_IMP_PCLASS_NAMED(cls,NULL,NULL,regname)
 
 enum EObjectFlags
 {

@@ -11,9 +11,12 @@
 #include <vector>
 
 class AActor;
+class DMenu;
 class DObject;
 class FArchive;
 class FName;
+class FScanner;
+struct event_t;
 struct line_t;
 struct PClass;
 struct BYTESTREAM_s;
@@ -140,6 +143,13 @@ enum EScriptOverride : uint32_t
 	SO_PlayerThink = 1u << 20,
 	SO_MovePlayer = 1u << 21,
 	SO_CheckJump = 1u << 22,
+	SO_MenuEvent = 1u << 23,
+	SO_MenuUiEvent = 1u << 24,
+	SO_MenuMouseEvent = 1u << 25,
+	SO_MenuDrawer = 1u << 26,
+	SO_MenuTicker = 1u << 27,
+	SO_MenuTranslateKeys = 1u << 28,
+	SO_MenuOnReturn = 1u << 29,
 };
 
 // [rc4l] An argument of a ui virtual as its C++ caller holds it, so engine code passes it without the VM's headers.
@@ -164,8 +174,18 @@ DObject *CreateScriptStatusBar(const char *className);
 // [rc4l] Runs a new status bar's Init override, as UZDoom does once it is made.
 void StatusBarCreated(DObject *bar);
 
-// [rc4l] Runs self's script override of a ui virtual, a status bar's or a HUD message's, unless that override already runs on self, as when it calls its native Super; a draw runs where script may draw.
+// [rc4l] Runs self's script override of a ui virtual, a status bar's, a HUD message's or a menu's, unless that override already runs on self, as when it calls its native Super; a draw runs where script may draw.
 bool RunUiOverride(DObject *self, EScriptOverride which, std::initializer_list<OverrideArg> args, int *result);
+
+// [rc4l] While one lives, self's override of which counts as running, so a native base calling the C++ virtual runs the C++ body and not the override again.
+class UiBaseScope
+{
+public:
+	UiBaseScope(DObject *self, EScriptOverride which);
+	~UiBaseScope();
+	UiBaseScope(const UiBaseScope &) = delete;
+	UiBaseScope &operator=(const UiBaseScope &) = delete;
+};
 
 // [rc4l] True when self's class overrides the ui virtual and its override ran in place of the C++ one; result takes an int or bool return.
 template<class T> inline bool UiOverride(T *self, EScriptOverride which, std::initializer_list<OverrideArg> args = {}, int *result = nullptr)
@@ -230,5 +250,38 @@ template<class T> inline bool CanCollideWith(T *mover, T *thing)
 	if (!((mover->GetClass()->ScriptOverrides | thing->GetClass()->ScriptOverrides) & SO_CanCollideWith) || !OverrideRunsHere(mover)) return true;
 	return CallCanCollideWith(mover, thing);
 }
+
+// [rc4l] Whether a MENUDEF option menu keyword names a script item, an OptionMenuItem class MENUDEF may build.
+bool IsScriptMenuItem(const char *keyword);
+
+// [rc4l] Whether a class is a script option menu, one MENUDEF builds as a script menu.
+bool IsScriptOptionMenuClass(const char *name);
+
+// [rc4l] Builds an option menu block as UZDoom does, every item a script object, replacing any script menu of that name; position, scrollTop and indent are the defaults.
+void ParseScriptOptionMenu(::FScanner &sc, FName name, int position, int scrollTop, int indent);
+
+// [rc4l] Adds a block's items to the script option menu of that name, false when there is none.
+bool ParseAddScriptOptionMenu(::FScanner &sc, FName name);
+
+// [rc4l] Drops the script option menu of that name, which a later MENUDEF menu replaced.
+void ForgetScriptMenu(FName name);
+
+// [rc4l] Records a menu MENUDEF defined, from a mod's lump or the engine's, for the menus a script may open.
+void NoteMenuDefined(FName name, bool byMod);
+
+// [rc4l] Opens the script option menu or script GenericMenu of that name; false when it names neither.
+bool OpenScriptMenu(FName name, int param);
+
+// [rc4l] Starts MENUDEF's script menus afresh, with the menu delegate scripts draw captions and play sounds through.
+void ResetScriptMenus();
+
+// [rc4l] Pushes every script option menu down by off, as FUA's own are pushed for the tab bar.
+void ShiftScriptMenusDown(int off);
+
+// [rc4l] Closes every script menu and frees what script menus hold, before the scripts go.
+void ForgetScriptMenus();
+
+// [rc4l] Runs a menu's OnUIEvent override for a GUI event, false when its class has none; handled takes what the override returned.
+bool MenuUiEvent(DMenu *menu, const event_t *ev, int &handled);
 
 } // namespace zs

@@ -60,6 +60,7 @@
 #include "features/listmenu-size/computation/listmenusize_compute.h" // [Doruk-Aksoy] ListMenu Size
 #include "menu/menuplatform_compute.h"
 #include "optionmenuitems.h"
+#include "features/zscript/zscript.h" // [rc4l] script option menus
 
 void ClearSaveGames();
 
@@ -67,6 +68,7 @@ MenuDescriptorList MenuDescriptors;
 static FListMenuDescriptor DefaultListMenuSettings;	// contains common settings for all list menus
 static FFreeformMenuDescriptor DefaultFreeformMenuSettings;	// [rc4l] common settings for all freeform menus
 static FOptionMenuDescriptor DefaultOptionMenuSettings;	// contains common settings for all Option menus
+static bool MenuDefByMod;	// [rc4l] features/zscript: whether the MENUDEF lump being read is a mod's
 FOptionMenuSettings OptionSettings;
 FOptionMap OptionValues;
 
@@ -108,7 +110,7 @@ static void DeinitMenus()
 //
 //=============================================================================
 
-static void SkipSubBlock(FScanner &sc)
+void SkipSubBlock(FScanner &sc)
 {
 	sc.MustGetStringName("{");
 	int depth = 1;
@@ -126,7 +128,7 @@ static void SkipSubBlock(FScanner &sc)
 //
 //=============================================================================
 
-static bool CheckSkipGameBlock(FScanner &sc)
+bool CheckSkipGameBlock(FScanner &sc)
 {
 	bool filter = false;
 	sc.MustGetStringName("(");
@@ -165,7 +167,7 @@ static zx::MenuPlatform CurrentMenuPlatform()
 #endif
 }
 
-static bool CheckSkipOptionBlock(FScanner &sc)
+bool CheckSkipOptionBlock(FScanner &sc)
 {
 	bool filter = false;
 	sc.MustGetStringName("(");
@@ -510,6 +512,8 @@ static bool ReplaceMenu(FScanner &sc, FMenuDescriptor *desc)
 		}
 	}
 	MenuDescriptors[desc->mMenuName] = desc;
+	zs::ForgetScriptMenu(desc->mMenuName);   // [rc4l] features/zscript: the later menu wins
+	zs::NoteMenuDefined(desc->mMenuName, MenuDefByMod);
 	return false;
 }
 
@@ -1632,7 +1636,8 @@ static void ParseOptionSettings(FScanner &sc)
 //
 //=============================================================================
 
-static void ParseOptionMenuBody(FScanner &sc, FOptionMenuDescriptor *desc)
+// [rc4l] False, having read part of the block, when it names a script menu class or holds a script item, which only a script option menu can hold.
+static bool ParseOptionMenuBody(FScanner &sc, FOptionMenuDescriptor *desc)
 {
 	sc.MustGetStringName("{");
 	while (!sc.CheckString("}"))
@@ -1648,7 +1653,7 @@ static void ParseOptionMenuBody(FScanner &sc, FOptionMenuDescriptor *desc)
 			if (!CheckSkipGameBlock(sc))
 			{
 				// recursively parse sub-block
-				ParseOptionMenuBody(sc, desc);
+				if (!ParseOptionMenuBody(sc, desc)) return false;
 			}
 		}
 		else if (sc.Compare("ifoption"))
@@ -1656,13 +1661,14 @@ static void ParseOptionMenuBody(FScanner &sc, FOptionMenuDescriptor *desc)
 			if (!CheckSkipOptionBlock(sc))
 			{
 				// recursively parse sub-block
-				ParseOptionMenuBody(sc, desc);
+				if (!ParseOptionMenuBody(sc, desc)) return false;
 			}
 		}
 		else if (sc.Compare("Class"))
 		{
 			sc.MustGetString();
 			const PClass *cls = PClass::FindClass(sc.String);
+			if (zs::IsScriptOptionMenuClass(sc.String)) return false;   // [rc4l] features/zscript
 			if (cls == NULL || !cls->IsDescendantOf(RUNTIME_CLASS(DOptionMenu)))
 			{
 				sc.ScriptError("Unknown menu class '%s'", sc.String);
@@ -1984,11 +1990,16 @@ static void ParseOptionMenuBody(FScanner &sc, FOptionMenuDescriptor *desc)
 			desc->mItems.Push( it );
 		}
 		// [TP] --
+		else if (zs::IsScriptMenuItem(sc.String))
+		{
+			return false;   // [rc4l] features/zscript
+		}
 		else
 		{
 			sc.ScriptError("Unknown keyword '%s'", sc.String);
 		}
 	}
+	return true;
 }
 
 //=============================================================================
@@ -2014,7 +2025,23 @@ static void ParseOptionMenu(FScanner &sc)
 	desc->mNetgameOnly = false; // [TP]
 	desc->mRequiresRCON = false; // [AK]
 
-	ParseOptionMenuBody(sc, desc);
+	// [rc4l] features/zscript: a block only a script option menu can hold is read again as one.
+	const FScanner::SavedPos start = sc.SavePos();
+	if (!ParseOptionMenuBody(sc, desc))
+	{
+		const FName name = desc->mMenuName;
+		delete desc;
+		sc.RestorePos(start);
+		zs::ParseScriptOptionMenu(sc, name, DefaultOptionMenuSettings.mPosition, DefaultOptionMenuSettings.mScrollTop, DefaultOptionMenuSettings.mIndent);
+		FMenuDescriptor **old = MenuDescriptors.CheckKey(name);
+		if (old != NULL && *old != NULL)
+		{
+			delete *old;
+			MenuDescriptors.Remove(name);
+		}
+		zs::NoteMenuDefined(name, MenuDefByMod);
+		return;
+	}
 	bool scratch = ReplaceMenu(sc, desc);
 	if (desc->mIndent == 0) desc->CalcIndent();
 	if (scratch) delete desc;
@@ -2031,6 +2058,7 @@ static void ParseOptionMenu(FScanner &sc)
 static void ParseAddOptionMenu(FScanner &sc)
 {
 	sc.MustGetString();
+	if (zs::ParseAddScriptOptionMenu(sc, sc.String)) return;   // [rc4l] features/zscript
 
 	FMenuDescriptor **pOld = MenuDescriptors.CheckKey(sc.String);
 	if (pOld == nullptr || *pOld == nullptr || (*pOld)->mType != MDESC_OptionsMenu)
@@ -2040,7 +2068,11 @@ static void ParseAddOptionMenu(FScanner &sc)
 	}
 
 	// Reuse the normal option-menu item grammar; ParseOptionMenuBody appends to mItems.
-	ParseOptionMenuBody(sc, static_cast<FOptionMenuDescriptor*>(*pOld));
+	const FString name = sc.String;
+	if (!ParseOptionMenuBody(sc, static_cast<FOptionMenuDescriptor*>(*pOld)))
+	{
+		sc.ScriptError("%s is one of the engine's own menus, which a script menu item cannot join", name.GetChars());   // [rc4l] features/zscript
+	}
 }
 
 
@@ -2050,7 +2082,7 @@ static void ParseAddOptionMenu(FScanner &sc)
 //
 //=============================================================================
 
-namespace zx { void GlobalHeader_ShiftMenusDown(); }
+namespace zx { void GlobalHeader_ShiftMenusDown(); int GlobalHeader_MenuOffsetY(); }
 
 void M_ParseMenuDefs()
 {
@@ -2069,9 +2101,11 @@ void M_ParseMenuDefs()
 
 	atterm(	DeinitMenus);
 	DeinitMenus();
+	zs::ResetScriptMenus();   // [rc4l] features/zscript
 	while ((lump = Wads.FindLump ("MENUDEF", &lastlump)) != -1)
 	{
 		FScanner sc(lump);
+		MenuDefByMod = Wads.GetLumpFile(lump) > FWadCollection::IWAD_FILENUM;   // [rc4l] features/zscript
 
 		sc.SetCMode(true);
 		while (sc.GetString())
@@ -2126,8 +2160,7 @@ void M_ParseMenuDefs()
 			}
 			else if (sc.Compare("DEFAULTOPTIONMENU"))
 			{
-				ParseOptionMenuBody(sc, &DefaultOptionMenuSettings);
-				if (DefaultOptionMenuSettings.mItems.Size() > 0)
+				if (!ParseOptionMenuBody(sc, &DefaultOptionMenuSettings) || DefaultOptionMenuSettings.mItems.Size() > 0)
 				{
 					I_FatalError("You cannot add menu items to the menu default settings.");
 				}
@@ -2143,6 +2176,7 @@ void M_ParseMenuDefs()
 	// MENUDEF, ours and every mod's, has been read -- a shift applied earlier would miss whatever
 	// was parsed after it.
 	zx::GlobalHeader_ShiftMenusDown();
+	zs::ShiftScriptMenusDown(zx::GlobalHeader_MenuOffsetY());   // [rc4l] features/zscript
 }
 
 

@@ -98,5 +98,8 @@ BaseStatusBar.ValidateInvFirst
 BaseStatusBar.WeaponUsesAmmo
 BaseStatusBar.WeaponUsesAmmoType
 BaseStatusBar.isInvulnerable
+DoomMenuDelegate.PlaySound
 InventoryBarState.Init
 Sector.TriggerSectorActions
+TextEnterMenu.Init
+TextEnterMenu.MouseEvent
