@@ -451,6 +451,13 @@ class Rows(unittest.TestCase):
         self.assertEqual(Z.mark_rows(rows, "fn:visualthinker.A", "bound"), [])
         self.assertEqual(rows[2]["status"], "pending")
 
+    def test_left(self):
+        rows = [row("fn:Actor.A"), row("fn:Actor.B", "stub-gameplay"), row("field:Actor.C", "bound"), row("class:Weapon", "stub-cosmetic", area=""),
+                row("fn:Sector.D", "refused")]
+        self.assertEqual(Z.left_counts(rows, "class"), [("Actor", 2), ("Weapon", 1)])
+        self.assertEqual(Z.left_counts(rows, "kind"), [("fn", 2), ("class", 1)])
+        self.assertEqual(Z.left_counts(rows, "area"), [("base", 2), ("-", 1)])
+
     def test_areas(self):
         self.assertEqual(Z.area_of("wadsrc/static/zscript/actors/doom/imp.zs"), "actors/doom")
         self.assertEqual(Z.area_of("wadsrc/static/zscript/actors/actor.zs"), "actors")

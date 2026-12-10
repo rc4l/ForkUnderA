@@ -99,6 +99,10 @@ at most `kParticlesPerTic` a tic each, counting the rest in `net/particles_unsen
 A server script's `SendInterfaceEvent` (`features/zscript`) goes to the one player's client it names, reliably
 (`SendInterfaceEvent`, `effects.h`); a player with no client, a bot, gets nothing.
 
+A server script's `Spawn` announces its actor at once (`SendSpawnedThing`) and its `Destroy` takes one away
+(`SendScriptDestroy`, `ComputeSendsScriptDestroy`), except a live player's pawn or an item someone holds, as
+`P_RemoveThing` does (`features/zscript`, `trial_handler`).
+
 ## Owns
 
 `sv_commands.cpp`, `sv_commands.h`, `network/packetarchive.cpp` and `network/packetarchive.h`.
@@ -115,7 +119,7 @@ code are counted by `net-sends-through-replication` (`tools/boundary-rules.json`
   `_test.cpp`.
 - `mapstate.{h,cpp}` (the snapshots, the touched rows, the level and player rows, the audit, the joiner, `fua_net_replication`).
 - `computation/staterows_compute.{h,cpp}` (the level's and players' rows and families) with its `_test.cpp`.
-- `computation/actorstate_compute.{h,cpp}` with its `_test.cpp`, and `actorstate.{h,cpp}` (`NoteDamaged`, `SendWoundedHealth`, `SendFloorClip`, `SendThingAngle`, `SendThingProperty`, `SendFadedAlpha`, `SendThingTranslation`, `SendThingFrame`, `SendSpawnedThing`, `SendSpawnedMissile`, `SendPuff`).
+- `computation/actorstate_compute.{h,cpp}` with its `_test.cpp`, and `actorstate.{h,cpp}` (`NoteDamaged`, `SendWoundedHealth`, `SendFloorClip`, `SendThingAngle`, `SendThingProperty`, `SendFadedAlpha`, `SendThingTranslation`, `SendThingFrame`, `SendSpawnedThing`, `SendScriptDestroy`, `SendSpawnedMissile`, `SendPuff`).
 - `playerstate.{h,cpp}` (`SendUserCVar`, `SendSelectedInventory`, `SendPlayerSoundClass`, `SendWeaponAmmo`, `SendPlayerArmor`, `SendInventoryAmount`, `SendTakenInventory`, `SendGivenInventory`).
 - `rotation.{h,cpp}` (`SendMapUsedStatus`).
 - `translations.{h,cpp}` (`SendTranslationRange`, `SendTranslationEnd`) and `effects.{h,cpp}` (`SendParticle`, `PlayLocalSound`, `SendSoundVolume`, `SendSoundPitch`, `SendSoundAt`, `SendCopiedLook`, `SendSpriteOffset`, `SendViewAngles`).

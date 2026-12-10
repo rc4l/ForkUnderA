@@ -31,6 +31,7 @@
 #include "features/zscript/compat/printf.h"
 #include "features/zscript/core/symbols.h"
 #include "features/zscript/interface/standins.h"
+#include "features/zscript/interface/decoratecalls.h"
 
 #include <map>
 #include <vector>
@@ -2903,8 +2904,19 @@ void ZCCCompiler::CompileFunction(ZCC_StructWork *c, ZCC_FuncDeclarator *f, bool
 			} while (p != f->Params);
 		}
 
+		PPrototype *proto = NewPrototype(rets, args);
+		// [rc4l] A library native FUA's C++ does not export runs the DECORATE action of its name where its arguments fit.
+		WarnKind stubKind;
+		if (afd == nullptr && nativeimpl != nullptr && BindThroughDecorate != nullptr && IsStub(nativeimpl, &stubKind) && stubKind != WarnKind::Refused)
+		{
+			if (VMFunction *viaDecorate = BindThroughDecorate(c->Type(), FName(f->Name), proto, varflags))
+			{
+				viaDecorate->ImplicitArgs = nativeimpl->ImplicitArgs;
+				nativeimpl = viaDecorate;
+			}
+		}
 		PFunction *sym = Create<PFunction>(c->Type(), f->Name);
-		sym->AddVariant(NewPrototype(rets, args), argflags, argnames, nativeimpl, varflags, useflags);
+		sym->AddVariant(proto, argflags, argnames, nativeimpl, varflags, useflags);
 		c->Type()->Symbols.ReplaceSymbol(sym);
 
 		if (f->DeprecationMessage != nullptr)

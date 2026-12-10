@@ -12,6 +12,7 @@ zstracker.py -- the ZScript functionality tracker: one row per piece of UZDoom's
   list     [PATTERN] [--status S] [--stale]   matching ids, one per line, with their status
   mark     PATTERN STATUS [--note TEXT] [--append]   set the verdict of every row whose id matches PATTERN (fnmatch)
   registry [--apply]                    the statuses FUA's code decides, against the rows; --apply writes them into the rows
+  left     [--by class|area|kind] [--top N]   how many rows FUA lacks or stubs, by group, most first
 
 `fuactl tracker zscript ...` runs this (through commit-tracker/tracker.py).
 """
@@ -721,6 +722,34 @@ def cmd_list(args):
     return 0
 
 
+LEFT = ("pending", "stub-cosmetic", "stub-gameplay")
+
+
+def group_of(row, by):
+    """The group a row counts under: its class (the owner in its id, else the id's name), its area, or its kind."""
+    if by == "area":
+        return row["area"] or "-"
+    if by == "kind":
+        return kind_of(row["id"])
+    name = row["id"].split(":", 1)[1]
+    return name.split(".", 1)[0]
+
+
+def left_counts(rows, by):
+    """[(group, rows left)] for the rows FUA lacks or stubs, most first and then by name."""
+    counts = collections.Counter(group_of(r, by) for r in rows if r["status"] in LEFT)
+    return sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+
+
+def cmd_left(args):
+    _pin, rows = read_tsv()
+    counts = left_counts(rows, args.by)
+    for group, n in counts[:args.top] if args.top else counts:
+        print("%6d  %s" % (n, group))
+    print("zscript tracker: %d rows left in %d groups" % (sum(n for _g, n in counts), len(counts)))
+    return 0
+
+
 def mark_rows(rows, pattern, status, note=None, append=False):
     """Set the verdict of every row matching pattern; returns the rows it changed."""
     hit = find(rows, pattern)
@@ -766,9 +795,12 @@ def main(argv=None):
     p.add_argument("--append", action="store_true", help="append --note to the existing note")
     p = sub.add_parser("registry")
     p.add_argument("--apply", action="store_true", help="write the statuses FUA's code gives into the rows")
+    p = sub.add_parser("left")
+    p.add_argument("--by", choices=("class", "area", "kind"), default="class")
+    p.add_argument("--top", type=int, default=0, help="only the first N groups")
     args = ap.parse_args(argv)
     return {"regen": cmd_regen, "pull": cmd_pull, "progress": cmd_progress, "check": cmd_check, "next": cmd_next,
-            "show": cmd_show, "list": cmd_list, "mark": cmd_mark, "registry": cmd_registry}[args.cmd](args)
+            "show": cmd_show, "list": cmd_list, "mark": cmd_mark, "registry": cmd_registry, "left": cmd_left}[args.cmd](args)
 
 
 if __name__ == "__main__":

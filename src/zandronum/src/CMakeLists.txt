@@ -1882,6 +1882,7 @@ add_executable( zdoom WIN32
 	features/zscript/engine/thinkers.cpp
 	features/zscript/engine/menus.cpp
 	features/zscript/engine/cvars.cpp
+	features/zscript/engine/decorateactions.cpp
 	features/statusbar-core/statusbarcore.cpp
 	zzautozend.cpp
 )

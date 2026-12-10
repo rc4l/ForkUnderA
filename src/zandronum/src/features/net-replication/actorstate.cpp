@@ -9,6 +9,7 @@
 #include "network.h"
 #include "p_acs.h"   // [Kaori-Chani] APROP_Alpha, for SendFadedAlpha
 #include "p_local.h"
+#include "a_pickups.h"   // [rc4l] AInventory, for SendScriptDestroy
 #include "sv_commands.h"
 #include "sv_main.h"
 
@@ -115,6 +116,16 @@ void SendSpawnedThing(AActor *actor)
 {
 	if (actor != NULL && zx::net::IsServer())
 		SERVERCOMMANDS_SpawnThing(actor);
+}
+
+void SendScriptDestroy(AActor *actor)
+{
+	if (actor == NULL || !zx::net::IsServer())
+		return;
+	const bool livePawn = actor->player != NULL && actor->player->mo == actor;
+	const bool heldItem = actor->IsKindOf(RUNTIME_CLASS(AInventory)) && static_cast<AInventory *>(actor)->Owner != NULL;
+	if (ComputeSendsScriptDestroy(livePawn, heldItem))
+		SERVERCOMMANDS_DestroyThing(actor);
 }
 
 void SendSpawnedMissile(AActor *missile)

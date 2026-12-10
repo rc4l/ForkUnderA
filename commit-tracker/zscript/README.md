@@ -11,6 +11,7 @@ npx fuactl tracker zscript mark 'fn:VisualThinker.*' lacking --note "FUA has no 
 npx fuactl tracker zscript pull             # move to UZDoom's newest commit and report what changed
 npx fuactl tracker zscript check            # what CI runs
 npx fuactl tracker zscript registry         # the statuses FUA's code decides, against the rows; --apply writes them
+npx fuactl tracker zscript left --by area   # the rows left to bind, counted by class, area or kind
 ```
 
 The viewer is `index.html` here, a ZScript view beside the commit tracker's ledgers on its site.
@@ -105,6 +106,8 @@ otherwise; `registry --apply` gives those rows the code's status.
   defines it: a file of `features/zscript`, or one that includes `features/zscript/vm/vm.h`.
 - A native field of an engine class the headless binary stands in for, such as `Actor`, is `bound` where FUA's C++
   exports it.
+- A native function of `Actor` or a class below it that FUA's C++ does not export is `bound` where FUA's DECORATE has an
+  action of its name whose parameters its arguments fit (`ComputeDecorateCallPlan`), as the engine binds it.
 - An actor flag or property FUA's DECORATE has (its `fua` hint is `flag` or `prop`) is `bound`, since a script class's
   defaults and `b` fields reach it through DECORATE's own tables.
 - A script function of FUA's library whose hash is UZDoom's is `script`.

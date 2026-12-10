@@ -14,6 +14,7 @@
 #include "features/zscript/vm/vm.h"
 #include "features/zscript/engine/actors.h"
 #include "features/zscript/interface/scriptcall.h"
+#include "features/zscript/interface/standins.h"
 
 // [rc4l] DECORATE's action macro of the same name; this file defines no natives of either kind.
 #undef DEFINE_ACTION_FUNCTION
@@ -27,6 +28,7 @@
 #include "p_lnspec.h"
 #include "thingdef/thingdef.h"
 #include "features/decorate-blocks/blocks.h"
+#include "features/net-replication/actorstate.h"
 #include "features/decorate-uzdoom/actioncontext.h"
 
 extern FRandom pr_cajump;
@@ -42,19 +44,11 @@ std::map<PClass *, std::unique_ptr<::Baggage>> Bags;
 // [rc4l] The script functions states run, a state holding its place plus one in ParameterIndex.
 TArray<VMFunction *> StateActions;
 
-// [rc4l] The script's FStateParamInfo, laid out as the library declares it.
-struct FStateParamInfo
-{
-	FState *CallingState;
-	int StateType;
-	int PSPIndex;
-};
-
 // [rc4l] A state's action: calls its script function with self, invoker and stateinfo, and takes the state it returns as a jump.
 void StateAction(AActor *self, AActor *stateowner, FState *state, int index, StateCallData *statecall)
 {
 	VMFunction *func = StateActions[index];
-	if (!(func->VarFlags & VARF_Native) && !OverrideRunsHere(self)) return;
+	if (!(func->VarFlags & VARF_Native) && !IsNativeCall(func) && !OverrideRunsHere(self)) return;
 	FStateParamInfo info = { state, zx::decorateuzdoom::g_actionContext.stateType, zx::decorateuzdoom::g_actionContext.pspIndex };
 	VMValue params[3] = { VMValue(static_cast<DObject *>(self)), VMValue(static_cast<DObject *>(stateowner)), VMValue(static_cast<void *>(&info)) };
 	FState *next = nullptr;
@@ -260,11 +254,23 @@ FState *StateAt(FState *states, int index)
 
 } // namespace
 
+// [rc4l] A server tells its clients of an actor a script destroys, as DECORATE's removes do.
+static void TellClientsOfDestroy(DObject *obj)
+{
+	if (obj->IsKindOf(RUNTIME_CLASS(AActor))) zx::netreplication::SendScriptDestroy(static_cast<AActor *>(obj));
+}
+
 void InstallActorHooks()
 {
+	BeforeScriptDestroy = TellClientsOfDestroy;
 	ActorCompileHooks = { AddNativeFields, InitActorClass, FindNativeProperty, SetNativeProperty, SetFlag, SetReplacement,
 		BeginStates, AddStateLabel, StateLabelIndex, StateCount, AddStates, SetGoto, SetStop, SetWait, SetLoop, FinishStates };
 	ActorCodegenHooks = { FindLineSpecial, StateNames, FindState, OwnStates, StateAt, &pr_cajump, false };
+}
+
+FState *ResolveStateLabel(int label, PClass *cls)
+{
+	return StateLabels.GetState(label, cls);
 }
 
 void ForgetActorClasses()

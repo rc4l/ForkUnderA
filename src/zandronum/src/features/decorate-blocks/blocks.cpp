@@ -797,6 +797,31 @@ static void ZxRunBlock(AActor *self, AActor *stateowner, FState *CallingState, i
 		statecall->Result = ComputeChainResult(kind, kind == kReturnValue && run.value.GetBool());
 }
 
+CallOutcome RunActionCall(actionf_p func, AActor *self, AActor *stateowner, FState *calling, int paramIndex, StateCallData *statecall, bool returnsState)
+{
+	BlockRun run;
+	run.self = self;
+	run.stateowner = stateowner;
+	run.calling = calling;
+	run.statecall = statecall;
+	run.budget = kBlockLoopBudget;
+	run.inCall = true;
+	run.capturing = returnsState;
+	run.callFunc = func;
+	run.captured = nullptr;
+	run.capturedFlags = 0;
+	run.lastResult = true;
+	run.hasValue = false;
+	BlockRun *const outer = g_run;
+	AActor *const prevSelf = g_pSnapActionSelf;
+	g_run = &run;
+	g_pSnapActionSelf = self;
+	func(self, stateowner, calling, paramIndex, statecall);
+	g_pSnapActionSelf = prevSelf;
+	g_run = outer;
+	return { run.captured, run.lastResult };
+}
+
 bool CaptureJump(AActor *self, FState *calling, FState *jumpto, unsigned int clientUpdateFlags)
 {
 	BlockRun *const run = g_run;

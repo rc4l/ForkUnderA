@@ -33,6 +33,8 @@ TNT1 A 0
   (`ComputeNativeField`, `WriteNativeField`): `A_SetAngle`, `A_SetPitch`, `A_SetRoll`, `A_SetScale`, and `alpha` as
   `A_SetRenderStyle` sends it. Any other native field is a load error that names the action to use, such as
   `A_SetSpeed` for `speed` (`ComputeFieldWriteHint`). A `pitch` reads signed, as UZDoom's does (`ComputeSignedDegrees`).
+- `RunActionCall` runs one action as a block's call does, outside a block, for ZScript's natives that run DECORATE's
+  actions (features/zscript): the jump it takes, if it returns a state, and its result.
 - Line specials called as functions, which a client skips for an actor it does not make itself, as `A_CallSpecial`.
 - `bool(x)`, `int(x)` and `float(x)` casts (uzdoom@2ef51d0d50), and a bare word as the class or cvar a query names
   first, `GetCVar(name)` being `GetCVar("name")` as UZDoom's parameter parser reads it, and `CheckClass`'s class

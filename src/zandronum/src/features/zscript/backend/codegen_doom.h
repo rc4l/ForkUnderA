@@ -53,6 +53,8 @@ struct FStateLabelStorage
 
 	int AddPointer(FState *ptr);
 	int AddNames(TArray<FName> &names);
+	// [rc4l] The state a label names in a class, as UZDoom decodes it, through the engine's FindState.
+	FState *GetState(int pos, PClass *cls, bool exact = false);
 	void Clear() { Storage.Clear(); }
 };
 

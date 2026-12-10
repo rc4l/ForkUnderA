@@ -122,6 +122,26 @@ int FStateLabelStorage::AddNames(TArray<FName> &names)
 	}
 }
 
+FState *FStateLabelStorage::GetState(int pos, PClass *cls, bool exact)
+{
+	if (pos >= 0x10000000)
+	{
+		FName name = ENamedName(pos - 0x10000000);
+		return cls != nullptr ? ActorCodegenHooks.FindState(cls, 1, &name, exact) : nullptr;
+	}
+	if (pos <= 0) return nullptr;
+	const unsigned at = unsigned(pos - 1) * 4;
+	int count;
+	memcpy(&count, &Storage[at], sizeof(int));
+	if (count == 0)
+	{
+		FState *state;
+		memcpy(&state, &Storage[at + sizeof(int)], sizeof(state));
+		return state;
+	}
+	return cls != nullptr ? ActorCodegenHooks.FindState(cls, count, reinterpret_cast<FName *>(&Storage[at + sizeof(int)]), exact) : nullptr;
+}
+
 //==========================================================================
 //
 //

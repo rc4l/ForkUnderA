@@ -17,6 +17,9 @@ bool ComputeSendsWoundedHealth(bool isPlayer, int health);
 // [Doruk-Aksoy] Whether a death sends its health on its own: a non-player whose KillThing, which carried it, the snapshot suppresses (legacy suppression 2), so clients' copies read the server's dead health.
 bool ComputeSendsDeathHealth(bool isPlayer, bool killSuppressed);
 
+// [rc4l] Whether a script's Destroy of an actor tells the clients, as P_RemoveThing does: never for a live player's pawn or an item someone holds.
+bool ComputeSendsScriptDestroy(bool livePawn, bool heldItem);
+
 // [rc4l] Add a wounded actor's network id to the tic's pending list once, so a shotgun's seven pellets send one health; false for no id (a server-only actor) or one already pending.
 bool ComputeAddPendingHealth(std::vector<int> &pending, int netId);
 

@@ -33,6 +33,9 @@ struct ShadowGlobal
 };
 
 TMap<const VMFunction *, StubInfo> Stubs;
+
+// [rc4l] The natives MakeNativeCall made, script functions to the VM.
+TMap<const VMFunction *, bool> NativeCalls;
 TArray<FString> LibraryStubNames;
 TMap<const PContainerType *, bool> StandIns;
 TMap<const PField *, FString> ShadowFields;
@@ -110,6 +113,22 @@ VMFunction *MakeNativeStub(PContainerType *owner, const char *name, NativeStatus
 	return func;
 }
 
+VMFunction *MakeNativeCall(PContainerType *owner, FName name, int (*call)(VMFunction *, VMValue *, int, VMReturn *, int))
+{
+	auto func = new VMScriptFunction(name);
+	func->QualifiedName = func->PrintableName = ClassDataAllocator.Strdup(FStringf("%s.%s", owner->TypeName.GetChars(), name.GetChars()).GetChars());
+	func->Code = &StubCode;
+	func->CodeSize = 1;
+	func->ScriptCall = call;
+	NativeCalls[func] = true;
+	return func;
+}
+
+bool IsNativeCall(const VMFunction *func)
+{
+	return NativeCalls.CheckKey(func) != nullptr;
+}
+
 void MakeBodyStub(VMScriptFunction *func, int container, const FScriptPosition &where)
 {
 	BecomeStub(func, WarnKind::Body);
@@ -143,7 +162,7 @@ void NoteStubCall(const VMFunction *callee, FCompileContext &ctx, const FScriptP
 
 int StubSafeFlags(const VMFunction *impl, int flags)
 {
-	return IsStub(impl) ? flags & ~VARF_Native : flags;
+	return IsStub(impl) || IsNativeCall(impl) ? flags & ~VARF_Native : flags;
 }
 
 void MarkStandIn(PContainerType *type)
@@ -238,6 +257,7 @@ void ClearStandIns()
 	}
 	ShadowGlobals.Clear();
 	Stubs.Clear();
+	NativeCalls.Clear();
 	LibraryStubNames.Clear();
 	StandIns.Clear();
 	ShadowFields.Clear();

@@ -50,6 +50,16 @@ void NoteResult(const AActor *self, int result);
 // [Doruk-Aksoy] The action function self is running inside a block, else fallback.
 actionf_p RunningAction(const AActor *self, actionf_p fallback);
 
+// [rc4l] features/zscript: the jump an action call handed back and the success or count it noted.
+struct CallOutcome
+{
+	FState *Jump;
+	int Result;
+};
+
+// [rc4l] features/zscript: runs one action outside any block as a block's call runs it, its jump handed back rather than taken when returnsState.
+CallOutcome RunActionCall(actionf_p func, AActor *self, AActor *stateowner, FState *calling, int paramIndex, StateCallData *statecall, bool returnsState);
+
 // [Doruk-Aksoy] Takes a jump as the action that made it would have, the server sending it on (thingdef_codeptr.cpp's DoJump).
 void ApplyJump(AActor *self, FState *calling, FState *jumpto, StateCallData *statecall, unsigned int clientUpdateFlags);
 

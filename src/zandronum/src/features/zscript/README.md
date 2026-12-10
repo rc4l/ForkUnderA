@@ -97,6 +97,7 @@ the trial with no engine.
 | `trial_movement`  | a PlayerPawn's `CheckJump` override jumps again in the air and its `MovePlayer` override dashes, on a server and as its own client predicts them at 150 ms of ping | 7 |
 | `trial_cosmetic`  | a ui handler's client-side thinker and actor run their overrides where they were made, only a client-side iterator finds them, a save keeps neither, and a server holds none | 8 |
 | `trial_menu`      | a ui handler opens a script option menu MENUDEF builds with an item class of the mod's own, which works its counter, option and slider into the mod's cvars, opens a submenu and is returned to, and finds no password cvar | 8 |
+| `trial_actions`   | a script actor's states and override call the engine's actions, which run FUA's DECORATE code: jumps returned as states, a list of labels, values of each kind, and the zombieman's attack, alike on a server and its clients | 9 |
 
 `trial_lang` runs its checks from an event handler, in the engine and headless alike.
 
@@ -131,10 +132,19 @@ Engine fields are exported by `engine/actornatives.cpp`; `pos`, `vel`, `prev` an
 fixed_t fields and the BAM angles convert as they load and store. Fields FUA keeps in the rare-field block, and
 `pitch`, are not exported yet: they are declared, and a function that uses one does not compile and becomes a stub.
 
+A library native FUA's C++ does not export runs FUA's DECORATE action of its name where the arguments fit
+(`engine/decorateactions.cpp`). The compiler binds it when `ComputeDecorateCallPlan` maps the script's arguments onto
+the action's parameter codes; a call fills a block of `StateParams` slots and runs the action as a block's call does
+(`RunActionCall`, features/decorate-blocks), handing back the action's jump as the returned state or its result as the
+value. An optional argument the script leaves at its default takes DECORATE's default. `zscript/actors/decorateactions.zs`
+declares as natives UZDoom's `Actor` functions FUA's library lacks whose names FUA's DECORATE has, such as `A_PosAttack`.
+A native whose arguments do not fit stays a stub. A script's `Spawn` on a server announces the actor at once, as
+DECORATE's spawns do, so what the same tic sends about it finds it on the clients.
+
 A class records which of `Tick`, `PostBeginPlay`, `BeginPlay`, `DamageMobj` and `CanCollideWith` its scripts override,
 and the engine calls its C++ directly unless it has one. A client runs none of them, nor a state's script function, as
-it sees what the server's play code did; a state's native action, such as `A_Wander`, is the engine's own and runs there
-as DECORATE's does.
+it sees what the server's play code did; a state's native action, such as `A_Wander` or one that runs a DECORATE
+action, is the engine's own and runs there as DECORATE's does.
 
 A client-side object runs its overrides and state functions on whatever machine made it (`zs::OverrideRunsHere`).
 `Level.CreateClientSideThinker` and `Actor.SpawnClientSide`, which ui code may call, make one on this machine alone
@@ -313,6 +323,7 @@ fua_zs_eval "int a = 2; for (int i = 0; i < 5; i++) a *= 2; Console.Printf(\"%d\
 | `d_main.cpp` restart          | frees the scripts before `PClass::ClearRuntimeData` (`zs::UnloadScripts`)               |
 | `p_map.cpp`                   | `CanCollideWith` where UZDoom asks it: `P_TeleportMove`, `PIT_CheckThing`, `P_TestMobjZ`, `P_PushUp`, `P_PushDown` |
 | `p_enemy.h`                   | `DoWander`, the engine's `A_Wander` that script's calls                                 |
+| `features/decorate-blocks/blocks.cpp` | `RunActionCall`, which runs a DECORATE action for a native and hands back its jump and result |
 | `dobjgc.cpp`                  | `zscript/gc_step` and `zscript/gc_full`, the collector's time                           |
 | `dobjtype.cpp` `StaticRemoveSince` | takes back the classes a mod that failed to load made                              |
 | `network.cpp` `NETWORK_Construct` | ZSCRIPT lumps under `sv_pure`; their includes join as the parser reads them         |

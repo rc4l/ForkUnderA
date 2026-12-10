@@ -32,10 +32,13 @@ namespace zs {
 
 DEFINE_FIELD_BIT(DObject, ObjectFlags, bDestroyed, OF_EuthanizeMe)
 
+void (*BeforeScriptDestroy)(DObject *obj) = nullptr;
+
 static void NativeDestroy(DObject *self)
 {
-	if (!(self->ObjectFlags & OF_EuthanizeMe))
-		self->Destroy();
+	if (self->ObjectFlags & OF_EuthanizeMe) return;
+	if (BeforeScriptDestroy != nullptr) BeforeScriptDestroy(self);
+	self->Destroy();
 }
 
 DEFINE_ACTION_FUNCTION_NATIVE(DObject, Destroy, NativeDestroy)

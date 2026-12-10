@@ -30,6 +30,9 @@ namespace zs {
 
 extern FMemArena ClassDataAllocator;
 
+// [rc4l] Runs before a script's Destroy destroys an object, where the engine tells its clients of an actor; null in the headless binary.
+extern void (*BeforeScriptDestroy)(DObject *obj);
+
 template<class T> T *dyn_cast(DObject *p)
 {
 	if (p != nullptr && p->IsKindOf(RUNTIME_CLASS_CASTLESS(T)))

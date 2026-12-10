@@ -373,6 +373,7 @@ if(ZSCRIPT_TEST_SOURCES AND NOT CMAKE_CROSSCOMPILING)
     "${ENGINE_SRC}/features/zscript/computation/calltrace_compute.cpp"
     "${ENGINE_SRC}/features/zscript/computation/symboldump_compute.cpp"
     "${ENGINE_SRC}/features/zscript/computation/nativestatus_compute.cpp"
+    "${ENGINE_SRC}/features/zscript/computation/decorateactions_compute.cpp"
     "${ENGINE_SRC}/features/zscript/computation/loadreport_compute.cpp"
     "${ENGINE_SRC}/features/zscript/computation/shadowstorage_compute.cpp"
     "${ENGINE_SRC}/features/zscript/computation/events_compute.cpp"

@@ -14,6 +14,7 @@
 // [rc4l] DECORATE's action macro of the same name, which the engine headers bring; these natives are the VM's.
 #undef DEFINE_ACTION_FUNCTION
 
+#include "features/net-replication/actorstate.h"
 #include "features/zscript/vm/vm.h"
 #include "features/zscript/computation/fixedfield_compute.h"
 #include "features/zscript/core/types.h"
@@ -167,7 +168,10 @@ DEFINE_ACTION_FUNCTION(AActor, Spawn)
 	PARAM_FLOAT(y);
 	PARAM_FLOAT(z);
 	PARAM_INT(replace);
-	ACTION_RETURN_OBJECT(AActor::StaticSpawn(type, FixedOf(x), FixedOf(y), FixedOf(z), replace_t(replace)));
+	AActor *spawned = AActor::StaticSpawn(type, FixedOf(x), FixedOf(y), FixedOf(z), replace_t(replace));
+	// [rc4l] A server announces the actor at once, as DECORATE's spawns do, so what play code sends about it in the same tic finds it.
+	zx::netreplication::SendSpawnedThing(spawned);
+	ACTION_RETURN_OBJECT(spawned);
 }
 
 // [rc4l] An origin set without moving leaves nothing to interpolate, as UZDoom's ClearInterpolation does.

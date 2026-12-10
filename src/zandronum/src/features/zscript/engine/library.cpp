@@ -61,6 +61,7 @@ void BeforeScriptsUnload()
 {
 	ShutdownEventHandlers();
 	ForgetScriptMenus();
+	ForgetDecorateCalls();
 }
 
 // [rc4l] Reads from the engine's lumps, with the actor hooks in place and nothing kept of an earlier load's classes.
@@ -69,6 +70,7 @@ void PrepareLoad()
 	SetLumpSource(&EngineLumps);
 	BeforeUnload = BeforeScriptsUnload;
 	InstallActorHooks();
+	InstallDecorateCalls();
 	InstallNetWireHooks();
 	ForgetActorClasses();
 }
