@@ -310,8 +310,8 @@ unsigned int g_targetEnters = 0, g_targetNoneEnters = 0;
 // The class last seen at each NetID, a change meaning the id was recycled.
 static WORD * g_lastClassAtId = NULL;
 
-// Captured actors with a nonzero effects byte and the union of the bits, which
-// the client's report should match.
+// [Kaori-Chani] Actors with a nonzero effects byte at the last capture, and the bits' union over
+// the window: a client's ghosts carrying effects are those its interest sent it, so at most these.
 namespace zx { namespace netsnapshot {
 unsigned int	g_capEffectsActors = 0;
 BYTE			g_capEffectsBits = 0;
@@ -4153,6 +4153,7 @@ static void snap_CaptureAndMeasure()
 	g_huntingMonsters = 0;
 	g_liveMonsters = 0;
 	g_ownedSkipped = 0;
+	g_capEffectsActors = 0;
 	{
 		TThinkerIterator<AActor> iterator;
 		// [Kaori-Chani] The step moves into the header because the body's continues would

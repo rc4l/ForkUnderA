@@ -1535,10 +1535,10 @@ void zx::netsnapshot::snap_MaybeReport()
 			g_targetEnters = g_targetNoneEnters = 0;
 		}
 
-		snap_Say("[snap] effects: %u captured actors carry effects (bits 0x%02x)\n",
+		snap_Say("[snap] effects: %u actors carried effects at the last capture"
+			" (bits 0x%02x over the window)\n",
 			g_capEffectsActors, (unsigned int)g_capEffectsBits);
-			g_capEffectsActors = 0;
-			g_capEffectsBits = 0;
+		g_capEffectsBits = 0;
 
 		snap_Say("[snap] priority: aging-forced %.0f%% | cosmetic held %.0f/frame | deferred %.0f/frame"
 				" | entergrade %d\n",

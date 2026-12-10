@@ -3068,9 +3068,6 @@ traces, `snap_monstersnear`, the first ghost harness (`snap_ghosttest`, `snap_gh
 `shadow walk`, `stateidx`, the qstate marginals, `ptickphase` with its stock-file timers,
 `missile leave age`, `re-entry classes`, `cone exempt` and `terminal detail`.
 
-**Decisions outstanding.** The `effects` counter's two sides still describe different populations
-while the comment between them claims otherwise.
-
 **A sweep in two directions, neither done.** A field written every capture and read nowhere is live
 work producing nothing; a field read but no longer written reads as data. Both have cost sessions
 here (§9.2), both are mechanical to look for, and neither has been looked for deliberately.
