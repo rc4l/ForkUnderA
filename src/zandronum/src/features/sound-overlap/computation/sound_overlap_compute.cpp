@@ -31,9 +31,19 @@ bool ComputeNoStopBlocks(int chanflags, bool alreadyPlaying)
 	return (chanflags & ZX_CHAN_NOSTOP) && alreadyPlaying;
 }
 
+bool ComputeIsSingular(bool sfxSingular, int chanflags)
+{
+	return sfxSingular || (chanflags & ZX_CHAN_SINGULAR) != 0;
+}
+
+bool ComputeChannelPlays(int slot, int soundId, int entChannel, int orgId)
+{
+	return (slot == 0 || entChannel == slot) && (soundId <= 0 || orgId == soundId);
+}
+
 int ComputeStartSoundChannel(int slot, int flags)
 {
-	const int passed = ZX_CHAN_LISTENERZ | ZX_CHAN_MAYBE_LOCAL | ZX_CHAN_UI | ZX_CHAN_NOPAUSE | ZX_CHAN_NOSTOP | ZX_CHAN_OVERLAP;
+	const int passed = ZX_CHAN_LISTENERZ | ZX_CHAN_MAYBE_LOCAL | ZX_CHAN_UI | ZX_CHAN_NOPAUSE | ZX_CHAN_NOSTOP | ZX_CHAN_OVERLAP | ZX_CHAN_SINGULAR;
 	return (slot & 7) | (flags & passed);
 }
 
@@ -106,7 +116,7 @@ bool ComputeCountsTowardLimit(int chanflags, bool countQueued)
 	return !(chanflags & ZX_CHAN_EVICTED) || (countQueued && (chanflags & ZX_CHAN_QUEUED));
 }
 
-bool ComputeSingularBlocks(int orgId, int soundId, bool isStarting)
+bool ComputeSingularBlocks(int orgId, int soundId, bool isStarting, int chanflags)
 {
-	return orgId == soundId && !isStarting;
+	return orgId == soundId && !isStarting && ComputeCountsTowardLimit(chanflags, true);
 }

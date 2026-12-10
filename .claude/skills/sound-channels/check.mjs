@@ -48,9 +48,17 @@ const RULES = {
   FuaOvStartAt: { what: "A_StartSound's startTime starts a loop 5 s in and a one-shot 4 s in, and skips one past its end", expect: { "fua/ovla1": { copies: 1, channel: "4", sampleAtLeast: 5 * 11025 }, "fua/ovla2": { copies: 1, channel: "1", sampleAtLeast: 4 * 11025 } }, gone: ["fua/ovla3"],
     joiner: { expect: { "fua/ovla1": { copies: 1, channel: "4" } }, gone: ["fua/ovla3"] } },
   FuaOvIfNotSame: { what: "A_StartSoundIfNotSame skips the same sound and starts another", expect: { "fua/ovw2": { copies: 1, channel: "1" } }, gone: ["fua/ovw1"] },
+  FuaOvSingularFlag: { what: "CHANF_SINGULAR on two slots starts the loop once", expect: { "fua/ovsf1": { copies: 1, channel: "4", flags: 0x20000 } } },
+  FuaOvSingularTwice: { what: "a $singular loop on two slots in one tic plays once", expect: { "fua/ovg2": { copies: 1, channel: "4" } } },
+  FuaOvLocal: { what: "a CHANF_LOCAL loop on an emitter plays for no one viewing elsewhere", expect: {}, gone: ["fua/ovlo3"] },
 };
 // Checked on its own: it stops its slot 3 s after spawning, so it is judged before (both play) and after (none).
 const START = { what: "A_StartSound CHANF_OVERLAP shares the slot, and A_StopSound(slot) stops all of it", expect: { "fua/ovs1": { copies: 1, channel: "4+" }, "fua/ovs2": { copies: 1, channel: "4+" } } };
+// Given to the player: its CHANF_LOCAL loop plays unplaced for that player alone, its ATTN_NONE loop for everyone.
+const LOCAL_ITEM = "FuaOvLocalItem";
+const LOCAL = { what: "a CHANF_LOCAL loop on the player plays for that player alone", expect: { "fua/ovlo1": { copies: 1, channel: "4", flags: 0x100 }, "fua/ovlo2": { copies: 1, channel: "1" } } };
+const LOCAL_OTHER = { what: "another client hears the player's ATTN_NONE loop and not its CHANF_LOCAL one", expect: { "fua/ovlo2": { copies: 1, channel: "1" } }, gone: ["fua/ovlo1"] };
+const wantsLocal = !only || only.includes(LOCAL_ITEM);
 
 // listsoundchannels' fua/ lines as { name: [{ channel, flags, volume, pitch, rate, sample }] }; each is null from a binary that predates it, whose copies still count.
 function playing(text) {
@@ -123,15 +131,28 @@ if (!net) {
       await sleep(3500);
       ok = judge("single player, after A_StopSound(CHAN_BODY)", await list(c), { FuaOvStart: { what: START.what, expect: {}, gone: ["fua/ovs1", "fua/ovs2"] } }) && ok;
     }
+    if (wantsLocal) {
+      await cap.exec(c, `give ${LOCAL_ITEM}`);
+      await sleep(1000);
+      ok = judge("single player, the local pickup", await list(c), { [LOCAL_ITEM]: LOCAL }) && ok;
+    }
     c.close();
   } finally {
     await stopInstance(inst);
   }
 } else {
-  const set = await launchNetplay({ iwad, map: "MAP01", files: [pk3], players: 1, basePort: port, gamePort: port + 3000, cvars: extra, clientCvars: { ...extra, ...MUTED } });
+  // An observer is there only for the local pickup, which it must not hear.
+  const set = await launchNetplay({ iwad, map: "MAP01", files: [pk3], players: 1, observers: wantsLocal ? 1 : 0, basePort: port, gamePort: port + 3000, cvars: extra, clientCvars: { ...extra, ...MUTED } });
   try {
     const player = set.clients[0];
     await assertMuted(player.c, "the player");
+    if (wantsLocal) {
+      await assertMuted(set.clients[1].c, "the observer");
+      await cap.exec(player.c, `give ${LOCAL_ITEM}`);
+      await sleep(1500);
+      ok = judge("player, the local pickup", await list(player.c), { [LOCAL_ITEM]: LOCAL }) && ok;
+      ok = judge("observer, the local pickup", await list(set.clients[1].c), { [LOCAL_ITEM]: LOCAL_OTHER }) && ok;
+    }
     await spawnAll(player.c, Object.keys(rules));
     await sleep(2500);
     ok = judge("player in a netgame", await list(player.c), rules);

@@ -174,10 +174,10 @@
  29 SVC2_SETLINETEXTURESCALEBYID           [Extended] : UShort Fixed Fixed Bool Byte
 134 SVC_SETSOMELINEFLAGS                   : Line<Long> Long
 135 SVC_SETSIDEFLAGS                       : Side<Long> Byte
-136 SVC_SOUND                              : Byte String Byte Byte Short
-137 SVC_SOUNDACTOR                         : Actor Short String Byte Byte Short
-138 SVC_SOUNDACTORIFNOTPLAYING             : Actor Short String Byte Byte Short
- 30 SVC2_SOUNDSECTOR                       [Extended] : Sector<Long> Short String Byte Byte Short
+136 SVC_SOUND                              : Variable String Byte Byte Short Float
+137 SVC_SOUNDACTOR                         : Actor Variable String Byte Byte Short
+138 SVC_SOUNDACTORIFNOTPLAYING             : Actor Variable String Byte Byte Short
+ 30 SVC2_SOUNDSECTOR                       [Extended] : Sector<Long> Variable String Byte Byte Short
 139 SVC_SOUNDPOINT                         : AproxFixed AproxFixed AproxFixed Byte String Byte Byte Short
 140 SVC_ANNOUNCERSOUND                     : String
  31 SVC2_STOPSOUND                         [Extended] : Actor Byte
@@ -231,7 +231,7 @@
  70 SVC2_SETTHINGSPRITEFRAME               [Extended] : Actor Short Byte
  71 SVC2_SETTHINGVIEWANGLES                [Extended] : Actor Long Long Long
  72 SVC2_FUASOUNDPITCH                     [Extended] : Actor Short Short
- 73 SVC2_FUASOUNDACTORAT                   [Extended] : Actor Short String Byte Byte Short Float Bool
+ 73 SVC2_FUASOUNDACTORAT                   [Extended] : Actor Variable String Byte Byte Short Float Bool
  74 SVC2_FUASETPLAYERPSPRITELAYER          [Extended] : Player Class<AActor> Short Long Short
  75 SVC2_FUATHINGBURROW                    [Extended] : Actor Long Long Long Long Long Long Long Byte Byte Byte Long Long Long Long Long Long Long Long Long Byte
  76 SVC2_FUATHINGSTICK                     [Extended] : Actor Byte Byte Byte Long Long Long Long Long Long Long
