@@ -90,6 +90,8 @@ the trial with no engine.
 | `trial_badreplace` | a mod whose class replaced an actor and then failed is skipped, and the actor spawns as itself | 3 |
 | `trial_handler`   | static and per-map handlers count spawns, damage and deaths, give items, change a level setting and swap a monster, alike on a server and its clients | 4 |
 | `trial_stress`    | two thousand script movers and a handler on every spawn and damage, timed by `scenarios/zscriptstress.mjs` against their DECORATE twins | 4 |
+| `trial_netfield`  | the play fields a HUD reads reach every client, and owner-only ones only their player's and a client watching it, through loss and to a late joiner | 5 |
+| `trial_netevent`  | a key bound to `netevent` runs `NetworkProcess` on the server with the sender's player, which answers that player with an interface event | 5 |
 
 `trial_lang` runs its checks from an event handler, in the engine and headless alike.
 
@@ -101,7 +103,8 @@ the trial plays in a generated lit room as MAP01 in place of the IWAD's, whose f
 `loss` as `fuactl netplay` takes them, and `"lateJoin": true` for a client that joins once the steps ran. `steps` run
 on the clients of a role (`player` when none is named, `server` for the server) once the trial settled: `{"exec":
 "bind k netevent ping"}` types a command, `{"key": "k"}` presses a letter key as a player does, and `tics` waits.
-`clientChecks` names the checks each role's own log must pass, and `netfields` the script fields netdiff holds each
+`serverChecks` names the server's checks when they differ from `checks`, `clientChecks` the checks each role's own log
+must pass, and `netfields` the script fields netdiff holds each
 client to: `{"Class.field": "all"}`, or `{"audience": "owner", "unsent": [0]}` for one only its player and
 whoever watches them may hold, the rest keeping the unsent value (`world.actors` with `script`, `net.state`'s
 `displayplayer`).
@@ -136,6 +139,26 @@ server `consoleplayer` reads the first player in the game, and a play function t
 Every call into script goes through `CallScript` (`interface/scriptcall.cpp`), which ends the game naming the class and
 member on an abort, and in a diagnostics build times it as `zscript/class/<cls>` or `zscript/handler/<cls>`, with
 `zscript/total` for the outermost call and `zscript/calls` counting them.
+
+## Replication
+
+A play field of a mod's class that some `ui` code reads is replicated: the compiler notes each read
+(`interface/netfields.cpp`), and once the scripts are built a class's read fields become its schema, after its
+parent's, at most 64 a class. A field read through `players[consoleplayer].mo` or `CPlayer.mo`, casts aside, reaches
+only its player's client and clients watching that player; any other read sends it to every client. A mod's `FUANET`
+lump sets a field's audience, one `Class.field all` or `Class.field owner` a line, for a read the compiler cannot tie
+to the console player, such as one through a local. Native, meta, static and `ui` fields, and the library's own, are
+never replicated.
+
+The server sends a changed field in the snapshot, as `SNAPEV_SCRIPT` for an actor and `SNAPEV_OBJECT` for an object
+it names by index, such as an event handler (features/net-snapshot `scriptevents.cpp`), until the client acknowledges
+it. The schema's hash is in the handshake, which refuses a client whose scripts replicate other fields, and in a
+clientside demo's header.
+
+`netevent name [a1 [a2 [a3]]]` and `EventHandler.SendNetworkEvent` run `NetworkProcess` where play code runs, with the
+sender's player, at the start of its next tic. A client sends each in four packets with a sequence number, since its
+packets are never resent. `event` runs `ConsoleProcess` where it is typed, and `SendInterfaceEvent` runs
+`InterfaceProcess` on one player's machine (`engine/netevents.cpp`).
 
 ## Benchmarks
 
@@ -239,3 +262,10 @@ fua_zs_eval "int a = 2; for (int i = 0; i < 5; i++) a *= 2; Console.Printf(\"%d\
 | `info.cpp` `GetReplacement`, `GetReplacee` | `CheckReplacement` and `CheckReplacee` before the actor's own replacement  |
 | `gi.cpp`, `g_mapinfo.cpp`     | GameInfo's `AddEventHandlers`/`EventHandlers` and MAPINFO's `EventHandlers`             |
 | `version.h`                   | `SAVEVER` 4576, from which a level's save holds its handlers                            |
+| `cl_main.cpp`, `sv_main.cpp` handshake | the schema hash, and `NETWORK_ERRORCODE_WRONGSCRIPTSCHEMA` for a client whose hash differs |
+| `cl_main.cpp` `CLIENT_SendCmd` | a client's network events (`zs::WriteNetEvents`)                                        |
+| `sv_main.cpp` `CLC_FUANETEVENT` | a client's network event read and queued for the next tic (`zs::ReadNetEvent`)        |
+| `cl_main.cpp` `FuaInterfaceEvent::Execute` | an interface event from the server (`zs::InterfaceEventArrived`)            |
+| `cl_commands.cpp`, `sv_commands.cpp`, `network_enums.h`, `protocolspec/spec.misc.txt` | `CLC_FUANETEVENT` and `SVC2_FUAINTERFACEEVENT` |
+| `cl_demo.cpp`, `version.h`    | the schema hash in a clientside demo's header, from `DEMOGAMEVERSION` 0x21D             |
+| `mcp_rpc.cpp` `world.actors`  | with `script`, each actor's script fields and the script objects by index, for netdiff  |

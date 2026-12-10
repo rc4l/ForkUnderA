@@ -1141,6 +1141,9 @@ void CLIENT_AttemptConnection( void )
 	g_LocalBuffer.ByteStream.WriteString( g_lumpsAuthenticationChecksum.GetChars() );
 	// [KI] Ported from zandronum@65c18dca9d3cd2a2f9624dc90daa56991ecac303: the dictionary id the server must match, one long grown onto the connect packet, which the version refusal gates for older peers.
 	g_LocalBuffer.ByteStream.WriteLong( static_cast<int>( NETWORK_GetZstdDictId() ) );
+	// [rc4l] features/zscript: the replicated script fields this client reads, which must be the server's.
+	g_LocalBuffer.ByteStream.WriteLong( static_cast<int>( zs::NetSchemaHash() ) );
+	zs::ForgetNetEvents( -1 );
 
 	// [rc4l] Anonymous accounts: the same nonce on every retry, so the answer we get back is one
 	// we can still check.
@@ -2048,6 +2051,10 @@ void CLIENT_ProcessCommand( LONG lCommand, BYTESTREAM_s *pByteStream )
 			case NETWORK_ERRORCODE_WRONGZSTDDICTIONARY:
 
 				szErrorString = "A different Zstandard dictionary is being used by the server.";
+				break;
+			case NETWORK_ERRORCODE_WRONGSCRIPTSCHEMA:
+
+				szErrorString = "Your scripts send other fields than the server's. Load the same mods as the server.";
 				break;
 			default:
 
@@ -3106,6 +3113,13 @@ void CLIENT_SendCmd( void )
 		players[consoleplayer].oldbuttons = players[consoleplayer].cmd.ucmd.buttons;
 		return;
 	}
+
+	// [rc4l] features/zscript: the network events waiting, spectating or not.
+	zs::WriteNetEvents( );
+
+	// [rc4l] features/net-client: the player this client watches again when due, which decides the owner-only fields the server sends it.
+	if ( zx::netclient::DisplayPlayerDue( HUD_GetViewPlayer( )))
+		CLIENTCOMMANDS_ChangeDisplayPlayer( HUD_GetViewPlayer( ));
 
 	// Don't send movement information if we're spectating!
 	if ( players[consoleplayer].bSpectating )
@@ -8524,6 +8538,13 @@ void ServerCommands::FuaThingUserLight::Execute()
 void ServerCommands::FuaRemoveThingUserLight::Execute()
 {
 	zx::attachlight::RemoveFromServer( actor, FName( id.GetChars( )));
+}
+
+//*****************************************************************************
+//
+void ServerCommands::FuaInterfaceEvent::Execute()
+{
+	zs::InterfaceEventArrived( name.GetChars( ), arg1, arg2, arg3 );
 }
 
 //*****************************************************************************

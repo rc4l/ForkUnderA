@@ -447,6 +447,12 @@ enum
 	// carries: scale, roll and material (ENTITY PROPERTIES, below).
 	SNAPEV_PROPS = SNAPEV_SELFDESC | 1,
 
+	// [rc4l] An actor's replicated script fields under its own id: a field mask and the values it names (scriptwire_compute.h).
+	SNAPEV_SCRIPT = SNAPEV_SELFDESC | 2,
+
+	// [rc4l] A script object's, such as an event handler's, under id 0 as a mover's, its index among the objects leading the payload.
+	SNAPEV_OBJECT = SNAPEV_SELFDESC | 3,
+
 	SNAPEV_MAX = 31
 };
 
@@ -521,6 +527,8 @@ inline bool EventSelfDescKnown(BYTE type)
 	{
 	case SNAPEV_MOVER:	return true;
 	case SNAPEV_PROPS:	return true;
+	case SNAPEV_SCRIPT:	return true;
+	case SNAPEV_OBJECT:	return true;
 	default:			return false;
 	}
 }

@@ -156,6 +156,9 @@ static	LONG				g_lGameticOffset;
 // Maximum length our current demo can be.
 static	LONG				g_lMaxDemoLength;
 
+// [rc4l] The DEMOGAMEVERSION of the demo being read, which decides the header fields it has.
+static	LONG				g_lDemoVersion = DEMOGAMEVERSION;
+
 // [BB] Special player that is used to control the camera when playing demos in free spectate mode.
 static	player_t			g_demoCameraPlayer;
 
@@ -228,6 +231,9 @@ void CLIENTDEMO_BeginRecording( const char *pszDemoName )
 	// authenticate the maps.
 	NETWORK_MakeMapCollectionChecksum( );
 	g_ByteStream.WriteString( g_MapCollectionChecksum.GetChars( ) );
+
+	// [rc4l] features/zscript: the fields the demo's script events carry, as the handshake checks them.
+	g_ByteStream.WriteLong( static_cast<int>( zs::NetSchemaHash( )));
 
 /*
 	// Write cvars chunk.
@@ -302,6 +308,7 @@ bool CLIENTDEMO_ProcessDemoHeader( void )
 
 			// Read in the DEMOGAMEVERSION the demo was recorded with.
 			lDemoVersion = g_ByteStream.ReadShort();
+			g_lDemoVersion = lDemoVersion;
 			if ( lDemoVersion < MINDEMOVERSION )
 				I_Error( "Demo requires an older version of " GAMENAME "!\n" );
 
@@ -1088,12 +1095,14 @@ void CLIENTDEMO_ReadDemoWads( void )
 	// and display some hopefully helpful information
 	FString demoHash = g_ByteStream.ReadString();
 	FString demoMapHash = g_ByteStream.ReadString();
+	// [rc4l] features/zscript: a demo from 0x21D on names the script fields its events carry.
+	const bool demoSchemaMatches = ( g_lDemoVersion < 0x21D ) || ( static_cast<unsigned>( g_ByteStream.ReadLong( )) == zs::NetSchemaHash( ));
 
 	// Generate the map collection checksum on our end
 	NETWORK_MakeMapCollectionChecksum( );
 
 	if ( demoHash.Compare( g_lumpsAuthenticationMainChecksum ) != 0 ||
-	     demoMapHash.Compare( g_MapCollectionChecksum ) != 0 )
+	     demoMapHash.Compare( g_MapCollectionChecksum ) != 0 || !demoSchemaMatches )
 	{
 		if ( demo_pure )
 		{

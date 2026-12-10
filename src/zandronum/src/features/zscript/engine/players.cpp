@@ -17,6 +17,7 @@
 #undef DEFINE_ACTION_FUNCTION
 
 #include "features/zscript/zscript.h"
+#include "features/zscript/engine/netevents.h"
 #include "features/zscript/computation/events_compute.h"
 #include "features/zscript/vm/vm.h"
 
@@ -147,6 +148,8 @@ DEFINE_FIELD_SINGLE_X(LevelLocals, FLevelLocals, teamdamage, teamdamage)
 void TicStarting()
 {
 	ScriptConsolePlayer = ComputeScriptConsolePlayer(playeringame, MAXPLAYERS, zx::net::IsServer(), consoleplayer);
+	// [rc4l] The network events that arrived run before anything thinks, as UZDoom runs them from the tic's commands.
+	RunNetworkEvents();
 }
 
 // [rc4l] FUA's give, which sends the item to clients; givecheat's differences from a script's give are left out.

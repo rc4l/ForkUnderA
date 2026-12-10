@@ -24,6 +24,8 @@ struct LumpSource
 	virtual std::vector<int> ScriptRoots() const = 0;
 	// [rc4l] Told of each lump a script includes, which the engine authenticates for sv_pure as it does DECORATE's includes.
 	virtual void Included(int lump) const {}
+	// [rc4l] The lumps a load reads beside its scripts by short name, such as FUANET, in load order.
+	virtual std::vector<int> LumpsNamed(const char *name) const { return {}; }
 };
 
 // [rc4l] The source the compiler reads from; null reads as an empty file system.

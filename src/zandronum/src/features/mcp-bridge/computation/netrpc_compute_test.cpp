@@ -450,3 +450,13 @@ TEST(ComputePSpriteLayerJson, EveryFieldWithFractionsToAThousandth)
 		"\"scalex\":1.500,\"scaley\":0.250,\"rotation\":-30.000,\"pivotx\":0.500,\"pivoty\":1.000,\"alpha\":0.750,\"flags\":2063,\"translation\":589824,\"pawn\":true}",
 		ComputePSpriteLayerJson(row));
 }
+
+TEST(ComputeScriptObjectsJson, ListsEachObjectWithFieldsByIndex)
+{
+	std::vector<ScriptObjectRow> rows(3);
+	rows[0].index = 0; rows[0].cls = "Lib"; rows[0].script = "";
+	rows[1].index = 1; rows[1].cls = "ModHandler"; rows[1].script = "{\"ticks\":[70]}";
+	rows[2].index = 2; rows[2].cls = "Other\"Q"; rows[2].script = "{}";
+	EXPECT_EQ("\"objects\":[{\"i\":1,\"c\":\"ModHandler\",\"script\":{\"ticks\":[70]}},{\"i\":2,\"c\":\"Other\\\"Q\",\"script\":{}}]", ComputeScriptObjectsJson(rows));
+	EXPECT_EQ("\"objects\":[]", ComputeScriptObjectsJson({}));
+}

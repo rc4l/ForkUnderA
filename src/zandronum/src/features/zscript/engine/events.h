@@ -8,6 +8,7 @@
 #include "name.h"
 #include "zstring.h"
 #include "features/zscript/utility/vectors.h"
+#include "features/zscript/computation/events_compute.h"
 
 class AActor;
 struct FState;
@@ -79,6 +80,15 @@ struct FPlayerEvent
 	bool IsReturn = false;
 };
 
+// [rc4l] A console, network or interface event: who sent it, its name and three integers, and whether a command typed it.
+struct FConsoleEvent
+{
+	int Player = -1;
+	FString Name;
+	int Args[3] = { 0, 0, 0 };
+	bool IsManual = false;
+};
+
 struct FReplaceEvent
 {
 	PClass *Replacee = nullptr;
@@ -98,5 +108,8 @@ extern uint64_t HandledEvents;
 
 // [rc4l] Unregisters and destroys every handler, as a restart frees their classes.
 void ShutdownEventHandlers();
+
+// [rc4l] Sends an event to the static handlers and the level's on this machine, client or server, for the ui events and the network events' own scheduling.
+void SendEventHere(EScriptEvent ev, void *payload);
 
 } // namespace zs

@@ -4,8 +4,10 @@
 // [rc4l] What the engine calls in the ZScript feature: loading mods' scripts, running a script class's overrides, saving its fields and unloading.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 class AActor;
 class DObject;
@@ -13,6 +15,7 @@ class FArchive;
 class FName;
 struct line_t;
 struct PClass;
+struct BYTESTREAM_s;
 
 namespace zs {
 
@@ -33,6 +36,34 @@ void ArchiveScriptFields(DObject *obj, FArchive &arc);
 
 // [rc4l] The object's saved script fields as a JSON object of each field's values, or empty when its class has none (the bridge's world.actors script).
 std::string ScriptFieldsJson(DObject *obj);
+
+// [rc4l] Whether any script class has fields a snapshot carries, so a game without them sends no script bytes.
+bool HasNetFields();
+
+// [rc4l] An object's replicated fields as wire bytes in its schema's order, with its class defaults' and each field's audience; false when its class has none.
+bool NetFieldValues(DObject *obj, std::vector<std::string> &values, const std::vector<std::string> *&defaults, const std::vector<uint8_t> *&audiences);
+
+// [rc4l] Writes a payload's values, from at, into the fields mask names, an object pointer found by net id through objectOf; false when the payload does not fit the object's schema.
+bool ApplyNetFields(DObject *obj, uint64_t mask, const uint8_t *p, size_t len, size_t at, DObject *(*objectOf)(unsigned netId));
+
+// [rc4l] The hash of the replicated fields' schema, 0 for none, which both ends of a connection compare.
+uint32_t NetSchemaHash();
+
+// [rc4l] The script objects a snapshot names by index: the static event handlers, then the level's.
+unsigned NetObjectCount();
+DObject *NetObject(unsigned index);
+
+// [rc4l] A client's packet: its waiting network events, each sent in several packets (engine/netevents.cpp).
+void WriteNetEvents();
+
+// [rc4l] The server: one CLC_FUANETEVENT from a client's player, each sequence number taken once.
+void ReadNetEvent(int player, BYTESTREAM_s *stream);
+
+// [rc4l] A client: an SVC2_FUAINTERFACEEVENT from the server.
+void InterfaceEventArrived(const char *name, int a1, int a2, int a3);
+
+// [rc4l] A client's connection starts again, or with -1 this machine's own.
+void ForgetNetEvents(int player);
 
 // [rc4l] From LoadActors once the mods' scripts are built: the game's static event handlers, then their OnEngineInitialize.
 void StartStaticHandlers();

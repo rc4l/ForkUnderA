@@ -11,6 +11,7 @@
 #include "features/zscript/engine/library.h"
 #include "features/zscript/engine/actors.h"
 #include "features/zscript/engine/events.h"
+#include "features/zscript/engine/netwire.h"
 #include "features/zscript/compat/filesystem.h"
 #include "features/zscript/computation/evalsource_compute.h"
 #include "features/zscript/interface/eval.h"
@@ -30,6 +31,13 @@ struct WadLumps : LumpSource
 	void Read(int lump, void *dest) const override { Wads.ReadLump(lump, dest); }
 	FString FullName(int lump) const override { return Wads.GetLumpFullName(lump); }
 	FString ContainerName(int container) const override { return Wads.GetWadFullName(container); }
+	std::vector<int> LumpsNamed(const char *name) const override
+	{
+		std::vector<int> found;
+		int lastlump = 0, lump;
+		while ((lump = Wads.FindLump(name, &lastlump)) != -1) found.push_back(lump);
+		return found;
+	}
 	// [rc4l] Found as UZDoom's ParseScripts finds them, by the lump name ZSCRIPT.
 	std::vector<int> ScriptRoots() const override
 	{
@@ -54,6 +62,7 @@ void PrepareLoad()
 	SetLumpSource(&EngineLumps);
 	BeforeUnload = ShutdownEventHandlers;
 	InstallActorHooks();
+	InstallNetWireHooks();
 	ForgetActorClasses();
 }
 

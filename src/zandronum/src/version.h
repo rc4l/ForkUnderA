@@ -110,7 +110,8 @@ int GetRevisionNumber();
 // SoundActor pitch field below), so reusing their number would mean two different demo formats
 // sharing one version and every existing 0x21A demo being read with the wrong map-name width.
 // [Doruk-Aksoy] 0x21C: DEM_GIVECHEAT/DEM_TAKECHEAT amounts are longs (uzdoom@a2a1d214c0, which left the version alone).
-#define DEMOGAMEVERSION 0x21C	// [rc4l] 0x21A: SoundActor pitch field; 0x21B: full-length map names in demos
+// [rc4l] 0x21D: the scripts' replicated-field hash after the map checksum (features/zscript).
+#define DEMOGAMEVERSION 0x21D	// [rc4l] 0x21A: SoundActor pitch field; 0x21B: full-length map names in demos
 
 // Minimum demo version we can play.
 // Bump it whenever you change or remove existing DEM_ commands.

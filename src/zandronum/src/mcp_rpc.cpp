@@ -896,7 +896,24 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		std::string body = "{\"tic\":" + I( gametic ) + ",\"actors\":[";
 		const size_t n = std::min( rows.size(), (size_t)( limit > 0 ? limit : 0 ));
 		for ( size_t k = 0; k < n; k++ ) body += ( k ? "," : "" ) + zx::mcp::ComputeWorldActorJson( rows[k] );
-		body += "],\"count\":" + I( (long long)n ) + ",\"total\":" + I( (long long)rows.size() ) + "}";
+		body += "],\"count\":" + I( (long long)n ) + ",\"total\":" + I( (long long)rows.size() );
+		// [rc4l] script: the script objects a snapshot names by index too, such as event handlers, for netdiff to compare by index.
+		if ( withScript )
+		{
+			std::vector<zx::mcp::ScriptObjectRow> objects;
+			for ( unsigned k = 0; k < zs::NetObjectCount( ); k++ )
+			{
+				DObject *obj = zs::NetObject( k );
+				if ( obj == NULL ) continue;
+				zx::mcp::ScriptObjectRow o;
+				o.index = k;
+				o.cls = obj->GetClass( )->TypeName.GetChars( );
+				o.script = zs::ScriptFieldsJson( obj );
+				objects.push_back( o );
+			}
+			body += "," + zx::mcp::ComputeScriptObjectsJson( objects );
+		}
+		body += "}";
 		SendOk( id, body );
 	}
 	else if ( cmd == "world.sectorstate" || cmd == "world.sidestate" || cmd == "world.linestate" )

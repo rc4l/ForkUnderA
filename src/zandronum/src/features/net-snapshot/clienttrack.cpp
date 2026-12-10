@@ -21,6 +21,7 @@
 #include "features/net-snapshot/computation/ack_compute.h"
 #include "features/net-snapshot/computation/budget_compute.h"
 #include "sv_main.h"		// [Kaori-Chani] SERVER_IsValidClient, for the health summary
+#include "features/net-snapshot/scriptevents.h"
 
 using namespace zx::netsnapshot;
 
@@ -64,6 +65,14 @@ struct SnapSentProps
 };
 }
 
+// [rc4l] One script field event as sent, by the token its ack or loss names to the channel.
+namespace {
+struct SnapSentScript
+{
+	uint32_t			token;
+};
+}
+
 // One mover record as sent, by seq, which is the whole dirty test.
 namespace {
 struct SnapSentMover
@@ -94,6 +103,7 @@ struct SnapPendingFrame
 	TArray<SnapSentPSprite>	psprRecords;
 	TArray<SnapSentMover>	moverRecords;
 	TArray<SnapSentProps>	propRecords;
+	TArray<SnapSentScript>	scriptRecords;
 };
 
 // One branch event waiting to go to one client, sent as blind copies and then
@@ -302,6 +312,9 @@ static void snapcl_ForgetWorld(SnapClientState& cl)
 	if (cl.propsTold != NULL)
 		memset(cl.propsTold, 0, SNAP_MAXID);
 
+	// [rc4l] Every script row goes again too.
+	ScriptForgetClient((unsigned int)(&cl - g_clients));
+
 	// Zero is nothing sent, so every mover goes again, from the first slot.
 	memset(cl.moverSentSeq, 0, sizeof(cl.moverSentSeq));
 	memset(cl.propSentGen, 0, sizeof(cl.propSentGen));
@@ -435,6 +448,8 @@ static void snapcl_ApplyFrame(SnapClientState& cl, const SnapPendingFrame& pf)
 			cl.unackedMask[rec.id] = 0;
 			cl.maybe[rec.id] = 0;
 			cl.propsTold[rec.id] = 0;
+			// [rc4l] The client lets its copy go, so a return starts from the class defaults.
+			ScriptForgetKey((unsigned int)(&cl - g_clients), ScriptChannel::ActorKey(rec.id));
 			// The newest leave folds, so the marker is done (an older one's
 			// must not clear a newer leave's).
 			if (cl.leaving[rec.id] && (pf.frame >= cl.leaveFrame[rec.id]))
@@ -531,6 +546,10 @@ static void snapcl_ApplyFrame(SnapClientState& cl, const SnapPendingFrame& pf)
 		if (pr.slot < SNAPPROP_MAXSLOTS)
 			cl.propBelievedGen[pr.slot] = pr.gen;
 	}
+
+	// [rc4l] Script rows by the token each carried.
+	for (unsigned int i = 0; i < pf.scriptRecords.Size(); ++i)
+		ScriptAcked((unsigned int)(&cl - g_clients), pf.scriptRecords[i].token);
 
 	// Mover rows likewise, on the seq the record CARRIED: the slot may have
 	// transitioned since, and the live value would mark that delivered too.
@@ -975,6 +994,12 @@ void zx::netsnapshot::OnAck(unsigned int client, unsigned int seq, unsigned int 
 				cl.propsTold[pf.propRecords[r].id] = 0;
 				++g_repairedProps;
 			}
+		}
+		// [rc4l] Script rows too, the channel sending each field the datagram carried again.
+		for (unsigned int r = 0; r < pf.scriptRecords.Size(); ++r)
+		{
+			ScriptLost(client, pf.scriptRecords[r].token);
+			bRepaired = true;
 		}
 		// Movers too, the reverted seq re-sending the whole body next frame.
 		for (unsigned int r = 0; r < pf.moverRecords.Size(); ++r)
@@ -1592,6 +1617,7 @@ enum
 	SNAPEMIT_PSPRITE,
 	SNAPEMIT_MOVER,
 	SNAPEMIT_PROPS,
+	SNAPEMIT_SCRIPT,
 	SNAPEMIT_NOROW
 };
 
@@ -1604,6 +1630,7 @@ struct SnapEmitRec
 	SnapSentPSprite	psent;		// SNAPEMIT_PSPRITE
 	SnapSentMover	msent;		// SNAPEMIT_MOVER
 	SnapSentProps	prsent;		// SNAPEMIT_PROPS
+	SnapSentScript	ssent;		// SNAPEMIT_SCRIPT
 	WORD			id;
 	BYTE			kind;
 	// Body bytes, mask and payload, the id written at encode after the cut.
@@ -2387,6 +2414,36 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 		}
 		if (marked > 0)
 			cl.propTellCursor = (cl.propTellCursor + examined) % marked;
+	}
+
+	// ---- then replicated script fields, within their share ----
+	//
+	// [rc4l] An actor's go once the client holds it, or for a player's pawn, which it always does; an object's always.
+	{
+		const unsigned int share = (budgetBytes * SNAPCL_SCRIPT_SHARE_PCT) / 100;
+		const unsigned int room = (g_prefixBytes < budgetBytes) ? (budgetBytes - g_prefixBytes) : 0;
+		const int watching = (int)SERVER_GetClient(client)->ulDisplayPlayer;
+		const std::vector<ScriptSend> sends = ScriptDue(client, watching, [&cl](uint32_t key)
+		{
+			if (ScriptChannel::IsObject(key))
+				return true;
+			if ((key < SNAP_MAXID) && (cl.present != NULL) && (cl.present[key] != 0))
+				return true;
+			for (unsigned int pl = 0; pl < MAXPLAYERS; ++pl)
+				if (playeringame[pl] && (PlayerReservedId(pl) == key))
+					return true;
+			return false;
+		}, (share < room) ? share : room);
+		for (const ScriptSend & send : sends)
+		{
+			BYTE srec[SNAP_MAX_EVENT_BYTES];
+			srec[0] = (BYTE)(SNAPGRP_EVENT | (ScriptChannel::IsObject(send.key) ? SNAPEV_OBJECT : SNAPEV_SCRIPT));
+			srec[1] = (BYTE)send.payload.size();
+			memcpy(srec + 2, send.payload.data(), send.payload.size());
+			SnapEmitRec & er = snapcl_PushPrefix(srec, 2 + (unsigned int)send.payload.size(),
+				ScriptChannel::IsObject(send.key) ? 0 : (WORD)send.key, SNAPEMIT_SCRIPT);
+			er.ssent.token = send.token;
+		}
 	}
 
 	// ---- then psprite state, before the priority drain ----
@@ -3260,6 +3317,8 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				er.prsent.offset = recOffset;
 				pf.propRecords.Push(er.prsent);
 			}
+			else if (er.kind == SNAPEMIT_SCRIPT)
+				pf.scriptRecords.Push(er.ssent);
 			if (fua_snap_wirecensus && er.census)
 				snapcl_CensusRecord(er.censusTier, er.id, er.censusMask,
 					idBytes + er.len, idBytes, recOffset, er.censusState);

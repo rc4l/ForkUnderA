@@ -37,6 +37,7 @@
 #include "r_utility.h"	// [Kaori-Chani] r_NoInterpolate, which forces the frac to 1
 #include "i_tictime.h"
 #include "p_effect.h"	// [Kaori-Chani] P_RegisterEffectActor, for the mirrors
+#include "features/net-snapshot/scriptevents.h"
 #include "features/framephase/framephase.h"	// [Kaori-Chani] the loop's own sim and display times
 #include "network.h"
 #include "cl_main.h"		// CLIENT_MoveThing, for the real player actors
@@ -1301,6 +1302,7 @@ void zx::netsnapshot::LevelUnloaded()
 	// [Kaori-Chani] Held sets too: the next map reissues the ids, and a set kept here would
 	// dress the mirror that takes one.
 	g_ghostProps.Clear();
+	ScriptClientForget();
 	memset(g_ghostAlpha, 0, sizeof(g_ghostAlpha));
 	memset(g_ghostSprite, 0, sizeof(g_ghostSprite));
 	g_pointSounds.Clear();
@@ -1469,6 +1471,7 @@ void zx::netsnapshot::GhostClearAll()
 	// With the ghosts: across a map change an id is handed out again, and a set left here
 	// would dress whatever takes it.
 	g_ghostProps.Clear();
+	ScriptClientForget();
 	memset(g_ghostAlpha, 0, sizeof(g_ghostAlpha));
 	memset(g_ghostSprite, 0, sizeof(g_ghostSprite));
 	g_pointSounds.Clear();

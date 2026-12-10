@@ -90,18 +90,17 @@ void BecomeStub(VMScriptFunction *func, WarnKind kind)
 	Stubs[func] = { kind, false };
 }
 
-// [rc4l] The mod's container a compile context's code comes from, or -1 for code outside any lump.
-int ContainerOf(const FCompileContext &ctx)
-{
-	return ctx.Lump < 0 ? -1 : fileSystem.GetFileContainer(ctx.Lump);
-}
-
 FString Place(const FScriptPosition &where)
 {
 	return ComputeWarningPlace(where.FileName.GetChars(), where.ScriptLine).c_str();
 }
 
 } // namespace
+
+int ContainerOf(const FCompileContext &ctx)
+{
+	return ctx.Lump < 0 ? -1 : fileSystem.GetFileContainer(ctx.Lump);
+}
 
 VMFunction *MakeNativeStub(PContainerType *owner, const char *name, NativeStatus status)
 {

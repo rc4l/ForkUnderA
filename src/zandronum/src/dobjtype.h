@@ -16,6 +16,7 @@ namespace zs
 	class PField;
 	class PSymbol;
 	class VMFunction;
+	struct NetSchema;
 	typedef std::pair<const PType *, unsigned> FTypeAndOffset;
 	// [rc4l] The size a placeholder class has until its definition is compiled.
 	static const unsigned int TentativeClass = ~0u;
@@ -192,6 +193,7 @@ struct PClass
 	TArray<zs::PField *> Fields;
 	zs::PClassType		*VMType = nullptr;
 	uint8_t				 ScriptOverrides = 0;	// [rc4l] features/zscript: which engine virtuals a script override replaces (zs::EScriptOverride)
+	const zs::NetSchema	*ScriptNetSchema = nullptr;	// [rc4l] features/zscript: the fields of this class a snapshot carries, none for most
 	TArray<FName>		 SealedRestriction;
 	const std::pair<size_t, zs::PType *> *ArrayPointers = nullptr;	// dynamic arrays holding object pointers
 	const std::pair<size_t, zs::PType *> *MapPointers = nullptr;	// maps holding object pointers

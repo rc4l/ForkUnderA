@@ -25,6 +25,7 @@ const KindWords Words[int(WarnKind::Count)] = {
 	{ "skipped", "skipped lump", "skipped lumps" },
 	{ "never-runs", "override that never runs", "overrides that never run" },
 	{ "consoleplayer", "function reading consoleplayer in play", "functions reading consoleplayer in play" },
+	{ "netfield", "replicated field FUA cannot send", "replicated fields FUA cannot send" },
 };
 
 } // namespace

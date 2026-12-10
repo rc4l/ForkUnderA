@@ -96,6 +96,9 @@ A server script's particle (ACS `SpawnParticle`, `features/acs-parity`) is a one
 itself: `SendParticle` (`effects.h`) sends it unreliably to each client whose view is within `kParticleSendRange` of it,
 at most `kParticlesPerTic` a tic each, counting the rest in `net/particles_unsent`; a joiner gets none.
 
+A server script's `SendInterfaceEvent` (`features/zscript`) goes to the one player's client it names, reliably
+(`SendInterfaceEvent`, `effects.h`); a player with no client, a bot, gets nothing.
+
 ## Owns
 
 `sv_commands.cpp`, `sv_commands.h`, `network/packetarchive.cpp` and `network/packetarchive.h`.

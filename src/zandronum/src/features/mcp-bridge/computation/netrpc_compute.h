@@ -84,6 +84,17 @@ struct WorldActorRow
 
 std::string ComputeWorldActorJson(const WorldActorRow &row);
 
+// [rc4l] A script object world.actors lists beside the actors: its index among the objects a snapshot names, its class, and its script fields as a JSON object.
+struct ScriptObjectRow
+{
+	unsigned index = 0;
+	std::string cls;
+	std::string script;
+};
+
+// [rc4l] The objects as world.actors' "objects" member, those without script fields left out.
+std::string ComputeScriptObjectsJson(const std::vector<ScriptObjectRow> &rows);
+
 // [rc4l] Rows in network id order, so two instances list the same actors in the same order whatever their thinker lists hold.
 void ComputeSortActorRows(std::vector<WorldActorRow> &rows);
 

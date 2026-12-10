@@ -171,6 +171,11 @@ void SerializeScriptFields(DObject *obj, FieldArchive &arc)
 	for (const PField *field : fields) ArchiveValue(field->Type, (uint8_t *)obj + field->Offset, arc);
 }
 
+void ArchiveFieldAt(void *base, const PField *field, FieldArchive &arc)
+{
+	ArchiveValue(field->Type, (uint8_t *)base + field->Offset, arc);
+}
+
 void ListScriptFields(DObject *obj, FieldArchive &arc)
 {
 	TArray<const PField *> fields;

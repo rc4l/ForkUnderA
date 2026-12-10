@@ -14,6 +14,8 @@ struct PClass;
 
 namespace zs {
 
+class PField;
+
 // [rc4l] The values a save holds, which the engine reads and writes through FArchive; the same calls read when Storing is false.
 class FieldArchive
 {
@@ -42,5 +44,8 @@ void SerializeScriptFields(DObject *obj, FieldArchive &arc);
 
 // [rc4l] Reads the object's saved script fields in declaration order, each named before its values, for an archive that only reads.
 void ListScriptFields(DObject *obj, FieldArchive &arc);
+
+// [rc4l] One field of the object or defaults block at base, through arc.
+void ArchiveFieldAt(void *base, const PField *field, FieldArchive &arc);
 
 } // namespace zs

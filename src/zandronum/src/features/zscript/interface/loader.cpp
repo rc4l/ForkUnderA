@@ -15,6 +15,7 @@
 #include "features/zscript/backend/vmbuilder.h"
 #include "features/zscript/interface/loadreport.h"
 #include "features/zscript/interface/eventslots.h"
+#include "features/zscript/interface/netfields.h"
 #include "features/zscript/interface/overrides.h"
 #include "features/zscript/interface/standins.h"
 
@@ -54,6 +55,7 @@ void FreeScriptData()
 	ClearStandIns();
 	ClearScriptOverrides();
 	ClearEventSlots();
+	ClearNetFields();
 	for (auto cls : PClass::m_Types) cls->ForgetScriptData();
 	VMFunction::DeleteAll();
 	ClearImports();
@@ -119,6 +121,7 @@ static void FinishLoad()
 	Loaded = true;
 	FindScriptOverrides();
 	FindEventSlots();
+	BuildNetSchemas();
 	PrintLoadSummaries();
 }
 

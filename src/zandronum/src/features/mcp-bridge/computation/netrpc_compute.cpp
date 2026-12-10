@@ -66,6 +66,19 @@ std::string ComputeNetClientJson(const NetClientRow &row)
 		",\"spectating\":" + (row.spectating ? "true" : "false") + ",\"bot\":" + (row.bot ? "true" : "false") + ",\"account\":" + Quoted(row.account) + "}";
 }
 
+std::string ComputeScriptObjectsJson(const std::vector<ScriptObjectRow> &rows)
+{
+	std::string out = "\"objects\":[";
+	bool first = true;
+	for (const ScriptObjectRow &row : rows)
+	{
+		if (row.script.empty()) continue;
+		out += (first ? "" : ",") + std::string("{\"i\":") + std::to_string(row.index) + ",\"c\":" + Quoted(row.cls) + ",\"script\":" + row.script + "}";
+		first = false;
+	}
+	return out + "]";
+}
+
 std::string ComputeWorldActorJson(const WorldActorRow &row)
 {
 	return "{\"netid\":" + std::to_string(row.netId) + ",\"c\":" + Quoted(row.cls) + ",\"x\":" + Num(row.x) + ",\"y\":" + Num(row.y) + ",\"z\":" + Num(row.z) + ",\"px\":" + Num(row.prevX) + ",\"py\":" + Num(row.prevY) + ",\"pz\":" + Num(row.prevZ) + ",\"rad\":" + Num(row.radius) + ",\"hgt\":" + Num(row.height) + ",\"fz\":" + Num(row.floorZ) + ",\"clip\":" + Num(row.floorClip) +

@@ -29,6 +29,9 @@
 // rather than beside it, since branches scale with world activity.
 #define SNAPCL_EVENT_SHARE_PCT	30
 
+// [rc4l] The share replicated script fields may take, so a mod writing many fields each tic cannot starve the world.
+#define SNAPCL_SCRIPT_SHARE_PCT	25
+
 namespace zx { namespace netsnapshot {
 
 void ServerInit();

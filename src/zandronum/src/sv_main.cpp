@@ -2255,6 +2255,14 @@ void SERVER_SetupNewConnection( BYTESTREAM_s *pByteStream, bool bNewPlayer )
 		return;
 	}
 
+	// [rc4l] features/zscript: both ends must replicate the same script fields, or a snapshot's script events would not read.
+	if ( static_cast<unsigned>( pByteStream->ReadLong() ) != zs::NetSchemaHash() )
+	{
+		SERVER_ClientError( lClient, NETWORK_ERRORCODE_WRONGSCRIPTSCHEMA );
+		return;
+	}
+	zs::ForgetNetEvents( lClient );
+
 	// [rc4l] Anonymous accounts: mint this slot's challenge, or replay the one it already has.
 	if ( SERVER_FuaAuthReadHello( lClient, pByteStream ) == false )
 	{
@@ -2694,6 +2702,10 @@ void SERVER_ClientError( ULONG ulClient, ULONG ulErrorCode )
 	case NETWORK_ERRORCODE_WRONGZSTDDICTIONARY:
 
 		printMessage.Format( "Mismatched Zstandard dictionary.\n" );
+		break;
+	case NETWORK_ERRORCODE_WRONGSCRIPTSCHEMA:
+
+		printMessage.Format( "Mismatched script fields.\n" );
 		break;
 	}
 
@@ -5307,6 +5319,11 @@ bool SERVER_ProcessCommand( LONG lCommand, BYTESTREAM_s *pByteStream )
 
 		// Client is sending a remote control command to the server.
 		return ( server_RCONCommand( pByteStream ));
+	case CLC_FUANETEVENT:
+
+		// [rc4l] features/zscript: a network event for NetworkProcess, from this client's player.
+		zs::ReadNetEvent( g_lCurrentClient, pByteStream );
+		return ( false );
 	case CLC_SNAPSHOTACK:
 
 		// [Kaori-Chani] features/net-snapshot: the newest snapshot datagram the client has, and

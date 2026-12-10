@@ -1875,6 +1875,8 @@ add_executable( zdoom WIN32
 	features/zscript/engine/saves.cpp
 	features/zscript/engine/events.cpp
 	features/zscript/engine/players.cpp
+	features/zscript/engine/netwire.cpp
+	features/zscript/engine/netevents.cpp
 	zzautozend.cpp
 )
 
@@ -2250,6 +2252,7 @@ add_library( netsnapshot_layers OBJECT
 	features/net-snapshot/localpred.cpp
 	features/net-snapshot/movers.cpp
 	features/net-snapshot/polyobj.cpp
+	features/net-snapshot/scriptevents.cpp
 	features/net-snapshot/record.cpp
 # [Kaori-Chani] The format layer, which the tests have built all along and the game needs now that
 # it links the rest: a .zsnap frame is zstd, built above as fua_zstd.

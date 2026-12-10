@@ -33,6 +33,7 @@
 #include "features/zscript/compat/printf.h"
 #include "features/zscript/utility/sc_man.h"
 #include "features/zscript/interface/standins.h"
+#include "features/zscript/interface/netfields.h"
 
 namespace zs {
 
@@ -7715,6 +7716,8 @@ FxExpression *FxStructMember::Resolve(FCompileContext &ctx)
 		delete this;
 		return nullptr;
 	}
+	// [rc4l] A play field a mod's ui code reads replicates to clients.
+	NoteNetFieldRead(membervar, classx, ctx);
 
 	BarrierSide = scopeBarrier.sidelast;
 	if (classx->ExprType == EFX_StructMember && ExprType == EFX_StructMember) // note: only do this for structs now

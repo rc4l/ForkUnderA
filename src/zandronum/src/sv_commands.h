@@ -396,6 +396,7 @@ void	SERVERCOMMANDS_FuaThingBurrow( AActor *pActor, const zx::burrow::WireRun &r
 void	SERVERCOMMANDS_FuaThingStick( AActor *pActor, const zx::sticky::WireStick &stick, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [MGOOOOOO] features/sticky
 void	SERVERCOMMANDS_FuaThingUserLight( AActor *pActor, const zx::attachlight::UserLight &light, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] A_AttachLightDef and A_AttachLight
 void	SERVERCOMMANDS_FuaRemoveThingUserLight( AActor *pActor, const char *id, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] A_RemoveLight
+void	SERVERCOMMANDS_FuaInterfaceEvent( const char *name, int arg1, int arg2, int arg3, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [rc4l] SendInterfaceEvent
 void	SERVERCOMMANDS_FuaSetPlayerField( AActor *pActor, int field, int element, int value, const char *text, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] features/acs-player-fields
 void	SERVERCOMMANDS_SetThingSpriteFrame( AActor *pActor, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] A_CopySpriteFrame
 void	SERVERCOMMANDS_SetThingViewAngles( AActor *pActor, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] A_SetViewAngle and the rest

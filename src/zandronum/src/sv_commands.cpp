@@ -622,6 +622,19 @@ void SERVERCOMMANDS_FuaThingUserLight( AActor *pActor, const zx::attachlight::Us
 //*****************************************************************************
 //
 // [Doruk-Aksoy] features/attach-light: A_RemoveLight's id.
+// [rc4l] features/zscript: SendInterfaceEvent's event, for one client's InterfaceProcess.
+void SERVERCOMMANDS_FuaInterfaceEvent( const char *name, int arg1, int arg2, int arg3, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	ServerCommands::FuaInterfaceEvent command;
+	command.SetName( name );
+	command.SetArg1( arg1 );
+	command.SetArg2( arg2 );
+	command.SetArg3( arg3 );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+//
 void SERVERCOMMANDS_FuaRemoveThingUserLight( AActor *pActor, const char *id, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
 	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_EXISTENCE ))

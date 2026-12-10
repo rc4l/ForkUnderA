@@ -109,6 +109,8 @@ void	CLIENTCOMMANDS_ACSSendString( int script, const char* pszString );
 void	CLIENTCOMMANDS_MorphCheat ( const char *pszMorphClass );
 void	CLIENTCOMMANDS_FullUpdateReceived ( void );
 void	CLIENTCOMMANDS_SnapshotAck ( int seq, unsigned int history, BYTE soundIds );	// [Kaori-Chani]
+namespace zs { struct NetEventCall; }
+void	CLIENTCOMMANDS_FuaNetEvent ( uint16_t seq, const zs::NetEventCall &call );	// [rc4l] features/zscript
 void	CLIENTCOMMANDS_InfoCheat( AActor* mobj, bool extended );
 void	CLIENTCOMMANDS_WarpCheat( fixed_t x, fixed_t y );
 void	CLIENTCOMMANDS_KillCheat( const char* what );

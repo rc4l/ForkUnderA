@@ -119,7 +119,7 @@ void Send(EScriptEvent ev, void *payload = nullptr, int audience = ToBoth)
 bool Register(HandlerList &list, DStaticEventHandler *handler)
 {
 	if (handler == nullptr || (handler->ObjectFlags & OF_EuthanizeMe) || list.Holds(handler)) return false;
-	if (EventMask(handler->GetClass()) & ComputeEventBit(EV_OnRegister)) Call(handler, EV_OnRegister, nullptr);
+	if ((EventMask(handler->GetClass()) & ComputeEventBit(EV_OnRegister)) && PlayCodeRunsHere()) Call(handler, EV_OnRegister, nullptr);
 	TArray<int> orders;
 	for (auto h : list.All) orders.Push(h->Order);
 	list.All.Insert(ComputeHandlerInsertAt(orders.Data(), orders.Size(), handler->Order), handler);
@@ -132,7 +132,7 @@ bool Register(HandlerList &list, DStaticEventHandler *handler)
 bool Unregister(HandlerList &list, DStaticEventHandler *handler, bool destroying)
 {
 	if (!list.Holds(handler)) return false;
-	if (EventMask(handler->GetClass()) & ComputeEventBit(EV_OnUnregister)) Call(handler, EV_OnUnregister, nullptr);
+	if ((EventMask(handler->GetClass()) & ComputeEventBit(EV_OnUnregister)) && PlayCodeRunsHere()) Call(handler, EV_OnUnregister, nullptr);
 	for (unsigned i = 0; i < list.All.Size(); i++)
 	{
 		if (list.All[i] == handler) list.All.Delete(i);
@@ -184,9 +184,28 @@ void SendPlayer(EScriptEvent ev, int num)
 
 } // namespace
 
+void SendEventHere(EScriptEvent ev, void *payload)
+{
+	if (!(HandledEvents & ComputeEventBit(ev))) return;
+	CallList(Statics, ev, payload, false);
+	CallList(Levels, ev, payload, false);
+}
+
 bool PlayCodeRunsHere()
 {
 	return !zx::net::InClientMode();
+}
+
+unsigned NetObjectCount()
+{
+	return Statics.All.Size() + Levels.All.Size();
+}
+
+DObject *NetObject(unsigned index)
+{
+	if (index < Statics.All.Size()) return Statics.All[index];
+	index -= Statics.All.Size();
+	return index < Levels.All.Size() ? Levels.All[index] : nullptr;
 }
 
 void ShutdownEventHandlers()
@@ -228,7 +247,8 @@ void StartMapHandlers()
 	Loading = true;
 	EnteredWhileLoading.Clear();
 	if (newGame) Send(EV_NewGame, nullptr, ToStatics);
-	if (!ScriptsLoaded() || !PlayCodeRunsHere() || savegamerestore) return;
+	// [rc4l] A client makes the level's handlers too, for its ui code and the fields the server sends them, and runs none of their play code.
+	if (!ScriptsLoaded() || savegamerestore) return;
 	for (const FString &name : gameinfo.EventHandlers)
 	{
 		const PClass *type = HandlerClass(name);

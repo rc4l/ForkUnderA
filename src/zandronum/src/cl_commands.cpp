@@ -68,6 +68,8 @@
 // [MGOOOOOO] Predicate for when the full 32-bit button set must be transmitted.
 #include "features/jumpifinput/computation/jumpifinput_compute.h"
 #include "computation/acsuserinfo_compute.h"   // [rc4l] ComputeSendsUserinfoCvar
+#include "features/net-client/netclient.h"   // [rc4l] DisplayPlayerSent
+#include "features/zscript/computation/netevent_compute.h"   // [rc4l] ComputeWriteNetEvent
 
 //*****************************************************************************
 //	VARIABLES
@@ -686,6 +688,8 @@ void CLIENTCOMMANDS_ChangeDisplayPlayer( LONG lDisplayPlayer )
 {
 	CLIENT_GetLocalBuffer( )->ByteStream.WriteByte( CLC_CHANGEDISPLAYPLAYER );
 	CLIENT_GetLocalBuffer( )->ByteStream.WriteByte( lDisplayPlayer );
+	// [rc4l] features/net-client: the next packets repeat it, since a lost client packet is never resent.
+	zx::netclient::DisplayPlayerSent( lDisplayPlayer );
 }
 
 //*****************************************************************************
@@ -835,6 +839,15 @@ void CLIENTCOMMANDS_SnapshotAck ( int seq, unsigned int history, BYTE soundIds )
 	CLIENT_GetLocalBuffer( )->ByteStream.WriteLong( (int)history );
 	// [Kaori-Chani] The sound table's answer rides every ack; nothing is retransmitted here.
 	CLIENT_GetLocalBuffer( )->ByteStream.WriteByte( soundIds );
+}
+
+//*****************************************************************************
+//
+// [rc4l] features/zscript: a network event for the server's NetworkProcess, its sequence number letting the server take each copy once.
+void CLIENTCOMMANDS_FuaNetEvent ( uint16_t seq, const zs::NetEventCall &call )
+{
+	CLIENT_GetLocalBuffer( )->ByteStream.WriteByte( CLC_FUANETEVENT );
+	zs::ComputeWriteNetEvent( CLIENT_GetLocalBuffer( )->ByteStream, seq, call );
 }
 
 //*****************************************************************************

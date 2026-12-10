@@ -35,7 +35,7 @@ export function trialFiles(dir, read = fs.readFileSync, list = (d) => fs.readdir
 export function trialSpec(name, dir = path.join(TRIALS_DIR, name), read = fs.readFileSync) {
   const spec = JSON.parse(read(path.join(dir, "trial.json"), "utf8"));
   return { name, dir, what: spec.what || name, checks: spec.checks || [], map: spec.map || "MAP01", settleTics: spec.settleTics || SETTLE_TICS, warnings: spec.warnings || null, uzdoom: spec.uzdoom || "loads", summon: spec.summon || null, saveload: spec.saveload || null, hosted: spec.hosted || null, room: !!spec.room,
-    steps: spec.steps || [], clientChecks: spec.clientChecks || {}, netfields: spec.netfields || null };
+    steps: spec.steps || [], clientChecks: spec.clientChecks || {}, serverChecks: spec.serverChecks || null, netfields: spec.netfields || null };
 }
 
 // [rc4l] A square lit room with four player starts facing east, for a trial that must not depend on the IWAD's map.
@@ -137,14 +137,24 @@ export function runTrialInUzdoom(spec, opts = {}) {
   return verdict(`${spec.name} uzdoom`, [...faults, ...judgeTrialLog(spec, log)], spec.what);
 }
 
-// [rc4l] The trial on ours: launched into its map, its class summoned, given its tics, saved and loaded when it asks, then judged by the engine's log and the load warnings fua_zs_warnings lists.
-export function judgeLaunchFor(spec, exec = cap.exec, waitTics = cap.waitTics) {
+// [rc4l] A trial's player steps on a launch without a server, those naming another role left to netplay.
+export async function runLaunchSteps(c, steps, { exec = cap.exec, waitTics = cap.waitTics, press = pressKey } = {}) {
+  for (const s of steps.filter((s) => (s.role || "player") === "player")) {
+    if (s.exec) await exec(c, s.exec);
+    if (s.key) await press(c, s.key);
+    if (s.tics) await waitTics(c, s.tics);
+  }
+}
+
+// [rc4l] The trial on ours: launched into its map, its class summoned, its player steps run, given its tics, saved and loaded when it asks, then judged by the engine's log and the load warnings fua_zs_warnings lists.
+export function judgeLaunchFor(spec, exec = cap.exec, waitTics = cap.waitTics, press = pressKey) {
   return async (c, inst, label) => {
     const files = [inst.log, inst.stdioLog];
     const marks = () => files.map((f) => readLog(f).length);
     const since = (at) => files.map((f, i) => readLog(f).slice(at[i])).join("\n");
     const log = () => since([0, 0]);
     if (spec.summon) await exec(c, `summon ${spec.summon}`);
+    await runLaunchSteps(c, spec.steps || [], { exec, waitTics, press });
     const faults = [];
     if (spec.saveload) {
       await waitTics(c, spec.saveload.saveAfterTics);
@@ -185,7 +195,7 @@ export async function runTrialSteps(set, steps, { exec = cap.exec, waitTics = ca
 
 const logOf = (m) => [m.inst?.log, m.inst?.stdioLog].map(readLog).join("\n");
 
-// [rc4l] The trial on a server: given its tics once every client is in, its steps run, a late joiner added when the configuration asks and given the tics again, then judged by the server's log, each client's own checks by role, and each client's world and named script fields held to the server's.
+// [rc4l] The trial on a server: given its tics once every client is in, its steps run, a late joiner added when the configuration asks and given the tics again, then judged by the server's log against its own checks when it has them, each client's own checks by role, and each client's world and named script fields held to the server's.
 export function judgeHostedFor(spec, { waitTics = cap.waitTics, agreement = clientAgreement, steps = runTrialSteps, join = addClient } = {}) {
   return async (set, label, { config = {} } = {}) => {
     await waitTics(set.server.c, spec.settleTics);
@@ -194,7 +204,7 @@ export function judgeHostedFor(spec, { waitTics = cap.waitTics, agreement = clie
       await join(set, { role: "latejoin" });
       await waitTics(set.server.c, spec.settleTics);
     }
-    const own = verdict(`${spec.name} ${label}`, judgeTrialLog(spec, logOf(set.server)), spec.what);
+    const own = verdict(`${spec.name} ${label}`, judgeTrialLog({ ...spec, checks: spec.serverChecks || spec.checks }, logOf(set.server)), spec.what);
     const clients = set.clients.filter((c) => spec.clientChecks[c.role]).map((c) =>
       verdict(`${spec.name} ${label} ${c.role} player ${c.player}`, judgeChecks(spec.clientChecks[c.role], trialResults(logOf(c)).results), `its checks pass (${spec.clientChecks[c.role].join(", ") || "none expected"})`));
     const agreed = await agreement(set.server.c, set.clients, `${spec.name} ${label}`, undefined, spec.netfields ? { netfields: spec.netfields } : {});

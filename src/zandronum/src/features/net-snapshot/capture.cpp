@@ -74,6 +74,7 @@
 #include "m_misc.h"	// M_GetFuaUserPath, the folder the module writes in
 #include "cmdlib.h"	// CreatePath, which makes it
 #include "features/net-snapshot/selftest.h"
+#include "features/net-snapshot/scriptevents.h"
 #include "r_data/r_translate.h"	// TRANSLATION_SHIFT, NUM_TRANSLATION_TABLES
 #include "p_spec.h"				// DPlat, DDoor, DScroller, DPusher, ...
 #include "p_local.h"			// DPolyAction and its subclasses
@@ -3928,6 +3929,7 @@ static void snap_CaptureAndMeasure()
 	g_huntingMonsters = 0;
 	g_liveMonsters = 0;
 	g_ownedSkipped = 0;
+	ScriptPassBegin();
 	{
 		TThinkerIterator<AActor> iterator;
 		// [Kaori-Chani] The step moves into the header because the body's continues would
@@ -4007,8 +4009,10 @@ static void snap_CaptureAndMeasure()
 			g_capturePriority.Push(pri);
 			// Its properties, where a script moved any off the class defaults.
 			snap_PropCapture(pActor);
+			ScriptNoteActor(pActor);
 		}
 	}
+	ScriptPassEnd();
 	// [Kaori-Chani] One pass a tic, so the bracket costs nothing beside it.
 	const tictime_raw_t sweepStart = TIC_GetRawCounter();
 	snap_PropSweepEnd();

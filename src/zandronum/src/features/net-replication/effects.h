@@ -48,6 +48,9 @@ void SendSpriteAngles(AActor *actor);
 // [Doruk-Aksoy] features/line-specials: Line_SetAutomapFlags marking a line mapped or not, one change each client makes to its own mapped lines.
 void SendLineMapped(int line);
 
+// [rc4l] features/zscript: SendInterfaceEvent's event, on a server, to one player's client when it has one.
+void SendInterfaceEvent(int player, const char *name, const int args[3]);
+
 }} // namespace zx::netreplication
 
 #endif // ZX_NETREPLICATION_EFFECTS_H

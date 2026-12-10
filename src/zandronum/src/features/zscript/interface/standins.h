@@ -22,6 +22,9 @@ class PType;
 struct FCompileContext;
 struct FScriptPosition;
 
+// [rc4l] The mod's container a compile context's code comes from, or -1 for code outside any lump.
+int ContainerOf(const FCompileContext &ctx);
+
 // [rc4l] A stub for a library native that is not bound, which warns the first time it runs and returns empty values.
 VMFunction *MakeNativeStub(PContainerType *owner, const char *name, NativeStatus status);
 

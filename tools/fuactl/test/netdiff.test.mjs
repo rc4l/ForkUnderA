@@ -118,6 +118,16 @@ test("netdiff sets the client's actors against the server at its heard tic and l
   assert.equal(r.compared.actors, 2);
 });
 
+test("netdiff holds a client's script objects to the server's by index", async () => {
+  const rows = (ticks) => ({ "net.state": { consoleplayer: 0 }, "world.actors": { actors: [], objects: [{ i: 2, c: "ModHandler", script: { ticks } }] } });
+  const server = await readWorld({ rpc: async (m) => rows([70])[m] }, { sides: false, script: true });
+  assert.deepEqual(server.objects, [{ netid: "object 2", c: "ModHandler", player: -1, script: { ticks: [70] } }]);
+  assert.deepEqual((await readWorld({ rpc: async (m) => ({ ...rows([1]), "world.actors": { actors: [] } })[m] }, { sides: false })).objects, []);
+  const reads = [server, await readWorld({ rpc: async (m) => rows([3])[m] }, { sides: false, script: true })];
+  const r = await netdiff({}, {}, { netfields: { "ModHandler.ticks": "all" }, deps: { record: async () => [], read: async () => reads.shift() } });
+  assert.deepEqual(r.diffs.map((d) => d.what), ["ModHandler object 2 ticks: [70]/[3] (server/client)"]);
+});
+
 test("each client agrees or fails by name", async () => {
   const clients = [{ c: "a", role: "player", player: 0 }, { c: "b", role: "observer", player: 1 }];
   const diff = async (sc, c) => (c === "a" ? { diffs: [], compared: { actors: 2, sectors: 3, sides: 4 } } : { diffs: [{ what: "sector 1: light 1/2 (server/client)" }], compared: {} });

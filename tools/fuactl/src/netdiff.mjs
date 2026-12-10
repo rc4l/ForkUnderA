@@ -18,10 +18,13 @@ export async function readPaged(c, method, key, { page = 512 } = {}) {
 export async function readWorld(c, { sides = true, script = false } = {}) {
   const net = await c.rpc("net.state", {});
   const actors = await c.rpc("world.actors", { limit: 100000, ...(script ? { script: true } : {}) });
-  return { net, tic: actors?.tic ?? net?.gametic ?? 0, actors: actors?.actors || [], sectors: await readPaged(c, "world.sectorstate", "sectors"),
+  return { net, tic: actors?.tic ?? net?.gametic ?? 0, actors: actors?.actors || [], objects: objectRows(actors?.objects), sectors: await readPaged(c, "world.sectorstate", "sectors"),
     sides: sides ? await readPaged(c, "world.sidestate", "sides") : [], lines: sides ? await readPaged(c, "world.linestate", "lines").catch(() => []) : [],
     players: (await c.rpc("world.playerstate", {}).catch(() => null))?.players ?? null, level: (await c.rpc("world.levelstate", {}).catch(() => null))?.level ?? null };
 }
+
+// [rc4l] world.actors' script objects as rows diffScriptFields compares, each keyed by its index and held by no player.
+export const objectRows = (objects) => (objects || []).map((o) => ({ netid: `object ${o.i}`, c: o.c, player: -1, script: o.script }));
 
 // [rc4l] The player fields every client is sent, and those only the player's own client is.
 export const PLAYER_FIELDS_ALL = ["frags", "kills", "items", "secrets", "weapon"];
@@ -181,7 +184,7 @@ export async function netdiff(sc, cc, { tolerance = DEFAULT_TOLERANCE, seconds =
   const own = client.actors.filter((a) => a.player === client.net?.consoleplayer).map((a) => a.netid);
   const diffs = [...diffMap(server, client, { tolerance }), ...diffActors(aligned.actors, client.actors, { tolerance, skip: new Set(own) }),
     ...diffPlayers(server.players, client.players, client.net?.consoleplayer), ...diffLevel(server.level, client.level),
-    ...diffScriptFields(server.actors, client.actors, netfields, { player: client.net?.consoleplayer, watching: client.net?.displayplayer ?? client.net?.consoleplayer })];
+    ...diffScriptFields([...server.actors, ...(server.objects || [])], [...client.actors, ...(client.objects || [])], netfields, { player: client.net?.consoleplayer, watching: client.net?.displayplayer ?? client.net?.consoleplayer })];
   return { diffs, compared: { actors: client.actors.length, sectors: client.sectors.length, sides: client.sides.length, lines: (client.lines || []).length, players: (client.players || []).length }, alignedTic: aligned.tic, clientTic: client.net?.serverTic };
 }
 

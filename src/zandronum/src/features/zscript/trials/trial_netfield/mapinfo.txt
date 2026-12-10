@@ -1,0 +1,9 @@
+GameInfo
+{
+	PlayerClasses = "NetFieldPlayer"
+}
+
+map MAP01 "Trial"
+{
+	EventHandlers = "NetFieldHandler"
+}

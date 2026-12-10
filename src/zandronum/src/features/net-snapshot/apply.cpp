@@ -32,6 +32,7 @@
 #include "features/net-snapshot/computation/sound_compute.h"
 #include "network/servercommands.h"	// ServerCommands::SoundActor and SoundPoint, below
 #include "features/net-snapshot/apply.h"
+#include "features/net-snapshot/scriptevents.h"
 
 using namespace zx::netsnapshot;
 
@@ -268,6 +269,9 @@ void zx::netsnapshot::OnSnapshot( BYTESTREAM_s * pByteStream )
 	// [Kaori-Chani] And the fold, on this same clock, so the records are in each mirror's
 	// smoothing before a frame draws them, whichever tic that frame falls in.
 	GhostFoldApplied( arrivalMS );
+
+	// [rc4l] Script fields that arrived before their actor, which this delta may have brought.
+	ScriptRetryWaiting( );
 
 	// The ack, by datagram sequence and never by frame, and sent even for a
 	// rejected payload, which still arrived.

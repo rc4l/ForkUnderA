@@ -20,6 +20,7 @@ enum class WarnKind
 	Skipped,		// a lump that failed to parse or declare, left out
 	NeverRuns,		// an event handler's override of an event FUA never sends
 	ConsolePlayer,	// play code that reads consoleplayer, which a server answers with its lowest player
+	NetField,		// a field ui code reads that FUA cannot send, or a FUANET line it cannot apply
 	Count
 };
 

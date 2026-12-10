@@ -35,6 +35,7 @@ set(ZSCRIPT_SOURCES
 	"${ZSCRIPT_DIR}/interface/scriptcall.cpp"
 	"${ZSCRIPT_DIR}/interface/savefields.cpp"
 	"${ZSCRIPT_DIR}/interface/fieldsjson.cpp"
+	"${ZSCRIPT_DIR}/interface/netfields.cpp"
 	"${ZSCRIPT_GEN_DIR}/zs_sc_man_scanner.h"
 	"${ZSCRIPT_GEN_DIR}/zcc-parse.h")
 

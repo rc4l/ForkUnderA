@@ -377,6 +377,8 @@ if(ZSCRIPT_TEST_SOURCES AND NOT CMAKE_CROSSCOMPILING)
     "${ENGINE_SRC}/features/zscript/computation/shadowstorage_compute.cpp"
     "${ENGINE_SRC}/features/zscript/computation/events_compute.cpp"
     "${ENGINE_SRC}/features/zscript/computation/fieldsjson_compute.cpp"
+    "${ENGINE_SRC}/features/zscript/computation/netschema_compute.cpp"
+    "${ENGINE_SRC}/features/net-snapshot/computation/scriptwire_compute.cpp"
     "${ENGINE_SRC}/memarena.cpp"
     "${ENGINE_SRC}/features/dtoa-lock/dtoalock.cpp"
     "${ENGINE_SRC}/m_random.cpp" "${ENGINE_SRC}/sfmt/SFMT.cpp" "${ENGINE_SRC}/../zlib/crc32.c"

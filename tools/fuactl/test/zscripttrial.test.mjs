@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
-import { trialFiles, trialSpec, trialPk3, trialResults, judgeTrialLog, uzdoomScriptErrors, trialArg, runTrialInUzdoom, loadWarnings, judgeWarnings, judgeLaunchFor, trialState, judgeSaveLoad, hostedConfigs, judgeHostedFor, runTrialSteps, judgeChecks, TRIALS_DIR, SETTLE_TICS } from "../scenarios/zscripttrial.mjs";
+import { trialFiles, trialSpec, trialPk3, trialResults, judgeTrialLog, uzdoomScriptErrors, trialArg, runTrialInUzdoom, loadWarnings, judgeWarnings, judgeLaunchFor, trialState, judgeSaveLoad, hostedConfigs, judgeHostedFor, runTrialSteps, runLaunchSteps, judgeChecks, TRIALS_DIR, SETTLE_TICS } from "../scenarios/zscripttrial.mjs";
 import { readPk3, readWad } from "../src/udmf.mjs";
 
 const spec = (checks) => ({ name: "t", checks, what: "w", map: "MAP01", settleTics: 1 });
@@ -20,7 +20,7 @@ test("a trial folder packs every file by its path, without trial.json", () => {
 test("a spec fills in its defaults", () => {
   const s = trialSpec("x", "/d", () => JSON.stringify({ checks: ["a"] }));
   assert.deepEqual(s, { name: "x", dir: "/d", what: "x", checks: ["a"], map: "MAP01", settleTics: SETTLE_TICS, warnings: null, uzdoom: "loads", summon: null, saveload: null, hosted: null, room: false,
-    steps: [], clientChecks: {}, netfields: null });
+    steps: [], clientChecks: {}, serverChecks: null, netfields: null });
 });
 
 test("a trial asking for a room carries it as maps/MAP01.wad, and one that does not carries its own files alone", () => {
@@ -165,6 +165,17 @@ test("a trial's steps run on their role's members, then wait their tics", async 
   assert.deepEqual(did, ["p exec bind k netevent ping", "p2 exec bind k netevent ping", "p key k", "p2 key k", "s wait 35", "s exec say hi", "o key j"]);
 });
 
+test("a launch runs a trial's player steps and leaves the other roles' to netplay", async () => {
+  const did = [];
+  await runLaunchSteps("c", [{ exec: "bind k netevent ping" }, { role: "player", key: "k", tics: 35 }, { role: "server", exec: "say hi" }, { role: "observer", key: "j" }],
+    { exec: async (c, t) => did.push(`${c} exec ${t}`), press: async (c, k) => did.push(`${c} key ${k}`), waitTics: async (c, n) => did.push(`${c} wait ${n}`) });
+  assert.deepEqual(did, ["c exec bind k netevent ping", "c key k", "c wait 35"]);
+  const pressed = [];
+  const r = await judgeLaunchFor({ ...spec([]), settleTics: 0, steps: [{ key: "k" }] }, async () => "", async () => {}, async (c, k) => pressed.push(k))({}, { log: null, stdioLog: null }, "vk");
+  assert.equal(r.failed, 0, r.line);
+  assert.deepEqual(pressed, ["k"]);
+});
+
 test("a hosted trial is judged by the server's log and each client's agreement", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "zstrial-hosted-"));
   const log = path.join(dir, "server.log");
@@ -181,6 +192,8 @@ test("a hosted trial is judged by the server's log and each client's agreement",
   const differ = async () => ({ lines: ["FAIL x"], failed: 1 });
   const bad = await judgeHostedFor({ ...spec(["a", "b"]), name: "t", steps: [], clientChecks: {} }, { waitTics: none, agreement: differ, steps: none })(set, "MAP01 hosted");
   assert.equal(bad.failed, 2);
+  const own = await judgeHostedFor({ ...spec(["a", "b"]), name: "t", steps: [], clientChecks: {}, serverChecks: ["a"] }, { waitTics: none, agreement: agree, steps: none })(set, "MAP01 hosted");
+  assert.equal(own.failed, 0, own.lines.join("\n"));
 });
 
 test("a hosted trial adds its late joiner, judges each client's own checks and passes its script fields to netdiff", async () => {
