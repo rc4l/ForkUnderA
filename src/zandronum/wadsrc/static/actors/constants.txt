@@ -420,6 +420,8 @@ enum
 	CHANF_LOOP = 256,
 	CHANF_NOSTOP = 4096,
 	CHANF_OVERLAP = 8192,
+	CHANF_LOCAL = 16384,	// [Doruk-Aksoy] uzdoom@b7e1a35e6f: only the player whose view the actor is hears it
+	CHANF_SINGULAR = 0x20000,	// [Doruk-Aksoy] uzdoom@acfe82b9a8: start nothing while this sound already plays
 	CHANF_LOOPING = CHANF_LOOP|CHANF_NOSTOP	// [Doruk-Aksoy] uzdoom's stand-in for A_PlaySound's old looping argument
 };
 
@@ -766,3 +768,23 @@ const int FUA_STUCK_ACTOR = 1;
 const int FUA_STUCK_WALL = 2;
 const int FUA_STUCK_FLOOR = 3;
 const int FUA_STUCK_CEILING = 4;
+
+// [Doruk-Aksoy] uzdoom@5abadd3aab, uzdoom@98e6330eaa: A_ChangeModel's flags, and the MDL_ bits A_SetModelFlag and A_ClearModelFlag take, UZDoom's numbers (features/change-model).
+const int CMDL_WEAPONTOPLAYER = 1;
+const int CMDL_HIDEMODEL = 2;
+const int CMDL_USESURFACESKIN = 4;
+const int MDL_IGNORETRANSLATION = 1;
+const int MDL_PITCHFROMMOMENTUM = 2;
+const int MDL_ROTATING = 4;
+const int MDL_INTERPOLATEDOUBLEDFRAMES = 8;
+const int MDL_NOINTERPOLATION = 16;
+const int MDL_USEACTORPITCH = 32;
+const int MDL_USEACTORROLL = 64;
+const int MDL_BADROTATION = 128;
+const int MDL_DONTCULLBACKFACES = 256;
+const int MDL_USEROTATIONCENTER = 512;
+const int MDL_NOPERPIXELLIGHTING = 1024;
+const int MDL_SCALEWEAPONFOV = 2048;
+const int MDL_MODELSAREATTACHMENTS = 4096;
+const int MDL_CORRECTPIXELSTRETCH = 8192;
+const int MDL_FORCECULLBACKFACES = 16384;

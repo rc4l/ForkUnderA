@@ -229,7 +229,8 @@ uint64_t FnvMixStr(uint64_t h, const std::string &s)
 
 const std::vector<std::string> &ComputeFrameRandomStreams()
 {
-	static const std::vector<std::string> streams = { "TorchFlicker", "ProjDecal", "AnimatePics", "RandSound", "MugShot" };
+	// [Doruk-Aksoy] TorchFlicker, AnimatePics and RandSound left the game's list as client streams (uzdoom@3ea5be1ea7).
+	static const std::vector<std::string> streams = { "ProjDecal", "MugShot" };
 	return streams;
 }
 

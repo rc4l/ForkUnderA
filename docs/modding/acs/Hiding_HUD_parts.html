@@ -92,6 +92,8 @@ info until the next map at most.</li>
 off; a script can't turn it on.</li>
 <li>To draw over the co-op info instead of hiding it, use the
 <a href="HudMessage_layers.html"><code>HUDMSG_LAYER_FUA_TOP</code></a> layer; a menu can do both.</li>
+<li><strong>It stays under a scripted camera.</strong> While the view goes through a camera that is not a player (<code>ChangeCamera</code> to a
+map spot or a monster), the co-op info still lists the player's teammates, judged from the player's own team.</li>
 </ul>
 <h2 id="online">Online</h2>
 <ul>

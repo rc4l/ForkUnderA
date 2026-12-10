@@ -52,6 +52,7 @@
 #include "statnums.h" // [Doruk-Aksoy] STAT_EARTHQUAKE
 #include "g_shared/a_pickups.h" // [rc4l] AInventory, which world.actors leaves out when carried
 #include "features/actormaterials/actormaterials.h" // [Kaori-Chani] for world.actors
+#include "features/change-model/changemodel.h" // [Doruk-Aksoy] SpecText, for world.actors
 #include "features/mcp-bridge/computation/netrpc_compute.h"
 #include "features/net-snapshot/ghostactor.h"	// [Doruk-Aksoy] MirrorCount, MirrorAt, MirrorPlayerNum, for world.actors
 #include "features/sticky/sticky.h"	// [Kaori-Chani] ViewerAlpha, for world.actors
@@ -202,10 +203,7 @@ namespace
 	// Deterministic fingerprint of the sim: level clock + RNG position + every actor's transform &
 	// health, mixed in thinker-list order (stable across save/load round-trips). Two instances at the
 	// same level.time with identical simulation return the same value; a mismatch is a desync.
-	// withRng mixes in the sum of ALL FRandom streams -- including sound RNGs (pr_randsound
-	// etc.) whose draw count depends on real-time audio channel availability, so it is NOT
-	// run-to-run stable on sound-heavy mods even when the world is bit-identical. Use the
-	// world-only form (sim.hash {scope:"world"}) for cross-binary determinism gates.
+	// [Doruk-Aksoy] withRng mixes in StaticSumSeeds, the spawn, ACS, chase and damage streams' places; sim.rngdump lists every game stream.
 	// Either scope skips attached dynamic-light actors: they are client-side eye candy
 	// spawned into the thinker list whose population couples to rendering, and hashing them
 	// makes a bit-identical gameplay sim look divergent (proven: identical 65-tic event
@@ -815,6 +813,9 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		GetBool( args, "owned", owned );
 		// [Doruk-Aksoy] mirrors: every snapshot mirror too, beside the legacy copy that holds its id below level 3.
 		GetBool( args, "mirrors", allMirrors );
+		// [Doruk-Aksoy] members: the members a { } block writes and no other field lists.
+		bool members = false;
+		GetBool( args, "members", members );
 		std::vector<zx::mcp::WorldActorRow> rows;
 		// [Kaori-Chani] The view a client draws from, for each row's view alpha; a server has none.
 		const AActor *viewCamera = ( !zx::net::IsServer() && consoleplayer >= 0
@@ -862,6 +863,8 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				if ( (unsigned)mo->sprite < sprites.Size() ) r.sprite = std::string( sprites[mo->sprite].name, 4 ) + (char)( 'A' + mo->frame );
 				// [Kaori-Chani] Its material and own uniforms' mask, which the props carry.
 				r.material = zx::actormaterials::MaterialName( mo->fua_material - 1 );
+				// [Doruk-Aksoy] What A_ChangeModel changed of it (features/change-model).
+				r.models = zx::changemodel::SpecText( mo );
 				unsigned uniSet = 0;
 				float uniValues[zx::actormaterials::kActorUniformVec4s][4];
 				zx::actormaterials::ActorUniforms( mo, uniSet, uniValues );
@@ -897,6 +900,14 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 					r.light.spot = dl->IsSpot();
 					r.light.spotPitchSet = dl->spotPitchSet;
 					r.light.spotPitch = dl->spotPitch;
+				}
+				if ( members )
+				{
+					r.members.set = true;
+					r.members.speed = FIXED2DBL( mo->Speed ); r.members.friction = FIXED2DBL( mo->Friction );
+					r.members.maxStepHeight = FIXED2DBL( mo->MaxStepHeight ); r.members.maxDropOffHeight = FIXED2DBL( mo->MaxDropOffHeight );
+					r.members.special = mo->special; r.members.reactionTime = mo->reactiontime;
+					for ( int i = 0; i < 5; ++i ) r.members.args[i] = mo->args[i];
 				}
 				rows.push_back( r );
 		};

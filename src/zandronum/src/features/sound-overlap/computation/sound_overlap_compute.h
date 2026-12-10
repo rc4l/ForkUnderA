@@ -19,7 +19,9 @@ enum
 	ZX_CHAN_LOOP       = 256,
 	ZX_CHAN_NOSTOP     = 4096,
 	ZX_CHAN_OVERLAP    = 8192,
-	ZX_CHAN_QUEUED     = 16384,   // [Doruk-Aksoy] internal: started by a tic on the game thread, waiting for its voice
+	ZX_CHAN_LOCAL      = 16384,
+	ZX_CHAN_SINGULAR   = 0x20000,
+	ZX_CHAN_QUEUED     = 0x100000,   // [Doruk-Aksoy] internal: started by a tic on the game thread, waiting for its voice
 };
 
 // [Doruk-Aksoy] A sound's channel flags once its channel is known: a CHAN_AUTO sound overlaps, playing on channel 0 beside its source's others instead of taking a free channel.
@@ -38,8 +40,14 @@ bool ComputeNoStopBlocks(int chanflags, bool alreadyPlaying);
 // [Doruk-Aksoy] Whether a channel counts toward a sound's near limit: one with a voice, or, when the asking tic counts them, one a tic queued that waits for its voice, as it counts as playing for the rest of the tic.
 bool ComputeCountsTowardLimit(int chanflags, bool countQueued);
 
-// [Doruk-Aksoy] Whether a channel started with orgId keeps a $singular soundId from starting: one playing it does, unless it is the channel being started, which is not playing it yet.
-bool ComputeSingularBlocks(int orgId, int soundId, bool isStarting);
+// [Doruk-Aksoy] uzdoom@acfe82b9a8: whether a sound starts only while no copy plays, by SNDINFO's $singular or CHANF_SINGULAR.
+bool ComputeIsSingular(bool sfxSingular, int chanflags);
+
+// [Doruk-Aksoy] Whether a channel on entChannel playing orgId answers a question about slot (0 any) and soundId (0 or less any).
+bool ComputeChannelPlays(int slot, int soundId, int entChannel, int orgId);
+
+// [Doruk-Aksoy] Whether a channel started with orgId keeps a $singular soundId from starting: one playing it or a tic queued does, not the channel being started nor an evicted copy.
+bool ComputeSingularBlocks(int orgId, int soundId, bool isStarting, int chanflags);
 
 // [Doruk-Aksoy] A_StartSound's slot and flags as this engine's channel, slot 0-7 with the flags UZDoom passes on to the sound (CHANF_LOOP is left to the looping path).
 int ComputeStartSoundChannel(int slot, int flags);

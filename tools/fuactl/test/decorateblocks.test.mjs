@@ -1,7 +1,7 @@
 // [Doruk-Aksoy] The anonymous-function blocks scenario: its actors, its pk3 and its judges' readings.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CHECKS, KIDS, STEPS, GIVES, LIVE_SPOT, LOOKS, checkClass, checksFor, checkDecorate, buildDecorate, buildMap, buildDecorateBlocksPk3, judgeWorld,
+import { CHECKS, KIDS, STEPS, GIVES, LIVE_SPOT, LOOKS, FIELDS, HELD, checkClass, checksFor, checkDecorate, buildDecorate, buildMap, buildDecorateBlocksPk3, judgeWorld,
   stepFault, judgeUzdoomLog, uzdoomChain, runInUzdoom, REFUSALS, refusalsFor, refusalDecorate, refusalPk3, refusalFault } from "../scenarios/decorateblocks.mjs";
 import { readPk3 } from "../src/udmf.mjs";
 import fs from "node:fs";
@@ -35,20 +35,23 @@ test("the map has the starts, every check and the live spot; the pk3 its lumps",
   const m = buildMap();
   assert.ok(m.things.some((t) => t.type === 1));
   assert.ok(m.things.some((t) => t.id === LIVE_SPOT));
-  assert.ok(m.things.some((t) => t.type === LOOKS.num));
+  for (const h of HELD) assert.ok(m.things.some((t) => t.type === h.num), h.cls);
   assert.equal(m.things.filter((t) => t.type >= 31500 && t.type < 31600).length, CHECKS.length);
   const text = buildDecorateBlocksPk3().toString("latin1");
   for (const name of ["maps/MAP01.wad", "decorate.txt"]) assert.ok(text.includes(name), name);
   for (const g of GIVES) assert.ok(buildDecorate().includes(`actor ${g} :`), g);
 });
 
+// [Doruk-Aksoy] The fields actor's row as world.actors lists it, members nested.
+const fieldsRow = (members = {}) => ({ c: FIELDS.cls, health: 321, hgt: 40, grav: 0.5, clip: 3, thru: 5,
+  members: { speed: 10, friction: 0.5, step: 30, drop: 40, special: 80, react: 3, args: [0, 8, 0, 0, 0], ...members } });
 const world = (runs, extra = []) => [...CHECKS.flatMap((c) => Array(runs).fill({ c: `ZxPass_${c.id}` })),
-  ...Object.entries(KIDS).flatMap(([c, n]) => Array(n * runs).fill({ c })), ...Array(runs).fill({ c: LOOKS.cls, ...LOOKS.want }), ...extra];
+  ...Object.entries(KIDS).flatMap(([c, n]) => Array(n * runs).fill({ c })), ...Array(runs).fill({ c: LOOKS.cls, ...LOOKS.want }), ...Array(runs).fill(fieldsRow()), ...extra];
 
 test("judgeWorld wants a pass marker and each kid once a run, and no fail marker", () => {
   assert.deepEqual(judgeWorld(world(1)), []);
   assert.deepEqual(judgeWorld(world(2), { runs: 2 }), []);
-  assert.deepEqual(judgeWorld(world(1), { runs: 2 }).length, CHECKS.length + Object.keys(KIDS).length + 1);
+  assert.deepEqual(judgeWorld(world(1), { runs: 2 }).length, CHECKS.length + Object.keys(KIDS).length + HELD.length);
   assert.deepEqual(judgeWorld(world(1, [{ c: "ZxFail_while" }])), ["while (while) failed"]);
   assert.deepEqual(judgeWorld(world(1, [{ c: "ZxBlockSpecialKid" }])), ["2 ZxBlockSpecialKid, not 1"]);
   assert.deepEqual(judgeWorld(world(1).filter((a) => a.c !== "ZxPass_for")), ["for (for) left 0 pass markers, not 1"]);
@@ -59,6 +62,13 @@ test("judgeWorld wants the looks actor's written fields on every one it holds", 
   const unscaled = world(1).map((a) => (a.c === LOOKS.cls ? { ...a, sx: 1, alpha: 1 } : a));
   assert.deepEqual(judgeWorld(unscaled), [`${LOOKS.cls} holds alpha 1, not 0.5, sx 1, not 2`]);
   assert.ok(buildDecorate({ withFua: false }).includes(`actor ${LOOKS.cls} ${LOOKS.num}`));
+});
+
+test("judgeWorld wants every member the fields actor writes, a nested one and an args element among them", () => {
+  const unsent = world(1).map((a) => (a.c === FIELDS.cls ? { ...fieldsRow({ speed: 0, args: [0, 0, 0, 0, 0] }), grav: undefined } : a));
+  assert.deepEqual(judgeWorld(unsent), [`${FIELDS.cls} holds grav undefined, not 0.5, members.speed 0, not 10, members.args.1 0, not 8`]);
+  assert.deepEqual(judgeWorld(world(1).map((a) => (a.c === FIELDS.cls ? { c: FIELDS.cls } : a))).length, 1, "a row with no members is a fault, not a crash");
+  assert.match(buildDecorate({ withFua: false }), /actor ZxBlockFields \d+[^]*args\[1\]\+\+;/);
 });
 
 test("stepFault names each count that is off", () => {
@@ -84,16 +94,16 @@ test("the UZDoom chain runs the checks again before the steps, then quits", () =
 });
 
 test("refusalFault wants the load stopped with the refusal's message", () => {
-  const field = REFUSALS.find((r) => r.id === "fieldwrite");
-  assert.match(refusalDecorate(field), /\{ speed = 5; \}/);
+  const field = REFUSALS.find((r) => r.id === "readonly");
+  assert.match(refusalDecorate(field), /\{ x = 5; \}/);
   assert.equal(refusalFault(field, `Script error, "decorate.txt" line 7:\n${field.error}\n`, true), null);
-  assert.equal(refusalFault(field, "", false), "fieldwrite (a native field only its action writes) did not stop the load");
-  assert.match(refusalFault(field, "other text", true), /without "'speed' cannot be assigned/);
-  assert.equal(refusalFault(field, field.error.replace("'speed'", "'Speed'"), true), null, "a field prints in whatever case the name table first saw");
+  assert.equal(refusalFault(field, "", false), "readonly (a read-only native member) did not stop the load");
+  assert.match(refusalFault(field, "other text", true), /without "'x' is read-only; use A_Warp"/);
+  assert.equal(refusalFault(field, field.error.replace("'x'", "'X'"), true), null, "a field prints in whatever case the name table first saw");
 });
 
-test("every refusal is one actor of its own in a pk3, and UZDoom shares all but the native field write", () => {
-  assert.deepEqual(REFUSALS.filter((r) => !refusalsFor(false).includes(r)).map((r) => r.id), ["fieldwrite"]);
+test("every refusal is one actor of its own in a pk3, and UZDoom shares all but the member kept once for its class", () => {
+  assert.deepEqual(REFUSALS.filter((r) => !refusalsFor(false).includes(r)).map((r) => r.id), ["classmember"]);
   for (const r of REFUSALS) {
     assert.match(refusalDecorate(r), new RegExp(`actor ZxRefusal_${r.id}\\b`), r.id);
     assert.deepEqual(readPk3(refusalPk3(r)).map((f) => f.name), ["decorate.txt"], r.id);
@@ -118,8 +128,11 @@ test("runInUzdoom runs UZDoom on OpenGL unless asked for another backend, the ch
 test("runInUzdoom passes a refusal UZDoom stops on with its message, and names one it loads", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "decorateblocks-uz-test-"));
   const refusal = (o) => refusalsFor(false).find((r) => o.pk3.endsWith(`refusal-${r.id}.pk3`));
-  const stops = (o) => { const r = refusal(o); return r ? `Script error, "decorate.txt" line 7:\n${r.error}\n` : ""; };
+  const stops = (o) => { const r = refusal(o); return r ? `Script error, "decorate.txt" line 7:\n${r.uzdoomError || r.error}\n` : ""; };
   assert.ok(!runInUzdoom({ dir, run: stops }).line.includes("UZDoom:"));
+  // [Doruk-Aksoy] UZDoom words a read-only member its own way, so our message in its log is no pass.
+  const ours = (o) => { const r = refusal(o); return r ? `Script error, "decorate.txt" line 7:\n${r.error}\n` : ""; };
+  assert.ok(runInUzdoom({ dir, run: ours }).line.includes('UZDoom: readonly (a read-only native member) stopped the load without "Expression must be a modifiable value"'));
   const loads = (o) => (refusal(o) ? "MAP01 - Entryway\n" : "");
   assert.ok(runInUzdoom({ dir, run: loads }).line.includes("UZDoom: breakoutside (a break outside a loop) did not stop the load"));
   fs.rmSync(dir, { recursive: true, force: true });

@@ -131,6 +131,18 @@ TEST(ComputeWorldActorJson, ALightRowListsItsLight)
 	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find("\"spot\":1,\"spitch\":30.000}}"));
 }
 
+// [Doruk-Aksoy] Written members are listed last and only when asked for, each arg in order.
+TEST(ComputeWorldActorJson, MembersAreListedWhenAskedFor)
+{
+	WorldActorRow r;
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("members"));
+	r.members.set = true;
+	r.members.speed = 9; r.members.friction = 0.5; r.members.maxStepHeight = 30; r.members.maxDropOffHeight = 40;
+	r.members.special = 80; r.members.reactionTime = 3;
+	for (int i = 0; i < 5; ++i) r.members.args[i] = i + 1;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"members\":{\"speed\":9.000,\"friction\":0.500,\"step\":30.000,\"drop\":40.000,\"special\":80,\"react\":3,\"args\":[1,2,3,4,5]}}"));
+}
+
 // [Doruk-Aksoy] The angle a tic began at is listed only when it differs from the angle, as a mirror that never ticks can hold it.
 TEST(ComputeWorldActorJson, APreviousAngleIsListedOnlyWhenItDiffers)
 {
@@ -188,6 +200,15 @@ TEST(ComputeWorldActorJson, AMaterialAndItsOwnUniformsAreListedWhenSet)
 	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"mat\":\"zxglow\",\"uni\":5}"));
 	r.material.clear();
 	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"uni\":5}"));
+}
+
+// [Doruk-Aksoy] What A_ChangeModel changed is listed only when the actor has any, its tabs and line breaks escaped.
+TEST(ComputeWorldActorJson, ChangedModelsAreListedWhenSet)
+{
+	WorldActorRow r;
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("\"mdl\""));
+	r.models = "ZXMDL1\nD\t\n";
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"mdl\":\"ZXMDL1\\nD\\t\\n\"}"));
 }
 
 // [Kaori-Chani] A stencil colour and a gravity are listed only off their defaults, 0 and 1.

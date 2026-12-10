@@ -1665,6 +1665,7 @@ add_executable( zdoom WIN32
 	features/sticky/sticky.cpp
 	features/plane-impact/planeimpact.cpp
 	features/attach-light/attachlight.cpp
+	features/change-model/changemodel.cpp
 	features/actor-flags/actorflags.cpp
 	features/decorate-uzdoom/decorateexpr.cpp
 	features/decorate-uzdoom/uservars.cpp
@@ -1683,6 +1684,7 @@ add_executable( zdoom WIN32
 	features/id24-sbardef/sbardef.cpp
 	features/decorate-uzdoom/fieldreads.cpp
 	features/decorate-blocks/blocks.cpp
+	features/decorate-blocks/fieldwrites.cpp
 	features/acs-handles/acshandles.cpp
 	features/acs-fields/acsfields.cpp
 	features/acs-player-fields/playerfields.cpp

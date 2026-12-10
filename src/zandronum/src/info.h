@@ -175,7 +175,7 @@ struct FState
 	static const PClass *StaticFindStateOwner (const FState *state);
 	static const PClass *StaticFindStateOwner (const FState *state, const FActorInfo *info);
 	static FRandom pr_statetics;
-	static FRandom pr_csstatetics;
+	static FCRandom pr_csstatetics;
 };
 
 struct FStateLabels;

@@ -1136,6 +1136,33 @@ actor QuietSwitch : CustomInventory
     }
 }
 </code></pre>
+<p><code>A_StartSound</code>'s flags take <code>CHANF_LOCAL</code> and <code>CHANF_SINGULAR</code> too. <code>CHANF_LOCAL</code> plays the sound as
+<code>A_PlaySound</code>'s <code>local</code> does, heard without attenuation only by whoever views from the caller; a local loop with
+<code>CHANF_NOSTOP</code> does not restart while that player hears it, and ACS <code>PlaySound</code> takes the flag in its channel.
+<code>CHANF_SINGULAR</code> starts nothing while the same sound already plays anywhere, as SNDINFO's <code>$singular</code> does for every
+start of a sound. In a netgame each client weighs both flags against the sounds it holds.</p>
+<pre><code>// A beacon that hums once however many are placed, and tells only the player carrying it that it is armed.
+actor HummingBeacon
+{
+    States
+    {
+    Spawn:
+        TNT1 A 0
+        TNT1 A -1 A_StartSound(&quot;plats/pt1_mid&quot;, CHAN_BODY, CHANF_SINGULAR|CHANF_LOOPING)
+        Stop
+    }
+}
+
+actor BeaconArmer : CustomInventory
+{
+    States
+    {
+    Pickup:
+        TNT1 A 0 A_StartSound(&quot;misc/spawn&quot;, CHAN_ITEM, CHANF_LOCAL)
+        Stop
+    }
+}
+</code></pre>
 <p><code>A_SetBlend(color1, alpha, tics, color2, alpha2)</code> takes the alpha it fades to as its last argument, so a fade can come
 in as well as go out; either way the view is clear when it ends, as in UZDoom. Given no <code>color2</code> and no <code>alpha2</code>, the fade
 keeps its colour as it goes out, as Zandronum's always did (UZDoom's turns it black on the way). <code>A_WeaponOffset(x, y, flags)</code> moves the weapon as <code>A_OverlayOffset</code> moves its layer, with the same <code>WOF_</code> flags; <code>A_WeaponReady</code> sets it back
@@ -1332,6 +1359,10 @@ actor UsableBrazier
     }
 }
 </code></pre>
+<h3 id="changing-models">Changing models</h3>
+<p><code>A_ChangeModel</code>, <code>A_SetModelFlag</code>, <code>A_ClearModelFlag</code> and <code>A_ResetModelFlags</code>, with the <code>CMDL_</code> and
+<code>MDL_</code> constants, change an actor's or a weapon's models in play, without IQM's animation arguments. See
+<a href="../models/Models.html#changing-a-model-in-play">Models</a>.</p>
 <h3 id="warping-and-particles">Warping and particles</h3>
 <p><code>A_Warp</code> takes UZDoom's last three parameters, <code>heightoffset</code>, <code>radiusoffset</code> and <code>pitch</code>:
 <code>A_Warp(ptr, xofs, yofs, zofs, angle, flags, success_state, heightoffset, radiusoffset, pitch)</code>. The height offset adds
@@ -1395,7 +1426,10 @@ UZDoom gives no state back from sets its state itself, as <code>A_CountdownArg(0
 success is its value, so <code>if (A_GiveInventory(&quot;Key&quot;))</code> asks whether the item was taken. In a weapon, a label is the
 weapon's and a variable or inventory count is the player's. A native field is written as its action writes it, so
 <code>angle += 45;</code> is <code>A_SetAngle(angle + 45);</code> and <code>scalex *= 2;</code> reaches every player as <code>A_SetScale</code> does; a <code>pitch</code>
-reads signed, -10 for 10 degrees up.</p>
+reads signed, -10 for 10 degrees up. Every other member UZDoom lets a block write is written as it is, as in UZDoom, so
+<code>speed *= 2;</code>, <code>health -= 10;</code> and <code>args[1]++;</code> work; the server sends each change a client draws or moves by
+(<code>speed</code>, <code>health</code>, <code>height</code>, <code>gravity</code>, <code>special</code>, <code>args</code> and the like) once the block ends. A member UZDoom keeps
+read-only, such as <code>x</code> or <code>tid</code>, stops the load with the action that changes it (<code>A_Warp</code>, <code>Thing_ChangeTID</code>).</p>
 <p><code>self</code>, <code>invoker</code> and <code>stateinfo</code> are the pointers UZDoom's actions take. <code>self</code> is the actor the action runs on,
 the player in a weapon's or an item's states. <code>invoker</code> is the actor whose state it is: the weapon or item there, and
 <code>self</code> anywhere else. Each is true when it points at something and compares with <code>==</code> and <code>!=</code>, so
@@ -2618,8 +2652,8 @@ warning, and reads the player's variable. UZDoom stops loading with &quot;Unsafe
 weapon's or item's own.</li>
 <li><code>self</code>, <code>invoker</code> and <code>stateinfo</code> read in any expression of a frame, such as <code>A_JumpIf(invoker == self, 2)</code>;
 UZDoom's DECORATE knows them only in a <code>{ }</code> block. A damage expression's <code>invoker</code> is the actor itself.</li>
-<li>An anonymous function may write only the native fields <code>angle</code>, <code>pitch</code>, <code>roll</code>, <code>alpha</code>, <code>scalex</code> and <code>scaley</code>;
-writing another, such as <code>speed = 5;</code>, stops the load with the action to use instead (<code>A_SetSpeed</code>).</li>
+<li>An anonymous function cannot write <code>bouncefactor</code> or <code>wallbouncefactor</code>, which this engine keeps once for a whole
+class; use the <code>BounceFactor</code> and <code>WallBounceFactor</code> properties. UZDoom writes them for the one actor.</li>
 <li>An angle the engine set itself, as <code>A_FaceTarget</code> does, reads from 0 up to 360; UZDoom reads one from <code>A_FaceTarget</code>
 from -180 up to 180.</li>
 <li><code>cfrandompick</code> picks a float, as <code>frandompick</code> does; UZDoom's DECORATE truncates its pick to a whole number.</li>
@@ -2632,7 +2666,7 @@ UZDoom stops loading on one.</li>
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="../decorate/A_JumpIfInput.html"><span>Previous</span>A_JumpIfInput</a><a class="pn next" href="../decorate/ThruBits.html"><span>Next</span>ThruBits</a></nav>
     <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/decorate/UZDoom_features.html">Page source</a></footer>
   </main>
-  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#expressions">Expressions</a></li><li class="l2"><a href="#functions-and-parameters">Functions and parameters</a></li><li class="l3"><a href="#chasing-wandering-explosions-and-raising">Chasing, wandering, explosions and raising</a></li><li class="l3"><a href="#giving-to-everything-around">Giving to everything around</a></li><li class="l3"><a href="#weapons-and-missiles">Weapons and missiles</a></li><li class="l3"><a href="#inventory-morphing-and-monsters">Inventory, morphing and monsters</a></li><li class="l3"><a href="#sounds-the-view-and-the-status-bar">Sounds, the view and the status bar</a></li><li class="l3"><a href="#attached-lights">Attached lights</a></li><li class="l3"><a href="#warping-and-particles">Warping and particles</a></li><li class="l2"><a href="#anonymous-functions">Anonymous functions</a></li><li class="l2"><a href="#properties">Properties</a></li><li class="l3"><a href="#movement-items-and-powerups">Movement, items and powerups</a></li><li class="l3"><a href="#the-view-weapons-and-drawing">The view, weapons and drawing</a></li><li class="l2"><a href="#flags">Flags</a></li><li class="l3"><a href="#item-and-weapon-flags">Item and weapon flags</a></li><li class="l2"><a href="#differences-from-uzdoom">Differences from UZDoom</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#expressions">Expressions</a></li><li class="l2"><a href="#functions-and-parameters">Functions and parameters</a></li><li class="l3"><a href="#chasing-wandering-explosions-and-raising">Chasing, wandering, explosions and raising</a></li><li class="l3"><a href="#giving-to-everything-around">Giving to everything around</a></li><li class="l3"><a href="#weapons-and-missiles">Weapons and missiles</a></li><li class="l3"><a href="#inventory-morphing-and-monsters">Inventory, morphing and monsters</a></li><li class="l3"><a href="#sounds-the-view-and-the-status-bar">Sounds, the view and the status bar</a></li><li class="l3"><a href="#attached-lights">Attached lights</a></li><li class="l3"><a href="#changing-models">Changing models</a></li><li class="l3"><a href="#warping-and-particles">Warping and particles</a></li><li class="l2"><a href="#anonymous-functions">Anonymous functions</a></li><li class="l2"><a href="#properties">Properties</a></li><li class="l3"><a href="#movement-items-and-powerups">Movement, items and powerups</a></li><li class="l3"><a href="#the-view-weapons-and-drawing">The view, weapons and drawing</a></li><li class="l2"><a href="#flags">Flags</a></li><li class="l3"><a href="#item-and-weapon-flags">Item and weapon flags</a></li><li class="l2"><a href="#differences-from-uzdoom">Differences from UZDoom</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
 </div>
 <script src="../assets/search.js"></script>
 <script src="../assets/app.js"></script>

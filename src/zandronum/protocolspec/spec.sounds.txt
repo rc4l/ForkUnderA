@@ -1,16 +1,19 @@
 Command Sound
-	Byte channel
+	# [Doruk-Aksoy] Variable, so a local sound's CHAN_LOOP, CHAN_NOSTOP and CHAN_SINGULAR reach the client.
+	Variable channel
 	String sound
 	Byte volume
 	Byte attenuation
 	Short pitch
+	Float startTime
 EndCommand
 
 Command SoundActor
 	# [Kaori-Chani] features/net-snapshot: null reaches Execute, which keeps a loop for a mirror yet
 	# to enter; SoundActorIfNotPlaying inherits it.
 	Actor actor with NullAllowed
-	Short channel
+	# [Doruk-Aksoy] Variable, so CHAN_SINGULAR (0x20000) fits.
+	Variable channel
 	String sound
 	Byte volume
 	Byte attenuation
@@ -23,7 +26,7 @@ EndCommand
 Command SoundSector
 	ExtendedCommand
 	Sector sector
-	Short channel
+	Variable channel
 	String sound
 	Byte volume
 	Byte attenuation

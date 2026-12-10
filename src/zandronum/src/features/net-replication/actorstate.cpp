@@ -7,6 +7,7 @@
 #include "d_netinf.h"
 #include "d_player.h"
 #include "network.h"
+#include "a_pickups.h"   // [Doruk-Aksoy] AInventory, for SendModelData
 #include "p_acs.h"   // [Kaori-Chani] APROP_Alpha, for SendFadedAlpha
 #include "p_local.h"
 #include "sv_commands.h"
@@ -17,6 +18,7 @@
 #include "features/net-snapshot/capture.h"   // [Doruk-Aksoy] SuppressesLegacy, for SendDeathHealth
 #include "features/sticky/computation/sticky_compute.h"   // [MGOOOOOO] WireStick, for SendThingStick
 #include "features/attach-light/computation/attachlight_compute.h"   // [Doruk-Aksoy] UserLight, for SendUserLight
+#include "features/decorate-blocks/computation/blocks_compute.h"   // [Doruk-Aksoy] FieldSend, for SendActorField
 
 #include <vector>
 
@@ -179,6 +181,22 @@ void SendUserLightRemoved(AActor *actor, const char *id)
 		SERVERCOMMANDS_FuaRemoveThingUserLight(actor, id);
 }
 
+void SendModelData(AActor *actor, const char *text, int client)
+{
+	if (actor == NULL || !zx::net::IsServer() || (actor->NetworkFlags & NETFL_CLIENTSIDEONLY))
+		return;
+	const ULONG extra = client < 0 ? MAXPLAYERS : ULONG(client);
+	ServerCommandFlags flags = 0;
+	if (client >= 0)
+		flags = SVCF_ONLYTHISCLIENT;
+	// [Doruk-Aksoy] A client spawns the items a player carries without net ids, so those go by player and class.
+	AInventory *item = actor->IsKindOf(RUNTIME_CLASS(AInventory)) ? static_cast<AInventory *>(actor) : NULL;
+	if (item != NULL && item->Owner != NULL && item->Owner->player != NULL)
+		SERVERCOMMANDS_FuaPlayerItemModelData(ULONG(item->Owner->player - players), item->GetClass(), text, extra, flags);
+	else
+		SERVERCOMMANDS_FuaThingModelData(actor, text, extra, flags);
+}
+
 void SendBurrowedOut(AActor *actor)
 {
 	// [MGOOOOOO] Whole, as a client whose copy came out on its own may have come out a rounding apart.
@@ -267,6 +285,30 @@ void SendPuff(AActor *puff, AActor *source, unsigned state, int flags)
 		if (ComputeSkipsPuffFor(player == shooter, (puff->NetworkFlags & NETFL_NONETID) != 0, clientSide)) continue;
 		// [BB] If the puff has a net ID, it must be spawned with one.
 		SERVERCOMMANDS_SpawnPuff(puff, player, SVCF_ONLYTHISCLIENT);
+	}
+}
+
+void SendActorField(AActor *actor, zx::decorateblocks::FieldSend send)
+{
+	using namespace zx::decorateblocks;
+	if (actor == NULL || !zx::net::IsServer() || (actor->NetworkFlags & NETFL_CLIENTSIDEONLY))
+		return;
+	switch (send)
+	{
+	case kSendSpeed: SERVERCOMMANDS_SetThingProperty(actor, APROP_Speed); break;
+	case kSendFriction: SERVERCOMMANDS_SetThingProperty(actor, APROP_Friction); break;
+	case kSendMaxStepHeight: SERVERCOMMANDS_SetThingProperty(actor, APROP_MaxStepHeight); break;
+	case kSendMaxDropOffHeight: SERVERCOMMANDS_SetThingProperty(actor, APROP_MaxDropOffHeight); break;
+	case kSendThruBits: SERVERCOMMANDS_SetThingProperty(actor, APROP_FUA_ThruBits); break;
+	case kSendHealth: SERVERCOMMANDS_SetThingHealth(actor); break;
+	case kSendSpecial: SERVERCOMMANDS_SetThingSpecial(actor); break;
+	case kSendArgs: SERVERCOMMANDS_SetThingArguments(actor); break;
+	case kSendTics: SERVERCOMMANDS_SetThingTics(actor); break;
+	case kSendReactionTime: SERVERCOMMANDS_SetThingReactionTime(actor); break;
+	case kSendGravity: SERVERCOMMANDS_SetThingGravity(actor); break;
+	case kSendFloorClip: SERVERCOMMANDS_SetThingFloorClip(actor); break;
+	case kSendHeight: SERVERCOMMANDS_SetThingSize(actor, ACTORSIZE_HEIGHT); break;
+	case kSendNone: break;
 	}
 }
 

@@ -40,6 +40,7 @@
 #include "features/decorate-uzdoom/shadowaim.h"
 #include "features/decorate-uzdoom/exactvalues.h"
 #include "features/attach-light/attachlight.h"	// [Doruk-Aksoy] the lights DECORATE attaches by id, saved
+#include "features/change-model/changemodel.h"	// [Doruk-Aksoy] the models DECORATE changed, saved
 #include "features/decorate-uzdoom/spritelook.h"
 #include "features/acs-parity/computation/acsparity_compute.h"
 #include "network.h"
@@ -214,7 +215,7 @@ static	cycle_t	g_StaleSpawnCycles;
 // PUBLIC DATA DEFINITIONS -------------------------------------------------
 
 FRandom pr_spawnmobj ("SpawnActor");
-FRandom pr_spawncsmobj ("SpawnClientsideActor");	// [Doruk-Aksoy] uzdoom@f7e62a8cd6
+FCRandom pr_spawncsmobj ("SpawnClientsideActor");	// [Doruk-Aksoy] uzdoom@f7e62a8cd6
 
 // [AK] Added CVAR_GAMEPLAYSETTING.
 CUSTOM_CVAR (Float, sv_gravity, 800.f, CVAR_SERVERINFO|CVAR_NOSAVE|CVAR_GAMEPLAYSETTING)
@@ -615,11 +616,11 @@ void AActor::Serialize (FArchive &arc)
 	arc << Species;
 	ArcExt(arc, this, &ZxActorExt::Score);
 	ArcExt(arc, this, &ZxActorExt::DesignatedTeam);
-	arc << lastpush << lastbump
-		<< PainThreshold
-		<< DamageFactor
-		<< DamageMultiply		// [rc4l] uzdoom@99b2cfa14
-		<< TeleFogSourceType	// [rc4l] uzdoom@30acb7200
+	arc << lastpush << lastbump;
+	ArcExt(arc, this, &ZxActorExt::PainThreshold);
+	ArcExt(arc, this, &ZxActorExt::DamageFactor);
+	ArcExt(arc, this, &ZxActorExt::DamageMultiply);	// [rc4l] uzdoom@99b2cfa14
+	arc << TeleFogSourceType	// [rc4l] uzdoom@30acb7200
 		<< TeleFogDestType
 		<< WeaveIndexXY << WeaveIndexZ;
 	ArcExt(arc, this, &ZxActorExt::PoisonDamageReceived);
@@ -732,9 +733,9 @@ void AActor::Serialize (FArchive &arc)
 		arc << fua_seeBlocks;
 	// [Doruk-Aksoy] uzdoom@75100d76fb: its own DefThreshold from 4562 on, its class's before.
 	if (SaveVersion >= 4562)
-		arc << DefThreshold;
+		ArcExt(arc, this, &ZxActorExt::DefThreshold);
 	else if (arc.IsLoading())
-		DefThreshold = GetDefault()->DefThreshold;
+		SetExt(&ZxActorExt::DefThreshold, GetDefault()->Ext().DefThreshold);
 	// [Doruk-Aksoy] uzdoom@85759e3bd0 and eaba63e13b: its sprite offset and view angles from 4566 on.
 	if (SaveVersion >= 4566)
 	{
@@ -809,6 +810,9 @@ void AActor::Serialize (FArchive &arc)
 		ArcExt(arc, this, &ZxActorExt::VisibleStartPitch);
 		ArcExt(arc, this, &ZxActorExt::VisibleEndPitch);
 	}
+	// [Doruk-Aksoy] uzdoom@6d00e4a3f3: what A_ChangeModel and the model flag actions changed, from 4577 on.
+	if (SaveVersion >= 4577)
+		zx::changemodel::Serialize(arc, this);
 
 	{
 		FString tagstr;

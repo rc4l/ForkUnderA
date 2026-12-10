@@ -29,21 +29,30 @@ dropped when all 8 were busy.
 | `CHAN_PICKUP` | `CHAN_ITEM\|CHAN_MAYBE_LOCAL` | as in UZDoom |
 | `CHANF_LISTENERZ`, `CHANF_MAYBE_LOCAL`, `CHANF_UI`, `CHANF_NOPAUSE` | 8, 16, 32, 64 | now reach the sound from A_StartSound, which dropped them |
 | `CHANF_LOOPING` | `CHANF_LOOP\|CHANF_NOSTOP` | uzdoom's stand-in for the old looping argument |
+| `CHANF_LOCAL` | 16384 | (`uzdoom@b7e1a35e6f`) plays with no source at full volume for the player whose view the actor is, its loop and `CHANF_NOSTOP` weighed against the sounds with no source; also in ACS `PlaySound`'s channel |
+| `CHANF_SINGULAR` | `0x20000` | (`uzdoom@acfe82b9a8`) starts nothing while this sound already plays anywhere, as SNDINFO's `$singular` |
 
 `CHAN_NOSTOP` lives in `S_Sound(actor)`, so A_PlaySound, A_StartSound and ACS `PlaySound` share it.
 Only clients hold the sounds, so online the server sends `SoundActorIfNotPlaying` and each client
 decides.
 
-Not ported: UZDoom's channel numbers past 7 (a slot is still masked to 0-7); `CHANF_LOCAL`, which needs
-the server to send a sound to one player; `CHANF_TRANSIENT` and `CHANF_FORCE`, which do not fit the
-channel short a server sends (32768 and up); `CHANF_SINGULAR`, which only a client could judge; and
-`CHANF_RUMBLE`/`CHANF_NORUMBLE`, with no rumble here. They stay undefined, so a lump using one stops
-with an unknown identifier instead of silently doing nothing.
+A_PlaySound's and ACS `PlaySound`'s local loops add `CHAN_NOSTOP`, as UZDoom's do, so a local loop
+started again does not restart. A `$singular` or `CHANF_SINGULAR` sound is held back by a copy that plays
+or that a tic queued, never by an evicted one: two in one tic on the game thread once left the second's
+evicted loop refusing the first its start at the handoff, and neither played.
+
+Not ported: UZDoom's channel numbers past 7 (a slot is still masked to 0-7); `CHANF_TRANSIENT` and
+`CHANF_FORCE`, internal to UZDoom's sound backend; and `CHANF_RUMBLE`/`CHANF_NORUMBLE`, with no rumble
+here. They stay undefined, so a lump using one stops with an unknown identifier instead of silently doing
+nothing.
 
 ## Online
 
-The flag rides in the channel short of `SoundActor`, `SoundActorIfNotPlaying` and `SoundSector`, so
-the protocol is unchanged; `Sound` and `SoundPoint` carry their channel in a byte and cannot carry it.
+The flags ride in the channel of `Sound`, `SoundActor`, `SoundActorIfNotPlaying`, `SoundSector` and
+`FuaSoundActorAt`, a variable-length field (a long only for `CHAN_SINGULAR`), and each client decides
+`CHAN_NOSTOP` and `CHAN_SINGULAR` against the sounds it holds. `Sound` carries a start time too, for a local
+sound started partway in. `SoundPoint` keeps its byte, so a snapshot client's positional sound of an
+entity it has not yet believed in drops them.
 The server keeps one record per looping sound rather than per channel, so a late joiner hears every
 overlapping loop, and an overlapping one-shot sound no longer drops the slot's loop from that record.
 Every server `S_Sound` on an actor reports its one-shot to the record (`ComputeOneShotReported`) and
@@ -55,14 +64,19 @@ loops on the slot (`ComputeRefusedStartCutsLoop`), as the record did; offline st
 
 ## In-engine hooks
 
-- `s_sound.h`: `CHAN_NOSTOP`, `CHAN_OVERLAP`.
+- `s_sound.h`: `CHAN_NOSTOP`, `CHAN_OVERLAP`, `CHAN_LOCAL`, `CHAN_SINGULAR`; `CHAN_QUEUED` moved to `0x100000` to free 16384.
 - `s_sound.cpp`: `S_StartSound` (CHAN_AUTO's flags, stopping every sound on the slot, the near limit counting a tic's
   queued sounds through `ComputeCountsTowardLimit`), `S_Sound(actor)`
-  (`CHAN_NOSTOP`), `S_IsActorPlayingSomething` and `S_ChangeSoundVolume` over every sound;
+  (`CHAN_NOSTOP`), `S_Sound(channel)` (a local sound's `CHAN_NOSTOP` through `S_IsUnpositionedPlayingSomething`),
+  `CHAN_SINGULAR` beside `$singular` in `S_StartSound`, `S_RestartSound` and `S_CheckSingular`,
+  `S_IsActorPlayingSomething` and `S_ChangeSoundVolume` over every sound;
   `snd_channels`; `listsoundchannels` prints each sound's channel and flags.
-- `thingdef/thingdef_codeptr.cpp`: `A_StartSound` builds its channel with `ComputeStartSoundChannel`;
+- `thingdef/thingdef_codeptr.cpp`: `A_StartSound` builds its channel with `ComputeStartSoundChannel` and sends a
+  `CHANF_LOCAL` sound through `features/net-replication`'s `PlayLocalSound`;
   `A_PlaySoundEx` records its one-shot sounds on the slot instead of the channel name's index.
-- `cl_main.cpp`: `SoundActorIfNotPlaying` checks the slot alone.
+- `cl_main.cpp`: `SoundActorIfNotPlaying` checks the slot alone; `Sound` plays at its start time.
+- `p_acs.cpp`: `PlaySound`'s channel with `CHANF_LOCAL` plays locally.
+- `sv_commands.cpp`, `protocolspec/spec.sounds.txt`, `spec.misc.txt`: the variable channel and `Sound`'s start time.
 - `sv_main.cpp`: the looping-sound record (`SERVER_UpdateLoopingChannels` and friends), and the
   loop a one-shot cut this tic (`SERVER_LoopCutThisTic`).
 - `s_sound.cpp`: the server's `S_Sound` and `S_StopSound` on an actor report to the record, and

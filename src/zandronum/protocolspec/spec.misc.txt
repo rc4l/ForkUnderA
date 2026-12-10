@@ -470,7 +470,7 @@ EndCommand
 Command FuaSoundActorAt
 	ExtendedCommand
 	Actor actor
-	Short channel
+	Variable channel
 	String sound
 	Byte volume
 	Byte attenuation
@@ -561,4 +561,19 @@ Command FuaSectorSkybox
 	UShort floor
 	Bool noCeiling
 	Bool noFloor
+EndCommand
+
+# [Doruk-Aksoy] features/change-model: what A_ChangeModel and the model flag actions changed of an actor, as ComputeSpecText writes it, empty for nothing.
+Command FuaThingModelData
+	ExtendedCommand
+	Actor actor
+	String data
+EndCommand
+
+# [Doruk-Aksoy] features/change-model: the same for an item a player carries, which a client spawns itself without a net id.
+Command FuaPlayerItemModelData
+	ExtendedCommand
+	Player player with MoTest
+	Class item
+	String data
 EndCommand

@@ -280,7 +280,7 @@ static BYTE CurrentPitchMask;
 // [Doruk-Aksoy] $fua_allow_amplify's state, stamped on each sound the current SNDINFO lump defines or gives a $volume, and off at every lump's start.
 static bool CurrentAllowAmplify;
 
-static FRandom pr_randsound ("RandSound");
+static FCRandom pr_randsound ("RandSound");	// [Doruk-Aksoy] uzdoom@3ea5be1ea7: a client stream
 
 // CODE --------------------------------------------------------------------
 

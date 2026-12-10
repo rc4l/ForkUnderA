@@ -997,6 +997,8 @@ struct FRipVictim
 
 FArchive &operator<< (FArchive &arc, FRipVictim &rv);
 
+namespace zx { namespace changemodel { struct ModelOverride; } }
+
 // [Doruk-Aksoy] features/actor-layout: the fields few actors ever move off their class's values (Strife dialogue and stats, game-mode spots and teams,
 // poison, ripper runtime, rare state, lights and materials), kept off the actor. An actor without a block of its own reads its class defaults' block,
 // so a class whose DECORATE sets any of them shares that one; the first write gives the actor its own copy (AActor::ExtW).
@@ -1047,6 +1049,11 @@ struct ZxActorExt
 	DWORD fillcolor = 0;			// Color to draw when STYLE_Shaded
 	int weaponspecial = 0;	// [rc4l] uzdoom@ee6e87d94: weapon state, split out of special1.
 	int FixedColormap = -1;		// [BC] Should this actor be drawn with a different colormap? NOFIXEDCOLORMAP, as every spawn sets.
+	// [Doruk-Aksoy] Read only when it deals or takes damage, at the base Actor's values (actor.txt) for a class that sets none.
+	int PainThreshold = 0;
+	int DefThreshold = 100;		// [Doruk-Aksoy] uzdoom@75100d76fb: what a new target resets threshold to, its class's until A_SetChaseThreshold sets its own
+	fixed_t DamageFactor = 65536;
+	fixed_t DamageMultiply = 65536;	// [rc4l] uzdoom@99b2cfa14: scales damage this actor DEALS.
 
 	mutable TArray<TObjPtr<AActor> > dynamiclights;	// begin of GZDoom specific additions
 	FNameNoInit fua_MaterialName;		// [Doruk-Aksoy] DECORATE's fua_Material, the GLDEFS fua_Material its actors start with (features/actormaterials)
@@ -1060,6 +1067,7 @@ struct ZxActorExt
 	double AngledRollOffset = 0;	// [Doruk-Aksoy] uzdoom@19291c5e5c: the turn from its angle that +ANGLEDROLL rolls about, in degrees
 	fixed_t PrevPitch = 0, PrevScaleX = 65536, PrevScaleY = 65536, PrevAlpha = 65536;	// [Doruk-Aksoy] Its pitch, scale and alpha at the start of tic ShownStartTic, kept unsaved only while a flag interpolates them (features/decorate-uzdoom/spritelook)
 	int ShownStartTic = -2;
+	const zx::changemodel::ModelOverride *ChangedModels = nullptr;	// [Doruk-Aksoy] uzdoom@5abadd3aab: what A_ChangeModel and the model flag actions changed, interned and never freed (features/change-model)
 	TArray<zx::decorateuzdoom::ExactValue> FuaExact;	// [Doruk-Aksoy] What DECORATE last wrote to each block-assignable NativeField, empty until it writes one (features/decorate-uzdoom/exactvalues)
 	TArray<zx::attachlight::UserLight> UserLights;	// [Doruk-Aksoy] uzdoom@1dcbe43d95: the lights A_AttachLightDef and A_AttachLight gave it by id, in the order they were first attached (features/attach-light)
 
@@ -1389,7 +1397,13 @@ public:
 	int				waterlevel;		// 0=none, 1=feet, 2=waist, 3=eyes
 	BYTE			boomwaterlevel;	// splash information for non-swimmable water sectors
 	BYTE			movedir;		// 0-7
+	SWORD			PainChance;		// [Doruk-Aksoy] A cold field in the padding before BounceFlags, which moves nothing hot.
 	DWORD			BounceFlags;	// which bouncing type? [Doruk-Aksoy] 32 bits, as UZDoom's, for its flags past bit 15.
+	// [Doruk-Aksoy] Four cold bytes in the padding before target, so the cold fields end one cache line sooner.
+	BYTE			MinMissileChance;// [RH] If a random # is > than this, then missile attack.
+	BYTE			smokecounter;
+	BYTE			FriendPlayer;	// [RH] Player # + 1 this friendly monster works for (so 0 is no player, 1 is player 0, etc)
+	bool			hasmodel;		// GZDoom specific addition
 
 	// [Doruk-Aksoy] Line 3: the rest of the tick, blocking and the chase target.
 	TObjPtr<AActor> target;			// thing being chased/attacked (or NULL)
@@ -1488,7 +1502,6 @@ public:
 
 	DWORD			fua_handleSlot;			// [Doruk-Aksoy] features/acs-handles: its slot in this machine's handle table, 0 until a script asks
 	int				fua_seeBlocks;			// [Doruk-Aksoy] features/acs-parity: APROP_FriendlySeeBlocks a script set, its top bit flipped, or 0 to use its class's
-	int				DefThreshold;			// [Doruk-Aksoy] uzdoom@75100d76fb: what a new target resets threshold to, its class's until A_SetChaseThreshold sets its own
 	int				fua_spawnTic;			// [MGOOOOOO] features/hitboxviz: the gametic it was spawned in, so a box gone within that tic is still drawn
 	int				SpawnTime;				// [Doruk-Aksoy] UZDoom's SpawnTime: level.totaltime when it spawned, what GetAge and GetLevelSpawnTime count from
 
@@ -1511,6 +1524,7 @@ public:
 	DWORD			mvFlags;		// [rc4l] Movement-model flags (see MV_* above).
 	DWORD			ThruBits;		// [Doruk-Aksoy] features/thru-bits: UZDoom's pass-through groups, read only for a mover that has some.
 	int 			FastChaseStrafeCount;	// [Doruk-Aksoy] Beside ThruBits, where the fields moved to FActorInfo::Fields left no gap.
+	int				bouncecount;	// Strife's grenades only bounce twice before exploding
 
 	fixed_t			SpawnPoint[3]; 	// For nightmare respawn
 	WORD			SpawnAngle;
@@ -1526,10 +1540,8 @@ public:
 									// but instead tries to come closer for a melee attack.
 									// This is not the same as meleerange
 	fixed_t			maxtargetrange;	// any target farther away cannot be attacked
-	BYTE			MinMissileChance;// [RH] If a random # is > than this, then missile attack.
 	DWORD			SpawnFlags;		// Increased to DWORD because of Doom 64
 	int				special2;		// Special info
-	int				bouncecount;	// Strife's grenades only bounce twice before exploding
 	fixed_t			Friction;
 	int				lastpush;
 	int				activationtype;	// How the thing behaves when activated with USESPECIAL or BUMPSPECIAL
@@ -1540,24 +1552,16 @@ public:
 	//Added by MC:
 	SDWORD id;						// Player ID (for items, # in list.)
 
-	BYTE smokecounter;
-	BYTE FriendPlayer;				// [RH] Player # + 1 this friendly monster works for (so 0 is no player, 1 is player 0, etc)
-
 	// [RH] Stuff that used to be part of an Actor Info
 	FSoundIDNoInit SeeSound;
 	FSoundIDNoInit AttackSound;
 	FSoundIDNoInit PainSound;
 	FSoundIDNoInit DeathSound;
 	FSoundIDNoInit ActiveSound;
-	SDWORD Mass;					// [Doruk-Aksoy] Beside the sounds, so no padding follows them.
 
 	fixed_t FloatSpeed;
-	SWORD PainChance;
-	int PainThreshold;
 	FNameNoInit DamageType;
 	FNameNoInit DamageTypeReceived;
-	fixed_t DamageFactor;
-	fixed_t DamageMultiply;		// [rc4l] uzdoom@99b2cfa14: scales damage this actor DEALS.
 	// [rc4l] uzdoom@30acb7200: per-actor teleport fog. NULL means "spawn nothing".
 	const PClass *TeleFogSourceType;
 	const PClass *TeleFogDestType;
@@ -1593,6 +1597,7 @@ public:
 
 	// [Doruk-Aksoy] features/actor-layout: this actor's rare fields, its own block once written, else its class defaults' (see ZxActorExt).
 	ZxActorExt			*FuaExt;
+	SDWORD				Mass;	// [Doruk-Aksoy] Last, where the actor's padding to a multiple of 8 bytes would otherwise be.
 	// [Doruk-Aksoy] The rare fields to read.
 	const ZxActorExt &Ext () const { return FuaExt != nullptr ? *FuaExt : ZxActorExt::None(); }
 	// [Doruk-Aksoy] The rare fields to write: the actor's own block, copied from what it read on the first write.
@@ -1696,8 +1701,7 @@ public:
 	bool HasSpecialDeathStates () const;
 
 	// begin of GZDoom specific additions
-	// [Doruk-Aksoy] lightassociations moved to FActorInfo::FuaLightAssociations, as it is the class's (features/gldefs).
-	bool				hasmodel;
+	// [Doruk-Aksoy] lightassociations moved to FActorInfo::FuaLightAssociations, as it is the class's (features/gldefs), and hasmodel to line 2's padding.
 	// end of GZDoom specific additions
 
 	size_t PropagateMark();

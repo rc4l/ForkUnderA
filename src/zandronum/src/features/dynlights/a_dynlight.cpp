@@ -126,7 +126,7 @@ void AVavoomLightColor::BeginPlay ()
 	Super::BeginPlay();
 }
 
-static FRandom randLight;
+static FCRandom randLight;	// [Doruk-Aksoy] uzdoom@3ea5be1ea7: a client stream
 
 //==========================================================================
 //

@@ -156,6 +156,7 @@
 #include "features/burrow/burrow.h"   // [MGOOOOOO] SendToJoiner, for a missile mid-burrow
 #include "features/sticky/sticky.h"   // [MGOOOOOO] SendToJoiner, for every stuck actor
 #include "features/attach-light/attachlight.h"   // [Doruk-Aksoy] SendTo, the lights DECORATE attached by id
+#include "features/change-model/changemodel.h"   // [Doruk-Aksoy] SendTo, the models A_ChangeModel changed
 
 //*****************************************************************************
 //	MISC CRAP THAT SHOULDN'T BE HERE BUT HAS TO BE BECAUSE OF SLOPPY CODING
@@ -2730,6 +2731,8 @@ static void server_SendSetLookTo( AActor *pActor, ULONG ulClient )
 		SERVERCOMMANDS_SetThingViewAngles( pActor, ulClient, SVCF_ONLYTHISCLIENT );
 	// [Doruk-Aksoy] And the lights its DECORATE attached by id (features/attach-light).
 	zx::attachlight::SendTo( pActor, ulClient );
+	// [Doruk-Aksoy] And the models its DECORATE changed (features/change-model).
+	zx::changemodel::SendTo( pActor, ulClient );
 }
 
 //*****************************************************************************
@@ -4044,6 +4047,14 @@ void SERVER_UpdateActorProperties( AActor *pActor, ULONG ulClient )
 	if ( pActor->reactiontime != pActor->GetDefault()->reactiontime )
 		SERVERCOMMANDS_SetThingReactionTime( pActor, ulClient, SVCF_ONLYTHISCLIENT );
 
+	// [Doruk-Aksoy] features/decorate-blocks: and the friction, floor clip and special a { } block or a script changed, which nothing else sends a joiner.
+	if ( pActor->Friction != pActor->GetDefault( )->Friction )
+		SERVERCOMMANDS_SetThingProperty( pActor, APROP_Friction, ulClient, SVCF_ONLYTHISCLIENT );
+	if ( pActor->floorclip != 0 )
+		SERVERCOMMANDS_SetThingFloorClip( pActor, ulClient, SVCF_ONLYTHISCLIENT );
+	if ( pActor->special != pActor->GetDefault( )->special )
+		SERVERCOMMANDS_SetThingSpecial( pActor, ulClient, SVCF_ONLYTHISCLIENT );
+
 	// [EP] Update the actor's scale if it's changed.
 	SERVERCOMMANDS_UpdateThingScaleNotAtDefault ( pActor, ulClient, SVCF_ONLYTHISCLIENT );
 
@@ -4560,6 +4571,9 @@ void SERVER_ResetInventory( ULONG ulClient, const bool bChangeClientWeapon, bool
 		// [BB] Clients also need to know the max amount.
 		SERVERCOMMANDS_SetPlayerAmmoCapacity( ulClient, pInventory, ulClient, SVCF_ONLYTHISCLIENT );
 	}
+	// [Doruk-Aksoy] And what A_ChangeModel changed of each item, once the client holds it (features/change-model).
+	for ( pInventory = players[ulClient].mo->Inventory; pInventory != NULL; pInventory = pInventory->Inventory )
+		zx::changemodel::SendTo( pInventory, ulClient );
 	// [BB]: After giving back the inventory, inform the player about which weapon he is using.
 	// This at least partly fixes the "Using unknown weapon type" bug.
 	if ( bChangeClientWeapon )

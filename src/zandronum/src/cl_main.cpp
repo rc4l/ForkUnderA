@@ -170,6 +170,7 @@
 #include "features/burrow/burrow.h"   // [MGOOOOOO] FuaThingBurrow's run
 #include "features/sticky/sticky.h"   // [MGOOOOOO] FuaThingStick's stick
 #include "features/attach-light/attachlight.h"   // [Doruk-Aksoy] FuaThingUserLight's light
+#include "features/change-model/changemodel.h"   // [Doruk-Aksoy] FuaThingModelData's and FuaPlayerItemModelData's models
 #include "features/attach-light/computation/attachlight_compute.h"
 #include "features/acs-shaders/acsshaders.h"   // [Doruk-Aksoy] FuaSetShaderEnabled and FuaSetShaderUniform
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] FuaSetActorMaterial and FuaSetActorUniform
@@ -8166,7 +8167,7 @@ void ServerCommands::Sound::Execute()
 	client_NoteHeldSound( zx::netclient::ComputeStartSoundKind( channel, CHAN_LOOP ));
 	// [Doruk-Aksoy] Not capped at 1 here, so S_StartSound applies the sound's own limit ($fua_allow_amplify).
 	// [rc4l] pitch: -1 means the server left it default, so the client computes its own.
-	S_Sound( channel, sound, ComputeSoundVolumeFromWire( volume ), NETWORK_AttenuationIntToFloat ( attenuation ), false, pitch );
+	S_Sound( channel, sound, ComputeSoundVolumeFromWire( volume ), NETWORK_AttenuationIntToFloat ( attenuation ), false, pitch, startTime );
 }
 
 //*****************************************************************************
@@ -8629,6 +8630,20 @@ void ServerCommands::FuaSectorSkybox::Execute()
 	// [Kaori-Chani] features/net-snapshot: kept by net id, so a viewpoint's mirror that enters
 	// later takes its planes.
 	zx::netsnapshot::TakeSectorSkybox( sector, ceiling, floor, noCeiling, noFloor );
+}
+
+//*****************************************************************************
+//
+void ServerCommands::FuaThingModelData::Execute()
+{
+	zx::changemodel::TakeFromServer( actor, data.GetChars( ));
+}
+
+//*****************************************************************************
+//
+void ServerCommands::FuaPlayerItemModelData::Execute()
+{
+	zx::changemodel::TakeFromServer( player->mo->FindInventory( item ), data.GetChars( ));
 }
 
 //*****************************************************************************

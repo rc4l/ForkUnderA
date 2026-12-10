@@ -32,6 +32,17 @@ std::string LightJson(const WorldActorRow::Light &l)
 		",\"spot\":" + (l.spot ? "1" : "0") + (l.spotPitchSet ? ",\"spitch\":" + Num(l.spotPitch) : "") + "}";
 }
 
+// [Doruk-Aksoy] A row's written members, or nothing when not asked for.
+std::string MembersJson(const WorldActorRow::Members &m)
+{
+	if (!m.set) return "";
+	std::string args;
+	for (int i = 0; i < 5; ++i) args += (i ? "," : "") + std::to_string(m.args[i]);
+	return ",\"members\":{\"speed\":" + Num(m.speed) + ",\"friction\":" + Num(m.friction) + ",\"step\":" + Num(m.maxStepHeight) +
+		",\"drop\":" + Num(m.maxDropOffHeight) + ",\"special\":" + std::to_string(m.special) + ",\"react\":" + std::to_string(m.reactionTime) +
+		",\"args\":[" + args + "]}";
+}
+
 std::string NumList(const std::vector<double> &values)
 {
 	std::string out;
@@ -84,6 +95,7 @@ std::string ComputeWorldActorJson(const WorldActorRow &row)
 		(row.spriteAngle != 0 || row.spriteRotation != 0 ? ",\"sang\":" + Num(row.spriteAngle) + ",\"srot\":" + Num(row.spriteRotation) : "") +
 		(row.visibleStartAngle != 0 || row.visibleEndAngle != 0 || row.visibleStartPitch != 0 || row.visibleEndPitch != 0 ? ",\"vang0\":" + Num(row.visibleStartAngle) + ",\"vang1\":" + Num(row.visibleEndAngle) + ",\"vpit0\":" + Num(row.visibleStartPitch) + ",\"vpit1\":" + Num(row.visibleEndPitch) : "") +
 		(row.material.empty() ? "" : ",\"mat\":" + Quoted(row.material)) +
+		(row.models.empty() ? "" : ",\"mdl\":" + Quoted(row.models)) +
 		(row.ownUniforms != 0 ? ",\"uni\":" + std::to_string(row.ownUniforms) : "") +
 		(row.stencil != 0 ? ",\"fill\":" + std::to_string(row.stencil) : "") +
 		(row.gravity != 1 ? ",\"grav\":" + Num(row.gravity) : "") +
@@ -94,7 +106,7 @@ std::string ComputeWorldActorJson(const WorldActorRow &row)
 		(row.hasFrom ? ",\"pitch\":" + Num(row.pitch) + ",\"from\":{\"angle\":" + Num(row.fromAngle)
 			+ ",\"pitch\":" + Num(row.fromPitch) + ",\"roll\":" + Num(row.fromRoll)
 			+ ",\"sx\":" + Num(row.fromScaleX) + ",\"sy\":" + Num(row.fromScaleY)
-			+ ",\"alpha\":" + Num(row.fromAlpha) + "}" : "") + LightJson(row.light) + "}";
+			+ ",\"alpha\":" + Num(row.fromAlpha) + "}" : "") + LightJson(row.light) + MembersJson(row.members) + "}";
 }
 
 bool ComputeListsMirror(bool idHasLegacy, bool allMirrors) { return allMirrors || !idHasLegacy; }

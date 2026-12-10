@@ -65,6 +65,9 @@ export const CHECKS = [
   // [Doruk-Aksoy] Fields every machine writes as A_SetAngle, A_SetPitch and A_SetRoll do, a pitch up reading back negative.
   { id: "nativefield", what: "native angle, pitch and roll assigned and compounded",
     states: [block(`angle = 90; angle += 45; pitch = -10; pitch *= 0.5; roll = 20; roll += 10; if (abs(angle - 135) < 0.01 && abs(pitch + 5) < 0.01 && abs(roll - 30) < 0.01) { ${PASS} } ${FAIL}`)] },
+  // [Doruk-Aksoy] UZDoom's writable members, written as they are, compounded and incremented, args elements among them, one by an index run once.
+  { id: "memberwrite", what: "native members assigned, compounded and incremented",
+    states: [block(`speed = 12; speed *= 2; gravity = 0.25; mass = 300; mass += 50; accuracy = 7; accuracy++; args[2] = 9; args[2] += 1; special = 80; health = 500; health -= 100; reactiontime = 3; score = 42; user_i = 1; args[user_i++] = 4; if (user_i == 2 && args[1] == 4 && abs(speed - 24) < 0.01 && abs(gravity - 0.25) < 0.01 && mass == 350 && accuracy == 8 && args[2] == 10 && special == 80 && health == 400 && reactiontime == 3 && score == 42) { ${PASS} } ${FAIL}`)] },
   { id: "barename", what: "a cvar and a class named by a bare word", states: [block(`if (GetCVar(sv_gravity) > 0 && GetCVar(sv_gravity) == GetCVar("sv_gravity") && CountInv(Clip) == 0 && CheckClass(Actor, AAPTR_DEFAULT, true) && !CheckClass(DoomImp) && CheckClass("Actor", 0, 1)) { ${PASS} } ${FAIL}`)] },
   { id: "statetruth", what: "a jump's state as a truth value", states: [block(`if (!A_Jump(0, "Failed") && A_Jump(256, "Null") && (A_Jump(256, "Null") ? 1 : 0) == 1) { ${PASS} } ${FAIL}`)] },
   { id: "casts", what: "bool(), int() and float() casts", states: [block(`user_i = int(2.7); user_f = float(3) / 2; if (user_i == 2 && abs(user_f - 1.5) < 0.001 && bool(5) == 1 && bool(0) == 0) { ${PASS} } ${FAIL}`)] },
@@ -105,7 +108,15 @@ export const CHECKS = [
 
 // [Doruk-Aksoy] An actor whose block writes the fields the server sends (alpha and scale, as A_SetRenderStyle and A_SetScale send them) and its angle, which every instance must hold as written.
 export const LOOKS = { cls: "ZxBlockLooks", num: FIRST_NUM + 200, at: { x: 1024, y: 1600 }, want: { alpha: 0.5, sx: 2, sy: 3, angle: 135 } };
-const LOOKS_DECORATE = actorDef(LOOKS.cls, ["+NOGRAVITY"], ["TNT1 A 2", "TNT1 A 0 { alpha = 0.5; scalex *= 2; scaley = 3; angle = 90; angle += 45; }", "TNT1 A -1", "Stop"], LOOKS.num);
+// [Doruk-Aksoy] An actor whose block writes every member the server sends a client by its own command, each of which every instance must hold as written.
+export const FIELDS = { cls: "ZxBlockFields", num: FIRST_NUM + 201, at: { x: 1024, y: 1800 },
+  want: { health: 321, hgt: 40, grav: 0.5, clip: 3, thru: 5, "members.speed": 10, "members.friction": 0.5, "members.step": 30, "members.drop": 40,
+    "members.special": 80, "members.react": 3, "members.args.1": 8 } };
+// [Doruk-Aksoy] Each actor every instance must hold with its written fields, judged by world.actors' keys (a dotted one inside its members).
+export const HELD = [LOOKS, FIELDS];
+const HELD_DECORATE = actorDef(LOOKS.cls, ["+NOGRAVITY"], ["TNT1 A 2", "TNT1 A 0 { alpha = 0.5; scalex *= 2; scaley = 3; angle = 90; angle += 45; }", "TNT1 A -1", "Stop"], LOOKS.num)
+  + actorDef(FIELDS.cls, ["+NOGRAVITY"], ["TNT1 A 2", "TNT1 A 0 { health = 321; height = 40; gravity = 0.5; floorclip = 3; thrubits = 5; speed = 9; speed += 1; friction = 0.5; maxstepheight = 30; maxdropoffheight = 40; special = 80; args[1] = 7; args[1]++; reactiontime = 3; }", "TNT1 A -1", "Stop"], FIELDS.num);
+const pick = (a, key) => key.split(".").reduce((o, k) => (o == null ? undefined : o[k]), a);
 
 export const checkClass = (c) => `ZxBlk_${c.id}`;
 export const checksFor = (withFua = true) => CHECKS.filter((c) => withFua || !c.fua);
@@ -175,7 +186,7 @@ export const PLAYER_DECORATE = ["ZxShotMark", "ZxShotDone", "ZxJumpDone", "ZxJum
 export function buildDecorate({ withFua = true } = {}) {
   return checksFor(withFua).map((c) => (c.defs || "") + dummy(`ZxPass_${c.id}`) + dummy(`ZxFail_${c.id}`) + checkDecorate(c)).join("")
     + Object.keys(KIDS).filter((k) => k !== "ZxBlockSpecialKid").map(dummy).join("")
-    + actorDef("ZxBlockSpecialKid", ["+NOGRAVITY", "+NOINTERACTION", `SpawnID ${SPECIAL_KID_ID}`]) + PLAYER_DECORATE + LOOKS_DECORATE;
+    + actorDef("ZxBlockSpecialKid", ["+NOGRAVITY", "+NOINTERACTION", `SpawnID ${SPECIAL_KID_ID}`]) + PLAYER_DECORATE + HELD_DECORATE;
 }
 
 // [Doruk-Aksoy] Where check i stands, on a grid across the room, each facing east.
@@ -190,15 +201,15 @@ export function buildMap({ withFua = true } = {}) {
   for (const [type, x] of [[1, 128], [2, 256], [3, 384], [4, 512]]) m.thing({ x, y: 64, angle: 90, type });
   checksFor(withFua).forEach((c, i) => m.thing({ ...checkSpot(i), angle: 0, type: FIRST_NUM + CHECKS.indexOf(c) }));
   m.thing({ x: 1024, y: 128, angle: 0, type: THING.MapSpot, id: LIVE_SPOT });
-  m.thing({ ...LOOKS.at, angle: 0, type: LOOKS.num });
+  for (const h of HELD) m.thing({ ...h.at, angle: 0, type: h.num });
   return m;
 }
 
 // [Doruk-Aksoy] Script LIVE_SCRIPT spawns every check again at the LIVE_SPOT map spot, once the clients are in, so each client runs their blocks itself.
 export const LIVE_SPOT = 60, LIVE_SCRIPT = 40;
 export function behavior({ withFua = true } = {}) {
-  const strings = [...GIVES, ...checksFor(withFua).map(checkClass), LOOKS.cls];
-  const respawn = [...checksFor(withFua).map(checkClass), LOOKS.cls].flatMap((cls) => [...callFunc(ACSF.SpawnSpotForced, [strings.indexOf(cls), LIVE_SPOT, 0, 0]), PCD.DROP]);
+  const strings = [...GIVES, ...checksFor(withFua).map(checkClass), ...HELD.map((h) => h.cls)];
+  const respawn = [...checksFor(withFua).map(checkClass), ...HELD.map((h) => h.cls)].flatMap((cls) => [...callFunc(ACSF.SpawnSpotForced, [strings.indexOf(cls), LIVE_SPOT, 0, 0]), PCD.DROP]);
   return acsScripts([...GIVES.map((cls, i) => ({ code: [PCD.PUSHNUMBER, i, PCD.PUSHNUMBER, 1, PCD.GIVEINVENTORY, PCD.TERMINATE],
     number: giveScript(cls), type: SCRIPT.CLOSED, flags: SCRIPTF.NET })), { code: [...respawn, PCD.TERMINATE], type: SCRIPT.CLOSED, number: LIVE_SCRIPT }], strings);
 }
@@ -219,10 +230,12 @@ export function judgeWorld(actors, { withFua = true, runs = 1 } = {}) {
   for (const [cls, n] of Object.entries(KIDS)) {
     if (held(cls) !== n * runs) faults.push(`${held(cls)} ${cls}, not ${n * runs}`);
   }
-  if (held(LOOKS.cls) !== runs) faults.push(`${held(LOOKS.cls)} ${LOOKS.cls}, not ${runs}`);
-  for (const a of actors.filter((x) => x.c === LOOKS.cls)) {
-    const off = Object.entries(LOOKS.want).filter(([k, v]) => !(Math.abs(a[k] - v) < 0.01));
-    if (off.length) faults.push(`${LOOKS.cls} holds ${off.map(([k, v]) => `${k} ${a[k]}, not ${v}`).join(", ")}`);
+  for (const h of HELD) {
+    if (held(h.cls) !== runs) faults.push(`${held(h.cls)} ${h.cls}, not ${runs}`);
+    for (const a of actors.filter((x) => x.c === h.cls)) {
+      const off = Object.entries(h.want).filter(([k, v]) => !(Math.abs(pick(a, k) - v) < 0.01));
+      if (off.length) faults.push(`${h.cls} holds ${off.map(([k, v]) => `${k} ${pick(a, k)}, not ${v}`).join(", ")}`);
+    }
   }
   return faults;
 }
@@ -264,15 +277,18 @@ async function playSteps(c) {
 
 // [Doruk-Aksoy] Every actor of one instance, those of no network id too, since a single player gives none.
 async function worldOf(c) {
-  return (await c.rpc("world.actors", { limit: 100000, all: true }))?.actors || [];
+  return (await c.rpc("world.actors", { limit: 100000, all: true, members: true }))?.actors || [];
 }
 
 // [Doruk-Aksoy] The checks finish within a few tics of the map's start.
 export const SETTLE_TICS = 70;
 
-// [Doruk-Aksoy] Blocks that stop the load, each with the message it must stop with, as UZDoom's do; a fua one UZDoom loads, its native fields all being writable.
+// [Doruk-Aksoy] Blocks that stop the load, each with the message it must stop with (uzdoomError where UZDoom words it otherwise); a fua one UZDoom loads.
 export const REFUSALS = [
-  { id: "fieldwrite", what: "a native field only its action writes", fua: true, states: ["TNT1 A 0 { speed = 5; }"], error: "'speed' cannot be assigned in a { } block; use A_SetSpeed" },
+  // [Doruk-Aksoy] A member UZDoom keeps read-only, which ours names the action that writes it for, and one this engine keeps once for its class, which UZDoom writes.
+  { id: "readonly", what: "a read-only native member", states: ["TNT1 A 0 { x = 5; }"], error: "'x' is read-only; use A_Warp", uzdoomError: "Expression must be a modifiable value" },
+  { id: "classmember", what: "a native member kept once for its class", fua: true, states: ["TNT1 A 0 { bouncefactor = 0.5; }"],
+    error: "'bouncefactor' is kept once for the whole class here and cannot be assigned in a { } block" },
   { id: "breakoutside", what: "a break outside a loop", states: ["TNT1 A 0 { break; }"], error: "'break' outside of a loop" },
   { id: "continueoutside", what: "a continue outside a loop", states: ["TNT1 A 0 { continue; }"], error: "'continue' outside of a loop" },
   { id: "somepaths", what: "a state returned on some paths and the end reached on others", states: ['TNT1 A 0 { if (health > 0) { return state("Spawn"); } }'], error: "Return type mismatch" },
@@ -391,7 +407,7 @@ export function runInUzdoom({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "decor
     const refused = path.join(dir, `refusal-${r.id}.pk3`);
     fs.writeFileSync(refused, refusalPk3(r));
     const log = run({ pk3: refused, map: "MAP01", chain: "quit", dir: path.join(dir, `refusal-${r.id}`), backend, timeoutMs: 20000, tries: 1 });
-    const fault = refusalFault(r, log, !uzdoomEntered(log, "MAP01"));
+    const fault = refusalFault({ ...r, error: r.uzdoomError || r.error }, log, !uzdoomEntered(log, "MAP01"));
     if (fault) faults.push(`UZDoom: ${fault}`);
   }
   return { line: verdict("uzdoom", faults, `${checksFor(false).length} shared checks, ${STEPS.length} steps and ${refusalsFor(false).length} refused blocks pass in UZDoom`), failed: faults.length ? 1 : 0 };
