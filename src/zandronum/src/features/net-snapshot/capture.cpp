@@ -5253,7 +5253,7 @@ bool zx::netsnapshot::SoundTaken(const AActor *pActor, int channel, int soundId)
 }
 
 bool zx::netsnapshot::BroadcastActorSound(AActor *pActor, int channel, int soundId,
-	float volume, float attenuation, bool bSoundOnClient, bool bNoStop, int pitch)
+	float volume, float attenuation, bool bSoundOnClient, bool bNoStop, int pitch, float maxDist)
 {
 	g_soundTaken.pActor = NULL;
 	if ((fua_snap_soundevents == false) || (pActor == NULL))
@@ -5314,8 +5314,11 @@ bool zx::netsnapshot::BroadcastActorSound(AActor *pActor, int channel, int sound
 		const double dz = (double)(pActor->z - pListener->z) / 65536.0;
 		const float dist = (float)sqrt(dx * dx + dy * dy + dz * dz);
 
+		// [Kaori-Chani] A min/max sound is out of earshot past its max distance, where it ends.
+		const bool bAudible = (maxDist > 0.f) ? (dist < maxDist)
+			: S_IsAudibleAtDistance(FSoundID(soundId), attenuation, dist);
 		// [Kaori-Chani] A loop goes out of earshot too, so a client that comes near hears it.
-		if (ComputeSoundCulled(bLoop, S_IsAudibleAtDistance(FSoundID(soundId), attenuation, dist)))
+		if (ComputeSoundCulled(bLoop, bAudible))
 		{
 			++g_soundCulled;
 			continue;

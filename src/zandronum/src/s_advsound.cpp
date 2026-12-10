@@ -56,6 +56,7 @@
 #include "cl_demo.h"
 #include "features/music-cache/musiccache.h"   // [Doruk-Aksoy] let go of with the sound data
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
+#include "features/net-snapshot/computation/sound_compute.h"   // [Kaori-Chani] ambient distances
 
 // MACROS ------------------------------------------------------------------
 
@@ -2233,19 +2234,14 @@ void AAmbientSound::Tick ()
 		// the fourth argument is the maximum distance for audibility. Setting
 		// either of these to 0 or setting  min distance > max distance will
 		// use the standard rolloff.
-		if ((args[2] | args[3]) == 0 || args[2] > args[3])
+		// [Kaori-Chani] features/net-snapshot: a positive fifth scales both, as a client derives.
+		float min, max;
+		if (zx::netsnapshot::ComputeAmbientDistances(args[2], args[3], args[4], min, max) == false)
 		{
 			S_Sound(this, CHAN_BODY | loop, ambient->sound, usevol, ambient->attenuation);
 		}
 		else
 		{
-			float min = float(args[2]), max = float(args[3]);
-			// The fifth argument acts as a scalar for the preceding two, if it's non-zero.
-			if (args[4] > 0)
-			{
-				min *= args[4];
-				max *= args[4];
-			}
 			S_SoundMinMaxDist(this, CHAN_BODY | loop, ambient->sound, usevol, min, max);
 		}
 		if (!loop)
@@ -2380,6 +2376,19 @@ void AAmbientSound::Deactivate (AActor *activator)
 bool AAmbientSound::IsActive( void ) const
 {
 	return ( bActive );
+}
+
+// [Kaori-Chani] features/net-snapshot: whether a sound is an AmbientSound's own and its args select
+// min and max distances, which a client plays the server's copy with, as its Tick would.
+bool S_AmbientMinMax( const AActor *actor, FSoundID sound, float &mindist, float &maxdist )
+{
+	if (( actor == NULL ) || ( actor->IsKindOf( RUNTIME_CLASS( AAmbientSound )) == false ))
+		return false;
+	const FAmbientSound *ambient = Ambients.CheckKey( actor->args[0] );
+	if (( ambient == NULL ) || ( int( ambient->sound ) != int( sound )))
+		return false;
+	return zx::netsnapshot::ComputeAmbientDistances( actor->args[2], actor->args[3], actor->args[4],
+		mindist, maxdist );
 }
 
 //==========================================================================

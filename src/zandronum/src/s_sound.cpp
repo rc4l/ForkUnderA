@@ -88,6 +88,7 @@ static_assert(ZX_ROLLOFF_LOG == ROLLOFF_Log, "rolloff mirror out of sync");
 #include <utility>
 #include <vector>
 #include "features/net-snapshot/capture.h"   // [Kaori-Chani] the sound hooks
+#include "features/net-session/netrole.h"   // [Kaori-Chani] the role a min/max ambient asks
 #include "features/net-replication/effects.h"   // [Doruk-Aksoy] SendSoundAt
 #include "computation/soundlump_compute.h"   // [Doruk-Aksoy] which lumps reach a decoder
 #include "features/jobs/jobs.h"   // [Doruk-Aksoy] a level's sounds decoded on the loading thread's pool
@@ -1561,8 +1562,19 @@ void S_Sound (AActor *ent, int channel, FSoundID sound_id, float volume, float a
 
 	// [Doruk-Aksoy] uzdoom@e82565373f: CHAN_NOSTOP, which clients decide for themselves online, since only they hold the sounds.
 	const bool noStop = (channel & CHAN_NOSTOP) != 0;
+	// [Kaori-Chani] features/net-snapshot: a client plays an AmbientSound's own sound from the
+	// server with the min and max distances its args select, as the ambient's own Tick would.
+	float minDist, maxDist;
+	const bool bMinMax = zx::net::InClientMode( )
+		&& S_AmbientMinMax( ent, sound_id, minDist, maxDist );
 	if (!ComputeNoStopBlocks(channel, noStop && S_IsActorPlayingSomething(ent, channel & 7, sound_id)))
-		S_StartSound (ent, NULL, NULL, NULL, channel, sound_id, volume, attenuation, NULL, pitch, startTime);
+	{
+		if ( bMinMax )
+			S_SoundMinMaxDist( ent, channel, sound_id, volume, minDist, maxDist );
+		else
+			S_StartSound (ent, NULL, NULL, NULL, channel, sound_id, volume, attenuation, NULL,
+				pitch, startTime);
+	}
 
 	// [EP] If we're the server, tell the clients to make a sound.
 	// [rc4l] Forward the explicit pitch so the client plays it at the same pitch.
@@ -1603,6 +1615,13 @@ void S_SoundMinMaxDist(AActor *ent, int channel, FSoundID sound_id, float volume
 	rolloff.MinDistance = mindist;
 	rolloff.MaxDistance = maxdist;
 	S_StartSound(ent, NULL, NULL, NULL, channel, sound_id, volume, 1, &rolloff);
+
+	// [Kaori-Chani] features/net-snapshot: sent as S_Sound's are from level 2, where no client's
+	// copy ticks, culled past the max distance; below it each client's own copy plays it.
+	if ( zx::net::IsServer( )
+		&& ( zx::netsnapshot::SoundUnplayable( static_cast<int>( sound_id ), volume ) == false ))
+		zx::netsnapshot::BroadcastActorSound( ent, channel, static_cast<int>( sound_id ), volume,
+			1.f, false, false, -1, maxdist );
 }
 
 //==========================================================================

@@ -106,3 +106,14 @@ bool zx::netsnapshot::ComputeSoundCulled(bool bLoop, bool bAudible)
 {
 	return (bLoop == false) && (bAudible == false);
 }
+
+bool zx::netsnapshot::ComputeAmbientDistances(int minArg, int maxArg, int scaleArg,
+	float& minDist, float& maxDist)
+{
+	if (((minArg | maxArg) == 0) || (minArg > maxArg))
+		return false;
+	const float scale = (scaleArg > 0) ? (float)scaleArg : 1.f;
+	minDist = (float)minArg * scale;
+	maxDist = (float)maxArg * scale;
+	return true;
+}

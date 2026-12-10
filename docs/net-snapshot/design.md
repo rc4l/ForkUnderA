@@ -1498,8 +1498,11 @@ unacked, borrowing the ENCODING and not the blind-copy machinery.
 choke point on the `SuppressesLegacy` gate, per-client emission with the audibility cull, the
 positional fallback, and client-side mirror resolution for `SoundActor`, `SoundActorIfNotPlaying` and
 `StopSound` via an allowlist - a blanket fallback would let ungated commands write linkage flags onto
-mirrors. Sector sounds, ambient sounds and `SoundPoint` already work, not being attached to a
-suppressed entity, and music and UI sounds are unaffected. On MAP13 at ~5,300 live monsters: 736-1,162
+mirrors. Sector sounds and `SoundPoint` already work, not being attached to a suppressed entity, and
+music and UI sounds are unaffected. An AmbientSound is an entity: its plain sounds take the
+`S_Sound` choke point, and those with min and max distances are sent by `S_SoundMinMaxDist` too,
+culled past the max, each client deriving the distances from the args its mirror carries
+(`ComputeAmbientDistances`), with no wire change. On MAP13 at ~5,300 live monsters: 736-1,162
 events sent per window against 1,218-1,476 culled inaudible (53-91%), ~1.5-3.4 kB/s. At 1, 4 and 8
 clients: zero LOST, zero wrong-class.
 

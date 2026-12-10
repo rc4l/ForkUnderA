@@ -400,7 +400,9 @@ contract](design.md#61-sounds-and-the-derivation-contract)):
   one exists. A loop on an actor with a net id is different: it goes into the server's looping
   registry (`SERVER_UpdateLoopingChannels`), which the full update replays to a joiner; it goes
   to every client however far (`ComputeSoundCulled`); and it goes by id whatever the belief's
-  age (`ComputeSoundGoesById`), since the client keeps it until the mirror enters.
+  age (`ComputeSoundGoesById`), since the client keeps it until the mirror enters. From
+  `S_SoundMinMaxDist`, an AmbientSound's sound with min and max distances goes the same way,
+  culled past its max distance rather than by the attenuation's curve.
 - `SoundEventsCarry`: whether `BroadcastActorSound` takes an actor's sounds, a net id's from level
   2 with `fua_snap_soundevents` on, so `PlayBounceSound` doesn't play a bounce's sound twice.
 - `SoundTaken`: whether `BroadcastActorSound` took a sound on that actor and channel this tic, so
@@ -586,8 +588,9 @@ Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this hea
 - `p_acs.cpp`: script start, stop and change on an activator, the ACS spawn scope, and the
   routed-cosmetic test.
 - `p_setup.cpp`: `MapChanged`, `TakeSoundTable`, `ServerMapFrame` and map things.
-- `s_sound.cpp`: `BroadcastActorSound`, `SoundUnplayable`, `GhostSoundHandled`,
-  `SendActorStopSound`, and on the client `CatchUpHoldsSound`.
+- `s_sound.cpp`: `BroadcastActorSound` (from `S_Sound` and `S_SoundMinMaxDist`),
+  `SoundUnplayable`, `GhostSoundHandled`, `SendActorStopSound`, and on the client
+  `CatchUpHoldsSound`.
 - `g_doom/a_archvile.cpp`: `ServerPlaysActorSound` in `A_FireCrackle`, so a client running the
   fire leaves its crackle to the server from level 2.
 - `g_game.cpp`: `ResetEnd` at the end of a map reset, and `SendDefaultSkybox` when the reset

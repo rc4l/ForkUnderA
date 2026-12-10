@@ -63,6 +63,10 @@ bool ComputeSoundGoesById(bool bLoop, bool bBelieves, unsigned int believedFor, 
 // starts evicted there and plays once the client comes near, as a legacy copy's does.
 bool ComputeSoundCulled(bool bLoop, bool bAudible);
 
+// [Kaori-Chani] The min and max distances an AmbientSound's args 2 and 3 select, both scaled by a
+// positive arg 4; false for the standard rolloff, when both are 0 or the min is past the max.
+bool ComputeAmbientDistances(int minArg, int maxArg, int scaleArg, float& minDist, float& maxDist);
+
 }} // namespace zx::netsnapshot
 
 #endif	// __SNAP_SOUND_COMPUTE_H__

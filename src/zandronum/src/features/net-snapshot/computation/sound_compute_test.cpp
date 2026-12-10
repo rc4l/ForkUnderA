@@ -376,3 +376,35 @@ TEST(SnapshotSound, OnlyAnInaudibleOneShotIsCulled)
 	EXPECT_FALSE(ComputeSoundCulled(true, false));
 	EXPECT_FALSE(ComputeSoundCulled(true, true));
 }
+
+// [Kaori-Chani] An ambient's args select its distances unless both are 0 or the min is past the
+// max, a positive fifth scaling both, as AmbientSound's Tick has always read them.
+TEST(SnapshotSound, AnAmbientsArgsSelectItsDistances)
+{
+	float minDist = -1.f, maxDist = -1.f;
+	EXPECT_FALSE(ComputeAmbientDistances(0, 0, 0, minDist, maxDist));
+	EXPECT_FALSE(ComputeAmbientDistances(0, 0, 4, minDist, maxDist));
+	EXPECT_FALSE(ComputeAmbientDistances(300, 200, 0, minDist, maxDist));
+	EXPECT_FALSE(ComputeAmbientDistances(300, 200, 2, minDist, maxDist));
+	EXPECT_EQ(minDist, -1.f);
+	EXPECT_EQ(maxDist, -1.f);
+
+	ASSERT_TRUE(ComputeAmbientDistances(32, 640, 0, minDist, maxDist));
+	EXPECT_EQ(minDist, 32.f);
+	EXPECT_EQ(maxDist, 640.f);
+	ASSERT_TRUE(ComputeAmbientDistances(16, 320, 2, minDist, maxDist));
+	EXPECT_EQ(minDist, 32.f);
+	EXPECT_EQ(maxDist, 640.f);
+
+	// A scale of 1 or below 1 leaves both, and an equal min and max, or a min of 0, still select.
+	ASSERT_TRUE(ComputeAmbientDistances(16, 320, -3, minDist, maxDist));
+	EXPECT_EQ(maxDist, 320.f);
+	ASSERT_TRUE(ComputeAmbientDistances(16, 320, 1, minDist, maxDist));
+	EXPECT_EQ(maxDist, 320.f);
+	ASSERT_TRUE(ComputeAmbientDistances(50, 50, 0, minDist, maxDist));
+	EXPECT_EQ(minDist, 50.f);
+	EXPECT_EQ(maxDist, 50.f);
+	ASSERT_TRUE(ComputeAmbientDistances(0, 100, 0, minDist, maxDist));
+	EXPECT_EQ(minDist, 0.f);
+	EXPECT_EQ(maxDist, 100.f);
+}
