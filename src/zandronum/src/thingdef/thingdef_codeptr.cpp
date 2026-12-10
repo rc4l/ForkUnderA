@@ -4205,7 +4205,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetMass)
 	ACTION_PARAM_START(2);
 	ACTION_PARAM_INT(mass, 0);
 
-	self->SetExt(&ZxActorExt::Mass, mass);
+	self->Mass = mass;
 }
 
 //===========================================================================

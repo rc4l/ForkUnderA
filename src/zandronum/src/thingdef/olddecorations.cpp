@@ -526,7 +526,7 @@ static void ParseInsideDecoration (Baggage &bag, AActor *defaults,
 		else if (sc.Compare ("Mass"))
 		{
 			sc.MustGetFloat ();
-			defaults->SetExt(&ZxActorExt::Mass, SDWORD(sc.Float));
+			defaults->Mass = SDWORD(sc.Float);
 		}
 		else if (sc.Compare ("Translation1"))
 		{

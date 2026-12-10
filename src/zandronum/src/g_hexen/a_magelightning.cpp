@@ -41,7 +41,7 @@ int ALightning::SpecialMissileHit (AActor *thing)
 {
 	if (thing->flags&MF_SHOOTABLE && thing != target)
 	{
-		if (thing->Ext().Mass != INT_MAX)
+		if (thing->Mass != INT_MAX)
 		{
 			thing->velx += velx>>4;
 			thing->vely += vely>>4;

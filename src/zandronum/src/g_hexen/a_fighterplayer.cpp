@@ -81,7 +81,7 @@ static bool TryPunch(APlayerPawn *pmo, angle_t angle, int damage, fixed_t power)
 		if (linetarget != NULL)
 		{
 			if (linetarget->player != NULL || 
-				(linetarget->Ext().Mass != INT_MAX && (linetarget->flags3 & MF3_ISMONSTER)))
+				(linetarget->Mass != INT_MAX && (linetarget->flags3 & MF3_ISMONSTER)))
 			{
 				P_ThrustMobj (linetarget, angle, power);
 			}

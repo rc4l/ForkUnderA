@@ -1089,7 +1089,6 @@ struct ZxActorExt
 	int StickPass = 0;	// [MGOOOOOO] The last end-of-tic pass that placed it, unsaved, so a chain places each host once and first.
 
 	// [Doruk-Aksoy] Read a few times a second at most (features/actor-layout/README.md), so kept here off the actor.
-	SDWORD Mass = 0;
 	int lastpush = 0;
 	int lastbump = 0;		// Last time the actor was bumped, used to control BUMPSPECIAL
 	// [RH] Stuff that used to be part of an Actor Info
@@ -1558,6 +1557,7 @@ public:
 
 	//Added by MC:
 	SDWORD id;						// Player ID (for items, # in list.)
+	SDWORD			Mass;			// [Doruk-Aksoy] Per actor in the padding after id, as mods keep their own values in it (DnD's drops and burns, read by DECORATE every tic).
 
 	fixed_t FloatSpeed;
 	FNameNoInit DamageType;

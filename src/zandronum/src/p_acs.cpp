@@ -5128,7 +5128,7 @@ void DLevelScript::DoSetActorProperty (AActor *actor, int property, int value)
 		break;
 
 	case APROP_Mass:
-		actor->SetExt(&ZxActorExt::Mass, value);
+		actor->Mass = value;
 		break;
 
 	case APROP_Accuracy:
@@ -5352,7 +5352,7 @@ int DLevelScript::GetActorProperty (int tid, int property)
 	case APROP_WaterLevel:	return actor->waterlevel;
 	case APROP_ScaleX: 		return (int)(actor->scaleX);
 	case APROP_ScaleY: 		return (int)(actor->scaleY);
-	case APROP_Mass: 		return actor->Ext().Mass;
+	case APROP_Mass: 		return actor->Mass;
 	case APROP_Accuracy:    return actor->Ext().accuracy;
 	case APROP_Stamina:     return actor->Ext().stamina;
 	case APROP_Height:		return (int)(actor->height);
