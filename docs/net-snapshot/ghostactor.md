@@ -651,6 +651,9 @@ Twenty-one files call this header:
   `ACSScriptExecute`, `ACSSendString` and `SetPlayerCamera`; `RespawnBehindMirror` for an item
   respawn behind a mirror; and `NoteServerPuff` in the `Execute` of `SpawnPuff` and
   `SpawnPuffNoNetID`.
+- `features/net-snapshot/scriptevents.cpp`: `MirrorForNetID` in `ApplyToActor`, which writes a script
+  field event into an actor's mirror as well as its legacy copy, and `ActorForNetID` for the object a
+  replicated pointer field names.
 - `features/sticky/sticky.cpp`: `ActorForNetID` for a stuck actor's host, so a client keeps it on the
   host's legacy actor or, without one, its mirror, and `SetMirrorPose` to pose a stuck mirror (each a
   `[MGOOOOOO]` line).
