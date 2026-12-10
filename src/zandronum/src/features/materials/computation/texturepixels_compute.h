@@ -7,6 +7,10 @@
 #define ZX_TEXTUREPIXELS_COMPUTE_H
 
 #include <cstddef>
+#include <cstdint>
+#include <memory>
+
+#include "computation/bestcolor_compute.h"
 
 namespace zx { namespace materials {
 
@@ -21,6 +25,26 @@ bool ComputeUsesPartialTranslation(bool enabled, bool complex, bool basePalette,
 
 // [Doruk-Aksoy] Over `count` RGBA texels in place: where `translated` equals `flat` (the picture on the base palette) the texel becomes `own`, else `translated` scaled by own's brightness over flat's, with own's alpha.
 void ComputePartialTranslation(const unsigned char *own, const unsigned char *flat, unsigned char *translated, int count);
+
+// [Doruk-Aksoy] GAMEINFO's fua_translationpalette: its 256 colours (0xFFRRGGBB), laid out for the search, and the answers found so far.
+struct ReferencePalette
+{
+	uint32_t colors[256];
+	zx::palette::BestColorTable table;
+	std::unique_ptr<zx::palette::BestColorCache> cache;
+};
+
+// [Doruk-Aksoy] `out` made from a palette lump's first 768 bytes, its cache empty.
+void ComputeReferencePalette(const unsigned char *rgb, ReferencePalette &out);
+
+// [Doruk-Aksoy] The entry of `ref` a colour matches as a paletted PNG's colours match the game palette (MakeRemap): an exact colour of 1-255 first, else the nearest of 1-254.
+int ComputeReferenceEntry(const ReferencePalette &ref, int r, int g, int b);
+
+// [Doruk-Aksoy] Which palette entries a translation's colours (`translated`, null for none) change from `base`'s, by RGB; entry 0, the clear one, never.
+void ComputeChangedEntries(const uint32_t *translated, const uint32_t *base, bool changed[256]);
+
+// [Doruk-Aksoy] fua_translationpalette: each `own` texel's entry in `ref` (ComputeReferenceEntry, 0 when clear), and where `changed` names it the texel takes `translated` at own's brightness over ref's, else stays own.
+void ComputeReferenceTranslation(const unsigned char *own, unsigned char *out, int count, const ReferencePalette &ref, const uint32_t *translated, const bool *changed);
 
 // [rc4l] The average colour of `count` RGBA texels as 0xFFRRGGBB, scaled so its brightest channel reaches `maxOut` when `scale`; white for no texels.
 unsigned int ComputeAverageColor(const unsigned char *rgba, int count, bool scale, int maxOut);

@@ -2,9 +2,12 @@
 // Copyright (C) 2026 rc4l
 
 #include "features/materials/computation/texturepixels_compute.h"
+#include "computation/bestcolor_compute.h"
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <utility>
 #include <vector>
 
 using namespace zx::materials;
@@ -329,4 +332,152 @@ TEST(TexturePixels, PartialTranslationOfBlackIndexIsUnscaled)
 	p.Add(own, base, trans);
 	const std::vector<unsigned char> expected = { 40, 0, 0, 255 };
 	EXPECT_EQ(expected, p.Run());
+}
+
+namespace {
+
+uint32_t Rgb(int r, int g, int b) { return 0xFF000000u | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b; }
+
+// [Doruk-Aksoy] A test palette of 256 different colours.
+std::vector<uint32_t> TestPalette()
+{
+	std::vector<uint32_t> pal(256);
+	for (int i = 0; i < 256; i++) pal[i] = Rgb(i, 255 - i, (i * 7) & 255);
+	return pal;
+}
+
+void MakeReference(const std::vector<uint32_t> &pal, ReferencePalette &out)
+{
+	std::vector<unsigned char> rgb;
+	for (uint32_t c : pal) { rgb.push_back((unsigned char)(c >> 16)); rgb.push_back((unsigned char)(c >> 8)); rgb.push_back((unsigned char)c); }
+	ComputeReferencePalette(rgb.data(), out);
+}
+
+int EntryOf(const ReferencePalette &ref, uint32_t c) { return ComputeReferenceEntry(ref, (c >> 16) & 255, (c >> 8) & 255, c & 255); }
+
+void PutColour(std::vector<unsigned char> &p, uint32_t c, unsigned char a)
+{
+	p.push_back((unsigned char)(c >> 16));
+	p.push_back((unsigned char)(c >> 8));
+	p.push_back((unsigned char)c);
+	p.push_back(a);
+}
+
+// [Doruk-Aksoy] Runs ComputeReferenceTranslation over `own` with the translation's changes found against `loaded`.
+std::vector<unsigned char> RunReference(const std::vector<unsigned char> &own, const std::vector<uint32_t> &refPal, const std::vector<uint32_t> &loaded, const std::vector<uint32_t> &trans)
+{
+	ReferencePalette ref;
+	MakeReference(refPal, ref);
+	bool changed[256];
+	ComputeChangedEntries(trans.data(), loaded.data(), changed);
+	std::vector<unsigned char> out(own.size());
+	ComputeReferenceTranslation(own.data(), out.data(), (int)own.size() / 4, ref, trans.data(), changed);
+	return out;
+}
+
+} // namespace
+
+// [Doruk-Aksoy] As MakeRemap: an exact colour of 1-255 is its entry, the lowest of duplicates, and any other colour the nearest of 1-254.
+TEST(TexturePixels, ReferenceEntryIsExactFirst)
+{
+	std::vector<uint32_t> pal = TestPalette();
+	pal[200] = pal[10];
+	ReferencePalette ref;
+	MakeReference(pal, ref);
+	for (int i = 1; i < 256; i++) EXPECT_EQ(i == 200 ? 10 : i, EntryOf(ref, pal[i])) << i;
+	EXPECT_NE(0, EntryOf(ref, pal[0]));
+	EXPECT_NE(255, EntryOf(ref, pal[255] + 1));
+	for (int c = 0; c < 0x1000000; c += 0x10307)
+		EXPECT_EQ(zx::palette::ComputeBestColor(pal.data(), c >> 16, (c >> 8) & 255, c & 255, 1, 255), ComputeReferenceEntry(ref, c >> 16, (c >> 8) & 255, c & 255)) << c;
+}
+
+// [Doruk-Aksoy] A palette made again in place forgets the last one's answers.
+TEST(TexturePixels, ReferencePaletteMadeAgainForgetsAnswers)
+{
+	std::vector<uint32_t> pal = TestPalette();
+	ReferencePalette ref;
+	MakeReference(pal, ref);
+	EXPECT_EQ(50, EntryOf(ref, pal[50]));
+	std::swap(pal[50], pal[60]);
+	MakeReference(pal, ref);
+	EXPECT_EQ(60, EntryOf(ref, pal[60]));
+}
+
+// [Doruk-Aksoy] Only an RGB change counts, never entry 0's, and no translation changes nothing.
+TEST(TexturePixels, ChangedEntriesByColourOnly)
+{
+	std::vector<uint32_t> base = TestPalette(), trans = base;
+	trans[0] = Rgb(255, 0, 0);
+	trans[5] = base[5] & 0x00FFFFFF;
+	trans[6] = Rgb(1, 2, 3);
+	bool changed[256];
+	ComputeChangedEntries(trans.data(), base.data(), changed);
+	for (int i = 0; i < 256; i++) EXPECT_EQ(i == 6, changed[i]) << i;
+	ComputeChangedEntries(nullptr, base.data(), changed);
+	for (int i = 0; i < 256; i++) EXPECT_FALSE(changed[i]) << i;
+}
+
+// [Doruk-Aksoy] With the reference palette the loaded one, a paletted picture comes out byte for byte as fua_partialtranslations draws it.
+TEST(TexturePixels, ReferenceEqualToLoadedIsPartialTranslation)
+{
+	const std::vector<uint32_t> pal = TestPalette();
+	std::vector<uint32_t> trans = pal;
+	for (int i = 112; i < 128; i++) trans[i] = Rgb(40 + i, 20, 200 - i);
+	std::vector<unsigned char> own;
+	for (int i = 0; i < 256; i++) PutColour(own, pal[i], 255);
+	unsigned int seed = 12345;
+	for (int i = 0; i < 4000; i++)
+	{
+		seed = seed * 1103515245u + 12345u;
+		const unsigned char alphas[4] = { 0, 100, 200, 255 };
+		PutColour(own, Rgb((seed >> 8) & 255, (seed >> 16) & 255, (seed >> 24) & 255), alphas[(seed >> 4) & 3]);
+	}
+
+	ReferencePalette ref;
+	MakeReference(pal, ref);
+	std::vector<unsigned char> flat, translated;
+	for (size_t t = 0; t < own.size(); t += 4)
+	{
+		const int entry = own[t + 3] == 0 ? 0 : ComputeReferenceEntry(ref, own[t], own[t + 1], own[t + 2]);
+		PutColour(flat, entry ? pal[entry] : 0, entry ? 255 : 0);
+		PutColour(translated, entry ? trans[entry] : 0, entry ? 255 : 0);
+	}
+	ComputePartialTranslation(own.data(), flat.data(), translated.data(), (int)own.size() / 4);
+
+	EXPECT_EQ(translated, RunReference(own, pal, pal, trans));
+}
+
+// [Doruk-Aksoy] A loaded palette that retints 112-127 (Eviternity's teal) moves no texel into or out of the translated range.
+TEST(TexturePixels, RetintedLoadedPaletteKeepsReferenceRange)
+{
+	const std::vector<uint32_t> refPal = TestPalette();
+	std::vector<uint32_t> loaded = refPal;
+	for (int i = 112; i < 128; i++) loaded[i] = Rgb(0, 40 + 8 * (i - 112), 30 + 7 * (i - 112));
+	std::vector<uint32_t> trans = loaded;
+	for (int i = 112; i < 128; i++) trans[i] = Rgb(20 + 10 * (i - 112), 0, 0);
+
+	ReferencePalette ref;
+	MakeReference(refPal, ref);
+	const int tealEntry = EntryOf(ref, loaded[115]);
+	EXPECT_TRUE(tealEntry < 112 || tealEntry > 127) << tealEntry;
+
+	std::vector<unsigned char> own;
+	PutColour(own, refPal[113], 255);
+	PutColour(own, loaded[115], 255);
+	const std::vector<unsigned char> expected = { 30, 0, 0, 255, own[4], own[5], own[6], 255 };
+	EXPECT_EQ(expected, RunReference(own, refPal, loaded, trans));
+}
+
+// [Doruk-Aksoy] An identity sub-range inside a full-range table (DnD's "3:8=3:8") keeps those texels' own colours.
+TEST(TexturePixels, IdentitySubRangeKeepsOwnColour)
+{
+	const std::vector<uint32_t> pal = TestPalette();
+	std::vector<uint32_t> trans = pal;
+	for (int i = 112; i < 128; i++) if (i < 115 || i > 117) trans[i] = Rgb(200, 0, 200);
+
+	std::vector<unsigned char> own;
+	PutColour(own, pal[116], 255);
+	PutColour(own, pal[120], 180);
+	const std::vector<unsigned char> expected = { own[0], own[1], own[2], 255, 200, 0, 200, 180 };
+	EXPECT_EQ(expected, RunReference(own, pal, pal, trans));
 }

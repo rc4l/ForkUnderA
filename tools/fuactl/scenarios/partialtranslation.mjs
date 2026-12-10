@@ -38,15 +38,16 @@ function room(type, players) {
   return wad(mapLumps(players ? "MAP01" : type === STRIPES_NUM ? "MAP02" : "MAP03", m, behavior ? { behavior } : {}));
 }
 
-// [Doruk-Aksoy] MAP01 the player's colours, MAP02 none, MAP03 a DECORATE translation; `mapinfo` false leaves the switch off.
-export function buildPartialTranslationPk3({ mapinfo = true } = {}) {
+// [Doruk-Aksoy] MAP01 the player's colours, MAP02 none, MAP03 a DECORATE translation; `mapinfo` the MAPINFO text (false for none) and `extra` more files.
+export function buildPartialTranslationPk3({ mapinfo = MAPINFO, extra = [] } = {}) {
   return pk3([
     { name: "maps/MAP01.wad", data: room(STRIPES_NUM, true) },
     { name: "maps/MAP02.wad", data: room(STRIPES_NUM, false) },
     { name: "maps/MAP03.wad", data: room(STRIPES_RED_NUM, false) },
     { name: "decorate.txt", data: Buffer.from(DECORATE, "latin1") },
-    ...(mapinfo ? [{ name: "mapinfo.txt", data: Buffer.from(MAPINFO, "latin1") }] : []),
+    ...(mapinfo ? [{ name: "mapinfo.txt", data: Buffer.from(mapinfo, "latin1") }] : []),
     { name: "sprites/ZXPTA0.png", data: stripesPng() },
+    ...extra,
   ]);
 }
 
