@@ -193,9 +193,9 @@ EXTERN_CVAR(Bool, fua_snap_wirecensus)
 // it above that point.
 EXTERN_CVAR(Bool, fua_snap_movers)
 
-// Frames a client must have believed in an entity before its sounds go attached
-// rather than positional (18: about 510 ms; 0 as soon as it is believed).
-CVAR(Int, fua_snap_sound_entergrace, 18, CVAR_ARCHIVE | CVAR_NOSETBYACS)
+// [Kaori-Chani] Frames a client must have believed in an entity before its one-shots go attached
+// rather than positional, 2 since belief already waits out the round trip (0 at once).
+CVAR(Int, fua_snap_sound_entergrace, 2, CVAR_ARCHIVE | CVAR_NOSETBYACS)
 
 // 0 every enter to ENTER, 1 always distance-grade, 2 grade only while the
 // client fills its baseline, leaving a fight's projectile enters fast.

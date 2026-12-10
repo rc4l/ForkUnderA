@@ -394,7 +394,7 @@ contract](design.md#61-sounds-and-the-derivation-contract)):
   since a mirror runs no actions; false when the caller should fall back to the legacy broadcast.
   For an entity whose legacy animation is suppressed, level 2 up, it sends per client, culled by
   rolloff. A sound id goes reliable, so it cannot arrive before the entity it names: attached once
-  the client has believed the entity for `fua_snap_sound_entergrace` frames, and before that
+  the client has believed the entity for `fua_snap_sound_entergrace` frames (2), and before that
   positional as `SVC2_SNAPSOUND` through the shared codec (`computation/sound_compute.h`),
   carrying the NetID for a client matched on the sound table, which moves it onto the mirror once
   one exists. A loop on an actor with a net id is different: it goes into the server's looping
@@ -458,9 +458,10 @@ at 3 the mirror is the only one.
 
 Operating parameters (archived): `fua_snap_maxbytes` (per-frame payload, uncompressed, across
 datagrams), `fua_snap_cull_dist`, `fua_snap_bandreserve` (the share reserved for the bands below
-d0), `fua_snap_sound_entergrace`, `fua_snap_soundevents` (snapshot sound events at all),
-`fua_snap_movers`, `fua_snap_maxcatchuptics` (8: the tics one pump may run before the rest
-are dropped; 0 uncapped).
+d0), `fua_snap_sound_entergrace` (2: the frames an entity is believed before its one-shots go
+attached; belief already includes the round trip), `fua_snap_soundevents` (snapshot sound events
+at all), `fua_snap_movers`, `fua_snap_maxcatchuptics` (8: the tics one pump may run before the
+rest are dropped; 0 uncapped).
 
 Unarchived, so a restart returns them to their defaults: `fua_snap_cull_fov`,
 `fua_snap_missile_dist`, `fua_snap_entergrade`, `fua_snap_soundids`, `fua_snap_zstd_level` (the
