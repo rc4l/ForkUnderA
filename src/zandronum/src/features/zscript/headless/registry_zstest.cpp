@@ -70,7 +70,7 @@ namespace
 			const auto actions = DecorateActions().find(Lower(cls->TypeName.GetChars()));
 			if (actions == DecorateActions().end()) continue;
 			const auto action = actions->second.find(Lower(name));
-			if (action != actions->second.end()) return DecoratePlan(variant.Proto, variant.Flags, action->second).Ok;
+			if (action != actions->second.end()) return DecoratePlan(variant.Proto, variant.Flags, action->second, name).Ok;
 		}
 		return false;
 	}
@@ -150,6 +150,7 @@ TEST(Registry, ANativeRunsThroughTheDecorateActionWhoseArgumentsItFills)
 	EXPECT_TRUE(registry.at("fn:actor.a_chase").ViaDecorate);
 	EXPECT_TRUE(registry.at("fn:actor.a_jump").ViaDecorate);
 	EXPECT_FALSE(registry.at("fn:actor.a_spawnprojectile").ViaDecorate);
+	EXPECT_TRUE(registry.at("fn:inventory.a_fireprojectile").ViaDecorate);
 }
 
 // [rc4l] The tracker's run: with ZS_REGISTRY_OUT set, writes one line per native, its row id in lower case, both statuses and whether this binary exports it.

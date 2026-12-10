@@ -1,4 +1,4 @@
-// [rc4l] Ported from uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: wadsrc/static/zscript/actors/inventory/armor.zs, Armor, BasicArmor and HexenArmor as FUA's engine classes; their members come with inventory.
+// [rc4l] Ported from uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: wadsrc/static/zscript/actors/inventory/armor.zs, Armor, BasicArmor, BasicArmorBonus and HexenArmor as FUA's engine classes; their members come with inventory.
 /*
 ** armor.zs
 **
@@ -28,6 +28,10 @@ class Armor : Inventory native
 }
 
 class BasicArmor : Armor native
+{
+}
+
+class BasicArmorBonus : Armor native
 {
 }
 

@@ -47,6 +47,9 @@ bool CaptureJump(AActor *self, FState *calling, FState *jumpto, unsigned int cli
 // [Doruk-Aksoy] The success or count an action reports, kept as the value of the block call that made it.
 void NoteResult(const AActor *self, int result);
 
+// [rc4l] features/zscript: the actors an action spawned, which a script's call of it returns (RunActionCall's Actors).
+void HandBackActors(const AActor *self, AActor *first, AActor *second);
+
 // [Doruk-Aksoy] The action function self is running inside a block, else fallback.
 actionf_p RunningAction(const AActor *self, actionf_p fallback);
 
@@ -55,6 +58,7 @@ struct CallOutcome
 {
 	FState *Jump;
 	int Result;
+	AActor *Actors[2];
 };
 
 // [rc4l] features/zscript: runs one action outside any block as a block's call runs it, its jump handed back rather than taken when returnsState.

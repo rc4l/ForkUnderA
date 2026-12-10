@@ -1885,6 +1885,7 @@ add_executable( zdoom WIN32
 	features/zscript/engine/cvars.cpp
 	features/zscript/engine/decorateactions.cpp
 	features/zscript/engine/inventory.cpp
+	features/zscript/engine/weapons.cpp
 	features/statusbar-core/statusbarcore.cpp
 	zzautozend.cpp
 )

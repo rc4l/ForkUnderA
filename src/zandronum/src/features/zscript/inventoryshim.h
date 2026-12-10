@@ -182,10 +182,69 @@ protected:
 	}
 };
 
+// [rc4l] T with Weapon's virtuals running their script overrides too.
+template<class T> class TWeaponShim : public TInventoryShim<T>
+{
+public:
+	static void Construct(void *mem) { new((EInPlace *)mem) TWeaponShim<T>; }
+
+	FState *GetReadyState() override
+	{
+		FState *result = nullptr;
+		return PlayOverride(this, SO_WeapGetReadyState, {}, &result) ? result : T::GetReadyState();
+	}
+
+	FState *GetUpState() override
+	{
+		FState *result = nullptr;
+		return PlayOverride(this, SO_WeapGetUpState, {}, &result) ? result : T::GetUpState();
+	}
+
+	FState *GetDownState() override
+	{
+		FState *result = nullptr;
+		return PlayOverride(this, SO_WeapGetDownState, {}, &result) ? result : T::GetDownState();
+	}
+
+	FState *GetAtkState(bool hold) override
+	{
+		FState *result = nullptr;
+		return PlayOverride(this, SO_WeapGetAtkState, { hold }, &result) ? result : T::GetAtkState(hold);
+	}
+
+	FState *GetAltAtkState(bool hold) override
+	{
+		FState *result = nullptr;
+		return PlayOverride(this, SO_WeapGetAltAtkState, { hold }, &result) ? result : T::GetAltAtkState(hold);
+	}
+
+	void EndPowerup() override
+	{
+		if (!PlayOverride(this, SO_WeapEndPowerup)) T::EndPowerup();
+	}
+
+	bool CheckAmmo(int fireMode, bool autoSwitch, bool requireAmmo, int ammocount) override
+	{
+		int result = 0;
+		return PlayOverride(this, SO_WeapCheckAmmo, { fireMode, autoSwitch, requireAmmo, ammocount }, &result) ? result != 0 : T::CheckAmmo(fireMode, autoSwitch, requireAmmo, ammocount);
+	}
+
+	bool DepleteAmmo(bool altFire, bool checkEnough, int ammouse, bool forceammouse) override
+	{
+		int result = 0;
+		return PlayOverride(this, SO_WeapDepleteAmmo, { altFire, checkEnough, ammouse, forceammouse }, &result) ? result != 0 : T::DepleteAmmo(altFire, checkEnough, ammouse, forceammouse);
+	}
+};
+
 } // namespace zs
 
-// [rc4l] Every C++ inventory class has a shim, which IMPLEMENT_CLASS registers beside its own constructor.
-template<class T> struct TScriptShim<T, typename std::enable_if<std::is_base_of<AInventory, T>::value>::type>
+// [rc4l] Every C++ inventory class has a shim, which IMPLEMENT_CLASS registers beside its own constructor, a weapon's running Weapon's virtuals too.
+template<class T> struct TScriptShim<T, typename std::enable_if<std::is_base_of<AInventory, T>::value && !std::is_base_of<AWeapon, T>::value>::type>
 {
 	static constexpr ScriptShimConstructor Get() { return &zs::TInventoryShim<T>::Construct; }
+};
+
+template<class T> struct TScriptShim<T, typename std::enable_if<std::is_base_of<AWeapon, T>::value>::type>
+{
+	static constexpr ScriptShimConstructor Get() { return &zs::TWeaponShim<T>::Construct; }
 };

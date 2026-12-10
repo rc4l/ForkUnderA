@@ -175,6 +175,14 @@ enum EScriptOverride : uint64_t
 	SO_InvHide = 1ull << 50,
 	SO_InvDepleteOrDestroy = 1ull << 51,
 	SO_InvDrawPowerup = 1ull << 52,
+	SO_WeapGetReadyState = 1ull << 53,
+	SO_WeapGetUpState = 1ull << 54,
+	SO_WeapGetDownState = 1ull << 55,
+	SO_WeapGetAtkState = 1ull << 56,
+	SO_WeapGetAltAtkState = 1ull << 57,
+	SO_WeapEndPowerup = 1ull << 58,
+	SO_WeapCheckAmmo = 1ull << 59,
+	SO_WeapDepleteAmmo = 1ull << 60,
 };
 
 // [rc4l] The virtuals a script shim runs (TScriptShim), whose classes a script class that overrides one is made as.
@@ -182,6 +190,9 @@ constexpr uint64_t SO_ShimVirtuals = ~((1ull << 30) - 1);
 
 // [rc4l] The shim virtuals that only answer a question, which run wherever the engine asks them, a client too, as it draws, predicts and prints what they answer.
 constexpr uint64_t SO_QueryVirtuals = SO_InvGetSpeedFactor | SO_InvGetBlend | SO_InvPickupMessage | SO_InvDrawPowerup;
+
+// [rc4l] The weapon virtuals that run where its owner's weapon states run, its owner's client too, which predicts them.
+constexpr uint64_t SO_PredictedVirtuals = SO_WeapGetReadyState | SO_WeapGetUpState | SO_WeapGetDownState | SO_WeapGetAtkState | SO_WeapGetAltAtkState | SO_WeapCheckAmmo | SO_WeapDepleteAmmo;
 
 // [rc4l] An argument of a ui virtual as its C++ caller holds it, so engine code passes it without the VM's headers.
 struct OverrideArg

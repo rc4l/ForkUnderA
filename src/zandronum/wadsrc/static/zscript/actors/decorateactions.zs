@@ -1,4 +1,4 @@
-// [rc4l] Declarations from uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: wadsrc/static/zscript, the Actor functions whose bodies FUA's library does not carry, native so each runs FUA's DECORATE action of its name (features/zscript/engine/decorateactions.cpp).
+// [rc4l] Declarations from uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: wadsrc/static/zscript, the Actor, StateProvider and Weapon functions whose bodies FUA's library does not carry, StateProvider's on Inventory, which holds them in FUA's DECORATE, native so each runs FUA's DECORATE action of its name (features/zscript/engine/decorateactions.cpp).
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 extend class Actor
@@ -103,4 +103,56 @@ extend class Actor
 	native void A_Bang4Cloud();
 	native void A_GiveQuestItem(int questitem);
 	native deprecated("2.3", "Use A_SpawnProjectile()instead")void A_CustomMissile(class<Actor> missiletype, double spawnheight = 32, double spawnofs_xy = 0, double angle = 0, int flags = 0, double pitch = 0, int ptr = AAPTR_TARGET);
+}
+extend class Inventory
+{
+	native action state A_JumpIfNoAmmo(statelabel label);
+	native action state A_CheckForReload(int count, statelabel jump, bool dontincrement = false);
+	native action void A_ResetReloadCounter();
+	native action void A_FireBullets(double spread_xy, double spread_z, int numbullets, int damageperbullet, class<Actor> pufftype = "BulletPuff", int flags = 1, double range = 0, class<Actor> missile = null, double Spawnheight = 32, double Spawnofs_xy = 0);
+	native action Actor, Actor A_FireProjectile(class<Actor> missiletype, double angle = 0, bool useammo = true, double spawnofs_xy = 0, double spawnheight = 0, int flags = 0, double pitch = 0);
+	native action void A_CustomPunch(int damage, bool norandom = false, int flags = CPF_USEAMMO, class<Actor> pufftype = "BulletPuff", double range = 0, double lifesteal = 0, int lifestealmax = 0, class<BasicArmorBonus> armorbonustype = "ArmorBonus", sound MeleeSound = 0, sound MissSound = "");
+	native action void A_RailAttack(int damage, int spawnofs_xy = 0, bool useammo = true, color color1 = 0, color color2 = 0, int flags = 0, double maxdiff = 0, class<Actor> pufftype = "BulletPuff", double spread_xy = 0, double spread_z = 0, double range = 0, int duration = 0, double sparsity = 1.0, double driftspeed = 1.0, class<Actor> spawnclass = "none", double spawnofs_z = 0, int spiraloffset = 270, int limit = 0);
+	native action void A_ReFire(statelabel flash = null, bool autoSwitch = true);
+	native action void A_ClearReFire();
+	native action void A_FirePistol();
+	native action void A_FireShotgun();
+	native action void A_FireShotgun2();
+	native action void A_OpenShotgun2();
+	native action void A_LoadShotgun2();
+	native action void A_CloseShotgun2();
+	native action void A_FireCGun();
+	native action void A_Saw(sound fullsound = "weapons/sawfull", sound hitsound = "weapons/sawhit", int damage = 2, class<Actor> pufftype = "BulletPuff", int flags = 0, double range = 0, double spread_xy = 2.8125, double spread_z = 0, double lifesteal = 0, int lifestealmax = 0, class<BasicArmorBonus> armorbonustype = "ArmorBonus");
+	native action void A_FireMissile();
+	native action void A_FireSTGrenade(class<Actor> grenadetype = "Grenade");
+	native action void A_FirePlasma();
+	native action void A_BFGsound();
+	native action void A_FireBFG();
+	native action void A_FireOldBFG();
+	native action void A_FireRailgun(class<Actor> puffType = "BulletPuff", int offset_xy = 0);
+	native action void A_FireRailgunLeft();
+	native action void A_FireRailgunRight();
+	native action void A_RailWait();
+	native action void A_FireAssaultGun();
+	native deprecated("2.3", "Use A_FireProjectile()instead")action void A_FireCustomMissile(class<Actor> missiletype, double angle = 0, bool useammo = true, double spawnofs_xy = 0, double spawnheight = 0, int flags = 0, double pitch = 0);
+}
+extend class Weapon
+{
+	native action void A_GunFlash(statelabel flashlabel = null, int flags = 0);
+	native action void A_Lower(int lowerspeed = 6);
+	native action void A_Raise(int raisespeed = 6);
+	native action void A_WeaponReady(int flags = 0);
+	native action void A_CheckReload();
+	native action void A_ZoomFactor(double zoom = 1, int flags = 0);
+	native action void A_SetCrosshair(int xhair);
+	native deprecated("2.3", "for Dehacked use only")action void MBF21_WeaponProjectile(class<Actor> type, double angle, double pitch, double Spawnofs_xy, double Spawnofs_z);
+	native deprecated("2.3", "for Dehacked use only")action void MBF21_WeaponBulletAttack(double hspread, double vspread, int numbullets, int damagebase, int damagemod);
+	native deprecated("2.3", "for Dehacked use only")action void MBF21_WeaponMeleeAttack(int damagebase, int damagemod, double zerkfactor, Sound hitsound, double range);
+	native action void A_WeaponAlert();
+	native deprecated("2.3", "for Dehacked use only")action void MBF21_WeaponJump(State tstate, int chance);
+	native deprecated("2.3", "for Dehacked use only")action void MBF21_ConsumeAmmo(int consume);
+	native deprecated("2.3", "for Dehacked use only")action void MBF21_CheckAmmo(State tstate, int amount);
+	native deprecated("2.3", "for Dehacked use only")action void MBF21_RefireTo(State tstate, int skipcheck);
+	native deprecated("2.3", "for Dehacked use only")action void MBF21_GunFlashTo(State tstate, int dontchangeplayer);
+	native deprecated("2.3", "for Dehacked use only")action void MBF21_SeekTracer(double threshold, double turnmax);
 }

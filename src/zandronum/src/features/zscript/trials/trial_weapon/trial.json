@@ -1,0 +1,19 @@
+{
+  "what": "a script weapon fires through the engine's weapon actions and its own state functions, one keeping the missile A_FireProjectile hands back, with its overrides of the C++ weapon's virtuals running, its ammo used and its target hit, on a server and as its client sees it",
+  "checks": ["held", "fired", "ammo", "hit", "effect", "deplete", "missile", "layer"],
+  "settleTics": 60,
+  "warnings": [],
+  "room": true,
+  "uzdoom": "steps",
+  "steps": [
+    { "exec": "use TrialGun", "tics": 50 },
+    { "exec": "+attack", "tics": 70 },
+    { "exec": "-attack", "tics": 20 },
+    { "exec": "+altattack", "tics": 4 },
+    { "exec": "-altattack", "tics": 30 }
+  ],
+  "hosted": [
+    { "name": "hosted", "players": 1, "observers": 1 },
+    { "name": "lag", "players": 1, "lag": "150" }
+  ]
+}

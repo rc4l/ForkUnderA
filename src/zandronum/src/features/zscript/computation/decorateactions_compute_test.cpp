@@ -69,6 +69,15 @@ TEST(DecorateActions, APlanFillsEachArgumentAndDefaultsTheRest)
 	EXPECT_FALSE(plan.VarArgs);
 }
 
+TEST(DecorateActions, AResultOfObjectsHasAPlanOnlyFromAnActionThatHandsThemBack)
+{
+	EXPECT_TRUE(ComputeDecorateCallPlan({ ScriptArg::Class }, false, ScriptResult::Objects, "Mx", true).Ok);
+	EXPECT_EQ(ComputeDecorateCallPlan({ ScriptArg::Class }, false, ScriptResult::Objects, "Mx").Why, "its result is objects, which FUA's action does not hand back");
+	EXPECT_TRUE(ComputeActionHandsBackActors("A_FireProjectile"));
+	EXPECT_TRUE(ComputeActionHandsBackActors("a_firecustommissile"));
+	EXPECT_FALSE(ComputeActionHandsBackActors("A_SpawnProjectile"));
+}
+
 TEST(DecorateActions, AVarArgsPlanTakesTheFixedArgumentsAndRepeatsTheLast)
 {
 	const DecorateCallPlan plan = ComputeDecorateCallPlan({ ScriptArg::Int, ScriptArg::StateLabel }, true, ScriptResult::State, "xL+");
@@ -77,9 +86,21 @@ TEST(DecorateActions, AVarArgsPlanTakesTheFixedArgumentsAndRepeatsTheLast)
 	EXPECT_TRUE(plan.VarArgs);
 }
 
+TEST(DecorateActions, AnArgumentLeftOutTakesADefault)
+{
+	EXPECT_EQ(ComputeDecorateArgSource(-1, false, true, true, false), ArgSource::DecorateDefault);
+	EXPECT_EQ(ComputeDecorateArgSource(0, false, true, true, false), ArgSource::DecorateDefault);
+	EXPECT_EQ(ComputeDecorateArgSource(0, true, true, true, true), ArgSource::DecorateDefault);
+	EXPECT_EQ(ComputeDecorateArgSource(0, true, true, true, false), ArgSource::Script);
+	EXPECT_EQ(ComputeDecorateArgSource(0, true, false, true, true), ArgSource::Script);
+	EXPECT_EQ(ComputeDecorateArgSource(0, true, true, false, true), ArgSource::Script);
+	EXPECT_EQ(ComputeDecorateArgSource(1, false, false, true, false), ArgSource::ScriptDefault);
+	EXPECT_EQ(ComputeDecorateArgSource(1, false, true, false, false), ArgSource::ScriptDefault);
+}
+
 TEST(DecorateActions, NoPlanWhenTheCallsDisagree)
 {
-	EXPECT_EQ(ComputeDecorateCallPlan({}, false, ScriptResult::Other, "").Why, "its result is neither a value nor a state");
+	EXPECT_EQ(ComputeDecorateCallPlan({}, false, ScriptResult::Other, "").Why, "its result is neither a value, a state nor objects");
 	EXPECT_EQ(ComputeDecorateCallPlan({ ScriptArg::Int }, false, ScriptResult::Value, "X+").Why, "one of them takes more arguments after its last");
 	EXPECT_EQ(ComputeDecorateCallPlan({ ScriptArg::Int }, true, ScriptResult::Value, "X").Why, "one of them takes more arguments after its last");
 	EXPECT_EQ(ComputeDecorateCallPlan({}, true, ScriptResult::Value, "+").Why, "one of them takes more arguments after its last");

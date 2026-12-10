@@ -75,6 +75,14 @@ const KnownVirtual KnownVirtuals[] = {
 	{ "Inventory", "Hide", SO_InvHide },
 	{ "Inventory", "DepleteOrDestroy", SO_InvDepleteOrDestroy },
 	{ "Inventory", "DrawPowerup", SO_InvDrawPowerup },
+	{ "Weapon", "GetReadyState", SO_WeapGetReadyState },
+	{ "Weapon", "GetUpState", SO_WeapGetUpState },
+	{ "Weapon", "GetDownState", SO_WeapGetDownState },
+	{ "Weapon", "GetAtkState", SO_WeapGetAtkState },
+	{ "Weapon", "GetAltAtkState", SO_WeapGetAltAtkState },
+	{ "Weapon", "EndPowerup", SO_WeapEndPowerup },
+	{ "Weapon", "CheckAmmo", SO_WeapCheckAmmo },
+	{ "Weapon", "DepleteAmmo", SO_WeapDepleteAmmo },
 };
 
 constexpr int KnownCount = int(sizeof(KnownVirtuals) / sizeof(KnownVirtuals[0]));

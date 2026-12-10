@@ -174,7 +174,14 @@ bool ComputeDecorateArgFits(ScriptArg kind, char code)
 	}
 }
 
-DecorateCallPlan ComputeDecorateCallPlan(const std::vector<ScriptArg> &script, bool scriptVarArgs, ScriptResult result, const std::string &codes)
+bool ComputeActionHandsBackActors(const std::string &action)
+{
+	std::string lower = action;
+	for (char &c : lower) c = char(std::tolower(static_cast<unsigned char>(c)));
+	return lower == "a_fireprojectile" || lower == "a_firecustommissile";
+}
+
+DecorateCallPlan ComputeDecorateCallPlan(const std::vector<ScriptArg> &script, bool scriptVarArgs, ScriptResult result, const std::string &codes, bool handsBackActors)
 {
 	DecorateCallPlan plan = { false, std::string(), std::string(), std::vector<int>(), false };
 	const size_t plus = codes.find('+');
@@ -182,7 +189,12 @@ DecorateCallPlan ComputeDecorateCallPlan(const std::vector<ScriptArg> &script, b
 	const std::string fixed = codes.substr(0, plus);
 	if (result == ScriptResult::Other)
 	{
-		plan.Why = "its result is neither a value nor a state";
+		plan.Why = "its result is neither a value, a state nor objects";
+		return plan;
+	}
+	if (result == ScriptResult::Objects && !handsBackActors)
+	{
+		plan.Why = "its result is objects, which FUA's action does not hand back";
 		return plan;
 	}
 	if (plan.VarArgs != scriptVarArgs || (plan.VarArgs && (fixed.empty() || script.size() != fixed.size())))
@@ -213,6 +225,12 @@ DecorateCallPlan ComputeDecorateCallPlan(const std::vector<ScriptArg> &script, b
 	}
 	plan.Ok = true;
 	return plan;
+}
+
+ArgSource ComputeDecorateArgSource(int source, bool passed, bool optional, bool decorateDefaults, bool atScriptDefault)
+{
+	if (source < 0 || (optional && decorateDefaults && (!passed || atScriptDefault))) return ArgSource::DecorateDefault;
+	return passed ? ArgSource::Script : ArgSource::ScriptDefault;
 }
 
 } // namespace zs

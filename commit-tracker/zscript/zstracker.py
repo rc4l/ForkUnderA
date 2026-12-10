@@ -365,6 +365,8 @@ def build(repo, sha, old_rows, dump=None):
 FUA_LIBRARY = "src/zandronum/wadsrc/static"
 # [rc4l] The statuses that say FUA's library declares a piece, which only the registry can give.
 DECLARED = ("bound", "script", "stub-cosmetic", "stub-gameplay")
+# [rc4l] UZDoom's classes whose members FUA's library declares on another: StateProvider's on Inventory, where FUA's DECORATE has them.
+OWNER_HOMES = {"stateprovider": "inventory"}
 
 
 def fua_library(root=ROOT):
@@ -407,6 +409,14 @@ def fua_exports(files):
     return out
 
 
+def home_id(rid):
+    """The row id, lowercased, under which FUA's library declares a row's piece."""
+    kind, _, rest = rid.lower().partition(":")
+    owner, dot, name = rest.partition(".")
+    home = OWNER_HOMES.get(owner)
+    return "%s:%s.%s" % (kind, home, name) if home and dot else rid.lower()
+
+
 def derive(registry, exports, library, rows):
     """{row id lowercased: status} wherever FUA's code decides it: each native of its library by the rules, bound or not,
     each script function of its library whose body is UZDoom's own, each native field the engine's C++ exports, which
@@ -424,6 +434,9 @@ def derive(registry, exports, library, rows):
         kind = kind_of(r["id"])
         if kind in ("flag", "prop") and r["fua"].startswith(kind + " "):
             out.setdefault(r["id"].lower(), "bound")
+        home = home_id(r["id"])
+        if home in out:
+            out.setdefault(r["id"].lower(), out[home])
     return out
 
 

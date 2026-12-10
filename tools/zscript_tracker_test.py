@@ -810,6 +810,14 @@ class Registry(unittest.TestCase):
                          {"fn:a.bound": "bound", "fn:a.glue": "bound", "fn:a.stub": "stub-cosmetic", "fn:a.no": "refused",
                           "fn:a.same": "script", "field:a.exported": "bound", "flag:a.has": "bound", "prop:a.has": "bound"})
 
+    def test_a_row_of_a_class_fua_declares_on_another_takes_its_homes_status(self):
+        registry = {"fn:inventory.a_fire": ("bound", "stub-gameplay", False)}
+        rows = [row("fn:StateProvider.A_Fire"), row("fn:StateProvider.A_Other"), row("fn:Weapon.A_Fire")]
+        self.assertEqual(Z.home_id("fn:StateProvider.A_Fire"), "fn:inventory.a_fire")
+        self.assertEqual(Z.home_id("class:StateProvider"), "class:stateprovider")
+        self.assertEqual(Z.derive(registry, set(), [], rows),
+                         {"fn:inventory.a_fire": "stub-gameplay", "fn:stateprovider.a_fire": "stub-gameplay"})
+
     def test_a_row_must_agree_with_the_code_and_apply_makes_it(self):
         h = "aaaaaaaaaa"
         rows = [row("fn:A.Bound"), row("fn:A.Stale", "stub-gameplay", seen="bbbbbbbbbb"), row("fn:A.Right", "bound", seen=h),

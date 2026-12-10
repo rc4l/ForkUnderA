@@ -2231,7 +2231,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_FireBullets)
 //
 //==========================================================================
 // [BB] This functions is needed to keep code duplication at a minimum while applying the spread power.
-void A_FireCustomMissileHelper ( AActor * self,
+// [rc4l] features/zscript: returns the missile, which a script's A_FireProjectile gets back.
+AActor *A_FireCustomMissileHelper ( AActor * self,
 								 const fixed_t x,
 								 const fixed_t y,
 								 const fixed_t z,
@@ -2278,6 +2279,7 @@ void A_FireCustomMissileHelper ( AActor * self,
 				SERVERCOMMANDS_SetThingTranslation( misl );
 		}
 	}
+	return misl;
 }
 
 // [rc4l] Flags for A_FireProjectile, matching uzdoom@7bfbf612d9d8197c36bb77ab171005bce521a514
@@ -2343,7 +2345,9 @@ static void ZX_FireProjectile( AActor *self, const PClass *ti, const angle_t Ang
 		fixed_t SavedPlayerPitch = self->pitch;
 		self->pitch += PitchAdjust;
 
-		A_FireCustomMissileHelper( self, x, y, z, shootangle, ti, Angle , AimAtAngle, linetarget, NoAutoAim, TransferTranslation );
+		AActor *const misl = A_FireCustomMissileHelper( self, x, y, z, shootangle, ti, Angle , AimAtAngle, linetarget, NoAutoAim, TransferTranslation );
+		// [rc4l] features/zscript: a script's call gets the missile back, as UZDoom's A_FireProjectile returns it.
+		zx::decorateblocks::HandBackActors( self, misl, misl );
 
 		if (NULL != self->player )
 		{

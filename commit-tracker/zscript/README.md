@@ -110,6 +110,8 @@ otherwise; `registry --apply` gives those rows the code's status.
   action of its name whose parameters its arguments fit (`ComputeDecorateCallPlan`), as the engine binds it.
 - An actor flag or property FUA's DECORATE has (its `fua` hint is `flag` or `prop`) is `bound`, since a script class's
   defaults and `b` fields reach it through DECORATE's own tables.
+- A member of `StateProvider`, which FUA's library declares on `Inventory` where FUA's DECORATE has it, takes the
+  status of its `Inventory` namesake (`OWNER_HOMES`).
 - A script function of FUA's library whose hash is UZDoom's is `script`.
 - A function or field the code decides nothing about can be `pending`, `refused` or `lacking`, never `bound`,
   `script` or a stub.

@@ -68,7 +68,10 @@ struct InventoryAccess : AInventory
 bool RunPlayOverride(DObject *self, EScriptOverride which, std::initializer_list<OverrideArg> args, OverrideResult result)
 {
 	if (BaseCalled(self, which)) return false;
-	if (!ComputeOverrideRunsHere(PlayCodeRunsHere() || (which & SO_QueryVirtuals) != 0, (self->ObjectFlags & OF_ClientSide) != 0)) return false;
+	AActor *owner = nullptr;
+	if (which & SO_PredictedVirtuals) owner = static_cast<AInventory *>(self)->Owner;
+	const bool predicted = owner != nullptr && PlayerScriptRunsHere(owner);
+	if (!ComputeOverrideRunsHere(PlayCodeRunsHere() || (which & SO_QueryVirtuals) != 0 || predicted, (self->ObjectFlags & OF_ClientSide) != 0)) return false;
 	CallOverrideWith(self, which, args, result);
 	return true;
 }

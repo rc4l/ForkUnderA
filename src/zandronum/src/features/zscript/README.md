@@ -99,6 +99,7 @@ the trial with no engine.
 | `trial_menu`      | a ui handler opens a script option menu MENUDEF builds with an item class of the mod's own, which works its counter, option and slider into the mod's cvars, opens a submenu and is returned to, and finds no password cvar | 8 |
 | `trial_actions`   | a script actor's states and override call the engine's actions, which run FUA's DECORATE code: jumps returned as states, a list of labels, values of each kind, and the zombieman's attack, alike on a server and its clients | 9 |
 | `trial_inventory` | script items of FUA's C++ inventory classes run their overrides where the C++ calls them, along an owner's chain and through `Super`, with the hit's source; a player's held amounts that script changed reach its client | 9 |
+| `trial_weapon` | a script weapon fires through the engine's weapon actions and its own state function, its overrides of the C++ weapon's virtuals running, its ammo used and its target hit | 9 |
 
 `trial_lang` runs its checks from an event handler, in the engine and headless alike.
 
@@ -178,6 +179,16 @@ asked once whether its script calls `Super` or not. `ModifyDamage` and `AbsorbDa
 source and flags (`zs::DamageScope`), which FUA's C++ does not pass on. A script's `CallTryPickup` on a server tells
 clients of the item as a touch does (`SendScriptPickup`, features/net-replication). The library's inventory helpers
 are UZDoom's script, `DepleteBy` among them.
+
+`Weapon` declares UZDoom's fields, those FUA's `AWeapon` keeps bound, and its virtuals `GetReadyState`, `GetUpState`,
+`GetDownState`, `GetAtkState`, `GetAltAtkState`, `EndPowerup`, `CheckAmmo` and `DepleteAmmo` as natives whose bodies
+are FUA's C++ (`engine/weapons.cpp`); a weapon's shim (`TWeaponShim`) runs their overrides too. UZDoom's
+`StateProvider` functions are declared on `Inventory`, where FUA's DECORATE has them, and with `Weapon`'s actions they
+run FUA's DECORATE action of their name, as `Actor`'s do; `A_FireProjectile` returns the missile FUA's action hands
+back (features/decorate-blocks `HandBackActors`). A native called bare from a state, without its optional arguments,
+takes DECORATE's defaults for them. FUA's `A_Lower` and `A_Raise` take UZDoom's speed and `A_FireRailgun` its offset. A weapon's state
+functions, and its overrides of the virtuals that pick its states and use its ammo, run on its owner's client too,
+which predicts its weapon as it does with DECORATE's: what they change on the weapon also changes there.
 
 ## Event handlers
 
@@ -371,7 +382,9 @@ fua_zs_eval "int a = 2; for (int i = 0; i < 5; i++) a *= 2; Console.Printf(\"%d\
 | `v_video.h`, `v_draw.cpp`, `v_text.cpp` | `FDrawTags`, a draw's tags read through a reader, which a script's draw supplies |
 | `dobjtype.h` `ScriptOverrides` | the virtuals a class's scripts override, which the status bar and inventory hooks test |
 | `dobject.h` `IMPLEMENT_CLASS`, `dobjtype.h`, `dobjtype.cpp` | each class's `TScriptShim` constructor as `ClassReg::ConstructShim`, copied to the classes derived from it |
-| `g_shared/a_pickups.h`        | includes `inventoryshim.h`, whose `TInventoryShim` overrides each inventory virtual for a script override |
+| `g_shared/a_pickups.h`        | includes `inventoryshim.h`, whose `TInventoryShim` overrides each inventory virtual for a script override, and `TWeaponShim` each weapon one; `AWeapon::CheckAmmo` and `DepleteAmmo` are virtual |
+| `p_pspr.cpp`, `p_pspr.h`, `g_hexen/a_fighteraxe.cpp` | `A_Lower` and `A_Raise` take UZDoom's speed, `A_Raise`'s body as `P_RaiseWeapon`, which the fighter axe calls |
+| `g_doom/a_doomweaps.cpp`, `wadsrc/static/actors/shared/inventory.txt` | `A_FireRailgun` takes UZDoom's offset; DECORATE's declarations of the three |
 | `a_pickups.cpp`, `a_armor.cpp`, `a_artifacts.cpp`, `a_keys.cpp`, `a_weapons.cpp`, `g_strife/a_coin.cpp`, `g_hexen/a_flechette.cpp` | each step along an owner's inventory asks `zs::ChainContinues` |
 | `p_interaction.cpp` `P_DamageMobjNative` | the hit's inflictor, source and flags for inventory overrides (`zs::DamageScope`) |
 | `menu/menu.h`, `menu/menu.cpp` | `DMenu`'s script fields; each virtual runs its script override (`zs::UiOverride`), a GUI event `OnUIEvent` (`zs::MenuUiEvent`), a closing submenu its parent's `OnReturn`, and `M_SetMenu` opens a script menu first (`zs::OpenScriptMenu`) |

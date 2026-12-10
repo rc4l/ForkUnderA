@@ -27,7 +27,6 @@ Actor.A_SetShootable
 Actor.A_SetSolid
 Actor.A_SpawnItem
 Actor.A_SpawnItemEx
-Actor.A_ThrowGrenade
 Actor.A_UnHideThing
 Actor.A_UnSetFloorClip
 Actor.A_UnSetInvulnerable
@@ -66,7 +65,6 @@ Actor.Unmorph
 Actor.UseInventory
 BaseStatusBar.CheckDisplayName
 BaseStatusBar.CheckWeaponPiece
-BaseStatusBar.CheckWeaponSelected
 BaseStatusBar.ComparePlayerPoints
 BaseStatusBar.Draw
 BaseStatusBar.DrawHexenArmor
@@ -74,14 +72,10 @@ BaseStatusBar.DrawPlayerScores
 BaseStatusBar.DrawPowerups
 BaseStatusBar.DrawRemainingTime
 BaseStatusBar.DrawScoreboard
-BaseStatusBar.GetAmmoTag
 BaseStatusBar.GetArmorSavePercent
-BaseStatusBar.GetCurrentAmmo
 BaseStatusBar.GetScoreboardPlayerColor
 BaseStatusBar.GetScoreboardTextColor
 BaseStatusBar.GetWeaponPieceMask
-BaseStatusBar.WeaponUsesAmmo
-BaseStatusBar.WeaponUsesAmmoType
 BaseStatusBar.isInvulnerable
 DoomMenuDelegate.PlaySound
 InventoryBarState.Init

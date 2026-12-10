@@ -30,6 +30,6 @@ ScriptResult ScriptResultOf(const PPrototype *proto);
 int ImplicitArgCount(uint32_t varFlags);
 
 // [rc4l] The plan for a native of these flags and prototype to run a DECORATE action of these codes.
-DecorateCallPlan DecoratePlan(const PPrototype *proto, uint32_t varFlags, const std::string &codes);
+DecorateCallPlan DecoratePlan(const PPrototype *proto, uint32_t varFlags, const std::string &codes, const std::string &action);
 
 } // namespace zs

@@ -931,9 +931,10 @@ static void FireRailgun(AActor *self, int offset_xy, const PClass* puffType = NU
 // [TP] This now takes a puff type to retain Skulltag's railgun's ability to pierce armor.
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_FireRailgun)
 {
-	ACTION_PARAM_START( 1 )
+	ACTION_PARAM_START( 2 )
 	ACTION_PARAM_CLASS( puffType, 0 );
-	FireRailgun(self, 0, puffType );
+	ACTION_PARAM_INT( offset_xy, 1 );	// [rc4l] features/zscript: UZDoom's offset
+	FireRailgun(self, offset_xy, puffType );
 }
 
 DEFINE_ACTION_FUNCTION(AActor, A_FireRailgunRight)

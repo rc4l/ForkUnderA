@@ -26,6 +26,9 @@ ScriptArg ScriptArgOf(PType *type)
 ScriptResult ScriptResultOf(const PPrototype *proto)
 {
 	if (proto->ReturnTypes.Size() == 0) return ScriptResult::None;
+	bool objects = true;
+	for (PType *type : proto->ReturnTypes) objects = objects && type->isObjectPointer();
+	if (objects) return ScriptResult::Objects;
 	if (proto->ReturnTypes.Size() > 1) return ScriptResult::Other;
 	const ScriptArg kind = ScriptArgOf(proto->ReturnTypes[0]);
 	if (kind == ScriptArg::State) return ScriptResult::State;
@@ -37,7 +40,7 @@ int ImplicitArgCount(uint32_t varFlags)
 	return (varFlags & VARF_Action) ? 3 : (varFlags & VARF_Method) ? 1 : 0;
 }
 
-DecorateCallPlan DecoratePlan(const PPrototype *proto, uint32_t varFlags, const std::string &codes)
+DecorateCallPlan DecoratePlan(const PPrototype *proto, uint32_t varFlags, const std::string &codes, const std::string &action)
 {
 	// [rc4l] An ellipsis stands in the prototype as a null type, its arguments of the last one's type unless the function takes any.
 	std::vector<ScriptArg> args;
@@ -48,7 +51,7 @@ DecorateCallPlan DecoratePlan(const PPrototype *proto, uint32_t varFlags, const 
 		else ellipsis = true;
 	}
 	if (varFlags & VARF_VarArg) args.push_back(ScriptArg::Other);
-	return ComputeDecorateCallPlan(args, ellipsis, ScriptResultOf(proto), codes);
+	return ComputeDecorateCallPlan(args, ellipsis, ScriptResultOf(proto), codes, ComputeActionHandsBackActors(action));
 }
 
 } // namespace zs

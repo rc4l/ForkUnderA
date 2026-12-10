@@ -95,7 +95,8 @@ struct DepthScope
 	~DepthScope() { Depth--; }
 };
 
-const char *TextOf(ScriptArg kind, const VMValue &v)
+// [rc4l] V is a call's VMValue or a default's TypedVMValue, which hold a value alike.
+template<class V> const char *TextOf(ScriptArg kind, const V &v)
 {
 	return kind == ScriptArg::String ? v.sp->GetChars() : FName(ENamedName(v.i)).GetChars();
 }
@@ -107,7 +108,7 @@ int DecorateColor(int color)
 }
 
 // [rc4l] A script argument as the DECORATE parameter of a code reads it, its state labels found in the class the action reads them in.
-::ExpVal Convert(ScriptArg kind, char code, const VMValue &v, PClass *labels)
+template<class V> ::ExpVal Convert(ScriptArg kind, char code, const V &v, PClass *labels)
 {
 	::ExpVal val;
 	switch (code)
@@ -203,13 +204,22 @@ int CallDecorateAction(VMFunction *func, VMValue *params, int numparams, VMRetur
 		const int source = call.Plan.Source[i];
 		const bool optional = std::islower(static_cast<unsigned char>(call.Codes[i])) != 0;
 		const unsigned reg = unsigned(call.Implicit) + unsigned(source);
-		if (source < 0 || (optional && call.Defaults >= 0 && IsScriptDefault(func, call.Kinds[source], reg, params[reg])))
+		const bool given = source >= 0 && reg < unsigned(numparams);
+		const bool atDefault = given && optional && call.Defaults >= 0 && IsScriptDefault(func, call.Kinds[source], reg, params[reg]);
+		switch (ComputeDecorateArgSource(source, given, optional, call.Defaults >= 0, atDefault))
 		{
+		case ArgSource::DecorateDefault:
 			arg->Default = StateParams.Get(call.Defaults + int(i));
-			continue;
+			break;
+		case ArgSource::Script:
+			arg->Default = nullptr;
+			arg->Value = Convert(call.Kinds[source], call.Plan.Codes[i], params[reg], labels);
+			break;
+		case ArgSource::ScriptDefault:
+			arg->Default = nullptr;
+			arg->Value = Convert(call.Kinds[source], call.Plan.Codes[i], reg < func->DefaultArgs.Size() ? func->DefaultArgs[reg] : TypedVMValue(), labels);
+			break;
 		}
-		arg->Default = nullptr;
-		arg->Value = Convert(call.Kinds[source], call.Plan.Codes[i], params[reg], labels);
 	}
 	for (unsigned i = fixed; i < passed; i++, slot++)
 	{
@@ -219,6 +229,12 @@ int CallDecorateAction(VMFunction *func, VMValue *params, int numparams, VMRetur
 
 	const zx::decorateblocks::CallOutcome out = zx::decorateblocks::RunActionCall(call.Action, self, stateowner, calling, block.First, statecall, call.Result == ScriptResult::State);
 	if (numret < 1 || call.Result == ScriptResult::None) return 0;
+	// [rc4l] The actors the action handed back, as UZDoom's A_FireProjectile returns what it spawned.
+	if (call.Result == ScriptResult::Objects)
+	{
+		for (int i = 0; i < numret; i++) ret[i].SetPointer(i < 2 ? out.Actors[i] : nullptr);
+		return numret;
+	}
 	if (call.Result == ScriptResult::State) ret[0].SetPointer(out.Jump);
 	else ret[0].SetInt(out.Result);
 	return 1;
@@ -232,7 +248,7 @@ VMFunction *BindThroughDecorateAction(PContainerType *owner, FName name, PProtot
 	if (sym == nullptr || sym->SymbolType != SYM_ActionFunction) return nullptr;
 	::PSymbolActionFunction *action = static_cast<::PSymbolActionFunction *>(sym);
 	const std::string codes = action->Arguments.GetChars();
-	DecorateCallPlan plan = DecoratePlan(proto, varFlags, codes);
+	DecorateCallPlan plan = DecoratePlan(proto, varFlags, codes, name.GetChars());
 	if (!plan.Ok) return nullptr;
 
 	VMFunction *func = MakeNativeCall(owner, name, &CallDecorateAction);

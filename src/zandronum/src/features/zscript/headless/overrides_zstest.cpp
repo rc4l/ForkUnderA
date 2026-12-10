@@ -26,7 +26,11 @@ namespace
 		"class OverrideBlock : Actor\n{\n}\n"
 		"class OverrideItem : Inventory\n{\n"
 		"\toverride void ModifyDamage(int damage, Name damageType, out int newdamage, bool passive, Actor inflictor, Actor source, int flags, double angle) { newdamage = damage / 2; }\n"
-		"\toverride bool TryPickup(in out Actor toucher) { return false; }\n}\n";
+		"\toverride bool TryPickup(in out Actor toucher) { return false; }\n}\n"
+		"class OverrideGun : Weapon\n{\n"
+		"\toverride State GetAtkState(bool hold) { return Super.GetAtkState(hold); }\n"
+		"\toverride bool DepleteAmmo(bool altFire, bool checkEnough, int ammouse, bool forceammouse) { return true; }\n"
+		"\toverride void DoEffect() {}\n}\n";
 
 	// [rc4l] Compiles the script once per process and marks its overrides, as a load does once it builds.
 	::testing::AssertionResult Started()
@@ -73,6 +77,12 @@ TEST(Overrides, AnOverrideOfANativeVirtualWithAnOutParameterIsMarked)
 {
 	ASSERT_TRUE(Started());
 	EXPECT_EQ(PClass::FindClass("OverrideItem")->ScriptOverrides, zs::SO_InvModifyDamage | zs::SO_InvTryPickup);
+}
+
+TEST(Overrides, AWeaponsOverridesOfInventoryAndWeaponVirtualsAreMarked)
+{
+	ASSERT_TRUE(Started());
+	EXPECT_EQ(PClass::FindClass("OverrideGun")->ScriptOverrides, zs::SO_WeapGetAtkState | zs::SO_WeapDepleteAmmo | zs::SO_InvDoEffect);
 }
 
 TEST(Overrides, RunningOneCallsTheScript)

@@ -64,6 +64,7 @@ struct BlockRun
 	int lastResult;
 	bool hasValue;
 	ExpVal value;
+	AActor *handed[2];
 };
 static BlockRun *g_run = nullptr;
 
@@ -812,6 +813,7 @@ CallOutcome RunActionCall(actionf_p func, AActor *self, AActor *stateowner, FSta
 	run.capturedFlags = 0;
 	run.lastResult = true;
 	run.hasValue = false;
+	run.handed[0] = run.handed[1] = nullptr;
 	BlockRun *const outer = g_run;
 	AActor *const prevSelf = g_pSnapActionSelf;
 	g_run = &run;
@@ -819,7 +821,7 @@ CallOutcome RunActionCall(actionf_p func, AActor *self, AActor *stateowner, FSta
 	func(self, stateowner, calling, paramIndex, statecall);
 	g_pSnapActionSelf = prevSelf;
 	g_run = outer;
-	return { run.captured, run.lastResult };
+	return { run.captured, run.lastResult, { run.handed[0], run.handed[1] } };
 }
 
 bool CaptureJump(AActor *self, FState *calling, FState *jumpto, unsigned int clientUpdateFlags)
@@ -837,6 +839,14 @@ void NoteResult(const AActor *self, int result)
 	BlockRun *const run = g_run;
 	if (run != nullptr && run->inCall && run->self == self)
 		run->lastResult = result;
+}
+
+void HandBackActors(const AActor *self, AActor *first, AActor *second)
+{
+	BlockRun *const run = g_run;
+	if (run == nullptr || !run->inCall || run->self != self) return;
+	run->handed[0] = first;
+	run->handed[1] = second;
 }
 
 actionf_p RunningAction(const AActor *self, actionf_p fallback)

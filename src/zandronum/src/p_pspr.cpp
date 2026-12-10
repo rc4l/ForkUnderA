@@ -80,8 +80,6 @@ static const ENamedName ButtonStateNames[] = { NAME_Zoom, NAME_Reload, NAME_User
 
 // MACROS ------------------------------------------------------------------
 
-#define LOWERSPEED				FRACUNIT*6
-#define RAISESPEED				FRACUNIT*6
 
 // [CK] The minimum binary angle for autoaim to trigger against other players.
 // This was determined by making a triangle from the max autoaim range (1024) by
@@ -1284,8 +1282,11 @@ DEFINE_ACTION_FUNCTION(AInventory, A_CheckReload)
 //
 //---------------------------------------------------------------------------
 
-DEFINE_ACTION_FUNCTION(AInventory, A_Lower)
+// [rc4l] features/zscript: the speed in map units a tic that UZDoom's A_Lower takes, 6 by default as before.
+DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_Lower)
 {
+	ACTION_PARAM_START(1);
+	ACTION_PARAM_INT(lowerspeed, 0);
 	player_t *player = self->player;
 	pspdef_t *psp;
 
@@ -1309,7 +1310,7 @@ DEFINE_ACTION_FUNCTION(AInventory, A_Lower)
 	}
 	else
 	{
-		psp->sy += LOWERSPEED;
+		psp->sy += lowerspeed * FRACUNIT;
 	}
 	if (psp->sy < WEAPONBOTTOM)
 	{ // Not lowered all the way yet
@@ -1334,7 +1335,8 @@ DEFINE_ACTION_FUNCTION(AInventory, A_Lower)
 //
 //---------------------------------------------------------------------------
 
-DEFINE_ACTION_FUNCTION(AInventory, A_Raise)
+// [rc4l] features/zscript: A_Raise's body, which raises by the speed in map units a tic that UZDoom's A_Raise takes.
+void P_RaiseWeapon (AActor *self, int raisespeed)
 {
 	if (self == NULL)
 	{
@@ -1355,7 +1357,7 @@ DEFINE_ACTION_FUNCTION(AInventory, A_Raise)
 		return;
 	}
 	psp = &player->psprites[ps_weapon];
-	psp->sy -= RAISESPEED;
+	psp->sy -= raisespeed * FRACUNIT;
 	if (psp->sy > WEAPONTOP)
 	{ // Not raised all the way yet
 		return;
@@ -1385,6 +1387,14 @@ DEFINE_ACTION_FUNCTION(AInventory, A_Raise)
 				SERVERCOMMANDS_TakeInventory (static_cast<unsigned>(player - players), RUNTIME_CLASS(APowerRespawnInvulnerable), 0);
 		}
 	}
+}
+
+// [rc4l] features/zscript: the speed UZDoom's A_Raise takes, 6 by default as before.
+DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_Raise)
+{
+	ACTION_PARAM_START(1);
+	ACTION_PARAM_INT(raisespeed, 0);
+	P_RaiseWeapon (self, raisespeed);
 }
 
 
