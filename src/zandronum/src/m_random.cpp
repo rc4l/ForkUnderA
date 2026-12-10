@@ -71,6 +71,7 @@
 #include "m_oldrandom.h"
 #include "doomdef.h"
 #include "features/decorate-uzdoom/computation/clientrandom_compute.h"	// [Doruk-Aksoy] crandom's streams
+#include "features/effects/effects.h"	// [Doruk-Aksoy] an effect's draws go to its own stream
 
 // MACROS ------------------------------------------------------------------
 
@@ -253,6 +254,10 @@ FRandom::~FRandom ()
 // [BB] Moved implementation here.
 int FRandom::operator()()
 {
+	// [Doruk-Aksoy] features/effects: a game stream drawn while an effect runs gives the effects' stream's number instead.
+	if ( zx::effects::g_drawStream != NULL && !bClient )
+		return ( *zx::effects::g_drawStream )();
+
 	// [BB] Use Doom's original random numbers if the user wants it.
 	if ( zx::decorateuzdoom::ComputeDrawsOnDoomTable( !!( zacompatflags & ZACOMPATF_OLD_RANDOM_GENERATOR ), bClient ) )
 		return P_Random();
@@ -263,6 +268,10 @@ int FRandom::operator()()
 // [BB] Moved implementation here.
 int FRandom::Random2()
 {
+	// [Doruk-Aksoy] features/effects: as operator() above.
+	if ( zx::effects::g_drawStream != NULL && !bClient )
+		return zx::effects::g_drawStream->Random2();
+
 	// [BB] Use Doom's original random numbers if the user wants it.
 	if ( zx::decorateuzdoom::ComputeDrawsOnDoomTable( !!( zacompatflags & ZACOMPATF_OLD_RANDOM_GENERATOR ), bClient ) )
 		return ( P_Random() - P_Random() );

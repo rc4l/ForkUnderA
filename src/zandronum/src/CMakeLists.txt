@@ -1663,6 +1663,7 @@ add_executable( zdoom WIN32
 	features/actorresize/actorresize.cpp
 	features/burrow/burrow.cpp
 	features/sticky/sticky.cpp
+	features/effects/effects.cpp
 	features/plane-impact/planeimpact.cpp
 	features/attach-light/attachlight.cpp
 	features/change-model/changemodel.cpp

@@ -12,7 +12,9 @@ never reads what that tic is changing.
   same pointers and reads `rc`; actors are copied as records (`actors.h`), in thinker order and linked per sector
   in thinglist order, so the renderer holds no live actor. The links come from what the walk of the actor list
   notes of each actor's chain (`computation/actorchains_compute`), and every sector's chain is walked only when a
-  chain's head is not in the list.
+  chain's head is not in the list. Records no live actor holds come after them from the source a higher feature
+  installs with `SetExtraActorSource` (`features/effects`), each first in its sector's chain with an id from
+  `NextSerial`.
 - `select.h`: code that reads either the live structures or the copy takes a `Sel`, `LiveSel` for the live
   structures (the bake's vertex heights, the fake flats' live entry points) or `CopySel` for the backend's copy.
 

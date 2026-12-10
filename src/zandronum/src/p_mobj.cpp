@@ -145,6 +145,7 @@
 #include "features/mapinfo-mapthings/computation/mapthings_compute.h"   // [Doruk-Aksoy] a DoomEdNums entry's noskillflags
 #include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
 #include "features/decorate-uzdoom/checks.h"   // [Doruk-Aksoy] GetDefaultSpeed, which DECORATE now reads
+#include "features/effects/effects.h"   // [Doruk-Aksoy] FUA_EFFECT records, their stand-ins and their draws
 #include <cstring>
 
 // [Doruk-Aksoy] The old-save remap names today's bits by value, so each must still be the flag it says.
@@ -4601,6 +4602,9 @@ void AActor::Tick ()
 	if ( measureTraffic )
 		NETWORK_StartTrafficMeasurement ( );
 
+	// [Doruk-Aksoy] features/effects: an FUA_EFFECT actor that could be a record draws from the effects' stream, as its record would.
+	const zx::effects::RunScope fuaEffectDraws ( ( fua_flags & FUAF_EFFECT ) != 0 && zx::effects::DrawsApart ( this ) );
+
 	// [Kaori-Chani] features/net-snapshot: a legacy actor whose mirror is drawn in its place does
 	// not tick, and the two counters are the client's [snap] hide: line.
 	extern unsigned long long g_tickSkipped, g_tickRan;
@@ -5849,6 +5853,8 @@ AActor *AActor::StaticSpawn (const PClass *type, fixed_t ix, fixed_t iy, fixed_t
 	}
 
 	MCP_SimTrace_Spawn (actor); // [ForkUnderA] sim tracer anchor (no-op unless FUA_MCP_BRIDGE)
+	// [Doruk-Aksoy] features/effects: one spawned by an effect record's action.
+	zx::effects::NoteSpawned (actor);
 	g_SpawnCycles.Unclock();
 	return actor;
 }
@@ -6097,6 +6103,10 @@ bool AActor::IsActive( void ) const
 
 void AActor::Destroy ()
 {
+	// [Doruk-Aksoy] features/effects: a stand-in destroyed by the record it runs ends that record and stays.
+	if (zx::effects::DestroyStandIn( this ))
+		return;
+
 	// [MGOOOOOO] features/hitboxviz: an actor spawned this same tic leaves its box for the tic's frames, while it still stands where it went.
 	zx::hitboxviz::NoteDestroyed( this );
 

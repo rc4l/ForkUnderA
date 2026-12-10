@@ -1842,6 +1842,21 @@ DEFINE_PROPERTY(monster, 0, Actor)
 
 //==========================================================================
 //
+// [Doruk-Aksoy] features/effects: a cosmetic actor kept as a record in the effects' pool, with the flags nothing else then touches.
+//
+//==========================================================================
+DEFINE_PROPERTY(fua_effect, 0, Actor)
+{
+	defaults->fua_flags |= FUAF_EFFECT;
+	defaults->NetworkFlags |= NETFL_CLIENTSIDEONLY;
+	defaults->flags |= MF_NOBLOCKMAP|MF_NOGRAVITY;
+	defaults->flags2 |= MF2_NOTELEPORT;
+	defaults->flags3 |= MF3_DONTSPLASH;
+	defaults->flags6 |= MF6_NOTONAUTOMAP;
+}
+
+//==========================================================================
+//
 //==========================================================================
 DEFINE_PROPERTY(projectile, 0, Actor)
 {

@@ -718,6 +718,7 @@ enum
 	FUAF_STICKPASTDEATH	= 0x00040000,	// stays on a host that died, until the body is gone
 	FUAF_STICKFACESURFACE = 0x00080000,	// turns to face out of what it stuck to
 	FUAF_STICKPROOF		= 0x00100000,	// on the victim: nothing sticks to it
+	FUAF_EFFECT			= 0x00200000,	// [Doruk-Aksoy] FUA_EFFECT: cosmetic, kept as a record in features/effects' pool instead of a thinker
 };
 
 // [rc4l] Ported from qzandronum@397272811e4f71b168f1949d21369d3e91a7146c: the movement-model flag

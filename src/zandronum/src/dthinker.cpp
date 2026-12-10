@@ -52,6 +52,7 @@
 #include "features/net-snapshot/capture.h"   // [Kaori-Chani] a thinker's first tick, either side
 #include "features/actor-layout/actorprefetch.h"   // [Doruk-Aksoy] the next thinker's hot lines fetched while one ticks
 #include "features/sticky/sticky.h"   // [MGOOOOOO] stuck actors placed before the scripts' list
+#include "features/effects/effects.h"   // [Doruk-Aksoy] FUA_EFFECT actors made records at their first tick
 
 #include <cstddef>
 #include <cstdint>
@@ -282,6 +283,13 @@ void DThinker::Remove()
 	PrevThinker = NULL;
 }
 
+void DThinker::Park()
+{
+	if (NextThinker != NULL) Remove();
+	ObjectFlags &= ~OF_JustSpawned;
+	Thinkers[MAX_STATNUM+1].AddTail(this);
+}
+
 void DThinker::PostBeginPlay ()
 {
 }
@@ -345,6 +353,9 @@ void DThinker::DestroyAllThinkers ()
 {
 	int i;
 
+	// [Doruk-Aksoy] features/effects: the records and their stand-ins go with the level.
+	zx::effects::Clear();
+
 	for (i = 0; i <= MAX_STATNUM; i++)
 	{
 		if (i != STAT_TRAVELLING)
@@ -363,6 +374,9 @@ void DThinker::DestroyAllThinkers ()
 void DThinker::DestroyMostThinkers ()
 {
 	int i;
+
+	// [Doruk-Aksoy] features/effects: the records and their stand-ins go with the level, a savegame holding none.
+	zx::effects::Clear();
 
 	for (i = 0; i <= MAX_STATNUM; i++)
 	{
@@ -497,6 +511,13 @@ int DThinker::TickThinkers (FThinkerList *list, FThinkerList *dest)
 			// [Kaori-Chani] features/net-snapshot: before its first Tick, its spawner having
 			// finished with it.
 			zx::netsnapshot::NoteFirstTick( node );
+			// [Doruk-Aksoy] features/effects: an FUA_EFFECT actor becomes a record here, its spawner done with it, and never ticks as an actor.
+			if (zx::effects::TryAdopt(node))
+			{
+				g_pSnapTickSelf = NULL;
+				node = NextToThink;
+				continue;
+			}
 		}
 		else if (dest != NULL)
 		{
