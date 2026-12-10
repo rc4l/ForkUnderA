@@ -23,9 +23,9 @@ bool ComputeReadsPlayerMirror(int level, int existence, bool hasMirror)
 	return hasMirror && (level >= existence);
 }
 
-bool ComputeMirrorLinked(bool linkRule, bool standsIn, bool classLinks, bool solid)
+bool ComputeMirrorLinked(bool standsIn, bool classLinks, bool solid)
 {
-	return (linkRule && standsIn) ? classLinks : solid;
+	return standsIn ? classLinks : solid;
 }
 
 uint32_t ComputeMirrorLifeFlags(uint32_t flags, uint32_t classFlags, uint32_t life, bool cleared)

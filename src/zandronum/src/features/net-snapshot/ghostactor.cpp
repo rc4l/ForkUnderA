@@ -491,10 +491,6 @@ CVAR(Bool, fua_csnap_collide, true, CVAR_NOSETBYACS|CVAR_ARCHIVE)
 // a prediction replay.
 CVAR(Int, fua_csnap_collide_dist, 512, CVAR_NOSETBYACS| CVAR_ARCHIVE)
 
-// [Kaori-Chani] A standing mirror in the blockmap as its class is, 0 the old band-only link: a
-// dev-mode switch for the relink A/B.
-CVAR(Bool, fua_csnap_mirror_link, true, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
-
 CVAR(Bool, fua_csnap_rendercull, true, CVAR_ARCHIVE | CVAR_NOSETBYACS)
 // [Kaori-Chani] Full work within the near radius, and skip-most beyond the far one.
 CVAR(Int, fua_csnap_cull_near, 3000, CVAR_ARCHIVE | CVAR_NOSETBYACS)
@@ -4539,10 +4535,10 @@ void zx::netsnapshot::GhostFrame()
 			}
 
 			// [Kaori-Chani] Unlinked before MF_NOBLOCKMAP changes and relinked after, since the
-			// flag gates the unlink, and a flip of fua_csnap_mirror_link takes this way too.
+			// flag gates the unlink.
 			const AActor* const pDef = pActor->GetDefault();
-			const bool linked = ComputeMirrorLinked(fua_csnap_mirror_link, mayCollide,
-				(pDef->flags & MF_NOBLOCKMAP) == 0, want);
+			const bool linked = ComputeMirrorLinked(mayCollide, (pDef->flags & MF_NOBLOCKMAP) == 0,
+				want);
 			if (linked != ((pActor->flags & MF_NOBLOCKMAP) == 0))
 			{
 				pActor->UnlinkFromWorld();
@@ -4564,7 +4560,7 @@ void zx::netsnapshot::GhostFrame()
 			// [Kaori-Chani] A linked standing mirror's corpse is neither shootable nor solid, as
 			// the server's is, so a trace passes it.
 			pActor->flags = ActorFlags::FromInt(ComputeMirrorLifeFlags(pActor->flags, pDef->flags,
-				MF_SHOOTABLE | MF_SOLID, fua_csnap_mirror_link && mayCollide && corpse));
+				MF_SHOOTABLE | MF_SOLID, mayCollide && corpse));
 			if (want)
 				++nSolid;
 			if (linked)
@@ -6514,14 +6510,13 @@ static void ghost_Report()
 		const double cinv = 1.0 / (double)g_ghostCensusFills;
 		ghost_Print("[snap] collide: %s | %.1f solid/fill (max %u)"
 			" | %llu transitions, %llu corpse-released over %u fills | dist %d"
-			" | link %s, %llu link changes\n",
+			" | %llu link changes\n",
 			fua_csnap_collide ? "on" : "off",
 			(double)(QWORD)g_ghostSolidAccum * cinv, g_ghostSolidMax,
 			(unsigned long long)g_ghostSolidChangeAccum,
 			(unsigned long long)g_ghostSolidCorpseAccum,
 			g_ghostCensusFills,
 			(int)fua_csnap_collide_dist,
-			fua_csnap_mirror_link ? "class" : "band",
 			(unsigned long long)g_ghostLinkChangeAccum);
 	}
 

@@ -19,20 +19,19 @@ TEST(SnapshotFollow, AMirrorWithNoLegacyCopyMayCollide)
 }
 
 // [Kaori-Chani] At level 3 a mirror is the actor, so it is in the blockmap as its class is, where
-// traces find it, and blocks only in the band; the old rule links it only in the band.
-TEST(SnapshotFollow, AStandingMirrorIsLinkedAsItsClassIsUnderTheLinkRule)
+// traces find it, and blocks only in the band.
+TEST(SnapshotFollow, AStandingMirrorIsLinkedAsItsClassIs)
 {
-	EXPECT_TRUE(ComputeMirrorLinked(true, true, true, false));
-	EXPECT_FALSE(ComputeMirrorLinked(true, true, false, false));
-	EXPECT_FALSE(ComputeMirrorLinked(false, true, true, false));
-	EXPECT_TRUE(ComputeMirrorLinked(false, true, true, true));
+	EXPECT_TRUE(ComputeMirrorLinked(true, true, false));
+	EXPECT_FALSE(ComputeMirrorLinked(true, false, false));
+	EXPECT_FALSE(ComputeMirrorLinked(true, false, true));
 }
 
-// [Kaori-Chani] Below level 3 the hidden legacy copy is the one in the blockmap, whatever the rule.
+// [Kaori-Chani] Below level 3 the hidden legacy copy is the one in the blockmap.
 TEST(SnapshotFollow, AMirrorBesideALegacyCopyIsLinkedOnlyWhileSolid)
 {
-	EXPECT_FALSE(ComputeMirrorLinked(true, false, true, false));
-	EXPECT_TRUE(ComputeMirrorLinked(true, false, true, true));
+	EXPECT_FALSE(ComputeMirrorLinked(false, true, false));
+	EXPECT_TRUE(ComputeMirrorLinked(false, true, true));
 }
 
 // [Kaori-Chani] A client script's removal hides a present ghost's mirror until the entity leaves

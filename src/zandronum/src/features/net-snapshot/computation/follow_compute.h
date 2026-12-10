@@ -41,8 +41,8 @@ bool ComputeMirrorMayCollide(bool legacyHidden);
 bool ComputeReadsPlayerMirror(int level, int existence, bool hasMirror);
 
 // [Kaori-Chani] Whether a mirror is in the blockmap: as its class is when it stands in for its
-// actor and the link rule is on, else only while it is solid in the collide band.
-bool ComputeMirrorLinked(bool linkRule, bool standsIn, bool classLinks, bool solid);
+// actor, else only while it is solid in the collide band.
+bool ComputeMirrorLinked(bool standsIn, bool classLinks, bool solid);
 
 // [Kaori-Chani] A mirror's flag word with the `life` bits its class has, or none of them once
 // `cleared`, as a server's death clears a corpse's.

@@ -567,9 +567,9 @@ Each hook is one call from a stock file into the module, listed here as it lands
       one. The mirrors didn't make it, and the `[snap] shots` line counts both routes; the fix
       changes legacy traffic and the puff's net id, so it waits for step 3's command sweep.
     - **The relink cost:** a linked mirror pays a blockmap unlink and link on each move. The
-      ghostframe line times the relinks in a diagnostics build and counts `linked`, and the
-      dev-mode `fua_csnap_mirror_link 0` puts back the band-only link, so `abperf` can compare
-      the two in one session.
+      ghostframe line times the relinks in a diagnostics build and counts `linked`; against the
+      band-only link they took 0.002-0.003 ms a frame more, with no consistent difference in
+      frame time (design.md 9.3).
   - **A mirror's floor is settled where it stands** at its creation and each relink
     (`ghost_SettleFloor`), since a relink sets none and a mirror otherwise kept its spawn floor
     for life (`netmonsterstairs`): the centre sector's planes, and for a walker standing above

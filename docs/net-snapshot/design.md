@@ -2837,10 +2837,15 @@ a 2-6 tic transient can be partly missed even when the event arrives promptly.
 makes one the server's missile wouldn't:
 - **An `MF2_REFLECTIVE` actor stops nothing:** whether the server reflects depends on the missile
   and the actor's chance, so the mirror flies on until the record turns it.
-- **An actor outside the blockmap isn't found.** At level 3 a standing mirror is linked as its class
-  is, and below it the hidden legacy copy is. Only under the dev-mode `fua_csnap_mirror_link 0`,
-  which links a mirror only while it is solid in the collide band, is a shootable actor that isn't
-  solid, or one out of the band, passed.
+- **An actor outside the blockmap isn't found**, and none stands outside it: at level 3 a standing
+  mirror is linked as its class is, and below it the hidden legacy copy is. The band-only link,
+  which passed a shootable actor that wasn't solid or was out of the band, went in 4a with its
+  dev-mode switch, `fua_csnap_mirror_link`. Runner A's A/B (a diagnostics build of 57274d25, Chillax
+  MAP13 at level 3, one client on loopback, monsters woken) found no consistent difference over
+  three `abperf` rounds: median -0.013 ms, p50 2.02-2.06 ms both ways. The `[snap] ghostframe` line
+  counted 7,005 mirrors, 6,932 linked against 0, about 5 relinks a frame (peaks 15-21) at 0.012 ms/f
+  against 0.009-0.010 unlinked, and ghost time 5.0-5.1 ms/f either way: a moderate load, not a full
+  fight.
 
 **Legacy, upstream's gaps (Phase 6 step 8).**
 - A legacy server never sends an `A_ChangeFlag` change to the effects byte: `FlagSetOf` has no set
