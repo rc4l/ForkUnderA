@@ -955,7 +955,7 @@ void DEH_ChangeMBF21Flags (AActor *actor, DWORD bits, bool set)
 {
 	using namespace zx::mbf21;	// DEH21F_* bit constants
 	if (bits & DEH21F_LOGRAV)			actor->gravity = set ? FRACUNIT/8 : FRACUNIT;
-	if (bits & DEH21F_SHORTMRANGE)		actor->maxtargetrange = set ? 896*FRACUNIT : fixed_t(0);
+	if (bits & DEH21F_SHORTMRANGE)		actor->SetExt(&ZxActorExt::maxtargetrange, set ? 896*FRACUNIT : fixed_t(0));
 	if (bits & DEH21F_DMGIGNORED)		Deh21SetFlag(actor->flags3, MF3_NOTARGET, set);
 	if (bits & DEH21F_NORADIUSDMG)		Deh21SetFlag(actor->flags3, MF3_NORADIUSDMG, set);
 	if (bits & DEH21F_FORCERADIUSDMG)	Deh21SetFlag(actor->flags4, MF4_FORCERADIUSDMG, set);
@@ -963,7 +963,7 @@ void DEH_ChangeMBF21Flags (AActor *actor, DWORD bits, bool set)
 	if (bits & DEH21F_HIGHERMPROB)		actor->MinMissileChance = set ? 160 : 200;
 	if (bits & DEH21F_RANGEHALF)		Deh21SetFlag(actor->flags4, MF4_MISSILEMORE, set);
 	if (bits & DEH21F_NOTHRESHOLD)		Deh21SetFlag(actor->flags4, MF4_QUICKTORETALIATE, set);
-	if (bits & DEH21F_LONGMELEE)		actor->meleethreshold = set ? 196*FRACUNIT : fixed_t(0);
+	if (bits & DEH21F_LONGMELEE)		actor->SetExt(&ZxActorExt::meleethreshold, set ? 196*FRACUNIT : fixed_t(0));
 	if (bits & DEH21F_BOSS)
 	{
 		// [Doruk-Aksoy] uzdoom@0980b5388: BOSS brings splash immunity with it and takes it away again, as UZDoom's SetBoss/ClearBoss.
@@ -986,14 +986,14 @@ bool DEH_CheckMBF21Flags (AActor *actor, DWORD bits)
 {
 	using namespace zx::mbf21;	// DEH21F_* bit constants
 	if ((bits & DEH21F_LOGRAV) && actor->gravity != FRACUNIT/8) return false;
-	if ((bits & DEH21F_SHORTMRANGE) && actor->maxtargetrange != 896*FRACUNIT) return false;
+	if ((bits & DEH21F_SHORTMRANGE) && actor->Ext().maxtargetrange != 896*FRACUNIT) return false;
 	if ((bits & DEH21F_DMGIGNORED) && !(actor->flags3 & MF3_NOTARGET)) return false;
 	if ((bits & DEH21F_NORADIUSDMG) && !(actor->flags3 & MF3_NORADIUSDMG)) return false;
 	if ((bits & DEH21F_FORCERADIUSDMG) && !(actor->flags4 & MF4_FORCERADIUSDMG)) return false;
 	if ((bits & DEH21F_HIGHERMPROB) && actor->MinMissileChance > 160) return false;
 	if ((bits & DEH21F_RANGEHALF) && !(actor->flags4 & MF4_MISSILEMORE)) return false;
 	if ((bits & DEH21F_NOTHRESHOLD) && !(actor->flags4 & MF4_QUICKTORETALIATE)) return false;
-	if ((bits & DEH21F_LONGMELEE) && actor->meleethreshold != 196*FRACUNIT) return false;
+	if ((bits & DEH21F_LONGMELEE) && actor->Ext().meleethreshold != 196*FRACUNIT) return false;
 	if ((bits & DEH21F_BOSS) && !(actor->flags2 & MF2_BOSS)) return false;
 	if ((bits & DEH21F_MAP07BOSS1) && !(actor->flags8 & MF8_MAP07BOSS1)) return false;
 	if ((bits & DEH21F_MAP07BOSS2) && !(actor->flags8 & MF8_MAP07BOSS2)) return false;
@@ -1516,11 +1516,11 @@ static int PatchThing (int thingy)
 		// [Doruk-Aksoy] uzdoom@8354c4a5c: Crispy Doom's missile and melee fields, 16.16 like the vanilla ones.
 		else if (stricmp (Line1, "Melee threshold") == 0)
 		{
-			info->meleethreshold = fixed_t(val);
+			info->SetExt(&ZxActorExt::meleethreshold, fixed_t(val));
 		}
 		else if (stricmp (Line1, "Max target range") == 0)
 		{
-			info->maxtargetrange = fixed_t(val);
+			info->SetExt(&ZxActorExt::maxtargetrange, fixed_t(val));
 		}
 		// [Doruk-Aksoy] A whole number as Crispy Doom reads it, where UZDoom's DEHToDouble turns 160 into 0 and the monster always fires.
 		else if (stricmp (Line1, "Min missile chance") == 0)
@@ -1753,15 +1753,15 @@ static int PatchThing (int thingy)
 				}
 
 				if (!strnicmp (Line1, "Alert", 5))
-					info->SeeSound = snd;
+					info->SetExt(&ZxActorExt::SeeSound, snd);
 				else if (!strnicmp (Line1, "Attack", 6))
-					info->AttackSound = snd;
+					info->SetExt(&ZxActorExt::AttackSound, snd);
 				else if (!strnicmp (Line1, "Pain", 4))
-					info->PainSound = snd;
+					info->SetExt(&ZxActorExt::PainSound, snd);
 				else if (!strnicmp (Line1, "Death", 5))
-					info->DeathSound = snd;
+					info->SetExt(&ZxActorExt::DeathSound, snd);
 				else if (!strnicmp (Line1, "Action", 6))
-					info->ActiveSound = snd;
+					info->SetExt(&ZxActorExt::ActiveSound, snd);
 				else if (!strnicmp (Line1, "Rip", 3))	// [rc4l] MBF21
 					fields->RipSound = snd;
 			}
@@ -1770,7 +1770,7 @@ static int PatchThing (int thingy)
 		{
 			if (stricmp (Line1, "Mass") == 0)
 			{
-				info->Mass = val;
+				info->SetExt(&ZxActorExt::Mass, val);
 			}
 			else if (stricmp (Line1, "Bits") == 0)
 			{

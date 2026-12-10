@@ -1088,6 +1088,20 @@ struct ZxActorExt
 	angle_t StickAngle = 0;
 	int StickPass = 0;	// [MGOOOOOO] The last end-of-tic pass that placed it, unsaved, so a chain places each host once and first.
 
+	// [Doruk-Aksoy] Read a few times a second at most (features/actor-layout/README.md), so kept here off the actor.
+	SDWORD Mass = 0;
+	int lastpush = 0;
+	int lastbump = 0;		// Last time the actor was bumped, used to control BUMPSPECIAL
+	// [RH] Stuff that used to be part of an Actor Info
+	FSoundID SeeSound, AttackSound, PainSound, DeathSound, ActiveSound;
+	fixed_t meleethreshold = 0;	// Distance below which a monster doesn't try to shoot missiles anynore
+								// but instead tries to come closer for a melee attack.
+								// This is not the same as meleerange
+	fixed_t maxtargetrange = 0;	// any target farther away cannot be attacked
+	// [rc4l] uzdoom@30acb7200: per-actor teleport fog, NULL spawning nothing.
+	const PClass *TeleFogSourceType = nullptr;
+	const PClass *TeleFogDestType = nullptr;
+
 	ZxActorExt() { PoisonDamageType = NAME_None; PoisonDamageTypeReceived = NAME_None; fua_MaterialName = NAME_None; BurrowEntryTexture.SetNull(); BurrowExitTexture.SetNull(); }
 
 	// [Doruk-Aksoy] The block an actor without one reads when its class has none either.
@@ -1535,36 +1549,19 @@ public:
 	TObjPtr<AActor>	master;			// Thing which spawned this one (prevents mutual attacks)
 
 	AActor			*inext, **iprev;// Links to other mobjs in same bucket
-	// [Doruk-Aksoy] These three stay per actor, as a deprecated flag changed on one (HandleDeprecatedFlags) rewrites them.
-	fixed_t			meleethreshold;	// Distance below which a monster doesn't try to shoot missiles anynore
-									// but instead tries to come closer for a melee attack.
-									// This is not the same as meleerange
-	fixed_t			maxtargetrange;	// any target farther away cannot be attacked
 	DWORD			SpawnFlags;		// Increased to DWORD because of Doom 64
 	int				special2;		// Special info
 	fixed_t			Friction;
-	int				lastpush;
 	int				activationtype;	// How the thing behaves when activated with USESPECIAL or BUMPSPECIAL
-	int				lastbump;		// Last time the actor was bumped, used to control BUMPSPECIAL
 
 	DWORD			InventoryID;	// A unique ID to keep track of inventory items
 
 	//Added by MC:
 	SDWORD id;						// Player ID (for items, # in list.)
 
-	// [RH] Stuff that used to be part of an Actor Info
-	FSoundIDNoInit SeeSound;
-	FSoundIDNoInit AttackSound;
-	FSoundIDNoInit PainSound;
-	FSoundIDNoInit DeathSound;
-	FSoundIDNoInit ActiveSound;
-
 	fixed_t FloatSpeed;
 	FNameNoInit DamageType;
 	FNameNoInit DamageTypeReceived;
-	// [rc4l] uzdoom@30acb7200: per-actor teleport fog. NULL means "spawn nothing".
-	const PClass *TeleFogSourceType;
-	const PClass *TeleFogDestType;
 
 	FState *SpawnState;
 	FState *MeleeState;		// [Doruk-Aksoy] Per actor, as a scripted marine's weapon (AScriptedMarine::SetWeapon) rewrites both.
@@ -1597,7 +1594,6 @@ public:
 
 	// [Doruk-Aksoy] features/actor-layout: this actor's rare fields, its own block once written, else its class defaults' (see ZxActorExt).
 	ZxActorExt			*FuaExt;
-	SDWORD				Mass;	// [Doruk-Aksoy] Last, where the actor's padding to a multiple of 8 bytes would otherwise be.
 	// [Doruk-Aksoy] The rare fields to read.
 	const ZxActorExt &Ext () const { return FuaExt != nullptr ? *FuaExt : ZxActorExt::None(); }
 	// [Doruk-Aksoy] The rare fields to write: the actor's own block, copied from what it read on the first write.
@@ -1618,9 +1614,12 @@ public:
 		T v;
 		v = value;
 		// [Doruk-Aksoy] The const_cast lets TObjPtr's non-const comparison read the field, and a shared block's pointers are null, so its read barrier writes nothing.
-		if (!(const_cast<T &>(Ext().*field) == v))
+		if (!SameExt(const_cast<T &>(Ext().*field), v))
 			ExtW().*field = v;
 	}
+	template<class T> static bool SameExt (T &a, T &b) { return a == b; }
+	// [Doruk-Aksoy] A sound converts to both an int and a name, so it compares by its id.
+	static bool SameExt (FSoundID &a, FSoundID &b) { return int(a) == int(b); }
 	// [Doruk-Aksoy] The block's GC pointers, and chase-trim's pooled blockers, follow an actor replaced by another, as declared pointers do.
 	size_t PointerSubstitution (DObject *old, DObject *notOld);
 

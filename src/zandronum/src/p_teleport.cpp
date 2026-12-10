@@ -107,12 +107,12 @@ void ATeleportFog::PostBeginPlay ()
 AActor *P_SpawnTeleportFog(AActor *mobj, fixed_t x, fixed_t y, fixed_t z, bool beforeTele, bool setTarget)
 {
 	AActor *mo = NULL;
-	const PClass *fog = beforeTele ? mobj->TeleFogSourceType : mobj->TeleFogDestType;
+	const PClass *fog = beforeTele ? mobj->Ext().TeleFogSourceType : mobj->Ext().TeleFogDestType;
 
 	if (fog != NULL)
 	{
 		mo = Spawn(fog, x, y, z, ALLOW_REPLACE);
-		if (mo != NULL && mo->SeeSound != 0) S_Sound(mo, CHAN_BODY, mo->SeeSound, 1.f, ATTN_NORM);
+		if (mo != NULL && mo->Ext().SeeSound != 0) S_Sound(mo, CHAN_BODY, mo->Ext().SeeSound, 1.f, ATTN_NORM);
 	}
 
 	if (mo != NULL && setTarget)

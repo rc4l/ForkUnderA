@@ -1538,9 +1538,9 @@ thrust:
             double fltthrust;
 
             fltthrust = mod == NAME_MDK ? 10 : 32;
-            if (target->Mass > 0)
+            if (target->Ext().Mass > 0)
             {
-                fltthrust = clamp((damage * 0.125 * kickback) / target->Mass, 0., fltthrust);
+                fltthrust = clamp((damage * 0.125 * kickback) / target->Ext().Mass, 0., fltthrust);
             }
 
 			thrust = FLOAT2FIXED(fltthrust);

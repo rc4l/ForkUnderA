@@ -12,6 +12,7 @@
 #include "a_hexenglobal.h"
 #include "thingdef/thingdef.h"
 #include "g_level.h"
+#include <climits>	// [Doruk-Aksoy] INT_MAX
 */
 
 #define ZAGSPEED	FRACUNIT
@@ -40,7 +41,7 @@ int ALightning::SpecialMissileHit (AActor *thing)
 {
 	if (thing->flags&MF_SHOOTABLE && thing != target)
 	{
-		if (thing->Mass != INT_MAX)
+		if (thing->Ext().Mass != INT_MAX)
 		{
 			thing->velx += velx>>4;
 			thing->vely += vely>>4;
@@ -51,7 +52,7 @@ int ALightning::SpecialMissileHit (AActor *thing)
 			P_DamageMobj(thing, this, target, 3, NAME_Electric);
 			if (!(S_IsActorPlayingSomething (this, CHAN_WEAPON, -1)))
 			{
-				S_Sound (this, CHAN_WEAPON, this->AttackSound, 1, ATTN_NORM);
+				S_Sound (this, CHAN_WEAPON, this->Ext().AttackSound, 1, ATTN_NORM);
 			}
 			if (thing->flags3&MF3_ISMONSTER && pr_hit() < 64)
 			{
@@ -286,7 +287,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_LightningZap)
 	}
 	if ((self->flags3 & MF3_FLOORHUGGER) && pr_zapf() < 160)
 	{
-		S_Sound (self, CHAN_BODY, self->ActiveSound, 1, ATTN_NORM, true); // [RK] Inform clients.
+		S_Sound (self, CHAN_BODY, self->Ext().ActiveSound, 1, ATTN_NORM, true); // [RK] Inform clients.
 	}
 }
 

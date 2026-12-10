@@ -21,7 +21,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_HeadAttack)
 	if (self->CheckMeleeRange ())
 	{
 		int damage = (pr_headattack()%6+1)*10;
-		S_Sound (self, CHAN_WEAPON, self->AttackSound, 1, ATTN_NORM, true);	// [BC] Inform the clients.
+		S_Sound (self, CHAN_WEAPON, self->Ext().AttackSound, 1, ATTN_NORM, true);	// [BC] Inform the clients.
 		int newdam = P_DamageMobj (self->target, self, self, damage, NAME_Melee);
 		P_TraceBleed (newdam > 0 ? newdam : damage, self->target, self);
 		return;

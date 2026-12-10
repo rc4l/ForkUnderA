@@ -135,7 +135,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_FlyBuzz)
 	if (pr_fly() < 40)
 	{
 		// [rc4l] true: inform the clients, as A_BatMove's scream does.
-		S_Sound(self, CHAN_VOICE, self->ActiveSound, 0.5f, ATTN_STATIC, true);
+		S_Sound(self, CHAN_VOICE, self->Ext().ActiveSound, 0.5f, ATTN_STATIC, true);
 	}
 
 	// [rc4l] Push the new position, velocity and angle out to the clients.

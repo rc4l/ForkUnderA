@@ -471,9 +471,9 @@ void DIntermissionScreenCast::Init(FIntermissionAction *desc, bool first)
 	castframes = 0;
 	castonmelee = 0;
 	castattacking = false;
-	if (mDefaults->SeeSound)
+	if (mDefaults->Ext().SeeSound)
 	{
-		S_Sound (CHAN_VOICE | CHAN_UI, mDefaults->SeeSound, 1, ATTN_NONE);
+		S_Sound (CHAN_VOICE | CHAN_UI, mDefaults->Ext().SeeSound, 1, ATTN_NONE);
 	}
 }
 
@@ -501,9 +501,9 @@ int DIntermissionScreenCast::Responder (event_t *ev)
 			int snd = S_FindSkinnedSound(players[consoleplayer].mo, "*death");
 			if (snd != 0) S_Sound (CHAN_VOICE | CHAN_UI, snd, 1, ATTN_NONE);
 		}
-		else if (mDefaults->DeathSound)
+		else if (mDefaults->Ext().DeathSound)
 		{
-			S_Sound (CHAN_VOICE | CHAN_UI, mDefaults->DeathSound, 1, ATTN_NONE);
+			S_Sound (CHAN_VOICE | CHAN_UI, mDefaults->Ext().DeathSound, 1, ATTN_NONE);
 		}
 	}
 	return true;

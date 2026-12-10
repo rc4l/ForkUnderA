@@ -34,7 +34,7 @@ void DoFootstep(APlayerPawn *mo, const FTerrainDef &ground)
 	if (step != 0)
 		S_Sound(mo, CHAN_BODY | CHAN_OVERLAP, step, ground.StepVolume * snd_footstepvolume, ATTN_NORM);
 
-	const int heavy = (mo->Mass >= 200) ? 0 : THW_SMALL;
+	const int heavy = (mo->Ext().Mass >= 200) ? 0 : THW_SMALL;
 	P_HitWater(mo, mo->Sector, mo->x, mo->y, mo->Sector->floorplane.ZatPoint(mo->x, mo->y), true, false, heavy | THW_NOVEL | THW_FUA_LOCAL);
 }
 

@@ -235,10 +235,10 @@ void HandleDeprecatedFlags(AActor *defaults, FActorInfo *info, bool set, int ind
 		defaults->gravity = set? FRACUNIT/8 : FRACUNIT;
 		break;
 	case DEPF_SHORTMISSILERANGE:
-		defaults->maxtargetrange = set? 896*FRACUNIT : 0;
+		defaults->SetExt(&ZxActorExt::maxtargetrange, set? 896*FRACUNIT : 0);
 		break;
 	case DEPF_LONGMELEERANGE:
-		defaults->meleethreshold = set? 196*FRACUNIT : 0;
+		defaults->SetExt(&ZxActorExt::meleethreshold, set? 196*FRACUNIT : 0);
 		break;
 	case DEPF_QUARTERGRAVITY:
 		defaults->gravity = set? FRACUNIT/4 : FRACUNIT;
@@ -308,9 +308,9 @@ bool CheckDeprecatedFlags(const AActor *actor, FActorInfo *info, int index)
 	case DEPF_LOWGRAVITY:
 		return actor->gravity == FRACUNIT/8;
 	case DEPF_SHORTMISSILERANGE:
-		return actor->maxtargetrange == 896*FRACUNIT;
+		return actor->Ext().maxtargetrange == 896*FRACUNIT;
 	case DEPF_LONGMELEERANGE:
-		return actor->meleethreshold == 196*FRACUNIT;
+		return actor->Ext().meleethreshold == 196*FRACUNIT;
 	case DEPF_QUARTERGRAVITY:
 		return actor->gravity == FRACUNIT/4;
 	case DEPF_FIRERESIST:
@@ -880,7 +880,7 @@ DEFINE_PROPERTY(fua_material, S, Actor)
 DEFINE_PROPERTY(mass, I, Actor)
 {
 	PROP_INT_PARM(id, 0);
-	defaults->Mass=id;
+	defaults->SetExt(&ZxActorExt::Mass, id);
 }
 
 //==========================================================================
@@ -939,7 +939,7 @@ DEFINE_PROPERTY(args, Iiiii, Actor)
 DEFINE_PROPERTY(seesound, S, Actor)
 {
 	PROP_STRING_PARM(str, 0);
-	defaults->SeeSound = str;
+	defaults->SetExt(&ZxActorExt::SeeSound, str);
 }
 
 //==========================================================================
@@ -948,7 +948,7 @@ DEFINE_PROPERTY(seesound, S, Actor)
 DEFINE_PROPERTY(attacksound, S, Actor)
 {
 	PROP_STRING_PARM(str, 0);
-	defaults->AttackSound = str;
+	defaults->SetExt(&ZxActorExt::AttackSound, str);
 }
 
 //==========================================================================
@@ -975,7 +975,7 @@ DEFINE_PROPERTY(wallbouncesound, S, Actor)
 DEFINE_PROPERTY(painsound, S, Actor)
 {
 	PROP_STRING_PARM(str, 0);
-	defaults->PainSound = str;
+	defaults->SetExt(&ZxActorExt::PainSound, str);
 }
 
 //==========================================================================
@@ -984,7 +984,7 @@ DEFINE_PROPERTY(painsound, S, Actor)
 DEFINE_PROPERTY(deathsound, S, Actor)
 {
 	PROP_STRING_PARM(str, 0);
-	defaults->DeathSound = str;
+	defaults->SetExt(&ZxActorExt::DeathSound, str);
 }
 
 //==========================================================================
@@ -993,7 +993,7 @@ DEFINE_PROPERTY(deathsound, S, Actor)
 DEFINE_PROPERTY(activesound, S, Actor)
 {
 	PROP_STRING_PARM(str, 0);
-	defaults->ActiveSound = str;
+	defaults->SetExt(&ZxActorExt::ActiveSound, str);
 }
 
 //==========================================================================
@@ -1170,7 +1170,7 @@ DEFINE_PROPERTY(burnheight, F, Actor)
 DEFINE_PROPERTY(maxtargetrange, F, Actor)
 {
 	PROP_FIXED_PARM(id, 0);
-	defaults->maxtargetrange = id;
+	defaults->SetExt(&ZxActorExt::maxtargetrange, id);
 }
 
 //==========================================================================
@@ -1179,7 +1179,7 @@ DEFINE_PROPERTY(maxtargetrange, F, Actor)
 DEFINE_PROPERTY(meleethreshold, F, Actor)
 {
 	PROP_FIXED_PARM(id, 0);
-	defaults->meleethreshold = id;
+	defaults->SetExt(&ZxActorExt::meleethreshold, id);
 }
 
 //==========================================================================
@@ -1463,8 +1463,8 @@ DEFINE_PROPERTY(stickhostalpha, F, Actor)
 DEFINE_PROPERTY(telefogsourcetype, S, Actor)
 {
 	PROP_STRING_PARM(str, 0);
-	if (!stricmp(str, "") || !stricmp(str, "none")) defaults->TeleFogSourceType = NULL;
-	else defaults->TeleFogSourceType = FindClassTentative(str, "TeleportFog");
+	if (!stricmp(str, "") || !stricmp(str, "none")) defaults->SetExt(&ZxActorExt::TeleFogSourceType, nullptr);
+	else defaults->SetExt(&ZxActorExt::TeleFogSourceType, FindClassTentative(str, "TeleportFog"));
 }
 
 //==========================================================================
@@ -1473,8 +1473,8 @@ DEFINE_PROPERTY(telefogsourcetype, S, Actor)
 DEFINE_PROPERTY(telefogdesttype, S, Actor)
 {
 	PROP_STRING_PARM(str, 0);
-	if (!stricmp(str, "") || !stricmp(str, "none")) defaults->TeleFogDestType = NULL;
-	else defaults->TeleFogDestType = FindClassTentative(str, "TeleportFog");
+	if (!stricmp(str, "") || !stricmp(str, "none")) defaults->SetExt(&ZxActorExt::TeleFogDestType, nullptr);
+	else defaults->SetExt(&ZxActorExt::TeleFogDestType, FindClassTentative(str, "TeleportFog"));
 }
 
 //==========================================================================

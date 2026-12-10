@@ -8,7 +8,7 @@
 #include "name.h"
 #include "thingdef/thingdef_type.h"
 #include "features/acs-player-fields/playerfields.h"
-#include "features/actor-layout/computation/actorext_compute.h"   // [Doruk-Aksoy] ComputeIsExtMember
+#include "features/actor-layout/computation/memberblock_compute.h"   // [Doruk-Aksoy] ComputeMemberBase
 
 static_assert(zx::acsfields::kValInt == VAL_Int && zx::acsfields::kValFloat == VAL_Float && zx::acsfields::kValArray == VAL_Array
 	&& zx::acsfields::kValFixed == VAL_Fixed && zx::acsfields::kValAngle == VAL_Angle && zx::acsfields::kValBool == VAL_Bool, "DECORATE's value types keep their numbers");
@@ -28,14 +28,8 @@ FieldShape Find(AActor *actor, const char *name, unsigned char *&address)
 	if (sym == NULL || sym->SymbolType != SYM_Variable)
 		return FieldShape{ kFieldNone, 0, false };
 	const PSymbolVariable *var = static_cast<PSymbolVariable *>(sym);
-	// [Doruk-Aksoy] A native kept in the rare-field block (features/actor-layout) is read in the block the actor reads; writes reach user_ variables only.
-	if (zx::actorlayout::ComputeIsExtMember(var->offset))
-		address = const_cast<unsigned char *>(reinterpret_cast<const unsigned char *>(&actor->Ext())) + zx::actorlayout::ComputeExtMemberOffset(var->offset);
-	// [Doruk-Aksoy] A native its class holds for every actor is read in the class.
-	else if (zx::actorlayout::ComputeIsClassMember(var->offset))
-		address = const_cast<unsigned char *>(reinterpret_cast<const unsigned char *>(&actor->Cls())) + zx::actorlayout::ComputeClassMemberOffset(var->offset);
-	else
-		address = reinterpret_cast<unsigned char *>(actor) + var->offset;
+	// [Doruk-Aksoy] A native kept off the actor (features/actor-layout) is read in the block the actor reads; writes reach user_ variables only.
+	address = reinterpret_cast<unsigned char *>(zx::actorlayout::ComputeMemberBase(actor, var->Block, false)) + var->offset;
 	return ComputeFieldShape(var->ValueType.Type, var->ValueType.BaseType, var->ValueType.size, var->bUserVar);
 }
 

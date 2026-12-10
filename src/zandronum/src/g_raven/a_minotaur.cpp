@@ -732,9 +732,9 @@ DEFINE_ACTION_FUNCTION(AActor, A_MinotaurChase)
 	// Melee attack
 	if (self1->MeleeState && self1->CheckMeleeRange ())
 	{
-		if (self1->AttackSound)
+		if (self1->Ext().AttackSound)
 		{
-			S_Sound (self1, CHAN_WEAPON, self1->AttackSound, 1, ATTN_NORM, true);	// [BC] Inform the clients.
+			S_Sound (self1, CHAN_WEAPON, self1->Ext().AttackSound, 1, ATTN_NORM, true);	// [BC] Inform the clients.
 		}
 
 		// [BC] If we're the server, update the thing's state.

@@ -526,7 +526,7 @@ static void ParseInsideDecoration (Baggage &bag, AActor *defaults,
 		else if (sc.Compare ("Mass"))
 		{
 			sc.MustGetFloat ();
-			defaults->Mass = SDWORD(sc.Float);
+			defaults->SetExt(&ZxActorExt::Mass, SDWORD(sc.Float));
 		}
 		else if (sc.Compare ("Translation1"))
 		{
@@ -552,17 +552,17 @@ static void ParseInsideDecoration (Baggage &bag, AActor *defaults,
 			sc.Compare ("DeathSound"))
 		{
 			sc.MustGetString ();
-			defaults->DeathSound = sc.String;
+			defaults->SetExt(&ZxActorExt::DeathSound, sc.String);
 		}
 		else if (def == DEF_BreakableDecoration && sc.Compare ("BurnDeathSound"))
 		{
 			sc.MustGetString ();
-			defaults->ActiveSound = sc.String;
+			defaults->SetExt(&ZxActorExt::ActiveSound, sc.String);
 		}
 		else if (def == DEF_Projectile && sc.Compare ("SpawnSound"))
 		{
 			sc.MustGetString ();
-			defaults->SeeSound = sc.String;
+			defaults->SetExt(&ZxActorExt::SeeSound, sc.String);
 		}
 		else if (def == DEF_Projectile && sc.Compare ("DoomBounce"))
 		{

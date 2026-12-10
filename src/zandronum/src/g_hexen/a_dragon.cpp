@@ -101,12 +101,12 @@ static void DragonSeek (AActor *actor, angle_t thresh, angle_t turnMax)
 				int damage = pr_dragonseek.HitDice (10);
 				int newdam = P_DamageMobj (actor->target, actor, actor, damage, NAME_Melee);
 				P_TraceBleed (newdam > 0 ? newdam : damage, actor->target, actor);
-				S_Sound (actor, CHAN_WEAPON, actor->AttackSound, 1, ATTN_NORM, true);	// [BB] Inform the clients.;
+				S_Sound (actor, CHAN_WEAPON, actor->Ext().AttackSound, 1, ATTN_NORM, true);	// [BB] Inform the clients.;
 			}
 			else if (pr_dragonseek() < 128 && P_CheckMissileRange(actor))
 			{
 				P_SpawnMissile(actor, target, PClass::FindClass ("DragonFireball"), NULL, true); // [BB] Inform clients
-				S_Sound (actor, CHAN_WEAPON, actor->AttackSound, 1, ATTN_NORM, true);	// [BB] Inform the clients.
+				S_Sound (actor, CHAN_WEAPON, actor->Ext().AttackSound, 1, ATTN_NORM, true);	// [BB] Inform the clients.
 			}
 			actor->target = oldTarget;
 		}
@@ -231,7 +231,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_DragonFlight)
 			int damage = pr_dragonflight.HitDice (8);
 			int newdam = P_DamageMobj (self->target, self, self, damage, NAME_Melee);
 			P_TraceBleed (newdam > 0 ? newdam : damage, self->target, self);
-			S_Sound (self, CHAN_WEAPON, self->AttackSound, 1, ATTN_NORM, true);	// [BB] Inform the clients.
+			S_Sound (self, CHAN_WEAPON, self->Ext().AttackSound, 1, ATTN_NORM, true);	// [BB] Inform the clients.
 		}
 		else if (absangle(self->angle-angle) <= ANGLE_1*20)
 		{
@@ -242,7 +242,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_DragonFlight)
 			}
 
 			self->SetState (self->MissileState);
-			S_Sound (self, CHAN_WEAPON, self->AttackSound, 1, ATTN_NORM, true);	// [BB] Inform the clients.
+			S_Sound (self, CHAN_WEAPON, self->Ext().AttackSound, 1, ATTN_NORM, true);	// [BB] Inform the clients.
 		}
 	}
 	else
