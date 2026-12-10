@@ -6,6 +6,7 @@
 
 #include <string.h>
 #include <cstddef>
+#include <cstdint>
 
 namespace zx { namespace materials {
 
@@ -30,6 +31,18 @@ bool ComputeUsesPartialTranslation(bool enabled, bool complex, bool basePalette,
 	return enabled && !complex && !basePalette && translation > 0;
 }
 
+// [Doruk-Aksoy] `out` becomes the translated colour `rgb` scaled by own's brightness over the matched entry's (`lumRef`, unscaled when 0), with own's alpha.
+static void TakeTranslated(const unsigned char *own, const unsigned char *rgb, int lumRef, unsigned char *out)
+{
+	const int lumOwn = zx::truecolorfont::ComputeLuminance(own[0], own[1], own[2]);
+	for (int c = 0; c < 3; c++)
+	{
+		const int v = lumRef > 0 ? (rgb[c] * lumOwn + lumRef / 2) / lumRef : rgb[c];
+		out[c] = (unsigned char)(v < 255 ? v : 255);
+	}
+	out[3] = own[3];
+}
+
 void ComputePartialTranslation(const unsigned char *own, const unsigned char *flat, unsigned char *translated, int count)
 {
 	for (int i = 0; i < count; i++, own += 4, flat += 4, translated += 4)
@@ -40,14 +53,44 @@ void ComputePartialTranslation(const unsigned char *own, const unsigned char *fl
 			memcpy(translated, own, 4);
 			continue;
 		}
-		const int lumOwn = zx::truecolorfont::ComputeLuminance(own[0], own[1], own[2]);
-		const int lumFlat = zx::truecolorfont::ComputeLuminance(flat[0], flat[1], flat[2]);
-		for (int c = 0; lumFlat > 0 && c < 3; c++)
+		TakeTranslated(own, translated, zx::truecolorfont::ComputeLuminance(flat[0], flat[1], flat[2]), translated);
+	}
+}
+
+void ComputeReferencePalette(const unsigned char *rgb, ReferencePalette &out)
+{
+	for (int i = 0; i < 256; i++, rgb += 3) out.colors[i] = 0xFF000000u | ((uint32_t)rgb[0] << 16) | ((uint32_t)rgb[1] << 8) | rgb[2];
+	zx::palette::ComputeBestColorTable(out.colors, out.table);
+	if (out.cache) out.cache->Clear();
+	else out.cache.reset(new zx::palette::BestColorCache);
+}
+
+int ComputeReferenceEntry(const ReferencePalette &ref, int r, int g, int b)
+{
+	const uint32_t rgb = ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
+	const int nearest = zx::palette::ComputeBestColorCached(*ref.cache, ref.table, r, g, b, 1, 255);
+	return ((ref.colors[nearest] & 0xFFFFFF) != rgb && (ref.colors[255] & 0xFFFFFF) == rgb) ? 255 : nearest;
+}
+
+void ComputeChangedEntries(const uint32_t *translated, const uint32_t *base, bool changed[256])
+{
+	for (int i = 0; i < 256; i++)
+		changed[i] = translated != nullptr && i != 0 && ((translated[i] ^ base[i]) & 0xFFFFFF) != 0;
+}
+
+void ComputeReferenceTranslation(const unsigned char *own, unsigned char *out, int count, const ReferencePalette &ref, const uint32_t *translated, const bool *changed)
+{
+	for (int i = 0; i < count; i++, own += 4, out += 4)
+	{
+		const int entry = own[3] == 0 ? 0 : ComputeReferenceEntry(ref, own[0], own[1], own[2]);
+		if (!changed[entry])
 		{
-			const int v = (translated[c] * lumOwn + lumFlat / 2) / lumFlat;
-			translated[c] = (unsigned char)(v < 255 ? v : 255);
+			memcpy(out, own, 4);
+			continue;
 		}
-		translated[3] = own[3];
+		const unsigned char rgb[3] = { (unsigned char)(translated[entry] >> 16), (unsigned char)(translated[entry] >> 8), (unsigned char)translated[entry] };
+		const uint32_t match = ref.colors[entry];
+		TakeTranslated(own, rgb, zx::truecolorfont::ComputeLuminance((match >> 16) & 0xFF, (match >> 8) & 0xFF, match & 0xFF), out);
 	}
 }
 
