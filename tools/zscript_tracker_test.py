@@ -515,11 +515,15 @@ class SymbolDump(unittest.TestCase):
             Z.dump_symbols({}, "t.exe", lambda argv, **kw: mock_proc(1, "error: no"))
         with self.assertRaises(SystemExit):
             Z.dump_symbols({}, "t.exe", lambda argv, **kw: mock_proc(0))
+        with self.assertRaises(SystemExit) as failed:
+            Z.dump_symbols({}, "t.exe", lambda argv, **kw: mock_proc(23, "[  PASSED  ] 1 test.", "LeakSanitizer: detected memory leaks"))
+        self.assertIn("exit 23", str(failed.exception.code))
+        self.assertIn("LeakSanitizer", str(failed.exception.code))
 
 
-def mock_proc(code, out=""):
+def mock_proc(code, out="", err=""):
     class Proc:
-        returncode, stdout = code, out
+        returncode, stdout, stderr = code, out, err
     return Proc()
 
 
