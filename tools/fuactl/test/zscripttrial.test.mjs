@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
-import { trialFiles, trialSpec, trialPk3, trialResults, judgeTrialLog, uzdoomScriptErrors, trialArg, runTrialInUzdoom, loadWarnings, judgeWarnings, judgeLaunchFor, trialState, judgeSaveLoad, hostedConfigs, judgeHostedFor, runTrialSteps, runLaunchSteps, judgeChecks, hudJudge, predictVerdict, predictJudge, uzdoomStepChain, uzdoomSaveLoadChain, missingText, TRIALS_DIR, SETTLE_TICS } from "../scenarios/zscripttrial.mjs";
+import { trialFiles, trialSpec, trialPk3, trialResults, judgeTrialLog, uzdoomScriptErrors, trialArg, runTrialInUzdoom, loadWarnings, judgeWarnings, judgeLaunchFor, trialState, judgeSaveLoad, hostedConfigs, judgeHostedFor, summaryLines, browserWarningsVerdict, runTrialSteps, runLaunchSteps, judgeChecks, hudJudge, predictVerdict, predictJudge, uzdoomStepChain, uzdoomSaveLoadChain, missingText, TRIALS_DIR, SETTLE_TICS } from "../scenarios/zscripttrial.mjs";
 import { readPk3, readWad } from "../src/udmf.mjs";
 
 const spec = (checks) => ({ name: "t", checks, what: "w", map: "MAP01", settleTics: 1 });
@@ -220,6 +220,35 @@ test("a hosted trial is judged by the server's log and each client's agreement",
   assert.match(unread.lines.at(-1), /^FAIL t MAP01 hosted screens: observer player 1 read no "Taps"/);
   const shown = await judgeHostedFor({ ...spec(["a"]), name: "t", steps: reads, clientChecks: {} }, { waitTics: none, agreement: agree, steps: async () => [] })(set, "MAP01 hosted");
   assert.match(shown.lines.at(-1), /^PASS t MAP01 hosted screens/);
+});
+
+test("a server's script warning lines are its log's load summaries without their prefix and hint", () => {
+  const log = "\x1cIzscript: mod.pk3: 1 refused call, 2 gameplay stubs; fua_zs_warnings lists them\nzscript: mod.pk3: 1 refused call, 2 gameplay stubs; fua_zs_warnings lists them\nzscript: other.pk3: 1 skipped lump; fua_zs_warnings lists them\n";
+  assert.deepEqual(summaryLines(log), ["mod.pk3: 1 refused call, 2 gameplay stubs", "other.pk3: 1 skipped lump"]);
+  assert.deepEqual(summaryLines("nothing"), []);
+});
+
+test("a hosted trial with warnings asks the first client's browser for the server's and judges what it lists", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "zstrial-browse-"));
+  const log = path.join(dir, "server.log");
+  fs.writeFileSync(log, "zscript: mod.pk3: 1 refused call; fua_zs_warnings lists them\n");
+  const calls = [];
+  const client = (lists) => ({ rpc: async (cmd, args) => { calls.push(cmd); return cmd === "browser.list" ? { servers: lists.shift() || [] } : { ok: true }; } });
+  const setOf = (c, serverLog = log) => ({ gamePort: 10670, server: { inst: { log: serverLog, stdioLog: null } }, clients: [{ c }] });
+  const at = "127.0.0.1:10670";
+  const ok = await browserWarningsVerdict(setOf(client([[], [{ address: at, name: "s", scripts: ["mod.pk3: 1 refused call"] }]])), "t", { sleep: async () => {} });
+  assert.equal(ok.failed, 0, ok.line);
+  assert.deepEqual(calls, ["browser.add", "browser.list", "browser.list"]);
+  const wrong = await browserWarningsVerdict(setOf(client([[{ address: at, name: "s", scripts: ["x"] }]])), "t", { sleep: async () => {} });
+  assert.match(wrong.line, /^FAIL t browser: it lists x, the server summarised mod.pk3: 1 refused call/);
+  const none = await browserWarningsVerdict(setOf(client([])), "t", { sleep: async () => {}, timeoutMs: 0 });
+  assert.match(none.line, /it lists no script warnings/);
+  const quiet = path.join(dir, "quiet.log");
+  fs.writeFileSync(quiet, "");
+  assert.match((await browserWarningsVerdict(setOf(client([]), quiet), "t")).line, /summarised no script warnings/);
+  const judged = await judgeHostedFor({ ...spec([]), name: "t", steps: [], clientChecks: {}, warnings: ["refused x"] }, { waitTics: async () => {}, agreement: async () => ({ lines: [], failed: 0 }), steps: async () => {}, browse: async (s, label) => ({ line: `FAIL ${label} browser`, failed: 1 }) })(setOf(client([])), "MAP01 hosted");
+  assert.equal(judged.failed, 1);
+  assert.equal(judged.lines.at(-1), "FAIL t MAP01 hosted browser");
 });
 
 test("a hosted trial adds its late joiner, judges each client's own checks and passes its script fields to netdiff", async () => {

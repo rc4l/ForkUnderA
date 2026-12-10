@@ -84,6 +84,7 @@
 #include "features/identity/zx_identity.h" // [rc4l] the id the registry groups our two listings by
 #include "features/net-session/netrole.h"
 #include "features/handoff/seam.h"   // [rc4l] ZX_SEAM, where the netcode runs
+#include "features/server-browser/computation/launcherfields_compute.h"
 
 // [rc4l] Its own switch, not `developer`, so turning on LAN tracing does not also unleash every other
 // subsystem's developer chatter. Off by default; when on, the server logs each announce it sends and
@@ -607,6 +608,22 @@ static void server_registry_WriteWADSizes( const LauncherResponseContext &ctx )
 		ctx.pByteStream->WriteLong( static_cast<int>( pwads[i].size ));
 }
 
+static std::vector<std::string> ( *g_ScriptWarningSource )( void ) = nullptr;
+
+void SERVER_SERVERREGISTRY_SetScriptWarningSource( std::vector<std::string> ( *source )( void ))
+{
+	g_ScriptWarningSource = source;
+}
+
+// [rc4l] features/zscript: each mod's script warnings in one line, so a browser shows them before a player joins.
+static void server_registry_WriteScriptWarnings( const LauncherResponseContext &ctx )
+{
+	const std::vector<std::string> lines = zx::ComputeLauncherWarningLines( g_ScriptWarningSource ? g_ScriptWarningSource( ) : std::vector<std::string>( ));
+	ctx.pByteStream->WriteByte( static_cast<int>( lines.size( )));
+	for ( const std::string &line : lines )
+		ctx.pByteStream->WriteString( line.c_str( ));
+}
+
 //*****************************************************************************
 // [SB] And now the big maps of functions.
 static const std::map<ULONG, LauncherFieldFunction> ResponseFunctions[] =
@@ -654,6 +671,7 @@ static const std::map<ULONG, LauncherFieldFunction> ResponseFunctions[] =
 		{ SQF2_FUA_DIRECT_DOWNLOAD,	server_registry_WriteDirectDownload },
 		{ SQF2_FUA_IWAD_HASH,		server_registry_WriteIWADHash },
 		{ SQF2_FUA_WAD_SIZES,		server_registry_WriteWADSizes },
+		{ SQF2_FUA_SCRIPT_WARNINGS,	server_registry_WriteScriptWarnings },
 	}
 };
 

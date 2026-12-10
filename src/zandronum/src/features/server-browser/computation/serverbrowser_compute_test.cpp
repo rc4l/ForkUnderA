@@ -15,6 +15,7 @@ using zx::BrowserPhase;
 using zx::ComputeBrowserPhase;
 using zx::ComputeClampedSelection;
 using zx::ComputeRestoredScroll;
+using zx::ComputeRowsShown;
 using zx::ComputePingBucket;
 using zx::ComputeRowWindow;
 using zx::ComputeSpinnerFrame;
@@ -230,4 +231,13 @@ TEST( RestoredScroll, AlwaysLeavesTheWindowFullOfRealRows )
 				EXPECT_EQ( 0, first ) << total << " / " << remembered;
 		}
 	}
+}
+
+TEST( ServerBrowser, AShortListDrawsItsRowsAndAScrolledOneFillsItsRoom )
+{
+	EXPECT_EQ( ComputeRowsShown( 0, 2, 8 ), 2 );
+	EXPECT_EQ( ComputeRowsShown( 4, 20, 8 ), 8 );
+	EXPECT_EQ( ComputeRowsShown( 18, 20, 8 ), 2 );
+	EXPECT_EQ( ComputeRowsShown( 0, 0, 8 ), 0 );
+	EXPECT_EQ( ComputeRowsShown( 0, 5, 0 ), 0 );
 }

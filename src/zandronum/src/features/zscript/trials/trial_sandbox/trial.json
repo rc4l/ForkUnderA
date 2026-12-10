@@ -13,5 +13,7 @@
     "refused SavegameManager.DoSave (zscript.zs:27)",
     "refused MoviePlayer.Create (zscript.zs:33)",
     "refused MoviePlayer.Start (zscript.zs:34)"
-  ]
+  ],
+  "room": true,
+  "hosted": { "players": 1 }
 }

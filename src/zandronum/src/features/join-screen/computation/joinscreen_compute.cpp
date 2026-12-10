@@ -89,6 +89,17 @@ JoinScreenLayout ComputeJoinScreenLayout(int screenW, int screenH, int lineH)
 	return out;
 }
 
+bool ComputeJoinShowsWarnings(JoinStage stage)
+{
+	return stage == JoinStage::Authenticating || stage == JoinStage::ReceivingGame;
+}
+
+int ComputeJoinWarningsTop(const JoinScreenLayout &layout, int lineH, int count)
+{
+	const int line = std::max(1, lineH);
+	return layout.bandY - std::max(2, line / 2) - line * count;
+}
+
 bool ComputeJoinTextIsDark(int r, int g, int b)
 {
 	// [Doruk-Aksoy] Rec. 601 luma, the same weighting the engine's palette code uses for brightness.

@@ -65,6 +65,12 @@ struct JoinScreenLayout
 
 JoinScreenLayout ComputeJoinScreenLayout(int screenW, int screenH, int lineH);
 
+// [rc4l] Whether the join screen shows the scripts' load warnings: once the server's files are loaded, from authenticating on.
+bool ComputeJoinShowsWarnings(JoinStage stage);
+
+// [rc4l] Where the first of count warning lines goes, stacked above the band with a gap of half a line.
+int ComputeJoinWarningsTop(const JoinScreenLayout &layout, int lineH, int count);
+
 // [Doruk-Aksoy] Whether text on a band of this colour should be dark, since STARTUPCOLORS backgrounds run from black to near white.
 bool ComputeJoinTextIsDark(int r, int g, int b);
 

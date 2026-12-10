@@ -604,6 +604,11 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 			body += ",\"players\":" + I( BROWSER_GetNumPlayers( i ) );
 			// [rc4l] Where the server serves its own files, which a join falls back to when no mirror has them.
 			body += ",\"download\":\"" + zx::json::ComputeJsonEscape( BROWSER_GetDirectDownloadURL( i ).GetChars() ) + "\"";
+			// [rc4l] The server's script warning lines (SQF2_FUA_SCRIPT_WARNINGS), which the browser lists under its files.
+			body += ",\"scripts\":[";
+			for ( ULONG w = 0; w < BROWSER_GetNumScriptWarnings( i ); ++w )
+				body += std::string( w ? "," : "" ) + "\"" + zx::json::ComputeJsonEscape( BROWSER_GetScriptWarning( i, w )) + "\"";
+			body += "]";
 			body += ",\"ping\":" + I( BROWSER_GetPing( i ) ) + "}";
 			++n;
 		}

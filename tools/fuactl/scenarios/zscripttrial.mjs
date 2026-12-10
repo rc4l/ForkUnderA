@@ -9,6 +9,7 @@ import { pk3, wad, mapLumps, UdmfMap } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareEachLaunch, compareOfflineAndOnline, isMain } from "../src/template.mjs";
 import { clientAgreement } from "../src/netdiff.mjs";
 import { addClient } from "../src/netplay.mjs";
+import { scaled } from "../src/timeouts.mjs";
 import { pressKey, readMenu, typeText } from "../src/ui.mjs";
 import { readHud, hudVerdict } from "../src/hudquads.mjs";
 import { runUzdoom, uzdoomEntered } from "../src/uzdoom.mjs";
@@ -280,8 +281,31 @@ export async function runTrialSteps(set, steps, { exec = cap.exec, waitTics = ca
 
 const logOf = (m) => [m.inst?.log, m.inst?.stdioLog].map(readLog).join("\n");
 
+// [rc4l] Each mod's script warning counts as a log's load summaries give them, "mod.pk3: 1 refused call", which is what a server's launcher reply carries.
+export function summaryLines(log) {
+  return [...new Set([...String(log).matchAll(/zscript: ([^:\r\n]+): ([^;\r\n]+); fua_zs_warnings lists them/g)].map((m) => `${m[1].trim()}: ${m[2]}`))];
+}
+
+// [rc4l] A hosted trial's browser judge: the first client's server browser queries the server by address and must list the script warning lines the server's log summarised.
+export async function browserWarningsVerdict(set, label, { sleep = cap.sleep, timeoutMs = scaled(15000) } = {}) {
+  const name = `${label} browser`;
+  const expected = summaryLines(logOf(set.server));
+  if (!expected.length) return { line: `FAIL ${name}: the server's log summarised no script warnings`, failed: 1 };
+  const c = set.clients[0].c;
+  const address = `127.0.0.1:${set.gamePort}`;
+  await c.rpc("browser.add", { address });
+  let got = [];
+  for (const deadline = Date.now() + timeoutMs; ; await sleep(250)) {
+    const s = ((await c.rpc("browser.list", {}))?.servers || []).find((x) => x.address === address && x.name);
+    got = s?.scripts || [];
+    if (got.length || Date.now() > deadline) break;
+  }
+  if (JSON.stringify(got) === JSON.stringify(expected)) return { line: `PASS ${name}: it lists ${got.join("; ")}`, failed: 0 };
+  return { line: `FAIL ${name}: it lists ${got.length ? got.join("; ") : "no script warnings"}, the server summarised ${expected.join("; ")}`, failed: 1 };
+}
+
 // [rc4l] The trial on a server: given its tics once every client is in, its steps run, a late joiner added when the configuration asks and given the tics again, then judged by the server's log against its own checks when it has them, each client's own checks by role, and each client's world and named script fields held to the server's.
-export function judgeHostedFor(spec, { waitTics = cap.waitTics, agreement = clientAgreement, steps = runTrialSteps, join = addClient, hud = null, predict = null } = {}) {
+export function judgeHostedFor(spec, { waitTics = cap.waitTics, agreement = clientAgreement, steps = runTrialSteps, join = addClient, hud = null, predict = null, browse = browserWarningsVerdict } = {}) {
   return async (set, label, { config = {} } = {}) => {
     await waitTics(set.server.c, spec.settleTics);
     const judge = predict && predict.judges(config) ? predict : null;
@@ -297,8 +321,9 @@ export function judgeHostedFor(spec, { waitTics = cap.waitTics, agreement = clie
       verdict(`${spec.name} ${label} ${c.role} player ${c.player}`, judgeChecks(spec.clientChecks[c.role], trialResults(logOf(c)).results), `its checks pass (${spec.clientChecks[c.role].join(", ") || "none expected"})`));
     const agreed = await agreement(set.server.c, set.clients, `${spec.name} ${label}`, undefined, spec.netfields ? { netfields: spec.netfields } : {});
     const huds = hud ? await hud.hosted(set, `${spec.name} ${label}`) : [];
+    const browsed = spec.warnings?.length ? [await browse(set, `${spec.name} ${label}`)] : [];
     const screens = spec.steps.some((s) => s.read) ? [verdict(`${spec.name} ${label} screens`, stepFaults, "each screen read shows the texts it expects")] : [];
-    return { lines: [own.line, ...clients.map((v) => v.line), ...agreed.lines, ...huds.map((v) => v.line), ...predicted.map((v) => v.line), ...screens.map((v) => v.line)], failed: own.failed + [...clients, ...huds, ...predicted, ...screens].reduce((n, v) => n + v.failed, 0) + agreed.failed };
+    return { lines: [own.line, ...clients.map((v) => v.line), ...agreed.lines, ...huds.map((v) => v.line), ...predicted.map((v) => v.line), ...screens.map((v) => v.line), ...browsed.map((v) => v.line)], failed: own.failed + [...clients, ...huds, ...predicted, ...screens, ...browsed].reduce((n, v) => n + v.failed, 0) + agreed.failed };
   };
 }
 

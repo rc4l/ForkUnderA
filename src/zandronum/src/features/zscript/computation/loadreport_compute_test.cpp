@@ -38,6 +38,15 @@ TEST(LoadReportCompute, ASummaryCountsOnlyWhatHappened)
 	EXPECT_EQ(ComputeLoadSummary("mod.pk3", counts), "zscript: mod.pk3: 1 refused call, 2 gameplay stubs, 1 skipped lump; fua_zs_warnings lists them");
 }
 
+TEST(LoadReportCompute, TheCountsAreTheSummaryWithoutItsModAndHint)
+{
+	int counts[int(WarnKind::Count)] = {};
+	EXPECT_EQ(ComputeLoadCounts(counts), "");
+	counts[int(WarnKind::Refused)] = 1;
+	counts[int(WarnKind::StubGameplay)] = 2;
+	EXPECT_EQ(ComputeLoadCounts(counts), "1 refused call, 2 gameplay stubs");
+}
+
 TEST(LoadReportCompute, EveryKindHasItsWords)
 {
 	int counts[int(WarnKind::Count)];

@@ -47,7 +47,7 @@ std::string ComputeWarningLine(const std::string &mod, WarnKind kind, const std:
 	return "zscript warning: " + mod + ": " + ComputeWarningText(kind, subject, where);
 }
 
-std::string ComputeLoadSummary(const std::string &mod, const int (&counts)[int(WarnKind::Count)])
+std::string ComputeLoadCounts(const int (&counts)[int(WarnKind::Count)])
 {
 	std::string parts;
 	for (int i = 0; i < int(WarnKind::Count); i++)
@@ -56,6 +56,12 @@ std::string ComputeLoadSummary(const std::string &mod, const int (&counts)[int(W
 		if (!parts.empty()) parts += ", ";
 		parts += std::to_string(counts[i]) + " " + (counts[i] == 1 ? Words[i].one : Words[i].many);
 	}
+	return parts;
+}
+
+std::string ComputeLoadSummary(const std::string &mod, const int (&counts)[int(WarnKind::Count)])
+{
+	const std::string parts = ComputeLoadCounts(counts);
 	if (parts.empty()) return parts;
 	return "zscript: " + mod + ": " + parts + "; fua_zs_warnings lists them";
 }

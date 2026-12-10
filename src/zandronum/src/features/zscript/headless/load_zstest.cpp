@@ -211,9 +211,11 @@ TEST(Load, FuaZsWarningsListsEachWarningOrSaysThereAreNone)
 	ASSERT_TRUE(zs_harness::Reload({ { "hello.pk3", Hello } })) << zs_headless::TakeOutput();
 	zs::PrintLoadWarnings();
 	EXPECT_TRUE(Printed(zs_headless::TakeOutput(), "zscript: no mod's script met anything FUA stubs, refuses or left out"));
+	EXPECT_TRUE(zs::ModWarningLines().empty());
 	ASSERT_TRUE(zs_harness::Reload({ { "sandbox.pk3", Mod("class LoadList { static void Save() { CVar.SaveConfig(); } }\n") } })) << zs_headless::TakeOutput();
 	zs::PrintLoadWarnings();
 	EXPECT_TRUE(Printed(zs_headless::TakeOutput(), "zscript warning: sandbox.pk3: refused CVar.SaveConfig (zscript.zs:2)\n"));
+	EXPECT_EQ(zs::ModWarningLines(), Lines({ "sandbox.pk3: 1 refused call" }));
 }
 
 TEST(Load, AGlobalFUAIgnoresAndAStandInParentWarn)
