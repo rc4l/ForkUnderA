@@ -69,6 +69,16 @@ instructions, and its result is exact: the true value rounded to the nearest 1/6
 saturated at ±32767.99998. The plain-ACS version is within 1/65536 of exact, so the two can
 differ in the lowest bit. Every machine running ZandroX gives the same bits, so a client's
 clientside scripts agree with the server's.</p>
+<blockquote>
+<p><strong>Warning: dot and cross of vectors that are not unit vectors leave the fixed range quickly.</strong>
+Each is up to the product of the two lengths, so it can pass 32767.99 once the lengths multiply past
+it: two vectors of 182 units, or one of 4096 units against one of 8. Past that the result saturates
+(a hand-written <code>FixedMul</code> sum wraps instead), so a comparison against its size is silently
+wrong; its sign is kept, so a side test such as <code>( a cross b ).z &gt; 0</code> still works.
+Normalize first (<code>a.Unit() dot b.Unit()</code> is a cosine, never above 1), or scale both operands
+down by a known factor and allow for it. ZScript's double vectors have no such limit, so code ported
+from ZScript needs this most.</p>
+</blockquote>
 <h2 id="parameters">Parameters</h2>
 <p>The operation comes last, then the map variable holding the module's channel array before it;
 the operands come first.</p>
