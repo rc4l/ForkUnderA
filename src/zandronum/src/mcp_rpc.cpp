@@ -203,10 +203,7 @@ namespace
 	// Deterministic fingerprint of the sim: level clock + RNG position + every actor's transform &
 	// health, mixed in thinker-list order (stable across save/load round-trips). Two instances at the
 	// same level.time with identical simulation return the same value; a mismatch is a desync.
-	// withRng mixes in the sum of ALL FRandom streams -- including sound RNGs (pr_randsound
-	// etc.) whose draw count depends on real-time audio channel availability, so it is NOT
-	// run-to-run stable on sound-heavy mods even when the world is bit-identical. Use the
-	// world-only form (sim.hash {scope:"world"}) for cross-binary determinism gates.
+	// [Doruk-Aksoy] withRng mixes in StaticSumSeeds, the spawn, ACS, chase and damage streams' places; sim.rngdump lists every game stream.
 	// Either scope skips attached dynamic-light actors: they are client-side eye candy
 	// spawned into the thinker list whose population couples to rendering, and hashing them
 	// makes a bit-identical gameplay sim look divergent (proven: identical 65-tic event

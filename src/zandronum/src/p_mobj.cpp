@@ -215,7 +215,7 @@ static	cycle_t	g_StaleSpawnCycles;
 // PUBLIC DATA DEFINITIONS -------------------------------------------------
 
 FRandom pr_spawnmobj ("SpawnActor");
-FRandom pr_spawncsmobj ("SpawnClientsideActor");	// [Doruk-Aksoy] uzdoom@f7e62a8cd6
+FCRandom pr_spawncsmobj ("SpawnClientsideActor");	// [Doruk-Aksoy] uzdoom@f7e62a8cd6
 
 // [AK] Added CVAR_GAMEPLAYSETTING.
 CUSTOM_CVAR (Float, sv_gravity, 800.f, CVAR_SERVERINFO|CVAR_NOSAVE|CVAR_GAMEPLAYSETTING)
