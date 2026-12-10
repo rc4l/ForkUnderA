@@ -17,7 +17,8 @@ screen, as one record that the 2D capture (`record.h`) hands the backend.
   the first quads are the view's own (the weapon, the targeter, the screen's tint), which
   `features/postprocess`'s scene shaders run over.
   `BeginScriptDraws` and `EndScriptDraws` mark the quads a script's ui code draws (`Quad2D::script`), which the
-  bridge's `ui.hud` can list alone.
+  bridge's `ui.hud` can list alone; `ScriptDrawsOpen` says whether a script may draw now, and `SetScriptClip` holds
+  the clip rectangle a script sets until its draws end.
 - `record2d.h`/`.cpp`: `Record2DCanvas`, the canvas every 2D draw is recorded through, moved from
   `features/hwrender`.
 - `draw2d.cpp`: `PrepareTexture`, the glue that reads the `DrawParms`, the material's corners and the
@@ -54,4 +55,5 @@ screen, as one record that the 2D capture (`record.h`) hands the backend.
 - `features/frame/playerview.cpp` `RenderPlayerView`: `MarkViewQuads` once the view's own are recorded.
 - `v_video.h` `DCanvas::DrawTexture`, `DrawText`, `DrawTextA` and `DrawChar`: templates that check every tag
   value with `ComputeTagArgsAreSafe`, then hand the list to `DrawTextureList`, `DrawTextList` and `DrawCharList`.
-- `v_draw.cpp` `ParseDrawTextureTags`: `DTA_Alpha` and `DTA_ShadowAlpha` read as `TagFixed` through `ComputeTagAlpha`.
+- `v_draw.cpp` `ParseDrawTags`: reads the tags through an `FDrawTags` (`FVaDrawTags` for C++'s variadic lists);
+  `DTA_Alpha` and `DTA_ShadowAlpha` read as `TagFixed` through `ComputeTagAlpha`.

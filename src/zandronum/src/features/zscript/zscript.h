@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <string>
 #include <vector>
 
@@ -96,6 +97,9 @@ bool WorldLinePreActivated(line_t *line, AActor *actor, int activationType);
 void WorldLineActivated(line_t *line, AActor *actor, int activationType);
 void WorldLightning();
 void WorldTick();
+// [rc4l] The HUD's render events with the status bar's state, the underlay before its messages under the HUD and the overlay after those over it, on every machine that draws.
+void RenderUnderlay(int state);
+void RenderOverlay(int state);
 void PlayerEntered(int num);
 void PlayerSpawned(int num);
 void PlayerRespawned(int num);
@@ -106,15 +110,61 @@ void PlayerDisconnected(int num);
 bool CheckReplacement(const PClass *replacee, const PClass *&replacement);
 bool CheckReplacee(const PClass *&replacee, const PClass *replacement);
 
-// [rc4l] The engine virtuals a script class may override, one bit each in PClass::ScriptOverrides.
-enum EScriptOverride : uint8_t
+// [rc4l] The engine virtuals a script class may override, one bit each in PClass::ScriptOverrides, a class getting only its ancestors' bits.
+enum EScriptOverride : uint32_t
 {
 	SO_Tick = 1,
 	SO_PostBeginPlay = 2,
 	SO_BeginPlay = 4,
 	SO_DamageMobj = 8,
 	SO_CanCollideWith = 16,
+	SO_SBarInit = 1u << 5,
+	SO_SBarDraw = 1u << 6,
+	SO_SBarTick = 1u << 7,
+	SO_SBarAttachToPlayer = 1u << 8,
+	SO_SBarNewGame = 1u << 9,
+	SO_SBarScreenSizeChanged = 1u << 10,
+	SO_SBarFlashItem = 1u << 11,
+	SO_SBarFlashCrosshair = 1u << 12,
+	SO_SBarShowPop = 1u << 13,
+	SO_SBarMustDrawLog = 1u << 14,
+	SO_SBarReceivedWeapon = 1u << 15,
+	SO_SBarSetMugShotState = 1u << 16,
+	SO_MsgTick = 1u << 17,
+	SO_MsgDraw = 1u << 18,
+	SO_MsgScreenSizeChanged = 1u << 19,
 };
+
+// [rc4l] An argument of a ui virtual as its C++ caller holds it, so engine code passes it without the VM's headers.
+struct OverrideArg
+{
+	enum Kind : uint8_t { Int, Float, Pointer, String };
+	Kind kind;
+	int i = 0;
+	double f = 0;
+	const void *p = nullptr;
+	const char *s = nullptr;
+	OverrideArg(int v) : kind(Int), i(v) {}
+	OverrideArg(bool v) : kind(Int), i(v) {}
+	OverrideArg(double v) : kind(Float), f(v) {}
+	OverrideArg(const void *v) : kind(Pointer), p(v) {}
+	OverrideArg(const char *v) : kind(String), s(v) {}
+};
+
+// [rc4l] A mod's status bar of the named script class, null with a message when there is no such class or it is not one.
+DObject *CreateScriptStatusBar(const char *className);
+
+// [rc4l] Runs a new status bar's Init override, as UZDoom does once it is made.
+void StatusBarCreated(DObject *bar);
+
+// [rc4l] Runs self's script override of a ui virtual, a status bar's or a HUD message's, unless that override already runs on self, as when it calls its native Super; a draw runs where script may draw.
+bool RunUiOverride(DObject *self, EScriptOverride which, std::initializer_list<OverrideArg> args, int *result);
+
+// [rc4l] True when self's class overrides the ui virtual and its override ran in place of the C++ one; result takes an int or bool return.
+template<class T> inline bool UiOverride(T *self, EScriptOverride which, std::initializer_list<OverrideArg> args = {}, int *result = nullptr)
+{
+	return (self->GetClass()->ScriptOverrides & which) && RunUiOverride(self, which, args, result);
+}
 
 // [rc4l] Whether play code runs in this process, which a client's does not, as it sees what the server's did.
 bool PlayCodeRunsHere();

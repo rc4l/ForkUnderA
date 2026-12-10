@@ -1,0 +1,17 @@
+{
+  "what": "a script status bar, a script HUD message and a RenderOverlay draw on a player's screen, the message through a save and load, and the same on a hosted player's and on an observer's watching it",
+  "checks": ["bar", "message", "overlay"],
+  "serverChecks": [],
+  "clientChecks": { "player": ["bar", "message", "overlay"], "observer": ["bar", "message", "overlay"] },
+  "settleTics": 70,
+  "saveload": { "saveAfterTics": 20 },
+  "room": true,
+  "steps": [
+    { "role": "observer", "exec": "spynext", "tics": 35 }
+  ],
+  "hud": { "roles": ["player", "observer"] },
+  "hosted": [
+    { "name": "hosted", "players": 1, "observers": 1 },
+    { "name": "lossy", "players": 1, "observers": 1, "loss": "20,20" }
+  ]
+}

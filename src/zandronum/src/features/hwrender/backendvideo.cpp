@@ -207,10 +207,10 @@ public:
 	// [rc4l] 2D is recorded rather than drawn, so there is no state to set up for it.
 	bool Begin2D(bool) { return true; }
 
-	void STACK_ARGS DrawTextureV(FTexture *img, double x, double y, uint32 tag, va_list tags)
+	void DrawTextureTags(FTexture *img, double x, double y, FDrawTags &tags)
 	{
 		DrawParms parms;
-		if (ParseDrawTextureTags(img, x, y, tag, tags, &parms, true)) m2D.Texture(img, parms);
+		if (ParseDrawTags(img, x, y, tags, &parms, true)) m2D.Texture(img, parms);
 	}
 	void DrawLine(int x1, int y1, int x2, int y2, int palcolor, uint32 color) { m2D.Line(x1, y1, x2, y2, palcolor, color); }
 	void DrawPixel(int x, int y, int palcolor, uint32 color) { m2D.Pixel(x, y, palcolor, color); }

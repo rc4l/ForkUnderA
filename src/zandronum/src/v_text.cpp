@@ -83,11 +83,56 @@ void STACK_ARGS DCanvas::DrawCharList (FFont *font, int normalcolor, int x, int 
 //
 // Write a string using the given font
 //
+namespace {
+
+// [rc4l] A glyph's own tags, its colour and a forced cell size, read ahead of the string's.
+class FGlyphTags : public FDrawTags
+{
+public:
+	FGlyphTags (FDrawTags &rest, const FRemapTable *range, int cellWidth, float cellHeight)
+		: Rest(rest), Count(cellWidth ? 3 : 1), Index(0), Current(-1)
+	{
+		Own[0].tag = DTA_Translation; Own[0].ptr = const_cast<FRemapTable *>(range);
+		Own[1].tag = DTA_DestWidth; Own[1].i = cellWidth;
+		// [rc4l] The height is a float since DTA_ScaleYNoMove, so it goes as DTA_DestHeightF.
+		Own[2].tag = DTA_DestHeightF; Own[2].d = cellHeight;
+	}
+	uint32 Next ()
+	{
+		if (Index < Count)
+		{
+			Current = Index++;
+			return Own[Current].tag;
+		}
+		Current = -1;
+		return Rest.Next ();
+	}
+	int Int () { return Current >= 0 ? Own[Current].i : Rest.Int (); }
+	double Double () { return Current >= 0 ? Own[Current].d : Rest.Double (); }
+	uint32 Dword () { return Current >= 0 ? uint32(Own[Current].i) : Rest.Dword (); }
+	zx::draw2d::TagFixed Fixed () { return Current >= 0 ? zx::draw2d::TagFixed(Own[Current].i) : Rest.Fixed (); }
+	void *Pointer () { return Current >= 0 ? Own[Current].ptr : Rest.Pointer (); }
+	void Rewind () { Index = 0; Current = -1; Rest.Rewind (); }
+
+private:
+	struct Tag { uint32 tag; int i; double d; void *ptr; };
+	FDrawTags &Rest;
+	Tag Own[3] = {};
+	int Count, Index, Current;
+};
+
+} // namespace
+
 void DCanvas::DrawTextV(FFont *font, int normalcolor, int x, int y, const char *string, va_list taglist)
 {
+	FVaDrawTags tags (taglist);
+	DrawTextTags (font, normalcolor, x, y, string, tags);
+	va_end (taglist);
+}
+
+void DCanvas::DrawTextTags(FFont *font, int normalcolor, double x, double y, const char *string, FDrawTags &tags)
+{
 	INTBOOL boolval;
-	va_list tags;
-	uint32 tag;
 
 	int			maxstrlen = INT_MAX;
 	int 		w;
@@ -123,33 +168,13 @@ void DCanvas::DrawTextV(FFont *font, int normalcolor, int x, int y, const char *
  	maxwidth = (float) Width;
 	scalex = scaley = 1;
 
-#ifndef NO_VA_COPY
-	va_copy(tags, taglist);
-#else
-	tags = taglist;
-#endif
-	tag = va_arg(tags, uint32);
-
-	while (tag != TAG_DONE)
+	for (uint32 tag = tags.Next (); tag != TAG_DONE; tag = tags.Next ())
 	{
-		va_list *more_p;
-		DWORD data;
-
 		switch (tag)
 		{
 		case TAG_IGNORE:
 		default:
-			data = va_arg (tags, DWORD);
-			break;
-
-		case TAG_MORE:
-			more_p = va_arg (tags, va_list*);
-			va_end (tags);
-#ifndef NO_VA_COPY
-			va_copy (tags, *more_p);
-#else
-			tags = *more_p;
-#endif
+			tags.Dword ();
 			break;
 
 		// We don't handle these. :(
@@ -160,7 +185,7 @@ void DCanvas::DrawTextV(FFont *font, int normalcolor, int x, int y, const char *
 			return;
 
 		case DTA_ScaleYNoMove:
-			boolval = va_arg (tags, INTBOOL);
+			boolval = tags.Int ();
 			if (boolval)
 			{
 				scalex = ScaleFac;
@@ -170,7 +195,7 @@ void DCanvas::DrawTextV(FFont *font, int normalcolor, int x, int y, const char *
 			break;
 
 		case DTA_CleanNoMove_1:
-			boolval = va_arg (tags, INTBOOL);
+			boolval = tags.Int ();
 			if (boolval)
 			{
 				scalex = (float) CleanXfac_1;
@@ -180,7 +205,7 @@ void DCanvas::DrawTextV(FFont *font, int normalcolor, int x, int y, const char *
 			break;
 
 		case DTA_CleanNoMove:
-			boolval = va_arg (tags, INTBOOL);
+			boolval = tags.Int ();
 			if (boolval)
 			{
 				scalex = (float) CleanXfac;
@@ -191,7 +216,7 @@ void DCanvas::DrawTextV(FFont *font, int normalcolor, int x, int y, const char *
 
 		case DTA_Clean:
 		case DTA_320x200:
-			boolval = va_arg (tags, INTBOOL);
+			boolval = tags.Int ();
 			if (boolval)
 			{
 				scalex = scaley = 1;
@@ -200,25 +225,23 @@ void DCanvas::DrawTextV(FFont *font, int normalcolor, int x, int y, const char *
 			break;
 
 		case DTA_VirtualWidth:
-			maxwidth = va_arg (tags, int);
+			maxwidth = tags.Int ();
 			scalex = scaley = 1;
 			break;
 
 		case DTA_TextLen:
-			maxstrlen = va_arg (tags, int);
+			maxstrlen = tags.Int ();
 			break;
 
 		case DTA_CellX:
-			forcedwidth = va_arg (tags, int);
+			forcedwidth = tags.Int ();
 			break;
 
 		case DTA_CellY:
-			height = va_arg (tags, int);
+			height = tags.Int ();
 			break;
 		}
-		tag = va_arg (tags, uint32);
 	}
-	va_end(tags);
 
 #ifdef FUA_MCP_BRIDGE
 	// [rc4l] The MCP HUD tee reports the string's SCREEN position, not the caller's pre-scale layout
@@ -229,26 +252,10 @@ void DCanvas::DrawTextV(FFont *font, int normalcolor, int x, int y, const char *
 	{
 		int teeVW = Width, teeVH = Height, teeScale = 1;
 		bool teeKeep = false, teeClean = false;
-		va_list tt;
-#ifndef NO_VA_COPY
-		va_copy( tt, taglist );
-#else
-		tt = taglist;
-#endif
-		for ( uint32 t = va_arg( tt, uint32 ); t != TAG_DONE; t = va_arg( tt, uint32 ) )
+		tags.Rewind ();
+		for ( uint32 t = tags.Next (); t != TAG_DONE; t = tags.Next () )
 		{
-			if ( t == TAG_MORE )
-			{
-				va_list *m = va_arg( tt, va_list* );
-				va_end( tt );
-#ifndef NO_VA_COPY
-				va_copy( tt, *m );
-#else
-				tt = *m;
-#endif
-				continue;
-			}
-			DWORD v = va_arg( tt, DWORD );
+			DWORD v = tags.Dword ();
 			if ( t == DTA_VirtualWidth )       teeVW = (int) v;
 			else if ( t == DTA_VirtualHeight ) teeVH = (int) v;
 			else if ( t == DTA_KeepRatio )     teeKeep = ( v != 0 );
@@ -257,13 +264,12 @@ void DCanvas::DrawTextV(FFont *font, int normalcolor, int x, int y, const char *
 			else if ( t == DTA_CleanNoMove_1 && v ) teeScale = CleanXfac_1;
 			else if ( t == DTA_CleanNoMove && v ) teeScale = CleanXfac;
 		}
-		va_end( tt );
 
 		if ( teeClean ) { teeVW = 320; teeVH = 200; teeKeep = false; }
 
 		// Map the string's origin AND its width to screen pixels, so a driver can aim for the label's
 		// centre -- the text-start alone sits at a row's clickable edge and a click there can miss.
-		int sx = x, sy = y, sw = font->StringWidth( string ) * teeScale, sh = 1;
+		int sx = int(x), sy = int(y), sw = font->StringWidth( string ) * teeScale, sh = 1;
 		if ( teeVW != Width || teeVH != Height )
 			VirtualToRealCoordsInt( sx, sy, sw, sh, teeVW, teeVH, false, !teeKeep );
 		MCP_HUD_TeeText( sx, sy, sw, string );
@@ -271,7 +277,7 @@ void DCanvas::DrawTextV(FFont *font, int normalcolor, int x, int y, const char *
 #endif
 
 	height *= scaley;
-		
+
 	while ((const char *)ch - string < maxstrlen)
 	{
 		c = *ch++;
@@ -287,41 +293,27 @@ void DCanvas::DrawTextV(FFont *font, int normalcolor, int x, int y, const char *
 			}
 			continue;
 		}
-		
+
 		if (c == '\n')
 		{
-			cx = x;
+			cx = float(x);
 			cy += height;
 			continue;
 		}
 
 		if (NULL != (pic = font->GetChar (c, &w)))
 		{
-#ifndef NO_VA_COPY
-			va_copy(tags, taglist);
-#else
-			tags = taglist;
-#endif
 			if (forcedwidth)
 			{
 				w = forcedwidth;
-				DrawTexture (pic, cx, cy,
-					DTA_Translation, range,
-					DTA_DestWidth, forcedwidth,
-					DTA_DestHeightF, height,	// [rc4l] height is float now (DTA_ScaleYNoMove); use the F variant
-					TAG_MORE, &tags);
 			}
-			else
-			{
-				DrawTexture (pic, cx, cy,
-					DTA_Translation, range,
-					TAG_MORE, &tags);
-			}
-			va_end (tags);
+			tags.Rewind ();
+			FGlyphTags glyph (tags, range, forcedwidth, height);
+			MCP_HUD_TeeTexture (cx, cy, pic);
+			DrawTextureTags (pic, cx, cy, glyph);
 		}
 		cx += (w + kerning) * scalex;
 	}
-	va_end(taglist);
 }
 
 // [Doruk-Aksoy] DrawText and its Windows-header synonym DrawTextA both land here once their tags are checked (v_video.h).

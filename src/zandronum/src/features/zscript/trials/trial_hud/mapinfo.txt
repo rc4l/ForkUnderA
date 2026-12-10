@@ -1,0 +1,9 @@
+GameInfo
+{
+	StatusBarClass = "TrialHudBar"
+}
+
+map MAP01 "Trial"
+{
+	EventHandlers = "TrialHudHandler"
+}

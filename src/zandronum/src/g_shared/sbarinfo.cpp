@@ -66,6 +66,8 @@
 #include "features/sbarinfo-snap/computation/hudsnap_compute.h"	// [MGOOOOOO] fine art starts on a whole pixel
 #include "features/sbarinfo-flow/computation/sbarinfoflow_compute.h"	// [Doruk-Aksoy] IfCVarInt, IfWaterLevel, IfInvulnerable
 #include "c_cvars.h"	// [Doruk-Aksoy] IfCVarInt
+#include "features/zscript/zscript.h"	// [rc4l] a mod's script status bar
+#include "features/statusbar-core/computation/statusbarcore_compute.h"	// [rc4l] ComputeUseStatusBarClass
 
 #define ARTIFLASH_OFFSET (statusBar->invBarOffset+6)
 enum
@@ -1607,10 +1609,33 @@ void SBarInfoMainBlock::DrawAux(const SBarInfoMainBlock *block, DSBarInfo *statu
 // [BB] For the time being, Skulltag still needs CreateDoomStatusBar from doom_sbar.cpp.
 DBaseStatusBar *CreateDoomStatusBar();
 
+// [rc4l] uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: a mod's script status bar is the one, when its MAPINFO came after every SBARINFO.
+static bool UseStatusBarClass ()
+{
+	const int sbarinfoLump = Wads.CheckNumForName ("SBARINFO");
+	return zx::sbarcore::ComputeUseStatusBarClass (gameinfo.statusbarclass.IsNotEmpty (), gameinfo.statusbarclassfile, gameinfo.statusbarfile,
+		sbarinfoLump >= 0 ? Wads.GetLumpFile (sbarinfoLump) : -1);
+}
+
+bool StatusBarOutlivesLevel (DBaseStatusBar *bar)
+{
+	return bar != NULL && bar->GetClass ()->bRuntimeClass && UseStatusBarClass () && bar->GetClass () == PClass::FindClass (gameinfo.statusbarclass);
+}
+
 // [BB] Zandronum collects the sbar generation code in this function.
 DBaseStatusBar *CreateStatusBar ()
 {
 	DBaseStatusBar *sbar = NULL;
+
+	if (UseStatusBarClass ())
+	{
+		sbar = static_cast<DBaseStatusBar *>(zs::CreateScriptStatusBar (gameinfo.statusbarclass.GetChars ()));
+		if (sbar != NULL)
+		{
+			zs::StatusBarCreated (sbar);
+			return sbar;
+		}
+	}
 
 	if (SBarInfoScript[SCRIPT_CUSTOM] != NULL)
 	{

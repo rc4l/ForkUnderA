@@ -286,6 +286,11 @@ int MaterialRemapIndex(const void *remap)
 	return pal != NULL ? pal->GetIndex() : 0;
 }
 
+int MaterialRemapChecksum(int index)
+{
+	return FTranslationPalette::GetChecksum(index);
+}
+
 bool MaterialCorners(MaterialRef m, float &ul, float &vt, float &ur, float &vb)
 {
 	if (m == NULL) return false;

@@ -42,6 +42,11 @@ public:
 	{
 		return index > 0 && unsigned(index) <= AllPalettes.Size() && AllPalettes[index-1].byLuminance ? AllPalettes[index-1].pe : NULL;
 	}
+	// [rc4l] A palette's checksum, which names its colours alike on every machine while its index is the order this one made them in.
+	static int GetChecksum(int index)
+	{
+		return index > 0 && unsigned(index) <= AllPalettes.Size() ? AllPalettes[index-1].crc32 : 0;
+	}
 	bool Update();
 	int GetIndex() const { return Index; }
 };

@@ -47,8 +47,36 @@ void Replay2D(const std::vector<Quad2D> &quads)
 	for (const Quad2D &q : quads) Record2D(q);
 }
 
-void BeginScriptDraws() { g_scriptDraws++; }
+static bool           g_scriptClipSet = false;   // [rc4l] whether a script set a clip rectangle
+static int            g_scriptClip[4] = {};      // [rc4l] its left, top, width and height
+
+void BeginScriptDraws()
+{
+	if (g_scriptDraws++ == 0) g_scriptClipSet = false;
+}
 void EndScriptDraws() { if (g_scriptDraws > 0) g_scriptDraws--; }
+bool ScriptDrawsOpen() { return g_scriptDraws > 0; }
+
+void SetScriptClip(int x, int y, int w, int h)
+{
+	g_scriptClipSet = true;
+	g_scriptClip[0] = x;
+	g_scriptClip[1] = y;
+	g_scriptClip[2] = w;
+	g_scriptClip[3] = h;
+}
+
+void ClearScriptClip() { g_scriptClipSet = false; }
+
+bool ScriptClip(int &x, int &y, int &w, int &h)
+{
+	if (!g_scriptClipSet) return false;
+	x = g_scriptClip[0];
+	y = g_scriptClip[1];
+	w = g_scriptClip[2];
+	h = g_scriptClip[3];
+	return true;
+}
 
 void Record2D(const Quad2D &drawn)
 {

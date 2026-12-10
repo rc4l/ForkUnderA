@@ -654,7 +654,9 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				if ( font != NULL ) r.material = std::string( font ) + ":" + std::to_string( code );
 				r.x = q.x; r.y = q.y; r.w = q.w; r.h = q.h;
 				r.r = q.r; r.g = q.g; r.b = q.b; r.a = q.a;
-				r.translation = q.translation; r.kind = q.kind; r.blend = q.blend;
+				// [rc4l] A palette remap reads as its colours' checksum, since its index is the order each machine happened to make them in.
+				r.translation = q.translation < 0 ? zx::materials::MaterialRemapChecksum( -q.translation ) : q.translation;
+				r.kind = q.kind; r.blend = q.blend;
 				r.script = q.script != 0;
 				rows.push_back( r );
 			}

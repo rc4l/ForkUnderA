@@ -27,11 +27,27 @@ const KnownVirtual KnownVirtuals[] = {
 	{ "Actor", "BeginPlay", SO_BeginPlay },
 	{ "Actor", "DamageMobj", SO_DamageMobj },
 	{ "Actor", "CanCollideWith", SO_CanCollideWith },
+	{ "BaseStatusBar", "Init", SO_SBarInit },
+	{ "BaseStatusBar", "Draw", SO_SBarDraw },
+	{ "BaseStatusBar", "Tick", SO_SBarTick },
+	{ "BaseStatusBar", "AttachToPlayer", SO_SBarAttachToPlayer },
+	{ "BaseStatusBar", "NewGame", SO_SBarNewGame },
+	{ "BaseStatusBar", "ScreenSizeChanged", SO_SBarScreenSizeChanged },
+	{ "BaseStatusBar", "FlashItem", SO_SBarFlashItem },
+	{ "BaseStatusBar", "FlashCrosshair", SO_SBarFlashCrosshair },
+	{ "BaseStatusBar", "ShowPop", SO_SBarShowPop },
+	{ "BaseStatusBar", "MustDrawLog", SO_SBarMustDrawLog },
+	{ "BaseStatusBar", "ReceivedWeapon", SO_SBarReceivedWeapon },
+	{ "BaseStatusBar", "SetMugShotState", SO_SBarSetMugShotState },
+	{ "HUDMessageBase", "Tick", SO_MsgTick },
+	{ "HUDMessageBase", "Draw", SO_MsgDraw },
+	{ "HUDMessageBase", "ScreenSizeChanged", SO_MsgScreenSizeChanged },
 };
 
 constexpr int KnownCount = int(sizeof(KnownVirtuals) / sizeof(KnownVirtuals[0]));
 
 OverrideSlot Slots[KnownCount];
+PClass *SlotClasses[KnownCount];
 
 } // namespace
 
@@ -50,17 +66,22 @@ void FindScriptOverrides()
 	{
 		VMFunction *base = FindBaseVirtual(KnownVirtuals[i].Class, KnownVirtuals[i].Function);
 		Slots[i] = { base != nullptr ? base->VirtualIndex : ~0u, base, KnownVirtuals[i].Bit };
+		SlotClasses[i] = PClass::FindClass(KnownVirtuals[i].Class);
 	}
 	for (PClass *cls : PClass::m_Types)
 	{
 		if (cls->VMType == nullptr) continue;
-		cls->ScriptOverrides = (uint8_t)ComputeOverrideMask((const void *const *)cls->Virtuals.Data(), cls->Virtuals.Size(), Slots, KnownCount);
+		// [rc4l] A slot's index means its virtual only in the classes that descend from the one declaring it.
+		uint64_t ancestors = 0;
+		for (int i = 0; i < KnownCount; i++) if (SlotClasses[i] != nullptr && cls->IsDescendantOf(SlotClasses[i])) ancestors |= Slots[i].Bit;
+		cls->ScriptOverrides = uint32_t(ComputeOverrideMask((const void *const *)cls->Virtuals.Data(), cls->Virtuals.Size(), Slots, KnownCount) & ancestors);
 	}
 }
 
 void ClearScriptOverrides()
 {
 	for (auto &slot : Slots) slot = { ~0u, nullptr, slot.Bit };
+	for (auto &cls : SlotClasses) cls = nullptr;
 }
 
 VMFunction *ScriptOverride(const PClass *cls, EScriptOverride which)

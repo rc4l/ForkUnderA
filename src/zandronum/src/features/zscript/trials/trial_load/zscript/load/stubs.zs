@@ -5,9 +5,9 @@ class TrialLoadShape : Shape2D
 
 class TrialLoadStubs ui
 {
-	static int Width()
+	static void Stencil()
 	{
-		return Screen.GetWidth();
+		Screen.ClearStencil();
 	}
 
 	static uint Phase()

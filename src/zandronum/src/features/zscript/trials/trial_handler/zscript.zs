@@ -40,6 +40,7 @@ class TrialStaticHandler : StaticEventHandler
 	int spawned, damaged, died;
 	int ticsSinceTargets;
 	bool targetsUp;
+	bool entered, reported;
 	Vector3 origin;
 	Array<Actor> targets;
 	Class<Actor> swapped;
@@ -61,6 +62,7 @@ class TrialStaticHandler : StaticEventHandler
 		if (mo == null) return;
 		mo.GiveInventory("Shell", 20);
 		mo.GiveInventory("Chainsaw", 1);
+		entered = entered || e.PlayerNumber == 0;
 	}
 
 	override void CheckReplacement(ReplaceEvent e)
@@ -114,8 +116,10 @@ class TrialStaticHandler : StaticEventHandler
 			swapped = swap.GetClass();
 			swap.Destroy();
 		}
-		else if (ticsSinceTargets == 25)
+		// [rc4l] A server's player enters once its client has loaded, which may come after the targets are done with.
+		else if (ticsSinceTargets >= 25 && entered && !reported)
 		{
+			reported = true;
 			let map = TrialMapHandler(EventHandler.Find("TrialMapHandler"));
 			Actor player = players[0].mo;
 			Check("handlers", loaded && map != null && map.loaded);

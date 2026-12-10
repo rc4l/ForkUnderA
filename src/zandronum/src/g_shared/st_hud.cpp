@@ -588,7 +588,7 @@ void HUD_DrawTargetName( player_t *pPlayer )
 	const bool bFound = bCanIdentify && ( bHidden == false ) && HUD_BuildTargetText( pPlayer, target );
 	if ( bHidden )
 	{
-		DHUDMessage *pShown = StatusBar->DetachMessage( MAKE_ID( 'P', 'N', 'A', 'M' ));
+		DHUDMessageBase *pShown = StatusBar->DetachMessage( MAKE_ID( 'P', 'N', 'A', 'M' ));
 		if ( pShown != NULL )
 			pShown->Destroy( );
 	}

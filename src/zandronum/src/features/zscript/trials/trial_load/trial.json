@@ -3,7 +3,7 @@
   "checks": [],
   "warnings": [
     "standin TrialLoadShape extends Shape2D (zscript/load/stubs.zs:2)",
-    "stub-cosmetic Screen.GetWidth (zscript/load/stubs.zs:10)",
+    "stub-cosmetic Screen.ClearStencil (zscript/load/stubs.zs:10)",
     "shadow gameaction (zscript/load/stubs.zs:15)",
     "stub-gameplay Wads.FindLump (zscript/load/stubs.zs:20)"
   ]

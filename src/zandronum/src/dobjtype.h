@@ -192,7 +192,7 @@ struct PClass
 	TArray<zs::FTypeAndOffset> SpecialInits;
 	TArray<zs::PField *> Fields;
 	zs::PClassType		*VMType = nullptr;
-	uint8_t				 ScriptOverrides = 0;	// [rc4l] features/zscript: which engine virtuals a script override replaces (zs::EScriptOverride)
+	uint32_t			 ScriptOverrides = 0;	// [rc4l] features/zscript: which engine virtuals a script override replaces (zs::EScriptOverride)
 	const zs::NetSchema	*ScriptNetSchema = nullptr;	// [rc4l] features/zscript: the fields of this class a snapshot carries, none for most
 	TArray<FName>		 SealedRestriction;
 	const std::pair<size_t, zs::PType *> *ArrayPointers = nullptr;	// dynamic arrays holding object pointers

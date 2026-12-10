@@ -29,6 +29,8 @@ IMPLEMENT_CLASS (DEventHandler)
 #include "features/zscript/interface/eventslots.h"
 #include "features/zscript/interface/loader.h"
 #include "features/zscript/interface/scriptcall.h"
+#include "features/zscript/computation/fixedfield_compute.h"
+#include "features/zscript/engine/screen.h"
 
 namespace zs {
 
@@ -384,6 +386,36 @@ void WorldTick()
 	Send(EV_WorldTick);
 }
 
+// [rc4l] A render event from the console player's camera, sent where script may draw and marked as a script's drawing.
+static void SendRender(EScriptEvent ev)
+{
+	if (!(HandledEvents & ComputeEventBit(ev)) || !ScriptsLoaded()) return;
+	FRenderEvent e;
+	player_t &player = players[consoleplayer];
+	AActor *camera = player.camera != nullptr ? player.camera : player.mo;
+	if (camera != nullptr)
+	{
+		const fixed_t z = camera->player != nullptr ? camera->player->viewz : camera->z;
+		e.ViewPos = DVector3(FIXED2DBL(camera->x), FIXED2DBL(camera->y), FIXED2DBL(z));
+		e.ViewAngle = ComputeDegreesFromBam(camera->angle);
+		e.ViewPitch = ComputeDegreesFromBam(uint32_t(camera->pitch));
+		e.ViewRoll = ComputeDegreesFromBam(camera->roll);
+		e.Camera = camera;
+	}
+	ScriptDrawScope scope;
+	SendEventHere(ev, &e);
+}
+
+void RenderUnderlay(int)
+{
+	SendRender(EV_RenderUnderlay);
+}
+
+void RenderOverlay(int)
+{
+	SendRender(EV_RenderOverlay);
+}
+
 void PlayerEntered(int num)
 {
 	// [rc4l] A loaded game's players entered when it was saved.
@@ -491,6 +523,13 @@ DEFINE_FIELD_X(WorldEvent, FWorldEvent, AttackOffsetForward)
 DEFINE_FIELD_X(WorldEvent, FWorldEvent, AttackOffsetSide)
 DEFINE_FIELD_X(WorldEvent, FWorldEvent, AttackZ)
 DEFINE_FIELD_X(WorldEvent, FWorldEvent, AttackPuffType)
+
+DEFINE_FIELD_X(RenderEvent, FRenderEvent, ViewPos)
+DEFINE_FIELD_X(RenderEvent, FRenderEvent, ViewAngle)
+DEFINE_FIELD_X(RenderEvent, FRenderEvent, ViewPitch)
+DEFINE_FIELD_X(RenderEvent, FRenderEvent, ViewRoll)
+DEFINE_FIELD_X(RenderEvent, FRenderEvent, FracTic)
+DEFINE_FIELD_X(RenderEvent, FRenderEvent, Camera)
 
 DEFINE_FIELD_X(PlayerEvent, FPlayerEvent, PlayerNumber)
 DEFINE_FIELD_X(PlayerEvent, FPlayerEvent, IsReturn)

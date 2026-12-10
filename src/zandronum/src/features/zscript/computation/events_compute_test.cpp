@@ -12,7 +12,7 @@ TEST(ComputeScriptEvent, NamesEachVirtualAndWhetherItIsSent)
 	EXPECT_STREQ("OnRegister", ComputeScriptEvent(EV_OnRegister).Name);
 	EXPECT_STREQ("NewGame", ComputeScriptEvent(EV_NewGame).Name);
 	EXPECT_TRUE(ComputeScriptEvent(EV_WorldThingDamaged).Sent);
-	EXPECT_FALSE(ComputeScriptEvent(EV_RenderOverlay).Sent);
+	EXPECT_TRUE(ComputeScriptEvent(EV_RenderOverlay).Sent);
 	EXPECT_EQ(uint64_t(1) << 3, ComputeEventBit(EV_WorldLoaded));
 }
 
@@ -21,9 +21,8 @@ TEST(ComputeUnsentEvents, ListsOnlyTheEventsFuaNeverSends)
 	EXPECT_TRUE(ComputeUnsentEvents(0).empty());
 	EXPECT_TRUE(ComputeUnsentEvents(ComputeEventBit(EV_WorldTick) | ComputeEventBit(EV_PlayerEntered)).empty());
 	std::vector<std::string> unsent = ComputeUnsentEvents(ComputeEventBit(EV_WorldTick) | ComputeEventBit(EV_WorldLightning) | ComputeEventBit(EV_UiTick) | ComputeEventBit(EV_NetworkProcess));
-	ASSERT_EQ(2u, unsent.size());
+	ASSERT_EQ(1u, unsent.size());
 	EXPECT_EQ("UiTick", unsent[0]);
-	EXPECT_EQ("NetworkProcess", unsent[1]);
 }
 
 TEST(ComputeHandlerInsertAt, AfterTheSameOrderAndBeforeAHigherOne)

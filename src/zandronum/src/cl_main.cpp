@@ -3976,13 +3976,16 @@ void ServerCommands::EndSnapshot::Execute()
 	C_FlushDisplay( );
 
 	// Now that we've received the snapshot, create the status bar.
-	if ( StatusBar != NULL )
+	// [rc4l] A mod's script status bar lives for the game, as UZDoom's does, and only watches the console player again.
+	const bool keptStatusBar = StatusBarOutlivesLevel( StatusBar );
+	if ( StatusBar != NULL && !keptStatusBar )
 	{
 		StatusBar->Destroy();
 		StatusBar = NULL;
 	}
 
-	StatusBar = CreateStatusBar ();
+	if ( !keptStatusBar )
+		StatusBar = CreateStatusBar ();
 	/*  [BB] Moved to CreateStatusBar()
 	switch ( gameinfo.gametype )
 	{
@@ -4012,7 +4015,8 @@ void ServerCommands::EndSnapshot::Execute()
 	if ( StatusBar )
 	{
 		StatusBar->AttachToPlayer( &players[consoleplayer] );
-		StatusBar->NewGame( );
+		if ( !keptStatusBar )
+			StatusBar->NewGame( );
 	}
 
 	// [AK] Reset the scoreboard.

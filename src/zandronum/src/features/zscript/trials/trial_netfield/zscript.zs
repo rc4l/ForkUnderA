@@ -82,22 +82,23 @@ class NetFieldHandler : EventHandler
 		}
 	}
 
-	// [rc4l] What a HUD would show, which is what makes each field replicate.
+	ui String shownLine;
+
+	// [rc4l] What a HUD would show, which is what makes each field replicate, printed when it changes; a client joining has no pawn yet.
 	override void RenderOverlay(RenderEvent e)
 	{
+		if (NetFieldPlayer(players[consoleplayer].mo) == null || !marker)
+		{
+			return;
+		}
 		int mine = NetFieldPlayer(players[consoleplayer].mo).secret;
 		let pawn = NetFieldPlayer(players[consoleplayer].mo);
-		if (pawn)
+		mine += pawn.viaLocal + pawn.shown;
+		String line = String.Format("%d %d %s %.2f %s %d %d %s %d", mine, marker.counter, marker.label, marker.ratio, marker.tag, marker.list.Size(), ticks, phase, marker.owner != null);
+		if (line != shownLine)
 		{
-			mine += pawn.viaLocal + pawn.shown;
-		}
-		if (marker)
-		{
-			Console.Printf("%d %d %s %.2f %s %d %d %s", mine, marker.counter, marker.label, marker.ratio, marker.tag, marker.list.Size(), ticks, phase);
-			if (marker.owner)
-			{
-				Console.Printf("owned");
-			}
+			shownLine = line;
+			Console.Printf("%s", line);
 		}
 	}
 }

@@ -135,6 +135,9 @@ int MaterialTranslation(int translation);
 // [rc4l] An engine remap table (FRemapTable) as the palette index pixels are made under, 0 for none or an inactive one.
 int MaterialRemapIndex(const void *remap);
 
+// [rc4l] The checksum of the colours a MaterialRemapIndex stands for, 0 for none.
+int MaterialRemapChecksum(int index);
+
 // [rc4l] The texture coordinates of the material's corners, as a 2D draw spans them; false, and nothing written, without a material.
 bool MaterialCorners(MaterialRef m, float &ul, float &vt, float &ur, float &vb);
 

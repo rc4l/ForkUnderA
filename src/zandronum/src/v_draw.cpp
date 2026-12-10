@@ -126,7 +126,60 @@ void STACK_ARGS DCanvas::DrawTextureList (FTexture *img, double x, double y, int
 	DrawTextureV(img, x, y, tags_first, tags);
 }
 
+FVaDrawTags::FVaDrawTags (uint32 first, va_list tags)
+	: First(first), HasFirst(true), FirstPending(true)
+{
+	va_copy (Start, tags);
+	va_copy (Cur, tags);
+}
+
+FVaDrawTags::FVaDrawTags (va_list tags)
+	: First(TAG_DONE), HasFirst(false), FirstPending(false)
+{
+	va_copy (Start, tags);
+	va_copy (Cur, tags);
+}
+
+FVaDrawTags::~FVaDrawTags ()
+{
+	va_end (Cur);
+	va_end (Start);
+}
+
+uint32 FVaDrawTags::Next ()
+{
+	uint32 tag = FirstPending ? First : va_arg (Cur, uint32);
+	FirstPending = false;
+	while (tag == TAG_MORE)
+	{
+		va_list *more = va_arg (Cur, va_list *);
+		va_end (Cur);
+		va_copy (Cur, *more);
+		tag = va_arg (Cur, uint32);
+	}
+	return tag;
+}
+
+int FVaDrawTags::Int () { return va_arg (Cur, int); }
+double FVaDrawTags::Double () { return va_arg (Cur, double); }
+uint32 FVaDrawTags::Dword () { return va_arg (Cur, uint32); }
+zx::draw2d::TagFixed FVaDrawTags::Fixed () { return va_arg (Cur, zx::draw2d::TagFixed); }
+void *FVaDrawTags::Pointer () { return va_arg (Cur, void *); }
+
+void FVaDrawTags::Rewind ()
+{
+	va_end (Cur);
+	va_copy (Cur, Start);
+	FirstPending = HasFirst;
+}
+
 void STACK_ARGS DCanvas::DrawTextureV(FTexture *img, double x, double y, uint32 tag, va_list tags)
+{
+	FVaDrawTags reader (tag, tags);
+	DrawTextureTags (img, x, y, reader);
+}
+
+void DCanvas::DrawTextureTags(FTexture *img, double x, double y, FDrawTags &tags)
 {
 #ifndef NO_SWRENDER
 	FTexture::Span unmaskedSpan[2];
@@ -135,7 +188,7 @@ void STACK_ARGS DCanvas::DrawTextureV(FTexture *img, double x, double y, uint32 
 
 	DrawParms parms;
 
-	if (!ParseDrawTextureTags(img, x, y, tag, tags, &parms, false))
+	if (!ParseDrawTags(img, x, y, tags, &parms, false))
 	{
 		return;
 	}
@@ -340,7 +393,7 @@ void STACK_ARGS DCanvas::DrawTextureV(FTexture *img, double x, double y, uint32 
 #endif
 }
 
-bool DCanvas::ParseDrawTextureTags (FTexture *img, double x, double y, DWORD tag, va_list tags, DrawParms *parms, bool hw) const
+bool DCanvas::ParseDrawTags (FTexture *img, double x, double y, FDrawTags &tags, DrawParms *parms, bool hw) const
 {
 	INTBOOL boolval;
 	int intval;
@@ -349,14 +402,12 @@ bool DCanvas::ParseDrawTextureTags (FTexture *img, double x, double y, DWORD tag
 
 	if (img == NULL || img->UseType == FTexture::TEX_Null)
 	{
-		va_end(tags);
 		return false;
 	}
 
 	// Do some sanity checks on the coordinates.
 	if (x < -16383 || x > 16383 || y < -16383 || y > 16383)
 	{
-		va_end(tags);
 		return false;
 	}
 
@@ -399,46 +450,33 @@ bool DCanvas::ParseDrawTextureTags (FTexture *img, double x, double y, DWORD tag
 	// Parse the tag list for attributes. (For floating point attributes,
 	// consider that the C ABI dictates that all floats be promoted to
 	// doubles when passed as function arguments.)
-	while (tag != TAG_DONE)
+	for (uint32 tag = tags.Next (); tag != TAG_DONE; tag = tags.Next ())
 	{
-		va_list *more_p;
-		DWORD data;
-
 		switch (tag)
 		{
 		case TAG_IGNORE:
 		default:
-			data = va_arg(tags, DWORD);
-			break;
-
-		case TAG_MORE:
-			more_p = va_arg(tags, va_list *);
-			va_end (tags);
-#ifndef NO_VA_COPY
-			va_copy (tags, *more_p);
-#else
-			tags = *more_p;
-#endif
+			tags.Dword ();
 			break;
 
 		case DTA_DestWidth:
-			parms->destwidth = va_arg(tags, int);
+			parms->destwidth = tags.Int();
 			break;
 
 		case DTA_DestWidthF:
-			parms->destwidth = va_arg(tags, double);
+			parms->destwidth = tags.Double();
 			break;
 
 		case DTA_DestHeight:
-			parms->destheight = va_arg(tags, int);
+			parms->destheight = tags.Int();
 			break;
 
 		case DTA_DestHeightF:
-			parms->destheight = va_arg(tags, double);
+			parms->destheight = tags.Double();
 			break;
 
 		case DTA_Clean:
-			boolval = va_arg(tags, INTBOOL);
+			boolval = tags.Int();
 			if (boolval)
 			{
 				parms->x = (parms->x - 160.0) * CleanXfac + (Width * 0.5);
@@ -449,7 +487,7 @@ bool DCanvas::ParseDrawTextureTags (FTexture *img, double x, double y, DWORD tag
 			break;
 
 		case DTA_CleanNoMove:
-			boolval = va_arg(tags, INTBOOL);
+			boolval = tags.Int();
 			if (boolval)
 			{
 				parms->destwidth = parms->texwidth * CleanXfac;
@@ -458,7 +496,7 @@ bool DCanvas::ParseDrawTextureTags (FTexture *img, double x, double y, DWORD tag
 			break;
 
 		case DTA_CleanNoMove_1:
-			boolval = va_arg(tags, INTBOOL);
+			boolval = tags.Int();
 			if (boolval)
 			{
 				parms->destwidth = parms->texwidth * CleanXfac_1;
@@ -467,7 +505,7 @@ bool DCanvas::ParseDrawTextureTags (FTexture *img, double x, double y, DWORD tag
 			break;
 
 		case DTA_ScaleYNoMove:
-			boolval = va_arg(tags, INTBOOL);
+			boolval = tags.Int();
 			if (boolval)
 			{
 				parms->destwidth = parms->texwidth * ScaleFac;
@@ -476,7 +514,7 @@ bool DCanvas::ParseDrawTextureTags (FTexture *img, double x, double y, DWORD tag
 			break;
 
 		case DTA_320x200:
-			boolval = va_arg(tags, INTBOOL);
+			boolval = tags.Int();
 			if (boolval)
 			{
 				parms->virtWidth = 320;
@@ -485,7 +523,7 @@ bool DCanvas::ParseDrawTextureTags (FTexture *img, double x, double y, DWORD tag
 			break;
 
 		case DTA_Bottom320x200:
-			boolval = va_arg(tags, INTBOOL);
+			boolval = tags.Int();
 			if (boolval)
 			{
 				parms->virtWidth = 320;
@@ -498,7 +536,7 @@ bool DCanvas::ParseDrawTextureTags (FTexture *img, double x, double y, DWORD tag
 			{
 				bool xright = parms->x < 0;
 				bool ybot = parms->y < 0;
-				intval = va_arg(tags, int);
+				intval = tags.Int();
 
 				if (hud_scale)
 				{
@@ -526,23 +564,23 @@ bool DCanvas::ParseDrawTextureTags (FTexture *img, double x, double y, DWORD tag
 			break;
 
 		case DTA_VirtualWidth:
-			parms->virtWidth = va_arg(tags, int);
+			parms->virtWidth = tags.Int();
 			break;
 
 		case DTA_VirtualWidthF:
-			parms->virtWidth = va_arg(tags, double);
+			parms->virtWidth = tags.Double();
 			break;
 			
 		case DTA_VirtualHeight:
-			parms->virtHeight = va_arg(tags, int);
+			parms->virtHeight = tags.Int();
 			break;
 
 		case DTA_VirtualHeightF:
-			parms->virtHeight = va_arg(tags, double);
+			parms->virtHeight = tags.Double();
 			break;
 
 		case DTA_Fullscreen:
-			boolval = va_arg(tags, INTBOOL);
+			boolval = tags.Int();
 			if (boolval)
 			{
 				parms->x = parms->y = 0;
@@ -553,19 +591,19 @@ bool DCanvas::ParseDrawTextureTags (FTexture *img, double x, double y, DWORD tag
 
 		case DTA_Alpha:
 			// [Doruk-Aksoy] At the width callers pass it, since a fixed_t-wide read took the upper half of the slot from whatever the stack held.
-			parms->alpha = fixed_t(zx::draw2d::ComputeTagAlpha(va_arg (tags, zx::draw2d::TagFixed)));
+			parms->alpha = fixed_t(zx::draw2d::ComputeTagAlpha(tags.Fixed()));
 			break;
 
 		case DTA_AlphaChannel:
-			parms->alphaChannel = va_arg(tags, INTBOOL);
+			parms->alphaChannel = tags.Int();
 			break;
 
 		case DTA_FillColor:
-			parms->fillcolor = va_arg(tags, uint32);
+			parms->fillcolor = tags.Dword();
 			break;
 
 		case DTA_Translation:
-			parms->remap = va_arg(tags, FRemapTable *);
+			parms->remap = (FRemapTable *)tags.Pointer();
 			if (parms->remap != NULL && parms->remap->Inactive)
 			{ // If it's inactive, pretend we were passed NULL instead.
 				parms->remap = NULL;
@@ -573,31 +611,31 @@ bool DCanvas::ParseDrawTextureTags (FTexture *img, double x, double y, DWORD tag
 			break;
 
 		case DTA_ColorOverlay:
-			parms->colorOverlay = va_arg(tags, DWORD);
+			parms->colorOverlay = tags.Dword();
 			break;
 
 		case DTA_FlipX:
-			parms->flipX = va_arg(tags, INTBOOL);
+			parms->flipX = tags.Int();
 			break;
 
 		case DTA_TopOffset:
-			parms->top = va_arg(tags, int);
+			parms->top = tags.Int();
 			break;
 
 		case DTA_TopOffsetF:
-			parms->top = va_arg(tags, double);
+			parms->top = tags.Double();
 			break;
 
 		case DTA_LeftOffset:
-			parms->left = va_arg(tags, int);
+			parms->left = tags.Int();
 			break;
 
 		case DTA_LeftOffsetF:
-			parms->left = va_arg(tags, double);
+			parms->left = tags.Double();
 			break;
 
 		case DTA_CenterOffset:
-			if (va_arg(tags, int))
+			if (tags.Int())
 			{
 				parms->left = parms->texwidth * 0.5;
 				parms->top = parms->texheight * 0.5;
@@ -605,7 +643,7 @@ bool DCanvas::ParseDrawTextureTags (FTexture *img, double x, double y, DWORD tag
 			break;
 
 		case DTA_CenterBottomOffset:
-			if (va_arg(tags, int))
+			if (tags.Int())
 			{
 				parms->left = parms->texwidth * 0.5;
 				parms->top = parms->texheight;
@@ -613,23 +651,23 @@ bool DCanvas::ParseDrawTextureTags (FTexture *img, double x, double y, DWORD tag
 			break;
 
 		case DTA_WindowLeft:
-			parms->windowleft = va_arg(tags, int);
+			parms->windowleft = tags.Int();
 			break;
 
 		case DTA_WindowLeftF:
-			parms->windowleft = va_arg(tags, double);
+			parms->windowleft = tags.Double();
 			break;
 
 		case DTA_WindowRight:
-			parms->windowright = va_arg(tags, int);
+			parms->windowright = tags.Int();
 			break;
 
 		case DTA_WindowRightF:
-			parms->windowright = va_arg(tags, double);
+			parms->windowright = tags.Double();
 			break;
 
 		case DTA_ClipTop:
-			parms->uclip = va_arg(tags, int);
+			parms->uclip = tags.Int();
 			if (parms->uclip < 0)
 			{
 				parms->uclip = 0;
@@ -637,7 +675,7 @@ bool DCanvas::ParseDrawTextureTags (FTexture *img, double x, double y, DWORD tag
 			break;
 
 		case DTA_ClipBottom:
-			parms->dclip = va_arg(tags, int);
+			parms->dclip = tags.Int();
 			if (parms->dclip > this->GetHeight())
 			{
 				parms->dclip = this->GetHeight();
@@ -645,7 +683,7 @@ bool DCanvas::ParseDrawTextureTags (FTexture *img, double x, double y, DWORD tag
 			break;
 
 		case DTA_ClipLeft:
-			parms->lclip = va_arg(tags, int);
+			parms->lclip = tags.Int();
 			if (parms->lclip < 0)
 			{
 				parms->lclip = 0;
@@ -653,7 +691,7 @@ bool DCanvas::ParseDrawTextureTags (FTexture *img, double x, double y, DWORD tag
 			break;
 
 		case DTA_ClipRight:
-			parms->rclip = va_arg(tags, int);
+			parms->rclip = tags.Int();
 			if (parms->rclip > this->GetWidth())
 			{
 				parms->rclip = this->GetWidth();
@@ -662,15 +700,15 @@ bool DCanvas::ParseDrawTextureTags (FTexture *img, double x, double y, DWORD tag
 
 		case DTA_ShadowAlpha:
 			// [Doruk-Aksoy] At the width callers pass it, as DTA_Alpha is.
-			parms->shadowAlpha = fixed_t(zx::draw2d::ComputeTagAlpha(va_arg (tags, zx::draw2d::TagFixed)));
+			parms->shadowAlpha = fixed_t(zx::draw2d::ComputeTagAlpha(tags.Fixed()));
 			break;
 
 		case DTA_ShadowColor:
-			parms->shadowColor = va_arg(tags, int);
+			parms->shadowColor = tags.Int();
 			break;
 
 		case DTA_Shadow:
-			boolval = va_arg(tags, INTBOOL);
+			boolval = tags.Int();
 			if (boolval)
 			{
 				parms->shadowAlpha = FRACUNIT/2;
@@ -683,34 +721,34 @@ bool DCanvas::ParseDrawTextureTags (FTexture *img, double x, double y, DWORD tag
 			break;
 
 		case DTA_Masked:
-			parms->masked = va_arg(tags, INTBOOL);
+			parms->masked = tags.Int();
 			break;
 
 		case DTA_BilinearFilter:
-			parms->bilinear = va_arg(tags, INTBOOL);
+			parms->bilinear = tags.Int();
 			break;
 
 		case DTA_KeepRatio:
 			// I think this is a terribly misleading name, since it actually turns
 			// *off* aspect ratio correction.
-			parms->keepratio = va_arg(tags, INTBOOL);
+			parms->keepratio = tags.Int();
 			break;
 
 		case DTA_RenderStyle:
-			parms->style.AsDWORD = va_arg(tags, DWORD);
+			parms->style.AsDWORD = tags.Dword();
 			break;
 
 		case DTA_SpecialColormap:
-			parms->specialcolormap = va_arg(tags, FSpecialColormap *);
+			parms->specialcolormap = (FSpecialColormap *)tags.Pointer();
 			break;
 
 		case DTA_ColormapStyle:
-			parms->colormapstyle = va_arg(tags, FColormapStyle *);
+			parms->colormapstyle = (FColormapStyle *)tags.Pointer();
 			break;
 
 		// [BB]
 		case DTA_UseVirtualScreen:
-			if ( !!va_arg( tags, INTBOOL ) )
+			if ( !!tags.Int() )
 			{
 				parms->virtWidth = con_virtualwidth;
 				parms->virtHeight = con_virtualheight;
@@ -719,9 +757,7 @@ bool DCanvas::ParseDrawTextureTags (FTexture *img, double x, double y, DWORD tag
 			}
 			break;
 		}
-		tag = va_arg(tags, DWORD);
 	}
-	va_end (tags);
 
 	if (parms->uclip >= parms->dclip || parms->lclip >= parms->rclip)
 	{

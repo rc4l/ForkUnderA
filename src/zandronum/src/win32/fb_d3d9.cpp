@@ -2924,24 +2924,24 @@ void D3DFB::DrawPixel(int x, int y, int palcolor, uint32 color)
 
 //==========================================================================
 //
-// D3DFB :: DrawTextureV
+// D3DFB :: DrawTextureTags
 //
 // If not in 2D mode, just call the normal software version.
 // If in 2D mode, then use Direct3D calls to perform the drawing.
 //
 //==========================================================================
 
-void STACK_ARGS D3DFB::DrawTextureV (FTexture *img, double x, double y, uint32 tags_first, va_list tags)
+void D3DFB::DrawTextureTags (FTexture *img, double x, double y, FDrawTags &tags)
 {
 	if (In2D < 2)
 	{
-		Super::DrawTextureV(img, x, y, tags_first, tags);
+		Super::DrawTextureTags(img, x, y, tags);
 		return;
 	}
 
 	DrawParms parms;
 
-	if (!InScene || !ParseDrawTextureTags(img, x, y, tags_first, tags, &parms, true))
+	if (!InScene || !ParseDrawTags(img, x, y, tags, &parms, true))
 	{
 		return;
 	}

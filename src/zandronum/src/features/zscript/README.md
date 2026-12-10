@@ -92,6 +92,7 @@ the trial with no engine.
 | `trial_stress`    | two thousand script movers and a handler on every spawn and damage, timed by `scenarios/zscriptstress.mjs` against their DECORATE twins | 4 |
 | `trial_netfield`  | the play fields a HUD reads reach every client, and owner-only ones only their player's and a client watching it, through loss and to a late joiner | 5 |
 | `trial_netevent`  | a key bound to `netevent` runs `NetworkProcess` on the server with the sender's player, which answers that player with an interface event | 5 |
+| `trial_hud`       | a script status bar, a script HUD message and `RenderOverlay` draw the same on a player's screen, a hosted player's and an observer's | 6 |
 
 `trial_lang` runs its checks from an event handler, in the engine and headless alike.
 
@@ -160,6 +161,21 @@ clientside demo's header.
 sender's player, at the start of its next tic. A client sends each in four packets with a sequence number, since its
 packets are never resent. `event` runs `ConsoleProcess` where it is typed, and `SendInterfaceEvent` runs
 `InterfaceProcess` on one player's machine (`engine/netevents.cpp`).
+
+## HUD
+
+`Screen`, `Font` and `TexMan` draw through FUA's canvas (`engine/screen.cpp`): a script's `DTA_` tags map to the
+engine's (`computation/scriptdrawtags_compute`) and are read through the canvas's `FDrawTags`, as C++ draws' are. A
+script may draw only inside ui code the engine calls to draw, `RenderOverlay`, `RenderUnderlay`, a status bar's or a
+HUD message's `Draw`; anywhere else the draw aborts. `RenderUnderlay` runs before the status bar draws and
+`RenderOverlay` after the HUD messages over it (`g_shared/shared_sbar.cpp`).
+
+GameInfo's `StatusBarClass` makes a mod's script status bar (`engine/statusbar.cpp`, on `features/statusbar-core`),
+which lives for the game as UZDoom's does, while a level's start drops its messages.
+FUA's C++ status bars run each script override of a `BaseStatusBar` or `HUDMessageBase` virtual
+(`interface/overrides.cpp`), and a script's `Super` call to a native virtual runs the C++. FUA passes `TicFrac` as 0,
+since a frame draws the last tic. The status bar helpers that read inventory stay stubs until FUA's inventory classes
+are script classes, and FUA's own status bars stay C++, so a mod's bar extends `BaseStatusBar`, not `DoomStatusBar`.
 
 ## Benchmarks
 
@@ -270,3 +286,7 @@ fua_zs_eval "int a = 2; for (int i = 0; i < 5; i++) a *= 2; Console.Printf(\"%d\
 | `cl_commands.cpp`, `sv_commands.cpp`, `network_enums.h`, `protocolspec/spec.misc.txt` | `CLC_FUANETEVENT` and `SVC2_FUAINTERFACEEVENT` |
 | `cl_demo.cpp`, `version.h`    | the schema hash in a clientside demo's header, from `DEMOGAMEVERSION` 0x21D             |
 | `mcp_rpc.cpp` `world.actors`  | with `script`, each actor's script fields and the script objects by index, for netdiff  |
+| `mcp_rpc.cpp` `ui.hud`        | a quad's palette remap as its colours' checksum (`MaterialRemapChecksum`), alike on every machine |
+| `g_shared/shared_sbar.cpp`    | `RenderUnderlay` in `DrawBottomStuff`, `RenderOverlay` in `DrawTopStuff` (`zs::RenderUnderlay`, `zs::RenderOverlay`) |
+| `v_video.h`, `v_draw.cpp`, `v_text.cpp` | `FDrawTags`, a draw's tags read through a reader, which a script's draw supplies |
+| `dobjtype.h` `ScriptOverrides` | the ui virtuals a class's scripts override, which the status bar hooks test       |

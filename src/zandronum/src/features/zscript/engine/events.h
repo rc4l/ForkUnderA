@@ -103,6 +103,17 @@ struct FReplacedEvent
 	bool IsFinal = false;
 };
 
+// [rc4l] UZDoom's FRenderEvent, read from the console player's camera as the HUD is recorded, once a tic, so FracTic is 0.
+struct FRenderEvent
+{
+	DVector3 ViewPos = { 0, 0, 0 };
+	double ViewAngle = 0;
+	double ViewPitch = 0;
+	double ViewRoll = 0;
+	double FracTic = 0;
+	AActor *Camera = nullptr;
+};
+
 // [rc4l] Every event some registered handler overrides, one bit each, which the engine checks before it builds a payload.
 extern uint64_t HandledEvents;
 

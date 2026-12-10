@@ -21,7 +21,7 @@ double FillSlots(int count, ...)
 	return sum;
 }
 
-// [Doruk-Aksoy] The alpha tag after `skip` ints, read as ParseDrawTextureTags reads DTA_Alpha.
+// [Doruk-Aksoy] The alpha tag after `skip` ints, read as ParseDrawTags reads DTA_Alpha.
 int64_t ReadAlphaAfter(int skip, ...)
 {
 	va_list ap;

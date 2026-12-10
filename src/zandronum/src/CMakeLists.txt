@@ -1877,6 +1877,9 @@ add_executable( zdoom WIN32
 	features/zscript/engine/players.cpp
 	features/zscript/engine/netwire.cpp
 	features/zscript/engine/netevents.cpp
+	features/zscript/engine/screen.cpp
+	features/zscript/engine/statusbar.cpp
+	features/statusbar-core/statusbarcore.cpp
 	zzautozend.cpp
 )
 

@@ -38,6 +38,7 @@
 #include "dobject.h"
 #include "v_collection.h"
 #include "v_text.h"
+#include "features/statusbar-core/statusbarcore.h"	// [rc4l] DStatusBarCore, DBaseStatusBar's base
 
 class player_t;
 struct FRemapTable;
@@ -59,10 +60,29 @@ void ST_SetNeedRefresh();
 
 // HUD Message base object --------------------------------------------------
 
-class DHUDMessage : public DObject
+// [rc4l] Ported from uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: src/g_statusbar/sbar.h, what the status bar's message list holds, an ACS message or a script's (features/zscript).
+class DHUDMessageBase : public DObject
 {
-	DECLARE_CLASS (DHUDMessage, DObject)
+	DECLARE_CLASS (DHUDMessageBase, DObject)
 	HAS_OBJECT_POINTERS
+public:
+	virtual void Serialize (FArchive &arc);
+	virtual bool Tick ();	// Returns true to indicate time for removal
+	virtual void ScreenSizeChanged ();
+	virtual void Draw (int bottom, int visibility);
+
+protected:
+	DHUDMessageBase () {}
+
+	TObjPtr<DHUDMessageBase> Next;
+	DWORD SBarID = 0;
+
+	friend class DBaseStatusBar;
+};
+
+class DHUDMessage : public DHUDMessageBase
+{
+	DECLARE_CLASS (DHUDMessage, DHUDMessageBase)
 public:
 	DHUDMessage (FFont *font, const char *text, float x, float y, int hudwidth, int hudheight,
 		EColorRange textColor, float holdTime);
@@ -130,8 +150,6 @@ protected:
 	DHUDMessage () : SourceText(NULL) {}
 
 private:
-	TObjPtr<DHUDMessage> Next;
-	DWORD SBarID;
 	char *SourceText;
 
 	friend class DBaseStatusBar;
@@ -306,9 +324,9 @@ enum
 	HUDMSGLayer_Default = HUDMSGLayer_OverHUD,
 };
 
-class DBaseStatusBar : public DObject
+class DBaseStatusBar : public DStatusBarCore
 {
-	DECLARE_CLASS (DBaseStatusBar, DObject)
+	DECLARE_CLASS (DBaseStatusBar, DStatusBarCore)
 	HAS_OBJECT_POINTERS
 public:
 	// Popup screens for Strife's status bar
@@ -346,9 +364,9 @@ public:
 
 	void SetScaled (bool scale, bool force=false);
 
-	void AttachMessage (DHUDMessage *msg, uint32 id=0, int layer=HUDMSGLayer_Default);
-	DHUDMessage *DetachMessage (DHUDMessage *msg);
-	DHUDMessage *DetachMessage (uint32 id);
+	void AttachMessage (DHUDMessageBase *msg, uint32 id=0, int layer=HUDMSGLayer_Default);
+	DHUDMessageBase *DetachMessage (DHUDMessageBase *msg);
+	DHUDMessageBase *DetachMessage (uint32 id);
 	void DetachAllMessages ();
 	void MCP_DumpMessages();
 	void ShowPlayerName ();
@@ -401,21 +419,18 @@ protected:
 	void DrBNumberOuterFont (signed int val, int x, int y, int w=3) const;
 	void DrSmallNumberOuter (int val, int x, int y, bool center) const;
 
-	void RefreshBackground () const;
 
 	void GetCurrentAmmo (AAmmo *&ammo1, AAmmo *&ammo2, int &ammocount1, int &ammocount2) const;
 
 public:
 	AInventory *ValidateInvFirst (int numVisible) const;
 	void DrawCrosshair ();
+	void RefreshBackground () const;	// [rc4l] public for a script status bar's native (features/zscript)
 
 	int ST_X, ST_Y;
-	int RelTop;
-	int HorizontalResolution, VirticalResolution;
 	bool Scaled;
 	bool Centering;
 	bool FixedOrigin;
-	bool CompleteBorder;
 	fixed_t CrosshairSize;
 	fixed_t Displacement;
 
@@ -432,15 +447,16 @@ public:
 	FImageCollection Images;
 
 	player_t *CPlayer;
+	bool ShowLog;
 
 private:
-	DBaseStatusBar() {}
+	// [rc4l] A script status bar's construction (features/zscript), sized as UZDoom's until its Init sets its own.
+	DBaseStatusBar() : DBaseStatusBar(0) { SetSize(0); }
 	bool RepositionCoords (int &x, int &y, int xo, int yo, const int w, const int h) const;
 	void DrawMessages (int layer, int bottom);
 	void DrawWaiting () const;
 
-	TObjPtr<DHUDMessage> Messages[NUM_HUDMSGLAYERS];
-	bool ShowLog;
+	TObjPtr<DHUDMessageBase> Messages[NUM_HUDMSGLAYERS];
 };
 
 extern DBaseStatusBar *StatusBar;
@@ -450,6 +466,7 @@ extern DBaseStatusBar *StatusBar;
 DBaseStatusBar *CreateStrifeStatusBar();
 DBaseStatusBar *CreateCustomStatusBar(int script=0);
 DBaseStatusBar *CreateStatusBar ();
+bool StatusBarOutlivesLevel (DBaseStatusBar *bar);	// [rc4l] a mod's script status bar lives for the game, as UZDoom's does
 
 // Crosshair stuff ----------------------------------------------------------
 
