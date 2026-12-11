@@ -6,7 +6,8 @@ their commands (§7), and under the mover gate the server sends none of their le
 is under way: cosmetic spawns travel as events and mirrors make their own client-side spawns (§6.3).
 Ghost ages run from the server's clock (§6, §8). §9.1 carries the measured baseline, §9.2 the
 invariants implementation established, §9.3 what is open, §9.4 the recorders those measurements
-depend on, and §10.1 the cvar triage.
+depend on, and §10.1 the cvar triage. Appendix A states the rules kept on purpose and Appendix B the
+known limits, each under a label (A1, B1) other documents cite.
 
 This document specifies a replacement for the event-driven replication layer (the ~1,884 hand-placed
 `SERVERCOMMANDS_*` calls across 121 files) with a server-authoritative snapshot/delta architecture
@@ -1015,18 +1016,12 @@ follow:
 Measured: the wire-velocity share of held-moving ghosts 2.3% vanilla and 0.9% modded to 0%, dropped
 items gone from the jump list, 0 DIVERGED under 33-52% loss.
 
-**What it still draws wrong**, all bounded, measured on sliding gibs:
-- **The 1-unit grid.** Records are rounded to the nearest unit, so landing on the next record pulls a
-  sliding body back over 0.25 units on 27-34% of records, mean 0.5 - rounding's prediction (28%, 0.5)
-  at every slide speed. Visible close up in coop; error smoothing is the fix (§9.3).
-- **Velocity changed over the x/y age.** Inside the cell the newest velocity is applied over the whole
-  x/y age, and friction makes that error backward: 60% of such records, mean 0.42 u, worst 0.75.
-  Integrating each record's velocity over its own interval since the last x/y record fixes it without
-  new state; held unless it shows.
-- **Stops** - a pickup, friction reaching zero, a hit on an actor - overshoot by up to one record gap
-  of travel (0.9-5 u measured) before the record pulls the body back. A projectile dying in its first
-  tic on a monster is carried through it from its first record (about 150 u for a fast tracer). Walls,
-  floors and ceilings are clamped (below), and for a projectile an actor its missile stops at.
+**What it still draws wrong**, all bounded. Sliding bodies are held now (Error smoothing, below),
+so the grid's pull-back, velocity changed over the x/y age and a body's overshoot at a stop,
+measured on sliding gibs, no longer reach one, and error smoothing, once the grid's fix, has
+shipped. For a missile:
+- **Stops.** A mirror stops at walls, floors and ceilings (below) and at the actor its missile would
+  hit (Phase 6 step 3c2); one unsure whether the server's missile stops flies on (A8).
 - **Loss.** A lost record carrying new x/y or velocity leaves the older value until repair, bounded by
   the repair round trip and the cap.
 
@@ -1842,8 +1837,8 @@ which is the stutter.
 polyobject has one sequence, so an override move replays the start sound and its end silences a
 rotation that carries on, as in stock.
 
-**Limits.** An override polyobject with one action moving and another blocked on the same axis is
-written only when that axis rests. The server's thrust on the local player is not predicted.
+**Limits**: an override polyobject's blocked axis (B1) and the server's thrust on the local
+player (B2).
 
 #### Off the capture
 
@@ -1854,13 +1849,13 @@ transition to capture; the server sends its full state at creation and join and 
 it a sliver short.
 
 **`DAnimatedDoor` is replicated by its effects**: `SetLineTexture`, `SetSomeLineFlags`, an instant
-`SetSectorCeilingPlane`, `StartSectorSequence`, and the join's textures, flags and heights. One rare
-race is open: if the predecessor's GONE has not arrived when the door starts, the client skips its
-open write as owned and the GONE writes the old height, so the ceiling reads closed until the door's
-closing write.
+`SetSectorCeilingPlane`, `StartSectorSequence`, and the join's textures, flags and heights. **Its
+open can land before its predecessor's GONE**, while the client's copy of the predecessor still owns
+the ceiling: the client holds the write it refused and the GONE writes it in place of its own closed
+height (`netdoorrace`; the `[snap] movers` line counts each). Unheld, the ceiling read closed until
+the door started closing, and for good under a door with no delay.
 
-**CLIENTSIDE movers are unsupported.** A client-only action with no record ends on a server destroy
-that never comes, as in stock.
+**CLIENTSIDE movers are unsupported** (B3).
 
 #### Gating legacy
 
@@ -2756,19 +2751,7 @@ fix is a `noPropagate` flag on `SetSectorFloorPlane`/`SetSectorCeilingPlane`, se
 pass: every plane propagation would move already gets its own write there, as in the reset window.
 One byte per join write, and a wire change.
 
-**The wire cannot say "not solid" in general.** `SNAPMISC_CORPSE` answers one producer -
-`A_NoBlocking` and `P_KillMobj` - while a mirror otherwise takes solidity from the class default.
-Spectators were a second producer and are excluded from the capture instead (§3.1); what remains is
-content clearing `MF_SOLID` at runtime, e.g. by ACS. **Measured, and not worth building against**:
-generalising the bit changes the meaning of a shipped one, which needs a version bump though no byte
-moves. The census is the server's `[snap] flags forced` line: each forced bit a non-player actor
-changes after its enter, less the corpse rule's, by class. Its answer, on Sunder MAP11 with Complex
-Doom and with DnD at level 3, kept the limit: nothing changed `MF_SOLID`, `MF_NOCLIP` or
-`RF_INVISIBLE` at runtime, and the three DnD classes that changed a forced bit do no harm. Its
-projectiles' `MF_NOGRAVITY` reaches only the ballistic law's class gravity (`LawGravity`), whose
-prediction stays 99% right; one attack's `MF_SHOOTABLE` is seen on a mirror only by client-side
-traces, the server deciding every hit; and an armour dropper's `MF_NOBLOCKMAP` changes at join time
-only.
+**The wire cannot say "not solid" in general**, and mod-driven solidity stays off it: rule A6.
 
 **Appearance suppression's FAR-tier cost is unattributed** (§5.2 carries the numbers). The player
 half had a nameable cause and is fixed; the monster half did not move with that fix. It needs no new
@@ -2797,8 +2780,9 @@ a 2-6 tic transient can be partly missed even when the event arrives promptly.
 #### Known limits
 
 **Mirror spawns (§6.3).**
-- Only the nine spawner actions run on a mirror: client-side ACS a state starts and native `Tick`
-  effects other than a fast projectile's trail and rocket and grenade smoke still have no producer.
+- Only the nine spawner actions run on a mirror, so client-side ACS a state starts has no producer.
+  Phase 6 step 3c2 closed native `Tick` effects, a fast projectile's trail and rocket and grenade
+  smoke being each client's own (§6.1), or placed them, as the speed trail below.
 - At level 3 no client draws another player's speed trail. The remote pawn is a hidden copy, whose
   `Tick` returns before `APowerSpeed::DoEffect`, and it is placed, never given velocity. The
   trail's mirror drew TNT1A before the trail lost its NetID, so nothing visible was lost. Step 6
@@ -2836,10 +2820,15 @@ a 2-6 tic transient can be partly missed even when the event arrives promptly.
 makes one the server's missile wouldn't:
 - **An `MF2_REFLECTIVE` actor stops nothing:** whether the server reflects depends on the missile
   and the actor's chance, so the mirror flies on until the record turns it.
-- **An actor outside the blockmap isn't found.** At level 3 a standing mirror is linked as its class
-  is, and below it the hidden legacy copy is. Only under the dev-mode `fua_csnap_mirror_link 0`,
-  which links a mirror only while it is solid in the collide band, is a shootable actor that isn't
-  solid, or one out of the band, passed.
+- **An actor outside the blockmap isn't found**, and none stands outside it: at level 3 a standing
+  mirror is linked as its class is, and below it the hidden legacy copy is. The band-only link,
+  which passed a shootable actor that wasn't solid or was out of the band, went in 4a with its
+  dev-mode switch, `fua_csnap_mirror_link`. Runner A's A/B (a diagnostics build of 57274d25, Chillax
+  MAP13 at level 3, one client on loopback, monsters woken) found no consistent difference over
+  three `abperf` rounds: median -0.013 ms, p50 2.02-2.06 ms both ways. The `[snap] ghostframe` line
+  counted 7,005 mirrors, 6,932 linked against 0, about 5 relinks a frame (peaks 15-21) at 0.012 ms/f
+  against 0.009-0.010 unlinked, and ghost time 5.0-5.1 ms/f either way: a moderate load, not a full
+  fight.
 
 **Legacy, upstream's gaps (Phase 6 step 8).**
 - A legacy server never sends an `A_ChangeFlag` change to the effects byte: `FlagSetOf` has no set
@@ -2869,16 +2858,10 @@ tics, needing >5.8 Hz for the longest and >17.5 Hz for the shortest. Branch even
 for pain, death and attack because they are sent rather than sampled. Sampling alone cannot fix it: a
 room of ~1,000 visible monsters would need ~600 records/frame for full pain fidelity.
 
-**Wide maps (§3).** The frame keeps every entity, event and polyobject position right past ±32k, but
-mover planes travel as absolute 16.16 values, as ForkUnderA's own sector commands send them: a mover
-plane beyond ±32k in z, or a steeply sloped mover far from 0 in x or y (whose plane distance includes
-`a*x + b*y`), is out of range. A map wider than 16,777,215 units on an axis clamps at the frame's edge
-and says so on the `[snap]` line; a third width is a byte count away, without a format change.
+**Wide maps (§3)**: rule A7.
 
-**The read-only-actor-argument family.** Resolving `SpawnBlood`'s originator against a mirror fixed a
-whole command family, on the reasoning that the originator is only read. The same argument covers
-every command whose actor argument is read-only and whose subject is cosmetic. Worth enumerating
-across the command set rather than extending the allowlist as each absence is noticed.
+**The read-only-actor-argument family is enumerated**: Phase 6 step 3c swept the 63 commands that
+resolve an actor by net id, as the module README records.
 
 ### 9.4 The recorders
 
@@ -3065,10 +3048,10 @@ size override, the overdraw probe, the Phase 5 thinker census and mover load, th
 traces, `snap_monstersnear`, the first ghost harness (`snap_ghosttest`, `snap_ghostplay`,
 `snap_ghoststop`; `fua_csnap_analyze` replaced it), and the report lines `appear probe`,
 `shadow walk`, `stateidx`, the qstate marginals, `ptickphase` with its stock-file timers,
-`missile leave age`, `re-entry classes`, `cone exempt` and `terminal detail`.
-
-**Decisions outstanding.** The `effects` counter's two sides still describe different populations
-while the comment between them claims otherwise.
+`missile leave age`, `re-entry classes`, `cone exempt` and `terminal detail`. The experiment
+`fua_snap_event_copies` went too, its answer one copy (§5.5), now `SNAPCL_EVENT_COPIES`, the
+`[snap] flags` line's records per flag bit, the `[snap] flags forced` census (§9.3), and
+`fua_snap_missileturns`, the server's count of missile turns in flight.
 
 **A sweep in two directions, neither done.** A field written every capture and read nowhere is live
 work producing nothing; a field read but no longer written reads as data. Both have cost sessions
@@ -3105,9 +3088,6 @@ resolution, whether it is playing afterwards). Reproducers, off: `fua_snap_debug
 client's acks N frames, the deterministic window for the presence race, and
 `fua_snap_debug_resetsplit N` delays a reset's `DestroyAllSectorMovers` N tics, holding every window
 open.
-
-**One archive flag still breaks the rule below**: `fua_snap_event_copies` is an EXPERIMENT carrying
-`CVAR_ARCHIVE`. The rest are operating parameters, where archiving is correct.
 
 **Archive rules, in three cases.** An EXPERIMENT must not be `CVAR_ARCHIVE`: a toggle surviving a
 restart turns a null result into a false one. An OPERATING PARAMETER must be, because a silent revert
@@ -3149,7 +3129,109 @@ the client-console guard above somewhere to live.
 
 ---
 
-## Appendix A — key existing assets and their fates
+## Appendix A — stated rules
+
+The behaviours the design keeps on purpose, each with its reason. A body section states one by its
+label, which never changes; changing a rule is a design decision, made here.
+
+### A1. The server runs all game logic
+
+A mirror runs client-side spawns and derived effects, never gameplay: with one machine deciding,
+there is nothing to desync (§1).
+
+### A2. A visible difference is carried
+
+Whatever a client would draw differently is carried, and an effect stops travelling only once every
+client makes its own, since a client unable to make it would draw less than the server's world.
+
+### A3. No record for what a client derives
+
+No record or net id goes on an effect a client can derive from what the snapshot carries: a captured
+effect doubles the client's own copy and restarts its animation as its records land (§6.1).
+
+### A4. One-shot sounds stay reliable
+
+Moved to the unreliable channel, a one-shot lost is silent, about one in 20 at 5% loss, where a late
+one still places its source; `netsoundloss`'s figures are in §6.1.
+
+### A5. Server-only fields
+
+`special`; `target`, but for a missile's shooter; the gameplay flag bits the FLAGS group leaves out;
+`special1` and `special2`; the spawn point; sound overrides; AI timers; and four more members a
+DECORATE `{ }` block can write (#657): speed, friction, `MaxStepHeight`, `MaxDropOffHeight` and
+`ReactionTime` (with `special`, the six it sends the snapshot doesn't carry; gravity rides props).
+No mirror runs the gameplay that reads them (A1), and a client script that needs one is passed it
+by a server script, by net id.
+
+### A6. Mod-driven solidity stays off the wire
+
+A mirror takes solidity from its class and the corpse bit, whose one producer is `A_NoBlocking` and
+`P_KillMobj`; generalising the bit changes a shipped one's meaning, a version bump, and step 3b's
+census (each forced bit a non-player actor changed after its enter, on Sunder MAP11 with Complex
+Doom and with DnD at level 3) found nothing changing `MF_SOLID`, `MF_NOCLIP` or `RF_INVISIBLE` at
+runtime, and the three DnD classes that changed a forced bit doing no harm. Its projectiles'
+`MF_NOGRAVITY` reaches only the ballistic law's class gravity (`LawGravity`), whose prediction stays
+99% right; one attack's `MF_SHOOTABLE` is seen on a mirror only by client-side traces, the server
+deciding every hit; and an armour dropper's `MF_NOBLOCKMAP` changes at join time only.
+
+### A7. Wide maps keep mover planes absolute
+
+The frame keeps every entity, event and polyobject position right past ±32k, but mover planes travel
+as absolute 16.16 values, as ForkUnderA's own sector commands send them, so a plane beyond ±32k in z
+or a steeply sloped one far from 0 in x or y (whose plane distance includes `a*x + b*y`) is out of
+range; a map wider than 16,777,215 units on an axis clamps at the frame's edge and says so on the
+`[snap]` line. One plane format with the engine's commands is the reason, and a third width is a
+byte count away, without a format change (§3).
+
+### A8. A mirror unsure of its missile's stop flies on
+
+Where whether the server's missile stops depends on what a client cannot know, as an
+`MF2_REFLECTIVE` actor's chance, the mirror flies on until the record turns or ends it (§9.3).
+
+## Appendix B — known limits
+
+What the design leaves wrong on purpose: what each is, why it stands, where it was measured, and
+what would reopen it.
+
+### B1. An override polyobject's blocked axis
+
+- **What:** an override polyobject with one action moving and another blocked on the same axis is
+  written only when that axis rests.
+- **Why it stands:** a polyobject's position is written per axis and never while the axis moves,
+  which was the stutter (§7.1).
+- **Measured:** not measured.
+- **Reopens it:** a map where the client's polyobject visibly leaves the server's while one action
+  is blocked.
+
+### B2. The server's polyobject thrust on the local player
+
+- **What:** a polyobject's thrust on the local player is the server's alone; the client's prediction
+  does not run it.
+- **Why it stands:** the local player is the one entity the client simulates, from the server's
+  block, so the thrust reaches it as that block's correction (§4.2).
+- **Measured:** not measured.
+- **Reopens it:** a map whose polyobjects push players often enough that the correction shows.
+
+### B3. CLIENTSIDE movers
+
+- **What:** a client-only action has no record, and ends on a server destroy that never comes.
+- **Why it stands:** the server never runs it, so there is nothing to capture, and stock behaves the
+  same.
+- **Measured:** not measured.
+- **Reopens it:** a mod that depends on CLIENTSIDE movers ending.
+
+### B4. The reset count and the map stamp are bytes
+
+- **What:** the header's map stamp, which counts the server's map loads, and its map-reset count are
+  a byte each and wrap at 256; a client reads how far one is ahead of another as their signed 8-bit
+  difference (`ResetAhead`, `ComputeMapStampAhead`), which is right while they are under 128 apart.
+- **Why it stands:** a client only compares a datagram's or a held record's count with its own, a
+  few loads or resets apart, and a byte each keeps the header small.
+- **Measured:** not measured.
+- **Reopens it:** a client 128 or more loads or resets behind while its datagrams still arrive, as a
+  server resetting its map every few seconds could make of a stalled client.
+
+## Appendix C — key existing assets and their fates
 
 | Asset | Location | Fate |
 |---|---|---|
@@ -3174,7 +3256,7 @@ the client-console guard above somewhere to live.
 | Platform tic timers | win32/i_system.cpp, posix/sdl/i_system.cpp | **DONE** - `i_tictime.{h,cpp}` on both platforms (§8) |
 | Bots | bots.cpp etc. | unaffected (server-side) |
 
-## Appendix B — the .zsnap fixture format
+## Appendix D — the .zsnap fixture format
 
 Recorded by `fua_snap_record <name>` / `fua_snap_stoprecord` on the server (capture.cpp); this
 turns real server traffic into replayable test streams for the client decoder, ghost table, and

@@ -193,6 +193,9 @@ EXTERN_CVAR(Bool, fua_snap_wirecensus)
 // it above that point.
 EXTERN_CVAR(Bool, fua_snap_movers)
 
+// [Kaori-Chani] The props send census counts only under it (snap_PropNoteSend).
+EXTERN_CVAR(Bool, sv_cheats)
+
 // [Kaori-Chani] Frames a client must have believed in an entity before its one-shots go attached
 // rather than positional, 2 since belief already waits out the round trip (0 at once).
 CVAR(Int, fua_snap_sound_entergrace, 2, CVAR_ARCHIVE | CVAR_NOSETBYACS)
@@ -252,16 +255,8 @@ static BYTE* g_prevPresent = NULL;
 static SnapVelFrac * g_velFracAtId = NULL;
 static BYTE * g_hasVelFrac = NULL;
 
-// [Kaori-Chani] Each id's flag words at the last capture, which FLAGS writes, and at the one
-// before, which the report's per-bit count compares.
+// [Kaori-Chani] Each id's flag words at the last capture, which FLAGS writes.
 static SnapFlagWords * g_flagWords = NULL;
-static SnapFlagWords * g_prevFlagWords = NULL;
-// [Kaori-Chani] Each id's forced bits as ComputeForcedPack packs them, this capture's and the last,
-// SNAP_FORCED_PLAYER for a player's, which the census leaves out.
-static BYTE * g_forcedNow = NULL;
-static BYTE * g_forcedPrev = NULL;
-#define SNAP_FORCED_PLAYER	0x80
-typedef char snap_assert_forced_byte[(SNAP_FORCED_BITS < 8) ? 1 : -1];
 
 // [Kaori-Chani] The restated bits and the word order, which fail the build if actor.h or network.h
 // moves either.
@@ -310,8 +305,8 @@ unsigned int g_targetEnters = 0, g_targetNoneEnters = 0;
 // The class last seen at each NetID, a change meaning the id was recycled.
 static WORD * g_lastClassAtId = NULL;
 
-// Captured actors with a nonzero effects byte and the union of the bits, which
-// the client's report should match.
+// [Kaori-Chani] Actors with a nonzero effects byte at the last capture, and the bits' union over
+// the window: a client's ghosts carrying effects are those its interest sent it, so at most these.
 namespace zx { namespace netsnapshot {
 unsigned int	g_capEffectsActors = 0;
 BYTE			g_capEffectsBits = 0;
@@ -459,10 +454,6 @@ static void snap_CaptureActor(AActor* pActor, SnapEntityState& out)
 	out.flagDigest = 0;
 	DWORD actor[SNAP_FLAGWORDS];
 	ReadFlagWords(pActor, actor);
-	// [Kaori-Chani] The forced bits at every level, for the census of the ones a script changes.
-	if (g_forcedNow != NULL)
-		g_forcedNow[out.id] = (pActor->player != NULL) ? (BYTE)SNAP_FORCED_PLAYER
-			: (BYTE)ComputeForcedPack(actor);
 	if (g_flagWords != NULL)
 	{
 		SnapFlagWords& fw = g_flagWords[out.id];
@@ -2760,65 +2751,6 @@ static void snap_NoteTerminal(AActor * pActor)
 
 
 
-// [Kaori-Chani] The missile turns fua_snap_missileturns counts once started: each id's missile and
-// the velocity it last saw, the turns, the missiles that made them, and the tic counting began.
-struct SnapTurnSeen
-{
-	SnapTurnTrack	t;
-	const AActor*	pActor;
-};
-static TMap<unsigned int, SnapTurnSeen>	g_turnSeen;
-static unsigned int						g_turns = 0, g_turnMissiles = 0;
-static int								g_turnSince = -1;
-
-// [Kaori-Chani] One missile's velocity this tic against its last, a turn in flight counted.
-static void snap_NoteTurn(AActor* pActor)
-{
-	if ((g_turnSince < 0) || ((pActor->flags & MF_MISSILE) == 0) || (pActor->NetID == 0))
-		return;
-	SnapTurnSeen* pSeen = g_turnSeen.CheckKey(pActor->NetID);
-	if ((pSeen == NULL) || (pSeen->pActor != pActor))
-	{
-		SnapTurnSeen fresh;
-		fresh.pActor = pActor;
-		g_turnSeen[pActor->NetID] = fresh;
-		pSeen = g_turnSeen.CheckKey(pActor->NetID);
-	}
-	const int turn = ComputeFlightTurn(pSeen->t, pActor->velx, pActor->vely, pActor->velz);
-	if (turn != SNAPTURN_NONE)
-		++g_turns;
-	if (turn == SNAPTURN_FIRST)
-		++g_turnMissiles;
-}
-
-// [Kaori-Chani] The re-send's cost: with `start`, counts missile turns in flight from now, and
-// without, prints them since the start (ghostactor.md, The missile probe).
-DEV_MODE_CCMD(fua_snap_missileturns)
-{
-	if (NETWORK_GetState() != NETSTATE_SERVER)
-	{
-		Printf("fua_snap_missileturns is only available on a server.\n");
-		return;
-	}
-	if ((argv.argc() > 1) && (stricmp(argv[1], "start") == 0))
-	{
-		g_turnSeen.Clear();
-		g_turns = g_turnMissiles = 0;
-		g_turnSince = gametic;
-		Printf("[snap] missile turns: counting from tic %d\n", gametic);
-		return;
-	}
-	if (g_turnSince < 0)
-	{
-		Printf("fua_snap_missileturns: not counting; start it with fua_snap_missileturns start.\n");
-		return;
-	}
-	char text[256];
-	ComputeFlightTurnsText(g_turns, g_turnMissiles, (unsigned int)(gametic - g_turnSince), text,
-		sizeof(text));
-	Printf("%s\n", text);
-}
-
 static void snap_NoteStraightness(AActor* pActor)
 {
 	if ((pActor == NULL) || (pActor->NetID == 0) || (pActor->NetID >= SNAP_MAXID))
@@ -3073,32 +3005,6 @@ static void snap_TallyGroups(WORD mask, const SnapEntityState& st)
 	}
 }
 
-// [Kaori-Chani] A FLAGS record's changed bits, for the report's records per flag bit; an enter's
-// are those off the class's.
-static void snap_TallyFlagBits(WORD mask, const SnapEntityState& st, bool enter)
-{
-	if (((mask & SNAPGRP_FLAGS) == 0) || (g_flagWords == NULL))
-		return;
-	SnapFlagWords none;
-	memset(&none, 0, sizeof(none));
-	++g_stats.flagRecs;
-	ComputeFlagBitTally(enter ? none : g_prevFlagWords[st.id], g_flagWords[st.id],
-		g_stats.flagBitRecs);
-}
-// [Kaori-Chani] The forced bits a captured non-player actor changed since the last capture, less
-// what the mirror's corpse rule makes, for the report's census.
-static void snap_TallyForced(const SnapEntityState& cur)
-{
-	if (g_forcedNow == NULL)
-		return;
-	const BYTE was = g_forcedPrev[cur.id], now = g_forcedNow[cur.id];
-	if ((was | now) & SNAP_FORCED_PLAYER)
-		return;
-	const uint32_t changed = ComputeForcedChanged(was, now,
-		(g_prevState[cur.id].misc & SNAPMISC_CORPSE) != 0, (cur.misc & SNAPMISC_CORPSE) != 0);
-	if (changed != 0)
-		ComputeForcedTally(changed, cur.classId, g_stats.forced);
-}
 static int g_lastCaptureTic = -1;
 
 //*****************************************************************************
@@ -3280,12 +3186,6 @@ static void snap_Init()
 	memset(g_hasVelFrac, 0, SNAP_MAXID);
 	g_flagWords = new SnapFlagWords[SNAP_MAXID];
 	memset(g_flagWords, 0, SNAP_MAXID * sizeof(SnapFlagWords));
-	g_prevFlagWords = new SnapFlagWords[SNAP_MAXID];
-	memset(g_prevFlagWords, 0, SNAP_MAXID * sizeof(SnapFlagWords));
-	g_forcedNow = new BYTE[SNAP_MAXID];
-	memset(g_forcedNow, 0, SNAP_MAXID);
-	g_forcedPrev = new BYTE[SNAP_MAXID];
-	memset(g_forcedPrev, 0, SNAP_MAXID);
 	// classId is an actor network index, bounded by the same 16-bit space the
 	// wire format uses for entity ids.
 	g_enterByClass = new unsigned int[SNAP_MAXID];
@@ -3801,6 +3701,10 @@ static void snap_PropSpriteNote(const AActor * pActor, WORD id)
 static void snap_PropNoteSend(const AActor * pActor, const SnapProps & live, bool taken,
 	DWORD moved)
 {
+	// [Kaori-Chani] Only under sv_cheats, which a server's own dev-mode gate never reads, since
+	// it writes each body a second time to count it.
+	if (sv_cheats == false)
+		return;
 	const unsigned int at = pActor->GetClass()->getActorNetworkIndex();
 	while (g_propSendsByClass.Size() <= at)
 	{
@@ -4153,6 +4057,7 @@ static void snap_CaptureAndMeasure()
 	g_huntingMonsters = 0;
 	g_liveMonsters = 0;
 	g_ownedSkipped = 0;
+	g_capEffectsActors = 0;
 	{
 		TThinkerIterator<AActor> iterator;
 		// [Kaori-Chani] The step moves into the header because the body's continues would
@@ -4185,7 +4090,6 @@ static void snap_CaptureAndMeasure()
 			// the PREVIOUS tic.
 			snap_NoteBranch(pActor);
 			snap_NoteStraightness(pActor);
-			snap_NoteTurn(pActor);
 
 			SnapEntityState state;
 			snap_CaptureActor(pActor, state);
@@ -4277,7 +4181,6 @@ static void snap_CaptureAndMeasure()
 				++g_targetNoneEnters;
 			snap_AppendRecord(cur.id, EnterMask(cur), cur.classId, cur, target,
 				EnterVelFrac(cur.id));
-			snap_TallyFlagBits(EnterMask(cur), cur, true);
 			g_idleTics[cur.id] = 0;
 		}
 		else
@@ -4293,7 +4196,6 @@ static void snap_CaptureAndMeasure()
 					++animOnly;
 
 				snap_TallyGroups(mask, cur);
-				snap_TallyFlagBits(mask, cur, false);
 
 				snap_AppendRecord(cur.id, mask, 0, cur);
 				g_idleTics[cur.id] = 0;
@@ -4305,7 +4207,6 @@ static void snap_CaptureAndMeasure()
 			}
 			else
 				++settled;
-			snap_TallyForced(cur);
 		}
 
 		// The population census, per capture, which the report divides by
@@ -4322,10 +4223,6 @@ static void snap_CaptureAndMeasure()
 		}
 
 		g_prevState[cur.id] = cur;
-		if (g_flagWords != NULL)
-			g_prevFlagWords[cur.id] = g_flagWords[cur.id];
-		if (g_forcedNow != NULL)
-			g_forcedPrev[cur.id] = g_forcedNow[cur.id];
 	}
 
 	// Leaves, present last frame and absent now, as id-with-mask-0 tombstones.
@@ -5069,7 +4966,8 @@ void zx::netsnapshot::ClientDisconnected(unsigned int client)
 
 // Snapshot sounds for entities with a mirror, which runs no action functions,
 // culled per client against the engine's rolloff.
-CVAR(Bool, fua_snap_soundevents, true, CVAR_ARCHIVE | CVAR_NOSETBYACS)
+// [Kaori-Chani] Unarchived, an A/B switch as fua_snap_soundids is.
+CVAR(Bool, fua_snap_soundevents, true, CVAR_NOSETBYACS)
 
 namespace zx { namespace netsnapshot {
 unsigned int g_soundSent = 0, g_soundCulled = 0, g_soundPositional = 0;

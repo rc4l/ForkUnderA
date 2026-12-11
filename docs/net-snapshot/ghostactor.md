@@ -81,8 +81,7 @@ twice (netacsqueries). At level 3 the mirror is all there is: it is in the block
 is, where a client's traces and area searches find it, and blocks only inside the collide band,
 `MF_NOCLIP` keeping a far one from blocking or being stood on (`ComputeMirrorLinked`). The wire's
 corpse bit clears its `MF_SHOOTABLE` and `MF_SOLID`, as a server's death does, so a hitscan passes
-a corpse (`ComputeMirrorLifeFlags`). `fua_csnap_mirror_link` 0 keeps the old rule, linked only in
-the band, for the relink A/B.
+a corpse (`ComputeMirrorLifeFlags`).
 When a ghost leaves, the server having removed its actor, the legacy copy goes with it
 (`ComputeLeaveDestroysLegacy`): kept hidden, an exploded rocket outlived the server's for good, since a
 client never explodes a server's missile itself. Inventory is the exception, since a pickup also leaves
@@ -108,8 +107,8 @@ rather than the previous frame's:
    becomes a blocker inside `fua_csnap_collide_dist`, stops being one past a quarter further out,
    and never while the wire says corpse. Solid is `MF_NOCLIP` clear. The blockmap link is apart
    from it: a standing mirror is linked as its class is, any other only while solid, and a link
-   change unlinks before `MF_NOBLOCKMAP` changes and relinks after, which a flip of
-   `fua_csnap_mirror_link` takes too. Health is set too, but for a player's: `HealthBase` plus the
+   change unlinks before `MF_NOBLOCKMAP` changes and relinks after, since the flag gates the
+   unlink. Health is set too, but for a player's: `HealthBase` plus the
    wire's HEALTH, which is 0 wherever the server still sends `SERVERCOMMANDS_SetThingHealth`, so
    there a mirror keeps its class base. `GhostFoldApplied` sets it as each payload lands as well,
    so a script in that tic reads it however seldom the client draws. The TID is taken the same
@@ -463,12 +462,6 @@ group isn't taken.
 place, and `ComputeProbeStopsText`, `ComputeProbeStopText`, `ComputeProbeGravityText` and
 `ComputeProbeSeekersText` write the lines.
 
-On the server, `fua_snap_missileturns start` counts missile turns in flight from then, and
-`fua_snap_missileturns` prints them with the cost of re-sending their remainders, before markers
-(`ComputeFlightTurnsText`, `SNAP_ENTER_VELFRAC_BYTES` each). A turn (`ComputeFlightTurn`) is any
-velocity change other than the steady Z change of the tics before, while the missile moved on
-both; a bounce counts once.
-
 ## Data structures
 
 Per id, for the whole id space and allocated on first use: the mirror pointer (`g_mirror`) with the
@@ -734,13 +727,11 @@ off), `fua_csnap_smooth_ballistic` (0, for ballistic missiles; the census still 
 `fua_csnap_smooth_entities` (1: remote players; 0 none, 2 all; a held ghost outside it slides over
 its tic, as stock), `fua_csnap_recmirror` (record one drawn-state change in N to a client recording;
 0 none), `fua_csnap_loopcensus` (off; the loop-hint census's shadow state machines),
-`fua_csnap_mirror_link` (on: a standing mirror is in the blockmap as its class is; 0 the band-only
-link, for the relink A/B), `fua_csnap_missileprobe` (off; the missile probe). Of these only
-`fua_csnap_recmirror`, `fua_csnap_loopcensus`, `fua_csnap_mirror_link` and `fua_csnap_missileprobe`
-are dev-mode tools; the rest set how the game
-looks, which is a player's choice on any server. Stock's
-`nomonsterinterpolation` draws a walking monster's steps as they land, and `cl_capfps` draws every
-actor at its tic's end; the recorder logs both.
+`fua_csnap_missileprobe` (off; the missile probe). Of these only `fua_csnap_recmirror`,
+`fua_csnap_loopcensus` and `fua_csnap_missileprobe` are dev-mode tools; the rest set how the game
+looks, which is a player's choice on any server. Stock's `nomonsterinterpolation` draws a walking
+monster's steps as they land, and `cl_capfps` draws every actor at its tic's end; the recorder logs
+both.
 
 `fua_csnap_ghostinfo [n | class]` prints what the client holds for the nearest ghosts, or for every
 ghost of one class.
@@ -852,19 +843,17 @@ the 100% line gate:
   and after a turn, the turn's own aside; the marks taken once; a trail only from the stop to
   Death; settling; finishing with Death with the stop, after it or never, each clear and a trail;
   the drawn places kept half a tic apart, the oldest out; the drawn place interpolated, exact, the
-  nearer within a tic, or none; the server's turn test
-  (straight, falling, a change, the first, a stop, a bounce once); and the five lines.
+  nearer within a tic, or none; and the four lines.
 - `computation/shot_compute_test.cpp`: a server spawn counted only when its class was predicted in
   the window (`ComputeShotPuffCandidate`), a server puff doubling the predicted one it lands on,
   class, place and time each refusing a pair at its edge, and each predicted puff pairing once,
   oldest first (`ComputeShotPuffPair`).
 - `computation/follow_compute_test.cpp`, the parts this page owns: a standing mirror linked as its
-  class is under the link rule and only while solid otherwise or beside a legacy copy
-  (`ComputeMirrorLinked`), a corpse's life bits cleared and a raised one's put back
-  (`ComputeMirrorLifeFlags`), `MF_FRIENDLY` taken only where the server carries it
-  (`ComputeMirrorCarriedFlag`), the box scan only for a walker above its centre's floor
-  (`ComputeMirrorFloorScan`), and a script's removal hiding a present ghost's mirror until it
-  leaves or a new occupant enters, a re-sent enter keeping it (`ComputeMirrorHidden`).
+  class is and one beside a legacy copy only while solid (`ComputeMirrorLinked`), a corpse's life
+  bits cleared and a raised one's put back (`ComputeMirrorLifeFlags`), `MF_FRIENDLY` taken only
+  where the server carries it (`ComputeMirrorCarriedFlag`), the box scan only for a walker above its
+  centre's floor (`ComputeMirrorFloorScan`), and a script's removal hiding a present ghost's mirror
+  until it leaves or a new occupant enters, a re-sent enter keeping it (`ComputeMirrorHidden`).
 - `computation/earlycall_compute_test.cpp`: a resolved call running now, an unresolved one waiting
   up to the cap (`ComputeEarlyCallQueue`), and a waiting call's fate: an actor found winning, a
   departed id or stopped traffic running with none, and neither bound alone expiring it

@@ -36,6 +36,8 @@ export const SPOTS = [
   { name: "quiet", cls: "ZxQuiet", ed: 20475, at: [1408, 640] },
 ];
 export const GUNNER_X = 128, WALL_X = 1792, ROOM_Y = 768;
+// [Kaori-Chani] Each gunner's radius, and each rocket's, stock's Rocket's as ZxSmokeRocket's.
+export const GUNNER_RADIUS = 16, ROCKET_RADIUS = 11;
 // [Kaori-Chani] How far off a lane's line or a spot, or past a lane's end, a smoke actor may be.
 export const PATH_SLACK = 16;
 // [Kaori-Chani] Stock's smoke cadence, a spawn each fourth tic a rocket ticks with its trail on.
@@ -55,7 +57,7 @@ const gunnerDecorate = ({ gunner, ed, rocket }) => `
 Actor ${gunner} ${ed}
 {
   Monster
-  Radius 16
+  Radius ${GUNNER_RADIUS}
   Height 56
   Health 1000
   +LOOKALLAROUND
@@ -79,7 +81,7 @@ export const DECORATE = `${LANES.map(gunnerDecorate).join("")}
 Actor ZxSmokeRocket
 {
   Projectile
-  Radius 11
+  Radius ${ROCKET_RADIUS}
   Height 8
   Speed ${SPEED}
   Damage 0
@@ -185,7 +187,7 @@ export const spotOf = (r) => SPOTS.find((spot) => (Math.abs(r.x - spot.at[0]) <=
   && (Math.abs(r.y - spot.at[1]) <= PATH_SLACK));
 
 // [Kaori-Chani] Each lane's rockets' flights, by net id, from the server's reads: the first and
-// last tic each was read a missile.
+// last tic each was read a missile, which judge the volley, not the smoke.
 export function flights(reads) {
   const byLane = Object.fromEntries(LANES.map((lane) => [lane.name, new Map()]));
   for (const { tic, rows } of reads) {
@@ -201,16 +203,19 @@ export function flights(reads) {
   return byLane;
 }
 
-// [Kaori-Chani] The smoke a lane's flights make at stock's cadence: the tic a rocket hits in runs
-// its smoke before the move, so its trail ticks one tic past its last read as a missile, and a cut
-// rocket's is on for its first CUT_TICS tics alone.
-export function expectedSmoke(lane, byId) {
-  let n = 0;
-  for (const { first, last } of byId.values()) {
-    const ticks = last - first + 2;
-    n += Math.floor((lane.cut ? Math.min(ticks, lane.cut) : ticks) / PERIOD);
-  }
-  return n;
+// [Kaori-Chani] The tics a rocket's trail ticks, its moves to the wall and the one it hits on,
+// from its spawn step, halved under the gunner's radius as P_CheckMissileSpawn does.
+export function flightTics() {
+  let step = SPEED;
+  do step /= 2; while (step >= GUNNER_RADIUS);
+  return Math.floor((WALL_X - ROCKET_RADIUS - (GUNNER_X + step)) / SPEED) + 1;
+}
+
+// [Kaori-Chani] The smoke a lane's volley makes at stock's cadence, from the map, as the server's
+// reads skip tics under load; a cut rocket's trail is on for its first CUT_TICS tics alone.
+export function expectedSmoke(lane) {
+  const ticks = flightTics();
+  return VOLLEY * Math.floor((lane.cut ? Math.min(ticks, lane.cut) : ticks) / PERIOD);
 }
 
 // [Kaori-Chani] Smoke that held a net id over a machine's reads: the most in one read, and how
@@ -340,12 +345,13 @@ export async function judgeNetplay(set, label, { config } = {}) {
   await cap.exec(sc, "puke 1", { quietMs: 100 });
   const [serverReads, ...clientReads] = await reading;
   const byLane = flights(serverReads);
-  const expected = Object.fromEntries([...LANES.map((lane) =>
-    [lane.name, expectedSmoke(lane, byLane[lane.name])]), ["chimney", CHIMNEY_SMOKE]]);
-  const serverCounts = smokeCounts(await actorRows(sc, { all: true }));
-  faults.push(...serverFaults(byLane, serverCounts).map((f) => `${who(set.server)}: ${f}`));
+  const expected = Object.fromEntries([...LANES.map((lane) => [lane.name, expectedSmoke(lane)]),
+    ["chimney", CHIMNEY_SMOKE]]);
+  // [Kaori-Chani] The clients first, as a volley's first puffs end about a second after the read.
   const counts = new Map();
   for (const m of set.clients) counts.set(m, smokeCounts(await actorRows(m.c, { all: true })));
+  const serverCounts = smokeCounts(await actorRows(sc, { all: true }));
+  faults.push(...serverFaults(byLane, serverCounts).map((f) => `${who(set.server)}: ${f}`));
   for (const m of set.clients)
     faults.push(...clientSmokeFaults(counts.get(m), expected, judged)
       .map((f) => `${who(m)}: ${f}`));

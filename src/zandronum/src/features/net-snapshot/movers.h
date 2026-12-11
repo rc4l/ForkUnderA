@@ -91,8 +91,8 @@ void MoverCountPlaneSuppressed();
 void MoverCountLinkSuppressed();
 void MoverCountMidtexSuppressed();
 // One call per write site, folding the reference's test and its count: a plane a record owns,
-// or one linked to it, must not take an absolute write.
-bool MoverSkipsPlaneWrite( sector_t *sec, bool bCeiling );
+// or one linked to it, must not take an absolute write; the owner's GONE writes `height`.
+bool MoverSkipsPlaneWrite( sector_t *sec, bool bCeiling, fixed_t height );
 // The same for a 3D midtexture's y offset on such a plane, which records move.
 bool MoverSkipsMidtexY( line_t *line );
 // Client map reset window; see g_moverResetOpen.
@@ -187,6 +187,7 @@ struct SnapMoverClientStats
 	unsigned int	gonePlane[SNAPMV_STATCLASSES];	// planes taken from a gone record
 	unsigned int	goneWorst[SNAPMV_STATCLASSES];	// largest of those, fixed units
 	unsigned int	planeSuppressed;// legacy plane verifications skipped
+	unsigned int	goneMetHeld;	// GONEs that met one of those, held for them
 	unsigned int	linkSuppressed;	// the same, for a plane linked to an owned one
 	unsigned int	midtexSuppressed;// mid y offsets skipped on an owned plane's lines
 	unsigned int	resetsOpened;	// client map reset windows opened, never reset

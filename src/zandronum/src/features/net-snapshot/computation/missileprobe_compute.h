@@ -144,24 +144,6 @@ struct SnapProbeDrawn
 	fixed_t	x, y, z;
 };
 
-// The server's view of one missile's velocity from tic to tic.
-struct SnapTurnTrack
-{
-	bool	hasLast = false;
-	bool	hasDVelZ = false;
-	bool	turned = false;
-	fixed_t	lastV[3] = { 0, 0, 0 };
-	fixed_t	lastDVelZ = 0;
-};
-
-// [Kaori-Chani] What ComputeFlightTurn saw: none, a turn, or this missile's first.
-enum
-{
-	SNAPTURN_NONE,
-	SNAPTURN_TURN,
-	SNAPTURN_FIRST
-};
-
 namespace zx { namespace netsnapshot {
 
 // [Kaori-Chani] The early test's case from its inputs and its decision, spawns: held, else what
@@ -206,10 +188,6 @@ void ComputeProbeDrawnKeep(SnapProbeDrawn *drawn, unsigned int &n, const SnapPro
 bool ComputeProbeDrawnOff(const SnapProbeDrawn *drawn, unsigned int n, int tic,
 	fixed_t x, fixed_t y, fixed_t z, double &off);
 
-// [Kaori-Chani] The server's turn test for one missile this tic: a change other than the steady Z
-// change of the tics before, while it moved on both.
-int ComputeFlightTurn(SnapTurnTrack &t, fixed_t vx, fixed_t vy, fixed_t vz);
-
 // [Kaori-Chani] The window's stops line, with `top` the classes most often late, missing or
 // trailing.
 void ComputeProbeStopsText(const SnapProbeTotals &tot, const char *top, char *text,
@@ -227,10 +205,6 @@ void ComputeProbeGravityText(const SnapProbeTotals &tot, const char *top, const 
 // [Kaori-Chani] The window's seekers line, with `top` the classes that turned most.
 void ComputeProbeSeekersText(const SnapProbeTotals &tot, const char *top, char *text,
 	unsigned int size);
-
-// [Kaori-Chani] The server's turns line: its turns, the missiles that made them and the tics.
-void ComputeFlightTurnsText(unsigned int turns, unsigned int missiles, unsigned int tics,
-	char *text, unsigned int size);
 
 }} // namespace zx::netsnapshot
 

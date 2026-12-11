@@ -75,58 +75,6 @@ uint32_t ComputeFlagApply(int word, uint32_t mirror, uint32_t cls, uint32_t carr
 // script's change reaches, and the class's for the rest, which the module forces on every mirror.
 uint32_t ComputeStopWord(int word, uint32_t mirror, uint32_t cls);
 
-// [Kaori-Chani] Adds one to each bit's count that differs between two captures' words, for the
-// report's records per flag bit.
-void ComputeFlagBitTally(const SnapFlagWords& was, const SnapFlagWords& now,
-	uint64_t counts[SNAP_FLAGWORDS][32]);
-
-// [Kaori-Chani] One bit's count, as the report lists it.
-struct SnapFlagBitCount { int word; uint32_t bit; uint64_t recs; };
-
-// [Kaori-Chani] The `max` bits most counted, most first and in word and bit order between equals,
-// returning how many it wrote.
-unsigned int ComputeFlagBitTop(const uint64_t counts[SNAP_FLAGWORDS][32], SnapFlagBitCount* out,
-	unsigned int max);
-
-// [Kaori-Chani] A word's name, as actor.h gives it.
-const char* ComputeFlagWordName(int word);
-
-// [Kaori-Chani] The forced bits the census counts, by index: SOLID, SHOOTABLE, NOBLOCKMAP,
-// NOGRAVITY, NOCLIP, NOINTERACTION and RF_INVISIBLE, which together are ComputeFlagForced's.
-#define SNAP_FORCED_BITS		7
-// [Kaori-Chani] The classes each bit's census names; changes by any further class are others.
-#define SNAP_FORCED_CLASSES		32
-
-// [Kaori-Chani] One class's changes of a forced bit.
-struct SnapForcedClassCount { uint32_t classId; uint64_t changes; };
-
-// [Kaori-Chani] Each forced bit's changes over a window, and the classes that made them.
-struct SnapForcedTally
-{
-	uint64_t changes[SNAP_FORCED_BITS];
-	uint64_t others[SNAP_FORCED_BITS];
-	unsigned int nClasses[SNAP_FORCED_BITS];
-	SnapForcedClassCount classes[SNAP_FORCED_BITS][SNAP_FORCED_CLASSES];
-};
-
-// [Kaori-Chani] An actor's forced bits, one bit an index, from its 14 words.
-uint32_t ComputeForcedPack(const uint32_t words[SNAP_FLAGWORDS]);
-
-// [Kaori-Chani] The forced bits that changed between two captures, less SOLID and SHOOTABLE
-// cleared on a corpse and set back as the corpse bit clears, which the mirror's corpse rule gets.
-uint32_t ComputeForcedChanged(uint32_t was, uint32_t now, bool corpseWas, bool corpseNow);
-
-// [Kaori-Chani] Adds a capture's changed forced bits to the tally, each against the class.
-void ComputeForcedTally(uint32_t changed, uint32_t classId, SnapForcedTally& tally);
-
-// [Kaori-Chani] A bit's `max` classes most counted, most first and in first-seen order between
-// equals, returning how many it wrote.
-unsigned int ComputeForcedTop(const SnapForcedTally& tally, int bit, SnapForcedClassCount* out,
-	unsigned int max);
-
-// [Kaori-Chani] A forced bit's name, as actor.h gives it.
-const char* ComputeForcedBitName(int bit);
-
 }} // namespace zx::netsnapshot
 
 #endif

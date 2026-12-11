@@ -7566,7 +7566,7 @@ void ServerCommands::SetSectorFloorPlane::Execute()
 {
 	// [Kaori-Chani] features/net-snapshot: a plane a record owns, or one linked to it, is
 	// corrected there, and this absolute write would undo it.
-	if ( zx::netsnapshot::MoverSkipsPlaneWrite( sector, false ))
+	if ( zx::netsnapshot::MoverSkipsPlaneWrite( sector, false, height ))
 		return;
 
 	// Calculate the change in floor height.
@@ -7601,7 +7601,7 @@ void ServerCommands::SetSectorFloorPlane::Execute()
 void ServerCommands::SetSectorCeilingPlane::Execute()
 {
 	// [Kaori-Chani] features/net-snapshot: as in SetSectorFloorPlane.
-	if ( zx::netsnapshot::MoverSkipsPlaneWrite( sector, true ))
+	if ( zx::netsnapshot::MoverSkipsPlaneWrite( sector, true, height ))
 		return;
 
 	// Calculate the change in ceiling height.

@@ -102,3 +102,18 @@ void zx::netsnapshot::ComputePolyCompareKey(SnapMoverPoly& s)
 		e.xSpeed = e.ySpeed = 0;
 	}
 }
+
+void zx::netsnapshot::ComputeHoldWrite(SnapHeldWrite& held, fixed_t d)
+{
+	held.bHave = true;
+	held.d = d;
+}
+
+bool zx::netsnapshot::ComputeTakeHeldWrite(SnapHeldWrite& held, fixed_t& d)
+{
+	if (held.bHave == false)
+		return false;
+	d = held.d;
+	held.bHave = false;
+	return true;
+}

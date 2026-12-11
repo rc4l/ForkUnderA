@@ -47,7 +47,8 @@ record applied now, or replayed from the hold later, then goes through `snapmv_A
 5. checks the plane's occupant by class and generation, evicting another mover for a live record and
    ending a tracked occupant for a GONE;
 6. applies it: finds or makes the thinker and calls its `SnapApply`, or for a GONE writes the plane
-   it carries (`MoverApplyGonePlane`) and destroys the thinker.
+   it carries, or a newer write its ownership held back (`MoverApplyGonePlane`), and destroys the
+   thinker.
 
 `MoverSetResetCount`, from `DestroyAllSectorMovers` and `SnapJoin`, replays the hold for that count
 in arrival order and ticks each replayed mover forward through its own `Tick` by the gametics since
@@ -79,7 +80,10 @@ questions its own state used to answer, one call a site:
   to be told, which takes the class for the same reason.
 - `MoverSkipsPlaneWrite`, `MoverSkipsMidtexY`: whether a legacy plane or midtexture write must stand
   aside for what a record owns, counted apart (`MoverCountPlaneSuppressed`,
-  `MoverCountLinkSuppressed`, `MoverCountMidtexSuppressed`).
+  `MoverCountLinkSuppressed`, `MoverCountMidtexSuppressed`). A plane write the owner refused is
+  held for its GONE (`ComputeHoldWrite`), which writes it in place of its own plane in
+  `MoverApplyGonePlane` (`ComputeTakeHeldWrite`), counted on the `[snap] movers` line; a new owner,
+  a map reset, a gate flip and a new stream drop it.
 - `MoverDiscardsSectorVeto`, `MoverDiscardsAttachedVeto`, `MoverCountNoBlock`,
   `MoverCountAttachedVeto`: the vetoes a client overrides, since its movers must not stall on actors
   it does not own, and the counts that say how often it did.
@@ -95,6 +99,8 @@ questions its own state used to answer, one call a site:
   client's `[snap] movers`, gate and scroller lines.
 - `SnapLinkEdge` (`computation/mover_compute.h`): one edge of the sector link graph, shared by the
   write order and the census.
+- `SnapHeldWrite` (`computation/mover_compute.h`): the write a plane's record owner refused, per
+  plane and sector, rebuilt when the stream epoch moves.
 
 ## Public functions
 
@@ -157,6 +163,8 @@ The movers' decisions (`computation/mover_compute.h`), also used by `polyobj.cpp
 - `ComputeMoverClassName`: a class's name for the reports, "?" past the classes.
 - `ComputeMoverNoFlags`: the flags that narrow a GONE off a plane set.
 - `ComputePolyTurns`: whether a polyobject action rotates (rotate, swing) rather than translates.
+- `ComputeHoldWrite`, `ComputeTakeHeldWrite`: keep the newest write a record owner refused, and give
+  it to the owner's GONE once.
 - `ComputePolyCompareKey`: a polyobject capture with the phases its dirty compare leaves out zeroed:
   its position and angle, and each entry's speeds and countdowns. Every speed change they hide is
   the last-step clamp, which the client derives, or a door reversal, which flips `close` and
@@ -215,7 +223,7 @@ Each site carries a `[Kaori-Chani]` line. Fifteen stock files call this header:
 the unit's lines and branches: link order (no links, a chain, a diamond with a long side, a link
 driving both planes, a cycle with a sector behind it, and a type driving neither) and mover records
 (every class's name and one past them, each plane set's flags, each action type, and the compare
-key's cleared and kept fields).
+key's cleared and kept fields), and the held write (none held, the newer of two, taken once).
 
 The bodies' codec is `format_test.cpp`'s ([format.md](format.md)). Behaviour is checked live:
 `fua_snap_planedump` diffed across server and clients with the movers stopped (the Phase 5

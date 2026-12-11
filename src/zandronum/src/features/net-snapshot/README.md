@@ -567,9 +567,9 @@ Each hook is one call from a stock file into the module, listed here as it lands
       one. The mirrors didn't make it, and the `[snap] shots` line counts both routes; the fix
       changes legacy traffic and the puff's net id, so it waits for step 3's command sweep.
     - **The relink cost:** a linked mirror pays a blockmap unlink and link on each move. The
-      ghostframe line times the relinks in a diagnostics build and counts `linked`, and the
-      dev-mode `fua_csnap_mirror_link 0` puts back the band-only link, so `abperf` can compare
-      the two in one session.
+      ghostframe line times the relinks in a diagnostics build and counts `linked`; against the
+      band-only link they took 0.002-0.003 ms a frame more, with no consistent difference in
+      frame time (design.md 9.3).
   - **A mirror's floor is settled where it stands** at its creation and each relink
     (`ghost_SettleFloor`), since a relink sets none and a mirror otherwise kept its spawn floor
     for life (`netmonsterstairs`): the centre sector's planes, and for a walker standing above
@@ -593,10 +593,7 @@ Each hook is one call from a stock file into the module, listed here as it lands
   - **A mirror's flag words are the server's** at level 3, where the legacy `SetThingFlags` is
     suppressed: the record's FLAGS group carries each word's difference from the class's, but for
     the bits the module sets on a mirror, `MF_FRIENDLY` and the engine-internal list in
-    `computation/flags_compute.cpp`, the one place to edit it. The server's `[snap] flags` line
-    counts records per flag bit over each window, and `[snap] flags forced` the forced bits a
-    non-player actor changed after its enter, by class, at any level; no fuactl parser reads
-    either.
+    `computation/flags_compute.cpp`, the one place to edit it.
   - **A mirror is as big as the server's actor** at every level: the record's SIZE group carries
     a non-player's radius and height off the class's, which the mirror takes through `SetSize`, so
     its wall clamp and collision read the server's size, not its class's. A player mirror takes

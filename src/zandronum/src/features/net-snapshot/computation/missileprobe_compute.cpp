@@ -12,7 +12,6 @@
 #include <math.h>
 #include <stdio.h>
 
-#include "features/net-snapshot/format.h"		// SNAP_ENTER_VELFRAC_BYTES
 #include "features/net-snapshot/computation/missileprobe_compute.h"
 
 // [Kaori-Chani] One QuantVel step in 16.16 units, the least change a record can carry.
@@ -283,40 +282,6 @@ bool zx::netsnapshot::ComputeProbeDrawnOff(const SnapProbeDrawn *drawn, unsigned
 	return true;
 }
 
-int zx::netsnapshot::ComputeFlightTurn(SnapTurnTrack &t, fixed_t vx, fixed_t vy, fixed_t vz)
-{
-	if ((vx == 0) && (vy == 0) && (vz == 0))
-	{
-		t.hasLast = false;
-		t.hasDVelZ = false;
-		return SNAPTURN_NONE;
-	}
-	if (t.hasLast == false)
-	{
-		t.hasLast = true;
-		t.hasDVelZ = false;
-		t.lastV[0] = vx;
-		t.lastV[1] = vy;
-		t.lastV[2] = vz;
-		return SNAPTURN_NONE;
-	}
-	const fixed_t dvz = vz - t.lastV[2];
-	const bool bTurned = (vx != t.lastV[0]) || (vy != t.lastV[1])
-		|| (t.hasDVelZ && (dvz != t.lastDVelZ));
-	t.lastV[0] = vx;
-	t.lastV[1] = vy;
-	t.lastV[2] = vz;
-	// [Kaori-Chani] A turn forgets the steady Z change, so a bounce counts once and not twice.
-	t.hasDVelZ = (bTurned == false);
-	t.lastDVelZ = dvz;
-	if (bTurned == false)
-		return SNAPTURN_NONE;
-	if (t.turned)
-		return SNAPTURN_TURN;
-	t.turned = true;
-	return SNAPTURN_FIRST;
-}
-
 void zx::netsnapshot::ComputeProbeStopsText(const SnapProbeTotals &tot, const char *top,
 	char *text, unsigned int size)
 {
@@ -393,13 +358,4 @@ void zx::netsnapshot::ComputeProbeSeekersText(const SnapProbeTotals &tot, const 
 		" units, straight flight avg %.1f | top:%s", tot.turnMirrors, tot.turns,
 		probe_Avg(tot.turnSum, tot.turnN), tot.turnMax, probe_Avg(tot.straightSum, tot.straightN),
 		top);
-}
-
-void zx::netsnapshot::ComputeFlightTurnsText(unsigned int turns, unsigned int missiles,
-	unsigned int tics, char *text, unsigned int size)
-{
-	snprintf(text, size, "[snap] missile turns: %u in flight on %u missiles over %u tics"
-		" | remainders %u B each (SNAP_ENTER_VELFRAC_BYTES), %.1f KB before markers", turns,
-		missiles, tics, (unsigned int)SNAP_ENTER_VELFRAC_BYTES,
-		(double)turns * (double)SNAP_ENTER_VELFRAC_BYTES / 1024.0);
 }

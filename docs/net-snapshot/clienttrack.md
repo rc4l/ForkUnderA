@@ -75,7 +75,7 @@ that never arrived.
    without it stalls the client's reconciliation cursor.
 7. **Branch events**, queued as the entities are classified and written ahead of the drain on at
    most `SNAPCL_EVENT_SHARE_PCT` of the budget. Delivery is blind copies, then drop:
-   `fua_snap_event_copies` on consecutive frames, a death `SNAPCL_EVENT_TERMINAL_COPIES` times
+   `SNAPCL_EVENT_COPIES` on consecutive frames, a death `SNAPCL_EVENT_TERMINAL_COPIES` times
    `SNAPCL_EVENT_TERMINAL_SPACING` frames apart. Not retried on loss, since the ack history proves
    a loss only after `SNAP_REORDER_WINDOW`, when a death's sequence has ended, and not reliable,
    whose backlog grows without bound for a stalled client: a stale flinch is worth nothing, and the
@@ -166,7 +166,7 @@ The scoring (`computation/interest_compute.h`):
 - `ComputeRefreshBand`: `SNAPCL_TIER_REFRESH` for a held record owing position,
   `SNAPCL_TIER_ANIMREFRESH` for one owing only appearance.
 - `ComputeEventDelivery`: a branch event's copies, spacing and deadline (`SNAPCL_EVENT_DEADLINE`,
-  `SNAPCL_EVENT_TERMINAL_COPIES`, `SNAPCL_EVENT_TERMINAL_SPACING`).
+  `SNAPCL_EVENT_COPIES`, `SNAPCL_EVENT_TERMINAL_COPIES`, `SNAPCL_EVENT_TERMINAL_SPACING`).
 - `ComputeOwnEnterBucket`: the own-missile census's wait buckets.
 - `ComputeBandQuota` (`SnapBandQuota`): a refresh band's quota for one client, cycling its
   population in the band's interval and cut to its ceiling, and whether that client has just
@@ -221,7 +221,7 @@ Report readings, per frame or per window (each feeds a `[snap]` line):
 
 ## Settings
 
-All server only. Archived: `fua_snap_event_copies` (1), `fua_snap_missile_share` (20). Unarchived:
+All server only. Archived: `fua_snap_missile_share` (20). Unarchived:
 `fua_snap_missile_predict` (16 units; 0 off), `fua_snap_appear_predict` (on),
 `fua_snap_appear_exempt` (on; off only to price the control group), `fua_snap_animref_interval` (115
 tics), `fua_snap_refresh_max` (40 records a frame; 0 uncapped), `fua_snap_wirecensus` (the encoding

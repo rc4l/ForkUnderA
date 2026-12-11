@@ -9,7 +9,7 @@ import { GUNNER_TID, VOLLEY, SMOKE, STOCK_SMOKE, MF_MISSILE, RF_INVISIBLE, SMOKE
   LANES, SPOTS, GUNNER_X, WALL_X, PATH_SLACK, CUT_X, CUT_SLACK, WAIT_TICS, CHIMNEY_SMOKE,
   DECORATE, SCRIPTS, CONFIGS, CLIENT_CVARS, buildSmokeMap, buildSmokePk3, laneOf, spotOf, flights,
   expectedSmoke, netIdSmoke, smokeCounts, serverFaults, clientSmokeFaults, marginsText, savingText,
-  judgedPlaces } from "../scenarios/netsmoketrail.mjs";
+  judgedPlaces, flightTics } from "../scenarios/netsmoketrail.mjs";
 
 const lane = (name) => LANES.find((l) => l.name === name);
 const spot = (name) => SPOTS.find((s) => s.name === name);
@@ -102,11 +102,12 @@ test("flights keep each lane's missiles by net id, first and last tic read as on
   assert.equal(byLane.child.size, 0);
 });
 
-test("expectedSmoke runs stock's cadence a tic past the flight, a cut lane only to its cut", () => {
-  const byId = new Map([[1, { first: 0, last: 81 }], [2, { first: 4, last: 5 }]]);
-  assert.equal(expectedSmoke(lane("own"), byId), 20 + 0);
-  assert.equal(expectedSmoke(lane("cut"), byId), Math.floor(CUT_TICS / 4) + 0);
-  assert.equal(expectedSmoke(lane("own"), new Map([[1, { first: 0, last: 2 }]])), 1);
+test("expectedSmoke runs stock's cadence over the map's flight, a cut lane only to its cut", () => {
+  // [Kaori-Chani] Spawned 10 past the gunner, 82 moves to the wall and the 83rd hits it.
+  assert.equal(flightTics(), 83);
+  assert.equal(expectedSmoke(lane("own")), VOLLEY * 20);
+  assert.equal(expectedSmoke(lane("child")), VOLLEY * 20);
+  assert.equal(expectedSmoke(lane("cut")), VOLLEY * Math.floor(CUT_TICS / 4));
 });
 
 test("netIdSmoke gives the peak and each coming of a net id'd puff, by the pick", () => {

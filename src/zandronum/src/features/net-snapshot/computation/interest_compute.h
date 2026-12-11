@@ -70,6 +70,8 @@
 #define SNAPCL_BALLISTIC_FLOOR	1	// and for ballistic ones, which extrapolate and can afford one more
 #define SNAPCL_CONE_NEAR		1024	// radius inside which the view cone does not cull
 #define SNAPCL_TERMINAL_MAX		12	// terminal-sequence promotions a frame
+// [Kaori-Chani] Any other event's copies: one is enough for a flinch (design.md 5.5).
+#define SNAPCL_EVENT_COPIES				1
 #define SNAPCL_EVENT_TERMINAL_COPIES	3	// a death event's copies, and the frames between them
 #define SNAPCL_EVENT_TERMINAL_SPACING	3
 
@@ -143,10 +145,9 @@ unsigned int ComputeTier(const SnapTierIn& in, SnapTierOut& out);
 
 // A branch event's copies, the frames between them and its deadline:
 // terminal events on SNAPCL_EVENT_TERMINAL_COPIES and _SPACING, the rest on
-// `eventCopies` (fua_snap_event_copies) one frame apart, clamped to 1-4 copies
-// and 1-5 frames.
-void ComputeEventDelivery(bool bTerminal, int eventCopies, unsigned int& copies,
-	unsigned int& spacing, unsigned int& deadline);
+// SNAPCL_EVENT_COPIES one frame apart.
+void ComputeEventDelivery(bool bTerminal, unsigned int& copies, unsigned int& spacing,
+	unsigned int& deadline);
 
 // The own-missile census's bucket for a wait in tics: 0, 1, 2, 3-4, 5-8, 9+.
 unsigned int ComputeOwnEnterBucket(int wait);
