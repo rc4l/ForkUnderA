@@ -64,6 +64,7 @@
 #include "features/net-snapshot/computation/sample_compute.h"
 #include "features/net-snapshot/computation/flags_compute.h"
 #include "features/net-snapshot/computation/statecode_compute.h"	// [Doruk-Aksoy] frames by DeHackEd number
+#include "features/net-snapshot/computation/legacy_compute.h"	// [Doruk-Aksoy] ComputeMirrorCountsTotals
 #include "d_dehacked.h"	// [Doruk-Aksoy] DEH_FrameByNumber
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] ReadFlagWords, the words' one reader
 #include "features/net-snapshot/computation/smooth_compute.h"
@@ -1793,6 +1794,12 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 	level.DefaultSkybox = pDefaultSkybox;
 	if (pActor == NULL)
 		return NULL;
+	// [Doruk-Aksoy] Below level 3 the legacy copy already counted, so the mirror's spawn takes its own count back.
+	if (ComputeMirrorCountsTotals(LegacyLevel(), SNAPLEGACY_EXISTENCE) == false)
+	{
+		level.total_monsters -= pActor->CountsAsKill();
+		level.total_items -= ((pActor->flags & MF_COUNTITEM) != 0);
+	}
 	// A new mirror, including one recreated after a hard resync, draws its
 	// target: nothing to interpolate from.
 	if ((g_smooth != NULL) && (id < SNAP_MAXID))

@@ -14,6 +14,9 @@ namespace zx { namespace netsnapshot {
 // [Doruk-Aksoy] Whether a suppressed animation command goes anyway: its spawn went legacy and no capture has carried it yet, as ZDoom Wars' drops that jump to Stop in their first tic.
 bool ComputeAnimGoesBeforeCarry(bool spawnWentLegacy, bool carried);
 
+// [Doruk-Aksoy] Whether a client's mirror counts toward the map's monster and item totals: only where no legacy copy exists to count instead (level 3).
+bool ComputeMirrorCountsTotals(int legacyLevel, int existenceLevel);
+
 }} // namespace zx::netsnapshot
 
 #endif // __SNAP_LEGACY_COMPUTE_H__

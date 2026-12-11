@@ -10,4 +10,9 @@ bool ComputeAnimGoesBeforeCarry(bool spawnWentLegacy, bool carried)
 	return spawnWentLegacy && (carried == false);
 }
 
+bool ComputeMirrorCountsTotals(int legacyLevel, int existenceLevel)
+{
+	return legacyLevel >= existenceLevel;
+}
+
 }} // namespace zx::netsnapshot
