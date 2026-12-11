@@ -64,9 +64,10 @@ int FindActors(ScriptQueries &queries, int32_t id, int32_t x, int32_t y, int32_t
 // [Doruk-Aksoy] fua_FindActorsOfClass: every actor of the class on the map, sorted from the centre when one is given.
 int FindActorsOfClass(ScriptQueries &queries, int32_t id, const char *cls, bool subclasses, const int32_t *centre);
 
-// [Doruk-Aksoy] fua_FoundActor: the i-th result's handle, 0 once its actor is gone; fua_FoundCount: how many results.
+// [Doruk-Aksoy] fua_FoundActor: the i-th result's handle, 0 once its actor is gone; fua_FoundCount: how many results; fua_FoundTotal: how many matched before the cap.
 int32_t FoundActor(const ScriptQueries &queries, int32_t id, int index);
 int FoundCount(const ScriptQueries &queries, int32_t id);
+int FoundTotal(const ScriptQueries &queries, int32_t id);
 
 // [Doruk-Aksoy] From DLevelScript::Serialize: the script's queries, results included.
 void SerializeScript(FArchive &arc, ScriptQueries &queries);

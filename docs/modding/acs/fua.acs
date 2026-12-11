@@ -507,6 +507,8 @@ special
 	-24009:fua_SetActorUniform3f(5),
 	-24010:fua_SetActorUniform4f(6),
 	-24011:fua_SetActorUniform1i(3),
+	-24013:fua_InterceptTime(3,8),
+	-24014:fua_SpawnIntercept(4,15),
 	-24020:fua_GetActorHandle(1,2),
 	-24021:fua_HandleValid(1),
 	-24022:fua_HandlePointer(2),
@@ -530,6 +532,7 @@ special
 	-24046:fua_FindActorsOfClass(2,6),
 	-24047:fua_FoundActor(2),
 	-24048:fua_FoundCount(1),
+	-24049:fua_FoundTotal(1),
 	-24050:fua_TracerCreate(0),
 	-24051:fua_TracerFree(1),
 	-24052:fua_TracerClear(1),
@@ -1647,6 +1650,7 @@ special
 #define FQ_EXCLUDE 14
 #define FQ_2D 15
 #define FQ_EDGES 16
+#define FQ_CENTRE 17
 #define FQ_NONE 0
 #define FQ_NEAREST 32
 #define FQ_FARTHEST 33
@@ -1763,6 +1767,11 @@ special
 #define NETSTATE_SINGLE_MULTIPLAYER 1
 #define NETSTATE_CLIENT 2
 #define NETSTATE_SERVER 3
+#define FI_FIXEDSPEED 1
+#define FI_SETANGLE 2
+#define FI_TARGETZVEL 4
+#define FI_SETTRACER 8
+#define FI_FLATSOLVE 16
 #define PLAYERSTATUS_CHATTING 1<<0
 #define PLAYERSTATUS_TALKING 1<<1
 #define PLAYERSTATUS_INCONSOLE 1<<2

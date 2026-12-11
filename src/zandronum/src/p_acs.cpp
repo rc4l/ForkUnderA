@@ -115,6 +115,7 @@
 #include "computation/wadinfo_compute.h"   // [rc4l] ComputeIndexInRange, ComputeParentWadInfo
 #include "computation/maprotation_compute.h"   // [rc4l] ComputeSetsMapUsedStatus
 #include "computation/checkscript_compute.h"   // [rc4l] ComputeCheckScriptByName, ComputeCheckScriptNumber
+#include "computation/scriptcvar_compute.h"   // [Doruk-Aksoy] ComputeUserCVarPlayer
 #include "computation/acsautomap_compute.h"   // [rc4l] ComputeAutomapStatus
 #include "features/net-replication/rotation.h"   // [rc4l] SendMapUsedStatus
 #include "features/net-replication/translations.h"   // [Doruk-Aksoy] SendTranslationRange
@@ -127,6 +128,7 @@
 #include "features/warp/warp.h"   // [Doruk-Aksoy] ThingWarp, UZDoom's P_Thing_Warp
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] CallActorMaterialFunction
 #include "features/acsvec/acsvec.h"   // [Doruk-Aksoy] CallVecFunction
+#include "features/acs-intercept/acsintercept.h"   // [Doruk-Aksoy] leading a moving target, 24013-24014
 #include "features/acs-funcrefs/acsfuncrefs.h"   // [Doruk-Aksoy] PushFunctionRef, ResolveFunctionRef
 #include "features/decorate-uzdoom/uservars.h"
 #include "features/acs-parity/acsparity.h"   // [Doruk-Aksoy] UZDoom's ACS functions at UZDoom's numbers
@@ -150,6 +152,7 @@
 #include "features/acs-qzandronum/computation/acsqzandronum_compute.h"
 #include "features/decorate-uzdoom/mugshot.h"   // [Doruk-Aksoy] SetMugshotState to the activator's viewers
 #include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
+#include "features/effects/effects.h"   // [Doruk-Aksoy] IsStandIn, whose scripts run at once
 #include <cstddef>
 
 // [BB] A std::pair inside TArray inside TArray didn't seem to work.
@@ -5257,6 +5260,19 @@ void DLevelScript::DoSetActorProperty (AActor *actor, int property, int value)
 		}
 		break;
 
+	// [Doruk-Aksoy] Sent when it changed, since a client bounces its own copy of a missile.
+	case APROP_FUA_BounceFactor:
+	case APROP_FUA_WallBounceFactor:
+	{
+		fixed_t ZxActorExt::*field = ( property == APROP_FUA_BounceFactor ) ? &ZxActorExt::bouncefactor : &ZxActorExt::wallbouncefactor;
+		if ( actor->Ext().*field != fixed_t::FromRaw( value ))
+		{
+			actor->SetExt( field, fixed_t::FromRaw( value ));
+			zx::netreplication::SendThingProperty( actor, property );
+		}
+		break;
+	}
+
 	// [MGOOOOOO] features/burrow: sent when it changed, since a client burrows its own copy of a bouncer.
 	case APROP_FUA_BurrowDistance:
 	case APROP_FUA_BurrowEnterTime:
@@ -5413,6 +5429,8 @@ int DLevelScript::GetActorProperty (int tid, int property)
 	case APROP_FriendlySeeBlocks:	return zx::acsparity::FriendlySeeBlocks(actor);
 	case APROP_WaterDepth:	return zx::acsparity::WaterDepth(actor);
 	case APROP_FUA_ThruBits:	return static_cast<int>(actor->ThruBits);
+	case APROP_FUA_BounceFactor:	return actor->Ext().bouncefactor.Raw();
+	case APROP_FUA_WallBounceFactor:	return actor->Ext().wallbouncefactor.Raw();
 	case APROP_FUA_BurrowDistance:
 	case APROP_FUA_BurrowEnterTime:
 	case APROP_FUA_BurrowExitTime:
@@ -5483,6 +5501,8 @@ int DLevelScript::CheckActorProperty (int tid, int property, int value)
 		case APROP_FUA_BurrowCount:
 		case APROP_FUA_StickHostAlpha:
 		case APROP_FUA_HitSides:
+		case APROP_FUA_BounceFactor:
+		case APROP_FUA_WallBounceFactor:
 		case APROP_RejumpDelay:	// [rc4l] upstream left it out, so CheckActorProperty always said no
 			return (GetActorProperty(tid, property) == value);
 
@@ -6043,6 +6063,9 @@ enum EACSFunctions
 	ACSF_fua_SetActorUniform1i,			// (int tid, str uniform, int x)
 	// [Doruk-Aksoy] features/acsvec: what zt-bcc compiles vector length, unit, dot and cross to.
 	ACSF_fua_Vec,						// (operands..., int channel, int op)
+	// [Doruk-Aksoy] features/acs-intercept: a projectile leading a moving target.
+	ACSF_fua_InterceptTime,				// (int shooter, int target, fixed speed [, int flags [, fixed side, fixed forward, fixed up [, fixed zaim]]])
+	ACSF_fua_SpawnIntercept,			// (int shooter, int target, str type, fixed speed [, int flags [, side, forward, up [, angoff [, spawnside, spawnforward, spawnup [, time [, int newtid [, zaim]]]]]]])
 	// [Doruk-Aksoy] features/acs-handles: an actor named by a handle rather than a tid.
 	ACSF_fua_GetActorHandle = 24020,	// (int tid [, int aaptr])
 	ACSF_fua_HandleValid,				// (int h)
@@ -6072,6 +6095,7 @@ enum EACSFunctions
 	ACSF_fua_FindActorsOfClass,			// (int q, str cls [, bool subclasses [, fixed x, fixed y, fixed z]])
 	ACSF_fua_FoundActor,				// (int q, int i)
 	ACSF_fua_FoundCount,				// (int q)
+	ACSF_fua_FoundTotal,				// [Doruk-Aksoy] 24049, (int q)
 	// [Doruk-Aksoy] features/acs-traces: line traces kept in tracers, decided by their rules and a callback function.
 	ACSF_fua_TracerCreate = 24050,		// ()
 	ACSF_fua_TracerFree,				// (int t)
@@ -6112,12 +6136,13 @@ enum EACSFunctions
 
 static_assert(ACSF_fua_SetShaderEnabled == zx::acsshaders::kSetShaderEnabled && ACSF_fua_SetShaderUniform1i == zx::acsshaders::kSetShaderUniform1i, "the fua_ shader functions keep their numbers");
 static_assert(ACSF_fua_Vec == zx::acsvec::kVecFunction, "fua_Vec keeps its number");
+static_assert(ACSF_fua_InterceptTime == zx::acsintercept::kInterceptTime && ACSF_fua_SpawnIntercept == zx::acsintercept::kSpawnIntercept, "the fua_ intercept functions keep their numbers");
 static_assert(ACSF_fua_GetActorHandle == zx::acshandles::kGetActorHandle && ACSF_fua_SetActivatorHandle == zx::acshandles::kSetActivatorHandle, "the fua_ handle functions keep their numbers");
 static_assert(ACSF_fua_GetField == zx::acsfields::kGetField && ACSF_fua_SetField == zx::acsfields::kSetField, "the fua_ field functions keep their numbers");
 static_assert(ACSF_fua_HandlePlayer == zx::playerfields::kHandlePlayer && ACSF_fua_HandleMatches == zx::acsqueries::kHandleMatches, "the handle checks keep their numbers");
 static_assert(ACSF_fua_SetActorData == zx::acshandles::kSetActorData && ACSF_fua_ClearActorData == zx::acshandles::kClearActorData, "the fua_ actor data functions keep their numbers");
 static_assert(ACSF_fua_SetActorOrigin == zx::acsposition::kSetActorOrigin && ACSF_fua_SetActorSize == zx::acsposition::kSetActorSize, "the fua_ position functions keep their numbers");
-static_assert(ACSF_fua_QueryCreate == zx::acsqueries::kQueryCreate && ACSF_fua_FoundCount == zx::acsqueries::kFoundCount, "the fua_ query functions keep their numbers");
+static_assert(ACSF_fua_QueryCreate == zx::acsqueries::kQueryCreate && ACSF_fua_FoundCount == zx::acsqueries::kFoundCount && ACSF_fua_FoundTotal == zx::acsqueries::kFoundTotal, "the fua_ query functions keep their numbers");
 static_assert(ACSF_fua_TracerCreate == zx::acstraces::kTracerCreate && ACSF_fua_TraceRule == zx::acstraces::kTraceRule && ACSF_fua_LineTrace == zx::acstraces::kLineTrace
 	&& ACSF_fua_Trace == zx::acstraces::kTrace && ACSF_fua_TraceCallback == zx::acstraces::kTraceCallback
 	&& ACSF_fua_TraceHitCount == zx::acstraces::kTraceHitCount && ACSF_fua_SectorInfo == zx::acstraces::kSectorInfo, "the fua_ trace functions keep their numbers");
@@ -6286,16 +6311,12 @@ FBaseCVar *P_FindScriptCVar(AActor *activator, const char *cvarname)
 	// For userinfo cvars, redirect to GetUserCVar
 	if (cvar->GetFlags() & CVAR_USERINFO)
 	{
-		if (activator == NULL || activator->player == NULL)
-		{
-			// [BB] Compatibility with Zandronum 2.x: In CLIENTSIDE scripts,
-			// return the value belonging to the consoleplayer
-			if ( NETWORK_InClientMode() ) 
-				return FindUserCVar(consoleplayer, cvarname);
-
-			return NULL;
-		}
-		return FindUserCVar(int(activator->player - players), cvarname);
+		// [BB] Compatibility with Zandronum 2.x: In CLIENTSIDE scripts,
+		// return the value belonging to the consoleplayer
+		// [Doruk-Aksoy] Offline too, where UZDoom reads none, so an effect's script reads the player's own setting (docs/modding/acs/User_cvars.html).
+		const int player = zx::ComputeUserCVarPlayer((activator != NULL && activator->player != NULL) ? int(activator->player - players) : -1,
+			NETWORK_GetState() == NETSTATE_SERVER, consoleplayer);
+		return player < 0 ? NULL : FindUserCVar(player, cvarname);
 	}
 	return cvar;
 }
@@ -7585,6 +7606,21 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 		case ACSF_fua_Vec:
 			return zx::acsvec::CallVecFunction( activeBehavior, args, argCount );
 
+		// [Doruk-Aksoy] features/acs-intercept: shooter tid 0 is the activator, target tid 0 the shooter's target.
+		case ACSF_fua_InterceptTime:
+		case ACSF_fua_SpawnIntercept:
+		{
+			const bool spawn = ( funcIndex == ACSF_fua_SpawnIntercept );
+			AActor *shooter = SingleActorFromTID( args[0], activator );
+			if ( shooter == NULL )
+				return 0;
+			AActor *target = args[1] ? SingleActorFromTID( args[1], NULL ) : static_cast<AActor *>( shooter->target );
+			const zx::acsintercept::ShotArgs shot = zx::acsintercept::ComputeInterceptArgs( args, argCount, spawn );
+			if ( !spawn )
+				return zx::acsintercept::InterceptTime( shooter, target, shot );
+			return zx::acsintercept::SpawnIntercept( shooter, target, FBehavior::StaticLookupString( args[2] ), shot );
+		}
+
 		// [Doruk-Aksoy] features/acs-handles: tid 0 is the activator, and an aaptr follows a pointer first, as SetActivator does.
 		case ACSF_fua_GetActorHandle:
 			actor = SingleActorFromTID( args[0], activator );
@@ -7765,6 +7801,9 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 
 		case ACSF_fua_FoundCount:
 			return zx::acsqueries::FoundCount( fua_queries, args[0] );
+
+		case ACSF_fua_FoundTotal:
+			return zx::acsqueries::FoundTotal( fua_queries, args[0] );
 
 		case ACSF_fua_TracerCreate:
 			return zx::acstraces::TracerCreate( FuaTracers() );
@@ -9937,6 +9976,8 @@ static void AddScriptTranslationRange( FRemapTable *translation, const zx::trnsl
 int DLevelScript::RunScript ()
 {
 	zx::acsqz::ScriptRun qzRun;	// [Doruk-Aksoy] puts back an unlagged rewind this run took and left held
+	// [Doruk-Aksoy] features/effects: an effect actor's script draws from the effects' stream, as its record's would.
+	const zx::effects::RunScope fuaEffectDraws(activator != NULL && (activator->fua_flags & FUAF_EFFECT) != 0 && zx::effects::DrawsApart(activator));
 	DACSThinker *controller = DACSThinker::ActiveThinker;
 	ACSLocalVariables locals(localvars, numlocalvars);
 	ACSLocalArrays noarrays;
@@ -14208,6 +14249,10 @@ int P_StartScript (AActor *who, line_t *where, int script, const char *map, cons
 					return false;
 				}
 			}
+
+			// [Doruk-Aksoy] features/effects: an effect record's script runs now, while its stand-in holds the record.
+			if (zx::effects::IsStandIn(who))
+				flags |= ACS_WANTRESULT;
 
 			DLevelScript *runningScript = P_GetScriptGoing (who, where, script,
 				scriptdata, module, args, argcount, flags);

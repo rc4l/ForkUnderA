@@ -122,6 +122,7 @@ TEST(AcsArgCount, HandleFunctionsNeedTheirArguments)
 	EXPECT_EQ(Needed(24045), 5);   // [Doruk-Aksoy] fua_FindActors
 	EXPECT_EQ(Needed(24046), 2);   // [Doruk-Aksoy] fua_FindActorsOfClass
 	EXPECT_EQ(Needed(24048), 1);   // [Doruk-Aksoy] fua_FoundCount
+	EXPECT_EQ(Needed(24049), 1);   // [Doruk-Aksoy] fua_FoundTotal
 	EXPECT_EQ(Needed(24050), 0);   // [Doruk-Aksoy] fua_TracerCreate
 	EXPECT_EQ(Needed(24053), 3);   // [Doruk-Aksoy] fua_TraceRule
 	EXPECT_EQ(Needed(24054), 2);   // [Doruk-Aksoy] fua_TraceCallback
@@ -141,6 +142,8 @@ TEST(AcsArgCount, HandleFunctionsNeedTheirArguments)
 	EXPECT_EQ(Needed(24111), 0);   // [Doruk-Aksoy] GetNetworkState
 	EXPECT_EQ(Needed(24113), 0);   // [Doruk-Aksoy] UnlaggedRestore reads none
 	EXPECT_EQ(Needed(24116), 3);   // [Doruk-Aksoy] VelIntercept
+	EXPECT_EQ(Needed(24013), 3);   // [Doruk-Aksoy] fua_InterceptTime
+	EXPECT_EQ(Needed(24014), 4);   // [Doruk-Aksoy] fua_SpawnIntercept
 }
 
 TEST(AcsArgCount, ZDaemonsGetTeamScoreIsFoundPastTheDirectRange)
