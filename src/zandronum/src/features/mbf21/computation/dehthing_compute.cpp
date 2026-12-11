@@ -66,9 +66,10 @@ std::string ComputeDehPickupTag(const std::vector<DehTagDonor> &donors, const st
 	{
 		if (d.tag.empty() || !dehthing_SameText(d.pickupMessage, pickupMessage))
 			continue;
-		if (!found.empty() && !dehthing_SameText(found, d.tag))
+		if (found.empty())
+			found = d.tag;
+		else if (!dehthing_SameText(found, d.tag))
 			return std::string();
-		found = d.tag;
 	}
 	return found;
 }
