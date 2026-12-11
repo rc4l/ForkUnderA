@@ -80,6 +80,8 @@ static_assert(ZX_CHAN_NOSTOP == CHAN_NOSTOP, "channel mirror out of sync");
 static_assert(ZX_CHAN_OVERLAP == CHAN_OVERLAP, "channel mirror out of sync");
 static_assert(ZX_CHAN_LOCAL == CHAN_LOCAL && ZX_CHAN_SINGULAR == CHAN_SINGULAR, "channel mirror out of sync");
 static_assert(ZX_CHAN_EVICTED == CHAN_EVICTED && ZX_CHAN_QUEUED == CHAN_QUEUED, "channel mirror out of sync");
+static_assert(ZX_CHAN_FORGETTABLE == CHAN_FORGETTABLE && ZX_CHAN_TRANSIENT == CHAN_TRANSIENT && ZX_CHAN_FORCE == CHAN_FORCE, "channel mirror out of sync");
+static_assert(ZX_CHAN_RUMBLE == CHAN_RUMBLE && ZX_CHAN_NORUMBLE == CHAN_NORUMBLE, "channel mirror out of sync");
 static_assert(ZX_ROLLOFF_LOG == ROLLOFF_Log, "rolloff mirror out of sync");
 
 #include <cstddef>
@@ -1352,7 +1354,7 @@ static FSoundChan *S_StartSound(AActor *actor, const sector_t *sec, const FPolyO
 
 	// sound is paused and a non-looped sound is being started.
 	// Such a sound would play right after unpausing which wouldn't sound right.
-	if (!(chanflags & CHAN_LOOP) && !(chanflags & (CHAN_UI|CHAN_NOPAUSE)) && SoundPaused)
+	if (ComputePauseBlocksStart(chanflags, SoundPaused))
 	{
 		return NULL;
 	}
@@ -3078,7 +3080,7 @@ void S_SerializeSounds(FArchive &arc)
 			// If the sound is forgettable, this is as good a time as
 			// any to forget about it. And if it's a UI sound, it shouldn't
 			// be stored in the savegame.
-			if (!(chan->ChanFlags & (CHAN_FORGETTABLE | CHAN_UI)))
+			if (ComputeChannelSaved(chan->ChanFlags))
 			{
 				chans.Push(chan);
 			}
