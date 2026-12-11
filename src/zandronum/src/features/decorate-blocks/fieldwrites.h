@@ -12,9 +12,6 @@ struct PSymbolVariable;
 
 namespace zx { namespace decorateblocks {
 
-// [Doruk-Aksoy] Whether a member lives in the block every actor of a class shares, which a block may not write.
-bool IsClassShared(const PSymbolVariable *var);
-
 // [Doruk-Aksoy] Whether index is inside member var, always for a member that is no array.
 bool MemberIndexInBounds(const PSymbolVariable *var, int index);
 

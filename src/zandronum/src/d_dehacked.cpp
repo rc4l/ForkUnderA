@@ -1872,9 +1872,12 @@ static int PatchThing (int thingy)
 							info->effects |= FX_GRENADE;	// by grenade trail
 						}
 
-						// [Doruk-Aksoy] uzdoom@9082ef7d: MBF's factors and jumping are read from the flags as it bounces (features/mbf21/dehflags.h); these are defaults.
-						fields->bouncefactor = fixed_t::FromRaw (zx::mbf21::kDehBounceFactor);
-						fields->wallbouncefactor = fixed_t::FromRaw (zx::mbf21::kDehWallBounceFactor);
+						// [Doruk-Aksoy] uzdoom@9082ef7d: MBF's factors and jumping are read from the flags as it bounces (features/mbf21/dehflags.h); these are defaults, kept off the dummy an unknown thing patches.
+						if (type != NULL)
+						{
+							info->ExtW().bouncefactor = fixed_t::FromRaw (zx::mbf21::kDehBounceFactor);
+							info->ExtW().wallbouncefactor = fixed_t::FromRaw (zx::mbf21::kDehWallBounceFactor);
+						}
 
 						// Non sentient actors can be damaged but they shouldn't bleed.
 						if (!info->IsSentient())

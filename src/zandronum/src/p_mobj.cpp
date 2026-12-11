@@ -596,8 +596,12 @@ void AActor::Serialize (FArchive &arc)
 		arc << bounce16;
 		BounceFlags = bounce16;
 	}
-	ArcClassField(arc, Cls().bouncefactor);
-	ArcClassField(arc, Cls().wallbouncefactor);
+	// [Doruk-Aksoy] Saves from 4575 to 4577 held them on the class, where they stayed at its values.
+	if (SaveVersion < zx::actorlayout::kClassFieldsSaveVer || SaveVersion >= 4578)
+	{
+		ArcExt(arc, this, &ZxActorExt::bouncefactor);
+		ArcExt(arc, this, &ZxActorExt::wallbouncefactor);
+	}
 	arc << bouncecount;
 	ArcExt(arc, this, &ZxActorExt::maxtargetrange);
 	ArcExt(arc, this, &ZxActorExt::meleethreshold);
@@ -2239,9 +2243,9 @@ bool AActor::FloorBounceMissile (secplane_t &plane)
 	else // Don't run through this for MBF-style bounces
 	{
 		// The reflected velocity keeps only about 70% of its original speed
-		velx = FixedMul (velx - MulScale15 (plane.a, dot), Cls().bouncefactor);
-		vely = FixedMul (vely - MulScale15 (plane.b, dot), Cls().bouncefactor);
-		velz = FixedMul (velz - MulScale15 (plane.c, dot), Cls().bouncefactor);
+		velx = FixedMul (velx - MulScale15 (plane.a, dot), Ext().bouncefactor);
+		vely = FixedMul (vely - MulScale15 (plane.b, dot), Ext().bouncefactor);
+		velz = FixedMul (velz - MulScale15 (plane.c, dot), Ext().bouncefactor);
 		if (!(BounceFlags & BOUNCE_KeepAngle))
 			angle = R_PointToAngle2 (0, 0, velx, vely);
 	}
@@ -9107,8 +9111,8 @@ void PrintMiscActorInfo(AActor *query)
 		for (flagi = 0; flagi <= 31; flagi++)
 			if (query->flags7 & 1<<flagi) Printf(" %s", FLAG_NAME(1<<flagi, flags7));
 		Printf("\nBounce flags: %x\nBounce factors: f:%f, w:%f", 
-			query->BounceFlags, FIXED2FLOAT(query->Cls().bouncefactor), 
-			FIXED2FLOAT(query->Cls().wallbouncefactor));
+			query->BounceFlags, FIXED2FLOAT(query->Ext().bouncefactor), 
+			FIXED2FLOAT(query->Ext().wallbouncefactor));
 		/*for (flagi = 0; flagi < 31; flagi++)
 			if (query->BounceFlags & 1<<flagi) Printf(" %s", flagnamesb[flagi]);*/
 		Printf("\nRender style = %i:%s, alpha %f\nRender flags: %x", 

@@ -53,11 +53,6 @@ char *ElementAddress(AActor *actor, const PSymbolVariable *var, int index)
 
 } // namespace
 
-bool IsClassShared(const PSymbolVariable *var)
-{
-	return var->Block == zx::actorlayout::ClassBlock;
-}
-
 bool MemberIndexInBounds(const PSymbolVariable *var, int index)
 {
 	return var->ValueType.Type != VAL_Array || zx::decorateuzdoom::ComputeArrayIndexInBounds(index, var->ValueType.size);
