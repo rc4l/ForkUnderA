@@ -115,6 +115,7 @@
 #include "computation/wadinfo_compute.h"   // [rc4l] ComputeIndexInRange, ComputeParentWadInfo
 #include "computation/maprotation_compute.h"   // [rc4l] ComputeSetsMapUsedStatus
 #include "computation/checkscript_compute.h"   // [rc4l] ComputeCheckScriptByName, ComputeCheckScriptNumber
+#include "computation/scriptcvar_compute.h"   // [Doruk-Aksoy] ComputeUserCVarPlayer
 #include "computation/acsautomap_compute.h"   // [rc4l] ComputeAutomapStatus
 #include "features/net-replication/rotation.h"   // [rc4l] SendMapUsedStatus
 #include "features/net-replication/translations.h"   // [Doruk-Aksoy] SendTranslationRange
@@ -6309,16 +6310,12 @@ FBaseCVar *P_FindScriptCVar(AActor *activator, const char *cvarname)
 	// For userinfo cvars, redirect to GetUserCVar
 	if (cvar->GetFlags() & CVAR_USERINFO)
 	{
-		if (activator == NULL || activator->player == NULL)
-		{
-			// [BB] Compatibility with Zandronum 2.x: In CLIENTSIDE scripts,
-			// return the value belonging to the consoleplayer
-			if ( NETWORK_InClientMode() ) 
-				return FindUserCVar(consoleplayer, cvarname);
-
-			return NULL;
-		}
-		return FindUserCVar(int(activator->player - players), cvarname);
+		// [BB] Compatibility with Zandronum 2.x: In CLIENTSIDE scripts,
+		// return the value belonging to the consoleplayer
+		// [Doruk-Aksoy] Offline too, where UZDoom reads none, so an effect's script reads the player's own setting (docs/modding/acs/User_cvars.html).
+		const int player = zx::ComputeUserCVarPlayer((activator != NULL && activator->player != NULL) ? int(activator->player - players) : -1,
+			NETWORK_GetState() == NETSTATE_SERVER, consoleplayer);
+		return player < 0 ? NULL : FindUserCVar(player, cvarname);
 	}
 	return cvar;
 }
