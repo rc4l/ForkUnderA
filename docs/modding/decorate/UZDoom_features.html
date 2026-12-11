@@ -1163,6 +1163,10 @@ actor BeaconArmer : CustomInventory
     }
 }
 </code></pre>
+<p><code>CHANF_TRANSIENT</code> leaves a sound out of savegames, so loading a game does not bring it back.
+<code>CHANF_FORCE</code> starts a one-shot sound even while sound is paused, by a menu or a time freeze, where any other one-shot is
+dropped; it plays once sound resumes. <code>CHANF_RUMBLE</code> and <code>CHANF_NORUMBLE</code> are accepted and do nothing, as
+there is no controller rumble here.</p>
 <p><code>A_SetBlend(color1, alpha, tics, color2, alpha2)</code> takes the alpha it fades to as its last argument, so a fade can come
 in as well as go out; either way the view is clear when it ends, as in UZDoom. Given no <code>color2</code> and no <code>alpha2</code>, the fade
 keeps its colour as it goes out, as Zandronum's always did (UZDoom's turns it black on the way). <code>A_WeaponOffset(x, y, flags)</code> moves the weapon as <code>A_OverlayOffset</code> moves its layer, with the same <code>WOF_</code> flags; <code>A_WeaponReady</code> sets it back

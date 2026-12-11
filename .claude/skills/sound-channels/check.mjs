@@ -5,6 +5,9 @@ import { launchInstance, stopInstance } from "../../../tools/fuactl/src/launch.m
 import { attach } from "../../../tools/fuactl/src/session.mjs";
 import { launchNetplay, addClient, closeNetplay } from "../../../tools/fuactl/src/netplay.mjs";
 import * as cap from "../../../tools/fuactl/src/capture.mjs";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 const positional = [];
 let net = false, only = null, port = 7799;
@@ -51,14 +54,37 @@ const RULES = {
   FuaOvSingularFlag: { what: "CHANF_SINGULAR on two slots starts the loop once", expect: { "fua/ovsf1": { copies: 1, channel: "4", flags: 0x20000 } } },
   FuaOvSingularTwice: { what: "a $singular loop on two slots in one tic plays once", expect: { "fua/ovg2": { copies: 1, channel: "4" } } },
   FuaOvLocal: { what: "a CHANF_LOCAL loop on an emitter plays for no one viewing elsewhere", expect: {}, gone: ["fua/ovlo3"] },
+  FuaOvTransient: { what: "a CHANF_TRANSIENT loop plays and carries its flag", expect: { "fua/ovtr1": { copies: 1, channel: "4", flags: 0x8000 }, "fua/ovtr2": { copies: 1, channel: "1" } } },
 };
+// Judged again after a save and load, single player only: the transient loop is left out of the save.
+const TRANSIENT_LOADED = { what: "a save leaves the CHANF_TRANSIENT loop out and keeps the plain one", expect: { "fua/ovtr2": { copies: 1, channel: "1" } }, gone: ["fua/ovtr1"] };
+// Given to the player during a time freeze, which pauses sound: the forced one-shot starts, paused, and the plain one never does.
+const FORCE_ITEM = "FuaOvForceItem";
+const FORCE = { what: "while a time freeze pauses sound, a CHANF_FORCE one-shot starts and a plain one does not", expect: { "fua/ovf1": { copies: 1, channel: "4", flags: 0x10000 } }, gone: ["fua/ovf2"] };
 // Checked on its own: it stops its slot 3 s after spawning, so it is judged before (both play) and after (none).
 const START = { what: "A_StartSound CHANF_OVERLAP shares the slot, and A_StopSound(slot) stops all of it", expect: { "fua/ovs1": { copies: 1, channel: "4+" }, "fua/ovs2": { copies: 1, channel: "4+" } } };
 // Given to the player: its CHANF_LOCAL loop plays unplaced for that player alone, its ATTN_NONE loop for everyone.
 const LOCAL_ITEM = "FuaOvLocalItem";
 const LOCAL = { what: "a CHANF_LOCAL loop on the player plays for that player alone", expect: { "fua/ovlo1": { copies: 1, channel: "4", flags: 0x100 }, "fua/ovlo2": { copies: 1, channel: "1" } } };
 const LOCAL_OTHER = { what: "another client hears the player's ATTN_NONE loop and not its CHANF_LOCAL one", expect: { "fua/ovlo2": { copies: 1, channel: "1" } }, gone: ["fua/ovlo1"] };
-const wantsLocal = !only || only.includes(LOCAL_ITEM);
+const wants = (name) => !only || only.includes(name);
+const wantsLocal = wants(LOCAL_ITEM);
+
+// [Doruk-Aksoy] Gives the force pickup inside a time freeze on the player's own instance, judges each of judged's instances, then ends the freeze.
+// A freeze holds sound paused only while it holds a song paused (P_Ticker resumes it otherwise), so music runs at 0.001 for this check alone.
+async function checkForce(giver, judged) {
+  let ok = true;
+  for (const [, c] of judged) await cap.exec(c, "snd_musicvolume 0.001");
+  await sleep(500);
+  await cap.exec(giver, "give PowerTimeFreezer");
+  await sleep(500);
+  await cap.exec(giver, `give ${FORCE_ITEM}`);
+  await sleep(1000);
+  for (const [label, c] of judged) ok = judge(`${label}, a pickup during a time freeze`, await list(c), { [FORCE_ITEM]: FORCE }) && ok;
+  await cap.exec(giver, "take PowerTimeFreezer");
+  for (const [, c] of judged) await cap.exec(c, "snd_musicvolume 0");
+  return ok;
+}
 
 // listsoundchannels' fua/ lines as { name: [{ channel, flags, volume, pitch, rate, sample }] }; each is null from a binary that predates it, whose copies still count.
 function playing(text) {
@@ -136,6 +162,18 @@ if (!net) {
       await sleep(1000);
       ok = judge("single player, the local pickup", await list(c), { [LOCAL_ITEM]: LOCAL }) && ok;
     }
+    if (wants(FORCE_ITEM)) ok = await checkForce(c, [["single player", c]]) && ok;
+    if (rules.FuaOvTransient) {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fua-soundchannels-"));
+      const save = path.join(dir, "transient.zds").replace(/\\/g, "/");
+      await cap.exec(c, `save "${save}"`);
+      await cap.waitTics(c, 10);
+      await cap.exec(c, `load "${save}"`);
+      await cap.waitInLevel(c, undefined, { pressThrough: true });
+      await sleep(1000);
+      ok = judge("single player, after a save and load", await list(c), { FuaOvTransient: TRANSIENT_LOADED }) && ok;
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
     c.close();
   } finally {
     await stopInstance(inst);
@@ -153,6 +191,7 @@ if (!net) {
       ok = judge("player, the local pickup", await list(player.c), { [LOCAL_ITEM]: LOCAL }) && ok;
       ok = judge("observer, the local pickup", await list(set.clients[1].c), { [LOCAL_ITEM]: LOCAL_OTHER }) && ok;
     }
+    if (wants(FORCE_ITEM)) ok = await checkForce(player.c, [["player", player.c]]) && ok;
     await spawnAll(player.c, Object.keys(rules));
     await sleep(2500);
     ok = judge("player in a netgame", await list(player.c), rules);
