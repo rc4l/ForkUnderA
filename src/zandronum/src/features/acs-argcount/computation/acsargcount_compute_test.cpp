@@ -142,6 +142,8 @@ TEST(AcsArgCount, HandleFunctionsNeedTheirArguments)
 	EXPECT_EQ(Needed(24111), 0);   // [Doruk-Aksoy] GetNetworkState
 	EXPECT_EQ(Needed(24113), 0);   // [Doruk-Aksoy] UnlaggedRestore reads none
 	EXPECT_EQ(Needed(24116), 3);   // [Doruk-Aksoy] VelIntercept
+	EXPECT_EQ(Needed(24013), 3);   // [Doruk-Aksoy] fua_InterceptTime
+	EXPECT_EQ(Needed(24014), 4);   // [Doruk-Aksoy] fua_SpawnIntercept
 }
 
 TEST(AcsArgCount, ZDaemonsGetTeamScoreIsFoundPastTheDirectRange)
