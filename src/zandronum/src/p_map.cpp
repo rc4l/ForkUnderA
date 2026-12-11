@@ -4215,7 +4215,7 @@ bool P_BounceActor(AActor *mo, AActor *BlockingMobj, bool ontop)
 			else // Don't run through this for MBF-style bounces
 			{
 				// The reflected velocity keeps only about 70% of its original speed
-				mo->velz = FixedMul(mo->velz - MulScale15(FRACUNIT, dot), mo->Cls().bouncefactor);
+				mo->velz = FixedMul(mo->velz - MulScale15(FRACUNIT, dot), mo->Ext().bouncefactor);
 			}
 
 			// [Doruk-Aksoy] uzdoom: +BOUNCEMODIFIESPITCH points along its new velocity.

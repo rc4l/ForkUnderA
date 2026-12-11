@@ -60,13 +60,14 @@ Fields most actors never use live outside it, so every actor is smaller: 1,576 b
   `PClass::StaticFreeData` frees each class's block, so a class reading another's would read it
   after it is freed (TSan found DeHackEd's pickups doing so). A save writes each field where it was, so the format is
   unchanged.
-- **Class-held fields** (`classfields.h`, 96 bytes): the values a class sets that nothing writes per actor (SeeState,
-  the MBF21 groups, ProjectileKickback, the ripper budgets and RipSound, the bounce and push factors, UseSound,
+- **Class-held fields** (`classfields.h`, 80 bytes): the values a class sets that nothing writes per actor (SeeState,
+  the MBF21 groups, ProjectileKickback, the ripper budgets and RipSound, the push factor, UseSound,
   BounceSound, WallBounceSound, CrushPainSound, PainType and DeathType) are `ZxClassFields`, held once on the class's
   `FActorInfo::Fields` and read through `AActor::Cls()`. DECORATE properties and DeHackEd write the class's copy; a new
   class starts from its parent's (`PClass::CreateDerivedClass`, `InitializeActorInfo`), `skip_super` from AActor's, and
   DeHackEd's pickup copies from the class they copy. Fields some code rewrites on one actor stay on it: MeleeState and
-  MissileState (`AScriptedMarine::SetWeapon`) and MinMissileChance (deprecated flags). Saves from 4575 leave them out; an older save's copies are read past.
+  MissileState (`AScriptedMarine::SetWeapon`) and MinMissileChance (deprecated flags), and the bounce factors, which a
+  `{ }` block and ACS write per actor, went to the rare-field block. Saves from 4575 leave them out; an older save's copies are read past.
   A defaults object's `Class` may be its parent's, so code holding a class reads `cls->ActorInfo->Fields`, never `Cls()`.
   The actor went from 1,096 bytes to 1,000 (18 cache lines allocated to 16), with the hot lines unchanged; timed tic by
   tic (`perf.ticprof`) over the Sunder MAP11 laps, four rounds each, thinkers took 3.1% less on Complex Doom's and 1.4%
@@ -81,9 +82,9 @@ Fields most actors never use live outside it, so every actor is smaller: 1,576 b
 A copied actor gets its own copy of each block (`computation/ownedblock_compute.h` for the two it owns alone). The cold
 fields are ordered so no padding falls between them; Mass fills the four bytes after `id`.
 
-- **Natives off the actor.** A DECORATE native in the rare or class block names the block it lives in: its
+- **Natives off the actor.** A DECORATE native in the rare-field block names the block it lives in: its
   `FVariableInfo` and `PSymbolVariable` carry a `MemberBlock` (`DEFINE_EXT_MEMBER_VARIABLE` gives `ExtBlock`,
-  `DEFINE_CLASS_MEMBER_VARIABLE` `ClassBlock`, `memberblocks.*`), which finds the block for one actor, the one it reads,
+  `memberblocks.*`), which finds the block for one actor, the one it reads,
   or its own when an expression asks for an address to write. An expression and `features/acs-fields` count the offset
   from there (`computation/memberblock_compute.*`), and a native on the actor has no block and counts from the actor.
 

@@ -39,7 +39,7 @@ std::string MembersJson(const WorldActorRow::Members &m)
 	std::string args;
 	for (int i = 0; i < 5; ++i) args += (i ? "," : "") + std::to_string(m.args[i]);
 	return ",\"members\":{\"speed\":" + Num(m.speed) + ",\"friction\":" + Num(m.friction) + ",\"step\":" + Num(m.maxStepHeight) +
-		",\"drop\":" + Num(m.maxDropOffHeight) + ",\"special\":" + std::to_string(m.special) + ",\"react\":" + std::to_string(m.reactionTime) +
+		",\"drop\":" + Num(m.maxDropOffHeight) + ",\"bounce\":" + Num(m.bounceFactor) + ",\"wallbounce\":" + Num(m.wallBounceFactor) + ",\"special\":" + std::to_string(m.special) + ",\"react\":" + std::to_string(m.reactionTime) +
 		",\"args\":[" + args + "]}";
 }
 

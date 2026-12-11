@@ -551,7 +551,7 @@ bool BounceWall(size_t i, const line_t *line)
 	const int side = P_PointOnLineSide(e.x, e.y, line);
 	const double turn = zx::bounce::ComputeWallBounceAngle(line->dx.Raw(), line->dy.Raw(), side == 1, e.velx.Raw(), e.vely.Raw());
 	if (!(e.BounceFlags & BOUNCE_KeepAngle)) e.angle = zx::bounce::ComputeAngleToBam(turn);
-	const double speed = zx::bounce::ComputeWallBounceSpeed(e.velx.Raw(), e.vely.Raw(), zx::mbf21::ComputeWallBounceFactor(!!(e.BounceFlags & BOUNCE_DEH), !!(e.flags & MF_NOGRAVITY), Fields(e).wallbouncefactor.Raw()));
+	const double speed = zx::bounce::ComputeWallBounceSpeed(e.velx.Raw(), e.vely.Raw(), zx::mbf21::ComputeWallBounceFactor(!!(e.BounceFlags & BOUNCE_DEH), !!(e.flags & MF_NOGRAVITY), e.cls->defaults->Ext().wallbouncefactor.Raw()));
 	const zx::bounce::RawVector vel = zx::bounce::ComputeAlongAngle(speed, turn);
 	e.velx = fixed_t::FromRaw(vel.x);
 	e.vely = fixed_t::FromRaw(vel.y);
@@ -630,13 +630,13 @@ bool BouncePlane(size_t i, bool floor, fixed_t gravity)
 	if (zx::bounce::ComputeBounceSpent(e.bouncecount)) return Run(i, [](AActor *a) { EndStandIn(a); });
 	const secplane_t &plane = floor ? e.Sector->floorplane : e.Sector->ceilingplane;
 	const bool heretic = (e.BounceFlags & BOUNCE_HereticType) != 0, mbf = (e.BounceFlags & BOUNCE_MBF) != 0;
-	const fixed_t factor = (heretic || mbf) ? fixed_t(FRACUNIT) : Fields(e).bouncefactor;
+	const fixed_t factor = (heretic || mbf) ? fixed_t(FRACUNIT) : e.cls->defaults->Ext().bouncefactor;
 	const Vel3 v = ComputePlaneBounce(Vel3{ e.velx.Raw(), e.vely.Raw(), e.velz.Raw() }, plane.a.Raw(), plane.b.Raw(), plane.c.Raw(), factor.Raw());
 	e.velx = fixed_t::FromRaw(v.x);
 	e.vely = fixed_t::FromRaw(v.y);
 	e.velz = fixed_t::FromRaw(v.z);
 	if (mbf) e.velz = FixedMul(e.velz, fixed_t::FromRaw(zx::mbf21::ComputeMbfBounceFactor(!!(e.BounceFlags & BOUNCE_DEH), !!(e.flags & MF_NOGRAVITY), !!(e.flags & MF_FLOAT),
-		!!(e.flags & MF_DROPOFF), Fields(e).bouncefactor.Raw())));
+		!!(e.flags & MF_DROPOFF), e.cls->defaults->Ext().bouncefactor.Raw())));
 	if (!(e.BounceFlags & BOUNCE_KeepAngle)) e.angle = R_PointToAngle2(0, 0, e.velx, e.vely);
 	if (heretic)
 	{

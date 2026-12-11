@@ -90,6 +90,8 @@ enum FieldSend
 	kSendGravity,
 	kSendFloorClip,
 	kSendHeight,
+	kSendBounceFactor,
+	kSendWallBounceFactor,
 };
 
 struct FieldWrite

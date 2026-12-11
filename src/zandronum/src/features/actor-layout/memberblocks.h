@@ -10,9 +10,6 @@ namespace zx { namespace actorlayout {
 // [Doruk-Aksoy] An actor's rare-field block: the one it reads, or its own when writing (AActor::Ext, AActor::ExtW).
 char *ExtBlock(void *actor, bool write);
 
-// [Doruk-Aksoy] The values the actor's class holds for every actor of it (AActor::Cls), which a member only reads.
-char *ClassBlock(void *actor, bool write);
-
 } } // namespace zx::actorlayout
 
 #endif
