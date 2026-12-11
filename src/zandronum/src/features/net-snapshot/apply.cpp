@@ -409,9 +409,9 @@ void zx::netsnapshot::OnSnapSound( BYTESTREAM_s *pByteStream )
 			command.SetSound( S_sfx[id].name );
 			command.SetVolume( snd.volume );
 			command.SetAttenuation( snd.atten );
-			// The body carries no pitch, so the client computes its own, as it does
-			// for every stock sound a server leaves at the default.
-			command.SetPitch( -1 );
+			// [Kaori-Chani] The pitch the server sent, -1 where it left the default, which the
+			// client computes for itself as it does for every stock sound.
+			command.SetPitch( snd.pitch );
 			command.Execute( );
 			return;
 		}
@@ -424,7 +424,7 @@ void zx::netsnapshot::OnSnapSound( BYTESTREAM_s *pByteStream )
 		command.SetSound( S_sfx[id].name );
 		command.SetVolume( snd.volume );
 		command.SetAttenuation( snd.atten );
-		command.SetPitch( -1 );
+		command.SetPitch( snd.pitch );
 		const unsigned int starts = S_SoundStarts( );
 		command.Execute( );
 		// Moved onto the mirror when it appears, if this one started.
@@ -445,6 +445,6 @@ void zx::netsnapshot::OnSnapSound( BYTESTREAM_s *pByteStream )
 	command.SetSound( S_sfx[id].name );
 	command.SetVolume( snd.volume );
 	command.SetAttenuation( snd.atten );
-	command.SetPitch( -1 );
+	command.SetPitch( snd.pitch );
 	command.Execute( );
 }

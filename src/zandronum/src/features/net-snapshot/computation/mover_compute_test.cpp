@@ -7,7 +7,8 @@
 //
 // Description: Tests for mover_compute: the join's write order over chains, a
 // diamond, two-plane links, a cycle and a map with no links, and the mover
-// records' names, narrowing flags, turning actions and compare key.
+// records' names, narrowing flags, turning actions and compare key, and the
+// write a GONE meets.
 //
 //-----------------------------------------------------------------------------
 
@@ -180,4 +181,27 @@ TEST(SnapshotMover, ThePolyCompareKeyClearsThePhasesAndKeepsTheRest)
 		EXPECT_EQ(b.waitTics, e.waitTics) << "entry " << i;
 		EXPECT_EQ(b.close, e.close) << "entry " << i;
 	}
+}
+
+// [Kaori-Chani] Nothing held gives nothing and leaves d; of two refused writes the newer stays,
+// which one GONE takes and a second does not find.
+TEST(HeldWrite, ANewerWriteReplacesTheHeldOneAndAGoneTakesItOnce)
+{
+	SnapHeldWrite held;
+	held.bHave = false;
+	held.d = (fixed_t)0;
+	fixed_t d = (fixed_t)7;
+	EXPECT_FALSE(ComputeTakeHeldWrite(held, d));
+	EXPECT_EQ(7, (long long)d);
+
+	ComputeHoldWrite(held, (fixed_t)(64 << 16));
+	ComputeHoldWrite(held, (fixed_t)(128 << 16));
+	EXPECT_TRUE(held.bHave);
+	EXPECT_TRUE(ComputeTakeHeldWrite(held, d));
+	EXPECT_EQ(128 << 16, (long long)d);
+	EXPECT_FALSE(held.bHave);
+
+	d = (fixed_t)7;
+	EXPECT_FALSE(ComputeTakeHeldWrite(held, d));
+	EXPECT_EQ(7, (long long)d);
 }

@@ -6,8 +6,9 @@
 // Filename: anim_compute_test.cpp
 //
 // Description: Tests for anim_compute: the mirror spawn ring's re-entry, wrap
-// and window, and the loop census's buckets and verdicts over chains of int
-// states.
+// and window, a record's seed and a death's entry, and the loop census's
+// buckets and verdicts over chains of int states.
+// [Kaori-Chani] Also a psprite layer's verdict on its record and a weapon entry's walk.
 //
 //-----------------------------------------------------------------------------
 
@@ -228,4 +229,149 @@ TEST(SnapshotAnim, TerminalHoldWalkStopsAtAChainEnd)
 	EXPECT_FALSE(ComputeTerminalHold(true, 3, 1, 99, animtest_Next, animtest_NeverFinal));
 	// [Doruk-Aksoy] A loop that never reaches the rest stops the previous wire's walk at the same bound: held.
 	EXPECT_TRUE(ComputeTerminalHold(true, 99, 1, 2, animtest_Next, animtest_NeverFinal));
+}
+
+// [Kaori-Chani] A record reads a fresh ring as seeded only on the tic it was seeded.
+TEST(SnapshotAnim, ARecordReadsAFreshRingAsSeededOnlyOnItsSeedTic)
+{
+	EXPECT_FALSE(ComputeMsRecordSeeded(true, true, false)) << "a new mirror's, animated since";
+	EXPECT_TRUE(ComputeMsRecordSeeded(true, true, true)) << "a new mirror's first tic";
+	EXPECT_TRUE(ComputeMsRecordSeeded(true, false, false)) << "re-seeded by a gap";
+	EXPECT_TRUE(ComputeMsRecordSeeded(true, false, true));
+	EXPECT_FALSE(ComputeMsRecordSeeded(false, false, true)) << "a record has set its state";
+	EXPECT_FALSE(ComputeMsRecordSeeded(false, true, false));
+}
+
+// [Kaori-Chani] A death entry's walk lands on the named state, passes zero-tic states, and ends at
+// a timed, held or random-duration state or past its limit.
+TEST(SnapshotAnim, ADeathEntrysWalkLandsPassesOrEnds)
+{
+	EXPECT_EQ(SNAP_MS_STEP_LANDS, ComputeMsEntryStep(true, 350, 0, 0)) << "the entry itself";
+	EXPECT_EQ(SNAP_MS_STEP_LANDS, ComputeMsEntryStep(true, 0, 0, 2));
+	EXPECT_EQ(SNAP_MS_STEP_PASSES, ComputeMsEntryStep(false, 0, 0, 0));
+	EXPECT_EQ(SNAP_MS_STEP_PASSES, ComputeMsEntryStep(false, 0, 0, SNAP_MS_ENTRY_STEPS - 1));
+	EXPECT_EQ(SNAP_MS_STEP_OFF, ComputeMsEntryStep(false, 0, 0, SNAP_MS_ENTRY_STEPS));
+	EXPECT_EQ(SNAP_MS_STEP_OFF, ComputeMsEntryStep(false, 8, 0, 1)) << "a timed state first";
+	EXPECT_EQ(SNAP_MS_STEP_OFF, ComputeMsEntryStep(false, -1, 0, 1)) << "a held state first";
+	EXPECT_EQ(SNAP_MS_STEP_OFF, ComputeMsEntryStep(false, 0, 2, 1)) << "zero tics by chance";
+}
+
+// [Kaori-Chani] A jump runs from the first listed entry whose walk lands, and from none without.
+TEST(SnapshotAnim, AJumpRunsFromTheFirstDeathEntryThatLands)
+{
+	const bool deathLands[3] = { true, true, false };
+	const bool crashLands[3] = { false, false, true };
+	const bool none[3] = { false, false, false };
+	EXPECT_EQ(0, ComputeMsDeathEntry(deathLands, 3));
+	EXPECT_EQ(2, ComputeMsDeathEntry(crashLands, 3));
+	EXPECT_EQ(-1, ComputeMsDeathEntry(none, 3));
+	EXPECT_EQ(-1, ComputeMsDeathEntry(none, 0));
+}
+
+// [Kaori-Chani] An explosion's entry is the first whose state it is, Death's where it is that.
+TEST(SnapshotAnim, AnExplosionsEntryIsTheFirstWhoseStateItTook)
+{
+	EXPECT_EQ(SNAPDEATH_DEATH, ComputeDeathEntry(true, true, false, false))
+		<< "a Death.Extreme the class lacks finds Death";
+	EXPECT_EQ(SNAPDEATH_EXTREME, ComputeDeathEntry(false, true, false, false));
+	EXPECT_EQ(SNAPDEATH_CRASH, ComputeDeathEntry(false, false, true, false));
+	EXPECT_EQ(SNAPDEATH_BURROWEND, ComputeDeathEntry(false, false, false, true));
+	EXPECT_EQ(SNAPDEATH_DEATH, ComputeDeathEntry(false, false, false, false)) << "none of them";
+	EXPECT_EQ(3, (int)SNAPDEATH_BURROWEND) << "two misc bits hold every entry";
+}
+
+// [Kaori-Chani] Layer states: Ready 100, Fire 110 to 113 back to it, zero-tic 116, 118, 140, 141,
+// Flash 120 to 121, a held 130, single tics 150 to 170, and loops 180 to 181 and 190 to 192.
+static int pspr_Next(int s)
+{
+	switch (s)
+	{
+	case 100:	return 100;
+	case 110:	return 111;
+	case 111:	return 112;
+	case 112:	return 113;
+	case 113:	return 100;
+	case 115:	return 116;
+	case 116:	return 117;
+	case 120:	return 121;
+	case 125:	return 130;
+	case 140:	return 141;
+	case 141:	return 140;
+	case 180:	return 181;
+	case 181:	return 180;
+	case 190:	return 191;
+	case 191:	return 192;
+	case 192:	return 190;
+	}
+	return ((s >= 150) && (s < 170)) ? (s + 1) : 0;
+}
+
+static int pspr_Tics(int s)
+{
+	switch (s)
+	{
+	case 110: case 116: case 118: case 120: case 140: case 141:
+		return 0;
+	case 111: case 113: case 117: case 121:
+		return 2;
+	case 112:
+		return 3;
+	case 130:
+		return -1;
+	}
+	return 1;
+}
+
+TEST(SnapshotAnim, PsprReachCountsTheTicsToEnterAState)
+{
+	EXPECT_EQ(2, ComputePsprReach(111, 2, 112, 2, pspr_Next, pspr_Tics)) << "its tics left";
+	EXPECT_EQ(-1, ComputePsprReach(111, 2, 112, 1, pspr_Next, pspr_Tics)) << "past the budget";
+	EXPECT_EQ(-1, ComputePsprReach(0, 1, 111, 9, pspr_Next, pspr_Tics)) << "no state";
+	EXPECT_EQ(-1, ComputePsprReach(130, -1, 100, 9, pspr_Next, pspr_Tics)) << "held for good";
+	EXPECT_EQ(-1, ComputePsprReach(121, 2, 100, 9, pspr_Next, pspr_Tics)) << "the chain ends";
+	EXPECT_EQ(1, ComputePsprReach(125, 1, 130, 5, pspr_Next, pspr_Tics)) << "into a held state";
+	EXPECT_EQ(-1, ComputePsprReach(125, 1, 100, 5, pspr_Next, pspr_Tics)) << "past a held state";
+	EXPECT_EQ(-1, ComputePsprReach(140, 0, 100, 5, pspr_Next, pspr_Tics)) << "a zero-tic loop";
+	EXPECT_EQ(1, ComputePsprReach(115, 1, 117, 1, pspr_Next, pspr_Tics)) << "a zero-tic state";
+	EXPECT_EQ(2, ComputePsprReach(113, 2, 100, 2, pspr_Next, pspr_Tics)) << "back to Ready";
+}
+
+TEST(SnapshotAnim, PsprVerdictBoundsBothWalksByTheRecordsAge)
+{
+	static const struct { int local, localTics, rec, recTics, age, want; const char* why; }
+		cases[] =
+	{
+		{ 111, 1, 111, 2, 0, SNAP_PSPR_SAME, "the record's state" },
+		{ 112, 3, 111, 1, 0, SNAP_PSPR_AHEAD, "a tic past it" },
+		{ 111, 1, 112, 3, 0, SNAP_PSPR_BEHIND, "a tic short of it" },
+		{ 113, 2, 111, 2, 0, SNAP_PSPR_JUMP, "past a fresh record's reach" },
+		{ 113, 2, 111, 2, 4, SNAP_PSPR_AHEAD, "within an older record's" },
+		{ 100, 1, 112, 3, 0, SNAP_PSPR_JUMP, "Ready under a fresh Fire record, not ahead" },
+		{ 100, 1, 112, 3, 50, SNAP_PSPR_AHEAD, "Ready within a stale record's reach" },
+		{ 159, 1, 150, 1, 8, SNAP_PSPR_AHEAD, "nine tics in reach at age 8" },
+		{ 159, 1, 150, 1, 50, SNAP_PSPR_AHEAD, "an age past the cap reads as 8" },
+		{ 160, 1, 150, 1, 9, SNAP_PSPR_JUMP, "ten tics past the capped reach" },
+		{ 180, 1, 181, 1, 0, SNAP_PSPR_AHEAD, "a loop's tie reads as ahead" },
+		{ 190, 1, 191, 1, 2, SNAP_PSPR_BEHIND, "the shorter walk forward" },
+		{ 191, 1, 190, 1, 2, SNAP_PSPR_AHEAD, "the shorter walk back" },
+		{ 111, 1, 112, 3, -3, SNAP_PSPR_BEHIND, "a negative age reads as 0" },
+		{ 0, 0, 121, 2, 0, SNAP_PSPR_JUMP, "an empty layer" },
+	};
+	for (unsigned int i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i)
+	{
+		EXPECT_EQ(cases[i].want, ComputePsprVerdict(cases[i].local, cases[i].localTics,
+			cases[i].rec, cases[i].recTics, cases[i].age, pspr_Next, pspr_Tics))
+			<< "case " << i << ": " << cases[i].why;
+	}
+}
+
+TEST(SnapshotAnim, PsprEntryWalkLandsThroughZeroTicStatesOnly)
+{
+	EXPECT_EQ(1, ComputePsprEntryWalk(110, 111, pspr_Next, pspr_Tics)) << "past Fire's head";
+	EXPECT_EQ(0, ComputePsprEntryWalk(111, 111, pspr_Next, pspr_Tics)) << "the entry itself";
+	EXPECT_EQ(1, ComputePsprEntryWalk(120, 121, pspr_Next, pspr_Tics)) << "past Flash's head";
+	EXPECT_EQ(-1, ComputePsprEntryWalk(110, 112, pspr_Next, pspr_Tics)) << "a timed state first";
+	EXPECT_EQ(-1, ComputePsprEntryWalk(140, 100, pspr_Next, pspr_Tics)) << "a zero-tic loop";
+	EXPECT_EQ(-1, ComputePsprEntryWalk(0, 111, pspr_Next, pspr_Tics)) << "no entry";
+	EXPECT_EQ(-1, ComputePsprEntryWalk(118, 111, pspr_Next, pspr_Tics)) << "the chain ends";
 }

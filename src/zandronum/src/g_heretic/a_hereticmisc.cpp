@@ -150,7 +150,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_MakePod)
 		SERVERCOMMANDS_SetThingFrame( mo, mo->state );
 	}
 
-	S_Sound (mo, CHAN_BODY, self->AttackSound, 1, ATTN_IDLE, true);	// [BC] Inform the clients.
+	S_Sound (mo, CHAN_BODY, self->Ext().AttackSound, 1, ATTN_IDLE, true);	// [BC] Inform the clients.
 	self->special1++; // Increment generated pod count
 	mo->master = self; // Link the generator to the pod
 	return;

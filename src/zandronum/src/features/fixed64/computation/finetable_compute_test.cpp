@@ -10,6 +10,7 @@
 // Copyright (C) 2026 rc4l
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -23,8 +24,7 @@ constexpr int FINEANGLES = 8192;            // matches tables.h
 constexpr int64_t FRACUNIT = int64_t(1) << 16;
 constexpr double kPi = 3.14159265358979323846;
 
-// [rc4l] Build finesine[0 .. FINEANGLES) exactly as R_InitTables does, in a 64-bit-wide table
-// with room for the FINEANGLES/4 wraparound tail (left zeroed for the caller to fill).
+// [Doruk-Aksoy] Builds finesine as R_InitTables did before ComputeFineSineEntry, with a zeroed FINEANGLES/4 tail for the caller to fill.
 std::vector<int64_t> BuildBaseSineTable()
 {
 	std::vector<int64_t> t(5 * FINEANGLES / 4, 0);
@@ -117,4 +117,53 @@ TEST(FineTable, WrapCountIsQuarterCircle)
 {
 	EXPECT_EQ(zx::ComputeFineSineWrapCount(FINEANGLES), FINEANGLES / 4);
 	EXPECT_EQ(zx::ComputeFineSineWrapCount(4096), 1024);
+}
+
+namespace
+{
+// [Doruk-Aksoy] The furthest any index's (cosine, sine) pair lies from length FRACUNIT, in raw units.
+template <class Entry>
+double WorstPairError(Entry entry)
+{
+	double worst = 0;
+	for (int i = 0; i < FINEANGLES; i++)
+		worst = std::max(worst, std::fabs(std::hypot(double(entry(i + FINEANGLES / 4)), double(entry(i))) - double(FRACUNIT)));
+	return worst;
+}
+} // namespace
+
+// [Doruk-Aksoy] The old second quarter mirrored Doom's half-step table, putting one index's sine and cosine a step apart: their pair was up to 26 raw units short, and a bounce off a post lost 0.03% of its speed every tic.
+TEST(FineTable, OldMirrorLeftPairsShort)
+{
+	auto t = BuildBaseSineTable();
+	zx::FillFineSineWrap(t.data(), FINEANGLES);
+	EXPECT_GT(WorstPairError([&](int i) { return t[i]; }), 20.0);
+}
+
+// [Doruk-Aksoy] Every index's sine and cosine lie on the unit circle to within rounding.
+TEST(ComputeFineSineEntry, PairsLieOnTheUnitCircle)
+{
+	EXPECT_LT(WorstPairError([](int i) { return zx::ComputeFineSineEntry(i, FINEANGLES); }), 1.0);
+}
+
+// [Doruk-Aksoy] The quarter points are exact, and a first-quarter entry is the sine rounded to the nearest raw unit.
+TEST(ComputeFineSineEntry, QuarterPointsAndRounding)
+{
+	EXPECT_EQ(zx::ComputeFineSineEntry(0, FINEANGLES), 0);
+	EXPECT_EQ(zx::ComputeFineSineEntry(FINEANGLES / 4, FINEANGLES), FRACUNIT);
+	EXPECT_EQ(zx::ComputeFineSineEntry(FINEANGLES / 2, FINEANGLES), 0);
+	EXPECT_EQ(zx::ComputeFineSineEntry(FINEANGLES * 3 / 4, FINEANGLES), -FRACUNIT);
+	EXPECT_EQ(zx::ComputeFineSineEntry(1, FINEANGLES), std::llround(65536.0 * std::sin(2 * kPi / FINEANGLES)));
+	EXPECT_EQ(zx::ComputeFineSineEntry(1000, FINEANGLES), std::llround(65536.0 * std::sin(1000 * 2 * kPi / FINEANGLES)));
+}
+
+// [Doruk-Aksoy] The second quarter mirrors the first at whole steps, the back half negates the front, and the table wraps past the circle and below zero.
+TEST(ComputeFineSineEntry, MirrorsNegatesAndWraps)
+{
+	for (int i = 0; i <= FINEANGLES / 4; i++)
+		ASSERT_EQ(zx::ComputeFineSineEntry(FINEANGLES / 2 - i, FINEANGLES), zx::ComputeFineSineEntry(i, FINEANGLES)) << i;
+	for (int i = 0; i < FINEANGLES / 2; i++)
+		ASSERT_EQ(zx::ComputeFineSineEntry(i + FINEANGLES / 2, FINEANGLES), -zx::ComputeFineSineEntry(i, FINEANGLES)) << i;
+	EXPECT_EQ(zx::ComputeFineSineEntry(FINEANGLES + 300, FINEANGLES), zx::ComputeFineSineEntry(300, FINEANGLES));
+	EXPECT_EQ(zx::ComputeFineSineEntry(-300, FINEANGLES), zx::ComputeFineSineEntry(FINEANGLES - 300, FINEANGLES));
 }

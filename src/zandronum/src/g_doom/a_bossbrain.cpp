@@ -36,7 +36,7 @@ static void BrainishExplosion (fixed_t x, fixed_t y, fixed_t z)
 		if ( NETWORK_GetState () == NETSTATE_SERVER )
 			boom->FreeNetID ();
 
-		boom->DeathSound = "misc/brainexplode";
+		boom->SetExt(&ZxActorExt::DeathSound, "misc/brainexplode");
 		boom->velz = pr_brainscream() << 9;
 
 		const PClass *cls = PClass::FindClass("BossBrain");
@@ -168,11 +168,11 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_BrainSpit)
 
 		if (!isdefault)
 		{
-			S_Sound(self, CHAN_WEAPON, self->AttackSound, 1, ATTN_NONE);
+			S_Sound(self, CHAN_WEAPON, self->Ext().AttackSound, 1, ATTN_NONE);
 
 			// [BC] If we're the server, tell clients create the sound.
 			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-				SERVERCOMMANDS_SoundPoint((LONG)( self->x), (LONG)self->y, (LONG)self->z, CHAN_WEAPON, self->AttackSound, 1, ATTN_NONE );
+				SERVERCOMMANDS_SoundPoint((LONG)( self->x), (LONG)self->y, (LONG)self->z, CHAN_WEAPON, self->Ext().AttackSound, 1, ATTN_NONE );
 		}
 		else
 		{
@@ -353,7 +353,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SpawnFly)
 
 	if (spawntype != NULL) 
 	{
-		sound = GetDefaultByType(spawntype)->SeeSound;
+		sound = GetDefaultByType(spawntype)->Ext().SeeSound;
 	}
 	else
 	{

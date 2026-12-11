@@ -54,8 +54,34 @@ TEST(ComputeStartSoundChannel, PassesTheChannelFlags)
 	EXPECT_EQ(ComputeStartSoundChannel(kBody, ZX_CHAN_OVERLAP | ZX_CHAN_NOSTOP), kBody | ZX_CHAN_OVERLAP | ZX_CHAN_NOSTOP);
 	EXPECT_EQ(ComputeStartSoundChannel(kWeapon, ZX_CHAN_LISTENERZ | ZX_CHAN_MAYBE_LOCAL | ZX_CHAN_UI | ZX_CHAN_NOPAUSE),
 		kWeapon | ZX_CHAN_LISTENERZ | ZX_CHAN_MAYBE_LOCAL | ZX_CHAN_UI | ZX_CHAN_NOPAUSE);
-	EXPECT_EQ(ComputeStartSoundChannel(kBody, ZX_CHAN_LOOP | 16384 | 65536), kBody);
+	EXPECT_EQ(ComputeStartSoundChannel(kBody, ZX_CHAN_SINGULAR), kBody | ZX_CHAN_SINGULAR);
+	EXPECT_EQ(ComputeStartSoundChannel(kBody, ZX_CHAN_TRANSIENT | ZX_CHAN_FORCE), kBody | ZX_CHAN_TRANSIENT | ZX_CHAN_FORCE);
+	EXPECT_EQ(ComputeStartSoundChannel(kBody, ZX_CHAN_LOOP | ZX_CHAN_LOCAL | ZX_CHAN_RUMBLE | ZX_CHAN_NORUMBLE), kBody);
 	EXPECT_EQ(ComputeStartSoundChannel(12, 0), kBody);
+}
+
+// [Doruk-Aksoy] While sound is paused a plain one-shot never starts, so it cannot burst out on unpause; CHANF_FORCE starts it anyway.
+TEST(ComputePauseBlocksStart, OnlyAPlainOneShotWaitsOutThePause)
+{
+	EXPECT_FALSE(ComputePauseBlocksStart(0, false));
+	EXPECT_FALSE(ComputePauseBlocksStart(ZX_CHAN_FORCE, false));
+	EXPECT_TRUE(ComputePauseBlocksStart(0, true));
+	EXPECT_TRUE(ComputePauseBlocksStart(ZX_CHAN_OVERLAP | ZX_CHAN_TRANSIENT, true));
+	EXPECT_FALSE(ComputePauseBlocksStart(ZX_CHAN_FORCE, true));
+	EXPECT_FALSE(ComputePauseBlocksStart(ZX_CHAN_LOOP, true));
+	EXPECT_FALSE(ComputePauseBlocksStart(ZX_CHAN_UI, true));
+	EXPECT_FALSE(ComputePauseBlocksStart(ZX_CHAN_NOPAUSE, true));
+}
+
+// [Doruk-Aksoy] A savegame keeps every playing channel but forgettable, UI and CHANF_TRANSIENT ones, so a transient loop is gone after a load.
+TEST(ComputeChannelSaved, TransientChannelsAreLeftOutOfTheSave)
+{
+	EXPECT_TRUE(ComputeChannelSaved(0));
+	EXPECT_TRUE(ComputeChannelSaved(ZX_CHAN_LOOP | ZX_CHAN_FORCE | ZX_CHAN_NOPAUSE));
+	EXPECT_FALSE(ComputeChannelSaved(ZX_CHAN_TRANSIENT));
+	EXPECT_FALSE(ComputeChannelSaved(ZX_CHAN_LOOP | ZX_CHAN_TRANSIENT));
+	EXPECT_FALSE(ComputeChannelSaved(ZX_CHAN_UI));
+	EXPECT_FALSE(ComputeChannelSaved(ZX_CHAN_FORGETTABLE));
 }
 
 // [Doruk-Aksoy] Without overlap a new loop replaces the slot's, as clients replace it.
@@ -131,6 +157,47 @@ TEST(ComputeLoopingSoundStarted, OtherActorsAndSlotsStay)
 	ASSERT_EQ(list.size(), 3u);
 	EXPECT_EQ(list[2].channel, kBody);
 	EXPECT_EQ(list[2].flags, ZX_CHAN_LOOP);
+}
+
+// [Kaori-Chani] Only a one-shot that drops a loop says it cut one: not one that overlaps, finds no
+// loop, is held off by CHAN_NOSTOP or is another actor's, nor a loop replacing a loop.
+TEST(ComputeLoopingSoundStarted, SaysWhenAOneShotCutsALoop)
+{
+	std::vector<ZxLoopingSound> list;
+	EXPECT_FALSE(ComputeLoopingSoundStarted(list, kActorA, kBody, kSoundB, 1.f, 1.f, false));
+	Loop(list, kActorA, kBody, kSoundA);
+	EXPECT_FALSE(ComputeLoopingSoundStarted(list, kActorA, kBody | ZX_CHAN_OVERLAP, kSoundB, 1.f,
+		1.f, false));
+	EXPECT_FALSE(ComputeLoopingSoundStarted(list, kActorA, kBody | ZX_CHAN_NOSTOP, kSoundA, 1.f,
+		1.f, false));
+	EXPECT_FALSE(ComputeLoopingSoundStarted(list, kActorB, kBody, kSoundB, 1.f, 1.f, false));
+	EXPECT_FALSE(ComputeLoopingSoundStarted(list, kActorA, kBody, kSoundB, 1.f, 1.f, true));
+	ASSERT_EQ(list.size(), 1u);
+	EXPECT_TRUE(ComputeLoopingSoundStarted(list, kActorA, kBody, kSoundA, 1.f, 1.f, false));
+	EXPECT_TRUE(list.empty());
+}
+
+// [Kaori-Chani] A server's actor sound is reported as a one-shot only when a client would start it.
+TEST(ComputeOneShotReported, NotALoopWithASoundAndAVolume)
+{
+	EXPECT_TRUE(ComputeOneShotReported(kBody, kSoundA, 1.f));
+	EXPECT_TRUE(ComputeOneShotReported(kBody | ZX_CHAN_OVERLAP, kSoundA, 0.5f));
+	EXPECT_FALSE(ComputeOneShotReported(kBody | ZX_CHAN_LOOP, kSoundA, 1.f));
+	EXPECT_FALSE(ComputeOneShotReported(kBody, 0, 1.f));
+	EXPECT_FALSE(ComputeOneShotReported(kBody, kSoundA, 0.f));
+}
+
+// [Kaori-Chani] A cut names one actor's slot in one tic, whatever flags the asking channel carries.
+TEST(ComputeLoopCutNow, OneActorsSlotInOneTic)
+{
+	const ZxLoopCut cut = { kActorA, kBody, 7 };
+	EXPECT_TRUE(ComputeLoopCutNow(cut, kActorA, kBody, 7));
+	EXPECT_TRUE(ComputeLoopCutNow(cut, kActorA, kBody | ZX_CHAN_NOSTOP, 7));
+	EXPECT_FALSE(ComputeLoopCutNow(cut, kActorB, kBody, 7));
+	EXPECT_FALSE(ComputeLoopCutNow(cut, kActorA, kWeapon, 7));
+	EXPECT_FALSE(ComputeLoopCutNow(cut, kActorA, kBody, 8));
+	const ZxLoopCut none = { nullptr, 0, 0 };
+	EXPECT_FALSE(ComputeLoopCutNow(none, nullptr, 0, 0));
 }
 
 // [Doruk-Aksoy] Stopping a slot drops every loop on it, overlapped or not, for that actor alone.
@@ -241,8 +308,49 @@ TEST(SoundOverlap, AQueuedSoundCountsTowardTheNearLimitOnlyWhereTheTicAsks)
 // [Doruk-Aksoy] Every sound a tic on the game thread starts is restarted at the handoff, and a $singular one found its own channel playing it and never played.
 TEST(SoundOverlap, ASingularSoundIsBlockedByAnotherChannelPlayingItNotByItsOwn)
 {
-	EXPECT_TRUE(ComputeSingularBlocks(7, 7, false));
-	EXPECT_FALSE(ComputeSingularBlocks(7, 7, true));
-	EXPECT_FALSE(ComputeSingularBlocks(8, 7, false));
-	EXPECT_FALSE(ComputeSingularBlocks(8, 7, true));
+	EXPECT_TRUE(ComputeSingularBlocks(7, 7, false, 0));
+	EXPECT_FALSE(ComputeSingularBlocks(7, 7, true, 0));
+	EXPECT_FALSE(ComputeSingularBlocks(8, 7, false, 0));
+	EXPECT_FALSE(ComputeSingularBlocks(8, 7, true, 0));
+}
+
+// [Doruk-Aksoy] Two singular loops in one tic on the game thread: the second kept an evicted channel, which refused the first its start at the handoff, so neither played.
+TEST(SoundOverlap, ASingularSoundIsBlockedByAQueuedCopyNotAnEvictedOne)
+{
+	EXPECT_TRUE(ComputeSingularBlocks(7, 7, false, ZX_CHAN_EVICTED | ZX_CHAN_QUEUED));
+	EXPECT_FALSE(ComputeSingularBlocks(7, 7, false, ZX_CHAN_EVICTED | ZX_CHAN_LOOP));
+}
+
+// [Doruk-Aksoy] uzdoom@acfe82b9a8: CHANF_SINGULAR made a sound singular for one start, which played over its own copy here.
+TEST(SoundOverlap, ASoundIsSingularByItsSndinfoOrByTheStartsFlag)
+{
+	EXPECT_FALSE(ComputeIsSingular(false, 0));
+	EXPECT_FALSE(ComputeIsSingular(false, ZX_CHAN_OVERLAP | ZX_CHAN_LOCAL));
+	EXPECT_TRUE(ComputeIsSingular(true, 0));
+	EXPECT_TRUE(ComputeIsSingular(false, ZX_CHAN_SINGULAR));
+}
+
+// [Doruk-Aksoy] A local sound's CHANF_NOSTOP asks about sounds with no source, which no actor's channel walk found.
+TEST(SoundOverlap, AChannelPlaysTheSlotAndSoundAskedAboutOrAnyWhereNoneIsAsked)
+{
+	EXPECT_TRUE(ComputeChannelPlays(0, 0, kBody, kSoundA));
+	EXPECT_TRUE(ComputeChannelPlays(kBody, kSoundA, kBody, kSoundA));
+	EXPECT_TRUE(ComputeChannelPlays(kBody, -1, kBody, kSoundB));
+	EXPECT_FALSE(ComputeChannelPlays(kWeapon, 0, kBody, kSoundA));
+	EXPECT_FALSE(ComputeChannelPlays(kBody, kSoundA, kBody, kSoundB));
+}
+
+// [Kaori-Chani] Only an actor's refused one-shot that would have stopped its slot, online, cuts
+// the slot's loops: not offline, one not refused, a loop, an overlap or CHAN_AUTO, nor no actor.
+TEST(ComputeRefusedStartCutsLoop, AnActorsRefusedOneShotOnline)
+{
+	EXPECT_TRUE(ComputeRefusedStartCutsLoop(kBody, ZX_CHAN_EVICTED, true, true));
+	EXPECT_TRUE(ComputeRefusedStartCutsLoop(kBody, ZX_CHAN_EVICTED | ZX_CHAN_NOSTOP, true, true));
+	EXPECT_FALSE(ComputeRefusedStartCutsLoop(kBody, ZX_CHAN_EVICTED, true, false));
+	EXPECT_FALSE(ComputeRefusedStartCutsLoop(kBody, 0, true, true));
+	EXPECT_FALSE(ComputeRefusedStartCutsLoop(kBody, ZX_CHAN_EVICTED | ZX_CHAN_LOOP, true, true));
+	EXPECT_FALSE(ComputeRefusedStartCutsLoop(kBody, ZX_CHAN_EVICTED | ZX_CHAN_OVERLAP, true,
+		true));
+	EXPECT_FALSE(ComputeRefusedStartCutsLoop(ZX_CHAN_AUTO, ZX_CHAN_EVICTED, true, true));
+	EXPECT_FALSE(ComputeRefusedStartCutsLoop(kBody, ZX_CHAN_EVICTED, false, true));
 }

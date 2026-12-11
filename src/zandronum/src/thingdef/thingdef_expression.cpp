@@ -102,7 +102,7 @@ DEFINE_MEMBER_VARIABLE(reactiontime, AActor)
 DEFINE_MEMBER_VARIABLE(meleerange, AActor)
 // [Doruk-Aksoy] uzdoom@62afe5f0a9 actor.zs: the four-byte fields UZDoom's DECORATE reads that ours did not (features/decorate-uzdoom).
 DEFINE_MEMBER_VARIABLE(threshold, AActor)
-DEFINE_MEMBER_VARIABLE(DefThreshold, AActor)
+DEFINE_EXT_MEMBER_VARIABLE(DefThreshold)
 DEFINE_MEMBER_VARIABLE(FloatSpeed, AActor)
 DEFINE_MEMBER_VARIABLE(tics, AActor)
 DEFINE_MEMBER_VARIABLE(gravity, AActor)
@@ -110,18 +110,18 @@ DEFINE_MEMBER_VARIABLE(floorclip, AActor)
 DEFINE_CLASS_MEMBER_VARIABLE(bouncefactor)
 DEFINE_CLASS_MEMBER_VARIABLE(wallbouncefactor)
 DEFINE_MEMBER_VARIABLE(bouncecount, AActor)
-DEFINE_MEMBER_VARIABLE(DamageFactor, AActor)
-DEFINE_MEMBER_VARIABLE(DamageMultiply, AActor)
+DEFINE_EXT_MEMBER_VARIABLE(DamageFactor)
+DEFINE_EXT_MEMBER_VARIABLE(DamageMultiply)
 DEFINE_MEMBER_VARIABLE(MaxStepHeight, AActor)
 DEFINE_MEMBER_VARIABLE(MaxDropOffHeight, AActor)
 DEFINE_MEMBER_VARIABLE(projectilepassheight, AActor)
-DEFINE_MEMBER_VARIABLE(PainThreshold, AActor)
+DEFINE_EXT_MEMBER_VARIABLE(PainThreshold)
 DEFINE_MEMBER_VARIABLE(Friction, AActor)
-DEFINE_MEMBER_VARIABLE(meleethreshold, AActor)
-DEFINE_MEMBER_VARIABLE(maxtargetrange, AActor)
+DEFINE_EXT_MEMBER_VARIABLE(meleethreshold)
+DEFINE_EXT_MEMBER_VARIABLE(maxtargetrange)
 DEFINE_EXT_MEMBER_VARIABLE(DesignatedTeam)
-DEFINE_MEMBER_VARIABLE(lastpush, AActor)
-DEFINE_MEMBER_VARIABLE(lastbump, AActor)
+DEFINE_EXT_MEMBER_VARIABLE(lastpush)
+DEFINE_EXT_MEMBER_VARIABLE(lastbump)
 DEFINE_EXT_MEMBER_VARIABLE(weaponspecial)
 DEFINE_EXT_MEMBER_VARIABLE(StartHealth)
 DEFINE_EXT_MEMBER_VARIABLE(PoisonDamage)
@@ -2481,7 +2481,7 @@ ExpVal FxClassMember::EvalExpression (AActor *self)
 	}
 
 	ExpVal ret;
-	intptr_t offset = membervar->offset;
+	const PSymbolVariable *read = membervar;
 	if (ownerCheck != NULL)
 	{
 		using namespace zx::decorateuzdoom;
@@ -2495,29 +2495,19 @@ ExpVal FxClassMember::EvalExpression (AActor *self)
 		case kReadDeclared:
 			break;
 		case kReadSelfsOwn:
-			offset = ownVar->offset;
+			read = ownVar;
 			break;
 		case kReadZero:
 			return ZeroMemberValue(want, AddressRequested);
 		}
 	}
-	// [Doruk-Aksoy] features/actor-layout: a member of the rare-field block is read in the block the actor reads, and written in its own.
-	if (zx::actorlayout::ComputeIsExtMember(offset))
-	{
-		AActor *actor = reinterpret_cast<AActor *>(object);
-		object = AddressRequested ? reinterpret_cast<char *>(&actor->ExtW()) : const_cast<char *>(reinterpret_cast<const char *>(&actor->Ext()));
-		offset = (intptr_t)zx::actorlayout::ComputeExtMemberOffset(offset);
-	}
-	// [Doruk-Aksoy] features/actor-layout: a member the class holds for every actor is read in the actor's class.
-	else if (zx::actorlayout::ComputeIsClassMember(offset))
-	{
-		object = const_cast<char *>(reinterpret_cast<const char *>(&reinterpret_cast<AActor *>(object)->Cls()));
-		offset = (intptr_t)zx::actorlayout::ComputeClassMemberOffset(offset);
-	}
+	// [Doruk-Aksoy] features/actor-layout: a member kept off the actor counts from the block its locator finds, the actor's own when its address is taken to write.
+	char *const base = zx::actorlayout::ComputeMemberBase(object, read->Block, AddressRequested);
+	const intptr_t offset = read->offset;
 
 	if (!AddressRequested)
 	{
-		ret = GetVariableValue(object + offset, membervar->ValueType);
+		ret = GetVariableValue(base + offset, membervar->ValueType);
 		// [Doruk-Aksoy] uzdoom@62afe5f0a9: a pitch reads signed as UZDoom holds it, so one 10 degrees up reads -10, not 350.
 		if (membervar->SymbolName == NAME_Pitch)
 			ret.Float = zx::decorateblocks::ComputeSignedDegrees(ret.Float);
@@ -2527,7 +2517,7 @@ ExpVal FxClassMember::EvalExpression (AActor *self)
 	}
 	else
 	{
-		ret.pointer = object + offset;
+		ret.pointer = base + offset;
 		ret.Type = VAL_Pointer;
 	}
 	return ret;
@@ -3183,6 +3173,18 @@ void FStateExpressions::Clear()
 	expressions.Clear();
 }
 
+unsigned int FxActionSpecialResolveCount()
+{
+	return g_ActionSpecialResolves;
+}
+
+// [Doruk-Aksoy] A parameter resolves as it is parsed, so ResolveAll finds it resolved and never sees its special call.
+void FStateExpressions::SetParsed(int num, FxExpression *x, unsigned int specialsBefore)
+{
+	Set(num, x);
+	if (num >= 0 && num < int(Size())) expressions[num].callsSpecial = g_ActionSpecialResolves != specialsBefore;
+}
+
 //==========================================================================
 //
 //
@@ -3282,7 +3284,8 @@ int FStateExpressions::ResolveAll()
 			ctx.selfAmbiguous = expressions[i].selfAmbiguous;
 			const unsigned int specialsBefore = g_ActionSpecialResolves;	// [Kaori-Chani]
 			expressions[i].expr = expressions[i].expr->Resolve(ctx);
-			expressions[i].callsSpecial = ( g_ActionSpecialResolves != specialsBefore );	// [Kaori-Chani]
+			// [Doruk-Aksoy] Kept when SetParsed found the call, as an expression resolved while parsed resolves to itself here.
+			expressions[i].callsSpecial = expressions[i].callsSpecial || ( g_ActionSpecialResolves != specialsBefore );	// [Kaori-Chani]
 			if (expressions[i].expr == NULL)
 			{
 				errorcount++;

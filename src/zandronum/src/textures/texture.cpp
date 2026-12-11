@@ -45,6 +45,7 @@
 #include "v_video.h"
 #include "m_fixed.h"
 #include "textures/textures.h"
+#include <memory>
 
 typedef bool (*CheckFunc)(FileReader & file);
 typedef FTexture * (*CreateFunc)(FileReader & file, int lumpnum);
@@ -78,6 +79,9 @@ FTexture *EmptyTexture_TryCreate(FileReader &, int lumpnum);
 FTexture *AutomapTexture_TryCreate(FileReader &, int lumpnum);
 
 
+// [Doruk-Aksoy] The bytes of a graphic's start its probe unpacks: a PNG's chunks before its pixels, a palette and its alphas among them.
+static const long kProbePrefix = 2048;
+
 // Examines the lump contents to decide what type of texture to create,
 // and creates the texture.
 FTexture * FTexture::CreateTexture (int lumpnum, int usetype)
@@ -98,13 +102,14 @@ FTexture * FTexture::CreateTexture (int lumpnum, int usetype)
 
 	if (lumpnum == -1) return NULL;
 
-	FWadLump data = Wads.OpenLumpNum (lumpnum);
+	// [Doruk-Aksoy] Its start unpacked alone, as each format reads its header first: inflating each pk3 graphic whole took 0.7 s of a launch with DnD and Lexicon.
+	std::unique_ptr<FileReader> data(Wads.OpenLumpPrefix (lumpnum, kProbePrefix));
 
 	for(size_t i = 0; i < countof(CreateInfo); i++)
 	{
 		if ((CreateInfo[i].usetype == usetype || CreateInfo[i].usetype == TEX_Any))
 		{
-			FTexture * tex = CreateInfo[i].TryCreate(data, lumpnum);
+			FTexture * tex = CreateInfo[i].TryCreate(*data, lumpnum);
 			if (tex != NULL) 
 			{
 				tex->UseType = usetype;

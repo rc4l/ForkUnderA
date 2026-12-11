@@ -5,7 +5,8 @@ import io, math, sys, wave, zipfile
 SR = 11025
 # The DECORATE flag names the emitters use, at uzdoom's values.
 FLAGS = {'CHAN_OVERLAP': 8192, 'CHAN_NOSTOP': 4096, 'CHAN_LOOP': 256, 'CHAN_PICKUP': 19,
-         'CHANF_OVERLAP': 8192, 'CHANF_NOSTOP': 4096, 'CHANF_LOOP': 256, 'CHANF_UI': 32, 'CHANF_LOOPING': 4352}
+         'CHANF_OVERLAP': 8192, 'CHANF_NOSTOP': 4096, 'CHANF_LOOP': 256, 'CHANF_UI': 32, 'CHANF_LOOPING': 4352,
+         'CHANF_LOCAL': 16384, 'CHANF_SINGULAR': 131072, 'CHANF_TRANSIENT': 32768, 'CHANF_FORCE': 65536}
 
 
 def tone(freq, seconds=1):
@@ -25,13 +26,25 @@ def start(s, flags):
 
 
 # The sounds SNDINFO marks $singular.
-SINGULAR = {'ovg1'}
+SINGULAR = {'ovg1', 'ovg2'}
 # Sounds ten seconds long, so a start time and the sample a sound is at can be told apart from a 1 s tone's wrap.
 LONG = {'ovla1', 'ovla2', 'ovla3'}
 
 
 def start_at(s, slot, flags, seconds):
     return f'A_StartSound("fua/{s}", {slot}, {flags}, 1, ATTN_NORM, 0, {seconds})'
+
+
+def start_on(s, slot, flags, atten='ATTN_NORM'):
+    return f'A_StartSound("fua/{s}", {slot}, {flags}, 1, {atten})'
+
+# Pickups check.mjs gives the player, whose actions run on the player.
+ITEMS = {
+    # A CHANF_LOCAL loop only that player hears, and an ATTN_NONE loop everyone does.
+    'FuaOvLocalItem': [start_on('ovlo1', 'CHAN_BODY', 'CHANF_LOCAL|CHANF_LOOP'), start_on('ovlo2', 'CHAN_WEAPON', 'CHANF_LOOP', 'ATTN_NONE')],
+    # Given during a time freeze, which pauses sound: the CHANF_FORCE one-shot starts and the plain one does not.
+    'FuaOvForceItem': [start_on('ovf1', 'CHAN_BODY', 'CHANF_FORCE'), start_on('ovf2', 'CHAN_WEAPON', '0')],
+}
 
 # Each emitter's calls, all in one tic after it spawns.
 CASES = {
@@ -68,15 +81,24 @@ CASES = {
     'FuaOvPlayPitch': ['A_PlaySound("fua/ovpb1", CHAN_BODY, 1, true, ATTN_NORM, false, 0.5)', 'A_PlaySound("fua/ovpb2", CHAN_WEAPON, 1, true, ATTN_NORM, true)'],
     # A_StartSound's startTime: a loop 5 s in, a one-shot 4 s in, and one past its end, which never plays.
     'FuaOvStartAt': [start_at('ovla1', 'CHAN_BODY', 'CHANF_LOOP', 5.0), start_at('ovla2', 'CHAN_WEAPON', 0, 4.0), start_at('ovla3', 'CHAN_VOICE', 0, 20.0)],
+    # CHANF_SINGULAR on two slots starts the loop once.
+    'FuaOvSingularFlag': [start_on('ovsf1', 'CHAN_BODY', 'CHANF_SINGULAR|CHANF_LOOP'), start_on('ovsf1', 'CHAN_WEAPON', 'CHANF_SINGULAR|CHANF_LOOP')],
+    # A $singular loop on two slots in one tic plays once; on the game thread the second's evicted copy once refused the first its start.
+    'FuaOvSingularTwice': [play('ovg2', 'CHAN_BODY'), play('ovg2', 'CHAN_WEAPON')],
+    # A CHANF_LOCAL loop on an emitter, which no player views from.
+    'FuaOvLocal': [start_on('ovlo3', 'CHAN_BODY', 'CHANF_LOCAL|CHANF_LOOP')],
+    # Checked after a save and load too: the CHANF_TRANSIENT loop is left out of the save and the plain one comes back.
+    'FuaOvTransient': [start_on('ovtr1', 'CHAN_BODY', 'CHANF_TRANSIENT|CHANF_LOOP'), start_on('ovtr2', 'CHAN_WEAPON', 'CHANF_LOOP')],
 }
 
 
 def main():
     out, numeric = sys.argv[1], '--numeric' in sys.argv[2:]
     # --cases A,B builds only those emitters, so a binary older than a later emitter's functions still parses the pk3.
-    wanted = sys.argv[sys.argv.index('--cases') + 1].split(',') if '--cases' in sys.argv else list(CASES)
+    wanted = sys.argv[sys.argv.index('--cases') + 1].split(',') if '--cases' in sys.argv else list(CASES) + list(ITEMS)
     cases = {n: c for n, c in CASES.items() if n in wanted}
-    sounds = sorted({s.split('"')[0] for calls in cases.values() for c in calls for s in c.split('"fua/')[1:]})
+    items = {n: c for n, c in ITEMS.items() if n in wanted}
+    sounds = sorted({s.split('"')[0] for calls in list(cases.values()) + list(items.values()) for c in calls for s in c.split('"fua/')[1:]})
     lump = {s: 'FUAOV%03d' % i for i, s in enumerate(sounds)}
     decorate = ''
     for name, calls in cases.items():
@@ -84,6 +106,9 @@ def main():
         tail = '\t\tTNT1 A 105\n\t\tTNT1 A -1 A_StopSound(CHAN_BODY)\n' if name == 'FuaOvStart' else '\t\tTNT1 A -1\n'
         decorate += (f'actor {name}\n{{\n\t+NOINTERACTION\n\t+NOBLOCKMAP\n\t+NOGRAVITY\n\tRenderStyle None\n\tStates\n\t{{\n'
                      f'\tSpawn:\n\t\tTNT1 A 1\n{body}\n{tail}\t\tStop\n\t}}\n}}\n')
+    for name, calls in items.items():
+        body = '\n'.join(f'\t\tTNT1 A 0 {c}' for c in calls)
+        decorate += f'actor {name} : CustomInventory\n{{\n\tStates\n\t{{\n\tSpawn:\n\t\tTNT1 A -1\n\t\tStop\n\tPickup:\n{body}\n\t\tStop\n\t}}\n}}\n'
     if numeric:
         for flag in sorted(FLAGS, key=len, reverse=True):
             decorate = decorate.replace(flag, str(FLAGS[flag]))
@@ -92,7 +117,7 @@ def main():
             z.writestr(f'sounds/{lump[s]}.wav', tone(300 + 23 * i, 10 if s in LONG else 1))
         z.writestr('SNDINFO', ''.join(f'fua/{s} {lump[s]}\n' for s in sounds) + ''.join(f'$singular fua/{s}\n' for s in sorted(SINGULAR)))
         z.writestr('DECORATE', decorate)
-    print(f'{out}: {len(sounds)} sounds, {len(cases)} emitters{" (numeric flags)" if numeric else ""}')
+    print(f'{out}: {len(sounds)} sounds, {len(cases)} emitters, {len(items)} pickups{" (numeric flags)" if numeric else ""}')
 
 
 main()

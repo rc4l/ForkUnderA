@@ -62,6 +62,11 @@
 #include "c_cvars.h"
 #include "computation/wadinfo_compute.h"   // [rc4l] ComputeIndexInRange
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
+#include "features/lump-prefix/computation/lumpprefix_compute.h"   // [Doruk-Aksoy] ComputePrefixSeek
+#include <cstddef>
+#include <cstring>
+#include <utility>
+#include <vector>
 
 // [BB]
 extern TArray<FString> allwads;
@@ -1286,6 +1291,74 @@ FWadLump *FWadCollection::ReopenLumpNum (int lump)
 	}
 
 	return new FWadLump(LumpInfo[lump].lump, true);
+}
+
+// [Doruk-Aksoy] A lump read from its unpacked start, as FWadLump reads a cached lump, and cached whole the first time a read goes past that start.
+class FPrefixLumpReader : public FileReader
+{
+public:
+	FPrefixLumpReader (FResourceLump *lump, std::vector<char> &&start)
+	: Lump(lump), Have(std::move(start))
+	{
+		Length = lump->LumpSize;
+	}
+
+	~FPrefixLumpReader ()
+	{
+		if (Whole) Lump->ReleaseCache();
+	}
+
+	long Seek (long offset, int origin)
+	{
+		FilePos = zx::lumpprefix::ComputePrefixSeek(Length, FilePos, offset, origin);
+		return 0;
+	}
+
+	long Read (void *buffer, long len)
+	{
+		len = zx::lumpprefix::ComputePrefixReadCount(Length, FilePos, len);
+		if (len <= 0) return 0;
+		const char *from = Bytes(FilePos, len);
+		memcpy(buffer, from + FilePos, len);
+		FilePos += len;
+		return len;
+	}
+
+	char *Gets (char *strbuf, int len)
+	{
+		return GetsFromBuffer(Bytes(FilePos, Length - FilePos), strbuf, len);
+	}
+
+private:
+	// [Doruk-Aksoy] The bytes `count` from `pos` are read from: the start unpacked, or the whole lump once they reach past it.
+	const char *Bytes (long pos, long count)
+	{
+		if (!Whole && zx::lumpprefix::ComputePrefixNeedsWhole((long)Have.size(), pos, count))
+		{
+			Lump->CacheLump();
+			Whole = true;
+		}
+		return Whole ? Lump->Cache : Have.data();
+	}
+
+	FResourceLump *Lump;
+	std::vector<char> Have;
+	bool Whole = false;
+};
+
+FileReader *FWadCollection::OpenLumpPrefix (int lump, long prefix)
+{
+	if ((unsigned)lump >= (unsigned)LumpInfo.Size())
+	{
+		I_Error ("W_OpenLumpPrefix: %u >= NumLumps", lump);
+	}
+	ZX_SEAM_UNTIMED("wad/read", Main);   // [Doruk-Aksoy] features/handoff: an archive has one reader, as FWadLump's
+	FResourceLump *rl = LumpInfo[lump].lump;
+	std::vector<char> start((size_t)MIN<long>(prefix, rl->LumpSize));
+	const long got = rl->ReadPrefix(start.data(), (long)start.size());
+	if (got < 0) return new FWadLump(rl);
+	start.resize((size_t)got);
+	return new FPrefixLumpReader(rl, std::move(start));
 }
 
 //==========================================================================

@@ -244,7 +244,7 @@ TEST(FixedStrong, EveryOperatorForwardsToRaw)
 }
 
 // [rc4l] The finesine bug, as a runtime behavioral guard alongside the compile-time traits above.
-// R_InitTables (r_utility.cpp) fills finesine[i] = (fixed_t)(double(FRACUNIT) * sin(i*pimul)). The
+// R_InitTables (r_utility.cpp) filled finesine[i] = (fixed_t)(double(FRACUNIT) * sin(i*pimul)). The
 // original `FRACUNIT * sin(...)` bound to operator*(Fixed,int), truncating sin -- which is in [0,1)
 // across the first quarter -- to 0, zeroing the whole sine/cosine table and killing movement,
 // hitscan, monster sight and rendering at every non-cardinal angle. This pins that the float-
@@ -256,7 +256,7 @@ TEST(FixedStrong, FinesineFillIsFloatMultiplyNotTruncation)
 	const double pimul = M_PI * 2 / 8192.0;        // FINEANGLES = 8192
 	for (int i : {1, 500, 1000, 2047})             // non-cardinal indices within the first quarter
 	{
-		const Fixed v = (Fixed)(double(kFracUnit) * sin(i * pimul)); // exactly R_InitTables' form
+		const Fixed v = (Fixed)(double(kFracUnit) * sin(i * pimul)); // R_InitTables' form at the time
 		const long long expect = (long long)(65536.0 * sin(i * pimul));
 		EXPECT_EQ(v.Raw(), expect);
 		EXPECT_GT(v.Raw(), 0); // the crux: a real fixed-point sine, not truncated to zero

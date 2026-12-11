@@ -12,7 +12,9 @@ never reads what that tic is changing.
   same pointers and reads `rc`; actors are copied as records (`actors.h`), in thinker order and linked per sector
   in thinglist order, so the renderer holds no live actor. The links come from what the walk of the actor list
   notes of each actor's chain (`computation/actorchains_compute`), and every sector's chain is walked only when a
-  chain's head is not in the list.
+  chain's head is not in the list. Records no live actor holds come after them from the source a higher feature
+  installs with `SetExtraActorSource` (`features/effects`), each first in its sector's chain with an id from
+  `NextSerial`.
 - `select.h`: code that reads either the live structures or the copy takes a `Sel`, `LiveSel` for the live
   structures (the bake's vertex heights, the fake flats' live entry points) or `CopySel` for the backend's copy.
 
@@ -143,14 +145,14 @@ Generated from the field tables and the `ZX_SEAM` declarations; do not edit by h
 Copied by `features/gamecopy/fields.h`:
 
 - actor: `x`, `y`, `z`, `PrevX`, `PrevY`, `PrevZ`, `velx`, `vely`, `velz`, `angle`, `PrevAngle`, `pitch`, `roll`, `PrevRoll`, `sprite`, `frame`, `scaleX`, `scaleY`, `RenderStyle`, `renderflags`, `renderflags2`, `alpha`, `Translation`, `flags`, `flags2`, `flags3`, `flags5`, `state`, `tics`, `radius`, `renderradius`, `height`, `floorclip`, `floorz`, `ceilingz`, `Speed`, `Sector`, `fua_material`, `fua_materialSlot`, `subsector`, `reactiontime`, `health`
-- actor, worked out by the fill: `who`, `viewHider`, `id`, `type`, `target`, `nextInSector`, `shownSprite`, `shownScaleX`, `shownScaleY`, `visible`, `isPlayer`, `playerIndex`, `inventory`, `cameraIcon`, `bobPosition`, `bobStrength`, `fillcolor`, `attackRadius`, `attackHeight`, `attackSides`, `playerBody`, `tintActive`, `tintTexture`, `modelFootprint`, `modelReach`, `spriteOffsetX`, `spriteOffsetY`, `viewYaw`, `viewPitch`, `viewRoll`, `absViewAngles`, `spriteAngleLock`, `spriteAngle`, `spriteRotation`, `prevPitch`, `prevScaleX`, `prevScaleY`, `prevAlpha`, `lightLevel`, `addLightLevel`, `visibleStartAngle`, `visibleEndAngle`, `visibleStartPitch`, `visibleEndPitch`, `angledRollOffset`
+- actor, worked out by the fill: `who`, `viewHider`, `id`, `type`, `target`, `nextInSector`, `shownSprite`, `shownScaleX`, `shownScaleY`, `visible`, `isPlayer`, `playerIndex`, `inventory`, `cameraIcon`, `bobPosition`, `bobStrength`, `fillcolor`, `attackRadius`, `attackHeight`, `attackSides`, `playerBody`, `tintActive`, `tintTexture`, `modelFootprint`, `modelReach`, `spriteOffsetX`, `spriteOffsetY`, `viewYaw`, `viewPitch`, `viewRoll`, `absViewAngles`, `spriteAngleLock`, `spriteAngle`, `spriteRotation`, `prevPitch`, `prevScaleX`, `prevScaleY`, `prevAlpha`, `lightLevel`, `addLightLevel`, `visibleStartAngle`, `visibleEndAngle`, `visibleStartPitch`, `visibleEndPitch`, `angledRollOffset`, `changedModels`
 - decal: `LeftDistance`, `Z`, `ScaleX`, `ScaleY`, `Alpha`, `AlphaColor`, `Translation`, `PicNum`, `RenderFlags`, `RenderStyle`, `Sector`
 - flatdecal: `ContactX`, `ContactY`, `ContactZ`, `Normal`, `Travel`, `AnchorSector`, `AnchorPlane`, `AnchorOffset`
 - level: `time`, `maptime`, `flags`, `flags2`, `skyspeed1`, `skyspeed2`, `fadeto`, `outsidefog`
 - level, worked out by the fill: `sky1`, `sky2`, `endLevelDelay`, `freeSpectate`
 - line: `flags`, `special`, `Alpha`, `args`
 - player: `viewz`, `playerstate`, `cheats`, `bSpectating`, `extralight`, `fixedcolormap`, `fixedlightlevel`, `DesiredFOV`, `FOV`, `centering`, `MinPitch`, `MaxPitch`, `timefreezer`, `BlendR`, `BlendG`, `BlendB`, `BlendA`
-- player, worked out by the fill: `who`, `number`, `mo`, `camera`, `lightPower`, `hasWeapon`, `weaponFOVScale`, `weaponType`, `weaponYAdjust`, `hudModel`, `bobIn`, `layers`, `screenBlend`
+- player, worked out by the fill: `who`, `number`, `mo`, `camera`, `lightPower`, `hasWeapon`, `weaponFOVScale`, `weaponType`, `weaponYAdjust`, `weaponModels`, `hudModel`, `bobIn`, `layers`, `screenBlend`
 - sector: `planes`, `floorplane`, `ceilingplane`, `ColorMap`, `FogDensity`, `special`, `lightlevel`, `MoreFlags`, `Flags`, `reflect`
 - side: `textures`, `Light`, `Flags`
 - vertex: `x`, `y`
@@ -190,7 +192,7 @@ Seams:
 
 Handed to the handoff, by helper:
 
-- `AskMainFor`: `botcommands.cpp`, `p_acs.cpp`, `v_font.cpp`, `v_video.cpp`
+- `AskMainFor`: `botcommands.cpp`, `features/change-model/changemodel.cpp`, `p_acs.cpp`, `v_font.cpp`, `v_video.cpp`
 - `QueuePrint`: `c_console.cpp`
 - `QueueUI`: `g_game.cpp`, `s_sound.cpp`
 - `QueuedBesideTic`: `features/postprocess/postprocess.cpp`, `features/video-scale/videoscale.cpp`, `s_sound.cpp`

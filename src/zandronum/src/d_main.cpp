@@ -201,6 +201,8 @@
 #include "features/join-screen/joinscreen.h" // [Doruk-Aksoy] JoinScreen_Draw
 #include "features/stock-extras/computation/stockextras_compute.h" // [Doruk-Aksoy] lights.pk3 and brightmaps.pk3
 #include "computation/cvarinfo_compute.h" // [Doruk-Aksoy] CVARINFO's attribute words
+#include "features/id24-sbardef/sbardef.h" // [Doruk-Aksoy] SBARDEF read beside SBARINFO
+#include "features/effects/effects.h" // [Doruk-Aksoy] zx::effects::Forget
 EXTERN_CVAR(Bool, hud_althud)
 void DrawHUD();
 
@@ -3696,6 +3698,7 @@ void D_DoomMain (void)
 
 		//SBarInfo support.
 		SBarInfo::Load();
+		zx::id24sbardef::Load(); // [Doruk-Aksoy] ID24 SBARDEF, drawn by a status bar of its own
 		HUD_InitHud();
 
 		// [AK] Parse any SCORINFO lumps.
@@ -3988,6 +3991,7 @@ void D_DoomMain (void)
 			SCOREBOARD_Destruct();			// [AK] Clear everything from the scoreboard.
 
 			GC::FullGC();					// perform one final garbage collection before deleting the class data
+			zx::effects::Forget();			// [Doruk-Aksoy] FUA_EFFECT's verdicts, whose classes ClearRuntimeData frees
 			DEH_ClearDsdTables();			// [Doruk-Aksoy] DSDHacked's classes and frames, which the next line frees
 			PClass::ClearRuntimeData();		// clear all runtime generated class data
 			restart++;

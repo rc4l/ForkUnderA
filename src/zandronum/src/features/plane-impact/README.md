@@ -21,7 +21,9 @@ Every missile whose flight ends on the plane now ends where its box first touche
 - **A burrow** tries from the contact; when the burrow is refused, a missile that bounces, hugs or slides goes back
   to the spot its step left it.
 - **Online**, the server places the missile and sends the explosion with its place, as before; a client that
-  handles its own missiles places them the same way.
+  handles its own missiles places them the same way, and the snapshot netcode's extrapolated
+  mirror stops where its box first touches the plane by the same rule (`ghost_PlaneStop`,
+  docs/net-snapshot/design.md).
 
 `tools/fuactl/scenarios/planeimpact.mjs` is the regression test: missiles at several angles and speeds into floors,
 ceilings and a ramp, offline and hosted.

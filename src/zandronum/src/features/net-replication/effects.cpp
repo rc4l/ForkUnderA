@@ -29,20 +29,20 @@ bool SendsActor(const AActor *actor)
 
 } // namespace
 
-void PlayLocalSound(AActor *viewed, int channel, FSoundID sound, float volume, int pitch)
+void PlayLocalSound(AActor *viewed, int channel, FSoundID sound, float volume, int pitch, float startTime)
 {
 	if (viewed == NULL)
 		return;
 	if (!zx::net::IsServer())
 	{
 		if (viewed->CheckLocalView(consoleplayer))
-			S_Sound(channel, sound, volume, ATTN_NONE, false, pitch);
+			S_Sound(channel, sound, volume, ATTN_NONE, false, pitch, startTime);
 		return;
 	}
 	for (ULONG ulIdx = 0; ulIdx < MAXPLAYERS; ulIdx++)
 	{
 		if (SERVER_IsValidClient(ulIdx) && viewed->CheckLocalView(ulIdx))
-			SERVERCOMMANDS_Sound(channel, S_GetName(sound), volume, ATTN_NONE, ulIdx, SVCF_ONLYTHISCLIENT, pitch);
+			SERVERCOMMANDS_Sound(channel, S_GetName(sound), volume, ATTN_NONE, ulIdx, SVCF_ONLYTHISCLIENT, pitch, startTime);
 	}
 }
 
@@ -76,6 +76,12 @@ void SendSpriteAngles(AActor *actor)
 {
 	if (SendsActor(actor))
 		SERVERCOMMANDS_SetThingSpriteOrientation(actor, SPRITEORIENT_SPRITEANGLES);
+}
+
+void SendVisibleRotation(AActor *actor)
+{
+	if (SendsActor(actor))
+		SERVERCOMMANDS_SetThingSpriteOrientation(actor, SPRITEORIENT_VISIBLEROTATION);
 }
 
 void SendViewAngles(AActor *actor, bool ownerRan)

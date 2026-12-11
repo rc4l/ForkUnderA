@@ -8,8 +8,7 @@
 #include "features/gamecopy/lights.h"
 #include "features/actor-layout/actorprefetch.h"   // [Doruk-Aksoy] the lines TakeActor reads, fetched ahead
 #include "features/sticky/sticky.h"   // [MGOOOOOO] ViewerAlpha, for one stuck to the view's body
-#include "features/decorate-uzdoom/spritelook.h"   // [Doruk-Aksoy] ShownStartFresh
-#include "features/decorate-uzdoom/computation/spritelook_compute.h"   // [Doruk-Aksoy] ComputeKeepsShownStart
+#include "features/decorate-uzdoom/spritelook.h"   // [Kaori-Chani] ShownStartsOf
 #include "features/gamecopy/level.h"
 #include "features/gamecopy/particles.h"
 #include "features/gamecopy/decals.h"
@@ -17,7 +16,8 @@
 #include "features/gamecopy/polyobjs.h"
 #include "features/gamecopy/scanpool.h"   // [Doruk-Aksoy] the game thread's own pool at a tic's end
 #include "features/postprocess/postprocess.h"   // [Doruk-Aksoy] SetDrawnShaders
-#include "features/models/models.h"   // [rc4l] gl_IsHUDModelFor; [Doruk-Aksoy] SpriteModelReach
+#include "features/models/models.h"   // [Doruk-Aksoy] SpriteModelReach
+#include "features/change-model/changemodel.h"   // [Doruk-Aksoy] FindFrame, a weapon's HUD model under A_ChangeModel
 #include "features/modelreach/computation/modelreach_compute.h"   // [Doruk-Aksoy] an actor's reach at its scale
 #include "features/sprites/computation/spriteframe_compute.h"   // [Doruk-Aksoy] ComputeViewHider
 #include "features/viewsetup/computation/viewsetup_compute.h"   // [rc4l] kTorchPower, kLightAmpPower
@@ -76,11 +76,11 @@
 #include <vector>
 
 // [rc4l] Holds the render copy to the live game while tics run inline: before each frame's views, and after each view's interpolations.
-CVAR(Bool, fua_copy_check, false, CVAR_FUA_DEV_MODE)
+CVAR(Bool, fua_copy_check, false, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 // [rc4l] Holds each fill to the whole-map scan that the tic's end scan or a client's change logs spared it, counting what they missed, for fuactl fixture prescancheck and the netplay scenarios.
-CVAR(Bool, fua_copy_prescan_check, false, CVAR_FUA_DEV_MODE)
+CVAR(Bool, fua_copy_prescan_check, false, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 // [Doruk-Aksoy] Takes the actor records on the thread that ran the tic, at its end, so the handoff only swaps them in; 0 takes them in the handoff as before.
-CVAR(Bool, fua_dev_copy_pretake, true, CVAR_FUA_DEV_MODE)
+CVAR(Bool, fua_dev_copy_pretake, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 EXTERN_CVAR(Bool, fua_csnap_ghosts)   // [Doruk-Aksoy] features/net-snapshot: mirrors GhostFrame moves at each fill
 
 namespace zx { namespace gamecopy {
@@ -833,6 +833,31 @@ void RetakeIcons()
 	for (int i = 0; i < (int)g_records.actors.size(); i++) if (RecordIsWide(g_records.actors[i])) g_records.wide.push_back(i);
 }
 
+int g_extraRecords = 0;   // [Doruk-Aksoy] how many records at the end of the last fill came from the extra source, which no live actor holds
+int (*g_extraCount)() = NULL;
+bool (*g_extraTake)(int, ActorRecord &) = NULL;
+
+// [Doruk-Aksoy] Each extra record after the actors', first in its sector's list.
+void AppendExtraActors()
+{
+	g_extraRecords = 0;
+	if (g_extraCount == NULL) return;
+	const int count = g_extraCount();
+	ActorRecord record;
+	for (int i = 0; i < count; i++)
+	{
+		if (!g_extraTake(i, record) || record.Sector == NULL) continue;
+		const int index = (int)g_records.actors.size();
+		const int sector = int(record.Sector - sectors);
+		record.nextInSector = g_firstIn[sector];
+		g_firstIn[sector] = index;
+		g_records.actors.push_back(record);
+		g_records.cullPoints.push_back(ComputeActorCullPoint(true, FIXED2FLOAT(record.x), FIXED2FLOAT(record.y), FIXED2FLOAT(record.z), FIXED2FLOAT(record.height),
+			FIXED2FLOAT(record.radius), record.modelReach));
+		g_extraRecords++;
+	}
+}
+
 // [rc4l] Every actor in thinker order, then each sector's records linked in its thinglist's order, the list and links the tic's end made when they still hold (listed).
 // [Doruk-Aksoy] Or the list the last fill held, its chains read again, when no thinker joined or left a list since (kept); a listed fill swaps in the records the tic's end took when they still hold.
 void FillActors(bool listed, bool kept)
@@ -874,6 +899,7 @@ void FillActors(bool listed, bool kept)
 		ZX_ZONE("copy/actor_take");
 		TakeRecords(g_held, g_heldNext, g_records, zx::jobs::Pool(), true);
 	}
+	AppendExtraActors();
 	ZX_COUNT("copy/actors", "actors", g_records.actors.size());
 }
 
@@ -976,7 +1002,9 @@ void TakePlayer(player_t &live, PlayerRecord &out)
 	out.weaponYAdjust = live.ReadyWeapon != NULL ? live.ReadyWeapon->YAdjust : fixed_t(0);
 	// [rc4l] Find, not operator[], which would make the layer it looks for.
 	const pspdef_t *const weaponLayer = live.psprites.Find(ps_weapon);
-	out.hudModel = live.ReadyWeapon != NULL && weaponLayer != NULL && gl_IsHUDModelFor(live.ReadyWeapon->GetClass(), weaponLayer->state);
+	out.weaponModels = live.ReadyWeapon != NULL ? live.ReadyWeapon->Ext().ChangedModels : NULL;
+	out.hudModel = live.ReadyWeapon != NULL && weaponLayer != NULL && weaponLayer->state != NULL &&
+		zx::changemodel::FindFrame(out.weaponModels, live.ReadyWeapon->GetClass(), weaponLayer->state->sprite, weaponLayer->state->GetFrame(), false) != NULL;
 	out.bobIn = P_WeaponBobInputs(&live);
 	out.layers.clear();
 	for (unsigned i = 0; i < live.psprites.Size(); i++) out.layers.push_back(live.psprites.Element(i));
@@ -1062,6 +1090,17 @@ Blends &GatheringBlends()
 	return g_gathering;
 }
 
+unsigned int NextSerial()
+{
+	return g_lastSerial = ComputeNextSerial(g_lastSerial);
+}
+
+void SetExtraActorSource(int (*count)(), bool (*take)(int n, ActorRecord &out))
+{
+	g_extraCount = count;
+	g_extraTake = take;
+}
+
 void TakeActor(AActor &live, ActorRecord &out)
 {
 #define ZX_ACTOR_FIELD(m) out.m = live.m;
@@ -1124,12 +1163,12 @@ void TakeActor(AActor &live, ActorRecord &out)
 	out.spriteAngle = FLOAT2ANGLE(ext.SpriteAngle);
 	out.spriteRotation = FLOAT2ANGLE(ext.SpriteRotation);
 	// [Doruk-Aksoy] features/decorate-uzdoom/spritelook: where an interpolating sprite starts this tic, read only when kept this tic, a player's scale and a sticky view's alpha never blended.
-	const bool fresh = zx::decorateuzdoom::ComputeKeepsShownStart(live.renderflags, live.renderflags2) && zx::decorateuzdoom::ShownStartFresh(live);
-	out.prevPitch = fresh && (live.renderflags & RF_INTERPOLATEANGLES) ? ext.PrevPitch : live.pitch;
-	const bool blendScale = fresh && live.player == NULL && (live.renderflags2 & RF2_INTERPOLATESCALE);
-	out.prevScaleX = blendScale ? ext.PrevScaleX : out.shownScaleX;
-	out.prevScaleY = blendScale ? ext.PrevScaleY : out.shownScaleY;
-	out.prevAlpha = fresh && (live.renderflags2 & RF2_INTERPOLATEALPHA) && out.alpha == live.alpha ? ext.PrevAlpha : out.alpha;
+	const zx::decorateuzdoom::ShownStarts starts = zx::decorateuzdoom::ShownStartsOf(live,
+		out.shownScaleX, out.shownScaleY, out.alpha);
+	out.prevPitch = fixed_t::FromRaw(starts.pitch);
+	out.prevScaleX = fixed_t::FromRaw(starts.scaleX);
+	out.prevScaleY = fixed_t::FromRaw(starts.scaleY);
+	out.prevAlpha = fixed_t::FromRaw(starts.alpha);
 	out.lightLevel = ext.LightLevel;
 	out.addLightLevel = (live.flags8 & MF8_ADDLIGHTLEVEL) != 0;
 	out.visibleStartAngle = ext.VisibleStartAngle;
@@ -1137,6 +1176,11 @@ void TakeActor(AActor &live, ActorRecord &out)
 	out.visibleStartPitch = ext.VisibleStartPitch;
 	out.visibleEndPitch = ext.VisibleEndPitch;
 	out.angledRollOffset = ext.AngledRollOffset;
+	// [Doruk-Aksoy] A snapshot mirror shows the models its legacy copy was given, as its attached lights.
+	const AActor *models = &live;
+	if (live.NetworkFlags & NETFL_MIRROR)
+		if (const AActor *behind = zx::netsnapshot::ActorBehindMirror(&live)) models = behind;
+	out.changedModels = models->Ext().ChangedModels;
 }
 
 const ActorRecord *Actors(int &count)
@@ -1712,8 +1756,8 @@ void CheckBeforeViews()
 		n++;
 	}
 	g_before.checked++;
-	if (n != (int)g_actors.size() && zx::frame::ComputeOracleDiffer(g_before, 6))
-		zx::frame::ComputeOracleNote(g_before, "  the copy holds %d actors and the game %d\n", (int)g_actors.size(), n);
+	if (n != (int)g_actors.size() - g_extraRecords && zx::frame::ComputeOracleDiffer(g_before, 6))
+		zx::frame::ComputeOracleNote(g_before, "  the copy holds %d actors and the game %d\n", (int)g_actors.size() - g_extraRecords, n);
 	// [rc4l] Each player and view source against what the live game gives now.
 	PlayerRecord freshPlayer;
 	for (int i = 0; i < MAXPLAYERS; i++)
@@ -1778,7 +1822,7 @@ void CheckAfterInterpolation()
 }} // namespace zx::gamecopy
 
 // [rc4l] The seen bits the walks have set on the live map, which the automap, savegames and bots read, so a renderer that stops setting them shows here.
-DEV_MODE_CCMD(fua_seen_count)
+DIAG_ONLY_CCMD(fua_seen_count)
 {
 	int mapped = 0, drawn = 0;
 	for (int i = 0; i < numlines; i++) if (lines[i].flags & ML_MAPPED) mapped++;
@@ -1787,7 +1831,7 @@ DEV_MODE_CCMD(fua_seen_count)
 }
 
 // [rc4l] What fua_copy_prescan_check found since the last report.
-DEV_MODE_CCMD(fua_copy_prescan_report)
+DIAG_ONLY_CCMD(fua_copy_prescan_report)
 {
 	using namespace zx::gamecopy;
 	Printf("prescan: %d fills checked, %d with the actor list, %d missed, %d keeping the last fill's actor list\n%s", g_prescanCheck.checked, g_prescanListed,
@@ -1798,7 +1842,7 @@ DEV_MODE_CCMD(fua_copy_prescan_report)
 }
 
 // [rc4l] What fua_copy_check found since the last report: the copy against the live game before the views, and its blends against the interpolations.
-DEV_MODE_CCMD(fua_copy_report)
+DIAG_ONLY_CCMD(fua_copy_report)
 {
 	using namespace zx::gamecopy;
 	Printf("copy before views: %d compared, %d differed\n%s", g_before.checked, g_before.differed, g_before.firsts.c_str());

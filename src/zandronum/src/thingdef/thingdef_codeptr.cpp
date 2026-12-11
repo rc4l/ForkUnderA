@@ -82,6 +82,7 @@
 #include "features/decorate-uzdoom/computation/weaponparams_compute.h"
 #include "features/decorate-uzdoom/computation/actionparams_compute.h"
 #include "features/decorate-uzdoom/computation/decorateexpr_compute.h"
+#include "features/decorate-uzdoom/computation/spritelook_compute.h"
 #include "features/decorate-uzdoom/exactvalues.h"
 #include "features/decals/decals.h"	// [Doruk-Aksoy] MarkActorSpray
 #include "v_video.h"
@@ -103,6 +104,7 @@
 #include "features/net-replication/playerstate.h"
 #include "features/net-replication/effects.h"	// [Doruk-Aksoy] A_SoundVolume to clients
 #include "features/attach-light/attachlight.h"	// [Doruk-Aksoy] A_AttachLightDef, A_AttachLight, A_RemoveLight
+#include "features/change-model/changemodel.h"	// [Doruk-Aksoy] A_ChangeModel and the model flag actions
 #include "features/decorate-uzdoom/mugshot.h"	// [Doruk-Aksoy] A_SetMugshotState
 #include "cl_main.h"
 #include "cl_demo.h"
@@ -511,7 +513,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_PlaySound)
 	const int enginePitch = ComputeStartSoundPitch( pitch );
 	if ( local )
 	{
-		zx::netreplication::PlayLocalSound( self, looping ? ( channel | CHAN_LOOP ) : channel, soundid, volume, enginePitch );
+		zx::netreplication::PlayLocalSound( self, looping ? ( channel | CHAN_LOOP | CHAN_NOSTOP ) : channel, soundid, volume, enginePitch );	// [Doruk-Aksoy] uzdoom@b7e1a35e6f: a loop does not restart itself
 		return;
 	}
 
@@ -544,7 +546,10 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_PlaySound)
 			// [AK] Add this channel to the list of looping channels.
 			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 			{
-				SERVERCOMMANDS_SoundActor( self, channel | CHAN_LOOP, S_GetName( soundid ), volume, attenuation, MAXPLAYERS, 0, true, enginePitch );
+				// [Kaori-Chani] features/net-snapshot: not where the sound event already took it.
+				if ( zx::netsnapshot::SoundTaken( self, channel | CHAN_LOOP, soundid ) == false )
+					SERVERCOMMANDS_SoundActor( self, channel | CHAN_LOOP, S_GetName( soundid ),
+						volume, attenuation, MAXPLAYERS, 0, true, enginePitch );
 				SERVER_UpdateLoopingChannels( self, channel, soundid, volume, attenuation, false, enginePitch );
 			}
 		}
@@ -725,7 +730,11 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_PlaySoundEx)
 			// [AK] Add this channel to the list of looping channels.
 			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 			{
-				SERVERCOMMANDS_SoundActor( self, (int(channel) - NAME_Auto) | CHAN_LOOP, S_GetName( soundid ), 1, attenuation, MAXPLAYERS, 0, true );
+				// [Kaori-Chani] features/net-snapshot: not where the sound event already took it.
+				const int loopSlot = ( int(channel) - NAME_Auto ) | CHAN_LOOP;
+				if ( zx::netsnapshot::SoundTaken( self, loopSlot, soundid ) == false )
+					SERVERCOMMANDS_SoundActor( self, loopSlot, S_GetName( soundid ), 1, attenuation,
+						MAXPLAYERS, 0, true );
 				SERVER_UpdateLoopingChannels( self, int(channel) - NAME_Auto, soundid, 1, attenuation, false );
 			}
 		}
@@ -741,6 +750,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_PlaySoundEx)
 //   CHANF_NOSTOP  -- do not start while the actor already plays this sound on the slot, as uzdoom's S_PlaySoundPitch checks.
 //   CHANF_LOOP    -- loop, with the same server-side looping-channel bookkeeping as A_PlaySound.
 //   CHANF_LISTENERZ, CHANF_MAYBE_LOCAL, CHANF_UI, CHANF_NOPAUSE -- passed on with the sound, as the channel flags they are here.
+//   CHANF_LOCAL    -- [Doruk-Aksoy] heard unplaced at full volume only by the player whose view the actor is.
+//   CHANF_SINGULAR -- [Doruk-Aksoy] start nothing while this sound already plays anywhere, as SNDINFO's $singular.
 // `pitch` is honoured by the networked-sound-pitch change, and `startTime` starts the sound that many seconds in.
 //
 //==========================================================================
@@ -767,6 +778,13 @@ static void StartSoundFromState(AActor *self, FSoundID soundid, int slot, int fl
 	// (possibly randomised) default is used and the client computes its own.
 	const int enginePitch = ComputeStartSoundPitch( pitch );
 
+	// [Doruk-Aksoy] uzdoom@b7e1a35e6f: a local sound plays with no source for whoever views from this actor, its loop and CHANF_NOSTOP with it.
+	if ( flags & CHAN_LOCAL )
+	{
+		zx::netreplication::PlayLocalSound( self, ( flags & CHANF_LOOP ) ? ( channel | CHAN_LOOP ) : channel, soundid, volume, enginePitch, startTime );
+		return;
+	}
+
 	if ( flags & CHANF_LOOP )
 	{
 		// [rc4l] Looping path mirrors A_PlaySound: don't restack a loop already playing on this
@@ -782,10 +800,12 @@ static void StartSoundFromState(AActor *self, FSoundID soundid, int slot, int fl
 		if ( NETWORK_GetState() == NETSTATE_SERVER )
 		{
 			// [Doruk-Aksoy] uzdoom@1b80b7bf2f: a loop started partway in goes with its start time.
+			// [Kaori-Chani] features/net-snapshot: else SoundActor, unless the sound event took it.
 			if ( startTime > 0.f )
 				zx::netreplication::SendSoundAt( self, channel | CHAN_LOOP, soundid, volume, attenuation, enginePitch, startTime, true );
-			else
-				SERVERCOMMANDS_SoundActor( self, channel | CHAN_LOOP, S_GetName( soundid ), volume, attenuation, MAXPLAYERS, 0, true, enginePitch );
+			else if ( zx::netsnapshot::SoundTaken( self, channel | CHAN_LOOP, soundid ) == false )
+				SERVERCOMMANDS_SoundActor( self, channel | CHAN_LOOP, S_GetName( soundid ),
+					volume, attenuation, MAXPLAYERS, 0, true, enginePitch );
 			SERVER_UpdateLoopingChannels( self, channel, soundid, volume, attenuation, false, enginePitch );
 		}
 	}
@@ -930,7 +950,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_BulletAttack)
 
 	slope = (int)(P_AimLineAttack (self, bangle, MISSILERANGE));
 
-	S_Sound (self, CHAN_WEAPON, self->AttackSound, 1, ATTN_NORM, true );	// [BC] Inform the clients.
+	S_Sound (self, CHAN_WEAPON, self->Ext().AttackSound, 1, ATTN_NORM, true );	// [BC] Inform the clients.
 	for (i = self->GetMissileDamage (0, 1); i > 0; --i)
     {
 		int angle = bangle + (pr_cabullet.Random2() << 20);
@@ -1839,7 +1859,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomBulletAttack)
 
 		if (!(Flags & CBAF_NOPITCH)) bslope = (int)(P_AimLineAttack (self, bangle, MISSILERANGE));
 
-		S_Sound (self, CHAN_WEAPON, self->AttackSound, 1, ATTN_NORM, true );	// [BB] Inform the clients.
+		S_Sound (self, CHAN_WEAPON, self->Ext().AttackSound, 1, ATTN_NORM, true );	// [BB] Inform the clients.
 		for (i=0 ; i<NumBullets ; i++)
 		{
 			int angle = bangle;
@@ -2129,9 +2149,9 @@ void A_CustomFireBullets( AActor *self,
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 	{
 		if ( player )
-			SERVERCOMMANDS_WeaponSound( ULONG( player - players ), AttackSound ? AttackSound : S_GetName( weapon->AttackSound ), ULONG( player - players ), SVCF_SKIPTHISCLIENT );
+			SERVERCOMMANDS_WeaponSound( ULONG( player - players ), AttackSound ? AttackSound : S_GetName( weapon->Ext().AttackSound ), ULONG( player - players ), SVCF_SKIPTHISCLIENT );
 		else
-			SERVERCOMMANDS_SoundActor( self, CHAN_WEAPON, AttackSound ? AttackSound : S_GetName( weapon->AttackSound ), 1, ATTN_NORM, player ? ULONG( player - players ) : MAXPLAYERS, SVCF_SKIPTHISCLIENT );
+			SERVERCOMMANDS_SoundActor( self, CHAN_WEAPON, AttackSound ? AttackSound : S_GetName( weapon->Ext().AttackSound ), 1, ATTN_NORM, player ? ULONG( player - players ) : MAXPLAYERS, SVCF_SKIPTHISCLIENT );
 	}
 
 	// [BB] Client's should only play weapon sounds, if they are looking through the eyes of the player
@@ -2142,7 +2162,7 @@ void A_CustomFireBullets( AActor *self,
 		if ( AttackSound )
 			S_Sound (self, CHAN_WEAPON, AttackSound, 1, ATTN_NORM);
 		else
-			S_Sound (self, CHAN_WEAPON, weapon->AttackSound, 1, ATTN_NORM);
+			S_Sound (self, CHAN_WEAPON, weapon->Ext().AttackSound, 1, ATTN_NORM);
 	}
 
 	// [BC] Weapons are handled by the server.
@@ -2490,7 +2510,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomPunch)
 	{
 	case kPunchSoundMiss:	S_Sound (self, CHAN_WEAPON, MissSound, 1, ATTN_NORM, true );	break;
 	case kPunchSoundMelee:	S_Sound (self, CHAN_WEAPON, MeleeSound, 1, ATTN_NORM, true );	break;
-	case kPunchSoundAttack:	S_Sound (self, CHAN_WEAPON, weapon->AttackSound, 1, ATTN_NORM, true );	break;	// [BC] Inform the clients.
+	case kPunchSoundAttack:	S_Sound (self, CHAN_WEAPON, weapon->Ext().AttackSound, 1, ATTN_NORM, true );	break;	// [BC] Inform the clients.
 	default:	break;
 	}
 
@@ -3123,7 +3143,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetChaseThreshold)
 	if (mobj == NULL)
 		return;
 	if (def)
-		mobj->DefThreshold = ComputeChaseThreshold(threshold);
+		mobj->SetExt(&ZxActorExt::DefThreshold, ComputeChaseThreshold(threshold));
 	else
 		mobj->threshold = ComputeChaseThreshold(threshold);
 }
@@ -6352,7 +6372,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetPainThreshold)
 
 	AActor *mobj = COPY_AAPTR(self, ptr);
 	if (mobj != NULL)
-		mobj->PainThreshold = threshold;
+		mobj->SetExt(&ZxActorExt::PainThreshold, threshold);
 }
 
 
@@ -6564,8 +6584,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetTeleFog)
 	ACTION_PARAM_CLASS(oldpos, 0);
 	ACTION_PARAM_CLASS(newpos, 1);
 
-	self->TeleFogSourceType = oldpos;
-	self->TeleFogDestType = newpos;
+	self->SetExt(&ZxActorExt::TeleFogSourceType, oldpos);
+	self->SetExt(&ZxActorExt::TeleFogDestType, newpos);
 }
 
 //===========================================================================
@@ -6579,11 +6599,11 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetTeleFog)
 
 DEFINE_ACTION_FUNCTION(AActor, A_SwapTeleFog)
 {
-	if ((self->TeleFogSourceType != self->TeleFogDestType)) //Does nothing if they're the same.
+	if ((self->Ext().TeleFogSourceType != self->Ext().TeleFogDestType)) //Does nothing if they're the same.
 	{
-		const PClass *temp = self->TeleFogSourceType;
-		self->TeleFogSourceType = self->TeleFogDestType;
-		self->TeleFogDestType = temp;
+		const PClass *temp = self->Ext().TeleFogSourceType;
+		self->SetExt(&ZxActorExt::TeleFogSourceType, self->Ext().TeleFogDestType);
+		self->SetExt(&ZxActorExt::TeleFogDestType, temp);
 	}
 }
 
@@ -7002,6 +7022,36 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetSpriteRotation)
 		ACTION_SET_RESULT(false);
 }
 
+// [Doruk-Aksoy] uzdoom@dfa4f38c8f: the VisibleAngles and VisiblePitch a +MASKROTATION actor is drawn within, each bound kept where its VRF_ flag says.
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetVisibleRotation)
+{
+	ACTION_PARAM_START(6);
+	ACTION_PARAM_FLOAT(anglestart, 0);
+	ACTION_PARAM_FLOAT(angleend, 1);
+	ACTION_PARAM_FLOAT(pitchstart, 2);
+	ACTION_PARAM_FLOAT(pitchend, 3);
+	ACTION_PARAM_INT(flags, 4);
+	ACTION_PARAM_INT(ptr, 5);
+	AActor *ref = COPY_AAPTR(self, ptr);
+	if (ref == NULL)
+	{
+		ACTION_SET_RESULT(false);
+		return;
+	}
+	using zx::decorateuzdoom::VisibleRange;
+	const ZxActorExt &ext = ref->Ext();
+	const VisibleRange current = { ext.VisibleStartAngle, ext.VisibleEndAngle, ext.VisibleStartPitch, ext.VisibleEndPitch };
+	const VisibleRange wanted = { anglestart, angleend, pitchstart, pitchend };
+	const VisibleRange next = zx::decorateuzdoom::ComputeSetVisibleRange(current, wanted, flags);
+	if (zx::decorateuzdoom::ComputeSameVisibleRange(current, next))
+		return;
+	ref->SetExt(&ZxActorExt::VisibleStartAngle, next.startAngle);
+	ref->SetExt(&ZxActorExt::VisibleEndAngle, next.endAngle);
+	ref->SetExt(&ZxActorExt::VisibleStartPitch, next.startPitch);
+	ref->SetExt(&ZxActorExt::VisibleEndPitch, next.endPitch);
+	zx::netreplication::SendVisibleRotation(ref);
+}
+
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SpriteOffset)
 {
 	ACTION_PARAM_START(2);
@@ -7042,6 +7092,65 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RemoveLight)
 	ACTION_PARAM_START(1);
 	ACTION_PARAM_NAME(lightid, 0);
 	ACTION_SET_RESULT(zx::attachlight::Remove(self, lightid));
+}
+
+// [Doruk-Aksoy] A name argument as features/change-model keeps it, None (and "") as no name.
+static std::string ChangeModelName(FName name)
+{
+	return name == NAME_None ? std::string() : std::string(name.GetChars());
+}
+
+// [Doruk-Aksoy] A DECORATE "" is kept as the name None, which a string parameter reads as its text, so that is empty too.
+static std::string ChangeModelPath(const char *path)
+{
+	return stricmp(path, FName(NAME_None).GetChars()) == 0 ? std::string() : std::string(path);
+}
+
+// [Doruk-Aksoy] uzdoom@b55ffdbfd3: the caller's models, skins and frames changed (features/change-model), on the item or weapon whose state runs it unless CMDL_WEAPONTOPLAYER moves a weapon's to its player; the animation arguments are IQM's and ignored.
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_ChangeModel)
+{
+	ACTION_PARAM_START(12);
+	ACTION_PARAM_NAME(modeldef, 0);
+	ACTION_PARAM_INT(modelindex, 1);
+	ACTION_PARAM_STRING(modelpath, 2);
+	ACTION_PARAM_NAME(model, 3);
+	ACTION_PARAM_INT(skinindex, 4);
+	ACTION_PARAM_STRING(skinpath, 5);
+	ACTION_PARAM_NAME(skin, 6);
+	ACTION_PARAM_INT(flags, 7);
+	ACTION_PARAM_INT(generatorindex, 8);
+	zx::changemodel::ChangeArgs args;
+	args.modelDef = ChangeModelName(modeldef);
+	args.modelIndex = modelindex;
+	args.modelPath = ChangeModelPath(modelpath);
+	args.model = ChangeModelName(model);
+	args.skinIndex = skinindex;
+	args.skinPath = ChangeModelPath(skinpath);
+	args.skin = ChangeModelName(skin);
+	args.flags = flags;
+	args.generator = generatorindex;
+	const bool toSelf = (ACTION_CALL_FROM_WEAPON() && (flags & zx::changemodel::kCmdlWeaponToPlayer)) || ACTION_CALL_FROM_INVENTORY();
+	zx::changemodel::Change(toSelf ? self : stateowner, args);
+}
+
+// [Doruk-Aksoy] uzdoom@98e6330eaa: UZDoom's MDL_ bits set on, cleared from, or reset to the MODELDEF flags of the actor whose state runs it.
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetModelFlag)
+{
+	ACTION_PARAM_START(1);
+	ACTION_PARAM_INT(flag, 0);
+	zx::changemodel::SetFlag(stateowner, unsigned(flag));
+}
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_ClearModelFlag)
+{
+	ACTION_PARAM_START(1);
+	ACTION_PARAM_INT(flag, 0);
+	zx::changemodel::ClearFlag(stateowner, unsigned(flag));
+}
+
+DEFINE_ACTION_FUNCTION(AActor, A_ResetModelFlags)
+{
+	zx::changemodel::ResetFlags(stateowner);
 }
 
 //===========================================================================
@@ -8449,7 +8558,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_MonsterBulletAttack)
 	// [rc4l] The server handles monster attacks; clients only play the sound.
 	if ( NETWORK_InClientMode() )
 	{
-		S_Sound (self, CHAN_WEAPON, self->AttackSound, 1, ATTN_NORM);
+		S_Sound (self, CHAN_WEAPON, self->Ext().AttackSound, 1, ATTN_NORM);
 		return;
 	}
 
@@ -8460,7 +8569,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_MonsterBulletAttack)
 	const int bangle = self->angle;
 	const int bslope = (int)P_AimLineAttack(self, bangle, MISSILERANGE);
 
-	S_Sound (self, CHAN_WEAPON, self->AttackSound, 1, ATTN_NORM);
+	S_Sound (self, CHAN_WEAPON, self->Ext().AttackSound, 1, ATTN_NORM);
 	for (int i = 0; i < numbullets; i++)
 	{
 		const int damage = damagedice > 0 ? (pr_mbf21() % damagedice + 1) * damagebase : 0;

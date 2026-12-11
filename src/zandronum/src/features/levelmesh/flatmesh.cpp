@@ -41,7 +41,7 @@
 // first and drawn over. It cuts the sky at the horizon, which is what removes the bright streak
 // along the waterline: measured 3.86 against GL 1.21 on that row, where the background blit
 // reads 30+. Off restores the old behaviour. See docs/skybleed-scope.md.
-CVAR(Bool, fua_mesh_sky, true, CVAR_ARCHIVE | CVAR_FUA_DEV_MODE)
+CVAR(Bool, fua_mesh_sky, true, CVAR_ARCHIVE | CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 EXTERN_CVAR(Bool, fua_mesh_rescroll)
 
@@ -1034,12 +1034,12 @@ void RecordSpriteSweep(int seen, int noSector, int behind, int offScreen, int pr
 }
 
 // [rc4l] How many particles the backend was handed for the last frame, which standalone takes from the visibility walk.
-DEV_MODE_CCMD( fua_particles )
+DIAG_ONLY_CCMD( fua_particles )
 {
 	Printf( "particles: %d drawn this frame\n", zx::levelmesh::g_particlesThisFrame );
 }
 
-DEV_MODE_CCMD( fua_sprite_sweep )
+DIAG_ONLY_CCMD( fua_sprite_sweep )
 {
 	if (g_swSeen == 0) { Printf( "fua_sprite_sweep: no sweep has run yet.\n" ); return; }
 	const int culled = g_swNoSector + g_swBehind + g_swOffScreen;
@@ -1239,7 +1239,7 @@ void RegisterDecal(const MeshVertex *quad, const void *material, int translation
 }} // namespace zx::levelmesh
 
 // [rc4l] What each sky list holds now, and the walks that filled them since the last ask: two main walks a frame is the fault that hid wdiexsec's sky.
-DEV_MODE_CCMD(fua_sky_quads)
+DIAG_ONLY_CCMD(fua_sky_quads)
 {
 	static int lastMain = 0, lastCamera = 0;
 	int heldMain = 0, heldCamera = 0;

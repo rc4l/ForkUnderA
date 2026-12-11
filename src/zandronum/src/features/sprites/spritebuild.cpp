@@ -52,6 +52,7 @@
 // [rc4l] GL's settings and view state the derivation still reads, until the renderer interface supplies them (P5).
 #include "features/rendersettings/rendersettings.h"   // [rc4l] the render settings it reads
 #include "features/models/models.h"   // [rc4l] gl_FindModelFrame and the models
+#include "features/change-model/changemodel.h"   // [Doruk-Aksoy] FindFrame, a frame under A_ChangeModel
 #include "features/modelreach/modelreach.h"   // [Doruk-Aksoy] FootprintReached
 #include "features/dynlights/dynlight.h"   // [rc4l] ADynamicLight, FLightNode
 #include "features/levelmesh/pointlight.h"
@@ -70,9 +71,9 @@
 #include "features/sprites/computation/spriteshadow_compute.h"   // [Doruk-Aksoy] which actors cast a sprite shadow, and its alpha
 
 // [Doruk-Aksoy] Face sprites built once a tic and turned and interpolated by the vertex shader (the tic stream), off only to compare against the CPU path.
-CVAR(Bool, fua_dg_gpusprites, true, CVAR_FUA_DEV_MODE)
+CVAR(Bool, fua_dg_gpusprites, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 // [Doruk-Aksoy] Picks which actors fua_dg_gpuview draws, 1 those the tic stream may carry and 2 every other piece, the same in either path; here so a headless build without the backend still links.
-CVAR(Int, fua_dg_gpuview, 0, CVAR_FUA_DEV_MODE)
+CVAR(Int, fua_dg_gpuview, 0, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 // [Doruk-Aksoy] uzdoom@5446a1a355 and uzdoom@ad49d52b1c: sprite shadows, 0 off, 1 for +CASTSPRITESHADOW actors, 2 for monsters and players too.
 CUSTOM_CVAR(Int, r_actorspriteshadow, 1, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 {
@@ -199,7 +200,7 @@ struct Subject
 	fixed_t rotx, roty;   // [Doruk-Aksoy] where the rotation is picked from, this frame's position even when the corners take the tic's
 	sector_t *rendersector;
 	float x, y, z;
-	FSpriteModelFrame *model;
+	const FSpriteModelFrame *model;
 	uint32_t yaw, pitch, roll;   // [Doruk-Aksoy] the angles (BAM) it shows this frame, blended under +INTERPOLATEANGLES (features/decorate-uzdoom/spritelook)
 	fixed_t alpha;               // [Doruk-Aksoy] and its alpha, blended under +INTERPOLATEALPHA
 };
@@ -229,7 +230,7 @@ static bool ViewRejects(const ActorRecord *thing, int spritenum, fixed_t x, fixe
 		(thing->renderflags2 & RF2_ONLYVISIBLEINMIRRORS) != 0)) return true;
 	// [rc4l] Too close to the camera to look like anything, unless it only moves up and down or is a model.
 	if (P_AproxDistance(x - viewx, y - viewy) < 2 * FRACUNIT && !(thing->velx == 0 && thing->vely == 0 && thing->velz != 0) &&
-	    !gl_FindModelFrame(thing->type, spritenum, thing->frame, false)) return true;
+	    !zx::changemodel::FindFrame(thing->changedModels, thing->type, spritenum, thing->frame, false)) return true;
 	const void *const viewActor = view.ViewActor();
 	if (thing->flags & MF_MISSILE && thing->target == viewActor && viewActor != NULL &&
 	    P_AproxDistance(x - viewx, y - viewy) < thing->Speed) return true;
@@ -322,7 +323,7 @@ static bool SubjectOf(const ActorRecord *thing, Subject &s)
 	s.z = FIXED2FLOAT(s.thingz - thing->floorclip);
 	s.y = FIXED2FLOAT(s.thingy);
 	if (thing->flags2 & MF2_FLOATBOB) s.z += FIXED2FLOAT(zx::gamecopy::BobOffset(*thing, r_TicFrac));
-	s.model = gl_FindModelFrame(thing->type, s.spritenum, thing->frame, !!(thing->flags & MF_DROPPED));
+	s.model = zx::changemodel::FindFrame(thing->changedModels, thing->type, s.spritenum, thing->frame, !!(thing->flags & MF_DROPPED));
 	if (g_ticDerive && s.model != NULL) { NoteTicWhy(kWhyModel); return false; }
 	return true;
 }
@@ -511,7 +512,7 @@ static void DeriveModel(const ActorRecord *thing, const Subject &s, const Look &
 	float modelToWorld[16];
 	ModelLookOf(thing, s, l, look, modelToWorld);
 	zx::levelmesh::ModelCaptureBegin(look, modelToWorld);
-	CaptureModelFrames(s.model, thing->state, thing->tics, thing->type, ModelTranslationOf(thing, s.model));
+	CaptureModelFrames(s.model, thing->state, thing->tics, thing->type, thing->changedModels, ModelTranslationOf(thing, s.model));
 	zx::levelmesh::ModelCaptureEnd();
 }
 
@@ -1046,7 +1047,7 @@ static bool DeriveLaneModel(const ActorRecord *thing, const Subject &s, SpriteCh
 	LaneModel m;
 	ModelLookOf(thing, s, l, m.look, m.matrix);
 	m.firstSurface = (unsigned)store.surfaces.size();
-	if (!ResolveModelFrames(s.model, thing->state, thing->tics, thing->type, ModelTranslationOf(thing, s.model), m.matrix, store.surfaces, store.verts,
+	if (!ResolveModelFrames(s.model, thing->state, thing->tics, thing->type, thing->changedModels, ModelTranslationOf(thing, s.model), m.matrix, store.surfaces, store.verts,
 		m.look.flatSurface)) return false;
 	m.surfaces = (unsigned)store.surfaces.size() - m.firstSurface;
 	ls.model = (int)store.models.size();

@@ -217,7 +217,7 @@ export const FIRE_TICS = 14;
 export async function runMap({ port, engine, map, def, outDir, cvars = {}, api = "vulkan" }) {
   const { launchInstance, stopInstance } = await import("../src/launch.mjs");
   const { attach } = await import("../src/session.mjs");
-  const { exec, sleep, waitInLevel } = await import("../src/capture.mjs");
+  const { exec, sleep, stepTic, waitInLevel } = await import("../src/capture.mjs");
   const { captureVulkan } = await import("../src/shot.mjs");
   const { decodePNG } = await import("../src/pngcore.mjs");
   const wadPath = path.join(outDir, "gpusprites.wad");
@@ -272,9 +272,7 @@ export async function runMap({ port, engine, map, def, outDir, cvars = {}, api =
       await sleep(300);
       await say("+attack");
       for (let n = 0; n < FIRE_TICS; n++) {
-        const before = await tic();
-        await say("fua_debug_steptic");
-        for (let i = 0; i < 2000 && (await tic()) === before; i++) await sleep(2);
+        await stepTic(c);
         await sleep(200);
         await captureBoth(`fire${n}-`, [CAMERAS[0]], [0, 500, 1000]);
       }

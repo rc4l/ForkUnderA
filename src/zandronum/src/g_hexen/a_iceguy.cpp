@@ -123,7 +123,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_IceGuyAttack)
 		finecosine[(int)(an)]), self->y+FixedMul(self->radius>>1,
 		finesine[(int)(an)]), self->z+40*FRACUNIT, self, self->target,
 		PClass::FindClass ("IceGuyFX"), true, NULL, true);	// [BB] Inform the clients.
-	S_Sound (self, CHAN_WEAPON, self->AttackSound, 1, ATTN_NORM, true);	// [BB] Inform the clients.
+	S_Sound (self, CHAN_WEAPON, self->Ext().AttackSound, 1, ATTN_NORM, true);	// [BB] Inform the clients.
 }
 
 //============================================================================

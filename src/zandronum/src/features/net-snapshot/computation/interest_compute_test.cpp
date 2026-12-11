@@ -336,19 +336,18 @@ TEST(SnapshotInterest, EachGroupHasItsRefreshBand)
 
 TEST(SnapshotInterest, EventDeliveryTakesItsCopiesSpacingAndDeadline)
 {
-	static const struct { bool bTerminal; int setting; unsigned int c, s, d; } cases[] =
+	static const struct { bool bTerminal; unsigned int c, s, d; } cases[] =
 	{
-		{ false, 1, 1, 1, SNAPCL_EVENT_DEADLINE },
-		{ false, 0, 1, 1, SNAPCL_EVENT_DEADLINE },		// at least one copy
-		{ false, 9, 4, 1, SNAPCL_EVENT_DEADLINE + 3 },	// at most four
-		{ true, 1, SNAPCL_EVENT_TERMINAL_COPIES, SNAPCL_EVENT_TERMINAL_SPACING,
+		{ false, SNAPCL_EVENT_COPIES, 1,
+			SNAPCL_EVENT_DEADLINE + (SNAPCL_EVENT_COPIES - 1) },
+		{ true, SNAPCL_EVENT_TERMINAL_COPIES, SNAPCL_EVENT_TERMINAL_SPACING,
 			SNAPCL_EVENT_DEADLINE
 				+ (SNAPCL_EVENT_TERMINAL_COPIES - 1) * SNAPCL_EVENT_TERMINAL_SPACING },
 	};
 	for (unsigned int i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i)
 	{
 		unsigned int c = 0, s = 0, d = 0;
-		ComputeEventDelivery(cases[i].bTerminal, cases[i].setting, c, s, d);
+		ComputeEventDelivery(cases[i].bTerminal, c, s, d);
 		EXPECT_EQ(cases[i].c, c) << "case " << i << ": copies";
 		EXPECT_EQ(cases[i].s, s) << "case " << i << ": spacing";
 		EXPECT_EQ(cases[i].d, d) << "case " << i << ": deadline";

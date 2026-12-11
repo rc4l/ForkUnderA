@@ -48,6 +48,7 @@
 #include "features/net-session/computation/movebuffer_compute.h"
 #include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] the client census scope
 #include "features/sticky/sticky.h"   // [MGOOOOOO] the end-of-tic pass
+#include "features/effects/effects.h"	// [Doruk-Aksoy] FUA_EFFECT records ticked after the thinkers
 
 extern gamestate_t wipegamestate;
 
@@ -439,6 +440,8 @@ void P_Ticker (void)
 			const zx::netsnapshot::CensusScope think( zx::netsnapshot::SNAPCENSUS_THINKERS );
 			DThinker::RunThinkers ();
 		}
+		// [Doruk-Aksoy] features/effects: every FUA_EFFECT record's tic, after the thinkers that spawned them.
+		zx::effects::Tick ();
 		// [MGOOOOOO] features/sticky: each stuck actor on its host where every mover left it, whatever order they thought in.
 		zx::sticky::EndOfTic ();
 	}

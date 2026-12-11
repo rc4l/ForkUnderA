@@ -145,8 +145,8 @@ static TArray<StateMapper> StateMap;
 // use these sound names.
 static TArray<FSoundID> SoundMap;
 
-// [Doruk-Aksoy] DEHSUPP's SoundMap block from its opening brace, its sound names in order.
-static void ReadSoundMapNames(FScanner &sc, TArray<FString> &out)
+// [Doruk-Aksoy] A DEHSUPP list block from its opening brace, its names in order.
+static void ReadDehSuppNames(FScanner &sc, TArray<FString> &out)
 {
 	sc.MustGetStringName("{");
 	while (!sc.CheckString("}"))
@@ -155,6 +155,24 @@ static void ReadSoundMapNames(FScanner &sc, TArray<FString> &out)
 		out.Push(sc.String);
 		if (sc.CheckString("}")) break;
 		sc.MustGetStringName(",");
+	}
+}
+
+// [Doruk-Aksoy] The engine's own DEHSUPP list block on its own, for lumps read after the patches' tables are freed or when a game loads no patch.
+static void ReadDehSuppBlock(const char *block, TArray<FString> &out)
+{
+	const int lump = Wads.CheckNumForName("DEHSUPP");
+	if (lump == -1 || Wads.GetLumpFile(lump) != 0) return;
+	FScanner sc;
+	sc.OpenLumpNum(lump);
+	sc.SetCMode(true);
+	while (sc.GetString())
+	{
+		if (sc.Compare(block))
+		{
+			ReadDehSuppNames(sc, out);
+			return;
+		}
 	}
 }
 
@@ -760,25 +778,36 @@ FSoundID DEH_SoundForNumber(int number)
 	if (!read)
 	{
 		read = true;
-		const int lump = Wads.CheckNumForName("DEHSUPP");
-		if (lump != -1 && Wads.GetLumpFile(lump) == 0)
-		{
-			FScanner sc;
-			sc.OpenLumpNum(lump);
-			sc.SetCMode(true);
-			while (sc.GetString())
-			{
-				if (sc.Compare("SoundMap"))
-				{
-					ReadSoundMapNames(sc, names);
-					break;
-				}
-			}
-		}
+		ReadDehSuppBlock("SoundMap", names);
 	}
 	const unsigned int index = unsigned(number - 1);
 	if (index < names.Size()) return FSoundID(S_FindSound(names[index]));
 	return FSoundID(S_FindSound(zx::mbf21::ComputeDehTentativeSoundName(number - 1).c_str()));
+}
+
+// [Doruk-Aksoy] A class named by a DEHSUPP list at number, looked up on each call since a restart frees the classes the names stand for.
+static const PClass *DehSuppClass(const char *block, TArray<FString> &names, bool &read, int number)
+{
+	if (!read)
+	{
+		read = true;
+		ReadDehSuppBlock(block, names);
+	}
+	return number >= 0 && unsigned(number) < names.Size() ? PClass::FindClass(names[number]) : NULL;
+}
+
+const PClass *DEH_WeaponForNumber(int number)
+{
+	static TArray<FString> names;
+	static bool read = false;
+	return DehSuppClass("WeaponNames", names, read, number);
+}
+
+const PClass *DEH_AmmoForNumber(int number)
+{
+	static TArray<FString> names;
+	static bool read = false;
+	return DehSuppClass("AmmoNames", names, read, number);
 }
 
 // Hacks the parameter list for the given state so as to convert MBF-args (misc1 and misc2) into real args.
@@ -926,7 +955,7 @@ void DEH_ChangeMBF21Flags (AActor *actor, DWORD bits, bool set)
 {
 	using namespace zx::mbf21;	// DEH21F_* bit constants
 	if (bits & DEH21F_LOGRAV)			actor->gravity = set ? FRACUNIT/8 : FRACUNIT;
-	if (bits & DEH21F_SHORTMRANGE)		actor->maxtargetrange = set ? 896*FRACUNIT : fixed_t(0);
+	if (bits & DEH21F_SHORTMRANGE)		actor->SetExt(&ZxActorExt::maxtargetrange, set ? 896*FRACUNIT : fixed_t(0));
 	if (bits & DEH21F_DMGIGNORED)		Deh21SetFlag(actor->flags3, MF3_NOTARGET, set);
 	if (bits & DEH21F_NORADIUSDMG)		Deh21SetFlag(actor->flags3, MF3_NORADIUSDMG, set);
 	if (bits & DEH21F_FORCERADIUSDMG)	Deh21SetFlag(actor->flags4, MF4_FORCERADIUSDMG, set);
@@ -934,7 +963,7 @@ void DEH_ChangeMBF21Flags (AActor *actor, DWORD bits, bool set)
 	if (bits & DEH21F_HIGHERMPROB)		actor->MinMissileChance = set ? 160 : 200;
 	if (bits & DEH21F_RANGEHALF)		Deh21SetFlag(actor->flags4, MF4_MISSILEMORE, set);
 	if (bits & DEH21F_NOTHRESHOLD)		Deh21SetFlag(actor->flags4, MF4_QUICKTORETALIATE, set);
-	if (bits & DEH21F_LONGMELEE)		actor->meleethreshold = set ? 196*FRACUNIT : fixed_t(0);
+	if (bits & DEH21F_LONGMELEE)		actor->SetExt(&ZxActorExt::meleethreshold, set ? 196*FRACUNIT : fixed_t(0));
 	if (bits & DEH21F_BOSS)
 	{
 		// [Doruk-Aksoy] uzdoom@0980b5388: BOSS brings splash immunity with it and takes it away again, as UZDoom's SetBoss/ClearBoss.
@@ -957,14 +986,14 @@ bool DEH_CheckMBF21Flags (AActor *actor, DWORD bits)
 {
 	using namespace zx::mbf21;	// DEH21F_* bit constants
 	if ((bits & DEH21F_LOGRAV) && actor->gravity != FRACUNIT/8) return false;
-	if ((bits & DEH21F_SHORTMRANGE) && actor->maxtargetrange != 896*FRACUNIT) return false;
+	if ((bits & DEH21F_SHORTMRANGE) && actor->Ext().maxtargetrange != 896*FRACUNIT) return false;
 	if ((bits & DEH21F_DMGIGNORED) && !(actor->flags3 & MF3_NOTARGET)) return false;
 	if ((bits & DEH21F_NORADIUSDMG) && !(actor->flags3 & MF3_NORADIUSDMG)) return false;
 	if ((bits & DEH21F_FORCERADIUSDMG) && !(actor->flags4 & MF4_FORCERADIUSDMG)) return false;
 	if ((bits & DEH21F_HIGHERMPROB) && actor->MinMissileChance > 160) return false;
 	if ((bits & DEH21F_RANGEHALF) && !(actor->flags4 & MF4_MISSILEMORE)) return false;
 	if ((bits & DEH21F_NOTHRESHOLD) && !(actor->flags4 & MF4_QUICKTORETALIATE)) return false;
-	if ((bits & DEH21F_LONGMELEE) && actor->meleethreshold != 196*FRACUNIT) return false;
+	if ((bits & DEH21F_LONGMELEE) && actor->Ext().meleethreshold != 196*FRACUNIT) return false;
 	if ((bits & DEH21F_BOSS) && !(actor->flags2 & MF2_BOSS)) return false;
 	if ((bits & DEH21F_MAP07BOSS1) && !(actor->flags8 & MF8_MAP07BOSS1)) return false;
 	if ((bits & DEH21F_MAP07BOSS2) && !(actor->flags8 & MF8_MAP07BOSS2)) return false;
@@ -1487,11 +1516,11 @@ static int PatchThing (int thingy)
 		// [Doruk-Aksoy] uzdoom@8354c4a5c: Crispy Doom's missile and melee fields, 16.16 like the vanilla ones.
 		else if (stricmp (Line1, "Melee threshold") == 0)
 		{
-			info->meleethreshold = fixed_t(val);
+			info->SetExt(&ZxActorExt::meleethreshold, fixed_t(val));
 		}
 		else if (stricmp (Line1, "Max target range") == 0)
 		{
-			info->maxtargetrange = fixed_t(val);
+			info->SetExt(&ZxActorExt::maxtargetrange, fixed_t(val));
 		}
 		// [Doruk-Aksoy] A whole number as Crispy Doom reads it, where UZDoom's DEHToDouble turns 160 into 0 and the monster always fires.
 		else if (stricmp (Line1, "Min missile chance") == 0)
@@ -1724,15 +1753,15 @@ static int PatchThing (int thingy)
 				}
 
 				if (!strnicmp (Line1, "Alert", 5))
-					info->SeeSound = snd;
+					info->SetExt(&ZxActorExt::SeeSound, snd);
 				else if (!strnicmp (Line1, "Attack", 6))
-					info->AttackSound = snd;
+					info->SetExt(&ZxActorExt::AttackSound, snd);
 				else if (!strnicmp (Line1, "Pain", 4))
-					info->PainSound = snd;
+					info->SetExt(&ZxActorExt::PainSound, snd);
 				else if (!strnicmp (Line1, "Death", 5))
-					info->DeathSound = snd;
+					info->SetExt(&ZxActorExt::DeathSound, snd);
 				else if (!strnicmp (Line1, "Action", 6))
-					info->ActiveSound = snd;
+					info->SetExt(&ZxActorExt::ActiveSound, snd);
 				else if (!strnicmp (Line1, "Rip", 3))	// [rc4l] MBF21
 					fields->RipSound = snd;
 			}
@@ -3820,7 +3849,7 @@ static bool LoadDehSupp ()
 			else if (sc.Compare("SoundMap"))
 			{
 				TArray<FString> names;
-				ReadSoundMapNames(sc, names);
+				ReadDehSuppNames(sc, names);
 				for (unsigned int n = 0; n < names.Size(); n++) SoundMap.Push(S_FindSound(names[n]));
 			}
 			else if (sc.Compare("InfoNames"))
@@ -4274,7 +4303,7 @@ FState *DEH_FrameByNumber (int number)
 }
 
 // [Doruk-Aksoy] Dev tool: the console player's weapon and flash layers by DeHackEd frame number (-1 for one no patch numbers, none for an empty layer).
-DEV_MODE_CCMD (fua_dev_dehframes)
+DIAG_ONLY_CCMD (fua_dev_dehframes)
 {
 	if (consoleplayer < 0 || consoleplayer >= MAXPLAYERS || players[consoleplayer].mo == NULL)
 		return;

@@ -37,7 +37,7 @@ void A_SkullAttack(AActor *self, fixed_t speed)
 	dest = self->target;		
 	self->flags |= MF_SKULLFLY;
 
-	S_Sound (self, CHAN_VOICE, self->AttackSound, 1, ATTN_NORM, true);	// [BC] Inform the clients.
+	S_Sound (self, CHAN_VOICE, self->Ext().AttackSound, 1, ATTN_NORM, true);	// [BC] Inform the clients.
 
 	// [BB] Tell them of MF_SKULLFLY.
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
@@ -75,7 +75,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_BetaSkullAttack)
 	int damage;
 	if (!self || !self->target || self->target->GetSpecies() == self->GetSpecies())
 		return;
-	S_Sound (self, CHAN_WEAPON, self->AttackSound, 1, ATTN_NORM);
+	S_Sound (self, CHAN_WEAPON, self->Ext().AttackSound, 1, ATTN_NORM);
 	A_FaceTarget(self);
 	damage = (pr_oldsoul()%8+1)*self->Damage;
 	P_DamageMobj(self->target, self, self, damage, NAME_None);

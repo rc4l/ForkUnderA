@@ -21,6 +21,9 @@ bool ComputeDevModeHolds(const char *value, const char *defaultValue);
 // [rc4l] The config keeps the player's own value of a held setting, not the default the gate holds it at.
 const char *ComputeDevModeArchivedValue(const char *held, const char *live);
 
+// [Doruk-Aksoy] A diagnostics-only tool exists only in a diagnostics build; every other tool exists in every build.
+bool ComputeDevToolPresent(bool diagnosticsOnly, bool diagnosticsBuild);
+
 }} // namespace zx::devmode
 
 #endif // ZX_DEVMODE_COMPUTE_H

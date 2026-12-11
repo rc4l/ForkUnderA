@@ -28,6 +28,7 @@
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] zx::cells::Refresh for the files below
 #include "features/decorate-uzdoom/computation/weaponparams_compute.h"	// [Doruk-Aksoy] A_Tracer2's turn
 #include "features/decorate-uzdoom/computation/actionparams_compute.h"	// [Doruk-Aksoy] ComputeCoinToss, for a_coin.cpp
+#include "features/effects/effects.h"	// [Doruk-Aksoy] FUA_EFFECT records' countdowns
 
 // Include all the other Strife stuff here to reduce compile time
 #include "a_acolyte.cpp"
@@ -467,7 +468,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_GetHurt)
 	self->flags4 |= MF4_INCOMBAT;
 	if ((pr_gethurt() % 5) == 0)
 	{
-		S_Sound (self, CHAN_VOICE, self->PainSound, 1, ATTN_NORM, true);	// [BC] Inform the clients.
+		S_Sound (self, CHAN_VOICE, self->Ext().PainSound, 1, ATTN_NORM, true);	// [BC] Inform the clients.
 		self->health--;
 	}
 	if (self->health <= 0)
@@ -497,9 +498,9 @@ DEFINE_ACTION_FUNCTION(AActor, A_TurretLook)
 		{
 			return;
 		}
-		if (self->SeeSound != 0)
+		if (self->Ext().SeeSound != 0)
 		{
-			S_Sound (self, CHAN_VOICE, self->SeeSound, 1, ATTN_NORM);
+			S_Sound (self, CHAN_VOICE, self->Ext().SeeSound, 1, ATTN_NORM);
 		}
 		self->LastHeard = NULL;
 		self->threshold = 10;
@@ -622,14 +623,22 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_TossGib)
 
 DEFINE_ACTION_FUNCTION(AActor, A_FLoopActiveSound)
 {
-	if (self->ActiveSound != 0 && !(level.time & 7))
+	if (self->Ext().ActiveSound != 0 && !(level.time & 7))
 	{
-		S_Sound (self, CHAN_VOICE, self->ActiveSound, 1, ATTN_NORM);
+		S_Sound (self, CHAN_VOICE, self->Ext().ActiveSound, 1, ATTN_NORM);
 	}
 }
 
 DEFINE_ACTION_FUNCTION(AActor, A_Countdown)
 {
+	// [Doruk-Aksoy] features/effects: an effect record's countdown ends it as its explosion would, its stand-in going nowhere.
+	if (zx::effects::IsStandIn(self))
+	{
+		if (--self->reactiontime <= 0)
+			zx::effects::EndStandIn(self);
+		return;
+	}
+
 	// [BB] The server handles this.
 	if ( NETWORK_InClientMode() && ( ( self->NetworkFlags & NETFL_CLIENTSIDEONLY ) == false ) )
 		return;
@@ -648,9 +657,9 @@ DEFINE_ACTION_FUNCTION(AActor, A_Countdown)
 
 DEFINE_ACTION_FUNCTION(AActor, A_LoopActiveSound)
 {
-	if (self->ActiveSound != 0 && !S_IsActorPlayingSomething (self, CHAN_VOICE, -1))
+	if (self->Ext().ActiveSound != 0 && !S_IsActorPlayingSomething (self, CHAN_VOICE, -1))
 	{
-		S_Sound (self, CHAN_VOICE|CHAN_LOOP, self->ActiveSound, 1, ATTN_NORM);
+		S_Sound (self, CHAN_VOICE|CHAN_LOOP, self->Ext().ActiveSound, 1, ATTN_NORM);
 	}
 }
 

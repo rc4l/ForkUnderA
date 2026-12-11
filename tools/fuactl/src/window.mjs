@@ -48,7 +48,7 @@ public class FuaWin {
 }
 "@`;
 
-// [Doruk-Aksoy] The desktops hiddenrun makes, one per hidden launch, whose windows the user's desktop never lists.
+// [Doruk-Aksoy] The desktops hidden launches run on (hiddenrun's pool, UZDoom's shared one), whose windows the user's desktop never lists.
 export const HIDDEN_DESKTOP_PREFIX = "fuactl-hidden";
 
 // [Doruk-Aksoy] Every script's start: user32, each hidden launch's desktop opened, and Enter-FuaDesktop moving the script's thread onto window h's desktop, since Windows calls another desktop's window handles invalid (1400).

@@ -46,10 +46,10 @@ extern bool advancedemo;
 extern gamestate_t wipegamestate;
 
 // [Doruk-Aksoy] Hold the game between two tics, for a test that draws one moment at several fractions.
-CVAR(Bool, fua_debug_holdtics, false, CVAR_FUA_DEV_MODE)
+CVAR(Bool, fua_debug_holdtics, false, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 // [Doruk-Aksoy] One tic let through the hold, for a test that holds each tic in turn.
 static int g_stepTics = 0;
-DEV_MODE_CCMD(fua_debug_steptic) { g_stepTics = 1; }
+DIAG_ONLY_CCMD(fua_debug_steptic) { g_stepTics = 1; }
 
 namespace zx { namespace gameloop {
 
@@ -309,7 +309,7 @@ void FrameEnds()
 }} // namespace zx::gameloop
 
 // [rc4l] How many tics ran on the game thread and how many frames beside one held positions, since the start.
-DEV_MODE_CCMD(fua_gamethread_report)
+DIAG_ONLY_CCMD(fua_gamethread_report)
 {
 	Printf ("game thread: %d tics on its own thread, %d frames held, %llu calls asked of the main thread\n", zx::gameloop::ThreadedTics (),
 		zx::gameloop::HeldFrames (), (unsigned long long)zx::handoff::AsksServed ());

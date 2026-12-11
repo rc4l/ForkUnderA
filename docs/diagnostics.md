@@ -15,9 +15,10 @@ Measured with `-timedemo` on the Sunder MAP11 Complex Doom lap (2026-11-21, thre
 - **The crash summary** (`features/crash-summary`): one clock read a frame and, once a second, the OS probe's light
   readings (no heap walk), for the last minute's frame times, stalls and memory a crash report sends.
 - **`vid_fps` and its phase split** (`features/framephase`), and the GPU frame time dynamic resolution steers by.
-- **Off unless switched on**: the checks against GL and the live game (`fua_vis_check`, `fua_sprite_check`,
-  `fua_psprite_check`, `fua_shading_check`, `fua_copy_check`), the frame and view traces and the `fua_debug_*` aids,
-  each a cvar check while off.
+- **No dev-mode tools but netcode's**: a public build leaves out every `CVAR_FUA_DIAG_ONLY` setting and
+  `DIAG_ONLY_CCMD` command (`features/dev-mode`), so its console does not know them and their code reads each
+  setting's default, a cvar check while off. The netcode and snapshot test tools and the hitbox overlay stay,
+  behind dev mode's gate.
 
 Instant replay (`features/replay`, `cl_fua_replay`) is a player feature, not a diagnostic, and the largest
 always-on cost of this kind: about 2% of the main thread in a heavy Sunder MAP11 fight.

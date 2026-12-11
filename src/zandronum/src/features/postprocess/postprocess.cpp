@@ -20,7 +20,7 @@
 #include <memory>
 
 // [Doruk-Aksoy] Ported from uzdoom@62afe5f0a914610bd70ea9302da992ede38a36ad: off skips every custom post-process shader.
-CVAR(Bool, gl_custompost, true, CVAR_FUA_DEV_MODE)
+CVAR(Bool, gl_custompost, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 namespace zx { namespace postprocess {
 
@@ -451,7 +451,7 @@ void PostShaderBlock(int i, unsigned char *block)
 using namespace zx::postprocess;
 
 // [Doruk-Aksoy] Ported from uzdoom@62afe5f0a914610bd70ea9302da992ede38a36ad (hw_postprocessshader_ccmds.cpp): the console's post-process commands, which change the level as a script would.
-DEV_MODE_CCMD(shaderenable)
+DIAG_ONLY_CCMD(shaderenable)
 {
 	if (argv.argc() < 3)
 	{
@@ -464,7 +464,7 @@ DEV_MODE_CCMD(shaderenable)
 	ChangeLevelShaders(c);
 }
 
-DEV_MODE_CCMD(shaderuniform)
+DIAG_ONLY_CCMD(shaderuniform)
 {
 	if (argv.argc() < 3)
 	{
@@ -498,7 +498,7 @@ DEV_MODE_CCMD(shaderuniform)
 }
 
 // [Doruk-Aksoy] Each shader as this player sees it now, from the render copy: on or off and since when, and every uniform's value; for tests reading a client's state.
-DEV_MODE_CCMD(fua_postshaders)
+DIAG_ONLY_CCMD(fua_postshaders)
 {
 	const DrawnShaders drawn = Drawn();
 	Printf("fua_postshaders: %d entries at %d\n", (int)drawn.table->entries.size(), drawn.maptime);
@@ -509,18 +509,18 @@ DEV_MODE_CCMD(fua_postshaders)
 }
 
 // [Doruk-Aksoy] Reads GLDEFS's post-process declarations again as a dedicated server's null renderer does, so a netgame test checks that path on any build.
-DEV_MODE_CCMD(fua_postshaders_reread)
+DIAG_ONLY_CCMD(fua_postshaders_reread)
 {
 	const zx::handoff::UIEffect effect = { &RereadDeclarations, 0, 0 };
 	if (!zx::handoff::QueuedBesideTic(effect)) effect.run(effect.a, effect.b);
 }
 
-DEV_MODE_CCMD(listshaders)
+DIAG_ONLY_CCMD(listshaders)
 {
 	for (int i = 0; i < PostShaderCount(); i++) Printf("Shader (%i): %s\n", i, PostShader(i).name.c_str());
 }
 
-DEV_MODE_CCMD(listuniforms)
+DIAG_ONLY_CCMD(listuniforms)
 {
 	if (argv.argc() < 2)
 	{

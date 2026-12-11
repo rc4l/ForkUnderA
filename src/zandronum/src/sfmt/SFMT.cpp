@@ -13,6 +13,7 @@
 #include <string.h>
 #include <assert.h>
 #include "m_random.h"
+#include "features/effects/effects.h"	// [Doruk-Aksoy] an effect's draws go to its own stream
 #include "SFMT-params.h"
 
 #if defined(__BIG_ENDIAN__) && !defined(__amd64) && !defined(BIG_ENDIAN64)
@@ -361,6 +362,10 @@ int FRandom::GetMinArraySize64()
 unsigned int FRandom::GenRand32()
 {
 	DWORD r;
+
+	// [Doruk-Aksoy] features/effects: a game stream drawn while an effect runs gives the effects' stream's number instead.
+	if (zx::effects::g_drawStream != NULL && !bClient)
+		return zx::effects::g_drawStream->GenRand32();
 
 	assert(initialized);
 	if (idx >= SFMT::N32)

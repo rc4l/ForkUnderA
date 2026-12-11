@@ -12,6 +12,37 @@ export function pngSize(head) {
   return { width: head.readUInt32BE(16), height: head.readUInt32BE(20) };
 }
 
+// [Doruk-Aksoy] The chunk every PNG writer ends a file with: IEND, empty, and its fixed CRC.
+const IEND = Buffer.from([0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]);
+
+// [Doruk-Aksoy] Whether a file holds a whole PNG, its signature first and IEND last, so one still being written reads as not there yet.
+export function pngComplete(file) {
+  let fd = null;
+  try {
+    fd = fs.openSync(file, "r");
+    const size = fs.fstatSync(fd).size;
+    if (size < 8 + IEND.length) return false;
+    const head = Buffer.alloc(4), tail = Buffer.alloc(IEND.length);
+    fs.readSync(fd, head, 0, 4, 0);
+    fs.readSync(fd, tail, 0, IEND.length, size - IEND.length);
+    return head.toString("latin1", 1, 4) === "PNG" && tail.equals(IEND);
+  } catch {
+    return false;
+  } finally {
+    if (fd !== null) fs.closeSync(fd);
+  }
+}
+
+// [Doruk-Aksoy] Waits until file is a whole PNG, looking every pollMs; false once timeoutMs passes without one.
+export async function waitForPng(file, { timeoutMs = 10000, pollMs = 150 } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    if (pngComplete(file)) return true;
+    if (Date.now() >= deadline) return false;
+    await new Promise((resolve) => setTimeout(resolve, pollMs));
+  }
+}
+
 // [rc4l] A PNG already in memory, such as a frame a browser page handed back.
 export function decodePNGBytes(buf) {
   let p = 8, w = 0, h = 0, bitDepth = 0, colorType = 0;

@@ -47,6 +47,25 @@ test("md2 lays its header, triangles and packed frames out as the loader reads t
   assert.equal(b.readUInt8(f1 + 40 + 2), 0);
 });
 
+// [MGOOOOOO] GL commands follow the frames, a strip's count positive and a fan's negative, each corner its coordinate over the skin's size and its vertex, then the zero that ends them; `st` fills the coordinate table.
+test("md2 writes GL commands and a texture coordinate table of its own", () => {
+  const b = md2({ frames: FRAMES.slice(0, 1), tris: [[0, 1, 2]], uvs: [[0, 0], [64, 0], [0, 32]], gl: [{ strip: [0, 1, 2] }, { fan: [2, 1, 0] }],
+    st: [[0, 0], [0, 0], [0, 0]] });
+  const h = (i) => b.readInt32LE(4 + i * 4);
+  assert.equal(h(8), 1 + 10 + 10);   // GL command words
+  assert.equal(h(15), b.length);
+  const strip = h(14), fan = strip + 4 + 36;
+  assert.equal(b.readInt32LE(strip), 3);
+  assert.equal(b.readFloatLE(strip + 4 + 12), 1);   // vertex 1's s, 64 of 64
+  assert.equal(b.readInt32LE(strip + 4 + 12 + 8), 1);
+  assert.equal(b.readInt32LE(fan), -3);
+  assert.equal(b.readFloatLE(fan + 4 + 4), 0.5);   // vertex 2's t, 32 of 64
+  assert.equal(b.readInt32LE(fan + 4 + 8), 2);
+  assert.equal(b.readInt32LE(fan + 40), 0);
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map((k) => b.readInt16LE(h(11) + k * 2)), [0, 0, 0, 0, 0, 0]);
+  assert.throws(() => md2({ frames: FRAMES.slice(0, 1), tris: [], uvs: [[0, 0], [1, 1], [2, 2]], st: [[0, 0]] }));
+});
+
 test("a frame of the wrong length is refused", () => {
   assert.throws(() => md3({ frames: [[[0, 0, 0]]], tris: [], uvs: [[0, 0], [1, 1]] }));
   assert.throws(() => md2({ frames: [[[0, 0, 0]], [[0, 0, 0], [1, 1, 1]]], tris: [], uvs: [] }));

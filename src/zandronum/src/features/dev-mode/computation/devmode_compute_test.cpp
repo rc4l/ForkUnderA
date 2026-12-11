@@ -35,3 +35,11 @@ TEST(ComputeDevModeArchivedValue, AHeldSettingSavesThePlayersValue)
 	EXPECT_STREQ("0", ComputeDevModeArchivedValue("0", "1"));
 	EXPECT_STREQ("1", ComputeDevModeArchivedValue(NULL, "1"));
 }
+
+TEST(ComputeDevToolPresent, OnlyAPublicBuildLeavesADiagnosticsOnlyToolOut)
+{
+	EXPECT_TRUE(ComputeDevToolPresent(true, true));     // [Doruk-Aksoy] a test build carries every tool
+	EXPECT_FALSE(ComputeDevToolPresent(true, false));   // [Doruk-Aksoy] a public build drops a diagnostics-only one
+	EXPECT_TRUE(ComputeDevToolPresent(false, true));
+	EXPECT_TRUE(ComputeDevToolPresent(false, false));   // [Doruk-Aksoy] the netcode and snapshot tools stay in public builds
+}

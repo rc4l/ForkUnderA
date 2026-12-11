@@ -76,14 +76,25 @@ command in that dispatch, are read in `ghostactor.cpp` ([ghostactor.md](ghostact
 server's `BroadcastActorSound` ([capture.md](capture.md)) and `OnSnapSound` cannot drift apart:
 - `SnapSoundWire`: one body: the map stamp, whether it is a point (x, y and z travel, in the map's
   frame) or on an actor, the loop bit, the NetID (a point carries it too, so the client can move
-  the sound onto a mirror that appears late), the channel's low byte, the table id, volume and
-  attenuation.
+  the sound onto a mirror that appears late), the channel's low byte, the table id, volume,
+  attenuation and pitch.
 - `SnapSoundFlags`: the flags byte those fields imply. A point drops the loop, since a loop with no
   actor could never be stopped.
 - `WriteSnapSound`, `ReadSnapSound`: the body into a buffer of `SNAP_SOUND_MAX_BYTES`, and back
-  through the codec's cursor. A volume of `SNAP_SOUND_VOLUME_NORM` and an attenuation of
-  `SNAP_SOUND_ATTEN_NORM` are left out. The reader takes each axis's travelling width, so an axis
-  this build cannot read is skipped and the rest stay in step.
+  through the codec's cursor. A volume of `SNAP_SOUND_VOLUME_NORM`, an attenuation of
+  `SNAP_SOUND_ATTEN_NORM` and a pitch of -1, which the client computes for itself, are left out.
+  The reader takes each axis's travelling width, so an axis this build cannot read is skipped and
+  the rest stay in step.
+- `ComputeAmbientDistances`: the min and max distances an AmbientSound's args select, read by
+  its `Tick` on the server and by `S_AmbientMinMax` on a client, whose `S_Sound` plays the
+  ambient's own sound from the server with them, so the two cannot drift apart.
+- `ComputeSoundGoesById`, `ComputeSoundCulled`: the sender's two choices per client. A loop goes
+  by id at any belief age and is never culled; a one-shot goes by id once believed for the grace,
+  and is culled out of earshot, unless it cut a loop: then it goes by id at any age, and
+  `ComputeCulledSoundStopsLoop` sends a client it is culled for a stop for the slot instead.
+- `ComputeKeptMissQuiet`: whether a sound command for an actor this client lacks goes without
+  stock's missing-actor warning: a known loop, kept for the mirror, or a one-shot that cut a kept
+  loop (`KeepSoundStart`, [ghostactor.md](ghostactor.md)).
 
 ## Data structures
 
@@ -112,16 +123,22 @@ rejected payload still updates them. The payload buffer the decoder reads.
 - `cl_main.cpp`: the `SVC2_SNAPSHOT`, `SVC2_DOORSOUND`, `SVC2_FLOORSOUND`, `SVC2_MOVERSOUND`,
   `SVC2_SNAPSOUNDTABLE` and `SVC2_SNAPSOUND` cases in the extended command dispatch, under one
   `[Kaori-Chani]` comment with `SVC2_SNAPCOSMETIC`; `CLIENT_NoteReliableSequence` is defined there.
+- `s_advsound.cpp`: `ComputeAmbientDistances` in `AAmbientSound::Tick` and `S_AmbientMinMax`;
+  `s_sound.cpp`: `S_AmbientMinMax` in `S_Sound` on the client.
 
 ## Tests
 
 None in the self-tests: a datagram needs a server. `computation/sound_compute_test.cpp` is a
 GoogleTest file under the 100% line gate: the stamp leading every body, the flags leaving out every
 default, an actor's sound at seven bytes, a point's three axes in the frame's width, every body
-reading back as written, a short body, and an unknown width skipped. The client's `[snap]` lines
-check the rest live: the datagram and ack counts, the checksum's verified, unsettled and DIVERGED
-counts, the ack-state resets at each join, and the reliable tail requests. `fua_snap_debug_loss` and
-`fua_snap_debug_ackdelay` on the server exercise the ack history under loss and reordering, and
+reading back as written, a short body, an unknown width skipped, a loop or a one-shot that cut
+one going by id at every belief age, only an inaudible one-shot culled, a culled one-shot that
+cut a loop sent as a stop, a pitch only off its default, an ambient's args to its distances,
+and a kept miss quiet for a loop or a one-shot that cut one (`ComputeKeptMissQuiet`). The
+client's `[snap]` lines check the rest live: the datagram and ack counts, the checksum's
+verified, unsettled and DIVERGED counts, the ack-state resets at each join, and the reliable
+tail requests. `fua_snap_debug_loss`
+and `fua_snap_debug_ackdelay` on the server exercise the ack history under loss and reordering, and
 `fua_snap_debug_holdback` past the reorder window or the history.
 
 `fua_csnap_debug_presencelog`, a number of seconds, appends at that interval the newest frame

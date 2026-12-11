@@ -827,6 +827,25 @@ test("the GPU models template animates an MD3 and an MD2 between two keyframes",
   for (const m of MODELS) assert.equal(types.filter((t) => t === m.num).length, 1);
 });
 
+// [MGOOOOOO] The broken block's coordinate table is all 0, 0 and the whole one's is its corners' own, while the GL commands of both draw the block's own triangles, wound alike.
+test("the MD2 GL commands template writes the block's triangles as GL commands, its table broken in one copy", async () => {
+  const { buildMd2GlCommandsPk3, TRIS, UVS, BLOCK } = await import("../scenarios/md2glcommands.mjs");
+  const filesOf = (broken) => Object.fromEntries(readPk3(buildMd2GlCommandsPk3({ broken })).map((f) => [f.name, f.data]));
+  const table = (b) => UVS.map((_, i) => [0, 2].map((c) => b.readInt16LE(b.readInt32LE(4 + 11 * 4) + i * 4 + c)));
+  assert.deepEqual(table(filesOf(true)["models/block.md2"]), UVS.map(() => [0, 0]));
+  assert.deepEqual(table(filesOf(false)["models/block.md2"]), UVS);
+  const b = filesOf(true)["models/block.md2"], tris = [];
+  for (let at = b.readInt32LE(4 + 14 * 4), n = b.readInt32LE(at); n !== 0; at += 4 + Math.abs(n) * 12, n = b.readInt32LE(at)) {
+    const v = Array.from({ length: Math.abs(n) }, (_, k) => b.readInt32LE(at + 4 + k * 12 + 8));
+    for (let k = 0; k + 2 < v.length; k++) tris.push(n < 0 ? [v[0], v[k + 1], v[k + 2]] : k % 2 ? [v[k + 1], v[k], v[k + 2]] : [v[k], v[k + 1], v[k + 2]]);
+  }
+  const turn = (t) => { const i = t.indexOf(Math.min(...t)); return [...t.slice(i), ...t.slice(0, i)].join(); };
+  assert.deepEqual(tris.map(turn).sort(), TRIS.map(turn).sort());
+  const files = filesOf(true);
+  assert.match(files["modeldef.txt"].toString("latin1"), /Model ZXMd2Block\n\{[^}]*Model 0 "block.md2"/);
+  assert.equal([...lumpsOf(files["maps/MAP01.wad"])[1].text.matchAll(/type = (\d+);/g)].filter((t) => Number(t[1]) === BLOCK).length, 1);
+});
+
 // [rc4l] Doom format is how MBF21's line flag bits reach the engine, so they are written raw.
 test("a Doom-format map holds the UdmfMap's geometry, a line's raw flag bits, special and tag, and Doom's thing flags", () => {
   const m = new UdmfMap();

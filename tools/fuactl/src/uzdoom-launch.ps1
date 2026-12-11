@@ -8,6 +8,10 @@ $CommandLine = $env:FUACTL_LAUNCH_CMDLINE
 # A stale LIB naming a removed MSVC folder fails Add-Type's compile, so this process drops it.
 $env:LIB = $null
 
+# [Doruk-Aksoy] hiddenrun's keeper holds this script's desktop open between runs, as each one destroyed leaves dwm.exe holding handles it never frees.
+$keeperHelper = Join-Path $PSScriptRoot '..\native\hiddenrun\build\Release\hiddenrun.exe'
+if (Test-Path $keeperHelper) { & $keeperHelper --start-keeper }
+
 Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;

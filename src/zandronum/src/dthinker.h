@@ -84,6 +84,9 @@ public:
 	// [Doruk-Aksoy] features/gamecopy: where the array mirroring this thinker's list holds it, -1 when none does.
 	int rcOrderBucket = -1, rcOrderSlot = -1;
 
+	// [Doruk-Aksoy] features/effects: out of every ticked and saved list into the one destroyed with the level, for a thinker that only stands in for others.
+	void Park();
+
 private:
 	enum no_link_type { NO_LINK };
 	DThinker(no_link_type) throw();

@@ -175,7 +175,7 @@ struct FState
 	static const PClass *StaticFindStateOwner (const FState *state);
 	static const PClass *StaticFindStateOwner (const FState *state, const FActorInfo *info);
 	static FRandom pr_statetics;
-	static FRandom pr_csstatetics;
+	static FCRandom pr_csstatetics;
 };
 
 struct FStateLabels;
@@ -302,6 +302,7 @@ struct FActorInfo
 	TArray<const PClass *> RestrictedToPlayerClass;
 	TArray<const PClass *> ForbiddenToPlayerClass;
 	void *FuaLightAssociations = nullptr;	// [Doruk-Aksoy] features/gldefs: the class's GLDEFS frame lights, once kept in every actor
+	void *FuaEffect = nullptr;	// [Doruk-Aksoy] features/effects: the class's FUA_EFFECT verdict and stand-in, made at its first effect
 	bool FuaLightsAttached = false;		// [Doruk-Aksoy] features/gldefs: an actor of the class was given a dynamic light since GLDEFS was read
 	FIntCVar *DistanceCheck = nullptr;	// [Doruk-Aksoy] uzdoom@3f0ed5d252: the int CVar past whose distance from the view the class is not drawn
 	uint32_t RenderRequired = 0;		// [Doruk-Aksoy] uzdoom@712d21e26a: the RFF_ features a renderer must have to draw the class

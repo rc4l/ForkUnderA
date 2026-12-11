@@ -6,6 +6,7 @@
 #include "features/models/modelgeometry.h"
 #include "features/modelreach/computation/modelreach_compute.h"   // [Doruk-Aksoy] ModelReach
 #include "features/models/computation/objmodel_compute.h"   // [Doruk-Aksoy] ObjData, an OBJ model's parse
+#include "features/models/computation/md2glcommands_compute.h"   // [MGOOOOOO] GlCommandCorner, an MD2's GL commands as triangles
 #include "p_pspr.h"
 #include "r_data/voxels.h"
 #include "xs_Float.h"
@@ -23,6 +24,9 @@ enum { VX, VZ, VY };
 #define MD3_MAX_SURFACES	32
 
 FTexture * LoadSkin(const char * path, const char * fn);
+// [Doruk-Aksoy] The model of a file, loaded the first time it is asked for, NULL for none; features/change-model loads A_ChangeModel's on the main thread.
+class FModel;
+FModel * FindModel(const char * path, const char * modelfile);
 
 // [JM] Necessary forward declaration
 typedef struct FSpriteModelFrame FSpriteModelFrame;
@@ -153,6 +157,10 @@ protected:
 	ModelFrameVertexData *framevtx;
 	DMDLoDInfo		lodInfo[MAX_LODS];
 	DMDLoD			lods[MAX_LODS];
+	std::vector<zx::models::GlCommandCorner> glCorners;   // [MGOOOOOO] LOD 0's triangles as its GL commands draw them.
+	unsigned int	cornersPerFrame;   // [MGOOOOOO] The corners BuildGeometry gave each frame.
+
+	void ReadGlCommands(const char *buffer, size_t length);
 
 public:
 	FDMDModel()
@@ -167,6 +175,7 @@ public:
 		info.numLODs = 0;
 		texCoords = NULL;
 		framevtx = NULL;
+		cornersPerFrame = 0;
 	}
 	virtual ~FDMDModel();
 
@@ -408,7 +417,7 @@ struct FSpriteModelFrame
 
 void gl_InitModels();
 FSpriteModelFrame * gl_FindModelFrame(const PClass * ti, int sprite, int frame, bool dropped);
-bool gl_IsHUDModelFor (const PClass *weapon, FState *state);   // [rc4l] whether MODELDEF draws a weapon's state as a HUD model
+void gl_ModelFramesOf (const PClass *type, TArray<FSpriteModelFrame *> &out);   // [Doruk-Aksoy] every MODELDEF frame of a class, for features/change-model
 
 // [rc4l] Every model MODELDEF and VOXELDEF loaded, for a renderer that keeps something per model.
 int ModelCount();

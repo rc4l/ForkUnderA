@@ -220,7 +220,7 @@ void StepFires(int now, void (*changed)(FTexture *texture))
 }} // namespace zx::skydefs
 
 // [Doruk-Aksoy] Each fire sky's steps, pixel hash and colours outside its palette, which the id24skydefs scenario reads.
-DEV_MODE_CCMD(fua_skyfires)
+DIAG_ONLY_CCMD(fua_skyfires)
 {
 	for (const zx::skydefs::FFireSkyTexture *fire : zx::skydefs::g_fires) fire->Report();
 	Printf("skyfires: %d at tic %d\n", (int)zx::skydefs::g_fires.size(), zx::skydefs::g_lastFireTic);

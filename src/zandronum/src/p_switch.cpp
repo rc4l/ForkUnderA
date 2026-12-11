@@ -56,7 +56,7 @@
 
 #include "gi.h"
 
-static FRandom pr_switchanim ("AnimSwitch");
+static FCRandom pr_switchanim ("AnimSwitch");	// [Doruk-Aksoy] uzdoom@3ea5be1ea7: a client stream
 
 class DActiveButton : public DThinker
 {

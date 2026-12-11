@@ -52,9 +52,11 @@
 #include "statnums.h" // [Doruk-Aksoy] STAT_EARTHQUAKE
 #include "g_shared/a_pickups.h" // [rc4l] AInventory, which world.actors leaves out when carried
 #include "features/actormaterials/actormaterials.h" // [Kaori-Chani] for world.actors
+#include "features/change-model/changemodel.h" // [Doruk-Aksoy] SpecText, for world.actors
 #include "features/mcp-bridge/computation/netrpc_compute.h"
 #include "features/net-snapshot/ghostactor.h"	// [Doruk-Aksoy] MirrorCount, MirrorAt, MirrorPlayerNum, for world.actors
 #include "features/sticky/sticky.h"	// [Kaori-Chani] ViewerAlpha, for world.actors
+#include "features/decorate-uzdoom/spritelook.h"	// [Kaori-Chani] ShownStartsOf, for world.actors
 #include "features/dynlights/dynlight.h"	// [Doruk-Aksoy] ADynamicLight, a light row's light
 #include "features/net-session/netrole.h"
 #include "features/net-protocol/lineflags.h"
@@ -201,10 +203,7 @@ namespace
 	// Deterministic fingerprint of the sim: level clock + RNG position + every actor's transform &
 	// health, mixed in thinker-list order (stable across save/load round-trips). Two instances at the
 	// same level.time with identical simulation return the same value; a mismatch is a desync.
-	// withRng mixes in the sum of ALL FRandom streams -- including sound RNGs (pr_randsound
-	// etc.) whose draw count depends on real-time audio channel availability, so it is NOT
-	// run-to-run stable on sound-heavy mods even when the world is bit-identical. Use the
-	// world-only form (sim.hash {scope:"world"}) for cross-binary determinism gates.
+	// [Doruk-Aksoy] withRng mixes in StaticSumSeeds, the spawn, ACS, chase and damage streams' places; sim.rngdump lists every game stream.
 	// Either scope skips attached dynamic-light actors: they are client-side eye candy
 	// spawned into the thinker list whose population couples to rendering, and hashing them
 	// makes a bit-identical gameplay sim look divergent (proven: identical 65-tic event
@@ -226,6 +225,18 @@ namespace
 		s += ",\"tid\":" + I( mo->tid );	// [Doruk-Aksoy] So a script's actors can be told apart by their thing ID.
 		s += "}";
 		return s;
+	}
+
+	// [Kaori-Chani] world.skybox's row for one skybox: its class and tid, and whether it is a
+	// snapshot mirror, or none.
+	SkyboxRow SkyboxRowOf( const ASkyViewpoint *box )
+	{
+		SkyboxRow row;
+		row.present = ( box != NULL );
+		row.cls = ( box != NULL ) ? box->GetClass()->TypeName.GetChars() : "";
+		row.tid = ( box != NULL ) ? box->tid : 0;
+		row.mirror = ( box != NULL ) && (( box->NetworkFlags & NETFL_MIRROR ) != 0 );
+		return row;
 	}
 }
 
@@ -419,6 +430,8 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 			",\"world.cameratextures\""
 			// [Kaori-Chani] And the live thinkers by class.
 			",\"world.thinkers\""
+			// [Kaori-Chani] And the default skybox.
+			",\"world.skybox\""
 			"],\"events\":[\"out\",\"stepped\",\"perf\",\"ticprof\",\"trace\"]}" );
 	}
 	else if ( cmd == "console.exec" )
@@ -800,6 +813,9 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		GetBool( args, "owned", owned );
 		// [Doruk-Aksoy] mirrors: every snapshot mirror too, beside the legacy copy that holds its id below level 3.
 		GetBool( args, "mirrors", allMirrors );
+		// [Doruk-Aksoy] members: the members a { } block writes and no other field lists.
+		bool members = false;
+		GetBool( args, "members", members );
 		std::vector<zx::mcp::WorldActorRow> rows;
 		// [Kaori-Chani] The view a client draws from, for each row's view alpha; a server has none.
 		const AActor *viewCamera = ( !zx::net::IsServer() && consoleplayer >= 0
@@ -811,6 +827,13 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				r.netId = id;
 				r.mirror = mirror;
 				r.dormant = ( mo->flags2 & MF2_DORMANT ) != 0;
+				// [Kaori-Chani] Sticky's chain, as ghost_InChain reads it.
+				r.stuck = mo->Ext().StuckCount;
+				r.rides = (AActor *)mo->Ext().StickHost != NULL;
+				// [Kaori-Chani] Its groups and tag, which a level-3 mirror takes from its props.
+				r.thruBits = mo->ThruBits;
+				r.hasTag = mo->Ext().Tag != NULL;
+				r.tag = r.hasTag ? mo->GetTag() : "";
 				r.cls = ( mo->GetClass() != NULL ) ? mo->GetClass()->TypeName.GetChars() : "?";
 				r.x = FIXED2DBL( mo->x ); r.y = FIXED2DBL( mo->y ); r.z = FIXED2DBL( mo->z );
 				r.prevX = FIXED2DBL( mo->PrevX ); r.prevY = FIXED2DBL( mo->PrevY ); r.prevZ = FIXED2DBL( mo->PrevZ );
@@ -836,9 +859,12 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				r.spriteOffsetX = mo->Ext().SpriteOffsetX; r.spriteOffsetY = mo->Ext().SpriteOffsetY;
 				r.viewYaw = (double)(angle_t)mo->Ext().ViewYaw * ( 360.0 / 4294967296.0 ); r.viewPitch = (double)mo->Ext().ViewPitch * ( 360.0 / 4294967296.0 ); r.viewRoll = (double)(angle_t)mo->Ext().ViewRoll * ( 360.0 / 4294967296.0 );
 				r.spriteAngle = mo->Ext().SpriteAngle; r.spriteRotation = mo->Ext().SpriteRotation;
+				r.visibleStartAngle = mo->Ext().VisibleStartAngle; r.visibleEndAngle = mo->Ext().VisibleEndAngle; r.visibleStartPitch = mo->Ext().VisibleStartPitch; r.visibleEndPitch = mo->Ext().VisibleEndPitch;
 				if ( (unsigned)mo->sprite < sprites.Size() ) r.sprite = std::string( sprites[mo->sprite].name, 4 ) + (char)( 'A' + mo->frame );
 				// [Kaori-Chani] Its material and own uniforms' mask, which the props carry.
 				r.material = zx::actormaterials::MaterialName( mo->fua_material - 1 );
+				// [Doruk-Aksoy] What A_ChangeModel changed of it (features/change-model).
+				r.models = zx::changemodel::SpecText( mo );
 				unsigned uniSet = 0;
 				float uniValues[zx::actormaterials::kActorUniformVec4s][4];
 				zx::actormaterials::ActorUniforms( mo, uniSet, uniValues );
@@ -846,7 +872,23 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				r.stencil = mo->Ext().fillcolor & 0xFFFFFF;
 				r.gravity = FIXED2DBL( mo->gravity );
 				r.roll = (double)(int)mo->roll * ( 360.0 / 4294967296.0 );
-				r.viewAlpha = FIXED2DBL( zx::sticky::ViewerAlpha( mo, viewCamera ));
+				const fixed_t viewAlpha = zx::sticky::ViewerAlpha( mo, viewCamera );
+				r.viewAlpha = FIXED2DBL( viewAlpha );
+				// [Kaori-Chani] Where a flagged actor's looks start this tic, by its record's rule.
+				r.hasFrom = zx::decorateuzdoom::ComputeKeepsShownStart( mo->renderflags,
+					mo->renderflags2 );
+				if ( r.hasFrom )
+				{
+					const zx::decorateuzdoom::ShownStarts from = zx::decorateuzdoom::ShownStartsOf(
+						*mo, drawnScaleX, drawnScaleY, viewAlpha );
+					const double degrees = 360.0 / 4294967296.0;
+					r.pitch = (double)(int32_t)(uint32_t)mo->pitch.Raw() * degrees;
+					r.fromAngle = (double)mo->PrevAngle * degrees;
+					r.fromPitch = (double)(int32_t)(uint32_t)from.pitch * degrees;
+					r.fromRoll = (double)(int)mo->PrevRoll * degrees;
+					r.fromScaleX = from.scaleX / 65536.0; r.fromScaleY = from.scaleY / 65536.0;
+					r.fromAlpha = from.alpha / 65536.0;
+				}
 				// [Doruk-Aksoy] A dynamic light's own colour, sizes, type and spot (features/attach-light's tests read them).
 				if ( mo->IsKindOf( RUNTIME_CLASS( ADynamicLight )))
 				{
@@ -858,6 +900,14 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 					r.light.spot = dl->IsSpot();
 					r.light.spotPitchSet = dl->spotPitchSet;
 					r.light.spotPitch = dl->spotPitch;
+				}
+				if ( members )
+				{
+					r.members.set = true;
+					r.members.speed = FIXED2DBL( mo->Speed ); r.members.friction = FIXED2DBL( mo->Friction );
+					r.members.maxStepHeight = FIXED2DBL( mo->MaxStepHeight ); r.members.maxDropOffHeight = FIXED2DBL( mo->MaxDropOffHeight );
+					r.members.special = mo->special; r.members.reactionTime = mo->reactiontime;
+					for ( int i = 0; i < 5; ++i ) r.members.args[i] = mo->args[i];
 				}
 				rows.push_back( r );
 		};
@@ -1296,6 +1346,32 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 			first = false;
 		}
 		SendOk( id, body + "]}" );
+	}
+	else if ( cmd == "world.skybox" )
+	{
+		// [Kaori-Chani] The level's default skybox, and with args.sector that sector's skyboxes and
+		// bits, so a scenario can hold a client's to the server's.
+		const ASkyViewpoint *box = InLevel() ? (ASkyViewpoint *)level.DefaultSkybox : NULL;
+		std::string body = "{\"tic\":" + I( gametic ) + ",\"default\":"
+			+ ComputeSkyboxJson( SkyboxRowOf( box ));
+		long sectorIndex = -1;
+		if ( GetInt( args, "sector", sectorIndex ))
+		{
+			if ( !InLevel() || ( sectorIndex < 0 ) || ( sectorIndex >= numsectors ))
+			{
+				SendErr( id, "world.skybox: args.sector is not a sector of this level" );
+				return;
+			}
+			sector_t &sec = sectors[sectorIndex];
+			SectorSkyboxRow row;
+			row.index = (int)sectorIndex;
+			row.ceiling = SkyboxRowOf( sec.CeilingSkyBox );
+			row.floor = SkyboxRowOf( sec.FloorSkyBox );
+			row.noCeiling = ( sec.MoreFlags & SECF_NOCEILINGSKYBOX ) != 0;
+			row.noFloor = ( sec.MoreFlags & SECF_NOFLOORSKYBOX ) != 0;
+			body += ",\"sector\":" + ComputeSectorSkyboxJson( row );
+		}
+		SendOk( id, body + "}" );
 	}
 	else if ( cmd == "world.translation" )
 	{

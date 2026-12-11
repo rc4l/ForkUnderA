@@ -32,7 +32,6 @@
 #include "features/net-snapshot/format.h"
 #include "features/net-snapshot/computation/budget_compute.h"	// SNAP_PACKET_OVERHEAD
 #include "features/net-snapshot/computation/mover_compute.h"	// ComputeMoverClassName
-#include "features/net-snapshot/computation/flags_compute.h"	// [Kaori-Chani] the flags line
 #include "features/net-snapshot/capture.h"
 #include "features/net-snapshot/clienttrack.h"
 #include "features/net-snapshot/entities.h"
@@ -701,78 +700,6 @@ void zx::netsnapshot::snap_MaybeReport()
 		snap_Say("[snap] frame: origin %d %d %d, %u %u %u bytes an axis | %u positions clamped\n",
 			g_mapFrame.origin[0], g_mapFrame.origin[1], g_mapFrame.origin[2],
 			g_mapFrame.width[0], g_mapFrame.width[1], g_mapFrame.width[2], g_frameClamps);
-	}
-
-	// [Kaori-Chani] FLAGS records, enters included, and the bits they changed most, so the internal
-	// list is settled from what mods send; no fuactl parser reads this line.
-	if (g_stats.flagRecs > 0)
-	{
-		SnapFlagBitCount top[SNAP_FLAGS_REPORT_BITS];
-		const unsigned int nTop = ComputeFlagBitTop(g_stats.flagBitRecs, top,
-			SNAP_FLAGS_REPORT_BITS);
-		char szBits[640];
-		size_t at = 0;
-		szBits[0] = '\0';
-		for (unsigned int i = 0; i < nTop; ++i)
-		{
-			const int wrote = mysnprintf(szBits + at, sizeof(szBits) - at, " | %s:0x%08x %llu",
-				ComputeFlagWordName(top[i].word), (unsigned int)top[i].bit,
-				(unsigned long long)top[i].recs);
-			if ((wrote <= 0) || ((size_t)wrote >= sizeof(szBits) - at))
-				break;
-			at += (size_t)wrote;
-		}
-		snap_Say("[snap] flags: %llu records%s\n", (unsigned long long)g_stats.flagRecs, szBits);
-	}
-
-	// [Kaori-Chani] The forced bits a script changed on a non-player actor, and the classes that
-	// did, for decision 12; at every level, and no fuactl parser reads it either.
-	{
-		QWORD nForced = 0;
-		char szForced[2048];
-		size_t at = 0;
-		szForced[0] = '\0';
-		bool bFull = false;
-		for (int b = 0; b < SNAP_FORCED_BITS; ++b)
-		{
-			const uint64_t n = g_stats.forced.changes[b];
-			if (n == 0)
-				continue;
-			nForced += n;
-			if (bFull)
-				continue;
-			SnapForcedClassCount top[SNAP_FORCED_REPORT_CLASSES];
-			const unsigned int nTop = ComputeForcedTop(g_stats.forced, b, top,
-				SNAP_FORCED_REPORT_CLASSES);
-			int wrote = mysnprintf(szForced + at, sizeof(szForced) - at, " | %s %llu:",
-				ComputeForcedBitName(b), (unsigned long long)n);
-			uint64_t named = 0;
-			for (unsigned int i = 0; (i < nTop) && (wrote > 0)
-				&& ((size_t)wrote < sizeof(szForced) - at); ++i)
-			{
-				at += (size_t)wrote;
-				const PClass* pType = NETWORK_GetClassFromIdentification(
-					(unsigned short)top[i].classId);
-				wrote = mysnprintf(szForced + at, sizeof(szForced) - at, "%s %s %llu",
-					(i == 0) ? "" : ",", (pType != NULL) ? pType->TypeName.GetChars() : "?",
-					(unsigned long long)top[i].changes);
-				named += top[i].changes;
-			}
-			if ((wrote > 0) && ((size_t)wrote < sizeof(szForced) - at) && (n > named))
-			{
-				at += (size_t)wrote;
-				wrote = mysnprintf(szForced + at, sizeof(szForced) - at, ", +%llu",
-					(unsigned long long)(n - named));
-			}
-			// [Kaori-Chani] A full line stops naming bits, and the total still counts every one.
-			if ((wrote <= 0) || ((size_t)wrote >= sizeof(szForced) - at))
-				bFull = true;
-			else
-				at += (size_t)wrote;
-		}
-		if (nForced > 0)
-			snap_Say("[snap] flags forced: %llu changes%s\n", (unsigned long long)nForced,
-				szForced);
 	}
 
 	// Where the dirty bytes go, by group, as a share of dirty records.
@@ -1529,16 +1456,16 @@ void zx::netsnapshot::snap_MaybeReport()
 		{
 			unsigned int sent = 0;
 			TargetStats(sent, true);
-			snap_Say("[snap] missile target: world enters with one %u, spawner missiles with none %u"
+			snap_Say("[snap] missile target: world enters with one %u, missiles with none %u"
 				" | sent %.1f/frame, +%.0f B/frame\n",
 				g_targetEnters, g_targetNoneEnters, (double)sent * inv, 2.0 * (double)sent * inv);
 			g_targetEnters = g_targetNoneEnters = 0;
 		}
 
-		snap_Say("[snap] effects: %u captured actors carry effects (bits 0x%02x)\n",
+		snap_Say("[snap] effects: %u actors carried effects at the last capture"
+			" (bits 0x%02x over the window)\n",
 			g_capEffectsActors, (unsigned int)g_capEffectsBits);
-			g_capEffectsActors = 0;
-			g_capEffectsBits = 0;
+		g_capEffectsBits = 0;
 
 		snap_Say("[snap] priority: aging-forced %.0f%% | cosmetic held %.0f/frame | deferred %.0f/frame"
 				" | entergrade %d\n",

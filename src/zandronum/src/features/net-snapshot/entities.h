@@ -230,6 +230,8 @@ unsigned short GhostClassId(unsigned int id);
 // whether its mirror resolved it, and whether it changed since the last read.
 unsigned short GhostTarget(unsigned int id, bool& resolved, bool& changed);
 void GhostTargetResolved(unsigned int id);
+// [Kaori-Chani] The same NetID, 0 for none, read without taking GhostTarget's change.
+unsigned short GhostShooterSent(unsigned int id);
 
 // [Kaori-Chani] The exact velocity the ghost's enter carried, once, false when it carried none or
 // the mirror has taken it.
@@ -388,7 +390,8 @@ ClentAnimatesFn SetAnimatesLookup(ClentAnimatesFn fn);
 typedef void (*ClentPropsFn)(unsigned int id, const SnapProps & props);
 
 // A remote player's psprite record (state on the event bit) for player_t.
-typedef void (*ClentPSpriteFn)(unsigned int id, const SnapPSpriteState & st);
+// [Kaori-Chani] `ageTics` is how far the newest frame is past the one the record came in.
+typedef void (*ClentPSpriteFn)(unsigned int id, const SnapPSpriteState & st, unsigned int ageTics);
 
 namespace zx { namespace netsnapshot {
 

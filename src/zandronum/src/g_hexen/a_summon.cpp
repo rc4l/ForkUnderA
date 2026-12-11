@@ -114,6 +114,6 @@ DEFINE_ACTION_FUNCTION(AActor, A_Summon)
 				SERVERCOMMANDS_SpawnThing( pSmoke );
 		}
 
-		S_Sound (self, CHAN_VOICE, mo->ActiveSound, 1, ATTN_NORM, true);	// [BC] Inform the clients.
+		S_Sound (self, CHAN_VOICE, mo->Ext().ActiveSound, 1, ATTN_NORM, true);	// [BC] Inform the clients.
 	}
 }

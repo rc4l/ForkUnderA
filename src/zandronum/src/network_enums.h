@@ -451,6 +451,9 @@ BEGIN_ENUM( SVC2 )
 	ENUM_ELEMENT ( SVC2_FUATHINGSTICK ),	// [MGOOOOOO] an actor's stick or release as the server decided it (features/sticky)
 	ENUM_ELEMENT ( SVC2_FUATHINGUSERLIGHT ),	// [Doruk-Aksoy] a light A_AttachLightDef or A_AttachLight attached by id (features/attach-light)
 	ENUM_ELEMENT ( SVC2_FUAREMOVETHINGUSERLIGHT ),	// [Doruk-Aksoy] A_RemoveLight's light taken off (features/attach-light)
+	ENUM_ELEMENT ( SVC2_FUASECTORSKYBOX ),	// [Kaori-Chani] sector skyboxes (net-snapshot)
+	ENUM_ELEMENT ( SVC2_FUATHINGMODELDATA ),	// [Doruk-Aksoy] what A_ChangeModel and the model flag actions changed of an actor (features/change-model)
+	ENUM_ELEMENT ( SVC2_FUAPLAYERITEMMODELDATA ),	// [Doruk-Aksoy] the same for an item a player carries (features/change-model)
 
 	ENUM_ELEMENT ( NUM_SVC2_COMMANDS ),
 }

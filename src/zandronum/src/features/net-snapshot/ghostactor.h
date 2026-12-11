@@ -19,6 +19,7 @@
 class AActor;	// declared here so an includer needs no particular header order
 struct PClass;
 struct sector_t;
+struct SnapProps;
 
 // Each present ghost is drawn by a client-side actor of its class that never
 // ticks, written from the sampler each frame (ghostactor.md).
@@ -124,6 +125,14 @@ AActor* DrawnPlayerActor(int player);
 // [MGOOOOOO] Poses the mirror of copy (its legacy copy) when a higher feature holds that copy in place, features/sticky installing it; false leaves the pose as it is.
 typedef bool (*MirrorPoseFn)(const AActor *copy, fixed_t pos[3], fixed_t prev[3]);
 void SetMirrorPose(MirrorPoseFn pose);
+// [Kaori-Chani] Whether two actors are one body, by sticky's chains, so a projectile mirror passes
+// them as the server's missile does; features/sticky installs it.
+typedef bool (*OneBodyFn)(const AActor *a, const AActor *b);
+void SetOneBody(OneBodyFn oneBody);
+// [Kaori-Chani] Sets a mirror's attached lights to those its props carry, none without their flag,
+// features/attach-light installing it.
+typedef void (*MirrorLightsFn)(AActor *mirror, const SnapProps &props);
+void SetMirrorLights(MirrorLightsFn lights);
 // [MGOOOOOO] Whether a burrowing mirror's flight from pos at vel meets, within tics, a face the server's missile would not get through, features/burrow installing it; true stops its extrapolation there as a non-burrower's.
 typedef bool (*MirrorStopsAheadFn)(AActor *mirror, const fixed_t pos[3], const fixed_t vel[3], double tics);
 void SetMirrorStopsAhead(MirrorStopsAheadFn stops);
@@ -207,10 +216,35 @@ unsigned int SpeedForClass(unsigned int classId);
 // as every level teardown must.
 void LevelUnloaded();
 
+// [Kaori-Chani] SetDefaultSkybox's Execute: keeps the server's default skybox by net id and makes
+// the actor holding it the default, now or as its mirror enters; 0 is none.
+void TakeDefaultSkybox(unsigned int netID);
+
+// [Kaori-Chani] FuaSectorSkybox's Execute: sets the sector's no-skybox bits and keeps each plane's
+// viewpoint by net id, pointing the plane at it now or as its mirror enters; 0 leaves a plane.
+void TakeSectorSkybox(sector_t *pSector, unsigned int ceiling, unsigned int floor,
+	bool noCeiling, bool noFloor);
+
+// [Kaori-Chani] A sound command's Execute whose parse found no actor: a loop's start, stop, volume
+// or pitch kept by that net id until its mirror enters, else stock's warning.
+void KeepSoundStart(const char *commandName, int channel, const char *sound, float volume,
+	float attenuation, int pitch);
+void KeepSoundStop(const char *commandName, int channel);
+void KeepSoundVolume(const char *commandName, int channel, float volume);
+void KeepSoundPitch(const char *commandName, int channel, int pitch);
+
+// [Kaori-Chani] FuaThingModelData's Execute: keeps the text by the net id its parse named, for a
+// mirror yet to enter, and returns that id's mirror already here, else NULL.
+AActor* KeepModelText(const char *text);
+
 // Enable/disable ghost mirroring because live snapshot traffic started or
 // stopped, without the player toggling anything.
 void GhostsFromNetwork(bool active);
 
 }} // namespace zx::netsnapshot
+
+// [Kaori-Chani] cl_main.cpp's: change-model's TakeFromServer for a mirror, which this module can't
+// include, since change-model reaches it through net-replication.
+void CLIENT_TakeModelText( AActor *pActor, const char *text );
 
 #endif // ZX_NETSNAPSHOT_GHOSTACTOR_H

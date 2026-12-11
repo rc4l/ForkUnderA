@@ -31,8 +31,13 @@ TNT1 A 0
 - `=`, the compound assignments, and `++`/`--` before or after, on user variables, user array elements and the native
   fields `angle`, `pitch`, `roll`, `alpha`, `scalex` and `scaley`, each written as its setter writes it
   (`ComputeNativeField`, `WriteNativeField`): `A_SetAngle`, `A_SetPitch`, `A_SetRoll`, `A_SetScale`, and `alpha` as
-  `A_SetRenderStyle` sends it. Any other native field is a load error that names the action to use, such as
-  `A_SetSpeed` for `speed` (`ComputeFieldWriteHint`). A `pitch` reads signed, as UZDoom's does (`ComputeSignedDegrees`).
+  `A_SetRenderStyle` sends it. Every other member UZDoom lets a block write is written as it is, through its address
+  (`fieldwrites.cpp`'s `WriteMember`); `ComputeFieldWrite` says which, and which command a server sends a change by.
+  A client leaves an actor it does not make itself alone, and the server sends each member that ends a run changed
+  once, as `SetActorProperty` and its family send it (`ComputeNotePendingWrite`, `ComputeChangedSends`,
+  `SendActorField`). A member UZDoom keeps read-only is a load error naming the action to use, such as `A_Warp` for
+  `x` (`ComputeFieldWriteHint`), and so are `bouncefactor` and `wallbouncefactor`, which this engine keeps once per
+  class. A `pitch` reads signed, as UZDoom's does (`ComputeSignedDegrees`).
 - Line specials called as functions, which a client skips for an actor it does not make itself, as `A_CallSpecial`.
 - `bool(x)`, `int(x)` and `float(x)` casts (uzdoom@2ef51d0d50), and a bare word as the class or cvar a query names
   first, `GetCVar(name)` being `GetCVar("name")` as UZDoom's parameter parser reads it, and `CheckClass`'s class
@@ -85,7 +90,10 @@ sends (`ComputeBlockTakesJump`). The snapshot netcode's readers of a frame's act
 | `features/net-snapshot/capture.h/.cpp` | `SetFrameCallReader`, which `blocks.cpp` installs; `IsSpawnerState`, `MissileNeedsAim`, `snap_CosActionOk`, `snap_CosClientMakes` read a block's calls through it |
 | `features/net-snapshot/computation/follow_compute` | `ComputeCombinedAimNeed` |
 | `features/decorate-uzdoom/decorateexpr` | `ParsingStateIndex`, `TakesNameFirst` |
-| `CMakeLists.txt` | `blocks.cpp` in the engine's sources |
+| `CMakeLists.txt` | `blocks.cpp` and `fieldwrites.cpp` in the engine's sources |
+| `features/net-replication/actorstate.h/.cpp` | `SendActorField`, a member's change sent by its command |
+| `sv_main.cpp` | `SERVER_UpdateActorProperties` sends a joiner an actor's changed friction, floor clip and special too |
+| `mcp_rpc.cpp`, `features/mcp-bridge/computation/netrpc_compute` | `world.actors`' `members` lists speed, friction, step and drop heights, special, reaction time and args |
 | `p_pspr.h/.cpp` | `pspdef_t::pawnOwned`, saved from 4568; `A_Overlay` and `A_ClearOverlays` give results; `P_SetPsprite` runs a player's own layer with the pawn as owner; `P_MovePsprites` ticks those with no weapon (`P_TickPSpriteLayers`); `ClearOverlays` keeps them |
 | `computation/psprite_overlay_compute` | `ComputeWeaponChangeRemovesLayer`, `ComputePSpriteLine`, `ComputeStepsToState` |
 | `wadsrc/static/actors/actor.txt`, `shared/inventory.txt` | The overlay functions move from Inventory to Actor |
@@ -97,12 +105,13 @@ sends (`ComputeBlockTakesJump`). The snapshot netcode's readers of a frame's act
 ## Tests
 
 - `computation/blocks_compute_test.cpp`: loop signals, the loop budget, when a jump is taken, chain results, the field
-  write hints, the assignable native fields, signed degrees, which calls give their state back.
+  write hints, the assignable native fields, which members are written and sent, the pending writes sent once, signed
+  degrees, which calls give their state back.
 - `computation/psprite_overlay_compute_test.cpp`: which layers a weapon change removes, whose state line a psprite
   command takes, how far a client walks a layer before a jump.
 - `features/decorate-uzdoom/pspritelayer_wire_nettest.cpp`: the overlay jump's bytes with the frame that jumped.
 - `tools/fuactl/scenarios/decorateoverlays.mjs`: a weaponless player class's own layers, `A_Overlay`'s and
   `A_ClearOverlays`' results, the layers after a gun's raise, offline and in legacy, snapshot and 100 ms netgames.
 - `tools/fuactl/scenarios/decorateblocks.mjs`: one check actor per construct, spawns in a loop held once, an actor's
-  written alpha, scale and angle held by every instance, a weapon's and items' blocks, offline and in legacy and
+  written alpha, scale and angle and every sent member held by every instance, a weapon's and items' blocks, offline and in legacy and
   snapshot netgames; `--uzdoom` runs the shared checks in UZDoom.

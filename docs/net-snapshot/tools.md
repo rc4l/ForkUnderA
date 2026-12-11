@@ -11,7 +11,7 @@ server `.zsnap` ([stream.md](stream.md)); `csnap2.py` summarises a client `.csna
 presence logs of a server and a client. `snap_anchor_compare.py` holds a replay report to the
 source tree's. `doccheck.py` holds this guide to the code, and `modmap.py` draws the module map
 from it. The design: [The recorders](design.md#94-the-recorders) and [Appendix
-B](design.md#appendix-b--the-zsnap-fixture-format).
+D](design.md#appendix-d--the-zsnap-fixture-format).
 
 The source tree's standalone runner and its fuzzer are not here. Step 1 replaced all three of their
 jobs inside this repo's own build: the runner became the `*_compute_test.cpp` GoogleTest files, the
@@ -41,8 +41,9 @@ mover class in it must be one this decoder places. A fixed-length event or a siz
 the header therefore fails here, rather than reaching a reader as an unknown type.
 
 Event types 0-15 are fixed length and a reader must know each one; 16-31 carry a length byte, so a
-reader skips one it has never seen, which keeps a newer build's stream readable -- `SNAPEV_PROPS`
-is skipped that way by every reader here. A mover body's length comes from its class (and flags),
+reader skips one it has never seen (from v39 a byte of 255 says two more bytes of length follow),
+which keeps a newer build's stream readable -- `SNAPEV_PROPS` is skipped that way by every reader
+here. A mover body's length comes from its class (and flags),
 never from that length byte, which is for skipping: one class may have more than one body shape. An
 EVENT is tested before the groups, since a high event type sets bits that overlap the group flags.
 

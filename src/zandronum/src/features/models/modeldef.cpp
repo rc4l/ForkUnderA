@@ -251,7 +251,7 @@ static int ModelFrameHash(FSpriteModelFrame * smf)
 //
 //===========================================================================
 
-static FModel * FindModel(const char * path, const char * modelfile)
+FModel * FindModel(const char * path, const char * modelfile)
 {
 	FModel * model = NULL;
 	FString fullname;
@@ -800,19 +800,9 @@ FSpriteModelFrame * gl_FindModelFrame(const PClass * ti, int sprite, int frame, 
 }
 
 
-//===========================================================================
-//
-// gl_IsHUDModelFor
-//
-//===========================================================================
-
-// [rc4l] Whether MODELDEF draws this weapon in this state as a HUD model, the fill asking it of a player's ready weapon.
-bool gl_IsHUDModelFor (const PClass *weapon, FState *state)
+void gl_ModelFramesOf (const PClass *type, TArray<FSpriteModelFrame *> &out)
 {
-	if ( weapon == NULL || state == NULL )
-		return false;
-
-	FSpriteModelFrame *smf = gl_FindModelFrame(weapon, state->sprite, state->GetFrame(), false);
-	return ( smf != NULL );
+	for (unsigned i = 0; i < SpriteModelFrames.Size(); i++)
+		if (SpriteModelFrames[i].type == type) out.Push(&SpriteModelFrames[i]);
 }
 

@@ -9,6 +9,7 @@
 #include "a_action.h"
 #include "a_hexenglobal.h"
 #include "thingdef/thingdef.h"
+#include <climits>	// [Doruk-Aksoy] INT_MAX
 */
 
 IMPLEMENT_CLASS (AFighterWeapon)

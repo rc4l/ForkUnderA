@@ -19,7 +19,7 @@ void SendParticle(const acsparity::ParticleSpawn &particle);
 void SendPolyobjSoundStop(int polyNum);
 
 // [Doruk-Aksoy] features/acs-parity: a local PlaySound or A_PlaySound, heard unplaced at no attenuation only by whoever views from `viewed`: a server sends it to those clients alone, anything else plays it for its own view.
-void PlayLocalSound(AActor *viewed, int channel, FSoundID sound, float volume, int pitch = -1);
+void PlayLocalSound(AActor *viewed, int channel, FSoundID sound, float volume, int pitch = -1, float startTime = 0.f);
 
 // [Doruk-Aksoy] features/acs-parity: ACS SoundVolume on an actor's channel (-1 every channel), on a server: to every client, and into the looping record a joiner is sent.
 void SendSoundVolume(AActor *actor, int channel, float volume);
@@ -44,6 +44,9 @@ void SendViewAngles(AActor *actor, bool ownerRan);
 
 // [Doruk-Aksoy] features/decorate-uzdoom: a networked actor's SpriteAngle and SpriteRotation, to every client.
 void SendSpriteAngles(AActor *actor);
+
+// [Doruk-Aksoy] features/decorate-uzdoom: a networked actor's VisibleAngles and VisiblePitch, to every client.
+void SendVisibleRotation(AActor *actor);
 
 // [Doruk-Aksoy] features/line-specials: Line_SetAutomapFlags marking a line mapped or not, one change each client makes to its own mapped lines.
 void SendLineMapped(int line);

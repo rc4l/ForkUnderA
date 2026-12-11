@@ -309,7 +309,7 @@ void zx::actormaterials::SetExtraActorWalk(ExtraActorWalk walk)
 }
 
 // [Doruk-Aksoy] Every actor with a tid and a material, its material and each uniform's values as it draws them (ComputeActorUniformLine), for netgame tests.
-DEV_MODE_CCMD(fua_actormaterials)
+DIAG_ONLY_CCMD(fua_actormaterials)
 {
 	using namespace zx::actormaterials;
 	const std::vector<MaterialDefaults> defaults = Defaults();
@@ -333,7 +333,7 @@ DEV_MODE_CCMD(fua_actormaterials)
 }
 
 // [Doruk-Aksoy] Reads GLDEFS's fua_Material declarations again as a dedicated server's null renderer does, so a netgame test checks that path on any build.
-DEV_MODE_CCMD(fua_actormaterials_reread)
+DIAG_ONLY_CCMD(fua_actormaterials_reread)
 {
 	zx::actormaterials::ReadDeclarations(NULL);
 	Printf("fua_actormaterials_reread: %d declared\n", zx::actormaterials::MaterialCount());

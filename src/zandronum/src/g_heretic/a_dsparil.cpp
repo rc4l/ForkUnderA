@@ -72,7 +72,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_Srcr1Attack)
 	{
 		return;
 	}
-	S_Sound (self, CHAN_BODY, self->AttackSound, 1, ATTN_NORM, true);	// [EP] Inform the clients.
+	S_Sound (self, CHAN_BODY, self->Ext().AttackSound, 1, ATTN_NORM, true);	// [EP] Inform the clients.
 	if (self->CheckMeleeRange ())
 	{
 		int damage = pr_scrc1atk.HitDice (8);
@@ -256,7 +256,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_Srcr2Attack)
 	{
 		return;
 	}
-	S_Sound (self, CHAN_BODY, self->AttackSound, 1, ATTN_NONE, true);	// [EP] Inform the clients.
+	S_Sound (self, CHAN_BODY, self->Ext().AttackSound, 1, ATTN_NONE, true);	// [EP] Inform the clients.
 	if (self->CheckMeleeRange())
 	{
 		int damage = pr_s2a.HitDice (20);

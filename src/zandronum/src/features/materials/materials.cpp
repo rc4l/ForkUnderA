@@ -13,7 +13,11 @@
 #include "features/materials/translationpalette.h"   // [rc4l] FTranslationPalette
 #include "r_data/r_translate.h"         // [rc4l] FRemapTable
 #include "features/jobs/jobs.h"   // [Doruk-Aksoy] pictures decoded ahead on the loading thread's pool
+#include "gi.h"   // [Doruk-Aksoy] gameinfo.fua_partialTranslations
+#include "v_text.h"   // [Doruk-Aksoy] TEXTCOLOR_RED
 #include <cstddef>
+#include <memory>
+#include <utility>
 #include <vector>
 
 namespace zx { namespace materials {
@@ -118,6 +122,30 @@ void GenerateGlobalBrightmap()
 FNativePalette *CreateTranslationPalette(FRemapTable *remap)
 {
 	return FTranslationPalette::CreatePalette(remap);
+}
+
+static std::unique_ptr<ReferencePalette> s_translationReference;
+
+void LoadTranslationReference()
+{
+	s_translationReference.reset();
+	const FString &name = gameinfo.fua_translationPalette;
+	if (!gameinfo.fua_partialTranslations || name.IsEmpty()) return;
+	const int lump = Wads.CheckNumForFullName(name, true);
+	if (lump < 0 || Wads.LumpLength(lump) < 768)
+	{
+		Printf(TEXTCOLOR_RED "fua_translationpalette: \"%s\" is no palette lump of 768 bytes, so translations read the loaded palette\n", name.GetChars());
+		return;
+	}
+	FMemLump data = Wads.ReadLump(lump);
+	std::unique_ptr<ReferencePalette> ref(new ReferencePalette);
+	ComputeReferencePalette((const unsigned char *)data.GetMem(), *ref);
+	s_translationReference = std::move(ref);
+}
+
+const ReferencePalette *GetTranslationReference()
+{
+	return s_translationReference.get();
 }
 
 bool SkyBoxFacesOf(FTexture *tex, SkyBoxFaces &out)
@@ -340,7 +368,8 @@ size_t DecodeTexturesAhead(const void *const *textures, const int *translations,
 		FTexture *tex = (FTexture *)textures[i];
 		if (tex == NULL) continue;
 		const bool luminance = FTranslationPalette::GetLuminanceTable(translations[i]) != NULL;
-		if (!ComputeReadsTrueColor(tex->bComplex, translations[i], luminance)) continue;
+		const bool partial = ComputeUsesPartialTranslation(gameinfo.fua_partialTranslations, tex->bComplex, tex->UseBasePalette(), translations[i]);
+		if (!ComputeReadsTrueColor(tex->bComplex, translations[i], luminance) && !partial) continue;
 		if (tex->ReadAhead()) s_ahead.push_back(tex);
 	}
 	auto decode = [](int i, int) { s_ahead[i]->DecodeAhead(); };

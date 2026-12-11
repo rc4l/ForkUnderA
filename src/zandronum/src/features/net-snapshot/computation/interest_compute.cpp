@@ -249,16 +249,12 @@ unsigned int zx::netsnapshot::ComputeTier(const SnapTierIn& in, SnapTierOut& out
 	return (tier > SNAPCL_TIER_DISTLAST) ? SNAPCL_TIER_DISTLAST : tier;
 }
 
-void zx::netsnapshot::ComputeEventDelivery(bool bTerminal, int eventCopies, unsigned int& copies,
+void zx::netsnapshot::ComputeEventDelivery(bool bTerminal, unsigned int& copies,
 	unsigned int& spacing, unsigned int& deadline)
 {
-	int c = bTerminal ? SNAPCL_EVENT_TERMINAL_COPIES : eventCopies;
-	int s = bTerminal ? SNAPCL_EVENT_TERMINAL_SPACING : 1;
-	c = (c < 1) ? 1 : ((c > 4) ? 4 : c);
-	s = (s < 1) ? 1 : ((s > 5) ? 5 : s);
-	copies = (unsigned int)c;
-	spacing = (unsigned int)s;
-	// At the clamps at most 4 + 3 x 5 = 19 frames, inside SNAP_TERMINAL_TICS.
+	copies = bTerminal ? SNAPCL_EVENT_TERMINAL_COPIES : SNAPCL_EVENT_COPIES;
+	spacing = bTerminal ? SNAPCL_EVENT_TERMINAL_SPACING : 1;
+	// [Kaori-Chani] A death's 4 + 2 x 3 = 10 frames, inside SNAP_TERMINAL_TICS.
 	deadline = SNAPCL_EVENT_DEADLINE + (copies - 1) * spacing;
 }
 

@@ -1663,8 +1663,10 @@ add_executable( zdoom WIN32
 	features/actorresize/actorresize.cpp
 	features/burrow/burrow.cpp
 	features/sticky/sticky.cpp
+	features/effects/effects.cpp
 	features/plane-impact/planeimpact.cpp
 	features/attach-light/attachlight.cpp
+	features/change-model/changemodel.cpp
 	features/actor-flags/actorflags.cpp
 	features/decorate-uzdoom/decorateexpr.cpp
 	features/decorate-uzdoom/uservars.cpp
@@ -1680,8 +1682,10 @@ add_executable( zdoom WIN32
 	features/id24-specials/id24specials.cpp
 	features/id24-skydefs/skydefs.cpp
 	features/id24-finale/finale.cpp
+	features/id24-sbardef/sbardef.cpp
 	features/decorate-uzdoom/fieldreads.cpp
 	features/decorate-blocks/blocks.cpp
+	features/decorate-blocks/fieldwrites.cpp
 	features/acs-handles/acshandles.cpp
 	features/acs-fields/acsfields.cpp
 	features/acs-player-fields/playerfields.cpp
@@ -1851,6 +1855,7 @@ add_executable( zdoom WIN32
 	features/swept-missiles/sweptmove.cpp
 	features/blockmap-filter/cellarrays.cpp
 	features/actor-layout/actorprefetch.cpp
+	features/actor-layout/memberblocks.cpp
 	features/damage-taken/damagetaken.cpp
 	features/net-transport/netconditions.cpp
 	features/net-transport/recvthread.cpp

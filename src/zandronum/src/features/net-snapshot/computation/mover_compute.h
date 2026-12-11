@@ -8,7 +8,8 @@
 // Description: The movers' decisions over plain values: the join's sector
 // write order over the link graph, a mover class's report name, the flags
 // that narrow a GONE, which polyobject actions turn, and the part of a
-// polyobject's capture its dirty compare reads. Pure: movers.cpp,
+// polyobject's capture its dirty compare reads, and the absolute write a
+// GONE meets. Pure: movers.cpp,
 // polyobj.cpp and capture.cpp read the level and the thinkers and
 // act on what these return.
 //
@@ -27,6 +28,14 @@ struct SnapLinkEdge
 	int from;			// control sector
 	int to;				// sector it drives
 	int type;			// LINK_* movement type
+};
+
+// [Kaori-Chani] An absolute plane write a record owner refused, kept for that owner's GONE to meet:
+// an animated door's open landing before its predecessor's GONE (design.md 7.1).
+struct SnapHeldWrite
+{
+	bool		bHave;
+	fixed_t		d;				// the plane's d the write carried
 };
 
 namespace zx { namespace netsnapshot {
@@ -55,6 +64,15 @@ bool ComputePolyTurns(BYTE type);
 // Clears the phases a polyobject's dirty compare leaves out: its position and
 // angle, and each entry's speeds and countdowns (movers.md).
 void ComputePolyCompareKey(SnapMoverPoly& s);
+
+//*****************************************************************************
+//	HELD WRITES
+
+// [Kaori-Chani] Keeps an absolute write a record owner refused on its plane, the newest of several.
+void ComputeHoldWrite(SnapHeldWrite& held, fixed_t d);
+
+// [Kaori-Chani] Whether a GONE meets a held write, giving its d and letting it go.
+bool ComputeTakeHeldWrite(SnapHeldWrite& held, fixed_t& d);
 
 }} // namespace zx::netsnapshot
 

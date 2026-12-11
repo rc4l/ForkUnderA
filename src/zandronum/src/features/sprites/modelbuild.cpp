@@ -23,6 +23,7 @@
 
 // [rc4l] GL's model data and settings the derivation still reads, until model data leaves gl/ (P5).
 #include "features/models/models.h"   // [rc4l] gl_FindModelFrame and the models
+#include "features/change-model/changemodel.h"   // [Doruk-Aksoy] FindFrame, a frame under A_ChangeModel
 #include "features/rendersettings/rendersettings.h"   // [rc4l] the render settings it reads
 
 EXTERN_CVAR(Bool, r_interpolate_model_frames)
@@ -73,7 +74,7 @@ void ModelPoseFor(const zx::gamecopy::ActorRecord &a, const FSpriteModelFrame *s
 	p.stretch = (smf->models[0] != NULL ? smf->models[0]->getAspectFactor() : 1.f) / glset.pixelstretch;
 }
 
-FSpriteModelFrame *NextModelFrame(const FSpriteModelFrame *smf, const FState *curState, int curTics, const PClass *ti, double &inter)
+const FSpriteModelFrame *NextModelFrame(const FSpriteModelFrame *smf, const FState *curState, int curTics, const PClass *ti, const zx::changemodel::ModelOverride *models, double &inter)
 {
 	inter = 0.;
 	if (!r_interpolate_model_frames || (smf->flags & MDL_NOINTERPOLATION)) return NULL;
@@ -94,7 +95,7 @@ FSpriteModelFrame *NextModelFrame(const FSpriteModelFrame *smf, const FState *cu
 	inter = ComputeModelInter(curState->Tics, curTics, ticFraction, before, after);
 	if (inter == 0.0) return NULL;
 	if (after) nextState = nextState->GetNextState();
-	return gl_FindModelFrame(ti, nextState->sprite, nextState->GetFrame(), false);
+	return zx::changemodel::FindFrame(models, ti, nextState->sprite, nextState->GetFrame(), false);
 }
 
 int ModelSlotSurfaces(const FSpriteModelFrame *smf, int i, const FSpriteModelFrame *smfNext, double inter, FModelSurface *surfs, float &blend)
@@ -105,10 +106,10 @@ int ModelSlotSurfaces(const FSpriteModelFrame *smf, int i, const FSpriteModelFra
 	return mdl->FrameSurfaces(smf, i, smf->skins[i], smf->modelframes[i], differ ? smfNext->modelframes[i] : smf->modelframes[i], surfs);
 }
 
-void CaptureModelFrames(const FSpriteModelFrame *smf, const FState *curState, int curTics, const PClass *ti, int translation)
+void CaptureModelFrames(const FSpriteModelFrame *smf, const FState *curState, int curTics, const PClass *ti, const zx::changemodel::ModelOverride *models, int translation)
 {
 	double inter = 0.;
-	const FSpriteModelFrame *smfNext = NextModelFrame(smf, curState, curTics, ti, inter);
+	const FSpriteModelFrame *smfNext = NextModelFrame(smf, curState, curTics, ti, models, inter);
 	for (int i = 0; i < MAX_MODELS_PER_FRAME; i++)
 	{
 		FModel *mdl = smf->models[i];
@@ -160,12 +161,12 @@ static bool ResolveModelSlot(const FSpriteModelFrame *smf, int i, const FSpriteM
 	return true;
 }
 
-bool ResolveModelFrames(const FSpriteModelFrame *smf, const FState *curState, int curTics, const PClass *ti, int translation, const float *modelToWorld,
+bool ResolveModelFrames(const FSpriteModelFrame *smf, const FState *curState, int curTics, const PClass *ti, const zx::changemodel::ModelOverride *models, int translation, const float *modelToWorld,
 	std::vector<ResolvedModelSurface> &surfaces, std::vector<zx::levelmesh::MeshVertex> &verts, bool flatSurface)
 {
 	const size_t surfacesBefore = surfaces.size(), vertsBefore = verts.size();
 	double inter = 0.;
-	const FSpriteModelFrame *smfNext = NextModelFrame(smf, curState, curTics, ti, inter);
+	const FSpriteModelFrame *smfNext = NextModelFrame(smf, curState, curTics, ti, models, inter);
 	for (int i = 0; i < MAX_MODELS_PER_FRAME; i++)
 	{
 		if (smf->models[i] == NULL || ResolveModelSlot(smf, i, smfNext, inter, translation, modelToWorld, surfaces, verts, flatSurface)) continue;
