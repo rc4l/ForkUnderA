@@ -42,6 +42,8 @@ enum
 // round trip being a large share of the budget.
 #define SNAP_ENTERCLASS_REPORT		6
 
+#include "features/net-snapshot/computation/idcensus_compute.h"	// SnapIdTally
+
 
 namespace zx { namespace netsnapshot {
 
@@ -200,6 +202,8 @@ void snap_CosEnsure();
 BYTE snap_CosRow(unsigned int id);
 bool snap_CosIsCosmetic(unsigned int id);
 void snap_CosCountersReset();
+extern SnapIdTally* g_idCensusByClass;	// the id census, by class
+void snap_IdCensusWindowEnd();
 unsigned int snap_CosCountAlive(unsigned int* pPast5, unsigned int* pPast30, unsigned int* pTidNow);
 void snap_CatchUpStats(unsigned int& dropped, unsigned int& pumps, unsigned int& worst,
 	unsigned int& runs, int& worstPercent);

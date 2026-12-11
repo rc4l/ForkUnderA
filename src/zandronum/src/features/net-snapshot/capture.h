@@ -49,6 +49,10 @@ unsigned int NowMS();
 // actor, so no legacy command is sent (players: SuppressesLegacyPlayer).
 bool SuppressesLegacy( const AActor *pActor, int updateClass );
 
+// [Kaori-Chani] SuppressesLegacy's existence class for legacy's spawn senders, which also notes the
+// ask for the id census; bOneClient for a send to one client alone, as a joiner's.
+bool SuppressesLegacySpawn( const AActor *pActor, bool bOneClient );
+
 // [Doruk-Aksoy] SuppressesLegacy's animation class for an actor's own frame, state, death and explosion, which still go for one no capture has carried yet (ComputeAnimGoesBeforeCarry).
 bool SuppressesLegacyAnim( const AActor *pActor );
 

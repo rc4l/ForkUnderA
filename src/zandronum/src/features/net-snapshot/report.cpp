@@ -461,6 +461,39 @@ void zx::netsnapshot::snap_MaybeReport()
 			100.0 * (double)g_popSettledTotal / (double)g_popTotal);
 	}
 
+	// [Kaori-Chani] The id census: the ids first captured this window against those legacy's spawn
+	// senders asked about, and the classes with the most ids legacy never sent.
+	if (g_idCensusByClass != NULL)
+	{
+		SnapIdTally total = { 0, 0, 0, 0, 0 };
+		for (unsigned int c = 0; c < SNAP_MAXID; ++c)
+		{
+			total.captured += g_idCensusByClass[c].captured;
+			total.asked += g_idCensusByClass[c].asked;
+			total.suppressed += g_idCensusByClass[c].suppressed;
+			total.joiner += g_idCensusByClass[c].joiner;
+			total.never += g_idCensusByClass[c].never;
+		}
+		if ((total.captured > 0) || (total.asked > 0))
+		{
+			unsigned int top[SNAP_ENTERCLASS_REPORT];
+			unsigned int nTop = 0;
+			ComputeIdCensusTop(g_idCensusByClass, SNAP_MAXID, top, SNAP_ENTERCLASS_REPORT, nTop);
+			FString most;
+			for (unsigned int k = 0; (k < nTop) && (g_idCensusByClass[top[k]].never > 0); ++k)
+			{
+				const PClass * pType = NETWORK_GetClassFromIdentification((unsigned short)top[k]);
+				most.AppendFormat("%s%s %u", most.IsEmpty() ? "" : ", ",
+					(pType != NULL) ? pType->TypeName.GetChars() : "?",
+					g_idCensusByClass[top[k]].never);
+			}
+			snap_Say("[snap] id census: %u ids first captured, %u legacy would send (%u suppressed,"
+				" %u to a joiner), %u never | never most: %s (fua_snap_idcensus lists them)\n",
+				total.captured, total.asked, total.suppressed, total.joiner, total.never,
+				most.IsEmpty() ? "none" : most.GetChars());
+		}
+	}
+
 	// Cosmetic classes still holding NetIDs, and those a cosmetic's spawns
 	// took.
 	if ((g_stats.frames > 0) && (g_enterByClass != NULL) && (g_popByClass != NULL))
@@ -673,6 +706,7 @@ void zx::netsnapshot::snap_MaybeReport()
 		memset(g_popSettledByClass, 0, SNAP_MAXID * sizeof(unsigned int));
 	}
 	g_popTotal = g_popSettledTotal = 0;
+	snap_IdCensusWindowEnd();
 
 	// Compressed only while recording, so a 0 never stands for a compressor
 	// that was off.
