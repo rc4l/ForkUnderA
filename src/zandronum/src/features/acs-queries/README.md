@@ -26,7 +26,7 @@ ACS actor queries: actors found in the blockmap or by class, filtered, sorted an
   the standing mirrors after its thinker walk (`netsnapshot::StandingMirrorAt`), and an area query
   finds one once it is in the blockmap.
 - Scripts save their queries from SAVEVER 4540, as one run of ints (`ComputeFlattenQueries`) with class
-  and flag names saved as names; a damaged run loads as no queries. From 4578 each query's total follows
+  and flag names saved as names; a damaged run loads as no queries. From 4579 each query's total follows
   its results; older saves take the result count.
 
 ## Hooks
@@ -35,7 +35,7 @@ ACS actor queries: actors found in the blockmap or by class, filtered, sorted an
 - `p_acs.cpp`: the ten functions, `DLevelScript::Serialize`, and `P_ClearACSVars(true)` resetting the ids.
 - `g_game.cpp`: the id chunk in savegames.
 - `g_level.cpp`: `EnterLevel`, so the full-script warning shows once a map.
-- `version.h`: SAVEVER 4540, and 4578 for the totals.
+- `version.h`: SAVEVER 4540, and 4579 for the totals.
 - `features/acs-argcount`: each function's minimum argument count.
 
 ## Tests

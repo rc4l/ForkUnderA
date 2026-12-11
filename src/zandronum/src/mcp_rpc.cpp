@@ -906,6 +906,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 					r.members.set = true;
 					r.members.speed = FIXED2DBL( mo->Speed ); r.members.friction = FIXED2DBL( mo->Friction );
 					r.members.maxStepHeight = FIXED2DBL( mo->MaxStepHeight ); r.members.maxDropOffHeight = FIXED2DBL( mo->MaxDropOffHeight );
+					r.members.bounceFactor = FIXED2DBL( mo->Ext().bouncefactor ); r.members.wallBounceFactor = FIXED2DBL( mo->Ext().wallbouncefactor );
 					r.members.special = mo->special; r.members.reactionTime = mo->reactiontime;
 					for ( int i = 0; i < 5; ++i ) r.members.args[i] = mo->args[i];
 				}

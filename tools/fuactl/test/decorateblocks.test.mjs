@@ -44,7 +44,7 @@ test("the map has the starts, every check and the live spot; the pk3 its lumps",
 
 // [Doruk-Aksoy] The fields actor's row as world.actors lists it, members nested.
 const fieldsRow = (members = {}) => ({ c: FIELDS.cls, health: 321, hgt: 40, grav: 0.5, clip: 3, thru: 5,
-  members: { speed: 10, friction: 0.5, step: 30, drop: 40, special: 80, react: 3, args: [0, 8, 0, 0, 0], ...members } });
+  members: { speed: 10, friction: 0.5, step: 30, drop: 40, bounce: 0.25, wallbounce: 0.5, special: 80, react: 3, args: [0, 8, 0, 0, 0], ...members } });
 const world = (runs, extra = []) => [...CHECKS.flatMap((c) => Array(runs).fill({ c: `ZxPass_${c.id}` })),
   ...Object.entries(KIDS).flatMap(([c, n]) => Array(n * runs).fill({ c })), ...Array(runs).fill({ c: LOOKS.cls, ...LOOKS.want }), ...Array(runs).fill(fieldsRow()), ...extra];
 
@@ -102,8 +102,8 @@ test("refusalFault wants the load stopped with the refusal's message", () => {
   assert.equal(refusalFault(field, field.error.replace("'x'", "'X'"), true), null, "a field prints in whatever case the name table first saw");
 });
 
-test("every refusal is one actor of its own in a pk3, and UZDoom shares all but the member kept once for its class", () => {
-  assert.deepEqual(REFUSALS.filter((r) => !refusalsFor(false).includes(r)).map((r) => r.id), ["classmember"]);
+test("every refusal is one actor of its own in a pk3, and UZDoom shares them all", () => {
+  assert.deepEqual(REFUSALS.filter((r) => !refusalsFor(false).includes(r)).map((r) => r.id), []);
   for (const r of REFUSALS) {
     assert.match(refusalDecorate(r), new RegExp(`actor ZxRefusal_${r.id}\\b`), r.id);
     assert.deepEqual(readPk3(refusalPk3(r)).map((f) => f.name), ["decorate.txt"], r.id);

@@ -1363,7 +1363,7 @@ DEFINE_PROPERTY(bouncetype, S, Actor)
 DEFINE_PROPERTY(bouncefactor, F, Actor)
 {
 	PROP_FIXED_PARM(id, 0);
-	info->Fields.bouncefactor = clamp<fixed_t>(id, 0, FRACUNIT);
+	defaults->ExtW().bouncefactor = clamp<fixed_t>(id, 0, FRACUNIT);
 }
 
 //==========================================================================
@@ -1372,7 +1372,7 @@ DEFINE_PROPERTY(bouncefactor, F, Actor)
 DEFINE_PROPERTY(wallbouncefactor, F, Actor)
 {
 	PROP_FIXED_PARM(id, 0);
-	info->Fields.wallbouncefactor = clamp<fixed_t>(id, 0, FRACUNIT);
+	defaults->ExtW().wallbouncefactor = clamp<fixed_t>(id, 0, FRACUNIT);
 }
 
 //==========================================================================

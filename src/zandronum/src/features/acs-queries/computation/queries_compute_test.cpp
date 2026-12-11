@@ -320,7 +320,7 @@ TEST(AcsQueries, ADamagedSaveLoadsNothing)
 
 TEST(AcsQueries, SavesFromBeforeTotalsTakeTheResultCount)
 {
-	// [Doruk-Aksoy] A run as saves before 4578 wrote it, no total after the results.
+	// [Doruk-Aksoy] A run as saves before 4579 wrote it, no total after the results.
 	const std::vector<int32_t> old = { 2, 7, kFqNone, 0, 1, kFqTid, 5, 0, 2, 4, 9, 8, kFqNone, 0, 0, 0 };
 	ScriptQueries out;
 	ASSERT_TRUE(ComputeUnflattenQueries(old.data(), old.size(), out, false));

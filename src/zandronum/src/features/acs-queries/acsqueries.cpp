@@ -27,7 +27,7 @@
 
 // [Doruk-Aksoy] The SAVEVER from which scripts save their queries, and from which each query's total too.
 static const int kQuerySaveVersion = 4540;
-static const int kQueryTotalSaveVersion = 4578;
+static const int kQueryTotalSaveVersion = 4579;
 extern int SaveVersion;
 
 namespace zx { namespace acsqueries {
