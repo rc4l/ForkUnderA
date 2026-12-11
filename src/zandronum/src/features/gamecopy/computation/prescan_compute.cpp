@@ -10,7 +10,7 @@ namespace zx { namespace gamecopy {
 bool ComputePrescanFresh(const PrescanStamp &found, const PrescanStamp &now, bool client)
 {
 	return found.found && !client && found.fill == now.fill && found.level == now.level && found.effects == now.effects &&
-		found.sectors == now.sectors && found.sides == now.sides && found.lines == now.lines;
+		found.sectors == now.sectors && found.sides == now.sides && found.lines == now.lines && found.mapWrites == now.mapWrites;
 }
 
 bool ComputeActorScanFresh(const PrescanStamp &found, const PrescanStamp &now, bool client)
@@ -26,6 +26,16 @@ bool ComputePrescanWanted(bool client)
 bool ComputeFillListsSides(bool scanned, bool client)
 {
 	return client && !scanned;
+}
+
+bool ComputeMapScanUntrusted(bool client, bool ticsThreaded)
+{
+	return client && !ticsThreaded;
+}
+
+bool ComputeActorScanUntrusted(bool client, bool ticsThreaded, bool ghosts)
+{
+	return ComputeMapScanUntrusted(client, ticsThreaded) || (client && ghosts);
 }
 
 bool ComputePreTakeUsable(bool taken, bool listed, const void *cameraThen, const void *cameraNow, int cheatsThen, int cheatsNow)

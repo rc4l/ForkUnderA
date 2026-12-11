@@ -35,9 +35,14 @@
 #include "mcp_ticprof.h"   // [ForkUnderA] MCP_SimPreTic, MCP_TicProf_TicDone
 #include "mcp_simtrace.h"  // [ForkUnderA] MCP_SimTrace_TicDone
 #include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] the client census scope
+#include "cl_main.h"   // [Doruk-Aksoy] CLIENT_GetPackets, at a frame's top or a take-back
+#include "network.h"   // [Doruk-Aksoy] NETWORK_DeferPackets
+#include "features/net-session/netrole.h"   // [Doruk-Aksoy] InClientMode, whether a take-back parses
 
 // [rc4l] Runs each tic's playsim on the game thread while the main thread draws, wherever ComputeThreadedTic allows.
 CVAR(Bool, fua_gamethread, true, CVAR_ARCHIVE)
+// [Doruk-Aksoy] Experiment: a client's tics on the game thread too, as fua_gamethread runs single player's.
+CVAR(Bool, fua_client_gamethread, false, CVAR_FUA_DEV_MODE)
 
 extern bool singletics;
 extern bool advancedemo;
@@ -124,7 +129,15 @@ void TickerEnd()
 	G_TickerEnd (g_part);
 }
 
-void AfterTic(bool drawn)
+// [Doruk-Aksoy] A client's packets set aside beside the tic just taken back, and any since, parsed before its fill so a correction reaches the next frame.
+void ParseAtTakeBack()
+{
+	if (!zx::net::InClientMode ()) return;
+	ZX_ZONE ("handoff/takeback_parse");
+	CLIENT_GetPackets ();
+}
+
+void AfterTic(bool drawn, bool takenBack = false)
 {
 	ZX_SEAM("handoff/after_tic", Handoff);
 	MCP_TicProf_TicDone ();
@@ -136,8 +149,11 @@ void AfterTic(bool drawn)
 	// reports beside the parse so a client's send cost reads apart from its receive.
 	{
 		const zx::netsnapshot::CensusScope netupd( zx::netsnapshot::SNAPCENSUS_NETUPDATE );
+		ZX_ZONE ("handoff/net_update");   // [Doruk-Aksoy] the input and the client's send, timed apart from the fill
 		NetUpdate ();	// check for new console commands
 	}
+	// [Doruk-Aksoy] Where an inline client's next frame top would parse: after the tic's gametic and send.
+	if (takenBack) ParseAtTakeBack ();
 	// [rc4l] The render copy of what this tic left, before any frame draws beside the next; a tic no frame draws leaves it to the next, which takes every change since.
 	if (drawn) zx::gamecopy::FillMap ();
 }
@@ -161,7 +177,7 @@ void FinishTic()
 	SetGameRunning (false);
 	TakeBack ();
 	TickerEnd ();
-	AfterTic (true);
+	AfterTic (true, true);
 	I_GetTime (true);
 	// [rc4l] The tic's sounds start now, on the boundary its picture starts showing on.
 	S_RunDeferredSounds ();
@@ -265,6 +281,22 @@ bool GameThreadFrame()
 	D_PrepareDisplay (false);
 	D_DisplayBesideTic ();
 	return true;
+}
+
+bool ClientThreadedFrame(bool inGame)
+{
+	zx::gamecopy::SetClientTicsThreaded (fua_client_gamethread);
+	return ComputeClientThreadedFrame (fua_client_gamethread, inGame, TicInFlight ());
+}
+
+void ClientPacketsAtFrameTop(bool inGame)
+{
+	switch (ComputeClientPacketRead (inGame, TicInFlight ()))
+	{
+	case ClientPacketRead::Parse: CLIENT_GetPackets (); break;
+	case ClientPacketRead::Defer: NETWORK_DeferPackets (); break;
+	case ClientPacketRead::None: break;
+	}
 }
 
 bool TicsRunThreaded()

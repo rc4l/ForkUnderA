@@ -18,9 +18,11 @@ struct PrescanStamp
 	int level;
 	unsigned effects, lists;
 	int sectors, sides, lines;
+	unsigned mapWrites;   // [Doruk-Aksoy] the server's writes to the map a client parsed (NoteMapWrite)
 };
 
 // [rc4l] Whether a scan still says what the handoff must take: found for this fill of this level at the map's sizes, with no effect run since that could have changed the map, and not on a client, whose map changes between tics.
+// [Doruk-Aksoy] Nor a server write parsed since, as a client's take-back parse makes after the scan.
 bool ComputePrescanFresh(const PrescanStamp &found, const PrescanStamp &now, bool client);
 
 // [rc4l] Whether the actor list and sector links a scan made still hold: the scan is fresh and no thinker or actor joined or left a list since, which the medals ticked after the playsim do.
@@ -31,6 +33,12 @@ bool ComputePrescanWanted(bool client);
 
 // [Doruk-Aksoy] Whether a fill lists the changed sides and the sides holding decals itself, from their logs: on a client, whose tics leave no scan.
 bool ComputeFillListsSides(bool scanned, bool client);
+
+// [Doruk-Aksoy] Whether the sectors, sides and lines may change between a tic's end and its fill, so their scan is not trusted: a client's, unless its tics run on the game thread.
+bool ComputeMapScanUntrusted(bool client, bool ticsThreaded);
+
+// [Doruk-Aksoy] Whether the actors may move between a tic's end and its fill: as the map's, and on a client whose ghost mirrors are posed again at every fill.
+bool ComputeActorScanUntrusted(bool client, bool ticsThreaded, bool ghosts);
 
 // [Doruk-Aksoy] What the actor list a fill holds was made at: which level, after how many thinker list changes.
 struct ActorListStamp

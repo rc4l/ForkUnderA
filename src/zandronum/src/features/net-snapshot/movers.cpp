@@ -35,6 +35,7 @@
 #include "features/net-snapshot/polyobj.h"
 #include "features/net-snapshot/computation/mover_compute.h"
 #include "network/servercommands.h"	// the join state command this module fills
+#include "features/net-client/netclient.h"   // [Doruk-Aksoy] NoteMapWrite, a record's write after the tic's end scan
 
 // [Kaori-Chani] capture.cpp's, read here so the hook that asks for a census stays one call.
 EXTERN_CVAR(Bool, fua_snap_linkcensus)
@@ -687,6 +688,7 @@ void zx::netsnapshot::MoverApplyGonePlane( sector_t * pSec, int plane, BYTE cls,
 {
 	if (( pSec == NULL ) || ( cls >= SNAPMV_COUNT ))
 		return;
+	zx::netclient::NoteMapWrite( );   // [Doruk-Aksoy] voids the tic's end scan of the map
 
 	// [Kaori-Chani] A write the mover's ownership held back was sent after the server's mover
 	// ended, so it stands over the GONE's plane: an animated door's open (design.md 7.1).
@@ -1263,6 +1265,7 @@ static void snapmv_ApplyRecord( BYTE cls, BYTE flags, BYTE gen, unsigned int ind
 		++g_gateBelowFloor;
 		return;
 	}
+	zx::netclient::NoteMapWrite( );   // [Doruk-Aksoy] voids the tic's end scan of the map
 
 	// A polyobject's record goes to its own sink, which re-checks the body.
 	if ( cls == SNAPMV_POLY )
@@ -2497,6 +2500,7 @@ void zx::netsnapshot::SpecialApplyJoinState( int firstScroller,
 {
 	if ( NETWORK_InClientMode( ) == false )
 		return;
+	zx::netclient::NoteMapWrite( );   // [Doruk-Aksoy] voids the tic's end scan of the map
 
 	++g_snapSP.stateChunks;
 

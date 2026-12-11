@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import dgram from "node:dgram";
 import assert from "node:assert/strict";
-import { serverArgs, clientArgs, clientLaunch, clientCvars, perClient, clientRoles, clientPlaying, clientSeesItselfPlaying, launchNetplay, addClient, joinThroughBrowser, seamViolations, fillMisses, replicationMisses, fireUntilDead, joinGame, closeNetplay, netplaySession, netplayOptionsFromFlags, NETPLAY_BRIDGE_PORT, NETPLAY_GAME_PORT, writeNetplaySession, readNetplaySession, connectionTrouble, withTrouble, setCrash, memberName, gamePortFor, assertGamePort, readEngineLog, udpPortFree, portFreeWithin } from "../src/netplay.mjs";
+import { serverArgs, clientArgs, clientLaunch, clientCvars, envClientCvars, perClient, clientRoles, clientPlaying, clientSeesItselfPlaying, launchNetplay, addClient, joinThroughBrowser, seamViolations, fillMisses, replicationMisses, fireUntilDead, joinGame, closeNetplay, netplaySession, netplayOptionsFromFlags, NETPLAY_BRIDGE_PORT, NETPLAY_GAME_PORT, writeNetplaySession, readNetplaySession, connectionTrouble, withTrouble, setCrash, memberName, gamePortFor, assertGamePort, readEngineLog, udpPortFree, portFreeWithin } from "../src/netplay.mjs";
 
 // [Doruk-Aksoy] A server that found its game port taken binds the next one up, so its clients would join whichever engine holds the asked one.
 test("a server that bound another game port than it was asked for stops the set, and a game port follows its bridge port", async () => {
@@ -362,4 +362,14 @@ test("a client launch can run another binary and seed its ini, and names neither
   assert.equal(other.engine, "C:/x/forkundera.exe");
   assert.deepEqual(other.startCvars, { autoloadlights: "false" });
   assert.equal(other.port, 7872);
+});
+
+// [Doruk-Aksoy] A suite ran again with one client cvar switched had no way to reach every set's clients, late joiners included.
+test("FUACTL_CLIENT_CVARS reaches every client before a scenario's own cvars, and refuses a pair with no name", () => {
+  const env = { FUACTL_CLIENT_CVARS: "fua_client_gamethread=1, x=a=b" };
+  assert.deepEqual(envClientCvars(env), { fua_client_gamethread: "1", x: "a=b" });
+  assert.deepEqual(envClientCvars({}), {});
+  assert.equal(clientCvars({}, env).fua_client_gamethread, "1");
+  assert.equal(clientCvars({ cvars: { fua_client_gamethread: 0 } }, env).fua_client_gamethread, 0, "the scenario's own value wins");
+  assert.throws(() => envClientCvars({ FUACTL_CLIENT_CVARS: "=1" }), /k=v pairs/);
 });

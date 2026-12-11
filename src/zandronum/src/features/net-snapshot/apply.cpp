@@ -32,6 +32,7 @@
 #include "features/net-snapshot/computation/sound_compute.h"
 #include "network/servercommands.h"	// ServerCommands::SoundActor and SoundPoint, below
 #include "features/net-snapshot/apply.h"
+#include "features/net-client/netclient.h"   // [Doruk-Aksoy] ParseClockMS, the datagram's arrival
 
 using namespace zx::netsnapshot;
 
@@ -236,7 +237,8 @@ void zx::netsnapshot::OnSnapshot( BYTESTREAM_s * pByteStream )
 	char err[192];
 	SnapApplyStats stats;
 	const tictime_raw_t _ad0 = TIC_GetRawCounter( );
-	const unsigned int arrivalMS = NowMS( );
+	// [Doruk-Aksoy] Its arrival, not the parse's moment, which a take-back comes up to a tic after.
+	const unsigned int arrivalMS = zx::netclient::ParseClockMS( );
 	const unsigned int missingBack = client_SnapGapDistance( seq, static_cast<int>( s_lastAckSeq ),
 	s_ackHistory );
 	SetDatagramGapBehind( ComputeAckSettled( static_cast<unsigned int>( seq ), ackLag,

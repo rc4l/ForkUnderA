@@ -9,7 +9,7 @@ using namespace zx::gamecopy;
 
 namespace {
 
-const PrescanStamp kNow = { true, 41, 3, 7, 900, 1200, 6200, 3100 };
+const PrescanStamp kNow = { true, 41, 3, 7, 900, 1200, 6200, 3100, 12 };
 
 }
 
@@ -36,6 +36,8 @@ TEST(PrescanCompute, AnyChangeSinceTheScanVoidsIt)
 	EXPECT_FALSE(ComputePrescanFresh(s, kNow, false));
 	s = kNow; s.lines = 3099;
 	EXPECT_FALSE(ComputePrescanFresh(s, kNow, false));
+	s = kNow; s.mapWrites = 11;
+	EXPECT_FALSE(ComputePrescanFresh(s, kNow, false)) << "a threaded client's take-back parse wrote the map after the scan";
 	EXPECT_FALSE(ComputePrescanFresh(kNow, kNow, true)) << "a client's map changes between tics";
 }
 
@@ -109,4 +111,16 @@ TEST(PrescanCompute, PreTakenRecordsAreUsedOnlyUnderTheViewTheyWereTakenFor)
 	EXPECT_FALSE(ComputePreTakeUsable(true, false, &cameraA, &cameraA, 4, 4)) << "a thinker joined or left a list after the tic's end";
 	EXPECT_FALSE(ComputePreTakeUsable(true, true, &cameraA, &cameraB, 4, 4)) << "the camera moved to another actor, which visibility and the icon read";
 	EXPECT_FALSE(ComputePreTakeUsable(true, true, &cameraA, &cameraA, 4, 5)) << "the chase camera toggled";
+}
+
+// [Doruk-Aksoy] A client on the game-thread schedule parses no packet beside its tic, so its tic's end scan of the map holds until the fill unless a take-back parse writes it, and of the actors unless ghost mirrors are posed there.
+TEST(PrescanCompute, AClientsScanIsTrustedOnlyWithThreadedTicsAndItsActorsOnlyWithoutGhosts)
+{
+	EXPECT_FALSE(ComputeMapScanUntrusted(false, false)) << "single player always trusts its scan";
+	EXPECT_TRUE(ComputeMapScanUntrusted(true, false)) << "inline client tics read packets between tics";
+	EXPECT_FALSE(ComputeMapScanUntrusted(true, true));
+	EXPECT_FALSE(ComputeActorScanUntrusted(false, false, true));
+	EXPECT_TRUE(ComputeActorScanUntrusted(true, false, false));
+	EXPECT_FALSE(ComputeActorScanUntrusted(true, true, false));
+	EXPECT_TRUE(ComputeActorScanUntrusted(true, true, true)) << "ghost mirrors are relinked at every fill";
 }

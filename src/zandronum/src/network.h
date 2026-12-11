@@ -391,6 +391,10 @@ void			NETWORK_Construct( USHORT usPort, bool bAllocateLANSocket );
 void			NETWORK_Destruct( void );
 
 int				NETWORK_GetPackets( void );
+// [Doruk-Aksoy] A client with a tic in flight: every datagram waiting set aside unparsed with its arrival, for NETWORK_GetPackets to return first.
+void			NETWORK_DeferPackets( void );
+// [Doruk-Aksoy] Drops what was set aside, which a connection that ended never reads.
+void			NETWORK_ForgetDeferredPackets( void );
 int				NETWORK_GetLANPackets( void );
 NETADDRESS_s	NETWORK_GetFromAddress( void );
 // [KI] Ported from zandronum@32ff6e13bd13b4c843ef76e9ed1974a214154935: bUseZStd picks zstd for the game paths that pass true.

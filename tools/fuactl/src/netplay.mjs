@@ -43,10 +43,22 @@ export function clientArgs({ files = [], api = "vulkan" } = {}) {
   return [...(files.length ? ["-file", ...files] : []), "-useip", "127.0.0.1", ...apiArgs(api)];
 }
 
+// [Doruk-Aksoy] The cvars FUACTL_CLIENT_CVARS ("k=v,k2=v2") gives every client of every set, so a whole suite runs again with one switched.
+export function envClientCvars(env = process.env) {
+  const out = {};
+  for (const pair of String(env.FUACTL_CLIENT_CVARS ?? "").split(",").map((s) => s.trim()).filter(Boolean)) {
+    const at = pair.indexOf("=");
+    if (at <= 0) throw new Error(`FUACTL_CLIENT_CVARS expects k=v pairs, not "${pair}"`);
+    out[pair.slice(0, at)] = pair.slice(at + 1);
+  }
+  return out;
+}
+
 // [rc4l] A client's cvars: presenting without the focus, no public server registry to ask, its fake ping, loss and jitter when set, then the caller's.
-export function clientCvars({ lag = 0, loss = 0, jitter = 0, cvars = {} } = {}) {
+// [Doruk-Aksoy] FUACTL_CLIENT_CVARS's come before the caller's, which a scenario's own config keeps.
+export function clientCvars({ lag = 0, loss = 0, jitter = 0, cvars = {} } = {}, env = process.env) {
   return { fua_render_in_background: 1, cl_fua_serverregistry_list: "", cl_fua_serverregistrylist_fetch: 0, ...(lag > 0 ? { fua_net_fakeping: lag } : {}), ...(loss > 0 ? { fua_net_fakeloss: loss } : {}),
-    ...(jitter > 0 ? { fua_net_fakejitter: jitter } : {}), ...cvars };
+    ...(jitter > 0 ? { fua_net_fakejitter: jitter } : {}), ...envClientCvars(env), ...cvars };
 }
 
 // [rc4l] One value per client from a comma list, "100,0" for the first two, a lone value for every client, the last given for any past the list.
