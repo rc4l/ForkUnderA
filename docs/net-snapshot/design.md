@@ -2772,9 +2772,10 @@ FILL` timer stays in the tree as the acceptance test.
 visible death removed before +3 has one try under loss; `later copies cut` cannot tell those from
 `TNT1` chains except per class.
 
-**Branch detection lags the branch**, in over half of cases by 7-15 tics. Not delivery - `event age
-<2t` is ~95% - but sampling: a branch is observed on a pass rather than at the moment it happens, so
-a 2-6 tic transient can be partly missed even when the event arrives promptly.
+**Branch detection lags the branch**, in over half of cases by 7-15 tics. The `event age <2t` ~95%
+once quoted here against delivery measured the wrong clock, a frame number less a game tic, so
+delivery is not ruled out. Sampling is one cause: a branch is observed on a pass rather than at the
+moment it happens, so a 2-6 tic transient can be partly missed even when the event arrives promptly.
 
 
 #### Known limits

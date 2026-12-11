@@ -1573,8 +1573,8 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 	// The age census, against the state's own duration, since an event may
 	// describe a state already over.
 	{
-		const int age = (int)(SWORD)((WORD)g_newestServerTic - evTic);
-		const unsigned int b = (age < 2) ? 0 : (age < 4) ? 1 : (age < 7) ? 2 : (age < 12) ? 3 : 4;
+		const int age = ComputeEventAge(g_newestGameTic, evTic);
+		const unsigned int b = ComputeEventAgeBucket(age);
 		++g_evAge[b];
 		// qtics is what REMAINED of the state when the branch was observed, so
 		// age >= qtics means the state has expired by the time it lands.

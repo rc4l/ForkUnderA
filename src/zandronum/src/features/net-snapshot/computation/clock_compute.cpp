@@ -185,3 +185,13 @@ int zx::netsnapshot::ComputeAgeSource(bool bTrusted, double windowJitterMS, int 
 		return SNAP_AGE_JITTERY;
 	return SNAP_AGE_MODEL;
 }
+
+int zx::netsnapshot::ComputeEventAge(int newestGameTic, int evTic)
+{
+	return (int)(short)(unsigned short)(newestGameTic - evTic);
+}
+
+unsigned int zx::netsnapshot::ComputeEventAgeBucket(int age)
+{
+	return (age < 2) ? 0 : (age < 4) ? 1 : (age < 7) ? 2 : (age < 12) ? 3 : 4;
+}

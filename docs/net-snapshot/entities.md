@@ -294,6 +294,8 @@ The clock model (`computation/clock_compute.h`):
   `ComputeClockTicAt`: readings of the model.
 - `ComputeClockDate`, `ComputeAgeSource`: a tic's date on the fit, and what dates a sample's ages
   (`SNAP_AGE_UNTRUSTED`, `SNAP_AGE_JITTERY`, `SNAP_AGE_MODEL`).
+- `ComputeEventAge`, `ComputeEventAgeBucket`: a branch event's age, the newest frame's game tic
+  less the event's, and its bucket in `[snap] event age`.
 
 The sampler (`computation/sample_compute.h`):
 - `ComputeSample`: a ghost's pose at a render time and the exit that drew it (`SNAP_SAMPLE_ABSENT`

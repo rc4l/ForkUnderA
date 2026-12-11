@@ -7,7 +7,7 @@
 //
 // Description: Tests for clock_compute: the model's date for a tic, which
 // source dates a sample's ages, convergence through noise and recovery from a
-// step, and each way a sample re-seeds or is refused.
+// step, each way a sample re-seeds or is refused, and an event's age.
 //
 //-----------------------------------------------------------------------------
 
@@ -227,4 +227,33 @@ TEST(SnapshotClock, AWideSpreadAcceptsWhatTheFloorAloneWouldReject)
 	EXPECT_EQ(SNAP_CLOCK_ACCEPTED, sampled.outcome);
 	EXPECT_TRUE(sampled.bResidual);
 	EXPECT_GT(sampled.residual, CLENT_CLOCK_OUTLIER_FLOOR_MS);
+}
+
+// [Kaori-Chani] A frame number counts pumps, not tics, so frame 400 can be game tic 1000; an event
+// at 992 is 8 tics old only on the game clock.
+TEST(SnapshotEventAge, CountsOnTheGameClock)
+{
+	const int newestGameTic = 1000;
+	EXPECT_EQ(8, ComputeEventAge(newestGameTic, 992));
+	EXPECT_EQ(3u, ComputeEventAgeBucket(ComputeEventAge(newestGameTic, 992)));
+}
+
+// [Kaori-Chani] The event's tic is a WORD, so the difference holds across its wrap.
+TEST(SnapshotEventAge, HoldsAcrossTheWordWrap)
+{
+	EXPECT_EQ(2, ComputeEventAge(65536 + 1, 65535));
+	EXPECT_EQ(-3, ComputeEventAge(65536 + 1, 4));
+}
+
+TEST(SnapshotEventAge, BucketsAtTheReportsEdges)
+{
+	EXPECT_EQ(0u, ComputeEventAgeBucket(-5));
+	EXPECT_EQ(0u, ComputeEventAgeBucket(1));
+	EXPECT_EQ(1u, ComputeEventAgeBucket(2));
+	EXPECT_EQ(1u, ComputeEventAgeBucket(3));
+	EXPECT_EQ(2u, ComputeEventAgeBucket(4));
+	EXPECT_EQ(2u, ComputeEventAgeBucket(6));
+	EXPECT_EQ(3u, ComputeEventAgeBucket(7));
+	EXPECT_EQ(3u, ComputeEventAgeBucket(11));
+	EXPECT_EQ(4u, ComputeEventAgeBucket(12));
 }
