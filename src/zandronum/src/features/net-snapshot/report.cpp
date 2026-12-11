@@ -594,6 +594,60 @@ void zx::netsnapshot::snap_MaybeReport()
 		}
 	}
 
+	// [Kaori-Chani] The branch census: what made captured actors branch, with the classes that
+	// branch most, and how late on the game clock their branches reached the clients.
+	if (g_brCensusByClass != NULL)
+	{
+		static const char * const s_brCause[SNAPBRC_CAUSES] =
+			{ "A_Jump", "refire", "chase", "other jump", "other" };
+		SnapBranchTally total = {};
+		for (unsigned int c = 0; c < SNAP_MAXID; ++c)
+			for (int k = 0; k < SNAPBRC_CAUSES; ++k)
+				total.byCause[k] += g_brCensusByClass[c].byCause[k];
+		const unsigned int all = ComputeBranchTotal(total);
+		if (all > 0)
+		{
+			unsigned int top[SNAP_ENTERCLASS_REPORT];
+			unsigned int nTop = 0;
+			ComputeBranchTop(g_brCensusByClass, SNAP_MAXID, top, SNAP_ENTERCLASS_REPORT, nTop);
+			FString most;
+			for (unsigned int k = 0; k < nTop; ++k)
+			{
+				const SnapBranchTally & t = g_brCensusByClass[top[k]];
+				const int mainCause = ComputeBranchMainCause(t);
+				const PClass * pType = NETWORK_GetClassFromIdentification((unsigned short)top[k]);
+				most.AppendFormat("%s%s %u (%.0f%% %s)", most.IsEmpty() ? "" : ", ",
+					(pType != NULL) ? pType->TypeName.GetChars() : "?", ComputeBranchTotal(t),
+					100.0 * t.byCause[mainCause] / ComputeBranchTotal(t), s_brCause[mainCause]);
+			}
+			snap_Say("[snap] branches by cause: %u, %u A_Jump, %u refire, %u chase, %u other jump,"
+				" %u other | most: %s (fua_snap_branches lists them)\n", all,
+				total.byCause[SNAPBRC_AJUMP], total.byCause[SNAPBRC_REFIRE],
+				total.byCause[SNAPBRC_CHASE], total.byCause[SNAPBRC_JUMP],
+				total.byCause[SNAPBRC_OTHER], most.GetChars());
+		}
+		else
+			snap_Say("[snap] branches by cause: none\n");
+
+		const SnapBranchArrival & a = g_brArrival;
+		unsigned int sent = 0;
+		FString means;
+		for (int k = 0; k < SNAPBRC_CAUSES; ++k)
+		{
+			sent += a.sent[k];
+			if (a.sent[k] > 0)
+				means.AppendFormat("%s%s %.1f", means.IsEmpty() ? "" : ", ", s_brCause[k],
+					(double)a.lateSum[k] / (double)a.sent[k]);
+		}
+		if ((sent > 0) || (a.superseded > 0))
+			snap_Say("[snap] branch arrival: %u sent, late 0 %u | 1 %u | 2 %u | 3-4 %u | 5-8 %u |"
+				" 9+ %u tics, mean %s; %u superseded unsent (send tics plus half the ping)\n",
+				sent, a.late[0], a.late[1], a.late[2], a.late[3], a.late[4], a.late[5],
+				means.IsEmpty() ? "none" : means.GetChars(), a.superseded);
+		else
+			snap_Say("[snap] branch arrival: none\n");
+	}
+
 	// Cosmetic classes still holding NetIDs, and those a cosmetic's spawns
 	// took.
 	if ((g_stats.frames > 0) && (g_enterByClass != NULL) && (g_popByClass != NULL))
@@ -832,6 +886,7 @@ void zx::netsnapshot::snap_MaybeReport()
 	snap_IdCensusWindowEnd();
 	snap_UserVarWindowEnd();
 	snap_TargetWindowEnd();
+	snap_BranchWindowEnd();
 
 	// Compressed only while recording, so a 0 never stands for a compressor
 	// that was off.

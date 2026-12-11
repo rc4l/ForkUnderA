@@ -8,6 +8,7 @@
 #include "gstrings.h"
 #include "a_action.h"
 #include "thingdef/thingdef.h"
+#include "features/net-snapshot/capture.h"	// [Kaori-Chani] NoteBranchCause
 */
 
 static FRandom pr_posattack ("PosAttack");
@@ -170,6 +171,8 @@ DEFINE_ACTION_FUNCTION(AActor, A_CPosRefire)
 		if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 			SERVERCOMMANDS_SetThingState( self, STATE_SEE );
 
+		// [Kaori-Chani] A refire's stop, for the branch census.
+		zx::netsnapshot::NoteBranchCause(self, SNAPBRB_REFIRE);
 		self->SetState (self->Cls().SeeState);
 	}
 }

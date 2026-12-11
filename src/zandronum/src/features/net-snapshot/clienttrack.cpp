@@ -337,6 +337,7 @@ void zx::netsnapshot::ResetClient(unsigned int client)
 	snapcl_EnsureAllocated(cl);
 
 	snapcl_ForgetWorld(cl);
+	ForgetBranchClient(client);
 	cl.lastCosmeticCount = 0;
 	cl.lastAnimrefCount = 0;
 	cl.lastRefreshWanted = 0;
@@ -1927,7 +1928,7 @@ static void snapcl_ExpireEvents(SnapClientState& cl, unsigned int frame)
 
 // Stages pending events up to the share, before the priority passes, and
 // returns the bytes used.
-static unsigned int snapcl_WriteEvents(SnapClientState& cl,
+static unsigned int snapcl_WriteEvents(SnapClientState& cl, unsigned int client,
 	unsigned int budgetBytes, unsigned int frame)
 {
 	snapcl_ExpireEvents(cl, frame);
@@ -2021,6 +2022,9 @@ static unsigned int snapcl_WriteEvents(SnapClientState& cl,
 			++g_evSent;
 			if (bTerminal)
 				++g_evTermSent;
+			// [Kaori-Chani] A branch's first copy is a carrier the branch census times.
+			if ((ev.type & SNAPEV_TYPEMASK) == SNAPEV_BRANCH)
+				NoteBranchSent(client, ev.id);
 		}
 		else
 		{
@@ -2543,6 +2547,8 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 			// believes in, since it could not apply one otherwise.
 			if ((cl.present[cur.id] != 0) && (dist <= (int)fua_snap_cull_dist))
 			{
+				// [Kaori-Chani] The branch census times this branch to its first carrier.
+				NoteBranchPending(client, cur.id);
 				QueueEvent(client, (WORD)cur.id, SNAPEV_BRANCH, cur,
 					frame, gameTic, bTerminal);
 			}
@@ -2882,7 +2888,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 	}
 
 	// Events first, within their share, so a brief transition keeps its frame.
-	snapcl_WriteEvents(cl, budgetBytes, frame);
+	snapcl_WriteEvents(cl, client, budgetBytes, frame);
 
 	// The cursor starts at what the staged prefix will occupy.
 	unsigned int emitBytes = g_prefixBytes;
@@ -3094,7 +3100,11 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				if (sentMask & SNAPGRP_POS)
 					cl.lastPosFrame[cur.id] = (WORD)frame;
 				if (sentMask & SNAPGRP_APPEAR)
+				{
 					cl.lastAppearFrame[cur.id] = (WORD)frame;
+					// [Kaori-Chani] So is a record carrying the entity's state.
+					NoteBranchSent(client, cur.id);
+				}
 
 				++emitted;
 				if (pass == 0)

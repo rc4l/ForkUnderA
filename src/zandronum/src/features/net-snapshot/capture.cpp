@@ -3030,6 +3030,8 @@ unsigned int  g_enterClassTotal = 0;
 SnapIdTally* g_idCensusByClass = NULL;	// [Kaori-Chani] the id census's window, by class
 SnapUserVarTally* g_uvCensusByClass = NULL;	// [Kaori-Chani] the user-variable census's window
 SnapTargetTally* g_tgtCensusByClass = NULL;	// [Kaori-Chani] the monster target census's window
+SnapBranchTally* g_brCensusByClass = NULL;	// [Kaori-Chani] the branch census's window
+SnapBranchArrival g_brArrival = {};	// [Kaori-Chani] and its branches' arrival at clients
 }} // namespace zx::netsnapshot
 
 // [Kaori-Chani] The id census: by id, its flags and the actor holding it, beside the class tally
@@ -3220,6 +3222,90 @@ void zx::netsnapshot::snap_TargetWindowEnd()
 {
 	if (g_tgtCensusByClass != NULL)
 		memset(g_tgtCensusByClass, 0, SNAP_MAXID * sizeof(SnapTargetTally));
+}
+
+// [Kaori-Chani] The branch census by id: the causes gathered since its last capture, the actor on
+// it, its latest branch's tic and cause, and each client's unsent branches, a bit an id.
+static BYTE* g_brCauseBits = NULL;
+static const AActor** g_brOwner = NULL;
+static int* g_brTic = NULL;
+static BYTE* g_brCauseOf = NULL;
+static BYTE* g_brPending = NULL;
+
+// [Kaori-Chani] The bytes of one client's unsent branches.
+#define SNAP_BRPEND_BYTES	((SNAP_MAXID + 7) / 8)
+
+void zx::netsnapshot::NoteBranchCause(const AActor* pActor, int bit)
+{
+	if ((g_brCauseBits == NULL) || (pActor == NULL) || (NETWORK_GetState() != NETSTATE_SERVER)
+		|| (pActor->NetID == 0) || ((unsigned int)pActor->NetID >= SNAP_MAXID))
+		return;
+	g_brCauseBits[pActor->NetID] |= (BYTE)bit;
+}
+
+// [Kaori-Chani] After snap_NoteBranch, a branch's cause tallied by class and stamped for the
+// clients' arrival, the id's gathered causes cleared either way.
+static void snap_NoteBranchCause(AActor* pActor)
+{
+	if ((g_brCauseBits == NULL) || (pActor->NetID == 0)
+		|| ((unsigned int)pActor->NetID >= SNAP_MAXID))
+		return;
+	const unsigned int id = pActor->NetID;
+	if (g_brOwner[id] != pActor)
+	{
+		// [Kaori-Chani] A new actor on the id owes no client its predecessor's branch.
+		g_brOwner[id] = pActor;
+		for (unsigned int c = 0; c < MAXPLAYERS; ++c)
+			g_brPending[c * SNAP_BRPEND_BYTES + (id >> 3)] &= (BYTE)~(1 << (id & 7));
+	}
+	const BYTE bits = g_brCauseBits[id];
+	g_brCauseBits[id] = 0;
+	if (BranchedThisTic(id) == false)
+		return;
+	const int cause = ComputeBranchCause(bits);
+	const unsigned int classId = pActor->GetClass()->getActorNetworkIndex();
+	if (classId < SNAP_MAXID)
+		++g_brCensusByClass[classId].byCause[cause];
+	g_brTic[id] = gametic;
+	g_brCauseOf[id] = (BYTE)cause;
+}
+
+void zx::netsnapshot::NoteBranchPending(unsigned int client, unsigned int id)
+{
+	if ((g_brPending == NULL) || (client >= MAXPLAYERS) || (id >= SNAP_MAXID))
+		return;
+	BYTE* const p = g_brPending + client * SNAP_BRPEND_BYTES + (id >> 3);
+	const BYTE bit = (BYTE)(1 << (id & 7));
+	// [Kaori-Chani] A branch still unsent when the next comes is replaced, its lateness lost.
+	if (*p & bit)
+		++g_brArrival.superseded;
+	*p |= bit;
+}
+
+void zx::netsnapshot::NoteBranchSent(unsigned int client, unsigned int id)
+{
+	if ((g_brPending == NULL) || (client >= MAXPLAYERS) || (id >= SNAP_MAXID))
+		return;
+	BYTE* const p = g_brPending + client * SNAP_BRPEND_BYTES + (id >> 3);
+	const BYTE bit = (BYTE)(1 << (id & 7));
+	if ((*p & bit) == 0)
+		return;
+	*p &= (BYTE)~bit;
+	ComputeBranchArrive(g_brArrival, g_brCauseOf[id], ComputeBranchLateTics(g_brTic[id], gametic,
+		(unsigned int)players[client].ulPing, TICRATE));
+}
+
+void zx::netsnapshot::ForgetBranchClient(unsigned int client)
+{
+	if ((g_brPending != NULL) && (client < MAXPLAYERS))
+		memset(g_brPending + client * SNAP_BRPEND_BYTES, 0, SNAP_BRPEND_BYTES);
+}
+
+void zx::netsnapshot::snap_BranchWindowEnd()
+{
+	if (g_brCensusByClass != NULL)
+		memset(g_brCensusByClass, 0, SNAP_MAXID * sizeof(SnapBranchTally));
+	memset(&g_brArrival, 0, sizeof(g_brArrival));
 }
 
 static TArray<SnapEntityState> g_capture;
@@ -3461,6 +3547,18 @@ static void snap_Init()
 	memset(g_tgtPrev, 0, SNAP_MAXID * sizeof(const AActor*));
 	g_tgtCensusByClass = new SnapTargetTally[SNAP_MAXID];
 	memset(g_tgtCensusByClass, 0, SNAP_MAXID * sizeof(SnapTargetTally));
+	g_brCauseBits = new BYTE[SNAP_MAXID];
+	memset(g_brCauseBits, 0, SNAP_MAXID);
+	g_brOwner = new const AActor*[SNAP_MAXID];
+	memset(g_brOwner, 0, SNAP_MAXID * sizeof(const AActor*));
+	g_brTic = new int[SNAP_MAXID];
+	memset(g_brTic, 0, SNAP_MAXID * sizeof(int));
+	g_brCauseOf = new BYTE[SNAP_MAXID];
+	memset(g_brCauseOf, 0, SNAP_MAXID);
+	g_brPending = new BYTE[MAXPLAYERS * SNAP_BRPEND_BYTES];
+	memset(g_brPending, 0, MAXPLAYERS * SNAP_BRPEND_BYTES);
+	g_brCensusByClass = new SnapBranchTally[SNAP_MAXID];
+	memset(g_brCensusByClass, 0, SNAP_MAXID * sizeof(SnapBranchTally));
 	memset(g_prevPresent, 0, SNAP_MAXID);
 	memset(g_curPresent, 0, SNAP_MAXID);
 	memset(g_idleTics, 0, SNAP_MAXID * sizeof(WORD));
@@ -4376,6 +4474,35 @@ DEV_MODE_CCMD(fua_snap_targets)
 	Printf("fua_snap_targets: %u classes listed, over this report window\n", listed);
 }
 
+// [Kaori-Chani] The branch census's classes over this report window, most branches first.
+DEV_MODE_CCMD(fua_snap_branches)
+{
+	if (NETWORK_GetState() != NETSTATE_SERVER)
+	{
+		Printf("fua_snap_branches is only available on a server.\n");
+		return;
+	}
+	if (g_brCensusByClass == NULL)
+		return;
+	const FString filter = (argv.argc() > 1) ? argv[1] : "";
+	static unsigned int s_order[SNAP_MAXID];
+	unsigned int n = 0, listed = 0;
+	ComputeBranchTop(g_brCensusByClass, SNAP_MAXID, s_order, SNAP_MAXID, n);
+	for (unsigned int k = 0; k < n; ++k)
+	{
+		const SnapBranchTally & t = g_brCensusByClass[s_order[k]];
+		const FString name = snap_PropClassName((unsigned short)s_order[k]);
+		if (filter.IsNotEmpty() && (strstr(name.GetChars(), filter.GetChars()) == NULL))
+			continue;
+		Printf("  %-26s %6u branches: %u A_Jump, %u refire, %u chase, %u other jump, %u other\n",
+			name.GetChars(), ComputeBranchTotal(t), t.byCause[SNAPBRC_AJUMP],
+			t.byCause[SNAPBRC_REFIRE], t.byCause[SNAPBRC_CHASE], t.byCause[SNAPBRC_JUMP],
+			t.byCause[SNAPBRC_OTHER]);
+		++listed;
+	}
+	Printf("fua_snap_branches: %u classes listed, over this report window\n", listed);
+}
+
 //*****************************************************************************
 //	THE CAPTURE PASS
 
@@ -4452,6 +4579,8 @@ static void snap_CaptureAndMeasure()
 			// the PREVIOUS tic.
 			snap_NoteBranch(pActor);
 			snap_NoteStraightness(pActor);
+			// [Kaori-Chani] And the branch census's cause, from what snap_NoteBranch found.
+			snap_NoteBranchCause(pActor);
 
 			SnapEntityState state;
 			snap_CaptureActor(pActor, state);

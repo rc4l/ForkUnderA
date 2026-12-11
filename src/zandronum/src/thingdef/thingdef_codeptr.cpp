@@ -1021,6 +1021,8 @@ static void DoJump(AActor * self, FState * CallingState, FState *jumpto, StateCa
 				SERVERCOMMANDS_MoveThing( self, CM_X|CM_Y|CM_Z );
 		}
 
+		// [Kaori-Chani] A jump for the branch census, unless the action behind it names it.
+		zx::netsnapshot::NoteBranchCause(self, SNAPBRB_JUMP);
 		self->SetState (jumpto);
 	}
 	else
@@ -1063,6 +1065,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Jump)
 	{
 		int jumps = 2 + (count == 2? 0 : (pr_cajump() % (count - 1)));
 		ACTION_PARAM_STATE(jumpto, jumps);
+		// [Kaori-Chani] The draw jumped, for the branch census.
+		zx::netsnapshot::NoteBranchCause(self, SNAPBRB_AJUMP);
 		ACTION_JUMP(jumpto, CLIENTUPDATE_FRAME ); // [BC] Random state changes shouldn't be client-side.
 	}
 	ACTION_SET_RESULT(false);	// Jumps should never set the result for inventory state chains!
@@ -6757,6 +6761,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_MonsterRefire)
 		|| self->target->health <= 0
 		|| !P_CheckSight (self, self->target, SF_SEEPASTBLOCKEVERYTHING|SF_SEEPASTSHOOTABLELINES) )
 	{
+		// [Kaori-Chani] A refire's stop, for the branch census.
+		zx::netsnapshot::NoteBranchCause(self, SNAPBRB_REFIRE);
 		ACTION_JUMP(jump,CLIENTUPDATE_FRAME);	// [BB] Since monsters don't have targets on the client end, we need to send an update.
 	}
 }

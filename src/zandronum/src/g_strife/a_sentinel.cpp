@@ -5,6 +5,7 @@
 #include "p_local.h"
 #include "m_random.h"
 #include "thingdef/thingdef.h"
+#include "features/net-snapshot/capture.h"	// [Kaori-Chani] NoteBranchCause
 */
 
 static FRandom pr_sentinelrefire ("SentinelRefire");
@@ -107,6 +108,8 @@ DEFINE_ACTION_FUNCTION(AActor, A_SentinelRefire)
 			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 				SERVERCOMMANDS_SetThingFrame( self, self->Cls().SeeState );
 
+			// [Kaori-Chani] A refire's stop, for the branch census.
+			zx::netsnapshot::NoteBranchCause(self, SNAPBRB_REFIRE);
 			self->SetState (self->Cls().SeeState);
 		}
 	}

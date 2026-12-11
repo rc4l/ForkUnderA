@@ -45,6 +45,7 @@ enum
 #include "features/net-snapshot/computation/idcensus_compute.h"	// SnapIdTally
 #include "features/net-snapshot/computation/uvcensus_compute.h"	// SnapUserVarTally
 #include "features/net-snapshot/computation/tgtcensus_compute.h"	// SnapTargetTally
+#include "features/net-snapshot/computation/brcensus_compute.h"	// SnapBranchTally
 
 
 namespace zx { namespace netsnapshot {
@@ -218,6 +219,10 @@ void snap_UserVarWindowEnd();
 extern SnapTargetTally* g_tgtCensusByClass;	// the monster target census, by class
 // [Kaori-Chani] The monster target census's tallies cleared as the report window resets.
 void snap_TargetWindowEnd();
+extern SnapBranchTally* g_brCensusByClass;	// the branch census, by class
+extern SnapBranchArrival g_brArrival;	// and its branches' arrival at clients
+// [Kaori-Chani] The branch census's tallies cleared as the report window resets.
+void snap_BranchWindowEnd();
 unsigned int snap_CosCountAlive(unsigned int* pPast5, unsigned int* pPast30, unsigned int* pTidNow);
 void snap_CatchUpStats(unsigned int& dropped, unsigned int& pumps, unsigned int& worst,
 	unsigned int& runs, int& worstPercent);

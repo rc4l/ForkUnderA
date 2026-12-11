@@ -1,6 +1,6 @@
 # capture: the server's snapshot tick
 
-Covers: src/zandronum/src/features/net-snapshot/computation/tgtcensus_compute.h, src/zandronum/src/features/net-snapshot/computation/tgtcensus_compute.cpp, src/zandronum/src/features/net-snapshot/computation/tgtcensus_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/uvcensus_compute.h, src/zandronum/src/features/net-snapshot/computation/uvcensus_compute.cpp, src/zandronum/src/features/net-snapshot/computation/uvcensus_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/idcensus_compute.h, src/zandronum/src/features/net-snapshot/computation/idcensus_compute.cpp, src/zandronum/src/features/net-snapshot/computation/idcensus_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/proptell_compute.h, src/zandronum/src/features/net-snapshot/computation/proptell_compute.cpp, src/zandronum/src/features/net-snapshot/computation/proptell_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.h, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute_test.cpp, src/zandronum/src/features/net-snapshot/capture.h, src/zandronum/src/features/net-snapshot/capture.cpp, src/zandronum/src/features/net-snapshot/report.h, src/zandronum/src/features/net-snapshot/report.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute.h, src/zandronum/src/features/net-snapshot/computation/budget_compute.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute.h, src/zandronum/src/features/net-snapshot/computation/law_compute.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute.h, src/zandronum/src/features/net-snapshot/computation/catchup_compute.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.h, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/flags_compute.h, src/zandronum/src/features/net-snapshot/computation/flags_compute.cpp, src/zandronum/src/features/net-snapshot/computation/flags_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/skybox_compute.h, src/zandronum/src/features/net-snapshot/computation/skybox_compute.cpp, src/zandronum/src/features/net-snapshot/computation/skybox_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/modeltext_compute.h, src/zandronum/src/features/net-snapshot/computation/modeltext_compute.cpp, src/zandronum/src/features/net-snapshot/computation/modeltext_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/trail_compute.h, src/zandronum/src/features/net-snapshot/computation/trail_compute.cpp, src/zandronum/src/features/net-snapshot/computation/trail_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/legacy_compute.h, src/zandronum/src/features/net-snapshot/computation/legacy_compute.cpp, src/zandronum/src/features/net-snapshot/computation/legacy_compute_test.cpp
+Covers: src/zandronum/src/features/net-snapshot/computation/brcensus_compute.h, src/zandronum/src/features/net-snapshot/computation/brcensus_compute.cpp, src/zandronum/src/features/net-snapshot/computation/brcensus_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/tgtcensus_compute.h, src/zandronum/src/features/net-snapshot/computation/tgtcensus_compute.cpp, src/zandronum/src/features/net-snapshot/computation/tgtcensus_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/uvcensus_compute.h, src/zandronum/src/features/net-snapshot/computation/uvcensus_compute.cpp, src/zandronum/src/features/net-snapshot/computation/uvcensus_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/idcensus_compute.h, src/zandronum/src/features/net-snapshot/computation/idcensus_compute.cpp, src/zandronum/src/features/net-snapshot/computation/idcensus_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/proptell_compute.h, src/zandronum/src/features/net-snapshot/computation/proptell_compute.cpp, src/zandronum/src/features/net-snapshot/computation/proptell_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.h, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute_test.cpp, src/zandronum/src/features/net-snapshot/capture.h, src/zandronum/src/features/net-snapshot/capture.cpp, src/zandronum/src/features/net-snapshot/report.h, src/zandronum/src/features/net-snapshot/report.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute.h, src/zandronum/src/features/net-snapshot/computation/budget_compute.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute.h, src/zandronum/src/features/net-snapshot/computation/law_compute.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute.h, src/zandronum/src/features/net-snapshot/computation/catchup_compute.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.h, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/flags_compute.h, src/zandronum/src/features/net-snapshot/computation/flags_compute.cpp, src/zandronum/src/features/net-snapshot/computation/flags_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/skybox_compute.h, src/zandronum/src/features/net-snapshot/computation/skybox_compute.cpp, src/zandronum/src/features/net-snapshot/computation/skybox_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/modeltext_compute.h, src/zandronum/src/features/net-snapshot/computation/modeltext_compute.cpp, src/zandronum/src/features/net-snapshot/computation/modeltext_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/trail_compute.h, src/zandronum/src/features/net-snapshot/computation/trail_compute.cpp, src/zandronum/src/features/net-snapshot/computation/trail_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/legacy_compute.h, src/zandronum/src/features/net-snapshot/computation/legacy_compute.cpp, src/zandronum/src/features/net-snapshot/computation/legacy_compute_test.cpp
 
 ## Responsibility
 
@@ -393,6 +393,27 @@ not hold, and how often a CLIENTSIDE script reads one:
   count of a CLIENTSIDE script reading a non-player's target, as the server never runs those
   scripts; see `NoteScriptTargetRead` in [ghostactor.md](ghostactor.md).
 
+The branch census, what made a captured actor leave its state's chain and how late on the game
+clock its branch reached each client:
+- `NoteBranchCause`: an action that can branch an actor ran on the server, gathered on its id
+  until the capture walk, which classifies the id's branch and clears them: `A_Jump`'s draw and
+  any other jump through `DoJump` (`thingdef_codeptr.cpp`), `A_MonsterRefire`, `A_CPosRefire`,
+  `A_SpidRefire` and `A_SentinelRefire`, and `A_Chase`'s melee or missile state (`p_enemy.cpp`).
+- `NoteBranchPending`, `NoteBranchSent`, `ForgetBranchClient`: the client pass queues a branch
+  for a client the entity is present for within the cull distance, its first `SNAPEV_BRANCH`
+  copy or record with the appearance group is its carrier, and a client's reset forgets its
+  unsent branches. One still unsent when the next comes counts as superseded.
+- `ComputeBranchCause`, `ComputeBranchLateTics`, `ComputeBranchLateBucket`, `ComputeBranchArrive`,
+  `ComputeBranchTotal`, `ComputeBranchMainCause`, `ComputeBranchTop`
+  (`computation/brcensus_compute.h`): a cause is the first of a random `A_Jump`, a refire, a
+  chase and another jump that the bits hold, or another; a lateness is the tics from the
+  branch's capture to its carrier plus half the client's ping in tics, bucketed 0, 1, 2, 3-4,
+  5-8 and more. The `[snap] branches by cause` line prints the window's branches by cause, with
+  the classes that branch most and each one's main cause, and the `[snap] branch arrival` line
+  the lateness histogram, each cause's mean and the superseded. `fua_snap_branches` lists every
+  class, or those whose name holds its argument, and `snap_BranchWindowEnd` clears the tallies
+  as the report window resets.
+
 Cosmetic classes and events (see [Cosmetic actors](design.md#63-cosmetic-actors)):
 - `NoteSpawnNetID`: a NetID handed out, counted by what spawned it.
 - `NoteCosmetic*` (3): a spawn before its NetID (true when it gets none, at mode 2, or at any mode
@@ -622,7 +643,7 @@ client's references after every ack and prints `[snap] reference check`.
 
 ## Engine hooks
 
-Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this header:
+Each site carries a `[Kaori-Chani]` line. Thirty-two stock files call this header:
 - `sv_main.cpp`: `SERVER_Tick` calls `ServerTick`; the client connect, disconnect and ack paths; the
   sound table after `SnapJoin` and each ack's answer; the sector skybox table after the default
   skybox in the full update (`SendSectorSkyboxes`); the remote `MovePlayer` gate; the unreliable
@@ -669,7 +690,10 @@ Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this hea
   draw, and `CosmeticRouted` where a legacy command would describe a routed copy; `p_things.cpp`
   also `MirrorRemovedByScript` as `P_RemoveThing`'s guard, and `thingdef_codeptr.cpp` `SoundTaken`
   before `A_PlaySound`'s, `A_PlaySoundEx`'s and `A_StartSound`'s own loop `SoundActor`, and
-  `NoteUserVarWrite` in A_SetUserVar's four.
+  `NoteUserVarWrite` in A_SetUserVar's four, and `NoteBranchCause` in `A_Jump`, `A_MonsterRefire`
+  and `DoJump`.
+- `p_enemy.cpp`, `g_doom/a_possessed.cpp`, `g_doom/a_spidermaster.cpp`, `g_strife/a_sentinel.cpp`:
+  `NoteBranchCause` before `A_Chase`'s melee and missile states and each refire's see state.
 - `netcommand.cpp`, `packetarchive.cpp`: legacy command and resend accounting.
 
 ## Tests

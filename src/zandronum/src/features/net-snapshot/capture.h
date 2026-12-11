@@ -17,6 +17,7 @@
 // SnapPSpriteState and the other wire types, included here, not left to order.
 #include "features/net-snapshot/format.h"
 #include "features/net-snapshot/computation/uvcensus_compute.h"	// [Kaori-Chani] SNAPUV_
+#include "features/net-snapshot/computation/brcensus_compute.h"	// [Kaori-Chani] SNAPBRB_
 
 // The pump, at the end of every SERVER_Tick: the capture, each client's delta
 // sent as SVC2_SNAPSHOT datagrams, and the statistics (capture.md).
@@ -62,6 +63,10 @@ void NoteUserVarWrite( const AActor *pActor, int source, bool isFloat, double be
 // [Kaori-Chani] SendClientsideScript sent A_ClientsideACSExecute's start for pActor, counted by
 // its class for the cosmetic census.
 void NoteClientsideScriptSent( const AActor *pActor );
+
+// [Kaori-Chani] An action that can branch pActor ran (SNAPBRB_), gathered for the branch
+// census at its next capture; the server's alone count.
+void NoteBranchCause( const AActor *pActor, int bit );
 
 // [Doruk-Aksoy] SuppressesLegacy's animation class for an actor's own frame, state, death and explosion, which still go for one no capture has carried yet (ComputeAnimGoesBeforeCarry).
 bool SuppressesLegacyAnim( const AActor *pActor );
@@ -256,6 +261,12 @@ void ClientSoundIds(unsigned int client, BYTE answer);
 // Whether this actor left its animation chain this tic, which the per-client
 // pass sends as a SNAPEV_BRANCH event.
 bool BranchedThisTic(unsigned int id);
+
+// [Kaori-Chani] The branch census's arrival: a branch this client's pass queued, the first event
+// or record that carries one to the client, and a client's unsent branches forgotten.
+void NoteBranchPending(unsigned int client, unsigned int id);
+void NoteBranchSent(unsigned int client, unsigned int id);
+void ForgetBranchClient(unsigned int client);
 
 }} // namespace zx::netsnapshot
 
