@@ -116,6 +116,10 @@ for its fire mode. A negative or zero count is the ammo use, never a gift.
   the flags alone, with a replacement taking its replacee's, and the older `baronspecial`-style keys the vanilla type. The
   stock bosses carry the flags, and Doom 1's MAPINFO uses the `e#m8special` keys. A level with only those keys now
   reaches the check, where it returned early before. One class replacing both MAP07 bosses runs both floors.
+- ID24's `Pickup message` names a LANGUAGE string, kept as the class's pickup message (`$NAME`), and a weapon given another
+  weapon class's message takes that class's tag (`ComputeDehPickupTag`). Legacy of Rust re-skins the plasma rifle and BFG
+  with the ID24 Incinerator's and Calamity Blade's messages, so switching to them names those; before, the field was
+  unknown and the switch showed Plasma Rifle and BFG 9000. UZDoom reads neither field.
 - A key a patch touched, which becomes a `DehackedPickup`, is still an automap key with its lock's colour (uzdoom@7b30f9350,
   `ComputeAutomapDrawsKey`). Before, the automap skipped it.
 - Once DeHackEd patches add sounds (DSDHacked's placeholders), a map's own SNDINFO is refused, as its reparse of the

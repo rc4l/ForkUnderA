@@ -1,4 +1,4 @@
-// [rc4l] A hosted map where the server opens a door, lowers a lift and changes a sector's light, colour, floor and wall texture while a player kills a monster and an observer watches, then a third player joins late: exit 0 when the server, the player, the observer and the late joiner all hold the same world, clean, at 100 ms of ping and with the observer losing a tenth of its packets.
+// [rc4l] A hosted map where the server opens a door, lowers a lift and changes a sector's light, colour, floor and wall texture while a player kills a monster and an observer watches, then a third player joins late: exit 0 when the server, the player, the observer and the late joiner all hold the same world and the map's monster total, clean, at 100 ms of ping and with the observer losing a tenth of its packets.
 //
 // usage:  node scenarios/netsync.mjs
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
@@ -8,6 +8,7 @@ import { acsScripts, callSpecial, PCD } from "../src/acs.mjs";
 import { addClient, fireUntilDead } from "../src/netplay.mjs";
 import { clientAgreement, readWorld } from "../src/netdiff.mjs";
 import * as cap from "../src/capture.mjs";
+import { who } from "../src/netacs.mjs";
 
 const DOOR_TAG = 10, LIFT_TAG = 11, LOOK_TAG = 12, WALL_ID = 20, ZOMBIE_TID = 5;
 const flats = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5" };
@@ -50,6 +51,16 @@ export function serverChanged({ sectors, sides, actors }) {
   return faults;
 }
 
+// [Doruk-Aksoy] Each client whose map monster total differs from the server's, as a snapshot client counting a monster's legacy copy and its mirror both did.
+export function judgeTotals(serverTotal, clients) {
+  return clients.filter((c) => c.total !== serverTotal).map((c) => `${c.who} counts ${c.total} monsters, the server ${serverTotal}`);
+}
+
+// [Doruk-Aksoy] An instance's map monster total.
+async function monsterTotal(c) {
+  return (await c.rpc("sim.tic"))?.totalmonsters;
+}
+
 export async function judgeNetplay(set, label) {
   const sc = set.server.c;
   const [player] = set.clients;
@@ -61,9 +72,12 @@ export async function judgeNetplay(set, label) {
   await addClient(set, { role: "latejoin" });
   await cap.waitTics(sc, 35 * 2);
   const faults = serverChanged(await readWorld(sc));
+  const totals = [];
+  for (const m of set.clients) totals.push({ who: who(m), total: await monsterTotal(m.c) });
+  faults.push(...judgeTotals(await monsterTotal(sc), totals));
   const agreed = await clientAgreement(sc, set.clients, label);
   if (!faults.length) return agreed;
-  return { lines: [`FAIL ${label}: the server's world did not change as scripted: ${faults.join("; ")}`, ...agreed.lines], failed: agreed.failed + 1 };
+  return { lines: [`FAIL ${label}: the server's world did not change as scripted, or a total differs: ${faults.join("; ")}`, ...agreed.lines], failed: agreed.failed + 1 };
 }
 
 // [rc4l] On loopback, at 100 ms of ping for every client, and with the observer losing a tenth of its packets; --side NAME --cvar fua_debug_netdrop=ID shows the clients missing what the server stopped sending.
