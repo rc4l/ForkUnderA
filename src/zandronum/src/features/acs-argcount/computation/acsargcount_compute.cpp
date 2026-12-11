@@ -217,6 +217,7 @@ const FunctionArgs kFunctionArgs[] = {
 	{ 24046, 2, "fua_FindActorsOfClass" },
 	{ 24047, 2, "fua_FoundActor" },
 	{ 24048, 1, "fua_FoundCount" },
+	{ 24049, 1, "fua_FoundTotal" },
 	{ 24051, 1, "fua_TracerFree" },
 	{ 24052, 1, "fua_TracerClear" },
 	{ 24053, 3, "fua_TraceRule" },

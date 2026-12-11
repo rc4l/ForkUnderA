@@ -6094,6 +6094,7 @@ enum EACSFunctions
 	ACSF_fua_FindActorsOfClass,			// (int q, str cls [, bool subclasses [, fixed x, fixed y, fixed z]])
 	ACSF_fua_FoundActor,				// (int q, int i)
 	ACSF_fua_FoundCount,				// (int q)
+	ACSF_fua_FoundTotal,				// [Doruk-Aksoy] 24049, (int q)
 	// [Doruk-Aksoy] features/acs-traces: line traces kept in tracers, decided by their rules and a callback function.
 	ACSF_fua_TracerCreate = 24050,		// ()
 	ACSF_fua_TracerFree,				// (int t)
@@ -6140,7 +6141,7 @@ static_assert(ACSF_fua_GetField == zx::acsfields::kGetField && ACSF_fua_SetField
 static_assert(ACSF_fua_HandlePlayer == zx::playerfields::kHandlePlayer && ACSF_fua_HandleMatches == zx::acsqueries::kHandleMatches, "the handle checks keep their numbers");
 static_assert(ACSF_fua_SetActorData == zx::acshandles::kSetActorData && ACSF_fua_ClearActorData == zx::acshandles::kClearActorData, "the fua_ actor data functions keep their numbers");
 static_assert(ACSF_fua_SetActorOrigin == zx::acsposition::kSetActorOrigin && ACSF_fua_SetActorSize == zx::acsposition::kSetActorSize, "the fua_ position functions keep their numbers");
-static_assert(ACSF_fua_QueryCreate == zx::acsqueries::kQueryCreate && ACSF_fua_FoundCount == zx::acsqueries::kFoundCount, "the fua_ query functions keep their numbers");
+static_assert(ACSF_fua_QueryCreate == zx::acsqueries::kQueryCreate && ACSF_fua_FoundCount == zx::acsqueries::kFoundCount && ACSF_fua_FoundTotal == zx::acsqueries::kFoundTotal, "the fua_ query functions keep their numbers");
 static_assert(ACSF_fua_TracerCreate == zx::acstraces::kTracerCreate && ACSF_fua_TraceRule == zx::acstraces::kTraceRule && ACSF_fua_LineTrace == zx::acstraces::kLineTrace
 	&& ACSF_fua_Trace == zx::acstraces::kTrace && ACSF_fua_TraceCallback == zx::acstraces::kTraceCallback
 	&& ACSF_fua_TraceHitCount == zx::acstraces::kTraceHitCount && ACSF_fua_SectorInfo == zx::acstraces::kSectorInfo, "the fua_ trace functions keep their numbers");
@@ -7799,6 +7800,9 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 
 		case ACSF_fua_FoundCount:
 			return zx::acsqueries::FoundCount( fua_queries, args[0] );
+
+		case ACSF_fua_FoundTotal:
+			return zx::acsqueries::FoundTotal( fua_queries, args[0] );
 
 		case ACSF_fua_TracerCreate:
 			return zx::acstraces::TracerCreate( FuaTracers() );
