@@ -1,12 +1,16 @@
 // [Kaori-Chani] The mirror-scripts scenario: its caller, marker and scripts, its configs, and the
-// judge of each machine's script runs against the server's blocks.
+// judge of each machine's script runs against the server's frames.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PCD, SCRIPT, SCRIPTF } from "../src/acs.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
-import { CALLER, CALLER_ED, CALLER_TID, MARK, SERVER_ONLY, CLIENT_SIDE, LOG, BLOCKS, BLOCK_TICS,
-  READ_TICS, CALLER_SPOT, DECORATE, STRINGS, SCRIPTS, CONFIGS, buildScriptsMap, buildScriptsPk3,
-  runCounts, markCount, serverFaults, clientFaults } from "../scenarios/netmirrorscripts.mjs";
+import { CALLER, CALLER_ED, CALLER_TID, MARK, SERVER_ONLY, CLIENT_SIDE, BLOCK_CS, PLAIN_CS, LOG,
+  BLOCKS, PLAIN, BLOCK_TICS, READ_TICS, CALLER_SPOT, DECORATE, STRINGS, SCRIPTS, CONFIGS,
+  buildScriptsMap, buildScriptsPk3, runCounts, markCount, serverFaults, clientFaults,
+  runsText } from "../scenarios/netmirrorscripts.mjs";
+
+// [Kaori-Chani] A machine's runs, every count 0 but those given.
+const runs = (given) => ({ serverOnly: 0, clientSide: 0, blockCs: 0, plainCs: 0, ...given });
 
 test("the dormant caller stands west of the starts, facing them", () => {
   const things = buildScriptsMap().things;
@@ -19,30 +23,35 @@ test("the dormant caller stands west of the starts, facing them", () => {
   assert.ok(buildScriptsPk3().toString("latin1").includes("decorate.txt"));
 });
 
-test("each See block spawns a client-side marker and names both scripts", () => {
+test("each See block spawns a marker and starts three scripts, then plain frames one", () => {
   const caller = DECORATE.slice(DECORATE.indexOf(`Actor ${CALLER}`),
     DECORATE.indexOf(`Actor ${MARK}`));
   assert.ok(caller.includes(`Actor ${CALLER} ${CALLER_ED}`));
   const block = `TROO A ${BLOCK_TICS} { A_SpawnItemEx("${MARK}", 0, 0, 0, 0, 0, 0, 0, `
     + `SXF_NOCHECKPOSITION | SXF_CLIENTSIDE); ACS_NamedExecute("${SERVER_ONLY}", 0); `
-    + `ACS_NamedExecute("${CLIENT_SIDE}", 0); }`;
+    + `ACS_NamedExecute("${CLIENT_SIDE}", 0); A_ClientsideACSExecute("${BLOCK_CS}"); }`;
   assert.equal(caller.split(block).length - 1, BLOCKS);
+  const plain = `TROO A ${BLOCK_TICS} A_ClientsideACSExecute("${PLAIN_CS}")\n`;
+  assert.equal(caller.split(plain).length - 1, PLAIN);
+  assert.ok(caller.indexOf(plain) > caller.lastIndexOf(block));
   assert.ok(caller.includes("TROO A -1"));
   const mark = DECORATE.slice(DECORATE.indexOf(`Actor ${MARK}`));
   for (const line of ["+CLIENTSIDEONLY", "+NOINTERACTION", "TNT1 A 3000"])
     assert.ok(mark.includes(line), line);
 });
 
-test("script 1 wakes the caller, and only the CLIENTSIDE script is flagged", () => {
+test("script 1 wakes the caller, and every script but the server-only one is CLIENTSIDE", () => {
   assert.deepEqual(SCRIPTS.map((s) => [s.number ?? s.name, s.type, s.flags ?? 0]),
     [[1, SCRIPT.CLOSED, 0], [SERVER_ONLY, SCRIPT.CLOSED, 0],
-      [CLIENT_SIDE, SCRIPT.CLOSED, SCRIPTF.CLIENTSIDE]]);
+      [CLIENT_SIDE, SCRIPT.CLOSED, SCRIPTF.CLIENTSIDE],
+      [BLOCK_CS, SCRIPT.CLOSED, SCRIPTF.CLIENTSIDE],
+      [PLAIN_CS, SCRIPT.CLOSED, SCRIPTF.CLIENTSIDE]]);
   assert.deepEqual(SCRIPTS[0].code, [PCD.PUSHNUMBER, CALLER_TID, PCD.LSPEC1,
     SPECIAL.Thing_Activate, PCD.TERMINATE]);
-  assert.deepEqual(STRINGS, [LOG[SERVER_ONLY], LOG[CLIENT_SIDE]]);
-  assert.deepEqual(SCRIPTS[2].code, [PCD.BEGINPRINT, PCD.PUSHNUMBER, 1, PCD.PRINTSTRING,
+  assert.deepEqual(STRINGS, [LOG[SERVER_ONLY], LOG[CLIENT_SIDE], LOG[BLOCK_CS], LOG[PLAIN_CS]]);
+  assert.deepEqual(SCRIPTS[4].code, [PCD.BEGINPRINT, PCD.PUSHNUMBER, 3, PCD.PRINTSTRING,
     PCD.ENDLOG, PCD.TERMINATE]);
-  assert.equal(READ_TICS, 110);
+  assert.equal(READ_TICS, 130);
 });
 
 test("the configs are legacy, then level 3", () => {
@@ -51,27 +60,34 @@ test("the configs are legacy, then level 3", () => {
 });
 
 test("runCounts counts each script's line, and markCount the markers", () => {
-  const text = `${LOG[SERVER_ONLY]}\n${LOG[CLIENT_SIDE]}\nother\n${LOG[CLIENT_SIDE]}\n`;
-  assert.deepEqual(runCounts(text), { serverOnly: 1, clientSide: 2 });
-  assert.deepEqual(runCounts(undefined), { serverOnly: 0, clientSide: 0 });
+  const text = `${LOG[SERVER_ONLY]}\n${LOG[CLIENT_SIDE]}\nother\n${LOG[CLIENT_SIDE]}\n`
+    + `${LOG[PLAIN_CS]}\n`;
+  assert.deepEqual(runCounts(text), runs({ serverOnly: 1, clientSide: 2, plainCs: 1 }));
+  assert.deepEqual(runCounts(undefined), runs({}));
   assert.equal(markCount([{ c: MARK }, { c: CALLER }, { c: MARK }]), 2);
   assert.equal(markCount(null), 0);
+  assert.equal(runsText(runs({ serverOnly: 4, plainCs: 2 })), "4/0/0/2");
 });
 
 test("the server runs the server-only script once a block and nothing only a client does", () => {
-  assert.deepEqual(serverFaults({ serverOnly: BLOCKS, clientSide: 0 }, 0), []);
-  const faults = serverFaults({ serverOnly: 2, clientSide: 1 }, 3);
-  assert.equal(faults.length, 3);
+  assert.deepEqual(serverFaults(runs({ serverOnly: BLOCKS }), 0), []);
+  const faults = serverFaults(runs({ serverOnly: 2, clientSide: 1, blockCs: 2, plainCs: 3 }), 3);
+  assert.equal(faults.length, 5);
   assert.match(faults[0], /ran ZxServerOnly 2 times, not once for each of 4 blocks/);
   assert.match(faults[1], /ran ZxClientSide 1 times, which only a client runs/);
-  assert.match(faults[2], /made 3 ZxScriptMark/);
+  assert.match(faults[2], /ran ZxBlockClientSide 2 times/);
+  assert.match(faults[3], /ran ZxPlainClientSide 3 times/);
+  assert.match(faults[4], /made 3 ZxScriptMark/);
 });
 
-test("a client runs no server-only script and the CLIENTSIDE one once a server block", () => {
-  assert.deepEqual(clientFaults({ serverOnly: 0, clientSide: 4 }, 4, 4), []);
-  const twice = clientFaults({ serverOnly: 3, clientSide: 7 }, 3, 4);
-  assert.equal(twice.length, 2);
+test("a client runs no server-only script and each CLIENTSIDE one once a server frame", () => {
+  const good = runs({ clientSide: 4, blockCs: 4, plainCs: PLAIN });
+  assert.deepEqual(clientFaults(good, 4, 4), []);
+  const twice = clientFaults(runs({ serverOnly: 3, clientSide: 7, blockCs: 8, plainCs: 0 }), 3, 4);
+  assert.equal(twice.length, 4);
   assert.match(twice[0], /ran the server-only ZxServerOnly 3 times/);
   assert.match(twice[1], /ran ZxClientSide 7 times, not once for each of the server's 4 blocks/);
-  assert.match(clientFaults({ serverOnly: 0, clientSide: 4 }, 0, 4)[0], /no ZxScriptMark/);
+  assert.match(twice[2], /ran ZxBlockClientSide 8 times, not once for each of the server's 4/);
+  assert.match(twice[3], /ran ZxPlainClientSide 0 times, not once for each of 2 frames/);
+  assert.match(clientFaults(good, 0, 4)[0], /no ZxScriptMark/);
 });

@@ -110,6 +110,8 @@ code are counted by `net-sends-through-replication` (`tools/boundary-rules.json`
 - `p_spec.cpp` `P_SpawnSpecials`: `BeginLevel` beside the `Saved*` baselines.
 - `p_interaction.cpp` `P_DamageMobj`: `NoteDamaged` once the target has survived the damage.
 - `p_interaction.cpp` `AActor::Die`: `SendDeathHealth` beside the `KillThing` the snapshot may suppress.
+- `thingdef/thingdef_codeptr.cpp` `A_ClientsideACSExecute`: `SendClientsideScript` on a server, the
+  start no client holds a copy of the actor to run at snapshot level 3.
 - `p_acs.cpp` `SetUserCVar`: `SendUserCVar` when a server script changed the cvar's value.
 - `p_acs.cpp` `SetMapUsedStatus`: `SendMapUsedStatus` when a script changed an entry's used status.
 - `p_acs.cpp` `SetSelectedInventory`: `SendSelectedInventory` once a script selected a held inventory-bar item.

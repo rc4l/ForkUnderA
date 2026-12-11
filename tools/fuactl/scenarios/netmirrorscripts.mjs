@@ -1,6 +1,7 @@
 // [Kaori-Chani] A caller whose See states each run a { } block that spawns a client-side marker and
-// names two scripts, one server-only and one CLIENTSIDE: exit 0 when no client runs the server-only
-// one and each runs the CLIENTSIDE one once for each block the server's caller runs.
+// starts three scripts, one server-only and two CLIENTSIDE, the second by A_ClientsideACSExecute,
+// then frames that start a third CLIENTSIDE script by A_ClientsideACSExecute alone: exit 0 when no
+// client runs the server-only one and each runs every CLIENTSIDE one once a server frame.
 //
 // usage:  node scenarios/netmirrorscripts.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -13,20 +14,24 @@ import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const CALLER = "ZxScriptCaller", CALLER_ED = 20480, CALLER_TID = 26;
 export const MARK = "ZxScriptMark";
-// [Kaori-Chani] The named scripts each block calls, and the line each logs where it runs.
+// [Kaori-Chani] The named scripts the caller starts, and the line each logs where it runs.
 export const SERVER_ONLY = "ZxServerOnly", CLIENT_SIDE = "ZxClientSide";
-export const LOG = { [SERVER_ONLY]: "zxrun serveronly", [CLIENT_SIDE]: "zxrun clientside" };
-// [Kaori-Chani] The blocks the caller's See runs, and the tics each stands.
-export const BLOCKS = 4, BLOCK_TICS = 10;
-// [Kaori-Chani] The server's tics from the puke to the read: the wake, the blocks and a margin.
-export const READ_TICS = 35 + BLOCKS * BLOCK_TICS + 35;
+export const BLOCK_CS = "ZxBlockClientSide", PLAIN_CS = "ZxPlainClientSide";
+export const LOG = { [SERVER_ONLY]: "zxrun serveronly", [CLIENT_SIDE]: "zxrun clientside",
+  [BLOCK_CS]: "zxrun blockcs", [PLAIN_CS]: "zxrun plaincs" };
+// [Kaori-Chani] The blocks the caller's See runs, the plain frames after them, and the tics each
+// stands.
+export const BLOCKS = 4, PLAIN = 2, BLOCK_TICS = 10;
+// [Kaori-Chani] The server's tics from the puke to the read: the wake, the frames and a margin.
+export const READ_TICS = 35 + (BLOCKS + PLAIN) * BLOCK_TICS + 35;
 export const ROOM = [1024, 1024], CALLER_SPOT = [256, 512];
 
 const block = `    TROO A ${BLOCK_TICS} { A_SpawnItemEx("${MARK}", 0, 0, 0, 0, 0, 0, 0, `
   + `SXF_NOCHECKPOSITION | SXF_CLIENTSIDE); ACS_NamedExecute("${SERVER_ONLY}", 0); `
-  + `ACS_NamedExecute("${CLIENT_SIDE}", 0); }\n`;
+  + `ACS_NamedExecute("${CLIENT_SIDE}", 0); A_ClientsideACSExecute("${BLOCK_CS}"); }\n`;
+const plain = `    TROO A ${BLOCK_TICS} A_ClientsideACSExecute("${PLAIN_CS}")\n`;
 
-// [Kaori-Chani] The caller wakes on a puke, runs its blocks once and holds; the marker lasts past
+// [Kaori-Chani] The caller wakes on a puke, runs its frames once and holds; the marker lasts past
 // the read.
 export const DECORATE = `
 Actor ${CALLER} ${CALLER_ED}
@@ -42,7 +47,7 @@ Actor ${CALLER} ${CALLER_ED}
     TROO A 2 A_Look
     Loop
   See:
-${block.repeat(BLOCKS)}    TROO A -1
+${block.repeat(BLOCKS)}${plain.repeat(PLAIN)}    TROO A -1
     Stop
   }
 }
@@ -60,16 +65,18 @@ Actor ${MARK}
 }
 `;
 
-export const STRINGS = [LOG[SERVER_ONLY], LOG[CLIENT_SIDE]];
+export const STRINGS = [LOG[SERVER_ONLY], LOG[CLIENT_SIDE], LOG[BLOCK_CS], LOG[PLAIN_CS]];
 const logLine = (i) => [PCD.BEGINPRINT, PCD.PUSHNUMBER, i, PCD.PRINTSTRING, PCD.ENDLOG,
   PCD.TERMINATE];
 
-// [Kaori-Chani] Script 1, puked on the server, wakes the caller; the named two only log.
+// [Kaori-Chani] Script 1, puked on the server, wakes the caller; the named ones only log.
 export const SCRIPTS = [
   { number: 1, type: SCRIPT.CLOSED,
     code: [...callSpecial(SPECIAL.Thing_Activate, [CALLER_TID]), PCD.TERMINATE] },
   { name: SERVER_ONLY, type: SCRIPT.CLOSED, code: logLine(0) },
   { name: CLIENT_SIDE, type: SCRIPT.CLOSED, flags: SCRIPTF.CLIENTSIDE, code: logLine(1) },
+  { name: BLOCK_CS, type: SCRIPT.CLOSED, flags: SCRIPTF.CLIENTSIDE, code: logLine(2) },
+  { name: PLAIN_CS, type: SCRIPT.CLOSED, flags: SCRIPTF.CLIENTSIDE, code: logLine(3) },
 ];
 
 export function buildScriptsMap() {
@@ -94,7 +101,8 @@ export function buildScriptsPk3() {
 // [Kaori-Chani] How often a machine's console shows each script's line.
 export function runCounts(text) {
   const n = (line) => String(text || "").split(line).length - 1;
-  return { serverOnly: n(LOG[SERVER_ONLY]), clientSide: n(LOG[CLIENT_SIDE]) };
+  return { serverOnly: n(LOG[SERVER_ONLY]), clientSide: n(LOG[CLIENT_SIDE]),
+    blockCs: n(LOG[BLOCK_CS]), plainCs: n(LOG[PLAIN_CS]) };
 }
 
 export const markCount = (rows) => (rows || []).filter((r) => r.c === MARK).length;
@@ -106,22 +114,25 @@ export function serverFaults(runs, marks) {
   if (runs.serverOnly !== BLOCKS)
     faults.push(`it ran ${SERVER_ONLY} ${runs.serverOnly} times, not once for each of `
       + `${BLOCKS} blocks`);
-  if (runs.clientSide)
-    faults.push(`it ran ${CLIENT_SIDE} ${runs.clientSide} times, which only a client runs`);
+  for (const [name, n] of [[CLIENT_SIDE, runs.clientSide], [BLOCK_CS, runs.blockCs],
+    [PLAIN_CS, runs.plainCs]])
+    if (n) faults.push(`it ran ${name} ${n} times, which only a client runs`);
   if (marks) faults.push(`it made ${marks} ${MARK}, which only a client makes`);
   return faults;
 }
 
 // [Kaori-Chani] A client's faults against the server's `blocks`: no marker, so no block ran there;
-// the server-only script run at all; the CLIENTSIDE one not once a block.
+// the server-only script run at all; a CLIENTSIDE one not once a block or plain frame.
 export function clientFaults(runs, marks, blocks) {
   const faults = [];
   if (!marks) faults.push(`it shows no ${MARK}, so no block ran there`);
   if (runs.serverOnly)
     faults.push(`it ran the server-only ${SERVER_ONLY} ${runs.serverOnly} times`);
-  if (runs.clientSide !== blocks)
-    faults.push(`it ran ${CLIENT_SIDE} ${runs.clientSide} times, not once for each of the server's `
-      + `${blocks} blocks`);
+  for (const [name, n] of [[CLIENT_SIDE, runs.clientSide], [BLOCK_CS, runs.blockCs]])
+    if (n !== blocks)
+      faults.push(`it ran ${name} ${n} times, not once for each of the server's ${blocks} blocks`);
+  if (runs.plainCs !== PLAIN)
+    faults.push(`it ran ${PLAIN_CS} ${runs.plainCs} times, not once for each of ${PLAIN} frames`);
   return faults;
 }
 
@@ -143,15 +154,18 @@ export async function judgeNetplay(set, label) {
     const marks = markCount(await actorRows(m.c, { all: true }));
     faults.push(...clientFaults(runs.get(m), marks, server.serverOnly)
       .map((f) => `${who(m)}: ${f}`));
-    named.push(`${who(m)} ${runs.get(m).serverOnly}/${runs.get(m).clientSide}, ${marks} markers`);
+    named.push(`${who(m)} ${runsText(runs.get(m))}, ${marks} markers`);
   }
-  const r = result(label, faults, `no client runs ${SERVER_ONLY}, and each runs ${CLIENT_SIDE} `
-    + "once a block");
-  return { ...r, line: `${r.line}; server-only/CLIENTSIDE runs: the server `
-    + `${server.serverOnly}/${server.clientSide}; ${named.join("; ")}` };
+  const r = result(label, faults, `no client runs ${SERVER_ONLY}, and each runs every CLIENTSIDE `
+    + "script once a server frame");
+  return { ...r, line: `${r.line}; server-only/CLIENTSIDE/block/plain runs: the server `
+    + `${runsText(server)}; ${named.join("; ")}` };
 }
 
-// [Kaori-Chani] Legacy as the control, where each client's own copy runs the blocks, then level 3.
+// [Kaori-Chani] A machine's runs for the PASS and FAIL lines alike.
+export const runsText = (r) => `${r.serverOnly}/${r.clientSide}/${r.blockCs}/${r.plainCs}`;
+
+// [Kaori-Chani] Legacy as the control, where each client's own copy runs the frames, then level 3.
 export const CONFIGS = [
   { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,

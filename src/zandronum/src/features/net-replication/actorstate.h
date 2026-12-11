@@ -19,6 +19,10 @@ namespace zx { namespace netreplication {
 // [Doruk-Aksoy] A non-player that died, on a server: its health to every client when the snapshot suppresses the KillThing that carried it (ComputeSendsDeathHealth).
 void SendDeathHealth(AActor *actor);
 
+// [Kaori-Chani] A_ClientsideACSExecute on a server: the script's start, args[4], to every client
+// where the snapshot suppresses the actor's existence, so no client holds a copy to run it.
+void SendClientsideScript(AActor *actor, int scriptNum, const int *args);
+
 // [rc4l] An actor took damage and lived, on a server: its health goes to every client at the tic's end (ComputeSendsWoundedHealth).
 void NoteDamaged(AActor *target);
 

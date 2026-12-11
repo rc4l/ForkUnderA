@@ -573,7 +573,8 @@ Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this hea
   `GateOn`, the mover gate's stops, the reset count, map stamp and frame on
   `DestroyAllSectorMovers` and `SnapJoin`.
 - `features/net-replication/actorstate.cpp`: `SendDeathHealth` sends a dead non-player's health when
-  `SuppressesLegacy` stops the `KillThing` that carried it.
+  `SuppressesLegacy` stops the `KillThing` that carried it, and `SendClientsideScript` sends
+  `A_ClientsideACSExecute`'s start where it stops the actor's existence.
 - `features/decorate-blocks/blocks.cpp`: installs `SetFrameCallReader`, with a `[Doruk-Aksoy]` line.
 - `p_mobj.cpp`: spawns (`NoteCosmeticSpawn`, `NoteSpawnNetID`, `NoteCosmeticNetID`), blood, splatter
   and puffs, routed-cosmetic tests, `ClientEffect`, `MakesSmokeTrails` before `AActor::Tick`'s
