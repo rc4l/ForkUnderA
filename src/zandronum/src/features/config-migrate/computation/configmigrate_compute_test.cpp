@@ -112,3 +112,13 @@ TEST(ConfigMigrate, DoomAutoloadSectionsMoveUnderDoomIdForConfigsSavedBeforeVers
 	EXPECT_TRUE(ComputeConfigRenames(3).empty());
 	EXPECT_GE(ComputeConfigVersion(), 3);
 }
+
+TEST(ConfigMigrate, SeamlessWallsTurnOnForConfigsSavedBeforeVersionFour)
+{
+	bool fromThree = false, fromFour = false;
+	for (const char *name : ComputeConfigResets(3)) fromThree = fromThree || strcmp(name, "r_seamless") == 0;
+	for (const char *name : ComputeConfigResets(4)) fromFour = fromFour || strcmp(name, "r_seamless") == 0;
+	EXPECT_TRUE(fromThree);
+	EXPECT_FALSE(fromFour);
+	EXPECT_EQ(4, ComputeConfigVersion());
+}

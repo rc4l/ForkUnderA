@@ -565,6 +565,17 @@ test("the missing-lower template sinks an untextured recess into the floor and l
   assert.equal(BOXES.MAP01.steps.vantage, "down");
 });
 
+test("the open-lower template raises an untextured sill above the eye with a red wall beyond it", async () => {
+  const { buildOpenLowerWad, VANTAGES: at, BOXES } = await import("../scenarios/openlower.mjs");
+  const [u] = textmaps(buildOpenLowerWad());
+  const [room, sill] = u.sector;
+  assert.ok(sill.heightfloor - room.heightfloor > 41, "the sill's top is above the eye");
+  assert.ok(u.sidedef.filter((s) => s.sector === 1).every((s) => !s.texturebottom), "its faces have no lower texture");
+  assert.ok(u.sidedef.some((s) => s.texturemiddle === "REDWALL"), "a red wall shows through the gap");
+  assert.equal(at[0].at.z, room.heightfloor, "the eye stands on the hall's floor");
+  assert.equal(BOXES.MAP01.gap.vantage, "sill");
+});
+
 test("the missing-upper template raises an untextured island's ceiling over the room and stands inside it looking up", async () => {
   const { buildMissingUpperWad, VANTAGES: at, SIDES } = await import("../scenarios/missingupper.mjs");
   const [u] = textmaps(buildMissingUpperWad());
