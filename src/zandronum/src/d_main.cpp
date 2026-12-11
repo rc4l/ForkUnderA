@@ -1618,9 +1618,8 @@ void D_RunFrame ()
 				// or the first tic was completed, so wait until then.
 				{
 					const bool inGame = ( CLIENT_GetConnectionState( ) == CTS_ACTIVE ) && level.maptime != 0;
-					// [Doruk-Aksoy] Not beside a tic in flight on the game thread, whose next start reads them.
-					if ( zx::gameloop::ClientReadsPacketsNow( inGame ))
-						CLIENT_GetPackets( );
+					// [Doruk-Aksoy] Beside a tic in flight on the game thread they are only set aside, for its take-back to parse.
+					zx::gameloop::ClientPacketsAtFrameTop( inGame );
 
 					// frame syncronous IO operations
 					D_StartFrameIO ();

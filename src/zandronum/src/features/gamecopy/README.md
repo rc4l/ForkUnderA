@@ -51,7 +51,10 @@ never reads what that tic is changing.
   (`features/jobs/computation/joinparts_compute`, `ComputeOrderChunks`, `ComputeShiftRuns`), so every list is the
   one a single thread makes; the few actors with no id get theirs after the join, in thinker order.
   The actor records are taken across the job pool. A netgame client makes no scan (`ComputePrescanWanted`): its fill
-  never trusts one, and its tics run inline, so a scan there only held its frames back. Its fill lists the changed
+  never trusts one, and its tics run inline, so a scan there only held its frames back. A client whose tics run on
+  the game thread (`fua_client_gamethread`) scans and trusts the map half (`ComputeMapScanUntrusted`), not the
+  actors' while ghost mirrors are relinked at each fill (`ComputeActorScanUntrusted`); a server write it parses
+  after the scan (`features/net-client` `NoteMapWrite`, the stamp's `mapWrites`) voids that fill's trust. Its fill lists the changed
   sides and the sides holding decals from their logs itself, as a tic's end does (`ComputeFillListsSides`), and
   compares its sectors and lines whole. It fills on almost every frame a server packet reaches (`ComputeFillDue`).
   The same scan then takes the actor and light records into second sets on the scanning pool (`PreTakeActors`,

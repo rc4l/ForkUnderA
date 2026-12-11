@@ -20,6 +20,15 @@ What a client does with what arrives from its server.
   hold runs while any received packet waits (`ComputeNoteWaiting`). features/net-snapshot's report
   prints the window (`CLIENT_ReliableHoldStats`, `ComputeHoldReport`) as `[snap] reliable holds`
   and `[snap] held sounds` (`netsoundloss`).
+- A datagram's parse reads its arrival as now (`SocketParseScope`, `ParseClockMS`, `ComputeParseClockMS`): the
+  stored packets' arrival and hold times above and features/net-snapshot's fold clock. A threaded client parses
+  what it set aside up to a tic after it arrived, and timed at the parse the holds and the mirrors' motion moved
+  with the tic boundary. A demo's packets read `I_MSTime`.
+- A parse that writes, or may write, a sector, side or line says so (`NoteMapWrite`, read as `MapWrites`): the
+  sector, line and side lookups of the spec's commands (`CLIENT_FindSectorByID` and the rest; a sector's sounds
+  count too), the hand-written mover, texture, by-tag and script commands, a full update's start, and
+  features/net-snapshot's mover, polyobject and GONE records. features/gamecopy's fill then compares the map whole
+  instead of trusting the tic's end scan. A write missed here is taken by the next tic's scan, a tic late.
 
 - A player the server's `map` command disconnects (`SERVER_ReconnectNewLevel`) reconnects without
   `CCF_STARTASSPECTATOR` (`ComputeRejoinsAfterMapNew`, `ComputeConnectFlags`), so it comes back playing where
@@ -45,7 +54,7 @@ What a client does with what arrives from its server.
 ## Public header
 
 `cl_main.h` (the connection, the server tic it holds), `cl_commands.h` (what a client sends) and `netclient.h`
-(`ParsedPackets`, the server packets applied, which the render copy refills on).
+(`ParsedPackets`, the server packets applied, which the render copy refills on; `MapWrites`; `ParseClockMS`).
 
 ## Files
 
@@ -57,6 +66,7 @@ What a client does with what arrives from its server.
   compression factor and zstd share from Zandronum 3.3, called by `cl_statistics.cpp`'s tracker getters)
   with its `_test.cpp`.
 - `computation/serverfloor_compute.{h,cpp}` (`ComputeServerHeldFloorZ`, `ComputeRereadFloorFromLines`) with its `_test.cpp`.
+- `computation/parseclock_compute.{h,cpp}` (`ComputeParseClockMS`) with its `_test.cpp`.
 - `computation/netgraph_compute.{h,cpp}` (where `cl_netgraph`'s graphs, gridlines, points and legends land, from
   Zandronum 3.3; `cl_statistics.cpp`'s `NetGraph::Draw` only draws them) with its `_test.cpp`.
 - `computation/movedrain_compute.{h,cpp}` (`ComputeConsistentArrivals`, `ComputeMoveDrainOrder` on the server's own

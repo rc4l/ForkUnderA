@@ -82,10 +82,19 @@ inline bool ComputeClientThreadedFrame(bool enabled, bool inGame, bool ticInFlig
 	return ticInFlight || (enabled && inGame);
 }
 
-// [Doruk-Aksoy] Whether a client reads the server's packets at a frame's top: in the game and no tic in flight, whose start reads them instead.
-inline bool ComputeClientReadsPacketsNow(bool inGame, bool ticInFlight)
+// [Doruk-Aksoy] What a client does with the server's packets at a frame's top.
+enum class ClientPacketRead
 {
-	return inGame && !ticInFlight;
+	None,    // [Doruk-Aksoy] not in the game yet, so they wait on the socket
+	Parse,   // [Doruk-Aksoy] parsed now, as an inline client always does
+	Defer,   // [Doruk-Aksoy] a tic in flight: set aside with their arrival, parsed at its take-back
+};
+
+// [Doruk-Aksoy] In the game, a client parses at a frame's top unless a tic is in flight, which would see the world change under it.
+inline ClientPacketRead ComputeClientPacketRead(bool inGame, bool ticInFlight)
+{
+	if (!inGame) return ClientPacketRead::None;
+	return ticInFlight ? ClientPacketRead::Defer : ClientPacketRead::Parse;
 }
 
 }} // namespace zx::gameloop

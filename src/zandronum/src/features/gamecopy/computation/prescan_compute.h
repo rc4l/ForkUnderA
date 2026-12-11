@@ -18,9 +18,11 @@ struct PrescanStamp
 	int level;
 	unsigned effects, lists;
 	int sectors, sides, lines;
+	unsigned mapWrites;   // [Doruk-Aksoy] the server's writes to the map a client parsed (NoteMapWrite)
 };
 
 // [rc4l] Whether a scan still says what the handoff must take: found for this fill of this level at the map's sizes, with no effect run since that could have changed the map, and not on a client, whose map changes between tics.
+// [Doruk-Aksoy] Nor a server write parsed since, as a client's take-back parse makes after the scan.
 bool ComputePrescanFresh(const PrescanStamp &found, const PrescanStamp &now, bool client);
 
 // [rc4l] Whether the actor list and sector links a scan made still hold: the scan is fresh and no thinker or actor joined or left a list since, which the medals ticked after the playsim do.

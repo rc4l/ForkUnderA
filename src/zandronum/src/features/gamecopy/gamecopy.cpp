@@ -87,7 +87,7 @@ namespace zx { namespace gamecopy {
 
 unsigned int g_actorLists = 0;
 unsigned int g_thinkerLists = 0;
-bool g_clientTicsThreaded = false;   // [Doruk-Aksoy] whether a client's tics run on the game thread, reading packets only as one starts
+bool g_clientTicsThreaded = false;   // [Doruk-Aksoy] whether a client's tics run on the game thread, parsing packets only at a tic's start or take-back
 
 void SetClientTicsThreaded(bool on)
 {
@@ -1493,7 +1493,7 @@ void CheckPreTakenLights()
 // [rc4l] When a scan is found or a fill is taken: this fill of this level after this many effects, over the map as it is.
 PrescanStamp StampNow(bool found)
 {
-	const PrescanStamp s = { found, g_fills, g_level, zx::handoff::EffectsRun(), g_actorLists, numsectors, numsides, numlines };
+	const PrescanStamp s = { found, g_fills, g_level, zx::handoff::EffectsRun(), g_actorLists, numsectors, numsides, numlines, zx::netclient::MapWrites() };
 	return s;
 }
 

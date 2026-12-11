@@ -14,6 +14,25 @@ void NoteParsedPacket();
 // [rc4l] How many server packets this process has applied since it started.
 unsigned ParsedPackets();
 
+// [Doruk-Aksoy] A server packet wrote (or may write) a sector, side or line, which a fill cannot trust a tic's end scan of afterwards.
+void NoteMapWrite();
+
+// [Doruk-Aksoy] How many such writes since the process started, safe to read from the game thread's scan.
+unsigned MapWrites();
+
+// [Doruk-Aksoy] While one lives, the parse reads a datagram off the socket that arrived at arrivalMS.
+class SocketParseScope
+{
+public:
+	explicit SocketParseScope(unsigned arrivalMS);
+	~SocketParseScope();
+	SocketParseScope(const SocketParseScope &) = delete;
+	SocketParseScope &operator=(const SocketParseScope &) = delete;
+};
+
+// [Doruk-Aksoy] Now on the parse's clock (ComputeParseClockMS): the arrival of the datagram being parsed, else I_MSTime.
+unsigned ParseClockMS();
+
 }} // namespace zx::netclient
 
 #endif // ZX_NETCLIENT_H
