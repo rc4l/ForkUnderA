@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Doruk-Aksoy
 
 #include "features/acs-queries/computation/queries_compute.h"
+#include "features/decorate-uzdoom/computation/radiusgive_compute.h"
 
 #include <gtest/gtest.h>
 
@@ -20,8 +21,10 @@ TEST(AcsQueries, EachFilterKindNamesWhatItTakes)
 	for (int kind : { kFqFriendly, kFqHostile, kFqSight, kFqExclude, kFqFuaStuckTo })
 		EXPECT_EQ(ComputeFilterArg(kind), kArgHandle) << kind;
 	EXPECT_EQ(ComputeFilterArg(kFqTid), kArgNumber);
-	for (int kind : { kFqAlive, kFqDead, kFqMonster, kFqPlayer, kFqMissile, kFqShootable, kFq2D, kFqEdges })
+	for (int kind : { kFqAlive, kFqDead, kFqMonster, kFqPlayer, kFqMissile, kFqShootable, kFq2D, kFqEdges, kFqCentre })
 		EXPECT_EQ(ComputeFilterArg(kind), kArgNone) << kind;
+	// [Doruk-Aksoy] zcommon.bcs's FQ_CENTRE is 17.
+	EXPECT_EQ(kFqCentre, 17);
 	EXPECT_EQ(ComputeFilterArg(0), kArgInvalid);
 	EXPECT_EQ(ComputeFilterArg(kFqLastKind + 1), kArgInvalid);
 	EXPECT_EQ(ComputeFilterArg(kFqNearest), kArgInvalid);
@@ -37,6 +40,7 @@ TEST(AcsQueries, ClassAndFlagFiltersDefaultToSubclassesAndSet)
 	EXPECT_EQ(ComputeFilterDefaultB(kFqTid), 0);
 	EXPECT_TRUE(ComputeIsShapeFilter(kFq2D));
 	EXPECT_TRUE(ComputeIsShapeFilter(kFqEdges));
+	EXPECT_TRUE(ComputeIsShapeFilter(kFqCentre));
 	EXPECT_FALSE(ComputeIsShapeFilter(kFqSight));
 }
 
@@ -51,7 +55,7 @@ TEST(AcsQueries, SortModesAreTheirOwnNumbers)
 TEST(AcsQueries, CheapFiltersRunFirstAndSightLast)
 {
 	const std::vector<Filter> filters = { { kFqSight, 1, 0 }, { kFqFlag, 2, 1 }, { kFq2D, 0, 0 }, { kFqFriendly, 1, 0 },
-		{ kFqClass, 3, 1 }, { kFqAlive, 0, 0 }, { kFqTid, 5, 0 }, { kFqEdges, 0, 0 } };
+		{ kFqClass, 3, 1 }, { kFqAlive, 0, 0 }, { kFqTid, 5, 0 }, { kFqEdges, 0, 0 }, { kFqCentre, 0, 0 } };
 	EXPECT_EQ(ComputeQueryFilterOrder(filters), (std::vector<size_t>{ 5, 6, 4, 1, 3, 0 }));
 }
 
@@ -86,6 +90,89 @@ TEST(AcsQueries, TheRangeIsASphereACylinderOrTheActorsEdges)
 	// [Doruk-Aksoy] An actor whose radius covers the centre is at distance 0.
 	const double near[3] = { 35, 40, 120 };
 	EXPECT_DOUBLE_EQ(ComputeQueryDistance(near, origin, 20, 56, { true, true }), 0);
+}
+
+TEST(AcsQueries, CentreMeasuresToTheActorsMiddle)
+{
+	EXPECT_TRUE(ComputeQueryShape({ { kFqCentre, 0, 0 } }).centre);
+	EXPECT_FALSE(ComputeQueryShape({ { kFqEdges, 0, 0 } }).centre);
+	const RangeShape centre = { false, false, true };
+	// [Doruk-Aksoy] A tall and a short actor on the same floor, 100 across from a centre at height 30.
+	const double from[3] = { 0, 0, 30 };
+	const double feet[3] = { 100, 0, 0 };
+	const double tallMiddle = std::sqrt(100.0 * 100 + 30 * 30);   // [Doruk-Aksoy] height 120, middle 60
+	const double shortMiddle = std::sqrt(100.0 * 100 + 14 * 14);  // [Doruk-Aksoy] height 32, middle 16
+	EXPECT_DOUBLE_EQ(ComputeQueryDistance(from, feet, 20, 120, centre), tallMiddle);
+	EXPECT_DOUBLE_EQ(ComputeQueryDistance(from, feet, 20, 32, centre), shortMiddle);
+	const double step = 1.0 / 65536;
+	for (double height : { 120.0, 32.0 })
+	{
+		const double middle = ComputeQueryDistance(from, feet, 20, height, centre);
+		EXPECT_TRUE(ComputeQueryInRange(from, feet, 20, height, centre, middle + step)) << height;
+		EXPECT_FALSE(ComputeQueryInRange(from, feet, 20, height, centre, middle - step)) << height;
+	}
+	// [Doruk-Aksoy] Between the two middles only the short actor is in range, where feet would keep neither apart.
+	const double between = (tallMiddle + shortMiddle) / 2;
+	EXPECT_TRUE(ComputeQueryInRange(from, feet, 20, 32, centre, between));
+	EXPECT_FALSE(ComputeQueryInRange(from, feet, 20, 120, centre, between));
+	EXPECT_EQ(ComputeQueryInRange(from, feet, 20, 32, { false, false, false }, between),
+		ComputeQueryInRange(from, feet, 20, 120, { false, false, false }, between));
+}
+
+TEST(AcsQueries, CentreChangesNothingFlatAndEdgesWin)
+{
+	const double from[3] = { 3, -4, 70 };
+	const double origin[3] = { 40, 25, 0 };
+	for (double range : { 10.0, 46.0, 47.0, 200.0 })
+	{
+		EXPECT_EQ(ComputeQueryInRange(from, origin, 16, 56, { true, false, true }, range), ComputeQueryInRange(from, origin, 16, 56, { true, false, false }, range)) << range;
+		EXPECT_EQ(ComputeQueryInRange(from, origin, 16, 56, { false, true, true }, range), ComputeQueryInRange(from, origin, 16, 56, { false, true, false }, range)) << range;
+	}
+	EXPECT_DOUBLE_EQ(ComputeQueryDistance(from, origin, 16, 56, { true, false, true }), ComputeQueryDistance(from, origin, 16, 56, { true, false, false }));
+	EXPECT_DOUBLE_EQ(ComputeQueryDistance(from, origin, 16, 56, { false, true, true }), ComputeQueryDistance(from, origin, 16, 56, { false, true, false }));
+	EXPECT_DOUBLE_EQ(ComputeQueryDistance(from, origin, 16, 56, { true, true, true }), ComputeQueryDistance(from, origin, 16, 56, { true, true, false }));
+}
+
+TEST(AcsQueries, CentreSortsByTheMiddle)
+{
+	// [Doruk-Aksoy] Feet first the tall one is nearer; by the middles, the short one.
+	const double from[3] = { 0, 0, 0 };
+	const double tallFeet[3] = { 50, 0, 0 };
+	const double shortFeet[3] = { 52, 0, 0 };
+	int tall, little;
+	std::vector<Candidate> byFeet = { { &tall, ComputeQueryDistance(from, tallFeet, 20, 120, { false, false, false }), 0 },
+		{ &little, ComputeQueryDistance(from, shortFeet, 20, 8, { false, false, false }), 1 } };
+	std::vector<Candidate> byMiddle = { { &tall, ComputeQueryDistance(from, tallFeet, 20, 120, { false, false, true }), 0 },
+		{ &little, ComputeQueryDistance(from, shortFeet, 20, 8, { false, false, true }), 1 } };
+	ComputeQuerySort(byFeet, kFqNearest, 0);
+	ComputeQuerySort(byMiddle, kFqNearest, 0);
+	EXPECT_EQ(byFeet[0].actor, &tall);
+	EXPECT_EQ(byMiddle[0].actor, &little);
+}
+
+TEST(AcsQueries, CentreKeepsWhatARadiusGiveWould)
+{
+	// [Doruk-Aksoy] A_RadiusGive measures between both middles, in fixed point first; the caller passes its own middle.
+	const double step = 1.0 / 65536;
+	const double self[3] = { 64, -32, 0 + 56.0 / 2 };
+	struct Thing { double x, y, z, height; } things[] = {
+		{ 64 + 3 * 16, -32 + 4 * 16, 0, 56 },          // [Doruk-Aksoy] 80 across, level middles
+		{ 10.5, 7.25, 40, 41 + step },                 // [Doruk-Aksoy] an odd raw height, whose halving drops a bit
+		{ 300.125, -500.75, -96.5, 110 },
+	};
+	for (const Thing &t : things)
+	{
+		const double origin[3] = { t.x, t.y, t.z };
+		const double dx = t.x - self[0], dy = t.y - self[1];
+		const double dz = (t.z + std::trunc(t.height * 32768) / 65536) - self[2];
+		const double exact = std::sqrt(dx * dx + dy * dy + dz * dz);
+		for (double range : { exact, exact - step, exact + step, std::floor(exact * 65536) / 65536, std::ceil(exact * 65536) / 65536 })
+			EXPECT_EQ(ComputeQueryInRange(self, origin, 20, t.height, { false, false, true }, range), ComputeRadiusGiveInRange(0, dx, dy, dz, range, 0)) << t.x << " " << range;
+	}
+	// [Doruk-Aksoy] Exactly on the range counts, as A_RadiusGive's does.
+	const double onRange[3] = { 64 + 48, -32 + 64, 0 };
+	EXPECT_TRUE(ComputeQueryInRange(self, onRange, 20, 56, { false, false, true }, 80));
+	EXPECT_FALSE(ComputeQueryInRange(self, onRange, 20, 56, { false, false, true }, 80 - step));
 }
 
 TEST(AcsQueries, SortsAreStableAndCapped)
@@ -181,11 +268,14 @@ TEST(AcsQueries, QueriesSaveWithTheirResultsAndNamesRemap)
 	qs.AddFilter(7, { kFqFlag, 301, 0 });
 	qs.SetSort(7, kFqFarthest, 3);
 	qs.Find(7)->results = { 1048577, 2, 3 };
+	qs.Find(7)->total = 1500;
 	const std::vector<int32_t> flat = ComputeFlattenQueries(qs);
 	ScriptQueries back;
 	ASSERT_TRUE(ComputeUnflattenQueries(flat.data(), flat.size(), back));
 	ASSERT_EQ(back.Count(), 2u);
 	EXPECT_EQ(back.Find(7)->results, (std::vector<int32_t>{ 1048577, 2, 3 }));
+	EXPECT_EQ(back.Find(7)->total, 1500);
+	EXPECT_EQ(back.Find(9)->total, 0);
 	EXPECT_EQ(back.Find(7)->sort, kFqFarthest);
 	EXPECT_EQ(back.Find(7)->max, 3u);
 	EXPECT_TRUE(back.Find(9)->filters.empty());
@@ -201,10 +291,11 @@ TEST(AcsQueries, ADamagedSaveLoadsNothing)
 	ASSERT_TRUE(qs.Create(7));
 	qs.AddFilter(7, { kFqTid, 5, 0 });
 	qs.Find(7)->results = { 4 };
+	qs.Find(7)->total = 1;
 	const std::vector<int32_t> good = ComputeFlattenQueries(qs);
-	ASSERT_EQ(good, (std::vector<int32_t>{ 1, 7, kFqNone, 0, 1, kFqTid, 5, 0, 1, 4 }));
-	// [Doruk-Aksoy] Each damage, at the index it changes: too many queries, a bad id, a bad sort, too many filters, a bad kind, too many results.
-	const struct { size_t at; int32_t value; } damage[] = { { 0, 17 }, { 1, 0 }, { 2, 5 }, { 4, 33 }, { 5, 99 }, { 8, 1025 }, { 8, 2 }, { 0, -1 } };
+	ASSERT_EQ(good, (std::vector<int32_t>{ 1, 7, kFqNone, 0, 1, kFqTid, 5, 0, 1, 4, 1 }));
+	// [Doruk-Aksoy] Each damage, at the index it changes: too many queries, a bad id, a bad sort, too many filters, a bad kind, too many results, a total below them.
+	const struct { size_t at; int32_t value; } damage[] = { { 0, 17 }, { 1, 0 }, { 2, 5 }, { 4, 33 }, { 5, 99 }, { 8, 1025 }, { 8, 2 }, { 0, -1 }, { 10, 0 }, { 10, -1 } };
 	for (const auto &d : damage)
 	{
 		std::vector<int32_t> bad = good;
@@ -223,8 +314,20 @@ TEST(AcsQueries, ADamagedSaveLoadsNothing)
 	extra.push_back(0);
 	ScriptQueries out;
 	EXPECT_FALSE(ComputeUnflattenQueries(extra.data(), extra.size(), out));
-	const std::vector<int32_t> twice = { 2, 7, 0, 0, 0, 0, 7, 0, 0, 0, 0 };
+	const std::vector<int32_t> twice = { 2, 7, 0, 0, 0, 0, 0, 7, 0, 0, 0, 0, 0 };
 	EXPECT_FALSE(ComputeUnflattenQueries(twice.data(), twice.size(), out));
+}
+
+TEST(AcsQueries, SavesFromBeforeTotalsTakeTheResultCount)
+{
+	// [Doruk-Aksoy] A run as saves before 4578 wrote it, no total after the results.
+	const std::vector<int32_t> old = { 2, 7, kFqNone, 0, 1, kFqTid, 5, 0, 2, 4, 9, 8, kFqNone, 0, 0, 0 };
+	ScriptQueries out;
+	ASSERT_TRUE(ComputeUnflattenQueries(old.data(), old.size(), out, false));
+	EXPECT_EQ(out.Find(7)->total, 2);
+	EXPECT_EQ(out.Find(8)->total, 0);
+	ScriptQueries refused;
+	EXPECT_FALSE(ComputeUnflattenQueries(old.data(), old.size(), refused, true));
 }
 
 TEST(AcsQueries, SavedNamesKeepOnePlaceEachAndNoneStaysNone)

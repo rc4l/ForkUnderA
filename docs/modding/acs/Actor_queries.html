@@ -85,6 +85,11 @@
 <td><code>fua_FoundCount(int q)</code></td>
 <td>how many results the query holds</td>
 </tr>
+<tr>
+<td>24049</td>
+<td><code>fua_FoundTotal(int q)</code></td>
+<td>how many actors the last search matched before the 1024 cap and the sort's max; above <code>fua_FoundCount</code> when the list was cut</td>
+</tr>
 </tbody>
 </table>
 <h2 id="usage">Usage</h2>
@@ -169,6 +174,11 @@ for( int i = 0; i &lt; n; i++ )
 <td>none</td>
 <td>touch the range with their radius and height, not only their origin</td>
 </tr>
+<tr>
+<td><code>FQ_CENTRE</code></td>
+<td>none</td>
+<td>have their middle (<code>z + height / 2</code>) in range: the same actors an <code>A_RadiusGive</code> from that centre keeps. Nothing with <code>FQ_2D</code>; <code>FQ_EDGES</code> wins over it</td>
+</tr>
 </tbody>
 </table>
 <ul>
@@ -181,8 +191,8 @@ An unknown class or flag matches nothing either, except <code>FQ_NOTCLASS</code>
 <li><strong>Results</strong> are kept as handles until the query runs again or is freed, and read at the script's own
 pace, across <code>Delay</code>s too. Their order is the blockmap's (the map's actor list for
 <code>fua_FindActorsOfClass</code>), or distance from the centre with ties in that order: the same world gives
-the same list. At most 1024, or the cap <code>fua_QuerySort</code> set.</li>
-<li><strong><code>fua_FindActors</code> only finds actors in the blockmap,</strong> measured from their origin. <code>NOBLOCKMAP</code> actors
+the same list. At most 1024, or the cap <code>fua_QuerySort</code> set; <code>fua_FoundTotal</code> tells how many there were before either cut.</li>
+<li><strong><code>fua_FindActors</code> only finds actors in the blockmap,</strong> measured from their origin unless a shape filter says otherwise. <code>NOBLOCKMAP</code> actors
 (most puffs and many effects) need <code>fua_FindActorsOfClass</code>, which walks every actor of the class on
 the map, carried inventory left out, and costs more. Its <code>x</code>, <code>y</code>, <code>z</code> are only for the sort.</li>
 <li><strong>A query belongs to its script.</strong> Each script holds up to 16; another script's id, or a freed one,

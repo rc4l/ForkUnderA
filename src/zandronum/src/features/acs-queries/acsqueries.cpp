@@ -25,8 +25,9 @@
 #include "features/net-snapshot/ghostactor.h"
 #include "features/sticky/sticky.h"   // [MGOOOOOO] FQ_FUA_STUCKTO's host
 
-// [Doruk-Aksoy] The SAVEVER from which scripts save their queries.
+// [Doruk-Aksoy] The SAVEVER from which scripts save their queries, and from which each query's total too.
 static const int kQuerySaveVersion = 4540;
+static const int kQueryTotalSaveVersion = 4578;
 extern int SaveVersion;
 
 namespace zx { namespace acsqueries {
@@ -78,6 +79,7 @@ bool OfClass(AActor *actor, const PClass *type, bool subclasses)
 // [Doruk-Aksoy] The candidates sorted and capped, kept as the query's results by handle.
 int Keep(Query &q, std::vector<Candidate> &found)
 {
+	q.total = int32_t(found.size());
 	ComputeQuerySort(found, q.sort, q.max);
 	for (const Candidate &c : found)
 		if (const int32_t h = acshandles::HandleFor(const_cast<AActor *>(static_cast<const AActor *>(c.actor))))
@@ -90,6 +92,20 @@ double DistanceOf(AActor *actor, const double centre[3], RangeShape shape)
 {
 	const double origin[3] = { FIXED2DBL(actor->x), FIXED2DBL(actor->y), FIXED2DBL(actor->z) };
 	return ComputeQueryDistance(centre, origin, FIXED2DBL(actor->radius), FIXED2DBL(actor->height), shape);
+}
+
+// [Doruk-Aksoy] Whether an actor lies within `range` of `centre` by the run's shape.
+bool InRange(AActor *actor, const double centre[3], RangeShape shape, double range)
+{
+	const double origin[3] = { FIXED2DBL(actor->x), FIXED2DBL(actor->y), FIXED2DBL(actor->z) };
+	return ComputeQueryInRange(centre, origin, FIXED2DBL(actor->radius), FIXED2DBL(actor->height), shape, range);
+}
+
+// [Doruk-Aksoy] A search starting over: no results and no total.
+void Restart(Query &q)
+{
+	q.results.clear();
+	q.total = 0;
 }
 
 } // namespace
@@ -242,7 +258,7 @@ int FindActors(ScriptQueries &queries, int32_t id, int32_t x, int32_t y, int32_t
 	Query *q = queries.Find(id);
 	if (q == NULL)
 		return 0;
-	q->results.clear();
+	Restart(*q);
 	ActorFilters run(q->filters);
 	if (radius < 0 || !run.Resolve())
 		return 0;
@@ -253,9 +269,8 @@ int FindActors(ScriptQueries &queries, int32_t id, int32_t x, int32_t y, int32_t
 	std::vector<Candidate> found;
 	while (AActor *actor = it.Next())
 	{
-		const double distance = DistanceOf(actor, centre, run.Shape());
-		if (distance <= range && run.Matches(actor))
-			found.push_back(Candidate{ actor, distance, found.size() });
+		if (InRange(actor, centre, run.Shape(), range) && run.Matches(actor))
+			found.push_back(Candidate{ actor, DistanceOf(actor, centre, run.Shape()), found.size() });
 	}
 	return Keep(*q, found);
 }
@@ -265,7 +280,7 @@ int FindActorsOfClass(ScriptQueries &queries, int32_t id, const char *cls, bool 
 	Query *q = queries.Find(id);
 	if (q == NULL)
 		return 0;
-	q->results.clear();
+	Restart(*q);
 	const PClass *type = cls != NULL ? PClass::FindClass(cls) : NULL;
 	ActorFilters run(q->filters);
 	if (!IsActorClass(type) || !run.Resolve())
@@ -305,6 +320,12 @@ int FoundCount(const ScriptQueries &queries, int32_t id)
 	return q != NULL ? int(q->results.size()) : 0;
 }
 
+int FoundTotal(const ScriptQueries &queries, int32_t id)
+{
+	const Query *q = queries.Find(id);
+	return q != NULL ? q->total : 0;
+}
+
 void SerializeScript(FArchive &arc, ScriptQueries &queries)
 {
 	if (SaveVersion < kQuerySaveVersion)
@@ -324,7 +345,7 @@ void SerializeScript(FArchive &arc, ScriptQueries &queries)
 	SerializeNamedRun(arc, names, flat);
 	if (arc.IsStoring())
 		return;
-	if (!ComputeUnflattenQueries(flat.data(), flat.size(), queries))
+	if (!ComputeUnflattenQueries(flat.data(), flat.size(), queries, SaveVersion >= kQueryTotalSaveVersion))
 	{
 		Printf(TEXTCOLOR_ORANGE "ACS queries: a script's saved queries are damaged, so it starts with none.\n");
 		queries.queries.clear();

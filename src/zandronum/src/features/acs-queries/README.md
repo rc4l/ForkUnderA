@@ -1,7 +1,7 @@
 # features/acs-queries
 
 ACS actor queries: actors found in the blockmap or by class, filtered, sorted and kept as handles,
-`fua_` functions 24040-24048, and `fua_HandleMatches` (24026), one actor against one filter. Modder reference:
+`fua_` functions 24040-24049, and `fua_HandleMatches` (24026), one actor against one filter. Modder reference:
 [`docs/modding/acs/Actor_queries.html`](../../../../../docs/modding/acs/Actor_queries.html).
 
 - A query lives on its script (`DLevelScript::fua_queries`), so it is freed with the script and saved
@@ -13,29 +13,36 @@ ACS actor queries: actors found in the blockmap or by class, filtered, sorted an
   and save through the same `SerializeNamedRun`.
 - A run looks up its filters' classes and handles once, then tests each actor in
   `ComputeQueryFilterOrder`'s order; `FQ_FLAG` looks its flag up once per class it meets. Results are
-  sorted by `ComputeQuerySort` (stable, capped at 1024) before any actor is given a handle.
+  sorted by `ComputeQuerySort` (stable, capped at 1024) before any actor is given a handle; the count
+  before the cut is the query's `total`, read by `fua_FoundTotal`.
+- The range runs to each actor's origin. Shape filters change it (`ComputeQueryShape`): `FQ_2D` drops
+  height, `FQ_EDGES` measures to the box, and `FQ_CENTRE` (17) to the actor's middle, `z + height / 2` with
+  the fixed-point halving's lost bit, tested with `A_RadiusGive`'s own squared sums
+  (`ComputeQueryInRange`), so a scan replacing an `A_RadiusGive` from the same centre keeps the same
+  actors. `FQ_CENTRE` changes nothing next to `FQ_2D`, and `FQ_EDGES` wins over it.
 - On a snapshot-netcode client, no query finds a mirror (`NETFL_MIRROR`) whose actor has a hidden
   legacy copy, the one scripts read (below level 3). A mirror that stands in for its actor
   (`netsnapshot::MirrorStandsIn`, no legacy copy, as at level 3) is the actor: the class query adds
   the standing mirrors after its thinker walk (`netsnapshot::StandingMirrorAt`), and an area query
   finds one once it is in the blockmap.
 - Scripts save their queries from SAVEVER 4540, as one run of ints (`ComputeFlattenQueries`) with class
-  and flag names saved as names; a damaged run loads as no queries.
+  and flag names saved as names; a damaged run loads as no queries. From 4578 each query's total follows
+  its results; older saves take the result count.
 
 ## Hooks
 
 - `p_acs.h`: `DLevelScript::fua_queries`.
-- `p_acs.cpp`: the nine functions, `DLevelScript::Serialize`, and `P_ClearACSVars(true)` resetting the ids.
+- `p_acs.cpp`: the ten functions, `DLevelScript::Serialize`, and `P_ClearACSVars(true)` resetting the ids.
 - `g_game.cpp`: the id chunk in savegames.
 - `g_level.cpp`: `EnterLevel`, so the full-script warning shows once a map.
-- `version.h`: SAVEVER 4540.
+- `version.h`: SAVEVER 4540, and 4578 for the totals.
 - `features/acs-argcount`: each function's minimum argument count.
 
 ## Tests
 
 - `computation/queries_compute_test.cpp`: filter kinds and defaults, cost order and short-circuiting,
-  range shapes, stable capped sorts, ids, the 16-query and 32-filter limits, clearing, and saved queries
-  with damaged inputs.
+  range shapes (`FQ_CENTRE` against `ComputeRadiusGiveInRange` at the boundary), stable capped sorts, ids,
+  the 16-query and 32-filter limits, clearing, and saved queries with totals, older runs and damaged inputs.
 - `fuactl scenarios acsqueries`: every filter, both sorts and a cap, class queries leaving carried
   inventory out and finding a `NOBLOCKMAP` puff, a result whose actor went, 16 queries and one warning,
   another script's and a freed id, and a script waiting mid-loop across a savegame, with the id counter

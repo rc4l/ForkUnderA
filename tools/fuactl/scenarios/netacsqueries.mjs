@@ -9,10 +9,10 @@ import { withNetCopies, addPlayerStarts, netJudge, answerFor, onSnapshots } from
 import { G, FQ, fn, global, keep, run, find, filter, logScript, TID, ROOM1, WANT, buildAcsQueriesPk3, judgeQueries } from "./acsqueries.mjs";
 
 // [Doruk-Aksoy] 9 kills the imp on the server alone, as a client's damage stays its own; 10 keeps each client's handles for the filters; q1 and q2 then run
-// everywhere, again on the late joiner; the cap, the held query and the class queries (which remove barrel A, so last) run on every machine after it joined.
+// everywhere, again on the late joiner; the cap, the held query, FQ_CENTRE and the class queries (which remove barrel A, so last) run on every machine after it joined.
 export const STEPS = [{ script: 9, tags: ["kill"], clients: false, tics: 35 }, { script: 10, tags: ["q0"], server: false }, { script: 1, tags: ["q1"] }, { script: 11, tags: ["q2"] }];
 export const LATE = [{ script: 10, tags: ["q0"], server: false }, { script: 1, tags: ["q1"], server: false }, { script: 11, tags: ["q2"], server: false }];
-export const AFTER = [{ script: 3, tags: ["l1"] }, { script: 4, tags: ["h1"] }, { script: 5, tags: ["x1"] }, { script: 2, tags: ["c1", "c2"], tics: 40 }];
+export const AFTER = [{ script: 3, tags: ["l1"] }, { script: 4, tags: ["h1"] }, { script: 5, tags: ["x1"] }, { script: 12, tags: ["r1"] }, { script: 2, tags: ["c1", "c2"], tics: 40 }];
 const PQ = 10;
 // [Doruk-Aksoy] South of every monster, which faces north, so none sees a player and wakes.
 export const STARTS = [[100, 100], [950, 100], [800, 60]];
@@ -28,7 +28,7 @@ export const PLAYERS_SCRIPT = logScript("q2", [
 export function buildNetQueriesPk3() {
   return buildAcsQueriesPk3({
     withScripts: (s) => withNetCopies([...s, { code: HANDLES_SCRIPT, type: SCRIPT.CLOSED, number: 10 }, { code: PLAYERS_SCRIPT, type: SCRIPT.CLOSED, number: 11 }],
-      [1, 2, 3, 4, 5, 9, 10, 11]),
+      [1, 2, 3, 4, 5, 9, 10, 11, 12]),
     withMap: (m) => addPlayerStarts(m, STARTS),
   });
 }
@@ -40,7 +40,7 @@ export const ANSWERS = { client: { players: 2 }, latejoin: { players: 3 } };
 
 // [Doruk-Aksoy] One machine's tags and answers: WANT's for the tags it ran, q1 with its own player count, and q2.
 export function wantFor(role) {
-  const tags = ["q1", "c1", "c2", "l1", "h1", "x1"];
+  const tags = ["q1", "c1", "c2", "l1", "h1", "x1", "r1"];
   const want = Object.fromEntries(tags.map((t) => [t, [...WANT[t]]]));
   const players = answerFor(ANSWERS, role, "players", 2);
   want.q1[PLAYERS_AT] = players;
