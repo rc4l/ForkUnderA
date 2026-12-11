@@ -5291,6 +5291,14 @@ void DLevelScript::DoSetActorProperty (AActor *actor, int property, int value)
 	}
 }
 
+// [Kaori-Chani] A CLIENTSIDE script's read of a non-player's target, counted on a client by the
+// monster target census.
+static void ACS_NoteTargetRead(bool clientside, AActor *from, int kind)
+{
+	if (clientside && (from != NULL) && (from->player == NULL))
+		zx::netsnapshot::NoteScriptTargetRead(from, kind, from->target != NULL);
+}
+
 int DLevelScript::GetActorProperty (int tid, int property)
 {
 	AActor *actor = SingleActorFromTID (tid, activator);
@@ -5347,7 +5355,9 @@ int DLevelScript::GetActorProperty (int tid, int property)
 							}
 	case APROP_Score:		return actor->Ext().Score;
 	case APROP_MasterTID:	return DoGetMasterTID (actor);
-	case APROP_TargetTID:	return (actor->target != NULL)? actor->target->tid : 0;
+	case APROP_TargetTID:
+		ACS_NoteTargetRead(fua_clientside, actor, SNAPTGR_TARGETTID);	// [Kaori-Chani]
+		return (actor->target != NULL)? actor->target->tid : 0;
 	case APROP_TracerTID:	return (actor->tracer != NULL)? actor->tracer->tid : 0;
 	case APROP_WaterLevel:	return actor->waterlevel;
 	case APROP_ScaleX: 		return (int)(actor->scaleX);
@@ -6564,6 +6574,9 @@ int DLevelScript::CallFunction(int argCount, int funcIndex, SDWORD *args, struct
 				AActor *ptr = SingleActorFromTID(args[1], activator);
 				if (argCount > 2)
 				{
+					// [Kaori-Chani] The monster target census counts a read of the target.
+					if (args[2] & AAPTR_TARGET)
+						ACS_NoteTargetRead(fua_clientside, ptr, SNAPTGR_POINTER);
 					ptr = COPY_AAPTR(ptr, args[2]);
 				}
 				if (ptr == activator) ptr = NULL;
@@ -6575,7 +6588,10 @@ int DLevelScript::CallFunction(int argCount, int funcIndex, SDWORD *args, struct
 		case ACSF_SetActivator:
 			if (argCount > 1 && args[1] != AAPTR_DEFAULT) // condition (x != AAPTR_DEFAULT) is essentially condition (x).
 			{
-				activator = COPY_AAPTR(SingleActorFromTID(args[0], activator), args[1]);
+				AActor *const from = SingleActorFromTID(args[0], activator);
+				if (args[1] & AAPTR_TARGET)
+					ACS_NoteTargetRead(fua_clientside, from, SNAPTGR_POINTER);	// [Kaori-Chani]
+				activator = COPY_AAPTR(from, args[1]);
 			}
 			else
 			{
@@ -6594,6 +6610,8 @@ int DLevelScript::CallFunction(int argCount, int funcIndex, SDWORD *args, struct
 				}
 				else
 				{
+					// [Kaori-Chani] The monster target census counts a read of the target.
+					ACS_NoteTargetRead(fua_clientside, actor, SNAPTGR_SETACTIVATOR);
 					actor = actor->target;
 				}
 				if (actor != NULL) // [FDARI] moved this (actor != NULL)-branch inside the other, so that it is only tried when it can be true
@@ -7536,6 +7554,11 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 				actor = SingleActorFromTID(tid1, activator);
 				AActor * actor2 = tid2 == tid1 ? actor : SingleActorFromTID(tid2, activator);
 
+				// [Kaori-Chani] The monster target census counts each side that selects a target.
+				if (args[0] & AAPTR_TARGET)
+					ACS_NoteTargetRead(fua_clientside, actor, SNAPTGR_POINTEREQUAL);
+				if (args[1] & AAPTR_TARGET)
+					ACS_NoteTargetRead(fua_clientside, actor2, SNAPTGR_POINTEREQUAL);
 				return COPY_AAPTR(actor, args[0]) == COPY_AAPTR(actor2, args[1]);
 			}
 			break;

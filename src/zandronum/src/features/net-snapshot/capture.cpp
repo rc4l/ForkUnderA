@@ -66,6 +66,7 @@
 #include "features/net-snapshot/computation/cosmetic_compute.h"
 #include "features/net-snapshot/computation/idcensus_compute.h"
 #include "features/net-snapshot/computation/uvcensus_compute.h"
+#include "features/net-snapshot/computation/tgtcensus_compute.h"
 #include "features/net-snapshot/computation/missileprobe_compute.h"	// [Kaori-Chani] the turns
 #include "features/net-snapshot/computation/anim_compute.h"	// [Kaori-Chani] ComputeDeathEntry
 #include "features/actormaterials/actormaterials.h"	// MaterialName, for a props slot
@@ -2965,6 +2966,7 @@ unsigned int  g_popSettledTotal = 0;
 unsigned int  g_enterClassTotal = 0;
 SnapIdTally* g_idCensusByClass = NULL;	// [Kaori-Chani] the id census's window, by class
 SnapUserVarTally* g_uvCensusByClass = NULL;	// [Kaori-Chani] the user-variable census's window
+SnapTargetTally* g_tgtCensusByClass = NULL;	// [Kaori-Chani] the monster target census's window
 }} // namespace zx::netsnapshot
 
 // [Kaori-Chani] The id census: by id, its flags and the actor holding it, beside the class tally
@@ -3128,6 +3130,33 @@ void zx::netsnapshot::snap_UserVarWindowEnd()
 		memset(g_uvCensusByClass, 0, SNAP_MAXID * sizeof(SnapUserVarTally));
 	g_uvTicMarks.Clear();
 	g_uvTic = -1;
+}
+
+// [Kaori-Chani] The monster target census: by id, the actor last captured with it and its target.
+static const AActor** g_tgtOwner = NULL;
+static const AActor** g_tgtPrev = NULL;
+
+// [Kaori-Chani] A live monster's capture, its target against the one it held at its last.
+static void snap_NoteMonsterTarget(AActor* pActor)
+{
+	if ((g_tgtPrev == NULL) || ((unsigned int)pActor->NetID >= SNAP_MAXID))
+		return;
+	const unsigned int classId = pActor->GetClass()->getActorNetworkIndex();
+	if (classId >= SNAP_MAXID)
+		return;
+	const unsigned int id = pActor->NetID;
+	const AActor* pTarget = pActor->target;
+	const int change = ComputeTargetChange(g_tgtOwner[id] == pActor, g_tgtPrev[id] != NULL,
+		pTarget != NULL, g_tgtPrev[id] == pTarget);
+	ComputeTargetNote(g_tgtCensusByClass[classId], change, pTarget != NULL);
+	g_tgtOwner[id] = pActor;
+	g_tgtPrev[id] = pTarget;
+}
+
+void zx::netsnapshot::snap_TargetWindowEnd()
+{
+	if (g_tgtCensusByClass != NULL)
+		memset(g_tgtCensusByClass, 0, SNAP_MAXID * sizeof(SnapTargetTally));
 }
 
 static TArray<SnapEntityState> g_capture;
@@ -3359,6 +3388,12 @@ static void snap_Init()
 	memset(g_uvReads, 0, SNAP_MAXID);
 	g_uvCensusByClass = new SnapUserVarTally[SNAP_MAXID];
 	memset(g_uvCensusByClass, 0, SNAP_MAXID * sizeof(SnapUserVarTally));
+	g_tgtOwner = new const AActor*[SNAP_MAXID];
+	memset(g_tgtOwner, 0, SNAP_MAXID * sizeof(const AActor*));
+	g_tgtPrev = new const AActor*[SNAP_MAXID];
+	memset(g_tgtPrev, 0, SNAP_MAXID * sizeof(const AActor*));
+	g_tgtCensusByClass = new SnapTargetTally[SNAP_MAXID];
+	memset(g_tgtCensusByClass, 0, SNAP_MAXID * sizeof(SnapTargetTally));
 	memset(g_prevPresent, 0, SNAP_MAXID);
 	memset(g_curPresent, 0, SNAP_MAXID);
 	memset(g_idleTics, 0, SNAP_MAXID * sizeof(WORD));
@@ -4246,6 +4281,34 @@ DEV_MODE_CCMD(fua_snap_uservars)
 	Printf("fua_snap_uservars: %u classes listed, over this report window\n", listed);
 }
 
+// [Kaori-Chani] The monster target census's classes over this report window, most switches first.
+DEV_MODE_CCMD(fua_snap_targets)
+{
+	if (NETWORK_GetState() != NETSTATE_SERVER)
+	{
+		Printf("fua_snap_targets is only available on a server.\n");
+		return;
+	}
+	if (g_tgtCensusByClass == NULL)
+		return;
+	const FString filter = (argv.argc() > 1) ? argv[1] : "";
+	static unsigned int s_order[SNAP_MAXID];
+	unsigned int n = 0, listed = 0;
+	ComputeTargetTop(g_tgtCensusByClass, SNAP_MAXID, s_order, SNAP_MAXID, n);
+	for (unsigned int k = 0; k < n; ++k)
+	{
+		const SnapTargetTally & t = g_tgtCensusByClass[s_order[k]];
+		const FString name = snap_PropClassName((unsigned short)s_order[k]);
+		if (filter.IsNotEmpty() && (strstr(name.GetChars(), filter.GetChars()) == NULL))
+			continue;
+		Printf("  %-26s %6u actor-tics, %u hunting, %u acquired, %u lost, %u switched"
+			" (%.3f a hunting actor-tic)\n", name.GetChars(), t.tics, t.hunting, t.acquired,
+			t.lost, t.switched, (t.hunting > 0) ? (double)t.switched / (double)t.hunting : 0.0);
+		++listed;
+	}
+	Printf("fua_snap_targets: %u classes listed, over this report window\n", listed);
+}
+
 //*****************************************************************************
 //	THE CAPTURE PASS
 
@@ -4336,6 +4399,10 @@ static void snap_CaptureAndMeasure()
 				if (pActor->target != NULL)
 					++g_huntingMonsters;
 			}
+			// [Kaori-Chani] The monster target census takes a live monster's target.
+			if (((pActor->flags & MF_COUNTKILL) || (pActor->flags3 & MF3_ISMONSTER))
+				&& (pActor->health > 0))
+				snap_NoteMonsterTarget(pActor);
 
 			// Server-side priority hints, deciding who gets a scarce budget.
 			BYTE pri = 0;

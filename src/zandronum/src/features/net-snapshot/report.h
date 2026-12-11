@@ -44,6 +44,7 @@ enum
 
 #include "features/net-snapshot/computation/idcensus_compute.h"	// SnapIdTally
 #include "features/net-snapshot/computation/uvcensus_compute.h"	// SnapUserVarTally
+#include "features/net-snapshot/computation/tgtcensus_compute.h"	// SnapTargetTally
 
 
 namespace zx { namespace netsnapshot {
@@ -210,6 +211,9 @@ extern SnapUserVarTally* g_uvCensusByClass;	// the user-variable census, by clas
 // census's tallies cleared as the report window resets.
 int snap_UserVarReads( unsigned int classId );
 void snap_UserVarWindowEnd();
+extern SnapTargetTally* g_tgtCensusByClass;	// the monster target census, by class
+// [Kaori-Chani] The monster target census's tallies cleared as the report window resets.
+void snap_TargetWindowEnd();
 unsigned int snap_CosCountAlive(unsigned int* pPast5, unsigned int* pPast30, unsigned int* pTidNow);
 void snap_CatchUpStats(unsigned int& dropped, unsigned int& pumps, unsigned int& worst,
 	unsigned int& runs, int& worstPercent);

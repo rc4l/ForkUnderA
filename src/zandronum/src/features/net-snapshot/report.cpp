@@ -557,6 +557,43 @@ void zx::netsnapshot::snap_MaybeReport()
 			snap_Say("[snap] uservar writes: none\n");
 	}
 
+	// [Kaori-Chani] The monster target census: live monsters' target changes, with the classes that
+	// switch most.
+	if (g_tgtCensusByClass != NULL)
+	{
+		SnapTargetTally total = {};
+		for (unsigned int c = 0; c < SNAP_MAXID; ++c)
+		{
+			const SnapTargetTally & t = g_tgtCensusByClass[c];
+			total.tics += t.tics;
+			total.hunting += t.hunting;
+			total.acquired += t.acquired;
+			total.lost += t.lost;
+			total.switched += t.switched;
+		}
+		if (total.tics > 0)
+		{
+			unsigned int top[SNAP_ENTERCLASS_REPORT];
+			unsigned int nTop = 0;
+			ComputeTargetTop(g_tgtCensusByClass, SNAP_MAXID, top, SNAP_ENTERCLASS_REPORT, nTop);
+			FString most;
+			for (unsigned int k = 0; (k < nTop) && (g_tgtCensusByClass[top[k]].switched > 0); ++k)
+			{
+				const SnapTargetTally & t = g_tgtCensusByClass[top[k]];
+				const PClass * pType = NETWORK_GetClassFromIdentification((unsigned short)top[k]);
+				most.AppendFormat("%s%s %u (%.3f a hunting actor-tic)", most.IsEmpty() ? "" : ", ",
+					(pType != NULL) ? pType->TypeName.GetChars() : "?", t.switched,
+					(double)t.switched / (double)t.hunting);
+			}
+			snap_Say("[snap] monster targets: %u live monster actor-tics, %u hunting, %u acquired,"
+				" %u lost, %u switched (%.3f a hunting actor-tic) | switched most: %s"
+				" (fua_snap_targets lists them)\n", total.tics, total.hunting, total.acquired,
+				total.lost, total.switched,
+				(total.hunting > 0) ? (double)total.switched / (double)total.hunting : 0.0,
+				most.IsEmpty() ? "none" : most.GetChars());
+		}
+	}
+
 	// Cosmetic classes still holding NetIDs, and those a cosmetic's spawns
 	// took.
 	if ((g_stats.frames > 0) && (g_enterByClass != NULL) && (g_popByClass != NULL))
@@ -771,6 +808,7 @@ void zx::netsnapshot::snap_MaybeReport()
 	g_popTotal = g_popSettledTotal = 0;
 	snap_IdCensusWindowEnd();
 	snap_UserVarWindowEnd();
+	snap_TargetWindowEnd();
 
 	// Compressed only while recording, so a 0 never stands for a compressor
 	// that was off.

@@ -5664,6 +5664,25 @@ void zx::netsnapshot::RunEarlyCalls( )
 	}
 }
 
+// [Kaori-Chani] The monster target census's reads by CLIENTSIDE scripts, by the class read.
+static SnapScriptTargetTally* g_scriptTgtByClass = NULL;
+
+void zx::netsnapshot::NoteScriptTargetRead(const AActor* pActor, int kind, bool found)
+{
+	if ((NETWORK_InClientMode() == false) || (pActor == NULL))
+		return;
+	const unsigned int classId = pActor->GetClass()->getActorNetworkIndex();
+	if (classId >= SNAP_MAXID)
+		return;
+	if (g_scriptTgtByClass == NULL)
+	{
+		g_scriptTgtByClass = new SnapScriptTargetTally[SNAP_MAXID];
+		memset(g_scriptTgtByClass, 0, SNAP_MAXID * sizeof(SnapScriptTargetTally));
+	}
+	ComputeScriptTargetNote(g_scriptTgtByClass[classId], kind,
+		(pActor->NetworkFlags & NETFL_MIRROR) != 0, found);
+}
+
 // The [snap] report, which clears the counts behind each line it prints.
 static void ghost_Report()
 {
@@ -6092,6 +6111,46 @@ static void ghost_Report()
 			ghost_Print("[snap] item respawns: %u answered at the ghost, the hidden copy left"
 				" as it was\n", g_respawnOnMirror);
 			g_respawnOnMirror = 0;
+		}
+
+		// [Kaori-Chani] CLIENTSIDE scripts' reads of an actor's target, by the class read.
+		if (g_scriptTgtByClass != NULL)
+		{
+			SnapScriptTargetTally total = {};
+			for (unsigned int c = 0; c < SNAP_MAXID; ++c)
+			{
+				const SnapScriptTargetTally & t = g_scriptTgtByClass[c];
+				for (int k = 0; k < SNAPTGR_KINDS; ++k)
+					total.reads[k] += t.reads[k];
+				total.onMirror += t.onMirror;
+				total.none += t.none;
+				total.noneOnMirror += t.noneOnMirror;
+			}
+			if (ComputeScriptTargetReads(total) > 0)
+			{
+				unsigned int top[6];
+				unsigned int nTop = 0;
+				ComputeScriptTargetTop(g_scriptTgtByClass, SNAP_MAXID, top, 6, nTop);
+				FString most;
+				for (unsigned int k = 0; k < nTop; ++k)
+				{
+					const SnapScriptTargetTally & t = g_scriptTgtByClass[top[k]];
+					const PClass* pType = NETWORK_GetClassFromIdentification((USHORT)top[k]);
+					most.AppendFormat("%s%s %u (%u on a mirror, %u found none)",
+						most.IsEmpty() ? "" : ", ",
+						(pType != NULL) ? pType->TypeName.GetChars() : "?",
+						ComputeScriptTargetReads(t), t.onMirror, t.none);
+				}
+				ghost_Print("[snap] script target reads: %u by CLIENTSIDE scripts"
+					" (SetActivatorToTarget %u, a pointer %u, TargetTID %u, IsPointerEqual %u),"
+					" %u on a mirror, %u found none (%u on a mirror) | most: %s"
+					" (fua_csnap_targetreads lists them)\n",
+					ComputeScriptTargetReads(total), total.reads[SNAPTGR_SETACTIVATOR],
+					total.reads[SNAPTGR_POINTER], total.reads[SNAPTGR_TARGETTID],
+					total.reads[SNAPTGR_POINTEREQUAL], total.onMirror, total.none,
+					total.noneOnMirror, most.GetChars());
+			}
+			memset(g_scriptTgtByClass, 0, SNAP_MAXID * sizeof(SnapScriptTargetTally));
 		}
 
 		// Properties off a class default: what arrived, and where it went.
@@ -6736,6 +6795,35 @@ void zx::netsnapshot::GhostReportNow()
 
 //*****************************************************************************
 //	CONSOLE COMMANDS
+
+// [Kaori-Chani] The classes whose targets CLIENTSIDE scripts read since the last report, most
+// first, or those whose name holds the argument.
+DEV_MODE_CCMD(fua_csnap_targetreads)
+{
+	unsigned int listed = 0;
+	if (g_scriptTgtByClass != NULL)
+	{
+		const FString filter = (argv.argc() > 1) ? argv[1] : "";
+		static unsigned int s_order[SNAP_MAXID];
+		unsigned int n = 0;
+		ComputeScriptTargetTop(g_scriptTgtByClass, SNAP_MAXID, s_order, SNAP_MAXID, n);
+		for (unsigned int k = 0; k < n; ++k)
+		{
+			const SnapScriptTargetTally & t = g_scriptTgtByClass[s_order[k]];
+			const PClass* pType = NETWORK_GetClassFromIdentification((unsigned short)s_order[k]);
+			const char* pszName = (pType != NULL) ? pType->TypeName.GetChars() : "?";
+			if (filter.IsNotEmpty() && (strstr(pszName, filter.GetChars()) == NULL))
+				continue;
+			Printf("  %-26s %5u reads (SetActivatorToTarget %u, a pointer %u, TargetTID %u,"
+				" IsPointerEqual %u), %u on a mirror, %u found none (%u on a mirror)\n", pszName,
+				ComputeScriptTargetReads(t), t.reads[SNAPTGR_SETACTIVATOR],
+				t.reads[SNAPTGR_POINTER], t.reads[SNAPTGR_TARGETTID], t.reads[SNAPTGR_POINTEREQUAL],
+				t.onMirror, t.none, t.noneOnMirror);
+			++listed;
+		}
+	}
+	Printf("fua_csnap_targetreads: %u classes listed, since the last report\n", listed);
+}
 
 // What the client holds for the ghosts nearest the camera, or every ghost of a
 // class; `age` (ms since the newest state) is read as ghostactor.md says.

@@ -15,6 +15,7 @@
 #define ZX_NETSNAPSHOT_GHOSTACTOR_H
 
 #include <functional>
+#include "features/net-snapshot/computation/tgtcensus_compute.h"	// [Kaori-Chani] SNAPTGR_
 
 class AActor;	// declared here so an includer needs no particular header order
 struct PClass;
@@ -162,6 +163,10 @@ void CosmeticSpawn(AActor *pActor);
 void CosmeticFirstTick(DThinker *pThinker);
 // AActor::Destroy.
 void CosmeticForget(AActor *pActor);
+
+// [Kaori-Chani] A CLIENTSIDE script read pActor's target by kind (SNAPTGR_), found or not, for the
+// monster target census; a client's alone count.
+void NoteScriptTargetRead(const AActor *pActor, int kind, bool found);
 
 }} // namespace zx::netsnapshot
 

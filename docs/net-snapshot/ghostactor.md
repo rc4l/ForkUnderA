@@ -412,6 +412,9 @@ an event a window total.
   staleness is this client's, thousands that the entity is not reaching it, and small while a
   monster looks idle that it is not awake on the server. Its wire and shown frames differ when local
   animation ran ahead or a resync picked the wrong sequence.
+- `[snap] script target reads` counts CLIENTSIDE scripts' reads of a non-player's target since the
+  last report, by kind, those on a mirror and those that found none, with the classes read most.
+  At level 3 a mirror holds a missile's target alone, so a read on a monster's mirror finds none.
 
 ## The missile probe
 
@@ -583,6 +586,11 @@ Lookups:
 Sounds, spawns and respawns:
 - `PointSoundPending`, `CountPointSoundOnMirror`.
 - `CosmeticEvents`, `CosmeticCountsReset`, `CosmeticSpawn`, `CosmeticFirstTick`, `CosmeticForget`.
+- `NoteScriptTargetRead`: a CLIENTSIDE script read a non-player's target on this client, by
+  `SetActivatorToTarget`, a `SetActivator` or `SetPointer` selecting `AAPTR_TARGET`,
+  `APROP_TargetTID` or an `IsPointerEqual` side selecting it, counted by the class read, whether
+  it is a mirror and whether a target was there (`ComputeScriptTargetNote`, in
+  [capture.md](capture.md)).
 - `MirrorSpawnAction`, with `g_bSnapMirrorSpawns` up while a mirror's spawners run.
 - `RespawnBehindMirror`: an item respawn for a copy behind a mirror. The record draws the item, so
   the copy stays hidden and only its sound and fog are made, at the ghost; true when it answered.
@@ -734,7 +742,8 @@ monster's steps as they land, and `cl_capfps` draws every actor at its tic's end
 both.
 
 `fua_csnap_ghostinfo [n | class]` prints what the client holds for the nearest ghosts, or for every
-ghost of one class.
+ghost of one class. `fua_csnap_targetreads` lists the classes whose targets CLIENTSIDE scripts
+read since the last report, or those whose name holds its argument, a dev-mode tool.
 
 ## Rules that must hold
 
@@ -777,7 +786,8 @@ Twenty-one files call this header:
   `MirrorIsDead` in `Proximity`, after its thinker walk.
 - `features/acs-queries/acsqueries.cpp`: `MirrorStandsIn` in a query's match, and `MirrorCount` with
   `StandingMirrorAt` in `FindActorsOfClass`.
-- `p_acs.cpp`: `CountStandingMirrors` in `ThingCount`'s walk with tid 0.
+- `p_acs.cpp`: `CountStandingMirrors` in `ThingCount`'s walk with tid 0, and `NoteScriptTargetRead`
+  through `ACS_NoteTargetRead` at each target read a CLIENTSIDE script makes.
 - `am_map.cpp`: `CountStandingMirrors` in `AM_drawKeys` and `fua_dev_automapkeys`, after their
   thinker walks.
 - `p_teleport.cpp`: `FirstStandingMirrorIn` in `SelectTeleDest`, after its walk of each tagged
