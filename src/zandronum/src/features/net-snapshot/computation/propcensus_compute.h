@@ -23,7 +23,7 @@
 struct SnapPropSlotSeen
 {
 	unsigned short	classId;	// 0 for a slot whose entity could not be named
-	unsigned short	flags;		// the property bits this slot carries
+	unsigned int	flags;		// [Kaori-Chani] its property bits, of every flags byte
 };
 
 // One class and what its slots carry.

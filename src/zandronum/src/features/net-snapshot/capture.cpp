@@ -3955,8 +3955,9 @@ DEV_MODE_CCMD(fua_snap_propclasses)
 		const AActor * pActor = g_ActorNetIDList.findPointerByID(g_propSlots[i].netID);
 		seen[nSeen].classId = (pActor != NULL)
 			? (unsigned short)pActor->GetClass()->getActorNetworkIndex() : 0;
-		seen[nSeen].flags = (unsigned short)(g_propSlots[i].props.flags
-			| (g_propSlots[i].props.flags2 << 8));
+		seen[nSeen].flags = (unsigned int)g_propSlots[i].props.flags
+			| ((unsigned int)g_propSlots[i].props.flags2 << 8)
+			| ((unsigned int)g_propSlots[i].props.flags3 << 16);
 		if (pActor == NULL)
 			++nGone;
 		++nSeen;

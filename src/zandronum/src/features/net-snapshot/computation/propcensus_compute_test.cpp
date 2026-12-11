@@ -20,7 +20,7 @@ using namespace zx::netsnapshot;
 namespace
 {
 
-SnapPropSlotSeen Slot( unsigned short classId, unsigned short flags )
+SnapPropSlotSeen Slot( unsigned short classId, unsigned int flags )
 {
 	SnapPropSlotSeen s;
 	s.classId = classId;
@@ -197,4 +197,18 @@ TEST( ComputePropSendCensus, AFullListKeepsTheClassesThatSortFirst )
 	ASSERT_EQ( 2u, n );
 	EXPECT_EQ( 4, out[0].classId );
 	EXPECT_EQ( 2, out[1].classId );
+}
+
+// [Kaori-Chani] A third flags byte's field is counted on its own bit, past the 16 of the first two.
+TEST( ComputePropClassCensus, AThirdFlagsByteBitIsCounted )
+{
+	const SnapPropSlotSeen seen[] = { Slot( 7, 1u << 16 ), Slot( 7, ( 1u << 21 ) | 1u ) };
+	SnapPropClassCount out[2];
+	unsigned int n = 0;
+	ComputePropClassCensus( seen, 2, out, 2, n );
+	ASSERT_EQ( 1u, n );
+	EXPECT_EQ( 2u, out[0].slots );
+	EXPECT_EQ( 1u, out[0].byBit[16] );
+	EXPECT_EQ( 1u, out[0].byBit[21] );
+	EXPECT_EQ( 1u, out[0].byBit[0] );
 }
