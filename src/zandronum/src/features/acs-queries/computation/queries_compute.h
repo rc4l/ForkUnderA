@@ -10,7 +10,7 @@
 
 namespace zx { namespace acsqueries {
 
-// [Doruk-Aksoy] The ACS function numbers, fua_ block 24040-24048.
+// [Doruk-Aksoy] The ACS function numbers, fua_ block 24040-24049.
 enum Function
 {
 	kQueryCreate = 24040,
@@ -22,6 +22,7 @@ enum Function
 	kFindActorsOfClass = 24046,
 	kFoundActor = 24047,
 	kFoundCount = 24048,
+	kFoundTotal = 24049,
 	// [Doruk-Aksoy] One handle against one filter, by the handles' block.
 	kHandleMatches = 24026,
 };
@@ -45,7 +46,8 @@ enum FilterKind
 	kFqExclude,
 	kFq2D,
 	kFqEdges,
-	kFqLastKind = kFqEdges,
+	kFqCentre,
+	kFqLastKind = kFqCentre,
 	// [MGOOOOOO] features/sticky: actors stuck to a handle's actor, numbered apart from zcommon.bcs's kinds so one it adds never collides.
 	kFqFuaStuckTo = 64,
 };
@@ -86,6 +88,8 @@ struct Query
 	int sort;
 	uint32_t max;
 	std::vector<int32_t> results;
+	// [Doruk-Aksoy] How many actors the last search matched before the cap and the sort's max cut them.
+	int32_t total = 0;
 };
 
 // [Doruk-Aksoy] A found actor before sorting: what it is, its distance from the search centre and its walk order.
@@ -96,11 +100,12 @@ struct Candidate
 	size_t order;
 };
 
-// [Doruk-Aksoy] How the search range is measured: flat ignores height, edges counts the actor's radius and height.
+// [Doruk-Aksoy] How the search range is measured: flat ignores height, edges counts the actor's radius and height, centre aims at its middle.
 struct RangeShape
 {
 	bool flat;
 	bool edges;
+	bool centre;
 };
 
 ArgKind ComputeFilterArg(int kind);
@@ -120,6 +125,9 @@ RangeShape ComputeQueryShape(const std::vector<Filter> &filters);
 
 // [Doruk-Aksoy] An actor's distance from the centre in map units, by the query's shape.
 double ComputeQueryDistance(const double centre[3], const double origin[3], double radius, double height, RangeShape shape);
+
+// [Doruk-Aksoy] Whether an actor lies within `range` by the query's shape; FQ_CENTRE tests squares as A_RadiusGive does, so both keep the same actors.
+bool ComputeQueryInRange(const double centre[3], const double origin[3], double radius, double height, RangeShape shape, double range);
 
 // [Doruk-Aksoy] The result cap: 1024, or a smaller max the sort set.
 uint32_t ComputeResultCap(uint32_t max);
@@ -167,7 +175,8 @@ int32_t ComputeHighestId(const ScriptQueries &queries);
 
 // [Doruk-Aksoy] The queries as one run of ints for a savegame, and back; decoding refuses a damaged run.
 std::vector<int32_t> ComputeFlattenQueries(const ScriptQueries &queries);
-bool ComputeUnflattenQueries(const int32_t *data, size_t count, ScriptQueries &queries);
+// [Doruk-Aksoy] `withTotals` for a run that holds each query's total after its results; older runs take the result count.
+bool ComputeUnflattenQueries(const int32_t *data, size_t count, ScriptQueries &queries, bool withTotals = true);
 
 // [Doruk-Aksoy] A name's 1-based place in a savegame's name list, added when new; name 0 stays 0.
 int32_t ComputeInternName(std::vector<int32_t> &names, int32_t name);

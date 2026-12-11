@@ -532,6 +532,7 @@ special
 	-24046:fua_FindActorsOfClass(2,6),
 	-24047:fua_FoundActor(2),
 	-24048:fua_FoundCount(1),
+	-24049:fua_FoundTotal(1),
 	-24050:fua_TracerCreate(0),
 	-24051:fua_TracerFree(1),
 	-24052:fua_TracerClear(1),
@@ -1649,6 +1650,7 @@ special
 #define FQ_EXCLUDE 14
 #define FQ_2D 15
 #define FQ_EDGES 16
+#define FQ_CENTRE 17
 #define FQ_NONE 0
 #define FQ_NEAREST 32
 #define FQ_FARTHEST 33

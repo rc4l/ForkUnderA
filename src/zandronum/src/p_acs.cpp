@@ -115,6 +115,7 @@
 #include "computation/wadinfo_compute.h"   // [rc4l] ComputeIndexInRange, ComputeParentWadInfo
 #include "computation/maprotation_compute.h"   // [rc4l] ComputeSetsMapUsedStatus
 #include "computation/checkscript_compute.h"   // [rc4l] ComputeCheckScriptByName, ComputeCheckScriptNumber
+#include "computation/scriptcvar_compute.h"   // [Doruk-Aksoy] ComputeUserCVarPlayer
 #include "computation/acsautomap_compute.h"   // [rc4l] ComputeAutomapStatus
 #include "features/net-replication/rotation.h"   // [rc4l] SendMapUsedStatus
 #include "features/net-replication/translations.h"   // [Doruk-Aksoy] SendTranslationRange
@@ -6094,6 +6095,7 @@ enum EACSFunctions
 	ACSF_fua_FindActorsOfClass,			// (int q, str cls [, bool subclasses [, fixed x, fixed y, fixed z]])
 	ACSF_fua_FoundActor,				// (int q, int i)
 	ACSF_fua_FoundCount,				// (int q)
+	ACSF_fua_FoundTotal,				// [Doruk-Aksoy] 24049, (int q)
 	// [Doruk-Aksoy] features/acs-traces: line traces kept in tracers, decided by their rules and a callback function.
 	ACSF_fua_TracerCreate = 24050,		// ()
 	ACSF_fua_TracerFree,				// (int t)
@@ -6140,7 +6142,7 @@ static_assert(ACSF_fua_GetField == zx::acsfields::kGetField && ACSF_fua_SetField
 static_assert(ACSF_fua_HandlePlayer == zx::playerfields::kHandlePlayer && ACSF_fua_HandleMatches == zx::acsqueries::kHandleMatches, "the handle checks keep their numbers");
 static_assert(ACSF_fua_SetActorData == zx::acshandles::kSetActorData && ACSF_fua_ClearActorData == zx::acshandles::kClearActorData, "the fua_ actor data functions keep their numbers");
 static_assert(ACSF_fua_SetActorOrigin == zx::acsposition::kSetActorOrigin && ACSF_fua_SetActorSize == zx::acsposition::kSetActorSize, "the fua_ position functions keep their numbers");
-static_assert(ACSF_fua_QueryCreate == zx::acsqueries::kQueryCreate && ACSF_fua_FoundCount == zx::acsqueries::kFoundCount, "the fua_ query functions keep their numbers");
+static_assert(ACSF_fua_QueryCreate == zx::acsqueries::kQueryCreate && ACSF_fua_FoundCount == zx::acsqueries::kFoundCount && ACSF_fua_FoundTotal == zx::acsqueries::kFoundTotal, "the fua_ query functions keep their numbers");
 static_assert(ACSF_fua_TracerCreate == zx::acstraces::kTracerCreate && ACSF_fua_TraceRule == zx::acstraces::kTraceRule && ACSF_fua_LineTrace == zx::acstraces::kLineTrace
 	&& ACSF_fua_Trace == zx::acstraces::kTrace && ACSF_fua_TraceCallback == zx::acstraces::kTraceCallback
 	&& ACSF_fua_TraceHitCount == zx::acstraces::kTraceHitCount && ACSF_fua_SectorInfo == zx::acstraces::kSectorInfo, "the fua_ trace functions keep their numbers");
@@ -6309,16 +6311,12 @@ FBaseCVar *P_FindScriptCVar(AActor *activator, const char *cvarname)
 	// For userinfo cvars, redirect to GetUserCVar
 	if (cvar->GetFlags() & CVAR_USERINFO)
 	{
-		if (activator == NULL || activator->player == NULL)
-		{
-			// [BB] Compatibility with Zandronum 2.x: In CLIENTSIDE scripts,
-			// return the value belonging to the consoleplayer
-			if ( NETWORK_InClientMode() ) 
-				return FindUserCVar(consoleplayer, cvarname);
-
-			return NULL;
-		}
-		return FindUserCVar(int(activator->player - players), cvarname);
+		// [BB] Compatibility with Zandronum 2.x: In CLIENTSIDE scripts,
+		// return the value belonging to the consoleplayer
+		// [Doruk-Aksoy] Offline too, where UZDoom reads none, so an effect's script reads the player's own setting (docs/modding/acs/User_cvars.html).
+		const int player = zx::ComputeUserCVarPlayer((activator != NULL && activator->player != NULL) ? int(activator->player - players) : -1,
+			NETWORK_GetState() == NETSTATE_SERVER, consoleplayer);
+		return player < 0 ? NULL : FindUserCVar(player, cvarname);
 	}
 	return cvar;
 }
@@ -7803,6 +7801,9 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 
 		case ACSF_fua_FoundCount:
 			return zx::acsqueries::FoundCount( fua_queries, args[0] );
+
+		case ACSF_fua_FoundTotal:
+			return zx::acsqueries::FoundTotal( fua_queries, args[0] );
 
 		case ACSF_fua_TracerCreate:
 			return zx::acstraces::TracerCreate( FuaTracers() );
