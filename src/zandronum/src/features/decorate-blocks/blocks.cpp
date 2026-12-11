@@ -408,7 +408,7 @@ public:
 			field = isArray ? kNativeFieldNone : ComputeNativeField(fieldName);
 			if (field == kNativeFieldNone)
 			{
-				// [Doruk-Aksoy] UZDoom writes its writable members as they are; a read-only one, or one this engine keeps once per class, is refused.
+				// [Doruk-Aksoy] UZDoom writes its writable members as they are; a read-only one is refused.
 				const FieldWrite write = ComputeFieldWrite(fieldName);
 				const char *hint = ComputeFieldWriteHint(fieldName);
 				if (write.access == kFieldReadOnly && hint != nullptr)
@@ -417,9 +417,7 @@ public:
 					ScriptPosition.Message(MSG_ERROR, "'%s' is read-only", fieldName);
 				else if (write.access == kFieldNotAssignable)
 					ScriptPosition.Message(MSG_ERROR, "'%s' cannot be assigned in a { } block", fieldName);
-				else if (IsClassShared(member->membervar))
-					ScriptPosition.Message(MSG_ERROR, "'%s' is kept once for the whole class here and cannot be assigned in a { } block", fieldName);
-				if (write.access != kFieldWritable || IsClassShared(member->membervar))
+				if (write.access != kFieldWritable)
 				{
 					delete this;
 					return nullptr;

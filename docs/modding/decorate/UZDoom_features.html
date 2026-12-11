@@ -1434,6 +1434,35 @@ reads signed, -10 for 10 degrees up. Every other member UZDoom lets a block writ
 <code>speed *= 2;</code>, <code>health -= 10;</code> and <code>args[1]++;</code> work; the server sends each change a client draws or moves by
 (<code>speed</code>, <code>health</code>, <code>height</code>, <code>gravity</code>, <code>special</code>, <code>args</code> and the like) once the block ends. A member UZDoom keeps
 read-only, such as <code>x</code> or <code>tid</code>, stops the load with the action that changes it (<code>A_Warp</code>, <code>Thing_ChangeTID</code>).</p>
+<p><code>bouncefactor</code> and <code>wallbouncefactor</code> written in a block change that one actor, as in UZDoom, so a grenade can bounce
+softer after its first hit while the next one thrown starts at its class's values. ACS reaches them as
+<code>APROP_FUA_BounceFactor</code> (63) and <code>APROP_FUA_WallBounceFactor</code> (64) in <code>GetActorProperty</code>, <code>SetActorProperty</code>
+and <code>CheckActorProperty</code>, fixed-point values that UZDoom's ACS cannot reach. Both are newer than zt-bcc's and ACC's headers, so for now
+define them yourself: <code>#define APROP_FUA_BounceFactor 63</code> and <code>#define APROP_FUA_WallBounceFactor 64</code>.</p>
+<pre><code>// A grenade that loses most of its bounce after the first floor it hits.
+actor SoftGrenade
+{
+    Radius 8
+    Height 8
+    Speed 20
+    Projectile
+    -NOGRAVITY
+    BounceType &quot;Doom&quot;
+    BounceFactor 0.8
+    States
+    {
+    Spawn:
+        MISL A 1
+        Loop
+    Bounce.Floor:
+        MISL A 0 { bouncefactor = 0.3; }
+        Goto Spawn
+    Death:
+        MISL B 8 Bright
+        Stop
+    }
+}
+</code></pre>
 <p><code>self</code>, <code>invoker</code> and <code>stateinfo</code> are the pointers UZDoom's actions take. <code>self</code> is the actor the action runs on,
 the player in a weapon's or an item's states. <code>invoker</code> is the actor whose state it is: the weapon or item there, and
 <code>self</code> anywhere else. Each is true when it points at something and compares with <code>==</code> and <code>!=</code>, so
@@ -2656,8 +2685,6 @@ warning, and reads the player's variable. UZDoom stops loading with &quot;Unsafe
 weapon's or item's own.</li>
 <li><code>self</code>, <code>invoker</code> and <code>stateinfo</code> read in any expression of a frame, such as <code>A_JumpIf(invoker == self, 2)</code>;
 UZDoom's DECORATE knows them only in a <code>{ }</code> block. A damage expression's <code>invoker</code> is the actor itself.</li>
-<li>An anonymous function cannot write <code>bouncefactor</code> or <code>wallbouncefactor</code>, which this engine keeps once for a whole
-class; use the <code>BounceFactor</code> and <code>WallBounceFactor</code> properties. UZDoom writes them for the one actor.</li>
 <li>An angle the engine set itself, as <code>A_FaceTarget</code> does, reads from 0 up to 360; UZDoom reads one from <code>A_FaceTarget</code>
 from -180 up to 180.</li>
 <li><code>cfrandompick</code> picks a float, as <code>frandompick</code> does; UZDoom's DECORATE truncates its pick to a whole number.</li>

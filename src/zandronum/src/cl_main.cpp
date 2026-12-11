@@ -6260,6 +6260,15 @@ void ServerCommands::SetThingProperty::Execute()
 		actor->ThruBits = static_cast<DWORD>( value );
 		break;
 
+	// [Doruk-Aksoy] The client bounces its own copy of a missile with the server's factors.
+	case APROP_FUA_BounceFactor:
+		actor->SetExt( &ZxActorExt::bouncefactor, fixed_t::FromRaw( value ));
+		break;
+
+	case APROP_FUA_WallBounceFactor:
+		actor->SetExt( &ZxActorExt::wallbouncefactor, fixed_t::FromRaw( value ));
+		break;
+
 	// [MGOOOOOO] features/burrow: the client burrows its own copy of a bouncer on the server's properties.
 	case APROP_FUA_BurrowDistance:
 	case APROP_FUA_BurrowEnterTime:

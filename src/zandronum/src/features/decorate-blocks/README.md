@@ -36,8 +36,9 @@ TNT1 A 0
   A client leaves an actor it does not make itself alone, and the server sends each member that ends a run changed
   once, as `SetActorProperty` and its family send it (`ComputeNotePendingWrite`, `ComputeChangedSends`,
   `SendActorField`). A member UZDoom keeps read-only is a load error naming the action to use, such as `A_Warp` for
-  `x` (`ComputeFieldWriteHint`), and so are `bouncefactor` and `wallbouncefactor`, which this engine keeps once per
-  class. A `pitch` reads signed, as UZDoom's does (`ComputeSignedDegrees`).
+  `x` (`ComputeFieldWriteHint`). `bouncefactor` and `wallbouncefactor` live in the actor's own rare-field block, so a
+  write changes that actor alone, and reach clients as `APROP_FUA_BounceFactor` and `APROP_FUA_WallBounceFactor`. A
+  `pitch` reads signed, as UZDoom's does (`ComputeSignedDegrees`).
 - Line specials called as functions, which a client skips for an actor it does not make itself, as `A_CallSpecial`.
 - `bool(x)`, `int(x)` and `float(x)` casts (uzdoom@2ef51d0d50), and a bare word as the class or cvar a query names
   first, `GetCVar(name)` being `GetCVar("name")` as UZDoom's parameter parser reads it, and `CheckClass`'s class
@@ -92,8 +93,10 @@ sends (`ComputeBlockTakesJump`). The snapshot netcode's readers of a frame's act
 | `features/decorate-uzdoom/decorateexpr` | `ParsingStateIndex`, `TakesNameFirst` |
 | `CMakeLists.txt` | `blocks.cpp` and `fieldwrites.cpp` in the engine's sources |
 | `features/net-replication/actorstate.h/.cpp` | `SendActorField`, a member's change sent by its command |
-| `sv_main.cpp` | `SERVER_UpdateActorProperties` sends a joiner an actor's changed friction, floor clip and special too |
-| `mcp_rpc.cpp`, `features/mcp-bridge/computation/netrpc_compute` | `world.actors`' `members` lists speed, friction, step and drop heights, special, reaction time and args |
+| `sv_main.cpp` | `SERVER_UpdateActorProperties` sends a joiner an actor's changed friction, floor clip, special and bounce factors too |
+| `actor.h`, `p_mobj.cpp`, `version.h` | `bouncefactor` and `wallbouncefactor` in `ZxActorExt`, saved per actor again from 4578 |
+| `p_acs.h/.cpp`, `sv_commands.cpp`, `cl_main.cpp` | `APROP_FUA_BounceFactor` (63) and `APROP_FUA_WallBounceFactor` (64): ACS get, set and check, and `SetThingProperty` sends and applies them |
+| `mcp_rpc.cpp`, `features/mcp-bridge/computation/netrpc_compute` | `world.actors`' `members` lists speed, friction, step and drop heights, bounce factors, special, reaction time and args |
 | `p_pspr.h/.cpp` | `pspdef_t::pawnOwned`, saved from 4568; `A_Overlay` and `A_ClearOverlays` give results; `P_SetPsprite` runs a player's own layer with the pawn as owner; `P_MovePsprites` ticks those with no weapon (`P_TickPSpriteLayers`); `ClearOverlays` keeps them |
 | `computation/psprite_overlay_compute` | `ComputeWeaponChangeRemovesLayer`, `ComputePSpriteLine`, `ComputeStepsToState` |
 | `wadsrc/static/actors/actor.txt`, `shared/inventory.txt` | The overlay functions move from Inventory to Actor |
