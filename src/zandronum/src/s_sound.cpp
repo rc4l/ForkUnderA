@@ -94,6 +94,7 @@ static_assert(ZX_ROLLOFF_LOG == ROLLOFF_Log, "rolloff mirror out of sync");
 #include "features/net-replication/effects.h"   // [Doruk-Aksoy] SendSoundAt
 #include "computation/soundlump_compute.h"   // [Doruk-Aksoy] which lumps reach a decoder
 #include "features/jobs/jobs.h"   // [Doruk-Aksoy] a level's sounds decoded on the loading thread's pool
+#include "features/effects/effects.h"   // [Doruk-Aksoy] IsStandIn
 
 // MACROS ------------------------------------------------------------------
 
@@ -1115,6 +1116,15 @@ static FSoundChan *S_StartSound(AActor *actor, const sector_t *sec, const FPolyO
 	FSoundChan *chan;
 	FVector3 pos, vel;
 	FRolloffInfo *rolloff;
+
+	// [Doruk-Aksoy] features/effects: a record's sound plays where the record stands, as its stand-in serves every record of its class.
+	FVector3 standInPoint;
+	if ( zx::effects::IsStandIn( actor ))
+	{
+		standInPoint = FVector3( FIXED2FLOAT( actor->x ), FIXED2FLOAT( actor->z ), FIXED2FLOAT( actor->y ));
+		pt = &standInPoint;
+		actor = NULL;
+	}
 
 	// [Kaori-Chani] features/net-snapshot: an actor run forward by its age starts its CHAN_AUTO
 	// sound once, not once a caught-up tic.

@@ -174,9 +174,14 @@ void ReadDeclarations(const char *gameDefsLump)
 	pp::ForEachDefsPart(gameDefsLump, &ReadMaterialPart);
 }
 
+int StartMaterial(const AActor *actor)
+{
+	return MaterialIndex(actor->Ext().fua_MaterialName.GetChars()) + 1;
+}
+
 void InitActor(AActor *actor)
 {
-	actor->fua_material = MaterialIndex(actor->Ext().fua_MaterialName.GetChars()) + 1;
+	actor->fua_material = StartMaterial(actor);
 	actor->fua_materialSlot = 0;
 }
 

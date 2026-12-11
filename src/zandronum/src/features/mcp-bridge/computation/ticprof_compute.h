@@ -13,7 +13,8 @@
 namespace zx { namespace mcp {
 
 // [rc4l] The phases a tic is split into, in the report's order: G_Ticker whole, P_Ticker, the thinkers, the effects and the specials.
-const int kTicZoneCount = 5;
+// [Doruk-Aksoy] Then FUA_EFFECT's pool (features/effects).
+const int kTicZoneCount = 6;
 // [rc4l] Each phase's ZX_ZONE name, which its site in d_net.cpp, g_game.cpp or p_tick.cpp must keep.
 extern const char *const kTicZones[kTicZoneCount];
 

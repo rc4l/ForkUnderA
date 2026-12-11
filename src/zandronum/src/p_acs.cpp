@@ -150,6 +150,7 @@
 #include "features/acs-qzandronum/computation/acsqzandronum_compute.h"
 #include "features/decorate-uzdoom/mugshot.h"   // [Doruk-Aksoy] SetMugshotState to the activator's viewers
 #include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
+#include "features/effects/effects.h"   // [Doruk-Aksoy] IsStandIn, whose scripts run at once
 #include <cstddef>
 
 // [BB] A std::pair inside TArray inside TArray didn't seem to work.
@@ -9937,6 +9938,8 @@ static void AddScriptTranslationRange( FRemapTable *translation, const zx::trnsl
 int DLevelScript::RunScript ()
 {
 	zx::acsqz::ScriptRun qzRun;	// [Doruk-Aksoy] puts back an unlagged rewind this run took and left held
+	// [Doruk-Aksoy] features/effects: an effect actor's script draws from the effects' stream, as its record's would.
+	const zx::effects::RunScope fuaEffectDraws(activator != NULL && (activator->fua_flags & FUAF_EFFECT) != 0 && zx::effects::DrawsApart(activator));
 	DACSThinker *controller = DACSThinker::ActiveThinker;
 	ACSLocalVariables locals(localvars, numlocalvars);
 	ACSLocalArrays noarrays;
@@ -14208,6 +14211,10 @@ int P_StartScript (AActor *who, line_t *where, int script, const char *map, cons
 					return false;
 				}
 			}
+
+			// [Doruk-Aksoy] features/effects: an effect record's script runs now, while its stand-in holds the record.
+			if (zx::effects::IsStandIn(who))
+				flags |= ACS_WANTRESULT;
 
 			DLevelScript *runningScript = P_GetScriptGoing (who, where, script,
 				scriptdata, module, args, argcount, flags);
