@@ -47,6 +47,7 @@ enum
 #include "features/net-snapshot/computation/tgtcensus_compute.h"	// SnapTargetTally
 #include "features/net-snapshot/computation/brcensus_compute.h"	// SnapBranchTally
 #include "features/net-snapshot/computation/dirtycls_compute.h"	// SnapDirtyClassTally
+#include "features/net-snapshot/computation/unwalk_compute.h"	// SnapUnwalkTally
 
 
 namespace zx { namespace netsnapshot {
@@ -227,6 +228,9 @@ void snap_BranchWindowEnd();
 extern SnapDirtyClassTally* g_dcCensusByClass;	// the dirty census, by class
 // [Kaori-Chani] The dirty census by class's tallies cleared with g_stats'.
 void snap_DirtyClassWindowEnd();
+extern SnapUnwalkTally* g_uwCensusByClass;	// the unwalkable census, by class
+// [Kaori-Chani] The unwalkable census's tallies cleared once its line has printed.
+void snap_UnwalkWindowEnd();
 unsigned int snap_CosCountAlive(unsigned int* pPast5, unsigned int* pPast30, unsigned int* pTidNow);
 void snap_CatchUpStats(unsigned int& dropped, unsigned int& pumps, unsigned int& worst,
 	unsigned int& runs, int& worstPercent);

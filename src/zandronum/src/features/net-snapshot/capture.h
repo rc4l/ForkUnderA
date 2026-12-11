@@ -18,6 +18,7 @@
 #include "features/net-snapshot/format.h"
 #include "features/net-snapshot/computation/uvcensus_compute.h"	// [Kaori-Chani] SNAPUV_
 #include "features/net-snapshot/computation/brcensus_compute.h"	// [Kaori-Chani] SNAPBRB_
+#include "features/net-snapshot/computation/unwalk_compute.h"	// [Kaori-Chani] SNAPUW_
 
 // The pump, at the end of every SERVER_Tick: the capture, each client's delta
 // sent as SVC2_SNAPSHOT datagrams, and the statistics (capture.md).
@@ -355,8 +356,13 @@ WORD QStateForState(const PClass * pType, FState * pState);
 
 namespace zx { namespace netsnapshot {
 
+// [Kaori-Chani] pReason, when given, takes why the answer is underivable (SNAPUW_) or SNAPUW_NONE.
 int AppearDerivable(WORD classId, WORD wasQState, BYTE wasQTics,
-	int elapsedTics, WORD curQState);
+	int elapsedTics, WORD curQState, int * pReason = NULL);
+
+// [Kaori-Chani] One appearance decision of a class, with its SNAPUW_ reason, for the unwalkable
+// census.
+void NoteAppearDecision(WORD classId, int reason);
 
 // This tic's psprite state for every player slot (MAXPLAYERS, by player
 // number), weaponClass 0 for a slot with no player, pawn or weapon.

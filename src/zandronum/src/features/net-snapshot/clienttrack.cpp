@@ -2662,8 +2662,9 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				const WORD apAt = cl.lastAppearFrame[cur.id];
 				const int dt = (apAt == 0) ? 0
 					: (int)(unsigned int)(WORD)((WORD)frame - apAt);
+				int why = SNAPUW_NONE;
 				const int r = AppearDerivable(cur.classId, was.qstate,
-					was.qtics, dt, cur.qstate);
+					was.qtics, dt, cur.qstate, &why);
 				const unsigned int apop = snapcl_AppearPop(cur.id);
 				if (r == SNAP_APPEAR_DERIVABLE)
 				{
@@ -2674,6 +2675,8 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 					++g_apDiverged[apop];
 				else
 					++g_apUnwalkable[apop];
+				// [Kaori-Chani] The unwalkable census takes every decision, by class and reason.
+				NoteAppearDecision(cur.classId, why);
 			}
 
 			// The corpse bit newly set: a death, the one branch promoted.

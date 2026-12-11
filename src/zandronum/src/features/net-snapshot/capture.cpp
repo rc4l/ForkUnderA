@@ -68,6 +68,7 @@
 #include "features/net-snapshot/computation/uvcensus_compute.h"
 #include "features/net-snapshot/computation/tgtcensus_compute.h"
 #include "features/net-snapshot/computation/dirtycls_compute.h"
+#include "features/net-snapshot/computation/unwalk_compute.h"
 #include "features/net-snapshot/computation/missileprobe_compute.h"	// [Kaori-Chani] the turns
 #include "features/net-snapshot/computation/anim_compute.h"	// [Kaori-Chani] ComputeDeathEntry
 #include "features/actormaterials/actormaterials.h"	// MaterialName, for a props slot
@@ -2498,19 +2499,26 @@ FState * zx::netsnapshot::WalkChain(FState * pFrom, int ticsRemaining, int elaps
 // state now: derivable only when the walk lands exactly there by a route the
 // client reproduces, with no random, scaled, held or capped step.
 int zx::netsnapshot::AppearDerivable(WORD classId, WORD wasQState, BYTE wasQTics,
-	int elapsedTics, WORD curQState)
+	int elapsedTics, WORD curQState, int * pReason)
 {
+	// [Kaori-Chani] Each exit names its reason for the unwalkable census.
+	int reasonSink = SNAPUW_NONE;
+	int & reason = (pReason != NULL) ? *pReason : reasonSink;
+	reason = SNAPUW_STATE;
 	if ((wasQState == SNAP_STATE_UNKNOWN) || (curQState == SNAP_STATE_UNKNOWN))
 		return SNAP_APPEAR_UNWALKABLE;
 
 	// 255 is "unknown or infinite" - the phase the walk would start from is
 	// exactly what is missing, so there is nothing to walk.
+	reason = SNAPUW_PHASE;
 	if (wasQTics == 255)
 		return SNAP_APPEAR_UNWALKABLE;
 
+	reason = (elapsedTics <= 0) ? SNAPUW_NOBASE : SNAPUW_LATE;
 	if ((elapsedTics <= 0) || (elapsedTics > SNAP_APPEAR_MAX_TICS))
 		return SNAP_APPEAR_UNWALKABLE;
 
+	reason = SNAPUW_STATE;
 	const PClass * const pType = NETWORK_GetClassFromIdentification(classId);
 	if (pType == NULL)
 		return SNAP_APPEAR_UNWALKABLE;
@@ -2521,11 +2529,15 @@ int zx::netsnapshot::AppearDerivable(WORD classId, WORD wasQState, BYTE wasQTics
 
 	int flags = 0;
 	FState * const pLand = WalkChain(pFrom, (int)wasQTics, elapsedTics, &flags);
+	reason = ComputeUnwalkWalkReason(pLand != NULL, (flags & SNAP_WALK_RNG) != 0,
+		(flags & SNAP_WALK_SCALED) != 0, (flags & SNAP_WALK_HELD) != 0,
+		(flags & SNAP_WALK_CAPPED) != 0);
 	if ((pLand == NULL) || (flags != 0))
 		return SNAP_APPEAR_UNWALKABLE;
 
-	return (QStateForState(pType, pLand) == curQState)
-		? SNAP_APPEAR_DERIVABLE : SNAP_APPEAR_DIVERGED;
+	const bool bThere = (QStateForState(pType, pLand) == curQState);
+	reason = bThere ? SNAPUW_NONE : SNAPUW_DIVERGED;
+	return bThere ? SNAP_APPEAR_DERIVABLE : SNAP_APPEAR_DIVERGED;
 }
 
 // This tic's psprite state per player slot, captured once for every client.
@@ -3034,6 +3046,7 @@ SnapTargetTally* g_tgtCensusByClass = NULL;	// [Kaori-Chani] the monster target 
 SnapBranchTally* g_brCensusByClass = NULL;	// [Kaori-Chani] the branch census's window
 SnapBranchArrival g_brArrival = {};	// [Kaori-Chani] and its branches' arrival at clients
 SnapDirtyClassTally* g_dcCensusByClass = NULL;	// [Kaori-Chani] the dirty census's window
+SnapUnwalkTally* g_uwCensusByClass = NULL;	// [Kaori-Chani] the unwalkable census's window
 }} // namespace zx::netsnapshot
 
 // [Kaori-Chani] The id census: by id, its flags and the actor holding it, beside the class tally
@@ -3310,6 +3323,18 @@ void zx::netsnapshot::snap_BranchWindowEnd()
 	memset(&g_brArrival, 0, sizeof(g_brArrival));
 }
 
+void zx::netsnapshot::NoteAppearDecision(WORD classId, int reason)
+{
+	if (g_uwCensusByClass != NULL)
+		ComputeUnwalkNote(g_uwCensusByClass[classId], reason);
+}
+
+void zx::netsnapshot::snap_UnwalkWindowEnd()
+{
+	if (g_uwCensusByClass != NULL)
+		memset(g_uwCensusByClass, 0, SNAP_MAXID * sizeof(SnapUnwalkTally));
+}
+
 static TArray<SnapEntityState> g_capture;
 static TArray<BYTE> g_capturePriority;		// parallel to g_capture, server-only
 static TArray<BYTE>		g_deltaBuf;
@@ -3579,6 +3604,8 @@ static void snap_Init()
 	memset(g_brCensusByClass, 0, SNAP_MAXID * sizeof(SnapBranchTally));
 	g_dcCensusByClass = new SnapDirtyClassTally[SNAP_MAXID];
 	memset(g_dcCensusByClass, 0, SNAP_MAXID * sizeof(SnapDirtyClassTally));
+	g_uwCensusByClass = new SnapUnwalkTally[SNAP_MAXID];
+	memset(g_uwCensusByClass, 0, SNAP_MAXID * sizeof(SnapUnwalkTally));
 	memset(g_prevPresent, 0, SNAP_MAXID);
 	memset(g_curPresent, 0, SNAP_MAXID);
 	memset(g_idleTics, 0, SNAP_MAXID * sizeof(WORD));
@@ -4553,6 +4580,37 @@ DEV_MODE_CCMD(fua_snap_dirtyclasses)
 		++listed;
 	}
 	Printf("fua_snap_dirtyclasses: %u classes listed, over this report window\n", listed);
+}
+
+// [Kaori-Chani] The unwalkable census's classes over this report window, most underivable first.
+DEV_MODE_CCMD(fua_snap_unwalkable)
+{
+	if (NETWORK_GetState() != NETSTATE_SERVER)
+	{
+		Printf("fua_snap_unwalkable is only available on a server.\n");
+		return;
+	}
+	if (g_uwCensusByClass == NULL)
+		return;
+	const FString filter = (argv.argc() > 1) ? argv[1] : "";
+	static unsigned int s_order[SNAP_MAXID];
+	unsigned int n = 0, listed = 0;
+	ComputeUnwalkTop(g_uwCensusByClass, SNAP_MAXID, s_order, SNAP_MAXID, n);
+	for (unsigned int k = 0; k < n; ++k)
+	{
+		const SnapUnwalkTally & t = g_uwCensusByClass[s_order[k]];
+		const FString name = snap_PropClassName((unsigned short)s_order[k]);
+		if (filter.IsNotEmpty() && (strstr(name.GetChars(), filter.GetChars()) == NULL))
+			continue;
+		FString reasons;
+		for (int r = 0; r < SNAPUW_REASONS; ++r)
+			if (t.byReason[r] > 0)
+				reasons.AppendFormat(", %s %u", ComputeUnwalkReasonName(r), t.byReason[r]);
+		Printf("  %-26s %6u of %u decisions underivable%s\n", name.GetChars(),
+			ComputeUnwalkCount(t), t.decisions, reasons.GetChars());
+		++listed;
+	}
+	Printf("fua_snap_unwalkable: %u classes listed, over this report window\n", listed);
 }
 
 //*****************************************************************************

@@ -1588,6 +1588,45 @@ void zx::netsnapshot::snap_MaybeReport()
 			}
 		}
 
+		// [Kaori-Chani] The unwalkable census: why the decisions above were not derivable, with
+		// the classes most often so and each one's main reason.
+		if (fua_snap_appear_predict && (g_uwCensusByClass != NULL))
+		{
+			SnapUnwalkTally total = {};
+			for (unsigned int c = 0; c < SNAP_MAXID; ++c)
+			{
+				total.decisions += g_uwCensusByClass[c].decisions;
+				for (int r = 0; r < SNAPUW_REASONS; ++r)
+					total.byReason[r] += g_uwCensusByClass[c].byReason[r];
+			}
+			FString reasons;
+			for (int r = 0; r < SNAPUW_REASONS; ++r)
+				if (total.byReason[r] > 0)
+					reasons.AppendFormat("%s%s %u", reasons.IsEmpty() ? "" : ", ",
+						ComputeUnwalkReasonName(r), total.byReason[r]);
+			unsigned int top[SNAP_ENTERCLASS_REPORT];
+			unsigned int nTop = 0;
+			ComputeUnwalkTop(g_uwCensusByClass, SNAP_MAXID, top, SNAP_ENTERCLASS_REPORT, nTop);
+			FString most;
+			for (unsigned int k = 0; k < nTop; ++k)
+			{
+				const SnapUnwalkTally & t = g_uwCensusByClass[top[k]];
+				const int mainReason = ComputeUnwalkMainReason(t);
+				const PClass * pType = NETWORK_GetClassFromIdentification((unsigned short)top[k]);
+				most.AppendFormat("%s%s %u of %u (%.0f%% %s)", most.IsEmpty() ? "" : ", ",
+					(pType != NULL) ? pType->TypeName.GetChars() : "?", ComputeUnwalkCount(t),
+					t.decisions, 100.0 * t.byReason[mainReason] / ComputeUnwalkCount(t),
+					ComputeUnwalkReasonName(mainReason));
+			}
+			const unsigned int under = ComputeUnwalkCount(total);
+			snap_Say("[snap] unwalkable: %u of %u decisions (%.1f%%) | %s | most: %s"
+				" (fua_snap_unwalkable lists them)\n", under, total.decisions,
+				(total.decisions > 0) ? 100.0 * under / total.decisions : 0.0,
+				reasons.IsEmpty() ? "none" : reasons.GetChars(),
+				most.IsEmpty() ? "none" : most.GetChars());
+		}
+		snap_UnwalkWindowEnd();
+
 		{
 			unsigned int rSeen = 0, rHist[5];
 			ReentryStats(rSeen, rHist, true);
