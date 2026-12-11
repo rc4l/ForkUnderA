@@ -22,8 +22,6 @@ struct ZxClassFields
 
 	FState *SeeState = NULL;
 	fixed_t RipperDamageFactor = 0;	// [MGOOOOOO] Compounded per repeat hit on the same victim (FRACUNIT for none).
-	fixed_t bouncefactor = 0;
-	fixed_t wallbouncefactor = 0;
 	fixed_t pushfactor = 0;
 	int projectileKickback = 0;
 	// [rc4l] MBF21 damage groups, 0 for vanilla (features/mbf21/computation/damage_groups_compute).

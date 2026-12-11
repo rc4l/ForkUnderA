@@ -14,7 +14,7 @@ export const ED = { [PARENT]: 15096, [CHILD]: 15097, [HEIR]: 15098 };
 // [Doruk-Aksoy] The statue the script changes, its sibling, the child that sets its own accuracy, the heir that sets nothing, and the one spawned after the change.
 export const TID = { changed: 31, sibling: 32, child: 33, heir: 34, spawned: 35, skip: 36 };
 // [Doruk-Aksoy] GetActorProperty's numbers (p_acs.cpp APROP_), GetUserVariable, and acs-fields' GetField.
-export const APROP = { score: 22, accuracy: 33, stamina: 34, damageFactor: 24, damageMultiplier: 43, seeSound: 5, activeSound: 9, mass: 32 };
+export const APROP = { score: 22, accuracy: 33, stamina: 34, damageFactor: 24, damageMultiplier: 43, seeSound: 5, activeSound: 9, mass: 32, bounceFactor: 63, wallBounceFactor: 64 };
 const FN = { GetUserVariable: 25, GetField: 24030, GetActorHandle: HANDLES.GetActorHandle };
 export const CLASS = { accuracy: 11, stamina: 22, ripperLevel: 3, childAccuracy: 44, bounce: 0.5, childBounce: 0.125, wallBounce: 0.25, push: 0.5, kickback: 7,
   painThreshold: 5, defThreshold: 9, damageFactor: 0.5, damageMultiply: 2, childDamageFactor: 0.25 };
@@ -22,7 +22,7 @@ export const CLASS = { accuracy: 11, stamina: 22, ripperLevel: 3, childAccuracy:
 export const ACTOR_DAMAGE = { painThreshold: 0, defThreshold: 100, damageFactor: 1, damageMultiply: 1 };
 // [Doruk-Aksoy] Actor's own WallBounceFactor (actor.txt), which skip_super hands back.
 export const ACTOR_WALL_BOUNCE = 0.75;
-export const CHANGED = { score: 77, accuracy: 78, stamina: 79, damageFactor: 0.75, damageMultiply: 3, mass: 999, seeSound: "zxrare/changed" };
+export const CHANGED = { score: 77, accuracy: 78, stamina: 79, damageFactor: 0.75, damageMultiply: 3, mass: 999, seeSound: "zxrare/changed", bounce: 0.875, wallBounce: 0.625 };
 // [Doruk-Aksoy] The fields moved into the block from the actor, read beside Mass, which stays on it, the child setting its own Mass and SeeSound.
 export const MOVED = { mass: 321, childMass: 654, meleeThreshold: 48, maxTargetRange: 900, seeSound: "zxrare/see", childSeeSound: "zxrare/childsee", activeSound: "zxrare/active" };
 // [Doruk-Aksoy] Actor's own Mass (actor.txt), which skip_super hands back.
@@ -108,6 +108,7 @@ export const READ = {
   damageSum: (tid) => callFunc(FN.GetUserVariable, [tid, S.user_damage]),
   movedSum: (tid) => callFunc(FN.GetUserVariable, [tid, S.user_moved]),
   sound: ([tid, prop, name]) => callFunc(ACSF.CheckActorProperty, [tid, prop, S[name]]),
+  check: ([tid, prop, value]) => callFunc(ACSF.CheckActorProperty, [tid, prop, value]),
   field: ([tid, name]) => callFunc(FN.GetField, [callFunc(FN.GetActorHandle, [tid]), name]),
   count: (tid) => [PCD.PUSHNUMBER, 0, PCD.PUSHNUMBER, tid, PCD.THINGCOUNT],
   accuracySum: (tids) => [PCD.PUSHNUMBER, 0, ...tids.flatMap((tid) => [PCD.PUSHNUMBER, tid, PCD.PUSHNUMBER, APROP.accuracy, PCD.GETACTORPROPERTY, PCD.ADD])],
@@ -124,19 +125,22 @@ const classChecks = (name, tid, accuracy) => [
 export const bounceSum = (bounce, wall = CLASS.wallBounce) => Math.trunc(bounce * 1000 + wall * 100);
 // [Doruk-Aksoy] What user_class holds: pushfactor, ProjectileKickback and whether PainType is the parent's, read through DECORATE expressions.
 export const classSum = (ownPain) => CLASS.push * 1000 + CLASS.kickback + (ownPain ? 10000 : 0);
-const fieldChecks = (name, tid, bounce = CLASS.bounce, ownPain = true) => [
-  [`the ${name}'s DECORATE bounce factors`, "bounce", tid, bounceSum(bounce)],
+const fieldChecks = (name, tid, bounce = CLASS.bounce, ownPain = true, wall = CLASS.wallBounce) => [
+  [`the ${name}'s DECORATE bounce factors`, "bounce", tid, bounceSum(bounce, wall)],
   [`the ${name}'s DECORATE pushfactor, kickback and pain type`, "classSum", tid, classSum(ownPain)],
   [`the ${name}'s bouncefactor field`, "field", [tid, S.bouncefactor], FIXED(bounce)],
-  [`the ${name}'s wallbouncefactor field`, "field", [tid, S.wallbouncefactor], FIXED(CLASS.wallBounce)],
+  [`the ${name}'s wallbouncefactor field`, "field", [tid, S.wallbouncefactor], FIXED(wall)],
 ];
-// [Doruk-Aksoy] The fields each class holds for all its actors (FActorInfo::Fields), a run of their own since a counter holds 30 checks.
+// [Doruk-Aksoy] The fields each class holds for all its actors (FActorInfo::Fields) and the bounce factors, which script 1 changes on one statue, a run of their own since a counter holds 30 checks.
 export const CLASS_CHECKS = [
-  ...fieldChecks("changed statue", TID.changed),
+  ...fieldChecks("changed statue", TID.changed, CHANGED.bounce, true, CHANGED.wallBounce),
   ...fieldChecks("sibling", TID.sibling),
   ...fieldChecks("child", TID.child, CLASS.childBounce, false),
   ...fieldChecks("heir", TID.heir),
   ...fieldChecks("spawned statue", TID.spawned),
+  ["the changed statue's APROP_FUA_BounceFactor", "prop", [TID.changed, APROP.bounceFactor], FIXED(CHANGED.bounce)],
+  ["the changed statue's APROP_FUA_WallBounceFactor, checked", "check", [TID.changed, APROP.wallBounceFactor, FIXED(CHANGED.wallBounce)], 1],
+  ["the sibling's APROP_FUA_BounceFactor, its class's", "prop", [TID.sibling, APROP.bounceFactor], FIXED(CLASS.bounce)],
   ["the skip_super class's wallbouncefactor field, Actor's own", "field", [TID.skip, S.wallbouncefactor], FIXED(ACTOR_WALL_BOUNCE)],
 ];
 // [Doruk-Aksoy] What user_damage holds for an actor's damage factor and multiplier and its class's pain and chase thresholds, read through a DECORATE expression.
@@ -194,12 +198,13 @@ export const CHECKS = [
   ["every grown parent's accuracy beside its child's", "accuracySum", GROWN_TIDS, GROWN.count * CLASS.accuracy],
 ];
 
-// [Doruk-Aksoy] Script 1: one statue's score, accuracy, stamina, damage factor and multiplier, Mass and SeeSound change, then another of its class is spawned.
+// [Doruk-Aksoy] Script 1: one statue's score, accuracy, stamina, damage factor and multiplier, Mass, SeeSound and bounce factors change, then another of its class is spawned.
 function changeStatue() {
   const set = (prop, value) => [PCD.PUSHNUMBER, TID.changed, PCD.PUSHNUMBER, prop, PCD.PUSHNUMBER, value, PCD.SETACTORPROPERTY];
   return [...set(APROP.score, CHANGED.score), ...set(APROP.accuracy, CHANGED.accuracy), ...set(APROP.stamina, CHANGED.stamina),
     ...set(APROP.damageFactor, FIXED(CHANGED.damageFactor)), ...set(APROP.damageMultiplier, FIXED(CHANGED.damageMultiply)),
     ...set(APROP.mass, CHANGED.mass), ...set(APROP.seeSound, S[CHANGED.seeSound]),
+    ...set(APROP.bounceFactor, FIXED(CHANGED.bounce)), ...set(APROP.wallBounceFactor, FIXED(CHANGED.wallBounce)),
     ...callFunc(ACSF.SpawnForced, [S[PARENT], FIXED(SPAWN_AT.x), FIXED(SPAWN_AT.y), 0, TID.spawned, 0]), PCD.DROP, PCD.TERMINATE];
 }
 

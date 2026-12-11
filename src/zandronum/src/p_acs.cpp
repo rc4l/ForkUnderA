@@ -5258,6 +5258,19 @@ void DLevelScript::DoSetActorProperty (AActor *actor, int property, int value)
 		}
 		break;
 
+	// [Doruk-Aksoy] Sent when it changed, since a client bounces its own copy of a missile.
+	case APROP_FUA_BounceFactor:
+	case APROP_FUA_WallBounceFactor:
+	{
+		fixed_t ZxActorExt::*field = ( property == APROP_FUA_BounceFactor ) ? &ZxActorExt::bouncefactor : &ZxActorExt::wallbouncefactor;
+		if ( actor->Ext().*field != fixed_t::FromRaw( value ))
+		{
+			actor->SetExt( field, fixed_t::FromRaw( value ));
+			zx::netreplication::SendThingProperty( actor, property );
+		}
+		break;
+	}
+
 	// [MGOOOOOO] features/burrow: sent when it changed, since a client burrows its own copy of a bouncer.
 	case APROP_FUA_BurrowDistance:
 	case APROP_FUA_BurrowEnterTime:
@@ -5414,6 +5427,8 @@ int DLevelScript::GetActorProperty (int tid, int property)
 	case APROP_FriendlySeeBlocks:	return zx::acsparity::FriendlySeeBlocks(actor);
 	case APROP_WaterDepth:	return zx::acsparity::WaterDepth(actor);
 	case APROP_FUA_ThruBits:	return static_cast<int>(actor->ThruBits);
+	case APROP_FUA_BounceFactor:	return actor->Ext().bouncefactor.Raw();
+	case APROP_FUA_WallBounceFactor:	return actor->Ext().wallbouncefactor.Raw();
 	case APROP_FUA_BurrowDistance:
 	case APROP_FUA_BurrowEnterTime:
 	case APROP_FUA_BurrowExitTime:
@@ -5484,6 +5499,8 @@ int DLevelScript::CheckActorProperty (int tid, int property, int value)
 		case APROP_FUA_BurrowCount:
 		case APROP_FUA_StickHostAlpha:
 		case APROP_FUA_HitSides:
+		case APROP_FUA_BounceFactor:
+		case APROP_FUA_WallBounceFactor:
 		case APROP_RejumpDelay:	// [rc4l] upstream left it out, so CheckActorProperty always said no
 			return (GetActorProperty(tid, property) == value);
 

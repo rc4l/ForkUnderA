@@ -68,6 +68,10 @@ export const CHECKS = [
   // [Doruk-Aksoy] UZDoom's writable members, written as they are, compounded and incremented, args elements among them, one by an index run once.
   { id: "memberwrite", what: "native members assigned, compounded and incremented",
     states: [block(`speed = 12; speed *= 2; gravity = 0.25; mass = 300; mass += 50; accuracy = 7; accuracy++; args[2] = 9; args[2] += 1; special = 80; health = 500; health -= 100; reactiontime = 3; score = 42; user_i = 1; args[user_i++] = 4; if (user_i == 2 && args[1] == 4 && abs(speed - 24) < 0.01 && abs(gravity - 0.25) < 0.01 && mass == 350 && accuracy == 8 && args[2] == 10 && special == 80 && health == 400 && reactiontime == 3 && score == 42) { ${PASS} } ${FAIL}`)] },
+  // [Doruk-Aksoy] Bounce factors written on one actor, whose twin of the same class, spawned after, still holds the class's.
+  { id: "bounceown", what: "bounce factors written on one actor and not its class",
+    states: [block(`if (!IsPointerEqual(AAPTR_MASTER, AAPTR_NULL)) { return state("Twin"); } bouncefactor = 0.25; wallbouncefactor *= 0.5; A_SpawnItemEx("ZxBlk_bounceown", 0, 0, 0, 0, 0, 0, 0, SXF_NOCHECKPOSITION | SXF_SETMASTER); if (abs(bouncefactor - 0.25) < 0.01 && abs(wallbouncefactor - 0.375) < 0.01) { ${PASS} } ${FAIL}`),
+      "Twin:", "TNT1 A 1", block(`if (abs(bouncefactor - 0.7) < 0.01 && abs(wallbouncefactor - 0.75) < 0.01) { return state("Null"); } ${FAIL}`)] },
   { id: "barename", what: "a cvar and a class named by a bare word", states: [block(`if (GetCVar(sv_gravity) > 0 && GetCVar(sv_gravity) == GetCVar("sv_gravity") && CountInv(Clip) == 0 && CheckClass(Actor, AAPTR_DEFAULT, true) && !CheckClass(DoomImp) && CheckClass("Actor", 0, 1)) { ${PASS} } ${FAIL}`)] },
   { id: "statetruth", what: "a jump's state as a truth value", states: [block(`if (!A_Jump(0, "Failed") && A_Jump(256, "Null") && (A_Jump(256, "Null") ? 1 : 0) == 1) { ${PASS} } ${FAIL}`)] },
   { id: "casts", what: "bool(), int() and float() casts", states: [block(`user_i = int(2.7); user_f = float(3) / 2; if (user_i == 2 && abs(user_f - 1.5) < 0.001 && bool(5) == 1 && bool(0) == 0) { ${PASS} } ${FAIL}`)] },
@@ -111,11 +115,11 @@ export const LOOKS = { cls: "ZxBlockLooks", num: FIRST_NUM + 200, at: { x: 1024,
 // [Doruk-Aksoy] An actor whose block writes every member the server sends a client by its own command, each of which every instance must hold as written.
 export const FIELDS = { cls: "ZxBlockFields", num: FIRST_NUM + 201, at: { x: 1024, y: 1800 },
   want: { health: 321, hgt: 40, grav: 0.5, clip: 3, thru: 5, "members.speed": 10, "members.friction": 0.5, "members.step": 30, "members.drop": 40,
-    "members.special": 80, "members.react": 3, "members.args.1": 8 } };
+    "members.special": 80, "members.react": 3, "members.args.1": 8, "members.bounce": 0.25, "members.wallbounce": 0.5 } };
 // [Doruk-Aksoy] Each actor every instance must hold with its written fields, judged by world.actors' keys (a dotted one inside its members).
 export const HELD = [LOOKS, FIELDS];
 const HELD_DECORATE = actorDef(LOOKS.cls, ["+NOGRAVITY"], ["TNT1 A 2", "TNT1 A 0 { alpha = 0.5; scalex *= 2; scaley = 3; angle = 90; angle += 45; }", "TNT1 A -1", "Stop"], LOOKS.num)
-  + actorDef(FIELDS.cls, ["+NOGRAVITY"], ["TNT1 A 2", "TNT1 A 0 { health = 321; height = 40; gravity = 0.5; floorclip = 3; thrubits = 5; speed = 9; speed += 1; friction = 0.5; maxstepheight = 30; maxdropoffheight = 40; special = 80; args[1] = 7; args[1]++; reactiontime = 3; }", "TNT1 A -1", "Stop"], FIELDS.num);
+  + actorDef(FIELDS.cls, ["+NOGRAVITY"], ["TNT1 A 2", "TNT1 A 0 { health = 321; height = 40; gravity = 0.5; floorclip = 3; thrubits = 5; speed = 9; speed += 1; friction = 0.5; maxstepheight = 30; maxdropoffheight = 40; special = 80; args[1] = 7; args[1]++; reactiontime = 3; bouncefactor = 0.25; wallbouncefactor = 0.5; }", "TNT1 A -1", "Stop"], FIELDS.num);
 const pick = (a, key) => key.split(".").reduce((o, k) => (o == null ? undefined : o[k]), a);
 
 export const checkClass = (c) => `ZxBlk_${c.id}`;
@@ -285,10 +289,8 @@ export const SETTLE_TICS = 70;
 
 // [Doruk-Aksoy] Blocks that stop the load, each with the message it must stop with (uzdoomError where UZDoom words it otherwise); a fua one UZDoom loads.
 export const REFUSALS = [
-  // [Doruk-Aksoy] A member UZDoom keeps read-only, which ours names the action that writes it for, and one this engine keeps once for its class, which UZDoom writes.
+  // [Doruk-Aksoy] A member UZDoom keeps read-only, which ours names the action that writes it for.
   { id: "readonly", what: "a read-only native member", states: ["TNT1 A 0 { x = 5; }"], error: "'x' is read-only; use A_Warp", uzdoomError: "Expression must be a modifiable value" },
-  { id: "classmember", what: "a native member kept once for its class", fua: true, states: ["TNT1 A 0 { bouncefactor = 0.5; }"],
-    error: "'bouncefactor' is kept once for the whole class here and cannot be assigned in a { } block" },
   { id: "breakoutside", what: "a break outside a loop", states: ["TNT1 A 0 { break; }"], error: "'break' outside of a loop" },
   { id: "continueoutside", what: "a continue outside a loop", states: ["TNT1 A 0 { continue; }"], error: "'continue' outside of a loop" },
   { id: "somepaths", what: "a state returned on some paths and the end reached on others", states: ['TNT1 A 0 { if (health > 0) { return state("Spawn"); } }'], error: "Return type mismatch" },

@@ -308,6 +308,8 @@ void SendActorField(AActor *actor, zx::decorateblocks::FieldSend send)
 	case kSendGravity: SERVERCOMMANDS_SetThingGravity(actor); break;
 	case kSendFloorClip: SERVERCOMMANDS_SetThingFloorClip(actor); break;
 	case kSendHeight: SERVERCOMMANDS_SetThingSize(actor, ACTORSIZE_HEIGHT); break;
+	case kSendBounceFactor: SERVERCOMMANDS_SetThingProperty(actor, APROP_FUA_BounceFactor); break;
+	case kSendWallBounceFactor: SERVERCOMMANDS_SetThingProperty(actor, APROP_FUA_WallBounceFactor); break;
 	case kSendNone: break;
 	}
 }
