@@ -55,8 +55,33 @@ TEST(ComputeStartSoundChannel, PassesTheChannelFlags)
 	EXPECT_EQ(ComputeStartSoundChannel(kWeapon, ZX_CHAN_LISTENERZ | ZX_CHAN_MAYBE_LOCAL | ZX_CHAN_UI | ZX_CHAN_NOPAUSE),
 		kWeapon | ZX_CHAN_LISTENERZ | ZX_CHAN_MAYBE_LOCAL | ZX_CHAN_UI | ZX_CHAN_NOPAUSE);
 	EXPECT_EQ(ComputeStartSoundChannel(kBody, ZX_CHAN_SINGULAR), kBody | ZX_CHAN_SINGULAR);
-	EXPECT_EQ(ComputeStartSoundChannel(kBody, ZX_CHAN_LOOP | ZX_CHAN_LOCAL | 65536), kBody);
+	EXPECT_EQ(ComputeStartSoundChannel(kBody, ZX_CHAN_TRANSIENT | ZX_CHAN_FORCE), kBody | ZX_CHAN_TRANSIENT | ZX_CHAN_FORCE);
+	EXPECT_EQ(ComputeStartSoundChannel(kBody, ZX_CHAN_LOOP | ZX_CHAN_LOCAL | ZX_CHAN_RUMBLE | ZX_CHAN_NORUMBLE), kBody);
 	EXPECT_EQ(ComputeStartSoundChannel(12, 0), kBody);
+}
+
+// [Doruk-Aksoy] While sound is paused a plain one-shot never starts, so it cannot burst out on unpause; CHANF_FORCE starts it anyway.
+TEST(ComputePauseBlocksStart, OnlyAPlainOneShotWaitsOutThePause)
+{
+	EXPECT_FALSE(ComputePauseBlocksStart(0, false));
+	EXPECT_FALSE(ComputePauseBlocksStart(ZX_CHAN_FORCE, false));
+	EXPECT_TRUE(ComputePauseBlocksStart(0, true));
+	EXPECT_TRUE(ComputePauseBlocksStart(ZX_CHAN_OVERLAP | ZX_CHAN_TRANSIENT, true));
+	EXPECT_FALSE(ComputePauseBlocksStart(ZX_CHAN_FORCE, true));
+	EXPECT_FALSE(ComputePauseBlocksStart(ZX_CHAN_LOOP, true));
+	EXPECT_FALSE(ComputePauseBlocksStart(ZX_CHAN_UI, true));
+	EXPECT_FALSE(ComputePauseBlocksStart(ZX_CHAN_NOPAUSE, true));
+}
+
+// [Doruk-Aksoy] A savegame keeps every playing channel but forgettable, UI and CHANF_TRANSIENT ones, so a transient loop is gone after a load.
+TEST(ComputeChannelSaved, TransientChannelsAreLeftOutOfTheSave)
+{
+	EXPECT_TRUE(ComputeChannelSaved(0));
+	EXPECT_TRUE(ComputeChannelSaved(ZX_CHAN_LOOP | ZX_CHAN_FORCE | ZX_CHAN_NOPAUSE));
+	EXPECT_FALSE(ComputeChannelSaved(ZX_CHAN_TRANSIENT));
+	EXPECT_FALSE(ComputeChannelSaved(ZX_CHAN_LOOP | ZX_CHAN_TRANSIENT));
+	EXPECT_FALSE(ComputeChannelSaved(ZX_CHAN_UI));
+	EXPECT_FALSE(ComputeChannelSaved(ZX_CHAN_FORGETTABLE));
 }
 
 // [Doruk-Aksoy] Without overlap a new loop replaces the slot's, as clients replace it.
