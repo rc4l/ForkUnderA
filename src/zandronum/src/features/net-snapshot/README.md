@@ -998,8 +998,8 @@ Each hook is one call from a stock file into the module, listed here as it lands
     keep a whole degree exact; the BAM's top 16 bits would draw 30 as 30.001. A child that sets
     them through `AAPTR_MASTER` reaches the mirror this way, a pointer no client holds
     (`decorateuzdoom`'s `ZxLiveViewMaster` and `ZxLiveSpriteMaster`).
-  - With these the body is at 252 of the 255 its length byte counts: a further field needs the
-    length widened first.
+  - With these the body came to 252 of the 255 a length byte counts; v39's wide length
+    (`SNAP_EVLEN_WIDE`) has since lifted that limit, so a further field needs no widening.
   - Only what the entity holds away from its class travels: a flag left out means the class
     default, which a mirror spawned from that class already has. A class's material is the one
     its DECORATE `fua_Material` names, resolved as `InitActor` resolves it, on both ends: the

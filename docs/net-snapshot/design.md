@@ -1616,7 +1616,7 @@ args) number 0 on Chillax MAP13 and Sunder MAP11 and up to half a map's entities
 content (grass, lights, gibs), but cost 0.0-0.1 records a tic a client after the join, so a list
 would save only their enter records at a join. Decided with Phase 6's bulk baseline.
 
-**Mirror spawns.** A client-side spawn - `A_SpawnItemEx` with `SXF_CLIENTSIDE`, or any of the four
+**Mirror spawns.** A client-side spawn - `A_SpawnItemEx` with `SXF_CLIENTSIDE`, or any of the nine
 spawners on a `+CLIENTSIDEONLY` class - is never made by the server, so a mirror runs exactly those
 actions:
 - **Gate in `SetState`**: `nofunction`, `g_bSnapMirrorSpawns` up, `this` a `NETFL_MIRROR`, and a
@@ -2781,9 +2781,12 @@ moment it happens, so a 2-6 tic transient can be partly missed even when the eve
 #### Known limits
 
 **Mirror spawns (§6.3).**
-- Only the nine spawner actions run on a mirror, so client-side ACS a state starts has no producer.
-  Phase 6 step 3c2 closed native `Tick` effects, a fast projectile's trail and rocket and grenade
-  smoke being each client's own (§6.1), or placed them, as the speed trail below.
+- Only the nine spawner actions run on a mirror, so `A_ClientsideACSExecute` in a state has no
+  producer. A client-side script that `ACS_Execute`, `ACS_NamedExecute` or `A_CallSpecial` starts
+  has one: the server's actor runs the state and sends `ACSScriptExecute`, which each client runs
+  with the mirror as its activator. Phase 6 step 3c2 closed native `Tick` effects, a fast
+  projectile's trail and rocket and grenade smoke being each client's own (§6.1), or placed them,
+  as the speed trail below.
 - At level 3 no client draws another player's speed trail. The remote pawn is a hidden copy, whose
   `Tick` returns before `APowerSpeed::DoEffect`, and it is placed, never given velocity. The
   trail's mirror drew TNT1A before the trail lost its NetID, so nothing visible was lost. Step 6
@@ -2792,10 +2795,12 @@ moment it happens, so a 2-6 tic transient can be partly missed even when the eve
   every mirror has it forced, so a server script's change to it neither stops nor starts the smoke.
 - A mirror never runs `A_Jump`, so it follows the default chain; a branch state's spawns come only
   from a record's jump, late, and random tail variants lean to the default branch.
-- `A_SetUserVar` never runs on a mirror, so a spawner parameter reading a user variable sees the
-  class default.
-- A mirror's health is the class default; only client-side ACS could read it. `SNAPMISC_CORPSE` can
-  set it to 0 if that ever matters.
+- No user variable crosses the wire, so a mirror's user variables start at the class default, 0.
+  The setters run on a mirror only inside a `{ }` block that spawns, which runs every call it
+  holds; elsewhere a spawner parameter reading a user variable sees the class default.
+- At level 3 a non-player mirror's health is the server's, its class base plus the health group's
+  difference (`ghost_TakeHealth`). Below level 3 the server sends `SetThingHealth` to the hidden
+  legacy copy, so the mirror keeps the class default, which only client-side ACS could read.
 - Below ~35 fps eight frames exceed the 8-tic advance clamp, and a FAR mirror loses the tics past
   it, their spawns included.
 - A misprediction can double or miss one spawn; the jump and resync counts bound it.
