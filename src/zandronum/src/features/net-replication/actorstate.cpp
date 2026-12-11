@@ -104,8 +104,13 @@ void SendMapTotals(bool monsters, bool items, bool secrets)
 
 void SendDeathHealth(AActor *actor)
 {
-	if (actor != NULL && zx::net::IsServer() && ComputeSendsDeathHealth(actor->player != NULL, zx::netsnapshot::SuppressesLegacy(actor, SNAPLEGACY_ANIM)))
+	if (actor == NULL || !zx::net::IsServer())
+		return;
+	const bool suppressed = zx::netsnapshot::SuppressesLegacy(actor, SNAPLEGACY_ANIM);
+	if (ComputeSendsDeathHealth(actor->player != NULL, suppressed))
 		SERVERCOMMANDS_SetThingHealth(actor);
+	if (ComputeSendsDeathKillCount(actor->player != NULL, suppressed, actor->CountsAsKill()))
+		SERVERCOMMANDS_SetMapNumKilledMonsters();
 }
 
 void SendThingFrame(AActor *actor, FState *state)

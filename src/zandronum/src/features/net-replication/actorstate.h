@@ -16,7 +16,7 @@ namespace zx { namespace attachlight { struct UserLight; } }
 
 namespace zx { namespace netreplication {
 
-// [Doruk-Aksoy] A non-player that died, on a server: its health to every client when the snapshot suppresses the KillThing that carried it (ComputeSendsDeathHealth).
+// [Doruk-Aksoy] A non-player that died, on a server: its health, and the map's kills where it counted, to every client when the snapshot suppresses the KillThing that carried them.
 void SendDeathHealth(AActor *actor);
 
 // [rc4l] An actor took damage and lived, on a server: its health goes to every client at the tic's end (ComputeSendsWoundedHealth).
