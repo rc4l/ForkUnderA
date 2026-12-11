@@ -67,6 +67,7 @@
 #include "features/net-snapshot/computation/idcensus_compute.h"
 #include "features/net-snapshot/computation/uvcensus_compute.h"
 #include "features/net-snapshot/computation/tgtcensus_compute.h"
+#include "features/net-snapshot/computation/dirtycls_compute.h"
 #include "features/net-snapshot/computation/missileprobe_compute.h"	// [Kaori-Chani] the turns
 #include "features/net-snapshot/computation/anim_compute.h"	// [Kaori-Chani] ComputeDeathEntry
 #include "features/actormaterials/actormaterials.h"	// MaterialName, for a props slot
@@ -3032,6 +3033,7 @@ SnapUserVarTally* g_uvCensusByClass = NULL;	// [Kaori-Chani] the user-variable c
 SnapTargetTally* g_tgtCensusByClass = NULL;	// [Kaori-Chani] the monster target census's window
 SnapBranchTally* g_brCensusByClass = NULL;	// [Kaori-Chani] the branch census's window
 SnapBranchArrival g_brArrival = {};	// [Kaori-Chani] and its branches' arrival at clients
+SnapDirtyClassTally* g_dcCensusByClass = NULL;	// [Kaori-Chani] the dirty census's window
 }} // namespace zx::netsnapshot
 
 // [Kaori-Chani] The id census: by id, its flags and the actor holding it, beside the class tally
@@ -3320,6 +3322,9 @@ namespace zx { namespace netsnapshot {
 SnapStats g_stats;
 }} // namespace zx::netsnapshot
 
+// [Kaori-Chani] The dirty census by class names its groups in the order below.
+static_assert(SNAPDC_GROUPS == SNAP_GROUP_COUNT, "dirtycls_compute.h's groups are the snapshot's");
+
 // Attributes a dirty record's mask to its groups (not an enter's: all).
 static void snap_TallyGroups(WORD mask, const SnapEntityState& st)
 {
@@ -3328,14 +3333,27 @@ static void snap_TallyGroups(WORD mask, const SnapEntityState& st)
 		SNAPGRP_POS, SNAPGRP_POSZ, SNAPGRP_ANG, SNAPGRP_VELMISC, SNAPGRP_APPEAR, SNAPGRP_RENDER,
 		SNAPGRP_HEALTH, SNAPGRP_TID, SNAPGRP_FLAGS, SNAPGRP_SIZE, SNAPGRP_FLOORCLIP
 	};
+	unsigned int grpBytes[SNAP_GROUP_COUNT] = {};
+	unsigned int grpMask = 0;
 	for (unsigned int g = 0; g < SNAP_GROUP_COUNT; ++g)
 	{
 		if (mask & bits[g])
 		{
+			grpBytes[g] = GroupBytesFor(ServerMapFrame(), bits[g], st);
+			grpMask |= 1u << g;
 			++g_stats.grpRecs[g];
-			g_stats.grpBytes[g] += GroupBytesFor(ServerMapFrame(), bits[g], st);
+			g_stats.grpBytes[g] += grpBytes[g];
 		}
 	}
+	// [Kaori-Chani] And the dirty census by class, by the class the capture took.
+	if (g_dcCensusByClass != NULL)
+		ComputeDirtyClassNote(g_dcCensusByClass[st.classId], grpMask, grpBytes);
+}
+
+void zx::netsnapshot::snap_DirtyClassWindowEnd()
+{
+	if (g_dcCensusByClass != NULL)
+		memset(g_dcCensusByClass, 0, SNAP_MAXID * sizeof(SnapDirtyClassTally));
 }
 
 static int g_lastCaptureTic = -1;
@@ -3559,6 +3577,8 @@ static void snap_Init()
 	memset(g_brPending, 0, MAXPLAYERS * SNAP_BRPEND_BYTES);
 	g_brCensusByClass = new SnapBranchTally[SNAP_MAXID];
 	memset(g_brCensusByClass, 0, SNAP_MAXID * sizeof(SnapBranchTally));
+	g_dcCensusByClass = new SnapDirtyClassTally[SNAP_MAXID];
+	memset(g_dcCensusByClass, 0, SNAP_MAXID * sizeof(SnapDirtyClassTally));
 	memset(g_prevPresent, 0, SNAP_MAXID);
 	memset(g_curPresent, 0, SNAP_MAXID);
 	memset(g_idleTics, 0, SNAP_MAXID * sizeof(WORD));
@@ -4501,6 +4521,38 @@ DEV_MODE_CCMD(fua_snap_branches)
 		++listed;
 	}
 	Printf("fua_snap_branches: %u classes listed, over this report window\n", listed);
+}
+
+// [Kaori-Chani] The dirty census's classes over this report window, most bytes first.
+DEV_MODE_CCMD(fua_snap_dirtyclasses)
+{
+	if (NETWORK_GetState() != NETSTATE_SERVER)
+	{
+		Printf("fua_snap_dirtyclasses is only available on a server.\n");
+		return;
+	}
+	if (g_dcCensusByClass == NULL)
+		return;
+	const FString filter = (argv.argc() > 1) ? argv[1] : "";
+	static unsigned int s_order[SNAP_MAXID];
+	unsigned int n = 0, listed = 0;
+	ComputeDirtyClassTop(g_dcCensusByClass, SNAP_MAXID, s_order, SNAP_MAXID, n);
+	for (unsigned int k = 0; k < n; ++k)
+	{
+		const SnapDirtyClassTally & t = g_dcCensusByClass[s_order[k]];
+		const FString name = snap_PropClassName((unsigned short)s_order[k]);
+		if (filter.IsNotEmpty() && (strstr(name.GetChars(), filter.GetChars()) == NULL))
+			continue;
+		FString groups;
+		for (int g = 0; g < SNAPDC_GROUPS; ++g)
+			if (t.grpRecs[g] > 0)
+				groups.AppendFormat(", %s %u (%u B)", ComputeDirtyGroupName(g), t.grpRecs[g],
+					t.grpBytes[g]);
+		Printf("  %-26s %6u dirty records, %u B%s\n", name.GetChars(), t.records, t.bytes,
+			groups.GetChars());
+		++listed;
+	}
+	Printf("fua_snap_dirtyclasses: %u classes listed, over this report window\n", listed);
 }
 
 //*****************************************************************************

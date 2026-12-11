@@ -916,6 +916,28 @@ void zx::netsnapshot::snap_MaybeReport()
 			g_mapFrame.width[0], g_mapFrame.width[1], g_mapFrame.width[2], g_frameClamps);
 	}
 
+	// [Kaori-Chani] The dirty census by class: the classes whose dirty records cost most, as rates
+	// over the window's game time, with the group each one's bytes go to most.
+	if ((g_dcCensusByClass != NULL) && (g_stats.dirtyRecords > 0) && (gameSec > 0.0))
+	{
+		unsigned int top[SNAP_ENTERCLASS_REPORT];
+		unsigned int nTop = 0;
+		ComputeDirtyClassTop(g_dcCensusByClass, SNAP_MAXID, top, SNAP_ENTERCLASS_REPORT, nTop);
+		FString most;
+		for (unsigned int k = 0; k < nTop; ++k)
+		{
+			const SnapDirtyClassTally & t = g_dcCensusByClass[top[k]];
+			const int topGroup = ComputeDirtyClassTopGroup(t);
+			const PClass * pType = NETWORK_GetClassFromIdentification((unsigned short)top[k]);
+			most.AppendFormat("%s%s %.1f/s %.0f B/s (%s %.0f%%)", most.IsEmpty() ? "" : ", ",
+				(pType != NULL) ? pType->TypeName.GetChars() : "?", t.records / gameSec,
+				t.bytes / gameSec, ComputeDirtyGroupName(topGroup), ((t.bytes > 0)
+				&& (topGroup >= 0)) ? 100.0 * t.grpBytes[topGroup] / t.bytes : 0.0);
+		}
+		snap_Say("[snap] dirty by class: %s (fua_snap_dirtyclasses lists them)\n",
+			most.GetChars());
+	}
+
 	// Where the dirty bytes go, by group, as a share of dirty records.
 	if (g_stats.dirtyRecords > 0)
 	{
@@ -1852,6 +1874,7 @@ void zx::netsnapshot::snap_MaybeReport()
 	}
 
 	g_stats.Reset();
+	snap_DirtyClassWindowEnd();
 	g_frameClamps = 0;
 }
 
