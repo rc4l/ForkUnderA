@@ -660,20 +660,6 @@ static actionf_p g_cosClientMarks[countof(g_cosClientMarkNames)];
 // cleared, since the answer depends only on the class's states.
 static BYTE* g_classSpawns = NULL;
 
-// Kept short and certain: each changes only how the actor looks, sounds or
-// moves itself, or picks its next state.
-static const char* const g_cosSafeNames[] =
-{
-	"A_FadeOut", "A_FadeIn", "A_FadeTo", "A_SetScale", "A_SetTranslucent",
-	"A_SetAngle", "A_SetPitch", "A_Stop", "A_ScaleVelocity", "A_ChangeVelocity",
-	"A_SetGravity", "A_Gravity", "A_LowGravity", "A_NoGravity",
-	"A_PlaySound", "A_PlaySoundEx", "A_StopSound", "A_StopSoundEx",
-	"A_Jump", "A_JumpIf", "A_SetTics", "A_Weave", "A_SetUserVar", "A_SetUserVarFloat",
-	"A_SetFloorClip", "A_UnSetFloorClip", "A_HideThing", "A_UnHideThing",
-	"A_SetShadow", "A_ClearShadow",
-	"A_CheckFloor", "A_CheckCeiling", "A_CheckRange", "A_CheckSightOrRange",
-};
-
 // The spawner and ACS functions; the client needs them without the rest.
 static void snap_CosFindFuncs()
 {
@@ -722,9 +708,11 @@ static void snap_CosInit()
 		g_cosFlags = new BYTE[SNAP_MAXID];
 		g_cosWhy = new const char*[SNAP_MAXID];
 		g_cosWhat = new const char*[SNAP_MAXID];
-		for (unsigned int i = 0; i < countof(g_cosSafeNames); ++i)
+		unsigned int nSafe = 0;
+		const char* const* safeNames = ComputeCosSafeNames(nSafe);
+		for (unsigned int i = 0; i < nSafe; ++i)
 		{
-			AFuncDesc* pDesc = FindFunction(g_cosSafeNames[i]);
+			AFuncDesc* pDesc = FindFunction(safeNames[i]);
 			if (pDesc != NULL)
 				g_cosSafe.Push(pDesc->Function);
 		}

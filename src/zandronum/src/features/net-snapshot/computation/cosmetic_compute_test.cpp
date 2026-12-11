@@ -4,6 +4,9 @@
 #include "cosmetic_compute.h"
 #include <gtest/gtest.h>
 
+#include <set>
+#include <string>
+
 using namespace zx::netsnapshot;
 
 // [Kaori-Chani] An unflagged class the classifier finds inert, spawned by an actor at events 2,
@@ -46,4 +49,17 @@ TEST(SnapshotCosmetic, AnythingElseStaysTheServers)
 	EXPECT_FALSE(ComputeCosClientMakes(true, false)) << "no client copy runs the action";
 	EXPECT_FALSE(ComputeCosClientMakes(false, true)) << "an action whose spawns travel";
 	EXPECT_FALSE(ComputeCosClientMakes(false, false));
+}
+
+// [Kaori-Chani] Every user-variable setter is safe, the array ones as the scalar ones, and no name
+// is listed twice.
+TEST(SnapshotCosmetic, TheUserVariableSettersAreSafe)
+{
+	unsigned int count = 0;
+	const char* const* names = ComputeCosSafeNames(count);
+	const std::set<std::string> listed(names, names + count);
+	for (const char* setter : { "A_SetUserVar", "A_SetUserVarFloat", "A_SetUserArray",
+		"A_SetUserArrayFloat" })
+		EXPECT_EQ(1u, listed.count(setter)) << setter;
+	EXPECT_EQ((size_t)count, listed.size());
 }
