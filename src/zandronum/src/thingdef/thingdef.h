@@ -131,6 +131,9 @@ struct FStateExpression
 	// or a script from one that does not. Defaulted here rather than at the two sites that
 	// build an entry, so every construction path starts false, including any added since.
 	bool callsSpecial = false;
+	// [Kaori-Chani] features/net-snapshot: resolving this expression read a user variable, for the
+	// user-variable census's classes whose mirrored states pass one.
+	bool readsUserVar = false;
 	// [Doruk-Aksoy] Parsed in a weapon's or an item's state, where self is the player and not the owner.
 	bool selfAmbiguous = false;
 };
@@ -150,7 +153,8 @@ public:
 	int Reserve(int num, const PClass *cls);
 	void Set(int num, FxExpression *x, bool cloned = false);
 	// [Doruk-Aksoy] Set for a parameter parsed (and so resolved) since specialsBefore, marking it when that resolve made a special call.
-	void SetParsed(int num, FxExpression *x, unsigned int specialsBefore);
+	void SetParsed(int num, FxExpression *x, unsigned int specialsBefore,
+		unsigned int userVarsBefore);
 	void Copy(int dest, int src, int cnt);
 	int ResolveAll();
 	FxExpression *Get(int no);
@@ -166,12 +170,21 @@ public:
 		return ((no < expressions.Size()) && expressions[no].callsSpecial)
 			? expressions[no].owner : NULL;
 	}
+	// [Kaori-Chani] features/net-snapshot: whether entry no reads a user variable.
+	bool ReadsUserVar(unsigned int no) const
+	{
+		return (no < expressions.Size()) && expressions[no].readsUserVar;
+	}
 };
 
 extern FStateExpressions StateParams;
 
 // [Doruk-Aksoy] How many line special or script calls have been resolved, for SetParsed.
 unsigned int FxActionSpecialResolveCount();
+
+// [Kaori-Chani] features/net-snapshot: how many user-variable reads have been resolved, for
+// SetParsed.
+unsigned int FxUserVarReadResolveCount();
 
 // [Kaori-Chani] features/net-snapshot: the DECORATE name of an action function, for the
 // cosmetic classifier's report. Defined with the action function table.

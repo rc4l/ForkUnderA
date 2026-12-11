@@ -7335,7 +7335,11 @@ static void SetUserVarFrom(AActor *self, int paramIndex, FName varname, bool arr
 			call != NULL ? call->ScriptPosition.FileName.GetChars() : NULL, call != NULL ? call->ScriptPosition.ScriptLine : 0).c_str());
 		return;
 	}
+	// [Kaori-Chani] The user-variable census counts the write, an action's, from the value before.
+	const double before = zx::decorateuzdoom::LoadUserVar(slot);
 	zx::decorateuzdoom::StoreUserVar(slot, value);
+	zx::netsnapshot::NoteUserVarWrite(self, SNAPUV_ACTION, slot.isFloat, before,
+		zx::decorateuzdoom::LoadUserVar(slot));
 }
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetUserVar)

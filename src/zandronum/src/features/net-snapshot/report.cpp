@@ -494,6 +494,69 @@ void zx::netsnapshot::snap_MaybeReport()
 		}
 	}
 
+	// [Kaori-Chani] The user-variable census: the classes whose mirrored states pass a user
+	// variable, and the window's writes by source and shape, with the classes most changed.
+	if ((g_uvCensusByClass != NULL) && (g_popByClass != NULL))
+	{
+		unsigned int readers[SNAPUV_READS_SPAWNER + 1] = {}, inPlay[SNAPUV_READS_SPAWNER + 1] = {};
+		unsigned int spawnerChanged = 0;
+		SnapUserVarTally total = {};
+		for (unsigned int c = 0; c < SNAP_MAXID; ++c)
+		{
+			const SnapUserVarTally & t = g_uvCensusByClass[c];
+			const int reads = snap_UserVarReads(c);
+			++readers[reads];
+			if ((g_popByClass[c] > 0) || (t.wroteTics > 0))
+				++inPlay[reads];
+			if ((reads == SNAPUV_READS_SPAWNER) && (t.changedTics > 0))
+				++spawnerChanged;
+			for (int s = 0; s < SNAPUV_SOURCES; ++s)
+				for (int k = 0; k < SNAPUV_SHAPES; ++k)
+					total.writes[s][k] += t.writes[s][k];
+			total.wroteTics += t.wroteTics;
+			total.changedTics += t.changedTics;
+		}
+		snap_Say("[snap] uservar reads: %u classes' spawner parameters read a user variable, %u"
+			" read one elsewhere only | in play %u and %u, %u spawner readers changed one\n",
+			readers[SNAPUV_READS_SPAWNER], readers[SNAPUV_READS_ELSEWHERE],
+			inPlay[SNAPUV_READS_SPAWNER], inPlay[SNAPUV_READS_ELSEWHERE], spawnerChanged);
+		if (total.wroteTics > 0)
+		{
+			unsigned int top[SNAP_ENTERCLASS_REPORT];
+			unsigned int nTop = 0;
+			ComputeUserVarTop(g_uvCensusByClass, SNAP_MAXID, top, SNAP_ENTERCLASS_REPORT, nTop);
+			FString most;
+			for (unsigned int k = 0; (k < nTop) && (g_uvCensusByClass[top[k]].changedTics > 0); ++k)
+			{
+				const unsigned int c = top[k];
+				const PClass * pType = NETWORK_GetClassFromIdentification((unsigned short)c);
+				most.AppendFormat("%s%s %u", most.IsEmpty() ? "" : ", ",
+					(pType != NULL) ? pType->TypeName.GetChars() : "?",
+					g_uvCensusByClass[c].changedTics);
+				if (g_popByClass[c] > 0)
+					most.AppendFormat(" (%.2f a captured actor-tic)",
+						(double)g_uvCensusByClass[c].changedTics / (double)g_popByClass[c]);
+				if (snap_UserVarReads(c) == SNAPUV_READS_SPAWNER)
+					most += " spawner reads";
+			}
+			FString sources;
+			for (int s = 0; s < SNAPUV_SOURCES; ++s)
+				sources.AppendFormat("%s %u (%u/%u)", (s == SNAPUV_ACTION) ? "action"
+					: (s == SNAPUV_ACS) ? ", ACS" : ", block", ComputeUserVarCount(total, s, -1),
+					ComputeUserVarCount(total, s, SNAPUV_STEP),
+					ComputeUserVarCount(total, s, SNAPUV_JUMP));
+			snap_Say("[snap] uservar writes: %u in %u actor-tics, %u changed in %u (%u steps, %u"
+				" jumps) | %s (steps/jumps) | changed actor-tics most: %s (fua_snap_uservars lists"
+				" them)\n", ComputeUserVarCount(total, -1, -1), total.wroteTics,
+				ComputeUserVarCount(total, -1, SNAPUV_STEP) + ComputeUserVarCount(total, -1,
+				SNAPUV_JUMP), total.changedTics, ComputeUserVarCount(total, -1, SNAPUV_STEP),
+				ComputeUserVarCount(total, -1, SNAPUV_JUMP), sources.GetChars(),
+				most.IsEmpty() ? "none" : most.GetChars());
+		}
+		else
+			snap_Say("[snap] uservar writes: none\n");
+	}
+
 	// Cosmetic classes still holding NetIDs, and those a cosmetic's spawns
 	// took.
 	if ((g_stats.frames > 0) && (g_enterByClass != NULL) && (g_popByClass != NULL))
@@ -707,6 +770,7 @@ void zx::netsnapshot::snap_MaybeReport()
 	}
 	g_popTotal = g_popSettledTotal = 0;
 	snap_IdCensusWindowEnd();
+	snap_UserVarWindowEnd();
 
 	// Compressed only while recording, so a 0 never stands for a compressor
 	// that was off.

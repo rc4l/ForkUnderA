@@ -65,6 +65,7 @@
 #include "features/net-snapshot/computation/flags_compute.h"
 #include "features/net-snapshot/computation/cosmetic_compute.h"
 #include "features/net-snapshot/computation/idcensus_compute.h"
+#include "features/net-snapshot/computation/uvcensus_compute.h"
 #include "features/net-snapshot/computation/missileprobe_compute.h"	// [Kaori-Chani] the turns
 #include "features/net-snapshot/computation/anim_compute.h"	// [Kaori-Chani] ComputeDeathEntry
 #include "features/actormaterials/actormaterials.h"	// MaterialName, for a props slot
@@ -2963,6 +2964,7 @@ unsigned int  g_popTotal = 0;
 unsigned int  g_popSettledTotal = 0;
 unsigned int  g_enterClassTotal = 0;
 SnapIdTally* g_idCensusByClass = NULL;	// [Kaori-Chani] the id census's window, by class
+SnapUserVarTally* g_uvCensusByClass = NULL;	// [Kaori-Chani] the user-variable census's window
 }} // namespace zx::netsnapshot
 
 // [Kaori-Chani] The id census: by id, its flags and the actor holding it, beside the class tally
@@ -3019,6 +3021,113 @@ void zx::netsnapshot::snap_IdCensusWindowEnd()
 	for (unsigned int id = 0; id < SNAP_MAXID; ++id)
 		g_idCensusFlags[id] = ComputeIdWindowEnd(g_idCensusFlags[id]);
 	memset(g_idCensusByClass, 0, SNAP_MAXID * sizeof(SnapIdTally));
+}
+
+// [Kaori-Chani] The user-variable census: by class, where its state parameters read a user
+// variable (SNAPUV_READS_ plus one, 0 not yet found), and the actors written this tic.
+static BYTE* g_uvReads = NULL;
+static TMap<const PClass*, bool> g_uvReadOwners;
+static bool g_uvReadOwnersBuilt = false;
+static TMap<const AActor*, BYTE> g_uvTicMarks;
+static int g_uvTic = -1;
+
+// [Kaori-Chani] How many parameters an action takes, 0 for one with none or no DECORATE name.
+static unsigned int snap_ActionArgCount(actionf_p func)
+{
+	const char* pName = FindFunctionName(func);
+	const PSymbolActionFunction* pAfd = (pName != NULL) ? FindGlobalActionFunction(pName) : NULL;
+	return (pAfd != NULL) ? pAfd->Arguments.Len() : 0;
+}
+
+// [Kaori-Chani] Whether a state a mirror runs passes a user variable's value to its action, or in a
+// { } block to a call a mirror runs.
+static bool snap_StateReadsUserVar(const FState* pState)
+{
+	if ((pState == NULL) || (pState->ActionFunc == NULL) || (pState->ParameterIndex == 0))
+		return false;
+	if (snap_FrameCalls(pState) > 0)
+	{
+		for (int i = 0; i < snap_FrameCalls(pState); ++i)
+		{
+			const FState call = g_frameCalls.call(pState, i);
+			if (zx::netsnapshot::IsSpawnerState(&call) && snap_StateReadsUserVar(&call))
+				return true;
+		}
+		return false;
+	}
+	const unsigned int first = pState->ParameterIndex - 1;
+	const unsigned int count = snap_ActionArgCount(pState->ActionFunc);
+	for (unsigned int i = 0; i < count; ++i)
+		if (StateParams.ReadsUserVar(first + i))
+			return true;
+	return false;
+}
+
+// [Kaori-Chani] Where a class's state parameters read a user variable, in its own states and
+// those it inherits, as ClassSpawns looks: SNAPUV_READS_.
+static int snap_ClassUserVarReads(const PClass* pType)
+{
+	if (g_uvReadOwnersBuilt == false)
+	{
+		for (unsigned int i = 0; i < StateParams.Size(); ++i)
+			if (StateParams.ReadsUserVar(i) && (StateParams.GetOwner(i) != NULL))
+				g_uvReadOwners[StateParams.GetOwner(i)] = true;
+		g_uvReadOwnersBuilt = true;
+	}
+	int reads = SNAPUV_READS_NONE;
+	for (const PClass* p = pType; (p != NULL) && (p != RUNTIME_CLASS(AActor)); p = p->ParentClass)
+	{
+		if (g_uvReadOwners.CheckKey(p) == NULL)
+			continue;
+		reads = SNAPUV_READS_ELSEWHERE;
+		for (int s = 0; (p->ActorInfo != NULL) && (s < p->ActorInfo->NumOwnedStates); ++s)
+		{
+			const FState* pState = &p->ActorInfo->OwnedStates[s];
+			if (zx::netsnapshot::IsSpawnerState(pState) && snap_StateReadsUserVar(pState))
+				return SNAPUV_READS_SPAWNER;
+		}
+	}
+	return reads;
+}
+
+int zx::netsnapshot::snap_UserVarReads(unsigned int classId)
+{
+	if ((g_uvReads == NULL) || (classId >= SNAP_MAXID))
+		return SNAPUV_READS_NONE;
+	if (g_uvReads[classId] == 0)
+	{
+		const PClass* pType = NETWORK_GetClassFromIdentification((unsigned short)classId);
+		const int reads = (pType != NULL) ? snap_ClassUserVarReads(pType) : SNAPUV_READS_NONE;
+		g_uvReads[classId] = (BYTE)(reads + 1);
+	}
+	return g_uvReads[classId] - 1;
+}
+
+void zx::netsnapshot::NoteUserVarWrite(const AActor* pActor, int source, bool isFloat,
+	double before, double after)
+{
+	if ((g_uvCensusByClass == NULL) || (pActor == NULL) || (NETWORK_GetState() != NETSTATE_SERVER))
+		return;
+	const unsigned int classId = pActor->GetClass()->getActorNetworkIndex();
+	if (classId >= SNAP_MAXID)
+		return;
+	if (g_uvTic != level.time)
+	{
+		g_uvTicMarks.Clear();
+		g_uvTic = level.time;
+	}
+	const BYTE* pMarks = g_uvTicMarks.CheckKey(pActor);
+	const BYTE marks = ComputeUserVarNote((pMarks != NULL) ? *pMarks : 0, source,
+		ComputeUserVarShape(isFloat, before, after), g_uvCensusByClass[classId]);
+	g_uvTicMarks[pActor] = marks;
+}
+
+void zx::netsnapshot::snap_UserVarWindowEnd()
+{
+	if (g_uvCensusByClass != NULL)
+		memset(g_uvCensusByClass, 0, SNAP_MAXID * sizeof(SnapUserVarTally));
+	g_uvTicMarks.Clear();
+	g_uvTic = -1;
 }
 
 static TArray<SnapEntityState> g_capture;
@@ -3246,6 +3355,10 @@ static void snap_Init()
 	memset(g_idCensusOwner, 0, SNAP_MAXID * sizeof(const void*));
 	g_idCensusByClass = new SnapIdTally[SNAP_MAXID];
 	memset(g_idCensusByClass, 0, SNAP_MAXID * sizeof(SnapIdTally));
+	g_uvReads = new BYTE[SNAP_MAXID];
+	memset(g_uvReads, 0, SNAP_MAXID);
+	g_uvCensusByClass = new SnapUserVarTally[SNAP_MAXID];
+	memset(g_uvCensusByClass, 0, SNAP_MAXID * sizeof(SnapUserVarTally));
 	memset(g_prevPresent, 0, SNAP_MAXID);
 	memset(g_curPresent, 0, SNAP_MAXID);
 	memset(g_idleTics, 0, SNAP_MAXID * sizeof(WORD));
@@ -4095,6 +4208,42 @@ DEV_MODE_CCMD(fua_snap_idcensus)
 		++listed;
 	}
 	Printf("fua_snap_idcensus: %u classes listed, over this report window\n", listed);
+}
+
+// [Kaori-Chani] The user-variable census's classes over this report window, most actor-tics
+// changed first, with their writes by source and shape and where their parameters read one.
+DEV_MODE_CCMD(fua_snap_uservars)
+{
+	if (NETWORK_GetState() != NETSTATE_SERVER)
+	{
+		Printf("fua_snap_uservars is only available on a server.\n");
+		return;
+	}
+	if (g_uvCensusByClass == NULL)
+		return;
+	static const char* const s_reads[] = { "no reads", "reads elsewhere", "spawner reads" };
+	const FString filter = (argv.argc() > 1) ? argv[1] : "";
+	static unsigned int s_order[SNAP_MAXID];
+	unsigned int n = 0, listed = 0;
+	ComputeUserVarTop(g_uvCensusByClass, SNAP_MAXID, s_order, SNAP_MAXID, n);
+	for (unsigned int k = 0; k < n; ++k)
+	{
+		const unsigned int c = s_order[k];
+		const SnapUserVarTally & t = g_uvCensusByClass[c];
+		const FString name = snap_PropClassName((unsigned short)c);
+		if (filter.IsNotEmpty() && (strstr(name.GetChars(), filter.GetChars()) == NULL))
+			continue;
+		FString sources;
+		for (int s = 0; s < SNAPUV_SOURCES; ++s)
+			sources.AppendFormat("%s %u (%u/%u)", (s == SNAPUV_ACTION) ? "action"
+				: (s == SNAPUV_ACS) ? ", ACS" : ", block", ComputeUserVarCount(t, s, -1),
+				ComputeUserVarCount(t, s, SNAPUV_STEP), ComputeUserVarCount(t, s, SNAPUV_JUMP));
+		Printf("  %-26s %6u writes in %u actor-tics, changed in %u of %u captured | %s"
+			" (steps/jumps) | %s\n", name.GetChars(), ComputeUserVarCount(t, -1, -1), t.wroteTics,
+			t.changedTics, g_popByClass[c], sources.GetChars(), s_reads[snap_UserVarReads(c)]);
+		++listed;
+	}
+	Printf("fua_snap_uservars: %u classes listed, over this report window\n", listed);
 }
 
 //*****************************************************************************

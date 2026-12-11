@@ -43,6 +43,7 @@ enum
 #define SNAP_ENTERCLASS_REPORT		6
 
 #include "features/net-snapshot/computation/idcensus_compute.h"	// SnapIdTally
+#include "features/net-snapshot/computation/uvcensus_compute.h"	// SnapUserVarTally
 
 
 namespace zx { namespace netsnapshot {
@@ -204,6 +205,11 @@ bool snap_CosIsCosmetic(unsigned int id);
 void snap_CosCountersReset();
 extern SnapIdTally* g_idCensusByClass;	// the id census, by class
 void snap_IdCensusWindowEnd();
+extern SnapUserVarTally* g_uvCensusByClass;	// the user-variable census, by class
+// [Kaori-Chani] Where a class's state parameters read a user variable (SNAPUV_READS_), and the
+// census's tallies cleared as the report window resets.
+int snap_UserVarReads( unsigned int classId );
+void snap_UserVarWindowEnd();
 unsigned int snap_CosCountAlive(unsigned int* pPast5, unsigned int* pPast30, unsigned int* pTidNow);
 void snap_CatchUpStats(unsigned int& dropped, unsigned int& pumps, unsigned int& worst,
 	unsigned int& runs, int& worstPercent);

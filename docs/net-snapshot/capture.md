@@ -1,6 +1,6 @@
 # capture: the server's snapshot tick
 
-Covers: src/zandronum/src/features/net-snapshot/computation/idcensus_compute.h, src/zandronum/src/features/net-snapshot/computation/idcensus_compute.cpp, src/zandronum/src/features/net-snapshot/computation/idcensus_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/proptell_compute.h, src/zandronum/src/features/net-snapshot/computation/proptell_compute.cpp, src/zandronum/src/features/net-snapshot/computation/proptell_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.h, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute_test.cpp, src/zandronum/src/features/net-snapshot/capture.h, src/zandronum/src/features/net-snapshot/capture.cpp, src/zandronum/src/features/net-snapshot/report.h, src/zandronum/src/features/net-snapshot/report.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute.h, src/zandronum/src/features/net-snapshot/computation/budget_compute.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute.h, src/zandronum/src/features/net-snapshot/computation/law_compute.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute.h, src/zandronum/src/features/net-snapshot/computation/catchup_compute.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.h, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/flags_compute.h, src/zandronum/src/features/net-snapshot/computation/flags_compute.cpp, src/zandronum/src/features/net-snapshot/computation/flags_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/skybox_compute.h, src/zandronum/src/features/net-snapshot/computation/skybox_compute.cpp, src/zandronum/src/features/net-snapshot/computation/skybox_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/modeltext_compute.h, src/zandronum/src/features/net-snapshot/computation/modeltext_compute.cpp, src/zandronum/src/features/net-snapshot/computation/modeltext_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/trail_compute.h, src/zandronum/src/features/net-snapshot/computation/trail_compute.cpp, src/zandronum/src/features/net-snapshot/computation/trail_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/legacy_compute.h, src/zandronum/src/features/net-snapshot/computation/legacy_compute.cpp, src/zandronum/src/features/net-snapshot/computation/legacy_compute_test.cpp
+Covers: src/zandronum/src/features/net-snapshot/computation/uvcensus_compute.h, src/zandronum/src/features/net-snapshot/computation/uvcensus_compute.cpp, src/zandronum/src/features/net-snapshot/computation/uvcensus_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/idcensus_compute.h, src/zandronum/src/features/net-snapshot/computation/idcensus_compute.cpp, src/zandronum/src/features/net-snapshot/computation/idcensus_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/proptell_compute.h, src/zandronum/src/features/net-snapshot/computation/proptell_compute.cpp, src/zandronum/src/features/net-snapshot/computation/proptell_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.h, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute_test.cpp, src/zandronum/src/features/net-snapshot/capture.h, src/zandronum/src/features/net-snapshot/capture.cpp, src/zandronum/src/features/net-snapshot/report.h, src/zandronum/src/features/net-snapshot/report.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute.h, src/zandronum/src/features/net-snapshot/computation/budget_compute.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute.h, src/zandronum/src/features/net-snapshot/computation/law_compute.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute.h, src/zandronum/src/features/net-snapshot/computation/catchup_compute.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.h, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/flags_compute.h, src/zandronum/src/features/net-snapshot/computation/flags_compute.cpp, src/zandronum/src/features/net-snapshot/computation/flags_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/skybox_compute.h, src/zandronum/src/features/net-snapshot/computation/skybox_compute.cpp, src/zandronum/src/features/net-snapshot/computation/skybox_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/modeltext_compute.h, src/zandronum/src/features/net-snapshot/computation/modeltext_compute.cpp, src/zandronum/src/features/net-snapshot/computation/modeltext_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/trail_compute.h, src/zandronum/src/features/net-snapshot/computation/trail_compute.cpp, src/zandronum/src/features/net-snapshot/computation/trail_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/legacy_compute.h, src/zandronum/src/features/net-snapshot/computation/legacy_compute.cpp, src/zandronum/src/features/net-snapshot/computation/legacy_compute_test.cpp
 
 ## Responsibility
 
@@ -356,6 +356,29 @@ The id census, which actors the capture takes with a NetID against those legacy 
   argument, and `snap_IdCensusWindowEnd` clears the window's marks and tallies as the report
   window resets.
 
+The user-variable census, which classes' mirrored states pass a user variable, which a mirror
+holds at 0, and how the server writes them:
+- `snap_UserVarReads`: where a class's state parameters read a user variable, from
+  `StateParams.ReadsUserVar`, which thingdef sets as it sets `callsSpecial`, for a parameter whose
+  resolve made a user variable's `FxClassMember`. It answers a spawner's or client mark's state
+  (the action's parameters, or those of a { } block's calls a mirror runs), elsewhere only, or
+  nowhere, found once a class.
+- `NoteUserVarWrite`: a write on the server, with the value before and after, from A_SetUserVar
+  and the three like it (`thingdef_codeptr.cpp`), `SetUserVariable`, `SetUserArray` and
+  `fua_SetField` (`p_acs.cpp`), and a block's assignment (`blocks.cpp`). UDMF `user_` values,
+  a map reset and a save's load are not counted.
+- `ComputeUserVarShape`, `ComputeUserVarNote`, `ComputeUserVarCount`, `ComputeUserVarTop`
+  (`computation/uvcensus_compute.h`): a write is the same value, a step (an int by at most
+  `SNAPUV_STEP_INT`, a float by `SNAPUV_STEP_FLOAT`) or a jump, tallied by class and source, an
+  actor's tic counted once for a write and once for a change. The `[snap] uservar reads` line
+  prints the classes whose spawner parameters read one, those that read one only elsewhere,
+  how many of each are in play this window, and the spawner readers that changed one. The
+  `[snap] uservar writes` line prints the writes and their actor-tics, the changes by shape and
+  source, and the classes with most changed actor-tics, as a rate over their captured ones when
+  they have an id. `fua_snap_uservars` lists every class with a write over the window, or those
+  whose name holds its argument, and `snap_UserVarWindowEnd` clears the tallies as the report
+  window resets.
+
 Cosmetic classes and events (see [Cosmetic actors](design.md#63-cosmetic-actors)):
 - `NoteSpawnNetID`: a NetID handed out, counted by what spawned it.
 - `NoteCosmetic*` (3): a spawn before its NetID (true when it gets none, at mode 2, or at any mode
@@ -594,7 +617,8 @@ Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this hea
 - `features/net-replication/actorstate.cpp`: `SendDeathHealth` sends a dead non-player's health when
   `SuppressesLegacy` stops the `KillThing` that carried it, and `SendClientsideScript` sends
   `A_ClientsideACSExecute`'s start where it stops the actor's existence.
-- `features/decorate-blocks/blocks.cpp`: installs `SetFrameCallReader`, with a `[Doruk-Aksoy]` line.
+- `features/decorate-blocks/blocks.cpp`: installs `SetFrameCallReader`, with a `[Doruk-Aksoy]` line,
+  and calls `NoteUserVarWrite` after a block's assignment to a user variable.
 - `p_mobj.cpp`: spawns (`NoteCosmeticSpawn`, `NoteSpawnNetID`, `NoteCosmeticNetID`), blood, splatter
   and puffs, routed-cosmetic tests, `ClientEffect`, `MakesSmokeTrails` before `AActor::Tick`'s
   smoke, and `ForgetCosmetic` and `ForgetCarried` from `AActor::Destroy`.
@@ -602,8 +626,8 @@ Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this hea
 - `g_shared/a_fastprojectile.cpp`: `FastProjectileEffect` in place of `AFastProjectile::Tick`'s
   `Effect` call, and `features/swept-missiles/sweptmove.cpp` the same in `EmulateQuietFastStep`,
   which runs the trail of each quiet step the sweep skips.
-- `p_acs.cpp`: script start, stop and change on an activator, the ACS spawn scope, and the
-  routed-cosmetic test.
+- `p_acs.cpp`: script start, stop and change on an activator, the ACS spawn scope, the
+  routed-cosmetic test, and `NoteUserVarWrite` in `SetUserVariable` and `fua_SetField`.
 - `p_setup.cpp`: `MapChanged`, `TakeSoundTable`, `ServerMapFrame` and map things.
 - `s_sound.cpp`: `BroadcastActorSound` (from `S_Sound` and `S_SoundMinMaxDist`),
   `SoundUnplayable`, `GhostSoundHandled`, `SendActorStopSound`, and on the client
@@ -621,7 +645,8 @@ Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this hea
   `a_dsparil.cpp`, `a_rebels.cpp`, `thingdef_codeptr.cpp`: `ClientEffect` for an effect the clients
   draw, and `CosmeticRouted` where a legacy command would describe a routed copy; `p_things.cpp`
   also `MirrorRemovedByScript` as `P_RemoveThing`'s guard, and `thingdef_codeptr.cpp` `SoundTaken`
-  before `A_PlaySound`'s, `A_PlaySoundEx`'s and `A_StartSound`'s own loop `SoundActor`.
+  before `A_PlaySound`'s, `A_PlaySoundEx`'s and `A_StartSound`'s own loop `SoundActor`, and
+  `NoteUserVarWrite` in A_SetUserVar's four.
 - `netcommand.cpp`, `packetarchive.cpp`: legacy command and resend accounting.
 
 ## Tests

@@ -470,6 +470,8 @@ public:
 			StoreUserVar(slot, v.Float);
 		else
 			StoreUserVar(slot, v.GetInt());
+		// [Kaori-Chani] The user-variable census counts the write, a block's.
+		zx::netsnapshot::NoteUserVarWrite(obj, SNAPUV_BLOCK, slot.isFloat, old, LoadUserVar(slot));
 		const double result = givesOld ? old : LoadUserVar(slot);
 		if (ret.Type == VAL_Float)
 			ret.Float = result;

@@ -6177,10 +6177,14 @@ static void SetUserVariable(AActor *self, FName varname, int index, int value)
 	const zx::decorateuzdoom::UserVarSlot slot = zx::decorateuzdoom::FindUserVar(self, varname, zx::decorateuzdoom::kUserVarEither, index);
 	if (slot.miss != zx::decorateuzdoom::kUserVarFound)
 		return;
+	// [Kaori-Chani] The user-variable census counts the write, a script's, from the value before.
+	const double before = zx::decorateuzdoom::LoadUserVar(slot);
 	if (slot.isFloat)
 		zx::decorateuzdoom::StoreUserVar(slot, zx::decorateuzdoom::ComputeUserVarFromAcs(value));
 	else
 		zx::decorateuzdoom::StoreUserVar(slot, value);
+	zx::netsnapshot::NoteUserVarWrite(self, SNAPUV_ACS, slot.isFloat, before,
+		zx::decorateuzdoom::LoadUserVar(slot));
 }
 
 static int GetUserVariable(AActor *self, FName varname, int index)
@@ -6191,6 +6195,24 @@ static int GetUserVariable(AActor *self, FName varname, int index)
 		return zx::acsfields::GetField(self, varname.GetChars(), index);
 	const double value = zx::decorateuzdoom::LoadUserVar(slot);
 	return slot.isFloat ? zx::decorateuzdoom::ComputeUserVarToAcs(value) : int(value);
+}
+
+// [Kaori-Chani] fua_SetField, its write to an int user_ variable counted by the user-variable
+// census as a script's.
+static bool ACS_SetFieldNoted(AActor *actor, const char *name, int index, int value,
+	const zx::playerfields::PropertyWriter &writer)
+{
+	zx::decorateuzdoom::UserVarSlot slot = { NULL, false, zx::decorateuzdoom::kUserVarNotDeclared };
+	if ((actor != NULL) && (name != NULL))
+		slot = zx::decorateuzdoom::FindUserVar(actor, FName(name, true),
+			zx::decorateuzdoom::kUserVarEither, index);
+	const bool counted = (slot.miss == zx::decorateuzdoom::kUserVarFound) && !slot.isFloat;
+	const double before = counted ? zx::decorateuzdoom::LoadUserVar(slot) : 0;
+	const bool written = zx::acsfields::SetField(actor, name, index, value, writer);
+	if (counted && written)
+		zx::netsnapshot::NoteUserVarWrite(actor, SNAPUV_ACS, false, before,
+			zx::decorateuzdoom::LoadUserVar(slot));
+	return written;
 }
 
 // Converts fixed- to floating-point as required.
@@ -7636,7 +7658,9 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 		{
 			const zx::playerfields::PropertyWriter writer = { this, []( void *script, AActor *target, int property, int value )
 				{ static_cast<DLevelScript *>( script )->DoSetActorProperty( target, property, value ); } };
-			return zx::acsfields::SetField( zx::acshandles::ActorOf( args[0] ), FBehavior::StaticLookupString( args[1] ), argCount > 3 ? args[3] : 0, args[2], writer );
+			return ACS_SetFieldNoted( zx::acshandles::ActorOf( args[0] ),
+				FBehavior::StaticLookupString( args[1] ), argCount > 3 ? args[3] : 0, args[2],
+				writer );
 		}
 
 		case ACSF_fua_HandlePlayer:

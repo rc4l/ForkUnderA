@@ -16,6 +16,7 @@
 
 // SnapPSpriteState and the other wire types, included here, not left to order.
 #include "features/net-snapshot/format.h"
+#include "features/net-snapshot/computation/uvcensus_compute.h"	// [Kaori-Chani] SNAPUV_
 
 // The pump, at the end of every SERVER_Tick: the capture, each client's delta
 // sent as SVC2_SNAPSHOT datagrams, and the statistics (capture.md).
@@ -52,6 +53,11 @@ bool SuppressesLegacy( const AActor *pActor, int updateClass );
 // [Kaori-Chani] SuppressesLegacy's existence class for legacy's spawn senders, which also notes the
 // ask for the id census; bOneClient for a send to one client alone, as a joiner's.
 bool SuppressesLegacySpawn( const AActor *pActor, bool bOneClient );
+
+// [Kaori-Chani] A write to one of an actor's user variables, by its source (SNAPUV_) and the
+// value before and after, for the user-variable census; the server's alone count.
+void NoteUserVarWrite( const AActor *pActor, int source, bool isFloat, double before,
+	double after );
 
 // [Doruk-Aksoy] SuppressesLegacy's animation class for an actor's own frame, state, death and explosion, which still go for one no capture has carried yet (ComputeAnimGoesBeforeCarry).
 bool SuppressesLegacyAnim( const AActor *pActor );

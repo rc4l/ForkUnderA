@@ -2387,6 +2387,10 @@ void FxClassMember::RequestAddress()
 	AddressRequested = true;
 }
 
+// [Kaori-Chani] features/net-snapshot: user-variable reads resolved so far, counted at DECORATE
+// resolve time as g_ActionSpecialResolves is.
+static unsigned int g_UserVarReadResolves = 0;
+
 //==========================================================================
 //
 //
@@ -2428,6 +2432,8 @@ FxExpression *FxClassMember::Resolve(FCompileContext &ctx)
 		delete this;
 		return NULL;
 	}
+	if (membervar->bUserVar)
+		++g_UserVarReadResolves;	// [Kaori-Chani]
 	return this;
 }
 
@@ -3178,11 +3184,19 @@ unsigned int FxActionSpecialResolveCount()
 	return g_ActionSpecialResolves;
 }
 
+unsigned int FxUserVarReadResolveCount()
+{
+	return g_UserVarReadResolves;
+}
+
 // [Doruk-Aksoy] A parameter resolves as it is parsed, so ResolveAll finds it resolved and never sees its special call.
-void FStateExpressions::SetParsed(int num, FxExpression *x, unsigned int specialsBefore)
+void FStateExpressions::SetParsed(int num, FxExpression *x, unsigned int specialsBefore,
+	unsigned int userVarsBefore)
 {
 	Set(num, x);
 	if (num >= 0 && num < int(Size())) expressions[num].callsSpecial = g_ActionSpecialResolves != specialsBefore;
+	if (num >= 0 && num < int(Size()))
+		expressions[num].readsUserVar = g_UserVarReadResolves != userVarsBefore;	// [Kaori-Chani]
 }
 
 //==========================================================================
@@ -3276,6 +3290,7 @@ int FStateExpressions::ResolveAll()
 			unsigned ii = unsigned((intptr_t)expressions[i].expr);
 			expressions[i].expr = expressions[ii].expr;
 			expressions[i].callsSpecial = expressions[ii].callsSpecial;	// [Kaori-Chani]
+			expressions[i].readsUserVar = expressions[ii].readsUserVar;	// [Kaori-Chani]
 		}
 		else if (expressions[i].expr != NULL)
 		{
@@ -3283,9 +3298,12 @@ int FStateExpressions::ResolveAll()
 			ctx.isconst = expressions[i].constant;
 			ctx.selfAmbiguous = expressions[i].selfAmbiguous;
 			const unsigned int specialsBefore = g_ActionSpecialResolves;	// [Kaori-Chani]
+			const unsigned int userVarsBefore = g_UserVarReadResolves;	// [Kaori-Chani]
 			expressions[i].expr = expressions[i].expr->Resolve(ctx);
 			// [Doruk-Aksoy] Kept when SetParsed found the call, as an expression resolved while parsed resolves to itself here.
 			expressions[i].callsSpecial = expressions[i].callsSpecial || ( g_ActionSpecialResolves != specialsBefore );	// [Kaori-Chani]
+			expressions[i].readsUserVar = expressions[i].readsUserVar
+				|| ( g_UserVarReadResolves != userVarsBefore );	// [Kaori-Chani]
 			if (expressions[i].expr == NULL)
 			{
 				errorcount++;
