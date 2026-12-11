@@ -2784,9 +2784,10 @@ moment it happens, so a 2-6 tic transient can be partly missed even when the eve
 - Only the nine spawner actions run on a mirror, so `A_ClientsideACSExecute` in a state has no
   producer. A client-side script that `ACS_Execute`, `ACS_NamedExecute` or `A_CallSpecial` starts
   has one: the server's actor runs the state and sends `ACSScriptExecute`, which each client runs
-  with the mirror as its activator. Phase 6 step 3c2 closed native `Tick` effects, a fast
-  projectile's trail and rocket and grenade smoke being each client's own (§6.1), or placed them,
-  as the speed trail below.
+  with the mirror as its activator. A spawning `{ }` block runs every call on a mirror but the
+  `ACS_Named*` ones, which `codeptr_NamedScriptHeld` refuses there. Phase 6 step 3c2 closed native
+  `Tick` effects, a fast projectile's trail and rocket and grenade smoke being each client's own
+  (§6.1), or placed them, as the speed trail below.
 - At level 3 no client draws another player's speed trail. The remote pawn is a hidden copy, whose
   `Tick` returns before `APowerSpeed::DoEffect`, and it is placed, never given velocity. The
   trail's mirror drew TNT1A before the trail lost its NetID, so nothing visible was lost. Step 6

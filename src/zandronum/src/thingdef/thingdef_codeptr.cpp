@@ -7907,6 +7907,14 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Warp)
 //
 //==========================================================================
 
+// [Kaori-Chani] A named script starts on a client only for an actor it handles, never a snapshot
+// mirror, whose { } block runs every call while the server's actor runs the same state.
+static bool codeptr_NamedScriptHeld( const AActor *self )
+{
+	return NETWORK_InClientModeAndActorNotClientHandled( self )
+		|| (( self->NetworkFlags & NETFL_MIRROR ) != 0 );
+}
+
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, ACS_NamedExecuteWithResult)
 {
 	ACTION_PARAM_START(5);
@@ -7918,7 +7926,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, ACS_NamedExecuteWithResult)
 	ACTION_PARAM_INT(arg4, 4);
 
 	// [BB] This is handled server-side.
-	if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
+	if ( codeptr_NamedScriptHeld( self ) )
 		return;
 
 	bool res = !!P_ExecuteSpecial(ACS_ExecuteWithResult, NULL, self, false, -scriptname, arg1, arg2, arg3, arg4);
@@ -7937,7 +7945,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, ACS_NamedExecute)
 	ACTION_PARAM_INT(arg3, 4);
 
 	// [BB] This is handled server-side.
-	if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
+	if ( codeptr_NamedScriptHeld( self ) )
 		return;
 
 	bool res = !!P_ExecuteSpecial(ACS_Execute, NULL, self, false, -scriptname, mapnum, arg1, arg2, arg3);
@@ -7956,7 +7964,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, ACS_NamedExecuteAlways)
 	ACTION_PARAM_INT(arg3, 4);
 
 	// [BB] This is handled server-side.
-	if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
+	if ( codeptr_NamedScriptHeld( self ) )
 		return;
 
 	bool res = !!P_ExecuteSpecial(ACS_ExecuteAlways, NULL, self, false, -scriptname, mapnum, arg1, arg2, arg3);
@@ -7975,7 +7983,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, ACS_NamedLockedExecute)
 	ACTION_PARAM_INT(lock, 4);
 
 	// [BB] This is handled server-side.
-	if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
+	if ( codeptr_NamedScriptHeld( self ) )
 		return;
 
 	bool res = !!P_ExecuteSpecial(ACS_LockedExecute, NULL, self, false, -scriptname, mapnum, arg1, arg2, lock);
@@ -7994,7 +8002,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, ACS_NamedLockedExecuteDoor)
 	ACTION_PARAM_INT(lock, 4);
 
 	// [BB] This is handled server-side.
-	if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
+	if ( codeptr_NamedScriptHeld( self ) )
 		return;
 
 	bool res = !!P_ExecuteSpecial(ACS_LockedExecuteDoor, NULL, self, false, -scriptname, mapnum, arg1, arg2, lock);
