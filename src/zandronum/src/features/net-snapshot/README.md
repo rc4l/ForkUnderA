@@ -63,6 +63,12 @@ checksum. `stream.h` reads a `.zsnap`, the server's recording, whose records are
   the replay's histogram, the ghost sampler, the smoothing, the snapshot sound's body, the wall sweep
   and how a hidden legacy copy follows its mirror's life, and its mirror its render words — each
   with its colocated `*_test.cpp`.
+  - A record's `qstate` and a cosmetic event's state code name a frame by class-chain depth and
+    offset; their top depth names a DeHackEd frame number instead (`statecode_compute`), for a frame
+    no class in the actor's chain owns. Before, Legacy of Rust's monsters and projectiles, whose
+    DSDHacked frames sit in the `DehExtraStates` pool, reached a client as unknown and held their
+    last frame: a dead Ghoul kept flying, a Shocktrooper's head kept spinning. Frames past 8190
+    (4094 in a cosmetic event) still go unknown.
   - The capture leaves out a spectator's pawn, carried inventory and an actor hidden instead of
     destroyed where the map resets (`ComputeCensusAbsence`), so each reaches clients as a leave. A
     hidden actor sits in `AInventory`'s `HideIndefinitely`, which no other class's state index can
