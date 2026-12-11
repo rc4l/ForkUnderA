@@ -284,7 +284,11 @@ unsigned int S_SoundStarts ();
 #define CHAN_NOSTOP				4096	// [Doruk-Aksoy] uzdoom@e82565373f: start nothing while the actor already plays this sound on the channel.
 #define CHAN_OVERLAP			8192	// [Doruk-Aksoy] uzdoom@e82565373f: play beside what the channel already holds instead of stopping it.
 #define CHAN_LOCAL				16384	// [Doruk-Aksoy] uzdoom@b7e1a35e6f: heard only by the player whose view the actor is, at full volume.
+#define CHAN_TRANSIENT			0x8000	// [Doruk-Aksoy] not recorded in savegames, as UZDoom's CHANF_TRANSIENT.
+#define CHAN_FORCE				0x10000	// [Doruk-Aksoy] starts even while sound is paused, as UZDoom's CHANF_FORCE.
 #define CHAN_SINGULAR			0x20000	// [Doruk-Aksoy] uzdoom@acfe82b9a8: start nothing while this sound already plays anywhere, as SNDINFO's $singular.
+#define CHAN_RUMBLE				0x40000	// [Doruk-Aksoy] UZDoom's haptics hint, accepted and dropped since there are no haptics here.
+#define CHAN_NORUMBLE			0x80000	// [Doruk-Aksoy] UZDoom's haptics opt-out, accepted and dropped since there are no haptics here.
 
 #define CHAN_PICKUP				(CHAN_ITEM|CHAN_MAYBE_LOCAL)
 

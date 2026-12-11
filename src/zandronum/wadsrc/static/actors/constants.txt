@@ -421,7 +421,11 @@ enum
 	CHANF_NOSTOP = 4096,
 	CHANF_OVERLAP = 8192,
 	CHANF_LOCAL = 16384,	// [Doruk-Aksoy] uzdoom@b7e1a35e6f: only the player whose view the actor is hears it
+	CHANF_TRANSIENT = 0x8000,	// [Doruk-Aksoy] not recorded in savegames
+	CHANF_FORCE = 0x10000,	// [Doruk-Aksoy] starts even while sound is paused
 	CHANF_SINGULAR = 0x20000,	// [Doruk-Aksoy] uzdoom@acfe82b9a8: start nothing while this sound already plays
+	CHANF_RUMBLE = 0x40000,	// [Doruk-Aksoy] accepted for UZDoom's haptics hint, which this engine has no use for
+	CHANF_NORUMBLE = 0x80000,	// [Doruk-Aksoy] accepted for UZDoom's haptics opt-out, which this engine has no use for
 	CHANF_LOOPING = CHANF_LOOP|CHANF_NOSTOP	// [Doruk-Aksoy] uzdoom's stand-in for A_PlaySound's old looping argument
 };
 
