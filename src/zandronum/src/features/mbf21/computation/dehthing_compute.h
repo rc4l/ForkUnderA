@@ -7,6 +7,8 @@
 #define ZX_DEHTHING_COMPUTE_H
 
 #include <cstdint>
+#include <string>
+#include <vector>
 
 namespace zx { namespace mbf21 {
 
@@ -21,6 +23,19 @@ int ComputeHealthBonusMax(int maxAmount, int dehMaxHealth, bool dehHealthCompat)
 
 // [Doruk-Aksoy] uzdoom@7b30f9350: whether the automap draws an inventory item as a key, a DeHackEd pickup counting by the key it replaces.
 bool ComputeAutomapDrawsKey(bool isKey, bool isDehackedPickup, bool replaceeIsKey);
+
+// [Doruk-Aksoy] ID24's "Pickup message" names a LANGUAGE string, kept as a class's PickupMessage keeps one ("$NAME").
+std::string ComputeDehPickupMessage(const char *mnemonic);
+
+// [Doruk-Aksoy] A weapon class's pickup message and tag, a candidate a patched weapon takes its tag from.
+struct DehTagDonor
+{
+	std::string pickupMessage;
+	std::string tag;
+};
+
+// [Doruk-Aksoy] The tag of the one weapon whose pickup message the patch gave, so Legacy of Rust's re-skinned plasma rifle is the Incinerator; empty for none or a disagreement.
+std::string ComputeDehPickupTag(const std::vector<DehTagDonor> &donors, const std::string &pickupMessage);
 
 }} // namespace zx::mbf21
 

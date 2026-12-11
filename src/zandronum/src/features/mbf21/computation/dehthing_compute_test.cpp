@@ -60,3 +60,39 @@ TEST(DehThing, TheAutomapDrawsAPatchedKeyByWhatItReplaces)
 	EXPECT_TRUE(ComputeAutomapDrawsKey(false, true, true));
 	EXPECT_FALSE(ComputeAutomapDrawsKey(false, true, false));
 }
+
+TEST(DehThing, AnId24PickupMessageNamesItsLanguageString)
+{
+	EXPECT_EQ("$ID24_GOTINCINERATOR", ComputeDehPickupMessage("ID24_GOTINCINERATOR"));
+	EXPECT_EQ("$GOTPLASMA", ComputeDehPickupMessage("$GOTPLASMA"));
+}
+
+// [Doruk-Aksoy] Legacy of Rust re-skins the plasma rifle and BFG, naming the ID24 weapons' pickup messages; the switch showed "Plasma Rifle".
+TEST(DehThing, ARePatchedWeaponTakesTheTagOfTheWeaponWhoseMessageItGot)
+{
+	const std::vector<DehTagDonor> donors = {
+		{ "$GOTPLASMA", "$TAG_PLASMARIFLE" },
+		{ "$ID24_GOTINCINERATOR", "$TAG_ID24INCINERATOR" },
+		{ "$ID24_GOTCALAMITYBLADE", "$TAG_ID24CALAMITYBLADE" },
+	};
+	EXPECT_EQ("$TAG_ID24INCINERATOR", ComputeDehPickupTag(donors, "$id24_gotincinerator"));
+	EXPECT_EQ("$TAG_ID24CALAMITYBLADE", ComputeDehPickupTag(donors, "$ID24_GOTCALAMITYBLADE"));
+}
+
+TEST(DehThing, NoTagComesFromNoMatchAnUntaggedMatchOrADisagreement)
+{
+	const std::vector<DehTagDonor> donors = {
+		{ "$GOTSHARED", "$TAG_ONE" },
+		{ "$GOTSHARED", "$TAG_TWO" },
+		{ "$GOTTWIN", "$TAG_TWIN" },
+		{ "$GOTTWIN", "$tag_twin" },
+		{ "$GOTBARE", "" },
+		{ "$GOTLONGER", "$TAG_LONG" },
+	};
+	EXPECT_EQ("", ComputeDehPickupTag(donors, "$GOTNOTHING"));
+	EXPECT_EQ("", ComputeDehPickupTag(donors, "$GOTBARE"));
+	EXPECT_EQ("", ComputeDehPickupTag(donors, "$GOTSHARED"));
+	EXPECT_EQ("$TAG_TWIN", ComputeDehPickupTag(donors, "$GOTTWIN"));
+	EXPECT_EQ("", ComputeDehPickupTag(donors, "$GOTLONGE"));
+	EXPECT_EQ("", ComputeDehPickupTag({}, "$GOTTWIN"));
+}

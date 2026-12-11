@@ -44,6 +44,8 @@
 #include <stddef.h>
 #include <climits>
 #include <cstdint>
+#include <string>
+#include <vector>
 
 #include "doomtype.h"
 #include "templates.h"
@@ -1374,6 +1376,23 @@ static int DehGroup (int val, bool projectile, const char *what)
 	return zx::mbf21::ComputeDehGroupStored (val, projectile);
 }
 
+// [Doruk-Aksoy] Every other weapon class's pickup message and tag, which ComputeDehPickupTag picks from.
+static std::vector<zx::mbf21::DehTagDonor> DEH_WeaponTagDonors (const PClass *patched)
+{
+	std::vector<zx::mbf21::DehTagDonor> donors;
+	for (unsigned int i = 0; i < PClass::m_Types.Size(); ++i)
+	{
+		const PClass *cls = PClass::m_Types[i];
+		if (cls == patched || cls->ActorInfo == NULL || !cls->IsDescendantOf (RUNTIME_CLASS(AWeapon)))
+			continue;
+		const FString *tag = GetDefaultByType (cls)->Ext().Tag;
+		const char *message = cls->Meta.GetMetaString (AIMETA_PickupMessage);
+		if (tag != NULL && message != NULL)
+			donors.push_back ({ message, tag->GetChars() });
+	}
+	return donors;
+}
+
 static int PatchThing (int thingy)
 {
 	enum
@@ -1547,6 +1566,20 @@ static int PatchThing (int thingy)
 		{
 			stripwhite (Line2);
 			info->SetTag (Line2);
+		}
+		// [Doruk-Aksoy] ID24's pickup message, a LANGUAGE name; a weapon given another weapon's message takes its tag.
+		else if (stricmp (Line1, "Pickup message") == 0)
+		{
+			stripwhite (Line2);
+			if (type != NULL)
+			{
+				const std::string message = zx::mbf21::ComputeDehPickupMessage (Line2);
+				const_cast<PClass *>(type)->Meta.SetMetaString (AIMETA_PickupMessage, message.c_str());
+				const std::string tag = type->IsDescendantOf (RUNTIME_CLASS(AWeapon))
+					? zx::mbf21::ComputeDehPickupTag (DEH_WeaponTagDonors (type), message) : std::string();
+				if (!tag.empty())
+					info->SetTag (tag.c_str());
+			}
 		}
 		else if (stricmp (Line1, "Obituary") == 0 || stricmp (Line1, "Melee obituary") == 0 || stricmp (Line1, "Self obituary") == 0)
 		{
