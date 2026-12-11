@@ -10,7 +10,7 @@
 //   -->
 //
 // Each line is a step: a console command, then ` => /regex/` when its output must match; `@changemap MAP01` changes map and waits for it. Examples compile
-// with `-target fua`, as they are ZandroX's. `<!-- example: compile -->` only compiles the block.
+// with `-target fua`, as they are FUA's. `<!-- example: compile -->` only compiles the block.
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";

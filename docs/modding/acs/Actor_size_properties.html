@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Actor size properties in ACS · ZandroX modding reference</title>
+<title>Actor size properties in ACS · FUA modding reference</title>
 <script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="stylesheet" href="../assets/style.css">
 </head>
 <body data-root="../">
 <header class="topbar">
   <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">ZandroX modding reference</span></a>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">FUA modding reference</span></a>
   <div class="search">
     <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
     <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
@@ -69,10 +69,10 @@ actor's size at runtime — its physical collision box, and its
 </table>
 <h2 id="availability">Availability</h2>
 <blockquote>
-<p><strong>ZandroX.</strong> <code>APROP_Height</code> and <code>APROP_Radius</code> were already <strong>readable</strong> in Zandronum;
+<p><strong>FUA.</strong> <code>APROP_Height</code> and <code>APROP_Radius</code> were already <strong>readable</strong> in Zandronum;
 <strong>writing</strong> them is new here. <code>APROP_HitRadius</code> and <code>APROP_HitHeight</code> are entirely new.</p>
 <p><code>APROP_Height</code> and <code>APROP_Radius</code> keep the ids UZDoom/GZDoom use. Ids <strong>42–49 are deliberately
-left unused</strong> to match upstream's properties that ZandroX does not implement yet, so ACS
+left unused</strong> to match upstream's properties that FUA does not implement yet, so ACS
 written against UZDoom's constants stays valid here.</p>
 </blockquote>
 <h2 id="values-are-fixed-point">Values are fixed-point</h2>
@@ -86,7 +86,7 @@ SetActorProperty(tid, APROP_Radius, 32);     // wrong — a hair over 0.0004 uni
 which is a confusing bug to chase.</p>
 <p><code>GetActorProperty</code> returns the same fixed-point form, so it round-trips.</p>
 <h2 id="the-two-fork-specific-constants">The two fork-specific constants</h2>
-<p><code>APROP_HitRadius</code> and <code>APROP_HitHeight</code> are ZandroX additions, declared in zt-bcc's <code>zcommon.bcs</code> and, for
+<p><code>APROP_HitRadius</code> and <code>APROP_HitHeight</code> are FUA additions, declared in zt-bcc's <code>zcommon.bcs</code> and, for
 ACC, in <a href="fua.acs"><code>fua.acs</code></a> (<a href="../index.html#compiling-acs-zt-bcc-or-acc">Compiling ACS</a>). Stock <code>acc</code>'s
 <code>zcommon.acs</code> lacks them: include <code>fua.acs</code> in its place rather than defining them yourself, as a second
 definition beside <code>fua.acs</code> stops ACC.</p>
@@ -231,7 +231,7 @@ class-default properties</li>
 <li><a href="../decorate/Attack_hitbox.html">Attack hitbox</a> — which attack paths honour the hitbox</li>
 </ul>
 </article>
-    <nav class="pager" aria-label="Pages"><a class="pn prev" href="../index.html"><span>Previous</span>ZandroX modding reference</a><a class="pn next" href="../acs/Post-process_shaders.html"><span>Next</span>Post-process shaders in ACS</a></nav>
+    <nav class="pager" aria-label="Pages"><a class="pn prev" href="../index.html"><span>Previous</span>FUA modding reference</a><a class="pn next" href="../acs/Post-process_shaders.html"><span>Next</span>Post-process shaders in ACS</a></nav>
     <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/acs/Actor_size_properties.html">Page source</a></footer>
   </main>
   <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#values-are-fixed-point">Values are fixed-point</a></li><li class="l2"><a href="#the-two-fork-specific-constants">The two fork-specific constants</a></li><li class="l2"><a href="#behaviour">Behaviour</a></li><li class="l2"><a href="#size-and-place-by-handle">Size and place by handle</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#see-also">See also</a></li></ul></nav></aside>

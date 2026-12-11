@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sticking · ZandroX modding reference</title>
+<title>Sticking · FUA modding reference</title>
 <script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="stylesheet" href="../assets/style.css">
 </head>
 <body data-root="../">
 <header class="topbar">
   <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">ZandroX modding reference</span></a>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">FUA modding reference</span></a>
   <div class="search">
     <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
     <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
@@ -31,7 +31,7 @@ on it, and rides it from then on: a bomb that clings to a player until it goes o
 a mine on a lift that rides up with it.</p>
 <h2 id="availability">Availability</h2>
 <blockquote>
-<p><strong>ZandroX only.</strong> Does not exist in Zandronum 3.2 or in any other port.</p>
+<p><strong>FUA only.</strong> Does not exist in Zandronum 3.2 or in any other port.</p>
 <p>Projectiles stick on impact (<code>+MISSILE</code>, which <code>Projectile</code> sets). Any actor but a player's body
 can be stuck to another by <a href="A_fua_Stick.html"><code>A_fua_Stick</code></a> or ACS. <strong>Works in netgames</strong>: the
 server decides every stick, and each client keeps its copy on its own copy of the host, with no traffic while

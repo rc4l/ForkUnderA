@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ThruBits · ZandroX modding reference</title>
+<title>ThruBits · FUA modding reference</title>
 <script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="stylesheet" href="../assets/style.css">
 </head>
 <body data-root="../">
 <header class="topbar">
   <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">ZandroX modding reference</span></a>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">FUA modding reference</span></a>
   <div class="search">
     <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
     <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
@@ -52,7 +52,7 @@ passes the actors sharing a group with the puff, and on a rail <code>+THRUGHOST<
 <code>+ALLOWTHRUFLAGS</code>, as in Zandronum, where UZDoom's rails need the flag for it too.</p>
 <p>DECORATE expressions read the field as <code>ThruBits</code>.</p>
 <h2 id="acs">ACS</h2>
-<p>ZandroX adds <code>APROP_FUA_ThruBits</code> (56) to <code>GetActorProperty</code>, <code>SetActorProperty</code> and
+<p>FUA adds <code>APROP_FUA_ThruBits</code> (56) to <code>GetActorProperty</code>, <code>SetActorProperty</code> and
 <code>CheckActorProperty</code>. UZDoom's ACS cannot reach the field. zt-bcc's <code>zcommon.bcs</code> declares it, and so does
 <a href="../acs/fua.acs"><code>fua.acs</code></a>, the header ACC includes in place of <code>zcommon.acs</code>
 (<a href="../index.html#compiling-acs-zt-bcc-or-acc">Compiling ACS</a>).</p>

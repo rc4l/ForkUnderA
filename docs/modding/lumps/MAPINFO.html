@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MAPINFO · ZandroX modding reference</title>
+<title>MAPINFO · FUA modding reference</title>
 <script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="stylesheet" href="../assets/style.css">
 </head>
 <body data-root="../">
 <header class="topbar">
   <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">ZandroX modding reference</span></a>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">FUA modding reference</span></a>
   <div class="search">
     <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
     <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
@@ -28,7 +28,7 @@
 <h1 id="mapinfo">MAPINFO</h1>
 <h2 id="availability">Availability</h2>
 <blockquote>
-<p><strong>ZandroX only</strong> among Zandronum versions, except where a row says it is Zandronum's. Most keywords come from UZDoom
+<p><strong>FUA only</strong> among Zandronum versions, except where a row says it is Zandronum's. Most keywords come from UZDoom
 under UZDoom's names, so a UZDoom <code>MAPINFO</code> or <code>ZMAPINFO</code> that uses them loads as written.</p>
 <p><strong>Works in netgames.</strong> Every machine reads the same lumps. What changes gameplay is decided by the server; what
 changes the picture or the sound is applied by each machine.</p>
@@ -102,7 +102,7 @@ player only.</p>
 <tr><td><code>attenuatelights</code></td><td>flag</td><td>GLDEFS lights that do not say <code>attenuate</code> fade with the angle they hit a surface at.</td></tr>
 <tr><td><code>brightfog</code></td><td><code>= 1</code> or <code>= 0</code></td><td>Fog does not darken bright sprites and the weapon, or does. Unset, the player's <code>r_brightfog</code> decides. A map takes <code>defaultmap</code>'s value.</td></tr>
 <tr><td><code>pixelratio</code> (<strong>new</strong>)</td><td><code>= 1.2</code></td><td>How tall a pixel is drawn, 1.2 by default.</td></tr>
-<tr><td><code>fua_monsterstairs</code>, <code>fua_nomonsterstairs</code> (<strong>new</strong>)</td><td>flag</td><td><strong>ZandroX only.</strong> Monsters climb and descend stairs narrower than themselves on this level, or do not. Without either, GAMEINFO's <code>fua_monsterstairs</code> decides, then the server's <code>sv_fua_monsterstairs</code>.</td></tr>
+<tr><td><code>fua_monsterstairs</code>, <code>fua_nomonsterstairs</code> (<strong>new</strong>)</td><td>flag</td><td><strong>FUA only.</strong> Monsters climb and descend stairs narrower than themselves on this level, or do not. Without either, GAMEINFO's <code>fua_monsterstairs</code> decides, then the server's <code>sv_fua_monsterstairs</code>.</td></tr>
 </tbody>
 </table></div>
 <h2 id="compatibility-flags">Compatibility flags</h2>
@@ -158,10 +158,10 @@ already behaves the way each would ask for.</p>
 <tr><td><code>cheatkey</code>, <code>easykey</code></td><td><code>= "lump"</code></td><td>The automap's key markers, shown with the map cheat and on the easiest skills.</td></tr>
 <tr><td><code>normforwardmove</code>, <code>normsidemove</code></td><td><code>= 25, 50</code></td><td>The walk and run speeds forward and sideways, Doom's <code>25, 50</code> and <code>24, 40</code> by default. <code>turbo</code> scales them, and a server allows the faster speeds without taking them for a turbo cheat.</td></tr>
 <tr><td><code>correctprintbold</code></td><td><code>= true</code></td><td>ACS <code>PrintBold</code> uses the bold message colour.</td></tr>
-<tr><td><code>fua_monsterstairs</code></td><td><code>= true</code></td><td><strong>ZandroX only.</strong> The game's default for <a href="#gameplay-and-environment"><code>fua_monsterstairs</code></a>.</td></tr>
-<tr><td><code>fua_duplicateclasses</code> (<strong>new</strong>)</td><td><code>= &quot;last&quot;</code></td><td><strong>ZandroX only.</strong> Which of two DECORATE classes of one name keeps the name: <code>&quot;first&quot;</code>, the default, as UZDoom, the later one renamed <code>name@file</code>; or <code>&quot;last&quot;</code>, as Zandronum, the later one taking it. Read before DECORATE, so every player loading the mod agrees. <a href="../decorate/UZDoom_features.html">UZDoom's DECORATE features</a>.</td></tr>
-<tr><td><code>fua_partialtranslations</code> (<strong>new</strong>)</td><td><code>= true</code></td><td><strong>ZandroX only.</strong> A translation recolours a true-colour picture (PNG, JPEG, TGA and the like) only where it changes the palette colour the picture's pixels match. Those pixels take the translated colour, scaled by their own brightness so their shading stays; every other pixel keeps the picture's own colour. A player's colour then changes only the suit, and the rest of the sprite no longer depends on the loaded PLAYPAL. Doom-format pictures and composited textures are translated as before. Every renderer draws it.</td></tr>
-<tr><td><code>fua_translationpalette</code> (<strong>new</strong>)</td><td><code>= "<em>lump</em>"</code></td><td><strong>ZandroX only.</strong> With <code>fua_partialtranslations</code> on, the palette lump (its first 768 bytes) a translated true-colour picture's pixels are matched against, in place of the loaded PLAYPAL. Which pixels a translation recolours then depends only on the picture, the translation and this palette, so a map pack that loads its own PLAYPAL no longer changes them. A pixel changes when the translation changes its entry's colour; it takes the translated colour scaled by its own brightness over the entry's. The world, the HUD and Doom-format pictures keep the loaded palette, and ranges and <code>%</code> desaturations still take their colours from it. A name that is no lump of 768 bytes or more prints an error and the loaded palette is used.</td></tr>
+<tr><td><code>fua_monsterstairs</code></td><td><code>= true</code></td><td><strong>FUA only.</strong> The game's default for <a href="#gameplay-and-environment"><code>fua_monsterstairs</code></a>.</td></tr>
+<tr><td><code>fua_duplicateclasses</code> (<strong>new</strong>)</td><td><code>= &quot;last&quot;</code></td><td><strong>FUA only.</strong> Which of two DECORATE classes of one name keeps the name: <code>&quot;first&quot;</code>, the default, as UZDoom, the later one renamed <code>name@file</code>; or <code>&quot;last&quot;</code>, as Zandronum, the later one taking it. Read before DECORATE, so every player loading the mod agrees. <a href="../decorate/UZDoom_features.html">UZDoom's DECORATE features</a>.</td></tr>
+<tr><td><code>fua_partialtranslations</code> (<strong>new</strong>)</td><td><code>= true</code></td><td><strong>FUA only.</strong> A translation recolours a true-colour picture (PNG, JPEG, TGA and the like) only where it changes the palette colour the picture's pixels match. Those pixels take the translated colour, scaled by their own brightness so their shading stays; every other pixel keeps the picture's own colour. A player's colour then changes only the suit, and the rest of the sprite no longer depends on the loaded PLAYPAL. Doom-format pictures and composited textures are translated as before. Every renderer draws it.</td></tr>
+<tr><td><code>fua_translationpalette</code> (<strong>new</strong>)</td><td><code>= "<em>lump</em>"</code></td><td><strong>FUA only.</strong> With <code>fua_partialtranslations</code> on, the palette lump (its first 768 bytes) a translated true-colour picture's pixels are matched against, in place of the loaded PLAYPAL. Which pixels a translation recolours then depends only on the picture, the translation and this palette, so a map pack that loads its own PLAYPAL no longer changes them. A pixel changes when the translation changes its entry's colour; it takes the translated colour scaled by its own brightness over the entry's. The world, the HUD and Doom-format pictures keep the loaded palette, and ranges and <code>%</code> desaturations still take their colours from it. A name that is no lump of 768 bytes or more prints an error and the loaded palette is used.</td></tr>
 </tbody>
 </table></div>
 <h2 id="top-level-blocks">Top-level blocks</h2>

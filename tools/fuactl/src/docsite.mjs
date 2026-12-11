@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const SITE = path.resolve(HERE, "../../../docs/modding");
 export const SOURCE = "https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/";
-export const BRAND = "ZandroX modding reference";
+export const BRAND = "FUA modding reference";
 const ARTICLE_OPEN = '<article class="doc">';
 
 const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", nbsp: " " };

@@ -26,7 +26,7 @@ extern "C" bool Zx_Win_HttpsGet(const char *host, const char *path, char *out, i
 	MultiByteToWideChar(CP_UTF8, 0, path, -1, wpath, 512);
 
 	bool ok = false;
-	HINTERNET hSession = WinHttpOpen(L"ZandroX-updater", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+	HINTERNET hSession = WinHttpOpen(L"FUA-updater", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
 		WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
 	if (hSession != nullptr)
 	{

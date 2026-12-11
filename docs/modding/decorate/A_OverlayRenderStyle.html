@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>A_OverlayRenderStyle · ZandroX modding reference</title>
+<title>A_OverlayRenderStyle · FUA modding reference</title>
 <script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="stylesheet" href="../assets/style.css">
 </head>
 <body data-root="../">
 <header class="topbar">
   <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">ZandroX modding reference</span></a>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">FUA modding reference</span></a>
   <div class="search">
     <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
     <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
@@ -30,7 +30,7 @@
 <h1 id="a_overlayrenderstyle">A_OverlayRenderStyle</h1>
 <h2 id="availability">Availability</h2>
 <blockquote>
-<p><strong>ZandroX only.</strong> Does not exist in Zandronum 3.2. Behaviour follows GZDoom's DECORATE
+<p><strong>FUA only.</strong> Does not exist in Zandronum 3.2. Behaviour follows GZDoom's DECORATE
 <code>A_OverlayRenderStyle</code>.</p>
 <p><strong>Works in netgames.</strong> A player's client runs its own layers and takes each layer's jumps from
 the server — see <a href="Psprite_layers.html#availability">Psprite layers</a>.</p>
@@ -131,9 +131,9 @@ previous style, rather than erroring or falling back to a default.</p>
 <p><strong>Careful:</strong> these are the <strong>DECORATE</strong> <code>STYLE_</code> values. Above <code>STYLE_Stencil</code> they diverge
 from the numerically different <code>APROP_RenderStyle</code> values used by ACS. A mod that defines
 its own <code>STYLE_Translucent</code> as the ACS value <code>64</code> will get the engine's <code>6</code> here and render
-differently. ZandroX reports a duplicate global constant as a console warning naming both
+differently. FUA reports a duplicate global constant as a console warning naming both
 values instead of refusing to load the mod
-(<a href="https://github.com/rc4l/ZandroX/pull/100">#100</a>), so this shows up in the console rather
+(<a href="https://github.com/rc4l/ForkUnderA/pull/100">#100</a>), so this shows up in the console rather
 than silently.</p>
 </blockquote>
 </li>

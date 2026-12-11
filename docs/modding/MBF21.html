@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MBF21 · ZandroX modding reference</title>
+<title>MBF21 · FUA modding reference</title>
 <script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="stylesheet" href="assets/style.css">
 </head>
 <body data-root="">
 <header class="topbar">
   <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-  <a class="brand" href="index.html"><span class="brand-mark">fua</span><span class="brand-text">ZandroX modding reference</span></a>
+  <a class="brand" href="index.html"><span class="brand-mark">fua</span><span class="brand-text">FUA modding reference</span></a>
   <div class="search">
     <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
     <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
@@ -28,7 +28,7 @@
 <h1 id="mbf21">MBF21</h1>
 <h2 id="availability">Availability</h2>
 <blockquote>
-<p><strong>ZandroX only</strong> among Zandronum versions. A DeHackEd patch written for MBF21 (and DSDHacked) loads as
+<p><strong>FUA only</strong> among Zandronum versions. A DeHackEd patch written for MBF21 (and DSDHacked) loads as
 written, as in UZDoom and DSDA-Doom. The DECORATE names below are UZDoom's, except the codepointers, which
 UZDoom keeps for DeHackEd alone: a DECORATE mod that calls them loads here and in no other port.</p>
 <p><strong>Works in netgames.</strong> The server decides every MBF21 attack, death and flag change, and clients receive it.</p>
@@ -36,7 +36,7 @@ UZDoom keeps for DeHackEd alone: a DECORATE mod that calls them loads here and i
 <h2 id="usage">Usage</h2>
 <p>MBF21 extends DeHackEd so a patch can give things and weapons new behaviour without DECORATE: new thing and
 weapon flags, infighting and projectile groups, codepointers that take arguments, and more states, sprites,
-sounds and things than vanilla had (DEHEXTRA and DSDHacked). ZandroX reads all of it and turns it into the
+sounds and things than vanilla had (DEHEXTRA and DSDHacked). FUA reads all of it and turns it into the
 same actor flags and functions DECORATE uses, so a patch and a DECORATE mod can work on the same actors.</p>
 <p>How to host an MBF21 mapset (<code>COMPLVL</code>, <code>UMAPINFO</code>, the compatibility modes and <code>sv_autocompat</code>) is on
 <a href="boom-mapsets.html">Boom and MBF mapsets</a>.</p>
@@ -347,7 +347,7 @@ angles and pitches are in degrees and offsets in map units, and every argument i
   }
 }
 </code></pre>
-<p><strong>ZandroX only</strong>: UZDoom names these <code>MBF21_*</code> and gives them to DeHackEd alone, so DECORATE that calls them
+<p><strong>FUA only</strong>: UZDoom names these <code>MBF21_*</code> and gives them to DeHackEd alone, so DECORATE that calls them
 does not load in UZDoom. A mod meant for both should use DeHackEd for them, or UZDoom's own functions.</p>
 <h2 id="online">Online</h2>
 <p>The server runs the monsters' codepointers and decides every death, and clients receive the results.</p>

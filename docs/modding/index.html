@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ZandroX modding reference · ZandroX modding reference</title>
+<title>FUA modding reference · FUA modding reference</title>
 <script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="stylesheet" href="assets/style.css">
 </head>
 <body data-root="">
 <header class="topbar">
   <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-  <a class="brand" href="index.html"><span class="brand-mark">fua</span><span class="brand-text">ZandroX modding reference</span></a>
+  <a class="brand" href="index.html"><span class="brand-mark">fua</span><span class="brand-text">FUA modding reference</span></a>
   <div class="search">
     <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
     <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
@@ -25,8 +25,8 @@
   <div class="scrim"></div>
   <main class="content">
 <article class="doc">
-<h1 id="zandrox-modding-reference">ZandroX modding reference</h1>
-<p>Reference documentation for everything ZandroX adds to, or changes in, the modding surface it
+<h1 id="fua-modding-reference">FUA modding reference</h1>
+<p>Reference documentation for everything FUA adds to, or changes in, the modding surface it
 inherits from Zandronum — DECORATE, ACS, GLDEFS and MAPINFO.</p>
 <p>This is the <strong>modder-facing</strong> half of the documentation. It is deliberately separate from the
 engineering notes in <a href="https://github.com/rc4l/ForkUnderA/tree/main/src/zandronum/src/features/"><code>src/zandronum/src/features/</code></a>, which
@@ -53,7 +53,7 @@ Doom modders already know:</p>
 </tr>
 <tr>
 <td><strong>Availability</strong> block</td>
-<td>Whether the entry exists in stock Zandronum, and any restriction on where it works. <strong>Read this first</strong> — several ZandroX additions are single-player only.</td>
+<td>Whether the entry exists in stock Zandronum, and any restriction on where it works. <strong>Read this first</strong> — several FUA additions are single-player only.</td>
 </tr>
 <tr>
 <td><em>Usage</em></td>
@@ -73,7 +73,7 @@ Doom modders already know:</p>
 </tr>
 </tbody>
 </table>
-<p>Anything marked <strong>ZandroX only</strong> does not exist in Zandronum 3.2 or in any other port unless the
+<p>Anything marked <strong>FUA only</strong> does not exist in Zandronum 3.2 or in any other port unless the
 page says otherwise. A mod that uses it will not load elsewhere.</p>
 <p>An ACS page's examples marked <code>bcs</code> and <code>acs</code> are whole libraries. The hidden <code>&lt;!-- example --&gt;</code>
 comment after each names the console steps that run it and what each prints; <code>fuactl scenarios acsdocs</code> compiles
@@ -81,7 +81,7 @@ every <code>bcs</code> one with zt-bcc and every <code>acs</code> one with ACC, 
 they stay right as the engine changes.</p>
 <h2 id="compiling-acs-zt-bcc-or-acc">Compiling ACS: zt-bcc or ACC</h2>
 <p>These pages are written for <a href="https://github.com/Doruk-Aksoy/bcc_fixed">zt-bcc</a>, and it is the compiler to use.
-Its <code>zcommon.bcs</code> declares every ZandroX function and constant, it checks each argument's type, and it adds what
+Its <code>zcommon.bcs</code> declares every FUA function and constant, it checks each argument's type, and it adds what
 plain ACS lacks: <code>vec2</code> and <code>vec3</code> types, ZScript's <code>random[Stream]</code> spelling, function references (which trace
 callbacks need), and <code>-target</code> builds that fall back to plain ACS on other engines.</p>
 <p>ACC still compiles most of it. Include <a href="acs/fua.acs"><code>acs/fua.acs</code></a> <strong>in place of</strong> <code>zcommon.acs</code>, never beside
@@ -90,7 +90,7 @@ it, as ACC stops on a name defined twice:</p>
 #include &quot;fua.acs&quot;
 </code></pre>
 <p><code>fua.acs</code> declares everything zt-bcc's <code>zcommon.bcs</code> does, Zandronum's and UZDoom's names included, plus
-<code>fua_Vec</code> and the few names only ACC's own headers have. It is generated from <code>zcommon.bcs</code> (<code>fuactl acc-header --write</code>), so it keeps up as ZandroX grows. What needs zt-bcc itself stays zt-bcc's:</p>
+<code>fua_Vec</code> and the few names only ACC's own headers have. It is generated from <code>zcommon.bcs</code> (<code>fuactl acc-header --write</code>), so it keeps up as FUA grows. What needs zt-bcc itself stays zt-bcc's:</p>
 <table>
 <thead>
 <tr>
@@ -128,7 +128,7 @@ it, as ACC stops on a name defined twice:</p>
 <li><a href="acs/Actor_size_properties.html">Actor size properties</a>
 <code>APROP_Radius</code>, <code>APROP_Height</code>,
 <code>APROP_HitRadius</code>, <code>APROP_HitHeight</code>
-(<a href="https://github.com/rc4l/ZandroX/pull/104">#104</a>)</li>
+(<a href="https://github.com/rc4l/ForkUnderA/pull/104">#104</a>)</li>
 <li><a href="acs/Post-process_shaders.html">Post-process shaders</a>
 <code>fua_SetShaderEnabled</code> and
 <code>fua_SetShaderUniform*</code>, for everyone or only the activator, optionally timed; the uniform calls set a
@@ -189,7 +189,7 @@ and letting it go, what holds it, finding what is stuck to an actor, and <code>S
 </ul>
 <h3 id="decorate--psprite-layers">DECORATE — psprite layers</h3>
 <p>The <code>A_Overlay</code> family, restored from GZDoom in
-<a href="https://github.com/rc4l/ZandroX/pull/44">#44</a>. Lets a weapon draw more than the two stock
+<a href="https://github.com/rc4l/ForkUnderA/pull/44">#44</a>. Lets a weapon draw more than the two stock
 player-sprite layers.</p>
 <ul class="cards">
 <li><a href="decorate/Psprite_layers.html">Psprite layers</a>
@@ -222,7 +222,7 @@ recolour a layer with a named translation</li>
 expression function; the calling layer's id</li>
 </ul>
 <h3 id="decorate--ripping">DECORATE — ripping</h3>
-<p>Authorable ripper behaviour (<a href="https://github.com/rc4l/ZandroX/pull/144">#144</a>): budgets, damage
+<p>Authorable ripper behaviour (<a href="https://github.com/rc4l/ForkUnderA/pull/144">#144</a>): budgets, damage
 falloff, a tier system, and a state that fires on each rip. Previously ripping was binary —
 <code>+RIPPER</code> or nothing — with no properties attached to it at all.</p>
 <ul class="cards">
@@ -283,7 +283,7 @@ move, and which classes stay actors.</li>
 </ul>
 <h3 id="decorate--actor-properties">DECORATE — actor properties</h3>
 <p>Attack hitboxes independent of the collision box
-(<a href="https://github.com/rc4l/ZandroX/pull/62">#62</a>), so an actor can be shot at a different extent
+(<a href="https://github.com/rc4l/ForkUnderA/pull/62">#62</a>), so an actor can be shot at a different extent
 than it moves at.</p>
 <ul class="cards">
 <li><a href="decorate/Attack_hitbox.html">Attack hitbox</a>
@@ -297,7 +297,7 @@ vertical attack extent (alias: <code>ProjectilePassHeight</code>)</li>
 a polygon outline for the attack hitbox, so it is not hit early along diagonals</li>
 </ul>
 <h3 id="decorate--runtime-size">DECORATE — runtime size</h3>
-<p>Changing an actor's size after spawn (<a href="https://github.com/rc4l/ZandroX/pull/104">#104</a>), rather
+<p>Changing an actor's size after spawn (<a href="https://github.com/rc4l/ForkUnderA/pull/104">#104</a>), rather
 than only at class-definition time.</p>
 <ul class="cards">
 <li><a href="decorate/A_SetSize.html">A_SetSize</a>
@@ -310,7 +310,7 @@ change the attack hitbox only</li>
 <ul class="cards">
 <li><a href="decorate/A_JumpIfInput.html">A_JumpIfInput</a>
 jump when a player is holding given buttons
-(<a href="https://github.com/rc4l/ZandroX/pull/56">#56</a>). Puts input tests in the state sequence
+(<a href="https://github.com/rc4l/ForkUnderA/pull/56">#56</a>). Puts input tests in the state sequence
 instead of a client-side ACS script. Unlike the overlay family, this one works in netgames.</li>
 </ul>
 <h3 id="decorate--uzdooms-features">DECORATE — UZDoom's features</h3>
@@ -396,22 +396,22 @@ planned:</p>
 <tr>
 <td>DECORATE</td>
 <td><code>A_NoiseAlert</code>, <code>A_StartSound</code>, <code>A_FireProjectile</code></td>
-<td><a href="https://github.com/rc4l/ZandroX/pull/102">#102</a></td>
+<td><a href="https://github.com/rc4l/ForkUnderA/pull/102">#102</a></td>
 </tr>
 <tr>
 <td>DECORATE</td>
 <td><code>A_SpawnProjectile</code></td>
-<td><a href="https://github.com/rc4l/ZandroX/pull/98">#98</a></td>
+<td><a href="https://github.com/rc4l/ForkUnderA/pull/98">#98</a></td>
 </tr>
 <tr>
 <td>DECORATE</td>
 <td><code>A_CheckRange</code> gains <code>two_dimension</code></td>
-<td><a href="https://github.com/rc4l/ZandroX/pull/103">#103</a></td>
+<td><a href="https://github.com/rc4l/ForkUnderA/pull/103">#103</a></td>
 </tr>
 <tr>
 <td>DECORATE</td>
 <td>PSX / Doom 64 render-style flags</td>
-<td><a href="https://github.com/rc4l/ZandroX/pull/116">#116</a></td>
+<td><a href="https://github.com/rc4l/ForkUnderA/pull/116">#116</a></td>
 </tr>
 </tbody>
 </table>

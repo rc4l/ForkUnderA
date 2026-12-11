@@ -953,7 +953,7 @@ void M_ConfirmDownloadRelease(const char *tag)
 	// GIT_DESCRIPTION is a git-describe like "v0.1.18-37-g..." (Zandronum's GetGitDescription() returns
 	// the hg hash instead, so use the macro release.yml versions from); show just its clean tag.
 	char current[64];
-	FString caption = "A new ZandroX version is available!";
+	FString caption = "A new FUA version is available!";
 	if (zx::ExtractVersionTag(GIT_DESCRIPTION, current, sizeof current))
 		caption.AppendFormat("\n%s  ->  %s", current, tag);
 

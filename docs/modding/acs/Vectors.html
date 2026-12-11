@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Vector math in ACS · ZandroX modding reference</title>
+<title>Vector math in ACS · FUA modding reference</title>
 <script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="stylesheet" href="../assets/style.css">
 </head>
 <body data-root="../">
 <header class="topbar">
   <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">ZandroX modding reference</span></a>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">FUA modding reference</span></a>
   <div class="search">
     <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
     <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
@@ -30,7 +30,7 @@
 </code></pre>
 <h2 id="availability">Availability</h2>
 <blockquote>
-<p><strong>ZandroX only.</strong> <code>fua_Vec</code> is what <a href="https://github.com/Doruk-Aksoy/bcc_fixed">zt-bcc</a>'s
+<p><strong>FUA only.</strong> <code>fua_Vec</code> is what <a href="https://github.com/Doruk-Aksoy/bcc_fixed">zt-bcc</a>'s
 built-in <code>vec2</code> and <code>vec3</code> types compile <code>Length()</code>, <code>Unit()</code>, <code>dot</code> and <code>cross</code> to. A mod
 written in BCS never calls it by name: the compiler's <code>-target</code> option decides.</p>
 </blockquote>
@@ -44,15 +44,15 @@ written in BCS never calls it by name: the compiler's <code>-target</code> optio
 <tbody>
 <tr>
 <td><code>zandronum</code> (the default)</td>
-<td>Plain ACS on every engine, ZandroX included</td>
+<td>Plain ACS on every engine, FUA included</td>
 </tr>
 <tr>
 <td><code>fua</code></td>
-<td><code>fua_Vec</code> calls; the mod needs ZandroX</td>
+<td><code>fua_Vec</code> calls; the mod needs FUA</td>
 </tr>
 <tr>
 <td><code>any</code></td>
-<td><code>fua_Vec</code> on ZandroX, plain ACS on Zandronum 3.3 and older ZandroX builds</td>
+<td><code>fua_Vec</code> on FUA, plain ACS on Zandronum 3.3 and older FUA builds</td>
 </tr>
 </tbody>
 </table>
@@ -64,10 +64,10 @@ the operands, the channel and the operation for you, and fall back to plain ACS 
 <code>fua_Vec</code> once per map, the first time it needs it, and an engine without it answers 0 and
 prints nothing.</p>
 <h2 id="usage">Usage</h2>
-<p>On ZandroX each operation is one engine call instead of a function of 50 to 440 ACS
+<p>On FUA each operation is one engine call instead of a function of 50 to 440 ACS
 instructions, and its result is exact: the true value rounded to the nearest 1/65536 and
 saturated at ±32767.99998. The plain-ACS version is within 1/65536 of exact, so the two can
-differ in the lowest bit. Every machine running ZandroX gives the same bits, so a client's
+differ in the lowest bit. Every machine running FUA gives the same bits, so a client's
 clientside scripts agree with the server's.</p>
 <blockquote>
 <p><strong>Warning: dot and cross of vectors that are not unit vectors leave the fixed range quickly.</strong>
@@ -193,7 +193,7 @@ pukename AccFacing 31 => /imp 200 units away, ahead 1/
 -->
 <h2 id="best-practices">Best practices</h2>
 <ul>
-<li><strong>Build with <code>-target any</code></strong> when the mod also runs on stock Zandronum: ZandroX then answers in one
+<li><strong>Build with <code>-target any</code></strong> when the mod also runs on stock Zandronum: FUA then answers in one
 engine call, and stock servers run the plain ACS.</li>
 <li><strong>Whole units are <code>x &gt;&gt; 16</code>.</strong> Outside a <code>strict namespace</code>, as in these examples and every ACC-style
 file, a <code>fixed</code> is a plain number: <code>( int ) x</code> keeps its bits, so <code>( int ) 816.5</code> is 53,510,144, and
@@ -207,7 +207,7 @@ root.</li>
 it skips the square root, and both sides stay within fixed point's range up to about 181 units' length.</li>
 </ul>
 <h2 id="online">Online</h2>
-<p>Every machine running ZandroX computes the same bits for each operation, so a clientside script's
+<p>Every machine running FUA computes the same bits for each operation, so a clientside script's
 vectors match the server's for the same inputs.</p>
 <h2 id="implementation-notes">Implementation notes</h2>
 <p><a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/features/acsvec/README.md"><code>src/zandronum/src/features/acsvec/</code></a>.</p>
