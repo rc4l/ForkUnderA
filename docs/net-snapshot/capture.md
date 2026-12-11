@@ -405,6 +405,14 @@ Cosmetic classes and events (see [Cosmetic actors](design.md#63-cosmetic-actors)
 - `ComputeCosSafeNames` (`computation/cosmetic_compute.h`): the actions a class may call and stay
   cosmetic, the user-variable setters, scalar and array, among them; an action on none of the
   classifier's lists makes its class networked, "calls" and the action's name.
+- `ComputeCosDress`: a copy event's dress, off its class's material (the one `InitActor` starts
+  it on) and holding uniforms of its own, which the event does not carry. Each copy event counts
+  by class, FUA_EFFECT's apart, as their pooled copy holds neither; the `[snap] cosmetic dress`
+  line prints the window's, and `fua_snap_cosmetics` marks each class FUA_EFFECT and with a class
+  material, with its dressed copies and totals of both.
+- `NoteClientsideScriptSent`: `SendClientsideScript` sent `A_ClientsideACSExecute`'s start,
+  counted by the actor's class; the `[snap] clientside script sends` line prints the window's,
+  and `fua_snap_cosmetics` each class's.
 - `FastProjectileEffect`, `ComputeTrailLeftToClients` (`computation/trail_compute.h`): a fast
   projectile's `Effect` runs through the module, and on a server with the snapshot on, a spawn
   inside a networked projectile's `Effect`, its trail, takes neither a NetID nor an event at any
@@ -630,7 +638,8 @@ Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this hea
   `DestroyAllSectorMovers` and `SnapJoin`.
 - `features/net-replication/actorstate.cpp`: `SendDeathHealth` sends a dead non-player's health when
   `SuppressesLegacy` stops the `KillThing` that carried it, and `SendClientsideScript` sends
-  `A_ClientsideACSExecute`'s start where it stops the actor's existence.
+  `A_ClientsideACSExecute`'s start where it stops the actor's existence, counting it with
+  `NoteClientsideScriptSent`.
 - `features/decorate-blocks/blocks.cpp`: installs `SetFrameCallReader`, with a `[Doruk-Aksoy]` line,
   and calls `NoteUserVarWrite` after a block's assignment to a user variable.
 - `p_mobj.cpp`: spawns (`NoteCosmeticSpawn`, `NoteSpawnNetID`, `NoteCosmeticNetID`), blood, splatter

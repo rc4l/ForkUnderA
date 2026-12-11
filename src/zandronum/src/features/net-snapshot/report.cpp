@@ -796,7 +796,30 @@ void zx::netsnapshot::snap_MaybeReport()
 			(szAge[0] != '\0') ? " (top: " : "", szAge, (szAge[0] != '\0') ? ")" : "",
 			(unsigned int)g_ceJoins, (g_ceJoins > 0) ? (double)g_ceJoinAlive / (double)g_ceJoins : 0.0,
 			(unsigned int)g_ceJoinWorst);
+		// [Kaori-Chani] The cosmetic dress: copies off their class's material or with uniforms, and
+		// FUA_EFFECT's, whose pooled copy holds neither.
+		char szDress[256];
+		snap_CosTop3(g_ceDressByClass, szDress, sizeof(szDress));
+		snap_Say("[snap] cosmetic dress: %u of %u copy events off their class's material, %u with"
+			" uniforms%s%s%s | %u FUA_EFFECT copy events, %u of them dressed\n",
+			(unsigned int)g_ceDressMaterial, (unsigned int)g_ceDressSeen,
+			(unsigned int)g_ceDressUniforms, (szDress[0] != '\0') ? " (top: " : "", szDress,
+			(szDress[0] != '\0') ? ")" : "", (unsigned int)g_ceEffect,
+			(unsigned int)g_ceEffectDressed);
 		snap_CosCountersReset();
+	}
+
+	// [Kaori-Chani] A_ClientsideACSExecute's starts sent where the snapshot stops the actor's
+	// existence, by the actor's class.
+	if (g_csSendByClass != NULL)
+	{
+		char szSends[256];
+		snap_CosTop3(g_csSendByClass, szSends, sizeof(szSends));
+		snap_Say("[snap] clientside script sends: %u by A_ClientsideACSExecute%s%s%s"
+			" (fua_snap_cosmetics lists them)\n", (unsigned int)g_csSends,
+			(szSends[0] != '\0') ? " (top: " : "", szSends, (szSends[0] != '\0') ? ")" : "");
+		memset(g_csSendByClass, 0, SNAP_MAXID * sizeof(unsigned int));
+		g_csSends = 0;
 	}
 
 	// Reset here, with the unconditional print above, not in the block below.

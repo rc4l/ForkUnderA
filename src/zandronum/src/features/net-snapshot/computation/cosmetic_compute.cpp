@@ -40,4 +40,10 @@ const char* const* ComputeCosSafeNames(unsigned int& count)
 	return g_cosSafeNames;
 }
 
+int ComputeCosDress(int material, int classMaterial, bool bUniforms)
+{
+	return ((material != classMaterial) ? SNAPCOSD_MATERIAL : 0)
+		| (bUniforms ? SNAPCOSD_UNIFORMS : 0);
+}
+
 }} // namespace zx::netsnapshot

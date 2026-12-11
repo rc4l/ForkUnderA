@@ -28,6 +28,13 @@ enum
 	SNAPCOS_ROWS
 };
 
+// [Kaori-Chani] A copy event's dress: off its class's material, and holding uniforms of its own.
+enum
+{
+	SNAPCOSD_MATERIAL		= 0x01,
+	SNAPCOSD_UNIFORMS		= 0x02,
+};
+
 namespace zx { namespace netsnapshot {
 
 // [Kaori-Chani] Only a flag routes a class: +CLIENTSIDEONLY or +NONETID, its row then by the
@@ -41,6 +48,10 @@ bool ComputeCosClientMakes(bool bFixedAction, bool bSpawnerNetworked);
 // [Kaori-Chani] The actions a class may call and stay cosmetic, each changing only how its actor
 // looks, sounds or moves itself, or picks its next state; count is how many.
 const char* const* ComputeCosSafeNames(unsigned int& count);
+
+// [Kaori-Chani] A copy's dress (SNAPCOSD_) from its material and its class's, each 0 for none,
+// and whether it holds uniforms of its own.
+int ComputeCosDress(int material, int classMaterial, bool bUniforms);
 
 }} // namespace zx::netsnapshot
 

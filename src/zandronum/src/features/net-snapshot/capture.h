@@ -59,6 +59,10 @@ bool SuppressesLegacySpawn( const AActor *pActor, bool bOneClient );
 void NoteUserVarWrite( const AActor *pActor, int source, bool isFloat, double before,
 	double after );
 
+// [Kaori-Chani] SendClientsideScript sent A_ClientsideACSExecute's start for pActor, counted by
+// its class for the cosmetic census.
+void NoteClientsideScriptSent( const AActor *pActor );
+
 // [Doruk-Aksoy] SuppressesLegacy's animation class for an actor's own frame, state, death and explosion, which still go for one no capture has carried yet (ComputeAnimGoesBeforeCarry).
 bool SuppressesLegacyAnim( const AActor *pActor );
 
