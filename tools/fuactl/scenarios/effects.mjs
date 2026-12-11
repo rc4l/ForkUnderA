@@ -1,7 +1,7 @@
 // [Doruk-Aksoy] FUA_EFFECT (features/effects): effects taken off the thinker list into the pool, each map run with fua_effects on and off; exit 0 when a missile effect
 // [Doruk-Aksoy] stops at a wall in its Death state without crossing a line's special, bounces off walls and floors, falls to the floor, counts down, dies, fades
 // [Doruk-Aksoy] and vanishes in the sky as its actor does, when refused or named classes stay actors, an effect draws from the effects' stream and a refused one from the game's,
-// [Doruk-Aksoy] the refusals judged again after a wad_reload, and when in a netgame the server holds none while each client holds its own.
+// [Doruk-Aksoy] a record checks range and sight and plays a sound where it stands while a looping sound is refused, the refusals judged again after a wad_reload, and when in a netgame the server holds none while each client holds its own.
 //
 // usage:  node scenarios/effects.mjs [port]
 import fs from "node:fs";
@@ -15,9 +15,12 @@ import * as cap from "../src/capture.mjs";
 import { slashed } from "../src/launch.mjs";
 import { addPlayerStarts, result } from "../src/netacs.mjs";
 import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { dmxSound } from "./mbfdehsounds.mjs";
+import { acsScripts, PCD, SCRIPT } from "../src/acs.mjs";
 
 const MARKER_TID = 50, NAMED_TID = 60;
-const NUM = { puff: 20500, marker: 20501, lookDraws: 20518, gameDraws: 20519 };
+const NUM = { puff: 20500, marker: 20501, lookDraws: 20518, gameDraws: 20519, near: 20521, far: 20522, seen: 20523, noisy: 20524, scripted: 20525, scriptWaits: 20526, scriptSpawner: 20527, scriptDraws: 20528, gravTokens: 20529 };
+export const NOISE = "zx/fxnoise";
 // [Doruk-Aksoy] How far a record may stand from its actor's spot, since a record stops at the wall's hit point and an actor a step short of it.
 export const NEAR = 8;
 export const HOLD_TICS = 140;
@@ -29,6 +32,8 @@ const SHOT = ["FUA_EFFECT", "+MISSILE", "Radius 2", "Height 2"];
 const FLY = ["Spawn:", "BAL1 AB 2", "Loop", "Death:", "BAL1 C -1", "Stop"];
 // [Doruk-Aksoy] A world actor that waits five tics, runs its actions once and stays.
 const once = (head, actions) => actor(head, ["+NOINTERACTION"], ["Spawn:", "TNT1 A 5", ...actions.map((a) => `TNT1 A 0 ${a}`), "TNT1 A -1", "Stop"]);
+// [Doruk-Aksoy] An effect that runs `script` on its second state, which shows C if the script set its Shown state and B if not.
+const scripted = (head, script) => actor(head, EFFECT, ["Spawn:", "BAL1 A 1", `BAL1 A 1 ACS_NamedExecuteAlways("${script}", 0)`, "BAL1 B -1", "Stop", "Shown:", "BAL1 C -1", "Stop"]);
 const fire = (cls) => `A_CustomMissile("${cls}", 32, 0, 0, CMF_AIMDIRECTION)`;
 const spawnAt = (cls, x, z) => `A_SpawnItemEx("${cls}", ${x}, 0, ${z})`;
 // [Doruk-Aksoy] The classes FUA_EFFECT refuses, each for one reason, as `fua_dev_effects` lists them.
@@ -47,7 +52,7 @@ export const DECORATE = [
   // [Doruk-Aksoy] The sky shots climb once their second state runs, as a first state's action waits for NoDelay.
   ...actor("ZxFxSkyShot", [...SHOT, "Speed 8"], ["Spawn:", "BAL1 A 1", "BAL1 A 0 A_ChangeVelocity(6, 0, 6, CVF_REPLACE)", "Fly:", "BAL1 AB 2", "Loop", "Death:", "BAL1 C -1", "Stop"]),
   ...actor("ZxFxSkyExplode : ZxFxSkyShot", ["+SKYEXPLODE"]),
-  ...actor("ZxFxAcs", EFFECT, ["Spawn:", "BAL1 A 1", 'BAL1 A -1 ACS_NamedExecuteAlways("ZxFxNone", 0)', "Stop"]),
+  ...actor("ZxFxAcs", EFFECT, ["Spawn:", "BAL1 A 1", 'BAL1 A -1 ACS_NamedExecuteAlways("ZxFxNone", 99)', "Stop"]),
   ...actor("ZxFxExplode", EFFECT, ["Spawn:", "BAL1 A 1", "BAL1 A -1 A_Explode(0, 64)", "Stop"]),
   ...actor("ZxFxTrail", [...EFFECT, "+ROCKETTRAIL"], ["Spawn:", "BAL1 A -1", "Stop"]),
   ...actor("ZxFxLit", EFFECT, ["Spawn:", "BAL1 A -1", "Stop"]),
@@ -58,7 +63,40 @@ export const DECORATE = [
   ...actor("ZxFxWorldThing", ["+NOINTERACTION"], ["Spawn:", "TNT1 A -1", "Stop"]),
   // [Doruk-Aksoy] Each draws a named stream every tic: an effect drifting east by its draws, and one A_Explode keeps an actor.
   ...actor(`ZxFxLookDraws ${NUM.lookDraws}`, EFFECT, ["Spawn:", "BAL1 A 1 A_ChangeVelocity(FRandom[ZxFxLook](1, 2), 0, 0, CVF_REPLACE)", "Loop"]),
+  // [Doruk-Aksoy] Each shows B when a player is near or sees it, C when none is near; ZxFxNoisy sounds each second.
+  ...actor(`ZxFxRangeNear ${NUM.near}`, EFFECT, ["Spawn:", "BAL1 A 1", 'BAL1 A 1 A_CheckRange(128, "Far")', "BAL1 B -1", "Stop", "Far:", "BAL1 C -1", "Stop"]),
+  ...actor(`ZxFxRangeFar : ZxFxRangeNear ${NUM.far}`, []),
+  ...actor(`ZxFxSeen ${NUM.seen}`, EFFECT, ["Spawn:", "BAL1 A 1", 'BAL1 A 1 A_CheckSightOrRange(64, "Unseen")', "BAL1 B -1", "Stop", "Unseen:", "BAL1 C -1", "Stop"]),
+  ...actor(`ZxFxNoisy ${NUM.noisy}`, EFFECT, ["Spawn:", "BAL1 A 1", "Noise:", `BAL1 A 35 A_PlaySound("${NOISE}", CHAN_BODY, 1.0, false, ATTN_NONE)`, "Loop"]),
+  ...actor("ZxFxLoopSound", EFFECT, ["Spawn:", `BAL1 A -1 A_PlaySound("${NOISE}", CHAN_BODY, 1.0, true)`, "Stop"]),
+  ...actor("ZxFxLoopFlag", EFFECT, ["Spawn:", `BAL1 A -1 A_StartSound("${NOISE}", CHAN_BODY, CHANF_LOOP)`, "Stop"]),
   ...actor(`ZxFxGameDraws ${NUM.gameDraws}`, EFFECT, ["Spawn:", "BAL1 A 1 A_Explode(0, 64)", "Shake:", "BAL1 A 1 A_SetScale(FRandom[ZxFxGame](0.5, 1.0))", "Loop"]),
+  // [Doruk-Aksoy] MAP12's scripts: one cosmetic, one that waits, one that sets another actor's state, and a spawner of the last.
+  ...scripted(`ZxFxScripted ${NUM.scripted}`, "ZxFxCosmetic"),
+  ...scripted(`ZxFxScriptWaits ${NUM.scriptWaits}`, "ZxFxWaits"),
+  ...scripted("ZxFxScriptOther", "ZxFxOther"),
+  // [Doruk-Aksoy] Its script sends it every other tic into a state that draws a named stream, which its actor must draw from the effects' stream too.
+  ...actor(`ZxFxScriptDraws ${NUM.scriptDraws}`, EFFECT, ["Spawn:", "BAL1 A 1", "Run:", 'BAL1 A 1 ACS_NamedExecuteAlways("ZxFxCosmetic", 0)', "BAL1 B -1", "Stop",
+    "Shown:", "BAL1 C 1 A_SetScale(FRandom[ZxFxShown](0.5, 1.0))", "Goto Run"]),
+  ...actor(`ZxFxScriptSpawner ${NUM.scriptSpawner}`, EFFECT, ["Spawn:", "BAL1 A 1", `BAL1 A -1 ${spawnAt("ZxFxScriptOther", 0, 0)}`, "Stop"]),
+  // [Doruk-Aksoy] MAP13: gravity off after its first tic's fall is stopped, so it floats where spawned; a token given, checked and taken, ending on C.
+  ...actor("ZxFxFloaty", ["FUA_EFFECT", "-NOGRAVITY", "Radius 2", "Height 2"], ["Spawn:", "BAL1 A 1 NoDelay A_SetGravity(0)", "BAL1 A -1 A_Stop", "Stop"]),
+  ...actor("ZxFxTokenItem : Inventory", ["Inventory.MaxAmount 1"]),
+  ...actor("ZxFxCustomItem : CustomInventory", [], ["Pickup:", "TNT1 A 0", "Stop"]),
+  ...[1, 2, 3, 4, 5].flatMap((n) => actor(`ZxFxTok${n} : Inventory`, [])),
+  ...actor("ZxFxToken", EFFECT, ["Spawn:", "BAL1 A 1", 'BAL1 A 1 A_JumpIfInventory("ZxFxTokenItem", 1, "Had")', 'BAL1 A 1 A_GiveInventory("ZxFxTokenItem", 1)',
+    'BAL1 A 1 A_JumpIfInventory("ZxFxTokenItem", 1, "Has")', "BAL1 B -1", "Stop", "Has:", 'BAL1 A 1 A_TakeInventory("ZxFxTokenItem", 1)',
+    'BAL1 A 1 A_JumpIfInventory("ZxFxTokenItem", 1, "Had")', "BAL1 C -1", "Stop", "Had:", "BAL1 E -1", "Stop"]),
+  ...actor("ZxFxTokenTarget", EFFECT, ["Spawn:", "BAL1 A 1", 'BAL1 A -1 A_GiveInventory("ZxFxTokenItem", 1, AAPTR_TARGET)', "Stop"]),
+  ...actor("ZxFxTokenCustom", EFFECT, ["Spawn:", "BAL1 A 1", 'BAL1 A -1 A_GiveInventory("ZxFxCustomItem", 1)', "Stop"]),
+  ...actor("ZxFxTokenMany", EFFECT, ["Spawn:", "BAL1 A 1", ...[1, 2, 3, 4, 5].map((n) => `BAL1 A 1 A_JumpIfInventory("ZxFxTok${n}", 1, "Spawn")`), "BAL1 A -1", "Stop"]),
+  // [Doruk-Aksoy] And ThrustThingZ and ThrustThing on itself, 4 units a tic up or east for four tics, then stopped; on another TID it stays an actor.
+  ...actor("ZxFxThrustUp", EFFECT, ["Spawn:", "BAL1 A 1", "BAL1 A 4 ThrustThingZ(0, 16, 0, 0)", "BAL1 B -1 A_Stop", "Stop"]),
+  ...actor("ZxFxThrustSide", EFFECT, ["Spawn:", "BAL1 A 1", "BAL1 A 4 ThrustThing(0, 4, 0, 0)", "BAL1 B -1 A_Stop", "Stop"]),
+  ...actor("ZxFxThrustOther", EFFECT, ["Spawn:", "BAL1 A 1", "BAL1 A -1 ThrustThingZ(5, 16, 0, 0)", "Stop"]),
+  ...once(`ZxFxGravTokens ${NUM.gravTokens}`, [spawnAt("ZxFxFloaty", 0, 96), spawnAt("ZxFxToken", 64, 32), spawnAt("ZxFxTokenTarget", 128, 32),
+    spawnAt("ZxFxTokenCustom", 192, 32), spawnAt("ZxFxTokenMany", 256, 32), spawnAt("ZxFxThrustUp", 320, 32), spawnAt("ZxFxThrustSide", 384, 32),
+    spawnAt("ZxFxThrustOther", 448, 32)]),
   ...actor(`ZxFxMarker ${NUM.marker}`, ["+NOINTERACTION"], ["Spawn:", "BAL1 A -1", "Stop"]),
   ...actor("ZxFxNetPuff", EFFECT, ["Spawn:", "BAL1 A 1 A_FadeOut(0.01)", "Loop"]),
   ...actor("ZxFxNetSpawner 20517", ["+NOINTERACTION"], ["Spawn:", `TNT1 A 35 ${spawnAt("ZxFxNetPuff", 0, 32)}`, "Loop"]),
@@ -70,6 +108,20 @@ export const DECORATE = [
   ...once("ZxFxRefusals 20515", REFUSED.map((cls, i) => spawnAt(cls, i * 48, 32))),
   ...once("ZxFxFireSky 20516", [fire("ZxFxSkyShot"), fire("ZxFxSkyExplode")]),
 ].join("\n") + "\n";
+
+// [Doruk-Aksoy] SetActorState(tid, "Shown"), its result dropped, as ACC compiles it.
+const setShown = (tid) => [PCD.PUSHNUMBER, tid, PCD.PUSHNUMBER, 0, PCD.TAGSTRING, PCD.PUSHNUMBER, 0, PCD.SETACTORSTATE, PCD.DROP];
+export const SCRIPT_STRINGS = ["Shown", "fua_effects"];
+// [Doruk-Aksoy] MAP12's named scripts: if (GetCVar("fua_effects") >= 0) its activator shows; after a tic's wait; or tid 5, which no actor has.
+export const SCRIPTS = [
+  { name: "ZxFxCosmetic", type: SCRIPT.CLOSED, code: (start) => {
+    const head = [PCD.PUSHNUMBER, 1, PCD.TAGSTRING, PCD.GETCVAR, PCD.PUSHNUMBER, 0, PCD.GE, PCD.IFNOTGOTO];
+    const body = setShown(0);
+    return [...head, 8 + 4 * (start + head.length + 1 + body.length), ...body, PCD.TERMINATE];
+  } },
+  { name: "ZxFxWaits", type: SCRIPT.CLOSED, code: [PCD.PUSHNUMBER, 1, PCD.DELAY, ...setShown(0), PCD.TERMINATE] },
+  { name: "ZxFxOther", type: SCRIPT.CLOSED, code: [...setShown(5), PCD.TERMINATE] },
+];
 
 // [Doruk-Aksoy] ZxFxLit's light, which keeps it an actor.
 export const GLDEFS = "pointlight ZXFXLIGHT\n{\n\tcolor 1.0 0.5 0.0\n\tsize 32\n}\nobject ZxFxLit\n{\n\tframe BAL1A { light ZXFXLIGHT }\n}\n";
@@ -94,6 +146,21 @@ export const MAPS = {
     draws: { moved: [], held: ["ZxFxLook"] }, apart: true },
   MAP10: { title: "A refused effect draws from the game's", things: [[NUM.gameDraws, 512, 256]], want: [{ cls: "ZxFxGameDraws", kind: "actor" }], refused: ["ZxFxGameDraws"],
     draws: { moved: ["ZxFxGame"], held: [] } },
+  MAP11: { title: "Range, sight and sound", things: [[NUM.near, 96, 96], [NUM.far, 900, 448], [NUM.seen, 900, 64], [NUM.noisy, 512, 256]],
+    want: [{ cls: "ZxFxRangeNear", kind: "effect", frame: "BAL1B" }, { cls: "ZxFxRangeFar", kind: "effect", frame: "BAL1C" },
+      { cls: "ZxFxSeen", kind: "effect", frame: "BAL1B" }, { cls: "ZxFxNoisy", kind: "effect" }],
+    refused: ["ZxFxLoopSound", "ZxFxLoopFlag"], sounds: [{ name: NOISE, x: 512, y: 256 }] },
+  MAP12: { title: "A cosmetic script runs, others refuse", things: [[NUM.scripted, 256, 256], [NUM.scriptWaits, 640, 256], [NUM.scriptSpawner, 800, 256], [NUM.scriptDraws, 384, 128]], behavior: true,
+    want: [{ cls: "ZxFxScripted", kind: "effect", frame: "BAL1C" }, { cls: "ZxFxScriptWaits", kind: "actor", frame: "BAL1C" },
+      { cls: "ZxFxScriptSpawner", kind: "actor", frame: "BAL1A" }, { cls: "ZxFxScriptOther", kind: "actor", frame: "BAL1B" },
+      { cls: "ZxFxScriptDraws", kind: "effect", loops: true }],
+    refused: ["ZxFxScriptWaits", "ZxFxScriptOther", "ZxFxScriptSpawner"], draws: { moved: [], held: ["ZxFxShown"] } },
+  MAP13: { title: "Gravity set, tokens kept, thrust on itself", things: [[NUM.gravTokens, 128, 256]],
+    want: [{ cls: "ZxFxFloaty", kind: "effect", frame: "BAL1A", z: [96, 96] }, { cls: "ZxFxToken", kind: "effect", frame: "BAL1C" },
+      { cls: "ZxFxTokenTarget", kind: "actor" }, { cls: "ZxFxTokenCustom", kind: "actor" }, { cls: "ZxFxTokenMany", kind: "actor" },
+      { cls: "ZxFxThrustUp", kind: "effect", frame: "BAL1B", z: [44, 56] }, { cls: "ZxFxThrustSide", kind: "effect", frame: "BAL1B", x: [524, 536] },
+      { cls: "ZxFxThrustOther", kind: "actor" }],
+    refused: ["ZxFxTokenTarget", "ZxFxTokenCustom", "ZxFxTokenMany", "ZxFxThrustOther"] },
 };
 
 // [Doruk-Aksoy] A 1024x512 lane, split at x 512 by a two-sided line that removes the marker when a missile crosses it on the maps that say so.
@@ -117,9 +184,11 @@ export function buildMap(map) {
 }
 
 export const buildPk3 = (maps = Object.keys(MAPS)) => pk3([
-  ...maps.map((map) => ({ name: `maps/${map}.wad`, data: wad(mapLumps(map, buildMap(map))) })),
+  ...maps.map((map) => ({ name: `maps/${map}.wad`, data: wad(mapLumps(map, buildMap(map), MAPS[map].behavior ? { behavior: acsScripts(SCRIPTS, SCRIPT_STRINGS) } : {})) })),
   { name: "decorate.txt", data: DECORATE },
   { name: "gldefs.txt", data: GLDEFS },
+  { name: "sndinfo.txt", data: `${NOISE} ZXFXNOIS\n$limit ${NOISE} 0\n` },
+  { name: "sounds/zxfxnois.lmp", data: dmxSound(22050) },
   { name: "mapinfo.txt", data: maps.map((map) => `map ${map} "${MAPS[map].title}"\n{\n}\n`).join("") },
 ]);
 
@@ -217,6 +286,19 @@ async function reloadAndList(c, wadPath, map) {
   return listEffects(c);
 }
 
+// [Doruk-Aksoy] Which wanted sounds listsoundchannels lacks at their spot, within a unit; it prints a sound's map x, height, then map y.
+export function soundFaults(sounds, text) {
+  const playing = [...String(text).matchAll(/^(\S+) at \((-?[\d.]+), (-?[\d.]+), (-?[\d.]+)\)/gm)].map((m) => ({ name: m[1], x: Number(m[2]), y: Number(m[4]) }));
+  const faults = [];
+  for (const w of sounds) {
+    const copies = playing.filter((p) => p.name === w.name);
+    if (!copies.length) faults.push(`plays no ${w.name}`);
+    else if (!copies.some((p) => Math.abs(p.x - w.x) <= 1 && Math.abs(p.y - w.y) <= 1))
+      faults.push(`${w.name} plays at ${copies.map((p) => `(${p.x}, ${p.y})`).join(", ")}, not (${w.x}, ${w.y})`);
+  }
+  return faults;
+}
+
 const rngDump = async (c) => { const r = await c.rpc("sim.rngdump", {}); return r.result || r; };
 const listEffects = async (c) => parseEffects(await cap.exec(c, "fua_dev_effects list", { quietMs: 400 }));
 const markerStands = async (c) => ((await c.rpc("world.actors", { limit: 100000, all: true }))?.actors || []).some((a) => a.c === "ZxFxMarker");
@@ -234,6 +316,7 @@ export async function judgeLaunch(c, inst, label, { side, wadPath }) {
   const got = await listEffects(c);
   const faults = effectFaults(map, got, on);
   if (first) faults.push(...drawFaults(MAPS[map].draws, first, await rngDump(c)));
+  if (MAPS[map].sounds) faults.push(...soundFaults(MAPS[map].sounds, await cap.exec(c, "listsoundchannels", { quietMs: 300 })));
   if (MAPS[map].reload) faults.push(...reloadFaults(await reloadAndList(c, wadPath, map), on));
   if (MAPS[map].marker !== undefined && (await markerStands(c)) !== MAPS[map].marker) faults.push(MAPS[map].marker ? "the line removed the marker" : "the line left the marker");
   // [Doruk-Aksoy] MAP08's puffs come and go by the second and MAP09's drifts by its own draws, so only their own wants judge them.

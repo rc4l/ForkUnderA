@@ -120,6 +120,44 @@ test("after a reload each class is listed once, every refusal holds, and with ef
     ["after a wad_reload: ZxFxAcs listed twice", "after a wad_reload: ZxFxExplode judged effect, not refused", "after a wad_reload: no record"]);
 });
 
+test("MAP11 places the range, sight and sound effects, packs the sound, and refuses both looping classes", () => {
+  const all = files(fx.buildPk3(["MAP11"]));
+  assert.deepEqual(textmap(all, "MAP11").thing.map((t) => t.type).filter((t) => t >= 20521), [20521, 20522, 20523, 20524]);
+  assert.match(all["sndinfo.txt"].toString(), /zx\/fxnoise ZXFXNOIS/);
+  assert.ok(all["sounds/zxfxnois.lmp"]);
+  assert.deepEqual(fx.MAPS.MAP11.refused, ["ZxFxLoopSound", "ZxFxLoopFlag"]);
+});
+
+test("MAP12 alone carries the scripts, named, its cosmetic one jumping past its SetActorState to its Terminate", () => {
+  for (const map of Object.keys(fx.MAPS)) {
+    const lumps = readWad(files(fx.buildPk3([map]))[`maps/${map}.wad`]);
+    assert.equal(lumps.some((l) => l.name === "BEHAVIOR"), map === "MAP12", map);
+  }
+  const behavior = readWad(files(fx.buildPk3(["MAP12"]))["maps/MAP12.wad"]).find((l) => l.name === "BEHAVIOR").data;
+  assert.equal(behavior.toString("latin1", 0, 4), "ACSE");
+  for (const s of fx.SCRIPTS) assert.ok(behavior.includes(s.name, 0, "latin1"), s.name);
+  const code = fx.SCRIPTS[0].code(0);
+  const jump = code.indexOf(79) + 1;
+  assert.equal(code[jump], 8 + 4 * (code.length - 1));
+  assert.equal(code.at(-1), 1);
+  assert.deepEqual(fx.MAPS.MAP12.refused, ["ZxFxScriptWaits", "ZxFxScriptOther", "ZxFxScriptSpawner"]);
+  assert.deepEqual(fx.MAPS.MAP12.draws, { moved: [], held: ["ZxFxShown"] });
+});
+
+test("MAP13 spawns the floating effect at 96, the token effect and each token refusal", () => {
+  assert.ok(textmap(files(fx.buildPk3(["MAP13"])), "MAP13").thing.some((t) => t.type === 20529));
+  assert.match(fx.DECORATE, /ZxFxFloaty", 0, 0, 96\)/);
+  for (const cls of fx.MAPS.MAP13.refused) assert.match(fx.DECORATE, new RegExp(`A_SpawnItemEx\\("${cls}"`), cls);
+  assert.deepEqual(fx.MAPS.MAP13.want.find((w) => w.cls === "ZxFxFloaty").z, [96, 96]);
+});
+
+test("a wanted sound must play within a unit of its spot", () => {
+  const want = [{ name: fx.NOISE, x: 512, y: 256 }];
+  assert.deepEqual(fx.soundFaults(want, `${fx.NOISE} at (512.00000, 0.00000, 256.00000), channel 2\n1 sounds playing`), []);
+  assert.deepEqual(fx.soundFaults(want, `${fx.NOISE} at (64.00000, 41.00000, 64.00000), channel 2`), [`${fx.NOISE} plays at (64, 64), not (512, 256)`]);
+  assert.deepEqual(fx.soundFaults(want, "0 sounds playing"), [`plays no ${fx.NOISE}`]);
+});
+
 test("the sides set fua_effects from the command line, and the netgame runs on MAP08 alone", () => {
   assert.deepEqual(fx.SIDES.map((s) => s.launchCvars.fua_effects), [1, 0]);
   assert.ok(fx.CONFIGS.every((c) => c.maps.join() === "MAP08"));
