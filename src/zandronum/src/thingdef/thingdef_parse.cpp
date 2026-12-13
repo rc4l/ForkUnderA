@@ -46,6 +46,7 @@
 #include "features/decorate-uzdoom/computation/uservar_compute.h"
 #include "features/decorate-uzdoom/decorateexpr.h"	// [Doruk-Aksoy] CreateJumpOffset
 #include "features/dupconst/computation/dup_const_compute.h"
+#include "features/property-constants/computation/propertyconstants_compute.h" // [Doruk-Aksoy] ComputePropertyConstantProblem
 #include "a_morph.h"
 #include "cmdlib.h"
 #include "templates.h"
@@ -745,6 +746,71 @@ static FState *CheckState(FScanner &sc, PClass *type)
 
 //==========================================================================
 //
+// [Doruk-Aksoy] One term of an integer property's value: a number, a constant's name, or a constant expression in parentheses (features/property-constants).
+//
+//==========================================================================
+
+static int ParseIntPropertyTerm(FScanner &sc, PClass *cls)
+{
+	if (sc.CheckNumber())
+		return sc.Number;
+
+	if (sc.CheckString("("))
+	{
+		FxExpression *x = ParseExpression(sc, cls);
+		sc.MustGetStringName(")");
+		const bool constant = (x != NULL) && x->isConstant();
+		const int value = constant ? x->EvalExpression(NULL).GetInt() : 0;
+		delete x;
+		if (!constant)
+		{
+			sc.ScriptMessage("The expression in parentheses %s", zx::ComputePropertyConstantProblem(zx::PropertyConstantKind::NotConstant));
+			FScriptPosition::ErrorCounter++;
+		}
+		return value;
+	}
+
+	sc.MustGetString();
+	FCompileContext ctx(cls, true, true);
+	PSymbol *sym = ctx.FindInClass(sc.String);
+	if (sym == NULL)
+		sym = ctx.FindGlobal(sc.String);
+
+	zx::PropertyConstantKind kind = zx::PropertyConstantKind::Missing;
+	if (sym != NULL)
+	{
+		if (sym->SymbolType != SYM_Const)
+			kind = zx::PropertyConstantKind::NotConstant;
+		else
+			kind = (static_cast<PSymbolConst *>(sym)->ValueType == VAL_Float) ? zx::PropertyConstantKind::Float : zx::PropertyConstantKind::Int;
+	}
+
+	const char *problem = zx::ComputePropertyConstantProblem(kind);
+	if (problem != NULL)
+	{
+		sc.ScriptMessage("'%s' %s", sc.String, problem);
+		FScriptPosition::ErrorCounter++;
+		return 0;
+	}
+	return static_cast<PSymbolConst *>(sym)->Value;
+}
+
+//==========================================================================
+//
+// [Doruk-Aksoy] An integer property's value: its terms joined by `|`, which no flag or property line can begin with.
+//
+//==========================================================================
+
+static int ParseIntPropertyValue(FScanner &sc, PClass *cls)
+{
+	int value = ParseIntPropertyTerm(sc, cls);
+	while (sc.CheckString("|"))
+		value |= ParseIntPropertyTerm(sc, cls);
+	return value;
+}
+
+//==========================================================================
+//
 // Parses an actor property's parameters and calls the handler
 //
 //==========================================================================
@@ -787,8 +853,7 @@ static bool ParsePropertyParams(FScanner &sc, FPropertyInfo *prop, AActor *defau
 				// fall through
 
 			case 'I':
-				sc.MustGetNumber();
-				conv.i = sc.Number;
+				conv.i = ParseIntPropertyValue(sc, bag.Info->Class); // [Doruk-Aksoy] Constant names and `|` as well as numbers.
 				break;
 
 			case 'F':
