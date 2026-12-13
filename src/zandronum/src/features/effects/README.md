@@ -63,6 +63,7 @@ ACTOR SparkRed
   - has a dynamic light (GLDEFS, a state's `Light`);
   - inherits from a native class other than `Actor`;
   - has a rocket or grenade trail;
+  - is `+WINDTHRUST`, which wind and currents push, or `+SHOOTABLE`, which shots and blasts hit;
   - plays a sound that may loop (a looping argument or flag, or one given by an expression);
   - runs a script named by an expression, or on another map, or by `ACS_NamedExecute`, whose one-at-a-time rule is
     shared with every actor's scripts;
@@ -83,8 +84,14 @@ ACTOR SparkRed
     `BounceFactor`, `WallBounceFactor`, `BounceCount`, `AutoOff`, the Heretic type, `Bounce.*` states).
   - Anything else stops at walls, steps up to `MaxStepHeight`, rests on floors with sector friction, and falls with
     its gravity. A `+CORPSE` effect that lands enters its `Crash` state, as an actor's `Crash` sends it.
-  - Not yet: polyobjects, 3D floors, portals, moving sectors carrying a resting effect, and actors (effects pass
-    through everything).
+  - Both stand on solid 3D floors and stop at their sides, and stop at polyobject walls, which pass through them as
+    through their actors.
+  - A moving floor or ceiling moves an effect as it moves its actor: only one with `+MOVEWITHSECTOR` or `-NOBLOCKMAP`,
+    since `FUA_EFFECT`'s `NOBLOCKMAP` keeps an actor out of `P_ChangeSector`'s walk, and a `+NOINTERACTION` client-side
+    one joins no sector's list. A crushed `+CORPSE` effect grinds into its `Crush` state.
+  - A scrolling floor carries an effect resting on it, or under its deep water, as `AActor::Tick` carries its actor
+    over the sectors it touches; a floating one stays. It stops at a wall rather than sliding along it.
+  - Not yet: portals, and actors (effects pass through everything; a `+SOLID` effect pushes nothing it rides into).
 - An effect never activates a line, crossed or struck, whether it is a record or still an actor.
 - Its random numbers come from a stream of its own (`FuaEffects`), so effects never move the game's draws, and a demo
   plays the same with `fua_effects` on or off. A refused class, and an effect kept an actor by a TID, a master or a
@@ -100,7 +107,8 @@ ACTOR SparkRed
   `SetState` or action, and reads it back. It starts on its class's actor material, which every record draws with. A stand-in that destroys itself ends the record instead. Whatever an action
   spawns loses its pointers to the stand-in, and in the pool's tic an effect of it becomes a record at once.
 - `computation/effects_compute.*`: the pure rules: the action list, the verdict, line and plane hits, gravity, plane
-  bounces, AutoOff, the bounce sound and friction. They reuse `features/bounce`'s wall bounce.
+  bounces, AutoOff, the bounce sound and friction, 3D floors (`ComputeXFloorPlanes`) and the `PIT_` moves of a moving
+  sector (`ComputeRide`), and a carrying floor's scroll (`ComputeTouchedScroll`). They reuse `features/bounce`'s wall bounce and `features/relink-in-place`'s sector-list rule, and `features/compat-rules`' carry.
 - `computation/acsscan_compute.*`: the cosmetic-script scan, every path of a script's p-codes in both ACS formats,
   following each stack a branch can bring to a p-code so `SetActorState`'s tid is known on each.
 - A move that ends in the subsector it starts in, strictly in front of each of its segs, skips its line trace, a
@@ -127,6 +135,8 @@ ACTOR SparkRed
   - `AActor::Tick`: an effect actor's `RunScope`, when `DrawsApart` says it could be a record.
 - `g_strife/a_strifestuff.cpp` `A_Countdown` and `p_enemy.cpp` `A_Die`: an effect ends as its explosion would.
 - `p_spec.cpp` `P_ActivateLine`: an effect activates no line.
+- `p_map.cpp` `P_ChangeSector`: `SectorMoved` after its things, so the records it holds and those in the sectors
+  holding its 3D floors ride the move.
 - `s_sound.cpp` `S_StartSound`: a stand-in's sound plays at its spot, as a point, since the stand-in is no actor the
   sound code can follow.
 - `p_acs.cpp`: `P_StartScript` queues a script a stand-in starts in its record's first tic for after the pool's next
