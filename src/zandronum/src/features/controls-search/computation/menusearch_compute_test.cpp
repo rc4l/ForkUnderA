@@ -59,6 +59,13 @@ TEST(MenuWalk, VisitsEachReachableMenuOnceDepthFirst)
 	EXPECT_EQ((std::vector<int>{ 4, 0, 1, 2, 3 }), zx::ComputeMenuWalk(links, 4));
 }
 
+TEST(MenuWalk, AMenuQueuedTwiceIsVisitedOnce)
+{
+	// [Doruk-Aksoy] 0 queues 1 and 2, then 1 queues 2 again before the first 2 is reached.
+	const std::vector<std::vector<int>> links = { { 1, 2 }, { 2 }, {} };
+	EXPECT_EQ((std::vector<int>{ 0, 1, 2 }), zx::ComputeMenuWalk(links, 0));
+}
+
 TEST(MenuWalk, LinksOutOfRangeAreSkipped)
 {
 	const std::vector<std::vector<int>> links = { { -1, 7, 1 }, {} };
