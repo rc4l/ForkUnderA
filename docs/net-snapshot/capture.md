@@ -630,8 +630,9 @@ the ids it may hold to `snappresence-sv.txt` in the module's folder (`PresenceLo
 `tools/snapshot/presence_diff.py`. `fua_snap_debug_refcheck` (in `clienttrack.cpp`) checks every
 client's references after every ack and prints `[snap] reference check`. `fua_snap_debug_jumplog`
 prints a `[jumpdraw]` line for each synced `A_Jump` draw on either end (net id, tic, call number,
-pick, gametic), and for each mirror's draw base as a record or a re-seed sets it and each advance
-the clamp shortened, so a mirror's draws line up with the server's.
+pick, gametic), and for each mirror's draw clock as a record or a re-seed sets it and each advance
+the clamp shortened, so a mirror's draws line up with the server's; netjumpdraw turns it on at
+level 3 and judges each mirror's picks by it.
 
 ## Rules that must hold
 

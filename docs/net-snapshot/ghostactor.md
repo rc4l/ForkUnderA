@@ -242,9 +242,12 @@ counted as `fell back`. It asks through `MirrorAimRef`, which also turns a mirro
 to where this client draws the player (`DrawnPlayerActor`), as a monster's target is the pawn.
 
 A spawner class's mirror runs a frame of `A_Jump` alone on its per-frame advance and draws as the
-server did (`SyncedJump`, in [capture.md](capture.md)): `MirrorDrawTic` names the step's server tic,
-the newest frame's game tic when a record last set the mirror, less one as a frame is stamped past
-the tic it ran, plus the tics since. A jump there runs only what `MirrorSpawnAction` allows, and the
+server did (`SyncedJump`, in [capture.md](capture.md)): `MirrorDrawTic` names the step's server tic
+from the mirror's own animation, the tic the server entered the state a record last set (its
+appearance's frame less one, as a frame is stamped past the tic it ran) plus the tics the mirror has
+walked since, so a step its animation reaches a tic early or late locally still draws the server's
+tic. A new ring starts from the newest frame's tic; a re-seed after a gap keeps counting, as its
+animation paused with it. A jump there runs only what `MirrorSpawnAction` allows, and the
 state it lands on joins the ring, so the record naming it resyncs rather than jumping again; the
 early test reaches what such a frame may jump to. A record's own jump draws nothing, as the state
 it names is where the server's draw went.

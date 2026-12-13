@@ -1,6 +1,6 @@
 // [Kaori-Chani] A monster whose rounds each draw A_Jump(128) to a branch that spawns a client-side
 // marker: exit 0 when each client makes one marker for each branch the server took, and at level 3
-// no record had to jump the mirror there, as the mirror drew the server's branch itself.
+// each mirror's synced draws pick as the server's for the same tic and call.
 //
 // usage:  node scenarios/netjumpdraw.mjs
 import fs from "node:fs";
@@ -142,12 +142,10 @@ export function clientFaults(marks, branches) {
     : [`it made ${marks} ${MARK} for the server's ${branches} branches`];
 }
 
-// [Kaori-Chani] A level-3 client's faults in the rounds' window: no mirror spawns line, or a record
-// that jumped the mirror to a branch it had not drawn itself.
+// [Kaori-Chani] A level-3 client's fault in the rounds' window: no mirror spawns line, while a jump
+// record is none, as one arriving before the mirror drew loses nothing.
 export function recordFaults(rec) {
-  if (!rec.lines) return ["it wrote no [snap] mirror spawns line over the rounds"];
-  return rec.jump ? [`${rec.jump} records jumped its mirror to a branch it had not drawn `
-    + `(${rec.resync} resynced)`] : [];
+  return rec.lines ? [] : ["it wrote no [snap] mirror spawns line over the rounds"];
 }
 
 // [Kaori-Chani] `command` on every client, then until each has written a report past it, and a
@@ -161,8 +159,10 @@ async function reportNow(set, command) {
   await cap.waitTics(set.server.c, 35);
 }
 
-// [Kaori-Chani] Whether a config is level 3, its level read as a number, as --matrix gives strings.
-export const isSnap3 = (config) => Number(config?.serverCvars?.fua_snap_nolegacy) === 3;
+// [Kaori-Chani] Whether a config is level 3 with the snapshot on, read as numbers, as --matrix
+// gives strings and may set the level over the legacy config.
+export const isSnap3 = (config) => Number(config?.serverCvars?.fua_snap_nolegacy) === 3
+  && Number(config?.serverCvars?.fua_snap ?? 1) !== 0;
 
 // [Kaori-Chani] FUA_JUMPLOG=1 turns on every machine's draw log (fua_snap_debug_jumplog) and saves
 // its [jumpdraw] lines, a file a machine, named on the result line.
@@ -171,6 +171,39 @@ export const JUMPLOG = process.env.FUA_JUMPLOG === "1";
 // [Kaori-Chani] A log's draw lines alone.
 export const jumpLines = (text) => String(text || "").split(/\r?\n/)
   .filter((l) => l.includes("[jumpdraw]"));
+
+// [Kaori-Chani] A log's synced draws on one side, "server" or "mirror", each its id, tic, call
+// and pick, the clock lines left out.
+export function drawsOf(text, side) {
+  const line = new RegExp(String.raw`\[jumpdraw\] ${side} id (\d+) tic (-?\d+) call (\d+) `
+    + String.raw`pick (-?\d+)`, "g");
+  return [...String(text || "").matchAll(line)]
+    .map((m) => ({ id: Number(m[1]), tic: Number(m[2]), call: Number(m[3]), pick: Number(m[4]) }));
+}
+
+export const drawKey = (d) => `${d.id}/${d.tic}/${d.call}`;
+
+// [Kaori-Chani] The server's fault: not one draw a round, as where its draw log is off.
+export function serverDrawFaults(draws) {
+  return draws.length === ROUNDS ? []
+    : [`it logged ${draws.length} synced draws for its ${ROUNDS} rounds, not one each`];
+}
+
+// [Kaori-Chani] A mirror's faults against the server's draws: a pick unlike the server's for the
+// same id, tic and call, or a draw on a tic the server drew nothing, its clock off.
+export function drawFaults(mirror, server) {
+  const picks = new Map(server.map((d) => [drawKey(d), d.pick]));
+  const wrong = mirror.filter((d) => picks.has(drawKey(d)) && picks.get(drawKey(d)) !== d.pick);
+  const stray = mirror.filter((d) => !picks.has(drawKey(d)));
+  const faults = [];
+  if (wrong.length)
+    faults.push(`${wrong.length} of its ${mirror.length} draws picked unlike the server's, `
+      + `first ${drawKey(wrong[0])}`);
+  if (stray.length)
+    faults.push(`${stray.length} of its draws fell on a tic the server drew nothing, `
+      + `first ${drawKey(stray[0])}`);
+  return faults;
+}
 
 // [Kaori-Chani] Each machine's log length as its draw log is turned on.
 async function jumpLogOn(machines) {
@@ -193,7 +226,8 @@ export async function judgeNetplay(set, label, { config } = {}) {
   const sc = set.server.c;
   const snap = isSnap3(config);
   const machines = [set.server, ...set.clients];
-  const logFrom = JUMPLOG ? await jumpLogOn(machines) : null;
+  // [Kaori-Chani] Level 3 always logs the draws, which it judges by.
+  const logFrom = (snap || JUMPLOG) ? await jumpLogOn(machines) : null;
   const heard = cap.listen(sc);
   await cap.exec(sc, "puke 1", { quietMs: 100 });
   await cap.waitTics(sc, 35);
@@ -215,6 +249,9 @@ export async function judgeNetplay(set, label, { config } = {}) {
   if (snap) await reportNow(set, "fua_snap_stats 1");
   faults.push(...serverFaults(text, markCount(await actorRows(sc, { all: true })))
     .map((f) => `${who(set.server)}: ${f}`));
+  const serverDraws = snap
+    ? drawsOf(readEngineLog(set.server.inst).slice(logFrom.get(set.server)), "server") : [];
+  if (snap) faults.push(...serverDrawFaults(serverDraws).map((f) => `${who(set.server)}: ${f}`));
   const named = [];
   for (const m of set.clients) {
     const marks = markCount(await actorRows(m.c, { all: true }));
@@ -223,16 +260,18 @@ export async function judgeNetplay(set, label, { config } = {}) {
     if (snap) {
       const rec = mirrorRecords(readEngineLog(m.inst).slice(before.get(m)));
       mine.push(...recordFaults(rec));
-      seen += `, ${rec.jump} jump and ${rec.resync} resync records`;
+      const draws = drawsOf(readEngineLog(m.inst).slice(logFrom.get(m)), "mirror");
+      mine.push(...drawFaults(draws, serverDraws));
+      seen += `, ${draws.length} draws, ${rec.jump} jump and ${rec.resync} resync records`;
       await cap.exec(m.c, `fua_snap_stats ${config.clientCvars?.fua_snap_stats ?? 0}`,
         { quietMs: 120 });
     }
     faults.push(...mine.map((f) => `${who(m)}: ${f}`));
     named.push(`${who(m)} ${seen}`);
   }
-  const logs = logFrom ? saveJumpLogs(machines, label, logFrom) : [];
+  const logs = JUMPLOG ? saveJumpLogs(machines, label, logFrom) : [];
   const r = result(label, faults, "each client makes one marker for each of the server's branches"
-    + (snap ? ", and no record jumps a mirror to one" : ""));
+    + (snap ? ", and each mirror's draws pick as the server's" : ""));
   return { ...r, line: `${r.line}; the server took ${branches} of ${ROUNDS} branches; `
     + named.join("; ") + (logs.length ? `; draw logs: ${logs.join(", ")}` : "") };
 }

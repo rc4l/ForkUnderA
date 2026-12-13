@@ -729,7 +729,7 @@ struct MsRing : SnapMsRing<const FState*>
 	bool			bSeed;			// not animating until now: the next record seeds
 	bool			bFresh;			// [Kaori-Chani] made this life, no gap re-seeding it since
 	int				seedTic;		// [Kaori-Chani] gametic of its last seed
-	int				drawBase;		// [Kaori-Chani] server tic less gametic, for its draws
+	int				clockTic;		// [Kaori-Chani] its animation's server tic, for draws
 };
 static TMap<unsigned int, MsRing>			g_msRings;		// by id, spawner classes only
 
@@ -3585,7 +3585,9 @@ static bool ghost_Slides(const SnapSmooth & s, unsigned int id, const SnapGhostP
 
 // Sets the mirror's state with the wire's remaining tics (255 unknown), aged
 // forward by `ageMS`, holding where the chain dead-ends.
-static void ghost_SetStateSafe(AActor* pActor, FState* pState, WORD wantSprite, BYTE wantFrame, BYTE wireTics = 255, unsigned int ageTics = 0)
+// [Kaori-Chani] Returns the tics it aged the state by, 0 where it set no tics to age.
+static unsigned int ghost_SetStateSafe(AActor* pActor, FState* pState, WORD wantSprite,
+	BYTE wantFrame, BYTE wireTics = 255, unsigned int ageTics = 0)
 {
 	if ((pState != NULL) && (ghost_StateChainDeadEnds(pActor, pState) == false))
 	{
@@ -3602,6 +3604,7 @@ static void ghost_SetStateSafe(AActor* pActor, FState* pState, WORD wantSprite, 
 			// conversion.
 			if (ageTics > 0)
 				ghost_AdvanceAnim(pActor, (int)ageTics);
+			return ageTics;
 		}
 	}
 	else
@@ -3611,6 +3614,7 @@ static void ghost_SetStateSafe(AActor* pActor, FState* pState, WORD wantSprite, 
 		pActor->frame = wantFrame;
 		pActor->tics = -1;
 	}
+	return 0;
 }
 
 
@@ -3736,6 +3740,10 @@ static bool ms_EarlyJump(const MsRing* pRing, AActor* pActor, FState* pWire, uns
 
 static void ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHold)
 {
+	// [Kaori-Chani] The draws' clock moves with the animation, each step's tic counted from it.
+	const int clock = (pRing != NULL) ? pRing->clockTic : 0;
+	if (pRing != NULL)
+		pRing->clockTic += tics;
 
 	for (int i = 0; i < tics; ++i)
 	{
@@ -3784,7 +3792,7 @@ static void ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHol
 		}
 		// [Kaori-Chani] The server tic this step ran on, for a synced A_Jump the mirror reaches.
 		g_msDrawFor = pActor;
-		g_msDrawTic = pRing->drawBase + (gametic - (int)owed) - 1;
+		g_msDrawTic = clock + i + 1;
 		const bool bAlive = bHold ? pActor->SetState(pNext, true)
 			: ms_SetStateSpawning(pActor, pNext, owed);
 		g_msDrawFor = NULL;
@@ -4021,15 +4029,17 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 	// [Kaori-Chani] A projectile's jump into its death runs from the entry, so the spawners of the
 	// zero-tic states before the named state run as the server's did.
 	FState* const pFrom = (verdict == MS_JUMP) ? ms_DeathEntry(pActor, pState) : pState;
-	ghost_SetStateSafe(pActor, pFrom, wantSprite, wantFrame, wireTics, ageTics);
+	const unsigned int aged = ghost_SetStateSafe(pActor, pFrom, wantSprite, wantFrame, wireTics,
+		ageTics);
 	g_msSetOwed = -1;
 	pRing->bSeed = false;
-	// [Kaori-Chani] Set to the newest server tic, the frame stamped one past the tic it ran.
-	pRing->drawBase = NewestGameTic() - gametic;
+	// [Kaori-Chani] The tic the server entered the state, its appearance's frame less one as a
+	// frame is stamped past the tic it ran, then the tics the set aged it by.
+	pRing->clockTic = NewestGameTic() - (int)ageTics - 1 + (int)aged;
 	if (fua_snap_debug_jumplog)
 	{
 		const unsigned int* const pId = g_mirrorIdOf.CheckKey(pActor);
-		ms_JumpLog((pId != NULL) ? *pId : 0u, "record base", pRing->drawBase);
+		ms_JumpLog((pId != NULL) ? *pId : 0u, "record clock", pRing->clockTic);
 	}
 	if (pState != NULL)
 		ms_PushChain(*pRing, pFrom, NULL, recTic);
@@ -4998,9 +5008,11 @@ void zx::netsnapshot::GhostFrame()
 					pRing->count = 0;
 					pRing->bSeed = true;
 					pRing->seedTic = gametic;
-					// [Kaori-Chani] Its draws' clock, until a record sets the mirror.
-					pRing->drawBase = NewestGameTic() - gametic;
-					ms_JumpLog(id, "reseed base", pRing->drawBase);
+					// [Kaori-Chani] A new ring's clock, until a record sets it: the newest
+					// tic less this frame's advance; a gap's keeps counting, as its animation.
+					if (pRing->lastAnim == 0)
+						pRing->clockTic = NewestGameTic() - 1 - animTics;
+					ms_JumpLog(id, "reseed clock", pRing->clockTic);
 				}
 				pRing->lastAnim = gametic;
 			}

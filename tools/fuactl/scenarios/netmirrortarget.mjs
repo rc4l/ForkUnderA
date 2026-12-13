@@ -118,8 +118,10 @@ export function clientFaults(reads, player, judged) {
   return faults;
 }
 
-// [Kaori-Chani] Whether a config's client reads are judged: at level 3, where the mirror is read.
-export const isJudged = (config) => Number(config?.serverCvars?.fua_snap_nolegacy ?? 0) >= 3;
+// [Kaori-Chani] Whether a config's client reads are judged: at level 3 with the snapshot on, which
+// --matrix's level over the legacy config is not.
+export const isJudged = (config) => Number(config?.serverCvars?.fua_snap_nolegacy ?? 0) >= 3
+  && Number(config?.serverCvars?.fua_snap ?? 1) !== 0;
 
 // [Kaori-Chani] A machine's reads for the PASS and FAIL lines alike.
 export const readsText = (list) => (list.length ? list.join("/") : "none");

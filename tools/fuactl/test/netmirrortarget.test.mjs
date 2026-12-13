@@ -55,6 +55,8 @@ test("the configs are legacy, recorded, then level 3, judged", () => {
   assert.deepEqual(CONFIGS.map(isJudged), [false, true]);
   assert.equal(isJudged(undefined), false);
   assert.equal(isJudged({ serverCvars: { fua_snap_nolegacy: "3" } }), true, "--matrix's string");
+  assert.equal(isJudged({ serverCvars: { fua_snap: 0, fua_snap_nolegacy: "3" } }), false,
+    "--matrix's level over the legacy config");
 });
 
 test("a console's reads come back by script, in order, none and negatives included", () => {
