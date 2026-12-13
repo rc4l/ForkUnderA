@@ -2628,6 +2628,7 @@ void M_CreateMenus()
 	BuildPlayerclassMenu();
 	InitCrosshairsList();
 	InitKeySections();
+	zx::OptionsSearch_Install(); // [Doruk-Aksoy] features/controls-search: the Options menu's search across option menus
 
 	// [TP] Zandronum additions
 	InitLevelsList();
