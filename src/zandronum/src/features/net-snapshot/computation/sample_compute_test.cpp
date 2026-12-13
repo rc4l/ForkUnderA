@@ -640,3 +640,154 @@ TEST(SnapSample, HeldVelocityTakesTheWiresOnceTheStepMoves)
 	EXPECT_EQ(ComputeHeldVelocity(exact, turned), turned);
 	EXPECT_EQ(ComputeHeldVelocity(fixed_t::FromRaw(0), DequantVel(1)), DequantVel(1));
 }
+
+// [Doruk-Aksoy] Three records a conveyor carried a thing through, a unit a tic east, the newest at tic 102 arriving at 1100.
+static void sampletest_Carried(SnapGhostSample* h, SnapSampleGhost& g)
+{
+	memset(h, 0, sizeof(SnapGhostSample) * CLENT_GHOST_HISTORY);
+	h[0] = sampletest_Record(100, 1040, 10, 20, 30, 3, 0, 0, 0);
+	h[1] = sampletest_Record(101, 1070, 11, 20, 30, 3, 0, 0, 0);
+	h[2] = sampletest_Record(102, 1100, 12, 20, 30, 3, 0, 0, 0);
+	g = sampletest_Ghost(h, 2, 3);
+}
+
+// [Doruk-Aksoy] The report: E1M7's conveyor drew things stalling a tic and jumping two as records arrived unevenly.
+TEST(SnapshotSample, ACarriedThingGoesOnAtItsRateBetweenRecords)
+{
+	SnapGhostSample h[CLENT_GHOST_HISTORY];
+	SnapSampleGhost g;
+	sampletest_Carried(h, g);
+	const SnapSampleContext c = sampletest_Context();
+	SnapGhostPose p;
+	memset(&p, 0, sizeof(p));
+
+	const SnapSampleOut o = ComputeSample(g, c, 1100 + 2000 / TICRATE, p);
+	EXPECT_EQ(SNAP_SAMPLE_CARRIED, o.exit);
+	EXPECT_FALSE(o.bVelCapped);
+	EXPECT_NEAR((12 + (double)(2000 / TICRATE) * TICRATE / 1000.0) * SNAPTEST_FU, (double)p.x, 2.0);
+	EXPECT_FIXED_NEAR(20 * SNAPTEST_FU, p.y);
+	EXPECT_FIXED_NEAR(30 * SNAPTEST_FU, p.z);
+	EXPECT_FALSE(p.extrapolated);
+}
+
+TEST(SnapshotSample, ACarriedThingStopsAtTheVelocityCap)
+{
+	SnapGhostSample h[CLENT_GHOST_HISTORY];
+	SnapSampleGhost g;
+	sampletest_Carried(h, g);
+	const SnapSampleContext c = sampletest_Context();
+	SnapGhostPose p;
+	memset(&p, 0, sizeof(p));
+
+	const SnapSampleOut o = ComputeSample(g, c, 1100 + 1000, p);
+	EXPECT_EQ(SNAP_SAMPLE_CARRIED, o.exit);
+	EXPECT_TRUE(o.bVelCapped);
+	EXPECT_NEAR((12 + (double)CLENT_VELEXTRAP_MS * TICRATE / 1000.0) * SNAPTEST_FU, (double)p.x, 2.0);
+}
+
+TEST(SnapshotSample, AThingThatStoppedOnTheConveyorIsHeld)
+{
+	SnapGhostSample h[CLENT_GHOST_HISTORY];
+	SnapSampleGhost g;
+	sampletest_Carried(h, g);
+	h[1].state.qx = 14;
+	h[2].state.qx = 14;
+	const SnapSampleContext c = sampletest_Context();
+	SnapGhostPose p;
+	memset(&p, 0, sizeof(p));
+
+	EXPECT_EQ(SNAP_SAMPLE_HELD, ComputeSample(g, c, 1150, p).exit);
+}
+
+TEST(SnapshotSample, OnlyAThingWithAWireVelocityIsCarried)
+{
+	// [Doruk-Aksoy] A walker reports none and steps on its own, so it keeps being held.
+	SnapGhostSample h[CLENT_GHOST_HISTORY];
+	SnapSampleGhost g;
+	sampletest_Carried(h, g);
+	h[2].state.qvx = 0;
+	const SnapSampleContext c = sampletest_Context();
+	SnapGhostPose p;
+	memset(&p, 0, sizeof(p));
+
+	EXPECT_EQ(SNAP_SAMPLE_HELDMOVE, ComputeSample(g, c, 1150, p).exit);
+	h[2].state.qvy = 2;
+	EXPECT_EQ(SNAP_SAMPLE_CARRIED, ComputeSample(g, c, 1150, p).exit) << "y velocity alone";
+}
+
+TEST(SnapshotSample, APlayersMirrorIsNotCarried)
+{
+	SnapGhostSample h[CLENT_GHOST_HISTORY];
+	SnapSampleGhost g;
+	sampletest_Carried(h, g);
+	g.bOther = false;
+	const SnapSampleContext c = sampletest_Context();
+	SnapGhostPose p;
+	memset(&p, 0, sizeof(p));
+
+	EXPECT_EQ(SNAP_SAMPLE_HELDMOVE, ComputeSample(g, c, 1150, p).exit);
+}
+
+TEST(SnapshotSample, SteadyRateNeedsThreePositionsOnThreeTics)
+{
+	SnapGhostSample h[CLENT_GHOST_HISTORY];
+	SnapSampleGhost g;
+	double vx = 0.0, vy = 0.0;
+
+	sampletest_Carried(h, g);
+	ASSERT_TRUE(ComputeSteadyRate(g, vx, vy));
+	EXPECT_DOUBLE_EQ(SNAPTEST_FU, vx);
+	EXPECT_DOUBLE_EQ(0.0, vy);
+
+	g.count = 2;
+	EXPECT_FALSE(ComputeSteadyRate(g, vx, vy)) << "two records";
+
+	sampletest_Carried(h, g);
+	h[1].posTic = 102;
+	EXPECT_FALSE(ComputeSteadyRate(g, vx, vy)) << "the newest two on one tic";
+
+	sampletest_Carried(h, g);
+	h[0].posTic = 101;
+	EXPECT_FALSE(ComputeSteadyRate(g, vx, vy)) << "the oldest two on one tic";
+}
+
+TEST(SnapshotSample, SteadyRateIsFalseAtRestOrOffItsLine)
+{
+	SnapGhostSample h[CLENT_GHOST_HISTORY];
+	SnapSampleGhost g;
+	double vx = 0.0, vy = 0.0;
+
+	sampletest_Carried(h, g);
+	h[1].state.qx = 10;
+	h[2].state.qx = 10;
+	EXPECT_FALSE(ComputeSteadyRate(g, vx, vy)) << "at rest";
+
+	sampletest_Carried(h, g);
+	h[1].state.qx = 13;
+	EXPECT_FALSE(ComputeSteadyRate(g, vx, vy)) << "off the line in x";
+
+	sampletest_Carried(h, g);
+	h[1].state.qy = 22;
+	EXPECT_FALSE(ComputeSteadyRate(g, vx, vy)) << "off the line in y";
+
+	sampletest_Carried(h, g);
+	h[0].state.qx = 9;
+	h[2].state.qx = 13;
+	h[1].state.qx = 12;
+	EXPECT_TRUE(ComputeSteadyRate(g, vx, vy)) << "a rounding quantum off the line";
+	EXPECT_DOUBLE_EQ(2.0 * SNAPTEST_FU, vx);
+}
+
+TEST(SnapshotSample, ACarriedThingAcrossTheRingsWrapStillReadsItsOrder)
+{
+	SnapGhostSample h[CLENT_GHOST_HISTORY];
+	SnapSampleGhost g;
+	memset(h, 0, sizeof(h));
+	h[CLENT_GHOST_HISTORY - 1] = sampletest_Record(100, 1040, 10, 20, 30, 3, 0, 0, 0);
+	h[0] = sampletest_Record(101, 1100, 11, 20, 30, 3, 0, 0, 0);
+	h[1] = sampletest_Record(102, 1100, 12, 20, 30, 3, 0, 0, 0);
+	g = sampletest_Ghost(h, 1, 3);
+	double vx = 0.0, vy = 0.0;
+	EXPECT_TRUE(ComputeSteadyRate(g, vx, vy));
+	EXPECT_DOUBLE_EQ(SNAPTEST_FU, vx);
+}

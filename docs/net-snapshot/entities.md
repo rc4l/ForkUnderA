@@ -114,8 +114,11 @@ its enter arrived. The exits, in order:
 3. **extrapvel**: a non-player ghost with a missile bit and a wire velocity (a missile not yet
    proven, or a monster's charge) is carried for at most `CLENT_VELEXTRAP_MS`; when the newest
    record lacks x and y, they run on from the record that carried them, clamped to its rounding
-   cell. A body (no missile bit) is never carried, and falls through to the held exits.
-4. **heldnew**, **heldmove**, **held**: everything else is drawn at its newest record. A ghost with
+   cell. A body (no missile bit) falls through.
+4. **carried**: a non-player ghost with a wire velocity whose last three positions lie within a
+   quantum of one line at one speed (`ComputeSteadyRate`), such as a thing a conveyor pushes, runs
+   on at that rate for at most `CLENT_VELEXTRAP_MS`, so it does not stall and jump with each record.
+5. **heldnew**, **heldmove**, **held**: everything else is drawn at its newest record. A ghost with
    one sample cannot have a velocity; one whose last two positions differ froze mid-stride, which
    the census counts apart.
 
