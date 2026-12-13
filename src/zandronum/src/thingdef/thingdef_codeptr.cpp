@@ -8265,7 +8265,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_ClientsideACSExecute)
 	if (NETWORK_GetState() > NETSTATE_CLIENT || !ACS_IsScriptClientSide(-scriptname))
 		return;
 
-	bool res = !!P_ExecuteSpecial(ACS_ExecuteWithResult, NULL, self, false, -scriptname, arg1, arg2, arg3, arg4);
+	// [Doruk-Aksoy] A snapshot mirror's script takes the client's own copy behind it, as a server's ACSScriptExecute would, else the mirror.
+	AActor *const behind = zx::netsnapshot::ActorBehindMirror(self);
+	bool res = !!P_ExecuteSpecial(ACS_ExecuteWithResult, NULL, behind != NULL ? behind : self, false, -scriptname, arg1, arg2, arg3, arg4);
 
 	ACTION_SET_RESULT(res);
 }
