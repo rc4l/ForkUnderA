@@ -273,7 +273,8 @@ unsigned int CatchUpTics(unsigned int deltaTics, unsigned int nowMS);
 // Mirror spawns: the nine spawner actions, and a class owning a parameter
 // expression that runs a special.
 // [Doruk-Aksoy] Also true for an action that marks only the client's world or look (A_SprayDecal, A_SpriteOffset, A_SetView*), which a mirror runs the same way.
-bool IsSpawnerState(const FState *pState);
+// [Doruk-Aksoy] And for A_ClientsideACSExecute of a constant script name unless bScripts is false, as a remote player's weapon frames run on its owner's client only.
+bool IsSpawnerState(const FState *pState, bool bScripts = true);
 bool OwnsSpecialExpression(const PClass *pType);
 // A spawner state on the class or an ancestor, cached by class index.
 bool ClassSpawns(const PClass *pType);
