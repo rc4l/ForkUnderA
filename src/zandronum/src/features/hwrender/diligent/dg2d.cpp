@@ -8,6 +8,7 @@
 #include "RefCntAutoPtr.hpp"
 
 #include "features/hwrender/diligent/dgshared.h"
+#include "features/hwrender/diligent/dgreport.h"   // [Doruk-Aksoy] DgReport
 #include "features/draw2d/record.h"
 #include "features/hwrender/computation/sceneconstants_compute.h"   // [rc4l] ComputeFixedColormapConstants
 #include "features/hwrender/computation/warp_compute.h"   // [rc4l] ComputeWarpTimer, the fuzz clock
@@ -395,7 +396,7 @@ void Queue2DUserPipelines()
 	size_t after = 0;
 	for (int slot = 0; slot < 2; slot++) after += g_user2D[slot].made.size();
 	if (after > before || queued > 0)
-		Printf("vulkan: %d GLDEFS shader 2D pipelines made ahead in %.0f ms, %d queued\n", (int)(after - before), clock.TimeMS(), (int)queued);
+		zx::hwrender::DgReport("vulkan: %d GLDEFS shader 2D pipelines made ahead in %.0f ms, %d queued\n", (int)(after - before), clock.TimeMS(), (int)queued);
 }
 
 void Step2DPrewarm()

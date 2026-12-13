@@ -41,10 +41,13 @@
 #include <vector>
 #include "features/hwrender/diligent/dgdevice.h"
 #include "features/hwrender/diligent/dgmemory.h"   // [rc4l] every texture and buffer counted by tag
+#include "features/hwrender/diligent/dgreport.h"
+#include <cstdarg>
 #include "features/telemetry/telemetry.h"   // [rc4l] gpu/make_texture, gpu/make_buffer
 
 EXTERN_CVAR(Int, vid_backend)
 EXTERN_CVAR(Bool, fua_dg_async_pipelines)
+EXTERN_CVAR(Bool, fua_dg_verbose)
 
 // [Doruk-Aksoy] The APIs whose devices pretend they cannot start (switch names, as "vulkan,d3d12"), read from the ini before video starts, to walk the fallback on a machine where every device works.
 CVAR(String, fua_dev_fail_apis, "", CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
@@ -73,6 +76,15 @@ namespace zx { namespace hwrender {
 
 static void RefreshSlotCapacity() { g_slotCapacity = ComputeCappedSlotCapacity(g_limits, fua_dg_slotcap); }
 
+void DgReport(const char *format, ...)
+{
+	if (!fua_dg_verbose) return;
+	va_list args;
+	va_start(args, format);
+	VPrintf(PRINT_HIGH, format, args);
+	va_end(args);
+}
+
 unsigned MaterialSlotCapacity() { return g_slotCapacity; }
 
 // [Doruk-Aksoy] The API whose device is being tried or started (BackendDeviceStarts), -1 before the launch asks.
@@ -99,6 +111,7 @@ const DeviceApi *ChosenDeviceApi()
 // every Vulkan extension the device supports -- and they drown the engine console. Warnings and
 // errors always come through: a shader that fails to compile must not be silent, which is the whole
 // reason this callback exists.
+// [Doruk-Aksoy] It also prints the backend's own progress and setup lines (DgReport).
 CVAR(Bool, fua_dg_verbose, false, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 // [rc4l] Messages from Diligent's own threads (its thread pool names each worker through this callback), kept for the main thread, whose console it is.
@@ -198,7 +211,7 @@ bool ProbeVulkan(FString &report)
 	// [rc4l] A reference never let go, so the device outlives exit: destroying it finalizes glslang, whose global mutex is gone by then on macOS and whose lock aborts the quit, and the dozens of static objects that each hold the device make releasing it any sooner impossible.
 	g_device->AddRef();
 	if (MaterialSlotCapacity() > 0)
-		Printf("Diligent: %u material slots (stage limits %u images, %u samplers)\n", MaterialSlotCapacity(),
+		zx::hwrender::DgReport("Diligent: %u material slots (stage limits %u images, %u samplers)\n", MaterialSlotCapacity(),
 			g_limits.perStageSampledImages, g_limits.perStageSamplers);
 
 	// [rc4l] Say whether inline ray tracing is actually available, and at what capability. Building a
@@ -207,7 +220,7 @@ bool ProbeVulkan(FString &report)
 	{
 		const auto &f = g_device->GetDeviceInfo().Features;
 		const auto &rt = g_device->GetAdapterInfo().RayTracing;
-		Printf("Diligent: ray tracing %s (max recursion %u, caps 0x%x), bindless %s, sampler arrays %s, depth clamp %s\n",
+		zx::hwrender::DgReport("Diligent: ray tracing %s (max recursion %u, caps 0x%x), bindless %s, sampler arrays %s, depth clamp %s\n",
 			f.RayTracing ? "AVAILABLE" : "unavailable",
 			(unsigned)rt.MaxRecursionDepth, (unsigned)rt.CapFlags,
 			f.BindlessResources ? "yes" : "no",
