@@ -44,6 +44,21 @@ int ComputeSelfSpecialTidArg(int special);
 // [Doruk-Aksoy] Whether an A_CallSpecial a record can run: a constant special it may call, its TID a constant 0, its own.
 bool ComputeSelfSpecial(bool specialConstant, int special, bool tidConstant, int tid);
 
+// [Doruk-Aksoy] The most arguments a record's deferred script keeps, as many as ACS_NamedExecuteAlways passes.
+const int kDeferredScriptArgs = 4;
+
+// [Doruk-Aksoy] Whether a record's script waits for the pool's next tick: one started in its first tic, which its actor ticks after the scripts' turn, unless its result is wanted now or it has more arguments than are kept.
+bool ComputeDefersScript(bool wantResult, int argcount, bool firstTic);
+
+// [Doruk-Aksoy] Each record's index once the dead are dropped and the rest close up in order, -1 for a dead one.
+std::vector<long> ComputeCompactedIndexes(const std::vector<bool> &dead);
+
+// [Doruk-Aksoy] Which argument (from 0) of a spawner holds the flags whose aim mode decides whether it reads a pointer, -1 when none does.
+int ComputeSpawnAimArg(const char *name);
+
+// [Doruk-Aksoy] Whether a spawn with those flags needs a pointer, which a record lacks: any aim mode but CMF_AIMDIRECTION (2) spawns nothing without one.
+bool ComputeSpawnNeedsPointer(bool flagsConstant, int flags);
+
 // [Doruk-Aksoy] The kind of the DECORATE action of this name, case ignored, Refused for any outside the list.
 ActionKind ComputeActionKind(const char *name);
 
@@ -95,6 +110,12 @@ bool ComputeDrawsApart(bool eligible, bool named);
 
 // [Doruk-Aksoy] Whether an actor holds a material of its own (one up, 0 for none) or uniform values of its own (a slot), which a record, drawn with its class's, cannot keep.
 bool ComputeOwnMaterial(int material, int slot, int classMaterial);
+
+// [Doruk-Aksoy] Whether AActor::Tick calls Crash after a move: a z move that lands a non-missile on the floor (P_ZMovement), or a rest on the floor without one.
+bool ComputeCrashCalled(bool zMoves, bool missile, bool onFloor);
+
+// [Doruk-Aksoy] Whether Crash sends the actor to its crash state, as AActor::Crash checks: a corpse or a killed actor, not crashed yet, no ice corpse, no DONTCORPSE.
+bool ComputeCrashes(bool dontCorpse, bool corpse, bool killed, bool crashed, bool iceCorpse);
 
 // [Doruk-Aksoy] Refuses each eligible class that spawns a refused one, spawns[i] holding the indexes class i spawns, until none is left.
 void ComputeRefuseSpawners(std::vector<bool> &eligible, const std::vector<std::vector<size_t>> &spawns);

@@ -19,7 +19,7 @@ import { dmxSound } from "./mbfdehsounds.mjs";
 import { acsScripts, PCD, SCRIPT } from "../src/acs.mjs";
 
 const MARKER_TID = 50, NAMED_TID = 60;
-const NUM = { puff: 20500, marker: 20501, lookDraws: 20518, gameDraws: 20519, near: 20521, far: 20522, seen: 20523, noisy: 20524, scripted: 20525, scriptWaits: 20526, scriptSpawner: 20527, scriptDraws: 20528, gravTokens: 20529 };
+const NUM = { puff: 20500, marker: 20501, lookDraws: 20518, gameDraws: 20519, near: 20521, far: 20522, seen: 20523, noisy: 20524, scripted: 20525, scriptWaits: 20526, scriptSpawner: 20527, scriptDraws: 20528, gravTokens: 20529, scriptStop: 20530 };
 export const NOISE = "zx/fxnoise";
 // [Doruk-Aksoy] How far a record may stand from its actor's spot, since a record stops at the wall's hit point and an actor a step short of it.
 export const NEAR = 8;
@@ -78,6 +78,9 @@ export const DECORATE = [
   // [Doruk-Aksoy] Its script sends it every other tic into a state that draws a named stream, which its actor must draw from the effects' stream too.
   ...actor(`ZxFxScriptDraws ${NUM.scriptDraws}`, EFFECT, ["Spawn:", "BAL1 A 1", "Run:", 'BAL1 A 1 ACS_NamedExecuteAlways("ZxFxCosmetic", 0)', "BAL1 B -1", "Stop",
     "Shown:", "BAL1 C 1 A_SetScale(FRandom[ZxFxShown](0.5, 1.0))", "Goto Run"]),
+  // [Doruk-Aksoy] Spawned mid-tic drifting east 4 a tic, it starts its stopping script in its first tic, which runs a move later, so it stops 8 east.
+  ...actor("ZxFxScriptStop", EFFECT, ["Spawn:", "BAL1 A 1", 'BAL1 A -1 ACS_NamedExecuteAlways("ZxFxCosmetic", 0)', "Stop", "Shown:", "BAL1 C -1 A_Stop", "Stop"]),
+  ...once(`ZxFxScriptStopper ${NUM.scriptStop}`, ['A_SpawnItemEx("ZxFxScriptStop", 0, 0, 0, 4)']),
   ...actor(`ZxFxScriptSpawner ${NUM.scriptSpawner}`, EFFECT, ["Spawn:", "BAL1 A 1", `BAL1 A -1 ${spawnAt("ZxFxScriptOther", 0, 0)}`, "Stop"]),
   // [Doruk-Aksoy] MAP13: gravity off after its first tic's fall is stopped, so it floats where spawned; a token given, checked and taken, ending on C.
   ...actor("ZxFxFloaty", ["FUA_EFFECT", "-NOGRAVITY", "Radius 2", "Height 2"], ["Spawn:", "BAL1 A 1 NoDelay A_SetGravity(0)", "BAL1 A -1 A_Stop", "Stop"]),
@@ -94,9 +97,16 @@ export const DECORATE = [
   ...actor("ZxFxThrustUp", EFFECT, ["Spawn:", "BAL1 A 1", "BAL1 A 4 ThrustThingZ(0, 16, 0, 0)", "BAL1 B -1 A_Stop", "Stop"]),
   ...actor("ZxFxThrustSide", EFFECT, ["Spawn:", "BAL1 A 1", "BAL1 A 4 ThrustThing(0, 4, 0, 0)", "BAL1 B -1 A_Stop", "Stop"]),
   ...actor("ZxFxThrustOther", EFFECT, ["Spawn:", "BAL1 A 1", "BAL1 A -1 ThrustThingZ(5, 16, 0, 0)", "Stop"]),
+  // [Doruk-Aksoy] A corpse that falls 32 units and, landed, goes to its Crash state as AActor::Tick's Crash sends it.
+  ...actor("ZxFxCorpse", ["FUA_EFFECT", "-NOGRAVITY", "+CORPSE", "Radius 2", "Height 2"], ["Spawn:", "BAL1 A 1", "Loop", "Crash:", "BAL1 D -1", "Stop"]),
+  // [Doruk-Aksoy] A_CustomMissile aimed at its target spawns nothing without one, which a record lacks, so it stays an actor; aimed along its angle it pools.
+  ...actor("ZxFxAimChild", EFFECT, ["Spawn:", "BAL1 C -1", "Stop"]),
+  ...actor("ZxFxAimed", EFFECT, ["Spawn:", "BAL1 A 1", 'BAL1 A -1 A_CustomMissile("ZxFxAimChild")', "Stop"]),
+  ...actor("ZxFxAimedDir", EFFECT, ["Spawn:", "BAL1 A 1", 'BAL1 A -1 A_CustomMissile("ZxFxAimChild", 0, 0, 0, CMF_AIMDIRECTION)', "Stop"]),
   ...once(`ZxFxGravTokens ${NUM.gravTokens}`, [spawnAt("ZxFxFloaty", 0, 96), spawnAt("ZxFxToken", 64, 32), spawnAt("ZxFxTokenTarget", 128, 32),
     spawnAt("ZxFxTokenCustom", 192, 32), spawnAt("ZxFxTokenMany", 256, 32), spawnAt("ZxFxThrustUp", 320, 32), spawnAt("ZxFxThrustSide", 384, 32),
-    spawnAt("ZxFxThrustOther", 448, 32)]),
+    spawnAt("ZxFxThrustOther", 448, 32), spawnAt("ZxFxCorpse", 512, 32),
+    spawnAt("ZxFxAimed", 576, 32), spawnAt("ZxFxAimedDir", 640, 32)]),
   ...actor(`ZxFxMarker ${NUM.marker}`, ["+NOINTERACTION"], ["Spawn:", "BAL1 A -1", "Stop"]),
   ...actor("ZxFxNetPuff", EFFECT, ["Spawn:", "BAL1 A 1 A_FadeOut(0.01)", "Loop"]),
   ...actor("ZxFxNetSpawner 20517", ["+NOINTERACTION"], ["Spawn:", `TNT1 A 35 ${spawnAt("ZxFxNetPuff", 0, 32)}`, "Loop"]),
@@ -150,17 +160,18 @@ export const MAPS = {
     want: [{ cls: "ZxFxRangeNear", kind: "effect", frame: "BAL1B" }, { cls: "ZxFxRangeFar", kind: "effect", frame: "BAL1C" },
       { cls: "ZxFxSeen", kind: "effect", frame: "BAL1B" }, { cls: "ZxFxNoisy", kind: "effect" }],
     refused: ["ZxFxLoopSound", "ZxFxLoopFlag"], sounds: [{ name: NOISE, x: 512, y: 256 }] },
-  MAP12: { title: "A cosmetic script runs, others refuse", things: [[NUM.scripted, 256, 256], [NUM.scriptWaits, 640, 256], [NUM.scriptSpawner, 800, 256], [NUM.scriptDraws, 384, 128]], behavior: true,
+  MAP12: { title: "A cosmetic script runs, others refuse", things: [[NUM.scripted, 256, 256], [NUM.scriptWaits, 640, 256], [NUM.scriptSpawner, 800, 256], [NUM.scriptDraws, 384, 128], [NUM.scriptStop, 128, 384]], behavior: true,
     want: [{ cls: "ZxFxScripted", kind: "effect", frame: "BAL1C" }, { cls: "ZxFxScriptWaits", kind: "actor", frame: "BAL1C" },
       { cls: "ZxFxScriptSpawner", kind: "actor", frame: "BAL1A" }, { cls: "ZxFxScriptOther", kind: "actor", frame: "BAL1B" },
-      { cls: "ZxFxScriptDraws", kind: "effect", loops: true }],
+      { cls: "ZxFxScriptDraws", kind: "effect", loops: true }, { cls: "ZxFxScriptStop", kind: "effect", frame: "BAL1C", x: [136, 136] }],
     refused: ["ZxFxScriptWaits", "ZxFxScriptOther", "ZxFxScriptSpawner"], draws: { moved: [], held: ["ZxFxShown"] } },
-  MAP13: { title: "Gravity set, tokens kept, thrust on itself", things: [[NUM.gravTokens, 128, 256]],
+  MAP13: { title: "Gravity set, tokens kept, thrust on itself, a corpse crashes, a targeted missile refused", things: [[NUM.gravTokens, 128, 256]],
     want: [{ cls: "ZxFxFloaty", kind: "effect", frame: "BAL1A", z: [96, 96] }, { cls: "ZxFxToken", kind: "effect", frame: "BAL1C" },
       { cls: "ZxFxTokenTarget", kind: "actor" }, { cls: "ZxFxTokenCustom", kind: "actor" }, { cls: "ZxFxTokenMany", kind: "actor" },
       { cls: "ZxFxThrustUp", kind: "effect", frame: "BAL1B", z: [44, 56] }, { cls: "ZxFxThrustSide", kind: "effect", frame: "BAL1B", x: [524, 536] },
-      { cls: "ZxFxThrustOther", kind: "actor" }],
-    refused: ["ZxFxTokenTarget", "ZxFxTokenCustom", "ZxFxTokenMany", "ZxFxThrustOther"] },
+      { cls: "ZxFxThrustOther", kind: "actor" }, { cls: "ZxFxCorpse", kind: "effect", frame: "BAL1D", z: [0, 0] },
+      { cls: "ZxFxAimed", kind: "actor" }, { cls: "ZxFxAimedDir", kind: "effect" }],
+    refused: ["ZxFxTokenTarget", "ZxFxTokenCustom", "ZxFxTokenMany", "ZxFxThrustOther", "ZxFxAimed"] },
 };
 
 // [Doruk-Aksoy] A 1024x512 lane, split at x 512 by a two-sided line that removes the marker when a missile crosses it on the maps that say so.
