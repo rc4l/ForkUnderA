@@ -1388,6 +1388,7 @@ unsigned int* g_ceAgeByClass = NULL;	// scratch for the report
 // with uniforms, by class, FUA_EFFECT's apart.
 QWORD		g_ceDressSeen = 0, g_ceDressed = 0, g_ceDressMaterial = 0, g_ceDressUniforms = 0;
 QWORD		g_ceEffect = 0, g_ceEffectDressed = 0;
+QWORD		g_ceDressRouted = 0;	// [Kaori-Chani] dressed copies routed networked instead
 unsigned int* g_ceDressByClass = NULL;
 // Layer 1, per map: networked map things clients could make, why the rest
 // could not, and what the listed ones cost the snapshot now.
@@ -1424,6 +1425,7 @@ void zx::netsnapshot::snap_CosCountersReset()
 	g_ceJoins = g_ceJoinAlive = g_ceJoinWorst = 0;
 	g_ceDressSeen = g_ceDressed = g_ceDressMaterial = g_ceDressUniforms = 0;
 	g_ceEffect = g_ceEffectDressed = 0;
+	g_ceDressRouted = 0;
 	if (g_ceDressByClass != NULL)
 		memset(g_ceDressByClass, 0, SNAP_MAXID * sizeof(unsigned int));
 	g_cmTodayRecs = g_cmTodayBytes = 0;
@@ -1913,15 +1915,22 @@ static void snap_CosBuildGeneric(const AActor* pActor, BYTE row, bool bActed, Sn
 
 static int snap_ClassMaterial(const AActor * pDef);
 
+// [Kaori-Chani] A copy's dress against its class's (SNAPCOSD_), which its event can't carry.
+static int snap_CosDress(const AActor* pActor)
+{
+	unsigned set = 0;
+	float values[SNAP_PROPS_UNIFORM_SLOTS][4];
+	return ComputeCosDress(pActor->fua_material,
+		snap_ClassMaterial(GetDefaultByType(pActor->GetClass())),
+		zx::actormaterials::ActorUniforms(pActor, set, values));
+}
+
 // [Kaori-Chani] A copy event's dress against its class's, counted by class, FUA_EFFECT's apart,
 // as its pooled copy holds neither a material nor uniforms.
 static void snap_CosNoteDress(const AActor* pActor)
 {
 	const AActor* pDef = GetDefaultByType(pActor->GetClass());
-	unsigned set = 0;
-	float values[SNAP_PROPS_UNIFORM_SLOTS][4];
-	const int dress = ComputeCosDress(pActor->fua_material, snap_ClassMaterial(pDef),
-		zx::actormaterials::ActorUniforms(pActor, set, values));
+	const int dress = snap_CosDress(pActor);
 	const bool bEffect = (pDef->fua_flags & FUAF_EFFECT) != 0;
 	++g_ceDressSeen;
 	g_ceEffect += bEffect ? 1 : 0;
@@ -1952,6 +1961,32 @@ static void snap_CosPushGeneric(const AActor* pActor, const SnapCosMark& mark, i
 	++g_ceGeneric[mark.row];
 }
 
+// [Kaori-Chani] Takes a routed copy off the route to enter by snapshot with a NetID of its own,
+// refused for its children's BYCOPY, as no client copy of it is made.
+static void snap_CosTakeNetID(AActor* pActor)
+{
+	g_ceRefused[pActor] = true;
+	g_cosMarks.Remove(pActor);
+	pActor->NetID = g_ActorNetIDList.getNewID();
+	g_ActorNetIDList.useID(pActor->NetID, pActor);
+	if (g_cosNetRow != NULL)
+		g_cosNetRow[pActor->NetID] = SNAPCOS_ROW_NONE;
+}
+
+// [Kaori-Chani] A copy whose event would go off its class's material or holding uniforms enters by
+// snapshot instead, where the TID rule could take it, so the props carry its look (B.12).
+static bool snap_CosDressRoutes(AActor* pActor, const SnapCosMark& mark)
+{
+	if ((mark.flags & (SNAPCOSM_BLOOD | SNAPCOSM_BYCOPY)) || (mark.row == SNAPCOS_ROW_PLAIN)
+		|| (snap_CosDress(pActor) == 0))
+		return false;
+	++g_ceDressRouted;
+	if (snap_CosActs() == false)
+		return false;
+	snap_CosTakeNetID(pActor);
+	return true;
+}
+
 // Releases a held copy as it is now, at the next tic (it is past this one's),
 // which starts its suppression and its children's BYCOPY.
 static void snap_CosRelease(AActor* pActor, SnapCosMark* pMark, int tic)
@@ -1963,6 +1998,9 @@ static void snap_CosRelease(AActor* pActor, SnapCosMark* pMark, int tic)
 			g_ceHeld.Delete(i);
 			break;
 		}
+	// [Kaori-Chani] Dressed by its first Tick or a server script, it enters by snapshot instead.
+	if (snap_CosDressRoutes(pActor, *pMark))
+		return;
 	snap_CosPushGeneric(pActor, *pMark, tic, true);
 }
 
@@ -2042,11 +2080,7 @@ void zx::netsnapshot::NoteFirstTick(DThinker* pThinker)
 			g_ceRefused[pThinker] = true;
 			if (snap_CosActs())
 			{
-				g_cosMarks.Remove(pThinker);
-				pActor->NetID = g_ActorNetIDList.getNewID();
-				g_ActorNetIDList.useID(pActor->NetID, pActor);
-				if (g_cosNetRow != NULL)
-					g_cosNetRow[pActor->NetID] = SNAPCOS_ROW_NONE;
+				snap_CosTakeNetID(pActor);
 				return;
 			}
 		}
@@ -2067,6 +2101,9 @@ void zx::netsnapshot::NoteFirstTick(DThinker* pThinker)
 		g_ceHeld.Push(pActor);
 		++g_ceHeldN;
 	}
+	// [Kaori-Chani] Dressed before its flush, it enters by snapshot and keeps its server copy.
+	else if (snap_CosDressRoutes(pActor, *pMark))
+		return;
 	else
 		snap_CosPushGeneric(pActor, *pMark, gametic, false);
 

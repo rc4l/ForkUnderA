@@ -855,11 +855,12 @@ void zx::netsnapshot::snap_MaybeReport()
 		char szDress[256];
 		snap_CosTop3(g_ceDressByClass, szDress, sizeof(szDress));
 		snap_Say("[snap] cosmetic dress: %u of %u copy events off their class's material, %u with"
-			" uniforms%s%s%s | %u FUA_EFFECT copy events, %u of them dressed\n",
+			" uniforms%s%s%s | %u dressed copies entered by snapshot instead | %u FUA_EFFECT copy"
+			" events, %u of them dressed\n",
 			(unsigned int)g_ceDressMaterial, (unsigned int)g_ceDressSeen,
 			(unsigned int)g_ceDressUniforms, (szDress[0] != '\0') ? " (top: " : "", szDress,
-			(szDress[0] != '\0') ? ")" : "", (unsigned int)g_ceEffect,
-			(unsigned int)g_ceEffectDressed);
+			(szDress[0] != '\0') ? ")" : "", (unsigned int)g_ceDressRouted,
+			(unsigned int)g_ceEffect, (unsigned int)g_ceEffectDressed);
 		snap_CosCountersReset();
 	}
 

@@ -489,7 +489,9 @@ Cosmetic classes and events (see [Cosmetic actors](design.md#63-cosmetic-actors)
   it on) and holding uniforms of its own, which the event does not carry. Each copy event counts
   by class, FUA_EFFECT's apart, as their pooled copy holds neither; the `[snap] cosmetic dress`
   line prints the window's, and `fua_snap_cosmetics` marks each class FUA_EFFECT and with a class
-  material, with its dressed copies and totals of both.
+  material, with its dressed copies and totals of both. A copy so dressed at its flush or a held
+  copy's release takes a NetID and enters by snapshot instead, where the TID rule could take it
+  (`snap_CosDressRoutes`), so the props carry its look (netdressedcopy); the line counts those.
 - `FastProjectileEffect`, `ComputeTrailLeftToClients` (`computation/trail_compute.h`): a fast
   projectile's `Effect` runs through the module, and on a server with the snapshot on, a spawn
   inside a networked projectile's `Effect`, its trail, takes neither a NetID nor an event at any

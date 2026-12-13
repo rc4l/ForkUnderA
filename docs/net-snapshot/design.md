@@ -1590,6 +1590,9 @@ networked.
 - **The TID rule**: a copy reaching its first tick with a tid, special or args takes a NetID and
   enters by snapshot instead - unless its spawner's client copy still makes it, or it is `+NONETID`,
   which stock never gave a NetID.
+- **The dress rule** (4b): a copy the TID rule could take that is off its class's material or holds
+  uniforms at its flush, or a held copy at its release, takes a NetID the same way, so the props
+  carry its look, which the event does not.
 - **A flagged copy acts on the client**: its own action sounds are muted on the server and its
   children get no events, since the client copy makes both.
 - **Held for a server script**: rows 2 and 4 and ripper blood are held across their first `Tick`,

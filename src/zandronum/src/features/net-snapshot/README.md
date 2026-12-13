@@ -954,8 +954,9 @@ Each hook is one call from a stock file into the module, listed here as it lands
     copy behind a mirror (`STFL_SNAPGHOSTHIDDEN`) is not made visible or touchable and does
     not run its state -- the record drives what is drawn. Only its sound and fog are made, at
     the ghost's position through `GhostPosition`, since the hidden copy has not moved with it.
-  - Known limit: an id-less spawn carries no material or uniform, so a modded effect class
-    with either set arrives plain under the gate. The property unit decides that.
+  - A routed copy off its class's material or holding uniforms when its event would go takes
+    a NetID and enters by snapshot instead, as the TID rule's do, and the props carry its look
+    (`snap_CosDressRoutes`, netdressedcopy).
   - Upstream, not this unit: `cl_main.cpp`'s `TeleportThing` handler spawns a hard-coded
     `ATeleportFog`, ignoring the per-actor `TeleFogSourceType`/`TeleFogDestType` the server
     honours, so gate-off a mod's own fog class already shows wrong on every client. Under the
