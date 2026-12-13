@@ -218,7 +218,8 @@ Capture helpers the per-client pass and the client use:
   client's mirrors and the replay resolve through the same function.
 - `WalkChain`: walks a state chain forward by exactly n tics and returns where it lands, with
   `SNAP_WALK_RNG`, `SNAP_WALK_SCALED`, `SNAP_WALK_HELD` and `SNAP_WALK_CAPPED` saying what it
-  crossed. The one walker for everything that reproduces the server's animation advance.
+  crossed. The one walker for everything that reproduces the server's animation advance; its walk
+  is `ComputeWalkChain` (`anim_compute`), given the skill's Fast and Slow scaling for the class.
 - `AppearDerivable`: whether the client gets from what it was told to what the server holds by
   itself (`SNAP_APPEAR_DERIVABLE`, `SNAP_APPEAR_DIVERGED`, `SNAP_APPEAR_UNWALKABLE`), within
   `SNAP_APPEAR_MAX_TICS`. Takes wire values only, and names an underivable answer's reason

@@ -10,6 +10,7 @@
 // jump, the death entry a jump runs from, and the loop census's verdict on a
 // shadow against the wire's state.
 // [Kaori-Chani] Also a remote player's psprite layer against its record, and a weapon entry's walk.
+// [Kaori-Chani] And the appearance walk WalkChain runs (capture.h) over any state key.
 // The ring and the verdict are templates on the state key, defined here; the
 // engine's key is a state pointer, the tests' an int. ghostactor.cpp
 // walks the real states and counts by what these return.
@@ -280,6 +281,56 @@ inline int ComputePsprEntryWalk(State entry, State rec, Next next, Tics tics)
 		p = next(p);
 	}
 	return -1;
+}
+
+//*****************************************************************************
+//	THE APPEARANCE WALK
+
+// [Kaori-Chani] What a walk crossed or stopped on, and its step bound.
+#define SNAP_WALK_RNG		1	// crossed a state whose duration is random
+#define SNAP_WALK_SCALED	2	// crossed a Fast/Slow state, scaled per actor
+#define SNAP_WALK_HELD		4	// stopped on a state it can never leave
+#define SNAP_WALK_CAPPED	8	// hit the step bound; the result is not a landing
+static const int SNAP_WALK_MAX_STEPS = 64;	// chains are cyclic; zero-tic states free-run
+
+// [Kaori-Chani] Exactly elapsedTics on from a state with ticsRemaining left (negative, held), the
+// landing returned, a null key where the chain ends; bFast and bSlow are the skill's scaling.
+template <typename State, typename Ops>
+inline State ComputeWalkChain(State from, int ticsRemaining, int elapsedTics, bool bFast,
+	bool bSlow, int & flags, const Ops & ops)
+{
+	// [Kaori-Chani] Every Fast or Slow state is refused, whatever the skill scales.
+	(void)bFast;
+	(void)bSlow;
+	flags = 0;
+	int steps = 0;
+	if (from != State())
+	{
+		int remaining = ticsRemaining;
+		int left = (elapsedTics > 0) ? elapsedTics : 0;
+		for (; steps < SNAP_WALK_MAX_STEPS; ++steps)
+		{
+			if (remaining < 0)
+			{
+				flags |= SNAP_WALK_HELD;
+				break;
+			}
+			if (left < remaining)
+				break;
+			left -= remaining;
+			from = ops.Next(from);
+			if (from == State())
+				break;
+			if (ops.Range(from) != 0)
+				flags |= SNAP_WALK_RNG;
+			if (ops.Fast(from) || ops.Slow(from))
+				flags |= SNAP_WALK_SCALED;
+			remaining = (ops.Tics(from) < 0) ? -1 : ops.Tics(from);
+		}
+	}
+	if (steps >= SNAP_WALK_MAX_STEPS)
+		flags |= SNAP_WALK_CAPPED;
+	return from;
 }
 
 }} // namespace zx::netsnapshot

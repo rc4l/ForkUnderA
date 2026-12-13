@@ -375,3 +375,62 @@ TEST(SnapshotAnim, PsprEntryWalkLandsThroughZeroTicStatesOnly)
 	EXPECT_EQ(-1, ComputePsprEntryWalk(0, 111, pspr_Next, pspr_Tics)) << "no entry";
 	EXPECT_EQ(-1, ComputePsprEntryWalk(118, 111, pspr_Next, pspr_Tics)) << "the chain ends";
 }
+
+// [Kaori-Chani] The walk's int states by next, tics, range, Fast and Slow: 1 to 3 loop, 4 ends, 5
+// holds, 6 loops at zero tics, 7 to 9 are random, Fast and Slow, and 10 to 12 lead to them.
+namespace {
+struct AnimWalkInfo { int next, tics, range; bool fast, slow; };
+static const AnimWalkInfo animtest_Walks[] = { { 0, 0, 0, false, false },
+	{ 2, 4, 0, false, false }, { 3, 3, 0, false, false }, { 1, 5, 0, false, false },
+	{ 0, 2, 0, false, false }, { 5, -1, 0, false, false }, { 6, 0, 0, false, false },
+	{ 4, 2, 3, false, false }, { 4, 2, 0, true, false }, { 4, 2, 0, false, true },
+	{ 7, 1, 0, false, false }, { 8, 1, 0, false, false }, { 9, 1, 0, false, false } };
+struct AnimWalkOps
+{
+	int Next(int s) const { return animtest_Walks[s].next; }
+	int Tics(int s) const { return animtest_Walks[s].tics; }
+	int Range(int s) const { return animtest_Walks[s].range; }
+	bool Fast(int s) const { return animtest_Walks[s].fast; }
+	bool Slow(int s) const { return animtest_Walks[s].slow; }
+};
+}
+
+// [Kaori-Chani] A walk lands inside the state its tics reach, round a loop, or stays put.
+TEST(SnapshotAnim, AWalkLandsWhereItsTicsReach)
+{
+	int flags = -1;
+	EXPECT_EQ(1, ComputeWalkChain(1, 2, 1, false, false, flags, AnimWalkOps()));
+	EXPECT_EQ(0, flags);
+	EXPECT_EQ(2, ComputeWalkChain(1, 2, 2, false, false, flags, AnimWalkOps()));
+	EXPECT_EQ(3, ComputeWalkChain(1, 2, 5, false, false, flags, AnimWalkOps()));
+	EXPECT_EQ(1, ComputeWalkChain(1, 2, 10, false, false, flags, AnimWalkOps()));
+	EXPECT_EQ(1, ComputeWalkChain(1, 2, -3, false, false, flags, AnimWalkOps()));
+	EXPECT_EQ(0, flags);
+}
+
+// [Kaori-Chani] A chain's end lands nowhere, a held state holds, a zero-tic loop hits the bound,
+// and no state walks nowhere.
+TEST(SnapshotAnim, AWalkStopsAtAnEndAHoldOrTheBound)
+{
+	int flags = -1;
+	EXPECT_EQ(0, ComputeWalkChain(4, 2, 2, false, false, flags, AnimWalkOps()));
+	EXPECT_EQ(0, flags);
+	EXPECT_EQ(5, ComputeWalkChain(5, -1, 9, false, false, flags, AnimWalkOps()));
+	EXPECT_EQ(SNAP_WALK_HELD, flags);
+	EXPECT_EQ(6, ComputeWalkChain(6, 0, 1, false, false, flags, AnimWalkOps()));
+	EXPECT_EQ(SNAP_WALK_CAPPED, flags);
+	EXPECT_EQ(0, ComputeWalkChain(0, 3, 9, false, false, flags, AnimWalkOps()));
+	EXPECT_EQ(0, flags);
+}
+
+// [Kaori-Chani] A random duration crossed is flagged, as is a Fast or Slow state at any skill.
+TEST(SnapshotAnim, AWalkFlagsRandomAndScaledStates)
+{
+	int flags = 0;
+	EXPECT_EQ(7, ComputeWalkChain(10, 1, 1, false, false, flags, AnimWalkOps()));
+	EXPECT_EQ(SNAP_WALK_RNG, flags);
+	EXPECT_EQ(8, ComputeWalkChain(11, 1, 1, false, false, flags, AnimWalkOps()));
+	EXPECT_EQ(SNAP_WALK_SCALED, flags);
+	EXPECT_EQ(9, ComputeWalkChain(12, 1, 1, true, true, flags, AnimWalkOps()));
+	EXPECT_EQ(SNAP_WALK_SCALED, flags);
+}

@@ -2440,8 +2440,6 @@ unsigned int g_brTotal = 0;
 //
 // The one walker, for the client's animation and appearance suppression alike.
 
-#define SNAP_WALK_MAX_STEPS	64	// chains are cyclic; zero-tic states free-run
-
 // Inverse of the qstate encoder above.
 FState * zx::netsnapshot::StateFromQState(const PClass * pType, WORD qstate)
 {
@@ -2479,46 +2477,40 @@ WORD zx::netsnapshot::QStateForState(const PClass * pType, FState * pState)
 	return SNAP_STATE_UNKNOWN;
 }
 
+namespace {
+// [Kaori-Chani] The engine's states for ComputeWalkChain, their tics read raw as GetTics draws.
+struct SnapWalkOps
+{
+	FState * Next(FState * p) const { return p->GetNextState(); }
+	int Tics(FState * p) const { return p->Tics; }
+	int Range(FState * p) const { return p->TicRange; }
+	bool Fast(FState * p) const { return p->Fast != 0; }
+	bool Slow(FState * p) const { return p->Slow != 0; }
+};
+}
+
+// [Kaori-Chani] Whether the skill and an actor's class scale its Fast and Slow states, as the
+// class's default would (AActor::isFast, AActor::isSlow).
+static void snap_WalkScale(const PClass * pType, bool & bFast, bool & bSlow)
+{
+	AActor * const pDef = (pType != NULL) ? GetDefaultByType(pType) : NULL;
+	bFast = (pDef != NULL) && pDef->isFast();
+	bSlow = (pDef != NULL) && pDef->isSlow();
+}
+
 // Walks exactly `elapsedTics` and reports where the chain lands, reading tics
 // raw (GetTics draws on the RNG) and flagging random and Fast/Slow states.
 FState * zx::netsnapshot::WalkChain(FState * pFrom, int ticsRemaining, int elapsedTics,
-	int * pFlags)
+	int * pFlags, const PClass * pType)
 {
+	bool bFast = false, bSlow = false;
+	snap_WalkScale(pType, bFast, bSlow);
 	int flags = 0;
-	int steps = 0;
-	if (pFrom != NULL)
-	{
-		int remaining = ticsRemaining;
-		int left = (elapsedTics > 0) ? elapsedTics : 0;
-		for (; steps < SNAP_WALK_MAX_STEPS; ++steps)
-		{
-			if (remaining < 0)
-			{
-				flags |= SNAP_WALK_HELD;
-				break;
-			}
-			if (left < remaining)
-				break;				// lands inside this state
-			left -= remaining;
-			FState * const pNext = pFrom->GetNextState();
-			if (pNext == NULL)
-			{
-				pFrom = NULL;		// chain ends; there is no landing state
-				break;
-			}
-			pFrom = pNext;
-			if (pFrom->TicRange != 0)
-				flags |= SNAP_WALK_RNG;
-			if (pFrom->Fast || pFrom->Slow)
-				flags |= SNAP_WALK_SCALED;
-			remaining = (pFrom->Tics < 0) ? -1 : (int)pFrom->Tics;
-		}
-	}
-	if (steps >= SNAP_WALK_MAX_STEPS)
-		flags |= SNAP_WALK_CAPPED;
+	FState * const pLand = ComputeWalkChain(pFrom, ticsRemaining, elapsedTics, bFast, bSlow,
+		flags, SnapWalkOps());
 	if (pFlags != NULL)
 		*pFlags = flags;
-	return pFrom;
+	return pLand;
 }
 
 // Whether a client animating unaided from what it was told is on the server's
@@ -2554,7 +2546,7 @@ int zx::netsnapshot::AppearDerivable(WORD classId, WORD wasQState, BYTE wasQTics
 		return SNAP_APPEAR_UNWALKABLE;
 
 	int flags = 0;
-	FState * const pLand = WalkChain(pFrom, (int)wasQTics, elapsedTics, &flags);
+	FState * const pLand = WalkChain(pFrom, (int)wasQTics, elapsedTics, &flags, pType);
 	reason = ComputeUnwalkWalkReason(pLand != NULL, (flags & SNAP_WALK_RNG) != 0,
 		(flags & SNAP_WALK_SCALED) != 0, (flags & SNAP_WALK_HELD) != 0,
 		(flags & SNAP_WALK_CAPPED) != 0);

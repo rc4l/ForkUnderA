@@ -19,6 +19,7 @@
 #include "features/net-snapshot/computation/uvcensus_compute.h"	// [Kaori-Chani] SNAPUV_
 #include "features/net-snapshot/computation/brcensus_compute.h"	// [Kaori-Chani] SNAPBRB_
 #include "features/net-snapshot/computation/unwalk_compute.h"	// [Kaori-Chani] SNAPUW_
+#include "features/net-snapshot/computation/anim_compute.h"	// [Kaori-Chani] SNAP_WALK_
 
 // The pump, at the end of every SERVER_Tick: the capture, each client's delta
 // sent as SVC2_SNAPSHOT datagrams, and the statistics (capture.md).
@@ -331,15 +332,12 @@ const SnapVelFrac* EnterVelFrac(unsigned int id);
 // Walks a state chain forward by exactly `elapsedTics` and returns where it
 // lands, or NULL at a dead end; `ticsRemaining` is the starting phase
 // (negative: a state the walk cannot leave), and `pFlags` may be NULL.
-#define SNAP_WALK_RNG		1	// crossed a state whose duration is random
-#define SNAP_WALK_SCALED	2	// crossed a Fast/Slow state, scaled per actor
-#define SNAP_WALK_HELD		4	// stopped on a state it can never leave
-#define SNAP_WALK_CAPPED	8	// hit the step bound; the result is not a landing
+// [Kaori-Chani] pType, the actor's class, gives the skill's Fast and Slow scaling for it.
 
 namespace zx { namespace netsnapshot {
 
 FState * WalkChain(FState * pFrom, int ticsRemaining, int elapsedTics,
-	int * pFlags);
+	int * pFlags, const PClass * pType = NULL);
 
 // Resolves a wire qstate against a class, the one resolver for both ends.
 FState * StateFromQState(const PClass * pType, WORD qstate);
