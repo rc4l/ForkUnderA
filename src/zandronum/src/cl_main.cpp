@@ -160,6 +160,7 @@
 #include "features/latency/latency.h"   // [rc4l] latency/ counters
 #include "features/net-protocol/lineflags.h"   // [rc4l] the line flags a server sends
 #include "features/net-client/netclient.h"   // [rc4l] the packets applied, for the render copy
+#include "features/net-client/computation/parseclock_compute.h"   // [Doruk-Aksoy] ComputePongTime
 #include "features/net-client/rejoin.h"   // [rc4l] a player the map command sent back comes back playing
 #include "features/net-client/computation/packetheader_compute.h"   // [rc4l] a stray packet dropped, not stored
 #include "features/net-client/computation/movedrain_compute.h"   // [rc4l] the move buffers' drain
@@ -523,6 +524,8 @@ static	ULONG				g_ulNextPacketSlot;
 // waited for an earlier one, and how long.
 static	zx::netclient::ReliableHoldWindow	g_ReliableHolds;
 static	bool				g_bParsingReliable = false;
+// [Doruk-Aksoy] Whether CLIENT_EndTick leaves its packet for CLIENT_SendTicPacket, as a threaded client's take-back does.
+static	bool				g_bTicSendHeld = false;
 static	bool				g_bParseWaited = false;
 static	unsigned int		g_ulParseWaitedMS = 0;
 
@@ -894,6 +897,22 @@ void CLIENT_EndTick( void )
 		SendItemUse = NULL;
 	}
 
+	// [Doruk-Aksoy] A threaded client's take-back holds it for the next tic's start, so the take-back parse's acks ride it.
+	if ( g_bTicSendHeld == false )
+		CLIENT_SendTicPacket( );
+}
+
+//*****************************************************************************
+//
+void CLIENT_HoldTicSend( bool bHold )
+{
+	g_bTicSendHeld = bHold;
+}
+
+//*****************************************************************************
+//
+void CLIENT_SendTicPacket( void )
+{
 	// If there's any data in our packet, send it to the server.
 	if ( g_LocalBuffer.CalcSize() > 0 )
 		CLIENT_SendServerPacket( );
@@ -3953,7 +3972,8 @@ void ServerCommands::Ping::Execute()
 {
 	// We send the time back to the server, so that it can tell how many milliseconds passed since it sent the
 	// ping message to us.
-	CLIENTCOMMANDS_Pong( time );
+	// [Doruk-Aksoy] Advanced by how long the datagram waited here, as a threaded client parses it up to a tic after it arrived.
+	CLIENTCOMMANDS_Pong( zx::netclient::ComputePongTime( time, zx::netclient::ParseClockMS( ), I_MSTime( )));
 }
 
 //*****************************************************************************

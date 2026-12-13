@@ -60,5 +60,7 @@ HUD recorded for the frames drawn beside it. It sits above `features/gamecopy`, 
   client's tics through `GameThreadFrame`. `ClientPacketsAtFrameTop` parses packets with no tic in flight and beside
   one only sets them aside with their arrival (`ComputeClientPacketRead`, `network.cpp` `NETWORK_DeferPackets`);
   `FinishTic` parses them at the take-back, before the fill (`ParseAtTakeBack`). These two alone decide when a
-  threaded client's packets are applied. `D_PrepareDisplay` attaches a lagging client's notice
+  threaded client's packets are applied. Its tic's packet leaves after the next tic's `TickerBegin`, not at the
+  take-back's `TickerEnd` (`CLIENT_HoldTicSend`, `CLIENT_SendTicPacket`): the move went out a tic after it was made,
+  and the take-back parse's acks now ride the same packet. `D_PrepareDisplay` attaches a lagging client's notice
   (`computation/clientlag_compute`), which `D_Display` made beside a tic in flight.

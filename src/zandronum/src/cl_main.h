@@ -131,6 +131,10 @@ void				CLIENT_Tick( void );
 void				CLIENT_TickCommandBuffers( void );
 bool				CLIENT_UsingCommandBuffers( void );
 void				CLIENT_EndTick( void );
+// [Doruk-Aksoy] While held, CLIENT_EndTick writes its commands but leaves the packet to CLIENT_SendTicPacket.
+void				CLIENT_HoldTicSend( bool bHold );
+// [Doruk-Aksoy] The tic's packet out, if anything is in it.
+void				CLIENT_SendTicPacket( void );
 
 // Access functions.
 CONNECTIONSTATE_e	CLIENT_GetConnectionState( void );

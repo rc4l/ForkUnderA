@@ -23,7 +23,8 @@ What a client does with what arrives from its server.
 - A datagram's parse reads its arrival as now (`SocketParseScope`, `ParseClockMS`, `ComputeParseClockMS`): the
   stored packets' arrival and hold times above and features/net-snapshot's fold clock. A threaded client parses
   what it set aside up to a tic after it arrived, and timed at the parse the holds and the mirrors' motion moved
-  with the tic boundary. A demo's packets read `I_MSTime`.
+  with the tic boundary. A demo's packets read `I_MSTime`. A pong echoes the server's time advanced by that wait
+  (`ComputePongTime`), so the server reads the ping as answered on arrival: a ping a tic high rewound unlagged too far.
 - A parse that writes, or may write, a sector, side or line says so (`NoteMapWrite`, read as `MapWrites`): the
   sector, line and side lookups of the spec's commands (`CLIENT_FindSectorByID` and the rest; a sector's sounds
   count too), the hand-written mover, texture, by-tag and script commands, a full update's start, and

@@ -176,7 +176,10 @@ void FinishTic()
 	zx::telemetry::Region (showDelay, g_startedNs, zx::telemetry::NowNs ());
 	SetGameRunning (false);
 	TakeBack ();
+	// [Doruk-Aksoy] A client's packet waits for the next tic's start, carrying the take-back parse's acks with that tic's move.
+	CLIENT_HoldTicSend (true);
 	TickerEnd ();
+	CLIENT_HoldTicSend (false);
 	AfterTic (true, true);
 	I_GetTime (true);
 	// [rc4l] The tic's sounds start now, on the boundary its picture starts showing on.
@@ -252,6 +255,8 @@ bool GameThreadFrame()
 		D_PrepareDisplay (false);
 		BeforeTic ();
 		TickerBegin ();
+		// [Doruk-Aksoy] A client's move goes as its tic starts, as inline, not at the take-back a tic later.
+		if (zx::net::IsClient ()) CLIENT_SendTicPacket ();
 		if (g_part.playsim && ThreadedNow ())
 		{
 			g_startedAt = I_GetTime (false);

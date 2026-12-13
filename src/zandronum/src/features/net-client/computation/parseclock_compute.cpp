@@ -10,4 +10,10 @@ unsigned int ComputeParseClockMS(bool fromSocket, unsigned int arrivalMS, unsign
 	return fromSocket ? arrivalMS : nowMS;
 }
 
+unsigned int ComputePongTime(unsigned int serverTime, unsigned int parseClockMS, unsigned int nowMS)
+{
+	// [Doruk-Aksoy] Unsigned, so a clock that wrapped between arrival and now still adds the wait.
+	return serverTime + (nowMS - parseClockMS);
+}
+
 }} // namespace zx::netclient
