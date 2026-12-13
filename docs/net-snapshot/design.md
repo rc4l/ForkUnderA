@@ -3175,12 +3175,13 @@ one still places its source; `netsoundloss`'s figures are in §6.1.
 
 ### A5. Server-only fields
 
-`special`; `target`, but for a missile's shooter; the gameplay flag bits the FLAGS group leaves out;
-`special1` and `special2`; the spawn point; sound overrides; AI timers; and four more members a
-DECORATE `{ }` block can write (#657): speed, friction, `MaxStepHeight`, `MaxDropOffHeight` and
-`ReactionTime` (with `special`, the six it sends the snapshot doesn't carry; gravity rides props).
-No mirror runs the gameplay that reads them (A1), and a client script that needs one is passed it
-by a server script, by net id.
+`target`, but for a missile's shooter and a monster's target (`SNAPGRP_TARGET`); the gameplay flag
+bits the FLAGS group leaves out; `special1` and `special2`; the spawn point; sound overrides; and AI
+timers. The six members a DECORATE `{ }` block can write and legacy sends (#657) -- speed,
+friction, `MaxStepHeight`, `MaxDropOffHeight`, `special` and `ReactionTime` -- travel in the props
+where a block or script set them, as legacy's commands sent them (4b); what the game changes
+without a command stays here (B5). No mirror runs the gameplay that reads them (A1), and a client
+script that needs one is passed it by a server script, by net id.
 
 ### A6. Mod-driven solidity stays off the wire
 
@@ -3249,6 +3250,19 @@ what would reopen it.
 - **Measured:** not measured.
 - **Reopens it:** a client 128 or more loads or resets behind while its datagrams still arrive, as a
   server resetting its map every few seconds could make of a stalled client.
+
+### B5. A member the game changes without a command
+
+- **What:** a member a block or script set travels as legacy's command sent it and is held until the
+  next such set (`SNAP_PROPS4_MEMBERS`), so a mirror keeps the told value through what the game
+  changes without one: a monster's death runs and removes its special, and `A_Chase` counts its
+  reaction time down.
+- **Why it stands:** carried whenever it is off its class's, a member would put every chasing
+  monster and every map thing with a special in the property table, which is for what a script or a
+  rare event leaves; a legacy client held the same values.
+- **Measured:** not measured.
+- **Reopens it:** a client script that reads a dead monster's special, or a counted-down reaction
+  time, off a mirror.
 
 ## Appendix C — key existing assets and their fates
 

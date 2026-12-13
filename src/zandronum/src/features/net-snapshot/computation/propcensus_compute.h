@@ -16,8 +16,8 @@
 #ifndef __SNAP_PROPCENSUS_COMPUTE_H__
 #define __SNAP_PROPCENSUS_COMPUTE_H__
 
-// [Kaori-Chani] The property bits counted apart, the caller's 24, whose meaning it decides.
-#define SNAPPROPCENSUS_BITS		24
+// [Kaori-Chani] The property bits counted apart, the caller's 32, whose meaning it decides.
+#define SNAPPROPCENSUS_BITS		32
 
 // One live slot, as the table holds it.
 struct SnapPropSlotSeen

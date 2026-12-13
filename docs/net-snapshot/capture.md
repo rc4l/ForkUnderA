@@ -186,7 +186,15 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
 - `SuppressesLegacyProperty`: `SERVERCOMMANDS_SetThingProperty`'s one test: `APROP_Alpha` as
   `SuppressesLegacyAlpha`, features/sticky's `StickHostAlpha` never, since no props carry it and a
   level-3 mirror holds it from this command, and any other property as the existence class, the
-  ThruBits groups included, which the props carry (`SNAP_PROPS3_THRUBITS`).
+  ThruBits groups included, which the props carry (`SNAP_PROPS3_THRUBITS`). A member's
+  (`APROP_Speed`, `APROP_Friction`, `APROP_MaxStepHeight`, `APROP_MaxDropOffHeight`) is
+  `SuppressesLegacyMember`'s.
+- `SuppressesLegacyMember`: `SERVERCOMMANDS_SetThingSpecial`'s and `SetThingReactionTime`'s test,
+  the existence class's answer; a send to everyone marks a non-player's member (`SNAP_PROPSM_`) at
+  any level, since a level-2 mirror reads its members too. The next capture takes each marked
+  member as it is and holds it in the props (`SNAP_PROPS4_MEMBERS`) until another mark or the id's
+  leave, as a legacy client held what its command last said: `A_Chase`'s count-down of a reaction
+  time and a death's removed special send nothing, as they sent no command.
 - `NoteDeathEntry`: on the server, the death entry `P_ExplodeMissile` takes for a missile
   (`ComputeDeathEntry`: Death, Death.Extreme, Crash or the burrow's dead end), kept by id with the
   actor, so a later occupant reads none; the capture puts it in a non-player's misc bits 13-14.

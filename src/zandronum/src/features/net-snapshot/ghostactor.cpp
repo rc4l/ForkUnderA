@@ -197,6 +197,25 @@ static void ghost_TakeTag(AActor * pMirror, const SnapProps & props)
 		pMirror->SetTag(tag);
 }
 
+// [Kaori-Chani] The members a set tells onto a mirror, a fixed_t from its raw; the bounce factors
+// are the class's here until #669 makes them the actor's own.
+static void ghost_TakeMembers(AActor * pMirror, const SnapProps & props)
+{
+	const BYTE set = props.memberSet;
+	if (set & SNAP_PROPSM_SPEED)
+		pMirror->Speed = (fixed_t)(long long)props.members[0];
+	if (set & SNAP_PROPSM_FRICTION)
+		pMirror->Friction = (fixed_t)(long long)props.members[1];
+	if (set & SNAP_PROPSM_STEPHEIGHT)
+		pMirror->MaxStepHeight = (fixed_t)(long long)props.members[2];
+	if (set & SNAP_PROPSM_DROPHEIGHT)
+		pMirror->MaxDropOffHeight = (fixed_t)(long long)props.members[3];
+	if (set & SNAP_PROPSM_SPECIAL)
+		pMirror->special = props.members[4];
+	if (set & SNAP_PROPSM_REACTION)
+		pMirror->reactiontime = props.members[5];
+}
+
 // Scale, roll, material and args onto one mirror. A flag the set leaves out is the class
 // default, which a mirror spawned from that class already has.
 // [Kaori-Chani] A shown mirror's kept looks, where given, hold the scale and roll its flags blend.
@@ -294,6 +313,10 @@ static void ghost_ApplyPropsTo(AActor * pMirror, const SnapProps & props,
 		bVisible ? (float)DequantDegrees(props.visible[2]) : def.VisibleStartPitch);
 	pMirror->SetExt(&ZxActorExt::VisibleEndPitch,
 		bVisible ? (float)DequantDegrees(props.visible[3]) : def.VisibleEndPitch);
+	// [Kaori-Chani] The members a block or script set; one never told keeps the mirror's own, as a
+	// legacy client's copy kept its own.
+	if (props.flags4 & SNAP_PROPS4_MEMBERS)
+		ghost_TakeMembers(pMirror, props);
 	if (props.flags & SNAP_PROPS_MATERIAL)
 	{
 		char name[SNAP_PROPS_MATNAME_MAX + 1];

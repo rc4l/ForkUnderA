@@ -82,8 +82,12 @@ bool SuppressesLegacyArgs( const AActor *pActor, bool bEveryone );
 bool SuppressesLegacyAlpha( const AActor *pActor, bool bEveryone );
 
 // [Kaori-Chani] SetThingProperty's test: APROP_Alpha's as SuppressesLegacyAlpha, StickHostAlpha
-// and ThruBits never, and any other property as SuppressesLegacy's existence class.
+// never, and any other as the existence class, a member's marked as SuppressesLegacyMember's.
 bool SuppressesLegacyProperty( const AActor *pActor, int property, bool bEveryone );
+
+// [Kaori-Chani] SetThingSpecial's and SetThingReactionTime's test: a send to everyone marks a
+// non-player's member (SNAP_PROPSM_) for its props at any level; the existence class's answer.
+bool SuppressesLegacyMember( const AActor *pActor, int member, bool bEveryone );
 
 // [Kaori-Chani] On the server, the death entry a missile's explosion takes, which the misc word
 // carries to its mirror.

@@ -2652,8 +2652,10 @@ void SERVERCOMMANDS_SetThingSpawnPoint( AActor *pActor, ULONG ulPlayerExtra, Ser
 //
 void SERVERCOMMANDS_SetThingSpecial( AActor *pActor, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
-	// [Kaori-Chani] features/net-snapshot: not sent for an actor the snapshot carries instead.
-	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_EXISTENCE ))
+	// [Kaori-Chani] features/net-snapshot: not sent for an actor the snapshot carries instead,
+	// whose props carry the special a send to everyone sets.
+	if ( zx::netsnapshot::SuppressesLegacyMember( pActor, SNAP_PROPSM_SPECIAL,
+		( flags & SVCF_ONLYTHISCLIENT ) == 0 ))
 		return;
 
 	if ( !EnsureActorHasNetID (pActor) )
@@ -2720,8 +2722,10 @@ void SERVERCOMMANDS_SetThingTics( AActor *pActor, ULONG ulPlayerExtra, ServerCom
 //
 void SERVERCOMMANDS_SetThingReactionTime( AActor *pActor, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
-	// [Kaori-Chani] features/net-snapshot: not sent for an actor the snapshot carries instead.
-	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_EXISTENCE ))
+	// [Kaori-Chani] features/net-snapshot: not sent for an actor the snapshot carries instead,
+	// whose props carry the reaction time a send to everyone sets.
+	if ( zx::netsnapshot::SuppressesLegacyMember( pActor, SNAP_PROPSM_REACTION,
+		( flags & SVCF_ONLYTHISCLIENT ) == 0 ))
 		return;
 
 	if ( !EnsureActorHasNetID (pActor) )

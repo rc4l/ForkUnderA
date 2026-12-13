@@ -2709,6 +2709,9 @@ TEST(SnapshotFormat, APropsCarriesOnlyTheUniformSlotsThatAreSet)
 	a.tagLen = SNAP_PROPS_TAG_MAX;
 	memset(a.tag, 't', SNAP_PROPS_TAG_MAX);
 	a.visible[3] = -32768;
+	a.flags4 = SNAP_PROPS4_KNOWN;
+	a.memberSet = 0xFF;
+	a.members[7] = -5;
 	const unsigned int widest = WritePropsBody(body, a);
 	EXPECT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + SNAP_EVBYTES_PROPS), widest);
 	EXPECT_LE(SNAP_EVBYTES_PROPS, SNAP_EVBYTES_MAX) << "the envelope sizes every event buffer";
@@ -2729,7 +2732,11 @@ TEST(SnapshotFormat, APropsCarriesOnlyTheUniformSlotsThatAreSet)
 	EXPECT_EQ(0x80000006u, b.thruBits);
 	EXPECT_EQ(SNAP_PROPS_TAG_MAX, b.tagLen);
 	EXPECT_EQ(-32768, b.visible[3]);
-	EXPECT_EQ(0u, PropsMoved(a, b) & ((DWORD)0xFF << 16)) << "the lights come back as written";
+	EXPECT_EQ(SNAP_PROPS4_KNOWN, b.flags4);
+	EXPECT_EQ(0xFF, b.memberSet);
+	EXPECT_EQ(-5, b.members[7]);
+	EXPECT_EQ(0u, PropsMoved(a, b) & ((DWORD)0xFFFF << 16))
+		<< "the lights and members come back as written";
 	EXPECT_EQ(0xFF, b.uniSet);
 	EXPECT_EQ(SNAP_PROPS_MATNAME_MAX, b.matLen);
 	EXPECT_EQ(0x1F, b.argSet);
@@ -2823,12 +2830,12 @@ TEST(SnapshotFormat, APropsCarriesASpeciesAndAShooter)
 	for (unsigned int cut = 0; cut < body[1]; ++cut)
 		EXPECT_FALSE(ReadProps(body + 2, cut, b)) << "cut at " << cut;
 
-	a.flags3 = SNAP_PROPS3_KNOWN | 0x80;
+	a.flags3 = SNAP_PROPS3_KNOWN | 0x40;
 	a.speciesLen = 200;
 	memset(a.species, 'z', SNAP_PROPS_SPECIES_MAX);
 	n = WritePropsBody(body, a);
 	ASSERT_TRUE(ReadProps(body + 2, body[1], b));
-	EXPECT_EQ(SNAP_PROPS3_KNOWN, b.flags3) << "an unknown third-byte flag isn't written";
+	EXPECT_EQ(SNAP_PROPS3_KNOWN, b.flags3) << "the free third-byte flag isn't written";
 	EXPECT_EQ(SNAP_PROPS_SPECIES_MAX, b.speciesLen) << "a long name is capped";
 	EXPECT_EQ(0x0BCD, b.shooter);
 
@@ -3138,7 +3145,7 @@ TEST(SnapshotFormat, APropsBodyShortOfItsSecondByteIsRefused)
 		EXPECT_FALSE(ReadProps(body + 2, cut, b)) << "cut at " << cut;
 	ASSERT_TRUE(ReadProps(body + 2, len, b));
 
-	body[2 + 1 + 3 + 2 + 1 + 2] |= 0x80;
+	body[2 + 1 + 3 + 2 + 1 + 2] |= 0x40;
 	body[2 + len] = 0xAB;
 	ASSERT_TRUE(ReadProps(body + 2, len + 1, b)) << "an unknown flag and its byte are skipped";
 	EXPECT_EQ(0x1234, b.alpha);
@@ -3601,4 +3608,55 @@ TEST(SnapshotFormat, AResetCountIsAheadOrBehindAcrossItsWrap)
 	EXPECT_EQ(127, ResetAhead(127, 0));
 	EXPECT_EQ(-128, ResetAhead(128, 0));
 	EXPECT_EQ(-127, ResetAhead(129, 0));
+}
+
+// [Kaori-Chani] The members ride a fourth byte the third's MORE announces: only the set ones cost
+// four bytes, in mask order, the MORE is stripped, and every cut is refused.
+TEST(SnapshotFormat, APropsSetCarriesTheMembersItWasToldInAFourthByte)
+{
+	SnapProps a, b;
+	memset(&a, 0, sizeof(a));
+	a.flags4 = SNAP_PROPS4_MEMBERS;
+	a.memberSet = SNAP_PROPSM_SPEED | SNAP_PROPSM_SPECIAL | SNAP_PROPSM_WALLBOUNCE;
+	a.members[0] = 20 * 65536;
+	a.members[4] = 80;
+	a.members[5] = 99;
+	a.members[7] = -1;
+	BYTE body[SNAP_MAX_EVENT_BYTES];
+	const unsigned int n = WritePropsBody(body, a);
+	ASSERT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + 1 + 1 + 1 + 1 + 1 + 1 + 3 * 4), n);
+	EXPECT_EQ(SNAP_PROPS_MORE, body[2]) << "the first byte announces the second alone";
+	EXPECT_EQ(SNAP_PROPS2_MORE, body[3]) << "the second announces the third alone";
+	EXPECT_EQ(SNAP_PROPS3_MORE, body[4]) << "the third announces the fourth alone";
+	EXPECT_EQ(SNAP_PROPS4_MEMBERS, body[5]);
+	EXPECT_EQ(a.memberSet, body[6]);
+	EXPECT_EQ((DWORD)(20 * 65536), Read32(body + 7)) << "the speed first";
+	EXPECT_EQ(80u, Read32(body + 11)) << "then the special";
+	EXPECT_EQ(0xFFFFFFFFu, Read32(body + 15)) << "then the wall bounce factor";
+	memset(&b, 0xEE, sizeof(b));
+	ASSERT_TRUE(ReadProps(body + 2, body[1], b));
+	EXPECT_EQ(0, b.flags3) << "MORE is stripped";
+	EXPECT_EQ(SNAP_PROPS4_MEMBERS, b.flags4);
+	EXPECT_EQ(a.memberSet, b.memberSet);
+	EXPECT_EQ(20 * 65536, b.members[0]);
+	EXPECT_EQ(80, b.members[4]);
+	EXPECT_EQ(0, b.members[5]) << "a member its mask leaves out doesn't travel";
+	EXPECT_EQ(-1, b.members[7]);
+	EXPECT_TRUE(PropsCarry(b));
+	EXPECT_EQ(0u, PropsMoved(a, b)) << "an untold member's value is never compared";
+	for (unsigned int cut = 0; cut < body[1]; ++cut)
+		EXPECT_FALSE(ReadProps(body + 2, cut, b)) << "cut at " << cut;
+
+	SnapProps c = a;
+	c.members[5] = 7;
+	EXPECT_EQ(0u, PropsMoved(a, c)) << "nor after a change";
+	c.members[4] = 81;
+	EXPECT_EQ((DWORD)SNAP_PROPS4_MEMBERS << 24, PropsMoved(a, c));
+	c = a;
+	c.memberSet |= SNAP_PROPSM_FRICTION;
+	EXPECT_EQ((DWORD)SNAP_PROPS4_MEMBERS << 24, PropsMoved(a, c));
+
+	a.flags4 = 0x80;
+	EXPECT_EQ((unsigned int)SNAP_EVENT_MASK_BYTES + 2, WritePropsBody(body, a))
+		<< "an unknown fourth-byte flag opens nothing";
 }

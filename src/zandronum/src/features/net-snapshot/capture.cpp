@@ -3786,6 +3786,17 @@ struct SnapPropSprite
 }
 static BYTE			g_propSpriteMarked[SNAP_MAXID];
 static SnapPropSprite	g_propSprite[SNAP_MAXID];
+// [Kaori-Chani] Ids a member's legacy command went or was suppressed for to everyone, by bit, and
+// the members each holds as last taken, until it leaves.
+namespace {
+struct SnapPropMembers
+{
+	int		v[SNAP_PROPS_MEMBER_COUNT];
+};
+}
+static BYTE			g_propMembersMarked[SNAP_MAXID];
+static BYTE			g_propMembersHeld[SNAP_MAXID];
+static TMap<WORD, SnapPropMembers>	g_propMemberValues;
 static unsigned int	g_propLive = 0, g_propChanges = 0;
 static unsigned int	g_propOverflow = 0, g_propTruncated = 0;
 static WORD			g_propPass = 0;
@@ -3890,7 +3901,8 @@ static bool snap_PropsOffDefaults(const AActor * pActor)
 		|| (pActor->fua_materialSlot != 0)
 		|| (memcmp(pActor->args, pDef->args, sizeof(pActor->args)) != 0)
 		|| (pActor->Ext().fillcolor != pDef->Ext().fillcolor) || (pActor->gravity != pDef->gravity)
-		|| ((id < SNAP_MAXID) && ((g_propAlpha[id] != 0) || (g_propSprite[id].held != 0)))
+		|| ((id < SNAP_MAXID) && ((g_propAlpha[id] != 0) || (g_propSprite[id].held != 0)
+			|| (g_propMembersHeld[id] != 0)))
 		|| (pActor->Ext().SpriteOffsetX != pDef->Ext().SpriteOffsetX)
 		|| (pActor->Ext().SpriteOffsetY != pDef->Ext().SpriteOffsetY)
 		|| (pActor->Ext().ViewYaw != pDef->Ext().ViewYaw)
@@ -4015,6 +4027,15 @@ static SnapProps snap_PropsOf(const AActor * pActor)
 		p.sprite = g_propSprite[id].sprite;
 		p.frame = g_propSprite[id].frame;
 		p.spriteState = g_propSprite[id].state;
+	}
+	// [Kaori-Chani] The members a block or script set, as legacy's commands last sent them.
+	const SnapPropMembers * const pHeld = ((id < SNAP_MAXID) && (g_propMembersHeld[id] != 0))
+		? g_propMemberValues.CheckKey((WORD)id) : NULL;
+	if (pHeld != NULL)
+	{
+		p.flags4 |= SNAP_PROPS4_MEMBERS;
+		p.memberSet = g_propMembersHeld[id];
+		memcpy(p.members, pHeld->v, sizeof(p.members));
 	}
 	// [Kaori-Chani] The look an action sets once, each off its class as legacy's joiner sends it.
 	const ZxActorExt & ext = pActor->Ext();
@@ -4181,6 +4202,43 @@ static void snap_PropSpriteNote(const AActor * pActor, WORD id)
 		s.held = 0;
 }
 
+// [Kaori-Chani] A member's value as legacy's command sends it, a fixed_t as its raw; the bounce
+// factors have no send point to mark them until #669 makes them the actor's own.
+static int snap_MemberValue(const AActor * pActor, unsigned int bit)
+{
+	switch (bit)
+	{
+	case SNAP_PROPSM_SPEED:			return (int)(long long)pActor->Speed;
+	case SNAP_PROPSM_FRICTION:		return (int)(long long)pActor->Friction;
+	case SNAP_PROPSM_STEPHEIGHT:	return (int)(long long)pActor->MaxStepHeight;
+	case SNAP_PROPSM_DROPHEIGHT:	return (int)(long long)pActor->MaxDropOffHeight;
+	case SNAP_PROPSM_SPECIAL:		return pActor->special;
+	case SNAP_PROPSM_REACTION:		return (int)pActor->reactiontime;
+	default:						return 0;
+	}
+}
+
+// [Kaori-Chani] Marked members taken as they are now and held until another mark or the id's leave,
+// as a legacy client held what its command last said.
+static void snap_PropMembersNote(const AActor * pActor, WORD id)
+{
+	const BYTE marked = g_propMembersMarked[id];
+	if (marked == 0)
+		return;
+	g_propMembersMarked[id] = 0;
+	if (g_propMembersHeld[id] == 0)
+	{
+		SnapPropMembers none;
+		memset(&none, 0, sizeof(none));
+		g_propMemberValues[id] = none;
+	}
+	SnapPropMembers & held = g_propMemberValues[id];
+	for (unsigned int k = 0; k < SNAP_PROPS_MEMBER_COUNT; ++k)
+		if ((marked & (1u << k)) != 0)
+			held.v[k] = snap_MemberValue(pActor, 1u << k);
+	g_propMembersHeld[id] |= marked;
+}
+
 // [Kaori-Chani] A send from the table noted on the entity's class, with the size of the body that
 // goes to each client holding the entity.
 static void snap_PropNoteSend(const AActor * pActor, const SnapProps & live, bool taken,
@@ -4222,7 +4280,10 @@ static void snap_PropCapture(const AActor * pActor)
 		&& (QuantAlpha(pActor->alpha) != QuantAlpha((fixed_t)(long long)g_propAlpha[id])))
 		g_propAlpha[id] = 0;
 	if (id != 0)
+	{
 		snap_PropSpriteNote(pActor, id);
+		snap_PropMembersNote(pActor, id);
+	}
 	// [Kaori-Chani] The index answers in one step, so an entity already in the table costs the
 	// same whatever the table holds.
 	const WORD at = (id != 0) ? g_propByID[id] : (WORD)0;
@@ -4339,6 +4400,9 @@ void zx::netsnapshot::PropForget()
 	memset(g_propAlpha, 0, sizeof(g_propAlpha));
 	memset(g_propSpriteMarked, 0, sizeof(g_propSpriteMarked));
 	memset(g_propSprite, 0, sizeof(g_propSprite));
+	memset(g_propMembersMarked, 0, sizeof(g_propMembersMarked));
+	memset(g_propMembersHeld, 0, sizeof(g_propMembersHeld));
+	g_propMemberValues.Clear();
 	g_propMarkedIds.Clear();
 	g_propLive = 0;
 }
@@ -4384,15 +4448,16 @@ void zx::netsnapshot::PropStats(unsigned int & live, unsigned int & changes,
 	}
 }
 
-// [Kaori-Chani] The census's twenty-four bits by name, the first flags byte's, the second's, then
-// the third's, NULL for a bit no field uses.
+// [Kaori-Chani] The census's thirty-two bits by name, each flags byte's in turn, NULL for a bit no
+// field uses.
 static const char * const g_propBitNames[SNAPPROPCENSUS_BITS] = { "scale", "roll", "material",
 	"uniforms", "args", "stencil", "gravity", NULL, "alpha", "sprite", "offset", "view",
 	"sprite angles", "team", "friend player", NULL, "species", "shooter", "lights", "thru bits",
-	"tag", "visible rotation", NULL, NULL };
+	"tag", "visible rotation", NULL, NULL, "members", NULL, NULL, NULL, NULL, NULL, NULL, NULL };
 // [Kaori-Chani] A field added to any byte needs its name above.
 typedef char snap_assert_prop_census_names[((SNAP_PROPS_GRAVITY == 0x40)
-	&& (SNAP_PROPS2_KNOWN == 0x7F) && (SNAP_PROPS3_KNOWN == 0x3F)) ? 1 : -1];
+	&& (SNAP_PROPS2_KNOWN == 0x7F) && (SNAP_PROPS3_KNOWN == 0x3F)
+	&& (SNAP_PROPS4_KNOWN == 0x01)) ? 1 : -1];
 
 // [Kaori-Chani] The named bits counted off 0, as "name count" pairs, or "none".
 static FString snap_PropBitList(const unsigned int * byBit)
@@ -4442,7 +4507,8 @@ DEV_MODE_CCMD(fua_snap_propclasses)
 			? (unsigned short)pActor->GetClass()->getActorNetworkIndex() : 0;
 		seen[nSeen].flags = (unsigned int)g_propSlots[i].props.flags
 			| ((unsigned int)g_propSlots[i].props.flags2 << 8)
-			| ((unsigned int)g_propSlots[i].props.flags3 << 16);
+			| ((unsigned int)g_propSlots[i].props.flags3 << 16)
+			| ((unsigned int)g_propSlots[i].props.flags4 << 24);
 		if (pActor == NULL)
 			++nGone;
 		++nSeen;
@@ -4919,6 +4985,12 @@ static void snap_CaptureAndMeasure()
 			g_propAlpha[id] = 0;
 			g_propSpriteMarked[id] = 0;
 			g_propSprite[id].held = 0;
+			g_propMembersMarked[id] = 0;
+			if (g_propMembersHeld[id] != 0)
+			{
+				g_propMembersHeld[id] = 0;
+				g_propMemberValues.Remove((WORD)id);
+			}
 		}
 	}
 
@@ -5458,11 +5530,33 @@ bool zx::netsnapshot::SuppressesLegacySprite( const AActor *pActor, bool bEveryo
 	return SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE);
 }
 
+// [Kaori-Chani] A member's send to everyone, marked on a non-player at any level, since a level-2
+// mirror reads its members as a level-3 one does.
+static void snap_MarkMember( const AActor *pActor, int member, bool bEveryone )
+{
+	if (bEveryone && (pActor != NULL) && (pActor->player == NULL) && (pActor->NetID > 0)
+		&& (pActor->NetID < SNAP_MAXID))
+		g_propMembersMarked[pActor->NetID] |= (BYTE)member;
+}
+
+bool zx::netsnapshot::SuppressesLegacyMember( const AActor *pActor, int member, bool bEveryone )
+{
+	snap_MarkMember(pActor, member, bEveryone);
+	return SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE);
+}
+
 bool zx::netsnapshot::SuppressesLegacyProperty( const AActor *pActor, int property, bool bEveryone )
 {
 	// [Kaori-Chani] StickHostAlpha rides no props, so it goes at any level for the mirror to hold.
 	if (property == APROP_FUA_StickHostAlpha)
 		return false;
+	// [Kaori-Chani] The four members legacy sends as properties, marked as the special is.
+	const int member = (property == APROP_Speed) ? SNAP_PROPSM_SPEED
+		: (property == APROP_Friction) ? SNAP_PROPSM_FRICTION
+		: (property == APROP_MaxStepHeight) ? SNAP_PROPSM_STEPHEIGHT
+		: (property == APROP_MaxDropOffHeight) ? SNAP_PROPSM_DROPHEIGHT : 0;
+	if (member != 0)
+		return SuppressesLegacyMember(pActor, member, bEveryone);
 	return (property == APROP_Alpha) ? SuppressesLegacyAlpha(pActor, bEveryone)
 		: SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE);
 }

@@ -498,6 +498,7 @@ typedef char snap_assert_selfdesc_range[
 // light's look (type, colour, two radii and flags) standing in for the definition's name.
 // [Kaori-Chani] Then the ThruBits groups in four bytes, and a name tag with its length byte first.
 // [Kaori-Chani] Then the visible rotation's four angles in two bytes each.
+// [Kaori-Chani] Then a fourth flags byte, and the members a block or script set, a mask first.
 #define SNAP_PROPS_MATNAME_MAX	63
 #define SNAP_PROPS_SPECIES_MAX	63
 #define SNAP_PROPS_LIGHTS_MAX	4
@@ -505,11 +506,13 @@ typedef char snap_assert_selfdesc_range[
 #define SNAP_PROPS_LIGHTLOOK	15
 #define SNAP_PROPS_TAG_MAX	63
 #define SNAP_PROPS_VISIBLE_ANGLES	4
+#define SNAP_PROPS_MEMBER_COUNT	8
 #define SNAP_EVBYTES_PROPS	( 3 + 1 + 4 + 2 + 1 + SNAP_PROPS_MATNAME_MAX \
 	+ 1 + 8 * 4 * 4 + 1 + 5 * 4 + 3 + 2 + 1 + 2 + 5 + 8 + 6 + 4 + 1 + 1 \
 	+ 1 + 1 + SNAP_PROPS_SPECIES_MAX + 2 \
 	+ 1 + SNAP_PROPS_LIGHTS_MAX * (2 + 2 * SNAP_PROPS_LIGHTNAME_MAX) \
-	+ 4 + 1 + SNAP_PROPS_TAG_MAX + 2 * SNAP_PROPS_VISIBLE_ANGLES )
+	+ 4 + 1 + SNAP_PROPS_TAG_MAX + 2 * SNAP_PROPS_VISIBLE_ANGLES \
+	+ 1 + 1 + 4 * SNAP_PROPS_MEMBER_COUNT )
 // [Kaori-Chani] A look no longer than a definition's name, so the widest light names one.
 typedef char snap_assert_props_light_look[
 	(SNAP_PROPS_LIGHTLOOK <= SNAP_PROPS_LIGHTNAME_MAX) ? 1 : -1];
@@ -1786,8 +1789,26 @@ inline void ReadPSprite(const BYTE* p, SnapPSpriteState& s)
 #define SNAP_PROPS3_THRUBITS	0x08	// [Kaori-Chani] ThruBits off the class's, four bytes
 #define SNAP_PROPS3_TAG	0x10	// [Kaori-Chani] a name tag off the class's, 0 long for none
 #define SNAP_PROPS3_VISIBLE	0x20	// [Kaori-Chani] the visible rotation off the class's
-// [Kaori-Chani] The third byte's flags this build writes.
+// [Kaori-Chani] The third byte's flags this build writes; 0x40 is free.
 #define SNAP_PROPS3_KNOWN	0x3F
+// [Kaori-Chani] A fourth flags byte after the third byte's fields, set by the writer alone.
+#define SNAP_PROPS3_MORE	0x80
+
+// [Kaori-Chani] The fourth byte's: the members a block or script set, as legacy sent them.
+#define SNAP_PROPS4_MEMBERS	0x01
+// [Kaori-Chani] The fourth byte's flags this build writes.
+#define SNAP_PROPS4_KNOWN	0x01
+
+// [Kaori-Chani] The members' mask bits in their order on the wire, each four signed bytes: a
+// fixed_t as its raw, special and reactiontime as they are.
+#define SNAP_PROPSM_SPEED		0x01
+#define SNAP_PROPSM_FRICTION	0x02
+#define SNAP_PROPSM_STEPHEIGHT	0x04
+#define SNAP_PROPSM_DROPHEIGHT	0x08
+#define SNAP_PROPSM_SPECIAL		0x10
+#define SNAP_PROPSM_REACTION	0x20
+#define SNAP_PROPSM_BOUNCE		0x40
+#define SNAP_PROPSM_WALLBOUNCE	0x80
 
 // Uniform slots an actor can hold values of its own in; capture.cpp asserts this against
 // the materials feature's own kActorUniformVec4s, which is where it comes from.
@@ -1845,6 +1866,9 @@ struct SnapProps
 	char	tag[SNAP_PROPS_TAG_MAX + 1];
 	// [Kaori-Chani] QuantDegrees's of the start and end angle, then the start and end pitch.
 	SWORD	visible[SNAP_PROPS_VISIBLE_ANGLES];
+	BYTE	flags4;				// [Kaori-Chani] SNAP_PROPS4_*; never SNAP_PROPS3_MORE in flags3
+	BYTE	memberSet;			// [Kaori-Chani] SNAP_PROPSM_*, the members told
+	int		members[SNAP_PROPS_MEMBER_COUNT];	// [Kaori-Chani] by mask bit, a told one's value
 };
 
 namespace zx { namespace netsnapshot {
@@ -1928,7 +1952,7 @@ inline int DequantViewAngle(SWORD q)
 // [Kaori-Chani] Whether a set carries anything in any flags byte, an exact alpha alone included.
 inline bool PropsCarry(const SnapProps& s)
 {
-	return (s.flags | s.flags2 | s.flags3) != 0;
+	return (s.flags | s.flags2 | s.flags3 | s.flags4) != 0;
 }
 
 // [Kaori-Chani] Whether two lights differ in what travels, a definition's look being GLDEFS's own.
@@ -1941,12 +1965,12 @@ inline bool PropsLightMoved(const SnapPropsLight& a, const SnapPropsLight& b)
 		|| (a.radius1 != b.radius1) || (a.radius2 != b.radius2) || (a.flags != b.flags));
 }
 
-// [Kaori-Chani] Which fields two sets differ in, the first flags byte's in the low byte, the
-// second's above it and the third's above that: a field moves when its flag or any value differs.
+// [Kaori-Chani] Which fields two sets differ in, each flags byte's a byte up from the one before:
+// a field moves when its flag or any value differs.
 inline DWORD PropsMoved(const SnapProps& a, const SnapProps& b)
 {
 	DWORD m = (DWORD)((a.flags ^ b.flags) | ((a.flags2 ^ b.flags2) << 8)
-		| ((a.flags3 ^ b.flags3) << 16));
+		| ((a.flags3 ^ b.flags3) << 16)) | ((DWORD)(a.flags4 ^ b.flags4) << 24);
 	if ((a.scaleX != b.scaleX) || (a.scaleY != b.scaleY))
 		m |= SNAP_PROPS_SCALE;
 	if (a.roll != b.roll)
@@ -1997,6 +2021,12 @@ inline DWORD PropsMoved(const SnapProps& a, const SnapProps& b)
 		m |= (DWORD)SNAP_PROPS3_TAG << 16;
 	if (memcmp(a.visible, b.visible, sizeof(a.visible)) != 0)
 		m |= (DWORD)SNAP_PROPS3_VISIBLE << 16;
+	// [Kaori-Chani] Only the members a mask covers, as the args.
+	if (a.memberSet != b.memberSet)
+		m |= (DWORD)SNAP_PROPS4_MEMBERS << 24;
+	for (unsigned int k = 0; k < SNAP_PROPS_MEMBER_COUNT; ++k)
+		if (((a.memberSet & (1u << k)) != 0) && (a.members[k] != b.members[k]))
+			m |= (DWORD)SNAP_PROPS4_MEMBERS << 24;
 	return m;
 }
 
@@ -2030,7 +2060,9 @@ inline unsigned int WritePropsBody(BYTE* p, const SnapProps& s)
 	unsigned int n = SNAP_EVENT_MASK_BYTES;
 	const unsigned int lenAt = n++;
 	// [Kaori-Chani] Each MORE is the writer's own: set exactly when a later byte's flag is.
-	const BYTE flags3 = (BYTE)(s.flags3 & SNAP_PROPS3_KNOWN);
+	const BYTE flags4 = (BYTE)(s.flags4 & SNAP_PROPS4_KNOWN);
+	const BYTE flags3 = (BYTE)((s.flags3 & SNAP_PROPS3_KNOWN)
+		| ((flags4 != 0) ? SNAP_PROPS3_MORE : 0));
 	const BYTE flags2 = (BYTE)((s.flags2 & SNAP_PROPS2_KNOWN)
 		| ((flags3 != 0) ? SNAP_PROPS2_MORE : 0));
 	p[n++] = (BYTE)((flags2 != 0) ? (s.flags | SNAP_PROPS_MORE) : (s.flags & ~SNAP_PROPS_MORE));
@@ -2164,6 +2196,22 @@ inline unsigned int WritePropsBody(BYTE* p, const SnapProps& s)
 			for (unsigned int v = 0; v < SNAP_PROPS_VISIBLE_ANGLES; ++v)
 			{
 				Put16(p + n, (WORD)s.visible[v]);	n += 2;
+			}
+		}
+	}
+	// [Kaori-Chani] After every third-byte field, as the third byte follows the second's.
+	if (flags4 != 0)
+	{
+		p[n++] = flags4;
+		if (flags4 & SNAP_PROPS4_MEMBERS)
+		{
+			p[n++] = s.memberSet;
+			for (unsigned int k = 0; k < SNAP_PROPS_MEMBER_COUNT; ++k)
+			{
+				if (s.memberSet & (1u << k))
+				{
+					Put32(p + n, (DWORD)s.members[k]);	n += 4;
+				}
 			}
 		}
 	}
@@ -2408,6 +2456,29 @@ inline bool ReadProps(const BYTE* p, unsigned int len, SnapProps& s)
 			for (unsigned int v = 0; v < SNAP_PROPS_VISIBLE_ANGLES; ++v)
 			{
 				s.visible[v] = (SWORD)Read16(p + n);	n += 2;
+			}
+		}
+	}
+	// [Kaori-Chani] The fourth byte follows the third's fields, its MORE the writer's alone.
+	const bool more3 = (s.flags3 & SNAP_PROPS3_MORE) != 0;
+	s.flags3 &= (BYTE)~SNAP_PROPS3_MORE;
+	if (more3)
+	{
+		if ((n + 1) > len)
+			return false;
+		s.flags4 = p[n++];
+		if (s.flags4 & SNAP_PROPS4_MEMBERS)
+		{
+			if ((n + 1) > len)
+				return false;
+			s.memberSet = p[n++];
+			for (unsigned int k = 0; k < SNAP_PROPS_MEMBER_COUNT; ++k)
+			{
+				if ((s.memberSet & (1u << k)) == 0)
+					continue;
+				if ((n + 4) > len)
+					return false;
+				s.members[k] = (int)Read32(p + n);	n += 4;
 			}
 		}
 	}

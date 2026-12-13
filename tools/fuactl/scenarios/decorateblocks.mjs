@@ -372,7 +372,12 @@ export async function judgeNetplay(set, label) {
 // [Doruk-Aksoy] Monsters kept offline, as decorateuzdoom has them.
 export const SIDES = [{ name: "vk", launchCvars: { sv_nomonsters: 0 } }];
 // [Doruk-Aksoy] The legacy netcode and the snapshot overhaul.
-export const CONFIGS = [{ name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
+// [Kaori-Chani] Then level 3, where legacy's member commands stop and the props alone carry them.
+export const CONFIGS = [
+  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
+  { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
+  { name: "snap3", players: 1, observers: 1,
+    serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];
 
 // [Doruk-Aksoy] What is wrong with UZDoom's log: each shared check logs its verdict, and each step prints its listing after an echo that names it.
 export function judgeUzdoomLog(log) {

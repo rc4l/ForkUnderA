@@ -134,12 +134,18 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   `SNAP_PROPS3_THRUBITS` the ThruBits groups off the class's in four bytes, and `SNAP_PROPS3_TAG`
   a name tag off the class's as its unresolved text with its length first (`SNAP_PROPS_TAG_MAX` at
   most), a length of 0 meaning none where the class has one, and `SNAP_PROPS3_VISIBLE` the visible
-  rotation off the class's, its start and end angle and pitch in signed 1/64ths of a degree.
-  A reader older than a third-byte flag skips its field with the bytes after it, so none takes a
-  version. The writer sets each MORE from the byte after it alone
-  and the reader strips it; `SNAP_PROPS2_KNOWN` and `SNAP_PROPS3_KNOWN` are what this build
-  writes. A body past 254 bytes takes the wide length. `SNAP_EVBYTES_PROPS` is the longest event
-  payload there is, so it, not the mover's, is what `SNAP_EVBYTES_MAX` follows.
+  rotation off the class's, its start and end angle and pitch in signed 1/64ths of a degree. The
+  third byte's `SNAP_PROPS3_MORE` announces a fourth after its fields (0x40 is free), whose
+  `SNAP_PROPS4_MEMBERS` carries the members a block or script set, told where legacy's command
+  would have gone and held until the next: a mask (`SNAP_PROPSM_`), then each set member in mask
+  order as four signed bytes, a `fixed_t`'s raw or the int itself -- speed, friction, the step and
+  drop-off heights, special, reaction time, and the two bounce factors, which no capture sets
+  until #669 makes them an actor's own. A reader older than a third- or fourth-byte flag skips its
+  field with the bytes after it, so none takes a version. The writer sets each MORE from the byte
+  after it alone and the reader strips it; `SNAP_PROPS2_KNOWN`, `SNAP_PROPS3_KNOWN` and
+  `SNAP_PROPS4_KNOWN` are what this build writes. A body past 254 bytes takes the wide length.
+  `SNAP_EVBYTES_PROPS` is the longest event payload there is, so it, not the mover's, is what
+  `SNAP_EVBYTES_MAX` follows.
 - `SnapIdCursor`: the previous record's id while one payload is written or read.
 - Mover bodies: `SnapMoverPlat`, `SnapMoverCeiling`, `SnapMoverFloor` (two shapes, `SNAPMVF_STAIR`),
   `SnapMoverDoor`, `SnapMoverElevator`, `SnapMoverPillar`, and `SnapMoverPoly` with its
@@ -197,6 +203,8 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
     third byte, and a non-player's misc bits 13-14 the death entry, 0 being Death as before.
   - v40: the second mask byte's bit 7 is `SNAPGRP_TARGET`, a monster's target after FLOORCLIP.
     An older reader refuses the bit, so the version moves; the oldest readable version stays.
+    Within it the props' third byte's 0x80 opens a fourth, whose `SNAP_PROPS4_MEMBERS` carries
+    the members a block or script set; a reader without it skips them by the length.
 
   `SNAPEV_PROPS` arrived after v34 and moved no version: a self-describing type is skipped by a
   reader that does not know it, which is what the version rule below means by not a break.

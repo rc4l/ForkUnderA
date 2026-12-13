@@ -212,3 +212,19 @@ TEST( ComputePropClassCensus, AThirdFlagsByteBitIsCounted )
 	EXPECT_EQ( 1u, out[0].byBit[21] );
 	EXPECT_EQ( 1u, out[0].byBit[0] );
 }
+
+// [Kaori-Chani] A fourth flags byte's field is counted on its own bit, the top one included.
+TEST( ComputePropClassCensus, AFourthFlagsByteBitIsCounted )
+{
+	const SnapPropSlotSeen seen[] = { Slot( 3, 1u << 24 ), Slot( 3, ( 1u << 31 ) | ( 1u << 24 ) ) };
+	SnapPropClassCount out[1];
+	unsigned int n = 0;
+	ComputePropClassCensus( seen, 2, out, 1, n );
+	ASSERT_EQ( 1u, n );
+	EXPECT_EQ( 2u, out[0].byBit[24] );
+	EXPECT_EQ( 1u, out[0].byBit[31] );
+	SnapPropClassSends c;
+	memset( &c, 0, sizeof( c ) );
+	ComputePropSendNote( c, false, 1u << 31, 9 );
+	EXPECT_EQ( 1u, c.byBit[31] );
+}
