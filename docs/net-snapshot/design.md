@@ -2781,12 +2781,14 @@ moment it happens, so a 2-6 tic transient can be partly missed even when the eve
 #### Known limits
 
 **Mirror spawns (§6.3).**
-- Only the nine spawner actions run on a mirror, so a client-side script a state starts comes from
-  the server's actor: `ACS_Execute`, `ACS_NamedExecute` and `A_CallSpecial` send `ACSScriptExecute`,
-  and at level 3 `A_ClientsideACSExecute` does too, where no client holds a copy to run it. Each
-  client runs the script with the mirror as its activator. A spawning `{ }` block runs every call
-  on a mirror but these, which `codeptr_NamedScriptHeld` and `A_ClientsideACSExecute` refuse
-  there. Phase 6 step 3c2 closed native
+- Only the nine spawner actions and the client marks run on a mirror. A client-side script that
+  `ACS_Execute`, `ACS_NamedExecute` or `A_CallSpecial` starts comes from the server's actor, which
+  sends `ACSScriptExecute`, and each client runs it with the mirror as its activator; a spawning
+  `{ }` block runs every call on a mirror but the `ACS_Named*` ones, which
+  `codeptr_NamedScriptHeld` refuses there. `A_ClientsideACSExecute` is a client mark: strictly
+  client-side, it sends nothing, and a mirror runs it in plain frames and blocks alike, with the
+  mirror spawns' limits (late on a branch, a misprediction running one twice or missing it).
+  Phase 6 step 3c2 closed native
   `Tick` effects, a fast projectile's trail and rocket and grenade smoke being each client's own
   (§6.1), or placed them, as the speed trail below.
 - At level 3 no client draws another player's speed trail. The remote pawn is a hidden copy, whose

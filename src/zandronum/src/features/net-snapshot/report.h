@@ -124,9 +124,8 @@ extern QWORD g_ceAcsRouted, g_ceAcsClientSide;	// routed ACS spawns
 extern QWORD g_ceJoins, g_ceJoinAlive, g_ceJoinWorst;
 extern unsigned int* g_ceAgeByClass;	// scratch for the report
 extern QWORD g_ceDressSeen, g_ceDressed, g_ceDressMaterial, g_ceDressUniforms;
-extern QWORD g_ceEffect, g_ceEffectDressed, g_csSends;
+extern QWORD g_ceEffect, g_ceEffectDressed;
 extern unsigned int* g_ceDressByClass;	// [Kaori-Chani] dressed copies, by class
-extern unsigned int* g_csSendByClass;	// [Kaori-Chani] A_ClientsideACSExecute's sends, by class
 extern unsigned int g_cmNetworked, g_cmListed, g_cmLive, g_cmSolidOnly;
 extern unsigned int g_cmRefused[4];	// marker, tid, special, args
 extern unsigned int* g_cmListedByClass;

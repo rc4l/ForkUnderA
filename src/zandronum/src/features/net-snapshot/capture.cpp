@@ -659,7 +659,10 @@ static actionf_p g_cosAcsNamed[2] = { NULL, NULL };	// ACS_NamedExecute(Always)
 static actionf_p g_cosCustomMissile = NULL;
 static actionf_p g_cosSpawnProjectile = NULL;
 // [Doruk-Aksoy] Actions that mark the client's own world or only change how an actor is drawn or viewed, nothing in play, which a mirror runs as it runs a spawner's.
-static const char* const g_cosClientMarkNames[] = { "A_SprayDecal", "A_SpawnParticle", "A_SpriteOffset", "A_SetViewAngle", "A_SetViewPitch", "A_SetViewRoll", "A_SetSpriteAngle", "A_SetSpriteRotation", "A_SetVisibleRotation" };
+// [Kaori-Chani] And A_ClientsideACSExecute, whose script is client-side by design.
+static const char* const g_cosClientMarkNames[] = { "A_SprayDecal", "A_SpawnParticle",
+	"A_SpriteOffset", "A_SetViewAngle", "A_SetViewPitch", "A_SetViewRoll", "A_SetSpriteAngle",
+	"A_SetSpriteRotation", "A_SetVisibleRotation", "A_ClientsideACSExecute" };
 static actionf_p g_cosClientMarks[countof(g_cosClientMarkNames)];
 // By class index: 0 unknown, 1 no spawner state, 2 spawner state, never
 // cleared, since the answer depends only on the class's states.
@@ -1329,11 +1332,10 @@ QWORD		g_ceAcsRouted = 0, g_ceAcsClientSide = 0;	// routed ACS spawns
 QWORD		g_ceJoins = 0, g_ceJoinAlive = 0, g_ceJoinWorst = 0;
 unsigned int* g_ceAgeByClass = NULL;	// scratch for the report
 // [Kaori-Chani] The cosmetic dress, per window: copy events, those off their class's material or
-// with uniforms, by class, FUA_EFFECT's apart; and A_ClientsideACSExecute's sends, by class.
+// with uniforms, by class, FUA_EFFECT's apart.
 QWORD		g_ceDressSeen = 0, g_ceDressed = 0, g_ceDressMaterial = 0, g_ceDressUniforms = 0;
-QWORD		g_ceEffect = 0, g_ceEffectDressed = 0, g_csSends = 0;
+QWORD		g_ceEffect = 0, g_ceEffectDressed = 0;
 unsigned int* g_ceDressByClass = NULL;
-unsigned int* g_csSendByClass = NULL;
 // Layer 1, per map: networked map things clients could make, why the rest
 // could not, and what the listed ones cost the snapshot now.
 unsigned int	g_cmNetworked = 0, g_cmListed = 0, g_cmLive = 0, g_cmSolidOnly = 0;
@@ -1881,14 +1883,6 @@ static void snap_CosNoteDress(const AActor* pActor)
 		++g_ceDressByClass[id];
 }
 
-void zx::netsnapshot::NoteClientsideScriptSent(const AActor* pActor)
-{
-	const unsigned int id = (pActor != NULL) ? pActor->GetClass()->getActorNetworkIndex() : 0;
-	++g_csSends;
-	if ((g_csSendByClass != NULL) && (id < SNAP_MAXID))
-		++g_csSendByClass[id];
-}
-
 static void snap_CosPushGeneric(const AActor* pActor, const SnapCosMark& mark, int tic, bool bActed)
 {
 	snap_CosNoteDress(pActor);	// [Kaori-Chani]
@@ -2206,7 +2200,7 @@ DEV_MODE_CCMD(fua_snap_cosmetics)
 		const BYTE row = snap_CosRow(id);
 		++nRow[row];
 		// [Kaori-Chani] The dress columns: FUA_EFFECT, a class material, and this window's dressed
-		// copies and A_ClientsideACSExecute sends.
+		// copies.
 		const AActor* pDef = GetDefaultByType(pType);
 		const bool bEffect = (pDef->fua_flags & FUAF_EFFECT) != 0;
 		const bool bMaterial = snap_ClassMaterial(pDef) != 0;
@@ -2219,8 +2213,6 @@ DEV_MODE_CCMD(fua_snap_cosmetics)
 			dress += ", class material";
 		if ((g_ceDressByClass != NULL) && (g_ceDressByClass[id] > 0))
 			dress.AppendFormat(", %u dressed", g_ceDressByClass[id]);
-		if ((g_csSendByClass != NULL) && (g_csSendByClass[id] > 0))
-			dress.AppendFormat(", %u script sends", g_csSendByClass[id]);
 
 		FString name = pType->TypeName.GetChars();
 		name.ToLower();
@@ -3582,8 +3574,6 @@ static void snap_Init()
 	memset(g_uvCensusByClass, 0, SNAP_MAXID * sizeof(SnapUserVarTally));
 	g_ceDressByClass = new unsigned int[SNAP_MAXID];
 	memset(g_ceDressByClass, 0, SNAP_MAXID * sizeof(unsigned int));
-	g_csSendByClass = new unsigned int[SNAP_MAXID];
-	memset(g_csSendByClass, 0, SNAP_MAXID * sizeof(unsigned int));
 	g_tgtOwner = new const AActor*[SNAP_MAXID];
 	memset(g_tgtOwner, 0, SNAP_MAXID * sizeof(const AActor*));
 	g_tgtPrev = new const AActor*[SNAP_MAXID];

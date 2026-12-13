@@ -8257,21 +8257,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_ClientsideACSExecute)
 	ACTION_PARAM_INT(arg3, 3);
 	ACTION_PARAM_INT(arg4, 4);
 
-	if (!ACS_IsScriptClientSide(-scriptname))
-		return;
-
-	// [Kaori-Chani] features/net-replication: a server sends the start where no client holds a copy
-	// of the actor to run it, as LS_ACS_ExecuteWithResult sends a client-side script's.
-	if (zx::net::IsServer())
-	{
-		const int args[4] = { arg1, arg2, arg3, arg4 };
-		zx::netreplication::SendClientsideScript(self, -scriptname, args);
-		return;
-	}
-
-	// [Kaori-Chani] A snapshot mirror runs it only in a spawning { } block, where the server's
-	// start or the legacy copy's own run already reaches this client.
-	if (self->NetworkFlags & NETFL_MIRROR)
+	// [Kaori-Chani] Strictly client-side: a server sends nothing, and a snapshot mirror runs it as
+	// it runs a spawner (net-snapshot's client marks).
+	if (zx::net::IsServer() || !ACS_IsScriptClientSide(-scriptname))
 		return;
 
 	bool res = !!P_ExecuteSpecial(ACS_ExecuteWithResult, NULL, self, false, -scriptname, arg1, arg2, arg3, arg4);

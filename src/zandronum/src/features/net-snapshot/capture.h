@@ -61,10 +61,6 @@ bool SuppressesLegacySpawn( const AActor *pActor, bool bOneClient );
 void NoteUserVarWrite( const AActor *pActor, int source, bool isFloat, double before,
 	double after );
 
-// [Kaori-Chani] SendClientsideScript sent A_ClientsideACSExecute's start for pActor, counted by
-// its class for the cosmetic census.
-void NoteClientsideScriptSent( const AActor *pActor );
-
 // [Kaori-Chani] An action that can branch pActor ran (SNAPBRB_), gathered for the branch
 // census at its next capture; the server's alone count.
 void NoteBranchCause( const AActor *pActor, int bit );

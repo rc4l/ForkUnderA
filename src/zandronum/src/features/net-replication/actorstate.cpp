@@ -108,17 +108,6 @@ void SendDeathHealth(AActor *actor)
 		SERVERCOMMANDS_SetThingHealth(actor);
 }
 
-void SendClientsideScript(AActor *actor, int scriptNum, const int *args)
-{
-	if (actor != NULL && zx::net::IsServer()
-		&& zx::netsnapshot::SuppressesLegacy(actor, SNAPLEGACY_EXISTENCE))
-	{
-		SERVERCOMMANDS_ACSScriptExecute(scriptNum, actor, -1, 0, false, args, 4, true);
-		// [Kaori-Chani] The cosmetic census counts the send by the actor's class.
-		zx::netsnapshot::NoteClientsideScriptSent(actor);
-	}
-}
-
 void SendThingFrame(AActor *actor, FState *state)
 {
 	if (actor != NULL && state != NULL && zx::net::IsServer()) SERVERCOMMANDS_SetThingFrame(actor, state);

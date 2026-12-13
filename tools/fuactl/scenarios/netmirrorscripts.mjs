@@ -1,14 +1,19 @@
 // [Kaori-Chani] A caller whose See states each run a { } block that spawns a client-side marker and
 // starts three scripts, one server-only and two CLIENTSIDE, the second by A_ClientsideACSExecute,
 // then frames that start a third CLIENTSIDE script by A_ClientsideACSExecute alone: exit 0 when no
-// client runs the server-only one and each runs every CLIENTSIDE one once a server frame.
+// client runs the server-only one, each runs every CLIENTSIDE one once a server frame, and the
+// server sends no start for A_ClientsideACSExecute's.
 //
 // usage:  node scenarios/netmirrorscripts.mjs
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { acsScripts, callSpecial, PCD, SCRIPT, SCRIPTF } from "../src/acs.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
+import { parseCapture, commandNames, commandName, ENUMS } from "../src/netcap.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
 import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 
@@ -136,19 +141,70 @@ export function clientFaults(runs, marks, blocks) {
   return faults;
 }
 
+// [Kaori-Chani] A short of a captured command's hex at a byte offset, low byte first.
+const shortAt = (hex, at) => {
+  const lo = parseInt(hex.slice(at * 2, at * 2 + 2), 16);
+  const hi = parseInt(hex.slice(at * 2 + 2, at * 2 + 4), 16);
+  return Number.isNaN(lo) || Number.isNaN(hi) ? -1 : lo | (hi << 8);
+};
+
+// [Kaori-Chani] Each client's ACSScriptExecute commands with the caller as activator, counted by
+// script net id: the command's id byte, then the script's net id and the activator's, shorts.
+export function callerScriptSends(lines, names, callerId) {
+  const byClient = {};
+  for (const l of lines) {
+    if (commandName(names, l.id, l.ext) !== "SVC_ACSSCRIPTEXECUTE") continue;
+    if (shortAt(l.hex, 3) !== callerId) continue;
+    const scripts = (byClient[l.client] ||= {});
+    const script = shortAt(l.hex, 1);
+    scripts[script] = (scripts[script] || 0) + 1;
+  }
+  return byClient;
+}
+
+// [Kaori-Chani] The server's sends' faults: each client gets the start of the one script the
+// blocks' ACS_NamedExecute runs, once a block, and no other, as A_ClientsideACSExecute sends none.
+export function sendFaults(byClient, clients, callerId) {
+  if (callerId < 0) return [`it lists no ${CALLER}, so its sends went uncounted`];
+  const faults = [];
+  const got = Object.keys(byClient);
+  if (got.length !== clients)
+    faults.push(`it sent ACSScriptExecute on the caller to ${got.length} of ${clients} clients`);
+  for (const c of got) {
+    const counts = Object.values(byClient[c]).sort((a, b) => b - a);
+    if (counts.length > 1)
+      faults.push(`it sent client ${c} ACSScriptExecute on the caller for ${counts.length} `
+        + `scripts (${counts.join("/")}), so A_ClientsideACSExecute's starts went too`);
+    else if (counts[0] !== BLOCKS)
+      faults.push(`it sent client ${c} ${counts[0]} ACSScriptExecute on the caller, not one for `
+        + `each of ${BLOCKS} blocks' ${CLIENT_SIDE}`);
+  }
+  return faults;
+}
+
 export async function judgeNetplay(set, label) {
   const sc = set.server.c;
+  const capFile = path.join(os.tmpdir(), `fua-netmirrorscripts-${label.replace(/\W+/g, "-")}`
+    + ".netcap").replace(/\\/g, "/");
+  fs.rmSync(capFile, { force: true });
   const heard = [set.server, ...set.clients].map((m) => [m, cap.listen(m.c)]);
+  await cap.exec(sc, `fua_netcap_start "${capFile}"`);
   await cap.exec(sc, "puke 1", { quietMs: 100 });
   await cap.waitTics(sc, READ_TICS);
+  await cap.exec(sc, "fua_netcap_stop");
   const runs = new Map(heard.map(([m, h]) => {
     const text = h.text();
     h.off();
     return [m, runCounts(text)];
   }));
   const server = runs.get(set.server);
-  const faults = serverFaults(server, markCount(await actorRows(sc, { all: true })))
-    .map((f) => `${who(set.server)}: ${f}`);
+  const serverRows = await actorRows(sc, { all: true });
+  const callerId = serverRows.find((a) => a.c === CALLER)?.netid ?? -1;
+  const text = fs.existsSync(capFile) ? fs.readFileSync(capFile, "utf8") : "";
+  const sends = callerScriptSends(parseCapture(text), commandNames(fs.readFileSync(ENUMS, "utf8")),
+    callerId);
+  const faults = [...serverFaults(server, markCount(serverRows)),
+    ...sendFaults(sends, set.clients.length, callerId)].map((f) => `${who(set.server)}: ${f}`);
   const named = [];
   for (const m of set.clients) {
     const marks = markCount(await actorRows(m.c, { all: true }));
@@ -156,8 +212,8 @@ export async function judgeNetplay(set, label) {
       .map((f) => `${who(m)}: ${f}`));
     named.push(`${who(m)} ${runsText(runs.get(m))}, ${marks} markers`);
   }
-  const r = result(label, faults, `no client runs ${SERVER_ONLY}, and each runs every CLIENTSIDE `
-    + "script once a server frame");
+  const r = result(label, faults, `no client runs ${SERVER_ONLY}, each runs every CLIENTSIDE `
+    + "script once a server frame, and the server sends no A_ClientsideACSExecute start");
   return { ...r, line: `${r.line}; server-only/CLIENTSIDE/block/plain runs: the server `
     + `${runsText(server)}; ${named.join("; ")}` };
 }
