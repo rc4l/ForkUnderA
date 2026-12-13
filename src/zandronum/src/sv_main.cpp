@@ -3159,6 +3159,8 @@ void SERVER_SendFullUpdate( ULONG ulClient )
 	// Tell clients the found/total item/secrets count.
 	if ( GAMEMODE_GetCurrentFlags() & GMF_COOPERATIVE )
 	{
+		// [Doruk-Aksoy] The joiner spawns the dead as corpses, which count no kill, so it takes the map's count.
+		SERVERCOMMANDS_SetMapNumKilledMonsters( ulClient, SVCF_ONLYTHISCLIENT );
 		SERVERCOMMANDS_SetMapNumFoundItems( ulClient, SVCF_ONLYTHISCLIENT );
 		SERVERCOMMANDS_SetMapNumTotalItems( ulClient, SVCF_ONLYTHISCLIENT );
 		SERVERCOMMANDS_SetMapNumFoundSecrets( ulClient, SVCF_ONLYTHISCLIENT );
