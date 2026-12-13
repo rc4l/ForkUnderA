@@ -402,7 +402,9 @@ contract](design.md#61-sounds-and-the-derivation-contract)):
   and a client it is culled for gets a `StopSound` for that slot (`ComputeCulledSoundStopsLoop`),
   so no client keeps a loop the server has cut.
 - `SoundEventsCarry`: whether `BroadcastActorSound` takes an actor's sounds, a net id's from level
-  2 with `fua_snap_soundevents` on, so `PlayBounceSound` doesn't play a bounce's sound twice.
+  2 with `fua_snap_soundevents` on, so `PlayBounceSound` doesn't play a bounce's sound twice. Not
+  while its animation still goes legacy (`SuppressesLegacyAnim`, `ComputeSoundsGoAsEvents`): the
+  client copy told it plays those sounds, as a rocket fired point-blank explodes there.
 - `SoundTaken`: whether `BroadcastActorSound` took a sound on that actor and channel this tic, so
   `A_PlaySound`'s, `A_PlaySoundEx`'s and `A_StartSound`'s own loop `SoundActor`, which would
   arrive second and play nothing, is left unsent.

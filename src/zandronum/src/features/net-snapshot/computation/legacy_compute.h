@@ -17,6 +17,9 @@ bool ComputeAnimGoesBeforeCarry(bool spawnWentLegacy, bool carried);
 // [Doruk-Aksoy] Whether a client's mirror counts toward the map's monster and item totals: only where no legacy copy exists to count instead (level 3).
 bool ComputeMirrorCountsTotals(int legacyLevel, int existenceLevel);
 
+// [Doruk-Aksoy] Whether the server sends an actor's sounds as events: on, with a net id, and its animation commands suppressed, since a client told its animation plays its sounds itself.
+bool ComputeSoundsGoAsEvents(bool soundEvents, bool hasNetID, bool animSuppressed);
+
 }} // namespace zx::netsnapshot
 
 #endif // __SNAP_LEGACY_COMPUTE_H__

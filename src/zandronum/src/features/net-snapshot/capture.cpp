@@ -5137,8 +5137,8 @@ bool zx::netsnapshot::snap_ClientInMap(unsigned int client)
 
 bool zx::netsnapshot::SoundEventsCarry(const AActor *pActor)
 {
-	return fua_snap_soundevents && (pActor != NULL) && (pActor->NetID != 0)
-		&& SuppressesLegacy(pActor, SNAPLEGACY_ANIM);
+	return (pActor != NULL) && ComputeSoundsGoAsEvents(fua_snap_soundevents, pActor->NetID != 0,
+		SuppressesLegacyAnim(pActor));
 }
 
 // [Kaori-Chani] The last sound BroadcastActorSound took on an actor with a net id, for SoundTaken.

@@ -37,3 +37,22 @@ TEST(SnapshotLegacy, AMirrorWithNoLegacyCopyCounts)
 {
 	EXPECT_TRUE(ComputeMirrorCountsTotals(3, 3));
 }
+
+// [Doruk-Aksoy] A rocket fired point-blank dies before any capture carries it, so its client explodes it and played the sound the server also sent, twice as loud.
+TEST(SnapshotLegacy, AnActorToldItsAnimationPlaysItsOwnSounds)
+{
+	EXPECT_FALSE(ComputeSoundsGoAsEvents(true, true, false));
+}
+
+// [Doruk-Aksoy] Once its animation goes in the snapshot, its sounds go as events.
+TEST(SnapshotLegacy, ACarriedActorsSoundsGoAsEvents)
+{
+	EXPECT_TRUE(ComputeSoundsGoAsEvents(true, true, true));
+}
+
+// [Doruk-Aksoy] Sound events off, or an actor with no net id, leaves stock's sends.
+TEST(SnapshotLegacy, NoEventsOffOrWithoutANetID)
+{
+	EXPECT_FALSE(ComputeSoundsGoAsEvents(false, true, true));
+	EXPECT_FALSE(ComputeSoundsGoAsEvents(true, false, true));
+}
