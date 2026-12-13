@@ -72,3 +72,13 @@ unsigned int zx::netsnapshot::ComputeShadowBucket(int gapTics)
 	return (gapMS < 100) ? 0 : (gapMS < 250) ? 1
 		: (gapMS < 500) ? 2 : (gapMS < 1000) ? 3 : 4;
 }
+
+int zx::netsnapshot::ComputeWalkTics(int tics, bool bFastState, bool bSlowState, bool bFast,
+	bool bSlow)
+{
+	if (bFast && bFastState)
+		return tics - (tics >> 1);
+	if (bSlow && bSlowState)
+		return tics << 1;
+	return tics;
+}

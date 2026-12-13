@@ -288,10 +288,13 @@ inline int ComputePsprEntryWalk(State entry, State rec, Next next, Tics tics)
 
 // [Kaori-Chani] What a walk crossed or stopped on, and its step bound.
 #define SNAP_WALK_RNG		1	// crossed a state whose duration is random
-#define SNAP_WALK_SCALED	2	// crossed a Fast/Slow state, scaled per actor
 #define SNAP_WALK_HELD		4	// stopped on a state it can never leave
 #define SNAP_WALK_CAPPED	8	// hit the step bound; the result is not a landing
 static const int SNAP_WALK_MAX_STEPS = 64;	// chains are cyclic; zero-tic states free-run
+
+// [Kaori-Chani] A state's tics as SetState gives them where the skill scales its Fast or Slow
+// (AActor::GetTics): Fast halved, rounding up, else Slow doubled.
+int ComputeWalkTics(int tics, bool bFastState, bool bSlowState, bool bFast, bool bSlow);
 
 // [Kaori-Chani] Exactly elapsedTics on from a state with ticsRemaining left (negative, held), the
 // landing returned, a null key where the chain ends; bFast and bSlow are the skill's scaling.
@@ -299,9 +302,6 @@ template <typename State, typename Ops>
 inline State ComputeWalkChain(State from, int ticsRemaining, int elapsedTics, bool bFast,
 	bool bSlow, int & flags, const Ops & ops)
 {
-	// [Kaori-Chani] Every Fast or Slow state is refused, whatever the skill scales.
-	(void)bFast;
-	(void)bSlow;
 	flags = 0;
 	int steps = 0;
 	if (from != State())
@@ -323,9 +323,9 @@ inline State ComputeWalkChain(State from, int ticsRemaining, int elapsedTics, bo
 				break;
 			if (ops.Range(from) != 0)
 				flags |= SNAP_WALK_RNG;
-			if (ops.Fast(from) || ops.Slow(from))
-				flags |= SNAP_WALK_SCALED;
-			remaining = (ops.Tics(from) < 0) ? -1 : ops.Tics(from);
+			const int tics = ComputeWalkTics(ops.Tics(from), ops.Fast(from), ops.Slow(from),
+				bFast, bSlow);
+			remaining = (tics < 0) ? -1 : tics;
 		}
 	}
 	if (steps >= SNAP_WALK_MAX_STEPS)

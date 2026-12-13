@@ -217,9 +217,10 @@ Capture helpers the per-client pass and the client use:
 - `StateFromQState`, `QStateForState`: the qstate encoding against a class (depth and offset). The
   client's mirrors and the replay resolve through the same function.
 - `WalkChain`: walks a state chain forward by exactly n tics and returns where it lands, with
-  `SNAP_WALK_RNG`, `SNAP_WALK_SCALED`, `SNAP_WALK_HELD` and `SNAP_WALK_CAPPED` saying what it
-  crossed. The one walker for everything that reproduces the server's animation advance; its walk
-  is `ComputeWalkChain` (`anim_compute`), given the skill's Fast and Slow scaling for the class.
+  `SNAP_WALK_RNG`, `SNAP_WALK_HELD` and `SNAP_WALK_CAPPED` saying what it crossed. The one walker
+  for everything that reproduces the server's animation advance; its walk is `ComputeWalkChain`
+  (`anim_compute`), where a Fast or Slow state walks its tics as the skill scales them for the
+  class's default (`ComputeWalkTics`).
 - `AppearDerivable`: whether the client gets from what it was told to what the server holds by
   itself (`SNAP_APPEAR_DERIVABLE`, `SNAP_APPEAR_DIVERGED`, `SNAP_APPEAR_UNWALKABLE`), within
   `SNAP_APPEAR_MAX_TICS`. Takes wire values only, and names an underivable answer's reason
@@ -443,11 +444,11 @@ The unwalkable census, why appearance suppression sent a record the client could
   `ComputeUnwalkCount`, `ComputeUnwalkMainReason`, `ComputeUnwalkTop`
   (`computation/unwalk_compute.h`): an unknown state or class, phase 255, no earlier appearance,
   past `SNAP_APPEAR_MAX_TICS`, a chain that ends, then the walk's flags: held, the step cap, a
-  random duration alone, one with a Fast/Slow state, Fast/Slow alone; or a clean walk that
-  landed elsewhere. The `[snap] unwalkable` line prints the decisions underivable by reason, with
-  the classes most often so and each one's main reason; `fua_snap_unwalkable` lists every class,
-  or those whose name holds its argument, and `snap_UnwalkWindowEnd` clears the tallies once the
-  line has printed.
+  random duration; or a clean walk that landed elsewhere. Its Fast/Slow reasons are never named
+  since Fast and Slow states walk scaled. The `[snap] unwalkable` line prints the decisions
+  underivable by reason, with the classes most often so and each one's main reason;
+  `fua_snap_unwalkable` lists every class, or those whose name holds its argument, and
+  `snap_UnwalkWindowEnd` clears the tallies once the line has printed.
 
 Cosmetic classes and events (see [Cosmetic actors](design.md#63-cosmetic-actors)):
 - `NoteSpawnNetID`: a NetID handed out, counted by what spawned it.

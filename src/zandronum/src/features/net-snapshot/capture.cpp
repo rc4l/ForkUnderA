@@ -2499,7 +2499,8 @@ static void snap_WalkScale(const PClass * pType, bool & bFast, bool & bSlow)
 }
 
 // Walks exactly `elapsedTics` and reports where the chain lands, reading tics
-// raw (GetTics draws on the RNG) and flagging random and Fast/Slow states.
+// raw (GetTics draws on the RNG) and flagging random states.
+// [Kaori-Chani] Fast and Slow states walk scaled as the class's default would be at this skill.
 FState * zx::netsnapshot::WalkChain(FState * pFrom, int ticsRemaining, int elapsedTics,
 	int * pFlags, const PClass * pType)
 {
@@ -2548,7 +2549,7 @@ int zx::netsnapshot::AppearDerivable(WORD classId, WORD wasQState, BYTE wasQTics
 	int flags = 0;
 	FState * const pLand = WalkChain(pFrom, (int)wasQTics, elapsedTics, &flags, pType);
 	reason = ComputeUnwalkWalkReason(pLand != NULL, (flags & SNAP_WALK_RNG) != 0,
-		(flags & SNAP_WALK_SCALED) != 0, (flags & SNAP_WALK_HELD) != 0,
+		false, (flags & SNAP_WALK_HELD) != 0,
 		(flags & SNAP_WALK_CAPPED) != 0);
 	if ((pLand == NULL) || (flags != 0))
 		return SNAP_APPEAR_UNWALKABLE;

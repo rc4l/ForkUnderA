@@ -699,7 +699,8 @@ state pointer:
   `ComputePsprEntryWalk`: the zero-tic states an entry label's chain passes to land on the record's
   state, or -1.
 - `ComputeWalkChain`: `WalkChain`'s walk ([capture.md](capture.md)) over any state key, exactly
-  the elapsed tics on, with the skill's Fast and Slow scaling, its flags and `SNAP_WALK_MAX_STEPS`.
+  the elapsed tics on, with the skill's Fast and Slow scaling, its flags and `SNAP_WALK_MAX_STEPS`;
+  `ComputeWalkTics` gives a state's tics as `AActor::GetTics` scales them.
 
 The wall clamp (`computation/wall_compute.h`):
 - `ComputeSweepLine`: `PIT_CheckLine`'s contact test swept along a path: the box overlaps the
@@ -904,7 +905,8 @@ the 100% line gate:
   verdict over a loop, a chain that ends, a state with no successor and the walk's last step).
   The psprite walks run over a weapon's layer graph: the reach through zero-tic and held states,
   each verdict, the age's cap and a negative age, a loop's tie, and the entry walk's landing.
-  The appearance walk lands round a loop, ends, holds, hits its bound and flags its states.
+  The appearance walk lands round a loop, ends, holds, hits its bound and flags a random state; a
+  Fast or Slow state walks its own tics where the skill leaves it, and its scaled tics where not.
 
 `fua_csnap_analyze` reproduces the sampler and smoothing against a recording, without mirrors
 ([csnap_replay.md](csnap_replay.md)); live, the `[snap] ghostframe`, `[snap] localanim`, `[snap]

@@ -423,14 +423,34 @@ TEST(SnapshotAnim, AWalkStopsAtAnEndAHoldOrTheBound)
 	EXPECT_EQ(0, flags);
 }
 
-// [Kaori-Chani] A random duration crossed is flagged, as is a Fast or Slow state at any skill.
-TEST(SnapshotAnim, AWalkFlagsRandomAndScaledStates)
+// [Kaori-Chani] A random duration crossed is flagged.
+TEST(SnapshotAnim, AWalkFlagsRandomStates)
 {
 	int flags = 0;
 	EXPECT_EQ(7, ComputeWalkChain(10, 1, 1, false, false, flags, AnimWalkOps()));
 	EXPECT_EQ(SNAP_WALK_RNG, flags);
-	EXPECT_EQ(8, ComputeWalkChain(11, 1, 1, false, false, flags, AnimWalkOps()));
-	EXPECT_EQ(SNAP_WALK_SCALED, flags);
-	EXPECT_EQ(9, ComputeWalkChain(12, 1, 1, true, true, flags, AnimWalkOps()));
-	EXPECT_EQ(SNAP_WALK_SCALED, flags);
+}
+
+// [Kaori-Chani] A Fast or Slow state the skill doesn't scale walks its own tics, unflagged.
+TEST(SnapshotAnim, AFastOrSlowStateTheSkillLeavesWalksItsOwnTics)
+{
+	int flags = -1;
+	EXPECT_EQ(8, ComputeWalkChain(11, 1, 2, false, false, flags, AnimWalkOps()));
+	EXPECT_EQ(0, flags);
+	EXPECT_EQ(4, ComputeWalkChain(11, 1, 3, false, false, flags, AnimWalkOps()));
+	EXPECT_EQ(0, flags);
+	EXPECT_EQ(9, ComputeWalkChain(12, 1, 2, true, false, flags, AnimWalkOps()));
+	EXPECT_EQ(4, ComputeWalkChain(12, 1, 3, true, false, flags, AnimWalkOps()));
+	EXPECT_EQ(0, flags);
+}
+
+// [Kaori-Chani] Where the skill scales them, a Fast state walks half its tics, a Slow one double.
+TEST(SnapshotAnim, AScaledStateWalksItsScaledTics)
+{
+	int flags = -1;
+	EXPECT_EQ(4, ComputeWalkChain(11, 1, 2, true, false, flags, AnimWalkOps()));
+	EXPECT_EQ(0, flags);
+	EXPECT_EQ(9, ComputeWalkChain(12, 1, 4, false, true, flags, AnimWalkOps()));
+	EXPECT_EQ(4, ComputeWalkChain(12, 1, 5, false, true, flags, AnimWalkOps()));
+	EXPECT_EQ(0, flags);
 }
