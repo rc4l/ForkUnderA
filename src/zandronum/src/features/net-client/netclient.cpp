@@ -9,7 +9,7 @@
 #include <atomic>
 
 namespace {
-unsigned g_parsed = 0;
+std::atomic<unsigned> g_parsed(0);   // [Doruk-Aksoy] read by the tic's end scan on the game thread too
 std::atomic<unsigned> g_mapWrites(0);   // [Doruk-Aksoy] noted by a parse or a linked sector's write, read by the scan on the game thread
 bool g_fromSocket = false;      // [Doruk-Aksoy] whether a datagram off the socket is being parsed
 unsigned g_arrivalMS = 0;       // [Doruk-Aksoy] and when it arrived
@@ -17,8 +17,8 @@ unsigned g_arrivalMS = 0;       // [Doruk-Aksoy] and when it arrived
 
 namespace zx { namespace netclient {
 
-void NoteParsedPacket() { g_parsed++; }
-unsigned ParsedPackets() { return g_parsed; }
+void NoteParsedPacket() { g_parsed.fetch_add(1, std::memory_order_relaxed); }
+unsigned ParsedPackets() { return g_parsed.load(std::memory_order_relaxed); }
 void NoteMapWrite() { g_mapWrites.fetch_add(1, std::memory_order_relaxed); }
 unsigned MapWrites() { return g_mapWrites.load(std::memory_order_relaxed); }
 

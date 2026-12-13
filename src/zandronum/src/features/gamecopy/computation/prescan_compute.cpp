@@ -15,7 +15,7 @@ bool ComputePrescanFresh(const PrescanStamp &found, const PrescanStamp &now, boo
 
 bool ComputeActorScanFresh(const PrescanStamp &found, const PrescanStamp &now, bool client)
 {
-	return ComputePrescanFresh(found, now, client) && found.lists == now.lists;
+	return ComputePrescanFresh(found, now, client) && found.lists == now.lists && found.packets == now.packets;
 }
 
 bool ComputePrescanWanted(bool client)

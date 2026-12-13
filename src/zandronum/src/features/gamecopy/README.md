@@ -54,7 +54,9 @@ never reads what that tic is changing.
   never trusts one, and its tics run inline, so a scan there only held its frames back. A client whose tics run on
   the game thread (`fua_client_gamethread`) scans and trusts the map half (`ComputeMapScanUntrusted`), not the
   actors' while ghost mirrors are relinked at each fill (`ComputeActorScanUntrusted`); a server write it parses
-  after the scan (`features/net-client` `NoteMapWrite`, the stamp's `mapWrites`) voids that fill's trust. Its fill lists the changed
+  after the scan (`features/net-client` `NoteMapWrite`, the stamp's `mapWrites`) voids that fill's trust, and any server
+  packet it parses after the scan (`ParsedPackets`, the stamp's `packets`) voids the actors' half and its pre-taken
+  records, since a legacy command sets an actor's state or moves it. Its fill lists the changed
   sides and the sides holding decals from their logs itself, as a tic's end does (`ComputeFillListsSides`), and
   compares its sectors and lines whole. It fills on almost every frame a server packet reaches (`ComputeFillDue`).
   The same scan then takes the actor and light records into second sets on the scanning pool (`PreTakeActors`,

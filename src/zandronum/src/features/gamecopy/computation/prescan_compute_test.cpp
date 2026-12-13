@@ -9,7 +9,7 @@ using namespace zx::gamecopy;
 
 namespace {
 
-const PrescanStamp kNow = { true, 41, 3, 7, 900, 1200, 6200, 3100, 12 };
+const PrescanStamp kNow = { true, 41, 3, 7, 900, 1200, 6200, 3100, 12, 530 };
 
 }
 
@@ -51,6 +51,15 @@ TEST(PrescanCompute, AListChangeVoidsTheActorScanAlone)
 	EXPECT_TRUE(ComputePrescanFresh(s, kNow, false));
 	s = kNow; s.fill = 40;
 	EXPECT_FALSE(ComputeActorScanFresh(s, kNow, false));
+}
+
+// [Doruk-Aksoy] A threaded client's take-back parse may set an actor's state or move it after the scan pre-took its record, though the map's half still holds.
+TEST(PrescanCompute, APacketParsedSinceVoidsTheActorScanAlone)
+{
+	PrescanStamp s = kNow;
+	s.packets = 529;
+	EXPECT_FALSE(ComputeActorScanFresh(s, kNow, false));
+	EXPECT_TRUE(ComputePrescanFresh(s, kNow, false));
 }
 
 TEST(PrescanCompute, TheHandoffTakesEachCandidateOnceInOrder)
