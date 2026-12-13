@@ -33,12 +33,23 @@ ACTOR SparkRed
   A subclass inherits the mark.
 - Spawn it as usual: `A_SpawnItemEx`, `A_CustomMissile`, `A_SpawnItem` or ACS. It is an actor until its first tick, so
   every spawn rule works unchanged. At that tick it becomes a record, unless it has a TID, a master or a tracer, which
-  something could still reach it by.
+  something could still reach it by, or an actor material (`features/actormaterials`) other than its class's, which a
+  record, drawn with its class's, could not keep.
 - What a record may run is listed in `computation/effects_compute.cpp` (`kActions`):
   - looks: `A_FadeOut/In/To`, `A_SetScale`, `A_SetRoll`, `A_SetAngle`, `A_SetPitch`, `A_SetRenderStyle`,
     `A_SetTranslucent`;
-  - motion: `A_ChangeVelocity`, `A_ScaleVelocity`, `A_Stop`;
+  - motion: `A_ChangeVelocity`, `A_ScaleVelocity`, `A_Stop`, `A_SetGravity`, `A_Gravity`, `A_LowGravity`,
+    `A_NoGravity`;
   - flow: `A_Jump`, `A_JumpIf` (with `GetCVar` and the other read-only expressions), `A_SetTics`;
+  - checks: `A_CheckSight`, `A_CheckSightOrRange`, `A_CheckRange`, `A_CheckFloor`, `A_CheckCeiling`, from where the
+    record stands;
+  - sounds: `A_PlaySound`, `A_PlaySoundEx`, `A_StartSound`, `A_StartSoundIfNotSame`, `A_StopSound`, `A_StopSoundEx`,
+    `A_StopSounds`, played at the record's spot;
+  - scripts: `ACS_NamedExecute`, `ACS_NamedExecuteAlways` and `ACS_NamedExecuteWithResult` of a constant name on this
+    map, when the script is cosmetic (below);
+  - tokens: `A_GiveInventory`, `A_TakeInventory` and `A_JumpIfInventory` of a constant plain `Inventory` class on the
+    effect itself, at most four classes, each amount kept in the record;
+  - specials: `ThrustThing` and `ThrustThingZ` on itself (a constant TID 0);
   - spawns: `A_SpawnParticle`, plus `A_SpawnItem`, `A_SpawnItemEx` and `A_CustomMissile` of a constant `FUA_EFFECT` class;
   - endings: `A_Countdown` (Death when `ReactionTime` runs out) and `A_Die`. Both end it as a missile's explosion
     does: it stops, leaves its decal, plays its death sound and enters `Death`.
@@ -49,7 +60,16 @@ ACTOR SparkRed
   - has an argument that runs a line special or a script;
   - has a dynamic light (GLDEFS, a state's `Light`);
   - inherits from a native class other than `Actor`;
-  - or has a rocket or grenade trail.
+  - has a rocket or grenade trail;
+  - plays a sound that may loop (a looping argument or flag, or one given by an expression);
+  - runs a script named by an expression, or on another map;
+  - gives, takes or checks an item that is not a plain `Inventory` class, on another actor, or past four classes;
+  - or calls any other line special as an action, or a thrust on another TID.
+- A script is cosmetic when every path through it finishes at once and touches nothing but its own variables and its
+  activator's state: literals, arithmetic, `GetCVar`, branches and switches, and `SetActorState(0, ...)`. Since each
+  map brings its own scripts, this is judged at each map's first effect, and a class whose script waits, does anything
+  else, or sets another actor's state stays an actor on that map, with one warning; so does a class that spawns it.
+  A record runs its script at once, where its actor would run it at the scripts' next turn, within the same tic.
   `fua_dev_effects` lists every class's verdict and the pool's counts; `fua_dev_effects list` adds each live effect.
 - Geometry:
   - `+NOINTERACTION` only moves.
@@ -72,13 +92,20 @@ ACTOR SparkRed
   render record.
 - An action runs on the class's **stand-in**: one real actor per class, parked out of every ticked and saved thinker
   list (`DThinker::Park`), never linked into the world. `Run` loads the record into it, runs the engine's own
-  `SetState` or action, and reads it back. A stand-in that destroys itself ends the record instead. Whatever an action
+  `SetState` or action, and reads it back. It starts on its class's actor material, which every record draws with. A stand-in that destroys itself ends the record instead. Whatever an action
   spawns loses its pointers to the stand-in, and in the pool's tic an effect of it becomes a record at once.
 - `computation/effects_compute.*`: the pure rules: the action list, the verdict, line and plane hits, gravity, plane
   bounces, AutoOff, the bounce sound and friction. They reuse `features/bounce`'s wall bounce.
+- `computation/acsscan_compute.*`: the cosmetic-script scan, every path of a script's p-codes in both ACS formats,
+  following each stack a branch can bring to a p-code so `SetActorState`'s tid is known on each.
+- A move that ends in the subsector it starts in, strictly in front of each of its segs, skips its line trace, a
+  subsector being convex, unless the level has polyobjects; the seg test matters past a one-sided wall, where BSP still
+  names the subsector beside it.
+- `perf.ticprof` reports the pool's tic as `fxpool`.
 - Dev tools: `fua_effects 0` keeps every effect an actor, for comparing the two; `fua_dev_effects [list]` reports.
-- Tests: `computation/effects_compute_test.cpp`; the `effects` scenario (each rule with `fua_effects` on and off, which
-  stream an effect and a refused one draw from, the verdicts after a `wad_reload`, and a netgame) and `effectspictures` (records drawn as their actors are, on every renderer).
+- Tests: `computation/effects_compute_test.cpp`, `computation/acsscan_compute_test.cpp`; the `effects` scenario (each
+  rule with `fua_effects` on and off, which stream an effect and a refused one draw from, the verdicts after a
+  `wad_reload`, range, sight and sound, a map's cosmetic and refused scripts, gravity and tokens, and a netgame) and `effectspictures` (records drawn as their actors are, on every renderer).
 
 ## In-engine hooks
 
@@ -95,10 +122,17 @@ ACTOR SparkRed
   - `AActor::Tick`: an effect actor's `RunScope`, when `DrawsApart` says it could be a record.
 - `g_strife/a_strifestuff.cpp` `A_Countdown` and `p_enemy.cpp` `A_Die`: an effect ends as its explosion would.
 - `p_spec.cpp` `P_ActivateLine`: an effect activates no line.
+- `s_sound.cpp` `S_StartSound`: a stand-in's sound plays at its spot, as a point, since the stand-in is no actor the
+  sound code can follow.
+- `p_acs.cpp`: `P_StartScript` runs a stand-in's script at once (`ACS_WANTRESULT`), while it still holds the record;
+  `DLevelScript::RunScript` opens a `RunScope` for an effect actor's script, which runs later from the scripts'
+  thinker, so the states it sets draw from the effects' stream as the record's do.
 - `m_random.cpp` `FRandom::operator()` and `Random2`, `sfmt/SFMT.cpp` `GenRand32`: a game stream drawn while an
   effect runs (`g_drawStream`) gives the effects' stream's number.
 - `features/gamecopy`: `effects.cpp` installs `Count` and `Take` with `SetExtraActorSource`, and `FillActors`'s
   `AppendExtraActors` adds each record after the actors, first in its sector's list. `CheckBeforeViews` counts them
   apart. `NextSerial` gives each its render id.
+- `thingdef/thingdef_codeptr.cpp` `CheckInventory`, `DoGiveInventory`, `DoTakeInventory`: a stand-in's token reads and
+  writes its record's amount (`StandInToken`), by `HandlePickup`'s rules.
 - `thingdef`: `FStateExpressions::SetParsed` marks a state parameter that calls a special or a script as it is
   parsed, since `ResolveAll` finds it resolved already; the refusal reads it through `SpecialCallOwner`.

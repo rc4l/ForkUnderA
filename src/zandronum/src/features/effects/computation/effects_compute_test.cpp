@@ -4,6 +4,7 @@
 #include "features/effects/computation/effects_compute.h"
 
 #include <gtest/gtest.h>
+#include <climits>
 #include <cstring>
 
 using namespace zx::effects;
@@ -40,17 +41,125 @@ TEST(EffectsCompute, ActionKindsByName)
 	EXPECT_EQ(ComputeActionKind("A_CustomMissile"), ActionKind::Spawner);
 	EXPECT_EQ(ComputeActionKind("A_Countdown"), ActionKind::Countdown);
 	EXPECT_EQ(ComputeActionKind("A_Die"), ActionKind::Die);
+	EXPECT_EQ(ComputeActionKind("A_CheckSightOrRange"), ActionKind::Plain);
+	EXPECT_EQ(ComputeActionKind("A_PlaySound"), ActionKind::Plain);
+	EXPECT_EQ(ComputeActionKind("A_StopSound"), ActionKind::Plain);
 	// [Doruk-Aksoy] A name that is a prefix of a listed one, or longer, is not that one.
 	EXPECT_EQ(ComputeActionKind("A_Fade"), ActionKind::Refused);
 	EXPECT_EQ(ComputeActionKind("A_FadeOutX"), ActionKind::Refused);
-	EXPECT_EQ(ComputeActionKind("ACS_NamedExecuteAlways"), ActionKind::Refused);
+	EXPECT_EQ(ComputeActionKind("ACS_NamedExecuteAlways"), ActionKind::Script);
+	EXPECT_EQ(ComputeActionKind("acs_namedexecute"), ActionKind::Script);
+	EXPECT_EQ(ComputeActionKind("ACS_NamedExecuteWithResult"), ActionKind::Script);
+	EXPECT_EQ(ComputeActionKind("ACS_NamedTerminate"), ActionKind::Refused);
 	EXPECT_EQ(ComputeActionKind(NULL), ActionKind::Refused);
+}
+
+TEST(EffectsCompute, GravityAndTokenActionsByName)
+{
+	EXPECT_EQ(ComputeActionKind("A_SetGravity"), ActionKind::Plain);
+	EXPECT_EQ(ComputeActionKind("a_nogravity"), ActionKind::Plain);
+	EXPECT_EQ(ComputeActionKind("A_GiveInventory"), ActionKind::Token);
+	EXPECT_EQ(ComputeActionKind("A_JumpIfInventory"), ActionKind::Token);
+	EXPECT_EQ(ComputeActionKind("A_JumpIfInTargetInventory"), ActionKind::Refused);
+	EXPECT_EQ(ComputeActionKind("A_CallSpecial"), ActionKind::Special);
+	EXPECT_EQ(ComputeTokenArgs("A_GiveInventory").owner, 2);
+	EXPECT_EQ(ComputeTokenArgs("a_takeinventory").owner, 3);
+	EXPECT_EQ(ComputeTokenArgs("A_JumpIfInventory").owner, 3);
+	EXPECT_EQ(ComputeTokenArgs("A_FadeOut").item, -1);
+	EXPECT_EQ(ComputeTokenArgs(NULL).item, -1);
+}
+
+TEST(EffectsCompute, ATokenIsAConstantPlainInventoryOnItself)
+{
+	EXPECT_TRUE(ComputeTokenUsable(true, true, true, 0));
+	EXPECT_FALSE(ComputeTokenUsable(false, true, true, 0));
+	EXPECT_FALSE(ComputeTokenUsable(true, false, true, 0));
+	EXPECT_FALSE(ComputeTokenUsable(true, true, false, 0));
+	EXPECT_FALSE(ComputeTokenUsable(true, true, true, 2));
+}
+
+TEST(EffectsCompute, TokensGiveTakeAndReachAsInventoryDoes)
+{
+	EXPECT_EQ(ComputeTokenGive(0, 0, 1, false), 1);
+	EXPECT_EQ(ComputeTokenGive(0, 5, 3, false), 5);
+	EXPECT_EQ(ComputeTokenGive(0, 2, 0, false), 0);
+	EXPECT_EQ(ComputeTokenGive(1, 1, 1, false), 1);
+	EXPECT_EQ(ComputeTokenGive(2, 5, 4, false), 4);
+	EXPECT_EQ(ComputeTokenGive(2, 1, 4, false), 3);
+	EXPECT_EQ(ComputeTokenGive(4, 3, 4, true), 7);
+	EXPECT_EQ(ComputeTokenGive(INT_MAX - 1, 5, 4, true), INT_MAX);
+	EXPECT_EQ(ComputeTokenGive(3, -1, 4, false), 2);
+	EXPECT_EQ(ComputeTokenTake(3, 0), 0);
+	EXPECT_EQ(ComputeTokenTake(3, 3), 0);
+	EXPECT_EQ(ComputeTokenTake(3, 1), 2);
+	EXPECT_TRUE(ComputeTokenReached(1, 1, 1));
+	EXPECT_FALSE(ComputeTokenReached(0, 1, 0));
+	EXPECT_FALSE(ComputeTokenReached(1, 2, 2));
+	EXPECT_TRUE(ComputeTokenReached(2, 2, 0));
+	EXPECT_FALSE(ComputeTokenReached(1, 2, 0));
+}
+
+TEST(EffectsCompute, ScriptArgsByName)
+{
+	EXPECT_EQ(ComputeScriptArgs("ACS_NamedExecute").script, 0);
+	EXPECT_EQ(ComputeScriptArgs("acs_namedexecutealways").map, 1);
+	EXPECT_EQ(ComputeScriptArgs("ACS_NamedExecuteWithResult").map, -1);
+	EXPECT_EQ(ComputeScriptArgs("A_FadeOut").script, -1);
+	EXPECT_EQ(ComputeScriptArgs(NULL).script, -1);
+}
+
+TEST(EffectsCompute, AScriptCallIsFixedByAConstantNameOnThisMap)
+{
+	const ScriptArgs always = { 0, 1 }, result = { 0, -1 };
+	EXPECT_TRUE(ComputeScriptCallFixed(always, true, true, 0));
+	EXPECT_FALSE(ComputeScriptCallFixed(always, false, true, 0));
+	EXPECT_FALSE(ComputeScriptCallFixed(always, true, false, 0));
+	EXPECT_FALSE(ComputeScriptCallFixed(always, true, true, 3));
+	EXPECT_TRUE(ComputeScriptCallFixed(result, true, false, 0));
+	EXPECT_FALSE(ComputeScriptCallFixed(result, false, false, 0));
+}
+
+TEST(EffectsCompute, SoundLoopArgsByName)
+{
+	const std::vector<LoopArg> play = ComputeSoundLoopArgs("a_playsound");
+	ASSERT_EQ(play.size(), 2u);
+	EXPECT_EQ(play[0].index, 1);
+	EXPECT_EQ(play[0].bit, 256);
+	EXPECT_EQ(play[1].index, 3);
+	EXPECT_EQ(play[1].bit, 0);
+	ASSERT_EQ(ComputeSoundLoopArgs("A_PlaySoundEx").size(), 1u);
+	EXPECT_EQ(ComputeSoundLoopArgs("A_StartSound")[1].index, 2);
+	EXPECT_EQ(ComputeSoundLoopArgs("A_StartSoundIfNotSame")[1].index, 3);
+	EXPECT_TRUE(ComputeSoundLoopArgs("A_StopSound").empty());
+	EXPECT_TRUE(ComputeSoundLoopArgs(NULL).empty());
+}
+
+TEST(EffectsCompute, AnArgLoopsByItsBitOrValueOrWhenNotConstant)
+{
+	const LoopArg flag = { 1, 256 }, toggle = { 3, 0 };
+	EXPECT_TRUE(ComputeArgLoops(flag, false, 0));
+	EXPECT_TRUE(ComputeArgLoops(flag, true, 256 | 2));
+	EXPECT_FALSE(ComputeArgLoops(flag, true, 2));
+	EXPECT_TRUE(ComputeArgLoops(toggle, true, 1));
+	EXPECT_FALSE(ComputeArgLoops(toggle, true, 0));
+}
+
+TEST(EffectsCompute, AMoveInsideOneSubsectorSkipsItsTraceWithoutPolyobjects)
+{
+	EXPECT_TRUE(ComputeSkipsLineTrace(true, true, false));
+	EXPECT_FALSE(ComputeSkipsLineTrace(false, true, false));
+	EXPECT_FALSE(ComputeSkipsLineTrace(true, false, false));
+	EXPECT_FALSE(ComputeSkipsLineTrace(true, true, true));
 }
 
 TEST(EffectsCompute, VerdictTakesTheFirstReasonInOrder)
 {
 	ClassFacts f;
 	EXPECT_EQ(ComputeVerdict(f), Refusal::None);
+	f.computedScript = true;
+	EXPECT_EQ(ComputeVerdict(f), Refusal::ComputedScript);
+	f.loopingSound = true;
+	EXPECT_EQ(ComputeVerdict(f), Refusal::LoopingSound);
 	f.particleTrail = true;
 	EXPECT_EQ(ComputeVerdict(f), Refusal::ParticleTrail);
 	f.callsSpecial = true;
@@ -67,7 +176,7 @@ TEST(EffectsCompute, VerdictTakesTheFirstReasonInOrder)
 
 TEST(EffectsCompute, RefusalTexts)
 {
-	const Refusal all[] = { Refusal::NativeBase, Refusal::Lights, Refusal::Action, Refusal::SpawnsActor, Refusal::SpecialCall, Refusal::ParticleTrail, Refusal::SpawnsRefused };
+	const Refusal all[] = { Refusal::NativeBase, Refusal::Lights, Refusal::Action, Refusal::SpawnsActor, Refusal::SpecialCall, Refusal::ParticleTrail, Refusal::LoopingSound, Refusal::ComputedScript, Refusal::SpawnsRefused };
 	for (Refusal r : all) EXPECT_GT(std::strlen(ComputeRefusalText(r)), 0u);
 	EXPECT_STREQ(ComputeRefusalText(Refusal::None), "");
 }
@@ -86,6 +195,15 @@ TEST(EffectsCompute, DrawsApartWhenEligibleAndUnnamed)
 	EXPECT_TRUE(ComputeDrawsApart(true, false));
 	EXPECT_FALSE(ComputeDrawsApart(false, false));
 	EXPECT_FALSE(ComputeDrawsApart(true, true));
+}
+
+TEST(EffectsCompute, AnActorWithAMaterialOfItsOwnIsKept)
+{
+	EXPECT_FALSE(ComputeOwnMaterial(0, 0, 0));
+	EXPECT_FALSE(ComputeOwnMaterial(3, 0, 3));
+	EXPECT_TRUE(ComputeOwnMaterial(2, 0, 3));
+	EXPECT_TRUE(ComputeOwnMaterial(0, 0, 3));
+	EXPECT_TRUE(ComputeOwnMaterial(3, 1, 3));
 }
 
 TEST(EffectsCompute, ARefusedSpawnRefusesItsSpawnersUpTheChain)
@@ -296,4 +414,17 @@ TEST(EffectsCompute, GroundFriction)
 	y = 0x1000;
 	ComputeGroundFriction(x, y, U / 2);
 	EXPECT_EQ(y, 0x800);
+}
+
+TEST(EffectsCompute, AnEffectThrustsOnlyItself)
+{
+	EXPECT_EQ(ComputeSelfSpecialTidArg(kSpecialThrustThing), 3);
+	EXPECT_EQ(ComputeSelfSpecialTidArg(kSpecialThrustThingZ), 0);
+	EXPECT_EQ(ComputeSelfSpecialTidArg(1), -1);
+	EXPECT_TRUE(ComputeSelfSpecial(true, kSpecialThrustThingZ, true, 0));
+	EXPECT_TRUE(ComputeSelfSpecial(true, kSpecialThrustThing, true, 0));
+	EXPECT_FALSE(ComputeSelfSpecial(false, kSpecialThrustThingZ, true, 0));
+	EXPECT_FALSE(ComputeSelfSpecial(true, 1, true, 0));
+	EXPECT_FALSE(ComputeSelfSpecial(true, kSpecialThrustThingZ, false, 0));
+	EXPECT_FALSE(ComputeSelfSpecial(true, kSpecialThrustThingZ, true, 5));
 }

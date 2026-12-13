@@ -129,6 +129,7 @@
 #include "p_effect.h"	// [Doruk-Aksoy] P_SpawnAcsParticle for A_SpawnParticle
 #include "features/decorate-uzdoom/computation/actionflags_compute.h"	// [Doruk-Aksoy] A_Teleport's TF_OVERRIDE and TF_SENSITIVEZ
 #include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
+#include "features/effects/effects.h"   // [Doruk-Aksoy] StandInToken, an effect record's own inventory tokens
 
 static FRandom pr_camissile ("CustomActorfire");
 static FRandom pr_camelee ("CustomMelee");
@@ -1280,6 +1281,9 @@ void DoJumpIfInventory(AActor * owner, DECLARE_PARAMINFO)
 
 bool zx::decorateuzdoom::CheckInventory(AActor *owner, const PClass *type, int amount)
 {
+	int *token = NULL;
+	if (type != NULL && zx::effects::StandInToken(owner, type, token))
+		return token != NULL && zx::effects::ComputeTokenReached(*token, static_cast<AInventory *>(GetDefaultByType(type))->MaxAmount, amount);
 	AInventory *item = (owner != NULL && type != NULL) ? owner->FindInventory(type) : NULL;
 	return item != NULL && zx::decorateuzdoom::ComputeInventoryReached(item->Amount, item->MaxAmount, amount);
 }
@@ -2797,6 +2801,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomRailgun)
 //
 //===========================================================================
 
+EXTERN_CVAR(Bool, sv_unlimited_pickup)
+
 // [rc4l] uzdoom@b69edbbec (the redo of the reverted uzdoom@a4c07a9ee) -- A_GiveToChildren and
 // A_GiveToSiblings share this code but take NO third parameter, so reading one consumed a
 // parameter that was never passed. use_aaptr makes the read conditional.
@@ -2831,6 +2837,14 @@ static void DoGiveInventory(AActor * receiver, bool use_aaptr, DECLARE_PARAMINFO
 
 	
 	if (amount==0) amount=1;
+	// [Doruk-Aksoy] features/effects: a record keeps its tokens' amounts itself.
+	int *token = NULL;
+	if (mi != NULL && zx::effects::StandInToken(receiver, mi, token))
+	{
+		if (token != NULL) *token = zx::effects::ComputeTokenGive(*token, amount, static_cast<AInventory *>(GetDefaultByType(mi))->MaxAmount, sv_unlimited_pickup);
+		ACTION_SET_RESULT(token != NULL);
+		return;
+	}
 	if (mi) 
 	{
 		AInventory *item = static_cast<AInventory *>(Spawn (mi, 0, 0, 0, NO_REPLACE));
@@ -2971,6 +2985,15 @@ void DoTakeInventory(AActor * receiver, bool use_aaptr, DECLARE_PARAMINFO)
 	{
 		ACTION_PARAM_INT(setreceiver, 3);
 		COPY_AAPTR_NOT_NULL(receiver, receiver, setreceiver);
+	}
+
+	// [Doruk-Aksoy] features/effects: a record keeps its tokens' amounts itself.
+	int *token = NULL;
+	if (zx::effects::StandInToken(receiver, item, token))
+	{
+		ACTION_SET_RESULT(token != NULL && *token > 0);
+		if (token != NULL) *token = zx::effects::ComputeTokenTake(*token, amount);
+		return;
 	}
 
 	bool res = false;

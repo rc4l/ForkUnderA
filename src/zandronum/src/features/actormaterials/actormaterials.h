@@ -54,6 +54,9 @@ unsigned DeclarationsGeneration();
 // [Doruk-Aksoy] Reads only the fua_Material blocks' names and uniforms from the game's *DEFS lump (NULL for none) and every GLDEFS, for a dedicated server whose null renderer reads none of the rest.
 void ReadDeclarations(const char *gameDefsLump);
 
+// [Doruk-Aksoy] The material, one up, an actor starts on from its class's DECORATE fua_Material.
+int StartMaterial(const AActor *actor);
+
 // [Doruk-Aksoy] A spawned actor's material from its class's DECORATE fua_Material.
 void InitActor(AActor *actor);
 

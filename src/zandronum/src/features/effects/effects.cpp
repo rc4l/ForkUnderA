@@ -5,6 +5,7 @@
 #include "features/effects/effects.h"
 
 #include "actor.h"
+#include "a_pickups.h"
 #include "c_cvars.h"
 #include "c_dispatch.h"
 #include "doomstat.h"
@@ -12,6 +13,7 @@
 #include "g_level.h"
 #include "info.h"
 #include "m_random.h"
+#include "p_acs.h"
 #include "p_local.h"
 #include "p_lnspec.h"
 #include "r_sky.h"
@@ -23,17 +25,21 @@
 #include "thingdef/thingdef.h"
 #include "thingdef/thingdef_exp.h"
 #include "features/bounce/computation/bounce_compute.h"
+#include "features/actormaterials/actormaterials.h"
 #include "features/compat-oldnodelay/computation/oldnodelay_compute.h"
 #include "features/decals/decals.h"
+#include "features/effects/computation/acsscan_compute.h"
 #include "features/gamecopy/actors.h"
 #include "features/gamecopy/computation/serial_compute.h"
 #include "features/mbf21/dehflags.h"
 #include "features/net-session/netrole.h"
 #include "features/telemetry/telemetry.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <map>
 #include <vector>
 
 // [Doruk-Aksoy] Off, FUA_EFFECT actors stay actors, for comparing the two.
@@ -50,6 +56,30 @@ static_assert(ZX_EFFECT_BOUNCE_Walls == BOUNCE_Walls && ZX_EFFECT_BOUNCE_Floors 
 	&& ZX_EFFECT_BOUNCE_AutoOffFloorOnly == BOUNCE_AutoOffFloorOnly && ZX_EFFECT_BOUNCE_TypeMask == BOUNCE_TypeMask,
 	"effects_compute.h's bounce bits are actor.h's");
 
+static_assert(kSpecialThrustThing == ThrustThing && kSpecialThrustThingZ == ThrustThingZ, "the self specials keep actionspecials.h's numbers");
+#define ZX_ACS_SAME(k, p) static_assert(k == DLevelScript::p, "acsscan_compute.h's " #k " is p_acs.h's " #p);
+ZX_ACS_SAME(kAcsNop, PCD_NOP) ZX_ACS_SAME(kAcsTerminate, PCD_TERMINATE) ZX_ACS_SAME(kAcsSuspend, PCD_SUSPEND)
+ZX_ACS_SAME(kAcsPushNumber, PCD_PUSHNUMBER) ZX_ACS_SAME(kAcsAdd, PCD_ADD) ZX_ACS_SAME(kAcsSubtract, PCD_SUBTRACT)
+ZX_ACS_SAME(kAcsMultiply, PCD_MULTIPLY) ZX_ACS_SAME(kAcsDivide, PCD_DIVIDE) ZX_ACS_SAME(kAcsModulus, PCD_MODULUS)
+ZX_ACS_SAME(kAcsEq, PCD_EQ) ZX_ACS_SAME(kAcsNe, PCD_NE) ZX_ACS_SAME(kAcsLt, PCD_LT) ZX_ACS_SAME(kAcsGt, PCD_GT)
+ZX_ACS_SAME(kAcsLe, PCD_LE) ZX_ACS_SAME(kAcsGe, PCD_GE) ZX_ACS_SAME(kAcsAssignScriptVar, PCD_ASSIGNSCRIPTVAR)
+ZX_ACS_SAME(kAcsPushScriptVar, PCD_PUSHSCRIPTVAR) ZX_ACS_SAME(kAcsAddScriptVar, PCD_ADDSCRIPTVAR)
+ZX_ACS_SAME(kAcsSubScriptVar, PCD_SUBSCRIPTVAR) ZX_ACS_SAME(kAcsMulScriptVar, PCD_MULSCRIPTVAR)
+ZX_ACS_SAME(kAcsDivScriptVar, PCD_DIVSCRIPTVAR) ZX_ACS_SAME(kAcsModScriptVar, PCD_MODSCRIPTVAR)
+ZX_ACS_SAME(kAcsIncScriptVar, PCD_INCSCRIPTVAR) ZX_ACS_SAME(kAcsDecScriptVar, PCD_DECSCRIPTVAR)
+ZX_ACS_SAME(kAcsGoto, PCD_GOTO) ZX_ACS_SAME(kAcsIfGoto, PCD_IFGOTO) ZX_ACS_SAME(kAcsDrop, PCD_DROP)
+ZX_ACS_SAME(kAcsDelay, PCD_DELAY) ZX_ACS_SAME(kAcsDelayDirect, PCD_DELAYDIRECT) ZX_ACS_SAME(kAcsRestart, PCD_RESTART)
+ZX_ACS_SAME(kAcsAndLogical, PCD_ANDLOGICAL) ZX_ACS_SAME(kAcsOrLogical, PCD_ORLOGICAL) ZX_ACS_SAME(kAcsAndBitwise, PCD_ANDBITWISE)
+ZX_ACS_SAME(kAcsOrBitwise, PCD_ORBITWISE) ZX_ACS_SAME(kAcsEorBitwise, PCD_EORBITWISE) ZX_ACS_SAME(kAcsNegateLogical, PCD_NEGATELOGICAL)
+ZX_ACS_SAME(kAcsLShift, PCD_LSHIFT) ZX_ACS_SAME(kAcsRShift, PCD_RSHIFT) ZX_ACS_SAME(kAcsUnaryMinus, PCD_UNARYMINUS)
+ZX_ACS_SAME(kAcsIfNotGoto, PCD_IFNOTGOTO) ZX_ACS_SAME(kAcsCaseGoto, PCD_CASEGOTO) ZX_ACS_SAME(kAcsFixedMul, PCD_FIXEDMUL)
+ZX_ACS_SAME(kAcsFixedDiv, PCD_FIXEDDIV) ZX_ACS_SAME(kAcsPushByte, PCD_PUSHBYTE) ZX_ACS_SAME(kAcsPushBytes, PCD_PUSHBYTES)
+ZX_ACS_SAME(kAcsPush2Bytes, PCD_PUSH2BYTES) ZX_ACS_SAME(kAcsPush3Bytes, PCD_PUSH3BYTES) ZX_ACS_SAME(kAcsPush4Bytes, PCD_PUSH4BYTES)
+ZX_ACS_SAME(kAcsPush5Bytes, PCD_PUSH5BYTES) ZX_ACS_SAME(kAcsDup, PCD_DUP) ZX_ACS_SAME(kAcsSwap, PCD_SWAP)
+ZX_ACS_SAME(kAcsTagString, PCD_TAGSTRING) ZX_ACS_SAME(kAcsGetCVar, PCD_GETCVAR) ZX_ACS_SAME(kAcsCaseGotoSorted, PCD_CASEGOTOSORTED)
+ZX_ACS_SAME(kAcsNegateBinary, PCD_NEGATEBINARY) ZX_ACS_SAME(kAcsSetActorState, PCD_SETACTORSTATE)
+#undef ZX_ACS_SAME
+
 thread_local FRandom *g_drawStream = NULL;
 
 namespace {
@@ -65,13 +95,18 @@ struct EffectClass
 {
 	const PClass *type = NULL;
 	AActor *defaults = NULL;
-	bool eligible = false;
+	bool eligible = false;         // [Doruk-Aksoy] on this level
+	bool staticEligible = false;   // [Doruk-Aksoy] on any level whose BEHAVIOR finds its scripts cosmetic
+	bool warned = false;           // [Doruk-Aksoy] a level's refusal already printed
 	size_t index = 0;
 	std::vector<const PClass *> spawns;   // [Doruk-Aksoy] the FUA_EFFECT classes its states spawn
+	std::vector<int> scripts;             // [Doruk-Aksoy] the scripts its states run, a name's as minus its FName
+	std::vector<const PClass *> tokens;   // [Doruk-Aksoy] the inventory tokens its states give, take or check, at most kEffectTokens
 	AActor *standIn = NULL;
 	zx::gamecopy::ActorRecord look;
 	bool lookTaken = false;
 	unsigned adopted = 0;
+	int material = 0;   // [Doruk-Aksoy] the actor material, one up, its actors start on this level
 };
 
 // [Doruk-Aksoy] Each class's, reached through its FActorInfo, kept here so a restart's new FActorInfo starts unjudged.
@@ -82,7 +117,7 @@ std::deque<EffectClass> g_classes;
 	F(x) F(y) F(z) F(PrevX) F(PrevY) F(PrevZ) F(velx) F(vely) F(velz) F(floorz) F(ceilingz) \
 	F(alpha) F(scaleX) F(scaleY) F(angle) F(PrevAngle) F(pitch) F(roll) F(PrevRoll) \
 	F(RenderStyle) F(flags) F(renderflags) F(Translation) F(tics) F(reactiontime) \
-	F(bouncecount) F(BounceFlags) F(sprite) F(frame) F(state) F(Sector) F(subsector) F(floorpic) F(ceilingpic)
+	F(bouncecount) F(BounceFlags) F(sprite) F(frame) F(state) F(Sector) F(subsector) F(floorpic) F(ceilingpic) F(gravity)
 
 // [Doruk-Aksoy] Those the render record takes from the effect over its class's.
 #define ZX_EFFECT_DRAWN(F) \
@@ -97,6 +132,7 @@ struct Effect
 #define ZX_EFFECT_DECLARE(m) decltype(AActor::m) m;
 	ZX_EFFECT_FIELDS(ZX_EFFECT_DECLARE)
 #undef ZX_EFFECT_DECLARE
+	int tokens[kEffectTokens];   // [Doruk-Aksoy] each of its class's tokens' amount, 0 for none
 	unsigned serial;   // [Doruk-Aksoy] its render id, given at its first take
 	bool noDelay;      // [Doruk-Aksoy] its first tic still owes a NoDelay spawn state its action
 	bool dead;
@@ -106,9 +142,11 @@ std::vector<Effect> g_pool;
 int g_live = 0;
 size_t g_oldest = 0;          // [Doruk-Aksoy] no live record before this index
 AActor *g_standIn = NULL;     // [Doruk-Aksoy] the stand-in running a record's action now
+size_t g_running = 0;         // [Doruk-Aksoy] and that record's index
 std::vector<AActor *> g_spawned;   // [Doruk-Aksoy] what that action spawned
 bool g_ticking = false;
 bool g_judgedAll = false;
+bool g_judgedLevel = false;
 unsigned g_adopted = 0, g_evicted = 0;
 int g_peak = 0;
 
@@ -127,7 +165,15 @@ bool OwnsSpecialCall(const PClass *type)
 	return g_specialOwners.CheckKey(type) != NULL;
 }
 
-void JudgeState(const FState &s, ClassFacts &facts, FString &detail, std::vector<const PClass *> &spawns)
+// [Doruk-Aksoy] Whether an item class is plain Inventory, its first native ancestor AInventory itself, so a token with no code of its own.
+bool PlainInventory(const PClass *type)
+{
+	const PClass *p = type;
+	while (p != NULL && p->bRuntimeClass) p = p->ParentClass;
+	return p == RUNTIME_CLASS(AInventory);
+}
+
+void JudgeState(const FState &s, ClassFacts &facts, FString &detail, EffectClass &c)
 {
 	if (s.Light != 0) facts.hasLights = true;
 	if (s.ActionFunc == NULL) return;
@@ -139,11 +185,58 @@ void JudgeState(const FState &s, ClassFacts &facts, FString &detail, std::vector
 		facts.refusedAction = true;
 		return;
 	}
+	for (const LoopArg &arg : ComputeSoundLoopArgs(name))
+	{
+		FxExpression *x = StateParams.Get(s.ParameterIndex - 1 + arg.index);
+		const bool constant = x != NULL && x->isConstant();
+		if (ComputeArgLoops(arg, constant, constant ? x->EvalExpression(NULL).GetInt() : 0)) facts.loopingSound = true;
+	}
+	if (kind == ActionKind::Token)
+	{
+		const TokenArgs args = ComputeTokenArgs(name);
+		FxExpression *item = StateParams.Get(s.ParameterIndex - 1 + args.item);
+		FxExpression *owner = StateParams.Get(s.ParameterIndex - 1 + args.owner);
+		const bool ownerConstant = owner != NULL && owner->isConstant();
+		const PClass *type = (item != NULL && item->isConstant()) ? item->EvalExpression(NULL).GetClass() : NULL;
+		if (ComputeTokenUsable(type != NULL, type != NULL && PlainInventory(type), ownerConstant, ownerConstant ? owner->EvalExpression(NULL).GetInt() : 0))
+		{
+			if (std::find(c.tokens.begin(), c.tokens.end(), type) == c.tokens.end()) c.tokens.push_back(type);
+			if (c.tokens.size() <= kEffectTokens) return;
+		}
+		if (!facts.refusedAction) detail.Format(" (%s)", name);
+		facts.refusedAction = true;
+		return;
+	}
+	if (kind == ActionKind::Special)
+	{
+		// [Doruk-Aksoy] A_CallSpecial's first parameter is the special, the rest its arguments, a missing one 0.
+		FxExpression *num = StateParams.Get(s.ParameterIndex - 1);
+		const bool numConstant = num != NULL && num->isConstant();
+		const int special = numConstant ? num->EvalExpression(NULL).GetInt() : 0;
+		const int tidArg = ComputeSelfSpecialTidArg(special);
+		FxExpression *tid = tidArg < 0 ? NULL : StateParams.Get(s.ParameterIndex + tidArg);
+		const bool tidConstant = tidArg >= 0 && (tid == NULL || tid->isConstant());
+		if (ComputeSelfSpecial(numConstant, special, tidConstant, tid != NULL && tidConstant ? tid->EvalExpression(NULL).GetInt() : 0)) return;
+		if (!facts.refusedAction) detail.Format(" (%s)", name);
+		facts.refusedAction = true;
+		return;
+	}
+	if (kind == ActionKind::Script)
+	{
+		const ScriptArgs args = ComputeScriptArgs(name);
+		FxExpression *script = StateParams.Get(s.ParameterIndex - 1 + args.script);
+		FxExpression *map = args.map < 0 ? NULL : StateParams.Get(s.ParameterIndex - 1 + args.map);
+		const bool scriptConstant = script != NULL && script->isConstant(), mapConstant = map != NULL && map->isConstant();
+		if (ComputeScriptCallFixed(args, scriptConstant, mapConstant, mapConstant ? map->EvalExpression(NULL).GetInt() : 0))
+			c.scripts.push_back(-int(script->EvalExpression(NULL).GetName()));
+		else facts.computedScript = true;
+		return;
+	}
 	if (kind != ActionKind::Spawner) return;
 	FxExpression *x = StateParams.Get(s.ParameterIndex - 1);
 	const PClass *spawned = (x != NULL && x->isConstant()) ? x->EvalExpression(NULL).GetClass() : NULL;
 	if (spawned == NULL || !(GetDefaultByType(spawned)->fua_flags & FUAF_EFFECT)) facts.spawnsActor = true;
-	else spawns.push_back(spawned);
+	else c.spawns.push_back(spawned);
 }
 
 void Judge(EffectClass &c)
@@ -156,12 +249,12 @@ void Judge(EffectClass &c)
 		const FActorInfo *info = p->ActorInfo;
 		if (info == NULL) continue;
 		if (info->FuaLightAssociations != nullptr) facts.hasLights = true;
-		for (int i = 0; i < info->NumOwnedStates; i++) JudgeState(info->OwnedStates[i], facts, detail, c.spawns);
+		for (int i = 0; i < info->NumOwnedStates; i++) JudgeState(info->OwnedStates[i], facts, detail, c);
 		if (OwnsSpecialCall(p)) facts.callsSpecial = true;
 	}
 	facts.particleTrail = c.defaults->effects != 0;
 	const Refusal refusal = ComputeVerdict(facts);
-	c.eligible = refusal == Refusal::None;
+	c.eligible = c.staticEligible = refusal == Refusal::None;
 	if (!c.eligible)
 		Printf(TEXTCOLOR_ORANGE "FUA_EFFECT %s stays an actor: %s%s.\n", c.type->TypeName.GetChars(), ComputeRefusalText(refusal),
 			refusal == Refusal::Action ? detail.GetChars() : "");
@@ -204,8 +297,61 @@ void JudgeAllOnce()
 	for (size_t i = 0; i < g_classes.size(); i++)
 	{
 		if (eligible[i] == g_classes[i].eligible) continue;
-		g_classes[i].eligible = false;
+		g_classes[i].eligible = g_classes[i].staticEligible = false;
 		Printf(TEXTCOLOR_ORANGE "FUA_EFFECT %s stays an actor: %s.\n", g_classes[i].type->TypeName.GetChars(), ComputeRefusalText(Refusal::SpawnsRefused));
+	}
+}
+
+// [Doruk-Aksoy] The verdict on script `number` in this level's modules, a script none holds running nothing for a record as for an actor.
+ScriptScan ScanScript(int number)
+{
+	FBehavior *module = NULL;
+	const ScriptPtr *ptr = FBehavior::StaticFindScript(number, module);
+	if (ptr == NULL) return { ScriptFault::None, 0 };
+	const uint8_t *data = reinterpret_cast<const uint8_t *>(module->Ofs2PC(0));
+	return ComputeScriptScan(data, size_t(module->GetDataSize()), ptr->Address, module->GetFormat() == ACS_LittleEnhanced);
+}
+
+// [Doruk-Aksoy] Each class's verdict on this level, once its modules are loaded: a class whose script is not cosmetic here stays an actor, and so does each that spawns it.
+void JudgeLevelOnce()
+{
+	if (g_judgedLevel) return;
+	JudgeAllOnce();
+	g_judgedLevel = true;
+	std::map<int, ScriptScan> scans;
+	std::vector<bool> eligible, scriptsOk;
+	std::vector<std::vector<size_t>> spawns(g_classes.size());
+	for (size_t i = 0; i < g_classes.size(); i++)
+	{
+		EffectClass &c = g_classes[i];
+		c.material = zx::actormaterials::StartMaterial(c.defaults);
+		bool ok = true;
+		for (size_t k = 0; ok && c.staticEligible && k < c.scripts.size(); k++)
+		{
+			const int number = c.scripts[k];
+			if (scans.find(number) == scans.end()) scans[number] = ScanScript(number);
+			const ScriptScan &scan = scans[number];
+			ok = scan.fault == ScriptFault::None;
+			if (ok || c.warned) continue;
+			c.warned = true;
+			FString script;
+			if (number < 0) script.Format("\"%s\"", FName(ENamedName(-number)).GetChars());
+			else script.Format("%d", number);
+			Printf(TEXTCOLOR_ORANGE "FUA_EFFECT %s stays an actor on this level: script %s %s (p-code %d).\n", c.type->TypeName.GetChars(),
+				script.GetChars(), ComputeScriptFaultText(scan.fault), scan.op);
+		}
+		scriptsOk.push_back(ok);
+		eligible.push_back(c.staticEligible && ok);
+		for (const PClass *spawned : c.spawns) spawns[i].push_back(ClassOf(spawned).index);
+	}
+	ComputeRefuseSpawners(eligible, spawns);
+	for (size_t i = 0; i < g_classes.size(); i++)
+	{
+		EffectClass &c = g_classes[i];
+		c.eligible = eligible[i];
+		if (c.eligible || !c.staticEligible || !scriptsOk[i] || c.warned) continue;
+		c.warned = true;
+		Printf(TEXTCOLOR_ORANGE "FUA_EFFECT %s stays an actor on this level: %s.\n", c.type->TypeName.GetChars(), ComputeRefusalText(Refusal::SpawnsRefused));
 	}
 }
 
@@ -215,6 +361,7 @@ AActor *StandInFor(EffectClass &c)
 	{
 		AActor *a = static_cast<AActor *>(const_cast<PClass *>(c.type)->CreateNew());
 		a->Park();
+		zx::actormaterials::InitActor(a);
 		a->flags |= MF_NOSECTOR | MF_NOBLOCKMAP;
 		a->state = a->SpawnState;
 		a->Sector = &sectors[0];
@@ -238,15 +385,18 @@ void Store(const AActor *a, Effect &e)
 #undef ZX_EFFECT_STORE
 }
 
-bool Named(AActor *a)
+// [Doruk-Aksoy] Whether an effect actor stays one: a TID, a master or a tracer could still reach it, or it holds a material its class does not.
+bool Kept(AActor *a, const EffectClass &c)
 {
-	return a->tid != 0 || a->master != NULL || a->tracer != NULL;
+	return a->tid != 0 || a->master != NULL || a->tracer != NULL || ComputeOwnMaterial(a->fua_material, a->fua_materialSlot, c.material);
 }
 
 bool CanAdopt(AActor *a)
 {
 	if (a->state == NULL) return false;
-	return ComputeAdoptable(fua_effects, zx::net::IsServer(), ClassOf(a->GetClass()).eligible, Named(a));
+	JudgeLevelOnce();
+	const EffectClass &c = ClassOf(a->GetClass());
+	return ComputeAdoptable(fua_effects, zx::net::IsServer(), c.eligible, Kept(a, c));
 }
 
 void Evict()
@@ -273,6 +423,11 @@ void Adopt(AActor *a)
 #define ZX_EFFECT_TAKE(m) e.m = a->m;
 	ZX_EFFECT_FIELDS(ZX_EFFECT_TAKE)
 #undef ZX_EFFECT_TAKE
+	for (size_t k = 0; k < kEffectTokens; k++)
+	{
+		AInventory *held = k < c.tokens.size() ? a->FindInventory(c.tokens[k]) : NULL;
+		e.tokens[k] = held != NULL ? held->Amount : 0;
+	}
 	e.serial = zx::gamecopy::kNoId;
 	e.noDelay = (a->flags7 & MF7_HANDLENODELAY) != 0;
 	e.dead = false;
@@ -314,6 +469,7 @@ template <class Fn> bool Run(size_t i, Fn fn)
 	AActor *a = StandInFor(*g_pool[i].cls);
 	Load(g_pool[i], a);
 	g_standIn = a;
+	g_running = i;
 	fn(a);
 	g_standIn = NULL;
 	if (a->ObjectFlags & OF_EuthanizeMe)
@@ -326,9 +482,21 @@ template <class Fn> bool Run(size_t i, Fn fn)
 	return !g_pool[i].dead;
 }
 
-void Relocate(Effect &e)
+// [Doruk-Aksoy] Whether (x, y) lies strictly in front of each of the subsector's segs, the side test flooring so a point on one fails.
+bool FrontOfEverySeg(const subsector_t &ss, fixed_t x, fixed_t y)
 {
-	e.subsector = R_PointInSubsector(e.x, e.y);
+	for (DWORD k = 0; k < ss.numlines; k++)
+	{
+		const seg_t &seg = ss.firstline[k];
+		if (DMulScale32(y - seg.v1->y, seg.v2->x - seg.v1->x, seg.v1->x - x, seg.v2->y - seg.v1->y) >= 0) return false;
+	}
+	return true;
+}
+
+// [Doruk-Aksoy] The effect's subsector, sector and planes where it stands, its subsector given when the caller found it already.
+void Relocate(Effect &e, subsector_t *found = NULL)
+{
+	e.subsector = found != NULL ? found : R_PointInSubsector(e.x, e.y);
 	e.Sector = e.subsector->sector;
 	e.floorz = e.Sector->floorplane.ZatPoint(e.x, e.y);
 	e.ceilingz = e.Sector->ceilingplane.ZatPoint(e.x, e.y);
@@ -405,6 +573,14 @@ bool MoveXY(size_t i)
 	m.z = e.z.Raw();
 	m.height = d->height.Raw();
 	m.maxStep = d->MaxStepHeight.Raw();
+	subsector_t *end = R_PointInSubsector(e.x + dx, e.y + dy);
+	if (ComputeSkipsLineTrace(end == e.subsector, end == e.subsector && FrontOfEverySeg(*end, e.x + dx, e.y + dy), po_NumPolyobjs > 0))
+	{
+		e.x += dx;
+		e.y += dy;
+		Relocate(e, end);
+		return true;
+	}
 	LineHit hit = LineHit::Pass;
 	const line_t *hitLine = NULL;
 	fixed_t hitFrac = 0;
@@ -425,7 +601,7 @@ bool MoveXY(size_t i)
 	{
 		e.x += dx;
 		e.y += dy;
-		Relocate(e);
+		Relocate(e, end);
 		return true;
 	}
 	if (hit == LineHit::Sky)
@@ -489,7 +665,7 @@ bool MoveZ(size_t i, fixed_t oldFloorz)
 	Effect &e = g_pool[i];
 	const AActor *d = e.cls->defaults;
 	const bool noGravity = !!(e.flags & MF_NOGRAVITY);
-	const fixed_t gravity = noGravity ? fixed_t(0) : fixed_t(level.gravity * e.Sector->gravity * FIXED2FLOAT(d->gravity) * 81.92);
+	const fixed_t gravity = noGravity ? fixed_t(0) : fixed_t(level.gravity * e.Sector->gravity * FIXED2FLOAT(e.gravity) * 81.92);
 	ZState s = { e.z.Raw(), e.velz.Raw() };
 	const PlaneHit hit = ComputeZMove(s, gravity.Raw(), noGravity, e.floorz.Raw(), e.ceilingz.Raw(), d->height.Raw(), oldFloorz.Raw());
 	e.z = fixed_t::FromRaw(s.z);
@@ -597,7 +773,9 @@ RunScope::~RunScope()
 
 bool DrawsApart(AActor *actor)
 {
-	return ComputeDrawsApart(ClassOf(actor->GetClass()).eligible, Named(actor));
+	JudgeLevelOnce();
+	const EffectClass &c = ClassOf(actor->GetClass());
+	return ComputeDrawsApart(c.eligible, Kept(actor, c));
 }
 
 bool TryAdopt(DThinker *thinker)
@@ -650,6 +828,7 @@ void Clear()
 {
 	JudgeAllOnce();
 	Drop();
+	g_judgedLevel = false;
 }
 
 void Forget()
@@ -657,6 +836,7 @@ void Forget()
 	Drop();
 	g_classes.clear();
 	g_judgedAll = false;
+	g_judgedLevel = false;
 	g_specialOwners.Clear();
 	g_specialOwnersBuilt = false;
 }
@@ -665,6 +845,16 @@ bool DestroyStandIn(AActor *actor)
 {
 	if (actor == NULL || actor != g_standIn) return false;
 	actor->ObjectFlags |= OF_EuthanizeMe;
+	return true;
+}
+
+bool StandInToken(const AActor *self, const PClass *type, int *&slot)
+{
+	slot = NULL;
+	if (self == NULL || self != g_standIn) return false;
+	Effect &e = g_pool[g_running];
+	for (size_t k = 0; k < e.cls->tokens.size() && k < kEffectTokens; k++)
+		if (e.cls->tokens[k] == type) slot = &e.tokens[k];
 	return true;
 }
 
@@ -750,6 +940,7 @@ void PrintRow(const PClass *type, const char *kind, fixed_t x, fixed_t y, fixed_
 DIAG_ONLY_CCMD(fua_dev_effects)
 {
 	using namespace zx::effects;
+	JudgeLevelOnce();
 	Printf("effects: %d live, %d peak, %u adopted, %u evicted, %s\n", g_live, g_peak, g_adopted, g_evicted, fua_effects ? "on" : "off");
 	for (const EffectClass &c : g_classes)
 		Printf("  %s: %s, %u adopted\n", c.type->TypeName.GetChars(), c.eligible ? "effect" : "actor", c.adopted);

@@ -5,12 +5,12 @@
 
 namespace zx { namespace mcp {
 
-const char *const kTicZones[kTicZoneCount] = { "sim/gticker", "sim/pticker", "sim/thinkers", "sim/effects", "sim/specials" };
+const char *const kTicZones[kTicZoneCount] = { "sim/gticker", "sim/pticker", "sim/thinkers", "sim/effects", "sim/specials", "sim/fxpool" };
 
 namespace {
 
 // [rc4l] The report's key for each phase, in kTicZones' order.
-const char *const kTicKeys[kTicZoneCount] = { "total", "pticker", "thinkers", "effects", "specials" };
+const char *const kTicKeys[kTicZoneCount] = { "total", "pticker", "thinkers", "effects", "specials", "fxpool" };
 
 } // namespace
 
