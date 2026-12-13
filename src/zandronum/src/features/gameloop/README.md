@@ -44,7 +44,8 @@ HUD recorded for the frames drawn beside it. It sits above `features/gamecopy`, 
 
 - `d_net.cpp` `TryRunTics`: each tic is `RunTic`; `Net_TicsDue` (the tics due, input taken, none run) and
   `Net_PendingLocalTurn` (the turn built and not yet shown, which `R_InterpolateView` adds beside a tic).
-  `NetUpdate` holds the input made ahead to `ComputeTicBacklogLimit` while `TicsRunThreaded`.
+  `NetUpdate` holds the input made ahead to `ComputeTicBacklogLimit` while `TicsRunThreaded`, which
+  `ComputeTicsRunThreaded` keeps to single player, the only branch that runs `GameThreadFrame`.
 - `d_main.cpp` `D_RunFrame`: `GameThreadFrame` first in the single-player branch, the frame-top work that can load
   wads or maps or answer RPCs only with no tic in flight, and `FinishInFlight` before a quit or a restart;
   `D_Display` defers a mode or view size change while one is in flight.
