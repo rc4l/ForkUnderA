@@ -53,8 +53,9 @@ script's result, a user variable the server set) comes out as that machine has i
 on each frame it enters, including a frame it passed between two snapshots, once each. The script's activator
 is the client's own actor behind the mirror at level 2, and the mirror itself at level 3, as for a script the
 server starts with <code>ACS_ExecuteAlways</code>.</li>
-<li>A mirror runs it only for a constant script name, and not for a class whose arguments call a special or
-<code>CallACS</code> anywhere in its frames, as those would run on the client.</li>
+<li>A computed script name, such as <code>GetTag()</code>, and an argument that calls <code>CallACS</code>
+are worked out on the client with the mirror's own values, as a legacy client's copy works them out. The
+server counts a class as cosmetic only when its script name is a constant <code>CLIENTSIDE</code> one.</li>
 <li><strong>A mirror that does not animate runs nothing.</strong> A far mirror, past the tiers
 <code>fua_csnap_localanim</code> animates, holds its frame, so a client can miss a run. Use it for effects a
 missed run does not spoil, never for a script that leaves state a later frame needs, such as tokens or
