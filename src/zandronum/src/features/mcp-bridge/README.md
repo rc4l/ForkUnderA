@@ -104,7 +104,7 @@ hello    {"t":"hello","engine":"forkundera","bridge":"2.0.0","pid":N,"caps":[...
   ablation — measure a scene, perturb it with everything else held constant, diff → a *causal*
   frametime delta attributed to CPU (sim) vs GPU-ish (render).
 - **Per-tic sim profiling**: `perf.ticprof {tics}` → async `ticprof` event with a per-tic array of
-  `{total, pticker, thinkers, effects, specials}` milliseconds (`mcp_ticprof.{h,cpp}`), read once a tic from
+  `{total, pticker, thinkers, effects, specials, fxpool}` milliseconds (`mcp_ticprof.{h,cpp}`; `fxpool` is FUA_EFFECT's records), read once a tic from
   `features/telemetry`'s `sim/` zones, so it errs while `fua_telemetry` is off. `total` is the whole `G_Ticker` including net-command execution, so a cheat like
   `kill monsters` shows up in the tic that runs it. Combine with `sim.pause` + `sim.step` to dissect
   a specific tic — this is how the kill-storm tic train was decomposed without external samplers.

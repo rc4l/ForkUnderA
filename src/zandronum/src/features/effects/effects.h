@@ -8,6 +8,7 @@
 #include "features/effects/computation/effects_compute.h"
 
 class AActor;
+struct PClass;
 struct line_t;
 class DThinker;
 class FRandom;
@@ -50,6 +51,9 @@ bool DestroyStandIn(AActor *actor);
 
 // [Doruk-Aksoy] Whether this actor stands in for a record running now, which A_Countdown and A_Die end by EndStandIn.
 bool IsStandIn(const AActor *actor);
+
+// [Doruk-Aksoy] For the inventory actions: true when `self` stands in for a running record, `slot` then that record's amount of token `type`, NULL for one its class does not keep.
+bool StandInToken(const AActor *self, const PClass *type, int *&slot);
 
 // [Doruk-Aksoy] Ends the running record as a missile's explosion does: its mark on the line struck or the plane it rests on, stopped, its death sound where it is, then its Death state.
 void EndStandIn(AActor *standIn, line_t *line = NULL);

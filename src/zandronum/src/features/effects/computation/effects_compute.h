@@ -11,8 +11,38 @@
 
 namespace zx { namespace effects {
 
-// [Doruk-Aksoy] What an action does to an effect: refused, run as it is, a spawn of another class, or one of the two that end it.
-enum class ActionKind { Refused, Plain, Spawner, Countdown, Die };
+// [Doruk-Aksoy] What an action does to an effect: refused, run as it is, a spawn of another class, one of the two that end it, a script run, or one on its own inventory tokens.
+enum class ActionKind { Refused, Plain, Spawner, Countdown, Die, Script, Token, Special };
+
+// [Doruk-Aksoy] How many inventory token classes a record keeps the amounts of.
+const size_t kEffectTokens = 4;
+
+// [Doruk-Aksoy] The arguments a token action names its item and its owner by, item -1 for any other action.
+struct TokenArgs { int item; int owner; };
+
+// [Doruk-Aksoy] Those of the token action of this name, case ignored.
+TokenArgs ComputeTokenArgs(const char *name);
+
+// [Doruk-Aksoy] Whether a token action's call is one a record can keep: a constant item whose class is plain Inventory, on its own owner (a constant AAPTR_DEFAULT).
+bool ComputeTokenUsable(bool itemConstant, bool plainInventory, bool ownerConstant, int owner);
+
+// [Doruk-Aksoy] A token's amount after A_GiveInventory gives `given` (0 gives 1), as a held plain Inventory takes more up to its MaxAmount and a new one starts at what is given.
+int ComputeTokenGive(int have, int given, int maxAmount, bool unlimitedPickup);
+
+// [Doruk-Aksoy] A token's amount after A_TakeInventory takes `taken`, 0 or at least what is held taking all.
+int ComputeTokenTake(int have, int taken);
+
+// [Doruk-Aksoy] Whether A_JumpIfInventory jumps: a held token of at least `want`, or with `want` 0 of its MaxAmount.
+bool ComputeTokenReached(int have, int maxAmount, int want);
+
+// [Doruk-Aksoy] The line specials an effect may call on itself, as actionspecials.h numbers them.
+const int kSpecialThrustThing = 72, kSpecialThrustThingZ = 128;
+
+// [Doruk-Aksoy] Which of a special's arguments (from 0) names its TID when an effect may call it on itself, -1 when it may not call it.
+int ComputeSelfSpecialTidArg(int special);
+
+// [Doruk-Aksoy] Whether an A_CallSpecial a record can run: a constant special it may call, its TID a constant 0, its own.
+bool ComputeSelfSpecial(bool specialConstant, int special, bool tidConstant, int tid);
 
 // [Doruk-Aksoy] The kind of the DECORATE action of this name, case ignored, Refused for any outside the list.
 ActionKind ComputeActionKind(const char *name);
@@ -26,10 +56,30 @@ struct ClassFacts
 	bool spawnsActor = false;    // a spawn whose class is not a constant FUA_EFFECT class
 	bool callsSpecial = false;   // an argument that runs a line special or a script
 	bool particleTrail = false;  // a rocket or grenade trail
+	bool loopingSound = false;   // a sound action that may loop
+	bool computedScript = false; // a script named by an expression, or run on another map
 };
 
 // [Doruk-Aksoy] Why a class stays an actor, the first that applies in this order.
-enum class Refusal { None, NativeBase, Lights, Action, SpawnsActor, SpecialCall, ParticleTrail, SpawnsRefused };
+enum class Refusal { None, NativeBase, Lights, Action, SpawnsActor, SpecialCall, ParticleTrail, LoopingSound, ComputedScript, SpawnsRefused };
+
+// [Doruk-Aksoy] The arguments a script action names its script and its map by, map -1 for one that runs on this map alone.
+struct ScriptArgs { int script; int map; };
+
+// [Doruk-Aksoy] Those of the script action of this name, case ignored, script -1 for any other action.
+ScriptArgs ComputeScriptArgs(const char *name);
+
+// [Doruk-Aksoy] Whether a script action's call is one a level's scan can judge: its script a constant, and its map a constant 0 or none.
+bool ComputeScriptCallFixed(const ScriptArgs &args, bool scriptConstant, bool mapConstant, int map);
+
+// [Doruk-Aksoy] An argument of a sound action that can make it loop: its index, and the bit that loops it in an int argument, 0 for a bool one.
+struct LoopArg { int index; int bit; };
+
+// [Doruk-Aksoy] The arguments that can make the sound action of this name loop, case ignored, none for any other action.
+std::vector<LoopArg> ComputeSoundLoopArgs(const char *name);
+
+// [Doruk-Aksoy] Whether that argument loops the sound, one whose value is not constant counted as looping.
+bool ComputeArgLoops(const LoopArg &arg, bool constant, int value);
 
 // [Doruk-Aksoy] The class's verdict from its facts.
 Refusal ComputeVerdict(const ClassFacts &facts);
@@ -42,6 +92,9 @@ bool ComputeAdoptable(bool enabled, bool server, bool eligible, bool named);
 
 // [Doruk-Aksoy] Whether an effect actor draws from the effects' stream, as its record would: its class eligible and nothing naming it; any other draws from the game's.
 bool ComputeDrawsApart(bool eligible, bool named);
+
+// [Doruk-Aksoy] Whether an actor holds a material of its own (one up, 0 for none) or uniform values of its own (a slot), which a record, drawn with its class's, cannot keep.
+bool ComputeOwnMaterial(int material, int slot, int classMaterial);
 
 // [Doruk-Aksoy] Refuses each eligible class that spawns a refused one, spawns[i] holding the indexes class i spawns, until none is left.
 void ComputeRefuseSpawners(std::vector<bool> &eligible, const std::vector<std::vector<size_t>> &spawns);
@@ -78,6 +131,9 @@ struct Mover
 // [Doruk-Aksoy] A line passed, a line that stops the move, or a sky the missile vanishes into.
 enum class LineHit { Pass, Block, Sky };
 LineHit ComputeLineHit(const LineFacts &line, const Mover &mover);
+
+// [Doruk-Aksoy] Whether a move skips its line trace: it ends in the subsector it starts in and strictly in front of each of its segs, so inside its convex shape (past a one-sided wall BSP still names that subsector), on a level with no polyobject, whose lines sit inside subsectors.
+bool ComputeSkipsLineTrace(bool endsInStartSubsector, bool frontOfEverySeg, bool levelHasPolyobjects);
 
 // [Doruk-Aksoy] The fraction of a blocked move an effect stops at, a unit short of where it struck so it stays on its side.
 int64_t ComputeBackedFrac(int64_t fracRaw, int64_t moveLengthRaw);

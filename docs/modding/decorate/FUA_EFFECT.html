@@ -71,8 +71,13 @@ effect that falls. A subclass inherits the mark.</p>
 </thead>
 <tbody>
 <tr><td>Looks</td><td><code>A_FadeOut</code>, <code>A_FadeIn</code>, <code>A_FadeTo</code>, <code>A_SetScale</code>, <code>A_SetRoll</code>, <code>A_SetAngle</code>, <code>A_SetPitch</code>, <code>A_SetRenderStyle</code>, <code>A_SetTranslucent</code></td></tr>
-<tr><td>Motion</td><td><code>A_ChangeVelocity</code>, <code>A_ScaleVelocity</code>, <code>A_Stop</code></td></tr>
+<tr><td>Motion</td><td><code>A_ChangeVelocity</code>, <code>A_ScaleVelocity</code>, <code>A_Stop</code>, <code>A_SetGravity</code>, <code>A_Gravity</code>, <code>A_LowGravity</code>, <code>A_NoGravity</code></td></tr>
 <tr><td>Flow</td><td><code>A_Jump</code>, <code>A_JumpIf</code> (with <code>GetCVar</code> and the other read-only expressions), <code>A_SetTics</code></td></tr>
+<tr><td>Checks</td><td><code>A_CheckSight</code>, <code>A_CheckSightOrRange</code>, <code>A_CheckRange</code>, <code>A_CheckFloor</code>, <code>A_CheckCeiling</code></td></tr>
+<tr><td>Sounds</td><td><code>A_PlaySound</code>, <code>A_PlaySoundEx</code>, <code>A_StartSound</code>, <code>A_StartSoundIfNotSame</code>, <code>A_StopSound</code>, <code>A_StopSoundEx</code>, <code>A_StopSounds</code>, played where the effect is; a sound that may loop keeps the class an actor</td></tr>
+<tr><td>Scripts</td><td><code>ACS_NamedExecute</code>, <code>ACS_NamedExecuteAlways</code> and <code>ACS_NamedExecuteWithResult</code> of a named script on this map, when the script is cosmetic (below)</td></tr>
+<tr><td>Tokens</td><td><code>A_GiveInventory</code>, <code>A_TakeInventory</code> and <code>A_JumpIfInventory</code> of a named plain <code>Inventory</code> class on the effect itself, at most four classes; the effect keeps each amount as an actor would</td></tr>
+<tr><td>Specials</td><td><code>ThrustThing</code> and <code>ThrustThingZ</code> on the effect itself, a TID of 0</td></tr>
 <tr><td>Spawns</td><td><code>A_SpawnParticle</code>; <code>A_SpawnItem</code>, <code>A_SpawnItemEx</code> and <code>A_CustomMissile</code> of a named <code>FUA_EFFECT</code> class</td></tr>
 <tr><td>Endings</td><td><code>A_Countdown</code> (into <code>Death</code> when <code>ReactionTime</code> runs out) and <code>A_Die</code></td></tr>
 </tbody>
@@ -89,10 +94,28 @@ warning in the console, when it:</p>
 <li>has an argument that runs a line special or a script (<code>ACS_NamedExecuteWithResult</code>, say);</li>
 <li>has a dynamic light, from GLDEFS or a state's <code>Light</code>;</li>
 <li>inherits from a built-in class other than <code>Actor</code>;</li>
-<li>or has a rocket or grenade trail.</li>
+<li>has a rocket or grenade trail;</li>
+<li>plays a sound that may loop: a looping argument or flag, or one an expression gives;</li>
+<li>runs a script named by an expression, or on another map;</li>
+<li>gives, takes or checks an item that is not a plain <code>Inventory</code> class, on another actor, or past four item classes;</li>
+<li>or calls any other line special as an action, or a thrust on another TID.</li>
 </ul>
+<h3 id="cosmetic-scripts">Cosmetic scripts</h3>
+<p>A script an effect runs must be cosmetic: every path through it finishes at once and touches nothing but its own
+variables and the effect's own state. It may use numbers, arithmetic, <code>GetCVar</code>, <code>if</code> and
+<code>switch</code>, and <code>SetActorState(0, ...)</code>; anything else, a <code>Delay</code>, or
+<code>SetActorState</code> on another TID keeps the class an actor. Each map brings its own scripts, so this is checked
+on each map, with one warning, and a class that spawns such a class stays an actor on that map too. This script
+qualifies:</p>
+<pre><code>script "EffectsThrottle" (void)
+{
+    if (GetCVar("my_effects") == 1)
+        SetActorState(0, "Reduced");
+}</code></pre>
+<p>An effect runs its script at once, where an actor would run it at the scripts' next turn in the same tic.</p>
 <p>A single effect also stays an actor when it has a TID, a master or a tracer, since something could still reach it
-through them. An actor that stays one works exactly as without the mark.</p>
+through them, or when a script gave it a <code>fua_Material</code> other than its class's. An effect draws with its
+class's <code>fua_Material</code>. An actor that stays one works exactly as without the mark.</p>
 <h2 id="how-it-moves">How it moves</h2>
 <ul>
 <li><code>+NOINTERACTION</code>: it only moves by its velocity.</li>
@@ -117,7 +140,7 @@ class's verdict, <code>effect</code> or <code>actor</code>; <code>fua_dev_effect
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="../decorate/A_fua_Unstick.html"><span>Previous</span>A_fua_Unstick</a><a class="pn next" href="../decorate/Attack_hitbox.html"><span>Next</span>Attack hitbox</a></nav>
     <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/decorate/FUA_EFFECT.html">Page source</a></footer>
   </main>
-  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#the-short-version">The short version</a></li><li class="l2"><a href="#what-the-combo-sets">What the combo sets</a></li><li class="l2"><a href="#what-an-effect-may-do">What an effect may do</a></li><li class="l2"><a href="#when-a-class-stays-an-actor">When a class stays an actor</a></li><li class="l2"><a href="#how-it-moves">How it moves</a></li><li class="l2"><a href="#random-numbers">Random numbers</a></li><li class="l2"><a href="#checking-your-classes">Checking your classes</a></li></ul></nav></aside>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#the-short-version">The short version</a></li><li class="l2"><a href="#what-the-combo-sets">What the combo sets</a></li><li class="l2"><a href="#what-an-effect-may-do">What an effect may do</a></li><li class="l2"><a href="#when-a-class-stays-an-actor">When a class stays an actor</a></li><li class="l3"><a href="#cosmetic-scripts">Cosmetic scripts</a></li><li class="l2"><a href="#how-it-moves">How it moves</a></li><li class="l2"><a href="#random-numbers">Random numbers</a></li><li class="l2"><a href="#checking-your-classes">Checking your classes</a></li></ul></nav></aside>
 </div>
 <script src="../assets/search.js"></script>
 <script src="../assets/app.js"></script>

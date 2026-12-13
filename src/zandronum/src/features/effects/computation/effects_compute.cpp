@@ -4,7 +4,9 @@
 #include "features/effects/computation/effects_compute.h"
 
 #include <cctype>
+#include <climits>
 #include <cstddef>
+#include <vector>
 
 namespace zx { namespace effects {
 
@@ -12,7 +14,7 @@ namespace {
 
 struct NamedKind { const char *name; ActionKind kind; };
 
-// [Doruk-Aksoy] Each changes only how the effect looks or moves, picks its next state, or spawns another effect.
+// [Doruk-Aksoy] Each changes only how the effect looks, sounds or moves, picks its next state by what it reads, or spawns another effect.
 const NamedKind kActions[] =
 {
 	{ "A_FadeOut", ActionKind::Plain }, { "A_FadeIn", ActionKind::Plain }, { "A_FadeTo", ActionKind::Plain },
@@ -21,8 +23,35 @@ const NamedKind kActions[] =
 	{ "A_ChangeVelocity", ActionKind::Plain }, { "A_ScaleVelocity", ActionKind::Plain }, { "A_Stop", ActionKind::Plain },
 	{ "A_Jump", ActionKind::Plain }, { "A_JumpIf", ActionKind::Plain }, { "A_SetTics", ActionKind::Plain },
 	{ "A_SpawnParticle", ActionKind::Plain },
+	{ "A_CheckSight", ActionKind::Plain }, { "A_CheckSightOrRange", ActionKind::Plain }, { "A_CheckRange", ActionKind::Plain },
+	{ "A_CheckFloor", ActionKind::Plain }, { "A_CheckCeiling", ActionKind::Plain },
+	{ "A_PlaySound", ActionKind::Plain }, { "A_PlaySoundEx", ActionKind::Plain }, { "A_StartSound", ActionKind::Plain },
+	{ "A_StartSoundIfNotSame", ActionKind::Plain }, { "A_StopSound", ActionKind::Plain }, { "A_StopSoundEx", ActionKind::Plain },
+	{ "A_StopSounds", ActionKind::Plain },
 	{ "A_SpawnItem", ActionKind::Spawner }, { "A_SpawnItemEx", ActionKind::Spawner }, { "A_CustomMissile", ActionKind::Spawner },
 	{ "A_Countdown", ActionKind::Countdown }, { "A_Die", ActionKind::Die },
+	{ "ACS_NamedExecute", ActionKind::Script }, { "ACS_NamedExecuteAlways", ActionKind::Script },
+	{ "ACS_NamedExecuteWithResult", ActionKind::Script },
+	{ "A_SetGravity", ActionKind::Plain }, { "A_Gravity", ActionKind::Plain }, { "A_LowGravity", ActionKind::Plain },
+	{ "A_NoGravity", ActionKind::Plain },
+	{ "A_GiveInventory", ActionKind::Token }, { "A_TakeInventory", ActionKind::Token }, { "A_JumpIfInventory", ActionKind::Token },
+	{ "A_CallSpecial", ActionKind::Special },
+};
+
+struct NamedToken { const char *name; TokenArgs args; };
+
+// [Doruk-Aksoy] Each takes its item first, and its owner after the amount, the jump's state or the take's flags.
+const NamedToken kTokens[] =
+{
+	{ "A_GiveInventory", { 0, 2 } }, { "A_TakeInventory", { 0, 3 } }, { "A_JumpIfInventory", { 0, 3 } },
+};
+
+struct NamedScript { const char *name; ScriptArgs args; };
+
+// [Doruk-Aksoy] Each takes the script's name first, and all but the result's form the map second.
+const NamedScript kScripts[] =
+{
+	{ "ACS_NamedExecute", { 0, 1 } }, { "ACS_NamedExecuteAlways", { 0, 1 } }, { "ACS_NamedExecuteWithResult", { 0, -1 } },
 };
 
 bool SameName(const char *a, const char *b)
@@ -31,6 +60,20 @@ bool SameName(const char *a, const char *b)
 		if (std::tolower((unsigned char)*a) != std::tolower((unsigned char)*b)) return false;
 	return *a == *b;
 }
+
+// [Doruk-Aksoy] CHAN_LOOP, and CHANF_LOOP, which has the same value.
+const int kLoopBit = 256;
+
+struct NamedLoops { const char *name; LoopArg args[2]; int count; };
+
+// [Doruk-Aksoy] A_PlaySound's slot and looping, A_PlaySoundEx's looping, and each A_StartSound's slot and flags.
+const NamedLoops kSoundLoops[] =
+{
+	{ "A_PlaySound", { { 1, kLoopBit }, { 3, 0 } }, 2 },
+	{ "A_PlaySoundEx", { { 2, 0 }, { 0, 0 } }, 1 },
+	{ "A_StartSound", { { 1, kLoopBit }, { 2, kLoopBit } }, 2 },
+	{ "A_StartSoundIfNotSame", { { 2, kLoopBit }, { 3, kLoopBit } }, 2 },
+};
 
 const int64_t kUnit = 65536;
 const int64_t kStopSpeed = 0x1000;
@@ -45,6 +88,77 @@ ActionKind ComputeActionKind(const char *name)
 	return ActionKind::Refused;
 }
 
+std::vector<LoopArg> ComputeSoundLoopArgs(const char *name)
+{
+	if (name != NULL)
+		for (const NamedLoops &n : kSoundLoops)
+			if (SameName(name, n.name)) return std::vector<LoopArg>(n.args, n.args + n.count);
+	return {};
+}
+
+bool ComputeArgLoops(const LoopArg &arg, bool constant, int value)
+{
+	if (!constant) return true;
+	return arg.bit == 0 ? value != 0 : (value & arg.bit) != 0;
+}
+
+ScriptArgs ComputeScriptArgs(const char *name)
+{
+	if (name != NULL)
+		for (const NamedScript &n : kScripts)
+			if (SameName(name, n.name)) return n.args;
+	return { -1, -1 };
+}
+
+bool ComputeScriptCallFixed(const ScriptArgs &args, bool scriptConstant, bool mapConstant, int map)
+{
+	return scriptConstant && (args.map < 0 || (mapConstant && map == 0));
+}
+
+TokenArgs ComputeTokenArgs(const char *name)
+{
+	if (name != NULL)
+		for (const NamedToken &n : kTokens)
+			if (SameName(name, n.name)) return n.args;
+	return { -1, -1 };
+}
+
+int ComputeSelfSpecialTidArg(int special)
+{
+	if (special == kSpecialThrustThing) return 3;
+	if (special == kSpecialThrustThingZ) return 0;
+	return -1;
+}
+
+bool ComputeSelfSpecial(bool specialConstant, int special, bool tidConstant, int tid)
+{
+	return specialConstant && ComputeSelfSpecialTidArg(special) >= 0 && tidConstant && tid == 0;
+}
+
+bool ComputeTokenUsable(bool itemConstant, bool plainInventory, bool ownerConstant, int owner)
+{
+	return itemConstant && plainInventory && ownerConstant && owner == 0;
+}
+
+int ComputeTokenGive(int have, int given, int maxAmount, bool unlimitedPickup)
+{
+	if (given == 0) given = 1;
+	if (have <= 0) return maxAmount == 0 ? 0 : given;
+	if (have >= maxAmount && !unlimitedPickup) return have;
+	const int sum = (given > 0 && have > INT_MAX - given) ? INT_MAX : have + given;
+	return (sum > maxAmount && !unlimitedPickup) ? maxAmount : sum;
+}
+
+int ComputeTokenTake(int have, int taken)
+{
+	return (taken == 0 || taken >= have) ? 0 : have - taken;
+}
+
+bool ComputeTokenReached(int have, int maxAmount, int want)
+{
+	return have > 0 && (want > 0 ? have >= want : have >= maxAmount);
+}
+
 Refusal ComputeVerdict(const ClassFacts &facts)
 {
 	if (facts.nativeBase) return Refusal::NativeBase;
@@ -53,6 +167,8 @@ Refusal ComputeVerdict(const ClassFacts &facts)
 	if (facts.spawnsActor) return Refusal::SpawnsActor;
 	if (facts.callsSpecial) return Refusal::SpecialCall;
 	if (facts.particleTrail) return Refusal::ParticleTrail;
+	if (facts.loopingSound) return Refusal::LoopingSound;
+	if (facts.computedScript) return Refusal::ComputedScript;
 	return Refusal::None;
 }
 
@@ -66,6 +182,8 @@ const char *ComputeRefusalText(Refusal refusal)
 	case Refusal::SpawnsActor: return "it spawns a class that is not FUA_EFFECT, or one named by an expression";
 	case Refusal::SpecialCall: return "an argument runs a line special or a script";
 	case Refusal::ParticleTrail: return "it has a rocket or grenade trail";
+	case Refusal::LoopingSound: return "it plays a sound that may loop";
+	case Refusal::ComputedScript: return "it runs a script named by an expression, or on another map";
 	case Refusal::SpawnsRefused: return "it spawns an FUA_EFFECT class that stays an actor";
 	case Refusal::None: break;
 	}
@@ -80,6 +198,11 @@ bool ComputeAdoptable(bool enabled, bool server, bool eligible, bool named)
 bool ComputeDrawsApart(bool eligible, bool named)
 {
 	return eligible && !named;
+}
+
+bool ComputeOwnMaterial(int material, int slot, int classMaterial)
+{
+	return slot != 0 || material != classMaterial;
 }
 
 void ComputeRefuseSpawners(std::vector<bool> &eligible, const std::vector<std::vector<size_t>> &spawns)
@@ -130,6 +253,11 @@ LineHit ComputeLineHit(const LineFacts &line, const Mover &mover)
 		base = line.open.bottom;
 	}
 	return base + mover.height <= line.open.top ? LineHit::Pass : LineHit::Block;
+}
+
+bool ComputeSkipsLineTrace(bool endsInStartSubsector, bool frontOfEverySeg, bool levelHasPolyobjects)
+{
+	return endsInStartSubsector && frontOfEverySeg && !levelHasPolyobjects;
 }
 
 int64_t ComputeBackedFrac(int64_t fracRaw, int64_t moveLengthRaw)
