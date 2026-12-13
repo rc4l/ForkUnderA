@@ -75,10 +75,10 @@ effect that falls. A subclass inherits the mark.</p>
 <tr><td>Flow</td><td><code>A_Jump</code>, <code>A_JumpIf</code> (with <code>GetCVar</code> and the other read-only expressions), <code>A_SetTics</code></td></tr>
 <tr><td>Checks</td><td><code>A_CheckSight</code>, <code>A_CheckSightOrRange</code>, <code>A_CheckRange</code>, <code>A_CheckFloor</code>, <code>A_CheckCeiling</code></td></tr>
 <tr><td>Sounds</td><td><code>A_PlaySound</code>, <code>A_PlaySoundEx</code>, <code>A_StartSound</code>, <code>A_StartSoundIfNotSame</code>, <code>A_StopSound</code>, <code>A_StopSoundEx</code>, <code>A_StopSounds</code>, played where the effect is; a sound that may loop keeps the class an actor</td></tr>
-<tr><td>Scripts</td><td><code>ACS_NamedExecute</code>, <code>ACS_NamedExecuteAlways</code> and <code>ACS_NamedExecuteWithResult</code> of a named script on this map, when the script is cosmetic (below)</td></tr>
+<tr><td>Scripts</td><td><code>ACS_NamedExecuteAlways</code> and <code>ACS_NamedExecuteWithResult</code> of a named script on this map, when the script is cosmetic (below)</td></tr>
 <tr><td>Tokens</td><td><code>A_GiveInventory</code>, <code>A_TakeInventory</code> and <code>A_JumpIfInventory</code> of a named plain <code>Inventory</code> class on the effect itself, at most four classes; the effect keeps each amount as an actor would</td></tr>
 <tr><td>Specials</td><td><code>ThrustThing</code> and <code>ThrustThingZ</code> on the effect itself, a TID of 0</td></tr>
-<tr><td>Spawns</td><td><code>A_SpawnParticle</code>; <code>A_SpawnItem</code>, <code>A_SpawnItemEx</code> and <code>A_CustomMissile</code> of a named <code>FUA_EFFECT</code> class</td></tr>
+<tr><td>Spawns</td><td><code>A_SpawnParticle</code>; <code>A_SpawnItem</code>, <code>A_SpawnItemEx</code> and <code>A_CustomMissile</code> of a named <code>FUA_EFFECT</code> class, the last only aimed along the effect's angle (<code>CMF_AIMDIRECTION</code>)</td></tr>
 <tr><td>Endings</td><td><code>A_Countdown</code> (into <code>Death</code> when <code>ReactionTime</code> runs out) and <code>A_Die</code></td></tr>
 </tbody>
 </table>
@@ -90,13 +90,14 @@ warning in the console, when it:</p>
 <ul>
 <li>calls any other action, or a <code>{ }</code> block;</li>
 <li>spawns a class that is not <code>FUA_EFFECT</code>;</li>
+<li>calls <code>A_CustomMissile</code> aimed at its target, which spawns nothing when there is none: an effect keeps no target, so use <code>A_SpawnItemEx</code> or <code>CMF_AIMDIRECTION</code>;</li>
 <li>spawns an <code>FUA_EFFECT</code> class that itself stays an actor;</li>
 <li>has an argument that runs a line special or a script (<code>ACS_NamedExecuteWithResult</code>, say);</li>
 <li>has a dynamic light, from GLDEFS or a state's <code>Light</code>;</li>
 <li>inherits from a built-in class other than <code>Actor</code>;</li>
 <li>has a rocket or grenade trail;</li>
 <li>plays a sound that may loop: a looping argument or flag, or one an expression gives;</li>
-<li>runs a script named by an expression, or on another map;</li>
+<li>runs a script named by an expression, or on another map, or with <code>ACS_NamedExecute</code>, whose one-at-a-time rule is shared with every actor's scripts (use <code>ACS_NamedExecuteAlways</code>);</li>
 <li>gives, takes or checks an item that is not a plain <code>Inventory</code> class, on another actor, or past four item classes;</li>
 <li>or calls any other line special as an action, or a thrust on another TID.</li>
 </ul>
@@ -112,7 +113,7 @@ qualifies:</p>
     if (GetCVar("my_effects") == 1)
         SetActorState(0, "Reduced");
 }</code></pre>
-<p>An effect runs its script at once, where an actor would run it at the scripts' next turn in the same tic.</p>
+<p>An effect runs its scripts when an actor's would run: one started in the effect's first tic runs on the next tic, since a new actor's first tic comes after the scripts' turn, and one started later runs in the same tic. <code>ACS_NamedExecuteWithResult</code> runs at once for both.</p>
 <p>A single effect also stays an actor when it has a TID, a master or a tracer, since something could still reach it
 through them, or when a script gave it a <code>fua_Material</code> other than its class's. An effect draws with its
 class's <code>fua_Material</code>. An actor that stays one works exactly as without the mark.</p>
@@ -123,7 +124,7 @@ class's <code>fua_Material</code>. An actor that stays one works exactly as with
 sky unless <code>+SKYEXPLODE</code>, and bounces by its bounce flags and properties (<code>BounceFactor</code>,
 <code>WallBounceFactor</code>, <code>BounceCount</code>, the <code>Bounce.*</code> states).</li>
 <li>Anything else stops at walls, steps up to <code>MaxStepHeight</code>, rests on floors with their friction and falls
-with its <code>Gravity</code>.</li>
+with its <code>Gravity</code>. A <code>+CORPSE</code> effect that lands enters its <code>Crash</code> state, as an actor does.</li>
 <li>Effects pass through actors, polyobjects and 3D floors, and an effect resting on a lift does not ride it.</li>
 </ul>
 <p>An effect never activates a line, crossed or struck.</p>
