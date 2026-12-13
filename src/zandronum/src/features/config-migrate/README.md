@@ -13,6 +13,7 @@ Puts saved settings back to their defaults once, for configs written before this
 | 3 | `[doom.doom1.*.Autoload]`, `[doom.doom2.*.Autoload]` renamed to `doom.id.*` | Doom IWADs file under `doom.id` since uzdoom@8b0dd1376, so their autoload sections follow. |
 | 4 | `opl_core`, `snd_mididevice` | MIDI plays on FluidSynth with the bundled GeneralUser GS soundfont by default, and the OPL synth uses the Nuked OPL3 core. |
 | 5 | `fluid_reverb`, `fluid_chorus` | Music plays through ZMusic, whose FluidSynth effects start off, as in UZDoom. |
+| 6 | `r_seamless` | Seamless walls turned default on, as UZDoom's `gl_seamless` is: without its edge splits a T-junction leaves single-pixel cracks. |
 
 ## In-engine hooks
 

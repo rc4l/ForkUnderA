@@ -57,7 +57,8 @@ const bytes = wad([...mapLumps("MAP01", m), ...mapLumps("MAP02", other)]);
 - **Texture both sides of every step** unless the missing texture is the point. UZDoom closes an untextured
   upper or lower with the neighbour's plane (`HandleMissingTextures`, now baked too), so a pool whose inner
   steps have no `texturebottom` shows as flat floor in both renderers: `warpwater.mjs` showed water only
-  while the bake skipped that fill. `missingupper.mjs`/`missinglower.mjs` are the fill on purpose.
+  while the bake skipped that fill. `missingupper.mjs`/`missinglower.mjs` are the fill on purpose, and
+  `openlower.mjs` the gap UZDoom leaves open, a lower whose back floor is above the eye.
 - Any UDMF key passes straight through: `special`, `arg0..`, `texturetop/middle/bottom`, `lightlevel`,
   flags. Numbers stay bare and positions get a decimal point; a QUOTED number makes the engine drop
   the thing, and a map with no player start crashed on load.

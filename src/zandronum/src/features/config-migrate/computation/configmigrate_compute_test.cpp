@@ -142,3 +142,13 @@ TEST(ConfigMigrate, FluidSynthEffectsGoOffForConfigsSavedBeforeVersionFive)
 	EXPECT_FALSE(reverbAtFive);
 	EXPECT_GE(ComputeConfigVersion(), 5);
 }
+
+TEST(ConfigMigrate, SeamlessWallsTurnOnForConfigsSavedBeforeVersionSix)
+{
+	bool fromFive = false, fromSix = false;
+	for (const char *name : ComputeConfigResets(5)) fromFive = fromFive || strcmp(name, "r_seamless") == 0;
+	for (const char *name : ComputeConfigResets(6)) fromSix = fromSix || strcmp(name, "r_seamless") == 0;
+	EXPECT_TRUE(fromFive);
+	EXPECT_FALSE(fromSix);
+	EXPECT_GE(ComputeConfigVersion(), 6);
+}
