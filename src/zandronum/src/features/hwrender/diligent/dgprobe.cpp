@@ -47,7 +47,6 @@
 
 EXTERN_CVAR(Int, vid_backend)
 EXTERN_CVAR(Bool, fua_dg_async_pipelines)
-EXTERN_CVAR(Bool, fua_dg_verbose)
 
 // [Doruk-Aksoy] The APIs whose devices pretend they cannot start (switch names, as "vulkan,d3d12"), read from the ini before video starts, to walk the fallback on a machine where every device works.
 CVAR(String, fua_dev_fail_apis, "", CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
@@ -75,15 +74,6 @@ CUSTOM_CVAR(Int, fua_dg_slotcap, 0, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 namespace zx { namespace hwrender {
 
 static void RefreshSlotCapacity() { g_slotCapacity = ComputeCappedSlotCapacity(g_limits, fua_dg_slotcap); }
-
-void DgReport(const char *format, ...)
-{
-	if (!fua_dg_verbose) return;
-	va_list args;
-	va_start(args, format);
-	VPrintf(PRINT_HIGH, format, args);
-	va_end(args);
-}
 
 unsigned MaterialSlotCapacity() { return g_slotCapacity; }
 
@@ -113,6 +103,15 @@ const DeviceApi *ChosenDeviceApi()
 // reason this callback exists.
 // [Doruk-Aksoy] It also prints the backend's own progress and setup lines (DgReport).
 CVAR(Bool, fua_dg_verbose, false, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
+
+void DgReport(const char *format, ...)
+{
+	if (!fua_dg_verbose) return;
+	va_list args;
+	va_start(args, format);
+	VPrintf(PRINT_HIGH, format, args);
+	va_end(args);
+}
 
 // [rc4l] Messages from Diligent's own threads (its thread pool names each worker through this callback), kept for the main thread, whose console it is.
 static zx::Queue<std::string> &DiligentMessages()
