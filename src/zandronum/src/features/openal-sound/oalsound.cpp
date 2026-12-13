@@ -117,7 +117,6 @@ static void ZX_ReplayAudioFill(short *out, int frames)
 #include "r_state.h"
 #include "w_wad.h"
 #include "i_music.h"
-#include "i_musicinterns.h"
 #include "tempfiles.h"
 // [rc4l] Pure format/sizing and playback math live in dependency-free, unit-tested units.
 #include "features/openal-sound/computation/oal_format_compute.h"
@@ -568,7 +567,7 @@ class OpenALSoundStream : public SoundStream
 
 
     FileReader *Reader;
-    SoundDecoder *Decoder;
+    FSoundDecoder *Decoder;
     static bool DecoderCallback(SoundStream *_sstream, void *ptr, int length, void *user)
     {
         OpenALSoundStream *self = static_cast<OpenALSoundStream*>(_sstream);
@@ -1622,7 +1621,7 @@ bool OpenALSoundRenderer::DecodeSound(const BYTE* sfxdata, int length, DecodedSo
     FindLoopTags(sfxdata, length, &out.loopStart, &out.loopStartSet, &out.loopEnd, &out.loopEndSet);
 
     out.state = DecodedSound::Failed;
-    SoundDecoder* decoder = CreateDecoder(&reader);
+    FSoundDecoder* decoder = CreateDecoder(&reader);
     if (!decoder) return true;
 
     ChannelConfig chans;

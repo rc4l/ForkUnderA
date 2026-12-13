@@ -565,6 +565,17 @@ test("the missing-lower template sinks an untextured recess into the floor and l
   assert.equal(BOXES.MAP01.steps.vantage, "down");
 });
 
+test("the open-lower template raises an untextured sill above the eye with a red wall beyond it", async () => {
+  const { buildOpenLowerWad, VANTAGES: at, BOXES } = await import("../scenarios/openlower.mjs");
+  const [u] = textmaps(buildOpenLowerWad());
+  const [room, sill] = u.sector;
+  assert.ok(sill.heightfloor - room.heightfloor > 41, "the sill's top is above the eye");
+  assert.ok(u.sidedef.filter((s) => s.sector === 1).every((s) => !s.texturebottom), "its faces have no lower texture");
+  assert.ok(u.sidedef.some((s) => s.texturemiddle === "REDWALL"), "a red wall shows through the gap");
+  assert.equal(at[0].at.z, room.heightfloor, "the eye stands on the hall's floor");
+  assert.equal(BOXES.MAP01.gap.vantage, "sill");
+});
+
 test("the missing-upper template raises an untextured island's ceiling over the room and stands inside it looking up", async () => {
   const { buildMissingUpperWad, VANTAGES: at, SIDES } = await import("../scenarios/missingupper.mjs");
   const [u] = textmaps(buildMissingUpperWad());
@@ -719,6 +730,48 @@ test("the command-safety template ships a script and both menu kinds trying atex
   assert.match(judgeCommandSafetyFrom("x", { listed: "", refusals: 2, saved: null }).line, /writeini named no file/);
   assert.match(judgeCommandSafetyFrom("x", { listed: "", refusals: 2, saved: { file: "../fua-commandsafety", exists: true } }).line, /writeini wrote \.\.\/fua-commandsafety/);
   assert.match(judgeCommandSafetyFrom("x", { listed: "", refusals: 2, saved: { ...saved, exists: false } }).line, /which is not there/);
+});
+
+test("the property-constants template writes its integer properties with constants and a flag line after them, and judges by its markers", async () => {
+  const { buildPropertyConstantsWad, propertyConstantsDecorate, judgePropertyConstantsFrom, PROPS, PASS, FAIL } = await import("../scenarios/propertyconstants.mjs");
+  const lumps = readWad(buildPropertyConstantsWad());
+  assert.equal(lumps.find((l) => l.name === "DECORATE").data.toString(), propertyConstantsDecorate());
+  const dec = propertyConstantsDecorate();
+  for (const p of PROPS) assert.match(dec, new RegExp(`\\t${p.name} ${p.text.replace(/[()|]/g, "\\$&")}\\n`));
+  assert.match(dec, /ZX_PC_MAGIC \| 1073741824\n\t[^\n]*\n\t[^\n]*\n\t[^\n]*\n\t-SOLID\n/);
+  assert.equal(judgePropertyConstantsFrom("x", ["DoomPlayer", PASS]).failed, 0);
+  assert.match(judgePropertyConstantsFrom("x", [PASS]).line, /^PASS x: Stamina 1073741864, Accuracy 98307, Mass 1024, Health 72 from their constants$/);
+  assert.match(judgePropertyConstantsFrom("x", ["DoomPlayer"]).line, /^FAIL x: the check actor reached no verdict/);
+  assert.match(judgePropertyConstantsFrom("x", [FAIL]).line, /^FAIL x: 0 passed and 1 failed/);
+  assert.equal(judgePropertyConstantsFrom("x", [PASS, PASS]).failed, 1);
+});
+
+test("the options-search template judges each menu step it read and the cvar the found row changed", async () => {
+  const { buildOptionsSearchWad, judgeOptionsSearchFrom, cvarValue } = await import("../scenarios/optionssearch.mjs");
+  assert.ok(readWad(buildOptionsSearchWad()).some((l) => l.name === "MAP01"));
+  assert.equal(cvarValue('"am_rotate" is "1"'), "1");
+  assert.equal(cvarValue("nothing"), null);
+  const good = {
+    opened: ["OPTIONS", "Search type to filter, * and ? match anything", "Customize Controls"],
+    found: ["OPTIONS", "Search am_rotate 1 found", "AUTOMAP OPTIONS", "Rotate automap Off"],
+    before: "0", after: "1",
+    cleared: ["OPTIONS", "Search type to filter", "Customize Controls"],
+    submenu: ["FIELD OF VIEW", "Field of View 90"],
+    back: ["OPTIONS", "Searchfield of view 2 found", "FUA OPTIONS", "Field of View", "FIELD OF VIEW", "Field of View 90"],
+    controls: ["CUSTOMIZE CONTROLS", "Search weapnext 1 found", "Weapons", "Next weapon WheelDown"],
+  };
+  assert.equal(judgeOptionsSearchFrom("x", good).failed, 0);
+  const faults = (over) => judgeOptionsSearchFrom("x", { ...good, ...over }).line;
+  assert.match(faults({ opened: ["OPTIONS", "Customize Controls"] }), /has no search row/);
+  assert.match(faults({ found: ["Search am_rotate 1 found"] }), /did not find Rotate automap/);
+  assert.match(faults({ found: ["Search am_rotate 2 found", "AUTOMAP OPTIONS", "Rotate automap Off"] }), /did not count 1 found/);
+  assert.match(faults({ found: [...good.found, "Customize Controls"] }), /own rows stayed/);
+  assert.match(faults({ after: "0" }), /left am_rotate at 0 \(was 0\)/);
+  assert.match(faults({ before: null }), /left am_rotate/);
+  assert.match(faults({ cleared: ["Rotate automap Off"] }), /did not bring the Options menu back/);
+  assert.match(faults({ submenu: ["Search field of view", "Field of View"] }), /did not open it/);
+  assert.match(faults({ back: ["FIELD OF VIEW"] }), /did not return to the results/);
+  assert.match(faults({ controls: [...good.controls, "Rotate automap Off"] }), /did not keep to its own rows/);
 });
 
 test("the translation-change template recolours its tagged pillar from MAP01's start and redefines the colours only when puked, MAP02 starting in them", async () => {

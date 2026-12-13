@@ -60,6 +60,7 @@
 #include "features/net-snapshot/computation/legacy_compute.h"
 #include "features/net-snapshot/computation/propcensus_compute.h"
 #include "features/net-snapshot/computation/proptell_compute.h"
+#include "features/net-snapshot/computation/clientscript_compute.h"
 #include "features/net-snapshot/computation/sound_compute.h"
 #include "features/net-snapshot/computation/follow_compute.h"
 #include "features/net-snapshot/computation/flags_compute.h"
@@ -658,6 +659,8 @@ static actionf_p g_cosSpawnProjectile = NULL;
 // [Doruk-Aksoy] Actions that mark the client's own world or only change how an actor is drawn or viewed, nothing in play, which a mirror runs as it runs a spawner's.
 static const char* const g_cosClientMarkNames[] = { "A_SprayDecal", "A_SpawnParticle", "A_SpriteOffset", "A_SetViewAngle", "A_SetViewPitch", "A_SetViewRoll", "A_SetSpriteAngle", "A_SetSpriteRotation", "A_SetVisibleRotation" };
 static actionf_p g_cosClientMarks[countof(g_cosClientMarkNames)];
+// [Doruk-Aksoy] A_ClientsideACSExecute, which runs a CLIENTSIDE script on each client and never on a server.
+static actionf_p g_cosClientScript = NULL;
 // By class index: 0 unknown, 1 no spawner state, 2 spawner state, never
 // cleared, since the answer depends only on the class's states.
 static BYTE* g_classSpawns = NULL;
@@ -696,6 +699,8 @@ static void snap_CosFindFuncs()
 		AFuncDesc* pDesc = FindFunction(g_cosClientMarkNames[i]);
 		g_cosClientMarks[i] = (pDesc != NULL) ? pDesc->Function : NULL;
 	}
+	AFuncDesc* pClientScript = FindFunction("A_ClientsideACSExecute");
+	g_cosClientScript = (pClientScript != NULL) ? pClientScript->Function : NULL;
 	AFuncDesc* pNamed = FindFunction("ACS_NamedExecute");
 	AFuncDesc* pNamedAlways = FindFunction("ACS_NamedExecuteAlways");
 	g_cosAcsNamed[0] = (pNamed != NULL) ? pNamed->Function : NULL;
@@ -753,7 +758,9 @@ static int snap_FrameCalls(const FState* pState)
 	return (g_frameCalls.count != NULL) ? g_frameCalls.count(pState) : 0;
 }
 
-bool zx::netsnapshot::IsSpawnerState(const FState* pState)
+static FxExpression* snap_CosConstParam(const FState* pState, int param);
+
+bool zx::netsnapshot::IsSpawnerState(const FState* pState, bool bScripts)
 {
 	if ((pState == NULL) || (pState->ActionFunc == NULL))
 		return false;
@@ -763,7 +770,7 @@ bool zx::netsnapshot::IsSpawnerState(const FState* pState)
 		for (int i = 0; i < snap_FrameCalls(pState); ++i)
 		{
 			const FState call = g_frameCalls.call(pState, i);
-			if (IsSpawnerState(&call))
+			if (IsSpawnerState(&call, bScripts))
 				return true;
 		}
 		return false;
@@ -775,10 +782,10 @@ bool zx::netsnapshot::IsSpawnerState(const FState* pState)
 	for (unsigned int i = 0; i < countof(g_cosClientMarks); ++i)
 		if (g_cosClientMarks[i] == pState->ActionFunc)
 			return true;
-	return false;
+	// [Doruk-Aksoy] The action itself does nothing for a name that is not CLIENTSIDE, so only a computed name is left out here.
+	return bScripts && (g_cosClientScript != NULL) && (pState->ActionFunc == g_cosClientScript)
+		&& (snap_CosConstParam(pState, 0) != NULL);
 }
-
-static FxExpression* snap_CosConstParam(const FState* pState, int param);
 
 // The action's own tests, in its order (thingdef_codeptr.cpp ZX_SpawnProjectile): the client
 // gate on the raw class parameter, then the aim pointer (parameter 6) unless aim mode 2.
@@ -966,30 +973,40 @@ static bool snap_CosActionOk(const PClass* pSelf, const FState* pState, const ch
 		return false;
 	}
 
-	if ((func == g_cosAcsNamed[0]) || (func == g_cosAcsNamed[1]))
+	// [Doruk-Aksoy] A_ClientsideACSExecute takes no map, and runs on this one.
+	const bool bClientScript = (g_cosClientScript != NULL) && (func == g_cosClientScript);
+	if (bClientScript || (func == g_cosAcsNamed[0]) || (func == g_cosAcsNamed[1]))
 	{
+		const char* const pAction = bClientScript ? "A_ClientsideACSExecute" : "ACS_NamedExecute";
 		FxExpression* pName = snap_CosConstParam(pState, 0);
-		FxExpression* pMap = snap_CosConstParam(pState, 1);
-		if ((pMap == NULL) || (pMap->EvalExpression(NULL).GetInt() != 0))
-		{
-			why = "runs a script on another or computed map with";
-			what = "ACS_NamedExecute";
-			return false;
-		}
+		FxExpression* pMap = bClientScript ? NULL : snap_CosConstParam(pState, 1);
+		FName name = NAME_None;
+		bool bClientSide = false;
 		if (pName != NULL)
 		{
-			const FName name = pName->EvalExpression(NULL).GetName();
+			name = pName->EvalExpression(NULL).GetName();
 			FBehavior* pModule = NULL;
 			const ScriptPtr* pScript = FBehavior::StaticFindScript(-int(name), pModule);
-			if ((pScript != NULL) && (pScript->Flags & SCRIPTF_ClientSide))
-				return true;
+			bClientSide = (pScript != NULL) && (pScript->Flags & SCRIPTF_ClientSide);
+		}
+		switch (ComputeCosScriptCall(bClientScript == false,
+			(pMap != NULL) && (pMap->EvalExpression(NULL).GetInt() == 0), pName != NULL, bClientSide))
+		{
+		case SNAPSCRIPT_OK:
+			return true;
+		case SNAPSCRIPT_OTHERMAP:
+			why = "runs a script on another or computed map with";
+			what = pAction;
+			return false;
+		case SNAPSCRIPT_SERVER:
 			why = "runs server script";
 			what = name.GetChars();
 			return false;
+		default:
+			why = "runs a computed script with";
+			what = pAction;
+			return false;
 		}
-		why = "runs a computed script with";
-		what = "ACS_NamedExecute";
-		return false;
 	}
 
 	why = "calls";

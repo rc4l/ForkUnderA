@@ -4,6 +4,7 @@
 // [rc4l] Line mirrors, raster and ray-traced, drawn into pictures of their own; reflective planes and stacked sectors are in dgviewtargets.cpp.
 
 #include "features/hwrender/diligent/dgscene_internal.h"
+#include "features/hwrender/diligent/dgreport.h"   // [Doruk-Aksoy] DgReport
 #include "features/gamecopy/level.h"   // [rc4l] the level as the render copy holds it
 #include "features/hwrender/diligent/dgscene_glsl.h"   // [rc4l] the scene's light model, shared with the mirror pass
 #include "features/viewsetup/viewsetup.h"   // [rc4l] FixedColormapShadeFor
@@ -263,7 +264,7 @@ bool EnsureAccelerationStructure()
 	g_asBuilt = true;
 	g_asVerts = (int)g_scene.cpuVerts.Size();
 	g_asMirrors = (int)g_mirrorVerts.Size();
-	Printf("vulkan: acceleration structure built -- %u triangles\n", (unsigned)triCount);
+	zx::hwrender::DgReport("vulkan: acceleration structure built -- %u triangles\n", (unsigned)triCount);
 	return true;
 }
 
@@ -404,7 +405,7 @@ void CollectMirrors()
 		g_mirrors.Push(m);
 	}
 	if (g_mirrors.Size() > 0)
-		Printf("vulkan: %d mirror surface(s)\n", (int)g_mirrors.Size());
+		zx::hwrender::DgReport("vulkan: %d mirror surface(s)\n", (int)g_mirrors.Size());
 }
 
 // [rc4l] The sheen block both mirror stages read, packed by ComputeMirrorSheenConstants.
@@ -1037,7 +1038,7 @@ static void DrawMirrorSurface(Diligent::IDeviceContext *ctx, unsigned index, con
 	if (g_mirrorTraced)
 	{
 		static bool said = false;
-		if (!said) { said = true; Printf("vulkan: tracing mirror reflections\n"); }
+		if (!said) { said = true; zx::hwrender::DgReport("vulkan: tracing mirror reflections\n"); }
 	}
 	Diligent::IBuffer *vbs[] = { g_mirrorVB };
 	const Diligent::Uint64 offsets[] = { (Diligent::Uint64)index * 36 * sizeof(float) };
@@ -1215,7 +1216,7 @@ void RenderMirrors(Diligent::IDeviceContext *ctx)
 		if (said != (int)traced)
 		{
 			said = (int)traced;
-			Printf("vulkan mirrors: %s\n", traced ? "ray traced" : "planar (no ray tracing)");
+			zx::hwrender::DgReport("vulkan mirrors: %s\n", traced ? "ray traced" : "planar (no ray tracing)");
 		}
 	}
 

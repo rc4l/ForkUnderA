@@ -17,6 +17,7 @@
 #include "features/hwrender/computation/glwarm_compute.h"   // [Doruk-Aksoy] a launch's GL programs linked by helper processes
 #include "features/hwrender/computation/shaderjob_compute.h"   // [Doruk-Aksoy] ComputeAsksToTake
 #include "features/hwrender/diligent/dgplatform.h"   // [Doruk-Aksoy] Fua_StartHelper
+#include "features/hwrender/diligent/dgreport.h"   // [Doruk-Aksoy] DgReport
 #include "features/hwrender/diligent/dgscene_internal.h"
 #include "features/hwrender/computation/dynlayout_compute.h"   // [rc4l] ComputeDynWordsCapacity
 #include "features/hwrender/computation/sectorlitrecord_compute.h"   // [rc4l] ComputeSectorLightCapacity
@@ -192,7 +193,7 @@ Diligent::IShaderResourceBinding *GetMaterialSRB(Diligent::IPipelineState *pso,
 			if (!reported)
 			{
 				reported = true;
-				Printf("Diligent brightmap: variable %s, black texture %s\n",
+				zx::hwrender::DgReport("Diligent brightmap: variable %s, black texture %s\n",
 					v ? "FOUND" : "MISSING (sampler will be unbound)",
 					bmv ? "ok" : "FAILED TO CREATE");
 			}
@@ -875,7 +876,7 @@ void RefreshBindless()
 	if (!announced)
 	{
 		announced = true;
-		Printf("Diligent bindless: %d materials in %d slots, %d bindings for the whole world" "\n",
+		zx::hwrender::DgReport("Diligent bindless: %d materials in %d slots, %d bindings for the whole world" "\n",
 			MaterialSlotCount(), (int)MaterialSlotCapacity(), (int)kWorldPipelines);
 	}
 }
@@ -1725,7 +1726,7 @@ void PrewarmUserPipelines()
 	zx::hwrender::ComputeLandUserPipelines(g_userPSOs, asked, UserPipelineStatus, FinishUserScenePSO);
 	clock.Unclock();
 	if (g_userPSOs.made.size() > before || !g_userQueued.empty())
-		Printf("vulkan: %d GLDEFS shader pipelines made ahead in %.0f ms, %d queued\n", (int)(g_userPSOs.made.size() - before), clock.TimeMS(), (int)g_userQueued.size());
+		zx::hwrender::DgReport("vulkan: %d GLDEFS shader pipelines made ahead in %.0f ms, %d queued\n", (int)(g_userPSOs.made.size() - before), clock.TimeMS(), (int)g_userQueued.size());
 }
 
 void StepUserPrewarm()
@@ -1926,7 +1927,7 @@ bool EnsureScenePipeline(FString &err)
 			if (d.ArraySize > 1) { names += "["; names.AppendFormat("%u", d.ArraySize); names += "]"; }
 		}
 		g_scenePSResources = names;
-		Printf("Diligent scene PS declares (%u):%s\n", psMasked->GetResourceCount(), names.GetChars());
+		zx::hwrender::DgReport("Diligent scene PS declares (%u):%s\n", psMasked->GetResourceCount(), names.GetChars());
 	}
 	if (!vs || !dynVS || !staged) { err = "scene shader compilation failed"; return false; }
 
@@ -1998,7 +1999,7 @@ bool EnsureScenePipeline(FString &err)
 	clock.Unclock();
 	FString again;
 	if (!g_userPSOs.made.empty()) again.Format(", %d GLDEFS shader ones among them made again", (int)g_userPSOs.made.size());
-	Printf("vulkan: %d world pipelines made in %.0f ms%s\n", kWorldPipelines + (int)g_userPSOs.made.size(), clock.TimeMS(), again.GetChars());
+	zx::hwrender::DgReport("vulkan: %d world pipelines made in %.0f ms%s\n", kWorldPipelines + (int)g_userPSOs.made.size(), clock.TimeMS(), again.GetChars());
 	return true;
 }
 

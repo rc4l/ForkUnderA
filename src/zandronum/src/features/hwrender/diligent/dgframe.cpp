@@ -4,6 +4,7 @@
 // [rc4l] The frame driver: arming a level for the backend, the per-frame entry point, and the present-to-present clock fua_frametimes reads.
 
 #include "features/hwrender/diligent/dgscene_internal.h"
+#include "features/hwrender/diligent/dgreport.h"   // [Doruk-Aksoy] DgReport
 #include "features/gamecopy/level.h"   // [rc4l] the level as the render copy holds it
 #include "features/draw2d/record.h"   // [rc4l] Clear2D
 #include "i_system.h"   // [rc4l] I_FatalError
@@ -123,7 +124,7 @@ static bool AutoSetupForLevel()
 			const int built = zx::levelmesh::BakeLevelFromMap();
 			const int flats = zx::levelmesh::BakeFlatsFromMap();
 			if (built > 0 || flats > 0)
-				Printf("vulkan: %d wall parts and %d planes built from the map\n", built, flats);
+				zx::hwrender::DgReport("vulkan: %d wall parts and %d planes built from the map\n", built, flats);
 		}
 		ComputeLevelSetupBaked(g_setup);
 		return false;
@@ -135,7 +136,7 @@ static bool AutoSetupForLevel()
 			ComputeLevelSetupUploaded(g_setup, SceneUpload(report));
 			if (g_setup.state == kSetupReady) PrecacheQueuedMaterials();
 			if (g_setup.state == kSetupReady) PrepareSkyLooks();
-			if (g_setup.state == kSetupReady) Printf("vulkan: %s\n", report.GetChars());
+			if (g_setup.state == kSetupReady) zx::hwrender::DgReport("vulkan: %s\n", report.GetChars());
 			else if (g_setup.state == kSetupGaveUp) Printf("vulkan: setup failed after %d attempts -- %s\n", g_setup.tries, report.GetChars());
 			if (zx::hwrender::ComputeLevelSetupFatal(g_setup, zx::hwrender::BackendOnly()))
 				I_FatalError("The level could not be set up to draw: %s", report.GetChars());

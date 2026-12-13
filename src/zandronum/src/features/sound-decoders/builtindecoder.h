@@ -5,7 +5,7 @@
 #include "features/sound-decoders/computation/pcmdecode_compute.h"
 
 // [rc4l] WAV, FLAC, Ogg Vorbis and MP3 through the vendored decoders, for a build without libsndfile or mpg123, as the browser's is; CreateDecoder tries it after them.
-struct BuiltinDecoder : public SoundDecoder
+struct BuiltinDecoder : public FSoundDecoder
 {
 	void getInfo(int *samplerate, ChannelConfig *chans, SampleType *type) override;
 	size_t read(char *buffer, size_t bytes) override;

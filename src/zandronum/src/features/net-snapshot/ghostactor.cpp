@@ -2559,7 +2559,7 @@ static int ghost_PsprTics(FState* pState)
 // and the layer's owner owning it, as the local advance would.
 static void ghost_PsprSpawn(player_t& player, int position, FState* pState)
 {
-	if ((IsSpawnerState(pState) == false)
+	if ((IsSpawnerState(pState, false) == false)
 		|| OwnsSpecialExpression(FState::StaticFindStateOwner(pState)))
 		return;
 	const pspdef_t* const pPsp = player.psprites.Find(position);

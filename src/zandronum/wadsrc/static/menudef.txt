@@ -2047,6 +2047,7 @@ OptionMenu SoundOptions
 	}
 
 	StaticText " "
+	Submenu "MIDI device options",		"MidiPlayerOptions" // [Doruk-Aksoy] uzdoom
 	Submenu "Advanced options",			"AdvSoundOptions"
 	Submenu "Module replayer options",	"ModReplayerOptions"
 	Submenu "Voice chat options",		"ZA_VoiceChatOptions" // [AK]
@@ -2100,17 +2101,6 @@ OptionMenu AdvSoundOptions
 	Option "Sample rate",			"snd_samplerate", "SampleRates"
 	// [rc4l] Buffer size/count were FMOD-only: snd_buffercount no longer exists (it read UNKNOWN) and
 	// snd_buffersize is dead (the OpenAL backend sizes its own buffers). Removed with their lists.
-	StaticText " "
-	StaticText "OPL Synthesis",	1
-	Slider "Number of emulated OPL chips", "opl_numchips", 1, 8, 1, 0
-	Option "Full MIDI stereo panning", "opl_fullpan", "OnOff"
-	Option "OPL Emulator Core", "opl_core", "OplCores"
-	StaticText " "
-	StaticText "GUS Emulation",	1
-	Slider "MIDI voices",	"midi_voices", 16, 256, 4, 0
-	Option "Emulate TiMidity", "midi_timiditylike", "OnOff"
-	Option "Read DMXGUS lumps", "midi_dmxgus", "OnOff"
-	Option "GUS memory size", "gus_memsize", "GusMemory"
 }
 
 /*=======================================
@@ -2121,8 +2111,8 @@ OptionMenu AdvSoundOptions
 
 OptionValue ModReplayers
 {
-	0.0, "FMOD"
-	1.0, "foo_dumb"
+	0.0, "libXMP"
+	1.0, "Dumb"
 }
 
 
@@ -2147,19 +2137,212 @@ OptionValue ModVolumeRamps
 }
 
 
+// [Doruk-Aksoy] uzdoom@e80264406d2f6d6f4995a387dd2e39aabaa350d2: ZMusic plays modules with libxmp or DUMB.
 OptionMenu ModReplayerOptions
 {
 	Title "MODULE REPLAYER OPTIONS"
-	Option "Replayer engine",		"mod_dumb", "ModReplayers"
+	Option "Module replayer",		"mod_preferred_player", "ModReplayers"
+	Slider "Master volume",			"mod_dumb_mastervolume", 0.25, 4, 0.1, 1
+	Option "Sample rate",			"mod_samplerate", "SampleRates"
+	Option "Quality",				"mod_interp", "ModQuality"
+	Option "Volume ramping",		"mod_volramp", "ModVolumeRamps"
 	StaticText " "
-	Option "Sample rate",			"mod_samplerate", "SampleRates", "mod_dumb"
-	Option "Quality",				"mod_interp", "ModQuality", "mod_dumb"
-	Option "Volume ramping",		"mod_volramp", "ModVolumeRamps", "mod_dumb"
-	StaticText " "
-	Option "Chip-o-matic",			"mod_autochip", "OnOff", "mod_dumb"
+	Option "Chip-o-matic",			"mod_autochip", "OnOff"
 	// TODO if the menu system is ever rewritten: Provide a decent
 	// mechanism to edit the chip-o-matic settings like you can with
 	// the foo_dumb preferences in foobar2000.
+}
+
+/*=======================================
+ *
+ * MIDI device options  [Doruk-Aksoy]
+ *
+ * uzdoom@e80264406d2f6d6f4995a387dd2e39aabaa350d2: one menu per ZMusic synth; the patch set and bank lists are
+ * filled from the soundfonts found at startup (I_BuildMusicMenuLists), as UZDoom fills its pickers.
+ *
+ *=======================================*/
+
+OptionString FluidPatchsets { }
+OptionString TimidityConfigs { }
+OptionString GusConfigs { }
+OptionString WildMidiConfigs { }
+OptionString AdlCustomBanks { }
+OptionString OpnCustomBanks { }
+OptionValue AdlBanks { }
+
+OptionValue TimidityReverb
+{
+	0, "Off"
+	1, "Standard"
+	2, "Global"
+	3, "Freeverb"
+	4, "Global Freeverb"
+}
+
+OptionMenu MidiPlayerOptions
+{
+	Title "MIDI DEVICE OPTIONS"
+	Option "MIDI device",			"snd_mididevice", "MidiDevices"
+	StaticText " "
+	Submenu "FluidSynth",			"FluidsynthOptions"
+	Submenu "Timidity++",			"TimidityOptions"
+	Submenu "GUS Emulation",		"GUSOptions"
+	Submenu "WildMidi",				"WildMidiOptions"
+	Submenu "OPL Synthesis",		"OPLOptions"
+	Submenu "ADLMidi",				"ADLOptions"
+	Submenu "OPNMidi",				"OPNOptions"
+}
+
+OptionMenu FluidsynthOptions
+{
+	Title "FLUIDSYNTH"
+	Option "Select configuration",	"fluid_patchset", "FluidPatchsets"
+	Slider "Gain",					"fluid_gain", 0, 10, 0.5, 1
+	Option "Reverb",				"fluid_reverb", "OnOff"
+	Option "Chorus",				"fluid_chorus", "OnOff"
+	Slider "MIDI voices",			"fluid_voices", 16, 4096, 16, 0
+}
+
+OptionMenu TimidityOptions
+{
+	Title "TIMIDITY++"
+	Option "Select configuration",	"timidity_config", "TimidityConfigs"
+	Option "Reverb",				"timidity_reverb", "TimidityReverb"
+	Slider "Reverb Level",			"timidity_reverb_level", 0, 127, 1, 0
+	Option "Chorus",				"timidity_chorus", "OnOff"
+}
+
+OptionMenu GUSOptions
+{
+	Title "GUS EMULATION"
+	Option "Select configuration",	"midi_config", "GusConfigs"
+	Slider "MIDI voices",			"midi_voices", 16, 256, 4, 0
+	Option "Read DMXGUS lumps",		"midi_dmxgus", "OnOff"
+	Option "GUS memory size",		"gus_memsize", "GusMemory"
+}
+
+OptionMenu WildMidiOptions
+{
+	Title "WILDMIDI"
+	Option "Select configuration",	"wildmidi_config", "WildMidiConfigs"
+	Option "Reverb",				"wildmidi_reverb", "OnOff"
+	Option "Advanced Resampling",	"wildmidi_enhanced_resampling", "OnOff"
+}
+
+OptionMenu OPLOptions
+{
+	Title "OPL SYNTHESIS"
+	Option "OPL Emulator Core",		"opl_core", "OplCores"
+	Slider "Number of emulated OPL chips", "opl_numchips", 1, 8, 1, 0
+	Slider "Gain",					"opl_gain", 0, 10, 0.1, 1
+	Option "Full MIDI stereo panning", "opl_fullpan", "OnOff"
+}
+
+OptionValue AdlVolumeModels
+{
+	0,  "Auto (Use setup of bank)"
+	1,  "Generic"
+	2,  "OPL Native"
+	3,  "DMX (Accurate, with AM bug)"
+	4,  "Apogee (Accurate, with AM bug)"
+	5,  "Win9X-like (SB16)"
+	6,  "DMX (Without AM voice bug)"
+	7,  "Apogee (Without AM voice bug)"
+	8,  "IBM Audio Library Interface"
+	9,  "Win9X-like (Generic FM)"
+	10, "HMI Sound Operating System"
+	11, "HMI SOS (Old, with bugs)"
+	12, "MS AdLib driver"
+	13, "IMF Creator"
+	14, "Jamie O'Connel's FM Synth driver"
+}
+
+OptionValue OpnVolumeModels
+{
+	0, "Auto (Use setup of bank)"
+	1, "Generic"
+	2, "OPN Native"
+	3, "Like in DMX"
+	4, "Like in Apogee Sound System"
+	5, "Win9X-like"
+}
+
+OptionValue AdlChanAllocs
+{
+	-1, "Auto"
+	0,  "Sound-off delay measured"
+	1,  "Reuse first released of the same instrument"
+	2,  "Reuse any first released note"
+}
+
+OptionValue ADLOplCores
+{
+	0,  "Nuked OPL3"
+	1,  "Nuked OPL3 Fast"
+	2,  "DOSBox OPL3"
+	3,  "Opal OPL3"
+	4,  "Java OPL3"
+	5,  "ESFMu OPL3"
+	6,  "MAME OPL2"
+	7,  "YMFM OPL2"
+	8,  "YMFM OPL3"
+	9,  "OPL2-LLE (performance intensive)"
+	10, "OPL3-LLE (performance intensive)"
+	11, "Nuked OPL2"
+	12, "Nuked CQM (Creative's OPL3 clone)"
+	13, "DOSBox OPL2"
+}
+
+OptionValue OpnCores
+{
+	0,  "MAME OPN2 (YM2612)"
+	1,  "Nuked OPN2 (YM3438)"
+	2,  "GENS OPN2 (YM2612)"
+	3,  "YMFM OPN2"
+	4,  "Neko Project II Kai OPNA"
+	5,  "MAME YM2608"
+	6,  "YMFM OPNA"
+	// 7'th is a VGM Dumper, it should NEVER been used during normal runtime
+	8,  "Nuked OPN2 (YM2612)"
+	9,  "OPN2-LLE (YM2612) (performance intensive)"
+	// 10'th is the OPNA-LLE which wasn't included with the build due to impossibility to run in real-time
+	11, "OPN2-LLE (YM3438) (performance intensive)"
+	12, "OPN2-LLE (YMF276) (performance intensive)"
+}
+
+OptionMenu ADLOptions
+{
+	Title "ADLMIDI"
+	Slider "Gain",					"adl_gain", 0, 10, 0.1, 1
+	Option "OPL Emulator Core",		"adl_emulator_id", "ADLOplCores"
+	Option "Run emulator at PCM rate", "adl_run_at_pcm_rate", "OnOff"
+	Slider "Number of emulated OPL chips", "adl_chips_count", 1, 32, 1, 0
+	Option "Full MIDI stereo panning", "adl_fullpan", "OnOff"
+	Option "Volume model",			"adl_volume_model", "AdlVolumeModels"
+	Option "Channel allocation method", "adl_chan_alloc", "AdlChanAllocs"
+	Option "Automatic arpeggio",	"adl_auto_arpeggio", "OnOff"
+	StaticText " "
+	Option "OPL Bank",				"adl_bank", "AdlBanks"
+	StaticText " "
+	Option "Use custom WOPL bank",	"adl_use_custom_bank", "OnOff"
+	Option "Use WAD's GENMIDI bank as custom bank", "adl_use_genmidi", "OnOff"
+	Option "WOPL Bank file",		"adl_custom_bank", "AdlCustomBanks"
+}
+
+OptionMenu OPNOptions
+{
+	Title "OPNMIDI"
+	Slider "Gain",					"opn_gain", 0, 10, 0.1, 1
+	Option "OPN2 Emulator Core",	"opn_emulator_id", "OpnCores"
+	Option "Run emulator at PCM rate", "opn_run_at_pcm_rate", "OnOff"
+	Slider "Number of emulated OPN chips", "opn_chips_count", 1, 32, 1, 0
+	Option "Full MIDI stereo panning", "opn_fullpan", "OnOff"
+	Option "Volume model",			"opn_volume_model", "OpnVolumeModels"
+	Option "Channel allocation method", "opn_chan_alloc", "AdlChanAllocs"
+	Option "Automatic arpeggio",	"opn_auto_arpeggio", "OnOff"
+	StaticText " "
+	Option "Use custom WOPN bank",	"opn_use_custom_bank", "OnOff"
+	Option "WOPN Bank file",		"opn_custom_bank", "OpnCustomBanks"
 }
 
 /*=======================================

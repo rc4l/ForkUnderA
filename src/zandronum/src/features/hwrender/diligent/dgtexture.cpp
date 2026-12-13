@@ -26,6 +26,7 @@
 #include "TextureView.h"
 #include "RefCntAutoPtr.hpp"
 #include "features/hwrender/diligent/dgdevice.h"   // [rc4l] CreateDeviceTexture
+#include "features/hwrender/diligent/dgreport.h"   // [Doruk-Aksoy] DgReport
 
 #include "features/materials/materials.h"
 #include "features/hwrender/computation/materialindex_compute.h"
@@ -484,8 +485,8 @@ void PrecacheQueuedMaterials()
 	MakeMaterials(asks);
 	ZX_COUNT("load/precached_textures", "textures", made);
 	const double ms = (zx::telemetry::NowNs() - started) / 1e6, mb = spent / (1024.0 * 1024.0);
-	if (skipped > 0) Printf("vulkan: %d marked textures (%.1f MB) made ahead in %.0f ms, %d left to load as drawn past the %u MB budget\n", made, mb, ms, skipped, (unsigned)(budget >> 20));
-	else Printf("vulkan: %d marked textures (%.1f MB) made ahead in %.0f ms\n", made, mb, ms);
+	if (skipped > 0) zx::hwrender::DgReport("vulkan: %d marked textures (%.1f MB) made ahead in %.0f ms, %d left to load as drawn past the %u MB budget\n", made, mb, ms, skipped, (unsigned)(budget >> 20));
+	else zx::hwrender::DgReport("vulkan: %d marked textures (%.1f MB) made ahead in %.0f ms\n", made, mb, ms);
 }
 
 void ReleaseMaterials()

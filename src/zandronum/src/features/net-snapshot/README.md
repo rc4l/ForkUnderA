@@ -630,6 +630,15 @@ Each hook is one call from a stock file into the module, listed here as it lands
     any events setting (`ComputeCosClientMakes`), as either would double them. Before the mirror
     ran it, a Revenant's tracer smoked on no client at either level (`netmirrorworld` part I), and
     on a client `A_Tracer` returns before it steers, so running it on a mirror moves nothing.
+  - **A mirror runs `A_ClientsideACSExecute` of a constant script name,** through the same owed
+    ring, so a frame passed between records runs its `CLIENTSIDE` script once; the action itself
+    does nothing for a name that is not `CLIENTSIDE`. The script's activator is the legacy copy
+    behind the mirror where there is one (`ActorBehindMirror`), else the mirror, as a stand-in
+    `ACSScriptExecute` resolves it. A remote player's psprite frames skip it
+    (`IsSpawnerState(p, false)`), as only the owner's client runs its weapon. The classifier takes
+    it as cosmetic for a `CLIENTSIDE` script, as it takes `ACS_NamedExecute` on map 0
+    (`ComputeCosScriptCall`). Before this, no client ran it at level 2 or 3 and a cosmetic class
+    calling it was networked (`netclientsideacs`).
   - **A fast projectile's trail is each client's own.** `AFastProjectile::Tick` runs `Effect`
     eight times a tic, and the server's trail spawns there now take neither a net id nor an event
     (`ComputeTrailLeftToClients`), where at level 3 each went as a cosmetic event. A level-3
