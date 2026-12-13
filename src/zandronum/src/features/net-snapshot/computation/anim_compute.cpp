@@ -36,6 +36,22 @@ bool zx::netsnapshot::ComputeMsRecordSeeded(bool seed, bool fresh, bool seededTh
 	return seed && ((fresh == false) || seededThisTic);
 }
 
+bool zx::netsnapshot::ComputeMsSameRun(int clock, int recClock, int longest)
+{
+	if (longest < 0)
+		return true;
+	const int apart = (clock > recClock) ? clock - recClock : recClock - clock;
+	return apart <= longest + SNAP_MS_SLACK;
+}
+
+int zx::netsnapshot::ComputeMsRunSlack(int shortest)
+{
+	if (shortest < 0)
+		return SNAP_MS_SLACK;
+	const int under = (shortest > 0) ? shortest - 1 : 0;
+	return (under < SNAP_MS_SLACK) ? under : SNAP_MS_SLACK;
+}
+
 SnapMsEntryStep zx::netsnapshot::ComputeMsEntryStep(bool named, int tics, int ticRange, int step)
 {
 	if (named)

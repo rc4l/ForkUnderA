@@ -1631,14 +1631,18 @@ actions:
   the child is owed them, so FAR mirrors (one frame in eight) keep their spacing.
 - **Records** are judged against a ring of the last 16 states the mirror entered, kept only for
   classes with a spawner state: terminal hold; not animating (seed the ring); resync (in the ring,
-  entered within the state's longest duration plus 4 tics of the record); behind (reachable
-  forward); undecidable (reachable from the ring's oldest); otherwise a jump, which runs the
-  target's spawn owed the record's age, capped at 8. A record reads a fresh ring, made with its
+  entered within the state's longest duration plus 4 tics of the record, by the client's tics and
+  by the server tic its draw clock gave it); behind (reachable
+  forward); undecidable (reachable from the ring's oldest); otherwise a jump. Every verdict but a
+  seed runs the record's state on arrival, and the states its age walks into, owed the record's
+  age, capped at 8, a mirror behind first running the default chain's states it skipped; a mirror
+  runs a state's actions once for the server tic it entered it on, a resync replaying the ring
+  from its entry and refusing the runs it made. A record reads a fresh ring, made with its
   mirror, as a seed only on the tic it was seeded, so a missile flying one looping state takes its
   Death as a jump. A projectile class's jump to a state that a death entry's zero-tic chain lands
   on runs from the entry the server's explosion took, which misc bits 13-14 carry, else from the
   first of Death, Death.Extreme and Crash whose chain lands there, so the spawners of those
-  zero-tic states run as the server's did. The aging advance and the hard resync never spawn.
+  zero-tic states run as the server's did. A seed's set and the hard resync never spawn.
 - **`P_RemoveThing` and `P_DamageMobj` refuse a mirror**, so a child's `A_RemoveMaster`,
   `A_KillMaster` or `A_DamageMaster` cannot reach it.
 - **The missile's target crosses the wire.** `A_CustomMissile` in aim modes 0 and 1 spawns only with
@@ -2796,8 +2800,8 @@ moment it happens, so a 2-6 tic transient can be partly missed even when the eve
   sends `ACSScriptExecute`, and each client runs it with the mirror as its activator; a spawning
   `{ }` block runs every call on a mirror but the `ACS_Named*` ones, which
   `codeptr_NamedScriptHeld` refuses there. `A_ClientsideACSExecute` is a client mark: strictly
-  client-side, it sends nothing, and a mirror runs it in plain frames and blocks alike, with the
-  mirror spawns' limits (late on a branch, a misprediction running one twice or missing it).
+  client-side, it sends nothing, and a mirror runs it in plain frames and blocks alike, as it runs
+  a spawner: once a state and server tic, late where a record brings the branch.
   Phase 6 step 3c2 closed native
   `Tick` effects, a fast projectile's trail and rocket and grenade smoke being each client's own
   (§6.1), or placed them, as the speed trail below.
@@ -2822,7 +2826,6 @@ moment it happens, so a 2-6 tic transient can be partly missed even when the eve
   legacy copy, so the mirror keeps the class default, which only client-side ACS could read.
 - Below ~35 fps eight frames exceed the 8-tic advance clamp, and a FAR mirror loses the tics past
   it, their spawns included.
-- A misprediction can double or miss one spawn; the jump and resync counts bound it.
 - A missile whose Death reaches its mirror on the tic the mirror's ring was seeded spawns nothing
   from it, as a record that tic is a seed.
 - A hit is a jump the mirror learns late: the tics it owes as the record naming Death arrives would

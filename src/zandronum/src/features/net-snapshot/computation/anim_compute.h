@@ -33,6 +33,10 @@ template <typename State> struct SnapMsEntry
 {
 	State			state;
 	int				tic;
+	// [Kaori-Chani] The server tic its mirror's draw clock entered it on.
+	int				clock;
+	// [Kaori-Chani] Whether it was entered with its actions run, or a run of it already made.
+	bool			ran;
 };
 template <typename State> struct SnapMsRing
 {
@@ -40,40 +44,74 @@ template <typename State> struct SnapMsRing
 	SnapMsEntry<State>	e[SNAP_MS_RING];	// one per state change, newest at head
 	unsigned int		head, count;
 };
+// [Kaori-Chani] A resync's replay: the states its ring entered from the matched one on, oldest
+// first, each with whether it ran, taken in turn as the mirror enters them again.
+template <typename State> struct SnapMsReplay
+{
+	State			state[SNAP_MS_RING];
+	bool			ran[SNAP_MS_RING];
+	unsigned int	next, count;
+};
 
 namespace zx { namespace netsnapshot {
 
 // A state entered again keeps one entry, with the latest tic.
+// [Kaori-Chani] And the latest server tic, keeping the entry's run only for the same server tic.
 template <typename State>
 inline void ComputeMsPush(SnapMsRing<State> & ring,
-	typename SnapMsRing<State>::Key state, int tic)
+	typename SnapMsRing<State>::Key state, int tic, int clock = 0, bool ran = false)
 {
 	if ((ring.count > 0) && (ring.e[ring.head].state == state))
 	{
-		ring.e[ring.head].tic = tic;
+		SnapMsEntry<State>& head = ring.e[ring.head];
+		head.ran = (head.clock == clock) ? (head.ran || ran) : ran;
+		head.tic = tic;
+		head.clock = clock;
 		return;
 	}
 	ring.head = (ring.count == 0) ? 0 : (ring.head + 1) % SNAP_MS_RING;
 	ring.e[ring.head].state = state;
 	ring.e[ring.head].tic = tic;
+	ring.e[ring.head].clock = clock;
+	ring.e[ring.head].ran = ran;
 	if (ring.count < SNAP_MS_RING)
 		++ring.count;
 }
 
+// [Kaori-Chani] The ring's k-th newest entry, 0 the newest, of a ring holding more than k.
+template <typename State>
+inline const SnapMsEntry<State> & ComputeMsEntryAt(const SnapMsRing<State> & ring, unsigned int k)
+{
+	return ring.e[(ring.head + SNAP_MS_RING - k) % SNAP_MS_RING];
+}
+
 // A resync: the ring entered wire no earlier than its longest duration and
 // the slack before recTic, or at any tic where longest is -1 (it never ends).
+// [Kaori-Chani] Returns the newest such entry's place, 0 for the newest, or -1 for none.
 template <typename State>
-inline bool ComputeMsResync(const SnapMsRing<State> & ring,
+inline int ComputeMsResyncAt(const SnapMsRing<State> & ring,
 	typename SnapMsRing<State>::Key wire, int longest, int recTic)
 {
 	for (unsigned int k = 0; k < ring.count; ++k)
 	{
 		const SnapMsEntry<State>& e = ring.e[(ring.head + SNAP_MS_RING - k) % SNAP_MS_RING];
 		if ((e.state == wire) && ((longest < 0) || (e.tic >= recTic - longest - SNAP_MS_SLACK)))
-			return true;
+			return (int)k;
 	}
-	return false;
+	return -1;
 }
+
+// [Kaori-Chani] Whether the ring holds a resync's entry (ComputeMsResyncAt).
+template <typename State>
+inline bool ComputeMsResync(const SnapMsRing<State> & ring,
+	typename SnapMsRing<State>::Key wire, int longest, int recTic)
+{
+	return ComputeMsResyncAt(ring, wire, longest, recTic) >= 0;
+}
+
+// [Kaori-Chani] Whether a resync's entry, made on server tic clock, is the record's own on
+// recClock, not one a loop made before: within the state's longest stay and the slack.
+bool ComputeMsSameRun(int clock, int recClock, int longest);
 
 // The oldest entry, of a ring that must not be empty.
 template <typename State>
@@ -81,6 +119,49 @@ inline const SnapMsEntry<State> & ComputeMsOldest(const SnapMsRing<State> & ring
 {
 	return ring.e[(ring.head + SNAP_MS_RING - (ring.count - 1)) % SNAP_MS_RING];
 }
+
+// [Kaori-Chani] Fills replay with the ring's entries from the k-th newest on, as a resync to it
+// sets its mirror back to enter them again, a k of -1 leaving nothing to replay.
+template <typename State>
+inline void ComputeMsReplayFrom(const SnapMsRing<State> & ring, int k,
+	SnapMsReplay<State> & replay)
+{
+	replay.next = 0;
+	replay.count = 0;
+	for (int j = k; j >= 0; --j)
+	{
+		const SnapMsEntry<State>& e = ComputeMsEntryAt(ring, (unsigned int)j);
+		replay.state[replay.count] = e.state;
+		replay.ran[replay.count] = e.ran;
+		++replay.count;
+	}
+}
+
+// [Kaori-Chani] Whether a mirror runs state's actions on server tic clock: not where its replay
+// holds it next as run, nor where its ring ran it within slack tics, a replay turned aside ending.
+template <typename State>
+inline bool ComputeMsRunOnce(const SnapMsRing<State> & ring, SnapMsReplay<State> & replay,
+	typename SnapMsRing<State>::Key state, int clock, int slack)
+{
+	if (replay.next < replay.count)
+	{
+		if (replay.state[replay.next] == state)
+			return (replay.ran[replay.next++] == false);
+		replay.next = 0;
+		replay.count = 0;
+	}
+	for (unsigned int k = 0; k < ring.count; ++k)
+	{
+		const SnapMsEntry<State>& e = ring.e[(ring.head + SNAP_MS_RING - k) % SNAP_MS_RING];
+		if ((e.state == state) && e.ran && (e.clock >= clock - slack) && (e.clock <= clock + slack))
+			return false;
+	}
+	return true;
+}
+
+// [Kaori-Chani] ComputeMsRunOnce's slack for a state whose entries stand shortest tics apart:
+// under that and at most the early slack, which a state that never ends takes.
+int ComputeMsRunSlack(int shortest);
 
 // [Kaori-Chani] The tics an early jump test lets a record's state be reached in: its age, the
 // behind test's tics or the slack if larger, and the tics the advance about to run owes.

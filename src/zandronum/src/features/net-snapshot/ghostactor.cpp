@@ -730,6 +730,7 @@ struct MsRing : SnapMsRing<const FState*>
 	bool			bFresh;			// [Kaori-Chani] made this life, no gap re-seeding it since
 	int				seedTic;		// [Kaori-Chani] gametic of its last seed
 	int				clockTic;		// [Kaori-Chani] its animation's server tic, for draws
+	SnapMsReplay<const FState*>	replay;	// [Kaori-Chani] a resync's entries entered again
 };
 static TMap<unsigned int, MsRing>			g_msRings;		// by id, spawner classes only
 
@@ -750,6 +751,8 @@ static int									g_msSetOwed = -1;	// ghost_SetStateSafe spawns, owed this
 static unsigned int g_msActions = 0, g_msSpawned = 0, g_msOwedTics = 0;
 static unsigned int g_msJump = 0, g_msResync = 0, g_msHold = 0, g_msSeed = 0;
 static unsigned int g_msBehind = 0, g_msUndecided = 0, g_msHard = 0, g_msUnnamed = 0;
+// [Kaori-Chani] Runs a mirror refused as made already for their state's server tic.
+static unsigned int g_msOnce = 0;
 
 // The missile's target (design doc 9.3, Known limits): resolutions, and
 // A_CustomMissile run by a mirror with none, by caster.
@@ -820,16 +823,50 @@ AActor* zx::netsnapshot::MirrorAimRef(AActor* pSelf, AActor* pRef, int aimMode, 
 	return (pDrawn != NULL) ? pDrawn : pRef;
 }
 
+// [Kaori-Chani] The fewest tics between two entries of p by its own walk: its duration, or a
+// zero-tic state's next timed one's, negative for one that never ends.
+static int ms_Shortest(const FState* p)
+{
+	for (unsigned int n = 0; (n < SNAP_MS_RING) && (p != NULL); ++n, p = p->GetNextState())
+	{
+		if ((p->Tics != 0) || (p->TicRange != 0))
+			return p->Tics;
+	}
+	return 0;
+}
+
+// [Kaori-Chani] Whether the mirror a step or a record's set runs takes pState's actions, once for
+// the server tic its draw clock gives (ComputeMsRunOnce); any other run takes them.
+static bool ms_RunsOnce(const FState* pState)
+{
+	if ((g_msSelf == NULL) || (g_msSelf != g_msDrawFor))
+		return true;
+	const unsigned int* const pId = g_mirrorIdOf.CheckKey(g_msSelf);
+	MsRing* const pRing = (pId != NULL) ? g_msRings.CheckKey(*pId) : NULL;
+	if ((pRing == NULL) || (pRing->type != g_msSelf->GetClass()))
+		return true;
+	return ComputeMsRunOnce(*pRing, pRing->replay, pState, g_msDrawTic,
+		ComputeMsRunSlack(ms_Shortest(pState)));
+}
+
 // The state's owner, not the mirror's class: a goto can reach another class's
 // states, whose parameter expressions that class owns.
 bool zx::netsnapshot::MirrorSpawnAction(const FState* pState)
 {
+	// [Kaori-Chani] Asked of every state entered, so a resync's replay keeps its place.
+	const bool bOnce = ms_RunsOnce(pState);
 	// [Kaori-Chani] And a synced A_Jump's frame, whose draw jumps where the server's did.
 	if ((IsSpawnerState(pState) == false) && (IsJumpDrawState(pState) == false))
 		return false;
 	const bool* pKnown = g_msStateOk.CheckKey(pState);
 	const bool bOk = (pKnown != NULL) ? *pKnown
 		: (g_msStateOk[pState] = (OwnsSpecialExpression(FState::StaticFindStateOwner(pState)) == false));
+	// [Kaori-Chani] A run the mirror made already for this state's server tic is refused, counted.
+	if (bOk && (bOnce == false))
+	{
+		++g_msOnce;
+		return false;
+	}
 	if (bOk)
 	{
 		++g_msActions;
@@ -898,18 +935,20 @@ static MsRing* ms_Ring(unsigned int id, const AActor* pActor)
 }
 
 // pState and the zero-tic states SetState walked from it to pLand.
-static void ms_PushChain(MsRing& ring, const FState* pState, const FState* pLand, int tic)
+// [Kaori-Chani] Each on server tic clock, with whether its actions ran.
+static void ms_PushChain(MsRing& ring, const FState* pState, const FState* pLand, int tic,
+	int clock, bool ran)
 {
 	for (unsigned int n = 0; (n < SNAP_MS_RING) && (pState != NULL); ++n)
 	{
-		ComputeMsPush(ring, pState, tic);
+		ComputeMsPush(ring, pState, tic, clock, ran);
 		if ((pState == pLand) || (pState->Tics != 0) || (pState->TicRange != 0))
 			break;
 		pState = pState->GetNextState();
 	}
 	// [Kaori-Chani] A synced A_Jump's jump lands off the chain, where the record will name it.
 	if ((pLand != NULL) && (pState != pLand))
-		ComputeMsPush(ring, pLand, tic);
+		ComputeMsPush(ring, pLand, tic, clock, ran);
 }
 
 // [Kaori-Chani] Whether p's synced A_Jump can land on pTo, by a state it names or that state's
@@ -957,13 +996,19 @@ static bool ms_Reaches(const FState* pFrom, int ticsLeft, const FState* pTo, int
 }
 
 // The note's order, after the terminal hold its callers apply.
-static int ms_Classify(const MsRing& ring, const AActor* pActor, const FState* pWire, int recTic, int age)
+// [Kaori-Chani] A resync writes its entry's place to matched (ComputeMsResyncAt).
+static int ms_Classify(const MsRing& ring, const AActor* pActor, const FState* pWire, int recTic,
+	int entryTic, int age, int& matched)
 {
 	if (ComputeMsRecordSeeded(ring.bSeed, ring.bFresh, ring.seedTic == gametic))
 		return MS_SEED;
 	const int longest = (pWire->Tics < 0) ? -1 : (pWire->Tics + pWire->TicRange);
-	if (ComputeMsResync(ring, pWire, longest, recTic))
+	matched = ComputeMsResyncAt(ring, pWire, longest, recTic);
+	// [Kaori-Chani] Only the record's own entry, not one a loop made before (ComputeMsSameRun).
+	if ((matched >= 0)
+		&& ComputeMsSameRun(ComputeMsEntryAt(ring, (unsigned int)matched).clock, entryTic, longest))
 		return MS_RESYNC;
+	matched = -1;
 	if (ms_Reaches(pActor->state, pActor->tics, pWire, age + SNAP_MS_BEHIND))
 		return MS_BEHIND;
 	// [Kaori-Chani] A fresh ring left empty has entered only the state the behind test walked from.
@@ -3586,16 +3631,21 @@ static bool ghost_Slides(const SnapSmooth & s, unsigned int id, const SnapGhostP
 // Sets the mirror's state with the wire's remaining tics (255 unknown), aged
 // forward by `ageMS`, holding where the chain dead-ends.
 // [Kaori-Chani] Returns the tics it aged the state by, 0 where it set no tics to age.
+// [Kaori-Chani] With pAgeRing the set enters that ring at pushTic, and the aging runs the actions
+// of the states it enters as an advance's steps do, from the ring's clock.
 static unsigned int ghost_SetStateSafe(AActor* pActor, FState* pState, WORD wantSprite,
-	BYTE wantFrame, BYTE wireTics = 255, unsigned int ageTics = 0)
+	BYTE wantFrame, BYTE wireTics = 255, unsigned int ageTics = 0, MsRing* pAgeRing = NULL,
+	int pushTic = 0)
 {
 	if ((pState != NULL) && (ghost_StateChainDeadEnds(pActor, pState) == false))
 	{
-		// A jump's state only; the aging below never spawns.
+		// [Kaori-Chani] A record's state runs its actions where ms_RecordSet owes them.
 		if (g_msSetOwed >= 0)
 			ms_SetStateSpawning(pActor, pState, (unsigned int)g_msSetOwed);
 		else
 			pActor->SetState(pState, true);
+		if (pAgeRing != NULL)
+			ms_PushChain(*pAgeRing, pState, pActor->state, pushTic, pAgeRing->clockTic, true);
 
 		if ((wireTics != 255) && (pActor->tics > 0))
 		{
@@ -3603,7 +3653,7 @@ static unsigned int ghost_SetStateSafe(AActor* pActor, FState* pState, WORD want
 			// The age arrives in TICS and is used as tics, with no
 			// conversion.
 			if (ageTics > 0)
-				ghost_AdvanceAnim(pActor, (int)ageTics);
+				ghost_AdvanceAnim(pActor, (int)ageTics, pAgeRing);
 			return ageTics;
 		}
 	}
@@ -3613,6 +3663,9 @@ static unsigned int ghost_SetStateSafe(AActor* pActor, FState* pState, WORD want
 		pActor->sprite = wantSprite;
 		pActor->frame = wantFrame;
 		pActor->tics = -1;
+		// [Kaori-Chani] The ring takes a dead end's state unrun, as it did before.
+		if (pAgeRing != NULL)
+			ms_PushChain(*pAgeRing, pState, NULL, pushTic, pAgeRing->clockTic, false);
 	}
 	return 0;
 }
@@ -3777,10 +3830,14 @@ static void ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHol
 			continue;
 		}
 		// Entered at this step of the advance, so owed the steps after it.
-		const unsigned int owed = (unsigned int)(tics - 1 - i);
+		const int behind = tics - 1 - i;
+		// [Kaori-Chani] Capped as a record's set is, as a record's aging can run past a frame's 8.
+		const unsigned int owed = MIN<unsigned int>((unsigned int)behind, MS_MAXOWED);
 		// [Kaori-Chani] Ahead of a jump the server made, the states change and spawn nothing.
 		if (bHold)
 		{
+			// [Kaori-Chani] Unasked, its states leave a resync's replay behind, which ends here.
+			ComputeMsReplayFrom(*pRing, -1, pRing->replay);
 			const FState* p = pNext;
 			for (unsigned int n = 0; (n < SNAP_MS_RING) && (p != NULL); ++n, p = p->GetNextState())
 			{
@@ -3798,7 +3855,7 @@ static void ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHol
 		g_msDrawFor = NULL;
 		if (bAlive == false)
 			return;
-		ms_PushChain(*pRing, pNext, pActor->state, gametic - (int)owed);
+		ms_PushChain(*pRing, pNext, pActor->state, gametic - behind, clock + i + 1, bHold == false);
 	}
 }
 
@@ -3991,17 +4048,57 @@ static FState* ms_DeathEntry(AActor* pActor, FState* pState)
 // [Kaori-Chani] A record's set, its state's action run on the server tic it was entered, as an
 // advance step's runs on the step's (MirrorDrawTic); returns the tics it aged the state by.
 static unsigned int ms_SetAtEntry(AActor* pActor, FState* pState, WORD wantSprite,
-	BYTE wantFrame, BYTE wireTics, unsigned int ageTics, int entryTic)
+	BYTE wantFrame, BYTE wireTics, unsigned int ageTics, int entryTic, MsRing* pAgeRing = NULL,
+	int pushTic = 0)
 {
 	AActor* const pWas = g_msDrawFor;
 	const int wasTic = g_msDrawTic;
 	g_msDrawFor = pActor;
 	g_msDrawTic = entryTic;
 	const unsigned int aged = ghost_SetStateSafe(pActor, pState, wantSprite, wantFrame, wireTics,
-		ageTics);
+		ageTics, pAgeRing, pushTic);
 	g_msDrawFor = pWas;
 	g_msDrawTic = wasTic;
 	return aged;
+}
+
+// [Kaori-Chani] A mirror behind a record enters the default chain's states between its own and the
+// record's, each on the server tic the durations after it put it at, owed from there.
+static void ms_RunBetween(MsRing& ring, AActor* pActor, const FState* pWire, int entryTic,
+	unsigned int ageTics)
+{
+	FState* pPath[SNAP_MS_RING];
+	int at[SNAP_MS_RING];
+	unsigned int n = 0;
+	FState* p = (pActor->state != NULL) ? pActor->state->GetNextState() : NULL;
+	for (; (p != NULL) && (p != pWire) && (n < SNAP_MS_RING); p = p->GetNextState())
+		pPath[n++] = p;
+	if (p != pWire)
+		return;
+	int clock = entryTic;
+	for (unsigned int k = n; k-- > 0; )
+	{
+		clock -= (pPath[k]->Tics > 0) ? pPath[k]->Tics : 0;
+		at[k] = clock;
+	}
+	AActor* const pWas = g_msDrawFor;
+	const int wasTic = g_msDrawTic;
+	for (unsigned int k = 0; k < n; ++k)
+	{
+		// [Kaori-Chani] A zero-tic state's followers ran in its own SetState.
+		if ((k > 0) && (pPath[k - 1]->Tics == 0) && (pPath[k - 1]->TicRange == 0))
+			continue;
+		const int behind = (int)ageTics + (entryTic - at[k]);
+		g_msDrawFor = pActor;
+		g_msDrawTic = at[k];
+		const bool bAlive = ms_SetStateSpawning(pActor, pPath[k],
+			MIN<unsigned int>((unsigned int)behind, MS_MAXOWED));
+		g_msDrawFor = pWas;
+		g_msDrawTic = wasTic;
+		if (bAlive == false)
+			return;
+		ms_PushChain(ring, pPath[k], pActor->state, gametic - behind, at[k], true);
+	}
 }
 
 // A record sets the mirror's state, a jump running its spawners.
@@ -4021,13 +4118,14 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 	}
 	const int recTic = gametic - (int)ageTics;
 	int verdict = MS_SEED;
+	int matched = -1;
 	if (bHard)
 		++g_msHard;
 	else if ((bNamed == false) || (pState == NULL) || (pActor->state == NULL))
 		++g_msUnnamed;
 	else
 	{
-		verdict = ms_Classify(*pRing, pActor, pState, recTic, (int)ageTics);
+		verdict = ms_Classify(*pRing, pActor, pState, recTic, entryTic, (int)ageTics, matched);
 		if (verdict == MS_SEED)
 			++g_msSeed;
 	}
@@ -4044,12 +4142,19 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 		probe_DeathSet(pActor, pState, route, bHard ? SNAPPROBE_V_HARD
 			: ((bNamed == false) || (pState == NULL) || (pActor->state == NULL))
 			? SNAPPROBE_V_UNNAMED : probe_Verdict(verdict));
-	g_msSetOwed = (verdict == MS_JUMP) ? (int)MIN<unsigned int>(ageTics, MS_MAXOWED) : -1;
+	// [Kaori-Chani] Every verdict but a seed's runs the record's state once on arrival, a resync
+	// replaying the ring from its entry so the runs it made are not made again.
+	const bool bRuns = (verdict != MS_SEED);
+	ComputeMsReplayFrom(*pRing, (verdict == MS_RESYNC) ? matched : -1, pRing->replay);
+	g_msSetOwed = bRuns ? (int)MIN<unsigned int>(ageTics, MS_MAXOWED) : -1;
 	// [Kaori-Chani] A projectile's jump into its death runs from the entry, so the spawners of the
 	// zero-tic states before the named state run as the server's did.
 	FState* const pFrom = (verdict == MS_JUMP) ? ms_DeathEntry(pActor, pState) : pState;
+	if (verdict == MS_BEHIND)
+		ms_RunBetween(*pRing, pActor, pState, entryTic, ageTics);
+	pRing->clockTic = entryTic;
 	const unsigned int aged = ms_SetAtEntry(pActor, pFrom, wantSprite, wantFrame, wireTics,
-		ageTics, entryTic);
+		ageTics, entryTic, bRuns ? pRing : NULL, recTic);
 	g_msSetOwed = -1;
 	pRing->bSeed = false;
 	// [Kaori-Chani] The clock stands at the entry tic plus the tics the set aged the state by.
@@ -4059,10 +4164,15 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 		const unsigned int* const pId = g_mirrorIdOf.CheckKey(pActor);
 		ms_JumpLog((pId != NULL) ? *pId : 0u, "record clock", pRing->clockTic);
 	}
-	if (pState != NULL)
-		ms_PushChain(*pRing, pFrom, NULL, recTic);
-	if (pActor->state != NULL)
-		ComputeMsPush(*pRing, pActor->state, gametic);
+	// [Kaori-Chani] A set that ran nothing enters the ring here, one that ran before its aging.
+	if ((bRuns == false) && (pState != NULL))
+		ms_PushChain(*pRing, pFrom, NULL, recTic, entryTic, false);
+	// [Kaori-Chani] The state the set left stands at this tic, keeping its entry's server tic.
+	if ((pActor->state != NULL) && (pRing->count > 0)
+		&& (pRing->e[pRing->head].state == pActor->state))
+		pRing->e[pRing->head].tic = gametic;
+	else if (pActor->state != NULL)
+		ComputeMsPush(*pRing, pActor->state, gametic, pRing->clockTic, bRuns);
 }
 
 //*****************************************************************************
@@ -5024,6 +5134,8 @@ void zx::netsnapshot::GhostFrame()
 					// [Kaori-Chani] Only a gap's re-seed is a loss, not a new ring's first.
 					pRing->bFresh = pRing->bFresh && (pRing->lastAnim == 0);
 					pRing->count = 0;
+					// [Kaori-Chani] With nothing left to replay.
+					ComputeMsReplayFrom(*pRing, -1, pRing->replay);
 					pRing->bSeed = true;
 					pRing->seedTic = gametic;
 					// [Kaori-Chani] A new ring's clock, until a record sets it: the newest
@@ -6405,17 +6517,19 @@ static void ghost_Report()
 
 		// Mirror spawns: what ran, and how each record was judged.
 		if ((g_msActions > 0) || (g_msJump + g_msResync + g_msSeed + g_msHard + g_msUnnamed
-			+ g_msAfterJump > 0))
+			+ g_msAfterJump + g_msOnce > 0))
 		{
 			const FString top = ghost_TopClasses(g_msByClass);
 			ghost_Print("[snap] mirror spawns: %u actions, %u spawned, %u tics owed | records: %u"
 				" jump, %u resync,"
 				" %u held, %u seed, %u behind, %u undecided, %u hard, %u unnamed | %u rings"
-				" | after a jump %u held back | early test %u, %.3f ms | top:%s\n",
+				" | after a jump %u held back | %u runs made already | early test %u, %.3f ms"
+				" | top:%s\n",
 				g_msActions, g_msSpawned, g_msOwedTics, g_msJump, g_msResync, g_msHold, g_msSeed,
 				g_msBehind, g_msUndecided, g_msHard, g_msUnnamed, g_msRings.CountUsed(),
-				g_msAfterJump, g_msEarlyTests, ghost_RawToMS(g_msEarlyRaw), top.GetChars());
-			g_msAfterJump = g_msEarlyTests = 0;
+				g_msAfterJump, g_msOnce, g_msEarlyTests, ghost_RawToMS(g_msEarlyRaw),
+				top.GetChars());
+			g_msAfterJump = g_msEarlyTests = g_msOnce = 0;
 			g_msEarlyRaw = 0;
 			g_msActions = g_msSpawned = g_msOwedTics = 0;
 			g_msJump = g_msResync = g_msHold = g_msSeed = g_msBehind = g_msUndecided = g_msHard = g_msUnnamed = 0;

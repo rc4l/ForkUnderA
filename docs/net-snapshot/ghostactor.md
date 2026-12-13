@@ -212,11 +212,22 @@ state is resynced when it is promoted to an animating tier.
 
 A client-side spawn (SXF_CLIENTSIDE, a +CLIENTSIDEONLY class) is never made by the server, so a
 mirror runs the spawner actions of the states it enters, on the per-frame advance and on a record's
-jump. `AActor::SetState` asks `MirrorSpawnAction`, which allows a spawner state whose owner runs no
+set. `AActor::SetState` asks `MirrorSpawnAction`, which allows a spawner state whose owner runs no
 special expression. For a spawner class each mirror keeps a ring of the states it entered
 (`ComputeMsPush`, in `anim_compute`), which classifies a record's state change as a seed, a resync,
-behind, undecidable or a jump; of these only a jump runs the new state's spawners, owed the record's
-age up to 8 tics, with the mirror placed where it was then. A record reads a ring as seeded only
+behind, undecidable or a jump. A resync's entry (`ComputeMsResyncAt`, read by its place with
+`ComputeMsEntryAt`) must be made within the state's longest stay and 4 tics of the record's
+server tic (`ComputeMsSameRun`), as a loop's earlier entry of it is another visit.
+Every verdict but a seed runs the new state's spawners on arrival,
+and those of the states the record's age walks it into, owed the record's age up to 8 tics, with
+the mirror placed where it was then; a mirror behind first enters the default chain's states it
+had yet to reach (`ms_RunBetween`). A mirror runs a state's actions once for the server tic it
+entered it on (`ComputeMsRunOnce`): a resync replays the ring from its entry
+(`ComputeMsReplayFrom`), refusing the runs its entries made, and otherwise a run the ring made of
+the state within `ComputeMsRunSlack` tics, under the state's own stay, is refused, counted as
+`runs made already`. netmirroronce judges a record landing on a spawning state, one landing past
+a zero-tic one and a resync before one, each a lane whose tics the server sets with `A_SetTics`.
+A record reads a ring as seeded only
 where a gap re-seeded it or on the tic it was seeded (`ComputeMsRecordSeeded`), so a fresh ring
 whose mirror has animated since an earlier tic judges its first record: a missile flying one
 looping state, as stock's Rocket does, takes its Death as a jump. A projectile class's jump to a

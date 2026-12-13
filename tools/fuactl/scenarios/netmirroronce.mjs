@@ -1,0 +1,178 @@
+// [Kaori-Chani] Three monsters whose rounds each spawn one client-side marker, timed by A_SetTics,
+// which a mirror never runs: exit 0 when each client makes one marker a round in each lane, as a
+// mirror runs a state's actions once for each server tic and runs one a record lands it in.
+//
+// usage:  node scenarios/netmirroronce.mjs
+import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
+import { acsScripts, callSpecial, PCD, SCRIPT } from "../src/acs.mjs";
+import { SPECIAL } from "../src/doomnums.mjs";
+import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
+import * as cap from "../src/capture.mjs";
+import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
+import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+
+// [Kaori-Chani] The lanes: a record landing on the spawning state a mirror lags behind, one landing
+// past a zero-tic spawning state, and a record setting a mirror back before one it ran.
+export const LANES = [
+  { name: "on", actor: "ZxOnceOn", ed: 20491, mark: "ZxOnceMarkOn", y: 384 },
+  { name: "past", actor: "ZxOncePast", ed: 20492, mark: "ZxOnceMarkPast", y: 512 },
+  { name: "twice", actor: "ZxOnceTwice", ed: 20493, mark: "ZxOnceMarkTwice", y: 640 },
+];
+export const ONCE_TID = 31, ROUNDS = 20, LEAD_TICS = 350;
+// [Kaori-Chani] The server-only scripts each lane starts, and the line each logs.
+export const START = "ZxOnceStart", DONE = "ZxOnceDone";
+export const LOG = { [START]: "zxonce start", [DONE]: "zxonce done" };
+// [Kaori-Chani] The tics past the rounds' end the judge waits for the servers' last lines; the
+// longest round is the twice lane's 18.
+export const ROUND_TICS = 18, MORE = 350;
+export const ROOM = [1024, 1024], LANE_X = 256;
+
+const spawn = (mark) => `A_SpawnItemEx("${mark}", 0, 0, 0, 0, 0, 0, 0, `
+  + "SXF_NOCHECKPOSITION | SXF_CLIENTSIDE)";
+
+// [Kaori-Chani] A round of each lane. On: the server leaves A after 2 tics and the mirror after
+// 10, so the record of B finds it behind. Past: the same, with a zero-tic spawner before C.
+// Twice: the server stays in A 10 tics and the mirror 1, so the record of A sets it back from B.
+export const ROUND = {
+  on: (m) => `    TROO A 10 A_SetTics(2)\n    TROO B 4 ${spawn(m)}\n    TROO C 8\n`,
+  past: (m) => `    TROO A 10 A_SetTics(2)\n    TROO B 0 ${spawn(m)}\n    TROO C 4\n    TROO D 8\n`,
+  twice: (m) => `    TROO A 1 A_SetTics(10)\n    TROO B 4 ${spawn(m)}\n    TROO C 4\n`,
+};
+
+const rounds = (lane) => Array.from({ length: ROUNDS }, (_, i) => `  R${i}:\n`
+  + ROUND[lane.name](lane.mark)).join("");
+
+// [Kaori-Chani] Each lane wakes on a puke, waits out the lead-in, runs its rounds once and holds.
+const actor = (lane) => `
+Actor ${lane.actor} ${lane.ed}
+{
+  Monster
+  Radius 16
+  Height 56
+  Health 1000
+  +LOOKALLAROUND
+  States
+  {
+  Spawn:
+    TROO A 2 A_Look
+    Loop
+  See:
+    TROO A ${LEAD_TICS}
+    TROO A 0 ACS_NamedExecute("${START}", 0)
+${rounds(lane)}  Done:
+    TROO A 0 ACS_NamedExecute("${DONE}", 0)
+    TROO A -1
+    Stop
+  }
+}
+
+Actor ${lane.mark}
+{
+  +CLIENTSIDEONLY
+  +NOINTERACTION
+  States
+  {
+  Spawn:
+    TNT1 A 3000
+    Stop
+  }
+}
+`;
+
+export const DECORATE = LANES.map(actor).join("");
+
+export const STRINGS = [LOG[START], LOG[DONE]];
+const logLine = (i) => [PCD.BEGINPRINT, PCD.PUSHNUMBER, i, PCD.PRINTSTRING, PCD.ENDLOG,
+  PCD.TERMINATE];
+
+// [Kaori-Chani] Script 1, puked on the server, wakes the lanes; the named ones only log.
+export const SCRIPTS = [
+  { number: 1, type: SCRIPT.CLOSED,
+    code: [...callSpecial(SPECIAL.Thing_Activate, [ONCE_TID]), PCD.TERMINATE] },
+  { name: START, type: SCRIPT.CLOSED, code: logLine(0) },
+  { name: DONE, type: SCRIPT.CLOSED, code: logLine(1) },
+];
+
+export function buildOnceMap() {
+  const m = new UdmfMap();
+  m.room(0, 0, ROOM[0], ROOM[1], { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8",
+    textureceiling: "CEIL3_5", lightlevel: 192 }, () => ({ side: { texturemiddle: "STARTAN2" } }));
+  m.thing({ x: 640, y: 512, angle: 180, type: 1 });
+  addPlayerStarts(m, [[640, 384], [640, 640], [768, 512]]);
+  for (const lane of LANES)
+    m.thing({ x: LANE_X, y: lane.y, angle: 0, type: lane.ed, id: ONCE_TID, dormant: true });
+  return m;
+}
+
+export function buildOncePk3() {
+  const behavior = acsScripts(SCRIPTS, STRINGS);
+  return pk3([
+    { name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildOnceMap(), { behavior })) },
+    { name: "decorate.txt", data: DECORATE },
+  ]);
+}
+
+// [Kaori-Chani] How often a machine's console shows a line.
+export const lineCount = (text, line) => String(text || "").split(line).length - 1;
+
+// [Kaori-Chani] Each lane's markers among a machine's rows, by lane name.
+export function markCounts(rows) {
+  const counts = Object.fromEntries(LANES.map((l) => [l.name, 0]));
+  for (const r of rows || []) {
+    const lane = LANES.find((l) => l.mark === r.c);
+    if (lane) counts[lane.name] += 1;
+  }
+  return counts;
+}
+
+// [Kaori-Chani] The server's faults: the lanes not run once through, or a marker, which only a
+// client makes.
+export function serverFaults(text, counts) {
+  const faults = [];
+  if (lineCount(text, LOG[START]) !== LANES.length || lineCount(text, LOG[DONE]) !== LANES.length)
+    faults.push(`it logged ${lineCount(text, LOG[START])} starts and ${lineCount(text, LOG[DONE])}`
+      + ` ends of the rounds, not ${LANES.length} each`);
+  const made = LANES.filter((l) => counts[l.name]);
+  if (made.length)
+    faults.push(`it made ${made.map((l) => `${counts[l.name]} ${l.mark}`).join(", ")}, which only `
+      + "a client makes");
+  return faults;
+}
+
+// [Kaori-Chani] A client's faults: a lane without one marker for each of the server's rounds.
+export function clientFaults(counts) {
+  return LANES.filter((l) => counts[l.name] !== ROUNDS)
+    .map((l) => `it made ${counts[l.name]} ${l.mark} for the ${l.name} lane's ${ROUNDS} rounds`);
+}
+
+export async function judgeNetplay(set, label) {
+  const sc = set.server.c;
+  const heard = cap.listen(sc);
+  await cap.exec(sc, "puke 1", { quietMs: 100 });
+  const end = LEAD_TICS + ROUNDS * ROUND_TICS + MORE;
+  for (let t = 0; t < end && lineCount(heard.text(), LOG[DONE]) < LANES.length; t += 5)
+    await cap.waitTics(sc, 5);
+  await cap.waitTics(sc, 35);
+  const text = heard.text();
+  heard.off();
+  const faults = serverFaults(text, markCounts(await actorRows(sc, { all: true })))
+    .map((f) => `${who(set.server)}: ${f}`);
+  const named = [];
+  for (const m of set.clients) {
+    const counts = markCounts(await actorRows(m.c, { all: true }));
+    faults.push(...clientFaults(counts).map((f) => `${who(m)}: ${f}`));
+    named.push(`${who(m)} ${LANES.map((l) => `${counts[l.name]} ${l.name}`).join(", ")}`);
+  }
+  const r = result(label, faults, `each client makes one marker a round in each lane, ${ROUNDS}`);
+  return { ...r, line: `${r.line}; ${named.join("; ")}` };
+}
+
+// [Kaori-Chani] Legacy as the control, each client's copy running A_SetTics, then level 3.
+export const CONFIGS = [
+  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
+  { name: "snap3", players: 1, observers: 1,
+    serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
+];
+
+runScenarioIfMain(import.meta.url, () => ({ name: "netmirroronce", wad: buildOncePk3(),
+  maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

@@ -161,6 +161,134 @@ TEST(SnapshotAnim, MirrorSpawnRingResyncsAnEndlessStateAtAnyAge)
 	EXPECT_FALSE(ComputeMsResync(ring, 6, -1, 1000));
 }
 
+// [Kaori-Chani] A loop's next entry of a state takes its run afresh with its server tic, while the
+// same entry pushed again keeps a run it made.
+TEST(SnapshotAnim, MirrorSpawnRingKeepsARunOnlyForItsOwnServerTic)
+{
+	SnapMsRing<int> ring;
+	memset(&ring, 0, sizeof(ring));
+	ComputeMsPush(ring, 1, 10, 100, true);
+	ComputeMsPush(ring, 1, 11, 100, false);
+	EXPECT_TRUE(ring.e[ring.head].ran);
+	EXPECT_EQ(11, ring.e[ring.head].tic);
+	ComputeMsPush(ring, 1, 14, 104, false);
+	EXPECT_FALSE(ring.e[ring.head].ran);
+	EXPECT_EQ(104, ring.e[ring.head].clock);
+	EXPECT_EQ(1u, ring.count);
+}
+
+// [Kaori-Chani] A resync's entry is the newest of its state inside the window, by its place.
+TEST(SnapshotAnim, AResyncFindsItsNewestEntrysPlace)
+{
+	SnapMsRing<int> ring;
+	animtest_Fill(ring);
+	EXPECT_EQ(0, ComputeMsResyncAt(ring, 22, 4, 40));
+	EXPECT_EQ(2, ComputeMsResyncAt(ring, 20, 4, 36));
+	EXPECT_EQ(-1, ComputeMsResyncAt(ring, 22, 3, 40));
+}
+
+// [Kaori-Chani] States 1, 2 and 3 entered on server tics 100, 102 and 104, the second unrun.
+static void animtest_Runs(SnapMsRing<int>& ring)
+{
+	memset(&ring, 0, sizeof(ring));
+	ComputeMsPush(ring, 1, 10, 100, true);
+	ComputeMsPush(ring, 2, 12, 102, false);
+	ComputeMsPush(ring, 3, 14, 104, true);
+}
+
+// [Kaori-Chani] A resync to the third newest entry replays it and the two after, oldest first,
+// with their runs; -1 leaves nothing to replay.
+TEST(SnapshotAnim, AResyncReplaysFromItsEntryOn)
+{
+	SnapMsRing<int> ring;
+	animtest_Runs(ring);
+	SnapMsReplay<int> replay;
+	ComputeMsReplayFrom(ring, 2, replay);
+	ASSERT_EQ(3u, replay.count);
+	EXPECT_EQ(0u, replay.next);
+	EXPECT_EQ(1, replay.state[0]);
+	EXPECT_EQ(3, replay.state[2]);
+	EXPECT_TRUE(replay.ran[0]);
+	EXPECT_FALSE(replay.ran[1]);
+	ComputeMsReplayFrom(ring, -1, replay);
+	EXPECT_EQ(0u, replay.count);
+}
+
+// [Kaori-Chani] A replay refuses the runs its states made and takes the one never run, whatever
+// server tic the mirror enters them on.
+TEST(SnapshotAnim, AReplayRefusesOnlyTheRunsItsStatesMade)
+{
+	SnapMsRing<int> ring;
+	animtest_Runs(ring);
+	SnapMsReplay<int> replay;
+	ComputeMsReplayFrom(ring, 2, replay);
+	EXPECT_FALSE(ComputeMsRunOnce(ring, replay, 1, 300, 0));
+	EXPECT_TRUE(ComputeMsRunOnce(ring, replay, 2, 302, 0));
+	EXPECT_FALSE(ComputeMsRunOnce(ring, replay, 3, 304, 0));
+	EXPECT_EQ(replay.count, replay.next);
+}
+
+// [Kaori-Chani] A replay the mirror turns aside from ends, the state judged by its ring alone.
+TEST(SnapshotAnim, AReplayTurnedAsideEnds)
+{
+	SnapMsRing<int> ring;
+	animtest_Runs(ring);
+	SnapMsReplay<int> replay;
+	ComputeMsReplayFrom(ring, 2, replay);
+	EXPECT_TRUE(ComputeMsRunOnce(ring, replay, 9, 300, 0));
+	EXPECT_EQ(0u, replay.count);
+	EXPECT_FALSE(ComputeMsRunOnce(ring, replay, 3, 104, 0)) << "the ring ran it on that tic";
+}
+
+// [Kaori-Chani] With no replay, a run the ring made within the slack of the server tic is refused,
+// one outside it or an entry never run taken.
+TEST(SnapshotAnim, ARunOnceRefusesARunWithinTheSlack)
+{
+	SnapMsRing<int> ring;
+	animtest_Runs(ring);
+	SnapMsReplay<int> replay;
+	ComputeMsReplayFrom(ring, -1, replay);
+	EXPECT_FALSE(ComputeMsRunOnce(ring, replay, 3, 104, 0));
+	EXPECT_FALSE(ComputeMsRunOnce(ring, replay, 3, 106, 2));
+	EXPECT_FALSE(ComputeMsRunOnce(ring, replay, 3, 102, 2));
+	EXPECT_TRUE(ComputeMsRunOnce(ring, replay, 3, 107, 2));
+	EXPECT_TRUE(ComputeMsRunOnce(ring, replay, 3, 101, 2));
+	EXPECT_TRUE(ComputeMsRunOnce(ring, replay, 2, 102, 2)) << "entered with no run";
+	EXPECT_TRUE(ComputeMsRunOnce(ring, replay, 5, 104, 2));
+}
+
+// [Kaori-Chani] The slack stays under a state's stay, so two of its entries are never one run.
+TEST(SnapshotAnim, ARunsSlackStaysUnderItsStatesStay)
+{
+	EXPECT_EQ(SNAP_MS_SLACK, ComputeMsRunSlack(-1)) << "a state that never ends";
+	EXPECT_EQ(0, ComputeMsRunSlack(0));
+	EXPECT_EQ(0, ComputeMsRunSlack(1));
+	EXPECT_EQ(2, ComputeMsRunSlack(3));
+	EXPECT_EQ(SNAP_MS_SLACK, ComputeMsRunSlack(SNAP_MS_SLACK + 1));
+	EXPECT_EQ(SNAP_MS_SLACK, ComputeMsRunSlack(35));
+}
+
+// [Kaori-Chani] A resync's entry is the record's own within the state's longest stay and the
+// slack either way, and any entry of a state that never ends.
+TEST(SnapshotAnim, AResyncsEntryIsItsOwnOnlyWithinItsStay)
+{
+	EXPECT_TRUE(ComputeMsSameRun(100, 108, 4));
+	EXPECT_TRUE(ComputeMsSameRun(108, 100, 4));
+	EXPECT_FALSE(ComputeMsSameRun(100, 109, 4)) << "a loop's earlier entry";
+	EXPECT_FALSE(ComputeMsSameRun(109, 100, 4));
+	EXPECT_TRUE(ComputeMsSameRun(0, 1000, -1));
+}
+
+// [Kaori-Chani] An entry by its place, 0 the newest.
+TEST(SnapshotAnim, ARingsEntryIsFoundByItsPlace)
+{
+	SnapMsRing<int> ring;
+	animtest_Runs(ring);
+	EXPECT_EQ(3, ComputeMsEntryAt(ring, 0).state);
+	EXPECT_EQ(102, ComputeMsEntryAt(ring, 1).clock);
+	EXPECT_EQ(1, ComputeMsEntryAt(ring, 2).state);
+}
+
 // [Kaori-Chani] Each bucket edge's tics either side, and a negative gap, which lands in the first.
 TEST(SnapshotAnim, ShadowBucketTakesItsEdges)
 {
