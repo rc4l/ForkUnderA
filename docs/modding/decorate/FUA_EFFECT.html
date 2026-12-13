@@ -96,6 +96,7 @@ warning in the console, when it:</p>
 <li>has a dynamic light, from GLDEFS or a state's <code>Light</code>;</li>
 <li>inherits from a built-in class other than <code>Actor</code>;</li>
 <li>has a rocket or grenade trail;</li>
+<li>is <code>+WINDTHRUST</code>, which wind and currents push, or <code>+SHOOTABLE</code>, which shots and blasts hit;</li>
 <li>plays a sound that may loop: a looping argument or flag, or one an expression gives;</li>
 <li>runs a script named by an expression, or on another map, or with <code>ACS_NamedExecute</code>, whose one-at-a-time rule is shared with every actor's scripts (use <code>ACS_NamedExecuteAlways</code>);</li>
 <li>gives, takes or checks an item that is not a plain <code>Inventory</code> class, on another actor, or past four item classes;</li>
@@ -125,7 +126,9 @@ sky unless <code>+SKYEXPLODE</code>, and bounces by its bounce flags and propert
 <code>WallBounceFactor</code>, <code>BounceCount</code>, the <code>Bounce.*</code> states).</li>
 <li>Anything else stops at walls, steps up to <code>MaxStepHeight</code>, rests on floors with their friction and falls
 with its <code>Gravity</code>. A <code>+CORPSE</code> effect that lands enters its <code>Crash</code> state, as an actor does.</li>
-<li>Effects pass through actors, polyobjects and 3D floors, and an effect resting on a lift does not ride it.</li>
+<li>Effects pass through actors. They stand on solid 3D floors and stop at their sides and at polyobject walls, as their actors do.</li>
+<li>A moving floor or ceiling moves an effect only as it would move its actor: give the class <code>+MOVEWITHSECTOR</code> to ride lifts, since <code>FUA_EFFECT</code>'s <code>NOBLOCKMAP</code> keeps it off them otherwise. A crushed <code>+CORPSE</code> effect enters its <code>Crush</code> state.</li>
+<li>A scrolling floor carries an effect resting on it, as it carries its actor; a floating effect stays. A carried effect stops at a wall rather than sliding along it.</li>
 </ul>
 <p>An effect never activates a line, crossed or struck.</p>
 <h2 id="random-numbers">Random numbers</h2>
