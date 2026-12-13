@@ -702,6 +702,12 @@ ADD_STAT(music)
 	return "No song playing";
 }
 
+// [Doruk-Aksoy] stat music's text in the console, where a test reads which synth is playing.
+DIAG_ONLY_CCMD(fua_musicstats)
+{
+	Printf("%s\n", currSong != NULL ? currSong->GetStats().GetChars() : "No song playing");
+}
+
 //==========================================================================
 //
 // CCMD writeopl

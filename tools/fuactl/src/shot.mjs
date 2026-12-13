@@ -459,6 +459,11 @@ export function stageCompanions(names) {
   return names.filter((f) => f.endsWith(".pk3") || f === "forkundera.pdb" || f === "dxcompiler.dll" || f === "dxil.dll");
 }
 
+// [Doruk-Aksoy] What is staged into soundfonts/ from tools/soundfonts: the fonts and their licence texts, not its README.
+export function stageSoundfonts(names) {
+  return names.filter((f) => /\.(sf2|sf3)$/i.test(f) || f.endsWith("-LICENSE.txt"));
+}
+
 // [rc4l] Compile the engine, and with tests the unit tests too and run them; then stage it unless stage is false, which leaves the user's binary alone mid-investigation.
 export function build({ root = REPO_ROOT, cmake = null, log = console.error, stage = true, tests = false } = {}) {
   const cm = cmake || pickCmake();
@@ -508,6 +513,14 @@ export function build({ root = REPO_ROOT, cmake = null, log = console.error, sta
   if (!fs.existsSync(cat)) throw new Error("catalogue/ missing -- the HOST tab would have nothing to offer");
   fs.rmSync(path.join(root, "dist-windows/catalogue"), { recursive: true, force: true });
   fs.cpSync(cat, path.join(root, "dist-windows/catalogue"), { recursive: true });
+
+  // [Doruk-Aksoy] The bundled soundfont, into soundfonts/ where FluidSynth looks for it; without it every staged build plays MIDI on OPL.
+  const fonts = path.join(root, "tools/soundfonts");
+  if (!fs.existsSync(fonts)) throw new Error("tools/soundfonts/ missing -- MIDI would fall back to OPL");
+  fs.mkdirSync(path.join(root, "dist-windows/soundfonts"), { recursive: true });
+  for (const f of stageSoundfonts(fs.readdirSync(fonts))) {
+    fs.copyFileSync(path.join(fonts, f), path.join(root, "dist-windows/soundfonts", f));
+  }
 
   return { staged: path.join(root, "dist-windows/forkundera.exe"), entries: fs.readdirSync(cat).length, tests: testRun };
 }

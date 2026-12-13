@@ -6,7 +6,7 @@ import { spawn, spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import { resolveEngine, engineArgs, launchesWithoutFocus, launchesHidden, launchCommand, hiddenEnginePid, enginePid, pidGone, DEFAULT_IWAD, loopbackArgs, gamePortArgs, envEngineArgs, commandWords, warpNumber, describeExit, countEngineLines, missingCoreData, resFlag, exited, started, stopInstance, stoppingLeftInstances, noteLaunch, slashed } from "../src/launch.mjs";
-import { sweepDirFor, pickCmake, resolveTarget, readSession, sessionFileFor, restartSessionFile, cameraFromFlags, cvarValueFrom, parseCvarFlag, spotLaunch, spotMode, parkFileFor, parkedLaunch, PARKED, clearPortSessions, liveTarget, pidAlive, buildErrors, summarizeGtest, testBinaries, combineGtest, sourcesStamp, standAt, launchFileFor, holdingLaunchFile, launchInProgress, awaitLaunch, atFromCamera, releaseOf, stepTag, stageCompanions } from "../src/shot.mjs";
+import { sweepDirFor, pickCmake, resolveTarget, readSession, sessionFileFor, restartSessionFile, cameraFromFlags, cvarValueFrom, parseCvarFlag, spotLaunch, spotMode, parkFileFor, parkedLaunch, PARKED, clearPortSessions, liveTarget, pidAlive, buildErrors, summarizeGtest, testBinaries, combineGtest, sourcesStamp, standAt, launchFileFor, holdingLaunchFile, launchInProgress, awaitLaunch, atFromCamera, releaseOf, stepTag, stageCompanions, stageSoundfonts } from "../src/shot.mjs";
 
 // Run `fn` with cwd moved to `dir` and FUACTL_ENGINE cleared, then put both back.
 function inDir(dir, fn) {
@@ -528,6 +528,12 @@ test("a spot's mode is the API it saved, Vulkan for a record from GL (Legacy), a
 test("the pk3s, the symbols and DXC are staged beside the exe, and nothing else from the build", () => {
   assert.deepEqual(stageCompanions(["forkundera.exe", "forkundera.pdb", "fua_core.pk3", "brightmaps.pk3", "zdoom.ilk", "other.pdb", "dxcompiler.dll", "dxil.dll", "other.dll"]),
     ["forkundera.pdb", "fua_core.pk3", "brightmaps.pk3", "dxcompiler.dll", "dxil.dll"]);
+});
+
+// [Doruk-Aksoy] A staged build carries the soundfont MIDI plays with and its licence, and not the folder's README.
+test("the soundfonts and their licences are staged, and nothing else from tools/soundfonts", () => {
+  assert.deepEqual(stageSoundfonts(["GeneralUser-GS.sf2", "GeneralUser-GS-LICENSE.txt", "README.md", "Other.SF3", "notes.txt"]),
+    ["GeneralUser-GS.sf2", "GeneralUser-GS-LICENSE.txt", "Other.SF3"]);
 });
 
 // [rc4l] A process that has not gone yet, which says what it was asked and leaves when told.

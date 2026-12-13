@@ -460,6 +460,11 @@ make_app_bundle() {
     [[ -d "$SCRIPT_ROOT/catalogue" ]] || die "catalogue/ missing -- the HOST tab would have nothing to offer"
     cp -R "$SCRIPT_ROOT/catalogue" "$macos/"
 
+    # [Doruk-Aksoy] The soundfont FluidSynth plays MIDI with, into MacOS/soundfonts where progdir finds it.
+    [[ -f "$SCRIPT_ROOT/tools/soundfonts/GeneralUser-GS.sf2" ]] || die "tools/soundfonts/GeneralUser-GS.sf2 missing -- MIDI would fall back to OPL"
+    mkdir -p "$macos/soundfonts"
+    cp -f "$SCRIPT_ROOT/tools/soundfonts/GeneralUser-GS"* "$macos/soundfonts/"
+
     # Stage and re-point dylibs. The recursive pass follows the link graph (OpenAL,
     # sndfile, mpg123, opus, sdl12-compat's libSDL-1.2, GLEW, openssl all resolve
     # via their absolute install ids). sdl12-compat dlopens libSDL2 by leaf name at

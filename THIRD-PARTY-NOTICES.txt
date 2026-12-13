@@ -72,6 +72,12 @@ Game data:
                                work", and it must NOT be redistributed with a
                                commercial standalone game built on this engine.
 
+  soundfonts/GeneralUser-GS.sf2
+                               GeneralUser GS v2.0.3 by S. Christian Collins, the
+                               soundfont MIDI music plays with. Its licence permits
+                               use in software projects; the full text ships beside
+                               it as soundfonts/GeneralUser-GS-LICENSE.txt.
+
 Bundled shared libraries. macOS and Windows downloads ship these next to the
 executable; the Linux tarball links the distribution's own copies instead and
 bundles none of them.
@@ -109,6 +115,17 @@ Statically linked into the client, as the Vulkan render backend:
   volk            MIT                 https://github.com/zeux/volk
   Abseil          Apache-2.0          https://github.com/abseil/abseil-cpp
   xxHash          BSD-2-clause        https://github.com/Cyan4973/xxHash
+
+Statically linked into the Windows client as its MIDI synth (macOS and Linux
+load the system's FluidSynth library when one is installed):
+
+  FluidSynth      LGPL-2.1-or-later   https://www.fluidsynth.org
+  gcem            Apache-2.0          https://github.com/kthohr/gcem
+                  (compile-time maths used inside FluidSynth)
+
+FluidSynth is linked statically, so the LGPL's relinking terms are met by the
+complete corresponding source and build scripts published under SOURCE CODE
+above, from which the program can be rebuilt against a modified FluidSynth.
 
 Statically linked into the client and server, as the network packet codec:
 

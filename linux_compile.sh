@@ -206,6 +206,11 @@ cp tools/mkiwad/fuamega.wad "$STAGE"/iwads/
 [ -d catalogue ] || { echo "ERROR: catalogue/ missing -- the HOST tab would have nothing to offer" >&2; exit 1; }
 cp -r catalogue "$STAGE"/
 
+# [Doruk-Aksoy] The soundfont FluidSynth plays MIDI with ($PROGDIR/soundfonts), required since without it music falls back to OPL.
+[ -f tools/soundfonts/GeneralUser-GS.sf2 ] || { echo "ERROR: tools/soundfonts/GeneralUser-GS.sf2 missing -- MIDI would fall back to OPL" >&2; exit 1; }
+mkdir -p "$STAGE"/soundfonts
+cp tools/soundfonts/GeneralUser-GS* "$STAGE"/soundfonts/
+
 # [Doruk-Aksoy] The modding docs site (docs/index.html), so every download carries the reference for its own build.
 rm -rf "$STAGE"/docs
 cp -r docs/modding "$STAGE"/docs

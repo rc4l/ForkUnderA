@@ -95,7 +95,7 @@ MIDIStreamer::MIDIStreamer(EMidiDevice type)
 #ifdef _WIN32
   PlayerThread(0), ExitEvent(0), BufferDoneEvent(0),
 #endif
-  MIDI(0), Division(0), InitialTempo(500000), DeviceType(type)
+  MIDI(0), Division(0), InitialTempo(500000), DeviceType(type), PlayingDevice(MDEV_DEFAULT)
 {
 #ifdef _WIN32
 	BufferDoneEvent = CreateEvent(NULL, FALSE, FALSE, NULL);
@@ -123,7 +123,7 @@ MIDIStreamer::MIDIStreamer(const char *dumpname, EMidiDevice type)
 #ifdef _WIN32
   PlayerThread(0), ExitEvent(0), BufferDoneEvent(0),
 #endif
-  MIDI(0), Division(0), InitialTempo(500000), DeviceType(type), DumpFilename(dumpname)
+  MIDI(0), Division(0), InitialTempo(500000), DeviceType(type), PlayingDevice(MDEV_DEFAULT), DumpFilename(dumpname)
 {
 #ifdef _WIN32
 	BufferDoneEvent = NULL;
@@ -229,8 +229,8 @@ EMidiDevice MIDIStreamer::SelectMIDIDevice(EMidiDevice device)
 
 	// [rc4l] The actual selection is a pure, unit-tested computation (see
 	// sound/computation/midi_device_compute.h); pass the build-time choices as runtime
-	// flags so every combination is covered. Without FMOD the default falls back to the
-	// always-available OPL2 synth so music still plays.
+	// flags so every combination is covered.
+	// [Doruk-Aksoy] The default is FluidSynth when compiled in, and Play falls back to OPL when a device will not open.
 	static_assert((int)MDEV_DEFAULT == ZX_MDEV_DEFAULT && (int)MDEV_MMAPI == ZX_MDEV_MMAPI &&
 		(int)MDEV_OPL == ZX_MDEV_OPL && (int)MDEV_SNDSYS == ZX_MDEV_SNDSYS &&
 		(int)MDEV_TIMIDITY == ZX_MDEV_TIMIDITY && (int)MDEV_FLUIDSYNTH == ZX_MDEV_FLUIDSYNTH &&
@@ -336,18 +336,32 @@ void MIDIStreamer::Play(bool looping, int subsong)
 	}
 	else
 	{
-		MIDI = CreateMIDIDevice(devtype);
+		// [Doruk-Aksoy] A device that cannot be created or opened (no FluidSynth library, no soundfont) hands the song to ComputeMidiDeviceFallback's device.
+		for (;;)
+		{
+			MIDI = CreateMIDIDevice(devtype);
+			if (MIDI != NULL && 0 == MIDI->Open(Callback, this))
+				break;
+			delete MIDI;
+			MIDI = NULL;
+			const EMidiDevice next = (EMidiDevice)ComputeMidiDeviceFallback((int)devtype);
+			if (next == MDEV_DEFAULT)
+				break;
+			Printf("%s could not be opened, using %s instead.\n", ComputeMidiDeviceName((int)devtype), ComputeMidiDeviceName((int)next));
+			devtype = next;
+		}
 	}
-	
+
 #ifndef _WIN32
 	assert(MIDI == NULL || MIDI->NeedThreadedCallback() == false);
 #endif
 
-	if (MIDI == NULL || 0 != MIDI->Open(Callback, this))
+	if (MIDI == NULL || (DumpFilename.IsNotEmpty() && 0 != MIDI->Open(Callback, this)))
 	{
 		Printf(PRINT_BOLD, "Could not open MIDI out device\n");
 		return;
 	}
+	PlayingDevice = devtype;
 
 	SetMIDISubsong(subsong);
 	CheckCaps(MIDI->GetTechnology());
@@ -1342,7 +1356,10 @@ FString MIDIStreamer::GetStats()
 	{
 		return "No MIDI device in use.";
 	}
-	return MIDI->GetStats();
+	// [Doruk-Aksoy] Led by the device's name, so stat music and fua_musicstats say which synth a fallback left playing.
+	FString out;
+	out.Format("%s: %s", ComputeMidiDeviceName((int)PlayingDevice), MIDI->GetStats().GetChars());
+	return out;
 }
 
 //==========================================================================

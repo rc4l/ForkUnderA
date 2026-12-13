@@ -14,6 +14,8 @@ export const FLUIDSYNTH_DEVICE = -5;
 // [rc4l] The libraries in the order a build on `platform` tries them, as the engine's failure line joins them.
 export function wantedLibraries(platform) {
   if (platform === "win32") return "libfluidsynth-3.dll, libfluidsynth-2.dll, fluidsynth64.dll, or libfluidsynth64.dll";
+  // [Doruk-Aksoy] macOS tries .dylib names under Homebrew, not Linux's .so names.
+  if (platform === "darwin") return "libfluidsynth.3.dylib, /opt/homebrew/lib/libfluidsynth.3.dylib, or /usr/local/lib/libfluidsynth.3.dylib";
   return "libfluidsynth.so.3, libfluidsynth.so.2, or libfluidsynth.so.1";
 }
 

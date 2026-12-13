@@ -112,3 +112,18 @@ TEST(ConfigMigrate, DoomAutoloadSectionsMoveUnderDoomIdForConfigsSavedBeforeVers
 	EXPECT_TRUE(ComputeConfigRenames(3).empty());
 	EXPECT_GE(ComputeConfigVersion(), 3);
 }
+
+TEST(ConfigMigrate, MusicGoesToFluidSynthAndNukedOplForConfigsSavedBeforeVersionFour)
+{
+	bool core = false, device = false, coreAtFour = false;
+	for (const char *name : ComputeConfigResets(3))
+	{
+		core = core || strcmp(name, "opl_core") == 0;
+		device = device || strcmp(name, "snd_mididevice") == 0;
+	}
+	for (const char *name : ComputeConfigResets(4)) coreAtFour = coreAtFour || strcmp(name, "opl_core") == 0;
+	EXPECT_TRUE(core);
+	EXPECT_TRUE(device);
+	EXPECT_FALSE(coreAtFour);
+	EXPECT_GE(ComputeConfigVersion(), 4);
+}

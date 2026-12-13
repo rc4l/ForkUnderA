@@ -20,7 +20,8 @@ CUSTOM_CVAR (Int, opl_numchips, 2, CVAR_ARCHIVE|CVAR_GLOBALCONFIG)
 	}
 }
 
-CVAR(Int, opl_core, 0, CVAR_ARCHIVE|CVAR_GLOBALCONFIG)
+// [Doruk-Aksoy] Nuked OPL3 (3) by default, since testers disliked the old MAME OPL2 core's sound; features/config-migrate resets saved values once.
+CVAR(Int, opl_core, 3, CVAR_ARCHIVE|CVAR_GLOBALCONFIG)
 
 OPLMUSSong::OPLMUSSong (FileReader &reader)
 {
