@@ -20,6 +20,7 @@
 #include "features/fileio/computation/readfile_compute.h"   // [Doruk-Aksoy] ComputeReadWholeFile
 #include "m_misc.h"   // [Doruk-Aksoy] M_GetCachePath
 #include "features/hwrender/diligent/dgglsl.h"   // [Doruk-Aksoy] TranslateShaderForGL
+#include "features/hwrender/diligent/dgreport.h"   // [Doruk-Aksoy] DgReport
 #include "v_text.h"   // [Doruk-Aksoy] TEXTCOLOR_ORANGE
 #include "features/mainloop/mainloop.h"   // [rc4l] Stepped, a browser pacing the frames
 #include "features/wipe/wipetrace.h"   // [rc4l] fua_wipe_trace
@@ -189,9 +190,6 @@ CVAR(Int, fua_dg_spirv_optimize, -1, CVAR_ARCHIVE)
 CVAR(Int, fua_dg_hlsl_optimize, -1, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 namespace zx { namespace hwrender {
-
-// [rc4l] Backend chatter, off by default: here, when the scene targets are rebuilt and at what size.
-EXTERN_CVAR(Bool, fua_dg_verbose)
 
 Diligent::RefCntAutoPtr<Diligent::IBuffer>        g_cb;
 // [rc4l] The scene's depth, as a texture the shaders can READ.
@@ -1029,8 +1027,7 @@ Diligent::ITextureView *EnsureSceneDepth()
 	const int fw = FrameWidth(), fh = FrameHeight();
 	if (!ComputeSceneTargetsRebuild(g_sceneDepth.RawPtr() != nullptr, g_sceneDepthW, g_sceneDepthH, fw, fh))
 		return g_sceneDepth->GetDefaultView(Diligent::TEXTURE_VIEW_DEPTH_STENCIL);
-	if (fua_dg_verbose)
-		Printf("Diligent scene targets rebuilt at %dx%d (were %dx%d)\n", fw, fh, g_sceneDepthW, g_sceneDepthH);
+	zx::hwrender::DgReport("Diligent scene targets rebuilt at %dx%d (were %dx%d)\n", fw, fh, g_sceneDepthW, g_sceneDepthH);
 
 	// [rc4l] Every cached binding of the OLD depth texture goes with it.
 	//
