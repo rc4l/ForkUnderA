@@ -289,6 +289,9 @@ Mirror spawns (the client reads these too):
   three that spawn a fixed class a client makes for itself: `A_Tracer`'s smoke and
   `A_BrainScream`'s and `A_BrainExplode`'s rockets), a class with a spawner state anywhere up its
   chain (cached by class index), and a class whose parameter expression runs a special.
+- `IsClientScriptState`: a frame whose action is `A_ClientsideACSExecute`, which a mirror runs even
+  in a class whose parameter expression runs a special, working its name and arguments out as a
+  legacy client's copy did.
 - `SetFrameCallReader`: how a frame that runs several calls (a DECORATE `{ }` block) is read, which
   `features/decorate-blocks` installs: the spawner tests above look at each of the block's calls,
   and a cosmetic's spawner is judged by the call running rather than the frame's own action.
