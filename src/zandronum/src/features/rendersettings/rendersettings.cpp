@@ -75,7 +75,8 @@ CVAR(Float, vr_hunits_per_meter, 41.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG) // MET
 
 CVAR(Bool, r_mirrors, true, 0)	// This is for debugging only!
 CVAR(Bool, r_mirror_envmap, true, CVAR_GLOBALCONFIG|CVAR_ARCHIVE)
-CVAR(Bool, r_seamless, false, CVAR_ARCHIVE|CVAR_GLOBALCONFIG)
+// [Doruk-Aksoy] On by default as UZDoom's gl_seamless is, since without its edge splits a T-junction leaves single-pixel cracks in walls.
+CVAR(Bool, r_seamless, true, CVAR_ARCHIVE|CVAR_GLOBALCONFIG)
 CUSTOM_CVAR(Int, r_mirror_recursions, 4, CVAR_GLOBALCONFIG|CVAR_ARCHIVE)
 {
 	if (self<0) self=0;

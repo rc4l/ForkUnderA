@@ -10,6 +10,7 @@
 class AActor;
 struct PClass;
 struct line_t;
+struct sector_t;
 class DThinker;
 class FRandom;
 
@@ -39,6 +40,9 @@ bool TryAdopt(DThinker *thinker);
 
 // [Doruk-Aksoy] From P_Ticker after the thinkers: every record's tic.
 void Tick();
+
+// [Doruk-Aksoy] From P_ChangeSector after its things: what the sector's move (floorOrCeil, amount, moveAmount as it has them) does to the records in it and in the sectors holding its 3D floors.
+void SectorMoved(sector_t *sector, int floorOrCeil, int amount, int moveAmount);
 
 // [Doruk-Aksoy] From DThinker::DestroyAllThinkers and DestroyMostThinkers: every record and stand-in goes with the level.
 void Clear();

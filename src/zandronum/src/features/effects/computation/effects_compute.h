@@ -73,10 +73,12 @@ struct ClassFacts
 	bool particleTrail = false;  // a rocket or grenade trail
 	bool loopingSound = false;   // a sound action that may loop
 	bool computedScript = false; // a script named by an expression, or run on another map
+	bool windThrust = false;     // +WINDTHRUST, which wind and currents push
+	bool shootable = false;      // +SHOOTABLE, which shots and blasts hit
 };
 
 // [Doruk-Aksoy] Why a class stays an actor, the first that applies in this order.
-enum class Refusal { None, NativeBase, Lights, Action, SpawnsActor, SpecialCall, ParticleTrail, LoopingSound, ComputedScript, SpawnsRefused };
+enum class Refusal { None, NativeBase, Lights, Action, SpawnsActor, SpecialCall, ParticleTrail, LoopingSound, ComputedScript, Pushed, Shootable, SpawnsRefused };
 
 // [Doruk-Aksoy] The arguments a script action names its script and its map by, map -1 for one that runs on this map alone.
 struct ScriptArgs { int script; int map; };
@@ -193,6 +195,55 @@ BounceSound ComputeBounceSound(bool skulltagSound, bool onFloor, int bounceFlags
 
 // [Doruk-Aksoy] A grounded effect's horizontal speed after a tic's friction: stopped under STOPSPEED, else scaled.
 void ComputeGroundFriction(int64_t &velx, int64_t &vely, int64_t frictionRaw);
+
+// [Doruk-Aksoy] A solid 3D floor's bottom and top at a point, raw fixed units.
+struct XFloor { int64_t bottom, top; };
+
+// [Doruk-Aksoy] A floor and ceiling after the 3D floors, with the index of the 3D floor that set each, -1 for none.
+struct XPlanes { int64_t floorz, ceilingz; int floorIndex, ceilingIndex; };
+
+// [Doruk-Aksoy] P_CheckPosition's pass, or P_LineOpening_XFloors' that halves bottom plus top: a solid 3D floor whose middle the thing's bottom is nearer than its top raises the floor to its top, any other lowers the ceiling to its bottom.
+XPlanes ComputeXFloorPlanes(int64_t z, int64_t height, int64_t floorz, int64_t ceilingz, const std::vector<XFloor> &solid, bool lineOpening);
+
+// [Doruk-Aksoy] One of P_ChangeSector's PIT_ moves of a thing in a moving sector.
+enum class PlaneMove { None, FloorDrop, FloorRaise, CeilingLower, CeilingRaise };
+
+// [Doruk-Aksoy] The moves P_ChangeSector runs on a thing for a floor (0), ceiling (1) or 3D midtex (2) move, a sector holding the moving sector's 3D floor taking one, its floor and ceiling swapped.
+struct SectorMoves { PlaneMove first, second; };
+SectorMoves ComputeSectorMoves(int floorOrCeil, int amount, bool attached);
+
+// [Doruk-Aksoy] Whether a moving sector moves an effect: it joins sector lists, as LinkToWorld links it, and is in the blockmap or moves with sectors.
+bool ComputeRides(bool joinsSectorLists, bool noBlockmap, bool moveWithSector);
+
+// [Doruk-Aksoy] What a rider brings to a PIT_ move: its height and speed, its floor before and both planes after the move, and its flags.
+struct RiderFacts
+{
+	int64_t z = 0, velz = 0, height = 0, oldFloorz = 0, floorz = 0, ceilingz = 0, moveAmount = 0;
+	bool noGravity = false, moveWithSector = false, noLiftDrop = false, relativeToFloor = false, actLikeBridge = false;
+	bool sectorFloorDrop = false;   // [Doruk-Aksoy] the moving sector's SECF_FLOORDROP
+};
+
+// [Doruk-Aksoy] Its height after the move, and whether P_DoCrunch would grind it.
+struct RiderMove { int64_t z; bool crunch; };
+
+// [Doruk-Aksoy] PIT_FloorDrop, PIT_FloorRaise, PIT_CeilingLower or PIT_CeilingRaise for a thing that is not solid, so nothing stacked on it or under it is pushed.
+RiderMove ComputeRide(PlaneMove move, const RiderFacts &f);
+
+// [Doruk-Aksoy] A sector an effect touches, for its carry: its level.Scrolls values, its floor at the effect, and its height sector's floor there if it has one.
+struct ScrollTouch
+{
+	int64_t scrollx = 0, scrolly = 0, floorHeight = 0, waterHeight = 0;
+	bool heightSec = false;
+};
+
+// [Doruk-Aksoy] The scroll it is carried by.
+struct Scroll { int64_t x, y; };
+
+// [Doruk-Aksoy] AActor::Tick's carry for a thing at z over the sectors it touches: those it rests on (or is under the water of) summed, or averaged when `average`.
+Scroll ComputeTouchedScroll(const std::vector<ScrollTouch> &touched, int64_t z, bool noGravity, bool strict, bool average);
+
+// [Doruk-Aksoy] P_XYMovement's CARRYSTOPSPEED, below which a scroll moves a thing without speeding it up.
+const int64_t kCarryStopSpeed = 0x1000 * 32 / 3;
 
 }} // namespace zx::effects
 
