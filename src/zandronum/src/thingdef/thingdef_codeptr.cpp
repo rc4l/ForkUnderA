@@ -1054,16 +1054,19 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Jump)
 	ACTION_PARAM_INT(count, 0);
 	ACTION_PARAM_INT(maxchance, 1);
 
+	// [Kaori-Chani] net-snapshot's synced draw, the jump's parameter or 0, else -1 for the roll.
+	int jumps = zx::netsnapshot::SyncedJump(self, stateowner, count, maxchance);
 	// [BC] Don't jump here in client mode.
-	if ( NETWORK_InClientMode() )
+	if ( NETWORK_InClientMode() && ( jumps < 0 ))
 	{
 		if (( self->NetworkFlags & NETFL_CLIENTSIDEONLY ) == false )
 			return;
 	}
 
-	if (count >= 2 && (maxchance >= 256 || pr_cajump() < maxchance))
+	if ((jumps < 0) && count >= 2 && (maxchance >= 256 || pr_cajump() < maxchance))
+		jumps = 2 + (count == 2? 0 : (pr_cajump() % (count - 1)));
+	if (jumps >= 2)
 	{
-		int jumps = 2 + (count == 2? 0 : (pr_cajump() % (count - 1)));
 		ACTION_PARAM_STATE(jumpto, jumps);
 		// [Kaori-Chani] The draw jumped, for the branch census.
 		zx::netsnapshot::NoteBranchCause(self, SNAPBRB_AJUMP);

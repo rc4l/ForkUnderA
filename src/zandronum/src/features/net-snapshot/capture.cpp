@@ -28,6 +28,7 @@
 #include "r_data/renderstyle.h"
 #include "dthinker.h"
 #include "doomstat.h"
+#include "cl_demo.h"
 #include "d_player.h"
 #include "d_netinf.h"		// CLIENTFLAGS_CLIENTSIDEPUFFS, for the puff shooter skip
 // AWeapon is only forward-declared in d_player.h; the psprite capture needs
@@ -69,6 +70,7 @@
 #include "features/net-snapshot/computation/tgtcensus_compute.h"
 #include "features/net-snapshot/computation/dirtycls_compute.h"
 #include "features/net-snapshot/computation/unwalk_compute.h"
+#include "features/net-snapshot/computation/jumpdraw_compute.h"
 #include "features/net-snapshot/computation/missileprobe_compute.h"	// [Kaori-Chani] the turns
 #include "features/net-snapshot/computation/anim_compute.h"	// [Kaori-Chani] ComputeDeathEntry
 #include "features/actormaterials/actormaterials.h"	// MaterialName, for a props slot
@@ -658,6 +660,7 @@ typedef char snap_assert_aaptr[((SNAP_AAPTR_NULL == AAPTR_NULL)
 static actionf_p g_cosAcsNamed[2] = { NULL, NULL };	// ACS_NamedExecute(Always)
 static actionf_p g_cosCustomMissile = NULL;
 static actionf_p g_cosSpawnProjectile = NULL;
+static actionf_p g_cosJump = NULL;	// [Kaori-Chani] A_Jump, for its synced draw
 // [Doruk-Aksoy] Actions that mark the client's own world or only change how an actor is drawn or viewed, nothing in play, which a mirror runs as it runs a spawner's.
 // [Kaori-Chani] And A_ClientsideACSExecute, whose script is client-side by design.
 static const char* const g_cosClientMarkNames[] = { "A_SprayDecal", "A_SpawnParticle",
@@ -688,6 +691,8 @@ static void snap_CosFindFuncs()
 		AFuncDesc* pDesc = FindFunction(g_cosClientMarkNames[i]);
 		g_cosClientMarks[i] = (pDesc != NULL) ? pDesc->Function : NULL;
 	}
+	AFuncDesc* pJump = FindFunction("A_Jump");
+	g_cosJump = (pJump != NULL) ? pJump->Function : NULL;
 	AFuncDesc* pNamed = FindFunction("ACS_NamedExecute");
 	AFuncDesc* pNamedAlways = FindFunction("ACS_NamedExecuteAlways");
 	g_cosAcsNamed[0] = (pNamed != NULL) ? pNamed->Function : NULL;
@@ -770,6 +775,35 @@ bool zx::netsnapshot::IsSpawnerState(const FState* pState)
 		if (g_cosClientMarks[i] == pState->ActionFunc)
 			return true;
 	return false;
+}
+
+// [Kaori-Chani] Whether A_Jump draws by hash: not under compat_oldrandom, and in no demo.
+static bool snap_JumpDrawOn()
+{
+	return ((zacompatflags & ZACOMPATF_OLD_RANDOM_GENERATOR) == 0) && (demoplayback == false)
+		&& (demorecording == false) && (CLIENTDEMO_IsPlaying() == false);
+}
+
+bool zx::netsnapshot::IsJumpDrawState(const FState* pState)
+{
+	if ((pState == NULL) || (pState->ActionFunc == NULL) || (snap_FrameCalls(pState) > 0)
+		|| (snap_JumpDrawOn() == false))
+		return false;
+	snap_CosFindFuncs();
+	return (g_cosJump != NULL) && (pState->ActionFunc == g_cosJump);
+}
+
+int zx::netsnapshot::JumpDrawStates(const FState* pState, AActor* pActor, FState** pOut, int max)
+{
+	if ((IsJumpDrawState(pState) == false) || (pActor == NULL)
+		|| OwnsSpecialExpression(FState::StaticFindStateOwner(pState)))
+		return 0;
+	// [Kaori-Chani] A_Jump's parameters: how many follow, the chance, then the states.
+	const int count = EvalExpressionI(pState->ParameterIndex - 1, pActor);
+	int n = 0;
+	for (int k = 0; (k + 2 <= count) && (n < max); ++k)
+		pOut[n++] = EvalExpressionState(pState->ParameterIndex + 1 + k, pActor);
+	return n;
 }
 
 static FxExpression* snap_CosConstParam(const FState* pState, int param);
@@ -3248,6 +3282,39 @@ void zx::netsnapshot::NoteBranchCause(const AActor* pActor, int bit)
 		|| (pActor->NetID == 0) || ((unsigned int)pActor->NetID >= SNAP_MAXID))
 		return;
 	g_brCauseBits[pActor->NetID] |= (BYTE)bit;
+}
+
+// [Kaori-Chani] By net id, the tic of an actor's last A_Jump call and the calls made in it.
+static int* g_jdTic = NULL;
+static BYTE* g_jdCalls = NULL;
+
+int zx::netsnapshot::SyncedJump(const AActor* pSelf, const AActor* pOwner, int count,
+	int maxchance)
+{
+	if ((pSelf == NULL) || (pOwner != pSelf) || (snap_JumpDrawOn() == false))
+		return -1;
+	unsigned int id = 0;
+	int tic = 0;
+	if (NETWORK_GetState() == NETSTATE_SERVER)
+	{
+		if ((snap_GateOn() == false) || (pSelf->NetID == 0)
+			|| ((unsigned int)pSelf->NetID >= SNAP_MAXID))
+			return -1;
+		id = (unsigned int)pSelf->NetID;
+		tic = gametic;
+	}
+	else if (MirrorDrawTic(pSelf, id, tic) == false)
+		return -1;
+	if (g_jdTic == NULL)
+	{
+		g_jdTic = new int[SNAP_MAXID];
+		g_jdCalls = new BYTE[SNAP_MAXID];
+		memset(g_jdTic, 0xFF, SNAP_MAXID * sizeof(int));
+		memset(g_jdCalls, 0, SNAP_MAXID);
+	}
+	const unsigned int call = ComputeJumpCall(g_jdTic[id], g_jdCalls[id], tic);
+	return ComputeJumpPick(count, maxchance, ComputeJumpDraw(id, tic, call, 0),
+		ComputeJumpDraw(id, tic, call, 1));
 }
 
 // [Kaori-Chani] After snap_NoteBranch, a branch's cause tallied by class and stamped for the

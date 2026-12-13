@@ -65,6 +65,10 @@ void NoteUserVarWrite( const AActor *pActor, int source, bool isFloat, double be
 // census at its next capture; the server's alone count.
 void NoteBranchCause( const AActor *pActor, int bit );
 
+// [Kaori-Chani] A_Jump's synced draw where it applies (jumpdraw_compute.h): the jump's parameter
+// or 0, else -1 for stock's roll.
+int SyncedJump( const AActor *pSelf, const AActor *pOwner, int count, int maxchance );
+
 // [Doruk-Aksoy] SuppressesLegacy's animation class for an actor's own frame, state, death and explosion, which still go for one no capture has carried yet (ComputeAnimGoesBeforeCarry).
 bool SuppressesLegacyAnim( const AActor *pActor );
 
@@ -299,6 +303,10 @@ bool IsSpawnerState(const FState *pState);
 bool OwnsSpecialExpression(const PClass *pType);
 // A spawner state on the class or an ancestor, cached by class index.
 bool ClassSpawns(const PClass *pType);
+// [Kaori-Chani] A frame of A_Jump alone while draws are synced, which a mirror runs, and the states
+// it may jump to, written to pOut up to max, their count returned.
+bool IsJumpDrawState(const FState *pState);
+int JumpDrawStates(const FState *pState, AActor *pActor, FState **pOut, int max);
 // [Doruk-Aksoy] Reads a frame whose action is several calls (a DECORATE { } block): how many, one as a frame of its own, and the one an actor is running; features/decorate-blocks installs it.
 struct FrameCallReader
 {

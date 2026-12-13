@@ -1056,9 +1056,10 @@ bool AActor::SetState (FState *newstate, bool nofunction)
 		}
 
 		// [Kaori-Chani] features/net-snapshot: a mirror runs the spawning actions its own copy
-		// needs, which only it is told to.
-		const bool bRunAction = ( nofunction == false ) || ( g_bSnapMirrorSpawns
-			&& ( NetworkFlags & NETFL_MIRROR ) && zx::netsnapshot::MirrorSpawnAction( newstate ));
+		// needs, which only it is told to, in a jump its synced A_Jump makes too.
+		const bool bMirrorRuns = g_bSnapMirrorSpawns && (( NetworkFlags & NETFL_MIRROR ) != 0 );
+		const bool bRunAction = bMirrorRuns ? zx::netsnapshot::MirrorSpawnAction( newstate )
+			: ( nofunction == false );
 		if (bRunAction && newstate->CallAction(this, this))
 		{
 			// Check whether the called action function resulted in destroying the actor

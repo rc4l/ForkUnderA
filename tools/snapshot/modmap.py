@@ -77,7 +77,8 @@ COLUMNS = [
             'flags_compute', 'shot_compute', 'ownfire_compute', 'cosmetic_compute',
             'missileprobe_compute', 'census_compute', 'skybox_compute', 'trail_compute',
             'legacy_compute', 'modeltext_compute', 'idcensus_compute', 'uvcensus_compute',
-            'tgtcensus_compute', 'brcensus_compute', 'dirtycls_compute', 'unwalk_compute')
+            'tgtcensus_compute', 'brcensus_compute', 'dirtycls_compute', 'unwalk_compute',
+            'jumpdraw_compute')
     ]),
     ('format', 'Wire format and clock', 'engine-free', [
         ('format.h', [MODULE + '/format.h']),

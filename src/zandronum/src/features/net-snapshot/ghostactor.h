@@ -179,6 +179,10 @@ namespace zx { namespace netsnapshot {
 
 bool MirrorSpawnAction(const FState *pState);
 
+// [Kaori-Chani] The server id and tic of the mirror's advance step that runs a synced A_Jump, false
+// outside one.
+bool MirrorDrawTic(const AActor *pActor, unsigned int &id, int &tic);
+
 // [Kaori-Chani] What the mirror running a missile action aims at when its target is gone: a point
 // back along its velocity (ComputeTrailFallback), or NULL to keep the action's own test.
 AActor* MirrorTrailAim(AActor *pSelf, int aimMode, int ptr);

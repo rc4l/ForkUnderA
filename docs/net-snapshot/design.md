@@ -1619,8 +1619,9 @@ would save only their enter records at a join. Decided with Phase 6's bulk basel
 **Mirror spawns.** A client-side spawn - `A_SpawnItemEx` with `SXF_CLIENTSIDE`, or any of the nine
 spawners on a `+CLIENTSIDEONLY` class - is never made by the server, so a mirror runs exactly those
 actions:
-- **Gate in `SetState`**: `nofunction`, `g_bSnapMirrorSpawns` up, `this` a `NETFL_MIRROR`, and a
-  spawner state whose owner (`StaticFindStateOwner`) has no special-running parameter expression.
+- **Gate in `SetState`**: `g_bSnapMirrorSpawns` up and `this` a `NETFL_MIRROR`, a synced
+  `A_Jump`'s jump included, and a spawner state, or a frame of `A_Jump` alone while draws are
+  synced, whose owner (`StaticFindStateOwner`) has no special-running parameter expression.
   The action's own `NETWORK_ShouldActorNotBeSpawned` lets a client make only client-side spawns, so
   nothing the server makes doubles, and events and mirror spawns never overlap.
 - **Per-frame advance only**: the mirror is moved back by velocity × the tics owed for the call and
@@ -2797,8 +2798,10 @@ moment it happens, so a 2-6 tic transient can be partly missed even when the eve
   derives it from the pawn's placements.
 - At level 3 a mirror's smoke reads its class's `NOINTERACTION`, which the wire never carries, as
   every mirror has it forced, so a server script's change to it neither stops nor starts the smoke.
-- A mirror never runs `A_Jump`, so it follows the default chain; a branch state's spawns come only
-  from a record's jump, late, and random tail variants lean to the default branch.
+- A mirror runs `A_Jump` only in a frame of its own, in a spawner class, on its advance, from the
+  server tic it puts the step at; a step a tic off draws apart, a misprediction the record corrects.
+  `A_JumpIf*`, a block's `A_Jump` that spawns nothing and a non-spawner class's follow the default
+  chain until a record's jump, late, as does every `A_Jump` under compat_oldrandom and in demos.
 - No user variable crosses the wire, so a mirror's user variables start at the class default, 0.
   The setters run on a mirror only inside a `{ }` block that spawns, which runs every call it
   holds; elsewhere a spawner parameter reading a user variable sees the class default.

@@ -684,6 +684,7 @@ struct MsRing : SnapMsRing<const FState*>
 	bool			bSeed;			// not animating until now: the next record seeds
 	bool			bFresh;			// [Kaori-Chani] made this life, no gap re-seeding it since
 	int				seedTic;		// [Kaori-Chani] gametic of its last seed
+	int				drawBase;		// [Kaori-Chani] server tic less gametic, for its draws
 };
 static TMap<unsigned int, MsRing>			g_msRings;		// by id, spawner classes only
 
@@ -708,6 +709,9 @@ static unsigned int g_msBehind = 0, g_msUndecided = 0, g_msHard = 0, g_msUnnamed
 // The missile's target (design doc 9.3, Known limits): resolutions, and
 // A_CustomMissile run by a mirror with none, by caster.
 static AActor*								g_msSelf = NULL;	// the mirror ms_SetStateSpawning runs
+// [Kaori-Chani] The mirror whose advance step may draw a synced A_Jump, and that step's server tic.
+static AActor*								g_msDrawFor = NULL;
+static int									g_msDrawTic = 0;
 static unsigned int g_tgtAtEnter = 0, g_tgtLate = 0, g_tgtNever = 0;
 static unsigned int g_tgtNoneMissile = 0, g_tgtNoneOther = 0, g_tgtNoneUnknown = 0;
 // [Kaori-Chani] A missile action aimed at a pointer the snapshot never carries (ComputeAimNeed).
@@ -765,7 +769,8 @@ AActor* zx::netsnapshot::MirrorTrailAim(AActor* pSelf, int aimMode, int ptr)
 // states, whose parameter expressions that class owns.
 bool zx::netsnapshot::MirrorSpawnAction(const FState* pState)
 {
-	if (IsSpawnerState(pState) == false)
+	// [Kaori-Chani] And a synced A_Jump's frame, whose draw jumps where the server's did.
+	if ((IsSpawnerState(pState) == false) && (IsJumpDrawState(pState) == false))
 		return false;
 	const bool* pKnown = g_msStateOk.CheckKey(pState);
 	const bool bOk = (pKnown != NULL) ? *pKnown
@@ -800,6 +805,18 @@ bool zx::netsnapshot::MirrorSpawnAction(const FState* pState)
 	return bOk;
 }
 
+bool zx::netsnapshot::MirrorDrawTic(const AActor* pActor, unsigned int& id, int& tic)
+{
+	if ((g_bSnapMirrorSpawns == false) || (pActor == NULL) || (pActor != g_msDrawFor))
+		return false;
+	const unsigned int* const pId = g_mirrorIdOf.CheckKey(pActor);
+	if ((pId == NULL) || (*pId == 0) || (*pId >= SNAP_MAXID))
+		return false;
+	id = *pId;
+	tic = g_msDrawTic;
+	return true;
+}
+
 // The mirror's ring, for a spawner class; NULL for any other.
 static MsRing* ms_Ring(unsigned int id, const AActor* pActor)
 {
@@ -824,14 +841,39 @@ static void ms_PushChain(MsRing& ring, const FState* pState, const FState* pLand
 	{
 		ComputeMsPush(ring, pState, tic);
 		if ((pState == pLand) || (pState->Tics != 0) || (pState->TicRange != 0))
-			return;
+			break;
 		pState = pState->GetNextState();
 	}
+	// [Kaori-Chani] A synced A_Jump's jump lands off the chain, where the record will name it.
+	if ((pLand != NULL) && (pState != pLand))
+		ComputeMsPush(ring, pLand, tic);
+}
+
+// [Kaori-Chani] Whether p's synced A_Jump can land on pTo, by a state it names or that state's
+// zero-tic chain.
+static bool ms_DrawReaches(const FState* p, const FState* pTo, AActor* pDrawer)
+{
+	FState* pJumps[SNAP_MS_RING];
+	const int n = JumpDrawStates(p, pDrawer, pJumps, (int)SNAP_MS_RING);
+	for (int k = 0; k < n; ++k)
+	{
+		const FState* t = pJumps[k];
+		for (unsigned int s = 0; (s < SNAP_MS_RING) && (t != NULL); ++s, t = t->GetNextState())
+		{
+			if (t == pTo)
+				return true;
+			if ((t->Tics != 0) || (t->TicRange != 0))
+				break;
+		}
+	}
+	return false;
 }
 
 // Whether the default chain from pFrom can enter pTo within budget tics, a
 // doubt counting as reachable.
-static bool ms_Reaches(const FState* pFrom, int ticsLeft, const FState* pTo, int budget)
+// [Kaori-Chani] With pDrawer, a synced A_Jump on the way reaches what it may jump to.
+static bool ms_Reaches(const FState* pFrom, int ticsLeft, const FState* pTo, int budget,
+	AActor* pDrawer = NULL)
 {
 	if ((pFrom == NULL) || (ticsLeft < 0))
 		return false;
@@ -844,7 +886,7 @@ static bool ms_Reaches(const FState* pFrom, int ticsLeft, const FState* pTo, int
 		p = p->GetNextState();
 		if ((p == NULL) || (p->Tics < 0))
 			return (p == pTo) && (p != NULL);
-		if (p == pTo)
+		if ((p == pTo) || ((pDrawer != NULL) && ms_DrawReaches(p, pTo, pDrawer)))
 			return true;
 		spent += p->Tics;
 	}
@@ -3590,11 +3632,12 @@ static bool ms_EarlyJump(const MsRing* pRing, AActor* pActor, FState* pWire, uns
 	{
 		const int longest = (pWire->Tics < 0) ? -1 : (pWire->Tics + pWire->TicRange);
 		bResyncs = ComputeMsResync(*pRing, (const FState*)pWire, longest, gametic - (int)age);
-		bReach = (pActor->state == pWire) || ms_Reaches(pActor->state, pActor->tics, pWire, budget);
+		bReach = (pActor->state == pWire)
+			|| ms_Reaches(pActor->state, pActor->tics, pWire, budget, pActor);
 		for (unsigned int k = 0; (k < pRing->count) && (bReach == false); ++k)
 		{
 			const FState* pFrom = pRing->e[(pRing->head + SNAP_MS_RING - k) % SNAP_MS_RING].state;
-			bReach = (pFrom == pWire) || ms_Reaches(pFrom, pFrom->Tics, pWire, budget);
+			bReach = (pFrom == pWire) || ms_Reaches(pFrom, pFrom->Tics, pWire, budget, pActor);
 		}
 	}
 	const bool bRests = ghost_RestsAhead(pActor, pWire);
@@ -3658,8 +3701,12 @@ static void ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHol
 					break;
 			}
 		}
+		// [Kaori-Chani] The server tic this step ran on, for a synced A_Jump the mirror reaches.
+		g_msDrawFor = pActor;
+		g_msDrawTic = pRing->drawBase + (gametic - (int)owed) - 1;
 		const bool bAlive = bHold ? pActor->SetState(pNext, true)
 			: ms_SetStateSpawning(pActor, pNext, owed);
+		g_msDrawFor = NULL;
 		if (bAlive == false)
 			return;
 		ms_PushChain(*pRing, pNext, pActor->state, gametic - (int)owed);
@@ -3896,6 +3943,8 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 	ghost_SetStateSafe(pActor, pFrom, wantSprite, wantFrame, wireTics, ageTics);
 	g_msSetOwed = -1;
 	pRing->bSeed = false;
+	// [Kaori-Chani] Set to the newest server tic, the frame stamped one past the tic it ran.
+	pRing->drawBase = NewestGameTic() - gametic;
 	if (pState != NULL)
 		ms_PushChain(*pRing, pFrom, NULL, recTic);
 	if (pActor->state != NULL)
@@ -4861,6 +4910,8 @@ void zx::netsnapshot::GhostFrame()
 					pRing->count = 0;
 					pRing->bSeed = true;
 					pRing->seedTic = gametic;
+					// [Kaori-Chani] Its draws' clock, until a record sets the mirror.
+					pRing->drawBase = NewestGameTic() - gametic;
 				}
 				pRing->lastAnim = gametic;
 			}

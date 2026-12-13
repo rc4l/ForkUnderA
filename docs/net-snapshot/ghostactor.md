@@ -239,6 +239,14 @@ missile with no target aims back along its velocity instead: `ZX_SpawnProjectile
 `thingdef_codeptr.cpp` asks `MirrorTrailAim` for a hidden point there (`ComputeTrailFallback`),
 counted as `fell back`.
 
+A spawner class's mirror runs a frame of `A_Jump` alone on its per-frame advance and draws as the
+server did (`SyncedJump`, in [capture.md](capture.md)): `MirrorDrawTic` names the step's server tic,
+the newest frame's game tic when a record last set the mirror, less one as a frame is stamped past
+the tic it ran, plus the tics since. A jump there runs only what `MirrorSpawnAction` allows, and the
+state it lands on joins the ring, so the record naming it resyncs rather than jumping again; the
+early test reaches what such a frame may jump to. A record's own jump draws nothing, as the state
+it names is where the server's draw went.
+
 A fast projectile's trail comes from its native `Tick`, not a state, so a mirror, which never
 ticks, runs its class's own `Effect` instead, along each tic's drawn advance (`ghost_DeriveTrail`,
 where `GhostFrame` ends the slide at a new tic). The spawns go stock's eighth of the xy velocity
@@ -592,6 +600,8 @@ Sounds, spawns and respawns:
   it is a mirror and whether a target was there (`ComputeScriptTargetNote`, in
   [capture.md](capture.md)).
 - `MirrorSpawnAction`, with `g_bSnapMirrorSpawns` up while a mirror's spawners run.
+- `MirrorDrawTic`: the server id and tic of the advance step running a mirror's synced `A_Jump`,
+  false outside one.
 - `RespawnBehindMirror`: an item respawn for a copy behind a mirror. The record draws the item, so
   the copy stays hidden and only its sound and fog are made, at the ghost; true when it answered.
 
@@ -747,8 +757,9 @@ read since the last report, or those whose name holds its argument, a dev-mode t
 
 ## Rules that must hold
 
-- **A mirror never plays.** No action function runs on it except the spawners `MirrorSpawnAction`
-  allows; it takes no damage, is never removed by gameplay, and blocks only.
+- **A mirror never plays.** No action function runs on it except the spawners and synced `A_Jump`
+  frames `MirrorSpawnAction` allows; it takes no damage, is never removed by gameplay, and blocks
+  only.
 - **The ghost frame runs before the copy is taken.** `FillNow` calls it ahead of its walk, so the
   copy the renderer draws holds this frame's mirrors; called after, every mirror would be a frame
   stale.
@@ -824,7 +835,8 @@ Twenty-one files call this header:
 - `p_setup.cpp`: `LevelUnloaded` in `P_FreeLevelData`.
 - `features/decorate-uzdoom/footsteps.cpp`: `DrawnPlayerActor` in `MakeFootsteps`, for a player's
   speed and floor contact, which at level 3 only the mirror holds.
-- `p_mobj.cpp`: `MirrorSpawnAction` in `AActor::SetState`, beside the hidden actor's early return in
+- `p_mobj.cpp`: `MirrorSpawnAction` in `AActor::SetState`, for each state a mirror enters while
+  its spawners run, a jump's included, beside the hidden actor's early return in
   `AActor::Tick`, and `NotePredictedPuff` at a client's return from `P_SpawnPuff`.
 - `cl_pred.cpp`: `CensusScope` around the prediction replay's `P_PlayerThink` and the pawn's `Tick`
   in `client_predict_DoPrediction`.
