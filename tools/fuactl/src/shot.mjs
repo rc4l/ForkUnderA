@@ -459,6 +459,14 @@ export function stageCompanions(names) {
   return names.filter((f) => f.endsWith(".pk3") || f === "forkundera.pdb" || f === "dxcompiler.dll" || f === "dxil.dll");
 }
 
+// [Doruk-Aksoy] The MIDI data folders staged from tools/ beside the exe, each with the extension of the files it ships.
+export const MUSIC_DATA = [{ dir: "soundfonts", data: /\.(sf2|sf3)$/i }, { dir: "fm_banks", data: /\.(wopl|wopn)$/i }];
+
+// [Doruk-Aksoy] What is staged from one music data folder: its data files and their licence and readme texts, not the folder's own README.md.
+export function stageMusicData(names, data) {
+  return names.filter((f) => data.test(f) || /\.txt$/i.test(f));
+}
+
 // [rc4l] Compile the engine, and with tests the unit tests too and run them; then stage it unless stage is false, which leaves the user's binary alone mid-investigation.
 export function build({ root = REPO_ROOT, cmake = null, log = console.error, stage = true, tests = false } = {}) {
   const cm = cmake || pickCmake();
@@ -508,6 +516,14 @@ export function build({ root = REPO_ROOT, cmake = null, log = console.error, sta
   if (!fs.existsSync(cat)) throw new Error("catalogue/ missing -- the HOST tab would have nothing to offer");
   fs.rmSync(path.join(root, "dist-windows/catalogue"), { recursive: true, force: true });
   fs.cpSync(cat, path.join(root, "dist-windows/catalogue"), { recursive: true });
+
+  // [Doruk-Aksoy] The bundled soundfont and FM banks, into the folders beside the exe where ZMusic looks for them.
+  for (const { dir, data } of MUSIC_DATA) {
+    const src = path.join(root, "tools", dir);
+    if (!fs.existsSync(src)) throw new Error(`tools/${dir}/ missing -- MIDI would lose its bundled ${dir}`);
+    fs.mkdirSync(path.join(root, "dist-windows", dir), { recursive: true });
+    for (const f of stageMusicData(fs.readdirSync(src), data)) fs.copyFileSync(path.join(src, f), path.join(root, "dist-windows", dir, f));
+  }
 
   return { staged: path.join(root, "dist-windows/forkundera.exe"), entries: fs.readdirSync(cat).length, tests: testRun };
 }

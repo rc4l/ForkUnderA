@@ -112,3 +112,43 @@ TEST(ConfigMigrate, DoomAutoloadSectionsMoveUnderDoomIdForConfigsSavedBeforeVers
 	EXPECT_TRUE(ComputeConfigRenames(3).empty());
 	EXPECT_GE(ComputeConfigVersion(), 3);
 }
+
+TEST(ConfigMigrate, MusicGoesToFluidSynthAndNukedOplForConfigsSavedBeforeVersionFour)
+{
+	bool core = false, device = false, coreAtFour = false;
+	for (const char *name : ComputeConfigResets(3))
+	{
+		core = core || strcmp(name, "opl_core") == 0;
+		device = device || strcmp(name, "snd_mididevice") == 0;
+	}
+	for (const char *name : ComputeConfigResets(4)) coreAtFour = coreAtFour || strcmp(name, "opl_core") == 0;
+	EXPECT_TRUE(core);
+	EXPECT_TRUE(device);
+	EXPECT_FALSE(coreAtFour);
+	EXPECT_GE(ComputeConfigVersion(), 4);
+}
+
+TEST(ConfigMigrate, FluidSynthEffectsGoOffForConfigsSavedBeforeVersionFive)
+{
+	bool reverb = false, chorus = false, reverbAtFive = false;
+	for (const char *name : ComputeConfigResets(4))
+	{
+		reverb = reverb || strcmp(name, "fluid_reverb") == 0;
+		chorus = chorus || strcmp(name, "fluid_chorus") == 0;
+	}
+	for (const char *name : ComputeConfigResets(5)) reverbAtFive = reverbAtFive || strcmp(name, "fluid_reverb") == 0;
+	EXPECT_TRUE(reverb);
+	EXPECT_TRUE(chorus);
+	EXPECT_FALSE(reverbAtFive);
+	EXPECT_GE(ComputeConfigVersion(), 5);
+}
+
+TEST(ConfigMigrate, SeamlessWallsTurnOnForConfigsSavedBeforeVersionSix)
+{
+	bool fromFive = false, fromSix = false;
+	for (const char *name : ComputeConfigResets(5)) fromFive = fromFive || strcmp(name, "r_seamless") == 0;
+	for (const char *name : ComputeConfigResets(6)) fromSix = fromSix || strcmp(name, "r_seamless") == 0;
+	EXPECT_TRUE(fromFive);
+	EXPECT_FALSE(fromSix);
+	EXPECT_GE(ComputeConfigVersion(), 6);
+}

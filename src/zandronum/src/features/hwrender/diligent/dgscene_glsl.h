@@ -310,6 +310,8 @@ static const std::string kDynamicVS = std::string(
 	FUA_MIRROR_CLIP_GLSL("vPixelPos.xyz") \
 	/* [rc4l] What GL's walk never drew behind a sky hole is GL's sky there, which the frame painted first. */ \
 	"    if (fuaBehindSkyHole()) discard;\n" \
+	/* [Doruk-Aksoy] A flooded gap whose plane is on the eye's own side is left open, as PrepareLowerGap and PrepareUpperGap flood nothing there; ComputeFloodGapOpen is the tested twin. */ \
+	"    if (vFloodV.w > 0.5 && fq.w < 0.5) discard;\n" \
 	/* [rc4l] A model GL culls (texFlags 2048 with its front faces clockwise, 4096 counter-clockwise) loses the faces GL loses; the test follows the view, so a mirror culls what GL's mirror culls. */ \
 	"    int fuaCull = (int(vTexFlags + 0.5) >> 11) & 3;\n" \
 	"    if (fuaCull != 0 && gl_FrontFacing != (fuaCull == 1)) discard;\n"

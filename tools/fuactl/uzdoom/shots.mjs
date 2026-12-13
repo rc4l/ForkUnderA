@@ -32,19 +32,20 @@ async function ourProbe(port, token) {
   try { return await cap.exec(c, cap.RENDERER_PROBE, { quietMs: 300 }); } finally { c.close(); }
 }
 
-// [Doruk-Aksoy] Our picture of `map` on `api` with `pk3File` loaded once the level is `minTic` tics in (FUACTL_ENGINE picks the binary); its path. `args` are raw engine arguments, such as +exec of a file.
-export async function oursShot(pk3File, map, { port, minTic = 10, tag = "parity", api = "vulkan", cvars = {}, args = [] }) {
+// [Doruk-Aksoy] Our engine launched on `map` with `pk3File` (FUACTL_ENGINE picks the binary) and given to `use({ port, token, auth, dir })` once the level is `minTic` tics in, then quit by port; `dir` is its log folder, where it runs. `args` are raw engine arguments, such as +exec of a file.
+export async function withOurs(pk3File, map, { port, minTic = 10, api = "vulkan", cvars = {}, args = [] }, use) {
   // [Doruk-Aksoy] The IWAD UZDoom runs, named, since a build folder without freedoom2.wad beside it would pick another.
   const launcher = spawn("node", [CLI, "launch", "--port", String(port), "--map", map, "--no-focus", "--iwad", FREEDOOM2, "--file", pk3File,
     "--res", `${PARITY_SIZE.width}x${PARITY_SIZE.height}`, "--cvar", oursCvarList({ ...matchedCvars("ours"), ...cvars }), "--arg", [`-${api}`, ...args].join(",")], { cwd: ROOT, env: { ...process.env, FUACTL_NO_FOCUS: "1" } });
   launcher.stderr.on("data", (d) => process.stderr.write(d));
+  let said = "";
   const token = await new Promise((resolve, reject) => {
-    let said = "";
     const timer = setTimeout(() => reject(new Error(`our launch never said its token:\n${said}`)), 90000);
-    launcher.stdout.on("data", (d) => { said += d; const m = /token=([0-9a-f]+)/.exec(said); if (m) { clearTimeout(timer); resolve(m[1]); } });
+    launcher.stdout.on("data", (d) => { said += d; const m = /token[= ]([0-9a-f]{8,})/.exec(said); if (m) { clearTimeout(timer); resolve(m[1]); } });
     launcher.on("exit", () => { clearTimeout(timer); reject(new Error(`our launch ended:\n${said}`)); });
   });
   const auth = ["--port", String(port), "--token", token];
+  const logs = /logs: (.+?)[\\/]engine-\d+\.log/.exec(said);
   try {
     for (let i = 0; i < 90; i++) {
       const r = spawnSync("node", [CLI, "rpc", "sim.tic", ...auth], { encoding: "utf8", cwd: ROOT });
@@ -52,6 +53,17 @@ export async function oursShot(pk3File, map, { port, minTic = 10, tag = "parity"
       if (r.status === 0 && /"inlevel": true/.test(r.stdout) && tic && Number(tic[1]) >= Math.max(minTic, 10)) break;
       await new Promise((ok) => setTimeout(ok, 1000));
     }
+    return await use({ port, token, auth, dir: logs ? logs[1] : null });
+  } finally {
+    spawnSync("node", [CLI, "quit", ...auth], { encoding: "utf8", cwd: ROOT });
+    // [Doruk-Aksoy] The launcher stays up until stopped, which would keep this process alive once the engine is gone.
+    launcher.kill();
+  }
+}
+
+// [Doruk-Aksoy] Our picture of `map` on `api` with `pk3File` loaded once the level is `minTic` tics in; its path.
+export async function oursShot(pk3File, map, { port, minTic = 10, tag = "parity", api = "vulkan", cvars = {}, args = [] }) {
+  return withOurs(pk3File, map, { port, minTic, api, cvars, args }, async ({ token, auth }) => {
     const probe = await ourProbe(port, token);
     const fault = ourApiFault(api, probe);
     if (fault) throw new Error(fault);
@@ -61,9 +73,5 @@ export async function oursShot(pk3File, map, { port, minTic = 10, tag = "parity"
     const wrong = pictureSizeFault(shot.vk, `our ${api}`);
     if (wrong) throw new Error(wrong);
     return shot.vk;
-  } finally {
-    spawnSync("node", [CLI, "quit", ...auth], { encoding: "utf8", cwd: ROOT });
-    // [Doruk-Aksoy] The launcher stays up until stopped, which would keep this process alive once the engine is gone.
-    launcher.kill();
-  }
+  });
 }
