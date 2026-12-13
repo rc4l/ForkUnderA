@@ -39,10 +39,12 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   five bits are an event type). All eight bits are used, and `SNAP_GROUP_COUNT` sizes every
   per-group report. The second byte's bits are the record mask's 8 to 15, held in a 16-bit mask:
   `SNAPGRP_ENTER` (a `classId` follows) is bit 8, `SNAPGRP_HEALTH` bit 9, `SNAPGRP_TID` bit 10,
-  `SNAPGRP_FLAGS` bit 11, `SNAPGRP_FLOORCLIP` bit 12, `SNAPGRP_SIZE` bit 13 and
-  `SNAPGRP_EXACTVEL` bit 14, the only seven so far (`SNAPGRP_EXTKNOWN`), so only an enter or a
-  health, TID, flags, floorclip or size change pays the byte. `SNAPGRP_EXACTVEL` is not a group:
-  like ENTER it marks bytes in the enter's header, and it is set only with ENTER and VELMISC.
+  `SNAPGRP_FLAGS` bit 11, `SNAPGRP_FLOORCLIP` bit 12, `SNAPGRP_SIZE` bit 13, `SNAPGRP_EXACTVEL`
+  bit 14 and `SNAPGRP_TARGET` bit 15 (within v40), all eight (`SNAPGRP_EXTKNOWN`), so only an
+  enter or a health, TID, flags, floorclip, size or target change pays the byte. A reader refuses
+  bit 15 in an older stream, which never set it (`ZSNAP_VERSION_TARGET`). `SNAPGRP_EXACTVEL` is
+  not a group: like ENTER it marks bytes in the enter's header, and it is set only with ENTER and
+  VELMISC.
 - An enter's velocity remainders (within v38) follow the shooter: three little-endian signed
   16-bit words, x, y and z, each the velocity less its VELMISC step in 16.16 units
   (`QuantVelFrac`), so a step and its remainder give the exact velocity back (`VelFromWire`),
@@ -89,12 +91,17 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   live height is its crouch. An enter carries it only off the class's. A death's height (a quarter
   of the live one, or the class's death height) and a crush's zero are such changes, one record
   each, as is a corpse's raise back to the class's.
-- FLOORCLIP, the last group (within v38) though its bit is below SIZE's, is the actor's floorclip
+- FLOORCLIP, after SIZE (within v38) though its bit is below SIZE's, is the actor's floorclip
   in sixteenths of a unit: one little-endian signed 16-bit word, rounded and clamped as SIZE's
   difference is (`QuantFloorClip`), and `FloorClipFromWire` gives it back, negative included. It is
   captured for every actor, players too, at every level, since no mirror runs `P_HitWater`, whose
   small splash sinks 12 units, or the actions that sink and raise an actor; an enter carries it only
   when nonzero. Entering or leaving a liquid's terrain is one record.
+- TARGET, the last group (within v40), is a monster's target (`MF_COUNTKILL` or `MF3_ISMONSTER`,
+  neither a missile nor a player) as its NetID in one little-endian 16-bit word, 0 for none and for
+  every other actor. It is captured at every level and kept through the monster's death, so a
+  corpse sends no record for it, and an enter carries it only when nonzero. A level-3 mirror's
+  scripts and missile actions read it ([ghostactor.md](ghostactor.md)).
 - APPEAR, the one variable group, takes no mask bit: the top bit of its first byte picks the form.
   Narrow, 2 bytes: `[0ttttttt]` (qtics 0-127), then the state offset at depth 0. Wide, 4 bytes:
   `[1_______]`, qtics, then the 16-bit `qstate`. Nearly every record is narrow; qtics is what forces
@@ -150,7 +157,7 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   and extras by flag, the last of them `SNAP_COSX_TID`, the four-byte TID an ACS spawn gave a
   client-side actor, which its client copy takes before its first state runs. Blood: x y z, a direction byte, a damage byte, the originator. Splatter: x y
   z, the originator.
-- Sizes that bound buffers, in the widest frame: `SNAP_MAX_RECORD_BYTES` (113 narrow, as
+- Sizes that bound buffers, in the widest frame: `SNAP_MAX_RECORD_BYTES` (115 narrow, as
   `SNAP_MAX_RECORD_BYTES_NARROW`; `RecordBytesMax` for a frame), `SNAP_MAX_EVENT_BYTES`,
   `SNAP_MAX_EMIT_BYTES`, `SNAPMV_BODY_MAX`, `ZSNAP_MAX_RAWSIZE`. A compile-time assertion holds
   `SNAP_EVBYTES_MAX` above every type's payload, so a new one cannot undersize an event buffer.
@@ -188,6 +195,8 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
     length follow, so a property set may pass 254 bytes; no older stream wrote 255, so the oldest
     readable version stays. Within it the props' second flags byte gains `SNAP_PROPS2_MORE` and a
     third byte, and a non-player's misc bits 13-14 the death entry, 0 being Death as before.
+  - v40: the second mask byte's bit 7 is `SNAPGRP_TARGET`, a monster's target after FLOORCLIP.
+    An older reader refuses the bit, so the version moves; the oldest readable version stays.
 
   `SNAPEV_PROPS` arrived after v34 and moved no version: a self-describing type is skipped by a
   reader that does not know it, which is what the version rule below means by not a break.

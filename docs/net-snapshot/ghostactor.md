@@ -101,8 +101,9 @@ rather than the previous frame's:
 2. With `fua_csnap_ghosts` off, clears every mirror and returns.
 3. Resets every ghost's smoothing when the stream epoch moves or a map reset window opens or closes.
 4. For each present ghost: creates its mirror if it has none and a client script has not hidden its
-   id (`GhostHiddenByScript`), and resolves the shooter as the mirror's `target` (the shooter's
-   mirror first) until one succeeds.
+   id (`GhostHiddenByScript`), and resolves the shooter, or a monster's target, as the mirror's
+   `target` until one succeeds: its mirror first, but a monster's player as the pawn, which a
+   script reads as the player.
 5. Decides solidity against the local player's pawn, before the cull: a mirror whose class is solid
    becomes a blocker inside `fua_csnap_collide_dist`, stops being one past a quarter further out,
    and never while the wire says corpse. Solid is `MF_NOCLIP` clear. The blockmap link is apart
@@ -237,7 +238,8 @@ would spawn on the server but lacks what it aims at on the mirror is counted on 
 or friend player, which the snapshot doesn't carry for a missile nothing can stop at. A moving
 missile with no target aims back along its velocity instead: `ZX_SpawnProjectile` in
 `thingdef_codeptr.cpp` asks `MirrorTrailAim` for a hidden point there (`ComputeTrailFallback`),
-counted as `fell back`.
+counted as `fell back`. It asks through `MirrorAimRef`, which also turns a mirror's aim at a player
+to where this client draws the player (`DrawnPlayerActor`), as a monster's target is the pawn.
 
 A spawner class's mirror runs a frame of `A_Jump` alone on its per-frame advance and draws as the
 server did (`SyncedJump`, in [capture.md](capture.md)): `MirrorDrawTic` names the step's server tic,
@@ -422,7 +424,7 @@ an event a window total.
   animation ran ahead or a resync picked the wrong sequence.
 - `[snap] script target reads` counts CLIENTSIDE scripts' reads of a non-player's target since the
   last report, by kind, those on a mirror and those that found none, with the classes read most.
-  At level 3 a mirror holds a missile's target alone, so a read on a monster's mirror finds none.
+  At level 3 a monster's mirror holds the target its TARGET group carries, a player as the pawn.
 
 ## The missile probe
 
@@ -806,8 +808,8 @@ Twenty-one files call this header:
   thinker walks.
 - `p_teleport.cpp`: `FirstStandingMirrorIn` in `SelectTeleDest`, after its walk of each tagged
   sector.
-- `thingdef/thingdef_codeptr.cpp`: `MirrorTrailAim` in `ZX_SpawnProjectile`, for a moving missile
-  mirror with no target.
+- `thingdef/thingdef_codeptr.cpp`: `MirrorAimRef` in `ZX_SpawnProjectile`, for a moving missile
+  mirror with no target and a mirror aiming at a player.
 - `features/gldefs/gldefs.cpp`: `MirrorCount` and `MirrorAt` in `gl_DeleteAllAttachedLights` and
   `gl_RecreateAllAttachedLights`, after their thinker walks; `ActorBehindMirror` in `gl_AttachUserLights`,
   so a mirror shows the lights DECORATE attached to its legacy copy (a `[Doruk-Aksoy]` line).

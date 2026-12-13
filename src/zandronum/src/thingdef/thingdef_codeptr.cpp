@@ -120,7 +120,7 @@
 #include "features/spawnprojectile/computation/spawnprojectile_compute.h"
 #include "features/sound-overlap/computation/sound_overlap_compute.h"   // [Doruk-Aksoy] A_StartSound's flags as a channel
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] ClientEffect
-#include "features/net-snapshot/ghostactor.h"	// [Kaori-Chani] MirrorTrailAim
+#include "features/net-snapshot/ghostactor.h"	// [Kaori-Chani] MirrorAimRef
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] zx::cells::Refresh
 #include "features/decorate-blocks/blocks.h"	// [Doruk-Aksoy] a { } block's jumps
 #include "features/decorate-blocks/computation/blocks_compute.h"	// [Doruk-Aksoy] a { } block's native field writes
@@ -1550,10 +1550,9 @@ static void ZX_SpawnProjectile( AActor *self, const PClass *ti, fixed_t SpawnHei
 	if ( NETWORK_ShouldActorNotBeSpawned ( self, ti ) )
 		return;
 
-	// [Kaori-Chani] features/net-snapshot: a mirror missile whose target is gone aims its trail
-	// back along its velocity, as the server's aims at the shooter behind it.
-	if ( ref == NULL )
-		ref = zx::netsnapshot::MirrorTrailAim( self, aimmode, ptr );
+	// [Kaori-Chani] features/net-snapshot: a mirror aims at a player where it draws it, and a
+	// mirror missile whose target is gone back along its velocity, as the server's at the shooter.
+	ref = zx::netsnapshot::MirrorAimRef( self, ref, aimmode, ptr );
 
 	if (ref != NULL || aimmode==2)
 	{

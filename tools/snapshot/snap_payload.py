@@ -28,11 +28,14 @@ G_POS, G_ANG, G_POSZ, G_APPEAR, G_VELMISC, G_EXT, G_EVENT, G_RENDER = (
 # before it G_EXT's bit was ENTER itself.
 G_ENTER, G_HEALTH, G_TID, G_FLAGS, G_SIZE = 1 << 8, 1 << 9, 1 << 10, 1 << 11, 1 << 13
 G_FLOORCLIP = 1 << 12
+# [Kaori-Chani] A monster's target, the second byte's bit 7, from v40: a net id after FLOORCLIP.
+G_TARGET = 1 << 15
 # [Kaori-Chani] Not a group: an enter's velocity remainders follow its shooter, only with VELMISC.
 G_EXACTVEL = 1 << 14
-EXT_KNOWN = G_ENTER | G_HEALTH | G_TID | G_FLAGS | G_SIZE | G_FLOORCLIP | G_EXACTVEL
+EXT_KNOWN = (G_ENTER | G_HEALTH | G_TID | G_FLAGS | G_SIZE | G_FLOORCLIP | G_EXACTVEL
+             | G_TARGET)
 GROUPMASK = (G_POS | G_POSZ | G_ANG | G_VELMISC | G_APPEAR | G_RENDER | G_HEALTH | G_TID
-             | G_FLAGS | G_SIZE | G_FLOORCLIP)
+             | G_FLAGS | G_SIZE | G_FLOORCLIP | G_TARGET)
 
 # The fixed groups' widths; APPEAR is 2 bytes, or 4 with its first byte's top
 # bit set.
@@ -56,6 +59,8 @@ FLAGWORDS = 14
 SIZE_BYTES = 4
 # [Kaori-Chani] FLOORCLIP, after SIZE within v38: one signed word.
 FLOORCLIP_BYTES = 2
+# [Kaori-Chani] TARGET, after FLOORCLIP from v40: one net id.
+TARGET_BYTES = 2
 
 EVBYTES_BRANCH = 11
 EVBYTES_PSPRITE = 8
@@ -189,17 +194,19 @@ IDGAP_MAXBYTES = 3
 REC_IDBYTES_RAW = 2
 
 # The wire version these tables describe, which both readers require.
-WIRE_VERSION = 39
+WIRE_VERSION = 40
 # [Kaori-Chani] The first wire version whose mask may take a second byte.
 WIRE_MASKEXT = 36
+# [Kaori-Chani] The first wire version whose second mask byte may carry TARGET.
+WIRE_TARGET = 40
 # The versions whose payloads these tables read: v33 changed only the .zsnap
 # header, so a v32 payload is v33's, v34's is v33's in a narrow frame, and v35's is v34's
 # in a map of 65,535 sectors or fewer, which is every map these readers have seen; v36 reads its
 # own mask's second byte, and an older payload has none; v37 adds TID and v38 FLAGS, SIZE and
 # FLOORCLIP, which no older one sets.
 # [Kaori-Chani] v39 lets a self-describing length of 255 say two bytes of length follow, which no
-# older payload wrote.
-WIRE_READABLE = (32, 33, 34, 35, 36, 37, 38, 39)
+# older payload wrote, and v40 adds TARGET, which no older one sets.
+WIRE_READABLE = (32, 33, 34, 35, 36, 37, 38, 39, 40)
 # [Kaori-Chani] The length byte that says two bytes of length follow, from v39.
 EVLEN_WIDE = 255
 
@@ -207,6 +214,8 @@ EVLEN_WIDE = 255
 def csnap_wire(ver):
     """The wire version of a .csnap's payloads, which carry none of their own, as
     CsnapStreamVersion in record.h gives it."""
+    if ver >= 24:
+        return 40
     if ver >= 23:
         return 39
     if ver >= 22:
@@ -489,6 +498,8 @@ def group_bytes(mask, buf=None, off=0, end=0, frame=NARROW):
         total += SIZE_BYTES
     if mask & G_FLOORCLIP:
         total += FLOORCLIP_BYTES
+    if mask & G_TARGET:
+        total += TARGET_BYTES
     return total
 
 
@@ -604,7 +615,7 @@ def walk(buf, on_record=None, on_error=None, frame=NARROW, wire=WIRE_VERSION):
             elif off + 1 > n:
                 err("truncated mask for id %d" % eid)
                 return errors + 1
-            elif (buf[off] << 8) & ~EXT_KNOWN:
+            elif (buf[off] << 8) & ~(EXT_KNOWN if wire >= WIRE_TARGET else EXT_KNOWN & ~G_TARGET):
                 err("unknown mask bits 0x%02X for id %d" % (buf[off], eid))
                 return errors + 1
             else:
@@ -693,6 +704,7 @@ def verify_header(path):
                      ('SNAP_FLAGWORDS', FLAGWORDS),
                      ('SNAP_GRPB_SIZE', SIZE_BYTES),
                      ('SNAP_GRPB_FLOORCLIP', FLOORCLIP_BYTES),
+                     ('SNAP_GRPB_TARGET', TARGET_BYTES),
                      ('SNAP_ENTER_VELFRAC_BYTES', ENTER_VELFRAC_BYTES)):
         got = define(nm)
         if got != want:
@@ -761,7 +773,8 @@ def verify_header(path):
                      ('EXT', G_EXT), ('ENTER', G_ENTER), ('EVENT', G_EVENT),
                      ('RENDER', G_RENDER), ('HEALTH', G_HEALTH), ('TID', G_TID),
                      ('FLAGS', G_FLAGS), ('SIZE', G_SIZE),
-                     ('FLOORCLIP', G_FLOORCLIP), ('EXACTVEL', G_EXACTVEL)):
+                     ('FLOORCLIP', G_FLOORCLIP), ('EXACTVEL', G_EXACTVEL),
+                     ('TARGET', G_TARGET)):
         m = re.search(r'SNAPGRP_' + nm + r'\s*=\s*1 << (\d+)', src)
         if m and (1 << int(m.group(1))) != want:
             bad.append('  bit SNAPGRP_%s: header %d, decoder %d'
@@ -900,6 +913,10 @@ def verify_header(path):
     if (m is None) or (int(m.group(1)) != WIRE_MASKEXT):
         bad.append('  ZSNAP_VERSION_MASKEXT: header %s, decoder %d'
                    % (m.group(1) if m else 'missing', WIRE_MASKEXT))
+    m = re.search(r'#define ZSNAP_VERSION_TARGET\s+(\d+)', src)
+    if (m is None) or (int(m.group(1)) != WIRE_TARGET):
+        bad.append('  ZSNAP_VERSION_TARGET: header %s, decoder %d'
+                   % (m.group(1) if m else 'missing', WIRE_TARGET))
 
     m = re.search(r'#define ZSNAP_VERSION\s+(\d+)', src)
     if m is None:
@@ -911,11 +928,13 @@ def verify_header(path):
     if bad:
         sys.exit('LAYOUT MISMATCH against %s:\n%s' % (path, '\n'.join(bad)))
     print('layout matches %s: wire v%d, 5 fixed group widths + APPEAR %d/%d + HEALTH %d/%d '
-          '+ TID %d/%d + FLAGS %d+%dn + SIZE %d + FLOORCLIP %d, an enter\'s remainders %d, '
+          '+ TID %d/%d + FLAGS %d+%dn + SIZE %d + FLOORCLIP %d + TARGET %d, an enter\'s '
+          'remainders %d, '
           '8 mask bits and a second byte, %d event payloads, %d mover classes, '
           'id varint %d/%d'
           % (path, WIRE_VERSION, APPEAR_NARROW, APPEAR_WIDE, HEALTH_NARROW, HEALTH_WIDE,
              TID_NARROW, TID_WIDE, FLAGS_MASK, FLAGS_WORD, SIZE_BYTES, FLOORCLIP_BYTES,
+             TARGET_BYTES,
              ENTER_VELFRAC_BYTES,
              len(EVBYTES),
              len(MV_CLSNAME), REC_IDBYTES_RAW, IDGAP_MAXBYTES))

@@ -187,6 +187,10 @@ bool MirrorDrawTic(const AActor *pActor, unsigned int &id, int &tic);
 // back along its velocity (ComputeTrailFallback), or NULL to keep the action's own test.
 AActor* MirrorTrailAim(AActor *pSelf, int aimMode, int ptr);
 
+// [Kaori-Chani] What a missile action on pSelf aims at in place of pRef: a player where this client
+// draws it when pSelf is a mirror, and MirrorTrailAim's point when pRef is NULL.
+AActor* MirrorAimRef(AActor *pSelf, AActor *pRef, int aimMode, int ptr);
+
 // The player number a mirror stands in for, or -1, by the reserved id rule
 // (3.1), since a mirror's NetID is 0.
 int MirrorPlayerNum(const AActor* pActor);

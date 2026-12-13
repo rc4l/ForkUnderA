@@ -1671,6 +1671,12 @@ from, so the set names each light by its id and its GLDEFS definition, or a dire
 and the mirror's list is replaced whole when any of it moves, a joiner's with its enter. The caps
 are four lights and names of 31 characters; one past them is counted as truncated and left out.
 
+**The property table is for what a script or a rare event leaves, not for state every monster
+changes** (Phase 6 step 4b). A set holds one of the `SNAPPROP_MAXSLOTS` (256) slots while its actor
+stays off its class's, so a field most monsters move, as a monster's target, would fill the table
+on a busy map and refuse the sets behind it. Such a field is a record group, sent on change and
+holding nothing (`SNAPGRP_TARGET`).
+
 **Scrollers and pushers are definitions too, but a client builds none from the map.**
 `P_SpawnScrollers` and `P_SpawnPushers` make nothing in client mode, so a client creates them only
 from `DoScroller` and `DoPusher`, sent at the join (`SERVER_UpdateMovers`), and ACS's `SetScroller`,
@@ -2826,8 +2832,8 @@ moment it happens, so a 2-6 tic transient can be partly missed even when the eve
   destroyed while the server's shooter lives leaves the target
   NULL. A moving missile's trail then aims back along its velocity, where the shooter it lost stood
   (`ComputeTrailFallback`), counted as `fell back` on the `[snap] missile target` line; a still one
-  spawns nothing, counted as `missile caster`. A monster mirror's `A_CustomMissile` has no target,
-  as stock clients had none.
+  spawns nothing, counted as `missile caster`. A monster mirror's `A_CustomMissile` aims at the
+  target its record carries (`SNAPGRP_TARGET`, 4b), a player where this client draws it.
 
 **A projectile mirror's stop at an actor (§6, Phase 6 step 3c2).** Each one either misses a stop, or
 makes one the server's missile wouldn't:

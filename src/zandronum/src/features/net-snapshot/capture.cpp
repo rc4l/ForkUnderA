@@ -397,6 +397,17 @@ const SnapFrame& zx::netsnapshot::ServerMapFrame()
 	return g_mapFrame;
 }
 
+// [Kaori-Chani] A monster's target as a net id, else 0, kept through its death, as the target
+// census's monsters are, an unchanged group costing nothing.
+static WORD snap_MonsterTarget(AActor * pActor)
+{
+	if ((((pActor->flags & MF_COUNTKILL) == 0) && ((pActor->flags3 & MF3_ISMONSTER) == 0))
+		|| (pActor->flags & MF_MISSILE) || (pActor->player != NULL))
+		return 0;
+	const AActor * const pTarget = pActor->target;
+	return (pTarget != NULL) ? (WORD)pTarget->NetID : (WORD)0;
+}
+
 // Quantizes one actor (non-const, as TObjPtr's null test is) into a state.
 static void snap_CaptureActor(AActor* pActor, SnapEntityState& out)
 {
@@ -454,6 +465,9 @@ static void snap_CaptureActor(AActor* pActor, SnapEntityState& out)
 
 	// [Kaori-Chani] The floorclip for every actor at every level, since no mirror runs P_HitWater.
 	out.floorclip = QuantFloorClip(pActor->floorclip);
+
+	// [Kaori-Chani] A monster's target at every level, which its mirror's scripts and aim read.
+	out.target = snap_MonsterTarget(pActor);
 
 	// [Kaori-Chani] The flag words off the class's where SetThingFlags is suppressed, under the
 	// carried mask at an enter as later, kept beside the state, which holds their summary.
@@ -3417,7 +3431,7 @@ static void snap_TallyGroups(WORD mask, const SnapEntityState& st)
 	static const WORD bits[SNAP_GROUP_COUNT] =
 	{
 		SNAPGRP_POS, SNAPGRP_POSZ, SNAPGRP_ANG, SNAPGRP_VELMISC, SNAPGRP_APPEAR, SNAPGRP_RENDER,
-		SNAPGRP_HEALTH, SNAPGRP_TID, SNAPGRP_FLAGS, SNAPGRP_SIZE, SNAPGRP_FLOORCLIP
+		SNAPGRP_HEALTH, SNAPGRP_TID, SNAPGRP_FLAGS, SNAPGRP_SIZE, SNAPGRP_FLOORCLIP, SNAPGRP_TARGET
 	};
 	unsigned int grpBytes[SNAP_GROUP_COUNT] = {};
 	unsigned int grpMask = 0;

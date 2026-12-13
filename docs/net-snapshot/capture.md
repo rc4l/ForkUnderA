@@ -36,6 +36,7 @@ In order:
    A non-player's radius and height are captured at every level, as their difference from the
    class's (`QuantSize`), since a mirror never reads its hidden legacy copy's size. Every actor's
    floorclip is too (`QuantFloorClip`), since no mirror runs `P_HitWater` or the sinking actions.
+   A monster's target is too, as a NetID kept through its death (`snap_MonsterTarget`).
    Branch detection, the straightness
    tracker that sets the missile bits, the priority hints and the property capture run here, and the
    property sweep closes behind the pass.
@@ -390,8 +391,8 @@ holds at 0, and how the server writes them:
   whose name holds its argument, and `snap_UserVarWindowEnd` clears the tallies as the report
   window resets.
 
-The monster target census, how often a monster's target changes, which a level-3 mirror does
-not hold, and how often a CLIENTSIDE script reads one:
+The monster target census, how often a monster's target changes, each change a TARGET record
+([format.md](format.md)), and how often a CLIENTSIDE script reads one:
 - The capture walk takes each live monster's target (`MF_COUNTKILL` or `MF3_ISMONSTER`, health
   above 0) against the one its id's actor held at its last capture.
 - `ComputeTargetChange`, `ComputeTargetNote`, `ComputeTargetTop`

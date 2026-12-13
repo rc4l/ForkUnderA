@@ -211,17 +211,19 @@ static SNAP_FUZZ_NOINLINE SnapFuzzSeed FuzzSeedPayload(SnapFuzzRng& r,
 			if (groups & SNAPGRP_HEALTH)
 				s.hot.push_back(at + mb + (bEnter ? 2 : 0) + (target ? 2 : 0) + vf
 					+ GroupBytesFor(f, (WORD)(groups & ~(SNAPGRP_HEALTH | SNAPGRP_TID
-						| SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP)), e));
+						| SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP | SNAPGRP_TARGET)), e));
 			if (groups & SNAPGRP_TID)
 				s.hot.push_back(at + mb + (bEnter ? 2 : 0) + (target ? 2 : 0) + vf
 					+ GroupBytesFor(f, (WORD)(groups
-						& ~(SNAPGRP_TID | SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP)), e));
+						& ~(SNAPGRP_TID | SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP
+							| SNAPGRP_TARGET)), e));
 			// [Kaori-Chani] FLAGS' word mask, both bytes, which size the rest of the group.
 			if (groups & SNAPGRP_FLAGS)
 			{
 				const unsigned int at0 = at + mb + (bEnter ? 2 : 0) + (target ? 2 : 0) + vf
 					+ GroupBytesFor(f,
-						(WORD)(groups & ~(SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP)), e);
+						(WORD)(groups & ~(SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP
+							| SNAPGRP_TARGET)), e);
 				s.hot.push_back(at0);
 				s.hot.push_back(at0 + 1);
 			}

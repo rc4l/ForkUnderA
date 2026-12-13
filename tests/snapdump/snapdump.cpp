@@ -491,6 +491,9 @@ static void dump_Walk(const SnapFrame& f, const BYTE* pData, unsigned int size,
 		// [Kaori-Chani] The floorclip, in sixteenths as the wire has it.
 		if (mask & SNAPGRP_FLOORCLIP)
 			fprintf(g_out, " clip=%d", (int)st.floorclip);
+		// [Kaori-Chani] A monster's target's net id, 0 for none.
+		if (mask & SNAPGRP_TARGET)
+			fprintf(g_out, " target=%u", (unsigned int)st.target);
 		fprintf(g_out, "\n");
 		off += need;
 	}

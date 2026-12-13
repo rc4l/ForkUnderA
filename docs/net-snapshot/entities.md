@@ -30,7 +30,7 @@ position on top. Later records merge onto the model, never onto the overlay.
 Every group has a frame stamp (`groupFrame`). A record older than a group's stamp leaves that group
 alone, so arrival order cannot undo the fold: a late record goes into the model only for the groups
 no newer frame wrote, into the drawn sample only where the game clock allows, and pushes no history.
-A leave stamps all eleven groups, so a re-sent enter or update that the leave overtook is refused,
+A leave stamps all twelve groups, so a re-sent enter or update that the leave overtook is refused,
 including a leave for an id the client does not hold: an enter it overtook is refused when it lands
 and counted apart (`LateEntersUnheld`). Each late record also counts in `SnapApplyStats.late`, which
 `VerifyFixture` fails on, since a recording's tics only go forward.
@@ -228,9 +228,9 @@ Ghost lookups:
 - `GhostPosition`, `GhostClassId`, `GhostDebug`, `GhostsWithEffects`. `GhostPosition` gives the
   newest record's position, the model later records merge onto, without a branch event's; where the
   sampler holds a ghost, event included, is `SnapGhostDebug`'s `posX`, `posY`, `posZ`.
-- `GhostTarget`, `GhostTargetResolved`: the shooter NetID the enter carried, kept after the leave,
-  or the one a property set told since, which stands until a set leaves it out or another
-  occupant enters (`ComputeGhostShooter`).
+- `GhostTarget`, `GhostTargetResolved`: a monster's target as its TARGET group last carried it,
+  else the shooter NetID the enter carried, kept after the leave, or the one a property set told
+  since, which stands until a set leaves it out or another occupant enters (`ComputeGhostShooter`).
   `GhostShooterSent`: the same NetID, read without taking `GhostTarget`'s change.
 - `TakeGhostExactVelocity`: the exact velocity the enter's remainders gave, once. A client
   recording's baseline writes the remainders again on each axis whose step still holds it.

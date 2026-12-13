@@ -48,10 +48,10 @@ typedef char snap_assert_id_space[(SNAP_MAXID >= 0x10000) ? 1 : -1];
 static const WORD g_stampGroups[CLENT_GROUPS] = {
 	SNAPGRP_POS, SNAPGRP_ANG, SNAPGRP_POSZ,
 	SNAPGRP_APPEAR, SNAPGRP_VELMISC, SNAPGRP_RENDER, SNAPGRP_HEALTH, SNAPGRP_TID, SNAPGRP_FLAGS,
-	SNAPGRP_SIZE, SNAPGRP_FLOORCLIP };
+	SNAPGRP_SIZE, SNAPGRP_FLOORCLIP, SNAPGRP_TARGET };
 typedef char clent_assert_stamp_groups[((SNAPGRP_POS | SNAPGRP_ANG | SNAPGRP_POSZ
 	| SNAPGRP_APPEAR | SNAPGRP_VELMISC | SNAPGRP_RENDER | SNAPGRP_HEALTH | SNAPGRP_TID
-	| SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP) == SNAPGRP_ALL)
+	| SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP | SNAPGRP_TARGET) == SNAPGRP_ALL)
 	? 1 : -1];
 
 struct SnapGhost
@@ -111,6 +111,8 @@ struct SnapGhost
 	WORD			enterTargetNetID;
 	WORD			toldShooterNetID;
 	bool			shooterTold;
+	// [Kaori-Chani] A monster's target as its record's TARGET group last carried it, 0 for none.
+	WORD			stateTarget;
 
 	// [Kaori-Chani] The exact velocity the enter's remainders gave, and whether the mirror has yet
 	// to take it.
@@ -1180,11 +1182,12 @@ unsigned short zx::netsnapshot::GhostShooterSent(unsigned int id)
 	return ((g_ghosts != NULL) && (id < SNAP_MAXID)) ? g_ghosts[id].targetNetID : (WORD)0;
 }
 
-// [Kaori-Chani] A ghost's shooter from its enter's and a told one, a change dropping the target.
+// [Kaori-Chani] A ghost's target, a monster's from its record or else the shooter from its enter's
+// and a told one, a change dropping the old target.
 static void clent_TakeShooter(SnapGhost& g)
 {
-	const WORD want = (WORD)ComputeGhostShooter(g.enterTargetNetID, g.shooterTold,
-		g.toldShooterNetID);
+	const WORD want = (g.stateTarget != 0) ? g.stateTarget
+		: (WORD)ComputeGhostShooter(g.enterTargetNetID, g.shooterTold, g.toldShooterNetID);
 	if (g.targetNetID != want)
 	{
 		g.targetResolved = false;
@@ -2000,6 +2003,11 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			{
 				MergeGroups(g.nextState, g_mapFrame, st, taken);
 				clent_StampGroups(g, taken, serverTic);
+				if (taken & SNAPGRP_TARGET)
+				{
+					g.stateTarget = g.nextState.target;
+					clent_TakeShooter(g);
+				}
 				if (taken & SNAPGRP_FLAGS)
 					g_flagWords[id] = fw;
 
@@ -2052,6 +2060,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			if ((g.present == false) || (g.enterTargetNetID != targetId))
 				g.shooterTold = false;
 			g.enterTargetNetID = targetId;
+			g.stateTarget = st.target;
 			// A different shooter is a different missile in a reused slot
 			// (a lost leave); a re-sent enter carries the same one.
 			clent_TakeShooter(g);
@@ -2364,6 +2373,13 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			g.prevState = (g.count > 1) ? g.hist[older].state : g.hist[newest].state;
 			g.prevMS = (g.count > 1) ? g.hist[older].wallMS : g.hist[newest].wallMS;
 			g.prevTic = (g.count > 1) ? g.hist[older].serverTic : g.hist[newest].serverTic;
+		}
+
+		// [Kaori-Chani] A monster's target as its record carries it, taken as the shooter is.
+		if (mask & SNAPGRP_TARGET)
+		{
+			g.stateTarget = st.target;
+			clent_TakeShooter(g);
 		}
 	}
 

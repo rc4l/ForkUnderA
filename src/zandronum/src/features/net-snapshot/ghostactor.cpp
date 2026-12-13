@@ -766,6 +766,16 @@ AActor* zx::netsnapshot::MirrorTrailAim(AActor* pSelf, int aimMode, int ptr)
 	return pPoint;
 }
 
+AActor* zx::netsnapshot::MirrorAimRef(AActor* pSelf, AActor* pRef, int aimMode, int ptr)
+{
+	if (pRef == NULL)
+		return MirrorTrailAim(pSelf, aimMode, ptr);
+	if ((pRef->player == NULL) || (pSelf == NULL) || ((pSelf->NetworkFlags & NETFL_MIRROR) == 0))
+		return pRef;
+	AActor* const pDrawn = DrawnPlayerActor((int)(pRef->player - players));
+	return (pDrawn != NULL) ? pDrawn : pRef;
+}
+
 // The state's owner, not the mirror's class: a goto can reach another class's
 // states, whose parameter expressions that class owns.
 bool zx::netsnapshot::MirrorSpawnAction(const FState* pState)
@@ -2866,6 +2876,24 @@ static int ghost_PlayerOf(const AActor * pActor)
 	return zx::netsnapshot::MirrorPlayerNum(pActor);
 }
 
+// [Kaori-Chani] Whether a mirror is a monster's, whose target is no shooter.
+static bool ghost_IsMonster(const AActor * pActor)
+{
+	return (pActor != NULL)
+		&& (((pActor->flags & MF_COUNTKILL) != 0) || ((pActor->flags3 & MF3_ISMONSTER) != 0));
+}
+
+// [Kaori-Chani] What a mirror's target id resolves to, its mirror first, but a monster's player
+// as the pawn, which a script reads as the player.
+static AActor * ghost_ResolveTarget(unsigned short tid, bool bMonster)
+{
+	AActor * const pReal = CLIENT_FindThingByNetID(tid);
+	if (bMonster && (pReal != NULL) && (pReal->player != NULL))
+		return pReal;
+	AActor * const pMirror = zx::netsnapshot::MirrorForNetID(tid, false);
+	return (pMirror != NULL) ? pMirror : pReal;
+}
+
 // [Kaori-Chani] A player's team, -1 for none or no player.
 static int ghost_TeamOf(int player)
 {
@@ -4543,8 +4571,8 @@ void zx::netsnapshot::GhostFrame()
 				continue;
 		}
 
-		// The shooter as target, its mirror first, until one resolves, a
-		// changed shooter dropping the old target.
+		// The shooter, or a monster's target, as target until one resolves,
+		// a changed one dropping the old target.
 		{
 			bool bResolved = false, bChanged = false;
 			const unsigned short tid = GhostTarget(id, bResolved, bChanged);
@@ -4552,16 +4580,16 @@ void zx::netsnapshot::GhostFrame()
 				pActor->target = NULL;
 			if ((tid != 0) && (bResolved == false))
 			{
-				AActor* pTarget = MirrorForNetID(tid, false);
-				if (pTarget == NULL)
-					pTarget = CLIENT_FindThingByNetID(tid);
+				const bool bMonster = ghost_IsMonster(pActor);
+				AActor* pTarget = ghost_ResolveTarget(tid, bMonster);
 				if (pTarget != NULL)
 				{
 					pActor->target = pTarget;
 					GhostTargetResolved(id);
-					if (bCreated)
+					// [Kaori-Chani] The missile target line counts shooters alone.
+					if ((bMonster == false) && bCreated)
 						++g_tgtAtEnter;
-					else
+					else if (bMonster == false)
 						++g_tgtLate;
 				}
 			}
@@ -5214,7 +5242,8 @@ void zx::netsnapshot::GhostFrame()
 		{
 			{
 				bool bResolved = false, bChanged = false;
-				if ((GhostTarget(id, bResolved, bChanged) != 0) && (bResolved == false))
+				if ((GhostTarget(id, bResolved, bChanged) != 0) && (bResolved == false)
+					&& (ghost_IsMonster(g_mirror[id]) == false))
 					++g_tgtNever;
 			}
 			// [Doruk-Aksoy] The legacy copy of an actor the server removed goes with it; left hidden it outlived the server's for good, as an exploded rocket did (netbroadcast), since a client never explodes a server's missile itself.
