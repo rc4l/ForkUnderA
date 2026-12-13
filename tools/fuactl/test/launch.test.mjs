@@ -6,7 +6,7 @@ import { spawn, spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import { resolveEngine, engineArgs, launchesWithoutFocus, launchesHidden, launchCommand, hiddenEnginePid, enginePid, pidGone, DEFAULT_IWAD, loopbackArgs, gamePortArgs, envEngineArgs, commandWords, warpNumber, describeExit, countEngineLines, missingCoreData, resFlag, exited, started, stopInstance, stoppingLeftInstances, noteLaunch, slashed } from "../src/launch.mjs";
-import { sweepDirFor, pickCmake, resolveTarget, readSession, sessionFileFor, restartSessionFile, cameraFromFlags, cvarValueFrom, parseCvarFlag, spotLaunch, spotMode, parkFileFor, parkedLaunch, PARKED, clearPortSessions, liveTarget, pidAlive, buildErrors, summarizeGtest, testBinaries, combineGtest, sourcesStamp, standAt, launchFileFor, holdingLaunchFile, launchInProgress, awaitLaunch, atFromCamera, releaseOf, stepTag, stageCompanions, stageSoundfonts } from "../src/shot.mjs";
+import { sweepDirFor, pickCmake, resolveTarget, readSession, sessionFileFor, restartSessionFile, cameraFromFlags, cvarValueFrom, parseCvarFlag, spotLaunch, spotMode, parkFileFor, parkedLaunch, PARKED, clearPortSessions, liveTarget, pidAlive, buildErrors, summarizeGtest, testBinaries, combineGtest, sourcesStamp, standAt, launchFileFor, holdingLaunchFile, launchInProgress, awaitLaunch, atFromCamera, releaseOf, stepTag, stageCompanions, stageMusicData, MUSIC_DATA } from "../src/shot.mjs";
 
 // Run `fn` with cwd moved to `dir` and FUACTL_ENGINE cleared, then put both back.
 function inDir(dir, fn) {
@@ -530,10 +530,14 @@ test("the pk3s, the symbols and DXC are staged beside the exe, and nothing else 
     ["forkundera.pdb", "fua_core.pk3", "brightmaps.pk3", "dxcompiler.dll", "dxil.dll"]);
 });
 
-// [Doruk-Aksoy] A staged build carries the soundfont MIDI plays with and its licence, and not the folder's README.
-test("the soundfonts and their licences are staged, and nothing else from tools/soundfonts", () => {
-  assert.deepEqual(stageSoundfonts(["GeneralUser-GS.sf2", "GeneralUser-GS-LICENSE.txt", "README.md", "Other.SF3", "notes.txt"]),
+// [Doruk-Aksoy] A staged build carries the soundfont and FM banks MIDI plays with and their licences, and not each folder's README.
+test("each music data folder stages its own data and texts, and nothing else", () => {
+  const [fonts, banks] = MUSIC_DATA;
+  assert.deepEqual([fonts.dir, banks.dir], ["soundfonts", "fm_banks"]);
+  assert.deepEqual(stageMusicData(["GeneralUser-GS.sf2", "GeneralUser-GS-LICENSE.txt", "README.md", "Other.SF3", "x.wopn"], fonts.data),
     ["GeneralUser-GS.sf2", "GeneralUser-GS-LICENSE.txt", "Other.SF3"]);
+  assert.deepEqual(stageMusicData(["xg.wopn", "xg-readme.txt", "GENMIDI.GS.wopl", "README.md", "a.sf2"], banks.data),
+    ["xg.wopn", "xg-readme.txt", "GENMIDI.GS.wopl"]);
 });
 
 // [rc4l] A process that has not gone yet, which says what it was asked and leaves when told.

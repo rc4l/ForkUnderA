@@ -177,6 +177,14 @@ room, black fog at 300, an OPEN script's `SetFogDensity` 40 and its 0 over a map
 shadow) in density 40, read at the sprite, and a skybox room's density 100 under a sky ceiling, read in the sky. A build without
 features/fog-density fails every case but the level's density, the script's 0 and the ones its light mode ignores.
 
+# Music
+
+`node uzdoom/musicparity.mjs [--port P]` puts one MIDI song in a pk3 under a lump per synth and runs `writewave` on
+OPL, ADL, OPN, Timidity++ and FluidSynth in both engines at 44100 Hz, with `opl_core 3` and FluidSynth's reverb and
+chorus off. Every wave must match UZDoom's byte for byte. `writewave` hands the synth's name to it as a soundfont name,
+which finds nothing and falls back to the first soundfont found, so UZDoom's config searches only `tools/soundfonts`,
+the folder ours finds first. Ours writes its waves in its binary's folder, and the harness moves them into the run's.
+
 # DECORATE view and drawing properties
 
 Each takes `[--port P] [--api vulkan|opengl|both] [--uzdoom-backend gl|vulkan]` and compares ours with UZDoom's picture.

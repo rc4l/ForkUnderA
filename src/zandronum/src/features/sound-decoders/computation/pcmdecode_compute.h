@@ -47,7 +47,7 @@ bool ComputePcmOpen(PcmStream &stream, std::vector<unsigned char> bytes);
 // [rc4l] Decodes up to `bytes` of 16-bit interleaved samples into `buffer`, whole frames only; returns the bytes written, 0 at the end.
 size_t ComputePcmRead(PcmStream &stream, char *buffer, size_t bytes);
 
-// [rc4l] Moves to a frame, or to a time when `ms` is set, as SoundDecoder::seek asks.
+// [rc4l] Moves to a frame, or to a time when `ms` is set, as FSoundDecoder::seek asks.
 bool ComputePcmSeek(PcmStream &stream, size_t offset, bool ms);
 
 void ComputePcmClose(PcmStream &stream);

@@ -410,7 +410,7 @@ short *SoundRenderer::DecodeSample(int outlen, const void *coded, int sizebytes,
 	SampleType type;
 	int srate;
 
-	SoundDecoder *decoder = CreateDecoder(&reader);
+	FSoundDecoder *decoder = CreateDecoder(&reader);
 	if(!decoder) return samples;
 
 	decoder->getInfo(&srate, &chans, &type);
@@ -431,13 +431,13 @@ SoundStream *SoundRenderer::OpenStream(const char *url, int flags)
 	return 0;
 }
 
-SoundDecoder *SoundRenderer::CreateDecoder(FileReader *reader)
+FSoundDecoder *SoundRenderer::CreateDecoder(FileReader *reader)
 {
-	SoundDecoder *decoder = NULL;
+	FSoundDecoder *decoder = NULL;
 	int pos = reader->Tell();
 
 #ifdef HAVE_SNDFILE
-	decoder = new SndFileDecoder;
+	decoder = new FSndFileDecoder;
 	if (decoder->open(reader))
 		return decoder;
 	reader->Seek(pos, SEEK_SET);
@@ -446,7 +446,7 @@ SoundDecoder *SoundRenderer::CreateDecoder(FileReader *reader)
 	decoder = NULL;
 #endif
 #ifdef HAVE_MPG123
-	decoder = new MPG123Decoder;
+	decoder = new FMPG123Decoder;
 	if (decoder->open(reader))
 		return decoder;
 	reader->Seek(pos, SEEK_SET);
@@ -644,7 +644,7 @@ SoundHandle SoundRenderer::LoadSoundVoc(BYTE *sfxdata, int length)
 }
 
 // Default readAll implementation, for decoders that can't do anything better
-TArray<char> SoundDecoder::readAll()
+TArray<char> FSoundDecoder::readAll()
 {
 	TArray<char> output;
 	size_t total = 0;

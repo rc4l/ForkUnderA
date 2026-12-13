@@ -19,6 +19,8 @@ namespace
 		{ 2, "net_zstd_level" },   // [Doruk-Aksoy] Packet compression dropped from 12 to 1, so configs that saved 12 take the cheaper level.
 		{ 4, "opl_core" },         // [Doruk-Aksoy] The OPL synth turned default to Nuked OPL3, so configs that saved the MAME OPL2 core take it.
 		{ 4, "snd_mididevice" },   // [Doruk-Aksoy] MIDI turned default to FluidSynth, so configs that picked OPL by hand hear it once.
+		{ 5, "fluid_reverb" },     // [Doruk-Aksoy] FluidSynth's reverb turned default off with ZMusic, as in UZDoom.
+		{ 5, "fluid_chorus" },     // [Doruk-Aksoy] FluidSynth's chorus turned default off with ZMusic, as in UZDoom.
 	};
 	const size_t kResetCount = sizeof(kResets) / sizeof(kResets[0]);
 
