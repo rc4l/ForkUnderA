@@ -3277,6 +3277,10 @@ void zx::netsnapshot::NoteBranchCause(const AActor* pActor, int bit)
 	g_brCauseBits[pActor->NetID] |= (BYTE)bit;
 }
 
+// [Kaori-Chani] Prints each synced A_Jump draw, the server's and a mirror's, with a mirror's draw
+// clock, so the two ends' draws can be lined up.
+CVAR(Bool, fua_snap_debug_jumplog, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
+
 // [Kaori-Chani] By net id, the tic of an actor's last A_Jump call and the calls made in it.
 static int* g_jdTic = NULL;
 static BYTE* g_jdCalls = NULL;
@@ -3306,8 +3310,13 @@ int zx::netsnapshot::SyncedJump(const AActor* pSelf, const AActor* pOwner, int c
 		memset(g_jdCalls, 0, SNAP_MAXID);
 	}
 	const unsigned int call = ComputeJumpCall(g_jdTic[id], g_jdCalls[id], tic);
-	return ComputeJumpPick(count, maxchance, ComputeJumpDraw(id, tic, call, 0),
+	const int pick = ComputeJumpPick(count, maxchance, ComputeJumpDraw(id, tic, call, 0),
 		ComputeJumpDraw(id, tic, call, 1));
+	if (fua_snap_debug_jumplog)
+		Printf("[jumpdraw] %s id %u tic %d call %u pick %d gametic %d\n",
+			(NETWORK_GetState() == NETSTATE_SERVER) ? "server" : "mirror", id, tic, call, pick,
+			gametic);
+	return pick;
 }
 
 // [Kaori-Chani] After snap_NoteBranch, a branch's cause tallied by class and stamped for the

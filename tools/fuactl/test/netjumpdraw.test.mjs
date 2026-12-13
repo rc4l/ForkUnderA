@@ -7,7 +7,7 @@ import { SPECIAL } from "../src/doomnums.mjs";
 import { JUMPER, JUMPER_ED, JUMPER_TID, MARK, START, BRANCH, DONE, LOG, ROUNDS, ROUND_TICS,
   LEAD_TICS, CHANCE, JUMPER_SPOT, DECORATE, STRINGS, SCRIPTS, CONFIGS, buildJumpMap,
   buildJumpPk3, lineCount, markCount, mirrorRecords, serverFaults, clientFaults,
-  recordFaults } from "../scenarios/netjumpdraw.mjs";
+  recordFaults, isSnap3, jumpLines } from "../scenarios/netjumpdraw.mjs";
 
 test("the dormant jumper stands west of the starts, facing them", () => {
   const things = buildJumpMap().things;
@@ -92,4 +92,19 @@ test("a level-3 client fails on a jump record or no line", () => {
 test("the configs are legacy, then level 3", () => {
   assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3"]);
   assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 3]);
+  assert.deepEqual(CONFIGS.map(isSnap3), [false, true]);
+});
+
+test("level 3 is read as a number, as --matrix gives the level as a string", () => {
+  assert.equal(isSnap3({ serverCvars: { fua_snap_nolegacy: "3" } }), true);
+  assert.equal(isSnap3({ serverCvars: { fua_snap_nolegacy: "2" } }), false);
+  assert.equal(isSnap3(undefined), false);
+});
+
+test("a draw log keeps its [jumpdraw] lines alone, in order", () => {
+  const text = "a\r\n[jumpdraw] server id 3 tic 9 call 0 pick 2 gametic 9\nb\n"
+    + "[jumpdraw] mirror id 3 gametic 12 record base -3\n";
+  assert.deepEqual(jumpLines(text), ["[jumpdraw] server id 3 tic 9 call 0 pick 2 gametic 9",
+    "[jumpdraw] mirror id 3 gametic 12 record base -3"]);
+  assert.deepEqual(jumpLines(undefined), []);
 });

@@ -3,6 +3,9 @@
 // no record had to jump the mirror there, as the mirror drew the server's branch itself.
 //
 // usage:  node scenarios/netjumpdraw.mjs
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { acsScripts, callSpecial, PCD, SCRIPT } from "../src/acs.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
@@ -158,9 +161,39 @@ async function reportNow(set, command) {
   await cap.waitTics(set.server.c, 35);
 }
 
+// [Kaori-Chani] Whether a config is level 3, its level read as a number, as --matrix gives strings.
+export const isSnap3 = (config) => Number(config?.serverCvars?.fua_snap_nolegacy) === 3;
+
+// [Kaori-Chani] FUA_JUMPLOG=1 turns on every machine's draw log (fua_snap_debug_jumplog) and saves
+// its [jumpdraw] lines, a file a machine, named on the result line.
+export const JUMPLOG = process.env.FUA_JUMPLOG === "1";
+
+// [Kaori-Chani] A log's draw lines alone.
+export const jumpLines = (text) => String(text || "").split(/\r?\n/)
+  .filter((l) => l.includes("[jumpdraw]"));
+
+// [Kaori-Chani] Each machine's log length as its draw log is turned on.
+async function jumpLogOn(machines) {
+  const from = new Map(machines.map((m) => [m, readEngineLog(m.inst).length]));
+  for (const m of machines) await cap.exec(m.c, "fua_snap_debug_jumplog 1", { quietMs: 120 });
+  return from;
+}
+
+// [Kaori-Chani] Each machine's draw lines since jumpLogOn, as "who file" for the result line.
+function saveJumpLogs(machines, label, from) {
+  return machines.map((m, i) => {
+    const file = path.join(os.tmpdir(), `fua-netjumpdraw-${label.replace(/\W+/g, "-")}-${i}.log`)
+      .replace(/\\/g, "/");
+    fs.writeFileSync(file, `${jumpLines(readEngineLog(m.inst).slice(from.get(m))).join("\n")}\n`);
+    return `${who(m)} ${file}`;
+  });
+}
+
 export async function judgeNetplay(set, label, { config } = {}) {
   const sc = set.server.c;
-  const snap = config?.serverCvars?.fua_snap_nolegacy === 3;
+  const snap = isSnap3(config);
+  const machines = [set.server, ...set.clients];
+  const logFrom = JUMPLOG ? await jumpLogOn(machines) : null;
   const heard = cap.listen(sc);
   await cap.exec(sc, "puke 1", { quietMs: 100 });
   await cap.waitTics(sc, 35);
@@ -197,10 +230,11 @@ export async function judgeNetplay(set, label, { config } = {}) {
     faults.push(...mine.map((f) => `${who(m)}: ${f}`));
     named.push(`${who(m)} ${seen}`);
   }
+  const logs = logFrom ? saveJumpLogs(machines, label, logFrom) : [];
   const r = result(label, faults, "each client makes one marker for each of the server's branches"
     + (snap ? ", and no record jumps a mirror to one" : ""));
   return { ...r, line: `${r.line}; the server took ${branches} of ${ROUNDS} branches; `
-    + named.join("; ") };
+    + named.join("; ") + (logs.length ? `; draw logs: ${logs.join(", ")}` : "") };
 }
 
 // [Kaori-Chani] Legacy as the control, where each client's copy is told the jump, then level 3.

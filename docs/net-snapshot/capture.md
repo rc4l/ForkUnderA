@@ -609,7 +609,10 @@ history), and `fua_snap_debug_resetsplit` delays a reset's `DestroyAllSectorMove
 `fua_snap_debug_presencelog`, a number of seconds, appends at that interval each client's frame and
 the ids it may hold to `snappresence-sv.txt` in the module's folder (`PresenceLog`), for
 `tools/snapshot/presence_diff.py`. `fua_snap_debug_refcheck` (in `clienttrack.cpp`) checks every
-client's references after every ack and prints `[snap] reference check`.
+client's references after every ack and prints `[snap] reference check`. `fua_snap_debug_jumplog`
+prints a `[jumpdraw]` line for each synced `A_Jump` draw on either end (net id, tic, call number,
+pick, gametic), and for each mirror's draw base as a record or a re-seed sets it and each advance
+the clamp shortened, so a mirror's draws line up with the server's.
 
 ## Rules that must hold
 

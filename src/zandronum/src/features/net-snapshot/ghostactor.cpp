@@ -98,6 +98,7 @@ CVAR(Bool, fua_csnap_ghosts, false, 0)
 EXTERN_CVAR(Int, cl_rockettrails)
 EXTERN_CVAR(Bool, fua_csnap_nolocalsound)
 EXTERN_CVAR(Int, fua_csnap_missile_extrap)
+EXTERN_CVAR(Bool, fua_snap_debug_jumplog)
 EXTERN_CVAR(Bool, nomonsterinterpolation)
 EXTERN_CVAR(Bool, cl_capfps)
 
@@ -815,6 +816,14 @@ bool zx::netsnapshot::MirrorDrawTic(const AActor* pActor, unsigned int& id, int&
 	id = *pId;
 	tic = g_msDrawTic;
 	return true;
+}
+
+// [Kaori-Chani] One line of a mirror's draw clock for fua_snap_debug_jumplog, a record's or a
+// re-seed's base or the tics a clamped advance was owed.
+static void ms_JumpLog(unsigned int id, const char* pszWhat, int value)
+{
+	if (fua_snap_debug_jumplog)
+		Printf("[jumpdraw] mirror id %u gametic %d %s %d\n", id, gametic, pszWhat, value);
 }
 
 // The mirror's ring, for a spawner class; NULL for any other.
@@ -3945,6 +3954,11 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 	pRing->bSeed = false;
 	// [Kaori-Chani] Set to the newest server tic, the frame stamped one past the tic it ran.
 	pRing->drawBase = NewestGameTic() - gametic;
+	if (fua_snap_debug_jumplog)
+	{
+		const unsigned int* const pId = g_mirrorIdOf.CheckKey(pActor);
+		ms_JumpLog((pId != NULL) ? *pId : 0u, "record base", pRing->drawBase);
+	}
 	if (pState != NULL)
 		ms_PushChain(*pRing, pFrom, NULL, recTic);
 	if (pActor->state != NULL)
@@ -4893,6 +4907,8 @@ void zx::netsnapshot::GhostFrame()
 		{
 			const int since = (int)(WORD)((WORD)gametic - g_mirrorAnimTic[id]);
 			animTics = (since > 8) ? 8 : since;
+			if ((since > 8) && (g_msRings.CheckKey(id) != NULL))
+				ms_JumpLog(id, "clamp since", since);
 			g_mirrorAnimTic[id] = (WORD)gametic;
 		}
 
@@ -4912,6 +4928,7 @@ void zx::netsnapshot::GhostFrame()
 					pRing->seedTic = gametic;
 					// [Kaori-Chani] Its draws' clock, until a record sets the mirror.
 					pRing->drawBase = NewestGameTic() - gametic;
+					ms_JumpLog(id, "reseed base", pRing->drawBase);
 				}
 				pRing->lastAnim = gametic;
 			}
