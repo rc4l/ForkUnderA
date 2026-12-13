@@ -9,6 +9,7 @@ test("the failure line must name every library newest first, and a loaded librar
     { faults: [`the FluidSynth device tried fluidsynth64.dll or libfluidsynth64.dll, not ${win}`], loaded: false });
   assert.deepEqual(judgeLoad(`Could not load ${wantedLibraries("linux")}: libfluidsynth.so.1: cannot open\n`, "linux"), { faults: [], loaded: false });
   assert.deepEqual(judgeLoad("", "win32"), { faults: [], loaded: true });
+  assert.deepEqual(judgeLoad(`Could not load ${wantedLibraries("darwin")}: dlopen failed\n`, "darwin"), { faults: [], loaded: false });
 });
 
 test("the song is a one-track MIDI file in the pk3's music folder", () => {

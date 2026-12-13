@@ -492,6 +492,7 @@ protected:
 	BYTE ChannelVolumes[16];
 	DWORD Volume;
 	EMidiDevice DeviceType;
+	EMidiDevice PlayingDevice;	// [Doruk-Aksoy] The device Play opened, after any fallback.
 	bool CallbackIsThreaded;
 	int LoopLimit;
 	FString DumpFilename;

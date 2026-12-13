@@ -12,27 +12,31 @@ TEST(ComputeMidiDeviceDefault, HonorsExplicitDevice)
 {
 	EXPECT_EQ(ComputeMidiDeviceDefault(ZX_MDEV_OPL, -1, false, false), ZX_MDEV_OPL);
 	EXPECT_EQ(ComputeMidiDeviceDefault(ZX_MDEV_TIMIDITY, -3, true, true), ZX_MDEV_TIMIDITY);
+	EXPECT_EQ(ComputeMidiDeviceDefault(ZX_MDEV_OPL, -5, true, true), ZX_MDEV_OPL);
 }
 
-// [rc4l] A config still naming the removed FMOD synth is honored as an explicit device;
-// the call site maps it to the OPL synth, so nothing here has to special-case it.
-TEST(ComputeMidiDeviceDefault, ExplicitFmodDeviceStillParses)
+// [Doruk-Aksoy] A song naming the removed FMOD synth gets whatever synth is the default, whatever snd_mididevice says.
+TEST(ComputeMidiDeviceDefault, SoundSystemDeviceIsTheDefaultSynth)
 {
-	EXPECT_EQ(ComputeMidiDeviceDefault(ZX_MDEV_SNDSYS, -1, false, false), ZX_MDEV_SNDSYS);
+	EXPECT_EQ(ComputeMidiDeviceDefault(ZX_MDEV_SNDSYS, -1, true, false), ZX_MDEV_FLUIDSYNTH);
+	EXPECT_EQ(ComputeMidiDeviceDefault(ZX_MDEV_SNDSYS, -3, true, true), ZX_MDEV_FLUIDSYNTH);
+	EXPECT_EQ(ComputeMidiDeviceDefault(ZX_MDEV_SNDSYS, -1, false, false), ZX_MDEV_OPL);
 }
 
-// [rc4l] snd_mididevice -1 picks the default synth, which is OPL now that FMOD is gone.
-TEST(ComputeMidiDeviceDefault, DefaultSynthIsOpl)
+// [Doruk-Aksoy] snd_mididevice -1 is FluidSynth when it is compiled in, and the OPL synth otherwise.
+TEST(ComputeMidiDeviceDefault, DefaultSynthIsFluidSynthWhenBuiltIn)
 {
+	EXPECT_EQ(ComputeMidiDeviceDefault(ZX_MDEV_DEFAULT, -1, true, false), ZX_MDEV_FLUIDSYNTH);
+	EXPECT_EQ(ComputeMidiDeviceDefault(ZX_MDEV_DEFAULT, -1, true, true), ZX_MDEV_FLUIDSYNTH);
 	EXPECT_EQ(ComputeMidiDeviceDefault(ZX_MDEV_DEFAULT, -1, false, false), ZX_MDEV_OPL);
-	EXPECT_EQ(ComputeMidiDeviceDefault(ZX_MDEV_DEFAULT, -1, true, false), ZX_MDEV_OPL);
+	EXPECT_EQ(ComputeMidiDeviceDefault(ZX_MDEV_DEFAULT, -1, false, true), ZX_MDEV_OPL);
 }
 
 // [rc4l] The fixed negative cvar values map to their synths.
 TEST(ComputeMidiDeviceDefault, FixedNegativeValues)
 {
 	EXPECT_EQ(ComputeMidiDeviceDefault(ZX_MDEV_DEFAULT, -2, false, false), ZX_MDEV_TIMIDITY);
-	EXPECT_EQ(ComputeMidiDeviceDefault(ZX_MDEV_DEFAULT, -3, false, false), ZX_MDEV_OPL);
+	EXPECT_EQ(ComputeMidiDeviceDefault(ZX_MDEV_DEFAULT, -3, true, false), ZX_MDEV_OPL);
 	EXPECT_EQ(ComputeMidiDeviceDefault(ZX_MDEV_DEFAULT, -4, false, false), ZX_MDEV_GUS);
 }
 
@@ -41,7 +45,6 @@ TEST(ComputeMidiDeviceDefault, FixedNegativeValues)
 TEST(ComputeMidiDeviceDefault, FluidSynthCase)
 {
 	EXPECT_EQ(ComputeMidiDeviceDefault(ZX_MDEV_DEFAULT, -5, /*hasFluidsynth=*/true, false), ZX_MDEV_FLUIDSYNTH);
-	// no fluidsynth -> platform default
 	EXPECT_EQ(ComputeMidiDeviceDefault(ZX_MDEV_DEFAULT, -5, /*hasFluidsynth=*/false, /*isWin32=*/true), ZX_MDEV_MMAPI);
 	EXPECT_EQ(ComputeMidiDeviceDefault(ZX_MDEV_DEFAULT, -5, /*hasFluidsynth=*/false, /*isWin32=*/false), ZX_MDEV_OPL);
 }
@@ -52,6 +55,38 @@ TEST(ComputeMidiDeviceDefault, PlatformDefaultForOtherValues)
 {
 	EXPECT_EQ(ComputeMidiDeviceDefault(ZX_MDEV_DEFAULT, 0, false, /*isWin32=*/true), ZX_MDEV_MMAPI);
 	EXPECT_EQ(ComputeMidiDeviceDefault(ZX_MDEV_DEFAULT, 7, false, /*isWin32=*/false), ZX_MDEV_OPL);
-	EXPECT_EQ(ComputeMidiDeviceDefault(ZX_MDEV_DEFAULT, 7, true, /*isWin32=*/false), ZX_MDEV_OPL);
+	EXPECT_EQ(ComputeMidiDeviceDefault(ZX_MDEV_DEFAULT, 7, true, /*isWin32=*/false), ZX_MDEV_FLUIDSYNTH);
+}
+
+// [Doruk-Aksoy] The default synth and its label agree on what "Default" plays.
+TEST(ComputeMidiDefaultSynth, FluidSynthWhenBuiltInElseOpl)
+{
+	EXPECT_EQ(ComputeMidiDefaultSynth(true), ZX_MDEV_FLUIDSYNTH);
+	EXPECT_EQ(ComputeMidiDefaultSynth(false), ZX_MDEV_OPL);
+	EXPECT_STREQ(ComputeMidiDefaultLabel(true), "Default (FluidSynth)");
+	EXPECT_STREQ(ComputeMidiDefaultLabel(false), "Default (OPL)");
+}
+
+// [Doruk-Aksoy] Every device that fails to open falls back to the OPL synth, and a failed OPL ends the chain.
+TEST(ComputeMidiDeviceFallback, EveryDeviceFallsBackToOplOnce)
+{
+	EXPECT_EQ(ComputeMidiDeviceFallback(ZX_MDEV_FLUIDSYNTH), ZX_MDEV_OPL);
+	EXPECT_EQ(ComputeMidiDeviceFallback(ZX_MDEV_GUS), ZX_MDEV_OPL);
+	EXPECT_EQ(ComputeMidiDeviceFallback(ZX_MDEV_TIMIDITY), ZX_MDEV_OPL);
+	EXPECT_EQ(ComputeMidiDeviceFallback(ZX_MDEV_MMAPI), ZX_MDEV_OPL);
+	EXPECT_EQ(ComputeMidiDeviceFallback(ZX_MDEV_SNDSYS), ZX_MDEV_OPL);
+	EXPECT_EQ(ComputeMidiDeviceFallback(ZX_MDEV_OPL), ZX_MDEV_DEFAULT);
+}
+// [Doruk-Aksoy] Each device has a console name, and anything else reads as the default device.
+TEST(ComputeMidiDeviceName, NamesEveryDevice)
+{
+	EXPECT_STREQ(ComputeMidiDeviceName(ZX_MDEV_MMAPI), "Windows MIDI");
+	EXPECT_STREQ(ComputeMidiDeviceName(ZX_MDEV_OPL), "OPL");
+	EXPECT_STREQ(ComputeMidiDeviceName(ZX_MDEV_SNDSYS), "Sound system synth");
+	EXPECT_STREQ(ComputeMidiDeviceName(ZX_MDEV_TIMIDITY), "TiMidity++");
+	EXPECT_STREQ(ComputeMidiDeviceName(ZX_MDEV_FLUIDSYNTH), "FluidSynth");
+	EXPECT_STREQ(ComputeMidiDeviceName(ZX_MDEV_GUS), "GUS");
+	EXPECT_STREQ(ComputeMidiDeviceName(ZX_MDEV_DEFAULT), "Default MIDI device");
+	EXPECT_STREQ(ComputeMidiDeviceName(42), "Default MIDI device");
 }
 } // namespace

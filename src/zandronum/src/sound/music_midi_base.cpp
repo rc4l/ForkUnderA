@@ -7,14 +7,17 @@
 #include "templates.h"
 #include "v_text.h"
 #include "menu/menu.h"
+#include "sound/computation/midi_device_compute.h"
 
 static DWORD	nummididevices;
 static bool		nummididevicesset;
 
 #ifdef HAVE_FLUIDSYNTH
 #define NUM_DEF_DEVICES 5
+static const bool MIDI_HAS_FLUIDSYNTH = true;
 #else
 #define NUM_DEF_DEVICES 4
+static const bool MIDI_HAS_FLUIDSYNTH = false;
 #endif
 
 static void AddDefaultMidiDevices(FOptionValues *opt)
@@ -34,10 +37,10 @@ static void AddDefaultMidiDevices(FOptionValues *opt)
 	pair[p+1].Value = -3.0;
 	pair[p+2].Text = "TiMidity++";
 	pair[p+2].Value = -2.0;
-	// [rc4l] Was "FMOD" -- FMOD is gone; device -1 (MDEV_SNDSYS, formerly MDEV_FMOD) now routes to the OPL synth. Label it
-	// honestly. uzdoom@1a40c95f8 renamed the enum to MDEV_SNDSYS; the SNDINFO "fmod"
+	// [rc4l] Was "FMOD" -- FMOD is gone. uzdoom@1a40c95f8 renamed the enum to MDEV_SNDSYS; the SNDINFO "fmod"
 	// keyword stays as a config-compat alias.
-	pair[p+3].Text = "Default (OPL)";
+	// [Doruk-Aksoy] Device -1 plays ComputeMidiDefaultSynth, so the label names that synth.
+	pair[p+3].Text = ComputeMidiDefaultLabel(MIDI_HAS_FLUIDSYNTH);
 	pair[p+3].Value = -1.0;
 
 }
@@ -176,7 +179,7 @@ CCMD (snd_listmididevices)
 	PrintMidiDevice (-4, "Gravis Ultrasound Emulation", MOD_SWSYNTH, 0);
 	PrintMidiDevice (-3, "Emulated OPL FM Synth", MOD_FMSYNTH, 0);
 	PrintMidiDevice (-2, "TiMidity++", MOD_SWSYNTH, 0);
-	PrintMidiDevice (-1, "Default (OPL)", MOD_SWSYNTH, 0);
+	PrintMidiDevice (-1, ComputeMidiDefaultLabel(MIDI_HAS_FLUIDSYNTH), MOD_SWSYNTH, 0);
 	if (nummididevices != 0)
 	{
 		for (id = 0; id < nummididevices; ++id)
@@ -221,6 +224,6 @@ CCMD (snd_listmididevices)
 	Printf("%s-4. Gravis Ultrasound Emulation\n", -4 == snd_mididevice ? TEXTCOLOR_BOLD : "");
 	Printf("%s-3. Emulated OPL FM Synth\n", -3 == snd_mididevice ? TEXTCOLOR_BOLD : "");
 	Printf("%s-2. TiMidity++\n", -2 == snd_mididevice ? TEXTCOLOR_BOLD : "");
-	Printf("%s-1. Default (OPL)\n", -1 == snd_mididevice ? TEXTCOLOR_BOLD : "");
+	Printf("%s-1. %s\n", -1 == snd_mididevice ? TEXTCOLOR_BOLD : "", ComputeMidiDefaultLabel(MIDI_HAS_FLUIDSYNTH));
 }
 #endif

@@ -46,21 +46,26 @@
 
 // MACROS ------------------------------------------------------------------
 
-#ifdef DYN_FLUIDSYNTH
-
 // [rc4l] Adapted from zandronum@ceb98a637090235fb3948a5333969c2f23bf3e5c: the libraries tried are ComputeFluidSynthLibraries' list.
 #include "sound/computation/fluidsynth_compute.h"
 
+// [Doruk-Aksoy] Static builds need the platform too, for the soundfonts ComputeFluidPatchsetCandidates lists.
 #ifdef _WIN32
 #ifndef _M_X64
 static const zx::FluidSynthPlatform FLUIDSYNTH_PLATFORM = zx::FluidSynthPlatform::Windows32;
 #else
 static const zx::FluidSynthPlatform FLUIDSYNTH_PLATFORM = zx::FluidSynthPlatform::Windows64;
 #endif
+#elif defined(__APPLE__)
+static const zx::FluidSynthPlatform FLUIDSYNTH_PLATFORM = zx::FluidSynthPlatform::MacOS;
 #else
-#include <dlfcn.h>
-
 static const zx::FluidSynthPlatform FLUIDSYNTH_PLATFORM = zx::FluidSynthPlatform::Posix;
+#endif
+
+#ifdef DYN_FLUIDSYNTH
+
+#ifndef _WIN32
+#include <dlfcn.h>
 #endif
 
 #define FLUID_REVERB_DEFAULT_ROOMSIZE 0.2f
@@ -77,6 +82,11 @@ static const zx::FluidSynthPlatform FLUIDSYNTH_PLATFORM = zx::FluidSynthPlatform
 #define FLUID_CHORUS_DEFAULT_DEPTH 8.0f
 #define FLUID_CHORUS_DEFAULT_TYPE FLUID_CHORUS_MOD_SINE
 
+#endif
+
+// [Doruk-Aksoy] FluidSynth 2's header dropped this macro, which a statically linked build still needs for fluid_chorus_type.
+#ifndef FLUID_CHORUS_DEFAULT_TYPE
+#define FLUID_CHORUS_DEFAULT_TYPE FLUID_CHORUS_MOD_SINE
 #endif
 
 // TYPES -------------------------------------------------------------------
@@ -294,39 +304,21 @@ FluidSynthMIDIDevice::FluidSynthMIDIDevice()
 		fluid_reverb_width, fluid_reverb_level);
 	fluid_synth_set_chorus(FluidSynth, fluid_chorus_voices, fluid_chorus_level,
 		fluid_chorus_speed, fluid_chorus_depth, fluid_chorus_type);
-	if (0 == LoadPatchSets(fluid_patchset))
+	// [Doruk-Aksoy] The player's fluid_patchset, then the bundled soundfont, then the system's, until one loads.
+	std::string systemDir;
+#ifdef _WIN32
+	char sysdir[MAX_PATH];
+	if (0 != GetSystemDirectoryA(sysdir, MAX_PATH))
+		systemDir = sysdir;
+#endif
+	for (const std::string &patches : zx::ComputeFluidPatchsetCandidates(*fluid_patchset, FLUIDSYNTH_PLATFORM, systemDir))
 	{
-#ifdef __unix__
-		// This is the standard location on Ubuntu.
-		if (0 == LoadPatchSets("/usr/share/sounds/sf2/FluidR3_GS.sf2:/usr/share/sounds/sf2/FluidR3_GM.sf2"))
-		{
-#endif
-#ifdef _WIN32
-		// On Windows, look for the 4 megabyte patch set installed by Creative's drivers as a default.
-		char sysdir[MAX_PATH+sizeof("\\CT4MGM.SF2")];
-		UINT filepart;
-		if (0 != (filepart = GetSystemDirectoryA(sysdir, MAX_PATH)))
-		{
-			strcat(sysdir, "\\CT4MGM.SF2");
-			if (0 == LoadPatchSets(sysdir))
-			{
-				// Try again with CT2MGM.SF2
-				sysdir[filepart + 3] = '2';
-				if (0 == LoadPatchSets(sysdir))
-				{
-#endif
-					Printf("Failed to load any MIDI patches.\n");
-					delete_fluid_synth(FluidSynth);
-					FluidSynth = NULL;
-#ifdef _WIN32
-				}
-			}
-		}
-#endif
-#ifdef __unix__
-		}
-#endif
+		if (0 != LoadPatchSets(patches.c_str()))
+			return;
 	}
+	Printf("Failed to load any MIDI patches.\n");
+	delete_fluid_synth(FluidSynth);
+	FluidSynth = NULL;
 }
 
 //==========================================================================

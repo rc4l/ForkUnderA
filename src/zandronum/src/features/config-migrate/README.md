@@ -11,6 +11,7 @@ Puts saved settings back to their defaults once, for configs written before this
 | 1 | `cl_fua_replay` | Instant replay turned default off. |
 | 2 | `net_zstd_level` | Packet compression dropped from 12 to 1: with four clients level 12 took ~9% of a server's tic for 7% fewer bytes. |
 | 3 | `[doom.doom1.*.Autoload]`, `[doom.doom2.*.Autoload]` renamed to `doom.id.*` | Doom IWADs file under `doom.id` since uzdoom@8b0dd1376, so their autoload sections follow. |
+| 4 | `opl_core`, `snd_mididevice` | MIDI plays on FluidSynth with the bundled GeneralUser GS soundfont by default, and the OPL synth uses the Nuked OPL3 core. |
 
 ## In-engine hooks
 
