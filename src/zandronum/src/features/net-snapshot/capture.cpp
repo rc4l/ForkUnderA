@@ -791,11 +791,16 @@ bool zx::netsnapshot::IsSpawnerState(const FState* pState)
 	return false;
 }
 
+// [Kaori-Chani] Whether a demo plays or records, where the clocks the two ends share stay off.
+static bool snap_InDemo()
+{
+	return demoplayback || demorecording || CLIENTDEMO_IsPlaying();
+}
+
 // [Kaori-Chani] Whether A_Jump draws by hash: not under compat_oldrandom, and in no demo.
 static bool snap_JumpDrawOn()
 {
-	return ((zacompatflags & ZACOMPATF_OLD_RANDOM_GENERATOR) == 0) && (demoplayback == false)
-		&& (demorecording == false) && (CLIENTDEMO_IsPlaying() == false);
+	return ((zacompatflags & ZACOMPATF_OLD_RANDOM_GENERATOR) == 0) && (snap_InDemo() == false);
 }
 
 bool zx::netsnapshot::IsJumpDrawState(const FState* pState)
@@ -3366,6 +3371,17 @@ int zx::netsnapshot::SyncedJump(const AActor* pSelf, const AActor* pOwner, int c
 			(NETWORK_GetState() == NETSTATE_SERVER) ? "server" : "mirror", id, tic, call, pick,
 			gametic);
 	return pick;
+}
+
+int zx::netsnapshot::TracerTic(const AActor* pSelf, int levelTime)
+{
+	if ((pSelf == NULL) || snap_InDemo())
+		return levelTime;
+	if (NETWORK_GetState() == NETSTATE_SERVER)
+		return snap_GateOn() ? gametic : levelTime;
+	unsigned int id = 0;
+	int tic = 0;
+	return MirrorDrawTic(pSelf, id, tic) ? tic : levelTime;
 }
 
 // [Kaori-Chani] After snap_NoteBranch, a branch's cause tallied by class and stamped for the

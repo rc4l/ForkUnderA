@@ -1,0 +1,213 @@
+// [Kaori-Chani] Eight RevenantTracers fired east from their own lanes on consecutive tics: exit 0
+// when each client's own smoke lies on the same tracers as the server's, about as much and on the
+// same tics, since A_Tracer smokes, and on the server steers, one tic in four (B.44).
+//
+// usage:  node scenarios/nettracersmoke.mjs
+import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
+import { acsScripts, PCD, SCRIPT } from "../src/acs.mjs";
+import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
+import * as cap from "../src/capture.mjs";
+import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
+import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+
+export const TRACER = "RevenantTracer";
+// [Kaori-Chani] RevenantTracerSmoke's replacement, which every spawn of it makes, standing where it
+// came for longer than the volley flies, so one read at the end holds all of it.
+export const SMOKE = "ZxTracerSmoke", SMOKE_LIFE = 350;
+export const MAP_SPOT = 9001, SPOT_TID = 101, SPOT_X = 64, SPOT_HEIGHT = 32;
+export const LANES = 8, LANE_Y = 96, LANE_GAP = 64, WALL_X = 2048, ROOM_Y = 768;
+// [Kaori-Chani] RevenantTracer's speed, which ACS's SpawnProjectile takes in eighths.
+export const SPEED = 10;
+// [Kaori-Chani] How far off a lane's line, or past its ends, a puff may stand.
+export const PATH_SLACK = 16;
+// [Kaori-Chani] The fewest lanes of each phase, smoked and plain, the server's volley must give.
+export const MIN_PHASE = 2;
+// [Kaori-Chani] The puffs a client's lane may lack, from before its tracer reached it, or add, past
+// the server's last, and how far its puffs' median may sit from the server's, half a call's travel.
+export const LOSS_SLACK = 2, GAIN_SLACK = 1, POS_SLACK = 15;
+// [Kaori-Chani] Tics from the puke to the server's read of its tracers, then to the smoke's read,
+// once the last tracer has crossed the room and burst.
+export const ID_TICS = 60, READ_TICS = 260;
+
+export const laneY = (i) => LANE_Y + (i * LANE_GAP);
+
+export const DECORATE = `
+Actor ${SMOKE} replaces RevenantTracerSmoke
+{
+  +NOBLOCKMAP
+  +NOGRAVITY
+  +NOTELEPORT
+  RenderStyle Translucent
+  Alpha 0.5
+  States
+  {
+  Spawn:
+    PUFF A 1
+    PUFF A ${SMOKE_LIFE} A_Stop
+    Stop
+  }
+}
+`;
+
+export const STRINGS = [TRACER];
+
+const push = (...vals) => vals.flatMap((v) => [PCD.PUSHNUMBER, v]);
+const fire = (i) => [...push(SPOT_TID + i, STRINGS.indexOf(TRACER), 0, SPEED * 8, 0, 0, 0),
+  PCD.SPAWNPROJECTILE];
+
+// [Kaori-Chani] Puked on the server: a tracer from each lane's spot, a tic apart, so their phases
+// against the tic in four differ.
+export const SCRIPTS = [
+  { number: 1, type: SCRIPT.CLOSED,
+    code: [...Array.from({ length: LANES }, (_, i) => [...fire(i), PCD.DELAYDIRECT, 1]).flat(),
+      PCD.TERMINATE] },
+];
+
+export function buildTracerMap() {
+  const m = new UdmfMap();
+  m.room(0, 0, WALL_X, ROOM_Y, { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8",
+    textureceiling: "CEIL3_5", lightlevel: 192 }, () => ({ side: { texturemiddle: "STARTAN2" } }));
+  m.thing({ x: 256, y: 704, angle: 0, type: 1 });
+  addPlayerStarts(m, [[512, 704], [768, 704], [1024, 704]]);
+  for (let i = 0; i < LANES; ++i)
+    m.thing({ x: SPOT_X, y: laneY(i), height: SPOT_HEIGHT, angle: 0, type: MAP_SPOT,
+      id: SPOT_TID + i });
+  return m;
+}
+
+export function buildTracerPk3() {
+  const behavior = acsScripts(SCRIPTS, STRINGS);
+  return pk3([
+    { name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildTracerMap(), { behavior })) },
+    { name: "decorate.txt", data: DECORATE },
+  ]);
+}
+
+// [Kaori-Chani] The lane whose line a row stands on, its spot to the wall with the slack, else -1.
+export function laneOf(r) {
+  if ((r.x < SPOT_X - PATH_SLACK) || (r.x > WALL_X + PATH_SLACK)) return -1;
+  const i = Math.round((r.y - LANE_Y) / LANE_GAP);
+  return ((i >= 0) && (i < LANES) && (Math.abs(r.y - laneY(i)) <= PATH_SLACK)) ? i : -1;
+}
+
+// [Kaori-Chani] The server's tracers' net ids by lane, 0 where none flew.
+export function tracerIds(rows) {
+  const ids = Array(LANES).fill(0);
+  for (const r of rows || []) {
+    const i = (r.c === TRACER) && r.netid ? laneOf(r) : -1;
+    if (i >= 0) ids[i] = r.netid;
+  }
+  return ids;
+}
+
+// [Kaori-Chani] One machine's own smoke: each lane's puffs' x, those off every lane, and the smoke
+// mirrors, which a client's count leaves out.
+export function laneSmoke(rows) {
+  const smoke = { xs: Array.from({ length: LANES }, () => []), off: 0, mirrors: 0 };
+  for (const r of rows || []) {
+    if (r.c !== SMOKE) continue;
+    if (r.mirror) {
+      smoke.mirrors += 1;
+      continue;
+    }
+    const i = laneOf(r);
+    if (i < 0) smoke.off += 1;
+    else smoke.xs[i].push(r.x);
+  }
+  return smoke;
+}
+
+const median = (v) => {
+  const s = [...v].sort((a, b) => a - b), h = Math.floor(s.length / 2);
+  if (!s.length) return 0;
+  return (s.length % 2) ? s[h] : (s[h - 1] + s[h]) / 2;
+};
+
+// [Kaori-Chani] The median distance from each of a client's puffs to the server's nearest in the
+// lane, a phase of two tics off showing as half a call's travel.
+export function puffOffset(clientXs, serverXs) {
+  if (!clientXs.length || !serverXs.length) return 0;
+  return median(clientXs.map((x) => Math.min(...serverXs.map((s) => Math.abs(s - x)))));
+}
+
+const lane = (i, ids) => `lane ${i} (${TRACER} ${ids[i] || "unseen"})`;
+
+// [Kaori-Chani] The server's faults: a lane it flew no tracer in, smoke off every lane, or a volley
+// that gave fewer than MIN_PHASE lanes of either phase, which could not tell a client's apart.
+export function serverFaults(ids, smoke) {
+  const faults = [];
+  const flown = ids.filter((id) => id).length;
+  if (flown !== LANES) faults.push(`it flew ${flown} of the ${LANES} lanes' ${TRACER}s`);
+  if (smoke.off) faults.push(`${smoke.off} ${SMOKE} stand off every lane`);
+  const smoked = smoke.xs.filter((xs) => xs.length).length;
+  if ((smoked < MIN_PHASE) || (LANES - smoked < MIN_PHASE))
+    faults.push(`its volley smoked ${smoked} of ${LANES} lanes, short of ${MIN_PHASE} of `
+      + "each phase");
+  return faults;
+}
+
+// [Kaori-Chani] A client's faults: a lane it smoked where the server didn't or the reverse, a
+// lane's puffs outside the slack of the server's count or a phase off them, smoke off every lane.
+export function clientFaults(client, server, ids) {
+  const faults = [];
+  if (client.off) faults.push(`${client.off} of its own ${SMOKE} stand off every lane`);
+  for (let i = 0; i < LANES; ++i) {
+    const s = server.xs[i].length, c = client.xs[i].length;
+    if ((s > 0) !== (c > 0)) {
+      faults.push(`${lane(i, ids)} smoked ${s} on the server and ${c} here`);
+      continue;
+    }
+    if ((c < s - LOSS_SLACK) || (c > s + GAIN_SLACK))
+      faults.push(`${lane(i, ids)} smoked ${c} here, outside ${s - LOSS_SLACK} to `
+        + `${s + GAIN_SLACK} of the server's ${s}`);
+    const off = puffOffset(client.xs[i], server.xs[i]);
+    if (off > POS_SLACK)
+      faults.push(`${lane(i, ids)}'s puffs sit ${off} from the server's, past ${POS_SLACK}`);
+  }
+  return faults;
+}
+
+// [Kaori-Chani] One machine's lanes for the line: each lane's puff count, the median offset from
+// the server's where both smoked, and its smoke mirrors.
+export function lanesText(smoke, server = null) {
+  return smoke.xs.map((xs, i) => (server && xs.length && server.xs[i].length)
+    ? `${xs.length}~${puffOffset(xs, server.xs[i])}` : `${xs.length}`).join("/")
+    + (smoke.mirrors ? `, ${smoke.mirrors} ${SMOKE} mirror(s)` : "");
+}
+
+// [Kaori-Chani] Whether a config's clients are judged: at level 3 with the snapshot on, which
+// --matrix's level over the legacy config is not; legacy keeps the bug, so it is recorded.
+export const isJudged = (config) => Number(config?.serverCvars?.fua_snap_nolegacy ?? 0) >= 3
+  && Number(config?.serverCvars?.fua_snap ?? 1) !== 0;
+
+export async function judgeNetplay(set, label, ctx) {
+  const sc = set.server.c;
+  await cap.exec(sc, "puke 1", { quietMs: 100 });
+  await cap.waitTics(sc, ID_TICS);
+  const ids = tracerIds(await actorRows(sc, { all: true }));
+  await cap.waitTics(sc, READ_TICS - ID_TICS);
+  const smoke = new Map();
+  for (const m of set.clients) smoke.set(m, laneSmoke(await actorRows(m.c, { all: true })));
+  const server = laneSmoke(await actorRows(sc, { all: true }));
+  const judged = isJudged(ctx?.config);
+  const faults = serverFaults(ids, server).map((f) => `${who(set.server)}: ${f}`);
+  if (judged)
+    for (const m of set.clients)
+      faults.push(...clientFaults(smoke.get(m), server, ids).map((f) => `${who(m)}: ${f}`));
+  const named = set.clients.map((m) => `${who(m)} ${lanesText(smoke.get(m), server)}`);
+  const r = result(label, faults, `the server smoked ${server.xs.filter((xs) => xs.length).length}`
+    + ` of ${LANES} lanes` + (judged ? ", and each client smoked the same, on the same tics" : ""));
+  return { ...r, line: `${r.line}; puffs by lane (count~offset): the server ${lanesText(server)}; `
+    + `${named.join("; ")}${judged ? "" : " (recorded)"}` };
+}
+
+// [Kaori-Chani] Legacy as the control, whose clients are recorded, then level 3, which is judged;
+// two observers, so the old clock's even-or-odd offset falls odd on some client.
+export const CONFIGS = [
+  { name: "legacy", players: 1, observers: 2, serverCvars: LEGACY_SERVER_CVARS },
+  { name: "snap3", players: 1, observers: 2,
+    serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
+];
+
+runScenarioIfMain(import.meta.url, () => ({ name: "nettracersmoke", wad: buildTracerPk3(),
+  maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

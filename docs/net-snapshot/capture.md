@@ -311,6 +311,10 @@ Mirror spawns (the client reads these too):
   actor's net id, the server tic and the call's number within that tic. A mirror runs a frame of
   `A_Jump` alone, its step's tic from `MirrorDrawTic`, and draws the same branch; the `A_JumpIf`
   actions and an inventory or weapon state's `A_Jump` (its owner not the actor) still roll.
+- `TracerTic`: `A_Tracer`'s clock, whose one tic in four smokes and, on the server, steers. On a
+  snapshot server in no demo it is the game tic the frames carry in place of `level.time`, which
+  moves only which tics home, and a mirror's is its step's tic from `MirrorDrawTic`, so both
+  ends smoke the same tics of each tracer (nettracersmoke); a legacy client keeps its own.
 - `SetFrameCallReader`: how a frame that runs several calls (a DECORATE `{ }` block) is read, which
   `features/decorate-blocks` installs: the spawner tests above look at each of the block's calls,
   and a cosmetic's spawner is judged by the call running rather than the frame's own action.
@@ -726,6 +730,7 @@ Each site carries a `[Kaori-Chani]` line. Thirty-two stock files call this heade
   `Effect` call, and `features/swept-missiles/sweptmove.cpp` the same in `EmulateQuietFastStep`,
   which runs the trail of each quiet step the sweep skips.
 - `g_doom/a_scriptedmarine.cpp`: `NoteMarineSprite` at the end of `SetSprite`.
+- `g_doom/a_revenant.cpp`: `TracerTic` for `A_Tracer`'s `level.time` gate.
 - `p_acs.cpp`: script start, stop and change on an activator, the ACS spawn scope, the
   routed-cosmetic test, and `NoteUserVarWrite` in `SetUserVariable` and `fua_SetField`.
 - `p_setup.cpp`: `MapChanged`, `TakeSoundTable`, `ServerMapFrame` and map things.

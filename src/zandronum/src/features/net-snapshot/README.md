@@ -621,6 +621,8 @@ Each hook is one call from a stock file into the module, listed here as it lands
     any events setting (`ComputeCosClientMakes`), as either would double them. Before the mirror
     ran it, a Revenant's tracer smoked on no client at either level (`netmirrorworld` part I), and
     on a client `A_Tracer` returns before it steers, so running it on a mirror moves nothing.
+    Its one tic in four reads the server's game tic on both ends (`TracerTic`), so a mirror
+    smokes the tracers the server steers, on its tics (`nettracersmoke`).
   - **A fast projectile's trail is each client's own.** `AFastProjectile::Tick` runs `Effect`
     eight times a tic, and the server's trail spawns there now take neither a net id nor an event
     (`ComputeTrailLeftToClients`), where at level 3 each went as a cosmetic event. A level-3

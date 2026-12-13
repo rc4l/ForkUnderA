@@ -83,6 +83,10 @@ void NoteBranchCause( const AActor *pActor, int bit );
 // or 0, else -1 for stock's roll.
 int SyncedJump( const AActor *pSelf, const AActor *pOwner, int count, int maxchance );
 
+// [Kaori-Chani] A_Tracer's clock for its smoke and steering: the server's game tic on a snapshot
+// server and a mirror's step's server tic, in no demo, else levelTime.
+int TracerTic( const AActor *pSelf, int levelTime );
+
 // [Doruk-Aksoy] SuppressesLegacy's animation class for an actor's own frame, state, death and explosion, which still go for one no capture has carried yet (ComputeAnimGoesBeforeCarry).
 bool SuppressesLegacyAnim( const AActor *pActor );
 
