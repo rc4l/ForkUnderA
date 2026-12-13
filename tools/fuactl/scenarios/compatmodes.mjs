@@ -1,4 +1,5 @@
-// [rc4l] compatmode's presets and COMPLVL's sets (features/mbf21, features/autocompat): exit 0 when every compatmode and every COMPLVL leaves the level's effective compatflags and compatflags2 exactly as UZDoom's, in ours and, with --uzdoom, in UZDoom.
+// [rc4l] compatmode's presets and COMPLVL's sets (features/mbf21, features/autocompat): exit 0 when every compatmode and every COMPLVL leaves the level's effective compatflags and compatflags2 exactly as UZDoom's, in ours and, with --uzdoom, in UZDoom;
+// ours adds compat_fua_voodoocarry to the MBF21 sets, and an ID24 GAMECONF sets it alone.
 //
 // usage:  node scenarios/compatmodes.mjs [port] [--uzdoom]
 import fs from "node:fs";
@@ -17,7 +18,7 @@ export const COMPATF = Object.freeze({ SHORTTEX: 0, STAIRINDEX: 1, LIMITPAIN: 2,
 export const COMPATF2 = Object.freeze({ BADANGLES: 0, FLOORMOVE: 1, SOUNDCUTOFF: 2, POINTONLINE: 3, MULTIEXIT: 4, TELEPORT: 5, PUSHWINDOW: 6,
   CHECKSWITCHRANGE: 7, EXPLODE1: 8, EXPLODE2: 9, RAILING: 10, SCRIPTWAIT: 11, AVOID_HAZARDS: 12, STAYONLIFT: 13, NOMBF21: 14, VOODOO_ZOMBIES: 15,
   NOACSARGCHECK: 17, NOVDOLLLOCKMSG: 18, EMULATEMIKOPORTALS: 19, RESERVEDLINEFLAG: 20, TRANSFERSECRET: 21, NOSOULCEILBOUNCE: 22,
-  HITSCANSWITCHES: 23, MONSTERPROJLINES: 24, INFINITEMELEE: 25, BOOMUSEBLOCKING: 26, BOOMSCROLLSTRICT: 27, NOCOUNTLOST: 28 });
+  HITSCANSWITCHES: 23, MONSTERPROJLINES: 24, INFINITEMELEE: 25, BOOMUSEBLOCKING: 26, BOOMSCROLLSTRICT: 27, NOCOUNTLOST: 28, FUA_VOODOOCARRY: 30 });
 
 // [rc4l] A flag word as the engines print it, a signed 32-bit int, from the names of its bits.
 export function word(bits, names) {
@@ -69,6 +70,17 @@ export const COMPLVLS = {
     ["EXPLODE1", "AVOID_HAZARDS", "STAYONLIFT", "POINTONLINE", "TRANSFERSECRET", "RESERVEDLINEFLAG", ...BOOM_COMPLVL2, "EMULATEMIKOPORTALS"]),
 };
 
+// [Doruk-Aksoy] Ours alone: MBF21's voodoo doll carry, which the MBF21 compatmodes and COMPLVL add to UZDoom's sets.
+export const VOODOO_CARRY = word(COMPATF2, ["FUA_VOODOOCARRY"]);
+export const MBF21_PRESETS = [8, 9];
+const withCarry = (want) => ({ ...want, compatflags2: (want.compatflags2 | VOODOO_CARRY) | 0 });
+export const oursPreset = (mode) => (MBF21_PRESETS.includes(mode) ? withCarry(PRESETS[mode]) : PRESETS[mode]);
+export const oursComplvl = (level) => (level === "mbf21" ? withCarry(COMPLVLS[level]) : COMPLVLS[level]);
+
+// [Doruk-Aksoy] Legacy of Rust's GAMECONF, whose ID24 executable lends only MBF21's voodoo doll carry, as UZDoom reads no GAMECONF.
+export const GAMECONF = JSON.stringify({ type: "gameconf", version: "1.0.0", metadata: {}, data: { title: "Compat", iwad: "doom2.wad", executable: "id24", mode: "commercial" } });
+export const GAMECONF_FLAGS = { compatflags: 0, compatflags2: VOODOO_CARRY };
+
 // [Doruk-Aksoy] uzdoom@a241ab97f8: a lump saved with its line end, on a map only the base game defines, which takes the level as well.
 export const BASE_COMPLVL = { lump: "mbf21\r\n", level: "mbf21" };
 
@@ -84,21 +96,22 @@ export function buildMap() {
 // [rc4l] UZDoom's probe: the level's effective flags each time a map loads.
 export const PROBE = `version "4.10"\nclass ZxCompatProbe : StaticEventHandler { override void WorldLoaded(WorldEvent e) { Console.Printf("zxcompat %d %d", level.compatflags, level.compatflags2); } }\n`;
 
-export function buildPk3({ complvl = null, probe = false, defineMap = true } = {}) {
+export function buildPk3({ complvl = null, probe = false, defineMap = true, gameconf = null } = {}) {
   const mapinfo = (probe ? 'GameInfo { AddEventHandlers = "ZxCompatProbe" }\n' : "") + (complvl && defineMap ? 'map MAP01 "Compat" { }\n' : "");
   return pk3([
     { name: "maps/MAP01.wad", data: wad(doomMapLumps("MAP01", buildMap())) },
     ...(complvl ? [{ name: "complvl.txt", data: complvl }] : []),
+    ...(gameconf ? [{ name: "gameconf.json", data: gameconf }] : []),
     ...(mapinfo ? [{ name: "mapinfo.txt", data: mapinfo }] : []),
     ...(probe ? [{ name: "zscript.txt", data: PROBE }] : []),
   ]);
 }
 
 // [rc4l] Each flag word that differs from UZDoom's, named with both values, or null when both match.
-export function judgeFlags(label, got, want) {
+export function judgeFlags(label, got, want, whose = "UZDoom's") {
   if (!got) return `${label}: never read`;
   const off = ["compatflags", "compatflags2"].filter((k) => (got[k] | 0) !== want[k]);
-  return off.length ? `${label}: ${off.map((k) => `${k} ${got[k] | 0}, UZDoom's ${want[k]}`).join(", ")}` : null;
+  return off.length ? `${label}: ${off.map((k) => `${k} ${got[k] | 0}, ${whose} ${want[k]}`).join(", ")}` : null;
 }
 
 const verdict = (label, faults, what) => (faults.length ? { line: `FAIL ${label}: ${faults.join("; ")}`, failed: 1 } : { line: `PASS ${label}: ${what} as in UZDoom`, failed: 0 });
@@ -122,7 +135,7 @@ async function judgePresets(c, label) {
   for (let mode = 0; mode < PRESETS.length; mode++) {
     await cap.exec(c, `compatmode ${mode}`);
     const text = (await cap.exec(c, "compatflags", { quietMs: 150 })) + (await cap.exec(c, "compatflags2", { quietMs: 150 }));
-    const fault = judgeFlags(`compatmode ${mode}`, readCvars(text)[0], PRESETS[mode]);
+    const fault = judgeFlags(`compatmode ${mode}`, readCvars(text)[0], oursPreset(mode), MBF21_PRESETS.includes(mode) ? "UZDoom's with the voodoo carry" : "UZDoom's");
     if (fault) faults.push(fault);
   }
   return verdict(label, faults, `all ${PRESETS.length} compatmodes`);
@@ -138,9 +151,13 @@ export async function compareCases(opts) {
   };
   await run("presets", buildPk3(), judgePresets);
   for (const [level, want] of Object.entries(COMPLVLS))
-    await run(`complvl-${level}`, buildPk3({ complvl: level }), async (c, label) => verdict(label, [judgeFlags(`COMPLVL ${level}`, await readLevel(c), want)].filter(Boolean), `COMPLVL ${level}`));
+    await run(`complvl-${level}`, buildPk3({ complvl: level }), async (c, label) => verdict(label, [judgeFlags(`COMPLVL ${level}`, await readLevel(c), oursComplvl(level))].filter(Boolean), `COMPLVL ${level}`));
   await run("complvl-base", buildPk3({ complvl: BASE_COMPLVL.lump, defineMap: false }), async (c, label) =>
-    verdict(label, [judgeFlags("COMPLVL on a base map", await readLevel(c), COMPLVLS[BASE_COMPLVL.level])].filter(Boolean), "COMPLVL on a base map"));
+    verdict(label, [judgeFlags("COMPLVL on a base map", await readLevel(c), oursComplvl(BASE_COMPLVL.level))].filter(Boolean), "COMPLVL on a base map"));
+  await run("gameconf-id24", buildPk3({ gameconf: GAMECONF }), async (c, label) => {
+    const fault = judgeFlags("an ID24 GAMECONF", await readLevel(c), GAMECONF_FLAGS, "ours alone");
+    return fault ? { line: `FAIL ${label}: ${fault}`, failed: 1 } : { line: `PASS ${label}: an ID24 GAMECONF adds only the voodoo carry`, failed: 0 };
+  });
   return { lines, failed };
 }
 

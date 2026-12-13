@@ -1935,6 +1935,7 @@ OptionMenu "CompatibilityOptions"
 	Option "Boom: special lines block use",			"compat_boomuseblocking", "YesNo"
 	Option "Boom: strict scroller physics",			"compat_boomscrollstrict", "YesNo"
 	Option "Lost souls don't count as kills",		"compat_nocountlost", "YesNo"
+	Option "MBF21: conveyors speed up voodoo dolls",	"compat_fua_voodoocarry", "YesNo"
 
 	// [TP] Zandronum compatibility settings
 	StaticText " "

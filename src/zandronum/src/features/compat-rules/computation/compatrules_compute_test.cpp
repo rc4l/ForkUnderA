@@ -164,6 +164,18 @@ TEST(CompatRules, AveragesScrollers)
 	EXPECT_FALSE(ComputeAveragesScrollers(true, true, false));
 }
 
+// [Doruk-Aksoy] A voodoo doll on a slow conveyor builds up speed under MBF21's rule only while its player moves.
+TEST(CompatRules, StopsAtRest)
+{
+	EXPECT_TRUE(ComputeStopsAtRest(false, false, false, true, true));
+	EXPECT_TRUE(ComputeStopsAtRest(true, false, false, false, false));
+	EXPECT_FALSE(ComputeStopsAtRest(true, false, true, false, false));
+	EXPECT_TRUE(ComputeStopsAtRest(true, true, true, true, false));
+	EXPECT_TRUE(ComputeStopsAtRest(true, true, true, false, true));
+	EXPECT_FALSE(ComputeStopsAtRest(true, true, true, true, true));
+	EXPECT_TRUE(ComputeStopsAtRest(true, true, false, true, true));
+}
+
 // [Doruk-Aksoy] A +COMPATSOULCOUNT monster leaves the kill count only under compat_nocountlost.
 TEST(CompatRules, CountsAsKill)
 {

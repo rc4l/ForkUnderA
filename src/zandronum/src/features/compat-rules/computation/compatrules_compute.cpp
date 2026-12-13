@@ -127,6 +127,11 @@ bool ComputeAveragesScrollers(bool strict, bool player, bool boomScroll)
 	return !strict && (player || !boomScroll);
 }
 
+bool ComputeStopsAtRest(bool hasPlayer, bool voodoo, bool playerMoving, bool carried, bool voodooCarry)
+{
+	return !hasPlayer || !playerMoving || (voodoo && !(voodooCarry && carried));
+}
+
 bool ComputeCountsAsKill(bool countKill, bool friendly, bool compatSoulCount, bool noCountLost)
 {
 	return countKill && !friendly && !(compatSoulCount && noCountLost);

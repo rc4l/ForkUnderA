@@ -45,6 +45,29 @@ Complevel ComputeComplevel(const char *data, size_t length)
 	return Complevel::None;
 }
 
+bool ComputeGameconfMbf21(const char *data, size_t length)
+{
+	static const char key[] = "\"executable\"";
+	const size_t keyLength = sizeof(key) - 1;
+	for (size_t at = 0; at + keyLength <= length; at++)
+	{
+		if (memcmp(data + at, key, keyLength) != 0) continue;
+		size_t i = at + keyLength;
+		while (i < length && IsSpace(data[i])) i++;
+		if (i >= length || data[i] != ':') return false;
+		i++;
+		while (i < length && IsSpace(data[i])) i++;
+		if (i >= length || data[i] != '"') return false;
+		const size_t start = ++i;
+		while (i < length && data[i] != '"') i++;
+		if (i >= length) return false;
+		const char *name = data + start;
+		const size_t nameLength = i - start;
+		return IsName(name, nameLength, "mbf21") || IsName(name, nameLength, "mbf21ex") || IsName(name, nameLength, "id24");
+	}
+	return false;
+}
+
 uint32_t ComputeReservedLineFlags(uint32_t flags, bool compReservedLineFlag)
 {
 	if (compReservedLineFlag && (flags & kReservedLineFlag)) return flags & kVanillaLineFlags;

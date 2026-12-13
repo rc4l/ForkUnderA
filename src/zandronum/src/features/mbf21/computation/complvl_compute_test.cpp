@@ -51,3 +51,33 @@ TEST(ReservedLineFlag, OnItKeepsTheVanillaFlagsOfALineCarryingIt)
 	EXPECT_EQ(0x1u | 0x100u, ComputeReservedLineFlags(0x2000u | 0x1000u | kReservedLineFlag | 0x1u | 0x100u, true));
 	EXPECT_EQ(0x2000u | 0x1u, ComputeReservedLineFlags(0x2000u | 0x1u, true));
 }
+
+namespace {
+
+bool Gameconf(const char *text)
+{
+	return ComputeGameconfMbf21(text, strlen(text));
+}
+
+} // namespace
+
+TEST(GameconfMbf21, LegacyOfRustsId24AndTheMbf21ExecutablesCount)
+{
+	EXPECT_TRUE(Gameconf("{ \"data\": { \"iwad\": \"doom2.wad\", \"executable\": \"id24\", \"mode\": \"commercial\" } }"));
+	EXPECT_TRUE(Gameconf("\"executable\":\"MBF21\""));
+	EXPECT_TRUE(Gameconf("\"executable\" :\n\t\"mbf21ex\""));
+}
+
+TEST(GameconfMbf21, OlderExecutablesOrNoneDoNot)
+{
+	EXPECT_FALSE(Gameconf("\"executable\": \"boom2.02\""));
+	EXPECT_FALSE(Gameconf("\"executable\": \"mbf\""));
+	EXPECT_FALSE(Gameconf("\"executable\": null"));
+	EXPECT_FALSE(Gameconf("\"executable\" \"id24\""));
+	EXPECT_FALSE(Gameconf("\"executable\": \"id24"));
+	EXPECT_FALSE(Gameconf("\"executable\""));
+	EXPECT_FALSE(Gameconf("\"executable\":"));
+	EXPECT_FALSE(Gameconf("{ \"title\": \"id24\" }"));
+	EXPECT_FALSE(Gameconf(""));
+	EXPECT_FALSE(ComputeGameconfMbf21("\"executable\": \"id24\"", 15));
+}
