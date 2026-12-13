@@ -39,7 +39,7 @@
 #include "i_soundinternal.h"
 
 class FileReader;
-struct SoundDecoder;
+struct FSoundDecoder;
 
 enum ECodecType
 {
@@ -186,7 +186,7 @@ public:
 
 protected:
 	// [OpenAL] The OpenAL backend decodes samples through external libraries.
-	virtual SoundDecoder *CreateDecoder(FileReader *reader);
+	virtual FSoundDecoder *CreateDecoder(FileReader *reader);
 };
 
 extern SoundRenderer *GSnd;
