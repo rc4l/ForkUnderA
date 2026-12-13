@@ -1588,8 +1588,8 @@ networked.
 - **Flush** at the copy's first tick, after `PostBeginPlay` and before `Tick`, so the spawner has
   set velocity, angle and state; blood goes at the call (direction, damage, originator NetID).
 - **The TID rule**: a copy reaching its first tick with a tid, special or args takes a NetID and
-  enters by snapshot instead - unless its spawner's client copy still makes it, or it is `+NONETID`,
-  which stock never gave a NetID.
+  enters by snapshot instead - unless its spawner's client copy still makes it, or it is a
+  non-inert `+NONETID` copy; an inert `+NONETID` one is networked like the rest.
 - **The dress rule** (4b): a copy the TID rule could take that is off its class's material or holds
   uniforms at its flush, or a held copy at its release, takes a NetID the same way, so the props
   carry its look, which the event does not.
@@ -3213,6 +3213,12 @@ byte count away, without a format change (§3).
 
 Where whether the server's missile stops depends on what a client cannot know, as an
 `MF2_REFLECTIVE` actor's chance, the mirror flies on until the record turns or ends it (§9.3).
+
+### A9. A cosmetic copy's look is fixed when its event goes out
+
+A copy dressed by its flush, or by a held copy's release, enters by snapshot under the dress rule
+(§6); a script that dresses it later names it by tid, which networks it under the TID rule, so a
+copy already sent is never dressed after (4b, Kaori, 2026-12-13).
 
 ## Appendix B — known limits
 

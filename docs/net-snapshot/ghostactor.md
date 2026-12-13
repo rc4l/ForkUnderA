@@ -249,8 +249,9 @@ walked since, so a step its animation reaches a tic early or late locally still 
 tic. A new ring starts from the newest frame's tic; a re-seed after a gap keeps counting, as its
 animation paused with it. A jump there runs only what `MirrorSpawnAction` allows, and the
 state it lands on joins the ring, so the record naming it resyncs rather than jumping again; the
-early test reaches what such a frame may jump to. A record's own jump draws nothing, as the state
-it names is where the server's draw went.
+early test reaches what such a frame may jump to. A record's set runs its state's action on the
+tic the server entered it (`ms_SetAtEntry`), so an `A_Tracer` or a synced `A_Jump` there takes the
+server's tic as a step's does.
 
 A fast projectile's trail comes from its native `Tick`, not a state, so a mirror, which never
 ticks, runs its class's own `Effect` instead, along each tic's drawn advance (`ghost_DeriveTrail`,
@@ -611,8 +612,8 @@ Sounds, spawns and respawns:
   it is a mirror and whether a target was there (`ComputeScriptTargetNote`, in
   [capture.md](capture.md)).
 - `MirrorSpawnAction`, with `g_bSnapMirrorSpawns` up while a mirror's spawners run.
-- `MirrorDrawTic`: the server id and tic of the advance step running a mirror's synced `A_Jump`,
-  false outside one.
+- `MirrorDrawTic`: the server id and tic of the advance step or record set running a mirror's
+  action, false outside both.
 - `RespawnBehindMirror`: an item respawn for a copy behind a mirror. The record draws the item, so
   the copy stays hidden and only its sound and fog are made, at the ghost; true when it answered.
 

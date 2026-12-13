@@ -313,8 +313,9 @@ Mirror spawns (the client reads these too):
   actions and an inventory or weapon state's `A_Jump` (its owner not the actor) still roll.
 - `TracerTic`: `A_Tracer`'s clock, whose one tic in four smokes and, on the server, steers. On a
   snapshot server in no demo it is the game tic the frames carry in place of `level.time`, which
-  moves only which tics home, and a mirror's is its step's tic from `MirrorDrawTic`, so both
-  ends smoke the same tics of each tracer (nettracersmoke); a legacy client keeps its own.
+  moves only which tics home, and a mirror's is the tic of the step or record set running it, from
+  `MirrorDrawTic`, so both ends smoke the same tics of each tracer (nettracersmoke); a legacy
+  client keeps its own.
 - `SetFrameCallReader`: how a frame that runs several calls (a DECORATE `{ }` block) is read, which
   `features/decorate-blocks` installs: the spawner tests above look at each of the block's calls,
   and a cosmetic's spawner is judged by the call running rather than the frame's own action.

@@ -6,7 +6,7 @@ import { PCD, SCRIPT } from "../src/acs.mjs";
 import { TRACER, SMOKE, SMOKE_LIFE, MAP_SPOT, SPOT_TID, SPOT_X, LANES, WALL_X, SPEED, PATH_SLACK,
   MIN_PHASE, LOSS_SLACK, GAIN_SLACK, POS_SLACK, DECORATE, STRINGS, SCRIPTS, CONFIGS, laneY,
   buildTracerMap, buildTracerPk3, laneOf, tracerIds, laneSmoke, puffOffset, serverFaults,
-  clientFaults, lanesText, isJudged } from "../scenarios/nettracersmoke.mjs";
+  clientFaults, lanesText, clientNames, isJudged } from "../scenarios/nettracersmoke.mjs";
 
 // [Kaori-Chani] A machine's smoke with the given puffs' x by lane, the rest empty.
 const smokeOf = (byLane, extra = {}) => ({ xs: Array.from({ length: LANES },
@@ -84,10 +84,13 @@ test("the server fails a lane it never flew, a stray puff, and a volley of one p
   assert.deepEqual(serverFaults(ids, mixed), []);
   assert.match(serverFaults([...ids.slice(1), 0], mixed).join(), /flew 7 of the 8/);
   assert.match(serverFaults(ids, { ...mixed, off: 2 }).join(), /2 ZxTracerSmoke stand off/);
-  assert.match(serverFaults(ids, smokeOf({ 0: puffs(40) })).join(), /smoked 1 of 8 lanes/);
+  assert.match(serverFaults(ids, smokeOf({})).join(), /smoked 0 of 8 lanes/);
   const all = smokeOf(Object.fromEntries(Array.from({ length: LANES - MIN_PHASE + 1 },
     (_, i) => [i, puffs(40)])));
-  assert.match(serverFaults(ids, all).join(), /short of 2 of each phase/);
+  assert.match(serverFaults(ids, all).join(), new RegExp(`short of ${MIN_PHASE} of each phase`));
+  const plain = smokeOf({ 0: puffs(40) });
+  assert.equal(MIN_PHASE, 1);
+  assert.deepEqual(serverFaults(ids, plain), [], "one smoked lane among plain ones is enough");
 });
 
 test("a client fails a lane smoked on one side, a count outside the slack, a phase off", () => {
@@ -122,4 +125,11 @@ test("only level 3 with the snapshot on is judged, legacy recorded", () => {
   assert.equal(isJudged({ serverCvars: { fua_snap_nolegacy: "3" } }), true);
   assert.equal(isJudged({ serverCvars: { fua_snap: 0, fua_snap_nolegacy: "3" } }), false);
   assert.equal(isJudged({ serverCvars: { fua_snap_nolegacy: 2 } }), false);
+});
+
+test("each client is named for the lines, a role's several numbered", () => {
+  assert.deepEqual(clientNames([{ role: "player" }, { role: "observer" }, { role: "observer" }]),
+    ["the player's client", "the observer's client 1", "the observer's client 2"]);
+  assert.deepEqual(clientNames([{ role: "player" }, { role: "observer" }]),
+    ["the player's client", "the observer's client"]);
 });

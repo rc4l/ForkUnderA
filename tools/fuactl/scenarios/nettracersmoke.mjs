@@ -20,8 +20,9 @@ export const LANES = 8, LANE_Y = 96, LANE_GAP = 64, WALL_X = 2048, ROOM_Y = 768;
 export const SPEED = 10;
 // [Kaori-Chani] How far off a lane's line, or past its ends, a puff may stand.
 export const PATH_SLACK = 16;
-// [Kaori-Chani] The fewest lanes of each phase, smoked and plain, the server's volley must give.
-export const MIN_PHASE = 2;
+// [Kaori-Chani] The fewest lanes of each phase, smoked and plain, the server's volley must give,
+// as +RANDOMIZE shortens a tracer's first state by a random tic, whatever tic it was fired on.
+export const MIN_PHASE = 1;
 // [Kaori-Chani] The puffs a client's lane may lack, from before its tracer reached it, or add, past
 // the server's last, and how far its puffs' median may sit from the server's, half a call's travel.
 export const LOSS_SLACK = 2, GAIN_SLACK = 1, POS_SLACK = 15;
@@ -175,6 +176,14 @@ export function lanesText(smoke, server = null) {
     + (smoke.mirrors ? `, ${smoke.mirrors} ${SMOKE} mirror(s)` : "");
 }
 
+// [Kaori-Chani] Each client's name for the lines, a role's clients numbered when it has several.
+export function clientNames(clients) {
+  return clients.map((m) => {
+    const same = clients.filter((o) => o.role === m.role);
+    return (same.length > 1) ? `${who(m)} ${same.indexOf(m) + 1}` : who(m);
+  });
+}
+
 // [Kaori-Chani] Whether a config's clients are judged: at level 3 with the snapshot on, which
 // --matrix's level over the legacy config is not; legacy keeps the bug, so it is recorded.
 export const isJudged = (config) => Number(config?.serverCvars?.fua_snap_nolegacy ?? 0) >= 3
@@ -190,11 +199,12 @@ export async function judgeNetplay(set, label, ctx) {
   for (const m of set.clients) smoke.set(m, laneSmoke(await actorRows(m.c, { all: true })));
   const server = laneSmoke(await actorRows(sc, { all: true }));
   const judged = isJudged(ctx?.config);
+  const names = clientNames(set.clients);
   const faults = serverFaults(ids, server).map((f) => `${who(set.server)}: ${f}`);
   if (judged)
-    for (const m of set.clients)
-      faults.push(...clientFaults(smoke.get(m), server, ids).map((f) => `${who(m)}: ${f}`));
-  const named = set.clients.map((m) => `${who(m)} ${lanesText(smoke.get(m), server)}`);
+    set.clients.forEach((m, i) => faults.push(...clientFaults(smoke.get(m), server, ids)
+      .map((f) => `${names[i]}: ${f}`)));
+  const named = set.clients.map((m, i) => `${names[i]} ${lanesText(smoke.get(m), server)}`);
   const r = result(label, faults, `the server smoked ${server.xs.filter((xs) => xs.length).length}`
     + ` of ${LANES} lanes` + (judged ? ", and each client smoked the same, on the same tics" : ""));
   return { ...r, line: `${r.line}; puffs by lane (count~offset): the server ${lanesText(server)}; `

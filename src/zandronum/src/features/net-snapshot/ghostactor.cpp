@@ -3988,16 +3988,35 @@ static FState* ms_DeathEntry(AActor* pActor, FState* pState)
 	return (entry >= 0) ? pEntries[entry] : pState;
 }
 
+// [Kaori-Chani] A record's set, its state's action run on the server tic it was entered, as an
+// advance step's runs on the step's (MirrorDrawTic); returns the tics it aged the state by.
+static unsigned int ms_SetAtEntry(AActor* pActor, FState* pState, WORD wantSprite,
+	BYTE wantFrame, BYTE wireTics, unsigned int ageTics, int entryTic)
+{
+	AActor* const pWas = g_msDrawFor;
+	const int wasTic = g_msDrawTic;
+	g_msDrawFor = pActor;
+	g_msDrawTic = entryTic;
+	const unsigned int aged = ghost_SetStateSafe(pActor, pState, wantSprite, wantFrame, wireTics,
+		ageTics);
+	g_msDrawFor = pWas;
+	g_msDrawTic = wasTic;
+	return aged;
+}
+
 // A record sets the mirror's state, a jump running its spawners.
 static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNamed, bool bHard,
 	WORD wantSprite, BYTE wantFrame, BYTE wireTics, unsigned int ageTics, int route)
 {
+	// [Kaori-Chani] The tic the server entered the state, its appearance's frame less one as a
+	// frame is stamped past the tic it ran.
+	const int entryTic = NewestGameTic() - (int)ageTics - 1;
 	if (pRing == NULL)
 	{
 		// [Kaori-Chani] With no ring there is no verdict, only the route.
 		if (fua_csnap_missileprobe)
 			probe_DeathSet(pActor, pState, route, SNAPPROBE_V_NONE);
-		ghost_SetStateSafe(pActor, pState, wantSprite, wantFrame, wireTics, ageTics);
+		ms_SetAtEntry(pActor, pState, wantSprite, wantFrame, wireTics, ageTics, entryTic);
 		return;
 	}
 	const int recTic = gametic - (int)ageTics;
@@ -4029,13 +4048,12 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 	// [Kaori-Chani] A projectile's jump into its death runs from the entry, so the spawners of the
 	// zero-tic states before the named state run as the server's did.
 	FState* const pFrom = (verdict == MS_JUMP) ? ms_DeathEntry(pActor, pState) : pState;
-	const unsigned int aged = ghost_SetStateSafe(pActor, pFrom, wantSprite, wantFrame, wireTics,
-		ageTics);
+	const unsigned int aged = ms_SetAtEntry(pActor, pFrom, wantSprite, wantFrame, wireTics,
+		ageTics, entryTic);
 	g_msSetOwed = -1;
 	pRing->bSeed = false;
-	// [Kaori-Chani] The tic the server entered the state, its appearance's frame less one as a
-	// frame is stamped past the tic it ran, then the tics the set aged it by.
-	pRing->clockTic = NewestGameTic() - (int)ageTics - 1 + (int)aged;
+	// [Kaori-Chani] The clock stands at the entry tic plus the tics the set aged the state by.
+	pRing->clockTic = entryTic + (int)aged;
 	if (fua_snap_debug_jumplog)
 	{
 		const unsigned int* const pId = g_mirrorIdOf.CheckKey(pActor);
