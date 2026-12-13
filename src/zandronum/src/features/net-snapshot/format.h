@@ -499,6 +499,8 @@ typedef char snap_assert_selfdesc_range[
 // [Kaori-Chani] Then the ThruBits groups in four bytes, and a name tag with its length byte first.
 // [Kaori-Chani] Then the visible rotation's four angles in two bytes each.
 // [Kaori-Chani] Then a fourth flags byte, and the members a block or script set, a mask first.
+// [Kaori-Chani] Then a spawner's user variables, a count, then each word's index and bytes.
+// [Kaori-Chani] Then a scripted marine's sprite override.
 #define SNAP_PROPS_MATNAME_MAX	63
 #define SNAP_PROPS_SPECIES_MAX	63
 #define SNAP_PROPS_LIGHTS_MAX	4
@@ -507,12 +509,13 @@ typedef char snap_assert_selfdesc_range[
 #define SNAP_PROPS_TAG_MAX	63
 #define SNAP_PROPS_VISIBLE_ANGLES	4
 #define SNAP_PROPS_MEMBER_COUNT	8
+#define SNAP_PROPS_USERVARS_MAX	8
 #define SNAP_EVBYTES_PROPS	( 3 + 1 + 4 + 2 + 1 + SNAP_PROPS_MATNAME_MAX \
 	+ 1 + 8 * 4 * 4 + 1 + 5 * 4 + 3 + 2 + 1 + 2 + 5 + 8 + 6 + 4 + 1 + 1 \
 	+ 1 + 1 + SNAP_PROPS_SPECIES_MAX + 2 \
 	+ 1 + SNAP_PROPS_LIGHTS_MAX * (2 + 2 * SNAP_PROPS_LIGHTNAME_MAX) \
 	+ 4 + 1 + SNAP_PROPS_TAG_MAX + 2 * SNAP_PROPS_VISIBLE_ANGLES \
-	+ 1 + 1 + 4 * SNAP_PROPS_MEMBER_COUNT )
+	+ 1 + 1 + 4 * SNAP_PROPS_MEMBER_COUNT + 1 + SNAP_PROPS_USERVARS_MAX * (2 + 4) + 2 )
 // [Kaori-Chani] A look no longer than a definition's name, so the widest light names one.
 typedef char snap_assert_props_light_look[
 	(SNAP_PROPS_LIGHTLOOK <= SNAP_PROPS_LIGHTNAME_MAX) ? 1 : -1];
@@ -1796,8 +1799,12 @@ inline void ReadPSprite(const BYTE* p, SnapPSpriteState& s)
 
 // [Kaori-Chani] The fourth byte's: the members a block or script set, as legacy sent them.
 #define SNAP_PROPS4_MEMBERS	0x01
+// [Kaori-Chani] And the user variables a spawner parameter reads, each word off the class's.
+#define SNAP_PROPS4_USERVARS	0x02
+// [Kaori-Chani] And a scripted marine's sprite override, which its Tick draws over its own.
+#define SNAP_PROPS4_MARINE	0x04
 // [Kaori-Chani] The fourth byte's flags this build writes.
-#define SNAP_PROPS4_KNOWN	0x01
+#define SNAP_PROPS4_KNOWN	0x07
 
 // [Kaori-Chani] The members' mask bits in their order on the wire, each four signed bytes: a
 // fixed_t as its raw, special and reactiontime as they are.
@@ -1869,6 +1876,10 @@ struct SnapProps
 	BYTE	flags4;				// [Kaori-Chani] SNAP_PROPS4_*; never SNAP_PROPS3_MORE in flags3
 	BYTE	memberSet;			// [Kaori-Chani] SNAP_PROPSM_*, the members told
 	int		members[SNAP_PROPS_MEMBER_COUNT];	// [Kaori-Chani] by mask bit, a told one's value
+	BYTE	uvCount;			// [Kaori-Chani] at most SNAP_PROPS_USERVARS_MAX, by index
+	WORD	uvAt[SNAP_PROPS_USERVARS_MAX];	// [Kaori-Chani] a word's index in them
+	DWORD	uv[SNAP_PROPS_USERVARS_MAX];	// [Kaori-Chani] its bytes, an int or half a double
+	WORD	marineSprite;		// [Kaori-Chani] the sprite index, never 0 under the flag
 };
 
 namespace zx { namespace netsnapshot {
@@ -2027,6 +2038,14 @@ inline DWORD PropsMoved(const SnapProps& a, const SnapProps& b)
 	for (unsigned int k = 0; k < SNAP_PROPS_MEMBER_COUNT; ++k)
 		if (((a.memberSet & (1u << k)) != 0) && (a.members[k] != b.members[k]))
 			m |= (DWORD)SNAP_PROPS4_MEMBERS << 24;
+	// [Kaori-Chani] The user-variable words by index and bytes, in their order.
+	if (a.uvCount != b.uvCount)
+		m |= (DWORD)SNAP_PROPS4_USERVARS << 24;
+	for (unsigned int u = 0; (u < a.uvCount) && (u < SNAP_PROPS_USERVARS_MAX); ++u)
+		if ((a.uvAt[u] != b.uvAt[u]) || (a.uv[u] != b.uv[u]))
+			m |= (DWORD)SNAP_PROPS4_USERVARS << 24;
+	if (a.marineSprite != b.marineSprite)
+		m |= (DWORD)SNAP_PROPS4_MARINE << 24;
 	return m;
 }
 
@@ -2213,6 +2232,22 @@ inline unsigned int WritePropsBody(BYTE* p, const SnapProps& s)
 					Put32(p + n, (DWORD)s.members[k]);	n += 4;
 				}
 			}
+		}
+		// [Kaori-Chani] A count, then each word's index and its four bytes.
+		if (flags4 & SNAP_PROPS4_USERVARS)
+		{
+			const unsigned int count = (s.uvCount <= SNAP_PROPS_USERVARS_MAX)
+				? s.uvCount : SNAP_PROPS_USERVARS_MAX;
+			p[n++] = (BYTE)count;
+			for (unsigned int u = 0; u < count; ++u)
+			{
+				Put16(p + n, s.uvAt[u]);	n += 2;
+				Put32(p + n, s.uv[u]);	n += 4;
+			}
+		}
+		if (flags4 & SNAP_PROPS4_MARINE)
+		{
+			Put16(p + n, s.marineSprite);	n += 2;
 		}
 	}
 	// Never 0: a zero length is EventRecordBytes' own sentinel for a bad body.
@@ -2480,6 +2515,26 @@ inline bool ReadProps(const BYTE* p, unsigned int len, SnapProps& s)
 					return false;
 				s.members[k] = (int)Read32(p + n);	n += 4;
 			}
+		}
+		if (s.flags4 & SNAP_PROPS4_USERVARS)
+		{
+			if ((n + 1) > len)
+				return false;
+			const unsigned int count = p[n++];
+			if ((count > SNAP_PROPS_USERVARS_MAX) || ((n + 6 * count) > len))
+				return false;
+			s.uvCount = (BYTE)count;
+			for (unsigned int u = 0; u < count; ++u)
+			{
+				s.uvAt[u] = Read16(p + n);	n += 2;
+				s.uv[u] = Read32(p + n);	n += 4;
+			}
+		}
+		if (s.flags4 & SNAP_PROPS4_MARINE)
+		{
+			if ((n + 2) > len)
+				return false;
+			s.marineSprite = Read16(p + n);	n += 2;
 		}
 	}
 	return true;

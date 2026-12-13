@@ -41,6 +41,7 @@ enum
 
 class AActor;
 struct FState;
+struct PClass;
 
 namespace zx { namespace netsnapshot {
 
@@ -61,6 +62,18 @@ bool SuppressesLegacySpawn( const AActor *pActor, bool bOneClient );
 // value before and after, for the user-variable census; the server's alone count.
 void NoteUserVarWrite( const AActor *pActor, int source, bool isFloat, double before,
 	double after );
+
+// [Kaori-Chani] Where a class's user variables lie, as four-byte words from its nearest native
+// class's size to its own, for a class whose spawner parameters read one, as props carry them.
+bool UserVarWords( const PClass *pType, unsigned int &first, unsigned int &words );
+
+// [Kaori-Chani] Whether a write to pActor's user variable is left to the props: on a mirror of a
+// class whose words they carry, as a { } block that spawns runs every call on it.
+bool MirrorTakesUserVars( const AActor *pActor );
+
+// [Kaori-Chani] AScriptedMarine::SetSprite's new override, which no legacy command sends, held
+// by id for the props until it leaves.
+void NoteMarineSprite( const AActor *pActor, int sprite );
 
 // [Kaori-Chani] An action that can branch pActor ran (SNAPBRB_), gathered for the branch
 // census at its next capture; the server's alone count.

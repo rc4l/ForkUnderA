@@ -309,7 +309,11 @@ without them leaves it none. Told ThruBits groups and a told name tag replace th
 tag of no text clearing it, and a set without them gives the class's back; the tag is set only
 where its text moved, as each `SetTag` allocates. Told members (`SNAP_PROPS4_MEMBERS`: speed,
 friction, the step and drop-off heights, special and reaction time) replace the mirror's, and a
-member never told keeps the mirror's own, as a legacy client's copy did. A told exact alpha is kept
+member never told keeps the mirror's own, as a legacy client's copy did. Told user-variable words
+(`SNAP_PROPS4_USERVARS`) are written by index where `UserVarWords` places the mirror's class's,
+each word a set leaves out back at the class's, as such a mirror never steps its own
+(`MirrorTakesUserVars`). A told marine sprite (`SNAP_PROPS4_MARINE`) is kept by NetID and drawn
+over the spawn sprite each frame, as `AScriptedMarine::Tick` does. A told exact alpha is kept
 by NetID too, and each frame draws it while the render word's 63rd is the one it rounds to, the 63rd
 itself otherwise; a told copied sprite likewise, drawn over the state's while the pose is in the
 qstate it names, and before the recorder reads what the mirror draws.

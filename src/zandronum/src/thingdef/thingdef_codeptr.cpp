@@ -7328,6 +7328,10 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetSpecial)
 template <class T>
 static void SetUserVarFrom(AActor *self, int paramIndex, FName varname, bool array, int pos, T value)
 {
+	// [Kaori-Chani] features/net-snapshot: a mirror whose class's user variables props carry holds
+	// what it was told, though a { } block that spawns runs this on it.
+	if (zx::netsnapshot::MirrorTakesUserVars(self))
+		return;
 	const zx::decorateuzdoom::UserVarSlot slot = zx::decorateuzdoom::FindUserVar(self, varname,
 		array ? zx::decorateuzdoom::kUserVarArray : zx::decorateuzdoom::kUserVarScalar, pos);
 	if (slot.miss != zx::decorateuzdoom::kUserVarFound)

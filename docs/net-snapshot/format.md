@@ -140,7 +140,12 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   would have gone and held until the next: a mask (`SNAP_PROPSM_`), then each set member in mask
   order as four signed bytes, a `fixed_t`'s raw or the int itself -- speed, friction, the step and
   drop-off heights, special, reaction time, and the two bounce factors, which no capture sets
-  until #669 makes them an actor's own. A reader older than a third- or fourth-byte flag skips its
+  until #669 makes them an actor's own. `SNAP_PROPS4_USERVARS` carries, where a spawner parameter
+  of the class reads a user variable, each four-byte word of its user variables off the class's:
+  a count (`SNAP_PROPS_USERVARS_MAX` at most), then each word's index from its nearest native
+  class's size in two bytes and its four bytes, a double being two words. `SNAP_PROPS4_MARINE`
+  carries a scripted marine's sprite override in two bytes, which `AScriptedMarine::Tick` draws
+  over its spawn sprite. A reader older than a third- or fourth-byte flag skips its
   field with the bytes after it, so none takes a version. The writer sets each MORE from the byte
   after it alone and the reader strips it; `SNAP_PROPS2_KNOWN`, `SNAP_PROPS3_KNOWN` and
   `SNAP_PROPS4_KNOWN` are what this build writes. A body past 254 bytes takes the wide length.
@@ -204,7 +209,9 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   - v40: the second mask byte's bit 7 is `SNAPGRP_TARGET`, a monster's target after FLOORCLIP.
     An older reader refuses the bit, so the version moves; the oldest readable version stays.
     Within it the props' third byte's 0x80 opens a fourth, whose `SNAP_PROPS4_MEMBERS` carries
-    the members a block or script set; a reader without it skips them by the length.
+    the members a block or script set, `SNAP_PROPS4_USERVARS` a spawner's user variables and
+    `SNAP_PROPS4_MARINE` a scripted marine's sprite; a reader without them skips them by the
+    length.
 
   `SNAPEV_PROPS` arrived after v34 and moved no version: a self-describing type is skipped by a
   reader that does not know it, which is what the version rule below means by not a break.

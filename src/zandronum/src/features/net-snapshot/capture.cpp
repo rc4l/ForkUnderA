@@ -3218,6 +3218,41 @@ int zx::netsnapshot::snap_UserVarReads(unsigned int classId)
 	return g_uvReads[classId] - 1;
 }
 
+// [Kaori-Chani] Whether each class's user variables travel, by network index: 0 not yet looked
+// at, 1 not, 2 they do.
+static BYTE g_uvTravel[SNAP_MAXID];
+
+bool zx::netsnapshot::UserVarWords(const PClass* pType, unsigned int& first, unsigned int& words)
+{
+	first = words = 0;
+	const unsigned int classId = (pType != NULL) ? pType->getActorNetworkIndex() : 0;
+	if ((classId == 0) || (classId >= SNAP_MAXID))
+		return false;
+	if (g_uvTravel[classId] == 0)
+		g_uvTravel[classId] = (snap_ClassUserVarReads(pType) == SNAPUV_READS_SPAWNER) ? 2 : 1;
+	if (g_uvTravel[classId] != 2)
+		return false;
+	// [Kaori-Chani] Only a user variable's declaration extends a class past its native one.
+	const PClass* pNative = pType;
+	while (pNative->bRuntimeClass && (pNative->ParentClass != NULL))
+		pNative = pNative->ParentClass;
+	if (pType->Size <= pNative->Size)
+		return false;
+	first = pNative->Size;
+	// [Kaori-Chani] A word past a two-byte index is never told.
+	words = (pType->Size - pNative->Size) / 4;
+	if (words > 0x10000)
+		words = 0x10000;
+	return words != 0;
+}
+
+bool zx::netsnapshot::MirrorTakesUserVars(const AActor* pActor)
+{
+	unsigned int first = 0, words = 0;
+	return (pActor != NULL) && ((pActor->NetworkFlags & NETFL_MIRROR) != 0)
+		&& UserVarWords(pActor->GetClass(), first, words);
+}
+
 void zx::netsnapshot::NoteUserVarWrite(const AActor* pActor, int source, bool isFloat,
 	double before, double after)
 {
@@ -3797,6 +3832,8 @@ struct SnapPropMembers
 static BYTE			g_propMembersMarked[SNAP_MAXID];
 static BYTE			g_propMembersHeld[SNAP_MAXID];
 static TMap<WORD, SnapPropMembers>	g_propMemberValues;
+// [Kaori-Chani] Each id's scripted-marine sprite override as SetSprite last made it, 0 for none.
+static WORD			g_propMarine[SNAP_MAXID];
 static unsigned int	g_propLive = 0, g_propChanges = 0;
 static unsigned int	g_propOverflow = 0, g_propTruncated = 0;
 static WORD			g_propPass = 0;
@@ -3890,6 +3927,14 @@ static bool snap_VisibleOff(const AActor * pActor, const AActor * pDef)
 		|| (ext.VisibleEndPitch != def.VisibleEndPitch);
 }
 
+// [Kaori-Chani] Whether a word of the user variables props carry is off the class's.
+static bool snap_UserVarsOff(const AActor * pActor, const AActor * pDef)
+{
+	unsigned int first = 0, words = 0;
+	return UserVarWords(pActor->GetClass(), first, words)
+		&& (memcmp((const BYTE *)pActor + first, (const BYTE *)pDef + first, 4 * words) != 0);
+}
+
 // [Kaori-Chani] Whether anything is off the class defaults at all, answered from the fields
 // rather than by building the record, which is what the common entity costs.
 static bool snap_PropsOffDefaults(const AActor * pActor)
@@ -3902,7 +3947,7 @@ static bool snap_PropsOffDefaults(const AActor * pActor)
 		|| (memcmp(pActor->args, pDef->args, sizeof(pActor->args)) != 0)
 		|| (pActor->Ext().fillcolor != pDef->Ext().fillcolor) || (pActor->gravity != pDef->gravity)
 		|| ((id < SNAP_MAXID) && ((g_propAlpha[id] != 0) || (g_propSprite[id].held != 0)
-			|| (g_propMembersHeld[id] != 0)))
+			|| (g_propMembersHeld[id] != 0) || (g_propMarine[id] != 0)))
 		|| (pActor->Ext().SpriteOffsetX != pDef->Ext().SpriteOffsetX)
 		|| (pActor->Ext().SpriteOffsetY != pDef->Ext().SpriteOffsetY)
 		|| (pActor->Ext().ViewYaw != pDef->Ext().ViewYaw)
@@ -3915,7 +3960,8 @@ static bool snap_PropsOffDefaults(const AActor * pActor)
 				|| (pActor->FriendPlayer != pDef->FriendPlayer)))
 		|| snap_SpeciesOff(pActor, pDef) || (snap_ShooterOff(pActor) != 0)
 		|| (pActor->Ext().UserLights.Size() != 0) || (pActor->ThruBits != pDef->ThruBits)
-		|| snap_TagOff(pActor, pDef) || snap_VisibleOff(pActor, pDef);
+		|| snap_TagOff(pActor, pDef) || snap_VisibleOff(pActor, pDef)
+		|| snap_UserVarsOff(pActor, pDef);
 }
 
 // [Kaori-Chani] One attached light as it travels, false for a name or a field it can't carry.
@@ -4037,6 +4083,12 @@ static SnapProps snap_PropsOf(const AActor * pActor)
 		p.memberSet = g_propMembersHeld[id];
 		memcpy(p.members, pHeld->v, sizeof(p.members));
 	}
+	// [Kaori-Chani] A scripted marine's sprite override, as SetSprite last made it.
+	if ((id < SNAP_MAXID) && (g_propMarine[id] != 0))
+	{
+		p.flags4 |= SNAP_PROPS4_MARINE;
+		p.marineSprite = g_propMarine[id];
+	}
 	// [Kaori-Chani] The look an action sets once, each off its class as legacy's joiner sends it.
 	const ZxActorExt & ext = pActor->Ext();
 	const ZxActorExt & def = pDef->Ext();
@@ -4134,6 +4186,28 @@ static SnapProps snap_PropsOf(const AActor * pActor)
 		p.visible[1] = QuantDegrees(ext.VisibleEndAngle);
 		p.visible[2] = QuantDegrees(ext.VisibleStartPitch);
 		p.visible[3] = QuantDegrees(ext.VisibleEndPitch);
+	}
+	// [Kaori-Chani] The user variables a spawner parameter reads, each word off the class's by
+	// its index, one past the cap counted and left out.
+	unsigned int uvFirst = 0, uvWords = 0;
+	if (UserVarWords(pActor->GetClass(), uvFirst, uvWords))
+	{
+		const BYTE * const pNow = (const BYTE *)pActor + uvFirst;
+		const BYTE * const pWas = (const BYTE *)pDef + uvFirst;
+		for (unsigned int w = 0; w < uvWords; ++w)
+		{
+			if (memcmp(pNow + 4 * w, pWas + 4 * w, 4) == 0)
+				continue;
+			if (p.uvCount == SNAP_PROPS_USERVARS_MAX)
+			{
+				++g_propTruncated;
+				continue;
+			}
+			p.uvAt[p.uvCount] = (WORD)w;
+			memcpy(&p.uv[p.uvCount++], pNow + 4 * w, 4);
+		}
+		if (p.uvCount != 0)
+			p.flags4 |= SNAP_PROPS4_USERVARS;
 	}
 	return p;
 }
@@ -4402,6 +4476,7 @@ void zx::netsnapshot::PropForget()
 	memset(g_propSprite, 0, sizeof(g_propSprite));
 	memset(g_propMembersMarked, 0, sizeof(g_propMembersMarked));
 	memset(g_propMembersHeld, 0, sizeof(g_propMembersHeld));
+	memset(g_propMarine, 0, sizeof(g_propMarine));
 	g_propMemberValues.Clear();
 	g_propMarkedIds.Clear();
 	g_propLive = 0;
@@ -4453,11 +4528,12 @@ void zx::netsnapshot::PropStats(unsigned int & live, unsigned int & changes,
 static const char * const g_propBitNames[SNAPPROPCENSUS_BITS] = { "scale", "roll", "material",
 	"uniforms", "args", "stencil", "gravity", NULL, "alpha", "sprite", "offset", "view",
 	"sprite angles", "team", "friend player", NULL, "species", "shooter", "lights", "thru bits",
-	"tag", "visible rotation", NULL, NULL, "members", NULL, NULL, NULL, NULL, NULL, NULL, NULL };
+	"tag", "visible rotation", NULL, NULL, "members", "user variables", "marine sprite", NULL,
+	NULL, NULL, NULL, NULL };
 // [Kaori-Chani] A field added to any byte needs its name above.
 typedef char snap_assert_prop_census_names[((SNAP_PROPS_GRAVITY == 0x40)
 	&& (SNAP_PROPS2_KNOWN == 0x7F) && (SNAP_PROPS3_KNOWN == 0x3F)
-	&& (SNAP_PROPS4_KNOWN == 0x01)) ? 1 : -1];
+	&& (SNAP_PROPS4_KNOWN == 0x07)) ? 1 : -1];
 
 // [Kaori-Chani] The named bits counted off 0, as "name count" pairs, or "none".
 static FString snap_PropBitList(const unsigned int * byBit)
@@ -4986,6 +5062,7 @@ static void snap_CaptureAndMeasure()
 			g_propSpriteMarked[id] = 0;
 			g_propSprite[id].held = 0;
 			g_propMembersMarked[id] = 0;
+			g_propMarine[id] = 0;
 			if (g_propMembersHeld[id] != 0)
 			{
 				g_propMembersHeld[id] = 0;
@@ -5537,6 +5614,12 @@ static void snap_MarkMember( const AActor *pActor, int member, bool bEveryone )
 	if (bEveryone && (pActor != NULL) && (pActor->player == NULL) && (pActor->NetID > 0)
 		&& (pActor->NetID < SNAP_MAXID))
 		g_propMembersMarked[pActor->NetID] |= (BYTE)member;
+}
+
+void zx::netsnapshot::NoteMarineSprite( const AActor *pActor, int sprite )
+{
+	if ((pActor != NULL) && (pActor->NetID > 0) && (pActor->NetID < SNAP_MAXID))
+		g_propMarine[pActor->NetID] = (WORD)sprite;
 }
 
 bool zx::netsnapshot::SuppressesLegacyMember( const AActor *pActor, int member, bool bEveryone )

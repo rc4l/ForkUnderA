@@ -195,6 +195,8 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
   member as it is and holds it in the props (`SNAP_PROPS4_MEMBERS`) until another mark or the id's
   leave, as a legacy client held what its command last said: `A_Chase`'s count-down of a reaction
   time and a death's removed special send nothing, as they sent no command.
+- `NoteMarineSprite`: `AScriptedMarine::SetSprite`'s new override, which no legacy command sends,
+  held by id for the props (`SNAP_PROPS4_MARINE`) until the id leaves.
 - `NoteDeathEntry`: on the server, the death entry `P_ExplodeMissile` takes for a missile
   (`ComputeDeathEntry`: Death, Death.Extreme, Crash or the burrow's dead end), kept by id with the
   actor, so a later occupant reads none; the capture puts it in a non-player's misc bits 13-14.
@@ -377,12 +379,20 @@ The id census, which actors the capture takes with a NetID against those legacy 
   window resets.
 
 The user-variable census, which classes' mirrored states pass a user variable, which a mirror
-holds at 0, and how the server writes them:
+holds at 0 unless the props carry it, and how the server writes them:
 - `snap_UserVarReads`: where a class's state parameters read a user variable, from
   `StateParams.ReadsUserVar`, which thingdef sets as it sets `callsSpecial`, for a parameter whose
   resolve made a user variable's `FxClassMember`. It answers a spawner's or client mark's state
   (the action's parameters, or those of a { } block's calls a mirror runs), elsewhere only, or
   nowhere, found once a class.
+- `UserVarWords`: where a class's user variables lie, as four-byte words from its nearest native
+  class's size to its own, which only their declarations extend, for a class whose spawner
+  parameters read one (`SNAPUV_READS_SPAWNER`), found once a class on the server and the client
+  alike. The capture sends each word off the class's by its index (`SNAP_PROPS4_USERVARS`), one
+  past `SNAP_PROPS_USERVARS_MAX` counted as truncated.
+- `MirrorTakesUserVars`: whether a mirror of such a class leaves a setter's write to the props,
+  as a `{ }` block that spawns runs every call it holds and would step the told value again;
+  A_SetUserVar's four (`thingdef_codeptr.cpp`) and a block's assignment (`blocks.cpp`) ask it.
 - `NoteUserVarWrite`: a write on the server, with the value before and after, from A_SetUserVar
   and the three like it (`thingdef_codeptr.cpp`), `SetUserVariable`, `SetUserArray` and
   `fua_SetField` (`p_acs.cpp`), and a block's assignment (`blocks.cpp`). UDMF `user_` values,
@@ -705,7 +715,8 @@ Each site carries a `[Kaori-Chani]` line. Thirty-two stock files call this heade
 - `features/net-replication/actorstate.cpp`: `SendDeathHealth` sends a dead non-player's health when
   `SuppressesLegacy` stops the `KillThing` that carried it.
 - `features/decorate-blocks/blocks.cpp`: installs `SetFrameCallReader`, with a `[Doruk-Aksoy]` line,
-  and calls `NoteUserVarWrite` after a block's assignment to a user variable.
+  and calls `NoteUserVarWrite` after a block's assignment to a user variable, which a mirror
+  `MirrorTakesUserVars` names doesn't store.
 - `p_mobj.cpp`: spawns (`NoteCosmeticSpawn`, `NoteSpawnNetID`, `NoteCosmeticNetID`), blood, splatter
   and puffs, routed-cosmetic tests, `ClientEffect`, `MakesSmokeTrails` before `AActor::Tick`'s
   smoke, and `ForgetCosmetic` and `ForgetCarried` from `AActor::Destroy`.
@@ -713,6 +724,7 @@ Each site carries a `[Kaori-Chani]` line. Thirty-two stock files call this heade
 - `g_shared/a_fastprojectile.cpp`: `FastProjectileEffect` in place of `AFastProjectile::Tick`'s
   `Effect` call, and `features/swept-missiles/sweptmove.cpp` the same in `EmulateQuietFastStep`,
   which runs the trail of each quiet step the sweep skips.
+- `g_doom/a_scriptedmarine.cpp`: `NoteMarineSprite` at the end of `SetSprite`.
 - `p_acs.cpp`: script start, stop and change on an activator, the ACS spawn scope, the
   routed-cosmetic test, and `NoteUserVarWrite` in `SetUserVariable` and `fua_SetField`.
 - `p_setup.cpp`: `MapChanged`, `TakeSoundTable`, `ServerMapFrame` and map things.
@@ -733,8 +745,8 @@ Each site carries a `[Kaori-Chani]` line. Thirty-two stock files call this heade
   draw, and `CosmeticRouted` where a legacy command would describe a routed copy; `p_things.cpp`
   also `MirrorRemovedByScript` as `P_RemoveThing`'s guard, and `thingdef_codeptr.cpp` `SoundTaken`
   before `A_PlaySound`'s, `A_PlaySoundEx`'s and `A_StartSound`'s own loop `SoundActor`, and
-  `NoteUserVarWrite` in A_SetUserVar's four, `SyncedJump` in `A_Jump`, and `NoteBranchCause` in
-  `A_Jump`, `A_MonsterRefire` and `DoJump`.
+  `NoteUserVarWrite` and `MirrorTakesUserVars` in A_SetUserVar's four, `SyncedJump` in `A_Jump`,
+  and `NoteBranchCause` in `A_Jump`, `A_MonsterRefire` and `DoJump`.
 - `p_enemy.cpp`, `g_doom/a_possessed.cpp`, `g_doom/a_spidermaster.cpp`, `g_strife/a_sentinel.cpp`:
   `NoteBranchCause` before `A_Chase`'s melee and missile states and each refire's see state.
 - `netcommand.cpp`, `packetarchive.cpp`: legacy command and resend accounting.

@@ -2808,9 +2808,12 @@ moment it happens, so a 2-6 tic transient can be partly missed even when the eve
   server tic it puts the step at; a step a tic off draws apart, a misprediction the record corrects.
   `A_JumpIf*`, a block's `A_Jump` that spawns nothing and a non-spawner class's follow the default
   chain until a record's jump, late, as does every `A_Jump` under compat_oldrandom and in demos.
-- No user variable crosses the wire, so a mirror's user variables start at the class default, 0.
-  The setters run on a mirror only inside a `{ }` block that spawns, which runs every call it
-  holds; elsewhere a spawner parameter reading a user variable sees the class default.
+- A user variable crosses the wire only for a class whose spawner parameters read one: each word
+  off the class's rides the props (`SNAP_PROPS4_USERVARS`, eight at most, one past counted as
+  truncated), and such a mirror holds what it was told, its setters skipped even in a `{ }`
+  block that spawns. A mirror reaching a frame before the props of the tic that stepped it reads
+  the value before. Any other class's mirror starts at the class default, 0, and steps one only
+  in a `{ }` block that spawns, which runs every call it holds.
 - At level 3 a non-player mirror's health is the server's, its class base plus the health group's
   difference (`ghost_TakeHealth`). Below level 3 the server sends `SetThingHealth` to the hidden
   legacy copy, so the mirror keeps the class default, which only client-side ACS could read.

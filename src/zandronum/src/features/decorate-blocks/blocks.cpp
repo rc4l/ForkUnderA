@@ -466,10 +466,14 @@ public:
 		current = LoadUserVar(slot);
 		const double old = current;
 		const ExpVal v = value->EvalExpression(self);
-		if (v.Type == VAL_Float)
-			StoreUserVar(slot, v.Float);
-		else
-			StoreUserVar(slot, v.GetInt());
+		// [Kaori-Chani] A mirror whose class's user variables props carry holds what it was told.
+		if (zx::netsnapshot::MirrorTakesUserVars(obj) == false)
+		{
+			if (v.Type == VAL_Float)
+				StoreUserVar(slot, v.Float);
+			else
+				StoreUserVar(slot, v.GetInt());
+		}
 		// [Kaori-Chani] The user-variable census counts the write, a block's.
 		zx::netsnapshot::NoteUserVarWrite(obj, SNAPUV_BLOCK, slot.isFloat, old, LoadUserVar(slot));
 		const double result = givesOld ? old : LoadUserVar(slot);

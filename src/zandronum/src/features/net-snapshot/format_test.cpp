@@ -2712,6 +2712,13 @@ TEST(SnapshotFormat, APropsCarriesOnlyTheUniformSlotsThatAreSet)
 	a.flags4 = SNAP_PROPS4_KNOWN;
 	a.memberSet = 0xFF;
 	a.members[7] = -5;
+	a.uvCount = SNAP_PROPS_USERVARS_MAX;
+	for (unsigned int u = 0; u < SNAP_PROPS_USERVARS_MAX; ++u)
+	{
+		a.uvAt[u] = (WORD)(0xFFF0 + u);
+		a.uv[u] = 0x89ABCDE0u + u;
+	}
+	a.marineSprite = 0x0456;
 	const unsigned int widest = WritePropsBody(body, a);
 	EXPECT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + SNAP_EVBYTES_PROPS), widest);
 	EXPECT_LE(SNAP_EVBYTES_PROPS, SNAP_EVBYTES_MAX) << "the envelope sizes every event buffer";
@@ -2735,8 +2742,12 @@ TEST(SnapshotFormat, APropsCarriesOnlyTheUniformSlotsThatAreSet)
 	EXPECT_EQ(SNAP_PROPS4_KNOWN, b.flags4);
 	EXPECT_EQ(0xFF, b.memberSet);
 	EXPECT_EQ(-5, b.members[7]);
+	EXPECT_EQ(SNAP_PROPS_USERVARS_MAX, b.uvCount);
+	EXPECT_EQ(0xFFF7, b.uvAt[7]);
+	EXPECT_EQ(0x89ABCDE7u, b.uv[7]);
+	EXPECT_EQ(0x0456, b.marineSprite);
 	EXPECT_EQ(0u, PropsMoved(a, b) & ((DWORD)0xFFFF << 16))
-		<< "the lights and members come back as written";
+		<< "the lights, members, user variables and marine sprite come back as written";
 	EXPECT_EQ(0xFF, b.uniSet);
 	EXPECT_EQ(SNAP_PROPS_MATNAME_MAX, b.matLen);
 	EXPECT_EQ(0x1F, b.argSet);
@@ -3659,4 +3670,56 @@ TEST(SnapshotFormat, APropsSetCarriesTheMembersItWasToldInAFourthByte)
 	a.flags4 = 0x80;
 	EXPECT_EQ((unsigned int)SNAP_EVENT_MASK_BYTES + 2, WritePropsBody(body, a))
 		<< "an unknown fourth-byte flag opens nothing";
+}
+
+// [Kaori-Chani] The user variables ride the fourth byte by word, each its index and four bytes,
+// the marine's sprite after them, and every cut is refused.
+TEST(SnapshotFormat, APropsSetCarriesItsUserVariableWordsAndAMarineSprite)
+{
+	SnapProps a, b;
+	memset(&a, 0, sizeof(a));
+	a.flags4 = SNAP_PROPS4_USERVARS | SNAP_PROPS4_MARINE;
+	a.uvCount = 2;
+	a.uvAt[0] = 3;
+	a.uv[0] = (DWORD)-12;
+	a.uvAt[1] = 0x1234;
+	a.uv[1] = 0xC0040000u;
+	a.marineSprite = 0x0321;
+	BYTE body[SNAP_MAX_EVENT_BYTES];
+	const unsigned int n = WritePropsBody(body, a);
+	ASSERT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + 1 + 1 + 1 + 1 + 1 + 1 + 2 * (2 + 4) + 2), n);
+	EXPECT_EQ(SNAP_PROPS3_MORE, body[4]) << "the third announces the fourth alone";
+	EXPECT_EQ(SNAP_PROPS4_USERVARS | SNAP_PROPS4_MARINE, body[5]);
+	EXPECT_EQ(2, body[6]) << "the count first";
+	EXPECT_EQ(3, Read16(body + 7)) << "then each word's index";
+	EXPECT_EQ(0xFFFFFFF4u, Read32(body + 9)) << "and its four bytes";
+	EXPECT_EQ(0x1234, Read16(body + 13));
+	EXPECT_EQ(0xC0040000u, Read32(body + 15));
+	EXPECT_EQ(0x0321, Read16(body + 19)) << "the marine's sprite last";
+	memset(&b, 0xEE, sizeof(b));
+	ASSERT_TRUE(ReadProps(body + 2, body[1], b));
+	EXPECT_EQ(SNAP_PROPS4_USERVARS | SNAP_PROPS4_MARINE, b.flags4);
+	EXPECT_EQ(2, b.uvCount);
+	EXPECT_EQ(0x1234, b.uvAt[1]);
+	EXPECT_EQ(0xC0040000u, b.uv[1]);
+	EXPECT_EQ(0x0321, b.marineSprite);
+	EXPECT_EQ(0u, PropsMoved(a, b));
+	for (unsigned int cut = 0; cut < body[1]; ++cut)
+		EXPECT_FALSE(ReadProps(body + 2, cut, b)) << "cut at " << cut;
+
+	SnapProps c = a;
+	c.uv[1] ^= 1;
+	EXPECT_EQ((DWORD)SNAP_PROPS4_USERVARS << 24, PropsMoved(a, c)) << "a word moved";
+	c = a;
+	c.uvAt[0] = 4;
+	EXPECT_EQ((DWORD)SNAP_PROPS4_USERVARS << 24, PropsMoved(a, c)) << "another word told";
+	c = a;
+	c.uvCount = 1;
+	EXPECT_EQ((DWORD)SNAP_PROPS4_USERVARS << 24, PropsMoved(a, c)) << "one back at the class's";
+	c = a;
+	c.marineSprite = 0x0322;
+	EXPECT_EQ((DWORD)SNAP_PROPS4_MARINE << 24, PropsMoved(a, c));
+
+	body[6] = SNAP_PROPS_USERVARS_MAX + 1;
+	EXPECT_FALSE(ReadProps(body + 2, body[1], b)) << "a count past the cap is refused";
 }

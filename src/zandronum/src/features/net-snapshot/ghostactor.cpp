@@ -157,6 +157,8 @@ struct SnapGhostSprite
 };
 }
 static SnapGhostSprite g_ghostSprite[SNAP_MAXID];
+// [Kaori-Chani] Each id's told scripted-marine sprite override, 0 for none.
+static WORD g_ghostMarine[SNAP_MAXID];
 // [Kaori-Chani] A blend-flagged mirror's looks as last shown, its next tic's starts, the roll and
 // scale told in a tic, held for the next, and the pose's yaw, pitch and alpha held for this one.
 namespace {
@@ -214,6 +216,22 @@ static void ghost_TakeMembers(AActor * pMirror, const SnapProps & props)
 		pMirror->special = props.members[4];
 	if (set & SNAP_PROPSM_REACTION)
 		pMirror->reactiontime = props.members[5];
+}
+
+// [Kaori-Chani] The user-variable words a set tells onto a mirror, each one it leaves out back at
+// the class's, as a mirror of a class whose words props carry never steps its own.
+static void ghost_TakeUserVars(AActor * pMirror, const SnapProps & props)
+{
+	unsigned int first = 0, words = 0;
+	if (UserVarWords(pMirror->GetClass(), first, words) == false)
+		return;
+	BYTE * const pTo = (BYTE *)pMirror + first;
+	memcpy(pTo, (const BYTE *)pMirror->GetDefault() + first, 4 * words);
+	if ((props.flags4 & SNAP_PROPS4_USERVARS) == 0)
+		return;
+	for (unsigned int t = 0; (t < props.uvCount) && (t < SNAP_PROPS_USERVARS_MAX); ++t)
+		if (props.uvAt[t] < words)
+			memcpy(pTo + 4 * props.uvAt[t], &props.uv[t], 4);
 }
 
 // Scale, roll, material and args onto one mirror. A flag the set leaves out is the class
@@ -317,6 +335,8 @@ static void ghost_ApplyPropsTo(AActor * pMirror, const SnapProps & props,
 	// legacy client's copy kept its own.
 	if (props.flags4 & SNAP_PROPS4_MEMBERS)
 		ghost_TakeMembers(pMirror, props);
+	// [Kaori-Chani] Its user variables, where props carry its class's.
+	ghost_TakeUserVars(pMirror, props);
 	if (props.flags & SNAP_PROPS_MATERIAL)
 	{
 		char name[SNAP_PROPS_MATNAME_MAX + 1];
@@ -359,6 +379,7 @@ static void ghost_ApplyProps(unsigned int id, const SnapProps & props)
 		told.sprite = props.sprite;
 		told.frame = props.frame;
 		told.state = props.spriteState;
+		g_ghostMarine[id] = (props.flags4 & SNAP_PROPS4_MARINE) ? props.marineSprite : (WORD)0;
 	}
 	if ((g_mirror != NULL) && (id < SNAP_MAXID) && (g_mirror[id] != NULL))
 	{
@@ -5150,6 +5171,12 @@ void zx::netsnapshot::GhostFrame()
 			pActor->sprite = told.sprite;
 			pActor->frame = told.frame;
 		}
+		// [Kaori-Chani] A scripted marine's override over its spawn sprite, by
+		// AScriptedMarine::Tick's rule, which a mirror is never told otherwise.
+		const WORD marine = g_ghostMarine[id];
+		if ((marine != 0) && (marine < sprites.Size()) && (pActor->SpawnState != NULL)
+			&& (pActor->sprite == pActor->SpawnState->sprite))
+			pActor->sprite = marine;
 
 		// What the mirror draws after the advance and resync, on change.
 		if ((g_recLastDrawn != NULL) && (fua_csnap_recmirror > 0)
@@ -5289,6 +5316,7 @@ void zx::netsnapshot::GhostFrame()
 			g_ghostProps.Remove(id);
 			g_ghostAlpha[id] = 0;
 			g_ghostSprite[id].held = 0;
+			g_ghostMarine[id] = 0;
 			// [Kaori-Chani] Its kept models too, when a leave and not a reset took it.
 			if (LeftWithin(id, 0xFFFFFFFFu))
 				g_keptModels.erase(id);
