@@ -2640,6 +2640,7 @@ void M_CreateMenus()
 	{
 		I_BuildMIDIMenuList(*opt);
 	}
+	I_BuildMusicMenuLists();   // [Doruk-Aksoy] the MIDI synths' patch sets and banks
 
 	// [rc4l] Populate the OpenAL device + resampler lists from the live driver (UZDoom parity).
 	//

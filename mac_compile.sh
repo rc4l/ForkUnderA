@@ -461,9 +461,12 @@ make_app_bundle() {
     cp -R "$SCRIPT_ROOT/catalogue" "$macos/"
 
     # [Doruk-Aksoy] The soundfont FluidSynth plays MIDI with, into MacOS/soundfonts where progdir finds it.
-    [[ -f "$SCRIPT_ROOT/tools/soundfonts/GeneralUser-GS.sf2" ]] || die "tools/soundfonts/GeneralUser-GS.sf2 missing -- MIDI would fall back to OPL"
+    [[ -f "$SCRIPT_ROOT/tools/soundfonts/GeneralUser-GS.sf2" ]] || die "tools/soundfonts/GeneralUser-GS.sf2 missing -- MIDI would have no soundfont"
     mkdir -p "$macos/soundfonts"
     cp -f "$SCRIPT_ROOT/tools/soundfonts/GeneralUser-GS"* "$macos/soundfonts/"
+    # [Doruk-Aksoy] The FM banks the ADL and OPN synths can pick, into MacOS/fm_banks as UZDoom ships them.
+    mkdir -p "$macos/fm_banks"
+    cp -f "$SCRIPT_ROOT/tools/fm_banks/"*.wopl "$SCRIPT_ROOT/tools/fm_banks/"*.wopn "$SCRIPT_ROOT/tools/fm_banks/"*.txt "$macos/fm_banks/"
 
     # Stage and re-point dylibs. The recursive pass follows the link graph (OpenAL,
     # sndfile, mpg123, opus, sdl12-compat's libSDL-1.2, GLEW, openssl all resolve

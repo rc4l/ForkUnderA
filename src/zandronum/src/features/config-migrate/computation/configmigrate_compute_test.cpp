@@ -127,3 +127,18 @@ TEST(ConfigMigrate, MusicGoesToFluidSynthAndNukedOplForConfigsSavedBeforeVersion
 	EXPECT_FALSE(coreAtFour);
 	EXPECT_GE(ComputeConfigVersion(), 4);
 }
+
+TEST(ConfigMigrate, FluidSynthEffectsGoOffForConfigsSavedBeforeVersionFive)
+{
+	bool reverb = false, chorus = false, reverbAtFive = false;
+	for (const char *name : ComputeConfigResets(4))
+	{
+		reverb = reverb || strcmp(name, "fluid_reverb") == 0;
+		chorus = chorus || strcmp(name, "fluid_chorus") == 0;
+	}
+	for (const char *name : ComputeConfigResets(5)) reverbAtFive = reverbAtFive || strcmp(name, "fluid_reverb") == 0;
+	EXPECT_TRUE(reverb);
+	EXPECT_TRUE(chorus);
+	EXPECT_FALSE(reverbAtFive);
+	EXPECT_GE(ComputeConfigVersion(), 5);
+}

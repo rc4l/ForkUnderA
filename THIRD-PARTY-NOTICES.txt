@@ -116,16 +116,33 @@ Statically linked into the client, as the Vulkan render backend:
   Abseil          Apache-2.0          https://github.com/abseil/abseil-cpp
   xxHash          BSD-2-clause        https://github.com/Cyan4973/xxHash
 
-Statically linked into the Windows client as its MIDI synth (macOS and Linux
-load the system's FluidSynth library when one is installed):
+Statically linked into the client and server, as the music player (UZDoom's
+ZMusic, vendored in deps/zmusic, whose licenses/ holds every text below):
 
+  ZMusic          GPL-3.0; most of its own code BSD-3-clause
+                                      https://github.com/UZDoom/ZMusic
   FluidSynth      LGPL-2.1-or-later   https://www.fluidsynth.org
   gcem            Apache-2.0          https://github.com/kthohr/gcem
                   (compile-time maths used inside FluidSynth)
+  libADLMIDI      GPL-3.0             https://github.com/Wohlstand/libADLMIDI
+  libOPNMIDI      GPL-3.0             https://github.com/Wohlstand/libOPNMIDI
+  WildMidi        LGPL-3.0            https://github.com/Mindwerks/wildmidi
+  TiMidity        LGPL-2.1-or-later  (the GUS emulation)
+  TiMidity++      GPL-2.0-or-later
+  Game_Music_Emu  LGPL-2.1-or-later   https://github.com/libgme/game-music-emu
+  DUMB            DUMB licence (zlib-style), as modified by kode54
+  libxmp          MIT                 https://github.com/libxmp/libxmp
+  miniz           Unlicense (public domain)
+                                      https://github.com/richgel999/miniz
 
-FluidSynth is linked statically, so the LGPL's relinking terms are met by the
-complete corresponding source and build scripts published under SOURCE CODE
-above, from which the program can be rebuilt against a modified FluidSynth.
+These libraries are linked statically, so the LGPL's relinking terms are met by
+the complete corresponding source and build scripts published under SOURCE
+CODE above, from which the program can be rebuilt against modified copies.
+
+Shipped beside the program in fm_banks/, and xg.wopn also inside its pk3, as
+UZDoom ships them: the FM instrument banks for the ADL and OPN synths, each with
+its own readme. Most are MIT (xg.wopn by Vitaliy Novichkov), fmmidi is
+BSD-3-clause, and Hisymak, Nineko and nt4-synth-modded state no licence of their own.
 
 Statically linked into the client and server, as the network packet codec:
 

@@ -1,4 +1,4 @@
-// [Doruk-Aksoy] What plays a MIDI song when nothing was chosen: exit 0 when the default device is FluidSynth with the bundled soundfont, a bad fluid_patchset still leaves it playing, the OPL synth defaults to Nuked OPL3, and (on Windows) a device that will not open hands the song to OPL.
+// [Doruk-Aksoy] What plays a MIDI song: exit 0 when the default device is FluidSynth with the bundled soundfont, a bad fluid_patchset still leaves it playing, the OPL synth defaults to Nuked OPL3, every synth ZMusic ships plays on its own, and a device that will not open hands the song to FluidSynth.
 //
 // usage:  node scenarios/mididefault.mjs
 import { Buffer } from "node:buffer";
@@ -47,28 +47,37 @@ export function judgeDefaults(text) {
   const faults = [];
   const device = cap.echoedCvar(text, "snd_mididevice");
   const core = cap.echoedCvar(text, "opl_core");
-  if (device !== "-1") faults.push(`snd_mididevice defaulted to ${device}, not -1`);
+  if (device !== "-5") faults.push(`snd_mididevice defaulted to ${device}, not -5 (FluidSynth)`);
   if (core !== "3") faults.push(`opl_core defaulted to ${core}, not 3 (Nuked OPL3)`);
   return faults;
 }
 
-// [Doruk-Aksoy] What is wrong with a failed device's start: the console must say it fell back, and OPL must be playing.
+// [Doruk-Aksoy] What is wrong with a failed device's start: ZMusic must say it fell back, and FluidSynth must be playing.
 export function judgeFallback(started, stats) {
-  const faults = judgeSong(stats, "OPL", "TiMidity++ with no program to run");
-  if (!/TiMidity\+\+ could not be opened, using OPL instead/.test(started)) faults.push("no line said TiMidity++ fell back to OPL");
+  const faults = judgeSong(stats, "FluidSynth", "WildMidi with no patches");
+  if (!/Unable to create WildMidi MIDI device\. Falling back to FluidSynth/.test(started)) faults.push("no line said WildMidi fell back to FluidSynth");
   return faults;
 }
 
-// [Doruk-Aksoy] A program by this name is on no machine, so TiMidity++ cannot open.
-export const MISSING_TIMIDITY = "fua_no_such_timidity.exe";
+// [Doruk-Aksoy] The snd_mididevice IDs of the synths that play from what every build ships, each with the name stat music gives it.
+export const DEVICES = [
+  { id: -3, synth: "OPL" },
+  { id: -7, synth: "ADL" },
+  { id: -8, synth: "OPN" },
+  { id: -2, synth: "Timidity++" },
+];
+
+// [Doruk-Aksoy] A patch set by this name is on no machine, so WildMidi cannot open.
+export const MISSING_PATCHES = "fua_no_such_patches.cfg";
 
 // [Doruk-Aksoy] Audible only as far as opening the song needs: music at volume 0 is never opened.
 export const SIDES = [{ name: "vk", launchCvars: { snd_musicvolume: 0.001 } }];
 
-// [Doruk-Aksoy] The song started again, so a changed setting is read when its device is made.
-async function restartSong(c) {
+// [Doruk-Aksoy] The song started again after `setup` runs with nothing playing, so a changed setting is read when its device is made.
+async function restartSong(c, setup = "") {
   await cap.exec(c, "stopmus");
-  const started = await cap.exec(c, `changemus ${SONG}`, { quietMs: 600 });
+  const set = setup ? await cap.exec(c, setup, { quietMs: 300 }) : "";
+  const started = set + await cap.exec(c, `changemus ${SONG}`, { quietMs: 600 });
   return { started, stats: await cap.exec(c, "fua_musicstats", { until: /\n/ }) };
 }
 
@@ -78,22 +87,19 @@ export async function judgeLaunch(c, inst, label) {
 
   faults.push(...judgeSong((await restartSong(c)).stats, "FluidSynth", "the default device"));
 
-  await cap.exec(c, "fluid_patchset fua_no_such_font.sf2");
-  faults.push(...judgeSong((await restartSong(c)).stats, "FluidSynth", "a fluid_patchset that does not exist"));
-  await cap.exec(c, "fluid_patchset \"\"");
+  faults.push(...judgeSong((await restartSong(c, "fluid_patchset fua_no_such_font.sf2")).stats, "FluidSynth", "a fluid_patchset that does not exist"));
+  await cap.exec(c, "fluid_patchset GeneralUser-GS");
 
-  let fellBack = "";
-  if (process.platform === "win32") {
-    await cap.exec(c, `timidity_exe ${MISSING_TIMIDITY}; snd_mididevice -2`, { quietMs: 600 });
-    const { started, stats } = await restartSong(c);
-    faults.push(...judgeFallback(started, stats));
-    await cap.exec(c, "snd_mididevice -1");
-    fellBack = ", and a TiMidity++ that would not open fell back to OPL";
+  for (const { id, synth } of DEVICES) {
+    faults.push(...judgeSong((await restartSong(c, `snd_mididevice ${id}`)).stats, synth, `snd_mididevice ${id}`));
   }
-  await cap.exec(c, "stopmus");
+
+  const { started, stats } = await restartSong(c, `wildmidi_config ${MISSING_PATCHES}; snd_mididevice -6`);
+  faults.push(...judgeFallback(started, stats));
+  await cap.exec(c, "stopmus; wildmidi_config \"\"; snd_mididevice -5");
 
   if (faults.length) return { line: `FAIL ${label}: ${faults.join("; ")}`, failed: 1 };
-  return { line: `PASS ${label}: FluidSynth played by default and behind a missing fluid_patchset, opl_core is Nuked OPL3${fellBack}`, failed: 0 };
+  return { line: `PASS ${label}: FluidSynth played by default and behind a missing fluid_patchset, opl_core is Nuked OPL3, ${DEVICES.map((d) => d.synth).join(", ")} each played, and a WildMidi with no patches fell back to FluidSynth`, failed: 0 };
 }
 
 runScenarioIfMain(import.meta.url, () => ({ name: "mididefault", wad: buildMidiDefaultPk3(), maps: ["MAP01"], sides: SIDES, judgeLaunch }), compareEachLaunch);

@@ -5,6 +5,7 @@
 #define USE_WINDOWS_DWORD
 #endif
 
+#include <cstddef>
 #include "sndfile_decoder.h"
 #include "templates.h"
 #include "files.h"
@@ -12,47 +13,47 @@
 
 #ifdef HAVE_SNDFILE
 
-sf_count_t SndFileDecoder::file_get_filelen(void *user_data)
+sf_count_t FSndFileDecoder::file_get_filelen(void *user_data)
 {
-    FileReader *reader = reinterpret_cast<SndFileDecoder*>(user_data)->Reader;
+    FileReader *reader = reinterpret_cast<FSndFileDecoder*>(user_data)->Reader;
     return reader->GetLength();
 }
 
-sf_count_t SndFileDecoder::file_seek(sf_count_t offset, int whence, void *user_data)
+sf_count_t FSndFileDecoder::file_seek(sf_count_t offset, int whence, void *user_data)
 {
-    FileReader *reader = reinterpret_cast<SndFileDecoder*>(user_data)->Reader;
+    FileReader *reader = reinterpret_cast<FSndFileDecoder*>(user_data)->Reader;
 
     if(reader->Seek((long)offset, whence) != 0)
         return -1;
     return reader->Tell();
 }
 
-sf_count_t SndFileDecoder::file_read(void *ptr, sf_count_t count, void *user_data)
+sf_count_t FSndFileDecoder::file_read(void *ptr, sf_count_t count, void *user_data)
 {
-    FileReader *reader = reinterpret_cast<SndFileDecoder*>(user_data)->Reader;
+    FileReader *reader = reinterpret_cast<FSndFileDecoder*>(user_data)->Reader;
     return reader->Read(ptr, (long)count);
 }
 
-sf_count_t SndFileDecoder::file_write(const void *ptr, sf_count_t count, void *user_data)
+sf_count_t FSndFileDecoder::file_write(const void *ptr, sf_count_t count, void *user_data)
 {
     return -1;
 }
 
-sf_count_t SndFileDecoder::file_tell(void *user_data)
+sf_count_t FSndFileDecoder::file_tell(void *user_data)
 {
-    FileReader *reader = reinterpret_cast<SndFileDecoder*>(user_data)->Reader;
+    FileReader *reader = reinterpret_cast<FSndFileDecoder*>(user_data)->Reader;
     return reader->Tell();
 }
 
 
-SndFileDecoder::~SndFileDecoder()
+FSndFileDecoder::~FSndFileDecoder()
 {
     if(SndFile)
         sf_close(SndFile);
     SndFile = 0;
 }
 
-bool SndFileDecoder::open(FileReader *reader)
+bool FSndFileDecoder::open(FileReader *reader)
 {
 #ifdef _WIN32
 	__try
@@ -81,7 +82,7 @@ bool SndFileDecoder::open(FileReader *reader)
     return false;
 }
 
-void SndFileDecoder::getInfo(int *samplerate, ChannelConfig *chans, SampleType *type)
+void FSndFileDecoder::getInfo(int *samplerate, ChannelConfig *chans, SampleType *type)
 {
     *samplerate = SndInfo.samplerate;
 
@@ -93,7 +94,7 @@ void SndFileDecoder::getInfo(int *samplerate, ChannelConfig *chans, SampleType *
     *type = SampleType_Int16;
 }
 
-size_t SndFileDecoder::read(char *buffer, size_t bytes)
+size_t FSndFileDecoder::read(char *buffer, size_t bytes)
 {
     short *out = (short*)buffer;
     size_t frames = bytes / SndInfo.channels / 2;
@@ -121,10 +122,10 @@ size_t SndFileDecoder::read(char *buffer, size_t bytes)
     return total * SndInfo.channels * 2;
 }
 
-TArray<char> SndFileDecoder::readAll()
+TArray<char> FSndFileDecoder::readAll()
 {
     if(SndInfo.frames <= 0)
-        return SoundDecoder::readAll();
+        return FSoundDecoder::readAll();
 
     int framesize = 2 * SndInfo.channels;
     TArray<char> output;
@@ -136,7 +137,7 @@ TArray<char> SndFileDecoder::readAll()
     return output;
 }
 
-bool SndFileDecoder::seek(size_t ms_offset, bool ms, bool /*mayrestart*/)
+bool FSndFileDecoder::seek(size_t ms_offset, bool ms, bool /*mayrestart*/)
 {
     size_t smp_offset = ms? (size_t)((double)ms_offset / 1000. * SndInfo.samplerate) : ms_offset;
     if(sf_seek(SndFile, smp_offset, SEEK_SET) < 0)
@@ -144,12 +145,12 @@ bool SndFileDecoder::seek(size_t ms_offset, bool ms, bool /*mayrestart*/)
     return true;
 }
 
-size_t SndFileDecoder::getSampleOffset()
+size_t FSndFileDecoder::getSampleOffset()
 {
     return (size_t)sf_seek(SndFile, 0, SEEK_CUR);
 }
 
-size_t SndFileDecoder::getSampleLength()
+size_t FSndFileDecoder::getSampleLength()
 {
     return (size_t)((SndInfo.frames > 0) ? SndInfo.frames : 0);
 }

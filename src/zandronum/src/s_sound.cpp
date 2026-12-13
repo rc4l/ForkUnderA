@@ -26,6 +26,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <cstring>
 #ifdef _WIN32
 #include <io.h>
 #endif
@@ -34,7 +35,6 @@
 #include "i_system.h"
 #include "i_sound.h"
 #include "i_music.h"
-#include "i_cd.h"
 #include "s_sound.h"
 #include "s_sndseq.h"
 #include "s_playlist.h"
@@ -51,7 +51,7 @@
 #include "gstrings.h"
 #include "gi.h"
 #include "templates.h"
-#include "timidity/timidity.h"
+#include "features/zmusic/music.h"
 #include "g_level.h"
 #include "po_man.h"
 #include "farchive.h"
@@ -121,14 +121,6 @@ static_assert(ZX_ROLLOFF_LOG == ROLLOFF_Log, "rolloff mirror out of sync");
 #define S_STEREO_SWING			0.75
 
 // TYPES -------------------------------------------------------------------
-
-struct MusPlayingInfo
-{
-	FString name;
-	MusInfo *handle;
-	int   baseorder;
-	bool  loop;
-};
 
 enum
 {
@@ -235,8 +227,6 @@ static FCRandom pr_soundpitch ("SoundPitch");	// [Doruk-Aksoy] uzdoom@3ea5be1ea7
 // PRIVATE DATA DEFINITIONS ------------------------------------------------
 
 static bool		SoundPaused;		// whether sound is paused
-static bool		MusicPaused;		// whether music is paused
-static MusPlayingInfo mus_playing;	// music currently being played
 static FString	 LastSong;			// last music that was played
 static FPlayList *PlayList;
 static int		RestartEvictionsAt;	// do not restart evicted channels before this level.time
@@ -265,6 +255,7 @@ CUSTOM_CVAR (Int, snd_channels, 128, CVAR_ARCHIVE|CVAR_GLOBALCONFIG)	// number o
 	if (self < 8) self = 8;
 }
 CVAR (Bool, snd_flipstereo, false, CVAR_ARCHIVE|CVAR_GLOBALCONFIG)
+EXTERN_CVAR (Bool, mus_enabled)	// [Doruk-Aksoy] music off records the song without opening it
 EXTERN_CVAR (Bool, snd_pitched)	// [rc4l] gates the random PitchMask variation (see S_StartSound)
 
 // [AK] Prevents any music changes as if a playlist was playing, originally from ZCC.
@@ -476,9 +467,6 @@ void S_Init ()
 	{
 		S_ReturnChannel(Channels);
 	}
-
-	// no sounds are playing, and they are not paused
-	MusicPaused = false;
 }
 
 //==========================================================================
@@ -617,10 +605,7 @@ void S_Start ()
 	// stop the old music if it has been paused.
 	// This ensures that the new music is started from the beginning
 	// if it's the same as the last one and it has been paused.
-	if (MusicPaused) S_StopMusic(true);
-
-	// start new music for the level
-	MusicPaused = false;
+	S_ResetMusic();
 
 	// [BC] In client mode, let the server tell us what music to play.
 	if ( NETWORK_InClientMode() && level.Music.IsNotEmpty() )
@@ -1878,17 +1863,6 @@ bool S_CheckSoundLimit(sfxinfo_t *sfx, const FVector3 &pos, int near_limit, floa
 
 //==========================================================================
 //
-// [BB] S_IsMusicPaused
-//
-//==========================================================================
-
-bool S_IsMusicPaused ( void )
-{
-	return ( MusicPaused );
-}
-
-//==========================================================================
-//
 // [BB] S_StopSoundID
 //
 //==========================================================================
@@ -2408,10 +2382,9 @@ void S_PauseSound (bool notmusic, bool notsfx)
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 		return;
 
-	if (!notmusic && mus_playing.handle && !MusicPaused)
+	if (!notmusic)
 	{
-		mus_playing.handle->Pause();
-		MusicPaused = true;
+		S_PauseMusic();
 	}
 	if (!notsfx)
 	{
@@ -2436,11 +2409,7 @@ void S_ResumeSound (bool notsfx)
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 		return;
 
-	if (mus_playing.handle && MusicPaused)
-	{
-		mus_playing.handle->Resume();
-		MusicPaused = false;
-	}
+	S_ResumeMusic();
 	if (!notsfx)
 	{
 		SoundPaused = false;
@@ -2685,14 +2654,19 @@ void S_UpdateSounds (AActor *listenactor)
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 		return;
 
-	I_UpdateMusic();
-
 	// [RH] Update music and/or playlist. IsPlaying() must be called
 	// to attempt to reconnect to broken net streams and to advance the
 	// playlist when the current song finishes.
-	if (mus_playing.handle != NULL &&
-		!mus_playing.handle->IsPlaying() &&
-		PlayList)
+	if (mus_playing.handle != NULL)
+	{
+		ZMusic_Update(mus_playing.handle);
+		if (!ZMusic_IsPlaying(mus_playing.handle) && PlayList)
+		{
+			PlayList->Advance();
+			S_ActivatePlayList(false);
+		}
+	}
+	else if (S_DecodedSongEnded() && PlayList)
 	{
 		PlayList->Advance();
 		S_ActivatePlayList(false);
@@ -3176,21 +3150,8 @@ void S_ActivatePlayList (bool goBack)
 
 bool S_ChangeCDMusic (int track, unsigned int id, bool looping)
 {
-	char temp[32];
-
-	// [BC] Server doesn't use music/sound.
-	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-		return ( false );
-
-	if (id != 0)
-	{
-		mysnprintf (temp, countof(temp), ",CD,%d,%x", track, id);
-	}
-	else
-	{
-		mysnprintf (temp, countof(temp), ",CD,%d", track);
-	}
-	return S_ChangeMusic (temp, 0, looping);
+	// [Doruk-Aksoy] ZMusic plays no CD audio, as in UZDoom, so a MAPINFO cdtrack always falls back to the map's song.
+	return false;
 }
 
 //==========================================================================
@@ -3204,6 +3165,24 @@ bool S_StartMusic (const char *m_id)
 {
 	ZX_SEAM_UNTIMED("sound/music", GameData);   // [rc4l] features/handoff: the music is game data, a tic's or the handoff's
 	return S_ChangeMusic (m_id, 0, false);
+}
+
+// [rc4l] uzdoom@0017e1e6e: one reader serves a lump, a cached song and a file alike.
+// [Doruk-Aksoy] Opened in one place since a song ZMusic refuses is opened a second time for the stream decoders; NULL for an empty or uninflatable lump.
+static FileReader *OpenMusicReader (const char *musicname, int lumpnum)
+{
+	if (lumpnum < 0)
+	{
+		// [rc4l] uzdoom@98b2475fb: a loose file on disk is read too, which UZDoom's conversion had dropped.
+		return new FileReader(musicname);
+	}
+	if (!Wads.IsUncompressedFile(lumpnum))
+	{
+		// [Doruk-Aksoy] features/music-cache: kept for the level or still playing, else inflated now, and held by the reader.
+		std::shared_ptr<const zx::musiccache::Bytes> bytes = zx::musiccache::Load(lumpnum);
+		return bytes == nullptr ? NULL : zx::musiccache::Reader(std::move(bytes));
+	}
+	return Wads.LumpLength (lumpnum) == 0 ? NULL : Wads.ReopenLumpNum(lumpnum);
 }
 
 //==========================================================================
@@ -3277,140 +3256,98 @@ bool S_ChangeMusic (const char *musicname, int order, bool looping, bool force)
 		}
 	}
 
+	// [Doruk-Aksoy] A song the stream decoders play goes on as it is when asked for again.
+	if (!mus_playing.name.IsEmpty() && S_IsDecodedSong() && stricmp (mus_playing.name, musicname) == 0 && mus_playing.loop == looping)
+	{
+		return true;
+	}
+
 	if (!mus_playing.name.IsEmpty() &&
 		mus_playing.handle != NULL &&
 		stricmp (mus_playing.name, musicname) == 0 &&
-		mus_playing.handle->m_Looping == looping)
+		ZMusic_IsLooping(mus_playing.handle) == zmusic_bool(looping))
 	{
 		if (order != mus_playing.baseorder)
 		{
-			if (mus_playing.handle->SetSubsong(order))
+			if (ZMusic_SetSubsong(mus_playing.handle, order))
 			{
 				mus_playing.baseorder = order;
 			}
 		}
-		else if (!mus_playing.handle->IsPlaying())
+		else if (!ZMusic_IsPlaying(mus_playing.handle))
 		{
-			mus_playing.handle->Play(looping, order);
+			if (!ZMusic_Start(mus_playing.handle, order, looping))
+			{
+				Printf("Unable to start %s: %s\n", mus_playing.name.GetChars(), ZMusic_GetLastError());
+			}
+			S_CreateStream();
 		}
 		return true;
 	}
 
-	if (strnicmp (musicname, ",CD,", 4) == 0)
-	{
-		int track = strtoul (musicname+4, NULL, 0);
-		const char *more = strchr (musicname+4, ',');
-		unsigned int id = 0;
+	int lumpnum = -1;
+	MidiDeviceSetting *devp = NULL;
+	FName musicasname = musicname;
 
-		if (more != NULL)
-		{
-			id = strtoul (more+1, NULL, 16);
-		}
-		S_StopMusic (true);
-		mus_playing.handle = I_RegisterCDSong (track, id);
+	FName *aliasp = MusicAliases.CheckKey(musicasname);
+	if (aliasp != NULL) 
+	{
+		musicname = (musicasname = *aliasp).GetChars();
+		if (musicasname == NAME_None) return true;
 	}
-	else
+
+	devp = MidiDevices.CheckKey(musicasname);
+
+	// Strip off any leading file:// component.
+	if (strncmp(musicname, "file://", 7) == 0)
 	{
-		int lumpnum = -1;
-		int device = MDEV_DEFAULT;
-		MusInfo *handle = NULL;
-		FName musicasname = musicname;
+		musicname += 7;
+	}
 
-		FName *aliasp = MusicAliases.CheckKey(musicasname);
-		if (aliasp != NULL) 
+	if (!FileExists (musicname) && (lumpnum = Wads.CheckNumForFullName (musicname, true, ns_music)) == -1)
+	{
+		Printf ("Music \"%s\" not found\n", musicname);
+		return false;
+	}
+	FileReader *reader = OpenMusicReader (musicname, lumpnum);
+	if (reader == NULL)
+	{
+		// [Doruk-Aksoy] A compressed song that could not be inflated stops the old one; an empty lump leaves it playing, as before.
+		if (lumpnum >= 0 && !Wads.IsUncompressedFile(lumpnum)) S_StopMusic (true);
+		return false;
+	}
+
+	// shutdown old music
+	S_StopMusic (true);
+
+	// [Doruk-Aksoy] uzdoom: a song is only recorded at volume 0 or with music off, never opened.
+	if (snd_musicvolume <= 0 || nomusic || !mus_enabled)
+	{
+		// [rc4l] Nothing plays the reader at volume 0, so it is closed here rather than left holding its WAD open, one a level.
+		delete reader;
+		mus_playing.loop = looping;
+		mus_playing.name = musicname;
+		mus_playing.baseorder = order;
+		LastSong = musicname;
+		return true;
+	}
+
+	{
+		ZX_ZONE("audio/music_open");   // [Doruk-Aksoy] identifying the song and opening its decoder or player
+		mus_playing.handle = S_OpenSong (reader, devp ? devp->device : MDEV_DEFAULT, devp ? devp->args.GetChars() : "");
+		if (mus_playing.handle == NULL)
 		{
-			musicname = (musicasname = *aliasp).GetChars();
-			if (musicasname == NAME_None) return true;
-		}
-
-		int *devp = MidiDevices.CheckKey(musicasname);
-		if (devp != NULL) device = *devp;
-
-		// Strip off any leading file:// component.
-		if (strncmp(musicname, "file://", 7) == 0)
-		{
-			musicname += 7;
-		}
-
-		// [rc4l] uzdoom@0017e1e6e -- one reader for all three sources, instead of a filename plus
-		// offset for a file and a raw pointer for cached bytes.
-		FileReader *reader = NULL;
-		if (!FileExists (musicname))
-		{
-			if ((lumpnum = Wads.CheckNumForFullName (musicname, true, ns_music)) == -1)
+			// [Doruk-Aksoy] A song ZMusic cannot open goes to the sound system's own decoders, which are all a browser build has for its digital songs.
+			const FString error = ZMusic_GetLastError();
+			if (S_PlayDecodedSong (OpenMusicReader (musicname, lumpnum), looping, S_GetMusicVolume (musicname)))
 			{
-				if (strstr(musicname, "://") > musicname)
-				{
-					// Looks like a URL; try it as such.
-					handle = I_RegisterURLSong(musicname);
-					if (handle == NULL)
-					{
-						Printf ("Could not open \"%s\"\n", musicname);
-						return false;
-					}
-				}
-				else
-				{
-					Printf ("Music \"%s\" not found\n", musicname);
-					return false;
-				}
+				mus_playing.loop = looping;
+				mus_playing.name = musicname;
+				mus_playing.baseorder = 0;
+				LastSong = "";
+				return true;
 			}
-			if (handle == NULL)
-			{
-				if (!Wads.IsUncompressedFile(lumpnum))
-				{
-					// We must cache the music data and use it from memory.
-					// [Doruk-Aksoy] features/music-cache: kept for the level or still playing, else inflated now, and held by the reader.
-					std::shared_ptr<const zx::musiccache::Bytes> bytes = zx::musiccache::Load(lumpnum);
-					if (bytes == nullptr)
-					{
-						S_StopMusic (true);
-						return false;
-					}
-					reader = zx::musiccache::Reader(std::move(bytes));
-				}
-				else
-				{
-					if (Wads.LumpLength (lumpnum) == 0)
-					{
-						return false;
-					}
-					reader = Wads.ReopenLumpNum(lumpnum);
-				}
-			}
-		}
-		else
-		{
-			// [rc4l] uzdoom@98b2475fb -- load an external file. Their conversion dropped this
-			// branch, leaving reader NULL for any name that is not a lump, which silently broke
-			// music loaded from a loose file on disk.
-			reader = new FileReader(musicname);
-		}
-
-		// shutdown old music
-		S_StopMusic (true);
-
-		// Just record it if volume is 0
-		if (snd_musicvolume <= 0)
-		{
-			// [rc4l] Nothing plays the reader at volume 0, so it is closed here rather than left holding its WAD open, one a level.
-			delete reader;
-			mus_playing.loop = looping;
-			mus_playing.name = musicname;
-			mus_playing.baseorder = order;
-			LastSong = musicname;
-			return true;
-		}
-
-		// load & register it
-		if (handle != NULL)
-		{
-			mus_playing.handle = handle;
-		}
-		else
-		{
-			ZX_ZONE("audio/music_open");   // [Doruk-Aksoy] identifying the song and opening its decoder or player
-			mus_playing.handle = I_RegisterSong (reader, device);
+			Printf ("Unable to load %s: %s\n", musicname, error.GetChars());
 		}
 	}
 
@@ -3419,10 +3356,15 @@ bool S_ChangeMusic (const char *musicname, int order, bool looping, bool force)
 	mus_playing.baseorder = 0;
 	LastSong = "";
 
-	if (mus_playing.handle != 0)
+	if (mus_playing.handle != NULL)
 	{ // play it
 		ZX_ZONE("audio/music_start");   // [Doruk-Aksoy] starting the song, its first buffers decoded
-		mus_playing.handle->Start(looping, S_GetMusicVolume (musicname), order);
+		if (!S_StartMusicPlaying (mus_playing.handle, looping, S_GetMusicVolume (musicname), order))
+		{
+			Printf ("Unable to start %s: %s\n", mus_playing.name.GetChars(), ZMusic_GetLastError());
+			return false;
+		}
+		S_CreateStream ();
 		mus_playing.baseorder = order;
 		return true;
 	}
@@ -3459,10 +3401,12 @@ void S_RestartMusic ()
 
 void S_MIDIDeviceChanged()
 {
-	if (mus_playing.handle != NULL && mus_playing.handle->IsMIDI())
+	// [Doruk-Aksoy] uzdoom: a playing MIDI song is opened again, since its device is chosen as it opens.
+	if (mus_playing.handle != NULL && ZMusic_IsMIDI(mus_playing.handle) && ZMusic_IsPlaying(mus_playing.handle))
 	{
-		mus_playing.handle->Stop();
-		mus_playing.handle->Start(mus_playing.loop, -1, mus_playing.baseorder);
+		const MusPlayingInfo mi = mus_playing;
+		S_StopMusic (true);
+		S_ChangeMusic (mi.name, mi.baseorder, mi.loop);
 	}
 }
 
@@ -3513,15 +3457,10 @@ void S_StopMusic (bool force)
 	// [RH] Don't stop if a playlist is active.
 	if ((force || PlayList == NULL) && !mus_playing.name.IsEmpty())
 	{
-		if (mus_playing.handle != NULL)
+		if (mus_playing.handle != NULL || S_IsDecodedSong())
 		{
 			ZX_ZONE("audio/music_stop");   // [Doruk-Aksoy] the old song stopped and freed
-			if (MusicPaused)
-				mus_playing.handle->Resume();
-
-			mus_playing.handle->Stop();
-			delete mus_playing.handle;
-			mus_playing.handle = NULL;
+			S_CloseSong ();
 		}
 		LastSong = mus_playing.name;
 		mus_playing.name = "";
@@ -3693,107 +3632,6 @@ CCMD (stopmus)
 	}
 	S_StopMusic (false);
 	LastSong = "";	// forget the last played song so that it won't get restarted if some volume changes occur
-}
-
-//==========================================================================
-//
-// CCMD cd_play
-//
-// Plays a specified track, or the entire CD if no track is specified.
-//==========================================================================
-
-CCMD (cd_play)
-{
-	char musname[16];
-
-	// [BC] Server doesn't use music/sound.
-	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-		return;
-
-	if (argv.argc() == 1)
-	{
-		strcpy (musname, ",CD,");
-	}
-	else
-	{
-		mysnprintf (musname, countof(musname), ",CD,%d", atoi(argv[1]));
-	}
-	S_ChangeMusic (musname, 0, true);
-}
-
-//==========================================================================
-//
-// CCMD cd_stop
-//
-//==========================================================================
-
-CCMD (cd_stop)
-{
-	// [BC] Server doesn't use music/sound.
-	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-		return;
-
-	CD_Stop ();
-}
-
-//==========================================================================
-//
-// CCMD cd_eject
-//
-//==========================================================================
-
-CCMD (cd_eject)
-{
-	// [BC] Server doesn't use music/sound.
-	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-		return;
-
-	CD_Eject ();
-}
-
-//==========================================================================
-//
-// CCMD cd_close
-//
-//==========================================================================
-
-CCMD (cd_close)
-{
-	// [BC] Server doesn't use music/sound.
-	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-		return;
-
-	CD_UnEject ();
-}
-
-//==========================================================================
-//
-// CCMD cd_pause
-//
-//==========================================================================
-
-CCMD (cd_pause)
-{
-	// [BC] Server doesn't use music/sound.
-	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-		return;
-
-	CD_Pause ();
-}
-
-//==========================================================================
-//
-// CCMD cd_resume
-//
-//==========================================================================
-
-CCMD (cd_resume)
-{
-	// [BC] Server doesn't use music/sound.
-	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-		return;
-
-	CD_Resume ();
 }
 
 //==========================================================================

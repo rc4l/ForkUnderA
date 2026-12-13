@@ -150,7 +150,7 @@ if ($SkipDeps) {
     & $VcpkgExe install `
         openal-soft:x64-windows-static libsndfile:x64-windows-static mpg123:x64-windows-static `
         opus:x64-windows-static openssl:x64-windows-static glew:x64-windows-static `
-        ffmpeg[x264]:x64-windows-static fluidsynth[sndfile]:x64-windows-static
+        ffmpeg[x264]:x64-windows-static
     if ($LASTEXITCODE -ne 0) { throw "vcpkg install failed" }
 }
 
@@ -191,8 +191,7 @@ $dep = $VcpkgInstalled
 # resolved relative to the build dir and fail). The SDK's um\x64 libs were copied into $dx\Lib\x64.
 # [rc4l] avrt/bcrypt cover the audio stack; the mf*/secur32/strmiids/ws2_32 set is what static ffmpeg
 # (libav*) pulls in on Windows for its Media Foundation + networking + DirectShow glue.
-# [Doruk-Aksoy] dsound/ksuser are static FluidSynth's audio drivers, linked in though the engine only renders through it.
-$sysLibs = @('advapi32','bcrypt','ncrypt','avrt','secur32','ws2_32','mfplat','mfuuid','strmiids','ole32','user32','shlwapi','dsound','ksuser') |
+$sysLibs = @('advapi32','bcrypt','ncrypt','avrt','secur32','ws2_32','mfplat','mfuuid','strmiids','ole32','user32','shlwapi') |
     ForEach-Object { Join-Path "$dx\Lib\x64" ($_ + '.lib') }
 $staticLibs = ((Get-ChildItem "$dep\lib\*.lib").FullName + $sysLibs) -join ';'
 # [rc4l] Flight 1 needs GLEW on Windows too. vcpkg names the static lib libglew32.lib (not
@@ -261,7 +260,6 @@ $genArgs = @(if ($isVS) { "-A", "x64", "-T", "v143" } else { "-DCMAKE_CONFIGURAT
     "-DGLEW_INCLUDE_DIR=$dep/include" `
     "-DGLEW_LIBRARY=$($glewLib.FullName)" `
     "-DOPENSSL_ROOT_DIR=$dep" "-DOPENSSL_USE_STATIC_LIBS=ON" `
-    "-DDYN_FLUIDSYNTH=OFF" "-DFLUIDSYNTH_INCLUDE_DIR=$dep/include" "-DFLUIDSYNTH_LIBRARIES=$dep/lib/libfluidsynth-3.lib" `
     @symArgs @bridgeArgs @diagArgs | Tee-Object -FilePath $ConfigureLog
 if ($LASTEXITCODE -ne 0) { throw "cmake configure failed" }
 
@@ -334,11 +332,14 @@ $catalogue = Join-Path $ScriptRoot "catalogue"
 if (-not (Test-Path $catalogue)) { throw "catalogue/ missing -- the HOST tab would have nothing to offer" }
 Copy-Item $catalogue $DistDir -Recurse -Force
 
-# [Doruk-Aksoy] The soundfont FluidSynth plays MIDI with ($PROGDIR/soundfonts), required since without it music falls back to OPL.
-if (-not (Test-Path (Join-Path $ScriptRoot "tools\soundfonts\GeneralUser-GS.sf2"))) { throw "tools/soundfonts/GeneralUser-GS.sf2 missing -- MIDI would fall back to OPL" }
+# [Doruk-Aksoy] The soundfont FluidSynth plays MIDI with ($PROGDIR/soundfonts), required since ZMusic finds no other.
+if (-not (Test-Path (Join-Path $ScriptRoot "tools\soundfonts\GeneralUser-GS.sf2"))) { throw "tools/soundfonts/GeneralUser-GS.sf2 missing -- MIDI would have no soundfont" }
 $SoundfontDir = Join-Path $DistDir "soundfonts"
 New-Item -ItemType Directory -Force -Path $SoundfontDir | Out-Null
 Copy-Item (Join-Path $ScriptRoot "tools\soundfonts\GeneralUser-GS*") $SoundfontDir\
+# [Doruk-Aksoy] The FM banks the ADL and OPN synths can pick ($PROGDIR/fm_banks), as UZDoom ships them.
+New-Item -ItemType Directory -Force -Path (Join-Path $DistDir "fm_banks") | Out-Null
+Copy-Item (Join-Path $ScriptRoot "tools\fm_banks\*") (Join-Path $DistDir "fm_banks") -Include *.wopl, *.wopn, *.txt
 
 # [Doruk-Aksoy] The modding docs site (docs/index.html), so every download carries the reference for its own build.
 $docs = Join-Path $DistDir "docs"

@@ -440,21 +440,15 @@ ReverbContainer *S_FindEnvironment (const char *name);
 ReverbContainer *S_FindEnvironment (int id);
 void S_AddEnvironment (ReverbContainer *settings);
 
-enum EMidiDevice
+// [Doruk-Aksoy] uzdoom: a song's SNDINFO $mididevice, an EMidiDevice from zmusic.h and the argument string ZMusic opens it with.
+struct MidiDeviceSetting
 {
-	MDEV_DEFAULT = -1,
-	MDEV_MMAPI = 0,
-	MDEV_OPL = 1,
-	// [rc4l] uzdoom@1a40c95f8: this is the generic sound-system device, not FMOD specifically --
-	// doubly true here, where the FMOD backend is gone and OpenAL serves this role.
-	MDEV_SNDSYS = 2,
-	MDEV_TIMIDITY = 3,
-	MDEV_FLUIDSYNTH = 4,
-	MDEV_GUS = 5,
+	int device;
+	FString args;
 };
 
 typedef TMap<FName, FName> MusicAliasMap;
-typedef TMap<FName, int> MidiDeviceMap;
+typedef TMap<FName, MidiDeviceSetting> MidiDeviceMap;
 
 extern MusicAliasMap MusicAliases;
 extern MidiDeviceMap MidiDevices;

@@ -26,9 +26,9 @@ static bool StartMPG123()
 }
 
 
-off_t MPG123Decoder::file_lseek(void *handle, off_t offset, int whence)
+off_t FMPG123Decoder::file_lseek(void *handle, off_t offset, int whence)
 {
-    FileReader *reader = reinterpret_cast<MPG123Decoder*>(handle)->Reader;
+    FileReader *reader = reinterpret_cast<FMPG123Decoder*>(handle)->Reader;
 
     if(whence == SEEK_CUR)
     {
@@ -46,14 +46,14 @@ off_t MPG123Decoder::file_lseek(void *handle, off_t offset, int whence)
     return reader->Tell();
 }
 
-ssize_t MPG123Decoder::file_read(void *handle, void *buffer, size_t bytes)
+ssize_t FMPG123Decoder::file_read(void *handle, void *buffer, size_t bytes)
 {
-    FileReader *reader = reinterpret_cast<MPG123Decoder*>(handle)->Reader;
+    FileReader *reader = reinterpret_cast<FMPG123Decoder*>(handle)->Reader;
     return (ssize_t)reader->Read(buffer, (long)bytes);
 }
 
 
-MPG123Decoder::~MPG123Decoder()
+FMPG123Decoder::~FMPG123Decoder()
 {
     if(MPG123)
     {
@@ -63,7 +63,7 @@ MPG123Decoder::~MPG123Decoder()
     }
 }
 
-bool MPG123Decoder::open(FileReader *reader)
+bool FMPG123Decoder::open(FileReader *reader)
 {
     // [Doruk-Aksoy] Started once by whichever thread opens an MP3 first, as a level's sounds are decoded on several threads.
     static const bool started = StartMPG123();
@@ -100,7 +100,7 @@ bool MPG123Decoder::open(FileReader *reader)
     return false;
 }
 
-void MPG123Decoder::getInfo(int *samplerate, ChannelConfig *chans, SampleType *type)
+void FMPG123Decoder::getInfo(int *samplerate, ChannelConfig *chans, SampleType *type)
 {
     int enc = 0, channels = 0;
     long srate = 0;
@@ -117,7 +117,7 @@ void MPG123Decoder::getInfo(int *samplerate, ChannelConfig *chans, SampleType *t
     *type = SampleType_Int16;
 }
 
-size_t MPG123Decoder::read(char *buffer, size_t bytes)
+size_t FMPG123Decoder::read(char *buffer, size_t bytes)
 {
     size_t amt = 0;
     while(!Done && bytes > 0)
@@ -138,7 +138,7 @@ size_t MPG123Decoder::read(char *buffer, size_t bytes)
     return amt;
 }
 
-bool MPG123Decoder::seek(size_t ms_offset, bool ms, bool mayrestart)
+bool FMPG123Decoder::seek(size_t ms_offset, bool ms, bool mayrestart)
 {
     int enc, channels;
     long srate;
@@ -173,12 +173,12 @@ bool MPG123Decoder::seek(size_t ms_offset, bool ms, bool mayrestart)
     }
 }
 
-size_t MPG123Decoder::getSampleOffset()
+size_t FMPG123Decoder::getSampleOffset()
 {
     return mpg123_tell(MPG123);
 }
 
-size_t MPG123Decoder::getSampleLength()
+size_t FMPG123Decoder::getSampleLength()
 {
     off_t len = mpg123_length(MPG123);
     return (len > 0) ? len : 0;

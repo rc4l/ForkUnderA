@@ -78,6 +78,8 @@ test("a run loads each file after the pk3, at the size asked, and says which fol
   assert.deepEqual(got, { log: "MAP01 - Test\nparity 1\n", dir: path.join(f.dir, "try2") });
   assert.match(fs.readFileSync(path.join(got.dir, "uzdoom.ini"), "utf8"), /win_w=1280\nwin_h=720/);
   assert.deepEqual(runUzdoomIn({ exe: f.exe, map: "MAP01", chain: "quit", dir: path.join(f.dir, "one"), run: () => {}, tries: 1 }), { log: "", dir: path.join(f.dir, "one") });
+  runUzdoomIn({ exe: f.exe, map: "MAP01", chain: "quit", dir: path.join(f.dir, "ini"), run: () => {}, tries: 1, ini: "[Extra]\nk=v\n" });
+  assert.equal(fs.readFileSync(path.join(f.dir, "ini", "uzdoom.ini"), "utf8"), `${uzdoomIni()}[Extra]\nk=v\n`);
 });
 
 // [Doruk-Aksoy] UZDoom runs on the backend asked for, by vid_preferbackend's value, and refuses one it does not have.
