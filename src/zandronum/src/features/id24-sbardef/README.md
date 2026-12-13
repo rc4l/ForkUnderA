@@ -17,7 +17,9 @@ UZDoom has none of it.
   mono font steps each glyph by its 0 glyph's width or its widest glyph's; a proportional one by each glyph's own. `maxlength` clamps
   the value, the minus taking one digit's room, as Woof does.
 - **Conditions and numbers** (`ComputeSbarConditions`, `ComputeSbarNumber`): weapons and ammo by their DeHackEd numbers
-  (`DEH_WeaponForNumber`, `DEH_AmmoForNumber`), matching a mod's replacement of them; slots by the player's weapon slots; items by their
+  (`DEH_WeaponForNumber`, `DEH_AmmoForNumber`), matching a mod's replacement of them, and ID24's fuel (`ID24Fuel`) as ID24's number
+  0x90000000, which id24res.wad's bar asks for (`ComputeSbarAmmoIndex`), while Legacy of Rust's asks for cells (2), which its DEHACKED
+  has `ID24Fuel` replace (features/mbf21); slots by the player's weapon slots; items by their
   ID24 pickup type (keys, the backpack, the armor class `ComputeArmorClass` reads from what the armor saves, the computer map, the
   powerups, god mode as invulnerability). The feature level is 7, as Woof's is. A condition number the spec does not have holds.
 - **Face**: the mug shot of the stock bar, with its damage tint; the face background is `STFBANY` in the player's colour.

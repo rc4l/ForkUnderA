@@ -120,6 +120,11 @@ for its fire mode. A negative or zero count is the ammo use, never a gift.
   weapon class's message takes that class's tag (`ComputeDehPickupTag`). Legacy of Rust re-skins the plasma rifle and BFG
   with the ID24 Incinerator's and Calamity Blade's messages, so switching to them names those; before, the field was
   unknown and the switch showed Plasma Rifle and BFG 9000. UZDoom reads neither field.
+- A patched pickup given the message of an engine item of its kind that no thing number reaches is replaced by that item
+  (`ComputeDehStandIn`, `FinishDehPatch`), as a DECORATE `replaces` would, unless a mod already replaced either one. Legacy of
+  Rust's plasma rifle, BFG, cell and cell pack become the ID24 Incinerator, Calamity Blade, fuel can and fuel tank. Before,
+  `give all` gave both weapons of each pair, and the re-skins ran on cells while the ID24 weapons ran on fuel. UZDoom gives
+  both.
 - A key a patch touched, which becomes a `DehackedPickup`, is still an automap key with its lock's colour (uzdoom@7b30f9350,
   `ComputeAutomapDrawsKey`). Before, the automap skipped it.
 - Once DeHackEd patches add sounds (DSDHacked's placeholders), a map's own SNDINFO is refused, as its reparse of the

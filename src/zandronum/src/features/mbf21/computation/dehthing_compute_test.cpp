@@ -96,3 +96,35 @@ TEST(DehThing, NoTagComesFromNoMatchAnUntaggedMatchOrADisagreement)
 	EXPECT_EQ("", ComputeDehPickupTag(donors, "$GOTLONGE"));
 	EXPECT_EQ("", ComputeDehPickupTag({}, "$GOTTWIN"));
 }
+
+// [Doruk-Aksoy] Legacy of Rust's re-skinned plasma rifle, BFG and cells gave "give all" two Incinerators and two Calamity Blades on two ammo types.
+TEST(DehThing, AReSkinnedItemIsTheEngineItemOfItsKindWhoseMessageItGot)
+{
+	const std::vector<DehStandIn> items = {
+		{ "$ID24_GOTINCINERATOR", DEH_ITEM_WEAPON },
+		{ "$ID24_GOTCALAMITYBLADE", DEH_ITEM_WEAPON },
+		{ "$ID24_GOTFUELCAN", DEH_ITEM_AMMO },
+		{ "$ID24_GOTFUELTANK", DEH_ITEM_AMMO },
+	};
+	EXPECT_EQ(0, ComputeDehStandIn(items, DEH_ITEM_WEAPON, "$id24_gotincinerator"));
+	EXPECT_EQ(1, ComputeDehStandIn(items, DEH_ITEM_WEAPON, "$ID24_GOTCALAMITYBLADE"));
+	EXPECT_EQ(2, ComputeDehStandIn(items, DEH_ITEM_AMMO, "$ID24_GOTFUELCAN"));
+	EXPECT_EQ(3, ComputeDehStandIn(items, DEH_ITEM_AMMO, "$ID24_GOTFUELTANK"));
+}
+
+// [Doruk-Aksoy] A weapon is never swapped for ammo, nor anything for an item two classes claim.
+TEST(DehThing, NoStandInForAnotherKindNoMatchOrSeveral)
+{
+	const std::vector<DehStandIn> items = {
+		{ "$GOTFUEL", DEH_ITEM_AMMO },
+		{ "$GOTTWIN", DEH_ITEM_WEAPON },
+		{ "$GOTTWIN", DEH_ITEM_WEAPON },
+		{ "$GOTCHARM", DEH_ITEM_OTHER },
+	};
+	EXPECT_EQ(-1, ComputeDehStandIn(items, DEH_ITEM_WEAPON, "$GOTFUEL"));
+	EXPECT_EQ(-1, ComputeDehStandIn(items, DEH_ITEM_WEAPON, "$GOTTWIN"));
+	EXPECT_EQ(-1, ComputeDehStandIn(items, DEH_ITEM_WEAPON, "$GOTNOTHING"));
+	EXPECT_EQ(3, ComputeDehStandIn(items, DEH_ITEM_OTHER, "$GOTCHARM"));
+	EXPECT_EQ(-1, ComputeDehStandIn(items, DEH_ITEM_NONE, "$GOTCHARM"));
+	EXPECT_EQ(-1, ComputeDehStandIn({}, DEH_ITEM_AMMO, "$GOTFUEL"));
+}

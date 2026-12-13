@@ -37,6 +37,19 @@ struct DehTagDonor
 // [Doruk-Aksoy] The tag of the one weapon whose pickup message the patch gave, so Legacy of Rust's re-skinned plasma rifle is the Incinerator; empty for none or a disagreement.
 std::string ComputeDehPickupTag(const std::vector<DehTagDonor> &donors, const std::string &pickupMessage);
 
+// [Doruk-Aksoy] What an inventory item is, as a stand-in must be the same; NONE for a thing that is no inventory.
+enum DehItemKind { DEH_ITEM_NONE, DEH_ITEM_WEAPON, DEH_ITEM_AMMO, DEH_ITEM_OTHER };
+
+// [Doruk-Aksoy] An item class no thing number reaches (the ID24 weapons and fuel), which a patched item may name by its pickup message.
+struct DehStandIn
+{
+	std::string pickupMessage;
+	DehItemKind kind;
+};
+
+// [Doruk-Aksoy] The index of the one item of `kind` whose pickup message the patch gave a re-skinned item, which then replaces it as DECORATE would; -1 for none or several.
+int ComputeDehStandIn(const std::vector<DehStandIn> &items, DehItemKind kind, const std::string &pickupMessage);
+
 }} // namespace zx::mbf21
 
 #endif

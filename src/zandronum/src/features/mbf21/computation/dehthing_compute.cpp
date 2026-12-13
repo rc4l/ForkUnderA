@@ -74,4 +74,20 @@ std::string ComputeDehPickupTag(const std::vector<DehTagDonor> &donors, const st
 	return found;
 }
 
+int ComputeDehStandIn(const std::vector<DehStandIn> &items, DehItemKind kind, const std::string &pickupMessage)
+{
+	int found = -1;
+	if (kind == DEH_ITEM_NONE)
+		return -1;
+	for (size_t i = 0; i < items.size(); ++i)
+	{
+		if (items[i].kind != kind || !dehthing_SameText(items[i].pickupMessage, pickupMessage))
+			continue;
+		if (found >= 0)
+			return -1;
+		found = (int)i;
+	}
+	return found;
+}
+
 }} // namespace zx::mbf21
