@@ -48,7 +48,8 @@ TEST(EffectsCompute, ActionKindsByName)
 	EXPECT_EQ(ComputeActionKind("A_Fade"), ActionKind::Refused);
 	EXPECT_EQ(ComputeActionKind("A_FadeOutX"), ActionKind::Refused);
 	EXPECT_EQ(ComputeActionKind("ACS_NamedExecuteAlways"), ActionKind::Script);
-	EXPECT_EQ(ComputeActionKind("acs_namedexecute"), ActionKind::Script);
+	EXPECT_EQ(ComputeActionKind("acs_namedexecutealways"), ActionKind::Script);
+	EXPECT_EQ(ComputeActionKind("ACS_NamedExecute"), ActionKind::Refused);
 	EXPECT_EQ(ComputeActionKind("ACS_NamedExecuteWithResult"), ActionKind::Script);
 	EXPECT_EQ(ComputeActionKind("ACS_NamedTerminate"), ActionKind::Refused);
 	EXPECT_EQ(ComputeActionKind(NULL), ActionKind::Refused);
@@ -101,7 +102,8 @@ TEST(EffectsCompute, TokensGiveTakeAndReachAsInventoryDoes)
 
 TEST(EffectsCompute, ScriptArgsByName)
 {
-	EXPECT_EQ(ComputeScriptArgs("ACS_NamedExecute").script, 0);
+	EXPECT_EQ(ComputeScriptArgs("ACS_NamedExecuteAlways").script, 0);
+	EXPECT_EQ(ComputeScriptArgs("ACS_NamedExecute").script, -1);
 	EXPECT_EQ(ComputeScriptArgs("acs_namedexecutealways").map, 1);
 	EXPECT_EQ(ComputeScriptArgs("ACS_NamedExecuteWithResult").map, -1);
 	EXPECT_EQ(ComputeScriptArgs("A_FadeOut").script, -1);
@@ -204,6 +206,26 @@ TEST(EffectsCompute, AnActorWithAMaterialOfItsOwnIsKept)
 	EXPECT_TRUE(ComputeOwnMaterial(2, 0, 3));
 	EXPECT_TRUE(ComputeOwnMaterial(0, 0, 3));
 	EXPECT_TRUE(ComputeOwnMaterial(3, 1, 3));
+}
+
+TEST(EffectsCompute, ACrashIsCalledOnTheFloorUnlessAMissileMovesThere)
+{
+	EXPECT_FALSE(ComputeCrashCalled(false, false, false));
+	EXPECT_TRUE(ComputeCrashCalled(false, false, true));
+	EXPECT_TRUE(ComputeCrashCalled(false, true, true));
+	EXPECT_TRUE(ComputeCrashCalled(true, false, true));
+	EXPECT_FALSE(ComputeCrashCalled(true, true, true));
+	EXPECT_FALSE(ComputeCrashCalled(true, false, false));
+}
+
+TEST(EffectsCompute, OnlyAnUncrashedCorpseCrashes)
+{
+	EXPECT_TRUE(ComputeCrashes(false, true, false, false, false));
+	EXPECT_TRUE(ComputeCrashes(false, false, true, false, false));
+	EXPECT_FALSE(ComputeCrashes(false, false, false, false, false));
+	EXPECT_FALSE(ComputeCrashes(true, true, false, false, false));
+	EXPECT_FALSE(ComputeCrashes(false, true, false, true, false));
+	EXPECT_FALSE(ComputeCrashes(false, true, false, false, true));
 }
 
 TEST(EffectsCompute, ARefusedSpawnRefusesItsSpawnersUpTheChain)
@@ -414,6 +436,37 @@ TEST(EffectsCompute, GroundFriction)
 	y = 0x1000;
 	ComputeGroundFriction(x, y, U / 2);
 	EXPECT_EQ(y, 0x800);
+}
+
+TEST(EffectsCompute, AFirstTicScriptWaitsUnlessItsResultIsWanted)
+{
+	EXPECT_TRUE(ComputeDefersScript(false, 0, true));
+	EXPECT_TRUE(ComputeDefersScript(false, kDeferredScriptArgs, true));
+	EXPECT_FALSE(ComputeDefersScript(false, kDeferredScriptArgs + 1, true));
+	EXPECT_FALSE(ComputeDefersScript(false, -1, true));
+	EXPECT_FALSE(ComputeDefersScript(true, 0, true));
+	EXPECT_FALSE(ComputeDefersScript(false, 0, false));
+}
+
+TEST(EffectsCompute, CompactingKeepsTheLivingInOrder)
+{
+	EXPECT_EQ(ComputeCompactedIndexes({}), std::vector<long>());
+	EXPECT_EQ(ComputeCompactedIndexes({ false, true, false, true, false }), (std::vector<long>{ 0, -1, 1, -1, 2 }));
+	EXPECT_EQ(ComputeCompactedIndexes({ true, true }), (std::vector<long>{ -1, -1 }));
+}
+
+TEST(EffectsCompute, AMissileAimedAtAPointerNeedsOne)
+{
+	EXPECT_EQ(ComputeSpawnAimArg("A_CustomMissile"), 4);
+	EXPECT_EQ(ComputeSpawnAimArg("a_custommissile"), 4);
+	EXPECT_EQ(ComputeSpawnAimArg("A_SpawnItemEx"), -1);
+	EXPECT_EQ(ComputeSpawnAimArg(NULL), -1);
+	EXPECT_TRUE(ComputeSpawnNeedsPointer(true, 0));
+	EXPECT_TRUE(ComputeSpawnNeedsPointer(true, 1));
+	EXPECT_FALSE(ComputeSpawnNeedsPointer(true, 2));
+	EXPECT_FALSE(ComputeSpawnNeedsPointer(true, 2 | 8));
+	EXPECT_TRUE(ComputeSpawnNeedsPointer(true, 3));
+	EXPECT_TRUE(ComputeSpawnNeedsPointer(false, 2));
 }
 
 TEST(EffectsCompute, AnEffectThrustsOnlyItself)

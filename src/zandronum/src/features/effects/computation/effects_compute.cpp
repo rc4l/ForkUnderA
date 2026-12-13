@@ -30,7 +30,7 @@ const NamedKind kActions[] =
 	{ "A_StopSounds", ActionKind::Plain },
 	{ "A_SpawnItem", ActionKind::Spawner }, { "A_SpawnItemEx", ActionKind::Spawner }, { "A_CustomMissile", ActionKind::Spawner },
 	{ "A_Countdown", ActionKind::Countdown }, { "A_Die", ActionKind::Die },
-	{ "ACS_NamedExecute", ActionKind::Script }, { "ACS_NamedExecuteAlways", ActionKind::Script },
+	{ "ACS_NamedExecuteAlways", ActionKind::Script },
 	{ "ACS_NamedExecuteWithResult", ActionKind::Script },
 	{ "A_SetGravity", ActionKind::Plain }, { "A_Gravity", ActionKind::Plain }, { "A_LowGravity", ActionKind::Plain },
 	{ "A_NoGravity", ActionKind::Plain },
@@ -48,10 +48,10 @@ const NamedToken kTokens[] =
 
 struct NamedScript { const char *name; ScriptArgs args; };
 
-// [Doruk-Aksoy] Each takes the script's name first, and all but the result's form the map second.
+// [Doruk-Aksoy] Each takes the script's name first, and the Always form the map second; ACS_NamedExecute is refused, its one-at-a-time rule shared with every actor.
 const NamedScript kScripts[] =
 {
-	{ "ACS_NamedExecute", { 0, 1 } }, { "ACS_NamedExecuteAlways", { 0, 1 } }, { "ACS_NamedExecuteWithResult", { 0, -1 } },
+	{ "ACS_NamedExecuteAlways", { 0, 1 } }, { "ACS_NamedExecuteWithResult", { 0, -1 } },
 };
 
 bool SameName(const char *a, const char *b)
@@ -135,6 +135,30 @@ bool ComputeSelfSpecial(bool specialConstant, int special, bool tidConstant, int
 	return specialConstant && ComputeSelfSpecialTidArg(special) >= 0 && tidConstant && tid == 0;
 }
 
+bool ComputeDefersScript(bool wantResult, int argcount, bool firstTic)
+{
+	return firstTic && !wantResult && argcount >= 0 && argcount <= kDeferredScriptArgs;
+}
+
+std::vector<long> ComputeCompactedIndexes(const std::vector<bool> &dead)
+{
+	std::vector<long> out(dead.size(), -1);
+	long kept = 0;
+	for (size_t i = 0; i < dead.size(); i++)
+		if (!dead[i]) out[i] = kept++;
+	return out;
+}
+
+int ComputeSpawnAimArg(const char *name)
+{
+	return name != NULL && SameName(name, "A_CustomMissile") ? 4 : -1;
+}
+
+bool ComputeSpawnNeedsPointer(bool flagsConstant, int flags)
+{
+	return !flagsConstant || (flags & 3) != 2;
+}
+
 bool ComputeTokenUsable(bool itemConstant, bool plainInventory, bool ownerConstant, int owner)
 {
 	return itemConstant && plainInventory && ownerConstant && owner == 0;
@@ -203,6 +227,16 @@ bool ComputeDrawsApart(bool eligible, bool named)
 bool ComputeOwnMaterial(int material, int slot, int classMaterial)
 {
 	return slot != 0 || material != classMaterial;
+}
+
+bool ComputeCrashCalled(bool zMoves, bool missile, bool onFloor)
+{
+	return onFloor && (!zMoves || !missile);
+}
+
+bool ComputeCrashes(bool dontCorpse, bool corpse, bool killed, bool crashed, bool iceCorpse)
+{
+	return !dontCorpse && (corpse || killed) && !crashed && !iceCorpse;
 }
 
 void ComputeRefuseSpawners(std::vector<bool> &eligible, const std::vector<std::vector<size_t>> &spawns)

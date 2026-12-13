@@ -49,6 +49,9 @@ void Forget();
 // [Doruk-Aksoy] From AActor::Destroy: true when the actor is the stand-in of a record running now, whose record ends instead.
 bool DestroyStandIn(AActor *actor);
 
+// [Doruk-Aksoy] From P_StartScript: queues a script the running record starts in its first tic for after the pool's next tick, false when it runs now instead.
+bool DeferScript(int script, const int *args, int argcount, int flags);
+
 // [Doruk-Aksoy] Whether this actor stands in for a record running now, which A_Countdown and A_Die end by EndStandIn.
 bool IsStandIn(const AActor *actor);
 
