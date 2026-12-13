@@ -116,7 +116,7 @@ std::deque<EffectClass> g_classes;
 #define ZX_EFFECT_FIELDS(F) \
 	F(x) F(y) F(z) F(PrevX) F(PrevY) F(PrevZ) F(velx) F(vely) F(velz) F(floorz) F(ceilingz) \
 	F(alpha) F(scaleX) F(scaleY) F(angle) F(PrevAngle) F(pitch) F(roll) F(PrevRoll) \
-	F(RenderStyle) F(flags) F(renderflags) F(Translation) F(tics) F(reactiontime) \
+	F(RenderStyle) F(flags) F(flags3) F(flags6) F(health) F(DamageType) F(renderflags) F(Translation) F(tics) F(reactiontime) \
 	F(bouncecount) F(BounceFlags) F(sprite) F(frame) F(state) F(Sector) F(subsector) F(floorpic) F(ceilingpic) F(gravity)
 
 // [Doruk-Aksoy] Those the render record takes from the effect over its class's.
@@ -135,6 +135,7 @@ struct Effect
 	int tokens[kEffectTokens];   // [Doruk-Aksoy] each of its class's tokens' amount, 0 for none
 	unsigned serial;   // [Doruk-Aksoy] its render id, given at its first take
 	bool noDelay;      // [Doruk-Aksoy] its first tic still owes a NoDelay spawn state its action
+	bool fresh;        // [Doruk-Aksoy] in its first tic, which its actor would tick after the scripts' turn
 	bool dead;
 };
 
@@ -144,6 +145,9 @@ size_t g_oldest = 0;          // [Doruk-Aksoy] no live record before this index
 AActor *g_standIn = NULL;     // [Doruk-Aksoy] the stand-in running a record's action now
 size_t g_running = 0;         // [Doruk-Aksoy] and that record's index
 std::vector<AActor *> g_spawned;   // [Doruk-Aksoy] what that action spawned
+// [Doruk-Aksoy] A script a record started in its first tic, run after the pool's next tick, as its actor's would run at the next tic's script turn.
+struct QueuedScript { size_t record; int script; int flags; int argcount; int args[kDeferredScriptArgs]; };
+std::vector<QueuedScript> g_scripts;
 bool g_ticking = false;
 bool g_judgedAll = false;
 bool g_judgedLevel = false;
@@ -233,6 +237,15 @@ void JudgeState(const FState &s, ClassFacts &facts, FString &detail, EffectClass
 		return;
 	}
 	if (kind != ActionKind::Spawner) return;
+	const int aimArg = ComputeSpawnAimArg(name);
+	FxExpression *aim = aimArg < 0 ? NULL : StateParams.Get(s.ParameterIndex - 1 + aimArg);
+	const bool aimConstant = aim == NULL || aim->isConstant();
+	if (aimArg >= 0 && ComputeSpawnNeedsPointer(aimConstant, aim != NULL && aimConstant ? aim->EvalExpression(NULL).GetInt() : 0))
+	{
+		if (!facts.refusedAction) detail.Format(" (%s aimed at a pointer)", name);
+		facts.refusedAction = true;
+		return;
+	}
 	FxExpression *x = StateParams.Get(s.ParameterIndex - 1);
 	const PClass *spawned = (x != NULL && x->isConstant()) ? x->EvalExpression(NULL).GetClass() : NULL;
 	if (spawned == NULL || !(GetDefaultByType(spawned)->fua_flags & FUAF_EFFECT)) facts.spawnsActor = true;
@@ -430,6 +443,7 @@ void Adopt(AActor *a)
 	}
 	e.serial = zx::gamecopy::kNoId;
 	e.noDelay = (a->flags7 & MF7_HANDLENODELAY) != 0;
+	e.fresh = true;
 	e.dead = false;
 	g_pool.push_back(e);
 	g_live++;
@@ -694,11 +708,12 @@ bool MoveZ(size_t i, fixed_t oldFloorz)
 	return Run(i, [](AActor *a) { EndStandIn(a); });
 }
 
-// [Doruk-Aksoy] The movers of AActor::Tick for one point: false when the effect ended.
-bool Move(size_t i)
+// [Doruk-Aksoy] The movers of AActor::Tick for one point, crash told whether Tick would call Crash after: false when the effect ended.
+bool Move(size_t i, bool &crash)
 {
 	Effect &e = g_pool[i];
 	const AActor *d = e.cls->defaults;
+	crash = false;
 	if (d->flags5 & MF5_NOINTERACTION)
 	{
 		e.x += e.velx;
@@ -717,7 +732,10 @@ bool Move(size_t i)
 		moved.velx = fixed_t::FromRaw(vx);
 		moved.vely = fixed_t::FromRaw(vy);
 	}
-	return MoveZ(i, oldFloorz);
+	const bool zMoves = moved.velz != 0 || moved.z != moved.floorz, missile = !!(moved.flags & MF_MISSILE);
+	if (!MoveZ(i, oldFloorz)) return false;
+	crash = ComputeCrashCalled(zMoves, missile, g_pool[i].z <= g_pool[i].floorz);
+	return true;
 }
 
 void RunNoDelay(AActor *a)
@@ -730,7 +748,7 @@ void RunNoDelay(AActor *a)
 	else a->state->CallAction(a, a);
 }
 
-// [Doruk-Aksoy] AActor::Tick for one record: its interpolation start, the freeze, its movers, a NoDelay spawn state, then its state's tics.
+// [Doruk-Aksoy] AActor::Tick for one record: its interpolation start, the freeze, its movers and a landed corpse's crash, a NoDelay spawn state, then its state's tics.
 void TickOne(size_t i, bool frozen)
 {
 	Effect &e = g_pool[i];
@@ -740,7 +758,11 @@ void TickOne(size_t i, bool frozen)
 	e.PrevAngle = e.angle;
 	e.PrevRoll = e.roll;
 	if (frozen && !(e.cls->defaults->flags5 & MF5_NOTIMEFREEZE)) return;
-	if (!Move(i)) return;
+	bool crash;
+	if (!Move(i, crash)) return;
+	const Effect &moved = g_pool[i];
+	if (crash && ComputeCrashes(!!(moved.flags6 & MF6_DONTCORPSE), !!(moved.flags & MF_CORPSE), !!(moved.flags6 & MF6_KILLED), !!(moved.flags3 & MF3_CRASHED), !!(moved.flags & MF_ICECORPSE))
+		&& !Run(i, [](AActor *a) { a->Crash(); })) return;
 	if (g_pool[i].noDelay)
 	{
 		g_pool[i].noDelay = false;
@@ -752,6 +774,16 @@ void TickOne(size_t i, bool frozen)
 
 void Compact()
 {
+	if (!g_scripts.empty())
+	{
+		std::vector<bool> dead(g_pool.size());
+		for (size_t i = 0; i < g_pool.size(); i++) dead[i] = g_pool[i].dead;
+		const std::vector<long> moved = ComputeCompactedIndexes(dead);
+		size_t queued = 0;
+		for (QueuedScript &q : g_scripts)
+			if (moved[q.record] >= 0) { q.record = size_t(moved[q.record]); g_scripts[queued++] = q; }
+		g_scripts.resize(queued);
+	}
 	size_t kept = 0;
 	for (size_t i = 0; i < g_pool.size(); i++)
 		if (!g_pool[i].dead) g_pool[kept++] = g_pool[i];
@@ -794,9 +826,22 @@ void Tick()
 	const RunScope scope(true);
 	g_ticking = true;
 	const bool frozen = (level.flags2 & LEVEL2_FROZEN) != 0;
+	std::vector<QueuedScript> due;
+	due.swap(g_scripts);
 	// [Doruk-Aksoy] By index, since a record an action spawns joins the end and ticks this same pass.
-	for (size_t i = 0; i < g_pool.size(); i++)
-		if (!g_pool[i].dead) TickOne(i, frozen);
+	size_t i = 0;
+	const auto tickNew = [&i, frozen]() {
+		for (; i < g_pool.size(); i++)
+		{
+			if (!g_pool[i].dead) TickOne(i, frozen);
+			g_pool[i].fresh = false;
+		}
+	};
+	tickNew();
+	// [Doruk-Aksoy] Then last tic's first-tic scripts, at the scripts' turn after the actors, and what they spawned.
+	for (const QueuedScript &q : due)
+		if (!g_pool[q.record].dead) Run(q.record, [&q](AActor *a) { P_StartScript(a, NULL, q.script, NULL, q.args, q.argcount, q.flags | ACS_WANTRESULT); });
+	tickNew();
 	g_ticking = false;
 	Compact();
 	ZX_COUNT("sim/fxpool_live", "records", g_live);
@@ -808,6 +853,7 @@ namespace {
 void Drop()
 {
 	g_pool.clear();
+	g_scripts.clear();
 	g_live = 0;
 	g_oldest = 0;
 	g_spawned.clear();
@@ -855,6 +901,15 @@ bool StandInToken(const AActor *self, const PClass *type, int *&slot)
 	Effect &e = g_pool[g_running];
 	for (size_t k = 0; k < e.cls->tokens.size() && k < kEffectTokens; k++)
 		if (e.cls->tokens[k] == type) slot = &e.tokens[k];
+	return true;
+}
+
+bool DeferScript(int script, const int *args, int argcount, int flags)
+{
+	if (g_standIn == NULL || !ComputeDefersScript((flags & ACS_WANTRESULT) != 0, argcount, g_pool[g_running].fresh)) return false;
+	QueuedScript q = { g_running, script, flags, argcount, {} };
+	for (int k = 0; k < argcount; k++) q.args[k] = args[k];
+	g_scripts.push_back(q);
 	return true;
 }
 

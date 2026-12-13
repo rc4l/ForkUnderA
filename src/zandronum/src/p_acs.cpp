@@ -14250,9 +14250,13 @@ int P_StartScript (AActor *who, line_t *where, int script, const char *map, cons
 				}
 			}
 
-			// [Doruk-Aksoy] features/effects: an effect record's script runs now, while its stand-in holds the record.
+			// [Doruk-Aksoy] features/effects: an effect record's script waits for the pool's next tick as its actor's would, else runs now while its stand-in holds the record.
 			if (zx::effects::IsStandIn(who))
+			{
+				if (zx::effects::DeferScript(script, args, argcount, flags))
+					return true;
 				flags |= ACS_WANTRESULT;
+			}
 
 			DLevelScript *runningScript = P_GetScriptGoing (who, where, script,
 				scriptdata, module, args, argcount, flags);
