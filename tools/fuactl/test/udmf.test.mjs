@@ -721,6 +721,34 @@ test("the command-safety template ships a script and both menu kinds trying atex
   assert.match(judgeCommandSafetyFrom("x", { listed: "", refusals: 2, saved: { ...saved, exists: false } }).line, /which is not there/);
 });
 
+test("the options-search template judges each menu step it read and the cvar the found row changed", async () => {
+  const { buildOptionsSearchWad, judgeOptionsSearchFrom, cvarValue } = await import("../scenarios/optionssearch.mjs");
+  assert.ok(readWad(buildOptionsSearchWad()).some((l) => l.name === "MAP01"));
+  assert.equal(cvarValue('"am_rotate" is "1"'), "1");
+  assert.equal(cvarValue("nothing"), null);
+  const good = {
+    opened: ["OPTIONS", "Search type to filter, * and ? match anything", "Customize Controls"],
+    found: ["OPTIONS", "Search am_rotate 1 found", "AUTOMAP OPTIONS", "Rotate automap Off"],
+    before: "0", after: "1",
+    cleared: ["OPTIONS", "Search type to filter", "Customize Controls"],
+    submenu: ["FIELD OF VIEW", "Field of View 90"],
+    back: ["OPTIONS", "Searchfield of view 2 found", "FUA OPTIONS", "Field of View", "FIELD OF VIEW", "Field of View 90"],
+    controls: ["CUSTOMIZE CONTROLS", "Search weapnext 1 found", "Weapons", "Next weapon WheelDown"],
+  };
+  assert.equal(judgeOptionsSearchFrom("x", good).failed, 0);
+  const faults = (over) => judgeOptionsSearchFrom("x", { ...good, ...over }).line;
+  assert.match(faults({ opened: ["OPTIONS", "Customize Controls"] }), /has no search row/);
+  assert.match(faults({ found: ["Search am_rotate 1 found"] }), /did not find Rotate automap/);
+  assert.match(faults({ found: ["Search am_rotate 2 found", "AUTOMAP OPTIONS", "Rotate automap Off"] }), /did not count 1 found/);
+  assert.match(faults({ found: [...good.found, "Customize Controls"] }), /own rows stayed/);
+  assert.match(faults({ after: "0" }), /left am_rotate at 0 \(was 0\)/);
+  assert.match(faults({ before: null }), /left am_rotate/);
+  assert.match(faults({ cleared: ["Rotate automap Off"] }), /did not bring the Options menu back/);
+  assert.match(faults({ submenu: ["Search field of view", "Field of View"] }), /did not open it/);
+  assert.match(faults({ back: ["FIELD OF VIEW"] }), /did not return to the results/);
+  assert.match(faults({ controls: [...good.controls, "Rotate automap Off"] }), /did not keep to its own rows/);
+});
+
 test("the translation-change template recolours its tagged pillar from MAP01's start and redefines the colours only when puked, MAP02 starting in them", async () => {
   const { buildTranslationChangeWad, GREEN, RED } = await import("../scenarios/translationchange.mjs");
   const buf = buildTranslationChangeWad();
