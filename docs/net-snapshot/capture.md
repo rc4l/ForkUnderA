@@ -315,6 +315,9 @@ Mirror spawns (the client reads these too):
 - `IsClientScriptState`: a frame whose action is `A_ClientsideACSExecute`, which a mirror runs even
   in a class whose parameter expression runs a special, working its name and arguments out as a
   legacy client's copy did.
+- `MirrorRunsCall`: one call of a `{ }` block a mirror runs, made there only when a mirror runs it
+  in a frame of its own (a spawner, a client mark, `A_ClientsideACSExecute` or `A_Jump`);
+  `blocks.cpp` skips any other, its result left true as a legacy copy's gated action leaves it.
 - `IsJumpDrawState`, `JumpDrawStates`, `JumpDrawScope`, `ClassMirrorRuns`: `A_Jump`'s synced
   draw (`ComputeJumpDraw`, `ComputeJumpPick`, `ComputeJumpCall` and `ComputeJumpRoll`, in
   `computation/jumpdraw_compute.h`). On a snapshot server, not under compat_oldrandom and in no
@@ -425,7 +428,7 @@ holds at 0 unless the props carry it, and how the server writes them:
   alike. The capture sends each word off the class's by its index (`SNAP_PROPS4_USERVARS`), one
   past `SNAP_PROPS_USERVARS_MAX` counted as truncated.
 - `MirrorTakesUserVars`: whether a mirror of such a class leaves a setter's write to the props,
-  as a `{ }` block that spawns runs every call it holds and would step the told value again;
+  as a `{ }` block that spawns runs its assignments on it and would step the told value again;
   A_SetUserVar's four (`thingdef_codeptr.cpp`) and a block's assignment (`blocks.cpp`) ask it.
 - `NoteUserVarWrite`: a write on the server, with the value before and after, from A_SetUserVar
   and the three like it (`thingdef_codeptr.cpp`), `SetUserVariable`, `SetUserArray` and

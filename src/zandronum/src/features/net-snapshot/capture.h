@@ -69,7 +69,7 @@ void NoteUserVarWrite( const AActor *pActor, int source, bool isFloat, double be
 bool UserVarWords( const PClass *pType, unsigned int &first, unsigned int &words );
 
 // [Kaori-Chani] Whether a write to pActor's user variable is left to the props: on a mirror of a
-// class whose words they carry, as a { } block that spawns runs every call on it.
+// class whose words they carry, as a { } block that spawns runs its assignments on it.
 bool MirrorTakesUserVars( const AActor *pActor );
 
 // [Kaori-Chani] AScriptedMarine::SetSprite's new override, which no legacy command sends, held
@@ -370,6 +370,9 @@ bool ClassMirrorRuns(const PClass *pType);
 // runs, which a mirror runs, and the states it may jump to, up to max, their count returned.
 bool IsJumpDrawState(const FState *pState);
 int JumpDrawStates(const FState *pState, AActor *pActor, FState **pOut, int max);
+// [Kaori-Chani] Whether a mirror makes one call of a { } block it runs: a spawner's, a client
+// mark's, A_ClientsideACSExecute or A_Jump, as in a frame of its own.
+bool MirrorRunsCall(const FState *pCall);
 // [Doruk-Aksoy] Reads a frame whose action is several calls (a DECORATE { } block): how many, one as a frame of its own, and the one an actor is running; features/decorate-blocks installs it.
 struct FrameCallReader
 {

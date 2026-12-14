@@ -2809,9 +2809,10 @@ moment it happens, so a 2-6 tic transient can be partly missed even when the eve
 - Only the nine spawner actions and the client marks run on a mirror. A client-side script that
   `ACS_Execute`, `ACS_NamedExecute` or `A_CallSpecial` starts comes from the server's actor, which
   sends `ACSScriptExecute`, and each client runs it with the mirror as its activator; a spawning
-  `{ }` block runs every call on a mirror but the `ACS_Named*` ones, which
-  `codeptr_NamedScriptHeld` refuses there, and an Actor method's change (`GiveInventory` and the
-  rest of `inventory.cpp`), which `ACTION_ChangeSide` leaves to the server's actor there.
+  `{ }` block makes on a mirror only the calls a mirror runs in a frame of their own
+  (`MirrorRunsCall`), so `A_GiveInventory` and the other code pointers act on the server's actor
+  alone, and an Actor method's change (`GiveInventory` and the rest of `inventory.cpp`) is
+  `ACTION_ChangeSide`'s to refuse there.
   `A_ClientsideACSExecute` is strictly client-side: it
   sends nothing, and a mirror runs it in plain frames and blocks alike (`IsClientScriptState`), as
   it runs a spawner: once a state and server tic, late where a record brings the branch, and a
@@ -2832,7 +2833,8 @@ moment it happens, so a 2-6 tic transient can be partly missed even when the eve
   truncated), and such a mirror holds what it was told, its setters skipped even in a `{ }`
   block that spawns. A mirror reaching a frame before the props of the tic that stepped it reads
   the value before. Any other class's mirror starts at the class default, 0, and steps one only
-  in a `{ }` block that spawns, which runs every call it holds.
+  by an assignment in a `{ }` block that spawns, which skips `A_SetUserVar` as it skips any call a
+  mirror doesn't run.
 - At level 3 a non-player mirror's health is the server's, its class base plus the health group's
   difference (`ghost_TakeHealth`). Below level 3 the server sends `SetThingHealth` to the hidden
   legacy copy, so the mirror keeps the class default, which only client-side ACS could read.

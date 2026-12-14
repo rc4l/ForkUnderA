@@ -916,6 +916,14 @@ bool zx::netsnapshot::IsClientScriptState(const FState* pState)
 	return (pState != NULL) && (g_cosClientScript != NULL) && (pState->ActionFunc == g_cosClientScript);
 }
 
+bool zx::netsnapshot::MirrorRunsCall(const FState* pCall)
+{
+	if (IsSpawnerState(pCall))
+		return true;
+	snap_CosFindFuncs();
+	return (pCall != NULL) && (g_cosJump != NULL) && (pCall->ActionFunc == g_cosJump);
+}
+
 // The action's own tests, in its order (thingdef_codeptr.cpp ZX_SpawnProjectile): the client
 // gate on the raw class parameter, then the aim pointer (parameter 6) unless aim mode 2.
 int zx::netsnapshot::MissileNeedsAim(const AActor* pSelf, const FState* pState)

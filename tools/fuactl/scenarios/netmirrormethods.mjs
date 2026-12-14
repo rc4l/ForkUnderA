@@ -1,6 +1,5 @@
-// [Kaori-Chani] Two monsters whose rounds call Actor methods a mirror must not act on: exit 0 when
-// no client's mirror takes the inventory a spawning block gives and each client takes the branch
-// the server's FindInventory picks, one marker a round, which a record brings.
+// [Kaori-Chani] Three monsters whose rounds call what a mirror must not act on: exit 0 when no
+// client's mirror takes a token a spawning block gives and each takes the server's branch.
 //
 // usage:  node scenarios/netmirrormethods.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -11,13 +10,21 @@ import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
 import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 
-// [Kaori-Chani] The lanes: a spawning block that also calls GiveInventory, and a block whose
-// A_Jump sits behind FindInventory of a key the server's monster holds and its mirror lacks.
+export const TOKEN = "ZxMethToken", CALL_TOKEN = "ZxMethCallToken", KEY = "ZxMethKey";
+export const WRONG = "ZxMethHasnt";
+// [Kaori-Chani] The lanes, a monster each on its own row, a token being what the server gives the
+// monster and no client's mirror may take.
 export const LANES = [
-  { name: "give", actor: "ZxMethGive", ed: 20494, mark: "ZxMethGiveMark", y: 384 },
+  // [Kaori-Chani] A spawning block that also calls GiveInventory.
+  { name: "give", actor: "ZxMethGive", ed: 20494, mark: "ZxMethGiveMark", y: 384, token: TOKEN },
+  // [Kaori-Chani] A block whose A_Jump sits behind FindInventory of a key the server's monster
+  // holds and its mirror lacks.
   { name: "find", actor: "ZxMethFind", ed: 20495, mark: "ZxMethHas", y: 640 },
+  // [Kaori-Chani] A spawning block that also calls A_GiveInventory.
+  { name: "call", actor: "ZxMethCall", ed: 20496, mark: "ZxMethCallMark", y: 512,
+    token: CALL_TOKEN },
 ];
-export const TOKEN = "ZxMethToken", KEY = "ZxMethKey", WRONG = "ZxMethHasnt";
+export const TOKENS = LANES.filter((l) => l.token).map((l) => l.token);
 export const METH_TID = 32, ROUNDS = 20, LEAD_TICS = 350;
 // [Kaori-Chani] The server-only scripts each lane starts, and the find lane's branch, and the line
 // each logs.
@@ -38,20 +45,24 @@ export const STEP = 8;
 const spawn = (mark, i) => `A_SpawnItemEx("${mark}", ${STEP * i}, 0, 0, 0, 0, 0, 0, `
   + "SXF_NOCHECKPOSITION | SXF_CLIENTSIDE)";
 const after = (i) => (i + 1 < ROUNDS ? `R${i + 1}` : "Done");
+const markOf = (name) => LANES.find((l) => l.name === name).mark;
 
-// [Kaori-Chani] A round of each lane. Give: a spawning block gives the monster a token. Find: the
-// key held, the block jumps to H, whose marker is the round's; the fall-through spawns nothing.
+// [Kaori-Chani] A round of each lane, as its LANES entry says, with one marker a round, a jumping
+// block's fall-through spawning nothing.
 export const ROUND = {
   give: (i) => `  R${i}:\n    TROO A 6\n`
-    + `    TROO B 4 { ${spawn(LANES[0].mark, i)}; GiveInventory("${TOKEN}", 1); }\n`
+    + `    TROO B 4 { ${spawn(markOf("give"), i)}; GiveInventory("${TOKEN}", 1); }\n`
     + "    TROO C 8\n",
   find: (i) => `  R${i}:\n    TROO A 6\n`
     + `    TROO A 0 { if (FindInventory("${KEY}")) { return A_Jump(256, "H${i}"); } `
     + `return A_Jump(256, "N${i}"); }\n`
     + `    TROO A 12\n    Goto ${after(i)}\n`
     + `  H${i}:\n    TROO B 0 ACS_NamedExecute("${HAS_SCRIPT}", 0)\n`
-    + `    TROO B 4 ${spawn(LANES[1].mark, i)}\n    TROO C 8\n    Goto ${after(i)}\n`
+    + `    TROO B 4 ${spawn(markOf("find"), i)}\n    TROO C 8\n    Goto ${after(i)}\n`
     + `  N${i}:\n    TROO D 4 ${spawn(WRONG, i)}\n    TROO C 8\n    Goto ${after(i)}\n`,
+  call: (i) => `  R${i}:\n    TROO A 6\n`
+    + `    TROO B 4 { ${spawn(markOf("call"), i)}; A_GiveInventory("${CALL_TOKEN}", 1); }\n`
+    + "    TROO C 8\n",
 };
 
 const rounds = (lane) => Array.from({ length: ROUNDS }, (_, i) => ROUND[lane.name](i)).join("");
@@ -104,7 +115,7 @@ ${rounds(lane)}  Done:
 }
 `;
 
-export const DECORATE = item(TOKEN) + item(KEY) + LANES.map(actor).join("")
+export const DECORATE = [...TOKENS, KEY].map(item).join("") + LANES.map(actor).join("")
   + [...LANES.map((l) => l.mark), WRONG].map(marker).join("");
 
 export const STRINGS = [...LANES.flatMap((l) => [startLog(l), doneLog(l)]), HAS_LOG];
@@ -152,10 +163,12 @@ export function roundOf(row, lane) {
 }
 
 // [Kaori-Chani] What a machine's rows hold: each lane's markers by round with those naming none,
-// the wrong branch's markers, and the tokens and keys, those a client made apart.
+// the wrong branch's markers, each token held and made by a client, and the keys.
 export function tally(rows) {
+  const byToken = () => Object.fromEntries(TOKENS.map((k) => [k, 0]));
   const t = { rounds: Object.fromEntries(LANES.map((l) => [l.name,
-    { rounds: Array(ROUNDS).fill(0), stray: 0 }])), wrong: 0, tokens: 0, madeTokens: 0, keys: 0 };
+    { rounds: Array(ROUNDS).fill(0), stray: 0 }])), wrong: 0, held: byToken(), made: byToken(),
+  keys: 0 };
   for (const r of rows || []) {
     const lane = LANES.find((l) => l.mark === r.c);
     if (lane) {
@@ -164,9 +177,9 @@ export function tally(rows) {
       else t.rounds[lane.name].rounds[i] += 1;
     }
     if (r.c === WRONG) t.wrong += 1;
-    if (r.c === TOKEN) {
-      t.tokens += 1;
-      if (!r.netid && !r.mirror) t.madeTokens += 1;
+    if (TOKENS.includes(r.c)) {
+      t.held[r.c] += 1;
+      if (!r.netid && !r.mirror) t.made[r.c] += 1;
     }
     if (r.c === KEY) t.keys += 1;
   }
@@ -185,7 +198,7 @@ export function offRounds(m) {
 }
 
 // [Kaori-Chani] The server's faults: a lane not run once through, a find round that missed its
-// key, no token given, or a marker, which only a client makes.
+// key, a lane's token not given, or a marker, which only a client makes.
 export function serverFaults(text, t) {
   const faults = [];
   for (const l of LANES)
@@ -195,8 +208,8 @@ export function serverFaults(text, t) {
   if (lineCount(text, HAS_LOG) !== ROUNDS)
     faults.push(`its find lane took the key's branch ${lineCount(text, HAS_LOG)} times in `
       + `${ROUNDS} rounds`);
-  if (t.tokens < 1)
-    faults.push(`its give lane's monster holds no ${TOKEN}`);
+  for (const l of LANES.filter((x) => x.token && t.held[x.token] < 1))
+    faults.push(`its ${l.name} lane's monster holds no ${l.token}`);
   const marks = LANES.map((l) => made(t.rounds[l.name])).reduce((a, b) => a + b, 0) + t.wrong;
   if (marks)
     faults.push(`it made ${marks} markers, which only a client makes`);
@@ -207,8 +220,8 @@ export function serverFaults(text, t) {
 // marker for each of the server's rounds, with the rounds off one.
 export function clientFaults(t) {
   const faults = [];
-  if (t.madeTokens)
-    faults.push(`it made ${t.madeTokens} ${TOKEN}, which the server's monster alone holds`);
+  for (const k of TOKENS.filter((x) => t.made[x]))
+    faults.push(`it made ${t.made[k]} ${k}, which the server's monster alone holds`);
   if (t.wrong)
     faults.push(`it made ${t.wrong} ${WRONG}, the branch the server's key never takes`);
   for (const l of LANES) {
@@ -221,8 +234,9 @@ export function clientFaults(t) {
 }
 
 // [Kaori-Chani] A client's counts for the result line.
-export const clientCounts = (t) => `${made(t.rounds.give)} give, ${made(t.rounds.find)} has, `
-  + `${t.wrong} hasnt, ${t.madeTokens} tokens made, ${t.keys} keys`;
+export const clientCounts = (t) => `${made(t.rounds.give)} give, ${made(t.rounds.call)} call, `
+  + `${made(t.rounds.find)} has, ${t.wrong} hasnt, `
+  + `${TOKENS.reduce((n, k) => n + t.made[k], 0)} tokens made, ${t.keys} keys`;
 
 // [Kaori-Chani] Each lane's monster's net id on the server, by lane name, 0 where none stands.
 export function laneIds(rows) {

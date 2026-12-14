@@ -233,6 +233,20 @@ public:
 };
 
 
+// [Kaori-Chani] Whether a call runs on the block's actor: any on an actor, but on a snapshot mirror
+// only one a mirror runs (MirrorRunsCall), so A_GiveInventory and its kin act on the server alone.
+static bool CallRunsOn(const BlockRun &run, actionf_p func, int paramIndex)
+{
+	if ((run.self == nullptr) || ((run.self->NetworkFlags & NETFL_MIRROR) == 0))
+		return true;
+	if (run.calling == nullptr)
+		return false;
+	FState call = *run.calling;
+	call.ActionFunc = func;
+	call.ParameterIndex = paramIndex + 1;
+	return zx::netsnapshot::MirrorRunsCall(&call);
+}
+
 // [Doruk-Aksoy] An action function called in a block, its parameters in StateParams as a frame's are.
 class FxBlockCall : public FxExpression
 {
@@ -264,7 +278,8 @@ public:
 		run->lastResult = true;
 		AActor *const prevSelf = g_pSnapActionSelf;
 		g_pSnapActionSelf = run->self;
-		func(run->self, run->stateowner, run->calling, paramIndex, run->statecall);
+		if (CallRunsOn(*run, func, paramIndex))
+			func(run->self, run->stateowner, run->calling, paramIndex, run->statecall);
 		g_pSnapActionSelf = prevSelf;
 		run->inCall = wasInCall;
 		run->capturing = wasCapturing;
