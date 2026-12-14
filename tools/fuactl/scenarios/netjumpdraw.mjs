@@ -1,4 +1,4 @@
-// [Kaori-Chani] Four monsters whose rounds each draw A_Jump to a branch: exit 0 when each client
+// [Kaori-Chani] Five monsters whose rounds each draw A_Jump to a branch: exit 0 when each client
 // makes one marker for each branch the server took, and at level 3 each mirror draws for every
 // jumper and picks as the server's for the same tic and call.
 //
@@ -23,7 +23,8 @@ export const MORE = 350;
 export const ROOM = [1024, 1024];
 
 // [Kaori-Chani] The lanes, each a jumper class, its round's jump and its branch's marker: a plain
-// A_Jump, a random() chance, a block's returned jump, and a class that spawns nothing.
+// A_Jump, a random() chance, a block's returned jump, a class that spawns nothing, and a block
+// whose condition rolls random(), ending in a jump that never fires as its returns must agree.
 export const LANES = [
   { id: "plain", cls: "ZxJumper", ed: 20481, mark: "ZxJumpMark",
     jump: (i) => `A_Jump(${CHANCE}, "B${i}")` },
@@ -33,6 +34,9 @@ export const LANES = [
     jump: (i) => `{ return A_Jump(${CHANCE}, "B${i}"); }` },
   { id: "quiet", cls: "ZxJumpQuiet", ed: 20484, mark: null,
     jump: (i) => `A_Jump(${CHANCE}, "B${i}")` },
+  { id: "cond", cls: "ZxJumpCond", ed: 20485, mark: "ZxJumpCondMark",
+    jump: (i) => `{ if (random(0, 1)) { return A_Jump(256, "B${i}"); } `
+      + `return A_Jump(0, "B${i}"); }` },
 ];
 export const laneSpot = (k) => [256, 320 + 128 * k];
 

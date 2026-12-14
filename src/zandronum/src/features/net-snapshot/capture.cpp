@@ -3455,6 +3455,26 @@ zx::netsnapshot::JumpDrawScope::JumpDrawScope(const AActor* pSelf, const AActor*
 {
 	// [Kaori-Chani] Open even where unsynced, so an outer draw's rolls never reach this one's.
 	g_jdOpen = this;
+	Open(pSelf, pOwner);
+}
+
+zx::netsnapshot::JumpDrawScope::JumpDrawScope(const AActor* pSelf, const AActor* pOwner,
+	const FState* pBlock)
+	: pOuter(g_jdOpen), id(0), tic(0), call(0), rolls(0), bOpen(false), bClosed(false)
+{
+	g_jdOpen = this;
+	// [Kaori-Chani] By the frame alone, so both ends number the same blocks.
+	if ((snap_FrameCalls(pBlock) == 0)
+		|| ((snap_JumpDrawFrame(pBlock) == false) && (IsSpawnerState(pBlock) == false)))
+		return;
+	Open(pSelf, pOwner);
+	if (bOpen && fua_snap_debug_jumplog)
+		Printf("[jumpdraw] %s id %u tic %d call %u block gametic %d\n",
+			(NETWORK_GetState() == NETSTATE_SERVER) ? "server" : "mirror", id, tic, call, gametic);
+}
+
+void zx::netsnapshot::JumpDrawScope::Open(const AActor* pSelf, const AActor* pOwner)
+{
 	if ((pSelf == NULL) || (pOwner != pSelf) || (snap_JumpDrawOn() == false))
 		return;
 	if (NETWORK_GetState() == NETSTATE_SERVER)

@@ -844,7 +844,11 @@ static void ZxRunBlock(AActor *self, AActor *stateowner, FState *CallingState, i
 	run.hasValue = false;
 	BlockRun *const outer = g_run;
 	g_run = &run;
+	// [Kaori-Chani] net-snapshot's draw over a block a mirror runs whole, so a roll in its
+	// conditions draws by the hash in run order on both ends, closed before its jump is taken.
+	zx::netsnapshot::JumpDrawScope draw(self, run.stateowner, CallingState);
 	const BlockSignal signal = block->body->Exec(run);
+	draw.Close();
 	g_run = outer;
 
 	if (signal == kBlockStop && !block->warned)

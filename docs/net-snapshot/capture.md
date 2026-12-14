@@ -312,12 +312,15 @@ Mirror spawns (the client reads these too):
   that tic. The scope opens before `A_Jump`'s parameters, so a `random()`, `frandom()`,
   `randompick()` or `random2()` in them draws through the same hash, a roll number each
   (`JumpDrawRoll`, `JumpDrawByte` and `JumpDrawRandom2`, which `thingdef_expression.cpp`
-  calls), and closes before the jump, so the state jumped to rolls as stock. A mirror of any class
-  runs a frame of `A_Jump` alone, or a `{ }` block whose calls are `A_Jump` and calls a mirror runs,
-  its jump returned, unless `BlockMirrorRefuses` (a gated line special, or a returned state no call
-  gave); its step's tic comes from `MirrorDrawTic`, and it draws the same branch. `ClassMirrorRuns`
-  gives such a class's mirror a ring. The `A_JumpIf` actions and an inventory or weapon state's
-  `A_Jump` (its owner not the actor) still roll.
+  calls), and closes before the jump, so the state jumped to rolls as stock. A block a mirror runs
+  whole, one it may draw in or a spawner's, opens a scope over its whole run in `blocks.cpp`, with a
+  call number of its own and the `A_Jump` inside nesting its own, so a roll in its conditions or
+  calls draws through the hash in run order on both ends. A mirror of any class runs a frame of
+  `A_Jump` alone, or a `{ }` block whose calls are `A_Jump` and calls a mirror runs, its jump
+  returned, unless `BlockMirrorRefuses` (a gated line special, or a returned state no call gave);
+  its step's tic comes from `MirrorDrawTic`, and it draws the same branch. `ClassMirrorRuns` gives
+  such a class's mirror a ring. The `A_JumpIf` actions and an inventory or weapon state's `A_Jump`
+  (its owner not the actor) still roll.
 - `TracerTic`: `A_Tracer`'s clock, whose one tic in four smokes and, on the server, steers. On a
   snapshot server in no demo it is the game tic the frames carry in place of `level.time`, which
   moves only which tics home, and a mirror's is the tic of the step or record set running it, from

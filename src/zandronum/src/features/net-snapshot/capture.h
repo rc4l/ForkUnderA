@@ -86,6 +86,9 @@ class JumpDrawScope
 {
 public:
 	JumpDrawScope( const AActor *pSelf, const AActor *pOwner );
+	// [Kaori-Chani] A { } block's draw over its whole run, a call of its own, where a mirror runs
+	// the block whole: a frame it may draw A_Jump in or a spawner's.
+	JumpDrawScope( const AActor *pSelf, const AActor *pOwner, const FState *pBlock );
 	~JumpDrawScope();
 	// [Kaori-Chani] The jump's parameter or 0, else -1 for stock's roll.
 	int Pick( int count, int maxchance );
@@ -94,6 +97,7 @@ public:
 	// [Kaori-Chani] A roll as rng(mod)'s range by the draw's hash, false where it isn't synced.
 	bool Roll( int mod, int &out );
 private:
+	void Open( const AActor *pSelf, const AActor *pOwner );
 	JumpDrawScope	*pOuter;
 	unsigned int	id;
 	int				tic;
