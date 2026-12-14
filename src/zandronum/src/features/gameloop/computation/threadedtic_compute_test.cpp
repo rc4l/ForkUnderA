@@ -63,7 +63,7 @@ TEST(ThreadedTic, OnlyTheLastTicOfABatchIsDrawn)
 	EXPECT_TRUE(zx::gameloop::ComputeTicDrawn(-1));   // [rc4l] a lone tic outside any batch
 }
 
-// [Doruk-Aksoy] A client below about 12 fps ran its game at about 55% speed, held to three tics of input by a threaded loop it never runs.
+// [Doruk-Aksoy] A client below about 12 fps ran its game at about 55% speed, held to single player's three tics of input.
 TEST(ThreadedTic, OnlySinglePlayerRunsTicsThreaded)
 {
 	EXPECT_TRUE(zx::gameloop::ComputeTicsRunThreaded(true, false, false));
@@ -72,6 +72,7 @@ TEST(ThreadedTic, OnlySinglePlayerRunsTicsThreaded)
 	EXPECT_FALSE(zx::gameloop::ComputeTicsRunThreaded(false, false, false));
 	// [Doruk-Aksoy] So a client keeps the net layer's backlog.
 	EXPECT_EQ(34, zx::gameloop::ComputeTicBacklogLimit(34, zx::gameloop::ComputeTicsRunThreaded(true, true, false)));
+	EXPECT_FALSE(zx::gameloop::ComputeTicsRunThreaded(zx::gameloop::ComputeGameThreadEnabled(true, true, true), true, false)) << "a threaded client is paced by the server too";
 }
 
 // [rc4l] A threaded game owed tics only as fast as real time made input, up to a second of it, so an overloaded fight answered the player later and later.
@@ -101,4 +102,33 @@ TEST(ThreadedTic, AHeldGameRunsNoTicButAStepAskedFor)
 	EXPECT_EQ(0, zx::gameloop::ComputeHeldTics(true, false, 3));
 	EXPECT_EQ(1, zx::gameloop::ComputeHeldTics(true, true, 3));
 	EXPECT_EQ(0, zx::gameloop::ComputeHeldTics(true, true, 0));
+}
+
+// [Doruk-Aksoy] A client ran every tic inline on the main thread, so each frame carrying one missed a 144 Hz refresh.
+TEST(ThreadedTic, AClientFrameTakesTheGameThreadWhenSwitchedOnInGameOrATicIsInFlight)
+{
+	EXPECT_TRUE(zx::gameloop::ComputeClientThreadedFrame(true, true, false));
+	EXPECT_FALSE(zx::gameloop::ComputeClientThreadedFrame(true, false, false));
+	EXPECT_FALSE(zx::gameloop::ComputeClientThreadedFrame(false, true, false));
+	EXPECT_TRUE(zx::gameloop::ComputeClientThreadedFrame(false, false, true));
+}
+
+// [Doruk-Aksoy] A client switched off mid-game started its next tic on the game thread at every take-back, since only fua_gamethread was asked, so it never went back inline.
+TEST(ThreadedTic, AClientSwitchedOffStartsNoMoreTicsOnTheGameThread)
+{
+	EXPECT_FALSE(zx::gameloop::ComputeGameThreadEnabled(true, true, false));
+	EXPECT_TRUE(zx::gameloop::ComputeGameThreadEnabled(true, true, true));
+	EXPECT_FALSE(zx::gameloop::ComputeGameThreadEnabled(false, true, true)) << "fua_gamethread off holds a client inline too";
+	EXPECT_TRUE(zx::gameloop::ComputeGameThreadEnabled(true, false, false)) << "single player asks fua_gamethread alone";
+	EXPECT_FALSE(zx::gameloop::ComputeGameThreadEnabled(false, false, true));
+}
+
+// [Doruk-Aksoy] A packet applied at a frame's top while a tic ran on the game thread would change the world under it, and one left on the socket until the tic's start lost its arrival time.
+TEST(ThreadedTic, AClientParsesAtAFrameTopWithNoTicInFlightAndDefersBesideOne)
+{
+	using zx::gameloop::ClientPacketRead;
+	EXPECT_EQ(ClientPacketRead::Parse, zx::gameloop::ComputeClientPacketRead(true, false));
+	EXPECT_EQ(ClientPacketRead::Defer, zx::gameloop::ComputeClientPacketRead(true, true));
+	EXPECT_EQ(ClientPacketRead::None, zx::gameloop::ComputeClientPacketRead(false, false));
+	EXPECT_EQ(ClientPacketRead::None, zx::gameloop::ComputeClientPacketRead(false, true)) << "a client not in the game parses nothing, at the top or set aside";
 }

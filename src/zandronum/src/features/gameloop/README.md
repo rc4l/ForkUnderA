@@ -45,7 +45,8 @@ HUD recorded for the frames drawn beside it. It sits above `features/gamecopy`, 
 - `d_net.cpp` `TryRunTics`: each tic is `RunTic`; `Net_TicsDue` (the tics due, input taken, none run) and
   `Net_PendingLocalTurn` (the turn built and not yet shown, which `R_InterpolateView` adds beside a tic).
   `NetUpdate` holds the input made ahead to `ComputeTicBacklogLimit` while `TicsRunThreaded`, which
-  `ComputeTicsRunThreaded` keeps to single player, the only branch that runs `GameThreadFrame`.
+  `ComputeTicsRunThreaded` keeps to single player: a client or a server keeps the net layer's backlog, a
+  threaded client too, since the server paces its tics.
 - `d_main.cpp` `D_RunFrame`: `GameThreadFrame` first in the single-player branch, the frame-top work that can load
   wads or maps or answer RPCs only with no tic in flight, and `FinishInFlight` before a quit or a restart;
   `D_Display` defers a mode or view size change while one is in flight.
@@ -57,3 +58,13 @@ HUD recorded for the frames drawn beside it. It sits above `features/gamecopy`, 
   it over the same way.
 - `d_main.cpp` `D_RunFrame`'s single-player branch: `D_PrepareDisplay` (the render copy, its check and the console
   player's camera) in the handoff, then `D_Display` between `FrameBegins` and `FrameEnds`.
+- `d_main.cpp` `D_RunFrame`'s client branch: with `fua_client_gamethread` (dev mode) `ClientThreadedFrame` runs a
+  client's tics through `GameThreadFrame`; a client starts a threaded tic only while both switches are on
+  (`ComputeGameThreadEnabled`), so switching it off mid-game goes back inline at the next take-back, and the input
+  backlog is the net layer's either way (`ComputeTicsRunThreaded`). `ClientPacketsAtFrameTop` parses packets with no tic in flight and beside
+  one only sets them aside with their arrival (`ComputeClientPacketRead`, `network.cpp` `NETWORK_DeferPackets`);
+  `FinishTic` parses them at the take-back, before the fill (`ParseAtTakeBack`). These two alone decide when a
+  threaded client's packets are applied. Its tic's packet leaves after the next tic's `TickerBegin`, not at the
+  take-back's `TickerEnd` (`CLIENT_HoldTicSend`, `CLIENT_SendTicPacket`): the move went out a tic after it was made,
+  and the take-back parse's acks now ride the same packet. `D_PrepareDisplay` attaches a lagging client's notice
+  (`computation/clientlag_compute`), which `D_Display` made beside a tic in flight.

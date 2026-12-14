@@ -16,6 +16,11 @@ The game's UDP socket as tests drive it: a simulated ping and packet loss, set p
   for its next tic wakes as one arrives (`WaitForDatagram`) where it slept a millisecond at a time. Ping counts
   from arrival (`NETWORK_GetArrivalMS`), so a slow tick is not read as a client's lag (`netstall`). Parsing,
   sending and the simulated conditions stay on the main thread; a client reads its socket inline, as before.
+- A client whose tic runs on the game thread (`fua_client_gamethread`) does not parse beside it: each frame's top
+  sets every waiting datagram aside unparsed with its arrival (`NETWORK_DeferPackets`, the same `HeldPackets`
+  queue and 4096 cap; `net/deferred`, `net/deferred_dropped`), and `NETWORK_GetPackets` returns those first, with
+  `NETWORK_GetArrivalMS` their arrival, when the take-back parses them. A disconnect drops them
+  (`NETWORK_ForgetDeferredPackets`).
 - A server drops a datagram from its own game socket (its port, from loopback or its own address) before it reads
   it as a connection attempt (`ComputeFromOwnSocket`). A host's own browser asking after its server, as Continue
   does when the last server is the host's own address, had the server answer itself, take the answer for an

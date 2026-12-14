@@ -947,7 +947,10 @@ void NetUpdate (void)
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 		return;
 
-	GC::CheckGC();
+	{
+		ZX_ZONE("gc/check");   // [Doruk-Aksoy] the collector's step, timed apart from the input it runs beside
+		GC::CheckGC();
+	}
 
 	if (ticdup == 0)
 	{

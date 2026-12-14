@@ -160,6 +160,7 @@
 #include "features/latency/latency.h"   // [rc4l] latency/ counters
 #include "features/net-protocol/lineflags.h"   // [rc4l] the line flags a server sends
 #include "features/net-client/netclient.h"   // [rc4l] the packets applied, for the render copy
+#include "features/net-client/computation/parseclock_compute.h"   // [Doruk-Aksoy] ComputePongTime
 #include "features/net-client/rejoin.h"   // [rc4l] a player the map command sent back comes back playing
 #include "features/net-client/computation/packetheader_compute.h"   // [rc4l] a stray packet dropped, not stored
 #include "features/net-client/computation/movedrain_compute.h"   // [rc4l] the move buffers' drain
@@ -523,6 +524,8 @@ static	ULONG				g_ulNextPacketSlot;
 // waited for an earlier one, and how long.
 static	zx::netclient::ReliableHoldWindow	g_ReliableHolds;
 static	bool				g_bParsingReliable = false;
+// [Doruk-Aksoy] Whether CLIENT_EndTick leaves its packet for CLIENT_SendTicPacket, as a threaded client's take-back does.
+static	bool				g_bTicSendHeld = false;
 static	bool				g_bParseWaited = false;
 static	unsigned int		g_ulParseWaitedMS = 0;
 
@@ -531,7 +534,7 @@ static void client_BeginReliableParse( void )
 {
 	g_bParseWaited = g_bPacketWaits[g_ulNextPacketSlot];
 	g_ulParseWaitedMS = zx::netclient::ComputeWaitedMS( g_bParseWaited,
-		g_ulPacketArrivalMS[g_ulNextPacketSlot], I_MSTime( ));
+		g_ulPacketArrivalMS[g_ulNextPacketSlot], zx::netclient::ParseClockMS( ));
 	g_bParsingReliable = true;
 	zx::netclient::ComputeNotePacketParsed( g_ReliableHolds, g_bParseWaited, g_ulParseWaitedMS );
 }
@@ -894,6 +897,22 @@ void CLIENT_EndTick( void )
 		SendItemUse = NULL;
 	}
 
+	// [Doruk-Aksoy] A threaded client's take-back holds it for the next tic's start, so the take-back parse's acks ride it.
+	if ( g_bTicSendHeld == false )
+		CLIENT_SendTicPacket( );
+}
+
+//*****************************************************************************
+//
+void CLIENT_HoldTicSend( bool bHold )
+{
+	g_bTicSendHeld = bHold;
+}
+
+//*****************************************************************************
+//
+void CLIENT_SendTicPacket( void )
+{
 	// If there's any data in our packet, send it to the server.
 	if ( g_LocalBuffer.CalcSize() > 0 )
 		CLIENT_SendServerPacket( );
@@ -1318,6 +1337,8 @@ void CLIENT_GetPackets( void )
 			&& NETWORK_GetState() == NETSTATE_CLIENT
 			&& NETWORK_GetFromAddress().Compare( CLIENT_GetServerAddress() ))
 		{
+			// [Doruk-Aksoy] Everything this datagram's parse times reads its arrival, which a take-back parse comes up to a tic after.
+			const zx::netclient::SocketParseScope parseClock( NETWORK_GetArrivalMS( ));
 			// [KI] Ported from zandronum@173f74aa07b893e0c6451f6947ae20f45eb733c2: the receive statistic moved into the transport's decode, which knows the wire size and the encoding.
 #ifdef	_DEBUG
 			// Emulate packet loss for debugging.
@@ -1361,7 +1382,7 @@ void CLIENT_GetPackets( void )
 						break;
 				}
 				// [Kaori-Chani] A hold runs while a received packet still waits for an earlier one.
-				zx::netclient::ComputeNoteWaiting( g_ReliableHolds, I_MSTime( ),
+				zx::netclient::ComputeNoteWaiting( g_ReliableHolds, zx::netclient::ParseClockMS( ),
 					g_lHighestReceivedSequence > g_lLastParsedSequence );
 			}
 
@@ -1694,7 +1715,7 @@ bool CLIENT_ReadPacketHeader( BYTESTREAM_s *pByteStream )
 
 	// Save a bunch of information about this incoming packet.
 	// [Kaori-Chani] Its arrival too, and whether it waits for an earlier one, for the hold report.
-	g_ulPacketArrivalMS[g_ulPacketNum] = I_MSTime( );
+	g_ulPacketArrivalMS[g_ulPacketNum] = zx::netclient::ParseClockMS( );
 	g_bPacketWaits[g_ulPacketNum] = zx::netclient::ComputeReliableWaits( lSequence,
 		g_lLastParsedSequence );
 	g_lPacketBeginning[g_ulPacketNum] = g_lCurrentPosition;
@@ -2616,6 +2637,7 @@ void CLIENT_ProcessCommand( LONG lCommand, BYTESTREAM_s *pByteStream )
 					if ( i < 0 || i >= numsectors || !move )
 						break;
 
+					zx::netclient::NoteMapWrite( );   // [Doruk-Aksoy] voids the tic's end scan of the map
 					P_Scroll3dMidtex( &sectors[i], 0, move, ceiling );
 					break;
 				}
@@ -3050,6 +3072,8 @@ void CLIENT_QuitNetworkGame( const char *pszString )
 	// Clear out our copy of the server address.
 	g_AddressServer.Clear( );
 	CLIENT_SetConnectionState( CTS_DISCONNECTED );
+	// [Doruk-Aksoy] What was set aside beside a tic belongs to the connection that just ended.
+	NETWORK_ForgetDeferredPackets( );
 
 	// [rc4l] If this disconnect ended a join WE started, the browser takes it from here instead of
 	// leaving the player at a bare console with a stranger's WAD set loaded and one line of
@@ -3602,6 +3626,7 @@ sector_t *CLIENT_FindSectorByID( ULONG ulID )
 	if ( ulID >= static_cast<ULONG>(numsectors) )
 		return ( NULL );
 
+	zx::netclient::NoteMapWrite( );   // [Doruk-Aksoy] the spec's commands that name one write it, all but a sector's sounds
 	return ( &sectors[ulID] );
 }
 
@@ -3612,6 +3637,7 @@ line_t *CLIENT_FindLineByID( ULONG lineID )
 	if ( lineID >= static_cast<ULONG>( numlines ) )
 		return ( NULL );
 
+	zx::netclient::NoteMapWrite( );   // [Doruk-Aksoy] the spec's commands that name one write it, all but a sector's sounds
 	return ( &lines[lineID] );
 }
 
@@ -3622,6 +3648,7 @@ side_t *CLIENT_FindSideByID( ULONG sideID )
 	if ( sideID >= static_cast<ULONG>( numsides ) )
 		return ( NULL );
 
+	zx::netclient::NoteMapWrite( );   // [Doruk-Aksoy] the spec's commands that name one write it, all but a sector's sounds
 	return ( &sides[sideID] );
 }
 
@@ -3945,13 +3972,15 @@ void ServerCommands::Ping::Execute()
 {
 	// We send the time back to the server, so that it can tell how many milliseconds passed since it sent the
 	// ping message to us.
-	CLIENTCOMMANDS_Pong( time );
+	// [Doruk-Aksoy] Advanced by how long the datagram waited here, as a threaded client parses it up to a tic after it arrived.
+	CLIENTCOMMANDS_Pong( zx::netclient::ComputePongTime( time, zx::netclient::ParseClockMS( ), I_MSTime( )));
 }
 
 //*****************************************************************************
 //
 void ServerCommands::BeginSnapshot::Execute()
 {
+	zx::netclient::NoteMapWrite( );   // [Doruk-Aksoy] voids the tic's end scan of the map
 	// Display in the console that we're receiving a snapshot.
 	Printf( "Receiving snapshot...\n" );
 
@@ -7485,6 +7514,7 @@ void ServerCommands::MissileExplode::Execute()
 {
 	line_t *line;
 
+	zx::netclient::NoteMapWrite( );   // [Doruk-Aksoy] voids the tic's end scan of the map
 	if ( lineId >= 0 && lineId < numlines )
 		line = &lines[lineId];
 	else
@@ -7677,6 +7707,7 @@ void ServerCommands::SetSectorColor::Execute()
 //
 void ServerCommands::SetSectorColorByTag::Execute()
 {
+	zx::netclient::NoteMapWrite( );   // [Doruk-Aksoy] voids the tic's end scan of the map
 	int secnum;
 	FSectorTagIterator itr( tag );
 
@@ -7695,6 +7726,7 @@ void ServerCommands::SetSectorFade::Execute()
 //
 void ServerCommands::SetSectorFadeByTag::Execute()
 {
+	zx::netclient::NoteMapWrite( );   // [Doruk-Aksoy] voids the tic's end scan of the map
 	int secnum;
 	FSectorTagIterator itr( tag );
 
@@ -7737,6 +7769,7 @@ void ServerCommands::SetSectorRotation::Execute()
 //
 void ServerCommands::SetSectorRotationByTag::Execute()
 {
+	zx::netclient::NoteMapWrite( );   // [Doruk-Aksoy] voids the tic's end scan of the map
 	int secnum;
 	FSectorTagIterator itr( tag );
 
@@ -7898,6 +7931,7 @@ void ServerCommands::StopSectorLightEffect::Execute()
 //
 void ServerCommands::DestroyAllSectorMovers::Execute()
 {
+	zx::netclient::NoteMapWrite( );   // [Doruk-Aksoy] voids the tic's end scan of the map
 	// [Kaori-Chani] features/net-snapshot: the reset's writes are done, so the window the
 	// client opened at G_ResetMap closes here, ahead of the teardown below.
 	zx::netsnapshot::MoverResetEnd( );
@@ -8041,6 +8075,7 @@ void ServerCommands::SetLineTextureByID::Execute()
 		int linenum;
 		FLineIdIterator itr( lineID );
 
+		zx::netclient::NoteMapWrite( );   // [Doruk-Aksoy] voids the tic's end scan of the map
 		while (( linenum = itr.Next( )) >= 0 )
 			client_SetLineTextureHelper( &lines[linenum], side, position, texture );
 	}
@@ -8070,6 +8105,7 @@ void ServerCommands::SetLineTextureOffset::Execute()
 //
 void ServerCommands::SetLineTextureOffsetByID::Execute()
 {
+	zx::netclient::NoteMapWrite( );   // [Doruk-Aksoy] voids the tic's end scan of the map
 	P_ExecuteSpecial( Line_SetTextureOffset, NULL, NULL, false, lineID,(int)( XOffset),(int)( YOffset), side, flags );
 }
 
@@ -8089,6 +8125,7 @@ void ServerCommands::SetLineTextureScale::Execute()
 //
 void ServerCommands::SetLineTextureScaleByID::Execute()
 {
+	zx::netclient::NoteMapWrite( );   // [Doruk-Aksoy] voids the tic's end scan of the map
 	P_ExecuteSpecial( Line_SetTextureScale, NULL, NULL, false, lineID,(int)( XScale),(int)( YScale), side, flags );
 }
 
@@ -8145,6 +8182,7 @@ void ServerCommands::ACSScriptExecute::Execute()
 		line = NULL;
 	else
 		line = &lines[lineid];
+	zx::netclient::NoteMapWrite( );   // [Doruk-Aksoy] voids the tic's end scan of the map
 
 	int args[4] = { arg0, arg1, arg2, arg3 };
 	P_StartScript( activator, line, scriptNum, mapname, args, 4, ( backSide ? ACS_BACKSIDE : 0 ) | ( always ? ACS_ALWAYS : 0 ) );
@@ -9171,6 +9209,7 @@ static void client_DoDoor( BYTESTREAM_s *pByteStream )
 		pSector = &sectors[lSectorID];
 	else
 		return;
+	zx::netclient::NoteMapWrite( );   // [Doruk-Aksoy] voids the tic's end scan of the map
 
 	// Since we still want to receive direction as a byte, but -1 can't be represented in byte
 	// form, adjust the value into something that can be represented.
@@ -9313,6 +9352,7 @@ static void client_DoFloor( BYTESTREAM_s *pByteStream )
 		return;
 
 	pSector = &sectors[lSectorID];
+	zx::netclient::NoteMapWrite( );   // [Doruk-Aksoy] voids the tic's end scan of the map
 
 	// If the sector already has activity, don't override it.
 	if ( pSector->floordata )
@@ -9520,6 +9560,7 @@ static void client_BuildStair( BYTESTREAM_s *pByteStream )
 		return;
 
 	sector_t *sector = &sectors[SectorID];
+	zx::netclient::NoteMapWrite( );   // [Doruk-Aksoy] voids the tic's end scan of the map
 
 	// If the sector already has activity, don't override it.
 	if ( sector->floordata )
@@ -9605,6 +9646,7 @@ static void client_DoCeiling( BYTESTREAM_s *pByteStream )
 		return;
 
 	pSector = &sectors[lSectorID];
+	zx::netclient::NoteMapWrite( );   // [Doruk-Aksoy] voids the tic's end scan of the map
 
 	pCeiling = new DCeiling( pSector, lSpeed, 0, lSilent );
 	// [Kaori-Chani] features/net-snapshot: legacy-made, so a mover gate-on drops it.
@@ -9773,6 +9815,7 @@ static void client_DoPlat( BYTESTREAM_s *pByteStream )
 		return;
 
 	pSector = &sectors[lSectorID];
+	zx::netclient::NoteMapWrite( );   // [Doruk-Aksoy] voids the tic's end scan of the map
 
 	// Create the plat, and set all its attributes that were read in.
 	pPlat = new DPlat( pSector );
@@ -9939,6 +9982,7 @@ static void client_DoElevator( BYTESTREAM_s *pByteStream )
 		return;
 
 	pSector = &sectors[lSectorID];
+	zx::netclient::NoteMapWrite( );   // [Doruk-Aksoy] voids the tic's end scan of the map
 
 	// Create the elevator, and set all its attributes that were read in.
 	pElevator = new DElevator( pSector );
@@ -10052,6 +10096,7 @@ static void client_DoPillar( BYTESTREAM_s *pByteStream )
 		return;
 
 	pSector = &sectors[lSectorID];
+	zx::netclient::NoteMapWrite( );   // [Doruk-Aksoy] voids the tic's end scan of the map
 
 	// Create the pillar, and set all its attributes that were read in.
 	pPillar = new DPillar( pSector );
@@ -10142,6 +10187,7 @@ static void client_DoWaggle( BYTESTREAM_s *pByteStream )
 		return;
 
 	pSector = &sectors[lSectorID];
+	zx::netclient::NoteMapWrite( );   // [Doruk-Aksoy] voids the tic's end scan of the map
 
 	// [Kaori-Chani] features/net-snapshot: a snapshot-driven predecessor whose GONE this
 	// command overtook, which would otherwise keep the plane.
@@ -10982,6 +11028,7 @@ static void client_AdjustPusher( BYTESTREAM_s *pByteStream )
 //
 void ServerCommands::ReplaceTextures::Execute()
 {
+	zx::netclient::NoteMapWrite( );   // [Doruk-Aksoy] voids the tic's end scan of the map
 	DLevelScript::ReplaceTextures( fromTexture, toTexture, textureFlags );
 }
 

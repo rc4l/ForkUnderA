@@ -11,7 +11,7 @@ namespace zx { namespace gameloop {
 // [rc4l] What decides a tic's schedule.
 struct ThreadedTicIn
 {
-	bool enabled;        // [rc4l] fua_gamethread
+	bool enabled;        // [rc4l] fua_gamethread, and for a client fua_client_gamethread (ComputeGameThreadEnabled)
 	bool inLevel;        // [rc4l] gamestate is GS_LEVEL
 	bool wipePending;    // [rc4l] a wipe starts or runs, which holds the tics back
 	bool automap;        // [rc4l] the automap, which draws the live map every frame
@@ -45,7 +45,7 @@ inline bool ComputeHeldFrame(bool finished, int now, int startedAt)
 // [rc4l] The most tics of input made ahead of the game while its tics run on the game thread, so an overloaded game slows rather than answering the player later and later; the net layer's own limit, BACKUPTICS/2-1, was a second of input.
 const int kThreadedTicBacklog = 3;
 
-// [Doruk-Aksoy] Whether this machine's tics run on the game thread: only d_main's single-player loop calls GameThreadFrame, so a client or a server keeps the net layer's backlog even where the schedule would allow it.
+// [Doruk-Aksoy] Whether this machine's tics run on the game thread: a client or a server keeps the net layer's backlog even when its tics run threaded, since the server paces them.
 inline bool ComputeTicsRunThreaded(bool threadedNow, bool client, bool server)
 {
 	return threadedNow && !client && !server;
@@ -80,6 +80,33 @@ inline int ComputeHeldTics(bool hold, bool stepAsked, int due)
 {
 	if (!hold) return due;
 	return stepAsked && due > 0 ? 1 : 0;
+}
+
+// [Doruk-Aksoy] Whether a client's frame takes the game-thread schedule: switched on and in the game, or a tic still in flight to take back.
+inline bool ComputeClientThreadedFrame(bool enabled, bool inGame, bool ticInFlight)
+{
+	return ticInFlight || (enabled && inGame);
+}
+
+// [Doruk-Aksoy] Whether tics may start on the game thread: fua_gamethread, and for a client fua_client_gamethread too, so switching it off ends the threaded run at the next take-back.
+inline bool ComputeGameThreadEnabled(bool gameThread, bool client, bool clientGameThread)
+{
+	return gameThread && (!client || clientGameThread);
+}
+
+// [Doruk-Aksoy] What a client does with the server's packets at a frame's top.
+enum class ClientPacketRead
+{
+	None,    // [Doruk-Aksoy] not in the game yet, so they wait on the socket
+	Parse,   // [Doruk-Aksoy] parsed now, as an inline client always does
+	Defer,   // [Doruk-Aksoy] a tic in flight: set aside with their arrival, parsed at its take-back
+};
+
+// [Doruk-Aksoy] In the game, a client parses at a frame's top unless a tic is in flight, which would see the world change under it.
+inline ClientPacketRead ComputeClientPacketRead(bool inGame, bool ticInFlight)
+{
+	if (!inGame) return ClientPacketRead::None;
+	return ticInFlight ? ClientPacketRead::Defer : ClientPacketRead::Parse;
 }
 
 }} // namespace zx::gameloop

@@ -123,6 +123,7 @@
 #include "features/dev-mode/devmode.h"   // [rc4l] a change of role opens or closes the dev-mode gate
 #include "features/stock-extras/computation/stockextras_compute.h"   // [Doruk-Aksoy] stock extras hash apart in the join checksum
 #include <cstddef>
+#include <climits>   // [Doruk-Aksoy] LLONG_MAX, every deferred datagram due
 #include <future>
 #include <mutex>
 #include <string>
@@ -245,6 +246,10 @@ static	USHORT			g_usLocalPort;
 static	ULONG			g_ulBoundInAddr = INADDR_ANY;
 // [rc4l] When the datagram NETWORK_GetPackets last returned arrived, on I_MSTime's clock.
 static	unsigned		g_ulArrivalMS = 0;
+// [Doruk-Aksoy] A client's datagrams set aside with a tic in flight on the game thread, each stamped as it arrived, read first by the next NETWORK_GetPackets.
+static	zx::nettransport::HeldPackets	g_DeferredInbound;
+// [Doruk-Aksoy] At most this many set aside, as many as a server's receive thread queues.
+static	const size_t	DEFERRED_INBOUND_CAPACITY = 4096;
 
 // Buffer for the Huffman encoding.
 static	UCHAR			g_ucHuffmanBuffer[131072];
@@ -1082,6 +1087,47 @@ static ULONG network_DecodeDatagram( LONG lNumBytes )
 	return ulDecoded;
 }
 
+// [Doruk-Aksoy] One datagram as it arrives, raw into g_ucHuffmanBuffer and From with g_ulArrivalMS set: its size, or 0 with none.
+static LONG network_ReceiveOne( sockaddr_storage &From, INT &iFromLength )
+{
+	LONG lNumBytes;
+
+	// [rc4l] features/net-transport: under a fake ping or loss, what is due goes out and the oldest due packet in is the one read.
+	if ( zx::nettransport::ConditionsOn( ))
+	{
+		network_SendHeldPackets( );
+		lNumBytes = network_TakeHeldInbound( From, iFromLength );
+	}
+	else
+	{
+		unsigned arrivalMs;
+		lNumBytes = network_ReceiveRaw( From, iFromLength, arrivalMs );
+		if ( lNumBytes > 0 )
+			g_ulArrivalMS = arrivalMs;
+	}
+
+	// [rc4l] Every packet in, for features/telemetry's net counters.
+	if ( lNumBytes > 0 )
+	{
+		ZX_COUNT( "net/bytes_in", "bytes", lNumBytes );
+		ZX_COUNT( "net/packets_in", "packets", 1 );
+	}
+	return lNumBytes;
+}
+
+// [Doruk-Aksoy] The oldest deferred datagram back into g_ucHuffmanBuffer and From, g_ulArrivalMS its arrival: its size, or 0 with none.
+static LONG network_TakeDeferred( sockaddr_storage &From, INT &iFromLength )
+{
+	zx::nettransport::HeldPacket held;
+	if ( !zx::nettransport::ComputeTakeDuePacket( g_DeferredInbound, LLONG_MAX, held ) || held.bytes.size( ) > sizeof( g_ucHuffmanBuffer ) || held.address.size( ) > sizeof( From ))
+		return 0;
+	memcpy( g_ucHuffmanBuffer, held.bytes.data( ), held.bytes.size( ));
+	memcpy( &From, held.address.data( ), held.address.size( ));
+	iFromLength = held.addressLength;
+	g_ulArrivalMS = static_cast<unsigned>( held.releaseMs );
+	return static_cast<LONG>( held.bytes.size( ));
+}
+
 int NETWORK_GetPackets( void )
 {
 	// [rc4l] The netcode runs on the main thread, where a server's tick and a client's inline tic read what arrives; untimed, since a server's wait polls it about 28 times a tic.
@@ -1102,28 +1148,53 @@ int NETWORK_GetPackets( void )
 	if ( g_NetworkSocket == INVALID_SOCKET )
 		return ( 0 );
 
-	// [rc4l] features/net-transport: under a fake ping or loss, what is due goes out and the oldest due packet in is the one read.
-	if ( zx::nettransport::ConditionsOn( ))
+	// [Doruk-Aksoy] What a client set aside while a tic ran arrived before anything still on the socket, so it is read first.
+	lNumBytes = network_TakeDeferred( SocketFrom, iSocketFromLength );
+	if ( lNumBytes <= 0 )
 	{
-		network_SendHeldPackets( );
-		lNumBytes = network_TakeHeldInbound( SocketFrom, iSocketFromLength );
-	}
-	else
-	{
-		unsigned arrivalMs;
-		lNumBytes = network_ReceiveRaw( SocketFrom, iSocketFromLength, arrivalMs );
-		if ( lNumBytes > 0 )
-			g_ulArrivalMS = arrivalMs;
-	}
-
-	// [rc4l] Every packet in, for features/telemetry's net counters.
-	if ( lNumBytes > 0 )
-	{
-		ZX_COUNT( "net/bytes_in", "bytes", lNumBytes );
-		ZX_COUNT( "net/packets_in", "packets", 1 );
+		iSocketFromLength = sizeof( SocketFrom );
+		lNumBytes = network_ReceiveOne( SocketFrom, iSocketFromLength );
 	}
 
 	return network_TakeDatagram( lNumBytes, SocketFrom );
+}
+
+//*****************************************************************************
+//
+void NETWORK_DeferPackets( void )
+{
+	ZX_SEAM_UNTIMED( "net/receive", Main );
+	if ( g_NetworkSocket == INVALID_SOCKET )
+		return;
+
+	for ( ;; )
+	{
+		sockaddr_storage	SocketFrom;
+		INT					iSocketFromLength = sizeof( SocketFrom );
+		const LONG lNumBytes = network_ReceiveOne( SocketFrom, iSocketFromLength );
+		// [Doruk-Aksoy] A socket error is reported as a parse would report it, and ends the drain as it ends one.
+		if ( lNumBytes <= 0 )
+		{
+			if ( lNumBytes < 0 )
+				network_TakeDatagram( lNumBytes, SocketFrom );
+			break;
+		}
+		if ( !zx::nettransport::ComputeAdmitDatagram( g_DeferredInbound, DEFERRED_INBOUND_CAPACITY ))
+		{
+			ZX_COUNT( "net/deferred_dropped", "packets", 1 );
+			continue;
+		}
+		zx::nettransport::ComputeHoldPacket( g_DeferredInbound, g_ulArrivalMS, 0, g_ucHuffmanBuffer, lNumBytes,
+			reinterpret_cast<const unsigned char *>( &SocketFrom ), iSocketFromLength );
+		ZX_COUNT( "net/deferred", "packets", 1 );
+	}
+}
+
+//*****************************************************************************
+//
+void NETWORK_ForgetDeferredPackets( void )
+{
+	g_DeferredInbound.queue.clear( );
 }
 
 //*****************************************************************************
