@@ -1095,28 +1095,29 @@ static bool ms_DrawReaches(const FState* p, const FState* pTo, AActor* pDrawer)
 	return false;
 }
 
+namespace {
+// [Kaori-Chani] The engine's states for ComputeMsReaches, a synced A_Jump reaching what it may
+// jump to where a drawer is given.
+struct MsReachOps
+{
+	AActor* pDrawer;
+	const FState* Next(const FState* p) const { return p->GetNextState(); }
+	int Tics(const FState* p) const { return p->Tics; }
+	bool Lands(const FState* p, const FState* pTo) const
+	{
+		return (pDrawer != NULL) && ms_DrawReaches(p, pTo, pDrawer);
+	}
+};
+}
+
 // Whether the default chain from pFrom can enter pTo within budget tics, a
 // doubt counting as reachable.
 // [Kaori-Chani] With pDrawer, a synced A_Jump on the way reaches what it may jump to.
 static bool ms_Reaches(const FState* pFrom, int ticsLeft, const FState* pTo, int budget,
 	AActor* pDrawer = NULL)
 {
-	if ((pFrom == NULL) || (ticsLeft < 0))
-		return false;
-	int spent = ticsLeft;
-	const FState* p = pFrom;
-	for (unsigned int n = 0; n < 64; ++n)
-	{
-		if (spent > budget)
-			return false;
-		p = p->GetNextState();
-		if ((p == NULL) || (p->Tics < 0))
-			return (p == pTo) && (p != NULL);
-		if ((p == pTo) || ((pDrawer != NULL) && ms_DrawReaches(p, pTo, pDrawer)))
-			return true;
-		spent += p->Tics;
-	}
-	return false;
+	const MsReachOps ops = { pDrawer };
+	return ComputeMsReaches(pFrom, ticsLeft, pTo, budget, ops);
 }
 
 namespace {
@@ -1159,7 +1160,8 @@ static bool ms_WalkedOn(const AActor* pActor, const FState* pWire, BYTE wireTics
 static int ms_BehindTicsLeft(const AActor* pActor)
 {
 	FState* target[1];
-	return (StateJumpTargets(pActor->state, pActor->GetClass(), target, 1) > 0) ? pActor->tics : 0;
+	return ComputeMsBehindTicsLeft(
+		StateJumpTargets(pActor->state, pActor->GetClass(), target, 1) > 0, pActor->tics);
 }
 
 // [Kaori-Chani] The tics p's default chain takes to enter it again, 0 where it doesn't come back.

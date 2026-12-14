@@ -517,14 +517,15 @@ TEST(SnapshotAnim, PsprEntryWalkLandsThroughZeroTicStatesOnly)
 }
 
 // [Kaori-Chani] The walk's int states by next, tics, range, Fast and Slow: 1 to 3 loop, 4 ends, 5
-// holds, 6 loops at zero tics, 7 to 9 are random, Fast and Slow, and 10 to 12 lead to them.
+// holds, 6 loops at zero tics, 7 to 9 are random, Fast and Slow, 10 to 12 lead to them, 13 to 5.
 namespace {
 struct AnimWalkInfo { int next, tics, range; bool fast, slow; };
 static const AnimWalkInfo animtest_Walks[] = { { 0, 0, 0, false, false },
 	{ 2, 4, 0, false, false }, { 3, 3, 0, false, false }, { 1, 5, 0, false, false },
 	{ 0, 2, 0, false, false }, { 5, -1, 0, false, false }, { 6, 0, 0, false, false },
 	{ 4, 2, 3, false, false }, { 4, 2, 0, true, false }, { 4, 2, 0, false, true },
-	{ 7, 1, 0, false, false }, { 8, 1, 0, false, false }, { 9, 1, 0, false, false } };
+	{ 7, 1, 0, false, false }, { 8, 1, 0, false, false }, { 9, 1, 0, false, false },
+	{ 5, 1, 0, false, false } };
 struct AnimWalkOps
 {
 	int Next(int s) const { return animtest_Walks[s].next; }
@@ -532,6 +533,14 @@ struct AnimWalkOps
 	int Range(int s) const { return animtest_Walks[s].range; }
 	bool Fast(int s) const { return animtest_Walks[s].fast; }
 	bool Slow(int s) const { return animtest_Walks[s].slow; }
+};
+// [Kaori-Chani] The same states for the reach, `lands` the one a synced draw takes to any state.
+struct AnimReachOps
+{
+	int lands;
+	int Next(int s) const { return animtest_Walks[s].next; }
+	int Tics(int s) const { return animtest_Walks[s].tics; }
+	bool Lands(int s, int) const { return s == lands; }
 };
 }
 
@@ -561,6 +570,39 @@ TEST(SnapshotAnim, AWalkStopsAtAnEndAHoldOrTheBound)
 	EXPECT_EQ(SNAP_WALK_CAPPED, flags);
 	EXPECT_EQ(0, ComputeWalkChain(0, 3, 9, false, false, flags, AnimWalkOps()));
 	EXPECT_EQ(0, flags);
+}
+
+// [Kaori-Chani] The reach walks the default chain within its budget, an end or a hold reaching only
+// itself, a draw reaching what it lands on, and a zero-tic loop nothing.
+TEST(SnapshotAnim, AReachWalksTheChainWithinItsBudget)
+{
+	const AnimReachOps ops = { 0 };
+	EXPECT_TRUE(ComputeMsReaches(1, 0, 2, 0, ops)) << "the next state";
+	EXPECT_TRUE(ComputeMsReaches(1, 0, 3, 4, ops)) << "past 2's 3 tics";
+	EXPECT_FALSE(ComputeMsReaches(1, 0, 3, 2, ops)) << "2's tics past the budget";
+	EXPECT_FALSE(ComputeMsReaches(1, 4, 2, 3, ops)) << "its tics left past the budget";
+	EXPECT_FALSE(ComputeMsReaches(0, 0, 1, 8, ops)) << "no state";
+	EXPECT_FALSE(ComputeMsReaches(1, -1, 2, 8, ops)) << "no tics left to count";
+	EXPECT_FALSE(ComputeMsReaches(4, 0, 1, 8, ops)) << "the chain ends";
+	EXPECT_FALSE(ComputeMsReaches(4, 0, 0, 8, ops)) << "an end is no state";
+	EXPECT_TRUE(ComputeMsReaches(13, 0, 5, 8, ops)) << "the hold it is after";
+	EXPECT_FALSE(ComputeMsReaches(13, 0, 1, 8, ops)) << "a hold it is not after";
+	EXPECT_FALSE(ComputeMsReaches(6, 0, 1, 8, ops)) << "a zero-tic loop";
+	const AnimReachOps draws = { 2 };
+	EXPECT_TRUE(ComputeMsReaches(1, 0, 9, 8, draws)) << "2's draw lands on it";
+}
+
+// [Kaori-Chani] A state naming no jump counts no tics left, so a record A_SetTics brought early
+// is behind, where a state the mirror may leave by its own draw keeps its tics (c44d2).
+TEST(SnapshotAnim, ABehindTestCountsNoTicsLeftInAStateNamingNoJump)
+{
+	const AnimReachOps ops = { 0 };
+	EXPECT_EQ(0, ComputeMsBehindTicsLeft(false, 4));
+	EXPECT_EQ(4, ComputeMsBehindTicsLeft(true, 4));
+	EXPECT_TRUE(ComputeMsReaches(1, ComputeMsBehindTicsLeft(false, 4), 2, 3, ops))
+		<< "its 4 class tics past the budget of 3, which A_SetTics may have cut";
+	EXPECT_FALSE(ComputeMsReaches(1, ComputeMsBehindTicsLeft(true, 4), 2, 3, ops))
+		<< "a state that may jump keeps them";
 }
 
 // [Kaori-Chani] A random duration crossed is flagged.

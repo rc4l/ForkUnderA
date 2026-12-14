@@ -44,6 +44,11 @@ bool zx::netsnapshot::ComputeMsSameRun(int clock, int recClock, int longest, int
 	return (apart <= longest + SNAP_MS_SLACK) && ((lap <= 0) || (apart < lap));
 }
 
+int zx::netsnapshot::ComputeMsBehindTicsLeft(bool bJumps, int ticsLeft)
+{
+	return bJumps ? ticsLeft : 0;
+}
+
 int zx::netsnapshot::ComputeMsRunSlack(int shortest)
 {
 	if (shortest < 0)

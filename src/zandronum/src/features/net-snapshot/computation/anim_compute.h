@@ -167,6 +167,10 @@ int ComputeMsRunSlack(int shortest);
 // behind test's tics or the slack if larger, and the tics the advance about to run owes.
 int ComputeMsEarlyBudget(int ageTics, int owedTics);
 
+// [Kaori-Chani] The tics a mirror's state has left for the behind test, none where it names no
+// jump, as the server may have cut it short by a call a mirror skips, such as A_SetTics.
+int ComputeMsBehindTicsLeft(bool bJumps, int ticsLeft);
+
 // [Kaori-Chani] Whether a mirror's advance runs its spawners ahead of a record waiting to be set:
 // not when the record names a known state no seed, rest, resync or reach explains, a jump.
 bool ComputeMsAdvanceSpawns(bool recordPending, bool wireKnown, bool seeded, bool restsAhead,
@@ -445,6 +449,29 @@ inline State ComputeWalkChain(State from, int ticsRemaining, int elapsedTics, bo
 	if (steps >= SNAP_WALK_MAX_STEPS)
 		flags |= SNAP_WALK_CAPPED;
 	return from;
+}
+
+// [Kaori-Chani] Whether the chain from `from`, ticsLeft in it, enters `to` within budget tics, a
+// held or ending state only where it is `to`, and one ops.Lands says reaches it reaching it.
+template <typename State, typename Ops>
+inline bool ComputeMsReaches(State from, int ticsLeft, State to, int budget, const Ops & ops)
+{
+	if ((from == State()) || (ticsLeft < 0))
+		return false;
+	int spent = ticsLeft;
+	State p = from;
+	for (unsigned int n = 0; n < 64; ++n)
+	{
+		if (spent > budget)
+			return false;
+		p = ops.Next(p);
+		if ((p == State()) || (ops.Tics(p) < 0))
+			return (p == to) && (p != State());
+		if ((p == to) || ops.Lands(p, to))
+			return true;
+		spent += ops.Tics(p);
+	}
+	return false;
 }
 
 // [Kaori-Chani] The tic a mirror in from, ticsLeft at clock, leaves `to` on its own walk, states

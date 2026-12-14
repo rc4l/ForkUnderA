@@ -746,8 +746,9 @@ state pointer:
 - `ComputeMsPush`, `ComputeMsResync`, `ComputeMsOldest`: record a state entered, test a record
   against the ring (entered within the state's longest duration and `SNAP_MS_SLACK` tics of the
   record), and read the oldest entry. `ms_Classify` keeps the behind and undecidable walks over the
-  real states; its behind walk counts no tics left in a state that names no jump
-  (`StateJumpTargets`), which the server may have cut short by a call a mirror skips (`A_SetTics`).
+  real states (`ComputeMsReaches`); its behind walk counts no tics left in a state that names no
+  jump (`StateJumpTargets`, `ComputeMsBehindTicsLeft`), which the server may have cut short by a
+  call a mirror skips (`A_SetTics`).
 - `ComputeShadowVerdict`: the loop census's verdict on a shadow against the wire's state, exact,
   behind, ahead or off-chain, each chain walked `SNAP_SHADOW_WALK` steps by the caller's successor
   function. `ComputeShadowBucket`: the census's gap bucket. `ghost_ShadowScore` advances the shadow
