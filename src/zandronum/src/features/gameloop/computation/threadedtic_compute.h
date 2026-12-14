@@ -45,6 +45,12 @@ inline bool ComputeHeldFrame(bool finished, int now, int startedAt)
 // [rc4l] The most tics of input made ahead of the game while its tics run on the game thread, so an overloaded game slows rather than answering the player later and later; the net layer's own limit, BACKUPTICS/2-1, was a second of input.
 const int kThreadedTicBacklog = 3;
 
+// [Doruk-Aksoy] Whether this machine's tics run on the game thread: only d_main's single-player loop calls GameThreadFrame, so a client or a server keeps the net layer's backlog even where the schedule would allow it.
+inline bool ComputeTicsRunThreaded(bool threadedNow, bool client, bool server)
+{
+	return threadedNow && !client && !server;
+}
+
 // [rc4l] How many tics of input may be made ahead of the game: the net layer's limit, held to kThreadedTicBacklog while tics run threaded.
 inline int ComputeTicBacklogLimit(int netLimit, bool threaded)
 {
