@@ -93,6 +93,7 @@ FGameConfigFile::FGameConfigFile (FIWadManager *iwad_man)
 	bModSetup = false;
 	bKeySetup = false;
 	FuaLastVersion = zx::configmigrate::ComputeConfigVersion( );	// [Doruk-Aksoy] No resets until DoGlobalSetup reads the config's version.
+	FuaSavedVersion = FuaLastVersion;
 	EnableMergeOnWrite ();	// [Doruk-Aksoy] features/config-merge: a server and its client share this file, and neither undoes the other's settings.
 	pathname = GetConfigPath (true);
 	ChangePathName (pathname);
@@ -413,17 +414,18 @@ void FGameConfigFile::DoGlobalSetup ()
 	if (SetSection ("LastRun"))
 	{
 		FuaLastVersion = zx::configmigrate::ComputeConfigLastVersion( GetValueForKey( "Version-fua" ));
-		ResetFuaDefaults( );
+		FuaSavedVersion = FuaLastVersion;
+		ResetFuaDefaults( FuaLastVersion );
 	}
 }
 
-// [Doruk-Aksoy] features/config-migrate: every cvar with a reset newer than the config's Version-fua goes back to its default.
-void FGameConfigFile::ResetFuaDefaults ()
+// [Doruk-Aksoy] features/config-migrate: every cvar with a reset newer than `version`, and all of `onlyFlags`, goes back to its default.
+void FGameConfigFile::ResetFuaDefaults (int version, DWORD onlyFlags)
 {
-	for ( const char *name : zx::configmigrate::ComputeConfigResets( FuaLastVersion ))
+	for ( const char *name : zx::configmigrate::ComputeConfigResets( version ))
 	{
 		FBaseCVar *var = FindCVar( name, NULL );
-		if ( var != NULL )
+		if ( var != NULL && ( var->GetFlags( ) & onlyFlags ) == onlyFlags )
 			var->ResetToDefault( );
 	}
 }
@@ -486,7 +488,7 @@ void FGameConfigFile::DoGameSetup (const char *gamename)
 		}
 	}
 	// [Doruk-Aksoy] The resets again once the game's own sections are read, where most archived cvars live (net_zstd_level), then never again this run.
-	ResetFuaDefaults( );
+	ResetFuaDefaults( FuaLastVersion );
 	FuaLastVersion = zx::configmigrate::ComputeConfigVersion( );
 	OkayToWrite = true;
 }
@@ -573,6 +575,8 @@ void FGameConfigFile::ReadNetVars ()
 			ReadCVars(CVAR_MOD|CVAR_SERVERINFO|CVAR_IGNORE);
 		}
 	}
+	// [Doruk-Aksoy] features/config-migrate: the server-info resets again, as this section was saved too and is read after DoGameSetup's.
+	ResetFuaDefaults( FuaSavedVersion, CVAR_SERVERINFO );
 }
 
 void FGameConfigFile::ReadRevealedBotsAndSkins ()

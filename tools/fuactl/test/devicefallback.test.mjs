@@ -7,12 +7,14 @@ import { CASES, DRAWN_COLOURS, builtApisOf, casesFor, frameColours, judgeFallbac
 import { writeInstanceIni } from "../src/launch.mjs";
 
 // [Doruk-Aksoy] The probe runs before any +set, so a pretended version reaches the engine through its ini.
-test("a launch's start cvars are written into its ini's global settings, after the video mode", () => {
+test("a launch's start cvars are written into its ini's global settings after the video mode, its sections after them", () => {
   const ini = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-ini-")), "fua-bridge.ini");
   writeInstanceIni(ini, { width: 640, height: 400, startCvars: { fua_dev_opengl_version: "4.1" } });
   assert.equal(fs.readFileSync(ini, "utf8"), "[GlobalSettings]\nvid_defwidth=640\nvid_defheight=400\nfullscreen=false\nfua_dev_opengl_version=4.1\n");
   writeInstanceIni(ini, { width: 640, height: 400 });
   assert.doesNotMatch(fs.readFileSync(ini, "utf8"), /fua_dev/);
+  writeInstanceIni(ini, { width: 640, height: 400, iniSections: { "Doom.LocalServerInfo": { sv_autocompat: false }, LastRun: { "Version-fua": 6 } } });
+  assert.equal(fs.readFileSync(ini, "utf8"), "[GlobalSettings]\nvid_defwidth=640\nvid_defheight=400\nfullscreen=false\n[Doom.LocalServerInfo]\nsv_autocompat=false\n[LastRun]\nVersion-fua=6\n");
   fs.rmSync(path.dirname(ini), { recursive: true, force: true });
 });
 

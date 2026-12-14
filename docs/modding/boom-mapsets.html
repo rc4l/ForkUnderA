@@ -89,9 +89,9 @@ tested it.</li>
 copies a model sector's type also copies its secret, so a secret made that way counts and the
 intermission's secret total can be reached.</li>
 </ul>
-<p>It is <strong>off by default</strong>, where UZDoom's is on, so a server's existing gameplay does not change.
-<strong>Turn it on for a Boom-compatible mapset</strong>, as UZDoom players will have played it that way. It
-changes nothing on UDMF or Hexen-format maps, nor in Heretic, Hexen or Strife.</p>
+<p>It is <strong>on by default</strong>, as in UZDoom, so Boom-compatible mapsets play the way UZDoom players know
+them. A config saved while the default was off takes the new default once. Set <code>sv_autocompat 0</code> to
+keep Zandronum's rules. It changes nothing on UDMF or Hexen-format maps, nor in Heretic, Hexen or Strife.</p>
 <h3 id="compat_emulatemikoportals">compat_emulatemikoportals</h3>
 <p>Vanilla stored heights in 16 bits, so an actor falling below -32768 wrapped round to the top of its
 sector. Some maps use this as a &quot;mikoportal&quot;: a pit that drops the player back in from the ceiling.
@@ -112,8 +112,9 @@ Doom II's did.</li>
 <li><code>compat_mbfmonstermove</code> also lets wind, currents and push points move monsters, as MBF did.</li>
 </ul>
 <h2 id="examples">Examples</h2>
-<p>A server hosting a Boom or MBF21 megawad:</p>
-<pre><code>sv_autocompat 1
+<p>A server hosting a Boom or MBF21 megawad needs no setting, as <code>sv_autocompat</code> is on by default. A server
+that wants Zandronum's rules on such maps instead:</p>
+<pre><code>sv_autocompat 0
 </code></pre>
 <p>A mapset that needs a stricter preset than its <code>COMPLVL</code> gives can also set <code>compatmode 8</code> (MBF21)
 or <code>compatmode 9</code> (MBF21 strict).</p>
