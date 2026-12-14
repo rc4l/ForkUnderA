@@ -769,7 +769,8 @@ bool zx::netsnapshot::MirrorSpawnAction(const FState* pState)
 		return false;
 	const bool* pKnown = g_msStateOk.CheckKey(pState);
 	const bool bOk = (pKnown != NULL) ? *pKnown
-		: (g_msStateOk[pState] = (OwnsSpecialExpression(FState::StaticFindStateOwner(pState)) == false));
+		: (g_msStateOk[pState] = IsClientScriptState(pState)
+			|| (OwnsSpecialExpression(FState::StaticFindStateOwner(pState)) == false));
 	if (bOk)
 	{
 		++g_msActions;
