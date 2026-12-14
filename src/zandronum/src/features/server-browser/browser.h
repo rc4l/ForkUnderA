@@ -282,6 +282,8 @@ bool			BROWSER_IsRechecking( ULONG ulServer );
 // engine version answered us perfectly, it just is not one we can play on today.
 bool			BROWSER_IsListable( ULONG ulServer );
 zx::VersionRelation	BROWSER_GetVersionRelation( ULONG ulServer );
+// [rc4l] What a JOIN refused over versions says: the server's version and ours, coloured apart, and why it refuses.
+FString			BROWSER_GetVersionRefusalNotice( ULONG ulServer );
 bool			BROWSER_IsLAN( ULONG ulServer );
 NETADDRESS_s	BROWSER_GetAddress( ULONG ulServer );
 const char		*BROWSER_GetHostName( ULONG ulServer );

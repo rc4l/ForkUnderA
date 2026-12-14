@@ -166,6 +166,62 @@ TEST(VersionRelation, OnlyTheSameVersionCanBeJoined)
 	EXPECT_FALSE(VersionRelationCanJoin(VersionRelation::Unknown));
 }
 
+// ---------------------------------------------------------------- the notice a refused JOIN shows
+
+// [rc4l] Stand-ins for the engine's colour escapes, so the notice's colouring reads plainly in the expectations.
+static std::string Notice(const std::string &theirs, const std::string &ours)
+{
+	return zx::ComputeVersionRefusalNotice(theirs, ours, "<gold>", "<blue>", "<plain>");
+}
+
+TEST(VersionRefusalNotice, NamesBothVersionsInTheirOwnColours)
+{
+	EXPECT_EQ("This server runs <gold>v0.3.1<plain> and you have <blue>v0.3.2<plain>\n\n"
+		"Connection refused: This server is running an outdated version of FUA.",
+		Notice("v0.3.1 on Linux 6.8.0", "v0.3.2"));
+}
+
+TEST(VersionRefusalNotice, AHigherServerAsksUsToUpdate)
+{
+	EXPECT_EQ("This server runs <gold>v0.3.3<plain> and you have <blue>v0.3.2<plain>\n\n"
+		"Connection refused: This server is running a higher version of FUA.\nPlease update.",
+		Notice("v0.3.3", "v0.3.2"));
+}
+
+TEST(VersionRefusalNotice, AnExperimentalServerIsNamedFirstEvenWhenWeRunOneToo)
+{
+	const std::string reason = "Connection refused: This server is running an experimental build.";
+	EXPECT_EQ("This server runs <gold>v0.3.2.crossplay.0<plain> and you have <blue>v0.3.2<plain>\n\n" + reason,
+		Notice("v0.3.2.crossplay.0 on Windows 10", "v0.3.2"));
+	EXPECT_EQ("This server runs <gold>v0.3.2.crossplay.1<plain> and you have <blue>v0.3.2.crossplay.0<plain>\n\n" + reason,
+		Notice("v0.3.2.crossplay.1", "v0.3.2.crossplay.0"));
+}
+
+TEST(VersionRefusalNotice, OurExperimentalBuildIsTheReasonWhenTheServerIsARelease)
+{
+	EXPECT_EQ("This server runs <gold>v0.3.2<plain> and you have <blue>v0.3.2.crossplay.0<plain>\n\n"
+		"Connection refused: You are running an experimental build.",
+		Notice("v0.3.2", "v0.3.2.crossplay.0"));
+}
+
+TEST(VersionRefusalNotice, AVersionWeCannotReadIsOnlyCalledDifferent)
+{
+	const std::string reason = "Connection refused: This server is running a different version.";
+	EXPECT_EQ("This server runs <gold>Zandronum<plain> and you have <blue>v0.3.2<plain>\n\n" + reason,
+		Notice("Zandronum 3.2", "v0.3.2"));
+	EXPECT_EQ("This server runs <gold>an unknown version<plain> and you have <blue>v0.3.2<plain>\n\n" + reason,
+		Notice("", "v0.3.2"));
+	EXPECT_EQ("This server runs <gold>v0.3.2<plain> and you have <blue>v0.3.2<plain>\n\n" + reason,
+		Notice("v0.3.2", "v0.3.2"));
+}
+
+TEST(VersionRefusalNotice, AWordBeforeAnyNumberIsNoSeries)
+{
+	// A string that opens with a word has no numbers for a series to follow, so it is unreadable rather than experimental.
+	EXPECT_EQ(std::string::npos, Notice("crossplay.0", "v0.3.2").find("experimental"));
+	EXPECT_EQ(std::string::npos, Notice("v0.3.", "v0.3.2").find("experimental"));
+}
+
 TEST(VersionRelation, OnlyWhatThePlayerCannotFixSinks)
 {
 	// Newer stays in place because updating reaches it; the other two do not move for anyone.

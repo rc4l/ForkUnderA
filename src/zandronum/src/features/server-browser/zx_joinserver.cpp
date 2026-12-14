@@ -600,9 +600,9 @@ static void StepJoinRecheck()
 		return;
 
 	g_recheckSlot = -1;
-	// [rc4l] A row greyed for its version answered too, so the notice says why it cannot be joined instead of that it went silent.
+	// [rc4l] A row greyed for its version answered too, so the notice names both versions instead of saying it went silent.
 	if ((step == JoinRecheckStep::Gone) && (BROWSER_GetActiveState((ULONG)lServer) == AS_VERSIONMISMATCH))
-		ShowBrowserNotice("That server runs a different version, so it can't be joined.");
+		ShowBrowserNotice(BROWSER_GetVersionRefusalNotice((ULONG)lServer).GetChars());
 	else if (step == JoinRecheckStep::Gone)
 		ShowBrowserNotice("That server is no longer answering.");
 	else

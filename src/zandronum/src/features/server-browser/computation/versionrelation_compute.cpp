@@ -17,9 +17,10 @@ struct ParsedVersion
 {
 	std::vector<int> parts;
 	bool hasSuffix;		// commits past the tag, i.e. "-29-gde55d35"
+	bool series;		// [rc4l] a word after the numbers, the series of an experimental release
 	bool ok;
 
-	ParsedVersion() : hasSuffix(false), ok(false) {}
+	ParsedVersion() : hasSuffix(false), series(false), ok(false) {}
 };
 
 // Reads "v0.2.19", "0.2.19", "v0.2.19-29-gde55d35" and "v0.2.19 on windows" alike. Anything with no
@@ -53,7 +54,11 @@ ParsedVersion ParseVersion(const std::string &text)
 		}
 
 		if (i == digitsBegin)
+		{
+			// [rc4l] A word after the numbers names an experimental series (v0.3.2.crossplay.0), which no number compares with.
+			out.series = !out.parts.empty() && (i < text.size()) && std::isalpha(static_cast<unsigned char>(text[i]));
 			return out;		// no digits where a component belongs
+		}
 
 		out.parts.push_back(value);
 
@@ -141,6 +146,28 @@ bool VersionRelationSinks(VersionRelation relation)
 	// Older and Unknown both mean "nothing the player does changes this", which is what sinking is
 	// for. Newer is reachable by updating, so it keeps its place.
 	return (relation == VersionRelation::Older) || (relation == VersionRelation::Unknown);
+}
+
+std::string ComputeVersionRefusalNotice(const std::string &theirs, const std::string &ours,
+	const std::string &theirColour, const std::string &ourColour, const std::string &plainColour)
+{
+	// [rc4l] An experimental server is named first, even when we run one too, because only its own build joins it.
+	std::string reason = "Connection refused: This server is running a different version.";
+	if (ParseVersion(theirs).series)
+		reason = "Connection refused: This server is running an experimental build.";
+	else if (ParseVersion(ours).series)
+		reason = "Connection refused: You are running an experimental build.";
+	else if (CompareFuaVersions(theirs, ours) == VersionRelation::Newer)
+		reason = "Connection refused: This server is running a higher version of FUA.\nPlease update.";
+	else if (CompareFuaVersions(theirs, ours) == VersionRelation::Older)
+		reason = "Connection refused: This server is running an outdated version of FUA.";
+
+	std::string theirWord = LeadingWord(theirs);
+	if (theirWord.empty())
+		theirWord = "an unknown version";
+
+	return "This server runs " + theirColour + theirWord + plainColour + " and you have " + ourColour
+		+ LeadingWord(ours) + plainColour + "\n\n" + reason;
 }
 
 } // namespace zx

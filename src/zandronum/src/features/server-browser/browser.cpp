@@ -78,6 +78,7 @@
 #include "teaminfo.h"
 #include "templates.h"
 #include "version.h"
+#include "v_text.h"      // [rc4l] TEXTCOLOR_ for the versions in a refusal notice
 #include "features/federated-server-registry/zx_serverregistrylist.h"
 #include "features/net-session/netrole.h"
 #include "features/net-webrtc/zx_webrtc.h"   // [rc4l] CarriesEverything, for a browser's download address
@@ -417,6 +418,17 @@ static bool browser_HasReply( ULONG ulServer )
 
 //*****************************************************************************
 //
+// [rc4l] Our version as every server is compared against it, and as a refusal notice names it.
+static FString browser_OurVersion( void )
+{
+	FString ourVersion = GetFuaVersionTag();
+	if ( ourVersion[ourVersion.Len()-1] == 'M' )
+		ourVersion = ourVersion.Left ( ourVersion.Len()-1 );
+	return ourVersion;
+}
+
+//*****************************************************************************
+//
 bool BROWSER_IsActive( ULONG ulServer )
 {
 	if ( ulServer >= MAX_BROWSER_SERVERS )
@@ -463,6 +475,17 @@ zx::VersionRelation BROWSER_GetVersionRelation( ULONG ulServer )
 		return ( zx::VersionRelation::Unknown );
 
 	return ( g_BrowserServerList[ulServer].versionRelation );
+}
+
+//*****************************************************************************
+//
+FString BROWSER_GetVersionRefusalNotice( ULONG ulServer )
+{
+	if ( browser_HasReply( ulServer ) == false )
+		return ( "" );
+
+	return ( zx::ComputeVersionRefusalNotice( g_BrowserServerList[ulServer].Version.GetChars( ),
+		browser_OurVersion( ).GetChars( ), TEXTCOLOR_GOLD, TEXTCOLOR_LIGHTBLUE, TEXTCOLOR_NORMAL ).c_str( ));
 }
 
 //*****************************************************************************
@@ -1690,9 +1713,7 @@ void BROWSER_ParseServerQuery( BYTESTREAM_s *pByteStream, bool bLAN )
 		//
 		// Must stay in step with what the server sends (sv_serverregistry.cpp / i_system.cpp); the
 		// two halves of this comparison are one decision expressed in two places.
-		FString ourVersion = GetFuaVersionTag();
-		if ( ourVersion[ourVersion.Len()-1] == 'M' )
-			ourVersion = ourVersion.Left ( ourVersion.Len()-1 );
+		const FString ourVersion = browser_OurVersion( );
 
 		// [rc4l] A comparison rather than the prefix test this used to be. "Different" was one
 		// answer where the browser needs three: an OLDER server is one the host must fix and the
