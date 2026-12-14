@@ -465,7 +465,7 @@ void DOptionMenu::Drawer ()
 			if (i >= mDesc->mItems.Size()) break;	// skipped beyond end of menu 
 		}
 		bool isSelected = mDesc->mSelectedItem == (int)i;
-		int cur_indent = mDesc->mItems[i]->Draw(mDesc, y, indent, isSelected);
+		int cur_indent = mDesc->mItems[i]->Draw(mDesc, y, RowIndent(mDesc->mItems[i], indent), isSelected);
 		// [rc4l] No blinking cursor while the global tab bar holds the arrows: two cursors, one of
 		// which is not where the next keypress goes. The selection is kept and drawn again on the
 		// way back down.

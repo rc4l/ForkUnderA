@@ -3,6 +3,8 @@
 
 #include "features/controls-search/computation/menusearch_compute.h"
 
+#include "menu/optionindent_compute.h"
+
 #include <cstddef>
 
 namespace zx
@@ -123,6 +125,12 @@ std::vector<MenuHit> ComputeMenuSearch(const std::vector<SearchMenu> &menus, con
 			hits.resize(before);
 	}
 	return hits;
+}
+
+int ComputeMenuSearchRowIndent(int columnIndent, int menuIndent, int screenWidth, int cleanWidth, int cleanScale)
+{
+	const int own = ComputeOptionMenuIndent(menuIndent, screenWidth, cleanWidth, cleanScale);
+	return (own > columnIndent) ? own : columnIndent;
 }
 
 } // namespace zx
