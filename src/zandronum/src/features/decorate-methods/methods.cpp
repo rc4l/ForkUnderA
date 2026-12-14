@@ -52,6 +52,31 @@ ExpVal StateResult(FState *v)
 	return r;
 }
 
+ExpVal NameResult(FName v)
+{
+	ExpVal r;
+	r.Type = VAL_Name;
+	r.Int = v;
+	return r;
+}
+
+ExpVal StringResult(const char *v)
+{
+	ExpVal r;
+	r.Type = VAL_String;
+	r.Int = 0;
+	r.String = v != NULL ? v : "";
+	return r;
+}
+
+ExpVal ClassResult(const PClass *v)
+{
+	ExpVal r;
+	r.Type = VAL_Class;
+	r.pointer = const_cast<PClass *>(v);
+	return r;
+}
+
 FState *MethodArgs::State(AActor *self, unsigned i, bool exact) const
 {
 	if (v[i].Type == VAL_State)
@@ -66,6 +91,7 @@ namespace {
 
 const MethodTable *const kTables[] = {
 	&kValueMethods,
+	&kQueryMethods,
 };
 
 struct Method

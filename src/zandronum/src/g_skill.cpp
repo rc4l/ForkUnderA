@@ -467,7 +467,8 @@ const char * G_SkillName()
 	const char *name = AllSkills[gameskill].MenuName;
 
 	player_t *player = &players[consoleplayer];
-	const char *playerclass = player->mo->GetClass()->Meta.GetMetaString(APMETA_DisplayName);
+	// [Doruk-Aksoy] A dedicated server's console player has no pawn, and DECORATE's G_SkillName asks there.
+	const char *playerclass = player->mo != NULL ? player->mo->GetClass()->Meta.GetMetaString(APMETA_DisplayName) : NULL;
 
 	if (playerclass != NULL)
 	{

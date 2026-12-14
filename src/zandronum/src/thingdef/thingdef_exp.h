@@ -121,8 +121,8 @@ struct ExpVal
 
 	bool GetBool() const
 	{
-		// [Doruk-Aksoy] A pointer is true when it points at something, as UZDoom's if (invoker) reads.
-		return (Type == VAL_Int || Type == VAL_Sound) ? !!Int : Type == VAL_Float? Float!=0. : Type == VAL_Object? pointer != NULL : false;
+		// [Doruk-Aksoy] A pointer, class or state is true when it points at something, as UZDoom's if (invoker) reads.
+		return (Type == VAL_Int || Type == VAL_Sound) ? !!Int : Type == VAL_Float? Float!=0. : (Type == VAL_Object || Type == VAL_Class || Type == VAL_State)? pointer != NULL : false;
 	}
 	
 	template<class T> T *GetPointer() const

@@ -1427,9 +1427,54 @@ actor TrailWisp
 <td><code>FindState(statelabel st, bool exact = false)</code>, <code>FindStateByString(string st, bool exact = false)</code></td>
 <td>Its state of that label; as a frame's action, the state is jumped to</td>
 </tr>
+<tr>
+<td><code>GetMaxHealth(bool withupgrades = false)</code>, <code>SpawnHealth()</code></td>
+<td>Its health at spawn, a player's maximum health (with its stamina when <code>withupgrades</code>)</td>
+</tr>
+<tr>
+<td><code>GetCameraHeight()</code>, <code>GetDeathHeight()</code>, <code>GetBobOffset(double frac = 0)</code></td>
+<td>Its eye height as a camera, the height its corpse shrinks to, and how far <code>+FLOATBOB</code> lifts it now</td>
+</tr>
+<tr>
+<td><code>GetRenderStyle()</code>, <code>GetCharacterName()</code>, <code>GetDecalName()</code>, <code>HasConversation()</code>, <code>CanTalk()</code></td>
+<td>Its <code>STYLE_</code> constant (-1 for none), its speaker name or tag, its decal's name, and whether it has a dialogue it can start now</td>
+</tr>
+<tr>
+<td><code>GetReplacement(class&lt;Actor&gt; cls)</code>, <code>GetReplacee(class&lt;Actor&gt; cls)</code>, <code>GetSpawnableType(int spawnnum)</code>, <code>GetBloodType(int type)</code></td>
+<td>The class that replaces a class, the one it replaces, the class of a spawn number, and its blood class (0, 1 or 2)</td>
+</tr>
+<tr>
+<td><code>GetBasicArmorClass()</code>, <code>GetHexenArmorClass()</code>, <code>GetAmmoCapacity(class&lt;Ammo&gt; type)</code>, <code>GetSpriteIndex(name sprt)</code></td>
+<td>The armor classes, how much of an ammo it may carry, and a sprite's number (-1 for none)</td>
+</tr>
+<tr>
+<td><code>GetMorphStyle()</code>, <code>GetMorphTics()</code>, <code>GetMorphExitFlash()</code></td>
+<td>A morphed player's or monster's <code>MRF_</code> flags, tics left, and the flash it leaves when it changes back</td>
+</tr>
+<tr>
+<td><code>ApplyDamageFactor(name damagetype, int damage)</code>, <code>ApplyDamageFactors(class&lt;Inventory&gt; itemcls, name damagetype, int damage, int defdamage)</code>, <code>GetModifiedDamage(name damagetype, int damage, bool passive)</code>, <code>IsZeroDamage()</code></td>
+<td>Damage after its own or a class's damage factors, after its items change it, and whether it deals none</td>
+</tr>
+<tr>
+<td><code>CheckMeleeRange2()</code>, <code>TestMobjLocation()</code>, <code>TestMobjZ(bool quick = false)</code>, <code>HitFriend()</code>, <code>CanRaise()</code>, <code>CheckNoDelay()</code>, <code>IsClientSide()</code></td>
+<td>Whether its target is in the Serpent's melee reach, it fits where it stands, it would hit a friend, its corpse can rise, and it is client-side; <code>CheckNoDelay</code> runs a <code>NoDelay</code> spawn state's action now</td>
+</tr>
+<tr>
+<td><code>GetStatNum()</code></td>
+<td>The thinker list it is in, 100 for most actors</td>
+</tr>
+<tr>
+<td><code>G_SkillName()</code>, <code>G_SkillPropertyInt(int p)</code>, <code>G_SkillPropertyFloat(int p)</code>, <code>GameType()</code></td>
+<td>The skill's name, one of its properties (UZDoom's <code>SKILLP_</code> constants), and the game</td>
+</tr>
+<tr>
+<td><code>PitchFromVel()</code>, <code>Tics2Seconds(int tics)</code>, <code>BAM(double angle)</code>, <code>S_GetLength(sound snd)</code>, <code>IsActorPlayingSound(int channel, sound snd = -1)</code></td>
+<td>The pitch it moves at, whole seconds in tics, an angle as a binary angle, a sound's length in seconds, and whether it plays a sound on a channel</td>
+</tr>
 </tbody>
 </table>
-<p>An actor, item, state, line, sector or player is a value that tests true when it is something and compares with <code>==</code> and <code>!=</code>. The pointer fields read the same way: <code>target</code>, <code>master</code>, <code>tracer</code>, <code>lastenemy</code>, <code>LastHeard</code>, <code>LastLookActor</code>, <code>goal</code>, <code>Poisoner</code>, <code>BlockingMobj</code>, <code>BlockingLine</code>, <code>Inv</code>, <code>Player</code>, <code>CurSector</code>, <code>floorsector</code>, <code>ceilingsector</code> and <code>snext</code>. <code>DamageSource</code>, <code>Alternative</code>, <code>MovementBlockingLine</code>, <code>Blocking3DFloor</code>, <code>BlockingCeiling</code> and <code>BlockingFloor</code> always read as nothing.</p>
+<p>An actor, item, state, class, line, sector or player is a value that tests true when it is something and compares with <code>==</code> and <code>!=</code>; a class compared with text is the class the text names. UZDoom compares a mod's own class with nothing there, so compare it with another call's class, as in <code>GetReplacement(&quot;OldImp&quot;) == GetReplacement(&quot;NewImp&quot;)</code>. The pointer fields read the same way: <code>target</code>, <code>master</code>, <code>tracer</code>, <code>lastenemy</code>, <code>LastHeard</code>, <code>LastLookActor</code>, <code>goal</code>, <code>Poisoner</code>, <code>BlockingMobj</code>, <code>BlockingLine</code>, <code>Inv</code>, <code>Player</code>, <code>CurSector</code>, <code>floorsector</code>, <code>ceilingsector</code> and <code>snext</code>. <code>DamageSource</code>, <code>Alternative</code>, <code>MovementBlockingLine</code>, <code>Blocking3DFloor</code>, <code>BlockingCeiling</code> and <code>BlockingFloor</code> always read as nothing.</p>
+<p>Where ours differs: <code>GetStatNum()</code> gives the thinker list an actor is in, where UZDoom gives -1 for one never moved; a dedicated server, which loads no sound, reads <code>S_GetLength</code> as 0 and <code>IsActorPlayingSound</code> as false.</p>
 <pre><code>// A key door's guard that opens up for whoever carries the red card and is its master.
 actor CardGuard
 {

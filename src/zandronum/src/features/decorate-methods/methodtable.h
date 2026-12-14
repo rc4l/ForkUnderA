@@ -28,6 +28,8 @@ struct MethodArgs
 	FName Name(unsigned i) const { return v[i].GetName(); }
 	FString String(unsigned i) const { return v[i].GetString(); }
 	const PClass *Class(unsigned i) const { return v[i].GetClass(); }
+	// [Doruk-Aksoy] A sound's number, a default given as a number (-1, any sound) read as that number.
+	int Sound(unsigned i) const { return v[i].Type == VAL_Sound ? int(v[i].GetSoundID()) : v[i].GetInt(); }
 	// [Doruk-Aksoy] A state label: a state as given, else its text looked up among self's states.
 	FState *State(AActor *self, unsigned i, bool exact = false) const;
 };
@@ -51,9 +53,13 @@ ExpVal IntResult(int v);
 ExpVal FloatResult(double v);
 ExpVal ObjectResult(const void *v);
 ExpVal StateResult(FState *v);
+ExpVal NameResult(FName v);
+ExpVal StringResult(const char *v);
+ExpVal ClassResult(const PClass *v);
 
 // [Doruk-Aksoy] The groups, one file each.
 extern const MethodTable kValueMethods;
+extern const MethodTable kQueryMethods;
 
 }} // namespace zx::decoratemethods
 

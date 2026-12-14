@@ -20,6 +20,7 @@ enum EqOperand
 	kEqColor,
 	kEqObject,	// [Doruk-Aksoy] A pointer: self, invoker or stateinfo.
 	kEqState,	// [Doruk-Aksoy] A state, such as FindState gives.
+	kEqClass,	// [Doruk-Aksoy] A class, such as GetReplacement gives.
 	kEqOther,
 };
 
@@ -36,6 +37,7 @@ enum EqKind
 	kEqComparePointer,	// [Doruk-Aksoy] Two pointers, by what they point at.
 	kEqCompareSoundText,	// [Doruk-Aksoy] A sound with the text naming it, as ZScript compares them.
 	kEqCompareColorText,	// [Doruk-Aksoy] A colour with the text naming it, by red, green and blue alone.
+	kEqCompareClassText,	// [Doruk-Aksoy] A class with the text naming it, as UZDoom casts the text to the class.
 };
 
 // [Doruk-Aksoy] The comparison two sides take, invalid where UZDoom's DECORATE has none.
