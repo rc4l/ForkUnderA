@@ -350,6 +350,8 @@ FMaterial::FMaterial(FTexture * tx, bool expanded)
 
 FMaterial::~FMaterial()
 {
+	// [Doruk-Aksoy] The renderer forgets this address now, or the next material allocated there (a save picture made again on each mouse move) draws this one's texture.
+	zx::materials::NoteMaterialGone(this);
 	for(unsigned i=0;i<mMaterials.Size();i++)
 	{
 		if (mMaterials[i]==this)

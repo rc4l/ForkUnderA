@@ -161,6 +161,10 @@ static unsigned g_texturesFlushed = 0;
 void NoteTexturesFlushed() { g_texturesFlushed++; }
 unsigned TexturesFlushed() { return g_texturesFlushed; }
 
+static MaterialGoneHook g_materialGone = NULL;
+void SetMaterialGoneHook(MaterialGoneHook hook) { g_materialGone = hook; }
+void NoteMaterialGone(MaterialRef m) { if (g_materialGone != NULL) g_materialGone(m); }
+
 bool MaterialTransparent(MaterialRef m)
 {
 	return m != NULL && Mat(m)->GetTransparent();

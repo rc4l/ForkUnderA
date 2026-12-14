@@ -394,6 +394,8 @@ void Fua_SetBackendWindowSize(int w, int h);
 
 // [rc4l] The texture cache (dgtexture.cpp).
 void ReleaseMaterials();
+// [Doruk-Aksoy] A destroyed material's textures, left white in place.
+void ForgetMaterialTextures(const void *material);
 
 // [rc4l] The world pass and frame composition (dgscene.cpp).
 // [Doruk-Aksoy] In `format`, or the swapchain's when TEX_FORMAT_UNKNOWN.
@@ -502,6 +504,8 @@ unsigned AtlasGeneration();
 // [rc4l] How many images the pages hold, and how many pages.
 int AtlasEntries(int &pages);
 void ReleaseAtlasSRBs();
+// [Doruk-Aksoy] The memo's answers for a destroyed material, whose address a new one may take.
+void ForgetAtlasLookups(const void *material);
 
 // [rc4l] The per-frame stream (dgdynamic.cpp).
 void BuildDynamic(Diligent::IDeviceContext *ctx);
