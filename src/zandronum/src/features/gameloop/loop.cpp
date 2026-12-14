@@ -28,6 +28,7 @@
 #include "g_game.h"
 #include "i_system.h"
 #include "menu/menu.h"
+#include "features/net-session/netrole.h"   // [Doruk-Aksoy] zx::net::IsClient, IsServer
 #include "s_sound.h"
 #include "p_tick.h"   // [rc4l] p_NoInterpolate
 #include "r_utility.h"   // [rc4l] r_NoInterpolate
@@ -269,7 +270,7 @@ bool GameThreadFrame()
 
 bool TicsRunThreaded()
 {
-	return ThreadedNow ();
+	return ComputeTicsRunThreaded (ThreadedNow (), zx::net::IsClient (), zx::net::IsServer ());
 }
 
 int ThreadedTics()
