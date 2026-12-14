@@ -331,7 +331,8 @@ Mirror spawns (the client reads these too):
   calls draws through the hash in run order on both ends. A mirror of any class runs a frame of
   `A_Jump` alone, or a `{ }` block whose calls are `A_Jump` and calls a mirror runs, its jump
   returned, unless `BlockMirrorRefuses` (a gated line special, or a returned state no call gave)
-  or its expressions call an Actor method or read a pointer field (`JD_METHOD`, from
+  or its expressions call an Actor method or read a pointer field, `gametic` or `consoleplayer`
+  (`JD_METHOD`, from
   `StateParams.CallsMethod`, which thingdef sets as it sets `callsSpecial`; A10); its step's tic
   comes from `MirrorDrawTic`, and it draws the same branch. A spawning block of that kind still
   runs on a mirror, its `A_Jump` numbered but never jumping (A12). `ClassMirrorRuns` gives such a

@@ -292,6 +292,9 @@ public:
 
 	FxExpression *Resolve(FCompileContext &)
 	{
+		// [Kaori-Chani] A client counts its own game tic and player, for StateParams' method mark.
+		if ((Spec->read == ReadGametic) || (Spec->read == ReadConsoleplayer))
+			FxNoteMethodCallResolve();
 		isresolved = true;
 		return this;
 	}

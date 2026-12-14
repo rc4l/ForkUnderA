@@ -2411,7 +2411,7 @@ void FxClassMember::RequestAddress()
 // [Kaori-Chani] features/net-snapshot: user-variable reads resolved so far, counted at DECORATE
 // resolve time as g_ActionSpecialResolves is.
 static unsigned int g_UserVarReadResolves = 0;
-// [Kaori-Chani] features/net-snapshot: method calls and pointer field reads resolved so far.
+// [Kaori-Chani] features/net-snapshot: method calls and callsMethod's other reads resolved so far.
 static unsigned int g_MethodCallResolves = 0;
 
 //==========================================================================

@@ -874,7 +874,7 @@ static bool snap_JumpDrawFrameFast(const FState* pState)
 	return (g_cosJump != NULL) && (pState->ActionFunc == g_cosJump);
 }
 
-// [Kaori-Chani] Not where a method call or pointer read steers it, its branch a record's (A10).
+// [Kaori-Chani] Not where a method call or a read a mirror lacks steers it, its branch a record's.
 bool zx::netsnapshot::IsJumpDrawState(const FState* pState)
 {
 	return snap_JumpDrawOn() && snap_JumpDrawFrameFast(pState)
@@ -3431,8 +3431,8 @@ static bool snap_StateReadsUserVar(const FState* pState)
 	return false;
 }
 
-// [Kaori-Chani] Whether a frame's expressions call a method or read a pointer field: its action's
-// parameters, or a { } block's own statements and its calls' parameters.
+// [Kaori-Chani] Whether a frame's expressions read what callsMethod marks (a method, a pointer,
+// gametic, consoleplayer): its action's parameters, or a { } block's own and its calls' parameters.
 static bool snap_StateCallsMethod(const FState* pState)
 {
 	if ((pState == NULL) || (pState->ActionFunc == NULL) || (pState->ParameterIndex == 0))

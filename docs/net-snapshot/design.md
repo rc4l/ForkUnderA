@@ -3247,8 +3247,9 @@ copy already sent is never dressed after (4b, Kaori, 2026-12-13).
 rest) test what a mirror holds late or not at all, so a mirror follows the default chain and the
 record's jump brings the branch, late, as does a `{ }` block whose `A_Jump` sits beside a
 call a mirror refuses, and an `A_Jump` frame or block whose expressions call an Actor method or
-read a pointer field (`FindInventory`, `Target`), which read the same; drawing them would need
-each input carried for the tic it is read (A1).
+read a pointer field (`FindInventory`, `Target`), which read the same, or `gametic` or
+`consoleplayer`, which a client counts its own; drawing them would need each input carried for
+the tic it is read (A1).
 
 ### A11. No synced draw under compat_oldrandom or in demos
 
@@ -3259,8 +3260,9 @@ draw rolls as stock and a mirror's branch comes from the record (4b, Kaori, 2026
 ### A12. A spawner's method reads read the mirror
 
 A spawner frame's parameters, and a spawning `{ }` block's conditions, that call an Actor method
-or read a pointer field read the mirror's own: no inventory, and the pointers the snapshot carries
-(A5), so `A_SpawnItemEx(FindInventory("Key") ? "A" : "B")` spawns the mirror's pick. Carrying each
+or read a pointer field, `gametic` or `consoleplayer` read the mirror's own: no inventory, the
+pointers the snapshot carries (A5), and the client's tic and player, so
+`A_SpawnItemEx(FindInventory("Key") ? "A" : "B")` spawns the mirror's pick. Carrying each
 input for the tic it is read is A10's cost again (A1); such a block's `A_Jump` never jumps on a
 mirror, the record bringing its branch (4b, Kaori, 2026-12-14).
 
