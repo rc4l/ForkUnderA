@@ -74,6 +74,11 @@ bool MaterialTransparent(MaterialRef m);
 void NoteTexturesFlushed();
 unsigned TexturesFlushed();
 
+// [Doruk-Aksoy] Called from a material's destructor so a renderer that keys its copies by the material's address drops them before a new material can take that address.
+typedef void (*MaterialGoneHook)(MaterialRef m);
+void SetMaterialGoneHook(MaterialGoneHook hook);
+void NoteMaterialGone(MaterialRef m);
+
 // [rc4l] The material a texture id is drawn with on a wall or flat (no border, through animation and switches unless `translate` is off), NULL for none.
 MaterialRef MaterialForTextureId(FTextureID id, bool translate = true);
 // [rc4l] The engine texture a material draws, NULL for none.

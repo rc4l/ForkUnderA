@@ -5,6 +5,7 @@
 
 #include "features/hwrender/computation/materialindex_compute.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <vector>
 
@@ -106,4 +107,32 @@ TEST(ComputeMaterialIndex, ErasingAnAbsentKeyChangesNothing)
 	EXPECT_EQ(5, ComputeMaterialIndexFind(index, Mat(0), 0));
 	EXPECT_TRUE(ComputeMaterialIndexErase(index, Mat(0), 0));
 	EXPECT_FALSE(ComputeMaterialIndexErase(index, Mat(0), 0));
+}
+
+// [Doruk-Aksoy] A material gone erases its key under every translation and hands back their values, leaving the keys of the material beside it findable.
+TEST(ComputeMaterialIndex, ErasingAMaterialRemovesEveryTranslationOfIt)
+{
+	MaterialIndex index;
+	for (int t = 0; t < 40; t++) ComputeMaterialIndexInsert(index, Mat(3), t * 5, 100 + t);
+	for (int t = 0; t < 40; t++) ComputeMaterialIndexInsert(index, Mat(4), t * 5, 200 + t);
+	std::vector<int> values = ComputeMaterialIndexEraseMaterial(index, Mat(3));
+	std::sort(values.begin(), values.end());
+	ASSERT_EQ(40u, values.size());
+	for (int t = 0; t < 40; t++) EXPECT_EQ(100 + t, values[t]);
+	EXPECT_EQ(40u, index.count);
+	for (int t = 0; t < 40; t++)
+	{
+		EXPECT_EQ(-1, ComputeMaterialIndexFind(index, Mat(3), t * 5));
+		EXPECT_EQ(200 + t, ComputeMaterialIndexFind(index, Mat(4), t * 5));
+	}
+}
+
+// [Doruk-Aksoy] A material the index never held, or an index never filled, gives back nothing.
+TEST(ComputeMaterialIndex, ErasingAnAbsentMaterialGivesNothing)
+{
+	MaterialIndex index;
+	EXPECT_TRUE(ComputeMaterialIndexEraseMaterial(index, Mat(0)).empty());
+	ComputeMaterialIndexInsert(index, Mat(0), 0, 5);
+	EXPECT_TRUE(ComputeMaterialIndexEraseMaterial(index, Mat(1)).empty());
+	EXPECT_EQ(5, ComputeMaterialIndexFind(index, Mat(0), 0));
 }
