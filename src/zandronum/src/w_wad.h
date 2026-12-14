@@ -26,6 +26,7 @@
 #ifndef __W_WAD__
 #define __W_WAD__
 
+#include <vector>
 #include "files.h"
 #include "doomdef.h"
 #include "tarray.h"
@@ -192,6 +193,10 @@ public:
 	FWadLump *ReopenLumpNum (int lump);	// Opens a new, independent FILE
 	// [Doruk-Aksoy] The lump read from its first `prefix` bytes unpacked alone where that saves work, unpacked whole once a read goes past them (features/lump-prefix); the caller deletes it.
 	FileReader *OpenLumpPrefix (int lump, long prefix);
+	// [Doruk-Aksoy] The lump read from `start`, its first bytes already unpacked (features/lump-ahead), unpacked whole once a read goes past them; the caller deletes it.
+	FileReader *OpenLumpStart (int lump, std::vector<unsigned char> &&start);
+	// [Doruk-Aksoy] features/lump-ahead: the archive entry behind a lump number, NULL past the last.
+	FResourceLump *GetResourceLump (int lump) const;
 	
 	FileReader * GetFileReader(int wadnum);	// Gets a FileReader object to the entire WAD
 

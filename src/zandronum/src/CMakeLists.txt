@@ -1580,6 +1580,7 @@ add_executable( zdoom WIN32
 	features/levelmesh/projdecals.cpp
 	features/levelmesh/modelmesh.cpp
 	features/levelmesh/captureshading.cpp
+	features/lump-ahead/lumpahead.cpp
 	features/materials/materials.cpp
 	features/materials/material.cpp
 	features/materials/textureinfo.cpp
