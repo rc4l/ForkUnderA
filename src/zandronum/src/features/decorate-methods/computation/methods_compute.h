@@ -38,6 +38,32 @@ int ComputeSkillPropertyIndex(int uzdoom, const int *ours, size_t count);
 // [Doruk-Aksoy] uzdoom DmgFactors::Apply: damage scaled by its type's factor, else by the None factor, unscaled with neither or a factor below 0.
 int ComputeApplyFactors(int damage, const double *typed, const double *fallback);
 
+// [Doruk-Aksoy] Where a change a method makes runs: a player's own weapon layer on that client too, sending nothing, else where the actor is handled, a server sending it.
+struct ChangeSide
+{
+	bool runs;
+	bool sends;
+};
+ChangeSide ComputeChangeSide(bool ownWeapon, bool clientNotHandled);
+
+// [Doruk-Aksoy] uzdoom Inventory.SetGiveAmount: the amount given, the give cheat's capped by what the receiver may hold.
+int ComputeGiveAmount(bool givecheat, int amount, int maxAmount);
+
+// [Doruk-Aksoy] uzdoom TakeInventory: whether ammo is spared, as notakeinfinite asks while ammo is infinite.
+bool ComputeTakeSpares(bool notakeinfinite, bool infiniteAmmo, bool isAmmo);
+
+// [Doruk-Aksoy] uzdoom TakeInventory's result: from DECORATE, whether it held any and was not spared, else false.
+bool ComputeTakeResult(bool fromdecorate, bool spared, int heldAmount);
+
+// [Doruk-Aksoy] What a class an argument named before its definition turned out to be once every class exists.
+enum LateClassVerdict
+{
+	kLateKnown,
+	kLateUnknown,
+	kLateIncompatible,
+};
+LateClassVerdict ComputeLateClassVerdict(bool found, bool compatible);
+
 }} // namespace zx::decoratemethods
 
 #endif // ZX_METHODS_COMPUTE_H

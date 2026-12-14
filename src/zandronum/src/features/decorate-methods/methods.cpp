@@ -16,6 +16,7 @@
 #include "v_video.h"
 #include "thingdef/thingdef.h"
 #include "features/decorate-methods/methodtable.h"
+#include "features/decorate-methods/computation/methods_compute.h"
 #include "features/decorate-methods/computation/methodsig_compute.h"
 
 namespace zx { namespace decoratemethods {
@@ -26,6 +27,11 @@ ExpVal IntResult(int v)
 	r.Type = VAL_Int;
 	r.Int = v;
 	return r;
+}
+
+ExpVal BoolResult(bool v)
+{
+	return IntResult(v ? 1 : 0);
 }
 
 ExpVal FloatResult(double v)
@@ -92,6 +98,7 @@ namespace {
 const MethodTable *const kTables[] = {
 	&kValueMethods,
 	&kQueryMethods,
+	&kInventoryMethods,
 };
 
 struct Method
@@ -198,6 +205,45 @@ ExpVal FromText(const MethodParam &p, const FString &text)
 	}
 }
 
+// [Doruk-Aksoy] A class an argument names before DECORATE defines it, which CheckLateClasses judges once every class exists.
+struct LateClass
+{
+	FName name;
+	const PClass *dest;
+	FScriptPosition pos;
+};
+std::vector<LateClass> g_lateClasses;
+
+// [Doruk-Aksoy] Such a class, looked up when the call first runs, as UZDoom resolves an argument after every class is declared.
+class FxLateClass : public FxExpression
+{
+	FName Name;
+	const PClass *Dest;
+	const PClass *Found;
+	bool Looked;
+
+public:
+	FxLateClass(FName name, const PClass *dest, const FScriptPosition &pos)
+	: FxExpression(pos), Name(name), Dest(dest), Found(NULL), Looked(false)
+	{
+		ValueType = dest;
+		isresolved = true;
+		const LateClass late = { name, dest, pos };
+		g_lateClasses.push_back(late);
+	}
+
+	ExpVal EvalExpression(AActor *)
+	{
+		if (!Looked)
+		{
+			const PClass *cls = PClass::FindClass(Name);
+			Found = ComputeLateClassVerdict(cls != NULL, cls != NULL && cls->IsDescendantOf(Dest)) == kLateKnown ? cls : NULL;
+			Looked = true;
+		}
+		return ClassResult(Found);
+	}
+};
+
 class FxMethodCall : public FxGlobalFunctionCall
 {
 	const Method *M;
@@ -243,6 +289,13 @@ class FxMethodCall : public FxGlobalFunctionCall
 		case kKindClass:
 			if (t == VAL_Class)
 				return x;
+			if (t == VAL_Name && x->isConstant() && x->EvalExpression(NULL).GetName() != NAME_None && PClass::FindClass(x->EvalExpression(NULL).GetName()) == NULL)
+			{
+				// [Doruk-Aksoy] A class DECORATE has not reached yet, so a mod may name its items before it defines them.
+				FxExpression *late = new FxLateClass(x->EvalExpression(NULL).GetName(), ClassNamed(p.typeName), x->ScriptPosition);
+				delete x;
+				return late;
+			}
 			if (t == VAL_Name)
 				return (new FxClassTypeCast(ClassNamed(p.typeName), x))->Resolve(ctx);
 			wanted = "a class name";
@@ -360,6 +413,29 @@ public:
 };
 
 } // namespace
+
+int CheckLateClasses()
+{
+	int errors = 0;
+	for (const LateClass &late : g_lateClasses)
+	{
+		const PClass *cls = PClass::FindClass(late.name);
+		switch (ComputeLateClassVerdict(cls != NULL, cls != NULL && cls->IsDescendantOf(late.dest)))
+		{
+		case kLateUnknown:
+			late.pos.Message(MSG_WARNING, "Unknown class name '%s' of type '%s'", late.name.GetChars(), late.dest->TypeName.GetChars());
+			break;
+		case kLateIncompatible:
+			late.pos.Message(MSG_ERROR, "class '%s' is not compatible with '%s'", late.name.GetChars(), late.dest->TypeName.GetChars());
+			errors++;
+			break;
+		default:
+			break;
+		}
+	}
+	g_lateClasses.clear();
+	return errors;
+}
 
 bool IsMethodName(FName name)
 {

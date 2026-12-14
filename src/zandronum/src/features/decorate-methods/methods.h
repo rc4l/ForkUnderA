@@ -24,6 +24,9 @@ bool ArgumentIsStateLabel(FName name, unsigned index);
 // [Doruk-Aksoy] A call to one of the methods, or NULL when name is none of them.
 FxExpression *CreateMethodCall(FName name, FArgumentList *args, const FScriptPosition &pos);
 
+// [Doruk-Aksoy] Once every class is defined: a warning for each class an argument named that none is, an error for each of the wrong kind, the errors counted.
+int CheckLateClasses();
+
 }} // namespace zx::decoratemethods
 
 #endif // ZX_DECORATE_METHODS_H

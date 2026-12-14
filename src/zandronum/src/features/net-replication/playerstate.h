@@ -39,6 +39,12 @@ void SendTakenInventory(int playernum, const PClass *type, int amountLeft);
 // [Doruk-Aksoy] An item a codepointer gave a player: on a server, sent without overwriting the amount the player holds.
 void SendGivenInventory(AActor *receiver, AInventory *item);
 
+// [Doruk-Aksoy] Health a codepointer healed: on a server, a player's sent as its player's, any other actor's as its own.
+void SendHealedHealth(AActor *actor);
+
+// [Doruk-Aksoy] An ammo's capacity a codepointer changed: on a server, sent to every client, which gives the player the ammo it lacked.
+void SendAmmoCapacity(int playernum, AInventory *ammo);
+
 }} // namespace zx::netreplication
 
 #endif // ZX_PLAYERSTATE_H
