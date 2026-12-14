@@ -25,7 +25,7 @@ EqKind ComputeEqualityKind(EqOperand left, EqOperand right)
 		return kEqCompareSoundText;
 	if ((left == kEqColor && rightText) || (right == kEqColor && leftText))
 		return kEqCompareColorText;
-	if (left == kEqObject && right == kEqObject)
+	if (left == right && (left == kEqObject || left == kEqState))
 		return kEqComparePointer;
 	return kEqCompareInvalid;
 }

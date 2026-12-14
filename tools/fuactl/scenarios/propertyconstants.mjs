@@ -4,7 +4,7 @@
 // usage:  node scenarios/propertyconstants.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareEachLaunch } from "../src/template.mjs";
-import { actorDef } from "./decorateuzdoom.mjs";
+import { actorDef } from "../src/decoratechecks.mjs";
 
 const NUM = 31600;
 // [Doruk-Aksoy] Each property as written and the value it must hold.

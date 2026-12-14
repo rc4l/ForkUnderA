@@ -1632,6 +1632,8 @@ add_executable( zdoom WIN32
 	features/decorate-uzdoom/fieldreads.cpp
 	features/decorate-blocks/blocks.cpp
 	features/decorate-blocks/fieldwrites.cpp
+	features/decorate-methods/methods.cpp
+	features/decorate-methods/values.cpp
 	features/acs-handles/acshandles.cpp
 	features/acs-fields/acsfields.cpp
 	features/acs-player-fields/playerfields.cpp

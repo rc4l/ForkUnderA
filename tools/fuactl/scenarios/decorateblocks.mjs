@@ -13,7 +13,7 @@ import * as cap from "../src/capture.mjs";
 import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 import { THING } from "../src/doomnums.mjs";
 import { launchInstance, stopInstance, exited, fatalFromLog } from "../src/launch.mjs";
-import { actorDef } from "./decorateuzdoom.mjs";
+import { actorDef } from "../src/decoratechecks.mjs";
 import { count } from "./decorateweapons.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
