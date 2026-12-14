@@ -27,11 +27,6 @@ namespace zx { namespace decoratemethods {
 
 namespace {
 
-ExpVal BoolResult(bool v)
-{
-	return IntResult(v ? 1 : 0);
-}
-
 AMorphedMonster *MorphedOf(AActor *self)
 {
 	return self->IsKindOf(RUNTIME_CLASS(AMorphedMonster)) ? static_cast<AMorphedMonster *>(self) : NULL;

@@ -1471,10 +1471,22 @@ actor TrailWisp
 <td><code>PitchFromVel()</code>, <code>Tics2Seconds(int tics)</code>, <code>BAM(double angle)</code>, <code>S_GetLength(sound snd)</code>, <code>IsActorPlayingSound(int channel, sound snd = -1)</code></td>
 <td>The pitch it moves at, whole seconds in tics, an angle as a binary angle, a sound's length in seconds, and whether it plays a sound on a channel</td>
 </tr>
+<tr>
+<td><code>GiveInventory(class&lt;Inventory&gt; type, int amount, bool givecheat = false)</code>, <code>GiveInventoryType(class&lt;Inventory&gt; itemtype)</code>, <code>GiveAmmo(class&lt;Ammo&gt; type, int amount)</code></td>
+<td>Gives it an item, true when it took it (<code>givecheat</code> caps the amount at what it may hold); <code>GiveInventoryType</code> gives one and returns it</td>
+</tr>
+<tr>
+<td><code>TakeInventory(class&lt;Inventory&gt; itemclass, int amount, bool fromdecorate = false, bool notakeinfinite = false)</code>, <code>SetInventory(class&lt;Inventory&gt; itemclass, int amount, bool beyondMax = false)</code>, <code>ClearInventory()</code></td>
+<td>Takes some of an item (0 takes all; true only with <code>fromdecorate</code> when it held any), sets its amount outright, or clears all but undroppable items</td>
+</tr>
+<tr>
+<td><code>SetAmmoCapacity(class&lt;Ammo&gt; type, int amount)</code>, <code>GiveBody(int num, int max = 0)</code>, <code>TossItem()</code></td>
+<td>How much of an ammo it may carry, health given up to its maximum (a monster's spawn health), and the upward toss a dropped item gets</td>
+</tr>
 </tbody>
 </table>
 <p>An actor, item, state, class, line, sector or player is a value that tests true when it is something and compares with <code>==</code> and <code>!=</code>; a class compared with text is the class the text names. UZDoom compares a mod's own class with nothing there, so compare it with another call's class, as in <code>GetReplacement(&quot;OldImp&quot;) == GetReplacement(&quot;NewImp&quot;)</code>. The pointer fields read the same way: <code>target</code>, <code>master</code>, <code>tracer</code>, <code>lastenemy</code>, <code>LastHeard</code>, <code>LastLookActor</code>, <code>goal</code>, <code>Poisoner</code>, <code>BlockingMobj</code>, <code>BlockingLine</code>, <code>Inv</code>, <code>Player</code>, <code>CurSector</code>, <code>floorsector</code>, <code>ceilingsector</code> and <code>snext</code>. <code>DamageSource</code>, <code>Alternative</code>, <code>MovementBlockingLine</code>, <code>Blocking3DFloor</code>, <code>BlockingCeiling</code> and <code>BlockingFloor</code> always read as nothing.</p>
-<p>Where ours differs: <code>GetStatNum()</code> gives the thinker list an actor is in, where UZDoom gives -1 for one never moved; a dedicated server, which loads no sound, reads <code>S_GetLength</code> as 0 and <code>IsActorPlayingSound</code> as false.</p>
+<p>Where ours differs: <code>GetStatNum()</code> gives the thinker list an actor is in, where UZDoom gives -1 for one never moved; a dedicated server, which loads no sound, reads <code>S_GetLength</code> as 0 and <code>IsActorPlayingSound</code> as false. Online, the server gives and takes and tells the clients, except in a player's own weapon states, which the player's computer runs too.</p>
 <pre><code>// A key door's guard that opens up for whoever carries the red card and is its master.
 actor CardGuard
 {

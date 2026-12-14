@@ -726,6 +726,7 @@ void P_PoisonMobj (AActor *target, AActor *inflictor, AActor *source, int damage
 bool P_GiveBody (AActor *actor, int num, int max=0);
 void P_StealLife (AActor *self, int amount, int max, bool stealArmor, const PClass *armorbonustype);	// [Doruk-Aksoy] A_Saw and A_CustomPunch
 bool P_TakeItemBy (AActor *owner, class AInventory *item, int amount, bool tellClients = true);	// [Doruk-Aksoy] ACS TakeInventory and A_SetInventory
+bool P_SetInventory (AActor *owner, const PClass *itemtype, int amount, bool beyondMax, bool tellClients);	// [Doruk-Aksoy] A_SetInventory and DECORATE's SetInventory
 bool P_PoisonPlayer (player_t *player, AActor *poisoner, AActor *source, int poison);
 void P_PoisonDamage (player_t *player, AActor *source, int damage, bool playPainSound);
 
