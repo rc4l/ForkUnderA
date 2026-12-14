@@ -1437,8 +1437,8 @@ read-only, such as <code>x</code> or <code>tid</code>, stops the load with the a
 <p><code>bouncefactor</code> and <code>wallbouncefactor</code> written in a block change that one actor, as in UZDoom, so a grenade can bounce
 softer after its first hit while the next one thrown starts at its class's values. ACS reaches them as
 <code>APROP_FUA_BounceFactor</code> (63) and <code>APROP_FUA_WallBounceFactor</code> (64) in <code>GetActorProperty</code>, <code>SetActorProperty</code>
-and <code>CheckActorProperty</code>, fixed-point values that UZDoom's ACS cannot reach. Both are newer than zt-bcc's and ACC's headers, so for now
-define them yourself: <code>#define APROP_FUA_BounceFactor 63</code> and <code>#define APROP_FUA_WallBounceFactor 64</code>.</p>
+and <code>CheckActorProperty</code>, fixed-point values that UZDoom's ACS cannot reach. zt-bcc's <code>zcommon.bcs</code> and
+<a href="../acs/fua.acs"><code>fua.acs</code></a> declare both; a script that defined them itself must drop its own lines.</p>
 <pre><code>// A grenade that loses most of its bounce after the first floor it hits.
 actor SoftGrenade
 {
