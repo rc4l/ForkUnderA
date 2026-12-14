@@ -195,6 +195,7 @@ const FunctionArgs kFunctionArgs[] = {
 	{ 19621, 2, "SetTeamScore" },
 	{ 24013, 3, "fua_InterceptTime" },
 	{ 24014, 4, "fua_SpawnIntercept" },
+	{ 24015, 1, "fua_GetActorMotion" },
 	{ 24020, 1, "fua_GetActorHandle" },
 	{ 24021, 1, "fua_HandleValid" },
 	{ 24022, 2, "fua_HandlePointer" },

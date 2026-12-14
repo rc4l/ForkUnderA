@@ -98,7 +98,9 @@ test("UZDoom runs every case on its own map and is judged by its log", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "compatrules-test-"));
   const calls = [];
   const bad = runInUzdoom({ dir, run: (o) => { calls.push(o); return ""; } });
-  assert.equal(calls.length, CASES.length);
+  const uz = CASES.filter((c) => !KINDS[c.kind].oursOnly);
+  assert.equal(calls.length, uz.length);
+  assert.ok(!calls.some((o) => /voodoo/.test(o.pk3)), "an ours-only case went to UZDoom");
   assert.equal(calls[0].map, KINDS[CASES[0].kind].map);
   assert.equal(bad.failed, 1);
   assert.match(bad.line, /^FAIL uzdoom: count-on: never read/);
@@ -107,5 +109,15 @@ test("UZDoom runs every case on its own map and is judged by its log", () => {
     return { count: want ? 1 : 2, scroll: want ? 0 : SCROLL_SPEED, skull: want ? 1 : 0, wind: want ? 9 : 0, melee: want ? 2 : 0 }[c.kind] ?? (want ? 124 : 0);
   };
   const good = runInUzdoom({ dir, run: (o) => { const c = CASES.find((x) => o.pk3.endsWith(`${x.name}.pk3`)); return `zx${c.kind} ${value(c)}`; } });
-  assert.equal(good.line, `PASS uzdoom: all ${CASES.length} cases as expected`);
+  assert.equal(good.line, `PASS uzdoom: all ${uz.length} cases as expected`);
+});
+
+test("the voodoo doll case is ours alone, strict scrolling under both, and judged against MBF21's rule", () => {
+  const on = CASES.find((c) => c.name === "voodoo-on"), off = CASES.find((c) => c.name === "voodoo-off");
+  const text = (c) => buildPk3(c).toString("latin1");
+  assert.match(text(on), /compat_boomscrollstrict = 1 compat_fua_voodoocarry = 1/);
+  assert.match(text(off), /compat_boomscrollstrict = 1 \}/);
+  assert.equal(judgeCase(on, 0.25), null);
+  assert.equal(judgeCase(off, 0.02), null);
+  assert.equal(judgeCase(on, 0.02), "voodoo-on: the voodoo doll crept at the floor's carry (0.02), where MBF21 has it that the floor brought the voodoo doll up to its speed");
 });

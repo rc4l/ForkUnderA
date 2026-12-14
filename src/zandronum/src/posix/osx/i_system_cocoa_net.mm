@@ -61,7 +61,7 @@ extern "C" bool Mac_HttpsGet(const char *urlStr, char *out, int outSize, int tim
 
 		NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:url];
 		[req setTimeoutInterval:(NSTimeInterval)timeoutSecs];
-		[req setValue:@"ZandroX-updater" forHTTPHeaderField:@"User-Agent"]; // GitHub API requires a UA
+		[req setValue:@"FUA-updater" forHTTPHeaderField:@"User-Agent"]; // GitHub API requires a UA
 		[req setValue:@"application/vnd.github+json" forHTTPHeaderField:@"Accept"];
 
 		__block bool ok = false;

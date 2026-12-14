@@ -28,6 +28,7 @@
 #include "g_game.h"
 #include "i_system.h"
 #include "menu/menu.h"
+#include "features/net-session/netrole.h"   // [Doruk-Aksoy] zx::net::IsClient, IsServer
 #include "s_sound.h"
 #include "p_tick.h"   // [rc4l] p_NoInterpolate
 #include "r_utility.h"   // [rc4l] r_NoInterpolate
@@ -312,8 +313,8 @@ void ClientPacketsAtFrameTop(bool inGame)
 
 bool TicsRunThreaded()
 {
-	// [Doruk-Aksoy] The input backlog keeps main's limit for every client, threaded or not.
-	return ThreadedWith (fua_gamethread);
+	// [Doruk-Aksoy] A client and a server keep the net layer's backlog, threaded or not, since the server paces their tics.
+	return ComputeTicsRunThreaded (ThreadedWith (fua_gamethread), zx::net::IsClient (), zx::net::IsServer ());
 }
 
 int ThreadedTics()

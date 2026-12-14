@@ -44,6 +44,8 @@
 #include <stddef.h>
 #include <climits>
 #include <cstdint>
+#include <string>
+#include <vector>
 
 #include "doomtype.h"
 #include "templates.h"
@@ -303,6 +305,8 @@ IMPLEMENT_POINTY_CLASS (ADehackedPickup)
 END_POINTERS
 
 TArray<PClass *> TouchedActors;
+// [Doruk-Aksoy] The pickup message each patch gave a thing, which may name the engine item it was re-skinned as.
+static TMap<const PClass *, FString> DehGivenPickupMessages;
 
 char *UnchangedSpriteNames;
 int NumUnchangedSprites;
@@ -1374,6 +1378,62 @@ static int DehGroup (int val, bool projectile, const char *what)
 	return zx::mbf21::ComputeDehGroupStored (val, projectile);
 }
 
+// [Doruk-Aksoy] Every other weapon class's pickup message and tag, which ComputeDehPickupTag picks from.
+static std::vector<zx::mbf21::DehTagDonor> DEH_WeaponTagDonors (const PClass *patched)
+{
+	std::vector<zx::mbf21::DehTagDonor> donors;
+	for (unsigned int i = 0; i < PClass::m_Types.Size(); ++i)
+	{
+		const PClass *cls = PClass::m_Types[i];
+		if (cls == patched || cls->ActorInfo == NULL || !cls->IsDescendantOf (RUNTIME_CLASS(AWeapon)))
+			continue;
+		const FString *tag = GetDefaultByType (cls)->Ext().Tag;
+		const char *message = cls->Meta.GetMetaString (AIMETA_PickupMessage);
+		if (tag != NULL && message != NULL)
+			donors.push_back ({ message, tag->GetChars() });
+	}
+	return donors;
+}
+
+// [Doruk-Aksoy] What an inventory class is, which its stand-in must share.
+static zx::mbf21::DehItemKind DEH_ItemKind (const PClass *cls)
+{
+	if (cls->IsDescendantOf (RUNTIME_CLASS(AWeapon)))
+		return zx::mbf21::DEH_ITEM_WEAPON;
+	if (cls->IsDescendantOf (RUNTIME_CLASS(AAmmo)))
+		return zx::mbf21::DEH_ITEM_AMMO;
+	if (cls->IsDescendantOf (RUNTIME_CLASS(AInventory)) && !cls->IsDescendantOf (RUNTIME_CLASS(ADehackedPickup)))
+		return zx::mbf21::DEH_ITEM_OTHER;
+	return zx::mbf21::DEH_ITEM_NONE;
+}
+
+// [Doruk-Aksoy] The engine item no thing number reaches whose pickup message the patch gave `type`, which replaces it; NULL when none, or either side is already a replacement.
+static const PClass *DEH_StandIn (const PClass *type)
+{
+	const FString *given = DehGivenPickupMessages.CheckKey (type);
+	if (given == NULL || type->ActorInfo->Replacement != NULL)
+		return NULL;
+	std::vector<zx::mbf21::DehStandIn> items;
+	std::vector<const PClass *> classes;
+	for (unsigned int i = 0; i < PClass::m_Types.Size(); ++i)
+	{
+		const PClass *cls = PClass::m_Types[i];
+		if (cls->ActorInfo == NULL || cls->IsDescendantOf (type) || InfoNames.Find (cls) < InfoNames.Size()
+			|| TouchedActors.Find (const_cast<PClass *>(cls)) < TouchedActors.Size())
+			continue;
+		const char *message = cls->Meta.GetMetaString (AIMETA_PickupMessage);
+		const zx::mbf21::DehItemKind kind = DEH_ItemKind (cls);
+		if (message == NULL || kind == zx::mbf21::DEH_ITEM_NONE)
+			continue;
+		items.push_back ({ message, kind });
+		classes.push_back (cls);
+	}
+	const int found = zx::mbf21::ComputeDehStandIn (items, DEH_ItemKind (type), given->GetChars());
+	if (found < 0 || classes[found]->ActorInfo->Replacee != NULL)
+		return NULL;
+	return classes[found];
+}
+
 static int PatchThing (int thingy)
 {
 	enum
@@ -1547,6 +1607,21 @@ static int PatchThing (int thingy)
 		{
 			stripwhite (Line2);
 			info->SetTag (Line2);
+		}
+		// [Doruk-Aksoy] ID24's pickup message, a LANGUAGE name; a weapon given another weapon's message takes its tag.
+		else if (stricmp (Line1, "Pickup message") == 0)
+		{
+			stripwhite (Line2);
+			if (type != NULL)
+			{
+				const std::string message = zx::mbf21::ComputeDehPickupMessage (Line2);
+				const_cast<PClass *>(type)->Meta.SetMetaString (AIMETA_PickupMessage, message.c_str());
+				DehGivenPickupMessages[type] = message.c_str();
+				const std::string tag = type->IsDescendantOf (RUNTIME_CLASS(AWeapon))
+					? zx::mbf21::ComputeDehPickupTag (DEH_WeaponTagDonors (type), message) : std::string();
+				if (!tag.empty())
+					info->SetTag (tag.c_str());
+			}
 		}
 		else if (stricmp (Line1, "Obituary") == 0 || stricmp (Line1, "Melee obituary") == 0 || stricmp (Line1, "Self obituary") == 0)
 		{
@@ -4022,6 +4097,16 @@ void FinishDehPatch ()
 			continue;
 		}
 
+		// [Doruk-Aksoy] An item re-skinned as an engine item, as Legacy of Rust's plasma rifle is the Incinerator, is replaced by it, so the two never both exist.
+		const PClass *standIn = DEH_StandIn (type);
+		if (standIn != NULL)
+		{
+			type->ActorInfo->Replacement = standIn->ActorInfo;
+			standIn->ActorInfo->Replacee = type->ActorInfo;
+			DPrintf ("%s replaces %s\n", standIn->TypeName.GetChars(), type->TypeName.GetChars());
+			continue;
+		}
+
 		// Create a new class that will serve as the actual pickup
 		char typeNameBuilder[32];
 		// [Doruk-Aksoy] uzdoom@d819aafcf3: a name a mod's class holds is skipped, stepping past every touched index so saved names stay as they were.
@@ -4065,6 +4150,7 @@ void FinishDehPatch ()
 		DPrintf ("%s replaces %s\n", subclass->TypeName.GetChars(), type->TypeName.GetChars());
 	}
 
+	DehGivenPickupMessages.Clear();
 	// [Doruk-Aksoy] uzdoom@f1017ef36: every patch's MBF parameters and sprite names resolved, and the tables freed, once all patches are in.
 	UnloadDehSupp ();
 

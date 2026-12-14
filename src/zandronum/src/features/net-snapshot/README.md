@@ -63,6 +63,15 @@ checksum. `stream.h` reads a `.zsnap`, the server's recording, whose records are
   the replay's histogram, the ghost sampler, the smoothing, the snapshot sound's body, the wall sweep
   and how a hidden legacy copy follows its mirror's life, and its mirror its render words — each
   with its colocated `*_test.cpp`.
+  - A record's `qstate` and a cosmetic event's state code name a frame by class-chain depth and
+    offset; their top depth names a DeHackEd frame number instead (`statecode_compute`), for a frame
+    no class in the actor's chain owns. Before, Legacy of Rust's monsters and projectiles, whose
+    DSDHacked frames sit in the `DehExtraStates` pool, reached a client as unknown and held their
+    last frame: a dead Ghoul kept flying, a Shocktrooper's head kept spinning. Frames past 8190
+    (4094 in a cosmetic event) still go unknown.
+  - Below level 3 a client holds a monster's legacy copy and its mirror, and only the copy counts toward the
+    map's monster and item totals (`ComputeMirrorCountsTotals`): the join sends no totals, so a client counts
+    spawns itself, and the mirror counting too doubled every map's totals (MAP01 51, a client 102).
   - The capture leaves out a spectator's pawn, carried inventory and an actor hidden instead of
     destroyed where the map resets (`ComputeCensusAbsence`), so each reaches clients as a leave. A
     hidden actor sits in `AInventory`'s `HideIndefinitely`, which no other class's state index can
@@ -621,6 +630,18 @@ Each hook is one call from a stock file into the module, listed here as it lands
     any events setting (`ComputeCosClientMakes`), as either would double them. Before the mirror
     ran it, a Revenant's tracer smoked on no client at either level (`netmirrorworld` part I), and
     on a client `A_Tracer` returns before it steers, so running it on a mirror moves nothing.
+  - **A mirror runs `A_ClientsideACSExecute`,** through the same owed ring, so a frame passed
+    between records runs its `CLIENTSIDE` script once; the action itself does nothing for a name
+    that is not `CLIENTSIDE`. A computed name, and an argument that calls a special or `CallACS`,
+    are worked out on the mirror with its own values, as a legacy client's copy worked them out
+    (`IsClientScriptState`, which `MirrorSpawnAction` lets past `OwnsSpecialExpression`). The
+    script's activator is the legacy copy behind the mirror where there is one
+    (`ActorBehindMirror`), else the mirror, as a stand-in
+    `ACSScriptExecute` resolves it. A remote player's psprite frames skip it
+    (`IsSpawnerState(p, false)`), as only the owner's client runs its weapon. The classifier takes
+    it as cosmetic for a `CLIENTSIDE` script, as it takes `ACS_NamedExecute` on map 0
+    (`ComputeCosScriptCall`). Before this, no client ran it at level 2 or 3 and a cosmetic class
+    calling it was networked (`netclientsideacs`).
   - **A fast projectile's trail is each client's own.** `AFastProjectile::Tick` runs `Effect`
     eight times a tic, and the server's trail spawns there now take neither a net id nor an event
     (`ComputeTrailLeftToClients`), where at level 3 each went as a cosmetic event. A level-3

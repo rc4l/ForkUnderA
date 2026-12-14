@@ -774,6 +774,32 @@ test("the options-search template judges each menu step it read and the cvar the
   assert.match(faults({ controls: [...good.controls, "Rotate automap Off"] }), /did not keep to its own rows/);
 });
 
+test("the options-search template finds the search row and fails a search row or a kept label that moves between keystrokes", async () => {
+  const { searchRowOf, stillFaults, judgeOptionsSearchFrom } = await import("../scenarios/optionssearch.mjs");
+  const t = (x, y, text) => ({ x, y, w: 10, text });
+  const read = (typed, labelX, valueX, rows) => ({ typed, texts: [t(500, 10, "OPTIONS"), t(labelX, 40, "Search"), ...(valueX === null ? [] : [t(valueX, 40, typed || "_")]), ...rows] });
+  assert.equal(searchRowOf([t(1, 1, "nothing")]), null);
+  const row = searchRowOf(read("ro", 400, 430, [t(380, 80, "Rotate automap")]).texts);
+  assert.equal(row.label.x, 400);
+  assert.equal(row.value.x, 430);
+  assert.equal(searchRowOf([t(400, 40, "Search"), t(415, 40, " "), t(430, 40, "ro_")]).value.x, 430, "the blank selection arrow is not the typed text");
+  const still = [[read("", 400, null, [t(300, 80, "Customize Controls")]), read("r", 400, 430, [t(380, 80, "Rotate automap")]),
+    read("ro", 400, 430, [t(380, 80, "Rotate automap"), t(380, 100, "Rotate more")]), read("rot", 400, 430, [t(380, 90, "Rotate automap")])]];
+  assert.deepEqual(stillFaults(still), []);
+  const moved = (i, r) => { const runs = [still[0].slice()]; runs[0][i] = r; return stillFaults(runs).join("; "); };
+  assert.match(moved(2, read("ro", 410, 440, [t(380, 80, "Rotate automap")])), /the Search label moved from 400,40 to 410,40 after "ro"/);
+  assert.match(moved(2, read("ro", 400, 450, [t(380, 80, "Rotate automap")])), /the typed text moved from x 430 to 450 after "ro"/);
+  assert.match(moved(3, read("rot", 400, 430, [t(420, 90, "Rotate automap")])), /1 lines moved sideways after "rot" \("Rotate automap" 380->420\)/);
+  assert.match(moved(2, { typed: "ro", texts: [] }), /no search row after "ro"/);
+  assert.match(stillFaults([[still[0][0], read("r", 400, 430, [t(380, 80, "Customize Controls")])]]).join(), /1 lines moved sideways after "r" \("Customize Controls" 300->380\)/, "a row kept from the menu to its first results is judged too");
+  assert.deepEqual(stillFaults([[...still[0], read("rota", 400, 430, [t(1, 90, "On"), t(2, 95, "On")])]]), [], "texts drawn twice are not compared");
+  const valued = (typed, label, x) => read(typed, 400, 430, [t(x, 80, label), t(x + 100, 80, "Default")]);
+  assert.deepEqual(stillFaults([[still[0][0], valued("s", "Cursor", 300), valued("so", "Chat sound", 360)]]), [], "one value in two different rows is not paired");
+  assert.match(stillFaults([[still[0][0], valued("s", "Chat sound", 300), valued("so", "Chat sound", 360)]]).join(), /"Chat sound \| Default" 300->360/);
+  assert.deepEqual(stillFaults([[still[0][0], read("s", 400, 430, [t(300, 80, "Bar"), t(500, 80, "      ")]), read("so", 400, 430, [t(300, 80, "Bar"), t(560, 80, "      ")])]]), [], "blank texts such as a slider track are left out");
+  assert.match(judgeOptionsSearchFrom("x", { opened: [], found: [], cleared: [], submenu: [], back: [], controls: [], before: null, after: null, still: [[still[0][0], read("r", 420, 430, [])]] }).line, /^FAIL x: the Search label moved/);
+});
+
 test("the translation-change template recolours its tagged pillar from MAP01's start and redefines the colours only when puked, MAP02 starting in them", async () => {
   const { buildTranslationChangeWad, GREEN, RED } = await import("../scenarios/translationchange.mjs");
   const buf = buildTranslationChangeWad();

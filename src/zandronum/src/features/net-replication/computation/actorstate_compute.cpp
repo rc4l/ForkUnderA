@@ -11,6 +11,8 @@ bool ComputeSendsWoundedHealth(bool isPlayer, int health) { return !isPlayer && 
 
 bool ComputeSendsDeathHealth(bool isPlayer, bool killSuppressed) { return !isPlayer && killSuppressed; }
 
+bool ComputeSendsDeathKillCount(bool isPlayer, bool killSuppressed, bool countsAsKill) { return ComputeSendsDeathHealth(isPlayer, killSuppressed) && countsAsKill; }
+
 bool ComputeAddPendingHealth(std::vector<int> &pending, int netId)
 {
 	if (netId <= 0 || std::find(pending.begin(), pending.end(), netId) != pending.end()) return false;

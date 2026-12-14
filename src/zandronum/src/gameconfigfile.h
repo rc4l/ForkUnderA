@@ -70,6 +70,7 @@ private:
 	void ReadCVars (DWORD flags);
 
 	bool bModSetup;
+	bool bKeySetup;	// [Doruk-Aksoy] Whether DoKeySetup ran, so a save never writes keys this run never read.
 	int FuaLastVersion;	// [Doruk-Aksoy] features/config-migrate: the version the config was saved at, until DoGameSetup's resets use it up.
 	void ResetFuaDefaults ();
 	// [MobiusU9B] ReadCVars leaves a cvar already at its saved value alone, for ResetToSaved.

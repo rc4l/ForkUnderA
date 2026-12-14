@@ -1,4 +1,5 @@
-// [Doruk-Aksoy] UZDoom's Nov 2026 compat flags and the MBF pusher rule (features/compat-rules): exit 0 when each flag, set in MAPINFO, changes what the game does exactly as in UZDoom, in ours and, with --uzdoom, in UZDoom.
+// [Doruk-Aksoy] UZDoom's Nov 2026 compat flags and the MBF pusher rule (features/compat-rules): exit 0 when each flag, set in MAPINFO, changes what the game does exactly as in UZDoom, in ours and, with --uzdoom, in UZDoom;
+// and ours alone, compat_fua_voodoocarry, when a slow floor brings a voodoo doll up to its speed while its player moves, as MBF21 has it.
 //
 // usage:  node scenarios/compatrules.mjs [port] [--uzdoom]
 import fs from "node:fs";
@@ -75,6 +76,18 @@ function scrollMap() {
   return { map: m };
 }
 
+// [Doruk-Aksoy] A voodoo doll (the first player 1 start) on the slow floor, the player in a room of its own, pressed against its north wall.
+export const DOLL = { x: 512, y: 128 };
+function voodooMap() {
+  const m = new UdmfMap();
+  m.room(0, 0, 4096, 256, { ...HALL, id: 6 }, walls());
+  m.room(0, 1024, 256, 1280, HALL, walls());
+  m.room(8192, 0, 8200, 64, HALL, walls({ north: { special: LINE.carry, tag: 6 } }));
+  m.thing({ x: DOLL.x, y: DOLL.y, angle: 0, type: PLAYER1 });
+  m.thing({ x: 128, y: 1260, angle: 90, type: PLAYER1 });
+  return { map: m };
+}
+
 // [Doruk-Aksoy] A charging skull rising in a long room 64 high.
 function skullMap() {
   const m = new UdmfMap();
@@ -129,6 +142,10 @@ export const KINDS = {
     outcome: (v) => v === 1, steps: [], read: readSkull },
   wind: { map: "MAP08", build: windMap, flag: "compat_mbfmonstermove", on: true, off: false, yes: "the wind pushed the zombieman", no: "the wind left the zombieman",
     outcome: (v) => v > 4, steps: [[70]], read: async (c) => { const z = (await actors(c)).find((a) => a.c.toLowerCase() === "zombieman"); return z ? Math.abs(z.x - WIND_ZOMBIE_X) : undefined; } },
+  // [Doruk-Aksoy] Ours alone, under strict Boom scrolling as MBF21 has it: Boom's carry is a scroll's 3/32 a tic, which the doll builds up to the scroll only when not stopped.
+  voodoo: { map: "MAP10", build: voodooMap, flag: "compat_fua_voodoocarry", base: "compat_boomscrollstrict = 1", oursOnly: true, on: true, off: false,
+    yes: "the floor brought the voodoo doll up to its speed", no: "the voodoo doll crept at the floor's carry", outcome: (v) => v > SCROLL_SPEED / 2,
+    steps: [["+forward"], [35]], read: readDoll },
   melee: { map: "MAP09", build: meleeMap, flag: "compat_infinitemelee", on: true, off: false, yes: "the demon bit from the pit", no: "the demon never bit",
     outcome: (v) => v > 0, oursOff: ["notarget"], steps: [[200]], read: async (c) => (await actors(c)).filter((a) => a.c === "ZxBiteMark").length },
 };
@@ -261,7 +278,8 @@ ${doors}
 // [Doruk-Aksoy] A case's pk3: every map, its own map's flag in MAPINFO when on, and the probe for UZDoom.
 export function buildPk3(c, { probe = false } = {}) {
   const kind = KINDS[c.kind];
-  const mapinfo = (probe ? 'GameInfo { AddEventHandlers = "ZxCompatRulesProbe" }\n' : "") + (c.on ? `map ${kind.map} "Compat" { ${kind.flag} = 1 }\n` : "");
+  const keys = [kind.base, c.on ? `${kind.flag} = 1` : null].filter(Boolean);
+  const mapinfo = (probe ? 'GameInfo { AddEventHandlers = "ZxCompatRulesProbe" }\n' : "") + (keys.length ? `map ${kind.map} "Compat" { ${keys.join(" ")} }\n` : "");
   return pk3([
     ...Object.entries(KINDS).map(([k, { map }]) => ({ name: `maps/${map}.wad`, data: wad(doomMapLumps(map, BUILT[k].map)) })),
     { name: "decorate.txt", data: DECORATE },
@@ -275,7 +293,7 @@ export function judgeCase(c, value) {
   const kind = KINDS[c.kind];
   if (value == null || Number.isNaN(value)) return `${c.name}: never read`;
   const got = kind.outcome(value), want = c.on ? kind.on : kind.off;
-  return got === want ? null : `${c.name}: ${got ? kind.yes : kind.no} (${value}), in UZDoom ${want ? kind.yes : kind.no}`;
+  return got === want ? null : `${c.name}: ${got ? kind.yes : kind.no} (${value}), ${kind.oursOnly ? "where MBF21 has it that" : "in UZDoom"} ${want ? kind.yes : kind.no}`;
 }
 
 // [Doruk-Aksoy] A kind's steps as a UZDoom console chain that quits once the probe has reported.
@@ -291,6 +309,15 @@ async function actors(c) {
 // [Doruk-Aksoy] The player's carried speed in units a tic over 70 tics.
 async function readScroll(c) {
   const at = async () => ({ t: (await c.rpc("sim.tic"))?.leveltime, x: (await actors(c)).find((a) => a.c === "DoomPlayer")?.x });
+  const a = await at();
+  await cap.waitTics(c, 70);
+  const b = await at();
+  return a.x === undefined || b.x === undefined ? undefined : Math.abs(b.x - a.x) / Math.max(1, b.t - a.t);
+}
+
+// [Doruk-Aksoy] The voodoo doll's carried speed in units a tic over 70 tics.
+async function readDoll(c) {
+  const at = async () => ({ t: (await c.rpc("sim.tic"))?.leveltime, x: (await actors(c)).find((a) => a.c === "DoomPlayer" && Math.abs(a.y - DOLL.y) < 64)?.x });
   const a = await at();
   await cap.waitTics(c, 70);
   const b = await at();
@@ -314,7 +341,7 @@ async function judgeLaunch(c, label, caseInfo) {
   for (const cmd of kind.oursOff || []) await turnOff(c, cmd);
   for (const [s] of kind.steps) await (typeof s === "number" ? cap.waitTics(c, s) : cap.exec(c, s));
   const fault = judgeCase(caseInfo, await kind.read(c));
-  return fault ? { line: `FAIL ${label}: ${fault}`, failed: 1 } : { line: `PASS ${label}: as in UZDoom`, failed: 0 };
+  return fault ? { line: `FAIL ${label}: ${fault}`, failed: 1 } : { line: `PASS ${label}: ${kind.oursOnly ? "as MBF21 has it" : "as in UZDoom"}`, failed: 0 };
 }
 
 // [Doruk-Aksoy] Each case launched with its own pk3, monsters allowed.
@@ -338,13 +365,13 @@ export function readProbe(kind, log) {
 
 // [Doruk-Aksoy] The same cases in UZDoom, judged by the probe's log line.
 export function runInUzdoom({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "compatrules-uz-")), run = runUzdoom } = {}) {
-  const faults = CASES.map((c) => {
+  const faults = CASES.filter((c) => !KINDS[c.kind].oursOnly).map((c) => {
     const file = path.join(dir, `${c.name}.pk3`);
     fs.writeFileSync(file, buildPk3(c, { probe: true }));
     const log = run({ pk3: file, map: KINDS[c.kind].map, chain: uzdoomChain(c.kind), dir: path.join(dir, c.name), extra: [], timeoutMs: 60000 });
     return judgeCase(c, readProbe(c.kind, log));
   }).filter(Boolean);
-  return { line: faults.length ? `FAIL uzdoom: ${faults.join("; ")}` : `PASS uzdoom: all ${CASES.length} cases as expected`, failed: faults.length ? 1 : 0 };
+  return { line: faults.length ? `FAIL uzdoom: ${faults.join("; ")}` : `PASS uzdoom: all ${CASES.filter((c) => !KINDS[c.kind].oursOnly).length} cases as expected`, failed: faults.length ? 1 : 0 };
 }
 
 if (process.argv.includes("--uzdoom") && isMain(import.meta.url)) {

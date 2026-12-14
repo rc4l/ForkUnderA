@@ -124,6 +124,7 @@ class DFUAControlsMenu : public DOptionMenu
 	FOptionMenuItemControlSearch *mSearch;
 	FOptionMenuItemStaticText *mGap;
 	std::vector<FOptionMenuItemStaticText *> mTitles;
+	std::map<FOptionMenuItem *, int> mRowMenuIndents;
 	int mSearchIndex;
 	bool mStale;
 
@@ -239,6 +240,15 @@ protected:
 		return false;
 	}
 
+	// [Doruk-Aksoy] Rows end at this menu's own column, a found row of a wider menu where its menu puts it, so nothing slides as the results change.
+	int RowIndent( FOptionMenuItem *item, int indent )
+	{
+		std::map<FOptionMenuItem *, int>::const_iterator found = mRowMenuIndents.find( item );
+		if ( found == mRowMenuIndents.end( ))
+			return indent;
+		return zx::ComputeMenuSearchRowIndent( indent, found->second, screen->GetWidth( ), CleanWidth_1, CleanXfac_1 );
+	}
+
 private:
 	bool ShowsOtherMenus( ) const
 	{
@@ -270,6 +280,7 @@ private:
 		oldTitles.swap( mTitles );
 
 		mFiltered.mItems.Clear( );
+		mRowMenuIndents.clear( );
 		for ( int i = 0; i < mSearchIndex; ++i )
 			mFiltered.mItems.Push( all[i] );
 		mFiltered.mItems.Push( mSearch );
@@ -356,7 +367,6 @@ private:
 		for ( size_t i = 0; i < hits.size( ); ++i )
 		{
 			FOptionMenuDescriptor *od = descs[order[hits[i].menu]];
-			mFiltered.mIndent = std::max( mFiltered.mIndent, od->mIndent );
 			if ( hits[i].kind == zx::MenuHitKind::Gap )
 				mFiltered.mItems.Push( mGap );
 			else if ( hits[i].kind == zx::MenuHitKind::Title )
@@ -367,6 +377,7 @@ private:
 			else
 			{
 				mFiltered.mItems.Push( od->mItems[hits[i].row] );
+				mRowMenuIndents[od->mItems[hits[i].row]] = od->mIndent;
 				if ( menus[hits[i].menu].rows[hits[i].row].kind == zx::ControlRowKind::Item )
 					++matches;
 			}

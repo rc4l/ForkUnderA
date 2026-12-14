@@ -63,6 +63,18 @@ TEST(ThreadedTic, OnlyTheLastTicOfABatchIsDrawn)
 	EXPECT_TRUE(zx::gameloop::ComputeTicDrawn(-1));   // [rc4l] a lone tic outside any batch
 }
 
+// [Doruk-Aksoy] A client below about 12 fps ran its game at about 55% speed, held to single player's three tics of input.
+TEST(ThreadedTic, OnlySinglePlayerRunsTicsThreaded)
+{
+	EXPECT_TRUE(zx::gameloop::ComputeTicsRunThreaded(true, false, false));
+	EXPECT_FALSE(zx::gameloop::ComputeTicsRunThreaded(true, true, false));
+	EXPECT_FALSE(zx::gameloop::ComputeTicsRunThreaded(true, false, true));
+	EXPECT_FALSE(zx::gameloop::ComputeTicsRunThreaded(false, false, false));
+	// [Doruk-Aksoy] So a client keeps the net layer's backlog.
+	EXPECT_EQ(34, zx::gameloop::ComputeTicBacklogLimit(34, zx::gameloop::ComputeTicsRunThreaded(true, true, false)));
+	EXPECT_FALSE(zx::gameloop::ComputeTicsRunThreaded(zx::gameloop::ComputeGameThreadEnabled(true, true, true), true, false)) << "a threaded client is paced by the server too";
+}
+
 // [rc4l] A threaded game owed tics only as fast as real time made input, up to a second of it, so an overloaded fight answered the player later and later.
 TEST(ThreadedTic, TheBacklogIsHeldToThreeTicsWhileTicsRunThreaded)
 {

@@ -463,6 +463,11 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		body += ",\"compatflags\":" + I( i_compatflags ) + ",\"compatflags2\":" + I( i_compatflags2 );
 		// [Doruk-Aksoy] The level's monster count, which compat_nocountlost changes.
 		body += ",\"totalmonsters\":" + I( level.total_monsters );
+		// [Doruk-Aksoy] The level's kills and each player's own tally (-1 for an empty slot), which a netgame's server owns and sends.
+		body += ",\"killedmonsters\":" + I( level.killed_monsters ) + ",\"killcounts\":[";
+		for ( int p = 0; p < MAXPLAYERS; ++p )
+			body += std::string( p ? "," : "" ) + I( playeringame[p] ? players[p].killcount : -1 );
+		body += "]";
 		// [Doruk-Aksoy] The map's MAPINFO brightfog (-1 when it leaves it to the player) and the one in effect, for MAPINFO parity tests.
 		body += ",\"mapbrightfog\":" + I( glset.map_brightfog ) + ",\"brightfog\":" + B( glset.brightfog );
 		// [Doruk-Aksoy] The walk and run moves the player sends, which GAMEINFO's normforwardmove and normsidemove set (features/gameinfo-movespeed).

@@ -13,27 +13,29 @@ menu option, as in UZDoom, with UZDoom's bit in `compatflags2`.
 | `compat_boomuseblocking` | 26 | uzdoom@4776da4b70 | a use stops at any line with a special, one the map load cleared included, unless Boom's PassUse is set |
 | `compat_boomscrollstrict` | 27 | uzdoom@7c9ffd69e5 | scrolling floors carry by Boom's rule: any scroll is added to the velocity and clamped, a thing above deep water is carried only in it, and neighbouring scrollers add for players too |
 | `compat_nocountlost` | 28 | uzdoom@4b3f20bdab | a `+COMPATSOULCOUNT` monster (the lost soul) is left out of the kill count |
+| `compat_fua_voodoocarry` | 30 | ours | MBF21's rule (DSDA-Doom's `comp_voodooscroller` off): a voodoo doll a scroller carries is not stopped at rest while its player moves, so a slow conveyor brings it up to the scroll's speed |
 
 - uzdoom@bc76062a78: under `compat_mbfmonstermove`, wind, currents and point pushers move anything sentient or
   shootable, as MBF did, but a flying player; wind and currents still skip noclip things. The point pusher now
   reads the level's flags, not the cvar.
 - uzdoom@a241ab97f8: a COMPLVL lump's name is trimmed of whitespace and ends at a NUL, and its flags reach every
   map, MAPINFO's included.
-- The compatmode presets and COMPLVL sets match UZDoom a8e7a7c9c9's.
+- The compatmode presets and COMPLVL sets match UZDoom a8e7a7c9c9's, but for `compat_fua_voodoocarry`, which ours alone has: the MBF21 compatmodes (8, 9) and COMPLVL `mbf21` set it, and so does an ID24 GAMECONF naming an MBF21 executable (`mbf21`, `mbf21ex`, `id24`, Legacy of Rust's), which sets nothing else since UZDoom reads no GAMECONF.
 
 The flags are in `compatflags2`, a server cvar sent to clients, so a client predicts with the server's rules.
 
 ## Computation
 
 - `compatrules_compute`: each flag's rule (the skull's ceiling speed, which lines a projectile, a melee or a use
-  may reach, PassUse through MBF21's reserved bit, the pusher rule, the floor carry and the kill count).
+  may reach, PassUse through MBF21's reserved bit, the pusher rule, the floor carry, the kill count, and when a
+  thing at rest stops).
 
 ## In-engine hooks
 
-- `doomdef.h`: `COMPATF2_NOSOULCEILBOUNCE` to `COMPATF2_NOCOUNTLOST`; `d_main.cpp`: the cvars and presets;
+- `doomdef.h`: `COMPATF2_NOSOULCEILBOUNCE` to `COMPATF2_NOCOUNTLOST`, and our `COMPATF2_FUA_VOODOOCARRY`; `d_main.cpp`: the cvars and presets;
   `g_mapinfo.cpp`: the MAPINFO keys, COMPLVL's sets and their reach; `compatibility.cpp`: the per-map table;
   `wadsrc/static/menudef.txt`: the menu.
-- `p_mobj.cpp`: `P_ZMovement` (`ComputeSkullCeilingVelZ`), `P_XYMovement` (`ComputeScrollCarry`), `AActor::Tick`
+- `p_mobj.cpp`: `P_ZMovement` (`ComputeSkullCeilingVelZ`), `P_XYMovement` (`ComputeScrollCarry`, `ComputeStopsAtRest`), `AActor::Tick`
   (`ComputeScrollSkipsAboveFloor`, `ComputeAveragesScrollers`) and `AActor::CountsAsKill` (`ComputeCountsAsKill`).
 - `p_map.cpp`: `CheckForPushSpecial` (`ComputeImpactActivates`), `P_ActivateProjectileCross` for `P_TryMove` and
   `P_OldTryMove` (`ComputeMonsterProjCrosses`), `P_UseTraverse` (`ComputeUseBlocks`).

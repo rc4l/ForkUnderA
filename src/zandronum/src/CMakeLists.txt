@@ -1640,6 +1640,7 @@ add_executable( zdoom WIN32
 	features/acs-random/acsrandom.cpp
 	features/acs-qzandronum/acsqzandronum.cpp
 	features/acs-intercept/acsintercept.cpp
+	features/actor-motion/actormotion.cpp
 	features/hud-hidden/hudhidden.cpp
 	features/sprites/spritebuild.cpp
 	features/sprites/modelbuild.cpp
@@ -1727,6 +1728,7 @@ add_executable( zdoom WIN32
 	features/dynlights/computation/nodeindex_compute.cpp
 	features/cvar-alias/computation/cvaralias_compute.cpp
 	features/config-migrate/computation/configmigrate_compute.cpp
+	features/config-merge/computation/configmerge_compute.cpp
 	features/rendersettings/computation/forcedvideo_compute.cpp
 	features/display/computation/display_compute.cpp
 	features/draw2d/computation/flatfill_compute.cpp

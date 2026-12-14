@@ -291,6 +291,48 @@ TEST(SbarDefConditions, TheSelectedWeaponsAmmo)
 	EXPECT_FALSE(ComputeSbarConditions({ { 5, -1 } }, fist));
 }
 
+TEST(SbarDefAmmo, Id24FuelSitsAfterTheClassicFourBothWays)
+{
+	for (int i = 0; i < 4; ++i)
+	{
+		EXPECT_EQ(i, ComputeSbarAmmoIndex(i));
+		EXPECT_EQ(i, ComputeSbarAmmoNumber(i));
+	}
+	EXPECT_EQ(static_cast<int>(0x90000000u), kId24FuelAmmo);
+	EXPECT_EQ(4, ComputeSbarAmmoIndex(kId24FuelAmmo));
+	EXPECT_EQ(kId24FuelAmmo, ComputeSbarAmmoNumber(4));
+	EXPECT_EQ(-1, ComputeSbarAmmoIndex(4));
+	EXPECT_EQ(-1, ComputeSbarAmmoIndex(-1));
+	EXPECT_EQ(-1, ComputeSbarAmmoIndex(kId24FuelAmmo + 1));
+	EXPECT_EQ(-1, ComputeSbarAmmoNumber(5));
+	EXPECT_EQ(-1, ComputeSbarAmmoNumber(-1));
+}
+
+TEST(SbarDefConditions, AWeaponOnId24FuelHasAmmoAndShowsTheFuelIconNotTheCells)
+{
+	Facts f = DoomFacts();
+	f.weaponOwned.push_back(true);
+	f.weaponAmmoType.push_back(kId24FuelAmmo);
+	f.selectedWeapon = 4;
+	f.selectedAmmoType = kId24FuelAmmo;
+	EXPECT_TRUE(ComputeSbarConditions({ { 3, 4 } }, f));
+	EXPECT_TRUE(ComputeSbarConditions({ { 5, kId24FuelAmmo } }, f));
+	EXPECT_FALSE(ComputeSbarConditions({ { 5, 2 } }, f));
+}
+
+TEST(SbarDefNumbers, Id24FuelCountsReadTheFuelsOwnPlace)
+{
+	Facts f = DoomFacts();
+	f.ammo.push_back(120);
+	f.maxAmmo.push_back(300);
+	f.weaponAmmoType.push_back(kId24FuelAmmo);
+	EXPECT_EQ(120, ComputeSbarNumber(3, kId24FuelAmmo, f));
+	EXPECT_EQ(300, ComputeSbarNumber(5, kId24FuelAmmo, f));
+	EXPECT_EQ(120, ComputeSbarNumber(6, 4, f));
+	EXPECT_EQ(300, ComputeSbarNumber(7, 4, f));
+	EXPECT_EQ(0, ComputeSbarNumber(3, 4, f));
+}
+
 TEST(SbarDefConditions, SlotsOwnedAndSelected)
 {
 	EXPECT_TRUE(Holds(6, 3));

@@ -32,6 +32,7 @@
 // The reason should be investigated.
 #include "features/destructible/destructible.h"	// [Doruk-Aksoy] geometry damage
 #include "features/chase-trim/chasetrim.h"	// [Doruk-Aksoy] ForgetMemo, MarkMemo
+#include "features/actor-motion/actormotion.h"	// [Doruk-Aksoy] Forget
 #include "features/sector-damage/computation/sectordamage_compute.h"	// [Doruk-Aksoy] kHurtMonsters
 #include "features/decorate-uzdoom/classprops.h"
 #include "features/decorate-uzdoom/computation/decorateprops_compute.h"
@@ -3092,10 +3093,12 @@ explode:
 	// killough 11/98:
 	// Stop voodoo dolls that have come to rest, despite any
 	// moving corresponding player:
+	// [Doruk-Aksoy] Under compat_fua_voodoocarry (MBF21) a voodoo doll a scroller carries keeps going while its player moves.
 	if (mo->velx > -STOPSPEED && mo->velx < STOPSPEED
 		&& mo->vely > -STOPSPEED && mo->vely < STOPSPEED
-		&& (!player || (player->mo != mo)
-			|| !(player->cmd.ucmd.forwardmove | player->cmd.ucmd.sidemove)))
+		&& zx::compatrules::ComputeStopsAtRest(player != NULL, player != NULL && player->mo != mo,
+			player != NULL && (player->cmd.ucmd.forwardmove | player->cmd.ucmd.sidemove) != 0,
+			(mo->flags4 & MF4_SCROLLMOVE) != 0, (i_compatflags2 & COMPATF2_FUA_VOODOOCARRY) != 0))
 	{
 		// if in a walking frame, stop moving
 		// killough 10/98:
@@ -6122,6 +6125,9 @@ void AActor::Destroy ()
 
 	// [Doruk-Aksoy] features/chase-trim: its memo's pool entry goes back with it.
 	zx::chasetrim::ForgetMemo( this );
+
+	// [Doruk-Aksoy] features/actor-motion: and its last walking step.
+	zx::actormotion::Forget( this );
 
 	// [MGOOOOOO] features/sticky: its stick ends, and its host counts it no more.
 	zx::sticky::Forget( this );

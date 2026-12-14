@@ -36,6 +36,7 @@
 
 #include <stdio.h>
 #include "zstring.h"
+#include "features/config-merge/computation/configmerge_compute.h"
 
 class FConfigFile
 {
@@ -73,6 +74,9 @@ public:
 	bool WriteConfigFile () const;
 	bool WriteConfigFileTo (const char *pathname) const;
 
+	// [Doruk-Aksoy] features/config-merge: a save to its own path keeps what another run wrote there and this run never changed.
+	void EnableMergeOnWrite () { MergeOnWrite = true; }
+
 protected:
 	virtual void WriteCommentHeader (FILE *file) const;
 
@@ -86,6 +90,7 @@ protected:
 
 	bool OkayToWrite;
 	bool FileExisted;
+	bool MergeOnWrite;
 
 private:
 	struct FConfigEntry
@@ -118,6 +123,12 @@ private:
 	FConfigEntry *NewConfigEntry (FConfigSection *section, const char *key, const char *value);
 	FConfigEntry *ReadMultiLineValue (void *file, FConfigSection *section, const char *key, const char *terminator);
 	void SetSectionNote (FConfigSection *section, const char *note);
+
+	// [Doruk-Aksoy] features/config-merge: what this run last read from or wrote to LoadedPath, the base its next save merges from.
+	mutable zx::configmerge::ConfigText LoadedText;
+	mutable FString LoadedPath;
+	zx::configmerge::ConfigText ToConfigText () const;
+	bool WriteText (const char *pathname, const zx::configmerge::ConfigText &text) const;
 
 public:
 	class Position
