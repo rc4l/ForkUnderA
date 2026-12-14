@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "features/hwrender/computation/shadercache_compute.h"
@@ -53,6 +54,27 @@ int ComputeReadyPrefix(int count, int from, Ready ready)
 	int i = from < 0 ? 0 : from;
 	while (i < count && ready(i)) i++;
 	return i;
+}
+
+// [Doruk-Aksoy] How far a shader asked in the background has come.
+enum class ShaderSettle { Compiling, Ready, Failed };
+
+// [Doruk-Aksoy] Up to `most` of `pending`'s ready items handed to `keep` and every failed one dropped, in order, the rest left for a later call; returns how many were kept.
+template <class Item, class Status, class Keep>
+int ComputeKeepSettled(std::vector<Item> &pending, int most, Status status, Keep keep)
+{
+	int kept = 0;
+	size_t left = 0;
+	for (size_t i = 0; i < pending.size(); i++)
+	{
+		const ShaderSettle s = status(pending[i]);
+		if (s == ShaderSettle::Failed) continue;
+		if (s == ShaderSettle::Ready && kept < most) { keep(pending[i]); kept++; continue; }
+		if (left != i) pending[left] = std::move(pending[i]);
+		left++;
+	}
+	pending.erase(pending.begin() + (std::ptrdiff_t)left, pending.end());
+	return kept;
 }
 
 // [Doruk-Aksoy] Workers for a pool translating `shaders` at once beside the thread that makes them, one per spare hardware thread as Diligent's compile pool has, none past the shaders' count.
