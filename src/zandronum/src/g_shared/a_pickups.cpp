@@ -862,6 +862,8 @@ AInventory *AInventory::CreateCopy (AActor *other)
 {
 	AInventory *copy;
 
+	// [Doruk-Aksoy] Ported from uzdoom@355f70986a9f106f857f38b261b0cd306659c114: an item given more than it may hold arrives at its maximum.
+	Amount = MIN(Amount, MaxAmount);
 	if (GoAway ())
 	{
 		copy = static_cast<AInventory *>(Spawn (GetClass(), 0, 0, 0, NO_REPLACE));

@@ -115,3 +115,45 @@ TEST(DecorateMethodsQueries, ApplyFactorsTakesTheTypeThenNone)
 	EXPECT_EQ(10, ComputeApplyFactors(10, &below, &twice)) << "a factor below 0 leaves it";
 	EXPECT_EQ(3, ComputeApplyFactors(7, &half, nullptr)) << "truncated";
 }
+
+TEST(DecorateMethodsInventory, ChangeSideRunsOwnWeaponsOnTheClientSendingNothing)
+{
+	const ChangeSide weapon = ComputeChangeSide(true, true);
+	EXPECT_TRUE(weapon.runs);
+	EXPECT_FALSE(weapon.sends);
+	const ChangeSide client = ComputeChangeSide(false, true);
+	EXPECT_FALSE(client.runs);
+	const ChangeSide server = ComputeChangeSide(false, false);
+	EXPECT_TRUE(server.runs);
+	EXPECT_TRUE(server.sends);
+}
+
+TEST(DecorateMethodsInventory, GiveAmountCapsOnlyTheCheat)
+{
+	EXPECT_EQ(ComputeGiveAmount(false, 500, 200), 500);
+	EXPECT_EQ(ComputeGiveAmount(true, 500, 200), 200);
+	EXPECT_EQ(ComputeGiveAmount(true, 50, 200), 50);
+}
+
+TEST(DecorateMethodsInventory, TakeSparesOnlyInfiniteAmmoAskedFor)
+{
+	EXPECT_TRUE(ComputeTakeSpares(true, true, true));
+	EXPECT_FALSE(ComputeTakeSpares(false, true, true));
+	EXPECT_FALSE(ComputeTakeSpares(true, false, true));
+	EXPECT_FALSE(ComputeTakeSpares(true, true, false));
+}
+
+TEST(DecorateMethodsInventory, TakeResultIsDecoratesAlone)
+{
+	EXPECT_TRUE(ComputeTakeResult(true, false, 3));
+	EXPECT_FALSE(ComputeTakeResult(false, false, 3));
+	EXPECT_FALSE(ComputeTakeResult(true, true, 3));
+	EXPECT_FALSE(ComputeTakeResult(true, false, 0));
+}
+
+TEST(DecorateMethodsLateClasses, VerdictWarnsUnknownAndRejectsTheWrongKind)
+{
+	EXPECT_EQ(ComputeLateClassVerdict(true, true), kLateKnown);
+	EXPECT_EQ(ComputeLateClassVerdict(true, false), kLateIncompatible);
+	EXPECT_EQ(ComputeLateClassVerdict(false, false), kLateUnknown);
+}

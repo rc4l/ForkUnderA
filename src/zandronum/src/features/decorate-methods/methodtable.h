@@ -50,6 +50,7 @@ struct MethodTable
 };
 
 ExpVal IntResult(int v);
+ExpVal BoolResult(bool v);
 ExpVal FloatResult(double v);
 ExpVal ObjectResult(const void *v);
 ExpVal StateResult(FState *v);
@@ -60,6 +61,7 @@ ExpVal ClassResult(const PClass *v);
 // [Doruk-Aksoy] The groups, one file each.
 extern const MethodTable kValueMethods;
 extern const MethodTable kQueryMethods;
+extern const MethodTable kInventoryMethods;
 
 }} // namespace zx::decoratemethods
 

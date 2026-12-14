@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { CHECKS, buildDecorate, buildMap, checkSpot, checksFor, onlineChecks, runInUzdoom, ROOM_SIZE, FIRST_NUM } from "../scenarios/decoratemethods.mjs";
+import { CHECKS, KIT_HOLDS, buildDecorate, buildMap, checkSpot, checksFor, judgeHeld, onlineChecks, runInUzdoom, ROOM_SIZE, FIRST_NUM } from "../scenarios/decoratemethods.mjs";
 import { actorDef, checkActor, checksDecorate, judgeMarkers, judgeLogVerdicts, verdictLine, endsSequence } from "../src/decoratechecks.mjs";
 
 test("every method check has its actor, both markers, something spawning each, and a doomednum the map places", () => {
@@ -70,4 +70,12 @@ test("UZDoom's side runs the pk3 on MAP01 and passes only when every check logs 
   assert.equal(fail.failed, 1);
   assert.match(fail.line, new RegExp(`^FAIL uzdoom: ${CHECKS[0].id} \\(`));
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("the kit's judge wants each item at its amount and the dust gone from a client's printinv", () => {
+  const listing = (rows) => rows.map(([n, held], i) => `${n} #${i + 7} (${held})`).join("\n") + "\n";
+  assert.deepEqual(judgeHeld(listing([["Clip", "50/200"], ...KIT_HOLDS])), []);
+  assert.deepEqual(judgeHeld(listing(KIT_HOLDS.slice(1))), [`${KIT_HOLDS[0][0]} missing, not ${KIT_HOLDS[0][1]}`]);
+  const wrong = KIT_HOLDS.map(([n, held], i) => [n, i === 2 ? "3/50" : held]);
+  assert.deepEqual(judgeHeld(listing([...wrong, ["ZxMDust", "2/5"]])), [`${KIT_HOLDS[2][0]} 3/50, not ${KIT_HOLDS[2][1]}`, "ZxMDust 2/5, not removed"]);
 });

@@ -26,6 +26,9 @@ TNT1 A 0 FindState("Missile")   // a frame's action; the state it gives is jumpe
 - Named without parentheses, a method is a call with no arguments (`FirstInv`), unless a constant or variable of the
   class has that name, which UZDoom's lookup finds first.
 - A constant default (`ATTN_NORM`) is Actor's, so a mod's own class constant of that name changes no default.
+- A class an argument names before DECORATE defines it is looked up when the call first runs, as UZDoom resolves
+  arguments once every class is declared; then `CheckLateClasses` warns of a name that is no class and fails the load
+  on one of the wrong kind.
 
 ## Values
 
@@ -44,6 +47,7 @@ TNT1 A 0 FindState("Missile")   // a frame's action; the state it gives is jumpe
 |---|---|
 | `values.cpp` | `GetPointer`, `FindInventory`, `FirstInv`, `AimTarget`, `RoughMonsterSearch`, `FindState`, `FindStateByString` |
 | `queries.cpp` | `GetMaxHealth`, `SpawnHealth`, `GetBobOffset`, `GetCameraHeight`, `GetDeathHeight`, `GetRenderStyle`, `GetCharacterName`, `GetDecalName`, `GetReplacee`, `GetReplacement`, `GetSpawnableType`, `GetSpriteIndex`, `GetStatNum`, `GetAmmoCapacity`, `GetBasicArmorClass`, `GetHexenArmorClass`, `GetMorphStyle`, `GetMorphTics`, `GetMorphExitFlash`, `GetBloodType`, `ApplyDamageFactor`, `ApplyDamageFactors`, `GetModifiedDamage`, `HasConversation`, `CanTalk`, `CanRaise`, `IsZeroDamage`, `IsActorPlayingSound`, `IsClientSide`, `PitchFromVel`, `Tics2Seconds`, `BAM`, `G_SkillName`, `G_SkillPropertyInt`, `G_SkillPropertyFloat`, `S_GetLength`, `CheckMeleeRange2`, `CheckNoDelay`, `TestMobjLocation`, `TestMobjZ`, `HitFriend`, `GameType` |
+| `inventory.cpp` | `GiveInventory`, `TakeInventory`, `SetInventory`, `GiveAmmo`, `SetAmmoCapacity`, `ClearInventory`, `TossItem`, `GiveBody`, `GiveInventoryType` |
 
 `RoughMonsterSearch`'s `frontonly` and `fov` are UZDoom's (`ComputeRoughFrontKeeps`, `ComputeInFov`), the front line's
 direction included: UZDoom builds it as (-sin, -cos), which keeps what is behind an east- or west-facing searcher, and
@@ -61,13 +65,20 @@ The queries read what ours keeps, where it differs from UZDoom's:
 - A dedicated server loads and plays no sound, so there `S_GetLength` reads 0 and `IsActorPlayingSound` false.
 - `CheckNoDelay` runs a NoDelay spawn state's action as UZDoom's does, so this query can change the actor.
 
+The inventory methods change the world, so online the server runs them and sends what changed, as `A_GiveInventory` and
+`A_TakeInventory` do; in a player's own weapon states the player's client runs them too and the server sends nothing
+(`ComputeChangeSide`). `TakeInventory` and `SetInventory` take as ACS's `TakeInventory` does (`P_TakeItemBy`), and
+`SetInventory` shares `A_SetInventory`'s code (`P_SetInventory`).
+
 ## Tests
 
 - `computation/*_test.cpp`: the declaration reader, the argument counts and words, the search's front and arc, and
-  the queries' arithmetic (pitch, binary angles, morph tics, heights, damage factors, skill numbers).
+  the queries' arithmetic (pitch, binary angles, morph tics, heights, damage factors, skill numbers), and where an
+  inventory change runs, the give cheat's amount and what a take spares and gives back.
 - `tools/fuactl/scenarios/decoratemethods.mjs`: every check in ours offline and online (legacy, snapshot, level 3)
   and in UZDoom (`--uzdoom`), on one renderer, since no renderer reads what it changes. A check marked `fua` is
-  ours alone, and one marked `online: false` is judged offline only.
+  ours alone, and one marked `online: false` is judged offline only. Online, the player's own client must also list what
+  the `kit` check's methods gave it (`printinv`).
 
 ## In-engine hooks
 
@@ -76,6 +87,12 @@ The queries read what ours keeps, where it differs from UZDoom's:
   constant holds stays that constant (`IsClassValueName`).
 - `thingdef/thingdef_states.cpp`: a method named as a frame's action, after the action functions.
 - `features/decorate-blocks/blocks.cpp`: `ParseCallState`.
+- `thingdef/thingdef_codeptr.cpp`: `ACTION_ChangeSide` reads the running action's weapon layer, and `P_SetInventory` is
+  `A_SetInventory`'s code.
+- `p_enemy.cpp`: `P_TossItem` adds its spread to the velocity, as UZDoom's `TossItem` does.
+- `thingdef/thingdef.cpp`: `FinishThingdef` calls `CheckLateClasses`.
+- `g_shared/a_pickups.cpp`: `AInventory::CreateCopy` caps an item's amount at its maximum (uzdoom@355f70986a), so
+  `SetInventory` and `A_SetInventory` past the maximum of an item not held give the maximum, as UZDoom's do.
 - `features/decorate-uzdoom/computation/decorateexpr_compute.cpp`: `kEqState` and `kEqClass`, states and classes
   compared by `==`; `thingdef/thingdef_expression.cpp` looks a class's text up (`kEqCompareClassText`).
 - `thingdef/thingdef_exp.h`: a class or state is true when it is one.

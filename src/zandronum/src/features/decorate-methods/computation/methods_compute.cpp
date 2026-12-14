@@ -82,4 +82,32 @@ int ComputeApplyFactors(int damage, const double *typed, const double *fallback)
 	return factor == nullptr || *factor < 0 ? damage : int(damage * *factor);
 }
 
+ChangeSide ComputeChangeSide(bool ownWeapon, bool clientNotHandled)
+{
+	const ChangeSide side = { ownWeapon || !clientNotHandled, !ownWeapon };
+	return side;
+}
+
+int ComputeGiveAmount(bool givecheat, int amount, int maxAmount)
+{
+	return givecheat && maxAmount < amount ? maxAmount : amount;
+}
+
+bool ComputeTakeSpares(bool notakeinfinite, bool infiniteAmmo, bool isAmmo)
+{
+	return notakeinfinite && infiniteAmmo && isAmmo;
+}
+
+bool ComputeTakeResult(bool fromdecorate, bool spared, int heldAmount)
+{
+	return fromdecorate && !spared && heldAmount > 0;
+}
+
+LateClassVerdict ComputeLateClassVerdict(bool found, bool compatible)
+{
+	if (!found)
+		return kLateUnknown;
+	return compatible ? kLateKnown : kLateIncompatible;
+}
+
 }} // namespace zx::decoratemethods

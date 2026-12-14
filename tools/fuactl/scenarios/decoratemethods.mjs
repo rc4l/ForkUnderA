@@ -32,7 +32,16 @@ const near = (expr, want, eps = 0.001) => `abs((${expr}) - (${want})) < ${eps}`;
 const BEAST = actorDef("ZxMBeast : MorphedMonster", ["-SOLID", "-COUNTKILL", "Radius 8", "Height 16"], ["TNT1 A 1",
   jumpIf(all("GetMorphTics() > 0", "GetMorphTics() <= 605", "GetMorphStyle() == MRF_FULLHEALTH", 'GetMorphExitFlash() == "TeleportFog"')), "Goto Failed",
   "Passed:", ...markerState("Pass", "morphed"), "Failed:", ...markerState("Fail", "morphed")]);
-const GIVER = ["actor ZxMGiver : CustomInventory", "{", "\tStates", "\t{", "\tPickup:", '\t\tTNT1 A 0 A_GiveInventory("ZxMGun")', '\t\tTNT1 A 0 A_SelectWeapon("ZxMGun")', "\t\tStop", "\t}", "}"].join("\n") + "\n";
+const GEM = token("ZxMGem");
+// [Doruk-Aksoy] A pickup whose chain changes player 1's inventory and health by methods, self being the player, for the server to send its client.
+const KIT = actorDef("ZxMKit : CustomInventory", [], ["TNT1 A -1", "Stop", "Pickup:", 'TNT1 A 0 GiveInventory("ZxMGem", 3)', 'TNT1 A 0 TakeInventory("ZxMGem", 1, true)',
+  'TNT1 A 0 SetInventory("ZxMOrb", 9, true)', 'TNT1 A 0 SetInventory("ZxMDust", 2)', 'TNT1 A 0 SetInventory("ZxMDust", 0)', 'TNT1 A 0 GiveAmmo("Shell", 7)',
+  'TNT1 A 0 SetAmmoCapacity("Shell", 80)', 'TNT1 A 0 GiveInventoryType("ZxMRune")', "TNT1 A 0 A_SetHealth(40)",
+  'TNT1 A 0 { if (GiveBody(30) && health == 70) { GiveInventory("ZxMBodyOk", 1); } }', 'TNT1 A 0 GiveInventory("ZxMKitMark", 1)', "Stop"])
+  + ["ZxMOrb", "ZxMDust", "ZxMRune", "ZxMBodyOk", "ZxMKitMark"].map((n) => token(n)).join("");
+// [Doruk-Aksoy] What player 1's own client holds once the kit ran, as printinv lists it.
+export const KIT_HOLDS = [["ZxMGem", "2/5"], ["ZxMOrb", "5/5"], ["Shell", "7/80"], ["ZxMRune", "1/5"], ["ZxMBodyOk", "1/5"]];
+const GIVER =["actor ZxMGiver : CustomInventory", "{", "\tStates", "\t{", "\tPickup:", '\t\tTNT1 A 0 A_GiveInventory("ZxMGun")', '\t\tTNT1 A 0 A_SelectWeapon("ZxMGun")', "\t\tStop", "\t}", "}"].join("\n") + "\n";
 
 export const CHECKS = [
   { id: "getpointer", what: "GetPointer", defs: dummy("ZxMDummy"),
@@ -107,6 +116,31 @@ export const CHECKS = [
   { id: "sound", what: "S_GetLength and IsActorPlayingSound", online: false, states: ['TNT1 A 0 A_PlaySound("weapons/pistol", CHAN_WEAPON)',
     jumpIf(all('S_GetLength("weapons/pistol") > 0', "!IsActorPlayingSound(CHAN_BODY)",
       '!IsActorPlayingSound(CHAN_WEAPON, "weapons/shotgf")'))] },
+  // [Doruk-Aksoy] PR 3's inventory methods on the check's own actor, each call's result and what it left; the kit check below defines ZxMRune, so its class is named before DECORATE reaches it.
+  { id: "give", what: "GiveInventory, the give cheat and GiveInventoryType", defs: GEM,
+    states: ['TNT1 A 0 GiveInventory("ZxMGem", 3)', jumpIf(all('CountInv("ZxMGem") == 3', 'GiveInventory("ZxMGem", 9, true)', 'CountInv("ZxMGem") == 5',
+      '!GiveInventory("ZxMGem", 1)', 'GiveInventoryType("ZxMRune") == FindInventory("ZxMRune")', 'CountInv("ZxMRune") == 1'))] },
+  { id: "take", what: "TakeInventory, from DECORATE and not", states: ['TNT1 A 0 GiveInventory("ZxMGem", 5)',
+    jumpIf(all('!TakeInventory("ZxMGem", 2)', 'CountInv("ZxMGem") == 3', 'TakeInventory("ZxMGem", -1, true)', 'CountInv("ZxMGem") == 2',
+      'TakeInventory("ZxMGem", 0, true)', '!FindInventory("ZxMGem")', '!TakeInventory("ZxMGem", 1, true)'))] },
+  { id: "set", what: "SetInventory up, down, past the maximum and to nothing",
+    states: [jumpIf(all('SetInventory("ZxMGem", 4)', 'CountInv("ZxMGem") == 4', '!SetInventory("ZxMGem", 4)', 'SetInventory("ZxMGem", 9)', 'CountInv("ZxMGem") == 5',
+      'SetInventory("ZxMGem", 9, true)', 'CountInv("ZxMGem") == 9', 'SetInventory("ZxMGem", 2)', 'CountInv("ZxMGem") == 2', 'SetInventory("ZxMGem", 0)',
+      '!FindInventory("ZxMGem")', 'SetInventory("ZxMGem", 0)'))] },
+  { id: "ammo", what: "GiveAmmo and SetAmmoCapacity, held and not",
+    states: ['TNT1 A 0 SetAmmoCapacity("Cell", 444)', jumpIf(all('GiveAmmo("Shell", 7)', 'CountInv("Shell") == 7', 'GetAmmoCapacity("Cell") == 444', 'FindInventory("Cell")',
+      'CountInv("Cell") == 0'))] },
+  { id: "clear", what: "ClearInventory, an undroppable item kept", defs: token("ZxMKeep", ["+INVENTORY.UNDROPPABLE"]),
+    states: ['TNT1 A 0 GiveInventory("ZxMGem", 2)', 'TNT1 A 0 GiveInventory("ZxMKeep", 1)', "TNT1 A 0 ClearInventory", jumpIf(all('!FindInventory("ZxMGem")', 'CountInv("ZxMKeep") == 1'))] },
+  { id: "body", what: "GiveBody up to the spawn health, a monster's max ignored", props: ["Health 100"],
+    states: ["TNT1 A 0 A_SetHealth(40)", jumpIf(all("GiveBody(30)", "health == 70", "GiveBody(100)", "health == 100", "!GiveBody(5)", "!GiveBody(50, 150)", "health == 100"))] },
+  // [Doruk-Aksoy] UZDoom's TossItem adds its spread to what the actor already moves by.
+  { id: "toss", what: "TossItem", states: ["TNT1 A 0 A_ChangeVelocity(2, 0, 0)", "TNT1 A 0 TossItem", jumpIf(all("velx >= 1", "velx <= 3", "velz >= 5", "velz < 9"))] },
+  { id: "kit", what: "the inventory methods on a player, from a pickup's chain", defs: KIT, verdictBy: true,
+    states: ["ZxMWait:", 'TNT1 A 5 A_JumpIf(GetPointer(AAPTR_PLAYER1) && !CountInv("ZxMKitMark", AAPTR_PLAYER1), "ZxMGive")', "Loop",
+      "ZxMGive:", 'TNT1 A 0 A_GiveInventory("ZxMKit", 1, AAPTR_PLAYER1)',
+      `TNT1 A 0 A_JumpIf(${all(...KIT_HOLDS.map(([n, held]) => `CountInv("${n}", AAPTR_PLAYER1) == ${held.split("/")[0]}`), '!CountInv("ZxMDust", AAPTR_PLAYER1)')}, "ZxMGood")`,
+      ...markerState("Fail", "kit").slice(0, 2), "Goto ZxMWait", "ZxMGood:", ...markerState("Pass", "kit").slice(0, 2), "Goto ZxMWait"] },
 ];
 
 const numOf = (c) => FIRST_NUM + CHECKS.indexOf(c);
@@ -143,7 +177,14 @@ export async function judgeLaunch(c, inst, label) {
   return { line: verdictLine(label, faults, `${CHECKS.length} method checks pass offline`), failed: faults.length ? 1 : 0 };
 }
 
-// [Doruk-Aksoy] The server runs the checks; every client holds their markers, the player's weapon one included, those a server cannot pass left out.
+// [Doruk-Aksoy] What is wrong with a client's printinv after the kit ran: an item it lacks or holds another amount of, or the dust it should have lost.
+export function judgeHeld(text) {
+  const held = new Map([...String(text).matchAll(/^(\w+) #\d+ \((\d+\/\d+)\)/gm)].map((m) => [m[1], m[2]]));
+  const faults = KIT_HOLDS.filter(([n, want]) => held.get(n) !== want).map(([n, want]) => `${n} ${held.get(n) || "missing"}, not ${want}`);
+  return held.has("ZxMDust") ? [...faults, `ZxMDust ${held.get("ZxMDust")}, not removed`] : faults;
+}
+
+// [Doruk-Aksoy] The server runs the checks; every client holds their markers, the player's weapon one included, those a server cannot pass left out, and the player's own client the kit's items.
 export async function judgeNetplay(set, label) {
   await cap.waitTics(set.server.c, SETTLE_TICS);
   for (const cl of set.clients) await cap.waitTics(cl.c, 10);
@@ -152,6 +193,11 @@ export async function judgeNetplay(set, label) {
   for (const [name, c] of [["server", set.server.c], ...set.clients.map((cl) => [`${cl.role} player ${cl.player}`, cl.c])]) {
     const faults = judgeMarkers(await worldOf(c), onlineChecks());
     lines.push(verdictLine(`${label} ${name}`, faults, `${onlineChecks().length} method checks pass`));
+    if (faults.length) failed++;
+  }
+  for (const cl of set.clients.filter((m) => m.role === "player")) {
+    const faults = judgeHeld(await cap.exec(cl.c, "printinv"));
+    lines.push(verdictLine(`${label} player ${cl.player} inventory`, faults, `the client holds what the kit's methods gave`));
     if (faults.length) failed++;
   }
   return { lines, failed };

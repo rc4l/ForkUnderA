@@ -4,6 +4,7 @@
 #include "features/net-replication/playerstate.h"
 #include "features/net-session/netrole.h"
 
+#include "d_player.h"
 #include "sv_commands.h"
 #include "g_shared/a_pickups.h"
 
@@ -62,6 +63,22 @@ void SendGivenInventory(AActor *receiver, AInventory *item)
 {
 	if (zx::net::IsServer())
 		SERVERCOMMANDS_GiveInventoryNotOverwritingAmount(receiver, item);
+}
+
+void SendHealedHealth(AActor *actor)
+{
+	if (!zx::net::IsServer() || actor == NULL)
+		return;
+	if (actor->player != NULL)
+		SERVERCOMMANDS_SetPlayerHealth(ULONG(actor->player - players));
+	else
+		SERVERCOMMANDS_SetThingHealth(actor);
+}
+
+void SendAmmoCapacity(int playernum, AInventory *ammo)
+{
+	if (zx::net::IsServer() && ammo != NULL)
+		SERVERCOMMANDS_SetPlayerAmmoCapacity(ULONG(playernum), ammo);
 }
 
 }} // namespace zx::netreplication
