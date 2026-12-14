@@ -125,4 +125,13 @@ uint32_t ComputeMirrorRenderWord(uint32_t mirrorWord, uint32_t legacyWord, uint3
 	return (legacyWord & ~kept) | (mirrorWord & kept);
 }
 
+unsigned ComputeMirrorLooksToTake(bool taken, const SnapMirrorLooks& was, const SnapMirrorLooks& now)
+{
+	if (taken == false)
+		return kSnapTakeTranslation | kSnapTakeStyle | kSnapTakeAlpha;
+	return ((was.translation != now.translation) ? kSnapTakeTranslation : 0u)
+		| ((was.style != now.style) ? kSnapTakeStyle : 0u)
+		| ((was.alpha != now.alpha) ? kSnapTakeAlpha : 0u);
+}
+
 }} // namespace zx::netsnapshot
