@@ -59,4 +59,9 @@ It also keeps glstuff's square (plain white `glsquare.png`), round and smooth pa
   `fua_translationpalette` (`gameinfo.fua_translationPalette`) names a palette lump, which `G_ParseMapInfo` has
   `LoadTranslationReference` read; the texels then match that palette instead of the loaded one.
 
+- `features/hwrender/diligent/dgwindow.cpp`: `SetMaterialGoneHook(ForgetMaterial)` when the swapchain is made, cleared
+  at shutdown. `FMaterial::~FMaterial` calls it, so the backend drops the texture, bindless slot, bindings and atlas
+  entry it keeps under that address before a new material can take it; a save picture remade on every move over the
+  save list otherwise left its picture to the next sprite or HUD icon made there.
+
 `materials.cpp` reads `FMaterial`, `FTexture`, `TexMan` and `FTranslationPalette`.

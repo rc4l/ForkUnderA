@@ -497,6 +497,18 @@ void ReleaseMaterials()
 	g_white.Release();
 }
 
+void ForgetMaterialTextures(const void *material)
+{
+	// [Doruk-Aksoy] Entries become empty tombstones rather than leaving the array, since the index holds their positions and no longer leads to these.
+	for (int kept : zx::hwrender::ComputeMaterialIndexEraseMaterial(g_textureIndex, material))
+	{
+		TexEntry &e = g_textures[kept];
+		e.material = NULL;
+		e.tex.Release();
+		e.srv = NULL;
+	}
+}
+
 int MaterialCount() { return (int)g_textures.Size(); }
 
 bool MaterialsWithMips()

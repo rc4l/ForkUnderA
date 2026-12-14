@@ -83,4 +83,14 @@ bool ComputeMaterialIndexErase(MaterialIndex &index, const void *material, int t
 	return true;
 }
 
+std::vector<int> ComputeMaterialIndexEraseMaterial(MaterialIndex &index, const void *material)
+{
+	// [Doruk-Aksoy] The keys are gathered first, since each erase shifts later keys back into the holes it leaves.
+	std::vector<int> translations, values;
+	for (const MaterialIndex::Entry &e : index.buckets)
+		if (e.value >= 0 && e.material == material) { translations.push_back(e.translation); values.push_back(e.value); }
+	for (int translation : translations) ComputeMaterialIndexErase(index, material, translation);
+	return values;
+}
+
 }} // namespace zx::hwrender

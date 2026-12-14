@@ -35,6 +35,7 @@
 #include "features/hwrender/backendonly.h"   // [rc4l] ForgetBackendWindow
 #include "DebugOutput.h"
 #include "i_system.h"   // [rc4l] atterm
+#include "features/materials/materials.h"   // [Doruk-Aksoy] SetMaterialGoneHook
 #include "c_cvars.h"
 #include "v_text.h"   // [Doruk-Aksoy] TEXTCOLOR_ORANGE
 
@@ -70,6 +71,8 @@ static bool EnsureWindow(FString &err)
 // [rc4l] At exit, ahead of the static destructors (atterm runs first) and while the window and the console are still there: the swapchain and the frame fence released and Diligent's messages kept off the console, since what is left is destroyed after both are gone; a quit crashed printing the fence's message to a freed console.
 static void ShutdownBackend()
 {
+	// [Doruk-Aksoy] The materials the texture manager deletes after this find no backend to tell.
+	zx::materials::SetMaterialGoneHook(NULL);
 	// [rc4l] What is still held once the level's resources are gone is the backend's own (targets, pipelines, constants) or a leak, which the console log keeps.
 	ReleaseLevelResources();
 	// [Doruk-Aksoy] The pipelines too, which a level no longer releases, so what the report names is a leak rather than a kept pipeline.
@@ -137,6 +140,7 @@ static bool CreateSwapChain(int images, FString &report)
 	g_swapImages = images;
 	static bool shutdownSet = false;
 	if (!shutdownSet) { atterm(ShutdownBackend); shutdownSet = true; }
+	zx::materials::SetMaterialGoneHook(ForgetMaterial);
 	// [rc4l] Say what depth format we actually got. Z-fighting the GL renderer does not have is
 	// first a question about depth precision, and "Diligent probably defaults to D32" is not an
 	// answer -- a 16-bit depth buffer against a 5..65536 frustum would fight everywhere.

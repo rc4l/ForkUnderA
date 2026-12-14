@@ -281,6 +281,8 @@ void ReleaseLevelResources();
 void ReleaseScenePipelines();
 // [rc4l] The sprite atlas's pages and images dropped (dgatlas.cpp), which outlive a level and go only when the engine's pixels change or the backend stops.
 void ResetAtlas();
+// [Doruk-Aksoy] Everything the backend keeps under a destroyed material's address (its slots, bindings, atlas memo and textures), hooked to the material's destructor while the backend is up.
+void ForgetMaterial(const void *material);
 
 // [rc4l] GL draws its views with GL_DEPTH_CLAMP, keeping a surface nearer than the near plane at the near depth instead of cutting it away; a pipeline drawing the world asks for the same when the device can.
 void ClampDepthLikeGL(Diligent::GraphicsPipelineDesc &gp);

@@ -501,7 +501,8 @@ static int RecycleVictim()
 static int RecycleSlot(int slot, const void *material, int translation, bool pin)
 {
 	MatSlot &e = g_matSlotTable[slot];
-	zx::hwrender::ComputeMaterialIndexErase(g_matIndex, e.material, e.translation);
+	// [Doruk-Aksoy] A slot a destroyed material left holds white's key, which the index files under slot 0, not here.
+	if (MatIndexFind(e.material, e.translation) == slot) zx::hwrender::ComputeMaterialIndexErase(g_matIndex, e.material, e.translation);
 	e.material = material;
 	e.translation = translation;
 	MatIndexInsert(material, translation, slot);
@@ -512,6 +513,29 @@ static int RecycleSlot(int slot, const void *material, int translation, bool pin
 }
 
 static bool SlotsSealed() { return g_sealedFrame == FrameBeingBuilt(); }
+
+// [Doruk-Aksoy] Each slot a destroyed material held shows white until it gives way, so a material made later at its address finds no slot and gets one of its own.
+static void ForgetMaterialSlots(const void *material)
+{
+	for (int slot : zx::hwrender::ComputeMaterialIndexEraseMaterial(g_matIndex, material))
+	{
+		MatSlot &e = g_matSlotTable[slot];
+		e.material = NULL;
+		e.translation = 0;
+		g_slotState[slot].animated = false;
+		g_slotState[slot].reserved = 0;
+		g_slotState[slot].seen = -1;
+		NoteSlotChanged(slot);
+	}
+}
+
+void ForgetMaterial(const void *material)
+{
+	ForgetMaterialSlots(material);
+	ForgetMaterialSRBs(material);
+	ForgetAtlasLookups(material);
+	ForgetMaterialTextures(material);
+}
 
 // [Doruk-Aksoy] A slot for a key the table lacks: a new one while there is room, else one that gives way, else 0 (white), for this frame while the table is sealed and for the level when none may give way.
 static int NewMaterialSlot(const void *material, int translation, bool pin)
