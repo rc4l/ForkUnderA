@@ -26,9 +26,8 @@ export const PATH_SLACK = 16;
 // [Kaori-Chani] The fewest lanes of each phase, smoked and plain, the server's volley must give,
 // as +RANDOMIZE shortens a tracer's first state by a random tic, whatever tic it was fired on.
 export const MIN_PHASE = 1;
-// [Kaori-Chani] The puffs a client's lane may lack, from before its tracer reached it, or add, past
-// the server's last, and how far its puffs' median may sit from the server's, half a call's travel.
-export const LOSS_SLACK = 2, GAIN_SLACK = 1, POS_SLACK = 15;
+// [Kaori-Chani] How far a client's puffs' median may sit from the server's, half a call's travel.
+export const POS_SLACK = 15;
 // [Kaori-Chani] Tics from the puke to the server's read of its tracers, then to the smoke's read,
 // once the last tracer has crossed the room and burst.
 export const ID_TICS = 60, READ_TICS = 260;
@@ -161,7 +160,7 @@ export function serverFaults(ids, smoke, rows = []) {
 }
 
 // [Kaori-Chani] A client's faults in the lanes the server flew: a lane smoked on one side alone,
-// puffs outside the slack of the server's count or a phase off them, or smoke off every lane.
+// puffs not the server's count or a phase off them, or smoke off every lane.
 export function clientFaults(client, server, ids) {
   const faults = [];
   if (client.off) faults.push(`${client.off} of its own ${SMOKE} stand off every lane`);
@@ -172,9 +171,7 @@ export function clientFaults(client, server, ids) {
       faults.push(`${lane(i, ids)} smoked ${s} on the server and ${c} here`);
       continue;
     }
-    if ((c < s - LOSS_SLACK) || (c > s + GAIN_SLACK))
-      faults.push(`${lane(i, ids)} smoked ${c} here, outside ${s - LOSS_SLACK} to `
-        + `${s + GAIN_SLACK} of the server's ${s}`);
+    if (c !== s) faults.push(`${lane(i, ids)} smoked ${c} here to the server's ${s}`);
     const off = puffOffset(client.xs[i], server.xs[i]);
     if (off > POS_SLACK)
       faults.push(`${lane(i, ids)}'s puffs sit ${off} from the server's, past ${POS_SLACK}`);

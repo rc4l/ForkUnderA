@@ -3274,6 +3274,17 @@ tic, after a stall or a hitch, is set there at once (`ComputeMirrorClock`), and 
 the tics between, their spawns included: run in one frame, a backlog's spawns and scripts would
 all land in it at once (4b, Kaori, 2026-12-14).
 
+### A14. A mirror runs actions only at confirmed tics
+
+A mirror animates plain frames up to the window's 3 tics past the newest server tic told, but it
+enters no frame whose action it runs (a spawner, a client mark, `A_ClientsideACSExecute`,
+`A_SprayDecal`, a synced `A_Jump`) on a later tic, nor on one a new record for it begins: it holds
+on the frame before until a snapshot reaching that tic with no record for it confirms the walk,
+since the server records whatever a mirror can't derive, then runs each held step at its own
+tic. So no jump is drawn and no branch's spawns, scripts or decals run for a state the server
+left, a death or a jump a mirror would learn of a few tics after running past it; the cost is
+those frames' latency, the window at most (4b, Kaori, 2026-12-14).
+
 ## Appendix B — known limits
 
 What the design leaves wrong on purpose: what each is, why it stands, where it was measured, and

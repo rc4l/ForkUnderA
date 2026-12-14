@@ -863,6 +863,20 @@ static int ms_Shortest(const FState* p)
 	return 0;
 }
 
+// [Kaori-Chani] Whether entering p runs an action a mirror makes, in p or the zero-tic states
+// SetState passes after it.
+static bool ms_RunsAhead(const FState* p)
+{
+	for (unsigned int n = 0; (n < SNAP_MS_RING) && (p != NULL); ++n, p = p->GetNextState())
+	{
+		if (IsSpawnerState(p) || IsJumpDrawState(p))
+			return true;
+		if ((p->Tics != 0) || (p->TicRange != 0))
+			return false;
+	}
+	return false;
+}
+
 // [Kaori-Chani] Whether the mirror a step or a record's set runs takes pState's actions, once for
 // the server tic its draw clock gives (ComputeMsRunOnce); any other run takes them.
 static bool ms_RunsOnce(const FState* pState)
@@ -3063,8 +3077,13 @@ static bool ghost_HoldsTerminal(const AActor * pActor, const FState * pPrevWire,
 		[](const FState * p) { return p->Tics < 0; });
 }
 
+// [Kaori-Chani] A confirmed tic past every advance's, for one that holds before no action.
+static const int MS_ANY_TIC = 0x7fffffff;
+
 // Advances a mirror's animation, with a ring as the per-frame advance.
-static void ghost_AdvanceAnim(AActor * pActor, int tics, MsRing * pRing = NULL, bool bHold = false);
+// [Kaori-Chani] Returns the tics it held back before an action whose tic no snapshot confirmed.
+static int ghost_AdvanceAnim(AActor * pActor, int tics, MsRing * pRing = NULL, bool bHold = false,
+	int confirmed = MS_ANY_TIC);
 
 // Whether this line stops a body of the class defaults touching it at (sx, sy),
 // by PIT_CheckLine's flags and P_TryMove's plane openings.
@@ -3934,7 +3953,7 @@ static bool ms_EarlyJump(const MsRing* pRing, AActor* pActor, FState* pWire, uns
 	return bSpawns == false;
 }
 
-static void ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHold)
+static int ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHold, int confirmed)
 {
 	// [Kaori-Chani] The draws' clock moves with the animation, each step's tic counted from it.
 	const int clock = (pRing != NULL) ? pRing->clockTic : 0;
@@ -3946,7 +3965,7 @@ static void ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHol
 		// Negative tics is an infinite-duration state; zero should not occur,
 		// because SetState loops past zero-duration states itself.
 		if (pActor->tics <= 0)
-			return;
+			return 0;
 
 		if (--pActor->tics > 0)
 			continue;
@@ -3956,21 +3975,29 @@ static void ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHol
 		{
 			// The sequence's end, where a mirror holds its last frame.
 			pActor->tics = -1;
-			return;
+			return 0;
 		}
 
 		// A chain that dead-ends holds the current frame.
 		if (ghost_StateChainDeadEnds(pActor, pNext))
 		{
 			pActor->tics = -1;
-			return;
+			return 0;
 		}
 
 		if (pRing == NULL)
 		{
 			if (pActor->SetState(pNext, true) == false)
-				return;
+				return 0;
 			continue;
+		}
+		// [Kaori-Chani] An action a mirror runs waits on the frame before until a snapshot confirms
+		// its tic (A14), the clock standing where the walk stopped.
+		if ((bHold == false) && (clock + i + 1 > confirmed) && ms_RunsAhead(pNext))
+		{
+			pActor->tics = 1;
+			pRing->clockTic = clock + i;
+			return tics - i;
 		}
 		// Entered at this step of the advance, so owed the steps after it.
 		const int behind = tics - 1 - i;
@@ -3997,9 +4024,10 @@ static void ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHol
 			: ms_SetStateSpawning(pActor, pNext, owed);
 		g_msDrawFor = NULL;
 		if (bAlive == false)
-			return;
+			return 0;
 		ms_PushChain(*pRing, pNext, pActor->state, gametic - behind, clock + i + 1, bHold == false);
 	}
+	return 0;
 }
 
 // [Kaori-Chani] Takes id's fresh record into its probe before the animation runs its spawners, a
@@ -5463,7 +5491,16 @@ void zx::netsnapshot::GhostFrame()
 				&& ms_EarlyJump(pRing, pActor, pWireState, pose.appearAgeTics, animTics, earlyCase);
 			if (fua_csnap_missileprobe)
 				probe_Early(id, pActor, pWireState, earlyCase);
-			ghost_AdvanceAnim(pActor, animTics, pRing, bHold);
+			// [Kaori-Chani] The last server tic a snapshot confirms the walk to: the newest
+			// told's, or the tic before a new record's entry, its set running from there (A14).
+			const bool bNewRecord = (pose.stateIdx != g_mirrorSyncedState[id])
+				|| (g_mirrorEventSeq[id] != pose.eventSeq);
+			const int confirmed = NewestGameTic() - 1
+				- (bNewRecord ? (int)pose.appearAgeTics + 1 : 0);
+			const int held = ghost_AdvanceAnim(pActor, animTics, pRing, bHold, confirmed);
+			// [Kaori-Chani] The tics it held are owed to the next frame's advance.
+			if ((held > 0) && (g_mirrorAnimTic != NULL))
+				g_mirrorAnimTic[id] = (WORD)(g_mirrorClock - held);
 
 			// A resync only on a server animation change or an event.
 			const bool bEvent = (g_mirrorEventSeq[id] != pose.eventSeq);

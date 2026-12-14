@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { PCD, SCRIPT } from "../src/acs.mjs";
 import { TRACER, SMOKE, SMOKE_LIFE, MAP_SPOT, SPOT_TID, SPOT_X, LANES, WALL_X, SPEED, PATH_SLACK,
-  MIN_PHASE, LOSS_SLACK, GAIN_SLACK, POS_SLACK, DECORATE, STRINGS, SCRIPTS, CONFIGS, laneY,
+  MIN_PHASE, POS_SLACK, DECORATE, STRINGS, SCRIPTS, CONFIGS, laneY,
   buildTracerMap, buildTracerPk3, laneOf, tracerIds, laneSmoke, puffOffset, serverFaults,
   clientFaults, lanesText, clientNames, isJudged, JUMPLOG, jumpLines, tracerGates, usualStep,
   tracerClockText, tracerRowsText, STALL_MS, READ_TICS } from "../scenarios/nettracersmoke.mjs";
@@ -100,15 +100,15 @@ test("the server fails a stray puff, and a volley of one phase among the lanes i
   assert.deepEqual(serverFaults(ids, plain), [], "one smoked lane among plain ones is enough");
 });
 
-test("a client fails a lane smoked on one side, a count outside the slack, a phase off", () => {
+test("a client fails a lane smoked on one side, a count unlike the server's, a phase off", () => {
   const server = smokeOf({ 0: puffs(40), 2: puffs(40) });
-  assert.deepEqual(clientFaults(smokeOf({ 0: puffs(40 - LOSS_SLACK), 2: puffs(40 + GAIN_SLACK) }),
-    server, ids), []);
+  assert.deepEqual(clientFaults(smokeOf({ 0: puffs(40), 2: puffs(40) }), server, ids), []);
   const swapped = clientFaults(smokeOf({ 0: puffs(40), 1: puffs(38) }), server, ids);
   assert.match(swapped[0], /^lane 1 \(RevenantTracer 201\) smoked 0 on the server and 38 here$/);
   assert.match(swapped[1], /^lane 2 \(RevenantTracer 202\) smoked 40 on the server and 0 here$/);
-  assert.match(clientFaults(smokeOf({ 0: puffs(40 - LOSS_SLACK - 1), 2: puffs(40) }), server,
-    ids).join(), /lane 0 .* smoked 37 here, outside 38 to 41/);
+  assert.deepEqual(clientFaults(smokeOf({ 0: puffs(39), 2: puffs(41) }), server, ids),
+    ["lane 0 (RevenantTracer 200) smoked 39 here to the server's 40",
+      "lane 2 (RevenantTracer 202) smoked 41 here to the server's 40"]);
   assert.match(clientFaults(smokeOf({ 0: puffs(40, 120), 2: puffs(40) }), server, ids).join(),
     new RegExp(`lane 0 .*'s puffs sit ${2 * SPEED} from the server's, past ${POS_SLACK}`));
   assert.deepEqual(clientFaults(smokeOf({ 0: puffs(40, 100 + POS_SLACK), 2: puffs(40) }), server,
