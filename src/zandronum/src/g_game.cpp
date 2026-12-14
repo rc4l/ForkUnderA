@@ -157,6 +157,7 @@
 #include "features/mcp-bridge/computation/mcprpc_compute.h"   // [Doruk-Aksoy] zx::mcp::ComputeTiccmdSource
 #include "features/decorate-uzdoom/classprops.h"   // [Doruk-Aksoy] LookScale
 #include "features/gameinfo-movespeed/computation/movespeed_compute.h"   // [Doruk-Aksoy] ComputeTierMove, ComputeTurboThreshold
+#include "features/acs-keyinput/keyinput.h"   // [Doruk-Aksoy] zx::keyinput::OfferEvent
 
 static FRandom pr_dmspawn ("DMSpawn");
 static FRandom pr_pspawn ("PlayerSpawn");
@@ -1494,6 +1495,10 @@ bool G_Responder (event_t *ev)
 			return true;
 		}
 	}
+
+	// [Doruk-Aksoy] features/acs-keyinput: CLIENTSIDE scripts see every key, and keys they capture never reach the bindings.
+	if (zx::keyinput::OfferEvent(ev))
+		return true;
 
 	if (gamestate == GS_LEVEL)
 	{
