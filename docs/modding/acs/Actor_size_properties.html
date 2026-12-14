@@ -90,8 +90,7 @@ which is a confusing bug to chase.</p>
 ACC, in <a href="fua.acs"><code>fua.acs</code></a> (<a href="../index.html#compiling-acs-zt-bcc-or-acc">Compiling ACS</a>). Stock <code>acc</code>'s
 <code>zcommon.acs</code> lacks them: include <code>fua.acs</code> in its place rather than defining them yourself, as a second
 definition beside <code>fua.acs</code> stops ACC.</p>
-<p><code>APROP_FUA_HitSides</code> is newer than both headers, so for now define it yourself:
-<code>#define APROP_FUA_HitSides 62</code>. Drop that line once your header declares it.</p>
+<p><code>APROP_FUA_HitSides</code> (62) is declared in both too; a script that defined it itself must drop that line.</p>
 <h2 id="behaviour">Behaviour</h2>
 <p><strong>Setting a size relinks the actor.</strong> The blockmap links and touching-sector list depend on the
 radius, so both are rebuilt for you. For a player, the standing height used by the per-tic
