@@ -236,8 +236,10 @@ Capture helpers the per-client pass and the client use:
 - `WalkChain`: walks a state chain forward by exactly n tics and returns where it lands, with
   `SNAP_WALK_RNG`, `SNAP_WALK_HELD` and `SNAP_WALK_CAPPED` saying what it crossed. The one walker
   for everything that reproduces the server's animation advance; its walk is `ComputeWalkChain`
-  (`anim_compute`), where a Fast or Slow state walks its tics as the skill scales them for the
-  class's default (`ComputeWalkTics`).
+  (`anim_compute`), where a Fast or Slow state walks its tics as `AActor::GetTics` scales them for
+  the actor at this skill, its own `MF5_ALWAYSFAST` and `MF5_NEVERFAST` the class's flags5 with
+  FLAGS's carried difference, so a script's flip of either on one actor walks as its mirror does
+  (`ComputeWalkFast`, `ComputeWalkTics`).
 - `AppearDerivable`: whether the client gets from what it was told to what the server holds by
   itself (`SNAP_APPEAR_DERIVABLE`, `SNAP_APPEAR_DIVERGED`, `SNAP_APPEAR_UNWALKABLE`), within
   `SNAP_APPEAR_MAX_TICS`. Takes wire values only, and names an underivable answer's reason

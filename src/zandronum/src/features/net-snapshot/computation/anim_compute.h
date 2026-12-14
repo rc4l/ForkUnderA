@@ -377,6 +377,10 @@ static const int SNAP_WALK_MAX_STEPS = 64;	// chains are cyclic; zero-tic states
 // (AActor::GetTics): Fast halved, rounding up, else Slow doubled.
 int ComputeWalkTics(int tics, bool bFastState, bool bSlowState, bool bFast, bool bSlow);
 
+// [Kaori-Chani] Whether an actor's Fast states walk scaled, as AActor::isFast reads its flags5:
+// ALWAYSFAST first, then NEVERFAST, else the skill's.
+bool ComputeWalkFast(bool bAlwaysFast, bool bNeverFast, bool bSkillFast);
+
 // [Kaori-Chani] Exactly elapsedTics on from a state with ticsRemaining left (negative, held), the
 // landing returned, a null key where the chain ends; bFast and bSlow are the skill's scaling.
 template <typename State, typename Ops>

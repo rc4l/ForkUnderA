@@ -572,6 +572,17 @@ TEST(SnapshotAnim, AFastOrSlowStateTheSkillLeavesWalksItsOwnTics)
 	EXPECT_EQ(0, flags);
 }
 
+// [Kaori-Chani] An actor's own ALWAYSFAST scales its Fast states whatever the skill, and its own
+// NEVERFAST leaves them unless ALWAYSFAST is set too, as AActor::isFast reads them.
+TEST(SnapshotAnim, AnActorsOwnFastFlagsComeBeforeTheSkill)
+{
+	EXPECT_TRUE(ComputeWalkFast(true, false, false));
+	EXPECT_TRUE(ComputeWalkFast(true, true, false));
+	EXPECT_FALSE(ComputeWalkFast(false, true, true));
+	EXPECT_TRUE(ComputeWalkFast(false, false, true));
+	EXPECT_FALSE(ComputeWalkFast(false, false, false));
+}
+
 // [Kaori-Chani] Where the skill scales them, a Fast state walks half its tics, a Slow one double.
 TEST(SnapshotAnim, AScaledStateWalksItsScaledTics)
 {

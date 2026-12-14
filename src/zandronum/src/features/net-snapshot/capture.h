@@ -391,12 +391,13 @@ const SnapVelFrac* EnterVelFrac(unsigned int id);
 // Walks a state chain forward by exactly `elapsedTics` and returns where it
 // lands, or NULL at a dead end; `ticsRemaining` is the starting phase
 // (negative: a state the walk cannot leave), and `pFlags` may be NULL.
-// [Kaori-Chani] pType, the actor's class, gives the skill's Fast and Slow scaling for it.
+// [Kaori-Chani] pType, the actor's class, and flags5Xor, FLAGS's carried difference in its flags5,
+// give its Fast and Slow scaling at this skill.
 
 namespace zx { namespace netsnapshot {
 
 FState * WalkChain(FState * pFrom, int ticsRemaining, int elapsedTics,
-	int * pFlags, const PClass * pType = NULL);
+	int * pFlags, const PClass * pType = NULL, DWORD flags5Xor = 0);
 
 // Resolves a wire qstate against a class, the one resolver for both ends.
 FState * StateFromQState(const PClass * pType, WORD qstate);
@@ -417,9 +418,10 @@ WORD QStateForState(const PClass * pType, FState * pState);
 
 namespace zx { namespace netsnapshot {
 
-// [Kaori-Chani] pReason, when given, takes why the answer is underivable (SNAPUW_) or SNAPUW_NONE.
+// [Kaori-Chani] flags5Xor is FLAGS's carried difference in the actor's flags5, as WalkChain's, and
+// pReason, when given, takes why the answer is underivable (SNAPUW_) or SNAPUW_NONE.
 int AppearDerivable(WORD classId, WORD wasQState, BYTE wasQTics,
-	int elapsedTics, WORD curQState, int * pReason = NULL);
+	int elapsedTics, WORD curQState, DWORD flags5Xor, int * pReason = NULL);
 
 // [Kaori-Chani] One appearance decision of a class, with its SNAPUW_ reason, for the unwalkable
 // census.

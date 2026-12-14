@@ -98,3 +98,10 @@ int zx::netsnapshot::ComputeWalkTics(int tics, bool bFastState, bool bSlowState,
 		return tics << 1;
 	return tics;
 }
+
+bool zx::netsnapshot::ComputeWalkFast(bool bAlwaysFast, bool bNeverFast, bool bSkillFast)
+{
+	if (bAlwaysFast)
+		return true;
+	return !bNeverFast && bSkillFast;
+}

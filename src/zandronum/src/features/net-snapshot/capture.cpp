@@ -2646,23 +2646,31 @@ struct SnapWalkOps
 };
 }
 
-// [Kaori-Chani] Whether the skill and an actor's class scale its Fast and Slow states, as the
-// class's default would (AActor::isFast, AActor::isSlow).
-static void snap_WalkScale(const PClass * pType, bool & bFast, bool & bSlow)
+// [Kaori-Chani] Whether the skill and an actor's flags scale its Fast and Slow states, its flags5
+// the class's with FLAGS's carried difference (AActor::isFast, AActor::isSlow).
+static void snap_WalkScale(const PClass * pType, DWORD flags5Xor, bool & bFast, bool & bSlow)
 {
 	AActor * const pDef = (pType != NULL) ? GetDefaultByType(pType) : NULL;
-	bFast = (pDef != NULL) && pDef->isFast();
-	bSlow = (pDef != NULL) && pDef->isSlow();
+	bFast = false;
+	bSlow = false;
+	if (pDef == NULL)
+		return;
+	DWORD words[SNAP_FLAGWORDS];
+	ReadFlagWords(pDef, words);
+	const DWORD flags5 = ComputeFlagServerWord(SNAPFW_FLAGS5, words[SNAPFW_FLAGS5], flags5Xor);
+	bFast = ComputeWalkFast((flags5 & MF5_ALWAYSFAST) != 0, (flags5 & MF5_NEVERFAST) != 0,
+		G_SkillProperty(SKILLP_FastMonsters) != 0);
+	bSlow = pDef->isSlow();
 }
 
 // Walks exactly `elapsedTics` and reports where the chain lands, reading tics
 // raw (GetTics draws on the RNG) and flagging random states.
-// [Kaori-Chani] Fast and Slow states walk scaled as the class's default would be at this skill.
+// [Kaori-Chani] Fast and Slow states walk scaled as the actor's own flags are at this skill.
 FState * zx::netsnapshot::WalkChain(FState * pFrom, int ticsRemaining, int elapsedTics,
-	int * pFlags, const PClass * pType)
+	int * pFlags, const PClass * pType, DWORD flags5Xor)
 {
 	bool bFast = false, bSlow = false;
-	snap_WalkScale(pType, bFast, bSlow);
+	snap_WalkScale(pType, flags5Xor, bFast, bSlow);
 	int flags = 0;
 	FState * const pLand = ComputeWalkChain(pFrom, ticsRemaining, elapsedTics, bFast, bSlow,
 		flags, SnapWalkOps());
@@ -2675,7 +2683,7 @@ FState * zx::netsnapshot::WalkChain(FState * pFrom, int ticsRemaining, int elaps
 // state now: derivable only when the walk lands exactly there by a route the
 // client reproduces, with no random, scaled, held or capped step.
 int zx::netsnapshot::AppearDerivable(WORD classId, WORD wasQState, BYTE wasQTics,
-	int elapsedTics, WORD curQState, int * pReason)
+	int elapsedTics, WORD curQState, DWORD flags5Xor, int * pReason)
 {
 	// [Kaori-Chani] Each exit names its reason for the unwalkable census.
 	int reasonSink = SNAPUW_NONE;
@@ -2704,7 +2712,7 @@ int zx::netsnapshot::AppearDerivable(WORD classId, WORD wasQState, BYTE wasQTics
 		return SNAP_APPEAR_UNWALKABLE;
 
 	int flags = 0;
-	FState * const pLand = WalkChain(pFrom, (int)wasQTics, elapsedTics, &flags, pType);
+	FState * const pLand = WalkChain(pFrom, (int)wasQTics, elapsedTics, &flags, pType, flags5Xor);
 	reason = ComputeUnwalkWalkReason(pLand != NULL, (flags & SNAP_WALK_RNG) != 0,
 		false, (flags & SNAP_WALK_HELD) != 0,
 		(flags & SNAP_WALK_CAPPED) != 0);

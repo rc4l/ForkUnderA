@@ -19,6 +19,7 @@
 #include "features/net-snapshot/clienttrack.h"
 #include "features/net-snapshot/capture.h"		// BranchedThisTic / BranchCensus
 #include "features/net-snapshot/computation/ack_compute.h"
+#include "features/net-snapshot/computation/flags_compute.h"	// [Kaori-Chani] SNAPFW_FLAGS5
 #include "features/net-snapshot/computation/budget_compute.h"
 #include "sv_main.h"		// [Kaori-Chani] SERVER_IsValidClient, for the health summary
 
@@ -2665,8 +2666,11 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				const int dt = (apAt == 0) ? 0
 					: (int)(unsigned int)(WORD)((WORD)frame - apAt);
 				int why = SNAPUW_NONE;
+				// [Kaori-Chani] The actor's own ALWAYSFAST and NEVERFAST, as FLAGS carries them.
+				const SnapFlagWords * const pWords = CapturedFlagWords(cur.id);
 				const int r = AppearDerivable(cur.classId, was.qstate,
-					was.qtics, dt, cur.qstate, &why);
+					was.qtics, dt, cur.qstate, (pWords != NULL) ? pWords->w[SNAPFW_FLAGS5] : 0,
+					&why);
 				const unsigned int apop = snapcl_AppearPop(cur.id);
 				if (r == SNAP_APPEAR_DERIVABLE)
 				{

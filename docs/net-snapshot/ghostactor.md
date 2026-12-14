@@ -725,9 +725,11 @@ state pointer:
   `SNAP_PSPR_MAXAGE` (8) plus a tic, the shorter winning and a tie reading as ahead.
   `ComputePsprEntryWalk`: the zero-tic states an entry label's chain passes to land on the record's
   state, or -1.
-- `ComputeWalkChain`: `WalkChain`'s walk ([capture.md](capture.md)) over any state key, exactly
-  the elapsed tics on, with the skill's Fast and Slow scaling, its flags and `SNAP_WALK_MAX_STEPS`;
-  `ComputeWalkTics` gives a state's tics as `AActor::GetTics` scales them.
+- `ComputeWalkChain`: `WalkChain`'s walk ([capture.md](capture.md)) over any state key, exactly the
+  elapsed tics on, with the skill's Fast and Slow scaling, its flags and `SNAP_WALK_MAX_STEPS`;
+  `ComputeWalkTics` gives a state's tics as `AActor::GetTics` scales them, and `ComputeWalkFast`
+  whether an actor's Fast states scale, its own `MF5_ALWAYSFAST` and `MF5_NEVERFAST` before the
+  skill's.
 
 The wall clamp (`computation/wall_compute.h`):
 - `ComputeSweepLine`: `PIT_CheckLine`'s contact test swept along a path: the box overlaps the
