@@ -22,6 +22,7 @@ namespace
 		{ 5, "fluid_reverb" },     // [Doruk-Aksoy] FluidSynth's reverb turned default off with ZMusic, as in UZDoom.
 		{ 5, "fluid_chorus" },     // [Doruk-Aksoy] FluidSynth's chorus turned default off with ZMusic, as in UZDoom.
 		{ 6, "r_seamless" },       // [Doruk-Aksoy] Seamless walls turned default on, so configs that saved the old off take it.
+		{ 7, "sv_autocompat" },    // [Doruk-Aksoy] Autocompat turned default on, as in UZDoom, so configs that saved the old off take it.
 	};
 	const size_t kResetCount = sizeof(kResets) / sizeof(kResets[0]);
 

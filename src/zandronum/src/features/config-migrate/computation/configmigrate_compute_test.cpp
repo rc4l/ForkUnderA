@@ -152,3 +152,13 @@ TEST(ConfigMigrate, SeamlessWallsTurnOnForConfigsSavedBeforeVersionSix)
 	EXPECT_FALSE(fromSix);
 	EXPECT_GE(ComputeConfigVersion(), 6);
 }
+
+TEST(ConfigMigrate, AutocompatTurnsOnForConfigsSavedBeforeVersionSeven)
+{
+	bool fromSix = false, fromSeven = false;
+	for (const char *name : ComputeConfigResets(6)) fromSix = fromSix || strcmp(name, "sv_autocompat") == 0;
+	for (const char *name : ComputeConfigResets(7)) fromSeven = fromSeven || strcmp(name, "sv_autocompat") == 0;
+	EXPECT_TRUE(fromSix);
+	EXPECT_FALSE(fromSeven);
+	EXPECT_GE(ComputeConfigVersion(), 7);
+}
