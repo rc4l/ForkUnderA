@@ -697,3 +697,60 @@ TEST(SnapshotAnim, AScaledStateWalksItsScaledTics)
 	EXPECT_EQ(4, ComputeWalkChain(12, 1, 5, false, true, flags, AnimWalkOps()));
 	EXPECT_EQ(0, flags);
 }
+
+// [Kaori-Chani] A mirror's own walk leaves a state at its tics left there, or past the states
+// between, within the budget and the steps, crossing no endless or random state.
+TEST(SnapshotAnim, AMirrorLeavesAStateWhereItsOwnWalkDoes)
+{
+	EXPECT_EQ(103, ComputeMirrorLeaves(1, 3, 1, 100, 8, false, false, AnimWalkOps())) << "in it";
+	EXPECT_EQ(109, ComputeMirrorLeaves(1, 1, 3, 100, 8, false, false, AnimWalkOps()))
+		<< "past the state between";
+	EXPECT_EQ(112, ComputeMirrorLeaves(2, 3, 1, 100, 8, false, false, AnimWalkOps()))
+		<< "round the loop, at the budget";
+	EXPECT_EQ(-1, ComputeMirrorLeaves(2, 3, 1, 100, 7, false, false, AnimWalkOps()))
+		<< "past it, as a mirror ahead is not a loop behind";
+	EXPECT_EQ(-1, ComputeMirrorLeaves(5, -1, 1, 100, 8, false, false, AnimWalkOps()))
+		<< "in an endless state";
+	EXPECT_EQ(-1, ComputeMirrorLeaves(4, 2, 1, 100, 8, false, false, AnimWalkOps()))
+		<< "the chain ends";
+	EXPECT_EQ(-1, ComputeMirrorLeaves(10, 1, 4, 100, 8, false, false, AnimWalkOps()))
+		<< "past a random state";
+	EXPECT_EQ(-1, ComputeMirrorLeaves(6, 0, 1, 100, 8, false, false, AnimWalkOps()))
+		<< "a zero-tic loop, to the steps";
+	EXPECT_EQ(104, ComputeMirrorLeaves(11, 1, 4, 100, 8, true, false, AnimWalkOps()))
+		<< "a Fast state between, halved";
+	EXPECT_EQ(107, ComputeMirrorLeaves(12, 1, 4, 100, 8, false, true, AnimWalkOps()))
+		<< "a Slow one, doubled";
+}
+
+// [Kaori-Chani] A record's state ends at its entry plus the tics it told, a 255's at its longest
+// stay where one is given, and never where it never ends.
+TEST(SnapshotAnim, ARecordsStateEndsByTheTicsItTold)
+{
+	EXPECT_EQ(105, ComputeRecordLeaves(100, 5, 10));
+	EXPECT_EQ(450, ComputeRecordLeaves(100, 255, 350)) << "a long state, by its own";
+	EXPECT_EQ(-1, ComputeRecordLeaves(100, 255, -1)) << "endless, or nothing given";
+}
+
+// [Kaori-Chani] A frame-agreeing record sets its mirror only where the two leave its state over a
+// tic apart, both known, as netmirroronce's A_SetTics states were 8 and 9 apart.
+TEST(SnapshotAnim, AnAgreeingRecordSetsAMirrorOffItsPhase)
+{
+	EXPECT_TRUE(ComputeAgreedRecordSets(844, 836)) << "a class's 10 tics against a told 2";
+	EXPECT_TRUE(ComputeAgreedRecordSets(835, 844)) << "a class's 1 against a told 10";
+	EXPECT_FALSE(ComputeAgreedRecordSets(110, 111)) << "a tic of jitter";
+	EXPECT_FALSE(ComputeAgreedRecordSets(111, 110));
+	EXPECT_FALSE(ComputeAgreedRecordSets(110, 110));
+	EXPECT_FALSE(ComputeAgreedRecordSets(-1, 110)) << "the mirror's walk can't say";
+	EXPECT_FALSE(ComputeAgreedRecordSets(110, -1)) << "nor the record";
+}
+
+// [Kaori-Chani] A stale wire's state has ended once the mirror's clock reaches its end, and one
+// that never ends never has.
+TEST(SnapshotAnim, AStaleWiresStateEndsByTheMirrorsClock)
+{
+	EXPECT_TRUE(ComputeWireEnded(834, 835)) << "netmirroronce's lead-in, the clock a tic past";
+	EXPECT_TRUE(ComputeWireEnded(835, 835));
+	EXPECT_FALSE(ComputeWireEnded(836, 835));
+	EXPECT_FALSE(ComputeWireEnded(-1, 835));
+}

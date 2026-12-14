@@ -204,14 +204,18 @@ mirror in the state the wire names takes the wire's remaining tics (`ComputeNewM
 `+RANDOMIZE` missile's first state is cut short on the server. A record
 resyncs it only when the wire's state index changed or a branch event arrived (`eventSeq`), and then
 only if the mirror's frame disagrees or the two states are on chains that do not meet; an event that
-agrees on the frame still sets the phase. The state the wire names is preferred over one a frame
+agrees on the frame still sets the phase, as does a record where the mirror's own walk leaves its
+state over a tic from the told tics (`ComputeMirrorLeaves`, `ComputeAgreedRecordSets`), since the
+server withholds what follows from those. The state the wire names is preferred over one a frame
 search finds, its remaining tics come from the wire, and the record's age in tics is run forward.
 Two exceptions hold the mirror: a state whose chain dead-ends in destruction is shown frame-only and
 held (`ghost_SetStateSafe`), and a mirror resting in a final state the wire's state leads to is not
 pulled back while the wire runs forward toward that rest (`ghost_HoldsTerminal`). A wire that went
 back up the chain, as a player's `PlayRunning` entering See again from a one-shot run, is taken.
 When the wire has been quiet past 1 s and the mirror disagrees, the wire's frame is
-taken once per wire frame.
+taken once per wire frame, unless the wire's state ended by the mirror's clock and the mirror is
+past it on its chain (`ComputeRecordLeaves`, `ComputeWireEnded`), the walk the server derived
+when it went quiet.
 
 At or above `fua_csnap_localanim`, the mirror takes the wire's sprite and frame verbatim, and its
 state is resynced when it is promoted to an animating tier.

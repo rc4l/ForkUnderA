@@ -398,6 +398,18 @@ int ComputeMirrorClock(int clock, int ticsSince, int newestTic);
 // age, at least 1, as +RANDOMIZE cuts a missile's first state on the server; else the class's.
 int ComputeNewMirrorTics(int classTics, int wireTics, int ageTics);
 
+// [Kaori-Chani] The server tic a record's state ends on: its entry tic plus the tics it told, or a
+// told 255's longest stay where stateTics gives one; -1 where it never ends or nothing says.
+int ComputeRecordLeaves(int entryTic, int wireTics, int stateTics);
+
+// [Kaori-Chani] Whether a record a mirror agrees with by frame still sets it: where the mirror's
+// walk leaves the record's state over a tic from when the record's does, both known.
+bool ComputeAgreedRecordSets(int mirrorLeaves, int recordLeaves);
+
+// [Kaori-Chani] Whether a stale wire's state ended by the mirror's clock, so a mirror past it on
+// its chain walked on as the server derives and takes no hard set.
+bool ComputeWireEnded(int recordLeaves, int clock);
+
 // [Kaori-Chani] Exactly elapsedTics on from a state with ticsRemaining left (negative, held), the
 // landing returned, a null key where the chain ends; bFast and bSlow are the skill's scaling.
 template <typename State, typename Ops>
@@ -433,6 +445,31 @@ inline State ComputeWalkChain(State from, int ticsRemaining, int elapsedTics, bo
 	if (steps >= SNAP_WALK_MAX_STEPS)
 		flags |= SNAP_WALK_CAPPED;
 	return from;
+}
+
+// [Kaori-Chani] The tic a mirror in from, ticsLeft at clock, leaves `to` on its own walk, states
+// between at their scaled tics; -1 past budget tics, an endless or random state, or the steps.
+template <typename State, typename Ops>
+inline int ComputeMirrorLeaves(State from, int ticsLeft, State to, int clock, int budget,
+	bool bFast, bool bSlow, const Ops & ops)
+{
+	int at = clock;
+	int left = ticsLeft;
+	for (int steps = 0; steps < SNAP_WALK_MAX_STEPS; ++steps)
+	{
+		if (left < 0)
+			return -1;
+		if (from == to)
+			return at + left;
+		at += left;
+		if (at - clock > budget)
+			return -1;
+		from = ops.Next(from);
+		if ((from == State()) || (ops.Range(from) != 0))
+			return -1;
+		left = ComputeWalkTics(ops.Tics(from), ops.Fast(from), ops.Slow(from), bFast, bSlow);
+	}
+	return -1;
 }
 
 }} // namespace zx::netsnapshot

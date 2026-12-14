@@ -647,7 +647,8 @@ Each hook is one call from a stock file into the module, listed here as it lands
     A new mirror in an animating tier runs the calls of the zero-tic chain its first record's state
     ends, the spawn's (a NoDelay frame's included) or a missile's death entry's, when the server
     entered it within `SNAP_ENTRY_WINDOW` (8) tics (`ms_RunEntryScripts`, `ComputeMirrorEntryRun`);
-    `g_msEntryRan` keeps each id's last run, so a mirror made again never runs that entry twice.
+    `g_msEntryRan` keeps each id's last run, so a mirror made again never runs that entry twice,
+    and each run enters the mirror's ring as run, so a resync of that run never repeats it.
     Before this a zero-tic Spawn chain or NoDelay frame never ran on a mirror. The classifier takes
     it as cosmetic for a `CLIENTSIDE` script, as it takes `ACS_NamedExecute` on map 0
     (`ComputeCosScriptCall`). Before this, no client ran it at level 2 or 3 and a cosmetic class

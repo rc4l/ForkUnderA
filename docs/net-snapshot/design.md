@@ -2703,6 +2703,13 @@ the first `See` state are both `PLAY A`, so a stop was frame-identical to the wa
 was discarded. `ghost_SameChain` overrides the frame test only where frames match, states differ, and
 neither chain reaches the other.
 
+**Nor is it agreement when the phase is many tics off.** Appearance suppression withholds what
+follows from a record's state and its told tics, so a mirror agreeing by frame on a state whose tics
+the server changed (`A_SetTics`) ran the class's tics until a record the walk could not derive:
+netmirroronce's lead-in ran a 10-tic A for 2 and a 1-tic A for 10, and lost or doubled rounds. A
+frame-agreeing record now sets the mirror where its own walk, within the behind test's reach,
+leaves the record's state over a tic from the told tics (4b c21b); a tic of jitter still passes.
+
 **A classification derived from what something IS will be wrong about what it DOES.** The ballistic
 bit meant "a missile with no seeker, bounce or hugger flag" and was **wrong on 54% of samples**; a
 class test cannot see ACS `SetActorVelocity`. Two caveats on the replacement: **the run-length

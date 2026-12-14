@@ -1053,6 +1053,41 @@ static bool ms_Reaches(const FState* pFrom, int ticsLeft, const FState* pTo, int
 	return false;
 }
 
+namespace {
+// [Kaori-Chani] The engine's states for ComputeMirrorLeaves.
+struct MsWalkOps
+{
+	FState* Next(FState* p) const { return p->GetNextState(); }
+	int Tics(FState* p) const { return p->Tics; }
+	int Range(FState* p) const { return p->TicRange; }
+	bool Fast(FState* p) const { return p->Fast != 0; }
+	bool Slow(FState* p) const { return p->Slow != 0; }
+};
+}
+
+// [Kaori-Chani] The clock tic a mirror leaves pWire on its own walk, reached within the behind
+// test's tics past the record's age (ComputeMirrorLeaves), -1 where its walk can't say.
+static int ms_MirrorLeaves(AActor* pActor, FState* pWire, unsigned int ageTics)
+{
+	if ((pActor->state == NULL) || (pWire == NULL))
+		return -1;
+	return ComputeMirrorLeaves(pActor->state, pActor->tics, pWire, g_mirrorClock,
+		(int)ageTics + SNAP_MS_BEHIND, pActor->isFast(), pActor->isSlow(), MsWalkOps());
+}
+
+// [Kaori-Chani] Whether a mirror walked on past a stale wire's state, ended by its clock, to one
+// its chain reaches in that and the slack, a told 255 taking the state's longest stay.
+static bool ms_WalkedOn(const AActor* pActor, const FState* pWire, BYTE wireTics,
+	unsigned int ageTics)
+{
+	if ((pWire == NULL) || (pActor->state == NULL))
+		return false;
+	const int longest = (pWire->Tics < 0) ? -1 : (pWire->Tics + pWire->TicRange);
+	const int leaves = ComputeRecordLeaves(NewestGameTic() - (int)ageTics - 1, wireTics, longest);
+	return ComputeWireEnded(leaves, g_mirrorClock)
+		&& ms_Reaches(pWire, 0, pActor->state, g_mirrorClock - leaves + SNAP_MS_SLACK);
+}
+
 // The note's order, after the terminal hold its callers apply.
 // [Kaori-Chani] A resync writes its entry's place to matched (ComputeMsResyncAt).
 static int ms_Classify(const MsRing& ring, const AActor* pActor, const FState* pWire, int recTic,
@@ -4206,7 +4241,8 @@ static bool ms_EntryScripts(FState* pEntry, const FState* pWire, bool bOwnAction
 }
 
 // [Doruk-Aksoy] A new mirror runs the client scripts of the chain its first record's state ends, the spawn's (with a NoDelay frame's) or a missile's death entry's, which the server ran before the mirror came.
-static void ms_RunEntryScripts(unsigned int id, AActor* pActor, FState* pWire, BYTE wireTics, unsigned int ageTics)
+static void ms_RunEntryScripts(unsigned int id, AActor* pActor, FState* pWire, BYTE wireTics,
+	unsigned int ageTics, MsRing* pRing)
 {
 	if ((pWire == NULL) || (pActor->SpawnState == NULL))
 		return;
@@ -4247,6 +4283,13 @@ static void ms_RunEntryScripts(unsigned int id, AActor* pActor, FState* pWire, B
 	}
 	g_msSelf = NULL;
 	g_bSnapMirrorSpawns = false;
+	// [Kaori-Chani] Each run enters the ring as ran, on the entry tic the record's set takes, so a
+	// resync of the same run replays it as run.
+	if (pRing != NULL)
+	{
+		for (unsigned int k = 0; k < scripts.Size(); ++k)
+			ComputeMsPush(*pRing, scripts[k], gametic, NewestGameTic() - (int)ageTics - 1, true);
+	}
 }
 
 // A record sets the mirror's state, a jump running its spawners.
@@ -5322,7 +5365,8 @@ void zx::netsnapshot::GhostFrame()
 			}
 			// [Doruk-Aksoy] A new mirror owes the client scripts its server copy ran on its first tic, or entering a missile's death, before the mirror came.
 			if (bCreated)
-				ms_RunEntryScripts(id, pActor, pWireState, pose.tics, pose.appearAgeTics);
+				ms_RunEntryScripts(id, pActor, pWireState, pose.tics, pose.appearAgeTics,
+					pRing);
 			int earlyCase = SNAPPROBE_EARLY_UNTESTED;
 			// [Kaori-Chani] A record naming a state the mirror's run can't explain, a hit's Death,
 			// holds back the owed tics' spawners, which the server ran none of.
@@ -5405,6 +5449,16 @@ void zx::netsnapshot::GhostFrame()
 					}
 				}
 
+				const int toldLeaves = ComputeRecordLeaves(
+					NewestGameTic() - (int)pose.appearAgeTics - 1, pose.tics, -1);
+				// [Kaori-Chani] Or by frame alone, where the mirror's walk leaves the record's
+				// state over a tic off its told tics, as the server derives what follows from them.
+				if (bAgreed && (bEvent == false) && (bHoldTerminal == false)
+					&& ComputeAgreedRecordSets(ms_MirrorLeaves(pActor, pWireState,
+						pose.appearAgeTics), toldLeaves))
+					ms_RecordSet(pRing, pActor, pWireState, true, false, wantSprite, wantFrame,
+						pose.tics, pose.appearAgeTics, SNAPPROBE_ROUTE_RECORD);
+
 				if ((bAgreed == false) && (bHoldTerminal == false))
 				{
 					int steps = -1;
@@ -5465,6 +5519,10 @@ void zx::netsnapshot::GhostFrame()
 					if (pRing != NULL)
 						++g_msHold;
 				}
+				// [Kaori-Chani] Nor a mirror past a wire's state that ended by its clock, on its
+				// chain: the walk the server derived, which is why the wire went stale.
+				else if (ms_WalkedOn(pActor, pHardWire, pose.tics, pose.appearAgeTics))
+					ms_JumpLog(id, "walked on clock", g_mirrorClock);
 				else
 					ms_RecordSet(pRing, pActor, (pHardWire != NULL) ? pHardWire
 						: ghost_FindState(pActor, wantSprite, wantFrame), pHardWire != NULL, true,

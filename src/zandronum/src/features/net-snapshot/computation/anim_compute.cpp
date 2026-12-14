@@ -136,6 +136,26 @@ int zx::netsnapshot::ComputeNewMirrorTics(int classTics, int wireTics, int ageTi
 	return (left > 0) ? left : 1;
 }
 
+int zx::netsnapshot::ComputeRecordLeaves(int entryTic, int wireTics, int stateTics)
+{
+	if (wireTics != 255)
+		return entryTic + wireTics;
+	return (stateTics < 0) ? -1 : entryTic + stateTics;
+}
+
+bool zx::netsnapshot::ComputeAgreedRecordSets(int mirrorLeaves, int recordLeaves)
+{
+	if ((mirrorLeaves < 0) || (recordLeaves < 0))
+		return false;
+	const int off = mirrorLeaves - recordLeaves;
+	return (off > 1) || (off < -1);
+}
+
+bool zx::netsnapshot::ComputeWireEnded(int recordLeaves, int clock)
+{
+	return (recordLeaves >= 0) && (recordLeaves <= clock);
+}
+
 bool zx::netsnapshot::ComputeWalkFast(bool bAlwaysFast, bool bNeverFast, bool bSkillFast)
 {
 	if (bAlwaysFast)
