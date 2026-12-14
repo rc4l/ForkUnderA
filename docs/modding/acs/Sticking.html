@@ -80,43 +80,10 @@ another and let it go, ask what holds it and how, find everything stuck to an ac
 </tr>
 </tbody>
 </table>
-<p>The functions take <a href="Actor_handles.html">actor handles</a>. Neither <a href="fua.acs"><code>fua.acs</code></a> nor zt-bcc's
-<code>zcommon.bcs</code> declares them yet, so a script declares them itself, after including either. With ACC:</p>
-<pre><code class="language-c">special
-   -24100:fua_Stick(2,6),
-   -24101:fua_Unstick(1),
-   -24102:fua_StickHost(1),
-   -24103:fua_StickInfo(2);
-</code></pre>
-<p>With zt-bcc:</p>
-<pre><code class="language-c">special
-   -24100:fua_Stick(int, int; int, fixed, fixed, fixed):bool,
-   -24101:fua_Unstick(int):bool,
-   -24102:fua_StickHost(int):int,
-   -24103:fua_StickInfo(int, int):int;
-</code></pre>
-<p>And the constants this page uses, for either:</p>
-<pre><code class="language-c">#define APROP_FUA_StickHostAlpha 61
-#define FUA_STICK_OFFSET 1
-#define FUA_STICK_RELATIVE 2
-#define FUA_STICK_TURNS 4
-#define FUA_STICK_STATES 8
-#define FUA_STUCK_NONE 0
-#define FUA_STUCK_ACTOR 1
-#define FUA_STUCK_WALL 2
-#define FUA_STUCK_FLOOR 3
-#define FUA_STUCK_CEILING 4
-#define FUA_STICKINFO_STUCKTO 0
-#define FUA_STICKINFO_TICS 1
-#define FUA_STICKINFO_LINE 2
-#define FUA_STICKINFO_SECTOR 3
-#define FUA_STICKINFO_OFFSETX 4
-#define FUA_STICKINFO_OFFSETY 5
-#define FUA_STICKINFO_OFFSETZ 6
-#define FUA_STICKINFO_COUNT 7
-#define FUA_STICKINFO_POLYOBJ 8
-#define FQ_FUA_STUCKTO 64
-</code></pre>
+<p>The functions take <a href="Actor_handles.html">actor handles</a>. zt-bcc's <code>zcommon.bcs</code> declares them, the property and the
+<code>FUA_STICK_</code>, <code>FUA_STUCK_</code> and <code>FUA_STICKINFO_</code> constants and <code>FQ_FUA_STUCKTO</code>, and so does
+<a href="fua.acs"><code>fua.acs</code></a> for ACC (<a href="../index.html#compiling-acs-zt-bcc-or-acc">Compiling ACS</a>). A script that declared them
+itself must drop its own copy: a second declaration stops both compilers.</p>
 <p>The sticky flags read and change through <code>CheckFlag</code> and <code>SetActorFlag</code> by name (<code>&quot;STICKY&quot;</code>,
 <code>&quot;STICKTOWALLS&quot;</code>).</p>
 <h2 id="fua_stick">fua_Stick</h2>

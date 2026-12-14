@@ -90,36 +90,10 @@ burrow properties at runtime.</p>
 </tr>
 </tbody>
 </table>
-<p>The functions take an <a href="Actor_handles.html">actor handle</a>. Neither <a href="fua.acs"><code>fua.acs</code></a> nor zt-bcc's
-<code>zcommon.bcs</code> declares them yet, so a script declares them itself, after including either. With ACC:</p>
-<pre><code class="language-c">special
-   -24090:fua_BurrowProbe(2,5),
-   -24091:fua_BurrowTexture(2),
-   -24092:fua_BurrowAbort(1,2);
-</code></pre>
-<p>With zt-bcc:</p>
-<pre><code class="language-c">special
-   -24090:fua_BurrowProbe(int, fixed; fixed, fixed, int):fixed,
-   -24091:fua_BurrowTexture(int, int):str,
-   -24092:fua_BurrowAbort(int; int):bool;
-</code></pre>
-<p>And the constants this page uses, for either:</p>
-<pre><code class="language-c">#define APROP_FUA_BurrowDistance 57
-#define APROP_FUA_BurrowEnterTime 58
-#define APROP_FUA_BurrowExitTime 59
-#define APROP_FUA_BurrowCount 60
-#define FUA_BURROW_WALLS 1
-#define FUA_BURROW_FLOORS 2
-#define FUA_BURROW_CEILINGS 4
-#define FUA_BURROW_3DFLOORS 8
-#define FUA_BURROW_ALL 15
-#define FUA_BURROW_DEADEND -1.0
-#define FUA_BURROW_REFUSED -2.0
-#define FUA_BURROW_ENTRY 0
-#define FUA_BURROW_EXIT 1
-#define FUA_BURROW_DIE 0
-#define FUA_BURROW_COMEOUT 1
-</code></pre>
+<p>The functions take an <a href="Actor_handles.html">actor handle</a>. zt-bcc's <code>zcommon.bcs</code> declares them, the properties and the
+<code>FUA_BURROW_</code> constants this page uses, and so does <a href="fua.acs"><code>fua.acs</code></a> for ACC
+(<a href="../index.html#compiling-acs-zt-bcc-or-acc">Compiling ACS</a>). A script that declared them itself must drop its own copy: a second
+declaration stops both compilers.</p>
 <p>The DECORATE expressions (<code>BurrowPhase</code>, <code>BurrowDepth</code>, <code>BurrowSurface</code>, <code>BurrowExitX</code>, <code>BurrowExitY</code>,
 <code>BurrowExitZ</code>, <code>BurrowsDone</code>) read through <a href="Actor_fields.html"><code>fua_GetField</code></a>, and the burrow flags through
 <code>CheckFlag</code> and <code>SetActorFlag</code> by name (<code>&quot;CANBURROWWALLS&quot;</code>).</p>
