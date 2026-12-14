@@ -585,6 +585,32 @@ TEST(SnapshotAnim, ACatchUpIsCappedAtEightTicsAFrameSince)
 	EXPECT_EQ(0, ComputeAnimCatchUp(0, 3));
 }
 
+// [Kaori-Chani] At two tics a frame the tic's parity holds, so an odd FAR mirror on even tics is
+// advanced on alternate frames, two frames apart at most, and owes every tic.
+TEST(SnapshotAnim, AFarMirrorOffItsPhaseIsAdvancedTheFrameAfterASkip)
+{
+	EXPECT_TRUE(ComputeFarSkips(true, 1));
+	EXPECT_FALSE(ComputeFarSkips(true, 2)) << "skipped the frame before";
+	EXPECT_FALSE(ComputeFarSkips(false, 1));
+	EXPECT_FALSE(ComputeFarSkips(false, 0));
+	const int id = 1;
+	int gametic = 0, lastFrame = 0, lastTic = 0, owed = 0, most = 0;
+	for (int frame = 1; frame <= 40; ++frame)
+	{
+		gametic += 2;
+		const int since = frame - lastFrame;
+		if (ComputeFarSkips((id & 1) != (gametic & 1), since))
+			continue;
+		most = (since > most) ? since : most;
+		owed += ComputeAnimCatchUp(gametic - lastTic, since);
+		lastFrame = frame;
+		lastTic = gametic;
+	}
+	EXPECT_EQ(2, most);
+	EXPECT_EQ(80, lastTic) << "advanced to the last frame";
+	EXPECT_EQ(80, owed) << "every tic owed";
+}
+
 // [Kaori-Chani] An actor's own ALWAYSFAST scales its Fast states whatever the skill, and its own
 // NEVERFAST leaves them unless ALWAYSFAST is set too, as AActor::isFast reads them.
 TEST(SnapshotAnim, AnActorsOwnFastFlagsComeBeforeTheSkill)

@@ -122,7 +122,9 @@ checksum. `stream.h` reads a `.zsnap`, the server's recording, whose records are
     two packets, leaving a far mirror's turn to the traffic rather than to the clock. The
     phase count is two, not the reference's eight, because the reference advanced per drawn
     frame at around 140 fps and so refreshed a far mirror about 18 times a second; eight
-    phases off a 35 Hz tic clock would give 4.4, where two give 17.5.
+    phases off a 35 Hz tic clock would give 4.4, where two give 17.5. A FAR mirror skipped
+    one frame is refreshed the next whatever its phase (`ComputeFarSkips`), as frames of two
+    tics each would hold the tic's parity and leave one phase's mirrors unrefreshed.
   - A mirror resting in a final state that the wire's state leads to stays there only while the
     wire runs forward toward it (`ghost_HoldsTerminal`, `ComputeTerminalHold`). A server that went
     back up that chain entered the sequence again in code, as a walking player's `PlayRunning`

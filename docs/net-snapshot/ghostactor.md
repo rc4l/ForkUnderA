@@ -195,7 +195,8 @@ it leaves is what the frame's own folds are taken from.
 On a tier below `fua_csnap_localanim`, the mirror runs its own state machine on the tic clock,
 advancing by the gametics since its last visit, at most 8 for each frame since it, up to 8 frames
 (`ComputeAnimCatchUp`), so a FAR mirror the rotor skips still owes every tic, with action functions
-skipped. A record
+skipped. The rotor skips a FAR mirror off its phase one frame at most (`ComputeFarSkips`), as
+frames of two tics each would hold the tic's parity and lock one phase out. A record
 resyncs it only when the wire's state index changed or a branch event arrived (`eventSeq`), and then
 only if the mirror's frame disagrees or the two states are on chains that do not meet; an event that
 agrees on the frame still sets the phase. The state the wire names is preferred over one a frame

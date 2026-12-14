@@ -107,6 +107,11 @@ int zx::netsnapshot::ComputeAnimCatchUp(int sinceTics, int framesSince)
 	return (sinceTics > cap) ? cap : sinceTics;
 }
 
+bool zx::netsnapshot::ComputeFarSkips(bool bOffPhase, int framesSince)
+{
+	return bOffPhase && (framesSince < 2);
+}
+
 bool zx::netsnapshot::ComputeWalkFast(bool bAlwaysFast, bool bNeverFast, bool bSkillFast)
 {
 	if (bAlwaysFast)

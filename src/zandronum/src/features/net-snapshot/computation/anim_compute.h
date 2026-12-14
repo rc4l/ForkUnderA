@@ -386,6 +386,10 @@ bool ComputeWalkFast(bool bAlwaysFast, bool bNeverFast, bool bSkillFast);
 static const int SNAP_ANIM_CAP_TICS = 8, SNAP_ANIM_CAP_FRAMES = 8;
 int ComputeAnimCatchUp(int sinceTics, int framesSince);
 
+// [Kaori-Chani] Whether the rotor skips a FAR mirror this frame: off its phase, unless the frame
+// before skipped it too, so a FAR mirror's frames since its last advance never pass 2.
+bool ComputeFarSkips(bool bOffPhase, int framesSince);
+
 // [Kaori-Chani] Exactly elapsedTics on from a state with ticsRemaining left (negative, held), the
 // landing returned, a null key where the chain ends; bFast and bSlow are the skill's scaling.
 template <typename State, typename Ops>
