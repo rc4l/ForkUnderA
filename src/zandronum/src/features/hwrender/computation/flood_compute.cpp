@@ -17,4 +17,9 @@ bool ComputeFloodPoint(float eyeX, float eyeY, float eyeZ, float fragX, float fr
 	return true;
 }
 
+bool ComputeFloodGapOpen(bool flooded, bool hasPoint)
+{
+	return flooded && !hasPoint;
+}
+
 }} // namespace zx::hwrender

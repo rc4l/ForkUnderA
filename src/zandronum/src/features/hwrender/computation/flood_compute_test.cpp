@@ -36,3 +36,21 @@ TEST(Flood, NoPointWhenThePlaneIsNotBetweenTheEyeAndTheFragment)
 	EXPECT_FALSE(ComputeFloodPoint(0.f, 0.f, 20.f, 0.f, 128.f, 25.f, 32.f, x, y));
 	EXPECT_FALSE(ComputeFloodPoint(0.f, 0.f, 20.f, 0.f, 128.f, 20.f, 32.f, x, y));
 }
+
+// [Doruk-Aksoy] Legacy of Rust MAP06's window boxes: a lower gap from 24 to the box's floor at 87, seen from an eye at 41, is left open below its top edge rather than painted with the floor's texture.
+TEST(Flood, AGapUnderAFloorAboveTheEyeIsLeftOpen)
+{
+	float x = 0.f, y = 0.f;
+	for (float fragZ = 24.f; fragZ < 87.f; fragZ += 7.f)
+		EXPECT_TRUE(ComputeFloodGapOpen(true, ComputeFloodPoint(312.f, 1608.f, 41.f, 450.f, 1470.f, fragZ, 87.f, x, y))) << fragZ;
+	// [Doruk-Aksoy] The top edge is the floor's own edge, where the ray meets the plane at the fragment itself.
+	EXPECT_FALSE(ComputeFloodGapOpen(true, ComputeFloodPoint(312.f, 1608.f, 41.f, 450.f, 1470.f, 87.f, 87.f, x, y)));
+}
+
+// [Doruk-Aksoy] A flooded gap with a point is painted, and a wall that is no flooded gap is never discarded.
+TEST(Flood, OnlyAFloodedGapWithoutAPointIsOpen)
+{
+	EXPECT_FALSE(ComputeFloodGapOpen(true, true));
+	EXPECT_FALSE(ComputeFloodGapOpen(false, false));
+	EXPECT_FALSE(ComputeFloodGapOpen(false, true));
+}

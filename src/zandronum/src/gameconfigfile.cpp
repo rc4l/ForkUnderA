@@ -80,7 +80,6 @@ EXTERN_CVAR (Bool, snd_pitched)
 EXTERN_CVAR (Color, am_wallcolor)
 EXTERN_CVAR (Color, am_fdwallcolor)
 EXTERN_CVAR (Color, am_cdwallcolor)
-EXTERN_CVAR (Float, spc_amp)
 EXTERN_CVAR (Bool, wi_percents)
 
 FGameConfigFile::FGameConfigFile (FIWadManager *iwad_man)
@@ -171,6 +170,25 @@ FGameConfigFile::FGameConfigFile (FIWadManager *iwad_man)
 		SetValueForKey ("Path", "$DOOMWADDIR", true);
 	}
 
+	// [Doruk-Aksoy] Ported from uzdoom@e80264406d2f6d6f4995a387dd2e39aabaa350d2 (src/gameconfigfile.cpp): where ZMusic's soundfont list is gathered from.
+	if (!SetSection ("SoundfontSearch.Directories"))
+	{
+		SetSection ("SoundfontSearch.Directories", true);
+#ifdef __APPLE__
+		SetValueForKey ("Path", user_docs + "/soundfonts", true);
+		SetValueForKey ("Path", user_docs + "/fm_banks", true);
+		SetValueForKey ("Path", user_app_support + "/soundfonts", true);
+		SetValueForKey ("Path", user_app_support + "/fm_banks", true);
+#elif defined(__unix__)
+		SetValueForKey ("Path", "~/" GAME_DIR "/soundfonts", true);
+		SetValueForKey ("Path", "~/" GAME_DIR "/fm_banks", true);
+		SetValueForKey ("Path", SHARE_DIR "soundfonts", true);
+		SetValueForKey ("Path", SHARE_DIR "fm_banks", true);
+#endif
+		SetValueForKey ("Path", "$PROGDIR/soundfonts", true);
+		SetValueForKey ("Path", "$PROGDIR/fm_banks", true);
+	}
+
 	// Create auto-load sections, so users know what's available.
 	// Note that this totem pole is the reverse of the order that
 	// they will appear in the file.
@@ -247,6 +265,7 @@ FGameConfigFile::FGameConfigFile (FIWadManager *iwad_man)
 	// Move search paths back to the top.
 	MoveSectionToStart("FileSearch.Directories");
 	MoveSectionToStart("IWADSearch.Directories");
+	MoveSectionToStart("SoundfontSearch.Directories");
 
 	// Add some self-documentation.
 	SetSectionNote("IWADSearch.Directories",
@@ -328,13 +347,6 @@ void FGameConfigFile::DoGlobalSetup ()
 				if (vsync != NULL)
 				{
 					vsync->ResetToDefault ();
-				}
-			}
-			if (last < 206)
-			{ // spc_amp is now a float, not an int.
-				if (spc_amp > 16)
-				{
-					spc_amp = spc_amp / 16.f;
 				}
 			}
 			if (last < 207)

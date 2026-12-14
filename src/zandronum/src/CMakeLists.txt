@@ -34,7 +34,6 @@ if( "${CMAKE_CXX_COMPILER_ID}" STREQUAL "GNU" OR "${CMAKE_CXX_COMPILER_ID}" STRE
 	endif( RELEASE_WITH_DEBUG_FILE )
 endif( "${CMAKE_CXX_COMPILER_ID}" STREQUAL "GNU" OR "${CMAKE_CXX_COMPILER_ID}" STREQUAL "Clang" )
 
-option( DYN_FLUIDSYNTH "Dynamically load fluidsynth" ON )
 
 if( CMAKE_SIZEOF_VOID_P MATCHES "8" )
 	set( X64 64 )
@@ -257,10 +256,6 @@ if( NOT NO_OPENAL )
 	endif( MPG123_FOUND )
 endif( NOT NO_OPENAL )
 
-
-# Search for FluidSynth
-
-find_package( FluidSynth )
 
 # Search for NASM
 
@@ -558,9 +553,8 @@ add_custom_target( revision_check ALL
 
 # Libraries ZDoom needs
 
-message( STATUS "Fluid synth libs: ${FLUIDSYNTH_LIBRARIES}" )
-set( ZDOOM_LIBS ${ZDOOM_LIBS} "${ZLIB_LIBRARIES}" "${JPEG_LIBRARIES}" "${BZIP2_LIBRARIES}" "${GME_LIBRARIES}" )
-include_directories( "${ZLIB_INCLUDE_DIR}" "${BZIP2_INCLUDE_DIR}" "${LZMA_INCLUDE_DIR}" "${JPEG_INCLUDE_DIR}" "${GME_INCLUDE_DIR}" )
+set( ZDOOM_LIBS ${ZDOOM_LIBS} "${ZLIB_LIBRARIES}" "${JPEG_LIBRARIES}" "${BZIP2_LIBRARIES}" )
+include_directories( "${ZLIB_INCLUDE_DIR}" "${BZIP2_INCLUDE_DIR}" "${LZMA_INCLUDE_DIR}" "${JPEG_INCLUDE_DIR}" )
 # [ZandroX] Link the OpenAL backend and its sample decoders.
 if ( NOT NO_OPENAL )
 	set( ZDOOM_LIBS ${OPENAL_LIBRARY} ${ZDOOM_LIBS} )
@@ -651,14 +645,7 @@ add_library( fua_zstd STATIC "${CMAKE_SOURCE_DIR}/../../deps/zstd/zstd.c" )
 include_directories( "${CMAKE_SOURCE_DIR}/../../deps/zstd" )
 set( ZDOOM_LIBS ${ZDOOM_LIBS} fua_zstd )
 
-if( NOT DYN_FLUIDSYNTH)
-	if( FLUIDSYNTH_FOUND )
-		set( ZDOOM_LIBS ${ZDOOM_LIBS} "${FLUIDSYNTH_LIBRARIES}" )
-		include_directories( "${FLUIDSYNTH_INCLUDE_DIR}" )
-	endif( FLUIDSYNTH_FOUND )
-else( NOT DYN_FLUIDSYNTH )
-	set( ZDOOM_LIBS ${ZDOOM_LIBS} ${CMAKE_DL_LIBS} )
-endif( NOT DYN_FLUIDSYNTH )
+set( ZDOOM_LIBS ${ZDOOM_LIBS} ${CMAKE_DL_LIBS} )
 
 # Start defining source files for ZDoom
 set( PLAT_WIN32_SOURCES
@@ -671,8 +658,6 @@ set( PLAT_WIN32_SOURCES
 	win32/fb_d3d9_wipe.cpp
 	win32/fb_ddraw.cpp
 	win32/hardware.cpp
-	win32/helperthread.cpp
-	win32/i_cd.cpp
 	win32/i_input.cpp
 	win32/i_keyboard.cpp
 	win32/i_mouse.cpp
@@ -735,7 +720,6 @@ else()
 endif()
 
 set( PLAT_POSIX_SOURCES
-	posix/i_cd.cpp
 	posix/i_movie.cpp
 	posix/i_steam.cpp )
 set( PLAT_MAC_SOURCES
@@ -907,11 +891,6 @@ else( SSE_MATTERS )
 	set( X86_SOURCES )
 endif( SSE_MATTERS )
 
-if( DYN_FLUIDSYNTH )
-	add_definitions( -DHAVE_FLUIDSYNTH -DDYN_FLUIDSYNTH )
-elseif( FLUIDSYNTH_FOUND )
-	add_definitions( -DHAVE_FLUIDSYNTH )
-endif( DYN_FLUIDSYNTH )
 
 # [BB] Only complile the gl sources, if we want GL support.
 
@@ -933,8 +912,6 @@ file( GLOB HEADER_FILES
 	g_strife/*.h
 	intermission/*.h
 	menu/*.h
-	oplsynth/*.h
-	oplsynth/dosbox/*.h
 	r_data/*.h
 	resourcefiles/*.h
 	posix/*.h
@@ -1452,15 +1429,6 @@ add_executable( zdoom WIN32
 	menu/playermenu.cpp
 	menu/readthis.cpp
 	menu/videomenu.cpp
-	oplsynth/fmopl.cpp
-	oplsynth/nukedopl3.cpp
-	oplsynth/musicblock.cpp
-	oplsynth/oplio.cpp
-	oplsynth/music_opldumper_mididevice.cpp
-	oplsynth/music_opl_mididevice.cpp
-	oplsynth/opl_mus_player.cpp
-	oplsynth/dosbox/opl.cpp
-	oplsynth/OPL3.cpp
 	resourcefiles/ancientzip.cpp
 	resourcefiles/file_7z.cpp
 	resourcefiles/file_grp.cpp
@@ -1472,25 +1440,7 @@ add_executable( zdoom WIN32
 	resourcefiles/file_directory.cpp
 	resourcefiles/resourcefile.cpp
 	sfmt/SFMT.cpp
-	sound/i_music.cpp
 	sound/i_sound.cpp
-	sound/music_cd.cpp
-	sound/music_dumb.cpp
-	sound/music_gme.cpp
-	sound/music_mus_midiout.cpp
-	sound/music_smf_midiout.cpp
-	sound/music_hmi_midiout.cpp
-	sound/music_xmi_midiout.cpp
-	sound/music_midistream.cpp
-	sound/music_midi_base.cpp
-	sound/music_midi_timidity.cpp
-	sound/music_mus_opl.cpp
-	sound/music_stream.cpp
-	sound/music_fluidsynth_mididevice.cpp
-	sound/music_softsynth_mididevice.cpp
-	sound/music_timidity_mididevice.cpp
-	sound/music_win_mididevice.cpp
-	sound/music_pseudo_mididevice.cpp
 	textures/animations.cpp
 	textures/anim_switches.cpp
 	textures/automaptexture.cpp
@@ -1521,15 +1471,6 @@ add_executable( zdoom WIN32
 	thingdef/thingdef_parse.cpp
 	thingdef/thingdef_properties.cpp
 	thingdef/thingdef_states.cpp
-	timidity/common.cpp
-	timidity/instrum.cpp
-	timidity/instrum_dls.cpp
-	timidity/instrum_font.cpp
-	timidity/instrum_sf2.cpp
-	timidity/mix.cpp
-	timidity/playmidi.cpp
-	timidity/resample.cpp
-	timidity/timidity.cpp
 	win32/g15/g15.cpp #ST
 	xlat/parse_xlat.cpp
 	../upnpnat/upnpnat.cpp #ST
@@ -1576,6 +1517,11 @@ add_executable( zdoom WIN32
 	features/playerclass-fallback/zx_playerclassfallback.cpp
 	features/fua-caching/fua_caching.cpp
 	features/music-cache/musiccache.cpp
+	features/zmusic/i_music.cpp
+	features/zmusic/mididevices.cpp
+	features/zmusic/music.cpp
+	features/zmusic/music_config.cpp
+	features/zmusic/soundfonts.cpp
 	features/iwad-registry/zx_iwadregistry.cpp
 	${ONLINE_SOURCES}
 	features/net/zx_offline.cpp
@@ -1912,7 +1858,7 @@ endif(${CMAKE_SYSTEM_NAME} STREQUAL "SunOS")
 # [BB] Added GeoIP, huffman & sqlite
 # [Doruk-Aksoy] A Debug build links the Debug copies of vcpkg's libraries, as the Release ones need the Release runtime.
 fua_debug_twins( ZDOOM_LINK_LIBS ${ZDOOM_LIBS} )
-target_link_libraries( zdoom ${ZDOOM_LINK_LIBS} gdtoa dumb lzma GeoIP sqlite3 )
+target_link_libraries( zdoom ${ZDOOM_LINK_LIBS} gdtoa lzma GeoIP sqlite3 zmusic )
 
 # [rc4l] A browser reports its crashes from the page (features/web/webcrash.cpp, web/crashreport.js) to the same tracker, whose DSN only an official build hands it.
 if( EMSCRIPTEN )
@@ -1934,15 +1880,12 @@ include_directories( .
 	g_shared
 	huffman #ZAN
 	Linux
-	oplsynth
 	sound
 	features/openal-sound
 	textures
 	thingdef
-	timidity
 	xlat
 	../gdtoa
-	../dumb/include
 	../rnnoise/ #ZA
         ../sqlite/ #ZA
 	../upnpnat/ #ST
@@ -2017,10 +1960,6 @@ if( EMSCRIPTEN )
 		"SHELL: -lidbfs.js"
 		"-Wl,--wrap=exit" )
 endif()
-if( "${CMAKE_CXX_COMPILER_ID}" STREQUAL "GNU" )
-	# GCC misoptimizes this file
-	set_source_files_properties( oplsynth/fmopl.cpp PROPERTIES COMPILE_FLAGS "-fno-tree-dominator-opts -fno-tree-fre" )
-endif( "${CMAKE_CXX_COMPILER_ID}" STREQUAL "GNU" )
 if( "${CMAKE_CXX_COMPILER_ID}" STREQUAL "GNU" OR "${CMAKE_CXX_COMPILER_ID}" STREQUAL "Clang" )
 	# Need to enable intrinsics for this file.
 	if( SSE_MATTERS )
@@ -2084,10 +2023,6 @@ endif ( WIN32 )
 source_group("Assembly Files\\ia32" REGULAR_EXPRESSION "^${CMAKE_CURRENT_SOURCE_DIR}/asm_ia32/.+")
 source_group("Assembly Files\\x86_64" REGULAR_EXPRESSION "^${CMAKE_CURRENT_SOURCE_DIR}/asm_x86_64/.+")
 source_group("Audio Files" REGULAR_EXPRESSION "^${CMAKE_CURRENT_SOURCE_DIR}/sound/.+")
-source_group("Audio Files\\OPL Synth" REGULAR_EXPRESSION "^${CMAKE_CURRENT_SOURCE_DIR}/oplsynth/.+")
-source_group("Audio Files\\OPL Synth\\DOSBox" FILES oplsynth/dosbox/opl.cpp oplsynth/dosbox/opl.h)
-source_group("Audio Files\\Timidity\\Headers" REGULAR_EXPRESSION "^${CMAKE_CURRENT_SOURCE_DIR}/timidity/.+\\.h$")
-source_group("Audio Files\\Timidity\\Source" REGULAR_EXPRESSION "^${CMAKE_CURRENT_SOURCE_DIR}/timidity/.+\\.cpp$")
 source_group("Decorate++" REGULAR_EXPRESSION "^${CMAKE_CURRENT_SOURCE_DIR}/thingdef/.+")
 source_group("FraggleScript" REGULAR_EXPRESSION "^${CMAKE_CURRENT_SOURCE_DIR}/fragglescript/.+")
 source_group("Games\\Doom Game" REGULAR_EXPRESSION "^${CMAKE_CURRENT_SOURCE_DIR}/g_doom/.+")

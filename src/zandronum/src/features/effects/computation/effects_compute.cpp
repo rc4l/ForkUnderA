@@ -3,6 +3,8 @@
 
 #include "features/effects/computation/effects_compute.h"
 
+#include "features/compat-rules/computation/compatrules_compute.h"
+
 #include <cctype>
 #include <climits>
 #include <cstddef>
@@ -193,6 +195,8 @@ Refusal ComputeVerdict(const ClassFacts &facts)
 	if (facts.particleTrail) return Refusal::ParticleTrail;
 	if (facts.loopingSound) return Refusal::LoopingSound;
 	if (facts.computedScript) return Refusal::ComputedScript;
+	if (facts.windThrust) return Refusal::Pushed;
+	if (facts.shootable) return Refusal::Shootable;
 	return Refusal::None;
 }
 
@@ -208,6 +212,8 @@ const char *ComputeRefusalText(Refusal refusal)
 	case Refusal::ParticleTrail: return "it has a rocket or grenade trail";
 	case Refusal::LoopingSound: return "it plays a sound that may loop";
 	case Refusal::ComputedScript: return "it runs a script named by an expression, or on another map";
+	case Refusal::Pushed: return "wind and currents push it (+WINDTHRUST)";
+	case Refusal::Shootable: return "shots and blasts hit it (+SHOOTABLE)";
 	case Refusal::SpawnsRefused: return "it spawns an FUA_EFFECT class that stays an actor";
 	case Refusal::None: break;
 	}
@@ -354,6 +360,109 @@ void ComputeGroundFriction(int64_t &velx, int64_t &vely, int64_t frictionRaw)
 	}
 	velx = (velx * frictionRaw) >> 16;
 	vely = (vely * frictionRaw) >> 16;
+}
+
+XPlanes ComputeXFloorPlanes(int64_t z, int64_t height, int64_t floorz, int64_t ceilingz, const std::vector<XFloor> &solid, bool lineOpening)
+{
+	XPlanes p = { floorz, ceilingz, -1, -1 };
+	const int64_t top = z + (height == 0 ? kUnit : height);
+	for (size_t i = 0; i < solid.size(); i++)
+	{
+		const XFloor &f = solid[i];
+		const int64_t middle = lineOpening ? (f.bottom + f.top) / 2 : f.bottom + (f.top - f.bottom) / 2;
+		const int64_t below = z - middle, above = top - middle;
+		const bool nearerBottom = (below < 0 ? -below : below) < (above < 0 ? -above : above);
+		if (nearerBottom && f.top > p.floorz) { p.floorz = f.top; p.floorIndex = int(i); }
+		if (!nearerBottom && f.bottom < p.ceilingz) { p.ceilingz = f.bottom; p.ceilingIndex = int(i); }
+	}
+	return p;
+}
+
+SectorMoves ComputeSectorMoves(int floorOrCeil, int amount, bool attached)
+{
+	if (attached)
+	{
+		if (floorOrCeil == 1) return { amount >= 0 ? PlaneMove::FloorRaise : PlaneMove::FloorDrop, PlaneMove::None };
+		return { amount >= 0 ? PlaneMove::CeilingRaise : PlaneMove::CeilingLower, PlaneMove::None };
+	}
+	const PlaneMove floor = amount < 0 ? PlaneMove::FloorDrop : PlaneMove::FloorRaise;
+	const PlaneMove ceiling = amount < 0 ? PlaneMove::CeilingLower : PlaneMove::CeilingRaise;
+	if (floorOrCeil == 0) return { floor, PlaneMove::None };
+	if (floorOrCeil == 1) return { ceiling, PlaneMove::None };
+	if (floorOrCeil == 2) return { floor, ceiling };
+	return { PlaneMove::None, PlaneMove::None };
+}
+
+bool ComputeRides(bool joinsSectorLists, bool noBlockmap, bool moveWithSector)
+{
+	return joinsSectorLists && (!noBlockmap || moveWithSector);
+}
+
+RiderMove ComputeRide(PlaneMove move, const RiderFacts &f)
+{
+	RiderMove r = { f.z, false };
+	switch (move)
+	{
+	case PlaneMove::FloorDrop:
+		if (f.oldFloorz == f.floorz || f.actLikeBridge) return r;
+		if (f.velz == 0 && (!f.noGravity || (f.z == f.oldFloorz && !f.noLiftDrop)))
+		{
+			if (f.noGravity || f.moveWithSector || ((f.sectorFloorDrop || f.moveAmount < 9 * kUnit) && f.z - f.floorz <= f.moveAmount)) r.z = f.floorz;
+		}
+		else if (f.z != f.oldFloorz && !f.noLiftDrop && f.noGravity && f.relativeToFloor) r.z = f.z - f.oldFloorz + f.floorz;
+		return r;
+	case PlaneMove::FloorRaise:
+		if (f.oldFloorz == f.floorz) return r;
+		if (f.z <= f.floorz)
+		{
+			if (f.actLikeBridge) return r;
+			r.z = f.floorz;
+		}
+		else if (f.noGravity && f.relativeToFloor) r.z = f.z - f.oldFloorz + f.floorz;
+		else return r;
+		// [Doruk-Aksoy] P_PushUp's ceiling test, all it does for a thing that is not solid.
+		r.crunch = r.z + f.height > f.ceilingz;
+		return r;
+	case PlaneMove::CeilingLower:
+		if (f.z + f.height <= f.ceilingz || f.actLikeBridge) return r;
+		r.z = f.ceilingz - f.height >= f.floorz ? f.ceilingz - f.height : f.floorz;
+		// [Doruk-Aksoy] P_PushDown's floor test, all it does for a thing that is not solid, which an onfloor reset could only set to the floor it is on.
+		r.crunch = r.z <= f.floorz;
+		return r;
+	case PlaneMove::CeilingRaise:
+		if (f.actLikeBridge) return r;
+		if (f.z < f.floorz && f.z + f.height >= f.ceilingz - f.moveAmount && !f.noLiftDrop)
+		{
+			r.z = f.floorz;
+			if (r.z + f.height > f.ceilingz) r.z = f.ceilingz - f.height;
+		}
+		return r;
+	default:
+		return r;
+	}
+}
+
+Scroll ComputeTouchedScroll(const std::vector<ScrollTouch> &touched, int64_t z, bool noGravity, bool strict, bool average)
+{
+	Scroll sum = { 0, 0 };
+	int countx = 0, county = 0;
+	for (size_t i = 0; i < touched.size(); i++)
+	{
+		const ScrollTouch &t = touched[i];
+		if (t.scrollx == 0 && t.scrolly == 0) continue;
+		if (noGravity && !t.heightSec) continue;
+		if (z > t.floorHeight && (!t.heightSec || zx::compatrules::ComputeScrollSkipsAboveFloor(strict, t.waterHeight, t.floorHeight, z))) continue;
+		sum.x += t.scrollx;
+		sum.y += t.scrolly;
+		if (t.scrollx != 0) countx++;
+		if (t.scrolly != 0) county++;
+	}
+	if (average)
+	{
+		if (countx > 1) sum.x /= countx;
+		if (county > 1) sum.y /= county;
+	}
+	return sum;
 }
 
 }} // namespace zx::effects

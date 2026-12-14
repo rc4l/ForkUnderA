@@ -6,6 +6,7 @@
 #include "basictypes.h"
 #include "vectors.h"
 #include "tarray.h"
+#include "zmusic.h"
 
 class FileReader;
 
@@ -112,23 +113,10 @@ struct FISoundChannel
 	float		PanRadius;
 };
 
-// [OpenAL] Sample/channel description + the decoder abstraction the OpenAL
-// backend uses (FMOD did its own decoding; OpenAL needs external decoders).
-enum SampleType
-{
-	SampleType_UInt8,
-	SampleType_Int16
-};
-enum ChannelConfig
-{
-	ChannelConfig_Mono,
-	ChannelConfig_Stereo
-};
+// [OpenAL] The decoder abstraction the OpenAL backend uses (FMOD did its own decoding; OpenAL needs external decoders).
+// [Doruk-Aksoy] SampleType and ChannelConfig come from zmusic.h, as in UZDoom, and these classes carry an F so they never share a name with ZMusic's own decoders.
 
-const char *GetSampleTypeName(enum SampleType type);
-const char *GetChannelConfigName(enum ChannelConfig chan);
-
-struct SoundDecoder
+struct FSoundDecoder
 {
 	virtual void getInfo(int *samplerate, ChannelConfig *chans, SampleType *type) = 0;
 
@@ -138,8 +126,8 @@ struct SoundDecoder
 	virtual size_t getSampleOffset() = 0;
 	virtual size_t getSampleLength() { return 0; }
 
-	SoundDecoder() { }
-	virtual ~SoundDecoder() { }
+	FSoundDecoder() { }
+	virtual ~FSoundDecoder() { }
 
 protected:
 	virtual bool open(FileReader *reader) = 0;
@@ -147,8 +135,8 @@ protected:
 
 private:
 	// Make non-copyable
-	SoundDecoder(const SoundDecoder &rhs);
-	SoundDecoder &operator=(const SoundDecoder &rhs);
+	FSoundDecoder(const FSoundDecoder &rhs);
+	FSoundDecoder &operator=(const FSoundDecoder &rhs);
 };
 
 #endif

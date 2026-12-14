@@ -6,7 +6,8 @@ Doom's weapons and monsters, and the engine's own secret, connect and taunt soun
 whose libraries are missing, or fail to load, falls back to these too.
 
 `SoundRenderer::CreateDecoder` tries libsndfile, then mpg123, then these, so a desktop build that has
-both libraries decodes exactly as before.
+both libraries decodes exactly as before. Music goes through ZMusic (`features/zmusic`), and a song it
+refuses comes back here as an OpenAL stream.
 
 ## Files (this folder)
 
@@ -15,7 +16,7 @@ both libraries decodes exactly as before.
   16-bit mono or stereo PCM. Each format is one `PcmCodec` table of open, read, seek and close.
 - `computation/pcmdecode_compute_test.cpp`: their tests. `pcmdecode_test_fixtures.h` holds a tenth of a
   second of FLAC, Ogg Vorbis and MP3 that ffmpeg made, and the tests write their own WAVs.
-- `builtindecoder.{h,cpp}`: `BuiltinDecoder`, the `SoundDecoder` over a `PcmStream`.
+- `builtindecoder.{h,cpp}`: `BuiltinDecoder`, the `FSoundDecoder` over a `PcmStream`.
 - `vendor/`: the decoders, unchanged. `decoders.h` declares them, and `decoders_vendor.cpp` compiles them
   once.
 

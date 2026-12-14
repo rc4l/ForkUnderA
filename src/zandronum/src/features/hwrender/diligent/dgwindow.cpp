@@ -21,6 +21,7 @@
 #ifdef FUA_DILIGENT
 
 #include "features/hwrender/diligent/dgdevice.h"
+#include "features/hwrender/diligent/dgreport.h"   // [Doruk-Aksoy] DgReport
 #include "features/hwrender/computation/framepacing_compute.h"   // [rc4l] ComputeSwapchainImages, ComputeSwapchainFollowsSurface
 #include "RenderDevice.h"
 #include "DeviceContext.h"
@@ -139,7 +140,7 @@ static bool CreateSwapChain(int images, FString &report)
 	// [rc4l] Say what depth format we actually got. Z-fighting the GL renderer does not have is
 	// first a question about depth precision, and "Diligent probably defaults to D32" is not an
 	// answer -- a 16-bit depth buffer against a 5..65536 frustum would fight everywhere.
-	Printf("Diligent swapchain: color %d, depth %d (%dx%d), %d images\n",
+	zx::hwrender::DgReport("Diligent swapchain: color %d, depth %d (%dx%d), %d images\n",
 		(int)g_swap->GetDesc().ColorBufferFormat, (int)g_swap->GetDesc().DepthBufferFormat,
 		(int)g_swap->GetDesc().Width, (int)g_swap->GetDesc().Height, (int)g_swap->GetDesc().BufferCount);
 	return true;
