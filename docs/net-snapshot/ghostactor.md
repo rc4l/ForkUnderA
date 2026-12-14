@@ -263,7 +263,8 @@ walked since, so a step its animation reaches a tic early or late locally still 
 tic. A new ring starts from the newest frame's tic; a re-seed after a gap keeps counting, as its
 animation paused with it. A jump there runs only what `MirrorSpawnAction` allows, and the
 state it lands on joins the ring, so the record naming it resyncs rather than jumping again; the
-early test reaches what such a frame may jump to. A record's set runs its state's action on the
+early test reaches what such a frame may jump to, reading each frame's targets once a test. A
+record's set runs its state's action on the
 tic the server entered it (`ms_SetAtEntry`), so an `A_Tracer` or a synced `A_Jump` there takes the
 server's tic as a step's does.
 

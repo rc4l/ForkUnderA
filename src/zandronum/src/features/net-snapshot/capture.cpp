@@ -829,9 +829,43 @@ static bool snap_JumpDrawFrame(const FState* pState)
 	return bJumps;
 }
 
+// [Kaori-Chani] By state, what its frame tests found, once: JD_KNOWN, then JD_FRAME where a mirror
+// may draw A_Jump in it, JD_SPAWNS for a spawner, and JD_SPECIAL where its owner runs a special.
+enum { JD_KNOWN = 1, JD_FRAME = 2, JD_SPAWNS = 4, JD_SPECIAL = 8 };
+static TMap<const FState*, BYTE> g_jdStates;
+
+static BYTE snap_JumpDrawBits(const FState* pState)
+{
+	const BYTE* pKnown = g_jdStates.CheckKey(pState);
+	if (pKnown != NULL)
+		return *pKnown;
+	BYTE bits = JD_KNOWN;
+	if (snap_JumpDrawFrame(pState))
+		bits |= JD_FRAME;
+	if (zx::netsnapshot::IsSpawnerState(pState))
+		bits |= JD_SPAWNS;
+	// [Kaori-Chani] The owner's search walks every class, so a state makes it once.
+	if ((bits & JD_FRAME)
+		&& zx::netsnapshot::OwnsSpecialExpression(FState::StaticFindStateOwner(pState)))
+		bits |= JD_SPECIAL;
+	g_jdStates[pState] = bits;
+	return bits;
+}
+
+// [Kaori-Chani] snap_JumpDrawFrame, a plain frame by its action and a block's from the cache.
+static bool snap_JumpDrawFrameFast(const FState* pState)
+{
+	if ((pState == NULL) || (pState->ActionFunc == NULL))
+		return false;
+	if (snap_FrameCalls(pState) > 0)
+		return (snap_JumpDrawBits(pState) & JD_FRAME) != 0;
+	snap_CosFindFuncs();
+	return (g_cosJump != NULL) && (pState->ActionFunc == g_cosJump);
+}
+
 bool zx::netsnapshot::IsJumpDrawState(const FState* pState)
 {
-	return snap_JumpDrawOn() && snap_JumpDrawFrame(pState);
+	return snap_JumpDrawOn() && snap_JumpDrawFrameFast(pState);
 }
 
 // [Kaori-Chani] An A_Jump frame's states, from its parameters: how many follow, the chance, then
@@ -847,7 +881,7 @@ static int snap_JumpTargets(const FState* pJump, AActor* pActor, FState** pOut, 
 int zx::netsnapshot::JumpDrawStates(const FState* pState, AActor* pActor, FState** pOut, int max)
 {
 	if ((IsJumpDrawState(pState) == false) || (pActor == NULL)
-		|| OwnsSpecialExpression(FState::StaticFindStateOwner(pState)))
+		|| (snap_JumpDrawBits(pState) & JD_SPECIAL))
 		return 0;
 	if (snap_FrameCalls(pState) == 0)
 		return snap_JumpTargets(pState, pActor, pOut, 0, max);
@@ -947,7 +981,7 @@ bool zx::netsnapshot::ClassMirrorRuns(const PClass* pType)
 		if (p->ActorInfo == NULL)
 			continue;
 		for (int s = 0; (s < p->ActorInfo->NumOwnedStates) && (bDraws == false); ++s)
-			bDraws = snap_JumpDrawFrame(&p->ActorInfo->OwnedStates[s]);
+			bDraws = snap_JumpDrawFrameFast(&p->ActorInfo->OwnedStates[s]);
 	}
 	if (idx != 0)
 		g_classDraws[idx] = bDraws ? 2 : 1;
@@ -3465,7 +3499,7 @@ zx::netsnapshot::JumpDrawScope::JumpDrawScope(const AActor* pSelf, const AActor*
 	g_jdOpen = this;
 	// [Kaori-Chani] By the frame alone, so both ends number the same blocks.
 	if ((snap_FrameCalls(pBlock) == 0)
-		|| ((snap_JumpDrawFrame(pBlock) == false) && (IsSpawnerState(pBlock) == false)))
+		|| ((snap_JumpDrawBits(pBlock) & (JD_FRAME | JD_SPAWNS)) == 0))
 		return;
 	Open(pSelf, pOwner);
 	if (bOpen && fua_snap_debug_jumplog)

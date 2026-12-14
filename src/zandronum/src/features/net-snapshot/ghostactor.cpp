@@ -952,15 +952,41 @@ static void ms_PushChain(MsRing& ring, const FState* pState, const FState* pLand
 		ComputeMsPush(ring, pLand, tic, clock, ran);
 }
 
+// [Kaori-Chani] The jump targets one early test has read, by state, as its walks cross the same
+// states for the same mirror; emptied as each test begins.
+struct MsDrawMemo
+{
+	const FState*	p;
+	int				n;
+	FState*			t[SNAP_MS_RING];
+};
+static const unsigned int MS_DRAWMEMO = 16;
+static MsDrawMemo g_msDrawMemo[MS_DRAWMEMO];
+static unsigned int g_msDrawMemoN = 0;
+
 // [Kaori-Chani] Whether p's synced A_Jump can land on pTo, by a state it names or that state's
 // zero-tic chain.
 static bool ms_DrawReaches(const FState* p, const FState* pTo, AActor* pDrawer)
 {
-	FState* pJumps[SNAP_MS_RING];
-	const int n = JumpDrawStates(p, pDrawer, pJumps, (int)SNAP_MS_RING);
+	if (IsJumpDrawState(p) == false)
+		return false;
+	const MsDrawMemo* pMemo = NULL;
+	for (unsigned int m = 0; (m < g_msDrawMemoN) && (pMemo == NULL); ++m)
+		if (g_msDrawMemo[m].p == p)
+			pMemo = &g_msDrawMemo[m];
+	MsDrawMemo read;
+	if (pMemo == NULL)
+	{
+		read.p = p;
+		read.n = JumpDrawStates(p, pDrawer, read.t, (int)SNAP_MS_RING);
+		if (g_msDrawMemoN < MS_DRAWMEMO)
+			g_msDrawMemo[g_msDrawMemoN++] = read;
+		pMemo = &read;
+	}
+	const int n = pMemo->n;
 	for (int k = 0; k < n; ++k)
 	{
-		const FState* t = pJumps[k];
+		const FState* t = pMemo->t[k];
 		for (unsigned int s = 0; (s < SNAP_MS_RING) && (t != NULL); ++s, t = t->GetNextState())
 		{
 			if (t == pTo)
@@ -3765,6 +3791,7 @@ static bool ms_EarlyJump(const MsRing* pRing, AActor* pActor, FState* pWire, uns
 	if ((pRing == NULL) || (pActor->state == NULL))
 		return false;
 	const tictime_raw_t start = TIC_GetRawCounter();
+	g_msDrawMemoN = 0;
 	const int budget = ComputeMsEarlyBudget((int)age, owed);
 	bool bResyncs = false, bReach = false;
 	if (pWire != NULL)
