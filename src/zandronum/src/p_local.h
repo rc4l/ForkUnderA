@@ -43,6 +43,7 @@
 #include <vector>
 #include <cstdint>
 #include "features/blockmap-filter/computation/cellarrays_compute.h" // [Doruk-Aksoy] zx::cells::ThingEntry
+#include "features/compat-rules/computation/compatrules_compute.h" // [Doruk-Aksoy] ComputeVanillaPointOnLineSide
 
 #define STEEPSLOPE		46342	// [RH] Minimum floorplane.c value for walking
 
@@ -217,6 +218,7 @@ bool	P_Thing_Spawn (int tid, AActor *source, int type, angle_t angle, bool fog, 
 bool	P_Thing_Projectile (int tid, AActor *source, int type, const char * type_name, angle_t angle,
 			fixed_t speed, fixed_t vspeed, int dest, AActor *forcedest, int gravity, int newtid,
 			bool leadTarget);
+bool	P_Thing_LaunchProjectile (AActor *mobj, fixed_t maxdist);	// [Doruk-Aksoy] a spawned projectile's speed, spawn check and server sends; true when it spawned fine
 bool	P_MoveThing(AActor *source, fixed_t x, fixed_t y, fixed_t z, bool fog);
 bool	P_Thing_Move (int tid, AActor *source, int mapspot, bool fog);
 int		P_Thing_Damage (int tid, AActor *whofor0, int amount, FName type);
@@ -269,9 +271,17 @@ fixed_t P_AproxDistance (fixed_t dx, fixed_t dy);
 //
 //==========================================================================
 
-inline int P_PointOnLineSide (fixed_t x, fixed_t y, const line_t *line)
+inline int P_PointOnLineSidePrecise (fixed_t x, fixed_t y, const line_t *line)
 {
 	return DMulScale32 (y-line->v1->y, line->dx, line->v1->x-x, line->dy) > 0;
+}
+
+// [Doruk-Aksoy] Vanilla's imprecise side under compat_pointonline, which COMPLVL vanilla, boom, mbf and mbf21 set, as UZDoom's ML_COMPATSIDE lines take it; slopes, sight, traces and the like ask P_PointOnLineSidePrecise, as UZDoom's do.
+inline int P_PointOnLineSide (fixed_t x, fixed_t y, const line_t *line)
+{
+	if (i_compatflags2 & COMPATF2_POINTONLINE)
+		return zx::compatrules::ComputeVanillaPointOnLineSide(x.Raw(), y.Raw(), line->v1->x.Raw(), line->v1->y.Raw(), line->dx.Raw(), line->dy.Raw());
+	return P_PointOnLineSidePrecise (x, y, line);
 }
 
 //==========================================================================

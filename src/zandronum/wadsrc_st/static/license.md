@@ -1,4 +1,4 @@
-ZandroX Skulltag actors
+FUA Skulltag actors
 
 Copyright 2000-2007 Brad Carney
 Copyright 2007-2012 Skulltag Development Team

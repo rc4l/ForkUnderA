@@ -358,6 +358,83 @@ bool P_Thing_Move (int tid, AActor *source, int mapspot, bool fog)
 	return false;
 }
 
+// [Doruk-Aksoy] P_Thing_Projectile's tail, shared with features/acs-intercept: the spawned speed, the spawn check and what a server sends of it.
+bool P_Thing_LaunchProjectile (AActor *mobj, fixed_t maxdist)
+{
+	bool spawned = false;
+	// [BC]
+	bool	bMissileExplode;
+
+	// Set the missile's speed to reflect the speed it was spawned at.
+	if (mobj->flags & MF_MISSILE)
+	{
+		mobj->Speed = fixed_t (sqrt ((double)(double(mobj->velx)*double(mobj->velx) + double(mobj->vely)*double(mobj->vely) + double(mobj->velz)*double(mobj->velz))));
+	}
+	// Hugger missiles don't have any vertical velocity
+	if (mobj->flags3 & (MF3_FLOORHUGGER|MF3_CEILINGHUGGER))
+	{
+		mobj->velz = 0;
+	}
+	if (mobj->flags & MF_SPECIAL)
+	{
+		mobj->flags |= MF_DROPPED;
+	}
+	bMissileExplode = false;
+	if (mobj->flags & MF_MISSILE)
+	{
+		// [RK] Client doesn't have the missile yet so we pass false.
+		if (P_CheckMissileSpawn (mobj, maxdist, true, false))
+		{
+			spawned = true;
+		}
+		else
+			bMissileExplode = true;
+	}
+	else if (!P_TestMobjLocation (mobj))
+	{
+		// If this is a monster, subtract it from the total monster
+		// count, because it already added to it during spawning.
+		mobj->ClearCounters();
+		mobj->Destroy ();
+	}
+	else
+	{
+		// It spawned fine.
+		spawned = true;
+	}
+
+	// [BC] Spawn this actor to clients. It must be spawned as a missile because
+	// it can potentially have velocity, etc.
+	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
+	{
+		SERVERCOMMANDS_SpawnMissile( mobj );
+
+		// Determine which flags we need to update.
+		if ( mobj->flags != mobj->GetDefault( )->flags )
+			SERVERCOMMANDS_SetThingFlags( mobj, FLAGSET_FLAGS );
+		if ( mobj->flags2 != mobj->GetDefault( )->flags2 )
+			SERVERCOMMANDS_SetThingFlags( mobj, FLAGSET_FLAGS2 );
+		if ( mobj->flags3 != mobj->GetDefault( )->flags3 )
+			SERVERCOMMANDS_SetThingFlags( mobj, FLAGSET_FLAGS3 );
+		if ( mobj->flags4 != mobj->GetDefault( )->flags4 )
+			SERVERCOMMANDS_SetThingFlags( mobj, FLAGSET_FLAGS4 );
+		if ( mobj->flags5 != mobj->GetDefault( )->flags5 )
+			SERVERCOMMANDS_SetThingFlags( mobj, FLAGSET_FLAGS5 );
+		if ( mobj->STFlags != mobj->GetDefault( )->STFlags )
+			SERVERCOMMANDS_SetThingFlags( mobj, FLAGSET_FLAGSST );
+		// [BB] If necessary, also adjust gravity.
+		if ( mobj->gravity != mobj->GetDefault( )->gravity )
+			SERVERCOMMANDS_SetThingGravity( mobj );
+
+		// For missiles that exploded when P_CheckMissileSpawn() was
+		// called, we need to tell clients to explode the missile since
+		// it wasn't actually spawned at that point.
+		if ( bMissileExplode )
+			SERVERCOMMANDS_MissileExplode( mobj, NULL );
+	}
+	return spawned;
+}
+
 bool P_Thing_Projectile (int tid, AActor *source, int type, const char *type_name, angle_t angle,
 	fixed_t speed, fixed_t vspeed, int dest, AActor *forcedest, int gravity, int newtid,
 	bool leadTarget)
@@ -368,8 +445,6 @@ bool P_Thing_Projectile (int tid, AActor *source, int type, const char *type_nam
 	FActorIterator iterator (tid);
 	double fspeed = (double)(speed);
 	int defflags3;
-	// [BC]
-	bool	bMissileExplode;
 
 	if (type_name == NULL)
 	{
@@ -512,72 +587,9 @@ nolead:						mobj->angle = R_PointToAngle2 (mobj->x, mobj->y, targ->x, targ->y);
 						mobj->vely = FixedMul (speed, finesine[angle>>ANGLETOFINESHIFT]);
 						mobj->velz = vspeed;
 					}
-					// Set the missile's speed to reflect the speed it was spawned at.
-					if (mobj->flags & MF_MISSILE)
+					if (P_Thing_LaunchProjectile (mobj, spot->radius))
 					{
-						mobj->Speed = fixed_t (sqrt ((double)(double(mobj->velx)*double(mobj->velx) + double(mobj->vely)*double(mobj->vely) + double(mobj->velz)*double(mobj->velz))));
-					}
-					// Hugger missiles don't have any vertical velocity
-					if (mobj->flags3 & (MF3_FLOORHUGGER|MF3_CEILINGHUGGER))
-					{
-						mobj->velz = 0;
-					}
-					if (mobj->flags & MF_SPECIAL)
-					{
-						mobj->flags |= MF_DROPPED;
-					}
-					bMissileExplode = false;
-					if (mobj->flags & MF_MISSILE)
-					{
-						// [RK] Client doesn't have the missile yet so we pass false.
-						if (P_CheckMissileSpawn (mobj, spot->radius, true, false))
-						{
-							rtn = true;
-						}
-						else
-							bMissileExplode = true;
-					}
-					else if (!P_TestMobjLocation (mobj))
-					{
-						// If this is a monster, subtract it from the total monster
-						// count, because it already added to it during spawning.
-						mobj->ClearCounters();
-						mobj->Destroy ();
-					}
-					else
-					{
-						// It spawned fine.
-						rtn = 1;
-					}
-
-					// [BC] Spawn this actor to clients. It must be spawned as a missile because
-					// it can potentially have velocity, etc. 
-					if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-					{
-						SERVERCOMMANDS_SpawnMissile( mobj );
-
-						// Determine which flags we need to update.
-						if ( mobj->flags != mobj->GetDefault( )->flags )
-							SERVERCOMMANDS_SetThingFlags( mobj, FLAGSET_FLAGS );
-						if ( mobj->flags2 != mobj->GetDefault( )->flags2 )
-							SERVERCOMMANDS_SetThingFlags( mobj, FLAGSET_FLAGS2 );
-						if ( mobj->flags3 != mobj->GetDefault( )->flags3 )
-							SERVERCOMMANDS_SetThingFlags( mobj, FLAGSET_FLAGS3 );
-						if ( mobj->flags4 != mobj->GetDefault( )->flags4 )
-							SERVERCOMMANDS_SetThingFlags( mobj, FLAGSET_FLAGS4 );
-						if ( mobj->flags5 != mobj->GetDefault( )->flags5 )
-							SERVERCOMMANDS_SetThingFlags( mobj, FLAGSET_FLAGS5 );
-						if ( mobj->STFlags != mobj->GetDefault( )->STFlags )
-							SERVERCOMMANDS_SetThingFlags( mobj, FLAGSET_FLAGSST );
-						// [BB] If necessary, also adjust gravity.
-						if ( mobj->gravity != mobj->GetDefault( )->gravity )
-							SERVERCOMMANDS_SetThingGravity( mobj );
-
-						// For missiles that exploded when P_CheckMissileSpawn() was
-						// called, we need to tell clients to explode the missile since
-						// it wasn't actually spawned at that point.
-						if ( bMissileExplode )
-							SERVERCOMMANDS_MissileExplode( mobj, NULL );
+						rtn = true;
 					}
 				}
 			} while (dest != 0 && (targ = tit.Next()));

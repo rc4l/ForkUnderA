@@ -109,7 +109,7 @@ HttpFileResult Win_HttpGetToFile(const char *url, const char *destPath, long lon
 
 	const bool secure = (parts.nScheme == INTERNET_SCHEME_HTTPS);
 
-	HINTERNET hSession = WinHttpOpen(L"ZandroX", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+	HINTERNET hSession = WinHttpOpen(L"FUA", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
 		WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
 	if (hSession == NULL)
 		return HttpFileResult::NetworkError;

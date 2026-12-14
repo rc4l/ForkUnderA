@@ -45,9 +45,8 @@ int g_lump = -1;
 // [Doruk-Aksoy] Woof's feature level, MBF21 with its extensions, as GAMECONF numbers it.
 const int kFeatureLevel = 7;
 
-// [Doruk-Aksoy] How many weapons and ammo types DeHackEd numbers for Doom.
+// [Doruk-Aksoy] How many weapons DeHackEd numbers for Doom.
 const int kDehWeapons = 9;
-const int kDehAmmo = 4;
 
 const char *const kKeyClasses[] = { "BlueCard", "YellowCard", "RedCard", "BlueSkull", "YellowSkull", "RedSkull" };
 
@@ -121,7 +120,7 @@ private:
 	std::vector<zx::sbardef::StatusBar> Bars;
 	std::vector<FSbarFont> Fonts;
 	std::map<std::string, FTexture *> Patches;
-	FSbarDehClass Weapons[zx::id24sbardef::kDehWeapons], Ammo[zx::id24sbardef::kDehAmmo], Keys[6];
+	FSbarDehClass Weapons[zx::id24sbardef::kDehWeapons], Ammo[zx::sbardef::kSbarAmmoCount], Keys[6];
 	int GameMode;
 	zx::sbardef::Facts Current;
 	std::vector<zx::sbardef::GlyphPlace> Glyphs;
@@ -186,7 +185,11 @@ DSbarDefStatusBar::DSbarDefStatusBar()
 		if (p.second == NULL) Printf(TEXTCOLOR_ORANGE "SBARDEF: no patch %s\n", p.first.c_str());
 	}
 	for (int i = 0; i < kDehWeapons; ++i) Weapons[i].Set(DEH_WeaponForNumber(i), RUNTIME_CLASS(AWeapon));
-	for (int i = 0; i < kDehAmmo; ++i) Ammo[i].Set(DEH_AmmoForNumber(i), RUNTIME_CLASS(AAmmo));
+	for (int i = 0; i < zx::sbardef::kSbarAmmoCount; ++i)
+	{
+		const int number = zx::sbardef::ComputeSbarAmmoNumber(i);
+		Ammo[i].Set(number == zx::sbardef::kId24FuelAmmo ? PClass::FindClass("ID24Fuel") : DEH_AmmoForNumber(number), RUNTIME_CLASS(AAmmo));
+	}
 	for (int i = 0; i < 6; ++i) Keys[i].Set(PClass::FindClass(kKeyClasses[i]), RUNTIME_CLASS(AKey));
 	GameMode = zx::sbardef::ComputeGameMode((gameinfo.flags & GI_MAPxx) != 0, Wads.CheckNumForName("E4M1") != -1);
 }
@@ -216,9 +219,9 @@ void DSbarDefStatusBar::SetMugShotState(const char *state_name, bool wait_till_d
 
 int DSbarDefStatusBar::AmmoNumber(const PClass *type) const
 {
-	for (int i = 0; i < zx::id24sbardef::kDehAmmo; ++i)
+	for (int i = 0; i < zx::sbardef::kSbarAmmoCount; ++i)
 	{
-		if (Ammo[i].Matches(type)) return i;
+		if (Ammo[i].Matches(type)) return zx::sbardef::ComputeSbarAmmoNumber(i);
 	}
 	return -1;
 }
@@ -242,9 +245,9 @@ void DSbarDefStatusBar::Gather(zx::sbardef::Facts &f)
 	f.selectedHasAmmoType = ready != NULL && ready->AmmoType1 != NULL;
 	f.selectedAmmoType = ready != NULL ? AmmoNumber(ready->AmmoType1) : -1;
 	f.selectedAmmo = ready != NULL && ready->Ammo1 != NULL ? ready->Ammo1->Amount : 0;
-	f.ammo.assign(zx::id24sbardef::kDehAmmo, 0);
-	f.maxAmmo.assign(zx::id24sbardef::kDehAmmo, 0);
-	for (int i = 0; i < zx::id24sbardef::kDehAmmo; ++i)
+	f.ammo.assign(kSbarAmmoCount, 0);
+	f.maxAmmo.assign(kSbarAmmoCount, 0);
+	for (int i = 0; i < kSbarAmmoCount; ++i)
 	{
 		if (Ammo[i].cls == NULL) continue;
 		const AInventory *held = Ammo[i].Find(mo);

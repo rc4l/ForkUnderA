@@ -60,17 +60,17 @@ export function mikoMap() {
 const SECRETS = secretMap();
 export const TARGETS = SECRETS.targets;
 
-// [rc4l] Each case: its map, the cvars it launches with, the MAPINFO keys and COMPLVL its wad carries, and what UZDoom does; an oursOnly case checks our own default, which UZDoom's (sv_autocompat on) differs from.
+// [Doruk-Aksoy] Each case: its map, the cvars it launches with, the MAPINFO keys and COMPLVL its wad carries, and what UZDoom does; a default case launches with no cvars, so it checks both engines' default (sv_autocompat on).
 export const CASES = [
   { name: "secrets-autocompat", kind: "secrets", map: "MAP01", cvars: { sv_autocompat: 1 }, expect: { raise: 1, trigger: 1, numeric: 1, own: 1 } },
   { name: "secrets-autocompat-off", kind: "secrets", map: "MAP01", cvars: { sv_autocompat: 0 }, expect: { raise: 0, trigger: 0, numeric: 0, own: 1 } },
   { name: "secrets-transfersecret", kind: "secrets", map: "MAP01", cvars: { sv_autocompat: 0, compat_transfersecret: 1 }, expect: { raise: 1, trigger: 1, numeric: 1, own: 1 } },
-  { name: "secrets-our-default", kind: "secrets", map: "MAP01", oursOnly: true, expect: { raise: 0, trigger: 0, numeric: 0, own: 1 } },
+  { name: "secrets-default", kind: "secrets", map: "MAP01", expect: { raise: 1, trigger: 1, numeric: 1, own: 1 } },
   { name: "missile-autocompat", kind: "missile", map: "MAP02", cvars: { sv_autocompat: 1 }, barrelDies: true },
   { name: "missile-autocompat-off", kind: "missile", map: "MAP02", cvars: { sv_autocompat: 0 }, barrelDies: false },
   { name: "missile-missileclip", kind: "missile", map: "MAP02", cvars: { sv_autocompat: 0, compat_missileclip: 1 }, barrelDies: true },
   { name: "missile-udmf", kind: "missile", map: "MAP03", cvars: { sv_autocompat: 1 }, barrelDies: false },
-  { name: "missile-our-default", kind: "missile", map: "MAP02", oursOnly: true, barrelDies: false },
+  { name: "missile-default", kind: "missile", map: "MAP02", barrelDies: true },
   { name: "miko-off", kind: "miko", map: "MAP04", wraps: false },
   { name: "miko-mapinfo", kind: "miko", map: "MAP04", mapinfo: "compat_emulatemikoportals = 1", wraps: true },
   { name: "miko-complvl", kind: "miko", map: "MAP04", mapinfo: "", complvl: "vanilla", wraps: true },
@@ -118,16 +118,15 @@ export function buildPk3(c, { probe = false } = {}) {
   ]);
 }
 
-// [rc4l] What is wrong with a case's reading, or null when it matches UZDoom (or, for an oursOnly case, our default); a reading never taken is a fault.
+// [rc4l] What is wrong with a case's reading, or null when it matches UZDoom; a reading never taken is a fault.
 export function judgeCase(c, reading) {
   if (reading == null) return `${c.name}: never read`;
-  const ref = c.oursOnly ? "our default's" : "UZDoom's";
   if (c.kind === "secrets") {
     const off = Object.keys(c.expect).filter((k) => reading[k] !== c.expect[k]);
-    return off.length ? `${c.name}: ${off.map((k) => `${k} target ${reading[k] ? "is" : "is not"} a secret, ${ref} ${c.expect[k] ? "is" : "is not"}`).join("; ")}` : null;
+    return off.length ? `${c.name}: ${off.map((k) => `${k} target ${reading[k] ? "is" : "is not"} a secret, UZDoom's ${c.expect[k] ? "is" : "is not"}`).join("; ")}` : null;
   }
-  if (c.kind === "missile") return reading.barrelDies === c.barrelDies ? null : `${c.name}: the barrel ${reading.barrelDies ? "died" : "stood"}, ${ref} ${c.barrelDies ? "dies" : "stands"}`;
-  return reading.wraps === c.wraps ? null : `${c.name}: the medikit ${reading.wraps ? "kept dropping back in" : "stayed on its floor"}, ${ref} ${c.wraps ? "keeps dropping back in" : "stays"}`;
+  if (c.kind === "missile") return reading.barrelDies === c.barrelDies ? null : `${c.name}: the barrel ${reading.barrelDies ? "died" : "stood"}, UZDoom's ${c.barrelDies ? "dies" : "stands"}`;
+  return reading.wraps === c.wraps ? null : `${c.name}: the medikit ${reading.wraps ? "kept dropping back in" : "stayed on its floor"}, UZDoom's ${c.wraps ? "keeps dropping back in" : "stays"}`;
 }
 
 // [rc4l] The console steps each kind plays, as UZDoom's chain; ours runs the same steps over the bridge.
@@ -162,7 +161,7 @@ async function judgeLaunch(c, label, caseInfo) {
   if (caseInfo.kind === "miko") await cap.waitTics(c, 70);
   else for (const [s] of STEPS[caseInfo.kind]) await (typeof s === "number" ? cap.waitTics(c, s) : cap.exec(c, s));
   const fault = judgeCase(caseInfo, await readOurs(c, caseInfo.kind));
-  return fault ? { line: `FAIL ${label}: ${fault}`, failed: 1 } : { line: `PASS ${label}: ${caseInfo.oursOnly ? "our default, sv_autocompat off" : "as in UZDoom"}`, failed: 0 };
+  return fault ? { line: `FAIL ${label}: ${fault}`, failed: 1 } : { line: `PASS ${label}: as in UZDoom`, failed: 0 };
 }
 
 // [rc4l] Each case launched with its own pk3 and cvars.
@@ -193,19 +192,16 @@ export function readProbe(kind, log) {
   return m ? { wraps: m[1] === "1" } : null;
 }
 
-// [rc4l] The cases UZDoom runs: every one but those checking our own default.
-export const UZDOOM_CASES = CASES.filter((c) => !c.oursOnly);
-
 // [rc4l] The same cases in UZDoom, judged by the probe's log line.
 export function runInUzdoom({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "autocompat-uz-")), run = runUzdoom } = {}) {
-  const faults = UZDOOM_CASES.map((c) => {
+  const faults = CASES.map((c) => {
     const file = path.join(dir, `${c.name}.pk3`);
     fs.writeFileSync(file, buildPk3(c, { probe: true }));
     const extra = Object.entries(c.cvars || {}).flatMap(([k, v]) => [`+${k}`, String(v)]);
     const log = run({ pk3: file, map: c.map, chain: uzdoomChain(c.kind), dir: path.join(dir, c.name), extra, timeoutMs: 60000 });
     return judgeCase(c, readProbe(c.kind, log));
   }).filter(Boolean);
-  return { line: faults.length ? `FAIL uzdoom: ${faults.join("; ")}` : `PASS uzdoom: all ${UZDOOM_CASES.length} cases as expected`, failed: faults.length ? 1 : 0 };
+  return { line: faults.length ? `FAIL uzdoom: ${faults.join("; ")}` : `PASS uzdoom: all ${CASES.length} cases as expected`, failed: faults.length ? 1 : 0 };
 }
 
 if (process.argv.includes("--uzdoom") && isMain(import.meta.url)) {

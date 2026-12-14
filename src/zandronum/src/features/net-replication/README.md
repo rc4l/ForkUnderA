@@ -40,6 +40,8 @@ took away (`netrailpuff`).
 A non-player's death sends its health on its own when the snapshot suppresses the `KillThing` that carried it
 (`SendDeathHealth`, `ComputeSendsDeathHealth`, legacy suppression 2), so a client's copy reads the server's dead
 health, not the last wounded one (`farhitscan`, `netsync` in snapshot mode).
+A counted death sends the map's kill count with it (`ComputeSendsDeathKillCount`), since no client runs the `Die`
+that counts it; before, a client's automap and status bar kills stayed at 0 while the server's rose (`netsync`).
 
 A non-player's death goes out with its place whole (`SERVERCOMMANDS_MoveThingExactWhole` from `AActor::Die`): the
 exact move used to leave out, or have the client reuse, any coordinate the server had last sent, but a client walks a

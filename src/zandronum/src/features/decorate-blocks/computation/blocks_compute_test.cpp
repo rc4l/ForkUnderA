@@ -122,6 +122,8 @@ TEST(BlockFieldWrite, UZDoomsWritableMembersAreWrittenAndSentWithTheirCommand)
 	EXPECT_EQ(kSendGravity, ComputeFieldWrite("gravity").send);
 	EXPECT_EQ(kSendFloorClip, ComputeFieldWrite("floorclip").send);
 	EXPECT_EQ(kSendHeight, ComputeFieldWrite("height").send);
+	EXPECT_EQ(kSendBounceFactor, ComputeFieldWrite("BounceFactor").send);
+	EXPECT_EQ(kSendWallBounceFactor, ComputeFieldWrite("wallbouncefactor").send);
 }
 
 // [Doruk-Aksoy] A field only the server's playsim reads needs no command, since no client acts on it.

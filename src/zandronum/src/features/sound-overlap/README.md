@@ -30,7 +30,10 @@ dropped when all 8 were busy.
 | `CHANF_LISTENERZ`, `CHANF_MAYBE_LOCAL`, `CHANF_UI`, `CHANF_NOPAUSE` | 8, 16, 32, 64 | now reach the sound from A_StartSound, which dropped them |
 | `CHANF_LOOPING` | `CHANF_LOOP\|CHANF_NOSTOP` | uzdoom's stand-in for the old looping argument |
 | `CHANF_LOCAL` | 16384 | (`uzdoom@b7e1a35e6f`) plays with no source at full volume for the player whose view the actor is, its loop and `CHANF_NOSTOP` weighed against the sounds with no source; also in ACS `PlaySound`'s channel |
+| `CHANF_TRANSIENT` | `0x8000` | leaves the sound out of savegames, so a loaded game does not restart it (`ComputeChannelSaved`) |
+| `CHANF_FORCE` | `0x10000` | starts a one-shot even while sound is paused (a menu, a time freeze), where it plays once sound resumes (`ComputePauseBlocksStart`) |
 | `CHANF_SINGULAR` | `0x20000` | (`uzdoom@acfe82b9a8`) starts nothing while this sound already plays anywhere, as SNDINFO's `$singular` |
+| `CHANF_RUMBLE`, `CHANF_NORUMBLE` | `0x40000`, `0x80000` | accepted and dropped: UZDoom's haptics hints, with no haptics here |
 
 `CHAN_NOSTOP` lives in `S_Sound(actor)`, so A_PlaySound, A_StartSound and ACS `PlaySound` share it.
 Only clients hold the sounds, so online the server sends `SoundActorIfNotPlaying` and each client
@@ -41,10 +44,7 @@ started again does not restart. A `$singular` or `CHANF_SINGULAR` sound is held 
 or that a tic queued, never by an evicted one: two in one tic on the game thread once left the second's
 evicted loop refusing the first its start at the handoff, and neither played.
 
-Not ported: UZDoom's channel numbers past 7 (a slot is still masked to 0-7); `CHANF_TRANSIENT` and
-`CHANF_FORCE`, internal to UZDoom's sound backend; and `CHANF_RUMBLE`/`CHANF_NORUMBLE`, with no rumble
-here. They stay undefined, so a lump using one stops with an unknown identifier instead of silently doing
-nothing.
+Not ported: UZDoom's channel numbers past 7 (a slot is still masked to 0-7).
 
 ## Online
 

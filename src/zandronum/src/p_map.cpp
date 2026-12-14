@@ -29,6 +29,7 @@
 
 #include "features/destructible/destructible.h"	// [Doruk-Aksoy] geometry damage
 #include "features/chase-trim/chasetrim.h"	// [Doruk-Aksoy] WorldChanged
+#include "features/effects/effects.h"	// [Doruk-Aksoy] SectorMoved
 #include <stdlib.h>
 #include <math.h>
 #include <climits>
@@ -4215,7 +4216,7 @@ bool P_BounceActor(AActor *mo, AActor *BlockingMobj, bool ontop)
 			else // Don't run through this for MBF-style bounces
 			{
 				// The reflected velocity keeps only about 70% of its original speed
-				mo->velz = FixedMul(mo->velz - MulScale15(FRACUNIT, dot), mo->Cls().bouncefactor);
+				mo->velz = FixedMul(mo->velz - MulScale15(FRACUNIT, dot), mo->Ext().bouncefactor);
 			}
 
 			// [Doruk-Aksoy] uzdoom: +BOUNCEMODIFIESPITCH points along its new velocity.
@@ -4311,7 +4312,7 @@ bool aim_t::AimTraverse3DFloors(const divline_t &trace, intercept_t * in)
 
 		int dir = aimpitch < 0 ? 1 : aimpitch > 0 ? -1 : 0;
 
-		frontflag = P_PointOnLineSide(shootthing->x, shootthing->y, li);
+		frontflag = P_PointOnLineSidePrecise(shootthing->x, shootthing->y, li);
 
 		// 3D floor check. This is not 100% accurate but normally sufficient when
 		// combined with a final sight check
@@ -7495,6 +7496,9 @@ bool P_ChangeSector(sector_t *sector, int crunch, int amt, int floorOrCeil, bool
 			}
 		}
 	} while (n);	// repeat from scratch until all things left are marked valid
+
+	// [Doruk-Aksoy] features/effects: the records it holds, and those in the sectors holding its 3D floors, ride the move as its things did.
+	zx::effects::SectorMoved(sector, floorOrCeil, amt, cpos.moveamt);
 
 	// [Kaori-Chani] features/net-snapshot: a client's copy of an obstacle cannot hold its
 	// mover back, the server deciding a block and sending SNAPMVF_BLOCKED.

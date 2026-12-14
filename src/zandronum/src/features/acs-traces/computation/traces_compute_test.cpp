@@ -399,6 +399,7 @@ TEST(AcsTraces, RuleKindsActionsAndFiltersAreTheirOwnNumbers)
 	EXPECT_EQ(ComputeRuleFilterArg(zx::acsqueries::kFqSight), zx::acsqueries::kArgHandle);
 	EXPECT_EQ(ComputeRuleFilterArg(zx::acsqueries::kFq2D), zx::acsqueries::kArgInvalid);
 	EXPECT_EQ(ComputeRuleFilterArg(zx::acsqueries::kFqEdges), zx::acsqueries::kArgInvalid);
+	EXPECT_EQ(ComputeRuleFilterArg(zx::acsqueries::kFqCentre), zx::acsqueries::kArgInvalid);
 	EXPECT_EQ(ComputeRuleFilterArg(kTqTexture + 1), zx::acsqueries::kArgInvalid);
 
 	EXPECT_EQ(ComputeRuleFilterDefaultB(kTqSpecial), 1);

@@ -2585,6 +2585,12 @@ static bool clent_SampleInner(unsigned int id, unsigned int renderMS, SnapGhostP
 		samp_Tally(g_sampHeldNew); g_lastBranch = "heldnew";
 		return true;
 
+	case SNAP_SAMPLE_CARRIED:
+		if (o.bVelCapped)
+			samp_Tally(g_sampExtrapVelCapped);
+		samp_Tally(g_sampHeldMoving); g_lastBranch = "carried";
+		return true;
+
 	default:
 		break;
 	}

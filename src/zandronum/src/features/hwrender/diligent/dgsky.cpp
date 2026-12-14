@@ -4,6 +4,7 @@
 // [rc4l] The level's sky: GL's dome or skybox and the fade, with the skybox portal in dgskyportal.cpp and other skies' pictures in dgskylooks.cpp.
 
 #include "features/hwrender/diligent/dgsky_internal.h"
+#include "features/hwrender/diligent/dgreport.h"   // [Doruk-Aksoy] DgReport
 #include "features/gamecopy/level.h"   // [rc4l] the level as the render copy holds it
 #include "features/viewsetup/viewsetup.h"   // [rc4l] the sky's scroll this frame
 #include "g_level.h"   // [rc4l] level.flags, the double and swapped skies
@@ -491,7 +492,7 @@ static bool PrepareDome(SkyDome &d, int texture)
 	if (!sameShape)
 	{
 		// [rc4l] Said once per genuinely new texture rather than per animation frame, which is what identified a frozen animation before.
-		Printf("vulkan sky: %s %dx%d skyoffset %d  cap %d,%d,%d / %d,%d,%d\n", info.name, info.renderWidth, info.renderHeight, d.skyOffset,
+		zx::hwrender::DgReport("vulkan sky: %s %dx%d skyoffset %d  cap %d,%d,%d / %d,%d,%d\n", info.name, info.renderWidth, info.renderHeight, d.skyOffset,
 			d.cap[0].r, d.cap[0].g, d.cap[0].b, d.cap[1].r, d.cap[1].g, d.cap[1].b);
 		BuildSkyDome(d, info.renderWidth, info.renderHeight);
 		d.builtWidth = info.renderWidth;
@@ -611,7 +612,7 @@ static SkyBox *BoxFor(int texture)
 		// [rc4l] Said once per box rather than per animation frame, which is how a sky drawn as the wrong thing was found before.
 		zx::materials::MaterialInfo info;
 		auto face = [&faces](int i) { return faces.faces[i] != NULL ? faces.faces[i]->Name.GetChars() : "-"; };
-		Printf("vulkan sky: %s  [SKYBOX, %s: %s %s %s %s %s %s]\n", zx::materials::DescribeMaterial(mat, info) ? info.name : "?",
+		zx::hwrender::DgReport("vulkan sky: %s  [SKYBOX, %s: %s %s %s %s %s %s]\n", zx::materials::DescribeMaterial(mat, info) ? info.name : "?",
 			(faces.faces[5] != NULL) ? "six faces" : "wrapped", face(0), face(1), face(2), face(3), face(4), face(5));
 	}
 	BuildSkyBox(*slot, faces, stretch);

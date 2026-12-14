@@ -1055,6 +1055,7 @@ struct ZxActorExt
 	int DefThreshold = 100;		// [Doruk-Aksoy] uzdoom@75100d76fb: what a new target resets threshold to, its class's until A_SetChaseThreshold sets its own
 	fixed_t DamageFactor = 65536;
 	fixed_t DamageMultiply = 65536;	// [rc4l] uzdoom@99b2cfa14: scales damage this actor DEALS.
+	fixed_t bouncefactor = 45875, wallbouncefactor = 49152;	// [Doruk-Aksoy] Its bounce factors, the base Actor's 0.7 and 0.75 until its class or a { } block sets its own.
 
 	mutable TArray<TObjPtr<AActor> > dynamiclights;	// begin of GZDoom specific additions
 	FNameNoInit fua_MaterialName;		// [Doruk-Aksoy] DECORATE's fua_Material, the GLDEFS fua_Material its actors start with (features/actormaterials)

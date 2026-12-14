@@ -310,9 +310,11 @@ Mirror spawns (the client reads these too):
   `A_SpawnItemEx`, `A_CustomMissile`, `A_SpawnDebris`, `A_SpawnProjectile`, `A_SpawnObject`, and
   three that spawn a fixed class a client makes for itself: `A_Tracer`'s smoke and
   `A_BrainScream`'s and `A_BrainExplode`'s rockets) and the client marks a mirror runs as it runs
-  them (a decal, particles, sprite and view offsets, `A_ClientsideACSExecute`), a class with a
-  spawner state anywhere up its chain (cached by class index), and a class whose parameter
-  expression runs a special.
+  them (a decal, particles, sprite and view offsets), a class with a spawner state anywhere up
+  its chain (cached by class index), and a class whose parameter expression runs a special.
+- `IsClientScriptState`: a frame whose action is `A_ClientsideACSExecute`, which a mirror runs even
+  in a class whose parameter expression runs a special, working its name and arguments out as a
+  legacy client's copy did.
 - `IsJumpDrawState`, `JumpDrawStates`, `JumpDrawScope`, `ClassMirrorRuns`: `A_Jump`'s synced
   draw (`ComputeJumpDraw`, `ComputeJumpPick`, `ComputeJumpCall` and `ComputeJumpRoll`, in
   `computation/jumpdraw_compute.h`). On a snapshot server, not under compat_oldrandom and in no
@@ -566,7 +568,9 @@ contract](design.md#61-sounds-and-the-derivation-contract)):
   and a client it is culled for gets a `StopSound` for that slot (`ComputeCulledSoundStopsLoop`),
   so no client keeps a loop the server has cut.
 - `SoundEventsCarry`: whether `BroadcastActorSound` takes an actor's sounds, a net id's from level
-  2 with `fua_snap_soundevents` on, so `PlayBounceSound` doesn't play a bounce's sound twice.
+  2 with `fua_snap_soundevents` on, so `PlayBounceSound` doesn't play a bounce's sound twice. Not
+  while its animation still goes legacy (`SuppressesLegacyAnim`, `ComputeSoundsGoAsEvents`): the
+  client copy told it plays those sounds, as a rocket fired point-blank explodes there.
 - `SoundTaken`: whether `BroadcastActorSound` took a sound on that actor and channel this tic, so
   `A_PlaySound`'s, `A_PlaySoundEx`'s and `A_StartSound`'s own loop `SoundActor`, which would
   arrive second and play nothing, is left unsent.

@@ -36,6 +36,18 @@ double Outside(double v, double lo, double hi)
 	return v < lo ? lo - v : v > hi ? v - hi : 0.0;
 }
 
+// [Doruk-Aksoy] The actor's middle as A_RadiusGive takes it, z + height / 2 with the fixed-point halving dropping its last bit.
+double CentreZ(double z, double height)
+{
+	return z + std::trunc(height * 32768.0) / 65536.0;
+}
+
+// [Doruk-Aksoy] Whether the actor's middle is measured: FQ_CENTRE, unless FQ_2D drops height or FQ_EDGES measures to the box.
+bool ToCentre(RangeShape shape)
+{
+	return shape.centre && !shape.flat && !shape.edges;
+}
+
 } // namespace
 
 ArgKind ComputeFilterArg(int kind)
@@ -62,6 +74,7 @@ ArgKind ComputeFilterArg(int kind)
 	case kFqShootable:
 	case kFq2D:
 	case kFqEdges:
+	case kFqCentre:
 		return kArgNone;
 	default:
 		return kArgInvalid;
@@ -75,7 +88,7 @@ int32_t ComputeFilterDefaultB(int kind)
 
 bool ComputeIsShapeFilter(int kind)
 {
-	return kind == kFq2D || kind == kFqEdges;
+	return kind == kFq2D || kind == kFqEdges || kind == kFqCentre;
 }
 
 bool ComputeSortModeValid(int mode)
@@ -95,17 +108,23 @@ std::vector<size_t> ComputeQueryFilterOrder(const std::vector<Filter> &filters)
 
 RangeShape ComputeQueryShape(const std::vector<Filter> &filters)
 {
-	RangeShape shape = { false, false };
+	RangeShape shape = { false, false, false };
 	for (const Filter &f : filters)
 	{
 		shape.flat |= f.kind == kFq2D;
 		shape.edges |= f.kind == kFqEdges;
+		shape.centre |= f.kind == kFqCentre;
 	}
 	return shape;
 }
 
 double ComputeQueryDistance(const double centre[3], const double origin[3], double radius, double height, RangeShape shape)
 {
+	if (ToCentre(shape))
+	{
+		const double dx = origin[0] - centre[0], dy = origin[1] - centre[1], dz = CentreZ(origin[2], height) - centre[2];
+		return std::sqrt(dx * dx + dy * dy + dz * dz);
+	}
 	double flat = std::hypot(origin[0] - centre[0], origin[1] - centre[1]);
 	double up = origin[2] - centre[2];
 	if (shape.edges)
@@ -114,6 +133,17 @@ double ComputeQueryDistance(const double centre[3], const double origin[3], doub
 		up = Outside(centre[2], origin[2], origin[2] + height);
 	}
 	return shape.flat ? flat : std::hypot(flat, up);
+}
+
+bool ComputeQueryInRange(const double centre[3], const double origin[3], double radius, double height, RangeShape shape, double range)
+{
+	if (ToCentre(shape))
+	{
+		// [Doruk-Aksoy] The same sums in the same order as ComputeRadiusGiveInRange.
+		const double dx = origin[0] - centre[0], dy = origin[1] - centre[1], dz = CentreZ(origin[2], height) - centre[2];
+		return !(dx * dx + dy * dy + dz * dz > range * range);
+	}
+	return ComputeQueryDistance(centre, origin, radius, height, shape) <= range;
 }
 
 uint32_t ComputeResultCap(uint32_t max)
@@ -253,11 +283,12 @@ std::vector<int32_t> ComputeFlattenQueries(const ScriptQueries &queries)
 		}
 		out.push_back(int32_t(q.results.size()));
 		out.insert(out.end(), q.results.begin(), q.results.end());
+		out.push_back(q.total);
 	}
 	return out;
 }
 
-bool ComputeUnflattenQueries(const int32_t *data, size_t count, ScriptQueries &queries)
+bool ComputeUnflattenQueries(const int32_t *data, size_t count, ScriptQueries &queries, bool withTotals)
 {
 	size_t at = 0;
 	// [Doruk-Aksoy] The next int, if one is left.
@@ -290,8 +321,13 @@ bool ComputeUnflattenQueries(const int32_t *data, size_t count, ScriptQueries &q
 		}
 		if (!take(0, int32_t(kMaxResults), results) || count - at < size_t(results))
 			return false;
-		read.Find(id)->results.assign(data + at, data + at + results);
+		Query *q = read.Find(id);
+		q->results.assign(data + at, data + at + results);
 		at += size_t(results);
+		q->total = results;
+		// [Doruk-Aksoy] A total is never below the results it kept.
+		if (withTotals && !take(results, INT32_MAX, q->total))
+			return false;
 	}
 	if (at != count)
 		return false;

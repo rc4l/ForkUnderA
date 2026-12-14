@@ -284,7 +284,11 @@ unsigned int S_SoundStarts ();
 #define CHAN_NOSTOP				4096	// [Doruk-Aksoy] uzdoom@e82565373f: start nothing while the actor already plays this sound on the channel.
 #define CHAN_OVERLAP			8192	// [Doruk-Aksoy] uzdoom@e82565373f: play beside what the channel already holds instead of stopping it.
 #define CHAN_LOCAL				16384	// [Doruk-Aksoy] uzdoom@b7e1a35e6f: heard only by the player whose view the actor is, at full volume.
+#define CHAN_TRANSIENT			0x8000	// [Doruk-Aksoy] not recorded in savegames, as UZDoom's CHANF_TRANSIENT.
+#define CHAN_FORCE				0x10000	// [Doruk-Aksoy] starts even while sound is paused, as UZDoom's CHANF_FORCE.
 #define CHAN_SINGULAR			0x20000	// [Doruk-Aksoy] uzdoom@acfe82b9a8: start nothing while this sound already plays anywhere, as SNDINFO's $singular.
+#define CHAN_RUMBLE				0x40000	// [Doruk-Aksoy] UZDoom's haptics hint, accepted and dropped since there are no haptics here.
+#define CHAN_NORUMBLE			0x80000	// [Doruk-Aksoy] UZDoom's haptics opt-out, accepted and dropped since there are no haptics here.
 
 #define CHAN_PICKUP				(CHAN_ITEM|CHAN_MAYBE_LOCAL)
 
@@ -436,21 +440,15 @@ ReverbContainer *S_FindEnvironment (const char *name);
 ReverbContainer *S_FindEnvironment (int id);
 void S_AddEnvironment (ReverbContainer *settings);
 
-enum EMidiDevice
+// [Doruk-Aksoy] uzdoom: a song's SNDINFO $mididevice, an EMidiDevice from zmusic.h and the argument string ZMusic opens it with.
+struct MidiDeviceSetting
 {
-	MDEV_DEFAULT = -1,
-	MDEV_MMAPI = 0,
-	MDEV_OPL = 1,
-	// [rc4l] uzdoom@1a40c95f8: this is the generic sound-system device, not FMOD specifically --
-	// doubly true here, where the FMOD backend is gone and OpenAL serves this role.
-	MDEV_SNDSYS = 2,
-	MDEV_TIMIDITY = 3,
-	MDEV_FLUIDSYNTH = 4,
-	MDEV_GUS = 5,
+	int device;
+	FString args;
 };
 
 typedef TMap<FName, FName> MusicAliasMap;
-typedef TMap<FName, int> MidiDeviceMap;
+typedef TMap<FName, MidiDeviceSetting> MidiDeviceMap;
 
 extern MusicAliasMap MusicAliases;
 extern MidiDeviceMap MidiDevices;

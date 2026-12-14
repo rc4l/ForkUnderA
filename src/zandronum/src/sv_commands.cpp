@@ -2540,6 +2540,14 @@ void SERVERCOMMANDS_SetThingProperty( AActor *pActor, ULONG ulProperty, ULONG ul
 		value = static_cast<int>( pActor->ThruBits );
 		break;
 
+	case APROP_FUA_BounceFactor:
+		value = static_cast<int>( pActor->Ext().bouncefactor.Raw() );
+		break;
+
+	case APROP_FUA_WallBounceFactor:
+		value = static_cast<int>( pActor->Ext().wallbouncefactor.Raw() );
+		break;
+
 	// [MGOOOOOO] features/burrow.
 	case APROP_FUA_BurrowDistance:
 	case APROP_FUA_BurrowEnterTime:

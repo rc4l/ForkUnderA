@@ -13,9 +13,4 @@ char *ExtBlock(void *actor, bool write)
 	return write ? reinterpret_cast<char *>(&a->ExtW()) : const_cast<char *>(reinterpret_cast<const char *>(&a->Ext()));
 }
 
-char *ClassBlock(void *actor, bool)
-{
-	return const_cast<char *>(reinterpret_cast<const char *>(&static_cast<AActor *>(actor)->Cls()));
-}
-
 } } // namespace zx::actorlayout

@@ -18,7 +18,7 @@ test("the child sets its own accuracy, bounce factor, pain type, damage factor, 
   assert.match(DECORATE, /A_SetUserVar\("user_class", pushfactor \* 1000 \+ projectilekickback \+ \(PainType == "ZxRarePain"\) \* 10000\)/);
 });
 
-test("the class-held fields are checked in a run of their own, each class at its values", () => {
+test("the class-held fields and bounce factors are checked in a run of their own, each class at its values and the changed statue at script 1's", () => {
   assert.ok(CLASS_CHECKS.length < 30);
   assert.ok(CLASS_CHECKS.every(([, kind]) => READ[kind]));
   assert.equal(bounceSum(0.5), 525);
@@ -26,8 +26,9 @@ test("the class-held fields are checked in a run of their own, each class at its
   assert.equal(classSum(true), 10507);
   assert.equal(classSum(false), 507);
   const want = (name) => CLASS_CHECKS.filter(([what]) => what.startsWith(`the ${name}'s`)).map((c) => c.at(-1));
-  assert.deepEqual(want("sibling"), [525, 10507, 32768, 16384]);
+  assert.deepEqual(want("sibling"), [525, 10507, 32768, 16384, 32768]);
   assert.deepEqual(want("child"), [150, 507, 8192, 16384]);
+  assert.deepEqual(want("changed statue"), [937, 10507, 57344, 40960, 57344, 1]);
   assert.deepEqual(CLASS_CHECKS.at(-1).slice(1), ["field", [TID.skip, S.wallbouncefactor], 49152]);
   assert.deepEqual(READ.classSum(TID.heir), [PCD.PUSHNUMBER, TID.heir, PCD.PUSHNUMBER, S.user_class, PCD.CALLFUNC, 2, 25]);
   assert.deepEqual(judgeCounter("after the load (class fields)", 1 + 2 ** 1, CLASS_CHECKS), ["after the load (class fields): the changed statue's DECORATE bounce factors"]);

@@ -63,6 +63,10 @@
 #include "features/net-snapshot/computation/mover_compute.h"
 #include "features/net-snapshot/computation/sample_compute.h"
 #include "features/net-snapshot/computation/flags_compute.h"
+#include "features/net-snapshot/computation/statecode_compute.h"	// [Doruk-Aksoy] frames by DeHackEd number
+#include "features/net-snapshot/computation/legacy_compute.h"	// [Doruk-Aksoy] ComputeMirrorCountsTotals
+#include "features/net-snapshot/computation/clientscript_compute.h"	// [Doruk-Aksoy] ComputeMirrorEntryRun
+#include "d_dehacked.h"	// [Doruk-Aksoy] DEH_FrameByNumber
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] ReadFlagWords, the words' one reader
 #include "features/net-snapshot/computation/smooth_compute.h"
 #include "features/net-snapshot/computation/replay_compute.h"	// [Kaori-Chani] ComputeCensusAdd
@@ -740,6 +744,15 @@ struct MsRing : SnapMsRing<const FState*>
 	SnapMsReplay<const FState*>	replay;	// [Kaori-Chani] a resync's entries entered again
 };
 static TMap<unsigned int, MsRing>			g_msRings;		// by id, mirror-run classes
+// [Doruk-Aksoy] The entry chain a new mirror of each id ran the client scripts of, so a mirror made again for it runs that entry no second time.
+struct MsEntryRan
+{
+	const PClass*	type;
+	bool			bDeath;
+	int				entryTic;
+};
+static TMap<unsigned int, MsEntryRan> g_msEntryRan;
+
 
 // [Kaori-Chani] A fast projectile or smoking mirror's trail: the mirror it is kept for, where and
 // on which tic its last drawn advance ended, the distance past its last spawn, and the smoke count.
@@ -873,7 +886,8 @@ bool zx::netsnapshot::MirrorSpawnAction(const FState* pState)
 		return false;
 	const bool* pKnown = g_msStateOk.CheckKey(pState);
 	const bool bOk = (pKnown != NULL) ? *pKnown
-		: (g_msStateOk[pState] = (OwnsSpecialExpression(FState::StaticFindStateOwner(pState)) == false));
+		: (g_msStateOk[pState] = IsClientScriptState(pState)
+			|| (OwnsSpecialExpression(FState::StaticFindStateOwner(pState)) == false));
 	// [Kaori-Chani] A run the mirror made already for this state's server tic is refused, counted.
 	if (bOk && (bOnce == false))
 	{
@@ -1443,6 +1457,9 @@ bool zx::netsnapshot::CatchUpHoldsSound(AActor* pActor, int channel, int soundId
 // Depth up the class's ancestor chain, then an offset into that owner's states.
 static FState* cos_StateFromCode(const PClass* pType, unsigned int code)
 {
+	int dehFrame = -1;
+	if (ComputeStateCodeDehFrame(kCosStateLayout, code, &dehFrame))
+		return DEH_FrameByNumber(dehFrame);
 	unsigned int depth = code >> 12;
 	const unsigned int offset = code & 0xFFF;
 	const PClass* pOwner = pType;
@@ -1664,6 +1681,7 @@ void zx::netsnapshot::LevelUnloaded()
 	g_pointSounds.Clear();
 	g_cosOwed.Clear();
 	g_msRings.Clear();
+	g_msEntryRan.Clear();
 	g_trails.Clear();
 	g_shown.Clear();
 	g_probes.Clear();
@@ -1839,6 +1857,7 @@ void zx::netsnapshot::GhostClearAll()
 	memset(g_ghostSprite, 0, sizeof(g_ghostSprite));
 	g_pointSounds.Clear();
 	g_msRings.Clear();
+	g_msEntryRan.Clear();
 	g_trails.Clear();
 	g_shown.Clear();
 	g_probes.Clear();
@@ -1983,6 +2002,12 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 	level.DefaultSkybox = pDefaultSkybox;
 	if (pActor == NULL)
 		return NULL;
+	// [Doruk-Aksoy] Below level 3 the legacy copy already counted, so the mirror's spawn takes its own count back.
+	if (ComputeMirrorCountsTotals(LegacyLevel(), SNAPLEGACY_EXISTENCE) == false)
+	{
+		level.total_monsters -= pActor->CountsAsKill();
+		level.total_items -= ((pActor->flags & MF_COUNTITEM) != 0);
+	}
 	// A new mirror, including one recreated after a hard resync, draws its
 	// target: nothing to interpolate from.
 	if ((g_smooth != NULL) && (id < SNAP_MAXID))
@@ -2744,7 +2769,7 @@ static int ghost_PsprTics(FState* pState)
 // and the layer's owner owning it, as the local advance would.
 static void ghost_PsprSpawn(player_t& player, int position, FState* pState)
 {
-	if ((IsSpawnerState(pState) == false)
+	if ((IsSpawnerState(pState, false) == false)
 		|| OwnsSpecialExpression(FState::StaticFindStateOwner(pState)))
 		return;
 	const pspdef_t* const pPsp = player.psprites.Find(position);
@@ -4162,6 +4187,64 @@ static void ms_VerdictLog(const AActor* pActor, FState* pState, const char* pszV
 		(int)QStateForState(pActor->GetClass(), pState), ageTics, NewestGameTic());
 }
 
+// [Doruk-Aksoy] The A_ClientsideACSExecute frames the server ran entering pEntry to reach pWire through zero-tic states, the entry's own only when it ran its action; false when the chain does not land there.
+static bool ms_EntryScripts(FState* pEntry, const FState* pWire, bool bOwnAction, TArray<FState*>& out)
+{
+	SnapMsEntryStep step = SNAP_MS_STEP_PASSES;
+	for (int n = 0; (pEntry != NULL) && (step == SNAP_MS_STEP_PASSES); ++n)
+	{
+		if (((n > 0) || bOwnAction) && IsClientScriptState(pEntry))
+			out.Push(pEntry);
+		step = ComputeMsEntryStep(pEntry == pWire, pEntry->Tics, pEntry->TicRange, n);
+		pEntry = pEntry->GetNextState();
+	}
+	return step == SNAP_MS_STEP_LANDS;
+}
+
+// [Doruk-Aksoy] A new mirror runs the client scripts of the chain its first record's state ends, the spawn's (with a NoDelay frame's) or a missile's death entry's, which the server ran before the mirror came.
+static void ms_RunEntryScripts(unsigned int id, AActor* pActor, FState* pWire, BYTE wireTics, unsigned int ageTics)
+{
+	if ((pWire == NULL) || (pActor->SpawnState == NULL))
+		return;
+	TArray<FState*> scripts;
+	bool bDeath = false;
+	bool bLands = ms_EntryScripts(pActor->SpawnState, pWire, pActor->SpawnState->GetNoDelay(), scripts);
+	if ((bLands == false) && (pActor->GetDefault()->flags & MF_MISSILE))
+	{
+		FState* const pEntries[4] = { ms_ToldEntry(pActor), pActor->FindState(NAME_Death),
+			pActor->FindState(NAME_Death, NAME_Extreme), pActor->FindState(NAME_Crash) };
+		for (int k = 0; (k < 4) && (bLands == false); ++k)
+		{
+			scripts.Clear();
+			bLands = (pEntries[k] != NULL) && ms_EntryScripts(pEntries[k], pWire, true, scripts);
+		}
+		bDeath = true;
+	}
+	const MsEntryRan* const pRan = g_msEntryRan.CheckKey(id);
+	SnapEntryFacts facts;
+	facts.bLands = bLands && (scripts.Size() > 0);
+	facts.stateTics = pWire->Tics;
+	facts.ticsLeft = wireTics;
+	facts.ageTics = (int)ageTics;
+	facts.nowTic = gametic;
+	facts.bSeen = (pRan != NULL) && (pRan->type == pActor->GetClass()) && (pRan->bDeath == bDeath);
+	facts.lastEntryTic = (pRan != NULL) ? pRan->entryTic : -1;
+	const SnapEntryRun run = ComputeMirrorEntryRun(facts, SNAP_ENTRY_WINDOW);
+	if (run.bRuns == false)
+		return;
+	const MsEntryRan ran = { pActor->GetClass(), bDeath, run.entryTic };
+	g_msEntryRan[id] = ran;
+	g_bSnapMirrorSpawns = true;
+	g_msSelf = pActor;
+	for (unsigned int k = 0; k < scripts.Size(); ++k)
+	{
+		++g_msActions;
+		scripts[k]->CallAction(pActor, pActor);
+	}
+	g_msSelf = NULL;
+	g_bSnapMirrorSpawns = false;
+}
+
 // A record sets the mirror's state, a jump running its spawners.
 static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNamed, bool bHard,
 	WORD wantSprite, BYTE wantFrame, BYTE wireTics, unsigned int ageTics, int route)
@@ -5231,6 +5314,9 @@ void zx::netsnapshot::GhostFrame()
 				}
 				pRing->lastAnim = gametic;
 			}
+			// [Doruk-Aksoy] A new mirror owes the client scripts its server copy ran on its first tic, or entering a missile's death, before the mirror came.
+			if (bCreated)
+				ms_RunEntryScripts(id, pActor, pWireState, pose.tics, pose.appearAgeTics);
 			int earlyCase = SNAPPROBE_EARLY_UNTESTED;
 			// [Kaori-Chani] A record naming a state the mirror's run can't explain, a hit's Death,
 			// holds back the owed tics' spawners, which the server ran none of.

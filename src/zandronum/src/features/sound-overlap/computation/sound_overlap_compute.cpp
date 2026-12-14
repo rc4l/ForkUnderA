@@ -50,8 +50,19 @@ bool ComputeChannelPlays(int slot, int soundId, int entChannel, int orgId)
 
 int ComputeStartSoundChannel(int slot, int flags)
 {
-	const int passed = ZX_CHAN_LISTENERZ | ZX_CHAN_MAYBE_LOCAL | ZX_CHAN_UI | ZX_CHAN_NOPAUSE | ZX_CHAN_NOSTOP | ZX_CHAN_OVERLAP | ZX_CHAN_SINGULAR;
+	const int passed = ZX_CHAN_LISTENERZ | ZX_CHAN_MAYBE_LOCAL | ZX_CHAN_UI | ZX_CHAN_NOPAUSE | ZX_CHAN_NOSTOP | ZX_CHAN_OVERLAP
+		| ZX_CHAN_TRANSIENT | ZX_CHAN_FORCE | ZX_CHAN_SINGULAR;
 	return (slot & 7) | (flags & passed);
+}
+
+bool ComputePauseBlocksStart(int chanflags, bool soundPaused)
+{
+	return soundPaused && !(chanflags & (ZX_CHAN_LOOP | ZX_CHAN_UI | ZX_CHAN_NOPAUSE | ZX_CHAN_FORCE));
+}
+
+bool ComputeChannelSaved(int chanflags)
+{
+	return !(chanflags & (ZX_CHAN_FORGETTABLE | ZX_CHAN_UI | ZX_CHAN_TRANSIENT));
 }
 
 bool ComputeLoopingSoundStarted(std::vector<ZxLoopingSound> &list, void *actor, int channel,

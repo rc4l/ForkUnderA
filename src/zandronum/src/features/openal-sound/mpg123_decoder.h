@@ -11,7 +11,7 @@ typedef ptrdiff_t ssize_t;
 #endif
 #include "mpg123.h"
 
-struct MPG123Decoder : public SoundDecoder
+struct FMPG123Decoder : public FSoundDecoder
 {
     virtual void getInfo(int *samplerate, ChannelConfig *chans, SampleType *type);
 
@@ -20,8 +20,8 @@ struct MPG123Decoder : public SoundDecoder
     virtual size_t getSampleOffset();
     virtual size_t getSampleLength();
 
-    MPG123Decoder() : MPG123(0) { }
-    virtual ~MPG123Decoder();
+    FMPG123Decoder() : MPG123(0) { }
+    virtual ~FMPG123Decoder();
 
 protected:
     virtual bool open(FileReader *reader);
@@ -35,8 +35,8 @@ private:
     static ssize_t file_read(void *handle, void *buffer, size_t bytes);
 
     // Make non-copyable
-    MPG123Decoder(const MPG123Decoder &rhs);
-    MPG123Decoder& operator=(const MPG123Decoder &rhs);
+    FMPG123Decoder(const FMPG123Decoder &rhs);
+    FMPG123Decoder& operator=(const FMPG123Decoder &rhs);
 };
 
 #endif

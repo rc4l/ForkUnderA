@@ -156,6 +156,7 @@ static FCompatOption Options[] =
 	{ "boomuseblocking",		COMPATF2_BOOMUSEBLOCKING, SLOT_COMPAT2 },	// [Doruk-Aksoy] uzdoom@4776da4b70
 	{ "boomscrollstrict",		COMPATF2_BOOMSCROLLSTRICT, SLOT_COMPAT2 },	// [Doruk-Aksoy] uzdoom@7c9ffd69e5
 	{ "nocountlost",		COMPATF2_NOCOUNTLOST, SLOT_COMPAT2 },	// [Doruk-Aksoy] uzdoom@4b3f20bdab
+	{ "fua_voodoocarry",		COMPATF2_FUA_VOODOOCARRY, SLOT_COMPAT2 },	// [Doruk-Aksoy] MBF21's voodoo doll carry
 	{ "reservedlineflag",		COMPATF2_RESERVEDLINEFLAG, SLOT_COMPAT2 },	// [Doruk-Aksoy] uzdoom@c48de5d8d, for maps that set MBF21's reserved line bit by accident
 
 	{ NULL, 0, 0 }

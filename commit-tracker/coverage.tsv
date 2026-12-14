@@ -17728,7 +17728,7 @@ d85d04f4217817d815bbf3542449f81f1c506a6d	2024-11-05T06:02:19Z	Fixed crash on fun
 04cdbd1898f8e7240c4f02e4bd5da54217bd4758	2024-11-09T15:32:51Z	Fixed CreateCopy being broken on HexenArmor	pending		/
 2bc561d135bd58e102f7bfe0156a6c134d3af26f	2024-11-11T11:51:30Z	- add automap default markers for all games (can be overridden)	pending		/
 a145eac056233caaeeb702f2a15eabdcb6b40dd9	2024-11-11T11:59:43Z	added constants for the most recently added level flags	pending		/
-ea7ea182edd9d8e5674b42fedf43b2db123aa0c1	2024-11-12T02:27:22Z	Add missing CHANF_ constants and fix the styling of the comments for better readability	pending		/
+ea7ea182edd9d8e5674b42fedf43b2db123aa0c1	2024-11-12T02:27:22Z	Add missing CHANF_ constants and fix the styling of the comments for better readability	adapted	CHANF_TRANSIENT/CHANF_FORCE in DECORATE constants.txt and s_sound.h; no-file-overlap: upstream defines them in ZScript base.zs, which we do not have	b7637b57c
 bb5c8d8124181180f505e34093fc133616f9cd17	2024-11-12T11:25:30Z	- don't fudge light position out of the floor for +NOINTERACTION actors	ported	+NOINTERACTION carriers keep their light where it is	7d9be643
 1e4f17639556daed8ff44a4d85e7753fafd538c0	2024-11-12T11:34:26Z	- move appimage workflow to unused/	pending		/
 3a83762c5119061ec5e4cbd28305c20e6ac054c4	2024-11-13T18:47:22Z	Allow property-less flagdefs for non-actors	pending		/
@@ -18296,7 +18296,7 @@ fa35d00ba8d394105f4db81ed6c0c7d4cd16aa7e	2025-08-23T09:18:34Z	Remove default bin
 8352039e3f05a3ffdcbd3b4bd82cc5291f0ff676	2025-08-24T07:02:06Z	Cleanup	pending		/
 75ef08c755773d8c4ceaf77c0a6da47df625552c	2025-08-24T07:02:06Z	Added rumble mappings	pending		/
 f573112e2a74ad8092ad6ceed85af9e57648adba	2025-08-24T07:02:06Z	Added haptics engine	pending		/
-848df46ee0467be3e9fef6fd9a0d91a9d4a1fa06	2025-08-24T07:02:06Z	Added haptic bindings	pending		/
+848df46ee0467be3e9fef6fd9a0d91a9d4a1fa06	2025-08-24T07:02:06Z	Added haptic bindings	pending	haptics not ported; its CHANF_RUMBLE/CHANF_NORUMBLE constants taken as accepted no-ops in b7637b57c	/
 a7a1d8447d932c75d0b9ae2c1bef02feadde27af	2025-08-24T07:02:06Z	Added haptics settings	pending		/
 968fa10a935424279c201c35a23c57dede906b34	2025-08-24T07:02:06Z	Added haptic compat options	pending		/
 b2979f0e23395f946a60ff7f47a40164ce547dfd	2025-08-24T07:02:06Z	Added rumble from actions	pending		/

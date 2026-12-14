@@ -33,6 +33,9 @@ int ComputeMaterialIndexFind(const MaterialIndex &index, const void *material, i
 // [Doruk-Aksoy] Removes the key, shifting the keys probed past it back so each stays findable; false when it was absent.
 bool ComputeMaterialIndexErase(MaterialIndex &index, const void *material, int translation);
 
+// [Doruk-Aksoy] Removes the material's key under every translation and returns the values they held, for a material that was destroyed and whose address a new one may take.
+std::vector<int> ComputeMaterialIndexEraseMaterial(MaterialIndex &index, const void *material);
+
 }} // namespace zx::hwrender
 
 #endif // ZX_MATERIALINDEX_COMPUTE_H

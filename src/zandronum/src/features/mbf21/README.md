@@ -110,13 +110,21 @@ for its fire mode. A negative or zero count is the ammo use, never a gift.
 - The legacy netcode sends a thing's or a player layer's frame by DeHackEd number (`SetThingFrameDeh`,
   `SetPlayerPSpriteDeh`, extended commands appended last) where a client would refuse it by class and offset: a frame no
   class owns, or one from a class the thing or weapon does not descend from, which a patch may give. Before, the first was
-  not sent and the second was refused with a warning (`ComputeFrameWire`). A snapshot record still names a frame only
-  within the actor's own class line, so with snapshots on, such a frame does not reach a client's mirror yet (the
-  snapshot author's).
+  not sent and the second was refused with a warning (`ComputeFrameWire`). A snapshot record names such a frame by its DeHackEd number too (`features/net-snapshot`'s
+  `statecode_compute`).
 - `A_BossDeath` follows UZDoom's MBF21 boss flags (`ComputeBossDeathQualifies`). MAP07 and the `e#m8special` keys answer
   the flags alone, with a replacement taking its replacee's, and the older `baronspecial`-style keys the vanilla type. The
   stock bosses carry the flags, and Doom 1's MAPINFO uses the `e#m8special` keys. A level with only those keys now
   reaches the check, where it returned early before. One class replacing both MAP07 bosses runs both floors.
+- ID24's `Pickup message` names a LANGUAGE string, kept as the class's pickup message (`$NAME`), and a weapon given another
+  weapon class's message takes that class's tag (`ComputeDehPickupTag`). Legacy of Rust re-skins the plasma rifle and BFG
+  with the ID24 Incinerator's and Calamity Blade's messages, so switching to them names those; before, the field was
+  unknown and the switch showed Plasma Rifle and BFG 9000. UZDoom reads neither field.
+- A patched pickup given the message of an engine item of its kind that no thing number reaches is replaced by that item
+  (`ComputeDehStandIn`, `FinishDehPatch`), as a DECORATE `replaces` would, unless a mod already replaced either one. Legacy of
+  Rust's plasma rifle, BFG, cell and cell pack become the ID24 Incinerator, Calamity Blade, fuel can and fuel tank. Before,
+  `give all` gave both weapons of each pair, and the re-skins ran on cells while the ID24 weapons ran on fuel. UZDoom gives
+  both.
 - A key a patch touched, which becomes a `DehackedPickup`, is still an automap key with its lock's colour (uzdoom@7b30f9350,
   `ComputeAutomapDrawsKey`). Before, the automap skipped it.
 - Once DeHackEd patches add sounds (DSDHacked's placeholders), a map's own SNDINFO is refused, as its reparse of the

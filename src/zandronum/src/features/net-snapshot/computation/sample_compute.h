@@ -132,6 +132,7 @@ enum
 	SNAP_SAMPLE_HELDNEW,	// one sample, held
 	SNAP_SAMPLE_HELDMOVE,	// held while its last two positions differ
 	SNAP_SAMPLE_HELD,		// held at rest
+	SNAP_SAMPLE_CARRIED,	// [Doruk-Aksoy] a non-player moving steadily with a wire velocity, as a conveyor carries it
 };
 
 // How a dated-ahead attempt ended.
@@ -171,6 +172,9 @@ void ComputePoseFromState(const SnapEntityState& st, SnapGhostPose& out);
 
 // Draws a ballistic ghost dated after now where it was at now, between the
 // positions either side, leaving `out` alone unless SNAP_AHEAD_INTERP.
+// [Doruk-Aksoy] Its steady motion per game tic from the last three positions, false unless they lie within a quantum of one line at one speed.
+bool ComputeSteadyRate(const SnapSampleGhost& g, double& vx, double& vy);
+
 int ComputeAheadPose(const SnapSampleGhost& g, const SnapClockModel& clock,
 	unsigned int renderMS, SnapGhostPose& out);
 

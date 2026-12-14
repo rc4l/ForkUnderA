@@ -10,7 +10,7 @@ const logsFor = (role) => Object.fromEntries(Object.entries(wantFor(role)).map((
 test("the imp dies on the server alone, the queries run before the late joiner, and the class queries that remove a barrel last", () => {
   assert.deepEqual(STEPS.map((s) => [s.script, s.clients !== false, s.server !== false]), [[9, false, true], [10, true, false], [1, true, true], [11, true, true]]);
   assert.deepEqual(LATE.map((s) => s.script), [10, 1, 11]);
-  assert.deepEqual(AFTER.map((s) => s.script), [3, 4, 5, 2]);
+  assert.deepEqual(AFTER.map((s) => s.script), [3, 4, 5, 12, 2]);
   assert.ok(STARTS.every(([, y]) => y < 500), "south of every monster");
 });
 

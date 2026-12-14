@@ -131,7 +131,7 @@ FieldWrite ComputeFieldWrite(const char *field)
 		{ "gravity", kSendGravity }, { "floorclip", kSendFloorClip }, { "height", kSendHeight },
 		{ "ceilingz", kSendNone }, { "floorz", kSendNone }, { "mass", kSendNone }, { "score", kSendNone },
 		{ "accuracy", kSendNone }, { "stamina", kSendNone }, { "meleerange", kSendNone }, { "threshold", kSendNone },
-		{ "floatspeed", kSendNone }, { "bouncefactor", kSendNone }, { "wallbouncefactor", kSendNone },
+		{ "floatspeed", kSendNone }, { "bouncefactor", kSendBounceFactor }, { "wallbouncefactor", kSendWallBounceFactor },
 		{ "bouncecount", kSendNone }, { "damagefactor", kSendNone }, { "damagemultiply", kSendNone },
 		{ "projectilepassheight", kSendNone }, { "painthreshold", kSendNone }, { "meleethreshold", kSendNone },
 		{ "maxtargetrange", kSendNone }, { "designatedteam", kSendNone }, { "lastpush", kSendNone },

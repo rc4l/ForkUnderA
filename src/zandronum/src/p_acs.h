@@ -461,6 +461,9 @@ enum
 	APROP_FUA_BurrowCount	= 60,
 	APROP_FUA_StickHostAlpha	= 61,	// [MGOOOOOO] features/sticky: the alpha a stuck actor shows its host's own view
 	APROP_FUA_HitSides	= 62,	// [MGOOOOOO] features/hitshape: fua_HitSides, the attack hitbox's side count
+	// [Doruk-Aksoy] UZDoom's bouncefactor and wallbouncefactor, which UZDoom's ACS can't reach.
+	APROP_FUA_BounceFactor	= 63,
+	APROP_FUA_WallBounceFactor	= 64,
 
 	// [rc4l] Ported from zandronum@f6f2e6ee1991123e36a712985f37df73bf1e1ace: Zandronum's own actor properties, numbered as theirs.
 	APROP_RejumpDelay	= 150,

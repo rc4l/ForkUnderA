@@ -104,8 +104,13 @@ void SendMapTotals(bool monsters, bool items, bool secrets)
 
 void SendDeathHealth(AActor *actor)
 {
-	if (actor != NULL && zx::net::IsServer() && ComputeSendsDeathHealth(actor->player != NULL, zx::netsnapshot::SuppressesLegacy(actor, SNAPLEGACY_ANIM)))
+	if (actor == NULL || !zx::net::IsServer())
+		return;
+	const bool suppressed = zx::netsnapshot::SuppressesLegacy(actor, SNAPLEGACY_ANIM);
+	if (ComputeSendsDeathHealth(actor->player != NULL, suppressed))
 		SERVERCOMMANDS_SetThingHealth(actor);
+	if (ComputeSendsDeathKillCount(actor->player != NULL, suppressed, actor->CountsAsKill()))
+		SERVERCOMMANDS_SetMapNumKilledMonsters();
 }
 
 void SendThingFrame(AActor *actor, FState *state)
@@ -308,6 +313,8 @@ void SendActorField(AActor *actor, zx::decorateblocks::FieldSend send)
 	case kSendGravity: SERVERCOMMANDS_SetThingGravity(actor); break;
 	case kSendFloorClip: SERVERCOMMANDS_SetThingFloorClip(actor); break;
 	case kSendHeight: SERVERCOMMANDS_SetThingSize(actor, ACTORSIZE_HEIGHT); break;
+	case kSendBounceFactor: SERVERCOMMANDS_SetThingProperty(actor, APROP_FUA_BounceFactor); break;
+	case kSendWallBounceFactor: SERVERCOMMANDS_SetThingProperty(actor, APROP_FUA_WallBounceFactor); break;
 	case kSendNone: break;
 	}
 }

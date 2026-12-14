@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { word, COMPATF, COMPATF2, PRESETS, COMPLVLS, BASE_COMPLVL, buildPk3, judgeFlags, readProbe, readCvars, presetChain, runInUzdoom } from "../scenarios/compatmodes.mjs";
+import { word, COMPATF, COMPATF2, PRESETS, COMPLVLS, BASE_COMPLVL, buildPk3, judgeFlags, readProbe, readCvars, presetChain, runInUzdoom, VOODOO_CARRY, oursPreset, oursComplvl, GAMECONF, GAMECONF_FLAGS } from "../scenarios/compatmodes.mjs";
 
 test("a flag word is the signed 32-bit sum of its named bits, and an unknown name is refused", () => {
   assert.equal(word(COMPATF2, ["BADANGLES", "TRANSFERSECRET"]), 1 | (1 << 21));
@@ -56,4 +56,16 @@ test("UZDoom's presets are judged by their cvars and the COMPLVLs by the level e
   const bad = runInUzdoom({ dir, run: () => cvars(PRESETS[0]) });
   assert.equal(bad.failed, 1);
   assert.match(bad.line, /^FAIL uzdoom: compatmode 1: /);
+});
+
+test("ours adds only the voodoo carry to the MBF21 presets and COMPLVL, and an ID24 GAMECONF sets it alone", () => {
+  assert.equal(VOODOO_CARRY, 1 << 30);
+  for (let mode = 0; mode < PRESETS.length; mode++) {
+    const extra = mode === 8 || mode === 9 ? VOODOO_CARRY : 0;
+    assert.deepEqual(oursPreset(mode), { compatflags: PRESETS[mode].compatflags, compatflags2: (PRESETS[mode].compatflags2 | extra) | 0 });
+  }
+  for (const level of Object.keys(COMPLVLS)) assert.equal(oursComplvl(level).compatflags2, (COMPLVLS[level].compatflags2 | (level === "mbf21" ? VOODOO_CARRY : 0)) | 0);
+  assert.equal(JSON.parse(GAMECONF).data.executable, "id24");
+  assert.deepEqual(GAMECONF_FLAGS, { compatflags: 0, compatflags2: VOODOO_CARRY });
+  assert.ok(buildPk3({ gameconf: GAMECONF }).includes(Buffer.from("gameconf.json")));
 });

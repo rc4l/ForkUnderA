@@ -2628,6 +2628,7 @@ void M_CreateMenus()
 	BuildPlayerclassMenu();
 	InitCrosshairsList();
 	InitKeySections();
+	zx::OptionsSearch_Install(); // [Doruk-Aksoy] features/controls-search: the Options menu's search across option menus
 
 	// [TP] Zandronum additions
 	InitLevelsList();
@@ -2640,6 +2641,7 @@ void M_CreateMenus()
 	{
 		I_BuildMIDIMenuList(*opt);
 	}
+	I_BuildMusicMenuLists();   // [Doruk-Aksoy] the MIDI synths' patch sets and banks
 
 	// [rc4l] Populate the OpenAL device + resampler lists from the live driver (UZDoom parity).
 	//

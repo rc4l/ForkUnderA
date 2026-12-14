@@ -61,6 +61,7 @@
 #include "features/net-snapshot/computation/legacy_compute.h"
 #include "features/net-snapshot/computation/propcensus_compute.h"
 #include "features/net-snapshot/computation/proptell_compute.h"
+#include "features/net-snapshot/computation/clientscript_compute.h"
 #include "features/net-snapshot/computation/sound_compute.h"
 #include "features/net-snapshot/computation/follow_compute.h"
 #include "features/net-snapshot/computation/flags_compute.h"
@@ -74,6 +75,8 @@
 #include "features/net-snapshot/computation/missileprobe_compute.h"	// [Kaori-Chani] the turns
 #include "features/net-snapshot/computation/anim_compute.h"	// [Kaori-Chani] ComputeDeathEntry
 #include "m_random.h"	// [Kaori-Chani] FRandom, for JumpDrawRoll
+#include "features/net-snapshot/computation/statecode_compute.h"	// [Doruk-Aksoy] frames by DeHackEd number
+#include "d_dehacked.h"	// [Doruk-Aksoy] DEH_FrameNumber, DEH_FrameByNumber
 #include "features/actormaterials/actormaterials.h"	// MaterialName, for a props slot
 #include "features/sound-amplify/computation/sound_amplify_compute.h"
 #include "features/net-snapshot/clienttrack.h"
@@ -677,11 +680,10 @@ static actionf_p g_cosCustomMissile = NULL;
 static actionf_p g_cosSpawnProjectile = NULL;
 static actionf_p g_cosJump = NULL;	// [Kaori-Chani] A_Jump, for its synced draw
 // [Doruk-Aksoy] Actions that mark the client's own world or only change how an actor is drawn or viewed, nothing in play, which a mirror runs as it runs a spawner's.
-// [Kaori-Chani] And A_ClientsideACSExecute, whose script is client-side by design.
-static const char* const g_cosClientMarkNames[] = { "A_SprayDecal", "A_SpawnParticle",
-	"A_SpriteOffset", "A_SetViewAngle", "A_SetViewPitch", "A_SetViewRoll", "A_SetSpriteAngle",
-	"A_SetSpriteRotation", "A_SetVisibleRotation", "A_ClientsideACSExecute" };
+static const char* const g_cosClientMarkNames[] = { "A_SprayDecal", "A_SpawnParticle", "A_SpriteOffset", "A_SetViewAngle", "A_SetViewPitch", "A_SetViewRoll", "A_SetSpriteAngle", "A_SetSpriteRotation", "A_SetVisibleRotation" };
 static actionf_p g_cosClientMarks[countof(g_cosClientMarkNames)];
+// [Doruk-Aksoy] A_ClientsideACSExecute, which runs a CLIENTSIDE script on each client and never on a server.
+static actionf_p g_cosClientScript = NULL;
 // By class index: 0 unknown, 1 no spawner state, 2 spawner state, never
 // cleared, since the answer depends only on the class's states.
 static BYTE* g_classSpawns = NULL;
@@ -708,6 +710,8 @@ static void snap_CosFindFuncs()
 	}
 	AFuncDesc* pJump = FindFunction("A_Jump");
 	g_cosJump = (pJump != NULL) ? pJump->Function : NULL;
+	AFuncDesc* pClientScript = FindFunction("A_ClientsideACSExecute");
+	g_cosClientScript = (pClientScript != NULL) ? pClientScript->Function : NULL;
 	AFuncDesc* pNamed = FindFunction("ACS_NamedExecute");
 	AFuncDesc* pNamedAlways = FindFunction("ACS_NamedExecuteAlways");
 	g_cosAcsNamed[0] = (pNamed != NULL) ? pNamed->Function : NULL;
@@ -767,7 +771,9 @@ static int snap_FrameCalls(const FState* pState)
 	return (g_frameCalls.count != NULL) ? g_frameCalls.count(pState) : 0;
 }
 
-bool zx::netsnapshot::IsSpawnerState(const FState* pState)
+static FxExpression* snap_CosConstParam(const FState* pState, int param);
+
+bool zx::netsnapshot::IsSpawnerState(const FState* pState, bool bScripts)
 {
 	if ((pState == NULL) || (pState->ActionFunc == NULL))
 		return false;
@@ -777,7 +783,7 @@ bool zx::netsnapshot::IsSpawnerState(const FState* pState)
 		for (int i = 0; i < snap_FrameCalls(pState); ++i)
 		{
 			const FState call = g_frameCalls.call(pState, i);
-			if (IsSpawnerState(&call))
+			if (IsSpawnerState(&call, bScripts))
 				return true;
 		}
 		return false;
@@ -789,7 +795,8 @@ bool zx::netsnapshot::IsSpawnerState(const FState* pState)
 	for (unsigned int i = 0; i < countof(g_cosClientMarks); ++i)
 		if (g_cosClientMarks[i] == pState->ActionFunc)
 			return true;
-	return false;
+	// [Doruk-Aksoy] A computed name is worked out on the mirror, and the action itself does nothing for a name that is not CLIENTSIDE.
+	return bScripts && IsClientScriptState(pState);
 }
 
 // [Kaori-Chani] Whether a demo plays or records, where the clocks the two ends share stay off.
@@ -896,6 +903,12 @@ int zx::netsnapshot::JumpDrawStates(const FState* pState, AActor* pActor, FState
 }
 
 static FxExpression* snap_CosConstParam(const FState* pState, int param);
+
+bool zx::netsnapshot::IsClientScriptState(const FState* pState)
+{
+	snap_CosFindFuncs();
+	return (pState != NULL) && (g_cosClientScript != NULL) && (pState->ActionFunc == g_cosClientScript);
+}
 
 // The action's own tests, in its order (thingdef_codeptr.cpp ZX_SpawnProjectile): the client
 // gate on the raw class parameter, then the aim pointer (parameter 6) unless aim mode 2.
@@ -1114,30 +1127,40 @@ static bool snap_CosActionOk(const PClass* pSelf, const FState* pState, const ch
 		return false;
 	}
 
-	if ((func == g_cosAcsNamed[0]) || (func == g_cosAcsNamed[1]))
+	// [Doruk-Aksoy] A_ClientsideACSExecute takes no map, and runs on this one.
+	const bool bClientScript = (g_cosClientScript != NULL) && (func == g_cosClientScript);
+	if (bClientScript || (func == g_cosAcsNamed[0]) || (func == g_cosAcsNamed[1]))
 	{
+		const char* const pAction = bClientScript ? "A_ClientsideACSExecute" : "ACS_NamedExecute";
 		FxExpression* pName = snap_CosConstParam(pState, 0);
-		FxExpression* pMap = snap_CosConstParam(pState, 1);
-		if ((pMap == NULL) || (pMap->EvalExpression(NULL).GetInt() != 0))
-		{
-			why = "runs a script on another or computed map with";
-			what = "ACS_NamedExecute";
-			return false;
-		}
+		FxExpression* pMap = bClientScript ? NULL : snap_CosConstParam(pState, 1);
+		FName name = NAME_None;
+		bool bClientSide = false;
 		if (pName != NULL)
 		{
-			const FName name = pName->EvalExpression(NULL).GetName();
+			name = pName->EvalExpression(NULL).GetName();
 			FBehavior* pModule = NULL;
 			const ScriptPtr* pScript = FBehavior::StaticFindScript(-int(name), pModule);
-			if ((pScript != NULL) && (pScript->Flags & SCRIPTF_ClientSide))
-				return true;
+			bClientSide = (pScript != NULL) && (pScript->Flags & SCRIPTF_ClientSide);
+		}
+		switch (ComputeCosScriptCall(bClientScript == false,
+			(pMap != NULL) && (pMap->EvalExpression(NULL).GetInt() == 0), pName != NULL, bClientSide))
+		{
+		case SNAPSCRIPT_OK:
+			return true;
+		case SNAPSCRIPT_OTHERMAP:
+			why = "runs a script on another or computed map with";
+			what = pAction;
+			return false;
+		case SNAPSCRIPT_SERVER:
 			why = "runs server script";
 			what = name.GetChars();
 			return false;
+		default:
+			why = "runs a computed script with";
+			what = pAction;
+			return false;
 		}
-		why = "runs a computed script with";
-		what = "ACS_NamedExecute";
-		return false;
 	}
 
 	why = "calls";
@@ -1935,7 +1958,7 @@ static int snap_CosStateCode(const AActor* pActor)
 {
 	const PClass* const pOwner = FState::StaticFindStateOwner(pActor->state);
 	if ((pOwner == NULL) || (pOwner->ActorInfo == NULL))
-		return -1;
+		return ComputeStateCodeForDehFrame(kCosStateLayout, DEH_FrameNumber(pActor->state));
 	unsigned int depth = 0;
 	const PClass* p = pActor->GetClass();
 	while ((p != NULL) && (p != pOwner) && (depth < 15))
@@ -1944,9 +1967,9 @@ static int snap_CosStateCode(const AActor* pActor)
 		++depth;
 	}
 	const ptrdiff_t offset = pActor->state - pOwner->ActorInfo->OwnedStates;
-	if ((p != pOwner) || (offset < 0) || (offset > 0xFFF))
-		return -1;
-	return (int)((depth << 12) | (unsigned int)offset);
+	const int code = (p == pOwner) ? ComputeStateCodeForClass(kCosStateLayout, depth, (long)offset) : -1;
+	// [Doruk-Aksoy] A frame outside the class's chain, as DSDHacked's pool, goes by its DeHackEd number.
+	return (code >= 0) ? code : ComputeStateCodeForDehFrame(kCosStateLayout, DEH_FrameNumber(pActor->state));
 }
 
 // The generic event, read off the copy at its flush or release.
@@ -2597,11 +2620,18 @@ unsigned int g_brTotal = 0;
 //
 // The one walker, for the client's animation and appearance suppression alike.
 
+// [Doruk-Aksoy] The record's packing, which statecode_compute codes by.
+static_assert((kQStateLayout.offsetBits == SNAP_STATE_DEPTH_SHIFT) && ((1u << kQStateLayout.offsetBits) - 1 == SNAP_STATE_OFFSET_MASK)
+	&& ((1u << kQStateLayout.depthBits) - 2 == SNAP_STATE_MAX_DEPTH), "qstate layout");
+
 // Inverse of the qstate encoder above.
 FState * zx::netsnapshot::StateFromQState(const PClass * pType, WORD qstate)
 {
 	if ((pType == NULL) || (qstate == SNAP_STATE_UNKNOWN))
 		return NULL;
+	int dehFrame = -1;
+	if (ComputeStateCodeDehFrame(kQStateLayout, qstate, &dehFrame))
+		return DEH_FrameByNumber(dehFrame);
 
 	const unsigned int depth = (unsigned int)(qstate >> SNAP_STATE_DEPTH_SHIFT);
 	const unsigned int off = (unsigned int)(qstate & SNAP_STATE_OFFSET_MASK);
@@ -2626,12 +2656,14 @@ WORD zx::netsnapshot::QStateForState(const PClass * pType, FState * pState)
 	{
 		if ((pType->ActorInfo == NULL) || !pType->ActorInfo->OwnsState(pState))
 			continue;
-		const ptrdiff_t off = pState - pType->ActorInfo->OwnedStates;
-		if ((off >= 0) && (off <= SNAP_STATE_OFFSET_MASK))
-			return (WORD)((depth << SNAP_STATE_DEPTH_SHIFT) | (WORD)off);
+		const int code = ComputeStateCodeForClass(kQStateLayout, depth, (long)(pState - pType->ActorInfo->OwnedStates));
+		if (code >= 0)
+			return (WORD)code;
 		break;
 	}
-	return SNAP_STATE_UNKNOWN;
+	// [Doruk-Aksoy] A frame no class in the chain owns, as DSDHacked's pool, goes by its DeHackEd number.
+	const int dehCode = ComputeStateCodeForDehFrame(kQStateLayout, DEH_FrameNumber(pState));
+	return (dehCode >= 0) ? (WORD)dehCode : (WORD)SNAP_STATE_UNKNOWN;
 }
 
 namespace {
@@ -6243,8 +6275,8 @@ bool zx::netsnapshot::snap_ClientInMap(unsigned int client)
 
 bool zx::netsnapshot::SoundEventsCarry(const AActor *pActor)
 {
-	return fua_snap_soundevents && (pActor != NULL) && (pActor->NetID != 0)
-		&& SuppressesLegacy(pActor, SNAPLEGACY_ANIM);
+	return (pActor != NULL) && ComputeSoundsGoAsEvents(fua_snap_soundevents, pActor->NetID != 0,
+		SuppressesLegacyAnim(pActor));
 }
 
 // [Kaori-Chani] The last sound BroadcastActorSound took on an actor with a net id, for SoundTaken.

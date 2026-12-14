@@ -64,6 +64,8 @@ server crashes at startup (a separate bug, `G_InitNew` → `SetLogText` with no 
 | `FuaOvSingularTwice` | A `$singular` loop on two slots in one tic plays once; on the game thread the second's evicted copy once refused the first, so neither played. |
 | `FuaOvLocal` | A `CHANF_LOCAL` loop on an emitter plays for no one, since no player views from it. |
 | `FuaOvLocalItem` | A pickup `give`n to the player: its `CHANF_LOCAL` loop plays unplaced for that player alone, and in a netgame an observer hears its `ATTN_NONE` loop and not the local one. |
+| `FuaOvForceItem` | A pickup `give`n during a time freeze, which pauses sound: its `CHANF_FORCE` one-shot starts (paused, flags `0x10000`) and its plain one never does. |
+| `FuaOvTransient` | A `CHANF_TRANSIENT` loop carries its flag (`0x8000`); in single player, after a `save` and `load`, it is gone and the plain loop beside it is back. |
 
 A new channel rule gets an emitter in `make_pk3.py`'s `CASES` and a row in `check.mjs`'s `RULES`,
 named for what it checks.
@@ -74,7 +76,7 @@ named for what it checks.
 (`+` = it overlaps), its `ChanFlags` in hex, its volume after the `$fua_allow_amplify` limit, and the
 device gain (`snd_sfxvolume` × volume × the mono pan lift × rolloff; 0 when muted). Flag bits:
 `1` 3D, `8` LISTENERZ, `0x10` MAYBE_LOCAL, `0x20` UI, `0x40` NOPAUSE, `0x80` AREA, `0x100` LOOP,
-`0x200`/`0x400`/`0x800` internal, `0x1000` NOSTOP, `0x2000` OVERLAP, `0x20000` SINGULAR.
+`0x200`/`0x400`/`0x800` internal, `0x1000` NOSTOP, `0x2000` OVERLAP, `0x8000` TRANSIENT, `0x10000` FORCE, `0x20000` SINGULAR.
 
 ## What bites
 

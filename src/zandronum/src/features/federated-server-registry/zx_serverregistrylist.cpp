@@ -58,7 +58,7 @@ std::atomic<bool> g_busy{ false };
 FString CachePath( void )
 {
 	FString path = M_GetCachePath( true );
-	path += "/zandrox-serverregistries.txt";
+	path += "/fua-serverregistries.txt";
 	return path;
 }
 

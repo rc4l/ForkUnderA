@@ -98,7 +98,7 @@ struct WorldActorRow
 	struct Members
 	{
 		bool set = false;
-		double speed = 0, friction = 0, maxStepHeight = 0, maxDropOffHeight = 0;
+		double speed = 0, friction = 0, maxStepHeight = 0, maxDropOffHeight = 0, bounceFactor = 0, wallBounceFactor = 0;
 		int special = 0, reactionTime = 0;
 		int args[5] = { 0, 0, 0, 0, 0 };
 	} members;

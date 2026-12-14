@@ -181,7 +181,7 @@
   "r_data/colormaps.cpp": 2,
   "r_utility.cpp": 1,
   "s_advsound.cpp": 1,
-  "s_sound.cpp": 21,
+  "s_sound.cpp": 20,
   "scoreboard.cpp": 4,
   "scoreboard_margin.cpp": 10,
   "statistics.cpp": 1,

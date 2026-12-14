@@ -2803,9 +2803,10 @@ moment it happens, so a 2-6 tic transient can be partly missed even when the eve
   `ACS_Execute`, `ACS_NamedExecute` or `A_CallSpecial` starts comes from the server's actor, which
   sends `ACSScriptExecute`, and each client runs it with the mirror as its activator; a spawning
   `{ }` block runs every call on a mirror but the `ACS_Named*` ones, which
-  `codeptr_NamedScriptHeld` refuses there. `A_ClientsideACSExecute` is a client mark: strictly
-  client-side, it sends nothing, and a mirror runs it in plain frames and blocks alike, as it runs
-  a spawner: once a state and server tic, late where a record brings the branch.
+  `codeptr_NamedScriptHeld` refuses there. `A_ClientsideACSExecute` is strictly client-side: it
+  sends nothing, and a mirror runs it in plain frames and blocks alike (`IsClientScriptState`), as
+  it runs a spawner: once a state and server tic, late where a record brings the branch, and a
+  remote player's psprite frames skip it, as each client's own player code runs them.
   Phase 6 step 3c2 closed native
   `Tick` effects, a fast projectile's trail and rocket and grenade smoke being each client's own
   (§6.1), or placed them, as the speed trail below.

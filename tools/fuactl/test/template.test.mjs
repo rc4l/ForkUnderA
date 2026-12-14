@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { directRunArgs, directRunPick, compareCounter, compareEachLaunch, compareNetplay, compareOfflineAndOnline, withConfigCvars, compareOverTime, compareQuit, compareTemplate, compareSequence, compareSoak, judge, judgeCounter, holdWaitMs, judgeQuit, judgeSoak, judgeWindowPoint, judgeNoteBeside, scenarioOutcome, isMain, sideCommands, vantageCommands, boxWithin, runScenarioIfMain, scenarioOptions, scenarioRun, platformSkip, templateScenarioFiles, probeChoices, withSideCvars, withEverySideCvars, matrixSets, matrixAdjust, portAdjust, launchRenderer, sideAdjust, webgpuOptions, openglOptions, apiOptions, noUzdoomAdjust, judgedAgainstUzdoom, scenarioApiPasses, launchBackendApi, writeTemplateFile, writeFileOnce, readScenarioTimes, writeScenarioTimes, FILL_CHECK, WEBGPU_CEILING, OPENGL_CEILING, UZDOOM_VS_OURS, ComputeMatchedSides, ComputeUzdoomSide, uzdoomVsOurs, grab, TWIN_FRAME_CLOCK, sideApi, sideApiArgs, assertLaunchMode, firstConfigs, quickAdjust, workerPort, WORKER_PORT_SPAN, suiteJobs, DEFAULT_SUITE_JOBS, runPool, scenarioBeside, compareHosted, ComputeOursPinnedTics } from "../src/template.mjs";
 import { pathToFileURL, fileURLToPath } from "node:url";
-import { OURS_BESIDE_UZDOOM, HOLD_TICS, PINNED_HOLD_TICS, PINNED_SETTLE_TICS } from "../src/uzdoomvantage.mjs";
+import { OURS_BESIDE_UZDOOM, HOLD_TICS, PINNED_SETTLE_TICS } from "../src/uzdoomvantage.mjs";
 import { encodePNG } from "../src/pngcore.mjs";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -864,7 +864,7 @@ test("a pinned grab pauses, and refuses a map already past its pinned tic", asyn
   assert.deepEqual(calls, ["sim.pause", "sim.tic"]);
 });
 
-test("a pinned grab holds a tic less after standing, as UZDoom's netevent stands its player a tic after its wait starts", async () => {
+test("a pinned grab holds the whole hold after standing, as UZDoom's handler stands its player the tic its wait starts", async () => {
   const steps = [];
   const c = { waitEvent: async () => {}, onEvent: () => { throw new Error("stop"); }, rpc: async (m, a) => {
     if (m === "sim.tic") return { leveltime: 100 };
@@ -873,6 +873,5 @@ test("a pinned grab holds a tic less after standing, as UZDoom's netevent stands
     throw new Error("stop");
   } };
   await assert.rejects(grab(c, "x.exe", "t_a", { x: 0, y: 0 }, {}, 100), /stop/);
-  assert.deepEqual(steps, [PINNED_HOLD_TICS]);
-  assert.equal(PINNED_HOLD_TICS, HOLD_TICS - 1);
+  assert.deepEqual(steps, [HOLD_TICS]);
 });

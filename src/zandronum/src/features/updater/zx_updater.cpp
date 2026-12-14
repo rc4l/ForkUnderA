@@ -117,7 +117,7 @@ void DrainLog()
 	switch (v)
 	{
 	case 0: Printf("update check: up to date\n"); break;
-	case 1: Printf("update check: a newer ZandroX release is available (%s)\n", Tag()); break;
+	case 1: Printf("update check: a newer FUA release is available (%s)\n", Tag()); break;
 	case 2: Printf("update check: could not reach the update server\n"); break;
 	case 3: Printf("update check: could not read the release info\n"); break;
 	}

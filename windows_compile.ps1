@@ -332,6 +332,15 @@ $catalogue = Join-Path $ScriptRoot "catalogue"
 if (-not (Test-Path $catalogue)) { throw "catalogue/ missing -- the HOST tab would have nothing to offer" }
 Copy-Item $catalogue $DistDir -Recurse -Force
 
+# [Doruk-Aksoy] The soundfont FluidSynth plays MIDI with ($PROGDIR/soundfonts), required since ZMusic finds no other.
+if (-not (Test-Path (Join-Path $ScriptRoot "tools\soundfonts\GeneralUser-GS.sf2"))) { throw "tools/soundfonts/GeneralUser-GS.sf2 missing -- MIDI would have no soundfont" }
+$SoundfontDir = Join-Path $DistDir "soundfonts"
+New-Item -ItemType Directory -Force -Path $SoundfontDir | Out-Null
+Copy-Item (Join-Path $ScriptRoot "tools\soundfonts\GeneralUser-GS*") $SoundfontDir\
+# [Doruk-Aksoy] The FM banks the ADL and OPN synths can pick ($PROGDIR/fm_banks), as UZDoom ships them.
+New-Item -ItemType Directory -Force -Path (Join-Path $DistDir "fm_banks") | Out-Null
+Copy-Item (Join-Path $ScriptRoot "tools\fm_banks\*") (Join-Path $DistDir "fm_banks") -Include *.wopl, *.wopn, *.txt
+
 # [Doruk-Aksoy] The modding docs site (docs/index.html), so every download carries the reference for its own build.
 $docs = Join-Path $DistDir "docs"
 if (Test-Path $docs) { Remove-Item -Recurse -Force $docs }

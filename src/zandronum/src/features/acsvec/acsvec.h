@@ -16,6 +16,9 @@ namespace zx { namespace acsvec {
 // [Doruk-Aksoy] Runs one fua_Vec call for the module whose code made it, returning the first result and writing the rest to cells 0 onward of its channel array.
 int CallVecFunction(FBehavior* module, const int32_t* args, int argCount);
 
+// [Doruk-Aksoy] Writes count values to cells 0 onward of the map array in map variable channel of module, where zt-bcc reads a vector's other parts back; a channel out of range writes nothing.
+void WriteChannel(FBehavior* module, int channel, const int32_t* values, int count);
+
 }} // namespace zx::acsvec
 
 #endif

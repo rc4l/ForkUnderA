@@ -3159,6 +3159,8 @@ void SERVER_SendFullUpdate( ULONG ulClient )
 	// Tell clients the found/total item/secrets count.
 	if ( GAMEMODE_GetCurrentFlags() & GMF_COOPERATIVE )
 	{
+		// [Doruk-Aksoy] The joiner spawns the dead as corpses, which count no kill, so it takes the map's count.
+		SERVERCOMMANDS_SetMapNumKilledMonsters( ulClient, SVCF_ONLYTHISCLIENT );
 		SERVERCOMMANDS_SetMapNumFoundItems( ulClient, SVCF_ONLYTHISCLIENT );
 		SERVERCOMMANDS_SetMapNumTotalItems( ulClient, SVCF_ONLYTHISCLIENT );
 		SERVERCOMMANDS_SetMapNumFoundSecrets( ulClient, SVCF_ONLYTHISCLIENT );
@@ -4003,6 +4005,11 @@ void SERVER_UpdateActorProperties( AActor *pActor, ULONG ulClient )
 	// [Doruk-Aksoy] features/thru-bits: and passes through what the server's actor does.
 	if ( pActor->ThruBits != pActor->GetDefault( )->ThruBits )
 		SERVERCOMMANDS_SetThingProperty( pActor, APROP_FUA_ThruBits, ulClient, SVCF_ONLYTHISCLIENT );
+	// [Doruk-Aksoy] And bounces a missile with the server's factors.
+	if ( pActor->Ext().bouncefactor != pActor->GetDefault( )->Ext().bouncefactor )
+		SERVERCOMMANDS_SetThingProperty( pActor, APROP_FUA_BounceFactor, ulClient, SVCF_ONLYTHISCLIENT );
+	if ( pActor->Ext().wallbouncefactor != pActor->GetDefault( )->Ext().wallbouncefactor )
+		SERVERCOMMANDS_SetThingProperty( pActor, APROP_FUA_WallBounceFactor, ulClient, SVCF_ONLYTHISCLIENT );
 	// [MGOOOOOO] features/burrow: and burrows a bouncer on the server's properties.
 	for ( int property = APROP_FUA_BurrowDistance; property <= APROP_FUA_BurrowCount; property++ )
 		if ( zx::burrow::GetProperty( pActor, property ) != zx::burrow::GetProperty( pActor->GetDefault( ), property ))

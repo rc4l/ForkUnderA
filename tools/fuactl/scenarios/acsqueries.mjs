@@ -11,17 +11,19 @@ import { FN as HANDLES, logged } from "./acshandles.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 export const FN = { ...HANDLES, GetField: 24030, QueryCreate: 24040, QueryFree: 24041, QueryClear: 24042, QueryFilter: 24043, QuerySort: 24044,
-  FindActors: 24045, FindActorsOfClass: 24046, FoundActor: 24047, FoundCount: 24048 };
+  FindActors: 24045, FindActorsOfClass: 24046, FoundActor: 24047, FoundCount: 24048, FoundTotal: 24049 };
 export const FQ = { CLASS: 1, NOTCLASS: 2, ALIVE: 3, DEAD: 4, MONSTER: 5, PLAYER: 6, MISSILE: 7, SHOOTABLE: 8, FLAG: 9, TID: 10, FRIENDLY: 11,
-  HOSTILE: 12, SIGHT: 13, EXCLUDE: 14, FLAT: 15, EDGES: 16, NONE: 0, NEAREST: 32, FARTHEST: 33 };
+  HOSTILE: 12, SIGHT: 13, EXCLUDE: 14, FLAT: 15, EDGES: 16, CENTRE: 17, NONE: 0, NEAREST: 32, FARTHEST: 33 };
 const TAGS = ["q1", "c1", "c2", "l1", "h1", "x1", "s1", "s2", "n1"];
-// [Doruk-Aksoy] q0 and q2 are netacsqueries' own.
-export const STRINGS = [...TAGS, " ", "tid", "ExplosiveBarrel", "Clip", "Ammo", "BulletPuff", "SHOOTABLE", "NOSUCHFLAG", "NoSuchClass", "q0", "q2"];
+// [Doruk-Aksoy] q0 and q2 are netacsqueries' own; r1 and r2 the centre shape's and the cap's, added last so earlier numbers keep.
+export const STRINGS = [...TAGS, " ", "tid", "ExplosiveBarrel", "Clip", "Ammo", "BulletPuff", "SHOOTABLE", "NOSUCHFLAG", "NoSuchClass", "q0", "q2", "r1", "r2", "HealthBonus"];
 const S = Object.fromEntries(STRINGS.map((s, i) => [s, i]));
 // [Doruk-Aksoy] Things by tid: barrels A-E (E on a platform, D in a closed room), a zombieman, a killed and a live imp, two friends in D's room, a clip.
 export const TID = { A: 11, B: 12, C: 13, D: 14, E: 15, ZOMBIE: 21, DEADIMP: 22, FRIEND1: 23, FRIEND2: 24, IMP: 25, CLIP: 26, PUFF: 30 };
 // [Doruk-Aksoy] Globals: the player's, E's and the first friend's handles, then each script's query ids and the resume flag.
-export const G = { PLAYER: 0, E: 1, FRIEND1: 2, Q: 3, HELD: 4, RESUME: 5, Q2: 7, SAVED: 8, FREED: 9 };
+export const G = { PLAYER: 0, E: 1, FRIEND1: 2, Q: 3, HELD: 4, RESUME: 5, Q2: 7, SAVED: 8, FREED: 9, RQ: 11, SPAWNED: 12 };
+// [Doruk-Aksoy] The cap script's actors: more than a query keeps.
+export const CAP = { TID: 40, COUNT: 1030 };
 const LSPEC3 = 6, GT = 22;
 
 const fx = (n) => n * 65536;
@@ -31,6 +33,7 @@ export const keep = (n, words) => [...words, PCD.ASSIGNGLOBALVAR, n];
 export const run = (...calls) => calls.flatMap((c) => [...c, PCD.DROP]);
 const tidOf = (h) => fn("GetField", h, S.tid);
 export const find = (q, x, y, z, r) => fn("FindActors", q, fx(x), fx(y), fx(z), fx(r));
+const findRaw = (q, x, y, z, raw) => fn("FindActors", q, fx(x), fx(y), fx(z), raw);
 const ofClass = (q, cls, ...rest) => fn("FindActorsOfClass", q, S[cls], ...rest);
 export const filter = (q, ...args) => fn("QueryFilter", q, ...args);
 
@@ -40,7 +43,7 @@ function logWords(tag, values) {
 }
 export const logScript = (tag, values, before = [], after = []) => [...before, ...logWords(tag, values), ...after, PCD.TERMINATE];
 
-const q = global(G.Q), q2 = global(G.Q2), BIG = [1024, 512, 0, 4000];
+const q = global(G.Q), q2 = global(G.Q2), rq = global(G.RQ), BIG = [1024, 512, 0, 4000];
 export const ROOM1 = [512, 512, 0, 2000];
 
 export const SCRIPTS = {
@@ -96,16 +99,38 @@ export const SCRIPTS = {
   // [Doruk-Aksoy] Waits for the resume flag holding a sorted query, across a savegame; a freed id is kept to test the id counter.
   7: [PCD.PUSHNUMBER, 1, PCD.ASSIGNGLOBALVAR, G.RESUME, PCD.TERMINATE],
   8: logScript("n1", [[...fn("QueryCreate"), ...global(G.FREED), GT]]),
+  // [Doruk-Aksoy] FQ_CENTRE: barrel A (height 42, middle 21) measured to its middle, exactly on the range and one unit inside it; then totals past a sort's max.
+  12: logScript("r1", [
+    [...keep(G.RQ, fn("QueryCreate")), ...run(filter(rq, FQ.CLASS, S.ExplosiveBarrel)), ...find(rq, 300, 300, 21, 1)], // 0: its feet are 21 below
+    [...run(filter(rq, FQ.CENTRE)), ...find(rq, 300, 300, 21, 1)], tidOf(fn("FoundActor", rq, 0)), // 1, A
+    findRaw(rq, 300, 300, 41, fx(20)), findRaw(rq, 300, 300, 41, fx(20) - 1), // 1 on the range, 0 a unit short
+    [...run(filter(rq, FQ.FLAT)), ...find(rq, 300, 300, 500, 1)], // 1: FQ_2D drops height
+    [...run(fn("QueryClear", rq), filter(rq, FQ.CLASS, S.ExplosiveBarrel), fn("QuerySort", rq, FQ.NEAREST, 2)), ...find(rq, ...BIG)], fn("FoundTotal", rq), // 2 of 5
+    [...run(find(rq, 300, 300, 0, -1)), ...fn("FoundTotal", rq)], // 0 after a refused search
+  ]),
 };
+
+// [Doruk-Aksoy] Script 13 spawns CAP.COUNT bonuses in a loop, so it is built with jump labels from its word `at` in the lump: a query keeps 1024 of them, and its total says how many there were.
+export function capScript(at) {
+  const s = new AcsScript();
+  s.emit(PCD.PUSHNUMBER, 0, PCD.ASSIGNGLOBALVAR, G.SPAWNED);
+  s.label("spawn").emit(...run(callFunc(ACSF.SpawnForced, [S.HealthBonus, fx(150), fx(150), 0, CAP.TID, 0])),
+    ...global(G.SPAWNED), PCD.PUSHNUMBER, 1, PCD.ADD, PCD.ASSIGNGLOBALVAR, G.SPAWNED, ...global(G.SPAWNED), PCD.PUSHNUMBER, CAP.COUNT, PCD.LT).jump(PCD.IFGOTO, "spawn");
+  const capQ = [...keep(G.RQ, fn("QueryCreate")), ...run(filter(rq, FQ.TID, CAP.TID)), ...find(rq, 150, 150, 0, 64)];
+  s.emit(...logWords("r2", [capQ, fn("FoundTotal", rq), fn("FoundCount", rq)]), PCD.PUSHNUMBER, CAP.TID, PCD.LSPEC1, SPECIAL.Thing_Remove, PCD.TERMINATE);
+  return s.words(at);
+}
 
 // [Doruk-Aksoy] Script 6 waits in a loop, so it is built with jump labels; it goes first in the lump so its offsets start at 0.
 export function waitingScript() {
   const s = new AcsScript();
-  s.emit(...keep(G.SAVED, fn("QueryCreate")), ...run(fn("QuerySort", global(G.SAVED), FQ.NEAREST)),
+  s.emit(...keep(G.SAVED, fn("QueryCreate")), ...run(fn("QuerySort", global(G.SAVED), FQ.NEAREST, 3)),
     ...keep(G.FREED, fn("QueryCreate")), ...run(fn("QueryFree", global(G.FREED))),
     ...logWords("s1", [ofClass(global(G.SAVED), "ExplosiveBarrel", 1, fx(700), fx(300), 0), tidOf(fn("FoundActor", global(G.SAVED), 0))]));
   s.label("wait").emit(...global(G.RESUME)).jump(PCD.IFGOTO, "done").emit(PCD.DELAYDIRECT, 1).jump(PCD.GOTO, "wait");
-  s.label("done").emit(...logWords("s2", [fn("FoundCount", global(G.SAVED)), tidOf(fn("FoundActor", global(G.SAVED), 0)), tidOf(fn("FoundActor", global(G.SAVED), 3))]), PCD.TERMINATE);
+  // [Doruk-Aksoy] The sort keeps 3 of 4 barrels, so a total of 4 after the load is the saved one, not the result count.
+  s.label("done").emit(...logWords("s2", [fn("FoundCount", global(G.SAVED)), tidOf(fn("FoundActor", global(G.SAVED), 0)), tidOf(fn("FoundActor", global(G.SAVED), 2)),
+    fn("FoundTotal", global(G.SAVED))]), PCD.TERMINATE);
   return s.words(0);
 }
 
@@ -127,7 +152,8 @@ export function buildAcsQueriesPk3({ withScripts = (s) => s, withMap = () => {} 
   m.thing({ x: 600, y: 150, angle: 0, type: THING.Clip, id: TID.CLIP });
   withMap(m);
   const scripts = withScripts([{ code: waitingScript(), type: SCRIPT.CLOSED, number: 6 },
-    ...Object.entries(SCRIPTS).map(([number, code]) => ({ code, type: SCRIPT.CLOSED, number: Number(number) }))]);
+    ...Object.entries(SCRIPTS).map(([number, code]) => ({ code, type: SCRIPT.CLOSED, number: Number(number) })),
+    { code: (at) => capScript(at), type: SCRIPT.CLOSED, number: 13 }]);
   return pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", m, { behavior: acsScripts(scripts, STRINGS) })) }]);
 }
 
@@ -139,9 +165,11 @@ export const WANT = {
   l1: [16, 0, 0],
   h1: [5],
   x1: [0, 0, 0],
-  s1: [4, TID.C],
-  s2: [4, TID.C, TID.D],
+  s1: [3, TID.C],
+  s2: [3, TID.C, TID.E, 4],
   n1: [1],
+  r1: [0, 1, TID.A, 1, 0, 1, 2, 5, 0],
+  r2: [1024, CAP.COUNT, 1024],
 };
 
 // [Doruk-Aksoy] What is wrong with each log: the values that differ from `want` (WANT, or a scenario's own tags and answers), by index; null means any positive value and undefined a value not judged.
@@ -172,7 +200,7 @@ export async function judgeLaunch(c, inst, label) {
   await cap.waitTics(c, 10);
   await exec("puke 9");
   await cap.waitTics(c, 5);
-  const logs = { q1: await exec("puke 1"), h1: await exec("puke 4"), x1: await exec("puke 5"), l1: await exec("puke 3") };
+  const logs = { q1: await exec("puke 1"), h1: await exec("puke 4"), x1: await exec("puke 5"), l1: await exec("puke 3"), r1: await exec("puke 12"), r2: await exec("puke 13") };
   const c12 = await exec("puke 2");
   await cap.waitTics(c, 5);
   logs.c1 = c12;
@@ -186,7 +214,7 @@ export async function judgeLaunch(c, inst, label) {
   logs.s2 = await exec("puke 7");
   logs.n1 = await exec("puke 8");
   const faults = judgeQueries(logs);
-  return { line: faults.length ? `FAIL ${label}: ${faults.join("; ")}` : `PASS ${label}: ${WANT.q1.length + WANT.c1.length} queries found what each filter keeps, sorted and capped, stopped at 16 with one warning, refused another script's and a freed id, and resumed across a savegame`, failed: faults.length ? 1 : 0 };
+  return { line: faults.length ? `FAIL ${label}: ${faults.join("; ")}` : `PASS ${label}: ${WANT.q1.length + WANT.c1.length + WANT.r1.length} queries found what each filter keeps, FQ_CENTRE to the middle, sorted and capped with their totals, stopped at 16 with one warning, refused another script's and a freed id, and resumed across a savegame with the total`, failed: faults.length ? 1 : 0 };
 }
 
 runScenarioIfMain(import.meta.url, () => ({ name: "acsqueries", wad: buildAcsQueriesPk3(), maps: ["MAP01"], sides: SIDES, judgeLaunch }), compareEachLaunch);

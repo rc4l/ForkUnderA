@@ -11,6 +11,7 @@
 enum
 {
 	ZX_CHAN_AUTO       = 0,
+	ZX_CHAN_FORGETTABLE = 4,      // [Doruk-Aksoy] internal: forgotten once it stops
 	ZX_CHAN_EVICTED    = 2,       // [Doruk-Aksoy] internal: no voice
 	ZX_CHAN_LISTENERZ  = 8,
 	ZX_CHAN_MAYBE_LOCAL = 16,
@@ -20,7 +21,11 @@ enum
 	ZX_CHAN_NOSTOP     = 4096,
 	ZX_CHAN_OVERLAP    = 8192,
 	ZX_CHAN_LOCAL      = 16384,
+	ZX_CHAN_TRANSIENT  = 0x8000,
+	ZX_CHAN_FORCE      = 0x10000,
 	ZX_CHAN_SINGULAR   = 0x20000,
+	ZX_CHAN_RUMBLE     = 0x40000,
+	ZX_CHAN_NORUMBLE   = 0x80000,
 	ZX_CHAN_QUEUED     = 0x100000,   // [Doruk-Aksoy] internal: started by a tic on the game thread, waiting for its voice
 };
 
@@ -42,6 +47,12 @@ bool ComputeCountsTowardLimit(int chanflags, bool countQueued);
 
 // [Doruk-Aksoy] uzdoom@acfe82b9a8: whether a sound starts only while no copy plays, by SNDINFO's $singular or CHANF_SINGULAR.
 bool ComputeIsSingular(bool sfxSingular, int chanflags);
+
+// [Doruk-Aksoy] Whether paused sound refuses a start: a one-shot does unless it is a UI, CHAN_NOPAUSE or CHAN_FORCE sound.
+bool ComputePauseBlocksStart(int chanflags, bool soundPaused);
+
+// [Doruk-Aksoy] Whether a savegame records a playing channel: not a forgettable, UI or CHAN_TRANSIENT one.
+bool ComputeChannelSaved(int chanflags);
 
 // [Doruk-Aksoy] Whether a channel on entChannel playing orgId answers a question about slot (0 any) and soundId (0 or less any).
 bool ComputeChannelPlays(int slot, int soundId, int entChannel, int orgId);

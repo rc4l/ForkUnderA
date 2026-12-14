@@ -463,6 +463,11 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		body += ",\"compatflags\":" + I( i_compatflags ) + ",\"compatflags2\":" + I( i_compatflags2 );
 		// [Doruk-Aksoy] The level's monster count, which compat_nocountlost changes.
 		body += ",\"totalmonsters\":" + I( level.total_monsters );
+		// [Doruk-Aksoy] The level's kills and each player's own tally (-1 for an empty slot), which a netgame's server owns and sends.
+		body += ",\"killedmonsters\":" + I( level.killed_monsters ) + ",\"killcounts\":[";
+		for ( int p = 0; p < MAXPLAYERS; ++p )
+			body += std::string( p ? "," : "" ) + I( playeringame[p] ? players[p].killcount : -1 );
+		body += "]";
 		// [Doruk-Aksoy] The map's MAPINFO brightfog (-1 when it leaves it to the player) and the one in effect, for MAPINFO parity tests.
 		body += ",\"mapbrightfog\":" + I( glset.map_brightfog ) + ",\"brightfog\":" + B( glset.brightfog );
 		// [Doruk-Aksoy] The walk and run moves the player sends, which GAMEINFO's normforwardmove and normsidemove set (features/gameinfo-movespeed).
@@ -906,6 +911,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 					r.members.set = true;
 					r.members.speed = FIXED2DBL( mo->Speed ); r.members.friction = FIXED2DBL( mo->Friction );
 					r.members.maxStepHeight = FIXED2DBL( mo->MaxStepHeight ); r.members.maxDropOffHeight = FIXED2DBL( mo->MaxDropOffHeight );
+					r.members.bounceFactor = FIXED2DBL( mo->Ext().bouncefactor ); r.members.wallBounceFactor = FIXED2DBL( mo->Ext().wallbouncefactor );
 					r.members.special = mo->special; r.members.reactionTime = mo->reactiontime;
 					for ( int i = 0; i < 5; ++i ) r.members.args[i] = mo->args[i];
 				}

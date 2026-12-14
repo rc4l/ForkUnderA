@@ -15,13 +15,13 @@ namespace zx { namespace mbf21 {
 inline fixed_t GetMBFBounceFactor (const AActor *actor)
 {
 	return fixed_t::FromRaw (ComputeMbfBounceFactor (!!(actor->BounceFlags & BOUNCE_DEH), !!(actor->flags & MF_NOGRAVITY), !!(actor->flags & MF_FLOAT),
-		!!(actor->flags & MF_DROPOFF), actor->Cls().bouncefactor.Raw ()));
+		!!(actor->flags & MF_DROPOFF), actor->Ext().bouncefactor.Raw ()));
 }
 
 // [Doruk-Aksoy] A wall or actor bounce's factor: MBF's for a DeHackEd bounce, else the actor's own.
 inline fixed_t GetWallBounceFactor (const AActor *actor)
 {
-	return fixed_t::FromRaw (ComputeWallBounceFactor (!!(actor->BounceFlags & BOUNCE_DEH), !!(actor->flags & MF_NOGRAVITY), actor->Cls().wallbouncefactor.Raw ()));
+	return fixed_t::FromRaw (ComputeWallBounceFactor (!!(actor->BounceFlags & BOUNCE_DEH), !!(actor->flags & MF_NOGRAVITY), actor->Ext().wallbouncefactor.Raw ()));
 }
 
 // [Doruk-Aksoy] Whether a walker may rise to a ledge: CANJUMP, or an MBF bouncer that thinks and floats.
