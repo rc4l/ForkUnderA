@@ -1341,6 +1341,7 @@ static zx::decorateuzdoom::EqOperand EqOperandOf(int type)
 	case VAL_Sound:		return zx::decorateuzdoom::kEqSound;
 	case VAL_Color:		return zx::decorateuzdoom::kEqColor;
 	case VAL_Object:	return zx::decorateuzdoom::kEqObject;
+	case VAL_State:		return zx::decorateuzdoom::kEqState;
 	default:			return zx::decorateuzdoom::kEqOther;
 	}
 }

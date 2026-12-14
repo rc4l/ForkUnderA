@@ -1393,6 +1393,60 @@ actor TrailWisp
     }
 }
 </code></pre>
+<h2 id="actor-methods">Actor methods</h2>
+<p>UZDoom's DECORATE calls Actor's own functions as well as its action functions. These work in an expression, in a <code>{ }</code> block and as a frame's action. Each argument is read as UZDoom reads it: a class, name, sound or colour may be a bare word, so <code>FindInventory(RedCard)</code> is <code>FindInventory(&quot;RedCard&quot;)</code>, and a method with no arguments may drop its parentheses.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Gives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GetPointer(int aaptr)</code></td>
+<td>The actor an <code>AAPTR_</code> selector picks, or nothing</td>
+</tr>
+<tr>
+<td><code>FindInventory(class&lt;Inventory&gt; itemtype, bool subclass = false)</code></td>
+<td>The item of that class it carries, or one of a subclass</td>
+</tr>
+<tr>
+<td><code>FirstInv()</code></td>
+<td>The first item it carries that shows in the inventory bar</td>
+</tr>
+<tr>
+<td><code>AimTarget()</code></td>
+<td>What its autoaim would lock onto straight ahead</td>
+</tr>
+<tr>
+<td><code>RoughMonsterSearch(int distance, bool onlyseekable = false, bool frontonly = false, double fov = 0)</code></td>
+<td>A monster or player it may attack within <code>distance</code> blockmap blocks, as seeker missiles find one</td>
+</tr>
+<tr>
+<td><code>FindState(statelabel st, bool exact = false)</code>, <code>FindStateByString(string st, bool exact = false)</code></td>
+<td>Its state of that label; as a frame's action, the state is jumped to</td>
+</tr>
+</tbody>
+</table>
+<p>An actor, item, state, line, sector or player is a value that tests true when it is something and compares with <code>==</code> and <code>!=</code>. The pointer fields read the same way: <code>target</code>, <code>master</code>, <code>tracer</code>, <code>lastenemy</code>, <code>LastHeard</code>, <code>LastLookActor</code>, <code>goal</code>, <code>Poisoner</code>, <code>BlockingMobj</code>, <code>BlockingLine</code>, <code>Inv</code>, <code>Player</code>, <code>CurSector</code>, <code>floorsector</code>, <code>ceilingsector</code> and <code>snext</code>. <code>DamageSource</code>, <code>Alternative</code>, <code>MovementBlockingLine</code>, <code>Blocking3DFloor</code>, <code>BlockingCeiling</code> and <code>BlockingFloor</code> always read as nothing.</p>
+<pre><code>// A key door's guard that opens up for whoever carries the red card and is its master.
+actor CardGuard
+{
+    States
+    {
+    Spawn:
+        TNT1 A 5 A_JumpIf(target &amp;&amp; target == GetPointer(AAPTR_MASTER) &amp;&amp; FindInventory(RedCard), &quot;Open&quot;)
+        Loop
+    Open:
+        TNT1 A 0 { if (RoughMonsterSearch(4, false, false, 90)) { return state(&quot;Spawn&quot;); } return state(&quot;&quot;); }
+        TNT1 A 0 FindState(&quot;Gone&quot;)
+    Gone:
+        TNT1 A -1
+        Stop
+    }
+}
+</code></pre>
 <h2 id="anonymous-functions">Anonymous functions</h2>
 <p>A frame's action can be a <code>{ }</code> block of statements instead of one call, as in UZDoom.</p>
 <table>
@@ -2697,7 +2751,7 @@ UZDoom stops loading on one.</li>
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="../decorate/A_JumpIfInput.html"><span>Previous</span>A_JumpIfInput</a><a class="pn next" href="../decorate/ThruBits.html"><span>Next</span>ThruBits</a></nav>
     <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/decorate/UZDoom_features.html">Page source</a></footer>
   </main>
-  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#expressions">Expressions</a></li><li class="l2"><a href="#functions-and-parameters">Functions and parameters</a></li><li class="l3"><a href="#chasing-wandering-explosions-and-raising">Chasing, wandering, explosions and raising</a></li><li class="l3"><a href="#giving-to-everything-around">Giving to everything around</a></li><li class="l3"><a href="#weapons-and-missiles">Weapons and missiles</a></li><li class="l3"><a href="#inventory-morphing-and-monsters">Inventory, morphing and monsters</a></li><li class="l3"><a href="#sounds-the-view-and-the-status-bar">Sounds, the view and the status bar</a></li><li class="l3"><a href="#attached-lights">Attached lights</a></li><li class="l3"><a href="#changing-models">Changing models</a></li><li class="l3"><a href="#warping-and-particles">Warping and particles</a></li><li class="l2"><a href="#anonymous-functions">Anonymous functions</a></li><li class="l2"><a href="#properties">Properties</a></li><li class="l3"><a href="#movement-items-and-powerups">Movement, items and powerups</a></li><li class="l3"><a href="#the-view-weapons-and-drawing">The view, weapons and drawing</a></li><li class="l2"><a href="#flags">Flags</a></li><li class="l3"><a href="#item-and-weapon-flags">Item and weapon flags</a></li><li class="l2"><a href="#differences-from-uzdoom">Differences from UZDoom</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#expressions">Expressions</a></li><li class="l2"><a href="#functions-and-parameters">Functions and parameters</a></li><li class="l3"><a href="#chasing-wandering-explosions-and-raising">Chasing, wandering, explosions and raising</a></li><li class="l3"><a href="#giving-to-everything-around">Giving to everything around</a></li><li class="l3"><a href="#weapons-and-missiles">Weapons and missiles</a></li><li class="l3"><a href="#inventory-morphing-and-monsters">Inventory, morphing and monsters</a></li><li class="l3"><a href="#sounds-the-view-and-the-status-bar">Sounds, the view and the status bar</a></li><li class="l3"><a href="#attached-lights">Attached lights</a></li><li class="l3"><a href="#changing-models">Changing models</a></li><li class="l3"><a href="#warping-and-particles">Warping and particles</a></li><li class="l2"><a href="#actor-methods">Actor methods</a></li><li class="l2"><a href="#anonymous-functions">Anonymous functions</a></li><li class="l2"><a href="#properties">Properties</a></li><li class="l3"><a href="#movement-items-and-powerups">Movement, items and powerups</a></li><li class="l3"><a href="#the-view-weapons-and-drawing">The view, weapons and drawing</a></li><li class="l2"><a href="#flags">Flags</a></li><li class="l3"><a href="#item-and-weapon-flags">Item and weapon flags</a></li><li class="l2"><a href="#differences-from-uzdoom">Differences from UZDoom</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
 </div>
 <script src="../assets/search.js"></script>
 <script src="../assets/app.js"></script>

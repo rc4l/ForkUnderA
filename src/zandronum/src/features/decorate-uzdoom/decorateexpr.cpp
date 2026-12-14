@@ -26,6 +26,7 @@
 #include "features/decorate-uzdoom/computation/checks_compute.h"
 #include "features/decorate-uzdoom/computation/decorateexpr_compute.h"
 #include "features/decorate-uzdoom/computation/decoratemath_compute.h"
+#include "features/decorate-methods/methods.h"
 
 namespace zx { namespace decorateuzdoom {
 
@@ -671,7 +672,7 @@ FxExpression *CreateJumpOffset(FxExpression *index, const FScriptPosition &pos)
 
 bool IsActorMethodName(FName name)
 {
-	return FindQuery(name) != NULL || ComputeIsOldActorMethod(name.GetChars());
+	return FindQuery(name) != NULL || ComputeIsOldActorMethod(name.GetChars()) || zx::decoratemethods::IsMethodName(name);
 }
 
 FxExpression *CreateGlobalCall(FName name, FArgumentList *args, const FScriptPosition &pos)
@@ -683,7 +684,8 @@ FxExpression *CreateGlobalCall(FName name, FArgumentList *args, const FScriptPos
 		return new FxUZDoomMath(name, args, pos, math);
 	if (const QuerySpec *q = FindQuery(name))
 		return new FxUZDoomQuery(name, args, pos, q);
-	return NULL;
+	// [Doruk-Aksoy] features/decorate-methods: UZDoom's Actor methods, declared as its .zs files declare them.
+	return zx::decoratemethods::CreateMethodCall(name, args, pos);
 }
 
 }} // namespace zx::decorateuzdoom

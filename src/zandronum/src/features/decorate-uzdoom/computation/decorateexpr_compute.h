@@ -19,6 +19,7 @@ enum EqOperand
 	kEqSound,
 	kEqColor,
 	kEqObject,	// [Doruk-Aksoy] A pointer: self, invoker or stateinfo.
+	kEqState,	// [Doruk-Aksoy] A state, such as FindState gives.
 	kEqOther,
 };
 
