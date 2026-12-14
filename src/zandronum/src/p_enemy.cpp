@@ -3864,8 +3864,9 @@ void P_TossItem (AActor *item)
 	}
 	else
 	{
-		item->velx = pr_dropitem.Random2() << 8;
-		item->vely = pr_dropitem.Random2() << 8;
+		// [Doruk-Aksoy] uzdoom@a8e7a7c9c9 TossItem adds to what the item already moves by, as DECORATE's TossItem needs.
+		item->velx += pr_dropitem.Random2() << 8;
+		item->vely += pr_dropitem.Random2() << 8;
 		item->velz = FRACUNIT*5 + (pr_dropitem() << 10);
 
 		// [EP] The server should inform the clients having enough bandwidth.

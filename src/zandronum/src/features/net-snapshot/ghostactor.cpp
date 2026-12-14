@@ -95,6 +95,8 @@
 
 using namespace zx::netsnapshot;
 
+static void cos_RunEntryScripts(AActor* pCopy, FState* pState);
+
 // Master enable for ghost mirroring; GhostsFromNetwork turns it on.
 CVAR(Bool, fua_csnap_ghosts, false, 0)
 
@@ -1591,6 +1593,7 @@ void zx::netsnapshot::CosmeticEvents(BYTESTREAM_s* pByteStream)
 					++g_cosBadState;
 				else
 				{
+					cos_RunEntryScripts(pCopy, pState);
 					const unsigned int owedNext = g_cosOwedNext;
 					g_cosOwedNext = age;
 					const bool bAlive = pCopy->SetState(pState, (g.extras & SNAP_COSX_ACTED) != 0);
@@ -4226,18 +4229,74 @@ static void ms_VerdictLog(const AActor* pActor, FState* pState, const char* pszV
 		(int)QStateForState(pActor->GetClass(), pState), ageTics, NewestGameTic());
 }
 
-// [Doruk-Aksoy] The A_ClientsideACSExecute frames the server ran entering pEntry to reach pWire through zero-tic states, the entry's own only when it ran its action; false when the chain does not land there.
-static bool ms_EntryScripts(FState* pEntry, const FState* pWire, bool bOwnAction, TArray<FState*>& out)
+// [Doruk-Aksoy] The A_ClientsideACSExecute frames the server ran entering pEntry to reach pWire through zero-tic states and, with bJumps, the jumps their actions name (the entry's own only when it ran its action, pWire's only with bWireOwn); false when no path lands there.
+static bool ms_EntryScripts(const PClass* pType, FState* pEntry, const FState* pWire, bool bOwnAction, bool bWireOwn, bool bJumps, TArray<FState*>& out)
 {
-	SnapMsEntryStep step = SNAP_MS_STEP_PASSES;
-	for (int n = 0; (pEntry != NULL) && (step == SNAP_MS_STEP_PASSES); ++n)
+	enum { kNodes = SNAP_MS_ENTRY_STEPS, kJumps = SNAP_MS_ENTRY_STEPS * SNAP_JUMP_TARGETS };
+	FState* states[kNodes];
+	SnapEntryNode nodes[kNodes];
+	int jumps[kJumps];
+	int count = 0, jumpTotal = 0;
+	// [Doruk-Aksoy] A state's node, added when new while there is room; the entry's own counts only once its action ran.
+	auto nodeOf = [&](FState* pState) -> int
 	{
-		if (((n > 0) || bOwnAction) && IsClientScriptState(pEntry))
-			out.Push(pEntry);
-		step = ComputeMsEntryStep(pEntry == pWire, pEntry->Tics, pEntry->TicRange, n);
-		pEntry = pEntry->GetNextState();
+		if (pState == NULL)
+			return -1;
+		for (int i = bOwnAction ? 0 : 1; i < count; ++i)
+			if (states[i] == pState)
+				return i;
+		if (count >= kNodes)
+			return -1;
+		states[count] = pState;
+		return count++;
+	};
+	states[count++] = pEntry;
+	for (int i = 0; i < count; ++i)
+	{
+		FState* const pState = states[i];
+		SnapEntryNode& n = nodes[i];
+		n.bWire = (pState == pWire);
+		n.next = -1;
+		n.firstJump = jumpTotal;
+		n.jumpCount = 0;
+		if (n.bWire)
+			continue;
+		if ((pState->Tics == 0) && (pState->TicRange == 0))
+			n.next = nodeOf(pState->GetNextState());
+		if (bJumps && ((i > 0) || bOwnAction))
+		{
+			FState* targets[SNAP_JUMP_TARGETS];
+			const int named = StateJumpTargets(pState, pType, targets, SNAP_JUMP_TARGETS);
+			for (int k = 0; (k < named) && (jumpTotal < kJumps); ++k)
+			{
+				const int at = nodeOf(targets[k]);
+				if (at >= 0)
+					jumps[jumpTotal++] = at;
+			}
+			n.jumpCount = jumpTotal - n.firstJump;
+		}
 	}
-	return step == SNAP_MS_STEP_LANDS;
+	int path[kNodes];
+	const int steps = ComputeEntryPath(nodes, count, jumps, jumpTotal, path, kNodes);
+	for (int p = 0; p < steps; ++p)
+	{
+		FState* const pState = states[path[p]];
+		if (((path[p] > 0) || bOwnAction) && ((pState != pWire) || bWireOwn) && IsClientScriptState(pState))
+			out.Push(pState);
+	}
+	return steps > 0;
+}
+
+// [Doruk-Aksoy] A cosmetic copy made in pState runs the client scripts of the chain the server's copy passed to it from its spawn, which SetState skips.
+static void cos_RunEntryScripts(AActor* pCopy, FState* pState)
+{
+	FState* const pSpawn = pCopy->SpawnState;
+	TArray<FState*> scripts;
+	if ((pSpawn == NULL) || (ms_EntryScripts(pCopy->GetClass(), pSpawn, pState, pSpawn->GetNoDelay(), false,
+		ComputeEntryFollowsJumps(true, LegacyLevel(), SNAPLEGACY_EXISTENCE), scripts) == false))
+		return;
+	for (unsigned int k = 0; k < scripts.Size(); ++k)
+		scripts[k]->CallAction(pCopy, pCopy);
 }
 
 // [Doruk-Aksoy] A new mirror runs the client scripts of the chain its first record's state ends, the spawn's (with a NoDelay frame's) or a missile's death entry's, which the server ran before the mirror came.
@@ -4248,7 +4307,8 @@ static void ms_RunEntryScripts(unsigned int id, AActor* pActor, FState* pWire, B
 		return;
 	TArray<FState*> scripts;
 	bool bDeath = false;
-	bool bLands = ms_EntryScripts(pActor->SpawnState, pWire, pActor->SpawnState->GetNoDelay(), scripts);
+	const bool bJumps = ComputeEntryFollowsJumps(false, LegacyLevel(), SNAPLEGACY_EXISTENCE);
+	bool bLands = ms_EntryScripts(pActor->GetClass(), pActor->SpawnState, pWire, pActor->SpawnState->GetNoDelay(), true, bJumps, scripts);
 	if ((bLands == false) && (pActor->GetDefault()->flags & MF_MISSILE))
 	{
 		FState* const pEntries[4] = { ms_ToldEntry(pActor), pActor->FindState(NAME_Death),
@@ -4256,7 +4316,7 @@ static void ms_RunEntryScripts(unsigned int id, AActor* pActor, FState* pWire, B
 		for (int k = 0; (k < 4) && (bLands == false); ++k)
 		{
 			scripts.Clear();
-			bLands = (pEntries[k] != NULL) && ms_EntryScripts(pEntries[k], pWire, true, scripts);
+			bLands = (pEntries[k] != NULL) && ms_EntryScripts(pActor->GetClass(), pEntries[k], pWire, true, true, bJumps, scripts);
 		}
 		bDeath = true;
 	}

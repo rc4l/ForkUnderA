@@ -8,11 +8,13 @@
 #include <cstdint>
 
 #include "actor.h"
+#include "a_pickups.h"
 #include "cmdlib.h"
 #include "doomstat.h"
 #include "features/net-session/netrole.h"
 #include "thingdef/thingdef.h"
 #include "thingdef/thingdef_exp.h"
+#include "features/decorate-methods/classmeta.h"
 #include "features/decorate-uzdoom/classprops.h"
 #include "features/decorate-uzdoom/computation/fieldreads_compute.h"
 
@@ -41,6 +43,14 @@ ExpVal Text(const char *v)
 	ExpVal r;
 	r.Type = VAL_String;
 	r.String = v != NULL ? v : "";
+	return r;
+}
+
+ExpVal Pointer(const void *v)
+{
+	ExpVal r;
+	r.Type = VAL_Object;
+	r.pointer = const_cast<void *>(v);
 	return r;
 }
 
@@ -78,7 +88,7 @@ template<fixed_t (*Prop)(const AActor *)> ExpVal ConstPropFixed(AActor *a) { ret
 
 ExpVal ExplosionRadius(AActor *a) { return Number(a->GetClass()->Meta.GetMetaInt(ACMETA_ExplosionRadius, -1)); }
 ExpVal MissileHeight(AActor *a) { return Number(FIXED2DBL(a->GetClass()->Meta.GetMetaFixed(ACMETA_MissileHeight, 32 * FRACUNIT))); }
-ExpVal CameraHeight(AActor *a) { return Number(FIXED2DBL(a->GetClass()->Meta.GetMetaFixed(AMETA_CameraHeight, FLOAT2FIXED(double(INT_MIN))))); }
+ExpVal CameraHeight(AActor *a) { return Number(zx::decoratemethods::CameraHeightOf(a->GetClass())); }
 ExpVal CameraFOVField(AActor *a) { return Number(CameraFOV(a->GetClass())); }
 ExpVal MinRespawnTicsField(AActor *a) { return Typed(VAL_Int, MinRespawnTics(a)); }
 ExpVal RespawnDiceField(AActor *a) { return Typed(VAL_Int, RespawnDice(a)); }
@@ -88,6 +98,14 @@ ExpVal BloodColorField(AActor *a) { return Typed(VAL_Color, int(ComputeBloodColo
 ExpVal FillColorField(AActor *a) { return Typed(VAL_Color, int(a->Ext().fillcolor)); }
 ExpVal RenderRadiusField(AActor *a) { return Number(a->renderradius); }
 ExpVal DontHurtShooterField(AActor *a) { return Typed(VAL_Int, a->GetClass()->Meta.GetMetaInt(ACMETA_DontHurtShooter, 0) != 0); }
+
+// [Doruk-Aksoy] uzdoom actor.zs: an object field, a line, sector or player one too, which DECORATE only tests and compares.
+template<typename T, TObjPtr<T> AActor::*F> ExpVal ObjectMember(AActor *a) { return Pointer(static_cast<T *>(a->*F)); }
+// [Doruk-Aksoy] Named, not by member pointer, since only a direct read of the block keeps its object pointers mutable.
+ExpVal LastLookActorField(AActor *a) { return Pointer(static_cast<AActor *>(a->Ext().LastLookActor)); }
+ExpVal PoisonerField(AActor *a) { return Pointer(static_cast<AActor *>(a->Ext().Poisoner)); }
+template<typename T, T *AActor::*F> ExpVal RawMember(AActor *a) { return Pointer(a->*F); }
+ExpVal NoObject(AActor *) { return Pointer(NULL); }
 
 // [Doruk-Aksoy] uzdoom actor.zs: the fields ours keeps without a DECORATE name, in its order; the rest are in the README.
 const FieldSpec kFields[] = {
@@ -167,6 +185,29 @@ const FieldSpec kFields[] = {
 	{ "MissileName", VAL_Name, MetaName<ACMETA_MissileName, NAME_None> },
 	{ "FastSpeed", VAL_Float, MetaFixed<AMETA_FastSpeed, -1> },
 	{ "PushSound", VAL_Sound, PushSoundField },
+	{ "snext", VAL_Object, RawMember<AActor, &AActor::snext> },
+	{ "Player", VAL_Object, RawMember<player_t, &AActor::player> },
+	{ "CurSector", VAL_Object, RawMember<sector_t, &AActor::Sector> },
+	{ "floorsector", VAL_Object, RawMember<sector_t, &AActor::floorsector> },
+	{ "ceilingsector", VAL_Object, RawMember<sector_t, &AActor::ceilingsector> },
+	{ "Target", VAL_Object, ObjectMember<AActor, &AActor::target> },
+	{ "Master", VAL_Object, ObjectMember<AActor, &AActor::master> },
+	{ "Tracer", VAL_Object, ObjectMember<AActor, &AActor::tracer> },
+	{ "LastHeard", VAL_Object, ObjectMember<AActor, &AActor::LastHeard> },
+	{ "LastEnemy", VAL_Object, ObjectMember<AActor, &AActor::lastenemy> },
+	{ "LastLookActor", VAL_Object, LastLookActorField },
+	{ "goal", VAL_Object, ObjectMember<AActor, &AActor::goal> },
+	{ "BlockingMobj", VAL_Object, RawMember<AActor, &AActor::BlockingMobj> },
+	{ "BlockingLine", VAL_Object, RawMember<line_t, &AActor::BlockingLine> },
+	{ "Poisoner", VAL_Object, PoisonerField },
+	{ "Inv", VAL_Object, ObjectMember<AInventory, &AActor::Inventory> },
+	// [Doruk-Aksoy] Those ours does not keep, which read as nothing.
+	{ "DamageSource", VAL_Object, NoObject },
+	{ "Alternative", VAL_Object, NoObject },
+	{ "MovementBlockingLine", VAL_Object, NoObject },
+	{ "Blocking3DFloor", VAL_Object, NoObject },
+	{ "BlockingCeiling", VAL_Object, NoObject },
+	{ "BlockingFloor", VAL_Object, NoObject },
 };
 
 // [Doruk-Aksoy] engine/base.zs and doombase.zs: the globals UZDoom's DECORATE reads by name.
@@ -209,7 +250,7 @@ public:
 	ExpVal EvalExpression(AActor *self)
 	{
 		if (self == NULL)
-			return Spec->type == VAL_Float ? Number(0) : Spec->type == VAL_String ? Text(NULL) : Typed(Spec->type, 0);
+			return Spec->type == VAL_Float ? Number(0) : Spec->type == VAL_String ? Text(NULL) : Spec->type == VAL_Object ? Pointer(NULL) : Typed(Spec->type, 0);
 		return Spec->read(self);
 	}
 };

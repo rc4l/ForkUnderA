@@ -314,6 +314,21 @@ DThinker *DThinker::FirstThinker (int statnum)
 	return node;
 }
 
+int DThinker::GetStatNum () const
+{
+	const DThinker *node = NextThinker;
+	while (node != NULL && node != this && !(node->ObjectFlags & OF_Sentinel))
+		node = node->NextThinker;
+	if (node == NULL || node == this)
+		return -1;
+	for (int i = 0; i <= MAX_STATNUM; i++)
+	{
+		if (Thinkers[i].Sentinel == node || FreshThinkers[i].Sentinel == node)
+			return i;
+	}
+	return -1;
+}
+
 void DThinker::ChangeStatNum (int statnum)
 {
 	FThinkerList *list;

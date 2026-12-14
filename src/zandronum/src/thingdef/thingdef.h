@@ -8,6 +8,7 @@
 #include "cmdlib.h"
 #include <cstdint>	// [Doruk-Aksoy] intptr_t
 #include "features/actor-layout/computation/memberblock_compute.h"   // [Doruk-Aksoy] MemberBlock
+#include "features/decorate-methods/computation/methods_compute.h"   // [Doruk-Aksoy] ChangeSide
 
 
 class FScanner;
@@ -512,4 +513,7 @@ namespace zx { namespace decorateblocks { void NoteResult(const AActor *self, in
 #define ACTION_CALL_FROM_ACTOR() (CallingState == self->state)
 #define ACTION_CALL_FROM_WEAPON() (self->player && CallingState != self->state && statecall == NULL)
 #define ACTION_CALL_FROM_INVENTORY() (statecall != NULL)
+
+// [Doruk-Aksoy] features/decorate-methods: where a change a method makes to self runs, a player's own weapon layer read from the action running now.
+zx::decoratemethods::ChangeSide ACTION_ChangeSide(AActor *self);
 #endif
