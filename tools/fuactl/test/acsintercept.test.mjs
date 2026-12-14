@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FN, FI, CHECKS, RUNNER_HEALTH, HIT_DAMAGE, solve, acsAngle, logged, judgeAnswers, buildInterceptPk3 } from "../scenarios/acsintercept.mjs";
+import { FN, FI, CHECKS, RUNNER_HEALTH, HIT_DAMAGE, WALKER, SIDES, solve, acsAngle, logged, judgeAnswers, judgeWalker, buildInterceptPk3 } from "../scenarios/acsintercept.mjs";
 import { CONFIGS, SCRIPTS, SHOT_DAMAGE, judgeCopy, judgeNetplay, buildNetInterceptPk3 } from "../scenarios/netacsintercept.mjs";
 import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
@@ -95,6 +95,25 @@ test("both configs run their server on snapshots with an observer, and the scrip
   for (const c of CONFIGS) assert.deepEqual(c.serverCvars, SNAP_SERVER_CVARS);
   assert.ok(SCRIPTS.every((s) => s.flags === 1));
   assert.equal(SHOT_DAMAGE, 10);
+});
+
+// [Doruk-Aksoy] A walker row: the shooter at (64, 256, 64), the walker at (1400, 300, 0) moving (my, mx) a tic, and the time t, all in raw fixed.
+const walkRow = (mx, my, t) => `icw ${[64, 256, 64, 1400, 300, 0].map((v) => v * 65536).join(" ")} ${Math.round(mx * 65536)} ${Math.round(my * 65536)} ${Math.round(t * 65536)}\n`;
+const walkD = [1400 - 64, 300 - 256, WALKER.height / 2 - 64];
+
+test("the walker passes when its time is the closed form's with its motion, and fails standing still, unmoved or unlogged", () => {
+  const led = solve(walkD, [2, -1, 0], 16), still = solve(walkD, [0, 0, 0], 16);
+  assert.deepEqual(judgeWalker(walkRow(2, -1, led)), []);
+  assert.match(judgeWalker(walkRow(2, -1, still))[0], /the time to it standing still/);
+  assert.match(judgeWalker(walkRow(2, -1, led + 1))[0], /not \d/);
+  assert.doesNotMatch(judgeWalker(walkRow(2, -1, led + 1))[0], /standing still/);
+  assert.match(judgeWalker("icwnone\n")[0], /never moved/);
+  assert.match(judgeWalker("")[0], /no walker row/);
+  assert.match(judgeWalker(walkRow(40, 0, 1))[0], /outruns/);
+});
+
+test("the scenario runs with monsters, for the walker", () => {
+  assert.equal(SIDES[0].launchCvars.sv_nomonsters, 0);
 });
 
 test("both pk3s build", () => {

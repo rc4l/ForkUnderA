@@ -33,6 +33,7 @@ fua_GetActorMotion(int tid [, int channel])                   24015
 - `p_acs.cpp`: `ACSF_fua_GetActorMotion` in the function list, pinned by a `static_assert`, and its
   `CallFunction` case.
 - `features/acs-argcount`: its one needed argument.
+- `features/acs-intercept`: the solve leads its target by `Motion`.
 
 ## Tests
 

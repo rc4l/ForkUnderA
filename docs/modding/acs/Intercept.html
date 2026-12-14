@@ -64,7 +64,8 @@ monster's enemy or what a <code>SetPointer</code> chose.</li>
 <li><strong>Where the shot starts.</strong> <code>side</code> (right of the shooter's angle; negative is left),
 <code>forward</code> and <code>up</code> move the point the solve starts from, such as a monster's hand.</li>
 <li><strong>What it aims at.</strong> The target's position plus <code>zaim</code>, half the target's height when
-left out, moving at the target's velocity. The vertical speed counts only for a <code>NOGRAVITY</code> target or with
+left out, moving as <a href="Actor_motion.html"><code>fua_GetActorMotion</code></a> reads it: its velocity,
+plus its steps for a monster walking with <code>A_Chase</code> or <code>A_Wander</code>, whose velocity reads 0. The vertical speed counts only for a <code>NOGRAVITY</code> target or with
 <code>FI_TARGETZVEL</code>, since a walker's fall or jump rarely lasts until the shot arrives.</li>
 <li><strong>The time.</strong> The earliest time the shot can meet the target, solved exactly. A target faster
 than the shot and moving away cannot be met: <code>fua_InterceptTime</code> returns 0, and
@@ -128,6 +129,8 @@ flags (<a href="../index.html#compiling-acs-zt-bcc-or-acc">Compiling ACS</a>).</
 <ul>
 <li><strong>Fire from server scripts.</strong> The server spawns the projectile and sends it, with its exact
 velocity, to every client; a shooter turned by <code>FI_SETANGLE</code> turns on every screen.</li>
+<li>A clientside script on a snapshot netcode client leads a walking monster by its velocity alone, as its
+mirror takes no steps there.</li>
 <li>The solve reads the target where the server holds it, so a player's lag moves where the shot goes no more
 than it moves where they stand.</li>
 </ul>

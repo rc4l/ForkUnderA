@@ -11,7 +11,7 @@ functions, solved in closed form. Modder reference:
 
 - Shooter tid 0 is the activator and target tid 0 the shooter's target pointer, as DnD's `APROP_TARGETTID`.
 - The solve origin is the shooter moved by `side` (right), `forward` and `up`, along the shooter's angle. The aim
-  point is the target's position plus `zaim` (half its height without one), moving at its velocity, the vertical
+  point is the target's position plus `zaim` (half its height without one), moving at its motion (`features/actor-motion`: the velocity plus a walker's steps), the vertical
   speed only with `NOGRAVITY` or `FI_TARGETZVEL`.
 - The time is the smaller positive root of `|d + v t| = speed t`. A target that outruns the shot gets the time whose
   needed speed comes closest (at most 400 tics), as DnD's grid picked; `fua_InterceptTime` returns 0 for it.
@@ -27,7 +27,8 @@ functions, solved in closed form. Modder reference:
 Where ours differs from DnD's ACS: a negative side or forward offset goes left or back (DnD's went right and
 forward either way), `spawnside` is right as `side` is (DnD's `axoff` was left), `angoff` turns once (DnD's twice),
 a given `time` keeps the chosen velocity mode (DnD's forced the fixed speed and divided the height by the solved
-time), and the projectile keeps its class's gravity (DnD's `SpawnProjectile` call took it away).
+time), the projectile keeps its class's gravity (DnD's `SpawnProjectile` call took it away), and a walking monster is led
+by its steps (DnD's read its velocity, 0 for a walker).
 
 - `computation/acsintercept_compute`: the arguments (`ComputeInterceptArgs`), the offsets
   (`ComputeInterceptOffset`), the solve (`ComputeInterceptSolve`), the whole shot (`ComputeIntercept`) and the
@@ -45,6 +46,7 @@ time), and the projectile keeps its class's gravity (DnD's `SpawnProjectile` cal
 
 - `computation/acsintercept_compute_test.cpp`.
 - `fuactl scenarios acsintercept`: offline, the times and velocities against the closed form, the shooter's turn,
-  the projectile's pointers, a led shot hitting a moving target and a turned one missing it.
+  the projectile's pointers, a led shot hitting a moving target and a turned one missing it, and a walking
+  monster's time against the closed form with its motion.
 - `fuactl scenarios netacsintercept`: a server script's led shot at the second player, each client holding the
   server's projectile and the turned shooter, and the hit.

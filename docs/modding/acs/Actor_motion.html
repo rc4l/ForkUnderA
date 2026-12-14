@@ -145,9 +145,9 @@ pukename AccWalkingImp => /walks -?[\d.]+ -?[\d.]+ a tic/
 <ul>
 <li><strong>Read it in place of the velocity</strong> wherever a script guesses where an actor is going: it is
 the velocity for everything that has one, and a walker's pace for monsters that have none.</li>
-<li><strong>Lead walkers yourself.</strong> <code>fua_InterceptTime</code> and <code>fua_SpawnIntercept</code>
-(<a href="Intercept.html">Leading a moving target</a>) lead by velocity, so a walker is aimed at where it
-stands; aim at <code>ActorPos + ActorMotion * time</code> to lead one.</li>
+<li><strong>Leading a shot.</strong> <code>fua_InterceptTime</code> and <code>fua_SpawnIntercept</code>
+(<a href="Intercept.html">Leading a moving target</a>) lead their target by its motion already, so they lead
+a walker without help.</li>
 </ul>
 </article>
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="../acs/Intercept.html"><span>Previous</span>Leading a moving target in ACS</a><a class="pn next" href="../acs/Actor_handles.html"><span>Next</span>Actor handles in ACS</a></nav>
