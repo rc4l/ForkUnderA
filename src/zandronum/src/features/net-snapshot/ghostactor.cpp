@@ -506,6 +506,9 @@ static BYTE * g_mirrorEventSeq = NULL;
 
 // The gametic each mirror's animation last advanced to, low 16 bits.
 static WORD* g_mirrorAnimTic = NULL;
+// [Kaori-Chani] And the GhostFrame it did, low 16 bits, which the catch-up cap counts from.
+static WORD* g_mirrorAnimFrame = NULL;
+static WORD g_ghostFrames = 0;
 // [Kaori-Chani] The TID each mirror last took from the wire, SNAP_TID_UNTAKEN for one not yet
 // given any, so a client script's own change holds until the server's next one.
 static SDWORD* g_mirrorWireTid = NULL;
@@ -625,6 +628,8 @@ static void ghost_Init()
 		memset(g_mirrorTier, GTIER_NEAR, SNAP_MAXID);
 		g_mirrorAnimTic = new WORD[SNAP_MAXID];
 		memset(g_mirrorAnimTic, 0, SNAP_MAXID * sizeof(WORD));
+		g_mirrorAnimFrame = new WORD[SNAP_MAXID];
+		memset(g_mirrorAnimFrame, 0, SNAP_MAXID * sizeof(WORD));
 		g_mirrorWireTid = new SDWORD[SNAP_MAXID];
 		for (unsigned int i = 0; i < SNAP_MAXID; ++i)
 			g_mirrorWireTid[i] = SNAP_TID_UNTAKEN;
@@ -1708,6 +1713,8 @@ void zx::netsnapshot::LevelUnloaded()
 		memset(g_mirrorTier, GTIER_NEAR, SNAP_MAXID);
 	if (g_mirrorAnimTic != NULL)
 		memset(g_mirrorAnimTic, 0, SNAP_MAXID * sizeof(WORD));
+	if (g_mirrorAnimFrame != NULL)
+		memset(g_mirrorAnimFrame, 0, SNAP_MAXID * sizeof(WORD));
 	if (g_mirrorBurrowing != NULL)
 		memset(g_mirrorBurrowing, 0, SNAP_MAXID);
 	if (g_mirrorDeathEntry != NULL)
@@ -2016,6 +2023,8 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 		g_mirrorTier[id] = GTIER_NEAR;
 	if (g_mirrorAnimTic != NULL)
 		g_mirrorAnimTic[id] = (WORD)gametic;
+	if (g_mirrorAnimFrame != NULL)
+		g_mirrorAnimFrame[id] = g_ghostFrames;
 	// [Kaori-Chani] A new mirror takes the wire's TID at its first sample, whatever it was before.
 	if (g_mirrorWireTid != NULL)
 		g_mirrorWireTid[id] = SNAP_TID_UNTAKEN;
@@ -4725,6 +4734,7 @@ void zx::netsnapshot::GhostFrame()
 	// [Kaori-Chani] Two phases off the tic, not eight off the call: a tic of two packets
 	// advanced it twice, and eight would refresh a far mirror far slower (README).
 	g_cullRotor = (unsigned int)(gametic & 1);
+	++g_ghostFrames;
 
 	g_playerGhostSeen = g_playerGhostExcluded = 0;
 
@@ -5143,14 +5153,17 @@ void zx::netsnapshot::GhostFrame()
 		}
 
 		// This mirror's elapsed tics, clamped, for the local state machine.
+		// [Kaori-Chani] The clamp is 8 tics a frame since its last, as the rotor skips a FAR one's.
 		int animTics = 0;
-		if (g_mirrorAnimTic != NULL)
+		if ((g_mirrorAnimTic != NULL) && (g_mirrorAnimFrame != NULL))
 		{
 			const int since = (int)(WORD)((WORD)gametic - g_mirrorAnimTic[id]);
-			animTics = (since > 8) ? 8 : since;
-			if ((since > 8) && (g_msRings.CheckKey(id) != NULL))
+			const int frames = (int)(WORD)(g_ghostFrames - g_mirrorAnimFrame[id]);
+			animTics = ComputeAnimCatchUp(since, frames);
+			if ((since > animTics) && (g_msRings.CheckKey(id) != NULL))
 				ms_JumpLog(id, "clamp since", since);
 			g_mirrorAnimTic[id] = (WORD)gametic;
+			g_mirrorAnimFrame[id] = g_ghostFrames;
 		}
 
 		if ((int)tier < fua_csnap_localanim)

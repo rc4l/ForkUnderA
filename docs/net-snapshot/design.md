@@ -2823,8 +2823,9 @@ moment it happens, so a 2-6 tic transient can be partly missed even when the eve
 - At level 3 a non-player mirror's health is the server's, its class base plus the health group's
   difference (`ghost_TakeHealth`). Below level 3 the server sends `SetThingHealth` to the hidden
   legacy copy, so the mirror keeps the class default, which only client-side ACS could read.
-- Below ~35 fps eight frames exceed the 8-tic advance clamp, and a FAR mirror loses the tics past
-  it, their spawns included.
+- Below ~4 fps a frame spans more than the advance's 8 tics a frame, and a mirror loses the tics
+  past it, their spawns included; a FAR mirror's cap counts the frames the rotor skipped, up to 8
+  (`ComputeAnimCatchUp`, 4b), so at higher rates it owes them all.
 - A missile whose Death reaches its mirror on the tic the mirror's ring was seeded spawns nothing
   from it, as a record that tic is a seed.
 - A hit is a jump the mirror learns late: the tics it owes as the record naming Death arrives would

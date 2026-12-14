@@ -99,6 +99,14 @@ int zx::netsnapshot::ComputeWalkTics(int tics, bool bFastState, bool bSlowState,
 	return tics;
 }
 
+int zx::netsnapshot::ComputeAnimCatchUp(int sinceTics, int framesSince)
+{
+	const int frames = (framesSince < 1) ? 1
+		: ((framesSince > SNAP_ANIM_CAP_FRAMES) ? SNAP_ANIM_CAP_FRAMES : framesSince);
+	const int cap = SNAP_ANIM_CAP_TICS * frames;
+	return (sinceTics > cap) ? cap : sinceTics;
+}
+
 bool zx::netsnapshot::ComputeWalkFast(bool bAlwaysFast, bool bNeverFast, bool bSkillFast)
 {
 	if (bAlwaysFast)

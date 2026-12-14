@@ -572,6 +572,19 @@ TEST(SnapshotAnim, AFastOrSlowStateTheSkillLeavesWalksItsOwnTics)
 	EXPECT_EQ(0, flags);
 }
 
+// [Kaori-Chani] The catch-up is the tics since, capped at 8 a frame since, from one frame to eight,
+// so a FAR mirror two frames apart owes 16 and one many frames out owes no more than 64.
+TEST(SnapshotAnim, ACatchUpIsCappedAtEightTicsAFrameSince)
+{
+	EXPECT_EQ(3, ComputeAnimCatchUp(3, 1));
+	EXPECT_EQ(8, ComputeAnimCatchUp(12, 1)) << "one frame: the old cap";
+	EXPECT_EQ(12, ComputeAnimCatchUp(12, 2)) << "a FAR mirror's alternate frame";
+	EXPECT_EQ(16, ComputeAnimCatchUp(30, 2));
+	EXPECT_EQ(8, ComputeAnimCatchUp(30, 0)) << "no frame counted is one";
+	EXPECT_EQ(64, ComputeAnimCatchUp(500, 40)) << "frames past eight count as eight";
+	EXPECT_EQ(0, ComputeAnimCatchUp(0, 3));
+}
+
 // [Kaori-Chani] An actor's own ALWAYSFAST scales its Fast states whatever the skill, and its own
 // NEVERFAST leaves them unless ALWAYSFAST is set too, as AActor::isFast reads them.
 TEST(SnapshotAnim, AnActorsOwnFastFlagsComeBeforeTheSkill)
