@@ -46,6 +46,7 @@
 // counter is platform-specific and these declarations are not.
 #include "i_tictime.h"
 #include "tarray.h"
+#include <cstdint>	// [Doruk-Aksoy] uintptr_t, the action declaration cache's key
 #include "p_effect.h"
 #include "features/net-snapshot/format.h"
 #include "features/net-snapshot/computation/law_compute.h"
@@ -888,6 +889,60 @@ static FxExpression* snap_CosConstParam(const FState* pState, int param)
 {
 	FxExpression* pExpr = StateParams.Get(pState->ParameterIndex - 1 + param);
 	return ((pExpr != NULL) && pExpr->isConstant()) ? pExpr : NULL;
+}
+
+// [Doruk-Aksoy] An action's DECORATE declaration, cached by function, NULL for one not declared on Actor.
+static const PSymbolActionFunction* snap_ActionDecl(actionf_p func)
+{
+	static TMap<uintptr_t, const PSymbolActionFunction*> s_decls;
+	const uintptr_t key = reinterpret_cast<uintptr_t>(func);
+	const PSymbolActionFunction* const* pHit = s_decls.CheckKey(key);
+	if (pHit != NULL)
+		return *pHit;
+	const char* const name = FindFunctionName(func);
+	const PSymbolActionFunction* const pDecl = (name != NULL) ? FindGlobalActionFunction(name) : NULL;
+	s_decls[key] = pDecl;
+	return pDecl;
+}
+
+int zx::netsnapshot::StateJumpTargets(const FState* pState, const PClass* pType, FState** out, int maxOut)
+{
+	if ((pState == NULL) || (pState->ActionFunc == NULL) || (out == NULL) || (maxOut <= 0))
+		return 0;
+	// [Doruk-Aksoy] A { } block names every state its calls do.
+	if (snap_FrameCalls(pState) > 0)
+	{
+		int n = 0;
+		for (int i = 0; (i < snap_FrameCalls(pState)) && (n < maxOut); ++i)
+		{
+			const FState call = g_frameCalls.call(pState, i);
+			n += StateJumpTargets(&call, pType, out + n, maxOut - n);
+		}
+		return n;
+	}
+	const PSymbolActionFunction* const pDecl = snap_ActionDecl(pState->ActionFunc);
+	if ((pDecl == NULL) || (pState->ParameterIndex <= 0))
+		return 0;
+	const char* const letters = pDecl->Arguments.GetChars();
+	int given = 0;
+	if (ComputeArgsVariadic(letters))
+	{
+		FxExpression* const pCount = snap_CosConstParam(pState, 0);
+		given = (pCount != NULL) ? pCount->EvalExpression(NULL).GetInt() : 0;
+	}
+	int slots[SNAP_JUMP_TARGETS];
+	const int count = ComputeStateArgSlots(letters, given, slots, SNAP_JUMP_TARGETS);
+	int n = 0;
+	for (int k = 0; (k < count) && (n < maxOut); ++k)
+	{
+		FxExpression* const pLabel = StateParams.Get(pState->ParameterIndex - 1 + slots[k]);
+		FxMultiNameState* const pNamed = (pLabel != NULL) ? pLabel->AsMultiNameState() : NULL;
+		FState* const pTarget = (pNamed != NULL) ? pNamed->FindIn(pType)
+			: ((pLabel != NULL) && pLabel->isConstant()) ? pLabel->EvalExpression(NULL).GetState() : NULL;
+		if (pTarget != NULL)
+			out[n++] = pTarget;
+	}
+	return n;
 }
 
 static BYTE snap_ClassifyCosmetic(const PClass* pType);

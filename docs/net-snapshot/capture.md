@@ -295,6 +295,9 @@ Mirror spawns (the client reads these too):
 - `SetFrameCallReader`: how a frame that runs several calls (a DECORATE `{ }` block) is read, which
   `features/decorate-blocks` installs: the spawner tests above look at each of the block's calls,
   and a cosmetic's spawner is judged by the call running rather than the frame's own action.
+- `StateJumpTargets`: the states a frame's action names in its state-label arguments (a `{ }` block's
+  calls' together), a label looked up on the class it runs for, so the entry walk can follow a jump
+  in a first-tic chain; the argument layout is `ComputeStateArgSlots`'s.
 - `HealthBase`: the health HEALTH is a difference from, `SpawnHealth`'s unfriendly branch from the
   class and the skill alone, so the client's mirror, whose flags and start health may differ from
   the server's actor, computes the same one.

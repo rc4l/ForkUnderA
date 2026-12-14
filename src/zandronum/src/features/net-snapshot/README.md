@@ -643,6 +643,12 @@ Each hook is one call from a stock file into the module, listed here as it lands
     ends, the spawn's (a NoDelay frame's included) or a missile's death entry's, when the server
     entered it within `SNAP_ENTRY_WINDOW` (8) tics (`ms_RunEntryScripts`, `ComputeMirrorEntryRun`);
     `g_msEntryRan` keeps each id's last run, so a mirror made again never runs that entry twice.
+    The walk (`ms_EntryScripts`, `ComputeEntryPath`) also takes the jumps a frame's action names in its
+    state-label arguments (`StateJumpTargets`, `ComputeStateArgSlots`), as a base class's Spawn jumps to
+    a label its subclass defines, keeping the path that reaches the record's state; a mirror follows
+    them only at level 3, since below it the server's legacy frame for the jump runs the frame on the
+    legacy copy (`ComputeEntryFollowsJumps`). A cosmetic copy made in a later state than its spawn
+    (`cos_RunEntryScripts`, a held +NONETID puff's) runs the same walk's calls before `SetState`.
     Before this a zero-tic Spawn chain or NoDelay frame never ran on a mirror. The classifier takes
     it as cosmetic for a `CLIENTSIDE` script, as it takes `ACS_NamedExecute` on map 0
     (`ComputeCosScriptCall`). Before this, no client ran it at level 2 or 3 and a cosmetic class

@@ -288,6 +288,10 @@ struct FrameCallReader
 	actionf_p (*running)(const AActor *pActor, actionf_p fallback);
 };
 void SetFrameCallReader(const FrameCallReader &reader);
+// [Doruk-Aksoy] The most states one action names that the entry walk follows.
+static const int SNAP_JUMP_TARGETS = 16;
+// [Doruk-Aksoy] The states pState's action names in its state-label arguments, as pType finds them, that it may jump to as it runs; fills out (up to maxOut) and returns how many.
+int StateJumpTargets(const FState *pState, const PClass *pType, FState **out, int maxOut);
 // [Kaori-Chani] The health HEALTH is a difference from: the class's spawn health at this skill as
 // an unfriendly monster's, which the client computes from the class alone as the server does.
 int HealthBase(const PClass *pType);

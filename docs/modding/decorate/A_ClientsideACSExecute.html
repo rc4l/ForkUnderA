@@ -56,7 +56,12 @@ server starts with <code>ACS_ExecuteAlways</code>.</li>
 <li><strong>Frames passed before the mirror came.</strong> A mirror made within 8 tics of its actor's first tic
 runs the calls of the frames the server's copy passed on that tic: a zero-tic <code>Spawn</code> chain and a
 <code>NoDelay</code> first frame. A missile whose mirror first appears in its <code>Death</code> runs the calls of the
-zero-tic frames it passed entering it. Each runs once per actor, even when its mirror is made again.</li>
+zero-tic frames it passed entering it. Each runs once per actor, even when its mirror is made again.
+The chain may pass through jumps, such as a base class's <code>A_Jump(256, "SpawnState")</code> to a label its
+subclass defines, or an <code>A_JumpIf</code>: the client takes the path that reaches the frame the server's copy is
+in. A cosmetic copy, such as a <code>+NONETID</code> puff, runs these calls the same way.
+An actor that explodes in the tic it spawns, such as a missile summoned inside another player, never
+passes its <code>Spawn</code> chain, on the server or on any client.</li>
 <li>A computed script name, such as <code>GetTag()</code>, and an argument that calls <code>CallACS</code>
 are worked out on the client with the mirror's own values, as a legacy client's copy works them out. The
 server counts a class as cosmetic only when its script name is a constant <code>CLIENTSIDE</code> one.</li>
