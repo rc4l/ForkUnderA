@@ -31,6 +31,8 @@ fua_Vec(operands..., int channel, int op)                      24012
 
 - `p_acs.cpp`: `ACSF_fua_Vec` in the function list and its `CallFunction` case, which calls
   `CallVecFunction` with the active module (`activeBehavior`).
+- `WriteChannel` is the channel write itself, which `features/actor-motion` shares for the vector
+  `fua_GetActorMotion` gives.
 
 ## Tests
 

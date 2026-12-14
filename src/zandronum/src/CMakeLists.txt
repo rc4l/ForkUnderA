@@ -1640,6 +1640,7 @@ add_executable( zdoom WIN32
 	features/acs-random/acsrandom.cpp
 	features/acs-qzandronum/acsqzandronum.cpp
 	features/acs-intercept/acsintercept.cpp
+	features/actor-motion/actormotion.cpp
 	features/hud-hidden/hudhidden.cpp
 	features/sprites/spritebuild.cpp
 	features/sprites/modelbuild.cpp
