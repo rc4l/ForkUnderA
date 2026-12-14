@@ -718,3 +718,28 @@ TEST(EffectsCompute, NeighbouringCarriersAverageEachAxisTheyMoveOrAdd)
 	const std::vector<ScrollTouch> ys = { Touch(0, 4 * U, 0), Touch(0, 2 * U, 0) };
 	EXPECT_TRUE(Is(ComputeTouchedScroll(ys, 0, false, false, true), 0, 3 * U));
 }
+
+TEST(EffectsCompute, AClassKeepsTheUserVariableBytesItAddsPastActor)
+{
+	const UserSpan none = ComputeUserSpan(900, 900);
+	EXPECT_EQ(900u, none.offset);
+	EXPECT_EQ(0u, none.size);
+	const UserSpan two = ComputeUserSpan(912, 900);
+	EXPECT_EQ(900u, two.offset);
+	EXPECT_EQ(12u, two.size);
+	// [Doruk-Aksoy] A size below the base (a native class's own) adds nothing.
+	EXPECT_EQ(0u, ComputeUserSpan(800, 900).size);
+}
+
+TEST(EffectsCompute, ARecordMeasuresWaterWhereThereIsAnyOrItWasWet)
+{
+	EXPECT_FALSE(ComputeUpdatesWater(false, false, false, false, 0, 0));
+	EXPECT_TRUE(ComputeUpdatesWater(false, true, false, false, 0, 0));
+	EXPECT_TRUE(ComputeUpdatesWater(false, false, true, false, 0, 0));
+	EXPECT_TRUE(ComputeUpdatesWater(false, false, false, true, 0, 0));
+	// [Doruk-Aksoy] Out of the water into a dry sector, its levels drop to 0.
+	EXPECT_TRUE(ComputeUpdatesWater(false, false, false, false, 3, 0));
+	EXPECT_TRUE(ComputeUpdatesWater(false, false, false, false, 0, 2));
+	// [Doruk-Aksoy] A NOINTERACTION actor's tic never measures it, wet or not.
+	EXPECT_FALSE(ComputeUpdatesWater(true, true, true, true, 3, 3));
+}

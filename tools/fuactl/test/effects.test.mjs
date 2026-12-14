@@ -128,10 +128,10 @@ test("MAP11 places the range, sight and sound effects, packs the sound, and refu
   assert.deepEqual(fx.MAPS.MAP11.refused, ["ZxFxLoopSound", "ZxFxLoopFlag"]);
 });
 
-test("MAP12 alone carries the scripts, named, its cosmetic one jumping past its SetActorState to its Terminate", () => {
+test("MAP12 and MAP18 alone carry scripts, MAP12's named, its cosmetic one jumping past its SetActorState to its Terminate", () => {
   for (const map of Object.keys(fx.MAPS)) {
     const lumps = readWad(files(fx.buildPk3([map]))[`maps/${map}.wad`]);
-    assert.equal(lumps.some((l) => l.name === "BEHAVIOR"), map === "MAP12", map);
+    assert.equal(lumps.some((l) => l.name === "BEHAVIOR"), map === "MAP12" || map === "MAP18", map);
   }
   const behavior = readWad(files(fx.buildPk3(["MAP12"]))["maps/MAP12.wad"]).find((l) => l.name === "BEHAVIOR").data;
   assert.equal(behavior.toString("latin1", 0, 4), "ACSE");
@@ -149,6 +149,20 @@ test("MAP13 spawns the floating effect at 96, the token effect and each token re
   assert.match(fx.DECORATE, /ZxFxFloaty", 0, 0, 96\)/);
   for (const cls of fx.MAPS.MAP13.refused) assert.match(fx.DECORATE, new RegExp(`A_SpawnItemEx\\("${cls}"`), cls);
   assert.deepEqual(fx.MAPS.MAP13.want.find((w) => w.cls === "ZxFxFloaty").z, [96, 96]);
+});
+
+test("MAP18 spawns the user-variable effect by script, gives it 7 and drops its tid, and drops the wet one over swimmable water", () => {
+  const all = files(fx.buildPk3(["MAP18"]));
+  const behavior = readWad(all["maps/MAP18.wad"]).find((l) => l.name === "BEHAVIOR").data;
+  for (const s of fx.USER_STRINGS) assert.ok(behavior.includes(s, 0, "latin1"), s);
+  const code = fx.USER_SCRIPTS[0].code;
+  // [Doruk-Aksoy] Thing_ChangeTID(70, 0) as LSPEC2, then Terminate.
+  assert.deepEqual(code.slice(-7), [3, 70, 3, 0, 5, 176, 1]);
+  assert.match(fx.DECORATE, /var int user_go;/);
+  assert.match(fx.DECORATE, /A_JumpIf\(waterlevel > 2, "Wet"\)/);
+  const map = textmap(all, "MAP18");
+  assert.ok(map.thing.some((t) => t.type === 20544));
+  assert.ok(map.linedef.some((l) => l.special === 160 && l.arg1 === 2), "a swimmable Sector_Set3DFloor");
 });
 
 test("a wanted sound must play within a unit of its spot", () => {

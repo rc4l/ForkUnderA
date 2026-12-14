@@ -91,7 +91,11 @@ ACTOR SparkRed
     one joins no sector's list. A crushed `+CORPSE` effect grinds into its `Crush` state.
   - A scrolling floor carries an effect resting on it, or under its deep water, as `AActor::Tick` carries its actor
     over the sectors it touches; a floating one stays. It stops at a wall rather than sliding along it.
+  - Unless `+NOINTERACTION`, it measures its water level after each move as its actor does (deep-water and
+    underwater sectors, swimmable 3D floors), so `waterlevel` reads as the actor's would.
   - Not yet: portals, and actors (effects pass through everything; a `+SOLID` effect pushes nothing it rides into).
+- A record keeps its user variables (`var int user_...;`) with their values when it became one, and what its scripts
+  set; its expressions read them as its actor's would.
 - An effect never activates a line, crossed or struck, whether it is a record or still an actor.
 - Its random numbers come from a stream of its own (`FuaEffects`), so effects never move the game's draws, and a demo
   plays the same with `fua_effects` on or off. A refused class, and an effect kept an actor by a TID, a master or a

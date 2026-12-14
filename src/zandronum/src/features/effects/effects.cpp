@@ -43,6 +43,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <deque>
 #include <map>
 #include <vector>
@@ -114,6 +115,7 @@ struct EffectClass
 	int material = 0;   // [Doruk-Aksoy] the actor material, one up, its actors start on this level
 	bool joins = false; // [Doruk-Aksoy] its actors join sector lists, so a carrying floor carries its records
 	bool rides = false; // [Doruk-Aksoy] a moving sector moves its actors, so its records too
+	UserSpan user = {};  // [Doruk-Aksoy] its user variables' bytes in the object, which each record keeps in g_userBytes
 };
 
 // [Doruk-Aksoy] Each class's, reached through its FActorInfo, kept here so a restart's new FActorInfo starts unjudged.
@@ -124,7 +126,8 @@ std::deque<EffectClass> g_classes;
 	F(x) F(y) F(z) F(PrevX) F(PrevY) F(PrevZ) F(velx) F(vely) F(velz) F(floorz) F(ceilingz) \
 	F(alpha) F(scaleX) F(scaleY) F(angle) F(PrevAngle) F(pitch) F(roll) F(PrevRoll) \
 	F(RenderStyle) F(flags) F(flags3) F(flags6) F(health) F(DamageType) F(renderflags) F(Translation) F(tics) F(reactiontime) \
-	F(bouncecount) F(BounceFlags) F(sprite) F(frame) F(state) F(Sector) F(subsector) F(floorpic) F(ceilingpic) F(gravity)
+	F(bouncecount) F(BounceFlags) F(sprite) F(frame) F(state) F(Sector) F(subsector) F(floorpic) F(ceilingpic) F(gravity) \
+	F(waterlevel) F(boomwaterlevel)
 
 // [Doruk-Aksoy] Those the render record takes from the effect over its class's.
 #define ZX_EFFECT_DRAWN(F) \
@@ -141,12 +144,14 @@ struct Effect
 #undef ZX_EFFECT_DECLARE
 	int tokens[kEffectTokens];   // [Doruk-Aksoy] each of its class's tokens' amount, 0 for none
 	unsigned serial;   // [Doruk-Aksoy] its render id, given at its first take
+	size_t userAt;     // [Doruk-Aksoy] where its user variables start in g_userBytes, for a class that has any
 	bool noDelay;      // [Doruk-Aksoy] its first tic still owes a NoDelay spawn state its action
 	bool fresh;        // [Doruk-Aksoy] in its first tic, which its actor would tick after the scripts' turn
 	bool dead;
 };
 
 std::vector<Effect> g_pool;
+std::vector<uint8_t> g_userBytes;   // [Doruk-Aksoy] each record's user variables, its class's span at its userAt
 int g_live = 0;
 size_t g_riders = 0;          // [Doruk-Aksoy] live records whose class rides
 size_t g_oldest = 0;          // [Doruk-Aksoy] no live record before this index
@@ -297,6 +302,9 @@ EffectClass &ClassOf(const PClass *type)
 		const bool asks = (d->flags5 & MF5_MOVEWITHSECTOR) || (d->flags2 & (MF2_FLOORCLIP | MF2_WINDTHRUST));
 		c.joins = !zx::decorateuzdoom::IsClientSideClass(type) && ComputeJoinsSectorLists(!!(d->flags5 & MF5_NOINTERACTION), !!(d->NetworkFlags & NETFL_CLIENTSIDEONLY), asks);
 		c.rides = ComputeRides(c.joins, !!(d->flags & MF_NOBLOCKMAP), !!(d->flags5 & MF5_MOVEWITHSECTOR));
+		const PClass *native = type;
+		while (native->bRuntimeClass && native->ParentClass != NULL) native = native->ParentClass;
+		c.user = ComputeUserSpan(type->Size, native->Size);
 		Judge(c);
 		info->FuaEffect = &c;
 	}
@@ -403,6 +411,8 @@ void Load(const Effect &e, AActor *a)
 #define ZX_EFFECT_LOAD(m) a->m = e.m;
 	ZX_EFFECT_FIELDS(ZX_EFFECT_LOAD)
 #undef ZX_EFFECT_LOAD
+	const UserSpan &u = e.cls->user;
+	if (u.size != 0) memcpy(reinterpret_cast<uint8_t *>(a) + u.offset, &g_userBytes[e.userAt], u.size);
 }
 
 void Store(const AActor *a, Effect &e)
@@ -410,6 +420,8 @@ void Store(const AActor *a, Effect &e)
 #define ZX_EFFECT_STORE(m) e.m = a->m;
 	ZX_EFFECT_FIELDS(ZX_EFFECT_STORE)
 #undef ZX_EFFECT_STORE
+	const UserSpan &u = e.cls->user;
+	if (u.size != 0) memcpy(&g_userBytes[e.userAt], reinterpret_cast<const uint8_t *>(a) + u.offset, u.size);
 }
 
 // [Doruk-Aksoy] Whether an effect actor stays one: a TID, a master or a tracer could still reach it, or it holds a material its class does not.
@@ -457,6 +469,9 @@ void Adopt(AActor *a)
 		e.tokens[k] = held != NULL ? held->Amount : 0;
 	}
 	e.serial = zx::gamecopy::kNoId;
+	e.userAt = g_userBytes.size();
+	const uint8_t *user = reinterpret_cast<const uint8_t *>(a) + c.user.offset;
+	g_userBytes.insert(g_userBytes.end(), user, user + c.user.size);
 	e.noDelay = (a->flags7 & MF7_HANDLENODELAY) != 0;
 	e.fresh = true;
 	e.dead = false;
@@ -889,6 +904,11 @@ void TickOne(size_t i, bool frozen)
 	const Effect &moved = g_pool[i];
 	if (crash && ComputeCrashes(!!(moved.flags6 & MF6_DONTCORPSE), !!(moved.flags & MF_CORPSE), !!(moved.flags6 & MF6_KILLED), !!(moved.flags3 & MF3_CRASHED), !!(moved.flags & MF_ICECORPSE))
 		&& !Run(i, [](AActor *a) { a->Crash(); })) return;
+	const Effect &landed = g_pool[i];
+	const sector_t *s = landed.Sector;
+	if (ComputeUpdatesWater(!!(landed.cls->defaults->flags5 & MF5_NOINTERACTION), !!(s->MoreFlags & SECF_UNDERWATER), s->GetHeightSec() != NULL,
+			s->e->XFloor.ffloors.Size() != 0, landed.waterlevel, landed.boomwaterlevel)
+		&& !Run(i, [](AActor *a) { a->UpdateWaterLevel(a->z); })) return;
 	if (g_pool[i].noDelay)
 	{
 		g_pool[i].noDelay = false;
@@ -961,9 +981,18 @@ void Compact()
 		g_scripts.resize(queued);
 	}
 	size_t kept = 0;
+	std::vector<uint8_t> user;
 	for (size_t i = 0; i < g_pool.size(); i++)
-		if (!g_pool[i].dead) g_pool[kept++] = g_pool[i];
+	{
+		if (g_pool[i].dead) continue;
+		Effect &e = g_pool[kept++] = g_pool[i];
+		if (g_userBytes.empty()) continue;
+		const size_t at = user.size();
+		user.insert(user.end(), g_userBytes.begin() + e.userAt, g_userBytes.begin() + e.userAt + e.cls->user.size);
+		e.userAt = at;
+	}
 	g_pool.resize(kept);
+	g_userBytes.swap(user);
 	g_oldest = 0;
 }
 
@@ -1029,6 +1058,7 @@ namespace {
 void Drop()
 {
 	g_pool.clear();
+	g_userBytes.clear();
 	g_scripts.clear();
 	g_live = 0;
 	g_riders = 0;
