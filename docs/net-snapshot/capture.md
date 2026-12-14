@@ -193,10 +193,14 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
   `SuppressesLegacyMember`'s.
 - `SuppressesLegacyMember`: `SERVERCOMMANDS_SetThingSpecial`'s and `SetThingReactionTime`'s test,
   the existence class's answer; a send to everyone marks a non-player's member (`SNAP_PROPSM_`) at
-  any level, since a level-2 mirror reads its members too. The next capture takes each marked
-  member as it is and holds it in the props (`SNAP_PROPS4_MEMBERS`) until another mark or the id's
-  leave, as a legacy client held what its command last said: `A_Chase`'s count-down of a reaction
-  time and a death's removed special send nothing, as they sent no command.
+  any level, since a level-2 mirror reads its members too. The next capture takes each marked member
+  as it is and holds it in the props (`SNAP_PROPS4_MEMBERS`) until another mark or the id's leave,
+  as a legacy client held what its command last said: `A_Chase`'s count-down of a reaction time
+  sends nothing, as it sent no command.
+- `NoteMemberCleared`: `P_ActivateThingSpecial`'s clear of a special, on a death or under
+  `THINGSPEC_ClearSpecial`, which no legacy command sends: marked as a send to everyone is where
+  the props already hold the special, so a mirror's follows to 0, and left alone where they don't,
+  as a mirror holds the class's.
 - `NoteMarineSprite`: `AScriptedMarine::SetSprite`'s new override, which no legacy command sends,
   held by id for the props (`SNAP_PROPS4_MARINE`) until the id leaves.
 - `NoteDeathEntry`: on the server, the death entry `P_ExplodeMissile` takes for a missile

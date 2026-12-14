@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { CHECKS, KIDS, STEPS, GIVES, LIVE_SPOT, LOOKS, FIELDS, HELD, checkClass, checksFor, checkDecorate, buildDecorate, buildMap, buildDecorateBlocksPk3, judgeWorld,
   stepFault, judgeUzdoomLog, uzdoomChain, runInUzdoom, REFUSALS, refusalsFor, refusalDecorate, refusalPk3, refusalFault } from "../scenarios/decorateblocks.mjs";
 import { readPk3 } from "../src/udmf.mjs";
+import { CORPSE, CORPSE_TICS } from "../scenarios/decorateblocks.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -46,7 +47,9 @@ test("the map has the starts, every check and the live spot; the pk3 its lumps",
 const fieldsRow = (members = {}) => ({ c: FIELDS.cls, health: 321, hgt: 40, grav: 0.5, clip: 3, thru: 5,
   members: { speed: 10, friction: 0.5, step: 30, drop: 40, special: 80, react: 3, args: [0, 8, 0, 0, 0], ...members } });
 const world = (runs, extra = []) => [...CHECKS.flatMap((c) => Array(runs).fill({ c: `ZxPass_${c.id}` })),
-  ...Object.entries(KIDS).flatMap(([c, n]) => Array(n * runs).fill({ c })), ...Array(runs).fill({ c: LOOKS.cls, ...LOOKS.want }), ...Array(runs).fill(fieldsRow()), ...extra];
+  ...Object.entries(KIDS).flatMap(([c, n]) => Array(n * runs).fill({ c })),
+  ...Array(runs).fill({ c: LOOKS.cls, ...LOOKS.want }), ...Array(runs).fill(fieldsRow()),
+  ...Array(runs).fill({ c: CORPSE.cls, members: { special: 0 } }), ...extra];
 
 test("judgeWorld wants a pass marker and each kid once a run, and no fail marker", () => {
   assert.deepEqual(judgeWorld(world(1)), []);
@@ -62,6 +65,20 @@ test("judgeWorld wants the looks actor's written fields on every one it holds", 
   const unscaled = world(1).map((a) => (a.c === LOOKS.cls ? { ...a, sx: 1, alpha: 1 } : a));
   assert.deepEqual(judgeWorld(unscaled), [`${LOOKS.cls} holds alpha 1, not 0.5, sx 1, not 2`]);
   assert.ok(buildDecorate({ withFua: false }).includes(`actor ${LOOKS.cls} ${LOOKS.num}`));
+});
+
+// [Kaori-Chani] The corpse's block sets a special a death clears, judged under the snapshot.
+test("judgeWorld wants the corpse's special cleared, unjudged on a legacy client", () => {
+  const kept = world(1).map((a) => (a.c === CORPSE.cls
+    ? { c: CORPSE.cls, members: { special: 130 } } : a));
+  assert.deepEqual(judgeWorld(kept), [`${CORPSE.cls} holds members.special 130, not 0`]);
+  assert.deepEqual(judgeWorld(kept, { snap: false }), []);
+  assert.deepEqual(judgeWorld(world(1).filter((a) => a.c !== CORPSE.cls), { snap: false }),
+    [`0 ${CORPSE.cls}, not 1`]);
+  const def = buildDecorate();
+  assert.ok(def.includes(`actor ${CORPSE.cls} ${CORPSE.num}`));
+  assert.ok(def.includes(`TNT1 A ${CORPSE_TICS} { special = 130; }\n\t\tTNT1 A 0 A_Die`));
+  assert.ok(/actor ZxBlockCorpse[^]*\+SHOOTABLE[^]*Death:\n\t\tTNT1 A -1/.test(def));
 });
 
 test("judgeWorld wants every member the fields actor writes, a nested one and an args element among them", () => {

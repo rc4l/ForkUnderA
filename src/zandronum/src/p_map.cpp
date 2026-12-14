@@ -7923,7 +7923,12 @@ bool P_ActivateThingSpecial(AActor * thing, AActor * trigger, bool death)
 			false, thing->args[0], thing->args[1], thing->args[2], thing->args[3], thing->args[4]);
 
 		// Clears the special if it was run on thing's death or if flag is set.
-		if (death || (thing->activationtype & THINGSPEC_ClearSpecial && res)) thing->special = 0;
+		if (death || (thing->activationtype & THINGSPEC_ClearSpecial && res))
+		{
+			thing->special = 0;
+			// [Kaori-Chani] features/net-snapshot: a clear no legacy command sends, for the props.
+			zx::netsnapshot::NoteMemberCleared(thing, SNAP_PROPSM_SPECIAL);
+		}
 	}
 
 	// Returns the result

@@ -5875,6 +5875,13 @@ bool zx::netsnapshot::SuppressesLegacyMember( const AActor *pActor, int member, 
 	return SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE);
 }
 
+void zx::netsnapshot::NoteMemberCleared( const AActor *pActor, int member )
+{
+	if ((pActor != NULL) && (pActor->NetID > 0) && (pActor->NetID < SNAP_MAXID)
+		&& ((g_propMembersHeld[pActor->NetID] & member) != 0))
+		snap_MarkMember(pActor, member, true);
+}
+
 bool zx::netsnapshot::SuppressesLegacyProperty( const AActor *pActor, int property, bool bEveryone )
 {
 	// [Kaori-Chani] StickHostAlpha rides no props, so it goes at any level for the mirror to hold.

@@ -136,6 +136,10 @@ bool SuppressesLegacyProperty( const AActor *pActor, int property, bool bEveryon
 // non-player's member (SNAP_PROPSM_) for its props at any level; the existence class's answer.
 bool SuppressesLegacyMember( const AActor *pActor, int member, bool bEveryone );
 
+// [Kaori-Chani] A member the game changes with no command, a death's cleared special, marked as a
+// send to everyone is where the props already hold it, since a mirror holds the class's otherwise.
+void NoteMemberCleared( const AActor *pActor, int member );
+
 // [Kaori-Chani] On the server, the death entry a missile's explosion takes, which the misc word
 // carries to its mirror.
 void NoteDeathEntry( AActor *pMissile, FState *pNext );

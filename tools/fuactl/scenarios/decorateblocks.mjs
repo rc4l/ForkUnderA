@@ -11,7 +11,7 @@ import { runScenarioIfMain, compareOfflineAndOnline, isMain } from "../src/templ
 import { runUzdoom, parityUzdoomBackend, uzdoomEntered } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
 import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
-import { THING } from "../src/doomnums.mjs";
+import { THING, SPECIAL } from "../src/doomnums.mjs";
 import { launchInstance, stopInstance, exited, fatalFromLog } from "../src/launch.mjs";
 import { actorDef } from "./decorateuzdoom.mjs";
 import { count } from "./decorateweapons.mjs";
@@ -112,10 +112,21 @@ export const LOOKS = { cls: "ZxBlockLooks", num: FIRST_NUM + 200, at: { x: 1024,
 export const FIELDS = { cls: "ZxBlockFields", num: FIRST_NUM + 201, at: { x: 1024, y: 1800 },
   want: { health: 321, hgt: 40, grav: 0.5, clip: 3, thru: 5, "members.speed": 10, "members.friction": 0.5, "members.step": 30, "members.drop": 40,
     "members.special": 80, "members.react": 3, "members.args.1": 8 } };
+// [Kaori-Chani] An actor whose block sets its special and which then dies, clearing it with no
+// command, so every instance the snapshot holds it on must hold none.
+export const CORPSE = { cls: "ZxBlockCorpse", num: FIRST_NUM + 202, at: { x: 1280, y: 1800 },
+  want: { "members.special": 0 }, snapOnly: true };
+export const CORPSE_TICS = 10;
 // [Doruk-Aksoy] Each actor every instance must hold with its written fields, judged by world.actors' keys (a dotted one inside its members).
-export const HELD = [LOOKS, FIELDS];
+export const HELD = [LOOKS, FIELDS, CORPSE];
 const HELD_DECORATE = actorDef(LOOKS.cls, ["+NOGRAVITY"], ["TNT1 A 2", "TNT1 A 0 { alpha = 0.5; scalex *= 2; scaley = 3; angle = 90; angle += 45; }", "TNT1 A -1", "Stop"], LOOKS.num)
-  + actorDef(FIELDS.cls, ["+NOGRAVITY"], ["TNT1 A 2", "TNT1 A 0 { health = 321; height = 40; gravity = 0.5; floorclip = 3; thrubits = 5; speed = 9; speed += 1; friction = 0.5; maxstepheight = 30; maxdropoffheight = 40; special = 80; args[1] = 7; args[1]++; reactiontime = 3; }", "TNT1 A -1", "Stop"], FIELDS.num);
+  + actorDef(FIELDS.cls, ["+NOGRAVITY"], ["TNT1 A 2", "TNT1 A 0 { health = 321; height = 40; "
+    + "gravity = 0.5; floorclip = 3; thrubits = 5; speed = 9; speed += 1; friction = 0.5; "
+    + "maxstepheight = 30; maxdropoffheight = 40; special = 80; args[1] = 7; args[1]++; "
+    + "reactiontime = 3; }", "TNT1 A -1", "Stop"], FIELDS.num)
+  + actorDef(CORPSE.cls, ["+NOGRAVITY", "+SHOOTABLE", "Health 10"], ["TNT1 A 2",
+    `TNT1 A ${CORPSE_TICS} { special = ${SPECIAL.Thing_Activate}; }`, "TNT1 A 0 A_Die", "Stop",
+    "Death:", "TNT1 A -1", "Stop"], CORPSE.num);
 const pick = (a, key) => key.split(".").reduce((o, k) => (o == null ? undefined : o[k]), a);
 
 export const checkClass = (c) => `ZxBlk_${c.id}`;
@@ -220,7 +231,8 @@ export function buildDecorateBlocksPk3({ withFua = true } = {}) {
 }
 
 // [Doruk-Aksoy] What is wrong with one world's actors once each check has run `runs` times: a fail marker, too few pass markers, and a kid class held other than as many times as its blocks spawn it.
-export function judgeWorld(actors, { withFua = true, runs = 1 } = {}) {
+// [Kaori-Chani] snap false leaves a snapOnly actor's fields unjudged, as a legacy client held them.
+export function judgeWorld(actors, { withFua = true, runs = 1, snap = true } = {}) {
   const held = (cls) => actors.filter((a) => a.c === cls).length;
   const faults = [];
   for (const c of checksFor(withFua)) {
@@ -232,6 +244,7 @@ export function judgeWorld(actors, { withFua = true, runs = 1 } = {}) {
   }
   for (const h of HELD) {
     if (held(h.cls) !== runs) faults.push(`${held(h.cls)} ${h.cls}, not ${runs}`);
+    if (h.snapOnly && !snap) continue;
     for (const a of actors.filter((x) => x.c === h.cls)) {
       const off = Object.entries(h.want).filter(([k, v]) => !(Math.abs(pick(a, k) - v) < 0.01));
       if (off.length) faults.push(`${h.cls} holds ${off.map(([k, v]) => `${k} ${pick(a, k)}, not ${v}`).join(", ")}`);
@@ -347,18 +360,22 @@ export async function judgeLaunch(c, inst, label) {
 }
 
 // [Doruk-Aksoy] Each instance holds every check's result and kids from the join and again once the server has run each check live, and the player's client plays every step.
-export async function judgeNetplay(set, label) {
+export async function judgeNetplay(set, label, { config } = {}) {
   const sc = set.server.c;
   await cap.waitTics(sc, SETTLE_TICS);
   const instances = [["server", sc], ...set.clients.map((cl) => [`${cl.role} player ${cl.player}`, cl.c])];
+  // [Kaori-Chani] The server's own fields always, a client's snapOnly ones under the snapshot.
+  const snap = Number(config?.serverCvars?.fua_snap ?? 0) !== 0;
+  const snapOf = (i) => (i === 0) || snap;
   const joined = [];
-  for (const [, c] of instances) joined.push(judgeWorld(await worldOf(c)));
+  for (const [i, [, c]] of instances.entries())
+    joined.push(judgeWorld(await worldOf(c), { snap: snapOf(i) }));
   await respawnChecks(sc);
   for (const cl of set.clients) await cap.waitTics(cl.c, 10);
   const lines = [];
   let failed = 0;
   for (const [i, [name, c]] of instances.entries()) {
-    const faults = [...joined[i], ...judgeWorld(await worldOf(c), { runs: 2 })];
+    const faults = [...joined[i], ...judgeWorld(await worldOf(c), { runs: 2, snap: snapOf(i) })];
     lines.push(verdict(`${label} ${name}`, faults, `${CHECKS.length} checks pass from the join and live, and each kid is held once a run`));
     if (faults.length) failed++;
   }
