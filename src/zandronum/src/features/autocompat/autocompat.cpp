@@ -11,8 +11,8 @@
 #include "features/autocompat/computation/autocompat_compute.h"
 #include "features/net-session/syncedcvars.h"
 
-// [rc4l] uzdoom@83789d1cf: the behaviours Doom maps expect, off by default here (UZDoom's is on) so default gameplay stays; clients predict missiles and movement, so they are sent it.
-CUSTOM_CVAR(Bool, sv_autocompat, false, CVAR_ARCHIVE | CVAR_SERVERINFO | CVAR_GAMEPLAYSETTING)
+// [Doruk-Aksoy] uzdoom@83789d1cf: the behaviours Doom maps expect, on by default as in UZDoom; clients predict missiles and movement, so they are sent it.
+CUSTOM_CVAR(Bool, sv_autocompat, true, CVAR_ARCHIVE | CVAR_SERVERINFO | CVAR_GAMEPLAYSETTING)
 {
 	zx::net::SendSyncedCVar(self);
 }

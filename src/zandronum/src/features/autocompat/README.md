@@ -3,8 +3,8 @@
 UZDoom's `sv_autocompat` and the two compat flags it brought with it, `compat_emulatemikoportals` and
 `compat_transfersecret`.
 
-- `sv_autocompat` turns on what Doom maps expect without a compat flag. It is off by default here, where UZDoom's is
-  on, so a server's default gameplay stays as it was until it opts in:
+- `sv_autocompat` turns on what Doom maps expect without a compat flag. It is on by default, as in UZDoom, and
+  configs saved with the old default off take the new one once (features/config-migrate, version 7):
   - missiles use a thing's negative `ProjectilePassHeight` (`compat_missileclip`) on a Doom-format map in Doom or
     Chex, so a rocket flies over a lamp or a column;
   - in Doom, Boom's special transfers carry the model sector's secret (`compat_transfersecret`).

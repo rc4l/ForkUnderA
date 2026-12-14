@@ -14,11 +14,18 @@ Puts saved settings back to their defaults once, for configs written before this
 | 4 | `opl_core`, `snd_mididevice` | MIDI plays on FluidSynth with the bundled GeneralUser GS soundfont by default, and the OPL synth uses the Nuked OPL3 core. |
 | 5 | `fluid_reverb`, `fluid_chorus` | Music plays through ZMusic, whose FluidSynth effects start off, as in UZDoom. |
 | 6 | `r_seamless` | Seamless walls turned default on, as UZDoom's `gl_seamless` is: without its edge splits a T-junction leaves single-pixel cracks. |
+| 7 | `sv_autocompat` | Autocompat turned default on, as UZDoom's is: Boom-era Doom maps play as their authors tested them. |
 
 ## In-engine hooks
 
 - `gameconfigfile.cpp` `DoGlobalSetup`: after the global cvars are read, resets the cvars `ComputeConfigResets` lists.
-- `gameconfigfile.cpp` `DoGameSetup`: the same resets again once the game's own sections are read, where most archived cvars live, then none for the rest of the run.
+- `gameconfigfile.cpp` `DoGameSetup`: the same resets again once the game's own sections are read, where most archived cvars live, then none for the rest of the run but `ReadNetVars`'.
+- `gameconfigfile.cpp` `ReadNetVars`: a server reads its `NetServerInfo` section after `DoGameSetup`, so the server-info resets run once more there, from the saved version.
 - `gameconfigfile.cpp` `DoAutoloadSetup`: renames the sections `ComputeConfigRenames` lists, before the autoload sections are generated.
 - `gameconfigfile.cpp` `ArchiveGlobalData`: writes `Version-fua`.
 - `CMakeLists.txt`: `configmigrate_compute.cpp` in the zdoom source list.
+
+## Tests
+
+- Unit: `computation/configmigrate_compute_test.cpp`.
+- Engine: `tools/fuactl/scenarios/configmigrate.mjs` launches with a config saved before and at a reset row, in single player and as a server.

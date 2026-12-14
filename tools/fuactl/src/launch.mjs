@@ -149,14 +149,17 @@ export function resFlag(flag) {
 // passing them as +set silently did nothing -- the harness asked for 640x400 for months and always
 // got 640x480, the engine default, and nobody noticed because both are small and 4:3.
 // [Doruk-Aksoy] opts.startCvars go there too, for a setting read before video starts (fua_dev_opengl_version).
+// [Doruk-Aksoy] opts.iniSections ({ section: { key: value } }) follow it, for a config as an older build saved it (configmigrate).
 export function writeInstanceIni(configPath, opts = {}) {
   const { w, h } = resolutionOf(opts);
+  const lines = (entries) => Object.entries(entries || {}).map(([k, v]) => `${k}=${v}`);
   const body = [
     "[GlobalSettings]",
     `vid_defwidth=${w}`,
     `vid_defheight=${h}`,
     "fullscreen=false",
-    ...Object.entries(opts.startCvars || {}).map(([k, v]) => `${k}=${v}`),
+    ...lines(opts.startCvars),
+    ...Object.entries(opts.iniSections || {}).flatMap(([section, entries]) => [`[${section}]`, ...lines(entries)]),
     "",
   ].join("\n");
   fs.writeFileSync(configPath, body, "utf8");
