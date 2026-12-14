@@ -187,6 +187,8 @@ public:
 	virtual class FxClassMember *AsClassMember() { return NULL; }
 	virtual class FxArrayElement *AsArrayElement() { return NULL; }
 	virtual zx::decorateuzdoom::FxImplicitPointer *AsImplicitPointer() { return NULL; }
+	// [Doruk-Aksoy] The node as a state label looked up on the actor's class as it runs, for the snapshot's entry walk.
+	virtual class FxMultiNameState *AsMultiNameState() { return NULL; }
 
 	FScriptPosition ScriptPosition;
 	FExpressionType ValueType;
@@ -871,6 +873,9 @@ public:
 	FxMultiNameState(const char *statestring, const FScriptPosition &pos);
 	FxExpression *Resolve(FCompileContext&);
 	ExpVal EvalExpression (AActor *self);
+	FxMultiNameState *AsMultiNameState() { return this; }
+	// [Doruk-Aksoy] The state the label names on cls, NULL without the "not found" print EvalExpression makes.
+	FState *FindIn(const PClass *cls) const;
 };
 
 

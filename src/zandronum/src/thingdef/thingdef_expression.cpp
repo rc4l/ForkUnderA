@@ -3126,6 +3126,12 @@ FxExpression *FxMultiNameState::Resolve(FCompileContext &ctx)
 //
 //==========================================================================
 
+FState *FxMultiNameState::FindIn(const PClass *cls) const
+{
+	return ((cls != NULL) && (cls->ActorInfo != NULL) && (names.Size() > 0))
+		? cls->ActorInfo->FindState(names.Size(), const_cast<FName *>(&names[0])) : NULL;
+}
+
 ExpVal FxMultiNameState::EvalExpression (AActor *self)
 {
 	ExpVal ret;
