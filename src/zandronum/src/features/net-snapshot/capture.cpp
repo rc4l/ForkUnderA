@@ -837,10 +837,11 @@ static bool snap_JumpDrawFrame(const FState* pState)
 	return bJumps;
 }
 
-// [Kaori-Chani] By state, what its frame tests found, once: JD_KNOWN, then JD_FRAME where a mirror
-// may draw A_Jump in it, JD_SPAWNS for a spawner, and JD_SPECIAL where its owner runs a special.
-enum { JD_KNOWN = 1, JD_FRAME = 2, JD_SPAWNS = 4, JD_SPECIAL = 8 };
+// [Kaori-Chani] By state, what its frame tests found, once: JD_KNOWN, JD_FRAME where a mirror may
+// draw A_Jump, JD_SPAWNS, JD_SPECIAL where its owner runs a special, JD_METHOD for a method call.
+enum { JD_KNOWN = 1, JD_FRAME = 2, JD_SPAWNS = 4, JD_SPECIAL = 8, JD_METHOD = 16 };
 static TMap<const FState*, BYTE> g_jdStates;
+static bool snap_StateCallsMethod(const FState* pState);
 
 static BYTE snap_JumpDrawBits(const FState* pState)
 {
@@ -856,6 +857,8 @@ static BYTE snap_JumpDrawBits(const FState* pState)
 	if ((bits & JD_FRAME)
 		&& zx::netsnapshot::OwnsSpecialExpression(FState::StaticFindStateOwner(pState)))
 		bits |= JD_SPECIAL;
+	if ((bits & (JD_FRAME | JD_SPAWNS)) && snap_StateCallsMethod(pState))
+		bits |= JD_METHOD;
 	g_jdStates[pState] = bits;
 	return bits;
 }
@@ -871,9 +874,11 @@ static bool snap_JumpDrawFrameFast(const FState* pState)
 	return (g_cosJump != NULL) && (pState->ActionFunc == g_cosJump);
 }
 
+// [Kaori-Chani] Not where a method call or pointer read steers it, its branch a record's (A10).
 bool zx::netsnapshot::IsJumpDrawState(const FState* pState)
 {
-	return snap_JumpDrawOn() && snap_JumpDrawFrameFast(pState);
+	return snap_JumpDrawOn() && snap_JumpDrawFrameFast(pState)
+		&& ((snap_JumpDrawBits(pState) & JD_METHOD) == 0);
 }
 
 // [Kaori-Chani] An A_Jump frame's states, from its parameters: how many follow, the chance, then
@@ -3418,6 +3423,32 @@ static bool snap_StateReadsUserVar(const FState* pState)
 	return false;
 }
 
+// [Kaori-Chani] Whether a frame's expressions call a method or read a pointer field: its action's
+// parameters, or a { } block's own statements and its calls' parameters.
+static bool snap_StateCallsMethod(const FState* pState)
+{
+	if ((pState == NULL) || (pState->ActionFunc == NULL) || (pState->ParameterIndex == 0))
+		return false;
+	if (snap_FrameCalls(pState) > 0)
+	{
+		if (StateParams.CallsMethod(pState->ParameterIndex - 1))
+			return true;
+		for (int i = 0; i < snap_FrameCalls(pState); ++i)
+		{
+			const FState call = g_frameCalls.call(pState, i);
+			if (snap_StateCallsMethod(&call))
+				return true;
+		}
+		return false;
+	}
+	const unsigned int first = pState->ParameterIndex - 1;
+	const unsigned int count = snap_ActionArgCount(pState->ActionFunc);
+	for (unsigned int i = 0; i < count; ++i)
+		if (StateParams.CallsMethod(first + i))
+			return true;
+	return false;
+}
+
 // [Kaori-Chani] Where a class's state parameters read a user variable, in its own states and
 // those it inherits, as ClassSpawns looks: SNAPUV_READS_.
 static int snap_ClassUserVarReads(const PClass* pType)
@@ -3580,7 +3611,8 @@ static BYTE* g_jdCalls = NULL;
 static zx::netsnapshot::JumpDrawScope* g_jdOpen = NULL;
 
 zx::netsnapshot::JumpDrawScope::JumpDrawScope(const AActor* pSelf, const AActor* pOwner)
-	: pOuter(g_jdOpen), id(0), tic(0), call(0), rolls(0), bOpen(false), bClosed(false)
+	: pOuter(g_jdOpen), id(0), tic(0), call(0), rolls(0), bOpen(false), bClosed(false),
+	bMethods((pOuter != NULL) && pOuter->bMethods)
 {
 	// [Kaori-Chani] Open even where unsynced, so an outer draw's rolls never reach this one's.
 	g_jdOpen = this;
@@ -3589,7 +3621,8 @@ zx::netsnapshot::JumpDrawScope::JumpDrawScope(const AActor* pSelf, const AActor*
 
 zx::netsnapshot::JumpDrawScope::JumpDrawScope(const AActor* pSelf, const AActor* pOwner,
 	const FState* pBlock)
-	: pOuter(g_jdOpen), id(0), tic(0), call(0), rolls(0), bOpen(false), bClosed(false)
+	: pOuter(g_jdOpen), id(0), tic(0), call(0), rolls(0), bOpen(false), bClosed(false),
+	bMethods((pOuter != NULL) && pOuter->bMethods)
 {
 	g_jdOpen = this;
 	// [Kaori-Chani] By the frame alone, so both ends number the same blocks.
@@ -3597,6 +3630,9 @@ zx::netsnapshot::JumpDrawScope::JumpDrawScope(const AActor* pSelf, const AActor*
 		|| ((snap_JumpDrawBits(pBlock) & (JD_FRAME | JD_SPAWNS)) == 0))
 		return;
 	Open(pSelf, pOwner);
+	// [Kaori-Chani] A mirror runs a spawning block a method steers, but never jumps in it (A12).
+	bMethods = bMethods || ((NETWORK_GetState() != NETSTATE_SERVER)
+		&& ((snap_JumpDrawBits(pBlock) & JD_METHOD) != 0));
 	if (bOpen && fua_snap_debug_jumplog)
 		Printf("[jumpdraw] %s id %u tic %d call %u block gametic %d\n",
 			(NETWORK_GetState() == NETSTATE_SERVER) ? "server" : "mirror", id, tic, call, gametic);
@@ -3674,7 +3710,7 @@ int zx::netsnapshot::JumpDrawRandom2(FRandom& rng, int mask)
 
 int zx::netsnapshot::JumpDrawScope::Pick(int count, int maxchance)
 {
-	if (bOpen == false)
+	if ((bOpen == false) || bMethods)
 		return -1;
 	const int pick = ComputeJumpPick(count, maxchance, ComputeJumpDraw(id, tic, call, 0),
 		ComputeJumpDraw(id, tic, call, 1));

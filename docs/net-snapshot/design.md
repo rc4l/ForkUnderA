@@ -2810,7 +2810,9 @@ moment it happens, so a 2-6 tic transient can be partly missed even when the eve
   `ACS_Execute`, `ACS_NamedExecute` or `A_CallSpecial` starts comes from the server's actor, which
   sends `ACSScriptExecute`, and each client runs it with the mirror as its activator; a spawning
   `{ }` block runs every call on a mirror but the `ACS_Named*` ones, which
-  `codeptr_NamedScriptHeld` refuses there. `A_ClientsideACSExecute` is strictly client-side: it
+  `codeptr_NamedScriptHeld` refuses there, and an Actor method's change (`GiveInventory` and the
+  rest of `inventory.cpp`), which `ACTION_ChangeSide` leaves to the server's actor there.
+  `A_ClientsideACSExecute` is strictly client-side: it
   sends nothing, and a mirror runs it in plain frames and blocks alike (`IsClientScriptState`), as
   it runs a spawner: once a state and server tic, late where a record brings the branch, and a
   remote player's psprite frames skip it, as each client's own player code runs them.
@@ -3242,13 +3244,23 @@ copy already sent is never dressed after (4b, Kaori, 2026-12-13).
 `A_JumpIf` and its kin (`A_JumpIfCloser`, `A_JumpIfInventory`, `A_JumpIfTargetInLOS` and the
 rest) test what a mirror holds late or not at all, so a mirror follows the default chain and the
 record's jump brings the branch, late, as does a `{ }` block whose `A_Jump` sits beside a
-call a mirror refuses; drawing them would need each input carried for the tic it is read (A1).
+call a mirror refuses, and an `A_Jump` frame or block whose expressions call an Actor method or
+read a pointer field (`FindInventory`, `Target`), which read the same; drawing them would need
+each input carried for the tic it is read (A1).
 
 ### A11. No synced draw under compat_oldrandom or in demos
 
 Under compat_oldrandom `A_Jump` and its parameters roll the old shared table, and a demo replays
 the engine's own rolls; a hash in their place would change what each reproduces, so there every
 draw rolls as stock and a mirror's branch comes from the record (4b, Kaori, 2026-12-13).
+
+### A12. A spawner's method reads read the mirror
+
+A spawner frame's parameters, and a spawning `{ }` block's conditions, that call an Actor method
+or read a pointer field read the mirror's own: no inventory, and the pointers the snapshot carries
+(A5), so `A_SpawnItemEx(FindInventory("Key") ? "A" : "B")` spawns the mirror's pick. Carrying each
+input for the tic it is read is A10's cost again (A1); such a block's `A_Jump` never jumps on a
+mirror, the record bringing its branch (4b, Kaori, 2026-12-14).
 
 ## Appendix B — known limits
 

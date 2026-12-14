@@ -135,6 +135,9 @@ struct FStateExpression
 	// [Kaori-Chani] features/net-snapshot: resolving this expression read a user variable, for the
 	// user-variable census's classes whose mirrored states pass one.
 	bool readsUserVar = false;
+	// [Kaori-Chani] features/net-snapshot: resolving this expression called an Actor method or
+	// read a pointer field, which read what a snapshot mirror lacks.
+	bool callsMethod = false;
 	// [Doruk-Aksoy] Parsed in a weapon's or an item's state, where self is the player and not the owner.
 	bool selfAmbiguous = false;
 };
@@ -155,7 +158,7 @@ public:
 	void Set(int num, FxExpression *x, bool cloned = false);
 	// [Doruk-Aksoy] Set for a parameter parsed (and so resolved) since specialsBefore, marking it when that resolve made a special call.
 	void SetParsed(int num, FxExpression *x, unsigned int specialsBefore,
-		unsigned int userVarsBefore);
+		unsigned int userVarsBefore, unsigned int methodsBefore);
 	void Copy(int dest, int src, int cnt);
 	int ResolveAll();
 	FxExpression *Get(int no);
@@ -176,6 +179,11 @@ public:
 	{
 		return (no < expressions.Size()) && expressions[no].readsUserVar;
 	}
+	// [Kaori-Chani] features/net-snapshot: whether entry no calls a method or reads a pointer.
+	bool CallsMethod(unsigned int no) const
+	{
+		return (no < expressions.Size()) && expressions[no].callsMethod;
+	}
 };
 
 extern FStateExpressions StateParams;
@@ -186,6 +194,11 @@ unsigned int FxActionSpecialResolveCount();
 // [Kaori-Chani] features/net-snapshot: how many user-variable reads have been resolved, for
 // SetParsed.
 unsigned int FxUserVarReadResolveCount();
+
+// [Kaori-Chani] features/net-snapshot: how many method calls and pointer field reads have been
+// resolved, for SetParsed, counted by their resolvers' note.
+unsigned int FxMethodCallResolveCount();
+void FxNoteMethodCallResolve();
 
 // [Kaori-Chani] features/net-snapshot: the DECORATE name of an action function, for the
 // cosmetic classifier's report. Defined with the action function table.

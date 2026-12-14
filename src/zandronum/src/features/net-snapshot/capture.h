@@ -105,6 +105,8 @@ private:
 	unsigned int	rolls;
 	bool			bOpen;
 	bool			bClosed;
+	// [Kaori-Chani] A mirror's draw in a block a method call steers, numbered but never jumping.
+	bool			bMethods;
 };
 
 // [Kaori-Chani] rng's roll, by the open synced draw's hash in A_Jump's parameters: rng(mod)'s,

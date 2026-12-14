@@ -327,9 +327,12 @@ Mirror spawns (the client reads these too):
   call number of its own and the `A_Jump` inside nesting its own, so a roll in its conditions or
   calls draws through the hash in run order on both ends. A mirror of any class runs a frame of
   `A_Jump` alone, or a `{ }` block whose calls are `A_Jump` and calls a mirror runs, its jump
-  returned, unless `BlockMirrorRefuses` (a gated line special, or a returned state no call gave);
-  its step's tic comes from `MirrorDrawTic`, and it draws the same branch. `ClassMirrorRuns` gives
-  such a class's mirror a ring. The `A_JumpIf` actions and an inventory or weapon state's `A_Jump`
+  returned, unless `BlockMirrorRefuses` (a gated line special, or a returned state no call gave)
+  or its expressions call an Actor method or read a pointer field (`JD_METHOD`, from
+  `StateParams.CallsMethod`, which thingdef sets as it sets `callsSpecial`; A10); its step's tic
+  comes from `MirrorDrawTic`, and it draws the same branch. A spawning block of that kind still
+  runs on a mirror, its `A_Jump` numbered but never jumping (A12). `ClassMirrorRuns` gives such a
+  class's mirror a ring. The `A_JumpIf` actions and an inventory or weapon state's `A_Jump`
   (its owner not the actor) still roll. A frame's tests, and whether its owner's parameters run a
   special, are found once a state, as the owner's search walks every class.
 - `TracerTic`: `A_Tracer`'s clock, whose one tic in four smokes and, on the server, steers. On a

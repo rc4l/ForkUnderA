@@ -3161,7 +3161,11 @@ zx::decoratemethods::ChangeSide ACTION_ChangeSide(AActor *self)
 {
 	const zx::decorateuzdoom::ActionContext &running = zx::decorateuzdoom::g_actionContext;
 	const bool ownWeapon = self->player != NULL && running.self == self && running.stateType == zx::decorateuzdoom::kStateCallPsprite;
-	return zx::decoratemethods::ComputeChangeSide(ownWeapon, NETWORK_InClientModeAndActorNotClientHandled(self));
+	// [Kaori-Chani] A snapshot mirror reads as client-handled, but changes nothing, as it starts no
+	// named script (codeptr_NamedScriptHeld).
+	const bool held = NETWORK_InClientModeAndActorNotClientHandled(self)
+		|| ((self->NetworkFlags & NETFL_MIRROR) != 0);
+	return zx::decoratemethods::ComputeChangeSide(ownWeapon, held);
 }
 
 //===========================================================================
