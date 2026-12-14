@@ -19,28 +19,35 @@ export const LANES = [
   { name: "twice", actor: "ZxOnceTwice", ed: 20493, mark: "ZxOnceMarkTwice", y: 640 },
 ];
 export const ONCE_TID = 31, ROUNDS = 20, LEAD_TICS = 350;
-// [Kaori-Chani] The server-only scripts each lane starts, and the line each logs.
-export const START = "ZxOnceStart", DONE = "ZxOnceDone";
-export const LOG = { [START]: "zxonce start", [DONE]: "zxonce done" };
+// [Kaori-Chani] The server-only scripts each lane starts, one pair a lane as ACS_NamedExecute
+// starts no script already running, and the line each logs.
+export const startScript = (lane) => `ZxOnceStart_${lane.name}`;
+export const doneScript = (lane) => `ZxOnceDone_${lane.name}`;
+export const startLog = (lane) => `zxonce ${lane.name} start`;
+export const doneLog = (lane) => `zxonce ${lane.name} done`;
 // [Kaori-Chani] The tics past the rounds' end the judge waits for the servers' last lines; the
 // longest round is the twice lane's 18.
 export const ROUND_TICS = 18, MORE = 350;
 export const ROOM = [1024, 1024], LANE_X = 256;
+// [Kaori-Chani] How far ahead of its lane's monster each round's marker spawns, a step a round,
+// so a client's markers name their rounds.
+export const STEP = 8;
 
-const spawn = (mark) => `A_SpawnItemEx("${mark}", 0, 0, 0, 0, 0, 0, 0, `
+const spawn = (mark, i) => `A_SpawnItemEx("${mark}", ${STEP * i}, 0, 0, 0, 0, 0, 0, `
   + "SXF_NOCHECKPOSITION | SXF_CLIENTSIDE)";
 
 // [Kaori-Chani] A round of each lane. On: the server leaves A after 2 tics and the mirror after
 // 10, so the record of B finds it behind. Past: the same, with a zero-tic spawner before C.
 // Twice: the server stays in A 10 tics and the mirror 1, so the record of A sets it back from B.
 export const ROUND = {
-  on: (m) => `    TROO A 10 A_SetTics(2)\n    TROO B 4 ${spawn(m)}\n    TROO C 8\n`,
-  past: (m) => `    TROO A 10 A_SetTics(2)\n    TROO B 0 ${spawn(m)}\n    TROO C 4\n    TROO D 8\n`,
-  twice: (m) => `    TROO A 1 A_SetTics(10)\n    TROO B 4 ${spawn(m)}\n    TROO C 4\n`,
+  on: (m, i) => `    TROO A 10 A_SetTics(2)\n    TROO B 4 ${spawn(m, i)}\n    TROO C 8\n`,
+  past: (m, i) => `    TROO A 10 A_SetTics(2)\n    TROO B 0 ${spawn(m, i)}\n    TROO C 4\n`
+    + "    TROO D 8\n",
+  twice: (m, i) => `    TROO A 1 A_SetTics(10)\n    TROO B 4 ${spawn(m, i)}\n    TROO C 4\n`,
 };
 
 const rounds = (lane) => Array.from({ length: ROUNDS }, (_, i) => `  R${i}:\n`
-  + ROUND[lane.name](lane.mark)).join("");
+  + ROUND[lane.name](lane.mark, i)).join("");
 
 // [Kaori-Chani] Each lane wakes on a puke, waits out the lead-in, runs its rounds once and holds.
 const actor = (lane) => `
@@ -58,9 +65,9 @@ Actor ${lane.actor} ${lane.ed}
     Loop
   See:
     TROO A ${LEAD_TICS}
-    TROO A 0 ACS_NamedExecute("${START}", 0)
+    TROO A 0 ACS_NamedExecute("${startScript(lane)}", 0)
 ${rounds(lane)}  Done:
-    TROO A 0 ACS_NamedExecute("${DONE}", 0)
+    TROO A 0 ACS_NamedExecute("${doneScript(lane)}", 0)
     TROO A -1
     Stop
   }
@@ -81,7 +88,7 @@ Actor ${lane.mark}
 
 export const DECORATE = LANES.map(actor).join("");
 
-export const STRINGS = [LOG[START], LOG[DONE]];
+export const STRINGS = LANES.flatMap((l) => [startLog(l), doneLog(l)]);
 const logLine = (i) => [PCD.BEGINPRINT, PCD.PUSHNUMBER, i, PCD.PRINTSTRING, PCD.ENDLOG,
   PCD.TERMINATE];
 
@@ -89,8 +96,9 @@ const logLine = (i) => [PCD.BEGINPRINT, PCD.PUSHNUMBER, i, PCD.PRINTSTRING, PCD.
 export const SCRIPTS = [
   { number: 1, type: SCRIPT.CLOSED,
     code: [...callSpecial(SPECIAL.Thing_Activate, [ONCE_TID]), PCD.TERMINATE] },
-  { name: START, type: SCRIPT.CLOSED, code: logLine(0) },
-  { name: DONE, type: SCRIPT.CLOSED, code: logLine(1) },
+  ...LANES.flatMap((l, k) => [
+    { name: startScript(l), type: SCRIPT.CLOSED, code: logLine(2 * k) },
+    { name: doneScript(l), type: SCRIPT.CLOSED, code: logLine(2 * k + 1) }]),
 ];
 
 export function buildOnceMap() {
@@ -115,23 +123,49 @@ export function buildOncePk3() {
 // [Kaori-Chani] How often a machine's console shows a line.
 export const lineCount = (text, line) => String(text || "").split(line).length - 1;
 
-// [Kaori-Chani] Each lane's markers among a machine's rows, by lane name.
-export function markCounts(rows) {
-  const counts = Object.fromEntries(LANES.map((l) => [l.name, 0]));
-  for (const r of rows || []) {
-    const lane = LANES.find((l) => l.mark === r.c);
-    if (lane) counts[lane.name] += 1;
-  }
-  return counts;
+// [Kaori-Chani] A marker's round, from its distance to its lane's monster, or -1 where that names
+// none.
+export function roundOf(row, lane) {
+  const step = Math.hypot(row.x - LANE_X, row.y - lane.y) / STEP;
+  const i = Math.round(step);
+  return (Math.abs(step - i) < 0.25 && i >= 0 && i < ROUNDS) ? i : -1;
 }
 
-// [Kaori-Chani] The server's faults: the lanes not run once through, or a marker, which only a
-// client makes.
+// [Kaori-Chani] Each lane's markers among a machine's rows, by lane name: a count for each round
+// and the markers naming none.
+export function markRounds(rows) {
+  const by = Object.fromEntries(LANES.map((l) => [l.name,
+    { rounds: Array(ROUNDS).fill(0), stray: 0 }]));
+  for (const r of rows || []) {
+    const lane = LANES.find((l) => l.mark === r.c);
+    if (!lane) continue;
+    const i = roundOf(r, lane);
+    if (i < 0) by[lane.name].stray += 1;
+    else by[lane.name].rounds[i] += 1;
+  }
+  return by;
+}
+
+// [Kaori-Chani] Each lane's markers, by lane name.
+export const markCounts = (rows) => Object.fromEntries(Object.entries(markRounds(rows))
+  .map(([name, m]) => [name, m.rounds.reduce((a, b) => a + b, 0) + m.stray]));
+
+// [Kaori-Chani] A lane's rounds without one marker, as "rN xC", and the markers naming no round.
+export function offRounds(m) {
+  const off = m.rounds.map((c, i) => [i, c]).filter(([, c]) => c !== 1)
+    .map(([i, c]) => `r${i} x${c}`);
+  if (m.stray) off.push(`${m.stray} in no round`);
+  return off;
+}
+
+// [Kaori-Chani] The server's faults: a lane not run once through, or a marker, which only a client
+// makes.
 export function serverFaults(text, counts) {
   const faults = [];
-  if (lineCount(text, LOG[START]) !== LANES.length || lineCount(text, LOG[DONE]) !== LANES.length)
-    faults.push(`it logged ${lineCount(text, LOG[START])} starts and ${lineCount(text, LOG[DONE])}`
-      + ` ends of the rounds, not ${LANES.length} each`);
+  for (const l of LANES)
+    if (lineCount(text, startLog(l)) !== 1 || lineCount(text, doneLog(l)) !== 1)
+      faults.push(`its ${l.name} lane logged ${lineCount(text, startLog(l))} starts and `
+        + `${lineCount(text, doneLog(l))} ends of the rounds, not one each`);
   const made = LANES.filter((l) => counts[l.name]);
   if (made.length)
     faults.push(`it made ${made.map((l) => `${counts[l.name]} ${l.mark}`).join(", ")}, which only `
@@ -139,10 +173,15 @@ export function serverFaults(text, counts) {
   return faults;
 }
 
-// [Kaori-Chani] A client's faults: a lane without one marker for each of the server's rounds.
-export function clientFaults(counts) {
-  return LANES.filter((l) => counts[l.name] !== ROUNDS)
-    .map((l) => `it made ${counts[l.name]} ${l.mark} for the ${l.name} lane's ${ROUNDS} rounds`);
+// [Kaori-Chani] A client's faults: a lane without one marker for each of the server's rounds, with
+// the rounds off one.
+export function clientFaults(by) {
+  return LANES.filter((l) => offRounds(by[l.name]).length).map((l) => {
+    const m = by[l.name];
+    const made = m.rounds.reduce((a, b) => a + b, 0) + m.stray;
+    return `it made ${made} ${l.mark} for the ${l.name} lane's ${ROUNDS} rounds `
+      + `(${offRounds(m).join(", ")})`;
+  });
 }
 
 export async function judgeNetplay(set, label) {
@@ -150,7 +189,8 @@ export async function judgeNetplay(set, label) {
   const heard = cap.listen(sc);
   await cap.exec(sc, "puke 1", { quietMs: 100 });
   const end = LEAD_TICS + ROUNDS * ROUND_TICS + MORE;
-  for (let t = 0; t < end && lineCount(heard.text(), LOG[DONE]) < LANES.length; t += 5)
+  const done = () => LANES.every((l) => lineCount(heard.text(), doneLog(l)));
+  for (let t = 0; t < end && !done(); t += 5)
     await cap.waitTics(sc, 5);
   await cap.waitTics(sc, 35);
   const text = heard.text();
@@ -159,9 +199,14 @@ export async function judgeNetplay(set, label) {
     .map((f) => `${who(set.server)}: ${f}`);
   const named = [];
   for (const m of set.clients) {
-    const counts = markCounts(await actorRows(m.c, { all: true }));
-    faults.push(...clientFaults(counts).map((f) => `${who(m)}: ${f}`));
-    named.push(`${who(m)} ${LANES.map((l) => `${counts[l.name]} ${l.name}`).join(", ")}`);
+    const by = markRounds(await actorRows(m.c, { all: true }));
+    faults.push(...clientFaults(by).map((f) => `${who(m)}: ${f}`));
+    const counts = LANES.map((l) => {
+      const off = offRounds(by[l.name]);
+      const made = by[l.name].rounds.reduce((a, b) => a + b, 0) + by[l.name].stray;
+      return `${made} ${l.name}${off.length ? ` (${off.join(", ")})` : ""}`;
+    });
+    named.push(`${who(m)} ${counts.join(", ")}`);
   }
   const r = result(label, faults, `each client makes one marker a round in each lane, ${ROUNDS}`);
   return { ...r, line: `${r.line}; ${named.join("; ")}` };

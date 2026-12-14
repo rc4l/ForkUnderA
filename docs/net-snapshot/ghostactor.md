@@ -226,7 +226,9 @@ entered it on (`ComputeMsRunOnce`): a resync replays the ring from its entry
 (`ComputeMsReplayFrom`), refusing the runs its entries made, and otherwise a run the ring made of
 the state within `ComputeMsRunSlack` tics, under the state's own stay, is refused, counted as
 `runs made already`. netmirroronce judges a record landing on a spawning state, one landing past
-a zero-tic one and a resync before one, each a lane whose tics the server sets with `A_SetTics`.
+a zero-tic one and a resync before one, each a lane whose tics the server sets with `A_SetTics`,
+each round's marker spawning a step further out so a client's line names the rounds it missed or
+doubled.
 A record reads a ring as seeded only
 where a gap re-seeded it or on the tic it was seeded (`ComputeMsRecordSeeded`), so a fresh ring
 whose mirror has animated since an earlier tic judges its first record: a missile flying one
