@@ -33,6 +33,7 @@
 **
 */
 
+#include <utility>
 #include "doomtype.h"
 #include "files.h"
 #include "w_wad.h"
@@ -79,37 +80,30 @@ FTexture *EmptyTexture_TryCreate(FileReader &, int lumpnum);
 FTexture *AutomapTexture_TryCreate(FileReader &, int lumpnum);
 
 
-// [Doruk-Aksoy] The bytes of a graphic's start its probe unpacks: a PNG's chunks before its pixels, a palette and its alphas among them.
-static const long kProbePrefix = 2048;
-
 // Examines the lump contents to decide what type of texture to create,
 // and creates the texture.
-FTexture * FTexture::CreateTexture (int lumpnum, int usetype)
+// [Doruk-Aksoy] features/lump-ahead: from `data`, however its start was read.
+static FTexture *CreateTextureFrom (FileReader &data, int lumpnum, int usetype)
 {
 	static TexCreateInfo CreateInfo[]={
-		{ IMGZTexture_TryCreate,		TEX_Any },
-		{ PNGTexture_TryCreate,			TEX_Any },
-		{ JPEGTexture_TryCreate,		TEX_Any },
-		{ DDSTexture_TryCreate,			TEX_Any },
-		{ PCXTexture_TryCreate,			TEX_Any },
-		{ TGATexture_TryCreate,			TEX_Any },
-		{ RawPageTexture_TryCreate,		TEX_MiscPatch },
-		{ FlatTexture_TryCreate,		TEX_Flat },
-		{ PatchTexture_TryCreate,		TEX_Any },
-		{ EmptyTexture_TryCreate,		TEX_Any },
-		{ AutomapTexture_TryCreate,		TEX_MiscPatch },
+		{ IMGZTexture_TryCreate,		FTexture::TEX_Any },
+		{ PNGTexture_TryCreate,			FTexture::TEX_Any },
+		{ JPEGTexture_TryCreate,		FTexture::TEX_Any },
+		{ DDSTexture_TryCreate,			FTexture::TEX_Any },
+		{ PCXTexture_TryCreate,			FTexture::TEX_Any },
+		{ TGATexture_TryCreate,			FTexture::TEX_Any },
+		{ RawPageTexture_TryCreate,		FTexture::TEX_MiscPatch },
+		{ FlatTexture_TryCreate,		FTexture::TEX_Flat },
+		{ PatchTexture_TryCreate,		FTexture::TEX_Any },
+		{ EmptyTexture_TryCreate,		FTexture::TEX_Any },
+		{ AutomapTexture_TryCreate,		FTexture::TEX_MiscPatch },
 	};
-
-	if (lumpnum == -1) return NULL;
-
-	// [Doruk-Aksoy] Its start unpacked alone, as each format reads its header first: inflating each pk3 graphic whole took 0.7 s of a launch with DnD and Lexicon.
-	std::unique_ptr<FileReader> data(Wads.OpenLumpPrefix (lumpnum, kProbePrefix));
 
 	for(size_t i = 0; i < countof(CreateInfo); i++)
 	{
-		if ((CreateInfo[i].usetype == usetype || CreateInfo[i].usetype == TEX_Any))
+		if ((CreateInfo[i].usetype == usetype || CreateInfo[i].usetype == FTexture::TEX_Any))
 		{
-			FTexture * tex = CreateInfo[i].TryCreate(*data, lumpnum);
+			FTexture * tex = CreateInfo[i].TryCreate(data, lumpnum);
 			if (tex != NULL) 
 			{
 				tex->UseType = usetype;
@@ -137,6 +131,21 @@ FTexture * FTexture::CreateTexture (int lumpnum, int usetype)
 		}
 	}
 	return NULL;
+}
+
+FTexture * FTexture::CreateTexture (int lumpnum, int usetype)
+{
+	if (lumpnum == -1) return NULL;
+	// [Doruk-Aksoy] Its start unpacked alone, as each format reads its header first: inflating each pk3 graphic whole took 0.7 s of a launch with DnD and Lexicon.
+	std::unique_ptr<FileReader> data(Wads.OpenLumpPrefix (lumpnum, ProbePrefixBytes));
+	return CreateTextureFrom(*data, lumpnum, usetype);
+}
+
+FTexture * FTexture::CreateTexture (int lumpnum, int usetype, std::vector<unsigned char> &&start)
+{
+	if (lumpnum == -1) return NULL;
+	std::unique_ptr<FileReader> data(Wads.OpenLumpStart (lumpnum, std::move(start)));
+	return CreateTextureFrom(*data, lumpnum, usetype);
 }
 
 FTexture * FTexture::CreateTexture (const char *name, int lumpnum, int usetype)

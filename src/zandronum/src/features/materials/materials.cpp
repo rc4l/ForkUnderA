@@ -13,6 +13,7 @@
 #include "features/materials/translationpalette.h"   // [rc4l] FTranslationPalette
 #include "r_data/r_translate.h"         // [rc4l] FRemapTable
 #include "features/jobs/jobs.h"   // [Doruk-Aksoy] pictures decoded ahead on the loading thread's pool
+#include "features/lump-ahead/lumpahead.h"   // [Doruk-Aksoy] their files read on it too
 #include "gi.h"   // [Doruk-Aksoy] gameinfo.fua_partialTranslations
 #include "v_text.h"   // [Doruk-Aksoy] TEXTCOLOR_RED
 #include <cstddef>
@@ -367,6 +368,7 @@ size_t DecodeTexturesAhead(const void *const *textures, const int *translations,
 		if (tex != NULL) bytes[i] = (size_t)tex->GetWidth() * tex->GetHeight() * 4;
 	}
 	const size_t window = ComputeDecodeWindow(bytes.data(), count, budget);
+	std::vector<FTexture *> reads;
 	for (size_t i = 0; i < window; i++)
 	{
 		FTexture *tex = (FTexture *)textures[i];
@@ -374,8 +376,15 @@ size_t DecodeTexturesAhead(const void *const *textures, const int *translations,
 		const bool luminance = FTranslationPalette::GetLuminanceTable(translations[i]) != NULL;
 		const bool partial = ComputeUsesPartialTranslation(gameinfo.fua_partialTranslations, tex->bComplex, tex->UseBasePalette(), translations[i]);
 		if (!ComputeReadsTrueColor(tex->bComplex, translations[i], luminance) && !partial) continue;
-		if (tex->ReadAhead()) s_ahead.push_back(tex);
+		reads.push_back(tex);
 	}
+	// [Doruk-Aksoy] features/lump-ahead: their lumps read on the pool too, a file the pool cannot read read here as before.
+	std::vector<int> lumps(reads.size());
+	for (size_t i = 0; i < reads.size(); i++) lumps[i] = reads[i]->ReadAheadLump();
+	std::vector<zx::lumpahead::LumpBytes> files;
+	zx::lumpahead::ReadLumpsAhead(lumps.data(), lumps.size(), -1, files);
+	for (size_t i = 0; i < reads.size(); i++)
+		if (reads[i]->ReadAhead(files[i].read ? &files[i].bytes : NULL)) s_ahead.push_back(reads[i]);
 	auto decode = [](int i, int) { s_ahead[i]->DecodeAhead(); };
 	zx::jobs::ParallelForHere((int)s_ahead.size(), decode);
 	return window;
