@@ -19177,7 +19177,7 @@ fe20cc6f881e837c312fb3786a68ab2c867922b5	2026-05-31T14:13:47Z	remove raw string 
 a82d59ba52639b48f99b51ea7ab8ff9c919f07a6	2026-05-31T14:13:47Z	remove raw string manipulation from FGameConfigFile::DoKeySetup	pending		/
 b4de40e158e63064550ecd353c7a4c3ff48302a7	2026-05-31T14:13:47Z	remove raw string manipulation from FGameConfigFile::DoGameSetup	pending		/
 676032a897a3c86c8e3c106726e23e2ff0d839f6	2026-05-31T14:13:47Z	clean up function signatures	pending		/
-24c0806e2f1c10301359c5c44a8afb02a88008a9	2026-05-31T14:13:47Z	safeguard settings writing to ensure configuration isn't lost on early saving	pending		/
+24c0806e2f1c10301359c5c44a8afb02a88008a9	2026-05-31T14:13:47Z	safeguard settings writing to ensure configuration isn't lost on early saving	adapted	ArchiveGameData saves the key sections only once DoKeySetup has run (bKeySetup, features/config-merge); UZDoom's bGameSetup is OkayToWrite here, which DoGameSetup sets before any save	fe0d371dc
 865991eac298ce86ada72f0689c34ff83d62757d	2026-05-31T14:13:47Z	reset bindings based on the last version the game was ran on, not the engine	pending		/
 d1a12268dc4b830bc1d496c812984969a2cb1edf	2026-05-31T14:13:47Z	due to safeguards, it is now okay to save the ini at any time	pending		/
 857481fd266607a98d298aa978bc19a8511ec313	2026-05-31T23:03:55Z	Sync subtrees (#1421)	pending		/
