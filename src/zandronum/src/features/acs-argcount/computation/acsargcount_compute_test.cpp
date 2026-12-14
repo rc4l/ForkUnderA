@@ -142,6 +142,14 @@ TEST(AcsArgCount, HandleFunctionsNeedTheirArguments)
 	EXPECT_EQ(Needed(24111), 0);   // [Doruk-Aksoy] GetNetworkState
 	EXPECT_EQ(Needed(24113), 0);   // [Doruk-Aksoy] UnlaggedRestore reads none
 	EXPECT_EQ(Needed(24116), 3);   // [Doruk-Aksoy] VelIntercept
+	EXPECT_EQ(Needed(24130), 0);   // [Doruk-Aksoy] fua_KeyEventCount reads none
+	EXPECT_EQ(Needed(24131), 2);   // [Doruk-Aksoy] fua_KeyEvent
+	EXPECT_EQ(Needed(24132), 1);   // [Doruk-Aksoy] fua_KeyHeld
+	EXPECT_EQ(Needed(24133), 1);   // [Doruk-Aksoy] fua_CaptureKeys
+	EXPECT_EQ(Needed(24134), 2);   // [Doruk-Aksoy] fua_CaptureKey
+	EXPECT_EQ(Needed(24135), 1);   // [Doruk-Aksoy] fua_KeyName
+	EXPECT_EQ(Needed(24136), 1);   // [Doruk-Aksoy] fua_KeyFromName
+	EXPECT_EQ(Needed(24137), 1);   // [Doruk-Aksoy] fua_KeyForCommand, its nth optional
 	EXPECT_EQ(Needed(24013), 3);   // [Doruk-Aksoy] fua_InterceptTime
 	EXPECT_EQ(Needed(24014), 4);   // [Doruk-Aksoy] fua_SpawnIntercept
 	EXPECT_EQ(Needed(24015), 1);   // [Doruk-Aksoy] fua_GetActorMotion, its channel optional

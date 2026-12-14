@@ -128,7 +128,7 @@ Seams:
 
 Handed to the handoff, by helper:
 
-- `AskMainFor`: `botcommands.cpp`, `features/change-model/changemodel.cpp`, `p_acs.cpp`, `v_font.cpp`, `v_video.cpp`
+- `AskMainFor`: `botcommands.cpp`, `features/acs-keyinput/keyinput.cpp`, `features/change-model/changemodel.cpp`, `p_acs.cpp`, `v_font.cpp`, `v_video.cpp`
 - `QueuePrint`: `c_console.cpp`
 - `QueueUI`: `g_game.cpp`, `s_sound.cpp`
 - `QueuedBesideTic`: `features/postprocess/postprocess.cpp`, `features/video-scale/videoscale.cpp`, `s_sound.cpp`

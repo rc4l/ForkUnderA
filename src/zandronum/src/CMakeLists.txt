@@ -1647,6 +1647,7 @@ add_executable( zdoom WIN32
 	features/acs-intercept/acsintercept.cpp
 	features/actor-motion/actormotion.cpp
 	features/hud-hidden/hudhidden.cpp
+	features/acs-keyinput/keyinput.cpp
 	features/sprites/spritebuild.cpp
 	features/sprites/modelbuild.cpp
 	features/sprites/pspritebuild.cpp
