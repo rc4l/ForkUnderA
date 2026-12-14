@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { secretMap, missileMap, mikoMap, buildPk3, judgeCase, readProbe, uzdoomChain, runInUzdoom, CASES, UZDOOM_CASES, TARGETS, LINE, SECRET, MIKO_FLOOR, PROBE, PROBE_TIC } from "../scenarios/autocompat.mjs";
+import { secretMap, missileMap, mikoMap, buildPk3, judgeCase, readProbe, uzdoomChain, runInUzdoom, CASES, TARGETS, LINE, SECRET, MIKO_FLOOR, PROBE, PROBE_TIC } from "../scenarios/autocompat.mjs";
 
 test("the secret hall's blocks carry the three transfer lines and feed four distinct targets", () => {
   const { map, targets } = secretMap();
@@ -37,16 +37,17 @@ test("each case's pk3 holds its MAPINFO and COMPLVL, and the probe only for UZDo
   assert.ok(PROBE.includes(`maptime != ${PROBE_TIC}`));
 });
 
-test("a case is judged by its kind's reading, an our-default case against our default", () => {
+test("a case is judged by its kind's reading against UZDoom's", () => {
   const byName = Object.fromEntries(CASES.map((c) => [c.name, c]));
   const all = { raise: 1, trigger: 1, numeric: 1, own: 1 };
   assert.equal(judgeCase(byName["secrets-autocompat"], all), null);
   assert.equal(judgeCase(byName["secrets-autocompat"], { ...all, raise: 0 }), "secrets-autocompat: raise target is not a secret, UZDoom's is");
   assert.equal(judgeCase(byName["secrets-autocompat-off"], { raise: 0, trigger: 0, numeric: 1, own: 1 }), "secrets-autocompat-off: numeric target is a secret, UZDoom's is not");
-  assert.equal(judgeCase(byName["secrets-our-default"], all), "secrets-our-default: raise target is a secret, our default's is not; trigger target is a secret, our default's is not; numeric target is a secret, our default's is not");
+  assert.equal(judgeCase(byName["secrets-default"], all), null);
+  assert.equal(judgeCase(byName["secrets-default"], { raise: 0, trigger: 0, numeric: 0, own: 1 }), "secrets-default: raise target is not a secret, UZDoom's is; trigger target is not a secret, UZDoom's is; numeric target is not a secret, UZDoom's is");
   assert.equal(judgeCase(byName["missile-autocompat"], { barrelDies: true }), null);
   assert.equal(judgeCase(byName["missile-autocompat"], { barrelDies: false }), "missile-autocompat: the barrel stood, UZDoom's dies");
-  assert.equal(judgeCase(byName["missile-our-default"], { barrelDies: true }), "missile-our-default: the barrel died, our default's stands");
+  assert.equal(judgeCase(byName["missile-default"], { barrelDies: false }), "missile-default: the barrel stood, UZDoom's dies");
   assert.equal(judgeCase(byName["miko-off"], { wraps: false }), null);
   assert.equal(judgeCase(byName["miko-off"], { wraps: true }), "miko-off: the medikit kept dropping back in, UZDoom's stays");
   assert.equal(judgeCase(byName["miko-mapinfo"], { wraps: false }), "miko-mapinfo: the medikit stayed on its floor, UZDoom's keeps dropping back in");
@@ -71,9 +72,8 @@ test("UZDoom runs every case with its cvars and is judged by its log", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "autocompat-test-"));
   const calls = [];
   const answers = { secrets: "zxsecret 1 1 1 1", missile: "zxbarrel 0", miko: "zxmiko 1" };
-  const r = runInUzdoom({ dir, run: (o) => { calls.push(o); return answers[UZDOOM_CASES[calls.length - 1].kind]; } });
-  assert.equal(calls.length, UZDOOM_CASES.length);
-  assert.ok(UZDOOM_CASES.every((c) => !c.oursOnly) && UZDOOM_CASES.length < CASES.length);
+  const r = runInUzdoom({ dir, run: (o) => { calls.push(o); return answers[CASES[calls.length - 1].kind]; } });
+  assert.equal(calls.length, CASES.length);
   assert.deepEqual(calls[1].extra, ["+sv_autocompat", "0"]);
   assert.equal(r.failed, 1);
   assert.match(r.line, /^FAIL uzdoom: secrets-autocompat-off/);
@@ -83,6 +83,6 @@ test("UZDoom runs every case with its cvars and is judged by its log", () => {
     if (c.kind === "missile") return `zxbarrel ${c.barrelDies ? 0 : 1}`;
     return `zxmiko ${c.wraps ? 1 : 0}`;
   } });
-  assert.equal(all.line, `PASS uzdoom: all ${UZDOOM_CASES.length} cases as expected`);
+  assert.equal(all.line, `PASS uzdoom: all ${CASES.length} cases as expected`);
   assert.equal(SECRET, 0x400);
 });

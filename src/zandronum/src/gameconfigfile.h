@@ -72,7 +72,8 @@ private:
 	bool bModSetup;
 	bool bKeySetup;	// [Doruk-Aksoy] Whether DoKeySetup ran, so a save never writes keys this run never read.
 	int FuaLastVersion;	// [Doruk-Aksoy] features/config-migrate: the version the config was saved at, until DoGameSetup's resets use it up.
-	void ResetFuaDefaults ();
+	int FuaSavedVersion;	// [Doruk-Aksoy] The version the config was saved at, kept for ReadNetVars, which a server reads after DoGameSetup.
+	void ResetFuaDefaults (int version, DWORD onlyFlags = 0);
 	// [MobiusU9B] ReadCVars leaves a cvar already at its saved value alone, for ResetToSaved.
 	bool bOnlyChangedCVars = false;
 
