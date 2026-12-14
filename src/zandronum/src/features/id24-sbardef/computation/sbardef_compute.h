@@ -91,6 +91,18 @@ enum Item
 	kItemCount
 };
 
+// [Doruk-Aksoy] ID24's DeHackEd number for its fuel (0x90000000 as a signed int), past the four classic ammo types.
+const int kId24FuelAmmo = -0x70000000;
+
+// [Doruk-Aksoy] The ammo types the facts' ammo lists hold: the classic four, then ID24's fuel.
+const int kSbarAmmoCount = 5;
+
+// [Doruk-Aksoy] Where an ammo's DeHackEd number sits in the facts' ammo lists, -1 for a number they do not hold.
+int ComputeSbarAmmoIndex(int number);
+
+// [Doruk-Aksoy] The DeHackEd number of the ammo at a place in the facts' ammo lists, -1 past them.
+int ComputeSbarAmmoNumber(int index);
+
 // [Doruk-Aksoy] What the conditions and numbers ask of the player and the game, weapons and ammo by their DeHackEd numbers, -1 for none.
 struct Facts
 {

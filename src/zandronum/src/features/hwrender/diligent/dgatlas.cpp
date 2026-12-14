@@ -225,6 +225,13 @@ int AtlasEntries(int &pages)
 	return placed;
 }
 
+void ForgetAtlasLookups(const void *material)
+{
+	for (auto it = g_lookups.begin(); it != g_lookups.end();)
+		if (it->first.material == material) it = g_lookups.erase(it);
+		else ++it;
+}
+
 void ReleaseAtlasSRBs()
 {
 	ReleaseSRBsOf(-1);

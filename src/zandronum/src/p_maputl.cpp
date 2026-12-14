@@ -53,7 +53,16 @@
 #include "features/relink-in-place/computation/relink_compute.h"
 #include "features/blockmap-filter/cellarrays.h"
 #include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
+#include "features/decorate-methods/computation/methods_compute.h"   // [Doruk-Aksoy] RoughMonsterSearch frontonly and fov
 #include <cstddef>
+
+// [Doruk-Aksoy] uzdoom@a8e7a7c9c9: what P_RoughMonsterSearch skips, UZDoom's BlockCheckInfo.
+struct RoughSearchInfo
+{
+	bool onlyseekable;
+	bool frontonly;
+	double fov;
+};
 
 static AActor *RoughBlockCheck (AActor *mo, int index, void *);
 
@@ -1583,9 +1592,10 @@ FPathTraverse::~FPathTraverse()
 //		distance is in MAPBLOCKUNITS
 //===========================================================================
 
-AActor *P_RoughMonsterSearch (AActor *mo, int distance, bool onlyseekable)
+AActor *P_RoughMonsterSearch (AActor *mo, int distance, bool onlyseekable, bool frontonly, double fov)
 {
-	return P_BlockmapSearch (mo, distance, RoughBlockCheck, (void *)onlyseekable);
+	RoughSearchInfo info = { onlyseekable, frontonly, fov };
+	return P_BlockmapSearch (mo, distance, RoughBlockCheck, &info);
 }
 
 AActor *P_BlockmapSearch (AActor *mo, int distance, AActor *(*check)(AActor*, int, void *), void *params)
@@ -1685,14 +1695,24 @@ AActor *P_BlockmapSearch (AActor *mo, int distance, AActor *(*check)(AActor*, in
 
 static AActor *RoughBlockCheck (AActor *mo, int index, void *param)
 {
-	bool onlyseekable = param != NULL;
+	const RoughSearchInfo *info = static_cast<const RoughSearchInfo *>(param);
 	FBlockNode *link;
+	const double yaw = mo->angle * (360. / 4294967296.);
 
 	for (link = blocklinks[index]; link != NULL; link = link->NextActor)
 	{
 		if (link->Me != mo)
 		{
-			if (onlyseekable && !mo->CanSeek(link->Me))
+			if (info->onlyseekable && !mo->CanSeek(link->Me))
+			{
+				continue;
+			}
+			// [Doruk-Aksoy] uzdoom@a8e7a7c9c9: frontonly keeps one side of the searcher's frontline, fov an arc of its facing.
+			if (info->frontonly && !zx::decoratemethods::ComputeRoughFrontKeeps(FIXED2DBL(link->Me->x - mo->x), FIXED2DBL(link->Me->y - mo->y), yaw))
+			{
+				continue;
+			}
+			if (info->fov > 0 && !zx::decoratemethods::ComputeInFov(R_PointToAngle2(mo->x, mo->y, link->Me->x, link->Me->y) * (360. / 4294967296.), yaw, info->fov))
 			{
 				continue;
 			}

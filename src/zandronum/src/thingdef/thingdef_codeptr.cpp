@@ -3085,7 +3085,45 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_TakeFromSiblings)
 //
 //===========================================================================
 
-// [Doruk-Aksoy] uzdoom@5dc94a10c3: sets an amount outright, taking, raising or giving as ComputeSetInventory decides, on a voodoo doll's player.
+// [Doruk-Aksoy] uzdoom@5dc94a10c3: sets an owner's amount outright, taking, raising or giving as ComputeSetInventory decides.
+bool P_SetInventory (AActor *mobj, const PClass *itemtype, int amount, bool beyondMax, bool send)
+{
+	AInventory *item = mobj->FindInventory(itemtype);
+	const AInventory *def = item ? item : static_cast<AInventory *>(GetDefaultByType(itemtype));
+	const SetInventoryPlan plan = ComputeSetInventory(item != NULL, item ? item->Amount : 0, def->MaxAmount, amount, beyondMax);
+	switch (plan.step)
+	{
+	case kSetInvTake:
+		return P_TakeItemBy(mobj, item, plan.amount, send);
+	case kSetInvRaise:
+		item->Amount = plan.amount;
+		if (send && mobj->player)
+			zx::netreplication::SendInventoryAmount(int(mobj->player - players), item);
+		return true;
+	case kSetInvNoneWanted:
+		return true;
+	case kSetInvGive:
+	{
+		AInventory *given = static_cast<AInventory *>(Spawn(itemtype, 0, 0, 0, NO_REPLACE));
+		given->Amount = plan.amount;
+		given->flags |= MF_DROPPED;
+		given->ItemFlags |= IF_IGNORESKILL;
+		given->ClearCounters();
+		if (!given->CallTryPickup(mobj))
+		{
+			given->Destroy();
+			return false;
+		}
+		if (send)
+			zx::netreplication::SendGivenInventory(mobj, given);
+		return true;
+	}
+	default:
+		return false;
+	}
+}
+
+// [Doruk-Aksoy] uzdoom@5dc94a10c3: P_SetInventory on the pointer's actor, a voodoo doll's player for a doll.
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetInventory)
 {
 	ACTION_PARAM_START(4);
@@ -3098,7 +3136,6 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetInventory)
 	const bool fromOwnWeapon = self->player && (CallingState == self->player->psprites[ps_weapon].state || CallingState == self->player->psprites[ps_flash].state);
 	if (!fromOwnWeapon && zx::net::InClientMode())
 		return;
-	const bool send = !fromOwnWeapon;
 
 	ACTION_SET_RESULT(false);
 	AActor *mobj = COPY_AAPTR(self, ptr);
@@ -3106,44 +3143,15 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetInventory)
 		return;
 	if (mobj->player != NULL && mobj->player->mo != NULL)
 		mobj = mobj->player->mo;
+	ACTION_SET_RESULT(P_SetInventory(mobj, itemtype, amount, beyondMax, !fromOwnWeapon));
+}
 
-	AInventory *item = mobj->FindInventory(itemtype);
-	const AInventory *def = item ? item : static_cast<AInventory *>(GetDefaultByType(itemtype));
-	const SetInventoryPlan plan = ComputeSetInventory(item != NULL, item ? item->Amount : 0, def->MaxAmount, amount, beyondMax);
-	switch (plan.step)
-	{
-	case kSetInvTake:
-		ACTION_SET_RESULT(P_TakeItemBy(mobj, item, plan.amount, send));
-		return;
-	case kSetInvRaise:
-		item->Amount = plan.amount;
-		if (send && mobj->player)
-			zx::netreplication::SendInventoryAmount(int(mobj->player - players), item);
-		ACTION_SET_RESULT(true);
-		return;
-	case kSetInvNoneWanted:
-		ACTION_SET_RESULT(true);
-		return;
-	case kSetInvGive:
-	{
-		AInventory *given = static_cast<AInventory *>(Spawn(itemtype, 0, 0, 0, NO_REPLACE));
-		given->Amount = plan.amount;
-		given->flags |= MF_DROPPED;
-		given->ItemFlags |= IF_IGNORESKILL;
-		given->ClearCounters();
-		if (!given->CallTryPickup(mobj))
-		{
-			given->Destroy();
-			return;
-		}
-		if (send)
-			zx::netreplication::SendGivenInventory(mobj, given);
-		ACTION_SET_RESULT(true);
-		return;
-	}
-	default:
-		return;
-	}
+// [Doruk-Aksoy] features/decorate-methods: a player's weapon layer is the running action's when it runs on self.
+zx::decoratemethods::ChangeSide ACTION_ChangeSide(AActor *self)
+{
+	const zx::decorateuzdoom::ActionContext &running = zx::decorateuzdoom::g_actionContext;
+	const bool ownWeapon = self->player != NULL && running.self == self && running.stateType == zx::decorateuzdoom::kStateCallPsprite;
+	return zx::decoratemethods::ComputeChangeSide(ownWeapon, NETWORK_InClientModeAndActorNotClientHandled(self));
 }
 
 //===========================================================================
@@ -8265,7 +8273,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_ClientsideACSExecute)
 	if (NETWORK_GetState() > NETSTATE_CLIENT || !ACS_IsScriptClientSide(-scriptname))
 		return;
 
-	bool res = !!P_ExecuteSpecial(ACS_ExecuteWithResult, NULL, self, false, -scriptname, arg1, arg2, arg3, arg4);
+	// [Doruk-Aksoy] A snapshot mirror's script takes the client's own copy behind it, as a server's ACSScriptExecute would, else the mirror.
+	AActor *const behind = zx::netsnapshot::ActorBehindMirror(self);
+	bool res = !!P_ExecuteSpecial(ACS_ExecuteWithResult, NULL, behind != NULL ? behind : self, false, -scriptname, arg1, arg2, arg3, arg4);
 
 	ACTION_SET_RESULT(res);
 }

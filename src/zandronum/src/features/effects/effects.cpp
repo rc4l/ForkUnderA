@@ -12,10 +12,12 @@
 #include "dthinker.h"
 #include "g_level.h"
 #include "info.h"
+#include "m_bbox.h"
 #include "m_random.h"
 #include "p_acs.h"
 #include "p_local.h"
 #include "p_lnspec.h"
+#include "p_spec.h"
 #include "r_sky.h"
 #include "r_state.h"
 #include "r_utility.h"
@@ -25,19 +27,23 @@
 #include "thingdef/thingdef.h"
 #include "thingdef/thingdef_exp.h"
 #include "features/bounce/computation/bounce_compute.h"
+#include "features/compat-rules/computation/compatrules_compute.h"
 #include "features/actormaterials/actormaterials.h"
 #include "features/compat-oldnodelay/computation/oldnodelay_compute.h"
 #include "features/decals/decals.h"
+#include "features/decorate-uzdoom/clientside.h"
 #include "features/effects/computation/acsscan_compute.h"
 #include "features/gamecopy/actors.h"
 #include "features/gamecopy/computation/serial_compute.h"
 #include "features/mbf21/dehflags.h"
 #include "features/net-session/netrole.h"
+#include "features/relink-in-place/computation/relink_compute.h"
 #include "features/telemetry/telemetry.h"
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <deque>
 #include <map>
 #include <vector>
@@ -107,6 +113,9 @@ struct EffectClass
 	bool lookTaken = false;
 	unsigned adopted = 0;
 	int material = 0;   // [Doruk-Aksoy] the actor material, one up, its actors start on this level
+	bool joins = false; // [Doruk-Aksoy] its actors join sector lists, so a carrying floor carries its records
+	bool rides = false; // [Doruk-Aksoy] a moving sector moves its actors, so its records too
+	UserSpan user = {};  // [Doruk-Aksoy] its user variables' bytes in the object, which each record keeps in g_userBytes
 };
 
 // [Doruk-Aksoy] Each class's, reached through its FActorInfo, kept here so a restart's new FActorInfo starts unjudged.
@@ -116,8 +125,9 @@ std::deque<EffectClass> g_classes;
 #define ZX_EFFECT_FIELDS(F) \
 	F(x) F(y) F(z) F(PrevX) F(PrevY) F(PrevZ) F(velx) F(vely) F(velz) F(floorz) F(ceilingz) \
 	F(alpha) F(scaleX) F(scaleY) F(angle) F(PrevAngle) F(pitch) F(roll) F(PrevRoll) \
-	F(RenderStyle) F(flags) F(renderflags) F(Translation) F(tics) F(reactiontime) \
-	F(bouncecount) F(BounceFlags) F(sprite) F(frame) F(state) F(Sector) F(subsector) F(floorpic) F(ceilingpic) F(gravity)
+	F(RenderStyle) F(flags) F(flags3) F(flags6) F(health) F(DamageType) F(renderflags) F(Translation) F(tics) F(reactiontime) \
+	F(bouncecount) F(BounceFlags) F(sprite) F(frame) F(state) F(Sector) F(subsector) F(floorpic) F(ceilingpic) F(gravity) \
+	F(waterlevel) F(boomwaterlevel)
 
 // [Doruk-Aksoy] Those the render record takes from the effect over its class's.
 #define ZX_EFFECT_DRAWN(F) \
@@ -134,16 +144,23 @@ struct Effect
 #undef ZX_EFFECT_DECLARE
 	int tokens[kEffectTokens];   // [Doruk-Aksoy] each of its class's tokens' amount, 0 for none
 	unsigned serial;   // [Doruk-Aksoy] its render id, given at its first take
+	size_t userAt;     // [Doruk-Aksoy] where its user variables start in g_userBytes, for a class that has any
 	bool noDelay;      // [Doruk-Aksoy] its first tic still owes a NoDelay spawn state its action
+	bool fresh;        // [Doruk-Aksoy] in its first tic, which its actor would tick after the scripts' turn
 	bool dead;
 };
 
 std::vector<Effect> g_pool;
+std::vector<uint8_t> g_userBytes;   // [Doruk-Aksoy] each record's user variables, its class's span at its userAt
 int g_live = 0;
+size_t g_riders = 0;          // [Doruk-Aksoy] live records whose class rides
 size_t g_oldest = 0;          // [Doruk-Aksoy] no live record before this index
 AActor *g_standIn = NULL;     // [Doruk-Aksoy] the stand-in running a record's action now
 size_t g_running = 0;         // [Doruk-Aksoy] and that record's index
 std::vector<AActor *> g_spawned;   // [Doruk-Aksoy] what that action spawned
+// [Doruk-Aksoy] A script a record started in its first tic, run after the pool's next tick, as its actor's would run at the next tic's script turn.
+struct QueuedScript { size_t record; int script; int flags; int argcount; int args[kDeferredScriptArgs]; };
+std::vector<QueuedScript> g_scripts;
 bool g_ticking = false;
 bool g_judgedAll = false;
 bool g_judgedLevel = false;
@@ -233,6 +250,15 @@ void JudgeState(const FState &s, ClassFacts &facts, FString &detail, EffectClass
 		return;
 	}
 	if (kind != ActionKind::Spawner) return;
+	const int aimArg = ComputeSpawnAimArg(name);
+	FxExpression *aim = aimArg < 0 ? NULL : StateParams.Get(s.ParameterIndex - 1 + aimArg);
+	const bool aimConstant = aim == NULL || aim->isConstant();
+	if (aimArg >= 0 && ComputeSpawnNeedsPointer(aimConstant, aim != NULL && aimConstant ? aim->EvalExpression(NULL).GetInt() : 0))
+	{
+		if (!facts.refusedAction) detail.Format(" (%s aimed at a pointer)", name);
+		facts.refusedAction = true;
+		return;
+	}
 	FxExpression *x = StateParams.Get(s.ParameterIndex - 1);
 	const PClass *spawned = (x != NULL && x->isConstant()) ? x->EvalExpression(NULL).GetClass() : NULL;
 	if (spawned == NULL || !(GetDefaultByType(spawned)->fua_flags & FUAF_EFFECT)) facts.spawnsActor = true;
@@ -253,6 +279,8 @@ void Judge(EffectClass &c)
 		if (OwnsSpecialCall(p)) facts.callsSpecial = true;
 	}
 	facts.particleTrail = c.defaults->effects != 0;
+	facts.windThrust = !!(c.defaults->flags2 & MF2_WINDTHRUST);
+	facts.shootable = !!(c.defaults->flags & MF_SHOOTABLE);
 	const Refusal refusal = ComputeVerdict(facts);
 	c.eligible = c.staticEligible = refusal == Refusal::None;
 	if (!c.eligible)
@@ -270,6 +298,13 @@ EffectClass &ClassOf(const PClass *type)
 		c.type = type;
 		c.index = g_classes.size() - 1;
 		c.defaults = GetDefaultByType(type);
+		const AActor *d = c.defaults;
+		const bool asks = (d->flags5 & MF5_MOVEWITHSECTOR) || (d->flags2 & (MF2_FLOORCLIP | MF2_WINDTHRUST));
+		c.joins = !zx::decorateuzdoom::IsClientSideClass(type) && ComputeJoinsSectorLists(!!(d->flags5 & MF5_NOINTERACTION), !!(d->NetworkFlags & NETFL_CLIENTSIDEONLY), asks);
+		c.rides = ComputeRides(c.joins, !!(d->flags & MF_NOBLOCKMAP), !!(d->flags5 & MF5_MOVEWITHSECTOR));
+		const PClass *native = type;
+		while (native->bRuntimeClass && native->ParentClass != NULL) native = native->ParentClass;
+		c.user = ComputeUserSpan(type->Size, native->Size);
 		Judge(c);
 		info->FuaEffect = &c;
 	}
@@ -376,6 +411,8 @@ void Load(const Effect &e, AActor *a)
 #define ZX_EFFECT_LOAD(m) a->m = e.m;
 	ZX_EFFECT_FIELDS(ZX_EFFECT_LOAD)
 #undef ZX_EFFECT_LOAD
+	const UserSpan &u = e.cls->user;
+	if (u.size != 0) memcpy(reinterpret_cast<uint8_t *>(a) + u.offset, &g_userBytes[e.userAt], u.size);
 }
 
 void Store(const AActor *a, Effect &e)
@@ -383,6 +420,8 @@ void Store(const AActor *a, Effect &e)
 #define ZX_EFFECT_STORE(m) e.m = a->m;
 	ZX_EFFECT_FIELDS(ZX_EFFECT_STORE)
 #undef ZX_EFFECT_STORE
+	const UserSpan &u = e.cls->user;
+	if (u.size != 0) memcpy(&g_userBytes[e.userAt], reinterpret_cast<const uint8_t *>(a) + u.offset, u.size);
 }
 
 // [Doruk-Aksoy] Whether an effect actor stays one: a TID, a master or a tracer could still reach it, or it holds a material its class does not.
@@ -406,6 +445,7 @@ void Evict()
 		if (g_pool[g_oldest].dead) continue;
 		g_pool[g_oldest].dead = true;
 		g_live--;
+		if (g_pool[g_oldest].cls->rides) g_riders--;
 		g_evicted++;
 		n--;
 	}
@@ -429,10 +469,15 @@ void Adopt(AActor *a)
 		e.tokens[k] = held != NULL ? held->Amount : 0;
 	}
 	e.serial = zx::gamecopy::kNoId;
+	e.userAt = g_userBytes.size();
+	const uint8_t *user = reinterpret_cast<const uint8_t *>(a) + c.user.offset;
+	g_userBytes.insert(g_userBytes.end(), user, user + c.user.size);
 	e.noDelay = (a->flags7 & MF7_HANDLENODELAY) != 0;
+	e.fresh = true;
 	e.dead = false;
 	g_pool.push_back(e);
 	g_live++;
+	if (c.rides) g_riders++;
 	if (g_live > g_peak) g_peak = g_live;
 	c.adopted++;
 	g_adopted++;
@@ -444,6 +489,7 @@ void Kill(size_t i)
 	if (g_pool[i].dead) return;
 	g_pool[i].dead = true;
 	g_live--;
+	if (g_pool[i].cls->rides) g_riders--;
 }
 
 // [Doruk-Aksoy] What an action run on a stand-in spawned loses its pointers to the stand-in, and in the pool's tic an effect of it becomes a record at once, as a fresh thinker ticks in the tic that made it.
@@ -493,15 +539,52 @@ bool FrontOfEverySeg(const subsector_t &ss, fixed_t x, fixed_t y)
 	return true;
 }
 
+std::vector<XFloor> g_xfloors;      // [Doruk-Aksoy] the solid 3D floors at the point being judged
+std::vector<F3DFloor *> g_rovers;   // [Doruk-Aksoy] and the 3D floor each is
+
+// [Doruk-Aksoy] Adds sector s's solid 3D floors at (x, y), as the engine's passes skip one that is not solid or does not exist.
+void AddSolidXFloors(const sector_t *s, fixed_t x, fixed_t y)
+{
+	for (unsigned k = 0; k < s->e->XFloor.ffloors.Size(); k++)
+	{
+		F3DFloor *rover = s->e->XFloor.ffloors[k];
+		if (!(rover->flags & FF_SOLID) || !(rover->flags & FF_EXISTS)) continue;
+		g_xfloors.push_back(XFloor{ rover->bottom.plane->ZatPoint(x, y).Raw(), rover->top.plane->ZatPoint(x, y).Raw() });
+		g_rovers.push_back(rover);
+	}
+}
+
+// [Doruk-Aksoy] The floor and ceiling where the effect stands, as P_CheckPosition finds them at its point, 3D floors included.
+void SetPlanes(Effect &e)
+{
+	const sector_t *s = e.Sector;
+	e.floorz = s->floorplane.ZatPoint(e.x, e.y);
+	e.ceilingz = s->ceilingplane.ZatPoint(e.x, e.y);
+	e.floorpic = s->GetTexture(sector_t::floor);
+	e.ceilingpic = s->GetTexture(sector_t::ceiling);
+	if (s->e->XFloor.ffloors.Size() == 0) return;
+	g_xfloors.clear();
+	g_rovers.clear();
+	AddSolidXFloors(s, e.x, e.y);
+	const XPlanes p = ComputeXFloorPlanes(e.z.Raw(), e.cls->defaults->height.Raw(), e.floorz.Raw(), e.ceilingz.Raw(), g_xfloors, false);
+	if (p.floorIndex >= 0)
+	{
+		e.floorz = fixed_t::FromRaw(p.floorz);
+		e.floorpic = *g_rovers[p.floorIndex]->top.texture;
+	}
+	if (p.ceilingIndex >= 0)
+	{
+		e.ceilingz = fixed_t::FromRaw(p.ceilingz);
+		e.ceilingpic = *g_rovers[p.ceilingIndex]->bottom.texture;
+	}
+}
+
 // [Doruk-Aksoy] The effect's subsector, sector and planes where it stands, its subsector given when the caller found it already.
 void Relocate(Effect &e, subsector_t *found = NULL)
 {
 	e.subsector = found != NULL ? found : R_PointInSubsector(e.x, e.y);
 	e.Sector = e.subsector->sector;
-	e.floorz = e.Sector->floorplane.ZatPoint(e.x, e.y);
-	e.ceilingz = e.Sector->ceilingplane.ZatPoint(e.x, e.y);
-	e.floorpic = e.Sector->GetTexture(sector_t::floor);
-	e.ceilingpic = e.Sector->GetTexture(sector_t::ceiling);
+	SetPlanes(e);
 }
 
 // [Doruk-Aksoy] The class values of an effect's class, read from its FActorInfo since a defaults object may hold its parent's Class.
@@ -527,7 +610,7 @@ void EnterState(AActor *a, FState *s)
 	if (s != NULL) a->SetState(s);
 }
 
-LineFacts FactsOf(const line_t *ld, fixed_t hx, fixed_t hy, fixed_t fromX, fixed_t fromY)
+LineFacts FactsOf(const line_t *ld, fixed_t hx, fixed_t hy, fixed_t fromX, fixed_t fromY, int64_t z, int64_t height)
 {
 	LineFacts f;
 	f.oneSided = ld->backsector == NULL;
@@ -538,6 +621,15 @@ LineFacts FactsOf(const line_t *ld, fixed_t hx, fixed_t hy, fixed_t fromX, fixed
 	if (f.oneSided) return f;
 	f.open = ComputeOpening(ld->frontsector->floorplane.ZatPoint(hx, hy).Raw(), ld->frontsector->ceilingplane.ZatPoint(hx, hy).Raw(),
 		ld->backsector->floorplane.ZatPoint(hx, hy).Raw(), ld->backsector->ceilingplane.ZatPoint(hx, hy).Raw());
+	if (ld->frontsector->e->XFloor.ffloors.Size() || ld->backsector->e->XFloor.ffloors.Size())
+	{
+		g_xfloors.clear();
+		g_rovers.clear();
+		AddSolidXFloors(ld->frontsector, hx, hy);
+		AddSolidXFloors(ld->backsector, hx, hy);
+		const XPlanes p = ComputeXFloorPlanes(z, height, f.open.bottom, f.open.top, g_xfloors, true);
+		f.open = { p.floorz, p.ceilingz };
+	}
 	const sector_t *beyond = P_PointOnLineSide(fromX, fromY, ld) == 0 ? ld->backsector : ld->frontsector;
 	f.skyBeyond = beyond->GetTexture(sector_t::ceiling) == skyflatnum;
 	f.skyCeiling = beyond->ceilingplane.ZatPoint(hx, hy).Raw();
@@ -560,12 +652,62 @@ bool BounceWall(size_t i, const line_t *line)
 	return Run(i, [](AActor *a) { EnterState(a, a->FindState(NAME_Bounce, NAME_Wall)); });
 }
 
-// [Doruk-Aksoy] P_XYMovement's line checks for one point: false when the effect ended.
-bool MoveXY(size_t i)
+// [Doruk-Aksoy] Whether line ld crosses box, as P_CreateSecNodeList links an actor into the sectors of each such line.
+bool Crosses(const FBoundingBox &box, const line_t *ld)
+{
+	if (box.Right() <= ld->bbox[BOXLEFT] || box.Left() >= ld->bbox[BOXRIGHT] || box.Top() <= ld->bbox[BOXBOTTOM] || box.Bottom() >= ld->bbox[BOXTOP]) return false;
+	return box.BoxOnLineSide(ld) == -1;
+}
+
+std::vector<const sector_t *> g_touchedSectors;
+std::vector<ScrollTouch> g_touched;
+
+// [Doruk-Aksoy] Sector s in record e's touching list once, as P_AddSecnode adds it, with what AActor::Tick reads of it for the carry.
+void AddTouch(const Effect &e, const sector_t *s)
+{
+	if (std::find(g_touchedSectors.begin(), g_touchedSectors.end(), s) != g_touchedSectors.end()) return;
+	g_touchedSectors.push_back(s);
+	const FSectorScrollValues &v = level.Scrolls[s - sectors];
+	ScrollTouch t;
+	t.scrollx = v.ScrollX.Raw();
+	t.scrolly = v.ScrollY.Raw();
+	t.floorHeight = s->floorplane.ZatPoint(e.x, e.y).Raw();
+	if (const sector_t *h = s->GetHeightSec())
+	{
+		t.heightSec = true;
+		t.waterHeight = h->floorplane.ZatPoint(e.x, e.y).Raw();
+	}
+	g_touched.push_back(t);
+}
+
+// [Doruk-Aksoy] AActor::Tick's carry for record e, over the sectors P_CreateSecNodeList would link its actor into.
+Scroll CarriedScroll(const Effect &e, bool strict)
+{
+	if (level.Scrolls == NULL || !e.cls->joins || (e.flags & (MF_NOCLIP | MF_NOSECTOR))) return Scroll{ 0, 0 };
+	g_touchedSectors.clear();
+	g_touched.clear();
+	const fixed_t radius = e.cls->defaults->radius;
+	if (ComputeLinesCanStraddle(radius.Raw()))
+	{
+		FBoundingBox box(e.x, e.y, radius);
+		FBlockLinesIterator it(box);
+		while (line_t *ld = it.Next())
+		{
+			if (!Crosses(box, ld)) continue;
+			AddTouch(e, ld->frontsector);
+			if (ld->backsector) AddTouch(e, ld->backsector);
+		}
+	}
+	AddTouch(e, e.Sector);
+	return ComputeTouchedScroll(g_touched, e.z.Raw(), !!(e.flags & MF_NOGRAVITY), strict,
+		zx::compatrules::ComputeAveragesScrollers(strict, false, (i_compatflags & COMPATF_BOOMSCROLL) != 0));
+}
+
+// [Doruk-Aksoy] P_XYMovement's line checks for one point moving by (dx, dy): false when the effect ended.
+bool MoveXY(size_t i, fixed_t dx, fixed_t dy)
 {
 	Effect &e = g_pool[i];
 	const AActor *d = e.cls->defaults;
-	const fixed_t dx = e.velx, dy = e.vely;
 	Mover m;
 	m.missile = !!(e.flags & MF_MISSILE);
 	m.skyExplode = !!(d->flags3 & MF3_SKYEXPLODE);
@@ -590,7 +732,7 @@ bool MoveXY(size_t i)
 		{
 			if (!in->isaline) continue;
 			const fixed_t hx = e.x + FixedMul(dx, in->frac), hy = e.y + FixedMul(dy, in->frac);
-			hit = ComputeLineHit(FactsOf(in->d.line, hx, hy, e.x, e.y), m);
+			hit = ComputeLineHit(FactsOf(in->d.line, hx, hy, e.x, e.y, m.z, m.height), m);
 			if (hit == LineHit::Pass) continue;
 			hitLine = in->d.line;
 			hitFrac = in->frac;
@@ -678,7 +820,7 @@ bool MoveZ(size_t i, fixed_t oldFloorz)
 		if (floor ? e.velz < 0 : e.velz > 0) e.velz = 0;
 		return true;
 	}
-	if (e.Sector->GetTexture(floor ? sector_t::floor : sector_t::ceiling) == skyflatnum && !(d->flags3 & MF3_SKYEXPLODE))
+	if ((floor ? e.floorpic : e.ceilingpic) == skyflatnum && !(d->flags3 & MF3_SKYEXPLODE))
 	{
 		Kill(i);
 		return false;
@@ -694,11 +836,12 @@ bool MoveZ(size_t i, fixed_t oldFloorz)
 	return Run(i, [](AActor *a) { EndStandIn(a); });
 }
 
-// [Doruk-Aksoy] The movers of AActor::Tick for one point: false when the effect ended.
-bool Move(size_t i)
+// [Doruk-Aksoy] The movers of AActor::Tick for one point, crash told whether Tick would call Crash after: false when the effect ended.
+bool Move(size_t i, bool &crash)
 {
 	Effect &e = g_pool[i];
 	const AActor *d = e.cls->defaults;
+	crash = false;
 	if (d->flags5 & MF5_NOINTERACTION)
 	{
 		e.x += e.velx;
@@ -708,7 +851,20 @@ bool Move(size_t i)
 		return true;
 	}
 	const fixed_t oldFloorz = e.floorz;
-	if ((e.velx != 0 || e.vely != 0) && !MoveXY(i)) return false;
+	fixed_t dx = e.velx, dy = e.vely;
+	const bool strict = (i_compatflags2 & COMPATF2_BOOMSCROLLSTRICT) != 0;
+	const Scroll scroll = CarriedScroll(e, strict);
+	if (scroll.x != 0 || scroll.y != 0)
+	{
+		const fixed_t sx = fixed_t::FromRaw(scroll.x), sy = fixed_t::FromRaw(scroll.y);
+		const zx::compatrules::ScrollCarry carry = zx::compatrules::ComputeScrollCarry(e.velx.Raw(), e.vely.Raw(), dx.Raw(), dy.Raw(), scroll.x, scroll.y,
+			FixedMul(sx, CARRYFACTOR).Raw(), FixedMul(sy, CARRYFACTOR).Raw(), kCarryStopSpeed, fixed_t(MAXMOVE).Raw(), strict);
+		e.velx = fixed_t::FromRaw(carry.velx);
+		e.vely = fixed_t::FromRaw(carry.vely);
+		dx = fixed_t::FromRaw(carry.movex);
+		dy = fixed_t::FromRaw(carry.movey);
+	}
+	if ((dx != 0 || dy != 0) && !MoveXY(i, dx, dy)) return false;
 	Effect &moved = g_pool[i];
 	if (!(moved.flags & MF_MISSILE) && moved.z <= moved.floorz && (moved.velx != 0 || moved.vely != 0))
 	{
@@ -717,7 +873,10 @@ bool Move(size_t i)
 		moved.velx = fixed_t::FromRaw(vx);
 		moved.vely = fixed_t::FromRaw(vy);
 	}
-	return MoveZ(i, oldFloorz);
+	const bool zMoves = moved.velz != 0 || moved.z != moved.floorz, missile = !!(moved.flags & MF_MISSILE);
+	if (!MoveZ(i, oldFloorz)) return false;
+	crash = ComputeCrashCalled(zMoves, missile, g_pool[i].z <= g_pool[i].floorz);
+	return true;
 }
 
 void RunNoDelay(AActor *a)
@@ -730,7 +889,7 @@ void RunNoDelay(AActor *a)
 	else a->state->CallAction(a, a);
 }
 
-// [Doruk-Aksoy] AActor::Tick for one record: its interpolation start, the freeze, its movers, a NoDelay spawn state, then its state's tics.
+// [Doruk-Aksoy] AActor::Tick for one record: its interpolation start, the freeze, its movers and a landed corpse's crash, a NoDelay spawn state, then its state's tics.
 void TickOne(size_t i, bool frozen)
 {
 	Effect &e = g_pool[i];
@@ -740,7 +899,16 @@ void TickOne(size_t i, bool frozen)
 	e.PrevAngle = e.angle;
 	e.PrevRoll = e.roll;
 	if (frozen && !(e.cls->defaults->flags5 & MF5_NOTIMEFREEZE)) return;
-	if (!Move(i)) return;
+	bool crash;
+	if (!Move(i, crash)) return;
+	const Effect &moved = g_pool[i];
+	if (crash && ComputeCrashes(!!(moved.flags6 & MF6_DONTCORPSE), !!(moved.flags & MF_CORPSE), !!(moved.flags6 & MF6_KILLED), !!(moved.flags3 & MF3_CRASHED), !!(moved.flags & MF_ICECORPSE))
+		&& !Run(i, [](AActor *a) { a->Crash(); })) return;
+	const Effect &landed = g_pool[i];
+	const sector_t *s = landed.Sector;
+	if (ComputeUpdatesWater(!!(landed.cls->defaults->flags5 & MF5_NOINTERACTION), !!(s->MoreFlags & SECF_UNDERWATER), s->GetHeightSec() != NULL,
+			s->e->XFloor.ffloors.Size() != 0, landed.waterlevel, landed.boomwaterlevel)
+		&& !Run(i, [](AActor *a) { a->UpdateWaterLevel(a->z); })) return;
 	if (g_pool[i].noDelay)
 	{
 		g_pool[i].noDelay = false;
@@ -750,12 +918,81 @@ void TickOne(size_t i, bool frozen)
 	if (after.tics != -1 && --after.tics <= 0) Run(i, [](AActor *a) { a->SetState(a->state->GetNextState()); });
 }
 
+// [Doruk-Aksoy] Whether record e touches sector s, as P_CreateSecNodeList links an actor into its own sector and each side of a line crossing its box.
+bool Touches(const Effect &e, const sector_t *s)
+{
+	if (e.Sector == s) return true;
+	const fixed_t radius = e.cls->defaults->radius;
+	if (!ComputeLinesCanStraddle(radius.Raw())) return false;
+	FBoundingBox box(e.x, e.y, radius);
+	for (int k = 0; k < s->linecount; k++)
+	{
+		if (Crosses(box, s->lines[k])) return true;
+	}
+	return false;
+}
+
+// [Doruk-Aksoy] One PIT_ move of record i by the sector mover moved: its planes found again, as P_AdjustFloorCeil does, its height moved, and P_DoCrunch's grind; false when it ended.
+bool Ride(size_t i, PlaneMove move, int moveAmount, const sector_t *mover)
+{
+	Effect &e = g_pool[i];
+	const AActor *d = e.cls->defaults;
+	RiderFacts f;
+	f.z = e.z.Raw();
+	f.velz = e.velz.Raw();
+	f.height = d->height.Raw();
+	f.oldFloorz = e.floorz.Raw();
+	SetPlanes(e);
+	f.floorz = e.floorz.Raw();
+	f.ceilingz = e.ceilingz.Raw();
+	f.moveAmount = moveAmount;
+	f.noGravity = !!(e.flags & MF_NOGRAVITY);
+	f.moveWithSector = !!(d->flags5 & MF5_MOVEWITHSECTOR);
+	f.noLiftDrop = !!(e.flags & MF_NOLIFTDROP);
+	f.relativeToFloor = !!(e.flags6 & MF6_RELATIVETOFLOOR);
+	f.actLikeBridge = !!(d->flags4 & MF4_ACTLIKEBRIDGE);
+	f.sectorFloorDrop = !!(mover->Flags & SECF_FLOORDROP);
+	const RiderMove r = ComputeRide(move, f);
+	e.z = fixed_t::FromRaw(r.z);
+	return !r.crunch || Run(i, [](AActor *a) { a->Grind(true); });
+}
+
+// [Doruk-Aksoy] The moves of P_ChangeSector's walk over sector s's things, for each record that rides and touches s.
+void RideAll(const sector_t *s, SectorMoves moves, int moveAmount, const sector_t *mover)
+{
+	if (moves.first == PlaneMove::None) return;
+	for (size_t i = 0; i < g_pool.size(); i++)
+	{
+		if (g_pool[i].dead || !g_pool[i].cls->rides || !Touches(g_pool[i], s)) continue;
+		if (Ride(i, moves.first, moveAmount, mover) && moves.second != PlaneMove::None) Ride(i, moves.second, moveAmount, mover);
+	}
+}
+
 void Compact()
 {
+	if (!g_scripts.empty())
+	{
+		std::vector<bool> dead(g_pool.size());
+		for (size_t i = 0; i < g_pool.size(); i++) dead[i] = g_pool[i].dead;
+		const std::vector<long> moved = ComputeCompactedIndexes(dead);
+		size_t queued = 0;
+		for (QueuedScript &q : g_scripts)
+			if (moved[q.record] >= 0) { q.record = size_t(moved[q.record]); g_scripts[queued++] = q; }
+		g_scripts.resize(queued);
+	}
 	size_t kept = 0;
+	std::vector<uint8_t> user;
 	for (size_t i = 0; i < g_pool.size(); i++)
-		if (!g_pool[i].dead) g_pool[kept++] = g_pool[i];
+	{
+		if (g_pool[i].dead) continue;
+		Effect &e = g_pool[kept++] = g_pool[i];
+		if (g_userBytes.empty()) continue;
+		const size_t at = user.size();
+		user.insert(user.end(), g_userBytes.begin() + e.userAt, g_userBytes.begin() + e.userAt + e.cls->user.size);
+		e.userAt = at;
+	}
 	g_pool.resize(kept);
+	g_userBytes.swap(user);
 	g_oldest = 0;
 }
 
@@ -794,9 +1031,22 @@ void Tick()
 	const RunScope scope(true);
 	g_ticking = true;
 	const bool frozen = (level.flags2 & LEVEL2_FROZEN) != 0;
+	std::vector<QueuedScript> due;
+	due.swap(g_scripts);
 	// [Doruk-Aksoy] By index, since a record an action spawns joins the end and ticks this same pass.
-	for (size_t i = 0; i < g_pool.size(); i++)
-		if (!g_pool[i].dead) TickOne(i, frozen);
+	size_t i = 0;
+	const auto tickNew = [&i, frozen]() {
+		for (; i < g_pool.size(); i++)
+		{
+			if (!g_pool[i].dead) TickOne(i, frozen);
+			g_pool[i].fresh = false;
+		}
+	};
+	tickNew();
+	// [Doruk-Aksoy] Then last tic's first-tic scripts, at the scripts' turn after the actors, and what they spawned.
+	for (const QueuedScript &q : due)
+		if (!g_pool[q.record].dead) Run(q.record, [&q](AActor *a) { P_StartScript(a, NULL, q.script, NULL, q.args, q.argcount, q.flags | ACS_WANTRESULT); });
+	tickNew();
 	g_ticking = false;
 	Compact();
 	ZX_COUNT("sim/fxpool_live", "records", g_live);
@@ -808,7 +1058,10 @@ namespace {
 void Drop()
 {
 	g_pool.clear();
+	g_userBytes.clear();
+	g_scripts.clear();
 	g_live = 0;
+	g_riders = 0;
 	g_oldest = 0;
 	g_spawned.clear();
 	g_standIn = NULL;
@@ -855,6 +1108,26 @@ bool StandInToken(const AActor *self, const PClass *type, int *&slot)
 	Effect &e = g_pool[g_running];
 	for (size_t k = 0; k < e.cls->tokens.size() && k < kEffectTokens; k++)
 		if (e.cls->tokens[k] == type) slot = &e.tokens[k];
+	return true;
+}
+
+void SectorMoved(sector_t *sector, int floorOrCeil, int amount, int moveAmount)
+{
+	if (g_riders == 0) return;
+	for (unsigned k = 0; k < sector->e->XFloor.attached.Size(); k++)
+	{
+		const sector_t *holder = sector->e->XFloor.attached[k];
+		if (holder->heightsec != sector) RideAll(holder, ComputeSectorMoves(floorOrCeil, amount, true), moveAmount, sector);
+	}
+	RideAll(sector, ComputeSectorMoves(floorOrCeil, amount, false), moveAmount, sector);
+}
+
+bool DeferScript(int script, const int *args, int argcount, int flags)
+{
+	if (g_standIn == NULL || !ComputeDefersScript((flags & ACS_WANTRESULT) != 0, argcount, g_pool[g_running].fresh)) return false;
+	QueuedScript q = { g_running, script, flags, argcount, {} };
+	for (int k = 0; k < argcount; k++) q.args[k] = args[k];
+	g_scripts.push_back(q);
 	return true;
 }
 

@@ -67,6 +67,7 @@
 #include "features/telemetry/telemetry.h"
 #include "features/monster-stairs/monsterstairs.h"   // [Doruk-Aksoy] LiftOntoStairs
 #include "features/chase-trim/chasetrim.h"
+#include "features/actor-motion/actormotion.h"
 #include "features/mbf21/computation/smartmove_compute.h"
 #include "features/mbf21/computation/bossdeath_compute.h"	// [Doruk-Aksoy] A_BossDeath's MBF21 boss flags
 #include "features/net-replication/actorstate.h"	// [Doruk-Aksoy] SendWalkerTurned
@@ -541,6 +542,8 @@ bool P_Move (AActor *actor)
 	int movefactor = ORIG_FRICTION_FACTOR;
 	int friction = ORIG_FRICTION;
 	int dropoff = 0;
+	// [Doruk-Aksoy] features/actor-motion: the step this call takes, whichever way it returns, for fua_GetActorMotion.
+	const zx::actormotion::StepGuard motionStep(actor, speed);
 
 	if (actor->flags2 & MF2_BLASTED)
 	{
@@ -3856,8 +3859,9 @@ void P_TossItem (AActor *item)
 	}
 	else
 	{
-		item->velx = pr_dropitem.Random2() << 8;
-		item->vely = pr_dropitem.Random2() << 8;
+		// [Doruk-Aksoy] uzdoom@a8e7a7c9c9 TossItem adds to what the item already moves by, as DECORATE's TossItem needs.
+		item->velx += pr_dropitem.Random2() << 8;
+		item->vely += pr_dropitem.Random2() << 8;
 		item->velz = FRACUNIT*5 + (pr_dropitem() << 10);
 
 		// [EP] The server should inform the clients having enough bandwidth.

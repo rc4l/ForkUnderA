@@ -10,6 +10,7 @@
 class AActor;
 struct PClass;
 struct line_t;
+struct sector_t;
 class DThinker;
 class FRandom;
 
@@ -40,6 +41,9 @@ bool TryAdopt(DThinker *thinker);
 // [Doruk-Aksoy] From P_Ticker after the thinkers: every record's tic.
 void Tick();
 
+// [Doruk-Aksoy] From P_ChangeSector after its things: what the sector's move (floorOrCeil, amount, moveAmount as it has them) does to the records in it and in the sectors holding its 3D floors.
+void SectorMoved(sector_t *sector, int floorOrCeil, int amount, int moveAmount);
+
 // [Doruk-Aksoy] From DThinker::DestroyAllThinkers and DestroyMostThinkers: every record and stand-in goes with the level.
 void Clear();
 
@@ -48,6 +52,9 @@ void Forget();
 
 // [Doruk-Aksoy] From AActor::Destroy: true when the actor is the stand-in of a record running now, whose record ends instead.
 bool DestroyStandIn(AActor *actor);
+
+// [Doruk-Aksoy] From P_StartScript: queues a script the running record starts in its first tic for after the pool's next tick, false when it runs now instead.
+bool DeferScript(int script, const int *args, int argcount, int flags);
 
 // [Doruk-Aksoy] Whether this actor stands in for a record running now, which A_Countdown and A_Die end by EndStandIn.
 bool IsStandIn(const AActor *actor);

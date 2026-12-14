@@ -48,7 +48,8 @@ TEST(EffectsCompute, ActionKindsByName)
 	EXPECT_EQ(ComputeActionKind("A_Fade"), ActionKind::Refused);
 	EXPECT_EQ(ComputeActionKind("A_FadeOutX"), ActionKind::Refused);
 	EXPECT_EQ(ComputeActionKind("ACS_NamedExecuteAlways"), ActionKind::Script);
-	EXPECT_EQ(ComputeActionKind("acs_namedexecute"), ActionKind::Script);
+	EXPECT_EQ(ComputeActionKind("acs_namedexecutealways"), ActionKind::Script);
+	EXPECT_EQ(ComputeActionKind("ACS_NamedExecute"), ActionKind::Refused);
 	EXPECT_EQ(ComputeActionKind("ACS_NamedExecuteWithResult"), ActionKind::Script);
 	EXPECT_EQ(ComputeActionKind("ACS_NamedTerminate"), ActionKind::Refused);
 	EXPECT_EQ(ComputeActionKind(NULL), ActionKind::Refused);
@@ -101,7 +102,8 @@ TEST(EffectsCompute, TokensGiveTakeAndReachAsInventoryDoes)
 
 TEST(EffectsCompute, ScriptArgsByName)
 {
-	EXPECT_EQ(ComputeScriptArgs("ACS_NamedExecute").script, 0);
+	EXPECT_EQ(ComputeScriptArgs("ACS_NamedExecuteAlways").script, 0);
+	EXPECT_EQ(ComputeScriptArgs("ACS_NamedExecute").script, -1);
 	EXPECT_EQ(ComputeScriptArgs("acs_namedexecutealways").map, 1);
 	EXPECT_EQ(ComputeScriptArgs("ACS_NamedExecuteWithResult").map, -1);
 	EXPECT_EQ(ComputeScriptArgs("A_FadeOut").script, -1);
@@ -156,6 +158,10 @@ TEST(EffectsCompute, VerdictTakesTheFirstReasonInOrder)
 {
 	ClassFacts f;
 	EXPECT_EQ(ComputeVerdict(f), Refusal::None);
+	f.shootable = true;
+	EXPECT_EQ(ComputeVerdict(f), Refusal::Shootable);
+	f.windThrust = true;
+	EXPECT_EQ(ComputeVerdict(f), Refusal::Pushed);
 	f.computedScript = true;
 	EXPECT_EQ(ComputeVerdict(f), Refusal::ComputedScript);
 	f.loopingSound = true;
@@ -176,7 +182,7 @@ TEST(EffectsCompute, VerdictTakesTheFirstReasonInOrder)
 
 TEST(EffectsCompute, RefusalTexts)
 {
-	const Refusal all[] = { Refusal::NativeBase, Refusal::Lights, Refusal::Action, Refusal::SpawnsActor, Refusal::SpecialCall, Refusal::ParticleTrail, Refusal::LoopingSound, Refusal::ComputedScript, Refusal::SpawnsRefused };
+	const Refusal all[] = { Refusal::NativeBase, Refusal::Lights, Refusal::Action, Refusal::SpawnsActor, Refusal::SpecialCall, Refusal::ParticleTrail, Refusal::LoopingSound, Refusal::ComputedScript, Refusal::Pushed, Refusal::Shootable, Refusal::SpawnsRefused };
 	for (Refusal r : all) EXPECT_GT(std::strlen(ComputeRefusalText(r)), 0u);
 	EXPECT_STREQ(ComputeRefusalText(Refusal::None), "");
 }
@@ -204,6 +210,26 @@ TEST(EffectsCompute, AnActorWithAMaterialOfItsOwnIsKept)
 	EXPECT_TRUE(ComputeOwnMaterial(2, 0, 3));
 	EXPECT_TRUE(ComputeOwnMaterial(0, 0, 3));
 	EXPECT_TRUE(ComputeOwnMaterial(3, 1, 3));
+}
+
+TEST(EffectsCompute, ACrashIsCalledOnTheFloorUnlessAMissileMovesThere)
+{
+	EXPECT_FALSE(ComputeCrashCalled(false, false, false));
+	EXPECT_TRUE(ComputeCrashCalled(false, false, true));
+	EXPECT_TRUE(ComputeCrashCalled(false, true, true));
+	EXPECT_TRUE(ComputeCrashCalled(true, false, true));
+	EXPECT_FALSE(ComputeCrashCalled(true, true, true));
+	EXPECT_FALSE(ComputeCrashCalled(true, false, false));
+}
+
+TEST(EffectsCompute, OnlyAnUncrashedCorpseCrashes)
+{
+	EXPECT_TRUE(ComputeCrashes(false, true, false, false, false));
+	EXPECT_TRUE(ComputeCrashes(false, false, true, false, false));
+	EXPECT_FALSE(ComputeCrashes(false, false, false, false, false));
+	EXPECT_FALSE(ComputeCrashes(true, true, false, false, false));
+	EXPECT_FALSE(ComputeCrashes(false, true, false, true, false));
+	EXPECT_FALSE(ComputeCrashes(false, true, false, false, true));
 }
 
 TEST(EffectsCompute, ARefusedSpawnRefusesItsSpawnersUpTheChain)
@@ -416,6 +442,37 @@ TEST(EffectsCompute, GroundFriction)
 	EXPECT_EQ(y, 0x800);
 }
 
+TEST(EffectsCompute, AFirstTicScriptWaitsUnlessItsResultIsWanted)
+{
+	EXPECT_TRUE(ComputeDefersScript(false, 0, true));
+	EXPECT_TRUE(ComputeDefersScript(false, kDeferredScriptArgs, true));
+	EXPECT_FALSE(ComputeDefersScript(false, kDeferredScriptArgs + 1, true));
+	EXPECT_FALSE(ComputeDefersScript(false, -1, true));
+	EXPECT_FALSE(ComputeDefersScript(true, 0, true));
+	EXPECT_FALSE(ComputeDefersScript(false, 0, false));
+}
+
+TEST(EffectsCompute, CompactingKeepsTheLivingInOrder)
+{
+	EXPECT_EQ(ComputeCompactedIndexes({}), std::vector<long>());
+	EXPECT_EQ(ComputeCompactedIndexes({ false, true, false, true, false }), (std::vector<long>{ 0, -1, 1, -1, 2 }));
+	EXPECT_EQ(ComputeCompactedIndexes({ true, true }), (std::vector<long>{ -1, -1 }));
+}
+
+TEST(EffectsCompute, AMissileAimedAtAPointerNeedsOne)
+{
+	EXPECT_EQ(ComputeSpawnAimArg("A_CustomMissile"), 4);
+	EXPECT_EQ(ComputeSpawnAimArg("a_custommissile"), 4);
+	EXPECT_EQ(ComputeSpawnAimArg("A_SpawnItemEx"), -1);
+	EXPECT_EQ(ComputeSpawnAimArg(NULL), -1);
+	EXPECT_TRUE(ComputeSpawnNeedsPointer(true, 0));
+	EXPECT_TRUE(ComputeSpawnNeedsPointer(true, 1));
+	EXPECT_FALSE(ComputeSpawnNeedsPointer(true, 2));
+	EXPECT_FALSE(ComputeSpawnNeedsPointer(true, 2 | 8));
+	EXPECT_TRUE(ComputeSpawnNeedsPointer(true, 3));
+	EXPECT_TRUE(ComputeSpawnNeedsPointer(false, 2));
+}
+
 TEST(EffectsCompute, AnEffectThrustsOnlyItself)
 {
 	EXPECT_EQ(ComputeSelfSpecialTidArg(kSpecialThrustThing), 3);
@@ -427,4 +484,262 @@ TEST(EffectsCompute, AnEffectThrustsOnlyItself)
 	EXPECT_FALSE(ComputeSelfSpecial(true, 1, true, 0));
 	EXPECT_FALSE(ComputeSelfSpecial(true, kSpecialThrustThingZ, false, 0));
 	EXPECT_FALSE(ComputeSelfSpecial(true, kSpecialThrustThingZ, true, 5));
+}
+
+TEST(EffectsCompute, ASolidThreeDFloorRaisesTheFloorAboveItAndLowersTheCeilingBelowIt)
+{
+	const std::vector<XFloor> block = { { 16 * U, 48 * U } };
+	XPlanes p = ComputeXFloorPlanes(60 * U, 8 * U, 0, 128 * U, {}, false);
+	EXPECT_EQ(p.floorz, 0);
+	EXPECT_EQ(p.ceilingz, 128 * U);
+	EXPECT_EQ(p.floorIndex, -1);
+	EXPECT_EQ(p.ceilingIndex, -1);
+	p = ComputeXFloorPlanes(60 * U, 8 * U, 0, 128 * U, block, false);
+	EXPECT_EQ(p.floorz, 48 * U);
+	EXPECT_EQ(p.floorIndex, 0);
+	EXPECT_EQ(p.ceilingz, 128 * U);
+	p = ComputeXFloorPlanes(0, 8 * U, 0, 128 * U, block, false);
+	EXPECT_EQ(p.floorz, 0);
+	EXPECT_EQ(p.ceilingz, 16 * U);
+	EXPECT_EQ(p.ceilingIndex, 0);
+	p = ComputeXFloorPlanes(30 * U, 8 * U, 0, 128 * U, block, false);
+	EXPECT_EQ(p.floorz, 48 * U);
+	// [Doruk-Aksoy] Planes already nearer than the 3D floor stay.
+	p = ComputeXFloorPlanes(70 * U, 8 * U, 64 * U, 128 * U, block, false);
+	EXPECT_EQ(p.floorz, 64 * U);
+	EXPECT_EQ(p.floorIndex, -1);
+	p = ComputeXFloorPlanes(0, 8 * U, 0, 10 * U, block, false);
+	EXPECT_EQ(p.ceilingz, 10 * U);
+	EXPECT_EQ(p.ceilingIndex, -1);
+}
+
+TEST(EffectsCompute, AZeroHeightCountsAsOneUnitAndTheHighestThreeDFloorWins)
+{
+	const std::vector<XFloor> block = { { 16 * U, 48 * U } };
+	EXPECT_EQ(ComputeXFloorPlanes(32 * U, 0, 0, 128 * U, block, false).floorz, 48 * U);
+	const std::vector<XFloor> two = { { 0, 8 * U }, { 16 * U, 24 * U } };
+	const XPlanes p = ComputeXFloorPlanes(64 * U, 8 * U, 0, 128 * U, two, false);
+	EXPECT_EQ(p.floorz, 24 * U);
+	EXPECT_EQ(p.floorIndex, 1);
+}
+
+TEST(EffectsCompute, ALineOpeningHalvesBottomPlusTop)
+{
+	// [Doruk-Aksoy] Halving -3 + 0 truncates to -1, where -3 + 3 / 2 gives -2, so a thing at -2 raw is nearer the bottom only by the latter.
+	const std::vector<XFloor> block = { { -3, 0 } };
+	EXPECT_EQ(ComputeXFloorPlanes(-2, 1, -100, 100, block, false).floorIndex, 0);
+	EXPECT_EQ(ComputeXFloorPlanes(-2, 1, -100, 100, block, true).ceilingIndex, 0);
+	EXPECT_EQ(ComputeXFloorPlanes(-2, 1, -100, 100, block, true).floorIndex, -1);
+}
+
+TEST(EffectsCompute, ASectorMovePicksPChangeSectorsMoves)
+{
+	const auto is = [](SectorMoves m, PlaneMove a, PlaneMove b) { return m.first == a && m.second == b; };
+	EXPECT_TRUE(is(ComputeSectorMoves(0, -8, false), PlaneMove::FloorDrop, PlaneMove::None));
+	EXPECT_TRUE(is(ComputeSectorMoves(0, 0, false), PlaneMove::FloorRaise, PlaneMove::None));
+	EXPECT_TRUE(is(ComputeSectorMoves(1, -8, false), PlaneMove::CeilingLower, PlaneMove::None));
+	EXPECT_TRUE(is(ComputeSectorMoves(1, 8, false), PlaneMove::CeilingRaise, PlaneMove::None));
+	EXPECT_TRUE(is(ComputeSectorMoves(2, -8, false), PlaneMove::FloorDrop, PlaneMove::CeilingLower));
+	EXPECT_TRUE(is(ComputeSectorMoves(2, 8, false), PlaneMove::FloorRaise, PlaneMove::CeilingRaise));
+	EXPECT_TRUE(is(ComputeSectorMoves(3, 8, false), PlaneMove::None, PlaneMove::None));
+	// [Doruk-Aksoy] A 3D floor's control sector moving its ceiling moves the floor of the sector holding it, and its floor that sector's ceiling.
+	EXPECT_TRUE(is(ComputeSectorMoves(1, 0, true), PlaneMove::FloorRaise, PlaneMove::None));
+	EXPECT_TRUE(is(ComputeSectorMoves(1, -8, true), PlaneMove::FloorDrop, PlaneMove::None));
+	EXPECT_TRUE(is(ComputeSectorMoves(0, 0, true), PlaneMove::CeilingRaise, PlaneMove::None));
+	EXPECT_TRUE(is(ComputeSectorMoves(2, -8, true), PlaneMove::CeilingLower, PlaneMove::None));
+}
+
+TEST(EffectsCompute, OnlyALinkedEffectInTheBlockmapOrMovingWithSectorsRides)
+{
+	EXPECT_FALSE(ComputeRides(true, true, false));
+	EXPECT_TRUE(ComputeRides(true, true, true));
+	EXPECT_TRUE(ComputeRides(true, false, false));
+	EXPECT_FALSE(ComputeRides(false, false, true));
+}
+
+namespace {
+
+RiderFacts Rider(int64_t z, int64_t oldFloorz, int64_t floorz, int64_t moveAmount)
+{
+	RiderFacts f;
+	f.z = z;
+	f.height = 16 * U;
+	f.oldFloorz = oldFloorz;
+	f.floorz = floorz;
+	f.ceilingz = 128 * U;
+	f.moveAmount = moveAmount;
+	return f;
+}
+
+} // namespace
+
+TEST(EffectsCompute, ALoweringFloorTakesARestingRiderAlongAsPITFloorDropDoes)
+{
+	EXPECT_EQ(ComputeRide(PlaneMove::FloorDrop, Rider(0, 0, 0, U)).z, 0);
+	RiderFacts f = Rider(0, 0, -U, U);
+	EXPECT_EQ(ComputeRide(PlaneMove::FloorDrop, f).z, -U);
+	f.actLikeBridge = true;
+	EXPECT_EQ(ComputeRide(PlaneMove::FloorDrop, f).z, 0);
+	// [Doruk-Aksoy] A fast floor leaves a falling thing behind, unless the sector drops things or the thing moves with sectors.
+	f = Rider(0, 0, -9 * U, 9 * U);
+	EXPECT_EQ(ComputeRide(PlaneMove::FloorDrop, f).z, 0);
+	f.sectorFloorDrop = true;
+	EXPECT_EQ(ComputeRide(PlaneMove::FloorDrop, f).z, -9 * U);
+	f = Rider(0, 0, -9 * U, 9 * U);
+	f.moveWithSector = true;
+	EXPECT_EQ(ComputeRide(PlaneMove::FloorDrop, f).z, -9 * U);
+	EXPECT_EQ(ComputeRide(PlaneMove::FloorDrop, Rider(32 * U, 0, -U, U)).z, 32 * U);
+	f = Rider(0, 0, -U, U);
+	f.velz = -U;
+	EXPECT_EQ(ComputeRide(PlaneMove::FloorDrop, f).z, 0);
+	EXPECT_FALSE(ComputeRide(PlaneMove::FloorDrop, f).crunch);
+}
+
+TEST(EffectsCompute, AFloatingRiderFollowsTheFloorOnlyFromItOrRelativeToIt)
+{
+	RiderFacts f = Rider(0, 0, -U, U);
+	f.noGravity = true;
+	EXPECT_EQ(ComputeRide(PlaneMove::FloorDrop, f).z, -U);
+	f.noLiftDrop = true;
+	EXPECT_EQ(ComputeRide(PlaneMove::FloorDrop, f).z, 0);
+	f = Rider(32 * U, 0, -U, U);
+	f.noGravity = true;
+	EXPECT_EQ(ComputeRide(PlaneMove::FloorDrop, f).z, 32 * U);
+	f.relativeToFloor = true;
+	EXPECT_EQ(ComputeRide(PlaneMove::FloorDrop, f).z, 31 * U);
+	f.noLiftDrop = true;
+	EXPECT_EQ(ComputeRide(PlaneMove::FloorDrop, f).z, 32 * U);
+	f = Rider(32 * U, 0, -U, U);
+	f.relativeToFloor = true;
+	f.velz = U;
+	EXPECT_EQ(ComputeRide(PlaneMove::FloorDrop, f).z, 32 * U);
+}
+
+TEST(EffectsCompute, ARisingFloorLiftsWhatItReachesAndGrindsWhatTheCeilingStops)
+{
+	EXPECT_EQ(ComputeRide(PlaneMove::FloorRaise, Rider(0, 0, 0, U)).z, 0);
+	RiderMove r = ComputeRide(PlaneMove::FloorRaise, Rider(0, 0, 32 * U, 32 * U));
+	EXPECT_EQ(r.z, 32 * U);
+	EXPECT_FALSE(r.crunch);
+	r = ComputeRide(PlaneMove::FloorRaise, Rider(0, 0, 120 * U, 32 * U));
+	EXPECT_EQ(r.z, 120 * U);
+	EXPECT_TRUE(r.crunch);
+	RiderFacts f = Rider(0, 0, 32 * U, 32 * U);
+	f.actLikeBridge = true;
+	EXPECT_EQ(ComputeRide(PlaneMove::FloorRaise, f).z, 0);
+	EXPECT_EQ(ComputeRide(PlaneMove::FloorRaise, Rider(64 * U, 0, 32 * U, 32 * U)).z, 64 * U);
+	f = Rider(64 * U, 0, 32 * U, 32 * U);
+	f.relativeToFloor = true;
+	EXPECT_EQ(ComputeRide(PlaneMove::FloorRaise, f).z, 64 * U);
+	f.noGravity = true;
+	EXPECT_EQ(ComputeRide(PlaneMove::FloorRaise, f).z, 96 * U);
+}
+
+TEST(EffectsCompute, ALoweringCeilingPushesDownAndGrindsAtTheFloor)
+{
+	RiderFacts f = Rider(0, 0, 0, 8 * U);
+	f.ceilingz = 64 * U;
+	EXPECT_EQ(ComputeRide(PlaneMove::CeilingLower, f).z, 0);
+	f.z = 60 * U;
+	RiderMove r = ComputeRide(PlaneMove::CeilingLower, f);
+	EXPECT_EQ(r.z, 48 * U);
+	EXPECT_FALSE(r.crunch);
+	f.actLikeBridge = true;
+	EXPECT_EQ(ComputeRide(PlaneMove::CeilingLower, f).z, 60 * U);
+	f = Rider(0, 0, 0, 8 * U);
+	f.ceilingz = 8 * U;
+	r = ComputeRide(PlaneMove::CeilingLower, f);
+	EXPECT_EQ(r.z, 0);
+	EXPECT_TRUE(r.crunch);
+	f.ceilingz = 16 * U;
+	f.z = 4 * U;
+	r = ComputeRide(PlaneMove::CeilingLower, f);
+	EXPECT_EQ(r.z, 0);
+	EXPECT_TRUE(r.crunch);
+}
+
+TEST(EffectsCompute, ARisingCeilingLiftsOnlyWhatItHeldUnderTheFloor)
+{
+	// [Doruk-Aksoy] Held 8 under the floor, its top 8 up, within the move of a ceiling at 16 or below.
+	RiderFacts f = Rider(-8 * U, 0, 0, 8 * U);
+	f.ceilingz = 12 * U;
+	EXPECT_EQ(ComputeRide(PlaneMove::CeilingRaise, f).z, -4 * U);
+	f.ceilingz = 16 * U;
+	EXPECT_EQ(ComputeRide(PlaneMove::CeilingRaise, f).z, 0);
+	f.noLiftDrop = true;
+	EXPECT_EQ(ComputeRide(PlaneMove::CeilingRaise, f).z, -8 * U);
+	f = Rider(-8 * U, 0, 0, 8 * U);
+	f.ceilingz = 64 * U;
+	EXPECT_EQ(ComputeRide(PlaneMove::CeilingRaise, f).z, -8 * U);
+	f.ceilingz = 16 * U;
+	f.actLikeBridge = true;
+	EXPECT_EQ(ComputeRide(PlaneMove::CeilingRaise, f).z, -8 * U);
+	EXPECT_EQ(ComputeRide(PlaneMove::CeilingRaise, Rider(0, 0, 0, 8 * U)).z, 0);
+	EXPECT_EQ(ComputeRide(PlaneMove::None, Rider(5, 0, 0, 8 * U)).z, 5);
+}
+
+namespace {
+
+ScrollTouch Touch(int64_t x, int64_t y, int64_t floor, bool heightSec = false, int64_t water = 0)
+{
+	ScrollTouch t;
+	t.scrollx = x;
+	t.scrolly = y;
+	t.floorHeight = floor;
+	t.heightSec = heightSec;
+	t.waterHeight = water;
+	return t;
+}
+
+bool Is(Scroll s, int64_t x, int64_t y) { return s.x == x && s.y == y; }
+
+} // namespace
+
+TEST(EffectsCompute, ACarryingFloorCarriesWhatRestsOnItAsAActorTickDoes)
+{
+	EXPECT_TRUE(Is(ComputeTouchedScroll({}, 0, false, false, true), 0, 0));
+	EXPECT_TRUE(Is(ComputeTouchedScroll({ Touch(0, 0, 0), Touch(2 * U, -U, 0) }, 0, false, false, true), 2 * U, -U));
+	// [Doruk-Aksoy] Above a floor with no height sector, or floating over it, it is not carried.
+	EXPECT_TRUE(Is(ComputeTouchedScroll({ Touch(2 * U, 0, 0) }, U, false, false, true), 0, 0));
+	EXPECT_TRUE(Is(ComputeTouchedScroll({ Touch(2 * U, 0, 0) }, 0, true, false, true), 0, 0));
+	// [Doruk-Aksoy] Under a deep-water sector's water it is, floating or not, and above that water not.
+	EXPECT_TRUE(Is(ComputeTouchedScroll({ Touch(2 * U, 0, 0, true, 64 * U) }, 32 * U, true, false, true), 2 * U, 0));
+	EXPECT_TRUE(Is(ComputeTouchedScroll({ Touch(2 * U, 0, 0, true, 64 * U) }, 64 * U, false, false, true), 0, 0));
+	EXPECT_TRUE(Is(ComputeTouchedScroll({ Touch(2 * U, 0, 0, true, 64 * U) }, 32 * U, false, false, true), 2 * U, 0));
+	// [Doruk-Aksoy] compat_boomscrollstrict skips a height sector whose water is below its floor.
+	EXPECT_TRUE(Is(ComputeTouchedScroll({ Touch(2 * U, 0, 0, true, -8 * U) }, U, false, true, true), 0, 0));
+}
+
+TEST(EffectsCompute, NeighbouringCarriersAverageEachAxisTheyMoveOrAdd)
+{
+	const std::vector<ScrollTouch> two = { Touch(4 * U, 2 * U, 0), Touch(2 * U, 0, 0) };
+	EXPECT_TRUE(Is(ComputeTouchedScroll(two, 0, false, false, true), 3 * U, 2 * U));
+	EXPECT_TRUE(Is(ComputeTouchedScroll(two, 0, false, false, false), 6 * U, 2 * U));
+	const std::vector<ScrollTouch> ys = { Touch(0, 4 * U, 0), Touch(0, 2 * U, 0) };
+	EXPECT_TRUE(Is(ComputeTouchedScroll(ys, 0, false, false, true), 0, 3 * U));
+}
+
+TEST(EffectsCompute, AClassKeepsTheUserVariableBytesItAddsPastActor)
+{
+	const UserSpan none = ComputeUserSpan(900, 900);
+	EXPECT_EQ(900u, none.offset);
+	EXPECT_EQ(0u, none.size);
+	const UserSpan two = ComputeUserSpan(912, 900);
+	EXPECT_EQ(900u, two.offset);
+	EXPECT_EQ(12u, two.size);
+	// [Doruk-Aksoy] A size below the base (a native class's own) adds nothing.
+	EXPECT_EQ(0u, ComputeUserSpan(800, 900).size);
+}
+
+TEST(EffectsCompute, ARecordMeasuresWaterWhereThereIsAnyOrItWasWet)
+{
+	EXPECT_FALSE(ComputeUpdatesWater(false, false, false, false, 0, 0));
+	EXPECT_TRUE(ComputeUpdatesWater(false, true, false, false, 0, 0));
+	EXPECT_TRUE(ComputeUpdatesWater(false, false, true, false, 0, 0));
+	EXPECT_TRUE(ComputeUpdatesWater(false, false, false, true, 0, 0));
+	// [Doruk-Aksoy] Out of the water into a dry sector, its levels drop to 0.
+	EXPECT_TRUE(ComputeUpdatesWater(false, false, false, false, 3, 0));
+	EXPECT_TRUE(ComputeUpdatesWater(false, false, false, false, 0, 2));
+	// [Doruk-Aksoy] A NOINTERACTION actor's tic never measures it, wet or not.
+	EXPECT_FALSE(ComputeUpdatesWater(true, true, true, true, 3, 3));
 }

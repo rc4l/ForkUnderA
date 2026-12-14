@@ -60,6 +60,7 @@ FConfigFile::FConfigFile ()
 	PathName = "";
 	OkayToWrite = true;
 	FileExisted = true;
+	MergeOnWrite = false;
 }
 
 //====================================================================
@@ -73,6 +74,7 @@ FConfigFile::FConfigFile (const char *pathname)
 	Sections = CurrentSection = NULL;
 	LastSectionPtr = &Sections;
 	CurrentEntry = NULL;
+	MergeOnWrite = false;
 	ChangePathName (pathname);
 	LoadConfigFile ();
 	OkayToWrite = true;
@@ -90,6 +92,7 @@ FConfigFile::FConfigFile (const FConfigFile &other)
 	Sections = CurrentSection = NULL;
 	LastSectionPtr = &Sections;
 	CurrentEntry = NULL;
+	MergeOnWrite = false;
 	ChangePathName (other.PathName);
 	*this = other;
 	OkayToWrite = other.OkayToWrite;
@@ -618,6 +621,11 @@ void FConfigFile::LoadConfigFile ()
 	succ = ReadConfig (file);
 	fclose (file);
 	FileExisted = succ;
+	if (succ)
+	{
+		LoadedText = ToConfigText ();
+		LoadedPath = PathName;
+	}
 }
 
 //====================================================================
@@ -804,39 +812,74 @@ bool FConfigFile::WriteConfigFileTo (const char *pathname) const
 		return true;
 	}
 
+	const bool ownPath = PathName.Compare (pathname) == 0;
+	const zx::configmerge::ConfigText ours = ToConfigText ();
+	zx::configmerge::ConfigText text = ours;
+	if (MergeOnWrite && ownPath && LoadedPath.Compare (pathname) == 0)
+	{
+		// [Doruk-Aksoy] features/config-merge: another run (a server and its client) may have saved here since this one read it.
+		FConfigFile disk;
+		disk.ChangePathName (pathname);
+		disk.LoadConfigFile ();
+		if (disk.FileExisted)
+			text = zx::configmerge::ComputeConfigMerge (LoadedText, ours, disk.ToConfigText ());
+	}
+	if (!WriteText (pathname, text))
+		return false;
+	if (ownPath)
+	{
+		LoadedText = ours;
+		LoadedPath = PathName;
+	}
+	return true;
+}
+
+// [Doruk-Aksoy] features/config-merge: the sections as text, the form a merge reads and writes.
+zx::configmerge::ConfigText FConfigFile::ToConfigText () const
+{
+	zx::configmerge::ConfigText text;
+	for (const FConfigSection *section = Sections; section != NULL; section = section->Next)
+	{
+		zx::configmerge::ConfigSectionText out;
+		out.name = section->SectionName.GetChars ();
+		for (const FConfigEntry *entry = section->RootEntry; entry != NULL; entry = entry->Next)
+			out.entries.push_back ({ entry->Key, entry->Value });
+		text.push_back (out);
+	}
+	return text;
+}
+
+// [Doruk-Aksoy] Writes text to pathname, each section under the note this config holds for it.
+bool FConfigFile::WriteText (const char *pathname, const zx::configmerge::ConfigText &text) const
+{
 	FILE *file = fopen (pathname, "w");
-	FConfigSection *section;
-	FConfigEntry *entry;
 
 	if (file == NULL)
 		return false;
 
 	WriteCommentHeader (file);
 
-	section = Sections;
-	while (section != NULL)
+	for (const zx::configmerge::ConfigSectionText &section : text)
 	{
-		entry = section->RootEntry;
-		if (section->Note.IsNotEmpty())
+		const FConfigSection *own = FindSection (section.name.c_str ());
+		if (own != NULL && own->Note.IsNotEmpty())
 		{
-			fputs (section->Note.GetChars(), file);
+			fputs (own->Note.GetChars(), file);
 		}
-		fprintf (file, "[%s]\n", section->SectionName.GetChars());
-		while (entry != NULL)
+		fprintf (file, "[%s]\n", section.name.c_str ());
+		for (const zx::configmerge::ConfigEntryText &entry : section.entries)
 		{
-			if (strpbrk(entry->Value, "\r\n") == NULL)
+			if (strpbrk(entry.value.c_str (), "\r\n") == NULL)
 			{ // Single-line value
-				fprintf (file, "%s=%s\n", entry->Key, entry->Value);
+				fprintf (file, "%s=%s\n", entry.key.c_str (), entry.value.c_str ());
 			}
 			else
 			{ // Multi-line value
-				const char *endtag = GenerateEndTag(entry->Value);
-				fprintf (file, "%s=<<<%s\n%s\n>>>%s\n", entry->Key,
-					endtag, entry->Value, endtag);
+				const char *endtag = GenerateEndTag(entry.value.c_str ());
+				fprintf (file, "%s=<<<%s\n%s\n>>>%s\n", entry.key.c_str (),
+					endtag, entry.value.c_str (), endtag);
 			}
-			entry = entry->Next;
 		}
-		section = section->Next;
 		fputs ("\n", file);
 	}
 	fclose (file);

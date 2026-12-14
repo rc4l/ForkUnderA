@@ -11,6 +11,7 @@ import { runScenarioIfMain, compareOfflineAndOnline, isMain } from "../src/templ
 import { runUzdoom } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
 import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS, addClient } from "../src/netplay.mjs";
+import { actorDef, dummy, spawn, jumpIf, all, checkActor, judgeMarkers, judgeLogVerdicts, verdictLine as verdict } from "../src/decoratechecks.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 // [Doruk-Aksoy] Taller than wide, so new checks add rows and every older one keeps its spot and neighbours.
@@ -30,21 +31,11 @@ export const ATTACH_DEF = "ZXATTACHDEF";
 export const GLDEFS = `pointlight ${ATTACH_DEF}\n{\n\tcolor 0 1 0\n\tsize 40\n}\n`;
 export const MENUDEF = 'ListMenu "ZxSizedMenu"\n{\n\tSize 640, 400\n\tStaticText 320, 40, "ZX sized", Gold\n\tPosition 260, 120\n\tTextItem "Back", "b", "MainMenu"\n}\n';
 
-// [Doruk-Aksoy] An actor written a line each: its properties, then its Spawn states, a label being a line ending in a colon.
-export function actorDef(name, props = [], states = ["TNT1 A -1", "Stop"], num = null) {
-  const lines = [`actor ${name}${num === null ? "" : ` ${num}`}`, "{", ...props.map((p) => `\t${p}`), "\tStates", "\t{", "\tSpawn:",
-    ...states.map((st) => (/:$/.test(st) ? `\t${st}` : `\t\t${st}`)), "\t}", "}"];
-  return lines.join("\n") + "\n";
-}
+export { actorDef };
 
-const dummy = (name, props = []) => actorDef(name, ["+NOGRAVITY", "+NOINTERACTION", ...props]);
-const spawn = (cls, x, y, z, flags = "SXF_NOCHECKPOSITION") => `TNT1 A 0 A_SpawnItemEx("${cls}", ${x}, ${y}, ${z}, 0, 0, 0, 0, ${flags})`;
 // [Doruk-Aksoy] A dummy at an offset that becomes self's target, master and tracer.
 const pointAt = (cls, x, y, z) => spawn(cls, x, y, z, "SXF_NOCHECKPOSITION|SXF_ISTARGET|SXF_ISMASTER|SXF_ISTRACER");
-// [Doruk-Aksoy] A_JumpIf on an expression, true jumping to Pass.
-const jumpIf = (expr) => `TNT1 A 0 A_JumpIf(${expr}, "Passed")`;
 const near = (expr, want, eps = 0.001) => `abs((${expr}) - (${want})) < ${eps}`;
-const all = (...parts) => parts.join(" && ");
 // [Doruk-Aksoy] Whether a listed angle in degrees is want's, world.actors printing three decimals of a BAM value.
 const close = (got, want) => got !== undefined && Math.abs(got - want) < 0.01;
 // [Doruk-Aksoy] The states with which an actor other than the check gives check `id` its verdict.
@@ -765,17 +756,7 @@ export const CHECKS = [
 
 export const checkClass = (c) => `ZxChk_${c.id}`;
 export const checksFor = (withFua = true) => CHECKS.filter((c) => withFua || !c.fua);
-const markerState = (kind, id) => [`TNT1 A 0 A_Log("zxcheck ${id} ${kind.toLowerCase()}")`, spawn(`Zx${kind}_${id}`, 0, 0, 0), "TNT1 A -1", "Stop"];
-
-// [Doruk-Aksoy] Whether a state line ends a sequence, so nothing may follow it before a label.
-const endsSequence = (st) => /^(Stop|Loop|Wait|Fail|Goto\b)/.test(st);
-
-// [Doruk-Aksoy] A check's actor: two tics to let the map settle, its states, then Failed unless they reached Passed ("Fail" is a DECORATE keyword, so no label is named it).
-export function checkDecorate(c) {
-  const verdict = [...(c.verdictBy ? [] : ["Passed:", ...markerState("Pass", c.id)]), "Failed:", ...markerState("Fail", c.id)];
-  const fallThrough = endsSequence(c.states[c.states.length - 1]) ? [] : ["Goto Failed"];
-  return actorDef(checkClass(c), [...(c.vars || []), "+NOGRAVITY", ...(c.props || [])], ["TNT1 A 2", ...c.states, ...fallThrough, ...verdict], FIRST_NUM + CHECKS.indexOf(c));
-}
+export const checkDecorate = (c) => checkActor(c, FIRST_NUM + CHECKS.indexOf(c), { className: checkClass(c), verdictBy: c.verdictBy });
 
 // [Doruk-Aksoy] The flags word's bits the live changes read (actor.h).
 const MF = { NOSECTOR: 0x8, NOBLOCKMAP: 0x10, COUNTKILL: 0x400000, COUNTITEM: 0x800000, FRIENDLY: 0x8000000 };
@@ -840,7 +821,8 @@ export const LIVE = [
     defs: actorDef("ZxLiveVisibleSetter", ["+NOGRAVITY", "+NOINTERACTION"], ["TNT1 A 1", "TNT1 A 0 A_SetVisibleRotation(0, 0, -5, 15, VRF_NOANGLE, AAPTR_MASTER)", "TNT1 A -1", "Stop"]),
     what: "visible pitch -5..15", same: ["vpit0", "vpit1"], expect: (r) => close(r.vpit0, -5) && close(r.vpit1, 15) },
   // [Doruk-Aksoy] What A_ChangeModel and A_SetModelFlag changed, which world.actors lists as mdl: slot 1 hidden with slot 0's frames, BROWN1 as slot 0's skin, USEACTORROLL set.
-  { cls: "ZxLiveModel", states: ["TNT1 A 2", 'TNT1 A 0 A_ChangeModel("", 1, "", "", 0, "", "BROWN1", CMDL_HIDEMODEL, 0)', "TNT1 A 0 A_SetModelFlag(MDL_USEACTORROLL)"],
+  // [Doruk-Aksoy] Ours only, since UZDoom keeps A_SetModelFlag out of DECORATE and refuses the whole lump.
+  { cls: "ZxLiveModel", fua: true, states: ["TNT1 A 2", 'TNT1 A 0 A_ChangeModel("", 1, "", "", 0, "", "BROWN1", CMDL_HIDEMODEL, 0)', "TNT1 A 0 A_SetModelFlag(MDL_USEACTORROLL)"],
     what: "slot 1 hidden, skin BROWN1, USEACTORROLL", same: ["mdl"], expect: (r) => r.mdl === MODEL_TEXT },
   // [Doruk-Aksoy] An Ice-translated monster morphed with MRF_TRANSFERTRANSLATION, its beast's `row` judged against an unchanged Ice actor's, on every client too.
   { cls: "ZxLiveIceRef", props: ['Translation "Ice"'], states: ["TNT1 A 2"], expect: () => true, what: "the Ice translation", same: ["tr"] },
@@ -907,8 +889,7 @@ export function judgeWorld(actors, { withFua = true } = {}) {
   const row = (cls) => actors.find((a) => a.c === cls);
   const faults = [];
   for (const c of checksFor(withFua)) {
-    if (row(`ZxFail_${c.id}`)) faults.push(`${c.id} (${c.what}) failed`);
-    else if (!row(`ZxPass_${c.id}`)) faults.push(`${c.id} (${c.what}) left no marker`);
+    faults.push(...judgeMarkers(actors, [c]));
     if (!c.translation && !c.scale) continue;
     // [Doruk-Aksoy] world.actors names a row's translation tr and its scale sx, sy; a field it lacks reads as a fault, not a pass.
     const r = row(checkClass(c));
@@ -960,8 +941,6 @@ async function spawnLive(server) {
   await cap.exec(server, `puke ${LIVE_SCRIPT}`);
   await cap.waitTics(server, SETTLE_TICS);
 }
-
-const verdict = (label, faults, pass) => (faults.length ? `FAIL ${label}: ${faults.join("; ")}` : `PASS ${label}: ${pass}`);
 
 // [Doruk-Aksoy] What is wrong with the NOSAVEGAME actor across a save: there before it, gone after the load, its holder's pointer nulled.
 export function judgeSave(before, after) {
@@ -1062,13 +1041,7 @@ export const CONFIGS = [
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];
 
 // [Doruk-Aksoy] What is wrong with UZDoom's log of the checks it shares with ours, each check logging its verdict.
-export function judgeUzdoomLog(log) {
-  const results = new Map([...String(log).matchAll(/zxcheck (\w+) (pass|fail)/g)].map((m) => [m[1], m[2]]));
-  return checksFor(false).flatMap((c) => {
-    const v = results.get(c.id);
-    return v === "pass" ? [] : [`${c.id} (${c.what}) ${v ? "failed" : "logged nothing"}`];
-  });
-}
+export const judgeUzdoomLog = (log) => judgeLogVerdicts(log, checksFor(false));
 
 // [Doruk-Aksoy] The shared checks in UZDoom, judged by its log since no world rpc reaches it.
 export function runInUzdoom({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "decorateuzdoom-uz-")), run = runUzdoom } = {}) {

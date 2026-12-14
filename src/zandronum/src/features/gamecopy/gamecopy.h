@@ -20,6 +20,8 @@ void FillNow();
 bool DrainTakenSectors(std::vector<int> &out);
 // [rc4l] The map's changes since the copy last took it, found as a tic's playsim ends on the thread that ran it, so the next fill takes only those.
 void ScanAtTicEnd();
+// [Doruk-Aksoy] Whether a client's tics run on the game thread, its packets read only as one starts, so its tic's end scan holds until the fill.
+void SetClientTicsThreaded(bool on);
 // [rc4l] A new level: every copy taken whole and its counters started over.
 void InitLevel();
 // [rc4l] The level's data is about to be freed: no list keeps an index into it, and nothing is filled until the next InitLevel.

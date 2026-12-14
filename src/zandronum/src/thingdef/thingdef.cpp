@@ -66,6 +66,7 @@
 #include "features/decorate-uzdoom/vanillatrans.h"
 #include "features/decorate-uzdoom/clientside.h"
 #include "features/decorate-uzdoom/computation/duplicateclass_compute.h"
+#include "features/decorate-methods/methods.h"	// [Doruk-Aksoy] CheckLateClasses
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
 
 #include <string>
@@ -317,6 +318,8 @@ void FinishActor(const FScriptPosition &sc, FActorInfo *info, Baggage &bag)
 static void FinishThingdef()
 {
 	int errorcount = StateParams.ResolveAll();
+	// [Doruk-Aksoy] features/decorate-methods: the classes method arguments named before DECORATE defined them.
+	errorcount += zx::decoratemethods::CheckLateClasses();
 
 	for (unsigned i = 0;i < PClass::m_Types.Size(); i++)
 	{

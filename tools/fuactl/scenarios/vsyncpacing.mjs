@@ -102,4 +102,5 @@ export async function judgeLaunch(c, inst, label) {
 }
 
 runScenarioIfMain(import.meta.url, () => ({ name: "vsyncpacing", wad: buildVsyncPacingWad(), maps: ["MAP01"],
-  sides: [{ name: "vk", cvars: { vid_vsync: 1 } }], judgeLaunch }), compareEachLaunch);
+  // [Doruk-Aksoy] fua_dg_verbose from launch, so the log carries every swapchain line a failure names.
+  sides: [{ name: "vk", launchCvars: { fua_dg_verbose: 1 }, cvars: { vid_vsync: 1 } }], judgeLaunch }), compareEachLaunch);

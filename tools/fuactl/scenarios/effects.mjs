@@ -1,7 +1,7 @@
 // [Doruk-Aksoy] FUA_EFFECT (features/effects): effects taken off the thinker list into the pool, each map run with fua_effects on and off; exit 0 when a missile effect
 // [Doruk-Aksoy] stops at a wall in its Death state without crossing a line's special, bounces off walls and floors, falls to the floor, counts down, dies, fades
 // [Doruk-Aksoy] and vanishes in the sky as its actor does, when refused or named classes stay actors, an effect draws from the effects' stream and a refused one from the game's,
-// [Doruk-Aksoy] a record checks range and sight and plays a sound where it stands while a looping sound is refused, the refusals judged again after a wad_reload, and when in a netgame the server holds none while each client holds its own.
+// [Doruk-Aksoy] a record checks range and sight and plays a sound where it stands while a looping sound is refused, the refusals judged again after a wad_reload, a record reads its user variables and its water level, and when in a netgame the server holds none while each client holds its own.
 //
 // usage:  node scenarios/effects.mjs [port]
 import fs from "node:fs";
@@ -9,17 +9,22 @@ import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
-import { SPECIAL } from "../src/doomnums.mjs";
+import { SPECIAL, ENGINE_THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareOfflineAndOnline, MUTE } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { slashed } from "../src/launch.mjs";
 import { addPlayerStarts, result } from "../src/netacs.mjs";
 import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 import { dmxSound } from "./mbfdehsounds.mjs";
-import { acsScripts, PCD, SCRIPT } from "../src/acs.mjs";
+import { acsScripts, callFunc, callSpecial, ACSF, PCD, SCRIPT } from "../src/acs.mjs";
 
 const MARKER_TID = 50, NAMED_TID = 60;
-const NUM = { puff: 20500, marker: 20501, lookDraws: 20518, gameDraws: 20519, near: 20521, far: 20522, seen: 20523, noisy: 20524, scripted: 20525, scriptWaits: 20526, scriptSpawner: 20527, scriptDraws: 20528, gravTokens: 20529 };
+const NUM = { puff: 20500, marker: 20501, lookDraws: 20518, gameDraws: 20519, near: 20521, far: 20522, seen: 20523, noisy: 20524, scripted: 20525, scriptWaits: 20526, scriptSpawner: 20527, scriptDraws: 20528, gravTokens: 20529, scriptStop: 20530,
+  xfloorDropper: 20531, xfloorGun: 20532, lever: 20533, rider: 20534, riderUp: 20535, hanger: 20536, crushed: 20537,
+  polyGun: 20538, polySlider: 20539, polyRest: 20540, polyMover: 20541,
+  carried: 20542, floater: 20543, wetDropper: 20544 };
+// [Doruk-Aksoy] MAP14's block with its solid 3D floor, MAP15's lowering, raising and crushing pads, and MAP17's carrying floor.
+const TAG = { xfloor: 14, drop: 151, raise: 152, crush: 153, carry: 171, water: 18 };
 export const NOISE = "zx/fxnoise";
 // [Doruk-Aksoy] How far a record may stand from its actor's spot, since a record stops at the wall's hit point and an actor a step short of it.
 export const NEAR = 8;
@@ -37,7 +42,7 @@ const scripted = (head, script) => actor(head, EFFECT, ["Spawn:", "BAL1 A 1", `B
 const fire = (cls) => `A_CustomMissile("${cls}", 32, 0, 0, CMF_AIMDIRECTION)`;
 const spawnAt = (cls, x, z) => `A_SpawnItemEx("${cls}", ${x}, 0, ${z})`;
 // [Doruk-Aksoy] The classes FUA_EFFECT refuses, each for one reason, as `fua_dev_effects` lists them.
-export const REFUSED = ["ZxFxAcs", "ZxFxExplode", "ZxFxTrail", "ZxFxLit", "ZxFxSpawnsWorld", "ZxFxSpecialArg", "ZxFxSpawnsRefused"];
+export const REFUSED = ["ZxFxAcs", "ZxFxExplode", "ZxFxTrail", "ZxFxLit", "ZxFxSpawnsWorld", "ZxFxSpecialArg", "ZxFxSpawnsRefused", "ZxFxWindy", "ZxFxShootable"];
 
 export const DECORATE = [
   ...actor("ZxFxSpark", [...SHOT, "Speed 8"], FLY),
@@ -56,6 +61,8 @@ export const DECORATE = [
   ...actor("ZxFxExplode", EFFECT, ["Spawn:", "BAL1 A 1", "BAL1 A -1 A_Explode(0, 64)", "Stop"]),
   ...actor("ZxFxTrail", [...EFFECT, "+ROCKETTRAIL"], ["Spawn:", "BAL1 A -1", "Stop"]),
   ...actor("ZxFxLit", EFFECT, ["Spawn:", "BAL1 A -1", "Stop"]),
+  ...actor("ZxFxWindy", [...EFFECT, "+WINDTHRUST"], ["Spawn:", "BAL1 A -1", "Stop"]),
+  ...actor("ZxFxShootable", [...EFFECT, "+SHOOTABLE"], ["Spawn:", "BAL1 A -1", "Stop"]),
   ...actor("ZxFxSpawnsWorld", EFFECT, ["Spawn:", "BAL1 A 1", `BAL1 A -1 ${spawnAt("ZxFxWorldThing", 0, 0)}`, "Stop"]),
   ...actor("ZxFxSpecialArg", EFFECT, ["Spawn:", "BAL1 A 1", 'BAL1 A -1 A_SetScale(ACS_NamedExecuteWithResult("ZxFxNone"))', "Stop"]),
   ...actor("ZxFxSpawnsRefused", EFFECT, ["Spawn:", "BAL1 A 1", `BAL1 A -1 ${spawnAt("ZxFxRefusedChild", 0, 0)}`, "Stop"]),
@@ -78,6 +85,9 @@ export const DECORATE = [
   // [Doruk-Aksoy] Its script sends it every other tic into a state that draws a named stream, which its actor must draw from the effects' stream too.
   ...actor(`ZxFxScriptDraws ${NUM.scriptDraws}`, EFFECT, ["Spawn:", "BAL1 A 1", "Run:", 'BAL1 A 1 ACS_NamedExecuteAlways("ZxFxCosmetic", 0)', "BAL1 B -1", "Stop",
     "Shown:", "BAL1 C 1 A_SetScale(FRandom[ZxFxShown](0.5, 1.0))", "Goto Run"]),
+  // [Doruk-Aksoy] Spawned mid-tic drifting east 4 a tic, it starts its stopping script in its first tic, which runs a move later, so it stops 8 east.
+  ...actor("ZxFxScriptStop", EFFECT, ["Spawn:", "BAL1 A 1", 'BAL1 A -1 ACS_NamedExecuteAlways("ZxFxCosmetic", 0)', "Stop", "Shown:", "BAL1 C -1 A_Stop", "Stop"]),
+  ...once(`ZxFxScriptStopper ${NUM.scriptStop}`, ['A_SpawnItemEx("ZxFxScriptStop", 0, 0, 0, 4)']),
   ...actor(`ZxFxScriptSpawner ${NUM.scriptSpawner}`, EFFECT, ["Spawn:", "BAL1 A 1", `BAL1 A -1 ${spawnAt("ZxFxScriptOther", 0, 0)}`, "Stop"]),
   // [Doruk-Aksoy] MAP13: gravity off after its first tic's fall is stopped, so it floats where spawned; a token given, checked and taken, ending on C.
   ...actor("ZxFxFloaty", ["FUA_EFFECT", "-NOGRAVITY", "Radius 2", "Height 2"], ["Spawn:", "BAL1 A 1 NoDelay A_SetGravity(0)", "BAL1 A -1 A_Stop", "Stop"]),
@@ -94,9 +104,43 @@ export const DECORATE = [
   ...actor("ZxFxThrustUp", EFFECT, ["Spawn:", "BAL1 A 1", "BAL1 A 4 ThrustThingZ(0, 16, 0, 0)", "BAL1 B -1 A_Stop", "Stop"]),
   ...actor("ZxFxThrustSide", EFFECT, ["Spawn:", "BAL1 A 1", "BAL1 A 4 ThrustThing(0, 4, 0, 0)", "BAL1 B -1 A_Stop", "Stop"]),
   ...actor("ZxFxThrustOther", EFFECT, ["Spawn:", "BAL1 A 1", "BAL1 A -1 ThrustThingZ(5, 16, 0, 0)", "Stop"]),
+  // [Doruk-Aksoy] A corpse that falls 32 units and, landed, goes to its Crash state as AActor::Tick's Crash sends it.
+  ...actor("ZxFxCorpse", ["FUA_EFFECT", "-NOGRAVITY", "+CORPSE", "Radius 2", "Height 2"], ["Spawn:", "BAL1 A 1", "Loop", "Crash:", "BAL1 D -1", "Stop"]),
+  // [Doruk-Aksoy] A_CustomMissile aimed at its target spawns nothing without one, which a record lacks, so it stays an actor; aimed along its angle it pools.
+  ...actor("ZxFxAimChild", EFFECT, ["Spawn:", "BAL1 C -1", "Stop"]),
+  ...actor("ZxFxAimed", EFFECT, ["Spawn:", "BAL1 A 1", 'BAL1 A -1 A_CustomMissile("ZxFxAimChild")', "Stop"]),
+  ...actor("ZxFxAimedDir", EFFECT, ["Spawn:", "BAL1 A 1", 'BAL1 A -1 A_CustomMissile("ZxFxAimChild", 0, 0, 0, CMF_AIMDIRECTION)', "Stop"]),
   ...once(`ZxFxGravTokens ${NUM.gravTokens}`, [spawnAt("ZxFxFloaty", 0, 96), spawnAt("ZxFxToken", 64, 32), spawnAt("ZxFxTokenTarget", 128, 32),
     spawnAt("ZxFxTokenCustom", 192, 32), spawnAt("ZxFxTokenMany", 256, 32), spawnAt("ZxFxThrustUp", 320, 32), spawnAt("ZxFxThrustSide", 384, 32),
-    spawnAt("ZxFxThrustOther", 448, 32)]),
+    spawnAt("ZxFxThrustOther", 448, 32), spawnAt("ZxFxCorpse", 512, 32),
+    spawnAt("ZxFxAimed", 576, 32), spawnAt("ZxFxAimedDir", 640, 32)]),
+  // [Doruk-Aksoy] MAP14: one drifting east over a 3D floor lands on its top, and a shot into its side explodes there.
+  ...actor("ZxFx3dDrop", ["FUA_EFFECT", "-NOGRAVITY", "Radius 2", "Height 2"], ["Spawn:", "BAL1 A -1", "Stop"]),
+  ...actor("ZxFx3dShot", [...SHOT, "Speed 8"], FLY),
+  ...once(`ZxFx3dDropper ${NUM.xfloorDropper}`, ['A_SpawnItemEx("ZxFx3dDrop", 0, 0, 96, 1)']),
+  ...once(`ZxFx3dGun ${NUM.xfloorGun}`, [fire("ZxFx3dShot")]),
+  // [Doruk-Aksoy] MAP15: what moves with sectors rides a lowering and a raising floor, a corpse under a lowering ceiling grinds into Crush, and one in no sector's walk hangs.
+  ...actor(`ZxFxRider ${NUM.rider}`, ["FUA_EFFECT", "-NOGRAVITY", "+MOVEWITHSECTOR", "Radius 2", "Height 2"], ["Spawn:", "BAL1 A -1", "Stop"]),
+  ...actor(`ZxFxRiderUp : ZxFxRider ${NUM.riderUp}`, []),
+  ...actor(`ZxFxHanger ${NUM.hanger}`, ["FUA_EFFECT", "-NOGRAVITY", "Radius 2", "Height 2"], ["Spawn:", "BAL1 A -1", "Stop"]),
+  ...actor(`ZxFxCrushed ${NUM.crushed}`, ["FUA_EFFECT", "-NOGRAVITY", "+MOVEWITHSECTOR", "+CORPSE", "Health 0", "Radius 2", "Height 16"],
+    ["Spawn:", "BAL1 A -1", "Stop", "Crush:", "BAL1 E -1", "Stop"]),
+  ...once(`ZxFxLever ${NUM.lever}`, [`Floor_LowerByValue(${TAG.drop}, 16, 64)`, `Floor_RaiseByValue(${TAG.raise}, 16, 32)`, `Ceiling_LowerByValue(${TAG.crush}, 16, 120)`]),
+  // [Doruk-Aksoy] MAP16: a shot and a slider stop at a polyobject's wall, which moves through a resting effect once both have.
+  ...actor("ZxFxPolyShot", [...SHOT, "Speed 8"], FLY),
+  ...actor("ZxFxPolySlide", ["FUA_EFFECT", "-NOGRAVITY", "Radius 2", "Height 2"], ["Spawn:", "BAL1 A -1", "Stop"]),
+  ...actor(`ZxFxPolyRest ${NUM.polyRest}`, ["FUA_EFFECT", "-NOGRAVITY", "Radius 2", "Height 2"], ["Spawn:", "BAL1 A -1", "Stop"]),
+  ...once(`ZxFxPolyGun ${NUM.polyGun}`, [fire("ZxFxPolyShot")]),
+  ...once(`ZxFxPolySlider ${NUM.polySlider}`, ['A_SpawnItemEx("ZxFxPolySlide", 0, 0, 32, 4)']),
+  // [Doruk-Aksoy] Its first state is one tic, since a map thing's first state lasts a random part of its tics, which let the wall leave before either arrived.
+  // [Doruk-Aksoy] MAP17: one resting on a carrying floor rides it off its end, and one floating over it stays.
+  ...actor(`ZxFxCarried ${NUM.carried}`, ["FUA_EFFECT", "-NOGRAVITY", "Radius 2", "Height 2"], ["Spawn:", "BAL1 A -1", "Stop"]),
+  ...actor(`ZxFxFloater ${NUM.floater}`, ["FUA_EFFECT", "Radius 2", "Height 2"], ["Spawn:", "BAL1 A -1", "Stop"]),
+  // [Doruk-Aksoy] MAP18: one whose user variable a script set before it became a record reads it, and one falling into swimmable water reads its waterlevel.
+  ...actor("ZxFxUserVar", [...EFFECT, "var int user_go;"], ["Spawn:", "BAL1 A 1", 'BAL1 A 0 A_JumpIf(user_go == 7, "Kept")', "BAL1 B -1", "Stop", "Kept:", "BAL1 C -1", "Stop"]),
+  ...actor("ZxFxWet", ["FUA_EFFECT", "-NOGRAVITY", "Radius 2", "Height 2"], ["Spawn:", 'BAL1 A 1 A_JumpIf(waterlevel > 2, "Wet")', "Loop", "Wet:", "BAL1 D -1", "Stop"]),
+  ...once(`ZxFxWetDropper ${NUM.wetDropper}`, [spawnAt("ZxFxWet", 0, 100)]),
+  ...actor(`ZxFxPolyMover ${NUM.polyMover}`, ["+NOINTERACTION"], ["Spawn:", "TNT1 A 1", "TNT1 A 60", "TNT1 A -1 Polyobj_Move(1, 8, 0, 64)", "Stop"]),
   ...actor(`ZxFxMarker ${NUM.marker}`, ["+NOINTERACTION"], ["Spawn:", "BAL1 A -1", "Stop"]),
   ...actor("ZxFxNetPuff", EFFECT, ["Spawn:", "BAL1 A 1 A_FadeOut(0.01)", "Loop"]),
   ...actor("ZxFxNetSpawner 20517", ["+NOINTERACTION"], ["Spawn:", `TNT1 A 35 ${spawnAt("ZxFxNetPuff", 0, 32)}`, "Loop"]),
@@ -122,6 +166,14 @@ export const SCRIPTS = [
   { name: "ZxFxWaits", type: SCRIPT.CLOSED, code: [PCD.PUSHNUMBER, 1, PCD.DELAY, ...setShown(0), PCD.TERMINATE] },
   { name: "ZxFxOther", type: SCRIPT.CLOSED, code: [...setShown(5), PCD.TERMINATE] },
 ];
+
+// [Doruk-Aksoy] MAP18's open script: SpawnForced("ZxFxUserVar", 640, 256, 32, 70), SetUserVariable(70, "user_go", 7), then Thing_ChangeTID(70, 0), so its first tick finds no tid.
+const SET_USER_VARIABLE = 24, USER_TID = 70;
+export const USER_STRINGS = ["ZxFxUserVar", "user_go"];
+export const USER_SCRIPTS = [{ number: 1, type: SCRIPT.OPEN, code: [
+  ...callFunc(ACSF.SpawnForced, [0, 640 << 16, 256 << 16, 32 << 16, USER_TID, 0]), PCD.DROP,
+  ...callFunc(SET_USER_VARIABLE, [USER_TID, 1, 7]), PCD.DROP,
+  ...callSpecial(SPECIAL.Thing_ChangeTID, [USER_TID, 0]), PCD.TERMINATE] }];
 
 // [Doruk-Aksoy] ZxFxLit's light, which keeps it an actor.
 export const GLDEFS = "pointlight ZXFXLIGHT\n{\n\tcolor 1.0 0.5 0.0\n\tsize 32\n}\nobject ZxFxLit\n{\n\tframe BAL1A { light ZXFXLIGHT }\n}\n";
@@ -150,18 +202,73 @@ export const MAPS = {
     want: [{ cls: "ZxFxRangeNear", kind: "effect", frame: "BAL1B" }, { cls: "ZxFxRangeFar", kind: "effect", frame: "BAL1C" },
       { cls: "ZxFxSeen", kind: "effect", frame: "BAL1B" }, { cls: "ZxFxNoisy", kind: "effect" }],
     refused: ["ZxFxLoopSound", "ZxFxLoopFlag"], sounds: [{ name: NOISE, x: 512, y: 256 }] },
-  MAP12: { title: "A cosmetic script runs, others refuse", things: [[NUM.scripted, 256, 256], [NUM.scriptWaits, 640, 256], [NUM.scriptSpawner, 800, 256], [NUM.scriptDraws, 384, 128]], behavior: true,
+  MAP12: { title: "A cosmetic script runs, others refuse", things: [[NUM.scripted, 256, 256], [NUM.scriptWaits, 640, 256], [NUM.scriptSpawner, 800, 256], [NUM.scriptDraws, 384, 128], [NUM.scriptStop, 128, 384]], behavior: true,
     want: [{ cls: "ZxFxScripted", kind: "effect", frame: "BAL1C" }, { cls: "ZxFxScriptWaits", kind: "actor", frame: "BAL1C" },
       { cls: "ZxFxScriptSpawner", kind: "actor", frame: "BAL1A" }, { cls: "ZxFxScriptOther", kind: "actor", frame: "BAL1B" },
-      { cls: "ZxFxScriptDraws", kind: "effect", loops: true }],
+      { cls: "ZxFxScriptDraws", kind: "effect", loops: true }, { cls: "ZxFxScriptStop", kind: "effect", frame: "BAL1C", x: [136, 136] }],
     refused: ["ZxFxScriptWaits", "ZxFxScriptOther", "ZxFxScriptSpawner"], draws: { moved: [], held: ["ZxFxShown"] } },
-  MAP13: { title: "Gravity set, tokens kept, thrust on itself", things: [[NUM.gravTokens, 128, 256]],
+  MAP13: { title: "Gravity set, tokens kept, thrust on itself, a corpse crashes, a targeted missile refused", things: [[NUM.gravTokens, 128, 256]],
     want: [{ cls: "ZxFxFloaty", kind: "effect", frame: "BAL1A", z: [96, 96] }, { cls: "ZxFxToken", kind: "effect", frame: "BAL1C" },
       { cls: "ZxFxTokenTarget", kind: "actor" }, { cls: "ZxFxTokenCustom", kind: "actor" }, { cls: "ZxFxTokenMany", kind: "actor" },
       { cls: "ZxFxThrustUp", kind: "effect", frame: "BAL1B", z: [44, 56] }, { cls: "ZxFxThrustSide", kind: "effect", frame: "BAL1B", x: [524, 536] },
-      { cls: "ZxFxThrustOther", kind: "actor" }],
-    refused: ["ZxFxTokenTarget", "ZxFxTokenCustom", "ZxFxTokenMany", "ZxFxThrustOther"] },
+      { cls: "ZxFxThrustOther", kind: "actor" }, { cls: "ZxFxCorpse", kind: "effect", frame: "BAL1D", z: [0, 0] },
+      { cls: "ZxFxAimed", kind: "actor" }, { cls: "ZxFxAimedDir", kind: "effect" }],
+    refused: ["ZxFxTokenTarget", "ZxFxTokenCustom", "ZxFxTokenMany", "ZxFxThrustOther", "ZxFxAimed"] },
+  MAP14: { title: "A 3D floor holds an effect up and stops a shot", things: [[NUM.xfloorDropper, 352, 256], [NUM.xfloorGun, 128, 160]],
+    build: (m, west) => solidXFloor(m, west, [256, 128, 448, 384], TAG.xfloor, 16, 48),
+    want: [{ cls: "ZxFx3dDrop", kind: "effect", z: [48, 48] }, { cls: "ZxFx3dShot", kind: "effect", frame: "BAL1C", x: [256 - 4 - NEAR, 256] }] },
+  MAP15: { title: "Effects ride lifts as their actors do, and a corpse is crushed",
+    things: [[NUM.lever, 64, 256], [NUM.rider, 192, 192], [NUM.hanger, 224, 224], [NUM.riderUp, 384, 192], [NUM.crushed, 384, 384]],
+    build: (m, west) => {
+      for (const [x0, y0, x1, y1, id] of [[128, 128, 256, 256, TAG.drop], [320, 128, 448, 256, TAG.raise], [320, 320, 448, 448, TAG.crush]]) m.block(x0, y0, x1, y1, { ...LANE, id }, west);
+    },
+    want: [{ cls: "ZxFxRider", kind: "effect", z: [-64, -64] }, { cls: "ZxFxRiderUp", kind: "effect", z: [32, 32] },
+      { cls: "ZxFxHanger", kind: "effect", z: [0, 0] }, { cls: "ZxFxCrushed", kind: "effect", frame: "BAL1E" }] },
+  MAP16: { title: "A polyobject stops effects and passes through them, as it does their actors",
+    things: [[NUM.polyGun, 640, 256], [NUM.polySlider, 700, 288], [NUM.polyRest, 800, 224], [NUM.polyMover, 64, 128]],
+    build: (m) => polyWall(m, 768, 256),
+    want: [{ cls: "ZxFxPolyShot", kind: "effect", frame: "BAL1C", x: [764 - 4 - NEAR, 764] }, { cls: "ZxFxPolySlide", kind: "effect", x: [764 - 2 - NEAR, 764] },
+      { cls: "ZxFxPolyRest", kind: "effect", x: [800, 800] }] },
+  MAP17: { title: "A scrolling floor carries what rests on it, as it does their actors",
+    things: [[NUM.carried, 288, 256], [NUM.floater, 320, 192]],
+    build: (m, west) => carrier(m, west, [256, 128, 448, 384], TAG.carry, 64),
+    want: [{ cls: "ZxFxCarried", kind: "effect", x: [449, 520] }, { cls: "ZxFxFloater", kind: "effect", x: [320, 320] }] },
+  MAP18: { title: "A record keeps its user variables and measures its water, as its actor does", things: [[NUM.wetDropper, 352, 256]],
+    behavior: { scripts: USER_SCRIPTS, strings: USER_STRINGS }, build: (m, west) => swimmableXFloor(m, west, [256, 128, 448, 384], TAG.water, 0, 64),
+    want: [{ cls: "ZxFxUserVar", kind: "effect", frame: "BAL1C" }, { cls: "ZxFxWet", kind: "effect", frame: "BAL1D", z: [0, 0] }] },
 };
+
+const LANE = { heightfloor: 0, heightceiling: 128, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
+
+// [Doruk-Aksoy] A block of the lane holding a 3D floor of `type` (1 solid, 2 swimmable) from bottom to top, its control sector a room of its own.
+function xFloor(m, outer, [x0, y0, x1, y1], tag, bottom, top, type) {
+  m.block(x0, y0, x1, y1, { ...LANE, id: tag }, outer);
+  m.room(2000, 2000, 2064, 2064, { ...LANE, heightfloor: bottom, heightceiling: top }, (edge) => (edge === "south"
+    ? { side: { texturemiddle: "STARTAN2" }, line: { special: SPECIAL.Sector_Set3DFloor, arg0: tag, arg1: type, arg2: 0, arg3: 255 } }
+    : { side: { texturemiddle: "STARTAN2" } }));
+}
+const solidXFloor = (m, outer, box, tag, bottom, top) => xFloor(m, outer, box, tag, bottom, top, 1);
+const swimmableXFloor = (m, outer, box, tag, bottom, top) => xFloor(m, outer, box, tag, bottom, top, 2);
+
+// [Doruk-Aksoy] A block of the lane that Scroll_Floor makes carry things east at `speed` thirty-seconds of a unit a tic, its line in a room of its own.
+function carrier(m, outer, [x0, y0, x1, y1], tag, speed) {
+  m.block(x0, y0, x1, y1, { ...LANE, id: tag }, outer);
+  m.room(2000, 2000, 2064, 2064, LANE, (edge) => (edge === "south"
+    ? { side: { texturemiddle: "STARTAN2" }, line: { special: SPECIAL.Scroll_Floor, arg0: tag, arg1: 0, arg2: 1, arg3: 128 + speed, arg4: 128 } }
+    : { side: { texturemiddle: "STARTAN2" } }));
+}
+
+// [Doruk-Aksoy] Polyobject 1, an 8 by 128 wall walked so each face points out, from a room of its own to (x, y).
+function polyWall(m, x, y) {
+  const tpl = m.room(2000, 0, 2256, 256, LANE, () => ({ side: { texturemiddle: "STARTAN2" } }));
+  const side = { texturemiddle: "BIGDOOR1" };
+  m.wall(2124, 64, 2132, 64, tpl, side, { special: SPECIAL.Polyobj_StartLine, arg0: 1 });
+  m.wall(2132, 64, 2132, 192, tpl, side);
+  m.wall(2132, 192, 2124, 192, tpl, side);
+  m.wall(2124, 192, 2124, 64, tpl, side);
+  m.thing({ x: 2128, y: 128, angle: 1, type: ENGINE_THING.PolyAnchor });
+  m.thing({ x, y, angle: 1, type: ENGINE_THING.PolySpawn });
+}
 
 // [Doruk-Aksoy] A 1024x512 lane, split at x 512 by a two-sided line that removes the marker when a missile crosses it on the maps that say so.
 export function buildMap(map) {
@@ -180,11 +287,12 @@ export function buildMap(map) {
   m.thing({ x: 64, y: 64, angle: 0, type: 1 });
   addPlayerStarts(m, [[64, 448], [256, 448]]);
   for (const [type, x, y, extra = {}] of spec.things) m.thing({ x, y, angle: 0, type, ...extra });
+  spec.build?.(m, west, east);
   return m;
 }
 
 export const buildPk3 = (maps = Object.keys(MAPS)) => pk3([
-  ...maps.map((map) => ({ name: `maps/${map}.wad`, data: wad(mapLumps(map, buildMap(map), MAPS[map].behavior ? { behavior: acsScripts(SCRIPTS, SCRIPT_STRINGS) } : {})) })),
+  ...maps.map((map) => ({ name: `maps/${map}.wad`, data: wad(mapLumps(map, buildMap(map), MAPS[map].behavior ? { behavior: acsScripts(MAPS[map].behavior.scripts || SCRIPTS, MAPS[map].behavior.strings || SCRIPT_STRINGS) } : {})) })),
   { name: "decorate.txt", data: DECORATE },
   { name: "gldefs.txt", data: GLDEFS },
   { name: "sndinfo.txt", data: `${NOISE} ZXFXNOIS\n$limit ${NOISE} 0\n` },

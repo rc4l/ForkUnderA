@@ -308,6 +308,18 @@ int ComputeSbarIndex(int hudState, int barCount)
 	return std::max(0, std::min(hudState, barCount - 1));
 }
 
+int ComputeSbarAmmoIndex(int number)
+{
+	if (number == kId24FuelAmmo) return kSbarAmmoCount - 1;
+	return number >= 0 && number < kSbarAmmoCount - 1 ? number : -1;
+}
+
+int ComputeSbarAmmoNumber(int index)
+{
+	if (index == kSbarAmmoCount - 1) return kId24FuelAmmo;
+	return index >= 0 && index < kSbarAmmoCount - 1 ? index : -1;
+}
+
 namespace {
 
 bool WeaponOwned(const Facts &facts, int weapon)
@@ -343,7 +355,7 @@ bool ConditionHolds(const Condition &c, const Facts &f)
 	case 0: return WeaponOwned(f, c.param);
 	case 1: return f.selectedWeapon == c.param;
 	case 2: return f.selectedWeapon != c.param;
-	case 3: return WeaponAmmoType(f, c.param) >= 0;
+	case 3: return WeaponAmmoType(f, c.param) != -1;
 	case 4: return f.selectedHasAmmoType;
 	case 5: return f.selectedHasAmmoType && f.selectedAmmoType == c.param;
 	case 6: return SlotOwned(f, c.param);
@@ -397,11 +409,11 @@ int ComputeSbarNumber(int type, int param, const Facts &f)
 	case 0: return f.health;
 	case 1: return f.armor;
 	case 2: return f.frags;
-	case 3: return Lookup(f.ammo, param);
+	case 3: return Lookup(f.ammo, ComputeSbarAmmoIndex(param));
 	case 4: return f.selectedAmmo;
-	case 5: return Lookup(f.maxAmmo, param);
-	case 6: return Lookup(f.ammo, WeaponAmmoType(f, param));
-	case 7: return Lookup(f.maxAmmo, WeaponAmmoType(f, param));
+	case 5: return Lookup(f.maxAmmo, ComputeSbarAmmoIndex(param));
+	case 6: return Lookup(f.ammo, ComputeSbarAmmoIndex(WeaponAmmoType(f, param)));
+	case 7: return Lookup(f.maxAmmo, ComputeSbarAmmoIndex(WeaponAmmoType(f, param)));
 	default: return 0;
 	}
 }

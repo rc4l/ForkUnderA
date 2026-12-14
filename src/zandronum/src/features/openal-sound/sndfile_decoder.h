@@ -7,7 +7,7 @@
 
 #include "sndfile.h"
 
-struct SndFileDecoder : public SoundDecoder
+struct FSndFileDecoder : public FSoundDecoder
 {
     virtual void getInfo(int *samplerate, ChannelConfig *chans, SampleType *type);
 
@@ -17,8 +17,8 @@ struct SndFileDecoder : public SoundDecoder
     virtual size_t getSampleOffset();
     virtual size_t getSampleLength();
 
-    SndFileDecoder() : SndFile(0) { }
-    virtual ~SndFileDecoder();
+    FSndFileDecoder() : SndFile(0) { }
+    virtual ~FSndFileDecoder();
 
 protected:
     virtual bool open(FileReader *reader);
@@ -35,8 +35,8 @@ private:
     static sf_count_t file_tell(void *user_data);
 
     // Make non-copyable
-    SndFileDecoder(const SndFileDecoder &rhs);
-    SndFileDecoder& operator=(const SndFileDecoder &rhs);
+    FSndFileDecoder(const FSndFileDecoder &rhs);
+    FSndFileDecoder& operator=(const FSndFileDecoder &rhs);
 };
 
 #endif

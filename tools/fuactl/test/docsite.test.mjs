@@ -85,7 +85,7 @@ test("a page's frame links everything relative to its folder and marks the page 
   const titles = new Map([["index.html", "Reference"], ["acs/One.html", "One <thing>"], ["acs/Two.html", "Two"]]);
   const groups = [{ title: "Start", pages: ["index.html"] }, { title: "A & B", pages: ["acs/One.html", "acs/Two.html"] }];
   const html = pageHtml({ page: "acs/One.html", title: "One <thing>", article: ONE, groups, titles, prev: "index.html", next: "acs/Two.html" });
-  for (const s of ['<title>One &lt;thing&gt; · ZandroX modding reference</title>', 'href="../assets/style.css"', 'src="../assets/search.js"', 'data-root="../"',
+  for (const s of ['<title>One &lt;thing&gt; · FUA modding reference</title>', 'href="../assets/style.css"', 'src="../assets/search.js"', 'data-root="../"',
     '<h2>A &amp; B</h2>', '<a href="../acs/One.html" class="active" aria-current="page">One &lt;thing&gt;</a>', ">Overview</a>",
     '<li class="l2"><a href="#use">Use it</a></li>', '<li class="l3"><a href="#deep">Deep</a></li>', '<a class="pn prev" href="../index.html"><span>Previous</span>Reference</a>',
     '<a class="pn next" href="../acs/Two.html"><span>Next</span>Two</a>', "blob/main/docs/modding/acs/One.html", `<article class="doc">\n${ONE}</article>`])

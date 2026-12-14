@@ -21,6 +21,19 @@ TEST(ComputeSendsDeathHealth, NothingWhenKillThingGoesOrForAPlayer)
 	EXPECT_FALSE(ComputeSendsDeathHealth(true, false));
 }
 
+// [Doruk-Aksoy] With snapshots on, a client's automap kills stayed at 0 while the server's rose: no client ran the Die that counts.
+TEST(ComputeSendsDeathKillCount, ACountedMonsterWhoseKillThingIsSuppressedSendsTheKills)
+{
+	EXPECT_TRUE(ComputeSendsDeathKillCount(false, true, true));
+}
+
+TEST(ComputeSendsDeathKillCount, NothingForAnUncountedDeathAPlayerOrAKillThingThatGoes)
+{
+	EXPECT_FALSE(ComputeSendsDeathKillCount(false, true, false));
+	EXPECT_FALSE(ComputeSendsDeathKillCount(false, false, true));
+	EXPECT_FALSE(ComputeSendsDeathKillCount(true, true, true));
+}
+
 TEST(ComputeSendsWoundedHealth, AWoundedMonsterOnly)
 {
 	// [rc4l] farhitscan's wounded monsters read full health on the shooter and the observer while the server had them at 5 to 12.

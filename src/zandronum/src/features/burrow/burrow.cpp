@@ -94,7 +94,7 @@ void BuildCells(fixed_t x, fixed_t y, sector_t *sec, const Flight &f, double uMa
 	while ((in = it.Next()) != NULL)
 	{
 		line_t *ld = in->d.line;
-		const int from = P_PointOnLineSide(x, y, ld);
+		const int from = P_PointOnLineSidePrecise(x, y, ld);
 		sector_t *into = (from == 0) ? ld->backsector : ld->frontsector;
 		Cell c = CellOf(into, Dbl(in->frac) * uMax);
 		const double len = std::sqrt(Dbl(ld->dx) * Dbl(ld->dx) + Dbl(ld->dy) * Dbl(ld->dy));

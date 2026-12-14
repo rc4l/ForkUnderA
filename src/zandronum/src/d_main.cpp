@@ -188,6 +188,7 @@
 #include "features/decorate-uzdoom/classprops.h"   // [Doruk-Aksoy] CameraFOV
 #include "features/gameloop/loop.h"       // [rc4l] FrameBegins, FrameEnds
 #include "features/gameloop/hud.h"        // [rc4l] RecordHUD, ReplayHUD
+#include "features/gameloop/computation/clientlag_compute.h"   // [Doruk-Aksoy] ComputeClientLagMessage
 #include "features/handoff/gamethread.h" // [rc4l] TicInFlight
 #include "p_local.h"
 
@@ -866,7 +867,8 @@ CUSTOM_CVAR(Int, compatmode, 0, CVAR_ARCHIVE|CVAR_NOINITCALL|CVAR_SERVERINFO)
 		v = COMPATF_TRACE|COMPATF_SOUNDTARGET|COMPATF_BOOMSCROLL|COMPATF_MISSILECLIP|COMPATF_CROSSDROPOFF|
 			COMPATF_MUSHROOM|COMPATF_MBFMONSTERMOVE|COMPATF_NOBLOCKFRIENDS|COMPATF_MASKEDMIDTEX;
 		w = COMPATF2_EXPLODE1|COMPATF2_AVOIDHAZARDS|COMPATF2_STAYONLIFT|COMPATF2_RESERVEDLINEFLAG|COMPATF2_TRANSFERSECRET|
-			COMPATF2_HITSCANSWITCHES|COMPATF2_INFINITEMELEE|COMPATF2_BOOMUSEBLOCKING|COMPATF2_BOOMSCROLLSTRICT;
+			COMPATF2_HITSCANSWITCHES|COMPATF2_INFINITEMELEE|COMPATF2_BOOMUSEBLOCKING|COMPATF2_BOOMSCROLLSTRICT|
+			COMPATF2_FUA_VOODOOCARRY;	// [Doruk-Aksoy] MBF21's voodoo doll carry, ours alone
 		break;
 
 	case 9: // Stricter MBF21 compatibility
@@ -875,7 +877,8 @@ CUSTOM_CVAR(Int, compatmode, 0, CVAR_ARCHIVE|CVAR_NOINITCALL|CVAR_SERVERINFO)
 			COMPATF_CROSSDROPOFF|COMPATF_MASKEDMIDTEX|COMPATF_SOUNDTARGET;
 		w = COMPATF2_POINTONLINE|COMPATF2_EXPLODE1|COMPATF2_EXPLODE2|COMPATF2_AVOIDHAZARDS|COMPATF2_STAYONLIFT|
 			COMPATF2_RESERVEDLINEFLAG|COMPATF2_EMULATEMIKOPORTALS|COMPATF2_TRANSFERSECRET|COMPATF2_HITSCANSWITCHES|
-			COMPATF2_MONSTERPROJLINES|COMPATF2_INFINITEMELEE|COMPATF2_BOOMUSEBLOCKING|COMPATF2_BOOMSCROLLSTRICT;
+			COMPATF2_MONSTERPROJLINES|COMPATF2_INFINITEMELEE|COMPATF2_BOOMUSEBLOCKING|COMPATF2_BOOMSCROLLSTRICT|
+			COMPATF2_FUA_VOODOOCARRY;	// [Doruk-Aksoy] MBF21's voodoo doll carry, ours alone
 		break;
 	}
 	// [rc4l] Ported from zandronum@0f0415a6f289e72638ed8fc76799fc712976ff92: the role asked through netrole.h.
@@ -938,6 +941,7 @@ CVAR (Flag, compat_infinitemelee,		compatflags2, COMPATF2_INFINITEMELEE);	// [Do
 CVAR (Flag, compat_boomuseblocking,	compatflags2, COMPATF2_BOOMUSEBLOCKING);	// [Doruk-Aksoy] uzdoom@4776da4b70
 CVAR (Flag, compat_boomscrollstrict,	compatflags2, COMPATF2_BOOMSCROLLSTRICT);	// [Doruk-Aksoy] uzdoom@7c9ffd69e5
 CVAR (Flag, compat_nocountlost,		compatflags2, COMPATF2_NOCOUNTLOST);	// [Doruk-Aksoy] uzdoom@4b3f20bdab
+CVAR (Flag, compat_fua_voodoocarry,	compatflags2, COMPATF2_FUA_VOODOOCARRY);	// [Doruk-Aksoy] MBF21's voodoo doll carry (features/compat-rules)
 // [BB] Skulltag compat flags.
 CVAR (Flag, compat_limited_airmovement, zacompatflags, ZACOMPATF_LIMITED_AIRMOVEMENT);
 CVAR (Flag, compat_plasmabump,	zacompatflags, ZACOMPATF_PLASMA_BUMP_BUG);
@@ -1091,6 +1095,13 @@ void D_PrepareDisplay (bool input)
 	if (setsizeneeded && StatusBar != NULL && !zx::handoff::TicInFlight ())
 	{
 		R_ExecuteSetViewSize ();
+	}
+	// [Doruk-Aksoy] A lagging client's notice, made here and not in D_Display, where it would join the collector's list beside a tic in flight.
+	const char *lagMessage = zx::gameloop::ComputeClientLagMessage( NETWORK_InClientMode( ), CLIENT_GetServerLagging( ), CLIENT_GetClientLagging( ));
+	if (lagMessage != nullptr && StatusBar != NULL && !zx::handoff::TicInFlight ())
+	{
+		DHUDMessageFadeOut *pMsg = new DHUDMessageFadeOut( SmallFont, lagMessage, 1.5f, 0.9f, 0, 0, CR_GREEN, 0.15f, 0.35f );
+		StatusBar->AttachMessage( pMsg, MAKE_ID( 'C', 'L', 'A', 'G' ));
 	}
 	// [rc4l] The level's HUD, recorded for a frame without GL to replay; D_Display draws it there only after a tic.
 	const zx::gameloop::HudKey hudKey = { gametic, SCREENWIDTH, SCREENHEIGHT, viewheight, (int)screenblocks, automapactive, viewactive, (bool)hud_althud, DrawFSHUD };
@@ -1335,24 +1346,6 @@ drawfullconsole:
 		// See features/server-browser/zx_joinserver.h.
 		zx::DrawJoinReadyNotice ( false );
 	}
-	if ( NETWORK_InClientMode() )
-	{
-		FString message;
-
-		// Draw a "Waiting for server..." message if the server is lagging.
-		if ( CLIENT_GetServerLagging( ) == true )
-			message = "Waiting for server...";
-		// Draw a "CONNECTION INTERRUPTED" message if the client is lagging.
-		else if ( CLIENT_GetClientLagging( ) == true )
-			message = "CONNECTION INTERRUPTED!";
-
-		if ( message.Len( ) > 0 )
-		{
-			DHUDMessageFadeOut *pMsg = new DHUDMessageFadeOut( SmallFont, message, 1.5f, 0.9f, 0, 0, CR_GREEN, 0.15f, 0.35f );
-			StatusBar->AttachMessage( pMsg, MAKE_ID( 'C', 'L', 'A', 'G' ));
-		}
-	}
-
 	// draw pause pic
 	// [Doruk-Aksoy] Not for a pause the bridge holds to take a picture, which the sign would land in.
 	if (zx::mcp::ComputeDrawPauseSign(paused != 0, menuactive != MENU_Off, MCP_HoldsPause()))
@@ -1626,11 +1619,18 @@ void D_RunFrame ()
 				// for an accurate ping measurement.
 				// [BB] Possibly it's bad when we parse packets before we spawned in the map
 				// or the first tic was completed, so wait until then.
-				if ( ( CLIENT_GetConnectionState( ) == CTS_ACTIVE ) && level.maptime != 0 )
-					CLIENT_GetPackets( );
+				{
+					const bool inGame = ( CLIENT_GetConnectionState( ) == CTS_ACTIVE ) && level.maptime != 0;
+					// [Doruk-Aksoy] Beside a tic in flight on the game thread they are only set aside, for its take-back to parse.
+					zx::gameloop::ClientPacketsAtFrameTop( inGame );
 
-				// frame syncronous IO operations
-				D_StartFrameIO ();
+					// frame syncronous IO operations
+					D_StartFrameIO ();
+
+					// [Doruk-Aksoy] fua_client_gamethread: the tics on the game thread and this frame drawn beside them, as single player's.
+					if ( zx::gameloop::ClientThreadedFrame( inGame ) && zx::gameloop::GameThreadFrame( ))
+						break;
+				}
 
 				// Run at least 1 tick.
 				{

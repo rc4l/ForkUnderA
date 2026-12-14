@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { ComputeUzdoomCvarName, ComputeUzdoomCvars, ComputeUzdoomCommands, ComputeVantageCase, ComputeVantageZscript, ComputeVantageChain, ComputeVantageTics,
-  ComputeUzdoomFrameKey, ComputeVantageShotName, uzdoomVantageFrames, VANTAGE_EVENT, VANTAGE_MAPINFO, VANTAGE_CVARINFO, HOLD_TICS, SETTLE_TICS, PINNED_SETTLE_TICS, DEFAULT_BACKEND,
+  ComputeUzdoomFrameKey, ComputeVantageShotName, ComputeVantageTicsEven, uzdoomVantageFrames, VANTAGE_EVENT, VANTAGE_MAPINFO, VANTAGE_CVARINFO, HOLD_TICS, SETTLE_TICS, PINNED_SETTLE_TICS, DEFAULT_BACKEND,
   OURS_BESIDE_UZDOOM, UZDOOM_BASE, ComputeUzdoomSettings, ComputeUzdoomCvarPlacement } from "../src/uzdoomvantage.mjs";
 import { encodePNG } from "../src/pngcore.mjs";
 import { readWad } from "../src/udmf.mjs";
@@ -58,7 +58,7 @@ test("the handler reads fua_at each tic, stands the player once per new index an
   assert.match(z, /mo\.ClearInterpolation\(\);/);
   assert.match(z, /mo\.PlayIdle\(\);/);
   assert.match(VANTAGE_MAPINFO, /AddEventHandlers = "FuaVantage"/);
-  assert.equal(VANTAGE_CVARINFO, "server noarchive int fua_at = -1;\n");
+  assert.equal(VANTAGE_CVARINFO, "nosave int fua_at = -1;\n");
 });
 
 test("a run settles, runs the side's commands, then stands, holds and pictures each vantage before it quits", () => {
@@ -81,7 +81,7 @@ test("frames are keyed by everything that makes them", () => {
   assert.match(key, /^[0-9a-f]{40}$/);
   assert.equal(ComputeUzdoomFrameKey({ ...base, vantages: [{ name: "renamed", at: { x: 1 } }] }), key, "a vantage's name alone changes no picture");
   for (const change of [{ exeStamp: "u|1|3" }, { fileBytes: Buffer.from("IWAD") }, { map: "MAP02" }, { vantages: [{ name: "a", at: { x: 2 } }] },
-    { side: { name: "uz", cvars: { a: 1 } } }, { size: [8, 4] }, { chain: "d" }, { script: "class X {}" }, { base: { cl_capfps: 0 } }]) assert.notEqual(ComputeUzdoomFrameKey({ ...base, ...change }), key);
+    { side: { name: "uz", cvars: { a: 1 } } }, { size: [8, 4] }, { chain: "d" }, { script: "class X {}" }, { cvarinfo: "server int fua_at = -1;\n" }, { base: { cl_capfps: 0 } }]) assert.notEqual(ComputeUzdoomFrameKey({ ...base, ...change }), key);
 });
 
 test("our launch beside UZDoom takes the parity pins without a crosshair, and UZDoom hides its crosshair and weapon", () => {
@@ -92,7 +92,7 @@ test("our launch beside UZDoom takes the parity pins without a crosshair, and UZ
 });
 
 // [Doruk-Aksoy] A fake UZDoom run: it writes the log and each vantage's picture into its folder, as `shots` says.
-function fakeRun({ size = [4, 4], value = 90, entered = true, shots = null, logTics = true } = {}) {
+function fakeRun({ size = [4, 4], value = 90, entered = true, shots = null, logTics = true, tics = null } = {}) {
   const calls = [];
   const run = (opts) => {
     calls.push(opts);
@@ -100,7 +100,7 @@ function fakeRun({ size = [4, 4], value = 90, entered = true, shots = null, logT
     const count = (opts.chain.match(/screenshot /g) || []).length;
     const lines = [entered ? `${opts.map} - Test` : "nothing"];
     for (let i = 0; i < count; i++) {
-      if (logTics) lines.push(`fua_at ${i} ${80 + i}`);
+      if (logTics) lines.push(`fua_at ${i} ${tics ? tics[i] : 80 + i}`);
       if (!shots || shots.includes(i)) fs.writeFileSync(path.join(opts.dir, `fua_v${i}.png`), encodePNG(size[0], size[1], Buffer.alloc(size[0] * size[1] * 3, value)));
     }
     return { log: lines.join("\n") + "\n", dir: opts.dir };
@@ -165,4 +165,24 @@ test("a negative setting goes to UZDoom's console once the map is up, since its 
   assert.deepEqual(ComputeUzdoomCvarPlacement({ cl_capfps: 1, colorset: -1, gl_spriteclip: "1", name: "-x" }),
     { args: ["+cl_capfps", 1, "+gl_spriteclip", "1"], lines: ["colorset -1", "name -x"] });
   assert.deepEqual(ComputeUzdoomCvarPlacement({}), { args: [], lines: [] });
+});
+
+test("vantage tics are even only when every gap is the first's, as lighttable's slipped log was not", () => {
+  const slipped = { 0: 349, 1: 367, 2: 385, 3: 403, 4: 423, 5: 439 };
+  assert.equal(ComputeVantageTicsEven(slipped, 6), false);
+  assert.equal(ComputeVantageTicsEven({ 0: 348, 1: 366, 2: 384, 3: 402 }, 4), true);
+  assert.equal(ComputeVantageTicsEven({ 0: 10, 1: 50 }, 2), true, "two vantages have one gap");
+  assert.equal(ComputeVantageTicsEven({ 0: 10, 2: 46 }, 3), false, "a vantage it never logged");
+});
+
+test("a pinned side whose logged tics slipped fails and keeps nothing, while an unpinned one keeps its pictures", () => {
+  const s = setup();
+  try {
+    const three = [...VANTAGES, { name: "c", at: { x: 5, y: 6 } }];
+    const opts = { name: "t", filePath: s.filePath, map: "MAP01", vantages: three, size: [4, 4], exe: s.exe, cacheRoot: s.cacheRoot };
+    const uneven = fakeRun({ tics: [80, 98, 118] }).run;
+    assert.throws(() => uzdoomVantageFrames({ ...opts, side: { name: "uz", pinned: true }, run: uneven }), /UZDoom's vantage tics on MAP01 are uneven \(80, 98, 118\)/);
+    assert.ok(!fs.existsSync(path.join(s.cacheRoot, "t-MAP01-uz", "frames.json")));
+    assert.deepEqual(uzdoomVantageFrames({ ...opts, side: { name: "uz" }, run: uneven }).tics, { a: 80, b: 98, c: 118 });
+  } finally { fs.rmSync(s.dir, { recursive: true, force: true }); }
 });

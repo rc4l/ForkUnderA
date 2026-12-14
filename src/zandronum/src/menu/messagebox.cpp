@@ -48,6 +48,7 @@
 #include "version.h"                                        // [rc4l] GetFuaVersionTag for the version diff
 #include "v_palette.h"                                      // [rc4l] PalEntry for the prompt panel
 #include "features/updater/computation/openurl_compute.h"   // [rc4l] zx::IsOpenableURL scheme gate
+#include "features/message-box/computation/messagebox_compute.h"   // [Doruk-Aksoy] the pointer on a Yes/No prompt
 #include "features/updater/computation/promptpanel_compute.h" // [rc4l] rounded panel geometry/gradient
 #include "features/updater/computation/release_url_compute.h" // [rc4l] OS-correct download URL
 #include "features/mainloop/mainloop.h"   // [rc4l] Quit, which a stepped loop finishes later
@@ -328,23 +329,12 @@ bool DMessageBoxMenu::MouseEvent(int type, int x, int y)
 	}
 	else
 	{
-		int sel = -1;
-		int fh = SmallFont->GetHeight() + 1;
-
-		// convert x/y from screen to virtual coordinates, according to CleanX/Yfac use in DrawTexture
-		x = ((x - (screen->GetWidth() / 2)) / CleanXfac) + 160;
-		y = ((y - (screen->GetHeight() / 2)) / CleanYfac) + 100;
-
-		if (x >= mMouseLeft && x <= mMouseRight && y >= mMouseY && y < mMouseY + 2 * fh)
-		{
-			sel = y >= mMouseY + fh;
-		}
-		if (sel != -1 && sel != messageSelection)
-		{
-			//S_Sound (CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE);
-		}
-		messageSelection = sel;
-		if (type == MOUSE_Release)
+		// [Doruk-Aksoy] Off the options the highlight stays and a release answers nothing, so a grabbed pointer put back at the screen's centre never turns Enter's Yes into No.
+		const int option = zx::ComputeMessageBoxOption(x, y, screen->GetWidth(), screen->GetHeight(), CleanXfac, CleanYfac,
+			mMouseLeft, mMouseRight, mMouseY, SmallFont->GetHeight() + 1);
+		const zx::MessageBoxPointer pointer = zx::ComputeMessageBoxPointer(option, messageSelection, type == MOUSE_Release);
+		messageSelection = pointer.selection;
+		if (pointer.answer >= 0)
 		{
 			return MenuEvent(MKEY_Enter, true);
 		}
@@ -951,7 +941,7 @@ void M_ConfirmDownloadRelease(const char *tag)
 
 	// Caption compares the running build to the offered release, e.g. "v0.1.18  ->  v0.1.19".
 	// [rc4l] GetFuaVersionTag keeps the hyphens of an experimental series name, as in v0.3.2.cross-play.0, which a cut at the first one lost.
-	FString caption = "A new ZandroX version is available!";
+	FString caption = "A new FUA version is available!";
 	caption.AppendFormat("\n%s  ->  %s", GetFuaVersionTag(), tag);
 
 	M_StartOpenURLMenu(url, caption.GetChars(), "This will open a link in your web browser.");

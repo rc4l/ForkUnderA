@@ -529,7 +529,7 @@ void PortMapOpen( int port, const char *description )
 
 	PortMapClose( );
 
-	const std::string text = ( description != NULL ) ? description : "ZandroX";
+	const std::string text = ( description != NULL ) ? description : "FUA";
 	std::thread( MapThread, port, text ).detach( );
 }
 

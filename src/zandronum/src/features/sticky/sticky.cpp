@@ -304,7 +304,7 @@ int AnchorGeometry(const AActor *mo, int stuckTo, line_t *line, int &ref, int &f
 		flags |= STICK_Turns;
 		return ANCHOR_Poly;
 	}
-	sector_t *far = (P_PointOnLineSide(mo->x, mo->y, line) == 0) ? line->backsector : line->frontsector;
+	sector_t *far = (P_PointOnLineSidePrecise(mo->x, mo->y, line) == 0) ? line->backsector : line->frontsector;
 	std::vector<Span> spans;
 	std::vector<const F3DFloor *> rovers;
 	double farFloor = 0, farCeiling = 0;
@@ -548,7 +548,7 @@ bool TryBegin(AActor *mo, line_t *line, AActor *target)
 	{
 		const double fromX = target != NULL ? Dbl(mo->x - target->x) : 0, fromY = target != NULL ? Dbl(mo->y - target->y) : 0;
 		const double dx = line != NULL ? Dbl(line->dx) : 0, dy = line != NULL ? Dbl(line->dy) : 0;
-		const bool front = line == NULL || P_PointOnLineSide(mo->x, mo->y, line) == 0;
+		const bool front = line == NULL || P_PointOnLineSidePrecise(mo->x, mo->y, line) == 0;
 		mo->angle = Bam(ComputeFaceAngle(a.stuckTo, Radians(mo->angle), dx, dy, front, fromX, fromY));
 	}
 	Attach(mo, anchor, ref, flags, a.stuckTo == STUCK_Actor ? target : NULL, line != NULL ? int(line - lines) : -1, a.stuckTo);

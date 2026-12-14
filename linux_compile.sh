@@ -206,6 +206,14 @@ cp tools/mkiwad/fuamega.wad "$STAGE"/iwads/
 [ -d catalogue ] || { echo "ERROR: catalogue/ missing -- the HOST tab would have nothing to offer" >&2; exit 1; }
 cp -r catalogue "$STAGE"/
 
+# [Doruk-Aksoy] The soundfont FluidSynth plays MIDI with ($PROGDIR/soundfonts), required since ZMusic finds no other.
+[ -f tools/soundfonts/GeneralUser-GS.sf2 ] || { echo "ERROR: tools/soundfonts/GeneralUser-GS.sf2 missing -- MIDI would have no soundfont" >&2; exit 1; }
+mkdir -p "$STAGE"/soundfonts
+cp tools/soundfonts/GeneralUser-GS* "$STAGE"/soundfonts/
+# [Doruk-Aksoy] The FM banks the ADL and OPN synths can pick ($PROGDIR/fm_banks), as UZDoom ships them.
+mkdir -p "$STAGE"/fm_banks
+cp tools/fm_banks/*.wopl tools/fm_banks/*.wopn tools/fm_banks/*.txt "$STAGE"/fm_banks/
+
 # [Doruk-Aksoy] The modding docs site (docs/index.html), so every download carries the reference for its own build.
 rm -rf "$STAGE"/docs
 cp -r docs/modding "$STAGE"/docs

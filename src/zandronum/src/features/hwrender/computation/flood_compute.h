@@ -12,6 +12,9 @@ namespace zx { namespace hwrender {
 bool ComputeFloodPoint(float eyeX, float eyeY, float eyeZ, float fragX, float fragY, float fragZ, float planeZ,
 	float &x, float &y);
 
+// [Doruk-Aksoy] Whether a fragment of a flooded gap is left open (discarded): GL floods only where the plane lies between the eye and the fragment, as PrepareLowerGap and PrepareUpperGap do.
+bool ComputeFloodGapOpen(bool flooded, bool hasPoint);
+
 }} // namespace zx::hwrender
 
 #endif // ZX_FLOOD_COMPUTE_H

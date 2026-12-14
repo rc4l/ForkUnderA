@@ -328,7 +328,7 @@ void MarkMissile (AActor *mo, line_t *line, AActor *target, fixed_t velx, fixed_
 		return;
 	}
 
-	int side = P_PointOnLineSide (mo->x, mo->y, line);
+	int side = P_PointOnLineSidePrecise(mo->x, mo->y, line);
 	if (line->sidedef[side] == NULL) side ^= 1;
 	if (line->sidedef[side] == NULL) return;
 

@@ -4,6 +4,7 @@
 // [rc4l] Skies other than the level's that a pass's sky surfaces show (a line's, sky2), each drawn into a picture before its view and painted onto its surfaces by screen position.
 
 #include "features/hwrender/diligent/dgsky_internal.h"
+#include "features/hwrender/diligent/dgreport.h"   // [Doruk-Aksoy] DgReport
 #include <cstdint>  // [rc4l] int64_t, the preparation's clock
 #include <memory>   // [rc4l] unique_ptr, the views' sky look sets
 #include "features/telemetry/telemetry.h"   // [rc4l] ZX_ZONE, the level set-up's time on its skies
@@ -198,7 +199,7 @@ void PrepareSkyLooks()
 	if (pictures == 0 || !EnsureLookSurfPipeline() || !EnsureLookDepth(g_mainLooks, FrameWidth(), FrameHeight())) return;
 	int made = 0;
 	while (made < pictures && EnsureLookPicture(g_mainLooks.pictures[made], FrameWidth(), FrameHeight())) made++;
-	Printf("vulkan: skies of %u sky keys and %d pictures for them made ahead in %.1f ms\n", looks.Size(), made, (zx::telemetry::NowNs() - started) / 1e6);
+	zx::hwrender::DgReport("vulkan: skies of %u sky keys and %d pictures for them made ahead in %.1f ms\n", looks.Size(), made, (zx::telemetry::NowNs() - started) / 1e6);
 }
 
 void RenderViewSkyLooks(Diligent::IDeviceContext *ctx, bool cameraPass, int stackSlot, bool mirrorPass, int w, int h)

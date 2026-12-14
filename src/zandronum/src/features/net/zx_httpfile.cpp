@@ -180,7 +180,7 @@ HttpFileResult HttpGetToFile(const char *url, const char *destPath, long long ma
 		easy_setopt(c, OPT_URL, url);
 		easy_setopt(c, OPT_WRITEFUNCTION, (void *)OnWrite);
 		easy_setopt(c, OPT_WRITEDATA, &sink);
-		easy_setopt(c, OPT_USERAGENT, "ZandroX");
+		easy_setopt(c, OPT_USERAGENT, "FUA");
 		easy_setopt(c, OPT_FOLLOWLOCATION, (long)1);
 		easy_setopt(c, OPT_MAXREDIRS, (long)5);
 		// Abort before a body is written on a non-2xx, so a 404 page never lands in the file. The

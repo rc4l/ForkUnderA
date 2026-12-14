@@ -71,13 +71,13 @@ win_h=${height}
 vid_fullscreen=false
 `;
 }
-// [Doruk-Aksoy] Runs UZDoom on `map` of `pk3` and `files` with `chain`, in `dir`, and returns its log ("" when none) and the folder it ran in, trying again when no log came, as UZDoom now and then stalls at start.
-export function runUzdoomIn({ exe = uzdoomExe(), iwad, pk3, files = [], map = "MAP01", chain, dir, backend = "vulkan", extra = [], size = PARITY_SIZE, tries = 2, timeoutMs = 60000, run = spawnSync }) {
+// [Doruk-Aksoy] Runs UZDoom on `map` of `pk3` and `files` with `chain`, in `dir`, with `ini` added to its config, and returns its log ("" when none) and the folder it ran in, trying again when no log came, as UZDoom now and then stalls at start.
+export function runUzdoomIn({ exe = uzdoomExe(), iwad, pk3, files = [], map = "MAP01", chain, dir, backend = "vulkan", extra = [], size = PARITY_SIZE, ini = "", tries = 2, timeoutMs = 60000, run = spawnSync }) {
   if (!fs.existsSync(exe)) throw new Error(`no UZDoom at ${exe}; build it or set FUACTL_UZDOOM`);
   for (let attempt = 0; attempt < tries; attempt++) {
     const at = tries > 1 ? path.join(dir, `try${attempt + 1}`) : dir;
     fs.mkdirSync(at, { recursive: true });
-    fs.writeFileSync(path.join(at, "uzdoom.ini"), uzdoomIni(size));
+    fs.writeFileSync(path.join(at, "uzdoom.ini"), uzdoomIni(size) + ini);
     run("powershell", ["-NoProfile", "-File", path.join(HERE, "uzdoom-launch.ps1"), "-Exe", exe, "-Dir", at, "-TimeoutMs", String(timeoutMs)],
       { encoding: "utf8", env: { ...process.env, FUACTL_LAUNCH_CMDLINE: uzdoomCommandLine({ exe, ...(iwad ? { iwad } : {}), pk3, files, map, chain, dir: at, backend, extra, size }) } });
     const log = logFileIn(at);

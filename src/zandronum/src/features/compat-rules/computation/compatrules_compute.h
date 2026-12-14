@@ -74,8 +74,14 @@ bool ComputeScrollSkipsAboveFloor(bool strict, int64_t waterheight, int64_t floo
 // [Doruk-Aksoy] Whether neighbouring scrollers average rather than add: compat_boomscrollstrict adds them for everything, compat_boomscroll for all but players.
 bool ComputeAveragesScrollers(bool strict, bool player, bool boomScroll);
 
+// [Doruk-Aksoy] Whether a thing come to rest stops: always unless its player moves, except that a voodoo doll stops anyway, and under compat_fua_voodoocarry (MBF21) not while a scroller carries it.
+bool ComputeStopsAtRest(bool hasPlayer, bool voodoo, bool playerMoving, bool carried, bool voodooCarry);
+
 // [Doruk-Aksoy] Whether a monster counts towards the map's kills; +COMPATSOULCOUNT drops it under compat_nocountlost.
 bool ComputeCountsAsKill(bool countKill, bool friendly, bool compatSoulCount, bool noCountLost);
+
+// [Doruk-Aksoy] Vanilla Doom's side of a line, as UZDoom's P_VanillaPointOnLineSide gives it under compat_pointonline (uzdoom@39b18a3447, its math as of uzdoom@ff0b371582): 0 front, 1 back, every value 16.16 raw.
+int ComputeVanillaPointOnLineSide(int64_t x, int64_t y, int64_t v1x, int64_t v1y, int64_t dx, int64_t dy);
 
 }} // namespace zx::compatrules
 

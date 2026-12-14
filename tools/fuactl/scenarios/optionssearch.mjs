@@ -1,0 +1,126 @@
+// [Doruk-Aksoy] The Options menu's search across option menus (features/controls-search): exit 0 when the Options menu has a search row, a cvar's name finds its row
+// in a submenu under that menu's title, the row found changes the cvar, Escape restores the menu, a submenu opened from the results returns to them, and Customize Controls
+// still searches only its own rows.
+//
+// usage:  node scenarios/optionssearch.mjs [port]
+import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
+import { runScenarioIfMain, compareEachLaunch } from "../src/template.mjs";
+import { menuNav, typeText, readMenu } from "../src/ui.mjs";
+import * as cap from "../src/capture.mjs";
+
+export function buildOptionsSearchWad() {
+  const m = new UdmfMap();
+  m.room(0, 0, 512, 256, { heightfloor: 0, heightceiling: 128, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5",
+    lightlevel: 192 }, () => ({ side: { texturemiddle: "STARTAN2" } }));
+  m.thing({ x: 64, y: 128, angle: 0, type: 1 });
+  return wad(mapLumps("MAP01", m));
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// [Doruk-Aksoy] Whether a line starts with `start`, spaces aside, since a row's label and value are read as one line however far apart they are drawn.
+const squeezed = (s) => s.toLowerCase().replace(/\s+/g, "");
+const has = (lines, start) => lines.some((l) => squeezed(l).startsWith(squeezed(start)));
+// [Doruk-Aksoy] A cvar's value from what the console prints for it.
+export const cvarValue = (text) => { const m = /is "([^"]*)"/.exec(String(text)); return m ? m[1] : null; };
+
+// [Doruk-Aksoy] Queries typed one key at a time while the search row and the labels left on screen must hold still; each pulls menus of different label widths in and out.
+export const STILL_QUERIES = ["rotate", "sound", "mouse"];
+
+// [Doruk-Aksoy] The search row's label and the text drawn right of it on its line, the blank selection arrow aside, or null when no "Search" label is drawn.
+export function searchRowOf(texts) {
+  const label = texts.filter((t) => t.text === "Search").sort((a, b) => a.y - b.y)[0];
+  if (!label) return null;
+  const value = texts.filter((t) => t !== label && t.text.trim() && Math.abs(t.y - label.y) <= 3 && t.x > label.x).sort((a, b) => a.x - b.x)[0] || null;
+  return { label, value };
+}
+
+// [Doruk-Aksoy] A read's lines off the search row that it draws once, keyed by their texts joined, each with where its first text starts; blank texts (arrows, slider tracks) aside.
+export function onceLines(texts, searchRow) {
+  const lines = [];
+  for (const t of [...texts].filter((t) => t.text.trim() && (!searchRow || Math.abs(t.y - searchRow.label.y) > 3)).sort((a, b) => a.y - b.y || a.x - b.x)) {
+    const line = lines.find((l) => Math.abs(l.y - t.y) <= 3);
+    if (line) line.parts.push(t); else lines.push({ y: t.y, parts: [t] });
+  }
+  const keyed = lines.map((l) => ({ key: l.parts.map((p) => p.text.trim()).join(" | "), x: l.parts[0].x }));
+  const count = new Map();
+  for (const l of keyed) count.set(l.key, (count.get(l.key) || 0) + 1);
+  return new Map(keyed.filter((l) => count.get(l.key) === 1).map((l) => [l.key, l.x]));
+}
+
+// [Doruk-Aksoy] What moved between reads one key apart: the search row's label or text anywhere, or a line drawn once in both reads off the search row sideways.
+export function stillFaults(runs) {
+  const faults = [];
+  for (const reads of runs) {
+    const rows = reads.map((r) => searchRowOf(r.texts));
+    const first = rows[0];
+    const firstValue = rows.find((r) => r && r.value)?.value;
+    reads.forEach((r, i) => {
+      const row = rows[i], at = `after "${r.typed}"`;
+      if (!row) { faults.push(`no search row ${at}`); return; }
+      if (first && (row.label.x !== first.label.x || row.label.y !== first.label.y)) faults.push(`the Search label moved from ${first.label.x},${first.label.y} to ${row.label.x},${row.label.y} ${at}`);
+      if (firstValue && row.value && row.value.x !== firstValue.x) faults.push(`the typed text moved from x ${firstValue.x} to ${row.value.x} ${at}`);
+      if (i === 0) return;
+      const before = onceLines(reads[i - 1].texts, rows[i - 1]), now = onceLines(r.texts, row);
+      const moved = [...now].filter(([key, x]) => before.has(key) && before.get(key) !== x).map(([key, x]) => `"${key}" ${before.get(key)}->${x}`);
+      if (moved.length) faults.push(`${moved.length} lines moved sideways ${at} (${moved.slice(0, 3).join(", ")})`);
+    });
+  }
+  return faults;
+}
+
+// [Doruk-Aksoy] The verdict from the menu lines read at each step and the cvar's value before and after the found row was changed.
+export function judgeOptionsSearchFrom(label, s) {
+  const faults = [...stillFaults(s.still || [])];
+  if (!has(s.opened, "Search")) faults.push("the Options menu has no search row");
+  if (!has(s.found, "AUTOMAP OPTIONS") || !has(s.found, "Rotate automap")) faults.push(`am_rotate did not find Rotate automap under AUTOMAP OPTIONS (${s.found.join(" | ")})`);
+  if (!s.found.some((l) => /\b1 found\b/.test(l))) faults.push("the search row did not count 1 found");
+  if (has(s.found, "Customize Controls")) faults.push("the Options menu's own rows stayed beside the results");
+  if (s.before === null || s.after === null || s.before === s.after) faults.push(`the found row left am_rotate at ${s.after} (was ${s.before})`);
+  if (!has(s.cleared, "Customize Controls") || has(s.cleared, "Rotate automap")) faults.push("Escape on the search row did not bring the Options menu back");
+  if (!has(s.submenu, "Field of View") || has(s.submenu, "Search")) faults.push("Enter on a found submenu did not open it");
+  if (!has(s.back, "Search field of view") || !has(s.back, "FIELD OF VIEW")) faults.push(`leaving the submenu did not return to the results (${s.back.join(" | ")})`);
+  if (!has(s.controls, "Next weapon") || has(s.controls, "Rotate automap") || has(s.controls, "AUTOMAP OPTIONS")) faults.push("Customize Controls did not keep to its own rows");
+  return { line: `${faults.length ? "FAIL" : "PASS"} ${label}: ${faults.length ? faults.join("; ") : "found am_rotate under its menu, changed it, came back from a submenu, controls stayed local, nothing moved while typing"}`, failed: faults.length ? 1 : 0 };
+}
+
+export async function judgeOptionsSearch(c, inst, label) {
+  const read = async () => (await readMenu(c)).lines.map((l) => l.text);
+  const s = { still: [] };
+  for (const query of STILL_QUERIES) {
+    await cap.exec(c, "openmenu OptionsMenu", { quietMs: 400 });
+    const reads = [{ typed: "", texts: (await readMenu(c)).texts }];
+    for (let i = 1; i <= query.length; i++) {
+      await typeText(c, query[i - 1]);
+      await sleep(150);
+      reads.push({ typed: query.slice(0, i), texts: (await readMenu(c)).texts });
+    }
+    s.still.push(reads);
+    await cap.exec(c, "closemenu");
+  }
+  await cap.exec(c, "openmenu OptionsMenu", { quietMs: 400 });
+  s.opened = await read();
+  await typeText(c, "am_rotate");
+  await sleep(200);
+  s.found = await read();
+  s.before = cvarValue(await cap.exec(c, "am_rotate"));
+  await menuNav(c, ["enter", "right"], { delay: 200 });
+  s.after = cvarValue(await cap.exec(c, "am_rotate"));
+  await menuNav(c, ["up", "back"], { delay: 200 });
+  s.cleared = await read();
+  await typeText(c, "field of view");
+  await menuNav(c, ["enter", "enter"], { delay: 300 });
+  s.submenu = await read();
+  await menuNav(c, ["back"], { delay: 300 });
+  s.back = await read();
+  await cap.exec(c, "closemenu");
+  await cap.exec(c, `am_rotate ${s.before ?? 0}`);
+  await cap.exec(c, "openmenu CustomizeControls", { quietMs: 400 });
+  await typeText(c, "weapnext");
+  await sleep(200);
+  s.controls = await read();
+  await cap.exec(c, "closemenu");
+  return judgeOptionsSearchFrom(label, s);
+}
+
+runScenarioIfMain(import.meta.url, () => ({ name: "optionssearch", wad: buildOptionsSearchWad(), maps: ["MAP01"],
+  sides: [{ name: "vk" }], judgeLaunch: judgeOptionsSearch }), compareEachLaunch);

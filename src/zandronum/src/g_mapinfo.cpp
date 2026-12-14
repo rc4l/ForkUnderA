@@ -1761,6 +1761,7 @@ MapFlagHandlers[] =
 	{ "compat_boomuseblocking",			MITYPE_COMPATFLAG, 0, COMPATF2_BOOMUSEBLOCKING },	// [Doruk-Aksoy] uzdoom@4776da4b70
 	{ "compat_boomscrollstrict",		MITYPE_COMPATFLAG, 0, COMPATF2_BOOMSCROLLSTRICT },	// [Doruk-Aksoy] uzdoom@7c9ffd69e5
 	{ "compat_nocountlost",				MITYPE_COMPATFLAG, 0, COMPATF2_NOCOUNTLOST },	// [Doruk-Aksoy] uzdoom@4b3f20bdab
+	{ "compat_fua_voodoocarry",			MITYPE_COMPATFLAG, 0, COMPATF2_FUA_VOODOOCARRY },	// [Doruk-Aksoy] MBF21's voodoo doll carry
 	{ "cd_start_track",					MITYPE_EATNEXT,	0, 0 },
 	{ "cd_end1_track",					MITYPE_EATNEXT,	0, 0 },
 	{ "cd_end2_track",					MITYPE_EATNEXT,	0, 0 },
@@ -2574,11 +2575,36 @@ static void ClearMapinfo()
 //
 //==========================================================================
 
+// [Doruk-Aksoy] Flags every map takes, the defaults' and, after uzdoom@a241ab97f8, those the base MAPINFO already defined.
+static void G_AddLevelCompat(level_info_t &gamedefaults, DWORD flags1, DWORD flags2)
+{
+	gamedefaults.compatflags |= flags1;
+	gamedefaults.compatmask |= flags1;
+	gamedefaults.compatflags2 |= flags2;
+	gamedefaults.compatmask2 |= flags2;
+	for (unsigned int i = 0; i < wadlevelinfos.Size(); i++)
+	{
+		wadlevelinfos[i].compatflags |= flags1;
+		wadlevelinfos[i].compatmask |= flags1;
+		wadlevelinfos[i].compatflags2 |= flags2;
+		wadlevelinfos[i].compatmask2 |= flags2;
+	}
+}
+
 static void G_ApplyComplevel(level_info_t &gamedefaults)
 {
 	if (gameinfo.gametype != GAME_Doom) return;
 	const int lump = Wads.CheckNumForName("COMPLVL");
-	if (lump < 0) return;
+	if (lump < 0)
+	{
+		// [Doruk-Aksoy] An ID24 GAMECONF naming an MBF21 executable lends only MBF21's voodoo doll carry, since UZDoom reads no GAMECONF.
+		const int conf = Wads.CheckNumForName("GAMECONF");
+		if (conf < 0) return;
+		FMemLump text = Wads.ReadLump(conf);
+		if (!zx::mbf21::ComputeGameconfMbf21((const char *)text.GetMem(), size_t(Wads.LumpLength(conf)))) return;
+		G_AddLevelCompat(gamedefaults, 0, COMPATF2_FUA_VOODOOCARRY);
+		return;
+	}
 
 	FMemLump data = Wads.ReadLump(lump);
 	DWORD flags1 = 0, flags2 = 0;
@@ -2611,23 +2637,13 @@ static void G_ApplyComplevel(level_info_t &gamedefaults)
 			COMPATF_MUSHROOM | COMPATF_MBFMONSTERMOVE | COMPATF_NOBLOCKFRIENDS | COMPATF_MASKEDMIDTEX | COMPATF_INVISIBILITY;
 		flags2 = COMPATF2_EXPLODE1 | COMPATF2_AVOIDHAZARDS | COMPATF2_STAYONLIFT | COMPATF2_POINTONLINE | COMPATF2_RESERVEDLINEFLAG |
 			COMPATF2_TRANSFERSECRET | COMPATF2_HITSCANSWITCHES | COMPATF2_MONSTERPROJLINES | COMPATF2_INFINITEMELEE |
-			COMPATF2_BOOMUSEBLOCKING | COMPATF2_BOOMSCROLLSTRICT | COMPATF2_EMULATEMIKOPORTALS;
+			COMPATF2_BOOMUSEBLOCKING | COMPATF2_BOOMSCROLLSTRICT | COMPATF2_EMULATEMIKOPORTALS |
+			COMPATF2_FUA_VOODOOCARRY;	// [Doruk-Aksoy] MBF21's voodoo doll carry, ours alone
 		break;
 	default:
 		return;
 	}
-	gamedefaults.compatflags |= flags1;
-	gamedefaults.compatmask |= flags1;
-	gamedefaults.compatflags2 |= flags2;
-	gamedefaults.compatmask2 |= flags2;
-	// [Doruk-Aksoy] uzdoom@a241ab97f8: the maps the base MAPINFO already defined take the level too.
-	for (unsigned int i = 0; i < wadlevelinfos.Size(); i++)
-	{
-		wadlevelinfos[i].compatflags |= flags1;
-		wadlevelinfos[i].compatmask |= flags1;
-		wadlevelinfos[i].compatflags2 |= flags2;
-		wadlevelinfos[i].compatmask2 |= flags2;
-	}
+	G_AddLevelCompat(gamedefaults, flags1, flags2);
 }
 
 //==========================================================================

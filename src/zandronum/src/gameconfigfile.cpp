@@ -80,7 +80,6 @@ EXTERN_CVAR (Bool, snd_pitched)
 EXTERN_CVAR (Color, am_wallcolor)
 EXTERN_CVAR (Color, am_fdwallcolor)
 EXTERN_CVAR (Color, am_cdwallcolor)
-EXTERN_CVAR (Float, spc_amp)
 EXTERN_CVAR (Bool, wi_percents)
 
 FGameConfigFile::FGameConfigFile (FIWadManager *iwad_man)
@@ -92,7 +91,10 @@ FGameConfigFile::FGameConfigFile (FIWadManager *iwad_man)
 
 	OkayToWrite = false;	// Do not allow saving of the config before DoGameSetup()
 	bModSetup = false;
+	bKeySetup = false;
 	FuaLastVersion = zx::configmigrate::ComputeConfigVersion( );	// [Doruk-Aksoy] No resets until DoGlobalSetup reads the config's version.
+	FuaSavedVersion = FuaLastVersion;
+	EnableMergeOnWrite ();	// [Doruk-Aksoy] features/config-merge: a server and its client share this file, and neither undoes the other's settings.
 	pathname = GetConfigPath (true);
 	ChangePathName (pathname);
 	LoadConfigFile ();
@@ -167,6 +169,25 @@ FGameConfigFile::FGameConfigFile (FIWadManager *iwad_man)
 		SetValueForKey ("Path", SHARE_DIR, true);
 #endif
 		SetValueForKey ("Path", "$DOOMWADDIR", true);
+	}
+
+	// [Doruk-Aksoy] Ported from uzdoom@e80264406d2f6d6f4995a387dd2e39aabaa350d2 (src/gameconfigfile.cpp): where ZMusic's soundfont list is gathered from.
+	if (!SetSection ("SoundfontSearch.Directories"))
+	{
+		SetSection ("SoundfontSearch.Directories", true);
+#ifdef __APPLE__
+		SetValueForKey ("Path", user_docs + "/soundfonts", true);
+		SetValueForKey ("Path", user_docs + "/fm_banks", true);
+		SetValueForKey ("Path", user_app_support + "/soundfonts", true);
+		SetValueForKey ("Path", user_app_support + "/fm_banks", true);
+#elif defined(__unix__)
+		SetValueForKey ("Path", "~/" GAME_DIR "/soundfonts", true);
+		SetValueForKey ("Path", "~/" GAME_DIR "/fm_banks", true);
+		SetValueForKey ("Path", SHARE_DIR "soundfonts", true);
+		SetValueForKey ("Path", SHARE_DIR "fm_banks", true);
+#endif
+		SetValueForKey ("Path", "$PROGDIR/soundfonts", true);
+		SetValueForKey ("Path", "$PROGDIR/fm_banks", true);
 	}
 
 	// Create auto-load sections, so users know what's available.
@@ -245,6 +266,7 @@ FGameConfigFile::FGameConfigFile (FIWadManager *iwad_man)
 	// Move search paths back to the top.
 	MoveSectionToStart("FileSearch.Directories");
 	MoveSectionToStart("IWADSearch.Directories");
+	MoveSectionToStart("SoundfontSearch.Directories");
 
 	// Add some self-documentation.
 	SetSectionNote("IWADSearch.Directories",
@@ -328,13 +350,6 @@ void FGameConfigFile::DoGlobalSetup ()
 					vsync->ResetToDefault ();
 				}
 			}
-			if (last < 206)
-			{ // spc_amp is now a float, not an int.
-				if (spc_amp > 16)
-				{
-					spc_amp = spc_amp / 16.f;
-				}
-			}
 			if (last < 207)
 			{ // Now that snd_midiprecache works again, you probably don't want it on.
 				FBaseCVar *precache = FindCVar ("snd_midiprecache", NULL);
@@ -399,17 +414,18 @@ void FGameConfigFile::DoGlobalSetup ()
 	if (SetSection ("LastRun"))
 	{
 		FuaLastVersion = zx::configmigrate::ComputeConfigLastVersion( GetValueForKey( "Version-fua" ));
-		ResetFuaDefaults( );
+		FuaSavedVersion = FuaLastVersion;
+		ResetFuaDefaults( FuaLastVersion );
 	}
 }
 
-// [Doruk-Aksoy] features/config-migrate: every cvar with a reset newer than the config's Version-fua goes back to its default.
-void FGameConfigFile::ResetFuaDefaults ()
+// [Doruk-Aksoy] features/config-migrate: every cvar with a reset newer than `version`, and all of `onlyFlags`, goes back to its default.
+void FGameConfigFile::ResetFuaDefaults (int version, DWORD onlyFlags)
 {
-	for ( const char *name : zx::configmigrate::ComputeConfigResets( FuaLastVersion ))
+	for ( const char *name : zx::configmigrate::ComputeConfigResets( version ))
 	{
 		FBaseCVar *var = FindCVar( name, NULL );
-		if ( var != NULL )
+		if ( var != NULL && ( var->GetFlags( ) & onlyFlags ) == onlyFlags )
 			var->ResetToDefault( );
 	}
 }
@@ -472,7 +488,7 @@ void FGameConfigFile::DoGameSetup (const char *gamename)
 		}
 	}
 	// [Doruk-Aksoy] The resets again once the game's own sections are read, where most archived cvars live (net_zstd_level), then never again this run.
-	ResetFuaDefaults( );
+	ResetFuaDefaults( FuaLastVersion );
 	FuaLastVersion = zx::configmigrate::ComputeConfigVersion( );
 	OkayToWrite = true;
 }
@@ -497,6 +513,7 @@ void FGameConfigFile::DoKeySetup(const char *gamename)
 	section[countof(section) - 1] = '\0';
 
 	C_SetDefaultBindings ();
+	bKeySetup = true;
 
 	for (int i = 0; binders[i].label != NULL; ++i)
 	{
@@ -558,6 +575,8 @@ void FGameConfigFile::ReadNetVars ()
 			ReadCVars(CVAR_MOD|CVAR_SERVERINFO|CVAR_IGNORE);
 		}
 	}
+	// [Doruk-Aksoy] features/config-migrate: the server-info resets again, as this section was saved too and is read after DoGameSetup's.
+	ResetFuaDefaults( FuaSavedVersion, CVAR_SERVERINFO );
 }
 
 void FGameConfigFile::ReadRevealedBotsAndSkins ()
@@ -667,20 +686,24 @@ void FGameConfigFile::ArchiveGameData (const char *gamename)
 	C_ArchiveAliases (this);
 
 	// [MobiusU9B] The mod key sections claim their keys, and the general sections skip them without unbinding them in the running game.
-	std::bitset<NUM_KEYS> claimedSingle, claimedDouble;
-	M_SaveCustomKeys (this, section, subsection, sublen, claimedSingle, claimedDouble);
+	// [Doruk-Aksoy] A run that ended before its keys were read holds none, and saving them would clear every key in the file.
+	if (bKeySetup)
+	{
+		std::bitset<NUM_KEYS> claimedSingle, claimedDouble;
+		M_SaveCustomKeys (this, section, subsection, sublen, claimedSingle, claimedDouble);
 
-	strcpy (subsection, "Bindings");
-	SetSection (section, true);
-	Bindings.ArchiveBindings (this, NULL, &claimedSingle);
+		strcpy (subsection, "Bindings");
+		SetSection (section, true);
+		Bindings.ArchiveBindings (this, NULL, &claimedSingle);
 
-	strncpy (subsection, "DoubleBindings", sublen);
-	SetSection (section, true);
-	DoubleBindings.ArchiveBindings (this, NULL, &claimedDouble);
+		strncpy (subsection, "DoubleBindings", sublen);
+		SetSection (section, true);
+		DoubleBindings.ArchiveBindings (this, NULL, &claimedDouble);
 
-	strncpy (subsection, "AutomapBindings", sublen);
-	SetSection (section, true);
-	AutomapBindings.ArchiveBindings (this);
+		strncpy (subsection, "AutomapBindings", sublen);
+		SetSection (section, true);
+		AutomapBindings.ArchiveBindings (this);
+	}
 
 	strcpy (subsection, "RevealedBotsAndSkins");
 	SetSection (section, true);

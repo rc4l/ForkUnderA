@@ -4,6 +4,7 @@
 #include "features/controls-search/controlsmenu.h"
 
 #include "features/controls-search/computation/controlfilter_compute.h"
+#include "features/controls-search/computation/menusearch_compute.h"
 
 #include "menu/menu.h"
 #include "c_dispatch.h"
@@ -24,6 +25,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -32,21 +34,20 @@ namespace
 
 const int kMaxSearchLength = 32;
 
-// [Doruk-Aksoy] A label as drawn: a `$NAME` label is looked up in the string table first.
-std::string ResolvedLabel( FOptionMenuItem *item )
+// [Doruk-Aksoy] A string as drawn: a `$NAME` one is looked up in the string table first.
+std::string Resolved( const char *text )
 {
-	const char *label = item->GetLabel( );
-	if ( label == NULL )
+	if ( text == NULL )
 		return std::string( );
-	if ( *label == '$' )
-		label = GStrings( label + 1 );
-	return ( label != NULL ) ? std::string( label ) : std::string( );
+	if ( *text == '$' )
+		text = GStrings( text + 1 );
+	return ( text != NULL ) ? std::string( text ) : std::string( );
 }
 
 // [Doruk-Aksoy] How the filter sees a menu row: anything selectable by label and action (a binding's action is its command), untitled blanks as spacers, other text as section titles.
 zx::ControlRow RowOf( FOptionMenuItem *item )
 {
-	const std::string label = ResolvedLabel( item );
+	const std::string label = Resolved( item->GetLabel( ));
 
 	if ( item->Selectable( ))
 		return zx::ControlRow( zx::ControlRowKind::Item, label, item->GetAction( NULL ).GetChars( ));
@@ -55,11 +56,18 @@ zx::ControlRow RowOf( FOptionMenuItem *item )
 	return zx::ControlRow( bBlank ? zx::ControlRowKind::Spacer : zx::ControlRowKind::Heading, label );
 }
 
+// [Doruk-Aksoy] A menu's title as drawn, or its name when it has none.
+std::string TitleOf( FOptionMenuDescriptor *desc )
+{
+	const std::string title = Resolved( desc->mTitle.GetChars( ));
+	return title.empty( ) ? std::string( desc->mMenuName.GetChars( )) : title;
+}
+
 } // namespace
 
 //*****************************************************************************
 //
-// [Doruk-Aksoy] The search row: its label on the left, the typed text or a hint on the right, and how many bindings match.
+// [Doruk-Aksoy] The search row: its label on the left, the typed text or a hint on the right, and how many rows match.
 class FOptionMenuItemControlSearch : public FOptionMenuItem
 {
 public:
@@ -106,7 +114,7 @@ public:
 
 //*****************************************************************************
 //
-// [Doruk-Aksoy] Runs a private copy of the controls descriptor whose rows are the menu's fixed top, the search row, and what the filter keeps.
+// [Doruk-Aksoy] Runs a private copy of a menu's descriptor whose rows are the menu's fixed top, the search row, and what the search keeps: its own rows, or with SearchesAllMenus every option menu it leads to.
 class DFUAControlsMenu : public DOptionMenu
 {
 	DECLARE_CLASS( DFUAControlsMenu, DOptionMenu )
@@ -115,17 +123,22 @@ class DFUAControlsMenu : public DOptionMenu
 	FOptionMenuDescriptor mFiltered;
 	FOptionMenuItemControlSearch *mSearch;
 	FOptionMenuItemStaticText *mGap;
+	std::vector<FOptionMenuItemStaticText *> mTitles;
+	std::map<FOptionMenuItem *, int> mRowMenuIndents;
 	int mSearchIndex;
+	bool mStale;
 
 public:
-	DFUAControlsMenu( ) : mOriginal( NULL ), mSearch( NULL ), mGap( NULL ), mSearchIndex( 0 ) { }
+	DFUAControlsMenu( ) : mOriginal( NULL ), mSearch( NULL ), mGap( NULL ), mSearchIndex( 0 ), mStale( false ) { }
 
 	~DFUAControlsMenu( )
 	{
-		// [Doruk-Aksoy] The rows belong to the shared descriptor, so the copy lets go of them before its array would delete them.
+		// [Doruk-Aksoy] The rows belong to the shared descriptors, so the copy lets go of them before its array would delete them.
 		mFiltered.mItems.Clear( );
 		delete mSearch;
 		delete mGap;
+		for ( size_t i = 0; i < mTitles.size( ); ++i )
+			delete mTitles[i];
 	}
 
 	void Init( DMenu *parent = NULL, FOptionMenuDescriptor *desc = NULL )
@@ -160,6 +173,7 @@ public:
 
 	bool Responder( event_t *ev )
 	{
+		Refresh( );
 		if (( mOriginal != NULL ) && ( ev->type == EV_GUI_Event ) && ( ev->subtype == EV_GUI_Char ))
 		{
 			const int ch = ev->data1;
@@ -170,11 +184,12 @@ public:
 			}
 			return true;
 		}
-		return Super::Responder( ev );
+		return Passed( Super::Responder( ev ));
 	}
 
 	bool MenuEvent( int mkey, bool fromcontroller )
 	{
+		Refresh( );
 		const bool bOnSearch = ( mOriginal != NULL ) && ( mFiltered.mSelectedItem == mSearchIndex );
 
 		if ( bOnSearch && ( mkey == MKEY_Clear ))
@@ -198,35 +213,84 @@ public:
 		if ( bOnSearch && ( mkey == MKEY_Enter ))
 			return Super::MenuEvent( MKEY_Down, fromcontroller );
 
-		return Super::MenuEvent( mkey, fromcontroller );
+		return Passed( Super::MenuEvent( mkey, fromcontroller ));
+	}
+
+	bool MouseEvent( int type, int x, int y )
+	{
+		Refresh( );
+		return Passed( Super::MouseEvent( type, x, y ));
+	}
+
+	void Ticker( )
+	{
+		Refresh( );
+		Super::Ticker( );
+	}
+
+	void Drawer( )
+	{
+		Refresh( );
+		Super::Drawer( );
+	}
+
+protected:
+	virtual bool SearchesAllMenus( ) const
+	{
+		return false;
+	}
+
+	// [Doruk-Aksoy] Rows end at this menu's own column, a found row of a wider menu where its menu puts it, so nothing slides as the results change.
+	int RowIndent( FOptionMenuItem *item, int indent )
+	{
+		std::map<FOptionMenuItem *, int>::const_iterator found = mRowMenuIndents.find( item );
+		if ( found == mRowMenuIndents.end( ))
+			return indent;
+		return zx::ComputeMenuSearchRowIndent( indent, found->second, screen->GetWidth( ), CleanWidth_1, CleanXfac_1 );
 	}
 
 private:
-	// [Doruk-Aksoy] Refills the copy from the shared rows; typing puts the cursor back on the search row at the top.
+	bool ShowsOtherMenus( ) const
+	{
+		return SearchesAllMenus( ) && ( mSearch != NULL ) && ( std::string( mSearch->mText.GetChars( )).find_first_not_of( " \t" ) != std::string::npos );
+	}
+
+	// [Doruk-Aksoy] Rows of other menus may be remade by what a row just did (a menu it opened rebuilding on open), so they are gathered again before they are next used.
+	bool Passed( bool result )
+	{
+		if ( ShowsOtherMenus( ))
+			mStale = true;
+		return result;
+	}
+
+	void Refresh( )
+	{
+		if ( mStale && ( DMenu::CurrentMenu == this ))
+		{
+			mStale = false;
+			Rebuild( false );
+		}
+	}
+
+	// [Doruk-Aksoy] Refills the copy; typing puts the cursor back on the search row at the top.
 	void Rebuild( bool bTyped )
 	{
 		TArray<FOptionMenuItem *> &all = mOriginal->mItems;
-
-		std::vector<zx::ControlRow> rows;
-		for ( unsigned i = mSearchIndex; i < all.Size( ); ++i )
-			rows.push_back( RowOf( all[i] ));
-
-		const std::vector<int> kept = zx::ComputeControlFilter( rows, mSearch->mText.GetChars( ));
+		std::vector<FOptionMenuItemStaticText *> oldTitles;
+		oldTitles.swap( mTitles );
 
 		mFiltered.mItems.Clear( );
+		mRowMenuIndents.clear( );
 		for ( int i = 0; i < mSearchIndex; ++i )
 			mFiltered.mItems.Push( all[i] );
 		mFiltered.mItems.Push( mSearch );
 		mFiltered.mItems.Push( mGap );
+		mFiltered.mIndent = mOriginal->mIndent;
 
-		int matches = 0;
-		for ( size_t i = 0; i < kept.size( ); ++i )
-		{
-			mFiltered.mItems.Push( all[mSearchIndex + kept[i]] );
-			if ( rows[kept[i]].kind == zx::ControlRowKind::Item )
-				++matches;
-		}
-		mSearch->mMatches = matches;
+		mSearch->mMatches = ShowsOtherMenus( ) ? FillFromAllMenus( ) : FillFromOwnRows( );
+
+		for ( size_t i = 0; i < oldTitles.size( ); ++i )
+			delete oldTitles[i];
 
 		if ( bTyped || ( mFiltered.mSelectedItem < 0 ) || ( mFiltered.mSelectedItem >= static_cast<int>( mFiltered.mItems.Size( ))))
 		{
@@ -234,9 +298,111 @@ private:
 			mFiltered.mScrollPos = 0;
 		}
 	}
+
+	// [Doruk-Aksoy] The menu's own rows below the search row that the filter keeps; how many of them are items.
+	int FillFromOwnRows( )
+	{
+		TArray<FOptionMenuItem *> &all = mOriginal->mItems;
+		std::vector<zx::ControlRow> rows;
+		for ( unsigned i = mSearchIndex; i < all.Size( ); ++i )
+			rows.push_back( RowOf( all[i] ));
+
+		const std::vector<int> kept = zx::ComputeControlFilter( rows, mSearch->mText.GetChars( ));
+		int matches = 0;
+		for ( size_t i = 0; i < kept.size( ); ++i )
+		{
+			mFiltered.mItems.Push( all[mSearchIndex + kept[i]] );
+			if ( rows[kept[i]].kind == zx::ControlRowKind::Item )
+				++matches;
+		}
+		return matches;
+	}
+
+	// [Doruk-Aksoy] The rows of every option menu this one leads to that the search keeps, under their menus' titles; how many of them are items.
+	int FillFromAllMenus( )
+	{
+		std::vector<FOptionMenuDescriptor *> descs( 1, mOriginal );
+		MenuDescriptorList::Iterator it( MenuDescriptors );
+		MenuDescriptorList::Pair *pair;
+		while ( it.NextPair( pair ))
+		{
+			if (( pair->Value == NULL ) || ( pair->Value == mOriginal ) || ( pair->Value->mType != MDESC_OptionsMenu ))
+				continue;
+			FOptionMenuDescriptor *od = static_cast<FOptionMenuDescriptor *>( pair->Value );
+			const std::string cls = ( od->mClass != NULL ) ? od->mClass->TypeName.GetChars( ) : "";
+			if ( zx::ComputeMenuSearchable( cls, od->mNetgameOnly, od->mRequiresRCON, od->mMenuName.GetChars( )))
+				descs.push_back( od );
+		}
+
+		std::map<int, int> byName;
+		for ( size_t i = 0; i < descs.size( ); ++i )
+			byName[descs[i]->mMenuName.GetIndex( )] = static_cast<int>( i );
+
+		std::vector<std::vector<int>> links( descs.size( ));
+		for ( size_t i = 0; i < descs.size( ); ++i )
+		{
+			for ( unsigned j = 0; j < descs[i]->mItems.Size( ); ++j )
+			{
+				FOptionMenuItem *item = descs[i]->mItems[j];
+				if ( !item->Selectable( ))
+					continue;
+				std::map<int, int>::const_iterator to = byName.find( item->GetAction( NULL ).GetIndex( ));
+				if ( to != byName.end( ))
+					links[i].push_back( to->second );
+			}
+		}
+
+		const std::vector<int> order = zx::ComputeMenuWalk( links, 0 );
+		std::vector<zx::SearchMenu> menus( order.size( ));
+		for ( size_t m = 0; m < order.size( ); ++m )
+		{
+			FOptionMenuDescriptor *od = descs[order[m]];
+			menus[m].title = TitleOf( od );
+			for ( unsigned j = 0; j < od->mItems.Size( ); ++j )
+				menus[m].rows.push_back( RowOf( od->mItems[j] ));
+		}
+
+		const std::vector<zx::MenuHit> hits = zx::ComputeMenuSearch( menus, mSearch->mText.GetChars( ));
+		int matches = 0;
+		for ( size_t i = 0; i < hits.size( ); ++i )
+		{
+			FOptionMenuDescriptor *od = descs[order[hits[i].menu]];
+			if ( hits[i].kind == zx::MenuHitKind::Gap )
+				mFiltered.mItems.Push( mGap );
+			else if ( hits[i].kind == zx::MenuHitKind::Title )
+			{
+				mTitles.push_back( new FOptionMenuItemStaticText( menus[hits[i].menu].title.c_str( ), true ));
+				mFiltered.mItems.Push( mTitles.back( ));
+			}
+			else
+			{
+				mFiltered.mItems.Push( od->mItems[hits[i].row] );
+				mRowMenuIndents[od->mItems[hits[i].row]] = od->mIndent;
+				if ( menus[hits[i].menu].rows[hits[i].row].kind == zx::ControlRowKind::Item )
+					++matches;
+			}
+		}
+		return matches;
+	}
 };
 
 IMPLEMENT_CLASS( DFUAControlsMenu )
+
+//*****************************************************************************
+//
+// [Doruk-Aksoy] The Options menu's search, which finds rows in every option menu the Options menu leads to.
+class DFUAOptionsSearchMenu : public DFUAControlsMenu
+{
+	DECLARE_CLASS( DFUAOptionsSearchMenu, DFUAControlsMenu )
+
+protected:
+	bool SearchesAllMenus( ) const
+	{
+		return true;
+	}
+};
+
+IMPLEMENT_CLASS( DFUAOptionsSearchMenu )
 
 namespace zx
 {
@@ -245,6 +411,13 @@ void ControlsSearch_Install( FOptionMenuDescriptor *desc )
 {
 	if (( desc != NULL ) && ( desc->mClass == NULL ))
 		desc->mClass = RUNTIME_CLASS( DFUAControlsMenu );
+}
+
+void OptionsSearch_Install( )
+{
+	FMenuDescriptor **desc = MenuDescriptors.CheckKey( "OptionsMenu" );
+	if (( desc != NULL ) && ( *desc != NULL ) && (( *desc )->mType == MDESC_OptionsMenu ) && ( ( *desc )->mClass == NULL ))
+		( *desc )->mClass = RUNTIME_CLASS( DFUAOptionsSearchMenu );
 }
 
 } // namespace zx

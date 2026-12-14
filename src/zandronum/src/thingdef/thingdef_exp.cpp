@@ -52,6 +52,7 @@
 #include "features/decorate-uzdoom/decorateexpr.h"
 #include "features/decorate-uzdoom/implicitpointers.h"
 #include "features/decorate-blocks/blocks.h"
+#include "features/decorate-methods/methods.h"
 #include "features/decorate-uzdoom/computation/clientrandom_compute.h"
 
 FRandom pr_exrandom ("EX_Random");
@@ -77,6 +78,45 @@ static FxExpression *ParseExpressionB (FScanner &sc, const PClass *cls);
 static FxExpression *ParseExpressionA (FScanner &sc, const PClass *cls);
 static FxExpression *ParseExpression0 (FScanner &sc, const PClass *cls);
 
+// [Doruk-Aksoy] Whether a class's own constant or variable has the name, which UZDoom's lookup finds before Actor's method.
+static bool IsClassValueName (const PClass *cls, FName name)
+{
+	PSymbol *sym = cls != NULL ? cls->Symbols.FindSymbol(name, true) : NULL;
+	return sym != NULL && sym->SymbolType != SYM_ActionFunction;
+}
+
+// [Doruk-Aksoy] uzdoom@62afe5f0a9: an argument read as UZDoom's ParseParameter reads its parameter: a word for a name, class or cvar, a state label quoted or as a frame offset.
+static FxExpression *ParseCallArgument (FScanner &sc, const PClass *cls, FName identifier, unsigned index)
+{
+	if ((index == 0 && zx::decorateuzdoom::TakesNameFirst(identifier)) || zx::decoratemethods::ArgumentIsWord(identifier, index))
+	{
+		sc.SetEscape(true);
+		sc.MustGetString();
+		sc.SetEscape(false);
+		ExpVal word;
+		word.Type = VAL_Name;
+		word.Int = FName(sc.String);
+		word.String = sc.String;
+		return new FxConstant(word, sc);
+	}
+	if (zx::decoratemethods::ArgumentIsStateLabel(identifier, index))
+	{
+		if (sc.CheckToken(TK_StringConst))
+		{
+			ExpVal label;
+			label.Type = VAL_Name;
+			label.Int = FName(sc.String);
+			label.String = sc.String;
+			return new FxConstant(label, sc);
+		}
+		FxExpression *offset = zx::decorateuzdoom::CreateJumpOffset(ParseExpression (sc, const_cast<PClass *>(cls)), sc);
+		if (offset == NULL)
+			sc.ScriptError("A state label outside a frame's action must be quoted");
+		return offset;
+	}
+	return ParseExpressionM (sc, cls);
+}
+
 // [Doruk-Aksoy] A call's arguments, its '(' already read, through its ')'.
 static FxExpression *ParseCallArguments (FScanner &sc, const PClass *cls, FName identifier)
 {
@@ -86,22 +126,9 @@ static FxExpression *ParseCallArguments (FScanner &sc, const PClass *cls, FName 
 		if (!sc.CheckToken(')'))
 		{
 			args = new FArgumentList;
-			// [Doruk-Aksoy] uzdoom@62afe5f0a9: a class or cvar name is read as UZDoom's ParseParameter reads one, so GetCVar(name) is GetCVar("name").
-			if (zx::decorateuzdoom::TakesNameFirst(identifier))
-			{
-				sc.SetEscape(true);
-				sc.MustGetString();
-				sc.SetEscape(false);
-				args->Push(new FxConstant(FName(sc.String), sc));
-				if (!sc.CheckToken(','))
-				{
-					sc.MustGetToken(')');
-					return new FxFunctionCall(NULL, identifier, args, sc);
-				}
-			}
 			do
 			{
-				args->Push(ParseExpressionM (sc, cls));
+				args->Push(ParseCallArgument (sc, cls, identifier, args->Size()));
 			}
 			while (sc.CheckToken(','));
 			sc.MustGetToken(')');
@@ -554,8 +581,8 @@ static FxExpression *ParseExpression0 (FScanner &sc, const PClass *cls)
 		{
 			return zx::decorateblocks::GateSpecialCall(identifier, ParseCallArguments(sc, cls, identifier));
 		}
-		// [Doruk-Aksoy] uzdoom@62afe5f0a9: an actor method named without parentheses is a call with none, as in GetSpawnHealth/2.
-		else if (zx::decorateuzdoom::IsActorMethodName(identifier))
+		// [Doruk-Aksoy] uzdoom@62afe5f0a9: an actor method named without parentheses is a call with none, as in GetSpawnHealth/2, unless a constant or variable of the class has its name.
+		else if (zx::decorateuzdoom::IsActorMethodName(identifier) && !IsClassValueName(cls, identifier))
 		{
 			return new FxFunctionCall(NULL, identifier, new FArgumentList, sc);
 		}

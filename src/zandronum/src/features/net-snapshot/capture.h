@@ -273,7 +273,10 @@ unsigned int CatchUpTics(unsigned int deltaTics, unsigned int nowMS);
 // Mirror spawns: the nine spawner actions, and a class owning a parameter
 // expression that runs a special.
 // [Doruk-Aksoy] Also true for an action that marks only the client's world or look (A_SprayDecal, A_SpriteOffset, A_SetView*), which a mirror runs the same way.
-bool IsSpawnerState(const FState *pState);
+// [Doruk-Aksoy] And for A_ClientsideACSExecute unless bScripts is false, as each client's own player code already runs a remote player's weapon frames.
+bool IsSpawnerState(const FState *pState, bool bScripts = true);
+// [Doruk-Aksoy] Whether the frame's one action is A_ClientsideACSExecute, whose arguments a legacy client's copy evaluated too, a special or CallACS among them.
+bool IsClientScriptState(const FState *pState);
 bool OwnsSpecialExpression(const PClass *pType);
 // A spawner state on the class or an ancestor, cached by class index.
 bool ClassSpawns(const PClass *pType);
@@ -285,6 +288,10 @@ struct FrameCallReader
 	actionf_p (*running)(const AActor *pActor, actionf_p fallback);
 };
 void SetFrameCallReader(const FrameCallReader &reader);
+// [Doruk-Aksoy] The most states one action names that the entry walk follows.
+static const int SNAP_JUMP_TARGETS = 16;
+// [Doruk-Aksoy] The states pState's action names in its state-label arguments, as pType finds them, that it may jump to as it runs; fills out (up to maxOut) and returns how many.
+int StateJumpTargets(const FState *pState, const PClass *pType, FState **out, int maxOut);
 // [Kaori-Chani] The health HEALTH is a difference from: the class's spawn health at this skill as
 // an unfriendly monster's, which the client computes from the class alone as the server does.
 int HealthBase(const PClass *pType);

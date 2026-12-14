@@ -1341,6 +1341,8 @@ static zx::decorateuzdoom::EqOperand EqOperandOf(int type)
 	case VAL_Sound:		return zx::decorateuzdoom::kEqSound;
 	case VAL_Color:		return zx::decorateuzdoom::kEqColor;
 	case VAL_Object:	return zx::decorateuzdoom::kEqObject;
+	case VAL_State:		return zx::decorateuzdoom::kEqState;
+	case VAL_Class:		return zx::decorateuzdoom::kEqClass;
 	default:			return zx::decorateuzdoom::kEqOther;
 	}
 }
@@ -1371,8 +1373,8 @@ FxExpression *FxCompareEq::Resolve(FCompileContext& ctx)
 		delete this;
 		return NULL;
 	}
-	// [Doruk-Aksoy] Constant text beside a sound or colour becomes that sound or colour once, warning where it names none.
-	if (Kind == zx::decorateuzdoom::kEqCompareSoundText || Kind == zx::decorateuzdoom::kEqCompareColorText)
+	// [Doruk-Aksoy] Constant text beside a sound, colour or class becomes that sound, colour or class once, warning where it names none.
+	if (Kind == zx::decorateuzdoom::kEqCompareSoundText || Kind == zx::decorateuzdoom::kEqCompareColorText || Kind == zx::decorateuzdoom::kEqCompareClassText)
 	{
 		const bool leftIsText = left->ValueType.Type == VAL_String || left->ValueType.Type == VAL_Name;
 		FxExpression *&text = leftIsText ? left : right;
@@ -1386,6 +1388,13 @@ FxExpression *FxCompareEq::Resolve(FCompileContext& ctx)
 				made.Int = S_FindSound(str.GetChars());
 				if (made.Int == 0 && str.IsNotEmpty())
 					ScriptPosition.Message(MSG_WARNING, "Unknown sound '%s'", str.GetChars());
+			}
+			else if (Kind == zx::decorateuzdoom::kEqCompareClassText)
+			{
+				made.Type = VAL_Class;
+				made.pointer = (void *)(str.IsEmpty() ? NULL : PClass::FindClass(str.GetChars()));
+				if (made.pointer == NULL && str.IsNotEmpty())
+					ScriptPosition.Message(MSG_WARNING, "Unknown class name '%s'", str.GetChars());
 			}
 			else
 			{
@@ -1420,6 +1429,12 @@ static int SoundOf(const ExpVal &v)
 	return v.Type == VAL_Sound ? v.Int : int(S_FindSound(v.GetString().GetChars()));
 }
 
+static const PClass *ClassOf(const ExpVal &v)
+{
+	const FString name = v.GetString();
+	return v.Type == VAL_Class ? v.GetClass() : name.IsEmpty() ? NULL : PClass::FindClass(name.GetChars());
+}
+
 static uint32 ColorOf(const ExpVal &v)
 {
 	return v.Type == VAL_Color ? uint32(v.Int) : uint32(V_GetColor(NULL, v.GetString().GetChars()));
@@ -1445,6 +1460,7 @@ ExpVal FxCompareEq::EvalExpression (AActor *self)
 	case zx::decorateuzdoom::kEqComparePointer:	equal = l.pointer == r.pointer; break;
 	case zx::decorateuzdoom::kEqCompareSoundText:	equal = SoundOf(l) == SoundOf(r); break;
 	case zx::decorateuzdoom::kEqCompareColorText:	equal = zx::decorateuzdoom::ComputeColorTextEquals(ColorOf(l), ColorOf(r)); break;
+	case zx::decorateuzdoom::kEqCompareClassText:	equal = ClassOf(l) == ClassOf(r); break;
 	default:
 		// Implement pointer comparison
 		ret.Int = 0;
@@ -3124,6 +3140,12 @@ FxExpression *FxMultiNameState::Resolve(FCompileContext &ctx)
 //
 //
 //==========================================================================
+
+FState *FxMultiNameState::FindIn(const PClass *cls) const
+{
+	return ((cls != NULL) && (cls->ActorInfo != NULL) && (names.Size() > 0))
+		? cls->ActorInfo->FindState(names.Size(), const_cast<FName *>(&names[0])) : NULL;
+}
 
 ExpVal FxMultiNameState::EvalExpression (AActor *self)
 {

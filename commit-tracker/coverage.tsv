@@ -2048,7 +2048,7 @@ cd110f67dfd63e92601d274c654001547f365730	2015-11-25T11:28:05Z	Merge branch 'mast
 01917d9f15fdfbc8fc557c8e33348d11b5b83f39	2015-11-25T12:06:39Z	- fixed incorrect state settings in Macil.	pending		/
 1e0366f98f7eae81ade2d860e6f9c9c6596bde19	2015-11-25T12:27:35Z	- fixed: $musicalias must be resolved before comparing for equality with the currently playing music.	pending		/
 f4ab6074faf10624e76bad222cfe749d5c7bcbaf	2015-11-25T12:30:12Z	- today's 'GCC sucks' fix.	pending		/
-355f70986a9f106f857f38b261b0cd306659c114	2015-11-25T12:36:42Z	- fixed: 'give' inventory functions ignored an items MaxAmount setting.	pending		/
+355f70986a9f106f857f38b261b0cd306659c114	2015-11-25T12:36:42Z	- fixed: 'give' inventory functions ignored an items MaxAmount setting.	ported	AInventory::CreateCopy caps the amount at MaxAmount, so SetInventory past the maximum of an item not held gives the maximum	0b0bc13f4
 78deb70a000b72be1bfa67f2ab84298ce4e941f4	2015-11-25T12:40:18Z	- fixed: ConfigSections were not properly deallocated	pending		/
 6efc2a0ec747d90c536c2b3cb525caae1a3559d8	2015-11-25T12:47:04Z	- fixed positioning of map name on Hexen automap.	pending		/
 ab5b1f479a66912bcbe6e1fca262e6e8386b6f8a	2015-11-26T03:49:25Z	Updated A_FaceVelocity. - Now includes anglelimit and pitchlimit. - Anglelimit and pitchlimit only allows the actor to turn this much, similar to A_FaceTarget's limit. FVF_RESETPITCH also respects the pitch limit. - (offset, anglelimit, pitchlimit, flags, ptr)	adapted	DECORATE batch 2a (decorate-uzdoom)	19a6e96d4

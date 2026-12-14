@@ -70,3 +70,25 @@ test("a keeper started while one runs exits at once", { skip: !hiddenrunBuilt &&
   assert.equal(second.error, undefined);
   assert.equal(second.status, 0);
 });
+
+// [Doruk-Aksoy] A keeper started from a worktree's build folder held it as its working folder, so the worktree could not be removed.
+test("the keeper never holds the folder it was started from", { skip: !hiddenrunBuilt && "hiddenrun is not built here" }, async () => {
+  const name = `fuactl-keeper-test-${process.pid}`;
+  const from = fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-keeper-from-"));
+  spawnSync(hiddenrun.exe, ["--start-keeper"], { cwd: from, env: { ...process.env, FUACTL_KEEPER_NAME: name }, timeout: 10000 });
+  let pid = 0;
+  for (let i = 0; i < 50 && !pid; i++) {
+    const row = spawnSync("tasklist", ["/FI", `IMAGENAME eq ${name}.exe`, "/FO", "CSV", "/NH"], { encoding: "utf8" }).stdout;
+    pid = Number((row.match(/^"[^"]+","(\d+)"/m) || [])[1] || 0);
+    if (!pid) await new Promise((r) => setTimeout(r, 100));
+  }
+  try {
+    assert.ok(pid, "the keeper started");
+    assert.doesNotThrow(() => fs.rmdirSync(from));
+  } finally {
+    if (pid) process.kill(pid);
+    await new Promise((r) => setTimeout(r, 500));
+    fs.rmSync(path.join(os.tmpdir(), `${name}.exe`), { force: true });
+    fs.rmSync(from, { recursive: true, force: true });
+  }
+});

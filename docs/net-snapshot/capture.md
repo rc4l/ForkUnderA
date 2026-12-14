@@ -290,9 +290,15 @@ Mirror spawns (the client reads these too):
   three that spawn a fixed class a client makes for itself: `A_Tracer`'s smoke and
   `A_BrainScream`'s and `A_BrainExplode`'s rockets), a class with a spawner state anywhere up its
   chain (cached by class index), and a class whose parameter expression runs a special.
+- `IsClientScriptState`: a frame whose action is `A_ClientsideACSExecute`, which a mirror runs even
+  in a class whose parameter expression runs a special, working its name and arguments out as a
+  legacy client's copy did.
 - `SetFrameCallReader`: how a frame that runs several calls (a DECORATE `{ }` block) is read, which
   `features/decorate-blocks` installs: the spawner tests above look at each of the block's calls,
   and a cosmetic's spawner is judged by the call running rather than the frame's own action.
+- `StateJumpTargets`: the states a frame's action names in its state-label arguments (a `{ }` block's
+  calls' together), a label looked up on the class it runs for, so the entry walk can follow a jump
+  in a first-tic chain; the argument layout is `ComputeStateArgSlots`'s.
 - `HealthBase`: the health HEALTH is a difference from, `SpawnHealth`'s unfriendly branch from the
   class and the skill alone, so the client's mirror, whose flags and start health may differ from
   the server's actor, computes the same one.
@@ -403,7 +409,9 @@ contract](design.md#61-sounds-and-the-derivation-contract)):
   and a client it is culled for gets a `StopSound` for that slot (`ComputeCulledSoundStopsLoop`),
   so no client keeps a loop the server has cut.
 - `SoundEventsCarry`: whether `BroadcastActorSound` takes an actor's sounds, a net id's from level
-  2 with `fua_snap_soundevents` on, so `PlayBounceSound` doesn't play a bounce's sound twice.
+  2 with `fua_snap_soundevents` on, so `PlayBounceSound` doesn't play a bounce's sound twice. Not
+  while its animation still goes legacy (`SuppressesLegacyAnim`, `ComputeSoundsGoAsEvents`): the
+  client copy told it plays those sounds, as a rocket fired point-blank explodes there.
 - `SoundTaken`: whether `BroadcastActorSound` took a sound on that actor and channel this tic, so
   `A_PlaySound`'s, `A_PlaySoundEx`'s and `A_StartSound`'s own loop `SoundActor`, which would
   arrive second and play nothing, is left unsent.

@@ -4,7 +4,7 @@ import { Buffer } from "node:buffer";
 
 // [rc4l] The p-codes templates use, numbered as in p_acs.h; ACS0 writes every code and argument as a 32-bit word.
 export const PCD = { TERMINATE: 1, PUSHNUMBER: 3, LSPEC1: 4, ADD: 14, MODULUS: 18, EQ: 19, LT: 21, LE: 23, GE: 24, ASSIGNSCRIPTVAR: 25, ASSIGNMAPVAR: 26, INCSCRIPTVAR: 46, PUSHMAPVAR: 29, INCMAPVAR: 47, GOTO: 52,
-  IFGOTO: 53, DROP: 54, DELAY: 55, DELAYDIRECT: 56, IFNOTGOTO: 79, BEGINPRINT: 85, ENDPRINT: 86, PRINTSTRING: 87, CONSOLECOMMAND: 134,
+  IFGOTO: 53, DROP: 54, DELAY: 55, DELAYDIRECT: 56, IFNOTGOTO: 79, PUSHMAPARRAY: 207, BEGINPRINT: 85, ENDPRINT: 86, PRINTSTRING: 87, CONSOLECOMMAND: 134,
   MOREHUDMESSAGE: 159, OPTHUDMESSAGE: 160, ENDHUDMESSAGE: 161, ENDHUDMESSAGEBOLD: 162, SETHUDSIZE: 254, GETSCREENWIDTH: 250, GETSCREENHEIGHT: 251, GETCVAR: 255,
   GETSECTORFLOORZ: 261, GETSECTORCEILINGZ: 262, GETLEVELINFO: 265, GETPLAYERINFO: 326, SETACTORSTATE: 334, GETSECTORLIGHTLEVEL: 281, THINGCOUNTSECTOR: 342, THINGCOUNTNAMESECTOR: 343, SETCAMERATOTEXTURE: 269, ENDLOG: 270, THINGCOUNTNAME: 288, PRINTNUMBER: 88, SETMUGSHOTSTATE: 341, CHECKPLAYERCAMERA: 344, CALLFUNC: 351, SETFONT: 165, CHANGESKY: 266,
   TIMER: 93, TAKEINVENTORY: 145, CHECKINVENTORY: 147, DIVIDE: 17, CHANGEFLOORDIRECT: 66, SETLINETEXTURE: 97, SETACTORPROPERTY: 245, GETACTORPROPERTY: 246, THINGCOUNT: 59, TAGSTRING: 225, PUSHWORLDARRAY: 226, GIVEINVENTORY: 143,
@@ -42,14 +42,15 @@ const scriptType = (s) => s.type ?? ((s.open ?? true) ? SCRIPT.OPEN : SCRIPT.CLO
 // [Doruk-Aksoy] A script may also give its `type` and `flags`; with any flags, or `enhanced` as a library is compiled, the lump is ACSE, since ACS0 has nowhere to keep them.
 // [rc4l] A script given a `name` in place of a number is named, which also makes the lump ACSE, its name in SNAM.
 // [Doruk-Aksoy] A script's `code` may be a function of the word it starts at, so its jumps land in its own code wherever it lies.
-export function acsScripts(given, strings = [], { enhanced = false } = {}) {
+// [Doruk-Aksoy] `arrays` lists map arrays as { mapvar, size }, written to ARAY, which also makes the lump ACSE.
+export function acsScripts(given, strings = [], { enhanced = false, arrays = [] } = {}) {
   let start = 0;
   const scripts = given.map((s) => {
     const code = typeof s.code === "function" ? s.code(start) : s.code;
     start += code.length;
     return { ...s, code };
   });
-  if (enhanced || scripts.some((s) => s.flags || s.name)) return acseScripts(scripts, strings);
+  if (enhanced || arrays.length || scripts.some((s) => s.flags || s.name)) return acseScripts(scripts, strings, arrays);
   const code = scripts.flatMap((s) => s.code);
   const strBytes = strings.map((s) => Buffer.from(`${s}\0`, "latin1"));
   const strStart = 8 + 4 * code.length;
@@ -94,7 +95,7 @@ export function objectScripts(buf) {
 }
 
 // [Doruk-Aksoy] The same scripts as an ACSE lump: the code, then SPTR (each script's number, type and address), SFLG (each flagged script's flags) and STRL (the strings, their offsets from the table's start), as FBehavior reads them.
-function acseScripts(scripts, strings) {
+function acseScripts(scripts, strings, arrays = []) {
   const code = scripts.flatMap((s) => s.code);
   const chunk = (id, data) => {
     const size = Buffer.alloc(4);
@@ -131,7 +132,11 @@ function acseScripts(scripts, strings) {
   const header = Buffer.alloc(8);
   header.write("ACSE", 0, "latin1");
   header.writeInt32LE(8 + codeBytes.length, 4);
-  return Buffer.concat([header, codeBytes, chunk("SPTR", sptr), chunk("SFLG", sflg), chunk("STRL", strl), ...(names.length ? [chunk("SNAM", table(names, 0, 1))] : [])]);
+  // [Doruk-Aksoy] ARAY: each map array's map variable and size, two words apiece.
+  const aray = Buffer.alloc(8 * arrays.length);
+  arrays.forEach((a, i) => { aray.writeInt32LE(a.mapvar, 8 * i); aray.writeInt32LE(a.size, 8 * i + 4); });
+  return Buffer.concat([header, codeBytes, chunk("SPTR", sptr), chunk("SFLG", sflg), chunk("STRL", strl), ...(names.length ? [chunk("SNAM", table(names, 0, 1))] : []),
+    ...(arrays.length ? [chunk("ARAY", aray)] : [])]);
 }
 
 // [rc4l] The words that call action special `special` with up to five arguments, as `Special(a, b, c)` compiles.

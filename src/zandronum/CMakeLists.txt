@@ -320,13 +320,6 @@ endif( )
 find_package( BZip2 )
 find_package( JPEG )
 find_package( ZLIB )
-# GME
-find_path( GME_INCLUDE_DIR gme/gme.h )
-find_library( GME_LIBRARIES gme )
-mark_as_advanced( GME_INCLUDE_DIR GME_LIBRARIES )
-FIND_PACKAGE_HANDLE_STANDARD_ARGS( GME
-	REQUIRED_VARS GME_LIBRARIES GME_INCLUDE_DIR
-)
 
 if( MSVC )
 	# Eliminate unreferenced functions and data
@@ -405,7 +398,6 @@ set( CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} ${DEB_C_FLAGS} -D_DEBUG" )
 option(FORCE_INTERNAL_ZLIB "Use internal zlib")
 option(FORCE_INTERNAL_JPEG "Use internal jpeg")
 option(FORCE_INTERNAL_BZIP2 "Use internal bzip2")
-option(FORCE_INTERNAL_GME "Use internal gme" ON)
 
 # [rc4l] Matches UZDoom's option of the same name. brightmaps.pk3 is derived from
 # commercial id/Raven/Rogue artwork, so a commercial standalone game must build with
@@ -442,14 +434,42 @@ else( BZIP2_FOUND AND NOT FORCE_INTERNAL_BZIP2 )
 	set( BZIP2_LIBRARY bz2 )
 endif( BZIP2_FOUND AND NOT FORCE_INTERNAL_BZIP2 )
 
-if( GME_FOUND AND NOT FORCE_INTERNAL_GME )
-	message( STATUS "Using system gme library ${GME_INCLUDE_DIR}" )
-else( GME_FOUND AND NOT FORCE_INTERNAL_GME )
-	message( STATUS "Using internal gme library" )
-	add_subdirectory( game-music-emu )
-	set( GME_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/game-music-emu" )
-	set( GME_LIBRARIES gme )
-endif( GME_FOUND AND NOT FORCE_INTERNAL_GME )
+# [Doruk-Aksoy] UZDoom's music system plays every song (deps/zmusic/VENDORED.md), linked into every build so no music code needs a stub.
+if( SERVERONLY )
+	# [Doruk-Aksoy] A dedicated server plays no song, so its copy links no ALSA, libsndfile or mpg123 that a server image would have to carry.
+	set( CMAKE_DISABLE_FIND_PACKAGE_ALSA TRUE )
+	set( CMAKE_DISABLE_FIND_PACKAGE_SndFile TRUE )
+	set( CMAKE_DISABLE_FIND_PACKAGE_MPG123 TRUE )
+else()
+	find_package( SndFile )
+	find_package( MPG123 )
+	# [Doruk-Aksoy] ZMusic links these two targets, made here from the engine's own libraries so it never loads them at run time.
+	if( SNDFILE_FOUND )
+		add_library( SndFile::sndfile INTERFACE IMPORTED GLOBAL )
+		set_target_properties( SndFile::sndfile PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${SNDFILE_INCLUDE_DIRS}" INTERFACE_LINK_LIBRARIES "${SNDFILE_LIBRARIES}" )
+	endif()
+	if( MPG123_FOUND )
+		add_library( mpg123 INTERFACE IMPORTED GLOBAL )
+		set_target_properties( mpg123 PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${MPG123_INCLUDE_DIR}" INTERFACE_LINK_LIBRARIES "${MPG123_LIBRARIES}" )
+	endif()
+endif()
+set( DYN_SNDFILE OFF CACHE BOOL "" FORCE )
+set( DYN_MPG123 OFF CACHE BOOL "" FORCE )
+set( BUILD_SHARED_LIBS OFF )
+# [Doruk-Aksoy] ZMusic picks fast math per target itself, so it builds without the engine's /fp:fast, as in UZDoom, and its synths render the same samples.
+set( ZX_SAVED_C_FLAGS "${CMAKE_C_FLAGS}" )
+set( ZX_SAVED_CXX_FLAGS "${CMAKE_CXX_FLAGS}" )
+string( REPLACE "/fp:fast" "" CMAKE_C_FLAGS "${CMAKE_C_FLAGS}" )
+string( REPLACE "/fp:fast" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}" )
+add_subdirectory( "${CMAKE_SOURCE_DIR}/../../deps/zmusic" "${CMAKE_BINARY_DIR}/zmusic" EXCLUDE_FROM_ALL )
+set( CMAKE_C_FLAGS "${ZX_SAVED_C_FLAGS}" )
+set( CMAKE_CXX_FLAGS "${ZX_SAVED_CXX_FLAGS}" )
+# [Doruk-Aksoy] DUMB carries its own copy of libvorbis' lpc.c, renamed here so it never clashes with the vorbis that libsndfile links.
+target_compile_definitions( dumb PRIVATE vorbis_lpc_from_data=zmusic_dumb_lpc_from_data vorbis_lpc_predict=zmusic_dumb_lpc_predict )
+unset( BUILD_SHARED_LIBS )
+unset( CMAKE_DISABLE_FIND_PACKAGE_ALSA )
+unset( CMAKE_DISABLE_FIND_PACKAGE_SndFile )
+unset( CMAKE_DISABLE_FIND_PACKAGE_MPG123 )
 
 set( LZMA_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/lzma/C" )
 
@@ -480,7 +500,6 @@ endif()
 add_subdirectory( sqlite )
 add_subdirectory( lzma )
 add_subdirectory( tools )
-add_subdirectory( dumb )
 add_subdirectory( gdtoa )
 
 # [rc4l] sentry-native crash reporting -> our self-hosted GlitchTip. Built with the inproc

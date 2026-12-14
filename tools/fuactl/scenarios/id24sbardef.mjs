@@ -1,7 +1,7 @@
 // [Doruk-Aksoy] ID24 SBARDEF status bars (features/id24-sbardef), ours only since UZDoom has none: exit 0 when the status bar draws each of its
 // elements where the lump and its alignment put them, a number in its font's glyphs and a percent with its sign, children from their parent's
 // place, an animation stepping through its frames, and each element only while its conditions hold (an item, a weapon owned and selected, the
-// selected weapon's ammo, the session, the feature level and the HUD mode); when the fullscreen HUD draws the second bar in the 320x200 screen
+// selected weapon's ammo, ID24's fuel by its own number, the session, the feature level and the HUD mode); when the fullscreen HUD draws the second bar in the 320x200 screen
 // and no HUD the empty third; when a client of a netgame draws its own bar as a cooperative one; when a later SBARINFO keeps its own bar; and
 // when a lump the spec calls an error says why and leaves the game's bar. The build before knows no SBARDEF.
 //
@@ -23,12 +23,15 @@ const WALL = () => ({ side: { texturemiddle: "STARTAN2" } });
 // where it is not centred. The number font's 0 is 6 wide and its 1 only 4, so the mono font steps by 6 and the proportional one does not.
 export const PATCHES = {
   ZXBAR: [320, 32], ZXKEY: [5, 7], ZXGUN: [10, 6, 2, 1], ZXCHILD: [3, 3], ZXANIA: [4, 4], ZXANIB: [4, 4], ZXSOLO: [4, 4], ZXCOOP: [4, 4],
-  ZXHUD: [4, 4], ZXDEH: [4, 4], ZXNODEH: [4, 4], ZXFULL: [20, 10], ZXMINUS: [6, 8], ZXPRCNT: [8, 8],
+  ZXHUD: [4, 4], ZXDEH: [4, 4], ZXNODEH: [4, 4], ZXFUEL: [4, 4], ZXFULL: [20, 10], ZXMINUS: [6, 8], ZXPRCNT: [8, 8],
   ...Object.fromEntries([...Array(10).keys()].map((d) => [`ZXNUM${d}`, [d === 1 ? 4 : 6, 8]])),
 };
 
 // [Doruk-Aksoy] Palette indices: the bar blue and the fullscreen mark green, so a picture can find each; the rest red.
 export const COLOURS = { ZXBAR: 200, ZXFULL: 112 };
+
+// [Doruk-Aksoy] ID24's DeHackEd number for its fuel, 0x90000000, which id24res.wad's bar asks for.
+export const ID24_FUEL = 0x90000000 | 0;
 
 const el = (type, body) => ({ [type]: { x: 0, y: 0, alignment: 0, tranmap: null, translation: null, conditions: null, children: null, ...body } });
 const when = (condition, param) => [{ condition, param }];
@@ -55,6 +58,8 @@ export const SBARDEF = {
         el("graphic", { x: 140, y: 20, patch: "ZXHUD", conditions: when(18, 0) }),
         el("graphic", { x: 150, y: 20, patch: "ZXDEH", conditions: when(12, 7) }),
         el("graphic", { x: 160, y: 20, patch: "ZXNODEH", conditions: when(13, 7) }),
+        el("graphic", { x: 170, y: 20, patch: "ZXFUEL", conditions: when(5, ID24_FUEL) }),
+        el("number", { x: 120, y: 3, font: "Mono", type: 3, param: ID24_FUEL, maxlength: 3 }),
         el("facebackground", { x: 143, y: 1, conditions: when(15, 0) }),
         el("face", { x: 143 }),
       ] },
@@ -73,7 +78,11 @@ export const START = [
   ["ZXBAR", 0, 168], ["ZXNUM1", 72, 171], ["ZXNUM0", 78, 171], ["ZXNUM0", 84, 171], ["ZXNUM0", 200, 171], ["ZXPRCNT", 206, 171],
   ["ZXNUM5", 28, 188], ["ZXNUM0", 34, 188], ["ZXNUM0", 60, 188], ["ZXCHILD", 13, 175], ["ZXSOLO", 100, 188], ["ZXHUD", 140, 188], ["ZXDEH", 150, 188],
 ];
-export const START_ABSENT = ["ZXKEY", "ZXGUN", "ZXCOOP", "ZXNODEH", "STFBANY", "ZXFULL"];
+export const START_ABSENT = ["ZXKEY", "ZXGUN", "ZXCOOP", "ZXNODEH", "ZXFUEL", "STFBANY", "ZXFULL"];
+
+// [Doruk-Aksoy] A pistol on ID24's fuel, so the selected weapon's ammo is fuel without the Incinerator's sprites.
+export const FUEL_GUN = "ACTOR ZXFuelGun : Pistol\n{\n\tWeapon.AmmoType \"ID24Fuel\"\n\tWeapon.AmmoGive 0\n}\n";
+export const FUEL = 25;
 
 // [Doruk-Aksoy] After a blue card, green armor and a shotgun taken up: the key, 100% armor in the proportional font, and both shotgun marks.
 export const GEARED = [["ZXKEY", 239, 171], ["ZXNUM1", 200, 171], ["ZXNUM0", 204, 171], ["ZXNUM0", 210, 171], ["ZXPRCNT", 216, 171], ["ZXGUN", 248, 177], ["ZXGUN", 275, 175]];
@@ -96,6 +105,7 @@ export function buildSbarDefPk3({ sbardef = SBARDEF, sbarinfo = false } = {}) {
     { name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", m)) },
     ...pictures,
     { name: "sbardef.json", data: json(sbardef) },
+    { name: "decorate.txt", data: FUEL_GUN },
     ...(sbarinfo ? [{ name: "sbarinfo.txt", data: SBARINFO }] : []),
   ]);
 }
@@ -187,6 +197,19 @@ async function judgeAnimation(c) {
   return seen.has("ZXANIA") && seen.has("ZXANIB") ? [] : [`the animation at 300,188 showed ${[...seen].join(",") || "nothing"}, not both ZXANIA and ZXANIB`];
 }
 
+// [Doruk-Aksoy] With ID24's fuel taken up and a weapon on it selected: its icon, its number as the selected ammo type, and its count.
+async function judgeFuel(c) {
+  for (const cmd of [`give ID24Fuel ${FUEL}`, "give ZXFuelGun", "use ZXFuelGun"]) await cap.exec(c, cmd);
+  await cap.waitTics(c, 60);
+  const r = await report(c);
+  const what = "with ID24's fuel selected";
+  const faults = judgeDraws(r, { bar: 0, want: [["ZXFUEL", 170, 188]], what });
+  if (r.facts && r.facts.ammotype !== ID24_FUEL) faults.push(`${what}: ammo type ${r.facts.ammotype}, not ${ID24_FUEL}`);
+  const count = glyphsAt(r, 120, 140, 171).map((n) => n.slice(-1)).join("");
+  if (count !== String(FUEL)) faults.push(`${what}: the fuel count reads ${count || "nothing"}, not ${FUEL}`);
+  return faults;
+}
+
 async function judgeOffline(c, label) {
   await cap.exec(c, "screenblocks 10");
   await cap.waitTics(c, 5);
@@ -203,6 +226,7 @@ async function judgeOffline(c, label) {
   if (geared.facts && (geared.facts.weapon !== 2 || geared.facts.slot !== 3 || geared.facts.ammotype !== 1)) faults.push(`with the shotgun up: weapon ${geared.facts.weapon} slot ${geared.facts.slot} ammo ${geared.facts.ammotype}, not 2, 3 and 1`);
   const selected = glyphsAt(geared, 0, 41, 188), shells = glyphsAt(geared, 60, 80, 188);
   if (!shells.length || selected.join() !== shells.join()) faults.push(`the selected weapon's ammo reads ${selected.join("") || "nothing"} where the shells read ${shells.join("") || "nothing"}`);
+  faults.push(...await judgeFuel(c));
   await cap.exec(c, "screenblocks 11");
   await cap.waitTics(c, 5);
   faults.push(...judgeDraws(await report(c), { bar: 1, want: FULLSCREEN, only: true, what: "the fullscreen HUD" }));
