@@ -272,11 +272,23 @@ TEST(SnapshotAnim, ARunsSlackStaysUnderItsStatesStay)
 // slack either way, and any entry of a state that never ends.
 TEST(SnapshotAnim, AResyncsEntryIsItsOwnOnlyWithinItsStay)
 {
-	EXPECT_TRUE(ComputeMsSameRun(100, 108, 4));
-	EXPECT_TRUE(ComputeMsSameRun(108, 100, 4));
-	EXPECT_FALSE(ComputeMsSameRun(100, 109, 4)) << "a loop's earlier entry";
-	EXPECT_FALSE(ComputeMsSameRun(109, 100, 4));
-	EXPECT_TRUE(ComputeMsSameRun(0, 1000, -1));
+	EXPECT_TRUE(ComputeMsSameRun(100, 108, 4, 0));
+	EXPECT_TRUE(ComputeMsSameRun(108, 100, 4, 0));
+	EXPECT_FALSE(ComputeMsSameRun(100, 109, 4, 0)) << "a loop's earlier entry";
+	EXPECT_FALSE(ComputeMsSameRun(109, 100, 4, 0));
+	EXPECT_TRUE(ComputeMsSameRun(0, 1000, -1, 0));
+	EXPECT_TRUE(ComputeMsSameRun(0, 1000, -1, 4)) << "a state that never ends has no lap";
+}
+
+// [Kaori-Chani] A resync's entry a lap of its state's loop from the record's is the lap before, as
+// A_Tracer's two 2-tic states enter each 4 tics, so the record's state runs on its own tic.
+TEST(SnapshotAnim, AResyncsEntryALapBeforeIsAnotherVisit)
+{
+	EXPECT_FALSE(ComputeMsSameRun(529, 533, 2, 4)) << "the tracer's state 1, a lap before";
+	EXPECT_FALSE(ComputeMsSameRun(533, 529, 2, 4));
+	EXPECT_TRUE(ComputeMsSameRun(532, 533, 2, 4)) << "a tic off, the same visit";
+	EXPECT_TRUE(ComputeMsSameRun(530, 533, 2, 4)) << "under a lap";
+	EXPECT_TRUE(ComputeMsSameRun(100, 104, 4, 0)) << "no loop, as before";
 }
 
 // [Kaori-Chani] An entry by its place, 0 the newest.

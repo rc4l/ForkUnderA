@@ -1100,6 +1100,21 @@ static int ms_BehindTicsLeft(const AActor* pActor)
 	return (StateJumpTargets(pActor->state, pActor->GetClass(), target, 1) > 0) ? pActor->tics : 0;
 }
 
+// [Kaori-Chani] The tics p's default chain takes to enter it again, 0 where it doesn't come back.
+static int ms_Lap(const FState* p)
+{
+	int tics = (p != NULL) ? p->Tics : 0;
+	const FState* q = (p != NULL) ? p->GetNextState() : NULL;
+	for (unsigned int n = 0; (n < 64) && (q != NULL) && (q->Tics >= 0); ++n)
+	{
+		if (q == p)
+			return tics;
+		tics += q->Tics;
+		q = q->GetNextState();
+	}
+	return 0;
+}
+
 // The note's order, after the terminal hold its callers apply.
 // [Kaori-Chani] A resync writes its entry's place to matched (ComputeMsResyncAt).
 static int ms_Classify(const MsRing& ring, const AActor* pActor, const FState* pWire, int recTic,
@@ -1110,8 +1125,8 @@ static int ms_Classify(const MsRing& ring, const AActor* pActor, const FState* p
 	const int longest = (pWire->Tics < 0) ? -1 : (pWire->Tics + pWire->TicRange);
 	matched = ComputeMsResyncAt(ring, pWire, longest, recTic);
 	// [Kaori-Chani] Only the record's own entry, not one a loop made before (ComputeMsSameRun).
-	if ((matched >= 0)
-		&& ComputeMsSameRun(ComputeMsEntryAt(ring, (unsigned int)matched).clock, entryTic, longest))
+	if ((matched >= 0) && ComputeMsSameRun(ComputeMsEntryAt(ring, (unsigned int)matched).clock,
+		entryTic, longest, ms_Lap(pWire)))
 		return MS_RESYNC;
 	matched = -1;
 	if (ms_Reaches(pActor->state, ms_BehindTicsLeft(pActor), pWire, age + SNAP_MS_BEHIND))

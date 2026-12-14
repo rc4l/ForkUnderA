@@ -230,7 +230,8 @@ special expression. For a spawner class each mirror keeps a ring of the states i
 (`ComputeMsPush`, in `anim_compute`), which classifies a record's state change as a seed, a resync,
 behind, undecidable or a jump. A resync's entry (`ComputeMsResyncAt`, read by its place with
 `ComputeMsEntryAt`) must be made within the state's longest stay and 4 tics of the record's
-server tic (`ComputeMsSameRun`), as a loop's earlier entry of it is another visit.
+server tic, and under a lap of the state's own loop, the tics its default chain takes to enter
+it again (`ComputeMsSameRun`), as a loop's earlier entry of it is another visit.
 Every verdict but a seed runs the new state's spawners on arrival,
 and those of the states the record's age walks it into, owed the record's age up to 8 tics, with
 the mirror placed where it was then; a mirror behind first enters the default chain's states it

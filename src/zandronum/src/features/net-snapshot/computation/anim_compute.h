@@ -110,8 +110,8 @@ inline bool ComputeMsResync(const SnapMsRing<State> & ring,
 }
 
 // [Kaori-Chani] Whether a resync's entry, made on server tic clock, is the record's own on
-// recClock, not one a loop made before: within the state's longest stay and the slack.
-bool ComputeMsSameRun(int clock, int recClock, int longest);
+// recClock, not a loop's earlier one: within the state's longest stay and the slack, under its lap.
+bool ComputeMsSameRun(int clock, int recClock, int longest, int lap);
 
 // The oldest entry, of a ring that must not be empty.
 template <typename State>
