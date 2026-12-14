@@ -58,6 +58,7 @@
 #include "features/decorate-uzdoom/decorateexpr.h"
 #include "features/decorate-uzdoom/computation/stateusage_compute.h"
 #include "features/decorate-blocks/blocks.h"
+#include "features/decorate-methods/methods.h"
 #include "a_pickups.h"
 #include "version.h"
 #include "templates.h"
@@ -497,6 +498,14 @@ do_stop:
 					PSymbolActionFunction *afd = static_cast<PSymbolActionFunction *>(sym);
 					state.SetAction(afd, false);
 					state.ParameterIndex = ParseActionParameters(sc, bag.Info->Class, afd, statestring, bag.statedef.GetStateCount());
+					goto endofstate;
+				}
+				// [Doruk-Aksoy] features/decorate-methods: an Actor method as the frame's action, as UZDoom's DECORATE calls one.
+				const FName methodname(sc.String);	// [Doruk-Aksoy] funcname is None for a name no table has created yet.
+				if (zx::decorateuzdoom::IsActorMethodName(methodname))
+				{
+					sc.UnGet();
+					zx::decorateblocks::ParseCallState(sc, bag.Info->Class, state, !zx::decoratemethods::IsVoidMethod(methodname));
 					goto endofstate;
 				}
 				sc.ScriptError("Invalid state parameter %s\n", sc.String);

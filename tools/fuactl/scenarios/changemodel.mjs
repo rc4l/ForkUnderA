@@ -5,7 +5,7 @@ import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { encodePNG } from "../src/pngcore.mjs";
 import { runScenarioIfMain, MUTE } from "../src/template.mjs";
 import { prismObj } from "./objmodel.mjs";
-import { actorDef } from "./decorateuzdoom.mjs";
+import { actorDef } from "../src/decoratechecks.mjs";
 
 const MODEL = 'A_ChangeModel("", 0, "models/", "wide.obj")';
 // [Doruk-Aksoy] Each case's actor runs its change once it is spawned; MAP02 stands the unchanged prism in each place.

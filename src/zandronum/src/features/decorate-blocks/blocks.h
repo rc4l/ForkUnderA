@@ -25,6 +25,9 @@ bool InBlock();
 // [Doruk-Aksoy] A frame's { } block, its '{' just read: parsed through its '}' and made the frame's action, an empty one being none.
 void ParseBlockState(FScanner &sc, PClass *cls, FState &state);
 
+// [Doruk-Aksoy] A method call as a frame's action, its name not yet read: run as a block that returns what the call gives, when it gives anything.
+void ParseCallState(FScanner &sc, PClass *cls, FState &state, bool givesValue);
+
 // [Doruk-Aksoy] An action function named in a block, its arguments parsed as the frame parser parses them, or nullptr for any other name.
 FxExpression *ParseActionCall(FScanner &sc, const PClass *cls, FName name);
 

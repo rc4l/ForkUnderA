@@ -1,0 +1,367 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Doruk-Aksoy
+
+#include "features/decorate-methods/methods.h"
+
+#include <cstddef>
+#include <vector>
+
+#include "actor.h"
+#include "cmdlib.h"
+#include "i_system.h"
+#include "info.h"
+#include "s_sound.h"
+#include "tarray.h"
+#include "v_palette.h"
+#include "v_video.h"
+#include "thingdef/thingdef.h"
+#include "features/decorate-methods/methodtable.h"
+#include "features/decorate-methods/computation/methodsig_compute.h"
+
+namespace zx { namespace decoratemethods {
+
+ExpVal IntResult(int v)
+{
+	ExpVal r;
+	r.Type = VAL_Int;
+	r.Int = v;
+	return r;
+}
+
+ExpVal FloatResult(double v)
+{
+	ExpVal r;
+	r.Type = VAL_Float;
+	r.Float = v;
+	return r;
+}
+
+ExpVal ObjectResult(const void *v)
+{
+	ExpVal r;
+	r.Type = VAL_Object;
+	r.pointer = const_cast<void *>(v);
+	return r;
+}
+
+ExpVal StateResult(FState *v)
+{
+	ExpVal r;
+	r.Type = VAL_State;
+	r.pointer = v;
+	return r;
+}
+
+FState *MethodArgs::State(AActor *self, unsigned i, bool exact) const
+{
+	if (v[i].Type == VAL_State)
+		return v[i].GetState();
+	const FString label = v[i].GetString();
+	if (label.IsEmpty() || label.CompareNoCase("None") == 0 || self == NULL)
+		return NULL;
+	return self->GetClass()->ActorInfo->FindStateByString(label.GetChars(), exact);
+}
+
+namespace {
+
+const MethodTable *const kTables[] = {
+	&kValueMethods,
+};
+
+struct Method
+{
+	const MethodEntry *entry;
+	MethodSignature sig;
+};
+
+struct Registry
+{
+	std::vector<Method> methods;
+	TMap<FName, unsigned> byName;
+};
+
+// [Doruk-Aksoy] Every table's declarations, parsed once; a declaration DECORATE could not call is this feature's own mistake.
+const Registry &GetRegistry()
+{
+	static Registry registry;
+	static bool built = false;
+	if (built)
+		return registry;
+	built = true;
+	for (const MethodTable *table : kTables)
+	{
+		for (size_t i = 0; i < table->count; i++)
+		{
+			Method m;
+			m.entry = &table->entries[i];
+			m.sig = ComputeMethodSignature(m.entry->declaration);
+			if (!m.sig.ok || !ComputeCallableFromDecorate(m.sig) || m.sig.params.size() > kMaxMethodArgs)
+				I_Error("decorate-methods: '%s' is no DECORATE method (%s)", m.entry->declaration, m.sig.error.c_str());
+			registry.byName[FName(m.sig.name.c_str())] = unsigned(registry.methods.size());
+			registry.methods.push_back(m);
+		}
+	}
+	return registry;
+}
+
+const Method *FindMethod(FName name)
+{
+	const Registry &registry = GetRegistry();
+	const unsigned *index = registry.byName.CheckKey(name);
+	return index != NULL ? &registry.methods[*index] : NULL;
+}
+
+const MethodParam *ParamOf(FName name, unsigned index)
+{
+	const Method *m = FindMethod(name);
+	return m != NULL && index < m->sig.params.size() ? &m->sig.params[index] : NULL;
+}
+
+ExpVal Zero(ExpValType type)
+{
+	ExpVal r;
+	r.pointer = NULL;
+	r.Type = type;
+	return r;
+}
+
+// [Doruk-Aksoy] A word's colour, as a colour parameter of an action function reads it.
+int ColorOf(const FString &text)
+{
+	if (text.CompareNoCase("none") == 0)
+		return -1;
+	if (text.IsEmpty())
+		return 0;
+	const int c = V_GetColor(NULL, text.GetChars());
+	return MAKEARGB(1, RPART(c), GPART(c), BPART(c));
+}
+
+const PClass *ClassNamed(const std::string &name)
+{
+	const PClass *cls = PClass::FindClass(name.c_str());
+	return cls != NULL ? cls : RUNTIME_CLASS(AActor);
+}
+
+// [Doruk-Aksoy] A word or default given as text, made the value a parameter of this kind holds.
+ExpVal FromText(const MethodParam &p, const FString &text)
+{
+	ExpVal r;
+	switch (p.kind)
+	{
+	case kKindSound:
+		r.Type = VAL_Sound;
+		r.Int = S_FindSound(text.GetChars());
+		return r;
+	case kKindColor:
+		r.Type = VAL_Color;
+		r.Int = ColorOf(text);
+		return r;
+	case kKindClass:
+		r.Type = VAL_Class;
+		r.pointer = text.IsEmpty() || text.CompareNoCase("None") == 0 ? NULL : const_cast<PClass *>(PClass::FindClass(text.GetChars()));
+		return r;
+	case kKindString:
+		r.Type = VAL_String;
+		r.String = text;
+		return r;
+	default:
+		r.Type = VAL_Name;
+		r.Int = FName(text.GetChars());
+		r.String = text;
+		return r;
+	}
+}
+
+class FxMethodCall : public FxGlobalFunctionCall
+{
+	const Method *M;
+	ExpVal Defaults[kMaxMethodArgs];
+
+	// [Doruk-Aksoy] An argument made the kind its parameter takes, or NULL after an error.
+	FxExpression *Coerce(FxExpression *x, const MethodParam &p, unsigned i, FCompileContext &ctx)
+	{
+		const int t = x->ValueType.Type;
+		const bool constantText = x->isConstant() && (t == VAL_Name || t == VAL_String);
+		const char *wanted = NULL;
+		switch (p.kind)
+		{
+		case kKindBool:
+			if (x->ValueType.isNumeric() || x->ValueType.isPointer())
+				return x;
+			wanted = "a number";
+			break;
+		case kKindInt:
+		case kKindFloat:
+			if (x->ValueType.isNumeric())
+				return x;
+			wanted = "a number";
+			break;
+		case kKindName:
+		case kKindString:
+			if (t == VAL_Name || t == VAL_String)
+				return x;
+			wanted = "a name";
+			break;
+		case kKindSound:
+		case kKindColor:
+			if (t == (p.kind == kKindSound ? VAL_Sound : VAL_Color))
+				return x;
+			if (constantText)
+			{
+				FxExpression *made = new FxConstant(FromText(p, x->EvalExpression(NULL).GetString()), x->ScriptPosition);
+				delete x;
+				return made;
+			}
+			wanted = p.kind == kKindSound ? "a sound" : "a colour";
+			break;
+		case kKindClass:
+			if (t == VAL_Class)
+				return x;
+			if (t == VAL_Name)
+				return (new FxClassTypeCast(ClassNamed(p.typeName), x))->Resolve(ctx);
+			wanted = "a class name";
+			break;
+		case kKindStateLabel:
+			if (t == VAL_State || t == VAL_Name || t == VAL_String)
+				return x;
+			wanted = "a state label";
+			break;
+		default:
+			wanted = "something DECORATE cannot give";
+			break;
+		}
+		ScriptPosition.Message(MSG_ERROR, "%s expects %s for parameter %u", Name.GetChars(), wanted, i + 1);
+		delete x;
+		return NULL;
+	}
+
+	// [Doruk-Aksoy] A parameter's default as a value, false after an error.
+	bool DefaultOf(const MethodParam &p, ExpVal *out)
+	{
+		switch (p.defaultKind)
+		{
+		case kDefaultNumber:
+			*out = p.kind == kKindFloat ? FloatResult(p.number) : IntResult(int(p.number));
+			return true;
+		case kDefaultText:
+			*out = FromText(p, p.text.c_str());
+			return true;
+		case kDefaultNull:
+			*out = Zero(p.kind == kKindClass ? VAL_Class : p.kind == kKindStateLabel || p.kind == kKindState ? VAL_State : VAL_Object);
+			return true;
+		case kDefaultConstant:
+		{
+			// [Doruk-Aksoy] Actor's own constants, so a mod's class constant of the same name cannot change a default.
+			FCompileContext ctx(RUNTIME_CLASS(AActor), true);
+			FxExpression *x = (new FxIdentifier(FName(p.text.c_str()), ScriptPosition))->Resolve(ctx);
+			if (x == NULL || !x->isConstant())
+			{
+				delete x;
+				ScriptPosition.Message(MSG_ERROR, "%s: no constant %s for its default", Name.GetChars(), p.text.c_str());
+				return false;
+			}
+			*out = x->EvalExpression(NULL);
+			delete x;
+			return true;
+		}
+		default:
+			*out = Zero(VAL_Int);
+			return true;
+		}
+	}
+
+public:
+	FxMethodCall(FName name, FArgumentList *args, const FScriptPosition &pos, const Method *m)
+	: FxGlobalFunctionCall(name, args, pos), M(m)
+	{
+	}
+
+	FxExpression *Resolve(FCompileContext &ctx)
+	{
+		CHECKRESOLVED();
+		const MethodSignature &sig = M->sig;
+		if (!ResolveArgs(ctx, unsigned(ComputeMethodMinArgs(sig)), unsigned(ComputeMethodMaxArgs(sig)), false))
+			return NULL;
+		const unsigned count = ArgList != NULL ? ArgList->Size() : 0;
+		for (unsigned i = 0; i < count; i++)
+		{
+			FxExpression *x = Coerce((*ArgList)[i], sig.params[i], i, ctx);
+			(*ArgList)[i] = x;
+			if (x == NULL)
+			{
+				delete this;
+				return NULL;
+			}
+		}
+		for (unsigned i = count; i < sig.params.size(); i++)
+		{
+			if (!DefaultOf(sig.params[i], &Defaults[i]))
+			{
+				delete this;
+				return NULL;
+			}
+		}
+		switch (sig.result)
+		{
+		case kKindFloat: ValueType = VAL_Float; break;
+		case kKindName: ValueType = VAL_Name; break;
+		case kKindString: ValueType = VAL_String; break;
+		case kKindSound: ValueType = VAL_Sound; break;
+		case kKindColor: ValueType = VAL_Color; break;
+		case kKindState: ValueType = VAL_State; break;
+		case kKindClass:
+			ValueType = ClassNamed(sig.resultType);
+			break;
+		case kKindObject:
+			ValueType = ClassNamed(sig.resultType);
+			ValueType.Type = VAL_Object;
+			break;
+		default: ValueType = VAL_Int; break;
+		}
+		return this;
+	}
+
+	ExpVal EvalExpression(AActor *self)
+	{
+		if (self == NULL)
+			return Zero(ExpValType(ValueType.Type));
+		MethodArgs a;
+		const unsigned count = ArgList != NULL ? ArgList->Size() : 0;
+		for (unsigned i = 0; i < M->sig.params.size(); i++)
+			a.v[i] = i < count ? (*ArgList)[i]->EvalExpression(self) : Defaults[i];
+		return M->entry->body(self, a);
+	}
+};
+
+} // namespace
+
+bool IsMethodName(FName name)
+{
+	return FindMethod(name) != NULL;
+}
+
+bool IsVoidMethod(FName name)
+{
+	const Method *m = FindMethod(name);
+	return m != NULL && m->sig.result == kKindVoid;
+}
+
+bool ArgumentIsWord(FName name, unsigned index)
+{
+	const Method *m = FindMethod(name);
+	return m != NULL && ComputeArgumentIsWord(m->sig, index);
+}
+
+bool ArgumentIsStateLabel(FName name, unsigned index)
+{
+	const MethodParam *p = ParamOf(name, index);
+	return p != NULL && p->kind == kKindStateLabel;
+}
+
+FxExpression *CreateMethodCall(FName name, FArgumentList *args, const FScriptPosition &pos)
+{
+	const Method *m = FindMethod(name);
+	return m != NULL ? new FxMethodCall(name, args, pos, m) : NULL;
+}
+
+}} // namespace zx::decoratemethods

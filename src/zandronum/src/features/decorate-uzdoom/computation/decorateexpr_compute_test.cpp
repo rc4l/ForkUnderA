@@ -47,6 +47,13 @@ TEST(EqualityKind, TwoPointersCompareByWhatTheyPointAtAndNotWithANumber)
 	EXPECT_EQ(kEqCompareInvalid, ComputeEqualityKind(kEqObject, kEqOther));
 }
 
+TEST(EqualityKind, TwoStatesCompareByWhichStateTheyAreAndNotWithAnActor)
+{
+	EXPECT_EQ(kEqComparePointer, ComputeEqualityKind(kEqState, kEqState));
+	EXPECT_EQ(kEqCompareInvalid, ComputeEqualityKind(kEqState, kEqObject));
+	EXPECT_EQ(kEqCompareInvalid, ComputeEqualityKind(kEqInt, kEqState));
+}
+
 TEST(StateByOffset, CountsOnFromTheFrameWithinTheClassStates)
 {
 	EXPECT_EQ(5, ComputeStateByOffset(3, 2, 10));

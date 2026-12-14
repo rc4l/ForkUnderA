@@ -679,6 +679,8 @@ static SequenceStatement *ParseSequence(FScanner &sc)
 }
 
 static void ZxRunBlock(AActor *self, AActor *stateowner, FState *CallingState, int ParameterIndex, StateCallData *statecall);
+// [Doruk-Aksoy] Makes a parsed body the frame's action, kept with the class's expressions until they resolve.
+static void SetBlockAction(SequenceStatement *body, const BlockParse &parse, const FScriptPosition &pos, PClass *cls, FState &state);
 
 void ParseBlockState(FScanner &sc, PClass *cls, FState &state)
 {
@@ -704,6 +706,43 @@ void ParseBlockState(FScanner &sc, PClass *cls, FState &state)
 		delete body;
 		return;
 	}
+	SetBlockAction(body, parse, pos, cls, state);
+}
+
+void ParseCallState(FScanner &sc, PClass *cls, FState &state, bool givesValue)
+{
+	BlockParse parse;
+	parse.cls = cls;
+	BlockParse *const outer = g_parse;
+	g_parse = &parse;
+	const FScriptPosition pos(sc);
+	SequenceStatement *body = new SequenceStatement;
+	try
+	{
+		FxExpression *call = ParseOpenExpression(sc);
+		if (givesValue)
+		{
+			ReturnStatement *ret = new ReturnStatement(call);
+			parse.returns.Push(ret);
+			body->items.Push(ret);
+		}
+		else
+		{
+			body->items.Push(new ExpressionStatement(call));
+		}
+	}
+	catch (...)
+	{
+		g_parse = outer;
+		delete body;
+		throw;
+	}
+	g_parse = outer;
+	SetBlockAction(body, parse, pos, cls, state);
+}
+
+static void SetBlockAction(SequenceStatement *body, const BlockParse &parse, const FScriptPosition &pos, PClass *cls, FState &state)
+{
 	FxBlock *block = new FxBlock(body, pos);
 	block->calls = parse.calls;
 	block->returns = parse.returns;

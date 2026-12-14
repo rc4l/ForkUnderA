@@ -6,7 +6,7 @@ import { crc32 } from "node:zlib";
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareEachLaunch, MUTE } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
-import { actorDef } from "./decorateuzdoom.mjs";
+import { actorDef } from "../src/decoratechecks.mjs";
 
 export const QUAKER_NUM = 20400;
 // [Doruk-Aksoy] A quake long and wide enough to shake the player's view for the whole check.
