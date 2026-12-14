@@ -5045,10 +5045,12 @@ void zx::netsnapshot::GhostFrame()
 			else ++nFar;
 
 			// A FAR ghost is refreshed only on its rotor phase, its id.
-			// [Kaori-Chani] Or on the frame after a skip, as frames of two tics hold the phase.
+			// [Kaori-Chani] Or at 2 tics and 2 frames since its last, as two-tic frames hold it.
+			const int farTics = (g_mirrorAnimTic != NULL)
+				? (int)(WORD)((WORD)g_mirrorClock - g_mirrorAnimTic[id]) : 0;
 			const int farSince = (g_mirrorAnimFrame != NULL)
 				? (int)(WORD)(g_ghostFrames - g_mirrorAnimFrame[id]) : 0;
-			if ((tier == GTIER_FAR) && ComputeFarSkips((id & 1) != g_cullRotor, farSince))
+			if ((tier == GTIER_FAR) && ComputeFarSkips((id & 1) != g_cullRotor, farTics, farSince))
 				continue;
 		}
 		else

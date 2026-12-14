@@ -585,21 +585,52 @@ TEST(SnapshotAnim, ACatchUpIsCappedAtEightTicsAFrameSince)
 	EXPECT_EQ(0, ComputeAnimCatchUp(0, 3));
 }
 
+// [Kaori-Chani] An off-phase FAR mirror is skipped under 2 tics or under 2 frames since its last
+// advance, and refreshed at 2 of each; one on its phase is never skipped.
+TEST(SnapshotAnim, AnOffPhaseFarMirrorIsSkippedUnderTwoTicsOrTwoFrames)
+{
+	EXPECT_TRUE(ComputeFarSkips(true, 1, 1));
+	EXPECT_TRUE(ComputeFarSkips(true, 1, 5)) << "a high rate's off tic";
+	EXPECT_TRUE(ComputeFarSkips(true, 2, 1)) << "a two-tic lock's frame after an advance";
+	EXPECT_FALSE(ComputeFarSkips(true, 2, 2)) << "two tics and two frames since";
+	EXPECT_FALSE(ComputeFarSkips(true, 6, 3));
+	EXPECT_FALSE(ComputeFarSkips(false, 0, 0)) << "on its phase";
+	EXPECT_FALSE(ComputeFarSkips(false, 1, 1));
+}
+
+// [Kaori-Chani] At four frames a tic an odd FAR mirror is advanced on its own tics' frames alone,
+// half of them, as before c26b, and owes every tic.
+TEST(SnapshotAnim, AtHighRatesAFarMirrorSkipsItsWholeOffTic)
+{
+	const int id = 1;
+	int gametic = 0, lastFrame = 0, lastTic = 0, owed = 0, refreshed = 0;
+	for (int frame = 1; frame <= 400; ++frame)
+	{
+		if ((frame % 4) == 1)
+			++gametic;
+		if (ComputeFarSkips((id & 1) != (gametic & 1), gametic - lastTic, frame - lastFrame))
+			continue;
+		++refreshed;
+		owed += ComputeAnimCatchUp(gametic - lastTic, frame - lastFrame);
+		lastFrame = frame;
+		lastTic = gametic;
+	}
+	EXPECT_EQ(200, refreshed) << "the on tics' frames";
+	EXPECT_EQ(99, lastTic);
+	EXPECT_EQ(99, owed) << "every tic owed";
+}
+
 // [Kaori-Chani] At two tics a frame the tic's parity holds, so an odd FAR mirror on even tics is
 // advanced on alternate frames, two frames apart at most, and owes every tic.
 TEST(SnapshotAnim, AFarMirrorOffItsPhaseIsAdvancedTheFrameAfterASkip)
 {
-	EXPECT_TRUE(ComputeFarSkips(true, 1));
-	EXPECT_FALSE(ComputeFarSkips(true, 2)) << "skipped the frame before";
-	EXPECT_FALSE(ComputeFarSkips(false, 1));
-	EXPECT_FALSE(ComputeFarSkips(false, 0));
 	const int id = 1;
 	int gametic = 0, lastFrame = 0, lastTic = 0, owed = 0, most = 0;
 	for (int frame = 1; frame <= 40; ++frame)
 	{
 		gametic += 2;
 		const int since = frame - lastFrame;
-		if (ComputeFarSkips((id & 1) != (gametic & 1), since))
+		if (ComputeFarSkips((id & 1) != (gametic & 1), gametic - lastTic, since))
 			continue;
 		most = (since > most) ? since : most;
 		owed += ComputeAnimCatchUp(gametic - lastTic, since);

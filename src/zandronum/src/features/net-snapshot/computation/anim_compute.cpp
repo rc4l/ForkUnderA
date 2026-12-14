@@ -107,9 +107,9 @@ int zx::netsnapshot::ComputeAnimCatchUp(int sinceTics, int framesSince)
 	return (sinceTics > cap) ? cap : sinceTics;
 }
 
-bool zx::netsnapshot::ComputeFarSkips(bool bOffPhase, int framesSince)
+bool zx::netsnapshot::ComputeFarSkips(bool bOffPhase, int sinceTics, int framesSince)
 {
-	return bOffPhase && (framesSince < 2);
+	return bOffPhase && ((sinceTics < 2) || (framesSince < 2));
 }
 
 int zx::netsnapshot::ComputeMirrorClock(int clock, int ticsSince, int newestTic)

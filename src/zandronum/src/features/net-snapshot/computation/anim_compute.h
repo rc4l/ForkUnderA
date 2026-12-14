@@ -386,9 +386,9 @@ bool ComputeWalkFast(bool bAlwaysFast, bool bNeverFast, bool bSkillFast);
 static const int SNAP_ANIM_CAP_TICS = 8, SNAP_ANIM_CAP_FRAMES = 8;
 int ComputeAnimCatchUp(int sinceTics, int framesSince);
 
-// [Kaori-Chani] Whether the rotor skips a FAR mirror this frame: off its phase, unless the frame
-// before skipped it too, so a FAR mirror's frames since its last advance never pass 2.
-bool ComputeFarSkips(bool bOffPhase, int framesSince);
+// [Kaori-Chani] Whether the rotor skips a FAR mirror this frame: off its phase, while it is under 2
+// tics or under 2 frames since its last advance, the whole off tic at high rates.
+bool ComputeFarSkips(bool bOffPhase, int sinceTics, int framesSince);
 
 // [Kaori-Chani] The tic mirrors advance to this frame: the client's tics on, held 1 behind to 4
 // past the newest server tic told, caught up 8 a frame, or at once from more than 64 behind.
