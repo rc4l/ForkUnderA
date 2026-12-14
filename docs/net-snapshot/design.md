@@ -1203,6 +1203,17 @@ carries an offset, `drawn = target + offset`:
   alpha change only at a tic's start, and the renderer blends each from where the last tic was
   shown (ghostactor.md's "Blended looks"). So they're drawn a tic behind the newest record and,
   after a missed record, hold a tic and then cover two steps, as the decay does for position.
+- **A pulse or a stealth fade is the mirror's to step** (Phase 6 step 4b). `AActor::Tick`'s
+  visibility pulse (`+VISIBILITYPULSE`, a blur sphere's) and stealth fade move the alpha every
+  tic, so the render word alone sent a record a tic: Complex Doom's `ModdedBlurSphere` made 70 a
+  second, two thirds of its bytes. The server keeps an anchor for each such actor, its kind,
+  direction, game tic and exact alpha, while the alpha stays where Tick's steps lead from it
+  (`ComputeFadeTrack`); the render word holds the anchor's alpha, and the FADE group carries the
+  anchor, sent again only where the alpha leaves that path: a hit's flash, a new direction or a
+  script's set. It is a record group, not a property, so a pulsing or stealth actor holds none of
+  the property table's slots. Each mirror draws `ComputeFadeAt` from the anchor at the tic its
+  animation is at. An alpha held still where Tick would move it, as on a frozen level, drops the
+  anchor, and the render word carries the live alpha again.
 - **Order**: sampler, wall clamp on the model, offset, then the floor and ceiling clamps on the drawn
   position.
 - **Reset** on mirror creation (including after a hard resync), a level unload, a rebaseline (stream
@@ -2842,6 +2853,9 @@ moment it happens, so a 2-6 tic transient can be partly missed even when the eve
   included (A13).
 - A missile whose Death reaches its mirror on the tic the mirror's ring was seeded spawns nothing
   from it, as a record that tic is a seed.
+- Only `AActor::Tick`'s pulse and stealth fade are anchored (`SNAPGRP_FADE`, 4b). An alpha a
+  state's action moves, `A_FadeIn`, `A_FadeOut`, `A_FadeTo` or `A_SetTranslucent`, still sends a
+  render record each tic it moves, as a mirror runs no such action.
 - A hit is a jump the mirror learns late: the tics it owes as the record naming Death arrives would
   replay its flight loop's spawns at the impact point, which the server never made. That advance
   runs no spawners (`ComputeMsAdvanceSpawns`), counted as `after a jump`. The whole advance is held,

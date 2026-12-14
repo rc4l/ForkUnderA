@@ -887,7 +887,7 @@ TEST(SnapshotFormat, TheRecordSizeConstantsAgreeWithTheFrames)
 	for (unsigned int fi = 0; fi < 2; ++fi)
 	{
 		const unsigned int worst = SNAP_IDGAP_MAXBYTES
-			+ RecordMaskBytes((WORD)(SNAPGRP_ALL | SNAPGRP_ENTER)) + 2 + 2
+			+ RecordMaskBytes((DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER)) + 2 + 2
 			+ SNAP_ENTER_VELFRAC_BYTES + GroupBytes(FORMATTEST_FRAMES[fi], SNAPGRP_ALL);
 		EXPECT_LE(worst, (unsigned int)SNAP_MAX_RECORD_BYTES) << "frame " << fi;
 		EXPECT_EQ(RecordBytesMax(FORMATTEST_FRAMES[fi]), worst) << "frame " << fi;
@@ -905,14 +905,17 @@ TEST(SnapshotFormat, AnEnterCarriesItsTargetInTwoMoreBytes)
 	memset(&z, 0, sizeof(z));
 	BYTE eb[SNAP_MAX_RECORD_BYTES];
 	const unsigned int plain = WriteRecordBody(eb, FORMATTEST_NARROW,
-		(WORD)(SNAPGRP_ALL | SNAPGRP_ENTER), 1234, z);
+		(DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER), 1234, z);
 	const unsigned int withT = WriteRecordBody(eb, FORMATTEST_NARROW,
-		(WORD)(SNAPGRP_ALL | SNAPGRP_ENTER), 1234, z, NULL, 77);
-	const WORD cls = Read16(eb + 2);
+		(DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER), 1234, z, NULL, 77);
+	// [Kaori-Chani] Past every mask byte, FADE's third among them.
+	const unsigned int mb = RecordMaskBytes((DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER));
+	EXPECT_EQ(3u, mb);
+	const WORD cls = Read16(eb + mb);
 	EXPECT_EQ(plain + 2, withT);
 	EXPECT_NE(0, cls & SNAP_CLASS_TARGET);
 	EXPECT_EQ(1234, cls & SNAP_CLASS_MASK);
-	EXPECT_EQ(77, Read16(eb + 4));
+	EXPECT_EQ(77, Read16(eb + mb + 2));
 }
 
 // [Kaori-Chani] The mask's second byte: an enter takes it and nothing else does, it reads back from
@@ -933,7 +936,7 @@ TEST(SnapshotFormat, OnlyAnEnterTakesTheSecondMaskByte)
 	EXPECT_EQ((BYTE)(low | SNAPGRP_EXT), b[0]);
 	EXPECT_EQ(1, b[1]);
 
-	WORD got = 0;
+	DWORD got = 0;
 	EXPECT_EQ(1, ReadRecordMask(b[0], b + 1, 1, ZSNAP_VERSION, got));
 	EXPECT_EQ(enter, got);
 	EXPECT_EQ(0, ReadRecordMask((BYTE)update, b + 1, 1, ZSNAP_VERSION, got));
@@ -948,7 +951,131 @@ TEST(SnapshotFormat, OnlyAnEnterTakesTheSecondMaskByte)
 	const BYTE unknown = 0x80;	// [Kaori-Chani] bit 7, TARGET, which no stream before v40 set
 	EXPECT_EQ(SNAPMASK_UNKNOWN, ReadRecordMask(b[0], &unknown, 1, ZSNAP_VERSION_TARGET - 1, got));
 	EXPECT_EQ(1, ReadRecordMask(b[0], &unknown, 1, ZSNAP_VERSION_TARGET, got));
-	EXPECT_EQ((WORD)((SNAPGRP_ALL & 0xFF) | SNAPGRP_TARGET), got);
+	EXPECT_EQ((DWORD)((SNAPGRP_ALL & 0xFF) | SNAPGRP_TARGET), got);
+}
+
+// [Kaori-Chani] The third byte: a bit past the second takes it, the second announcing it with bit
+// 6, an older stream's bit 6 is EXACTVEL, and a short or unknown third byte is refused.
+TEST(SnapshotFormat, ABitPastTheSecondMaskByteTakesTheThird)
+{
+	BYTE b[3] = { 0xAB, 0xAB, 0xAB };
+	const DWORD fade = (DWORD)(SNAPGRP_POS | SNAPGRP_FADE);
+	EXPECT_EQ(3u, RecordMaskBytes(fade));
+	ASSERT_EQ(3u, WriteRecordMask(b, fade));
+	EXPECT_EQ((BYTE)(SNAPGRP_POS | SNAPGRP_EXT), b[0]);
+	EXPECT_EQ((BYTE)(SNAPGRP_EXT2 >> 8), b[1]) << "only the announcement in the second byte";
+	EXPECT_EQ((BYTE)(SNAPGRP_FADE >> 16), b[2]);
+
+	DWORD got = 0;
+	EXPECT_EQ(2, ReadRecordMask(b[0], b + 1, 2, ZSNAP_VERSION, got));
+	EXPECT_EQ(fade, got) << "EXT2 itself is not left in the mask";
+	EXPECT_EQ(SNAPMASK_TRUNCATED, ReadRecordMask(b[0], b + 1, 1, ZSNAP_VERSION, got));
+	const BYTE unknown[2] = { (BYTE)(SNAPGRP_EXT2 >> 8), 0x80 };
+	EXPECT_EQ(SNAPMASK_UNKNOWN, ReadRecordMask(b[0], unknown, 2, ZSNAP_VERSION, got));
+
+	// [Kaori-Chani] A v40 enter's bit 6 is EXACTVEL, with no third byte to read.
+	const BYTE old[1] = { (BYTE)((SNAPGRP_ENTER | SNAPGRP_EXT2) >> 8) };
+	EXPECT_EQ(1, ReadRecordMask(b[0], old, 1, ZSNAP_VERSION_MASKEXT2 - 1, got));
+	EXPECT_EQ((DWORD)(SNAPGRP_POS | SNAPGRP_ENTER | SNAPGRP_EXACTVEL), got);
+
+	// [Kaori-Chani] A second-byte group alone still takes two bytes, with no third.
+	const DWORD target = (DWORD)(SNAPGRP_POS | SNAPGRP_TARGET);
+	EXPECT_EQ(2u, WriteRecordMask(b, target));
+	EXPECT_EQ(1, ReadRecordMask(b[0], b + 1, 1, ZSNAP_VERSION, got));
+	EXPECT_EQ(target, got);
+}
+
+// [Kaori-Chani] FADE is a group like TARGET: DiffMask flags any of its fields, an enter carries it
+// only when held, it round-trips in 9 bytes after TARGET, and the checksum sums it only when held.
+TEST(SnapshotFormat, AFadesAnchorIsItsOwnGroup)
+{
+	const SnapFrame f = FrameNarrow();
+	SnapEntityState a, b;
+	memset(&a, 0, sizeof(a));
+	b = a;
+	EXPECT_EQ(0u, (unsigned int)(EnterMask(a) & SNAPGRP_FADE)) << "none held, none sent";
+	const BYTE noneSum = StateChecksum(a);
+	b.fadeKind = 2;
+	b.fadeDir = -1;
+	b.fadeTic = 0x12345678;
+	b.fadeAlpha = 0x8000;
+	EXPECT_EQ((DWORD)SNAPGRP_FADE, DiffMask(a, b));
+	EXPECT_NE(0u, (unsigned int)(EnterMask(b) & SNAPGRP_FADE));
+	EXPECT_NE(noneSum, StateChecksum(b)) << "a held anchor is summed";
+	SnapEntityState c = b;
+	c.fadeDir = 1;		EXPECT_EQ((DWORD)SNAPGRP_FADE, DiffMask(b, c)) << "dir";
+	c = b; c.fadeTic++;	EXPECT_EQ((DWORD)SNAPGRP_FADE, DiffMask(b, c)) << "tic";
+	c = b; c.fadeAlpha++;	EXPECT_EQ((DWORD)SNAPGRP_FADE, DiffMask(b, c)) << "alpha";
+	c = b; c.fadeKind = 1;	EXPECT_EQ((DWORD)SNAPGRP_FADE, DiffMask(b, c)) << "kind";
+
+	b.target = 9;
+	const DWORD groups = (DWORD)(SNAPGRP_TARGET | SNAPGRP_FADE);
+	BYTE rec[SNAP_MAX_RECORD_BYTES];
+	const unsigned int n = WriteRecordBody(rec, f, groups, 0, b);
+	EXPECT_EQ(3u + (unsigned int)SNAP_GRPB_TARGET + (unsigned int)SNAP_GRPB_FADE, n);
+	EXPECT_EQ(n, RecordBodyBytes(f, groups, b, 0));
+	EXPECT_EQ((BYTE)(2 | (0 << 4)), rec[5]) << "the kind, and the direction plus one";
+	DWORD mask = 0;
+	ASSERT_EQ(2, ReadRecordMask(rec[0], rec + 1, n - 1, ZSNAP_VERSION, mask));
+	EXPECT_EQ(groups, mask);
+	unsigned int need = 0;
+	ASSERT_TRUE(GroupBytesRead(f, mask, rec + 3, n - 3, need));
+	EXPECT_EQ(n - 3, need);
+	EXPECT_FALSE(GroupBytesRead(f, mask, rec + 3, n - 4, need)) << "a byte short";
+	EXPECT_EQ(need, GroupBytes(f, groups));
+	SnapEntityState got;
+	memset(&got, 0, sizeof(got));
+	ReadGroups(rec + 3, f, got, mask);
+	EXPECT_EQ(0u, DiffMask(b, got));
+
+	// [Kaori-Chani] MergeGroups carries it through the codec too.
+	SnapEntityState merged;
+	memset(&merged, 0, sizeof(merged));
+	MergeGroups(merged, f, b, SNAPGRP_FADE);
+	EXPECT_EQ(0u, (unsigned int)(DiffMask(b, merged) & SNAPGRP_FADE));
+
+	// [Kaori-Chani] A dropped anchor goes back to none.
+	WriteRecordBody(rec, f, SNAPGRP_FADE, 0, a);
+	ReadGroups(rec + 3, f, got, SNAPGRP_FADE);
+	EXPECT_EQ(0u, (unsigned int)(DiffMask(a, got) & SNAPGRP_FADE));
+}
+
+// [Kaori-Chani] An anchor no writer makes reads as none: a kind past the stealth fade's, a
+// direction past 1, or an alpha outside 0 to opaque.
+TEST(SnapshotFormat, AFadeNoWriterMakesReadsAsNone)
+{
+	struct Case { BYTE kd; DWORD alpha; bool bKnown; };
+	const Case cases[] = {
+		{ 0x21, 0x10000, true }, { 0x02, 0, true }, { 0x03, 0x100, false },
+		{ 0x31, 0x100, false }, { 0x11, 0x10001, false }, { 0x11, 0xFFFFFFFFu, false },
+	};
+	for (unsigned int i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i)
+	{
+		BYTE p[SNAP_GRPB_FADE];
+		p[0] = cases[i].kd;
+		Put32(p + 1, 77);
+		Put32(p + 5, cases[i].alpha);
+		SnapEntityState st;
+		memset(&st, 0xCC, sizeof(st));
+		ReadFadeGroup(p, st);
+		EXPECT_EQ(cases[i].bKnown ? (cases[i].kd & 0x0F) : 0, st.fadeKind) << i;
+		EXPECT_EQ(cases[i].bKnown ? (cases[i].kd >> 4) - 1 : 0, st.fadeDir) << i;
+		EXPECT_EQ(cases[i].bKnown ? 77 : 0, st.fadeTic) << i;
+		EXPECT_EQ(cases[i].bKnown ? (SDWORD)cases[i].alpha : 0, st.fadeAlpha) << i;
+	}
+}
+
+// [Kaori-Chani] Every group's bit once, in the tallies' order, FADE last.
+TEST(SnapshotFormat, GroupBitNamesEveryGroupOnce)
+{
+	DWORD all = 0;
+	for (unsigned int g = 0; g < SNAP_GROUP_COUNT; ++g)
+	{
+		EXPECT_EQ(0u, all & GroupBit(g)) << g;
+		all |= GroupBit(g);
+	}
+	EXPECT_EQ((DWORD)SNAPGRP_ALL, all);
+	EXPECT_EQ((DWORD)SNAPGRP_FADE, GroupBit(SNAP_GROUP_COUNT - 1));
 }
 
 // [Kaori-Chani] An update carrying only HEALTH, the first group past the first mask byte, writes
@@ -971,7 +1098,7 @@ TEST(SnapshotFormat, AnUpdateCarryingOnlyHealthRoundTrips)
 		EXPECT_EQ((BYTE)(SNAPGRP_HEALTH >> 8), rec[1]);
 		EXPECT_EQ(narrow ? 0 : SNAP_HEALTH_WIDE_FLAG, rec[2] & SNAP_HEALTH_WIDE_FLAG) << values[i];
 
-		WORD mask = 0;
+		DWORD mask = 0;
 		ASSERT_EQ(1, ReadRecordMask(rec[0], rec + 1, n - 1, ZSNAP_VERSION, mask));
 		const WORD groups = (WORD)(mask & SNAPGRP_GROUPMASK);
 		EXPECT_EQ((WORD)SNAPGRP_HEALTH, groups) << "not a leave, and nothing dropped";
@@ -999,17 +1126,17 @@ TEST(SnapshotFormat, HealthIsDiffedEnteredOffTheBaseAndSummedOnlyWhenSet)
 	SnapEntityState a, b;
 	memset(&a, 0, sizeof(a));
 	b = a;
-	EXPECT_EQ((WORD)(SNAPGRP_ALL | SNAPGRP_ENTER) & ~(SNAPGRP_HEALTH | SNAPGRP_TID | SNAPGRP_FLAGS
+	EXPECT_EQ((DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER) & ~(SNAPGRP_HEALTH | SNAPGRP_TID | SNAPGRP_FLAGS
 		| SNAPGRP_SIZE | SNAPGRP_FLOORCLIP
-		| SNAPGRP_TARGET), EnterMask(a));
+		| SNAPGRP_TARGET | SNAPGRP_FADE), EnterMask(a));
 	const BYTE before = StateChecksum(a);
 	b.health = -40;
 	EXPECT_EQ((WORD)SNAPGRP_HEALTH, DiffMask(a, b));
-	EXPECT_EQ((WORD)(SNAPGRP_ALL | SNAPGRP_ENTER)
+	EXPECT_EQ((DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER)
 		& ~(SNAPGRP_TID | SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP
-		| SNAPGRP_TARGET), EnterMask(b));
+		| SNAPGRP_TARGET | SNAPGRP_FADE), EnterMask(b));
 	EXPECT_NE(0u, (unsigned int)(SNAPGRP_ALL & SNAPGRP_HEALTH));
-	EXPECT_EQ(12, SNAP_GROUP_COUNT);
+	EXPECT_EQ(13, SNAP_GROUP_COUNT);
 	b.health = 0;
 	EXPECT_EQ(before, StateChecksum(b));
 
@@ -1065,7 +1192,7 @@ TEST(SnapshotFormat, AnUpdateCarryingOnlyATidRoundTrips)
 		EXPECT_EQ((BYTE)(SNAPGRP_TID >> 8), rec[1]);
 		EXPECT_EQ(narrow ? 0 : SNAP_TID_WIDE_FLAG, rec[2] & SNAP_TID_WIDE_FLAG) << values[i];
 
-		WORD mask = 0;
+		DWORD mask = 0;
 		ASSERT_EQ(1, ReadRecordMask(rec[0], rec + 1, n - 1, ZSNAP_VERSION, mask));
 		const WORD groups = (WORD)(mask & SNAPGRP_GROUPMASK);
 		EXPECT_EQ((WORD)SNAPGRP_TID, groups);
@@ -1125,9 +1252,9 @@ TEST(SnapshotFormat, ATidIsDiffedEnteredWhenSetAndSummedOnlyWhenSet)
 	const BYTE before = StateChecksum(a);
 	b.tid = 42;
 	EXPECT_EQ((WORD)SNAPGRP_TID, DiffMask(a, b));
-	EXPECT_EQ((WORD)(SNAPGRP_ALL | SNAPGRP_ENTER)
+	EXPECT_EQ((DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER)
 		& ~(SNAPGRP_HEALTH | SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP
-		| SNAPGRP_TARGET), EnterMask(b));
+		| SNAPGRP_TARGET | SNAPGRP_FADE), EnterMask(b));
 	EXPECT_NE(0u, (unsigned int)(SNAPGRP_EXTKNOWN & SNAPGRP_TID));
 	b.tid = 0;
 	EXPECT_EQ(before, StateChecksum(b));
@@ -1154,7 +1281,7 @@ TEST(SnapshotFormat, AnEnterOverAStaleTidHoldsZeroOnBothSides)
 	cur.id = 9;
 	cur.classId = 1234;
 	cur.qx = 16;
-	const WORD mask = EnterMask(cur);
+	const DWORD mask = EnterMask(cur);
 	ASSERT_EQ(0, mask & SNAPGRP_TID);
 
 	SnapEntityState willHold = stale;
@@ -1165,7 +1292,7 @@ TEST(SnapshotFormat, AnEnterOverAStaleTidHoldsZeroOnBothSides)
 
 	BYTE rec[SNAP_MAX_RECORD_BYTES];
 	const unsigned int n = WriteRecordBody(rec, f, mask, cur.classId, cur, &willHold);
-	WORD got = 0;
+	DWORD got = 0;
 	const int ext = ReadRecordMask(rec[0], rec + 1, n - 1, ZSNAP_VERSION, got);
 	ASSERT_EQ(1, ext);
 	unsigned int at = 1 + (unsigned int)ext;
@@ -1181,7 +1308,7 @@ TEST(SnapshotFormat, AnEnterOverAStaleTidHoldsZeroOnBothSides)
 	EXPECT_EQ(StateChecksum(st), sent) << "the client holds what the server stamped";
 
 	cur.tid = 55;
-	const WORD tagged = EnterMask(cur);
+	const DWORD tagged = EnterMask(cur);
 	ASSERT_NE(0, tagged & SNAPGRP_TID);
 	const unsigned int m = WriteRecordBody(rec, f, tagged, cur.classId, cur);
 	ASSERT_EQ(1, ReadRecordMask(rec[0], rec + 1, m - 1, ZSNAP_VERSION, got));
@@ -1211,7 +1338,7 @@ TEST(SnapshotFormat, AnEnterLeavingHealthOutHoldsZeroOnBothSides)
 	cur.qx = 16;
 	cur.qy = -8;
 	cur.qstate = 5;
-	const WORD mask = EnterMask(cur);
+	const DWORD mask = EnterMask(cur);
 	ASSERT_EQ(0, mask & SNAPGRP_HEALTH);
 
 	SnapEntityState willHold = stale;
@@ -1222,7 +1349,7 @@ TEST(SnapshotFormat, AnEnterLeavingHealthOutHoldsZeroOnBothSides)
 
 	BYTE rec[SNAP_MAX_RECORD_BYTES];
 	const unsigned int n = WriteRecordBody(rec, f, mask, cur.classId, cur, &willHold);
-	WORD got = 0;
+	DWORD got = 0;
 	const int ext = ReadRecordMask(rec[0], rec + 1, n - 1, ZSNAP_VERSION, got);
 	ASSERT_EQ(1, ext);
 	ASSERT_NE(0, got & SNAPGRP_ENTER);
@@ -1278,7 +1405,7 @@ TEST(SnapshotFormat, AnUpdateCarryingOnlyFlagsRoundTrips)
 	EXPECT_EQ(0x00000400u, Read32(rec + 8)) << "set words only, in word order";
 	EXPECT_EQ(n, RecordBodyBytes(f, SNAPGRP_FLAGS, e, 0));
 
-	WORD mask = 0;
+	DWORD mask = 0;
 	ASSERT_EQ(1, ReadRecordMask(rec[0], rec + 1, n - 1, ZSNAP_VERSION, mask));
 	const WORD groups = (WORD)(mask & SNAPGRP_GROUPMASK);
 	EXPECT_EQ((WORD)SNAPGRP_FLAGS, groups);
@@ -1332,9 +1459,9 @@ TEST(SnapshotFormat, FlagsAreDiffedEnteredOffTheClassAndSummedOnlyWhenSet)
 	SnapFlagWords fw;
 	b = formattest_FlagState(fw);
 	EXPECT_EQ((WORD)SNAPGRP_FLAGS, DiffMask(a, b));
-	EXPECT_EQ((WORD)(SNAPGRP_ALL | SNAPGRP_ENTER)
+	EXPECT_EQ((DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER)
 		& ~(SNAPGRP_HEALTH | SNAPGRP_TID | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP
-		| SNAPGRP_TARGET), EnterMask(b));
+		| SNAPGRP_TARGET | SNAPGRP_FADE), EnterMask(b));
 	SnapEntityState unset = a;
 	unset.flagDigest = 0x1234u;
 	EXPECT_EQ(before, StateChecksum(unset)) << "a digest with no word set is not summed";
@@ -1388,7 +1515,7 @@ TEST(SnapshotFormat, AnEnterOverStaleFlagsHoldsZeroOnBothSides)
 	cur.id = 9;
 	cur.classId = 1234;
 	cur.qx = 16;
-	const WORD mask = EnterMask(cur);
+	const DWORD mask = EnterMask(cur);
 	ASSERT_EQ(0, mask & SNAPGRP_FLAGS);
 	SnapEntityState willHold = stale;
 	StartEnter(willHold, cur.id, cur.classId);
@@ -1399,12 +1526,12 @@ TEST(SnapshotFormat, AnEnterOverStaleFlagsHoldsZeroOnBothSides)
 	SnapEntityState flagged = formattest_FlagState(fw);
 	flagged.id = 9;
 	flagged.classId = 1234;
-	const WORD all = EnterMask(flagged);
+	const DWORD all = EnterMask(flagged);
 	ASSERT_NE(0, all & SNAPGRP_FLAGS);
 	BYTE rec[SNAP_MAX_RECORD_BYTES];
 	const unsigned int n = WriteRecordBody(rec, f, all, flagged.classId, flagged, NULL, 0, &fw);
 	EXPECT_EQ(n, RecordBodyBytes(f, all, flagged, 0));
-	WORD got = 0;
+	DWORD got = 0;
 	ASSERT_EQ(1, ReadRecordMask(rec[0], rec + 1, n - 1, ZSNAP_VERSION, got));
 	SnapEntityState st = stale;
 	StartEnter(st, flagged.id, flagged.classId);
@@ -1436,12 +1563,16 @@ TEST(SnapshotFormat, ARecordsExactSizeIsWhatTheWriterWrites)
 	e.floorclip = 192;
 	e.target = 0x1234;
 	SummarizeFlagWords(fw, e.flagMask, e.flagDigest);
-	const WORD masks[] = { (WORD)(SNAPGRP_ALL | SNAPGRP_ENTER), SNAPGRP_POS, 0,
-		(WORD)(SNAPGRP_FLAGS | SNAPGRP_VELMISC), (WORD)(SNAPGRP_FLAGS | SNAPGRP_SIZE),
-		(WORD)(SNAPGRP_SIZE | SNAPGRP_FLOORCLIP), (WORD)(SNAPGRP_ENTER | SNAPGRP_VELMISC),
-		(WORD)(SNAPGRP_ENTER | SNAPGRP_POS) };
+	e.fadeKind = 1;
+	e.fadeDir = -1;
+	e.fadeTic = 1000;
+	e.fadeAlpha = 0x8000;
+	const DWORD masks[] = { (DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER), SNAPGRP_POS, 0,
+		(DWORD)(SNAPGRP_FLAGS | SNAPGRP_VELMISC), (DWORD)(SNAPGRP_FLAGS | SNAPGRP_SIZE),
+		(DWORD)(SNAPGRP_SIZE | SNAPGRP_FLOORCLIP), (DWORD)(SNAPGRP_ENTER | SNAPGRP_VELMISC),
+		(DWORD)(SNAPGRP_ENTER | SNAPGRP_POS), (DWORD)(SNAPGRP_POS | SNAPGRP_FADE) };
 	const SnapVelFrac frac = { { -8192, 8191, 1 } };
-	for (unsigned int i = 0; i < 8; ++i)
+	for (unsigned int i = 0; i < sizeof(masks) / sizeof(masks[0]); ++i)
 	{
 		for (WORD target = 0; target < 4; ++target)
 		{
@@ -1454,9 +1585,9 @@ TEST(SnapshotFormat, ARecordsExactSizeIsWhatTheWriterWrites)
 		}
 	}
 	EXPECT_EQ((unsigned int)SNAP_MAX_RECORD_BYTES_NARROW - SNAP_IDGAP_MAXBYTES,
-		RecordBodyBytes(f, (WORD)(SNAPGRP_ALL | SNAPGRP_ENTER), e, 1, &frac))
-		<< "every flag word set, a wide APPEAR, HEALTH and TID, SIZE, FLOORCLIP, TARGET and the "
-		"velocity remainders: the worst case";
+		RecordBodyBytes(f, (DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER), e, 1, &frac))
+		<< "every flag word set, a wide APPEAR, HEALTH and TID, SIZE, FLOORCLIP, TARGET, FADE and "
+		"the velocity remainders: the worst case";
 }
 
 // [Kaori-Chani] Map units as a fixed_t, whose constructor takes the raw value.
@@ -1483,7 +1614,7 @@ TEST(SnapshotFormat, AnUpdateCarryingOnlySizeRoundTrips)
 	EXPECT_EQ((WORD)480, Read16(rec + 4));
 	EXPECT_EQ(n, RecordBodyBytes(f, SNAPGRP_SIZE, e, 0));
 
-	WORD mask = 0;
+	DWORD mask = 0;
 	ASSERT_EQ(1, ReadRecordMask(rec[0], rec + 1, n - 1, ZSNAP_VERSION, mask));
 	const WORD groups = (WORD)(mask & SNAPGRP_GROUPMASK);
 	EXPECT_EQ((WORD)SNAPGRP_SIZE, groups);
@@ -1626,7 +1757,7 @@ TEST(SnapshotFormat, AnUpdateCarryingOnlyFloorClipRoundTrips)
 	EXPECT_EQ((WORD)(SWORD)-200, Read16(rec + 2));
 	EXPECT_EQ(n, RecordBodyBytes(f, SNAPGRP_FLOORCLIP, e, 0));
 
-	WORD mask = 0;
+	DWORD mask = 0;
 	ASSERT_EQ(1, ReadRecordMask(rec[0], rec + 1, n - 1, ZSNAP_VERSION, mask));
 	const WORD groups = (WORD)(mask & SNAPGRP_GROUPMASK);
 	EXPECT_EQ((WORD)SNAPGRP_FLOORCLIP, groups);
@@ -1690,7 +1821,7 @@ TEST(SnapshotFormat, AnUpdateCarryingOnlyATargetRoundTripsAfterTheFloorClip)
 	EXPECT_EQ((BYTE)0x80, rec[1]) << "bit 7";
 	EXPECT_EQ((WORD)0xBEEF, Read16(rec + 2));
 	EXPECT_EQ(n, RecordBodyBytes(f, SNAPGRP_TARGET, e, 0));
-	WORD mask = 0;
+	DWORD mask = 0;
 	ASSERT_EQ(1, ReadRecordMask(rec[0], rec + 1, n - 1, ZSNAP_VERSION, mask));
 	EXPECT_EQ((WORD)SNAPGRP_TARGET, (WORD)(mask & SNAPGRP_GROUPMASK));
 	EXPECT_EQ((unsigned int)SNAP_GRPB_TARGET, GroupBytes(f, SNAPGRP_TARGET));
@@ -1813,7 +1944,7 @@ TEST(SnapshotFormat, AFloorClipIsQuantizedAndRebuilt)
 	EXPECT_EQ(formattest_Units(-2048.0), FloorClipFromWire(-32768));
 }
 
-// [Kaori-Chani] An enter's velocity remainders follow its shooter under the second byte's bit 6,
+// [Kaori-Chani] An enter's velocity remainders follow its shooter under the third byte's bit 0,
 // and the next group reads where it would without them.
 TEST(SnapshotFormat, AnEntersVelocityRemaindersFollowItsShooter)
 {
@@ -1822,36 +1953,37 @@ TEST(SnapshotFormat, AnEntersVelocityRemaindersFollowItsShooter)
 	memset(&e, 0, sizeof(e));
 	e.qvx = 6;
 	const SnapVelFrac frac = { { -8192, 0, 300 } };
-	const WORD mask = (WORD)(SNAPGRP_ENTER | SNAPGRP_VELMISC);
+	const DWORD mask = (DWORD)(SNAPGRP_ENTER | SNAPGRP_VELMISC);
 	BYTE rec[SNAP_MAX_RECORD_BYTES];
 	const unsigned int n = WriteRecordBody(rec, f, mask, 7, e, NULL, 42, NULL, &frac);
-	EXPECT_EQ(2u + 2u + 2u + 6u + (unsigned int)SNAP_GRPB_VELMISC, n);
-	EXPECT_EQ((BYTE)0x41, rec[1]) << "bit 6 with ENTER's bit 0";
-	EXPECT_EQ((WORD)42, Read16(rec + 4)) << "the shooter first";
+	EXPECT_EQ(3u + 2u + 2u + 6u + (unsigned int)SNAP_GRPB_VELMISC, n);
+	EXPECT_EQ((BYTE)0x41, rec[1]) << "EXT2's bit 6 with ENTER's bit 0";
+	EXPECT_EQ((BYTE)0x01, rec[2]) << "EXACTVEL, the third byte's bit 0";
+	EXPECT_EQ((WORD)42, Read16(rec + 5)) << "the shooter first";
 	SnapVelFrac back;
-	ASSERT_TRUE(ReadVelFrac(rec + 6, n - 6, back));
+	ASSERT_TRUE(ReadVelFrac(rec + 7, n - 7, back));
 	EXPECT_EQ(-8192, back.v[0]);
 	EXPECT_EQ(0, back.v[1]);
 	EXPECT_EQ(300, back.v[2]);
-	EXPECT_FALSE(ReadVelFrac(rec + 6, 5, back)) << "one byte short";
-	EXPECT_EQ((WORD)6, Read16(rec + 12)) << "VELMISC where the remainders end";
+	EXPECT_FALSE(ReadVelFrac(rec + 7, 5, back)) << "one byte short";
+	EXPECT_EQ((WORD)6, Read16(rec + 13)) << "VELMISC where the remainders end";
 
-	WORD got = 0;
-	ASSERT_EQ(1, ReadRecordMask(rec[0], rec + 1, n - 1, ZSNAP_VERSION, got));
-	EXPECT_EQ((WORD)(mask | SNAPGRP_EXACTVEL), got);
+	DWORD got = 0;
+	ASSERT_EQ(2, ReadRecordMask(rec[0], rec + 1, n - 1, ZSNAP_VERSION, got));
+	EXPECT_EQ(mask | SNAPGRP_EXACTVEL, got);
 	EXPECT_EQ(0u, (unsigned int)(SNAPGRP_ALL & SNAPGRP_EXACTVEL)) << "not a group";
-	EXPECT_EQ(mask, (WORD)(got & (SNAPGRP_GROUPMASK | SNAPGRP_ENTER)));
+	EXPECT_EQ(mask, got & (SNAPGRP_GROUPMASK | SNAPGRP_ENTER));
 
 	// [Kaori-Chani] Neither an update nor an enter without VELMISC takes them, nor sets the bit.
-	const WORD bare[] = { SNAPGRP_VELMISC, (WORD)(SNAPGRP_ENTER | SNAPGRP_POS),
-		(WORD)(SNAPGRP_VELMISC | SNAPGRP_EXACTVEL) };
+	const DWORD bare[] = { SNAPGRP_VELMISC, (DWORD)(SNAPGRP_ENTER | SNAPGRP_POS),
+		(DWORD)(SNAPGRP_VELMISC | SNAPGRP_EXACTVEL) };
 	for (unsigned int i = 0; i < 3; ++i)
 	{
 		BYTE plain[SNAP_MAX_RECORD_BYTES];
 		const unsigned int m = WriteRecordBody(plain, f, bare[i], 7, e, NULL, 0, NULL, &frac);
 		EXPECT_EQ(m, RecordBodyBytes(f, bare[i], e, 0, &frac)) << i;
 		EXPECT_EQ(m, RecordBodyBytes(f, bare[i], e, 0)) << i;
-		WORD plainMask = 0;
+		DWORD plainMask = 0;
 		ReadRecordMask(plain[0], plain + 1, m - 1, ZSNAP_VERSION, plainMask);
 		EXPECT_EQ(0, plainMask & SNAPGRP_EXACTVEL) << i;
 	}
@@ -1883,6 +2015,7 @@ TEST(SnapshotFormat, AVelocityIsItsStepAndRemainder)
 TEST(SnapshotFormat, ACsnapsPayloadsAreReadAtTheWireItsVersionRecorded)
 {
 	EXPECT_EQ((unsigned int)ZSNAP_VERSION, CsnapStreamVersion(CSNAP_VERSION));
+	EXPECT_EQ(40u, CsnapStreamVersion(24));
 	EXPECT_EQ(39u, CsnapStreamVersion(23));
 	EXPECT_EQ(38u, CsnapStreamVersion(22));
 	EXPECT_EQ(37u, CsnapStreamVersion(21));

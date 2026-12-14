@@ -75,6 +75,7 @@
 #include "features/net-snapshot/computation/jumpdraw_compute.h"
 #include "features/net-snapshot/computation/missileprobe_compute.h"	// [Kaori-Chani] the turns
 #include "features/net-snapshot/computation/anim_compute.h"	// [Kaori-Chani] ComputeDeathEntry
+#include "features/net-snapshot/computation/fade_compute.h"	// [Kaori-Chani] pulse and fade anchors
 #include "m_random.h"	// [Kaori-Chani] FRandom, for JumpDrawRoll
 #include "features/net-snapshot/computation/statecode_compute.h"	// [Doruk-Aksoy] frames by DeHackEd number
 #include "d_dehacked.h"	// [Doruk-Aksoy] DEH_FrameNumber, DEH_FrameByNumber
@@ -413,6 +414,29 @@ static WORD snap_MonsterTarget(AActor * pActor)
 	return (pTarget != NULL) ? (WORD)pTarget->NetID : (WORD)0;
 }
 
+// [Kaori-Chani] Each id's pulse or stealth fade track, the anchor its word and FADE group carry.
+static SnapFadeTrack g_fadeTrack[SNAP_MAXID];
+// [Kaori-Chani] The wire's kinds and alpha ceiling are fade_compute.h's.
+typedef char snap_assert_fade_wire[((SNAP_FADE_KIND_MAX == kSnapFadeStealth)
+	&& (SNAP_FADE_ALPHA_MAX == kSnapFadeOpaque)) ? 1 : -1];
+
+// [Kaori-Chani] This tic of an actor's fade track, and the alpha its render word carries for it.
+static fixed_t snap_FadeWordAlpha(AActor* pActor)
+{
+	const long long raw = (long long)pActor->alpha;
+	const int alpha = (raw < -1) ? -1
+		: ((raw > kSnapFadeOpaque + 1) ? kSnapFadeOpaque + 1 : (int)raw);
+	const SnapFadeKind kind = ComputeFadeKind((pActor->effects & SNAP_FX_VISIBILITYPULSE) != 0,
+		(pActor->flags & MF_STEALTH) != 0);
+	// [Kaori-Chani] The fade's floor, the class's StealthAlpha as decorate-uzdoom reads it.
+	const int floor = (kind == kSnapFadeStealth)
+		? (int)(long long)pActor->GetClass()->Meta.GetMetaFixed(AMETA_StealthAlpha, 0) : 0;
+	SnapFadeTrack & t = g_fadeTrack[pActor->NetID];
+	ComputeFadeTrack(t, kind, pActor->visdir, alpha, gametic, floor);
+	return (t.held.kind != kSnapFadeNone) ? (fixed_t)(long long)ComputeFadeWordAlpha(t, alpha)
+		: pActor->alpha;
+}
+
 // Quantizes one actor (non-const, as TObjPtr's null test is) into a state.
 static void snap_CaptureActor(AActor* pActor, SnapEntityState& out)
 {
@@ -438,8 +462,14 @@ static void snap_CaptureActor(AActor* pActor, SnapEntityState& out)
 	typedef char snap_assert_transshift[
 		(TRANSLATION_SHIFT == SNAP_RS_TRANS_SHIFT) ? 1 : -1];
 
+	// [Kaori-Chani] A pulse's or stealth fade's alpha held at its anchor, which each mirror steps.
 	out.renderstate = PackRenderState(pActor->Translation,
-		snap_LegacyStyleIndex(pActor->RenderStyle), pActor->alpha);
+		snap_LegacyStyleIndex(pActor->RenderStyle), snap_FadeWordAlpha(pActor));
+	const SnapFade & fade = g_fadeTrack[pActor->NetID].held;
+	out.fadeKind = (BYTE)fade.kind;
+	out.fadeDir = (signed char)((fade.kind != kSnapFadeNone) ? fade.dir : 0);
+	out.fadeTic = (fade.kind != kSnapFadeNone) ? (SDWORD)fade.tic : 0;
+	out.fadeAlpha = (fade.kind != kSnapFadeNone) ? (SDWORD)fade.alpha : 0;
 
 	// Tics remaining in the state, 255 for an infinite one or one long
 	// enough that its own duration substitutes.
@@ -3847,20 +3877,15 @@ SnapStats g_stats;
 static_assert(SNAPDC_GROUPS == SNAP_GROUP_COUNT, "dirtycls_compute.h's groups are the snapshot's");
 
 // Attributes a dirty record's mask to its groups (not an enter's: all).
-static void snap_TallyGroups(WORD mask, const SnapEntityState& st)
+static void snap_TallyGroups(DWORD mask, const SnapEntityState& st)
 {
-	static const WORD bits[SNAP_GROUP_COUNT] =
-	{
-		SNAPGRP_POS, SNAPGRP_POSZ, SNAPGRP_ANG, SNAPGRP_VELMISC, SNAPGRP_APPEAR, SNAPGRP_RENDER,
-		SNAPGRP_HEALTH, SNAPGRP_TID, SNAPGRP_FLAGS, SNAPGRP_SIZE, SNAPGRP_FLOORCLIP, SNAPGRP_TARGET
-	};
 	unsigned int grpBytes[SNAP_GROUP_COUNT] = {};
 	unsigned int grpMask = 0;
 	for (unsigned int g = 0; g < SNAP_GROUP_COUNT; ++g)
 	{
-		if (mask & bits[g])
+		if (mask & GroupBit(g))
 		{
-			grpBytes[g] = GroupBytesFor(ServerMapFrame(), bits[g], st);
+			grpBytes[g] = GroupBytesFor(ServerMapFrame(), GroupBit(g), st);
 			grpMask |= 1u << g;
 			++g_stats.grpRecs[g];
 			g_stats.grpBytes[g] += grpBytes[g];
@@ -4112,7 +4137,7 @@ static SnapIdCursor g_deltaIds;
 
 // Append one record to the delta buffer using the shared codec (format.h),
 // writing straight into the buffer with no intermediate copy.
-static void snap_AppendRecord(WORD id, WORD mask, WORD classId, const SnapEntityState& st,
+static void snap_AppendRecord(WORD id, DWORD mask, WORD classId, const SnapEntityState& st,
 	WORD targetId = 0, const SnapVelFrac* pFrac = NULL)
 {
 	const unsigned int base = g_deltaBuf.Size();
@@ -4865,6 +4890,7 @@ void zx::netsnapshot::PropForget()
 	memset(g_propMembersMarked, 0, sizeof(g_propMembersMarked));
 	memset(g_propMembersHeld, 0, sizeof(g_propMembersHeld));
 	memset(g_propMarine, 0, sizeof(g_propMarine));
+	memset(g_fadeTrack, 0, sizeof(g_fadeTrack));
 	g_propMemberValues.Clear();
 	g_propMarkedIds.Clear();
 	g_propLive = 0;
@@ -5393,7 +5419,7 @@ static void snap_CaptureAndMeasure()
 		}
 		else
 		{
-			const WORD mask = DiffMask(g_prevState[cur.id], cur);
+			const DWORD mask = DiffMask(g_prevState[cur.id], cur);
 			if (mask != 0)
 			{
 				++awake;
@@ -5451,6 +5477,7 @@ static void snap_CaptureAndMeasure()
 			g_propSprite[id].held = 0;
 			g_propMembersMarked[id] = 0;
 			g_propMarine[id] = 0;
+			memset(&g_fadeTrack[id], 0, sizeof(g_fadeTrack[id]));
 			if (g_propMembersHeld[id] != 0)
 			{
 				g_propMembersHeld[id] = 0;

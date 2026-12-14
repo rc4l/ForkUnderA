@@ -255,14 +255,14 @@ static void fuzz_Walk(const BYTE* pData, unsigned int size, unsigned int version
 			continue;
 		}
 
-		WORD fullMask = 0;
+		DWORD fullMask = 0;
 		const int extBytes = ReadRecordMask(rawMask, pData + off, size - off, version, fullMask);
 		if (extBytes < 0)
 			return;
 		if ((unsigned int)extBytes > size - off)
 			fuzz_Finding("mask-length", "ReadRecordMask granted more than remains");
 		off += (unsigned int)extBytes;
-		const WORD mask = (WORD)(fullMask & SNAPGRP_GROUPMASK);
+		const DWORD mask = fullMask & SNAPGRP_GROUPMASK;
 		if (mask == 0)
 		{
 			++g_reach[R_LEAVE];

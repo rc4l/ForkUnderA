@@ -576,9 +576,9 @@ static SnapMirrorFlagsTaken* g_mirrorWireFlags = NULL;
 // [Kaori-Chani] The size each mirror last took, so it is set only when the server's changes.
 struct SnapMirrorSizeTaken { bool taken; SWORD r; SWORD h; };
 static SnapMirrorSizeTaken* g_mirrorWireSize = NULL;
-// [Kaori-Chani] The render word and exact alpha each mirror last took, and an alpha told but not
-// yet written, so a client script's own translation, alpha or style holds till the server's next.
-struct SnapMirrorLooksTaken { bool taken; DWORD word; WORD exact; bool alphaOwed; };
+// [Kaori-Chani] The render word and exact alpha each mirror last took, an alpha told but not yet
+// written and whether a fade was held, so a client script's own looks hold till the server's next.
+struct SnapMirrorLooksTaken { bool taken; DWORD word; WORD exact; bool alphaOwed; bool faded; };
 static SnapMirrorLooksTaken* g_mirrorWireLooks = NULL;
 
 // The server tic of each id's previous APPEAR record, for the gap census.
@@ -4657,10 +4657,23 @@ static bool ghost_YawStartHeld(unsigned int id, const AActor* pMirror)
 	return (pShown != NULL) && (pShown->pMirror == pMirror) && (pShown->startTic == gametic);
 }
 
-// [Kaori-Chani] A pose's alpha: its word's 63rd, or the exact alpha told for it while it is that
-// 63rd.
-static fixed_t ghost_PoseAlpha(unsigned int id, const SnapGhostPose& pose)
+// [Kaori-Chani] A pose's alpha: a pulse's or fade's at the tic the mirror's animation is at, else
+// its word's 63rd, or the exact alpha told for it while it is that 63rd.
+static fixed_t ghost_PoseAlpha(unsigned int id, const SnapGhostPose& pose, const AActor* pMirror)
 {
+	SnapFade fade;
+	if (GhostFade(id, fade))
+	{
+		// [Kaori-Chani] The fade's floor, the class's StealthAlpha as decorate-uzdoom reads it.
+		const int floor = (fade.kind == kSnapFadeStealth)
+			? (int)(long long)pMirror->GetClass()->Meta.GetMetaFixed(AMETA_StealthAlpha, 0) : 0;
+		const int elapsed = (g_mirrorAnimTic != NULL)
+			? ComputeFadeElapsed(g_mirrorClock, g_mirrorAnimTic[id], fade.tic)
+			: NewestGameTic() - fade.tic;
+		int alpha = 0, dir = 0;
+		ComputeFadeAt(fade, elapsed, floor, alpha, dir);
+		return (fixed_t)(long long)alpha;
+	}
 	return HeldAlpha((BYTE)((pose.renderstate >> SNAP_RS_ALPHA_SHIFT) & SNAP_RS_ALPHA_MASK),
 		g_ghostAlpha[id]);
 }
@@ -4678,7 +4691,7 @@ static GhostShown* ghost_TicLooks(unsigned int id, const AActor* pMirror, const 
 	{
 		pShown->ticAngle = pose.angle;
 		pShown->ticPitch = pose.pitch;
-		pShown->ticAlpha = ghost_PoseAlpha(id, pose);
+		pShown->ticAlpha = ghost_PoseAlpha(id, pose, pMirror);
 		pShown->looksTic = gametic;
 	}
 	return pShown;
@@ -4701,10 +4714,17 @@ static void ghost_TakeLooks(unsigned int id, AActor* pActor, const SnapGhostPose
 		pActor->Translation = TranslationFromState(pose.renderstate);
 	if (told & SNAP_TOLD_ALPHA)
 		was.alphaOwed = true;
+	// [Kaori-Chani] A held fade is the server's own motion, written each frame as a legacy client's
+	// Tick stepped it, and the frame its anchor drops gives the told alpha back.
+	SnapFade fade;
+	const bool bFade = GhostFade(id, fade);
+	if (bFade || was.faded)
+		was.alphaOwed = true;
+	was.faded = bFade;
 	// [Kaori-Chani] Under +INTERPOLATEALPHA a told alpha waits for the tic holding it, to blend.
 	const bool bBlend = (pTicLooks != NULL)
 		&& ((pActor->renderflags2 & RF2_INTERPOLATEALPHA) != 0);
-	const fixed_t toldAlpha = ghost_PoseAlpha(id, pose);
+	const fixed_t toldAlpha = ghost_PoseAlpha(id, pose, pActor);
 	if (ComputeToldAlphaPaid(was.alphaOwed, bBlend, bBlend && (pTicLooks->ticAlpha == toldAlpha)))
 	{
 		pActor->alpha = toldAlpha;

@@ -375,6 +375,14 @@ send these only on change. The pose takes its word from the newest record, so an
 resync or lap-back moves none of them. An alpha told under `+INTERPOLATEALPHA` is owed until
 the tic that holds it (`ComputeToldAlphaPaid`), so the blend runs only on a told change.
 
+A pulse's or stealth fade's anchor comes in the FADE group (`GhostFade`), not a property set. While
+one is held, each frame draws `ComputeFadeAt` from it in place of the render word's alpha, at the
+tic the mirror's animation is at (`ComputeFadeElapsed`, the mirror clock less the tics its animation
+is held behind), so alpha and frame agree. The fade's floor is the mirror's class's `StealthAlpha`.
+A record dropping the anchor gives the render word back. While an anchor is held the fade is the
+server's own motion, so `ghost_TakeLooks` writes it every frame, over a client script's alpha, as a
+legacy client's own `Tick` stepped it; the frame its anchor drops writes the told alpha back.
+
 ## Blended looks
 
 A mirror never ticks, so nothing keeps the tic's starts the renderer blends a flagged sprite from

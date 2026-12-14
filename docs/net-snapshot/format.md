@@ -37,14 +37,17 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
 - The mask byte: `SNAPGRP_POS`, `SNAPGRP_POSZ`, `SNAPGRP_ANG`, `SNAPGRP_VELMISC`, `SNAPGRP_APPEAR`,
   `SNAPGRP_RENDER`, plus `SNAPGRP_EXT` (a second mask byte follows) and `SNAPGRP_EVENT` (the low
   five bits are an event type). All eight bits are used, and `SNAP_GROUP_COUNT` sizes every
-  per-group report. The second byte's bits are the record mask's 8 to 15, held in a 16-bit mask:
-  `SNAPGRP_ENTER` (a `classId` follows) is bit 8, `SNAPGRP_HEALTH` bit 9, `SNAPGRP_TID` bit 10,
-  `SNAPGRP_FLAGS` bit 11, `SNAPGRP_FLOORCLIP` bit 12, `SNAPGRP_SIZE` bit 13, `SNAPGRP_EXACTVEL`
-  bit 14 and `SNAPGRP_TARGET` bit 15 (within v40), all eight (`SNAPGRP_EXTKNOWN`), so only an
-  enter or a health, TID, flags, floorclip, size or target change pays the byte. A reader refuses
-  bit 15 in an older stream, which never set it (`ZSNAP_VERSION_TARGET`). `SNAPGRP_EXACTVEL` is
-  not a group: like ENTER it marks bytes in the enter's header, and it is set only with ENTER and
-  VELMISC.
+  per-group report. The second byte's bits are the record mask's 8 to 15, and the third's its 16
+  to 23, held in a 32-bit mask: `SNAPGRP_ENTER` (a `classId` follows) is bit 8, `SNAPGRP_HEALTH`
+  bit 9, `SNAPGRP_TID` bit 10, `SNAPGRP_FLAGS` bit 11, `SNAPGRP_FLOORCLIP` bit 12, `SNAPGRP_SIZE`
+  bit 13, `SNAPGRP_EXT2` bit 14 (within v41, a third mask byte follows) and `SNAPGRP_TARGET` bit
+  15 (within v40), all eight (`SNAPGRP_EXTKNOWN`). The third byte holds `SNAPGRP_EXACTVEL` at bit
+  16 and `SNAPGRP_FADE` at bit 17 (`SNAPGRP_EXT2KNOWN`). Each byte past the first is written only
+  for a bit in it or past it, so only an enter or a health, TID, flags, floorclip, size, target
+  or fade change pays one. A reader refuses bit 15 in an older stream, which never set it
+  (`ZSNAP_VERSION_TARGET`), and reads an older stream's bit 14 as `SNAPGRP_EXACTVEL` itself, with
+  no third byte (`ZSNAP_VERSION_MASKEXT2`). `SNAPGRP_EXACTVEL` is not a group: like ENTER it marks
+  bytes in the enter's header, and it is set only with ENTER and VELMISC.
 - An enter's velocity remainders (within v38) follow the shooter: three little-endian signed
   16-bit words, x, y and z, each the velocity less its VELMISC step in 16.16 units
   (`QuantVelFrac`), so a step and its remainder give the exact velocity back (`VelFromWire`),
@@ -97,11 +100,17 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   captured for every actor, players too, at every level, since no mirror runs `P_HitWater`, whose
   small splash sinks 12 units, or the actions that sink and raise an actor; an enter carries it only
   when nonzero. Entering or leaving a liquid's terrain is one record.
-- TARGET, the last group (within v40), is a monster's target (`MF_COUNTKILL` or `MF3_ISMONSTER`,
+- TARGET, after FLOORCLIP (within v40), is a monster's target (`MF_COUNTKILL` or `MF3_ISMONSTER`,
   neither a missile nor a player) as its NetID in one little-endian 16-bit word, 0 for none and for
   every other actor. It is captured at every level and kept through the monster's death, so a
   corpse sends no record for it, and an enter carries it only when nonzero. A level-3 mirror's
   scripts and missile actions read it ([ghostactor.md](ghostactor.md)).
+- FADE, after TARGET (within v41), is a pulse's or stealth fade's anchor (`fade_compute.h`) in 9
+  bytes: the kind in the low nibble of a byte and the direction plus one in its high, then the
+  anchor's server game tic and its exact 16.16 alpha, four little-endian bytes each. A kind past
+  the stealth fade's, a direction past 1 or an alpha outside 0 to opaque reads as none
+  (`ReadFadeGroup`). It goes on change and is resent until acked like any group, an enter carries
+  it only when held, and a mirror steps the alpha from it ([ghostactor.md](ghostactor.md)).
 - APPEAR, the one variable group, takes no mask bit: the top bit of its first byte picks the form.
   Narrow, 2 bytes: `[0ttttttt]` (qtics 0-127), then the state offset at depth 0. Wide, 4 bytes:
   `[1_______]`, qtics, then the 16-bit `qstate`. Nearly every record is narrow; qtics is what forces
@@ -212,6 +221,9 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
     the members a block or script set, `SNAP_PROPS4_USERVARS` a spawner's user variables and
     `SNAP_PROPS4_MARINE` a scripted marine's sprite; a reader without them skips them by the
     length.
+  - v41: the second mask byte's bit 6 is `SNAPGRP_EXT2`, announcing a third byte, whose bit 0 is
+    `SNAPGRP_EXACTVEL`, moved from bit 6, and bit 1 `SNAPGRP_FADE`, a fade's anchor after TARGET.
+    An older stream's bit 6 is read as EXACTVEL with no third byte (`ZSNAP_VERSION_MASKEXT2`).
 
   `SNAPEV_PROPS` arrived after v34 and moved no version: a self-describing type is skipped by a
   reader that does not know it, which is what the version rule below means by not a break.
@@ -287,10 +299,11 @@ Entity records:
 - `WriteGroups`, `ReadGroups`, `MergeGroups`: write, read and overlay groups through the codec.
   `WriteGroups` takes the state the receiver will hold, for the checksum, and both take the flag
   words apart from the state; `MergeGroups` copies FLAGS' mask and digest.
-- `RecordMaskBytes`, `WriteRecordMask`, `ReadRecordMask`: the mask's one or two bytes.
+- `RecordMaskBytes`, `WriteRecordMask`, `ReadRecordMask`: the mask's one to three bytes.
   `ReadRecordMask` takes the first byte, the event bit already tested, and the stream's version,
   and returns the bytes it took past it, or `SNAPMASK_TRUNCATED`, or `SNAPMASK_UNKNOWN` for a
-  second-byte bit this reader does not know, whose length it cannot know either.
+  second- or third-byte bit this reader does not know, whose length it cannot know either.
+- `GroupBit`: each group's bit in the order every per-group tally and its names keep, FADE last.
 - `WriteRecordBody`, `WriteRecord`: a body (mask, `classId` on an enter, shooter NetID behind
   `SNAP_CLASS_TARGET`, velocity remainders, groups), or a whole record with its id for one-pass
   producers. The writer sets or clears `SNAPGRP_EXACTVEL` itself, by `CarriesVelFrac`, and

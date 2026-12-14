@@ -187,10 +187,15 @@ static SNAP_FUZZ_NOINLINE SnapFuzzSeed FuzzSeedPayload(SnapFuzzRng& r,
 					fw.w[k] = 0;
 			}
 			SummarizeFlagWords(fw, e.flagMask, e.flagDigest);
-			const WORD groups = (WORD)((FuzzRand(r) & SNAPGRP_GROUPMASK) | SNAPGRP_POS);
+			// [Kaori-Chani] A fade's anchor as a writer makes it, each field in range.
+			e.fadeKind = (BYTE)(FuzzRand(r) % (SNAP_FADE_KIND_MAX + 1));
+			e.fadeDir = (signed char)((e.fadeKind != 0) ? ((int)(FuzzRand(r) % 3) - 1) : 0);
+			e.fadeTic = (e.fadeKind != 0) ? (SDWORD)(FuzzRand(r) & 0x7FFFFFFF) : 0;
+			e.fadeAlpha = (e.fadeKind != 0) ? (SDWORD)(FuzzRand(r) % (SNAP_FADE_ALPHA_MAX + 1)) : 0;
+			const DWORD groups = (FuzzRand(r) & SNAPGRP_GROUPMASK) | SNAPGRP_POS;
 			const bool bEnter = (kind <= 1);
 			const WORD target = (bEnter && (kind == 0)) ? (WORD)(1 + FuzzRand(r) % 4000) : 0;
-			const WORD mask = (WORD)(groups | (bEnter ? SNAPGRP_ENTER : 0));
+			const DWORD mask = groups | (bEnter ? SNAPGRP_ENTER : 0);
 			// [Kaori-Chani] Remainders on about half the enters, which VELMISC lets through.
 			SnapVelFrac frac;
 			FuzzFill(r, &frac, sizeof(frac));
@@ -198,8 +203,8 @@ static SNAP_FUZZ_NOINLINE SnapFuzzSeed FuzzSeedPayload(SnapFuzzRng& r,
 			n = WriteRecordBody(rec, f, mask,
 				(WORD)(FuzzRand(r) & SNAP_CLASS_MASK), e, NULL, target, &fw, pFrac);
 			const unsigned int vf = CarriesVelFrac(mask, pFrac) ? SNAP_ENTER_VELFRAC_BYTES : 0;
-			// [Kaori-Chani] The mask's bytes, an enter's second byte among them, then the classId's
-			// target bit and APPEAR's wide flag past them.
+			// [Kaori-Chani] The mask's bytes, an enter's second and third among them, then the
+			// classId's target bit and APPEAR's wide flag past them.
 			const unsigned int mb = RecordMaskBytes(mask);
 			for (unsigned int b = 0; b < mb; ++b)
 				s.hot.push_back(at + b);
@@ -210,23 +215,28 @@ static SNAP_FUZZ_NOINLINE SnapFuzzSeed FuzzSeedPayload(SnapFuzzRng& r,
 					+ GroupBytesBeforeAppear(f, groups));
 			if (groups & SNAPGRP_HEALTH)
 				s.hot.push_back(at + mb + (bEnter ? 2 : 0) + (target ? 2 : 0) + vf
-					+ GroupBytesFor(f, (WORD)(groups & ~(SNAPGRP_HEALTH | SNAPGRP_TID
-						| SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP | SNAPGRP_TARGET)), e));
+					+ GroupBytesFor(f, groups & ~(DWORD)(SNAPGRP_HEALTH | SNAPGRP_TID
+						| SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP | SNAPGRP_TARGET
+						| SNAPGRP_FADE), e));
 			if (groups & SNAPGRP_TID)
 				s.hot.push_back(at + mb + (bEnter ? 2 : 0) + (target ? 2 : 0) + vf
-					+ GroupBytesFor(f, (WORD)(groups
-						& ~(SNAPGRP_TID | SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP
-							| SNAPGRP_TARGET)), e));
+					+ GroupBytesFor(f, groups
+						& ~(DWORD)(SNAPGRP_TID | SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP
+							| SNAPGRP_TARGET | SNAPGRP_FADE), e));
 			// [Kaori-Chani] FLAGS' word mask, both bytes, which size the rest of the group.
 			if (groups & SNAPGRP_FLAGS)
 			{
 				const unsigned int at0 = at + mb + (bEnter ? 2 : 0) + (target ? 2 : 0) + vf
 					+ GroupBytesFor(f,
-						(WORD)(groups & ~(SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP
-							| SNAPGRP_TARGET)), e);
+						groups & ~(DWORD)(SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP
+							| SNAPGRP_TARGET | SNAPGRP_FADE), e);
 				s.hot.push_back(at0);
 				s.hot.push_back(at0 + 1);
 			}
+			// [Kaori-Chani] FADE's kind and direction byte, which the reader checks.
+			if (groups & SNAPGRP_FADE)
+				s.hot.push_back(at + mb + (bEnter ? 2 : 0) + (target ? 2 : 0) + vf
+					+ GroupBytesFor(f, groups & ~(DWORD)SNAPGRP_FADE, e));
 		}
 		else if (kind == 4)
 		{

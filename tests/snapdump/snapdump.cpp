@@ -379,7 +379,7 @@ static void dump_Walk(const SnapFrame& f, const BYTE* pData, unsigned int size,
 
 		// [Kaori-Chani] The second mask byte from v36, printed as `ext` only where one was sent,
 		// so an older file's dump reads as it always has.
-		WORD fullMask = 0;
+		DWORD fullMask = 0;
 		const int extBytes = ReadRecordMask(rawMask, pData + off, size - off, version, fullMask);
 		if (extBytes < 0)
 		{
@@ -387,7 +387,7 @@ static void dump_Walk(const SnapFrame& f, const BYTE* pData, unsigned int size,
 			return dump_Error((extBytes == SNAPMASK_TRUNCATED) ? "mask" : "maskbits", off);
 		}
 		off += (unsigned int)extBytes;
-		const WORD mask = (WORD)(fullMask & SNAPGRP_GROUPMASK);
+		const DWORD mask = fullMask & SNAPGRP_GROUPMASK;
 		if (mask == 0)
 		{
 			fprintf(g_out, " kind=leave mask=%u\n", (unsigned int)rawMask);
@@ -397,8 +397,11 @@ static void dump_Walk(const SnapFrame& f, const BYTE* pData, unsigned int size,
 		const bool bEnter = (fullMask & SNAPGRP_ENTER) != 0;
 		fprintf(g_out, " kind=%s mask=%u", bEnter ? "enter" : "update",
 			(unsigned int)rawMask);
+		// [Kaori-Chani] The bytes as sent, so an older file's EXACTVEL bit prints where it was.
 		if (extBytes > 0)
-			fprintf(g_out, " ext=%u", (unsigned int)(fullMask >> 8));
+			fprintf(g_out, " ext=%u", (unsigned int)pData[off - (unsigned int)extBytes]);
+		if (extBytes > 1)
+			fprintf(g_out, " ext2=%u", (unsigned int)pData[off - 1]);
 		if (bEnter)
 		{
 			if (off + 2 > size)
@@ -494,6 +497,10 @@ static void dump_Walk(const SnapFrame& f, const BYTE* pData, unsigned int size,
 		// [Kaori-Chani] A monster's target's net id, 0 for none.
 		if (mask & SNAPGRP_TARGET)
 			fprintf(g_out, " target=%u", (unsigned int)st.target);
+		// [Kaori-Chani] A fade's anchor: kind, direction, server tic and 16.16 alpha.
+		if (mask & SNAPGRP_FADE)
+			fprintf(g_out, " fade=%u,%d,%d,%d", (unsigned int)st.fadeKind, (int)st.fadeDir,
+				(int)st.fadeTic, (int)st.fadeAlpha);
 		fprintf(g_out, "\n");
 		off += need;
 	}

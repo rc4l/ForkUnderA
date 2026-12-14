@@ -69,6 +69,8 @@ version of their own; `CSNAP_VERSION_MIN` is the oldest still read:
   carry a third flags byte.
 - v24: wire v40 payloads, whose second mask byte may carry TARGET, a monster's target, and
   whose property set may carry a fourth flags byte.
+- v25: wire v41 payloads, whose mask may carry a third byte, with EXACTVEL moved there and FADE,
+  a pulse's or stealth fade's anchor.
 
 The property event this port added moved neither version: it is self-describing, so a reader that
 does not know it steps over it by its length ([format.md](format.md)).

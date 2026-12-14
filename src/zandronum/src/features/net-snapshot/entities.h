@@ -22,6 +22,7 @@
 #include "features/net-snapshot/format.h"
 // SnapGhostPose, the sampler's output, and the ghost history constants.
 #include "features/net-snapshot/computation/sample_compute.h"
+#include "features/net-snapshot/computation/fade_compute.h"	// [Kaori-Chani] SnapFade
 
 namespace zx { namespace netsnapshot {
 
@@ -232,6 +233,10 @@ unsigned short GhostTarget(unsigned int id, bool& resolved, bool& changed);
 void GhostTargetResolved(unsigned int id);
 // [Kaori-Chani] The same NetID, 0 for none, read without taking GhostTarget's change.
 unsigned short GhostShooterSent(unsigned int id);
+
+// [Kaori-Chani] A present ghost's pulse or fade anchor as its FADE group last carried it, false for
+// none.
+bool GhostFade(unsigned int id, SnapFade& out);
 
 // [Kaori-Chani] The exact velocity the ghost's enter carried, once, false when it carried none or
 // the mirror has taken it.
