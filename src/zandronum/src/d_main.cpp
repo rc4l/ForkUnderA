@@ -203,6 +203,7 @@
 #include "computation/cvarinfo_compute.h" // [Doruk-Aksoy] CVARINFO's attribute words
 #include "features/id24-sbardef/sbardef.h" // [Doruk-Aksoy] SBARDEF read beside SBARINFO
 #include "features/effects/effects.h" // [Doruk-Aksoy] zx::effects::Forget
+#include "features/acs-keyinput/keyinput.h" // [Doruk-Aksoy] zx::keyinput::NoteGameHasKeys
 EXTERN_CVAR(Bool, hud_althud)
 void DrawHUD();
 
@@ -363,6 +364,9 @@ void D_ProcessEvents (void)
 		}
 		return;
 	}
+
+	// [Doruk-Aksoy] features/acs-keyinput: the console, a menu or chat taking the keyboard lets go of the keys scripts saw held.
+	zx::keyinput::NoteGameHasKeys();
 
 	for (; eventtail != eventhead ; eventtail = (eventtail+1)&(MAXEVENTS-1))
 	{

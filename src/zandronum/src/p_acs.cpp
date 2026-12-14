@@ -147,6 +147,7 @@
 #include "features/acs-random/computation/random_compute.h"
 #include "features/hudmsg-layers/hudlayers.h"   // [Doruk-Aksoy] the HudMessage layer a type names
 #include "features/hud-hidden/hudhidden.h"   // [Doruk-Aksoy] fua_SetHudHidden, 24080
+#include "features/acs-keyinput/keyinput.h"   // [Doruk-Aksoy] CLIENTSIDE scripts reading keys, 24130-24137
 #include "features/burrow/burrow.h"   // [MGOOOOOO] fua_BurrowProbe, fua_BurrowTexture, fua_BurrowAbort, 24090-24092
 #include "features/sticky/sticky.h"   // [MGOOOOOO] fua_Stick, fua_Unstick, fua_StickHost, fua_StickInfo, 24100-24103
 #include "features/acs-qzandronum/acsqzandronum.h"   // [Doruk-Aksoy] Q-Zandronum's standalone functions, 24110-24116
@@ -6135,6 +6136,15 @@ enum EACSFunctions
 	ACSF_TagActive,						// (int tag)
 	ACSF_InCampaign,					// ()
 	ACSF_VelIntercept,					// (int tid, int targettid, fixed speed [, bool useptr])
+	// [Doruk-Aksoy] features/acs-keyinput: CLIENTSIDE scripts reading this machine's keys, and keeping them from the bindings.
+	ACSF_fua_KeyEventCount = 24130,		// ()
+	ACSF_fua_KeyEvent,					// (int index, int field)
+	ACSF_fua_KeyHeld,					// (int key)
+	ACSF_fua_CaptureKeys,				// (int mode)
+	ACSF_fua_CaptureKey,				// (int key, bool captured)
+	ACSF_fua_KeyName,					// (int key)
+	ACSF_fua_KeyFromName,				// (str name)
+	ACSF_fua_KeyForCommand,				// (str command [, int nth])
 };
 
 static_assert(ACSF_fua_SetShaderEnabled == zx::acsshaders::kSetShaderEnabled && ACSF_fua_SetShaderUniform1i == zx::acsshaders::kSetShaderUniform1i, "the fua_ shader functions keep their numbers");
@@ -6160,6 +6170,9 @@ static_assert(ACSF_fua_Stick == zx::sticky::kStick && ACSF_fua_Unstick == zx::st
 static_assert(ACSF_CheckSolidFooting == zx::acsqz::kCheckSolidFooting && ACSF_GetNetworkState == zx::acsqz::kGetNetworkState && ACSF_UnlaggedReconcile == zx::acsqz::kUnlaggedReconcile
 	&& ACSF_UnlaggedRestore == zx::acsqz::kUnlaggedRestore && ACSF_TagActive == zx::acsqz::kTagActive && ACSF_InCampaign == zx::acsqz::kInCampaign && ACSF_VelIntercept == zx::acsqz::kVelIntercept,
 	"the Q-Zandronum functions keep their numbers");
+static_assert(ACSF_fua_KeyEventCount == zx::keyinput::kKeyEventCount && ACSF_fua_KeyEvent == zx::keyinput::kKeyEvent && ACSF_fua_KeyHeld == zx::keyinput::kKeyHeld
+	&& ACSF_fua_CaptureKeys == zx::keyinput::kCaptureKeys && ACSF_fua_CaptureKey == zx::keyinput::kCaptureKey && ACSF_fua_KeyName == zx::keyinput::kKeyName
+	&& ACSF_fua_KeyFromName == zx::keyinput::kKeyFromName && ACSF_fua_KeyForCommand == zx::keyinput::kKeyForCommand, "the fua_ key functions keep their numbers");
 static_assert(ACSF_GetMaxInventory == zx::acsparity::kGetMaxInventory && ACSF_SetSectorDamage == zx::acsparity::kSetSectorDamage && ACSF_SetSectorTerrain == zx::acsparity::kSetSectorTerrain && ACSF_SpawnParticle == zx::acsparity::kSpawnParticle && ACSF_CheckProximity == zx::acsparity::kCheckProximity && ACSF_CheckActorState == zx::acsparity::kCheckActorState
 	&& ACSF_GetActorFloorTerrain == zx::acsparity::kGetActorFloorTerrain && ACSF_Ceil == zx::acsparity::kCeil && ACSF_SetActivatorByNetID == zx::acsparity::kSetActivatorByNetID
 	&& ACSF_GetLineY == zx::acsparity::kGetLineY && ACSF_SetActorFlag == zx::acsparity::kSetActorFlag && ACSF_SetTranslation == zx::acsparity::kSetTranslation && ACSF_SetTeamScore == zx::acsparity::kSetTeamScore
@@ -7702,6 +7715,23 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 		// [Doruk-Aksoy] features/hud-hidden: on the machine running the script, so a menu's clientside script hides its own player's HUD parts.
 		case ACSF_fua_SetHudHidden:
 			return zx::hudhidden::SetHidden( args[0] );
+
+		// [Doruk-Aksoy] features/acs-keyinput: this machine's keys, read and captured only by CLIENTSIDE scripts.
+		case ACSF_fua_KeyEventCount:
+		case ACSF_fua_KeyEvent:
+		case ACSF_fua_KeyHeld:
+		case ACSF_fua_CaptureKeys:
+		case ACSF_fua_CaptureKey:
+			return zx::keyinput::CallKeyFunction( funcIndex, fua_clientside, reinterpret_cast<const int *>( args ), argCount );
+
+		case ACSF_fua_KeyName:
+			return GlobalACSStrings.AddString( zx::keyinput::KeyName( args[0] ).c_str( ));
+
+		case ACSF_fua_KeyFromName:
+			return zx::keyinput::KeyFromName( FBehavior::StaticLookupString( args[0] ));
+
+		case ACSF_fua_KeyForCommand:
+			return zx::keyinput::KeyForCommand( FBehavior::StaticLookupString( args[0] ), argCount > 1 ? args[1] : 0 );
 
 		// [MGOOOOOO] features/burrow: the probe and the faces are read-only, so each machine answers from its own world; only where a burrow is decided does an abort end one.
 		case ACSF_fua_BurrowProbe:
