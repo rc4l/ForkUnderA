@@ -877,6 +877,9 @@ class DOptionMenu : public DMenu
 protected:
 	FOptionMenuDescriptor *mDesc;
 
+	// [Doruk-Aksoy] Where one row's label ends, the menu's own indent unless a subclass places rows one by one (features/controls-search).
+	virtual int RowIndent(FOptionMenuItem *item, int indent) { return indent; }
+
 public:
 	FOptionMenuItem *GetItem(FName name);
 	DOptionMenu(DMenu *parent = NULL, FOptionMenuDescriptor *desc = NULL);

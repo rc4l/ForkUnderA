@@ -158,4 +158,23 @@ TEST(MenuSearch, NothingFoundShowsNothing)
 	EXPECT_TRUE(zx::ComputeMenuSearch(Menus(), "zzz").empty());
 }
 
+// [Doruk-Aksoy] A 1280-pixel screen at clean scale 3: 426 clean pixels wide, its middle at 640.
+const int kScreen = 1280, kClean = 426, kScale = 3;
+
+TEST(MenuSearch, ARowOfANarrowMenuEndsAtTheColumn)
+{
+	EXPECT_EQ(640, zx::ComputeMenuSearchRowIndent(640, 160, kScreen, kClean, kScale));
+	EXPECT_EQ(700, zx::ComputeMenuSearchRowIndent(700, 160, kScreen, kClean, kScale));
+	EXPECT_EQ(640, zx::ComputeMenuSearchRowIndent(640, 0, kScreen, kClean, kScale));
+}
+
+TEST(MenuSearch, ARowOfAWideMenuEndsWhereItsMenuPutsIt)
+{
+	// [Doruk-Aksoy] 261 + 40 - 213 = 88 clean pixels past the middle.
+	EXPECT_EQ(640 + 88 * kScale, zx::ComputeMenuSearchRowIndent(640, 261, kScreen, kClean, kScale));
+	EXPECT_EQ(640 + 89 * kScale, zx::ComputeMenuSearchRowIndent(640, 262, kScreen, kClean, kScale));
+	// [Doruk-Aksoy] Never past 40 clean pixels from the right edge.
+	EXPECT_EQ(kScreen - 40 * kScale, zx::ComputeMenuSearchRowIndent(640, 2000, kScreen, kClean, kScale));
+}
+
 } // namespace

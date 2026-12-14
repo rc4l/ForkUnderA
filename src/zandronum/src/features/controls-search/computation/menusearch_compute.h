@@ -44,6 +44,9 @@ struct MenuHit
 // [Doruk-Aksoy] What a search across menus shows: each menu holding a match under its title, all of it when the title matches, a gap between menus, nothing for a blank search.
 std::vector<MenuHit> ComputeMenuSearch(const std::vector<SearchMenu> &menus, const std::string &pattern);
 
+// [Doruk-Aksoy] Where a found row's label ends on screen: the search's column, or its own menu's when that is further right, so no row moves with what else the search shows.
+int ComputeMenuSearchRowIndent(int columnIndent, int menuIndent, int screenWidth, int cleanWidth, int cleanScale);
+
 } // namespace zx
 
 #endif // ZX_MENUSEARCH_COMPUTE_H
