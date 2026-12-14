@@ -189,8 +189,8 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
   `SuppressesLegacyAlpha`, features/sticky's `StickHostAlpha` never, since no props carry it and a
   level-3 mirror holds it from this command, and any other property as the existence class, the
   ThruBits groups included, which the props carry (`SNAP_PROPS3_THRUBITS`). A member's
-  (`APROP_Speed`, `APROP_Friction`, `APROP_MaxStepHeight`, `APROP_MaxDropOffHeight`) is
-  `SuppressesLegacyMember`'s.
+  (`APROP_Speed`, `APROP_Friction`, `APROP_MaxStepHeight`, `APROP_MaxDropOffHeight`, and #669's
+  `APROP_FUA_BounceFactor` and `APROP_FUA_WallBounceFactor`) is `SuppressesLegacyMember`'s.
 - `SuppressesLegacyMember`: `SERVERCOMMANDS_SetThingSpecial`'s and `SetThingReactionTime`'s test,
   the existence class's answer; a send to everyone marks a non-player's member (`SNAP_PROPSM_`) at
   any level, since a level-2 mirror reads its members too. The next capture takes each marked member

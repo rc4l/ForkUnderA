@@ -4563,8 +4563,8 @@ static void snap_PropSpriteNote(const AActor * pActor, WORD id)
 		s.held = 0;
 }
 
-// [Kaori-Chani] A member's value as legacy's command sends it, a fixed_t as its raw; the bounce
-// factors have no send point to mark them until #669 makes them the actor's own.
+// [Kaori-Chani] A member's value as legacy's command sends it, a fixed_t as its raw, the bounce
+// factors the actor's own (#669).
 static int snap_MemberValue(const AActor * pActor, unsigned int bit)
 {
 	switch (bit)
@@ -4575,6 +4575,8 @@ static int snap_MemberValue(const AActor * pActor, unsigned int bit)
 	case SNAP_PROPSM_DROPHEIGHT:	return (int)(long long)pActor->MaxDropOffHeight;
 	case SNAP_PROPSM_SPECIAL:		return pActor->special;
 	case SNAP_PROPSM_REACTION:		return (int)pActor->reactiontime;
+	case SNAP_PROPSM_BOUNCE:		return (int)pActor->Ext().bouncefactor.Raw();
+	case SNAP_PROPSM_WALLBOUNCE:	return (int)pActor->Ext().wallbouncefactor.Raw();
 	default:						return 0;
 	}
 }
@@ -5927,11 +5929,13 @@ bool zx::netsnapshot::SuppressesLegacyProperty( const AActor *pActor, int proper
 	// [Kaori-Chani] StickHostAlpha rides no props, so it goes at any level for the mirror to hold.
 	if (property == APROP_FUA_StickHostAlpha)
 		return false;
-	// [Kaori-Chani] The four members legacy sends as properties, marked as the special is.
+	// [Kaori-Chani] The six members legacy sends as properties, marked as the special is.
 	const int member = (property == APROP_Speed) ? SNAP_PROPSM_SPEED
 		: (property == APROP_Friction) ? SNAP_PROPSM_FRICTION
 		: (property == APROP_MaxStepHeight) ? SNAP_PROPSM_STEPHEIGHT
-		: (property == APROP_MaxDropOffHeight) ? SNAP_PROPSM_DROPHEIGHT : 0;
+		: (property == APROP_MaxDropOffHeight) ? SNAP_PROPSM_DROPHEIGHT
+		: (property == APROP_FUA_BounceFactor) ? SNAP_PROPSM_BOUNCE
+		: (property == APROP_FUA_WallBounceFactor) ? SNAP_PROPSM_WALLBOUNCE : 0;
 	if (member != 0)
 		return SuppressesLegacyMember(pActor, member, bEveryone);
 	return (property == APROP_Alpha) ? SuppressesLegacyAlpha(pActor, bEveryone)

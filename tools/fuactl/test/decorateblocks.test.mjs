@@ -78,6 +78,8 @@ test("judgeWorld wants the corpse's special cleared, unjudged on a legacy client
   const def = buildDecorate();
   assert.ok(def.includes(`actor ${CORPSE.cls} ${CORPSE.num}`));
   assert.ok(def.includes(`TNT1 A ${CORPSE_TICS} { special = 130; }\n\t\tTNT1 A 0 A_Die`));
+  assert.ok(def.includes("TNT1 A 0 A_Die\n\t\tTNT1 A -1\n"),
+    "held after A_Die, which a legacy client skips, not stopped");
   assert.ok(/actor ZxBlockCorpse[^]*\+SHOOTABLE[^]*Death:\n\t\tTNT1 A -1/.test(def));
 });
 

@@ -203,8 +203,8 @@ static void ghost_TakeTag(AActor * pMirror, const SnapProps & props)
 		pMirror->SetTag(tag);
 }
 
-// [Kaori-Chani] The members a set tells onto a mirror, a fixed_t from its raw; the bounce factors
-// are the class's here until #669 makes them the actor's own.
+// [Kaori-Chani] The members a set tells onto a mirror, a fixed_t from its raw, the bounce factors
+// into the actor's own (#669).
 static void ghost_TakeMembers(AActor * pMirror, const SnapProps & props)
 {
 	const BYTE set = props.memberSet;
@@ -220,6 +220,10 @@ static void ghost_TakeMembers(AActor * pMirror, const SnapProps & props)
 		pMirror->special = props.members[4];
 	if (set & SNAP_PROPSM_REACTION)
 		pMirror->reactiontime = props.members[5];
+	if (set & SNAP_PROPSM_BOUNCE)
+		pMirror->SetExt(&ZxActorExt::bouncefactor, fixed_t::FromRaw(props.members[6]));
+	if (set & SNAP_PROPSM_WALLBOUNCE)
+		pMirror->SetExt(&ZxActorExt::wallbouncefactor, fixed_t::FromRaw(props.members[7]));
 }
 
 // [Kaori-Chani] The user-variable words a set tells onto a mirror, each one it leaves out back at

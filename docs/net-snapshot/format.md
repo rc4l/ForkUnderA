@@ -139,8 +139,8 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   `SNAP_PROPS4_MEMBERS` carries the members a block or script set, told where legacy's command
   would have gone and held until the next: a mask (`SNAP_PROPSM_`), then each set member in mask
   order as four signed bytes, a `fixed_t`'s raw or the int itself -- speed, friction, the step and
-  drop-off heights, special, reaction time, and the two bounce factors, which no capture sets
-  until #669 makes them an actor's own. `SNAP_PROPS4_USERVARS` carries, where a spawner or synced
+  drop-off heights, special, reaction time, and the two bounce factors, an actor's own since #669.
+  `SNAP_PROPS4_USERVARS` carries, where a spawner or synced
   `A_Jump` parameter reads one of the class's user variables, each word of them off the class's:
   a count (`SNAP_PROPS_USERVARS_MAX` at most), then each word's index from its nearest native
   class's size in two bytes and its four bytes, a double being two words. `SNAP_PROPS4_MARINE`

@@ -3191,10 +3191,11 @@ one still places its source; `netsoundloss`'s figures are in §6.1.
 
 `target`, but for a missile's shooter and a monster's target (`SNAPGRP_TARGET`); the gameplay flag
 bits the FLAGS group leaves out; `special1` and `special2`; the spawn point; sound overrides; and AI
-timers, `A_Chase`'s count-down of a reaction time among them. The six members a DECORATE `{ }` block
-can write and legacy sends (#657) -- speed, friction, `MaxStepHeight`, `MaxDropOffHeight`, `special`
-and `ReactionTime` -- travel in the props where a block or script set them, as legacy's commands
-sent them (4b), and a death's clear of a held special with them; a set reaction time is held as told
+timers, `A_Chase`'s count-down of a reaction time among them. The eight members a DECORATE `{ }`
+block can write and legacy sends (#657, #669) -- speed, friction, `MaxStepHeight`,
+`MaxDropOffHeight`, `special`, `ReactionTime` and the two bounce factors -- travel in the props
+where a block or script set them, as legacy's commands sent them (4b), and a death's clear of a
+held special with them; a set reaction time is held as told
 until the next, as a legacy client held it. No mirror runs the gameplay that reads them (A1), and a
 client script that needs one is passed it by a server script, by net id.
 

@@ -130,9 +130,10 @@ const HELD_DECORATE = actorDef(LOOKS.cls, ["+NOGRAVITY"], ["TNT1 A 2", "TNT1 A 0
     + "maxstepheight = 30; maxdropoffheight = 40; special = 80; args[1] = 7; args[1]++; "
     + "reactiontime = 3; bouncefactor = 0.25; wallbouncefactor = 0.5; }", "TNT1 A -1", "Stop"],
     FIELDS.num)
+  // [Kaori-Chani] Held after A_Die, which a legacy client skips, so its copy waits for the death.
   + actorDef(CORPSE.cls, ["+NOGRAVITY", "+SHOOTABLE", "Health 10"], ["TNT1 A 2",
-    `TNT1 A ${CORPSE_TICS} { special = ${SPECIAL.Thing_Activate}; }`, "TNT1 A 0 A_Die", "Stop",
-    "Death:", "TNT1 A -1", "Stop"], CORPSE.num);
+    `TNT1 A ${CORPSE_TICS} { special = ${SPECIAL.Thing_Activate}; }`, "TNT1 A 0 A_Die",
+    "TNT1 A -1", "Death:", "TNT1 A -1", "Stop"], CORPSE.num);
 const pick = (a, key) => key.split(".").reduce((o, k) => (o == null ? undefined : o[k]), a);
 
 export const checkClass = (c) => `ZxBlk_${c.id}`;
