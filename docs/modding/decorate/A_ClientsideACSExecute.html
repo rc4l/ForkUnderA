@@ -53,6 +53,10 @@ script's result, a user variable the server set) comes out as that machine has i
 on each frame it enters, including a frame it passed between two snapshots, once each. The script's activator
 is the client's own actor behind the mirror at level 2, and the mirror itself at level 3, as for a script the
 server starts with <code>ACS_ExecuteAlways</code>.</li>
+<li><strong>Frames passed before the mirror came.</strong> A mirror made within 8 tics of its actor's first tic
+runs the calls of the frames the server's copy passed on that tic: a zero-tic <code>Spawn</code> chain and a
+<code>NoDelay</code> first frame. A missile whose mirror first appears in its <code>Death</code> runs the calls of the
+zero-tic frames it passed entering it. Each runs once per actor, even when its mirror is made again.</li>
 <li>A computed script name, such as <code>GetTag()</code>, and an argument that calls <code>CallACS</code>
 are worked out on the client with the mirror's own values, as a legacy client's copy works them out. The
 server counts a class as cosmetic only when its script name is a constant <code>CLIENTSIDE</code> one.</li>
@@ -60,7 +64,8 @@ server counts a class as cosmetic only when its script name is a constant <code>
 <code>fua_csnap_localanim</code> animates, holds its frame, so a client can miss a run. Use it for effects a
 missed run does not spoil, never for a script that leaves state a later frame needs, such as tokens or
 markers.</li>
-<li>Another player's weapon frames run only on that player's client, so its weapon's calls run there alone.</li>
+<li>Another player's weapon frames run on every client, as on the legacy netcode, so a weapon's
+<code>Select</code> call runs once on each client.</li>
 <li>A <code>+CLIENTSIDEONLY</code> or <code>+NONETID</code> class that calls it with a <code>CLIENTSIDE</code> script stays
 cosmetic (<code>fua_snap_cosmetics</code>); a script that is not <code>CLIENTSIDE</code>, or a computed name, makes the
 class networked.</li>

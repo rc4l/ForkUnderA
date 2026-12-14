@@ -1,7 +1,7 @@
 // [Doruk-Aksoy] FUA_EFFECT (features/effects): effects taken off the thinker list into the pool, each map run with fua_effects on and off; exit 0 when a missile effect
 // [Doruk-Aksoy] stops at a wall in its Death state without crossing a line's special, bounces off walls and floors, falls to the floor, counts down, dies, fades
 // [Doruk-Aksoy] and vanishes in the sky as its actor does, when refused or named classes stay actors, an effect draws from the effects' stream and a refused one from the game's,
-// [Doruk-Aksoy] a record checks range and sight and plays a sound where it stands while a looping sound is refused, the refusals judged again after a wad_reload, and when in a netgame the server holds none while each client holds its own.
+// [Doruk-Aksoy] a record checks range and sight and plays a sound where it stands while a looping sound is refused, the refusals judged again after a wad_reload, a record reads its user variables and its water level, and when in a netgame the server holds none while each client holds its own.
 //
 // usage:  node scenarios/effects.mjs [port]
 import fs from "node:fs";
@@ -16,15 +16,15 @@ import { slashed } from "../src/launch.mjs";
 import { addPlayerStarts, result } from "../src/netacs.mjs";
 import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 import { dmxSound } from "./mbfdehsounds.mjs";
-import { acsScripts, PCD, SCRIPT } from "../src/acs.mjs";
+import { acsScripts, callFunc, callSpecial, ACSF, PCD, SCRIPT } from "../src/acs.mjs";
 
 const MARKER_TID = 50, NAMED_TID = 60;
 const NUM = { puff: 20500, marker: 20501, lookDraws: 20518, gameDraws: 20519, near: 20521, far: 20522, seen: 20523, noisy: 20524, scripted: 20525, scriptWaits: 20526, scriptSpawner: 20527, scriptDraws: 20528, gravTokens: 20529, scriptStop: 20530,
   xfloorDropper: 20531, xfloorGun: 20532, lever: 20533, rider: 20534, riderUp: 20535, hanger: 20536, crushed: 20537,
   polyGun: 20538, polySlider: 20539, polyRest: 20540, polyMover: 20541,
-  carried: 20542, floater: 20543 };
+  carried: 20542, floater: 20543, wetDropper: 20544 };
 // [Doruk-Aksoy] MAP14's block with its solid 3D floor, MAP15's lowering, raising and crushing pads, and MAP17's carrying floor.
-const TAG = { xfloor: 14, drop: 151, raise: 152, crush: 153, carry: 171 };
+const TAG = { xfloor: 14, drop: 151, raise: 152, crush: 153, carry: 171, water: 18 };
 export const NOISE = "zx/fxnoise";
 // [Doruk-Aksoy] How far a record may stand from its actor's spot, since a record stops at the wall's hit point and an actor a step short of it.
 export const NEAR = 8;
@@ -136,6 +136,10 @@ export const DECORATE = [
   // [Doruk-Aksoy] MAP17: one resting on a carrying floor rides it off its end, and one floating over it stays.
   ...actor(`ZxFxCarried ${NUM.carried}`, ["FUA_EFFECT", "-NOGRAVITY", "Radius 2", "Height 2"], ["Spawn:", "BAL1 A -1", "Stop"]),
   ...actor(`ZxFxFloater ${NUM.floater}`, ["FUA_EFFECT", "Radius 2", "Height 2"], ["Spawn:", "BAL1 A -1", "Stop"]),
+  // [Doruk-Aksoy] MAP18: one whose user variable a script set before it became a record reads it, and one falling into swimmable water reads its waterlevel.
+  ...actor("ZxFxUserVar", [...EFFECT, "var int user_go;"], ["Spawn:", "BAL1 A 1", 'BAL1 A 0 A_JumpIf(user_go == 7, "Kept")', "BAL1 B -1", "Stop", "Kept:", "BAL1 C -1", "Stop"]),
+  ...actor("ZxFxWet", ["FUA_EFFECT", "-NOGRAVITY", "Radius 2", "Height 2"], ["Spawn:", 'BAL1 A 1 A_JumpIf(waterlevel > 2, "Wet")', "Loop", "Wet:", "BAL1 D -1", "Stop"]),
+  ...once(`ZxFxWetDropper ${NUM.wetDropper}`, [spawnAt("ZxFxWet", 0, 100)]),
   ...actor(`ZxFxPolyMover ${NUM.polyMover}`, ["+NOINTERACTION"], ["Spawn:", "TNT1 A 1", "TNT1 A 60", "TNT1 A -1 Polyobj_Move(1, 8, 0, 64)", "Stop"]),
   ...actor(`ZxFxMarker ${NUM.marker}`, ["+NOINTERACTION"], ["Spawn:", "BAL1 A -1", "Stop"]),
   ...actor("ZxFxNetPuff", EFFECT, ["Spawn:", "BAL1 A 1 A_FadeOut(0.01)", "Loop"]),
@@ -162,6 +166,14 @@ export const SCRIPTS = [
   { name: "ZxFxWaits", type: SCRIPT.CLOSED, code: [PCD.PUSHNUMBER, 1, PCD.DELAY, ...setShown(0), PCD.TERMINATE] },
   { name: "ZxFxOther", type: SCRIPT.CLOSED, code: [...setShown(5), PCD.TERMINATE] },
 ];
+
+// [Doruk-Aksoy] MAP18's open script: SpawnForced("ZxFxUserVar", 640, 256, 32, 70), SetUserVariable(70, "user_go", 7), then Thing_ChangeTID(70, 0), so its first tick finds no tid.
+const SET_USER_VARIABLE = 24, USER_TID = 70;
+export const USER_STRINGS = ["ZxFxUserVar", "user_go"];
+export const USER_SCRIPTS = [{ number: 1, type: SCRIPT.OPEN, code: [
+  ...callFunc(ACSF.SpawnForced, [0, 640 << 16, 256 << 16, 32 << 16, USER_TID, 0]), PCD.DROP,
+  ...callFunc(SET_USER_VARIABLE, [USER_TID, 1, 7]), PCD.DROP,
+  ...callSpecial(SPECIAL.Thing_ChangeTID, [USER_TID, 0]), PCD.TERMINATE] }];
 
 // [Doruk-Aksoy] ZxFxLit's light, which keeps it an actor.
 export const GLDEFS = "pointlight ZXFXLIGHT\n{\n\tcolor 1.0 0.5 0.0\n\tsize 32\n}\nobject ZxFxLit\n{\n\tframe BAL1A { light ZXFXLIGHT }\n}\n";
@@ -221,17 +233,22 @@ export const MAPS = {
     things: [[NUM.carried, 288, 256], [NUM.floater, 320, 192]],
     build: (m, west) => carrier(m, west, [256, 128, 448, 384], TAG.carry, 64),
     want: [{ cls: "ZxFxCarried", kind: "effect", x: [449, 520] }, { cls: "ZxFxFloater", kind: "effect", x: [320, 320] }] },
+  MAP18: { title: "A record keeps its user variables and measures its water, as its actor does", things: [[NUM.wetDropper, 352, 256]],
+    behavior: { scripts: USER_SCRIPTS, strings: USER_STRINGS }, build: (m, west) => swimmableXFloor(m, west, [256, 128, 448, 384], TAG.water, 0, 64),
+    want: [{ cls: "ZxFxUserVar", kind: "effect", frame: "BAL1C" }, { cls: "ZxFxWet", kind: "effect", frame: "BAL1D", z: [0, 0] }] },
 };
 
 const LANE = { heightfloor: 0, heightceiling: 128, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 
-// [Doruk-Aksoy] A block of the lane holding a solid 3D floor from bottom to top, its control sector a room of its own.
-function solidXFloor(m, outer, [x0, y0, x1, y1], tag, bottom, top) {
+// [Doruk-Aksoy] A block of the lane holding a 3D floor of `type` (1 solid, 2 swimmable) from bottom to top, its control sector a room of its own.
+function xFloor(m, outer, [x0, y0, x1, y1], tag, bottom, top, type) {
   m.block(x0, y0, x1, y1, { ...LANE, id: tag }, outer);
   m.room(2000, 2000, 2064, 2064, { ...LANE, heightfloor: bottom, heightceiling: top }, (edge) => (edge === "south"
-    ? { side: { texturemiddle: "STARTAN2" }, line: { special: SPECIAL.Sector_Set3DFloor, arg0: tag, arg1: 1, arg2: 0, arg3: 255 } }
+    ? { side: { texturemiddle: "STARTAN2" }, line: { special: SPECIAL.Sector_Set3DFloor, arg0: tag, arg1: type, arg2: 0, arg3: 255 } }
     : { side: { texturemiddle: "STARTAN2" } }));
 }
+const solidXFloor = (m, outer, box, tag, bottom, top) => xFloor(m, outer, box, tag, bottom, top, 1);
+const swimmableXFloor = (m, outer, box, tag, bottom, top) => xFloor(m, outer, box, tag, bottom, top, 2);
 
 // [Doruk-Aksoy] A block of the lane that Scroll_Floor makes carry things east at `speed` thirty-seconds of a unit a tic, its line in a room of its own.
 function carrier(m, outer, [x0, y0, x1, y1], tag, speed) {
@@ -275,7 +292,7 @@ export function buildMap(map) {
 }
 
 export const buildPk3 = (maps = Object.keys(MAPS)) => pk3([
-  ...maps.map((map) => ({ name: `maps/${map}.wad`, data: wad(mapLumps(map, buildMap(map), MAPS[map].behavior ? { behavior: acsScripts(SCRIPTS, SCRIPT_STRINGS) } : {})) })),
+  ...maps.map((map) => ({ name: `maps/${map}.wad`, data: wad(mapLumps(map, buildMap(map), MAPS[map].behavior ? { behavior: acsScripts(MAPS[map].behavior.scripts || SCRIPTS, MAPS[map].behavior.strings || SCRIPT_STRINGS) } : {})) })),
   { name: "decorate.txt", data: DECORATE },
   { name: "gldefs.txt", data: GLDEFS },
   { name: "sndinfo.txt", data: `${NOISE} ZXFXNOIS\n$limit ${NOISE} 0\n` },

@@ -245,6 +245,15 @@ Scroll ComputeTouchedScroll(const std::vector<ScrollTouch> &touched, int64_t z, 
 // [Doruk-Aksoy] P_XYMovement's CARRYSTOPSPEED, below which a scroll moves a thing without speeding it up.
 const int64_t kCarryStopSpeed = 0x1000 * 32 / 3;
 
+// [Doruk-Aksoy] The bytes a class's user variables take past its native base, which DECORATE extends the object by.
+struct UserSpan { size_t offset, size; };
+
+// [Doruk-Aksoy] Those of a class of `classSize` bytes over a native base of `baseSize`, none when it adds nothing.
+UserSpan ComputeUserSpan(size_t classSize, size_t baseSize);
+
+// [Doruk-Aksoy] Whether a record's tic runs AActor::UpdateWaterLevel: an actor that moves does, and where the sector holds no water and the record stands dry it would change nothing.
+bool ComputeUpdatesWater(bool noInteraction, bool underwaterSector, bool heightSector, bool xfloors, int waterlevel, int boomwaterlevel);
+
 }} // namespace zx::effects
 
 #endif // ZX_EFFECTS_COMPUTE_H

@@ -129,7 +129,11 @@ with its <code>Gravity</code>. A <code>+CORPSE</code> effect that lands enters i
 <li>Effects pass through actors. They stand on solid 3D floors and stop at their sides and at polyobject walls, as their actors do.</li>
 <li>A moving floor or ceiling moves an effect only as it would move its actor: give the class <code>+MOVEWITHSECTOR</code> to ride lifts, since <code>FUA_EFFECT</code>'s <code>NOBLOCKMAP</code> keeps it off them otherwise. A crushed <code>+CORPSE</code> effect enters its <code>Crush</code> state.</li>
 <li>A scrolling floor carries an effect resting on it, as it carries its actor; a floating effect stays. A carried effect stops at a wall rather than sliding along it.</li>
+<li>Unless <code>+NOINTERACTION</code>, it measures its <code>waterlevel</code> after each move as its actor does, in deep water,
+underwater sectors and swimmable 3D floors, so <code>A_JumpIf(waterlevel &gt; 2, ...)</code> works.</li>
 </ul>
+<p>An effect keeps its user variables (<code>var int user_...;</code>) with the values they held when it became an
+effect, so a script may set them while it still holds a TID, then let go of the TID.</p>
 <p>An effect never activates a line, crossed or struck.</p>
 <h2 id="random-numbers">Random numbers</h2>
 <p>An effect's <code>random</code> and <code>frandom</code> come from a stream of its own, so effects never change the game's

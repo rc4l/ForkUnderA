@@ -465,4 +465,16 @@ Scroll ComputeTouchedScroll(const std::vector<ScrollTouch> &touched, int64_t z, 
 	return sum;
 }
 
+UserSpan ComputeUserSpan(size_t classSize, size_t baseSize)
+{
+	if (classSize <= baseSize) return UserSpan{ baseSize, 0 };
+	return UserSpan{ baseSize, classSize - baseSize };
+}
+
+bool ComputeUpdatesWater(bool noInteraction, bool underwaterSector, bool heightSector, bool xfloors, int waterlevel, int boomwaterlevel)
+{
+	if (noInteraction) return false;
+	return underwaterSector || heightSector || xfloors || waterlevel != 0 || boomwaterlevel != 0;
+}
+
 }} // namespace zx::effects
