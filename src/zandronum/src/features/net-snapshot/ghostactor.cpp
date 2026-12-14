@@ -66,6 +66,7 @@
 #include "features/net-snapshot/computation/statecode_compute.h"	// [Doruk-Aksoy] frames by DeHackEd number
 #include "features/net-snapshot/computation/legacy_compute.h"	// [Doruk-Aksoy] ComputeMirrorCountsTotals
 #include "features/net-snapshot/computation/clientscript_compute.h"	// [Doruk-Aksoy] ComputeMirrorEntryRun
+#include "features/net-snapshot/computation/toldrender_compute.h"	// [Kaori-Chani] told looks
 #include "d_dehacked.h"	// [Doruk-Aksoy] DEH_FrameByNumber
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] ReadFlagWords, the words' one reader
 #include "features/net-snapshot/computation/smooth_compute.h"
@@ -244,11 +245,19 @@ static void ghost_TakeUserVars(AActor * pMirror, const SnapProps & props)
 			memcpy(pTo + 4 * props.uvAt[t], &props.uv[t], 4);
 }
 
+// [Kaori-Chani] Whether PropsMoved's word names a flag of the set's flags byte `byte` (0 to 3).
+static inline bool ghost_PropMoved(DWORD moved, unsigned int flag, unsigned int byte)
+{
+	return (moved & ((DWORD)flag << (8 * byte))) != 0;
+}
+
 // Scale, roll, material and args onto one mirror. A flag the set leaves out is the class
 // default, which a mirror spawned from that class already has.
 // [Kaori-Chani] A shown mirror's kept looks, where given, hold the scale and roll its flags blend.
+// [Kaori-Chani] Only the fields `moved` names (PropsMoved), so a client script's own write
+// holds until the server's value moves, as on a legacy client's copy.
 static void ghost_ApplyPropsTo(AActor * pMirror, const SnapProps & props,
-	GhostShown * pShown = NULL)
+	GhostShown * pShown = NULL, DWORD moved = 0xFFFFFFFFu)
 {
 	if (pMirror == NULL)
 		return;
@@ -261,25 +270,27 @@ static void ghost_ApplyPropsTo(AActor * pMirror, const SnapProps & props,
 		? (((angle_t)props.roll) << 16) : pDef->roll;
 	// [Kaori-Chani] Each held for the next tic while its flag blends it, so it changes only where a
 	// tic starts, as the pose does; else taken at once.
-	if ((pShown != NULL) && (pMirror->renderflags2 & RF2_INTERPOLATESCALE))
+	const bool bScale = ghost_PropMoved(moved, SNAP_PROPS_SCALE, 0);
+	if (bScale && (pShown != NULL) && (pMirror->renderflags2 & RF2_INTERPOLATESCALE))
 	{
 		pShown->heldScaleX = scaleX;
 		pShown->heldScaleY = scaleY;
 		pShown->scaleHeld = true;
 	}
-	else
+	else if (bScale)
 	{
 		pMirror->scaleX = scaleX;
 		pMirror->scaleY = scaleY;
 		if (pShown != NULL)
 			pShown->scaleHeld = false;
 	}
-	if ((pShown != NULL) && (pMirror->renderflags & RF_INTERPOLATEANGLES))
+	const bool bRoll = ghost_PropMoved(moved, SNAP_PROPS_ROLL, 0);
+	if (bRoll && (pShown != NULL) && (pMirror->renderflags & RF_INTERPOLATEANGLES))
 	{
 		pShown->heldRoll = roll;
 		pShown->rollHeld = true;
 	}
-	else
+	else if (bRoll)
 	{
 		// [Kaori-Chani] With its start, as stock's SetThingSpriteOrientation sets both.
 		pMirror->roll = roll;
@@ -287,81 +298,107 @@ static void ghost_ApplyPropsTo(AActor * pMirror, const SnapProps & props,
 		if (pShown != NULL)
 			pShown->rollHeld = false;
 	}
-	for (unsigned int a = 0; a < SNAP_PROPS_ARG_COUNT; ++a)
-		pMirror->args[a] = ((props.argSet & (1u << a)) != 0) ? props.args[a] : pDef->args[a];
+	if (ghost_PropMoved(moved, SNAP_PROPS_ARGS, 0))
+		for (unsigned int a = 0; a < SNAP_PROPS_ARG_COUNT; ++a)
+			pMirror->args[a] = ((props.argSet & (1u << a)) != 0) ? props.args[a] : pDef->args[a];
 	// [Kaori-Chani] SetShade picks the palette index from the colour, as the server's did.
-	if (props.flags & SNAP_PROPS_STENCIL)
+	const bool bStencil = ghost_PropMoved(moved, SNAP_PROPS_STENCIL, 0);
+	if (bStencil && (props.flags & SNAP_PROPS_STENCIL))
 		pMirror->SetShade(props.stencil);
-	else
+	else if (bStencil)
 		pMirror->SetExt(&ZxActorExt::fillcolor, pDef->Ext().fillcolor);
-	pMirror->gravity = (props.flags & SNAP_PROPS_GRAVITY)
-		? DequantGravity(props.gravity) : pDef->gravity;
-	pMirror->alpha = HeldAlpha(QuantAlpha(pMirror->alpha),
-		(props.flags2 & SNAP_PROPS2_ALPHA) ? props.alpha : (WORD)0);
+	if (ghost_PropMoved(moved, SNAP_PROPS_GRAVITY, 0))
+		pMirror->gravity = (props.flags & SNAP_PROPS_GRAVITY)
+			? DequantGravity(props.gravity) : pDef->gravity;
 	// [Kaori-Chani] The sprite offset, view angles and sprite angles, the class's where not told.
 	const ZxActorExt & def = pDef->Ext();
 	const bool bOffset = (props.flags2 & SNAP_PROPS2_OFFSET) != 0;
-	pMirror->SetExt(&ZxActorExt::SpriteOffsetX, bOffset ? props.offsetX : def.SpriteOffsetX);
-	pMirror->SetExt(&ZxActorExt::SpriteOffsetY, bOffset ? props.offsetY : def.SpriteOffsetY);
+	if (ghost_PropMoved(moved, SNAP_PROPS2_OFFSET, 1))
+	{
+		pMirror->SetExt(&ZxActorExt::SpriteOffsetX, bOffset ? props.offsetX : def.SpriteOffsetX);
+		pMirror->SetExt(&ZxActorExt::SpriteOffsetY, bOffset ? props.offsetY : def.SpriteOffsetY);
+	}
 	const bool bView = (props.flags2 & SNAP_PROPS2_VIEW) != 0;
-	pMirror->SetExt(&ZxActorExt::ViewYaw, bView ? DequantViewAngle(props.viewYaw) : def.ViewYaw);
-	pMirror->SetExt(&ZxActorExt::ViewPitch,
-		bView ? DequantViewAngle(props.viewPitch) : def.ViewPitch);
-	pMirror->SetExt(&ZxActorExt::ViewRoll, bView ? DequantViewAngle(props.viewRoll) : def.ViewRoll);
+	if (ghost_PropMoved(moved, SNAP_PROPS2_VIEW, 1))
+	{
+		pMirror->SetExt(&ZxActorExt::ViewYaw,
+			bView ? DequantViewAngle(props.viewYaw) : def.ViewYaw);
+		pMirror->SetExt(&ZxActorExt::ViewPitch,
+			bView ? DequantViewAngle(props.viewPitch) : def.ViewPitch);
+		pMirror->SetExt(&ZxActorExt::ViewRoll,
+			bView ? DequantViewAngle(props.viewRoll) : def.ViewRoll);
+	}
 	const bool bAngles = (props.flags2 & SNAP_PROPS2_SPRITEANGLES) != 0;
-	pMirror->SetExt(&ZxActorExt::SpriteAngle,
-		bAngles ? DequantDegrees(props.spriteAngle) : def.SpriteAngle);
-	pMirror->SetExt(&ZxActorExt::SpriteRotation,
-		bAngles ? DequantDegrees(props.spriteRotation) : def.SpriteRotation);
+	if (ghost_PropMoved(moved, SNAP_PROPS2_SPRITEANGLES, 1))
+	{
+		pMirror->SetExt(&ZxActorExt::SpriteAngle,
+			bAngles ? DequantDegrees(props.spriteAngle) : def.SpriteAngle);
+		pMirror->SetExt(&ZxActorExt::SpriteRotation,
+			bAngles ? DequantDegrees(props.spriteRotation) : def.SpriteRotation);
+	}
 	// [Kaori-Chani] A non-player's team and friend player, the class's where not told.
-	pMirror->SetExt(&ZxActorExt::DesignatedTeam,
-		(props.flags2 & SNAP_PROPS2_TEAM) ? (int)props.team : def.DesignatedTeam);
-	pMirror->FriendPlayer = (props.flags2 & SNAP_PROPS2_FRIEND) ? props.friendPlayer
-		: pDef->FriendPlayer;
+	if (ghost_PropMoved(moved, SNAP_PROPS2_TEAM, 1))
+		pMirror->SetExt(&ZxActorExt::DesignatedTeam,
+			(props.flags2 & SNAP_PROPS2_TEAM) ? (int)props.team : def.DesignatedTeam);
+	if (ghost_PropMoved(moved, SNAP_PROPS2_FRIEND, 1))
+		pMirror->FriendPlayer = (props.flags2 & SNAP_PROPS2_FRIEND) ? props.friendPlayer
+			: pDef->FriendPlayer;
 	// [Kaori-Chani] A species told by name, else none, which GetSpecies takes as the class's.
-	if (props.flags3 & SNAP_PROPS3_SPECIES)
+	const bool bSpecies = ghost_PropMoved(moved, SNAP_PROPS3_SPECIES, 2);
+	if (bSpecies && (props.flags3 & SNAP_PROPS3_SPECIES))
 	{
 		char species[SNAP_PROPS_SPECIES_MAX + 1];
 		memcpy(species, props.species, props.speciesLen);
 		species[props.speciesLen] = '\0';
 		pMirror->Species = FName(species);
 	}
-	else
+	else if (bSpecies)
 		pMirror->Species = NAME_None;
 	// [Kaori-Chani] Its ThruBits groups and its name tag, the class's where not told.
-	pMirror->ThruBits = (props.flags3 & SNAP_PROPS3_THRUBITS) ? props.thruBits : pDef->ThruBits;
-	ghost_TakeTag(pMirror, props);
+	if (ghost_PropMoved(moved, SNAP_PROPS3_THRUBITS, 2))
+		pMirror->ThruBits = (props.flags3 & SNAP_PROPS3_THRUBITS) ? props.thruBits
+			: pDef->ThruBits;
+	if (ghost_PropMoved(moved, SNAP_PROPS3_TAG, 2))
+		ghost_TakeTag(pMirror, props);
 	// [Kaori-Chani] Its visible rotation, #644's four angles, the class's where not told.
 	const bool bVisible = (props.flags3 & SNAP_PROPS3_VISIBLE) != 0;
-	pMirror->SetExt(&ZxActorExt::VisibleStartAngle,
-		bVisible ? (float)DequantDegrees(props.visible[0]) : def.VisibleStartAngle);
-	pMirror->SetExt(&ZxActorExt::VisibleEndAngle,
-		bVisible ? (float)DequantDegrees(props.visible[1]) : def.VisibleEndAngle);
-	pMirror->SetExt(&ZxActorExt::VisibleStartPitch,
-		bVisible ? (float)DequantDegrees(props.visible[2]) : def.VisibleStartPitch);
-	pMirror->SetExt(&ZxActorExt::VisibleEndPitch,
-		bVisible ? (float)DequantDegrees(props.visible[3]) : def.VisibleEndPitch);
+	if (ghost_PropMoved(moved, SNAP_PROPS3_VISIBLE, 2))
+	{
+		pMirror->SetExt(&ZxActorExt::VisibleStartAngle,
+			bVisible ? (float)DequantDegrees(props.visible[0]) : def.VisibleStartAngle);
+		pMirror->SetExt(&ZxActorExt::VisibleEndAngle,
+			bVisible ? (float)DequantDegrees(props.visible[1]) : def.VisibleEndAngle);
+		pMirror->SetExt(&ZxActorExt::VisibleStartPitch,
+			bVisible ? (float)DequantDegrees(props.visible[2]) : def.VisibleStartPitch);
+		pMirror->SetExt(&ZxActorExt::VisibleEndPitch,
+			bVisible ? (float)DequantDegrees(props.visible[3]) : def.VisibleEndPitch);
+	}
 	// [Kaori-Chani] The members a block or script set; one never told keeps the mirror's own, as a
 	// legacy client's copy kept its own.
-	if (props.flags4 & SNAP_PROPS4_MEMBERS)
+	if (((props.flags4 & SNAP_PROPS4_MEMBERS) != 0)
+		&& ghost_PropMoved(moved, SNAP_PROPS4_MEMBERS, 3))
 		ghost_TakeMembers(pMirror, props);
 	// [Kaori-Chani] Its user variables, where props carry its class's.
 	ghost_TakeUserVars(pMirror, props);
-	if (props.flags & SNAP_PROPS_MATERIAL)
+	// [Kaori-Chani] A material moved takes its uniforms again, as it let the old ones go.
+	const bool bMaterial = ghost_PropMoved(moved, SNAP_PROPS_MATERIAL, 0);
+	if (bMaterial && (props.flags & SNAP_PROPS_MATERIAL))
 	{
 		char name[SNAP_PROPS_MATNAME_MAX + 1];
 		memcpy(name, props.material, props.matLen);
 		name[props.matLen] = '\0';
 		zx::actormaterials::ApplyActorMaterial(pMirror, name);
 	}
-	else
+	else if (bMaterial)
 		zx::actormaterials::ApplyActorMaterial(pMirror, pDef->Ext().fua_MaterialName.GetChars());
 
 	// After the material, which is what decides whether a uniform index exists at
 	// all; kind 4, as the joiner path sends an actor's own rows.
 	// [Kaori-Chani] Its own values let go first, so a slot the set leaves out is the material's.
-	zx::actormaterials::ReleaseActor(pMirror);
-	if (props.flags & SNAP_PROPS_UNIFORMS)
+	const bool bUniforms = bMaterial || ghost_PropMoved(moved, SNAP_PROPS_UNIFORMS, 0);
+	if (bUniforms)
+		zx::actormaterials::ReleaseActor(pMirror);
+	if (bUniforms && (props.flags & SNAP_PROPS_UNIFORMS))
 	{
 		for (unsigned int u = 0; u < SNAP_PROPS_UNIFORM_SLOTS; ++u)
 		{
@@ -380,6 +417,11 @@ static void ghost_ApplyPropsTo(AActor * pMirror, const SnapProps & props,
 // From the event: kept for this id, and onto its mirror where one stands.
 static void ghost_ApplyProps(unsigned int id, const SnapProps & props)
 {
+	// [Kaori-Chani] Against the set kept before it, or none told for an id first told now.
+	const SnapProps * const pWas = g_ghostProps.CheckKey(id);
+	SnapProps none;
+	memset(&none, 0, sizeof(none));
+	const DWORD moved = PropsMoved((pWas != NULL) ? *pWas : none, props);
 	g_ghostProps[id] = props;
 	if (id < SNAP_MAXID)
 	{
@@ -396,7 +438,7 @@ static void ghost_ApplyProps(unsigned int id, const SnapProps & props)
 		// [Kaori-Chani] A mirror already shown holds what its flags blend for its next tic.
 		GhostShown * const pShown = (g_shown.CountUsed() > 0) ? g_shown.CheckKey(id) : NULL;
 		ghost_ApplyPropsTo(g_mirror[id], props,
-			((pShown != NULL) && (pShown->pMirror == g_mirror[id])) ? pShown : NULL);
+			((pShown != NULL) && (pShown->pMirror == g_mirror[id])) ? pShown : NULL, moved);
 		++g_propsToMirror;
 	}
 	else
@@ -534,6 +576,10 @@ static SnapMirrorFlagsTaken* g_mirrorWireFlags = NULL;
 // [Kaori-Chani] The size each mirror last took, so it is set only when the server's changes.
 struct SnapMirrorSizeTaken { bool taken; SWORD r; SWORD h; };
 static SnapMirrorSizeTaken* g_mirrorWireSize = NULL;
+// [Kaori-Chani] The render word and exact alpha each mirror last took, and an alpha told but not
+// yet written, so a client script's own translation, alpha or style holds till the server's next.
+struct SnapMirrorLooksTaken { bool taken; DWORD word; WORD exact; bool alphaOwed; };
+static SnapMirrorLooksTaken* g_mirrorWireLooks = NULL;
 
 // The server tic of each id's previous APPEAR record, for the gap census.
 static int * g_stLastAppearTic = NULL;
@@ -651,6 +697,8 @@ static void ghost_Init()
 		memset(g_mirrorWireFlags, 0, SNAP_MAXID * sizeof(SnapMirrorFlagsTaken));
 		g_mirrorWireSize = new SnapMirrorSizeTaken[SNAP_MAXID];
 		memset(g_mirrorWireSize, 0, SNAP_MAXID * sizeof(SnapMirrorSizeTaken));
+		g_mirrorWireLooks = new SnapMirrorLooksTaken[SNAP_MAXID];
+		memset(g_mirrorWireLooks, 0, SNAP_MAXID * sizeof(SnapMirrorLooksTaken));
 		g_stLastAppearTic = new int[SNAP_MAXID];
 		memset(g_stLastAppearTic, 0, SNAP_MAXID * sizeof(int));
 		for (unsigned int i = 0; i < SNAP_MAXID; ++i)
@@ -2150,6 +2198,8 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 		g_mirrorWireFlags[id].taken = false;
 	if (g_mirrorWireSize != NULL)
 		g_mirrorWireSize[id].taken = false;
+	if (g_mirrorWireLooks != NULL)
+		g_mirrorWireLooks[id].taken = false;
 	// Instruments have lifetimes too: a gap differenced across a slot reuse
 	// describes two unrelated actors.
 	if (g_stLastAppearTic != NULL)
@@ -2502,7 +2552,7 @@ static const bool s_listsMirrors =
 	(zx::actormaterials::SetExtraActorWalk(&ghost_ListStandingMirrors), true);
 
 // [Kaori-Chani] A round reset let every material instance go: each mirror forgets its slot, which
-// would name another's, and takes its props again, the server's word that may not come again.
+// would name another's, and takes its material and uniforms again, which may not come again.
 static void ghost_RedressMirrors()
 {
 	unsigned int id = 0;
@@ -2514,7 +2564,7 @@ static void ghost_RedressMirrors()
 		zx::actormaterials::InitActor(pMirror);
 		const SnapProps* const pProps = g_ghostProps.CheckKey(id);
 		if (pProps != NULL)
-			ghost_ApplyPropsTo(pMirror, *pProps);
+			ghost_ApplyPropsTo(pMirror, *pProps, NULL, SNAP_PROPS_MATERIAL | SNAP_PROPS_UNIFORMS);
 	}
 }
 static const bool s_redressesMirrors =
@@ -4632,6 +4682,42 @@ static GhostShown* ghost_TicLooks(unsigned int id, const AActor* pMirror, const 
 	return pShown;
 }
 
+// [Kaori-Chani] A mirror's translation, alpha and render style, each written where the server's
+// told value moved or the mirror is new (ComputeToldRender), as a legacy client's copy took them.
+static void ghost_TakeLooks(unsigned int id, AActor* pActor, const SnapGhostPose& pose,
+	const GhostShown* pTicLooks)
+{
+	if ((id >= SNAP_MAXID) || (g_mirrorWireLooks == NULL))
+		return;
+	SnapMirrorLooksTaken& was = g_mirrorWireLooks[id];
+	const unsigned int told = ComputeToldRender(was.taken == false, was.word,
+		pose.renderstate, was.exact, g_ghostAlpha[id]);
+	was.taken = true;
+	was.word = pose.renderstate;
+	was.exact = g_ghostAlpha[id];
+	if (told & SNAP_TOLD_TRANSLATION)
+		pActor->Translation = TranslationFromState(pose.renderstate);
+	if (told & SNAP_TOLD_ALPHA)
+		was.alphaOwed = true;
+	// [Kaori-Chani] Under +INTERPOLATEALPHA a told alpha waits for the tic holding it, to blend.
+	const bool bBlend = (pTicLooks != NULL)
+		&& ((pActor->renderflags2 & RF2_INTERPOLATEALPHA) != 0);
+	const fixed_t toldAlpha = ghost_PoseAlpha(id, pose);
+	if (ComputeToldAlphaPaid(was.alphaOwed, bBlend, bBlend && (pTicLooks->ticAlpha == toldAlpha)))
+	{
+		pActor->alpha = toldAlpha;
+		was.alphaOwed = false;
+	}
+	if ((told & SNAP_TOLD_STYLE) == 0)
+		return;
+	BYTE styleIndex = StyleIndexFromState(pose.renderstate);
+	// STYLE_None means do not draw, and a mirror holds a real renderstate
+	// before it draws.
+	if (styleIndex >= STYLE_Count)
+		styleIndex = (BYTE)STYLE_Normal;
+	pActor->RenderStyle = LegacyRenderStyles[styleIndex];
+}
+
 // [Kaori-Chani] Each blend-flagged mirror's looks as this frame shows them, the next tic's starts,
 // where one whose flag a set turned off takes what it held at once.
 static void ghost_KeepShown()
@@ -5698,18 +5784,7 @@ void zx::netsnapshot::GhostFrame()
 			}
 		}
 
-		pActor->Translation = TranslationFromState(pose.renderstate);
-		// [Kaori-Chani] The pose's alpha, or the tic's held one while +INTERPOLATEALPHA blends it.
-		pActor->alpha = ((pTicLooks != NULL)
-			&& ((pActor->renderflags2 & RF2_INTERPOLATEALPHA) != 0))
-			? pTicLooks->ticAlpha : ghost_PoseAlpha(id, pose);
-
-		BYTE styleIndex = StyleIndexFromState(pose.renderstate);
-		// STYLE_None means do not draw, and a mirror holds a real renderstate
-		// before it draws.
-		if (styleIndex >= STYLE_Count)
-			styleIndex = (BYTE)STYLE_Normal;
-		pActor->RenderStyle = LegacyRenderStyles[styleIndex];
+		ghost_TakeLooks(id, pActor, pose, pTicLooks);
 
 		// The client's own copy hidden, catching any the packet path missed.
 		ghost_HideLegacy(id, pActor, true);

@@ -1,6 +1,6 @@
 # ghostactor: the mirrors
 
-Covers: src/zandronum/src/features/net-snapshot/ghostactor.h, src/zandronum/src/features/net-snapshot/ghostactor.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute.h, src/zandronum/src/features/net-snapshot/computation/smooth_compute.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute.h, src/zandronum/src/features/net-snapshot/computation/wall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute.h, src/zandronum/src/features/net-snapshot/computation/anim_compute.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.h, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute.h, src/zandronum/src/features/net-snapshot/computation/shot_compute.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.h, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute_test.cpp
+Covers: src/zandronum/src/features/net-snapshot/ghostactor.h, src/zandronum/src/features/net-snapshot/ghostactor.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute.h, src/zandronum/src/features/net-snapshot/computation/smooth_compute.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute.h, src/zandronum/src/features/net-snapshot/computation/wall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute.h, src/zandronum/src/features/net-snapshot/computation/anim_compute.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.h, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute.h, src/zandronum/src/features/net-snapshot/computation/shot_compute.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.h, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.h, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute_test.cpp
 
 ## Responsibility
 
@@ -178,7 +178,8 @@ rather than the previous frame's:
    `smooth_compute` is the smoothing (`ComputeSmooth`); `ghost_SmoothCfg` fills its settings.
 8. Writes velocity (for particle trails and scripts), first taking a missile enter's exact
    velocity (`TakeGhostExactVelocity`), which `ComputeHeldVelocity` then keeps; the appearance
-   (below), render style, effects, the misc bits, a player mirror's crouch (its legacy pawn's
+   (below), the translation, alpha and render style where the server's moved ([Told
+   looks](#told-looks)), effects, the misc bits, a player mirror's crouch (its legacy pawn's
    standing height, `FullHeight`, by the wire's factor), the property set the wire last named,
    and the client's own rocket-trail choice.
 9. Sweeps the mirrors whose ghost has left, keeping the legacy copy hidden, and moves pending point
@@ -349,12 +350,30 @@ member never told keeps the mirror's own, as a legacy client's copy did. Told us
 each word a set leaves out back at the class's, as such a mirror never steps its own
 (`MirrorTakesUserVars`). A told marine sprite (`SNAP_PROPS4_MARINE`) is kept by NetID and drawn
 over the spawn sprite each frame, as `AScriptedMarine::Tick` does. A told exact alpha is kept
-by NetID too, and each frame draws it while the render word's 63rd is the one it rounds to, the 63rd
-itself otherwise; a told copied sprite likewise, drawn over the state's while the pose is in the
-qstate it names, and before the recorder reads what the mirror draws.
+by NetID too, and drawn while the render word's 63rd is the one it rounds to, the 63rd itself
+otherwise ([Told looks](#told-looks)); a told copied sprite is kept likewise, drawn over the
+state's while the pose is in the qstate it names, and before the recorder reads what the mirror
+draws.
+
+A set writes onto a standing mirror only the fields it moved from the set kept before it
+(`PropsMoved`), the user-variable words aside, so a client script's own scale, stencil or
+gravity holds until the server's value moves, as on a legacy client's copy, which the server
+tells only on change. A new or remade mirror takes every field, and a round reset's redress
+(`ghost_RedressMirrors`) only the material and uniforms it let go.
 `PropsKept` is how many sets this client holds and `PropsStats` where they went -- onto a
 mirror, or held for one that does not exist yet. `LevelUnloaded` and `GhostClearAll` clear them
 with the mirrors, since the next map reissues the ids.
+
+## Told looks
+
+A mirror's translation, alpha and render style are the pose's render word and the told exact
+alpha, and each is written only where the value moved from what that mirror last took
+(`ghost_TakeLooks`, `ComputeToldRender` in `toldrender_compute`), or onto a new or remade
+mirror. A client script's own write, such as a `CLIENTSIDE` script's `APROP_Alpha` on an
+`Alpha 0` actor, holds until the server's value moves, as legacy's `SetThingProperty` paths
+send these only on change. The pose takes its word from the newest record, so an animation
+resync or lap-back moves none of them. An alpha told under `+INTERPOLATEALPHA` is owed until
+the tic that holds it (`ComputeToldAlphaPaid`), so the blend runs only on a told change.
 
 ## Blended looks
 
@@ -375,8 +394,9 @@ A mirror never ticks, so nothing keeps the tic's starts the renderer blends a fl
 - **So are the pose's angle, pitch and alpha.** A record lands on any frame's packet read too, and
   the sample poses a still mirror from the newest. So a flagged mirror already shown takes them
   from the pose at its tic's first frame (`ghost_TicLooks`) and holds them for the tic: angle and
-  pitch under `+INTERPOLATEANGLES`, alpha under `+INTERPOLATEALPHA`. A record parsed mid-tic
-  waits for the next tic. Unflagged mirrors, and every position, take each record as it comes.
+  pitch under `+INTERPOLATEANGLES`, alpha under `+INTERPOLATEALPHA` (written when told, [Told
+  looks](#told-looks)). A record parsed mid-tic waits for the next tic. Unflagged mirrors, and
+  every position, take each record as it comes.
 - **An entry goes with its mirror** (`ms_Forget`), and every entry at `LevelUnloaded` and
   `GhostClearAll`.
 
