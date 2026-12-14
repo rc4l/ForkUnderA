@@ -780,9 +780,14 @@ bool zx::netsnapshot::IsSpawnerState(const FState* pState, bool bScripts)
 	for (unsigned int i = 0; i < countof(g_cosClientMarks); ++i)
 		if (g_cosClientMarks[i] == pState->ActionFunc)
 			return true;
-	// [Doruk-Aksoy] The action itself does nothing for a name that is not CLIENTSIDE, so only a computed name is left out here.
-	return bScripts && (g_cosClientScript != NULL) && (pState->ActionFunc == g_cosClientScript)
-		&& (snap_CosConstParam(pState, 0) != NULL);
+	// [Doruk-Aksoy] A computed name is worked out on the mirror, and the action itself does nothing for a name that is not CLIENTSIDE.
+	return bScripts && IsClientScriptState(pState);
+}
+
+bool zx::netsnapshot::IsClientScriptState(const FState* pState)
+{
+	snap_CosFindFuncs();
+	return (pState != NULL) && (g_cosClientScript != NULL) && (pState->ActionFunc == g_cosClientScript);
 }
 
 // The action's own tests, in its order (thingdef_codeptr.cpp ZX_SpawnProjectile): the client
