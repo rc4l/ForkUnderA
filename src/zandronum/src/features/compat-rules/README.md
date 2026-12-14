@@ -20,6 +20,12 @@ menu option, as in UZDoom, with UZDoom's bit in `compatflags2`.
   reads the level's flags, not the cvar.
 - uzdoom@a241ab97f8: a COMPLVL lump's name is trimmed of whitespace and ends at a NUL, and its flags reach every
   map, MAPINFO's included.
+- uzdoom@39b18a3447: `compat_pointonline` (bit 3, which every COMPLVL and the vanilla to MBF21 compatmodes set) now
+  does what it says. `P_PointOnLineSide` (p_local.h) asks `ComputeVanillaPointOnLineSide`, UZDoom's
+  `P_VanillaPointOnLineSide` with its math as of uzdoom@ff0b371582, wherever UZDoom's ML_COMPATSIDE lines do:
+  moves, slides, bounces, uses, line openings and box tests. Slopes, sight, silent teleports, polyobject blocking,
+  3D-floor autoaim and our own decal, sticky, burrow and bot-path checks ask `P_PointOnLineSidePrecise`, as UZDoom's
+  have the precise test or none.
 - The compatmode presets and COMPLVL sets match UZDoom a8e7a7c9c9's, but for `compat_fua_voodoocarry`, which ours alone has: the MBF21 compatmodes (8, 9) and COMPLVL `mbf21` set it, and so does an ID24 GAMECONF naming an MBF21 executable (`mbf21`, `mbf21ex`, `id24`, Legacy of Rust's), which sets nothing else since UZDoom reads no GAMECONF.
 
 The flags are in `compatflags2`, a server cvar sent to clients, so a client predicts with the server's rules.

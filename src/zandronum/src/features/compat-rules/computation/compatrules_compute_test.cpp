@@ -185,3 +185,51 @@ TEST(CompatRules, CountsAsKill)
 	EXPECT_FALSE(ComputeCountsAsKill(true, true, false, false));
 	EXPECT_FALSE(ComputeCountsAsKill(false, false, false, false));
 }
+
+namespace {
+const int64_t U = 65536;
+}
+
+// [Doruk-Aksoy] Along an axis the side follows the line's direction, a point on the line counting as the left (back) of an upward one.
+TEST(CompatRules, VanillaSideOnAxes)
+{
+	EXPECT_EQ(1, ComputeVanillaPointOnLineSide(-U, 5 * U, 0, 0, 0, 10 * U));
+	EXPECT_EQ(1, ComputeVanillaPointOnLineSide(0, 5 * U, 0, 0, 0, 10 * U));
+	EXPECT_EQ(0, ComputeVanillaPointOnLineSide(U, 5 * U, 0, 0, 0, 10 * U));
+	EXPECT_EQ(0, ComputeVanillaPointOnLineSide(-U, 5 * U, 0, 0, 0, -10 * U));
+	EXPECT_EQ(1, ComputeVanillaPointOnLineSide(U, 5 * U, 0, 0, 0, -10 * U));
+	EXPECT_EQ(0, ComputeVanillaPointOnLineSide(5 * U, -U, 0, 0, 10 * U, 0));
+	EXPECT_EQ(0, ComputeVanillaPointOnLineSide(5 * U, 0, 0, 0, 10 * U, 0));
+	EXPECT_EQ(1, ComputeVanillaPointOnLineSide(5 * U, U, 0, 0, 10 * U, 0));
+	EXPECT_EQ(1, ComputeVanillaPointOnLineSide(5 * U, -U, 0, 0, -10 * U, 0));
+	EXPECT_EQ(0, ComputeVanillaPointOnLineSide(5 * U, U, 0, 0, -10 * U, 0));
+}
+
+// [Doruk-Aksoy] A diagonal line puts points to its right in front and to its left behind, and a point on it behind, since only right < left is front.
+TEST(CompatRules, VanillaSideDiagonal)
+{
+	EXPECT_EQ(0, ComputeVanillaPointOnLineSide(10 * U, 0, 0, 0, 8 * U, 8 * U));
+	EXPECT_EQ(1, ComputeVanillaPointOnLineSide(0, 10 * U, 0, 0, 8 * U, 8 * U));
+	EXPECT_EQ(1, ComputeVanillaPointOnLineSide(4 * U, 4 * U, 0, 0, 8 * U, 8 * U));
+}
+
+// [Doruk-Aksoy] The imprecision it keeps: a point a 65536th of a unit in front of a diagonal reads as behind, where the exact cross product says front.
+TEST(CompatRules, VanillaSideKeepsTheImprecision)
+{
+	EXPECT_EQ(1, ComputeVanillaPointOnLineSide(4 * U + 1, 4 * U, 0, 0, 8 * U, 8 * U + 3));
+}
+
+// [Doruk-Aksoy] The line's delta drops its low 8 bits toward zero, so an x delta under 1/256 of a unit, either way, counts as none in the products though not in the axis tests.
+TEST(CompatRules, VanillaSideTruncatesTheDelta)
+{
+	EXPECT_EQ(0, ComputeVanillaPointOnLineSide(U, U, 0, 0, 255, 8 * U));
+	EXPECT_EQ(0, ComputeVanillaPointOnLineSide(U, U, 0, 0, -255, 8 * U));
+	EXPECT_EQ(1, ComputeVanillaPointOnLineSide(-U, U, 0, 0, 255, 8 * U));
+}
+
+// [Doruk-Aksoy] Offsets past 32768 units wrap to 32 bits, as UZDoom's fixed conversion does, so a far point reads as the other side.
+TEST(CompatRules, VanillaSideWrapsFarOffsets)
+{
+	EXPECT_EQ(1, ComputeVanillaPointOnLineSide(40000 * U, U, 0, 0, 8 * U, 8 * U));
+	EXPECT_EQ(0, ComputeVanillaPointOnLineSide(-40000 * U, U, 0, 0, 8 * U, 8 * U));
+}

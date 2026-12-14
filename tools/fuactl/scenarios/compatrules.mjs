@@ -122,6 +122,16 @@ function meleeMap() {
   return { map: m };
 }
 
+// [Doruk-Aksoy] The player starts exactly on a walk door open line running north, which vanilla's side test puts them behind and the precise one in front of, then walks east off it.
+export const ON_LINE = { x: 512, y: 128 };
+function pointOnLineMap() {
+  const m = new UdmfMap();
+  const hall = m.room(0, 0, 1024, 256, HALL, walls());
+  m.block(ON_LINE.x, 64, ON_LINE.x + 64, 192, HALL, hall, () => ({}), () => ({}), (edge) => (edge === "west" ? { special: LINE.walkOpen, tag: 11 } : {}));
+  m.thing({ x: ON_LINE.x, y: ON_LINE.y, angle: 0, type: PLAYER1 });
+  return { map: m, door: doorRoom(m, 0, 512, 11) };
+}
+
 // [Doruk-Aksoy] Whether a door ceiling reading is open.
 const opened = (v) => v > 8;
 const DOOR = { yes: "the door opened", no: "the door stayed shut", outcome: opened };
@@ -146,6 +156,7 @@ export const KINDS = {
   voodoo: { map: "MAP10", build: voodooMap, flag: "compat_fua_voodoocarry", base: "compat_boomscrollstrict = 1", oursOnly: true, on: true, off: false,
     yes: "the floor brought the voodoo doll up to its speed", no: "the voodoo doll crept at the floor's carry", outcome: (v) => v > SCROLL_SPEED / 2,
     steps: [["+forward"], [35]], read: readDoll },
+  pointonline: { map: "MAP11", build: pointOnLineMap, flag: "compat_pointonline", on: true, off: false, ...DOOR, steps: [["+forward"], [8], ["-forward"], [100]] },
   melee: { map: "MAP09", build: meleeMap, flag: "compat_infinitemelee", on: true, off: false, yes: "the demon bit from the pit", no: "the demon never bit",
     outcome: (v) => v > 0, oursOff: ["notarget"], steps: [[200]], read: async (c) => (await actors(c)).filter((a) => a.c === "ZxBiteMark").length },
 };

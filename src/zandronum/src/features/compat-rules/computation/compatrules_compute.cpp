@@ -137,4 +137,15 @@ bool ComputeCountsAsKill(bool countKill, bool friendly, bool compatSoulCount, bo
 	return countKill && !friendly && !(compatSoulCount && noCountLost);
 }
 
+int ComputeVanillaPointOnLineSide(int64_t x, int64_t y, int64_t v1x, int64_t v1y, int64_t dx, int64_t dy)
+{
+	if (dx == 0) return x <= v1x ? dy > 0 : dy < 0;
+	if (dy == 0) return y <= v1y ? dx < 0 : dx > 0;
+	// [Doruk-Aksoy] The line's deltas keep 8 fraction bits, truncated toward zero, and every product is cut to 32 bits, as UZDoom's MulScale does.
+	const int32_t px = (int32_t)(x - v1x), py = (int32_t)(y - v1y);
+	const int32_t left = (int32_t)(((int64_t)(int32_t)(dy / 256) * px) >> 16);
+	const int32_t right = (int32_t)(((int64_t)py * (int32_t)(dx / 256)) >> 16);
+	return right < left ? 0 : 1;
+}
+
 }} // namespace zx::compatrules
