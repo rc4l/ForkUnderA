@@ -576,13 +576,33 @@ TEST(SnapshotAnim, AFastOrSlowStateTheSkillLeavesWalksItsOwnTics)
 // so a FAR mirror two frames apart owes 16 and one many frames out owes no more than 64.
 TEST(SnapshotAnim, ACatchUpIsCappedAtEightTicsAFrameSince)
 {
-	EXPECT_EQ(3, ComputeAnimCatchUp(3, 1));
-	EXPECT_EQ(8, ComputeAnimCatchUp(12, 1)) << "one frame: the old cap";
-	EXPECT_EQ(12, ComputeAnimCatchUp(12, 2)) << "a FAR mirror's alternate frame";
-	EXPECT_EQ(16, ComputeAnimCatchUp(30, 2));
-	EXPECT_EQ(8, ComputeAnimCatchUp(30, 0)) << "no frame counted is one";
-	EXPECT_EQ(64, ComputeAnimCatchUp(500, 40)) << "frames past eight count as eight";
-	EXPECT_EQ(0, ComputeAnimCatchUp(0, 3));
+	EXPECT_EQ(3, ComputeAnimCatchUp(3, 1, 1));
+	EXPECT_EQ(8, ComputeAnimCatchUp(12, 1, 1)) << "one frame: the old cap";
+	EXPECT_EQ(12, ComputeAnimCatchUp(12, 2, 1)) << "a FAR mirror's alternate frame";
+	EXPECT_EQ(16, ComputeAnimCatchUp(30, 2, 1));
+	EXPECT_EQ(8, ComputeAnimCatchUp(30, 0, 1)) << "no frame counted is one";
+	EXPECT_EQ(64, ComputeAnimCatchUp(500, 40, 1)) << "frames past eight count as eight";
+	EXPECT_EQ(0, ComputeAnimCatchUp(0, 3, 1));
+}
+
+// [Kaori-Chani] At 2 fps a frame spans 17 tics, which a mirror keeping up is owed whole, while a
+// backlog stays capped at 8 tics a frame since, or at the frame's own tics where more.
+TEST(SnapshotAnim, AMirrorKeepingUpAtTwoFramesASecondOwesEveryTic)
+{
+	EXPECT_EQ(17, ComputeAnimCatchUp(17, 1, 17)) << "one 2 fps frame";
+	EXPECT_EQ(8, ComputeAnimCatchUp(100, 1, 1)) << "a backlog at 35 fps";
+	EXPECT_EQ(17, ComputeAnimCatchUp(500, 1, 17)) << "a backlog at 2 fps";
+	EXPECT_EQ(16, ComputeAnimCatchUp(500, 2, 3)) << "two frames since, short ones";
+	int newest = 100, clock = 99, last = 99, owed = 0;
+	for (int frame = 1; frame <= 70; ++frame)
+	{
+		newest += 17;
+		clock = ComputeMirrorClock(clock, 17, newest);
+		owed += ComputeAnimCatchUp(clock - last, 1, 17);
+		last = clock;
+	}
+	EXPECT_EQ(99 + (70 * 17), clock) << "the clock keeps up";
+	EXPECT_EQ(70 * 17, owed) << "every tic owed";
 }
 
 // [Kaori-Chani] An off-phase FAR mirror is skipped under 2 tics or under 2 frames since its last
@@ -611,7 +631,7 @@ TEST(SnapshotAnim, AtHighRatesAFarMirrorSkipsItsWholeOffTic)
 		if (ComputeFarSkips((id & 1) != (gametic & 1), gametic - lastTic, frame - lastFrame))
 			continue;
 		++refreshed;
-		owed += ComputeAnimCatchUp(gametic - lastTic, frame - lastFrame);
+		owed += ComputeAnimCatchUp(gametic - lastTic, frame - lastFrame, 1);
 		lastFrame = frame;
 		lastTic = gametic;
 	}
@@ -633,7 +653,7 @@ TEST(SnapshotAnim, AFarMirrorOffItsPhaseIsAdvancedTheFrameAfterASkip)
 		if (ComputeFarSkips((id & 1) != (gametic & 1), gametic - lastTic, since))
 			continue;
 		most = (since > most) ? since : most;
-		owed += ComputeAnimCatchUp(gametic - lastTic, since);
+		owed += ComputeAnimCatchUp(gametic - lastTic, since, 2);
 		lastFrame = frame;
 		lastTic = gametic;
 	}

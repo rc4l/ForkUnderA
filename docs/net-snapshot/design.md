@@ -2838,10 +2838,8 @@ moment it happens, so a 2-6 tic transient can be partly missed even when the eve
 - At level 3 a non-player mirror's health is the server's, its class base plus the health group's
   difference (`ghost_TakeHealth`). Below level 3 the server sends `SetThingHealth` to the hidden
   legacy copy, so the mirror keeps the class default, which only client-side ACS could read.
-- Below ~4 fps a frame spans more than the advance's 8 tics a frame, and a mirror loses the tics
-  past it, their spawns included. The rotor skips a FAR mirror off its phase only while it is under
-  2 tics or 2 frames since its last advance (`ComputeFarSkips`, 4b), and its cap counts the frames
-  since (`ComputeAnimCatchUp`), so at higher rates it owes them all.
+- A mirror more than 64 tics behind the newest server tic loses the tics it jumps, their spawns
+  included (A13).
 - A missile whose Death reaches its mirror on the tic the mirror's ring was seeded spawns nothing
   from it, as a record that tic is a seed.
 - A hit is a jump the mirror learns late: the tics it owes as the record naming Death arrives would
@@ -3265,6 +3263,16 @@ pointers the snapshot carries (A5), and the client's tic and player, so
 `A_SpawnItemEx(FindInventory("Key") ? "A" : "B")` spawns the mirror's pick. Carrying each
 input for the tic it is read is A10's cost again (A1); such a block's `A_Jump` never jumps on a
 mirror, the record bringing its branch (4b, Kaori, 2026-12-14).
+
+### A13. A mirror more than 64 tics behind jumps
+
+A mirror is owed every tic its clock runs: 8 for each frame since its last advance, to 8 frames,
+or the client's own tics this frame where more (`ComputeAnimCatchUp`), so one keeping up at any
+frame rate loses none, and the rotor skips a FAR mirror off its phase only while it is under 2
+tics or 2 frames since (`ComputeFarSkips`). A clock more than 64 tics behind the newest server
+tic, after a stall or a hitch, is set there at once (`ComputeMirrorClock`), and its mirrors lose
+the tics between, their spawns included: run in one frame, a backlog's spawns and scripts would
+all land in it at once (4b, Kaori, 2026-12-14).
 
 ## Appendix B — known limits
 

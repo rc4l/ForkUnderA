@@ -194,8 +194,9 @@ it leaves is what the frame's own folds are taken from.
 
 On a tier below `fua_csnap_localanim`, the mirror runs its own state machine on the tic clock,
 advancing by the mirror clock's tics since its last visit, at most 8 for each frame since it, up to
-8 frames (`ComputeAnimCatchUp`), so a FAR mirror the rotor skips still owes every tic, with action
-functions skipped. The rotor skips a FAR mirror off its phase while it is under 2 tics or 2 frames
+8 frames, or the client's own tics this frame where more (`ComputeAnimCatchUp`), so a mirror at a
+low frame rate and a FAR mirror the rotor skips still owe every tic (A13), with action functions
+skipped. The rotor skips a FAR mirror off its phase while it is under 2 tics or 2 frames
 since its last advance (`ComputeFarSkips`): the whole off tic at high rates, and every other frame
 where frames of two tics each hold the tic's parity, which would otherwise lock one phase out.
 The mirror clock runs on the client's tics, held from 1 behind the newest server tic told to 4 past
