@@ -3096,14 +3096,16 @@ static bool ghost_OverridesMissileHit(const PClass * pType)
 }
 
 // [Kaori-Chani] A mirror's flag words as its stops read them, its own where FLAGS carries a
-// script's change and its class's where the module forces a bit (ComputeStopWord).
+// script's change and the server's where the module forces a bit (ComputeStopWord).
 static void ghost_StopWords(const AActor * pMirror, DWORD words[SNAP_FLAGWORDS])
 {
 	DWORD cls[SNAP_FLAGWORDS];
 	ReadFlagWords(pMirror->GetDefault(), cls);
 	ReadFlagWords(pMirror, words);
+	const unsigned int * const pId = g_mirrorIdOf.CheckKey(pMirror);
+	const SnapFlagWords * const pWire = (pId != NULL) ? GhostFlagWords(*pId) : NULL;
 	for (int k = 0; k < SNAP_FLAGWORDS; ++k)
-		words[k] = ComputeStopWord(k, words[k], cls[k]);
+		words[k] = ComputeStopWord(k, words[k], cls[k], (pWire != NULL) ? pWire->w[k] : 0);
 }
 
 // [Kaori-Chani] Whether a projectile mirror stops at an actor as the server's missile would: their
@@ -4405,7 +4407,7 @@ static void ghost_KeepShown()
 }
 
 // [Kaori-Chani] The flags the smoke's rule reads, as this client knows them: the hidden copy's
-// below level 3, else the class's with the wire's changes, which never carry NOINTERACTION.
+// below level 3, else the class's with the wire's changes, NOINTERACTION's too.
 static void ghost_SmokeFlags(unsigned int id, const AActor* pMirror, const AActor* pLegacy,
 	bool& bNoInteraction, bool& bNoTimeFreeze, bool& bUnmorphed)
 {
@@ -4422,7 +4424,7 @@ static void ghost_SmokeFlags(unsigned int id, const AActor* pMirror, const AActo
 	if (pWire != NULL)
 	{
 		for (int k = 0; k < SNAP_FLAGWORDS; ++k)
-			words[k] = ComputeFlagApply(k, words[k], words[k], pWire->w[k]);
+			words[k] = ComputeFlagServerWord(k, words[k], pWire->w[k]);
 	}
 	bNoInteraction = (words[SNAPFW_FLAGS5] & MF5_NOINTERACTION) != 0;
 	bNoTimeFreeze = (words[SNAPFW_FLAGS5] & MF5_NOTIMEFREEZE) != 0;
@@ -4568,8 +4570,9 @@ void zx::netsnapshot::SetMirrorStopsAhead(MirrorStopsAheadFn stops)
 // [MGOOOOOO] Whether an extrapolated mirror of a burrowing class meets, within its cap, a face the server's missile stops at, asked once a record.
 static bool ghost_StopsAhead(AActor * pActor, const SnapGhostPose & pose)
 {
-	// [Kaori-Chani] The mirror's own burrow flags, as its stops read them (ComputeStopWord).
-	if (!(ComputeStopWord(SNAPFW_FUAFLAGS, pActor->fua_flags, pActor->GetDefault()->fua_flags)
+	// [Kaori-Chani] The mirror's own burrow flags, as its stops read them (ComputeStopWord), a word
+	// the module forces none of.
+	if (!(ComputeStopWord(SNAPFW_FUAFLAGS, pActor->fua_flags, pActor->GetDefault()->fua_flags, 0)
 		& FUAF_CANBURROW) || (g_mirrorStopsAhead == NULL))
 		return false;
 	const fixed_t pos[3] = { pose.ox, pose.oy, pose.oz };
@@ -5009,7 +5012,7 @@ void zx::netsnapshot::GhostFrame()
 		// server's goes through it.
 		// [MGOOOOOO] Unless the server's stops at a face ahead.
 		const int burrows = (int)ComputeStopWord(SNAPFW_FUAFLAGS, pActor->fua_flags,
-			pActor->GetDefault()->fua_flags);
+			pActor->GetDefault()->fua_flags, 0);
 		// The pose of a descending extrapolated ghost stops at its sector's
 		// floor plane, 3D floors and step-ups ignored.
 		fixed_t useZ = pose.z;

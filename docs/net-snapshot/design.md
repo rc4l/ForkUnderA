@@ -1075,15 +1075,16 @@ under the box but not its centre (a step-up, or a step onto a raised block, wher
 missile ends only if its box rests on it), and 3D floors, each needing the box's own floor scan
 along the path.
 
-**Every stop reads the mirror's own flags** (Phase 6 step 3c2). The line, actor and plane stops,
-the floor and ceiling clamps' burrow test and the test that asks burrow for a face ahead
-(`ghost_StopsAhead`) read each flag word through `ComputeStopWord`
-(`ghost_StopWords`): the bits FLAGS carries as the mirror holds them, so a script's `SetActorFlag`
-or an `A_ChangeFlag` on the server's missile reaches its stops, and the class's for the bits the
-module forces on every mirror or never carries (`MF_NOCLIP`, `MF_NOBLOCKMAP`, `MF5_NOINTERACTION`
-among them), or every mirror would read as non-interacting. A change of the mirror's flag words is
-a new record for the cached lines and planes. Below level 3, where FLAGS isn't taken, a mirror
-holds its class's words, as before.
+**Every stop reads the mirror's own flags** (Phase 6 step 3c2). The line, actor and plane stops, the
+floor and ceiling clamps' burrow test and the test that asks burrow for a face ahead
+(`ghost_StopsAhead`) read each flag word through `ComputeStopWord` (`ghost_StopWords`): the bits
+FLAGS carries as the mirror holds them, so a script's `SetActorFlag` or an `A_ChangeFlag` on the
+server's missile reaches its stops, and the class's for the bits the module forces on every mirror
+or never carries (`MF_NOCLIP`, `MF_NOBLOCKMAP` among them), or every mirror would read as
+non-interacting. `MF5_NOINTERACTION`, forced too, is the class's with the wire's change, which FLAGS
+carries (step 4b), so a script setting or clearing it on the server's actor reaches its mirror's
+stops and smoke. A change of the mirror's flag words is a new record for the cached lines and
+planes. Below level 3, where FLAGS isn't taken, a mirror holds its class's words, as before.
 
 **Walls are clamped on the extrapolation's own path.** Both wire-velocity exits put it in the pose:
 origin (the last x/y record), Z acceleration, cap. Once per record (cached per id on origin,
@@ -2809,8 +2810,6 @@ moment it happens, so a 2-6 tic transient can be partly missed even when the eve
   `Tick` returns before `APowerSpeed::DoEffect`, and it is placed, never given velocity. The
   trail's mirror drew TNT1A before the trail lost its NetID, so nothing visible was lost. Step 6
   derives it from the pawn's placements.
-- At level 3 a mirror's smoke reads its class's `NOINTERACTION`, which the wire never carries, as
-  every mirror has it forced, so a server script's change to it neither stops nor starts the smoke.
 - A mirror draws `A_Jump` from the server tic it puts the step at, so a step a tic off draws
   apart, a misprediction the record corrects; the branches it takes from records alone are rules,
   `A_JumpIf*` (A10) and every `A_Jump` under compat_oldrandom and in demos (A11).

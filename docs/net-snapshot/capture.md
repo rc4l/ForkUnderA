@@ -144,11 +144,13 @@ The pump and the client lifecycle:
   the emitter's FLAGS writes.
 - `ComputeFlagForced`, `ComputeFlagInternal`, `ComputeFlagCarried` (`computation/flags_compute.h`):
   a word's bits the module sets on a mirror itself, its engine-internal list, and the carried mask,
-  which leaves out both and, in the first word, `MF_FRIENDLY`.
+  which leaves out both, but for `MF5_NOINTERACTION`, and, in the first word, `MF_FRIENDLY`.
 - `ComputeFlagCapture`, `ComputeFlagApply` (`computation/flags_compute.h`): an actor's words as
-  their carried difference from the class's, and a mirror's word with that difference applied.
-- `ComputeStopWord` (`computation/flags_compute.h`): the word a mirror's wall, actor and plane
-  stops read, its own carried bits and the class's forced and internal ones.
+  their carried difference from the class's, and a mirror's word with that difference applied, its
+  forced bits kept.
+- `ComputeFlagServerWord`, `ComputeStopWord` (`computation/flags_compute.h`): the server's word as a
+  client knows it, the class's with the carried difference, and the word a mirror's wall, actor and
+  plane stops read, its own carried bits and the server's word for the forced and internal ones.
 - `ServerMapFrame`: the loaded map's position frame, which `SnapJoin` carries and every position
   written for the map is relative to. It is computed on first use in a level after `MapChanged`,
   from the map's vertices, the sector heights at each line's ends, the polyobjects' start spots and

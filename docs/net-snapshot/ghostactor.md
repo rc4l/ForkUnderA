@@ -289,11 +289,11 @@ A rocket's or grenade's smoke comes from `AActor::Tick`, and a server makes none
   and a grenade puff's offset, come from a hash of the id and tic (`ComputeSmokeJitter`), so every
   client makes the same puffs; the spawn still takes `Spawn`'s float-bob draw. It's hidden unless
   this client's `cl_rockettrails` has bit 2, as stock's is.
-- **When:** wherever stock's `Tick` reaches its smoke (`ComputeSmokes`), standing or flying: not
-  for a `NOINTERACTION` actor or an unmorphed body, nor while this client's level is frozen, unless
+- **When:** wherever stock's `Tick` reaches its smoke (`ComputeSmokes`), standing or flying: not for
+  a `NOINTERACTION` actor or an unmorphed body, nor while this client's level is frozen, unless
   `NOTIMEFREEZE`. The flags are the server's as the client knows them (`ghost_SmokeFlags`): the
-  hidden copy's below level 3, else the class's with the wire's changes. The wire never carries
-  `NOINTERACTION`, forced on every mirror, so at level 3 that one is the class's.
+  hidden copy's below level 3, else the class's with the wire's changes (`ComputeFlagServerWord`),
+  `NOINTERACTION`'s too, though every mirror has it forced.
 - **Alone:** only a mirror with no legacy copy, or a hidden one, which doesn't tick, so below
   level 3 too. A copy that ticks makes its own.
 - **Corrections:** an advance the fast trail's bound calls a correction (`ComputeTrailCorrection`)

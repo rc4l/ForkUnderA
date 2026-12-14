@@ -51,15 +51,15 @@ static const uint32_t SNAP_MF7_HANDLENODELAY = 0x00000008;
 static const uint32_t SNAP_RF_INVISIBLE = 0x00008000;
 static const uint32_t SNAP_RF_FULLBRIGHT = 0x00000010;
 
-// [Kaori-Chani] A word's bits the module sets on a mirror itself, which the wire never carries.
+// [Kaori-Chani] A word's bits the module sets on a mirror itself, which its taken words keep.
 uint32_t ComputeFlagForced(int word);
 
 // [Kaori-Chani] A word's engine-internal bits, which no script or DECORATE path sets through
 // SetThingFlags, so carrying them would send only the engine's own bookkeeping.
 uint32_t ComputeFlagInternal(int word);
 
-// [Kaori-Chani] A word's carried bits: all but the forced, the internal and MF_FRIENDLY, which
-// misc carries.
+// [Kaori-Chani] A word's carried bits: all but the internal, MF_FRIENDLY, which misc carries, and
+// the forced but NOINTERACTION, which the server's stops and smoke read.
 uint32_t ComputeFlagCarried(int word);
 
 // [Kaori-Chani] What FLAGS carries for an actor: each word's difference from its class's under the
@@ -68,12 +68,16 @@ void ComputeFlagCapture(const uint32_t actor[SNAP_FLAGWORDS], const uint32_t cls
 	SnapFlagWords& out);
 
 // [Kaori-Chani] A mirror's word once it takes the wire's: the carried bits its class's with the
-// carried difference applied, every other bit as the mirror holds it.
+// carried difference applied, every other bit, a forced one too, as the mirror holds it.
 uint32_t ComputeFlagApply(int word, uint32_t mirror, uint32_t cls, uint32_t carriedXor);
 
+// [Kaori-Chani] The server's actor's word as a client knows it: the class's with the carried
+// difference applied.
+uint32_t ComputeFlagServerWord(int word, uint32_t cls, uint32_t carriedXor);
+
 // [Kaori-Chani] The word a mirror's wall, actor and plane stops read: its own carried bits, which a
-// script's change reaches, and the class's for the rest, which the module forces on every mirror.
-uint32_t ComputeStopWord(int word, uint32_t mirror, uint32_t cls);
+// script's change reaches, and the server's word for the rest, a forced bit's change included.
+uint32_t ComputeStopWord(int word, uint32_t mirror, uint32_t cls, uint32_t carriedXor);
 
 }} // namespace zx::netsnapshot
 

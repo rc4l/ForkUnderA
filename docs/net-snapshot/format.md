@@ -72,17 +72,17 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   costs nothing, and no dirty mark is needed: the capture's diff sees every change, the paths
   legacy never sends included. A record carrying TID is never held out of view or past the cull,
   so a client script finds a retagged actor at once.
-- FLAGS, after TID (from v38), is the actor's 14 flag words (legacy's flagsets less
-  `STFlags`, in `flags_compute.h`'s order) each as its difference from the class's: a 16-bit
-  word mask, then 4 bytes for each word it sets, so a reader sizes it from its first two bytes
-  (`FlagGroupBytes`) and skips a word past the 14 it knows. Only the carried bits ride: the
-  capture masks out the bits the module sets on a mirror itself, `MF_FRIENDLY`, which `misc`
-  carries, and the engine-internal list (`ComputeFlagCarried`), at an enter as on every change.
-  It is captured only where the legacy `SERVERCOMMANDS_SetThingFlags` is suppressed, the same
-  `SuppressesLegacy` test, and an enter carries it only off the class's. The state holds the
-  words' mask and digest (`SummarizeFlagWords`), which `DiffMask` compares and `StateChecksum`
-  sums when a word is set; the words themselves are held per id beside it, on the server by the
-  capture and on the client by the decode, and `WriteGroups` and `ReadGroups` take them apart.
+- FLAGS, after TID (from v38), is the actor's 14 flag words (legacy's flagsets less `STFlags`, in
+  `flags_compute.h`'s order) each as its difference from the class's: a 16-bit word mask, then 4
+  bytes for each word it sets, so a reader sizes it from its first two bytes (`FlagGroupBytes`) and
+  skips a word past the 14 it knows. Only the carried bits ride: the capture masks out the bits the
+  module sets on a mirror itself but `MF5_NOINTERACTION`, `MF_FRIENDLY`, which `misc` carries, and
+  the engine-internal list (`ComputeFlagCarried`), at an enter as on every change. It is captured
+  only where the legacy `SERVERCOMMANDS_SetThingFlags` is suppressed, the same `SuppressesLegacy`
+  test, and an enter carries it only off the class's. The state holds the words' mask and digest
+  (`SummarizeFlagWords`), which `DiffMask` compares and `StateChecksum` sums when a word is set; the
+  words themselves are held per id beside it, on the server by the capture and on the client by the
+  decode, and `WriteGroups` and `ReadGroups` take them apart.
 - SIZE, after FLAGS (within v38), is the actor's radius and height, each as its difference from
   the class's in sixteenths of a unit: two little-endian signed 16-bit words, radius first, rounded
   to nearest and clamped to +-2,048 units (`QuantSize`); `SizeFromWire` adds the difference back to
