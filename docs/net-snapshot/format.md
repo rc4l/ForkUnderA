@@ -140,8 +140,8 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   would have gone and held until the next: a mask (`SNAP_PROPSM_`), then each set member in mask
   order as four signed bytes, a `fixed_t`'s raw or the int itself -- speed, friction, the step and
   drop-off heights, special, reaction time, and the two bounce factors, which no capture sets
-  until #669 makes them an actor's own. `SNAP_PROPS4_USERVARS` carries, where a spawner parameter
-  of the class reads a user variable, each four-byte word of its user variables off the class's:
+  until #669 makes them an actor's own. `SNAP_PROPS4_USERVARS` carries, where a spawner or synced
+  `A_Jump` parameter reads one of the class's user variables, each word of them off the class's:
   a count (`SNAP_PROPS_USERVARS_MAX` at most), then each word's index from its nearest native
   class's size in two bytes and its four bytes, a double being two words. `SNAP_PROPS4_MARINE`
   carries a scripted marine's sprite override in two bytes, which `AScriptedMarine::Tick` draws

@@ -732,7 +732,7 @@ struct MsRing : SnapMsRing<const FState*>
 	int				clockTic;		// [Kaori-Chani] its animation's server tic, for draws
 	SnapMsReplay<const FState*>	replay;	// [Kaori-Chani] a resync's entries entered again
 };
-static TMap<unsigned int, MsRing>			g_msRings;		// by id, spawner classes only
+static TMap<unsigned int, MsRing>			g_msRings;		// by id, mirror-run classes
 
 // [Kaori-Chani] A fast projectile or smoking mirror's trail: the mirror it is kept for, where and
 // on which tic its last drawn advance ended, the distance past its last spawn, and the smoke count.
@@ -918,10 +918,11 @@ static void ms_JumpLog(unsigned int id, const char* pszWhat, int value)
 }
 
 // The mirror's ring, for a spawner class; NULL for any other.
+// [Kaori-Chani] And a class with a frame it may draw A_Jump in, as its looks follow the draw.
 static MsRing* ms_Ring(unsigned int id, const AActor* pActor)
 {
 	const PClass* const pType = pActor->GetClass();
-	if (ClassSpawns(pType) == false)
+	if (ClassMirrorRuns(pType) == false)
 		return NULL;
 	MsRing* pRing = g_msRings.CheckKey(id);
 	if ((pRing != NULL) && (pRing->type == pType))

@@ -56,6 +56,7 @@
 #include "v_video.h"	// [Doruk-Aksoy] a colour compared with the text naming it
 #include "features/decorate-uzdoom/computation/stateusage_compute.h"
 #include "features/decorate-blocks/computation/blocks_compute.h"	// [Doruk-Aksoy] a pitch read signed
+#include "features/net-snapshot/capture.h"	// [Kaori-Chani] JumpDrawRoll, a synced A_Jump's rolls
 #include "m_fixed.h"
 // [BB] New #includes
 #include "network.h"
@@ -1924,11 +1925,12 @@ ExpVal FxRandom::EvalExpression (AActor *self)
 			swapvalues (maxval, minval);
 		}
 
-		val.Int = (*rng)(maxval - minval + 1) + minval;
+		// [Kaori-Chani] Rolled by a synced A_Jump's hash among its parameters (JumpDrawRoll).
+		val.Int = zx::netsnapshot::JumpDrawRoll(*rng, maxval - minval + 1) + minval;
 	}
 	else
 	{
-		val.Int = (*rng)();
+		val.Int = zx::netsnapshot::JumpDrawByte(*rng);
 	}
 	return val;
 }
@@ -1959,7 +1961,8 @@ ExpVal FxFRandom::EvalExpression (AActor *self)
 {
 	ExpVal val;
 	val.Type = VAL_Float;
-	int random = (*rng)(0x40000000);
+	// [Kaori-Chani] Rolled by a synced A_Jump's hash among its parameters (JumpDrawRoll).
+	int random = zx::netsnapshot::JumpDrawRoll(*rng, 0x40000000);
 	double frandom = random / double(0x40000000);
 
 	if (min != NULL && max != NULL)
@@ -2038,7 +2041,8 @@ ExpVal FxRandomPick::EvalExpression(AActor *self)
 	int max = min.Size();
 	if (max > 0)
 	{
-		int select = (*rng)(max);
+		// [Kaori-Chani] Rolled by a synced A_Jump's hash among its parameters (JumpDrawRoll).
+		int select = zx::netsnapshot::JumpDrawRoll(*rng, max);
 		val = min[select]->EvalExpression(self);
 	}
 	/* Is a default even important when the parser requires at least one
@@ -2104,7 +2108,8 @@ ExpVal FxRandom2::EvalExpression (AActor *self)
 	int imaskval = maskval.GetInt();
 
 	maskval.Type = VAL_Int;
-	maskval.Int = rng->Random2(imaskval);
+	// [Kaori-Chani] Rolled by a synced A_Jump's hash among its parameters (JumpDrawRandom2).
+	maskval.Int = zx::netsnapshot::JumpDrawRandom2(*rng, imaskval);
 	return maskval;
 }
 

@@ -86,3 +86,36 @@ TEST( SnapshotJumpDraw, CallsCountWithinATic )
 	EXPECT_EQ( 255u, ComputeJumpCall( tic, calls, 11 ) );
 	EXPECT_EQ( 255u, ComputeJumpCall( tic, calls, 11 ) );
 }
+
+// [Kaori-Chani] A parameter's roll is the same on every machine, inside its range, moved by each
+// input, and 0 for no range.
+TEST( SnapshotJumpDraw, AParametersRollIsSharedAndInRange )
+{
+	unsigned int byRoll = 0, byCall = 0, byTic = 0, byId = 0;
+	for ( unsigned int n = 0; n < 64; ++n )
+	{
+		const unsigned int r = ComputeJumpRoll( 7 + n, 300 + (int)n, n, 0, 129 );
+		EXPECT_EQ( r, ComputeJumpRoll( 7 + n, 300 + (int)n, n, 0, 129 ) );
+		EXPECT_LT( r, 129u );
+		byRoll += ( r != ComputeJumpRoll( 7 + n, 300 + (int)n, n, 1, 129 ) );
+		byCall += ( r != ComputeJumpRoll( 7 + n, 300 + (int)n, n + 1, 0, 129 ) );
+		byTic += ( r != ComputeJumpRoll( 7 + n, 301 + (int)n, n, 0, 129 ) );
+		byId += ( r != ComputeJumpRoll( 8 + n, 300 + (int)n, n, 0, 129 ) );
+	}
+	EXPECT_GT( byRoll, 48u );
+	EXPECT_GT( byCall, 48u );
+	EXPECT_GT( byTic, 48u );
+	EXPECT_GT( byId, 48u );
+	EXPECT_EQ( 0u, ComputeJumpRoll( 1, 2, 3, 4, 0 ) );
+	EXPECT_EQ( 0u, ComputeJumpRoll( 1, 2, 3, 4, 1 ) );
+}
+
+// [Kaori-Chani] A wide range is spread across, as frandom's 2^30 takes it.
+TEST( SnapshotJumpDraw, AWideRollReachesItsTopHalf )
+{
+	unsigned int high = 0;
+	for ( unsigned int n = 0; n < 256; ++n )
+		high += ( ComputeJumpRoll( 3, 1000, 0, n, 0x40000000u ) >= 0x20000000u );
+	EXPECT_GT( high, 96u );
+	EXPECT_LT( high, 160u );
+}

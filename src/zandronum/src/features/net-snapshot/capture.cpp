@@ -73,6 +73,7 @@
 #include "features/net-snapshot/computation/jumpdraw_compute.h"
 #include "features/net-snapshot/computation/missileprobe_compute.h"	// [Kaori-Chani] the turns
 #include "features/net-snapshot/computation/anim_compute.h"	// [Kaori-Chani] ComputeDeathEntry
+#include "m_random.h"	// [Kaori-Chani] FRandom, for JumpDrawRoll
 #include "features/actormaterials/actormaterials.h"	// MaterialName, for a props slot
 #include "features/sound-amplify/computation/sound_amplify_compute.h"
 #include "features/net-snapshot/clienttrack.h"
@@ -753,7 +754,7 @@ static void snap_CosInit()
 }
 
 // [Doruk-Aksoy] The installed reader of frames made of several calls, none until a feature installs one.
-static FrameCallReader g_frameCalls = { NULL, NULL, NULL };
+static FrameCallReader g_frameCalls = { NULL, NULL, NULL, NULL };
 
 void zx::netsnapshot::SetFrameCallReader(const FrameCallReader& reader)
 {
@@ -803,13 +804,44 @@ static bool snap_JumpDrawOn()
 	return ((zacompatflags & ZACOMPATF_OLD_RANDOM_GENERATOR) == 0) && (snap_InDemo() == false);
 }
 
-bool zx::netsnapshot::IsJumpDrawState(const FState* pState)
+// [Kaori-Chani] A frame a mirror may draw A_Jump in, draws synced or not: A_Jump alone, or a { }
+// block whose calls are A_Jump, one at least, or calls a mirror runs, with nothing it refuses.
+static bool snap_JumpDrawFrame(const FState* pState)
 {
-	if ((pState == NULL) || (pState->ActionFunc == NULL) || (snap_FrameCalls(pState) > 0)
-		|| (snap_JumpDrawOn() == false))
+	if ((pState == NULL) || (pState->ActionFunc == NULL))
 		return false;
 	snap_CosFindFuncs();
-	return (g_cosJump != NULL) && (pState->ActionFunc == g_cosJump);
+	if (g_cosJump == NULL)
+		return false;
+	if (snap_FrameCalls(pState) == 0)
+		return pState->ActionFunc == g_cosJump;
+	if ((g_frameCalls.refuses != NULL) && g_frameCalls.refuses(pState))
+		return false;
+	bool bJumps = false;
+	for (int i = 0; i < snap_FrameCalls(pState); ++i)
+	{
+		const FState call = g_frameCalls.call(pState, i);
+		if (call.ActionFunc == g_cosJump)
+			bJumps = true;
+		else if (zx::netsnapshot::IsSpawnerState(&call) == false)
+			return false;
+	}
+	return bJumps;
+}
+
+bool zx::netsnapshot::IsJumpDrawState(const FState* pState)
+{
+	return snap_JumpDrawOn() && snap_JumpDrawFrame(pState);
+}
+
+// [Kaori-Chani] An A_Jump frame's states, from its parameters: how many follow, the chance, then
+// the states, written to pOut from n up to max; returns the new count.
+static int snap_JumpTargets(const FState* pJump, AActor* pActor, FState** pOut, int n, int max)
+{
+	const int count = EvalExpressionI(pJump->ParameterIndex - 1, pActor);
+	for (int k = 0; (k + 2 <= count) && (n < max); ++k)
+		pOut[n++] = EvalExpressionState(pJump->ParameterIndex + 1 + k, pActor);
+	return n;
 }
 
 int zx::netsnapshot::JumpDrawStates(const FState* pState, AActor* pActor, FState** pOut, int max)
@@ -817,11 +849,15 @@ int zx::netsnapshot::JumpDrawStates(const FState* pState, AActor* pActor, FState
 	if ((IsJumpDrawState(pState) == false) || (pActor == NULL)
 		|| OwnsSpecialExpression(FState::StaticFindStateOwner(pState)))
 		return 0;
-	// [Kaori-Chani] A_Jump's parameters: how many follow, the chance, then the states.
-	const int count = EvalExpressionI(pState->ParameterIndex - 1, pActor);
+	if (snap_FrameCalls(pState) == 0)
+		return snap_JumpTargets(pState, pActor, pOut, 0, max);
 	int n = 0;
-	for (int k = 0; (k + 2 <= count) && (n < max); ++k)
-		pOut[n++] = EvalExpressionState(pState->ParameterIndex + 1 + k, pActor);
+	for (int i = 0; i < snap_FrameCalls(pState); ++i)
+	{
+		const FState call = g_frameCalls.call(pState, i);
+		if (call.ActionFunc == g_cosJump)
+			n = snap_JumpTargets(&call, pActor, pOut, n, max);
+	}
 	return n;
 }
 
@@ -885,6 +921,37 @@ bool zx::netsnapshot::ClassSpawns(const PClass* pType)
 	if (idx != 0)
 		g_classSpawns[idx] = bSpawns ? 2 : 1;
 	return bSpawns;
+}
+
+// [Kaori-Chani] By class index, 2 for a class with a frame a mirror may draw A_Jump in, 1 without.
+static BYTE* g_classDraws = NULL;
+
+bool zx::netsnapshot::ClassMirrorRuns(const PClass* pType)
+{
+	if (ClassSpawns(pType))
+		return true;
+	if (pType == NULL)
+		return false;
+	const unsigned int idx = pType->getActorNetworkIndex();
+	if (g_classDraws == NULL)
+	{
+		g_classDraws = new BYTE[SNAP_MAXID];
+		memset(g_classDraws, 0, SNAP_MAXID);
+	}
+	if ((idx != 0) && (g_classDraws[idx] != 0))
+		return g_classDraws[idx] == 2;
+	bool bDraws = false;
+	for (const PClass* p = pType; (p != NULL) && (p != RUNTIME_CLASS(AActor)) && (bDraws == false);
+		p = p->ParentClass)
+	{
+		if (p->ActorInfo == NULL)
+			continue;
+		for (int s = 0; (s < p->ActorInfo->NumOwnedStates) && (bDraws == false); ++s)
+			bDraws = snap_JumpDrawFrame(&p->ActorInfo->OwnedStates[s]);
+	}
+	if (idx != 0)
+		g_classDraws[idx] = bDraws ? 2 : 1;
+	return bDraws;
 }
 
 int zx::netsnapshot::HealthBase(const PClass* pType)
@@ -3207,7 +3274,9 @@ static bool snap_StateReadsUserVar(const FState* pState)
 		for (int i = 0; i < snap_FrameCalls(pState); ++i)
 		{
 			const FState call = g_frameCalls.call(pState, i);
-			if (zx::netsnapshot::IsSpawnerState(&call) && snap_StateReadsUserVar(&call))
+			// [Kaori-Chani] A synced draw's A_Jump is a call a mirror runs too.
+			if ((zx::netsnapshot::IsSpawnerState(&call) || (call.ActionFunc == g_cosJump))
+				&& snap_StateReadsUserVar(&call))
 				return true;
 		}
 		return false;
@@ -3240,7 +3309,10 @@ static int snap_ClassUserVarReads(const PClass* pType)
 		for (int s = 0; (p->ActorInfo != NULL) && (s < p->ActorInfo->NumOwnedStates); ++s)
 		{
 			const FState* pState = &p->ActorInfo->OwnedStates[s];
-			if (zx::netsnapshot::IsSpawnerState(pState) && snap_StateReadsUserVar(pState))
+			// [Kaori-Chani] A frame a mirror may draw A_Jump in as well, by its frame alone, as
+			// both ends must agree on whose words travel whether or not either draws.
+			if ((zx::netsnapshot::IsSpawnerState(pState) || snap_JumpDrawFrame(pState))
+				&& snap_StateReadsUserVar(pState))
 				return SNAPUV_READS_SPAWNER;
 		}
 	}
@@ -3375,24 +3447,26 @@ CVAR(Bool, fua_snap_debug_jumplog, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
 // [Kaori-Chani] By net id, the tic of an actor's last A_Jump call and the calls made in it.
 static int* g_jdTic = NULL;
 static BYTE* g_jdCalls = NULL;
+// [Kaori-Chani] The innermost A_Jump whose parameters are being read, its draw synced or not.
+static zx::netsnapshot::JumpDrawScope* g_jdOpen = NULL;
 
-int zx::netsnapshot::SyncedJump(const AActor* pSelf, const AActor* pOwner, int count,
-	int maxchance)
+zx::netsnapshot::JumpDrawScope::JumpDrawScope(const AActor* pSelf, const AActor* pOwner)
+	: pOuter(g_jdOpen), id(0), tic(0), call(0), rolls(0), bOpen(false), bClosed(false)
 {
+	// [Kaori-Chani] Open even where unsynced, so an outer draw's rolls never reach this one's.
+	g_jdOpen = this;
 	if ((pSelf == NULL) || (pOwner != pSelf) || (snap_JumpDrawOn() == false))
-		return -1;
-	unsigned int id = 0;
-	int tic = 0;
+		return;
 	if (NETWORK_GetState() == NETSTATE_SERVER)
 	{
 		if ((snap_GateOn() == false) || (pSelf->NetID == 0)
 			|| ((unsigned int)pSelf->NetID >= SNAP_MAXID))
-			return -1;
+			return;
 		id = (unsigned int)pSelf->NetID;
 		tic = gametic;
 	}
 	else if (MirrorDrawTic(pSelf, id, tic) == false)
-		return -1;
+		return;
 	if (g_jdTic == NULL)
 	{
 		g_jdTic = new int[SNAP_MAXID];
@@ -3400,7 +3474,59 @@ int zx::netsnapshot::SyncedJump(const AActor* pSelf, const AActor* pOwner, int c
 		memset(g_jdTic, 0xFF, SNAP_MAXID * sizeof(int));
 		memset(g_jdCalls, 0, SNAP_MAXID);
 	}
-	const unsigned int call = ComputeJumpCall(g_jdTic[id], g_jdCalls[id], tic);
+	call = ComputeJumpCall(g_jdTic[id], g_jdCalls[id], tic);
+	bOpen = true;
+}
+
+zx::netsnapshot::JumpDrawScope::~JumpDrawScope()
+{
+	Close();
+}
+
+void zx::netsnapshot::JumpDrawScope::Close()
+{
+	if (bClosed)
+		return;
+	bClosed = true;
+	g_jdOpen = pOuter;
+}
+
+bool zx::netsnapshot::JumpDrawScope::Roll(int mod, int& out)
+{
+	if ((bOpen == false) || bClosed)
+		return false;
+	out = (int)ComputeJumpRoll(id, tic, call, rolls++, (unsigned int)mod);
+	return true;
+}
+
+int zx::netsnapshot::JumpDrawRoll(FRandom& rng, int mod)
+{
+	int out = 0;
+	if ((g_jdOpen != NULL) && g_jdOpen->Roll(mod, out))
+		return out;
+	return rng(mod);
+}
+
+int zx::netsnapshot::JumpDrawByte(FRandom& rng)
+{
+	int out = 0;
+	if ((g_jdOpen != NULL) && g_jdOpen->Roll(256, out))
+		return out;
+	return rng();
+}
+
+int zx::netsnapshot::JumpDrawRandom2(FRandom& rng, int mask)
+{
+	int t = 0, u = 0;
+	if ((g_jdOpen != NULL) && g_jdOpen->Roll(256, t) && g_jdOpen->Roll(256, u))
+		return (t & mask & 255) - (u & mask & 255);
+	return rng.Random2(mask);
+}
+
+int zx::netsnapshot::JumpDrawScope::Pick(int count, int maxchance)
+{
+	if (bOpen == false)
+		return -1;
 	const int pick = ComputeJumpPick(count, maxchance, ComputeJumpDraw(id, tic, call, 0),
 		ComputeJumpDraw(id, tic, call, 1));
 	if (fua_snap_debug_jumplog)

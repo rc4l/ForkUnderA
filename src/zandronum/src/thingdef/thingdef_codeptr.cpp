@@ -1051,11 +1051,13 @@ void zx::decorateblocks::ApplyJump(AActor *self, FState *calling, FState *jumpto
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Jump)
 {
 	ACTION_PARAM_START(3);
+	// [Kaori-Chani] net-snapshot's synced draw, open before the parameters so a random() in them
+	// rolls by its hash; it picks the jump's parameter or 0, else -1 for the roll.
+	zx::netsnapshot::JumpDrawScope draw(self, stateowner);
 	ACTION_PARAM_INT(count, 0);
 	ACTION_PARAM_INT(maxchance, 1);
 
-	// [Kaori-Chani] net-snapshot's synced draw, the jump's parameter or 0, else -1 for the roll.
-	int jumps = zx::netsnapshot::SyncedJump(self, stateowner, count, maxchance);
+	int jumps = draw.Pick(count, maxchance);
 	// [BC] Don't jump here in client mode.
 	if ( NETWORK_InClientMode() && ( jumps < 0 ))
 	{
@@ -1068,6 +1070,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Jump)
 	if (jumps >= 2)
 	{
 		ACTION_PARAM_STATE(jumpto, jumps);
+		// [Kaori-Chani] The draw's rolls end before the jump runs the states it lands on.
+		draw.Close();
 		// [Kaori-Chani] The draw jumped, for the branch census.
 		zx::netsnapshot::NoteBranchCause(self, SNAPBRB_AJUMP);
 		ACTION_JUMP(jumpto, CLIENTUPDATE_FRAME ); // [BC] Random state changes shouldn't be client-side.

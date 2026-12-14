@@ -33,6 +33,21 @@ int zx::netsnapshot::ComputeJumpPick( int count, int maxchance, unsigned int cha
 	return 2 + ( ( count == 2 ) ? 0 : (int)( pickDraw % (unsigned int)( count - 1 ) ) );
 }
 
+unsigned int zx::netsnapshot::ComputeJumpRoll( unsigned int id, int tic, unsigned int call,
+	unsigned int roll, unsigned int mod )
+{
+	if ( mod == 0 )
+		return 0;
+	unsigned int h = ( id * 0x9E3779B1u ) ^ ( (unsigned int)tic * 0x85EBCA77u )
+		^ ( call * 0x27D4EB2Fu ) ^ ( ( roll + 1u ) * 0x7FEB352Du ) ^ 0x3C6EF372u;
+	h ^= h >> 16;
+	h *= 0x846CA68Bu;
+	h ^= h >> 13;
+	h *= 0x2C1B3C6Du;
+	h ^= h >> 16;
+	return h % mod;
+}
+
 unsigned int zx::netsnapshot::ComputeJumpCall( int & slotTic, unsigned char & slotCalls, int tic )
 {
 	if ( slotTic != tic )

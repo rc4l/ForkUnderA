@@ -1,6 +1,6 @@
-// [Kaori-Chani] A monster whose rounds each draw A_Jump(128) to a branch that spawns a client-side
-// marker: exit 0 when each client makes one marker for each branch the server took, and at level 3
-// each mirror's synced draws pick as the server's for the same tic and call.
+// [Kaori-Chani] Four monsters whose rounds each draw A_Jump to a branch: exit 0 when each client
+// makes one marker for each branch the server took, and at level 3 each mirror draws for every
+// jumper and picks as the server's for the same tic and call.
 //
 // usage:  node scenarios/netjumpdraw.mjs
 import fs from "node:fs";
@@ -14,30 +14,63 @@ import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
 import { readEngineLog, SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 
-export const JUMPER = "ZxJumper", JUMPER_ED = 20481, JUMPER_TID = 27;
-export const MARK = "ZxJumpMark";
-// [Kaori-Chani] The server-only scripts the jumper starts, and the line each logs.
-export const START = "ZxJumpStart", BRANCH = "ZxJumpBranch", DONE = "ZxJumpDone";
-export const LOG = { [START]: "zxjump start", [BRANCH]: "zxjump branch", [DONE]: "zxjump done" };
+export const JUMPER_TID = 27;
 // [Kaori-Chani] The rounds, six tics each whether they jump or not, and a lead-in long enough for
 // the report window to open before the first.
 export const ROUNDS = 24, ROUND_TICS = 6, LEAD_TICS = 350, CHANCE = 128;
 // [Kaori-Chani] The tics past the rounds' end the judge waits for the server's last line.
 export const MORE = 350;
-export const ROOM = [1024, 1024], JUMPER_SPOT = [256, 512];
+export const ROOM = [1024, 1024];
+
+// [Kaori-Chani] The lanes, each a jumper class, its round's jump and its branch's marker: a plain
+// A_Jump, a random() chance, a block's returned jump, and a class that spawns nothing.
+export const LANES = [
+  { id: "plain", cls: "ZxJumper", ed: 20481, mark: "ZxJumpMark",
+    jump: (i) => `A_Jump(${CHANCE}, "B${i}")` },
+  { id: "chance", cls: "ZxJumpChance", ed: 20482, mark: "ZxJumpChanceMark",
+    jump: (i) => `A_Jump(random(64, 192), "B${i}")` },
+  { id: "block", cls: "ZxJumpBlock", ed: 20483, mark: "ZxJumpBlockMark",
+    jump: (i) => `{ return A_Jump(${CHANCE}, "B${i}"); }` },
+  { id: "quiet", cls: "ZxJumpQuiet", ed: 20484, mark: null,
+    jump: (i) => `A_Jump(${CHANCE}, "B${i}")` },
+];
+export const laneSpot = (k) => [256, 320 + 128 * k];
+
+// [Kaori-Chani] The server-only scripts the plain jumper starts and each lane's branch runs, and
+// the line each logs.
+export const START = "ZxJumpStart", DONE = "ZxJumpDone";
+export const branchScript = (lane) => `ZxJumpBranch_${lane.id}`;
+export const LOG = { [START]: "zxjump start", [DONE]: "zxjump done" };
+export const branchLog = (lane) => `zxjump ${lane.id} branch`;
 
 const after = (i) => (i + 1 < ROUNDS ? `R${i + 1}` : "Done");
-const round = (i) => `  R${i}:\n    TROO A 3 A_Jump(${CHANCE}, "B${i}")\n    TROO B 3\n`;
-const branch = (i) => `  B${i}:\n    TROO C 0 ACS_NamedExecute("${BRANCH}", 0)\n`
-  + `    TROO C 1 A_SpawnItemEx("${MARK}", 0, 0, 0, 0, 0, 0, 0, `
-  + "SXF_NOCHECKPOSITION | SXF_CLIENTSIDE)\n"
-  + `    TROO D 5\n    Goto ${after(i)}\n`;
+const round = (lane) => (i) => `  R${i}:\n    TROO A 3 ${lane.jump(i)}\n    TROO B 3\n`;
+const spawn = (lane) => (lane.mark ? ` A_SpawnItemEx("${lane.mark}", 0, 0, 0, 0, 0, 0, 0, `
+  + "SXF_NOCHECKPOSITION | SXF_CLIENTSIDE)" : "");
+const branch = (lane) => (i) => `  B${i}:\n`
+  + `    TROO C 0 ACS_NamedExecute("${branchScript(lane)}", 0)\n`
+  + `    TROO C 1${spawn(lane)}\n    TROO D 5\n    Goto ${after(i)}\n`;
 const each = (f) => Array.from({ length: ROUNDS }, (_, i) => f(i)).join("");
+const marker = (name) => `
+Actor ${name}
+{
+  +CLIENTSIDEONLY
+  +NOINTERACTION
+  States
+  {
+  Spawn:
+    TNT1 A 3000
+    Stop
+  }
+}
+`;
 
-// [Kaori-Chani] The jumper wakes on a puke, waits out the lead-in, runs its rounds once and holds;
-// the marker lasts past the read.
-export const DECORATE = `
-Actor ${JUMPER} ${JUMPER_ED}
+// [Kaori-Chani] A jumper wakes on a puke, waits out the lead-in, runs its rounds once and holds,
+// the plain one logging the rounds' start and end.
+const jumper = (lane) => {
+  const logs = (script) => (lane.id === "plain" ? ` ACS_NamedExecute("${script}", 0)` : "");
+  return `
+Actor ${lane.cls} ${lane.ed}
 {
   Monster
   Radius 16
@@ -51,38 +84,30 @@ Actor ${JUMPER} ${JUMPER_ED}
     Loop
   See:
     TROO A ${LEAD_TICS}
-    TROO A 0 ACS_NamedExecute("${START}", 0)
-${each(round)}  Done:
-    TROO A 0 ACS_NamedExecute("${DONE}", 0)
+    TROO A 0${logs(START)}
+${each(round(lane))}  Done:
+    TROO A 0${logs(DONE)}
     TROO A -1
     Stop
-${each(branch)}  }
-}
-
-Actor ${MARK}
-{
-  +CLIENTSIDEONLY
-  +NOINTERACTION
-  States
-  {
-  Spawn:
-    TNT1 A 3000
-    Stop
-  }
+${each(branch(lane))}  }
 }
 `;
+};
 
-export const STRINGS = [LOG[START], LOG[BRANCH], LOG[DONE]];
+export const DECORATE = LANES.map(jumper).join("")
+  + LANES.filter((l) => l.mark).map((l) => marker(l.mark)).join("");
+
+export const STRINGS = [LOG[START], LOG[DONE], ...LANES.map(branchLog)];
 const logLine = (i) => [PCD.BEGINPRINT, PCD.PUSHNUMBER, i, PCD.PRINTSTRING, PCD.ENDLOG,
   PCD.TERMINATE];
 
-// [Kaori-Chani] Script 1, puked on the server, wakes the jumper; the named ones only log.
+// [Kaori-Chani] Script 1, puked on the server, wakes the jumpers; the named ones only log.
 export const SCRIPTS = [
   { number: 1, type: SCRIPT.CLOSED,
     code: [...callSpecial(SPECIAL.Thing_Activate, [JUMPER_TID]), PCD.TERMINATE] },
   { name: START, type: SCRIPT.CLOSED, code: logLine(0) },
-  { name: BRANCH, type: SCRIPT.CLOSED, code: logLine(1) },
-  { name: DONE, type: SCRIPT.CLOSED, code: logLine(2) },
+  { name: DONE, type: SCRIPT.CLOSED, code: logLine(1) },
+  ...LANES.map((l, k) => ({ name: branchScript(l), type: SCRIPT.CLOSED, code: logLine(2 + k) })),
 ];
 
 export function buildJumpMap() {
@@ -91,8 +116,8 @@ export function buildJumpMap() {
     textureceiling: "CEIL3_5", lightlevel: 192 }, () => ({ side: { texturemiddle: "STARTAN2" } }));
   m.thing({ x: 640, y: 512, angle: 180, type: 1 });
   addPlayerStarts(m, [[640, 384], [640, 640], [768, 512]]);
-  m.thing({ x: JUMPER_SPOT[0], y: JUMPER_SPOT[1], angle: 0, type: JUMPER_ED, id: JUMPER_TID,
-    dormant: true });
+  LANES.forEach((l, k) => m.thing({ x: laneSpot(k)[0], y: laneSpot(k)[1], angle: 0, type: l.ed,
+    id: JUMPER_TID, dormant: true }));
   return m;
 }
 
@@ -107,7 +132,11 @@ export function buildJumpPk3() {
 // [Kaori-Chani] How often a machine's console shows a line.
 export const lineCount = (text, line) => String(text || "").split(line).length - 1;
 
-export const markCount = (rows) => (rows || []).filter((r) => r.c === MARK).length;
+export const markCount = (rows, mark) => (rows || []).filter((r) => r.c === mark).length;
+
+// [Kaori-Chani] Each lane's branches in the server's console, by lane id.
+export const branchesOf = (text) => Object.fromEntries(LANES.map((l) =>
+  [l.id, lineCount(text, branchLog(l))]));
 
 // [Kaori-Chani] The [snap] mirror spawns lines in a client's log: how many, and their jump and
 // resync records summed.
@@ -123,23 +152,28 @@ export function mirrorRecords(log) {
   return r;
 }
 
-// [Kaori-Chani] The server's faults: the rounds not run once through, no branch to judge by, or a
-// marker, which only a client makes.
-export function serverFaults(text, marks) {
+// [Kaori-Chani] The server's faults: the rounds not run once through, a lane with no branch to
+// judge by, or a marker, which only a client makes.
+export function serverFaults(text, rows) {
   const faults = [];
   if (lineCount(text, LOG[START]) !== 1 || lineCount(text, LOG[DONE]) !== 1)
     faults.push(`it logged ${lineCount(text, LOG[START])} starts and ${lineCount(text, LOG[DONE])}`
       + " ends of the rounds, not one each");
-  if (!lineCount(text, LOG[BRANCH]))
-    faults.push(`its ${ROUNDS} rounds took no branch, so nothing was judged`);
-  if (marks) faults.push(`it made ${marks} ${MARK}, which only a client makes`);
+  const branches = branchesOf(text);
+  for (const l of LANES) {
+    if (!branches[l.id])
+      faults.push(`its ${l.id} lane's ${ROUNDS} rounds took no branch, so nothing was judged`);
+    const marks = l.mark ? markCount(rows, l.mark) : 0;
+    if (marks) faults.push(`it made ${marks} ${l.mark}, which only a client makes`);
+  }
   return faults;
 }
 
-// [Kaori-Chani] A client's fault: not one marker for each of the server's branches.
-export function clientFaults(marks, branches) {
-  return marks === branches ? []
-    : [`it made ${marks} ${MARK} for the server's ${branches} branches`];
+// [Kaori-Chani] A client's faults: not one marker for each of a marking lane's server branches.
+export function clientFaults(rows, branches) {
+  return LANES.filter((l) => l.mark && markCount(rows, l.mark) !== branches[l.id])
+    .map((l) => `it made ${markCount(rows, l.mark)} ${l.mark} for the server's `
+      + `${branches[l.id]} ${l.id} branches`);
 }
 
 // [Kaori-Chani] A level-3 client's fault in the rounds' window: no mirror spawns line, while a jump
@@ -182,19 +216,29 @@ export function drawsOf(text, side) {
 }
 
 export const drawKey = (d) => `${d.id}/${d.tic}/${d.call}`;
+const idsOf = (draws) => [...new Set(draws.map((d) => d.id))];
 
-// [Kaori-Chani] The server's fault: not one draw a round, as where its draw log is off.
+// [Kaori-Chani] The server's faults: not one draw a round from each lane's jumper, as where a
+// lane's jump is not synced or the draw log is off.
 export function serverDrawFaults(draws) {
-  return draws.length === ROUNDS ? []
-    : [`it logged ${draws.length} synced draws for its ${ROUNDS} rounds, not one each`];
+  const want = LANES.length * ROUNDS;
+  const faults = [];
+  if (draws.length !== want)
+    faults.push(`it logged ${draws.length} synced draws for its ${LANES.length} lanes' `
+      + `${ROUNDS} rounds, not ${want}`);
+  if (idsOf(draws).length !== LANES.length)
+    faults.push(`its draws came from ${idsOf(draws).length} jumpers, not ${LANES.length}`);
+  return faults;
 }
 
 // [Kaori-Chani] A mirror's faults against the server's draws: a pick unlike the server's for the
-// same id, tic and call, or a draw on a tic the server drew nothing, its clock off.
+// same id, tic and call, a draw where the server drew nothing, or a jumper it never drew for.
 export function drawFaults(mirror, server) {
   const picks = new Map(server.map((d) => [drawKey(d), d.pick]));
   const wrong = mirror.filter((d) => picks.has(drawKey(d)) && picks.get(drawKey(d)) !== d.pick);
   const stray = mirror.filter((d) => !picks.has(drawKey(d)));
+  const drew = new Set(idsOf(mirror));
+  const missing = idsOf(server).filter((id) => !drew.has(id));
   const faults = [];
   if (wrong.length)
     faults.push(`${wrong.length} of its ${mirror.length} draws picked unlike the server's, `
@@ -202,6 +246,9 @@ export function drawFaults(mirror, server) {
   if (stray.length)
     faults.push(`${stray.length} of its draws fell on a tic the server drew nothing, `
       + `first ${drawKey(stray[0])}`);
+  if (missing.length)
+    faults.push(`it never drew for ${missing.length} of the server's ${idsOf(server).length} `
+      + `jumpers, ids ${missing.join(", ")}`);
   return faults;
 }
 
@@ -221,6 +268,10 @@ function saveJumpLogs(machines, label, from) {
     return `${who(m)} ${file}`;
   });
 }
+
+// [Kaori-Chani] A client's markers by marking lane, for the result line.
+export const marksSeen = (rows) => LANES.filter((l) => l.mark)
+  .map((l) => `${markCount(rows, l.mark)} ${l.id}`).join("/");
 
 export async function judgeNetplay(set, label, { config } = {}) {
   const sc = set.server.c;
@@ -244,19 +295,19 @@ export async function judgeNetplay(set, label, { config } = {}) {
     await cap.waitTics(sc, 5);
   const text = heard.text();
   heard.off();
-  const branches = lineCount(text, LOG[BRANCH]);
+  const branches = branchesOf(text);
   const before = new Map(set.clients.map((m) => [m, readEngineLog(m.inst).length]));
   if (snap) await reportNow(set, "fua_snap_stats 1");
-  faults.push(...serverFaults(text, markCount(await actorRows(sc, { all: true })))
+  faults.push(...serverFaults(text, await actorRows(sc, { all: true }))
     .map((f) => `${who(set.server)}: ${f}`));
   const serverDraws = snap
     ? drawsOf(readEngineLog(set.server.inst).slice(logFrom.get(set.server)), "server") : [];
   if (snap) faults.push(...serverDrawFaults(serverDraws).map((f) => `${who(set.server)}: ${f}`));
   const named = [];
   for (const m of set.clients) {
-    const marks = markCount(await actorRows(m.c, { all: true }));
-    const mine = clientFaults(marks, branches);
-    let seen = `${marks} markers`;
+    const rows = await actorRows(m.c, { all: true });
+    const mine = clientFaults(rows, branches);
+    let seen = `${marksSeen(rows)} markers`;
     if (snap) {
       const rec = mirrorRecords(readEngineLog(m.inst).slice(before.get(m)));
       mine.push(...recordFaults(rec));
@@ -271,8 +322,9 @@ export async function judgeNetplay(set, label, { config } = {}) {
   }
   const logs = JUMPLOG ? saveJumpLogs(machines, label, logFrom) : [];
   const r = result(label, faults, "each client makes one marker for each of the server's branches"
-    + (snap ? ", and each mirror's draws pick as the server's" : ""));
-  return { ...r, line: `${r.line}; the server took ${branches} of ${ROUNDS} branches; `
+    + (snap ? ", and each mirror draws for every jumper and picks as the server's" : ""));
+  const took = LANES.map((l) => `${branches[l.id]} ${l.id}`).join("/");
+  return { ...r, line: `${r.line}; the server took ${took} of ${ROUNDS} branches; `
     + named.join("; ") + (logs.length ? `; draw logs: ${logs.join(", ")}` : "") };
 }
 

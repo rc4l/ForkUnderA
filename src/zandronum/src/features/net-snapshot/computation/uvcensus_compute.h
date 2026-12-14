@@ -45,7 +45,7 @@ enum
 };
 
 // [Kaori-Chani] Where a class's state parameters read a user variable: in a state a mirror runs
-// (a spawner's or a client mark's), only in other states, or nowhere.
+// (a spawner's, a client mark's or a synced A_Jump's), only in other states, or nowhere.
 enum
 {
 	SNAPUV_READS_NONE		= 0,

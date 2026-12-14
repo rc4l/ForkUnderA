@@ -2811,11 +2811,11 @@ moment it happens, so a 2-6 tic transient can be partly missed even when the eve
   derives it from the pawn's placements.
 - At level 3 a mirror's smoke reads its class's `NOINTERACTION`, which the wire never carries, as
   every mirror has it forced, so a server script's change to it neither stops nor starts the smoke.
-- A mirror runs `A_Jump` only in a frame of its own, in a spawner class, on its advance, from the
-  server tic it puts the step at; a step a tic off draws apart, a misprediction the record corrects.
-  `A_JumpIf*`, a block's `A_Jump` that spawns nothing and a non-spawner class's follow the default
-  chain until a record's jump, late, as does every `A_Jump` under compat_oldrandom and in demos.
-- A user variable crosses the wire only for a class whose spawner parameters read one: each word
+- A mirror draws `A_Jump` from the server tic it puts the step at, so a step a tic off draws
+  apart, a misprediction the record corrects; the branches it takes from records alone are rules,
+  `A_JumpIf*` (A10) and every `A_Jump` under compat_oldrandom and in demos (A11).
+- A user variable crosses the wire only for a class whose spawner or synced `A_Jump` parameters
+  read one: each word
   off the class's rides the props (`SNAP_PROPS4_USERVARS`, eight at most, one past counted as
   truncated), and such a mirror holds what it was told, its setters skipped even in a `{ }`
   block that spawns. A mirror reaching a frame before the props of the tic that stepped it reads
@@ -3222,6 +3222,19 @@ Where whether the server's missile stops depends on what a client cannot know, a
 A copy dressed by its flush, or by a held copy's release, enters by snapshot under the dress rule
 (§6); a script that dresses it later names it by tid, which networks it under the TID rule, so a
 copy already sent is never dressed after (4b, Kaori, 2026-12-13).
+
+### A10. `A_JumpIf*` branches come from records
+
+`A_JumpIf` and its kin (`A_JumpIfCloser`, `A_JumpIfInventory`, `A_JumpIfTargetInLOS` and the
+rest) test what a mirror holds late or not at all, so a mirror follows the default chain and the
+record's jump brings the branch, late, as does a `{ }` block whose `A_Jump` sits beside a
+call a mirror refuses; drawing them would need each input carried for the tic it is read (A1).
+
+### A11. No synced draw under compat_oldrandom or in demos
+
+Under compat_oldrandom `A_Jump` and its parameters roll the old shared table, and a demo replays
+the engine's own rolls; a hash in their place would change what each reproduces, so there every
+draw rolls as stock and a mirror's branch comes from the record (4b, Kaori, 2026-12-13).
 
 ## Appendix B — known limits
 

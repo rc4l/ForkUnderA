@@ -252,8 +252,9 @@ missile with no target aims back along its velocity instead: `ZX_SpawnProjectile
 counted as `fell back`. It asks through `MirrorAimRef`, which also turns a mirror's aim at a player
 to where this client draws the player (`DrawnPlayerActor`), as a monster's target is the pawn.
 
-A spawner class's mirror runs a frame of `A_Jump` alone on its per-frame advance and draws as the
-server did (`SyncedJump`, in [capture.md](capture.md)): `MirrorDrawTic` names the step's server tic
+A mirror whose class has a synced draw (`ClassMirrorRuns`) runs a frame of `A_Jump`, or a block
+of it and calls a mirror runs, on its per-frame advance and draws as the server did
+(`JumpDrawScope`, in [capture.md](capture.md)): `MirrorDrawTic` names the step's server tic
 from the mirror's own animation, the tic the server entered the state a record last set (its
 appearance's frame less one, as a frame is stamped past the tic it ran) plus the tics the mirror has
 walked since, so a step its animation reaches a tic early or late locally still draws the server's

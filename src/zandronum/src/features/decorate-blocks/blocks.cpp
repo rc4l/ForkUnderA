@@ -39,6 +39,7 @@ struct BlockParse
 	TArray<FxBlockCall *> calls;
 	TArray<ReturnStatement *> returns;
 	int loops = 0;	// [Doruk-Aksoy] how many loops the statement being parsed sits in
+	int gated = 0;	// [Kaori-Chani] the line specials it gates, which a mirror refuses
 };
 static BlockParse *g_parse = nullptr;
 
@@ -225,6 +226,8 @@ public:
 		return kBlockReturn;
 	}
 	bool EndsWithReturn() const { return true; }
+	// [Kaori-Chani] Whether it returns a state none of the block's calls gave, refused on a client.
+	bool ReturnsLabel(const TArray<FxBlockCall *> &calls) const;
 	// [Doruk-Aksoy] What it gives back, once resolved: nothing, a state, or a value.
 	BlockReturn Kind() const { return expr == nullptr ? kReturnNothing : expr->ValueType == VAL_State ? kReturnState : kReturnValue; }
 };
@@ -273,6 +276,16 @@ public:
 		return ret;
 	}
 };
+
+bool ReturnStatement::ReturnsLabel(const TArray<FxBlockCall *> &calls) const
+{
+	if ((expr == nullptr) || (expr->ValueType != VAL_State))
+		return false;
+	for (unsigned i = 0; i < calls.Size(); i++)
+		if (static_cast<FxExpression *>(calls[i]) == expr)
+			return false;
+	return true;
+}
 
 // [Doruk-Aksoy] A line special called in a block, which a client runs only for a client-side actor, as A_CallSpecial.
 class FxBlockSpecialGate : public FxExpression
@@ -511,6 +524,7 @@ public:
 	SequenceStatement *body;
 	TArray<FxBlockCall *> calls;
 	TArray<ReturnStatement *> returns;
+	int gated = 0;	// [Kaori-Chani] as BlockParse counts them
 	bool warned;
 
 	FxBlock(SequenceStatement *b, const FScriptPosition &pos) : FxExpression(pos), body(b), warned(false)
@@ -715,6 +729,7 @@ void ParseBlockState(FScanner &sc, PClass *cls, FState &state)
 	FxBlock *block = new FxBlock(body, pos);
 	block->calls = parse.calls;
 	block->returns = parse.returns;
+	block->gated = parse.gated;
 	const int index = StateParams.Reserve(1, cls);
 	StateParams.Set(index, block);
 	state.ActionFunc = ZxRunBlock;
@@ -745,6 +760,7 @@ FxExpression *GateSpecialCall(FName name, FxExpression *call)
 		return call;
 	if (name != NAME_ACS_NamedExecuteWithResult && P_FindLineSpecial(name.GetChars(), nullptr, nullptr) == 0)
 		return call;
+	++g_parse->gated;
 	return new FxBlockSpecialGate(call);
 }
 
@@ -902,7 +918,24 @@ FState BlockCallState(const FState *state, int i)
 	return call;
 }
 
+bool BlockMirrorRefuses(const FState *state)
+{
+	if (!IsBlockState(state))
+		return false;
+	const FxBlock *block = static_cast<const FxBlock *>(StateParams.Get(state->ParameterIndex - 1));
+	if (block == nullptr)
+		return false;
+	if (block->gated > 0)
+		return true;
+	for (unsigned i = 0; i < block->returns.Size(); i++)
+		if (block->returns[i]->ReturnsLabel(block->calls))
+			return true;
+	return false;
+}
+
 // [Doruk-Aksoy] The snapshot netcode reads a block's calls through this, as it sits below this feature.
-static const bool g_bFrameCallsInstalled = (zx::netsnapshot::SetFrameCallReader({ BlockCallCount, BlockCallState, RunningAction }), true);
+// [Kaori-Chani] And whether a block does what a mirror refuses, for its synced A_Jump.
+static const bool g_bFrameCallsInstalled = (zx::netsnapshot::SetFrameCallReader({ BlockCallCount,
+	BlockCallState, RunningAction, BlockMirrorRefuses }), true);
 
 }} // namespace zx::decorateblocks

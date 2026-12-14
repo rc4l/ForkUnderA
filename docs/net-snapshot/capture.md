@@ -305,12 +305,19 @@ Mirror spawns (the client reads these too):
   them (a decal, particles, sprite and view offsets, `A_ClientsideACSExecute`), a class with a
   spawner state anywhere up its chain (cached by class index), and a class whose parameter
   expression runs a special.
-- `IsJumpDrawState`, `JumpDrawStates`, `SyncedJump`: `A_Jump`'s synced draw (`ComputeJumpDraw`,
-  `ComputeJumpPick` and `ComputeJumpCall`, in `computation/jumpdraw_compute.h`).
-  On a snapshot server, not under compat_oldrandom and in no demo, its roll is a hash of the
-  actor's net id, the server tic and the call's number within that tic. A mirror runs a frame of
-  `A_Jump` alone, its step's tic from `MirrorDrawTic`, and draws the same branch; the `A_JumpIf`
-  actions and an inventory or weapon state's `A_Jump` (its owner not the actor) still roll.
+- `IsJumpDrawState`, `JumpDrawStates`, `JumpDrawScope`, `ClassMirrorRuns`: `A_Jump`'s synced
+  draw (`ComputeJumpDraw`, `ComputeJumpPick`, `ComputeJumpCall` and `ComputeJumpRoll`, in
+  `computation/jumpdraw_compute.h`). On a snapshot server, not under compat_oldrandom and in no
+  demo, its roll is a hash of the actor's net id, the server tic and the call's number within
+  that tic. The scope opens before `A_Jump`'s parameters, so a `random()`, `frandom()`,
+  `randompick()` or `random2()` in them draws through the same hash, a roll number each
+  (`JumpDrawRoll`, `JumpDrawByte` and `JumpDrawRandom2`, which `thingdef_expression.cpp`
+  calls), and closes before the jump, so the state jumped to rolls as stock. A mirror of any class
+  runs a frame of `A_Jump` alone, or a `{ }` block whose calls are `A_Jump` and calls a mirror runs,
+  its jump returned, unless `BlockMirrorRefuses` (a gated line special, or a returned state no call
+  gave); its step's tic comes from `MirrorDrawTic`, and it draws the same branch. `ClassMirrorRuns`
+  gives such a class's mirror a ring. The `A_JumpIf` actions and an inventory or weapon state's
+  `A_Jump` (its owner not the actor) still roll.
 - `TracerTic`: `A_Tracer`'s clock, whose one tic in four smokes and, on the server, steers. On a
   snapshot server in no demo it is the game tic the frames carry in place of `level.time`, which
   moves only which tics home, and a mirror's is the tic of the step or record set running it, from
@@ -318,7 +325,8 @@ Mirror spawns (the client reads these too):
   client keeps its own.
 - `SetFrameCallReader`: how a frame that runs several calls (a DECORATE `{ }` block) is read, which
   `features/decorate-blocks` installs: the spawner tests above look at each of the block's calls,
-  and a cosmetic's spawner is judged by the call running rather than the frame's own action.
+  and a cosmetic's spawner is judged by the call running rather than the frame's own action;
+  `BlockMirrorRefuses` names a block a mirror may not draw in.
 - `HealthBase`: the health HEALTH is a difference from, `SpawnHealth`'s unfriendly branch from the
   class and the skill alone, so the client's mirror, whose flags and start health may differ from
   the server's actor, computes the same one.
@@ -391,8 +399,9 @@ holds at 0 unless the props carry it, and how the server writes them:
   (the action's parameters, or those of a { } block's calls a mirror runs), elsewhere only, or
   nowhere, found once a class.
 - `UserVarWords`: where a class's user variables lie, as four-byte words from its nearest native
-  class's size to its own, which only their declarations extend, for a class whose spawner
-  parameters read one (`SNAPUV_READS_SPAWNER`), found once a class on the server and the client
+  class's size to its own, which only their declarations extend, for a class whose spawner or
+  synced `A_Jump` parameters read one (`SNAPUV_READS_SPAWNER`), found once a class on the server
+  and the client
   alike. The capture sends each word off the class's by its index (`SNAP_PROPS4_USERVARS`), one
   past `SNAP_PROPS_USERVARS_MAX` counted as truncated.
 - `MirrorTakesUserVars`: whether a mirror of such a class leaves a setter's write to the props,
@@ -639,7 +648,8 @@ client's references after every ack and prints `[snap] reference check`. `fua_sn
 prints a `[jumpdraw]` line for each synced `A_Jump` draw on either end (net id, tic, call number,
 pick, gametic), and for each mirror's draw clock as a record or a re-seed sets it and each advance
 the clamp shortened, so a mirror's draws line up with the server's; netjumpdraw turns it on at
-level 3 and judges each mirror's picks by it.
+level 3 and judges each mirror's picks by it, in four lanes: a plain `A_Jump`, a `random()`
+chance, a block's returned jump and a class that spawns nothing, each mirror drawing for all.
 
 ## Rules that must hold
 
@@ -754,7 +764,7 @@ Each site carries a `[Kaori-Chani]` line. Thirty-two stock files call this heade
   draw, and `CosmeticRouted` where a legacy command would describe a routed copy; `p_things.cpp`
   also `MirrorRemovedByScript` as `P_RemoveThing`'s guard, and `thingdef_codeptr.cpp` `SoundTaken`
   before `A_PlaySound`'s, `A_PlaySoundEx`'s and `A_StartSound`'s own loop `SoundActor`, and
-  `NoteUserVarWrite` and `MirrorTakesUserVars` in A_SetUserVar's four, `SyncedJump` in `A_Jump`,
+  `NoteUserVarWrite` and `MirrorTakesUserVars` in A_SetUserVar's four, `JumpDrawScope` in `A_Jump`,
   and `NoteBranchCause` in `A_Jump`, `A_MonsterRefire` and `DoJump`.
 - `p_enemy.cpp`, `g_doom/a_possessed.cpp`, `g_doom/a_spidermaster.cpp`, `g_strife/a_sentinel.cpp`:
   `NoteBranchCause` before `A_Chase`'s melee and missile states and each refire's see state.

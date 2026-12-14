@@ -42,6 +42,7 @@ enum
 class AActor;
 struct FState;
 struct PClass;
+class FRandom;
 
 namespace zx { namespace netsnapshot {
 
@@ -79,9 +80,34 @@ void NoteMarineSprite( const AActor *pActor, int sprite );
 // census at its next capture; the server's alone count.
 void NoteBranchCause( const AActor *pActor, int bit );
 
-// [Kaori-Chani] A_Jump's synced draw where it applies (jumpdraw_compute.h): the jump's parameter
-// or 0, else -1 for stock's roll.
-int SyncedJump( const AActor *pSelf, const AActor *pOwner, int count, int maxchance );
+// [Kaori-Chani] A_Jump's synced draw where it applies (jumpdraw_compute.h), opened before its
+// parameters so a random() among them rolls by the same hash (JumpDrawRoll), closed with it.
+class JumpDrawScope
+{
+public:
+	JumpDrawScope( const AActor *pSelf, const AActor *pOwner );
+	~JumpDrawScope();
+	// [Kaori-Chani] The jump's parameter or 0, else -1 for stock's roll.
+	int Pick( int count, int maxchance );
+	// [Kaori-Chani] Ends its rolls, before the jump runs the states it lands on.
+	void Close();
+	// [Kaori-Chani] A roll as rng(mod)'s range by the draw's hash, false where it isn't synced.
+	bool Roll( int mod, int &out );
+private:
+	JumpDrawScope	*pOuter;
+	unsigned int	id;
+	int				tic;
+	unsigned int	call;
+	unsigned int	rolls;
+	bool			bOpen;
+	bool			bClosed;
+};
+
+// [Kaori-Chani] rng's roll, by the open synced draw's hash in A_Jump's parameters: rng(mod)'s,
+// rng()'s byte, and Random2's difference of two bytes under mask.
+int JumpDrawRoll( FRandom &rng, int mod );
+int JumpDrawByte( FRandom &rng );
+int JumpDrawRandom2( FRandom &rng, int mask );
 
 // [Kaori-Chani] A_Tracer's clock for its smoke and steering: the server's game tic on a snapshot
 // server and a mirror's step's server tic, in no demo, else levelTime.
@@ -325,8 +351,10 @@ bool IsSpawnerState(const FState *pState);
 bool OwnsSpecialExpression(const PClass *pType);
 // A spawner state on the class or an ancestor, cached by class index.
 bool ClassSpawns(const PClass *pType);
-// [Kaori-Chani] A frame of A_Jump alone while draws are synced, which a mirror runs, and the states
-// it may jump to, written to pOut up to max, their count returned.
+// [Kaori-Chani] Or a frame a mirror may draw A_Jump in (IsJumpDrawState), for its ring.
+bool ClassMirrorRuns(const PClass *pType);
+// [Kaori-Chani] A frame of A_Jump while draws are synced, alone or in a { } block of calls a mirror
+// runs, which a mirror runs, and the states it may jump to, up to max, their count returned.
 bool IsJumpDrawState(const FState *pState);
 int JumpDrawStates(const FState *pState, AActor *pActor, FState **pOut, int max);
 // [Doruk-Aksoy] Reads a frame whose action is several calls (a DECORATE { } block): how many, one as a frame of its own, and the one an actor is running; features/decorate-blocks installs it.
@@ -335,6 +363,8 @@ struct FrameCallReader
 	int (*count)(const FState *pState);
 	FState (*call)(const FState *pState, int i);
 	actionf_p (*running)(const AActor *pActor, actionf_p fallback);
+	// [Kaori-Chani] Whether a block does what a mirror refuses besides its calls.
+	bool (*refuses)(const FState *pState);
 };
 void SetFrameCallReader(const FrameCallReader &reader);
 // [Kaori-Chani] The health HEALTH is a difference from: the class's spawn health at this skill as

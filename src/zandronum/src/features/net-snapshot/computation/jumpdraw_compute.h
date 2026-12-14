@@ -29,6 +29,11 @@ int ComputeJumpPick(int count, int maxchance, unsigned int chanceDraw, unsigned 
 // both ends count one actor's A_Jump calls.
 unsigned int ComputeJumpCall(int & slotTic, unsigned char & slotCalls, int tic);
 
+// [Kaori-Chani] A random() among a synced A_Jump's parameters: the roll-th of its call's rolls, of
+// 0 to mod - 1 under a salt of its own, so it draws apart from the jump's two draws.
+unsigned int ComputeJumpRoll(unsigned int id, int tic, unsigned int call, unsigned int roll,
+	unsigned int mod);
+
 }} // namespace zx::netsnapshot
 
 #endif // __SNAP_JUMPDRAW_COMPUTE_H__
