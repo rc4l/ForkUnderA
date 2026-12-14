@@ -852,8 +852,14 @@ static bool ms_RunsOnce(const FState* pState)
 	MsRing* const pRing = (pId != NULL) ? g_msRings.CheckKey(*pId) : NULL;
 	if ((pRing == NULL) || (pRing->type != g_msSelf->GetClass()))
 		return true;
-	return ComputeMsRunOnce(*pRing, pRing->replay, pState, g_msDrawTic,
+	const bool bRuns = ComputeMsRunOnce(*pRing, pRing->replay, pState, g_msDrawTic,
 		ComputeMsRunSlack(ms_Shortest(pState)));
+	// [Kaori-Chani] The decision's line for fua_snap_debug_jumplog, the state with its draw tic.
+	if (fua_snap_debug_jumplog)
+		Printf("[jumpdraw] mirror id %u gametic %d once state %d clock %d runs %d\n", *pId,
+			gametic, (int)QStateForState(g_msSelf->GetClass(), const_cast<FState*>(pState)),
+			g_msDrawTic, bRuns ? 1 : 0);
+	return bRuns;
 }
 
 // The state's owner, not the mirror's class: a goto can reach another class's
@@ -4145,6 +4151,17 @@ static void ms_RunBetween(MsRing& ring, AActor* pActor, const FState* pWire, int
 	}
 }
 
+// [Kaori-Chani] A record's verdict for fua_snap_debug_jumplog: the mirror, the record's state, its
+// age and the newest server tic told.
+static void ms_VerdictLog(const AActor* pActor, FState* pState, const char* pszVerdict,
+	unsigned int ageTics)
+{
+	const unsigned int* const pId = g_mirrorIdOf.CheckKey(pActor);
+	Printf("[jumpdraw] mirror id %u gametic %d verdict %s state %d age %u newest %d\n",
+		(pId != NULL) ? *pId : 0u, gametic, pszVerdict,
+		(int)QStateForState(pActor->GetClass(), pState), ageTics, NewestGameTic());
+}
+
 // A record sets the mirror's state, a jump running its spawners.
 static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNamed, bool bHard,
 	WORD wantSprite, BYTE wantFrame, BYTE wireTics, unsigned int ageTics, int route)
@@ -4180,6 +4197,13 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 	case MS_BEHIND:		++g_msBehind;		break;
 	case MS_UNDECIDED:	++g_msUndecided;	break;
 	case MS_JUMP:		++g_msJump;			break;
+	}
+	if (fua_snap_debug_jumplog)
+	{
+		static const char* const verdicts[] = { "seed", "resync", "behind", "undecided", "jump" };
+		const bool bUnnamed = (bNamed == false) || (pState == NULL) || (pActor->state == NULL);
+		ms_VerdictLog(pActor, pState, bHard ? "hard" : (bUnnamed ? "unnamed" : verdicts[verdict]),
+			ageTics);
 	}
 	// [Kaori-Chani] The probe takes the verdict, a hard or unnamed record's as its own.
 	if (fua_csnap_missileprobe)

@@ -662,7 +662,9 @@ pick, gametic), and for each mirror's draw clock as a record or a re-seed sets i
 the clamp shortened, so a mirror's draws line up with the server's, and a `[jumpdraw] tracer`
 line for each `A_Tracer` gate (`TracerTic`: the server's, a mirror's or the level clock, the
 id, tic and whether it smokes), which nettracersmoke saves under `FUA_JUMPLOG=1` and sums by
-tracer on its line; netjumpdraw turns it on at
+tracer on its line. It prints each record's verdict on a mirror's ring too (state, age and newest
+server tic) and each run-once decision (state, draw tic and whether it runs), which netmirroronce
+saves under `FUA_JUMPLOG=1` with each lane's net id; netjumpdraw turns it on at
 level 3 and judges each mirror's picks by it, in four lanes: a plain `A_Jump`, a `random()`
 chance, a block's returned jump and a class that spawns nothing, each mirror drawing for all.
 

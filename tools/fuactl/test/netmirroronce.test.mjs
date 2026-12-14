@@ -7,7 +7,7 @@ import { SPECIAL } from "../src/doomnums.mjs";
 import { LANES, ONCE_TID, ROUNDS, LEAD_TICS, startScript, doneScript, startLog, doneLog,
   ROUND_TICS, LANE_X, STEP, ROUND, DECORATE, STRINGS, SCRIPTS, CONFIGS, buildOnceMap,
   buildOncePk3, lineCount, roundOf, markRounds, markCounts, offRounds, serverFaults,
-  clientFaults } from "../scenarios/netmirroronce.mjs";
+  clientFaults, laneIds } from "../scenarios/netmirroronce.mjs";
 
 test("the three dormant lanes stand west of the starts on one tid", () => {
   const things = buildOnceMap().things;
@@ -125,4 +125,11 @@ test("legacy is the control and level 3 the judged config", () => {
   assert.deepEqual(CONFIGS.map((c) => [c.name, c.players, c.observers]),
     [["legacy", 1, 1], ["snap3", 1, 1]]);
   assert.equal(CONFIGS[1].serverCvars.fua_snap_nolegacy, 3);
+});
+
+test("each lane's monster is found by class with its server net id", () => {
+  const rows = [{ c: "ZxOncePast", netid: 41 }, { c: "ZxOnceTwice", netid: 0 },
+    { c: "ZxOnceTwice", netid: 42 }, { c: "ZxOnceMarkOn", netid: 7 }];
+  assert.deepEqual(laneIds(rows), { on: 0, past: 41, twice: 42 });
+  assert.deepEqual(laneIds(undefined), { on: 0, past: 0, twice: 0 });
 });

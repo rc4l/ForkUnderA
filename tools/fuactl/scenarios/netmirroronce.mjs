@@ -3,13 +3,17 @@
 // mirror runs a state's actions once for each server tic and runs one a record lands it in.
 //
 // usage:  node scenarios/netmirroronce.mjs
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { acsScripts, callSpecial, PCD, SCRIPT } from "../src/acs.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { readEngineLog, SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { JUMPLOG, jumpLines } from "./nettracersmoke.mjs";
 
 // [Kaori-Chani] The lanes: a record landing on the spawning state a mirror lags behind, one landing
 // past a zero-tic spawning state, and a record setting a mirror back before one it ran.
@@ -184,8 +188,29 @@ export function clientFaults(by) {
   });
 }
 
+// [Kaori-Chani] Each lane's monster's net id on the server, by lane name, 0 where none stands.
+export function laneIds(rows) {
+  return Object.fromEntries(LANES.map((l) => [l.name,
+    (rows || []).find((r) => (r.c === l.actor) && r.netid)?.netid || 0]));
+}
+
+// [Kaori-Chani] Each machine's draw lines since its mark, saved a file a machine, as "name file".
+function saveDrawLogs(machines, names, label, from) {
+  return machines.map((m, i) => {
+    const file = path.join(os.tmpdir(),
+      `fua-netmirroronce-${label.replace(/\W+/g, "-")}-${i}.log`).replace(/\\/g, "/");
+    fs.writeFileSync(file, `${jumpLines(readEngineLog(m.inst).slice(from.get(m))).join("\n")}\n`);
+    return `${names[i]} ${file}`;
+  });
+}
+
 export async function judgeNetplay(set, label) {
   const sc = set.server.c;
+  const machines = [set.server, ...set.clients];
+  // [Kaori-Chani] FUA_JUMPLOG=1 turns on every machine's draw log, its verdicts and run-once lines.
+  const from = JUMPLOG ? new Map(machines.map((m) => [m, readEngineLog(m.inst).length])) : null;
+  if (JUMPLOG)
+    for (const m of machines) await cap.exec(m.c, "fua_snap_debug_jumplog 1", { quietMs: 120 });
   const heard = cap.listen(sc);
   await cap.exec(sc, "puke 1", { quietMs: 100 });
   const end = LEAD_TICS + ROUNDS * ROUND_TICS + MORE;
@@ -195,7 +220,8 @@ export async function judgeNetplay(set, label) {
   await cap.waitTics(sc, 35);
   const text = heard.text();
   heard.off();
-  const faults = serverFaults(text, markCounts(await actorRows(sc, { all: true })))
+  const serverRows = await actorRows(sc, { all: true });
+  const faults = serverFaults(text, markCounts(serverRows))
     .map((f) => `${who(set.server)}: ${f}`);
   const named = [];
   for (const m of set.clients) {
@@ -209,7 +235,14 @@ export async function judgeNetplay(set, label) {
     named.push(`${who(m)} ${counts.join(", ")}`);
   }
   const r = result(label, faults, `each client makes one marker a round in each lane, ${ROUNDS}`);
-  return { ...r, line: `${r.line}; ${named.join("; ")}` };
+  let logs = "";
+  if (JUMPLOG) {
+    const ids = laneIds(serverRows);
+    const files = saveDrawLogs(machines, [who(set.server), ...set.clients.map(who)], label, from);
+    logs = `; lane ids: ${LANES.map((l) => `${l.name} ${ids[l.name]}`).join(", ")}`
+      + `; draw logs: ${files.join(", ")}`;
+  }
+  return { ...r, line: `${r.line}; ${named.join("; ")}${logs}` };
 }
 
 // [Kaori-Chani] Legacy as the control, each client's copy running A_SetTics, then level 3.
