@@ -65,10 +65,10 @@ static std::string CrashDbPath()
 {
 #ifdef _WIN32
 	const char *base = getenv("APPDATA");
-	return (base ? std::string(base) + "\\ZandroX" : std::string(".")) + "\\crashdb";
+	return (base ? std::string(base) + "\\" GAMENAME : std::string(".")) + "\\crashdb";
 #else
 	const char *home = getenv("HOME");
-	return (home ? std::string(home) + "/.config/zandrox" : std::string(".")) + "/crashdb";
+	return (home ? std::string(home) + "/.config/" GAMENAMELOWERCASE : std::string(".")) + "/crashdb";
 #endif
 }
 
@@ -399,10 +399,10 @@ void ZX_CrashReportCheckPreviousCrash()
 		ClearCrashMarker();
 		if (sent)
 			snprintf(g_statusLine, sizeof g_statusLine,
-				TEXTCOLOR_GREEN "Crash reporting: a crash from the last run was SENT. Thanks for helping fix ZandroX. (ZandroX@%s)" TEXTCOLOR_NORMAL, GetGitHash());
+				TEXTCOLOR_GREEN "Crash reporting: a crash from the last run was SENT. Thanks for helping fix FUA. (FUA@%s)" TEXTCOLOR_NORMAL, GetGitHash());
 		else
 			snprintf(g_statusLine, sizeof g_statusLine,
-				TEXTCOLOR_ORANGE "Crash reporting: crash upload timed out; it will retry next launch. (ZandroX@%s)" TEXTCOLOR_NORMAL, GetGitHash());
+				TEXTCOLOR_ORANGE "Crash reporting: crash upload timed out; it will retry next launch. (FUA@%s)" TEXTCOLOR_NORMAL, GetGitHash());
 	}
 	else if (pending && !on)
 	{
@@ -412,7 +412,7 @@ void ZX_CrashReportCheckPreviousCrash()
 	}
 	else if (on)
 		snprintf(g_statusLine, sizeof g_statusLine,
-			TEXTCOLOR_GREEN "Crash reporting: active, auto-send ON (ZandroX@%s)" TEXTCOLOR_NORMAL, GetGitHash());
+			TEXTCOLOR_GREEN "Crash reporting: active, auto-send ON (FUA@%s)" TEXTCOLOR_NORMAL, GetGitHash());
 	else
 		snprintf(g_statusLine, sizeof g_statusLine,
 			"Crash reporting: OFF -- enable it in Options > FUA Options > Crash Reporting.");
@@ -443,7 +443,7 @@ void ZX_CrashReportCheckPreviousCrash()
 			remove(fpath.c_str());
 			if (!pending) // don't clobber a signal-crash status line
 				snprintf(g_statusLine, sizeof g_statusLine,
-					TEXTCOLOR_GREEN "Crash reporting: a fatal error from the last run was SENT. Thanks for helping fix ZandroX. (ZandroX@%s)" TEXTCOLOR_NORMAL, GetGitHash());
+					TEXTCOLOR_GREEN "Crash reporting: a fatal error from the last run was SENT. Thanks for helping fix FUA. (FUA@%s)" TEXTCOLOR_NORMAL, GetGitHash());
 			break;
 		case zx::PendingFatalAction::Discard:
 			remove(fpath.c_str());

@@ -103,7 +103,7 @@ bool HttpsGet(const char *host, const char *path, char *out, int outSize)
 		easy_setopt(c, 20011, (void *)CurlWrite);
 		easy_setopt(c, 10001, &buf);
 		easy_setopt(c, 13, (long)8);
-		easy_setopt(c, 10018, "ZandroX");
+		easy_setopt(c, 10018, "FUA");
 		easy_setopt(c, 52, (long)1);
 		easy_setopt(c, 43, (long)0);
 		easy_setopt(c, 20219, (void *)AbortOnExit);

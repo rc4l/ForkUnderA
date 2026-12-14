@@ -306,10 +306,49 @@ SnapSampleOut zx::netsnapshot::ComputeSample(const SnapSampleGhost& g, const Sna
 		return o;
 	}
 
+	// [Doruk-Aksoy] A thing a conveyor carries goes on at its rate between records, as held it stalled and jumped with each arrival.
+	double carryX = 0.0, carryY = 0.0;
+	if (g.bOther && ((newest.qvx | newest.qvy) != 0) && ComputeSteadyRate(g, carryX, carryY))
+	{
+		unsigned int dtMS = posAgeMS;
+		if (dtMS > CLENT_VELEXTRAP_MS)
+		{
+			dtMS = CLENT_VELEXTRAP_MS;
+			o.bVelCapped = true;
+		}
+		const double tics = (double)dtMS * (double)TICRATE / 1000.0;
+		ComputePoseFromState(newest, out);
+		out.x = (fixed_t)((double)DequantPos(newest.qx) + carryX * tics);
+		out.y = (fixed_t)((double)DequantPos(newest.qy) + carryY * tics);
+		o.exit = SNAP_SAMPLE_CARRIED;
+		return o;
+	}
+
 	// Everything else holds at its newest record, moving ones counted apart.
 	o.exit = ((vx != 0.0) || (vy != 0.0) || (vz != 0.0)) ? SNAP_SAMPLE_HELDMOVE : SNAP_SAMPLE_HELD;
 	ComputePoseFromState(newest, out);
 	return o;
+}
+
+bool zx::netsnapshot::ComputeSteadyRate(const SnapSampleGhost& g, double& vx, double& vy)
+{
+	if (g.count < 3)
+		return false;
+	const SnapGhostSample & a = g.hist[g.head];
+	const SnapGhostSample & b = g.hist[(g.head + CLENT_GHOST_HISTORY - 1) & CLENT_GHOST_HISTORY_MASK];
+	const SnapGhostSample & c = g.hist[(g.head + CLENT_GHOST_HISTORY - 2) & CLENT_GHOST_HISTORY_MASK];
+	if ((a.posTic <= b.posTic) || (b.posTic <= c.posTic))
+		return false;
+	const double span = (double)(a.posTic - c.posTic);
+	vx = ((double)DequantPos(a.state.qx) - (double)DequantPos(c.state.qx)) / span;
+	vy = ((double)DequantPos(a.state.qy) - (double)DequantPos(c.state.qy)) / span;
+	if ((vx == 0.0) && (vy == 0.0))
+		return false;
+	// [Doruk-Aksoy] The middle record within a rounding quantum of the line, which a turn, a stop or friction's slowing misses.
+	const double mid = (double)(b.posTic - c.posTic);
+	const double offX = (double)DequantPos(b.state.qx) - ((double)DequantPos(c.state.qx) + vx * mid);
+	const double offY = (double)DequantPos(b.state.qy) - ((double)DequantPos(c.state.qy) + vy * mid);
+	return (fabs(offX) <= (double)FRACUNIT) && (fabs(offY) <= (double)FRACUNIT);
 }
 
 double zx::netsnapshot::ComputeAheadFraction(double olderDate, double newerDate, double now)

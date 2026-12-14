@@ -489,6 +489,7 @@ enum : unsigned int
 	COMPATF2_BOOMUSEBLOCKING	= 1 << 26,	// [Doruk-Aksoy] uzdoom@4776da4b70: special lines block use unless Boom's PassUse is set
 	COMPATF2_BOOMSCROLLSTRICT	= 1 << 27,	// [Doruk-Aksoy] uzdoom@7c9ffd69e5: Boom's scroller physics, additive for players too
 	COMPATF2_NOCOUNTLOST		= 1 << 28,	// [Doruk-Aksoy] uzdoom@4b3f20bdab: +COMPATSOULCOUNT monsters leave the kill count
+	COMPATF2_FUA_VOODOOCARRY	= 1 << 30,	// [Doruk-Aksoy] MBF21: a voodoo doll a scroller carries is not stopped while its player moves
 };
 
 // [BB] Zandronum compatibility flags.

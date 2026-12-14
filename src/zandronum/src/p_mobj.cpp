@@ -3093,10 +3093,12 @@ explode:
 	// killough 11/98:
 	// Stop voodoo dolls that have come to rest, despite any
 	// moving corresponding player:
+	// [Doruk-Aksoy] Under compat_fua_voodoocarry (MBF21) a voodoo doll a scroller carries keeps going while its player moves.
 	if (mo->velx > -STOPSPEED && mo->velx < STOPSPEED
 		&& mo->vely > -STOPSPEED && mo->vely < STOPSPEED
-		&& (!player || (player->mo != mo)
-			|| !(player->cmd.ucmd.forwardmove | player->cmd.ucmd.sidemove)))
+		&& zx::compatrules::ComputeStopsAtRest(player != NULL, player != NULL && player->mo != mo,
+			player != NULL && (player->cmd.ucmd.forwardmove | player->cmd.ucmd.sidemove) != 0,
+			(mo->flags4 & MF4_SCROLLMOVE) != 0, (i_compatflags2 & COMPATF2_FUA_VOODOOCARRY) != 0))
 	{
 		// if in a walking frame, stop moving
 		// killough 10/98:

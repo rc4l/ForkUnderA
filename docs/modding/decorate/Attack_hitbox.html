@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Attack hitbox · ZandroX modding reference</title>
+<title>Attack hitbox · FUA modding reference</title>
 <script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="stylesheet" href="../assets/style.css">
 </head>
 <body data-root="../">
 <header class="topbar">
   <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">ZandroX modding reference</span></a>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">FUA modding reference</span></a>
   <div class="search">
     <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
     <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
@@ -29,14 +29,14 @@
 <p>Every actor has a <strong>physical box</strong> — its <code>Radius</code> and <code>Height</code> — and that box does two different
 jobs. It decides where the actor can move (what it bumps into, what doorways it fits through),
 and it decides where the actor can be hit.</p>
-<p>ZandroX splits the second job out. An actor can have an <strong>attack hitbox</strong> of its own,
+<p>FUA splits the second job out. An actor can have an <strong>attack hitbox</strong> of its own,
 independent of the physical box, set with <a href="HitRadius.html"><code>HitRadius</code></a> and
 <a href="HitHeight.html"><code>HitHeight</code></a>. A boss can be shootable well outside its collision box without
 becoming too fat for its own arena; a thin decoration can be given a generous target box without
 blocking the corridor it stands in.</p>
 <h2 id="availability">Availability</h2>
 <blockquote>
-<p><strong>ZandroX only.</strong> <code>HitRadius</code> and the widened attack paths do not exist in Zandronum 3.2.
+<p><strong>FUA only.</strong> <code>HitRadius</code> and the widened attack paths do not exist in Zandronum 3.2.
 <code>ProjectilePassHeight</code> does exist there, but only projectile impact honoured it.</p>
 <p><strong>Works in netgames.</strong> These are class defaults, derived identically on the client and the
 server, so no replication is involved.</p>
@@ -96,7 +96,7 @@ a widened actor is linked into the blockmap using <code>max(Radius, HitRadius)</
 visit it. Movement tests still gate on the physical <code>Radius</code>, so the wider link only means the
 actor is <em>considered</em> and then rejected — it does not become harder to walk past.</p>
 <p>Widening introduces one hazard: a hitbox that pokes through a window, a railing, or a narrow
-pillar could let a shot land on a body that is genuinely behind that geometry. ZandroX guards
+pillar could let a shot land on a body that is genuinely behind that geometry. FUA guards
 this with a line-of-sight check, applied <strong>only</strong> to actors whose hitbox actually exceeds their
 physical box in some dimension. A hitbox that is smaller or equal in both dimensions cannot
 bleed and skips the check entirely, so ordinary actors pay nothing for it.</p>
@@ -119,7 +119,7 @@ their head. The scaling only ever reduces: an actor taller than its own class de
 full <code>HitHeight</code>.</p>
 <p><code>HitRadius</code> is unaffected, since crouching does not change an actor's radius.</p>
 <h2 id="seeing-it">Seeing it</h2>
-<p>The debug overlay from <a href="https://github.com/rc4l/ZandroX/pull/108">#108</a> draws collision volumes
+<p>The debug overlay from <a href="https://github.com/rc4l/ForkUnderA/pull/108">#108</a> draws collision volumes
 in the 3D view, including the attack hitbox alongside the physical box — the quickest way to
 confirm a value is doing what you meant.</p>
 <h2 id="implementation-notes">Implementation notes</h2>
@@ -128,14 +128,14 @@ confirm a value is doing what you meant.</p>
 helpers (<code>ComputeAttackExtent</code>, <code>ComputeAttackHeight</code>, <code>AttackHitboxIsEnlarged</code>), reached through
 <code>AActor::GetAttackRadius()</code> / <code>GetAttackHeight()</code> in
 <a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/actor.h"><code>actor.h</code></a>.</p>
-<p>Introduced in <a href="https://github.com/rc4l/ZandroX/pull/62">#62</a>.</p>
+<p>Introduced in <a href="https://github.com/rc4l/ForkUnderA/pull/62">#62</a>.</p>
 <h2 id="see-also">See also</h2>
 <ul>
 <li><a href="HitRadius.html">HitRadius</a> — the horizontal extent</li>
 <li><a href="HitHeight.html">HitHeight</a> — the vertical extent</li>
 <li><a href="fua_HitSides.html">fua_HitSides</a> — its outline</li>
 <li><code>A_SetHitSize</code>, <code>APROP_HitRadius</code> and <code>APROP_HitHeight</code> change these at runtime from DECORATE
-and ACS (<a href="https://github.com/rc4l/ZandroX/pull/104">#104</a>) — reference pages not yet written</li>
+and ACS (<a href="https://github.com/rc4l/ForkUnderA/pull/104">#104</a>) — reference pages not yet written</li>
 </ul>
 </article>
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="../decorate/A_ClientsideACSExecute.html"><span>Previous</span>A_ClientsideACSExecute</a><a class="pn next" href="../decorate/HitRadius.html"><span>Next</span>HitRadius</a></nav>

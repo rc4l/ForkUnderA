@@ -142,7 +142,7 @@ ClipsFolder ComputeClipsFolder(const char *givenUserDir, const std::string &vide
 	std::string given(givenUserDir != nullptr ? givenUserDir : "");
 	while (given.size() > 1 && (given.back() == '/' || given.back() == '\\')) given.pop_back();
 	if (!given.empty()) return { given, given + sep + "clips" };
-	return { videos, videos + sep + "ZandroX" };
+	return { videos, videos + sep + "FUA" };
 }
 
 } // namespace zx

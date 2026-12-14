@@ -43,7 +43,7 @@ bindable command is **`fua_clip`** (commands don't take the `cl_` cvar prefix).
   configs that saved it on back off once).
 - **Phase 2 (done, macOS):** capture in GL's `OpenGLFrameBuffer::Swap()` (removed with GL), worker-thread H.264 encode into
   a rolling ring of packets (`ReplayEncoder`, libx264, VBV-capped bitrate), MP4 mux on `fua_clip` →
-  the platform video folder (macOS `~/Movies/ZandroX`, Linux `~/Videos/ZandroX`). Verified end-to-end:
+  the platform video folder (macOS `~/Movies/FUA`, Linux `~/Videos/FUA`). Verified end-to-end:
   comma in MAP01 → a valid, shareable `.mp4`. mac_compile.sh
   bundles the libav* stack (+x264/vpx/…) into the .app, so it's self-contained.
 - **Build wiring (done):** FFmpeg is provisioned in all three builds (brew / apt / vcpkg

@@ -67,6 +67,8 @@
 #include "features/net-snapshot/computation/cosmetic_compute.h"
 #include "features/net-snapshot/computation/missileprobe_compute.h"	// [Kaori-Chani] the turns
 #include "features/net-snapshot/computation/anim_compute.h"	// [Kaori-Chani] ComputeDeathEntry
+#include "features/net-snapshot/computation/statecode_compute.h"	// [Doruk-Aksoy] frames by DeHackEd number
+#include "d_dehacked.h"	// [Doruk-Aksoy] DEH_FrameNumber, DEH_FrameByNumber
 #include "features/actormaterials/actormaterials.h"	// MaterialName, for a props slot
 #include "features/sound-amplify/computation/sound_amplify_compute.h"
 #include "features/net-snapshot/clienttrack.h"
@@ -1796,7 +1798,7 @@ static int snap_CosStateCode(const AActor* pActor)
 {
 	const PClass* const pOwner = FState::StaticFindStateOwner(pActor->state);
 	if ((pOwner == NULL) || (pOwner->ActorInfo == NULL))
-		return -1;
+		return ComputeStateCodeForDehFrame(kCosStateLayout, DEH_FrameNumber(pActor->state));
 	unsigned int depth = 0;
 	const PClass* p = pActor->GetClass();
 	while ((p != NULL) && (p != pOwner) && (depth < 15))
@@ -1805,9 +1807,9 @@ static int snap_CosStateCode(const AActor* pActor)
 		++depth;
 	}
 	const ptrdiff_t offset = pActor->state - pOwner->ActorInfo->OwnedStates;
-	if ((p != pOwner) || (offset < 0) || (offset > 0xFFF))
-		return -1;
-	return (int)((depth << 12) | (unsigned int)offset);
+	const int code = (p == pOwner) ? ComputeStateCodeForClass(kCosStateLayout, depth, (long)offset) : -1;
+	// [Doruk-Aksoy] A frame outside the class's chain, as DSDHacked's pool, goes by its DeHackEd number.
+	return (code >= 0) ? code : ComputeStateCodeForDehFrame(kCosStateLayout, DEH_FrameNumber(pActor->state));
 }
 
 // The generic event, read off the copy at its flush or release.
@@ -2382,11 +2384,18 @@ unsigned int g_brTotal = 0;
 
 #define SNAP_WALK_MAX_STEPS	64	// chains are cyclic; zero-tic states free-run
 
+// [Doruk-Aksoy] The record's packing, which statecode_compute codes by.
+static_assert((kQStateLayout.offsetBits == SNAP_STATE_DEPTH_SHIFT) && ((1u << kQStateLayout.offsetBits) - 1 == SNAP_STATE_OFFSET_MASK)
+	&& ((1u << kQStateLayout.depthBits) - 2 == SNAP_STATE_MAX_DEPTH), "qstate layout");
+
 // Inverse of the qstate encoder above.
 FState * zx::netsnapshot::StateFromQState(const PClass * pType, WORD qstate)
 {
 	if ((pType == NULL) || (qstate == SNAP_STATE_UNKNOWN))
 		return NULL;
+	int dehFrame = -1;
+	if (ComputeStateCodeDehFrame(kQStateLayout, qstate, &dehFrame))
+		return DEH_FrameByNumber(dehFrame);
 
 	const unsigned int depth = (unsigned int)(qstate >> SNAP_STATE_DEPTH_SHIFT);
 	const unsigned int off = (unsigned int)(qstate & SNAP_STATE_OFFSET_MASK);
@@ -2411,12 +2420,14 @@ WORD zx::netsnapshot::QStateForState(const PClass * pType, FState * pState)
 	{
 		if ((pType->ActorInfo == NULL) || !pType->ActorInfo->OwnsState(pState))
 			continue;
-		const ptrdiff_t off = pState - pType->ActorInfo->OwnedStates;
-		if ((off >= 0) && (off <= SNAP_STATE_OFFSET_MASK))
-			return (WORD)((depth << SNAP_STATE_DEPTH_SHIFT) | (WORD)off);
+		const int code = ComputeStateCodeForClass(kQStateLayout, depth, (long)(pState - pType->ActorInfo->OwnedStates));
+		if (code >= 0)
+			return (WORD)code;
 		break;
 	}
-	return SNAP_STATE_UNKNOWN;
+	// [Doruk-Aksoy] A frame no class in the chain owns, as DSDHacked's pool, goes by its DeHackEd number.
+	const int dehCode = ComputeStateCodeForDehFrame(kQStateLayout, DEH_FrameNumber(pState));
+	return (dehCode >= 0) ? (WORD)dehCode : (WORD)SNAP_STATE_UNKNOWN;
 }
 
 // Walks exactly `elapsedTics` and reports where the chain lands, reading tics
@@ -5148,8 +5159,8 @@ bool zx::netsnapshot::snap_ClientInMap(unsigned int client)
 
 bool zx::netsnapshot::SoundEventsCarry(const AActor *pActor)
 {
-	return fua_snap_soundevents && (pActor != NULL) && (pActor->NetID != 0)
-		&& SuppressesLegacy(pActor, SNAPLEGACY_ANIM);
+	return (pActor != NULL) && ComputeSoundsGoAsEvents(fua_snap_soundevents, pActor->NetID != 0,
+		SuppressesLegacyAnim(pActor));
 }
 
 // [Kaori-Chani] The last sound BroadcastActorSound took on an actor with a net id, for SoundTaken.

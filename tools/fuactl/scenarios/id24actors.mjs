@@ -1,17 +1,19 @@
 // [Doruk-Aksoy] UZDoom's ID24 actors in DECORATE (uzdoom@54a100d975, uzdoom@987a07bcdf, uzdoom@fc7e4c768e): exit 0 when every ID24 editor number in a
 // Doom-format map spawns its class, lights.pk3 names no missing actor, the Incinerator's flames fly, and the Calamity Blade fires 3 blades from a tap and 15
-// from a full charge, offline and on a server whose player and observer see them. The build before has no ID24 classes.
+// from a full charge, offline and on a server whose player and observer see them; offline, give all gives one of each re-skinned weapon and a bar like
+// Legacy of Rust's shows the Incinerator's fuel icon. The build before has no ID24 classes.
 //
 // usage:  node scenarios/id24actors.mjs
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
-import { UdmfMap, wad, doomMapLumps, pk3 } from "../src/udmf.mjs";
+import { UdmfMap, wad, doomMapLumps, pk3, doomPicture } from "../src/udmf.mjs";
 import { acsScripts, PCD, SCRIPT, SCRIPTF } from "../src/acs.mjs";
 import { runScenarioIfMain, compareOfflineAndOnline, MUTE } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { solidPNG } from "../src/pngcore.mjs";
 import { addPlayerStarts, actorRows, result } from "../src/netacs.mjs";
 import { readEngineLog, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { parseSbarDef } from "./id24sbardef.mjs";
 
 const DOOMITEMS = fileURLToPath(new URL("../../../src/zandronum/wadsrc/static/mapinfo/doomitems.txt", import.meta.url));
 const ID24_ACTORS = fileURLToPath(new URL("../../../src/zandronum/wadsrc/static/actors/doom/id24/", import.meta.url));
@@ -41,8 +43,35 @@ export const GIVE_SCRIPT = 2;
 export const LIBRARY = "zxid24";
 // [Doruk-Aksoy] Blades a tap fires (Hold0) and a full charge (Hold4).
 export const BLADES = { tap: 3, charged: 15 };
+// [Doruk-Aksoy] Legacy of Rust's re-skins: each stock item's thing number, editor number, the ID24 message its patch gives it and the class that replaces it.
+export const RESKINS = [
+  { thing: 77, ednum: 2004, message: "ID24_GOTINCINERATOR", cls: "ID24Incinerator", stock: "PlasmaRifle", weapon: true },
+  { thing: 73, ednum: 2006, message: "ID24_GOTCALAMITYBLADE", cls: "ID24CalamityBlade", stock: "BFG9000", weapon: true },
+  { thing: 68, ednum: 2047, message: "ID24_GOTFUELCAN", cls: "ID24Fuel", stock: "Cell" },
+  { thing: 69, ednum: 17, message: "ID24_GOTFUELTANK", cls: "ID24FuelTank", stock: "CellPack" },
+];
+export function reskinDehacked(reskins = RESKINS) {
+  return ["Patch File for DeHackEd v3.0", "Doom version = 2021", "Patch format = 6", "",
+    ...reskins.flatMap((r) => [`Thing ${r.thing} (${r.stock})`, `Pickup message = ${r.message}`, ""])].join("\n");
+}
+// [Doruk-Aksoy] Every thing the map places: the ID24 editor numbers, then the re-skinned stock ones, each named by the class it must spawn.
+export function mapThings(things = id24EdNums(), reskins = RESKINS) {
+  return [...things, ...reskins.map((r) => ({ ednum: r.ednum, cls: r.cls }))];
+}
 
-export function buildId24Map(things = id24EdNums()) {
+// [Doruk-Aksoy] A bar like Legacy of Rust's, whose fuel icon shows while the selected weapon is on DeHackEd ammo 2, the cells its patch re-skins.
+export const RESKIN_AMMO = 2;
+export const LOR_BAR = {
+  type: "statusbar", version: "1.0.0", metadata: null,
+  data: {
+    numberfonts: [{ name: "BigRed", type: 0, stem: "STT" }],
+    statusbars: [{ height: 32, fullscreenrender: false, fillflat: null, children: [
+      { graphic: { x: 0, y: 0, alignment: 0, patch: "ZXFUEL", tranmap: null, translation: null, conditions: [{ condition: 5, param: RESKIN_AMMO }], children: null } },
+    ] }],
+  },
+};
+
+export function buildId24Map(things = mapThings()) {
   const m = new UdmfMap();
   const props = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
   m.room(0, 0, 1536, 1024, props, () => ({ side: { texturemiddle: "STARTAN2" } }));
@@ -64,13 +93,22 @@ export function buildId24Pk3(frames = id24SpriteFrames()) {
     { name: "maps/MAP01.wad", data: wad(doomMapLumps("MAP01", buildId24Map())) },
     { name: `acs/${LIBRARY}.o`, data: acsScripts([{ code: [...give, PCD.TERMINATE], number: GIVE_SCRIPT, type: SCRIPT.CLOSED, flags: SCRIPTF.NET }], GIVES) },
     { name: "loadacs.txt", data: `${LIBRARY}\n` },
+    { name: "dehacked.txt", data: reskinDehacked() },
+    { name: "sbardef.json", data: JSON.stringify(LOR_BAR) },
+    { name: "graphics/zxfuel.lmp", data: doomPicture(4, 4, 176) },
   ]);
 }
 
-// [Doruk-Aksoy] Each ID24 class the rows lack, or hold some other number of than want gives (null: at least one).
+// [Doruk-Aksoy] Each ID24 class the rows lack, or hold some other number of than want gives for each thing of it (null: at least one).
 export function missingClasses(rows, things, want = 1) {
   const count = (cls) => rows.filter((r) => r.c === cls).length;
-  return things.filter((t) => (want === null ? count(t.cls) < 1 : count(t.cls) !== want)).map((t) => `${t.cls} (${t.ednum}) ${count(t.cls)}`);
+  const wanted = (cls) => want * things.filter((t) => t.cls === cls).length;
+  return things.filter((t) => (want === null ? count(t.cls) < 1 : count(t.cls) !== wanted(t.cls))).map((t) => `${t.cls} (${t.ednum}) ${count(t.cls)}`);
+}
+
+// [Doruk-Aksoy] Each stock item a re-skin should have given way to that the rows still hold, such as a second Incinerator from give all.
+export function leftoverStock(rows, reskins = RESKINS) {
+  return reskins.filter((r) => rows.some((row) => row.c === r.stock)).map((r) => `${r.stock} beside ${r.cls}`);
 }
 
 // [Doruk-Aksoy] What is wrong with the engine log: lights.pk3 unread, so nothing was checked, or a light on a class that does not exist.
@@ -118,19 +156,41 @@ async function fireWeapons(by, members, ticker, deps = {}) {
   return faults;
 }
 
+// [Doruk-Aksoy] What is wrong with the bar's report with the Incinerator up: fuel is the cells the patch re-skins, so the bar shows its icon.
+export function judgeReskinReport(r) {
+  if (!r.facts) return ["fua_sbardef gave no report, so the bar's ammo went unchecked"];
+  const faults = [];
+  if (r.facts.ammotype !== RESKIN_AMMO) faults.push(`with the Incinerator up the bar reads ammo type ${r.facts.ammotype}, not the re-skinned cells' ${RESKIN_AMMO}`);
+  if (!r.draws.some(([n]) => n === "ZXFUEL")) faults.push("with the Incinerator up the bar drew no fuel icon");
+  return faults;
+}
+
+async function judgeReskinBar(c, deps = {}) {
+  const { exec = cap.exec, waitTics = cap.waitTics } = deps;
+  await exec(c, "use ID24Incinerator");
+  await exec(c, "screenblocks 10");
+  await waitTics(c, 40);
+  return judgeReskinReport(parseSbarDef(await exec(c, "fua_sbardef", { quietMs: 250 })));
+}
+
 export async function judgeLaunch(c, inst, label, files = {}, deps = {}) {
   await cap.waitTics(c, 10);
-  const things = id24EdNums();
+  const things = mapThings();
   const faults = missingClasses(await actorRows(c, { all: true }), things).map((s) => `the map holds ${s}`);
   faults.push(...judgeLog(readEngineLog(inst)));
   faults.push(...(await fireWeapons(c, [{ c, name: "offline" }], c, deps)));
-  return result(label, faults, `${things.length} ID24 editor numbers spawn their classes and the Incinerator and Calamity Blade fire`);
+  await (deps.exec || cap.exec)(c, "give all");
+  await (deps.waitTics || cap.waitTics)(c, 5);
+  // [Doruk-Aksoy] Weapons only, as give all gives every ammo type, cells too.
+  faults.push(...leftoverStock(await actorRows(c, { all: true, owned: 1 }), RESKINS.filter((r) => r.weapon)).map((s) => `give all gave ${s}`));
+  faults.push(...(await judgeReskinBar(c, deps)));
+  return result(label, faults, `${things.length} ID24 and re-skinned editor numbers spawn their classes, the Incinerator and Calamity Blade fire, give all gives one of each, and the bar shows the Incinerator's fuel`);
 }
 
 export async function judgeNetplay(set, label, deps = {}) {
   const sc = set.server.c;
   await cap.waitTics(sc, 35);
-  const things = id24EdNums();
+  const things = mapThings();
   const faults = missingClasses(await actorRows(sc, { all: true }), things).map((s) => `the server holds ${s}`);
   for (const m of set.clients) faults.push(...missingClasses(await actorRows(m.c, { all: true, mirrors: 1 }), things, null).map((s) => `the ${m.role}'s client holds ${s}`));
   const player = set.clients.find((m) => m.role === "player");

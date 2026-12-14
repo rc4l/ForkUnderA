@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Psprite layers · ZandroX modding reference</title>
+<title>Psprite layers · FUA modding reference</title>
 <script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="stylesheet" href="../assets/style.css">
 </head>
 <body data-root="../">
 <header class="topbar">
   <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">ZandroX modding reference</span></a>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">FUA modding reference</span></a>
   <div class="search">
     <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
     <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
@@ -30,12 +30,12 @@
 weapon in their hands, its muzzle flash, the Strife targeter reticles. Each psprite lives on a
 numbered <strong>layer</strong>.</p>
 <p>Stock Zandronum has exactly five psprites, in a fixed array: the weapon, its flash, and three
-targeter slots. There is no way for a mod to add a sixth. ZandroX replaces that array with a
+targeter slots. There is no way for a mod to add a sixth. FUA replaces that array with a
 container addressed by <strong>layer id</strong>, so a weapon can create as many layers as it wants at
 whatever ids it likes, and the <a href="#see-also"><code>A_Overlay</code> family</a> manipulates them.</p>
 <h2 id="availability">Availability</h2>
 <blockquote>
-<p><strong>ZandroX only.</strong> Neither the layer model nor the <code>A_Overlay</code> family exists in Zandronum 3.2.</p>
+<p><strong>FUA only.</strong> Neither the layer model nor the <code>A_Overlay</code> family exists in Zandronum 3.2.</p>
 <p><strong>Works in netgames.</strong> A player's client runs its own weapon's states, overlays included, as it
 always ran the weapon layer. A jump only the server can decide (<code>A_Jump</code>, <code>A_JumpIf</code> and the
 like) reaches the client from the server, on any layer; a client still behind the server first
@@ -84,7 +84,7 @@ players' layers are never sent, since nobody sees another player's weapon.</p>
 place relative to the weapon.</p>
 <p><strong>Use ids <code>2</code> and up, or <code>-2</code> and down.</strong> This is GZDoom's recommendation and it applies here
 too: it keeps clear of the reserved ids, including <code>-1</code>, which GZDoom reserves as
-<code>PSP_STRIFEHANDS</code> for Strife's burning-hands effect. ZandroX does <strong>not</strong> reserve <code>-1</code> — its
+<code>PSP_STRIFEHANDS</code> for Strife's burning-hands effect. FUA does <strong>not</strong> reserve <code>-1</code> — its
 <code>A_ItBurnsItBurns</code> drives the weapon layer directly — so <code>-1</code> works in this engine, but a mod
 that uses it will misbehave if it is ever run under GZDoom.</p>
 <p>Layer <code>0</code> is not a real layer. Passing <code>0</code> as the <code>layer</code> argument of any <code>A_Overlay</code> function
@@ -122,7 +122,7 @@ cleared, and run with no weapon up. Overlays are cleared <em>before</em> the inc
 state runs, so a weapon may create overlays from Select.</p>
 <blockquote>
 <p><strong>Differs from UZDoom.</strong> There, an overlay a <code>CustomInventory</code> item created persists until the
-item goes away. ZandroX clears it on weapon switch like a weapon's.</p>
+item goes away. FUA clears it on weapon switch like a weapon's.</p>
 </blockquote>
 </li>
 </ul>
@@ -208,7 +208,7 @@ The branch-heavy decisions are extracted into
 <a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/computation/psprite_overlay_compute.cpp"><code>computation/psprite_overlay_compute.cpp</code></a>
 with colocated tests. A jump on an overlay reaches clients as <code>FuaSetPlayerPSpriteLayer</code>
 (<a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/protocolspec/spec.misc.txt"><code>protocolspec/spec.misc.txt</code></a>).</p>
-<p>Introduced in <a href="https://github.com/rc4l/ZandroX/pull/44">#44</a>.</p>
+<p>Introduced in <a href="https://github.com/rc4l/ForkUnderA/pull/44">#44</a>.</p>
 <h2 id="see-also">See also</h2>
 <table>
 <thead>

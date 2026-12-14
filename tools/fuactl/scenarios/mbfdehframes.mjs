@@ -1,6 +1,7 @@
 // [Doruk-Aksoy] DSDHacked frames past our DEHEXTRA pool (DEHSUPP numbers frames to 15999), which no class owns: exit 0 when a thing standing on frame 20000 keeps it through a save
 // and a reload, the plasma rifle's flash, patched to frames 20010 and 20011, reaches 20011 by its DeHackEd number (UZDoom's P_SetSafeFlash), and
-// on a server a script's SetActorState to the thing's Death frame 20001 reaches every client (by DeHackEd number on the legacy netcode).
+// on a server a script's SetActorState to the thing's Death frame 20001 reaches every client (by DeHackEd number on the legacy netcode), and a second
+// thing's Death frame 1201, in the DEHEXTRA pool its class does not own as Legacy of Rust's monsters die, reaches every client on either netcode.
 //
 // usage:  node scenarios/mbfdehframes.mjs
 import fs from "node:fs";
@@ -15,8 +16,10 @@ import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const THING_CLASS = "Deh_Actor_156", THING_SPRITE = "BAL1C", DEATH_SPRITE = "BAL1D", THING_TID = 60;
 export const FLASH_FRAMES = [20010, 20011];
+// [Doruk-Aksoy] DeHackEd thing 158, the pool's Deh_Actor_157, standing and dying in pool frames 1200 and 1201, sharing the first thing's TID.
+export const POOL_CLASS = "Deh_Actor_157", POOL_SPRITE = "BAL2A", POOL_DEATH_SPRITE = "BAL2B";
 // [Doruk-Aksoy] DEHSUPP's sprite numbers: PLSF 13, BAL1 18; DeHackEd thing 157 is the pool's Deh_Actor_156.
-const PLSF = 13, BAL1 = 18;
+const PLSF = 13, BAL1 = 18, BAL2 = 19;
 // [Doruk-Aksoy] ZDoom's SetActorState p-code, which a server sends on as SetThingFrame.
 const PCD_SETACTORSTATE = 334;
 export const STRINGS = ["Death"];
@@ -26,6 +29,9 @@ export const DEHACKED = [
   "Thing 157", "ID # = 20397", "Bits = SOLID", "Initial frame = 20000", "Death frame = 20001", "",
   "Frame 20000", `Sprite number = ${BAL1}`, "Sprite subnumber = 2", "Duration = -1", "Next frame = 20000", "",
   "Frame 20001", `Sprite number = ${BAL1}`, "Sprite subnumber = 3", "Duration = -1", "Next frame = 20001", "",
+  "Thing 158", "ID # = 20398", "Bits = SOLID", "Initial frame = 1200", "Death frame = 1201", "",
+  "Frame 1200", `Sprite number = ${BAL2}`, "Sprite subnumber = 0", "Duration = -1", "Next frame = 1200", "",
+  "Frame 1201", `Sprite number = ${BAL2}`, "Sprite subnumber = 1", "Duration = -1", "Next frame = 1201", "",
   ...FLASH_FRAMES.flatMap((n, k) => [`Frame ${n}`, `Sprite number = ${PLSF}`, `Sprite subnumber = ${k}`, "Duration = 20", "Next frame = 0", ""]),
   "Weapon 5", `Firing frame = ${FLASH_FRAMES[0]}`, "",
 ].join("\n");
@@ -37,6 +43,7 @@ export function buildDehFramesMap() {
   m.thing({ x: 512, y: 128, angle: 90, type: 1 });
   addPlayerStarts(m, [[384, 128], [640, 128]]);
   m.thing({ x: 512, y: 768, angle: 0, type: 20397, id: THING_TID });
+  m.thing({ x: 640, y: 768, angle: 0, type: 20398, id: THING_TID });
   return m;
 }
 
@@ -65,10 +72,10 @@ export function judgeFlashes(seen) {
 }
 
 // [Doruk-Aksoy] Where the patched thing's frame is off on one instance, each copy it holds (a client's legacy copy and its mirror) judged.
-export function judgeThing(rows, when, sprite = THING_SPRITE) {
-  const copies = rows.filter((r) => r.c === THING_CLASS);
-  if (!copies.length) return [`${when}: no ${THING_CLASS}`];
-  return copies.filter((r) => r.sprite !== sprite).map((r) => `${when}: ${r.mirror ? "the mirror of " : ""}${THING_CLASS} draws ${r.sprite}, not ${sprite}`);
+export function judgeThing(rows, when, sprite = THING_SPRITE, cls = THING_CLASS) {
+  const copies = rows.filter((r) => r.c === cls);
+  if (!copies.length) return [`${when}: no ${cls}`];
+  return copies.filter((r) => r.sprite !== sprite).map((r) => `${when}: ${r.mirror ? "the mirror of " : ""}${cls} draws ${r.sprite}, not ${sprite}`);
 }
 
 // [Doruk-Aksoy] Fires the plasma rifle for a while on one instance and returns each flash frame its player showed.
@@ -95,7 +102,8 @@ export async function judgeLaunch(c, inst, label, files = {}, deps = {}) {
   const { waitTics = cap.waitTics, rows = actorRows, exec = (cc, text) => cap.exec(cc, text, { quietMs: 600 }), sleep = cap.sleep,
     waitInLevel = cap.waitInLevel, exists = fs.existsSync, savePath = path.join(os.tmpdir(), `fua-mbfdehframes-${process.pid}.zds`) } = deps;
   await waitTics(c, 10);
-  const faults = [...judgeThing(await rows(c), "at map start"), ...judgeFlashes(await fireAndWatch(c, deps))];
+  const start = await rows(c);
+  const faults = [...judgeThing(start, "at map start"), ...judgeThing(start, "at map start", POOL_SPRITE, POOL_CLASS), ...judgeFlashes(await fireAndWatch(c, deps))];
   await exec(c, `save "${savePath}"`);
   await waitTics(c, 10);
   if (!exists(savePath)) faults.push("no save was written");
@@ -118,12 +126,17 @@ export async function judgeNetplay(set, label, deps = {}) {
   if (player) faults.push(...judgeFlashes(await fireAndWatch(player.c, deps)).map((f) => `${who(player)}: ${f}`));
   await exec(set.server.c, "puke 1");
   await waitTics(set.server.c, 20);
-  faults.push(...judgeThing(await rows(set.server.c), "the server after SetActorState", DEATH_SPRITE));
-  // [Doruk-Aksoy] A snapshot record names a frame within the actor's own class line, so a frame no class owns cannot reach its mirror yet (the snapshot author's).
+  const served = await rows(set.server.c);
+  faults.push(...judgeThing(served, "the server after SetActorState", DEATH_SPRITE), ...judgeThing(served, "the server after SetActorState", POOL_DEATH_SPRITE, POOL_CLASS));
+  // [Doruk-Aksoy] A snapshot record names a DeHackEd frame by number only up to 8190, so frame 20001 cannot reach a mirror; pool frame 1201 does.
   const legacy = deps.config ? deps.config.name === "legacy" : /legacy/.test(label);
-  if (legacy) for (const m of set.clients) faults.push(...judgeThing(await rows(m.c, { mirrors: 1 }), `${who(m)} after SetActorState`, DEATH_SPRITE));
-  return result(label, faults, legacy ? "the player's flash reached both patched frames, and every client took the script's Death frame 20001"
-    : "the player's flash reached both patched frames, and the server took the script's Death frame 20001");
+  for (const m of set.clients) {
+    const held = await rows(m.c, { mirrors: 1 });
+    faults.push(...judgeThing(held, `${who(m)} after SetActorState`, POOL_DEATH_SPRITE, POOL_CLASS));
+    if (legacy) faults.push(...judgeThing(held, `${who(m)} after SetActorState`, DEATH_SPRITE));
+  }
+  return result(label, faults, legacy ? "the player's flash reached both patched frames, and every client took the script's Death frames 20001 and 1201"
+    : "the player's flash reached both patched frames, the server took the script's Death frame 20001, and every client pool frame 1201");
 }
 
 export const SIDES = [{ name: "vk", launchCvars: { ...MUTE } }];
