@@ -271,6 +271,8 @@ if(NET_TEST_SOURCES AND NOT EMSCRIPTEN)
     # [rc4l] The ini parser, here for the same reason as networkshared.cpp: it is vendored engine
     # code whose only heavy dependency is shimmed away, and a truncation bug in it reached players.
     "${ENGINE_SRC}/configfile.cpp"
+    # [Doruk-Aksoy] The merge configfile.cpp makes with the ini on disk when a game config saves.
+    "${ENGINE_SRC}/features/config-merge/computation/configmerge_compute.cpp"
     "${ENGINE_SRC}/zstring.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/shims/net/frandom_stub.cpp"
     "${ENGINE_SRC}/huffman/bitreader.cpp"
