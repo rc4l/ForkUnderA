@@ -14,7 +14,7 @@ import { crashHeadline } from "./crashes.mjs";
 import { scaled } from "./timeouts.mjs";
 import { decodePNG, boxDiff } from "./pngcore.mjs";
 import { runSoak } from "./telemetry.mjs";
-import { uzdoomVantageFrames, OURS_BESIDE_UZDOOM, HOLD_TICS, PINNED_HOLD_TICS, PINNED_SETTLE_TICS, ComputeUzdoomCvars, ComputeUzdoomCommands } from "./uzdoomvantage.mjs";
+import { uzdoomVantageFrames, OURS_BESIDE_UZDOOM, HOLD_TICS, PINNED_SETTLE_TICS, ComputeUzdoomCvars, ComputeUzdoomCommands } from "./uzdoomvantage.mjs";
 import { launchNetplay, closeNetplay, seamViolations, fillMisses, replicationMisses, setCrash, gamePortFor, assertGamePort, readEngineLog } from "./netplay.mjs";
 
 // [rc4l] The repo's own Freedoom 2, found from this file so the harness runs from any checkout.
@@ -130,7 +130,7 @@ async function levelTic(c) {
 }
 
 // [rc4l] Stand at a vantage and take one side's frame.
-// [Doruk-Aksoy] With `tic`, the sim paused and stepped so the player stands there at that map tic, UZDoom's for the same vantage, and is pictured PINNED_HOLD_TICS later, when UZDoom's is.
+// [Doruk-Aksoy] With `tic`, the sim paused and stepped so the player stands there at that map tic, UZDoom's for the same vantage, and is pictured HOLD_TICS later, when UZDoom's is.
 // [Doruk-Aksoy] `atTic` lines run at that tic before the player stands, as UZDoom's chain runs a pinned side's commands beside its first vantage.
 export async function grab(c, exe, tag, at, side, tic = null, atTic = []) {
   if (tic === null) {
@@ -144,7 +144,7 @@ export async function grab(c, exe, tag, at, side, tic = null, atTic = []) {
     if (tic > now) await shot.stepPausedTics(c, tic - now);
     for (const line of atTic) await cap.exec(c, line);
     await c.rpc("player.setpos", at);
-    await shot.stepPausedTics(c, PINNED_HOLD_TICS);
+    await shot.stepPausedTics(c, HOLD_TICS);
     await cap.sleep(shot.STEP_SETTLE_MS);
   }
   for (const line of vantageCommands(side)) await cap.exec(c, line);

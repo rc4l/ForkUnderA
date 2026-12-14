@@ -10,10 +10,8 @@ import { decodePNG, isBlankImage, pngSize } from "./pngcore.mjs";
 
 // [Doruk-Aksoy] The setting the chain sets to a vantage's index for UZDoom's handler to stand the player there, read each tic, as a netevent lands one or two tics later by how far the net code ran ahead.
 export const VANTAGE_EVENT = "fua_at";
-// [Doruk-Aksoy] The tics between standing at a vantage and its picture, as template.mjs's grab waits on our side.
+// [Doruk-Aksoy] The tics between standing at a vantage and its picture, on UZDoom's side from the tic its handler logs and as template.mjs's grab waits on ours.
 export const HOLD_TICS = 15;
-// [Doruk-Aksoy] The tics UZDoom's picture lands after the map tic its handler logs, one short of the hold as its screenshot keeps the frame drawn before the tic it runs in.
-export const PINNED_HOLD_TICS = HOLD_TICS - 1;
 // [Doruk-Aksoy] The tics UZDoom plays its map before the first vantage, or before a pinned scenario's, long enough for our launch to pause before that tic.
 export const SETTLE_TICS = 70;
 export const PINNED_SETTLE_TICS = 350;
@@ -128,8 +126,8 @@ ${vantages.map((v, i) => ComputeVantageCase(v.at, i)).join("\n")}
 
 // [Doruk-Aksoy] The MAPINFO lump that adds the handler beside a scenario's own.
 export const VANTAGE_MAPINFO = "GameInfo\n{\n\tAddEventHandlers = \"FuaVantage\"\n}\n";
-// [Doruk-Aksoy] The CVARINFO lump declaring the setting the chain stands the player by, unset until the first vantage.
-export const VANTAGE_CVARINFO = `server noarchive int ${VANTAGE_EVENT} = -1;\n`;
+// [Doruk-Aksoy] The CVARINFO lump declaring the setting the chain stands the player by, unset until the first vantage, a client setting since a server one reaches the handler as a net command a varying tic or two after the chain sets it.
+export const VANTAGE_CVARINFO = `nosave int ${VANTAGE_EVENT} = -1;\n`;
 
 // [Doruk-Aksoy] Vantage i's picture name, written in UZDoom's working folder.
 export const ComputeVantageShotName = (i) => `fua_v${i}`;
@@ -147,12 +145,19 @@ export function ComputeVantageTics(log) {
   return out;
 }
 
-// [Doruk-Aksoy] What makes a UZDoom side's frames: its build, the scenario's file, map, vantages, the side's settings, the picture size, and the handler and base settings every side runs with; equal keys give equal frames.
-export function ComputeUzdoomFrameKey({ exeStamp, fileBytes, map, vantages, side, size, chain, script = ComputeVantageZscript(vantages), base = UZDOOM_BASE }) {
+// [Doruk-Aksoy] Whether the first `count` vantages' logged tics are evenly spaced, as the chain stands them, so each picture lands the hold after the tic logged for it.
+export function ComputeVantageTicsEven(byIndex, count) {
+  const tics = Array.from({ length: count }, (_, i) => byIndex[i]);
+  if (tics.some((t) => t === undefined)) return false;
+  return tics.every((t, i) => i < 2 || t - tics[i - 1] === tics[1] - tics[0]);
+}
+
+// [Doruk-Aksoy] What makes a UZDoom side's frames: its build, the scenario's file, map, vantages, the side's settings, the picture size, and the handler, its CVARINFO and base settings every side runs with; equal keys give equal frames.
+export function ComputeUzdoomFrameKey({ exeStamp, fileBytes, map, vantages, side, size, chain, script = ComputeVantageZscript(vantages), cvarinfo = VANTAGE_CVARINFO, base = UZDOOM_BASE }) {
   const h = crypto.createHash("sha1");
   h.update(String(exeStamp));
   h.update(fileBytes);
-  h.update(JSON.stringify({ map, vantages: vantages.map((v) => v.at), side, size, chain, script, base }));
+  h.update(JSON.stringify({ map, vantages: vantages.map((v) => v.at), side, size, chain, script, cvarinfo, base }));
   return h.digest("hex");
 }
 
@@ -190,6 +195,8 @@ export function uzdoomVantageFrames({ name, filePath, iwad, map, vantages, side 
   const tail = log.split("\n").slice(-8).join("\n");
   if (!uzdoomEntered(log, map)) throw new Error(`UZDoom never entered ${map}:\n${tail}`);
   const byIndex = ComputeVantageTics(log);
+  // [Doruk-Aksoy] A pinned side whose log slipped would pin ours to tics UZDoom never pictured, so it fails before its frames are kept.
+  if (side.pinned && !ComputeVantageTicsEven(byIndex, vantages.length)) throw new Error(`UZDoom's vantage tics on ${map} are uneven (${Object.values(byIndex).join(", ")}), so its pictures are not at the tics it logged`);
   const tics = {};
   vantages.forEach((v, i) => {
     const shot = path.join(ran, `${ComputeVantageShotName(i)}.png`);
