@@ -101,6 +101,16 @@ TEST(ThreadedTic, AClientFrameTakesTheGameThreadWhenSwitchedOnInGameOrATicIsInFl
 	EXPECT_TRUE(zx::gameloop::ComputeClientThreadedFrame(false, false, true));
 }
 
+// [Doruk-Aksoy] A client switched off mid-game started its next tic on the game thread at every take-back, since only fua_gamethread was asked, so it never went back inline.
+TEST(ThreadedTic, AClientSwitchedOffStartsNoMoreTicsOnTheGameThread)
+{
+	EXPECT_FALSE(zx::gameloop::ComputeGameThreadEnabled(true, true, false));
+	EXPECT_TRUE(zx::gameloop::ComputeGameThreadEnabled(true, true, true));
+	EXPECT_FALSE(zx::gameloop::ComputeGameThreadEnabled(false, true, true)) << "fua_gamethread off holds a client inline too";
+	EXPECT_TRUE(zx::gameloop::ComputeGameThreadEnabled(true, false, false)) << "single player asks fua_gamethread alone";
+	EXPECT_FALSE(zx::gameloop::ComputeGameThreadEnabled(false, false, true));
+}
+
 // [Doruk-Aksoy] A packet applied at a frame's top while a tic ran on the game thread would change the world under it, and one left on the socket until the tic's start lost its arrival time.
 TEST(ThreadedTic, AClientParsesAtAFrameTopWithNoTicInFlightAndDefersBesideOne)
 {

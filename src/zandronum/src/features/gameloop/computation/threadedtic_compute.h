@@ -11,7 +11,7 @@ namespace zx { namespace gameloop {
 // [rc4l] What decides a tic's schedule.
 struct ThreadedTicIn
 {
-	bool enabled;        // [rc4l] fua_gamethread
+	bool enabled;        // [rc4l] fua_gamethread, and for a client fua_client_gamethread (ComputeGameThreadEnabled)
 	bool inLevel;        // [rc4l] gamestate is GS_LEVEL
 	bool wipePending;    // [rc4l] a wipe starts or runs, which holds the tics back
 	bool automap;        // [rc4l] the automap, which draws the live map every frame
@@ -80,6 +80,12 @@ inline int ComputeHeldTics(bool hold, bool stepAsked, int due)
 inline bool ComputeClientThreadedFrame(bool enabled, bool inGame, bool ticInFlight)
 {
 	return ticInFlight || (enabled && inGame);
+}
+
+// [Doruk-Aksoy] Whether tics may start on the game thread: fua_gamethread, and for a client fua_client_gamethread too, so switching it off ends the threaded run at the next take-back.
+inline bool ComputeGameThreadEnabled(bool gameThread, bool client, bool clientGameThread)
+{
+	return gameThread && (!client || clientGameThread);
 }
 
 // [Doruk-Aksoy] What a client does with the server's packets at a frame's top.

@@ -57,7 +57,9 @@ HUD recorded for the frames drawn beside it. It sits above `features/gamecopy`, 
 - `d_main.cpp` `D_RunFrame`'s single-player branch: `D_PrepareDisplay` (the render copy, its check and the console
   player's camera) in the handoff, then `D_Display` between `FrameBegins` and `FrameEnds`.
 - `d_main.cpp` `D_RunFrame`'s client branch: with `fua_client_gamethread` (dev mode) `ClientThreadedFrame` runs a
-  client's tics through `GameThreadFrame`. `ClientPacketsAtFrameTop` parses packets with no tic in flight and beside
+  client's tics through `GameThreadFrame`; a client starts a threaded tic only while both switches are on
+  (`ComputeGameThreadEnabled`), so switching it off mid-game goes back inline at the next take-back, and the input
+  backlog keeps main's limit either way. `ClientPacketsAtFrameTop` parses packets with no tic in flight and beside
   one only sets them aside with their arrival (`ComputeClientPacketRead`, `network.cpp` `NETWORK_DeferPackets`);
   `FinishTic` parses them at the take-back, before the fill (`ParseAtTakeBack`). These two alone decide when a
   threaded client's packets are applied. Its tic's packet leaves after the next tic's `TickerBegin`, not at the

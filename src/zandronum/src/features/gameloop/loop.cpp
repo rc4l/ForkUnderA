@@ -159,12 +159,18 @@ void AfterTic(bool drawn, bool takenBack = false)
 }
 
 // [rc4l] Whether the next tic's playsim may run on the game thread now.
-bool ThreadedNow()
+bool ThreadedWith(bool enabled)
 {
-	const ThreadedTicIn in = { fua_gamethread, gamestate == GS_LEVEL, wipegamestate != gamestate || D_WipeRunning(),
+	const ThreadedTicIn in = { enabled, gamestate == GS_LEVEL, wipegamestate != gamestate || D_WipeRunning(),
 		automapactive, menuactive != MENU_Off || ConsoleState != c_up, paused != 0, advancedemo, singletics, zx::gamecopy::CopyCheckOn(),
 		setmodeneeded || setsizeneeded };
 	return ComputeThreadedTic(in);
+}
+
+// [Doruk-Aksoy] A client asks fua_client_gamethread too, so switching it off ends the threaded run at the next take-back.
+bool ThreadedNow()
+{
+	return ThreadedWith (ComputeGameThreadEnabled (fua_gamethread, zx::net::IsClient (), fua_client_gamethread));
 }
 
 // [rc4l] The tic in flight taken back: its second half and the handoff's work after it, the frame's blend counted from this tic boundary, where its copy starts showing.
@@ -306,7 +312,8 @@ void ClientPacketsAtFrameTop(bool inGame)
 
 bool TicsRunThreaded()
 {
-	return ThreadedNow ();
+	// [Doruk-Aksoy] The input backlog keeps main's limit for every client, threaded or not.
+	return ThreadedWith (fua_gamethread);
 }
 
 int ThreadedTics()
