@@ -92,7 +92,9 @@ FGameConfigFile::FGameConfigFile (FIWadManager *iwad_man)
 
 	OkayToWrite = false;	// Do not allow saving of the config before DoGameSetup()
 	bModSetup = false;
+	bKeySetup = false;
 	FuaLastVersion = zx::configmigrate::ComputeConfigVersion( );	// [Doruk-Aksoy] No resets until DoGlobalSetup reads the config's version.
+	EnableMergeOnWrite ();	// [Doruk-Aksoy] features/config-merge: a server and its client share this file, and neither undoes the other's settings.
 	pathname = GetConfigPath (true);
 	ChangePathName (pathname);
 	LoadConfigFile ();
@@ -497,6 +499,7 @@ void FGameConfigFile::DoKeySetup(const char *gamename)
 	section[countof(section) - 1] = '\0';
 
 	C_SetDefaultBindings ();
+	bKeySetup = true;
 
 	for (int i = 0; binders[i].label != NULL; ++i)
 	{
@@ -667,20 +670,24 @@ void FGameConfigFile::ArchiveGameData (const char *gamename)
 	C_ArchiveAliases (this);
 
 	// [MobiusU9B] The mod key sections claim their keys, and the general sections skip them without unbinding them in the running game.
-	std::bitset<NUM_KEYS> claimedSingle, claimedDouble;
-	M_SaveCustomKeys (this, section, subsection, sublen, claimedSingle, claimedDouble);
+	// [Doruk-Aksoy] A run that ended before its keys were read holds none, and saving them would clear every key in the file.
+	if (bKeySetup)
+	{
+		std::bitset<NUM_KEYS> claimedSingle, claimedDouble;
+		M_SaveCustomKeys (this, section, subsection, sublen, claimedSingle, claimedDouble);
 
-	strcpy (subsection, "Bindings");
-	SetSection (section, true);
-	Bindings.ArchiveBindings (this, NULL, &claimedSingle);
+		strcpy (subsection, "Bindings");
+		SetSection (section, true);
+		Bindings.ArchiveBindings (this, NULL, &claimedSingle);
 
-	strncpy (subsection, "DoubleBindings", sublen);
-	SetSection (section, true);
-	DoubleBindings.ArchiveBindings (this, NULL, &claimedDouble);
+		strncpy (subsection, "DoubleBindings", sublen);
+		SetSection (section, true);
+		DoubleBindings.ArchiveBindings (this, NULL, &claimedDouble);
 
-	strncpy (subsection, "AutomapBindings", sublen);
-	SetSection (section, true);
-	AutomapBindings.ArchiveBindings (this);
+		strncpy (subsection, "AutomapBindings", sublen);
+		SetSection (section, true);
+		AutomapBindings.ArchiveBindings (this);
+	}
 
 	strcpy (subsection, "RevealedBotsAndSkins");
 	SetSection (section, true);
