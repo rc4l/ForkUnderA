@@ -135,13 +135,13 @@ int P_BoxOnLineSide (const fixed_t *tmbox, const line_t *ld)
 	}
 	else if ((ld->dy ^ ld->dx) >= 0)
 	{ // ST_POSITIVE
-		p1 = P_PointOnLineSide (tmbox[BOXLEFT], tmbox[BOXTOP], ld);
-		p2 = P_PointOnLineSide (tmbox[BOXRIGHT], tmbox[BOXBOTTOM], ld);
+		p1 = P_PointOnLineSidePrecise(tmbox[BOXLEFT], tmbox[BOXTOP], ld);
+		p2 = P_PointOnLineSidePrecise(tmbox[BOXRIGHT], tmbox[BOXBOTTOM], ld);
 	}
 	else
 	{ // ST_NEGATIVE
-		p1 = P_PointOnLineSide (tmbox[BOXRIGHT], tmbox[BOXTOP], ld);
-		p2 = P_PointOnLineSide (tmbox[BOXLEFT], tmbox[BOXBOTTOM], ld);
+		p1 = P_PointOnLineSidePrecise(tmbox[BOXRIGHT], tmbox[BOXTOP], ld);
+		p2 = P_PointOnLineSidePrecise(tmbox[BOXLEFT], tmbox[BOXBOTTOM], ld);
 	}
 
 	return (p1 == p2) ? p1 : -1;
@@ -605,8 +605,8 @@ ULONG BOTPATH_TryWalk( AActor *pActor, fixed_t StartX, fixed_t StartY, fixed_t S
 		while ( g_pPathLineArray.Pop( pLine ))
 		{
 			// Check to see if the line was crossed.
-			lLineSide = P_PointOnLineSide( DestX, DestY, pLine );
-			lOldLineSide = P_PointOnLineSide( StartX, StartY, pLine );
+			lLineSide = P_PointOnLineSidePrecise( DestX, DestY, pLine );
+			lOldLineSide = P_PointOnLineSidePrecise( StartX, StartY, pLine );
 			if ( lLineSide != lOldLineSide )
 			{
 				sector_t		*pFrontSector;
@@ -775,7 +775,7 @@ void BOTPATH_LineOpening( line_t *pLine, fixed_t X, fixed_t Y, fixed_t RefX, fix
 		else if (( pBackSector->floorplane.a | pFrontSector->floorplane.b ) == 0 )
 			bUseFront = false;
 		else
-			bUseFront = !P_PointOnLineSide( RefX, RefY, pLine );
+			bUseFront = !P_PointOnLineSidePrecise( RefX, RefY, pLine );
 	}
 
 	if ( bUseFront )

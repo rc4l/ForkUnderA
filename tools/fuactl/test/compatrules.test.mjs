@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { KINDS, CASES, DOORS, LINE, PASSUSE, BOOM_PUSH, SCROLL_SPEED, PROBE_TIC, DECORATE, probeScript, buildPk3, judgeCase, readProbe, uzdoomChain, runInUzdoom } from "../scenarios/compatrules.mjs";
+import { KINDS, CASES, DOORS, LINE, ON_LINE, PASSUSE, BOOM_PUSH, SCROLL_SPEED, PROBE_TIC, DECORATE, probeScript, buildPk3, judgeCase, readProbe, uzdoomChain, runInUzdoom } from "../scenarios/compatrules.mjs";
 
 const byName = Object.fromEntries(CASES.map((c) => [c.name, c]));
 
@@ -27,6 +27,15 @@ test("the use maps differ only in the walk line's PassUse bit", () => {
   const walk = (m) => m.lines.find((l) => l.special === LINE.walkOpen);
   assert.equal(walk(KINDS.use.build().map).doomflags, 0);
   assert.equal(walk(KINDS.usepass.build().map).doomflags, PASSUSE);
+});
+
+test("the player starts exactly on the walk line, which runs north so vanilla's test puts the start behind it", () => {
+  const { map } = KINDS.pointonline.build();
+  const walk = map.lines.find((l) => l.special === LINE.walkOpen);
+  const [a, b] = [map.vertices[walk.v1], map.vertices[walk.v2]];
+  assert.ok(a.x === ON_LINE.x && b.x === ON_LINE.x && b.y > a.y);
+  assert.ok(a.y < ON_LINE.y && ON_LINE.y < b.y);
+  assert.deepEqual([map.things[0].x, map.things[0].y, map.things[0].angle], [ON_LINE.x, ON_LINE.y, 0]);
 });
 
 test("the windy room carries Boom's push bit, without which no pusher acts on it", () => {

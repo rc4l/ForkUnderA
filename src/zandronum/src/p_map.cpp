@@ -4312,7 +4312,7 @@ bool aim_t::AimTraverse3DFloors(const divline_t &trace, intercept_t * in)
 
 		int dir = aimpitch < 0 ? 1 : aimpitch > 0 ? -1 : 0;
 
-		frontflag = P_PointOnLineSide(shootthing->x, shootthing->y, li);
+		frontflag = P_PointOnLineSidePrecise(shootthing->x, shootthing->y, li);
 
 		// 3D floor check. This is not 100% accurate but normally sufficient when
 		// combined with a final sight check
