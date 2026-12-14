@@ -1092,6 +1092,14 @@ static bool ms_WalkedOn(const AActor* pActor, const FState* pWire, BYTE wireTics
 		&& ms_Reaches(pWire, 0, pActor->state, g_mirrorClock - leaves + SNAP_MS_SLACK);
 }
 
+// [Kaori-Chani] The tics a mirror's state has left for the behind test, none where it can't jump,
+// as the server may have cut it short by a call a mirror skips, such as A_SetTics.
+static int ms_BehindTicsLeft(const AActor* pActor)
+{
+	FState* target[1];
+	return (StateJumpTargets(pActor->state, pActor->GetClass(), target, 1) > 0) ? pActor->tics : 0;
+}
+
 // The note's order, after the terminal hold its callers apply.
 // [Kaori-Chani] A resync writes its entry's place to matched (ComputeMsResyncAt).
 static int ms_Classify(const MsRing& ring, const AActor* pActor, const FState* pWire, int recTic,
@@ -1106,7 +1114,7 @@ static int ms_Classify(const MsRing& ring, const AActor* pActor, const FState* p
 		&& ComputeMsSameRun(ComputeMsEntryAt(ring, (unsigned int)matched).clock, entryTic, longest))
 		return MS_RESYNC;
 	matched = -1;
-	if (ms_Reaches(pActor->state, pActor->tics, pWire, age + SNAP_MS_BEHIND))
+	if (ms_Reaches(pActor->state, ms_BehindTicsLeft(pActor), pWire, age + SNAP_MS_BEHIND))
 		return MS_BEHIND;
 	// [Kaori-Chani] A fresh ring left empty has entered only the state the behind test walked from.
 	if (ring.count == 0)
