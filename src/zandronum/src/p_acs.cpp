@@ -129,6 +129,7 @@
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] CallActorMaterialFunction
 #include "features/acsvec/acsvec.h"   // [Doruk-Aksoy] CallVecFunction
 #include "features/acs-intercept/acsintercept.h"   // [Doruk-Aksoy] leading a moving target, 24013-24014
+#include "features/actor-motion/actormotion.h"   // [Doruk-Aksoy] fua_GetActorMotion, 24015
 #include "features/acs-funcrefs/acsfuncrefs.h"   // [Doruk-Aksoy] PushFunctionRef, ResolveFunctionRef
 #include "features/decorate-uzdoom/uservars.h"
 #include "features/acs-parity/acsparity.h"   // [Doruk-Aksoy] UZDoom's ACS functions at UZDoom's numbers
@@ -6066,6 +6067,8 @@ enum EACSFunctions
 	// [Doruk-Aksoy] features/acs-intercept: a projectile leading a moving target.
 	ACSF_fua_InterceptTime,				// (int shooter, int target, fixed speed [, int flags [, fixed side, fixed forward, fixed up [, fixed zaim]]])
 	ACSF_fua_SpawnIntercept,			// (int shooter, int target, str type, fixed speed [, int flags [, side, forward, up [, angoff [, spawnside, spawnforward, spawnup [, time [, int newtid [, zaim]]]]]]])
+	// [Doruk-Aksoy] features/actor-motion: velocity plus a walker's steps, as zt-bcc's ActorMotion reads it.
+	ACSF_fua_GetActorMotion,			// (int tid [, int channel])
 	// [Doruk-Aksoy] features/acs-handles: an actor named by a handle rather than a tid.
 	ACSF_fua_GetActorHandle = 24020,	// (int tid [, int aaptr])
 	ACSF_fua_HandleValid,				// (int h)
@@ -6137,6 +6140,7 @@ enum EACSFunctions
 static_assert(ACSF_fua_SetShaderEnabled == zx::acsshaders::kSetShaderEnabled && ACSF_fua_SetShaderUniform1i == zx::acsshaders::kSetShaderUniform1i, "the fua_ shader functions keep their numbers");
 static_assert(ACSF_fua_Vec == zx::acsvec::kVecFunction, "fua_Vec keeps its number");
 static_assert(ACSF_fua_InterceptTime == zx::acsintercept::kInterceptTime && ACSF_fua_SpawnIntercept == zx::acsintercept::kSpawnIntercept, "the fua_ intercept functions keep their numbers");
+static_assert(ACSF_fua_GetActorMotion == zx::actormotion::kGetActorMotion, "fua_GetActorMotion keeps its number");
 static_assert(ACSF_fua_GetActorHandle == zx::acshandles::kGetActorHandle && ACSF_fua_SetActivatorHandle == zx::acshandles::kSetActivatorHandle, "the fua_ handle functions keep their numbers");
 static_assert(ACSF_fua_GetField == zx::acsfields::kGetField && ACSF_fua_SetField == zx::acsfields::kSetField, "the fua_ field functions keep their numbers");
 static_assert(ACSF_fua_HandlePlayer == zx::playerfields::kHandlePlayer && ACSF_fua_HandleMatches == zx::acsqueries::kHandleMatches, "the handle checks keep their numbers");
@@ -7605,6 +7609,10 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 
 		case ACSF_fua_Vec:
 			return zx::acsvec::CallVecFunction( activeBehavior, args, argCount );
+
+		// [Doruk-Aksoy] features/actor-motion: tid 0 is the activator, and no channel writes nothing.
+		case ACSF_fua_GetActorMotion:
+			return zx::actormotion::CallGetActorMotion( activeBehavior, SingleActorFromTID( args[0], activator ), argCount > 1 ? args[1] : -1 );
 
 		// [Doruk-Aksoy] features/acs-intercept: shooter tid 0 is the activator, target tid 0 the shooter's target.
 		case ACSF_fua_InterceptTime:

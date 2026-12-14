@@ -509,6 +509,7 @@ special
 	-24011:fua_SetActorUniform1i(3),
 	-24013:fua_InterceptTime(3,8),
 	-24014:fua_SpawnIntercept(4,15),
+	-24015:fua_GetActorMotion(1,2),
 	-24020:fua_GetActorHandle(1,2),
 	-24021:fua_HandleValid(1),
 	-24022:fua_HandlePointer(2),
@@ -1779,6 +1780,7 @@ special
 #define PLAYERSTATUS_LAGGING 1<<4
 #define PLAYERSTATUS_READYTOGOON 1<<5
 #define FUA_VEC_FUNC 24012
+#define FUA_MOTION_FUNC 24015
 #define FUA_VEC_ABI 1
 #define FUA_VEC_ABIVERSION 0
 #define FUA_VEC_LENGTH2 1
