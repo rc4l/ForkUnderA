@@ -10,6 +10,7 @@
 #include "info.h"
 #include "p_local.h"
 #include "features/net-replication/actorstate.h"
+#include "features/actor-motion/actormotion.h"
 
 namespace zx { namespace acsintercept {
 
@@ -40,9 +41,12 @@ InterceptOut Solve(AActor *shooter, AActor *target, const ShotArgs &a, bool useT
 	in.target.x = Units(target->x);
 	in.target.y = Units(target->y);
 	in.target.z = Units(target->z);
-	in.targetVel.x = Units(target->velx);
-	in.targetVel.y = Units(target->vely);
-	in.targetVel.z = Units(target->velz);
+	// [Doruk-Aksoy] The target's motion, its velocity plus a walker's steps, so a walking monster is led too.
+	int32_t motion[3];
+	zx::actormotion::Motion(target, motion);
+	in.targetVel.x = FromArg(motion[0]);
+	in.targetVel.y = FromArg(motion[1]);
+	in.targetVel.z = FromArg(motion[2]);
 	in.targetHeight = Units(target->height);
 	in.targetNoGravity = (target->flags & MF_NOGRAVITY) != 0;
 	in.speed = FromArg(a.speed);

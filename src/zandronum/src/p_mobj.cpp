@@ -32,6 +32,7 @@
 // The reason should be investigated.
 #include "features/destructible/destructible.h"	// [Doruk-Aksoy] geometry damage
 #include "features/chase-trim/chasetrim.h"	// [Doruk-Aksoy] ForgetMemo, MarkMemo
+#include "features/actor-motion/actormotion.h"	// [Doruk-Aksoy] Forget
 #include "features/sector-damage/computation/sectordamage_compute.h"	// [Doruk-Aksoy] kHurtMonsters
 #include "features/decorate-uzdoom/classprops.h"
 #include "features/decorate-uzdoom/computation/decorateprops_compute.h"
@@ -6122,6 +6123,9 @@ void AActor::Destroy ()
 
 	// [Doruk-Aksoy] features/chase-trim: its memo's pool entry goes back with it.
 	zx::chasetrim::ForgetMemo( this );
+
+	// [Doruk-Aksoy] features/actor-motion: and its last walking step.
+	zx::actormotion::Forget( this );
 
 	// [MGOOOOOO] features/sticky: its stick ends, and its host counts it no more.
 	zx::sticky::Forget( this );
