@@ -112,6 +112,30 @@ bool zx::netsnapshot::ComputeFarSkips(bool bOffPhase, int framesSince)
 	return bOffPhase && (framesSince < 2);
 }
 
+int zx::netsnapshot::ComputeMirrorClock(int clock, int ticsSince, int newestTic)
+{
+	const int lo = newestTic - 1, hi = lo + SNAP_MS_SLACK;
+	const int next = clock + ((ticsSince > 0) ? ticsSince : 0);
+	if (lo - next > SNAP_ANIM_CAP_TICS * SNAP_ANIM_CAP_FRAMES)
+		return lo;
+	if (next < lo)
+	{
+		const int toward = (lo < clock + SNAP_ANIM_CAP_TICS) ? lo : clock + SNAP_ANIM_CAP_TICS;
+		return (next > toward) ? next : toward;
+	}
+	if (next > hi)
+		return (hi > clock) ? hi : clock;
+	return next;
+}
+
+int zx::netsnapshot::ComputeNewMirrorTics(int classTics, int wireTics, int ageTics)
+{
+	if ((wireTics == 255) || (classTics <= 0))
+		return classTics;
+	const int left = wireTics - ((ageTics > 0) ? ageTics : 0);
+	return (left > 0) ? left : 1;
+}
+
 bool zx::netsnapshot::ComputeWalkFast(bool bAlwaysFast, bool bNeverFast, bool bSkillFast)
 {
 	if (bAlwaysFast)

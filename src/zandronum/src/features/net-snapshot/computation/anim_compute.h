@@ -390,6 +390,14 @@ int ComputeAnimCatchUp(int sinceTics, int framesSince);
 // before skipped it too, so a FAR mirror's frames since its last advance never pass 2.
 bool ComputeFarSkips(bool bOffPhase, int framesSince);
 
+// [Kaori-Chani] The tic mirrors advance to this frame: the client's tics on, held 1 behind to 4
+// past the newest server tic told, caught up 8 a frame, or at once from more than 64 behind.
+int ComputeMirrorClock(int clock, int ticsSince, int newestTic);
+
+// [Kaori-Chani] A new mirror's tics in the state the wire names: the wire's remaining less their
+// age, at least 1, as +RANDOMIZE cuts a missile's first state on the server; else the class's.
+int ComputeNewMirrorTics(int classTics, int wireTics, int ageTics);
+
 // [Kaori-Chani] Exactly elapsedTics on from a state with ticsRemaining left (negative, held), the
 // landing returned, a null key where the chain ends; bFast and bSlow are the skill's scaling.
 template <typename State, typename Ops>

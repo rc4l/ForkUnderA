@@ -32,6 +32,9 @@ export const LOSS_SLACK = 2, GAIN_SLACK = 1, POS_SLACK = 15;
 // [Kaori-Chani] Tics from the puke to the server's read of its tracers, then to the smoke's read,
 // once the last tracer has crossed the room and burst.
 export const ID_TICS = 60, READ_TICS = 260;
+// [Kaori-Chani] A server stall each second past the catch-up cap, whose drop dilates game time by
+// about a quarter, as the runner's server's did, which a mirror must keep the rate of.
+export const STALL_MS = 500;
 
 export const laneY = (i) => LANE_Y + (i * LANE_GAP);
 
@@ -136,12 +139,21 @@ export function puffOffset(clientXs, serverXs) {
 
 const lane = (i, ids) => `lane ${i} (${TRACER} ${ids[i] || "unseen"})`;
 
+// [Kaori-Chani] The tracer rows of the server's read, for a short count: how many, how many with a
+// net id and how many on a lane.
+export function tracerRowsText(rows) {
+  const t = (rows || []).filter((r) => r.c === TRACER);
+  return `${t.length} ${TRACER} rows read, ${t.filter((r) => r.netid).length} with a net id, `
+    + `${t.filter((r) => laneOf(r) >= 0).length} on a lane`;
+}
+
 // [Kaori-Chani] The server's faults: a lane it flew no tracer in, smoke off every lane, or a volley
 // that gave fewer than MIN_PHASE lanes of either phase, which could not tell a client's apart.
-export function serverFaults(ids, smoke) {
+export function serverFaults(ids, smoke, rows = []) {
   const faults = [];
   const flown = ids.filter((id) => id).length;
-  if (flown !== LANES) faults.push(`it flew ${flown} of the ${LANES} lanes' ${TRACER}s`);
+  if (flown !== LANES)
+    faults.push(`it flew ${flown} of the ${LANES} lanes' ${TRACER}s (${tracerRowsText(rows)})`);
   if (smoke.off) faults.push(`${smoke.off} ${SMOKE} stand off every lane`);
   const smoked = smoke.xs.filter((xs) => xs.length).length;
   if ((smoked < MIN_PHASE) || (LANES - smoked < MIN_PHASE))
@@ -258,14 +270,15 @@ export async function judgeNetplay(set, label, ctx) {
   const logFrom = JUMPLOG ? await jumpLogOn(machines) : null;
   await cap.exec(sc, "puke 1", { quietMs: 100 });
   await cap.waitTics(sc, ID_TICS);
-  const ids = tracerIds(await actorRows(sc, { all: true }));
+  const idRows = await actorRows(sc, { all: true });
+  const ids = tracerIds(idRows);
   await cap.waitTics(sc, READ_TICS - ID_TICS);
   const smoke = new Map();
   for (const m of set.clients) smoke.set(m, laneSmoke(await actorRows(m.c, { all: true })));
   const server = laneSmoke(await actorRows(sc, { all: true }));
   const judged = isJudged(ctx?.config);
   const names = clientNames(set.clients);
-  const faults = serverFaults(ids, server).map((f) => `${who(set.server)}: ${f}`);
+  const faults = serverFaults(ids, server, idRows).map((f) => `${who(set.server)}: ${f}`);
   if (judged)
     set.clients.forEach((m, i) => faults.push(...clientFaults(smoke.get(m), server, ids)
       .map((f) => `${names[i]}: ${f}`)));
@@ -286,12 +299,15 @@ export async function judgeNetplay(set, label, ctx) {
     + `${named.join("; ")}${judged ? "" : " (recorded)"}${logs}` };
 }
 
-// [Kaori-Chani] Legacy as the control, whose clients are recorded, then level 3, which is judged;
-// two observers, so the old clock's even-or-odd offset falls odd on some client.
+// [Kaori-Chani] Legacy as the control, recorded, then level 3 and level 3 under a dilating server,
+// judged, each with two observers, so the old clock's even-or-odd offset falls odd on some client.
 export const CONFIGS = [
   { name: "legacy", players: 1, observers: 2, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 2,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
+  { name: "snap3stall", players: 1, observers: 2,
+    serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3,
+      fua_debug_server_stall_ms: STALL_MS } },
 ];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "nettracersmoke", wad: buildTracerPk3(),

@@ -1630,6 +1630,9 @@ actions:
   nothing the server makes doubles, and events and mirror spawns never overlap.
 - **Per-frame advance only**: the mirror is moved back by velocity × the tics owed for the call and
   the child is owed them, so FAR mirrors (one frame in eight) keep their spacing.
+- **The mirror clock** runs on the client's tics, held from 1 behind the newest server tic told to 4
+  past it (`ComputeMirrorClock`, 4b), so the mirrors of a server whose game time dilates advance at
+  its rate and make no more calls than its actors did.
 - **Records** are judged against a ring of the last 16 states the mirror entered, kept only for
   classes with a spawner state: terminal hold; not animating (seed the ring); resync (in the ring,
   entered within the state's longest duration plus 4 tics of the record, by the client's tics and
@@ -3187,11 +3190,12 @@ one still places its source; `netsoundloss`'s figures are in §6.1.
 
 `target`, but for a missile's shooter and a monster's target (`SNAPGRP_TARGET`); the gameplay flag
 bits the FLAGS group leaves out; `special1` and `special2`; the spawn point; sound overrides; and AI
-timers. The six members a DECORATE `{ }` block can write and legacy sends (#657) -- speed, friction,
-`MaxStepHeight`, `MaxDropOffHeight`, `special` and `ReactionTime` -- travel in the props where a
-block or script set them, as legacy's commands sent them (4b), and a death's clear of a held special
-with them; `A_Chase`'s count-down of a reaction time stays here (B5). No mirror runs the gameplay
-that reads them (A1), and a client script that needs one is passed it by a server script, by net id.
+timers, `A_Chase`'s count-down of a reaction time among them. The six members a DECORATE `{ }` block
+can write and legacy sends (#657) -- speed, friction, `MaxStepHeight`, `MaxDropOffHeight`, `special`
+and `ReactionTime` -- travel in the props where a block or script set them, as legacy's commands
+sent them (4b), and a death's clear of a held special with them; a set reaction time is held as told
+until the next, as a legacy client held it. No mirror runs the gameplay that reads them (A1), and a
+client script that needs one is passed it by a server script, by net id.
 
 ### A6. Mod-driven solidity stays off the wire
 
@@ -3279,17 +3283,6 @@ what would reopen it.
 - **Measured:** not measured.
 - **Reopens it:** a client 128 or more loads or resets behind while its datagrams still arrive, as a
   server resetting its map every few seconds could make of a stalled client.
-
-### B5. A reaction time the game counts down
-
-- **What:** a reaction time a block or script set travels as legacy's command sent it and is held
-  until the next such set (`SNAP_PROPS4_MEMBERS`), so a mirror keeps the told value while `A_Chase`
-  counts it down. A death's clear of a held special is carried (`NoteMemberCleared`, 4b).
-- **Why it stands:** carried whenever it is off its class's, a reaction time would put every chasing
-  monster in the property table, each tic's count a change, where the table is for what a script or
-  a rare event leaves; a legacy client held the same value.
-- **Measured:** not measured.
-- **Reopens it:** a client script that reads a counted-down reaction time off a mirror.
 
 ## Appendix C — key existing assets and their fates
 

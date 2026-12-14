@@ -7,7 +7,7 @@ import { TRACER, SMOKE, SMOKE_LIFE, MAP_SPOT, SPOT_TID, SPOT_X, LANES, WALL_X, S
   MIN_PHASE, LOSS_SLACK, GAIN_SLACK, POS_SLACK, DECORATE, STRINGS, SCRIPTS, CONFIGS, laneY,
   buildTracerMap, buildTracerPk3, laneOf, tracerIds, laneSmoke, puffOffset, serverFaults,
   clientFaults, lanesText, clientNames, isJudged, JUMPLOG, jumpLines, tracerGates, usualStep,
-  tracerClockText } from "../scenarios/nettracersmoke.mjs";
+  tracerClockText, tracerRowsText, STALL_MS } from "../scenarios/nettracersmoke.mjs";
 
 // [Kaori-Chani] A machine's smoke with the given puffs' x by lane, the rest empty.
 const smokeOf = (byLane, extra = {}) => ({ xs: Array.from({ length: LANES },
@@ -84,6 +84,8 @@ test("the server fails a lane it never flew, a stray puff, and a volley of one p
   const mixed = smokeOf({ 0: puffs(40), 2: puffs(40) });
   assert.deepEqual(serverFaults(ids, mixed), []);
   assert.match(serverFaults([...ids.slice(1), 0], mixed).join(), /flew 7 of the 8/);
+  assert.match(serverFaults(Array(LANES).fill(0), mixed, [{ c: TRACER, netid: 4, x: 300, y: 0 }])
+    .join(), /flew 0 of the 8 lanes' RevenantTracers \(1 RevenantTracer rows read, 1 with a net/);
   assert.match(serverFaults(ids, { ...mixed, off: 2 }).join(), /2 ZxTracerSmoke stand off/);
   assert.match(serverFaults(ids, smokeOf({})).join(), /smoked 0 of 8 lanes/);
   const all = smokeOf(Object.fromEntries(Array.from({ length: LANES - MIN_PHASE + 1 },
@@ -120,9 +122,19 @@ test("a machine's lanes read as counts, with the offset where both smoked, and i
     `3~${2 * SPEED}/0/1/0/0/0/0/0, 2 ZxTracerSmoke mirror(s)`);
 });
 
+test("the read's tracer rows are counted, with net ids and on lanes", () => {
+  const rows = [{ c: TRACER, netid: 9, x: 300, y: laneY(2) }, { c: TRACER, netid: 0, x: 300,
+    y: laneY(4) }, { c: TRACER, netid: 7, x: 300, y: 5000 }, { c: SMOKE, netid: 5, x: 1, y: 1 }];
+  assert.equal(tracerRowsText(rows),
+    `3 ${TRACER} rows read, 2 with a net id, 2 on a lane`);
+  assert.equal(tracerRowsText(undefined), `0 ${TRACER} rows read, 0 with a net id, 0 on a lane`);
+});
+
 test("only level 3 with the snapshot on is judged, legacy recorded", () => {
   assert.deepEqual(CONFIGS.map((c) => [c.name, isJudged(c), c.players, c.observers]),
-    [["legacy", false, 1, 2], ["snap3", true, 1, 2]]);
+    [["legacy", false, 1, 2], ["snap3", true, 1, 2], ["snap3stall", true, 1, 2]]);
+  assert.equal(CONFIGS[2].serverCvars.fua_debug_server_stall_ms, STALL_MS);
+  assert.ok(STALL_MS > 8 * 1000 / 35, "the stall passes the catch-up cap");
   assert.equal(isJudged({ serverCvars: { fua_snap_nolegacy: "3" } }), true);
   assert.equal(isJudged({ serverCvars: { fua_snap: 0, fua_snap_nolegacy: "3" } }), false);
   assert.equal(isJudged({ serverCvars: { fua_snap_nolegacy: 2 } }), false);

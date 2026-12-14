@@ -504,11 +504,13 @@ static int g_smTicCounted = -1;
 // The last event sequence applied to each mirror, as an event changes no frame.
 static BYTE * g_mirrorEventSeq = NULL;
 
-// The gametic each mirror's animation last advanced to, low 16 bits.
+// [Kaori-Chani] The mirror clock's tic each mirror's animation last advanced to, low 16 bits.
 static WORD* g_mirrorAnimTic = NULL;
 // [Kaori-Chani] And the GhostFrame it did, low 16 bits, which the catch-up cap counts from.
 static WORD* g_mirrorAnimFrame = NULL;
 static WORD g_ghostFrames = 0;
+// [Kaori-Chani] The tic mirrors advance to (ComputeMirrorClock), and the gametic it was taken on.
+static int g_mirrorClock = 0, g_mirrorClockGametic = 0;
 // [Kaori-Chani] The TID each mirror last took from the wire, SNAP_TID_UNTAKEN for one not yet
 // given any, so a client script's own change holds until the server's next one.
 static SDWORD* g_mirrorWireTid = NULL;
@@ -1715,6 +1717,9 @@ void zx::netsnapshot::LevelUnloaded()
 		memset(g_mirrorAnimTic, 0, SNAP_MAXID * sizeof(WORD));
 	if (g_mirrorAnimFrame != NULL)
 		memset(g_mirrorAnimFrame, 0, SNAP_MAXID * sizeof(WORD));
+	// [Kaori-Chani] The mirror clock starts again at the next map's newest server tic.
+	g_mirrorClock = 0;
+	g_mirrorClockGametic = 0;
 	if (g_mirrorBurrowing != NULL)
 		memset(g_mirrorBurrowing, 0, SNAP_MAXID);
 	if (g_mirrorDeathEntry != NULL)
@@ -2022,7 +2027,7 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 	if (g_mirrorTier != NULL)
 		g_mirrorTier[id] = GTIER_NEAR;
 	if (g_mirrorAnimTic != NULL)
-		g_mirrorAnimTic[id] = (WORD)gametic;
+		g_mirrorAnimTic[id] = (WORD)g_mirrorClock;
 	if (g_mirrorAnimFrame != NULL)
 		g_mirrorAnimFrame[id] = g_ghostFrames;
 	// [Kaori-Chani] A new mirror takes the wire's TID at its first sample, whatever it was before.
@@ -4735,6 +4740,10 @@ void zx::netsnapshot::GhostFrame()
 	// advanced it twice, and eight would refresh a far mirror far slower (README).
 	g_cullRotor = (unsigned int)(gametic & 1);
 	++g_ghostFrames;
+	// [Kaori-Chani] The mirrors' clock, which a server dilating its game time holds to its rate.
+	g_mirrorClock = ComputeMirrorClock(g_mirrorClock, gametic - g_mirrorClockGametic,
+		NewestGameTic());
+	g_mirrorClockGametic = gametic;
 
 	g_playerGhostSeen = g_playerGhostExcluded = 0;
 
@@ -4792,6 +4801,11 @@ void zx::netsnapshot::GhostFrame()
 			++nCreate;
 			if (pActor == NULL)
 				continue;
+			// [Kaori-Chani] In the state the wire names it takes its tics (ComputeNewMirrorTics).
+			if ((pose.tics != 255)
+				&& (QStateForState(pActor->GetClass(), pActor->state) == pose.stateIdx))
+				pActor->tics = ComputeNewMirrorTics(pActor->tics, pose.tics,
+					(int)pose.appearAgeTics);
 		}
 
 		// The shooter, or a monster's target, as target until one resolves,
@@ -5160,12 +5174,12 @@ void zx::netsnapshot::GhostFrame()
 		int animTics = 0;
 		if ((g_mirrorAnimTic != NULL) && (g_mirrorAnimFrame != NULL))
 		{
-			const int since = (int)(WORD)((WORD)gametic - g_mirrorAnimTic[id]);
+			const int since = (int)(WORD)((WORD)g_mirrorClock - g_mirrorAnimTic[id]);
 			const int frames = (int)(WORD)(g_ghostFrames - g_mirrorAnimFrame[id]);
 			animTics = ComputeAnimCatchUp(since, frames);
 			if ((since > animTics) && (g_msRings.CheckKey(id) != NULL))
 				ms_JumpLog(id, "clamp since", since);
-			g_mirrorAnimTic[id] = (WORD)gametic;
+			g_mirrorAnimTic[id] = (WORD)g_mirrorClock;
 			g_mirrorAnimFrame[id] = g_ghostFrames;
 		}
 

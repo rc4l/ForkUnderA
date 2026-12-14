@@ -611,6 +611,40 @@ TEST(SnapshotAnim, AFarMirrorOffItsPhaseIsAdvancedTheFrameAfterASkip)
 	EXPECT_EQ(80, owed) << "every tic owed";
 }
 
+// [Kaori-Chani] The mirror clock runs on the client's tics within the newest server tic told, so
+// against a server at three tics in four it keeps the server's rate, not the client's.
+TEST(SnapshotAnim, TheMirrorClockKeepsTheServersRate)
+{
+	EXPECT_EQ(101, ComputeMirrorClock(100, 1, 102)) << "in step with the server";
+	EXPECT_EQ(105, ComputeMirrorClock(104, 3, 102)) << "held 4 past the newest less one";
+	EXPECT_EQ(104, ComputeMirrorClock(104, 0, 100)) << "never set back";
+	EXPECT_EQ(100, ComputeMirrorClock(100, -5, 100)) << "no tics back";
+	EXPECT_EQ(108, ComputeMirrorClock(100, 1, 120)) << "behind: 8 more a frame";
+	EXPECT_EQ(115, ComputeMirrorClock(100, 15, 120)) << "the client's tics where more";
+	EXPECT_EQ(105, ComputeMirrorClock(100, 2, 106)) << "up to the newest less one";
+	EXPECT_EQ(4999, ComputeMirrorClock(0, 400, 5000)) << "more than 64 behind: at once";
+	int clock = 99, newest = 100;
+	for (int t = 1; t <= 400; ++t)
+	{
+		if ((t % 4) != 0)
+			++newest;
+		clock = ComputeMirrorClock(clock, 1, newest);
+	}
+	EXPECT_EQ(400, newest);
+	EXPECT_EQ(newest + 3, clock) << "300 server tics in 400 of the client's";
+}
+
+// [Kaori-Chani] A new mirror in the wire's state takes its remaining tics less their age, so a
+// first state the server cut short ends on the server's tic.
+TEST(SnapshotAnim, ANewMirrorTakesTheWiresRemainingTics)
+{
+	EXPECT_EQ(1, ComputeNewMirrorTics(2, 1, 0)) << "a +RANDOMIZE first state, cut";
+	EXPECT_EQ(3, ComputeNewMirrorTics(8, 5, 2)) << "less its age";
+	EXPECT_EQ(1, ComputeNewMirrorTics(8, 2, 5)) << "an age past it leaves one tic";
+	EXPECT_EQ(8, ComputeNewMirrorTics(8, 255, 0)) << "unknown on the wire";
+	EXPECT_EQ(-1, ComputeNewMirrorTics(-1, 4, 0)) << "a state that never ends";
+}
+
 // [Kaori-Chani] An actor's own ALWAYSFAST scales its Fast states whatever the skill, and its own
 // NEVERFAST leaves them unless ALWAYSFAST is set too, as AActor::isFast reads them.
 TEST(SnapshotAnim, AnActorsOwnFastFlagsComeBeforeTheSkill)
