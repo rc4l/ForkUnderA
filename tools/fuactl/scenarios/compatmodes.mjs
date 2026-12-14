@@ -73,6 +73,7 @@ export const COMPLVLS = {
 // [Doruk-Aksoy] Ours alone: MBF21's voodoo doll carry, which the MBF21 compatmodes and COMPLVL add to UZDoom's sets.
 export const VOODOO_CARRY = word(COMPATF2, ["FUA_VOODOOCARRY"]);
 export const MBF21_PRESETS = [8, 9];
+const complvlWhose = (level) => (level === "mbf21" ? "UZDoom's with the voodoo carry" : "UZDoom's");
 const withCarry = (want) => ({ ...want, compatflags2: (want.compatflags2 | VOODOO_CARRY) | 0 });
 export const oursPreset = (mode) => (MBF21_PRESETS.includes(mode) ? withCarry(PRESETS[mode]) : PRESETS[mode]);
 export const oursComplvl = (level) => (level === "mbf21" ? withCarry(COMPLVLS[level]) : COMPLVLS[level]);
@@ -151,9 +152,9 @@ export async function compareCases(opts) {
   };
   await run("presets", buildPk3(), judgePresets);
   for (const [level, want] of Object.entries(COMPLVLS))
-    await run(`complvl-${level}`, buildPk3({ complvl: level }), async (c, label) => verdict(label, [judgeFlags(`COMPLVL ${level}`, await readLevel(c), oursComplvl(level))].filter(Boolean), `COMPLVL ${level}`));
+    await run(`complvl-${level}`, buildPk3({ complvl: level }), async (c, label) => verdict(label, [judgeFlags(`COMPLVL ${level}`, await readLevel(c), oursComplvl(level), complvlWhose(level))].filter(Boolean), `COMPLVL ${level}`));
   await run("complvl-base", buildPk3({ complvl: BASE_COMPLVL.lump, defineMap: false }), async (c, label) =>
-    verdict(label, [judgeFlags("COMPLVL on a base map", await readLevel(c), oursComplvl(BASE_COMPLVL.level))].filter(Boolean), "COMPLVL on a base map"));
+    verdict(label, [judgeFlags("COMPLVL on a base map", await readLevel(c), oursComplvl(BASE_COMPLVL.level), complvlWhose(BASE_COMPLVL.level))].filter(Boolean), "COMPLVL on a base map"));
   await run("gameconf-id24", buildPk3({ gameconf: GAMECONF }), async (c, label) => {
     const fault = judgeFlags("an ID24 GAMECONF", await readLevel(c), GAMECONF_FLAGS, "ours alone");
     return fault ? { line: `FAIL ${label}: ${fault}`, failed: 1 } : { line: `PASS ${label}: an ID24 GAMECONF adds only the voodoo carry`, failed: 0 };
