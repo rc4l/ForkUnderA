@@ -190,8 +190,7 @@ jobs:
           macos='**macOS:** the app is unsigned, so Gatekeeper blocks the first launch. After unzipping, run `xattr -dr com.apple.quarantine ForkUnderA.app`.'
 
           if [ "$CHANNEL" = "experimental" ]; then
-            # [rc4l] A rerun finds its own pre-release on its own commit and replaces it, while a
-            # number another build took since this run counted stops it rather than being moved.
+            # [rc4l] A rerun replaces its own pre-release on its own commit, but a number another commit took since stops it rather than being moved.
             taken="$(git ls-remote --tags origin | awk -v r="refs/tags/${VERSION}" '$2 == r || $2 == r "^{}" { sha = $1 } END { print sha }')"
             if [ -n "$taken" ] && [ "$taken" != "$GITHUB_SHA" ]; then
               echo "::error::${VERSION} already names commit ${taken}; run the release again for the next number"

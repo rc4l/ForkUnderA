@@ -131,3 +131,14 @@ TEST(FuaVersion, NullDescribeYieldsEmptyString)
 	FuaVersionTag(nullptr, buf, sizeof buf);
 	EXPECT_STREQ(buf, "");
 }
+
+TEST(FuaVersion, ASeriesNameIsAWordAfterTheNumbers)
+{
+	EXPECT_TRUE(FuaHasSeriesName("v0.3.2.crossplay.0"));
+	EXPECT_TRUE(FuaHasSeriesName("v0.3.2.crossplay.0 on Linux 6.8.0"));
+	EXPECT_FALSE(FuaHasSeriesName("v0.3.2"));
+	EXPECT_FALSE(FuaHasSeriesName("v0.3.2 on Linux 6.8.0"));
+	EXPECT_FALSE(FuaHasSeriesName("v0.3.2-29-gde55d35"));
+	EXPECT_FALSE(FuaHasSeriesName(""));
+	EXPECT_FALSE(FuaHasSeriesName(nullptr));
+}

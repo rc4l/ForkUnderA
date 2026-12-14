@@ -2,6 +2,7 @@
 // Copyright (C) 2026 rc4l
 
 #include "features/net-webrtc/computation/httpresponse_compute.h"
+#include "features/net/computation/httpstatus_compute.h"
 
 #include <cctype>
 #include <cstdlib>
@@ -50,12 +51,57 @@ bool ComputeSplitHttpUrl(const std::string &url, std::string &authority, std::st
 	return !authority.empty();
 }
 
-HttpFileResult ComputeFetchResult(int status)
+bool ComputeFetchTake(FetchProgress &progress, const std::string &arrived, long long maxBytes, std::string &body, HttpFileResult &result)
 {
-	if (status >= 200 && status < 300) return HttpFileResult::Ok;
-	if (status == 404 || status == 410) return HttpFileResult::NotFound;
-	if (status == 503) return HttpFileResult::Busy;
-	return HttpFileResult::HttpError;
+	body.clear();
+	if (progress.haveHead)
+		body = arrived;
+	else
+	{
+		progress.head += arrived;
+		const size_t headEnd = ComputeResponseHeadEnd(progress.head);
+		if (headEnd == std::string::npos)
+		{
+			if (progress.head.size() <= kMaxResponseHead) return true;
+			result = HttpFileResult::NetworkError;
+			return false;
+		}
+		int status = 0;
+		if (!ComputeParseResponseHead(progress.head.substr(0, headEnd), status, progress.contentLength))
+		{
+			result = HttpFileResult::NetworkError;
+			return false;
+		}
+		const HttpFileResult byStatus = zx::net::ComputeHttpStatusResult(status);
+		if (byStatus != HttpFileResult::Ok)
+		{
+			result = byStatus;
+			return false;
+		}
+		body = progress.head.substr(headEnd);
+		progress.head.clear();
+		progress.haveHead = true;
+	}
+	if (maxBytes > 0 && progress.written + static_cast<long long>(body.size()) > maxBytes)
+	{
+		result = HttpFileResult::TooLarge;
+		return false;
+	}
+	progress.written += static_cast<long long>(body.size());
+	return true;
+}
+
+bool ComputeFetchOver(const FetchProgress &progress, bool closed, HttpFileResult &result)
+{
+	if (progress.haveHead && progress.contentLength >= 0 && progress.written >= progress.contentLength)
+	{
+		result = HttpFileResult::Ok;
+		return true;
+	}
+	if (!closed) return false;
+	// [rc4l] A close ends a body only when no Content-Length said how long it is.
+	result = (progress.haveHead && progress.contentLength < 0) ? HttpFileResult::Ok : HttpFileResult::NetworkError;
+	return true;
 }
 
 }} // namespace zx::webrtc

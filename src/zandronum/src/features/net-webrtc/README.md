@@ -34,8 +34,8 @@ registry's WebSocket.
 - `sv_main.cpp`: the `SERVERREGISTRY_WEBRTCOFFER` case, the per-client packet size (`ulMaxPacketSize`,
   `SERVER_GetClientMaxPacketSize`) and its use in `SERVER_CheckClientBuffer`.
 - `features/net-snapshot/capture.cpp`: chunk and room limits per client.
-- `features/federated-server-registry/sv_serverregistry.cpp`: `Tick` each server tick, and the registry exempt
-  from the launcher flood limit, since it asks on browsers' behalf.
+- `features/federated-server-registry/sv_serverregistry.cpp`: `Tick` each server tick, and a launcher query
+  limit for the registry of its own (`kRegistryQueriesAnswered`), since it asks on browsers' behalf.
 - `features/net-transport/recvthread.cpp`: `QueueDatagram`.
 - `features/server-browser/browser.cpp`: `BROWSER_GetServerRegistryHost`, and the download address above.
 - `features/wad-serve/zx_wadserve.cpp`: `ServeAdopted`.
@@ -49,7 +49,7 @@ registry's WebSocket.
 - `computation/signal_compute.{h,cpp}`: the WebSocket framing between browser and registry.
 - `computation/stun_compute.{h,cpp}`: the registry's STUN binding answer.
 - `computation/webrtcpolicy_compute.{h,cpp}`: ports, packet cap, socket URL, routing, stand-in addresses,
-  rate windows and offer trimming.
-- `computation/httpresponse_compute.{h,cpp}`: reading wad-serve's answer in a browser.
+  rate windows, address keys and offer trimming.
+- `computation/httpresponse_compute.{h,cpp}`: reading wad-serve's answer in a browser, step by step.
 - Each is tested by its `_test.cpp`. libdatachannel and datachannel-wasm are submodules in `deps/`
   (`src/zandronum/ZxWebRtc.cmake`); the browser build's OpenSSL comes from `tools/web/openssl.sh`.

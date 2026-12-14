@@ -5,6 +5,8 @@
 
 #include "features/net-webrtc/computation/webrtcpolicy_compute.h"
 
+#include <cstring>
+
 using namespace zx::webrtc;
 
 TEST(WebRtcPolicy, PutsTheListenerTenThousandAboveTheGamePort)
@@ -114,4 +116,49 @@ TEST(WebRtcPolicy, TrimsAnOffersMdnsCandidates)
 		"a=candidate:2 1 udp 1686052607 203.0.113.7 54321 typ srflx raddr 0.0.0.0 rport 0\r\n"
 		"a=end-of-candidates", ComputeTrimOffer(sdp));
 	EXPECT_EQ("a=x.local \n", ComputeTrimOffer("a=x.local \n"));
+}
+
+TEST(WebRtcPolicy, KnowsALauncherReplyByItsFirstLong)
+{
+	EXPECT_TRUE(ComputeIsLauncherReply(kServerLauncherChallenge));
+	EXPECT_TRUE(ComputeIsLauncherReply(kServerLauncherSegmented));
+	EXPECT_TRUE(ComputeIsLauncherReply(kServerLauncherIgnoring));
+	EXPECT_TRUE(ComputeIsLauncherReply(kServerLauncherBanned));
+	EXPECT_FALSE(ComputeIsLauncherReply(kLauncherServerChallenge));
+	EXPECT_FALSE(ComputeIsLauncherReply(-1));
+}
+
+TEST(WebRtcPolicy, ReadsTheFirstLongLeastSignificantByteFirst)
+{
+	const unsigned char challenge[] = { 0x77, 0x5D, 0x56, 0x00, 0xAA };
+	EXPECT_EQ(kServerLauncherChallenge, ComputeFirstLong(challenge, sizeof challenge));
+	const unsigned char high[] = { 0xFE, 0xFF, 0xFF, 0xFF };
+	EXPECT_EQ(-2, ComputeFirstLong(high, sizeof high));
+	EXPECT_EQ(-1, ComputeFirstLong(challenge, 3));
+	EXPECT_EQ(-1, ComputeFirstLong(nullptr, 8));
+}
+
+TEST(WebRtcPolicy, KeysAnAddressByFamilyBytesAndPort)
+{
+	const unsigned char v4[4] = { 10, 0, 0, 1 };
+	unsigned char v6[16] = {};
+	v6[15] = 1;
+	EXPECT_EQ(std::string("4\x0a\x00\x00\x01\x34\x12", 7), ComputePeerKey(false, v4, 0x1234));
+	EXPECT_EQ(19u, ComputePeerKey(true, v6, 0x1234).size());
+	EXPECT_NE(ComputePeerKey(false, v4, 0x1234), ComputePeerKey(false, v4, 0x1235));
+	EXPECT_NE(ComputePeerKey(true, v6, 0x1234).substr(0, 1), ComputePeerKey(false, v4, 0x1234).substr(0, 1));
+}
+
+TEST(WebRtcPolicy, CountsAnIPv6AddressByItsBytesFoldedToFour)
+{
+	const unsigned char v4[4] = { 192, 168, 1, 81 };
+	unsigned char out[4] = { 9, 9, 9, 9 };
+	ComputeCountedAddress(false, v4, out);
+	EXPECT_EQ(0, memcmp(v4, out, 4));
+
+	unsigned char v6[16] = {};
+	v6[0] = 0x20; v6[1] = 0x01; v6[4] = 0x0F; v6[15] = 0x01;
+	ComputeCountedAddress(true, v6, out);
+	const unsigned char folded[4] = { 0x20 ^ 0x0F, 0x01, 0x00, 0x01 };
+	EXPECT_EQ(0, memcmp(folded, out, 4));
 }

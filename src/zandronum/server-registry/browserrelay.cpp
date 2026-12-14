@@ -25,15 +25,14 @@ using namespace zx::webrtc;
 
 static_assert(kLauncherServerChallenge == LAUNCHER_SERVER_CHALLENGE, "the browser route's launcher query is networkshared.h's");
 static_assert(kLauncherRegistryChallenge == LAUNCHER_SERVERREGISTRY_CHALLENGE, "the browser route's list query is networkshared.h's");
+static_assert(kServerLauncherChallenge == SERVER_LAUNCHER_CHALLENGE && kServerLauncherSegmented == SERVER_LAUNCHER_CHALLENGE_SEGMENTED
+	&& kServerLauncherIgnoring == SERVER_LAUNCHER_IGNORING && kServerLauncherBanned == SERVER_LAUNCHER_BANNED, "the launcher replies passed back are networkshared.h's");
 
 // [rc4l] Browsers connected at once, past which a new one is closed at the door.
 const size_t kMaxBrowsers = 1024;
 // [rc4l] Launcher queries one browser may have relayed per window, room for a refresh of a long list.
 const unsigned kRelayPerBrowser = 600;
 const unsigned kRelayBrowserWindowMs = 30000;
-// [rc4l] Launcher queries relayed to one server per second, from every browser together, since the server lets the registry past its own per-address limit.
-const unsigned kRelayPerServer = 20;
-const unsigned kRelayServerWindowMs = 1000;
 // [rc4l] How long a browser waits on a server's launcher reply, and on its answer to an offer.
 const long long kReplyWaitMs = 4000;
 const long long kOfferWaitMs = 15000;
@@ -139,16 +138,10 @@ void HandleOffer(uint32_t connection, const SignalMessage &message)
 {
 	NETADDRESS_s server;
 	if (!ComputeIsNumericAddress(message.address) || !server.LoadFromString(message.address.c_str()) || !SERVERREGISTRY_IsListed(server))
-	{
-		printf("-> Browser %u: an offer for %s, which is not a listed server.\n", connection, message.address.c_str());
 		return;
-	}
 	// [rc4l] A server reads a string of at most MAX_NETWORK_STRING, so a longer offer could only arrive cut short.
 	if (message.body.size() >= MAX_NETWORK_STRING)
-	{
-		printf("-> Browser %u: an offer of %u bytes, too long to relay.\n", connection, static_cast<unsigned>(message.body.size()));
 		return;
-	}
 	unsigned waiting = 0;
 	for (const auto &offer : g_offers)
 		if (offer.second.connection == connection) ++waiting;
@@ -163,7 +156,6 @@ void HandleOffer(uint32_t connection, const SignalMessage &message)
 	g_offerBuffer.ByteStream.WriteLong(static_cast<LONG>(id));
 	g_offerBuffer.ByteStream.WriteString(message.body.c_str());
 	NETWORK_LaunchPacket(&g_offerBuffer, server);
-	printf("-> Browser %u: an offer relayed to %s.\n", connection, g_offers[id].server.c_str());
 }
 
 void OnMessage(uint32_t connection, const rtc::binary &data)
@@ -207,7 +199,8 @@ std::mutex &RELAY_Mutex( )
 
 bool RELAY_Start( unsigned short port, const char *pszBindAddress )
 {
-	rtc::InitLogger( rtc::LogLevel::Warning );
+	// [rc4l] Off, since anyone can reach this port and libdatachannel logs each bad request, which would let them fill the log.
+	rtc::InitLogger( rtc::LogLevel::None );
 	rtc::WebSocketServer::Configuration config;
 	config.port = port;
 	config.enableTls = false;
@@ -243,11 +236,7 @@ void RELAY_SendToBrowser( uint32_t connection, const unsigned char *bytes, int l
 
 bool RELAY_ForwardServerReply( const NETADDRESS_s &from, const unsigned char *raw, int length, long lFirstLong )
 {
-	if ( g_waiting.empty( ))
-		return false;
-	const bool bLauncherReply = ( lFirstLong == SERVER_LAUNCHER_CHALLENGE ) || ( lFirstLong == SERVER_LAUNCHER_CHALLENGE_SEGMENTED )
-		|| ( lFirstLong == SERVER_LAUNCHER_IGNORING ) || ( lFirstLong == SERVER_LAUNCHER_BANNED );
-	if ( bLauncherReply == false )
+	if ( g_waiting.empty( ) || ( ComputeIsLauncherReply( static_cast<int32_t>( lFirstLong )) == false ))
 		return false;
 	const std::map<std::string, std::vector<Waiting>>::iterator found = g_waiting.find( Key( from ));
 	if ( found == g_waiting.end( ))
@@ -280,7 +269,6 @@ void RELAY_ServerAnswered( const NETADDRESS_s &from, uint32_t offerId, const cha
 	message.requestId = found->second.browserRequest;
 	message.body = pszSdp;
 	SendSignal( found->second.connection, message );
-	printf( "-> Browser %u: %s answered its offer.\n", found->second.connection, found->second.server.c_str( ));
 	g_offers.erase( found );
 }
 

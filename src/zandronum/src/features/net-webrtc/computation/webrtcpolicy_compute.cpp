@@ -75,6 +75,38 @@ bool ComputeTakeRelayToken(RelayWindow &window, long long nowMs, unsigned limit,
 	return true;
 }
 
+bool ComputeIsLauncherReply(int32_t firstLong)
+{
+	return firstLong == kServerLauncherChallenge || firstLong == kServerLauncherSegmented
+		|| firstLong == kServerLauncherIgnoring || firstLong == kServerLauncherBanned;
+}
+
+int32_t ComputeFirstLong(const unsigned char *bytes, size_t length)
+{
+	if (bytes == nullptr || length < 4) return -1;
+	return static_cast<int32_t>(bytes[0] | (bytes[1] << 8) | (bytes[2] << 16) | (static_cast<uint32_t>(bytes[3]) << 24));
+}
+
+std::string ComputePeerKey(bool isIPv6, const unsigned char *ip, uint16_t port)
+{
+	std::string key(1, isIPv6 ? '6' : '4');
+	key.append(reinterpret_cast<const char *>(ip), isIPv6 ? 16 : 4);
+	key.push_back(static_cast<char>(port & 0xFF));
+	key.push_back(static_cast<char>(port >> 8));
+	return key;
+}
+
+void ComputeCountedAddress(bool isIPv6, const unsigned char *ip, unsigned char out[4])
+{
+	if (!isIPv6)
+	{
+		memcpy(out, ip, 4);
+		return;
+	}
+	memset(out, 0, 4);
+	for (int i = 0; i < 16; ++i) out[i % 4] ^= ip[i];
+}
+
 bool ComputeIsNumericAddress(const std::string &text)
 {
 	if (text.empty()) return false;

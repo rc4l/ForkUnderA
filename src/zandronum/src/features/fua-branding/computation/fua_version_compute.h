@@ -23,6 +23,9 @@ namespace zx
 // [rc4l] A tag with a series name after its numbers (v0.3.2.crossplay.0) is an experimental release, and "-0-g<hash>" is the tagged commit itself.
 bool FuaIsStableBuild(const char *describe);
 
+// [rc4l] Whether a word follows the numbers of `version` after a dot (its first character, the 'v', skipped), the name of an experimental series as in v0.3.2.crossplay.0.
+bool FuaHasSeriesName(const char *version);
+
 // [rc4l] Copies just the version tag out of `describe` ("v0.1.19-29-gde55d35" -> "v0.1.19") into
 // `out`, always NUL-terminated. When there is no recognisable tag the output is the whole input
 // (truncated to fit), so the line still shows something useful rather than going blank on a build

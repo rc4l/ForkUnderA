@@ -509,7 +509,47 @@ void TransferThread(zx_socket_t sock, unsigned long address)
 	}
 }
 
-void Admit(zx_socket_t sock, unsigned long address);
+// [rc4l] A connection served if a slot is free for it and for address, or else told when to come back.
+void Admit(zx_socket_t sock, unsigned long address)
+{
+	bool admitted = false;
+	int retryAfter = 0;
+	{
+		std::lock_guard<std::mutex> lock(g_mutex);
+		const int fromThisAddress = g_activeByAddress.count(address)
+			? g_activeByAddress[address] : 0;
+
+		admitted = zx::ComputeAdmitTransfer(g_activeTotal, g_config.slots, fromThisAddress,
+			g_config.perAddress);
+
+		if (admitted)
+		{
+			g_activeTotal++;
+			g_activeByAddress[address]++;
+		}
+		else
+		{
+			g_transfersRefused++;
+			retryAfter = zx::ComputeRetryAfterSeconds(g_activeTotal, g_config.slots,
+				kTypicalTransferSeconds);
+		}
+	}
+
+	if (!admitted)
+	{
+		// Answered inline rather than on a thread: spawning one to say "come back later" would
+		// undo the cap that produced the answer. The short send timeout bounds the delay this
+		// can add to the accept loop.
+		SetTimeout(sock, SO_SNDTIMEO, 2000);
+		char retryHeader[64];
+		std::snprintf(retryHeader, sizeof retryHeader, "Retry-After: %d\r\n", retryAfter);
+		SendShortResponse(sock, 503, retryHeader, "all download slots are busy\n");
+		CloseGracefully(sock, 200);
+		return;
+	}
+
+	std::thread(TransferThread, sock, address).detach();
+}
 
 void ListenThread()
 {
@@ -545,50 +585,6 @@ void ListenThread()
 		}
 
 		Admit(sock, static_cast<unsigned long>(peer.sin_addr.s_addr));
-	}
-}
-
-// [rc4l] A connection served if a slot is free for it and for address, or else told when to come back.
-void Admit(zx_socket_t sock, unsigned long address)
-{
-	{
-		bool admitted = false;
-		int retryAfter = 0;
-		{
-			std::lock_guard<std::mutex> lock(g_mutex);
-			const int fromThisAddress = g_activeByAddress.count(address)
-				? g_activeByAddress[address] : 0;
-
-			admitted = zx::ComputeAdmitTransfer(g_activeTotal, g_config.slots, fromThisAddress,
-				g_config.perAddress);
-
-			if (admitted)
-			{
-				g_activeTotal++;
-				g_activeByAddress[address]++;
-			}
-			else
-			{
-				g_transfersRefused++;
-				retryAfter = zx::ComputeRetryAfterSeconds(g_activeTotal, g_config.slots,
-					kTypicalTransferSeconds);
-			}
-		}
-
-		if (!admitted)
-		{
-			// Answered inline rather than on a thread: spawning one to say "come back later" would
-			// undo the cap that produced the answer. The short send timeout bounds the delay this
-			// can add to the accept loop.
-			SetTimeout(sock, SO_SNDTIMEO, 2000);
-			char retryHeader[64];
-			std::snprintf(retryHeader, sizeof retryHeader, "Retry-After: %d\r\n", retryAfter);
-			SendShortResponse(sock, 503, retryHeader, "all download slots are busy\n");
-			CloseGracefully(sock, 200);
-			return;
-		}
-
-		std::thread(TransferThread, sock, address).detach();
 	}
 }
 

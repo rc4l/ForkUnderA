@@ -15,6 +15,7 @@
 
 #include "features/net/zx_httpfile.h"
 #include "features/net/zx_curlexit.h"   // [Doruk-Aksoy] BeginCurlFetch
+#include "features/net/computation/httpstatus_compute.h"   // [rc4l] ComputeHttpStatusResult
 
 namespace zx
 {
@@ -216,15 +217,8 @@ HttpFileResult HttpGetToFile(const char *url, const char *destPath, long long ma
 			else
 				result = HttpFileResult::Ok;
 		}
-		else if (status == 404 || status == 410)
-			result = HttpFileResult::NotFound;
-		// [rc4l] Distinct from HttpError on purpose: 503 means the host HAS the file and is out of
-		// capacity, so moving to the next mirror throws away the one source certain to have it. A
-		// ZandroX server answers this when every download slot is busy.
-		else if (status == 503)
-			result = HttpFileResult::Busy;
 		else if (status >= 400)
-			result = HttpFileResult::HttpError;
+			result = zx::net::ComputeHttpStatusResult(static_cast<int>(status));
 		else if (rc == CURLE_WRITE_ERROR)
 			result = HttpFileResult::WriteFailed;
 		else

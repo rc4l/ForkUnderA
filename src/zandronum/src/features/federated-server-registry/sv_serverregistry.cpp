@@ -85,6 +85,7 @@
 #include "features/net-session/netrole.h"
 #include "features/handoff/seam.h"   // [rc4l] ZX_SEAM, where the netcode runs
 #include "features/net-webrtc/zx_webrtc.h"   // [rc4l] Tick, which sends browser answers and closes what ended
+#include "features/net-webrtc/computation/webrtcpolicy_compute.h"   // [rc4l] the registry's own launcher query limit
 
 // [rc4l] Its own switch, not `developer`, so turning on LAN tracing does not also unleash every other
 // subsystem's developer chatter. Off by default; when on, the server logs each announce it sends and
@@ -142,6 +143,9 @@ static	USHORT				g_usServerRegistryPort;
 
 // [rc4l] Launcher queries answered from one address within sv_queryignoretime, so players sharing an address each see the server.
 CVAR( Int, sv_fua_queriesperaddress, 4, CVAR_ARCHIVE|CVAR_NOSETBYACS )
+
+// [rc4l] features/net-webrtc: launcher queries answered from our registry in the current window, which it relays for browsers.
+static	zx::webrtc::RelayWindow	g_RegistryQueries;
 
 // List of IP address that this server has been queried by recently.
 static	STORED_QUERY_IP_s	g_StoredQueryIPs[MAX_STORED_QUERY_IPS];
@@ -927,8 +931,12 @@ void SERVER_SERVERREGISTRY_SendServerInfo( NETADDRESS_s Address, ULONG ulFlags, 
 	// Let's just use the server registry buffer! It gets cleared again when we need it anyway!
 	g_ServerRegistryBuffer.Clear();
 
-	// [rc4l] features/net-webrtc: our registry relays browsers' queries and limits them itself, so its own address is never held to the per-address limit.
-	if (( bBroadcasting == false ) && ( SERVER_SERVERREGISTRY_IsAddress( Address ) == false ))
+	// [rc4l] features/net-webrtc: our registry relays every browser's queries, more than the per-address limit lets one address ask, so it has a limit of its own and a query past it goes unanswered.
+	const bool bFromRegistry = ( bBroadcasting == false ) && SERVER_SERVERREGISTRY_IsAddress( Address );
+	if ( bFromRegistry && ( zx::webrtc::ComputeTakeRelayToken( g_RegistryQueries, I_MSTime( ), zx::webrtc::kRegistryQueriesAnswered, zx::webrtc::kRelayServerWindowMs ) == false ))
+		return;
+
+	if (( bBroadcasting == false ) && ( bFromRegistry == false ))
 	{
 		// First, check to see if we've been queried by this address recently.
 		// [rc4l] Counted rather than found, so each of a few players behind one address is answered.

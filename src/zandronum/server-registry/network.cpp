@@ -62,7 +62,7 @@
 #include "network.h"
 #include "browserrelay.h"
 #include "features/net-webrtc/computation/stun_compute.h"
-#include "features/net/computation/v6mapped_compute.h"
+#include "features/net-webrtc/computation/webrtcpolicy_compute.h"   // [rc4l] ComputeFirstLong
 
 //*****************************************************************************
 //	VARIABLES
@@ -284,37 +284,12 @@ static bool network_AnswerStun( SOCKET socket, const sockaddr_storage &socketFro
 {
 	if ( !zx::webrtc::ComputeIsStunBindingRequest( g_ucHuffmanBuffer, static_cast<size_t>( numBytes )))
 		return false;
-	unsigned char ip[16];
-	size_t ipLength = 0;
-	unsigned short port = 0;
-	int fromLength = 0;
-	if ( socketFrom.ss_family == AF_INET )
-	{
-		const sockaddr_in &from = reinterpret_cast<const sockaddr_in &>( socketFrom );
-		memcpy( ip, &from.sin_addr, 4 );
-		ipLength = 4;
-		port = ntohs( from.sin_port );
-		fromLength = sizeof( sockaddr_in );
-	}
-	else
-	{
-		const sockaddr_in6 &from = reinterpret_cast<const sockaddr_in6 &>( socketFrom );
-		const unsigned char *sixteen = reinterpret_cast<const unsigned char *>( &from.sin6_addr );
-		if ( zx::IsV4MappedV6( sixteen ))
-		{
-			zx::ExtractMappedV4( sixteen, ip );
-			ipLength = 4;
-		}
-		else
-		{
-			memcpy( ip, sixteen, 16 );
-			ipLength = 16;
-		}
-		port = ntohs( from.sin6_port );
-		fromLength = sizeof( sockaddr_in6 );
-	}
+	NETADDRESS_s from;
+	from.LoadFromSocketAddress( reinterpret_cast<const sockaddr &>( socketFrom ));
+	const int fromLength = ( socketFrom.ss_family == AF_INET ) ? sizeof( sockaddr_in ) : sizeof( sockaddr_in6 );
 	unsigned char response[zx::webrtc::kStunMaxResponse];
-	const size_t length = zx::webrtc::ComputeStunBindingResponse( g_ucHuffmanBuffer, static_cast<size_t>( numBytes ), ip, ipLength, port, response, sizeof( response ));
+	const size_t length = zx::webrtc::ComputeStunBindingResponse( g_ucHuffmanBuffer, static_cast<size_t>( numBytes ),
+		from.bIsIPv6 ? from.abIP6 : from.abIP, from.bIsIPv6 ? 16 : 4, ntohs( from.usPort ), response, sizeof( response ));
 	if ( length > 0 )
 		sendto( socket, reinterpret_cast<const char *>( response ), static_cast<int>( length ), 0, reinterpret_cast<const sockaddr *>( &socketFrom ), fromLength );
 	return true;
@@ -412,9 +387,7 @@ long NETWORK_DecodeFirstLong( const unsigned char *bytes, int length )
 	if ( length <= 0 )
 		return -1;
 	HUFFMAN_Decode( bytes, decoded, length, &numDecodedBytes );
-	if ( numDecodedBytes < 4 )
-		return -1;
-	return static_cast<long>( static_cast<int>( decoded[0] | ( decoded[1] << 8 ) | ( decoded[2] << 16 ) | ( static_cast<unsigned>( decoded[3] ) << 24 )));
+	return zx::webrtc::ComputeFirstLong( decoded, ( numDecodedBytes > 0 ) ? static_cast<size_t>( numDecodedBytes ) : 0 );
 }
 
 //*****************************************************************************

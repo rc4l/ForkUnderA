@@ -34,16 +34,18 @@ const char *FindDescribeSuffix(const char *s)
 	return found;
 }
 
-// [rc4l] Whether a word follows the version's numbers after a dot, the name of an experimental series as in v0.3.2.crossplay.0.
-bool HasSeriesName(const char *s)
+}
+
+bool FuaHasSeriesName(const char *version)
 {
-	for (++s; (*s >= '0' && *s <= '9') || *s == '.'; ++s)
+	if (version == nullptr || version[0] == '\0')
+		return false;
+	for (const char *s = version + 1; (*s >= '0' && *s <= '9') || *s == '.'; ++s)
 	{
 		if (*s == '.' && std::isalpha(static_cast<unsigned char>(s[1])))
 			return true;
 	}
 	return false;
-}
 }
 
 bool FuaIsStableBuild(const char *describe)
@@ -59,7 +61,7 @@ bool FuaIsStableBuild(const char *describe)
 		return false;
 
 	// [rc4l] An experimental release is tagged as a stable one is, so its series name is what marks it.
-	if (HasSeriesName(describe))
+	if (FuaHasSeriesName(describe))
 		return false;
 
 	// [rc4l] The build stamps a long describe, which names the tagged commit itself "-0-g<hash>".

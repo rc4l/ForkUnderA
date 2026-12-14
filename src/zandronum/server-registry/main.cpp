@@ -54,6 +54,7 @@
 #include "network.h"
 #include "main.h"
 #include "browserrelay.h"
+#include "features/net-webrtc/computation/webrtcpolicy_compute.h"   // [rc4l] ComputeFirstLong
 // [rc4l] Who may be introduced to whom, and why a refusal is answered rather than dropped.
 #include "features/server-hosting/computation/punchbroker_compute.h"
 #include "features/federated-server-registry/computation/reachcookie_compute.h"
@@ -1268,13 +1269,14 @@ int main( int argc, char **argv )
 	std::cerr << "Port: " << DEFAULT_SERVERREGISTRY_PORT << std::endl << std::endl;
 
 	// Initialize the network system.
-	NETWORK_Construct( DEFAULT_SERVERREGISTRY_PORT, ( ( argc >= 4 ) && ( stricmp ( argv[2], "-useip" ) == 0 ) ) ? argv[3] : NULL );
+	const char *pszBindAddress = (( argc >= 4 ) && ( stricmp ( argv[2], "-useip" ) == 0 )) ? argv[3] : NULL;
+	NETWORK_Construct( DEFAULT_SERVERREGISTRY_PORT, pszBindAddress );
 
 	// Initialize the message buffer we send messages to the launcher in.
 	g_MessageBuffer.Init ( MAX_UDP_PACKET, BUFFERTYPE_WRITE );
 
 	// [rc4l] features/net-webrtc: browsers reach us on the same port number over TCP, through the HTTPS proxy in front.
-	RELAY_Start( DEFAULT_SERVERREGISTRY_PORT, ( ( argc >= 4 ) && ( stricmp ( argv[2], "-useip" ) == 0 ) ) ? argv[3] : NULL );
+	RELAY_Start( DEFAULT_SERVERREGISTRY_PORT, pszBindAddress );
 
 	// Initialize the bans subsystem.
 	std::cerr << "Initializing ban list...\n";
@@ -1299,11 +1301,11 @@ int main( int argc, char **argv )
 
 	while ( 1 )
 	{
-		g_lCurrentTime = I_GetTime( );
 		I_DoSelect( );
 
 		// [rc4l] features/net-webrtc: browsers' WebSocket threads take turns with this loop, which holds the lock whenever it is not waiting.
 		std::unique_lock<std::mutex> relayLock( RELAY_Mutex( ));
+		g_lCurrentTime = I_GetTime( );
 		while ( NETWORK_GetPackets( ))
 		{
 			// Set up our byte stream.
@@ -1315,7 +1317,7 @@ int main( int argc, char **argv )
 			int rawLength = 0;
 			const unsigned char *raw = NETWORK_GetRawPacket( rawLength );
 			const NETBUFFER_s *message = NETWORK_GetNetworkMessageBuffer( );
-			const long lFirstLong = ( message->ulCurrentSize >= 4 ) ? static_cast<long>( static_cast<int>( message->pbData[0] | ( message->pbData[1] << 8 ) | ( message->pbData[2] << 16 ) | ( static_cast<unsigned>( message->pbData[3] ) << 24 ))) : -1;
+			const long lFirstLong = zx::webrtc::ComputeFirstLong( message->pbData, message->ulCurrentSize );
 			if ( RELAY_ForwardServerReply( NETWORK_GetFromAddress( ), raw, rawLength, lFirstLong ))
 				continue;
 

@@ -43,16 +43,80 @@ TEST(HttpResponse, RefusesWhatIsNotHttp)
 	EXPECT_FALSE(ComputeParseResponseHead("HTTP/1.1 2x0 OK\r\n\r\n", status, length));
 }
 
-TEST(HttpResponse, ReadsAStatusAsADownloadResult)
+TEST(HttpResponse, TakesAHeadInPiecesThenItsBody)
 {
-	EXPECT_EQ(HttpFileResult::Ok, ComputeFetchResult(200));
-	EXPECT_EQ(HttpFileResult::Ok, ComputeFetchResult(206));
-	EXPECT_EQ(HttpFileResult::NotFound, ComputeFetchResult(404));
-	EXPECT_EQ(HttpFileResult::NotFound, ComputeFetchResult(410));
-	EXPECT_EQ(HttpFileResult::Busy, ComputeFetchResult(503));
-	EXPECT_EQ(HttpFileResult::HttpError, ComputeFetchResult(500));
-	EXPECT_EQ(HttpFileResult::HttpError, ComputeFetchResult(199));
-	EXPECT_EQ(HttpFileResult::HttpError, ComputeFetchResult(300));
+	FetchProgress progress;
+	std::string body;
+	HttpFileResult result = HttpFileResult::Cancelled;
+	ASSERT_TRUE(ComputeFetchTake(progress, "HTTP/1.1 200 OK\r\nContent-Len", 0, body, result));
+	EXPECT_TRUE(body.empty());
+	EXPECT_FALSE(ComputeFetchOver(progress, false, result));
+	ASSERT_TRUE(ComputeFetchTake(progress, "gth: 5\r\n\r\nab", 0, body, result));
+	EXPECT_EQ("ab", body);
+	EXPECT_TRUE(progress.haveHead);
+	EXPECT_EQ(5, progress.contentLength);
+	EXPECT_FALSE(ComputeFetchOver(progress, false, result));
+	ASSERT_TRUE(ComputeFetchTake(progress, "cde", 0, body, result));
+	EXPECT_EQ("cde", body);
+	EXPECT_EQ(HttpFileResult::Cancelled, result);		// untouched while the download goes on
+	ASSERT_TRUE(ComputeFetchOver(progress, false, result));
+	EXPECT_EQ(HttpFileResult::Ok, result);
+}
+
+TEST(HttpResponse, GivesUpOnAHeadThatNeverEnds)
+{
+	FetchProgress progress;
+	std::string body;
+	HttpFileResult result = HttpFileResult::Ok;
+	ASSERT_TRUE(ComputeFetchTake(progress, std::string(kMaxResponseHead, 'x'), 0, body, result));
+	EXPECT_FALSE(ComputeFetchTake(progress, "x", 0, body, result));
+	EXPECT_EQ(HttpFileResult::NetworkError, result);
+}
+
+TEST(HttpResponse, StopsOnABadHeadOrAFailingStatus)
+{
+	FetchProgress progress;
+	std::string body;
+	HttpFileResult result = HttpFileResult::Ok;
+	EXPECT_FALSE(ComputeFetchTake(progress, "SPDY 200\r\n\r\n", 0, body, result));
+	EXPECT_EQ(HttpFileResult::NetworkError, result);
+
+	FetchProgress missing;
+	EXPECT_FALSE(ComputeFetchTake(missing, "HTTP/1.1 404 Not Found\r\n\r\n", 0, body, result));
+	EXPECT_EQ(HttpFileResult::NotFound, result);
+}
+
+TEST(HttpResponse, StopsABodyPastTheCap)
+{
+	FetchProgress progress;
+	std::string body;
+	HttpFileResult result = HttpFileResult::Ok;
+	ASSERT_TRUE(ComputeFetchTake(progress, "HTTP/1.1 200 OK\r\n\r\nabc", 4, body, result));
+	EXPECT_EQ(3, progress.written);
+	EXPECT_FALSE(ComputeFetchTake(progress, "de", 4, body, result));
+	EXPECT_EQ(HttpFileResult::TooLarge, result);
+}
+
+TEST(HttpResponse, AClosedChannelEndsOnlyABodyOfNoStatedLength)
+{
+	HttpFileResult result = HttpFileResult::Cancelled;
+	FetchProgress open;
+	open.haveHead = true;
+	open.written = 7;
+	ASSERT_TRUE(ComputeFetchOver(open, true, result));
+	EXPECT_EQ(HttpFileResult::Ok, result);
+
+	FetchProgress cutShort;
+	cutShort.haveHead = true;
+	cutShort.contentLength = 10;
+	cutShort.written = 7;
+	ASSERT_TRUE(ComputeFetchOver(cutShort, true, result));
+	EXPECT_EQ(HttpFileResult::NetworkError, result);
+
+	FetchProgress noHead;
+	result = HttpFileResult::Cancelled;
+	ASSERT_TRUE(ComputeFetchOver(noHead, true, result));
+	EXPECT_EQ(HttpFileResult::NetworkError, result);
 }
 
 TEST(HttpResponse, ReadsALastHeaderWithNoLineEnd)

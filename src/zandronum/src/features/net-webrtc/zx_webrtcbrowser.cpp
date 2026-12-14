@@ -72,11 +72,7 @@ std::vector<std::function<void()>> g_tasks;
 
 std::string PeerKey(const NETADDRESS_s &address)
 {
-	std::string key(1, address.bIsIPv6 ? '6' : '4');
-	if (address.bIsIPv6) key.append(reinterpret_cast<const char *>(address.abIP6), 16);
-	else key.append(reinterpret_cast<const char *>(address.abIP), 4);
-	key.append(reinterpret_cast<const char *>(&address.usPort), sizeof address.usPort);
-	return key;
+	return ComputePeerKey(address.bIsIPv6, address.bIsIPv6 ? address.abIP6 : address.abIP, address.usPort);
 }
 
 void Hold(std::vector<std::string> &held, const std::string &bytes)
@@ -194,7 +190,6 @@ void Connected(const std::string &key, uint32_t requestId)
 {
 	Server *server = Live(key, requestId);
 	if (server == nullptr || !server->game) return;
-	Printf("WebRTC: connected to %s.\n", server->address.ToString());
 	for (const std::string &bytes : server->held)
 		server->game->send(reinterpret_cast<const std::byte *>(bytes.data()), bytes.size());
 	server->held.clear();
@@ -254,7 +249,6 @@ Server *ServerFor(const NETADDRESS_s &address)
 			s->failed = true;
 		}
 	});
-	Printf("WebRTC: asking %s to let this browser in.\n", address.ToString());
 	return &server;
 }
 
@@ -341,8 +335,9 @@ HttpFileResult FetchFromServer(const NETADDRESS_s &server, const std::string &pa
 	HttpFileProgressProc onProgress, void *user)
 {
 	const std::shared_ptr<Fetch> fetch = std::make_shared<Fetch>();
-	const std::string request = "GET " + path + " HTTP/1.1\r\nHost: " + server.ToString() + "\r\nConnection: close\r\n\r\n";
-	RunOnMain([fetch, server, request]() {
+	RunOnMain([fetch, server, path]() {
+		// [rc4l] Built here, since ToString's buffer belongs to the main thread and this is called from a download's own.
+		const std::string request = "GET " + path + " HTTP/1.1\r\nHost: " + server.ToString() + "\r\nConnection: close\r\n\r\n";
 		Server *s = ServerFor(server);
 		std::lock_guard<std::mutex> lock(fetch->mutex);
 		if (s == nullptr)
@@ -379,9 +374,7 @@ HttpFileResult FetchFromServer(const NETADDRESS_s &server, const std::string &pa
 	FILE *out = fopen(destPath, "wb");
 	if (out == nullptr) return HttpFileResult::WriteFailed;
 	HttpFileResult result = HttpFileResult::NetworkError;
-	std::string head;
-	bool haveHead = false;
-	long long contentLength = -1, written = 0;
+	FetchProgress progress;
 	for (;;)
 	{
 		std::string chunk;
@@ -393,35 +386,14 @@ HttpFileResult FetchFromServer(const NETADDRESS_s &server, const std::string &pa
 			closed = fetch->closed;
 		}
 		if (chunk.empty() && !closed) break;
-		if (!haveHead)
+		std::string body;
+		if (!ComputeFetchTake(progress, chunk, maxBytes, body, result)) break;
+		if (!body.empty())
 		{
-			head += chunk;
-			chunk.clear();
-			const size_t headEnd = ComputeResponseHeadEnd(head);
-			if (headEnd != std::string::npos)
-			{
-				int status = 0;
-				if (!ComputeParseResponseHead(head.substr(0, headEnd), status, contentLength)) break;
-				result = ComputeFetchResult(status);
-				if (result != HttpFileResult::Ok) break;
-				result = HttpFileResult::NetworkError;
-				chunk = head.substr(headEnd);
-				haveHead = true;
-			}
+			if (fwrite(body.data(), 1, body.size(), out) != body.size()) { result = HttpFileResult::WriteFailed; break; }
+			if (onProgress != nullptr && !onProgress(user, progress.written, progress.contentLength)) { result = HttpFileResult::Cancelled; break; }
 		}
-		if (!chunk.empty())
-		{
-			if (maxBytes > 0 && written + static_cast<long long>(chunk.size()) > maxBytes) { result = HttpFileResult::TooLarge; break; }
-			if (fwrite(chunk.data(), 1, chunk.size(), out) != chunk.size()) { result = HttpFileResult::WriteFailed; break; }
-			written += static_cast<long long>(chunk.size());
-			if (onProgress != nullptr && !onProgress(user, written, contentLength)) { result = HttpFileResult::Cancelled; break; }
-		}
-		if (haveHead && contentLength >= 0 && written >= contentLength) { result = HttpFileResult::Ok; break; }
-		if (closed)
-		{
-			if (haveHead && contentLength < 0) result = HttpFileResult::Ok;
-			break;
-		}
+		if (ComputeFetchOver(progress, closed, result)) break;
 	}
 	fclose(out);
 	if (result != HttpFileResult::Ok) remove(destPath);

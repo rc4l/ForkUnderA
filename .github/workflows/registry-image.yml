@@ -105,9 +105,7 @@ jobs:
             fi
             publish=true
           elif [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] && [ "${GITHUB_REF_NAME}" != "${DEFAULT_BRANCH}" ]; then
-            # [rc4l] Dispatched from a non-default branch: automatically experimental, named
-            # <newest stable it holds>.<series>.<number> as the engine's are, so it can never touch
-            # the stable line and every build keeps its own image.
+            # [rc4l] A dispatch from another branch is experimental, named <newest stable>.<series>.<number> as the engine's are, so it never touches the stable line.
             version="$(bash tools/experimental-version.sh server-registry-v "${SERIES:-$GITHUB_REF_NAME}")"
             version="${version#server-registry-v}"
             tags="${IMAGE}:${version}"      # deliberately NOT latest

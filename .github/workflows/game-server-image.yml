@@ -120,8 +120,7 @@ jobs:
               { echo "publish=false"; echo "skip=true"; echo "version=none"; echo "tags=none"; echo "primary=none"; } >> "$GITHUB_OUTPUT"
               exit 0
             fi
-            # [rc4l] An experimental engine release, as in v0.3.2.crossplay.0, gets one image named
-            # after it: never latest, which hosts that pin nothing run, and no game-server version.
+            # [rc4l] An experimental engine release (v0.3.2.crossplay.0) gets one image named after it, never latest and no game-server version.
             if [[ "${engine}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+\.[a-z] ]]; then
               version="engine-${engine}"
               tags="${IMAGE}:${version}"
