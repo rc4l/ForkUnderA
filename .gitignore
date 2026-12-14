@@ -3,6 +3,8 @@ deps/*
 !deps/DiligentCore
 !deps/patches
 !deps/zstd
+!deps/libdatachannel
+!deps/datachannel-wasm
 build/
 
 # Visual Studio outputs
@@ -87,6 +89,7 @@ build-web/
 build-webgpu-check/
 dist-web/
 build-hosttools/
+build-web-deps/
 
 # The demo site's stage (tools/web/demo), and the cache wrangler leaves wherever it runs
 tools/web/demo/site/

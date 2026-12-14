@@ -53,6 +53,7 @@
 #include "version.h"
 #include "network.h"
 #include "main.h"
+#include "browserrelay.h"
 // [rc4l] Who may be introduced to whom, and why a refusal is answered rather than dropped.
 #include "features/server-hosting/computation/punchbroker_compute.h"
 #include "features/federated-server-registry/computation/reachcookie_compute.h"
@@ -612,6 +613,15 @@ void SERVERREGISTRY_InitializeBans( void )
 
 //*****************************************************************************
 //
+bool SERVERREGISTRY_IsListed( const NETADDRESS_s &Address )
+{
+	SERVER_s key;
+	key.Address = Address;
+	return g_Servers.find( key ) != g_Servers.end( );
+}
+
+//*****************************************************************************
+//
 void SERVERREGISTRY_AddServer( const SERVER_s &Server, std::set<SERVER_s, SERVERCompFunc> &ServerSet )
 {
 	std::set<SERVER_s, SERVERCompFunc>::iterator addedServer = ServerSet.insert ( Server ).first;
@@ -1043,6 +1053,14 @@ void SERVERREGISTRY_ParseCommands( BYTESTREAM_s *pByteStream )
 		}
 		return;
 
+	// [rc4l] features/net-webrtc: a server's answer to the browser offer we relayed, passed back to that browser.
+	case SERVER_SERVERREGISTRY_WEBRTCANSWER:
+		{
+			const uint32_t offerId = static_cast<uint32_t>( pByteStream->ReadLong( ));
+			RELAY_ServerAnswered( AddressFrom, offerId, pByteStream->ReadString( ));
+		}
+		return;
+
 	// Launcher is asking the registry for the server list.
 	case LAUNCHER_SERVER_CHALLENGE:
 	case LAUNCHER_SERVERREGISTRY_CHALLENGE:
@@ -1255,6 +1273,9 @@ int main( int argc, char **argv )
 	// Initialize the message buffer we send messages to the launcher in.
 	g_MessageBuffer.Init ( MAX_UDP_PACKET, BUFFERTYPE_WRITE );
 
+	// [rc4l] features/net-webrtc: browsers reach us on the same port number over TCP, through the HTTPS proxy in front.
+	RELAY_Start( DEFAULT_SERVERREGISTRY_PORT, ( ( argc >= 4 ) && ( stricmp ( argv[2], "-useip" ) == 0 ) ) ? argv[3] : NULL );
+
 	// Initialize the bans subsystem.
 	std::cerr << "Initializing ban list...\n";
 	SERVERREGISTRY_InitializeBans( );
@@ -1280,13 +1301,23 @@ int main( int argc, char **argv )
 	{
 		g_lCurrentTime = I_GetTime( );
 		I_DoSelect( );
-	
+
+		// [rc4l] features/net-webrtc: browsers' WebSocket threads take turns with this loop, which holds the lock whenever it is not waiting.
+		std::unique_lock<std::mutex> relayLock( RELAY_Mutex( ));
 		while ( NETWORK_GetPackets( ))
 		{
 			// Set up our byte stream.
 			pByteStream = &NETWORK_GetNetworkMessageBuffer( )->ByteStream;
 			pByteStream->pbStream = NETWORK_GetNetworkMessageBuffer( )->pbData;
 			pByteStream->pbStreamEnd = pByteStream->pbStream + NETWORK_GetNetworkMessageBuffer( )->ulCurrentSize;
+
+			// [rc4l] features/net-webrtc: a server answering a launcher query a browser sent through us gets its answer passed back as it came.
+			int rawLength = 0;
+			const unsigned char *raw = NETWORK_GetRawPacket( rawLength );
+			const NETBUFFER_s *message = NETWORK_GetNetworkMessageBuffer( );
+			const long lFirstLong = ( message->ulCurrentSize >= 4 ) ? static_cast<long>( static_cast<int>( message->pbData[0] | ( message->pbData[1] << 8 ) | ( message->pbData[2] << 16 ) | ( static_cast<unsigned>( message->pbData[3] ) << 24 ))) : -1;
+			if ( RELAY_ForwardServerReply( NETWORK_GetFromAddress( ), raw, rawLength, lFirstLong ))
+				continue;
 
 			// Now parse the packet.
 			SERVERREGISTRY_ParseCommands( pByteStream );
@@ -1320,6 +1351,9 @@ int main( int argc, char **argv )
 			SERVERREGISTRY_InitializeBans( );
 			lastParsingTime = g_lCurrentTime;
 		}
+
+		relayLock.unlock( );
+		RELAY_Expire( );
 	}	
 	
 	return ( 0 );

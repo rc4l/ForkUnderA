@@ -22,6 +22,9 @@ bool ReceiveThreadRunning();
 // [rc4l] The oldest queued datagram into bytes (up to capacity) and from (up to fromCapacity), with its length and arrival on I_MSTime's clock; 0 when none is queued.
 long TakeDatagram(unsigned char *bytes, size_t capacity, void *from, int fromCapacity, int &fromLength, unsigned &arrivalMs);
 
+// [rc4l] Queues a datagram that came some way other than the socket, a browser's over WebRTC, for TakeDatagram to hand out in turn, from any thread.
+void QueueDatagram(const unsigned char *bytes, int length, const void *from, int fromLength);
+
 // [rc4l] Waits up to ms for a datagram, at once if one is queued, or sleeps ms when no thread runs.
 void WaitForDatagram(int ms);
 

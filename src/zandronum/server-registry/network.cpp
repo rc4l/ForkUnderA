@@ -60,6 +60,9 @@
 
 #include "../src/huffman/huffman.h"
 #include "network.h"
+#include "browserrelay.h"
+#include "features/net-webrtc/computation/stun_compute.h"
+#include "features/net/computation/v6mapped_compute.h"
 
 //*****************************************************************************
 //	VARIABLES
@@ -91,6 +94,9 @@ static	bool			g_bProbeSocketIsDualStack = false;
 
 // Buffer for the Huffman encoding.
 static	UCHAR			g_ucHuffmanBuffer[131072];
+
+// [rc4l] The length of the datagram NETWORK_GetPackets last read, for the relay to pass on as it came.
+static	int				g_lRawLength = 0;
 
 //*****************************************************************************
 //	PROTOTYPES
@@ -273,24 +279,79 @@ static int network_ReceiveFromSocket( SOCKET socket, sockaddr_storage &socketFro
 
 //*****************************************************************************
 //
+// [rc4l] features/net-webrtc: a STUN Binding request answered on the socket it came in on with the address it came from, which is how browsers and servers learn their public address; false for anything else.
+static bool network_AnswerStun( SOCKET socket, const sockaddr_storage &socketFrom, int numBytes )
+{
+	if ( !zx::webrtc::ComputeIsStunBindingRequest( g_ucHuffmanBuffer, static_cast<size_t>( numBytes )))
+		return false;
+	unsigned char ip[16];
+	size_t ipLength = 0;
+	unsigned short port = 0;
+	int fromLength = 0;
+	if ( socketFrom.ss_family == AF_INET )
+	{
+		const sockaddr_in &from = reinterpret_cast<const sockaddr_in &>( socketFrom );
+		memcpy( ip, &from.sin_addr, 4 );
+		ipLength = 4;
+		port = ntohs( from.sin_port );
+		fromLength = sizeof( sockaddr_in );
+	}
+	else
+	{
+		const sockaddr_in6 &from = reinterpret_cast<const sockaddr_in6 &>( socketFrom );
+		const unsigned char *sixteen = reinterpret_cast<const unsigned char *>( &from.sin6_addr );
+		if ( zx::IsV4MappedV6( sixteen ))
+		{
+			zx::ExtractMappedV4( sixteen, ip );
+			ipLength = 4;
+		}
+		else
+		{
+			memcpy( ip, sixteen, 16 );
+			ipLength = 16;
+		}
+		port = ntohs( from.sin6_port );
+		fromLength = sizeof( sockaddr_in6 );
+	}
+	unsigned char response[zx::webrtc::kStunMaxResponse];
+	const size_t length = zx::webrtc::ComputeStunBindingResponse( g_ucHuffmanBuffer, static_cast<size_t>( numBytes ), ip, ipLength, port, response, sizeof( response ));
+	if ( length > 0 )
+		sendto( socket, reinterpret_cast<const char *>( response ), static_cast<int>( length ), 0, reinterpret_cast<const sockaddr *>( &socketFrom ), fromLength );
+	return true;
+}
+
+//*****************************************************************************
+//
 int NETWORK_GetPackets( void )
 {
 	// [rc4l] Ported from zandronum@450ec7604b4e3cd1367b4bdf318a9e950243e57f: the decode is bounded by the message it writes into.
 	int numDecodedBytes = g_NetworkMessage.ulMaxSize;
 	sockaddr_storage socketFrom;
+	int numBytes = 0;
 
-	int numBytes = network_ReceiveFromSocket( g_NetworkSocket, socketFrom );
+	for ( ;; )
+	{
+		SOCKET socket = g_NetworkSocket;
+		numBytes = network_ReceiveFromSocket( g_NetworkSocket, socketFrom );
 
-	// [rc4l] The probe socket is NOT write-only, and treating it as though it were took the whole
-	// registry down: verification requests leave by it, servers reply to whatever address the request
-	// arrived from, and so every verification reply lands here and nowhere else. Draining only the
-	// main socket meant no server could ever verify, and therefore none could ever be listed.
-	if (( numBytes <= 0 ) && ( g_ProbeSocket != g_NetworkSocket ))
-		numBytes = network_ReceiveFromSocket( g_ProbeSocket, socketFrom );
+		// [rc4l] The probe socket is NOT write-only, and treating it as though it were took the whole
+		// registry down: verification requests leave by it, servers reply to whatever address the request
+		// arrived from, and so every verification reply lands here and nowhere else. Draining only the
+		// main socket meant no server could ever verify, and therefore none could ever be listed.
+		if (( numBytes <= 0 ) && ( g_ProbeSocket != g_NetworkSocket ))
+		{
+			socket = g_ProbeSocket;
+			numBytes = network_ReceiveFromSocket( g_ProbeSocket, socketFrom );
+		}
 
-	// No packets or an error, so don't process anything.
-	if ( numBytes <= 0 )
-		return 0;
+		// No packets or an error, so don't process anything.
+		if ( numBytes <= 0 )
+			return 0;
+
+		if ( !network_AnswerStun( socket, socketFrom, numBytes ))
+			break;
+	}
+	g_lRawLength = numBytes;
 
 	// If the number of bytes we're receiving exceeds our buffer size, ignore the packet.
 	if ( numBytes >= static_cast<int>( g_NetworkMessage.ulMaxSize ))
@@ -313,6 +374,57 @@ int NETWORK_GetPackets( void )
 NETADDRESS_s NETWORK_GetFromAddress( void )
 {
 	return ( g_AddressFrom );
+}
+
+//*****************************************************************************
+//
+// [rc4l] The last datagram as it arrived, before decoding, valid until the next send overwrites the buffer.
+const unsigned char *NETWORK_GetRawPacket( int &length )
+{
+	length = g_lRawLength;
+	return g_ucHuffmanBuffer;
+}
+
+//*****************************************************************************
+//
+// [rc4l] A datagram that came over a browser's WebSocket, decoded into the message buffer as though it arrived from address.
+int NETWORK_InjectPacket( const unsigned char *bytes, int length, const NETADDRESS_s &address )
+{
+	if (( length <= 0 ) || ( length >= static_cast<int>( g_NetworkMessage.ulMaxSize )) || ( length > static_cast<int>( sizeof( g_ucHuffmanBuffer ))))
+		return 0;
+	memcpy( g_ucHuffmanBuffer, bytes, length );
+	int numDecodedBytes = g_NetworkMessage.ulMaxSize;
+	HUFFMAN_Decode( g_ucHuffmanBuffer, static_cast<unsigned char *>( g_NetworkMessage.pbData ), length, &numDecodedBytes );
+	g_NetworkMessage.ulCurrentSize = numDecodedBytes;
+	g_NetworkMessage.ByteStream.pbStream = g_NetworkMessage.pbData;
+	g_NetworkMessage.ByteStream.pbStreamEnd = g_NetworkMessage.ByteStream.pbStream + g_NetworkMessage.ulCurrentSize;
+	g_AddressFrom = address;
+	return g_NetworkMessage.ulCurrentSize;
+}
+
+//*****************************************************************************
+//
+// [rc4l] The first long of an encoded datagram, the command it starts with, or -1 when it decodes to less.
+long NETWORK_DecodeFirstLong( const unsigned char *bytes, int length )
+{
+	unsigned char decoded[16];
+	int numDecodedBytes = sizeof( decoded );
+	if ( length <= 0 )
+		return -1;
+	HUFFMAN_Decode( bytes, decoded, length, &numDecodedBytes );
+	if ( numDecodedBytes < 4 )
+		return -1;
+	return static_cast<long>( static_cast<int>( decoded[0] | ( decoded[1] << 8 ) | ( decoded[2] << 16 ) | ( static_cast<unsigned>( decoded[3] ) << 24 )));
+}
+
+//*****************************************************************************
+//
+// [rc4l] Encoded bytes sent as they are from the main socket, a browser's launcher query passed on to a server.
+void NETWORK_SendRaw( const unsigned char *bytes, int length, const NETADDRESS_s &address )
+{
+	struct sockaddr_storage socketAddress;
+	const int addressLength = address.ToSocketAddress( socketAddress, g_bSocketIsDualStack );
+	sendto( g_NetworkSocket, reinterpret_cast<const char *>( bytes ), length, 0, reinterpret_cast<sockaddr *>( &socketAddress ), addressLength );
 }
 
 //*****************************************************************************
@@ -359,6 +471,19 @@ void NETWORK_LaunchProbePacket( NETBUFFER_s *buffer, NETADDRESS_s address )
 //
 void NETWORK_LaunchPacket( NETBUFFER_s *buffer, NETADDRESS_s address )
 {
+	// [rc4l] features/net-webrtc: a browser's stand-in address is reached over its WebSocket.
+	uint32_t connection = 0;
+	if ( RELAY_IsBrowser( address, connection ))
+	{
+		int numBytesOut = sizeof( g_ucHuffmanBuffer );
+		buffer->ulCurrentSize = buffer->CalcSize( );
+		if ( buffer->ulCurrentSize == 0 )
+			return;
+		HUFFMAN_Encode( static_cast<unsigned char *>( buffer->pbData ), g_ucHuffmanBuffer, buffer->ulCurrentSize, &numBytesOut );
+		RELAY_SendToBrowser( connection, g_ucHuffmanBuffer, numBytesOut );
+		return;
+	}
+
 	// If sendto returns -1, there was an error.
 	// [rc4l] Ported from zandronum@c461fe1ca6dca804b9849616ffb4a0c1f83aea6b: the error handling's layout and names, on our shared send.
 	if ( network_SendFromSocket( g_NetworkSocket, g_bSocketIsDualStack, buffer, address ) == -1 )

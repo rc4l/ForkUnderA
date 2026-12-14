@@ -115,6 +115,16 @@ long TakeDatagram(unsigned char *bytes, size_t capacity, void *from, int fromCap
 	return static_cast<long>(held.bytes.size());
 }
 
+void QueueDatagram(const unsigned char *bytes, int length, const void *from, int fromLength)
+{
+	if (bytes == nullptr || length <= 0 || from == nullptr || fromLength <= 0) return;
+	const unsigned arrival = I_MSTime();
+	std::lock_guard<std::mutex> lock(g_mutex);
+	if (!ComputeAdmitDatagram(g_queue, kQueueCapacity)) { g_dropped++; return; }
+	ComputeHoldPacket(g_queue, arrival, 0, bytes, length, static_cast<const unsigned char *>(from), fromLength);
+	g_arrived.notify_one();
+}
+
 void WaitForDatagram(int ms)
 {
 	if (!g_running.load())

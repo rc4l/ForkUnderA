@@ -468,6 +468,10 @@ endif( RELEASE_WITH_DEBUG_FILE )
 # [BB] Library that allows to map IP addresses to country names.
 add_subdirectory( GeoIP )
 # [BB]
+# [rc4l] Browser players' WebRTC, which the registry and an online engine both link.
+if( ZX_ONLINE OR NOT EMSCRIPTEN )
+	include( ZxWebRtc )
+endif()
 # [rc4l] The registry is a native server program, so the browser build leaves it out.
 if( NOT EMSCRIPTEN )
 	add_subdirectory( server-registry )

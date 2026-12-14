@@ -4345,10 +4345,10 @@ QWORD		g_resCappedAccum = 0, g_resDrainedAccum = 0;
 static bool			g_snapshotQueued[MAXPLAYERS] = { false };
 
 
-// The packet room at the configured packet size (ComputePacketRoom).
-unsigned int zx::netsnapshot::snap_PacketRoom()
+// The packet room at the configured packet size (ComputePacketRoom), or at a client's own when one is named.
+unsigned int zx::netsnapshot::snap_PacketRoom(int client)
 {
-	return ComputePacketRoom((unsigned int)SERVER_GetMaxPacketSize());
+	return ComputePacketRoom((unsigned int)((client >= 0) ? SERVER_GetClientMaxPacketSize(client) : SERVER_GetMaxPacketSize()));
 }
 
 // The frame's budget at the set fua_snap_maxbytes (ComputeEffectiveBudget).
@@ -4359,9 +4359,9 @@ unsigned int zx::netsnapshot::snap_EffectiveBudget()
 
 // One datagram's share of the budget at the configured packet size
 // (ComputeChunkLimit).
-unsigned int zx::netsnapshot::snap_ChunkLimit()
+unsigned int zx::netsnapshot::snap_ChunkLimit(int client)
 {
-	return ComputeChunkLimit((unsigned int)SERVER_GetMaxPacketSize());
+	return ComputeChunkLimit((unsigned int)((client >= 0) ? SERVER_GetClientMaxPacketSize(client) : SERVER_GetMaxPacketSize()));
 }
 
 static TArray<SnapCosPick> g_cePicks;
@@ -4459,7 +4459,7 @@ static bool snap_CosClientPump(unsigned int client, int lastChunkLen)
 		wanted += ev.len;
 	}
 
-	const unsigned int room = snap_PacketRoom() - SNAP_COSEVENT_HEADER;
+	const unsigned int room = snap_PacketRoom((int)client) - SNAP_COSEVENT_HEADER;
 	const unsigned int cap = MIN<unsigned int>(g_ceBank[client], room);
 	unsigned int keep = g_cePicks.Size();
 	unsigned int sent = wanted;
@@ -4492,7 +4492,7 @@ static bool snap_CosClientPump(unsigned int client, int lastChunkLen)
 	bool bReady = false;
 	if (sent > 0)
 	{
-		g_ceCmdAppend = ComputeCosAppends(lastChunkLen, sent, (int)SERVER_GetMaxPacketSize(),
+		g_ceCmdAppend = ComputeCosAppends(lastChunkLen, sent, (int)SERVER_GetClientMaxPacketSize(client),
 			SNAP_PACKET_OVERHEAD, SNAP_COSEVENT_HEADER);
 		if (g_ceCmdAppend)
 			++g_ceAppended;
@@ -4580,7 +4580,7 @@ static void snap_SendToClients()
 		const unsigned int n = BuildDelta(i, pWorld, pPriority,
 			g_capture.Size(), g_snapFrame, (unsigned int)gametic,
 			g_chunks, g_clientDelta, budget,
-			snap_ChunkLimit(), view);
+			snap_ChunkLimit((int)i), view);
 		if (bPresenceDue)
 			PresenceLog(i, g_snapFrame);
 		// Cosmetic events: worked out before a client with no chunk is

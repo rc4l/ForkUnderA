@@ -49,6 +49,8 @@
 
 #include "zstring.h"
 
+#include <stdint.h>
+
 namespace zx { namespace wadserve {
 
 // Whether the listener is bound and accepting right now.
@@ -60,6 +62,9 @@ int Port();
 // Whether the operator would rather clients used public mirrors before asking this server. Advertised
 // alongside the port so the client can order its list accordingly.
 bool PrefersMirrors();
+
+// [rc4l] Serves a connected stream socket that did not come through the listener, a browser's over WebRTC, as from address (IPv4, network order); closes it and returns false when no files are served.
+bool ServeAdopted(uintptr_t sock, unsigned long address);
 
 // Call once per frame from the main loop. Drains the worker log, notices configuration changes, and
 // rebuilds the servable file table when the loaded WAD set changes. A no-op on a client.

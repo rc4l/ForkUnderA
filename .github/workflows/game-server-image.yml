@@ -120,10 +120,19 @@ jobs:
               { echo "publish=false"; echo "skip=true"; echo "version=none"; echo "tags=none"; echo "primary=none"; } >> "$GITHUB_OUTPUT"
               exit 0
             fi
-            version="$(next_patch)"
-            tags="${IMAGE}:${version},${IMAGE}:latest,${IMAGE}:engine-${engine}"
-            publish=true
-            echo "engine release ${engine} -> game-server ${version}"
+            # [rc4l] An experimental engine release, as in v0.3.2.crossplay.0, gets one image named
+            # after it: never latest, which hosts that pin nothing run, and no game-server version.
+            if [[ "${engine}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+\.[a-z] ]]; then
+              version="engine-${engine}"
+              tags="${IMAGE}:${version}"
+              publish=true
+              echo "experimental engine release ${engine} -> ${version}"
+            else
+              version="$(next_patch)"
+              tags="${IMAGE}:${version},${IMAGE}:latest,${IMAGE}:engine-${engine}"
+              publish=true
+              echo "engine release ${engine} -> game-server ${version}"
+            fi
           elif [[ "${GITHUB_REF}" == refs/tags/game-server-v* ]]; then
             version="${GITHUB_REF#refs/tags/game-server-v}"
             tags="${IMAGE}:${version},${IMAGE}:latest,${IMAGE}:engine-${engine}"
@@ -217,9 +226,9 @@ jobs:
 
       # [rc4l] Tag the commit the published image was built from, so a running container can always be
       # traced back to source. Only for a real release off the default branch; an experimental image is
-      # identified by its branch and sha and needs no tag.
+      # identified by its branch and sha, or by the engine tag it is named after, and needs no tag.
       - name: Tag the release
-        if: steps.meta.outputs.publish == 'true' && (github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch))
+        if: steps.meta.outputs.publish == 'true' && !startsWith(steps.meta.outputs.version, 'engine-') && (github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch))
         run: |
           set -euo pipefail
           git tag "game-server-v${{ steps.meta.outputs.version }}"

@@ -33,6 +33,23 @@ TEST(FuaVersion, ExactTagIsStable)
 	EXPECT_STREQ(TagOf("v0.1.19"), "v0.1.19");
 }
 
+TEST(FuaVersion, TheTaggedCommitIsStableInTheLongFormTheBuildStamps)
+{
+	// [rc4l] updaterevision asks git for --long, which names the tagged commit itself "-0-g<hash>".
+	EXPECT_TRUE(FuaIsStableBuild("v0.3.2-0-g38735ef14"));
+	EXPECT_STREQ(TagOf("v0.3.2-0-g38735ef14"), "v0.3.2");
+}
+
+TEST(FuaVersion, AnExperimentalSeriesIsNeverStable)
+{
+	// [rc4l] An experimental release is tagged as a stable one is, so its name is what tells them apart.
+	EXPECT_FALSE(FuaIsStableBuild("v0.3.2.crossplay.0"));
+	EXPECT_FALSE(FuaIsStableBuild("v0.3.2.crossplay.0-0-gabc1234"));
+	EXPECT_STREQ(TagOf("v0.3.2.cross-play.0-0-gabc1234"), "v0.3.2.cross-play.0");
+	// [rc4l] A name holding git's own "-<count>-g" shape loses only the real suffix at the end.
+	EXPECT_STREQ(TagOf("v0.3.2.fix-2-gpu.0-3-gabc1234"), "v0.3.2.fix-2-gpu.0");
+}
+
 TEST(FuaVersion, CommitsAfterATagAreExperimental)
 {
 	// The real shape from this tree: tag, commits-since, short hash.

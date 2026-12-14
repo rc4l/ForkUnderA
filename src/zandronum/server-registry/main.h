@@ -111,4 +111,11 @@ typedef struct
 
 } SERVER_s;
 
+struct BYTESTREAM_s;
+
+void	SERVERREGISTRY_ParseCommands( BYTESTREAM_s *pByteStream );
+
+// [rc4l] Whether address is a server the registry has verified and lists.
+bool	SERVERREGISTRY_IsListed( const NETADDRESS_s &Address );
+
 #endif	// __MAIN_H__

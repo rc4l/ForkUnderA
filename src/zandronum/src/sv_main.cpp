@@ -157,6 +157,8 @@
 #include "features/sticky/sticky.h"   // [MGOOOOOO] SendToJoiner, for every stuck actor
 #include "features/attach-light/attachlight.h"   // [Doruk-Aksoy] SendTo, the lights DECORATE attached by id
 #include "features/change-model/changemodel.h"   // [Doruk-Aksoy] SendTo, the models A_ChangeModel changed
+#include "features/net-webrtc/zx_webrtc.h"   // [rc4l] HandleOffer and IsPeer, for browser players
+#include "features/net-webrtc/computation/webrtcpolicy_compute.h"   // [rc4l] ComputeClientPacketSize
 
 //*****************************************************************************
 //	MISC CRAP THAT SHOULDN'T BE HERE BUT HAS TO BE BECAUSE OF SLOPPY CODING
@@ -1066,7 +1068,7 @@ void SERVER_CheckClientBuffer( ULONG ulClient, ULONG ulSize, bool bReliable )
 	// Make sure we have enough room for the upcoming message. If not, send
 	// out the current buffer and clear the packet.
 	pBuffer->ulCurrentSize = pBuffer->ByteStream.pbStream - pBuffer->pbData;
-	if (( pBuffer->ulCurrentSize + ( ulSize + 5 )) >= SERVER_GetMaxPacketSize( ))
+	if (( pBuffer->ulCurrentSize + ( ulSize + 5 )) >= SERVER_GetClientMaxPacketSize( ulClient ))
 	{
 		if ( debugfile )
 			fprintf( debugfile, "Launching premature packet: %d\n", bReliable );
@@ -2014,6 +2016,17 @@ void SERVER_DetermineConnectionType( BYTESTREAM_s *pByteStream )
 
 			return;
 
+		// [rc4l] features/net-webrtc: a browser's offer to join, which only our registry may relay.
+		case SERVERREGISTRY_WEBRTCOFFER:
+
+			if ( SERVER_SERVERREGISTRY_IsAddress( NETWORK_GetFromAddress() ))
+			{
+				const uint32_t requestId = static_cast<uint32_t>( pByteStream->ReadLong( ));
+				const FString sdp = pByteStream->ReadString( );
+				zx::webrtc::HandleOffer( requestId, sdp.GetChars( ), NETWORK_GetFromAddress( ));
+			}
+			return;
+
 		// [RC] Server registry is sending us the holy banlist.
 		case SERVERREGISTRY_BANLIST:
 		case SERVERREGISTRY_VERIFICATION:
@@ -2179,6 +2192,8 @@ void SERVER_SetupNewConnection( BYTESTREAM_s *pByteStream, bool bNewPlayer )
 	// Setup the client.
 	g_aClients[lClient].State = CLS_CHALLENGE;
 	g_aClients[lClient].Address = AddressFrom;
+	// [rc4l] features/net-webrtc: a browser's packets are capped, so its data channel carries each in one chunk.
+	g_aClients[lClient].ulMaxPacketSize = zx::webrtc::ComputeClientPacketSize( g_ulMaxPacketSize, zx::webrtc::IsPeer( AddressFrom ));
 
 	{
 		// Make sure the version matches.
@@ -4421,6 +4436,16 @@ LONG SERVER_AdjustElevatorDirection( LONG lDirection )
 ULONG SERVER_GetMaxPacketSize( void )
 {
 	return ( g_ulMaxPacketSize );
+}
+
+//*****************************************************************************
+//
+// [rc4l] features/net-webrtc: the size this client's packets are built to, sv_maxpacketsize or a browser's cap under it.
+ULONG SERVER_GetClientMaxPacketSize( ULONG ulClient )
+{
+	if ( ulClient >= MAXPLAYERS || g_aClients[ulClient].ulMaxPacketSize == 0 )
+		return ( g_ulMaxPacketSize );
+	return ( MIN<ULONG>( g_aClients[ulClient].ulMaxPacketSize, g_ulMaxPacketSize ));
 }
 
 //*****************************************************************************

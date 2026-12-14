@@ -203,9 +203,9 @@ void snap_CosCountersReset();
 unsigned int snap_CosCountAlive(unsigned int* pPast5, unsigned int* pPast30, unsigned int* pTidNow);
 void snap_CatchUpStats(unsigned int& dropped, unsigned int& pumps, unsigned int& worst,
 	unsigned int& runs, int& worstPercent);
-unsigned int snap_PacketRoom();
+unsigned int snap_PacketRoom(int client = -1);
 unsigned int snap_EffectiveBudget();
-unsigned int snap_ChunkLimit();
+unsigned int snap_ChunkLimit(int client = -1);
 bool snap_ClientInMap(unsigned int client);
 
 }} // namespace zx::netsnapshot

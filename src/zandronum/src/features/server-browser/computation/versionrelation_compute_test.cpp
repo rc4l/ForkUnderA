@@ -125,6 +125,18 @@ TEST(VersionRelation, DifferentUntaggedBuildsStayUnknown)
 	EXPECT_EQ(VersionRelation::Unknown, CompareFuaVersions(kOurs, "d3e5d73"));
 }
 
+// [rc4l] An experimental release is named v<last stable>.<series>.<number>, and a release can only play with its own build.
+TEST(VersionRelation, AnExperimentalReleaseJoinsOnlyItsOwnBuild)
+{
+	EXPECT_EQ(VersionRelation::Same, CompareFuaVersions("v0.3.2.crossplay.0 on Linux 6.8.0", "v0.3.2.crossplay.0"));
+	EXPECT_EQ(VersionRelation::Unknown, CompareFuaVersions("v0.3.2.crossplay.1 on Linux", "v0.3.2.crossplay.0"));
+	EXPECT_EQ(VersionRelation::Unknown, CompareFuaVersions("v0.3.2.other.0", "v0.3.2.crossplay.0"));
+	EXPECT_EQ(VersionRelation::Unknown, CompareFuaVersions("v0.3.2 on Linux", "v0.3.2.crossplay.0"));
+	// [rc4l] The release it came from reads it as a version it cannot place, so its servers sink and cannot be joined.
+	EXPECT_EQ(VersionRelation::Unknown, CompareFuaVersions("v0.3.2.crossplay.0 on Linux", "v0.3.2"));
+	EXPECT_TRUE(VersionRelationSinks(CompareFuaVersions("v0.3.2.cross-play.0 on Linux", "v0.3.2")));
+}
+
 TEST(VersionRelation, EmptyVersionsDoNotMatchEachOther)
 {
 	// [MobiusU9B] Two blanks are two versions nobody can read, not one build.

@@ -58,7 +58,8 @@ In order:
    `snap_EffectiveBudget` and `snap_ChunkLimit`.
 
 The byte budgets are `budget_compute`, a pure unit: the snapshot command one datagram may carry, the
-frame's budget and each chunk's limit, which this file reads from `sv_maxpacketsize` and
+frame's budget and each chunk's limit, which this file reads from the client's packet size
+(`sv_maxpacketsize`, or 1200 for a browser player over WebRTC, `SERVER_GetClientMaxPacketSize`) and
 `fua_snap_maxbytes`; the chunk cut, which the per-client pass calls
 ([clienttrack.md](clienttrack.md)); and the cosmetic event bank, whose refill, order, fit, overflow
 and append decide each client's events in `snap_CosClientPump`, which keeps the cull, the counters

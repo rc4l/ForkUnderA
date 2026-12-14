@@ -84,6 +84,7 @@
 #include "features/identity/zx_identity.h" // [rc4l] the id the registry groups our two listings by
 #include "features/net-session/netrole.h"
 #include "features/handoff/seam.h"   // [rc4l] ZX_SEAM, where the netcode runs
+#include "features/net-webrtc/zx_webrtc.h"   // [rc4l] Tick, which sends browser answers and closes what ended
 
 // [rc4l] Its own switch, not `developer`, so turning on LAN tracing does not also unleash every other
 // subsystem's developer chatter. Off by default; when on, the server logs each announce it sends and
@@ -778,6 +779,9 @@ void SERVER_SERVERREGISTRY_Tick( void )
 	// it after would mean the retries and the keepalive fired twice a minute, which is neither.
 	server_registry_TickPunches( );
 
+	// [rc4l] features/net-webrtc: answers to browsers' offers go back to the registry as soon as they are ready.
+	zx::webrtc::Tick( );
+
 	// Send an update to the server registry every 30 seconds.
 	if ( gametic % ( TICRATE * 30 ))
 		return;
@@ -923,7 +927,8 @@ void SERVER_SERVERREGISTRY_SendServerInfo( NETADDRESS_s Address, ULONG ulFlags, 
 	// Let's just use the server registry buffer! It gets cleared again when we need it anyway!
 	g_ServerRegistryBuffer.Clear();
 
-	if ( bBroadcasting == false )
+	// [rc4l] features/net-webrtc: our registry relays browsers' queries and limits them itself, so its own address is never held to the per-address limit.
+	if (( bBroadcasting == false ) && ( SERVER_SERVERREGISTRY_IsAddress( Address ) == false ))
 	{
 		// First, check to see if we've been queried by this address recently.
 		// [rc4l] Counted rather than found, so each of a few players behind one address is answered.

@@ -19,7 +19,7 @@
 FROM debian:bookworm-slim AS build
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        build-essential cmake git ca-certificates \
+        build-essential cmake git ca-certificates libssl-dev \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /src
@@ -38,9 +38,9 @@ RUN cmake -S src/zandronum/server-registry -B /tmp/build -DCMAKE_BUILD_TYPE=Rele
 # ---- runtime -------------------------------------------------------------------------------------
 FROM debian:bookworm-slim
 
-# [rc4l] Only libstdc++/libgcc are needed; the daemon links nothing else on Linux.
+# [rc4l] libstdc++, and OpenSSL for the WebSocket door browser players reach it by (deps/libdatachannel).
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        libstdc++6 \
+        libstdc++6 libssl3 \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --create-home --home-dir /data --shell /usr/sbin/nologin registry
 
@@ -62,6 +62,8 @@ USER registry
 # [rc4l] The listen port is compiled in (DEFAULT_REGISTRY_PORT, networkshared.h) with no CLI override,
 # so remap on the host if you need a different one.
 EXPOSE 15300/udp
+# [rc4l] Browser players' WebSocket, plain behind a TLS proxy such as Caddy (server-registry-rc4l's deploy.sh).
+EXPOSE 15300/tcp
 
 # [rc4l] No arguments, which is the daemon's default: servers whose operator sets
 # sv_fua_serverregistry_enforcebans false are HIDDEN from this registry's list. That is a policy choice, and the

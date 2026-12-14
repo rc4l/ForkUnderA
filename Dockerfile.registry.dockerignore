@@ -12,6 +12,9 @@
 !src/zandronum/server-registry
 !src/zandronum/src
 !src/zandronum/tools/updaterevision
+# [rc4l] The WebSocket door browser players reach the registry by.
+!src/zandronum/ZxWebRtc.cmake
+!deps/libdatachannel
 
 # [rc4l] .git is admitted so updaterevision can stamp the real revision into the banner; it is the
 # largest single item in the context (~61 MB) but keeps the running daemon self-identifying, which

@@ -403,6 +403,9 @@ struct CLIENT_s
 	// This is the last tic in which we received a command from this client. Used for timeouts.
 	ULONG			ulLastCommandTic;
 
+	// [rc4l] features/net-webrtc: the packet size this client is sent at, a browser's being capped; 0 before it connects.
+	ULONG			ulMaxPacketSize;
+
 	// Used for calculating pings.
     ULONG			ulLastGameTic;
 
@@ -620,6 +623,7 @@ LONG		SERVER_AdjustFloorDirection( LONG lDirection );
 LONG		SERVER_AdjustCeilingDirection( LONG lDirection );
 LONG		SERVER_AdjustElevatorDirection( LONG lDirection );
 ULONG		SERVER_GetMaxPacketSize( void );
+ULONG		SERVER_GetClientMaxPacketSize( ULONG ulClient );
 // [Kaori-Chani] features/net-snapshot: resends every tracked mover to one client, for a join
 // or a gate change. Declared only: its body walks the module's own lists, so it arrives with
 // the hooks.

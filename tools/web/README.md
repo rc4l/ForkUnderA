@@ -23,7 +23,7 @@ EMSDK=/path/to/emsdk ./web_run.sh [--no-build] [--no-open] [--port N] [query]
 
 A player's page is the game, the Discord link, and the Source and License links under it. `?dev=1` brings back the console, the WAD panel, the fullscreen button and the Freedoom licence link.
 
-`web_compile.sh` builds the `web` preset into `build-web/` and stages the page, module and data into `dist-web/`. `ZX_WITH_SYMBOLS=1` keeps function names in the wasm for readable crash stacks, `JOBS=N` caps the compile, and `ZX_KEEP_GOING=1` reports every compile error at once. `web_run.sh` builds when anything changed, serves `dist-web/` and opens the browser at it, with the query on the address (such as `map=MAP01`).
+`web_compile.sh` first builds OpenSSL for wasm into `build-web-deps/openssl/` (`openssl.sh`, once, for the player's identity), then the `web` preset into `build-web/`, and stages the page, module and data into `dist-web/`. OpenSSL's build needs a make: on Windows, install emsdk's MinGW once (`./emsdk install mingw-7.1.0-64bit`) and pass `MAKE=/path/to/emsdk/mingw/7.1.0_64bit/bin/mingw32-make.exe`. The page plays online over WebRTC (`src/zandronum/src/features/net-webrtc`). `ZX_WITH_SYMBOLS=1` keeps function names in the wasm for readable crash stacks, `JOBS=N` caps the compile, and `ZX_KEEP_GOING=1` reports every compile error at once. `web_run.sh` builds when anything changed, serves `dist-web/` and opens the browser at it, with the query on the address (such as `map=MAP01`).
 
 ## serve.mjs
 

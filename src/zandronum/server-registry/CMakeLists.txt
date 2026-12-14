@@ -36,9 +36,18 @@ if( NOT STRNICMP_EXISTS )
    add_definitions( -Dstrnicmp=strncasecmp )
 endif( NOT STRNICMP_EXISTS )
 
+# [rc4l] libdatachannel, for the WebSocket browsers reach the registry by; the engine's build has already added it.
+include( ${CMAKE_CURRENT_SOURCE_DIR}/../ZxWebRtc.cmake )
+
 add_executable( forkundera-server-registry
 	main.cpp
 	network.cpp
+	# [rc4l] Browsers' WebSocket door, which needs C++17 for libdatachannel's headers.
+	browserrelay.cpp
+	# [rc4l] The messages browsers send, the STUN answer and the relay's rules, shared with the engine's net-webrtc.
+	${ZAN_DIR}/features/net-webrtc/computation/signal_compute.cpp
+	${ZAN_DIR}/features/net-webrtc/computation/stun_compute.cpp
+	${ZAN_DIR}/features/net-webrtc/computation/webrtcpolicy_compute.cpp
 	${ZAN_DIR}/gitinfo.cpp
 	# [rc4l] gitinfo.cpp's GetFuaVersionTag() calls zx::FuaVersionTag, which lives here. The engine
 	# target picks it up through its own source list; this daemon compiles gitinfo.cpp on its own and
@@ -86,3 +95,11 @@ endif()
 if( WIN32 )
 	target_link_libraries( forkundera-server-registry ws2_32 winmm )
 endif( WIN32 )
+target_link_libraries( forkundera-server-registry zx_webrtc_lib )
+set_target_properties( forkundera-server-registry PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON )
+# [rc4l] RTTI as libdatachannel has it, since MSVC lays out std::function's callbacks differently without it and the library calls the relay's.
+if( MSVC )
+	set_source_files_properties( browserrelay.cpp PROPERTIES COMPILE_FLAGS "/GR" )
+else( )
+	set_source_files_properties( browserrelay.cpp PROPERTIES COMPILE_FLAGS "-frtti" )
+endif( )

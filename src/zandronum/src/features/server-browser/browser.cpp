@@ -80,6 +80,7 @@
 #include "version.h"
 #include "features/federated-server-registry/zx_serverregistrylist.h"
 #include "features/net-session/netrole.h"
+#include "features/net-webrtc/zx_webrtc.h"   // [rc4l] CarriesEverything, for a browser's download address
 
 //*****************************************************************************
 //	VARIABLES
@@ -404,6 +405,18 @@ void BROWSER_Destruct( void )
 //*****************************************************************************
 //*****************************************************************************
 //
+// [rc4l] Whether the row holds the server's reply, which a version mismatch keeps so its row shows the server greyed instead of blank.
+static bool browser_HasReply( ULONG ulServer )
+{
+	if ( ulServer >= MAX_BROWSER_SERVERS )
+		return ( false );
+
+	const ULONG ulState = g_BrowserServerList[ulServer].ulActiveState;
+	return (( ulState == AS_ACTIVE ) || ( ulState == AS_VERSIONMISMATCH ));
+}
+
+//*****************************************************************************
+//
 bool BROWSER_IsActive( ULONG ulServer )
 {
 	if ( ulServer >= MAX_BROWSER_SERVERS )
@@ -423,11 +436,7 @@ bool BROWSER_IsRechecking( ULONG ulServer )
 //
 bool BROWSER_IsListable( ULONG ulServer )
 {
-	if ( ulServer >= MAX_BROWSER_SERVERS )
-		return ( false );
-
-	const ULONG ulState = g_BrowserServerList[ulServer].ulActiveState;
-	if (( ulState != AS_ACTIVE ) && ( ulState != AS_VERSIONMISMATCH ))
+	if ( browser_HasReply( ulServer ) == false )
 		return ( false );
 
 	// [rc4l] One server, one row, hidden only once the v6 row has ANSWERED so a player with no IPv6
@@ -470,7 +479,7 @@ bool BROWSER_IsLAN( ULONG ulServer )
 //
 NETADDRESS_s BROWSER_GetAddress( ULONG ulServer )
 {
-	if (( ulServer >= MAX_BROWSER_SERVERS ) || ( g_BrowserServerList[ulServer].ulActiveState != AS_ACTIVE ))
+	if ( browser_HasReply( ulServer ) == false )
 	{
 		NETADDRESS_s	Dummy;
 		Dummy.Clear();
@@ -484,7 +493,7 @@ NETADDRESS_s BROWSER_GetAddress( ULONG ulServer )
 //
 const char *BROWSER_GetHostName( ULONG ulServer )
 {
-	if (( ulServer >= MAX_BROWSER_SERVERS ) || ( g_BrowserServerList[ulServer].ulActiveState != AS_ACTIVE ))
+	if ( browser_HasReply( ulServer ) == false )
 		return ( " " );
 
 	return ( g_BrowserServerList[ulServer].HostName.GetChars( ));
@@ -494,7 +503,7 @@ const char *BROWSER_GetHostName( ULONG ulServer )
 //
 const char *BROWSER_GetWadURL( ULONG ulServer )
 {
-	if (( ulServer >= MAX_BROWSER_SERVERS ) || ( g_BrowserServerList[ulServer].ulActiveState != AS_ACTIVE ))
+	if ( browser_HasReply( ulServer ) == false )
 		return ( " " );
 
 	return ( g_BrowserServerList[ulServer].WadURL.GetChars( ));
@@ -504,7 +513,7 @@ const char *BROWSER_GetWadURL( ULONG ulServer )
 //
 const char *BROWSER_GetEmailAddress( ULONG ulServer )
 {
-	if (( ulServer >= MAX_BROWSER_SERVERS ) || ( g_BrowserServerList[ulServer].ulActiveState != AS_ACTIVE ))
+	if ( browser_HasReply( ulServer ) == false )
 		return ( " " );
 
 	return ( g_BrowserServerList[ulServer].EmailAddress.GetChars( ));
@@ -514,7 +523,7 @@ const char *BROWSER_GetEmailAddress( ULONG ulServer )
 //
 const char *BROWSER_GetMapname( ULONG ulServer )
 {
-	if (( ulServer >= MAX_BROWSER_SERVERS ) || ( g_BrowserServerList[ulServer].ulActiveState != AS_ACTIVE ))
+	if ( browser_HasReply( ulServer ) == false )
 		return ( " " );
 
 	return ( g_BrowserServerList[ulServer].Mapname.GetChars( ));
@@ -524,7 +533,7 @@ const char *BROWSER_GetMapname( ULONG ulServer )
 //
 LONG BROWSER_GetMaxClients( ULONG ulServer )
 {
-	if (( ulServer >= MAX_BROWSER_SERVERS ) || ( g_BrowserServerList[ulServer].ulActiveState != AS_ACTIVE ))
+	if ( browser_HasReply( ulServer ) == false )
 		return ( false );
 
 	return ( g_BrowserServerList[ulServer].lMaxClients );
@@ -534,7 +543,7 @@ LONG BROWSER_GetMaxClients( ULONG ulServer )
 //
 LONG BROWSER_GetNumPWADs( ULONG ulServer )
 {
-	if (( ulServer >= MAX_BROWSER_SERVERS ) || ( g_BrowserServerList[ulServer].ulActiveState != AS_ACTIVE ))
+	if ( browser_HasReply( ulServer ) == false )
 		return ( false );
 
 	return ( g_BrowserServerList[ulServer].PWADNames.Size( ));
@@ -544,7 +553,7 @@ LONG BROWSER_GetNumPWADs( ULONG ulServer )
 //
 const char *BROWSER_GetPWADName( ULONG ulServer, ULONG ulWadIdx )
 {
-	if (( ulServer >= MAX_BROWSER_SERVERS ) || ( g_BrowserServerList[ulServer].ulActiveState != AS_ACTIVE ))
+	if ( browser_HasReply( ulServer ) == false )
 		return ( " " );
 
 	// [SB] Also check the index is valid.
@@ -560,7 +569,7 @@ const char *BROWSER_GetPWADName( ULONG ulServer, ULONG ulWadIdx )
 // not send SQF2_PWAD_HASHES. Never conflate that with a hash that matched.
 const char *BROWSER_GetPWADHash( ULONG ulServer, ULONG ulWadIdx )
 {
-	if (( ulServer >= MAX_BROWSER_SERVERS ) || ( g_BrowserServerList[ulServer].ulActiveState != AS_ACTIVE ))
+	if ( browser_HasReply( ulServer ) == false )
 		return ( "" );
 
 	if ( ulWadIdx >= g_BrowserServerList[ulServer].PWADHashes.Size())
@@ -575,7 +584,7 @@ const char *BROWSER_GetPWADHash( ULONG ulServer, ULONG ulWadIdx )
 // SQF2_FUA_WAD_SIZES and one that could not stat the file. Never draw it as a size.
 unsigned int BROWSER_GetPWADSize( ULONG ulServer, ULONG ulWadIdx )
 {
-	if (( ulServer >= MAX_BROWSER_SERVERS ) || ( g_BrowserServerList[ulServer].ulActiveState != AS_ACTIVE ))
+	if ( browser_HasReply( ulServer ) == false )
 		return ( 0 );
 
 	if ( ulWadIdx >= g_BrowserServerList[ulServer].PWADSizes.Size())
@@ -588,7 +597,7 @@ unsigned int BROWSER_GetPWADSize( ULONG ulServer, ULONG ulWadIdx )
 //
 unsigned int BROWSER_GetIWADSize( ULONG ulServer )
 {
-	if (( ulServer >= MAX_BROWSER_SERVERS ) || ( g_BrowserServerList[ulServer].ulActiveState != AS_ACTIVE ))
+	if ( browser_HasReply( ulServer ) == false )
 		return ( 0 );
 
 	return ( g_BrowserServerList[ulServer].IWADSize );
@@ -603,11 +612,18 @@ FString BROWSER_GetDirectDownloadURL( ULONG ulServer )
 {
 	FString url;
 
-	if (( ulServer >= MAX_BROWSER_SERVERS ) || ( g_BrowserServerList[ulServer].ulActiveState != AS_ACTIVE ))
+	if ( browser_HasReply( ulServer ) == false )
 		return ( url );
 
 	if ( g_BrowserServerList[ulServer].usDirectDownloadPort == 0 )
 		return ( url );
+
+	// [rc4l] features/net-webrtc: a browser fetches over the server's WebRTC connection, which its game address names.
+	if ( zx::webrtc::CarriesEverything( ))
+	{
+		url.Format( "http://%s/", g_BrowserServerList[ulServer].Address.ToString( ));
+		return ( url );
+	}
 
 	url.Format( "http://%s:%u/", g_BrowserServerList[ulServer].Address.ToStringNoPort( ),
 		static_cast<unsigned>( g_BrowserServerList[ulServer].usDirectDownloadPort ));
@@ -618,7 +634,7 @@ FString BROWSER_GetDirectDownloadURL( ULONG ulServer )
 //
 bool BROWSER_PrefersMirrors( ULONG ulServer )
 {
-	if (( ulServer >= MAX_BROWSER_SERVERS ) || ( g_BrowserServerList[ulServer].ulActiveState != AS_ACTIVE ))
+	if ( browser_HasReply( ulServer ) == false )
 		return ( false );
 
 	return ( g_BrowserServerList[ulServer].bPrefersMirrors );
@@ -630,7 +646,7 @@ bool BROWSER_PrefersMirrors( ULONG ulServer )
 // not heard of SQF2_FUA_IWAD_HASH. Never conflate that with a build that matched.
 const char *BROWSER_GetIWADHash( ULONG ulServer )
 {
-	if (( ulServer >= MAX_BROWSER_SERVERS ) || ( g_BrowserServerList[ulServer].ulActiveState != AS_ACTIVE ))
+	if ( browser_HasReply( ulServer ) == false )
 		return ( "" );
 
 	return ( g_BrowserServerList[ulServer].IWADHash.GetChars( ));
@@ -640,7 +656,7 @@ const char *BROWSER_GetIWADHash( ULONG ulServer )
 //
 bool BROWSER_IsPasswordProtected( ULONG ulServer )
 {
-	if (( ulServer >= MAX_BROWSER_SERVERS ) || ( g_BrowserServerList[ulServer].ulActiveState != AS_ACTIVE ))
+	if ( browser_HasReply( ulServer ) == false )
 		return ( false );
 
 	return ( g_BrowserServerList[ulServer].bForcePassword ||
@@ -651,7 +667,7 @@ bool BROWSER_IsPasswordProtected( ULONG ulServer )
 //
 const char *BROWSER_GetIWADName( ULONG ulServer )
 {
-	if (( ulServer >= MAX_BROWSER_SERVERS ) || ( g_BrowserServerList[ulServer].ulActiveState != AS_ACTIVE ))
+	if ( browser_HasReply( ulServer ) == false )
 		return ( " " );
 
 	return ( g_BrowserServerList[ulServer].IWADName.GetChars( ));
@@ -661,7 +677,7 @@ const char *BROWSER_GetIWADName( ULONG ulServer )
 //
 GAMEMODE_e BROWSER_GetGameMode( ULONG ulServer )
 {
-	if (( ulServer >= MAX_BROWSER_SERVERS ) || ( g_BrowserServerList[ulServer].ulActiveState != AS_ACTIVE ))
+	if ( browser_HasReply( ulServer ) == false )
 		return ( (GAMEMODE_e)false );
 
 	return ( g_BrowserServerList[ulServer].GameMode );
@@ -671,7 +687,7 @@ GAMEMODE_e BROWSER_GetGameMode( ULONG ulServer )
 //
 LONG BROWSER_GetNumPlayers( ULONG ulServer )
 {
-	if (( ulServer >= MAX_BROWSER_SERVERS ) || ( g_BrowserServerList[ulServer].ulActiveState != AS_ACTIVE ))
+	if ( browser_HasReply( ulServer ) == false )
 		return ( false );
 
 	return ( g_BrowserServerList[ulServer].lNumPlayers );
@@ -681,7 +697,7 @@ LONG BROWSER_GetNumPlayers( ULONG ulServer )
 //
 const char *BROWSER_GetPlayerName( ULONG ulServer, ULONG ulPlayer )
 {
-	if (( ulServer >= MAX_BROWSER_SERVERS ) || ( g_BrowserServerList[ulServer].ulActiveState != AS_ACTIVE ))
+	if ( browser_HasReply( ulServer ) == false )
 		return ( " " );
 
 	if ( ulPlayer >= (ULONG)g_BrowserServerList[ulServer].lNumPlayers )
@@ -694,7 +710,7 @@ const char *BROWSER_GetPlayerName( ULONG ulServer, ULONG ulPlayer )
 //
 LONG BROWSER_GetPlayerFragcount( ULONG ulServer, ULONG ulPlayer )
 {
-	if (( ulServer >= MAX_BROWSER_SERVERS ) || ( g_BrowserServerList[ulServer].ulActiveState != AS_ACTIVE ))
+	if ( browser_HasReply( ulServer ) == false )
 		return ( false );
 
 	if ( ulPlayer >= (ULONG)g_BrowserServerList[ulServer].lNumPlayers )
@@ -707,7 +723,7 @@ LONG BROWSER_GetPlayerFragcount( ULONG ulServer, ULONG ulPlayer )
 //
 LONG BROWSER_GetPlayerPing( ULONG ulServer, ULONG ulPlayer )
 {
-	if (( ulServer >= MAX_BROWSER_SERVERS ) || ( g_BrowserServerList[ulServer].ulActiveState != AS_ACTIVE ))
+	if ( browser_HasReply( ulServer ) == false )
 		return ( false );
 
 	if ( ulPlayer >= (ULONG)g_BrowserServerList[ulServer].lNumPlayers )
@@ -720,7 +736,7 @@ LONG BROWSER_GetPlayerPing( ULONG ulServer, ULONG ulPlayer )
 //
 LONG BROWSER_GetPlayerSpectating( ULONG ulServer, ULONG ulPlayer )
 {
-	if (( ulServer >= MAX_BROWSER_SERVERS ) || ( g_BrowserServerList[ulServer].ulActiveState != AS_ACTIVE ))
+	if ( browser_HasReply( ulServer ) == false )
 		return ( false );
 
 	if ( ulPlayer >= (ULONG)g_BrowserServerList[ulServer].lNumPlayers )
@@ -735,7 +751,7 @@ LONG BROWSER_GetPlayerSpectating( ULONG ulServer, ULONG ulPlayer )
 // row, so it can say which of the names on a busy-looking server are people.
 bool BROWSER_IsPlayerBot( ULONG ulServer, ULONG ulPlayer )
 {
-	if (( ulServer >= MAX_BROWSER_SERVERS ) || ( g_BrowserServerList[ulServer].ulActiveState != AS_ACTIVE ))
+	if ( browser_HasReply( ulServer ) == false )
 		return ( false );
 
 	if ( ulPlayer >= (ULONG)g_BrowserServerList[ulServer].lNumPlayers )
@@ -751,7 +767,7 @@ bool BROWSER_IsPlayerBot( ULONG ulServer, ULONG ulPlayer )
 // showed the same thing for both would be inventing an empty server out of a silent one.
 bool BROWSER_HasPlayerData( ULONG ulServer )
 {
-	if (( ulServer >= MAX_BROWSER_SERVERS ) || ( g_BrowserServerList[ulServer].ulActiveState != AS_ACTIVE ))
+	if ( browser_HasReply( ulServer ) == false )
 		return ( false );
 
 	return ( g_BrowserServerList[ulServer].bHasPlayerData );
@@ -761,7 +777,7 @@ bool BROWSER_HasPlayerData( ULONG ulServer )
 //
 LONG BROWSER_GetPing( ULONG ulServer )
 {
-	if (( ulServer >= MAX_BROWSER_SERVERS ) || ( g_BrowserServerList[ulServer].ulActiveState != AS_ACTIVE ))
+	if ( browser_HasReply( ulServer ) == false )
 		return ( false );
 
 	return ( g_BrowserServerList[ulServer].lPing );
@@ -771,7 +787,7 @@ LONG BROWSER_GetPing( ULONG ulServer )
 //
 const char *BROWSER_GetVersion( ULONG ulServer )
 {
-	if (( ulServer >= MAX_BROWSER_SERVERS ) || ( g_BrowserServerList[ulServer].ulActiveState != AS_ACTIVE ))
+	if ( browser_HasReply( ulServer ) == false )
 		return ( " " );
 
 	return ( g_BrowserServerList[ulServer].Version.GetChars( ));
@@ -963,7 +979,7 @@ static ULONG browser_CountryIndexFromCode( const char *pszCode )
 //
 const char *BROWSER_GetCountryCode( ULONG ulServer )
 {
-	if (( ulServer >= MAX_BROWSER_SERVERS ) || ( g_BrowserServerList[ulServer].ulActiveState != AS_ACTIVE ))
+	if ( browser_HasReply( ulServer ) == false )
 		return ( "" );
 
 	return ( g_BrowserServerList[ulServer].CountryCode.GetChars( ));
@@ -973,7 +989,7 @@ const char *BROWSER_GetCountryCode( ULONG ulServer )
 //
 ULONG BROWSER_GetCountryIndex( ULONG ulServer )
 {
-	if (( ulServer >= MAX_BROWSER_SERVERS ) || ( g_BrowserServerList[ulServer].ulActiveState != AS_ACTIVE ))
+	if ( browser_HasReply( ulServer ) == false )
 		return ( COUNTRY_INDEX_UNKNOWN );
 
 	return ( g_BrowserServerList[ulServer].ulCountryIndex );
@@ -987,7 +1003,7 @@ ULONG BROWSER_GetCountryIndex( ULONG ulServer )
 // failure than reporting an empty server that is in fact full, since the second sends players away.
 LONG BROWSER_GetNumHumanPlayers( ULONG ulServer )
 {
-	if (( ulServer >= MAX_BROWSER_SERVERS ) || ( g_BrowserServerList[ulServer].ulActiveState != AS_ACTIVE ))
+	if ( browser_HasReply( ulServer ) == false )
 		return ( 0 );
 
 	const LONG lTotal = MIN( g_BrowserServerList[ulServer].lNumPlayers, static_cast<LONG>( MAXPLAYERS ));
@@ -1009,7 +1025,7 @@ LONG BROWSER_GetNumHumanPlayers( ULONG ulServer )
 // [SB]
 const char *BROWSER_GetGameModeName( ULONG ulServer )
 {
-	if (( ulServer >= MAX_BROWSER_SERVERS ) || ( g_BrowserServerList[ulServer].ulActiveState != AS_ACTIVE ))
+	if ( browser_HasReply( ulServer ) == false )
 		return ( " " );
 
 	// [SB] If the server didn't specify the name, use the name we know this mode by.
@@ -1023,7 +1039,7 @@ const char *BROWSER_GetGameModeName( ULONG ulServer )
 // [SB]
 const char *BROWSER_GetGameModeShortName( ULONG ulServer )
 {
-	if (( ulServer >= MAX_BROWSER_SERVERS ) || ( g_BrowserServerList[ulServer].ulActiveState != AS_ACTIVE ))
+	if ( browser_HasReply( ulServer ) == false )
 		return ( " " );
 
 	// [SB] If the server didn't specify the name, use the name we know this mode by.
@@ -1120,6 +1136,22 @@ bool BROWSER_IsServerRegistryAddress( const NETADDRESS_s &address )
 			return true;
 	}
 
+	return false;
+}
+
+//*****************************************************************************
+//
+bool BROWSER_GetServerRegistryHost( const NETADDRESS_s &address, std::string &host, int &port )
+{
+	for ( size_t i = 0; i < g_ServerRegistryStates.size( ); ++i )
+	{
+		if ( g_ServerRegistryStates[i].bResolved && g_ServerRegistryStates[i].address.Compare( address ))
+		{
+			host = g_ServerRegistryStates[i].host;
+			port = g_ServerRegistryStates[i].port;
+			return true;
+		}
+	}
 	return false;
 }
 

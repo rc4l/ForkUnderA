@@ -509,6 +509,8 @@ void TransferThread(zx_socket_t sock, unsigned long address)
 	}
 }
 
+void Admit(zx_socket_t sock, unsigned long address);
+
 void ListenThread()
 {
 	for (;;)
@@ -542,8 +544,14 @@ void ListenThread()
 			continue;
 		}
 
-		const unsigned long address = static_cast<unsigned long>(peer.sin_addr.s_addr);
+		Admit(sock, static_cast<unsigned long>(peer.sin_addr.s_addr));
+	}
+}
 
+// [rc4l] A connection served if a slot is free for it and for address, or else told when to come back.
+void Admit(zx_socket_t sock, unsigned long address)
+{
+	{
 		bool admitted = false;
 		int retryAfter = 0;
 		{
@@ -577,7 +585,7 @@ void ListenThread()
 			std::snprintf(retryHeader, sizeof retryHeader, "Retry-After: %d\r\n", retryAfter);
 			SendShortResponse(sock, 503, retryHeader, "all download slots are busy\n");
 			CloseGracefully(sock, 200);
-			continue;
+			return;
 		}
 
 		std::thread(TransferThread, sock, address).detach();
@@ -786,6 +794,17 @@ int Port()
 bool PrefersMirrors()
 {
 	return !!sv_fua_download_prefermirrors;
+}
+
+bool ServeAdopted(uintptr_t sock, unsigned long address)
+{
+	if (!IsActive())
+	{
+		zx_close_socket(static_cast<zx_socket_t>(sock));
+		return false;
+	}
+	Admit(static_cast<zx_socket_t>(sock), address);
+	return true;
 }
 
 void Shutdown()

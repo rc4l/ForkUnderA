@@ -130,6 +130,7 @@
 #include "computation/inbackground_compute.h"   // [Doruk-Aksoy] the loaded files hashed on threads of their own
 #include "features/wad-download/zx_filehash.h"   // [Doruk-Aksoy] Md5OfFile, safe off the main thread
 #include "features/mainloop/mainloop.h"   // [Doruk-Aksoy] Stepped, a main thread that may not wait
+#include "features/net-webrtc/zx_webrtc.h"   // [rc4l] browser players' datagrams, and a browser build's every one
 
 enum LumpAuthenticationMode {
 	LAST_LUMP,
@@ -322,11 +323,18 @@ static	void			network_InitZstd( void );
 static	void			network_DestructZstd( void );
 static	ULONG			network_DecodeDatagram( LONG lNumBytes );
 static	int				network_TakeDatagram( LONG lNumBytes, const sockaddr_storage &SocketFrom );
+static	void			network_CountLaunched( const NETBUFFER_s *buffer, const NETADDRESS_s &address, int numBytes, bool bUsedZstd );
 static	void			network_InitPWADList( void );
 static	void			network_TakePWADHashes( void );
 static	void			network_Error( const char *pszError );
 static	SOCKET			network_AllocateSocket( bool bWantDualStack, bool &bGotDualStack );
 static	bool			network_BindSocketToPort( SOCKET Socket, ULONG ulInAddr, USHORT usPort, bool bReUse, bool bDualStack );
+
+// [rc4l] Whether packets can go anywhere: through the socket, or a browser build's WebRTC.
+static bool network_HasTransport( void )
+{
+	return ( g_NetworkSocket != INVALID_SOCKET ) || zx::webrtc::CarriesEverything( );
+}
 static	bool			network_GenerateLumpMD5HashAndWarnIfNeeded( const int LumpNum, const char *LumpName, FString &MD5Hash );
 static	bool			network_HashStockExtraLump( const int LumpNum, std::vector<std::string> &ExtraChecksums );
 static	void			network_CheckIfDuplicateLump( const int LumpNum ); // [AK]
@@ -515,7 +523,8 @@ void NETWORK_Construct( USHORT usPort, bool bAllocateLANSocket )
 #endif
 
 		// [rc4l] An offline launch (-offline, which a browser's build always is) opens no socket, and every send and receive finds none.
-		if ( zx::net::OfflineLaunch( ))
+		// [rc4l] A browser build has no socket either, and sends and receives through features/net-webrtc instead.
+		if ( zx::net::OfflineLaunch( ) || zx::webrtc::CarriesEverything( ))
 		{
 			g_NetworkSocket = INVALID_SOCKET;
 			g_bLANSocketInvalid = true;
@@ -904,6 +913,9 @@ void NETWORK_Destruct( void )
 	// [rc4l] features/net-transport: the receive thread stops before anything it reads into goes.
 	zx::nettransport::StopReceiveThread( );
 
+	// [rc4l] features/net-webrtc: browser connections close with the sockets.
+	zx::webrtc::Shutdown( );
+
 	// Free the network message buffer.
 	g_NetworkMessage.Free();
 
@@ -1007,8 +1019,10 @@ static void network_SendHeldPackets( void )
 // [rc4l] One raw datagram into g_ucHuffmanBuffer: from a server's receive thread when it runs, else straight off the socket, with when it arrived.
 static LONG network_ReceiveRaw( sockaddr_storage &From, INT &iFromLength, unsigned &arrivalMs )
 {
-	if ( zx::nettransport::ReceiveThreadRunning( ))
-		return zx::nettransport::TakeDatagram( g_ucHuffmanBuffer, sizeof( g_ucHuffmanBuffer ), &From, sizeof( From ), iFromLength, arrivalMs );
+	// [rc4l] The queue also holds what came over WebRTC, so it is read first, and the socket only when no thread reads it.
+	const LONG lQueued = zx::nettransport::TakeDatagram( g_ucHuffmanBuffer, sizeof( g_ucHuffmanBuffer ), &From, sizeof( From ), iFromLength, arrivalMs );
+	if (( lQueued > 0 ) || zx::nettransport::ReceiveThreadRunning( ) || ( g_NetworkSocket == INVALID_SOCKET ))
+		return lQueued;
 	arrivalMs = I_MSTime( );
 #ifdef	WIN32
 	return recvfrom( g_NetworkSocket, (char *)g_ucHuffmanBuffer, sizeof( g_ucHuffmanBuffer ), 0, reinterpret_cast<sockaddr *>( &From ), &iFromLength );
@@ -1099,7 +1113,7 @@ int NETWORK_GetPackets( void )
 	iSocketFromLength = sizeof( SocketFrom );
 
 	// [BB] If the socket is invalid, there is no point in trying to use it.
-	if ( g_NetworkSocket == INVALID_SOCKET )
+	if ( !network_HasTransport( ))
 		return ( 0 );
 
 	// [rc4l] features/net-transport: under a fake ping or loss, what is due goes out and the oldest due packet in is the one read.
@@ -1220,7 +1234,7 @@ void NETWORK_LaunchPacket( NETBUFFER_s *buffer, NETADDRESS_s address, bool bUseZ
 		return;
 
 	// [rc4l] With no socket (an offline launch), there is nothing to send through.
-	if ( g_NetworkSocket == INVALID_SOCKET )
+	if ( !network_HasTransport( ))
 		return;
 
 	// Convert the IP address to a socket address.
@@ -1263,6 +1277,13 @@ void NETWORK_LaunchPacket( NETBUFFER_s *buffer, NETADDRESS_s address, bool bUseZ
 	// [Kaori-Chani] Published before the send, so a failed one leaves no stale size behind.
 	g_lastLaunchWireSize = (unsigned)numBytesOut;
 	g_lastLaunchUsedZstd = bUsedZstd;
+
+	// [rc4l] features/net-webrtc: a browser's datagram leaves by its data channel, as every one a browser build sends does.
+	if ( zx::webrtc::Send( address, g_ucHuffmanBuffer, numBytesOut ))
+	{
+		network_CountLaunched( buffer, address, numBytesOut, bUsedZstd );
+		return;
+	}
 
 	// [rc4l] features/net-transport: under a fake ping or loss the packet waits its turn behind those held before it, or is dropped.
 	if ( zx::nettransport::HoldOutbound( g_ucHuffmanBuffer, numBytesOut, &socketAddress, addressLength ))
@@ -1316,6 +1337,14 @@ void NETWORK_LaunchPacket( NETBUFFER_s *buffer, NETADDRESS_s address, bool bUseZ
 		return;
 	}
 
+	network_CountLaunched( buffer, address, numBytes, bUsedZstd );
+}
+
+//*****************************************************************************
+//
+// [rc4l] A sent packet counted for features/telemetry, the server's statistics window and a client's own, by whichever way it left.
+static void network_CountLaunched( const NETBUFFER_s *buffer, const NETADDRESS_s &address, int numBytes, bool bUsedZstd )
+{
 	// [rc4l] Every packet out, for features/telemetry's net counters.
 	if ( numBytes > 0 )
 	{
@@ -1394,8 +1423,8 @@ NETADDRESS_s NETWORK_GetLocalAddress( void )
 	struct sockaddr_storage	SocketAddress;
 	int					iNameLength;
 
-	// [rc4l] An offline launch opened no socket to ask, and has no address worth reporting.
-	if ( zx::net::OfflineLaunch( ))
+	// [rc4l] An offline launch opened no socket to ask, and has no address worth reporting, and nor has a browser.
+	if ( zx::net::OfflineLaunch( ) || zx::webrtc::CarriesEverything( ))
 		return NETADDRESS_s( );
 
 #ifndef __WINE__

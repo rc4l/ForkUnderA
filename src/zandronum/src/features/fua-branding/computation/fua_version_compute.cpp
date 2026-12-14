@@ -4,6 +4,9 @@
 // Copyright (C) 2026 rc4l
 #include "fua_version_compute.h"
 
+#include <cctype>
+#include <cstring>
+
 namespace zx
 {
 
@@ -30,6 +33,17 @@ const char *FindDescribeSuffix(const char *s)
 	}
 	return found;
 }
+
+// [rc4l] Whether a word follows the version's numbers after a dot, the name of an experimental series as in v0.3.2.crossplay.0.
+bool HasSeriesName(const char *s)
+{
+	for (++s; (*s >= '0' && *s <= '9') || *s == '.'; ++s)
+	{
+		if (*s == '.' && std::isalpha(static_cast<unsigned char>(s[1])))
+			return true;
+	}
+	return false;
+}
 }
 
 bool FuaIsStableBuild(const char *describe)
@@ -44,7 +58,13 @@ bool FuaIsStableBuild(const char *describe)
 	if (describe[0] != 'v' || describe[1] < '0' || describe[1] > '9')
 		return false;
 
-	return FindDescribeSuffix(describe) == nullptr;
+	// [rc4l] An experimental release is tagged as a stable one is, so its series name is what marks it.
+	if (HasSeriesName(describe))
+		return false;
+
+	// [rc4l] The build stamps a long describe, which names the tagged commit itself "-0-g<hash>".
+	const char *suffix = FindDescribeSuffix(describe);
+	return (suffix == nullptr) || (std::strncmp(suffix, "-0-", 3) == 0);
 }
 
 void FuaVersionTag(const char *describe, char *out, size_t outSize)
