@@ -3536,15 +3536,29 @@ int zx::netsnapshot::JumpDrawScope::Pick(int count, int maxchance)
 	return pick;
 }
 
+// [Kaori-Chani] One line of A_Tracer's gate for fua_snap_debug_jumplog: whose clock, the id,
+// the tic it read and whether that smokes.
+static int snap_TracerLog(const char* pszSide, unsigned int id, int tic)
+{
+	if (fua_snap_debug_jumplog)
+		Printf("[jumpdraw] tracer %s id %u tic %d smoke %d gametic %d\n", pszSide, id, tic,
+			(tic & 3) == 0, gametic);
+	return tic;
+}
+
 int zx::netsnapshot::TracerTic(const AActor* pSelf, int levelTime)
 {
 	if ((pSelf == NULL) || snap_InDemo())
 		return levelTime;
+	// [Kaori-Chani] The level clock's line names the actor's own net id, which a mirror may lack.
+	const unsigned int netid = (pSelf->NetID > 0) ? (unsigned int)pSelf->NetID : 0;
 	if (NETWORK_GetState() == NETSTATE_SERVER)
-		return snap_GateOn() ? gametic : levelTime;
+		return snap_GateOn() ? snap_TracerLog("server", netid, gametic)
+			: snap_TracerLog("level", netid, levelTime);
 	unsigned int id = 0;
 	int tic = 0;
-	return MirrorDrawTic(pSelf, id, tic) ? tic : levelTime;
+	return MirrorDrawTic(pSelf, id, tic) ? snap_TracerLog("mirror", id, tic)
+		: snap_TracerLog("level", netid, levelTime);
 }
 
 // [Kaori-Chani] After snap_NoteBranch, a branch's cause tallied by class and stamped for the

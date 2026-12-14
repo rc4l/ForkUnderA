@@ -6,7 +6,8 @@ import { PCD, SCRIPT } from "../src/acs.mjs";
 import { TRACER, SMOKE, SMOKE_LIFE, MAP_SPOT, SPOT_TID, SPOT_X, LANES, WALL_X, SPEED, PATH_SLACK,
   MIN_PHASE, LOSS_SLACK, GAIN_SLACK, POS_SLACK, DECORATE, STRINGS, SCRIPTS, CONFIGS, laneY,
   buildTracerMap, buildTracerPk3, laneOf, tracerIds, laneSmoke, puffOffset, serverFaults,
-  clientFaults, lanesText, clientNames, isJudged } from "../scenarios/nettracersmoke.mjs";
+  clientFaults, lanesText, clientNames, isJudged, JUMPLOG, jumpLines, tracerGates, usualStep,
+  tracerClockText } from "../scenarios/nettracersmoke.mjs";
 
 // [Kaori-Chani] A machine's smoke with the given puffs' x by lane, the rest empty.
 const smokeOf = (byLane, extra = {}) => ({ xs: Array.from({ length: LANES },
@@ -132,4 +133,37 @@ test("each client is named for the lines, a role's several numbered", () => {
     ["the player's client", "the observer's client 1", "the observer's client 2"]);
   assert.deepEqual(clientNames([{ role: "player" }, { role: "observer" }]),
     ["the player's client", "the observer's client"]);
+});
+
+test("a log's tracer gates come back by clock", () => {
+  const text = "[jumpdraw] tracer server id 9 tic 400 smoke 1 gametic 400\n"
+    + "[jumpdraw] tracer mirror id 9 tic 402 smoke 0 gametic 431\r\n"
+    + "[jumpdraw] tracer level id 0 tic 77 smoke 0 gametic 432\n"
+    + "[jumpdraw] mirror id 9 gametic 433 record clock 401\n";
+  assert.deepEqual(tracerGates(text, "server"), [{ id: 9, tic: 400, smoke: 1, gametic: 400 }]);
+  assert.deepEqual(tracerGates(text, "mirror"), [{ id: 9, tic: 402, smoke: 0, gametic: 431 }]);
+  assert.deepEqual(tracerGates(text, "level"), [{ id: 0, tic: 77, smoke: 0, gametic: 432 }]);
+  assert.deepEqual(tracerGates(undefined, "server"), []);
+  assert.equal(jumpLines(text).length, 4);
+  assert.equal(JUMPLOG, process.env.FUA_JUMPLOG === "1");
+});
+
+const gatesAt = (id, tics) => tics.map((tic) => ({ id, tic, smoke: Number((tic & 3) === 0),
+  gametic: tic + 30 }));
+
+test("a tracer's usual step is its gates' most common one", () => {
+  assert.equal(usualStep(gatesAt(9, [400, 402, 404, 406, 410])), 2);
+  assert.equal(usualStep(gatesAt(9, [400, 401, 403, 405, 407])), 2);
+  assert.equal(usualStep(gatesAt(9, [400, 403])), 3);
+  assert.equal(usualStep(gatesAt(9, [400, 402, 405])), 2, "a tie takes the shorter");
+  assert.equal(usualStep(gatesAt(9, [400])), 0);
+});
+
+test("a client's tracer gates show their smokes and the first step unlike the server's", () => {
+  const server = gatesAt(9, [400, 402, 404, 406, 408, 410]);
+  assert.equal(tracerClockText(gatesAt(9, [402, 404, 406, 408]), server), "9 2/4 vs 3/6");
+  assert.equal(tracerClockText(gatesAt(9, [402, 404, 404, 406]), server),
+    "9 2/4 vs 3/6, stepped 0 not 2 to tic 404 (gametic 434)");
+  assert.equal(tracerClockText([], [...server, ...gatesAt(5, [401, 403])],
+    gatesAt(0, [7, 9])), "9 0/0 vs 3/6; 5 0/0 vs 0/2; 2 on level.time");
 });

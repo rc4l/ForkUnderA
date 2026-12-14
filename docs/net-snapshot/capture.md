@@ -647,7 +647,10 @@ the ids it may hold to `snappresence-sv.txt` in the module's folder (`PresenceLo
 client's references after every ack and prints `[snap] reference check`. `fua_snap_debug_jumplog`
 prints a `[jumpdraw]` line for each synced `A_Jump` draw on either end (net id, tic, call number,
 pick, gametic), and for each mirror's draw clock as a record or a re-seed sets it and each advance
-the clamp shortened, so a mirror's draws line up with the server's; netjumpdraw turns it on at
+the clamp shortened, so a mirror's draws line up with the server's, and a `[jumpdraw] tracer`
+line for each `A_Tracer` gate (`TracerTic`: the server's, a mirror's or the level clock, the
+id, tic and whether it smokes), which nettracersmoke saves under `FUA_JUMPLOG=1` and sums by
+tracer on its line; netjumpdraw turns it on at
 level 3 and judges each mirror's picks by it, in four lanes: a plain `A_Jump`, a `random()`
 chance, a block's returned jump and a class that spawns nothing, each mirror drawing for all.
 

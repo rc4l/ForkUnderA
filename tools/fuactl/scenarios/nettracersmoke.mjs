@@ -3,12 +3,15 @@
 // same tics, since A_Tracer smokes, and on the server steers, one tic in four (B.44).
 //
 // usage:  node scenarios/nettracersmoke.mjs
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { acsScripts, PCD, SCRIPT } from "../src/acs.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { readEngineLog, SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const TRACER = "RevenantTracer";
 // [Kaori-Chani] RevenantTracerSmoke's replacement, which every spawn of it makes, standing where it
@@ -189,8 +192,70 @@ export function clientNames(clients) {
 export const isJudged = (config) => Number(config?.serverCvars?.fua_snap_nolegacy ?? 0) >= 3
   && Number(config?.serverCvars?.fua_snap ?? 1) !== 0;
 
+// [Kaori-Chani] FUA_JUMPLOG=1 turns on every machine's draw log (fua_snap_debug_jumplog), whose
+// tracer lines give each A_Tracer gate, and saves its [jumpdraw] lines, a file a machine.
+export const JUMPLOG = process.env.FUA_JUMPLOG === "1";
+
+// [Kaori-Chani] A log's draw lines alone.
+export const jumpLines = (text) => String(text || "").split(/\r?\n/)
+  .filter((l) => l.includes("[jumpdraw]"));
+
+// [Kaori-Chani] A log's tracer gates on one clock, "server", "mirror" or "level", each its id,
+// tic, whether it smoked and the gametic it ran on.
+export function tracerGates(text, side) {
+  const line = new RegExp(String.raw`\[jumpdraw\] tracer ${side} id (\d+) tic (-?\d+) `
+    + String.raw`smoke (\d) gametic (-?\d+)`, "g");
+  return [...String(text || "").matchAll(line)].map((m) => ({ id: Number(m[1]),
+    tic: Number(m[2]), smoke: Number(m[3]), gametic: Number(m[4]) }));
+}
+
+// [Kaori-Chani] The most common step between one tracer's consecutive gate tics, 0 for none.
+export function usualStep(gates) {
+  const n = new Map();
+  for (let k = 1; k < gates.length; ++k) {
+    const d = gates[k].tic - gates[k - 1].tic;
+    n.set(d, (n.get(d) || 0) + 1);
+  }
+  return [...n].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0] ?? 0;
+}
+
+// [Kaori-Chani] Each server tracer's gates on a client against the server's: its smokes and
+// gates on each end, and the first step its clock took unlike the server's usual one.
+export function tracerClockText(mirror, server, level = []) {
+  const ids = [...new Set(server.map((g) => g.id))];
+  const per = ids.map((id) => {
+    const s = server.filter((g) => g.id === id), c = mirror.filter((g) => g.id === id);
+    const step = usualStep(s);
+    const k = c.findIndex((g, j) => j > 0 && g.tic - c[j - 1].tic !== step);
+    const smokes = (v) => v.filter((g) => g.smoke).length;
+    return `${id} ${smokes(c)}/${c.length} vs ${smokes(s)}/${s.length}` + (k > 0
+      ? `, stepped ${c[k].tic - c[k - 1].tic} not ${step} to tic ${c[k].tic} `
+        + `(gametic ${c[k].gametic})` : "");
+  });
+  return per.join("; ") + (level.length ? `; ${level.length} on level.time` : "");
+}
+
+// [Kaori-Chani] Each machine's log length as its draw log is turned on.
+async function jumpLogOn(machines) {
+  const from = new Map(machines.map((m) => [m, readEngineLog(m.inst).length]));
+  for (const m of machines) await cap.exec(m.c, "fua_snap_debug_jumplog 1", { quietMs: 120 });
+  return from;
+}
+
+// [Kaori-Chani] Each machine's draw lines since jumpLogOn, as "name file" for the result line.
+function saveJumpLogs(machines, names, label, from) {
+  return machines.map((m, i) => {
+    const file = path.join(os.tmpdir(),
+      `fua-nettracersmoke-${label.replace(/\W+/g, "-")}-${i}.log`).replace(/\\/g, "/");
+    fs.writeFileSync(file, `${jumpLines(readEngineLog(m.inst).slice(from.get(m))).join("\n")}\n`);
+    return `${names[i]} ${file}`;
+  });
+}
+
 export async function judgeNetplay(set, label, ctx) {
   const sc = set.server.c;
+  const machines = [set.server, ...set.clients];
+  const logFrom = JUMPLOG ? await jumpLogOn(machines) : null;
   await cap.exec(sc, "puke 1", { quietMs: 100 });
   await cap.waitTics(sc, ID_TICS);
   const ids = tracerIds(await actorRows(sc, { all: true }));
@@ -205,10 +270,20 @@ export async function judgeNetplay(set, label, ctx) {
     set.clients.forEach((m, i) => faults.push(...clientFaults(smoke.get(m), server, ids)
       .map((f) => `${names[i]}: ${f}`)));
   const named = set.clients.map((m, i) => `${names[i]} ${lanesText(smoke.get(m), server)}`);
+  let logs = "";
+  if (JUMPLOG) {
+    const text = (m) => readEngineLog(m.inst).slice(logFrom.get(m));
+    const gates = tracerGates(text(set.server), "server");
+    const clocks = set.clients.map((m, i) => `${names[i]} ${tracerClockText(
+      tracerGates(text(m), "mirror"), gates, tracerGates(text(m), "level"))}`);
+    const files = saveJumpLogs(machines, [who(set.server), ...names], label, logFrom);
+    logs = `; tracer gates (id smokes/gates here vs the server's): ${clocks.join(" | ")}`
+      + `; draw logs: ${files.join(", ")}`;
+  }
   const r = result(label, faults, `the server smoked ${server.xs.filter((xs) => xs.length).length}`
     + ` of ${LANES} lanes` + (judged ? ", and each client smoked the same, on the same tics" : ""));
   return { ...r, line: `${r.line}; puffs by lane (count~offset): the server ${lanesText(server)}; `
-    + `${named.join("; ")}${judged ? "" : " (recorded)"}` };
+    + `${named.join("; ")}${judged ? "" : " (recorded)"}${logs}` };
 }
 
 // [Kaori-Chani] Legacy as the control, whose clients are recorded, then level 3, which is judged;
