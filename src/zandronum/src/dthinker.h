@@ -71,6 +71,8 @@ public:
 	size_t PropagateMark();
 	
 	void ChangeStatNum (int statnum);
+	// [Doruk-Aksoy] uzdoom GetStatNum: the list holding it, found at its ring's sentinel, -1 for none.
+	int GetStatNum () const;
 
 	static void RunThinkers ();
 	static void RunThinkers (int statnum);

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { CHECKS, buildDecorate, buildMap, checkSpot, runInUzdoom, ROOM_SIZE, FIRST_NUM } from "../scenarios/decoratemethods.mjs";
+import { CHECKS, buildDecorate, buildMap, checkSpot, checksFor, onlineChecks, runInUzdoom, ROOM_SIZE, FIRST_NUM } from "../scenarios/decoratemethods.mjs";
 import { actorDef, checkActor, checksDecorate, judgeMarkers, judgeLogVerdicts, verdictLine, endsSequence } from "../src/decoratechecks.mjs";
 
 test("every method check has its actor, both markers, something spawning each, and a doomednum the map places", () => {
@@ -21,6 +21,18 @@ test("every method check has its actor, both markers, something spawning each, a
   assert.equal(new Set(CHECKS.map((c) => c.id)).size, CHECKS.length);
   const names = [...decorate.matchAll(/^actor (\S+)/gm)].map((m) => m[1]);
   assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), [], "no class twice");
+});
+
+test("UZDoom's pk3 leaves out the checks of ours alone, and a netgame those a server cannot pass", () => {
+  const ours = CHECKS.filter((c) => c.fua);
+  assert.ok(ours.length > 0);
+  const uz = buildDecorate(false), map = buildMap(false);
+  for (const c of ours) {
+    assert.doesNotMatch(uz, new RegExp(`actor ZxChk_${c.id} `), c.id);
+    assert.ok(!map.things.some((t) => t.type === FIRST_NUM + CHECKS.indexOf(c)), `${c.id} not placed`);
+  }
+  assert.equal(checksFor(false).length, CHECKS.length - ours.length);
+  assert.ok(onlineChecks().length < CHECKS.length && onlineChecks().every((c) => c.online !== false));
 });
 
 test("a check actor settles, runs its states, and falls into Failed unless its last line ends the sequence", () => {
@@ -48,9 +60,9 @@ test("the judges read markers and logged verdicts, a missing one being a fault",
 test("UZDoom's side runs the pk3 on MAP01 and passes only when every check logs a pass", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "decoratemethods-test-"));
   let asked = null;
-  const pass = runInUzdoom({ dir, run: (o) => { asked = o; return CHECKS.map((c) => `zxcheck ${c.id} pass`).join("\n"); } });
+  const pass = runInUzdoom({ dir, run: (o) => { asked = o; return checksFor(false).map((c) => `zxcheck ${c.id} pass`).join("\n"); } });
   assert.equal(pass.failed, 0);
-  assert.equal(pass.line, `PASS uzdoom: ${CHECKS.length} method checks pass in UZDoom`);
+  assert.equal(pass.line, `PASS uzdoom: ${checksFor(false).length} method checks pass in UZDoom`);
   assert.equal(asked.map, "MAP01");
   assert.ok(fs.existsSync(asked.pk3));
   assert.match(asked.chain, /quit$/);
