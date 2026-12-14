@@ -13,6 +13,7 @@
 
 #include "configfile.h"
 
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -177,4 +178,183 @@ TEST(ConfigFileWriteTo, ReportsAPathItCannotWrite)
 
 	EXPECT_FALSE(config.WriteConfigFileTo(TempPath("zx_no_such_dir/zx_cfgtest.ini").c_str()));
 	EXPECT_EQ(original, config.GetPathName());
+}
+
+namespace
+{
+
+// [Doruk-Aksoy] A config at path with the volume and the bind a player had saved, as a server and its client both find it.
+void SeedSharedConfig(const std::string &path)
+{
+	FConfigFile out;
+	out.ChangePathName(path.c_str());
+	out.SetSection("GlobalSettings", true);
+	out.SetValueForKey("snd_sfxvolume", "0.075");
+	out.SetSection("Doom.Bindings", true);
+	out.SetValueForKey("k", "showpop 2");
+	out.WriteConfigFile();
+}
+
+// [Doruk-Aksoy] One run of the engine on the shared file: it reads the file when it starts.
+struct SharedRun
+{
+	FConfigFile config;
+
+	SharedRun(const std::string &path, bool merge) : config(path.c_str())
+	{
+		if (merge)
+			config.EnableMergeOnWrite();
+	}
+
+	void Set(const char *section, const char *key, const char *value)
+	{
+		config.SetSection(section, true);
+		config.SetValueForKey(key, value);
+	}
+};
+
+std::string ReadValue(const std::string &path, const char *section, const char *key)
+{
+	FConfigFile in(path.c_str());
+	if (!in.SetSection(section))
+		return "<no section>";
+	const char *got = in.GetValueForKey(key);
+	return got != NULL ? got : "<no key>";
+}
+
+std::string ReadWholeFile(const std::string &path)
+{
+	std::string text;
+	FILE *file = std::fopen(path.c_str(), "r");
+	if (file == NULL)
+		return text;
+	char buf[512];
+	size_t got;
+	while ((got = std::fread(buf, 1, sizeof buf, file)) > 0)
+		text.append(buf, got);
+	std::fclose(file);
+	return text;
+}
+
+} // namespace
+
+TEST(ConfigFileMerge, AServerClosedAfterItsClientKeepsTheClientsVolumeAndBind)
+{
+	// [Doruk-Aksoy] The report: a hosted server's exit save put back the volume and keys its client had just saved.
+	const std::string path = TempPath("zx_cfgtest_merge_server.ini");
+	SeedSharedConfig(path);
+	SharedRun server(path, true);
+	SharedRun client(path, true);
+
+	client.Set("GlobalSettings", "snd_sfxvolume", "0.5");
+	client.Set("Doom.Bindings", "k", "kill");
+	ASSERT_TRUE(client.config.WriteConfigFile());
+	ASSERT_TRUE(server.config.WriteConfigFile());
+
+	EXPECT_EQ("0.5", ReadValue(path, "GlobalSettings", "snd_sfxvolume"));
+	EXPECT_EQ("kill", ReadValue(path, "Doom.Bindings", "k"));
+	std::remove(path.c_str());
+}
+
+TEST(ConfigFileMerge, WithoutMergeTheLastWriterPutsBackWhatItRead)
+{
+	// [Doruk-Aksoy] Configs other than the game's keep the old rule, the one the report fell to.
+	const std::string path = TempPath("zx_cfgtest_merge_off.ini");
+	SeedSharedConfig(path);
+	SharedRun server(path, false);
+	SharedRun client(path, false);
+
+	client.Set("GlobalSettings", "snd_sfxvolume", "0.5");
+	ASSERT_TRUE(client.config.WriteConfigFile());
+	ASSERT_TRUE(server.config.WriteConfigFile());
+
+	EXPECT_EQ("0.075", ReadValue(path, "GlobalSettings", "snd_sfxvolume"));
+	std::remove(path.c_str());
+}
+
+TEST(ConfigFileMerge, AValueTheLastWriterChangedIsTheOneSaved)
+{
+	const std::string path = TempPath("zx_cfgtest_merge_both.ini");
+	SeedSharedConfig(path);
+	SharedRun first(path, true);
+	SharedRun second(path, true);
+
+	first.Set("GlobalSettings", "snd_sfxvolume", "0.5");
+	ASSERT_TRUE(first.config.WriteConfigFile());
+	second.Set("GlobalSettings", "snd_sfxvolume", "0.2");
+	ASSERT_TRUE(second.config.WriteConfigFile());
+
+	EXPECT_EQ("0.2", ReadValue(path, "GlobalSettings", "snd_sfxvolume"));
+	std::remove(path.c_str());
+}
+
+TEST(ConfigFileMerge, ASecondSaveStillKeepsTheOtherRunsChange)
+{
+	// [Doruk-Aksoy] A run saves mid-game and at exit; its unchanged values must not count as changes the second time.
+	const std::string path = TempPath("zx_cfgtest_merge_twice.ini");
+	SeedSharedConfig(path);
+	SharedRun server(path, true);
+	SharedRun client(path, true);
+
+	client.Set("GlobalSettings", "snd_sfxvolume", "0.5");
+	ASSERT_TRUE(client.config.WriteConfigFile());
+	ASSERT_TRUE(server.config.WriteConfigFile());
+	ASSERT_TRUE(server.config.WriteConfigFile());
+
+	EXPECT_EQ("0.5", ReadValue(path, "GlobalSettings", "snd_sfxvolume"));
+	std::remove(path.c_str());
+}
+
+TEST(ConfigFileMerge, AFileDeletedSinceTheRunReadItIsWrittenWhole)
+{
+	const std::string path = TempPath("zx_cfgtest_merge_deleted.ini");
+	SeedSharedConfig(path);
+	SharedRun run(path, true);
+	std::remove(path.c_str());
+
+	ASSERT_TRUE(run.config.WriteConfigFile());
+
+	EXPECT_EQ("0.075", ReadValue(path, "GlobalSettings", "snd_sfxvolume"));
+	EXPECT_EQ("showpop 2", ReadValue(path, "Doom.Bindings", "k"));
+	std::remove(path.c_str());
+}
+
+TEST(ConfigFileMerge, ACopyWrittenElsewhereTakesTheRunsSettingsAlone)
+{
+	// [Doruk-Aksoy] writeini <name> writes this run's settings, whatever the copy's file held before.
+	const std::string path = TempPath("zx_cfgtest_merge_src.ini");
+	const std::string copy = TempPath("zx_cfgtest_merge_copy.ini");
+	SeedSharedConfig(path);
+	{
+		FConfigFile old;
+		old.ChangePathName(copy.c_str());
+		old.SetSection("Stale", true);
+		old.SetValueForKey("a", "1");
+		old.WriteConfigFile();
+	}
+	SharedRun run(path, true);
+
+	ASSERT_TRUE(run.config.WriteConfigFileTo(copy.c_str()));
+
+	EXPECT_EQ("<no section>", ReadValue(copy, "Stale", "a"));
+	EXPECT_EQ("0.075", ReadValue(copy, "GlobalSettings", "snd_sfxvolume"));
+	std::remove(path.c_str());
+	std::remove(copy.c_str());
+}
+
+TEST(ConfigFileMerge, AMergedSaveKeepsMultiLineValuesAndSectionNotes)
+{
+	const std::string path = TempPath("zx_cfgtest_merge_lines.ini");
+	SeedSharedConfig(path);
+	SharedRun server(path, true);
+	SharedRun client(path, true);
+
+	client.Set("Doom.ConsoleAliases", "Name", "first line\nsecond line");
+	ASSERT_TRUE(client.config.WriteConfigFile());
+	server.config.SetSectionNote("GlobalSettings", "# Settings every game shares\n");
+	ASSERT_TRUE(server.config.WriteConfigFile());
+
+	EXPECT_EQ("first line\nsecond line", ReadValue(path, "Doom.ConsoleAliases", "Name"));
+	EXPECT_NE(std::string::npos, ReadWholeFile(path).find("# Settings every game shares\n[GlobalSettings]"));
+	std::remove(path.c_str());
 }
