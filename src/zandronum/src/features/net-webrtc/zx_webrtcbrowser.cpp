@@ -41,6 +41,13 @@ namespace {
 const size_t kMaxHeld = 64;
 // [rc4l] How long after a registry's WebSocket failed before it is tried again.
 const unsigned kRetryMs = 5000;
+// [rc4l] How long a server's connection may take to open before it is given up, so the next datagram to that server makes a fresh offer.
+const unsigned kOpenWaitMs = 15000;
+// [rc4l] How long after a server's connection was last needed before it is closed, time for a goodbye datagram to go out first.
+const unsigned kReleaseMs = 2000;
+// [rc4l] How long a fetch may go without a byte before it is given up, and how often a stalled one asks whether it was cancelled.
+const unsigned kFetchIdleMs = 30000;
+const unsigned kFetchPollMs = 250;
 
 struct Registry
 {
@@ -51,6 +58,16 @@ struct Registry
 	bool failed = false;
 };
 
+// [rc4l] One file being fetched: what the channel has delivered, for the worker thread to write out.
+struct Fetch
+{
+	std::mutex mutex;
+	std::condition_variable changed;
+	std::string received;
+	std::shared_ptr<rtc::DataChannel> channel;
+	bool closed = false;
+};
+
 struct Server
 {
 	std::shared_ptr<rtc::PeerConnection> pc;
@@ -58,7 +75,9 @@ struct Server
 	NETADDRESS_s address;
 	NETADDRESS_s registry;
 	std::vector<std::string> held;
+	std::vector<std::weak_ptr<Fetch>> fetches;	// [rc4l] downloads over this connection
 	uint32_t requestId = 0;
+	bool open = false;
 	bool failed = false;
 };
 
@@ -100,6 +119,51 @@ void RunTasks(void)
 		task();
 }
 
+// [rc4l] Runs task on the main thread after ms, when called from it.
+void After(unsigned ms, std::function<void()> task)
+{
+	emscripten_async_call([](void *arg) {
+		std::unique_ptr<std::function<void()>> run(static_cast<std::function<void()> *>(arg));
+		(*run)();
+	}, new std::function<void()>(std::move(task)), static_cast<int>(ms));
+}
+
+// [rc4l] Whether a server's connection is still wanted: by the game joined or joining there, or by a download.
+bool Wanted(const Server &server)
+{
+	for (const std::weak_ptr<Fetch> &fetch : server.fetches)
+		if (!fetch.expired()) return true;
+	return NETWORK_GetState() == NETSTATE_CLIENT && server.address.Compare(CLIENT_GetServerAddress());
+}
+
+// [rc4l] Closes and forgets the connection at key a little later, unless it is wanted again by then.
+void ReleaseLater(const std::string &key)
+{
+	After(kReleaseMs, [key]() {
+		const std::map<std::string, Server>::iterator found = g_servers.find(key);
+		if (found == g_servers.end() || Wanted(found->second)) return;
+		if (found->second.pc) found->second.pc->close();
+		g_servers.erase(found);
+	});
+}
+
+// [rc4l] Gives up a connection that cannot carry the game, ending the downloads on it; the entry is replaced on next use, since this may run inside its own callbacks.
+void Fail(Server &server, const std::string &why, bool close)
+{
+	if (!server.failed && !why.empty()) Printf("WebRTC: %s.\n", why.c_str());
+	server.failed = true;
+	for (const std::weak_ptr<Fetch> &weak : server.fetches)
+	{
+		const std::shared_ptr<Fetch> fetch = weak.lock();
+		if (!fetch) continue;
+		std::lock_guard<std::mutex> lock(fetch->mutex);
+		fetch->closed = true;
+		fetch->changed.notify_all();
+	}
+	if (close && server.pc) server.pc->close();
+	ReleaseLater(PeerKey(server.address));
+}
+
 void SendSignal(Registry &registry, const SignalMessage &message)
 {
 	const std::string bytes = ComputeEncodeSignal(message);
@@ -112,7 +176,12 @@ void Answered(const SignalMessage &message)
 	NETADDRESS_s address;
 	if (!ComputeIsNumericAddress(message.address) || !address.LoadFromString(message.address.c_str())) return;
 	const std::map<std::string, Server>::iterator found = g_servers.find(PeerKey(address));
-	if (found == g_servers.end() || found->second.requestId != message.requestId || !found->second.pc) return;
+	if (found == g_servers.end() || found->second.requestId != message.requestId || !found->second.pc || found->second.failed) return;
+	if (message.kind == SignalKind::Refused)
+	{
+		Fail(found->second, std::string("the registry did not pass the join on to ") + address.ToString() + " (" + ComputeShownReason(message.body) + ")", true);
+		return;
+	}
 	try { found->second.pc->setRemoteDescription(rtc::Description(message.body, rtc::Description::Type::Answer)); }
 	catch (const std::exception &e) { Printf("WebRTC: %s's answer could not be read (%s).\n", address.ToString(), e.what()); }
 }
@@ -145,7 +214,7 @@ Registry *RegistryFor(const NETADDRESS_s &address)
 	registry.ws->onMessage([key](rtc::binary data) {
 		SignalMessage message;
 		if (!ComputeDecodeSignal(std::string(reinterpret_cast<const char *>(data.data()), data.size()), message)) return;
-		if (message.kind == SignalKind::Answer)
+		if (message.kind == SignalKind::Answer || message.kind == SignalKind::Refused)
 		{
 			Answered(message);
 			return;
@@ -162,7 +231,14 @@ Registry *RegistryFor(const NETADDRESS_s &address)
 	};
 	registry.ws->onClosed(failed);
 	registry.ws->onError([failed](rtc::string) { failed(); });
-	const std::string url = ComputeRegistrySocketUrl(host, port);
+	const std::string url = ComputeRegistrySocketUrl(host, port, EM_ASM_INT({ return location.protocol == 'https:' ? 1 : 0; }) != 0);
+	if (url.empty())
+	{
+		// [rc4l] Asked first, since the page's WebSocket throws past any catch here for a plain one from an https page.
+		Printf("WebRTC: an https page cannot reach the registry at %s by its address; give it by name.\n", host.c_str());
+		failed();
+		return nullptr;
+	}
 	try { registry.ws->open(url); }
 	catch (const std::exception &e)
 	{
@@ -190,6 +266,7 @@ void Connected(const std::string &key, uint32_t requestId)
 {
 	Server *server = Live(key, requestId);
 	if (server == nullptr || !server->game) return;
+	server->open = true;
 	for (const std::string &bytes : server->held)
 		server->game->send(reinterpret_cast<const std::byte *>(bytes.data()), bytes.size());
 	server->held.clear();
@@ -216,18 +293,38 @@ Server *ServerFor(const NETADDRESS_s &address)
 	server.requestId = g_nextRequest++;
 	rtc::Configuration config;
 	// [rc4l] The registry answers STUN on its UDP port, which tells the browser the public address it offers the server.
-	config.iceServers.emplace_back(host, static_cast<uint16_t>(port));
-	server.pc = std::make_shared<rtc::PeerConnection>(config);
+	config.iceServers.emplace_back(ComputeUrlHost(host), static_cast<uint16_t>(port));
 	rtc::DataChannelInit init;
 	init.reliability.unordered = true;
 	init.reliability.maxRetransmits = 0u;
-	server.game = server.pc->createDataChannel("game", init);
+	try
+	{
+		server.pc = std::make_shared<rtc::PeerConnection>(config);
+		server.game = server.pc->createDataChannel("game", init);
+	}
+	catch (const std::exception &e)
+	{
+		Printf("WebRTC: this browser cannot connect to %s (%s).\n", address.ToString(), e.what());
+		g_servers.erase(key);
+		return nullptr;
+	}
 	const uint32_t id = server.requestId;
 	server.game->onOpen([key, id]() { Connected(key, id); });
 	server.game->onMessage([key, id](rtc::binary data) {
 		Server *s = Live(key, id);
 		if (s != nullptr) Arrived(s->address, std::string(reinterpret_cast<const char *>(data.data()), data.size()));
 	}, [](rtc::string) {});
+	// [rc4l] A server that went away closes the channel, which ends the connection at once rather than after the browser's consent checks fail.
+	const auto ended = [key, id]() {
+		Server *s = Live(key, id);
+		if (s != nullptr) Fail(*s, std::string("the connection to ") + s->address.ToString() + " ended", true);
+	};
+	server.game->onClosed(ended);
+	server.game->onError([ended](rtc::string) { ended(); });
+	After(kOpenWaitMs, [key, id]() {
+		Server *s = Live(key, id);
+		if (s != nullptr && !s->open) Fail(*s, std::string("the connection to ") + s->address.ToString() + " did not open in time", true);
+	});
 	server.pc->onGatheringStateChange([key, id](rtc::PeerConnection::GatheringState state) {
 		Server *s = Live(key, id);
 		if (s == nullptr || state != rtc::PeerConnection::GatheringState::Complete || !s->pc) return;
@@ -244,10 +341,7 @@ Server *ServerFor(const NETADDRESS_s &address)
 	server.pc->onStateChange([key, id](rtc::PeerConnection::State state) {
 		Server *s = Live(key, id);
 		if (s != nullptr && (state == rtc::PeerConnection::State::Failed || state == rtc::PeerConnection::State::Closed))
-		{
-			if (!s->failed) Printf("WebRTC: the connection to %s ended.\n", s->address.ToString());
-			s->failed = true;
-		}
+			Fail(*s, std::string("the connection to ") + s->address.ToString() + " ended", false);
 	});
 	return &server;
 }
@@ -266,19 +360,6 @@ void RunOnMain(std::function<void()> task)
 	}
 	emscripten_async_run_in_main_runtime_thread(EM_FUNC_SIG_V, RunTasks);
 }
-
-// [rc4l] One file being fetched: what the channel has delivered, for the worker thread to write out.
-struct Fetch
-{
-	std::mutex mutex;
-	std::condition_variable changed;
-	std::string received;
-	std::shared_ptr<rtc::DataChannel> channel;
-	bool closed = false;
-};
-
-// [rc4l] How long a fetch may go without a byte before it is given up.
-const unsigned kFetchIdleMs = 30000;
 
 } // namespace
 
@@ -331,23 +412,42 @@ void Tick()
 {
 }
 
+bool AcceptsBrowsers()
+{
+	return false;
+}
+
+void Leave(const NETADDRESS_s &address)
+{
+	const std::string key = PeerKey(address);
+	RunOnMain([key]() {
+		if (g_servers.count(key) > 0) ReleaseLater(key);
+	});
+}
+
 HttpFileResult FetchFromServer(const NETADDRESS_s &server, const std::string &path, const char *destPath, long long maxBytes,
 	HttpFileProgressProc onProgress, void *user)
 {
+	// [rc4l] Opened first, so a file that cannot be written never has the server send it.
+	FILE *out = fopen(destPath, "wb");
+	if (out == nullptr) return HttpFileResult::WriteFailed;
+	const std::string key = PeerKey(server);
 	const std::shared_ptr<Fetch> fetch = std::make_shared<Fetch>();
 	RunOnMain([fetch, server, path]() {
 		// [rc4l] Built here, since ToString's buffer belongs to the main thread and this is called from a download's own.
 		const std::string request = "GET " + path + " HTTP/1.1\r\nHost: " + server.ToString() + "\r\nConnection: close\r\n\r\n";
 		Server *s = ServerFor(server);
 		std::lock_guard<std::mutex> lock(fetch->mutex);
-		if (s == nullptr)
+		// [rc4l] Reliable and in order, as the TCP wad-serve expects.
+		try { if (s != nullptr) fetch->channel = s->pc->createDataChannel("wad"); }
+		catch (const std::exception &) { fetch->channel.reset(); }
+		if (!fetch->channel)
 		{
 			fetch->closed = true;
 			fetch->changed.notify_all();
 			return;
 		}
-		// [rc4l] Reliable and in order, as the TCP wad-serve expects.
-		fetch->channel = s->pc->createDataChannel("wad");
+		s->fetches.push_back(fetch);
 		std::weak_ptr<Fetch> weak = fetch;
 		fetch->channel->onOpen([weak, request]() {
 			std::shared_ptr<Fetch> f = weak.lock();
@@ -371,21 +471,27 @@ HttpFileResult FetchFromServer(const NETADDRESS_s &server, const std::string &pa
 		fetch->channel->onError([ended](rtc::string) { ended(); });
 	});
 
-	FILE *out = fopen(destPath, "wb");
-	if (out == nullptr) return HttpFileResult::WriteFailed;
 	HttpFileResult result = HttpFileResult::NetworkError;
 	FetchProgress progress;
+	std::chrono::steady_clock::time_point lastByte = std::chrono::steady_clock::now();
 	for (;;)
 	{
 		std::string chunk;
 		bool closed = false;
 		{
 			std::unique_lock<std::mutex> lock(fetch->mutex);
-			fetch->changed.wait_for(lock, std::chrono::milliseconds(kFetchIdleMs), [&]() { return !fetch->received.empty() || fetch->closed; });
+			fetch->changed.wait_for(lock, std::chrono::milliseconds(kFetchPollMs), [&]() { return !fetch->received.empty() || fetch->closed; });
 			chunk.swap(fetch->received);
 			closed = fetch->closed;
 		}
-		if (chunk.empty() && !closed) break;
+		if (chunk.empty() && !closed)
+		{
+			if (std::chrono::steady_clock::now() - lastByte >= std::chrono::milliseconds(kFetchIdleMs)) break;
+			// [rc4l] Asked between bytes too, so a cancel is seen while the transfer is stalled.
+			if (onProgress != nullptr && !onProgress(user, progress.written, progress.contentLength)) { result = HttpFileResult::Cancelled; break; }
+			continue;
+		}
+		lastByte = std::chrono::steady_clock::now();
 		std::string body;
 		if (!ComputeFetchTake(progress, chunk, maxBytes, body, result)) break;
 		if (!body.empty())
@@ -397,9 +503,19 @@ HttpFileResult FetchFromServer(const NETADDRESS_s &server, const std::string &pa
 	}
 	fclose(out);
 	if (result != HttpFileResult::Ok) remove(destPath);
-	RunOnMain([fetch]() {
+	RunOnMain([fetch, key]() {
 		if (fetch->channel) fetch->channel->close();
 		fetch->channel.reset();
+		const std::map<std::string, Server>::iterator found = g_servers.find(key);
+		if (found == g_servers.end()) return;
+		std::vector<std::weak_ptr<Fetch>> &fetches = found->second.fetches;
+		for (size_t i = 0; i < fetches.size();)
+		{
+			const std::shared_ptr<Fetch> other = fetches[i].lock();
+			if (!other || other == fetch) fetches.erase(fetches.begin() + i);
+			else ++i;
+		}
+		ReleaseLater(key);
 	});
 	return result;
 }

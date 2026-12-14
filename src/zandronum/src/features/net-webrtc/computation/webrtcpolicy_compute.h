@@ -23,8 +23,26 @@ int ComputeWebRtcPort(int gamePort);
 // [rc4l] The packet size a client is sent at: the server's own, capped at kBrowserPacketCap for a browser.
 unsigned ComputeClientPacketSize(unsigned serverPacketSize, bool browser);
 
-// [rc4l] The WebSocket a browser opens to the registry at host and port: wss through the registry's HTTPS proxy for a name, plain ws to the port itself for localhost or a literal address.
-std::string ComputeRegistrySocketUrl(const std::string &host, int port);
+// [rc4l] host as a URL writes it, an IPv6 literal in brackets.
+std::string ComputeUrlHost(const std::string &host);
+
+// [rc4l] The WebSocket a browser opens to the registry at host and port: wss through the registry's HTTPS proxy for a name, plain ws to the port itself for localhost or a literal address, and "" for plain ws to another machine from an https page, which the page may not open.
+std::string ComputeRegistrySocketUrl(const std::string &host, int port, bool pageSecure);
+
+// [rc4l] How long an answered offer may take to open its game channel, and an open one may go with neither a game datagram nor a download, before a server closes it.
+const unsigned kOpenTimeoutMs = 20000;
+const unsigned kIdleTimeoutMs = 60000;
+
+enum class ConnectionEnd
+{
+	Keep,
+	Ended,			// [rc4l] ICE failed or the browser closed it
+	NeverOpened,	// [rc4l] its game channel did not open in time
+	Idle,			// [rc4l] open, but silent with no download for too long
+};
+
+// [rc4l] Whether a server closes a browser's connection at nowMs, and why, from I_MSTime times that may wrap.
+ConnectionEnd ComputeConnectionEnd(bool ended, bool open, unsigned startedMs, unsigned lastHeardMs, unsigned wadChannels, unsigned nowMs);
 
 // [rc4l] The launcher commands a browser may send, as networkshared.h numbers them, which the registry checks still match.
 const int32_t kLauncherServerChallenge = 199;
@@ -86,6 +104,32 @@ bool ComputeIsNumericAddress(const std::string &text);
 
 // [rc4l] A browser's offer without its mDNS host candidates, which name a private address no server can resolve, so it fits the registry's packet.
 std::string ComputeTrimOffer(const std::string &sdp);
+
+// [rc4l] The host of "host:port" as libdatachannel writes a socket's remote address, where an IPv6 host has no brackets.
+std::string ComputeRemoteHost(const std::string &remoteAddress);
+
+// [rc4l] The address after from= in a WebSocket's request path, where the registry's proxy writes the browser's own, or "" when there is none.
+std::string ComputeForwardedFrom(const std::string &path);
+
+// [rc4l] Whether ip is loopback or private, so a socket from it came through a proxy beside the registry and its from= is believed.
+bool ComputeIsProxyAddress(bool isIPv6, const unsigned char *ip);
+
+// [rc4l] The key a registry counts a browser's sockets and offers under: an IPv4 address, or an IPv6 one's /64, since one host is given a whole /64.
+std::string ComputeSourceKey(bool isIPv6, const unsigned char *ip);
+
+// [rc4l] The time in a decoded launcher query, after its command and flags, which the server's reply echoes; false when it is too short.
+bool ComputeLauncherQueryTime(const unsigned char *decoded, size_t length, uint32_t &time);
+
+// [rc4l] Which query a decoded launcher reply answers.
+struct LauncherReplyTag
+{
+	bool timed = false;	// [rc4l] a whole reply, or a segmented one's first piece, carrying the query's time
+	uint32_t time = 0;
+	bool more = false;	// [rc4l] a segmented reply with pieces still to come after this one
+};
+
+// [rc4l] The tag of a decoded launcher reply, or false when it is too short to have one.
+bool ComputeLauncherReplyTag(const unsigned char *decoded, size_t length, LauncherReplyTag &tag);
 
 }} // namespace zx::webrtc
 

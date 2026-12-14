@@ -379,15 +379,14 @@ int NETWORK_InjectPacket( const unsigned char *bytes, int length, const NETADDRE
 
 //*****************************************************************************
 //
-// [rc4l] The first long of an encoded datagram, the command it starts with, or -1 when it decodes to less.
-long NETWORK_DecodeFirstLong( const unsigned char *bytes, int length )
+// [rc4l] The first outSize bytes an encoded datagram decodes to, and how many there were.
+int NETWORK_DecodeHead( const unsigned char *bytes, int length, unsigned char *out, int outSize )
 {
-	unsigned char decoded[16];
-	int numDecodedBytes = sizeof( decoded );
+	int numDecodedBytes = outSize;
 	if ( length <= 0 )
-		return -1;
-	HUFFMAN_Decode( bytes, decoded, length, &numDecodedBytes );
-	return zx::webrtc::ComputeFirstLong( decoded, ( numDecodedBytes > 0 ) ? static_cast<size_t>( numDecodedBytes ) : 0 );
+		return 0;
+	HUFFMAN_Decode( bytes, out, length, &numDecodedBytes );
+	return ( numDecodedBytes > 0 ) ? numDecodedBytes : 0;
 }
 
 //*****************************************************************************

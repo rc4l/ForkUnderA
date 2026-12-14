@@ -623,6 +623,16 @@ bool SERVERREGISTRY_IsListed( const NETADDRESS_s &Address )
 
 //*****************************************************************************
 //
+bool SERVERREGISTRY_TakesBrowsers( const NETADDRESS_s &Address )
+{
+	SERVER_s key;
+	key.Address = Address;
+	const std::set<SERVER_s, SERVERCompFunc>::const_iterator found = g_Servers.find( key );
+	return ( found != g_Servers.end( )) && found->bAcceptsBrowsers;
+}
+
+//*****************************************************************************
+//
 void SERVERREGISTRY_AddServer( const SERVER_s &Server, std::set<SERVER_s, SERVERCompFunc> &ServerSet )
 {
 	std::set<SERVER_s, SERVERCompFunc>::iterator addedServer = ServerSet.insert ( Server ).first;
@@ -719,6 +729,9 @@ void SERVERREGISTRY_ParseCommands( BYTESTREAM_s *pByteStream )
 				newServer.RegistryId = zx::AnnounceIdIsGroupable( pszId ) ? pszId : "";
 			}
 
+			// [rc4l] Then whether it answers browsers' offers, absent meaning no, as the punch byte above.
+			newServer.bAcceptsBrowsers = zx::AnnounceFlagFromByte( pByteStream->ReadByte() );
+
 			std::set<SERVER_s, SERVERCompFunc>::iterator currentServer = g_Servers.find ( newServer );
 
 			// This is a new server; add it to the list.
@@ -793,6 +806,7 @@ void SERVERREGISTRY_ParseCommands( BYTESTREAM_s *pByteStream )
 					currentServer->bEnforcesBanList = newServer.bEnforcesBanList;
 					currentServer->bSupportsPunch = newServer.bSupportsPunch;
 					currentServer->RegistryId = newServer.RegistryId;
+					currentServer->bAcceptsBrowsers = newServer.bAcceptsBrowsers;
 				}
 			}
 
@@ -1317,8 +1331,7 @@ int main( int argc, char **argv )
 			int rawLength = 0;
 			const unsigned char *raw = NETWORK_GetRawPacket( rawLength );
 			const NETBUFFER_s *message = NETWORK_GetNetworkMessageBuffer( );
-			const long lFirstLong = zx::webrtc::ComputeFirstLong( message->pbData, message->ulCurrentSize );
-			if ( RELAY_ForwardServerReply( NETWORK_GetFromAddress( ), raw, rawLength, lFirstLong ))
+			if ( RELAY_ForwardServerReply( NETWORK_GetFromAddress( ), raw, rawLength, message->pbData, message->ulCurrentSize ))
 				continue;
 
 			// Now parse the packet.

@@ -6,6 +6,7 @@
 #ifndef BROWSERRELAY_H
 #define BROWSERRELAY_H
 
+#include <cstddef>
 #include <cstdint>
 #include <mutex>
 
@@ -23,8 +24,8 @@ bool RELAY_IsBrowser( const NETADDRESS_s &address, uint32_t &connection );
 // [rc4l] Sends a datagram the registry wrote to the browser on connection.
 void RELAY_SendToBrowser( uint32_t connection, const unsigned char *bytes, int length );
 
-// [rc4l] Passes a server's datagram on to the browsers whose launcher query it answers; false when none waits on it, leaving it to the registry.
-bool RELAY_ForwardServerReply( const NETADDRESS_s &from, const unsigned char *raw, int length, long lFirstLong );
+// [rc4l] Passes a server's launcher reply, raw and decoded, on to the browser whose query it answers; false for anything else, leaving it to the registry.
+bool RELAY_ForwardServerReply( const NETADDRESS_s &from, const unsigned char *raw, int length, const unsigned char *decoded, size_t decodedLength );
 
 // [rc4l] Passes a server's answer to the browser whose offer the registry relayed under offerId.
 void RELAY_ServerAnswered( const NETADDRESS_s &from, uint32_t offerId, const char *pszSdp );

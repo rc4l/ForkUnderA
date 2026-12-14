@@ -31,16 +31,59 @@ TEST(WebRtcPolicy, CapsOnlyABrowsersPacketSize)
 
 TEST(WebRtcPolicy, ReachesANamedRegistryThroughItsHttpsProxy)
 {
-	EXPECT_EQ("wss://registry.example.net/", ComputeRegistrySocketUrl("registry.example.net", 15300));
+	EXPECT_EQ("wss://registry.example.net/", ComputeRegistrySocketUrl("registry.example.net", 15300, false));
+	EXPECT_EQ("wss://registry.example.net/", ComputeRegistrySocketUrl("registry.example.net", 15300, true));
 }
 
 TEST(WebRtcPolicy, ReachesALocalOrLiteralRegistryOnItsPort)
 {
-	EXPECT_EQ("ws://localhost:15300/", ComputeRegistrySocketUrl("localhost", 15300));
-	EXPECT_EQ("ws://127.0.0.1:15300/", ComputeRegistrySocketUrl("127.0.0.1", 15300));
-	EXPECT_EQ("ws://[::1]:15300/", ComputeRegistrySocketUrl("::1", 15300));
-	EXPECT_EQ("wss://1host.example/", ComputeRegistrySocketUrl("1host.example", 15300));
-	EXPECT_EQ("wss:///", ComputeRegistrySocketUrl("", 15300));
+	EXPECT_EQ("ws://localhost:15300/", ComputeRegistrySocketUrl("localhost", 15300, false));
+	EXPECT_EQ("ws://127.0.0.1:15300/", ComputeRegistrySocketUrl("127.0.0.1", 15300, false));
+	EXPECT_EQ("ws://[::1]:15300/", ComputeRegistrySocketUrl("::1", 15300, false));
+	EXPECT_EQ("wss://1host.example/", ComputeRegistrySocketUrl("1host.example", 15300, false));
+	EXPECT_EQ("wss:///", ComputeRegistrySocketUrl("", 15300, false));
+}
+
+TEST(WebRtcPolicy, OpensNoPlainSocketToAnotherMachineFromAnHttpsPage)
+{
+	EXPECT_EQ("", ComputeRegistrySocketUrl("203.0.113.7", 15300, true));
+	EXPECT_EQ("", ComputeRegistrySocketUrl("2001:db8::1", 15300, true));
+	EXPECT_EQ("ws://203.0.113.7:15300/", ComputeRegistrySocketUrl("203.0.113.7", 15300, false));
+	EXPECT_EQ("ws://localhost:15300/", ComputeRegistrySocketUrl("localhost", 15300, true));
+	EXPECT_EQ("ws://127.0.0.2:15300/", ComputeRegistrySocketUrl("127.0.0.2", 15300, true));
+	EXPECT_EQ("ws://[::1]:15300/", ComputeRegistrySocketUrl("::1", 15300, true));
+}
+
+TEST(WebRtcPolicy, BracketsOnlyABareIPv6Host)
+{
+	EXPECT_EQ("[2001:db8::1]", ComputeUrlHost("2001:db8::1"));
+	EXPECT_EQ("[::1]", ComputeUrlHost("[::1]"));
+	EXPECT_EQ("203.0.113.7", ComputeUrlHost("203.0.113.7"));
+	EXPECT_EQ("registry.example.net", ComputeUrlHost("registry.example.net"));
+	EXPECT_EQ("", ComputeUrlHost(""));
+}
+
+TEST(WebRtcPolicy, EndsAConnectionThatEnded)
+{
+	EXPECT_EQ(ConnectionEnd::Ended, ComputeConnectionEnd(true, true, 0, 0, 1, 0));
+	EXPECT_EQ(ConnectionEnd::Ended, ComputeConnectionEnd(true, false, 0, 0, 0, 0));
+}
+
+TEST(WebRtcPolicy, GivesAnOfferItsTimeToOpen)
+{
+	EXPECT_EQ(ConnectionEnd::Keep, ComputeConnectionEnd(false, false, 1000, 0, 0, 1000 + kOpenTimeoutMs));
+	EXPECT_EQ(ConnectionEnd::NeverOpened, ComputeConnectionEnd(false, false, 1000, 0, 0, 1001 + kOpenTimeoutMs));
+	// [rc4l] Across the clock's wrap.
+	EXPECT_EQ(ConnectionEnd::Keep, ComputeConnectionEnd(false, false, 0xFFFFFF00u, 0, 0, 0x100u));
+	EXPECT_EQ(ConnectionEnd::NeverOpened, ComputeConnectionEnd(false, false, 0xFFFFFF00u, 0, 0, kOpenTimeoutMs + 0x100u));
+}
+
+TEST(WebRtcPolicy, EndsAnOpenConnectionOnlyWhenSilentWithNoDownload)
+{
+	EXPECT_EQ(ConnectionEnd::Keep, ComputeConnectionEnd(false, true, 0, 5000, 0, 5000 + kIdleTimeoutMs));
+	EXPECT_EQ(ConnectionEnd::Idle, ComputeConnectionEnd(false, true, 0, 5000, 0, 5001 + kIdleTimeoutMs));
+	EXPECT_EQ(ConnectionEnd::Keep, ComputeConnectionEnd(false, true, 0, 5000, 1, 5001 + kIdleTimeoutMs));
+	EXPECT_EQ(ConnectionEnd::Keep, ComputeConnectionEnd(false, true, 0, 0xFFFFFF00u, 0, 0x100u));
 }
 
 TEST(WebRtcPolicy, RelaysOnlyALauncherQueryToAListedServer)
@@ -161,4 +204,147 @@ TEST(WebRtcPolicy, CountsAnIPv6AddressByItsBytesFoldedToFour)
 	ComputeCountedAddress(true, v6, out);
 	const unsigned char folded[4] = { 0x20 ^ 0x0F, 0x01, 0x00, 0x01 };
 	EXPECT_EQ(0, memcmp(folded, out, 4));
+}
+
+TEST(WebRtcPolicy, TakesTheHostFromARemoteAddress)
+{
+	EXPECT_EQ("203.0.113.7", ComputeRemoteHost("203.0.113.7:45678"));
+	EXPECT_EQ("::ffff:172.18.0.3", ComputeRemoteHost("::ffff:172.18.0.3:45678"));
+	EXPECT_EQ("fd00::1", ComputeRemoteHost("fd00::1:443"));
+	EXPECT_EQ("noport", ComputeRemoteHost("noport"));
+}
+
+TEST(WebRtcPolicy, ReadsTheForwardedAddressFromThePath)
+{
+	EXPECT_EQ("203.0.113.7", ComputeForwardedFrom("/?from=203.0.113.7"));
+	EXPECT_EQ("2001:db8::1", ComputeForwardedFrom("/?a=b&from=2001%3Adb8%3a%3A1&c=d"));
+	EXPECT_EQ("", ComputeForwardedFrom("/"));
+	EXPECT_EQ("", ComputeForwardedFrom("/?x=1&y=2"));
+	EXPECT_EQ("", ComputeForwardedFrom("/?afrom=203.0.113.7"));
+	EXPECT_EQ("", ComputeForwardedFrom("/?from="));
+	EXPECT_EQ("%zz", ComputeForwardedFrom("/?from=%zz"));
+	EXPECT_EQ("%3z", ComputeForwardedFrom("/?from=%3z"));
+	EXPECT_EQ("1%3", ComputeForwardedFrom("/?from=1%3"));
+	EXPECT_EQ("1%3", ComputeForwardedFrom("/?from=1%3&x=1"));
+	EXPECT_EQ("", ComputeForwardedFrom("/?x=1&"));
+}
+
+TEST(WebRtcPolicy, BelievesOnlyALoopbackOrPrivateProxy)
+{
+	const unsigned char yes4[][4] = { { 10, 0, 0, 1 }, { 127, 0, 0, 1 }, { 172, 16, 0, 1 }, { 172, 31, 255, 255 }, { 192, 168, 1, 1 } };
+	for (const auto &ip : yes4)
+		EXPECT_TRUE(ComputeIsProxyAddress(false, ip));
+	const unsigned char no4[][4] = { { 172, 32, 0, 1 }, { 172, 15, 0, 1 }, { 192, 169, 0, 1 }, { 192, 1, 0, 1 }, { 8, 8, 8, 8 }, { 11, 0, 0, 1 } };
+	for (const auto &ip : no4)
+		EXPECT_FALSE(ComputeIsProxyAddress(false, ip));
+
+	unsigned char v6[16] = {};
+	v6[15] = 1;
+	EXPECT_TRUE(ComputeIsProxyAddress(true, v6));		// [rc4l] ::1
+	memset(v6, 0, 16); v6[0] = 0xFD; v6[15] = 1;
+	EXPECT_TRUE(ComputeIsProxyAddress(true, v6));		// [rc4l] fd00::1
+	v6[0] = 0xFC;
+	EXPECT_TRUE(ComputeIsProxyAddress(true, v6));		// [rc4l] fc00::1
+	v6[0] = 0xFE; v6[1] = 0x80;
+	EXPECT_TRUE(ComputeIsProxyAddress(true, v6));		// [rc4l] fe80::1
+	v6[1] = 0xC0;
+	EXPECT_FALSE(ComputeIsProxyAddress(true, v6));		// [rc4l] fec0::1
+	v6[0] = 0x20; v6[1] = 0x01;
+	EXPECT_FALSE(ComputeIsProxyAddress(true, v6));		// [rc4l] 2001::1
+	memset(v6, 0, 16); v6[14] = 1;
+	EXPECT_FALSE(ComputeIsProxyAddress(true, v6));		// [rc4l] ::100
+	memset(v6, 0, 16); v6[10] = 0xFF; v6[11] = 0xFF; v6[12] = 172; v6[13] = 18; v6[15] = 3;
+	EXPECT_TRUE(ComputeIsProxyAddress(true, v6));		// [rc4l] ::ffff:172.18.0.3
+	v6[12] = 8; v6[13] = 8;
+	EXPECT_FALSE(ComputeIsProxyAddress(true, v6));		// [rc4l] ::ffff:8.8.0.3
+}
+
+TEST(WebRtcPolicy, KeysASourceByItsIPv4AddressOrIPv6Slash64)
+{
+	const unsigned char v4[4] = { 203, 0, 113, 7 };
+	EXPECT_EQ(std::string("4\xCB\x00\x71\x07", 5), ComputeSourceKey(false, v4));
+
+	unsigned char mapped[16] = {};
+	mapped[10] = 0xFF; mapped[11] = 0xFF;
+	memcpy(mapped + 12, v4, 4);
+	EXPECT_EQ(ComputeSourceKey(false, v4), ComputeSourceKey(true, mapped));
+
+	unsigned char a[16] = { 0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 1 };
+	unsigned char b[16] = { 0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 1 };
+	a[15] = 1; b[15] = 2; b[9] = 7;
+	EXPECT_EQ(ComputeSourceKey(true, a), ComputeSourceKey(true, b));
+	EXPECT_EQ(std::string("6\x20\x01\x0D\xB8\x00\x00\x00\x01", 9), ComputeSourceKey(true, a));
+	b[7] = 2;
+	EXPECT_NE(ComputeSourceKey(true, a), ComputeSourceKey(true, b));
+}
+
+namespace {
+
+void PutLong(unsigned char *at, uint32_t value)
+{
+	for (int i = 0; i < 4; ++i) at[i] = static_cast<unsigned char>(value >> (8 * i));
+}
+
+} // namespace
+
+TEST(WebRtcPolicy, ReadsALauncherQuerysTime)
+{
+	unsigned char query[16] = {};
+	PutLong(query, kLauncherServerChallenge);
+	PutLong(query + 4, 0x1234);
+	PutLong(query + 8, 0xA1B2C3D4u);
+	uint32_t time = 0;
+	EXPECT_TRUE(ComputeLauncherQueryTime(query, 12, time));
+	EXPECT_EQ(0xA1B2C3D4u, time);
+	EXPECT_FALSE(ComputeLauncherQueryTime(query, 11, time));
+	EXPECT_FALSE(ComputeLauncherQueryTime(nullptr, 12, time));
+}
+
+TEST(WebRtcPolicy, TagsAWholeLauncherReplyByItsTime)
+{
+	unsigned char reply[8] = {};
+	LauncherReplyTag tag;
+	for (int32_t command : { kServerLauncherChallenge, kServerLauncherIgnoring, kServerLauncherBanned })
+	{
+		PutLong(reply, static_cast<uint32_t>(command));
+		PutLong(reply + 4, 77);
+		EXPECT_TRUE(ComputeLauncherReplyTag(reply, 8, tag));
+		EXPECT_TRUE(tag.timed);
+		EXPECT_EQ(77u, tag.time);
+		EXPECT_FALSE(tag.more);
+	}
+	EXPECT_FALSE(ComputeLauncherReplyTag(reply, 7, tag));
+	EXPECT_FALSE(ComputeLauncherReplyTag(reply, 3, tag));
+}
+
+TEST(WebRtcPolicy, TagsASegmentedLauncherReplysPieces)
+{
+	unsigned char piece[16] = {};
+	PutLong(piece, static_cast<uint32_t>(kServerLauncherSegmented));
+	PutLong(piece + 12, 99);
+	LauncherReplyTag tag;
+
+	piece[4] = 0; piece[5] = 1;
+	EXPECT_TRUE(ComputeLauncherReplyTag(piece, 16, tag));
+	EXPECT_TRUE(tag.timed);
+	EXPECT_EQ(99u, tag.time);
+	EXPECT_FALSE(tag.more);
+
+	piece[5] = 3;
+	EXPECT_TRUE(ComputeLauncherReplyTag(piece, 16, tag));
+	EXPECT_TRUE(tag.timed);
+	EXPECT_TRUE(tag.more);
+	EXPECT_FALSE(ComputeLauncherReplyTag(piece, 15, tag));
+
+	piece[4] = 1;
+	EXPECT_TRUE(ComputeLauncherReplyTag(piece, 6, tag));
+	EXPECT_FALSE(tag.timed);
+	EXPECT_TRUE(tag.more);
+
+	piece[4] = 2;
+	EXPECT_TRUE(ComputeLauncherReplyTag(piece, 6, tag));
+	EXPECT_FALSE(tag.timed);
+	EXPECT_FALSE(tag.more);
+
+	EXPECT_FALSE(ComputeLauncherReplyTag(piece, 5, tag));
 }

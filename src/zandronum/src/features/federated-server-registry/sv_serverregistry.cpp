@@ -829,6 +829,9 @@ void SERVER_SERVERREGISTRY_Tick( void )
 	g_ServerRegistryBuffer.ByteStream.WriteString(
 		zx::Identity_ServerRegistryId( NETWORK_GetLocalPort( )).c_str( ));
 
+	// [rc4l] features/net-webrtc: and whether we answer browsers' offers, so the registry sends one only where it will be answered.
+	g_ServerRegistryBuffer.ByteStream.WriteByte( zx::webrtc::AcceptsBrowsers( ) ? 1 : 0 );
+
 	// Send the server registry our packet.
 	NETWORK_LaunchPacket( &g_ServerRegistryBuffer, g_AddressServerRegistry );
 	server_registry_Evidence( false ).bAnnounceSent = true;

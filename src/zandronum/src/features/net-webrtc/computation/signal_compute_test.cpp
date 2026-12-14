@@ -23,7 +23,7 @@ SignalMessage Make(SignalKind kind, const std::string &address, uint32_t request
 
 TEST(Signal, RoundTripsEveryKind)
 {
-	for (SignalKind kind : { SignalKind::Datagram, SignalKind::Offer, SignalKind::Answer })
+	for (SignalKind kind : { SignalKind::Datagram, SignalKind::Offer, SignalKind::Answer, SignalKind::Refused })
 	{
 		const SignalMessage in = Make(kind, "203.0.113.7:10666", 0xA1B2C3D4u, std::string("v=0\r\n\0x", 8));
 		SignalMessage out;
@@ -60,7 +60,7 @@ TEST(Signal, RefusesAnUnknownKind)
 {
 	SignalMessage out;
 	EXPECT_FALSE(ComputeDecodeSignal(std::string("\x00\x00\x00\x00\x00\x00", 6), out));
-	EXPECT_FALSE(ComputeDecodeSignal(std::string("\x04\x00\x00\x00\x00\x00", 6), out));
+	EXPECT_FALSE(ComputeDecodeSignal(std::string("\x05\x00\x00\x00\x00\x00", 6), out));
 }
 
 TEST(Signal, RefusesAnAddressPastTheMessage)
@@ -82,4 +82,13 @@ TEST(Signal, RefusesABodyOverTheLimit)
 	SignalMessage out;
 	EXPECT_FALSE(ComputeDecodeSignal(ComputeEncodeSignal(Make(SignalKind::Datagram, "a", 0, std::string(kSignalMaxBody + 1, 'b'))), out));
 	EXPECT_TRUE(ComputeDecodeSignal(ComputeEncodeSignal(Make(SignalKind::Datagram, "a", 0, std::string(kSignalMaxBody, 'b'))), out));
+}
+
+TEST(Signal, ShowsAReasonShortAndPrintable)
+{
+	EXPECT_EQ("not listed", ComputeShownReason("not listed"));
+	EXPECT_EQ("a?b?c", ComputeShownReason(std::string("a\nb\x7F" "c", 5)));
+	EXPECT_EQ("?", ComputeShownReason(std::string("\xE9", 1)));
+	EXPECT_EQ(std::string(kShownReason, 'x'), ComputeShownReason(std::string(kShownReason + 5, 'x')));
+	EXPECT_EQ("", ComputeShownReason(""));
 }

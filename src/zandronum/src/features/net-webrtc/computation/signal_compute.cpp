@@ -22,7 +22,7 @@ bool ComputeDecodeSignal(const std::string &bytes, SignalMessage &out)
 {
 	if (bytes.size() < 6) return false;
 	const uint8_t kind = static_cast<uint8_t>(bytes[0]);
-	if (kind < static_cast<uint8_t>(SignalKind::Datagram) || kind > static_cast<uint8_t>(SignalKind::Answer)) return false;
+	if (kind < static_cast<uint8_t>(SignalKind::Datagram) || kind > static_cast<uint8_t>(SignalKind::Refused)) return false;
 	const size_t addressLength = static_cast<uint8_t>(bytes[1]);
 	if (addressLength > kSignalMaxAddress || bytes.size() < 6 + addressLength) return false;
 	const size_t bodyStart = 6 + addressLength;
@@ -34,6 +34,14 @@ bool ComputeDecodeSignal(const std::string &bytes, SignalMessage &out)
 		out.requestId = (out.requestId << 8) | static_cast<uint8_t>(bytes[i]);
 	out.body = bytes.substr(bodyStart);
 	return true;
+}
+
+std::string ComputeShownReason(const std::string &body)
+{
+	std::string out = body.substr(0, kShownReason);
+	for (char &c : out)
+		if (c < 0x20 || c > 0x7E) c = '?';
+	return out;
 }
 
 }} // namespace zx::webrtc

@@ -1997,7 +1997,9 @@ if( EMSCRIPTEN )
 		"SHELL: -s EXPORTED_RUNTIME_METHODS=callMain,ccall,FS,IDBFS"
 		"SHELL: -s EXPORTED_FUNCTIONS=_main,_fua_command,_fua_write_config"
 		"SHELL: -lidbfs.js"
+		"SHELL:--post-js \"${CMAKE_CURRENT_SOURCE_DIR}/features/net-webrtc/heapviews.js\""   # [rc4l] fresh heap views for datachannel-wasm
 		"-Wl,--wrap=exit" )
+	set_property( TARGET zdoom APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/features/net-webrtc/heapviews.js" )
 endif()
 if( "${CMAKE_CXX_COMPILER_ID}" STREQUAL "GNU" OR "${CMAKE_CXX_COMPILER_ID}" STREQUAL "Clang" )
 	# Need to enable intrinsics for this file.

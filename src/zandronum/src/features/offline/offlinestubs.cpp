@@ -96,6 +96,8 @@ bool IsPeer( const NETADDRESS_s & ) { return false; }
 bool Send( const NETADDRESS_s &, const unsigned char *, int ) { return false; }
 void HandleOffer( uint32_t, const char *, const NETADDRESS_s & ) {}
 void Tick( ) {}
+void Leave( const NETADDRESS_s & ) {}
+bool AcceptsBrowsers( ) { return false; }
 void Shutdown( ) {}
 } // namespace webrtc
 

@@ -15,6 +15,7 @@
 
 #include <rtc/rtc.hpp>
 
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -31,19 +32,28 @@ namespace {
 
 // [rc4l] Browsers being answered or playing at once, past which an offer is refused so the registry cannot be used to make a server hold connections.
 const size_t kMaxConnections = 64;
-// [rc4l] How long an answered offer may take to open its game channel before it is closed.
-const unsigned kOpenTimeoutMs = 20000;
-// [rc4l] Lines held for the console between ticks, past which more are dropped so browsers cannot grow them without end.
-const size_t kMaxLogLines = 64;
+// [rc4l] Lines printed per window, past which they are only counted, so nobody who can reach the server can fill its console and log.
+const unsigned kNotesPerWindow = 10;
+const unsigned kNoteWindowMs = 60000;
+// [rc4l] Wad channels one browser may have open at once, since each holds a thread and one download is all it needs.
+const unsigned kWadChannels = 2;
+// [rc4l] The bytes a wad channel passes to wad-serve, the most a request may be, so a browser can never fill the loopback socket and stall libdatachannel's threads.
+const size_t kWadRequestBytes = 8 * 1024;
+// [rc4l] How long after closing a connection libdatachannel may still hold the browser port, before asking the system whether it is free means anything.
+const unsigned kPortSettleMs = 5000;
 
 struct Connection
 {
 	std::shared_ptr<rtc::PeerConnection> pc;
 	std::shared_ptr<rtc::DataChannel> game;
 	unsigned startedMs = 0;
+	std::atomic<unsigned> lastHeardMs{0};	// [rc4l] when its game channel last carried a datagram
+	std::atomic<unsigned> wadChannels{0};
 	bool open = false;
 	bool ended = false;
+	bool removed = false;		// [rc4l] dropped by Tick, so a game channel opening late cannot bring it back
 	std::string key;			// [rc4l] PeerKey of the browser's address once its game channel opened
+	std::string label;			// [rc4l] that address as text
 	sockaddr_storage from;		// [rc4l] that address as the receive queue hands it to the engine
 	int fromLength = 0;
 };
@@ -59,21 +69,40 @@ std::mutex g_mutex;
 std::vector<std::shared_ptr<Connection>> g_connections;
 std::map<std::string, std::shared_ptr<Connection>> g_peers;
 std::vector<Answer> g_answers;
-std::vector<std::string> g_log;
 bool g_loggerReady = false;
-// [rc4l] libdatachannel's warnings, under a lock of their own since it logs from inside calls made with g_mutex held.
-std::mutex g_libLogMutex;
-std::vector<std::string> g_libLog;
+// [rc4l] Lines for the console, under a lock of their own since libdatachannel logs from inside calls made with g_mutex held.
+std::mutex g_noteMutex;
+std::vector<std::string> g_notes;
+RelayWindow g_noteWindow;
+unsigned g_notesLeftOut = 0;
+// [rc4l] The main thread's view of the browser port, which another program may hold.
+bool g_portTaken = false;
+bool g_closedAny = false;
+unsigned g_lastClosedMs = 0;
+
+// [rc4l] Milliseconds from a steady clock, wrapping as I_MSTime does, for libdatachannel's threads as well as the main one.
+unsigned NowMs()
+{
+	return static_cast<unsigned>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
+}
 
 std::string PeerKey(const NETADDRESS_s &address)
 {
 	return ComputePeerKey(address.bIsIPv6, address.bIsIPv6 ? address.abIP6 : address.abIP, address.usPort);
 }
 
-// [rc4l] Holds a line for the console, with g_mutex held.
-void LogLocked(const std::string &line)
+// [rc4l] Holds a line for the console from any thread, within the window's limit.
+void Note(const std::string &line)
 {
-	if (g_log.size() < kMaxLogLines) g_log.push_back(line);
+	std::lock_guard<std::mutex> lock(g_noteMutex);
+	if (!ComputeTakeRelayToken(g_noteWindow, NowMs(), kNotesPerWindow, kNoteWindowMs))
+	{
+		++g_notesLeftOut;
+		return;
+	}
+	if (g_notesLeftOut > 0) g_notes.push_back("WebRTC: " + std::to_string(g_notesLeftOut) + " more lines were left out.\n");
+	g_notesLeftOut = 0;
+	g_notes.push_back(line);
 }
 
 // [rc4l] The browser's address on the pair ICE chose, as a socket address and as the engine's.
@@ -116,24 +145,29 @@ void GameChannelOpened(const std::shared_ptr<Connection> &connection)
 	int fromLength = 0;
 	if (!RemoteAddress(*connection->pc, from, fromLength, address))
 	{
+		Note("WebRTC: a browser's game channel opened with no address to know it by, so it is closed.\n");
 		std::lock_guard<std::mutex> lock(g_mutex);
-		LogLocked("WebRTC: a browser's game channel opened with no address to know it by, so it is closed.\n");
 		connection->ended = true;
 		return;
 	}
 	{
 		std::lock_guard<std::mutex> lock(g_mutex);
+		if (connection->removed) return;
 		connection->from = from;
 		connection->fromLength = fromLength;
 		connection->key = PeerKey(address);
+		connection->label = Describe(address);
+		connection->lastHeardMs = NowMs();
 		connection->open = true;
 		g_peers[connection->key] = connection;
-		LogLocked("WebRTC: a browser joined from " + Describe(address) + ".\n");
 	}
+	Note("WebRTC: a browser joined from " + Describe(address) + ".\n");
 	std::weak_ptr<Connection> weak = connection;
 	connection->game->onMessage([weak](rtc::binary data) {
 		std::shared_ptr<Connection> c = weak.lock();
-		if (c) zx::nettransport::QueueDatagram(reinterpret_cast<const unsigned char *>(data.data()), static_cast<int>(data.size()), &c->from, c->fromLength);
+		if (!c) return;
+		c->lastHeardMs = NowMs();
+		zx::nettransport::QueueDatagram(reinterpret_cast<const unsigned char *>(data.data()), static_cast<int>(data.size()), &c->from, c->fromLength);
 	}, [](rtc::string) {});
 }
 
@@ -167,14 +201,21 @@ bool LoopbackPair(SOCKET &ours, SOCKET &theirs)
 }
 
 // [rc4l] A browser's wad channel, carrying the HTTP wad-serve speaks: its bytes go to wad-serve and wad-serve's come back, as from the browser's own address.
-void WadChannelOpened(const std::shared_ptr<rtc::PeerConnection> &pc, const std::shared_ptr<rtc::DataChannel> &channel)
+void WadChannelOpened(const std::shared_ptr<Connection> &connection, const std::shared_ptr<rtc::DataChannel> &channel)
 {
+	if (++connection->wadChannels > kWadChannels)
+	{
+		--connection->wadChannels;
+		channel->close();
+		return;
+	}
 	sockaddr_storage from;
 	int fromLength = 0;
 	NETADDRESS_s address;
 	SOCKET ours, theirs;
-	if (!RemoteAddress(*pc, from, fromLength, address) || !LoopbackPair(ours, theirs))
+	if (!RemoteAddress(*connection->pc, from, fromLength, address) || !LoopbackPair(ours, theirs))
 	{
+		--connection->wadChannels;
 		channel->close();
 		return;
 	}
@@ -182,35 +223,47 @@ void WadChannelOpened(const std::shared_ptr<rtc::PeerConnection> &pc, const std:
 	ComputeCountedAddress(address.bIsIPv6, address.bIsIPv6 ? address.abIP6 : address.abIP, four);
 	unsigned long counted = 0;
 	memcpy(&counted, four, 4);
-	if (!zx::wadserve::ServeAdopted(static_cast<uintptr_t>(theirs), counted))
-	{
-		closesocket(ours);
-		channel->close();
-		return;
-	}
 	// [rc4l] The socket is closed once, by the pump, so a callback after that cannot reach a handle the system has since given to something else.
-	struct Pipe { std::mutex mutex; SOCKET sock; };
+	struct Pipe { std::mutex mutex; SOCKET sock; size_t passed = 0; };
 	const std::shared_ptr<Pipe> pipe = std::make_shared<Pipe>();
 	pipe->sock = ours;
-	channel->onMessage([pipe](rtc::binary data) {
-		std::lock_guard<std::mutex> lock(pipe->mutex);
-		if (pipe->sock != INVALID_SOCKET) send(pipe->sock, reinterpret_cast<const char *>(data.data()), static_cast<int>(data.size()), 0);
+	const std::weak_ptr<rtc::DataChannel> weakChannel = channel;
+	channel->onMessage([pipe, weakChannel](rtc::binary data) {
+		bool tooMuch = false;
+		{
+			std::lock_guard<std::mutex> lock(pipe->mutex);
+			if (pipe->sock == INVALID_SOCKET) return;
+			tooMuch = pipe->passed + data.size() > kWadRequestBytes;
+			if (!tooMuch)
+			{
+				pipe->passed += data.size();
+				send(pipe->sock, reinterpret_cast<const char *>(data.data()), static_cast<int>(data.size()), 0);
+			}
+		}
+		const std::shared_ptr<rtc::DataChannel> c = weakChannel.lock();
+		if (tooMuch && c) c->close();
 	}, [](rtc::string) {});
 	channel->onClosed([pipe]() {
 		std::lock_guard<std::mutex> lock(pipe->mutex);
 		if (pipe->sock != INVALID_SOCKET) shutdown(pipe->sock, 2);
 	});
-	std::thread([pipe, ours, channel]() {
-		char chunk[kWadChunk];
-		for (;;)
+	const std::string label = Describe(address);
+	const std::weak_ptr<Connection> weakConnection = connection;
+	std::thread([pipe, ours, theirs, counted, label, channel, weakConnection]() {
+		// [rc4l] Handed over on this thread, since wad-serve's refusal waits on the socket and libdatachannel's threads carry every browser's game.
+		if (zx::wadserve::ServeAdopted(static_cast<uintptr_t>(theirs), counted, label))
 		{
-			const int n = static_cast<int>(recv(ours, chunk, sizeof chunk, 0));
-			if (n <= 0 || channel->isClosed()) break;
-			while (channel->isOpen() && channel->bufferedAmount() > kWadBuffered)
-				std::this_thread::sleep_for(std::chrono::milliseconds(10));
-			if (!channel->isOpen()) break;
-			try { channel->send(reinterpret_cast<const std::byte *>(chunk), static_cast<size_t>(n)); }
-			catch (const std::exception &) { break; }
+			char chunk[kWadChunk];
+			for (;;)
+			{
+				const int n = static_cast<int>(recv(ours, chunk, sizeof chunk, 0));
+				if (n <= 0 || channel->isClosed()) break;
+				while (channel->isOpen() && channel->bufferedAmount() > kWadBuffered)
+					std::this_thread::sleep_for(std::chrono::milliseconds(10));
+				if (!channel->isOpen()) break;
+				try { channel->send(reinterpret_cast<const std::byte *>(chunk), static_cast<size_t>(n)); }
+				catch (const std::exception &) { break; }
+			}
 		}
 		{
 			std::lock_guard<std::mutex> lock(pipe->mutex);
@@ -218,7 +271,62 @@ void WadChannelOpened(const std::shared_ptr<rtc::PeerConnection> &pc, const std:
 			pipe->sock = INVALID_SOCKET;
 		}
 		channel->close();
+		const std::shared_ptr<Connection> c = weakConnection.lock();
+		if (c) --c->wadChannels;
 	}).detach();
+}
+
+// [rc4l] Whether a test socket of family binds port on address (a dual-stack one when family is AF_INET6), so nothing else holds it there.
+bool BindsFree(int family, int port, ULONG address)
+{
+	const SOCKET probe = socket(family, SOCK_DGRAM, IPPROTO_UDP);
+	if (probe == INVALID_SOCKET) return true;
+	sockaddr_storage storage;
+	memset(&storage, 0, sizeof storage);
+	int length;
+	if (family == AF_INET6)
+	{
+		int off = 0;
+		setsockopt(probe, IPPROTO_IPV6, IPV6_V6ONLY, reinterpret_cast<const char *>(&off), sizeof off);
+		sockaddr_in6 &v6 = reinterpret_cast<sockaddr_in6 &>(storage);
+		v6.sin6_family = AF_INET6;
+		v6.sin6_addr = in6addr_any;
+		v6.sin6_port = htons(static_cast<unsigned short>(port));
+		length = sizeof v6;
+	}
+	else
+	{
+		sockaddr_in &v4 = reinterpret_cast<sockaddr_in &>(storage);
+		v4.sin_family = AF_INET;
+		v4.sin_addr.s_addr = address;
+		v4.sin_port = htons(static_cast<unsigned short>(port));
+		length = sizeof v4;
+	}
+	const bool free = bind(probe, reinterpret_cast<sockaddr *>(&storage), length) == 0;
+	closesocket(probe);
+	return free;
+}
+
+// [rc4l] Whether no other program holds port in either family libjuice may bind it in, since Windows lets an IPv4 socket share a port a dual-stack one holds and so take that program's IPv4 traffic.
+bool PortFree(int port)
+{
+	const ULONG bound = NETWORK_GetBoundInAddr();
+	if (bound == INADDR_ANY && !BindsFree(AF_INET6, port, bound)) return false;
+	return BindsFree(AF_INET, port, bound);
+}
+
+// [rc4l] Main thread: whether the browser port can be had, which is so while our own connections hold it, and is asked of the system otherwise once libdatachannel has let it go.
+bool PortUsable(int port)
+{
+	{
+		std::lock_guard<std::mutex> lock(g_mutex);
+		if (!g_connections.empty()) return true;
+	}
+	if (g_closedAny && NowMs() - g_lastClosedMs < kPortSettleMs) return !g_portTaken;
+	const bool usable = PortFree(port);
+	if (!usable && !g_portTaken) Note("WebRTC: UDP port " + std::to_string(port) + " is taken by another program, so browser players cannot join this server.\n");
+	g_portTaken = !usable;
+	return usable;
 }
 
 } // namespace
@@ -253,28 +361,37 @@ bool Send(const NETADDRESS_s &address, const unsigned char *bytes, int length)
 	return true;
 }
 
+void Leave(const NETADDRESS_s &)
+{
+}
+
+bool AcceptsBrowsers()
+{
+	const int port = ComputeWebRtcPort(NETWORK_GetLocalPort());
+	return port != 0 && PortUsable(port);
+}
+
 void HandleOffer(uint32_t requestId, const char *sdp, const NETADDRESS_s &registry)
 {
 	const int port = ComputeWebRtcPort(NETWORK_GetLocalPort());
 	if (port == 0)
 	{
-		Printf("WebRTC: game port %d leaves no port for browser players.\n", NETWORK_GetLocalPort());
+		Note("WebRTC: game port " + std::to_string(NETWORK_GetLocalPort()) + " leaves no port for browser players.\n");
 		return;
 	}
+	if (!PortUsable(port)) return;
 	{
 		std::lock_guard<std::mutex> lock(g_mutex);
 		if (g_connections.size() >= kMaxConnections)
 		{
-			LogLocked("WebRTC: a browser's offer was refused, with too many browsers connecting at once.\n");
+			Note("WebRTC: a browser's offer was refused, with too many browsers connecting at once.\n");
 			return;
 		}
 	}
 	if (!g_loggerReady)
 	{
-		rtc::InitLogger(rtc::LogLevel::Warning, [](rtc::LogLevel, std::string message) {
-			std::lock_guard<std::mutex> lock(g_libLogMutex);
-			if (g_libLog.size() < kMaxLogLines) g_libLog.push_back("WebRTC: " + message + "\n");
-		});
+		// [rc4l] Errors only, and within the same limit, since anyone can send the browser port junk that libdatachannel reports.
+		rtc::InitLogger(rtc::LogLevel::Error, [](rtc::LogLevel, std::string message) { Note("WebRTC: " + message + "\n"); });
 		g_loggerReady = true;
 	}
 
@@ -283,7 +400,7 @@ void HandleOffer(uint32_t requestId, const char *sdp, const NETADDRESS_s &regist
 	try { config.iceServers.emplace_back("stun:" + Describe(registry)); }
 	catch (const std::exception &e)
 	{
-		Printf("WebRTC: the registry at %s cannot be asked for STUN (%s).\n", Describe(registry).c_str(), e.what());
+		Note("WebRTC: the registry at " + Describe(registry) + " cannot be asked for STUN (" + e.what() + ").\n");
 		return;
 	}
 	config.portRangeBegin = config.portRangeEnd = static_cast<uint16_t>(port);
@@ -299,11 +416,11 @@ void HandleOffer(uint32_t requestId, const char *sdp, const NETADDRESS_s &regist
 	}
 
 	std::shared_ptr<Connection> connection = std::make_shared<Connection>();
-	connection->startedMs = I_MSTime();
+	connection->startedMs = NowMs();
 	try { connection->pc = std::make_shared<rtc::PeerConnection>(config); }
 	catch (const std::exception &e)
 	{
-		Printf("WebRTC: could not listen for browser players on UDP port %d (%s).\n", port, e.what());
+		Note("WebRTC: could not listen for browser players on UDP port " + std::to_string(port) + " (" + e.what() + ").\n");
 		return;
 	}
 	std::weak_ptr<Connection> weak = connection;
@@ -320,7 +437,7 @@ void HandleOffer(uint32_t requestId, const char *sdp, const NETADDRESS_s &regist
 		if (!c) return;
 		if (channel->label() == "wad")
 		{
-			WadChannelOpened(c->pc, channel);
+			WadChannelOpened(c, channel);
 			return;
 		}
 		if (channel->label() != "game") return;
@@ -350,7 +467,7 @@ void HandleOffer(uint32_t requestId, const char *sdp, const NETADDRESS_s &regist
 	try { connection->pc->setRemoteDescription(rtc::Description(sdp, rtc::Description::Type::Offer)); }
 	catch (const std::exception &e)
 	{
-		Printf("WebRTC: a browser's offer could not be read (%s).\n", e.what());
+		Note(std::string("WebRTC: a browser's offer could not be read (") + e.what() + ").\n");
 		return;
 	}
 	std::lock_guard<std::mutex> lock(g_mutex);
@@ -362,27 +479,39 @@ void Tick()
 	std::vector<Answer> answers;
 	std::vector<std::string> lines;
 	std::vector<std::shared_ptr<Connection>> closing;
+	std::vector<std::string> idle;
+	const unsigned now = NowMs();
 	{
 		std::lock_guard<std::mutex> lock(g_mutex);
 		answers.swap(g_answers);
-		lines.swap(g_log);
-		const unsigned now = I_MSTime();
 		for (size_t i = 0; i < g_connections.size();)
 		{
-			const std::shared_ptr<Connection> &c = g_connections[i];
-			if (c->ended || (!c->open && now - c->startedMs > kOpenTimeoutMs))
+			const std::shared_ptr<Connection> c = g_connections[i];
+			const ConnectionEnd end = ComputeConnectionEnd(c->ended, c->open, c->startedMs, c->lastHeardMs, c->wadChannels, now);
+			if (end == ConnectionEnd::Keep)
 			{
-				if (c->open) g_peers.erase(c->key);
-				closing.push_back(c);
-				g_connections.erase(g_connections.begin() + i);
+				++i;
+				continue;
 			}
-			else ++i;
+			if (end == ConnectionEnd::Idle) idle.push_back(c->label);
+			// [rc4l] Only its own entry, since a newer connection from the same address may have taken the key.
+			const std::map<std::string, std::shared_ptr<Connection>>::iterator peer = g_peers.find(c->key);
+			if (c->open && peer != g_peers.end() && peer->second == c) g_peers.erase(peer);
+			c->removed = true;
+			closing.push_back(c);
+			g_connections.erase(g_connections.begin() + i);
 		}
 	}
+	for (const std::string &label : idle)
+		Note("WebRTC: closed the connection from " + label + ", which had gone a minute without a word.\n");
+	if (!closing.empty())
 	{
-		std::lock_guard<std::mutex> lock(g_libLogMutex);
-		lines.insert(lines.end(), g_libLog.begin(), g_libLog.end());
-		g_libLog.clear();
+		g_closedAny = true;
+		g_lastClosedMs = now;
+	}
+	{
+		std::lock_guard<std::mutex> lock(g_noteMutex);
+		lines.swap(g_notes);
 	}
 	for (const std::string &line : lines)
 		Printf("%s", line.c_str());

@@ -50,6 +50,7 @@
 #include "zstring.h"
 
 #include <stdint.h>
+#include <string>
 
 namespace zx { namespace wadserve {
 
@@ -63,8 +64,8 @@ int Port();
 // alongside the port so the client can order its list accordingly.
 bool PrefersMirrors();
 
-// [rc4l] Serves a connected stream socket that did not come through the listener, a browser's over WebRTC, as from address (IPv4, network order); closes it and returns false when no files are served.
-bool ServeAdopted(uintptr_t sock, unsigned long address);
+// [rc4l] Serves a connected stream socket that did not come through the listener, a browser's over WebRTC, counted as from address (IPv4, network order) and logged as label; closes it and returns false when no files are served.
+bool ServeAdopted(uintptr_t sock, unsigned long address, const std::string &label);
 
 // Call once per frame from the main loop. Drains the worker log, notices configuration changes, and
 // rebuilds the servable file table when the loaded WAD set changes. A no-op on a client.

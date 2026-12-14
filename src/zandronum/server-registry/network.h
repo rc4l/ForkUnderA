@@ -92,7 +92,7 @@ void			NETWORK_LaunchPacket( NETBUFFER_s *buffer, NETADDRESS_s address );
 void			NETWORK_LaunchProbePacket( NETBUFFER_s *buffer, NETADDRESS_s address );
 const unsigned char	*NETWORK_GetRawPacket( int &length );
 int				NETWORK_InjectPacket( const unsigned char *bytes, int length, const NETADDRESS_s &address );
-long			NETWORK_DecodeFirstLong( const unsigned char *bytes, int length );
+int				NETWORK_DecodeHead( const unsigned char *bytes, int length, unsigned char *out, int outSize );
 void			NETWORK_SendRaw( const unsigned char *bytes, int length, const NETADDRESS_s &address );
 //AActor			*NETWORK_FindThingByNetID( LONG lID );
 NETADDRESS_s	NETWORK_GetLocalAddress( void );

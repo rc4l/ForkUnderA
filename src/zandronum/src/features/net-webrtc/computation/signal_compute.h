@@ -17,6 +17,7 @@ enum class SignalKind : uint8_t
 	Datagram = 1,	// [rc4l] an engine datagram to or from address, where an empty address is the registry itself
 	Offer = 2,		// [rc4l] a browser's WebRTC offer for the server at address
 	Answer = 3,		// [rc4l] that server's answer, under the offer's request id
+	Refused = 4,	// [rc4l] the registry's word that it did not pass an offer on, with why in body
 };
 
 struct SignalMessage
@@ -36,6 +37,12 @@ std::string ComputeEncodeSignal(const SignalMessage &message);
 
 // [rc4l] The message in bytes, or false for anything malformed or over the limits.
 bool ComputeDecodeSignal(const std::string &bytes, SignalMessage &out);
+
+// [rc4l] The longest refusal reason a browser shows.
+const size_t kShownReason = 80;
+
+// [rc4l] A refusal's reason as the console may show it: its first kShownReason characters, with any that are not printable ASCII as '?'.
+std::string ComputeShownReason(const std::string &body);
 
 }} // namespace zx::webrtc
 

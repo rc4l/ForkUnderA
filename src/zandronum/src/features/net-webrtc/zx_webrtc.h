@@ -27,6 +27,12 @@ void HandleOffer(uint32_t requestId, const char *sdp, const NETADDRESS_s &regist
 // [rc4l] Main thread, once a tic: sends what the WebRTC threads finished, closes what ended and prints what they logged.
 void Tick();
 
+// [rc4l] The client left the server at address, so a browser closes its connection there once nothing else uses it.
+void Leave(const NETADDRESS_s &address);
+
+// [rc4l] Whether a server can take browser players now, which it tells its registry so offers go only to servers that can answer them.
+bool AcceptsBrowsers();
+
 // [rc4l] Closes every connection, at shutdown.
 void Shutdown();
 
