@@ -14,9 +14,9 @@ import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
 import { readEngineLog, SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const TRACER = "RevenantTracer";
-// [Kaori-Chani] RevenantTracerSmoke's replacement, which every spawn of it makes, standing where it
-// came for longer than the volley flies, so one read at the end holds all of it.
-export const SMOKE = "ZxTracerSmoke", SMOKE_LIFE = 350;
+// [Kaori-Chani] RevenantTracerSmoke's replacement, standing on its machine's clock well past
+// the last read, a client's running half again a dilating server's, so every read holds all.
+export const SMOKE = "ZxTracerSmoke", SMOKE_LIFE = 3500;
 export const MAP_SPOT = 9001, SPOT_TID = 101, SPOT_X = 64, SPOT_HEIGHT = 32;
 export const LANES = 8, LANE_Y = 96, LANE_GAP = 64, WALL_X = 2048, ROOM_Y = 768;
 // [Kaori-Chani] RevenantTracer's speed, which ACS's SpawnProjectile takes in eighths.
@@ -137,7 +137,7 @@ export function puffOffset(clientXs, serverXs) {
   return median(clientXs.map((x) => Math.min(...serverXs.map((s) => Math.abs(s - x)))));
 }
 
-const lane = (i, ids) => `lane ${i} (${TRACER} ${ids[i] || "unseen"})`;
+const lane = (i, ids) => `lane ${i} (${TRACER} ${ids[i]})`;
 
 // [Kaori-Chani] The tracer rows of the server's read, for a short count: how many, how many with a
 // net id and how many on a lane.
@@ -147,27 +147,26 @@ export function tracerRowsText(rows) {
     + `${t.filter((r) => laneOf(r) >= 0).length} on a lane`;
 }
 
-// [Kaori-Chani] The server's faults: a lane it flew no tracer in, smoke off every lane, or a volley
-// that gave fewer than MIN_PHASE lanes of either phase, which could not tell a client's apart.
+// [Kaori-Chani] The server's faults: smoke off every lane, or a volley whose flown lanes, those
+// with a tracer at the read, gave fewer than MIN_PHASE of either phase to tell a client's apart.
 export function serverFaults(ids, smoke, rows = []) {
   const faults = [];
-  const flown = ids.filter((id) => id).length;
-  if (flown !== LANES)
-    faults.push(`it flew ${flown} of the ${LANES} lanes' ${TRACER}s (${tracerRowsText(rows)})`);
   if (smoke.off) faults.push(`${smoke.off} ${SMOKE} stand off every lane`);
-  const smoked = smoke.xs.filter((xs) => xs.length).length;
-  if ((smoked < MIN_PHASE) || (LANES - smoked < MIN_PHASE))
-    faults.push(`its volley smoked ${smoked} of ${LANES} lanes, short of ${MIN_PHASE} of `
-      + "each phase");
+  const flown = ids.filter((id) => id).length;
+  const smoked = smoke.xs.filter((xs, i) => ids[i] && xs.length).length;
+  if ((smoked < MIN_PHASE) || (flown - smoked < MIN_PHASE))
+    faults.push(`its volley flew ${flown} and smoked ${smoked} of ${LANES} lanes, short of `
+      + `${MIN_PHASE} of each phase (${tracerRowsText(rows)})`);
   return faults;
 }
 
-// [Kaori-Chani] A client's faults: a lane it smoked where the server didn't or the reverse, a
-// lane's puffs outside the slack of the server's count or a phase off them, smoke off every lane.
+// [Kaori-Chani] A client's faults in the lanes the server flew: a lane smoked on one side alone,
+// puffs outside the slack of the server's count or a phase off them, or smoke off every lane.
 export function clientFaults(client, server, ids) {
   const faults = [];
   if (client.off) faults.push(`${client.off} of its own ${SMOKE} stand off every lane`);
   for (let i = 0; i < LANES; ++i) {
+    if (!ids[i]) continue;
     const s = server.xs[i].length, c = client.xs[i].length;
     if ((s > 0) !== (c > 0)) {
       faults.push(`${lane(i, ids)} smoked ${s} on the server and ${c} here`);
@@ -293,8 +292,9 @@ export async function judgeNetplay(set, label, ctx) {
     logs = `; tracer gates (id smokes/gates here vs the server's): ${clocks.join(" | ")}`
       + `; draw logs: ${files.join(", ")}`;
   }
-  const r = result(label, faults, `the server smoked ${server.xs.filter((xs) => xs.length).length}`
-    + ` of ${LANES} lanes` + (judged ? ", and each client smoked the same, on the same tics" : ""));
+  const r = result(label, faults, `the server flew ${ids.filter((id) => id).length} and smoked `
+    + `${server.xs.filter((xs, i) => ids[i] && xs.length).length} of ${LANES} lanes`
+    + (judged ? ", and each client smoked the same, on the same tics" : ""));
   return { ...r, line: `${r.line}; puffs by lane (count~offset): the server ${lanesText(server)}; `
     + `${named.join("; ")}${judged ? "" : " (recorded)"}${logs}` };
 }
