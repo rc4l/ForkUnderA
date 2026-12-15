@@ -33,7 +33,9 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   4-bit checksum (bits 8-11) and the crouch value (bits 12-15), so every bit is in use. On a
   non-player, which has no crouch, bit 12 is `SNAPMISC_BURROWING`: a missile in a burrow run, and
   bits 13-14 (`SNAPMISC_DEATHENTRY_MASK`) the death entry its explosion took (`SnapDeathEntry`),
-  Death being 0.
+  Death being 0, and bit 15 (`SNAPMISC_RIDDEN`, within v42) whether something rides it, a
+  sticky host's `StuckCount`, which a client's own count misses for a stick that came before
+  its mirror.
 - The mask byte: `SNAPGRP_POS`, `SNAPGRP_POSZ`, `SNAPGRP_ANG`, `SNAPGRP_VELMISC`, `SNAPGRP_APPEAR`,
   `SNAPGRP_RENDER`, plus `SNAPGRP_EXT` (a second mask byte follows) and `SNAPGRP_EVENT` (the low
   five bits are an event type). All eight bits are used, and `SNAP_GROUP_COUNT` sizes every
@@ -42,11 +44,12 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   bit 9, `SNAPGRP_TID` bit 10, `SNAPGRP_FLAGS` bit 11, `SNAPGRP_FLOORCLIP` bit 12, `SNAPGRP_SIZE`
   bit 13, `SNAPGRP_EXT2` bit 14 (within v41, a third mask byte follows) and `SNAPGRP_TARGET` bit
   15 (within v40), all eight (`SNAPGRP_EXTKNOWN`). The third byte holds `SNAPGRP_EXACTVEL` at bit
-  16 and `SNAPGRP_FADE` at bit 17 (`SNAPGRP_EXT2KNOWN`). Each byte past the first is written only
-  for a bit in it or past it, so only an enter or a health, TID, flags, floorclip, size, target
-  or fade change pays one. A reader refuses bit 15 in an older stream, which never set it
-  (`ZSNAP_VERSION_TARGET`), and reads an older stream's bit 14 as `SNAPGRP_EXACTVEL` itself, with
-  no third byte (`ZSNAP_VERSION_MASKEXT2`). `SNAPGRP_EXACTVEL` is not a group: like ENTER it marks
+  16, `SNAPGRP_FADE` at bit 17 and `SNAPGRP_SPAWNAGE` at bit 18 (`SNAPGRP_EXT2KNOWN`). Each
+  byte past the first is written only for a bit in it or past it, so only an enter or a
+  health, TID, flags, floorclip, size, target or fade change pays one. A reader refuses bit
+  15 in an older stream, which never set it (`ZSNAP_VERSION_TARGET`), and reads an older
+  stream's bit 14 as `SNAPGRP_EXACTVEL` itself, with no third byte
+  (`ZSNAP_VERSION_MASKEXT2`). `SNAPGRP_EXACTVEL` is not a group: like ENTER it marks
   bytes in the enter's header, and it is set only with ENTER and VELMISC.
 - An enter's velocity remainders (within v38) follow the shooter: three little-endian signed
   16-bit words, x, y and z, each the velocity less its VELMISC step in 16.16 units
@@ -55,6 +58,11 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   is suppressed, level 3, and only when one is nonzero; a step clamped at 2,048 units a tic
   clamps its remainder too. A reader that meets the bit on any other record stops, since the parse
   would misalign.
+- An enter's spawn age (within v42) follows the remainders: one byte, the tics from its actor's
+  spawn to the snapshot carrying it, at most 255 (`TicAge`), sent only where it is nonzero
+  (`CarriesSpawnAge`) under `SNAPGRP_SPAWNAGE`, which like EXACTVEL is not a group. A new
+  mirror replays its actor's life from it ([ghostactor.md](ghostactor.md)). A reader that meets
+  the bit off an enter stops.
 - HEALTH, after RENDER, is the actor's health less its class base (`HealthBase`, the class's
   spawn health at the skill), clamped into 31 bits by `QuantHealth`. **A reader tells 2 bytes
   from 4 by the low bit of HEALTH's first byte** (`SNAP_HEALTH_WIDE_FLAG`): clear, it is a
@@ -113,8 +121,13 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   it only when held, and a mirror steps the alpha from it ([ghostactor.md](ghostactor.md)).
 - APPEAR, the one variable group, takes no mask bit: the top bit of its first byte picks the form.
   Narrow, 2 bytes: `[0ttttttt]` (qtics 0-127), then the state offset at depth 0. Wide, 4 bytes:
-  `[1_______]`, qtics, then the 16-bit `qstate`. Nearly every record is narrow; qtics is what forces
-  the wide form, often enough in some scenes that it is a real path.
+  `[1aaaaaaa]`, qtics, then the 16-bit `qstate`. Nearly every record is narrow; qtics is what forces
+  the wide form, often enough in some scenes that it is a real path. Within v42 the wide form's
+  low 7 bits are the record's age (`SNAP_APPEAR_AGE_MASK`): the tics since the server entered
+  the state, 0 for a record sent on the tic it changed, at most 127, so a late record goes wide
+  and an on-time one is written as before; v41's wide first byte was the flag alone, so an
+  older stream reads 0. The server sends qtics as it is at the snapshot, and the reader adds
+  the age back (`StampAppearTics`), so qtics is the state's tics at its entry either way.
 - RENDER: translation index (16 bits) | legacy style index (5) | alpha in 1/63rds (6) | translation
   type (5), the word fully packed.
 - Event types: `SNAPEV_BRANCH`, `SNAPEV_PSPRITE`, `SNAPEV_LOCAL` (fixed length), and the
@@ -224,6 +237,10 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   - v41: the second mask byte's bit 6 is `SNAPGRP_EXT2`, announcing a third byte, whose bit 0 is
     `SNAPGRP_EXACTVEL`, moved from bit 6, and bit 1 `SNAPGRP_FADE`, a fade's anchor after TARGET.
     An older stream's bit 6 is read as EXACTVEL with no third byte (`ZSNAP_VERSION_MASKEXT2`).
+  - v42: the third mask byte's bit 2 is `SNAPGRP_SPAWNAGE`, an enter's spawn age after its
+    remainders, the wide APPEAR's low 7 bits a late record's age, and a non-player's misc bit
+    15 `SNAPMISC_RIDDEN`. An older reader refuses the bit, so the version moves; an older
+    stream's wide APPEAR reads as on time, so the oldest readable version stays.
 
   `SNAPEV_PROPS` arrived after v34 and moved no version: a self-describing type is skipped by a
   reader that does not know it, which is what the version rule below means by not a break.

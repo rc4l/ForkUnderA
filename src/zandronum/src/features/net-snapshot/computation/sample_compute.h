@@ -67,6 +67,8 @@ struct SnapGhostPose
 	unsigned int ageTics;		// server tics since capture; EXACT, no conversion
 	// Server tics since qstate and qtics were carried, the phase's age.
 	unsigned int appearAgeTics;
+	// [Kaori-Chani] Server tics since its actor spawned, which a new mirror replays from (v42).
+	unsigned int spawnAgeTics;
 
 	// The tic this state was captured on, for comparing two records.
 	int			serverTic;
@@ -105,6 +107,7 @@ struct SnapSampleGhost
 	int				velZTic;			// the game tic of the velocity the law runs from
 	bool			bOther;				// neither the local player nor a remote one
 	bool			bRidden;			// [Kaori-Chani] something rides it, as a stuck drill
+	int				spawnTic;			// [Kaori-Chani] the game tic its actor spawned on
 	unsigned int	newestAt;			// the newest record's age origin
 	unsigned int	posAt;				// its position's
 	bool			bDated;				// both dated by the clock model

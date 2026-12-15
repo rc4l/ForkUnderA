@@ -888,7 +888,8 @@ TEST(SnapshotFormat, TheRecordSizeConstantsAgreeWithTheFrames)
 	{
 		const unsigned int worst = SNAP_IDGAP_MAXBYTES
 			+ RecordMaskBytes((DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER)) + 2 + 2
-			+ SNAP_ENTER_VELFRAC_BYTES + GroupBytes(FORMATTEST_FRAMES[fi], SNAPGRP_ALL);
+			+ SNAP_ENTER_VELFRAC_BYTES + SNAP_ENTER_SPAWNAGE_BYTES
+			+ GroupBytes(FORMATTEST_FRAMES[fi], SNAPGRP_ALL);
 		EXPECT_LE(worst, (unsigned int)SNAP_MAX_RECORD_BYTES) << "frame " << fi;
 		EXPECT_EQ(RecordBytesMax(FORMATTEST_FRAMES[fi]), worst) << "frame " << fi;
 	}
@@ -1567,6 +1568,7 @@ TEST(SnapshotFormat, ARecordsExactSizeIsWhatTheWriterWrites)
 	e.fadeDir = -1;
 	e.fadeTic = 1000;
 	e.fadeAlpha = 0x8000;
+	e.spawnAge = 9;
 	const DWORD masks[] = { (DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER), SNAPGRP_POS, 0,
 		(DWORD)(SNAPGRP_FLAGS | SNAPGRP_VELMISC), (DWORD)(SNAPGRP_FLAGS | SNAPGRP_SIZE),
 		(DWORD)(SNAPGRP_SIZE | SNAPGRP_FLOORCLIP), (DWORD)(SNAPGRP_ENTER | SNAPGRP_VELMISC),
@@ -1586,8 +1588,8 @@ TEST(SnapshotFormat, ARecordsExactSizeIsWhatTheWriterWrites)
 	}
 	EXPECT_EQ((unsigned int)SNAP_MAX_RECORD_BYTES_NARROW - SNAP_IDGAP_MAXBYTES,
 		RecordBodyBytes(f, (DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER), e, 1, &frac))
-		<< "every flag word set, a wide APPEAR, HEALTH and TID, SIZE, FLOORCLIP, TARGET, FADE and "
-		"the velocity remainders: the worst case";
+		<< "every flag word set, a wide APPEAR, HEALTH and TID, SIZE, FLOORCLIP, TARGET, FADE, "
+		"the velocity remainders and the spawn age: the worst case";
 }
 
 // [Kaori-Chani] Map units as a fixed_t, whose constructor takes the raw value.
@@ -3855,4 +3857,105 @@ TEST(SnapshotFormat, APropsSetCarriesItsUserVariableWordsAndAMarineSprite)
 
 	body[6] = SNAP_PROPS_USERVARS_MAX + 1;
 	EXPECT_FALSE(ReadProps(body + 2, body[1], b)) << "a count past the cap is refused";
+}
+
+// [Kaori-Chani] A late APPEAR goes wide, its age in the first byte's low bits, and a v41 writer's
+// wide first byte, only the flag, reads as on time (c44d7).
+TEST(SnapshotFormat, ALateAppearCarriesItsAgeInTheWideForm)
+{
+	const SnapFrame f = FrameNarrow();
+	SnapEntityState e;
+	memset(&e, 0, sizeof(e));
+	e.qstate = 55;
+	e.qtics = 3;
+	EXPECT_TRUE(AppearIsNarrow(e)) << "on time";
+	e.appearAge = 6;
+	EXPECT_FALSE(AppearIsNarrow(e)) << "late";
+	BYTE buf[SNAP_MAX_RECORD_BYTES];
+	EXPECT_EQ((unsigned int)SNAP_GRPB_APPEAR_WIDE, WriteGroups(buf, f, e, SNAPGRP_APPEAR));
+	EXPECT_EQ((BYTE)0x86, buf[0]);
+	SnapEntityState back;
+	memset(&back, 0, sizeof(back));
+	ReadGroups(buf, f, back, SNAPGRP_APPEAR);
+	EXPECT_EQ(6, (int)back.appearAge);
+	EXPECT_EQ(3, (int)back.qtics);
+	EXPECT_EQ(55, (int)back.qstate);
+	buf[0] = SNAP_APPEAR_WIDE_FLAG;
+	ReadGroups(buf, f, back, SNAPGRP_APPEAR);
+	EXPECT_EQ(0, (int)back.appearAge) << "a v41 writer's wide form";
+}
+
+// [Kaori-Chani] An enter's spawn age follows its remainders under the third byte's bit 2, only for
+// an actor spawned before the snapshot, and the groups read where they would without it (c44d7).
+TEST(SnapshotFormat, AnEntersSpawnAgeFollowsItsRemainders)
+{
+	const SnapFrame f = FrameNarrow();
+	SnapEntityState e;
+	memset(&e, 0, sizeof(e));
+	e.qvx = 6;
+	e.spawnAge = 9;
+	const SnapVelFrac frac = { { 1, 2, 3 } };
+	const DWORD mask = (DWORD)(SNAPGRP_ENTER | SNAPGRP_VELMISC);
+	BYTE rec[SNAP_MAX_RECORD_BYTES];
+	const unsigned int n = WriteRecordBody(rec, f, mask, 7, e, NULL, 0, NULL, &frac);
+	EXPECT_EQ(3u + 2u + 6u + 1u + (unsigned int)SNAP_GRPB_VELMISC, n);
+	EXPECT_EQ(n, RecordBodyBytes(f, mask, e, 0, &frac));
+	EXPECT_EQ((BYTE)0x05, rec[2]) << "EXACTVEL and SPAWNAGE";
+	EXPECT_EQ((BYTE)9, rec[11]) << "after the remainders";
+	EXPECT_EQ((WORD)6, Read16(rec + 12)) << "VELMISC where the age ends";
+	DWORD got = 0;
+	ASSERT_EQ(2, ReadRecordMask(rec[0], rec + 1, n - 1, ZSNAP_VERSION, got));
+	EXPECT_EQ(mask | SNAPGRP_EXACTVEL | SNAPGRP_SPAWNAGE, got);
+	EXPECT_EQ(0u, (unsigned int)(SNAPGRP_ALL & SNAPGRP_SPAWNAGE)) << "not a group";
+
+	e.spawnAge = 0;
+	EXPECT_EQ(n - 1, WriteRecordBody(rec, f, mask, 7, e, NULL, 0, NULL, &frac)) << "on time";
+	EXPECT_EQ((BYTE)0x01, rec[2]);
+	e.spawnAge = 9;
+	EXPECT_FALSE(CarriesSpawnAge(SNAPGRP_VELMISC, e)) << "an update";
+	EXPECT_EQ(RecordBodyBytes(f, SNAPGRP_VELMISC, e, 0), WriteRecordBody(rec, f,
+		(DWORD)(SNAPGRP_VELMISC | SNAPGRP_SPAWNAGE), 7, e));
+}
+
+// [Kaori-Chani] A stamp's age is held to its byte, and a late APPEAR's tics read as at its entry,
+// with a sentinel, an on-time record and one without APPEAR left as they came (c44d7).
+TEST(SnapshotFormat, ALateAppearsTicsReadAsAtItsEntry)
+{
+	EXPECT_EQ(3, (int)TicAge(880, 877, 127));
+	EXPECT_EQ(0, (int)TicAge(877, 880, 127)) << "ahead";
+	EXPECT_EQ(127, (int)TicAge(1000, 0, 127));
+	EXPECT_EQ(255, (int)TicAge(1000, 0, 255));
+	SnapEntityState st;
+	memset(&st, 0, sizeof(st));
+	st.qtics = 2;
+	st.appearAge = 3;
+	StampAppearTics(st, SNAPGRP_APPEAR);
+	EXPECT_EQ(5, (int)st.qtics);
+	st.qtics = 2;
+	StampAppearTics(st, SNAPGRP_POS);
+	EXPECT_EQ(2, (int)st.qtics) << "no APPEAR";
+	st.qtics = 255;
+	StampAppearTics(st, SNAPGRP_APPEAR);
+	EXPECT_EQ(255, (int)st.qtics) << "the no-duration sentinel";
+	st.qtics = 252;
+	StampAppearTics(st, SNAPGRP_APPEAR);
+	EXPECT_EQ(254, (int)st.qtics) << "short of the sentinel";
+	st.qtics = 2;
+	st.appearAge = 0;
+	StampAppearTics(st, SNAPGRP_APPEAR);
+	EXPECT_EQ(2, (int)st.qtics) << "on time";
+}
+
+// [Kaori-Chani] The ridden bit is a non-player's own, past its burrow and death entry, and the
+// checksum takes it as every misc bit but its own nibble (c44d7).
+TEST(SnapshotFormat, TheRiddenBitIsANonPlayersOwn)
+{
+	EXPECT_EQ(0, SNAPMISC_RIDDEN & (0xFF | SNAP_MISC_CHECKSUM | SNAPMISC_BURROWING
+		| SNAPMISC_DEATHENTRY_MASK));
+	EXPECT_NE(0, SNAPMISC_RIDDEN & SNAP_MISC_CHECKED);
+	SnapEntityState e;
+	memset(&e, 0, sizeof(e));
+	const BYTE plain = StateChecksum(e);
+	e.misc = SNAPMISC_RIDDEN;
+	EXPECT_NE(plain, StateChecksum(e));
 }

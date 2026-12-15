@@ -4054,9 +4054,12 @@ static int ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHold
 				return 0;
 			continue;
 		}
+		// [Kaori-Chani] The early test holds only a step past the tic the record confirms, as the
+		// server ran those up to it (c44d7).
+		const bool bHeld = ComputeMsStepHeld(bHold, clock + i + 1, confirmed);
 		// [Kaori-Chani] An action a mirror runs waits on the frame before until a snapshot confirms
 		// its tic (A14), the clock standing where the walk stopped.
-		if ((bHold == false) && (clock + i + 1 > confirmed) && ms_RunsAhead(pNext))
+		if ((bHeld == false) && (clock + i + 1 > confirmed) && ms_RunsAhead(pNext))
 		{
 			pActor->tics = 1;
 			pRing->clockTic = clock + i;
@@ -4067,7 +4070,7 @@ static int ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHold
 		// [Kaori-Chani] Capped as a record's set is, as a record's aging can run past a frame's 8.
 		const unsigned int owed = MIN<unsigned int>((unsigned int)behind, MS_MAXOWED);
 		// [Kaori-Chani] Ahead of a jump the server made, the states change and spawn nothing.
-		if (bHold)
+		if (bHeld)
 		{
 			// [Kaori-Chani] Unasked, its states leave a resync's replay behind, which ends here.
 			ComputeMsReplayFrom(*pRing, -1, pRing->replay);
@@ -4083,12 +4086,12 @@ static int ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHold
 		// [Kaori-Chani] The server tic this step ran on, for a synced A_Jump the mirror reaches.
 		g_msDrawFor = pActor;
 		g_msDrawTic = clock + i + 1;
-		const bool bAlive = bHold ? pActor->SetState(pNext, true)
+		const bool bAlive = bHeld ? pActor->SetState(pNext, true)
 			: ms_SetStateSpawning(pActor, pNext, owed);
 		g_msDrawFor = NULL;
 		if (bAlive == false)
 			return 0;
-		ms_PushChain(*pRing, pNext, pActor->state, gametic - behind, clock + i + 1, bHold == false);
+		ms_PushChain(*pRing, pNext, pActor->state, gametic - behind, clock + i + 1, bHeld == false);
 	}
 	return 0;
 }
@@ -4277,6 +4280,28 @@ static FState* ms_DeathEntry(AActor* pActor, FState* pState)
 		lands[k] = (pState != NULL) && ms_LandsOn(pEntries[k], pState);
 	const int entry = ComputeMsDeathEntry(lands, 3);
 	return (entry >= 0) ? pEntries[entry] : pState;
+}
+
+// [Kaori-Chani] The death entry, the told one or Death, Death.Extreme or Crash, whose timed chain
+// reaches pState in chainTics, NULL where none does or the mirror is on it (c44d7).
+static FState* ms_ChainHead(AActor* pActor, FState* pState, int& chainTics)
+{
+	chainTics = 0;
+	if ((pActor->state == NULL) || (pState == NULL))
+		return NULL;
+	FState* const pHeads[4] = { ms_ToldEntry(pActor), pActor->FindState(NAME_Death),
+		pActor->FindState(NAME_Death, NAME_Extreme), pActor->FindState(NAME_Crash) };
+	for (int k = 0; k < 4; ++k)
+	{
+		const int tics = (pHeads[k] != NULL)
+			? ComputeMsChainTics(pHeads[k], pState, pActor->state, MsWalkOps()) : -1;
+		if (tics > 0)
+		{
+			chainTics = tics;
+			return pHeads[k];
+		}
+	}
+	return NULL;
 }
 
 // [Kaori-Chani] A record's set, its state's action run on the server tic it was entered, as an
@@ -4493,16 +4518,21 @@ static bool ms_DrawLands(const AActor* pActor, const FState* pNext, const FState
 }
 
 // [Kaori-Chani] A record's walk of the mirror to the tic before its entry, each step on its tic,
-// then a synced draw held for the entry tic run there; whether it landed on pWire (c44d6).
+// then into its state by its chain or a held synced draw; whether it lands (c44d6, c44d7).
 static bool ms_WalkToEntry(MsRing* pRing, AActor* pActor, const FState* pWire, int entryTic)
 {
 	const int catchUp = ComputeMsCatchUpTics(pRing->clockTic, entryTic);
 	if (catchUp > 0)
 		ghost_AdvanceAnim(pActor, catchUp, pRing, false, entryTic - 1);
 	const FState* const pNext = (pActor->state != NULL) ? pActor->state->GetNextState() : NULL;
-	if (ComputeMsDrawsHeld(pRing->clockTic, entryTic, pActor->tics,
-		(pNext != NULL) && ms_DrawLands(pActor, pNext, pWire)) == false)
+	const bool bLands = (pNext != NULL)
+		&& (ms_LandsOn(pNext, pWire) || ms_DrawLands(pActor, pNext, pWire));
+	if (ComputeMsDrawsHeld(pRing->clockTic, entryTic, bLands) == false)
 		return false;
+	// [Kaori-Chani] Its frame ends before the entry whatever its tics left, as the
+	// server's did, cut short by A_SetTics or a random stay.
+	if (pActor->tics > 1)
+		pActor->tics = 1;
 	ghost_AdvanceAnim(pActor, 1, pRing, false, entryTic);
 	return pActor->state == pWire;
 }
@@ -4589,19 +4619,32 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 	// replaying the ring from its entry so the runs it made are not made again.
 	const bool bRuns = (verdict != MS_SEED) || bSeedRuns;
 	ComputeMsReplayFrom(*pRing, (verdict == MS_RESYNC) ? matched : -1, pRing->replay);
-	g_msSetOwed = bRuns ? (int)MIN<unsigned int>(ageTics, MS_MAXOWED) : -1;
+	// [Kaori-Chani] A jump to a later state of a death chain is set at the chain's head on the tic
+	// the server left for it, its departure, and aged on through the chain (c44d7).
+	int chainTics = 0;
+	FState* const pHead = (verdict == MS_JUMP) ? ms_ChainHead(pActor, pState, chainTics) : NULL;
+	const int setTic = ComputeMsDepartureTic(entryTic, chainTics);
+	const unsigned int setAge = ageTics + (unsigned int)chainTics;
+	g_msSetOwed = bRuns ? (int)MIN<unsigned int>(setAge, MS_MAXOWED) : -1;
 	// [Kaori-Chani] A projectile's jump into its death runs from the entry, so the spawners of the
 	// zero-tic states before the named state run as the server's did.
-	FState* const pFrom = (verdict == MS_JUMP) ? ms_DeathEntry(pActor, pState) : pState;
+	FState* const pFrom = (pHead != NULL) ? pHead
+		: ((verdict == MS_JUMP) ? ms_DeathEntry(pActor, pState) : pState);
 	if (verdict == MS_BEHIND)
 		ms_RunBetween(*pRing, pActor, pState, entryTic, ageTics);
-	pRing->clockTic = entryTic;
-	const unsigned int aged = ms_SetAtEntry(pActor, pFrom, wantSprite, wantFrame, wireTics,
-		ageTics, entryTic, bRuns ? pRing : NULL, recTic);
+	pRing->clockTic = setTic;
+	unsigned int aged = ms_SetAtEntry(pActor, pFrom, wantSprite, wantFrame,
+		(pHead != NULL) ? (BYTE)255 : wireTics, setAge, setTic, bRuns ? pRing : NULL,
+		recTic - chainTics);
+	if ((pHead != NULL) && (pActor->state != NULL))
+	{
+		ghost_AdvanceAnim(pActor, (int)setAge, bRuns ? pRing : NULL);
+		aged = setAge;
+	}
 	g_msSetOwed = -1;
 	pRing->bSeed = false;
 	// [Kaori-Chani] The clock stands at the entry tic plus the tics the set aged the state by.
-	pRing->clockTic = entryTic + (int)aged;
+	pRing->clockTic = setTic + (int)aged;
 	if (fua_snap_debug_jumplog)
 	{
 		const unsigned int* const pId = g_mirrorIdOf.CheckKey(pActor);
@@ -5246,6 +5289,8 @@ void zx::netsnapshot::GhostFrame()
 
 		AActor* pActor = g_mirror[id];
 		const bool bCreated = (pActor == NULL);
+		// [Kaori-Chani] A new mirror's tics in its spawn state, where a spawn replay starts.
+		int createdTics = 0;
 		if (pActor == NULL)
 		{
 			// [Kaori-Chani] The one explicit test: no mirror for an id a client script removed.
@@ -5259,6 +5304,7 @@ void zx::netsnapshot::GhostFrame()
 			++nCreate;
 			if (pActor == NULL)
 				continue;
+			createdTics = pActor->tics;
 			// [Kaori-Chani] In the state the wire names it takes its tics (ComputeNewMirrorTics).
 			if ((pose.tics != 255)
 				&& (QStateForState(pActor->GetClass(), pActor->state) == pose.stateIdx))
@@ -5672,6 +5718,18 @@ void zx::netsnapshot::GhostFrame()
 			if (bCreated)
 				ms_RunEntryScripts(id, pActor, pWireState, pose.tics, pose.appearAgeTics,
 					pRing);
+			// [Kaori-Chani] A new mirror whose actor spawned earlier replays from its spawn,
+			// each step's actions on its tic, as a stall's late tracer's gates (c44d7).
+			const int replay = (bCreated && (pRing != NULL))
+				? ComputeMsSpawnReplay(pRing->bFresh && (pRing->seedTic == gametic),
+					(int)pose.spawnAgeTics, animTics) : 0;
+			if (replay > 0)
+			{
+				pActor->tics = createdTics;
+				pRing->clockTic -= replay;
+				ms_JumpLog(id, "spawn replay", replay);
+				ghost_AdvanceAnim(pActor, replay, pRing, false, NewestGameTic() - 1 - animTics);
+			}
 			int earlyCase = SNAPPROBE_EARLY_UNTESTED;
 			// [Kaori-Chani] A record naming a state the mirror's run can't explain, a hit's Death,
 			// holds back the owed tics' spawners, which the server ran none of.
@@ -5683,8 +5741,13 @@ void zx::netsnapshot::GhostFrame()
 			// told's, or the tic before a new record's entry, its set running from there (A14).
 			const bool bNewRecord = (pose.stateIdx != g_mirrorSyncedState[id])
 				|| (g_mirrorEventSeq[id] != pose.eventSeq);
-			const int confirmed = NewestGameTic() - 1
-				- (bNewRecord ? (int)pose.appearAgeTics + 1 : 0);
+			// [Kaori-Chani] Or before a death chain's head, for a record naming a later state
+			// of it, as the server left its run there (c44d7).
+			int chainTics = 0;
+			if (bNewRecord && (pWireState != NULL))
+				ms_ChainHead(pActor, pWireState, chainTics);
+			const int confirmed = bNewRecord ? ComputeMsDepartureTic(
+				NewestGameTic() - (int)pose.appearAgeTics - 1, chainTics) - 1 : NewestGameTic() - 1;
 			const int held = ghost_AdvanceAnim(pActor, animTics, pRing, bHold, confirmed);
 			// [Kaori-Chani] The tics it held are owed to the next frame's advance.
 			if ((held > 0) && (g_mirrorAnimTic != NULL))

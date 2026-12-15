@@ -68,6 +68,7 @@ static SnapSampleGhost sampletest_Ghost(const SnapGhostSample* hist, unsigned in
 	g.velZTic = hist[head].posTic;
 	g.bOther = true;
 	g.bRidden = false;
+	g.spawnTic = 0;
 	g.newestAt = hist[head].wallMS;
 	g.posAt = hist[head].posMS;
 	g.bDated = false;
@@ -807,4 +808,43 @@ TEST(SnapshotSample, ACarriedThingAcrossTheRingsWrapStillReadsItsOrder)
 	double vx = 0.0, vy = 0.0;
 	EXPECT_TRUE(ComputeSteadyRate(g, vx, vy));
 	EXPECT_DOUBLE_EQ(SNAPTEST_FU, vx);
+}
+
+// [Kaori-Chani] A thing the server says is ridden is held as one its own count has, as a late
+// joiner's drill whose stick came before its mirror (c44d7).
+TEST(SnapshotSample, AThingTheServerSaysIsRiddenIsNotCarried)
+{
+	SnapGhostSample h[CLENT_GHOST_HISTORY];
+	SnapSampleGhost g;
+	sampletest_Carried(h, g);
+	h[2].state.misc = SNAPMISC_RIDDEN;
+	const SnapSampleContext c = sampletest_Context();
+	SnapGhostPose p;
+	memset(&p, 0, sizeof(p));
+
+	EXPECT_EQ(SNAP_SAMPLE_HELDMOVE, ComputeSample(g, c, 1150, p).exit);
+	EXPECT_FIXED_NEAR(12 * SNAPTEST_FU, p.x);
+}
+
+// [Kaori-Chani] A pose's spawn age is the tics from its actor's spawn to the newest game tic, none
+// for one spawned since or with no server tic (c44d7).
+TEST(SnapshotSample, APoseCarriesItsActorsSpawnAge)
+{
+	SnapGhostSample h[CLENT_GHOST_HISTORY];
+	SnapSampleGhost g;
+	sampletest_Carried(h, g);
+	SnapSampleContext c = sampletest_Context();
+	SnapGhostPose p;
+	memset(&p, 0, sizeof(p));
+
+	g.spawnTic = 100;
+	ComputeSample(g, c, 1150, p);
+	EXPECT_EQ(12u, p.spawnAgeTics);
+	g.spawnTic = 112;
+	ComputeSample(g, c, 1150, p);
+	EXPECT_EQ(0u, p.spawnAgeTics) << "spawned on the newest tic";
+	g.spawnTic = 100;
+	c.bHaveServerTic = false;
+	ComputeSample(g, c, 1150, p);
+	EXPECT_EQ(0u, p.spawnAgeTics) << "no server tic";
 }

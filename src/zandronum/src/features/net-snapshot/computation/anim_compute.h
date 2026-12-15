@@ -189,9 +189,21 @@ bool ComputeMsRecordSeeded(bool seed, bool fresh, bool seededThisTic);
 // its entry, none where it is there or past or further than SNAP_MS_CATCHUP short (c44d6).
 int ComputeMsCatchUpTics(int clockTic, int entryTic);
 
-// [Kaori-Chani] Whether a record runs a mirror's synced draw held before the record's entry tic: at
-// the tic before it, leaving its frame next, the draw's frame or a state it names landing there.
-bool ComputeMsDrawsHeld(int clockTic, int entryTic, int ticsLeft, bool bDrawLands);
+// [Kaori-Chani] Whether a record steps a mirror into its state at the entry from the tic before,
+// its next step's chain or a synced draw landing there, whatever its tics left (c44d7).
+bool ComputeMsDrawsHeld(int clockTic, int entryTic, bool bLands);
+
+// [Kaori-Chani] Whether the early test's hold takes a step, only one past the tic the record's
+// entry confirms, as the server ran every step up to that (c44d7).
+bool ComputeMsStepHeld(bool bHold, int stepTic, int confirmed);
+
+// [Kaori-Chani] The server tic a record's chain head was entered on, its entry less the tics the
+// chain takes from the head to the record's state (c44d7).
+int ComputeMsDepartureTic(int entryTic, int chainTics);
+
+// [Kaori-Chani] The tics a new mirror replays from its actor's spawn before its frame's advance,
+// those past the frame's, none past SNAP_MS_CATCHUP or for a ring not fresh (c44d7).
+int ComputeMsSpawnReplay(bool fresh, int spawnAgeTics, int frameTics);
 
 // [Kaori-Chani] Whether a new mirror's first record, read as seeded, runs its state: entered within
 // SNAP_MS_SLACK tics on the seed's own tic, not where the spawn lands, which ran no action.
@@ -508,6 +520,25 @@ inline int ComputeMirrorLeaves(State from, int ticsLeft, State to, int clock, in
 		if ((from == State()) || (ops.Range(from) != 0))
 			return -1;
 		left = ComputeWalkTics(ops.Tics(from), ops.Fast(from), ops.Slow(from), bFast, bSlow);
+	}
+	return -1;
+}
+
+// [Kaori-Chani] The tics from entering `from` to entering `to` down its chain, each state's own,
+// or -1 past `avoid`, a random or endless stay, an end or the steps (c44d7).
+template <typename State, typename Ops>
+inline int ComputeMsChainTics(State from, State to, State avoid, const Ops & ops)
+{
+	int tics = 0;
+	State p = from;
+	for (int steps = 0; (steps < SNAP_WALK_MAX_STEPS) && (p != State()); ++steps)
+	{
+		if (p == to)
+			return tics;
+		if ((p == avoid) || (ops.Range(p) != 0) || (ops.Tics(p) < 0))
+			return -1;
+		tics += ops.Tics(p);
+		p = ops.Next(p);
 	}
 	return -1;
 }

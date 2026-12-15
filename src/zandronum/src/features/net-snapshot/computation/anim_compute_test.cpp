@@ -840,15 +840,14 @@ TEST(SnapshotAnim, ARecordWalksAMirrorToTheTicBeforeItsEntry)
 	EXPECT_EQ(0, ComputeMsCatchUpTics(587 - SNAP_MS_CATCHUP, 589)) << "past the walk's reach";
 }
 
-// [Kaori-Chani] A synced draw held on the tic before a record's entry runs at that tic, where its
-// frame or a branch lands on the record's state, as a kill lane's held round (c44d6).
+// [Kaori-Chani] A step held on the tic before a record's entry runs at that tic where its chain
+// or a synced draw lands on the record's state, whatever its frame's tics left (c44d7).
 TEST(SnapshotAnim, AHeldDrawRunsAtTheRecordsEntryTic)
 {
-	EXPECT_TRUE(ComputeMsDrawsHeld(832, 833, 1, true));
-	EXPECT_FALSE(ComputeMsDrawsHeld(831, 833, 1, true)) << "short of the tic before";
-	EXPECT_FALSE(ComputeMsDrawsHeld(833, 833, 1, true)) << "at the entry";
-	EXPECT_FALSE(ComputeMsDrawsHeld(832, 833, 2, true)) << "staying in its frame";
-	EXPECT_FALSE(ComputeMsDrawsHeld(832, 833, 1, false)) << "no draw landing there";
+	EXPECT_TRUE(ComputeMsDrawsHeld(832, 833, true));
+	EXPECT_FALSE(ComputeMsDrawsHeld(831, 833, true)) << "short of the tic before";
+	EXPECT_FALSE(ComputeMsDrawsHeld(833, 833, true)) << "at the entry";
+	EXPECT_FALSE(ComputeMsDrawsHeld(832, 833, false)) << "nothing landing there";
 }
 
 // [Kaori-Chani] A new mirror's first record runs a state the server entered lately by a walk, as a
@@ -862,4 +861,49 @@ TEST(SnapshotAnim, ANewMirrorsFirstRecordRunsAStateEnteredLately)
 	EXPECT_FALSE(ComputeMsSeedRuns(true, true, 0, true)) << "where its spawn lands";
 	EXPECT_FALSE(ComputeMsSeedRuns(false, true, 0, false)) << "a gap's re-seed";
 	EXPECT_FALSE(ComputeMsSeedRuns(true, false, 0, false)) << "seeded on an earlier tic";
+}
+
+// [Kaori-Chani] The early test holds only a step past the tic a record's entry confirms, so a
+// first draw at the entry's tic runs, as netjumpdraw's at 877 (class A, c44d7).
+TEST(SnapshotAnim, AHoldTakesOnlyStepsPastTheConfirmedTic)
+{
+	EXPECT_TRUE(ComputeMsStepHeld(true, 878, 877));
+	EXPECT_FALSE(ComputeMsStepHeld(true, 877, 877)) << "the confirmed tic";
+	EXPECT_FALSE(ComputeMsStepHeld(true, 870, 877)) << "before it";
+	EXPECT_FALSE(ComputeMsStepHeld(false, 878, 877)) << "no hold";
+}
+
+// [Kaori-Chani] A chain's tics from its head to a state are each state's own, and none past the
+// mirror's state, a random or endless stay, an end or the steps (class E, c44d7).
+TEST(SnapshotAnim, AChainsTicsRunFromItsHeadToTheState)
+{
+	EXPECT_EQ(7, ComputeMsChainTics(1, 3, 0, AnimWalkOps()));
+	EXPECT_EQ(0, ComputeMsChainTics(1, 1, 0, AnimWalkOps())) << "the head itself";
+	EXPECT_EQ(1, ComputeMsChainTics(13, 5, 0, AnimWalkOps())) << "into a hold";
+	EXPECT_EQ(-1, ComputeMsChainTics(1, 3, 2, AnimWalkOps())) << "past the mirror's state";
+	EXPECT_EQ(-1, ComputeMsChainTics(10, 4, 0, AnimWalkOps())) << "a random state";
+	EXPECT_EQ(-1, ComputeMsChainTics(5, 1, 0, AnimWalkOps())) << "an endless stay";
+	EXPECT_EQ(-1, ComputeMsChainTics(4, 1, 0, AnimWalkOps())) << "the chain ends";
+	EXPECT_EQ(-1, ComputeMsChainTics(6, 1, 0, AnimWalkOps())) << "a zero-tic loop";
+	EXPECT_EQ(-1, ComputeMsChainTics(0, 1, 0, AnimWalkOps())) << "no head";
+}
+
+// [Kaori-Chani] A chain's head was entered its tics before the record's entry (class E, c44d7).
+TEST(SnapshotAnim, AChainsHeadDepartsItsTicsBeforeTheEntry)
+{
+	EXPECT_EQ(876, ComputeMsDepartureTic(883, 7));
+	EXPECT_EQ(883, ComputeMsDepartureTic(883, 0)) << "the record's own state";
+	EXPECT_EQ(883, ComputeMsDepartureTic(883, -1)) << "no chain";
+}
+
+// [Kaori-Chani] A new mirror replays the tics its actor lived past its frame's, up to
+// SNAP_MS_CATCHUP, and only on a fresh ring (class F, c44d7).
+TEST(SnapshotAnim, ANewMirrorReplaysFromItsActorsSpawn)
+{
+	EXPECT_EQ(3, ComputeMsSpawnReplay(true, 5, 2));
+	EXPECT_EQ(0, ComputeMsSpawnReplay(true, 2, 2)) << "spawned in the frame";
+	EXPECT_EQ(0, ComputeMsSpawnReplay(true, 0, 2)) << "on time";
+	EXPECT_EQ(SNAP_MS_CATCHUP, ComputeMsSpawnReplay(true, 2 + SNAP_MS_CATCHUP, 2));
+	EXPECT_EQ(0, ComputeMsSpawnReplay(true, 3 + SNAP_MS_CATCHUP, 2)) << "past the reach";
+	EXPECT_EQ(0, ComputeMsSpawnReplay(false, 5, 2)) << "not fresh";
 }

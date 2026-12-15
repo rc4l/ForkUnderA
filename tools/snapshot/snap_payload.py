@@ -37,9 +37,11 @@ G_EXT2 = 1 << 14
 G_EXACTVEL = 1 << 16
 # [Kaori-Chani] A pulse's or stealth fade's anchor, the third byte's bit 1, from v41, after TARGET.
 G_FADE = 1 << 17
+# [Kaori-Chani] An enter's spawn age, the third byte's bit 2, from v42: a byte after its remainders.
+G_SPAWNAGE = 1 << 18
 EXT_KNOWN = (G_ENTER | G_HEALTH | G_TID | G_FLAGS | G_SIZE | G_FLOORCLIP | G_EXT2
              | G_TARGET)
-EXT2_KNOWN = G_EXACTVEL | G_FADE
+EXT2_KNOWN = G_EXACTVEL | G_FADE | G_SPAWNAGE
 GROUPMASK = (G_POS | G_POSZ | G_ANG | G_VELMISC | G_APPEAR | G_RENDER | G_HEALTH | G_TID
              | G_FLAGS | G_SIZE | G_FLOORCLIP | G_TARGET | G_FADE)
 
@@ -202,7 +204,7 @@ IDGAP_MAXBYTES = 3
 REC_IDBYTES_RAW = 2
 
 # The wire version these tables describe, which both readers require.
-WIRE_VERSION = 41
+WIRE_VERSION = 42
 # [Kaori-Chani] The first wire version whose mask may take a second byte.
 WIRE_MASKEXT = 36
 # [Kaori-Chani] The first wire version whose second mask byte may carry TARGET.
@@ -217,7 +219,8 @@ WIRE_MASKEXT2 = 41
 # [Kaori-Chani] v39 lets a self-describing length of 255 say two bytes of length follow, which no
 # older payload wrote, and v40 adds TARGET, which no older one sets.
 # [Kaori-Chani] v41 moves EXACTVEL to a third byte, read as an older payload's bit 6 is.
-WIRE_READABLE = (32, 33, 34, 35, 36, 37, 38, 39, 40, 41)
+# [Kaori-Chani] v42 adds a wide APPEAR's age, in bits a v41 writer left clear, and SPAWNAGE.
+WIRE_READABLE = (32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42)
 # [Kaori-Chani] The length byte that says two bytes of length follow, from v39.
 EVLEN_WIDE = 255
 
@@ -225,6 +228,8 @@ EVLEN_WIDE = 255
 def csnap_wire(ver):
     """The wire version of a .csnap's payloads, which carry none of their own, as
     CsnapStreamVersion in record.h gives it."""
+    if ver >= 26:
+        return 42
     if ver >= 25:
         return 41
     if ver >= 24:
@@ -242,6 +247,8 @@ CLASS_TARGET = 0x8000
 CLASS_MASK = 0x7FFF
 # [Kaori-Chani] An enter's three signed velocity remainders, after the shooter, within v38.
 ENTER_VELFRAC_BYTES = 6
+# [Kaori-Chani] An enter's spawn age, after its remainders, from v42.
+ENTER_SPAWNAGE_BYTES = 1
 
 
 def mover_header(body, frame=NARROW):
@@ -653,6 +660,9 @@ def walk(buf, on_record=None, on_error=None, frame=NARROW, wire=WIRE_VERSION):
         if (full & G_EXACTVEL) and not ((full & G_ENTER) and (mask & G_VELMISC)):
             err("velocity remainders without an enter's VELMISC for id %d" % eid)
             return errors + 1
+        if (full & G_SPAWNAGE) and not (full & G_ENTER):
+            err("a spawn age off an enter for id %d" % eid)
+            return errors + 1
         if mask == 0:
             if on_record is not None:
                 on_record(Record(id=eid, mask=0, kind='leave', offset=start,
@@ -679,6 +689,11 @@ def walk(buf, on_record=None, on_error=None, frame=NARROW, wire=WIRE_VERSION):
                     err("truncated velocity remainders for id %d" % eid)
                     return errors + 1
                 off += ENTER_VELFRAC_BYTES
+            if full & G_SPAWNAGE:
+                if off + ENTER_SPAWNAGE_BYTES > n:
+                    err("truncated spawn age for id %d" % eid)
+                    return errors + 1
+                off += ENTER_SPAWNAGE_BYTES
 
         need = group_bytes(mask, buf, off, n, frame)
         if (need is None) or (off + need > n):
@@ -734,7 +749,8 @@ def verify_header(path):
                      ('SNAP_GRPB_FLOORCLIP', FLOORCLIP_BYTES),
                      ('SNAP_GRPB_TARGET', TARGET_BYTES),
                      ('SNAP_GRPB_FADE', FADE_BYTES),
-                     ('SNAP_ENTER_VELFRAC_BYTES', ENTER_VELFRAC_BYTES)):
+                     ('SNAP_ENTER_VELFRAC_BYTES', ENTER_VELFRAC_BYTES),
+                     ('SNAP_ENTER_SPAWNAGE_BYTES', ENTER_SPAWNAGE_BYTES)):
         got = define(nm)
         if got != want:
             bad.append('  %s: header %s, decoder %d' % (nm, got, want))

@@ -119,8 +119,9 @@ its enter arrived. The exits, in order:
 4. **carried**: a non-player ghost with a wire velocity whose last three positions lie within a
    quantum of one line at one speed (`ComputeSteadyRate`), such as a thing a conveyor pushes, runs
    on at that rate for at most `CLENT_VELEXTRAP_MS`, so it does not stall and jump with each record.
-   Not one something rides (`SetRiddenLookup`, a host features/sticky counts): its rider, stuck
-   and so without a wire velocity, is held at its newest record, and would trail the host.
+   Not one something rides (`SetRiddenLookup`, a host features/sticky counts, or the server's
+   `SNAPMISC_RIDDEN`, for a stick that came before its mirror): its rider, stuck and so
+   without a wire velocity, is held at its newest record, and would trail the host.
 5. **heldnew**, **heldmove**, **held**: everything else is drawn at its newest record. A ghost with
    one sample cannot have a velocity; one whose last two positions differ froze mid-stride, which
    the census counts apart.
@@ -188,7 +189,9 @@ configuration line (`ReportCvars`) for the next payload.
   stamps, the acceleration measurement, the last event, the shooter NetID and the last rendered
   pose.
 - `SnapGhostSample`: one sample with its arrival time, frame and game tic, and separate clocks for
-  when position (`posTic`, `posMS`) and appearance (`appearTic`) were last carried.
+  when position (`posTic`, `posMS`) and appearance (`appearTic`) were last carried, the
+  appearance's back-dated by its record's age (v42); `SnapGhost`'s `spawnTic` is its enter's
+  game tic less the spawn age.
 - `SnapGhostPose`: the sampler's output, including whether its ages were dated by the clock model,
   which the smoothing census reads.
 - `SnapApplyStats`, `SnapGhostDebug`: one payload's record counts, and a ghost's raw state for

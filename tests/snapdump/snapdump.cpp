@@ -434,6 +434,17 @@ static void dump_Walk(const SnapFrame& f, const BYTE* pData, unsigned int size,
 				fprintf(g_out, " velfrac=%d,%d,%d", (int)frac.v[0], (int)frac.v[1], (int)frac.v[2]);
 				off += SNAP_ENTER_VELFRAC_BYTES;
 			}
+			// [Kaori-Chani] The spawn age, in tics (v42).
+			if ((fullMask & SNAPGRP_SPAWNAGE) != 0)
+			{
+				if (off + SNAP_ENTER_SPAWNAGE_BYTES > size)
+				{
+					fprintf(g_out, "\n");
+					return dump_Error("spawnage", off);
+				}
+				fprintf(g_out, " spawnage=%u", (unsigned int)pData[off]);
+				off += SNAP_ENTER_SPAWNAGE_BYTES;
+			}
 			++g_totals.enters;
 		}
 		else
@@ -471,6 +482,9 @@ static void dump_Walk(const SnapFrame& f, const BYTE* pData, unsigned int size,
 				& SNAP_APPEAR_WIDE_FLAG) != 0) ? 1u : 0u;
 			fprintf(g_out, " appear=%u tics=%u state=%u", wide,
 				(unsigned int)st.qtics, (unsigned int)st.qstate);
+			// [Kaori-Chani] A late one's age, which only v42's wide form carries.
+			if (st.appearAge != 0)
+				fprintf(g_out, " age=%u", (unsigned int)st.appearAge);
 		}
 		if (mask & SNAPGRP_RENDER)
 			fprintf(g_out, " render=%u", (unsigned int)st.renderstate);

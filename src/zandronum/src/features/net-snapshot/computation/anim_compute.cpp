@@ -42,9 +42,25 @@ int zx::netsnapshot::ComputeMsCatchUpTics(int clockTic, int entryTic)
 	return ((gap > 0) && (gap <= SNAP_MS_CATCHUP)) ? gap : 0;
 }
 
-bool zx::netsnapshot::ComputeMsDrawsHeld(int clockTic, int entryTic, int ticsLeft, bool bDrawLands)
+bool zx::netsnapshot::ComputeMsDrawsHeld(int clockTic, int entryTic, bool bLands)
 {
-	return (clockTic == entryTic - 1) && (ticsLeft == 1) && bDrawLands;
+	return (clockTic == entryTic - 1) && bLands;
+}
+
+bool zx::netsnapshot::ComputeMsStepHeld(bool bHold, int stepTic, int confirmed)
+{
+	return bHold && (stepTic > confirmed);
+}
+
+int zx::netsnapshot::ComputeMsDepartureTic(int entryTic, int chainTics)
+{
+	return entryTic - ((chainTics > 0) ? chainTics : 0);
+}
+
+int zx::netsnapshot::ComputeMsSpawnReplay(bool fresh, int spawnAgeTics, int frameTics)
+{
+	const int replay = spawnAgeTics - frameTics;
+	return (fresh && (replay > 0) && (replay <= SNAP_MS_CATCHUP)) ? replay : 0;
 }
 
 bool zx::netsnapshot::ComputeMsSeedRuns(bool fresh, bool seededThisTic, int ageTics,

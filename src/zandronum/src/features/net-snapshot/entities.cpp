@@ -97,6 +97,8 @@ struct SnapGhost
 	// Arrival time of this ghost's FIRST sample, so it is not drawn before
 	// the delayed render clock reaches the moment it came into existence.
 	unsigned int	enterMS;
+	// [Kaori-Chani] The game tic its actor spawned on, its enter's less the spawn age (v42).
+	int				spawnTic;
 
 	// Whether this ghost ever carried a missile bit, which a detonation
 	// clears before the leave.
@@ -1807,11 +1809,12 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 		const bool entering = (fullMask & SNAPGRP_ENTER) != 0;
 		// [Kaori-Chani] Remainders complete an enter's VELMISC steps, so on any other record the
 		// parse would misalign.
-		if (((fullMask & SNAPGRP_EXACTVEL) != 0)
+		if ((((fullMask & SNAPGRP_EXACTVEL) != 0)
 			&& ((entering == false) || ((mask & SNAPGRP_VELMISC) == 0)))
+			|| (((fullMask & SNAPGRP_SPAWNAGE) != 0) && (entering == false)))
 		{
 			clent_SetError(pszError, errorLen, errors,
-				"velocity remainders without an enter's VELMISC for id %u", id, 0);
+				"velocity remainders or a spawn age off an enter for id %u", id, 0);
 			++errors;
 			return errors;
 		}
@@ -1915,6 +1918,17 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 						}
 						off += SNAP_ENTER_VELFRAC_BYTES;
 					}
+					if (fullMask & SNAPGRP_SPAWNAGE)
+					{
+						if (off + SNAP_ENTER_SPAWNAGE_BYTES > size)
+						{
+							clent_SetError(pszError, errorLen, errors,
+								"truncated spawn age for id %u", id, 0);
+							++errors;
+							return errors;
+						}
+						off += SNAP_ENTER_SPAWNAGE_BYTES;
+					}
 				}
 				unsigned int skip = 0;
 				if (!GroupBytesRead(g_mapFrame, mask, pData + off, size - off, skip))
@@ -1985,6 +1999,18 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 				}
 				off += SNAP_ENTER_VELFRAC_BYTES;
 			}
+			if (fullMask & SNAPGRP_SPAWNAGE)
+			{
+				if (off + SNAP_ENTER_SPAWNAGE_BYTES > size)
+				{
+					clent_SetError(pszError, errorLen, errors, "truncated spawn age for id %u", id,
+						0);
+					++errors;
+					return errors;
+				}
+				st.spawnAge = pData[off];
+				off += SNAP_ENTER_SPAWNAGE_BYTES;
+			}
 		}
 		else
 		{
@@ -2003,6 +2029,8 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 		}
 		SnapFlagWords fw;
 		ReadGroups(pData + off, g_mapFrame, st, mask, &fw);
+		// [Kaori-Chani] A late APPEAR's tics as at its stamp, its entry's tic being dated from it.
+		StampAppearTics(st, mask);
 		off += need;
 
 		// The checksum, stashed for after the merge, as it is checked against
@@ -2038,7 +2066,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 				DWORD shown = taken;
 				if (gameTic < h.posTic)
 					shown &= ~(DWORD)(SNAPGRP_POS | SNAPGRP_POSZ);
-				if (gameTic < h.appearTic)
+				if (gameTic - (int)st.appearAge < h.appearTic)
 					shown &= ~(DWORD)SNAPGRP_APPEAR;
 				g_stampHeldBack += clent_GroupCount(taken & ~shown);
 				if (shown != 0)
@@ -2055,8 +2083,9 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 					h.posMS = wallMS;
 					h.posTic = gameTic;
 				}
+				// [Kaori-Chani] Dated by the server's stamp, not by the snapshot carrying it (v42).
 				if (shown & SNAPGRP_APPEAR)
-					h.appearTic = gameTic;
+					h.appearTic = gameTic - (int)st.appearAge;
 				if ((taken & SNAPGRP_VELMISC) && MissileFlagged(g.nextState.misc))
 					g.everMissile = true;
 			}
@@ -2123,7 +2152,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			// An enter carries position, set here as this path has no carry.
 			g.hist[0].posMS = wallMS;
 			g.hist[0].posTic = gameTic;
-			g.hist[0].appearTic = gameTic;
+			g.hist[0].appearTic = gameTic - (int)st.appearAge;
 			// A fresh entity: nothing to difference against yet, and the
 			// previous occupant of this slot is not it.
 			g.accelZ = 0.0;
@@ -2134,6 +2163,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			g.haveVelZ = true;
 			g.haveEvent = false;
 			g.enterMS = wallMS;
+			g.spawnTic = gameTic - (int)st.spawnAge;
 			if (pStats != NULL)
 				pStats->enters++;
 
@@ -2269,7 +2299,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			g.hist[g.head].posTic = (mask & SNAPGRP_POS)
 				? gameTic : g.hist[prevHead].posTic;
 			g.hist[g.head].appearTic = (mask & SNAPGRP_APPEAR)
-				? gameTic : g.hist[prevHead].appearTic;
+				? gameTic - (int)st.appearAge : g.hist[prevHead].appearTic;
 
 			// A group not carried keeps the previous sample's, event overlay
 			// and all.
@@ -2489,6 +2519,7 @@ static bool clent_SampleInner(unsigned int id, unsigned int renderMS, SnapGhostP
 	sg.head = g.head;
 	sg.count = g.count;
 	sg.enterMS = g.enterMS;
+	sg.spawnTic = g.spawnTic;
 	sg.eventSeq = g.eventSeq;
 	sg.accelZ = g.accelZ;
 	sg.velZTic = g.velZTic;

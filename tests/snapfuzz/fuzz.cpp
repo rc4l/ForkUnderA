@@ -290,6 +290,12 @@ static void fuzz_Walk(const BYTE* pData, unsigned int size, unsigned int version
 				off += SNAP_ENTER_VELFRAC_BYTES;
 				++g_reach[R_VELFRAC];
 			}
+			if (fullMask & SNAPGRP_SPAWNAGE)
+			{
+				if (off + SNAP_ENTER_SPAWNAGE_BYTES > size)
+					return;
+				off += SNAP_ENTER_SPAWNAGE_BYTES;
+			}
 		}
 		unsigned int need = 0;
 		if (!GroupBytesRead(g_frame, mask, pData + off, size - off, need))

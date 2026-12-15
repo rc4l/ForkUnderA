@@ -416,6 +416,38 @@ static WORD snap_MonsterTarget(AActor * pActor)
 
 // [Kaori-Chani] Each id's pulse or stealth fade track, the anchor its word and FADE group carry.
 static SnapFadeTrack g_fadeTrack[SNAP_MAXID];
+
+// [Kaori-Chani] Each id's actor, its state, and the tics it entered that and spawned on, for
+// APPEAR's and an enter's ages (v42).
+struct SnapAgeTrack
+{
+	const AActor*	pActor;
+	WORD			qstate;
+	int				stateTic;
+	int				spawnTic;
+};
+static SnapAgeTrack g_ageTrack[SNAP_MAXID];
+
+// [Kaori-Chani] Stamps the captured state's ages from its id's track, which a new actor or state
+// starts at this tic (compared, not dereferenced).
+static void snap_StampAges(const AActor* pActor, SnapEntityState& out)
+{
+	SnapAgeTrack& t = g_ageTrack[out.id];
+	if (t.pActor != pActor)
+	{
+		t.pActor = pActor;
+		t.spawnTic = gametic;
+		t.qstate = out.qstate;
+		t.stateTic = gametic;
+	}
+	else if (t.qstate != out.qstate)
+	{
+		t.qstate = out.qstate;
+		t.stateTic = gametic;
+	}
+	out.appearAge = TicAge(gametic, t.stateTic, SNAP_APPEAR_AGE_MASK);
+	out.spawnAge = TicAge(gametic, t.spawnTic, 255);
+}
 // [Kaori-Chani] The wire's kinds and alpha ceiling are fade_compute.h's.
 typedef char snap_assert_fade_wire[((SNAP_FADE_KIND_MAX == kSnapFadeStealth)
 	&& (SNAP_FADE_ALPHA_MAX == kSnapFadeOpaque)) ? 1 : -1];
@@ -479,6 +511,8 @@ static void snap_CaptureActor(AActor* pActor, SnapEntityState& out)
 	// Which state, not just which frame, as the owning class's depth in the
 	// actor's ancestor chain and the offset in its table.
 	out.qstate = QStateForState(pActor->GetClass(), pActor->state);
+	// [Kaori-Chani] The tics since it entered that state and since it spawned (v42).
+	snap_StampAges(pActor, out);
 
 	// AActor::effects, since what PostBeginPlay sets never reaches a mirror.
 	out.effects = PackEffects((DWORD)pActor->effects);
@@ -578,6 +612,10 @@ static void snap_CaptureActor(AActor* pActor, SnapEntityState& out)
 	if ((pActor->player == NULL) && (g_deathEntryAt != NULL)
 		&& (g_deathEntryAt[out.id].pActor == pActor))
 		out.misc |= (WORD)(g_deathEntryAt[out.id].entry << SNAPMISC_DEATHENTRY_SHIFT);
+	// [Kaori-Chani] A non-player something rides, which a client's own count misses for a stick
+	// that came before its mirror (v42).
+	if ((pActor->player == NULL) && (pActor->Ext().StuckCount > 0))
+		out.misc |= SNAPMISC_RIDDEN;
 
 	// The missile bits come from measured straightness, not the class: several
 	// straight tics earn them and one deviation loses them.
@@ -4891,6 +4929,7 @@ void zx::netsnapshot::PropForget()
 	memset(g_propMembersHeld, 0, sizeof(g_propMembersHeld));
 	memset(g_propMarine, 0, sizeof(g_propMarine));
 	memset(g_fadeTrack, 0, sizeof(g_fadeTrack));
+	memset(g_ageTrack, 0, sizeof(g_ageTrack));
 	g_propMemberValues.Clear();
 	g_propMarkedIds.Clear();
 	g_propLive = 0;
@@ -5478,6 +5517,7 @@ static void snap_CaptureAndMeasure()
 			g_propMembersMarked[id] = 0;
 			g_propMarine[id] = 0;
 			memset(&g_fadeTrack[id], 0, sizeof(g_fadeTrack[id]));
+			memset(&g_ageTrack[id], 0, sizeof(g_ageTrack[id]));
 			if (g_propMembersHeld[id] != 0)
 			{
 				g_propMembersHeld[id] = 0;

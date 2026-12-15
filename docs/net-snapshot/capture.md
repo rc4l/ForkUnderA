@@ -206,6 +206,10 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
 - `NoteDeathEntry`: on the server, the death entry `P_ExplodeMissile` takes for a missile
   (`ComputeDeathEntry`: Death, Death.Extreme, Crash or the burrow's dead end), kept by id with the
   actor, so a later occupant reads none; the capture puts it in a non-player's misc bits 13-14.
+- `snap_StampAges`: each capture stamps an id's state's entry tic, kept while its actor and
+  state stay, and its actor's spawn tic, as the record's APPEAR age and an enter's spawn age
+  (`TicAge`), 0 for a change sent on its tic; it forgets an id on its leave and on a map reset.
+  The capture sets a non-player's `SNAPMISC_RIDDEN` from its `StuckCount`.
 - `SuppressesLegacySprite`: `SERVERCOMMANDS_SetThingSpriteFrame`'s test, the same answer; a send
   to everyone marks a non-player's id at any level, since a level-2 mirror draws from its state too.
   The next capture keeps the sprite and frame with the qstate while they differ from that state's,

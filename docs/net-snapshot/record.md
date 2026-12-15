@@ -71,6 +71,8 @@ version of their own; `CSNAP_VERSION_MIN` is the oldest still read:
   whose property set may carry a fourth flags byte.
 - v25: wire v41 payloads, whose mask may carry a third byte, with EXACTVEL moved there and FADE,
   a pulse's or stealth fade's anchor.
+- v26: wire v42 payloads, whose enters may carry a spawn age and whose wide APPEAR carries a
+  late record's age.
 
 The property event this port added moved neither version: it is self-describing, so a reader that
 does not know it steps over it by its length ([format.md](format.md)).

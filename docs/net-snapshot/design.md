@@ -3302,6 +3302,12 @@ A record a mirror's walk reaches only through such a frame, as a branch's state 
 `A_Jump` would land on, would otherwise be set past its zero-tic frames, so the record's set
 first walks the mirror to its entry tic, running a held draw there by the server's hash, and
 sets the state only where that walk doesn't land on it (c44d6, Kaori, 2026-12-14).
+The tic the walk aims at is the server's own: v42 tells a record's age since the server
+entered its state and an enter's age since its actor spawned, since a record sent tics
+late (a bandwidth-held one, a mirror's first) was read as entered when it arrived, so a
+hold ate a draw the server had run, a death chain's head ran late or not at all, and a new
+mirror skipped its actor's first tics. An on-time record pays nothing for it; a late one's
+narrow APPEAR goes wide, 2 bytes (c44d7, Kaori, 2026-12-14).
 
 ## Appendix B — known limits
 

@@ -192,6 +192,9 @@ static SNAP_FUZZ_NOINLINE SnapFuzzSeed FuzzSeedPayload(SnapFuzzRng& r,
 			e.fadeDir = (signed char)((e.fadeKind != 0) ? ((int)(FuzzRand(r) % 3) - 1) : 0);
 			e.fadeTic = (e.fadeKind != 0) ? (SDWORD)(FuzzRand(r) & 0x7FFFFFFF) : 0;
 			e.fadeAlpha = (e.fadeKind != 0) ? (SDWORD)(FuzzRand(r) % (SNAP_FADE_ALPHA_MAX + 1)) : 0;
+			// [Kaori-Chani] Ages as a server stamps them, about half on time (v42).
+			e.appearAge = (FuzzRand(r) & 1) ? (BYTE)(FuzzRand(r) & SNAP_APPEAR_AGE_MASK) : 0;
+			e.spawnAge = (FuzzRand(r) & 1) ? (BYTE)FuzzRand(r) : 0;
 			const DWORD groups = (FuzzRand(r) & SNAPGRP_GROUPMASK) | SNAPGRP_POS;
 			const bool bEnter = (kind <= 1);
 			const WORD target = (bEnter && (kind == 0)) ? (WORD)(1 + FuzzRand(r) % 4000) : 0;
@@ -202,7 +205,9 @@ static SNAP_FUZZ_NOINLINE SnapFuzzSeed FuzzSeedPayload(SnapFuzzRng& r,
 			const SnapVelFrac* const pFrac = (bEnter && (FuzzRand(r) & 1)) ? &frac : NULL;
 			n = WriteRecordBody(rec, f, mask,
 				(WORD)(FuzzRand(r) & SNAP_CLASS_MASK), e, NULL, target, &fw, pFrac);
-			const unsigned int vf = CarriesVelFrac(mask, pFrac) ? SNAP_ENTER_VELFRAC_BYTES : 0;
+			// [Kaori-Chani] The remainders' bytes and the spawn age's, which the groups follow.
+			const unsigned int vf = (CarriesVelFrac(mask, pFrac) ? SNAP_ENTER_VELFRAC_BYTES : 0)
+				+ (CarriesSpawnAge(mask, e) ? SNAP_ENTER_SPAWNAGE_BYTES : 0);
 			// [Kaori-Chani] The mask's bytes, an enter's second and third among them, then the
 			// classId's target bit and APPEAR's wide flag past them.
 			const unsigned int mb = RecordMaskBytes(mask);

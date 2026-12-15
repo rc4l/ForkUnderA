@@ -286,12 +286,22 @@ tic the server entered it (`ms_SetAtEntry`), so an `A_Tracer` or a synced `A_Jum
 server's tic as a step's does.
 A named record the mirror isn't in first walks it to the tic before the record's entry, up to
 16 tics its clamp left it short (`ComputeMsCatchUpTics`), each step on its own tic, and a mirror
-then held before a synced draw on the entry tic, whose own frame or a state it names lands on the
-record's (`ms_DrawLands`), runs that draw there (`ComputeMsDrawsHeld`): the server's hash picks
-the branch, its zero-tic frames run, and where it lands on the record's state the set is left
-out, logged `walked`. A new mirror's first record runs its state where the server entered it
+then held before a step on the entry tic, whose chain (`ms_LandsOn`) or synced draw
+(`ms_DrawLands`) lands on the record's, takes that step there whatever its frame's tics left
+(`ComputeMsDrawsHeld`): the server's hash picks the branch, its zero-tic frames run, and
+where it lands on the record's state the set is left out, logged `walked`. A record's entry
+is the server's own, its APPEAR carrying how late it is (v42, [format.md](format.md)), and
+the early test's hold takes only steps past the tic that entry confirms
+(`ComputeMsStepHeld`), as the server ran every step to it, so a first draw on that tic
+runs. A jump to a later state of a death's chain is set at the chain's head, the told
+entry, Death, Death.Extreme or Crash (`ms_ChainHead`), on the tic the server entered it
+(`ComputeMsChainTics`, `ComputeMsDepartureTic`), and walked through the chain so each
+state's actions run at its tic; with no head found, `ms_RunBetween` enters the default
+chain's states as before. A new mirror's first record runs its state where the server entered it
 within 4 tics, not where the spawn's zero-tic chain lands (`ComputeMsSeedRuns`), as a tracer
-seen first in its second frame takes that frame's gate.
+seen first in its second frame takes that frame's gate. A new mirror first replays the tics
+its actor lived before its frame's, from the enter's spawn age (v42) and up to 16
+(`ComputeMsSpawnReplay`), from its spawn state on the mirror clock, logged `spawn replay`.
 
 A fast projectile's trail comes from its native `Tick`, not a state, so a mirror, which never
 ticks, runs its class's own `Effect` instead, along each tic's drawn advance (`ghost_DeriveTrail`,

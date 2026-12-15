@@ -72,7 +72,8 @@ floor or a polyobject. DECORATE and ACS can also stick any actor but a player's 
   predicts (`MirrorPose`), not a ping behind it. Its view alpha is read from that copy's stick
   (`ViewerAlpha` through `ActorBehindMirror`).
   A host's mirror is held at its newest record as its rider's is, never carried on at its rate
-  (net-snapshot's `SetRiddenLookup` reads the host's `StuckCount`), or the rider would trail it.
+  (net-snapshot's `SetRiddenLookup` reads the host's `StuckCount`, and the server's ridden
+  bit, `SNAPMISC_RIDDEN`, covers a stick this client never got), or the rider would trail it.
 - **At `fua_snap_nolegacy 3`** there is no legacy copy, so the stick and `StickHostAlpha` reach the
   mirror itself, which keeps the stick's fields alone: the snapshot places it and sets its states,
   and `GhostFrame` asks `MirrorPose` about the mirror.

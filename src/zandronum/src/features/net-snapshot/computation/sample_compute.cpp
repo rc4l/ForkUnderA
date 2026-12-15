@@ -123,6 +123,9 @@ SnapSampleOut zx::netsnapshot::ComputeSample(const SnapSampleGhost& g, const Sna
 	out.appearAgeTics = 0;
 	if (c.bHaveServerTic && (c.newestGameTic > g.hist[g.head].appearTic))
 		out.appearAgeTics = (unsigned int)(c.newestGameTic - g.hist[g.head].appearTic);
+	out.spawnAgeTics = 0;
+	if (c.bHaveServerTic && (c.newestGameTic > g.spawnTic))
+		out.spawnAgeTics = (unsigned int)(c.newestGameTic - g.spawnTic);
 	out.serverTic = g.hist[g.head].serverTic;
 	out.posGapTics = 1;
 	if (g.count >= 2)
@@ -307,9 +310,11 @@ SnapSampleOut zx::netsnapshot::ComputeSample(const SnapSampleGhost& g, const Sna
 	}
 
 	// [Doruk-Aksoy] A thing a conveyor carries goes on at its rate between records, as held it stalled and jumped with each arrival.
-	// [Kaori-Chani] Not one something rides, whose stuck rider has no velocity and is held.
+	// [Kaori-Chani] Not one something rides, by its own count or the server's bit (v42), whose
+	// stuck rider has no velocity and is held.
 	double carryX = 0.0, carryY = 0.0;
-	if (g.bOther && (g.bRidden == false) && ((newest.qvx | newest.qvy) != 0)
+	if (g.bOther && (g.bRidden == false) && ((newest.misc & SNAPMISC_RIDDEN) == 0)
+		&& ((newest.qvx | newest.qvy) != 0)
 		&& ComputeSteadyRate(g, carryX, carryY))
 	{
 		unsigned int dtMS = posAgeMS;
