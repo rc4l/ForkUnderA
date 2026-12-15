@@ -2027,12 +2027,13 @@ if ( RELEASE_WITH_DEBUG_FILE )
 	endif ( MSVC )
 endif ( RELEASE_WITH_DEBUG_FILE )
 
-# [rc4l] Windows debug symbols for crash symbolication: /Zi emits debug info and /DEBUG makes the
+# [rc4l] Windows debug symbols for crash symbolication: /Z7 emits debug info and /DEBUG makes the
 # linker write zandronum.pdb next to the exe. Applied per-target on purpose -- overriding the global
-# CMAKE_CXX_FLAGS wipes MSVC's default /DWIN32 /D_WINDOWS defines and breaks the build. /FS lets the
-# parallel (/MP) compile share the PDB. Gated on ZX_WITH_SYMBOLS so dev/PR builds stay lean.
+# CMAKE_CXX_FLAGS wipes MSVC's default /DWIN32 /D_WINDOWS defines and breaks the build. Gated on
+# ZX_WITH_SYMBOLS so dev/PR builds stay lean.
+# [rc4l] /Z7 and not /Zi, since /Zi's shared compile-time PDB failed the first release built through sccache (C1041), and /Z7 keeps each object's debug info in the object for the linker to gather.
 if ( ZX_WITH_SYMBOLS AND MSVC )
-	target_compile_options( zdoom PRIVATE /Zi /FS )
+	target_compile_options( zdoom PRIVATE /Z7 )
 	target_link_options( zdoom PRIVATE /DEBUG )
 endif()
 
@@ -2257,7 +2258,7 @@ target_compile_definitions( netsnapshot_layers
 	PRIVATE $<TARGET_PROPERTY:zdoom,COMPILE_DEFINITIONS> )
 target_include_directories( netsnapshot_layers
 	PRIVATE $<TARGET_PROPERTY:zdoom,INCLUDE_DIRECTORIES> )
-# [Kaori-Chani] COMPILE_OPTIONS (/Zi /FS) is not copied: it changes debug info, not meaning.
+# [Kaori-Chani] COMPILE_OPTIONS (/Z7) is not copied: it changes debug info, not meaning.
 
 # [Kaori-Chani] The module joins the game, which is what lets po_man.cpp's vtables find the five
 # polyobject classes' Snap* bodies in polyobj.cpp.
