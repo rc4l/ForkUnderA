@@ -2424,6 +2424,13 @@ OptionValue ScaleModes
 	7, "Minimum scale to fill (1.2)"
 }
 
+// [Doruk-Aksoy] fua_dg_scene16's choices, the faster one named so a player with an old graphics card finds it.
+OptionValue ColorPrecision
+{
+	1, "16-bit"
+	0, "8-bit (faster on old GPUs)"
+}
+
 // [rc4l] features/frame-limit: vid_maxfps's choices, upstream's MaxFps with the higher refresh rates beside them.
 OptionValue MaxFps
 {
@@ -2543,6 +2550,8 @@ OptionMenu VideoModeMenu
 	Slider "Lowest resolution",		"vid_fua_dynres_min", 0.25, 1.0, 0.125, 3
 	// [Doruk-Aksoy] Vulkan draws translucent and additive effects through one pipeline (fua_dg_premulblend), greyed out under GL.
 	Option "Batch translucency",	"fua_dg_premulblend", "OnOff", "vid_backend_launched"
+	// [Doruk-Aksoy] The scene and HUD in 16-bit float as UZDoom draws them (fua_dg_scene16), or in 8 bits, half the pixel traffic old graphics cards are short of.
+	Option "Color precision",		"fua_dg_scene16", "ColorPrecision"
 	StaticText " "
 	// [rc4l] In a browser the page sizes the canvas and the game follows it, so there is no window to size.
 	IfOption(Web)
