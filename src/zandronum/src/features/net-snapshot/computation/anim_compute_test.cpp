@@ -828,3 +828,38 @@ TEST(SnapshotAnim, AStaleWiresStateEndsByTheMirrorsClock)
 	EXPECT_FALSE(ComputeWireEnded(836, 835));
 	EXPECT_FALSE(ComputeWireEnded(-1, 835));
 }
+
+// [Kaori-Chani] A record walks a mirror its clamp left short to the tic before its entry, as the
+// tracer's walk before its death, up to SNAP_MS_CATCHUP tics (c44d6).
+TEST(SnapshotAnim, ARecordWalksAMirrorToTheTicBeforeItsEntry)
+{
+	EXPECT_EQ(8, ComputeMsCatchUpTics(580, 589)) << "smokeR's clamped tracer";
+	EXPECT_EQ(0, ComputeMsCatchUpTics(588, 589)) << "at the tic before";
+	EXPECT_EQ(0, ComputeMsCatchUpTics(590, 589)) << "past it";
+	EXPECT_EQ(SNAP_MS_CATCHUP, ComputeMsCatchUpTics(588 - SNAP_MS_CATCHUP, 589));
+	EXPECT_EQ(0, ComputeMsCatchUpTics(587 - SNAP_MS_CATCHUP, 589)) << "past the walk's reach";
+}
+
+// [Kaori-Chani] A synced draw held on the tic before a record's entry runs at that tic, where its
+// frame or a branch lands on the record's state, as a kill lane's held round (c44d6).
+TEST(SnapshotAnim, AHeldDrawRunsAtTheRecordsEntryTic)
+{
+	EXPECT_TRUE(ComputeMsDrawsHeld(832, 833, 1, true));
+	EXPECT_FALSE(ComputeMsDrawsHeld(831, 833, 1, true)) << "short of the tic before";
+	EXPECT_FALSE(ComputeMsDrawsHeld(833, 833, 1, true)) << "at the entry";
+	EXPECT_FALSE(ComputeMsDrawsHeld(832, 833, 2, true)) << "staying in its frame";
+	EXPECT_FALSE(ComputeMsDrawsHeld(832, 833, 1, false)) << "no draw landing there";
+}
+
+// [Kaori-Chani] A new mirror's first record runs a state the server entered lately by a walk, as a
+// tracer's second frame, and not where its spawn lands or on a gap's re-seed (c44d6).
+TEST(SnapshotAnim, ANewMirrorsFirstRecordRunsAStateEnteredLately)
+{
+	EXPECT_TRUE(ComputeMsSeedRuns(true, true, 0, false));
+	EXPECT_TRUE(ComputeMsSeedRuns(true, true, SNAP_MS_SLACK, false));
+	EXPECT_FALSE(ComputeMsSeedRuns(true, true, SNAP_MS_SLACK + 1, false)) << "entered long ago";
+	EXPECT_FALSE(ComputeMsSeedRuns(true, true, -1, false)) << "no age";
+	EXPECT_FALSE(ComputeMsSeedRuns(true, true, 0, true)) << "where its spawn lands";
+	EXPECT_FALSE(ComputeMsSeedRuns(false, true, 0, false)) << "a gap's re-seed";
+	EXPECT_FALSE(ComputeMsSeedRuns(true, false, 0, false)) << "seeded on an earlier tic";
+}

@@ -36,6 +36,24 @@ bool zx::netsnapshot::ComputeMsRecordSeeded(bool seed, bool fresh, bool seededTh
 	return seed && ((fresh == false) || seededThisTic);
 }
 
+int zx::netsnapshot::ComputeMsCatchUpTics(int clockTic, int entryTic)
+{
+	const int gap = entryTic - 1 - clockTic;
+	return ((gap > 0) && (gap <= SNAP_MS_CATCHUP)) ? gap : 0;
+}
+
+bool zx::netsnapshot::ComputeMsDrawsHeld(int clockTic, int entryTic, int ticsLeft, bool bDrawLands)
+{
+	return (clockTic == entryTic - 1) && (ticsLeft == 1) && bDrawLands;
+}
+
+bool zx::netsnapshot::ComputeMsSeedRuns(bool fresh, bool seededThisTic, int ageTics,
+	bool bSpawnLands)
+{
+	return fresh && seededThisTic && (ageTics >= 0) && (ageTics <= SNAP_MS_SLACK)
+		&& (bSpawnLands == false);
+}
+
 bool zx::netsnapshot::ComputeMsSameRun(int clock, int recClock, int longest, int lap)
 {
 	if (longest < 0)

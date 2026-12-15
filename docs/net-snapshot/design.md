@@ -3298,6 +3298,10 @@ since the server records whatever a mirror can't derive, then runs each held ste
 tic. So no jump is drawn and no branch's spawns, scripts or decals run for a state the server
 left, a death or a jump a mirror would learn of a few tics after running past it; the cost is
 those frames' latency, the window at most (4b, Kaori, 2026-12-14).
+A record a mirror's walk reaches only through such a frame, as a branch's state a held
+`A_Jump` would land on, would otherwise be set past its zero-tic frames, so the record's set
+first walks the mirror to its entry tic, running a held draw there by the server's hash, and
+sets the state only where that walk doesn't land on it (c44d6, Kaori, 2026-12-14).
 
 ## Appendix B — known limits
 

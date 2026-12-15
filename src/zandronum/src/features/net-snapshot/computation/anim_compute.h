@@ -28,6 +28,7 @@
 static const unsigned int SNAP_MS_RING = 16;
 static const int SNAP_MS_SLACK = 4;			// tics a mirror may predict early
 static const int SNAP_MS_BEHIND = 8;		// tics past a record's age a mirror may run behind
+static const int SNAP_MS_CATCHUP = 16;		// tics a record walks a mirror its clamp left short
 
 template <typename State> struct SnapMsEntry
 {
@@ -183,6 +184,18 @@ bool ComputeMsEarlySeeded(bool seed, bool fresh);
 // [Kaori-Chani] Whether a record reads a ring as seeded and spawns nothing: re-seeded by a gap,
 // or seeded this tic, as a fresh ring seeded earlier has followed the server since its mirror came.
 bool ComputeMsRecordSeeded(bool seed, bool fresh, bool seededThisTic);
+
+// [Kaori-Chani] The tics a record walks a mirror at clockTic before setting it, to the tic before
+// its entry, none where it is there or past or further than SNAP_MS_CATCHUP short (c44d6).
+int ComputeMsCatchUpTics(int clockTic, int entryTic);
+
+// [Kaori-Chani] Whether a record runs a mirror's synced draw held before the record's entry tic: at
+// the tic before it, leaving its frame next, the draw's frame or a state it names landing there.
+bool ComputeMsDrawsHeld(int clockTic, int entryTic, int ticsLeft, bool bDrawLands);
+
+// [Kaori-Chani] Whether a new mirror's first record, read as seeded, runs its state: entered within
+// SNAP_MS_SLACK tics on the seed's own tic, not where the spawn lands, which ran no action.
+bool ComputeMsSeedRuns(bool fresh, bool seededThisTic, int ageTics, bool bSpawnLands);
 
 // [Kaori-Chani] One state of a death entry's walk to a record's named state: it lands there, passes
 // on as a zero-tic state, or ends the walk as a timed state or past the step limit.

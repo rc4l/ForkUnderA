@@ -31,6 +31,8 @@ export const POS_SLACK = 15;
 // [Kaori-Chani] Tics from the puke to the server's read of its tracers, then to the smoke's read,
 // once the last tracer has crossed the room and burst.
 export const ID_TICS = 60, READ_TICS = 260;
+// [Kaori-Chani] The puke's longest wait, as a draw log's lines keep the console from going quiet.
+export const PUKE_MS = 300;
 // [Kaori-Chani] A server stall each second past the catch-up cap, whose drop dilates game time by
 // about a quarter, as the runner's server's did, which a mirror must keep the rate of.
 export const STALL_MS = 500;
@@ -139,23 +141,24 @@ export function puffOffset(clientXs, serverXs) {
 const lane = (i, ids) => `lane ${i} (${TRACER} ${ids[i]})`;
 
 // [Kaori-Chani] The tracer rows of the server's read, for a short count: how many, how many with a
-// net id and how many on a lane.
-export function tracerRowsText(rows) {
+// net id and how many on a lane, and the read's server tic and tics after the puke where given.
+export function tracerRowsText(rows, read = null) {
   const t = (rows || []).filter((r) => r.c === TRACER);
   return `${t.length} ${TRACER} rows read, ${t.filter((r) => r.netid).length} with a net id, `
-    + `${t.filter((r) => laneOf(r) >= 0).length} on a lane`;
+    + `${t.filter((r) => laneOf(r) >= 0).length} on a lane`
+    + (read ? `, read at tic ${read.tic}, ${read.tic - read.puke} after the puke` : "");
 }
 
 // [Kaori-Chani] The server's faults: smoke off every lane, or a volley whose flown lanes, those
 // with a tracer at the read, gave fewer than MIN_PHASE of either phase to tell a client's apart.
-export function serverFaults(ids, smoke, rows = []) {
+export function serverFaults(ids, smoke, rows = [], read = null) {
   const faults = [];
   if (smoke.off) faults.push(`${smoke.off} ${SMOKE} stand off every lane`);
   const flown = ids.filter((id) => id).length;
   const smoked = smoke.xs.filter((xs, i) => ids[i] && xs.length).length;
   if ((smoked < MIN_PHASE) || (flown - smoked < MIN_PHASE))
     faults.push(`its volley flew ${flown} and smoked ${smoked} of ${LANES} lanes, short of `
-      + `${MIN_PHASE} of each phase (${tracerRowsText(rows)})`);
+      + `${MIN_PHASE} of each phase (${tracerRowsText(rows, read)})`);
   return faults;
 }
 
@@ -264,8 +267,10 @@ export async function judgeNetplay(set, label, ctx) {
   const sc = set.server.c;
   const machines = [set.server, ...set.clients];
   const logFrom = JUMPLOG ? await jumpLogOn(machines) : null;
-  await cap.exec(sc, "puke 1", { quietMs: 100 });
+  const puke = cap.ticOf(await sc.rpc("sim.tic", {}));
+  await cap.exec(sc, "puke 1", { quietMs: 100, maxMs: PUKE_MS });
   await cap.waitTics(sc, ID_TICS);
+  const read = { puke, tic: cap.ticOf(await sc.rpc("sim.tic", {})) };
   const idRows = await actorRows(sc, { all: true });
   const ids = tracerIds(idRows);
   await cap.waitTics(sc, READ_TICS - ID_TICS);
@@ -274,7 +279,8 @@ export async function judgeNetplay(set, label, ctx) {
   const server = laneSmoke(await actorRows(sc, { all: true }));
   const judged = isJudged(ctx?.config);
   const names = clientNames(set.clients);
-  const faults = serverFaults(ids, server, idRows).map((f) => `${who(set.server)}: ${f}`);
+  const faults = serverFaults(ids, server, idRows, read)
+    .map((f) => `${who(set.server)}: ${f}`);
   if (judged)
     set.clients.forEach((m, i) => faults.push(...clientFaults(smoke.get(m), server, ids)
       .map((f) => `${names[i]}: ${f}`)));

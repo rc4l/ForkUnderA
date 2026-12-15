@@ -132,6 +132,10 @@ test("the read's tracer rows are counted, with net ids and on lanes", () => {
   assert.equal(tracerRowsText(rows),
     `3 ${TRACER} rows read, 2 with a net id, 2 on a lane`);
   assert.equal(tracerRowsText(undefined), `0 ${TRACER} rows read, 0 with a net id, 0 on a lane`);
+  assert.equal(tracerRowsText(rows, { puke: 400, tic: 462 }), `3 ${TRACER} rows read, 2 with a `
+    + "net id, 2 on a lane, read at tic 462, 62 after the puke");
+  assert.match(serverFaults(Array(LANES).fill(0), smokeOf({}), rows, { puke: 1, tic: 61 }).join(),
+    /\(3 RevenantTracer rows read, .*, read at tic 61, 60 after the puke\)/);
 });
 
 test("only level 3 with the snapshot on is judged, legacy recorded", () => {

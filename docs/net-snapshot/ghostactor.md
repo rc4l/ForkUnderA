@@ -284,6 +284,14 @@ early test reaches what such a frame may jump to, reading each frame's targets o
 record's set runs its state's action on the
 tic the server entered it (`ms_SetAtEntry`), so an `A_Tracer` or a synced `A_Jump` there takes the
 server's tic as a step's does.
+A named record the mirror isn't in first walks it to the tic before the record's entry, up to
+16 tics its clamp left it short (`ComputeMsCatchUpTics`), each step on its own tic, and a mirror
+then held before a synced draw on the entry tic, whose own frame or a state it names lands on the
+record's (`ms_DrawLands`), runs that draw there (`ComputeMsDrawsHeld`): the server's hash picks
+the branch, its zero-tic frames run, and where it lands on the record's state the set is left
+out, logged `walked`. A new mirror's first record runs its state where the server entered it
+within 4 tics, not where the spawn's zero-tic chain lands (`ComputeMsSeedRuns`), as a tracer
+seen first in its second frame takes that frame's gate.
 
 A fast projectile's trail comes from its native `Tick`, not a state, so a mirror, which never
 ticks, runs its class's own `Effect` instead, along each tic's drawn advance (`ghost_DeriveTrail`,

@@ -4458,6 +4458,53 @@ static void ms_RunEntryScripts(unsigned int id, AActor* pActor, FState* pWire, B
 	}
 }
 
+// [Kaori-Chani] Whether a synced draw in pNext's zero-tic chain may land on pWire, its own frame
+// where it fires none or a state it names; the draw, not this, picks the branch (c44d6).
+static bool ms_DrawLands(const AActor* pActor, const FState* pNext, const FState* pWire)
+{
+	for (unsigned int n = 0; (n < SNAP_MS_RING) && (pNext != NULL); ++n)
+	{
+		if (IsJumpDrawState(pNext))
+		{
+			FState* targets[SNAP_JUMP_TARGETS];
+			const int named = StateJumpTargets(pNext, pActor->GetClass(), targets,
+				SNAP_JUMP_TARGETS);
+			bool bLands = ms_LandsOn(pNext, pWire);
+			for (int k = 0; (k < named) && (bLands == false); ++k)
+				bLands = ms_LandsOn(targets[k], pWire);
+			return bLands;
+		}
+		if ((pNext->Tics != 0) || (pNext->TicRange != 0))
+			return false;
+		pNext = pNext->GetNextState();
+	}
+	return false;
+}
+
+// [Kaori-Chani] A record's walk of the mirror to the tic before its entry, each step on its tic,
+// then a synced draw held for the entry tic run there; whether it landed on pWire (c44d6).
+static bool ms_WalkToEntry(MsRing* pRing, AActor* pActor, const FState* pWire, int entryTic)
+{
+	const int catchUp = ComputeMsCatchUpTics(pRing->clockTic, entryTic);
+	if (catchUp > 0)
+		ghost_AdvanceAnim(pActor, catchUp, pRing, false, entryTic - 1);
+	const FState* const pNext = (pActor->state != NULL) ? pActor->state->GetNextState() : NULL;
+	if (ComputeMsDrawsHeld(pRing->clockTic, entryTic, pActor->tics,
+		(pNext != NULL) && ms_DrawLands(pActor, pNext, pWire)) == false)
+		return false;
+	ghost_AdvanceAnim(pActor, 1, pRing, false, entryTic);
+	return pActor->state == pWire;
+}
+
+// [Kaori-Chani] Whether a new mirror's first record runs its state, one the server entered lately
+// by a walk rather than its spawn, whose zero-tic chain's actions a spawn runs none of (c44d6).
+static bool ms_SeedRuns(const MsRing& ring, const AActor* pActor, const FState* pWire,
+	unsigned int ageTics)
+{
+	return ComputeMsSeedRuns(ring.bFresh, ring.seedTic == gametic, (int)ageTics,
+		ms_LandsOn(pActor->SpawnState, pWire));
+}
+
 // A record sets the mirror's state, a jump running its spawners.
 static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNamed, bool bHard,
 	WORD wantSprite, BYTE wantFrame, BYTE wireTics, unsigned int ageTics, int route)
@@ -4474,11 +4521,29 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 		return;
 	}
 	const int recTic = gametic - (int)ageTics;
+	const bool bNamedSet = (bHard == false) && bNamed && (pState != NULL)
+		&& (pActor->state != NULL);
+	// [Kaori-Chani] A named record on an unseeded ring first walks the mirror to its entry,
+	// and where that lands on its state, only a set's aging is left (c44d6).
+	if (bNamedSet && (route == SNAPPROBE_ROUTE_RECORD) && (pActor->state != pState)
+		&& (ComputeMsRecordSeeded(pRing->bSeed, pRing->bFresh, pRing->seedTic == gametic) == false)
+		&& ms_WalkToEntry(pRing, pActor, pState, entryTic))
+	{
+		if (fua_snap_debug_jumplog)
+			ms_VerdictLog(pActor, pState, "walked", ageTics);
+		pRing->bSeed = false;
+		if ((wireTics != 255) && (pActor->tics > 0))
+		{
+			pActor->tics = (wireTics > 0) ? (int)wireTics : 1;
+			ghost_AdvanceAnim(pActor, (int)ageTics, pRing);
+		}
+		return;
+	}
 	int verdict = MS_SEED;
 	int matched = -1;
 	if (bHard)
 		++g_msHard;
-	else if ((bNamed == false) || (pState == NULL) || (pActor->state == NULL))
+	else if (bNamedSet == false)
 		++g_msUnnamed;
 	else
 	{
@@ -4506,9 +4571,12 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 		probe_DeathSet(pActor, pState, route, bHard ? SNAPPROBE_V_HARD
 			: ((bNamed == false) || (pState == NULL) || (pActor->state == NULL))
 			? SNAPPROBE_V_UNNAMED : probe_Verdict(verdict));
+	// [Kaori-Chani] A seed runs only a new mirror's first record of a state entered lately (c44d6).
+	const bool bSeedRuns = (verdict == MS_SEED) && bNamedSet
+		&& ms_SeedRuns(*pRing, pActor, pState, ageTics);
 	// [Kaori-Chani] Every verdict but a seed's runs the record's state once on arrival, a resync
 	// replaying the ring from its entry so the runs it made are not made again.
-	const bool bRuns = (verdict != MS_SEED);
+	const bool bRuns = (verdict != MS_SEED) || bSeedRuns;
 	ComputeMsReplayFrom(*pRing, (verdict == MS_RESYNC) ? matched : -1, pRing->replay);
 	g_msSetOwed = bRuns ? (int)MIN<unsigned int>(ageTics, MS_MAXOWED) : -1;
 	// [Kaori-Chani] A projectile's jump into its death runs from the entry, so the spawners of the
