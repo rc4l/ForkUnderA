@@ -35,8 +35,8 @@ enum : int { kFieldType = 0, kFieldKey = 1, kFieldX = 2, kFieldY = 3, kFieldMods
 enum : int { kUiOff = 0, kUiKeys = 1, kUiMouse = 2, kUiModKeys = 4 };
 // [Doruk-Aksoy] The modifier keys' codes (DIK), left and right apart, as `bind` names them shift, rshift, ctrl, rctrl, alt and ralt.
 enum : int { kLShift = 0x2A, kRShift = 0x36, kLCtrl = 0x1D, kRCtrl = 0x9D, kLAlt = 0x38, kRAlt = 0xB8 };
-// [Doruk-Aksoy] A GUI key event's code for a modifier: this plus its key code, inside event_t's 16-bit data1 and past every GK_ code and key's character.
-enum : int { kGuiModKeyBase = 0x4000 };
+// [Doruk-Aksoy] A GUI key event's code for a key a script's UI mode takes by its own code: this plus the key's code, inside event_t's 16-bit data1 and past every GK_ code and character.
+enum : int { kGuiKeyBase = 0x4000 };
 // [Doruk-Aksoy] The EV_GUI_* subtypes in d_gui.h, which the glue checks against these.
 enum : int
 {
@@ -131,6 +131,9 @@ int ComputeModifierTwin(int key);
 
 // [Doruk-Aksoy] The modifier key a Windows key message means, from its virtual key, scan code and extended bit; 0 for any other.
 int ComputeWinModifierKey(int vk, int scan, bool extended);
+
+// [Doruk-Aksoy] The key a Windows key message means, as the raw keyboard numbers it: the scan code with the extended bit as 0x80, modifiers by side, Pause and Num Lock told apart by their virtual keys; 0 for none.
+int ComputeWinKey(int vk, int scan, bool extended);
 
 // [Doruk-Aksoy] The modifier key an SDL scancode means (USB usages 224-230, left and right apart); 0 for any other.
 int ComputeSdlModifierKey(int scancode);

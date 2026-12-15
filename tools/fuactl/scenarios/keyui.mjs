@@ -27,7 +27,9 @@ export const MOUSE1 = 0x100, MWHEELUP = 0x198, GRAVE = 0x29, ESCAPE = 0x01;
 export const LALT = 0x38, RCTRL = 0x9d, RSHIFT = 0x36;
 export const GKM = { shift: 1, ctrl: 2, alt: 4 };
 export const WM = { keyDown: 0x100, keyUp: 0x101, sysKeyDown: 0x104, sysKeyUp: 0x105 };
-export const VK = { shift: 0x10, control: 0x11, menu: 0x12 };
+export const VK = { shift: 0x10, control: 0x11, menu: 0x12, clear: 0x0c, insert: 0x2d, numpad5: 0x65 };
+// [Doruk-Aksoy] Keys a UI mode takes by their own codes: the numpad's 5 (not the digit row's, 0x06) and Insert, which has no GUI key.
+export const KP5 = 0x4c, INSERT = 0xd2, CHAR_5 = 0x35;
 // [Doruk-Aksoy] A coordinate past any screen, which reads as the far edge.
 export const FAR = 30000;
 export const ONE = 65536;
@@ -90,6 +92,10 @@ export const MODKEY_EVENTS = [
   kev(KEV.down, LALT, ONE, 0, GKM.alt), kev(KEV.up, LALT, ONE, 0),
   kev(KEV.down, RCTRL, ONE, 0, GKM.ctrl), kev(KEV.up, RCTRL, ONE, 0),
   kev(KEV.down, RSHIFT, ONE, 0, GKM.shift), kev(KEV.up, RSHIFT, ONE, 0),
+  // [Doruk-Aksoy] Num Lock on types its 5 as well; as VK_CLEAR, with Num Lock off, it types nothing.
+  kev(KEV.down, KP5, ONE, 0), kev(KEV.char, CHAR_5, ONE, 0), kev(KEV.up, KP5, ONE, 0),
+  kev(KEV.down, KP5, ONE, 0), kev(KEV.up, KP5, ONE, 0),
+  kev(KEV.down, INSERT, ONE, 0), kev(KEV.up, INSERT, ONE, 0),
   kev(KEV.down, LALT, ONE, 0, GKM.alt), kev(KEV.up, LALT, ONE, 0),
 ];
 // [Doruk-Aksoy] The mode before each of modifierKeys' calls: a second call with the flag reads it back, as a script tells a build that has it.
@@ -103,12 +109,12 @@ export function offlineFaults(text, osKeys = false) {
   want("the UI mode before each call", lines(text, "ui"), [String(UI.off), String(UI.keys | UI.mouse), ...(osKeys ? MODKEY_MODES : [])]);
   want("the cursor and held J", lines(text, "cur"), [`0 ${ONE} 1`]);
   want("a script that is not CLIENTSIDE", lines(text, "srv"), ["0 0"]);
-  want("what RequestScriptPuke sent", lines(text, "got"), [String(CHAR_J)]);
+  want("what RequestScriptPuke sent", lines(text, "got"), osKeys ? [String(CHAR_J), String(CHAR_5)] : [String(CHAR_J)]);
   return faults;
 }
 
 const OFFLINE_PASSED = "a CLIENTSIDE script in a UI mode got GUI keys as key codes, typing, repeats, the cursor, mouse buttons and the wheel with their modifiers; Escape and the console's key still opened the menu and console; GUI keys outside the mode and a script that is not CLIENTSIDE got nothing";
-const MODKEYS_PASSED = "; with FUA_UI_MODKEYS, Shift, Ctrl and Alt posted to the window reached it on their own, left and right apart, and losing focus let go of Alt";
+const MODKEYS_PASSED = "; with FUA_UI_MODKEYS, Shift, Ctrl and Alt posted to the window reached it on their own, left and right apart, the numpad's 5 (Num Lock on and off) and Insert came by their own codes, and losing focus let go of Alt";
 
 const gui = (c, subtype, data1, data2 = 0) => post(c, EV_GUI, subtype, data1, data2);
 
@@ -133,6 +139,9 @@ export async function modifierKeys(c, inst, puke) {
   await send(press(VK.menu, LALT, { sys: true }), { gameOnly: true });
   await send(press(VK.control, 0x1d, { extended: true }), { gameOnly: true });
   await send(press(VK.shift, RSHIFT), { gameOnly: true });
+  await send(press(VK.numpad5, KP5), { gameOnly: true });
+  await send(press(VK.clear, KP5), { gameOnly: true });
+  await send(press(VK.insert, 0x52, { extended: true }), { gameOnly: true });
   await send([keyMessage(VK.menu, LALT, { sys: true })], { gameOnly: true });
   await send([[WM_ACTIVATEAPP, 0, 0]], { gameOnly: true });
   await send([[WM_ACTIVATEAPP, 1, 0]], { gameOnly: true });

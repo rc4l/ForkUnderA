@@ -1725,6 +1725,7 @@ static HCURSOR CreateBitmapCursor(int xhot, int yhot, HBITMAP and_mask, HBITMAP 
 
 // [Doruk-Aksoy] features/acs-keyinput: a script UI mode's pointer, shown over the client area in place of the class cursor while set.
 static HCURSOR ShownUiCursor;
+extern bool CursorState;
 
 void *I_CreateUiCursor(const uint8_t *bgra, int width, int height, int hotX, int hotY)
 {
@@ -1780,8 +1781,9 @@ void I_ShowUiCursor(void *cursor)
 	ShownUiCursor = (HCURSOR)cursor;
 	POINT pt;
 	RECT client;
-	// [Doruk-Aksoy] At once when the pointer is over the client area, where WM_SETCURSOR keeps it from then on.
-	if (Window != NULL && GetForegroundWindow() == Window && GetCursorPos(&pt) && GetClientRect(Window, &client)
+	// [Doruk-Aksoy] At once when the pointer shows over the client area, where WM_SETCURSOR keeps it from then on; a grabbed mouse's hidden
+	// cursor stays hidden, or the arrow set as the mode ends would stay on screen.
+	if (CursorState && Window != NULL && GetForegroundWindow() == Window && GetCursorPos(&pt) && GetClientRect(Window, &client)
 		&& ClientToScreen(Window, (LPPOINT)&client.left) && ClientToScreen(Window, (LPPOINT)&client.right)
 		&& pt.x >= client.left && pt.x < client.right && pt.y >= client.top && pt.y < client.bottom)
 	{

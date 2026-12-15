@@ -118,26 +118,28 @@ bool NativeMouseGui(bool guiCapture)
 	return ComputeNativeMouseGui(guiCapture, g_state.WantsGui(gamestate == GS_LEVEL, has), g_state.WantsCursor(gamestate == GS_LEVEL, has));
 }
 
-bool PostModifierKey(int key, int guiSubtype, int mods)
+bool PostUiKey(int key, int guiSubtype, int mods)
 {
-	if (ComputeModifierBit(key) == 0)
+	if (key <= 0 || key >= kNumKeys)
 		return false;
+	const bool modifier = ComputeModifierBit(key) != 0;
 	const bool has = GameHasKeys();
 	bool wants;
 	{
 		std::lock_guard<std::mutex> lock(g_lock);
-		wants = g_state.WantsModKeys(gamestate == GS_LEVEL, has);
+		wants = modifier ? g_state.WantsModKeys(gamestate == GS_LEVEL, has) : g_state.WantsGui(gamestate == GS_LEVEL, has);
 	}
 	if (wants)
 	{
 		event_t ev = {};
 		ev.type = EV_GUI_Event;
 		ev.subtype = guiSubtype;
-		ev.data1 = kGuiModKeyBase + key;
+		ev.data1 = kGuiKeyBase + key;
 		ev.data3 = mods;
 		D_PostEvent(&ev);
 	}
-	return true;
+	// [Doruk-Aksoy] A modifier has no GUI key to fall back on; any other key goes the GUI way when no UI mode took it.
+	return modifier || wants;
 }
 
 void NoteGameHasKeys()
