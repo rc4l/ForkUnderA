@@ -7,6 +7,8 @@
 #include <string.h>
 #include <cstddef>
 #include <cstdint>
+#include <unordered_set>
+#include <vector>
 
 namespace zx { namespace materials {
 
@@ -24,6 +26,25 @@ size_t ComputeDecodeWindow(const size_t *bytes, size_t count, size_t budget)
 bool ComputeReadsTrueColor(bool complex, int translation, bool luminance)
 {
 	return complex || luminance || translation <= 0;
+}
+
+bool ComputeCopiesBeside(bool complex, int translation, bool decoded, bool hires, int hqresize)
+{
+	return !complex && translation == 0 && decoded && !hires && hqresize == 0;
+}
+
+std::vector<bool> ComputePooledCopies(const bool *beside, const void *const *keys, size_t count)
+{
+	std::vector<bool> pooled(count, false);
+	std::unordered_set<const void *> seen;
+	for (size_t i = 0; i < count; i++)
+	{
+		const void *a = keys[2 * i], *b = keys[2 * i + 1];
+		pooled[i] = beside[i] && seen.count(a) == 0 && seen.count(b) == 0;
+		seen.insert(a);
+		seen.insert(b);
+	}
+	return pooled;
 }
 
 bool ComputeUsesPartialTranslation(bool enabled, bool complex, bool basePalette, int translation)

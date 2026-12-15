@@ -69,6 +69,7 @@ public:
 	bool ReadAhead(std::vector<unsigned char> *source = NULL);
 	void DecodeAhead();
 	void DropAhead();
+	bool DecodedAhead() const;
 
 protected:
 	// [Doruk-Aksoy] A picture decoded for CopyTrueColorPixels: its palette, its rows as the file stores them, and whether the palette has partial alpha.
@@ -699,6 +700,11 @@ void FPNGTexture::DecodeAhead()
 void FPNGTexture::DropAhead()
 {
 	Pending.reset();
+}
+
+bool FPNGTexture::DecodedAhead() const
+{
+	return Pending != nullptr && Pending->ready;
 }
 
 int FPNGTexture::CopyTrueColorPixels(FBitmap *bmp, int x, int y, int rotate, FCopyInfo *inf)

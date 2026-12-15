@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <vector>
 
 #include "computation/bestcolor_compute.h"
 
@@ -22,6 +23,12 @@ bool ComputeReadsTrueColor(bool complex, int translation, bool luminance);
 
 // [Doruk-Aksoy] Whether a translated picture keeps its own true colours where the translation changes nothing: GAMEINFO's fua_partialtranslations on, a picture not of the base palette.
 bool ComputeUsesPartialTranslation(bool enabled, bool complex, bool basePalette, int translation);
+
+// [Doruk-Aksoy] Whether a material's pixel copy may run beside others: a picture neither complex nor translated, already decoded, with no hires replacement and no upscaler.
+bool ComputeCopiesBeside(bool complex, int translation, bool decoded, bool hires, int hqresize);
+
+// [Doruk-Aksoy] Which of count copies run on the pool: each that may (beside) and shares neither of its two textures (keys[2i], keys[2i+1]) with any copy before it, the rest after them in order.
+std::vector<bool> ComputePooledCopies(const bool *beside, const void *const *keys, size_t count);
 
 // [Doruk-Aksoy] Over `count` RGBA texels in place: where `translated` equals `flat` (the picture on the base palette) the texel becomes `own`, else `translated` scaled by own's brightness over flat's, with own's alpha.
 void ComputePartialTranslation(const unsigned char *own, const unsigned char *flat, unsigned char *translated, int count);

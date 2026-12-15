@@ -46,12 +46,20 @@ and `CreateTranslationPalette`, and the backend's sky reads a GLDEFS sky box's f
 `MaterialIfMade` answers without making a material, so a worker thread may ask; the sprite batch hands a
 sprite whose material is not made yet back to the main thread.
 
+A level's precache makes its materials' pixels a window at a time (`ForEachWindowDecodedAhead`, `MaterialPixelsMany`).
+A picture `DecodeTexturesAhead` decoded, neither complex nor translated, with no hires replacement and no
+`r_texture_hqresize`, is copied on the job pool (`ComputeCopiesBeside`), at most one copy of a texture at once
+(`ComputePooledCopies`); the rest follow on the main thread in their order. The hires lookup a first copy makes
+(`FTexturePixels::FindHires`) is made on the main thread beforehand. The dev-mode `fua_pooled_pixels 0` copies every
+one on the main thread, for timing a level start against.
+
 It also keeps glstuff's square (plain white `glsquare.png`), round and smooth particle pictures and the mirror sheen
 (`ParticleTexture`, `MirrorSheenTexture`).
 
 ## In-engine hooks
 
-- `textures/textures.h`: `gl_info.SystemTexture` holds `FTexturePixels`.
+- `textures/textures.h`: `gl_info.SystemTexture` holds `FTexturePixels`; `FTexture::DecodedAhead` (a PNG's in
+  `textures/pngtexture.cpp`) says a copy reads no file.
 - `win32/win32video_backend.cpp`, `posix/sdl/sdlvideo.cpp`: `FMaterial::FlushAll` on a mode change.
 - `gi.h`, `gi.cpp`, `g_mapinfo.cpp`: GAMEINFO's `fua_partialtranslations` (`gameinfo.fua_partialTranslations`), which
   `FTexturePixels::CreateTexBuffer` and `DecodeTexturesAhead` read: a translated true-colour picture keeps its own

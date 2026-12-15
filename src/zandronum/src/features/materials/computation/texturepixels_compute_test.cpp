@@ -216,6 +216,31 @@ TEST(TexturePixels, DecodeWindowFillsTheBudget)
 	EXPECT_EQ(2u, ComputeDecodeWindow(empty, 3, 100));
 }
 
+// [Doruk-Aksoy] Only a plain decoded picture, untranslated, without hires or an upscaler, is copied beside others.
+TEST(TexturePixels, CopiesBesideOnlyPlainDecodedPictures)
+{
+	EXPECT_TRUE(ComputeCopiesBeside(false, 0, true, false, 0));
+	EXPECT_FALSE(ComputeCopiesBeside(true, 0, true, false, 0));
+	EXPECT_FALSE(ComputeCopiesBeside(false, 3, true, false, 0));
+	EXPECT_FALSE(ComputeCopiesBeside(false, 0, false, false, 0));
+	EXPECT_FALSE(ComputeCopiesBeside(false, 0, true, true, 0));
+	EXPECT_FALSE(ComputeCopiesBeside(false, 0, true, false, 4));
+}
+
+// [Doruk-Aksoy] A copy that may run beside others is pooled unless an earlier copy, pooled or not, shares one of its textures.
+TEST(TexturePixels, PooledCopiesShareNoTexture)
+{
+	int t[5];
+	const bool beside[] = { true, true, false, true, true, true };
+	const void *keys[] = { &t[0], &t[0], &t[1], &t[0], &t[2], &t[2], &t[2], &t[3], &t[3], &t[4], &t[1], &t[1] };
+	const std::vector<bool> expect = { true, false, false, false, false, false };
+	EXPECT_EQ(expect, ComputePooledCopies(beside, keys, 6));
+	const void *apart[] = { &t[0], &t[0], &t[1], &t[2], &t[3], &t[4] };
+	const std::vector<bool> all = { true, true, false };
+	EXPECT_EQ(all, ComputePooledCopies(beside, apart, 3));
+	EXPECT_TRUE(ComputePooledCopies(beside, keys, 0).empty());
+}
+
 // [Doruk-Aksoy] Only a translation that is not by luminance, on a texture that is not complex, leaves the true colours unread.
 TEST(TexturePixels, ReadsTrueColorUnlessPaletteTranslated)
 {

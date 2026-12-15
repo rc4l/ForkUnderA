@@ -68,6 +68,8 @@ public:
 	~FTexturePixels();
 
 	unsigned char * CreateTexBuffer(int translation, int & w, int & h, FTexture *hirescheck, bool createexpanded = true);
+	// [Doruk-Aksoy] Looks tex's hires replacement up once, as CreateTexBuffer's first copy would; true when it has one.
+	bool FindHires(FTexture *tex);
 
 	void Clean(bool all);
 };

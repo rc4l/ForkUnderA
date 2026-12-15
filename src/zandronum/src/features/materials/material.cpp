@@ -94,9 +94,9 @@ FTexturePixels::~FTexturePixels()
 // Checks for the presence of a hires texture replacement and loads it
 //
 //==========================================================================
-unsigned char *FTexturePixels::LoadHiresTexture(FTexture *tex, int *width, int *height)
+bool FTexturePixels::FindHires(FTexture *tex)
 {
-	if (bExpandFlag) return NULL;	// doesn't work for expanded textures
+	if (bExpandFlag) return false;	// doesn't work for expanded textures
 
 	if (HiresLump==-1)
 	{
@@ -109,7 +109,12 @@ unsigned char *FTexturePixels::LoadHiresTexture(FTexture *tex, int *width, int *
 			hirestexture = FTexture::CreateTexture(HiresLump, FTexture::TEX_Any);
 		}
 	}
-	if (hirestexture != NULL)
+	return hirestexture != NULL;
+}
+
+unsigned char *FTexturePixels::LoadHiresTexture(FTexture *tex, int *width, int *height)
+{
+	if (FindHires(tex))
 	{
 		int w=hirestexture->GetWidth();
 		int h=hirestexture->GetHeight();

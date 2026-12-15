@@ -16,10 +16,16 @@
 #include "features/lump-ahead/lumpahead.h"   // [Doruk-Aksoy] their files read on it too
 #include "gi.h"   // [Doruk-Aksoy] gameinfo.fua_partialTranslations
 #include "v_text.h"   // [Doruk-Aksoy] TEXTCOLOR_RED
+#include "c_cvars.h"
 #include <cstddef>
 #include <memory>
 #include <utility>
 #include <vector>
+
+EXTERN_CVAR(Bool, r_texture_usehires)
+EXTERN_CVAR(Int, r_texture_hqresize)
+// [Doruk-Aksoy] Off makes every precached material's pixels on the main thread in turn, for timing a level start against.
+CVAR(Bool, fua_pooled_pixels, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 namespace zx { namespace materials {
 
@@ -343,6 +349,35 @@ unsigned char *MaterialPixels(MaterialRef m, int translation, int &width, int &h
 	// [Doruk-Aksoy] It also drops the masked flag of a texture with no hole, which lets a 3D floor's face take decals as UZDoom's does.
 	mat->tex->bMasked = ComputeTextureMasked(mat->tex->bMasked, mat->tex->bHasCanvas, buf, width, height);
 	return buf;
+}
+
+void MaterialPixelsMany(PixelsAsk *asks, size_t count)
+{
+	std::unique_ptr<bool[]> beside(new bool[count]);
+	std::vector<const void *> keys(2 * count, NULL);
+	for (size_t i = 0; i < count; i++)
+	{
+		FMaterial *mat = (FMaterial *)asks[i].material;
+		FTexturePixels *base = mat != NULL ? mat->GetBaseLayer() : NULL;
+		beside[i] = false;
+		if (base == NULL) continue;
+		// [Doruk-Aksoy] The hires lookup a first copy makes is made here, so no pooled copy makes it.
+		const bool hires = r_texture_usehires && base->FindHires(mat->tex);
+		beside[i] = fua_pooled_pixels && ComputeCopiesBeside(base->tex->bComplex, asks[i].translation, base->tex->DecodedAhead(), hires, r_texture_hqresize);
+		keys[2 * i] = base->tex;
+		keys[2 * i + 1] = mat->tex;
+	}
+	const std::vector<bool> pooled = ComputePooledCopies(beside.get(), keys.data(), count);
+	std::vector<size_t> onPool;
+	for (size_t i = 0; i < count; i++)
+		if (pooled[i]) onPool.push_back(i);
+	auto copy = [&](int k, int) {
+		PixelsAsk &a = asks[onPool[k]];
+		a.pixels = MaterialPixels(a.material, a.translation, a.width, a.height);
+	};
+	zx::jobs::ParallelForHere((int)onPool.size(), copy);
+	for (size_t i = 0; i < count; i++)
+		if (!pooled[i]) asks[i].pixels = MaterialPixels(asks[i].material, asks[i].translation, asks[i].width, asks[i].height);
 }
 
 const void *TexturePixelSource(const void *texture, bool expand)

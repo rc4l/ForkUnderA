@@ -190,8 +190,8 @@ struct MaterialMake
 	Diligent::RefCntAutoPtr<Diligent::ITexture> tex;
 };
 
-// [Doruk-Aksoy] True with m ready for FinishMaterial when the material's texture must be made, else false with the view it already has (cached, a camera's, or white) in have.
-static bool BeginMaterial(const void *materialPtr, int translation, MaterialMake &m, Diligent::ITextureView *&have)
+// [Doruk-Aksoy] True with m's material and translation set when the material's texture must be made, else false with the view it already has (cached, a camera's, or white) in have.
+static bool PrepareMaterial(const void *materialPtr, int translation, MaterialMake &m, Diligent::ITextureView *&have)
 {
 	// [rc4l] Normalise the translation exactly as GL binding a material does, because the number arrives
 	// in one of two different namespaces and they are indistinguishable by sign alone at the call
@@ -228,12 +228,17 @@ static bool BeginMaterial(const void *materialPtr, int translation, MaterialMake
 
 	auto *dev = GetDevice();
 	if (!dev) { have = EnsureWhite(); return false; }
-	ZX_ZONE("gpu/make_material");   // [rc4l] a material's pixels made, which a frame drawing it first waits on, its upload and mips following in FinishMaterial
+	m.material = materialPtr;
+	m.translation = translation;
+	return true;
+}
 
-	int w = 0, h = 0;
-	// [rc4l] A warp texture's pixels are its unwarped source, so it uploads as is and ripples in the scene shader.
-	unsigned char *buf = zx::materials::MaterialPixels(materialPtr, translation, w, h);
-	if (buf == NULL)
+// [Doruk-Aksoy] True with a prepared m's texture described for FinishMaterial when it has pixels, else false with white kept for it in have.
+static bool DescribeMaterialTexture(MaterialMake &m, Diligent::ITextureView *&have)
+{
+	const void *materialPtr = m.material;
+	const int translation = m.translation, w = m.w, h = m.h;
+	if (m.pixels == NULL)
 	{
 		TexEntry e; e.material = materialPtr; e.translation = translation; e.srv = EnsureWhite();
 		KeepTexture(e);
@@ -241,11 +246,6 @@ static bool BeginMaterial(const void *materialPtr, int translation, MaterialMake
 		return false;
 	}
 
-	m.material = materialPtr;
-	m.translation = translation;
-	m.pixels = buf;
-	m.w = w;
-	m.h = h;
 	Diligent::TextureDesc &td = m.td;
 	// [rc4l] Tagged as every material is, for gpu/mem/tag/ and a soak, and named for fua_dg_made by its texture, or its size for one without a name such as a font's glyph.
 	td.Name = "fua material";
@@ -277,6 +277,16 @@ static bool BeginMaterial(const void *materialPtr, int translation, MaterialMake
 	td.MipLevels = mips ? 0 : 1;
 	td.MiscFlags = mips ? Diligent::MISC_TEXTURE_FLAG_GENERATE_MIPS : Diligent::MISC_TEXTURE_FLAG_NONE;
 	return true;
+}
+
+// [Doruk-Aksoy] True with m ready for FinishMaterial when the material's texture must be made, else false with the view it already has in have.
+static bool BeginMaterial(const void *materialPtr, int translation, MaterialMake &m, Diligent::ITextureView *&have)
+{
+	if (!PrepareMaterial(materialPtr, translation, m, have)) return false;
+	ZX_ZONE("gpu/make_material");   // [rc4l] a material's pixels made, which a frame drawing it first waits on, its upload and mips following in FinishMaterial
+	// [rc4l] A warp texture's pixels are its unwarped source, so it uploads as is and ripples in the scene shader.
+	m.pixels = zx::materials::MaterialPixels(m.material, m.translation, m.w, m.h);
+	return DescribeMaterialTexture(m, have);
 }
 
 // [Doruk-Aksoy] A begun material's texture made when the caller did not make it, its pixels uploaded and mipped, and kept.
@@ -391,13 +401,36 @@ static void MakeMaterials(const std::vector<MaterialAsk> &asks)
 		const int64_t t0 = zx::telemetry::NowNs();
 		zx::hwrender::MaterialIndex begun;
 		const size_t count = (std::min)(asks.size() - at, kBatch);
-		zx::materials::ForEachDecodedAhead(&sources[at], &normals[at], count, kAheadBytes, [&](size_t j) {
-			const size_t i = at + j;
-			if (zx::hwrender::ComputeMaterialIndexFind(begun, asks[i].material, normals[i]) >= 0) return;
-			batch.emplace_back();
-			Diligent::ITextureView *have = nullptr;
-			if (!BeginMaterial(asks[i].material, asks[i].translation, batch.back(), have)) { batch.pop_back(); return; }
-			zx::hwrender::ComputeMaterialIndexInsert(begun, asks[i].material, normals[i], (int)batch.size() - 1);
+		std::vector<zx::materials::PixelsAsk> pixels;
+		zx::materials::ForEachWindowDecodedAhead(&sources[at], &normals[at], count, kAheadBytes, [&](size_t begin, size_t end) {
+			const size_t first = batch.size();
+			for (size_t j = begin; j < end; j++)
+			{
+				const size_t i = at + j;
+				if (zx::hwrender::ComputeMaterialIndexFind(begun, asks[i].material, normals[i]) >= 0) continue;
+				batch.emplace_back();
+				Diligent::ITextureView *have = nullptr;
+				if (!PrepareMaterial(asks[i].material, asks[i].translation, batch.back(), have)) { batch.pop_back(); continue; }
+				zx::hwrender::ComputeMaterialIndexInsert(begun, asks[i].material, normals[i], (int)batch.size() - 1);
+			}
+			// [Doruk-Aksoy] The window's pixels made together, its decoded pictures' on the pool, then described in order.
+			pixels.assign(batch.size() - first, zx::materials::PixelsAsk());
+			for (size_t k = first; k < batch.size(); k++) pixels[k - first] = { batch[k].material, batch[k].translation };
+			zx::materials::MaterialPixelsMany(pixels.data(), pixels.size());
+			size_t kept = first;
+			for (size_t k = first; k < batch.size(); k++)
+			{
+				MaterialMake &m = batch[k];
+				const zx::materials::PixelsAsk &p = pixels[k - first];
+				m.pixels = p.pixels;
+				m.w = p.width;
+				m.h = p.height;
+				Diligent::ITextureView *have = nullptr;
+				if (!DescribeMaterialTexture(m, have)) continue;
+				if (kept != k) batch[kept] = std::move(m);
+				kept++;
+			}
+			batch.resize(kept);
 		});
 		const int64_t t1 = zx::telemetry::NowNs();
 		std::vector<DeviceTextureAsk> made;
