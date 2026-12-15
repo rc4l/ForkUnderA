@@ -31,8 +31,12 @@ enum : int
 enum : int { kKeyDown = 1, kKeyUp = 2, kKeyRepeat = 3, kKeyChar = 4, kMouseMove = 5 };
 // [Doruk-Aksoy] The fields fua_KeyEvent reads, FUA_KEV_*.
 enum : int { kFieldType = 0, kFieldKey = 1, kFieldX = 2, kFieldY = 3, kFieldMods = 4 };
-// [Doruk-Aksoy] What fua_SetUiMode turns on, FUA_UI_*: the keys as typing, and the cursor with them.
-enum : int { kUiOff = 0, kUiKeys = 1, kUiMouse = 2 };
+// [Doruk-Aksoy] What fua_SetUiMode turns on, FUA_UI_*: the keys as typing, the cursor with them, and Shift, Ctrl and Alt on their own.
+enum : int { kUiOff = 0, kUiKeys = 1, kUiMouse = 2, kUiModKeys = 4 };
+// [Doruk-Aksoy] The modifier keys' codes (DIK), left and right apart, as `bind` names them shift, rshift, ctrl, rctrl, alt and ralt.
+enum : int { kLShift = 0x2A, kRShift = 0x36, kLCtrl = 0x1D, kRCtrl = 0x9D, kLAlt = 0x38, kRAlt = 0xB8 };
+// [Doruk-Aksoy] A GUI key event's code for a modifier: this plus its key code, inside event_t's 16-bit data1 and past every GK_ code and key's character.
+enum : int { kGuiModKeyBase = 0x4000 };
 // [Doruk-Aksoy] The EV_GUI_* subtypes in d_gui.h, which the glue checks against these.
 enum : int
 {
@@ -119,6 +123,18 @@ bool ComputeNativeMouseGui(bool guiCapture, bool scriptGui, bool scriptCursor);
 // [Doruk-Aksoy] Whether a UI event's raw key goes on to the menu and bindings anyway: a reserved key going down.
 bool ComputeUiReplay(int type, bool reserved);
 
+// [Doruk-Aksoy] The GKM_ bit a modifier key sets (shift 1, ctrl 2, alt 4), 0 for any other key.
+int ComputeModifierBit(int key);
+
+// [Doruk-Aksoy] The same modifier on the keyboard's other side, 0 for any other key.
+int ComputeModifierTwin(int key);
+
+// [Doruk-Aksoy] The modifier key a Windows key message means, from its virtual key, scan code and extended bit; 0 for any other.
+int ComputeWinModifierKey(int vk, int scan, bool extended);
+
+// [Doruk-Aksoy] The modifier key an SDL scancode means (USB usages 224-230, left and right apart); 0 for any other.
+int ComputeSdlModifierKey(int scancode);
+
 // [Doruk-Aksoy] This machine's keys as scripts see them: offered on the main thread, taken once a tic, guarded by the glue.
 class KeyInputState
 {
@@ -131,6 +147,8 @@ public:
 	void MoveCursor(int x, int y);
 	// [Doruk-Aksoy] The console, a menu or chat took the keyboard (false) or gave it back: taking it lets go of every held key.
 	void SetGameHasKeys(bool has);
+	// [Doruk-Aksoy] The window's focus as of now: losing it lets go of every held key, whose ups go to the window that took it.
+	void SetWindowActive(bool active);
 	// [Doruk-Aksoy] Hands the events since the last tic to this one.
 	void TakeForTic();
 	// [Doruk-Aksoy] Drops capture and the events waiting, at each level's setup; held keys stay as the hands hold them.
@@ -147,13 +165,15 @@ public:
 	// [Doruk-Aksoy] Whether the platform should send GUI events (and with the cursor) for the script: in a level the game holds the keys of.
 	bool WantsGui(bool inLevel, bool gameHasKeys) const;
 	bool WantsCursor(bool inLevel, bool gameHasKeys) const;
+	// [Doruk-Aksoy] Whether the platform should send Shift, Ctrl and Alt on their own as GUI keys.
+	bool WantsModKeys(bool inLevel, bool gameHasKeys) const;
 	// [Doruk-Aksoy] The cursor as this tic saw it, 0 for x and 1 for y.
 	int Cursor(int axis) const;
 	int Dropped() const { return dropped_; }
 
 private:
 	void Push(int type, int key, int mods = 0);
-	void ReleaseHeld();
+	void ReleaseHeld(bool modifiersOnly = false);
 
 	std::bitset<kNumKeys> held_, ticHeld_, downCaptured_, listed_;
 	std::array<KeyEvent, kMaxEvents> pending_ {};
@@ -163,6 +183,7 @@ private:
 	int dropped_ = 0;
 	int mode_ = kCapturePass;
 	int ui_ = kUiOff;
+	bool active_ = true;
 	int cursorX_ = kCursorOne / 2, cursorY_ = kCursorOne / 2;
 	int ticCursorX_ = kCursorOne / 2, ticCursorY_ = kCursorOne / 2;
 };

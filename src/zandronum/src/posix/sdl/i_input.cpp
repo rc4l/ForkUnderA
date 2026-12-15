@@ -98,6 +98,9 @@ static void FlushDIKState (int low=0, int high=NUM_KEYS-1)
 {
 }
 
+static_assert(SDL_SCANCODE_LCTRL == 224 && SDL_SCANCODE_LSHIFT == 225 && SDL_SCANCODE_LALT == 226 && SDL_SCANCODE_RCTRL == 228
+	&& SDL_SCANCODE_RSHIFT == 229 && SDL_SCANCODE_RALT == 230, "ComputeSdlModifierKey reads SDL's modifier scancodes");
+
 static void InitKeySymMap ()
 {
 	ComputeInvertKeyTable(DIKToScancode, 256, ScancodeToDIK, SDL_NUM_SCANCODES);
@@ -446,6 +449,12 @@ void MessagePump (const SDL_Event &sev)
 			else
 			{
 				DownState[scan] = 0;
+			}
+
+			// [Doruk-Aksoy] Shift, Ctrl and Alt have no GUI key, so only a script's UI mode that asked for them gets them, left and right apart.
+			if (zx::keyinput::PostModifierKey(zx::keyinput::ComputeSdlModifierKey(scan), event.subtype, event.data3))
+			{
+				break;
 			}
 
 			switch (sev.key.keysym.sym)

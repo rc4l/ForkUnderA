@@ -764,6 +764,7 @@ special
 #define FUA_UI_OFF 0
 #define FUA_UI_KEYS 1
 #define FUA_UI_MOUSE 2
+#define FUA_UI_MODKEYS 4
 #define FUA_MOD_SHIFT 1
 #define FUA_MOD_CTRL 2
 #define FUA_MOD_ALT 4

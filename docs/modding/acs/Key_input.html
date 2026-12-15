@@ -178,6 +178,11 @@ and captures none. They are FUA's answer to UZDoom's <code>InputProcess</code> a
 <td>2</td>
 <td>the cursor, with the keys</td>
 </tr>
+<tr>
+<td><code>FUA_UI_MODKEYS</code></td>
+<td>4</td>
+<td>Shift, Ctrl and Alt on their own, with the keys</td>
+</tr>
 </tbody>
 </table>
 <p>zt-bcc's <code>zcommon.bcs</code> declares them, and so does <a href="fua.acs"><code>fua.acs</code></a> for ACC
@@ -225,6 +230,14 @@ and <code>FUA_KEV_MODS</code> says which of <code>FUA_MOD_SHIFT</code>, <code>FU
 <code>"mwheelup"</code>), every event carries the cursor in <code>FUA_KEV_X</code> and <code>FUA_KEV_Y</code>, and moves come as
 <code>FUA_MOUSE_MOVE</code>, at most one between two other events. Multiply a fraction by the width set with
 <code>SetHudSize</code> to draw at it.</li>
+<li><strong><code>FUA_UI_MODKEYS</code> sends Shift, Ctrl and Alt on their own,</strong> so holding Alt can show a comparison
+at once. Each press and release comes as <code>FUA_KEY_DOWN</code> or <code>FUA_KEY_UP</code> with the key's own code, left and
+right apart (<code>fua_KeyFromName</code> of <code>"shift"</code>, <code>"rshift"</code>, <code>"ctrl"</code>, <code>"rctrl"</code>,
+<code>"alt"</code>, <code>"ralt"</code>), and <code>FUA_KEV_MODS</code> as it is after the change. A held one never repeats.
+AltGr comes as left Ctrl with right Alt, and macOS reports the left keys only. Switching to the window behind
+(Alt+Tab) lets go of them, each with a <code>FUA_KEY_UP</code>.</li>
+<li><strong>A build without <code>FUA_UI_MODKEYS</code> ignores it.</strong> Ask for it, then read it back: the mode a second
+<code>fua_SetUiMode</code> call returns includes it only where it was taken.</li>
 <li><strong>Escape and the console's key still work.</strong> The script sees them, and the menu or console opens too; the UI mode
 waits underneath and resumes when it closes.</li>
 <li><strong>It ends with <code>FUA_UI_OFF</code> or the level.</strong> Keys held then let go, each with a <code>FUA_KEY_UP</code>.</li>
@@ -341,6 +354,34 @@ script &quot;TypeBox&quot; ( void ) clientside {
    }
    fua_SetUiMode( FUA_UI_OFF );
    Log( s: &quot;typed &quot;, s: typed );
+}
+</code></pre>
+<!-- example: compile -->
+<p>A shop that shows a comparison while either Alt is held, and falls back to the next event's modifiers on a build
+without <code>FUA_UI_MODKEYS</code>:</p>
+<pre><code class="language-bcs">#library &quot;fuacomp&quot;
+#import &quot;zcommon.bcs&quot;
+
+script &quot;Shop&quot; ( void ) clientside {
+   fua_SetUiMode( FUA_UI_KEYS | FUA_UI_MOUSE | FUA_UI_MODKEYS );
+   bool modKeys = fua_SetUiMode( FUA_UI_KEYS | FUA_UI_MOUSE | FUA_UI_MODKEYS ) &amp; FUA_UI_MODKEYS;
+   bool compare = false;
+   bool open = true;
+   while ( open ) {
+      for ( int i = 0; i &lt; fua_KeyEventCount( ); i++ ) {
+         compare = fua_KeyEvent( i, FUA_KEV_MODS ) &amp; FUA_MOD_ALT;
+         if ( fua_KeyEvent( i, FUA_KEV_TYPE ) == FUA_KEY_DOWN &amp;&amp; !StrCmp( fua_KeyName( fua_KeyEvent( i, FUA_KEV_KEY ) ), &quot;enter&quot; ) ) {
+            open = false;
+         }
+      }
+      if ( modKeys ) {
+         compare = fua_KeyHeld( fua_KeyFromName( &quot;alt&quot; ) ) || fua_KeyHeld( fua_KeyFromName( &quot;ralt&quot; ) );
+      }
+      SetHudSize( 640, 480, false );
+      HudMessage( s: compare ? &quot;comparing&quot; : &quot;hold Alt to compare&quot;; HUDMSG_PLAIN, 1, CR_WHITE, 320.0, 240.0, 0.1 );
+      Delay( 1 );
+   }
+   fua_SetUiMode( FUA_UI_OFF );
 }
 </code></pre>
 <!-- example: compile -->

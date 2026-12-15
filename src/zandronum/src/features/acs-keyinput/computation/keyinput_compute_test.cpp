@@ -343,6 +343,7 @@ TEST(KeyInput, UiNumbersAreFixed)
 	EXPECT_EQ(kUiOff, 0);
 	EXPECT_EQ(kUiKeys, 1);
 	EXPECT_EQ(kUiMouse, 2);
+	EXPECT_EQ(kUiModKeys, 4);
 }
 
 TEST(KeyInput, GuiKeysAreTheRawKeysTheyCameFrom)
@@ -437,6 +438,8 @@ TEST(KeyInput, UiModesKeepKnownBitsAndTheCursorBringsTheKeys)
 	EXPECT_EQ(ComputeUiMode(kUiKeys), kUiKeys);
 	EXPECT_EQ(ComputeUiMode(kUiMouse), kUiKeys | kUiMouse);
 	EXPECT_EQ(ComputeUiMode(kUiKeys | kUiMouse | 8), kUiKeys | kUiMouse);
+	EXPECT_EQ(ComputeUiMode(kUiModKeys), kUiKeys | kUiModKeys);
+	EXPECT_EQ(ComputeUiMode(kUiMouse | kUiModKeys | 8), kUiKeys | kUiMouse | kUiModKeys);
 	EXPECT_EQ(ComputeUiMode(8), kUiOff);
 }
 
@@ -627,6 +630,186 @@ TEST(KeyInput, CallsSetUiModeAndReadTheCursor)
 	EXPECT_EQ(ComputeKeyCall(s, kUiCursor, y, 0, true), 0);
 	EXPECT_EQ(ComputeKeyCall(s, kSetUiMode, none, 1, false), 0);
 	EXPECT_EQ(s.UiMode(), kUiKeys | kUiMouse);
+}
+
+TEST(KeyInput, ModifierKeysAreTheirBindingNamesKeys)
+{
+	EXPECT_EQ(ComputeModifierBit(kLShift), 1);
+	EXPECT_EQ(ComputeModifierBit(kRShift), 1);
+	EXPECT_EQ(ComputeModifierBit(kLCtrl), 2);
+	EXPECT_EQ(ComputeModifierBit(kRCtrl), 2);
+	EXPECT_EQ(ComputeModifierBit(kLAlt), 4);
+	EXPECT_EQ(ComputeModifierBit(kRAlt), 4);
+	EXPECT_EQ(ComputeModifierBit(0x24), 0);
+	EXPECT_EQ(ComputeModifierTwin(kLShift), kRShift);
+	EXPECT_EQ(ComputeModifierTwin(kRShift), kLShift);
+	EXPECT_EQ(ComputeModifierTwin(kLCtrl), kRCtrl);
+	EXPECT_EQ(ComputeModifierTwin(kRCtrl), kLCtrl);
+	EXPECT_EQ(ComputeModifierTwin(kLAlt), kRAlt);
+	EXPECT_EQ(ComputeModifierTwin(kRAlt), kLAlt);
+	EXPECT_EQ(ComputeModifierTwin(0x24), 0);
+}
+
+TEST(KeyInput, WindowsModifierMessagesTellLeftFromRight)
+{
+	// [Doruk-Aksoy] VK_SHIFT by its scan code, VK_CONTROL and VK_MENU by the extended bit, VK_LSHIFT-VK_RMENU directly.
+	EXPECT_EQ(ComputeWinModifierKey(0x10, 0x2A, false), kLShift);
+	EXPECT_EQ(ComputeWinModifierKey(0x10, 0x36, false), kRShift);
+	EXPECT_EQ(ComputeWinModifierKey(0x11, 0x1D, false), kLCtrl);
+	EXPECT_EQ(ComputeWinModifierKey(0x11, 0x1D, true), kRCtrl);
+	EXPECT_EQ(ComputeWinModifierKey(0x12, 0x38, false), kLAlt);
+	EXPECT_EQ(ComputeWinModifierKey(0x12, 0x38, true), kRAlt);
+	EXPECT_EQ(ComputeWinModifierKey(0xA0, 0, false), kLShift);
+	EXPECT_EQ(ComputeWinModifierKey(0xA1, 0, false), kRShift);
+	EXPECT_EQ(ComputeWinModifierKey(0xA2, 0, false), kLCtrl);
+	EXPECT_EQ(ComputeWinModifierKey(0xA3, 0, false), kRCtrl);
+	EXPECT_EQ(ComputeWinModifierKey(0xA4, 0, false), kLAlt);
+	EXPECT_EQ(ComputeWinModifierKey(0xA5, 0, false), kRAlt);
+	EXPECT_EQ(ComputeWinModifierKey('J', 0x24, false), 0);
+}
+
+TEST(KeyInput, SdlModifierScancodesTellLeftFromRight)
+{
+	EXPECT_EQ(ComputeSdlModifierKey(224), kLCtrl);
+	EXPECT_EQ(ComputeSdlModifierKey(225), kLShift);
+	EXPECT_EQ(ComputeSdlModifierKey(226), kLAlt);
+	EXPECT_EQ(ComputeSdlModifierKey(227), 0);
+	EXPECT_EQ(ComputeSdlModifierKey(228), kRCtrl);
+	EXPECT_EQ(ComputeSdlModifierKey(229), kRShift);
+	EXPECT_EQ(ComputeSdlModifierKey(230), kRAlt);
+	EXPECT_EQ(ComputeSdlModifierKey(4), 0);
+}
+
+TEST(KeyInput, GuiModifierCodesAreTheirKeysAndDropRepeats)
+{
+	EXPECT_EQ(ComputeGuiKey(kGuiModKeyBase + kLAlt), kLAlt);
+	EXPECT_EQ(ComputeGuiKey(kGuiModKeyBase + kRCtrl), kRCtrl);
+	// [Doruk-Aksoy] Only the six modifiers ride on the base; any other key there is nothing.
+	EXPECT_EQ(ComputeGuiKey(kGuiModKeyBase + 0x24), 0);
+	EXPECT_EQ(ComputeGuiKey(kGuiModKeyBase + kNumKeys), 0);
+	EXPECT_LE(kGuiModKeyBase + kNumKeys, 0x7FFF);
+	const UiEvent down = ComputeUiEvent(kGuiKeyDown, kGuiModKeyBase + kRShift);
+	EXPECT_EQ(down.type, kKeyDown);
+	EXPECT_EQ(down.key, kRShift);
+	EXPECT_EQ(ComputeUiEvent(kGuiKeyUp, kGuiModKeyBase + kRShift).type, kKeyUp);
+	EXPECT_EQ(ComputeUiEvent(kGuiKeyRepeat, kGuiModKeyBase + kRShift).type, 0);
+}
+
+TEST(KeyInput, ModifiersReachTheScriptOnlyWithTheFlag)
+{
+	KeyInputState s;
+	s.SetUiMode(kUiKeys);
+	EXPECT_FALSE(s.WantsModKeys(true, true));
+	EXPECT_TRUE(s.OfferUi(ComputeUiEvent(kGuiKeyDown, kGuiModKeyBase + kLAlt), 0, true));
+	s.TakeForTic();
+	EXPECT_EQ(s.EventCount(), 0);
+	EXPECT_FALSE(s.Held(kLAlt));
+	EXPECT_EQ(s.SetUiMode(kUiModKeys), kUiKeys);
+	EXPECT_TRUE(s.WantsModKeys(true, true));
+	EXPECT_FALSE(s.WantsModKeys(false, true));
+	EXPECT_FALSE(s.WantsModKeys(true, false));
+	// [Doruk-Aksoy] The bit is set on the down and clear on the up, as a script reading only the event expects.
+	EXPECT_TRUE(s.OfferUi(ComputeUiEvent(kGuiKeyDown, kGuiModKeyBase + kLAlt), 0, true));
+	s.TakeForTic();
+	ASSERT_EQ(s.EventCount(), 1);
+	EXPECT_EQ(s.EventField(0, kFieldType), kKeyDown);
+	EXPECT_EQ(s.EventField(0, kFieldKey), kLAlt);
+	EXPECT_EQ(s.EventField(0, kFieldMods), 4);
+	EXPECT_TRUE(s.Held(kLAlt));
+	EXPECT_TRUE(s.OfferUi(ComputeUiEvent(kGuiKeyUp, kGuiModKeyBase + kLAlt), 4, true));
+	s.TakeForTic();
+	ASSERT_EQ(s.EventCount(), 1);
+	EXPECT_EQ(s.EventField(0, kFieldType), kKeyUp);
+	EXPECT_EQ(s.EventField(0, kFieldKey), kLAlt);
+	EXPECT_EQ(s.EventField(0, kFieldMods), 0);
+	EXPECT_FALSE(s.Held(kLAlt));
+}
+
+TEST(KeyInput, AModifiersBitStaysWhileItsTwinIsDown)
+{
+	KeyInputState s;
+	s.SetUiMode(kUiModKeys);
+	s.OfferUi(ComputeUiEvent(kGuiKeyDown, kGuiModKeyBase + kLShift), 0, true);
+	s.OfferUi(ComputeUiEvent(kGuiKeyDown, kGuiModKeyBase + kRShift), 1, true);
+	s.OfferUi(ComputeUiEvent(kGuiKeyUp, kGuiModKeyBase + kLShift), 1, true);
+	s.OfferUi(ComputeUiEvent(kGuiKeyUp, kGuiModKeyBase + kRShift), 1, true);
+	// [Doruk-Aksoy] An up of a key never seen down says nothing.
+	s.OfferUi(ComputeUiEvent(kGuiKeyUp, kGuiModKeyBase + kRShift), 0, true);
+	// [Doruk-Aksoy] AltGr comes as left Ctrl with right Alt, each its own key.
+	s.OfferUi(ComputeUiEvent(kGuiKeyDown, kGuiModKeyBase + kLCtrl), 0, true);
+	s.OfferUi(ComputeUiEvent(kGuiKeyDown, kGuiModKeyBase + kRAlt), 2, true);
+	s.TakeForTic();
+	ASSERT_EQ(s.EventCount(), 6);
+	EXPECT_EQ(s.EventField(0, kFieldMods), 1);
+	EXPECT_EQ(s.EventField(1, kFieldMods), 1);
+	EXPECT_EQ(s.EventField(2, kFieldKey), kLShift);
+	EXPECT_EQ(s.EventField(2, kFieldMods), 1);
+	EXPECT_EQ(s.EventField(3, kFieldKey), kRShift);
+	EXPECT_EQ(s.EventField(3, kFieldMods), 0);
+	EXPECT_EQ(s.EventField(4, kFieldMods), 2);
+	EXPECT_EQ(s.EventField(5, kFieldKey), kRAlt);
+	EXPECT_EQ(s.EventField(5, kFieldMods), 6);
+	EXPECT_TRUE(s.Held(kLCtrl));
+	EXPECT_TRUE(s.Held(kRAlt));
+}
+
+TEST(KeyInput, DroppingTheFlagLetsGoOfModifiersOnly)
+{
+	KeyInputState s;
+	s.SetUiMode(kUiModKeys);
+	s.OfferUi(ComputeUiEvent(kGuiKeyDown, kGuiModKeyBase + kLCtrl), 0, true);
+	s.OfferUi(ComputeUiEvent(kGuiKeyDown, 'J'), 2, true);
+	s.TakeForTic();
+	EXPECT_EQ(s.SetUiMode(kUiKeys), kUiKeys | kUiModKeys);
+	s.TakeForTic();
+	ASSERT_EQ(s.EventCount(), 1);
+	EXPECT_EQ(s.EventField(0, kFieldType), kKeyUp);
+	EXPECT_EQ(s.EventField(0, kFieldKey), kLCtrl);
+	EXPECT_TRUE(s.Held(0x24));
+	// [Doruk-Aksoy] Asking again for what it already has lets go of nothing.
+	s.SetUiMode(kUiKeys);
+	s.TakeForTic();
+	EXPECT_EQ(s.EventCount(), 0);
+	// [Doruk-Aksoy] Ending UI mode lets go of the modifiers along with every other key.
+	s.SetUiMode(kUiModKeys);
+	s.OfferUi(ComputeUiEvent(kGuiKeyDown, kGuiModKeyBase + kLCtrl), 0, true);
+	s.SetUiMode(kUiOff);
+	s.TakeForTic();
+	ASSERT_EQ(s.EventCount(), 3);
+	EXPECT_FALSE(s.Held(kLCtrl));
+	EXPECT_FALSE(s.Held(0x24));
+}
+
+TEST(KeyInput, LosingFocusTheConsoleOrTheLevelLetsGoOfModifiers)
+{
+	KeyInputState s;
+	s.SetUiMode(kUiModKeys);
+	s.OfferUi(ComputeUiEvent(kGuiKeyDown, kGuiModKeyBase + kLAlt), 0, true);
+	s.SetWindowActive(true);
+	s.TakeForTic();
+	EXPECT_TRUE(s.Held(kLAlt));
+	// [Doruk-Aksoy] Alt-Tab: the Alt went down here, its up goes to the window Tab brought forward.
+	s.SetWindowActive(false);
+	s.SetWindowActive(false);
+	s.TakeForTic();
+	ASSERT_EQ(s.EventCount(), 1);
+	EXPECT_EQ(s.EventField(0, kFieldType), kKeyUp);
+	EXPECT_EQ(s.EventField(0, kFieldKey), kLAlt);
+	EXPECT_FALSE(s.Held(kLAlt));
+	s.SetWindowActive(true);
+	s.OfferUi(ComputeUiEvent(kGuiKeyDown, kGuiModKeyBase + kRAlt), 0, true);
+	s.SetGameHasKeys(false);
+	s.TakeForTic();
+	ASSERT_EQ(s.EventCount(), 2);
+	EXPECT_EQ(s.EventField(1, kFieldType), kKeyUp);
+	EXPECT_FALSE(s.Held(kRAlt));
+	s.OfferUi(ComputeUiEvent(kGuiKeyDown, kGuiModKeyBase + kRAlt), 0, true);
+	s.ResetForLevel();
+	s.TakeForTic();
+	EXPECT_EQ(s.EventCount(), 0);
+	EXPECT_FALSE(s.Held(kRAlt));
+	EXPECT_EQ(s.UiMode(), kUiOff);
+	EXPECT_FALSE(s.WantsModKeys(true, true));
 }
 
 } // namespace

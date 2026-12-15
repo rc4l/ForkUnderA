@@ -617,6 +617,17 @@ void ProcessKeyboardFlagsEvent(NSEvent* theEvent)
 
 	oldModifiers = modifiers;
 
+	// [Doruk-Aksoy] A script's UI mode takes modifiers as GUI keys, as Windows and SDL send them, never raw to the bindings; Cocoa tells no side apart, so they come as the left keys.
+	if (GUICapture && zx::keyinput::WantsGui())
+	{
+		zx::keyinput::PostModifierKey(event.data1, EV_KeyDown == event.type ? EV_GUI_KeyDown : EV_GUI_KeyUp, ModifierFlagsToGUIKeyModifiers(theEvent));
+		// [Doruk-Aksoy] Ups still go raw, as Windows lets them through, so a binding held from before the mode lets go.
+		if (EV_KeyDown == event.type)
+		{
+			return;
+		}
+	}
+
 	// Caps Lock is a modifier key which generates one event per state change
 	// but not per actual key press or release. So treat any event as key down
 	// Also its event should be not be posted in menu and console

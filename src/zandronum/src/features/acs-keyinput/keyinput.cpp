@@ -15,6 +15,7 @@
 #include "chat.h"
 #include "d_event.h"
 #include "d_gui.h"
+#include "i_system.h"   // [Doruk-Aksoy] I_WindowIsActive
 #include "menu/menu.h"
 #include "v_video.h"
 #include "features/handoff/gamethread.h"
@@ -115,11 +116,35 @@ bool NativeMouseGui(bool guiCapture)
 	return ComputeNativeMouseGui(guiCapture, g_state.WantsGui(gamestate == GS_LEVEL, has), g_state.WantsCursor(gamestate == GS_LEVEL, has));
 }
 
+bool PostModifierKey(int key, int guiSubtype, int mods)
+{
+	if (ComputeModifierBit(key) == 0)
+		return false;
+	const bool has = GameHasKeys();
+	bool wants;
+	{
+		std::lock_guard<std::mutex> lock(g_lock);
+		wants = g_state.WantsModKeys(gamestate == GS_LEVEL, has);
+	}
+	if (wants)
+	{
+		event_t ev = {};
+		ev.type = EV_GUI_Event;
+		ev.subtype = guiSubtype;
+		ev.data1 = kGuiModKeyBase + key;
+		ev.data3 = mods;
+		D_PostEvent(&ev);
+	}
+	return true;
+}
+
 void NoteGameHasKeys()
 {
 	const bool has = GameHasKeys();
+	const bool active = I_WindowIsActive();
 	std::lock_guard<std::mutex> lock(g_lock);
 	g_state.SetGameHasKeys(has);
+	g_state.SetWindowActive(active);
 }
 
 void TakeForTic()
