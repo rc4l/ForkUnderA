@@ -23,6 +23,14 @@ export const LANES = [
   { name: "twice", actor: "ZxOnceTwice", ed: 20493, mark: "ZxOnceMarkTwice", y: 640 },
 ];
 export const ONCE_TID = 31, ROUNDS = 20, LEAD_TICS = 350;
+// [Kaori-Chani] The loop lane: one 4-tic state looping onto itself, a marker each time round,
+// LOOPS times before its script ends it, whose qstate never changes as it goes round (c44d9).
+export const LOOP = { name: "loop", actor: "ZxOnceLoop", ed: 20494, mark: "ZxOnceMarkLoop",
+  y: 768 };
+export const LOOPS = 40, LOOP_TICS = 4, LOOP_DONE = "LoopDone";
+// [Kaori-Chani] The tics the loop's script waits before ending it, inside its last time round
+// whether the script first runs on the tic the loop began or the next.
+export const LOOP_DELAY = LOOP_TICS * LOOPS - 3;
 // [Kaori-Chani] The server-only scripts each lane starts, one pair a lane as ACS_NamedExecute
 // starts no script already running, and the line each logs.
 export const startScript = (lane) => `ZxOnceStart_${lane.name}`;
@@ -53,6 +61,21 @@ export const ROUND = {
 const rounds = (lane) => Array.from({ length: ROUNDS }, (_, i) => `  R${i}:\n`
   + ROUND[lane.name](lane.mark, i)).join("");
 
+// [Kaori-Chani] A lane's marker, which a client makes and keeps past the judge.
+const markActor = (mark) => `
+Actor ${mark}
+{
+  +CLIENTSIDEONLY
+  +NOINTERACTION
+  States
+  {
+  Spawn:
+    TNT1 A 3000
+    Stop
+  }
+}
+`;
+
 // [Kaori-Chani] Each lane wakes on a puke, waits out the lead-in, runs its rounds once and holds.
 const actor = (lane) => `
 Actor ${lane.actor} ${lane.ed}
@@ -76,25 +99,49 @@ ${rounds(lane)}  Done:
     Stop
   }
 }
+${markActor(lane.mark)}`;
 
-Actor ${lane.mark}
+// [Kaori-Chani] The loop lane's monster: after the lead-in, one state looping onto itself until
+// its script sets it on.
+const loopActor = () => `
+Actor ${LOOP.actor} ${LOOP.ed}
 {
-  +CLIENTSIDEONLY
-  +NOINTERACTION
+  Monster
+  Radius 16
+  Height 56
+  Health 1000
+  +LOOKALLAROUND
   States
   {
   Spawn:
-    TNT1 A 3000
+    TROO A 2 A_Look
+    Loop
+  See:
+    TROO A ${LEAD_TICS}
+    TROO A 0 ACS_NamedExecute("${startScript(LOOP)}", 0)
+  Looping:
+    TROO E ${LOOP_TICS} ${spawn(LOOP.mark, 0)}
+    Loop
+  ${LOOP_DONE}:
+    TROO A 0 ACS_NamedExecute("${doneScript(LOOP)}", 0)
+    TROO A -1
     Stop
   }
 }
-`;
+${markActor(LOOP.mark)}`;
 
-export const DECORATE = LANES.map(actor).join("");
+export const DECORATE = LANES.map(actor).join("") + loopActor();
 
-export const STRINGS = LANES.flatMap((l) => [startLog(l), doneLog(l)]);
+export const STRINGS = [...LANES.flatMap((l) => [startLog(l), doneLog(l)]), startLog(LOOP),
+  doneLog(LOOP), LOOP_DONE];
 const logLine = (i) => [PCD.BEGINPRINT, PCD.PUSHNUMBER, i, PCD.PRINTSTRING, PCD.ENDLOG,
   PCD.TERMINATE];
+
+// [Kaori-Chani] The loop's start: it logs, waits LOOP_DELAY tics and sets its activator, the loop
+// lane's monster, to LOOP_DONE.
+export const LOOP_START = [...logLine(2 * LANES.length).slice(0, -1), PCD.DELAYDIRECT,
+  LOOP_DELAY, PCD.PUSHNUMBER, 0, PCD.PUSHNUMBER, STRINGS.indexOf(LOOP_DONE), PCD.TAGSTRING,
+  PCD.PUSHNUMBER, 0, PCD.SETACTORSTATE, PCD.DROP, PCD.TERMINATE];
 
 // [Kaori-Chani] Script 1, puked on the server, wakes the lanes; the named ones only log.
 export const SCRIPTS = [
@@ -103,6 +150,8 @@ export const SCRIPTS = [
   ...LANES.flatMap((l, k) => [
     { name: startScript(l), type: SCRIPT.CLOSED, code: logLine(2 * k) },
     { name: doneScript(l), type: SCRIPT.CLOSED, code: logLine(2 * k + 1) }]),
+  { name: startScript(LOOP), type: SCRIPT.CLOSED, code: LOOP_START },
+  { name: doneScript(LOOP), type: SCRIPT.CLOSED, code: logLine(2 * LANES.length + 1) },
 ];
 
 export function buildOnceMap() {
@@ -113,6 +162,7 @@ export function buildOnceMap() {
   addPlayerStarts(m, [[640, 384], [640, 640], [768, 512]]);
   for (const lane of LANES)
     m.thing({ x: LANE_X, y: lane.y, angle: 0, type: lane.ed, id: ONCE_TID, dormant: true });
+  m.thing({ x: LANE_X, y: LOOP.y, angle: 0, type: LOOP.ed, id: ONCE_TID, dormant: true });
   return m;
 }
 
@@ -188,10 +238,28 @@ export function clientFaults(by) {
   });
 }
 
+// [Kaori-Chani] A machine's loop markers.
+export const loopCount = (rows) => (rows || []).filter((r) => r.c === LOOP.mark).length;
+
+// [Kaori-Chani] The server's loop faults: its lane not run once through, or a marker.
+export function loopServerFaults(text, made) {
+  const faults = [];
+  if (lineCount(text, startLog(LOOP)) !== 1 || lineCount(text, doneLog(LOOP)) !== 1)
+    faults.push(`its loop lane logged ${lineCount(text, startLog(LOOP))} starts and `
+      + `${lineCount(text, doneLog(LOOP))} ends, not one each`);
+  if (made) faults.push(`it made ${made} ${LOOP.mark}, which only a client makes`);
+  return faults;
+}
+
+// [Kaori-Chani] A client's loop fault: other than one marker each time round the server went.
+export const loopClientFaults = (made) => ((made === LOOPS) ? []
+  : [`it made ${made} ${LOOP.mark} for the loop lane's ${LOOPS} times round`]);
+
 // [Kaori-Chani] Each lane's monster's net id on the server, by lane name, 0 where none stands.
 export function laneIds(rows) {
   return Object.fromEntries(LANES.map((l) => [l.name,
-    (rows || []).find((r) => (r.c === l.actor) && r.netid)?.netid || 0]));
+    (rows || []).find((r) => (r.c === l.actor) && r.netid)?.netid || 0]).concat([[LOOP.name,
+    (rows || []).find((r) => (r.c === LOOP.actor) && r.netid)?.netid || 0]]));
 }
 
 // [Kaori-Chani] Each machine's draw lines since its mark, saved a file a machine, as "name file".
@@ -204,52 +272,68 @@ function saveDrawLogs(machines, names, label, from) {
   });
 }
 
-export async function judgeNetplay(set, label) {
+export async function judgeNetplay(set, label, { config } = {}) {
   const sc = set.server.c;
+  // [Kaori-Chani] A loop-only config judges the loop lane alone, under its holdback.
+  const rounds = !config?.loopOnly;
   const machines = [set.server, ...set.clients];
   // [Kaori-Chani] FUA_JUMPLOG=1 turns on every machine's draw log, its verdicts and run-once lines.
   const from = JUMPLOG ? new Map(machines.map((m) => [m, readEngineLog(m.inst).length])) : null;
   if (JUMPLOG)
     for (const m of machines) await cap.exec(m.c, "fua_snap_debug_jumplog 1", { quietMs: 120 });
   const heard = cap.listen(sc);
+  if (config?.holdback) {
+    await cap.exec(sc, `fua_snap_debug_holdbackgap ${config.holdbackGap}`, { quietMs: 100 });
+    await cap.exec(sc, `fua_snap_debug_holdback ${config.holdback}`, { quietMs: 100 });
+  }
   await cap.exec(sc, "puke 1", { quietMs: 100 });
-  const end = LEAD_TICS + ROUNDS * ROUND_TICS + MORE;
-  const done = () => LANES.every((l) => lineCount(heard.text(), doneLog(l)));
+  const end = LEAD_TICS + Math.max(ROUNDS * ROUND_TICS, LOOPS * LOOP_TICS) + MORE;
+  const done = () => [...LANES, LOOP].every((l) => lineCount(heard.text(), doneLog(l)));
   for (let t = 0; t < end && !done(); t += 5)
     await cap.waitTics(sc, 5);
+  if (config?.holdback) await cap.exec(sc, "fua_snap_debug_holdback 0", { quietMs: 100 });
   await cap.waitTics(sc, 35);
   const text = heard.text();
   heard.off();
   const serverRows = await actorRows(sc, { all: true });
-  const faults = serverFaults(text, markCounts(serverRows))
-    .map((f) => `${who(set.server)}: ${f}`);
+  const faults = [...(rounds ? serverFaults(text, markCounts(serverRows)) : []),
+    ...loopServerFaults(text, loopCount(serverRows))].map((f) => `${who(set.server)}: ${f}`);
   const named = [];
   for (const m of set.clients) {
-    const by = markRounds(await actorRows(m.c, { all: true }));
-    faults.push(...clientFaults(by).map((f) => `${who(m)}: ${f}`));
+    const rows = await actorRows(m.c, { all: true });
+    const by = markRounds(rows);
+    if (rounds) faults.push(...clientFaults(by).map((f) => `${who(m)}: ${f}`));
+    faults.push(...loopClientFaults(loopCount(rows)).map((f) => `${who(m)}: ${f}`));
     const counts = LANES.map((l) => {
       const off = offRounds(by[l.name]);
       const made = by[l.name].rounds.reduce((a, b) => a + b, 0) + by[l.name].stray;
       return `${made} ${l.name}${off.length ? ` (${off.join(", ")})` : ""}`;
     });
-    named.push(`${who(m)} ${counts.join(", ")}`);
+    named.push(`${who(m)} ${counts.join(", ")}, ${loopCount(rows)} loop`);
   }
-  const r = result(label, faults, `each client makes one marker a round in each lane, ${ROUNDS}`);
+  const r = result(label, faults, `each client makes one marker a round in each lane, ${ROUNDS}, `
+    + `and ${LOOPS} in the loop`);
   let logs = "";
   if (JUMPLOG) {
     const ids = laneIds(serverRows);
     const files = saveDrawLogs(machines, [who(set.server), ...set.clients.map(who)], label, from);
-    logs = `; lane ids: ${LANES.map((l) => `${l.name} ${ids[l.name]}`).join(", ")}`
+    logs = `; lane ids: ${[...LANES, LOOP].map((l) => `${l.name} ${ids[l.name]}`).join(", ")}`
       + `; draw logs: ${files.join(", ")}`;
   }
   return { ...r, line: `${r.line}; ${named.join("; ")}${logs}` };
 }
+
+// [Kaori-Chani] Held datagrams, half of them a dozen late, to put the loop's mirror out of phase
+// with the records that set it, so a record's entry decides whether it runs again (c44d9).
+export const HOLDBACK = 50, HOLDBACK_GAP = 12;
 
 // [Kaori-Chani] Legacy as the control, each client's copy running A_SetTics, then level 3.
 export const CONFIGS = [
   { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
+  { name: "snap3hold", players: 1, observers: 1, loopOnly: true, holdback: HOLDBACK,
+    holdbackGap: HOLDBACK_GAP, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netmirroronce", wad: buildOncePk3(),

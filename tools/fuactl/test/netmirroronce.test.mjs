@@ -7,7 +7,9 @@ import { SPECIAL } from "../src/doomnums.mjs";
 import { LANES, ONCE_TID, ROUNDS, LEAD_TICS, startScript, doneScript, startLog, doneLog,
   ROUND_TICS, LANE_X, STEP, ROUND, DECORATE, STRINGS, SCRIPTS, CONFIGS, buildOnceMap,
   buildOncePk3, lineCount, roundOf, markRounds, markCounts, offRounds, serverFaults,
-  clientFaults, laneIds } from "../scenarios/netmirroronce.mjs";
+  clientFaults, laneIds, LOOP, LOOPS, LOOP_TICS, LOOP_DONE, LOOP_DELAY, LOOP_START, loopCount,
+  loopServerFaults, loopClientFaults, HOLDBACK, HOLDBACK_GAP }
+  from "../scenarios/netmirroronce.mjs";
 
 test("the three dormant lanes stand west of the starts on one tid", () => {
   const things = buildOnceMap().things;
@@ -54,12 +56,15 @@ test("each lane starts and ends its own scripts, which log on the server alone",
   assert.deepEqual(SCRIPTS.map((s) => [s.number ?? s.name, s.type]),
     [[1, SCRIPT.CLOSED], ["ZxOnceStart_on", SCRIPT.CLOSED], ["ZxOnceDone_on", SCRIPT.CLOSED],
       ["ZxOnceStart_past", SCRIPT.CLOSED], ["ZxOnceDone_past", SCRIPT.CLOSED],
-      ["ZxOnceStart_twice", SCRIPT.CLOSED], ["ZxOnceDone_twice", SCRIPT.CLOSED]]);
+      ["ZxOnceStart_twice", SCRIPT.CLOSED], ["ZxOnceDone_twice", SCRIPT.CLOSED],
+      ["ZxOnceStart_loop", SCRIPT.CLOSED], ["ZxOnceDone_loop", SCRIPT.CLOSED]]);
   assert.deepEqual(SCRIPTS[0].code, [PCD.PUSHNUMBER, ONCE_TID, PCD.LSPEC1,
     SPECIAL.Thing_Activate, PCD.TERMINATE]);
   assert.deepEqual(STRINGS, ["zxonce on start", "zxonce on done", "zxonce past start",
-    "zxonce past done", "zxonce twice start", "zxonce twice done"]);
-  SCRIPTS.slice(1).forEach((s, k) => assert.deepEqual(s.code, [PCD.BEGINPRINT, PCD.PUSHNUMBER, k,
+    "zxonce past done", "zxonce twice start", "zxonce twice done", "zxonce loop start",
+    "zxonce loop done", "LoopDone"]);
+  SCRIPTS.slice(1, 7).forEach((s, k) => assert.deepEqual(s.code, [PCD.BEGINPRINT,
+    PCD.PUSHNUMBER, k,
     PCD.PRINTSTRING, PCD.ENDLOG, PCD.TERMINATE]));
 });
 
@@ -121,15 +126,67 @@ test("a client fails each lane without one marker a round, naming the rounds", (
       (_, i) => `r${i} x0`).join(", ")})`]);
 });
 
-test("legacy is the control and level 3 the judged config", () => {
-  assert.deepEqual(CONFIGS.map((c) => [c.name, c.players, c.observers]),
-    [["legacy", 1, 1], ["snap3", 1, 1]]);
+test("legacy is the control and level 3 the judged config, then the loop under holdback", () => {
+  assert.deepEqual(CONFIGS.map((c) => [c.name, c.players, c.observers, !!c.loopOnly]),
+    [["legacy", 1, 1, false], ["snap3", 1, 1, false], ["snap3hold", 1, 1, true]]);
   assert.equal(CONFIGS[1].serverCvars.fua_snap_nolegacy, 3);
+  assert.equal(CONFIGS[2].serverCvars.fua_snap_nolegacy, 3);
+  assert.deepEqual([CONFIGS[2].holdback, CONFIGS[2].holdbackGap], [HOLDBACK, HOLDBACK_GAP]);
+  assert.ok(HOLDBACK > 0 && HOLDBACK < 100, "some datagrams on time, so the mirror's phase moves");
 });
 
 test("each lane's monster is found by class with its server net id", () => {
   const rows = [{ c: "ZxOncePast", netid: 41 }, { c: "ZxOnceTwice", netid: 0 },
     { c: "ZxOnceTwice", netid: 42 }, { c: "ZxOnceMarkOn", netid: 7 }];
-  assert.deepEqual(laneIds(rows), { on: 0, past: 41, twice: 42 });
-  assert.deepEqual(laneIds(undefined), { on: 0, past: 0, twice: 0 });
+  assert.deepEqual(laneIds([...rows, { c: "ZxOnceLoop", netid: 43 }]),
+    { on: 0, past: 41, twice: 42, loop: 43 });
+  assert.deepEqual(laneIds(undefined), { on: 0, past: 0, twice: 0, loop: 0 });
+});
+
+test("the loop lane's one state loops onto itself, a marker each time round", () => {
+  const body = DECORATE.slice(DECORATE.indexOf(`Actor ${LOOP.actor}`),
+    DECORATE.indexOf(`Actor ${LOOP.mark}`));
+  assert.ok(body.includes(`Actor ${LOOP.actor} ${LOOP.ed}`));
+  assert.ok(body.includes(`See:\n    TROO A ${LEAD_TICS}\n`
+    + `    TROO A 0 ACS_NamedExecute("${startScript(LOOP)}", 0)\n  Looping:\n`
+    + `    TROO E ${LOOP_TICS} A_SpawnItemEx("${LOOP.mark}", 0, 0, 0, `));
+  assert.match(body, /SXF_CLIENTSIDE\)\n {4}Loop\n {2}LoopDone:\n/);
+  assert.ok(body.includes(`  ${LOOP_DONE}:\n    TROO A 0 `
+    + `ACS_NamedExecute("${doneScript(LOOP)}", 0)\n    TROO A -1\n`));
+  assert.equal(body.split("A_SpawnItemEx(").length - 1, 1);
+  const mark = DECORATE.slice(DECORATE.indexOf(`Actor ${LOOP.mark}`));
+  for (const line of ["+CLIENTSIDEONLY", "+NOINTERACTION", "TNT1 A 3000"])
+    assert.ok(mark.includes(line), line);
+  const loop = buildOnceMap().things.filter((t) => t.type === LOOP.ed);
+  assert.deepEqual(loop.map((c) => [c.x, c.y, c.id, c.dormant]),
+    [[LANE_X, LOOP.y, ONCE_TID, true]]);
+  assert.ok(LOOP.y - LANES[LANES.length - 1].y > STEP * ROUNDS / 2);
+});
+
+test("the loop's script ends it inside its last time round, from either first tic", () => {
+  for (const first of [0, 1]) {
+    const at = first + LOOP_DELAY;
+    assert.ok(at > LOOP_TICS * (LOOPS - 1) && at < LOOP_TICS * LOOPS, `from ${first}`);
+  }
+  const done = STRINGS.indexOf(LOOP_DONE);
+  assert.deepEqual(LOOP_START, [PCD.BEGINPRINT, PCD.PUSHNUMBER, 6, PCD.PRINTSTRING, PCD.ENDLOG,
+    PCD.DELAYDIRECT, LOOP_DELAY, PCD.PUSHNUMBER, 0, PCD.PUSHNUMBER, done, PCD.TAGSTRING,
+    PCD.PUSHNUMBER, 0, PCD.SETACTORSTATE, PCD.DROP, PCD.TERMINATE]);
+  assert.deepEqual(SCRIPTS[7].code, LOOP_START);
+  assert.deepEqual(SCRIPTS[8].code, [PCD.BEGINPRINT, PCD.PUSHNUMBER, 7, PCD.PRINTSTRING,
+    PCD.ENDLOG, PCD.TERMINATE]);
+});
+
+test("the loop is judged by count, once through on the server and once a time round", () => {
+  const rows = [...Array(LOOPS).fill({ c: LOOP.mark }), { c: "ZxOnceMarkOn" }];
+  assert.equal(loopCount(rows), LOOPS);
+  assert.equal(loopCount(undefined), 0);
+  assert.deepEqual(loopClientFaults(LOOPS), []);
+  assert.deepEqual(loopClientFaults(LOOPS + 2),
+    [`it made ${LOOPS + 2} ZxOnceMarkLoop for the loop lane's ${LOOPS} times round`]);
+  const ran = `${startLog(LOOP)}\n${doneLog(LOOP)}\n`;
+  assert.deepEqual(loopServerFaults(ran, 0), []);
+  assert.deepEqual(loopServerFaults(startLog(LOOP), 3), [
+    "its loop lane logged 1 starts and 0 ends, not one each",
+    "it made 3 ZxOnceMarkLoop, which only a client makes"]);
 });

@@ -245,7 +245,9 @@ the state within `ComputeMsRunSlack` tics, under the state's own stay, is refuse
 `runs made already`. netmirroronce judges a record landing on a spawning state, one landing past
 a zero-tic one and a resync before one, each a lane whose tics the server sets with `A_SetTics`,
 each round's marker spawning a step further out so a client's line names the rounds it missed or
-doubled.
+doubled. Its loop lane, a 4-tic spawner looping onto itself, is judged by count, and alone
+under holdback in snap3hold, where the server's entry for a loop back into it decides
+whether a record setting its mirror runs the spawner again.
 A record reads a ring as seeded only
 where a gap re-seeded it or on the tic it was seeded (`ComputeMsRecordSeeded`), so a fresh ring
 whose mirror has animated since an earlier tic judges its first record: a missile flying one

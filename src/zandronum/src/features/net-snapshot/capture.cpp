@@ -77,6 +77,7 @@
 #include "features/net-snapshot/computation/anim_compute.h"	// [Kaori-Chani] ComputeDeathEntry
 #include "features/net-snapshot/computation/fade_compute.h"	// [Kaori-Chani] pulse and fade anchors
 #include "m_random.h"	// [Kaori-Chani] FRandom, for JumpDrawRoll
+#include "features/net-snapshot/computation/entryage_compute.h"	// [Kaori-Chani] state entries
 #include "features/net-snapshot/computation/statecode_compute.h"	// [Doruk-Aksoy] frames by DeHackEd number
 #include "d_dehacked.h"	// [Doruk-Aksoy] DEH_FrameNumber, DEH_FrameByNumber
 #include "features/actormaterials/actormaterials.h"	// MaterialName, for a props slot
@@ -417,35 +418,32 @@ static WORD snap_MonsterTarget(AActor * pActor)
 // [Kaori-Chani] Each id's pulse or stealth fade track, the anchor its word and FADE group carry.
 static SnapFadeTrack g_fadeTrack[SNAP_MAXID];
 
-// [Kaori-Chani] Each id's actor, its state, and the tics it entered that and spawned on, for
+// [Kaori-Chani] Each id's actor, its state and that state's entry, and the tic it spawned on, for
 // APPEAR's and an enter's ages (v42).
 struct SnapAgeTrack
 {
 	const AActor*	pActor;
 	WORD			qstate;
-	int				stateTic;
+	SnapEntryTrack	entry;
 	int				spawnTic;
 };
 static SnapAgeTrack g_ageTrack[SNAP_MAXID];
 
 // [Kaori-Chani] Stamps the captured state's ages from its id's track, which a new actor or state
-// starts at this tic (compared, not dereferenced).
+// starts at this tic (compared, not dereferenced), as does a loop back into the same state.
 static void snap_StampAges(const AActor* pActor, SnapEntityState& out)
 {
 	SnapAgeTrack& t = g_ageTrack[out.id];
+	const bool bNewState = (t.pActor != pActor) || (t.qstate != out.qstate);
 	if (t.pActor != pActor)
 	{
 		t.pActor = pActor;
 		t.spawnTic = gametic;
-		t.qstate = out.qstate;
-		t.stateTic = gametic;
 	}
-	else if (t.qstate != out.qstate)
-	{
-		t.qstate = out.qstate;
-		t.stateTic = gametic;
-	}
-	out.appearAge = AppearAgeSent(gametic, t.stateTic, out.qtics);
+	t.qstate = out.qstate;
+	ComputeEntryStep(t.entry, bNewState, pActor->tics, gametic);
+	out.appearAge = AppearAgeSent(gametic,
+		gametic - ComputeEntryAge(t.entry, pActor->tics, gametic), out.qtics);
 	out.spawnAge = SpawnAgeSent(gametic, t.spawnTic);
 }
 // [Kaori-Chani] The wire's kinds and alpha ceiling are fade_compute.h's.

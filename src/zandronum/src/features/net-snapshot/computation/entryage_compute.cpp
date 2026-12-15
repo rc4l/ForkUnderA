@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Kaori Ishida
+
+#include "entryage_compute.h"
+
+namespace zx { namespace netsnapshot {
+
+void ComputeEntryStep(SnapEntryTrack& t, bool bNewState, int tics, int now)
+{
+	if (bNewState || (tics > t.lastTics))
+	{
+		t.entryTic = now;
+		t.stay = tics;
+	}
+	t.lastTics = tics;
+}
+
+int ComputeEntryAge(const SnapEntryTrack& t, int tics, int now)
+{
+	int age = (now > t.entryTic) ? now - t.entryTic : 0;
+	// [Kaori-Chani] A stay counts down a tic a tic, so what it has run is its age where shorter.
+	if ((t.stay >= 0) && (tics >= 0) && (tics <= t.stay) && (t.stay - tics < age))
+		age = t.stay - tics;
+	return age;
+}
+
+}} // namespace zx::netsnapshot
