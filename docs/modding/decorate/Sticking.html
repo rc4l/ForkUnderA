@@ -187,6 +187,8 @@ to, it waits there for the server's word.</li>
 <li>A player who joins later sees every stuck actor on its host, in the frame it is in.</li>
 <li>Under the snapshot netcode, a projectile stuck to your own player is drawn on your player as you move, not a
 ping behind.</li>
+<li>A client-side actor a client sticks itself, such as a marker over a monster, is drawn on its host where that
+client draws the host, under the snapshot netcode too, not a tic behind it. Nothing is sent for it.</li>
 </ul>
 <h2 id="see-also">See also</h2>
 <ul>

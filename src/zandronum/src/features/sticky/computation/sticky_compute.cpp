@@ -219,6 +219,15 @@ int ComputeViewerAlpha(int alpha, bool stuckToViewer, int hostAlpha)
 	return (int)(((int64_t)alpha * factor) >> 16);
 }
 
+int ComputeDrawnHost(bool selfMirror, bool selfHidden, bool hostMirror, bool hostPlaced, bool hostHidden, bool hostHasMirror)
+{
+	if (selfMirror || selfHidden)
+		return DRAWN_None;
+	if (hostMirror || hostPlaced)
+		return DRAWN_Host;
+	return (hostHidden && hostHasMirror) ? DRAWN_HostMirror : DRAWN_None;
+}
+
 int ComputeToWire16(int64_t raw)
 {
 	if (raw > INT32_MAX)
