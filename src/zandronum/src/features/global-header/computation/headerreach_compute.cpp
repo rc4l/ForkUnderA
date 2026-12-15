@@ -57,7 +57,7 @@ const char *HeaderReachTooltip(HeaderReach reach)
 		return "Local network only - no server list could be reached";
 
 	case HeaderReach::Offline:
-		return "No network connection was found";
+		return "No server list answered - open it to try again";
 
 	case HeaderReach::OfflineLaunch:
 		return "This game plays offline";
@@ -69,7 +69,7 @@ const char *HeaderReachTooltip(HeaderReach reach)
 
 bool PlayOnlineSelectable(HeaderReach reach)
 {
-	return reach != HeaderReach::Offline && reach != HeaderReach::OfflineLaunch;
+	return reach != HeaderReach::OfflineLaunch;
 }
 
 } // namespace zx
