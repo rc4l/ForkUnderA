@@ -97,6 +97,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # [rc4l] The lab builds the registry's image here, whose browsers' WebSocket door builds from libdatachannel.
+      - name: Fetch libdatachannel
+        run: git submodule update --init --recursive --depth 1 deps/libdatachannel
+
       - name: Download the engine
         uses: actions/download-artifact@v4
         with:
@@ -144,6 +148,10 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      # [rc4l] The lab builds the registry's image here, whose browsers' WebSocket door builds from libdatachannel.
+      - name: Fetch libdatachannel
+        run: git submodule update --init --recursive --depth 1 deps/libdatachannel
 
       - name: Download the engine
         uses: actions/download-artifact@v4
