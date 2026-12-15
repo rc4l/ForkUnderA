@@ -96,6 +96,7 @@ static_assert(ZX_ROLLOFF_LOG == ROLLOFF_Log, "rolloff mirror out of sync");
 #include "features/net-replication/effects.h"   // [Doruk-Aksoy] SendSoundAt
 #include "computation/soundlump_compute.h"   // [Doruk-Aksoy] which lumps reach a decoder
 #include "features/jobs/jobs.h"   // [Doruk-Aksoy] a level's sounds decoded on the loading thread's pool
+#include "features/lump-ahead/lumpahead.h"   // [Doruk-Aksoy] and their files read there
 #include "features/effects/effects.h"   // [Doruk-Aksoy] IsStandIn
 
 // MACROS ------------------------------------------------------------------
@@ -635,8 +636,29 @@ void S_Start ()
 //
 //==========================================================================
 
-// [Doruk-Aksoy] Each lump's samples decoded ahead by S_PredecodeSounds for S_LoadSound to make into its buffer, kept for one precache only.
-static std::unordered_map<int, SoundRenderer::DecodedSound> s_predecoded;
+// [Doruk-Aksoy] A lump the precache read ahead, and its samples where a decoder took it, kept for one precache only.
+struct PrecachedSound
+{
+	std::vector<BYTE> bytes;
+	SoundRenderer::DecodedSound decoded;
+	bool made = false;
+};
+// [Doruk-Aksoy] Sized once per precache and indexed by s_precachedAt, as a decoded sound's samples copy rather than move.
+static std::vector<PrecachedSound> s_precached;
+static std::unordered_map<int, size_t> s_precachedAt;
+
+static void S_ClearPrecachedSounds ()
+{
+	std::vector<PrecachedSound>().swap(s_precached);
+	s_precachedAt.clear();
+}
+
+// [Doruk-Aksoy] The precache's entry for a lump, or NULL.
+static PrecachedSound *S_FindPrecached (int lump)
+{
+	auto it = s_precachedAt.find(lump);
+	return it == s_precachedAt.end() ? NULL : &s_precached[it->second];
+}
 
 // [Doruk-Aksoy] The sounds S_CacheSound would load for sfx: each of a random header's choices, or the end of its links, and none for a player's reserved name.
 static void S_CollectCachedSounds (sfxinfo_t *sfx, std::vector<sfxinfo_t *> &out)
@@ -653,10 +675,10 @@ static void S_CollectCachedSounds (sfxinfo_t *sfx, std::vector<sfxinfo_t *> &out
 	out.push_back(sfx);
 }
 
-// [Doruk-Aksoy] The level's unloaded sound files decoded on the loading thread's pool before the precache loads them one by one, as decoding them in turn took a second of DnD's level start.
+// [Doruk-Aksoy] The level's unloaded sound files read and decoded on the loading thread's pool before the precache loads them one by one, as decoding them in turn took a second of DnD's level start.
 static void S_PredecodeSounds ()
 {
-	s_predecoded.clear();
+	S_ClearPrecachedSounds();
 	if (GSnd == NULL || GSnd->IsNull()) return;
 
 	std::vector<sfxinfo_t *> cached;
@@ -665,49 +687,74 @@ static void S_PredecodeSounds ()
 		if (S_sfx[i].bUsed) S_CollectCachedSounds(&S_sfx[i], cached);
 	}
 
-	// [Doruk-Aksoy] Each lump once, read here as S_LoadSound reads it, and only those its decoder would take.
+	// [Doruk-Aksoy] Each lump once, for S_LoadSound to take instead of reading it again.
 	std::vector<int> lumps;
-	std::vector<std::vector<BYTE>> bytes;
+	std::vector<char> loadRaw;
+	std::unordered_set<int> seen;
 	for (sfxinfo_t *sfx : cached)
 	{
 		const int lump = sfx->lumpnum;
-		if (sfx->data.isValid() || lump < 0 || s_predecoded.count(lump)) continue;
-		const int size = Wads.LumpLength(lump);
-		if (size <= 0) continue;
-		std::vector<BYTE> data(size);
-		Wads.OpenLumpNum(lump).Read(data.data(), size);
-		s_predecoded[lump];
-		if (zx::sound::ComputeSoundLumpKind(data.data(), size, sfx->bLoadRAW) != zx::sound::SoundLumpKind::Decoded) continue;
+		if (sfx->data.isValid() || lump < 0 || !seen.insert(lump).second) continue;
+		if (Wads.LumpLength(lump) <= 0) continue;
 		lumps.push_back(lump);
-		bytes.push_back(std::move(data));
+		loadRaw.push_back(sfx->bLoadRAW);
 	}
-	s_predecoded.clear();
 	if (lumps.empty()) return;
 
-	std::vector<SoundRenderer::DecodedSound> decoded(lumps.size());
-	std::vector<char> made(lumps.size(), 0);
-	auto decode = [&](int i, int) { made[i] = GSnd->DecodeSound(bytes[i].data(), (int)bytes[i].size(), decoded[i]); };
+	// [Doruk-Aksoy] Read on the pool where it can be, else here as S_LoadSound reads it, and decoded where its decoder would take it.
+	std::vector<zx::lumpahead::LumpBytes> files;
+	zx::lumpahead::ReadLumpsAhead(lumps.data(), lumps.size(), -1, files);
+	s_precached.resize(lumps.size());
+	std::vector<size_t> toDecode;
+	for (size_t i = 0; i < lumps.size(); i++)
+	{
+		std::vector<BYTE> &bytes = s_precached[i].bytes;
+		if (files[i].read)
+		{
+			bytes.swap(files[i].bytes);
+		}
+		else
+		{
+			bytes.resize(Wads.LumpLength(lumps[i]));
+			Wads.OpenLumpNum(lumps[i]).Read(bytes.data(), (long)bytes.size());
+		}
+		s_precachedAt[lumps[i]] = i;
+		if (zx::sound::ComputeSoundLumpKind(bytes.data(), (int)bytes.size(), loadRaw[i] != 0) == zx::sound::SoundLumpKind::Decoded) toDecode.push_back(i);
+	}
+	if (toDecode.empty()) return;
+
+	auto decode = [&](int k, int)
+	{
+		PrecachedSound &s = s_precached[toDecode[k]];
+		s.made = GSnd->DecodeSound(s.bytes.data(), (int)s.bytes.size(), s.decoded);
+	};
 	// [Doruk-Aksoy] The first on this thread, so the decoders' libraries start here in their usual order before the pool's threads open files.
 	decode(0, 0);
-	const int rest = (int)lumps.size() - 1;
-	auto decodeRest = [&](int i, int lane) { decode(i + 1, lane); };
-	if (made[0] && rest > 0)
+	const int rest = (int)toDecode.size() - 1;
+	auto decodeRest = [&](int k, int lane) { decode(k + 1, lane); };
+	if (s_precached[toDecode[0]].made && rest > 0)
 	{
 		zx::jobs::ParallelForHere(rest, decodeRest);
 	}
-	for (size_t i = 0; i < lumps.size(); i++)
-	{
-		if (made[i]) s_predecoded[lumps[i]] = std::move(decoded[i]);
-	}
+}
+
+// [Doruk-Aksoy] The lump's file as the precache read it, taken once; false when it has none.
+static bool S_TakePrecachedBytes (int lump, std::vector<BYTE> &out)
+{
+	PrecachedSound *s = S_FindPrecached(lump);
+	if (s == NULL || s->bytes.empty()) return false;
+	out.swap(s->bytes);
+	return true;
 }
 
 // [Doruk-Aksoy] A decoder's sound made into its buffer, from the precache's decode of the lump when there is one, else decoded here.
 static SoundHandle S_LoadPredecoded (int lump, BYTE *sfxdata, int size)
 {
-	auto it = s_predecoded.find(lump);
-	if (it == s_predecoded.end()) return GSnd->LoadSound(sfxdata, size);
-	const SoundHandle handle = GSnd->LoadDecodedSound(it->second);
-	s_predecoded.erase(it);
+	PrecachedSound *s = S_FindPrecached(lump);
+	if (s == NULL || !s->made) return GSnd->LoadSound(sfxdata, size);
+	const SoundHandle handle = GSnd->LoadDecodedSound(s->decoded);
+	s->made = false;
+	s->decoded = SoundRenderer::DecodedSound();
 	return handle;
 }
 
@@ -752,7 +799,7 @@ void S_PrecacheLevel ()
 				cached++;
 			}
 		}
-		s_predecoded.clear();
+		S_ClearPrecachedSounds();
 		// [ForkUnderA]
 		if (FUA_CachingMode() > 0)
 			Printf ("FUA caching: %u sounds precached\n", cached);
@@ -1730,10 +1777,15 @@ sfxinfo_t *S_LoadSound(sfxinfo_t *sfx)
 			// second name. `len` is the DMX length field specifically -- calling it that stops it
 			// being mistaken for the lump size, which is the bug the next two commits fix.
 			BYTE *sfxstart;
-			FWadLump wlump = Wads.OpenLumpNum(sfx->lumpnum);
-			BYTE *sfxdata = new BYTE[size];
+			// [Doruk-Aksoy] The level precache's read of this lump when it has one.
+			std::vector<BYTE> file;
+			if (!S_TakePrecachedBytes(sfx->lumpnum, file))
+			{
+				file.resize(size);
+				Wads.OpenLumpNum(sfx->lumpnum).Read(file.data(), size);
+			}
+			BYTE *sfxdata = file.data();
 			sfxstart = sfxdata;
-			wlump.Read(sfxdata, size);
 			// [Doruk-Aksoy] Told apart by the helper the level's precache also asks, so it decodes ahead only what reaches the decoder here.
 			const zx::sound::SoundLumpKind kind = zx::sound::ComputeSoundLumpKind(sfxdata, size, sfx->bLoadRAW);
 
@@ -1774,11 +1826,6 @@ sfxinfo_t *S_LoadSound(sfxinfo_t *sfx)
 				// [rc4l] uzdoom@a630c47e6: `size` already is Wads.LumpLength(sfx->lumpnum).
 				// [Doruk-Aksoy] Made from the level precache's decode of this lump when it has one.
 				sfx->data = S_LoadPredecoded(sfx->lumpnum, sfxdata, size);
-			}
-			
-			if (sfxdata != NULL)
-			{
-				delete[] sfxdata;
 			}
 		}
 
