@@ -23,12 +23,30 @@ enum : int
 	kKeyName = 24135,
 	kKeyFromName = 24136,
 	kKeyForCommand = 24137,
+	kSetUiMode = 24138,
+	kUiCursor = 24139,
 };
 
 // [Doruk-Aksoy] An event's type, FUA_KEY_* in zcommon.bcs.
-enum : int { kKeyDown = 1, kKeyUp = 2 };
+enum : int { kKeyDown = 1, kKeyUp = 2, kKeyRepeat = 3, kKeyChar = 4, kMouseMove = 5 };
 // [Doruk-Aksoy] The fields fua_KeyEvent reads, FUA_KEV_*.
-enum : int { kFieldType = 0, kFieldKey = 1 };
+enum : int { kFieldType = 0, kFieldKey = 1, kFieldX = 2, kFieldY = 3, kFieldMods = 4 };
+// [Doruk-Aksoy] What fua_SetUiMode turns on, FUA_UI_*: the keys as typing, and the cursor with them.
+enum : int { kUiOff = 0, kUiKeys = 1, kUiMouse = 2 };
+// [Doruk-Aksoy] The EV_GUI_* subtypes in d_gui.h, which the glue checks against these.
+enum : int
+{
+	kGuiKeyDown = 1, kGuiKeyRepeat = 2, kGuiKeyUp = 3, kGuiChar = 4, kGuiMouseMove = 6,
+	kGuiLButtonDown = 7, kGuiRButtonDblClick = 15,
+	kGuiWheelUp = 16, kGuiWheelLeft = 19,
+	kGuiBackButtonDown = 20, kGuiFwdButtonUp = 23,
+};
+// [Doruk-Aksoy] KEY_MOUSE1-5 and KEY_MWHEELUP in doomdef.h.
+enum : int { kMouse1 = 0x100, kMouse2 = 0x101, kMouse3 = 0x102, kMouse4 = 0x103, kMouse5 = 0x104, kWheelUp = 0x198 };
+// [Doruk-Aksoy] A cursor position runs from 0 to this, fixed-point 1.0, across the screen.
+enum : int { kCursorOne = 65536 };
+// [Doruk-Aksoy] The GKM_* modifier bits an event keeps: shift, ctrl, alt and meta.
+enum : int { kModsMask = 15 };
 // [Doruk-Aksoy] What capture takes from the bindings, FUA_KEYS_*.
 enum : int { kCapturePass = 0, kCaptureListed = 1, kCaptureAll = 2 };
 // [Doruk-Aksoy] Key codes run below the engine's NUM_KEYS, which the glue checks against this.
@@ -42,6 +60,18 @@ struct KeyEvent
 {
 	int type;
 	int key;
+	int x;
+	int y;
+	int mods;
+};
+
+// [Doruk-Aksoy] What one EV_GUI_Event means to a script: a type (0 for none), its key or character, and whether it carries the cursor.
+struct UiEvent
+{
+	int type;
+	int key;
+	bool positioned;
+	bool alsoUp;
 };
 
 // [Doruk-Aksoy] Whether `key` is a code the engine has.
@@ -71,12 +101,34 @@ int ComputeKeyFromName(const char *const *names, const char *name);
 // [Doruk-Aksoy] The `nth` (0 or 1) of the two keys GetKeysForCommand found, 0 for none.
 int ComputeBoundKey(int found, int first, int second, int nth);
 
+// [Doruk-Aksoy] The key code (DIK) a GUI key event's GK_ or uppercase ASCII code means, 0 for none.
+int ComputeGuiKey(int code);
+
+// [Doruk-Aksoy] Reads an EV_GUI_Event's subtype and data1 as a script's event.
+UiEvent ComputeUiEvent(int subtype, int data1);
+
+// [Doruk-Aksoy] A UI mode a script asked for: unknown bits dropped, the cursor bringing the keys with it.
+int ComputeUiMode(int requested);
+
+// [Doruk-Aksoy] A cursor coordinate as a fraction of the screen's `size`, 0 to kCursorOne; the middle when the size is unknown.
+int ComputeCursorFraction(int pos, int size);
+
+// [Doruk-Aksoy] Whether the native-mouse rules see a GUI capture: the engine's, or a script's only when it asked for the cursor.
+bool ComputeNativeMouseGui(bool guiCapture, bool scriptGui, bool scriptCursor);
+
+// [Doruk-Aksoy] Whether a UI event's raw key goes on to the menu and bindings anyway: a reserved key going down.
+bool ComputeUiReplay(int type, bool reserved);
+
 // [Doruk-Aksoy] This machine's keys as scripts see them: offered on the main thread, taken once a tic, guarded by the glue.
 class KeyInputState
 {
 public:
 	// [Doruk-Aksoy] A key going down or up; whether it is kept from the bindings.
 	bool Offer(int type, int key, bool reserved, bool inLevel);
+	// [Doruk-Aksoy] A GUI event while a script's UI mode holds the keys; whether it is the script's.
+	bool OfferUi(const UiEvent &event, int mods, bool inLevel);
+	// [Doruk-Aksoy] The cursor moved to these screen fractions.
+	void MoveCursor(int x, int y);
 	// [Doruk-Aksoy] The console, a menu or chat took the keyboard (false) or gave it back: taking it lets go of every held key.
 	void SetGameHasKeys(bool has);
 	// [Doruk-Aksoy] Hands the events since the last tic to this one.
@@ -90,10 +142,18 @@ public:
 	int SetCaptureMode(int mode);
 	bool SetKeyCaptured(int key, bool captured);
 	int CaptureMode() const { return mode_; }
+	int SetUiMode(int mode);
+	int UiMode() const { return ui_; }
+	// [Doruk-Aksoy] Whether the platform should send GUI events (and with the cursor) for the script: in a level the game holds the keys of.
+	bool WantsGui(bool inLevel, bool gameHasKeys) const;
+	bool WantsCursor(bool inLevel, bool gameHasKeys) const;
+	// [Doruk-Aksoy] The cursor as this tic saw it, 0 for x and 1 for y.
+	int Cursor(int axis) const;
 	int Dropped() const { return dropped_; }
 
 private:
-	void Push(int type, int key);
+	void Push(int type, int key, int mods = 0);
+	void ReleaseHeld();
 
 	std::bitset<kNumKeys> held_, ticHeld_, downCaptured_, listed_;
 	std::array<KeyEvent, kMaxEvents> pending_ {};
@@ -102,9 +162,12 @@ private:
 	int ticCount_ = 0;
 	int dropped_ = 0;
 	int mode_ = kCapturePass;
+	int ui_ = kUiOff;
+	int cursorX_ = kCursorOne / 2, cursorY_ = kCursorOne / 2;
+	int ticCursorX_ = kCursorOne / 2, ticCursorY_ = kCursorOne / 2;
 };
 
-// [Doruk-Aksoy] Runs one of the numeric functions (count, event, held, capture) for a script; 0 for any a script may not call.
+// [Doruk-Aksoy] Runs one of the numeric functions (count, event, held, capture, UI mode, cursor) for a script; 0 for any a script may not call.
 int ComputeKeyCall(KeyInputState &state, int func, const int *args, int argCount, bool allowed);
 
 }} // namespace zx::keyinput

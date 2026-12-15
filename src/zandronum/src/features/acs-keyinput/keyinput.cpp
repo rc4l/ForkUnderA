@@ -14,6 +14,9 @@
 #include "c_console.h"
 #include "chat.h"
 #include "d_event.h"
+#include "d_gui.h"
+#include "menu/menu.h"
+#include "v_video.h"
 #include "features/handoff/gamethread.h"
 #include "features/net-session/netrole.h"
 
@@ -21,6 +24,13 @@ namespace zx { namespace keyinput {
 
 static_assert(kNumKeys == NUM_KEYS, "the key codes reach as far as the engine's");
 static_assert(kEscape == KEY_ESCAPE, "Escape is the menu's key");
+static_assert(kGuiKeyDown == EV_GUI_KeyDown && kGuiKeyRepeat == EV_GUI_KeyRepeat && kGuiKeyUp == EV_GUI_KeyUp && kGuiChar == EV_GUI_Char
+	&& kGuiMouseMove == EV_GUI_MouseMove && kGuiLButtonDown == EV_GUI_LButtonDown && kGuiRButtonDblClick == EV_GUI_RButtonDblClick
+	&& kGuiWheelUp == EV_GUI_WheelUp && kGuiWheelLeft == EV_GUI_WheelLeft && kGuiBackButtonDown == EV_GUI_BackButtonDown
+	&& kGuiFwdButtonUp == EV_GUI_FwdButtonUp, "the GUI events read as d_gui.h numbers them");
+static_assert(kMouse1 == KEY_MOUSE1 && kMouse2 == KEY_MOUSE2 && kMouse3 == KEY_MOUSE3 && kMouse4 == KEY_MOUSE4 && kMouse5 == KEY_MOUSE5
+	&& kWheelUp == KEY_MWHEELUP && kWheelUp + 3 == KEY_MWHEELLEFT, "mouse buttons and the wheel are the engine's keys");
+static_assert(GKM_SHIFT == 1 && GKM_CTRL == 2 && GKM_ALT == 4 && GKM_META == 8, "the modifier bits an event keeps");
 
 namespace {
 
@@ -29,22 +39,85 @@ std::mutex g_lock;
 KeyInputState g_state;
 bool g_warned = false;
 
+bool GameHasKeys()
+{
+	return ComputeGameHasKeys(menuactive != MENU_Off, ConsoleState == c_down || ConsoleState == c_falling,
+		CHAT_GetChatMode() != CHATMODE_NONE);
+}
+
+bool IsReserved(int key)
+{
+	return ComputeKeyInRange(key) && ComputeKeyReserved(key, Bindings.GetBind(key));
+}
+
+// [Doruk-Aksoy] A GUI event while a script holds the keys; Escape and the console's key still do their jobs.
+bool OfferGuiEvent(const event_t *ev)
+{
+	const UiEvent ui = ComputeUiEvent(ev->subtype, ev->data1);
+	const bool replay = ComputeUiReplay(ui.type, ui.type == kKeyDown && IsReserved(ui.key));
+	bool captured;
+	{
+		std::lock_guard<std::mutex> lock(g_lock);
+		if (ui.positioned && screen != nullptr)
+			g_state.MoveCursor(ComputeCursorFraction(ev->data1, screen->GetWidth()), ComputeCursorFraction(ev->data2, screen->GetHeight()));
+		captured = g_state.OfferUi(ui, ev->data3, gamestate == GS_LEVEL);
+	}
+	if (captured && replay)
+	{
+		// [Doruk-Aksoy] The menu opens on a raw Escape and the console's key works through its binding, so they get the raw key.
+		event_t raw = {};
+		raw.type = EV_KeyDown;
+		raw.data1 = ui.key;
+		if (!M_Responder(&raw))
+			C_DoKey(&raw, &Bindings, &DoubleBindings);
+	}
+	return captured;
+}
+
 } // namespace
 
 bool OfferEvent(const event_t *ev)
 {
+	if (ev->type == EV_GUI_Event)
+		return OfferGuiEvent(ev);
+	if (ev->type == EV_Mouse)
+	{
+		// [Doruk-Aksoy] A UI mode stops the view turning, as it stops the player moving.
+		std::lock_guard<std::mutex> lock(g_lock);
+		return g_state.WantsGui(gamestate == GS_LEVEL, true);
+	}
 	if (ev->type != EV_KeyDown && ev->type != EV_KeyUp)
 		return false;
 	const int key = ev->data1;
-	const bool reserved = ComputeKeyInRange(key) && ComputeKeyReserved(key, Bindings.GetBind(key));
+	const bool reserved = IsReserved(key);
 	std::lock_guard<std::mutex> lock(g_lock);
 	return g_state.Offer(ev->type == EV_KeyDown ? kKeyDown : kKeyUp, key, reserved, gamestate == GS_LEVEL);
 }
 
+bool WantsGui()
+{
+	const bool has = GameHasKeys();
+	std::lock_guard<std::mutex> lock(g_lock);
+	return g_state.WantsGui(gamestate == GS_LEVEL, has);
+}
+
+bool WantsCursor()
+{
+	const bool has = GameHasKeys();
+	std::lock_guard<std::mutex> lock(g_lock);
+	return g_state.WantsCursor(gamestate == GS_LEVEL, has);
+}
+
+bool NativeMouseGui(bool guiCapture)
+{
+	const bool has = GameHasKeys();
+	std::lock_guard<std::mutex> lock(g_lock);
+	return ComputeNativeMouseGui(guiCapture, g_state.WantsGui(gamestate == GS_LEVEL, has), g_state.WantsCursor(gamestate == GS_LEVEL, has));
+}
+
 void NoteGameHasKeys()
 {
-	const bool has = ComputeGameHasKeys(menuactive != MENU_Off, ConsoleState == c_down || ConsoleState == c_falling,
-		CHAT_GetChatMode() != CHATMODE_NONE);
+	const bool has = GameHasKeys();
 	std::lock_guard<std::mutex> lock(g_lock);
 	g_state.SetGameHasKeys(has);
 }

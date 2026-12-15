@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Doruk-Aksoy
 //
-// [Doruk-Aksoy] CLIENTSIDE scripts reading this machine's keys (24130-24137), see README.md.
+// [Doruk-Aksoy] CLIENTSIDE scripts reading this machine's keys and typing (24130-24139), see README.md.
 
 #ifndef ZX_KEYINPUT_H
 #define ZX_KEYINPUT_H
@@ -14,8 +14,17 @@ struct event_t;
 
 namespace zx { namespace keyinput {
 
-// [Doruk-Aksoy] G_Responder offers each key event before the bindings; true when capture keeps it from them.
+// [Doruk-Aksoy] G_Responder offers each key, GUI and mouse event before the bindings; true when a script keeps it from them.
 bool OfferEvent(const event_t *ev);
+
+// [Doruk-Aksoy] I_CheckGUICapture asks whether a script's UI mode wants the keys as GUI events (main thread).
+bool WantsGui();
+
+// [Doruk-Aksoy] Whether a script's UI mode wants the cursor shown (main thread).
+bool WantsCursor();
+
+// [Doruk-Aksoy] The GUI capture the native-mouse rules should see: the engine's own, or a script's that wants the cursor.
+bool NativeMouseGui(bool guiCapture);
 
 // [Doruk-Aksoy] D_ProcessEvents says each time whether the console, a menu or chat holds the keyboard.
 void NoteGameHasKeys();

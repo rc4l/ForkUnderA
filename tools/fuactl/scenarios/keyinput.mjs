@@ -22,11 +22,13 @@ export const SCRIPTS = { watch: 1, held: 2, capture: 3, server: 4, got: 5 };
 export const STRINGS = ["kev", " ", "held", "srv", "cap", "got", "j", BIND];
 const S = Object.fromEntries(STRINGS.map((s, i) => [s, i]));
 
-const scriptVar = (i) => [PCD.PUSHSCRIPTVAR, i];
-const ev = (field) => callFunc(FN.event, [scriptVar(0), field]);
-// [Doruk-Aksoy] A logged line: the tag, then each value after a space, a value given as { str } printed as the string it leaves.
-const log = (tag, values) => [PCD.BEGINPRINT, PCD.PUSHNUMBER, S[tag], PCD.PRINTSTRING,
-  ...values.flatMap((v) => [PCD.PUSHNUMBER, S[" "], PCD.PRINTSTRING, ...(v.str || v), v.str ? PCD.PRINTSTRING : PCD.PRINTNUMBER]), PCD.ENDLOG];
+export const scriptVar = (i) => [PCD.PUSHSCRIPTVAR, i];
+// [Doruk-Aksoy] Field `field` of the event script variable 0 indexes.
+export const ev = (field) => callFunc(FN.event, [scriptVar(0), field]);
+// [Doruk-Aksoy] A logger over a string table holding the tags and " ": the tag, then each value after a space, a value given as { str } printed as the string it leaves.
+export const makeLog = (strings) => (tag, values) => [PCD.BEGINPRINT, PCD.PUSHNUMBER, strings.indexOf(tag), PCD.PRINTSTRING,
+  ...values.flatMap((v) => [PCD.PUSHNUMBER, strings.indexOf(" "), PCD.PRINTSTRING, ...(v.str || v), v.str ? PCD.PRINTSTRING : PCD.PRINTNUMBER]), PCD.ENDLOG];
+const log = makeLog(STRINGS);
 
 // [Doruk-Aksoy] OPEN and CLIENTSIDE: every tic, a "kev type key" line for each event, and K going down sent to script 5 with RequestScriptPuke.
 export const watchScript = (at) => new AcsScript()
@@ -102,11 +104,13 @@ export function offlineFaults(text, flags) {
 
 const OFFLINE_PASSED = "a CLIENTSIDE script saw each key in order and the held ones, sent K on with RequestScriptPuke, captured L from its binding (all, then listed), and a menu let go of J; a script that is not CLIENTSIDE read 0";
 
-// [Doruk-Aksoy] One key going down or up on `c`, then `tics` of the game.
-async function key(c, type, k, tics = 3) {
-  await c.rpc("input.event", { evtype: type, subtype: 0, data1: k, data2: 0 });
+// [Doruk-Aksoy] One event posted on `c`, then `tics` of the game.
+export async function post(c, evtype, subtype, data1, data2 = 0, tics = 3) {
+  await c.rpc("input.event", { evtype, subtype, data1, data2 });
   await cap.waitTics(c, tics);
 }
+
+const key = (c, type, k) => post(c, type, 0, k);
 
 async function tap(c, k) {
   await key(c, EV_KEYDOWN, k);
