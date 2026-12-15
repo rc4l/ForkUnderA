@@ -40,6 +40,19 @@ HUD recorded for the frames drawn beside it. It sits above `features/gamecopy`, 
   (`computation/autosaveaction_compute`); it replaced a `map` command sent a tic after arriving, so the game saved
   the level it was leaving and stayed there (`fuactl scenarios umapinfo` on slow Linux runs).
 
+## The client game thread: not for players yet
+
+`fua_client_gamethread` stays a dev-mode switch, off by default, until snapshot level 3 (`fua_snap_nolegacy 3`) is
+the default; only then should it be offered to players, in a PR of its own. Like every dev-mode setting, a client
+takes it only from a server with `sv_cheats` on.
+
+To visit for smoothness first: with it on, snapshot mirrors (monsters, lost souls, missiles) move unevenly.
+`GhostFrame` places them only in a fill, and a threaded client fills only at a take-back: 35 fills a second, 4 or 5
+frames apart (27.6–38.5 ms) at 144 Hz, against 47 inline, where arriving packets add fills between tics. Measured
+2026-12-16 on Eviternity II MAP02 (one client at 40 ms, snapshot level 3); PresentMon showed the display pacing
+evenly either way, so what a player sees is the mirrors' own steps. A fix places mirrors on the frames between tics
+without touching them while a tic is in flight, which needs the snapshot code's owner to agree on `GhostFrame`.
+
 ## In-engine hooks
 
 - `d_net.cpp` `TryRunTics`: each tic is `RunTic`; `Net_TicsDue` (the tics due, input taken, none run) and
