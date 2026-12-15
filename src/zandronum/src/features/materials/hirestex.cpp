@@ -56,6 +56,9 @@
 #include "doomstat.h"
 #include "d_main.h"
 #include "zstring.h"
+#include "features/materials/textureinfo.h"   // [Doruk-Aksoy] FindExternalFile, PrepareHiresLookup
+#include "features/materials/computation/hirestex_compute.h"
+#include <string>
 
 #ifndef _WIN32
 #define _access(a,b)	access(a,b)
@@ -195,6 +198,13 @@ int CheckDDPK3(FTexture *tex)
 //==========================================================================
 int CheckExternalFile(FTexture *tex, bool & hascolorkey)
 {
+	const FString found = FindExternalFile(tex, hascolorkey);
+	return found.IsEmpty() ? -3 : Wads.AddExternalFile(found);
+}
+
+// [Doruk-Aksoy] The name patterns FindExternalFile tries for tex, as the game picks them, or NULL for a texture it never replaces.
+static const char **ExternalChecklist(FTexture *tex)
+{
 	static const char * doom1texpath[]= {
 		"%stextures/doom/doom1/%s.%s", "%stextures/doom/doom1/%s-ck.%s", 
 			"%stextures/doom/%s.%s", "%stextures/doom/%s-ck.%s", "%stextures/%s.%s", "%stextures/%s-ck.%s", NULL
@@ -303,19 +313,18 @@ int CheckExternalFile(FTexture *tex, bool & hascolorkey)
 		"%spatches/chex/%s.%s", "%spatches/%s.%s", NULL
 	};
 
-	FString checkName;
 	const char ** checklist;
 	BYTE useType=tex->UseType;
 
 	if (useType==FTexture::TEX_SkinSprite || useType==FTexture::TEX_Decal || useType==FTexture::TEX_FontChar)
 	{
-		return -3;
+		return NULL;
 	}
 
 	bool ispatch = (useType==FTexture::TEX_MiscPatch || useType==FTexture::TEX_Sprite) ;
 
 	// for patches this doesn't work yet
-	if (ispatch) return -3;
+	if (ispatch) return NULL;
 
 	if (!gameinfo.ConfigName.CompareNoCase("Doom"))
 	{
@@ -351,24 +360,52 @@ int CheckExternalFile(FTexture *tex, bool & hascolorkey)
 		checklist = ispatch ?chexpatchpath : useType==FTexture::TEX_Flat? chexflatpath : chextexpath;
 	}
 	else
-		return -3;
+		return NULL;
+	return checklist;
+}
+
+FString FindExternalFile(FTexture *tex, bool & hascolorkey, const HiresFolders *folders)
+{
+	FString checkName;
+	const char ** checklist = ExternalChecklist(tex);
+	if (checklist == NULL) return FString();
 
 	while (*checklist)
 	{
 		static const char * extensions[] = { "PNG", "JPG", "TGA", "PCX", NULL };
 
+		// [Doruk-Aksoy] A folder the batch found missing holds none of the names.
+		if (folders != NULL)
+		{
+			const auto known = folders->present.find(zx::materials::ComputeHiresFolder(*checklist));
+			if (known != folders->present.end() && !known->second) { checklist++; continue; }
+		}
 		for (const char ** extp=extensions; *extp; extp++)
 		{
 			checkName.Format(*checklist, progdir.GetChars(), tex->Name.GetChars(), *extp);
 			if (_access(checkName, 0) == 0) 
 			{
 				hascolorkey = !!strstr(checkName, "-ck.");
-				return Wads.AddExternalFile(checkName);
+				return checkName;
 			}
 		}
 		checklist++;
 	}
-	return -3;
+	return FString();
+}
+
+void PrepareHiresLookup(FTexture *tex, HiresFolders &folders)
+{
+	SetDoom2Wad();
+	const char **checklist = ExternalChecklist(tex);
+	for (; checklist != NULL && *checklist != NULL; checklist++)
+	{
+		const std::string folder = zx::materials::ComputeHiresFolder(*checklist);
+		if (folders.present.count(folder) != 0) continue;
+		FString path;
+		path.Format("%s%s", progdir.GetChars(), folder.c_str());
+		folders.present[folder] = _access(path, 0) == 0;
+	}
 }
 
 
