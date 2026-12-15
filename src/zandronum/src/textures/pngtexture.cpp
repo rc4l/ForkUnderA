@@ -69,6 +69,7 @@ public:
 	bool ReadAhead(std::vector<unsigned char> *source = NULL);
 	void DecodeAhead();
 	void DropAhead();
+	bool DecodedAhead() const;
 
 protected:
 	// [Doruk-Aksoy] A picture decoded for CopyTrueColorPixels: its palette, its rows as the file stores them, and whether the palette has partial alpha.
@@ -701,14 +702,18 @@ void FPNGTexture::DropAhead()
 	Pending.reset();
 }
 
+bool FPNGTexture::DecodedAhead() const
+{
+	return Pending != nullptr && Pending->ready;
+}
+
 int FPNGTexture::CopyTrueColorPixels(FBitmap *bmp, int x, int y, int rotate, FCopyInfo *inf)
 {
 	static const char bpp[] = {1, 0, 3, 1, 2, 0, 4};
 	const int pixwidth = Width * bpp[ColorType];
 
-	// [Doruk-Aksoy] The picture DecodeAhead made, taken once, else read and decoded here.
-	std::unique_ptr<Ahead> ahead(Pending.release());
-	const bool took = ahead != nullptr && ahead->ready;
+	// [Doruk-Aksoy] The picture DecodeAhead made, kept for every copy until DropAhead, else read and decoded here.
+	const bool took = DecodedAhead();
 	TrueColorDecode own;
 	if (!took)
 	{
@@ -716,7 +721,7 @@ int FPNGTexture::CopyTrueColorPixels(FBitmap *bmp, int x, int y, int rotate, FCo
 		ReadSource(source);
 		DecodeTrueColor(source, own);
 	}
-	TrueColorDecode &decoded = took ? ahead->decoded : own;
+	TrueColorDecode &decoded = took ? Pending->decoded : own;
 	PalEntry *pe = decoded.palette;
 	BYTE *Pixels = decoded.pixels.data();
 	int transpal = decoded.transpal;

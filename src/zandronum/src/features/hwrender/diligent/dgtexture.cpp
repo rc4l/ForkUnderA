@@ -190,8 +190,8 @@ struct MaterialMake
 	Diligent::RefCntAutoPtr<Diligent::ITexture> tex;
 };
 
-// [Doruk-Aksoy] True with m ready for FinishMaterial when the material's texture must be made, else false with the view it already has (cached, a camera's, or white) in have.
-static bool BeginMaterial(const void *materialPtr, int translation, MaterialMake &m, Diligent::ITextureView *&have)
+// [Doruk-Aksoy] True with m's material and translation set when the material's texture must be made, else false with the view it already has (cached, a camera's, or white) in have.
+static bool PrepareMaterial(const void *materialPtr, int translation, MaterialMake &m, Diligent::ITextureView *&have)
 {
 	// [rc4l] Normalise the translation exactly as GL binding a material does, because the number arrives
 	// in one of two different namespaces and they are indistinguishable by sign alone at the call
@@ -228,12 +228,17 @@ static bool BeginMaterial(const void *materialPtr, int translation, MaterialMake
 
 	auto *dev = GetDevice();
 	if (!dev) { have = EnsureWhite(); return false; }
-	ZX_ZONE("gpu/make_material");   // [rc4l] a material's pixels made, which a frame drawing it first waits on, its upload and mips following in FinishMaterial
+	m.material = materialPtr;
+	m.translation = translation;
+	return true;
+}
 
-	int w = 0, h = 0;
-	// [rc4l] A warp texture's pixels are its unwarped source, so it uploads as is and ripples in the scene shader.
-	unsigned char *buf = zx::materials::MaterialPixels(materialPtr, translation, w, h);
-	if (buf == NULL)
+// [Doruk-Aksoy] True with a prepared m's texture described for FinishMaterial when it has pixels, else false with white kept for it in have.
+static bool DescribeMaterialTexture(MaterialMake &m, Diligent::ITextureView *&have)
+{
+	const void *materialPtr = m.material;
+	const int translation = m.translation, w = m.w, h = m.h;
+	if (m.pixels == NULL)
 	{
 		TexEntry e; e.material = materialPtr; e.translation = translation; e.srv = EnsureWhite();
 		KeepTexture(e);
@@ -241,11 +246,6 @@ static bool BeginMaterial(const void *materialPtr, int translation, MaterialMake
 		return false;
 	}
 
-	m.material = materialPtr;
-	m.translation = translation;
-	m.pixels = buf;
-	m.w = w;
-	m.h = h;
 	Diligent::TextureDesc &td = m.td;
 	// [rc4l] Tagged as every material is, for gpu/mem/tag/ and a soak, and named for fua_dg_made by its texture, or its size for one without a name such as a font's glyph.
 	td.Name = "fua material";
@@ -277,6 +277,16 @@ static bool BeginMaterial(const void *materialPtr, int translation, MaterialMake
 	td.MipLevels = mips ? 0 : 1;
 	td.MiscFlags = mips ? Diligent::MISC_TEXTURE_FLAG_GENERATE_MIPS : Diligent::MISC_TEXTURE_FLAG_NONE;
 	return true;
+}
+
+// [Doruk-Aksoy] True with m ready for FinishMaterial when the material's texture must be made, else false with the view it already has in have.
+static bool BeginMaterial(const void *materialPtr, int translation, MaterialMake &m, Diligent::ITextureView *&have)
+{
+	if (!PrepareMaterial(materialPtr, translation, m, have)) return false;
+	ZX_ZONE("gpu/make_material");   // [rc4l] a material's pixels made, which a frame drawing it first waits on, its upload and mips following in FinishMaterial
+	// [rc4l] A warp texture's pixels are its unwarped source, so it uploads as is and ripples in the scene shader.
+	m.pixels = zx::materials::MaterialPixels(m.material, m.translation, m.w, m.h);
+	return DescribeMaterialTexture(m, have);
 }
 
 // [Doruk-Aksoy] A begun material's texture made when the caller did not make it, its pixels uploaded and mipped, and kept.
@@ -369,8 +379,14 @@ struct MaterialAsk
 // [Doruk-Aksoy] The most pixel bytes the precache decodes ahead at once.
 static const size_t kAheadBytes = size_t(128) << 20;
 
+// [Doruk-Aksoy] Where the precache's time goes: pixels made, textures made, pixels sent and mipped.
+struct PrecacheTimes
+{
+	int64_t pixelsNs = 0, createNs = 0, sendNs = 0;
+};
+
 // [Doruk-Aksoy] Each ask's texture made as GetMaterialSRV makes it, a batch's pixels first and then its textures together (CreateDeviceTextures), so a device that waits on each texture waits on a batch's at once.
-static void MakeMaterials(const std::vector<MaterialAsk> &asks)
+static void MakeMaterials(const std::vector<MaterialAsk> &asks, PrecacheTimes &times)
 {
 	const size_t kBatch = 512;
 	std::vector<MaterialMake> batch;
@@ -383,21 +399,42 @@ static void MakeMaterials(const std::vector<MaterialAsk> &asks)
 		normals[i] = zx::materials::MaterialTranslation(asks[i].translation);
 		if (zx::hwrender::ComputeMaterialIndexFind(g_textureIndex, asks[i].material, normals[i]) < 0) sources[i] = zx::materials::MaterialPixelSource(asks[i].material);
 	}
-	// [Doruk-Aksoy] Where the precache's time goes: pixels made, textures made, pixels sent and mipped.
-	int64_t pixelsNs = 0, createNs = 0, sendNs = 0;
 	for (size_t at = 0; at < asks.size(); at += kBatch)
 	{
 		batch.clear();
 		const int64_t t0 = zx::telemetry::NowNs();
 		zx::hwrender::MaterialIndex begun;
 		const size_t count = (std::min)(asks.size() - at, kBatch);
-		zx::materials::ForEachDecodedAhead(&sources[at], &normals[at], count, kAheadBytes, [&](size_t j) {
-			const size_t i = at + j;
-			if (zx::hwrender::ComputeMaterialIndexFind(begun, asks[i].material, normals[i]) >= 0) return;
-			batch.emplace_back();
-			Diligent::ITextureView *have = nullptr;
-			if (!BeginMaterial(asks[i].material, asks[i].translation, batch.back(), have)) { batch.pop_back(); return; }
-			zx::hwrender::ComputeMaterialIndexInsert(begun, asks[i].material, normals[i], (int)batch.size() - 1);
+		std::vector<zx::materials::PixelsAsk> pixels;
+		zx::materials::ForEachWindowDecodedAhead(&sources[at], &normals[at], count, kAheadBytes, [&](size_t begin, size_t end) {
+			const size_t first = batch.size();
+			for (size_t j = begin; j < end; j++)
+			{
+				const size_t i = at + j;
+				if (zx::hwrender::ComputeMaterialIndexFind(begun, asks[i].material, normals[i]) >= 0) continue;
+				batch.emplace_back();
+				Diligent::ITextureView *have = nullptr;
+				if (!PrepareMaterial(asks[i].material, asks[i].translation, batch.back(), have)) { batch.pop_back(); continue; }
+				zx::hwrender::ComputeMaterialIndexInsert(begun, asks[i].material, normals[i], (int)batch.size() - 1);
+			}
+			// [Doruk-Aksoy] The window's pixels made together, its decoded pictures' on the pool, then described in order.
+			pixels.assign(batch.size() - first, zx::materials::PixelsAsk());
+			for (size_t k = first; k < batch.size(); k++) pixels[k - first] = { batch[k].material, batch[k].translation };
+			zx::materials::MaterialPixelsMany(pixels.data(), pixels.size());
+			size_t kept = first;
+			for (size_t k = first; k < batch.size(); k++)
+			{
+				MaterialMake &m = batch[k];
+				const zx::materials::PixelsAsk &p = pixels[k - first];
+				m.pixels = p.pixels;
+				m.w = p.width;
+				m.h = p.height;
+				Diligent::ITextureView *have = nullptr;
+				if (!DescribeMaterialTexture(m, have)) continue;
+				if (kept != k) batch[kept] = std::move(m);
+				kept++;
+			}
+			batch.resize(kept);
 		});
 		const int64_t t1 = zx::telemetry::NowNs();
 		std::vector<DeviceTextureAsk> made;
@@ -407,13 +444,10 @@ static void MakeMaterials(const std::vector<MaterialAsk> &asks)
 		CreateDeviceTextures(made);
 		const int64_t t2 = zx::telemetry::NowNs();
 		for (MaterialMake &m : batch) FinishMaterial(m);
-		pixelsNs += t1 - t0;
-		createNs += t2 - t1;
-		sendNs += zx::telemetry::NowNs() - t2;
+		times.pixelsNs += t1 - t0;
+		times.createNs += t2 - t1;
+		times.sendNs += zx::telemetry::NowNs() - t2;
 	}
-	ZX_COUNT("load/precache_pixels", "ms", pixelsNs / 1e6);
-	ZX_COUNT("load/precache_create", "ms", createNs / 1e6);
-	ZX_COUNT("load/precache_send", "ms", sendNs / 1e6);
 }
 
 // [rc4l] What TexMan.PrecacheLevel marked, waiting for the level's set-up, which comes after it.
@@ -443,33 +477,47 @@ void PrecacheQueuedMaterials()
 	const size_t budget = ComputePrecacheBudget(dev->GetDeviceInfo().Type == Diligent::RENDER_DEVICE_TYPE_WEBGPU);
 	size_t spent = 0;
 	int made = 0, skipped = 0;
+	PrecacheTimes times;
 	std::vector<MaterialAsk> asks;
 	const std::vector<PrecacheEntry> entries = ComputePrecacheQueueTake(g_precache);
-	// [Doruk-Aksoy] The pixels each sprite material still to be made trims its borders from, decoded ahead.
-	std::vector<const void *> trims(entries.size(), NULL);
+	// [Doruk-Aksoy] Each entry's picture when a material of it is still to be made or sent, decoded once for both: a sprite's trim reads it as its material is made, then its pixels.
+	std::vector<const void *> sources(entries.size(), NULL);
 	const std::vector<int> untranslated(entries.size(), 0);
 	for (size_t i = 0; i < entries.size(); i++)
 	{
-		zx::materials::MaterialRef have = NULL;
-		if (ComputePrecacheAsk(entries[i].hits, mode).expanded && !zx::materials::MaterialIfMade(entries[i].texture, true, have)) trims[i] = zx::materials::TexturePixelSource(entries[i].texture, true);
-	}
-	zx::materials::ForEachDecodedAhead(trims.data(), untranslated.data(), entries.size(), kAheadBytes, [&](size_t i) {
-		const PrecacheEntry &e = entries[i];
-		const PrecacheAsk ask = ComputePrecacheAsk(e.hits, mode);
-		for (int expand = 0; expand < 2; expand++)
+		const PrecacheAsk ask = ComputePrecacheAsk(entries[i].hits, mode);
+		for (int expand = 1; expand >= 0 && sources[i] == NULL; expand--)
 		{
+			zx::materials::MaterialRef have = NULL;
 			if (!(expand ? ask.expanded : ask.plain)) continue;
-			const void *mat = zx::materials::MaterialForTexture(e.texture, expand != 0);
-			zx::materials::MaterialInfo info;
-			if (mat == NULL || !zx::materials::DescribeMaterial(mat, info)) continue;
-			if (!ComputePrecacheSpend(spent, ComputeMaterialBytes(info.width, info.height, mips), budget)) { skipped++; continue; }
-			asks.push_back({ mat, 0 });
-			// [Doruk-Aksoy] Its brightmap, as GetBrightmapSRV asks for it.
-			const void *bm = zx::materials::MaterialBrightmap(mat);
-			if (bm != NULL && bm != mat) asks.push_back({ bm, 0 });
-			made++;
+			if (zx::materials::MaterialIfMade(entries[i].texture, expand != 0, have) && (have == NULL || zx::hwrender::ComputeMaterialIndexFind(g_textureIndex, have, 0) >= 0)) continue;
+			sources[i] = zx::materials::TexturePixelSource(entries[i].texture, expand != 0);
 		}
+	}
+	zx::materials::ForEachWindowDecodedAhead(sources.data(), untranslated.data(), entries.size(), kAheadBytes, [&](size_t begin, size_t end) {
+		asks.clear();
+		for (size_t i = begin; i < end; i++)
+		{
+			const PrecacheEntry &e = entries[i];
+			const PrecacheAsk ask = ComputePrecacheAsk(e.hits, mode);
+			for (int expand = 0; expand < 2; expand++)
+			{
+				if (!(expand ? ask.expanded : ask.plain)) continue;
+				const void *mat = zx::materials::MaterialForTexture(e.texture, expand != 0);
+				zx::materials::MaterialInfo info;
+				if (mat == NULL || !zx::materials::DescribeMaterial(mat, info)) continue;
+				if (!ComputePrecacheSpend(spent, ComputeMaterialBytes(info.width, info.height, mips), budget)) { skipped++; continue; }
+				asks.push_back({ mat, 0 });
+				// [Doruk-Aksoy] Its brightmap, as GetBrightmapSRV asks for it.
+				const void *bm = zx::materials::MaterialBrightmap(mat);
+				if (bm != NULL && bm != mat) asks.push_back({ bm, 0 });
+				made++;
+			}
+		}
+		// [Doruk-Aksoy] Made while the window's pictures are held, its brightmaps decoded in windows of their own.
+		MakeMaterials(asks, times);
 	});
+	asks.clear();
 	// [rc4l] A decal's graphic as a wall mark asks for it, and as a floor mark does when that differs.
 	for (const DecalPrecache &d : ComputePrecacheQueueTakeDecals(g_precache))
 	{
@@ -482,7 +530,10 @@ void PrecacheQueuedMaterials()
 		if (pass != d.translation) asks.push_back({ mat, pass });
 		made++;
 	}
-	MakeMaterials(asks);
+	MakeMaterials(asks, times);
+	ZX_COUNT("load/precache_pixels", "ms", times.pixelsNs / 1e6);
+	ZX_COUNT("load/precache_create", "ms", times.createNs / 1e6);
+	ZX_COUNT("load/precache_send", "ms", times.sendNs / 1e6);
 	ZX_COUNT("load/precached_textures", "textures", made);
 	const double ms = (zx::telemetry::NowNs() - started) / 1e6, mb = spent / (1024.0 * 1024.0);
 	if (skipped > 0) zx::hwrender::DgReport("vulkan: %d marked textures (%.1f MB) made ahead in %.0f ms, %d left to load as drawn past the %u MB budget\n", made, mb, ms, skipped, (unsigned)(budget >> 20));

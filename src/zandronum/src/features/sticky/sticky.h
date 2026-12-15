@@ -98,6 +98,9 @@ void SendToJoiner(int client);
 // [MGOOOOOO] On a snapshot client, the place and last place to draw the mirror of copy (its legacy copy) at when it is stuck to this client's own body; false leaves them as they are.
 bool MirrorPose(const AActor *copy, fixed_t pos[3], fixed_t prev[3]);
 
+// [Doruk-Aksoy] On a client once a fill's mirrors are posed: each stuck actor drawn as itself onto its host's pose as drawn (ComputeDrawnHost), so a client's own effect on a mirrored host is drawn on it, not a tic behind.
+void FollowDrawnHosts();
+
 // [MGOOOOOO] The alpha a camera sees it at: its own, times its StickHostAlpha when it is stuck to that camera's body.
 fixed_t ViewerAlpha(const AActor *mo, const AActor *camera);
 

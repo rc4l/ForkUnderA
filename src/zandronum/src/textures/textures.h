@@ -241,10 +241,12 @@ public:
 	virtual int ReadAheadLump() const { return -1; }
 	// [Doruk-Aksoy] Takes `source` (the whole of ReadAheadLump, NULL where it was not read) or reads the picture's file on the calling thread for DecodeAhead, true when it has one; only a PNG reads ahead.
 	virtual bool ReadAhead(std::vector<unsigned char> *source = NULL) { return false; }
-	// [Doruk-Aksoy] Decodes what ReadAhead read, on any thread, for the next CopyTrueColorPixels to take.
+	// [Doruk-Aksoy] Decodes what ReadAhead read, on any thread, for every CopyTrueColorPixels until DropAhead.
 	virtual void DecodeAhead() {}
-	// [Doruk-Aksoy] Frees a decode CopyTrueColorPixels did not take.
+	// [Doruk-Aksoy] Frees what ReadAhead and DecodeAhead hold.
 	virtual void DropAhead() {}
+	// [Doruk-Aksoy] True when DecodeAhead's picture waits, so the next CopyTrueColorPixels reads no file and may run on any thread.
+	virtual bool DecodedAhead() const { return false; }
 	int CopyTrueColorTranslated(FBitmap *bmp, int x, int y, int rotate, FRemapTable *remap, FCopyInfo *inf = NULL);
 	virtual bool UseBasePalette();
 	virtual int GetSourceLump() { return SourceLump; }

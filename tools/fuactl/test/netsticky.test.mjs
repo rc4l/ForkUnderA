@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CONFIGS, readsMirrors, judgeCopy, judgeWalking, judgeViewAlpha, VIEW_ALPHA } from "../scenarios/netsticky.mjs";
+import { CONFIGS, readsMirrors, judgeCopy, judgeWalking, judgeViewAlpha, judgeRider, judgeServer, behavior, VIEW_ALPHA, RIDER_HEIGHT } from "../scenarios/netsticky.mjs";
 
 test("the configs are legacy, the snapshot at levels 2 and 3, and legacy at 100 ms of ping", () => {
   assert.deepEqual(CONFIGS.map((c) => [c.name, c.serverCvars.fua_snap, c.serverCvars.fua_snap_nolegacy]), [["legacy", 0, 0], ["snap", 1, 2], ["snap3", 1, 3], ["ping100", 0, 0]]);
@@ -33,4 +33,24 @@ test("the player's own view draws the drill at its StickHostAlpha, the observer'
   assert.deepEqual(judgeViewAlpha(clients, [drill({ valpha: VIEW_ALPHA }), drill()]), []);
   assert.deepEqual(judgeViewAlpha(clients, [drill(), drill()]), ["player player 0's own view draws its drill at 1, not 0.25"]);
   assert.deepEqual(judgeViewAlpha(clients, [drill({ valpha: VIEW_ALPHA }), []]), ["observer player 1 holds no drill"]);
+});
+
+test("a client's own rider passes on the walker it draws and fails a tic behind it", () => {
+  const drawn = [{ c: "ZXNetRider", x: 300, y: 256, z: RIDER_HEIGHT }, { c: "ZXNetRunner", x: 300, y: 256, z: 0, mirror: 1 }];
+  assert.deepEqual(judgeRider(drawn), []);
+  drawn[0].x = 296;
+  assert.match(judgeRider(drawn)[0], /^its rider is drawn \(-4\.0, 0\.0, 40\.0\) from the walker it draws, 4\.0 off/);
+  assert.deepEqual(judgeRider([drawn[1]]), ["holds no rider"]);
+  assert.deepEqual(judgeRider([drawn[0]]), ["holds no walker"]);
+});
+
+test("MAP07's server holds its walker and no rider", () => {
+  assert.deepEqual(judgeServer("MAP07", [{ c: "ZXNetRunner" }]), []);
+  assert.deepEqual(judgeServer("MAP07", [{ c: "ZXNetRunner" }, { c: "ZXNetRider" }]), ["the server holds a client-side rider"]);
+  assert.deepEqual(judgeServer("MAP07", []), ["the server holds no walker"]);
+});
+
+test("MAP07 carries its clientside rider script and no other map does", () => {
+  assert.ok(behavior("MAP07").includes(Buffer.from("ZXNetRider")));
+  assert.ok(!behavior("MAP01").includes(Buffer.from("ZXNetRider")));
 });
