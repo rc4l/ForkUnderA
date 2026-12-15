@@ -520,8 +520,9 @@ A pulse's or stealth fade's anchor, so an alpha `AActor::Tick` moves each tic se
   run, the pulse before the stealth fade as Tick tests them, and its visdir as that kind reads it.
 - `ComputeFadeAt`: the alpha and direction a number of tics after an anchor, the pulse to its
   first bounce and then by its 48-tic period, the stealth fade to its clamp, as Tick steps them.
-- `ComputeFadeTrack`: one tic of the server's track, the anchor kept while the alpha is where it
-  leads, a new one where the alpha moved since the tic before, and none where it held still.
+- `ComputeFadeTrack`: one capture of the server's track, the anchor kept while the alpha is where
+  it leads, a new one where the alpha moved since the capture before, however many tics a
+  catch-up put between them up to `kSnapFadeMoveGap` (35), and none where it held still.
 - `ComputeFadeWordAlpha`: the anchor's alpha while one is held, else the live one.
 - `ComputeFadeElapsed`: a mirror's tics since an anchor at the tic its animation is at, the
   mirror clock less the tics it is held behind, across the low word's wrap (ghostactor.md).

@@ -233,17 +233,25 @@ TEST(SnapshotFade, AFinishedFadeIsKept)
 	EXPECT_EQ(10, t.held.tic);
 }
 
-// [Kaori-Chani] A move across a missed tic is not a move, and a stealth actor at rest has none.
-TEST(SnapshotFade, AMoveNeedsTheTicBefore)
+// [Kaori-Chani] A move since the capture before anchors across a 3-tic catch-up, not past a second
+// apart, and a stealth actor at rest has none (c44d10b).
+TEST(SnapshotFade, AMoveSinceTheCaptureBeforeAnchorsAcrossACatchUp)
 {
 	SnapFadeTrack t = Track();
 	t.lastTic = 40;
 	t.lastAlpha = 0x8000;
-	ComputeFadeTrack(t, kSnapFadeStealth, -1, 0x7000, 42, 0);
+	ComputeFadeTrack(t, kSnapFadeStealth, -1, 0x7000, 43, 0);
+	EXPECT_EQ(kSnapFadeStealth, t.held.kind);
+	EXPECT_EQ(43, t.held.tic);
+	EXPECT_EQ(0x7000, t.held.alpha);
+	ComputeFadeTrack(t, kSnapFadeStealth, 0, 0x7000, 44, 0);
 	EXPECT_EQ(kSnapFadeNone, t.held.kind);
-	ComputeFadeTrack(t, kSnapFadeStealth, 0, 0x7000, 43, 0);
-	EXPECT_EQ(kSnapFadeNone, t.held.kind);
-	EXPECT_EQ(43, t.lastTic);
+	EXPECT_EQ(44, t.lastTic);
+	ComputeFadeTrack(t, kSnapFadeStealth, -1, 0x6000, 44 + kSnapFadeMoveGap + 1, 0);
+	EXPECT_EQ(kSnapFadeNone, t.held.kind) << "a move more than a second apart";
+	t.lastTic = 200;
+	ComputeFadeTrack(t, kSnapFadeStealth, -1, 0x5000, 199, 0);
+	EXPECT_EQ(kSnapFadeNone, t.held.kind) << "a capture before the last";
 }
 
 // [Kaori-Chani] No kind, or an alpha outside 0 to opaque, drops the anchor whatever it held.

@@ -86,7 +86,9 @@ void ComputeFadeAt(const SnapFade & f, int elapsed, int floor, int & alpha, int 
 
 void ComputeFadeTrack(SnapFadeTrack & t, int kind, int visdir, int alpha, int tic, int floor)
 {
-	const bool bMoved = (t.lastTic == tic - 1) && (alpha != t.lastAlpha);
+	// [Kaori-Chani] Since the capture before, however many tics a catch-up put between them.
+	const bool bMoved = (t.lastTic < tic) && (tic - t.lastTic <= kSnapFadeMoveGap)
+		&& (alpha != t.lastAlpha);
 	t.lastAlpha = alpha;
 	t.lastTic = tic;
 	const SnapFade none = { kSnapFadeNone, 0, 0, 0 };

@@ -29,6 +29,10 @@ constexpr int kSnapFadeStealthOut = 3 * 0x10000 / 35 / 2;
 constexpr int kSnapFadePulsePeriod =
 	2 * (kSnapFadeOpaque - kSnapFadePulseFloor) / kSnapFadePulseStep;
 
+// [Kaori-Chani] The most tics between two captures an alpha's change still counts as moving over,
+// as a catch-up runs several tics before one capture (c44d10b).
+constexpr int kSnapFadeMoveGap = 35;
+
 // [Kaori-Chani] What moves an actor's alpha: nothing, FX_VISIBILITYPULSE, or MF_STEALTH.
 enum SnapFadeKind { kSnapFadeNone = 0, kSnapFadePulse, kSnapFadeStealth };
 
@@ -59,8 +63,8 @@ int ComputeFadeDir(int kind, int visdir);
 // `floor` being the stealth fade's (StealthAlpha); the anchor's own before it.
 void ComputeFadeAt(const SnapFade & f, int elapsed, int floor, int & alpha, int & dir);
 
-// [Kaori-Chani] One tic of the server's track: the anchor kept while the alpha is where it leads,
-// a new one where the alpha moved since the tic before, else none, as on a frozen level.
+// [Kaori-Chani] One capture of the server's track: the anchor kept while the alpha is where it
+// leads, a new one where it moved since the capture before, else none, as on a frozen level.
 void ComputeFadeTrack(SnapFadeTrack & t, int kind, int visdir, int alpha, int tic, int floor);
 
 // [Kaori-Chani] The alpha the render word carries: a held anchor's, else the live one.

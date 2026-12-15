@@ -2737,6 +2737,10 @@ run instead, with the bit latched between separate thresholds, cut class changes
 were extrapolated across a turn rather than stepped through it. Chatter at the threshold is the
 cheaper artefact.
 
+**The straight and gravity runs count captures, not tics**, and the capture runs once per
+`SERVER_Tick`, so under a catch-up a run grows a capture at a time and the gravity test's second
+difference breaks across uneven gaps; both only clear bits, costing bytes, and stand until step 7.
+
 #### Two shipping desyncs, both silent, both found by a four-bit checksum
 
 v12 hashes the entity's full post-decode state - every field, INCLUDING those the record did not
