@@ -445,8 +445,8 @@ static void snap_StampAges(const AActor* pActor, SnapEntityState& out)
 		t.qstate = out.qstate;
 		t.stateTic = gametic;
 	}
-	out.appearAge = TicAge(gametic, t.stateTic, SNAP_APPEAR_AGE_MASK);
-	out.spawnAge = TicAge(gametic, t.spawnTic, 255);
+	out.appearAge = AppearAgeSent(gametic, t.stateTic, out.qtics);
+	out.spawnAge = SpawnAgeSent(gametic, t.spawnTic);
 }
 // [Kaori-Chani] The wire's kinds and alpha ceiling are fade_compute.h's.
 typedef char snap_assert_fade_wire[((SNAP_FADE_KIND_MAX == kSnapFadeStealth)

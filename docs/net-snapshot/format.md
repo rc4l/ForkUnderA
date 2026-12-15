@@ -59,8 +59,10 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   clamps its remainder too. A reader that meets the bit on any other record stops, since the parse
   would misalign.
 - An enter's spawn age (within v42) follows the remainders: one byte, the tics from its actor's
-  spawn to the snapshot carrying it, at most 255 (`TicAge`), sent only where it is nonzero
-  (`CarriesSpawnAge`) under `SNAPGRP_SPAWNAGE`, which like EXACTVEL is not a group. A new
+  spawn to the snapshot carrying it, sent under `SNAPGRP_SPAWNAGE` (`CarriesSpawnAge`), which
+  like EXACTVEL is not a group, only from 1 to `SNAP_SPAWNAGE_HORIZON` (35) tics
+  (`SpawnAgeSent`), past which no replay could use it, so an older actor's enter pays
+  nothing. A new
   mirror replays its actor's life from it ([ghostactor.md](ghostactor.md)). A reader that meets
   the bit off an enter stops.
 - HEALTH, after RENDER, is the actor's health less its class base (`HealthBase`, the class's
@@ -124,7 +126,8 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   `[1aaaaaaa]`, qtics, then the 16-bit `qstate`. Nearly every record is narrow; qtics is what forces
   the wide form, often enough in some scenes that it is a real path. Within v42 the wide form's
   low 7 bits are the record's age (`SNAP_APPEAR_AGE_MASK`): the tics since the server entered
-  the state, 0 for a record sent on the tic it changed, at most 127, so a late record goes wide
+  the state, 0 for a record sent on the tic it changed, at most 127 and at most 254 less
+  qtics (`TicAge`, `AppearAgeSent`), so a late record goes wide
   and an on-time one is written as before; v41's wide first byte was the flag alone, so an
   older stream reads 0. The server sends qtics as it is at the snapshot, and the reader adds
   the age back (`StampAppearTics`), so qtics is the state's tics at its entry either way.

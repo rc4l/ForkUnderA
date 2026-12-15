@@ -2883,6 +2883,26 @@ inline BYTE TicAge(int now, int at, int cap)
 	return (BYTE)((age < 0) ? 0 : ((age > cap) ? cap : age));
 }
 
+// [Kaori-Chani] The tics past its spawn a server still sends an enter's spawn age, a second,
+// past ComputeMsSpawnReplay's reach: SNAP_MS_CATCHUP past a frame's 8-tic clamp (c44d8).
+static const int SNAP_SPAWNAGE_HORIZON = 35;
+
+// [Kaori-Chani] The spawn age a server sends, none for an actor spawned on the tic or past the
+// horizon, which no replay could use, so its enter carries no byte for it (c44d8).
+inline BYTE SpawnAgeSent(int now, int spawnTic)
+{
+	const int age = now - spawnTic;
+	return ((age > 0) && (age <= SNAP_SPAWNAGE_HORIZON)) ? (BYTE)age : (BYTE)0;
+}
+
+// [Kaori-Chani] The APPEAR age a server sends, held so the qtics a reader adds it to stays a stay
+// under the 255 sentinel, as a state past 254 tics would otherwise end early (c44d8).
+inline BYTE AppearAgeSent(int now, int stateTic, BYTE qtics)
+{
+	const BYTE age = TicAge(now, stateTic, SNAP_APPEAR_AGE_MASK);
+	return ((qtics != 255) && (qtics + age > 254)) ? (BYTE)(254 - qtics) : age;
+}
+
 // [Kaori-Chani] A late APPEAR's tics as at the tic its age stamps, which an on-time record carries,
 // so a reader ages them from its entry as it does every record's (v42).
 inline void StampAppearTics(SnapEntityState& st, DWORD mask)

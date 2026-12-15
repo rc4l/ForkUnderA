@@ -14,6 +14,7 @@
 
 #include "format.h"
 #include "record.h"		// CsnapStreamVersion
+#include "computation/anim_compute.h"	// SNAP_MS_CATCHUP
 #include <gtest/gtest.h>
 
 #include <string.h>
@@ -3958,4 +3959,38 @@ TEST(SnapshotFormat, TheRiddenBitIsANonPlayersOwn)
 	const BYTE plain = StateChecksum(e);
 	e.misc = SNAPMISC_RIDDEN;
 	EXPECT_NE(plain, StateChecksum(e));
+}
+
+// [Kaori-Chani] A spawn age goes only within the horizon a replay can use, which covers the
+// replay's reach past a frame's 8-tic clamp, so an older actor's enter carries none (c44d8).
+TEST(SnapshotFormat, ASpawnAgeIsSentOnlyWithinTheReplaysHorizon)
+{
+	EXPECT_LE(SNAP_MS_CATCHUP + 8, SNAP_SPAWNAGE_HORIZON);
+	EXPECT_EQ(9, (int)SpawnAgeSent(109, 100));
+	EXPECT_EQ(SNAP_SPAWNAGE_HORIZON, (int)SpawnAgeSent(100 + SNAP_SPAWNAGE_HORIZON, 100));
+	EXPECT_EQ(0, (int)SpawnAgeSent(101 + SNAP_SPAWNAGE_HORIZON, 100)) << "past the horizon";
+	EXPECT_EQ(0, (int)SpawnAgeSent(5000, 100)) << "a joiner's long-placed thing";
+	EXPECT_EQ(0, (int)SpawnAgeSent(100, 100)) << "spawned on the tic";
+	EXPECT_EQ(0, (int)SpawnAgeSent(99, 100)) << "ahead";
+	SnapEntityState e;
+	memset(&e, 0, sizeof(e));
+	e.spawnAge = SpawnAgeSent(5000, 100);
+	EXPECT_FALSE(CarriesSpawnAge((DWORD)(SNAPGRP_ENTER | SNAPGRP_POS), e)) << "no byte";
+}
+
+// [Kaori-Chani] An APPEAR age is held so the reader's qtics plus it stays a stay under the
+// sentinel, as netjumpdraw's 350-tic See would end early, and a sentinel's goes whole (c44d8).
+TEST(SnapshotFormat, AnAppearAgeKeepsItsTicsUnderTheSentinel)
+{
+	EXPECT_EQ(3, (int)AppearAgeSent(880, 877, 4));
+	EXPECT_EQ(127, (int)AppearAgeSent(1000, 0, 4)) << "the byte's cap";
+	EXPECT_EQ(4, (int)AppearAgeSent(600, 500, 250)) << "a long state's age held";
+	EXPECT_EQ(0, (int)AppearAgeSent(600, 500, 254));
+	EXPECT_EQ(100, (int)AppearAgeSent(600, 500, 255)) << "the sentinel takes no age";
+	SnapEntityState st;
+	memset(&st, 0, sizeof(st));
+	st.qtics = 250;
+	st.appearAge = AppearAgeSent(600, 500, st.qtics);
+	StampAppearTics(st, SNAPGRP_APPEAR);
+	EXPECT_EQ(254, (int)st.qtics) << "its stay at its stamped entry, unclamped";
 }
