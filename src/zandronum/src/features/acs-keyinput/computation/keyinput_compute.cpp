@@ -95,8 +95,8 @@ int ComputeGuiKey(int code)
 	// [Doruk-Aksoy] Letters and digits by their keyboard rows, as DirectInput numbers them.
 	static const char *const kRows[] = { "1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM" };
 	static const int kRowStart[] = { 0x02, 0x10, 0x1E, 0x2C };
-	if (code > kGuiModKeyBase && code < kGuiModKeyBase + kNumKeys)
-		return ComputeModifierBit(code - kGuiModKeyBase) != 0 ? code - kGuiModKeyBase : 0;
+	if (code > kGuiKeyBase && code < kGuiKeyBase + kNumKeys)
+		return code - kGuiKeyBase;
 	const int upper = std::toupper(static_cast<unsigned char>(code & 0xFF));
 	if (code > 0 && code < 128)
 	{
@@ -237,6 +237,21 @@ int ComputeWinModifierKey(int vk, int scan, bool extended)
 	case 0xA5: return kRAlt;
 	default: return 0;
 	}
+}
+
+int ComputeWinKey(int vk, int scan, bool extended)
+{
+	const int modifier = ComputeWinModifierKey(vk, scan, extended);
+	if (modifier != 0)
+		return modifier;
+	// [Doruk-Aksoy] Pause and Num Lock both send scan code 0x45, Num Lock with the extended bit: VK_PAUSE is DIK_PAUSE, VK_NUMLOCK DIK_NUMLOCK.
+	if (vk == 0x13)
+		return 0xC5;
+	if (vk == 0x90)
+		return 0x45;
+	if (scan <= 0 || scan > 0x7F)
+		return 0;
+	return extended ? scan | 0x80 : scan;
 }
 
 int ComputeSdlModifierKey(int scancode)

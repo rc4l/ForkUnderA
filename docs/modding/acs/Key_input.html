@@ -233,8 +233,9 @@ during a level: an intermission's keys stay the player's.</li>
 turning; nothing the player has bound happens.</p>
 <ul>
 <li><strong>Typing arrives as it would in the console:</strong> <code>FUA_KEY_CHAR</code> carries each typed character, shift and the
-keyboard layout already applied, and a held key sends <code>FUA_KEY_REPEAT</code>. Key events still carry their key codes,
-and <code>FUA_KEV_MODS</code> says which of <code>FUA_MOD_SHIFT</code>, <code>FUA_MOD_CTRL</code>, <code>FUA_MOD_ALT</code> and
+keyboard layout already applied, and a held key sends <code>FUA_KEY_REPEAT</code>. Key events still carry the key codes
+the bindings use, so a key bound to a command matches <code>fua_KeyForCommand</code>: the numpad's keys come apart from the
+digits (<code>"kp5"</code>, not <code>"5"</code>), and Insert, Pause and Num Lock come too. Their <code>FUA_KEV_MODS</code> says which of <code>FUA_MOD_SHIFT</code>, <code>FUA_MOD_CTRL</code>, <code>FUA_MOD_ALT</code> and
 <code>FUA_MOD_META</code> were down.</li>
 <li><strong><code>FUA_UI_MOUSE</code> shows the cursor.</strong> Mouse buttons and the wheel come as keys (<code>"mouse1"</code>,
 <code>"mwheelup"</code>), every event carries the cursor in <code>FUA_KEV_X</code> and <code>FUA_KEV_Y</code>, and moves come as

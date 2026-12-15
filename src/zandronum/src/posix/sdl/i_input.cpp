@@ -451,8 +451,9 @@ void MessagePump (const SDL_Event &sev)
 				DownState[scan] = 0;
 			}
 
-			// [Doruk-Aksoy] Shift, Ctrl and Alt have no GUI key, so only a script's UI mode that asked for them gets them, left and right apart.
-			if (zx::keyinput::PostModifierKey(zx::keyinput::ComputeSdlModifierKey(scan), event.subtype, event.data3))
+			// [Doruk-Aksoy] A script's UI mode takes each key by its own code, Shift, Ctrl and Alt (left and right apart) only when it asked for them.
+			const int uiModifier = zx::keyinput::ComputeSdlModifierKey(scan);
+			if (zx::keyinput::PostUiKey(uiModifier != 0 ? uiModifier : ScancodeToDIK[scan], event.subtype, event.data3))
 			{
 				break;
 			}

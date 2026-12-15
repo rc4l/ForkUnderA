@@ -432,7 +432,8 @@ void ProcessKeyboardEventInMenu(NSEvent* theEvent)
 			break;
 	}
 
-	if (event.data1 < 128)
+	// [Doruk-Aksoy] A script's UI mode takes the key by its own code, as Windows and SDL send it; the typed character still follows.
+	if (!zx::keyinput::PostUiKey(KEYCODE_TO_DIK[keyCode], event.subtype, event.data3) && event.data1 < 128)
 	{
 		event.data1 = toupper(event.data1);
 
@@ -620,7 +621,7 @@ void ProcessKeyboardFlagsEvent(NSEvent* theEvent)
 	// [Doruk-Aksoy] A script's UI mode takes modifiers as GUI keys, as Windows and SDL send them, never raw to the bindings; Cocoa tells no side apart, so they come as the left keys.
 	if (GUICapture && zx::keyinput::WantsGui())
 	{
-		zx::keyinput::PostModifierKey(event.data1, EV_KeyDown == event.type ? EV_GUI_KeyDown : EV_GUI_KeyUp, ModifierFlagsToGUIKeyModifiers(theEvent));
+		zx::keyinput::PostUiKey(event.data1, EV_KeyDown == event.type ? EV_GUI_KeyDown : EV_GUI_KeyUp, ModifierFlagsToGUIKeyModifiers(theEvent));
 		// [Doruk-Aksoy] Ups still go raw, as Windows lets them through, so a binding held from before the mode lets go.
 		if (EV_KeyDown == event.type)
 		{

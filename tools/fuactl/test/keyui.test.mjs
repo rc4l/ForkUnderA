@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FN, GKM, MODKEY_EVENTS, MODKEY_MODES, ONE, OFFLINE_EVENTS, SCRIPTS, SIDES, UI, WM, buildKeyUiPk3, keyMessage, cursorScript, offlineFaults, onlineFaults, serverScript, uiScript, watchScript } from "../scenarios/keyui.mjs";
+import { CHAR_5, FN, GKM, INSERT, KP5, MODKEY_EVENTS, VK, MODKEY_MODES, ONE, OFFLINE_EVENTS, SCRIPTS, SIDES, UI, WM, buildKeyUiPk3, keyMessage, cursorScript, offlineFaults, onlineFaults, serverScript, uiScript, watchScript } from "../scenarios/keyui.mjs";
 import { REQUEST_SCRIPT_PUKE } from "../scenarios/keyinput.mjs";
 import { PCD } from "../src/acs.mjs";
 
@@ -23,7 +23,7 @@ test("the offline readings pass only as UI mode behaves", () => {
 
 test("the modifier keys pass only with the flag's events and the mode read back", () => {
   const text = [...OFFLINE_EVENTS, ...MODKEY_EVENTS].map((e) => `kev ${e}`).join("\n") + "\n" + ["0", "3", ...MODKEY_MODES].map((m) => `ui ${m}`).join("\n")
-    + `\ncur 0 ${ONE} 1\nsrv 0 0\ngot ${"j".charCodeAt(0)}`;
+    + `\ncur 0 ${ONE} 1\nsrv 0 0\ngot ${"j".charCodeAt(0)}\ngot ${CHAR_5}`;
   assert.deepEqual(offlineFaults(text, true), []);
   assert.deepEqual(MODKEY_MODES, ["0", "1", "5", "5"]);
   // [Doruk-Aksoy] A build without the flag sends no modifier on its own and reads the mode back without it.
@@ -62,4 +62,11 @@ test("the scripts call the UI functions and RequestScriptPuke", () => {
   assert.equal(SCRIPTS.got, 5);
   assert.equal(UI.keys | UI.mouse, 3);
   assert.equal(UI.modKeys, 4);
+});
+
+test("the numpad's 5 and Insert come by their own codes, not the digit row's", () => {
+  const keys = MODKEY_EVENTS.map((e) => Number(e.split(" ")[1]));
+  assert.ok(keys.includes(KP5) && keys.includes(INSERT));
+  assert.ok(!keys.includes(0x06));
+  assert.deepEqual(keyMessage(VK.numpad5, KP5), [WM.keyDown, 0x65, 0x4c0001]);
 });

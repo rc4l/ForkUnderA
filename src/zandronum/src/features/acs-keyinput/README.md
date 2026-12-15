@@ -37,7 +37,10 @@ reach only the script, so the player stands still and the view stops turning. Ev
   A key's up goes where its down went, so capture turned on or off while a key is held never leaves a binding
   stuck. Each level's setup turns capture off.
 - Captured keys still reach scripts; they never reach the bindings, the automap or the status bar.
-- In a UI mode, GUI keys are turned back into the key codes the raw stream uses (`ComputeGuiKey`), mouse buttons
+- In a UI mode each key comes by the code the raw stream and the bindings use: the platform posts it as a GUI key
+  past `kGuiKeyBase` (`PostUiKey`; Windows reads it from the scan code, `ComputeWinKey`), so the numpad's keys come
+  apart from the digits and Insert, Pause and Num Lock come at all. Other GUI keys are turned back into those codes
+  (`ComputeGuiKey`), mouse buttons
   and the wheel into their keys, and moves fold together so they cannot fill a tic; without `FUA_UI_MOUSE` the mouse reaches no one, as Windows
   already sends nothing for it. Escape and the console's key go
   on to the menu and bindings as raw keys, so the menu and console still open; the mode waits under them. Turning
@@ -45,7 +48,7 @@ reach only the script, so the player stands still and the view stops turning. Ev
 - With `FUA_UI_MODKEYS`, Shift, Ctrl and Alt on their own come as `FUA_KEY_DOWN` and `FUA_KEY_UP`, `FUA_KEV_KEY`
   the key `fua_KeyFromName` gives for `"shift"`, `"rshift"`, `"ctrl"`, `"rctrl"`, `"alt"` or `"ralt"`, and
   `FUA_KEV_MODS` the state after the change. Their auto-repeats are dropped. The platform sends them as GUI keys
-  (`PostModifierKey`, codes past `kGuiModKeyBase`) only while such a mode wants the keys, so the engine's menus,
+  (`PostUiKey`, codes past `kGuiKeyBase`) only while such a mode wants the keys, so the engine's menus,
   console and chat never see them. AltGr comes as left Ctrl with right Alt; Cocoa reports the left keys only.
   Dropping the flag, the window losing focus (Alt+Tab), and everything that lets go of held keys above let go
   of them too.
@@ -75,10 +78,11 @@ A `FUA_UI_MOUSE` mode's own pointer (`computation/uicursor_compute`, `uicursor.c
 - `win32/i_input.cpp`, `posix/sdl/i_input.cpp`, `posix/cocoa/i_input.mm` `I_CheckGUICapture`: `WantsGui` turns GUI
   capture on (win32 also lets go of held mouse buttons, whose ups it would swallow).
 - `win32/i_input.cpp` `GUIWndProcHook`, `posix/sdl/i_input.cpp` `MessagePump`, `posix/cocoa/i_input.mm`
-  `ProcessKeyboardFlagsEvent`: `PostModifierKey` for Shift, Ctrl and Alt in a GUI capture.
+  `ProcessKeyboardEventInMenu` and `ProcessKeyboardFlagsEvent`: `PostUiKey` for each key in a GUI capture.
 - `mcp_rpc.cpp` `input.event`: `data3`, a GUI event's `GKM_` bits.
 - `win32/i_system.cpp`, `posix/sdl/i_system.cpp`, `posix/cocoa/i_video.mm`: `I_CreateUiCursor`, `I_DestroyUiCursor`,
-  `I_ShowUiCursor`; win32's `WM_SETCURSOR` and `SetCursorState` show it through `I_WindowCursor`.
+  `I_ShowUiCursor`; win32's `WM_SETCURSOR` and `SetCursorState` show it through `I_WindowCursor`, and `I_ShowUiCursor`
+  sets it only while `CursorState` shows the cursor.
 - `win32/i_mouse.cpp` `I_CheckNativeMouse`, the SDL and Cocoa native-mouse checks: `NativeMouseGui` and `WantsCursor`
   keep the mouse grabbed in a UI mode unless it asked for the cursor; `features/mouse-capture` takes `scriptCursor`.
 - `menu/menu.cpp` `M_Responder`: a left click opens the menu only when no UI mode holds the mouse.
