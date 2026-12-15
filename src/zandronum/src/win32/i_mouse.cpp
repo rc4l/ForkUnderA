@@ -188,7 +188,7 @@ static void SetCursorState(bool visible)
 	{
 		if (CursorState)
 		{
-			SetCursor((HCURSOR)(intptr_t)GetClassLongPtr(Window, GCLP_HCURSOR));
+			SetCursor((HCURSOR)I_WindowCursor());   // [Doruk-Aksoy] a script UI mode's pointer, else the class cursor
 		}
 		else
 		{

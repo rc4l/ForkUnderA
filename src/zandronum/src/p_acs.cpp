@@ -6147,6 +6147,8 @@ enum EACSFunctions
 	ACSF_fua_KeyForCommand,				// (str command [, int nth])
 	ACSF_fua_SetUiMode,					// (int flags)
 	ACSF_fua_UiCursor,					// (int axis)
+	ACSF_fua_SetUiCursorFrame,			// (int index, str texture, int tics)
+	ACSF_fua_SetUiCursor,				// (int frames, fixed height, int hotx, int hoty)
 };
 
 static_assert(ACSF_fua_SetShaderEnabled == zx::acsshaders::kSetShaderEnabled && ACSF_fua_SetShaderUniform1i == zx::acsshaders::kSetShaderUniform1i, "the fua_ shader functions keep their numbers");
@@ -6175,7 +6177,8 @@ static_assert(ACSF_CheckSolidFooting == zx::acsqz::kCheckSolidFooting && ACSF_Ge
 static_assert(ACSF_fua_KeyEventCount == zx::keyinput::kKeyEventCount && ACSF_fua_KeyEvent == zx::keyinput::kKeyEvent && ACSF_fua_KeyHeld == zx::keyinput::kKeyHeld
 	&& ACSF_fua_CaptureKeys == zx::keyinput::kCaptureKeys && ACSF_fua_CaptureKey == zx::keyinput::kCaptureKey && ACSF_fua_KeyName == zx::keyinput::kKeyName
 	&& ACSF_fua_KeyFromName == zx::keyinput::kKeyFromName && ACSF_fua_KeyForCommand == zx::keyinput::kKeyForCommand
-	&& ACSF_fua_SetUiMode == zx::keyinput::kSetUiMode && ACSF_fua_UiCursor == zx::keyinput::kUiCursor, "the fua_ key functions keep their numbers");
+	&& ACSF_fua_SetUiMode == zx::keyinput::kSetUiMode && ACSF_fua_UiCursor == zx::keyinput::kUiCursor
+	&& ACSF_fua_SetUiCursorFrame == zx::keyinput::kSetUiCursorFrame && ACSF_fua_SetUiCursor == zx::keyinput::kSetUiCursor, "the fua_ key functions keep their numbers");
 static_assert(ACSF_GetMaxInventory == zx::acsparity::kGetMaxInventory && ACSF_SetSectorDamage == zx::acsparity::kSetSectorDamage && ACSF_SetSectorTerrain == zx::acsparity::kSetSectorTerrain && ACSF_SpawnParticle == zx::acsparity::kSpawnParticle && ACSF_CheckProximity == zx::acsparity::kCheckProximity && ACSF_CheckActorState == zx::acsparity::kCheckActorState
 	&& ACSF_GetActorFloorTerrain == zx::acsparity::kGetActorFloorTerrain && ACSF_Ceil == zx::acsparity::kCeil && ACSF_SetActivatorByNetID == zx::acsparity::kSetActivatorByNetID
 	&& ACSF_GetLineY == zx::acsparity::kGetLineY && ACSF_SetActorFlag == zx::acsparity::kSetActorFlag && ACSF_SetTranslation == zx::acsparity::kSetTranslation && ACSF_SetTeamScore == zx::acsparity::kSetTeamScore
@@ -7728,6 +7731,12 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 		case ACSF_fua_SetUiMode:
 		case ACSF_fua_UiCursor:
 			return zx::keyinput::CallKeyFunction( funcIndex, fua_clientside, reinterpret_cast<const int *>( args ), argCount );
+
+		// [Doruk-Aksoy] A UI mode's own pointer, on the machine running the script.
+		case ACSF_fua_SetUiCursorFrame:
+		case ACSF_fua_SetUiCursor:
+			return zx::keyinput::CallUiCursorFunction( funcIndex, fua_clientside, reinterpret_cast<const int *>( args ), argCount,
+				funcIndex == ACSF_fua_SetUiCursorFrame && argCount > 1 ? FBehavior::StaticLookupString( args[1] ) : NULL );
 
 		case ACSF_fua_KeyName:
 			return GlobalACSStrings.AddString( zx::keyinput::KeyName( args[0] ).c_str( ));

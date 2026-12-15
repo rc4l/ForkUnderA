@@ -16,6 +16,8 @@ the server with `RequestScriptPuke`, as a UZDoom handler sends a network event.
 | `fua_KeyForCommand(command [, nth])` | 24137 | the first (or second, `nth` 1) key bound to a command, 0 for none |
 | `fua_SetUiMode(flags)` | 24138 | `FUA_UI_OFF` 0, `FUA_UI_KEYS` 1, with `FUA_UI_MOUSE` 2 and `FUA_UI_MODKEYS` 4; returns the mode before |
 | `fua_UiCursor(axis)` | 24139 | the cursor's x (0) or y (1) as this tic saw it, fixed 0.0 to 1.0 across the screen |
+| `fua_SetUiCursorFrame(index, texture, tics)` | 24140 | lists frame 0-15 of the mode's own pointer, `tics` at 35 a second (0 ends the list); 1 when stored |
+| `fua_SetUiCursor(frames, height, hotx, hoty)` | 24141 | applies the first `frames` listed, `height` (fixed) the fraction of the screen's height the image fills, 0 its own size; 0 frames gives the engine's pointer back; returns the frames applied |
 
 A UI mode is UZDoom's `IsUiProcessor` (and `RequireMouse` with `FUA_UI_MOUSE`): the platform sends GUI events, which
 reach only the script, so the player stands still and the view stops turning. Events then also come as
@@ -50,19 +52,33 @@ reach only the script, so the player stands still and the view stops turning. Ev
 - An older build keeps only the bits it knows, so a script tells whether `FUA_UI_MODKEYS` was taken from a
   second `fua_SetUiMode` call: the mode before it returns includes 4 only on a build that has the flag.
 
+A `FUA_UI_MOUSE` mode's own pointer (`computation/uicursor_compute`, `uicursor.cpp`):
+
+- Each frame's texture is scaled nearest to its size on screen, the longest side at most 128 pixels, the hot spot
+  with it, and becomes an OS cursor once when applied or when the screen's height changes, never each frame;
+  truecolour with alpha (Windows `CreateIconIndirect` from a 32-bit DIB, an SDL colour cursor, an `NSCursor`).
+- It animates on real time at 35 tics a second, so also while the game is paused, and swaps the built cursors.
+- It shows only while its mode holds the cursor and the window has focus: the menu, console or chat over the mode,
+  focus leaving, or the mode ending or dropping `FUA_UI_MOUSE` bring the engine's pointer back at once (`vid_cursor`'s,
+  never written). The mode ending frees them; a level's setup ends the mode.
+- A texture no wad has leaves the engine's pointer, with one console warning each apply. `fua_uicursor` (diagnostics
+  builds) prints "uicursor shown frame frames width height".
+
 ## In-engine hooks
 
 - `g_game.cpp` `G_Responder`: `OfferEvent` before the player, status bar, automap and bindings responders.
-- `d_main.cpp` `D_ProcessEvents`: `NoteGameHasKeys`, which also passes on whether the window has focus.
+- `d_main.cpp` `D_ProcessEvents`: `NoteGameHasKeys`, which also passes on whether the window has focus and updates the script's pointer.
 - `p_tick.cpp` `P_Ticker`: `TakeForTic`, past the pause check, off the server.
 - `p_setup.cpp` `P_SetupLevel`: `Reset`.
-- `p_acs.cpp`: `ACSF_fua_Key*`, `ACSF_fua_Capture*`, `ACSF_fua_SetUiMode` and `ACSF_fua_UiCursor`; `features/acs-argcount`
+- `p_acs.cpp`: `ACSF_fua_Key*`, `ACSF_fua_Capture*`, `ACSF_fua_SetUiMode`, `ACSF_fua_UiCursor` and `ACSF_fua_SetUiCursor*`; `features/acs-argcount`
   knows their arguments.
 - `win32/i_input.cpp`, `posix/sdl/i_input.cpp`, `posix/cocoa/i_input.mm` `I_CheckGUICapture`: `WantsGui` turns GUI
   capture on (win32 also lets go of held mouse buttons, whose ups it would swallow).
 - `win32/i_input.cpp` `GUIWndProcHook`, `posix/sdl/i_input.cpp` `MessagePump`, `posix/cocoa/i_input.mm`
   `ProcessKeyboardFlagsEvent`: `PostModifierKey` for Shift, Ctrl and Alt in a GUI capture.
 - `mcp_rpc.cpp` `input.event`: `data3`, a GUI event's `GKM_` bits.
+- `win32/i_system.cpp`, `posix/sdl/i_system.cpp`, `posix/cocoa/i_video.mm`: `I_CreateUiCursor`, `I_DestroyUiCursor`,
+  `I_ShowUiCursor`; win32's `WM_SETCURSOR` and `SetCursorState` show it through `I_WindowCursor`.
 - `win32/i_mouse.cpp` `I_CheckNativeMouse`, the SDL and Cocoa native-mouse checks: `NativeMouseGui` and `WantsCursor`
   keep the mouse grabbed in a UI mode unless it asked for the cursor; `features/mouse-capture` takes `scriptCursor`.
 - `menu/menu.cpp` `M_Responder`: a left click opens the menu only when no UI mode holds the mouse.
@@ -72,10 +88,15 @@ reach only the script, so the player stands still and the view stops turning. Ev
 - `keyinput_compute_test.cpp`: the events a tic sees, held keys, capture and where an up goes, the keyboard taken,
   a level's reset, names, bound keys, and which scripts may call; GUI keys and mouse events as a script's events,
   UI modes, the cursor, the native mouse, and modifier keys on their own.
+- `uicursor_compute_test.cpp`: the pointer's frame timing, size, hot spot, scaling, when it shows, and its two calls.
 - `tools/fuactl/scenarios/keyinput.mjs`: offline, a CLIENTSIDE script sees pressed keys and held ones, a
   non-CLIENTSIDE one reads 0, capture keeps a bound key's command from running, and a menu lets go of a held key;
   online, a client's CLIENTSIDE script reads its keys and sends one to the server with `RequestScriptPuke`, and the
   server's script reads 0.
 - `tools/fuactl/scenarios/keyui.mjs`: offline, a UI mode's script gets GUI keys, typing, repeats, the cursor, mouse
   buttons and the wheel, Escape and the console's key still open the menu and console, and a non-CLIENTSIDE script
-  can't turn a mode on; online, a client's typed character reaches the server's NET script.
+  can't turn a mode on, and with `FUA_UI_MODKEYS` Shift, Ctrl and Alt posted to the window arrive on their own and Alt
+  lets go as focus leaves; online, a client's typed character reaches the server's NET script.
+- `tools/fuactl/scenarios/uicursor.mjs`: offline, a script's two frames built at an eighth of the screen's height and
+  animating, the engine's pointer back under the console and without focus, a missing texture, the mode ending, and
+  a script that is not CLIENTSIDE.
