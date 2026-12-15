@@ -75,3 +75,19 @@ TEST(ShaderBatch, AShaderIsInOnceItsOwnAndTheSharedProgramsAre)
 	EXPECT_EQ(std::vector<bool>(), ComputeUserShadersSettled(0, owner, settled));
 	EXPECT_EQ(std::vector<bool>({ true, true }), ComputeUserShadersSettled(2, { 0, 1, 1 }, { true }));
 }
+
+// [Doruk-Aksoy] Ready items are kept up to the limit in order, failed ones dropped, and compiling or over-limit ones left for the next call.
+TEST(ShaderBatch, SettledItemsAreKeptAFewAtATime)
+{
+	std::vector<int> pending = { 1, 2, 3, 4, 5, 6 };
+	// [Doruk-Aksoy] Odd items are ready, 4 failed, the rest still compiling.
+	auto status = [](int v) { return v == 4 ? ShaderSettle::Failed : (v % 2 ? ShaderSettle::Ready : ShaderSettle::Compiling); };
+	std::vector<int> kept;
+	EXPECT_EQ(2, ComputeKeepSettled(pending, 2, status, [&](int v) { kept.push_back(v); }));
+	EXPECT_EQ((std::vector<int>{ 1, 3 }), kept);
+	EXPECT_EQ((std::vector<int>{ 2, 5, 6 }), pending);
+	EXPECT_EQ(1, ComputeKeepSettled(pending, 2, status, [&](int v) { kept.push_back(v); }));
+	EXPECT_EQ((std::vector<int>{ 2, 6 }), pending);
+	EXPECT_EQ(0, ComputeKeepSettled(pending, 0, status, [&](int v) { kept.push_back(v); }));
+	EXPECT_EQ((std::vector<int>{ 1, 3, 5 }), kept);
+}

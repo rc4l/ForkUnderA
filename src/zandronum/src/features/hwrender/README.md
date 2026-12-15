@@ -45,6 +45,12 @@ With `fua_wipe_trace 1`, `PresentFrame` also reads each frame back for `features
 `fua_wipe_report` turns into each wipe's frames and how far each sits from the pictures before and after
 (scenario `wipe`).
 
+On Vulkan each shader's SPIR-V is kept on disk under the cache path's `vulkan` folder, a folder per build
+(`ComputeSpirvAsk`, `shaderbytecode_compute`), so a later launch skips glslang: a batch's kept shaders are made
+on every core, as Diligent reflects one made from SPIR-V on the calling thread, and a shader compiled in the
+background has its SPIR-V written a few files a frame once it is ready (`KeepSettledSpirv`, `ComputeKeepSettled`).
+The dev-mode `fua_dg_spirv_cache 0` compiles every one again, for timing a launch against.
+
 ## The backend on OpenGL
 
 On Windows the same backend also runs on OpenGL. The player picks it as the menu's "OpenGL" or the welcome

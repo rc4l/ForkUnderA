@@ -94,3 +94,24 @@ TEST(ShaderBytecode, OnlyOtherBuildsLeftUntouchedLongEnoughAreDropped)
 	EXPECT_TRUE(ComputeStaleBytecodeFolders({}, "current", 14.0).empty());
 	EXPECT_TRUE(ComputeStaleBytecodeFolders({ { "current", 1000.0 } }, "current", 14.0).empty());
 }
+
+// [Doruk-Aksoy] Every input to Vulkan's SPIR-V changes its key, the Diligent version included.
+TEST(ShaderBytecode, SpirvKeysFollowEveryInput)
+{
+	const std::string key = ComputeBytecodeCacheKey(ComputeSpirvAsk(1, "void main() {}", 1, 3, true, "abc", 256020u));
+	EXPECT_EQ(key, ComputeBytecodeCacheKey(ComputeSpirvAsk(1, "void main() {}", 1, 3, true, "abc", 256020u)));
+	EXPECT_NE(key, ComputeBytecodeCacheKey(ComputeSpirvAsk(2, "void main() {}", 1, 3, true, "abc", 256020u)));
+	EXPECT_NE(key, ComputeBytecodeCacheKey(ComputeSpirvAsk(1, "void main() { }", 1, 3, true, "abc", 256020u)));
+	EXPECT_NE(key, ComputeBytecodeCacheKey(ComputeSpirvAsk(1, "void main() {}", 1, 2, true, "abc", 256020u)));
+	EXPECT_NE(key, ComputeBytecodeCacheKey(ComputeSpirvAsk(1, "void main() {}", 1, 3, false, "abc", 256020u)));
+	EXPECT_NE(key, ComputeBytecodeCacheKey(ComputeSpirvAsk(1, "void main() {}", 1, 3, true, "abd", 256020u)));
+	EXPECT_NE(key, ComputeBytecodeCacheKey(ComputeSpirvAsk(1, "void main() {}", 1, 3, true, "abc", 256021u)));
+}
+
+// [Doruk-Aksoy] Only some bytes in whole words are SPIR-V Diligent takes.
+TEST(ShaderBytecode, SpirvIsWholeWords)
+{
+	EXPECT_FALSE(ComputeSpirvSizeFits(0));
+	EXPECT_FALSE(ComputeSpirvSizeFits(6));
+	EXPECT_TRUE(ComputeSpirvSizeFits(8));
+}
