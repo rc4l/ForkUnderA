@@ -216,15 +216,14 @@ TEST(TexturePixels, DecodeWindowFillsTheBudget)
 	EXPECT_EQ(2u, ComputeDecodeWindow(empty, 3, 100));
 }
 
-// [Doruk-Aksoy] Only a plain decoded picture, untranslated, without hires or an upscaler, is copied beside others.
+// [Doruk-Aksoy] Only a plain decoded picture, untranslated and without hires, is copied beside others.
 TEST(TexturePixels, CopiesBesideOnlyPlainDecodedPictures)
 {
-	EXPECT_TRUE(ComputeCopiesBeside(false, 0, true, false, 0));
-	EXPECT_FALSE(ComputeCopiesBeside(true, 0, true, false, 0));
-	EXPECT_FALSE(ComputeCopiesBeside(false, 3, true, false, 0));
-	EXPECT_FALSE(ComputeCopiesBeside(false, 0, false, false, 0));
-	EXPECT_FALSE(ComputeCopiesBeside(false, 0, true, true, 0));
-	EXPECT_FALSE(ComputeCopiesBeside(false, 0, true, false, 4));
+	EXPECT_TRUE(ComputeCopiesBeside(false, 0, true, false));
+	EXPECT_FALSE(ComputeCopiesBeside(true, 0, true, false));
+	EXPECT_FALSE(ComputeCopiesBeside(false, 3, true, false));
+	EXPECT_FALSE(ComputeCopiesBeside(false, 0, false, false));
+	EXPECT_FALSE(ComputeCopiesBeside(false, 0, true, true));
 }
 
 // [Doruk-Aksoy] A copy that may run beside others is pooled unless an earlier copy, pooled or not, shares one of its textures.

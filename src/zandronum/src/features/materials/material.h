@@ -46,6 +46,8 @@
 #include "features/materials/computation/texcoord_compute.h"   // [rc4l] FTexCoordInfo
 #include "features/materials/computation/materiallayout_compute.h"
 
+struct HiresFolders;
+
 // [rc4l] A texture's pixels on the CPU, composed, translated, hires-replaced and upsampled, with the renderer's copy of them hanging off it.
 
 class FTexturePixels
@@ -70,6 +72,20 @@ public:
 	unsigned char * CreateTexBuffer(int translation, int & w, int & h, FTexture *hirescheck, bool createexpanded = true);
 	// [Doruk-Aksoy] Looks tex's hires replacement up once, as CreateTexBuffer's first copy would; true when it has one.
 	bool FindHires(FTexture *tex);
+
+	// [Doruk-Aksoy] A hires replacement as LookUpHires finds it: a loaded lump, else an external file's path.
+	struct HiresFind
+	{
+		int lump = -3;
+		FString external;
+		bool colorkey = false;
+	};
+	// [Doruk-Aksoy] True when FindHires has a lookup to make.
+	bool NeedsHiresLookup() const { return !bExpandFlag && HiresLump == -1; }
+	// [Doruk-Aksoy] FindHires's lookup for tex without keeping it, skipping a folder folders found missing, so it may run on any thread once PrepareHiresLookup has for tex.
+	static HiresFind LookUpHires(FTexture *tex, const HiresFolders *folders = NULL);
+	// [Doruk-Aksoy] Keeps what LookUpHires found, as FindHires keeps its own.
+	void TakeHires(const HiresFind &found);
 
 	void Clean(bool all);
 };

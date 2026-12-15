@@ -98,18 +98,23 @@ bool FTexturePixels::FindHires(FTexture *tex)
 {
 	if (bExpandFlag) return false;	// doesn't work for expanded textures
 
-	if (HiresLump==-1)
-	{
-		bHasColorkey = false;
-		HiresLump = CheckDDPK3(tex);
-		if (HiresLump < 0) HiresLump = CheckExternalFile(tex, bHasColorkey);
-
-		if (HiresLump >=0)
-		{
-			hirestexture = FTexture::CreateTexture(HiresLump, FTexture::TEX_Any);
-		}
-	}
+	if (HiresLump==-1) TakeHires(LookUpHires(tex));
 	return hirestexture != NULL;
+}
+
+FTexturePixels::HiresFind FTexturePixels::LookUpHires(FTexture *tex, const HiresFolders *folders)
+{
+	HiresFind found;
+	found.lump = CheckDDPK3(tex);
+	if (found.lump < 0) found.external = FindExternalFile(tex, found.colorkey, folders);
+	return found;
+}
+
+void FTexturePixels::TakeHires(const HiresFind &found)
+{
+	bHasColorkey = found.colorkey;
+	HiresLump = found.lump >= 0 ? found.lump : found.external.IsEmpty() ? -3 : Wads.AddExternalFile(found.external);
+	if (HiresLump >= 0) hirestexture = FTexture::CreateTexture(HiresLump, FTexture::TEX_Any);
 }
 
 unsigned char *FTexturePixels::LoadHiresTexture(FTexture *tex, int *width, int *height)

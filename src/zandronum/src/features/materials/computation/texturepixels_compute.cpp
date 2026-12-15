@@ -28,9 +28,9 @@ bool ComputeReadsTrueColor(bool complex, int translation, bool luminance)
 	return complex || luminance || translation <= 0;
 }
 
-bool ComputeCopiesBeside(bool complex, int translation, bool decoded, bool hires, int hqresize)
+bool ComputeCopiesBeside(bool complex, int translation, bool decoded, bool hires)
 {
-	return !complex && translation == 0 && decoded && !hires && hqresize == 0;
+	return !complex && translation == 0 && decoded && !hires;
 }
 
 std::vector<bool> ComputePooledCopies(const bool *beside, const void *const *keys, size_t count)

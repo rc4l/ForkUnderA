@@ -38,6 +38,8 @@
 // [rc4l] Moved from gl/textures/gl_texture.h: brightmaps, average colours, hires replacements and upsampling, for any renderer.
 
 #include "r_defs.h"
+#include <string>
+#include <unordered_map>
 
 class FBrightmapTexture : public FTexture
 {
@@ -65,8 +67,19 @@ PalEntry averageColor(const DWORD *data, int size, fixed_t maxout);
 
 
 unsigned char *gl_CreateUpsampledTextureBuffer ( const FTexture *inputTexture, unsigned char *inputBuffer, const int inWidth, const int inHeight, int &outWidth, int &outHeight, bool hasAlpha );
+// [Doruk-Aksoy] Makes the tables r_texture_hqresize's scalers read, so gl_CreateUpsampledTextureBuffer may then run on many threads.
+void gl_PrepareUpsampling();
 int CheckDDPK3(FTexture *tex);
 int CheckExternalFile(FTexture *tex, bool & hascolorkey);
+// [Doruk-Aksoy] Whether each external hires folder a batch of lookups searches exists (ComputeHiresFolder's names), checked once for the batch.
+struct HiresFolders
+{
+	std::unordered_map<std::string, bool> present;
+};
+// [Doruk-Aksoy] The path CheckExternalFile would add for tex, or empty, skipping a folder folders found missing; it adds nothing, so it may run on any thread once PrepareHiresLookup has for tex.
+FString FindExternalFile(FTexture *tex, bool & hascolorkey, const HiresFolders *folders = NULL);
+// [Doruk-Aksoy] Settles what the lookups read of the IWAD and notes in folders whether each folder tex's lookup searches exists, so lookups may then run beside each other.
+void PrepareHiresLookup(FTexture *tex, HiresFolders &folders);
 
 #endif	// __GL_HQRESIZE_H__
 

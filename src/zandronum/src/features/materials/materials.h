@@ -164,10 +164,10 @@ const void *TexturePixelSource(const void *texture, bool expand);
 // [Doruk-Aksoy] The texture whose pixels MaterialPixels copies for m; NULL for none.
 const void *MaterialPixelSource(MaterialRef m);
 
-// [Doruk-Aksoy] From the start of textures (FTexture pointers, NULL skipped), as many as fit budget bytes of pixels have their files read here and decoded on the calling thread's pool for their next true-colour copy under that translation; returns how many, at least one when count is not 0.
+// [Doruk-Aksoy] From the start of textures (FTexture pointers, NULL skipped), as many as fit budget bytes of pixels have their files read here and decoded on the calling thread's pool for their true-colour copies under that translation until the matching DropTexturesAhead, a picture an open window holds already left as it is; returns how many, at least one when count is not 0.
 size_t DecodeTexturesAhead(const void *const *textures, const int *translations, size_t count, size_t budget);
 
-// [Doruk-Aksoy] Frees what DecodeTexturesAhead decoded and no copy took.
+// [Doruk-Aksoy] Frees what the innermost open DecodeTexturesAhead decoded.
 void DropTexturesAhead();
 
 // [Doruk-Aksoy] body(begin, end) for each window of [0, count) whose textures are decoded ahead before it runs and dropped after.

@@ -712,9 +712,8 @@ int FPNGTexture::CopyTrueColorPixels(FBitmap *bmp, int x, int y, int rotate, FCo
 	static const char bpp[] = {1, 0, 3, 1, 2, 0, 4};
 	const int pixwidth = Width * bpp[ColorType];
 
-	// [Doruk-Aksoy] The picture DecodeAhead made, taken once, else read and decoded here.
-	std::unique_ptr<Ahead> ahead(Pending.release());
-	const bool took = ahead != nullptr && ahead->ready;
+	// [Doruk-Aksoy] The picture DecodeAhead made, kept for every copy until DropAhead, else read and decoded here.
+	const bool took = DecodedAhead();
 	TrueColorDecode own;
 	if (!took)
 	{
@@ -722,7 +721,7 @@ int FPNGTexture::CopyTrueColorPixels(FBitmap *bmp, int x, int y, int rotate, FCo
 		ReadSource(source);
 		DecodeTrueColor(source, own);
 	}
-	TrueColorDecode &decoded = took ? ahead->decoded : own;
+	TrueColorDecode &decoded = took ? Pending->decoded : own;
 	PalEntry *pe = decoded.palette;
 	BYTE *Pixels = decoded.pixels.data();
 	int transpal = decoded.transpal;

@@ -19,6 +19,7 @@
 #include "c_cvars.h"
 #include <cstddef>
 #include <memory>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -351,8 +352,34 @@ unsigned char *MaterialPixels(MaterialRef m, int translation, int &width, int &h
 	return buf;
 }
 
+// [Doruk-Aksoy] The hires lookups the asks' first copies would make, searched on the calling thread's pool and kept here in order.
+static void LookUpHiresAhead(const PixelsAsk *asks, size_t count)
+{
+	std::vector<FTexturePixels *> bases;
+	std::vector<FTexture *> of;
+	std::unordered_set<FTexturePixels *> seen;
+	for (size_t i = 0; i < count; i++)
+	{
+		FMaterial *mat = (FMaterial *)asks[i].material;
+		FTexturePixels *base = mat != NULL ? mat->GetBaseLayer() : NULL;
+		if (base == NULL || !base->NeedsHiresLookup() || !seen.insert(base).second) continue;
+		bases.push_back(base);
+		of.push_back(mat->tex);
+	}
+	if (bases.empty()) return;
+	HiresFolders folders;
+	for (FTexture *tex : of) PrepareHiresLookup(tex, folders);
+	std::vector<FTexturePixels::HiresFind> found(bases.size());
+	auto look = [&](int k, int) { found[k] = FTexturePixels::LookUpHires(of[k], &folders); };
+	zx::jobs::ParallelForHere((int)bases.size(), look);
+	for (size_t k = 0; k < bases.size(); k++) bases[k]->TakeHires(found[k]);
+}
+
 void MaterialPixelsMany(PixelsAsk *asks, size_t count)
 {
+	if (r_texture_usehires && fua_pooled_pixels) LookUpHiresAhead(asks, count);
+	// [Doruk-Aksoy] The upscaler's tables made here, so pooled copies only read them.
+	if (r_texture_hqresize != 0 && fua_pooled_pixels) gl_PrepareUpsampling();
 	std::unique_ptr<bool[]> beside(new bool[count]);
 	std::vector<const void *> keys(2 * count, NULL);
 	for (size_t i = 0; i < count; i++)
@@ -363,7 +390,7 @@ void MaterialPixelsMany(PixelsAsk *asks, size_t count)
 		if (base == NULL) continue;
 		// [Doruk-Aksoy] The hires lookup a first copy makes is made here, so no pooled copy makes it.
 		const bool hires = r_texture_usehires && base->FindHires(mat->tex);
-		beside[i] = fua_pooled_pixels && ComputeCopiesBeside(base->tex->bComplex, asks[i].translation, base->tex->DecodedAhead(), hires, r_texture_hqresize);
+		beside[i] = fua_pooled_pixels && ComputeCopiesBeside(base->tex->bComplex, asks[i].translation, base->tex->DecodedAhead(), hires);
 		keys[2 * i] = base->tex;
 		keys[2 * i + 1] = mat->tex;
 	}
@@ -390,12 +417,13 @@ const void *MaterialPixelSource(MaterialRef m)
 	return m != NULL && Mat(m)->GetBaseLayer() != NULL ? Mat(m)->GetBaseLayer()->tex : NULL;
 }
 
-// [Doruk-Aksoy] The textures DecodeTexturesAhead read, until DropTexturesAhead frees what was not taken.
-static std::vector<FTexture *> s_ahead;
+// [Doruk-Aksoy] The textures each open DecodeTexturesAhead read, the innermost last, until DropTexturesAhead frees its window's.
+static std::vector<std::vector<FTexture *>> s_ahead;
 
 size_t DecodeTexturesAhead(const void *const *textures, const int *translations, size_t count, size_t budget)
 {
-	DropTexturesAhead();
+	s_ahead.emplace_back();
+	std::vector<FTexture *> &held = s_ahead.back();
 	std::vector<size_t> bytes(count, 0);
 	for (size_t i = 0; i < count; i++)
 	{
@@ -419,16 +447,17 @@ size_t DecodeTexturesAhead(const void *const *textures, const int *translations,
 	std::vector<zx::lumpahead::LumpBytes> files;
 	zx::lumpahead::ReadLumpsAhead(lumps.data(), lumps.size(), -1, files);
 	for (size_t i = 0; i < reads.size(); i++)
-		if (reads[i]->ReadAhead(files[i].read ? &files[i].bytes : NULL)) s_ahead.push_back(reads[i]);
-	auto decode = [](int i, int) { s_ahead[i]->DecodeAhead(); };
-	zx::jobs::ParallelForHere((int)s_ahead.size(), decode);
+		if (reads[i]->ReadAhead(files[i].read ? &files[i].bytes : NULL)) held.push_back(reads[i]);
+	auto decode = [&held](int i, int) { held[i]->DecodeAhead(); };
+	zx::jobs::ParallelForHere((int)held.size(), decode);
 	return window;
 }
 
 void DropTexturesAhead()
 {
-	for (FTexture *tex : s_ahead) tex->DropAhead();
-	s_ahead.clear();
+	if (s_ahead.empty()) return;
+	for (FTexture *tex : s_ahead.back()) tex->DropAhead();
+	s_ahead.pop_back();
 }
 
 }} // namespace zx::materials
