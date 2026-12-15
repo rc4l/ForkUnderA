@@ -24,6 +24,7 @@
 #include "features/gamecopy/lights.h"   // [rc4l] the light records
 #include "features/gamecopy/actors.h"   // [rc4l] CopyTic
 #include "features/levelmesh/computation/modellight_compute.h"   // [Doruk-Aksoy] ComputeLightActorFlags
+#include "features/modelreach/computation/modelreach_compute.h"   // [Doruk-Aksoy] ComputeReachIsSome, which a light list asks of a model
 #include "features/rendersettings/rendersettings.h"   // [rc4l] the render settings it reads
 #include "p_local.h"
 #include "r_state.h"   // [Doruk-Aksoy] the BSP a wide model's light list walks
@@ -265,11 +266,15 @@ static void BuildModelLightLists(int lightCount)
 	if (g_listStamp.size() < (size_t)lightCount) g_listStamp.assign((size_t)lightCount, 0u);
 	const size_t capacityFloats = (size_t)g_lightBufCapacity * 4;
 	static std::vector<int> list;
-	for (int a = 0; a < actorCount; a++)
+	// [Doruk-Aksoy] Only a record whose model reaches at all can want a list, and the fill listed those, where walking every record took 0.5 ms of Complex Doom's tic frames.
+	int reachingCount;
+	const int *const reaching = zx::gamecopy::ReachingActors(reachingCount);
+	for (int k = 0; k < reachingCount && reaching[k] < actorCount; k++)
 	{
+		const int a = reaching[k];
 		const zx::gamecopy::ActorRecord &r = actors[a];
 		const float radius = zx::levelmesh::ComputeActorRenderRadius(FIXED2FLOAT(r.radius), r.renderradius);
-		if (r.subsector == NULL || !zx::levelmesh::ComputeWantsModelLightList(r.visible, r.modelReach > 0.f, radius, (r.renderflags2 & RF2_NODYNAMICLIGHTING) != 0)) continue;
+		if (r.subsector == NULL || !zx::levelmesh::ComputeWantsModelLightList(r.visible, zx::modelreach::ComputeReachIsSome(r.modelReach), radius, (r.renderflags2 & RF2_NODYNAMICLIGHTING) != 0)) continue;
 		// [Doruk-Aksoy] A fresh mark looks at every light again; at wrap the marks start over.
 		if (++g_listMark == 0) { std::fill(g_listStamp.begin(), g_listStamp.end(), 0u); g_listMark = 1; }
 		list.clear();

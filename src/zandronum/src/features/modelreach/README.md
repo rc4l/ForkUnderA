@@ -32,7 +32,9 @@ from a room of its own, in GL and Vulkan.
 - `actor.h` `renderradius`, `thingdef/thingdef_properties.cpp` DECORATE `RenderRadius`.
 - `features/models/modeldef.cpp` `gl_InitModels`: `BuildSpriteReach`, read through `SpriteModelReach`.
 - `features/gamecopy`: each record's `modelFootprint` and `modelReach` (`TakeActor`), `visible` false for a
-  negative `RenderRadius`, `WideActors` noted by each chunk of the take, and `FillCount`.
+  negative `RenderRadius`, `WideActors` and `ReachingActors` (`ComputeReachIsSome`) noted by each chunk of the take, and
+  `FillCount`.
+- `features/hwrender/diligent/dglights.cpp` `BuildModelLightLists`: only `ReachingActors` are asked whether they want a list.
 - `features/frame/standaloneframe.cpp`: `PrepareWide` before the walks, the frustum test padded by
   `modelReach`, and the walks' sectors marked before the sweep.
 - `features/sprites/spritebuild.cpp` `SubjectOf`: a reached footprint stands in for the centre's map section.

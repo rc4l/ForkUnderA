@@ -522,7 +522,9 @@ struct RecordSet
 	std::vector<ActorRecord> actors;
 	std::vector<ActorCullPoint> cullPoints;
 	std::vector<int> wide;   // [Doruk-Aksoy] the records whose model reaches past their radius, in record order
-	std::vector<zx::jobs::Padded<std::vector<int>>> wideChunks;   // [Doruk-Aksoy] and each chunk's share of them as the take found them
+	std::vector<int> reaching;   // [Doruk-Aksoy] the records whose model reaches at all, in record order
+	std::vector<zx::jobs::Part<int>> wideParts, reachingParts;   // [Doruk-Aksoy] and each chunk's share of them as the take found them
+	std::vector<int> partStarts;   // [Doruk-Aksoy] where each chunk's share begins once joined
 };
 
 RecordSet g_records;   // [Doruk-Aksoy] the records frames read
@@ -768,18 +770,31 @@ bool RecordIsWide(const ActorRecord &r)
 	return r.Sector != NULL && zx::modelreach::ComputeReachIsWide(r.modelFootprint, FIXED2FLOAT(r.radius));
 }
 
+// [Doruk-Aksoy] The wide and reaching records listed again from scratch, for a retake that changed either.
+void RelistRecords(RecordSet &set)
+{
+	set.wide.clear();
+	set.reaching.clear();
+	for (int i = 0; i < (int)set.actors.size(); i++)
+	{
+		if (RecordIsWide(set.actors[i])) set.wide.push_back(i);
+		if (zx::modelreach::ComputeReachIsSome(set.actors[i].modelReach)) set.reaching.push_back(i);
+	}
+}
+
 // [rc4l] Taken across the pool, each lane writing only its own actors and records, since Sunder MAP11's 6,029 took 0.9 ms of a browser's handoff.
 // [Doruk-Aksoy] Each live actor told its record only when noteRecord, since frames read that beside a take on the game thread.
 void TakeRecords(const std::vector<AActor *> &list, const std::vector<int> &next, RecordSet &out, zx::jobs::JobPool &pool, bool noteRecord)
 {
 	out.actors.resize(list.size());
 	out.cullPoints.resize(list.size());
-	// [Doruk-Aksoy] Each chunk notes its wide actors while their records are at hand, where a pass over the records afterwards took 0.09 ms of Sunder MAP11's fill.
+	// [Doruk-Aksoy] Each chunk notes its wide and reaching actors while their records are at hand, where a pass over the records afterwards took 0.09 ms of Sunder MAP11's fill.
 	const int chunks = zx::jobs::ComputeChunkCount((int)list.size(), kActorChunk);
-	if ((int)out.wideChunks.size() < chunks) out.wideChunks.resize(chunks);
+	zx::jobs::ComputeEmptyParts(out.wideParts, chunks);
+	zx::jobs::ComputeEmptyParts(out.reachingParts, chunks);
 	auto take = [&list, &next, &out, noteRecord](int lo, int hi, int) {
-		std::vector<int> &wide = out.wideChunks[lo / kActorChunk].value;
-		wide.clear();
+		std::vector<int> &wide = out.wideParts[lo / kActorChunk].items;
+		std::vector<int> &reaching = out.reachingParts[lo / kActorChunk].items;
 		const size_t fetch = zx::actorlayout::CopyBytes();
 		for (int i = lo; i < hi; i++)
 		{
@@ -788,11 +803,12 @@ void TakeRecords(const std::vector<AActor *> &list, const std::vector<int> &next
 			if (noteRecord) list[i]->rcRecord = i;
 			TakeRecord(*list[i], next[i], out.actors[i], out.cullPoints[i]);
 			if (RecordIsWide(out.actors[i])) wide.push_back(i);
+			if (zx::modelreach::ComputeReachIsSome(out.actors[i].modelReach)) reaching.push_back(i);
 		}
 	};
 	pool.ParallelChunks((int)list.size(), kActorChunk, take);
-	out.wide.clear();
-	for (int c = 0; c < chunks; c++) out.wide.insert(out.wide.end(), out.wideChunks[c].value.begin(), out.wideChunks[c].value.end());
+	zx::jobs::ComputeJoinParts(out.wideParts, out.wide, out.partStarts);
+	zx::jobs::ComputeJoinParts(out.reachingParts, out.reaching, out.partStarts);
 }
 
 RecordSet g_preTaken;  // [Doruk-Aksoy] the records the game thread took at its tic's end, which the handoff swaps in
@@ -817,20 +833,18 @@ void PreTakeActors()
 // [Doruk-Aksoy] Each player's medal icon taken again, the one actor the main thread's half of a tic changes between the tic's end and the handoff.
 void RetakeIcons()
 {
-	bool wideChanged = false;
+	bool listsChanged = false;
 	for (int p = 0; p < MAXPLAYERS; p++)
 	{
 		if (!playeringame[p] || players[p].pIcon == NULL) continue;
 		AActor *const icon = players[p].pIcon;
 		const int r = icon->rcRecord;
 		if (!ComputeHoldsRecord(r, (int)g_records.actors.size()) || g_records.actors[r].who != icon) continue;
-		const bool wasWide = RecordIsWide(g_records.actors[r]);
+		const bool wasWide = RecordIsWide(g_records.actors[r]), wasReaching = zx::modelreach::ComputeReachIsSome(g_records.actors[r].modelReach);
 		TakeRecord(*icon, g_records.actors[r].nextInSector, g_records.actors[r], g_records.cullPoints[r]);
-		wideChanged |= wasWide != RecordIsWide(g_records.actors[r]);
+		listsChanged |= wasWide != RecordIsWide(g_records.actors[r]) || wasReaching != zx::modelreach::ComputeReachIsSome(g_records.actors[r].modelReach);
 	}
-	if (!wideChanged) return;
-	g_records.wide.clear();
-	for (int i = 0; i < (int)g_records.actors.size(); i++) if (RecordIsWide(g_records.actors[i])) g_records.wide.push_back(i);
+	if (listsChanged) RelistRecords(g_records);
 }
 
 int g_extraRecords = 0;   // [Doruk-Aksoy] how many records at the end of the last fill came from the extra source, which no live actor holds
@@ -852,6 +866,7 @@ void AppendExtraActors()
 		record.nextInSector = g_firstIn[sector];
 		g_firstIn[sector] = index;
 		g_records.actors.push_back(record);
+		if (zx::modelreach::ComputeReachIsSome(record.modelReach)) g_records.reaching.push_back(index);
 		g_records.cullPoints.push_back(ComputeActorCullPoint(true, FIXED2FLOAT(record.x), FIXED2FLOAT(record.y), FIXED2FLOAT(record.z), FIXED2FLOAT(record.height),
 			FIXED2FLOAT(record.radius), record.modelReach));
 		g_extraRecords++;
@@ -1335,6 +1350,12 @@ const int *WideActors(int &count)
 	return g_wide.empty() ? NULL : &g_wide[0];
 }
 
+const int *ReachingActors(int &count)
+{
+	count = (int)g_records.reaching.size();
+	return g_records.reaching.empty() ? NULL : &g_records.reaching[0];
+}
+
 int FirstActorIn(const sector_t *sector)
 {
 	const ptrdiff_t i = ComputeIndexIn(sector, sectors, numsectors);
@@ -1367,6 +1388,8 @@ void InitLevel()
 	g_preTakenFresh = false;
 	g_actors.clear();
 	g_cullPoints.clear();
+	g_records.wide.clear();
+	g_records.reaching.clear();
 	g_byIdBuilt = false;
 	g_level++;
 	g_firstIn.clear();
