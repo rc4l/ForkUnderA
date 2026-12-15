@@ -50,6 +50,10 @@ on:
       - src/zandronum/src/networkshared.h
       - src/zandronum/src/platform.cpp
       - src/zandronum/src/huffman/**
+      # [rc4l] And the browsers' WebSocket door: libdatachannel, how it is built, and the relay's rules shared with net-webrtc.
+      - src/zandronum/ZxWebRtc.cmake
+      - deps/libdatachannel
+      - src/zandronum/src/features/net-webrtc/computation/**
 
 env:
   IMAGE: ghcr.io/${{ github.repository_owner }}/forkundera-server-registry
