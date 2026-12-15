@@ -21,6 +21,7 @@
 #include "chat.h"
 #include "features/mouse-capture/computation/mousecapture_compute.h"
 #include "sdlhost.h"   // [rc4l] MouseHeld
+#include "features/acs-keyinput/keyinput.h"   // [Doruk-Aksoy] A CLIENTSIDE script's UI mode
 
 static void I_CheckGUICapture ();
 static void I_CheckNativeMouse ();
@@ -115,6 +116,8 @@ static void I_CheckGUICapture ()
 	if (menuactive == MENU_Off)
 	{
 		wantCapt = ConsoleState == c_down || ConsoleState == c_falling || CHAT_GetChatMode();
+		// [Doruk-Aksoy] A CLIENTSIDE script's UI mode takes the keys as typing, see features/acs-keyinput.
+		wantCapt = wantCapt || zx::keyinput::WantsGui();
 	}
 	else
 	{
@@ -255,7 +258,8 @@ static void I_CheckNativeMouse ()
 	bool focus = (flags & (SDL_WINDOW_INPUT_FOCUS | SDL_WINDOW_SHOWN))
 			== (SDL_WINDOW_INPUT_FOCUS | SDL_WINDOW_SHOWN);
 
-	bool wantNative = !focus || (!use_mouse || GUICapture || paused || demoplayback || !inGame());
+	// [Doruk-Aksoy] A script's UI mode holds the mouse unless it asked for the cursor.
+	bool wantNative = !focus || (!use_mouse || zx::keyinput::NativeMouseGui(GUICapture) || paused || demoplayback || !inGame());
 
 	if (wantNative != NativeMouse)
 	{

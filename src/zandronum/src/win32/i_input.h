@@ -72,11 +72,13 @@ public:
 	virtual void Grab() = 0;
 	virtual void Ungrab() = 0;
 
+	// [Doruk-Aksoy] Public so GUI capture can let go of held buttons, whose ups it would otherwise swallow.
+	void ClearButtonState();
+
 protected:
 	void PostMouseMove(int x, int y);
 	void WheelMoved(int axis, int wheelmove);
 	void PostButtonEvent(int button, bool down);
-	void ClearButtonState();
 
 	int WheelMove[2];
 	int LastX, LastY;	// for m_filter

@@ -91,6 +91,13 @@ TEST(NativeMouse, WindowedReleasesOutsideOfAimingPlay)
 	EXPECT_TRUE(ComputeWantNativeMouse(in));
 }
 
+TEST(NativeMouse, AScriptsCursorReleasesFullscreenToo)
+{
+	NativeMouseInputs in = Playing(true);
+	in.scriptCursor = true;
+	EXPECT_TRUE(ComputeWantNativeMouse(in));
+}
+
 TEST(NativeMouse, AHandsOffInstanceNeverGrabs)
 {
 	NativeMouseInputs in = Playing(true);

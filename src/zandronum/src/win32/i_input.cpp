@@ -109,6 +109,7 @@
 #include "features/video-scale/computation/videoscale_compute.h" // [rc4l] VID_SCALE_UI_MIN_*
 #include "mcp_bridge.h" // [rc4l] MCP_InputLocked: drop OS input on a hands-off harness-driven instance
 #include "features/frame/viewtrace.h" // [rc4l] NoteAppActive
+#include "features/acs-keyinput/keyinput.h"   // [Doruk-Aksoy] A CLIENTSIDE script's UI mode
 
 // Prototypes and declarations.
 #include "rawinput.h"
@@ -190,6 +191,8 @@ static void I_CheckGUICapture ()
 	if (menuactive == MENU_Off)
 	{
 		wantCapt = ConsoleState == c_down || ConsoleState == c_falling || CHAT_GetChatMode(); // [BB] chatmodeon becomes CHAT_GetChatMode()
+		// [Doruk-Aksoy] A CLIENTSIDE script's UI mode takes the keys as typing, see features/acs-keyinput.
+		wantCapt = wantCapt || zx::keyinput::WantsGui();
 	}
 	else
 	{
@@ -202,6 +205,11 @@ static void I_CheckGUICapture ()
 		if (wantCapt && Keyboard != NULL)
 		{
 			Keyboard->AllKeysUp();
+		}
+		// [Doruk-Aksoy] A grabbed mouse posts no ups under GUI capture, so a button held now would stay down in the bindings.
+		if (wantCapt && Mouse != NULL)
+		{
+			Mouse->ClearButtonState();
 		}
 	}
 }

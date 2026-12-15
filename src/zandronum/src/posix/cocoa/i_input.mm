@@ -49,6 +49,7 @@
 #include "doomdef.h"
 #include "doomstat.h"
 #include "v_video.h"
+#include "features/acs-keyinput/keyinput.h"   // [Doruk-Aksoy] A CLIENTSIDE script's UI mode
 
 #undef Class
 
@@ -95,7 +96,8 @@ size_t s_skipMouseMoves;
 void CheckGUICapture()
 {
 	const bool wantCapture = (MENU_Off == menuactive)
-		? (c_down == ConsoleState || c_falling == ConsoleState || CHAT_GetChatMode() != CHATMODE_NONE)
+		? (c_down == ConsoleState || c_falling == ConsoleState || CHAT_GetChatMode() != CHATMODE_NONE
+			|| zx::keyinput::WantsGui())  // [Doruk-Aksoy] A CLIENTSIDE script's UI mode takes the keys as typing.
 		: (MENU_On == menuactive || MENU_OnNoPause == menuactive);
 
 	if (wantCapture != GUICapture)
@@ -175,14 +177,14 @@ void CheckNativeMouse()
 		else
 		{
 			wantNative = (!m_use_mouse || MENU_WaitKey != menuactive)
-				&& (!IsInGame() || GUICapture || paused || demoplayback);
+				&& (!IsInGame() || zx::keyinput::NativeMouseGui(GUICapture) || paused || demoplayback);
 		}
 	}
 	else
 	{
 		// ungrab mouse when in the menu with mouse control on.
-		wantNative = m_use_mouse
-			&& (MENU_On == menuactive || MENU_OnNoPause == menuactive);
+		wantNative = (m_use_mouse
+			&& (MENU_On == menuactive || MENU_OnNoPause == menuactive)) || zx::keyinput::WantsCursor();
 	}
 
 	I_SetNativeMouse(wantNative);
