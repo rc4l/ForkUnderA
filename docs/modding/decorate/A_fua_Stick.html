@@ -54,7 +54,8 @@ the caller stays in its state.</li>
 <p>It is refused when there is no such actor, the caller is a player's body, or the host is stuck, through any
 chain of hosts, to the caller. A caller already stuck is moved to the new host. It rides its host as any stuck
 projectile does, and is lost as one is (<a href="Stick.html"><code>Stick.Lost</code></a>).</p>
-<p>In a netgame the server decides it and tells its clients.</p>
+<p>In a netgame the server decides it and tells its clients. A client sticks its own client-side actor itself,
+and draws it on the host where it draws the host.</p>
 <h2 id="examples">Examples</h2>
 <p>A halo that sits 48 above whoever spawned it, turning with them:</p>
 <pre><code>ACTOR StickyHalo
