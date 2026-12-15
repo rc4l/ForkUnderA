@@ -95,6 +95,8 @@ int ComputeGuiKey(int code)
 	// [Doruk-Aksoy] Letters and digits by their keyboard rows, as DirectInput numbers them.
 	static const char *const kRows[] = { "1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM" };
 	static const int kRowStart[] = { 0x02, 0x10, 0x1E, 0x2C };
+	if (code > kGuiModKeyBase && code < kGuiModKeyBase + kNumKeys)
+		return ComputeModifierBit(code - kGuiModKeyBase) != 0 ? code - kGuiModKeyBase : 0;
 	const int upper = std::toupper(static_cast<unsigned char>(code & 0xFF));
 	if (code > 0 && code < 128)
 	{
@@ -155,7 +157,8 @@ UiEvent ComputeUiEvent(int subtype, int data1)
 	case kGuiKeyUp:
 	{
 		const int key = ComputeGuiKey(data1);
-		if (key == 0)
+		// [Doruk-Aksoy] A held modifier's auto-repeat is dropped: it would fill a tic while Alt is held and says nothing new.
+		if (key == 0 || (subtype == kGuiKeyRepeat && ComputeModifierBit(key) != 0))
 			return none;
 		const int type = subtype == kGuiKeyDown ? kKeyDown : subtype == kGuiKeyUp ? kKeyUp : kKeyRepeat;
 		return UiEvent { type, key, false, false };
@@ -187,10 +190,67 @@ UiEvent ComputeUiEvent(int subtype, int data1)
 
 int ComputeUiMode(int requested)
 {
-	int mode = requested & (kUiKeys | kUiMouse);
-	if (mode & kUiMouse)
+	int mode = requested & (kUiKeys | kUiMouse | kUiModKeys);
+	if (mode & (kUiMouse | kUiModKeys))
 		mode |= kUiKeys;
 	return mode;
+}
+
+int ComputeModifierBit(int key)
+{
+	switch (key)
+	{
+	case kLShift: case kRShift: return 1;
+	case kLCtrl: case kRCtrl: return 2;
+	case kLAlt: case kRAlt: return 4;
+	default: return 0;
+	}
+}
+
+int ComputeModifierTwin(int key)
+{
+	switch (key)
+	{
+	case kLShift: return kRShift;
+	case kRShift: return kLShift;
+	case kLCtrl: return kRCtrl;
+	case kRCtrl: return kLCtrl;
+	case kLAlt: return kRAlt;
+	case kRAlt: return kLAlt;
+	default: return 0;
+	}
+}
+
+int ComputeWinModifierKey(int vk, int scan, bool extended)
+{
+	// [Doruk-Aksoy] VK_SHIFT tells its side by scan code, VK_CONTROL and VK_MENU by the extended bit; VK_LSHIFT-VK_RMENU name it.
+	switch (vk)
+	{
+	case 0x10: return scan == kRShift ? kRShift : kLShift;
+	case 0x11: return extended ? kRCtrl : kLCtrl;
+	case 0x12: return extended ? kRAlt : kLAlt;
+	case 0xA0: return kLShift;
+	case 0xA1: return kRShift;
+	case 0xA2: return kLCtrl;
+	case 0xA3: return kRCtrl;
+	case 0xA4: return kLAlt;
+	case 0xA5: return kRAlt;
+	default: return 0;
+	}
+}
+
+int ComputeSdlModifierKey(int scancode)
+{
+	switch (scancode)
+	{
+	case 224: return kLCtrl;
+	case 225: return kLShift;
+	case 226: return kLAlt;
+	case 228: return kRCtrl;
+	case 229: return kRShift;
+	case 230: return kRAlt;
+	default: return 0;
+	}
 }
 
 int ComputeCursorFraction(int pos, int size)
@@ -230,11 +290,11 @@ void KeyInputState::Push(int type, int key, int mods)
 	pending_[pendingCount_++] = KeyEvent { type, key, cursorX_, cursorY_, mods };
 }
 
-void KeyInputState::ReleaseHeld()
+void KeyInputState::ReleaseHeld(bool modifiersOnly)
 {
 	for (int key = 1; key < kNumKeys; key++)
 	{
-		if (held_[key])
+		if (held_[key] && (!modifiersOnly || ComputeModifierBit(key) != 0))
 		{
 			held_[key] = false;
 			Push(kKeyUp, key);
@@ -249,6 +309,10 @@ bool KeyInputState::OfferUi(const UiEvent &event, int mods, bool inLevel)
 	// [Doruk-Aksoy] The mouse is the script's only with the cursor; without it, as on Windows, clicks and the wheel go nowhere.
 	if ((event.positioned || event.alsoUp) && !(ui_ & kUiMouse))
 		return true;
+	const int bit = event.type == kKeyDown || event.type == kKeyUp ? ComputeModifierBit(event.key) : 0;
+	// [Doruk-Aksoy] Shift, Ctrl and Alt on their own are the script's only when it asked for them.
+	if (bit != 0 && !(ui_ & kUiModKeys))
+		return true;
 	mods &= kModsMask;
 	switch (event.type)
 	{
@@ -256,7 +320,7 @@ bool KeyInputState::OfferUi(const UiEvent &event, int mods, bool inLevel)
 		// [Doruk-Aksoy] The bindings never saw this down, so they must not see its up either.
 		downCaptured_[event.key] = true;
 		held_[event.key] = true;
-		Push(kKeyDown, event.key, mods);
+		Push(kKeyDown, event.key, bit != 0 ? mods | bit : mods);
 		if (event.alsoUp)
 		{
 			held_[event.key] = false;
@@ -269,6 +333,9 @@ bool KeyInputState::OfferUi(const UiEvent &event, int mods, bool inLevel)
 		if (held_[event.key])
 		{
 			held_[event.key] = false;
+			// [Doruk-Aksoy] A modifier's bit after its up stays set only while the other side's key is down.
+			if (bit != 0)
+				mods = held_[ComputeModifierTwin(event.key)] ? mods | bit : mods & ~bit;
 			Push(kKeyUp, event.key, mods);
 		}
 		break;
@@ -296,7 +363,22 @@ int KeyInputState::SetUiMode(int mode)
 	// [Doruk-Aksoy] Keys switch between the raw and GUI streams here, and neither will send the other's ups.
 	if ((before & kUiKeys) != (ui_ & kUiKeys))
 		ReleaseHeld();
+	// [Doruk-Aksoy] Without the flag no modifier's up reaches the script, so dropping it lets go of the ones held.
+	else if ((before & kUiModKeys) != (ui_ & kUiModKeys))
+		ReleaseHeld(true);
 	return before;
+}
+
+void KeyInputState::SetWindowActive(bool active)
+{
+	if (active_ && !active)
+		ReleaseHeld();
+	active_ = active;
+}
+
+bool KeyInputState::WantsModKeys(bool inLevel, bool gameHasKeys) const
+{
+	return (ui_ & kUiModKeys) != 0 && WantsGui(inLevel, gameHasKeys);
 }
 
 bool KeyInputState::WantsGui(bool inLevel, bool gameHasKeys) const

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FN, ONE, OFFLINE_EVENTS, SCRIPTS, UI, buildKeyUiPk3, cursorScript, offlineFaults, onlineFaults, serverScript, uiScript, watchScript } from "../scenarios/keyui.mjs";
+import { FN, GKM, MODKEY_EVENTS, MODKEY_MODES, ONE, OFFLINE_EVENTS, SCRIPTS, SIDES, UI, WM, buildKeyUiPk3, keyMessage, cursorScript, offlineFaults, onlineFaults, serverScript, uiScript, watchScript } from "../scenarios/keyui.mjs";
 import { REQUEST_SCRIPT_PUKE } from "../scenarios/keyinput.mjs";
 import { PCD } from "../src/acs.mjs";
 
@@ -16,9 +16,31 @@ test("the offline readings pass only as UI mode behaves", () => {
   assert.ok(old.some((f) => f.startsWith("the cursor and held J")));
   assert.ok(old.some((f) => f.startsWith("what RequestScriptPuke sent")));
   // [Doruk-Aksoy] A left click the menu takes never reaches the script.
-  const clickLost = OFFLINE_TEXT.replace(`kev 1 256 ${ONE} 0\n`, "");
+  const clickLost = OFFLINE_TEXT.replace(`kev 1 256 ${ONE} 0 ${GKM.ctrl}\n`, "");
   assert.ok(offlineFaults(clickLost).some((f) => f.startsWith("the CLIENTSIDE script's events")));
   assert.deepEqual(offlineFaults(OFFLINE_TEXT.replace("srv 0 0", "srv 0 32768")), ['a script that is not CLIENTSIDE: ["0 32768"], not ["0 0"]']);
+});
+
+test("the modifier keys pass only with the flag's events and the mode read back", () => {
+  const text = [...OFFLINE_EVENTS, ...MODKEY_EVENTS].map((e) => `kev ${e}`).join("\n") + "\n" + ["0", "3", ...MODKEY_MODES].map((m) => `ui ${m}`).join("\n")
+    + `\ncur 0 ${ONE} 1\nsrv 0 0\ngot ${"j".charCodeAt(0)}`;
+  assert.deepEqual(offlineFaults(text, true), []);
+  assert.deepEqual(MODKEY_MODES, ["0", "1", "5", "5"]);
+  // [Doruk-Aksoy] A build without the flag sends no modifier on its own and reads the mode back without it.
+  const old = offlineFaults(text.replace(/kev 1 56 .*\n|kev 2 56 .*\n/g, "").replace(/ui 5/g, "ui 1"), true);
+  assert.ok(old.some((f) => f.startsWith("the CLIENTSIDE script's events")));
+  assert.ok(old.some((f) => f.startsWith("the UI mode before each call")));
+  // [Doruk-Aksoy] Alt's up as focus leaves must come, or a script holds a comparison open.
+  const stuck = text.replace(new RegExp(`kev 2 56 ${ONE} 0 0(?![\\s\\S]*kev 2 56)`), "");
+  assert.ok(offlineFaults(stuck, true).some((f) => f.startsWith("the CLIENTSIDE script's events")));
+  assert.equal(SIDES[0].windowMessages, true);
+});
+
+test("a key message carries its scan code, extended bit, Alt's context and an up's state bits", () => {
+  assert.deepEqual(keyMessage(0x12, 0x38, { sys: true }), [WM.sysKeyDown, 0x12, 0x20380001]);
+  assert.deepEqual(keyMessage(0x12, 0x38, { sys: true, up: true }), [WM.sysKeyUp, 0x12, 0xe0380001]);
+  assert.deepEqual(keyMessage(0x11, 0x1d, { extended: true }), [WM.keyDown, 0x11, 0x11d0001]);
+  assert.deepEqual(keyMessage(0x10, 0x36, { up: true }), [WM.keyUp, 0x10, 0xc0360001]);
 });
 
 test("the online readings pass only with the typed character reaching the server", () => {
@@ -39,4 +61,5 @@ test("the scripts call the UI functions and RequestScriptPuke", () => {
   assert.ok(buildKeyUiPk3().toString("latin1").includes("maps/MAP01.wad"));
   assert.equal(SCRIPTS.got, 5);
   assert.equal(UI.keys | UI.mouse, 3);
+  assert.equal(UI.modKeys, 4);
 });

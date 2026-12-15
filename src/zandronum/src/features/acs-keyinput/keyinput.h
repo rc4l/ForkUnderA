@@ -26,7 +26,10 @@ bool WantsCursor();
 // [Doruk-Aksoy] The GUI capture the native-mouse rules should see: the engine's own, or a script's that wants the cursor.
 bool NativeMouseGui(bool guiCapture);
 
-// [Doruk-Aksoy] D_ProcessEvents says each time whether the console, a menu or chat holds the keyboard.
+// [Doruk-Aksoy] A platform's GUI key handler hands Shift, Ctrl or Alt (`key` a modifier's code) here; true when it was one, posted as a GUI key only while a UI mode asked for them.
+bool PostModifierKey(int key, int guiSubtype, int mods);
+
+// [Doruk-Aksoy] D_ProcessEvents says each time whether the console, a menu or chat holds the keyboard, and whether the window has focus.
 void NoteGameHasKeys();
 
 // [Doruk-Aksoy] P_Ticker hands the events since the last tic to this one's scripts.

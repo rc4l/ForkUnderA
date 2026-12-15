@@ -283,6 +283,11 @@ bool GUIWndProcHook(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam, LRESU
 		  // VK_PROCESSKEY again.
 			wParam = MapVirtualKey((lParam >> 16) & 255, 1);
 		}
+		// [Doruk-Aksoy] Shift, Ctrl and Alt map to no character, so only a script's UI mode that asked for them gets them, as GUI keys.
+		if (zx::keyinput::PostModifierKey(zx::keyinput::ComputeWinModifierKey((int)wParam, (int)((lParam >> 16) & 0xFF), (lParam & 0x01000000) != 0), ev.subtype, ev.data3))
+		{
+			return ev.subtype == EV_GUI_KeyUp;
+		}
 		if ( (ev.data1 = MapVirtualKey(wParam, 2)) )
 		{
 			D_PostEvent(&ev);
