@@ -28,7 +28,7 @@ registry's WebSocket.
   and the server pipes the channel to wad-serve over a loopback socket (`ServeAdopted`, on the pump's own
   thread), counted against the browser's own address. A browser may have two wad channels open, and each
   passes at most a request's 8 KB to wad-serve. `BROWSER_GetDirectDownloadURL` gives the server's game address in a browser build,
-  and `HttpGetToFile` (`features/net/zx_netweb.cpp`) fetches over that server's connection.
+  and `HttpGetToFile` (`features/net/zx_netweb.cpp`) hands the fetch to `FetchUrl`, which fetches over that server's connection.
 - **The registry** (`server-registry/browserrelay.cpp`) answers STUN on its UDP port and takes browsers'
   WebSockets on the same TCP port. A browser may only ask it for the list and ask listed servers for their
   launcher details (`ComputeBrowserRoute`), within per-browser and per-server rate windows; each browser has a
@@ -48,14 +48,21 @@ registry's WebSocket.
   `network_ReceiveRaw` reads the receive queue first, `NETWORK_LaunchPacket` hands a packet to `Send` before the
   socket, and `NETWORK_Destruct` calls `Shutdown`.
 - `cl_main.cpp`: `CLIENT_QuitNetworkGame` calls `Leave`.
-- `sv_main.cpp`: the `SERVERREGISTRY_WEBRTCOFFER` case, the per-client packet size (`ulMaxPacketSize`,
+- `sv_main.cpp`: the `SERVERREGISTRY_WEBRTCOFFER` case and `SERVER_SendWebRtcAnswer`, which sends the
+  answer back from the netcode's socket, the per-client packet size (`ulMaxPacketSize`,
   `SERVER_GetClientMaxPacketSize`) and its use in `SERVER_CheckClientBuffer`.
 - `features/net-snapshot/capture.cpp`: chunk and room limits per client.
-- `features/federated-server-registry/sv_serverregistry.cpp`: `Tick` each server tick, a launcher query
-  limit for the registry of its own (`kRegistryQueriesAnswered`), since it asks on browsers' behalf, and the
-  announce's last byte, `AcceptsBrowsers`.
+- `features/federated-server-registry/sv_serverregistry.cpp`: `Tick` each server tick and the announce's
+  last byte, `AcceptsBrowsers`, through the listener this feature installs
+  (`SERVER_SERVERREGISTRY_SetBrowserListener`), and a launcher query limit for the registry of its own
+  (`kRegistryQueriesAnswered`), since it asks on browsers' behalf.
 - `features/net-transport/recvthread.cpp`: `QueueDatagram`.
-- `features/server-browser/browser.cpp`: `BROWSER_GetServerRegistryHost`, and the download address above.
+- `features/server-browser/browser.cpp`: `BROWSER_GetServerRegistryHost`, and the download address above,
+  which a browser build turns on (`BROWSER_SetFetchesByGameAddress`).
+- `features/net/zx_netweb.cpp`: a browser build's `HttpGetToFile` hands each fetch to this feature
+  (`SetBrowserFetcher`).
+- The registry, the server browser and `features/net` sit below this feature, so it reaches them directly
+  and they reach it only through what it installs (`tools/layering_tripwire.py`).
 - `features/wad-serve/zx_wadserve.cpp`: `ServeAdopted`.
 - `features/port-mapping/zx_portmap.cpp`: the browser port's mapping.
 - `features/web/webdriver.cpp`: the page no longer passes `-offline`.

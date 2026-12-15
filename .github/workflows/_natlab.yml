@@ -33,6 +33,10 @@ jobs:
       - name: Fetch DiligentCore
         run: git submodule update --init --recursive deps/DiligentCore
 
+      # [rc4l] And libdatachannel, which the engine's browser-player WebRTC (features/net-webrtc) builds from.
+      - name: Fetch libdatachannel
+        run: git submodule update --init --recursive deps/libdatachannel
+
       # [rc4l] The peer image's runtime set (tools/natlab/Dockerfile.peer) without FFmpeg, plus the X11, XCB and Wayland headers the Vulkan backend compiles against.
       - name: Install build dependencies
         run: |

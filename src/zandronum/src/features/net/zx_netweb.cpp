@@ -6,13 +6,18 @@
 #include "features/net/zx_httpfile.h"
 #include "features/net/zx_httpsget.h"
 #include "features/net/zx_resolve.h"
-#include "features/net-webrtc/zx_webrtcfetch.h"
-#include "features/net-webrtc/computation/httpresponse_compute.h"
-#include "features/net-webrtc/computation/webrtcpolicy_compute.h"
 #include "doomtype.h"
 #include "networkshared.h"
 
 namespace zx {
+
+// [rc4l] Who fetches for HttpGetToFile (SetBrowserFetcher), none until features/net-webrtc installs itself.
+static BrowserFetcher g_BrowserFetcher = NULL;
+
+void SetBrowserFetcher( BrowserFetcher fetcher )
+{
+	g_BrowserFetcher = fetcher;
+}
 
 // [rc4l] The page cannot reach other sites without their leave, so the registry list and the like keep what the build shipped with.
 bool HttpsGet( const char *, const char *, char *, int )
@@ -25,14 +30,12 @@ bool ResolveHostV6( const char *, NETADDRESS_s & )
 	return false;
 }
 
-// [rc4l] Only a server's own download address, which a browser build gives as its game address, is reachable; a mirror elsewhere answers as a failure so the next source is tried.
+// [rc4l] Only what the installed fetcher reaches, a server's own data channel; with none, every source answers as a failure so the next is tried.
 HttpFileResult HttpGetToFile( const char *url, const char *destPath, long long maxBytes, HttpFileProgressProc onProgress, void *user )
 {
-	std::string authority, path;
-	NETADDRESS_s server;
-	if ( url == NULL || !webrtc::ComputeSplitHttpUrl( url, authority, path ) || !webrtc::ComputeIsNumericAddress( authority ) || !server.LoadFromString( authority.c_str( )))
+	if ( g_BrowserFetcher == NULL )
 		return HttpFileResult::NetworkError;
-	return webrtc::FetchFromServer( server, path, destPath, maxBytes, onProgress, user );
+	return g_BrowserFetcher( url, destPath, maxBytes, onProgress, user );
 }
 
 } // namespace zx

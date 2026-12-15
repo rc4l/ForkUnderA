@@ -334,6 +334,9 @@ bool			BROWSER_IsServerRegistryAddress( const NETADDRESS_s &address );
 // [rc4l] The host and port a registry address was looked up from, which a browser build opens its WebSocket and asks STUN by.
 bool			BROWSER_GetServerRegistryHost( const NETADDRESS_s &address, std::string &host, int &port );
 
+// [rc4l] Whether a server's files are fetched from its game address, as a browser build's features/net-webrtc turns on, since it reaches the server only by that address.
+void			BROWSER_SetFetchesByGameAddress( bool bByGameAddress );
+
 // [rc4l] True if we have an outstanding launcher query to this address. Lets the client's packet
 // loop tell a launcher reply from game traffic when both arrive from the server we are playing on.
 bool			BROWSER_IsAwaitingReplyFrom( const NETADDRESS_s &Address );

@@ -12,6 +12,7 @@
 #include "i_system.h"
 #include "network.h"
 #include "networkshared.h"
+#include "sv_main.h"
 
 #include <rtc/rtc.hpp>
 
@@ -516,17 +517,8 @@ void Tick()
 	for (const std::string &line : lines)
 		Printf("%s", line.c_str());
 
-	static NETBUFFER_s buffer;
-	if (!answers.empty() && buffer.pbData == NULL)
-		buffer.Init(MAX_UDP_PACKET, BUFFERTYPE_WRITE);
 	for (const Answer &answer : answers)
-	{
-		buffer.Clear();
-		buffer.ByteStream.WriteLong(SERVER_SERVERREGISTRY_WEBRTCANSWER);
-		buffer.ByteStream.WriteLong(static_cast<LONG>(answer.requestId));
-		buffer.ByteStream.WriteString(answer.sdp.c_str());
-		NETWORK_LaunchPacket(&buffer, answer.registry);
-	}
+		SERVER_SendWebRtcAnswer(answer.requestId, answer.sdp.c_str(), answer.registry);
 	// [rc4l] Closed outside the lock, since closing calls back into the handlers above.
 	for (const std::shared_ptr<Connection> &c : closing)
 		c->pc->close();
@@ -543,5 +535,8 @@ void Shutdown()
 	for (const std::shared_ptr<Connection> &c : closing)
 		c->pc->close();
 }
+
+// [rc4l] The registry sits below this feature, so its tick and announce reach Tick and AcceptsBrowsers through the listener installed here.
+static const bool g_bRegistryListening = (SERVER_SERVERREGISTRY_SetBrowserListener(Tick, AcceptsBrowsers), true);
 
 }} // namespace zx::webrtc

@@ -14,7 +14,7 @@
 #include "m_argv.h"
 #include "m_misc.h"   // [rc4l] M_SaveDefaults
 #include "doomdef.h"   // [rc4l] TICRATE
-#include "network.h"   // [rc4l] NETWORK_GetState
+#include "features/net-session/netrole.h"   // [rc4l] zx::net::IsClient
 #include "c_dispatch.h"   // [rc4l] AddCommandString
 #include "features/wadreload/zx_wadreload.h"   // [rc4l] PendingReloadMap
 #include <stdlib.h>
@@ -39,7 +39,7 @@ static bool g_onTimer = false;
 // [rc4l] A hidden page's animation frames come seconds apart and further apart each time, so in an online game it runs on a timer at the game's own rate instead and stays in the game, as a desktop game keeps playing behind other windows.
 static void Pace()
 {
-	const bool timer = g_hidden && NETWORK_GetState() == NETSTATE_CLIENT;
+	const bool timer = g_hidden && zx::net::IsClient();
 	if (timer == g_onTimer) return;
 	g_onTimer = timer;
 	// [rc4l] Paused and resumed around the change, since a new timing otherwise waits for the animation frame already asked for, which a hidden Chromium page never gives.

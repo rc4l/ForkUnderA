@@ -81,7 +81,6 @@
 #include "v_text.h"      // [rc4l] TEXTCOLOR_ for the versions in a refusal notice
 #include "features/federated-server-registry/zx_serverregistrylist.h"
 #include "features/net-session/netrole.h"
-#include "features/net-webrtc/zx_webrtc.h"   // [rc4l] CarriesEverything, for a browser's download address
 
 //*****************************************************************************
 //	VARIABLES
@@ -628,6 +627,16 @@ unsigned int BROWSER_GetIWADSize( ULONG ulServer )
 
 //*****************************************************************************
 //
+// [rc4l] Whether files come from a server's game address (BROWSER_SetFetchesByGameAddress).
+static bool g_bFetchesByGameAddress = false;
+
+void BROWSER_SetFetchesByGameAddress( bool bByGameAddress )
+{
+	g_bFetchesByGameAddress = bByGameAddress;
+}
+
+//*****************************************************************************
+//
 // [rc4l] The host half comes from the address WE queried, never from anything the server said. A
 // server that could name its own download host could name someone else's, and every client that
 // joined would fetch from a machine that never agreed to serve them.
@@ -642,7 +651,7 @@ FString BROWSER_GetDirectDownloadURL( ULONG ulServer )
 		return ( url );
 
 	// [rc4l] features/net-webrtc: a browser fetches over the server's WebRTC connection, which its game address names.
-	if ( zx::webrtc::CarriesEverything( ))
+	if ( g_bFetchesByGameAddress )
 	{
 		url.Format( "http://%s/", g_BrowserServerList[ulServer].Address.ToString( ));
 		return ( url );

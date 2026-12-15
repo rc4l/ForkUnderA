@@ -84,7 +84,6 @@
 #include "features/identity/zx_identity.h" // [rc4l] the id the registry groups our two listings by
 #include "features/net-session/netrole.h"
 #include "features/handoff/seam.h"   // [rc4l] ZX_SEAM, where the netcode runs
-#include "features/net-webrtc/zx_webrtc.h"   // [rc4l] Tick, which sends browser answers and closes what ended
 #include "features/net-webrtc/computation/webrtcpolicy_compute.h"   // [rc4l] the registry's own launcher query limit
 
 // [rc4l] Its own switch, not `developer`, so turning on LAN tracing does not also unleash every other
@@ -146,6 +145,10 @@ CVAR( Int, sv_fua_queriesperaddress, 4, CVAR_ARCHIVE|CVAR_NOSETBYACS )
 
 // [rc4l] features/net-webrtc: launcher queries answered from our registry in the current window, which it relays for browsers.
 static	zx::webrtc::RelayWindow	g_RegistryQueries;
+
+// [rc4l] Who adds to the tick and the announce for browser players (SERVER_SERVERREGISTRY_SetBrowserListener), none in a build without them.
+static	void	( *g_pBrowserTick )( void ) = NULL;
+static	bool	( *g_pAcceptsBrowsers )( void ) = NULL;
 
 // List of IP address that this server has been queried by recently.
 static	STORED_QUERY_IP_s	g_StoredQueryIPs[MAX_STORED_QUERY_IPS];
@@ -664,6 +667,14 @@ static const std::map<ULONG, LauncherFieldFunction> ResponseFunctions[] =
 
 //*****************************************************************************
 //
+void SERVER_SERVERREGISTRY_SetBrowserListener( void ( *tick )( void ), bool ( *acceptsBrowsers )( void ))
+{
+	g_pBrowserTick = tick;
+	g_pAcceptsBrowsers = acceptsBrowsers;
+}
+
+//*****************************************************************************
+//
 void SERVER_SERVERREGISTRY_Construct( void )
 {
 	const char *pszPort;
@@ -784,7 +795,8 @@ void SERVER_SERVERREGISTRY_Tick( void )
 	server_registry_TickPunches( );
 
 	// [rc4l] features/net-webrtc: answers to browsers' offers go back to the registry as soon as they are ready.
-	zx::webrtc::Tick( );
+	if ( g_pBrowserTick != NULL )
+		g_pBrowserTick( );
 
 	// Send an update to the server registry every 30 seconds.
 	if ( gametic % ( TICRATE * 30 ))
@@ -830,7 +842,7 @@ void SERVER_SERVERREGISTRY_Tick( void )
 		zx::Identity_ServerRegistryId( NETWORK_GetLocalPort( )).c_str( ));
 
 	// [rc4l] features/net-webrtc: and whether we answer browsers' offers, so the registry sends one only where it will be answered.
-	g_ServerRegistryBuffer.ByteStream.WriteByte( zx::webrtc::AcceptsBrowsers( ) ? 1 : 0 );
+	g_ServerRegistryBuffer.ByteStream.WriteByte(( g_pAcceptsBrowsers != NULL && g_pAcceptsBrowsers( )) ? 1 : 0 );
 
 	// Send the server registry our packet.
 	NETWORK_LaunchPacket( &g_ServerRegistryBuffer, g_AddressServerRegistry );

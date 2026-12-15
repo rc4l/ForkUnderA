@@ -1943,6 +1943,21 @@ static zx::nettransport::SocketAddress server_SocketAddressOf( const NETADDRESS_
 
 //*****************************************************************************
 //
+// [rc4l] features/net-webrtc's answer to a browser's offer leaves here, where the offer arrived, back to the registry that relayed it.
+void SERVER_SendWebRtcAnswer( unsigned int requestId, const char *sdp, const NETADDRESS_s &Registry )
+{
+	static NETBUFFER_s buffer;
+	if ( buffer.pbData == NULL )
+		buffer.Init( MAX_UDP_PACKET, BUFFERTYPE_WRITE );
+	buffer.Clear( );
+	buffer.ByteStream.WriteLong( SERVER_SERVERREGISTRY_WEBRTCANSWER );
+	buffer.ByteStream.WriteLong( static_cast<LONG>( requestId ));
+	buffer.ByteStream.WriteString( sdp );
+	NETWORK_LaunchPacket( &buffer, Registry );
+}
+
+//*****************************************************************************
+//
 void SERVER_DetermineConnectionType( BYTESTREAM_s *pByteStream )
 {
 	LONG	lCommand;

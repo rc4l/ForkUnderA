@@ -10,6 +10,7 @@
 #include "features/net-webrtc/computation/httpresponse_compute.h"
 #include "features/net-webrtc/computation/signal_compute.h"
 #include "features/net-webrtc/computation/webrtcpolicy_compute.h"
+#include "features/net-session/netrole.h"
 #include "features/net-transport/recvthread.h"
 #include "features/server-browser/browser.h"
 
@@ -133,7 +134,7 @@ bool Wanted(const Server &server)
 {
 	for (const std::weak_ptr<Fetch> &fetch : server.fetches)
 		if (!fetch.expired()) return true;
-	return NETWORK_GetState() == NETSTATE_CLIENT && server.address.Compare(CLIENT_GetServerAddress());
+	return zx::net::IsClient() && server.address.Compare(CLIENT_GetServerAddress());
 }
 
 // [rc4l] Closes and forgets the connection at key a little later, unless it is wanted again by then.
@@ -378,7 +379,7 @@ bool Send(const NETADDRESS_s &address, const unsigned char *bytes, int length)
 	const std::string datagram(reinterpret_cast<const char *>(bytes), static_cast<size_t>(length));
 	RunOnMain([address, datagram]() {
 		const std::map<std::string, Server>::iterator found = g_servers.find(PeerKey(address));
-		const bool joining = (NETWORK_GetState() == NETSTATE_CLIENT) && address.Compare(CLIENT_GetServerAddress());
+		const bool joining = zx::net::IsClient() && address.Compare(CLIENT_GetServerAddress());
 		if ((found != g_servers.end() && !found->second.failed) || joining)
 		{
 			Server *server = ServerFor(address);
@@ -531,5 +532,22 @@ void Shutdown()
 		g_registries.clear();
 	});
 }
+
+namespace {
+
+// [rc4l] Only a server's own download address, which a browser build gives as its game address, is reachable; a mirror elsewhere answers as a failure so the next source is tried.
+HttpFileResult FetchUrl(const char *url, const char *destPath, long long maxBytes, HttpFileProgressProc onProgress, void *user)
+{
+	std::string authority, path;
+	NETADDRESS_s server;
+	if (url == nullptr || !ComputeSplitHttpUrl(url, authority, path) || !ComputeIsNumericAddress(authority) || !server.LoadFromString(authority.c_str()))
+		return HttpFileResult::NetworkError;
+	return FetchFromServer(server, path, destPath, maxBytes, onProgress, user);
+}
+
+} // namespace
+
+// [rc4l] features/net and the server browser sit below this feature, so their fetches reach it through what is installed here.
+static const bool g_bFetching = (SetBrowserFetcher(FetchUrl), BROWSER_SetFetchesByGameAddress(true), true);
 
 }} // namespace zx::webrtc
