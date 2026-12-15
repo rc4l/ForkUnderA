@@ -3268,6 +3268,17 @@ static bool ghost_InChain(const AActor * pActor)
 	return (pActor->Ext().StuckCount > 0) || ((AActor *)pActor->Ext().StickHost != NULL);
 }
 
+// [Kaori-Chani] Whether something rides the actor at a net id, by its legacy copy's stuck count or
+// its mirror's at level 3, where sticky counts a host (SetRiddenLookup).
+static bool ghost_Ridden(unsigned int id)
+{
+	const AActor* pLegacy = (id < 65536)
+		? g_ActorNetIDList.findPointerByID((unsigned short)id) : NULL;
+	const AActor* pActor = (pLegacy != NULL) ? pLegacy
+		: zx::netsnapshot::MirrorForNetID(id, false);
+	return (pActor != NULL) && (pActor->Ext().StuckCount > 0);
+}
+
 // [Kaori-Chani] Whether a class or an ancestor overrides SpecialMissileHit.
 static bool ghost_OverridesMissileHit(const PClass * pType)
 {
@@ -5045,6 +5056,7 @@ void zx::netsnapshot::GhostFrame()
 	if (s_hooksInstalled == false)
 	{
 		SetLawGravity(LawAt);
+		SetRiddenLookup(ghost_Ridden);
 		SetAnimatesLookup(ghost_MirrorAnimates);
 		SetPSpriteSink(ghost_ApplyPSprite);
 		SetPropsSink(ghost_ApplyProps);

@@ -108,6 +108,7 @@ DEV_MODE_CCMD(fua_snap_fuzz)
 	// No hooks, as in the replay, so only the ghost table changes, and `sinks`
 	// leaves the mover sink installed, as the connect that relies on it needs.
 	const ClentLawGravityFn savedLaw = SetLawGravity(NULL);
+	const ClentRiddenFn savedRidden = SetRiddenLookup(NULL);
 	const ClentAnimatesFn savedAnimates = SetAnimatesLookup(NULL);
 	const ClentMoverFn savedMover = bSinks ? NULL : SetMoverSink(NULL);
 	const ClentLocalFn savedLocal = SetLocalSink(NULL);
@@ -230,6 +231,7 @@ DEV_MODE_CCMD(fua_snap_fuzz)
 	UseMapFrame(savedFrame);
 	SetJoinedStamp(bWasJoined, savedStamp);
 	SetLawGravity(savedLaw);
+	SetRiddenLookup(savedRidden);
 	SetAnimatesLookup(savedAnimates);
 	if (bSinks == false)
 		SetMoverSink(savedMover);

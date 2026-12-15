@@ -104,6 +104,7 @@ struct SnapSampleGhost
 	double			accelZ;				// measured, units per tic per tic
 	int				velZTic;			// the game tic of the velocity the law runs from
 	bool			bOther;				// neither the local player nor a remote one
+	bool			bRidden;			// [Kaori-Chani] something rides it, as a stuck drill
 	unsigned int	newestAt;			// the newest record's age origin
 	unsigned int	posAt;				// its position's
 	bool			bDated;				// both dated by the clock model

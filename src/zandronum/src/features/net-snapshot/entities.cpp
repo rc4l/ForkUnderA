@@ -420,6 +420,16 @@ ClentLawGravityFn zx::netsnapshot::SetLawGravity(ClentLawGravityFn fn)
 	return was;
 }
 
+// [Kaori-Chani] Installed by ghostactor.cpp; NULL in the self-tests, a replay and the fuzzer.
+static ClentRiddenFn g_ridden = NULL;
+
+ClentRiddenFn zx::netsnapshot::SetRiddenLookup(ClentRiddenFn fn)
+{
+	const ClentRiddenFn was = g_ridden;
+	g_ridden = fn;
+	return was;
+}
+
 void zx::netsnapshot::ClientLawStats(unsigned int & extrap, unsigned int & noLaw, unsigned int & disagree, bool reset)
 {
 	extrap = g_lawExtrap;
@@ -2483,6 +2493,7 @@ static bool clent_SampleInner(unsigned int id, unsigned int renderMS, SnapGhostP
 	sg.accelZ = g.accelZ;
 	sg.velZTic = g.velZTic;
 	sg.bOther = (clent_Population(id) == CLENT_POP_OTHER);
+	sg.bRidden = (g_ridden != NULL) && g_ridden(id);
 	sg.newestAt = g.hist[g.head].wallMS;
 	sg.posAt = g.hist[g.head].posMS;
 	sg.bDated = clent_DateAges(g.hist[g.head].gameTic, g.hist[g.head].posTic, renderMS,

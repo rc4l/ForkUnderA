@@ -91,7 +91,8 @@ Each sink and lookup is an installer hook that returns the one it replaces:
 - `SetMoverSink`: installed by `movers.cpp` (`MoverInstallSinks`).
 - `SetLocalSink`: installed by `localpred.cpp`.
 - `SetPSpriteSink`, `SetPropsSink`, `SetAnimatesLookup`, `SetLawGravity` (the server's gravity law,
-  `LawAt`): installed by `ghostactor.cpp`.
+  `LawAt`), `SetRiddenLookup` (whether something rides a net id's actor): installed by
+  `ghostactor.cpp`.
 - `csnap_replay.cpp` clears the sinks for a replay, installs its own animates lookup, and installs
   the law only on a map whose checksum matches the loaded level's; `fuzz.cpp` clears them all,
   keeping the mover sink in its "sinks" mode. Both put back what they replaced.
@@ -118,6 +119,8 @@ its enter arrived. The exits, in order:
 4. **carried**: a non-player ghost with a wire velocity whose last three positions lie within a
    quantum of one line at one speed (`ComputeSteadyRate`), such as a thing a conveyor pushes, runs
    on at that rate for at most `CLENT_VELEXTRAP_MS`, so it does not stall and jump with each record.
+   Not one something rides (`SetRiddenLookup`, a host features/sticky counts): its rider, stuck
+   and so without a wire velocity, is held at its newest record, and would trail the host.
 5. **heldnew**, **heldmove**, **held**: everything else is drawn at its newest record. A ghost with
    one sample cannot have a velocity; one whose last two positions differ froze mid-stride, which
    the census counts apart.
@@ -250,7 +253,7 @@ Sampling and the clock:
 - `ClockReset`, `ClockSample`, `ClockReady`, `ClockMsPerTic`, `ClockTicAt`.
 
 Installer hooks: `SetMoverSink`, `SetLocalSink`, `SetPSpriteSink`, `SetPropsSink`,
-`SetAnimatesLookup`, `SetLawGravity`, above.
+`SetAnimatesLookup`, `SetLawGravity`, `SetRiddenLookup`, above.
 
 Report readings (each feeds a `[snap]` line or the replay's):
 - `ClientEventStats`, `EventAgeStats`, `EventCarryStats`, `ClientEventStatsReset`: events applied,

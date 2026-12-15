@@ -307,8 +307,10 @@ SnapSampleOut zx::netsnapshot::ComputeSample(const SnapSampleGhost& g, const Sna
 	}
 
 	// [Doruk-Aksoy] A thing a conveyor carries goes on at its rate between records, as held it stalled and jumped with each arrival.
+	// [Kaori-Chani] Not one something rides, whose stuck rider has no velocity and is held.
 	double carryX = 0.0, carryY = 0.0;
-	if (g.bOther && ((newest.qvx | newest.qvy) != 0) && ComputeSteadyRate(g, carryX, carryY))
+	if (g.bOther && (g.bRidden == false) && ((newest.qvx | newest.qvy) != 0)
+		&& ComputeSteadyRate(g, carryX, carryY))
 	{
 		unsigned int dtMS = posAgeMS;
 		if (dtMS > CLENT_VELEXTRAP_MS)

@@ -375,6 +375,9 @@ typedef bool (*ClentLawGravityFn)(unsigned int classId, fixed_t x, fixed_t y, do
 namespace zx { namespace netsnapshot {
 
 ClentLawGravityFn SetLawGravity(ClentLawGravityFn fn);
+// [Kaori-Chani] Whether something rides the actor at a net id, so its sample isn't carried on.
+typedef bool (*ClentRiddenFn)(unsigned int id);
+ClentRiddenFn SetRiddenLookup(ClentRiddenFn fn);
 // Samples drawn by the law, without one installed, and where the measured
 // acceleration disagreed with it by over a quarter unit.
 void ClientLawStats(unsigned int & extrap, unsigned int & noLaw, unsigned int & disagree, bool reset);

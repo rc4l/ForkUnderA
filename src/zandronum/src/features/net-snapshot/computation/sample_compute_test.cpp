@@ -67,6 +67,7 @@ static SnapSampleGhost sampletest_Ghost(const SnapGhostSample* hist, unsigned in
 	g.accelZ = 0.0;
 	g.velZTic = hist[head].posTic;
 	g.bOther = true;
+	g.bRidden = false;
 	g.newestAt = hist[head].wallMS;
 	g.posAt = hist[head].posMS;
 	g.bDated = false;
@@ -726,6 +727,22 @@ TEST(SnapshotSample, APlayersMirrorIsNotCarried)
 	memset(&p, 0, sizeof(p));
 
 	EXPECT_EQ(SNAP_SAMPLE_HELDMOVE, ComputeSample(g, c, 1150, p).exit);
+}
+
+// [Kaori-Chani] A thing something rides is held at its newest record as its rider is, so
+// netsticky's drill, stuck to a walker moving 2 units a tic by velocity, doesn't trail it.
+TEST(SnapshotSample, AThingSomethingRidesIsNotCarried)
+{
+	SnapGhostSample h[CLENT_GHOST_HISTORY];
+	SnapSampleGhost g;
+	sampletest_Carried(h, g);
+	g.bRidden = true;
+	const SnapSampleContext c = sampletest_Context();
+	SnapGhostPose p;
+	memset(&p, 0, sizeof(p));
+
+	EXPECT_EQ(SNAP_SAMPLE_HELDMOVE, ComputeSample(g, c, 1150, p).exit);
+	EXPECT_FIXED_NEAR(12 * SNAPTEST_FU, p.x);
 }
 
 TEST(SnapshotSample, SteadyRateNeedsThreePositionsOnThreeTics)
