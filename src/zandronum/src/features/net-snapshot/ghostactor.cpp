@@ -478,6 +478,9 @@ static SnapMirrorFlagsTaken* g_mirrorWireFlags = NULL;
 // [Kaori-Chani] The size each mirror last took, so it is set only when the server's changes.
 struct SnapMirrorSizeTaken { bool taken; SWORD r; SWORD h; };
 static SnapMirrorSizeTaken* g_mirrorWireSize = NULL;
+// [Doruk-Aksoy] The looks each mirror last took, so a client script's own translation, style or alpha holds until the server's next change.
+struct SnapMirrorLooksTaken { bool taken; SnapMirrorLooks looks; };
+static SnapMirrorLooksTaken* g_mirrorWireLooks = NULL;
 
 // The server tic of each id's previous APPEAR record, for the gap census.
 static int * g_stLastAppearTic = NULL;
@@ -593,6 +596,8 @@ static void ghost_Init()
 		memset(g_mirrorWireFlags, 0, SNAP_MAXID * sizeof(SnapMirrorFlagsTaken));
 		g_mirrorWireSize = new SnapMirrorSizeTaken[SNAP_MAXID];
 		memset(g_mirrorWireSize, 0, SNAP_MAXID * sizeof(SnapMirrorSizeTaken));
+		g_mirrorWireLooks = new SnapMirrorLooksTaken[SNAP_MAXID];
+		memset(g_mirrorWireLooks, 0, SNAP_MAXID * sizeof(SnapMirrorLooksTaken));
 		g_stLastAppearTic = new int[SNAP_MAXID];
 		memset(g_stLastAppearTic, 0, SNAP_MAXID * sizeof(int));
 		for (unsigned int i = 0; i < SNAP_MAXID; ++i)
@@ -1874,6 +1879,8 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 		g_mirrorWireFlags[id].taken = false;
 	if (g_mirrorWireSize != NULL)
 		g_mirrorWireSize[id].taken = false;
+	if (g_mirrorWireLooks != NULL)
+		g_mirrorWireLooks[id].taken = false;
 	// Instruments have lifetimes too: a gap differenced across a slot reuse
 	// describes two unrelated actors.
 	if (g_stLastAppearTic != NULL)
@@ -5195,18 +5202,35 @@ void zx::netsnapshot::GhostFrame()
 			}
 		}
 
-		pActor->Translation = TranslationFromState(pose.renderstate);
+		SnapMirrorLooks looks;
+		looks.translation = TranslationFromState(pose.renderstate);
 		// [Kaori-Chani] The pose's alpha, or the tic's held one while +INTERPOLATEALPHA blends it.
-		pActor->alpha = ((pTicLooks != NULL)
+		looks.alpha = ((pTicLooks != NULL)
 			&& ((pActor->renderflags2 & RF2_INTERPOLATEALPHA) != 0))
-			? pTicLooks->ticAlpha : ghost_PoseAlpha(id, pose);
+			? pTicLooks->ticAlpha.Raw() : ghost_PoseAlpha(id, pose).Raw();
 
 		BYTE styleIndex = StyleIndexFromState(pose.renderstate);
 		// STYLE_None means do not draw, and a mirror holds a real renderstate
 		// before it draws.
 		if (styleIndex >= STYLE_Count)
 			styleIndex = (BYTE)STYLE_Normal;
-		pActor->RenderStyle = LegacyRenderStyles[styleIndex];
+		looks.style = styleIndex;
+
+		// [Doruk-Aksoy] Only the looks the server changed, so a client script's own holds until then.
+		unsigned int take = kSnapTakeTranslation | kSnapTakeStyle | kSnapTakeAlpha;
+		if (g_mirrorWireLooks != NULL)
+		{
+			SnapMirrorLooksTaken& was = g_mirrorWireLooks[id];
+			take = ComputeMirrorLooksToTake(was.taken, was.looks, looks);
+			was.taken = true;
+			was.looks = looks;
+		}
+		if ((take & kSnapTakeTranslation) != 0)
+			pActor->Translation = looks.translation;
+		if ((take & kSnapTakeAlpha) != 0)
+			pActor->alpha = fixed_t::FromRaw(looks.alpha);
+		if ((take & kSnapTakeStyle) != 0)
+			pActor->RenderStyle = LegacyRenderStyles[looks.style];
 
 		// The client's own copy hidden, catching any the packet path missed.
 		ghost_HideLegacy(id, pActor, true);

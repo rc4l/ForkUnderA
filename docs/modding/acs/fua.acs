@@ -563,6 +563,14 @@ special
 	-24114:TagActive(1),
 	-24115:InCampaign(0),
 	-24116:VelIntercept(3,4),
+	-24130:fua_KeyEventCount(0),
+	-24131:fua_KeyEvent(2),
+	-24132:fua_KeyHeld(1),
+	-24133:fua_CaptureKeys(1),
+	-24134:fua_CaptureKey(2),
+	-24135:fua_KeyName(1),
+	-24136:fua_KeyFromName(1),
+	-24137:fua_KeyForCommand(1,2),
 	-100000:__EndOfList__(1),
 	-24012:fua_Vec(1,8),
 	-207:Floor(1),
@@ -738,6 +746,13 @@ special
 #define HUDMSG_LAYER_FUA_TOP 0x3000
 #define FUA_HUD_COOPINFO 1
 #define FUA_HUD_TARGETNAME 2
+#define FUA_KEV_TYPE 0
+#define FUA_KEV_KEY 1
+#define FUA_KEY_DOWN 1
+#define FUA_KEY_UP 2
+#define FUA_KEYS_PASS 0
+#define FUA_KEYS_LISTED 1
+#define FUA_KEYS_ALL 2
 #define HUDMSG_NOTWITH3DVIEW 0x10000
 #define HUDMSG_NOTWITHFULLMAP 0x20000
 #define HUDMSG_NOTWITHOVERLAYMAP 0x40000

@@ -322,6 +322,19 @@ FResourceFile::~FResourceFile()
 	delete Reader;
 }
 
+FileReader *FResourceFile::OpenSeparateReader() const
+{
+	// [Doruk-Aksoy] An archive inside another, or one read from memory, has no file of its own to open again.
+	if (Filename == NULL || Reader == NULL || Reader->GetBuffer() != NULL || Reader->GetFile() == NULL || Reader->StartOffset() != 0) return NULL;
+	FileReader *reader = new FileReader;
+	if (!reader->Open(Filename) || reader->GetLength() != Reader->GetLength())
+	{
+		delete reader;
+		return NULL;
+	}
+	return reader;
+}
+
 // [rc4l] uzdoom@efa82cf38 -- every archive type sorted its own lumps with a private copy of this;
 // they share one now.
 int STACK_ARGS lumpcmp(const void * a, const void * b)

@@ -245,6 +245,13 @@ const FunctionArgs kFunctionArgs[] = {
 	{ 24112, 1, "UnlaggedReconcile" },
 	{ 24114, 1, "TagActive" },
 	{ 24116, 3, "VelIntercept" },
+	{ 24131, 2, "fua_KeyEvent" },
+	{ 24132, 1, "fua_KeyHeld" },
+	{ 24133, 1, "fua_CaptureKeys" },
+	{ 24134, 2, "fua_CaptureKey" },
+	{ 24135, 1, "fua_KeyName" },
+	{ 24136, 1, "fua_KeyFromName" },
+	{ 24137, 1, "fua_KeyForCommand" },
 };
 const int kFunctionArgsCount = int(sizeof(kFunctionArgs) / sizeof(kFunctionArgs[0]));
 

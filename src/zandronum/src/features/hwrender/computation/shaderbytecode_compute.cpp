@@ -90,4 +90,14 @@ std::vector<std::string> ComputeStaleBytecodeFolders(const std::vector<BytecodeF
 	return out;
 }
 
+BytecodeAsk ComputeSpirvAsk(int stage, const std::string &text, int apiMajor, int apiMinor, bool optimized, const std::string &buildTag, unsigned diligentApi)
+{
+	return { stage, text, (unsigned)(apiMajor * 100 + apiMinor), 0, optimized ? 1 : 0, buildTag + "|diligent " + std::to_string(diligentApi) };
+}
+
+bool ComputeSpirvSizeFits(size_t size)
+{
+	return size > 0 && size % 4 == 0;
+}
+
 }} // namespace zx::hwrender

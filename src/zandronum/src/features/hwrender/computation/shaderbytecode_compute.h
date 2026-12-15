@@ -6,6 +6,7 @@
 #ifndef ZX_HWRENDER_SHADERBYTECODE_COMPUTE_H
 #define ZX_HWRENDER_SHADERBYTECODE_COMPUTE_H
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -49,6 +50,12 @@ struct BytecodeFolder
 
 // [Doruk-Aksoy] The build folders to remove: every one but the running build's untouched for more than maxAgeDays, in the order found.
 std::vector<std::string> ComputeStaleBytecodeFolders(const std::vector<BytecodeFolder> &folders, const std::string &current, double maxAgeDays);
+
+// [Doruk-Aksoy] What Vulkan's SPIR-V depends on: the stage, the GLSL text, the API version glslang targets, the optimization, and the build and Diligent that compiled it.
+BytecodeAsk ComputeSpirvAsk(int stage, const std::string &text, int apiMajor, int apiMinor, bool optimized, const std::string &buildTag, unsigned diligentApi);
+
+// [Doruk-Aksoy] Whether `size` bytes can be SPIR-V: some, in whole 32-bit words.
+bool ComputeSpirvSizeFits(size_t size);
 
 }} // namespace zx::hwrender
 

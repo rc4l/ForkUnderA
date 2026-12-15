@@ -1297,7 +1297,7 @@ FWadLump *FWadCollection::ReopenLumpNum (int lump)
 class FPrefixLumpReader : public FileReader
 {
 public:
-	FPrefixLumpReader (FResourceLump *lump, std::vector<char> &&start)
+	FPrefixLumpReader (FResourceLump *lump, std::vector<unsigned char> &&start)
 	: Lump(lump), Have(std::move(start))
 	{
 		Length = lump->LumpSize;
@@ -1338,11 +1338,11 @@ private:
 			Lump->CacheLump();
 			Whole = true;
 		}
-		return Whole ? Lump->Cache : Have.data();
+		return Whole ? Lump->Cache : (const char *)Have.data();
 	}
 
 	FResourceLump *Lump;
-	std::vector<char> Have;
+	std::vector<unsigned char> Have;
 	bool Whole = false;
 };
 
@@ -1354,11 +1354,26 @@ FileReader *FWadCollection::OpenLumpPrefix (int lump, long prefix)
 	}
 	ZX_SEAM_UNTIMED("wad/read", Main);   // [Doruk-Aksoy] features/handoff: an archive has one reader, as FWadLump's
 	FResourceLump *rl = LumpInfo[lump].lump;
-	std::vector<char> start((size_t)MIN<long>(prefix, rl->LumpSize));
+	std::vector<unsigned char> start((size_t)MIN<long>(prefix, rl->LumpSize));
 	const long got = rl->ReadPrefix(start.data(), (long)start.size());
 	if (got < 0) return new FWadLump(rl);
 	start.resize((size_t)got);
 	return new FPrefixLumpReader(rl, std::move(start));
+}
+
+FileReader *FWadCollection::OpenLumpStart (int lump, std::vector<unsigned char> &&start)
+{
+	if ((unsigned)lump >= (unsigned)LumpInfo.Size())
+	{
+		I_Error ("W_OpenLumpStart: %u >= NumLumps", lump);
+	}
+	ZX_SEAM_UNTIMED("wad/read", Main);   // [Doruk-Aksoy] features/handoff: a read past the start caches the lump through its archive's one reader
+	return new FPrefixLumpReader(LumpInfo[lump].lump, std::move(start));
+}
+
+FResourceLump *FWadCollection::GetResourceLump (int lump) const
+{
+	return (unsigned)lump < (unsigned)LumpInfo.Size() ? LumpInfo[lump].lump : NULL;
 }
 
 //==========================================================================

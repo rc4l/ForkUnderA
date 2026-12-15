@@ -34,6 +34,8 @@
 **
 */
 
+#include <cstddef>
+#include <utility>
 #include "doomtype.h"
 #include "features/handoff/seam.h"   // [rc4l] texture/grow
 #include "doomstat.h"
@@ -59,6 +61,7 @@
 #include "cl_demo.h"
 #include "features/telemetry/telemetry.h"
 #include "features/id24-skydefs/skydefs.h"   // [Doruk-Aksoy] zx::skydefs::Load
+#include "features/lump-ahead/lumpahead.h"   // [Doruk-Aksoy] AddGroup's probes read on the job pool
 
 FTextureManager TexMan;
 
@@ -433,9 +436,14 @@ FTextureID FTextureManager::AddTexture (FTexture *texture)
 
 FTextureID FTextureManager::CreateTexture (int lumpnum, int usetype)
 {
+	return CreateTexture(lumpnum, usetype, NULL);
+}
+
+FTextureID FTextureManager::CreateTexture (int lumpnum, int usetype, std::vector<unsigned char> *start)
+{
 	if (lumpnum != -1)
 	{
-		FTexture *out = FTexture::CreateTexture(lumpnum, usetype);
+		FTexture *out = start != NULL ? FTexture::CreateTexture(lumpnum, usetype, std::move(*start)) : FTexture::CreateTexture(lumpnum, usetype);
 
 		if (out != NULL) return AddTexture (out);
 		else
@@ -521,6 +529,8 @@ void FTextureManager::AddGroup(int wadnum, int ns, int usetype)
 	int firsttx = Wads.GetFirstLump(wadnum);
 	int lasttx = Wads.GetLastLump(wadnum);
 	FString Name;
+	// [Doruk-Aksoy] features/lump-ahead: each lump the group looks at, -1 for one it skips, so the starts of the rest are read on the job pool before they are made in order.
+	std::vector<int> lumps;
 
 	// Go from first to last so that ANIMDEFS work as expected. However,
 	// to avoid duplicates (and to keep earlier entries from overriding
@@ -532,18 +542,26 @@ void FTextureManager::AddGroup(int wadnum, int ns, int usetype)
 		if (Wads.GetLumpNamespace(firsttx) == ns)
 		{
 			Wads.GetLumpName (Name, firsttx);
-
-			if (Wads.CheckNumForName (Name, ns) == firsttx)
-			{
-				CreateTexture (firsttx, usetype);
-			}
-			StartScreen->Progress();
+			lumps.push_back(Wads.CheckNumForName (Name, ns) == firsttx ? firsttx : -1);
 		}
 		else if (ns == ns_flats && Wads.GetLumpFlags(firsttx) & LUMPF_MAYBEFLAT)
 		{
-			if (Wads.CheckNumForName (Name, ns) < firsttx)
+			lumps.push_back(Wads.CheckNumForName (Name, ns) < firsttx ? firsttx : -1);
+		}
+	}
+
+	// [Doruk-Aksoy] In batches, so a mod's tens of thousands of sprites never hold their starts all at once.
+	const size_t kBatch = 4096;
+	std::vector<zx::lumpahead::LumpBytes> starts;
+	for (size_t at = 0; at < lumps.size(); at += kBatch)
+	{
+		const size_t count = MIN<size_t>(kBatch, lumps.size() - at);
+		zx::lumpahead::ReadLumpsAhead(&lumps[at], count, FTexture::ProbePrefixBytes, starts);
+		for (size_t i = 0; i < count; i++)
+		{
+			if (lumps[at + i] >= 0)
 			{
-				CreateTexture (firsttx, usetype);
+				CreateTexture (lumps[at + i], usetype, starts[i].read ? &starts[i].bytes : NULL);
 			}
 			StartScreen->Progress();
 		}

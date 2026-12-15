@@ -479,6 +479,8 @@ Diligent::IPipelineState *ScenePSO(int pipeline, int userShader);
 void PrewarmUserPipelines();
 // [Doruk-Aksoy] Starts a few more of the sprite and model ones PrewarmUserPipelines queued, landing those done, once a frame.
 void StepUserPrewarm();
+// [Doruk-Aksoy] Up to `most` Vulkan shaders compiled since the last call have their SPIR-V kept on disk for the next launch.
+void KeepSettledSpirv(int most);
 const TArray<MatSlot> &MaterialSlots();
 // [Doruk-Aksoy] How many of a piece's slots changed after the current fill, and so sample what they held before.
 int MaterialSlotsUnfilled(int matSlot, int brightSlot);

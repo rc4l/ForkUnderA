@@ -65,7 +65,8 @@ public:
 	FTextureFormat GetFormat ();
 	int CopyTrueColorPixels(FBitmap *bmp, int x, int y, int rotate, FCopyInfo *inf = NULL);
 	bool UseBasePalette();
-	bool ReadAhead();
+	int ReadAheadLump() const;
+	bool ReadAhead(std::vector<unsigned char> *source = NULL);
 	void DecodeAhead();
 	void DropAhead();
 
@@ -669,11 +670,17 @@ void FPNGTexture::DecodeTrueColor(const std::vector<BYTE> &source, TrueColorDeco
 	M_ReadIDAT (&lump, out.pixels.data(), Width, Height, pixwidth, BitDepth, ColorType, Interlace, BigLong((unsigned int)len));
 }
 
-bool FPNGTexture::ReadAhead()
+int FPNGTexture::ReadAheadLump() const
+{
+	return Pending == nullptr ? SourceLump : -1;
+}
+
+bool FPNGTexture::ReadAhead(std::vector<unsigned char> *source)
 {
 	if (Pending != nullptr) return false;
 	Pending.reset(new Ahead);
-	if (!ReadSource(Pending->source))
+	if (source != NULL) Pending->source.swap(*source);
+	else if (!ReadSource(Pending->source))
 	{
 		Pending.reset();
 		return false;

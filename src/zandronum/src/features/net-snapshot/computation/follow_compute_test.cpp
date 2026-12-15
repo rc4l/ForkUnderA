@@ -230,3 +230,17 @@ TEST(SnapshotFollow, AMirrorTakesItsCopysRenderBitsButTheKeptOnes)
 	EXPECT_EQ(xflip | bright, ComputeMirrorRenderWord(bright, xflip, invisible | bright));
 	EXPECT_EQ(yflip, ComputeMirrorRenderWord(0, bright | invisible | yflip, invisible | bright));
 }
+
+// [Doruk-Aksoy] Seen 2026-12-14 in DnD at level 3: an orb at alpha 0 that a client script showed to its owner went back to 0 the next tic.
+TEST(SnapshotFollow, AMirrorKeepsAClientScriptsLookUntilTheServersChanges)
+{
+	const SnapMirrorLooks hidden = { 0, 1, 0 };
+	EXPECT_EQ(kSnapTakeTranslation | kSnapTakeStyle | kSnapTakeAlpha, ComputeMirrorLooksToTake(false, hidden, hidden));
+	EXPECT_EQ(0u, ComputeMirrorLooksToTake(true, hidden, hidden));
+	const SnapMirrorLooks shown = { 0, 1, 0x10000 }, styled = { 0, 2, 0 }, dyed = { 0x30005, 1, 0 };
+	EXPECT_EQ(kSnapTakeAlpha, ComputeMirrorLooksToTake(true, hidden, shown));
+	EXPECT_EQ(kSnapTakeStyle, ComputeMirrorLooksToTake(true, hidden, styled));
+	EXPECT_EQ(kSnapTakeTranslation, ComputeMirrorLooksToTake(true, hidden, dyed));
+	const SnapMirrorLooks all = { 0x30005, 2, 0x10000 };
+	EXPECT_EQ(kSnapTakeTranslation | kSnapTakeStyle | kSnapTakeAlpha, ComputeMirrorLooksToTake(true, hidden, all));
+}
