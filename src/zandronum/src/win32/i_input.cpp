@@ -108,6 +108,7 @@
 #include "version.h"
 #include "features/video-scale/computation/videoscale_compute.h" // [rc4l] VID_SCALE_UI_MIN_*
 #include "mcp_bridge.h" // [rc4l] MCP_InputLocked: drop OS input on a hands-off harness-driven instance
+#include <cstdint>   // [Doruk-Aksoy] intptr_t
 #include "features/frame/viewtrace.h" // [rc4l] NoteAppActive
 #include "features/acs-keyinput/keyinput.h"   // [Doruk-Aksoy] A CLIENTSIDE script's UI mode
 
@@ -552,6 +553,12 @@ LRESULT CALLBACK WndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 		{
 			SetCursor(NULL); // turn off window cursor
 			return TRUE;	// Prevent Windows from setting cursor to window class cursor
+		}
+		// [Doruk-Aksoy] A script UI mode's own pointer over the client area, in place of the class cursor.
+		else if (LOWORD(lParam) == HTCLIENT && I_WindowCursor() != (void *)(intptr_t)GetClassLongPtr(Window, GCLP_HCURSOR))
+		{
+			SetCursor((HCURSOR)I_WindowCursor());
+			return TRUE;
 		}
 		else
 		{

@@ -18,6 +18,7 @@
 #include "i_system.h"   // [Doruk-Aksoy] I_WindowIsActive
 #include "menu/menu.h"
 #include "v_video.h"
+#include "features/acs-keyinput/uicursor.h"
 #include "features/handoff/gamethread.h"
 #include "features/net-session/netrole.h"
 
@@ -38,6 +39,7 @@ namespace {
 // [Doruk-Aksoy] Offered on the main thread and read by scripts, which may run on the game thread.
 std::mutex g_lock;
 KeyInputState g_state;
+UiCursorState g_cursor;
 bool g_warned = false;
 
 bool GameHasKeys()
@@ -142,9 +144,13 @@ void NoteGameHasKeys()
 {
 	const bool has = GameHasKeys();
 	const bool active = I_WindowIsActive();
-	std::lock_guard<std::mutex> lock(g_lock);
-	g_state.SetGameHasKeys(has);
-	g_state.SetWindowActive(active);
+	{
+		std::lock_guard<std::mutex> lock(g_lock);
+		g_state.SetGameHasKeys(has);
+		g_state.SetWindowActive(active);
+	}
+	// [Doruk-Aksoy] Each tic, so the script's pointer animates and follows the menu and console over its mode.
+	UpdateUiCursor();
 }
 
 void TakeForTic()
@@ -174,6 +180,34 @@ int CallKeyFunction(int func, bool clientsideScript, const int *args, int argCou
 	if (warn)
 		Printf("fua_ key functions read and capture keys only in CLIENTSIDE scripts; this script gets 0.\n");
 	return result;
+}
+
+int CallUiCursorFunction(int func, bool clientsideScript, const int *args, int argCount, const char *texture)
+{
+	const bool allowed = ComputeKeyInputAllowed(zx::net::IsServer(), clientsideScript);
+	bool warn = false;
+	int result;
+	{
+		std::lock_guard<std::mutex> lock(g_lock);
+		warn = !allowed && !g_warned;
+		g_warned = g_warned || warn;
+		result = ComputeUiCursorCall(g_cursor, func, args, argCount, texture, allowed);
+	}
+	if (warn)
+		Printf("fua_ key functions read and capture keys only in CLIENTSIDE scripts; this script gets 0.\n");
+	return result;
+}
+
+bool ReadUiCursor(int known, UiCursorState *out, bool *changed)
+{
+	const bool has = GameHasKeys();
+	std::lock_guard<std::mutex> lock(g_lock);
+	if (!(g_state.UiMode() & kUiMouse))
+		g_cursor.Clear();
+	*changed = g_cursor.Generation() != known;
+	if (*changed)
+		*out = g_cursor;
+	return g_state.WantsCursor(gamestate == GS_LEVEL, has);
 }
 
 std::string KeyName(int key)

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Doruk-Aksoy
 //
-// [Doruk-Aksoy] CLIENTSIDE scripts reading this machine's keys and typing (24130-24139), see README.md.
+// [Doruk-Aksoy] CLIENTSIDE scripts reading this machine's keys and typing (24130-24139), and their UI mode's pointer (24140-24141), see README.md.
 
 #ifndef ZX_KEYINPUT_H
 #define ZX_KEYINPUT_H
@@ -9,6 +9,7 @@
 #include <string>
 
 #include "features/acs-keyinput/computation/keyinput_compute.h"
+#include "features/acs-keyinput/computation/uicursor_compute.h"
 
 struct event_t;
 
@@ -31,6 +32,12 @@ bool PostModifierKey(int key, int guiSubtype, int mods);
 
 // [Doruk-Aksoy] D_ProcessEvents says each time whether the console, a menu or chat holds the keyboard, and whether the window has focus.
 void NoteGameHasKeys();
+
+// [Doruk-Aksoy] fua_SetUiCursorFrame (`texture` its name) and fua_SetUiCursor, for CLIENTSIDE scripts only.
+int CallUiCursorFunction(int func, bool clientsideScript, const int *args, int argCount, const char *texture);
+
+// [Doruk-Aksoy] Main thread: lets go of the script's pointer once its mode has no cursor, copies it to `out` when its generation is no longer `known` (setting `changed`), and says whether the mode holds the cursor now.
+bool ReadUiCursor(int known, UiCursorState *out, bool *changed);
 
 // [Doruk-Aksoy] P_Ticker hands the events since the last tic to this one's scripts.
 void TakeForTic();

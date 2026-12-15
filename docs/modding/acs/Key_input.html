@@ -90,6 +90,16 @@ and captures none. They are FUA's answer to UZDoom's <code>InputProcess</code> a
 <td><code>fua_UiCursor(int axis)</code></td>
 <td>the cursor's x (axis 0) or y (axis 1), a fixed-point fraction of the screen from 0.0 to 1.0</td>
 </tr>
+<tr>
+<td>24140</td>
+<td><code>fua_SetUiCursorFrame(int index, str texture, int tics)</code></td>
+<td>1 when frame <code>index</code> (0 to 15) of the mode's pointer was listed; <code>tics</code> 0 ends the list there</td>
+</tr>
+<tr>
+<td>24141</td>
+<td><code>fua_SetUiCursor(int frames, fixed height, int hotx, int hoty)</code></td>
+<td>the frames applied as the mode's pointer; 0 frames gives the engine's pointer back</td>
+</tr>
 </tbody>
 </table>
 <table>
@@ -238,6 +248,12 @@ AltGr comes as left Ctrl with right Alt, and macOS reports the left keys only. S
 (Alt+Tab) lets go of them, each with a <code>FUA_KEY_UP</code>.</li>
 <li><strong>A build without <code>FUA_UI_MODKEYS</code> ignores it.</strong> Ask for it, then read it back: the mode a second
 <code>fua_SetUiMode</code> call returns includes it only where it was taken.</li>
+<li><strong>A mode with <code>FUA_UI_MOUSE</code> can have a pointer of its own.</strong> List its frames with
+<code>fua_SetUiCursorFrame</code> (a texture and its tics at 35 a second, up to 16), then apply them with
+<code>fua_SetUiCursor</code>: <code>height</code> is the fraction of the screen's height the image fills (0.0 keeps its own
+size; at most 128 pixels either way), and the hot spot is in the image's pixels. It animates in real time, and shows only
+while the mode holds the cursor: under the menu, console or chat, outside the window, or with the mode ended, the player's
+own pointer is back. A texture no wad has leaves the player's pointer, with a console warning.</li>
 <li><strong>Escape and the console's key still work.</strong> The script sees them, and the menu or console opens too; the UI mode
 waits underneath and resumes when it closes.</li>
 <li><strong>It ends with <code>FUA_UI_OFF</code> or the level.</strong> Keys held then let go, each with a <code>FUA_KEY_UP</code>.</li>
@@ -381,6 +397,21 @@ script &quot;Shop&quot; ( void ) clientside {
       HudMessage( s: compare ? &quot;comparing&quot; : &quot;hold Alt to compare&quot;; HUDMSG_PLAIN, 1, CR_WHITE, 320.0, 240.0, 0.1 );
       Delay( 1 );
    }
+   fua_SetUiMode( FUA_UI_OFF );
+}
+</code></pre>
+<!-- example: compile -->
+<p>A menu with an animated pointer of its own, as tall as 21 pixels of a 320-high HUD at any resolution:</p>
+<pre><code class="language-bcs">#library &quot;fuapoint&quot;
+#import &quot;zcommon.bcs&quot;
+
+script &quot;MenuPointer&quot; ( void ) clientside {
+   fua_SetUiMode( FUA_UI_KEYS | FUA_UI_MOUSE );
+   fua_SetUiCursorFrame( 0, &quot;M_SKULL1&quot;, 8 );
+   fua_SetUiCursorFrame( 1, &quot;M_SKULL2&quot;, 8 );
+   fua_SetUiCursor( 2, FixedDiv( 21.0, 320.0 ), 0, 0 );
+   Delay( 35 * 5 );
+   fua_SetUiCursor( 0, 0, 0, 0 );
    fua_SetUiMode( FUA_UI_OFF );
 }
 </code></pre>
