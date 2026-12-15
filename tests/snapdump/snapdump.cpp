@@ -204,6 +204,7 @@ static void dump_Event(const SnapFrame& f, BYTE type, const BYTE* p,
 	switch (type)
 	{
 	case SNAPEV_BRANCH:
+	case SNAPEV_BRANCHAGED:
 	{
 		SnapEntityState e;
 		memset(&e, 0, sizeof(e));
@@ -211,6 +212,9 @@ static void dump_Event(const SnapFrame& f, BYTE type, const BYTE* p,
 		fprintf(g_out, " etic=%u state=%u tics=%u x=%lld y=%lld z=%lld",
 			(unsigned int)tic, (unsigned int)e.qstate, (unsigned int)e.qtics,
 			dump_Units(e.qx), dump_Units(e.qy), dump_Units(e.qz));
+		// [Kaori-Chani] A late one's age, in tics before its tic (v43).
+		if (type == SNAPEV_BRANCHAGED)
+			fprintf(g_out, " age=%u", (unsigned int)e.appearAge);
 		break;
 	}
 	case SNAPEV_PROPS:

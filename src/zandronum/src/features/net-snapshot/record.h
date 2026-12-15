@@ -24,19 +24,21 @@
 
 #define CSNAP_MAGIC			"CSNP"
 // Moves with every wire change a decoder cannot skip (history in record.md).
-#define CSNAP_VERSION		26
+#define CSNAP_VERSION		27
 #define CSNAP_VERSION_MIN	14
 
 // [Kaori-Chani] Fails the build when either version moves, so CsnapStreamVersion is looked at.
-typedef char snap_assert_csnap_wire[((CSNAP_VERSION == 26) && (ZSNAP_VERSION == 42)) ? 1 : -1];
+typedef char snap_assert_csnap_wire[((CSNAP_VERSION == 27) && (ZSNAP_VERSION == 43)) ? 1 : -1];
 
 namespace zx { namespace netsnapshot {
 
-// [Kaori-Chani] The wire version of a .csnap's payloads, which carry none of their own: v26's are
-// v42's, v25's v41's, v24's v40's, v23's v39's, v22's v38's, v21's v37's, v20's v36's.
-// [Kaori-Chani] v15-v19's are v35's, and older ones v28's.
+// [Kaori-Chani] The wire version of a .csnap's payloads, which carry none of their own: v27's are
+// v43's, v26's v42's, v25's v41's, v24's v40's, v23's v39's, v22's v38's, v21's v37's.
+// [Kaori-Chani] v20's are v36's, v15-v19's v35's, and older ones v28's.
 inline unsigned int CsnapStreamVersion(unsigned int csnapVersion)
 {
+	if (csnapVersion >= 27)
+		return 43u;
 	if (csnapVersion >= 26)
 		return 42u;
 	if (csnapVersion >= 25)

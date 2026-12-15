@@ -203,6 +203,12 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
   as a mirror holds the class's.
 - `NoteMarineSprite`: `AScriptedMarine::SetSprite`'s new override, which no legacy command sends,
   held by id for the props (`SNAP_PROPS4_MARINE`) until the id leaves.
+- `NoteStateEntry`: on a snapshot server, the state an actor entered and the gametic, from
+  `AActor::SetState` after its tics are set and from `StaticSpawn` once the NetID is taken (the
+  spawn, whose first state is set without SetState). Off a snapshot server one bool turns it
+  away; a note is compared by actor and state, never dereferenced. The branch detector reads it
+  too: a note since its last capture, on the state held then and now, is a re-entry
+  (`ComputeNotedSince`).
 - `NoteDeathEntry`: on the server, the death entry `P_ExplodeMissile` takes for a missile
   (`ComputeDeathEntry`: Death, Death.Extreme, Crash or the burrow's dead end), kept by id with the
   actor, so a later occupant reads none; the capture puts it in a non-player's misc bits 13-14.
@@ -213,6 +219,10 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
   state, or tics rising in the same one, which only an entry does as a stay counts down: a
   loop back into it, which qstate never shows, or an A_SetTics. Its age is held to the stay
   it was given less its tics left (`ComputeEntryAge`), which a 1-tic loop's tics can't show.
+  The capture runs once per `SERVER_Tick`, after its tics, so under a catch-up it sees one tic in
+  several: where `NoteStateEntry` noted the actor in the state it holds, the age is the note's
+  (`ComputeStampedAge`, `ComputeNotedAge`), and the spawn tic its spawn's note's
+  (`ComputeNotedSpawnTic`).
   The capture sets a non-player's `SNAPMISC_RIDDEN` from its `StuckCount`.
 - `SuppressesLegacySprite`: `SERVERCOMMANDS_SetThingSpriteFrame`'s test, the same answer; a send
   to everyone marks a non-player's id at any level, since a level-2 mirror draws from its state too.
@@ -844,7 +854,9 @@ mask, which leaves out the module's own bits and `MF_FRIENDLY`, the internal lis
 capture holding only the carried difference, a bright state's bit left to the mirror's own state,
 the apply rule keeping the forced bits and `MF_FRIENDLY`, and the summary's zero for no words.
 `computation/entryage_compute_test.cpp` takes a 4-tic and a 1-tic self-loop, a random stay, an
-A_SetTics raising and lowering tics, and an endless or frozen stay.
+A_SetTics raising and lowering tics, and an endless or frozen stay; then a noted 2-tic loop
+under a 3-tic catch-up, a death seen four tics late, an A_SetTics after a noted entry, a stale
+note, a note since the last capture and a noted spawn.
 `computation/skybox_compute_test.cpp` takes the wire id, which only a
 present viewpoint with a 16-bit net id that is not a stack point carries, a sector going in the
 table for a plane or a bit, a kept plane replaced by its latest viewpoint and an id of 0 kept as

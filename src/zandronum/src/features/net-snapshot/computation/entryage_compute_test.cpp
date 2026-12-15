@@ -77,3 +77,50 @@ TEST(SnapshotEntryAge, AnEndlessOrFrozenStayKeepsItsEntry)
 	const SnapEntryTrack ended = { 100, 4, 4 };
 	EXPECT_EQ(3, ComputeEntryAge(ended, -1, 103)) << "no tics left to hold by";
 }
+
+// [Kaori-Chani] A 2-tic loop under a 3-tic catch-up, entered on 610 and 614 and captured on 612
+// and 615, is dated where SetState entered it, where the track dates its first sight (c44d10).
+TEST(SnapshotEntryAge, ANotedEntryIsDatedWhereSetStateMadeIt)
+{
+	SnapEntryTrack t = { 0, 0, 0 };
+	ComputeEntryStep(t, true, 1, 612);
+	EXPECT_EQ(1, ComputeStampedAge(true, 610, t, 1, 612));
+	EXPECT_EQ(0, ComputeStampedAge(false, 610, t, 1, 612)) << "the track, a tic late";
+	ComputeEntryStep(t, false, 2, 615);
+	EXPECT_EQ(0, ComputeStampedAge(true, 614, t, 2, 615));
+	EXPECT_EQ(0, ComputeNotedAge(615, 615)) << "a note on the capture's own tic";
+}
+
+// [Kaori-Chani] A death entered on 547 and first captured on 552 is dated 547, where the track
+// would give it no age at all (c44d10).
+TEST(SnapshotEntryAge, ADeathSeenLateIsDatedAtItsEntry)
+{
+	SnapEntryTrack t = { 0, 0, 0 };
+	ComputeEntryStep(t, true, 4, 552);
+	EXPECT_EQ(4, ComputeStampedAge(true, 547, t, 4, 552));
+	EXPECT_EQ(0, ComputeStampedAge(false, 547, t, 4, 552));
+}
+
+// [Kaori-Chani] An A_SetTics raising tics mid-state notes nothing, so the entry stays where
+// SetState made it, though the track reads the rise as an entry (c44d10).
+TEST(SnapshotEntryAge, AnASetTicsMidStateLeavesTheNotedEntry)
+{
+	SnapEntryTrack t = { 0, 0, 0 };
+	ComputeEntryStep(t, true, 4, 601);
+	ComputeEntryStep(t, false, 8, 603);
+	EXPECT_EQ(5, ComputeStampedAge(true, 600, t, 5, 606));
+	EXPECT_EQ(ComputeEntryAge(t, 5, 606), ComputeStampedAge(false, 600, t, 5, 606))
+		<< "a stale note falls back to the track";
+}
+
+// [Kaori-Chani] A note since the last capture is a re-entry whatever the tics show, and a spawn's
+// note dates the spawn a tic after it ran (c44d10).
+TEST(SnapshotEntryAge, ANoteSinceTheLastCaptureIsAReEntry)
+{
+	EXPECT_TRUE(ComputeNotedSince(true, 613, 612));
+	EXPECT_TRUE(ComputeNotedSince(true, 612, 612)) << "the tic after the capture ran";
+	EXPECT_FALSE(ComputeNotedSince(true, 611, 612));
+	EXPECT_FALSE(ComputeNotedSince(false, 613, 612));
+	EXPECT_EQ(351, ComputeNotedSpawnTic(true, 350, 358));
+	EXPECT_EQ(358, ComputeNotedSpawnTic(false, 350, 358));
+}

@@ -205,6 +205,7 @@ static void fuzz_Event(BYTE type, const BYTE* p, unsigned int n, unsigned int ve
 			{ ReadPSprite(q, o); });
 		return;
 	case SNAPEV_BRANCH:
+	case SNAPEV_BRANCHAGED:
 		++g_reach[R_BRANCH];
 		fuzz_Read<FuzzEvent>("branch", p, n, [&](const BYTE* q, FuzzEvent& o)
 			{ o.tic = ReadEvent(q, g_frame, type, o.e); });

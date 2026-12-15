@@ -1567,7 +1567,7 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 		return;
 	}
 
-	if ((type & SNAPEV_TYPEMASK) != SNAPEV_BRANCH)
+	if (EventIsBranch(type) == false)
 		return;
 	// Only a mirror running the state machine can leave an event's state.
 	if ((g_animates != NULL) && (g_animates(id) == false))
@@ -1583,6 +1583,8 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 	// per group on the game clock in a signed 16-bit difference.
 	const int evAt = (int)g_newestGameTic
 		- (int)(SWORD)((WORD)g_newestGameTic - evTic);
+	// [Kaori-Chani] Its state's entry, the age a late one carries before its tic (v43).
+	const int stateAt = evAt - (int)probe.appearAge;
 	// A copy of the last event applied is dropped, or it would resync a
 	// death that has played out.
 	if (g.haveEvent && (evAt == g.lastEventTic) && (probe.qstate == g.lastEventState))
@@ -1591,7 +1593,7 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 		return;
 	}
 	const bool bPosFresh = (evAt >= g.hist[g.head].posTic);
-	const bool bStateFresh = (evAt >= g.hist[g.head].appearTic);
+	const bool bStateFresh = (stateAt >= g.hist[g.head].appearTic);
 	if ((bPosFresh == false) && (bStateFresh == false))
 	{
 		++g_evStale;
@@ -1612,6 +1614,8 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 		const unsigned int t = (probe.qtics < 3) ? 0 : (probe.qtics < 7) ? 1 : (probe.qtics < 15) ? 2 : 3;
 		++g_evDuration[t];
 	}
+	// [Kaori-Chani] Its tics as at that entry, as a late APPEAR's are (v43).
+	StampAppearTics(probe, SNAPGRP_APPEAR);
 
 	SnapEntityState & st = g.hist[g.head].state;
 	if (bStateFresh)
@@ -1641,9 +1645,9 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 	{
 		++g_evStalePos;
 	}
-	// The appearance clock takes the event's own tic, monotonically.
-	if (bStateFresh && (evAt > g.hist[g.head].appearTic))
-		g.hist[g.head].appearTic = evAt;
+	// The appearance clock takes the event's state's entry, monotonically.
+	if (bStateFresh && (stateAt > g.hist[g.head].appearTic))
+		g.hist[g.head].appearTic = stateAt;
 	++g.eventSeq;
 	g.lastEventTic = evAt;
 	g.lastEventState = probe.qstate;

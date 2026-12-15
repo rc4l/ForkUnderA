@@ -24,4 +24,25 @@ int ComputeEntryAge(const SnapEntryTrack& t, int tics, int now)
 	return age;
 }
 
+int ComputeNotedAge(int notedTic, int now)
+{
+	const int age = now - 1 - notedTic;
+	return (age > 0) ? age : 0;
+}
+
+int ComputeStampedAge(bool bNoted, int notedTic, const SnapEntryTrack& t, int tics, int now)
+{
+	return bNoted ? ComputeNotedAge(notedTic, now) : ComputeEntryAge(t, tics, now);
+}
+
+bool ComputeNotedSince(bool bNoted, int notedTic, int lastTic)
+{
+	return bNoted && (notedTic >= lastTic);
+}
+
+int ComputeNotedSpawnTic(bool bNoted, int notedTic, int now)
+{
+	return bNoted ? notedTic + 1 : now;
+}
+
 }} // namespace zx::netsnapshot

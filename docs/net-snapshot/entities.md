@@ -190,7 +190,8 @@ configuration line (`ReportCvars`) for the next payload.
   pose.
 - `SnapGhostSample`: one sample with its arrival time, frame and game tic, and separate clocks for
   when position (`posTic`, `posMS`) and appearance (`appearTic`) were last carried, the
-  appearance's back-dated by its record's age (v42); `SnapGhost`'s `spawnTic` is its enter's
+  appearance's back-dated by its record's age (v42) or a late branch event's (v43), whose
+  position stays at its tic; `SnapGhost`'s `spawnTic` is its enter's
   game tic less the spawn age.
 - `SnapGhostPose`: the sampler's output, including whether its ages were dated by the clock model,
   which the smoothing census reads.

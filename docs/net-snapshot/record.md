@@ -73,6 +73,7 @@ version of their own; `CSNAP_VERSION_MIN` is the oldest still read:
   a pulse's or stealth fade's anchor.
 - v26: wire v42 payloads, whose enters may carry a spawn age and whose wide APPEAR carries a
   late record's age.
+- v27: wire v43 payloads, whose late branch events carry their state's age.
 
 The property event this port added moved neither version: it is self-describing, so a reader that
 does not know it steps over it by its length ([format.md](format.md)).

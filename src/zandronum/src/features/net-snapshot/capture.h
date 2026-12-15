@@ -146,6 +146,10 @@ void NoteMemberCleared( const AActor *pActor, int member );
 // carries to its mirror.
 void NoteDeathEntry( AActor *pMissile, FState *pNext );
 
+// [Kaori-Chani] On a snapshot server, the state an actor entered and the tic, from SetState and its
+// spawn (bSpawn), which a capture once per SERVER_Tick dates its ages from (c44d10).
+void NoteStateEntry( const AActor *pActor, bool bSpawn = false );
+
 // [Kaori-Chani] A fade's alpha, sent every tic and held by the render word's 63rds, unmarked.
 void ForgetAlphaMark( const AActor *pActor );
 

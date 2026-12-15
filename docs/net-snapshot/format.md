@@ -133,8 +133,9 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   the age back (`StampAppearTics`), so qtics is the state's tics at its entry either way.
 - RENDER: translation index (16 bits) | legacy style index (5) | alpha in 1/63rds (6) | translation
   type (5), the word fully packed.
-- Event types: `SNAPEV_BRANCH`, `SNAPEV_PSPRITE`, `SNAPEV_LOCAL` (fixed length), and the
-  self-describing `SNAPEV_MOVER` and `SNAPEV_PROPS` (types 16-31 carry their own length: a byte
+- Event types: `SNAPEV_BRANCH`, `SNAPEV_PSPRITE`, `SNAPEV_LOCAL`, `SNAPEV_BRANCHAGED` (fixed
+  length; from v43 a branch observed after its state's entry, its age a byte after the tic), and
+  the self-describing `SNAPEV_MOVER` and `SNAPEV_PROPS` (types 16-31 carry their own length: a byte
   of 1-254 (`SNAP_EVLEN_MAX`), or from v39 `SNAP_EVLEN_WIDE` and two little-endian bytes).
   Payloads are `SnapPSpriteState`, `SnapLocalState`, the mover structs and `SnapProps`.
 - `SnapProps`: an entity's material and drawing properties, by flag -- `SNAP_PROPS_SCALE` (scaleX
@@ -244,6 +245,9 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
     remainders, the wide APPEAR's low 7 bits a late record's age, and a non-player's misc bit
     15 `SNAPMISC_RIDDEN`. An older reader refuses the bit, so the version moves; an older
     stream's wide APPEAR reads as on time, so the oldest readable version stays.
+  - v43: event type 3 is `SNAPEV_BRANCHAGED`, a branch event with its state's age after its tic,
+    which a reader dates the state by and the position not. An older reader stops at the type,
+    so the version moves; an older stream has none, so the oldest readable version stays.
 
   `SNAPEV_PROPS` arrived after v34 and moved no version: a self-describing type is skipped by a
   reader that does not know it, which is what the version rule below means by not a break.
@@ -348,7 +352,8 @@ Events:
   0). It is the one skip contract, and every walk over a payload goes through it.
 - `EventLengthLead`, `EventLengthOf`: the bytes a self-describing length takes, one or a wide
   one's three, 0 where the buffer cuts it, and the body length they give.
-- `WriteEventBody`, `ReadEvent`: a branch event, with the game tic it was observed on.
+- `WriteEventBody`, `ReadEvent`: a branch event, with the game tic it was observed on, aged
+  where its state's `appearAge` is past 0. `EventIsBranch`: either branch type.
 - `WritePSpriteBody`, `ReadPSprite`, `WriteLocalBody`, `ReadLocal`: the psprite and local-block
   payloads.
 - `WritePropsBody`, `ReadProps`: the property payload, by set flag, the writer moving a body past
@@ -412,7 +417,8 @@ Cosmetic events:
 - **A branch event carries its game tic**, the low 16 bits compared as a signed difference, so an
   event applied after a newer record cannot wind the entity back. A game tic, not a frame number:
   under catch-up one frame spans several tics. The wrap, about 31 minutes, is harmless over an
-  event's deadline.
+  event's deadline. From v43 a late branch's age dates its state before that tic, its position
+  staying at it, as a capture once per `SERVER_Tick` sees the branch after it happened.
 - **A psprite record is state on the event escape**, delta'd against a per-player reference and
   re-sent while unacked. It carries the weapon class, since `qstate` resolves against the class that
   owns the state and the two ends disagree about `ReadyWeapon` while a switch is in flight.

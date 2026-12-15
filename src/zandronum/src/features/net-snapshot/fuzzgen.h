@@ -252,6 +252,8 @@ static SNAP_FUZZ_NOINLINE SnapFuzzSeed FuzzSeedPayload(SnapFuzzRng& r,
 		{
 			SnapEntityState e;
 			FuzzFill(r, &e, sizeof(e));
+			// [Kaori-Chani] About half on time, the rest aged (v43).
+			e.appearAge = (FuzzRand(r) & 1) ? e.appearAge : (BYTE)0;
 			n = WriteEventBody(rec, f, SNAPEV_BRANCH, e, FuzzRand(r));
 		}
 		else if (kind == 6)

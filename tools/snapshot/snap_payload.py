@@ -75,9 +75,11 @@ FADE_BYTES = 9
 EVBYTES_BRANCH = 11
 EVBYTES_PSPRITE = 8
 EVBYTES_LOCAL = 31
-EVBYTES = {0: EVBYTES_BRANCH, 1: EVBYTES_PSPRITE, 2: EVBYTES_LOCAL}
-# The positioned event types, which take a byte more an axis on a wide one.
-EV_BRANCH, EV_LOCAL = 0, 2
+EVBYTES_BRANCHAGED = 12
+EVBYTES = {0: EVBYTES_BRANCH, 1: EVBYTES_PSPRITE, 2: EVBYTES_LOCAL, 3: EVBYTES_BRANCHAGED}
+# The positioned event types, which take a byte more an axis on a wide one; a late branch
+# carries its age after its tic (v43).
+EV_BRANCH, EV_LOCAL, EV_BRANCHAGED = 0, 2, 3
 
 # The map's position frame (format.h), whose wide axis adds a byte to each
 # position on it; the tables above are the narrow frame's.
@@ -122,7 +124,8 @@ def event_bytes(et, frame=NARROW):
     """A fixed-length type's payload bytes in `frame`, or None if unknown."""
     if et not in EVBYTES:
         return None
-    extra = sum(frame.extra(k) for k in range(3)) if et in (EV_BRANCH, EV_LOCAL) else 0
+    extra = (sum(frame.extra(k) for k in range(3))
+             if et in (EV_BRANCH, EV_BRANCHAGED, EV_LOCAL) else 0)
     return EVBYTES[et] + extra
 
 # Event types 0-15 are fixed length; 16-31 carry a length byte, so a reader can
@@ -204,7 +207,7 @@ IDGAP_MAXBYTES = 3
 REC_IDBYTES_RAW = 2
 
 # The wire version these tables describe, which both readers require.
-WIRE_VERSION = 42
+WIRE_VERSION = 43
 # [Kaori-Chani] The first wire version whose mask may take a second byte.
 WIRE_MASKEXT = 36
 # [Kaori-Chani] The first wire version whose second mask byte may carry TARGET.
@@ -220,7 +223,8 @@ WIRE_MASKEXT2 = 41
 # older payload wrote, and v40 adds TARGET, which no older one sets.
 # [Kaori-Chani] v41 moves EXACTVEL to a third byte, read as an older payload's bit 6 is.
 # [Kaori-Chani] v42 adds a wide APPEAR's age, in bits a v41 writer left clear, and SPAWNAGE.
-WIRE_READABLE = (32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42)
+# [Kaori-Chani] v43 adds a late branch's own event type, which no older writer sends.
+WIRE_READABLE = (32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43)
 # [Kaori-Chani] The length byte that says two bytes of length follow, from v39.
 EVLEN_WIDE = 255
 
@@ -228,6 +232,8 @@ EVLEN_WIDE = 255
 def csnap_wire(ver):
     """The wire version of a .csnap's payloads, which carry none of their own, as
     CsnapStreamVersion in record.h gives it."""
+    if ver >= 27:
+        return 43
     if ver >= 26:
         return 42
     if ver >= 25:

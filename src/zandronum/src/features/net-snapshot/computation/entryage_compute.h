@@ -28,6 +28,22 @@ void ComputeEntryStep(SnapEntryTrack& t, bool bNewState, int tics, int now);
 // loop's tics can't show and which a frozen actor's stay keeps (c44d9).
 int ComputeEntryAge(const SnapEntryTrack& t, int tics, int now);
 
+// [Kaori-Chani] The tics since an entry noted on `notedTic`, as a capture on `now` dates it: the
+// note's tic ran before the capture, so a note on the tic just run is on time (c44d10).
+int ComputeNotedAge(int notedTic, int now);
+
+// [Kaori-Chani] A capture's age for a state, its noted entry's where SetState noted it, else the
+// track's, which a capture once per SERVER_Tick sees only every few tics (c44d10).
+int ComputeStampedAge(bool bNoted, int notedTic, const SnapEntryTrack& t, int tics, int now);
+
+// [Kaori-Chani] Whether a note on `notedTic` came after a capture on `lastTic`, which ran before
+// that tic did, so the state held at both was entered again between them (c44d10).
+bool ComputeNotedSince(bool bNoted, int notedTic, int lastTic);
+
+// [Kaori-Chani] An actor's spawn tic as a capture's track holds it, a tic after its noted spawn
+// ran, else the capture's own (c44d10).
+int ComputeNotedSpawnTic(bool bNoted, int notedTic, int now);
+
 }} // namespace zx::netsnapshot
 
 #endif // __SNAP_ENTRYAGE_COMPUTE_H__

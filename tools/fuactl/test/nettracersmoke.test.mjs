@@ -7,7 +7,8 @@ import { TRACER, SMOKE, SMOKE_LIFE, MAP_SPOT, SPOT_TID, SPOT_X, LANES, WALL_X, S
   MIN_PHASE, POS_SLACK, DECORATE, STRINGS, SCRIPTS, CONFIGS, laneY,
   buildTracerMap, buildTracerPk3, laneOf, tracerIds, laneSmoke, puffOffset, serverFaults,
   clientFaults, lanesText, clientNames, isJudged, JUMPLOG, jumpLines, tracerGates, usualStep,
-  tracerClockText, tracerRowsText, STALL_MS, READ_TICS } from "../scenarios/nettracersmoke.mjs";
+  tracerClockText, tracerRowsText, STALL_MS, READ_TICS, recordVerdicts, onceRuns, stampFaults,
+  stampText, DEATH_SLACK } from "../scenarios/nettracersmoke.mjs";
 
 // [Kaori-Chani] A machine's smoke with the given puffs' x by lane, the rest empty.
 const smokeOf = (byLane, extra = {}) => ({ xs: Array.from({ length: LANES },
@@ -186,4 +187,36 @@ test("a client's tracer gates show their smokes and the first step unlike the se
     "9 2/4 vs 3/6, stepped 0 not 2 to tic 404 (gametic 434)");
   assert.equal(tracerClockText([], [...server, ...gatesAt(5, [401, 403])],
     gatesAt(0, [7, 9])), "9 0/0 vs 3/6; 5 0/0 vs 0/2; 2 on level.time");
+});
+
+test("a log's record verdicts and action runs come back by id", () => {
+  const text = ["[jumpdraw] mirror id 100 gametic 585 verdict behind state 1 age 3 newest 615",
+    "[jumpdraw] mirror id 100 gametic 585 once state 0 clock 609 runs 0",
+    "[jumpdraw] mirror id 101 gametic 585 once state 0 clock 613 runs 1", "noise"].join("\n");
+  assert.deepEqual(recordVerdicts(text),
+    [{ id: 100, verdict: "behind", state: 1, age: 3, newest: 615 }]);
+  assert.deepEqual(onceRuns(text), [{ id: 101, state: 0, clock: 613 }]);
+});
+
+test("a record is judged by its dated entry against the server's gate or last gate", () => {
+  const gates = [600, 602, 604, 606, 608, 610, 612, 614].map((tic) => ({ id: 9, tic }));
+  const runs = [{ id: 9, state: 0, clock: 600 }, { id: 9, state: 1, clock: 602 },
+    { id: 9, state: 0, clock: 604 }, { id: 9, state: 0, clock: 999 }];
+  const v = (state, age, newest, id = 9) => ({ id, verdict: "jump", state, age, newest });
+  assert.deepEqual(stampFaults([v(1, 0, 615), v(0, 1, 614), v(2, 0, 616), v(1, 3, 615, 5)], runs,
+    gates), [], "on the gate, the death just past the last, an id never gated");
+  assert.deepEqual(stampFaults([v(1, 3, 615)], runs, gates),
+    ["id 9 jump state 1 age 3 newest 615 dates 611, the server's gate 614"]);
+  assert.deepEqual(stampFaults([v(2, 0, 621), v(2, 4, 616)], runs, gates), [
+    "id 9 jump state 2 age 0 newest 621 dates its death 620, the server's last gate 614",
+    "id 9 jump state 2 age 4 newest 616 dates its death 611, the server's last gate 614"]);
+  assert.deepEqual(stampFaults([v(1, 3, 615)], [], gates), [], "no phase, no flight judged");
+  assert.equal(DEATH_SLACK, 2);
+});
+
+test("a client's stamp faults read as one line, its first three named", () => {
+  assert.deepEqual(stampText([]), []);
+  assert.deepEqual(stampText(["a", "b"]), ["2 records dated off the server's entries: a; b"]);
+  assert.deepEqual(stampText(["a", "b", "c", "d"]),
+    ["4 records dated off the server's entries: a; b; c; ..."]);
 });

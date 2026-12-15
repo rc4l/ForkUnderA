@@ -246,6 +246,68 @@ export function tracerClockText(mirror, server, level = []) {
   return per.join("; ") + (level.length ? `; ${level.length} on level.time` : "");
 }
 
+// [Kaori-Chani] The tracer's two flight states, alternating every 2 tics, and its death's head, as
+// a mirror's verdict names them, and how far past the server's last gate a death may be dated.
+export const FLIGHT_STATES = [0, 1], FLIGHT_PERIOD = 4, DEATH_HEAD = 2, DEATH_SLACK = 2;
+
+// [Kaori-Chani] A log's record verdicts, each its id, verdict, state, age and newest server tic.
+export function recordVerdicts(text) {
+  const line = new RegExp(String.raw`\[jumpdraw\] mirror id (\d+) gametic -?\d+ verdict (\w+) `
+    + String.raw`state (\d+) age (\d+) newest (-?\d+)`, "g");
+  return [...String(text || "").matchAll(line)].map((m) => ({ id: Number(m[1]), verdict: m[2],
+    state: Number(m[3]), age: Number(m[4]), newest: Number(m[5]) }));
+}
+
+// [Kaori-Chani] A log's mirror steps that ran their state's actions, each its id, state and clock.
+export function onceRuns(text) {
+  const line = new RegExp(String.raw`\[jumpdraw\] mirror id (\d+) gametic -?\d+ once `
+    + String.raw`state (\d+) clock (-?\d+) runs 1`, "g");
+  return [...String(text || "").matchAll(line)].map((m) => ({ id: Number(m[1]),
+    state: Number(m[2]), clock: Number(m[3]) }));
+}
+
+const mod = (a, n) => ((a % n) + n) % n;
+
+// [Kaori-Chani] Each record whose dated entry (newest less age less 1) isn't the server's: a flight
+// state's gate at or before its capture by the phase its runs on server gates give, or past the
+// server's last gate by up to DEATH_SLACK for a death's head; ids the server never gated pass.
+export function stampFaults(verdicts, runs, gates) {
+  const tics = new Map();
+  for (const g of gates) tics.set(g.id, (tics.get(g.id) || new Set()).add(g.tic));
+  const phase = new Map();
+  for (const [id, at] of tics) {
+    const votes = new Map();
+    for (const r of runs.filter((x) => x.id === id && FLIGHT_STATES.includes(x.state)
+      && at.has(x.clock))) {
+      const k = `${mod(r.clock, FLIGHT_PERIOD)} ${r.state}`;
+      votes.set(k, (votes.get(k) || 0) + 1);
+    }
+    const best = [...votes].sort((a, b) => b[1] - a[1])[0];
+    if (best) phase.set(id, best[0].split(" ").map(Number));
+  }
+  const faults = [];
+  for (const v of verdicts.filter((x) => tics.has(x.id))) {
+    const at = tics.get(v.id), dated = v.newest - v.age - 1;
+    const said = `id ${v.id} ${v.verdict} state ${v.state} age ${v.age} newest ${v.newest} dates `;
+    if (FLIGHT_STATES.includes(v.state) && phase.has(v.id)) {
+      const [m4, s0] = phase.get(v.id);
+      const want = [...at].filter((t) => t <= v.newest - 1
+        && (mod(t - m4, FLIGHT_PERIOD) === 0 ? s0 : 1 - s0) === v.state).sort((a, b) => b - a)[0];
+      if (want !== undefined && dated !== want)
+        faults.push(`${said}${dated}, the server's gate ${want}`);
+    } else if (v.state === DEATH_HEAD) {
+      const last = Math.max(...at);
+      if (!(dated > last && dated <= last + DEATH_SLACK))
+        faults.push(`${said}its death ${dated}, the server's last gate ${last}`);
+    }
+  }
+  return faults;
+}
+
+// [Kaori-Chani] A client's stamp faults as one fault line, the count and the first three.
+export const stampText = (faults) => (faults.length ? [`${faults.length} records dated off the `
+  + `server's entries: ${faults.slice(0, 3).join("; ")}${faults.length > 3 ? "; ..." : ""}`] : []);
+
 // [Kaori-Chani] Each machine's log length as its draw log is turned on.
 async function jumpLogOn(machines) {
   const from = new Map(machines.map((m) => [m, readEngineLog(m.inst).length]));
@@ -266,7 +328,9 @@ function saveJumpLogs(machines, names, label, from) {
 export async function judgeNetplay(set, label, ctx) {
   const sc = set.server.c;
   const machines = [set.server, ...set.clients];
-  const logFrom = JUMPLOG ? await jumpLogOn(machines) : null;
+  const judged = isJudged(ctx?.config);
+  // [Kaori-Chani] A judged config's draw log is always on, as its records' stamps are judged.
+  const logFrom = (JUMPLOG || judged) ? await jumpLogOn(machines) : null;
   const puke = cap.ticOf(await sc.rpc("sim.tic", {}));
   await cap.exec(sc, "puke 1", { quietMs: 100, maxMs: PUKE_MS });
   await cap.waitTics(sc, ID_TICS);
@@ -277,27 +341,32 @@ export async function judgeNetplay(set, label, ctx) {
   const smoke = new Map();
   for (const m of set.clients) smoke.set(m, laneSmoke(await actorRows(m.c, { all: true })));
   const server = laneSmoke(await actorRows(sc, { all: true }));
-  const judged = isJudged(ctx?.config);
   const names = clientNames(set.clients);
   const faults = serverFaults(ids, server, idRows, read)
     .map((f) => `${who(set.server)}: ${f}`);
   if (judged)
     set.clients.forEach((m, i) => faults.push(...clientFaults(smoke.get(m), server, ids)
       .map((f) => `${names[i]}: ${f}`)));
+  const logOf = (m) => readEngineLog(m.inst).slice(logFrom.get(m));
+  if (judged) {
+    const gates = tracerGates(logOf(set.server), "server");
+    set.clients.forEach((m, i) => faults.push(...stampText(stampFaults(recordVerdicts(logOf(m)),
+      onceRuns(logOf(m)), gates)).map((f) => `${names[i]}: ${f}`)));
+  }
   const named = set.clients.map((m, i) => `${names[i]} ${lanesText(smoke.get(m), server)}`);
   let logs = "";
   if (JUMPLOG) {
-    const text = (m) => readEngineLog(m.inst).slice(logFrom.get(m));
-    const gates = tracerGates(text(set.server), "server");
+    const gates = tracerGates(logOf(set.server), "server");
     const clocks = set.clients.map((m, i) => `${names[i]} ${tracerClockText(
-      tracerGates(text(m), "mirror"), gates, tracerGates(text(m), "level"))}`);
+      tracerGates(logOf(m), "mirror"), gates, tracerGates(logOf(m), "level"))}`);
     const files = saveJumpLogs(machines, [who(set.server), ...names], label, logFrom);
     logs = `; tracer gates (id smokes/gates here vs the server's): ${clocks.join(" | ")}`
       + `; draw logs: ${files.join(", ")}`;
   }
   const r = result(label, faults, `the server flew ${ids.filter((id) => id).length} and smoked `
     + `${server.xs.filter((xs, i) => ids[i] && xs.length).length} of ${LANES} lanes`
-    + (judged ? ", and each client smoked the same, on the same tics" : ""));
+    + (judged ? ", and each client smoked the same, on the same tics, its records dated where "
+      + "the server's entries were" : ""));
   return { ...r, line: `${r.line}; puffs by lane (count~offset): the server ${lanesText(server)}; `
     + `${named.join("; ")}${judged ? "" : " (recorded)"}${logs}` };
 }

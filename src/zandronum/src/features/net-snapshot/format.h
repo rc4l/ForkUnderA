@@ -475,6 +475,10 @@ enum
 	// whole and unquantized to the one client the delta is built for.
 	SNAPEV_LOCAL = 2,
 
+	// [Kaori-Chani] A branch event observed after its state's entry, the tics since then after its
+	// tic, so an on-time one stays SNAPEV_BRANCH and a byte shorter (v43).
+	SNAPEV_BRANCHAGED = 3,
+
 	// Types 0-15 have a fixed length, an unknown one stopping the parse, and
 	// 16-31 carry a length byte, so a reader skips one it does not know.
 	SNAPEV_SELFDESC = 0x10,
@@ -499,7 +503,7 @@ enum
 typedef char snap_assert_selfdesc_range[
 	((SNAPEV_SELFDESC == 0x10) && (SNAPEV_MAX == 0x1F)
 	&& (SNAPEV_BRANCH < SNAPEV_SELFDESC) && (SNAPEV_PSPRITE < SNAPEV_SELFDESC)
-	&& (SNAPEV_LOCAL < SNAPEV_SELFDESC)) ? 1 : -1];
+	&& (SNAPEV_LOCAL < SNAPEV_SELFDESC) && (SNAPEV_BRANCHAGED < SNAPEV_SELFDESC)) ? 1 : -1];
 
 // An event's header is its variable-width id plus the mask byte, so only the
 // ceiling is a constant.
@@ -509,6 +513,7 @@ typedef char snap_assert_selfdesc_range[
 // Payload bytes per type in the narrow frame, for the reader and the emitter's
 // buffers alike, a wide axis adding a byte per position (EventBytes).
 #define SNAP_EVBYTES_BRANCH	11	// tic 2 + qstate 2 + qtics 1 + qx/qy/qz 6
+#define SNAP_EVBYTES_BRANCHAGED	12	// [Kaori-Chani] And the age, after the tic (v43).
 #define SNAP_EVBYTES_PSPRITE	8	// weapon class 2 + 2 x (qstate 2 + qtics 1)
 #define SNAP_EVBYTES_LOCAL	31	// flags 1 + clientTic 4 + x/y/z 12 + vel 12 + jumpTics 2
 #define SNAP_EVBYTES_WIDE_EXTRA	3	// both positioned types: one byte an axis
@@ -567,7 +572,7 @@ typedef char snap_assert_props_length_wide[
 // A larger type left out of SNAP_EVBYTES_MAX would undersize every event
 // buffer.
 typedef char snap_assert_evbytes_max[
-	((SNAP_EVBYTES_BRANCH + SNAP_EVBYTES_WIDE_EXTRA <= SNAP_EVBYTES_MAX)
+	((SNAP_EVBYTES_BRANCHAGED + SNAP_EVBYTES_WIDE_EXTRA <= SNAP_EVBYTES_MAX)
 	&& (SNAP_EVBYTES_PSPRITE <= SNAP_EVBYTES_MAX)
 	&& (SNAP_EVBYTES_LOCAL + SNAP_EVBYTES_WIDE_EXTRA <= SNAP_EVBYTES_MAX)
 	&& (SNAP_EVBYTES_MOVER <= SNAP_EVBYTES_MAX)
@@ -610,6 +615,13 @@ inline unsigned int EventLengthOf(const BYTE* p, unsigned int lead)
 	return (lead == 3) ? ((unsigned int)p[1] | ((unsigned int)p[2] << 8)) : (unsigned int)p[0];
 }
 
+// [Kaori-Chani] Whether an event's type is a branch, on time or aged (v43).
+inline bool EventIsBranch(BYTE type)
+{
+	return ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCH)
+		|| ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHAGED);
+}
+
 // Payload bytes for a fixed-length type in frame `f`, or 0 (never a length) for
 // one this build does not know; test EventSelfDescribing first.
 inline unsigned int EventBytes(const SnapFrame& f, BYTE type)
@@ -619,6 +631,7 @@ inline unsigned int EventBytes(const SnapFrame& f, BYTE type)
 	switch (type & SNAPEV_TYPEMASK)
 	{
 	case SNAPEV_BRANCH:	return SNAP_EVBYTES_BRANCH + extra;
+	case SNAPEV_BRANCHAGED:	return SNAP_EVBYTES_BRANCHAGED + extra;
 	case SNAPEV_PSPRITE:	return SNAP_EVBYTES_PSPRITE;
 	case SNAPEV_LOCAL:	return SNAP_EVBYTES_LOCAL + extra;
 	default:			return 0;
@@ -1801,14 +1814,18 @@ inline void MergeGroups(SnapEntityState& dst, const SnapFrame& f,
 // Writes one event's body, mask and payload (the caller writes the id), and
 // returns its bytes; `tic` is the game tic the branch was observed on, so a
 // late event cannot wind back an entity a newer record moved.
+// [Kaori-Chani] A branch whose state's appearAge is past 0 goes as SNAPEV_BRANCHAGED (v43).
 inline unsigned int WriteEventBody(BYTE* p, const SnapFrame& f, BYTE type,
 	const SnapEntityState& e, unsigned int tic)
 {
-	p[0] = (BYTE)(SNAPGRP_EVENT | (type & SNAPEV_TYPEMASK));
+	const bool aged = EventIsBranch(type) && (e.appearAge != 0);
+	p[0] = (BYTE)(SNAPGRP_EVENT | (aged ? SNAPEV_BRANCHAGED : (type & SNAPEV_TYPEMASK)));
 	unsigned int n = SNAP_EVENT_MASK_BYTES;
-	if ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCH)
+	if (EventIsBranch(type))
 	{
 		Put16(p + n, (WORD)tic);	n += 2;
+		if (aged)
+			p[n++] = e.appearAge;
 		Put16(p + n, e.qstate);	n += 2;
 		p[n++] = e.qtics;
 		n += PutPosIn(p + n, f, 0, e.qx);
@@ -2710,9 +2727,11 @@ inline WORD ReadEvent(const BYTE * p, const SnapFrame& f, BYTE type,
 	SnapEntityState & e)
 {
 	WORD tic = 0;
-	if ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCH)
+	if (EventIsBranch(type))
 	{
 		tic = Read16(p);		p += 2;
+		// [Kaori-Chani] The tics its state was entered before `tic`, 0 on time (v43).
+		e.appearAge = ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHAGED) ? *p++ : (BYTE)0;
 		e.qstate = Read16(p);	p += 2;
 		e.qtics = p[0];				p += 1;
 		e.qx = ReadPosIn(p, f, 0);	p += PosBytes(f, 0);
@@ -3631,7 +3650,7 @@ inline unsigned int WriteMoverBody(BYTE* p, BYTE cls, BYTE flags,
 
 // The stream's version, raised for a change of meaning as well as of shape; the
 // history is in format.md.
-#define ZSNAP_VERSION		42
+#define ZSNAP_VERSION		43
 // The oldest stream this reader decodes (v22 gave APPEAR two widths), raised
 // whenever an older stream would be misread rather than skipped.
 #define ZSNAP_VERSION_MIN	22

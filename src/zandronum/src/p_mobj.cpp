@@ -1015,6 +1015,8 @@ bool AActor::SetState (FState *newstate, bool nofunction)
 		}
 		state = newstate;
 		tics = GetTics(newstate);
+		// [Kaori-Chani] features/net-snapshot: the entry and its tic, which a capture dates by.
+		zx::netsnapshot::NoteStateEntry (this);
 		renderflags = (renderflags & ~RF_FULLBRIGHT) | ActorRenderFlags::FromInt (newstate->GetFullbright());
 		newsprite = newstate->sprite;
 		if (newsprite != SPR_FIXED)
@@ -5836,6 +5838,8 @@ AActor *AActor::StaticSpawn (const PClass *type, fixed_t ix, fixed_t iy, fixed_t
 		// [Kaori-Chani] features/net-snapshot: report only, a NetID taken by something a
 		// cosmetic actor spawned.
 		zx::netsnapshot::NoteSpawnNetID( actor );
+		// [Kaori-Chani] features/net-snapshot: the spawn and its state, set here without SetState.
+		zx::netsnapshot::NoteStateEntry( actor, true );
 	}
 	else
 		actor->NetID = 0;

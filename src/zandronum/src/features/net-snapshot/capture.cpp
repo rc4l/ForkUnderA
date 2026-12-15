@@ -429,21 +429,57 @@ struct SnapAgeTrack
 };
 static SnapAgeTrack g_ageTrack[SNAP_MAXID];
 
-// [Kaori-Chani] Stamps the captured state's ages from its id's track, which a new actor or state
-// starts at this tic (compared, not dereferenced), as does a loop back into the same state.
+// [Kaori-Chani] Each id's last state entry where SetState or its spawn made it, compared, not
+// dereferenced, and the tic its spawn ran on, -1 where its spawn went unnoted (c44d10).
+struct SnapEntryNote
+{
+	const AActor*	pActor;
+	const FState*	pState;
+	int				tic;
+	int				spawnTic;
+};
+static SnapEntryNote g_entryNotes[SNAP_MAXID];
+// [Kaori-Chani] Set once a snapshot server's capture starts, so SetState elsewhere tests one bool.
+static bool g_bNoteEntries = false;
+
+void zx::netsnapshot::NoteStateEntry( const AActor *pActor, bool bSpawn )
+{
+	if ((g_bNoteEntries == false) || (pActor->NetID == 0) || (pActor->NetID >= SNAP_MAXID))
+		return;
+	SnapEntryNote& n = g_entryNotes[pActor->NetID];
+	if (bSpawn || (n.pActor != pActor))
+	{
+		n.pActor = pActor;
+		n.spawnTic = bSpawn ? gametic : -1;
+	}
+	n.pState = pActor->state;
+	n.tic = gametic;
+}
+
+// [Kaori-Chani] Whether an id's note names this actor in the state it holds now (c44d10).
+static bool snap_Noted(const AActor* pActor)
+{
+	const SnapEntryNote& n = g_entryNotes[pActor->NetID];
+	return (n.pActor == pActor) && (n.pState == pActor->state);
+}
+
+// [Kaori-Chani] Stamps the captured state's ages from its id's note, else from its track, which a
+// new actor or state starts at this tic (compared, not dereferenced), as does a loop back into it.
 static void snap_StampAges(const AActor* pActor, SnapEntityState& out)
 {
 	SnapAgeTrack& t = g_ageTrack[out.id];
+	const SnapEntryNote& n = g_entryNotes[out.id];
 	const bool bNewState = (t.pActor != pActor) || (t.qstate != out.qstate);
 	if (t.pActor != pActor)
 	{
 		t.pActor = pActor;
-		t.spawnTic = gametic;
+		t.spawnTic = ComputeNotedSpawnTic((n.pActor == pActor) && (n.spawnTic >= 0), n.spawnTic,
+			gametic);
 	}
 	t.qstate = out.qstate;
 	ComputeEntryStep(t.entry, bNewState, pActor->tics, gametic);
-	out.appearAge = AppearAgeSent(gametic,
-		gametic - ComputeEntryAge(t.entry, pActor->tics, gametic), out.qtics);
+	out.appearAge = AppearAgeSent(gametic, gametic - ComputeStampedAge(snap_Noted(pActor), n.tic,
+		t.entry, pActor->tics, gametic), out.qtics);
 	out.spawnAge = SpawnAgeSent(gametic, t.spawnTic);
 }
 // [Kaori-Chani] The wire's kinds and alpha ceiling are fade_compute.h's.
@@ -2730,6 +2766,8 @@ static void snap_ReleaseHeldDatagrams(unsigned int client, unsigned int seq)
 static FState** g_prevAnimState = NULL;
 // Phase at the previous capture, telling a state entered again from one held.
 static int* g_prevAnimTics = NULL;
+// [Kaori-Chani] The tic of the capture the two above are from, which a later note follows (c44d10).
+static int* g_prevAnimTic = NULL;
 // Which actor the two above describe, or a recycled id's same-class occupant
 // reads as a re-entry.
 static AActor** g_prevAnimActor = NULL;
@@ -3282,6 +3320,8 @@ static void snap_NoteBranch(AActor* pActor)
 		memset(g_prevAnimState, 0, SNAP_MAXID * sizeof(FState*));
 		g_prevAnimTics = new int[SNAP_MAXID];
 		memset(g_prevAnimTics, 0, SNAP_MAXID * sizeof(int));
+		g_prevAnimTic = new int[SNAP_MAXID];
+		memset(g_prevAnimTic, 0, SNAP_MAXID * sizeof(int));
 		g_prevAnimActor = new AActor*[SNAP_MAXID];
 		memset(g_prevAnimActor, 0, SNAP_MAXID * sizeof(AActor*));
 		g_branchedTic = new BYTE[SNAP_MAXID];
@@ -3295,6 +3335,7 @@ static void snap_NoteBranch(AActor* pActor)
 		g_prevAnimActor[id] = pActor;
 		g_prevAnimState[id] = pActor->state;
 		g_prevAnimTics[id] = pActor->tics;
+		g_prevAnimTic[id] = gametic;
 		g_branchedTic[id] = 0;
 		++g_reentryReuse;
 		return;
@@ -3310,7 +3351,9 @@ static void snap_NoteBranch(AActor* pActor)
 		g_branchedTic[id] = 1;
 		++g_branchCount;
 	}
-	else if ((pPrev != NULL) && (pNow == pPrev) && (pActor->tics > prevTics)
+	// [Kaori-Chani] Or a SetState into it since that capture, which a catch-up's tics can hide.
+	else if ((pPrev != NULL) && (pNow == pPrev) && ((pActor->tics > prevTics)
+		|| ComputeNotedSince(snap_Noted(pActor), g_entryNotes[id].tic, g_prevAnimTic[id]))
 		&& (snap_ChainReaches(pPrev, pPrev) == false))
 	{
 		// A re-entry, counted apart from branches, excluding a state that
@@ -3321,6 +3364,7 @@ static void snap_NoteBranch(AActor* pActor)
 	}
 	g_prevAnimState[id] = pNow;
 	g_prevAnimTics[id] = pActor->tics;
+	g_prevAnimTic[id] = gametic;
 }
 
 // Called from the per-client pass, where distance and staleness are known.
@@ -4113,6 +4157,7 @@ static void snap_Init()
 	memset(g_targetAtId, 0, SNAP_MAXID * sizeof(WORD));
 	g_deathEntryAt = new SnapDeathEntryAt[SNAP_MAXID];
 	memset(g_deathEntryAt, 0, SNAP_MAXID * sizeof(SnapDeathEntryAt));
+	g_bNoteEntries = true;
 	g_velFracAtId = new SnapVelFrac[SNAP_MAXID];
 	memset(g_velFracAtId, 0, SNAP_MAXID * sizeof(SnapVelFrac));
 	g_hasVelFrac = new BYTE[SNAP_MAXID];
@@ -4928,6 +4973,7 @@ void zx::netsnapshot::PropForget()
 	memset(g_propMarine, 0, sizeof(g_propMarine));
 	memset(g_fadeTrack, 0, sizeof(g_fadeTrack));
 	memset(g_ageTrack, 0, sizeof(g_ageTrack));
+	memset(g_entryNotes, 0, sizeof(g_entryNotes));
 	g_propMemberValues.Clear();
 	g_propMarkedIds.Clear();
 	g_propLive = 0;

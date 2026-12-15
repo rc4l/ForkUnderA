@@ -3994,3 +3994,33 @@ TEST(SnapshotFormat, AnAppearAgeKeepsItsTicsUnderTheSentinel)
 	StampAppearTics(st, SNAPGRP_APPEAR);
 	EXPECT_EQ(254, (int)st.qtics) << "its stay at its stamped entry, unclamped";
 }
+
+// [Kaori-Chani] A branch observed on its state's entry goes as SNAPEV_BRANCH, a late one as
+// SNAPEV_BRANCHAGED with its age a byte after the tic, and each reads back its own age (v43).
+TEST(SnapshotFormat, ALateBranchEventCarriesItsAgeAndAnOnTimeOneNoByte)
+{
+	const SnapFrame& f = FORMATTEST_NARROW;
+	SnapEntityState e, r;
+	memset(&e, 0, sizeof(e));
+	e.qstate = 77;
+	e.qtics = 6;
+	BYTE buf[SNAP_MAX_EVENT_BYTES];
+	EXPECT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + SNAP_EVBYTES_BRANCH),
+		WriteEventBody(buf, f, SNAPEV_BRANCH, e, 540));
+	EXPECT_EQ(SNAPGRP_EVENT | SNAPEV_BRANCH, (int)buf[0]);
+	memset(&r, 0xFF, sizeof(r));
+	EXPECT_EQ(540, (int)ReadEvent(buf + SNAP_EVENT_MASK_BYTES, f, buf[0], r));
+	EXPECT_EQ(0, (int)r.appearAge);
+	e.appearAge = 5;
+	EXPECT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + SNAP_EVBYTES_BRANCHAGED),
+		WriteEventBody(buf, f, SNAPEV_BRANCH, e, 552));
+	EXPECT_EQ(SNAPGRP_EVENT | SNAPEV_BRANCHAGED, (int)buf[0]);
+	EXPECT_EQ((unsigned int)SNAP_EVBYTES_BRANCHAGED, EventBytes(f, buf[0]));
+	memset(&r, 0, sizeof(r));
+	EXPECT_EQ(552, (int)ReadEvent(buf + SNAP_EVENT_MASK_BYTES, f, buf[0], r));
+	EXPECT_EQ(5, (int)r.appearAge);
+	EXPECT_EQ(77, (int)r.qstate);
+	EXPECT_EQ(6, (int)r.qtics);
+	EXPECT_TRUE(EventIsBranch(SNAPEV_BRANCHAGED));
+	EXPECT_FALSE(EventIsBranch(SNAPEV_LOCAL));
+}
