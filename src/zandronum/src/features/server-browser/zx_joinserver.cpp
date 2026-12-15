@@ -30,6 +30,7 @@
 
 #include "features/server-hosting/zx_punchclient.h"
 #include "cl_main.h"		// CLIENT_GetConnectionState, CTS_ACTIVE
+#include "cl_demo.h"		// CLIENTDEMO_IsPlaying
 #include "network.h"		// NETWORK_GetState
 #include "v_video.h"		// screen, DTA_*, SCREENWIDTH/HEIGHT -- the ready-to-join line
 #include "v_font.h"			// SmallFont
@@ -40,6 +41,7 @@
 #include "features/server-browser/zx_joinserver.h"
 #include "features/server-browser/computation/joinplan_compute.h"
 #include "features/server-browser/computation/joinrecheck_compute.h"
+#include "features/server-browser/computation/joinsilence_compute.h"
 #include "features/server-browser/computation/joinresume_compute.h"
 #include "features/server-browser/computation/stableline_compute.h"
 #include "features/server-browser/computation/downloadbar_compute.h"
@@ -598,7 +600,10 @@ static void StepJoinRecheck()
 		return;
 
 	g_recheckSlot = -1;
-	if (step == JoinRecheckStep::Gone)
+	// [rc4l] A row greyed for its version answered too, so the notice names both versions instead of saying it went silent.
+	if ((step == JoinRecheckStep::Gone) && (BROWSER_GetActiveState((ULONG)lServer) == AS_VERSIONMISMATCH))
+		ShowBrowserNotice(BROWSER_GetVersionRefusalNotice((ULONG)lServer).GetChars());
+	else if (step == JoinRecheckStep::Gone)
 		ShowBrowserNotice("That server is no longer answering.");
 	else
 		JoinServerNow(lServer);
@@ -688,12 +693,41 @@ void NoteJoinFailed( const char *reason )
 	// menu while the game is still tearing itself down is asking for it. JoinTick does the rest.
 }
 
+// [rc4l] How long a join waits on a silent server, longer than the 10 seconds a server ignores a client that retries with a spare identity.
+static const int kJoinSilenceLimitMs = 15000;
+// [rc4l] The most of one frame that counts toward it.
+static const int kJoinSilenceStepMs = 1000;
+static int g_joinSilenceMs = 0;
+static unsigned int g_joinSilenceFrameMS = 0;
+static ULONG g_joinHeardTick = 0;
+
+// [rc4l] Ends a connect whose server has gone silent, which then fails as a refused one does.
+static void StepJoinSilence()
+{
+	const int state = CLIENT_GetConnectionState( );
+	const bool joining = zx::net::IsClient( ) && !CLIENTDEMO_IsPlaying( ) && (( state == CTS_ATTEMPTINGCONNECTION )
+		|| ( state == CTS_ATTEMPTINGAUTHENTICATION ) || ( state == CTS_REQUESTINGSNAPSHOT ) || ( state == CTS_RECEIVINGSNAPSHOT ));
+
+	// [rc4l] The client stamps the tic it last heard the server on, so a new stamp means the server spoke.
+	const ULONG heardTick = CLIENT_GetLastServerTick( );
+	const unsigned int now = I_MSTime( );
+	const JoinSilence silence = ComputeJoinSilence( g_joinSilenceMs, joining, heardTick != g_joinHeardTick,
+		static_cast<int>( now - g_joinSilenceFrameMS ), kJoinSilenceStepMs, kJoinSilenceLimitMs );
+	g_joinHeardTick = heardTick;
+	g_joinSilenceFrameMS = now;
+	g_joinSilenceMs = silence.giveUp ? 0 : silence.ms;
+
+	if ( silence.giveUp )
+		CLIENT_QuitNetworkGame( ComputeJoinSilenceReason( state == CTS_ATTEMPTINGCONNECTION ));
+}
+
 void JoinTick()
 {
 	if ( zx::net::IsServer() )
 		return;
 
 	StepJoinRecheck( );
+	StepJoinSilence( );
 
 	// Connected and playing -- whatever happens from here is not a failed join.
 	if ( g_joinInFlight && ( CLIENT_GetConnectionState( ) == CTS_ACTIVE ))
@@ -802,6 +836,57 @@ bool ConsumeJoinReady()
 	return true;
 }
 
+// [Doruk-Aksoy] An opaque strip, under the header bar when one is up, so nothing shows through the text and the tabs stay in view.
+// [rc4l] Or along the bottom edge, where the join screen puts its key hint.
+static NoticeStrip PlaceStrip( bool atBottom )
+{
+	const int virtW = 640;
+	const int virtH = 400;
+	int bandY = 9;
+	int bandH = SmallFont->GetHeight( ) + 6;
+	int ignoreX = 0;
+	int ignoreW = virtW;
+	screen->VirtualToRealCoordsInt( ignoreX, bandY, ignoreW, bandH, virtW, virtH, false, true );
+
+	if ( atBottom )
+		return ComputeFooterStrip( SCREENHEIGHT, bandH );
+	return ComputeNoticeStrip(( g_NoticeTop != NULL ) ? g_NoticeTop( ) : 0, bandY, bandH );
+}
+
+// [rc4l] One strip: a dark band, a fill to `fraction` with its sheen, a hairline and centred text.
+static void DrawStrip( const NoticeStrip &strip, const char *text, float fraction, const PanelColor &fillTop,
+	const PanelColor &fillBottom, float alpha, EColorRange colour )
+{
+	if ( strip.height <= 0 )
+		return;
+
+	const int w = SCREENWIDTH;
+	for ( int row = 0; row < strip.height; ++row )
+	{
+		const PanelColor c = ComputePanelGradient( row, strip.height, kStripTop, kStripBottom );
+		screen->Dim( PalEntry( c.r, c.g, c.b ), 1.f, 0, strip.top + row, w, 1 );
+	}
+
+	const DownloadBarFill fill = ComputeDownloadBarFill( w, fraction, I_MSTime( ));
+	for ( int row = 0; ( row < strip.height ) && ( fill.fillW > 0 ); ++row )
+	{
+		const PanelColor c = ComputePanelGradient( row, strip.height, fillTop, fillBottom );
+		screen->Dim( PalEntry( c.r, c.g, c.b ), ( c.a / 255.f ) * alpha, fill.fillX, strip.top + row, fill.fillW, 1 );
+	}
+	if ( fill.sheenW > 0 )
+		screen->Dim( PalEntry( 255, 255, 255 ), 0.16f, fill.sheenX, strip.top, fill.sheenW, strip.height );
+	if (( fill.fillW > 0 ) && ( fill.fillX + fill.fillW < w ))
+		screen->Dim( PalEntry( 190, 255, 215 ), 0.9f, fill.fillX + fill.fillW - 2, strip.top, 2, strip.height );
+
+	// [rc4l] A bright hairline along the edge facing the screen, as the header bar has.
+	screen->Dim( PalEntry( 120, 140, 200 ), 0.75f, 0, strip.hairline, w, 1 );
+
+	const int textW = SmallFont->StringWidth( text ) * CleanXfac_1;
+	const int textH = SmallFont->GetHeight( ) * CleanYfac_1;
+	screen->DrawText( SmallFont, colour, ( w - textW ) / 2, strip.top + ( strip.height - textH ) / 2, text,
+		DTA_CleanNoMove_1, true, TAG_DONE );
+}
+
 void DrawJoinReadyNotice( bool afterMenus )
 {
 	// [rc4l] Drawn over EVERYTHING, menus included.
@@ -858,57 +943,24 @@ void DrawJoinReadyNotice( bool afterMenus )
 		alpha = 0.35f + 0.65f * static_cast<float>( fabs( 1.0 - 2.0 * phase ));
 	}
 
-	// [Doruk-Aksoy] An opaque strip, under the header bar when one is up, so nothing shows through the text and the tabs stay in view.
-	const int virtW = 640;
-	const int virtH = 400;
-	int bandY = 9;
-	int bandH = SmallFont->GetHeight( ) + 6;
-	int ignoreX = 0;
-	int ignoreW = virtW;
-	screen->VirtualToRealCoordsInt( ignoreX, bandY, ignoreW, bandH, virtW, virtH, false, true );
-
-	const NoticeStrip strip = ComputeNoticeStrip(( g_NoticeTop != NULL ) ? g_NoticeTop( ) : 0, bandY, bandH );
-	if ( strip.height <= 0 )
-		return;
-
-	const int w = SCREENWIDTH;
-	for ( int row = 0; row < strip.height; ++row )
-	{
-		const PanelColor c = ComputePanelGradient( row, strip.height, kStripTop, kStripBottom );
-		screen->Dim( PalEntry( c.r, c.g, c.b ), 1.f, 0, strip.top + row, w, 1 );
-	}
-
 	// [Doruk-Aksoy] Progress fills green from the left with a sweeping sheen; ready fills the strip and pulses gold.
 	std::string file;
 	long long received = 0, total = -1;
 	const float fraction = bReady ? 1.f
 		: ( waddownload::Progress( file, received, total ) ? ComputeDownloadFraction( received, total ) : 0.f );
-	const DownloadBarFill fill = ComputeDownloadBarFill( w, fraction, I_MSTime( ));
-	const PanelColor fillTop = bReady ? kReadyTop : kFillTop;
-	const PanelColor fillBottom = bReady ? kReadyBottom : kFillBottom;
-
-	for ( int row = 0; ( row < strip.height ) && ( fill.fillW > 0 ); ++row )
-	{
-		const PanelColor c = ComputePanelGradient( row, strip.height, fillTop, fillBottom );
-		screen->Dim( PalEntry( c.r, c.g, c.b ), ( c.a / 255.f ) * alpha, fill.fillX, strip.top + row, fill.fillW, 1 );
-	}
-	if ( fill.sheenW > 0 )
-		screen->Dim( PalEntry( 255, 255, 255 ), 0.16f, fill.sheenX, strip.top, fill.sheenW, strip.height );
-	if (( fill.fillW > 0 ) && ( fill.fillX + fill.fillW < w ))
-		screen->Dim( PalEntry( 190, 255, 215 ), 0.9f, fill.fillX + fill.fillW - 2, strip.top, 2, strip.height );
-
-	// A bright hairline along the bottom edge, as the header bar has.
-	screen->Dim( PalEntry( 120, 140, 200 ), 0.75f, 0, strip.top + strip.height - 1, w, 1 );
 
 	// [rc4l] The text is drawn OPAQUE, and the pulse lives in the band behind it and in the colour.
 	EColorRange colour = CR_WHITE;
 	if ( bReady )
 		colour = (( gametic % 46 ) < 23 ) ? CR_GOLD : CR_WHITE;
 
-	const int textW = SmallFont->StringWidth( text ) * CleanXfac_1;
-	const int textH = SmallFont->GetHeight( ) * CleanYfac_1;
-	screen->DrawText( SmallFont, colour, ( w - textW ) / 2, strip.top + ( strip.height - textH ) / 2, text,
-		DTA_CleanNoMove_1, true, TAG_DONE );
+	DrawStrip( PlaceStrip( false ), text, fraction, bReady ? kReadyTop : kFillTop, bReady ? kReadyBottom : kFillBottom,
+		alpha, colour );
+}
+
+void DrawStatusStrip( const char *text, float fraction, bool atBottom )
+{
+	DrawStrip( PlaceStrip( atBottom ), text, fraction, kFillTop, kFillBottom, 1.f, CR_WHITE );
 }
 
 } // namespace zx

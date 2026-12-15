@@ -171,6 +171,10 @@ No `Printf`, no CVARs, no `FString`, no wad tables. The servable file table and 
 snapshotted on the main thread into plain types under a mutex; anything a worker wants to say goes
 into a queue that `Tick()` drains. `Printf` off the main thread has crashed this engine before.
 
+A send to a peer that has hung up must fail rather than end the process, so `main` ignores `SIGPIPE`
+on Linux and macOS (`posix/sdl/i_main.cpp`, `posix/cocoa/i_main.mm`). A browser closing its tab during a
+download would do exactly that, and take every player on the server with it.
+
 ## One thing found by testing that would not have been found by reading
 
 Refusing a client with 503 and closing gave curl a **connection reset instead of the 503**, about one

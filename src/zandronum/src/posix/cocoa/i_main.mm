@@ -31,6 +31,7 @@
  **
  */
 
+#include <signal.h>
 #include "i_common.h"
 
 #include <sys/sysctl.h>
@@ -532,6 +533,9 @@ void ReleaseApplicationController()
 
 int main(int argc, char** argv)
 {
+	// [rc4l] A write to a socket whose peer hung up fails with EPIPE instead of ending the process, as a browser closing its tab mid-download would.
+	signal(SIGPIPE, SIG_IGN);
+
 	// [rc4l] The counting, the bound and which arguments are dropped live in ComputeCollectArgv,
 	// where they are tested; getting them wrong here is what corrupted a hosted server's memory.
 	// What is left is copying into storage the engine owns.

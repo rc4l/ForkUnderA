@@ -20,15 +20,23 @@ on:
   # [rc4l] Running this workflow IS the release -- no "actually publish?" checkbox. release.yml needs
   # one because it also builds artifacts on ordinary pushes; here the build-without-publishing case is
   # already covered by the pull_request trigger below, so a second way to say it would just be a lever
-  # someone forgets to pull. From the default branch you get a real release; from anywhere else an
-  # experimental image, automatically.
+  # someone forgets to pull. From the default branch you get a real release unless experimental is
+  # ticked; anywhere else experimental must be.
   workflow_dispatch:
     inputs:
       bump:
-        description: 'Which part of the version to raise (default branch only; ignored elsewhere)'
+        description: 'Which part of the version to raise (real releases only)'
         type: choice
         options: [patch, minor, major]
         default: patch
+      experimental:
+        description: 'Publish an experimental image instead of a real release, from any branch, main included. Needs a label.'
+        type: boolean
+        default: false
+      label:
+        description: 'Experimental only: the name in 0.1.6.<LABEL>.0. Capital letters, digits and dashes, starting with a letter, at most 16.'
+        type: string
+        default: ''
   push:
     tags: ['server-registry-v*']
   pull_request:
@@ -42,6 +50,10 @@ on:
       - src/zandronum/src/networkshared.h
       - src/zandronum/src/platform.cpp
       - src/zandronum/src/huffman/**
+      # [rc4l] And the browsers' WebSocket door: libdatachannel, how it is built, and the relay's rules shared with net-webrtc.
+      - src/zandronum/ZxWebRtc.cmake
+      - deps/libdatachannel
+      - src/zandronum/src/features/net-webrtc/computation/**
 
 env:
   IMAGE: ghcr.io/${{ github.repository_owner }}/forkundera-server-registry
@@ -59,6 +71,10 @@ jobs:
         with:
           fetch-depth: 0
 
+      # [rc4l] Only libdatachannel and its own, which the registry's WebSocket door builds from; the rest are the engine's.
+      - name: Fetch libdatachannel
+        run: git submodule update --init --recursive --depth 1 deps/libdatachannel
+
       # [rc4l] Required for Dockerfile.registry.dockerignore to be honoured; the legacy builder only
       # reads the root .dockerignore, which excludes everything and would empty the context.
       - name: Set up Buildx
@@ -68,13 +84,16 @@ jobs:
       # a hand-entered version is how you publish 0.2.0 twice, or a 0.10.0 that sorts below 0.9.0.
       # Press Run, choose patch/minor/major, and the newest server-registry-v* tag decides the rest.
       #
-      # `latest` moves ONLY for a stable release off the default branch. An experimental image from a
-      # feature branch is tagged by branch+sha so it can never take over the tag that operators who
-      # did not pin a version end up running.
+      # `latest` moves ONLY for a stable release off the default branch. An experimental image is
+      # tagged by its own version only, so it can never take over the tag that operators who did not
+      # pin a version end up running.
       - name: Derive tags
         id: meta
         env:
           BUMP: ${{ inputs.bump }}
+          EXPERIMENTAL: ${{ inputs.experimental }}
+          # [rc4l] Typed text reaches the script only through the environment, never pasted into it.
+          LABEL: ${{ inputs.label }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
@@ -90,19 +109,29 @@ jobs:
             # A pushed tag publishes on its own; the tag itself is the version.
             version="${GITHUB_REF#refs/tags/server-registry-v}"
             tags="${IMAGE}:${version},${IMAGE}:latest"
+            # [rc4l] A pushed experimental tag, as in server-registry-v0.1.6.CROSSPLAY.0, never moves latest.
+            if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[A-Za-z] ]]; then
+              tags="${IMAGE}:${version}"
+            fi
             publish=true
-          elif [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] && [ "${GITHUB_REF_NAME}" != "${DEFAULT_BRANCH}" ]; then
-            # [rc4l] Dispatched from a non-default branch: automatically experimental. Named by
-            # branch + commit rather than a version, so it can never touch the stable line, and
-            # every commit keeps its own image instead of overwriting the branch's last one.
-            slug="$(echo "${GITHUB_REF_NAME}" | sed 's#[^A-Za-z0-9._-]#-#g')"
-            version="exp-${slug}-${shortsha}"
+          elif [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] && [ "$EXPERIMENTAL" = "true" ]; then
+            # [rc4l] An experimental image, from any branch, is named <newest stable>.<LABEL>.<number> as the engine's are, so it never touches the stable line.
+            version="$(bash tools/experimental-version.sh server-registry-v "$LABEL")"
+            version="${version#server-registry-v}"
             tags="${IMAGE}:${version}"      # deliberately NOT latest
             publish=true
             echo "experimental image from ${GITHUB_REF_NAME} (${shortsha}) -> ${version}"
+          elif [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] && [ -n "$LABEL" ]; then
+            # [rc4l] A label without the tick would otherwise publish a real release someone meant as a test.
+            echo "::error::A label names an experimental image only: tick experimental, or clear the label"
+            exit 1
+          elif [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] && [ "${GITHUB_REF_NAME}" != "${DEFAULT_BRANCH}" ]; then
+            echo "::error::Only ${DEFAULT_BRANCH} makes real releases: tick experimental and give a label to publish from ${GITHUB_REF_NAME}"
+            exit 1
           elif [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
             # [rc4l] Default branch only: a real release. Derive from the newest existing tag.
-            latest="$(git tag -l 'server-registry-v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1 || true)"
+            # [rc4l] Stable tags only: an experimental tag starts the same way, and the bump cannot read one.
+            latest="$(git tag -l --sort=-v:refname 'server-registry-v[0-9]*' | grep -E '^server-registry-v[0-9]+\.[0-9]+\.[0-9]+$' | head -n1 || true)"
             latest="${latest:-server-registry-v0.0.0}"
             IFS=. read -r major minor patch <<< "${latest#server-registry-v}"
             case "$BUMP" in
@@ -179,6 +208,11 @@ jobs:
         if: steps.meta.outputs.publish == 'true'
         run: |
           set -euo pipefail
+          # [rc4l] A version another run took since this one counted stops it here, before its image could overwrite that one.
+          if [ "${GITHUB_REF_TYPE}" != "tag" ] && git ls-remote --tags --exit-code origin "refs/tags/server-registry-v${{ steps.meta.outputs.version }}" >/dev/null; then
+            echo "::error::server-registry-v${{ steps.meta.outputs.version }} was taken while this ran; run it again for the next number"
+            exit 1
+          fi
           IFS=',' read -ra TAGS <<< "${{ steps.meta.outputs.tags }}"
           for t in "${TAGS[@]}"; do
             echo "pushing $t"
@@ -187,10 +221,10 @@ jobs:
 
       # [rc4l] Leave a git tag behind for a derived release, so a published image can always be
       # traced to the commit it was built from. Only for versions this workflow invented: a tag push
-      # already has one, and experimental images are identified by their commit sha already.
+      # already has one. An experimental image is tagged too, since its number is counted from these.
       # Tagged AFTER the push, so a failed publish does not leave a tag claiming an image exists.
       - name: Tag the release commit
-        if: steps.meta.outputs.publish == 'true' && github.ref_type != 'tag' && github.ref_name == github.event.repository.default_branch
+        if: steps.meta.outputs.publish == 'true' && github.ref_type != 'tag'
         run: |
           set -euo pipefail
           tag="server-registry-v${{ steps.meta.outputs.version }}"

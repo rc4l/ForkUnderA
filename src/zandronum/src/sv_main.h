@@ -403,6 +403,9 @@ struct CLIENT_s
 	// This is the last tic in which we received a command from this client. Used for timeouts.
 	ULONG			ulLastCommandTic;
 
+	// [rc4l] features/net-webrtc: the packet size this client is sent at, a browser's being capped; 0 before it connects.
+	ULONG			ulMaxPacketSize;
+
 	// Used for calculating pings.
     ULONG			ulLastGameTic;
 
@@ -620,6 +623,7 @@ LONG		SERVER_AdjustFloorDirection( LONG lDirection );
 LONG		SERVER_AdjustCeilingDirection( LONG lDirection );
 LONG		SERVER_AdjustElevatorDirection( LONG lDirection );
 ULONG		SERVER_GetMaxPacketSize( void );
+ULONG		SERVER_GetClientMaxPacketSize( ULONG ulClient );
 // [Kaori-Chani] features/net-snapshot: resends every tracked mover to one client, for a join
 // or a gate change. Declared only: its body walks the module's own lists, so it arrives with
 // the hooks.
@@ -666,6 +670,8 @@ void		SERVER_DestroyActorIfClientsidedOnly( AActor *actor );
 void		SERVER_DumpPacket( const BYTE *buffer, const size_t length, const bool fromClient );
 bool		SERVER_ShouldDumpServerCommand( const SVC command, const SVC2 extcommand );
 bool		SERVER_ShouldDumpClientCommand( const CLC command );
+// [rc4l] features/net-webrtc's answer to a browser's offer, sent to the registry that relayed the offer.
+void		SERVER_SendWebRtcAnswer( unsigned int requestId, const char *sdp, const NETADDRESS_s &Registry );
 
 // From sv_serverregistry.cpp
 void		SERVER_SERVERREGISTRY_Construct( void );
@@ -683,6 +689,8 @@ zx::ListingProof SERVER_SERVERREGISTRY_GetListingProof( bool bIPv6 );
 // expected rather than broken.
 bool SERVER_SERVERREGISTRY_HasV6Registry( void );
 void		SERVER_SERVERREGISTRY_HandleVerificationRequest( BYTESTREAM_s *pByteStream );
+// [rc4l] What a feature above the registry adds to its tick and its announce, as features/net-webrtc installs: answers to browsers' offers, and whether it takes them.
+void		SERVER_SERVERREGISTRY_SetBrowserListener( void ( *tick )( void ), bool ( *acceptsBrowsers )( void ));
 
 // [rc4l] Send a packet at a joiner who cannot reach us, so our own router will accept the
 // reply that follows. See the definition for why sending it is the entire point.

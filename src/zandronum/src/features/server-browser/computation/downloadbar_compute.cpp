@@ -29,6 +29,16 @@ NoticeStrip ComputeNoticeStrip(int headerBottom, int bandTop, int bandHeight)
 	NoticeStrip out;
 	out.top = (headerBottom > 0) ? headerBottom : bandTop;
 	out.height = std::max(0, bandHeight);
+	out.hairline = out.top + out.height - 1;
+	return out;
+}
+
+NoticeStrip ComputeFooterStrip(int screenHeight, int bandHeight)
+{
+	NoticeStrip out;
+	out.height = std::max(0, bandHeight);
+	out.top = screenHeight - out.height;
+	out.hairline = out.top;
 	return out;
 }
 

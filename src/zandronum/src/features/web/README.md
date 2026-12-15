@@ -3,11 +3,11 @@
 The browser build's glue: the page's arguments, its frame loop, and its errors and crash reports. `docs/web-port-design.md` (section 9) has the plan, and `web/` at the repo root is the page.
 
 - `webdriver.h`/`.cpp`, compiled only by the Emscripten build:
-  - `InstallDriver()` installs `features/mainloop`'s frame driver. The browser then calls `D_RunFrame` once an animation frame. A restart reloads the page, and an escaped engine error shows on the page and leaves through `exit`.
+  - `InstallDriver()` installs `features/mainloop`'s frame driver. The browser then calls `D_RunFrame` once an animation frame, or on a timer at the game's rate while the page is hidden in an online game, since a hidden page's animation frames come seconds apart. A restart reloads the page, and an escaped engine error shows on the page and leaves through `exit`.
   - `Fatal()` stops the loop and hands the message to the page (`Module.fuaFatal`).
   - `SetPageFullscreen()` makes the page's canvas fullscreen or not, for the `fullscreen` setting.
   - `__wrap_exit` takes every `exit()` (linked with `--wrap=exit`). A page runs no atexit handlers and keeps calling the frame, so it ends the loop, runs the engine's terms (which write the config) and calls `Module.fuaExit`, where the page stores everything and offers to start again.
-  - `AppendPageArgs()` adds `-offline` (`features/net/zx_offline.h`) and the page URL's query to the command line.
+  - `AppendPageArgs()` adds the page URL's query to the command line.
   - `fua_command` runs a console command from the page (`Module.fuaCommand`). Its errors are handled as the loop handles a console command's.
   - `fua_write_config` writes the config for the page's keeper (`Module.fuaWriteConfig`, `web/home.js`) without the line `writeini` prints, since the keeper writes it each time the page is hidden.
 - `webhost.cpp`'s `fua_offer <save name or path>` downloads a file from the page's home, such as a save to send with a report (`computation/offer_compute`).

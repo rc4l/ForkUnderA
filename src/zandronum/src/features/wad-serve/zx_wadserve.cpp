@@ -382,7 +382,8 @@ long long SendFileBody(zx_socket_t sock, const std::string &path, long long offs
 	return sent;
 }
 
-void ServeConnection(zx_socket_t sock, unsigned long address)
+// [rc4l] label names the peer in the log, its address as the operator would know it.
+void ServeConnection(zx_socket_t sock, const std::string &label)
 {
 	SetTimeout(sock, SO_RCVTIMEO, kRequestTimeoutMs);
 	SetTimeout(sock, SO_SNDTIMEO, kSendTimeoutMs);
@@ -426,7 +427,7 @@ void ServeConnection(zx_socket_t sock, unsigned long address)
 	if (verdict != zx::ServeVerdict::Allowed)
 	{
 		const int status = zx::ServeVerdictStatus(verdict);
-		Say(std::string("wadserve: refused ") + request.filename + " for " + DescribeAddress(address)
+		Say(std::string("wadserve: refused ") + request.filename + " for " + label
 			+ " -- " + zx::ServeVerdictReason(verdict));
 		SendShortResponse(sock, status, "", std::string(zx::ServeVerdictReason(verdict)) + "\n");
 		return;
@@ -487,15 +488,15 @@ void ServeConnection(zx_socket_t sock, unsigned long address)
 
 	if (sent != length)
 	{
-		Say(std::string("wadserve: ") + DescribeAddress(address) + " disconnected during "
+		Say(std::string("wadserve: ") + label + " disconnected during "
 			+ entry.info.name);
 	}
 }
 
 // One connection, start to finish, on its own thread. Releases its slot however it exits.
-void TransferThread(zx_socket_t sock, unsigned long address)
+void TransferThread(zx_socket_t sock, unsigned long address, std::string label)
 {
-	ServeConnection(sock, address);
+	ServeConnection(sock, label);
 	CloseGracefully(sock, 500);
 
 	std::lock_guard<std::mutex> lock(g_mutex);
@@ -507,6 +508,48 @@ void TransferThread(zx_socket_t sock, unsigned long address)
 		if (it->second <= 0)
 			g_activeByAddress.erase(it);
 	}
+}
+
+// [rc4l] A connection served if a slot is free for it and for address, or else told when to come back.
+void Admit(zx_socket_t sock, unsigned long address, const std::string &label)
+{
+	bool admitted = false;
+	int retryAfter = 0;
+	{
+		std::lock_guard<std::mutex> lock(g_mutex);
+		const int fromThisAddress = g_activeByAddress.count(address)
+			? g_activeByAddress[address] : 0;
+
+		admitted = zx::ComputeAdmitTransfer(g_activeTotal, g_config.slots, fromThisAddress,
+			g_config.perAddress);
+
+		if (admitted)
+		{
+			g_activeTotal++;
+			g_activeByAddress[address]++;
+		}
+		else
+		{
+			g_transfersRefused++;
+			retryAfter = zx::ComputeRetryAfterSeconds(g_activeTotal, g_config.slots,
+				kTypicalTransferSeconds);
+		}
+	}
+
+	if (!admitted)
+	{
+		// Answered inline rather than on a thread: spawning one to say "come back later" would
+		// undo the cap that produced the answer. The short send timeout bounds the delay this
+		// can add to the accept loop.
+		SetTimeout(sock, SO_SNDTIMEO, 2000);
+		char retryHeader[64];
+		std::snprintf(retryHeader, sizeof retryHeader, "Retry-After: %d\r\n", retryAfter);
+		SendShortResponse(sock, 503, retryHeader, "all download slots are busy\n");
+		CloseGracefully(sock, 200);
+		return;
+	}
+
+	std::thread(TransferThread, sock, address, label).detach();
 }
 
 void ListenThread()
@@ -542,45 +585,7 @@ void ListenThread()
 			continue;
 		}
 
-		const unsigned long address = static_cast<unsigned long>(peer.sin_addr.s_addr);
-
-		bool admitted = false;
-		int retryAfter = 0;
-		{
-			std::lock_guard<std::mutex> lock(g_mutex);
-			const int fromThisAddress = g_activeByAddress.count(address)
-				? g_activeByAddress[address] : 0;
-
-			admitted = zx::ComputeAdmitTransfer(g_activeTotal, g_config.slots, fromThisAddress,
-				g_config.perAddress);
-
-			if (admitted)
-			{
-				g_activeTotal++;
-				g_activeByAddress[address]++;
-			}
-			else
-			{
-				g_transfersRefused++;
-				retryAfter = zx::ComputeRetryAfterSeconds(g_activeTotal, g_config.slots,
-					kTypicalTransferSeconds);
-			}
-		}
-
-		if (!admitted)
-		{
-			// Answered inline rather than on a thread: spawning one to say "come back later" would
-			// undo the cap that produced the answer. The short send timeout bounds the delay this
-			// can add to the accept loop.
-			SetTimeout(sock, SO_SNDTIMEO, 2000);
-			char retryHeader[64];
-			std::snprintf(retryHeader, sizeof retryHeader, "Retry-After: %d\r\n", retryAfter);
-			SendShortResponse(sock, 503, retryHeader, "all download slots are busy\n");
-			CloseGracefully(sock, 200);
-			continue;
-		}
-
-		std::thread(TransferThread, sock, address).detach();
+		Admit(sock, static_cast<unsigned long>(peer.sin_addr.s_addr), DescribeAddress(static_cast<unsigned long>(peer.sin_addr.s_addr)));
 	}
 }
 
@@ -786,6 +791,17 @@ int Port()
 bool PrefersMirrors()
 {
 	return !!sv_fua_download_prefermirrors;
+}
+
+bool ServeAdopted(uintptr_t sock, unsigned long address, const std::string &label)
+{
+	if (!IsActive())
+	{
+		zx_close_socket(static_cast<zx_socket_t>(sock));
+		return false;
+	}
+	Admit(static_cast<zx_socket_t>(sock), address, label);
+	return true;
 }
 
 void Shutdown()

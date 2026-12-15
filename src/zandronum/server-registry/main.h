@@ -105,10 +105,23 @@ typedef struct
 	// [BB] Number that we send the server along with our verification request.
 	__int32 ServerVerificationInt;
 
+	// [rc4l] Does this server answer browsers' WebRTC offers? False for every server that predates them, which would ignore the registry for ten seconds over one.
+	mutable bool	bAcceptsBrowsers;
+
 	// [rc4l] What this server calls itself, never sent on, because publishing an id derived from its
 	// secret would let anyone have somebody else's listing merged away.
 	mutable std::string	RegistryId;
 
 } SERVER_s;
+
+struct BYTESTREAM_s;
+
+void	SERVERREGISTRY_ParseCommands( BYTESTREAM_s *pByteStream );
+
+// [rc4l] Whether address is a server the registry has verified and lists.
+bool	SERVERREGISTRY_IsListed( const NETADDRESS_s &Address );
+
+// [rc4l] Whether address is a listed server that answers browsers' offers.
+bool	SERVERREGISTRY_TakesBrowsers( const NETADDRESS_s &Address );
 
 #endif	// __MAIN_H__

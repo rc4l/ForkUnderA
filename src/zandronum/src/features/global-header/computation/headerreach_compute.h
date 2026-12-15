@@ -42,7 +42,7 @@ enum class HeaderReach
 
 	// No network worth the name.
 	Offline,
-	// [rc4l] A launch that keeps off the network (-offline, as the browser's build always is): nothing to reach, by choice.
+	// [rc4l] A launch that keeps off the network (-offline): nothing to reach, by choice.
 	OfflineLaunch,
 };
 

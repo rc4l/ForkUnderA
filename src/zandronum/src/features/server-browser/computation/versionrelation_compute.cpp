@@ -2,6 +2,7 @@
 // Copyright (C) 2026 rc4l
 
 #include "features/server-browser/computation/versionrelation_compute.h"
+#include "features/fua-branding/computation/fua_version_compute.h"   // [rc4l] FuaHasSeriesName
 
 #include <cctype>
 #include <vector>
@@ -141,6 +142,28 @@ bool VersionRelationSinks(VersionRelation relation)
 	// Older and Unknown both mean "nothing the player does changes this", which is what sinking is
 	// for. Newer is reachable by updating, so it keeps its place.
 	return (relation == VersionRelation::Older) || (relation == VersionRelation::Unknown);
+}
+
+std::string ComputeVersionRefusalNotice(const std::string &theirs, const std::string &ours,
+	const std::string &theirColour, const std::string &ourColour, const std::string &plainColour)
+{
+	// [rc4l] An experimental server is named first, even when we run one too, because only its own build joins it.
+	std::string reason = "Connection refused: This server is running a different version.";
+	if (FuaHasSeriesName(theirs.c_str()))
+		reason = "Connection refused: This server is running an experimental build.";
+	else if (FuaHasSeriesName(ours.c_str()))
+		reason = "Connection refused: You are running an experimental build.";
+	else if (CompareFuaVersions(theirs, ours) == VersionRelation::Newer)
+		reason = "Connection refused: This server is running a higher version of FUA.\nPlease update.";
+	else if (CompareFuaVersions(theirs, ours) == VersionRelation::Older)
+		reason = "Connection refused: This server is running an outdated version of FUA.";
+
+	std::string theirWord = LeadingWord(theirs);
+	if (theirWord.empty())
+		theirWord = "an unknown version";
+
+	return "This server runs " + theirColour + theirWord + plainColour + " and you have " + ourColour
+		+ LeadingWord(ours) + plainColour + "\n\n" + reason;
 }
 
 } // namespace zx

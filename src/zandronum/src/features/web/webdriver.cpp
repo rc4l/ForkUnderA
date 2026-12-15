@@ -2,6 +2,7 @@
 // Copyright (C) 2026 rc4l
 
 #include <emscripten.h>
+#include <emscripten/html5.h>
 
 #include "features/web/webdriver.h"
 #include "features/mainloop/mainloop.h"
@@ -12,6 +13,8 @@
 #include "doomerrors.h"
 #include "m_argv.h"
 #include "m_misc.h"   // [rc4l] M_SaveDefaults
+#include "doomdef.h"   // [rc4l] TICRATE
+#include "features/net-session/netrole.h"   // [rc4l] zx::net::IsClient
 #include "c_dispatch.h"   // [rc4l] AddCommandString
 #include "features/wadreload/zx_wadreload.h"   // [rc4l] PendingReloadMap
 #include <stdlib.h>
@@ -30,6 +33,28 @@ static void FatalExit(CDoomError &error)
 }
 
 static long long g_frameEndUs = 0;
+static bool g_hidden = false;
+static bool g_onTimer = false;
+
+// [rc4l] A hidden page's animation frames come seconds apart and further apart each time, so in an online game it runs on a timer at the game's own rate instead and stays in the game, as a desktop game keeps playing behind other windows.
+static void Pace()
+{
+	const bool timer = g_hidden && zx::net::IsClient();
+	if (timer == g_onTimer) return;
+	g_onTimer = timer;
+	// [rc4l] Paused and resumed around the change, since a new timing otherwise waits for the animation frame already asked for, which a hidden Chromium page never gives.
+	emscripten_pause_main_loop();
+	if (timer) emscripten_set_main_loop_timing(EM_TIMING_SETTIMEOUT, 1000 / TICRATE);
+	else emscripten_set_main_loop_timing(EM_TIMING_RAF, 1);
+	emscripten_resume_main_loop();
+}
+
+static EM_BOOL VisibilityChanged(int, const EmscriptenVisibilityChangeEvent *event, void *)
+{
+	g_hidden = event->hidden != 0;
+	Pace();
+	return EM_FALSE;
+}
 
 static void Frame()
 {
@@ -40,6 +65,8 @@ static void Frame()
 	try
 	{
 		g_frame();
+		// [rc4l] A game joined or left while the page is hidden changes the pace too.
+		Pace();
 	}
 	catch (CRestartException &)
 	{
@@ -61,6 +88,7 @@ static void Frame()
 static void Drive(void (*frame)())
 {
 	g_frame = frame;
+	emscripten_set_visibilitychange_callback(nullptr, EM_FALSE, VisibilityChanged);
 	emscripten_set_main_loop(Frame, 0, 0);
 }
 
@@ -74,7 +102,6 @@ void AppendPageArgs(DArgs *args)
 {
 	// [rc4l] A page a restart reloaded passes the arguments the engine held, which already carry the page's own.
 	if (EM_ASM_INT({ return Module.fuaRestartArgs ? 1 : 0; })) return;
-	args->AppendArg("-offline");
 	char *query = (char *)EM_ASM_PTR({ return stringToNewUTF8(location.search); });
 	for (const std::string &arg : ComputeArgsFromQuery(query != nullptr ? query : ""))
 		args->AppendArg(arg.c_str());

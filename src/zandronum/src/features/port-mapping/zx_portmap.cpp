@@ -9,6 +9,7 @@
 #include "features/port-mapping/computation/natpmp_compute.h"
 #include "features/port-mapping/computation/ssdp_compute.h"
 #include "features/port-mapping/computation/upnpsoap_compute.h"
+#include "features/net-webrtc/computation/webrtcpolicy_compute.h"
 
 #include "c_console.h"
 #include "doomtype.h"
@@ -463,6 +464,16 @@ void MapThread( int port, std::string description )
 		g_UsedNatPmp = bNatPmp;
 	}
 
+	// [rc4l] Browser players' UDP port as well, on a best-effort basis: a router that refuses it changes nothing for desktop players.
+	const int browserPort = webrtc::ComputeWebRtcPort( port );
+	if (( udp == MapResult::Ok ) && ( tcp == MapResult::Ok ) && ( browserPort != 0 ))
+	{
+		if ( bNatPmp )
+			TryNatPmp( routerHost, browserPort, false );
+		else
+			AddMapping( controlUrl, serviceType, localAddress, browserPort, false, description );
+	}
+
 	if (( udp == MapResult::Ok ) && ( tcp == MapResult::Ok ))
 		g_State.store( static_cast<int>( PortMapState::Mapped ));
 	else if (( udp == MapResult::Conflict ) || ( tcp == MapResult::Conflict ))
@@ -489,6 +500,15 @@ void UnmapThread( std::string controlUrl, std::string serviceType, std::string r
 	{
 		DeleteMapping( controlUrl, serviceType, port, false );
 		DeleteMapping( controlUrl, serviceType, port, true );
+	}
+
+	const int browserPort = webrtc::ComputeWebRtcPort( port );
+	if ( browserPort != 0 )
+	{
+		if ( bNatPmp )
+			TryNatPmp( routerHost, browserPort, false );
+		if ( controlUrl.empty( ) == false )
+			DeleteMapping( controlUrl, serviceType, browserPort, false );
 	}
 }
 

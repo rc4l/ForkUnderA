@@ -1137,9 +1137,32 @@ set( ONLINE_SOURCES
 	features/updater/zx_updater_net_win.cpp
 	features/federated-server-registry/zx_serverregistrylist.cpp
 	features/federated-server-registry/computation/serverregistrylist_compute.cpp
+	features/net-webrtc/zx_webrtcserver.cpp
 )
 if( NOT ZX_ONLINE )
-	set( ONLINE_SOURCES features/offline/offlinestubs.cpp )
+	set( ONLINE_SOURCES features/offline/offlinestubs.cpp features/offline/hoststubs.cpp )
+# [rc4l] A browser plays online over features/net-webrtc but cannot host, update itself or run curl, so those give hoststubs.cpp's answers.
+elseif( EMSCRIPTEN )
+	list( REMOVE_ITEM ONLINE_SOURCES
+		features/net/zx_httpsget.cpp
+		features/net/zx_httpfile.cpp
+		features/net/zx_httpfile_win.cpp
+		features/net/zx_curlexit.cpp
+		features/net/zx_resolve.cpp
+		features/port-mapping/zx_portmap.cpp
+		features/server-hosting/zx_hosting.cpp
+		features/server-hosting/zx_hostprocess.cpp
+		features/server-hosting/zx_hostwatchdog.cpp
+		features/server-hosting/zx_punchclient.cpp
+		features/server-hosting/zx_reachprobe.cpp
+		features/wad-serve/zx_wadserve.cpp
+		features/updater/zx_updater.cpp
+		features/updater/zx_updater_net_win.cpp
+		features/net-webrtc/zx_webrtcserver.cpp )
+	list( APPEND ONLINE_SOURCES
+		features/net-webrtc/zx_webrtcbrowser.cpp
+		features/net/zx_netweb.cpp
+		features/offline/hoststubs.cpp )
 endif()
 
 # [Kaori-Chani] The tic wait is the time base's platform half, so it is a file chosen here
@@ -1814,6 +1837,7 @@ add_executable( zdoom WIN32
 	features/damage-taken/damagetaken.cpp
 	features/net-transport/netconditions.cpp
 	features/net-transport/recvthread.cpp
+	features/net-webrtc/computation/webrtcpolicy_compute.cpp
 	features/net-protocol/commandcapture.cpp
 	features/net-protocol/testfaults.cpp
 	features/net-session/unlaggedreport.cpp
@@ -1866,6 +1890,16 @@ endif(${CMAKE_SYSTEM_NAME} STREQUAL "SunOS")
 # [Doruk-Aksoy] A Debug build links the Debug copies of vcpkg's libraries, as the Release ones need the Release runtime.
 fua_debug_twins( ZDOOM_LINK_LIBS ${ZDOOM_LIBS} )
 target_link_libraries( zdoom ${ZDOOM_LINK_LIBS} gdtoa lzma GeoIP sqlite3 zmusic )
+
+# [rc4l] features/net-webrtc: browser players over libdatachannel, whose headers need C++17 and RTTI in the one file that includes them, since MSVC lays out std::function's callbacks differently without RTTI and the library calls them.
+if( ZX_ONLINE )
+	target_link_libraries( zdoom zx_webrtc_lib )
+	if( MSVC )
+		set_source_files_properties( features/net-webrtc/zx_webrtcserver.cpp PROPERTIES COMPILE_FLAGS "/std:c++17 /GR" )
+	else()
+		set_source_files_properties( features/net-webrtc/zx_webrtcserver.cpp features/net-webrtc/zx_webrtcbrowser.cpp PROPERTIES COMPILE_FLAGS "-std=c++17 -frtti" )
+	endif()
+endif()
 
 # [rc4l] A browser reports its crashes from the page (features/web/webcrash.cpp, web/crashreport.js) to the same tracker, whose DSN only an official build hands it.
 if( EMSCRIPTEN )
@@ -1965,7 +1999,9 @@ if( EMSCRIPTEN )
 		"SHELL: -s EXPORTED_RUNTIME_METHODS=callMain,ccall,FS,IDBFS"
 		"SHELL: -s EXPORTED_FUNCTIONS=_main,_fua_command,_fua_write_config"
 		"SHELL: -lidbfs.js"
+		"SHELL:--post-js \"${CMAKE_CURRENT_SOURCE_DIR}/features/net-webrtc/heapviews.js\""   # [rc4l] fresh heap views for datachannel-wasm
 		"-Wl,--wrap=exit" )
+	set_property( TARGET zdoom APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/features/net-webrtc/heapviews.js" )
 endif()
 if( "${CMAKE_CXX_COMPILER_ID}" STREQUAL "GNU" OR "${CMAKE_CXX_COMPILER_ID}" STREQUAL "Clang" )
 	# Need to enable intrinsics for this file.
