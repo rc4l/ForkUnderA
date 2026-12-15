@@ -30,7 +30,7 @@ static_assert(kLauncherRegistryChallenge == LAUNCHER_SERVERREGISTRY_CHALLENGE, "
 static_assert(kServerLauncherChallenge == SERVER_LAUNCHER_CHALLENGE && kServerLauncherSegmented == SERVER_LAUNCHER_CHALLENGE_SEGMENTED
 	&& kServerLauncherIgnoring == SERVER_LAUNCHER_IGNORING && kServerLauncherBanned == SERVER_LAUNCHER_BANNED, "the launcher replies passed back are networkshared.h's");
 
-// [rc4l] Browsers connected at once, past which a new one is closed at the door.
+// [rc4l] Browsers connected at once, past which a new one is closed as it opens.
 const size_t kMaxBrowsers = 1024;
 // [rc4l] Launcher queries one browser may have relayed per window, room for a refresh of a long list.
 const unsigned kRelayPerBrowser = 600;
@@ -51,6 +51,7 @@ struct Browser
 	RelayWindow relays;
 	std::string source;		// [rc4l] ComputeSourceKey of where it came from, once open
 	bool closed = false;
+	bool refused = false;	// [rc4l] past the registry's room or its source's share, for the main loop to close
 };
 
 struct Waiting
@@ -238,35 +239,29 @@ void OnClient(std::shared_ptr<rtc::WebSocket> ws)
 	uint32_t connection = 0;
 	{
 		std::lock_guard<std::mutex> lock(g_mutex);
-		if (g_browsers.size() < kMaxBrowsers)
-		{
-			connection = g_nextConnection++;
-			if (g_nextConnection == 0) g_nextConnection = 1;
-			g_browsers[connection].ws = ws;
-		}
-	}
-	if (connection == 0)
-	{
-		ws->close();
-		return;
+		connection = g_nextConnection++;
+		if (g_nextConnection == 0) g_nextConnection = 1;
+		g_browsers[connection].ws = ws;
 	}
 	// [rc4l] The handlers are set outside the lock, since libdatachannel runs one inside its setter when its event came first, and each takes the lock.
-	// [rc4l] Counted by source once open, when its path is known, and closed past the source's share.
+	// [rc4l] Counted once open, when its path is known, and refused past the registry's room or its source's share; closing it any earlier would only mark it closing.
+	// [rc4l] A refused one is closed by the main loop, since closing it in here can make libdatachannel free the transport that is running this callback.
 	ws->onOpen([connection]() {
-		std::shared_ptr<rtc::WebSocket> refused;
+		std::lock_guard<std::mutex> lock(g_mutex);
+		const std::map<uint32_t, Browser>::iterator found = g_browsers.find(connection);
+		if (found == g_browsers.end() || found->second.closed) return;
+		found->second.source = SourceOf(*found->second.ws);
+		size_t held = 0;
+		unsigned same = 0;
+		for (const auto &browser : g_browsers)
 		{
-			std::lock_guard<std::mutex> lock(g_mutex);
-			const std::map<uint32_t, Browser>::iterator found = g_browsers.find(connection);
-			if (found == g_browsers.end() || found->second.closed) return;
-			found->second.source = SourceOf(*found->second.ws);
-			unsigned same = 0;
-			for (const auto &browser : g_browsers)
-				if (!browser.second.closed && browser.second.source == found->second.source) ++same;
-			if (same <= kSocketsPerSource) return;
-			found->second.closed = true;
-			refused = found->second.ws;
+			if (browser.second.closed) continue;
+			++held;
+			if (browser.second.source == found->second.source) ++same;
 		}
-		refused->close();
+		if (held <= kMaxBrowsers && same <= kSocketsPerSource) return;
+		found->second.closed = true;
+		found->second.refused = true;
 	});
 	ws->onMessage([connection](rtc::binary data) { OnMessage(connection, data); }, [](rtc::string) {});
 	const auto closed = [connection]() {
@@ -380,14 +375,21 @@ void RELAY_ServerAnswered( const NETADDRESS_s &from, uint32_t offerId, const cha
 
 void RELAY_Expire( void )
 {
-	// [rc4l] Closed sockets are let go outside the lock, since closing one may call back into the handlers above.
+	// [rc4l] Refused sockets are closed and closed ones let go outside the lock, since closing one may call back into the handlers above.
+	std::vector<std::shared_ptr<rtc::WebSocket>> refused;
 	std::vector<std::shared_ptr<rtc::WebSocket>> closing;
 	{
 		std::lock_guard<std::mutex> lock( g_mutex );
 		const long long now = NowMs( );
 		for ( std::map<uint32_t, Browser>::iterator it = g_browsers.begin( ); it != g_browsers.end( ); )
 		{
-			if ( it->second.closed )
+			if ( it->second.refused )
+			{
+				refused.push_back( it->second.ws );
+				it->second.refused = false;
+			}
+			// [rc4l] Let go only once libdatachannel has closed it, since letting go of the last hold on an unclosed socket closes it on this thread while libdatachannel's own threads may still be in its callbacks.
+			if ( it->second.closed && ( it->second.ws->readyState( ) == rtc::WebSocket::State::Closed ))
 			{
 				closing.push_back( it->second.ws );
 				it = g_browsers.erase( it );
@@ -432,4 +434,6 @@ void RELAY_Expire( void )
 				++it;
 		}
 	}
+	for ( const std::shared_ptr<rtc::WebSocket> &ws : refused )
+		ws->close( );
 }
