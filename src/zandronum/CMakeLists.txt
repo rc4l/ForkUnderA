@@ -288,7 +288,13 @@ if( FUA_DILIGENT )
 	else()
 		set( DILIGENT_NO_WEBGPU ON CACHE BOOL "" FORCE )
 	endif()
+	# [Doruk-Aksoy] Diligent builds itself and its shader compilers for AVX2 on x86-64, whose BMI2 and AVX2 instructions crash CPUs older than Haswell (an i7-3770) when the renderer starts, so they keep the engine's baseline.
+	set( DILIGENT_MSVC_RELEASE_COMPILE_OPTIONS "/GL" CACHE STRING "" FORCE )
 	add_subdirectory( "${CMAKE_SOURCE_DIR}/../../deps/DiligentCore" "${CMAKE_BINARY_DIR}/DiligentCore" )
+	# [Doruk-Aksoy] Clang's -mavx2 is a plain variable inside Diligent that no cache entry overrides, so it comes off the settings target instead.
+	get_target_property( FUA_DG_BUILD_OPTIONS Diligent-BuildSettings INTERFACE_COMPILE_OPTIONS )
+	string( REGEX REPLACE ";?-mavx2" "" FUA_DG_BUILD_OPTIONS "${FUA_DG_BUILD_OPTIONS}" )
+	set_property( TARGET Diligent-BuildSettings PROPERTY INTERFACE_COMPILE_OPTIONS "${FUA_DG_BUILD_OPTIONS}" )
 endif()
 if( MSVC )
 	# Allow the user to use ZDOOM_OUTPUT_DIR as a single release point.
