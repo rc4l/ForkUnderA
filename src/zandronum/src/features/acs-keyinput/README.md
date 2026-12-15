@@ -14,6 +14,13 @@ the server with `RequestScriptPuke`, as a UZDoom handler sends a network event.
 | `fua_KeyName(key)` | 24135 | the key's name as `bind` writes it (`"w"`, `"mouse1"`, `"#N"` for one without) |
 | `fua_KeyFromName(name)` | 24136 | the key a name means, 0 for none |
 | `fua_KeyForCommand(command [, nth])` | 24137 | the first (or second, `nth` 1) key bound to a command, 0 for none |
+| `fua_SetUiMode(flags)` | 24138 | `FUA_UI_OFF` 0, `FUA_UI_KEYS` 1, with `FUA_UI_MOUSE` 2 and `FUA_UI_MODKEYS` 4; returns the mode before |
+| `fua_UiCursor(axis)` | 24139 | the cursor's x (0) or y (1) as this tic saw it, fixed 0.0 to 1.0 across the screen |
+
+A UI mode is UZDoom's `IsUiProcessor` (and `RequireMouse` with `FUA_UI_MOUSE`): the platform sends GUI events, which
+reach only the script, so the player stands still and the view stops turning. Events then also come as
+`FUA_KEY_REPEAT` 3, `FUA_KEY_CHAR` 4 (`FUA_KEV_KEY` the character) and `FUA_MOUSE_MOVE` 5, each with `FUA_KEV_X` 2,
+`FUA_KEV_Y` 3 (the cursor) and `FUA_KEV_MODS` 4 (`FUA_MOD_SHIFT` 1, `_CTRL` 2, `_ALT` 4, `_META` 8).
 
 - `computation/keyinput_compute`: `KeyInputState` (the events waiting, the ones the tic took, held keys, capture
   and which way each key's down went), `ComputeKeyCall` (the five numeric functions, nothing for a script not
@@ -28,20 +35,47 @@ the server with `RequestScriptPuke`, as a UZDoom handler sends a network event.
   A key's up goes where its down went, so capture turned on or off while a key is held never leaves a binding
   stuck. Each level's setup turns capture off.
 - Captured keys still reach scripts; they never reach the bindings, the automap or the status bar.
+- In a UI mode, GUI keys are turned back into the key codes the raw stream uses (`ComputeGuiKey`), mouse buttons
+  and the wheel into their keys, and moves fold together so they cannot fill a tic; without `FUA_UI_MOUSE` the mouse reaches no one, as Windows
+  already sends nothing for it. Escape and the console's key go
+  on to the menu and bindings as raw keys, so the menu and console still open; the mode waits under them. Turning
+  the mode on or off, or a level's setup ending it, lets go of every held key.
+- With `FUA_UI_MODKEYS`, Shift, Ctrl and Alt on their own come as `FUA_KEY_DOWN` and `FUA_KEY_UP`, `FUA_KEV_KEY`
+  the key `fua_KeyFromName` gives for `"shift"`, `"rshift"`, `"ctrl"`, `"rctrl"`, `"alt"` or `"ralt"`, and
+  `FUA_KEV_MODS` the state after the change. Their auto-repeats are dropped. The platform sends them as GUI keys
+  (`PostModifierKey`, codes past `kGuiModKeyBase`) only while such a mode wants the keys, so the engine's menus,
+  console and chat never see them. AltGr comes as left Ctrl with right Alt; Cocoa reports the left keys only.
+  Dropping the flag, the window losing focus (Alt+Tab), and everything that lets go of held keys above let go
+  of them too.
+- An older build keeps only the bits it knows, so a script tells whether `FUA_UI_MODKEYS` was taken from a
+  second `fua_SetUiMode` call: the mode before it returns includes 4 only on a build that has the flag.
 
 ## In-engine hooks
 
 - `g_game.cpp` `G_Responder`: `OfferEvent` before the player, status bar, automap and bindings responders.
-- `d_main.cpp` `D_ProcessEvents`: `NoteGameHasKeys`.
+- `d_main.cpp` `D_ProcessEvents`: `NoteGameHasKeys`, which also passes on whether the window has focus.
 - `p_tick.cpp` `P_Ticker`: `TakeForTic`, past the pause check, off the server.
 - `p_setup.cpp` `P_SetupLevel`: `Reset`.
-- `p_acs.cpp`: `ACSF_fua_Key*` and `ACSF_fua_Capture*`; `features/acs-argcount` knows their arguments.
+- `p_acs.cpp`: `ACSF_fua_Key*`, `ACSF_fua_Capture*`, `ACSF_fua_SetUiMode` and `ACSF_fua_UiCursor`; `features/acs-argcount`
+  knows their arguments.
+- `win32/i_input.cpp`, `posix/sdl/i_input.cpp`, `posix/cocoa/i_input.mm` `I_CheckGUICapture`: `WantsGui` turns GUI
+  capture on (win32 also lets go of held mouse buttons, whose ups it would swallow).
+- `win32/i_input.cpp` `GUIWndProcHook`, `posix/sdl/i_input.cpp` `MessagePump`, `posix/cocoa/i_input.mm`
+  `ProcessKeyboardFlagsEvent`: `PostModifierKey` for Shift, Ctrl and Alt in a GUI capture.
+- `mcp_rpc.cpp` `input.event`: `data3`, a GUI event's `GKM_` bits.
+- `win32/i_mouse.cpp` `I_CheckNativeMouse`, the SDL and Cocoa native-mouse checks: `NativeMouseGui` and `WantsCursor`
+  keep the mouse grabbed in a UI mode unless it asked for the cursor; `features/mouse-capture` takes `scriptCursor`.
+- `menu/menu.cpp` `M_Responder`: a left click opens the menu only when no UI mode holds the mouse.
 
 ## Tests
 
 - `keyinput_compute_test.cpp`: the events a tic sees, held keys, capture and where an up goes, the keyboard taken,
-  a level's reset, names, bound keys, and which scripts may call.
+  a level's reset, names, bound keys, and which scripts may call; GUI keys and mouse events as a script's events,
+  UI modes, the cursor, the native mouse, and modifier keys on their own.
 - `tools/fuactl/scenarios/keyinput.mjs`: offline, a CLIENTSIDE script sees pressed keys and held ones, a
   non-CLIENTSIDE one reads 0, capture keeps a bound key's command from running, and a menu lets go of a held key;
   online, a client's CLIENTSIDE script reads its keys and sends one to the server with `RequestScriptPuke`, and the
   server's script reads 0.
+- `tools/fuactl/scenarios/keyui.mjs`: offline, a UI mode's script gets GUI keys, typing, repeats, the cursor, mouse
+  buttons and the wheel, Escape and the console's key still open the menu and console, and a non-CLIENTSIDE script
+  can't turn a mode on; online, a client's typed character reaches the server's NET script.

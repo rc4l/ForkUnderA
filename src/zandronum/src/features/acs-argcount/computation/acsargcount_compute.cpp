@@ -252,6 +252,8 @@ const FunctionArgs kFunctionArgs[] = {
 	{ 24135, 1, "fua_KeyName" },
 	{ 24136, 1, "fua_KeyFromName" },
 	{ 24137, 1, "fua_KeyForCommand" },
+	{ 24138, 1, "fua_SetUiMode" },
+	{ 24139, 1, "fua_UiCursor" },
 };
 const int kFunctionArgsCount = int(sizeof(kFunctionArgs) / sizeof(kFunctionArgs[0]));
 

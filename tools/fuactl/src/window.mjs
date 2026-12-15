@@ -111,14 +111,22 @@ $r = New-Object FuaWin+RECT; [void][FuaWin]::GetWindowRect($h, [ref]$r)
 `;
 }
 
-// [rc4l] The script that tells windows hwnds their application was switched to (active) or away from, as alt-tab does, printing "POSTED|n"; nothing on the desktop moves.
-export function activateScript(hwnds, active) {
-  const posts = hwnds.map((h) => `Enter-FuaDesktop ([IntPtr]${Number(h)}); $n += [int][FuaWin]::PostMessage([IntPtr]${Number(h)}, 0x001C, [IntPtr]${active ? 1 : 0}, [IntPtr]::Zero)`).join("\n");
+// [Doruk-Aksoy] The script that posts each of messages ([message, wParam, lParam]) to each window in hwnds, in order, printing "POSTED|n"; nothing on the desktop moves.
+export function postScript(hwnds, messages) {
+  const posts = hwnds.flatMap((h) => messages.map(([m, w, l]) =>
+    `Enter-FuaDesktop ([IntPtr]${Number(h)}); $n += [int][FuaWin]::PostMessage([IntPtr]${Number(h)}, ${Number(m)}, [IntPtr]${Number(w)}, [IntPtr]${Number(l)})`)).join("\n");
   return `${PRELUDE}
 $n = 0
 ${posts}
 "POSTED|{0}" -f $n
 `;
+}
+
+export const WM_ACTIVATEAPP = 0x1c;
+
+// [rc4l] The script that tells windows hwnds their application was switched to (active) or away from, as alt-tab does.
+export function activateScript(hwnds, active) {
+  return postScript(hwnds, [[WM_ACTIVATEAPP, active ? 1 : 0, 0]]);
 }
 
 // [rc4l] Process pid's game window among windows, or null.
@@ -207,9 +215,14 @@ export function shotEngineWindow(pid, out) {
 
 // [rc4l] Tells every window of process pid its application was switched to or away from, as alt-tab does; the windows told.
 export function activateEngineWindows(pid, active) {
-  const own = engineWindows().windows.filter((w) => w.pid === pid);
+  return postEngineMessages(pid, [[WM_ACTIVATEAPP, active ? 1 : 0, 0]]);
+}
+
+// [Doruk-Aksoy] Posts messages ([message, wParam, lParam]) to process pid's windows, or with gameOnly its game window alone, as the OS would send them; the messages posted.
+export function postEngineMessages(pid, messages, { gameOnly = false } = {}) {
+  const own = engineWindows().windows.filter((w) => w.pid === pid && (!gameOnly || w.kind === "game"));
   if (!own.length) return 0;
-  const line = runPowerShell(activateScript(own.map((w) => w.hwnd), active)).split(/\r?\n/).find((l) => l.startsWith("POSTED|")) || "";
+  const line = runPowerShell(postScript(own.map((w) => w.hwnd), messages)).split(/\r?\n/).find((l) => l.startsWith("POSTED|")) || "";
   return Number(line.split("|")[1]) || 0;
 }
 

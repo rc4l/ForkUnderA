@@ -150,6 +150,8 @@ TEST(AcsArgCount, HandleFunctionsNeedTheirArguments)
 	EXPECT_EQ(Needed(24135), 1);   // [Doruk-Aksoy] fua_KeyName
 	EXPECT_EQ(Needed(24136), 1);   // [Doruk-Aksoy] fua_KeyFromName
 	EXPECT_EQ(Needed(24137), 1);   // [Doruk-Aksoy] fua_KeyForCommand, its nth optional
+	EXPECT_EQ(Needed(24138), 1);   // [Doruk-Aksoy] fua_SetUiMode
+	EXPECT_EQ(Needed(24139), 1);   // [Doruk-Aksoy] fua_UiCursor
 	EXPECT_EQ(Needed(24013), 3);   // [Doruk-Aksoy] fua_InterceptTime
 	EXPECT_EQ(Needed(24014), 4);   // [Doruk-Aksoy] fua_SpawnIntercept
 	EXPECT_EQ(Needed(24015), 1);   // [Doruk-Aksoy] fua_GetActorMotion, its channel optional

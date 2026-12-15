@@ -27,6 +27,7 @@
 #include <cwchar>
 
 #include "features/net/zx_httpfile.h"
+#include "features/net/computation/httpstatus_compute.h"   // [rc4l] ComputeHttpStatusResult
 
 namespace
 {
@@ -135,20 +136,10 @@ HttpFileResult Win_HttpGetToFile(const char *url, const char *destPath, long lon
 					WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
 					WINHTTP_HEADER_NAME_BY_INDEX, &status, &statusLen, WINHTTP_NO_HEADER_INDEX);
 
-				if (status == 404 || status == 410)
+				const HttpFileResult byStatus = zx::net::ComputeHttpStatusResult(static_cast<int>(status));
+				if (byStatus != HttpFileResult::Ok)
 				{
-					result = HttpFileResult::NotFound;
-				}
-				// [rc4l] Distinct from HttpError on purpose: 503 means the host HAS the file and is
-				// out of capacity, so moving to the next mirror throws away the one source certain to
-				// have it. A ZandroX server answers this when every download slot is busy.
-				else if (status == 503)
-				{
-					result = HttpFileResult::Busy;
-				}
-				else if (status < 200 || status >= 300)
-				{
-					result = HttpFileResult::HttpError;
+					result = byStatus;
 				}
 				else
 				{

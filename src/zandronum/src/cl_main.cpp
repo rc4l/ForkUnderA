@@ -162,6 +162,7 @@
 #include "features/net-client/netclient.h"   // [rc4l] the packets applied, for the render copy
 #include "features/net-client/computation/parseclock_compute.h"   // [Doruk-Aksoy] ComputePongTime
 #include "features/net-client/rejoin.h"   // [rc4l] a player the map command sent back comes back playing
+#include "features/net-webrtc/zx_webrtc.h"   // [rc4l] a browser's connection to the server it left is closed
 #include "features/net-client/computation/packetheader_compute.h"   // [rc4l] a stray packet dropped, not stored
 #include "features/net-client/computation/movedrain_compute.h"   // [rc4l] the move buffers' drain
 #include "features/handoff/seam.h"   // [rc4l] ZX_SEAM, where the netcode runs
@@ -3068,6 +3069,9 @@ void CLIENT_QuitNetworkGame( const char *pszString )
 		// Send the server our packet.
 		CLIENT_SendServerPacket( );
 	}
+
+	// [rc4l] features/net-webrtc: a browser closes its connection to the server it left, after the goodbye above has gone.
+	zx::webrtc::Leave( g_AddressServer );
 
 	// Clear out our copy of the server address.
 	g_AddressServer.Clear( );

@@ -88,7 +88,8 @@ jobs:
           # [rc4l] Which engine is inside. Recorded on every build, not just released ones, so
           # `docker inspect` answers "what am I actually running" without anyone having to correlate a
           # game-server version against a release date.
-          engine="$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || echo unknown)"
+          # [rc4l] An experimental tag counts only on its own commit, so a main build after the branch merges names the stable engine it is.
+          engine="$(git describe --tags --exact-match --match 'v[0-9]*' 2>/dev/null || git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude 'v*.*.*.*' 2>/dev/null || echo unknown)"
           echo "engine=${engine}" >> "$GITHUB_OUTPUT"
 
           # [rc4l] Derive the next game-server patch. Shared by the dispatch and engine-release paths,
@@ -120,10 +121,18 @@ jobs:
               { echo "publish=false"; echo "skip=true"; echo "version=none"; echo "tags=none"; echo "primary=none"; } >> "$GITHUB_OUTPUT"
               exit 0
             fi
-            version="$(next_patch)"
-            tags="${IMAGE}:${version},${IMAGE}:latest,${IMAGE}:engine-${engine}"
-            publish=true
-            echo "engine release ${engine} -> game-server ${version}"
+            # [rc4l] An experimental engine release (v0.3.2.CROSSPLAY.0) gets one image named after it, never latest and no game-server version.
+            if [[ "${engine}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+\.[A-Za-z] ]]; then
+              version="engine-${engine}"
+              tags="${IMAGE}:${version}"
+              publish=true
+              echo "experimental engine release ${engine} -> ${version}"
+            else
+              version="$(next_patch)"
+              tags="${IMAGE}:${version},${IMAGE}:latest,${IMAGE}:engine-${engine}"
+              publish=true
+              echo "engine release ${engine} -> game-server ${version}"
+            fi
           elif [[ "${GITHUB_REF}" == refs/tags/game-server-v* ]]; then
             version="${GITHUB_REF#refs/tags/game-server-v}"
             tags="${IMAGE}:${version},${IMAGE}:latest,${IMAGE}:engine-${engine}"
@@ -217,9 +226,9 @@ jobs:
 
       # [rc4l] Tag the commit the published image was built from, so a running container can always be
       # traced back to source. Only for a real release off the default branch; an experimental image is
-      # identified by its branch and sha and needs no tag.
+      # identified by its branch and sha, or by the engine tag it is named after, and needs no tag.
       - name: Tag the release
-        if: steps.meta.outputs.publish == 'true' && (github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch))
+        if: steps.meta.outputs.publish == 'true' && !startsWith(steps.meta.outputs.version, 'engine-') && (github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch))
         run: |
           set -euo pipefail
           git tag "game-server-v${{ steps.meta.outputs.version }}"

@@ -57,7 +57,7 @@
     {
       "name": "web",
       "displayName": "Browser: Emscripten, the backend on WebGPU, offline",
-      "description": "web_compile.sh's build: no native-only libraries, no accounts or voice chat. Needs EMSDK and IMPORT_EXECUTABLES (a native build's host tools).",
+      "description": "web_compile.sh's build: no native-only libraries or voice chat, and online play over WebRTC. Needs EMSDK, IMPORT_EXECUTABLES (a native build's host tools) and wasm OpenSSL (tools/web/openssl.sh).",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/../../build-web",
       "toolchainFile": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
@@ -73,13 +73,13 @@
         "FUA_MCP_BRIDGE": "OFF",
         "ZX_ENABLE_SENTRY": "OFF",
         "ZX_VOIP": "OFF",
-        "ZX_ACCOUNTS": "OFF",
+        "ZX_ACCOUNTS": "ON",
         "FORCE_INTERNAL_ZLIB": "ON",
         "FORCE_INTERNAL_JPEG": "ON",
         "FORCE_INTERNAL_BZIP2": "ON",
         "FORCE_INTERNAL_GME": "ON",
         "DYN_FLUIDSYNTH": "ON",
-        "ZX_ONLINE": "OFF"
+        "ZX_ONLINE": "ON"
       }
     }
   ]

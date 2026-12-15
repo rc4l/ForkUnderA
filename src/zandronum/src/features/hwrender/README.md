@@ -119,6 +119,10 @@ devices; each asks for every feature as optional, so a device starts with what t
   A launch's GLDEFS shaders are made by workers below the frames' priority (`StartHlslJobs`,
   `shaderjob_compute`), the level's own first. A compile that needs one now makes it on the spot, or
   waits for the worker making it.
+- **Textures.** Direct3D 12 places each texture without render-target or depth binding in shared 64 MB heaps
+  rather than making it a committed resource (`ComputeD3D12TextureHeapSize`, DiligentCore patch 0004), as a
+  committed resource each took a level's textures seconds to make; the dev-mode `fua_dg_d3d12_placed 0`,
+  read when the device is made, commits each again.
 - **Rows.** Diligent's Direct3D devices take rects and NDC as its Vulkan device does, so nothing is flipped.
 - **Storage buffers** are ByteAddressBuffers, made raw (`rawStorageBuffers`).
 - **Vertex and instance ids.** `SV_VertexID` and `SV_InstanceID` count from 0 in every draw, not from its

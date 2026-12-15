@@ -6,7 +6,6 @@
 #include "features/server-browser/computation/colortext_compute.h"
 
 #include <algorithm>
-#include <cstddef>
 
 namespace zx
 {
@@ -67,49 +66,6 @@ float ComputeJoinProgressStep(float shown, float target, int elapsedMs)
 	const float t = std::min(1.f, std::max(0, elapsedMs) / 160.f);
 	const float next = shown + (target - shown) * t;
 	return std::min(target, next);
-}
-
-JoinScreenLayout ComputeJoinScreenLayout(int screenW, int screenH, int lineH)
-{
-	JoinScreenLayout out;
-	const int line = std::max(1, lineH);
-	const int pad = std::max(2, line / 2);
-
-	out.barH = std::max(4, line / 2);
-	out.bandH = pad + line * 2 + pad + out.barH + pad + line + pad;
-	out.bandY = screenH - out.bandH;
-
-	out.titleY = out.bandY + pad;
-	out.statusY = out.titleY + line;
-	out.barY = out.statusY + line + pad;
-	out.hintY = out.barY + out.barH + pad;
-
-	out.barW = std::max(1, (screenW * 3) / 4);
-	out.barX = (screenW - out.barW) / 2;
-	return out;
-}
-
-bool ComputeJoinTextIsDark(int r, int g, int b)
-{
-	// [Doruk-Aksoy] Rec. 601 luma, the same weighting the engine's palette code uses for brightness.
-	return (r * 299 + g * 587 + b * 114) > 128 * 1000;
-}
-
-int ComputeJoinTitleColor(const std::vector<JoinTextColor> &choices, int r, int g, int b, int fallback)
-{
-	int best = fallback;
-	long bestDistance = -1;
-	for (size_t i = 0; i < choices.size(); ++i)
-	{
-		const long dr = choices[i].r - r, dg = choices[i].g - g, db = choices[i].b - b;
-		const long distance = dr * dr + dg * dg + db * db;
-		if ((bestDistance < 0) || (distance < bestDistance))
-		{
-			best = choices[i].id;
-			bestDistance = distance;
-		}
-	}
-	return best;
 }
 
 } // namespace zx

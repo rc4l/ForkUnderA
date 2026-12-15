@@ -59,11 +59,19 @@ if( NOT FUA_VERSION )
 		# image, and the newest tag overall is often one of those, which named the engine's pk3
 		# fua_core_server-registry-v0.1.5.pk3. Match the engine's own v* line only, the same pattern
 		# release.yml bumps from.
-		execute_process( COMMAND ${GIT_EXECUTABLE} describe --tags --abbrev=0 --match "v[0-9]*"
+		# [rc4l] A tag on this very commit names it, and otherwise the newest stable one does, so an experimental tag such as v0.3.2.CROSSPLAY.0 on an older main commit never names a later build.
+		execute_process( COMMAND ${GIT_EXECUTABLE} describe --tags --exact-match --match "v[0-9]*"
 			WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
 			OUTPUT_VARIABLE FUA_VERSION
 			OUTPUT_STRIP_TRAILING_WHITESPACE
 			ERROR_QUIET )
+		if( NOT FUA_VERSION )
+			execute_process( COMMAND ${GIT_EXECUTABLE} describe --tags --abbrev=0 --match "v[0-9]*" --exclude "v*.*.*.*"
+				WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+				OUTPUT_VARIABLE FUA_VERSION
+				OUTPUT_STRIP_TRAILING_WHITESPACE
+				ERROR_QUIET )
+		endif()
 	endif()
 endif()
 if( NOT FUA_VERSION )
@@ -280,7 +288,13 @@ if( FUA_DILIGENT )
 	else()
 		set( DILIGENT_NO_WEBGPU ON CACHE BOOL "" FORCE )
 	endif()
+	# [Doruk-Aksoy] Diligent builds itself and its shader compilers for AVX2 on x86-64, whose BMI2 and AVX2 instructions crash CPUs older than Haswell (an i7-3770) when the renderer starts, so they keep the engine's baseline.
+	set( DILIGENT_MSVC_RELEASE_COMPILE_OPTIONS "/GL" CACHE STRING "" FORCE )
 	add_subdirectory( "${CMAKE_SOURCE_DIR}/../../deps/DiligentCore" "${CMAKE_BINARY_DIR}/DiligentCore" )
+	# [Doruk-Aksoy] Clang's -mavx2 is a plain variable inside Diligent that no cache entry overrides, so it comes off the settings target instead.
+	get_target_property( FUA_DG_BUILD_OPTIONS Diligent-BuildSettings INTERFACE_COMPILE_OPTIONS )
+	string( REGEX REPLACE ";?-mavx2" "" FUA_DG_BUILD_OPTIONS "${FUA_DG_BUILD_OPTIONS}" )
+	set_property( TARGET Diligent-BuildSettings PROPERTY INTERFACE_COMPILE_OPTIONS "${FUA_DG_BUILD_OPTIONS}" )
 endif()
 if( MSVC )
 	# Allow the user to use ZDOOM_OUTPUT_DIR as a single release point.
@@ -488,6 +502,10 @@ endif( RELEASE_WITH_DEBUG_FILE )
 # [BB] Library that allows to map IP addresses to country names.
 add_subdirectory( GeoIP )
 # [BB]
+# [rc4l] Browser players' WebRTC, which the registry and an online engine both link.
+if( ZX_ONLINE OR NOT EMSCRIPTEN )
+	include( ZxWebRtc )
+endif()
 # [rc4l] The registry is a native server program, so the browser build leaves it out.
 if( NOT EMSCRIPTEN )
 	add_subdirectory( server-registry )

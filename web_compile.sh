@@ -38,7 +38,10 @@ if [ "${ZX_WITH_SYMBOLS:-0}" = "1" ]; then SYM_ARGS=( -DNO_STRIP=ON "-DCMAKE_EXE
 DIAG_ARGS=( -DFUA_DIAGNOSTICS=OFF )
 if [ "${ZX_DIAGNOSTICS:-0}" = "1" ]; then DIAG_ARGS=( -DFUA_DIAGNOSTICS=ON ); fi
 
-cmake -S src/zandronum --preset web -DIMPORT_EXECUTABLES="$ROOT/$NATIVE_BUILD/ImportExecutables.cmake" "${SYM_ARGS[@]}" "${DIAG_ARGS[@]}"
+# [rc4l] OpenSSL built for wasm (tools/web/openssl.sh) signs the player's identity; Emscripten's toolchain finds it only under a find root.
+./tools/web/openssl.sh
+
+cmake -S src/zandronum --preset web -DIMPORT_EXECUTABLES="$ROOT/$NATIVE_BUILD/ImportExecutables.cmake" "-DCMAKE_FIND_ROOT_PATH=$ROOT/build-web-deps/openssl" "${SYM_ARGS[@]}" "${DIAG_ARGS[@]}"
 # [rc4l] JOBS caps the compile, to leave the machine to something else running.
 cmake --build build-web ${JOBS:+-j "$JOBS"} ${ZX_KEEP_GOING:+-- -k 0}
 node tools/web/stage.mjs build-web dist-web

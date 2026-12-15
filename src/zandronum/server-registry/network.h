@@ -90,6 +90,10 @@ void			NETWORK_LaunchPacket( NETBUFFER_s *buffer, NETADDRESS_s address );
 // purpose: any port will do so long as it is not the one they announced to, and picking a fixed
 // second number would just be another thing for an operator to have to open.
 void			NETWORK_LaunchProbePacket( NETBUFFER_s *buffer, NETADDRESS_s address );
+const unsigned char	*NETWORK_GetRawPacket( int &length );
+int				NETWORK_InjectPacket( const unsigned char *bytes, int length, const NETADDRESS_s &address );
+int				NETWORK_DecodeHead( const unsigned char *bytes, int length, unsigned char *out, int outSize );
+void			NETWORK_SendRaw( const unsigned char *bytes, int length, const NETADDRESS_s &address );
 //AActor			*NETWORK_FindThingByNetID( LONG lID );
 NETADDRESS_s	NETWORK_GetLocalAddress( void );
 NETBUFFER_s		*NETWORK_GetNetworkMessageBuffer( void );

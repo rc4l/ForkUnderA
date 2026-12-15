@@ -33,6 +33,9 @@ bool ComputeHlslOptimized(int setting, HlslCompiler compiler);
 // [Doruk-Aksoy] Whether a mipmapped material also binds as a render target for GenerateMips, which Direct3D 12 builds in a compute shader without one.
 bool ComputeMipsNeedRenderTarget(BackendApi api);
 
+// [Doruk-Aksoy] The heaps Direct3D 12 places textures in, 64 MB each, or 0 to make each a committed resource, which the driver makes one at a time.
+unsigned ComputeD3D12TextureHeapSize(bool placed);
+
 }} // namespace zx::hwrender
 
 #endif // ZX_HWRENDER_D3DAPI_COMPUTE_H

@@ -282,6 +282,8 @@ bool			BROWSER_IsRechecking( ULONG ulServer );
 // engine version answered us perfectly, it just is not one we can play on today.
 bool			BROWSER_IsListable( ULONG ulServer );
 zx::VersionRelation	BROWSER_GetVersionRelation( ULONG ulServer );
+// [rc4l] What a JOIN refused over versions says: the server's version and ours, coloured apart, and why it refuses.
+FString			BROWSER_GetVersionRefusalNotice( ULONG ulServer );
 bool			BROWSER_IsLAN( ULONG ulServer );
 NETADDRESS_s	BROWSER_GetAddress( ULONG ulServer );
 const char		*BROWSER_GetHostName( ULONG ulServer );
@@ -329,6 +331,12 @@ bool			BROWSER_GetServerRegistryAddressForFamily( bool bIPv6, NETADDRESS_s &out 
 // never arrived and the INTERNET option stayed white with nothing to say why.
 bool			BROWSER_IsServerRegistryAddress( const NETADDRESS_s &address );
 
+// [rc4l] The host and port a registry address was looked up from, which a browser build opens its WebSocket and asks STUN by.
+bool			BROWSER_GetServerRegistryHost( const NETADDRESS_s &address, std::string &host, int &port );
+
+// [rc4l] Whether a server's files are fetched from its game address, as a browser build's features/net-webrtc turns on, since it reaches the server only by that address.
+void			BROWSER_SetFetchesByGameAddress( bool bByGameAddress );
+
 // [rc4l] True if we have an outstanding launcher query to this address. Lets the client's packet
 // loop tell a launcher reply from game traffic when both arrive from the server we are playing on.
 bool			BROWSER_IsAwaitingReplyFrom( const NETADDRESS_s &Address );
@@ -365,7 +373,7 @@ void			BROWSER_RecheckServer( ULONG ulServer );
 void			BROWSER_AddServerToList( const NETADDRESS_s &Address );
 
 // [rc4l] The slot holding this address, or -1. Distinct from scanning BROWSER_GetAddress, which
-// answers with a cleared dummy for any slot that is not AS_ACTIVE -- so a server that has been asked
+// answers with a cleared dummy for any slot that has no reply (AS_ACTIVE or AS_VERSIONMISMATCH) -- so a server that has been asked
 // and not yet answered, or that never will, is invisible to that scan by construction.
 LONG			BROWSER_GetListIDByAddress( const NETADDRESS_s &Address );
 

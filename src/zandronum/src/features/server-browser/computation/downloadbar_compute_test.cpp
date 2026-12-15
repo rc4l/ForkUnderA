@@ -34,7 +34,18 @@ TEST(DownloadBar, StripIsThePlainBandWithoutAHeader)
 	const NoticeStrip s = ComputeNoticeStrip(0, 10, 20);
 	EXPECT_EQ(10, s.top);
 	EXPECT_EQ(20, s.height);
+	EXPECT_EQ(29, s.hairline);
 	EXPECT_EQ(0, ComputeNoticeStrip(0, 10, -3).height);
+}
+
+TEST(DownloadBar, AFooterStripSitsOnTheBottomEdgeLitOnTop)
+{
+	const NoticeStrip s = ComputeFooterStrip(723, 26);
+	EXPECT_EQ(697, s.top);
+	EXPECT_EQ(26, s.height);
+	EXPECT_EQ(697, s.hairline);
+	EXPECT_EQ(0, ComputeFooterStrip(723, -3).height);
+	EXPECT_EQ(723, ComputeFooterStrip(723, -3).top);
 }
 
 TEST(DownloadBar, AKnownFractionFillsFromTheLeft)

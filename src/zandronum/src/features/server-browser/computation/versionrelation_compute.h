@@ -61,6 +61,10 @@ bool VersionRelationCanJoin(VersionRelation relation);
 // player does changes them. Newer does not, because updating reaches it.
 bool VersionRelationSinks(VersionRelation relation);
 
+// [rc4l] The notice for a JOIN refused over versions: both versions, in the engine's TEXTCOLOR_ escapes passed in (`plainColour` returning to the notice's own), then why the server refuses.
+std::string ComputeVersionRefusalNotice(const std::string &theirs, const std::string &ours,
+	const std::string &theirColour, const std::string &ourColour, const std::string &plainColour);
+
 } // namespace zx
 
 #endif // ZX_VERSIONRELATION_COMPUTE_H

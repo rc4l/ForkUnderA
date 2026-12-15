@@ -16,10 +16,14 @@ struct NoticeStrip
 {
 	int top;
 	int height;
+	int hairline;	// [rc4l] The row of its bright edge, the one facing the screen.
 };
 
 // [Doruk-Aksoy] Directly under the header bar when one is showing (headerBottom > 0), so its tabs stay visible and clickable, else the plain band.
 NoticeStrip ComputeNoticeStrip(int headerBottom, int bandTop, int bandHeight);
+
+// [rc4l] The same strip along the bottom edge of the screen, its bright edge on top.
+NoticeStrip ComputeFooterStrip(int screenHeight, int bandHeight);
 
 // [Doruk-Aksoy] The filled part and the highlight inside it, in pixels from the strip's left edge.
 struct DownloadBarFill

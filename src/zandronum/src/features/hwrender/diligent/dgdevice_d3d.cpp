@@ -10,6 +10,7 @@
 
 #include "RefCntAutoPtr.hpp"
 #include "features/hwrender/computation/glapi_compute.h"   // [Doruk-Aksoy] kGLMinStorageBlockBytes
+#include "features/hwrender/computation/d3dapi_compute.h"   // [Doruk-Aksoy] ComputeD3D12TextureHeapSize
 #include "features/levelmesh/modelmesh.h"   // [Doruk-Aksoy] SetGpuModelStorage
 
 #include "c_cvars.h"
@@ -21,6 +22,9 @@
 #include <vector>
 
 EXTERN_CVAR(Bool, fua_dg_validation)
+
+// [Doruk-Aksoy] Off makes each Direct3D 12 texture a committed resource again, read when the device is made, for timing a level's textures against.
+CVAR(Bool, fua_dg_d3d12_placed, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 namespace zx { namespace hwrender {
 
@@ -126,6 +130,8 @@ static bool CreateDeviceD3D12(Diligent::IRenderDevice **device, Diligent::IDevic
 	// [Doruk-Aksoy] Room in the shader-visible heap for a few world pipelines' whole material arrays at once, as Vulkan's pool is sized.
 	ci.GPUDescriptorHeapSize[0] = 4 * (kMaxMaterialSlots + kOtherStageResources) + 32768;
 	ci.GPUDescriptorHeapDynamicSize[0] = 16384;
+	// [Doruk-Aksoy] Textures placed in shared heaps, as a committed resource each made a level's thousands of textures take seconds (deps/patches/DiligentCore 0004).
+	ci.TextureHeapSize = ComputeD3D12TextureHeapSize(fua_dg_d3d12_placed);
 	// [Doruk-Aksoy] DXC where it loads, compiling the scene's shaders 3 to 12 times faster than FXC and without FXC's optimizer faults; FXC's 5.1 otherwise.
 	g_dxc = DxcLoads();
 	if (g_dxc) ci.pDxCompilerPath = g_dxcPath.GetChars();

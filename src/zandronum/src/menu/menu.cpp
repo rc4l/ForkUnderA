@@ -73,6 +73,7 @@
 #include "features/global-header/zx_globalheader.h" // [rc4l] the tab bar drawn over every menu
 #include "features/global-header/computation/globalheader_compute.h" // [Doruk-Aksoy] ComputeHeaderKeyRoute
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
+#include "features/acs-keyinput/keyinput.h"   // [Doruk-Aksoy] WantsGui: a script's UI mode owns its clicks
 
 //
 // Todo: Move these elsewhere
@@ -1069,8 +1070,9 @@ bool M_Responder (event_t *ev)
 			}
 			return false;
 		}
+		// [Doruk-Aksoy] Not while a CLIENTSIDE script's UI mode holds the mouse, whose clicks are its own.
 		else if (ev->type == EV_GUI_Event && ev->subtype == EV_GUI_LButtonDown && 
-				 ConsoleState != c_down && m_use_mouse)
+				 ConsoleState != c_down && m_use_mouse && !zx::keyinput::WantsGui())
 		{
 			// [rc4l] A download finished while the player was away, so its join is waiting. Opening
 			// the menu is the one deliberate "I am ready to stop playing" gesture there is, so it is
