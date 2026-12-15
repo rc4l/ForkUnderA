@@ -203,6 +203,13 @@ TEST(ModelReachWide, OnlyPastTheRadius)
 	EXPECT_FALSE(ComputeReachIsWide(0.f, 16.f));
 }
 
+TEST(ModelReachSome, OnlyAboveNothing)
+{
+	EXPECT_TRUE(ComputeReachIsSome(0.5f));
+	EXPECT_FALSE(ComputeReachIsSome(0.f));
+	EXPECT_FALSE(ComputeReachIsSome(-1.f));
+}
+
 TEST(ModelReachBox, HoldsBothSpotsAndTheReach)
 {
 	const Box b = ComputeFootprintBox(100, 50, 80, 70, 10);
