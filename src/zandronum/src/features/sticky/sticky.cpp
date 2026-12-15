@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <vector>
 
 namespace zx { namespace sticky {
@@ -70,6 +71,41 @@ Vec PosOf(const AActor *a)
 	v.y = Dbl(a->y);
 	v.z = Dbl(a->z);
 	return v;
+}
+
+Vec PrevOf(const AActor *a)
+{
+	Vec v;
+	v.x = Dbl(a->PrevX);
+	v.y = Dbl(a->PrevY);
+	v.z = Dbl(a->PrevZ);
+	return v;
+}
+
+// [Doruk-Aksoy] The offset a stick keeps from its anchor.
+Vec KeptOffset(const ZxActorExt &e)
+{
+	Vec v;
+	v.x = Dbl(e.StuckOffsetX);
+	v.y = Dbl(e.StuckOffsetY);
+	v.z = Dbl(e.StuckOffsetZ);
+	return v;
+}
+
+bool IsMirror(const AActor *a)
+{
+	return (a->NetworkFlags & NETFL_MIRROR) != 0;
+}
+
+bool IsHidden(const AActor *a)
+{
+	return (a->STFlags & STFL_SNAPGHOSTHIDDEN) != 0;
+}
+
+// [Doruk-Aksoy] The snapshot mirror drawing a, when a is a legacy copy hidden behind one.
+AActor *MirrorOf(const AActor *a)
+{
+	return (IsHidden(a) && a->NetID != 0) ? zx::netsnapshot::MirrorForNetID(a->NetID, false) : NULL;
 }
 
 int Surfaces(const AActor *mo)
@@ -148,7 +184,7 @@ FPolyObj *PolyOf(const line_t *line)
 }
 
 // [MGOOOOOO] Where its anchor stands this tic and the way it faces, with an actor host's place a tic ago: false when there is nothing to read (a host gone).
-bool HostPose(const AActor *mo, Vec &host, angle_t &angle, Vec &prev)
+bool HostPose(const AActor *mo, Vec &host, angle_t &angle, Vec &prev, bool drawn = true)
 {
 	const ZxActorExt &e = mo->Ext();
 	host = Vec();
@@ -161,10 +197,12 @@ bool HostPose(const AActor *mo, Vec &host, angle_t &angle, Vec &prev)
 		const AActor *h = e.StickHost;
 		if (h == NULL)
 			return false;
+		// [Doruk-Aksoy] One drawn as itself rides the mirror a hidden host is drawn as, not the copy nobody sees.
+		AActor *const mirror = MirrorOf(h);
+		if (drawn && ComputeDrawnHost(IsMirror(mo), IsHidden(mo), IsMirror(h), false, IsHidden(h), mirror != NULL) == DRAWN_HostMirror)
+			h = mirror;
 		host = PosOf(h);
-		prev.x = Dbl(h->PrevX);
-		prev.y = Dbl(h->PrevY);
-		prev.z = Dbl(h->PrevZ);
+		prev = PrevOf(h);
 		angle = h->angle;
 		return true;
 	}
@@ -212,11 +250,7 @@ void Place(AActor *mo, bool endPass)
 	if (!HostPose(mo, host, hostAngle, prev))
 		return;
 	const bool turns = (e.StickFlags & STICK_Turns) != 0;
-	Vec offset;
-	offset.x = Dbl(e.StuckOffsetX);
-	offset.y = Dbl(e.StuckOffsetY);
-	offset.z = Dbl(e.StuckOffsetZ);
-	const Vec at = ComputeStickPlace(host, Radians(hostAngle), offset, turns);
+	const Vec at = ComputeStickPlace(host, Radians(hostAngle), KeptOffset(e), turns);
 	const fixed_t nx = Fix(at.x), ny = Fix(at.y), nz = Fix(at.z);
 	if (nx != mo->x || ny != mo->y || nz != mo->z)
 		mo->SetOrigin(nx, ny, nz);
@@ -361,7 +395,8 @@ void Attach(AActor *mo, int anchor, int ref, int flags, AActor *host, int line, 
 	e.StuckOffsetY = mo->y;
 	Vec hostPos, prev;
 	angle_t hostAngle = 0;
-	HostPose(mo, hostPos, hostAngle, prev);
+	// [Doruk-Aksoy] Kept from the host as scripts see it, which is where a given offset put it, not from the mirror drawing it.
+	HostPose(mo, hostPos, hostAngle, prev, false);
 	const bool turns = (flags & STICK_Turns) != 0;
 	const Vec o = ComputeStickOffset(PosOf(mo), hostPos, Radians(hostAngle), turns);
 	e.StuckOffsetX = Fix(o.x);
@@ -771,17 +806,9 @@ bool MirrorPose(const AActor *copy, fixed_t pos[3], fixed_t prev[3])
 	if (host == NULL || host != players[consoleplayer].mo)
 		return false;
 	const ZxActorExt &e = copy->Ext();
-	Vec offset;
-	offset.x = Dbl(e.StuckOffsetX);
-	offset.y = Dbl(e.StuckOffsetY);
-	offset.z = Dbl(e.StuckOffsetZ);
 	const Vec hostAt = PosOf(host);
-	const Vec at = ComputeStickPlace(hostAt, Radians(host->angle), offset, (e.StickFlags & STICK_Turns) != 0);
-	Vec hostPrev;
-	hostPrev.x = Dbl(host->PrevX);
-	hostPrev.y = Dbl(host->PrevY);
-	hostPrev.z = Dbl(host->PrevZ);
-	const Vec before = ComputeStickPrev(at, hostAt, hostPrev);
+	const Vec at = ComputeStickPlace(hostAt, Radians(host->angle), KeptOffset(e), (e.StickFlags & STICK_Turns) != 0);
+	const Vec before = ComputeStickPrev(at, hostAt, PrevOf(host));
 	pos[0] = Fix(at.x);
 	pos[1] = Fix(at.y);
 	pos[2] = Fix(at.z);
@@ -795,6 +822,51 @@ bool MirrorPose(const AActor *copy, fixed_t pos[3], fixed_t prev[3])
 static const bool s_posesMirrors = (zx::netsnapshot::SetMirrorPose(&MirrorPose), true);
 // [Kaori-Chani] And whether two actors are one body, which a projectile mirror's stop follows.
 static const bool s_bodiesMirrors = (zx::netsnapshot::SetOneBody(&OneBody), true);
+
+namespace
+{
+// [Doruk-Aksoy] Puts mo on its host's pose as this fill draws it, a riding host first; true when placed, so what rides mo follows it too.
+bool PlaceOnDrawnHost(AActor *mo)
+{
+	ZxActorExt &e = mo->ExtW();
+	if (e.StickPass == g_pass)
+		return true;
+	AActor *const host = (e.StickAnchor == ANCHOR_Actor) ? (AActor *)e.StickHost : NULL;
+	if (host == NULL)
+		return false;
+	const bool hostPlaced = Stuck(host) && PlaceOnDrawnHost(host);
+	AActor *const mirror = MirrorOf(host);
+	const int drawn = ComputeDrawnHost(IsMirror(mo), IsHidden(mo), IsMirror(host), hostPlaced, IsHidden(host), mirror != NULL);
+	if (drawn == DRAWN_None)
+		return false;
+	const AActor *const pose = (drawn == DRAWN_HostMirror) ? mirror : host;
+	const bool turns = (e.StickFlags & STICK_Turns) != 0;
+	const Vec hostAt = PosOf(pose);
+	const Vec at = ComputeStickPlace(hostAt, Radians(pose->angle), KeptOffset(e), turns);
+	const Vec before = ComputeStickPrev(at, hostAt, PrevOf(pose));
+	const fixed_t nx = Fix(at.x), ny = Fix(at.y), nz = Fix(at.z);
+	if (nx != mo->x || ny != mo->y || nz != mo->z)
+		mo->SetOrigin(nx, ny, nz);
+	mo->angle = ComputeStickAngle(mo->angle, pose->angle, e.StickAngle, turns);
+	mo->PrevX = Fix(before.x);
+	mo->PrevY = Fix(before.y);
+	mo->PrevZ = Fix(before.z);
+	e.StickPass = g_pass;
+	return true;
+}
+} // namespace
+
+void FollowDrawnHosts()
+{
+	if (g_stuck.empty() || !zx::net::InClientMode())
+		return;
+	++g_pass;
+	for (size_t i = 0; i < g_stuck.size(); i++)
+		PlaceOnDrawnHost(g_stuck[i]);
+}
+
+// [Doruk-Aksoy] net-snapshot calls this once its mirrors are posed, so it need not know sticky.
+static const bool s_followsMirrors = (zx::netsnapshot::SetMirrorsPosed(&FollowDrawnHosts), true);
 
 fixed_t ViewerAlpha(const AActor *mo, const AActor *camera)
 {

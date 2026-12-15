@@ -521,6 +521,25 @@ TEST(StickyViewerAlpha, TheFactorIsHeldBetweenNoneAndWhole)
 	EXPECT_EQ(ComputeViewerAlpha(40000, true, 70000), 40000);
 }
 
+TEST(StickyDrawnHost, OneTheSnapshotPosesFollowsNothing)
+{
+	EXPECT_EQ(ComputeDrawnHost(true, false, true, false, false, false), DRAWN_None);
+	EXPECT_EQ(ComputeDrawnHost(false, true, true, false, true, true), DRAWN_None);
+}
+
+TEST(StickyDrawnHost, AMirrorOrAPlacedHostIsFollowedAsDrawn)
+{
+	EXPECT_EQ(ComputeDrawnHost(false, false, true, false, false, false), DRAWN_Host);
+	EXPECT_EQ(ComputeDrawnHost(false, false, false, true, false, false), DRAWN_Host);
+}
+
+TEST(StickyDrawnHost, AHiddenCopyIsFollowedThroughItsMirror)
+{
+	EXPECT_EQ(ComputeDrawnHost(false, false, false, false, true, true), DRAWN_HostMirror);
+	EXPECT_EQ(ComputeDrawnHost(false, false, false, false, true, false), DRAWN_None);
+	EXPECT_EQ(ComputeDrawnHost(false, false, false, false, false, true), DRAWN_None);
+}
+
 TEST(StickyWire, Raw48Dot16IsHeldToThirtyTwoBits)
 {
 	EXPECT_EQ(ComputeToWire16(123456), 123456);
