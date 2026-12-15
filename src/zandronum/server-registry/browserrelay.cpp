@@ -235,15 +235,22 @@ void OnMessage(uint32_t connection, const rtc::binary &data)
 
 void OnClient(std::shared_ptr<rtc::WebSocket> ws)
 {
-	std::lock_guard<std::mutex> lock(g_mutex);
-	if (g_browsers.size() >= kMaxBrowsers)
+	uint32_t connection = 0;
+	{
+		std::lock_guard<std::mutex> lock(g_mutex);
+		if (g_browsers.size() < kMaxBrowsers)
+		{
+			connection = g_nextConnection++;
+			if (g_nextConnection == 0) g_nextConnection = 1;
+			g_browsers[connection].ws = ws;
+		}
+	}
+	if (connection == 0)
 	{
 		ws->close();
 		return;
 	}
-	const uint32_t connection = g_nextConnection++;
-	if (g_nextConnection == 0) g_nextConnection = 1;
-	g_browsers[connection].ws = ws;
+	// [rc4l] The handlers are set outside the lock, since libdatachannel runs one inside its setter when its event came first, and each takes the lock.
 	// [rc4l] Counted by source once open, when its path is known, and closed past the source's share.
 	ws->onOpen([connection]() {
 		std::shared_ptr<rtc::WebSocket> refused;
