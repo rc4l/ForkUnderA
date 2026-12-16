@@ -2,6 +2,9 @@
 // the net ids it hands out, count and trace them, its shots agree, and health reads as served.
 //
 // usage:  node scenarios/netmirrorworld.mjs
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { acsScripts, callFunc, callSpecial, ACSF, PCD, SCRIPT, SCRIPTF } from "../src/acs.mjs";
 import { SPECIAL, THING } from "../src/doomnums.mjs";
@@ -11,6 +14,7 @@ import { withNetCopies, addPlayerStarts, runSteps, who, result, actorRows }
   from "../src/netacs.mjs";
 import { parseConsoleJson } from "../src/telemetry.mjs";
 import { matchShots } from "./farhitscan.mjs";
+import { JUMPLOG, jumpLines } from "./nettracersmoke.mjs";
 import * as cap from "../src/capture.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8",
@@ -568,6 +572,23 @@ export function judgeK(rows) {
 const K_CLASSES = ["MwBall", "MwBallLoop", "MwBallTrail"];
 const ballRows = async (m) => (await actorRows(m.c, { all: true }))
   .filter((a) => K_CLASSES.includes(a.c));
+
+// [Kaori-Chani] Under FUA_JUMPLOG=1, each client's draw lines since part K began, saved a file a
+// client, and each lane's ball's net id on the server, for the result line (c44d12).
+async function saveKLogs(set, from, label) {
+  const files = set.clients.map((m, i) => {
+    const file = path.join(os.tmpdir(),
+      `fua-netmirrorworld-${label.replace(/\W+/g, "-")}-k${i}.log`).replace(/\\/g, "/");
+    fs.writeFileSync(file, `${jumpLines(readEngineLog(m.inst).slice(from.get(m))).join("\n")}\n`);
+    return `${who(m)} ${file}`;
+  });
+  for (const m of set.clients) await cap.exec(m.c, "fua_snap_debug_jumplog 0", { quietMs: 120 });
+  const balls = (await actorRows(set.server.c, { all: true }))
+    .filter((r) => (r.c !== "MwBallTrail") && K_CLASSES.includes(r.c));
+  const ids = [K_A, K_B, K_C, K_D].map(([, laneY], i) => `${"ABCD"[i]} `
+    + `${balls.find((r) => Math.abs(r.y - laneY) <= K_LANE)?.netid || 0}`);
+  return ` | K's ball ids: ${ids.join(", ")}; K's draw logs: ${files.join(", ")}`;
+}
 // [Kaori-Chani] Whether a console's fua_gamethread answer says it is on, null if neither.
 export const gameThreadOn = (text) => {
   const on = /"fua_gamethread" is "(true|false)"/.exec(String(text));
@@ -884,6 +905,9 @@ export async function judgeNetplay(set, label, { config }) {
     await cap.exec(m.c, "fua_gamethread 0");
     await cap.exec(m.c, `fua_debug_framestall_us ${K_STALL_US}`);
   }
+  // [Kaori-Chani] FUA_JUMPLOG=1 turns each client's draw log on for part K (c44d12).
+  if (JUMPLOG)
+    for (const m of set.clients) await cap.exec(m.c, "fua_snap_debug_jumplog 1", { quietMs: 120 });
   await cap.exec(sc, `puke ${N.K}`, { quietMs: 300 });
   await cap.waitTics(sc, K_READ + 35);
   for (const m of set.clients) {
@@ -896,6 +920,7 @@ export async function judgeNetplay(set, label, { config }) {
     casters.push(`${who(m)} ${castersOf(readEngineLog(m.inst).slice(beforeK.get(m)))}`);
     await cap.exec(m.c, `fua_snap_stats ${clientStats(config)}`, { quietMs: 120 });
   }
+  const kLogs = JUMPLOG ? await saveKLogs(set, beforeK, label) : "";
   await cap.exec(sc, `puke ${N.L}`, { quietMs: 300 });
   await cap.waitTics(sc, L_LEAD + 35);
   each(await all(`puke ${N.L_READ}`, 70, "mwl"), (t) => judgeL(rowsOf(t, "mwl")));
@@ -919,7 +944,7 @@ export async function judgeNetplay(set, label, { config }) {
   // [Kaori-Chani] Part K's missile casters, reported and not judged: a stale record's hard resync
   // still lets a few run, which the jump hold does not reach.
   const res = result(label, faults, PASSED);
-  return { ...res, line: `${res.line} | K's missile casters: ${casters.join(", ")}` };
+  return { ...res, line: `${res.line} | K's missile casters: ${casters.join(", ")}${kLogs}` };
 }
 
 // [Kaori-Chani] The bridge's rows of part N's class on a member, mirrors included.
