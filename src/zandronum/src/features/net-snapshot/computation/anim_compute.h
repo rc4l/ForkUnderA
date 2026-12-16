@@ -29,6 +29,8 @@ static const unsigned int SNAP_MS_RING = 16;
 static const int SNAP_MS_SLACK = 4;			// tics a mirror may predict early
 static const int SNAP_MS_BEHIND = 8;		// tics past a record's age a mirror may run behind
 static const int SNAP_MS_CATCHUP = 16;		// tics a record walks a mirror its clamp left short
+// [Kaori-Chani] An entry's ranClock where its state never ran, before any server tic (c44d11).
+static const int SNAP_MS_NORUN = -0x7fffffff;
 
 template <typename State> struct SnapMsEntry
 {
@@ -38,6 +40,8 @@ template <typename State> struct SnapMsEntry
 	int				clock;
 	// [Kaori-Chani] Whether it was entered with its actions run, or a run of it already made.
 	bool			ran;
+	// [Kaori-Chani] The newest server tic its actions ran on, kept through re-entries (c44d11).
+	int				ranClock;
 };
 template <typename State> struct SnapMsRing
 {
@@ -68,6 +72,8 @@ inline void ComputeMsPush(SnapMsRing<State> & ring,
 		head.ran = (head.clock == clock) ? (head.ran || ran) : ran;
 		head.tic = tic;
 		head.clock = clock;
+		if (ran && (clock > head.ranClock))
+			head.ranClock = clock;
 		return;
 	}
 	ring.head = (ring.count == 0) ? 0 : (ring.head + 1) % SNAP_MS_RING;
@@ -75,6 +81,7 @@ inline void ComputeMsPush(SnapMsRing<State> & ring,
 	ring.e[ring.head].tic = tic;
 	ring.e[ring.head].clock = clock;
 	ring.e[ring.head].ran = ran;
+	ring.e[ring.head].ranClock = ran ? clock : SNAP_MS_NORUN;
 	if (ring.count < SNAP_MS_RING)
 		++ring.count;
 }
@@ -138,16 +145,34 @@ inline void ComputeMsReplayFrom(const SnapMsRing<State> & ring, int k,
 	}
 }
 
-// [Kaori-Chani] Whether a mirror runs state's actions on server tic clock: not where its replay
-// holds it next as run, nor where its ring ran it within slack tics, a replay turned aside ending.
+// [Kaori-Chani] The newest server tic the ring ran state's actions on, in any of its entries,
+// SNAP_MS_NORUN where it holds no run of it (c44d11).
+template <typename State>
+inline int ComputeMsRanClock(const SnapMsRing<State> & ring, typename SnapMsRing<State>::Key state)
+{
+	int ranClock = SNAP_MS_NORUN;
+	for (unsigned int k = 0; k < ring.count; ++k)
+	{
+		const SnapMsEntry<State>& e = ring.e[(ring.head + SNAP_MS_RING - k) % SNAP_MS_RING];
+		if ((e.state == state) && (e.ranClock > ranClock))
+			ranClock = e.ranClock;
+	}
+	return ranClock;
+}
+
+// [Kaori-Chani] Whether a mirror runs state's actions on server tic clock: not at or before a tic
+// its ring ran it on, nor where its replay holds it next as run or its ring ran it within slack.
 template <typename State>
 inline bool ComputeMsRunOnce(const SnapMsRing<State> & ring, SnapMsReplay<State> & replay,
 	typename SnapMsRing<State>::Key state, int clock, int slack)
 {
+	// [Kaori-Chani] A state's runs go forward in server tics, a lap a stale record sets it back by
+	// included, so one at or before its newest run is that run again (c44d11).
+	const bool bRanSince = (ComputeMsRanClock(ring, state) >= clock);
 	if (replay.next < replay.count)
 	{
 		if (replay.state[replay.next] == state)
-			return (replay.ran[replay.next++] == false);
+			return (replay.ran[replay.next++] == false) && (bRanSince == false);
 		replay.next = 0;
 		replay.count = 0;
 	}
@@ -157,7 +182,7 @@ inline bool ComputeMsRunOnce(const SnapMsRing<State> & ring, SnapMsReplay<State>
 		if ((e.state == state) && e.ran && (e.clock >= clock - slack) && (e.clock <= clock + slack))
 			return false;
 	}
-	return true;
+	return (bRanSince == false);
 }
 
 // [Kaori-Chani] ComputeMsRunOnce's slack for a state whose entries stand shortest tics apart:
@@ -200,6 +225,14 @@ bool ComputeMsStepHeld(bool bHold, int stepTic, int confirmed);
 // [Kaori-Chani] The server tic a record's chain head was entered on, its entry less the tics the
 // chain takes from the head to the record's state (c44d7).
 int ComputeMsDepartureTic(int entryTic, int chainTics);
+
+// [Kaori-Chani] The game tic of the newest record, of a history given newest first, that showed an
+// actor off a death's chain, SNAP_MS_NORUN where none did (c44d11).
+int ComputeMsElsewhereTic(const bool* bElsewhere, const int* gameTics, unsigned int count);
+
+// [Kaori-Chani] The tics a jump cuts its chain head's stay of headTics by, so it departs no earlier
+// than floorTic, leaving the head a tic, as P_ExplodeMissile cuts the server's (c44d11).
+int ComputeMsDepartureCut(int departure, int floorTic, int headTics);
 
 // [Kaori-Chani] The tics a new mirror replays from its actor's spawn before its frame's advance,
 // those past the frame's, none past SNAP_MS_CATCHUP or for a ring not fresh (c44d7).

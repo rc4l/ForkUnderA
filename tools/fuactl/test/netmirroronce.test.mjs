@@ -8,7 +8,8 @@ import { LANES, ONCE_TID, ROUNDS, LEAD_TICS, startScript, doneScript, startLog, 
   ROUND_TICS, LANE_X, STEP, ROUND, DECORATE, STRINGS, SCRIPTS, CONFIGS, buildOnceMap,
   buildOncePk3, lineCount, roundOf, markRounds, markCounts, offRounds, serverFaults,
   clientFaults, laneIds, LOOP, LOOPS, LOOP_TICS, LOOP_DONE, LOOP_DELAY, LOOP_START, loopCount,
-  loopServerFaults, loopClientFaults, HOLDBACK, HOLDBACK_GAP }
+  loopServerFaults, loopClientFaults, HOLDBACK, HOLDBACK_GAP, LOOP_STATE, loopRounds,
+  loopRoundFaults, b45Text }
   from "../scenarios/netmirroronce.mjs";
 
 test("the three dormant lanes stand west of the starts on one tid", () => {
@@ -132,6 +133,7 @@ test("legacy is the control and level 3 the judged config, then the loop under h
   assert.equal(CONFIGS[1].serverCvars.fua_snap_nolegacy, 3);
   assert.equal(CONFIGS[2].serverCvars.fua_snap_nolegacy, 3);
   assert.deepEqual([CONFIGS[2].holdback, CONFIGS[2].holdbackGap], [HOLDBACK, HOLDBACK_GAP]);
+  assert.deepEqual(CONFIGS.map((c) => !!c.byRuns), [false, false, true]);
   assert.ok(HOLDBACK > 0 && HOLDBACK < 100, "some datagrams on time, so the mirror's phase moves");
 });
 
@@ -189,4 +191,47 @@ test("the loop is judged by count, once through on the server and once a time ro
   assert.deepEqual(loopServerFaults(startLog(LOOP), 3), [
     "its loop lane logged 1 starts and 0 ends, not one each",
     "it made 3 ZxOnceMarkLoop, which only a client makes"]);
+});
+
+// [Kaori-Chani] A loop mirror's draw lines: a step that ran its state, or a record's verdict.
+const runLine = (id, clock, state = LOOP_STATE, runs = 1) =>
+  `[jumpdraw] mirror id ${id} gametic 700 once state ${state} clock ${clock} runs ${runs}`;
+const verdictLine = (id, verdict, state, age, newest) =>
+  `[jumpdraw] mirror id ${id} gametic 700 verdict ${verdict} state ${state} age ${age} `
+  + `newest ${newest}`;
+const laps = (from, n) => Array.from({ length: n }, (_, i) => from + LOOP_TICS * i);
+
+test("Looping is the loop monster's fourth state, after Spawn, See and See's call", () => {
+  const body = DECORATE.slice(DECORATE.indexOf(`Actor ${LOOP.actor}`),
+    DECORATE.indexOf(`Actor ${LOOP.mark}`));
+  const states = body.slice(body.indexOf("Spawn:"), body.indexOf("  Looping:")).split("\n")
+    .filter((l) => /^\s+TROO /.test(l));
+  assert.equal(states.length, LOOP_STATE);
+});
+
+test("4bc44d9's observer ran two rounds twice, which no lap-late exit excuses (c44d11)", () => {
+  const text = [verdictLine(68, "walked", LOOP_STATE, 0, 940), ...laps(939, 2).map((c) =>
+    runLine(68, c)), verdictLine(68, "behind", LOOP_STATE, 4, 944), runLine(68, 939, LOOP_STATE, 0),
+  ...laps(939, LOOPS).map((c) => runLine(68, c)), runLine(67, 939), runLine(68, 940, 0),
+  verdictLine(68, "jump", 5, 0, 1097)].join("\n");
+  const r = loopRounds(text, 68);
+  assert.deepEqual([r.runs, r.rounds.length, r.twice, r.excused],
+    [LOOPS + 2, LOOPS, [939, 943], []]);
+  assert.deepEqual(loopRoundFaults(r, LOOPS + 2),
+    ["its loop mirror ran 2 rounds twice (939, 943)"]);
+  assert.equal(b45Text(r), "B.45 excuses none");
+});
+
+test("4bc44d9's player ran two rounds past the end, which its 11-tic-late exit excuses", () => {
+  const text = [...laps(939, LOOPS + 2).map((c) => runLine(68, c)),
+    verdictLine(68, "jump", 5, 11, 1108)].join("\n");
+  const r = loopRounds(text, 68);
+  assert.deepEqual([r.runs, r.twice, r.excused], [LOOPS + 2, [], [1099, 1103]]);
+  assert.deepEqual(loopRoundFaults(r, LOOPS + 2), []);
+  assert.equal(b45Text(r), "B.45 excuses rounds 1099, 1103");
+  const onTime = loopRounds(text.replace("age 11 newest 1108", "age 3 newest 1100"), 68);
+  assert.deepEqual(loopRoundFaults(onTime, LOOPS + 2),
+    [`its loop mirror ran ${LOOPS + 2} rounds, 0 excused as B.45, for the loop lane's ${LOOPS}`]);
+  assert.deepEqual(loopRoundFaults(r, LOOPS), [`it made ${LOOPS} ZxOnceMarkLoop for its loop `
+    + `mirror's ${LOOPS + 2} runs`]);
 });

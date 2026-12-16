@@ -241,7 +241,7 @@ TEST(SnapshotAnim, AReplayTurnedAsideEnds)
 }
 
 // [Kaori-Chani] With no replay, a run the ring made within the slack of the server tic is refused,
-// one outside it or an entry never run taken.
+// one past it or an entry never run taken, and one before it refused by the mark (c44d11).
 TEST(SnapshotAnim, ARunOnceRefusesARunWithinTheSlack)
 {
 	SnapMsRing<int> ring;
@@ -252,9 +252,74 @@ TEST(SnapshotAnim, ARunOnceRefusesARunWithinTheSlack)
 	EXPECT_FALSE(ComputeMsRunOnce(ring, replay, 3, 106, 2));
 	EXPECT_FALSE(ComputeMsRunOnce(ring, replay, 3, 102, 2));
 	EXPECT_TRUE(ComputeMsRunOnce(ring, replay, 3, 107, 2));
-	EXPECT_TRUE(ComputeMsRunOnce(ring, replay, 3, 101, 2));
+	EXPECT_FALSE(ComputeMsRunOnce(ring, replay, 3, 101, 2)) << "before the tic it ran on";
 	EXPECT_TRUE(ComputeMsRunOnce(ring, replay, 2, 102, 2)) << "entered with no run";
 	EXPECT_TRUE(ComputeMsRunOnce(ring, replay, 5, 104, 2));
+}
+
+// [Kaori-Chani] 4bc44d9's observer: a loop ran on 939 and 943, a stale record set it back to 939,
+// and neither lap runs again, while the next one and another state's earlier run still do (c44d11).
+TEST(SnapshotAnim, ALoopSetBackALapRunsNoLapItRan)
+{
+	SnapMsRing<int> ring;
+	memset(&ring, 0, sizeof(ring));
+	ComputeMsPush(ring, 3, 729, 939, true);
+	ComputeMsPush(ring, 3, 732, 943, true);
+	SnapMsReplay<int> replay;
+	ComputeMsReplayFrom(ring, -1, replay);
+	const int slack = ComputeMsRunSlack(4);
+	EXPECT_FALSE(ComputeMsRunOnce(ring, replay, 3, 939, slack)) << "the record's own lap";
+	ComputeMsPush(ring, 3, 739, 939, false);
+	EXPECT_FALSE(ComputeMsRunOnce(ring, replay, 3, 943, slack)) << "the lap after it";
+	EXPECT_TRUE(ComputeMsRunOnce(ring, replay, 3, 947, slack));
+	EXPECT_TRUE(ComputeMsRunOnce(ring, replay, 5, 938, slack)) << "a branch's own state";
+}
+
+// [Kaori-Chani] An entry keeps the newest tic it ran on through re-entries, the ring answering for
+// a state across its entries, and a replay's unrun entry is refused at or before it (c44d11).
+TEST(SnapshotAnim, ARunsMarkIsTheStatesNewestRun)
+{
+	SnapMsRing<int> ring;
+	memset(&ring, 0, sizeof(ring));
+	ComputeMsPush(ring, 1, 10, 100, false);
+	EXPECT_EQ(SNAP_MS_NORUN, ring.e[ring.head].ranClock);
+	ComputeMsPush(ring, 1, 12, 102, true);
+	ComputeMsPush(ring, 1, 14, 101, true);
+	ComputeMsPush(ring, 1, 15, 106, false);
+	EXPECT_EQ(102, ring.e[ring.head].ranClock);
+	ComputeMsPush(ring, 2, 16, 107, true);
+	ComputeMsPush(ring, 1, 18, 104, false);
+	EXPECT_EQ(102, ComputeMsRanClock(ring, 1));
+	EXPECT_EQ(107, ComputeMsRanClock(ring, 2));
+	EXPECT_EQ(SNAP_MS_NORUN, ComputeMsRanClock(ring, 9));
+	SnapMsReplay<int> replay;
+	ComputeMsReplayFrom(ring, 1, replay);
+	EXPECT_FALSE(ComputeMsRunOnce(ring, replay, 2, 107, 0)) << "run on that tic";
+	EXPECT_FALSE(ComputeMsRunOnce(ring, replay, 1, 102, 0)) << "unrun in the replay, run since";
+	ComputeMsReplayFrom(ring, 0, replay);
+	EXPECT_TRUE(ComputeMsRunOnce(ring, replay, 1, 103, 0));
+}
+
+// [Kaori-Chani] The floor is the newest record off the chain, none where every record is on it.
+TEST(SnapshotAnim, ADeathsFloorIsTheNewestRecordOffItsChain)
+{
+	const bool off[] = { false, false, true, true };
+	const int tics[] = { 615, 612, 609, 603 };
+	EXPECT_EQ(609, ComputeMsElsewhereTic(off, tics, 4));
+	EXPECT_EQ(SNAP_MS_NORUN, ComputeMsElsewhereTic(off, tics, 2));
+	EXPECT_EQ(SNAP_MS_NORUN, ComputeMsElsewhereTic(off, tics, 0));
+}
+
+// [Kaori-Chani] 4bc44d7's id 100: walked back to 606 past a flight record at 609, its 8-tic head is
+// cut by 3, never to under a tic, and a floor at or before the departure cuts nothing (c44d11).
+TEST(SnapshotAnim, AWalkBackPastAFlightRecordCutsItsHead)
+{
+	EXPECT_EQ(3, ComputeMsDepartureCut(606, 609, 8));
+	EXPECT_EQ(7, ComputeMsDepartureCut(606, 620, 8));
+	EXPECT_EQ(0, ComputeMsDepartureCut(606, 606, 8));
+	EXPECT_EQ(0, ComputeMsDepartureCut(606, SNAP_MS_NORUN, 8));
+	EXPECT_EQ(0, ComputeMsDepartureCut(606, 609, 1));
+	EXPECT_EQ(0, ComputeMsDepartureCut(606, 609, -1)) << "a head that never ends";
 }
 
 // [Kaori-Chani] The slack stays under a state's stay, so two of its entries are never one run.

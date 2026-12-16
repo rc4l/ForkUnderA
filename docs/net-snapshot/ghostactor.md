@@ -242,12 +242,18 @@ had yet to reach (`ms_RunBetween`). A mirror runs a state's actions once for the
 entered it on (`ComputeMsRunOnce`): a resync replays the ring from its entry
 (`ComputeMsReplayFrom`), refusing the runs its entries made, and otherwise a run the ring made of
 the state within `ComputeMsRunSlack` tics, under the state's own stay, is refused, counted as
-`runs made already`. netmirroronce judges a record landing on a spawning state, one landing past
+`runs made already`. Either way a state is not run again at or before the newest server tic it
+ran on while the ring holds it (`ComputeMsRanClock`), so a stale record setting a loop's mirror
+back a lap leaves the laps it ran. netmirroronce judges a record landing on a spawning state, one
+landing past
 a zero-tic one and a resync before one, each a lane whose tics the server sets with `A_SetTics`,
 each round's marker spawning a step further out so a client's line names the rounds it missed or
 doubled. Its loop lane, a 4-tic spawner looping onto itself, is judged by count, and alone
 under holdback in snap3hold, where the server's entry for a loop back into it decides
-whether a record setting its mirror runs the spawner again.
+whether a record setting its mirror runs the spawner again. There each client's rounds are read
+from its draw log: none may run twice, and they must number the server's once the rounds B.45
+excuses are set aside, those from a lap-late exit record's dated entry to its newest, which the
+result line names.
 A record reads a ring as seeded only
 where a gap re-seeded it or on the tic it was seeded (`ComputeMsRecordSeeded`), so a fresh ring
 whose mirror has animated since an earlier tic judges its first record: a missile flying one
@@ -298,7 +304,10 @@ the early test's hold takes only steps past the tic that entry confirms
 runs. A jump to a later state of a death's chain is set at the chain's head, the told
 entry, Death, Death.Extreme or Crash (`ms_ChainHead`), on the tic the server entered it
 (`ComputeMsChainTics`, `ComputeMsDepartureTic`), and walked through the chain so each
-state's actions run at its tic; with no head found, `ms_RunBetween` enters the default
+state's actions run at its tic. That tic is no earlier than the newest record that showed the
+actor off the chain (`GhostStateHistory`, `ComputeMsElsewhereTic`), the head's stay cut to fit
+as `P_ExplodeMissile` cuts the server's (`ComputeMsDepartureCut`, logged `departure cut`), and
+the early test's hold stops there too. With no head found, `ms_RunBetween` enters the default
 chain's states as before. A new mirror's first record runs its state where the server entered it
 within 4 tics, not where the spawn's zero-tic chain lands (`ComputeMsSeedRuns`), as a tracer
 seen first in its second frame takes that frame's gate. A new mirror first replays the tics

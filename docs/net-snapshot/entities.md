@@ -238,6 +238,9 @@ Ghost lookups:
 - `GhostPosition`, `GhostClassId`, `GhostDebug`, `GhostsWithEffects`. `GhostPosition` gives the
   newest record's position, the model later records merge onto, without a branch event's; where the
   sampler holds a ghost, event included, is `SnapGhostDebug`'s `posX`, `posY`, `posZ`.
+- `GhostStateHistory`: a present ghost's last records' states, newest first, each with the game
+  tic it was captured on, which a death chain's set floors its head by
+  ([ghostactor.md](ghostactor.md)).
 - `GhostTarget`, `GhostTargetResolved`: a monster's target as its TARGET group last carried it,
   else the shooter NetID the enter carried, kept after the leave, or the one a property set told
   since, which stands until a set leaves it out or another occupant enters (`ComputeGhostShooter`).

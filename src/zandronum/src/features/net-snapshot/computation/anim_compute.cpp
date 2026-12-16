@@ -57,6 +57,25 @@ int zx::netsnapshot::ComputeMsDepartureTic(int entryTic, int chainTics)
 	return entryTic - ((chainTics > 0) ? chainTics : 0);
 }
 
+int zx::netsnapshot::ComputeMsElsewhereTic(const bool* bElsewhere, const int* gameTics,
+	unsigned int count)
+{
+	for (unsigned int k = 0; k < count; ++k)
+	{
+		if (bElsewhere[k])
+			return gameTics[k];
+	}
+	return SNAP_MS_NORUN;
+}
+
+int zx::netsnapshot::ComputeMsDepartureCut(int departure, int floorTic, int headTics)
+{
+	if ((floorTic <= departure) || (headTics <= 1))
+		return 0;
+	const int cut = floorTic - departure;
+	return (cut < headTics) ? cut : headTics - 1;
+}
+
 int zx::netsnapshot::ComputeMsSpawnReplay(bool fresh, int spawnAgeTics, int frameTics)
 {
 	const int replay = spawnAgeTics - frameTics;

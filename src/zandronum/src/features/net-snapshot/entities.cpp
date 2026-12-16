@@ -1107,6 +1107,25 @@ bool zx::netsnapshot::GhostPosition(unsigned int id, fixed_t& x, fixed_t& y, fix
 	return true;
 }
 
+unsigned int zx::netsnapshot::GhostStateHistory(unsigned int id, WORD* stateIdx, int* gameTic,
+	unsigned int max)
+{
+	clent_Init();
+	if ((id >= SNAP_MAXID) || (g_ghosts[id].present == false))
+		return 0;
+
+	const SnapGhost& g = g_ghosts[id];
+	const unsigned int n = (g.count < max) ? g.count : max;
+	for (unsigned int k = 0; k < n; ++k)
+	{
+		const SnapGhostSample& s = g.hist[(g.head + CLENT_GHOST_HISTORY - k)
+			& CLENT_GHOST_HISTORY_MASK];
+		stateIdx[k] = s.state.qstate;
+		gameTic[k] = s.gameTic;
+	}
+	return n;
+}
+
 bool zx::netsnapshot::GhostDebug(unsigned int id, SnapGhostDebug& out)
 {
 	clent_Init();

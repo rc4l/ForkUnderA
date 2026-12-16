@@ -13,7 +13,7 @@ import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
 import { readEngineLog, SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
-import { JUMPLOG, jumpLines } from "./nettracersmoke.mjs";
+import { JUMPLOG, jumpLines, recordVerdicts, onceRuns } from "./nettracersmoke.mjs";
 
 // [Kaori-Chani] The lanes: a record landing on the spawning state a mirror lags behind, one landing
 // past a zero-tic spawning state, and a record setting a mirror back before one it ran.
@@ -255,6 +255,42 @@ export function loopServerFaults(text, made) {
 export const loopClientFaults = (made) => ((made === LOOPS) ? []
   : [`it made ${made} ${LOOP.mark} for the loop lane's ${LOOPS} times round`]);
 
+// [Kaori-Chani] Looping's index among the loop monster's states, after Spawn, See and See's call.
+export const LOOP_STATE = 3;
+
+// [Kaori-Chani] A client's loop rounds from its draw log by server tic, those run twice, and those
+// B.45 excuses, from a lap-late exit record's dated entry to its newest (c44d11).
+export function loopRounds(text, id) {
+  const runs = onceRuns(text).filter((r) => (r.id === id) && (r.state === LOOP_STATE))
+    .map((r) => r.clock);
+  const exits = recordVerdicts(text).filter((v) => (v.id === id) && (v.state > LOOP_STATE)
+    && (v.age >= LOOP_TICS));
+  const rounds = [...new Set(runs)].sort((a, b) => a - b);
+  const twice = rounds.filter((c) => runs.indexOf(c) !== runs.lastIndexOf(c));
+  const excused = rounds.filter((c) => exits.some((v) => (c >= v.newest - v.age - 1)
+    && (c <= v.newest)));
+  return { runs: runs.length, rounds, twice, excused };
+}
+
+// [Kaori-Chani] A client's loop faults by its rounds: one run twice, markers not one a run, or
+// other than LOOPS rounds once B.45's are set aside (c44d11).
+export function loopRoundFaults(r, made) {
+  const faults = [];
+  if (r.twice.length)
+    faults.push(`its loop mirror ran ${r.twice.length} rounds twice (`
+      + `${r.twice.slice(0, 3).join(", ")})`);
+  if (made !== r.runs)
+    faults.push(`it made ${made} ${LOOP.mark} for its loop mirror's ${r.runs} runs`);
+  if (r.rounds.length - r.excused.length !== LOOPS)
+    faults.push(`its loop mirror ran ${r.rounds.length} rounds, ${r.excused.length} excused as `
+      + `B.45, for the loop lane's ${LOOPS}`);
+  return faults;
+}
+
+// [Kaori-Chani] The rounds B.45 excuses, named in the result line so they stay in sight (c44d11).
+export const b45Text = (r) => `B.45 excuses ${r.excused.length
+  ? `rounds ${r.excused.join(", ")}` : "none"}`;
+
 // [Kaori-Chani] Each lane's monster's net id on the server, by lane name, 0 where none stands.
 export function laneIds(rows) {
   return Object.fromEntries(LANES.map((l) => [l.name,
@@ -277,9 +313,12 @@ export async function judgeNetplay(set, label, { config } = {}) {
   // [Kaori-Chani] A loop-only config judges the loop lane alone, under its holdback.
   const rounds = !config?.loopOnly;
   const machines = [set.server, ...set.clients];
+  // [Kaori-Chani] A config judging its loop by its runs reads them from the draw log (c44d11).
+  const byRuns = Boolean(config?.byRuns);
   // [Kaori-Chani] FUA_JUMPLOG=1 turns on every machine's draw log, its verdicts and run-once lines.
-  const from = JUMPLOG ? new Map(machines.map((m) => [m, readEngineLog(m.inst).length])) : null;
-  if (JUMPLOG)
+  const logged = JUMPLOG || byRuns;
+  const from = logged ? new Map(machines.map((m) => [m, readEngineLog(m.inst).length])) : null;
+  if (logged)
     for (const m of machines) await cap.exec(m.c, "fua_snap_debug_jumplog 1", { quietMs: 120 });
   const heard = cap.listen(sc);
   if (config?.holdback) {
@@ -296,6 +335,7 @@ export async function judgeNetplay(set, label, { config } = {}) {
   const text = heard.text();
   heard.off();
   const serverRows = await actorRows(sc, { all: true });
+  const ids = laneIds(serverRows);
   const faults = [...(rounds ? serverFaults(text, markCounts(serverRows)) : []),
     ...loopServerFaults(text, loopCount(serverRows))].map((f) => `${who(set.server)}: ${f}`);
   const named = [];
@@ -303,19 +343,23 @@ export async function judgeNetplay(set, label, { config } = {}) {
     const rows = await actorRows(m.c, { all: true });
     const by = markRounds(rows);
     if (rounds) faults.push(...clientFaults(by).map((f) => `${who(m)}: ${f}`));
-    faults.push(...loopClientFaults(loopCount(rows)).map((f) => `${who(m)}: ${f}`));
+    const loop = byRuns ? loopRounds(readEngineLog(m.inst).slice(from.get(m)), ids.loop) : null;
+    const made = loopCount(rows);
+    faults.push(...(loop ? loopRoundFaults(loop, made) : loopClientFaults(made))
+      .map((f) => `${who(m)}: ${f}`));
     const counts = LANES.map((l) => {
       const off = offRounds(by[l.name]);
       const made = by[l.name].rounds.reduce((a, b) => a + b, 0) + by[l.name].stray;
       return `${made} ${l.name}${off.length ? ` (${off.join(", ")})` : ""}`;
     });
-    named.push(`${who(m)} ${counts.join(", ")}, ${loopCount(rows)} loop`);
+    named.push(`${who(m)} ${counts.join(", ")}, ${loopCount(rows)} loop`
+      + `${loop ? ` (${b45Text(loop)})` : ""}`);
   }
-  const r = result(label, faults, `each client makes one marker a round in each lane, ${ROUNDS}, `
-    + `and ${LOOPS} in the loop`);
+  const r = result(label, faults, byRuns ? `each client runs each of the loop's ${LOOPS} rounds `
+    + "once, the server's count less the rounds B.45 excuses"
+    : `each client makes one marker a round in each lane, ${ROUNDS}, and ${LOOPS} in the loop`);
   let logs = "";
-  if (JUMPLOG) {
-    const ids = laneIds(serverRows);
+  if (logged) {
     const files = saveDrawLogs(machines, [who(set.server), ...set.clients.map(who)], label, from);
     logs = `; lane ids: ${[...LANES, LOOP].map((l) => `${l.name} ${ids[l.name]}`).join(", ")}`
       + `; draw logs: ${files.join(", ")}`;
@@ -332,7 +376,7 @@ export const CONFIGS = [
   { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
-  { name: "snap3hold", players: 1, observers: 1, loopOnly: true, holdback: HOLDBACK,
+  { name: "snap3hold", players: 1, observers: 1, loopOnly: true, byRuns: true, holdback: HOLDBACK,
     holdbackGap: HOLDBACK_GAP, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];
 

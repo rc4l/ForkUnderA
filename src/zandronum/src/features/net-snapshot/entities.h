@@ -224,6 +224,10 @@ bool GhostDebug(unsigned int id, SnapGhostDebug& out);
 // leaving x, y, z alone for one not present.
 bool GhostPosition(unsigned int id, fixed_t& x, fixed_t& y, fixed_t& z);
 
+// [Kaori-Chani] A present ghost's last records' states, newest first, each with the game tic it was
+// captured on, up to max; 0 for a ghost not present (c44d11).
+unsigned int GhostStateHistory(unsigned int id, WORD* stateIdx, int* gameTic, unsigned int max);
+
 // Class id (getActorNetworkIndex) of a present ghost, or 0 if not present.
 unsigned short GhostClassId(unsigned int id);
 

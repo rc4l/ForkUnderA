@@ -4304,6 +4304,42 @@ static FState* ms_ChainHead(AActor* pActor, FState* pState, int& chainTics)
 	return NULL;
 }
 
+// [Kaori-Chani] Whether p is on pHead's chain up to pWire, so a record showing it leaves the actor
+// on the way to pWire (c44d11).
+static bool ms_OnChain(const FState* pHead, const FState* pWire, const FState* p)
+{
+	const FState* q = pHead;
+	for (unsigned int n = 0; (n < SNAP_MS_ENTRY_STEPS) && (q != NULL); ++n, q = q->GetNextState())
+	{
+		if (q == p)
+			return true;
+		if (q == pWire)
+			return false;
+	}
+	return false;
+}
+
+// [Kaori-Chani] The tics a jump cuts pHead's stay by, departing no earlier than the newest record
+// that showed the actor off the chain to pWire, which a walk back by its full stay passes (c44d11).
+static int ms_DepartureCut(const AActor* pActor, const FState* pHead, const FState* pWire,
+	int departure)
+{
+	const unsigned int* const pId = g_mirrorIdOf.CheckKey(pActor);
+	if ((pHead == NULL) || (pId == NULL))
+		return 0;
+	WORD idx[CLENT_GHOST_HISTORY];
+	int tics[CLENT_GHOST_HISTORY];
+	bool bElsewhere[CLENT_GHOST_HISTORY];
+	const unsigned int n = GhostStateHistory(*pId, idx, tics, CLENT_GHOST_HISTORY);
+	for (unsigned int k = 0; k < n; ++k)
+	{
+		const FState* const p = ghost_StateFromIndex(pActor, idx[k]);
+		bElsewhere[k] = (p != NULL) && (ms_OnChain(pHead, pWire, p) == false);
+	}
+	return ComputeMsDepartureCut(departure, ComputeMsElsewhereTic(bElsewhere, tics, n),
+		ms_Shortest(pHead));
+}
+
 // [Kaori-Chani] A record's set, its state's action run on the server tic it was entered, as an
 // advance step's runs on the step's (MirrorDrawTic); returns the tics it aged the state by.
 static unsigned int ms_SetAtEntry(AActor* pActor, FState* pState, WORD wantSprite,
@@ -4623,8 +4659,14 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 	// the server left for it, its departure, and aged on through the chain (c44d7).
 	int chainTics = 0;
 	FState* const pHead = (verdict == MS_JUMP) ? ms_ChainHead(pActor, pState, chainTics) : NULL;
-	const int setTic = ComputeMsDepartureTic(entryTic, chainTics);
-	const unsigned int setAge = ageTics + (unsigned int)chainTics;
+	// [Kaori-Chani] No earlier than the newest record that showed it off the chain (c44d11).
+	const int cut = ms_DepartureCut(pActor, pHead, pState,
+		ComputeMsDepartureTic(entryTic, chainTics));
+	const unsigned int* const pCutId = g_mirrorIdOf.CheckKey(pActor);
+	if ((cut > 0) && (pCutId != NULL))
+		ms_JumpLog(*pCutId, "departure cut", cut);
+	const int setTic = ComputeMsDepartureTic(entryTic, chainTics) + cut;
+	const unsigned int setAge = ageTics + (unsigned int)(chainTics - cut);
 	g_msSetOwed = bRuns ? (int)MIN<unsigned int>(setAge, MS_MAXOWED) : -1;
 	// [Kaori-Chani] A projectile's jump into its death runs from the entry, so the spawners of the
 	// zero-tic states before the named state run as the server's did.
@@ -4635,9 +4677,12 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 	pRing->clockTic = setTic;
 	unsigned int aged = ms_SetAtEntry(pActor, pFrom, wantSprite, wantFrame,
 		(pHead != NULL) ? (BYTE)255 : wireTics, setAge, setTic, bRuns ? pRing : NULL,
-		recTic - chainTics);
+		recTic - chainTics + cut);
 	if ((pHead != NULL) && (pActor->state != NULL))
 	{
+		// [Kaori-Chani] Its head's stay cut by as much, as P_ExplodeMissile cut the server's.
+		if (pActor->tics > cut)
+			pActor->tics -= cut;
 		ghost_AdvanceAnim(pActor, (int)setAge, bRuns ? pRing : NULL);
 		aged = setAge;
 	}
@@ -5744,10 +5789,14 @@ void zx::netsnapshot::GhostFrame()
 			// [Kaori-Chani] Or before a death chain's head, for a record naming a later state
 			// of it, as the server left its run there (c44d7).
 			int chainTics = 0;
-			if (bNewRecord && (pWireState != NULL))
-				ms_ChainHead(pActor, pWireState, chainTics);
-			const int confirmed = bNewRecord ? ComputeMsDepartureTic(
-				NewestGameTic() - (int)pose.appearAgeTics - 1, chainTics) - 1 : NewestGameTic() - 1;
+			FState* const pChainHead = (bNewRecord && (pWireState != NULL))
+				? ms_ChainHead(pActor, pWireState, chainTics) : NULL;
+			const int departure = ComputeMsDepartureTic(
+				NewestGameTic() - (int)pose.appearAgeTics - 1, chainTics);
+			// [Kaori-Chani] Its head as the set floors it, past the last record off it (c44d11).
+			const int confirmed = bNewRecord
+				? departure + ms_DepartureCut(pActor, pChainHead, pWireState, departure) - 1
+				: NewestGameTic() - 1;
 			const int held = ghost_AdvanceAnim(pActor, animTics, pRing, bHold, confirmed);
 			// [Kaori-Chani] The tics it held are owed to the next frame's advance.
 			if ((held > 0) && (g_mirrorAnimTic != NULL))
