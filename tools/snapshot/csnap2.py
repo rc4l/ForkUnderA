@@ -311,7 +311,7 @@ def main(path):
 
 if __name__ == '__main__':
     if len(sys.argv) > 2 and sys.argv[1] == '--verify':
-        snap_payload.verify_header(sys.argv[2])
+        snap_payload.verify_header(sys.argv[2], CSNAP_EXPECT)
     elif len(sys.argv) > 1:
         main(sys.argv[1])
     else:

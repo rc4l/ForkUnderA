@@ -715,9 +715,49 @@ def walk(buf, on_record=None, on_error=None, frame=NARROW, wire=WIRE_VERSION):
     return errors
 
 
-def verify_header(path):
+def _verify_csnap(rec, zver, csnap_read):
+    """record.h's container versions against csnap_wire: every one from
+    CSNAP_VERSION_MIN to CSNAP_VERSION read as CsnapStreamVersion reads it, the
+    newest as the header's wire, and csnap_read, where given, that range.
+    Returns the differences, and the range."""
+    import re
+    hi = re.search(r'#define CSNAP_VERSION\s+(\d+)', rec)
+    lo = re.search(r'#define CSNAP_VERSION_MIN\s+(\d+)', rec)
+    body = re.search(r'CsnapStreamVersion\(unsigned int csnapVersion\)\s*\{(.*?)\n\}', rec,
+                     re.S)
+    if not (hi and lo and body):
+        return (['  record.h: CSNAP_VERSION, CSNAP_VERSION_MIN or CsnapStreamVersion '
+                 'not found'], 0, 0)
+    # [Kaori-Chani] Its tests in order, each version's wire after it, and the last the default's.
+    steps = [int(n) for n in re.findall(r'csnapVersion >= (\d+)', body.group(1))]
+    wires = [int(n) for n in re.findall(r'(\d+)u\b', body.group(1))]
+    if len(wires) != len(steps) + 1:
+        return (['  record.h: CsnapStreamVersion has %d tests and %d versions'
+                 % (len(steps), len(wires))], 0, 0)
+
+    def record_wire(ver):
+        for step, wire in zip(steps, wires):
+            if ver >= step:
+                return wire
+        return wires[-1]
+
+    lo, hi = int(lo.group(1)), int(hi.group(1))
+    bad = ['  csnap_wire(%d): record.h %d, decoder %d' % (v, record_wire(v), csnap_wire(v))
+           for v in range(lo, hi + 1) if csnap_wire(v) != record_wire(v)]
+    if (zver is not None) and (record_wire(hi) != zver):
+        bad.append("  CsnapStreamVersion(%d): %d, not the header's ZSNAP_VERSION %d"
+                   % (hi, record_wire(hi), zver))
+    if (csnap_read is not None) and (tuple(csnap_read) != tuple(range(lo, hi + 1))):
+        bad.append('  container versions read: v%d-v%d, record.h v%d-v%d'
+                   % (min(csnap_read), max(csnap_read), lo, hi))
+    return (bad, lo, hi)
+
+
+def verify_header(path, csnap_read=None):
     """Check every constant above, the id encoding included, against
-    format.h."""
+    format.h, and csnap_wire against record.h beside it; csnap_read is the
+    caller's container versions, checked against record.h's range."""
+    import os
     import re
     import sys
     try:
@@ -979,6 +1019,18 @@ def verify_header(path):
     elif int(m.group(1)) != WIRE_VERSION:
         bad.append('  ZSNAP_VERSION: header %s, decoder %d'
                    % (m.group(1), WIRE_VERSION))
+    if WIRE_VERSION not in WIRE_READABLE:
+        bad.append('  WIRE_READABLE: lacks WIRE_VERSION %d' % WIRE_VERSION)
+
+    # [Kaori-Chani] A version bump moves record.h's map and the header together, so both are read.
+    rec_path = os.path.join(os.path.dirname(path), 'record.h')
+    try:
+        rec = open(rec_path, 'rb').read().decode('utf-8', errors='ignore')
+    except OSError as e:
+        sys.exit('cannot read %s beside %s: %s' % (rec_path, path, e))
+    csnap_bad, csnap_lo, csnap_hi = _verify_csnap(rec, int(m.group(1)) if m else None,
+                                                  csnap_read)
+    bad.extend(csnap_bad)
 
     if bad:
         sys.exit('LAYOUT MISMATCH against %s:\n%s' % (path, '\n'.join(bad)))
@@ -993,3 +1045,13 @@ def verify_header(path):
              ENTER_VELFRAC_BYTES,
              len(EVBYTES),
              len(MV_CLSNAME), REC_IDBYTES_RAW, IDGAP_MAXBYTES))
+    print('container versions match %s: csnap v%d-v%d, v%d read as wire v%d'
+          % (rec_path, csnap_lo, csnap_hi, csnap_hi, csnap_wire(csnap_hi)))
+
+
+if __name__ == '__main__':
+    import sys
+    if (len(sys.argv) == 3) and (sys.argv[1] == '--verify'):
+        verify_header(sys.argv[2])
+    else:
+        sys.exit('usage: snap_payload.py --verify <path/to/format.h>')
