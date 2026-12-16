@@ -22,7 +22,8 @@ struct ScrollBlend { int sector; bool ceiling; zx::Fixed oldX, curX, oldY, curY;
 // [rc4l] A scrolling wall texture: one part of a side.
 struct WallBlend { int side; int part; zx::Fixed oldX, curX, oldY, curY; };
 // [rc4l] A moving polyobject: each of its vertices by index into the level's, with x and y side by side.
-struct PolyBlend { std::vector<int> vertex; std::vector<zx::Fixed> oldXY, curXY; };
+// [Doruk-Aksoy] And its sides by index, whose walls the level mesh bakes again when a blend moves them, its number and its center, which its BSP is built about.
+struct PolyBlend { std::vector<int> vertex; std::vector<zx::Fixed> oldXY, curXY; std::vector<int> sides; int poly; zx::Fixed oldCX, oldCY, curCX, curCY; };
 
 // [rc4l] Everything a frame blends, filled between tics.
 struct Blends

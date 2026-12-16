@@ -119,6 +119,10 @@ struct polyblock_t
 
 
 void PO_LinkToSubsectors();
+// [Doruk-Aksoy] Sorts polyobject segs to a partition's front (lists[0]) and back (lists[1]), splitting those it crosses, as linking does; a seg on it goes with (cx, cy).
+// [Doruk-Aksoy] A polyobject side as a seg between its ends' render copies, as CreateSubsectorLinks makes it from the live ends.
+FPolySeg PO_RenderSeg(side_t *side);
+void PO_SortSegsByPartition(const TArray<FPolySeg> &segs, const node_t *bsp, fixed_t cx, fixed_t cy, TArray<FPolySeg> lists[2]);
 FArchive &operator<< (FArchive &arc, FPolyObj *&poly);
 FArchive &operator<< (FArchive &arc, const FPolyObj *&poly);
 

@@ -27,6 +27,8 @@ public:
 
 	virtual void Destroy();
 	virtual void UpdateInterpolation() = 0;
+	// [Doruk-Aksoy] Whether the game moved what this interpolates since UpdateInterpolation last took its start.
+	virtual bool MovedLastTic() const = 0;
 	virtual void Restore() = 0;
 	virtual void Interpolate(fixed_t smoothratio) = 0;
 	// [rc4l] features/gamecopy: adds this interpolation's values at the start and end of the last tic to the render copy's blends.
