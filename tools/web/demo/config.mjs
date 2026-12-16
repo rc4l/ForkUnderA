@@ -25,3 +25,21 @@ export function siteUrl(config) {
   if (!route) throw new Error('wrangler.jsonc names no custom domain to serve at');
   return `https://${route.pattern}`;
 }
+
+// [rc4l] The launch workflow's choice that puts a release on the demo itself, beside its INSTANCE-N ones.
+export const DEMO_CHOICE = 'Demo';
+
+// [rc4l] Where a launch goes: the demo's own Worker and page, or INSTANCE-N's Worker on routes alone, which run in front of the demo's domain, with its page at /instance-n/.
+export function launchTarget(config, choice) {
+  if (choice === DEMO_CHOICE) return { config, page: 'demo', entry: '/' };
+  const n = /^INSTANCE-([1-9][0-9]*)$/.exec(choice)?.[1];
+  if (!n) throw new Error(`${choice} is neither ${DEMO_CHOICE} nor INSTANCE-<number>`);
+  const page = `instance-${n}`;
+  const host = new URL(siteUrl(config)).host;
+  return { config: { ...config, name: `${config.name}-${page}`, routes: [`${host}/${page}`, `${host}/${page}/*`] }, page, entry: `/${page}/` };
+}
+
+// [rc4l] config made to deploy from anywhere: its Worker's entry by full path, and site as the folder it uploads.
+export function standaloneConfig(config, site, dir = DEMO_DIR) {
+  return { ...config, main: path.resolve(dir, config.main), assets: { ...config.assets, directory: path.resolve(site) } };
+}

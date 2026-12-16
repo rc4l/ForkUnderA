@@ -1,11 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 rc4l
 
-# [rc4l] The browser build, called by test-and-build.yml beside the test suite rather than after it, since it is the longest job and uses nothing the tests make; a release ships no browser build, so release.yml does not call it.
+# [rc4l] The browser build, called by test-and-build.yml beside the test suite rather than after it, since it is the longest job and uses nothing the tests make, and by release.yml with the release's version, as the release's browser build.
 name: web (reusable)
 
 on:
   workflow_call:
+    inputs:
+      version:
+        description: 'A release version to build as, packed as one archive for the release; empty for an ordinary build.'
+        type: string
+        default: ''
 
 # [rc4l] The one place the Emscripten version is named here: the install, the compiler cache's idea of its compiler, and the cache's key all read it, so a bump cannot reuse objects the old compiler made.
 env:
@@ -26,6 +31,13 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive   # [rc4l] DiligentCore and its tools; Dawn is fetched at configure time
+
+      # [rc4l] A release's build is tagged with its version before building, as _build.yml's are, since a browser player joins only servers on the very same version.
+      - name: Bake the release version into git describe
+        if: inputs.version != ''
+        env:
+          VERSION: ${{ inputs.version }}
+        run: git tag -f "$VERSION" HEAD
 
       # [rc4l] Installed in the workspace and cached there, so the compiler's path, which ccache hashes, is the same every run.
       - name: Install Emscripten ${{ env.EMSDK_VERSION }}
@@ -64,18 +76,42 @@ jobs:
 
       # [rc4l] For trying a pull request's page by hand; nothing else reads it, so it is not kept long.
       - name: Upload the browser build
-        if: ${{ success() }}
+        if: ${{ success() && inputs.version == '' }}
         uses: actions/upload-artifact@v4
         with:
           name: ForkUnderA-web
           path: dist-web/
           retention-days: 7
 
+      # [rc4l] A release's page names its version in the module, so one that does not was built as something else and could join no server of its release.
+      - name: Check the build is the release's version
+        if: inputs.version != ''
+        env:
+          VERSION: ${{ inputs.version }}
+        run: grep -a -F -q -- "${VERSION}-0-g" dist-web/forkundera.wasm || { echo "::error::dist-web/forkundera.wasm does not name ${VERSION}"; exit 1; }
+
+      # [rc4l] The page as one archive, which release.yml's publish attaches beside the platform archives and the launch workflow (web-launch.yml) puts on the web.
+      - name: Pack the browser build for the release
+        if: inputs.version != ''
+        env:
+          VERSION: ${{ inputs.version }}
+        run: cd dist-web && zip -qr "../ForkUnderA-${VERSION}-web.zip" .
+
+      - name: Upload the release's browser build
+        if: inputs.version != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ForkUnderA-web-release
+          path: ForkUnderA-${{ inputs.version }}-web.zip
+
       # [Kaori-Chani] The snapshot selftest in the page, mid-game, in the runner's Google Chrome on
       # SwiftShader; after the upload, so a failing build's page can still be fetched and tried.
+      # [rc4l] Not for a release, whose platform builds run no tests either.
       - uses: actions/setup-node@v4
+        if: inputs.version == ''
         with:
           node-version: 22
 
       - name: Snapshot selftest, in the page
+        if: inputs.version == ''
         run: node tools/web/check.mjs dist-web --software --only "the snapshot selftest"
