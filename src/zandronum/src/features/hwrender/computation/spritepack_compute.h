@@ -67,6 +67,9 @@ bool ComputeTicSpritesSupported(bool bindless, bool bindsEachMaterial);
 // [Doruk-Aksoy] Whether the tic stream must be packed again for the atlas: it was reset since (a new generation), or it came on or off (a texture filter change).
 bool ComputeTicAtlasChanged(unsigned builtGen, bool builtActive, unsigned gen, bool active);
 
+// [Doruk-Aksoy] Each piece's place in a region packed at the pieces' own indices once it closes up past those that did not pack, -1 for those, and how many packed.
+int ComputeClosedPlaces(const char *packed, int count, int *place);
+
 }} // namespace zx::hwrender
 
 #endif // ZX_SPRITEPACK_COMPUTE_H

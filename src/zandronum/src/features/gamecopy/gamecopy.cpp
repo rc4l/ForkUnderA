@@ -26,6 +26,7 @@
 #include "features/gamecopy/computation/elementindex_compute.h"   // [Doruk-Aksoy] ComputeIndexIn, a sector pointer's index by address
 #include "features/gamecopy/computation/filldue_compute.h"
 #include "features/gamecopy/computation/serial_compute.h"
+#include "features/gamecopy/computation/indexruns_compute.h"   // [Doruk-Aksoy] the sky boxes the tic's end took, looked up once a run
 #include "features/gamecopy/computation/prescan_compute.h"
 #include "features/gamecopy/computation/changelog_compute.h"
 #include "features/gamecopy/computation/thinkerorder_compute.h"   // [Doruk-Aksoy] the thinker lists' arrays
@@ -534,6 +535,8 @@ std::vector<int> &g_wide = g_records.wide;
 std::vector<int> g_firstIn;          // [rc4l] each sector's first record
 std::vector<int> g_skyBoxes;         // [rc4l] each sector's floor and ceiling sky viewpoint records
 int g_defaultSkyBox = -1;
+std::vector<const AActor *> g_preSkyBoxes;   // [Doruk-Aksoy] each sector's floor and ceiling sky viewpoints as the tic's end found them
+const AActor *g_preDefaultSkyBox = NULL;
 unsigned int g_lastSerial = kNoId;   // [rc4l] the last id given
 std::unordered_map<unsigned int, int> g_byId;   // [rc4l] each id's record, built by the first lookup after a fill
 bool g_byIdBuilt = false;
@@ -825,6 +828,12 @@ void PreTakeActors()
 	TakeRecords(g_listed, g_listedNext, g_preTaken, ScanPool(), false);
 	// [Doruk-Aksoy] The lights too, which the same fills swap in, since their ids come from the actor list just made.
 	PreTakeLights();
+	// [Doruk-Aksoy] And the sectors' sky boxes and the floor and ceiling marks, which the same fills take from here.
+	g_preSkyBoxes.resize((size_t)numsectors * 2);
+	for (int i = 0; i < numsectors; i++)
+		for (int pos = 0; pos < 2; pos++) g_preSkyBoxes[i * 2 + pos] = sectors[i].GetSkyBox(pos);
+	g_preDefaultSkyBox = level.DefaultSkybox;
+	PreTakeFlatDecals();
 	g_preCamera = players[consoleplayer].camera;
 	g_preCheats = players[consoleplayer].cheats;
 	g_preTakenFresh = true;
@@ -921,9 +930,16 @@ void FillActors(bool listed, bool kept)
 int RecordIndexOf(const AActor *a);
 
 // [rc4l] Each sector's sky viewpoints and the level's default one, as records.
-void FillSkyBoxes()
+void FillSkyBoxes(bool preTaken)
 {
 	g_skyBoxes.resize(numsectors * 2);
+	// [Doruk-Aksoy] The viewpoints the tic's end found, each run of one looked up once, where reading every sector here took 0.09 ms of Complex Doom's handoff.
+	if (preTaken && g_preSkyBoxes.size() == g_skyBoxes.size())
+	{
+		if (!g_skyBoxes.empty()) ComputeIndexRuns(&g_preSkyBoxes[0], (int)g_preSkyBoxes.size(), RecordIndexOf, &g_skyBoxes[0]);
+		g_defaultSkyBox = RecordIndexOf(g_preDefaultSkyBox);
+		return;
+	}
 	for (int i = 0; i < numsectors; i++)
 		for (int pos = 0; pos < 2; pos++) g_skyBoxes[i * 2 + pos] = RecordIndexOf(sectors[i].GetSkyBox(pos));
 	g_defaultSkyBox = RecordIndexOf(level.DefaultSkybox);
@@ -1513,6 +1529,22 @@ void CheckPreTakenLights()
 		zx::frame::ComputeOracleNote(g_prescanCheck, "  %d pre-taken light records are not their lights' at the handoff, the first by its %s\n", missed, why);
 }
 
+// [Doruk-Aksoy] The sky boxes and floor and ceiling marks the tic's end took and the handoff took from there, against the live ones.
+void CheckPreTakenViews()
+{
+	int skies = 0;
+	for (int i = 0; i < numsectors; i++)
+		for (int pos = 0; pos < 2; pos++)
+			if ((size_t)(i * 2 + pos) >= g_skyBoxes.size() || g_skyBoxes[i * 2 + pos] != RecordIndexOf(sectors[i].GetSkyBox(pos))) skies++;
+	if (g_defaultSkyBox != RecordIndexOf(level.DefaultSkybox)) skies++;
+	if (skies > 0 && zx::frame::ComputeOracleDiffer(g_prescanCheck, 6))
+		zx::frame::ComputeOracleNote(g_prescanCheck, "  %d pre-taken sky boxes are not their sectors' at the handoff\n", skies);
+	const char *why = NULL;
+	const int marks = PreTakenFlatDecalsMissed(why);
+	if (marks > 0 && zx::frame::ComputeOracleDiffer(g_prescanCheck, 6))
+		zx::frame::ComputeOracleNote(g_prescanCheck, "  %d pre-taken floor and ceiling marks are not the live ones at the handoff, the first by its %s\n", marks, why);
+}
+
 // [rc4l] When a scan is found or a fill is taken: this fill of this level after this many effects, over the map as it is.
 PrescanStamp StampNow(bool found)
 {
@@ -1656,8 +1688,9 @@ void FillNow()
 	FillLights(listed, g_lastFillPreTaken);
 	if (fua_copy_prescan_check && g_lastFillPreTaken) CheckPreTakenLights();
 	FillParticles();
-	FillDecals(sidesListed);
-	{ ZX_ZONE("copy/view_fill"); FillSkyBoxes(); FillPlayers(); FillViewSources(); }
+	FillDecals(sidesListed, g_lastFillPreTaken);
+	{ ZX_ZONE("copy/view_fill"); FillSkyBoxes(g_lastFillPreTaken); FillPlayers(); FillViewSources(); }
+	if (fua_copy_prescan_check && g_lastFillPreTaken) CheckPreTakenViews();
 	g_gathering.Clear();
 	{ ZX_ZONE("copy/interp_fill"); interpolator.CopyForRender(); }
 	g_blends.planes.swap(g_gathering.planes);

@@ -17,7 +17,8 @@ Here an actor's reach comes from its models, and `RenderRadius` can only widen i
   reach at its scale; whether it is wide (reach past its radius); the box of its footprint, the blockmap lines
   under it, the sectors they and its centre touch, and whether a walk reached any of them.
 - `modelreach.cpp`: once per fill, the sectors under each wide actor the copy's take noted (`WideActors`), kept for an actor that
-  has not moved; the sectors a walk reached (`MarkReached`), and the wide actors a walk that offers each
+  has not moved, found among the last fill's by sorted actor id with a cursor for records that kept their order
+  (`ComputeLastFootprintOf`); the sectors a walk reached (`MarkReached`), and the wide actors a walk that offers each
   reached sector's actors left out (`EachWideMissed`).
 
 Every model is built once when MODELDEF loads, to measure it, and let go again; the first draw builds it as
