@@ -56,7 +56,10 @@ until the driver has it rather than holding the frame, the level's own surfaces 
 (`PrewarmUserPipelines`, all started before any is waited for), and every pair asked for again whenever the
 world pipelines are made (`fua_dg_async_pipelines 0` waits for each in turn, as a device that cannot wait for the GPU always does, a browser's among them: `computation/asyncpipelines_compute`). Each takes the same resources as the plain
 pipeline and commits its bindings (`IsCompatibleWith`), so the bindless material array is not repeated per
-shader; one that does not fit them is left out with the note above. Compiled shaders are kept by their
+shader; one that does not fit them is left out with the note above. Direct3D matches them only in the
+same order, which is the order a program's functions first read them in, so the 2D layer reads every one at
+the top of its source before any GLDEFS helper can (`fuaExtrasRead`, `fua2DRaw`; scenario `hwshadertexsize`,
+where `textureSize(tex, 0)` read `uTex` first). Compiled shaders are kept by their
 text for the session (`gpu/made/shader_hits`), so a level change compiles none it has compiled before.
 
 A HUD image runs its texture's shader too, as Zandronum 3.3's `BindPatch` ran it (DnD's mana bar is one):

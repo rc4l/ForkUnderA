@@ -141,6 +141,10 @@ static const char *k2DPS =
 	"layout(binding = 8) uniform texture2D uExtra6; uniform sampler uExtra6_sampler;\n"
 	"layout(binding = 9) uniform texture2D uExtra7; uniform sampler uExtra7_sampler;\n"
 	"layout(location = 0) out vec4 outColor;\n"
+	/* [Doruk-Aksoy] Every extra read where no texture mode reaches (vTexMode is 0 to 5), so no compiler drops one and a plain 2D pipeline takes them all. */
+	/* [Doruk-Aksoy] First of every function, as each program's resources are numbered in the order its functions first read them, and Direct3D's pipelines match only in the same order. */
+	"vec4 fuaExtrasRead(vec2 uv) { return texture(sampler2D(uExtra0, uExtra0_sampler), uv) + texture(sampler2D(uExtra1, uExtra1_sampler), uv) + texture(sampler2D(uExtra2, uExtra2_sampler), uv) + texture(sampler2D(uExtra3, uExtra3_sampler), uv) + texture(sampler2D(uExtra4, uExtra4_sampler), uv) + texture(sampler2D(uExtra5, uExtra5_sampler), uv) + texture(sampler2D(uExtra6, uExtra6_sampler), uv) + texture(sampler2D(uExtra7, uExtra7_sampler), uv); }\n"
+	"vec4 fua2DRaw(vec2 uv) { return texture(sampler2D(uTex, uTex_sampler), uv); }\n"
 	/* [Doruk-Aksoy] What a GLDEFS program reads beside its texel: a custom layer (black past them), and no brightmap, normal or specular settings, as a 2D draw lights nothing. */
 	"#ifdef FUA_USER_SHADER\n"
 	FUA_MATERIAL_STRUCT_GLSL
@@ -181,9 +185,6 @@ static const char *k2DPS =
 	"vec2 fuaSpecularMaterial() { return vec2(10.0, 0.1); }\n"
 	"vec3 fuaNormalMapped(vec3 n, vec3 map) { return n; }\n"
 	"#endif\n"
-	/* [Doruk-Aksoy] Every extra read where no texture mode reaches (vTexMode is 0 to 5), so no compiler drops one and a plain 2D pipeline takes them all. */
-	"vec4 fuaExtrasRead(vec2 uv) { return texture(sampler2D(uExtra0, uExtra0_sampler), uv) + texture(sampler2D(uExtra1, uExtra1_sampler), uv) + texture(sampler2D(uExtra2, uExtra2_sampler), uv) + texture(sampler2D(uExtra3, uExtra3_sampler), uv) + texture(sampler2D(uExtra4, uExtra4_sampler), uv) + texture(sampler2D(uExtra5, uExtra5_sampler), uv) + texture(sampler2D(uExtra6, uExtra6_sampler), uv) + texture(sampler2D(uExtra7, uExtra7_sampler), uv); }\n"
-	"vec4 fua2DRaw(vec2 uv) { return texture(sampler2D(uTex, uTex_sampler), uv); }\n"
 	"vec4 fua2DTexel(vec2 uv) {\n"
 	// [rc4l] A fuzzy weapon under r_fuzztype takes GL's fuzz shader on its texel, the jagged one sampling a splat of its coordinate.
 	"    int fuzz = int(vFuzz + 0.5);\n"
