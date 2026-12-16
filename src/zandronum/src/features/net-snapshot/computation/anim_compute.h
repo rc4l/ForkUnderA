@@ -238,6 +238,14 @@ int ComputeMsDepartureCut(int departure, int floorTic, int headTics);
 // those past the frame's, none past SNAP_MS_CATCHUP or for a ring not fresh (c44d7).
 int ComputeMsSpawnReplay(bool fresh, int spawnAgeTics, int frameTics);
 
+// [Kaori-Chani] Whether a spawn replay's steps can be placed where the mirror was on their tics: a
+// missile still moving, back along its velocity, as no other's places are known (c44d12).
+bool ComputeMsReplayPlaced(bool bMissile, bool bMoving);
+
+// [Kaori-Chani] The tics a replayed step on stepTic ran before placeTic, the tic the mirror's place
+// is for, none at or past it (c44d12).
+int ComputeMsReplayBack(int placeTic, int stepTic);
+
 // [Kaori-Chani] Whether a new mirror's first record, read as seeded, runs its state: entered within
 // SNAP_MS_SLACK tics on the seed's own tic, not where the spawn lands, which ran no action.
 bool ComputeMsSeedRuns(bool fresh, bool seededThisTic, int ageTics, bool bSpawnLands);

@@ -824,6 +824,11 @@ static TMap<unsigned int, GhostTrail>		g_trails;		// by id, fast projectiles and
 static TMap<const FState*, bool>			g_msStateOk;	// a spawner whose owner runs no special
 static TMap<const PClass*, unsigned int>	g_msByClass;	// spawned this window
 static int									g_msSetOwed = -1;	// ghost_SetStateSafe spawns, owed this
+// [Kaori-Chani] A spawn replay's mirror, the tic its place is for and its velocity there, each
+// step's actions run back along it by the tics before that (c44d12).
+static const AActor*						g_msPlaceFor = NULL;
+static int									g_msPlaceTic = 0;
+static fixed_t								g_msPlaceVel[3];
 static unsigned int g_msActions = 0, g_msSpawned = 0, g_msOwedTics = 0;
 static unsigned int g_msJump = 0, g_msResync = 0, g_msHold = 0, g_msSeed = 0;
 static unsigned int g_msBehind = 0, g_msUndecided = 0, g_msHard = 0, g_msUnnamed = 0;
@@ -4016,6 +4021,16 @@ static bool ms_EarlyJump(const MsRing* pRing, AActor* pActor, FState* pWire, uns
 	return bSpawns == false;
 }
 
+// [Kaori-Chani] Moves a mirror to x, y, z, linked again, as the frame's own move relinks it.
+static void ms_PlaceAt(AActor* pActor, fixed_t x, fixed_t y, fixed_t z)
+{
+	pActor->UnlinkFromWorld();
+	pActor->x = x;
+	pActor->y = y;
+	pActor->z = z;
+	pActor->LinkToWorld();
+}
+
 static int ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHold, int confirmed)
 {
 	// [Kaori-Chani] The draws' clock moves with the animation, each step's tic counted from it.
@@ -4086,11 +4101,20 @@ static int ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHold
 		// [Kaori-Chani] The server tic this step ran on, for a synced A_Jump the mirror reaches.
 		g_msDrawFor = pActor;
 		g_msDrawTic = clock + i + 1;
+		// [Kaori-Chani] A spawn replay's step runs where the mirror was on its tic (c44d12).
+		const int back = (g_msPlaceFor == pActor) ? ComputeMsReplayBack(g_msPlaceTic, clock + i + 1)
+			: 0;
+		const fixed_t here[3] = { pActor->x, pActor->y, pActor->z };
+		if (back > 0)
+			ms_PlaceAt(pActor, here[0] - g_msPlaceVel[0] * back, here[1] - g_msPlaceVel[1] * back,
+				here[2] - g_msPlaceVel[2] * back);
 		const bool bAlive = bHeld ? pActor->SetState(pNext, true)
 			: ms_SetStateSpawning(pActor, pNext, owed);
 		g_msDrawFor = NULL;
 		if (bAlive == false)
 			return 0;
+		if (back > 0)
+			ms_PlaceAt(pActor, here[0], here[1], here[2]);
 		ms_PushChain(*pRing, pNext, pActor->state, gametic - behind, clock + i + 1, bHeld == false);
 	}
 	return 0;
@@ -5776,13 +5800,26 @@ void zx::netsnapshot::GhostFrame()
 			const int replay = (bCreated && (pRing != NULL))
 				? ComputeMsSpawnReplay(pRing->bFresh && (pRing->seedTic == gametic),
 					(int)pose.spawnAgeTics, animTics) : 0;
-			if (replay > 0)
+			// [Kaori-Chani] Each step where the mirror was on its tic, back from where this frame's
+			// advance leaves it, and none where that isn't known, as each ran at one spot (c44d12).
+			const bool bPlaced = ComputeMsReplayPlaced(
+				(pActor->GetDefault()->flags & MF_MISSILE) != 0,
+				(pActor->velx != 0) || (pActor->vely != 0) || (pActor->velz != 0));
+			if ((replay > 0) && bPlaced)
 			{
 				pActor->tics = createdTics;
+				g_msPlaceFor = pActor;
+				g_msPlaceTic = pRing->clockTic + animTics;
+				g_msPlaceVel[0] = pActor->velx;
+				g_msPlaceVel[1] = pActor->vely;
+				g_msPlaceVel[2] = pActor->velz;
 				pRing->clockTic -= replay;
 				ms_JumpLog(id, "spawn replay", replay);
 				ghost_AdvanceAnim(pActor, replay, pRing, false, NewestGameTic() - 1 - animTics);
+				g_msPlaceFor = NULL;
 			}
+			else if (replay > 0)
+				ms_JumpLog(id, "spawn replay unplaced", replay);
 			int earlyCase = SNAPPROBE_EARLY_UNTESTED;
 			// [Kaori-Chani] A record naming a state the mirror's run can't explain, a hit's Death,
 			// holds back the owed tics' spawners, which the server ran none of.

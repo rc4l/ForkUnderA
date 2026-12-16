@@ -972,3 +972,22 @@ TEST(SnapshotAnim, ANewMirrorReplaysFromItsActorsSpawn)
 	EXPECT_EQ(0, ComputeMsSpawnReplay(true, 3 + SNAP_MS_CATCHUP, 2)) << "past the reach";
 	EXPECT_EQ(0, ComputeMsSpawnReplay(false, 5, 2)) << "not fresh";
 }
+
+// [Kaori-Chani] Only a moving missile's replay is placed, back along its velocity (c44d12).
+TEST(SnapshotAnim, OnlyAMovingMissilesReplayIsPlaced)
+{
+	EXPECT_TRUE(ComputeMsReplayPlaced(true, true));
+	EXPECT_FALSE(ComputeMsReplayPlaced(true, false)) << "stopped at its block, as ball D";
+	EXPECT_FALSE(ComputeMsReplayPlaced(false, true)) << "a walker's steps aren't its velocity";
+	EXPECT_FALSE(ComputeMsReplayPlaced(false, false));
+}
+
+// [Kaori-Chani] Steps replayed on 101 to 105, for a place on 108, run 7 to 3 tics back along the
+// velocity, each on its own spot, and a step on or past the place's tic runs there.
+TEST(SnapshotAnim, AReplayedStepRunsBackByTheTicsBeforeItsPlace)
+{
+	for (int step = 101; step <= 105; ++step)
+		EXPECT_EQ(108 - step, ComputeMsReplayBack(108, step));
+	EXPECT_EQ(0, ComputeMsReplayBack(108, 108));
+	EXPECT_EQ(0, ComputeMsReplayBack(108, 110));
+}

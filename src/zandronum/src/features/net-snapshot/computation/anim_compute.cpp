@@ -82,6 +82,16 @@ int zx::netsnapshot::ComputeMsSpawnReplay(bool fresh, int spawnAgeTics, int fram
 	return (fresh && (replay > 0) && (replay <= SNAP_MS_CATCHUP)) ? replay : 0;
 }
 
+bool zx::netsnapshot::ComputeMsReplayPlaced(bool bMissile, bool bMoving)
+{
+	return bMissile && bMoving;
+}
+
+int zx::netsnapshot::ComputeMsReplayBack(int placeTic, int stepTic)
+{
+	return (placeTic > stepTic) ? placeTic - stepTic : 0;
+}
+
 bool zx::netsnapshot::ComputeMsSeedRuns(bool fresh, bool seededThisTic, int ageTics,
 	bool bSpawnLands)
 {

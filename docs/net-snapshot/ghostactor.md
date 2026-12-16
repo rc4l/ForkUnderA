@@ -314,6 +314,10 @@ within 4 tics, not where the spawn's zero-tic chain lands (`ComputeMsSeedRuns`),
 seen first in its second frame takes that frame's gate. A new mirror first replays the tics
 its actor lived before its frame's, from the enter's spawn age (v42) and up to 16
 (`ComputeMsSpawnReplay`), from its spawn state on the mirror clock, logged `spawn replay`.
+Each replayed step runs its actions where the mirror was on its tic, back along its velocity by
+the tics before the one this frame's advance leaves it on (`ComputeMsReplayBack`). A mirror whose
+places aren't known, not a missile or one standing still, replays nothing (`ComputeMsReplayPlaced`,
+logged `spawn replay unplaced`), as every step would spawn at one spot (c44d12).
 
 A fast projectile's trail comes from its native `Tick`, not a state, so a mirror, which never
 ticks, runs its class's own `Effect` instead, along each tic's drawn advance (`ghost_DeriveTrail`,
