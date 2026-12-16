@@ -88,6 +88,15 @@ sectors stay on the frame's stream. Each frame `SplitFrameSprites` keeps a tic s
 keeps it and picks the same rotation (`TicPieceHolds`), and derives every other actor exactly into the frame's
 stream.
 
+`BuildTicSprites` is `BeginTicSprites` and `FinishTicSprites`: `features/frame` opens the derive on the beside
+pool (`features/jobs` `BesidePool`) before it finds the wide actors and walks the player's view, which leaves the
+frame's lanes two-thirds idle, and joins it before the portal walks, which move the view it reads
+(`fua_tic_overlap`, dev-mode, on; 0.3 ms off a Complex Doom tic frame). The derive's flag is per thread, its
+pieces are captured for the player's own view, it leaves the walk's map sections and wide-actor marks to each
+frame's `TicPieceHolds`, and its lanes take a sprite's material and frame only from what the main thread
+published (`features/materials` `PublishedSpriteFrame`) and a floor's flat glow only as `features/sector-glow`
+published it (`PublishedPlaneGlow`), handing any other back to the main thread.
+
 Its bindless slots are reserved when it is made; later frames only hold its distinct keys (`KeepReservedSlot`) while
 the stream and the slot table stand (`hwrender::ComputeTicSlotsHeld`) and reserve the frame stream's pieces.
 

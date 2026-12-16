@@ -62,6 +62,7 @@
 #include "features/telemetry/telemetry.h"
 #include "features/id24-skydefs/skydefs.h"   // [Doruk-Aksoy] zx::skydefs::Load
 #include "features/lump-ahead/lumpahead.h"   // [Doruk-Aksoy] AddGroup's probes read on the job pool
+#include "features/sector-glow/sectorglow.h"   // [Doruk-Aksoy] zx::sectorglow::ForgetPublishedGlows
 
 FTextureManager TexMan;
 
@@ -102,6 +103,7 @@ FTextureManager::~FTextureManager ()
 
 void FTextureManager::DeleteAll()
 {
+	zx::sectorglow::ForgetPublishedGlows();   // [Doruk-Aksoy] the glows published by texture index name these textures
 	for (unsigned int i = 0; i < Textures.Size(); ++i)
 	{
 		delete Textures[i].Texture;
