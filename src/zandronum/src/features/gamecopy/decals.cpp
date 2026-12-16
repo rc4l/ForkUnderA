@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <vector>
 
 namespace zx { namespace gamecopy {
@@ -28,6 +29,7 @@ const int kChunk = 4096;   // [rc4l] sides a pool lane walks at a time
 ChangeLog g_decalSides;
 std::vector<int> g_withDecals;     // [rc4l] the sides the last fill took decals from
 std::vector<FlatDecalRecord> g_flats;   // [rc4l] the floor and ceiling marks
+std::vector<FlatDecalRecord> g_preFlats;   // [Doruk-Aksoy] the marks the tic's end took, which a fill swapping in its actors swaps in too
 
 // [rc4l] Side i's decals appended to out, as records.
 void TakeSideDecals(int i, std::vector<DecalRecord> &out)
@@ -43,15 +45,15 @@ void TakeSideDecals(int i, std::vector<DecalRecord> &out)
 }
 
 // [rc4l] Every floor and ceiling mark, oldest first, as records.
-void TakeFlatDecals()
+void TakeFlatDecals(std::vector<FlatDecalRecord> &flats)
 {
-	g_flats.clear();
+	flats.clear();
 	TThinkerIterator<DFlatDecal> it(STAT_AUTODECAL);
 	DFlatDecal *d;
 	while ((d = it.Next()) != NULL)
 	{
-		g_flats.emplace_back();
-		FlatDecalRecord &r = g_flats.back();
+		flats.emplace_back();
+		FlatDecalRecord &r = flats.back();
 		r.who = d;
 #define ZX_DECAL_FIELD(m) r.m = d->m;
 #define ZX_FLATDECAL_FIELD(m) memcpy(&r.m, &d->m, sizeof(r.m));
@@ -61,9 +63,44 @@ void TakeFlatDecals()
 	}
 }
 
+// [Doruk-Aksoy] The first member two records of a mark part at, NULL when they agree.
+const char *FlatDecalDiffers(const FlatDecalRecord &a, const FlatDecalRecord &b)
+{
+	if (a.who != b.who) return "who";
+#define ZX_DECAL_FIELD(m) if (memcmp(&a.m, &b.m, sizeof(a.m)) != 0) return #m;
+#define ZX_FLATDECAL_FIELD(m) if (memcmp(&a.m, &b.m, sizeof(a.m)) != 0) return #m;
+#include "features/gamecopy/fields.h"
+#undef ZX_FLATDECAL_FIELD
+#undef ZX_DECAL_FIELD
+	return NULL;
+}
+
 } // namespace
 
 const std::vector<FlatDecalRecord> &FlatDecals() { return g_flats; }
+
+void PreTakeFlatDecals() { TakeFlatDecals(g_preFlats); }
+
+int PreTakenFlatDecalsMissed(const char *&why)
+{
+	static std::vector<FlatDecalRecord> now;
+	TakeFlatDecals(now);
+	why = NULL;
+	if (now.size() != g_flats.size())
+	{
+		why = "count";
+		return (int)(now.size() > g_flats.size() ? now.size() - g_flats.size() : g_flats.size() - now.size());
+	}
+	int missed = 0;
+	for (size_t i = 0; i < now.size(); i++)
+	{
+		const char *const differs = FlatDecalDiffers(g_flats[i], now[i]);
+		if (differs == NULL) continue;
+		if (why == NULL) why = differs;
+		missed++;
+	}
+	return missed;
+}
 
 const DecalRecord *SideDecals(int side, int &count)
 {
@@ -113,10 +150,12 @@ int DecalSidesMissed()
 	return missed;
 }
 
-void FillDecals(bool scanned)
+void FillDecals(bool scanned, bool preTaken)
 {
 	ZX_ZONE("copy/decal_fill");   // [rc4l] the wall decals taken, and the floor and ceiling marks
-	TakeFlatDecals();
+	// [Doruk-Aksoy] The marks the tic's end took, where walking the decal thinkers here took 0.08 ms of Complex Doom's handoff.
+	if (preTaken) g_flats.swap(g_preFlats);
+	else TakeFlatDecals(g_flats);
 	g_decals.clear();
 	if (scanned && (int)g_count.size() == numsides)
 	{

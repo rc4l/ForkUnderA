@@ -62,7 +62,9 @@ never reads what that tic is changing.
   The same scan then takes the actor and light records into second sets on the scanning pool (`PreTakeActors`,
   `lights.cpp` `PreTakeLights`), which a fill whose actor list the scan made swaps in, telling each actor its record
   and each light its target's record there, and taking the medal icons the main thread moved again
-  (`RetakeIcons`). A change to the console player's camera or cheats since, which a record reads, turns it back to
+  (`RetakeIcons`). It takes each sector's sky boxes and the floor and ceiling marks (`decals.cpp`
+  `PreTakeFlatDecals`) too, which that fill looks up (`ComputeIndexRuns`, once for each run of sectors sharing one)
+  and swaps in, and `fua_copy_prescan_check` holds both to the live ones (`CheckPreTakenViews`). A change to the console player's camera or cheats since, which a record reads, turns it back to
   taking them (`ComputePreTakeUsable`); `fua_dev_copy_pretake 0` always does. On Complex Doom this took a Vulkan
   tic frame's handoff from 1.3 ms to 0.4 ms.
 - `fua_copy_prescan_check` holds each fill to the whole-map scan that the tic's end scan or a client's logs spared
