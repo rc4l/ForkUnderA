@@ -110,8 +110,21 @@ static bool ParseKeyLine(FScanner &sc, UserShaderKey &key)
 	return true;
 }
 
-// [Doruk-Aksoy] Each fua_Material's shader, by material.
+// [Doruk-Aksoy] One `Texture <name> <image>` line, the scanner past Texture, its image added to custom and its name to the key's unless refused with a message naming `owner`.
+static void ParseTextureLine(FScanner &sc, UserShaderKey &key, std::vector<FTexture *> &custom, const std::string &owner)
+{
+	sc.MustGetString();
+	const std::string name = sc.String;
+	sc.MustGetString();
+	FTexture *layer = TexMan.FindTexture(sc.String, FTexture::TEX_Any, FTextureManager::TEXMAN_TryAny);
+	const std::string refused = ComputeTakeTextureLine(key.textures, name, sc.String, layer != NULL, ComputeCustomTextureLimit(key.type), owner);
+	if (refused.empty()) custom.push_back(layer);
+	else sc.ScriptMessage("%s", refused.c_str());
+}
+
+// [Doruk-Aksoy] Each fua_Material's shader, and the images of its Texture lines, by material.
 static std::vector<int> g_actorShaders;
+static std::vector<std::vector<FTexture *>> g_actorTextures;
 
 // [Doruk-Aksoy] A HardwareShader block or (material) a Material one, which UZDoom reads alike but for the maps and settings only a Material block has.
 static void ParseShaderBlock(FScanner &sc, int deflump, bool material)
@@ -180,21 +193,7 @@ static void ParseShaderBlock(FScanner &sc, int deflump, bool material)
 				sc.ScriptMessage("Unknown material type '%s' specified\n", sc.String);
 		}
 		else if (sc.Compare("texture"))
-		{
-			sc.MustGetString();
-			const std::string name = sc.String;
-			sc.MustGetString();
-			FTexture *layer = TexMan.FindTexture(sc.String, FTexture::TEX_Any, FTextureManager::TEXMAN_TryAny);
-			if (layer == NULL)
-				sc.ScriptMessage("Custom hardware shader texture '%s' not found in texture '%s'\n", sc.String, tex ? tex->Name.GetChars() : "(null)");
-			else if (const char *why = ComputeCustomTextureRefusal(key.textures, name, ComputeCustomTextureLimit(key.type)))
-				sc.ScriptMessage("Custom hardware shader texture '%s' %s in texture '%s'\n", name.c_str(), why, tex ? tex->Name.GetChars() : "(null)");
-			else
-			{
-				key.textures.push_back(name);
-				custom.push_back(layer);
-			}
-		}
+			ParseTextureLine(sc, key, custom, std::string("texture '") + (tex ? tex->Name.GetChars() : "(null)") + "'");
 		else if (sc.Compare("disablealphatest"))
 			disableAlphaTest = true;
 		// [Doruk-Aksoy] Uniforms scripts set by the set's name with fua_SetShaderUniform, shared by every block naming it.
@@ -262,12 +261,16 @@ void ParseActorMaterial(FScanner &sc)
 	if (material < 0) sc.ScriptError("Too many fua_Material blocks: %d at most", (int)zx::actormaterials::kMaxActorMaterials);
 	UserShaderKey key;
 	key.actorMaterial = material;
+	std::vector<FTexture *> custom;
+	const std::string owner = "fua_Material '" + name + "'";
 	sc.MustGetToken('{');
 	while (!sc.CheckToken('}'))
 	{
 		sc.MustGetString();
 		if (ParseKeyLine(sc, key)) continue;
 		if (sc.Compare("fua_Uniform")) zx::actormaterials::ParseUniform(sc, material);
+		// [Doruk-Aksoy] Images of the material's own, never its drawn texture's layers (ActorMaterialTexture).
+		else if (sc.Compare("texture")) ParseTextureLine(sc, key, custom, owner);
 		else sc.ScriptMessage("Unknown keyword '%s' in fua_Material '%s'\n", sc.String, name.c_str());
 	}
 	if (key.lump.empty())
@@ -275,8 +278,30 @@ void ParseActorMaterial(FScanner &sc)
 		sc.ScriptMessage("fua_Material '%s' names no Shader\n", name.c_str());
 		return;
 	}
-	if ((int)g_actorShaders.size() <= material) g_actorShaders.resize(material + 1, -1);
+	if ((int)g_actorShaders.size() <= material)
+	{
+		g_actorShaders.resize(material + 1, -1);
+		g_actorTextures.resize(material + 1);
+	}
 	g_actorShaders[material] = ComputeUserShaderSlot(g_userShaders, key);
+	g_actorTextures[material] = custom;
+}
+
+int ActorMaterialTextureCount(int material)
+{
+	return ActorMaterialShader(material) >= 0 ? (int)g_actorTextures[material].size() : 0;
+}
+
+FTexture *ActorMaterialTexture(int material, int i)
+{
+	return i >= 0 && i < ActorMaterialTextureCount(material) ? g_actorTextures[material][i] : NULL;
+}
+
+int ActorLayerMaterial(int userShader)
+{
+	if (userShader < 0 || userShader >= UserShaderCount()) return -1;
+	const int material = g_userShaders[userShader].actorMaterial;
+	return ActorMaterialTextureCount(material) > 0 ? material : -1;
 }
 
 int ActorMaterialShader(int material)

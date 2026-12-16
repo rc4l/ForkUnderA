@@ -361,8 +361,9 @@ void CreatePipeline(const Diligent::GraphicsPipelineStateCreateInfo &pci, Dilige
 // The texture a material draws with, and a resource binding for one against a given pipeline. Both
 // cache, so asking every frame is what they are for.
 Diligent::ITextureView          *GetMaterialSRV(const void *materialPtr, int translation);
+// [Doruk-Aksoy] actorMaterial, a fua_Material with Texture lines (ActorLayerMaterial), binds its textures in place of the material's own Texture layers, a binding of its own.
 Diligent::IShaderResourceBinding *GetMaterialSRB(Diligent::IPipelineState *pso, const void *material,
-                                                 int translation = 0);
+                                                 int translation = 0, int actorMaterial = -1);
 
 // [rc4l] The G-buffer the world pass wrote: what is in front of each pixel, and which way it faces.
 // Null before the first frame, or when the pass that fills them is disabled.

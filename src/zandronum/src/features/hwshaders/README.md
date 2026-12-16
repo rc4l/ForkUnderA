@@ -42,6 +42,13 @@ which the vertex stage hands on as `vLayers0/1`; without the array a texture kee
 Scenarios `hwshaderparity` and `hwmaterials`, each row checked against UZDoom's Vulkan backend (2D quads
 read only custom layers, `uExtra0..7`).
 
+A `fua_Material`'s `Texture` lines (`ParseActorMaterial`, through the same `ParseTextureLine` and
+`ComputeTakeTextureLine` as a block's) are the material's, not a texture's: `ActorMaterialTexture` holds
+them, and `ActorLayerMaterial` names the material whose program reads them. Its layers 8..15 come from a
+row of its own after the slots' rows (`ComputeActorLayerRow`, the vertex stage's `FUA_ACTOR_LAYER_ROW`),
+or from its own binding on a renderer binding layers per material (`GetMaterialSRB`'s actor material).
+See `features/actormaterials`.
+
 ## One program per shader
 
 Each GLDEFS shader is a program of its own, as in UZDoom: the scene fragment stage with that one

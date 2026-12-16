@@ -17,6 +17,7 @@
 #include "features/models/modelgeometry.h"   // [Doruk-Aksoy] FModelGeometry, where a GPU surface's geometry is held
 #include "features/hwrender/computation/flatplane_compute.h"   // [Doruk-Aksoy] flat model surfaces ordered as planes
 #include "features/hwshaders/computation/hwshader_compute.h"   // [Doruk-Aksoy] ComputeUserShaderOf
+#include "features/hwshaders/hwshaders.h"                       // [Doruk-Aksoy] ActorLayerMaterial
 #include "features/jobs/jobs.h"                                 // [rc4l] the pool the records are written on
 #include "features/telemetry/telemetry.h"
 #include <string.h>   // [rc4l] memcpy
@@ -323,7 +324,7 @@ static bool PieceUVInside(const zx::levelmesh::MeshVertex *src, const zx::levelm
 static const AtlasEntry *AtlasLookup(const zx::levelmesh::MeshVertex *src, const zx::levelmesh::MeshPiece &p, bool gpuModel)
 {
 	const zx::hwrender::AtlasMiss why = zx::hwrender::ComputeAtlasMissReason({ p.quad, p.solid, p.hud, p.mirrorView, p.onMirror, p.fuzz,
-		gpuModel, PieceUVInside(src, p, gpuModel) });
+		gpuModel, PieceUVInside(src, p, gpuModel), p.actorShader >= 0 });
 	const AtlasEntry *e = AtlasFor(p.material, p.translation, why == zx::hwrender::kAtlasTakes);
 	if (e == NULL) g_stats.atlasMisses[why]++;
 	return e;
@@ -978,7 +979,8 @@ void BuildDynamic(Diligent::IDeviceContext *ctx)
 static Diligent::IShaderResourceBinding *DynSRB(Diligent::IPipelineState *pso, const DynRun &r)
 {
 	Diligent::IShaderResourceBinding *page = r.atlasPage >= 0 ? AtlasSRB(pso, r.atlasPage) : NULL;
-	return page != NULL ? page : GetMaterialSRB(pso, r.material, r.translation);
+	// [Doruk-Aksoy] A fua_Material's Texture lines are bound in place of the material's own (GetMaterialSRB).
+	return page != NULL ? page : GetMaterialSRB(pso, r.material, r.translation, zx::hwshaders::ActorLayerMaterial(r.userShader));
 }
 
 void DrawSolidDyn(Diligent::IDeviceContext *ctx)
