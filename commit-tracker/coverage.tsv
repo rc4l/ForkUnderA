@@ -2450,7 +2450,7 @@ d20a7516c92ae6365f83f2df14aee8dd5eedcfbc	2016-01-20T21:51:11Z	Updated A_FaceVelo
 8b4194a3e088a02b9437b47c68e928daf48a074a	2016-01-21T08:10:33Z	Merge pull request #491 from MajorCooke/TF_SensitiveZ2	pending		/
 03d7418f51ac6016ea0b0ccf24a7b16475651ad2	2016-01-21T09:23:20Z	- fixed: Since sector movement is done after P_PlayerThink is called, any player position change induced by this is not factored into player_t::viewz and needs to be added explicitly.	pending		/
 e4982b1ceda9669a64abff763882bf9bb77c2370	2016-01-21T09:24:03Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
-d347415aee61d6509240719e540c2423614ffff1	2016-01-21T10:36:37Z	- fixed some garbage collection issues with interpolations:	skip	dobjgc marks interpolations through their sectors, polyobjects and sides already	/
+d347415aee61d6509240719e540c2423614ffff1	2016-01-21T10:36:37Z	- fixed some garbage collection issues with interpolations:	adapted	ClearInterpolations moved into P_FreeLevelData; the list stays raw, since dobjgc marks interpolations through their sectors, polyobjects and sides	889bf801c
 cf2ee1eb3f31178095e5483ce28a9364cb8c2312	2016-01-21T10:58:44Z	- fixed: Interpolations were deleted too early.	adapted	retired at the tic start once no thinker holds it and the last tic moved nothing (ComputeRetiresAtTic); a server still retires on release	21e4a8ae0
 8f7be01dd4aa1e81c6ed3794fd7a4d32f9fd7406	2016-01-21T11:09:12Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
 58160495103895c0a63523d223ff9fb16b1e71ae	2016-01-21T11:36:37Z	- made necessary adjustments for the coordinate refactoring in ZDoom.	skip	GL adjustments FOR ZDoom coordinate refactor (fixedvec3/InterpolatedPosition) -- absent; see #41.	/
