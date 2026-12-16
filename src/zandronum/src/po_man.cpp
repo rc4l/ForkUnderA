@@ -40,6 +40,7 @@
 #include "version.h"
 #include "sv_commands.h"
 #include "computation/polyexplicit_compute.h"
+#include "features/gamecopy/computation/polysplit_compute.h"
 #include <vector>
 
 // MACROS ------------------------------------------------------------------
@@ -2496,91 +2497,77 @@ static void AddToBBox(FPolyVertex *v, fixed_t bbox[4])
 //
 //==========================================================================
 
+FPolySeg PO_RenderSeg(side_t *side)
+{
+	FPolySeg seg;
+	seg.v1.x = side->V1()->rc.x;
+	seg.v1.y = side->V1()->rc.y;
+	seg.v2.x = side->V2()->rc.x;
+	seg.v2.y = side->V2()->rc.y;
+	seg.wall = side;
+	return seg;
+}
+
+void PO_SortSegsByPartition(const TArray<FPolySeg> &segs, const node_t *bsp, fixed_t cx, fixed_t cy, TArray<FPolySeg> lists[2])
+{
+	static const double POLY_EPSILON = 0.3125;
+	node_t *partition = const_cast<node_t *>(bsp);
+	const int centerside = R_PointOnSide(cx, cy, bsp);
+
+	lists[0].Clear();
+	lists[1].Clear();
+	for(unsigned i=0;i<segs.Size(); i++)
+	{
+		FPolySeg seg = segs[i];
+
+		// Parts of the following code were taken from Eternity and are
+		// being used with permission.
+
+		// If the distances are less than epsilon, consider the points as being
+		// on the same side as the polyobj origin. Why? People like to build
+		// polyobject doors flush with their door tracks. This breaks using the
+		// usual assumptions.
+
+		// Addition to Eternity code: We must also check any seg with only one
+		// vertex inside the epsilon threshold. If not, these lines will get split but
+		// adjoining ones with both vertices inside the threshold won't thus messing up
+		// the order in which they get drawn.
+		const int side1 = R_PointOnSide(seg.v1.x, seg.v1.y, bsp);
+		const int side2 = R_PointOnSide(seg.v2.x, seg.v2.y, bsp);
+		const int side = zx::gamecopy::ComputePolySegSide(PartitionDistance(&seg.v1, partition) <= POLY_EPSILON,
+			PartitionDistance(&seg.v2, partition) <= POLY_EPSILON, side1, side2, centerside);
+		if (side != zx::gamecopy::kPolySegSplit)
+		{
+			lists[side].Push(seg);
+			continue;
+		}
+
+		// if the partition line crosses this seg, we must split it.
+		FPolyVertex vert;
+		if (GetIntersection(&seg, partition, &vert))
+		{
+			lists[0].Push(seg);
+			lists[1].Push(seg);
+			lists[side1].Last().v2 = vert;
+			lists[side2].Last().v1 = vert;
+		}
+		else
+		{
+			// should never happen
+			lists[side1].Push(seg);
+		}
+	}
+}
+
 static void SplitPoly(FPolyNode *pnode, void *node, fixed_t bbox[4])
 {
 	static TArray<FPolySeg> lists[2];
-	static const double POLY_EPSILON = 0.3125;
 
 	if (!((size_t)node & 1))  // Keep going until found a subsector
 	{
 		node_t *bsp = (node_t *)node;
 
-		int centerside = R_PointOnSide(pnode->poly->CenterSpot.x, pnode->poly->CenterSpot.y, bsp);
-
-		lists[0].Clear();
-		lists[1].Clear();
-		for(unsigned i=0;i<pnode->segs.Size(); i++)
-		{
-			FPolySeg *seg = &pnode->segs[i];
-
-			// Parts of the following code were taken from Eternity and are
-			// being used with permission.
-
-			// get distance of vertices from partition line
-			// If the distance is too small, we may decide to
-			// change our idea of sidedness.
-			double dist_v1 = PartitionDistance(&seg->v1, bsp);
-			double dist_v2 = PartitionDistance(&seg->v2, bsp);
-
-			// If the distances are less than epsilon, consider the points as being
-			// on the same side as the polyobj origin. Why? People like to build
-			// polyobject doors flush with their door tracks. This breaks using the
-			// usual assumptions.
-			
-
-			// Addition to Eternity code: We must also check any seg with only one
-			// vertex inside the epsilon threshold. If not, these lines will get split but
-			// adjoining ones with both vertices inside the threshold won't thus messing up
-			// the order in which they get drawn.
-
-			if(dist_v1 <= POLY_EPSILON)
-			{
-				if (dist_v2 <= POLY_EPSILON)
-				{
-					lists[centerside].Push(*seg);
-				}
-				else
-				{
-					int side = R_PointOnSide(seg->v2.x, seg->v2.y, bsp);
-					lists[side].Push(*seg);
-				}
-			}
-			else if (dist_v2 <= POLY_EPSILON)
-			{
-				int side = R_PointOnSide(seg->v1.x, seg->v1.y, bsp);
-				lists[side].Push(*seg);
-			}
-			else 
-			{
-				int side1 = R_PointOnSide(seg->v1.x, seg->v1.y, bsp);
-				int side2 = R_PointOnSide(seg->v2.x, seg->v2.y, bsp);
-
-				if(side1 != side2)
-				{
-					// if the partition line crosses this seg, we must split it.
-
-					FPolyVertex vert;
-
-					if (GetIntersection(seg, bsp, &vert))
-					{
-						lists[0].Push(*seg);
-						lists[1].Push(*seg);
-						lists[side1].Last().v2 = vert;
-						lists[side2].Last().v1 = vert;
-					}
-					else
-					{
-						// should never happen
-						lists[side1].Push(*seg);
-					}
-				}
-				else 
-				{
-					// both points on the same side.
-					lists[side1].Push(*seg);
-				}
-			}
-		}
+		PO_SortSegsByPartition(pnode->segs, bsp, pnode->poly->CenterSpot.x, pnode->poly->CenterSpot.y, lists);
 		if (lists[1].Size() == 0)
 		{
 			SplitPoly(pnode, bsp->children[0], bsp->bbox[0]);

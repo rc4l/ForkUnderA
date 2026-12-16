@@ -41,6 +41,8 @@
 #include "po_man.h"
 #include "farchive.h"
 #include "features/gamecopy/gamecopy.h"   // [rc4l] CopyForRender
+#include "features/interpolation/computation/retire_compute.h"   // [Doruk-Aksoy] when an interpolation no thinker holds is retired
+#include "features/net-session/netrole.h"   // [Doruk-Aksoy] zx::net::IsServer, since a server retires one on release
 
 //==========================================================================
 //
@@ -65,6 +67,7 @@ public:
 	DSectorPlaneInterpolation(sector_t *sector, bool plane, bool attach);
 	void Destroy();
 	void UpdateInterpolation();
+	bool MovedLastTic() const;
 	void Restore();
 	void Interpolate(fixed_t smoothratio);
 	void CopyForRender() const;
@@ -94,6 +97,7 @@ public:
 	DSectorScrollInterpolation(sector_t *sector, bool plane);
 	void Destroy();
 	void UpdateInterpolation();
+	bool MovedLastTic() const;
 	void Restore();
 	void Interpolate(fixed_t smoothratio);
 	void CopyForRender() const;
@@ -122,6 +126,7 @@ public:
 	DWallScrollInterpolation(side_t *side, int part);
 	void Destroy();
 	void UpdateInterpolation();
+	bool MovedLastTic() const;
 	void Restore();
 	void Interpolate(fixed_t smoothratio);
 	void CopyForRender() const;
@@ -149,6 +154,7 @@ public:
 	DPolyobjInterpolation(FPolyObj *poly);
 	void Destroy();
 	void UpdateInterpolation();
+	bool MovedLastTic() const;
 	void Restore();
 	void Interpolate(fixed_t smoothratio);
 	void CopyForRender() const;
@@ -201,11 +207,15 @@ int FInterpolator::CountInterpolations ()
 //
 //==========================================================================
 
+// [Doruk-Aksoy] Adapted from uzdoom@cf2ee1eb3f31178095e5483ce28a9364cb8c2312 and uzdoom@5c8fd4750f2968906906f301e3e38436ee6a9669: one no thinker holds is retired once a tic has moved nothing, here at the tic's start since frames draw the render copy's blends, not Interpolate.
 void FInterpolator::UpdateInterpolations()
 {
-	for (DInterpolation *probe = Head; probe != NULL; probe = probe->Next)
+	for (DInterpolation *probe = Head; probe != NULL; )
 	{
-		probe->UpdateInterpolation ();
+		DInterpolation *next = probe->Next;
+		if (zx::interpolation::ComputeRetiresAtTic(probe->refcount, probe->MovedLastTic())) probe->Destroy();
+		else probe->UpdateInterpolation ();
+		probe = next;
 	}
 }
 
@@ -341,10 +351,11 @@ int DInterpolation::AddRef()
 //
 //==========================================================================
 
+// [Doruk-Aksoy] Adapted from uzdoom@cf2ee1eb3f31178095e5483ce28a9364cb8c2312: a client keeps one no thinker holds until UpdateInterpolations retires it, so a move's last tic is still drawn between tics.
 int DInterpolation::DelRef()
 {
 	if (refcount > 0) --refcount;
-	if (refcount <= 0 && !(ObjectFlags & OF_EuthanizeMe))
+	if (zx::interpolation::ComputeRetiresOnRelease(refcount, zx::net::IsServer()) && !(ObjectFlags & OF_EuthanizeMe))
 	{
 		Destroy();
 	}
@@ -448,6 +459,11 @@ void DSectorPlaneInterpolation::UpdateInterpolation()
 		oldheight = sector->ceilingplane.d;
 		oldtexz = sector->GetPlaneTexZ(sector_t::ceiling);
 	}
+}
+
+bool DSectorPlaneInterpolation::MovedLastTic() const
+{
+	return (ceiling ? sector->ceilingplane.d : sector->floorplane.d) != oldheight;
 }
 
 //==========================================================================
@@ -606,6 +622,11 @@ void DSectorScrollInterpolation::UpdateInterpolation()
 	oldy = sector->GetYOffset(ceiling, false);
 }
 
+bool DSectorScrollInterpolation::MovedLastTic() const
+{
+	return sector->GetXOffset(ceiling) != oldx || sector->GetYOffset(ceiling, false) != oldy;
+}
+
 //==========================================================================
 //
 //
@@ -694,6 +715,11 @@ void DWallScrollInterpolation::UpdateInterpolation()
 {
 	oldx = side->GetTextureXOffset(part);
 	oldy = side->GetTextureYOffset(part);
+}
+
+bool DWallScrollInterpolation::MovedLastTic() const
+{
+	return side->GetTextureXOffset(part) != oldx || side->GetTextureYOffset(part) != oldy;
 }
 
 //==========================================================================
@@ -791,6 +817,13 @@ void DPolyobjInterpolation::UpdateInterpolation()
 	oldcy = poly->CenterSpot.y;
 }
 
+bool DPolyobjInterpolation::MovedLastTic() const
+{
+	for (unsigned int i = 0; i < poly->Vertices.Size(); i++)
+		if (poly->Vertices[i]->x != oldverts[i*2] || poly->Vertices[i]->y != oldverts[i*2+1]) return true;
+	return false;
+}
+
 //==========================================================================
 //
 //
@@ -853,6 +886,12 @@ void DPolyobjInterpolation::CopyForRender() const
 		blend.curXY.push_back(poly->Vertices[i]->x);
 		blend.curXY.push_back(poly->Vertices[i]->y);
 	}
+	for (unsigned int i = 0; i < poly->Sidedefs.Size(); i++) blend.sides.push_back(int(poly->Sidedefs[i] - sides));
+	blend.poly = int(poly - polyobjs);
+	blend.oldCX = oldcx;
+	blend.oldCY = oldcy;
+	blend.curCX = poly->CenterSpot.x;
+	blend.curCY = poly->CenterSpot.y;
 	zx::gamecopy::GatheringBlends().polys.push_back(blend);
 }
 

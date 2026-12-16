@@ -1729,15 +1729,24 @@ void BlendMap(fixed_t smoothratio)
 		moved |= Put(d.rc.textures[b.part].yoffset, ComputeBlendFixed(b.oldY, b.curY, smoothratio));
 		if (moved) d.rcShape++;
 	}
+	static std::vector<PolyAway> away;
+	away.clear();
 	for (const PolyBlend &b : g_blends.polys)
+	{
+		bool moved = false, off = false;
 		for (size_t i = 0; i < b.vertex.size(); i++)
 		{
 			vertex_t &v = vertexes[b.vertex[i]];
-			Put(v.rc.x, ComputeBlendFixed(b.oldXY[i * 2], b.curXY[i * 2], smoothratio));
-			Put(v.rc.y, ComputeBlendFixed(b.oldXY[i * 2 + 1], b.curXY[i * 2 + 1], smoothratio));
+			moved |= Put(v.rc.x, ComputeBlendFixed(b.oldXY[i * 2], b.curXY[i * 2], smoothratio));
+			moved |= Put(v.rc.y, ComputeBlendFixed(b.oldXY[i * 2 + 1], b.curXY[i * 2 + 1], smoothratio));
+			off |= v.rc.x != b.curXY[i * 2] || v.rc.y != b.curXY[i * 2 + 1];
 		}
+		// [Doruk-Aksoy] The mesh bakes a polyobject's walls from these vertices only when its sides change, so a blend that moved them changes them, or every frame of a tic draws its first.
+		if (moved) for (int sd : b.sides) sides[sd].rcShape++;
+		if (off) away.push_back({ b.poly, ComputeBlendFixed(b.oldCX, b.curCX, smoothratio), ComputeBlendFixed(b.oldCY, b.curCY, smoothratio) });
+	}
 	BlendXFloors();
-	BlendPolyBSPs();
+	BlendPolyBSPs(away);
 }
 
 // [rc4l] The seen bits the renderer sets on the live map between tics (ML_MAPPED, SECF_DRAWN), which no tic changes, taken as the copy's while a check compares.

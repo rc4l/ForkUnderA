@@ -29,6 +29,9 @@ never reads what that tic is changing.
 - A sector change the fill takes bumps `rcShape`, `rcPlacement` or `rcLook`, which the level mesh's caches key on; a
   plane a joining client is sent after its level baked reaches the mesh only that way. Scenarios `netonetime` and
   `singlereload` judge the pictures after a reconnect, a late join and a reload of the same map.
+- `BlendMap` bumps a polyobject's sides' `rcShape` when a frame's blend moves its vertices, as a wall scroll's
+  blend does, since the mesh bakes polyobject walls from them; without it every frame of a tic drew the tic's
+  first, while the walk clipped against each frame's blend (scenario `polyobjseam`).
 - `features/gameloop/loop.cpp` `Playsim`: `ScanAtTicEnd`, the sectors, sides and lines the tic changed found on the
   thread that ran it against the states the copy last took (`g_sectorTaken`, `g_sideTaken`, `g_lineTaken`), so the
   fill compares only those, what the frames blended and what they marked seen (`computation/prescan_compute`). A
@@ -140,8 +143,12 @@ never reads what that tic is changing.
   fill (`computation/seenmerge_compute`), since the rest still hold the bits that fill took. A fill with no scan,
   as every client's is, reads every subsector's bit too, and a sector's or line's only when its own whole compare
   found it changed (`TakeChangedSeen`, `ComputeSeenSource`).
-- `polyobjs.cpp`: every polyobject linked and the BSP of each subsector one is in built between tics, then copied,
-  its vertices riding their polyobject lines (`computation/polyblend_compute`) as the blend moves them.
+- `polyobjs.cpp`: every polyobject linked and the BSP of each subsector one is in built between tics, then copied.
+  A frame that draws a polyobject away from where the tic left it splits its sides along the level's BSP there
+  (`PO_SortSegsByPartition`, shared with linking, and `computation/polysplit_compute`) and builds the BSPs of the
+  subsectors it leaves or enters again with a node builder of its own, as UZDoom relinks an interpolated
+  polyobject; moving the tic's BSP vertices instead left the halves of a door that met that tic as one wall,
+  and the walk culled what showed between them (scenario `polyobjseam`).
 - Sky viewpoints (`SkyBoxOf`, `DefaultSkyBox`) and camera textures (`CameraTextures`) are records too.
 
 <!-- boundary:begin (python3 tools/boundary_tripwire.py --doc writes this section) -->
