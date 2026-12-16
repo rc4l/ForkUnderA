@@ -44,6 +44,11 @@ typedef bool (*HttpFileProgressProc)(void *user, long long received, long long t
 HttpFileResult HttpGetToFile(const char *url, const char *destPath, long long maxBytes,
 	HttpFileProgressProc onProgress, void *user);
 
+// [rc4l] Browser builds only: who a fetch is handed to, as features/net-webrtc installs, since from a page only a server's own data channel reaches anything.
+typedef HttpFileResult (*BrowserFetcher)(const char *url, const char *destPath, long long maxBytes,
+	HttpFileProgressProc onProgress, void *user);
+void SetBrowserFetcher(BrowserFetcher fetcher);
+
 } // namespace zx
 
 #endif // ZX_HTTPFILE_H

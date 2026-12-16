@@ -130,7 +130,8 @@ match exactly once fixed, so its ceiling is 0.05. `mapreload.mjs` (`commands: ["
 change) checks ours still draws after the level loads again, against UZDoom.
 A side's `launchCvars` go on the command line, for what must hold from the level's upload, where its
 `cvars` are set once the level is up (`cameratexpermaterial.mjs`: per-material bindings are made at the
-upload). A ray-traced side needs `commands: ["fua_dg_rtmirrors 1", "fua_diligent_scene"]`, since tracing
+upload). A side with `windowMessages: true` takes the key messages a test posts to its window
+(`postEngineMessages`, `keyui.mjs`), still hidden and never focused. A ray-traced side needs `commands: ["fua_dg_rtmirrors 1", "fua_diligent_scene"]`, since tracing
 is chosen when the scene is uploaded, and the scenario `needs: ["raytracing"]` (`rtsprites.mjs`). `atVantage` commands run once it stands at each vantage, for a change the view's own walk must see first
 (`fua_mesh_blank` empties the mesh the map bake filled). `fuactl scenarios <name> --side S --cvar k=v`
 adds cvars to one side, which is how a test shows it fails under the behaviour it guards against; a

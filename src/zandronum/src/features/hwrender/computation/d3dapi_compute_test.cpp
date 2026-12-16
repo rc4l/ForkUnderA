@@ -62,3 +62,10 @@ TEST(D3DApi, OnlyDirect3D12MipsWithoutARenderTarget)
 	for (BackendApi api : { kBackendApiVulkan, kBackendApiOpenGL, kBackendApiD3D11, kBackendApiWebGPU })
 		EXPECT_TRUE(ComputeMipsNeedRenderTarget(api)) << (int)api;
 }
+
+// [Doruk-Aksoy] Textures go in 64 MB heaps unless placement is off, when each is committed.
+TEST(D3DApi, TexturesArePlacedIn64MBHeaps)
+{
+	EXPECT_EQ(64u * 1024u * 1024u, ComputeD3D12TextureHeapSize(true));
+	EXPECT_EQ(0u, ComputeD3D12TextureHeapSize(false));
+}

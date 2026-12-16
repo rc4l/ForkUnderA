@@ -303,7 +303,7 @@ struct ShaderTranslation
 {
 	bool done = false, ok = false;
 	std::string text, error;
-	// [Doruk-Aksoy] Direct3D's shader made with it off the main thread, whether from bytecode kept on disk, and a note for the console the main thread prints.
+	// [Doruk-Aksoy] Direct3D's shader made with it off the main thread, or Vulkan's from kept SPIR-V, whether from bytecode kept on disk, and a note for the console the main thread prints.
 	Diligent::RefCntAutoPtr<Diligent::IShader> made;
 	bool fromDisk = false;
 	std::string note;

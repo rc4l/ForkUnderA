@@ -13,12 +13,20 @@
 #include "features/materials/translationpalette.h"   // [rc4l] FTranslationPalette
 #include "r_data/r_translate.h"         // [rc4l] FRemapTable
 #include "features/jobs/jobs.h"   // [Doruk-Aksoy] pictures decoded ahead on the loading thread's pool
+#include "features/lump-ahead/lumpahead.h"   // [Doruk-Aksoy] their files read on it too
 #include "gi.h"   // [Doruk-Aksoy] gameinfo.fua_partialTranslations
 #include "v_text.h"   // [Doruk-Aksoy] TEXTCOLOR_RED
+#include "c_cvars.h"
 #include <cstddef>
 #include <memory>
+#include <unordered_set>
 #include <utility>
 #include <vector>
+
+EXTERN_CVAR(Bool, r_texture_usehires)
+EXTERN_CVAR(Int, r_texture_hqresize)
+// [Doruk-Aksoy] Off makes every precached material's pixels on the main thread in turn, for timing a level start against.
+CVAR(Bool, fua_pooled_pixels, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 namespace zx { namespace materials {
 
@@ -344,6 +352,61 @@ unsigned char *MaterialPixels(MaterialRef m, int translation, int &width, int &h
 	return buf;
 }
 
+// [Doruk-Aksoy] The hires lookups the asks' first copies would make, searched on the calling thread's pool and kept here in order.
+static void LookUpHiresAhead(const PixelsAsk *asks, size_t count)
+{
+	std::vector<FTexturePixels *> bases;
+	std::vector<FTexture *> of;
+	std::unordered_set<FTexturePixels *> seen;
+	for (size_t i = 0; i < count; i++)
+	{
+		FMaterial *mat = (FMaterial *)asks[i].material;
+		FTexturePixels *base = mat != NULL ? mat->GetBaseLayer() : NULL;
+		if (base == NULL || !base->NeedsHiresLookup() || !seen.insert(base).second) continue;
+		bases.push_back(base);
+		of.push_back(mat->tex);
+	}
+	if (bases.empty()) return;
+	HiresFolders folders;
+	for (FTexture *tex : of) PrepareHiresLookup(tex, folders);
+	std::vector<FTexturePixels::HiresFind> found(bases.size());
+	auto look = [&](int k, int) { found[k] = FTexturePixels::LookUpHires(of[k], &folders); };
+	zx::jobs::ParallelForHere((int)bases.size(), look);
+	for (size_t k = 0; k < bases.size(); k++) bases[k]->TakeHires(found[k]);
+}
+
+void MaterialPixelsMany(PixelsAsk *asks, size_t count)
+{
+	if (r_texture_usehires && fua_pooled_pixels) LookUpHiresAhead(asks, count);
+	// [Doruk-Aksoy] The upscaler's tables made here, so pooled copies only read them.
+	if (r_texture_hqresize != 0 && fua_pooled_pixels) gl_PrepareUpsampling();
+	std::unique_ptr<bool[]> beside(new bool[count]);
+	std::vector<const void *> keys(2 * count, NULL);
+	for (size_t i = 0; i < count; i++)
+	{
+		FMaterial *mat = (FMaterial *)asks[i].material;
+		FTexturePixels *base = mat != NULL ? mat->GetBaseLayer() : NULL;
+		beside[i] = false;
+		if (base == NULL) continue;
+		// [Doruk-Aksoy] The hires lookup a first copy makes is made here, so no pooled copy makes it.
+		const bool hires = r_texture_usehires && base->FindHires(mat->tex);
+		beside[i] = fua_pooled_pixels && ComputeCopiesBeside(base->tex->bComplex, asks[i].translation, base->tex->DecodedAhead(), hires);
+		keys[2 * i] = base->tex;
+		keys[2 * i + 1] = mat->tex;
+	}
+	const std::vector<bool> pooled = ComputePooledCopies(beside.get(), keys.data(), count);
+	std::vector<size_t> onPool;
+	for (size_t i = 0; i < count; i++)
+		if (pooled[i]) onPool.push_back(i);
+	auto copy = [&](int k, int) {
+		PixelsAsk &a = asks[onPool[k]];
+		a.pixels = MaterialPixels(a.material, a.translation, a.width, a.height);
+	};
+	zx::jobs::ParallelForHere((int)onPool.size(), copy);
+	for (size_t i = 0; i < count; i++)
+		if (!pooled[i]) asks[i].pixels = MaterialPixels(asks[i].material, asks[i].translation, asks[i].width, asks[i].height);
+}
+
 const void *TexturePixelSource(const void *texture, bool expand)
 {
 	return texture != NULL ? FMaterial::PixelSource((FTexture *)texture, expand) : NULL;
@@ -354,12 +417,13 @@ const void *MaterialPixelSource(MaterialRef m)
 	return m != NULL && Mat(m)->GetBaseLayer() != NULL ? Mat(m)->GetBaseLayer()->tex : NULL;
 }
 
-// [Doruk-Aksoy] The textures DecodeTexturesAhead read, until DropTexturesAhead frees what was not taken.
-static std::vector<FTexture *> s_ahead;
+// [Doruk-Aksoy] The textures each open DecodeTexturesAhead read, the innermost last, until DropTexturesAhead frees its window's.
+static std::vector<std::vector<FTexture *>> s_ahead;
 
 size_t DecodeTexturesAhead(const void *const *textures, const int *translations, size_t count, size_t budget)
 {
-	DropTexturesAhead();
+	s_ahead.emplace_back();
+	std::vector<FTexture *> &held = s_ahead.back();
 	std::vector<size_t> bytes(count, 0);
 	for (size_t i = 0; i < count; i++)
 	{
@@ -367,6 +431,7 @@ size_t DecodeTexturesAhead(const void *const *textures, const int *translations,
 		if (tex != NULL) bytes[i] = (size_t)tex->GetWidth() * tex->GetHeight() * 4;
 	}
 	const size_t window = ComputeDecodeWindow(bytes.data(), count, budget);
+	std::vector<FTexture *> reads;
 	for (size_t i = 0; i < window; i++)
 	{
 		FTexture *tex = (FTexture *)textures[i];
@@ -374,17 +439,25 @@ size_t DecodeTexturesAhead(const void *const *textures, const int *translations,
 		const bool luminance = FTranslationPalette::GetLuminanceTable(translations[i]) != NULL;
 		const bool partial = ComputeUsesPartialTranslation(gameinfo.fua_partialTranslations, tex->bComplex, tex->UseBasePalette(), translations[i]);
 		if (!ComputeReadsTrueColor(tex->bComplex, translations[i], luminance) && !partial) continue;
-		if (tex->ReadAhead()) s_ahead.push_back(tex);
+		reads.push_back(tex);
 	}
-	auto decode = [](int i, int) { s_ahead[i]->DecodeAhead(); };
-	zx::jobs::ParallelForHere((int)s_ahead.size(), decode);
+	// [Doruk-Aksoy] features/lump-ahead: their lumps read on the pool too, a file the pool cannot read read here as before.
+	std::vector<int> lumps(reads.size());
+	for (size_t i = 0; i < reads.size(); i++) lumps[i] = reads[i]->ReadAheadLump();
+	std::vector<zx::lumpahead::LumpBytes> files;
+	zx::lumpahead::ReadLumpsAhead(lumps.data(), lumps.size(), -1, files);
+	for (size_t i = 0; i < reads.size(); i++)
+		if (reads[i]->ReadAhead(files[i].read ? &files[i].bytes : NULL)) held.push_back(reads[i]);
+	auto decode = [&held](int i, int) { held[i]->DecodeAhead(); };
+	zx::jobs::ParallelForHere((int)held.size(), decode);
 	return window;
 }
 
 void DropTexturesAhead()
 {
-	for (FTexture *tex : s_ahead) tex->DropAhead();
-	s_ahead.clear();
+	if (s_ahead.empty()) return;
+	for (FTexture *tex : s_ahead.back()) tex->DropAhead();
+	s_ahead.pop_back();
 }
 
 }} // namespace zx::materials

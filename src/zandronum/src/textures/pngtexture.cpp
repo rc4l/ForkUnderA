@@ -65,9 +65,11 @@ public:
 	FTextureFormat GetFormat ();
 	int CopyTrueColorPixels(FBitmap *bmp, int x, int y, int rotate, FCopyInfo *inf = NULL);
 	bool UseBasePalette();
-	bool ReadAhead();
+	int ReadAheadLump() const;
+	bool ReadAhead(std::vector<unsigned char> *source = NULL);
 	void DecodeAhead();
 	void DropAhead();
+	bool DecodedAhead() const;
 
 protected:
 	// [Doruk-Aksoy] A picture decoded for CopyTrueColorPixels: its palette, its rows as the file stores them, and whether the palette has partial alpha.
@@ -669,11 +671,17 @@ void FPNGTexture::DecodeTrueColor(const std::vector<BYTE> &source, TrueColorDeco
 	M_ReadIDAT (&lump, out.pixels.data(), Width, Height, pixwidth, BitDepth, ColorType, Interlace, BigLong((unsigned int)len));
 }
 
-bool FPNGTexture::ReadAhead()
+int FPNGTexture::ReadAheadLump() const
+{
+	return Pending == nullptr ? SourceLump : -1;
+}
+
+bool FPNGTexture::ReadAhead(std::vector<unsigned char> *source)
 {
 	if (Pending != nullptr) return false;
 	Pending.reset(new Ahead);
-	if (!ReadSource(Pending->source))
+	if (source != NULL) Pending->source.swap(*source);
+	else if (!ReadSource(Pending->source))
 	{
 		Pending.reset();
 		return false;
@@ -694,14 +702,18 @@ void FPNGTexture::DropAhead()
 	Pending.reset();
 }
 
+bool FPNGTexture::DecodedAhead() const
+{
+	return Pending != nullptr && Pending->ready;
+}
+
 int FPNGTexture::CopyTrueColorPixels(FBitmap *bmp, int x, int y, int rotate, FCopyInfo *inf)
 {
 	static const char bpp[] = {1, 0, 3, 1, 2, 0, 4};
 	const int pixwidth = Width * bpp[ColorType];
 
-	// [Doruk-Aksoy] The picture DecodeAhead made, taken once, else read and decoded here.
-	std::unique_ptr<Ahead> ahead(Pending.release());
-	const bool took = ahead != nullptr && ahead->ready;
+	// [Doruk-Aksoy] The picture DecodeAhead made, kept for every copy until DropAhead, else read and decoded here.
+	const bool took = DecodedAhead();
 	TrueColorDecode own;
 	if (!took)
 	{
@@ -709,7 +721,7 @@ int FPNGTexture::CopyTrueColorPixels(FBitmap *bmp, int x, int y, int rotate, FCo
 		ReadSource(source);
 		DecodeTrueColor(source, own);
 	}
-	TrueColorDecode &decoded = took ? ahead->decoded : own;
+	TrueColorDecode &decoded = took ? Pending->decoded : own;
 	PalEntry *pe = decoded.palette;
 	BYTE *Pixels = decoded.pixels.data();
 	int transpal = decoded.transpal;

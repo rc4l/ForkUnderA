@@ -5,7 +5,7 @@ import fs from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
-import { resolveEngine, engineArgs, launchesWithoutFocus, launchesHidden, launchCommand, hiddenEnginePid, enginePid, pidGone, DEFAULT_IWAD, loopbackArgs, gamePortArgs, envEngineArgs, commandWords, warpNumber, describeExit, countEngineLines, missingCoreData, resFlag, exited, started, stopInstance, stoppingLeftInstances, noteLaunch, slashed } from "../src/launch.mjs";
+import { resolveEngine, engineArgs, launchesWithoutFocus, launchesInputLocked, launchesHidden, launchCommand, hiddenEnginePid, enginePid, pidGone, DEFAULT_IWAD, loopbackArgs, gamePortArgs, envEngineArgs, commandWords, warpNumber, describeExit, countEngineLines, missingCoreData, resFlag, exited, started, stopInstance, stoppingLeftInstances, noteLaunch, slashed } from "../src/launch.mjs";
 import { sweepDirFor, pickCmake, resolveTarget, readSession, sessionFileFor, restartSessionFile, cameraFromFlags, cvarValueFrom, parseCvarFlag, spotLaunch, spotMode, parkFileFor, parkedLaunch, PARKED, clearPortSessions, liveTarget, pidAlive, buildErrors, summarizeGtest, testBinaries, combineGtest, sourcesStamp, standAt, launchFileFor, holdingLaunchFile, launchInProgress, awaitLaunch, atFromCamera, releaseOf, stepTag, stageCompanions, stageMusicData, MUSIC_DATA } from "../src/shot.mjs";
 
 // Run `fn` with cwd moved to `dir` and FUACTL_ENGINE cleared, then put both back.
@@ -114,6 +114,7 @@ test("a driven launch saves beside its config, a hands-on one where the player's
 // [Doruk-Aksoy] focus false or true decides for one launch, and otherwise FUACTL_NO_FOCUS (set, and not 0) for every launch.
 test("a launch leaves the user's foreground alone when asked to, or when FUACTL_NO_FOCUS says so", () => {
   assert.equal(launchesWithoutFocus({}, {}), false);
+  assert.equal(launchesWithoutFocus({ windowMessages: true }, {}), true);
   assert.equal(launchesWithoutFocus({}, { FUACTL_NO_FOCUS: "1" }), true);
   assert.equal(launchesWithoutFocus({}, { FUACTL_NO_FOCUS: "0" }), false);
   assert.equal(launchesWithoutFocus({}, { FUACTL_NO_FOCUS: "" }), false);
@@ -722,4 +723,10 @@ test("started names an error without a code by its message", async () => {
   const p = started(proc, "x");
   proc.emit("error", new Error("refused"));
   await assert.rejects(p, /x could not start: refused/);
+});
+
+test("a launch drops the OS's input unless it is hands-on or takes a test's posted key messages", () => {
+  assert.equal(launchesInputLocked({}), true);
+  assert.equal(launchesInputLocked({ allowOsInput: true }), false);
+  assert.equal(launchesInputLocked({ windowMessages: true }), false);
 });

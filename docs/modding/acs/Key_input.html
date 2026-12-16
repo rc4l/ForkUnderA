@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Key input in ACS · FUA modding reference</title>
+<script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-root="../">
+<header class="topbar">
+  <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">FUA modding reference</span></a>
+  <div class="search">
+    <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <kbd>/</kbd>
+    <div class="results" id="results" role="listbox" hidden></div>
+  </div>
+  <button class="print-btn" aria-label="Print or save as PDF" title="Print or save as PDF"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+  <button class="theme-btn" aria-label="Toggle colour theme" title="Toggle colour theme"><svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+</header>
+<div class="layout">
+  <nav class="sidebar" aria-label="Pages"><div class="nav-group"><h2>Start</h2><ul><li><a href="../index.html">Overview</a></li></ul></div><div class="nav-group"><h2>ACS</h2><ul><li><a href="../acs/Actor_size_properties.html">Actor size properties in ACS</a></li><li><a href="../acs/Post-process_shaders.html">Post-process shaders in ACS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../acs/Vectors.html">Vector math in ACS</a></li><li><a href="../acs/Function_references.html">Function references in ACS</a></li><li><a href="../acs/UZDoom_functions.html">UZDoom's ACS functions</a></li><li><a href="../acs/Q-Zandronum_functions.html">Q-Zandronum's ACS functions</a></li><li><a href="../acs/Intercept.html">Leading a moving target in ACS</a></li><li><a href="../acs/Actor_motion.html">Actor motion in ACS</a></li><li><a href="../acs/Actor_handles.html">Actor handles in ACS</a></li><li><a href="../acs/Actor_fields.html">Actor fields by name in ACS</a></li><li><a href="../acs/Player_fields.html">Player fields and handle checks in ACS</a></li><li><a href="../acs/Actor_data.html">Values stored on an actor in ACS</a></li><li><a href="../acs/Actor_queries.html">Finding actors in ACS</a></li><li><a href="../acs/Line_traces.html">Line traces in ACS</a></li><li><a href="../acs/Random_streams.html">Named random streams in ACS</a></li><li><a href="../acs/HudMessage_layers.html">HudMessage layers</a></li><li><a href="../acs/Hiding_HUD_parts.html">Hiding HUD parts</a></li><li><a href="../acs/Key_input.html" class="active" aria-current="page">Key input in ACS</a></li><li><a href="../acs/User_cvars.html">User cvars read by actors</a></li><li><a href="../acs/Burrowing.html">Burrowing in ACS</a></li><li><a href="../acs/Sticking.html">Sticking in ACS</a></li></ul></div><div class="nav-group"><h2>DECORATE — psprite layers</h2><ul><li><a href="../decorate/Psprite_layers.html">Psprite layers</a></li><li><a href="../decorate/A_Overlay.html">A_Overlay</a></li><li><a href="../decorate/A_ClearOverlays.html">A_ClearOverlays</a></li><li><a href="../decorate/A_OverlayFlags.html">A_OverlayFlags</a></li><li><a href="../decorate/A_OverlayOffset.html">A_OverlayOffset</a></li><li><a href="../decorate/A_OverlayScale.html">A_OverlayScale</a></li><li><a href="../decorate/A_OverlayAlpha.html">A_OverlayAlpha</a></li><li><a href="../decorate/A_OverlayRenderStyle.html">A_OverlayRenderStyle</a></li><li><a href="../decorate/A_OverlayRotate.html">A_OverlayRotate</a></li><li><a href="../decorate/A_OverlayPivot.html">A_OverlayPivot</a></li><li><a href="../decorate/A_OverlayPivotAlign.html">A_OverlayPivotAlign</a></li><li><a href="../decorate/A_OverlayVertexOffset.html">A_OverlayVertexOffset</a></li><li><a href="../decorate/A_OverlayTranslation.html">A_OverlayTranslation</a></li><li><a href="../decorate/OverlayID.html">OverlayID</a></li></ul></div><div class="nav-group"><h2>DECORATE — ripping</h2><ul><li><a href="../decorate/Ripping.html">Ripping</a></li><li><a href="../decorate/RipperMaxDamage.html">RipperMaxDamage</a></li><li><a href="../decorate/RipperCount.html">RipperCount</a></li><li><a href="../decorate/RipperMaxCount.html">RipperMaxCount</a></li><li><a href="../decorate/RipperDamageFactor.html">RipperDamageFactor</a></li><li><a href="../decorate/RipperLevel.html">RipperLevel</a></li><li><a href="../decorate/RipLevelMin.html">RipLevelMin</a></li><li><a href="../decorate/RipLevelMax.html">RipLevelMax</a></li><li><a href="../decorate/RipSound.html">RipSound</a></li><li><a href="../decorate/NORIPSOUND.html">NORIPSOUND</a></li><li><a href="../decorate/RIPEXPLODEONLIMIT.html">RIPEXPLODEONLIMIT</a></li><li><a href="../decorate/RIPPERNOPAIN.html">RIPPERNOPAIN</a></li><li><a href="../decorate/RIPSOUNDNORESTART.html">RIPSOUNDNORESTART</a></li><li><a href="../decorate/USERIPSTATE.html">USERIPSTATE</a></li><li><a href="../decorate/Rip.html">Rip</a></li><li><a href="../decorate/A_SetRipperLevel.html">A_SetRipperLevel</a></li><li><a href="../decorate/A_SetRipMin.html">A_SetRipMin</a></li><li><a href="../decorate/A_SetRipMax.html">A_SetRipMax</a></li><li><a href="../decorate/A_ResetRipCounters.html">A_ResetRipCounters</a></li></ul></div><div class="nav-group"><h2>DECORATE — burrowing</h2><ul><li><a href="../decorate/Burrowing.html">Burrowing</a></li><li><a href="../decorate/BurrowDistance.html">BurrowDistance</a></li><li><a href="../decorate/BurrowEnterTime.html">BurrowEnterTime</a></li><li><a href="../decorate/BurrowExitTime.html">BurrowExitTime</a></li><li><a href="../decorate/BurrowCount.html">BurrowCount</a></li><li><a href="../decorate/CANBURROW.html">CANBURROW</a></li><li><a href="../decorate/BURROWDEADENDS.html">BURROWDEADENDS</a></li><li><a href="../decorate/BURROWGRAVITY.html">BURROWGRAVITY</a></li><li><a href="../decorate/BOUNCEBEFOREBURROW.html">BOUNCEBEFOREBURROW</a></li><li><a href="../decorate/Burrow.html">Burrow</a></li></ul></div><div class="nav-group"><h2>DECORATE — sticking</h2><ul><li><a href="../decorate/Sticking.html">Sticking</a></li><li><a href="../decorate/STICKY.html">STICKY</a></li><li><a href="../decorate/STICKENEMIESONLY.html">STICKENEMIESONLY</a></li><li><a href="../decorate/STICKFOLLOWANGLE.html">STICKFOLLOWANGLE</a></li><li><a href="../decorate/STICKPASTDEATH.html">STICKPASTDEATH</a></li><li><a href="../decorate/STICKFACESURFACE.html">STICKFACESURFACE</a></li><li><a href="../decorate/STICKPROOF.html">STICKPROOF</a></li><li><a href="../decorate/StickHostAlpha.html">StickHostAlpha</a></li><li><a href="../decorate/Stick.html">Stick</a></li><li><a href="../decorate/A_fua_Stick.html">A_fua_Stick</a></li><li><a href="../decorate/A_fua_Unstick.html">A_fua_Unstick</a></li></ul></div><div class="nav-group"><h2>DECORATE — effects</h2><ul><li><a href="../decorate/FUA_EFFECT.html">FUA_EFFECT</a></li><li><a href="../decorate/A_ClientsideACSExecute.html">A_ClientsideACSExecute</a></li></ul></div><div class="nav-group"><h2>DECORATE — actor properties</h2><ul><li><a href="../decorate/Attack_hitbox.html">Attack hitbox</a></li><li><a href="../decorate/HitRadius.html">HitRadius</a></li><li><a href="../decorate/HitHeight.html">HitHeight</a></li><li><a href="../decorate/fua_HitSides.html">fua_HitSides</a></li><li><a href="../decorate/Property_constants.html">Constants in integer properties</a></li></ul></div><div class="nav-group"><h2>DECORATE — runtime size</h2><ul><li><a href="../decorate/A_SetSize.html">A_SetSize</a></li><li><a href="../decorate/A_SetHitSize.html">A_SetHitSize</a></li></ul></div><div class="nav-group"><h2>DECORATE — state jumps</h2><ul><li><a href="../decorate/A_JumpIfInput.html">A_JumpIfInput</a></li></ul></div><div class="nav-group"><h2>DECORATE — UZDoom's features</h2><ul><li><a href="../decorate/UZDoom_features.html">UZDoom's DECORATE features</a></li><li><a href="../decorate/ThruBits.html">ThruBits</a></li><li><a href="../decorate/Render_flags.html">Render flags</a></li><li><a href="../decorate/MBF21_in_DECORATE.html">MBF21 in DECORATE</a></li><li><a href="../decorate/RejumpDelay.html">RejumpDelay</a></li></ul></div><div class="nav-group"><h2>GLDEFS</h2><ul><li><a href="../gldefs/Texture_shaders.html">Texture shaders in GLDEFS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../gldefs/Post-process_shaders.html">Post-process shaders in GLDEFS</a></li></ul></div><div class="nav-group"><h2>Lumps</h2><ul><li><a href="../lumps/MAPINFO.html">MAPINFO</a></li><li><a href="../lumps/TRNSLATE.html">TRNSLATE</a></li><li><a href="../lumps/UZDoom_lump_keywords.html">UZDoom's lump keywords</a></li></ul></div><div class="nav-group"><h2>Models</h2><ul><li><a href="../models/Models.html">Models</a></li><li><a href="../models/FUAMODEL.html">FUAMODEL</a></li></ul></div><div class="nav-group"><h2>Mapsets</h2><ul><li><a href="../boom-mapsets.html">Boom and MBF mapsets</a></li><li><a href="../MBF21.html">MBF21</a></li></ul></div></nav>
+  <div class="scrim"></div>
+  <main class="content">
+<article class="doc">
+<h1 id="key-input-in-acs">Key input in ACS</h1>
+<h2 id="availability">Availability</h2>
+<blockquote>
+<p><strong>FUA behaviour.</strong> These functions exist only on FUA; elsewhere they return 0, so a script sees no keys
+and captures none. They are FUA's answer to UZDoom's <code>InputProcess</code> and <code>UiProcess</code> event handlers in ZScript.</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>Number</th>
+<th>Function</th>
+<th>Returns</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>24130</td>
+<td><code>fua_KeyEventCount()</code></td>
+<td>how many key events reached the machine since the last tic</td>
+</tr>
+<tr>
+<td>24131</td>
+<td><code>fua_KeyEvent(int index, int field)</code></td>
+<td>one event's <code>FUA_KEV_TYPE</code>, <code>FUA_KEV_KEY</code> (its key code, or a typed character), <code>FUA_KEV_X</code> and <code>FUA_KEV_Y</code> (the cursor) or <code>FUA_KEV_MODS</code></td>
+</tr>
+<tr>
+<td>24132</td>
+<td><code>fua_KeyHeld(int key)</code></td>
+<td>whether the key is down</td>
+</tr>
+<tr>
+<td>24133</td>
+<td><code>fua_CaptureKeys(int mode)</code></td>
+<td>the capture mode before the call</td>
+</tr>
+<tr>
+<td>24134</td>
+<td><code>fua_CaptureKey(int key, bool captured)</code></td>
+<td>whether the key was listed for capture before the call</td>
+</tr>
+<tr>
+<td>24135</td>
+<td><code>fua_KeyName(int key)</code></td>
+<td>the key's name as <code>bind</code> writes it, such as <code>"w"</code> or <code>"mouse1"</code></td>
+</tr>
+<tr>
+<td>24136</td>
+<td><code>fua_KeyFromName(str name)</code></td>
+<td>the key a name means, 0 for none</td>
+</tr>
+<tr>
+<td>24137</td>
+<td><code>fua_KeyForCommand(str command [, int nth])</code></td>
+<td>the first key bound to a command, or the second with <code>nth</code> 1; 0 for none</td>
+</tr>
+<tr>
+<td>24138</td>
+<td><code>fua_SetUiMode(int flags)</code></td>
+<td>the UI mode before the call</td>
+</tr>
+<tr>
+<td>24139</td>
+<td><code>fua_UiCursor(int axis)</code></td>
+<td>the cursor's x (axis 0) or y (axis 1), a fixed-point fraction of the screen from 0.0 to 1.0</td>
+</tr>
+<tr>
+<td>24140</td>
+<td><code>fua_SetUiCursorFrame(int index, str texture, int tics)</code></td>
+<td>1 when frame <code>index</code> (0 to 15) of the mode's pointer was listed; <code>tics</code> 0 ends the list there</td>
+</tr>
+<tr>
+<td>24141</td>
+<td><code>fua_SetUiCursor(int frames, fixed height, int hotx, int hoty)</code></td>
+<td>the frames applied as the mode's pointer; 0 frames gives the engine's pointer back</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Event type</th>
+<th>Value</th>
+<th>Means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FUA_KEY_DOWN</code></td>
+<td>1</td>
+<td>a key went down</td>
+</tr>
+<tr>
+<td><code>FUA_KEY_UP</code></td>
+<td>2</td>
+<td>a key went up</td>
+</tr>
+<tr>
+<td><code>FUA_KEY_REPEAT</code></td>
+<td>3</td>
+<td>a held key repeated, in a UI mode</td>
+</tr>
+<tr>
+<td><code>FUA_KEY_CHAR</code></td>
+<td>4</td>
+<td>a character was typed, in a UI mode; <code>FUA_KEV_KEY</code> is the character</td>
+</tr>
+<tr>
+<td><code>FUA_MOUSE_MOVE</code></td>
+<td>5</td>
+<td>the cursor moved, in a UI mode with <code>FUA_UI_MOUSE</code></td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>Value</th>
+<th>Keeps from the bindings</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FUA_KEYS_PASS</code></td>
+<td>0</td>
+<td>nothing: every key also does what it is bound to</td>
+</tr>
+<tr>
+<td><code>FUA_KEYS_LISTED</code></td>
+<td>1</td>
+<td>the keys listed with <code>fua_CaptureKey</code></td>
+</tr>
+<tr>
+<td><code>FUA_KEYS_ALL</code></td>
+<td>2</td>
+<td>every key but Escape and the console's key</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>UI flag</th>
+<th>Value</th>
+<th>Turns on</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FUA_UI_OFF</code></td>
+<td>0</td>
+<td>nothing: the keys are the player's again</td>
+</tr>
+<tr>
+<td><code>FUA_UI_KEYS</code></td>
+<td>1</td>
+<td>typing: every key goes to the script and the player stands still</td>
+</tr>
+<tr>
+<td><code>FUA_UI_MOUSE</code></td>
+<td>2</td>
+<td>the cursor, with the keys</td>
+</tr>
+<tr>
+<td><code>FUA_UI_MODKEYS</code></td>
+<td>4</td>
+<td>Shift, Ctrl and Alt on their own, with the keys</td>
+</tr>
+</tbody>
+</table>
+<p>zt-bcc's <code>zcommon.bcs</code> declares them, and so does <a href="fua.acs"><code>fua.acs</code></a> for ACC
+(<a href="../index.html#compiling-acs-zt-bcc-or-acc">Compiling ACS</a>).</p>
+<h2 id="usage">Usage</h2>
+<p>A <code>clientside</code> script reads the keys pressed on the machine it runs on: each key going down or up, in order,
+and which keys are held. Keyboard keys, mouse buttons, the wheel and controller buttons all count.</p>
+<pre><code>for ( int i = 0; i &lt; fua_KeyEventCount(); i++ ) {
+   if ( fua_KeyEvent( i, FUA_KEV_TYPE ) == FUA_KEY_DOWN ) {
+      Log( s: "pressed ", s: fua_KeyName( fua_KeyEvent( i, FUA_KEV_KEY )));
+   }
+}
+</code></pre>
+<ul>
+<li><strong>Only <code>clientside</code> scripts read keys,</strong> offline as well as online, so a mod behaves the same in both and
+demos play back. Any other script gets 0 from the reading and capture functions, with one console warning a
+level. Key names and bound keys work in any script.</li>
+<li><strong>A tic sees the events since the last tic,</strong> up to 64; a script that reads them every tic (<code>Delay( 1 )</code> in a
+loop) sees each one once. <code>fua_KeyHeld</code> holds as of the tic's start.</li>
+<li><strong>Key codes are the ones <code>bind</code> uses.</strong> Look a code up by name with <code>fua_KeyFromName( "e" )</code>, or ask which key
+the player bound to a command with <code>fua_KeyForCommand( "+use" )</code>, so a mod follows the player's own keys.</li>
+<li><strong>The console, menus and chat take the keyboard.</strong> Keys typed there never reach a script, and opening one
+lets go of every held key, each with a <code>FUA_KEY_UP</code> event.</li>
+</ul>
+<h3 id="capture">Capture</h3>
+<p><code>fua_CaptureKeys</code> keeps keys from the player's bindings while a script's menu or minigame wants them. Captured
+keys still reach the script; they no longer fire weapons, move the player or open the automap.</p>
+<ul>
+<li><strong>Escape and the console's key are never captured,</strong> so a player can always reach the menu and console.</li>
+<li><strong>A key's release goes where its press went.</strong> A key held when capture starts still lets go of its binding,
+so <code>+attack</code> never sticks.</li>
+<li><strong>Capture ends with the level.</strong> A map change, a new game or a loaded savegame turns it off, and it only acts
+during a level: an intermission's keys stay the player's.</li>
+</ul>
+<h3 id="ui-mode">UI mode</h3>
+<p><code>fua_SetUiMode</code> hands the whole keyboard to a script's screen, as UZDoom's <code>IsUiProcessor</code> and
+<code>RequireMouse</code> do, for a text box, a shop or an inventory screen. The player stands still and the view stops
+turning; nothing the player has bound happens.</p>
+<ul>
+<li><strong>Typing arrives as it would in the console:</strong> <code>FUA_KEY_CHAR</code> carries each typed character, shift and the
+keyboard layout already applied, and a held key sends <code>FUA_KEY_REPEAT</code>. Key events still carry the key codes
+the bindings use, so a key bound to a command matches <code>fua_KeyForCommand</code>: the numpad's keys come apart from the
+digits (<code>"kp5"</code>, not <code>"5"</code>), and Insert, Pause and Num Lock come too. Their <code>FUA_KEV_MODS</code> says which of <code>FUA_MOD_SHIFT</code>, <code>FUA_MOD_CTRL</code>, <code>FUA_MOD_ALT</code> and
+<code>FUA_MOD_META</code> were down.</li>
+<li><strong><code>FUA_UI_MOUSE</code> shows the cursor.</strong> Mouse buttons and the wheel come as keys (<code>"mouse1"</code>,
+<code>"mwheelup"</code>), every event carries the cursor in <code>FUA_KEV_X</code> and <code>FUA_KEV_Y</code>, and moves come as
+<code>FUA_MOUSE_MOVE</code>, at most one between two other events. Multiply a fraction by the width set with
+<code>SetHudSize</code> to draw at it.</li>
+<li><strong><code>FUA_UI_MODKEYS</code> sends Shift, Ctrl and Alt on their own,</strong> so holding Alt can show a comparison
+at once. Each press and release comes as <code>FUA_KEY_DOWN</code> or <code>FUA_KEY_UP</code> with the key's own code, left and
+right apart (<code>fua_KeyFromName</code> of <code>"shift"</code>, <code>"rshift"</code>, <code>"ctrl"</code>, <code>"rctrl"</code>,
+<code>"alt"</code>, <code>"ralt"</code>), and <code>FUA_KEV_MODS</code> as it is after the change. A held one never repeats.
+AltGr comes as left Ctrl with right Alt, and macOS reports the left keys only. Switching to the window behind
+(Alt+Tab) lets go of them, each with a <code>FUA_KEY_UP</code>.</li>
+<li><strong>A build without <code>FUA_UI_MODKEYS</code> ignores it.</strong> Ask for it, then read it back: the mode a second
+<code>fua_SetUiMode</code> call returns includes it only where it was taken.</li>
+<li><strong>A mode with <code>FUA_UI_MOUSE</code> can have a pointer of its own.</strong> List its frames with
+<code>fua_SetUiCursorFrame</code> (a texture and its tics at 35 a second, up to 16), then apply them with
+<code>fua_SetUiCursor</code>: <code>height</code> is the fraction of the screen's height the image fills (0.0 keeps its own
+size; at most 128 pixels either way), and the hot spot is in the image's pixels. It animates in real time, and shows only
+while the mode holds the cursor: under the menu, console or chat, outside the window, or with the mode ended, the player's
+own pointer is back. A texture no wad has leaves the player's pointer, with a console warning.</li>
+<li><strong>Escape and the console's key still work.</strong> The script sees them, and the menu or console opens too; the UI mode
+waits underneath and resumes when it closes.</li>
+<li><strong>It ends with <code>FUA_UI_OFF</code> or the level.</strong> Keys held then let go, each with a <code>FUA_KEY_UP</code>.</li>
+</ul>
+<h2 id="online">Online</h2>
+<ul>
+<li><strong>Each machine reads only its own keys.</strong> Nothing is sent over the network, and the server's own scripts read
+0, since a server has no keyboard of the players'.</li>
+<li><strong>Send a key that should change the game with <code>RequestScriptPuke</code>.</strong> The <code>clientside</code> script that sees the
+key asks the server to run a <code>net</code> script, which acts with the server's authority, as a UZDoom
+<code>InputProcess</code> handler sends a network event. Everyone else sees the result as usual.</li>
+<li><strong>A <code>clientside</code> script the server starts for one player runs on every client.</strong> Check
+<code>PlayerNumber( ) == ConsolePlayerNumber( )</code> before reading keys for that player.</li>
+<li><strong>Treat what arrives at the server as a request.</strong> A client can send any arguments, so the <code>net</code> script checks
+that the action is allowed, as it would for a <code>puke</code> typed at the console.</li>
+</ul>
+<h2 id="examples">Examples</h2>
+<p>Each example is a whole library: compile it with zt-bcc and add it to <code>LOADACS</code>.</p>
+<p>A dash on the player's own key: an <code>enter</code> script on each client watches for the key, and the server's
+<code>net</code> script does the dash:</p>
+<pre><code class="language-bcs">#library &quot;fuadash&quot;
+#import &quot;zcommon.bcs&quot;
+
+script &quot;DashKeys&quot; enter clientside {
+   if ( PlayerNumber( ) != ConsolePlayerNumber( ) ) {
+      terminate;
+   }
+   int dashKey = fua_KeyFromName( &quot;f&quot; );
+   while ( true ) {
+      for ( int i = 0; i &lt; fua_KeyEventCount( ); i++ ) {
+         if ( fua_KeyEvent( i, FUA_KEV_TYPE ) == FUA_KEY_DOWN &amp;&amp; fua_KeyEvent( i, FUA_KEV_KEY ) == dashKey ) {
+            NamedRequestScriptPuke( &quot;Dash&quot; );
+         }
+      }
+      Delay( 1 );
+   }
+}
+
+script &quot;Dash&quot; ( void ) net {
+   if ( GetActorProperty( 0, APROP_Health ) &gt; 0 ) {
+      ThrustThing( GetActorAngle( 0 ) &gt;&gt; 8, 20, 0, 0 );
+   }
+}
+</code></pre>
+<!-- example: compile -->
+<p>A menu that takes the arrow keys and Enter while it is open, so they don't move the player, and lets the
+player's own <code>+use</code> key close it:</p>
+<pre><code class="language-bcs">#library &quot;fuakmenu&quot;
+#import &quot;zcommon.bcs&quot;
+
+bool menuOpen;
+
+script &quot;KeyMenuOpen&quot; ( void ) clientside {
+   menuOpen = true;
+   fua_CaptureKeys( FUA_KEYS_LISTED );
+   fua_CaptureKey( fua_KeyFromName( &quot;uparrow&quot; ), true );
+   fua_CaptureKey( fua_KeyFromName( &quot;downarrow&quot; ), true );
+   fua_CaptureKey( fua_KeyFromName( &quot;enter&quot; ), true );
+   int useKey = fua_KeyForCommand( &quot;+use&quot; );
+   fua_CaptureKey( useKey, true );
+   int row = 0;
+   while ( menuOpen ) {
+      for ( int i = 0; i &lt; fua_KeyEventCount( ); i++ ) {
+         if ( fua_KeyEvent( i, FUA_KEV_TYPE ) != FUA_KEY_DOWN ) {
+            continue;
+         }
+         str name = fua_KeyName( fua_KeyEvent( i, FUA_KEV_KEY ) );
+         if ( !StrCmp( name, &quot;uparrow&quot; ) &amp;&amp; row &gt; 0 ) {
+            row--;
+         } else if ( !StrCmp( name, &quot;downarrow&quot; ) &amp;&amp; row &lt; 2 ) {
+            row++;
+         } else if ( !StrCmp( name, &quot;enter&quot; ) ) {
+            Log( s: &quot;picked row &quot;, d: row );
+         } else if ( fua_KeyEvent( i, FUA_KEV_KEY ) == useKey ) {
+            menuOpen = false;
+         }
+      }
+      Delay( 1 );
+   }
+   fua_CaptureKeys( FUA_KEYS_PASS );
+}
+</code></pre>
+<!-- example: compile -->
+<p>A text box with a cursor: typed characters fill a line, Backspace takes one off, a click logs where it landed, and
+Enter closes it:</p>
+<pre><code class="language-bcs">#library &quot;fuatype&quot;
+#import &quot;zcommon.bcs&quot;
+
+script &quot;TypeBox&quot; ( void ) clientside {
+   str typed = &quot;&quot;;
+   bool open = true;
+   fua_SetUiMode( FUA_UI_KEYS | FUA_UI_MOUSE );
+   while ( open ) {
+      for ( int i = 0; i &lt; fua_KeyEventCount( ); i++ ) {
+         int type = fua_KeyEvent( i, FUA_KEV_TYPE );
+         int key = fua_KeyEvent( i, FUA_KEV_KEY );
+         if ( type == FUA_KEY_CHAR ) {
+            typed = StrParam( s: typed, c: key );
+         } else if ( type == FUA_KEY_DOWN || type == FUA_KEY_REPEAT ) {
+            str name = fua_KeyName( key );
+            if ( !StrCmp( name, &quot;backspace&quot; ) &amp;&amp; StrLen( typed ) &gt; 0 ) {
+               typed = StrLeft( typed, StrLen( typed ) - 1 );
+            } else if ( !StrCmp( name, &quot;enter&quot; ) ) {
+               open = false;
+            } else if ( !StrCmp( name, &quot;mouse1&quot; ) ) {
+               Log( s: &quot;clicked at &quot;, f: fua_KeyEvent( i, FUA_KEV_X ), s: &quot;, &quot;, f: fua_KeyEvent( i, FUA_KEV_Y ) );
+            }
+         }
+      }
+      SetHudSize( 640, 480, false );
+      HudMessage( s: &quot;&gt; &quot;, s: typed; HUDMSG_PLAIN, 1, CR_WHITE, 320.0, 240.0, 0.1 );
+      HudMessage( s: &quot;+&quot;; HUDMSG_PLAIN, 2, CR_GOLD, ( fua_UiCursor( 0 ) * 640 ) &amp; ~0xFFFF, ( fua_UiCursor( 1 ) * 480 ) &amp; ~0xFFFF, 0.1 );
+      Delay( 1 );
+   }
+   fua_SetUiMode( FUA_UI_OFF );
+   Log( s: &quot;typed &quot;, s: typed );
+}
+</code></pre>
+<!-- example: compile -->
+<p>A shop that shows a comparison while either Alt is held, and falls back to the next event's modifiers on a build
+without <code>FUA_UI_MODKEYS</code>:</p>
+<pre><code class="language-bcs">#library &quot;fuacomp&quot;
+#import &quot;zcommon.bcs&quot;
+
+script &quot;Shop&quot; ( void ) clientside {
+   fua_SetUiMode( FUA_UI_KEYS | FUA_UI_MOUSE | FUA_UI_MODKEYS );
+   bool modKeys = fua_SetUiMode( FUA_UI_KEYS | FUA_UI_MOUSE | FUA_UI_MODKEYS ) &amp; FUA_UI_MODKEYS;
+   bool compare = false;
+   bool open = true;
+   while ( open ) {
+      for ( int i = 0; i &lt; fua_KeyEventCount( ); i++ ) {
+         compare = fua_KeyEvent( i, FUA_KEV_MODS ) &amp; FUA_MOD_ALT;
+         if ( fua_KeyEvent( i, FUA_KEV_TYPE ) == FUA_KEY_DOWN &amp;&amp; !StrCmp( fua_KeyName( fua_KeyEvent( i, FUA_KEV_KEY ) ), &quot;enter&quot; ) ) {
+            open = false;
+         }
+      }
+      if ( modKeys ) {
+         compare = fua_KeyHeld( fua_KeyFromName( &quot;alt&quot; ) ) || fua_KeyHeld( fua_KeyFromName( &quot;ralt&quot; ) );
+      }
+      SetHudSize( 640, 480, false );
+      HudMessage( s: compare ? &quot;comparing&quot; : &quot;hold Alt to compare&quot;; HUDMSG_PLAIN, 1, CR_WHITE, 320.0, 240.0, 0.1 );
+      Delay( 1 );
+   }
+   fua_SetUiMode( FUA_UI_OFF );
+}
+</code></pre>
+<!-- example: compile -->
+<p>A menu with an animated pointer of its own, as tall as 21 pixels of a 320-high HUD at any resolution:</p>
+<pre><code class="language-bcs">#library &quot;fuapoint&quot;
+#import &quot;zcommon.bcs&quot;
+
+script &quot;MenuPointer&quot; ( void ) clientside {
+   fua_SetUiMode( FUA_UI_KEYS | FUA_UI_MOUSE );
+   fua_SetUiCursorFrame( 0, &quot;M_SKULL1&quot;, 8 );
+   fua_SetUiCursorFrame( 1, &quot;M_SKULL2&quot;, 8 );
+   fua_SetUiCursor( 2, FixedDiv( 21.0, 320.0 ), 0, 0 );
+   Delay( 35 * 5 );
+   fua_SetUiCursor( 0, 0, 0, 0 );
+   fua_SetUiMode( FUA_UI_OFF );
+}
+</code></pre>
+<!-- example: compile -->
+<h2 id="best-practices">Best practices</h2>
+<ul>
+<li><strong>Follow the player's bindings</strong> with <code>fua_KeyForCommand</code> where a mod's action matches one of the
+engine's (use, attack, the inventory keys), and let players pick their own keys for the rest, rather than
+taking a key they may have bound to something else.</li>
+<li><strong>Capture only while it is needed,</strong> and hand the keys back with <code>fua_CaptureKeys( FUA_KEYS_PASS )</code> on every way
+out of the menu: its own close key, the player dying, a timeout.</li>
+<li><strong>Turn a UI mode off on every way out,</strong> as with capture: a player left in one cannot move until the level ends.</li>
+<li><strong>Prefer <code>FUA_KEYS_LISTED</code></strong> to <code>FUA_KEYS_ALL</code>, so keys the menu doesn't use, such as the scoreboard and chat,
+still work.</li>
+<li><strong>Send requests, not results, to the server.</strong> <code>RequestScriptPuke</code> carries up to four numbers; send which key
+or menu row was chosen and let the <code>net</code> script decide what happens.</li>
+</ul>
+</article>
+    <nav class="pager" aria-label="Pages"><a class="pn prev" href="../acs/Hiding_HUD_parts.html"><span>Previous</span>Hiding HUD parts</a><a class="pn next" href="../acs/User_cvars.html"><span>Next</span>User cvars read by actors</a></nav>
+    <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/acs/Key_input.html">Page source</a></footer>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#capture">Capture</a></li><li class="l3"><a href="#ui-mode">UI mode</a></li><li class="l2"><a href="#online">Online</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#best-practices">Best practices</a></li></ul></nav></aside>
+</div>
+<script src="../assets/search.js"></script>
+<script src="../assets/app.js"></script>
+</body>
+</html>

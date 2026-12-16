@@ -111,6 +111,7 @@
 #include "features/blockmap-filter/cellarrays.h"   // [Doruk-Aksoy] the cells' arrays beside the blockmap's lists
 #include "features/net-session/netrole.h"
 #include "features/hud-hidden/hudhidden.h"   // [Doruk-Aksoy] zx::hudhidden::Reset
+#include "features/acs-keyinput/keyinput.h"   // [Doruk-Aksoy] zx::keyinput::Reset
 #include "features/decorate-uzdoom/computation/itemflags_compute.h"   // [Doruk-Aksoy] ComputeDmflagsRemovesItem
 #include "features/mapinfo-mapthings/computation/mapthings_compute.h"   // [Doruk-Aksoy] ComputeGameTypeMask
 #include "features/id24-skydefs/skydefs.h"   // [Doruk-Aksoy] zx::skydefs::ApplyFlatMaps
@@ -3951,6 +3952,8 @@ void P_SetupLevel (const char *lumpname, int position)
 
 	// [Doruk-Aksoy] features/hud-hidden: a menu left open by the last level's script hides nothing here.
 	zx::hudhidden::Reset();
+	// [Doruk-Aksoy] features/acs-keyinput: the last level's capture keeps no keys here.
+	zx::keyinput::Reset();
 
 	level.maptype = MAPTYPE_UNKNOWN;
 	wminfo.partime = 180;

@@ -45,6 +45,9 @@ So light past 1 (dynamic lights to 1.4 times a texel, additive styles), values b
 and precision between 8-bit steps reach post-process shaders. The present's blit writes the swapchain's 8
 bits, which clamps them as UZDoom's present does. The normal G-buffer stays 8-bit as UZDoom's does. Beside
 GL the frame is the swapchain's and stays 8-bit.
+- **Menu:** Video Mode's "Color precision" sets it. 8 bits halve the pixel traffic: at 1920x1080 on OpenGL,
+  Doom 2 MAP01 took 1.41 ms a frame in 16 bits and 0.65 ms in 8, a cost an old card (a GT710) feels as most
+  of its frame rate.
 - **Rebuilds:** turning the cvar off or on makes every 3D pipeline and view target again
   (`EnsureScenePipeline`). The frame, upscale, wipe, stereo, lines and GPU-load pipelines remake themselves
   when their format no longer matches.

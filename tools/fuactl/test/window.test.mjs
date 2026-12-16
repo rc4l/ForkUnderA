@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { windowKind, parseWindowLines, listScript, HIDDEN_DESKTOP_PREFIX, shotScript, resizeScript, gameWindowOf, activateScript, parseShotLine, parseXwd } from "../src/window.mjs";
+import { windowKind, parseWindowLines, listScript, HIDDEN_DESKTOP_PREFIX, shotScript, resizeScript, gameWindowOf, activateScript, postScript, parseShotLine, parseXwd } from "../src/window.mjs";
 
 // [rc4l] Queue #41 was read off a hung GL window and a minimized backend one, with PowerShell written beside the tool each time.
 test("a window is the game's by its title", () => {
@@ -45,10 +45,19 @@ test("a capture names the window and quotes the path PowerShell's way", () => {
 
 test("an alt-tab is told to each of the instance's windows, away or back, and counted", () => {
   const away = activateScript(["11", "22"], false);
-  assert.match(away, /PostMessage\(\[IntPtr\]11, 0x001C, \[IntPtr\]0, \[IntPtr\]::Zero\)/);
-  assert.match(away, /PostMessage\(\[IntPtr\]22, 0x001C, \[IntPtr\]0, /);
+  assert.match(away, /PostMessage\(\[IntPtr\]11, 28, \[IntPtr\]0, \[IntPtr\]0\)/);
+  assert.match(away, /PostMessage\(\[IntPtr\]22, 28, \[IntPtr\]0, /);
   assert.match(away, /"POSTED\|\{0\}" -f \$n/);
-  assert.match(activateScript(["11"], true), /PostMessage\(\[IntPtr\]11, 0x001C, \[IntPtr\]1, /);
+  assert.match(activateScript(["11"], true), /PostMessage\(\[IntPtr\]11, 28, \[IntPtr\]1, /);
+});
+
+test("messages are posted in order to each window, a key up's lParam past 31 bits whole", () => {
+  const s = postScript(["5", "6"], [[0x104, 0x12, 0x20380001], [0x105, 0x12, 0xe0380001]]);
+  const posts = s.split("\n").filter((l) => l.includes("[FuaWin]::PostMessage("));
+  assert.equal(posts.length, 4);
+  assert.match(posts[0], /PostMessage\(\[IntPtr\]5, 260, \[IntPtr\]18, \[IntPtr\]540540929\)/);
+  assert.match(posts[1], /PostMessage\(\[IntPtr\]5, 261, \[IntPtr\]18, \[IntPtr\]3761766401\)/);
+  assert.match(posts[2], /\[IntPtr\]6, 260/);
 });
 
 test("a resize keeps the window where it stands and sizes the instance's game window", () => {

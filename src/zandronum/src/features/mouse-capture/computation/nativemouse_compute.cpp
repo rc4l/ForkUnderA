@@ -15,7 +15,7 @@ bool ComputeWantNativeMouse(const NativeMouseInputs &in)
 		return true;
 
 	if (in.fullscreen)
-		return in.menuMouse && in.menuOpen;
+		return (in.menuMouse && in.menuOpen) || in.scriptCursor;
 
 	if (!in.useMouse)
 		return true;

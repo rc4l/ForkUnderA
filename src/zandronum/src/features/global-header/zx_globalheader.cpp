@@ -806,8 +806,7 @@ bool PressTab( int tab, bool bDropFocus )
 		return true;
 	}
 
-	// Somewhere we cannot go: Play Online with nothing reachable. Saying no out loud beats a tab that
-	// looks pressable and then appears to do nothing at all.
+	// [rc4l] Somewhere we cannot go, Play Online in an offline launch, refused out loud rather than in silence.
 	S_Sound( CHAN_VOICE | CHAN_UI, "menu/invalid", snd_menuvolume, ATTN_NONE );
 	return true;
 }

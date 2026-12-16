@@ -21,6 +21,7 @@
 #include "menu/menu.h"
 #include "features/frame/viewtrace.h"   // [rc4l] NoteRawMouse, NoteMouseGrabbed
 #include "features/mouse-capture/computation/nativemouse_compute.h"   // [Doruk-Aksoy] ComputeWantNativeMouse
+#include "features/acs-keyinput/keyinput.h"   // [Doruk-Aksoy] A CLIENTSIDE script's UI mode
 
 // MACROS ------------------------------------------------------------------
 
@@ -187,7 +188,7 @@ static void SetCursorState(bool visible)
 	{
 		if (CursorState)
 		{
-			SetCursor((HCURSOR)(intptr_t)GetClassLongPtr(Window, GCLP_HCURSOR));
+			SetCursor((HCURSOR)I_WindowCursor());   // [Doruk-Aksoy] a script UI mode's pointer, else the class cursor
 		}
 		else
 		{
@@ -270,7 +271,9 @@ void I_CheckNativeMouse(bool preferNative)
 	in.menuOpen = (menuactive == MENU_On || menuactive == MENU_OnNoPause);
 	in.menuWaitKey = (menuactive == MENU_WaitKey);
 	in.captureInGame = CaptureMode_InGame();
-	in.guiCapture = GUICapture != 0;
+	// [Doruk-Aksoy] A script's UI mode holds the mouse unless it asked for the cursor.
+	in.guiCapture = zx::keyinput::NativeMouseGui(GUICapture != 0);
+	in.scriptCursor = zx::keyinput::WantsCursor();
 	in.paused = paused != 0;
 	in.demoPlayback = demoplayback;
 	in.inputLocked = MCP_InputLocked();

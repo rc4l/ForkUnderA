@@ -254,6 +254,9 @@ int main (int argc, char **argv)
 	seteuid (getuid ());
     std::set_new_handler (NewFailure);
 
+	// [rc4l] A write to a socket whose peer hung up fails with EPIPE instead of ending the process, as a browser closing its tab mid-download would.
+	signal (SIGPIPE, SIG_IGN);
+
 #if defined(__MACH__) && !defined(NOASM)
 	unprotect_rtext();
 #endif

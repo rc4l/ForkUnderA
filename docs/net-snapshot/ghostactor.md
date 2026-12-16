@@ -182,8 +182,9 @@ rather than the previous frame's:
    looks](#told-looks)), effects, the misc bits, a player mirror's crouch (its legacy pawn's
    standing height, `FullHeight`, by the wire's factor), the property set the wire last named,
    and the client's own rocket-trail choice.
-9. Sweeps the mirrors whose ghost has left, keeping the legacy copy hidden, and moves pending point
-   sounds onto mirrors that now exist.
+9. Sweeps the mirrors whose ghost has left, keeping the legacy copy hidden, calls the hook
+   features/sticky installs (`SetMirrorsPosed`), which puts each client's own stuck actor on its
+   host's pose as this fill draws it, and moves pending point sounds onto mirrors that now exist.
 10. Every `fua_snap_stats` seconds, prints the `[snap]` report and clears its counts; with it at 0
     (the default) the report still runs every 5 s to clear them, printing nothing, so one turned on
     later covers its own window.
@@ -938,7 +939,8 @@ Twenty-one files call this header:
   `SpawnPuffNoNetID`.
 - `features/sticky/sticky.cpp`: `ActorForNetID` for a stuck actor's host, so a client keeps it on the
   host's legacy actor or, without one, its mirror, and `SetMirrorPose` to pose a stuck mirror (each a
-  `[MGOOOOOO]` line).
+  `[MGOOOOOO]` line); `MirrorForNetID` for the mirror a hidden host is drawn as, and `SetMirrorsPosed`
+  to follow it (`[Doruk-Aksoy]` lines).
 - `p_setup.cpp`: `LevelUnloaded` in `P_FreeLevelData`.
 - `features/decorate-uzdoom/footsteps.cpp`: `DrawnPlayerActor` in `MakeFootsteps`, for a player's
   speed and floor contact, which at level 3 only the mirror holds.

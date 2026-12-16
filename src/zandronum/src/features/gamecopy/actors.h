@@ -52,6 +52,8 @@ int CopyLevel();
 unsigned FillCount();
 // [Doruk-Aksoy] The records of the last fill whose model reaches past their radius, in record order.
 const int *WideActors(int &count);
+// [Doruk-Aksoy] The records of the last fill whose model reaches at all (ComputeReachIsSome), extra records included, in record order.
+const int *ReachingActors(int &count);
 // [rc4l] The first record in a sector's actor list, as its thinglist orders them, -1 for none.
 int FirstActorIn(const sector_t *sector);
 // [rc4l] The record of the sky viewpoint a sector's floor or ceiling shows, as GetSkyBox finds it, -1 for none.

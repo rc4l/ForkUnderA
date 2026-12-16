@@ -3,6 +3,7 @@
 #ifndef __RESFILE_H
 #define __RESFILE_H
 
+#include <vector>
 #include "files.h"
 
 class FResourceFile;
@@ -46,6 +47,8 @@ struct FResourceLump
 	virtual int GetIndexNum() const { return 0; }
 	// [Doruk-Aksoy] The lump's first `len` bytes (at most its size) unpacked alone into buffer, or -1 where that saves nothing over caching it whole.
 	virtual long ReadPrefix(void *buffer, long len) { return -1; }
+	// [Doruk-Aksoy] features/lump-ahead: the lump's first `len` bytes (all of it when negative) read through `reader`, a separate handle on its archive, so a pool thread may read it; false where only the archive's own reader can.
+	virtual bool ReadThrough(FileReader &reader, std::vector<unsigned char> &out, long len) { return false; }
 	void LumpNameSetup(FString iname);
 	void CheckEmbedded();
 
@@ -85,6 +88,8 @@ public:
 	static FResourceFile *OpenDirectory(const char *filename, bool quiet = false);
 	virtual ~FResourceFile();
 	FileReader *GetReader() const { return Reader; }
+	// [Doruk-Aksoy] features/lump-ahead: a new handle on the archive's file for ReadThrough, which the caller deletes; NULL where its reader is not a whole file on disk.
+	FileReader *OpenSeparateReader() const;
 	DWORD LumpCount() const { return NumLumps; }
 	DWORD GetFirstLump() const { return FirstLump; }
 	void SetFirstLump(DWORD f) { FirstLump = f; }

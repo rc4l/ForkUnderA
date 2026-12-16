@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Doruk-Aksoy
 //
-// [Doruk-Aksoy] The loading screen shown while joining a server: which stage it is at, what it says, how full the bar is, and where things go.
+// [Doruk-Aksoy] The loading screen shown while joining a server: which stage it is at, what it says and how full the bar is.
 #ifndef ZX_JOINSCREEN_COMPUTE_H
 #define ZX_JOINSCREEN_COMPUTE_H
 
 #include <string>
-#include <vector>
 
 namespace zx
 {
@@ -52,31 +51,6 @@ std::string ComputeJoinStatus(JoinStage stage, const std::string &serverName);
 
 // [Doruk-Aksoy] The shown fill moving toward the target, so stage jumps glide and the bar never runs backwards.
 float ComputeJoinProgressStep(float shown, float target, int elapsedMs);
-
-// [Doruk-Aksoy] Screen rows and the bar's rectangle, in pixels, for a screen and a scaled text line height.
-struct JoinScreenLayout
-{
-	int bandY, bandH;
-	int titleY;
-	int statusY;
-	int barX, barY, barW, barH;
-	int hintY;
-};
-
-JoinScreenLayout ComputeJoinScreenLayout(int screenW, int screenH, int lineH);
-
-// [Doruk-Aksoy] Whether text on a band of this colour should be dark, since STARTUPCOLORS backgrounds run from black to near white.
-bool ComputeJoinTextIsDark(int r, int g, int b);
-
-// [Doruk-Aksoy] A font colour range by its id, and the colour it reads as.
-struct JoinTextColor
-{
-	int id;
-	int r, g, b;
-};
-
-// [Doruk-Aksoy] The range nearest the title's STARTUPCOLORS colour, since a solid overlay flattens the font's shading into a stencil; `fallback` with none to pick.
-int ComputeJoinTitleColor(const std::vector<JoinTextColor> &choices, int r, int g, int b, int fallback);
 
 } // namespace zx
 

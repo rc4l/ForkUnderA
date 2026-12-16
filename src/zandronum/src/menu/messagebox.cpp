@@ -45,7 +45,7 @@
 #include "c_dispatch.h"
 #include "g_game.h"
 #include "i_system.h"                                       // [rc4l] I_OpenURL
-#include "gitinfo.h"                                        // [rc4l] GIT_DESCRIPTION for the version diff
+#include "version.h"                                        // [rc4l] GetFuaVersionTag for the version diff
 #include "v_palette.h"                                      // [rc4l] PalEntry for the prompt panel
 #include "features/updater/computation/openurl_compute.h"   // [rc4l] zx::IsOpenableURL scheme gate
 #include "features/message-box/computation/messagebox_compute.h"   // [Doruk-Aksoy] the pointer on a Yes/No prompt
@@ -940,12 +940,9 @@ void M_ConfirmDownloadRelease(const char *tag)
 	}
 
 	// Caption compares the running build to the offered release, e.g. "v0.1.18  ->  v0.1.19".
-	// GIT_DESCRIPTION is a git-describe like "v0.1.18-37-g..." (Zandronum's GetGitDescription() returns
-	// the hg hash instead, so use the macro release.yml versions from); show just its clean tag.
-	char current[64];
+	// [rc4l] GetFuaVersionTag keeps the hyphens of an experimental series name, as in v0.3.2.cross-play.0, which a cut at the first one lost.
 	FString caption = "A new FUA version is available!";
-	if (zx::ExtractVersionTag(GIT_DESCRIPTION, current, sizeof current))
-		caption.AppendFormat("\n%s  ->  %s", current, tag);
+	caption.AppendFormat("\n%s  ->  %s", GetFuaVersionTag(), tag);
 
 	M_StartOpenURLMenu(url, caption.GetChars(), "This will open a link in your web browser.");
 }

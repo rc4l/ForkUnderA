@@ -51,6 +51,9 @@ void ComputeActorReach(const ModelReach &r, float scaleX, float scaleY, float &f
 // [Doruk-Aksoy] Whether an actor reaches past its radius, so the sectors its centre is in no longer say where it is seen from.
 bool ComputeReachIsWide(float footprint, float radius);
 
+// [Doruk-Aksoy] Whether an actor's full reach is anything at all (a model or a RenderRadius), which a wide model's light list asks first.
+bool ComputeReachIsSome(float full);
+
 // [Doruk-Aksoy] An axis-aligned box on the map, in map units.
 struct Box
 {

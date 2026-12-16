@@ -37,4 +37,9 @@ bool ComputeMipsNeedRenderTarget(BackendApi api)
 	return api != kBackendApiD3D12;
 }
 
+unsigned ComputeD3D12TextureHeapSize(bool placed)
+{
+	return placed ? 64u << 20 : 0u;
+}
+
 }} // namespace zx::hwrender

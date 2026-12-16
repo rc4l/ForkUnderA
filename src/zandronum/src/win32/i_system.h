@@ -128,6 +128,9 @@ void popterm ();
 class FTexture;
 bool I_SetCursor(FTexture *cursor);
 
+// [Doruk-Aksoy] The cursor the window shows over its client area (an HCURSOR): a script UI mode's while it has one, else the class cursor vid_cursor set.
+void *I_WindowCursor();
+
 // Repaint the pre-game console
 void I_PaintConsole (void);
 

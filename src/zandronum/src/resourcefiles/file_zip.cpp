@@ -33,6 +33,8 @@
 **
 */
 
+#include <cstddef>
+#include <cstring>
 #include "resourcefile.h"
 #include "cmdlib.h"
 #include "templates.h"
@@ -42,6 +44,7 @@
 #include "i_system.h"
 #include "ancientzip.h"
 #include "features/zip-duplicates/computation/zipduplicates_compute.h"   // [Doruk-Aksoy] ComputeRepeatInRun
+#include "features/lump-ahead/computation/lumpahead_compute.h"   // [Doruk-Aksoy] FZipLump::ReadThrough
 
 #define BUFREADCOMMENT (0x400)
 
@@ -119,6 +122,7 @@ struct FZipLump : public FResourceLump
 	virtual FileReader *GetReader();
 	virtual int FillCache();
 	virtual long ReadPrefix(void *buffer, long len);
+	virtual bool ReadThrough(FileReader &reader, std::vector<unsigned char> &out, long len);
 
 private:
 	void SetLumpAddress();
@@ -378,6 +382,33 @@ long FZipLump::ReadPrefix(void *buffer, long len)
 	Owner->Reader->Seek(Position, SEEK_SET);
 	FileReaderZ frz(*Owner->Reader, true);
 	return frz.Read(buffer, MIN<long>(len, LumpSize));
+}
+
+// [Doruk-Aksoy] features/lump-ahead: the local header is read through `reader` too and this lump left unchanged, so pool threads touch nothing shared.
+bool FZipLump::ReadThrough(FileReader &reader, std::vector<unsigned char> &out, long len)
+{
+	if (!zx::lumpahead::ComputeAheadReadable(Method, GPFlags)) return false;
+	const long want = zx::lumpahead::ComputeAheadLength(len, LumpSize);
+	// [Doruk-Aksoy] An empty lump is left to the archive's reader, which opens it as before.
+	if (want == 0) return false;
+	out.resize((size_t)want);
+	if (Cache != NULL)
+	{
+		memcpy(out.data(), Cache, (size_t)want);
+		return true;
+	}
+	long pos = Position;
+	if (Flags & LUMPFZIP_NEEDFILESTART)
+	{
+		FZipLocalFileHeader localHeader;
+		reader.Seek(Position, SEEK_SET);
+		if (reader.Read(&localHeader, sizeof(localHeader)) != (long)sizeof(localHeader)) return false;
+		pos = zx::lumpahead::ComputeZipDataStart(Position, (long)sizeof(localHeader), LittleShort(localHeader.NameLength), LittleShort(localHeader.ExtraLength));
+	}
+	reader.Seek(pos, SEEK_SET);
+	if (Method == METHOD_STORED) return reader.Read(out.data(), want) == want;
+	FileReaderZ frz(reader, true);
+	return frz.Read(out.data(), want) == want;
 }
 
 //==========================================================================

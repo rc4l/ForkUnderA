@@ -4784,6 +4784,14 @@ void zx::netsnapshot::SetMirrorPose(MirrorPoseFn pose)
 	g_mirrorPose = pose;
 }
 
+// [Doruk-Aksoy] Who moves what rides a mirror once every mirror is posed (SetMirrorsPosed).
+static zx::netsnapshot::MirrorsPosedFn g_mirrorsPosed = NULL;
+
+void zx::netsnapshot::SetMirrorsPosed(MirrorsPosedFn posed)
+{
+	g_mirrorsPosed = posed;
+}
+
 // [Kaori-Chani] A kept mirror's new tic: its yaw, roll, pitch, scale and alpha start where the last
 // tic was shown, then the roll and scale told since become current.
 static void ghost_StartShownTic(unsigned int id, AActor* pMirror)
@@ -6187,6 +6195,10 @@ void zx::netsnapshot::GhostFrame()
 		g_ghostNearMax = nNear;
 	if (nRelink > g_ghostRelinkMax)
 		g_ghostRelinkMax = nRelink;
+
+	// [Doruk-Aksoy] Every mirror is posed now, so what rides one moves onto the pose this fill draws.
+	if (g_mirrorsPosed != NULL)
+		g_mirrorsPosed();
 
 	// After this frame's mirrors exist, so a sound finds the one just created.
 	ghost_AttachPointSounds();

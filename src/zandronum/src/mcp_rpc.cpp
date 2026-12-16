@@ -87,7 +87,7 @@ void MCP_Bridge_SendJson( const char *json );
 // [rc4l] From mcp_bridge.cpp, the line answering the request being dispatched, sent to its client alone.
 void MCP_Bridge_Reply( const char *json );
 // From mcp_event.cpp -- post a synthetic input event.
-void MCP_PostInputEvent( int type, int subtype, int data1, int data2 );
+void MCP_PostInputEvent( int type, int subtype, int data1, int data2, int data3 );
 
 extern DWORD rngseed; // m_random.h: the base seed all RNGs derive from
 
@@ -1094,12 +1094,14 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 	}
 	else if ( cmd == "input.event" )
 	{
-		long ev = 0, sub = 0, d1 = 0, d2 = 0;
+		long ev = 0, sub = 0, d1 = 0, d2 = 0, d3 = 0;
 		GetInt( args, "evtype", ev );
 		GetInt( args, "subtype", sub );
 		GetInt( args, "data1", d1 );
 		GetInt( args, "data2", d2 );
-		MCP_PostInputEvent( (int)ev, (int)sub, (int)d1, (int)d2 );
+		// [Doruk-Aksoy] A GUI event's GKM_ modifier bits, so tests can send a Ctrl or Alt click.
+		GetInt( args, "data3", d3 );
+		MCP_PostInputEvent( (int)ev, (int)sub, (int)d1, (int)d2, (int)d3 );
 		SendOk( id, "{\"posted\":true}" );
 	}
 	else if ( cmd == "input.axis" )

@@ -149,9 +149,24 @@ Statically linked into the client and server, as the network packet codec:
   zstd            BSD-3-clause        https://github.com/facebook/zstd
                   (v1.5.7, vendored as its official single-file library in deps/zstd)
 
-Their licence texts are in deps/DiligentCore and its ThirdParty directory, and
-zstd's in deps/zstd/LICENSE, in the source published under SOURCE CODE above. Apache-2.0 is compatible with this
-project's GPL-3.0-or-later.
+Statically linked into the client, server and server registry, for browser
+players' WebRTC (the browser build links datachannel-wasm in their place):
+
+  libdatachannel  MPL-2.0             https://github.com/paullouisageneau/libdatachannel
+  libjuice        MPL-2.0             https://github.com/paullouisageneau/libjuice
+  usrsctp         BSD-3-clause        https://github.com/sctplab/usrsctp
+  plog            MIT                 https://github.com/SergiusTheBest/plog
+  datachannel-wasm MIT                https://github.com/paullouisageneau/datachannel-wasm
+
+The browser build also links OpenSSL 3.x (Apache-2.0, above) compiled to
+WebAssembly by tools/web/openssl.sh.
+
+Their licence texts are in deps/DiligentCore and its ThirdParty directory,
+zstd's in deps/zstd/LICENSE, and the WebRTC libraries' in deps/libdatachannel,
+its deps directory and deps/datachannel-wasm, in the source published under
+SOURCE CODE above. Apache-2.0 is compatible with this project's
+GPL-3.0-or-later, and so is MPL-2.0, whose files stay under MPL-2.0 unmodified
+in deps/.
 
 The LGPL components are dynamically linked and shipped unmodified, so they may
 be replaced by the user with compatible builds of their own, as the LGPL

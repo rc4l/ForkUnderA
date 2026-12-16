@@ -1753,12 +1753,16 @@ void PrewarmUserPipelines()
 		zx::hwrender::DgReport("vulkan: %d GLDEFS shader pipelines made ahead in %.0f ms, %d queued\n", (int)(g_userPSOs.made.size() - before), clock.TimeMS(), (int)g_userQueued.size());
 }
 
+// [Doruk-Aksoy] Vulkan shaders whose SPIR-V a frame writes to disk, a few files each so the first launch's frames are not held.
+static const int kSpirvKeptPerFrame = 4;
+
 void StepUserPrewarm()
 {
 	// [Doruk-Aksoy] Made on the pool while frames go on, so none is one a frame waited on.
 	NoteMadeAhead(true);
 	if (GLHelpersActive() && StepGLHelpers(kGLCompilesPerFrame)) ReleaseGLHelpers();
 	StepHlslWorkers();
+	KeepSettledSpirv(kSpirvKeptPerFrame);
 	if (!g_userPrograms.made.empty() && PollUserPrograms()) FinishUserPrograms();
 	if (!g_userQueued.empty())
 		ComputeStepQueuedPipelines(g_userPSOs, g_userQueued, kUserPrewarmInFlight, UserProgramsInFor,

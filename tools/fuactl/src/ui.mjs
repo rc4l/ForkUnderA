@@ -1,6 +1,6 @@
 // UI interaction: keyboard navigation, mouse click/move/drag/wheel, text entry, and screenshot —
 // ported from the old ZandronumMCP so the native system has full parity. Menus consume EV_GUI_Event
-// (not raw key events); the bridge's input.event RPC carries {evtype,subtype,data1,data2} exactly.
+// (not raw key events); the bridge's input.event RPC carries {evtype,subtype,data1,data2,data3} exactly (data3 a GUI event's GKM_ modifier bits).
 //
 // CRITICAL: every key DOWN must be paired with its UP. M_Responder latches a key on the way down and
 // M_Ticker auto-repeats whatever stays latched, so a down without its release walks the whole menu.

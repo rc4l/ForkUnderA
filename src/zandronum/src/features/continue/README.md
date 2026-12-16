@@ -43,7 +43,7 @@ A Server record is checked by asking the server, through the browser's own query
 would have sent. No answer within four seconds is `Gone`; a different PWAD list is `WadsDiffer`.
 
 `BROWSER_GetListIDByAddress` is exported for this. Scanning `BROWSER_GetAddress` instead does not
-work and looks like it does: it answers with a cleared dummy for any slot that is not `AS_ACTIVE`,
+work and looks like it does: it answers with a cleared dummy for any slot that holds no reply,
 so a server that has been asked and not yet answered — or that never will — is invisible to that
 scan by construction, and the probe silently never settles.
 

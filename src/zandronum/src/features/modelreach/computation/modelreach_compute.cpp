@@ -94,6 +94,11 @@ bool ComputeReachIsWide(float footprint, float radius)
 	return footprint > radius;
 }
 
+bool ComputeReachIsSome(float full)
+{
+	return full > 0.f;
+}
+
 Box ComputeFootprintBox(double prevX, double prevY, double x, double y, double reach)
 {
 	const Box b = { std::min(prevX, x) - reach, std::min(prevY, y) - reach, std::max(prevX, x) + reach, std::max(prevY, y) + reach };

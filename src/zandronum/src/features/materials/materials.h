@@ -146,27 +146,48 @@ bool MaterialCorners(MaterialRef m, float &ul, float &vt, float &ur, float &vb);
 // [rc4l] RGBA pixels under a palette index from MaterialTranslation, edge-smoothed where GL's upload smooths them; the caller deletes[] them, NULL when there are none.
 unsigned char *MaterialPixels(MaterialRef m, int translation, int &width, int &height);
 
+// [Doruk-Aksoy] One material's pixels under a translation from MaterialTranslation, as MaterialPixelsMany makes them.
+struct PixelsAsk
+{
+	MaterialRef material = NULL;
+	int translation = 0;
+	unsigned char *pixels = NULL;
+	int width = 0, height = 0;
+};
+
+// [Doruk-Aksoy] Each ask's pixels as MaterialPixels makes them in turn, those of pictures DecodeTexturesAhead decoded made on the calling thread's pool.
+void MaterialPixelsMany(PixelsAsk *asks, size_t count);
+
 // [Doruk-Aksoy] The texture whose pixels a material of texture would copy, as FMaterial picks it; NULL for none.
 const void *TexturePixelSource(const void *texture, bool expand);
 
 // [Doruk-Aksoy] The texture whose pixels MaterialPixels copies for m; NULL for none.
 const void *MaterialPixelSource(MaterialRef m);
 
-// [Doruk-Aksoy] From the start of textures (FTexture pointers, NULL skipped), as many as fit budget bytes of pixels have their files read here and decoded on the calling thread's pool for their next true-colour copy under that translation; returns how many, at least one when count is not 0.
+// [Doruk-Aksoy] From the start of textures (FTexture pointers, NULL skipped), as many as fit budget bytes of pixels have their files read here and decoded on the calling thread's pool for their true-colour copies under that translation until the matching DropTexturesAhead, a picture an open window holds already left as it is; returns how many, at least one when count is not 0.
 size_t DecodeTexturesAhead(const void *const *textures, const int *translations, size_t count, size_t budget);
 
-// [Doruk-Aksoy] Frees what DecodeTexturesAhead decoded and no copy took.
+// [Doruk-Aksoy] Frees what the innermost open DecodeTexturesAhead decoded.
 void DropTexturesAhead();
 
-// [Doruk-Aksoy] body(i) for each i in [0, count), each window of textures decoded ahead before its bodies run and dropped after them.
-template <class F> void ForEachDecodedAhead(const void *const *textures, const int *translations, size_t count, size_t budget, F &&body)
+// [Doruk-Aksoy] body(begin, end) for each window of [0, count) whose textures are decoded ahead before it runs and dropped after.
+template <class F> void ForEachWindowDecodedAhead(const void *const *textures, const int *translations, size_t count, size_t budget, F &&body)
 {
 	for (size_t i = 0; i < count;)
 	{
 		const size_t window = DecodeTexturesAhead(textures + i, translations + i, count - i, budget);
-		for (const size_t stop = i + window; i < stop; i++) body(i);
+		body(i, i + window);
+		i += window;
 		DropTexturesAhead();
 	}
+}
+
+// [Doruk-Aksoy] body(i) for each i in [0, count), as ForEachWindowDecodedAhead's windows hold them.
+template <class F> void ForEachDecodedAhead(const void *const *textures, const int *translations, size_t count, size_t budget, F &&body)
+{
+	ForEachWindowDecodedAhead(textures, translations, count, budget, [&](size_t begin, size_t end) {
+		for (size_t i = begin; i < end; i++) body(i);
+	});
 }
 
 struct ReferencePalette;

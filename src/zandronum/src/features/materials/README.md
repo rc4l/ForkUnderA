@@ -22,6 +22,7 @@ warp, palette), which the backend reads from here.
   texels (`ComputeUsesPartialTranslation`, `ComputePartialTranslation`), or with `fua_translationpalette` each
   texel's entry in the mod's palette (`ComputeReferencePalette`, `ComputeReferenceEntry`), the entries a translation changes
   (`ComputeChangedEntries`) and the texels (`ComputeReferenceTranslation`).
+- `computation/hirestex_compute`: the folder an external hires name pattern searches (`ComputeHiresFolder`).
 - `computation/texcoord_compute`: `FTexCoordInfo` and how a wall's texture coordinates scale on a
   material (`ComputeTexCoordInfo`).
 - `spriteframe.h/.cpp`: a sprite frame's texture for a rotation and whether it is drawn mirrored
@@ -46,12 +47,23 @@ and `CreateTranslationPalette`, and the backend's sky reads a GLDEFS sky box's f
 `MaterialIfMade` answers without making a material, so a worker thread may ask; the sprite batch hands a
 sprite whose material is not made yet back to the main thread.
 
+A level's precache makes its materials a window at a time (`ForEachWindowDecodedAhead`): a picture `DecodeTexturesAhead`
+decoded is kept until its window is dropped, so a sprite's trim and its pixels read one decode, and a window opened
+inside another decodes only what the outer one does not hold. `MaterialPixelsMany` makes a window's pixels: a decoded
+picture neither complex nor translated, with no hires replacement, is copied on the job pool (`ComputeCopiesBeside`),
+at most one copy of a texture at once (`ComputePooledCopies`), and the rest follow on the main thread in their order.
+Before them the hires lookups first copies make (`FTexturePixels::LookUpHires`, kept in order by `TakeHires`) are
+searched on the pool, each external folder checked once (`PrepareHiresLookup`, `ComputeHiresFolder`), and
+`gl_PrepareUpsampling` makes the `r_texture_hqresize` scaler's tables. The dev-mode `fua_pooled_pixels 0` makes every
+one on the main thread, for timing a level start against.
+
 It also keeps glstuff's square (plain white `glsquare.png`), round and smooth particle pictures and the mirror sheen
 (`ParticleTexture`, `MirrorSheenTexture`).
 
 ## In-engine hooks
 
-- `textures/textures.h`: `gl_info.SystemTexture` holds `FTexturePixels`.
+- `textures/textures.h`: `gl_info.SystemTexture` holds `FTexturePixels`; `FTexture::DecodedAhead` (a PNG's in
+  `textures/pngtexture.cpp`) says a copy reads no file.
 - `win32/win32video_backend.cpp`, `posix/sdl/sdlvideo.cpp`: `FMaterial::FlushAll` on a mode change.
 - `gi.h`, `gi.cpp`, `g_mapinfo.cpp`: GAMEINFO's `fua_partialtranslations` (`gameinfo.fua_partialTranslations`), which
   `FTexturePixels::CreateTexBuffer` and `DecodeTexturesAhead` read: a translated true-colour picture keeps its own

@@ -1,23 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 rc4l
 //
-// [rc4l] The answers an offline build (ZX_ONLINE off) gives where shared code calls into the features that reach other machines: no servers, no host, no account, no download, no update.
+// [rc4l] The answers an offline build (ZX_ONLINE off) gives where shared code calls into the features that reach other machines: no servers, no account, no download; hoststubs.cpp answers for hosting and the rest a browser cannot do either.
 
 #include "features/server-browser/browser.h"
 #include "features/server-browser/zx_joinserver.h"
 #include "features/server-browser/zx_menuchrome.h"
 #include "features/identity/zx_identity.h"
 #include "features/identity/zx_identitynet.h"
-#include "features/server-hosting/zx_hosting.h"
-#include "features/server-hosting/zx_hostwatchdog.h"
-#include "features/server-hosting/zx_punchclient.h"
-#include "features/server-hosting/zx_reachprobe.h"
-#include "features/port-mapping/zx_portmap.h"
 #include "features/addon-catalogue/zx_catalogue.h"
 #include "features/net/zx_resolve.h"
 #include "features/wad-download/zx_waddownload.h"
-#include "features/wad-serve/zx_wadserve.h"
-#include "features/updater/zx_updater.h"
+#include "features/net-webrtc/zx_webrtc.h"
 #include "menu/menu.h"
 #include "m_misc.h"
 #include "v_video.h"
@@ -57,7 +51,6 @@ bool SERVER_FuaAuthReadHello( ULONG, BYTESTREAM_s * ) { return false; }
 void SERVER_FuaAuthWriteChallenge( ULONG, BYTESTREAM_s * ) {}
 bool SERVER_FuaAuthReadProof( ULONG, BYTESTREAM_s * ) { return false; }
 void SERVER_FuaAuthClearChallenge( ULONG ) {}
-void SERVER_FUA_AnnounceReadyOnce( void ) {}
 
 namespace zx {
 
@@ -69,29 +62,10 @@ bool Identity_InitServer( const char * ) { return false; }
 bool Identity_SwitchToSpare( void ) { return false; }
 std::string Identity_ServerRegistryId( int ) { return std::string( ); }
 
-// [rc4l] Hosting never starts, so there is no host to ask about.
-bool HostStart( const HostConfig & ) { Printf( "This build plays offline, so it cannot host a game.\n" ); return false; }
-void HostStop( void ) {}
-void HostTick( void ) {}
-void HostShutdown( void ) {}
-HostState HostCurrentState( void ) { return HostState::Idle; }
-bool HostIsActive( void ) { return false; }
-unsigned HostGeneration( void ) { return 0; }
-bool HostTakeReadyEdge( void ) { return false; }
-FString HostConnectAddress( void ) { return FString( ); }
-const char *HostRconSecret( void ) { return ""; }
-bool HostOwnsAddress( const FString & ) { return false; }
-void HostChildEcho( const char * ) {}
-void HostChildAnnounceReachable( void ) {}
-void HostWatchdogInit( void ) {}
-void SetHostingListener( HostingListener ) {}
-bool PunchRequestFor( const NETADDRESS_s &, bool ) { return false; }
-void PunchCookieArrived( const char * ) {}
-void PunchResultArrived( int ) {}
-void ReachProbeCookieArrived( const char * ) {}
-void ReachProbeSetPublicIp( const char * ) {}
-void PortMapShutdown( void ) {}
+// [rc4l] No catalogue check, since nothing it offers can be hosted.
 void CatalogueCheckAtStartup( void ) {}
+
+// [rc4l] No name looked up, with no network to ask.
 bool ResolveHostV6( const char *, NETADDRESS_s & ) { return false; }
 
 // [rc4l] Joining a server from the browser, which an offline build never does.
@@ -115,21 +89,17 @@ void MergeShippedDownloadSites( ) {}
 FString FindLocalCopy( const char *, const char * ) { return FString( ); }
 } // namespace waddownload
 
-namespace wadserve {
-int Port( ) { return 0; }
-bool PrefersMirrors( ) { return false; }
+// [rc4l] Browser players: none to reach, and nothing to answer.
+namespace webrtc {
+bool CarriesEverything( ) { return false; }
+bool IsPeer( const NETADDRESS_s & ) { return false; }
+bool Send( const NETADDRESS_s &, const unsigned char *, int ) { return false; }
+void HandleOffer( uint32_t, const char *, const NETADDRESS_s & ) {}
 void Tick( ) {}
-} // namespace wadserve
-
-// [rc4l] The menu's Check for updates row, shown off and greyed out, since there is nothing to check and a browser's page is its own update.
-CVAR( Bool, cl_fua_update_notify, false, CVAR_NOSET )
-CVAR( Bool, cl_fua_update_choosable, false, CVAR_NOSET )
-
-namespace updater {
-bool IsAvailable( ) { return false; }
-const char *Tag( ) { return ""; }
-void Tick( ) {}
-} // namespace updater
+void Leave( const NETADDRESS_s & ) {}
+bool AcceptsBrowsers( ) { return false; }
+void Shutdown( ) {}
+} // namespace webrtc
 
 } // namespace zx
 

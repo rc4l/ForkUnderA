@@ -69,6 +69,9 @@
 #include "features/hwrender/backendonly.h"                         // [rc4l] CreateBackendFrameBuffer
 #include "cocoafb.h"
 #include "features/frame/framedriver.h"   // [rc4l] CreateLaunchRenderer
+#include "features/acs-keyinput/uicursor.h"   // [Doruk-Aksoy] a script UI mode's pointer
+#include <cstddef>
+#include <cstdint>
 
 // [rc4l] video-scale: client size vs render size (v_video.cpp).
 extern int zx_pendingClientWidth, zx_pendingClientHeight;
@@ -1170,6 +1173,9 @@ CCMD(vid_currentmode)
 // ---------------------------------------------------------------------------
 
 
+// [Doruk-Aksoy] The pointer vid_cursor set (nil for the arrow), which a script UI mode's own hands back to.
+static NSCursor* EngineCursor = nil;
+
 bool I_SetCursor(FTexture* cursorpic)
 {
 	NSAutoreleasePool* pool = [[NSAutoreleasePool alloc] init];
@@ -1224,11 +1230,62 @@ bool I_SetCursor(FTexture* cursorpic)
 										 hotSpot:NSMakePoint(0.0f, 0.0f)];
 	}
 	
+	EngineCursor = cursor;
 	CocoaVideo::SetCursor(cursor);
 	
 	[pool release];
 	
 	return true;
+}
+
+// [Doruk-Aksoy] features/acs-keyinput: a script UI mode's pointer, an NSCursor of any size up to the cap, built as I_SetCursor builds vid_cursor's.
+void* I_CreateUiCursor(const uint8_t* bgra, int width, int height, int hotX, int hotY)
+{
+	NSAutoreleasePool* pool = [[NSAutoreleasePool alloc] init];
+	const NSInteger pitch = width * 4;
+
+	NSBitmapImageRep* bitmapImageRep = [NSBitmapImageRep alloc];
+	[bitmapImageRep initWithBitmapDataPlanes:NULL
+								  pixelsWide:width
+								  pixelsHigh:height
+							   bitsPerSample:8
+							 samplesPerPixel:4
+									hasAlpha:YES
+									isPlanar:NO
+							  colorSpaceName:NSDeviceRGBColorSpace
+								 bytesPerRow:pitch
+								bitsPerPixel:0];
+
+	// [Doruk-Aksoy] RGBA from the BGRA given.
+	BYTE* buffer = [bitmapImageRep bitmapData];
+	for (size_t i = 0; i < size_t(width) * size_t(height); ++i)
+	{
+		buffer[i * 4    ] = bgra[i * 4 + 2];
+		buffer[i * 4 + 1] = bgra[i * 4 + 1];
+		buffer[i * 4 + 2] = bgra[i * 4    ];
+		buffer[i * 4 + 3] = bgra[i * 4 + 3];
+	}
+
+	NSData* imageData = [bitmapImageRep representationUsingType:NSPNGFileType
+													 properties:[NSDictionary dictionary]];
+	NSImage* cursorImage = [[NSImage alloc] initWithData:imageData];
+	NSCursor* cursor = [[NSCursor alloc] initWithImage:cursorImage
+											   hotSpot:NSMakePoint(hotX, hotY)];
+	[cursorImage release];
+	[bitmapImageRep release];
+
+	[pool release];
+	return cursor;
+}
+
+void I_DestroyUiCursor(void* cursor)
+{
+	[static_cast<NSCursor*>(cursor) release];
+}
+
+void I_ShowUiCursor(void* cursor)
+{
+	CocoaVideo::SetCursor(nil != cursor ? static_cast<NSCursor*>(cursor) : EngineCursor);
 }
 
 
