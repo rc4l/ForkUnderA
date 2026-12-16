@@ -107,26 +107,42 @@ static const std::vector<std::string> &LayerBindingNames()
 	return names;
 }
 
+static_assert(zx::hwrender::kLayerRowCustom == zx::hwshaders::kLayerCustom && zx::hwrender::kLayerRowEntries == zx::hwshaders::kLayerCount,
+	"a layer row's Texture half is features/hwshaders' kLayerCustom..kLayerCount");
+static_assert(zx::hwrender::kActorLayerRows == zx::actormaterials::kMaxActorMaterials, "a layer row for every fua_Material");
+
+// [Doruk-Aksoy] fua_Material actorMaterial's Texture lines as materials, in order, and how many it has.
+static int ActorLayers(int actorMaterial, const void *(&out)[zx::hwrender::kLayerRowEntries - zx::hwrender::kLayerRowCustom])
+{
+	const int count = std::min(zx::hwshaders::ActorMaterialTextureCount(actorMaterial), zx::hwrender::kLayerRowEntries - zx::hwrender::kLayerRowCustom);
+	for (int i = 0; i < count; i++) out[i] = zx::materials::ActorMaterialLayer(actorMaterial, i);
+	return count;
+}
+
 // [Doruk-Aksoy] Each layer a GLDEFS material reads by row entry, NULL where it has none; false, with none, for a material without a GLDEFS shader.
-static bool GldefsLayers(const void *material, const void *(&layers)[zx::hwrender::kLayerRowEntries])
+// [Doruk-Aksoy] Drawn under a fua_Material with Texture lines (actorMaterial), those take the Texture layers in place of the material's own.
+static bool GldefsLayers(const void *material, const void *(&layers)[zx::hwrender::kLayerRowEntries], int actorMaterial = -1)
 {
 	for (const void *&l : layers) l = NULL;
 	int warp = 0, userShader = -1;
 	float speed = 0;
-	if (!zx::materials::MaterialShading(material, warp, userShader, speed) || userShader < 0) return false;
-	if (zx::materials::MaterialHasLayers(material))
+	const bool gldefs = zx::materials::MaterialShading(material, warp, userShader, speed) && userShader >= 0;
+	if (gldefs && zx::materials::MaterialHasLayers(material))
 		for (int k = 0; k < zx::hwrender::kLayerRowEntries; k++)
 			if (k != zx::hwrender::kLayerSpareEntry) layers[k] = zx::materials::MaterialLayer(material, k);
+	if (actorMaterial < 0) return gldefs;
+	const void *actor[zx::hwrender::kLayerRowEntries - zx::hwrender::kLayerRowCustom];
+	zx::hwrender::ComputeOverlayActorLayers(layers, actor, ActorLayers(actorMaterial, actor));
 	return true;
 }
 
 // [Doruk-Aksoy] Each distinct row of where a material's layers are bound with it (ComputeLayerPresenceRow), shared by every material it describes, so the many without layers share one; made once a level.
 static std::map<std::array<unsigned, zx::hwrender::kLayerRowWords>, Diligent::RefCntAutoPtr<Diligent::IBuffer>> g_layerRowBufs;
 
-static Diligent::IBuffer *LayerRowBuffer(const void *material)
+static Diligent::IBuffer *LayerRowBuffer(const void *material, int actorMaterial)
 {
 	const void *layers[zx::hwrender::kLayerRowEntries];
-	const bool gldefs = GldefsLayers(material, layers);
+	const bool gldefs = GldefsLayers(material, layers, actorMaterial);
 	bool present[zx::hwrender::kLayerRowEntries];
 	for (int k = 0; k < zx::hwrender::kLayerRowEntries; k++) present[k] = layers[k] != NULL;
 	unsigned row[zx::hwrender::kLayerRowWords];
@@ -146,13 +162,13 @@ static Diligent::IBuffer *LayerRowBuffer(const void *material)
 }
 
 // [Doruk-Aksoy] Where GL has no array, a GLDEFS material's layers and row are bound with it, black and absent where it has none.
-static void BindLayersWithMaterial(Diligent::IShaderResourceBinding *srb, const void *material)
+static void BindLayersWithMaterial(Diligent::IShaderResourceBinding *srb, const void *material, int actorMaterial)
 {
 	auto *rv = srb->GetVariableByName(Diligent::SHADER_TYPE_PIXEL, zx::hwrender::kLayerRowBlock);
 	if (rv == NULL) return;
-	if (Diligent::IBuffer *row = LayerRowBuffer(material)) rv->Set(row);
+	if (Diligent::IBuffer *row = LayerRowBuffer(material, actorMaterial)) rv->Set(row);
 	const void *layers[zx::hwrender::kLayerRowEntries];
-	GldefsLayers(material, layers);
+	GldefsLayers(material, layers, actorMaterial);
 	for (int k = 0; k < zx::hwrender::kLayerRowEntries; k++)
 	{
 		if (k == zx::hwrender::kLayerSpareEntry) continue;
@@ -163,12 +179,19 @@ static void BindLayersWithMaterial(Diligent::IShaderResourceBinding *srb, const 
 	}
 }
 
+// [Doruk-Aksoy] What a binding's key holds for the fua_Material whose Texture lines it binds, one identity each, NULL for none.
+static const void *ActorLayerIdentity(int actorMaterial)
+{
+	static const char identities[zx::actormaterials::kMaxActorMaterials] = {};
+	return actorMaterial >= 0 && actorMaterial < zx::actormaterials::kMaxActorMaterials ? &identities[actorMaterial] : NULL;
+}
+
 Diligent::IShaderResourceBinding *GetMaterialSRB(Diligent::IPipelineState *pso,
-	const void *material, int translation)
+	const void *material, int translation, int actorMaterial)
 {
 	if (!pso) return NULL;
 	translation = SlotKey(translation);
-	const zx::hwrender::BindingKey key = { material, pso, NULL, translation };
+	const zx::hwrender::BindingKey key = { material, pso, ActorLayerIdentity(actorMaterial), translation };
 	const auto found = g_matSRBs.find(key);
 	if (found != g_matSRBs.end()) return found->second;
 
@@ -210,7 +233,7 @@ Diligent::IShaderResourceBinding *GetMaterialSRB(Diligent::IPipelineState *pso,
 			Diligent::ITextureView *view = layer != NULL ? GetMaterialSRV(layer, 0) : GetBrightmapSRV(NULL);
 			if (view) v->Set(view);
 		}
-		BindLayersWithMaterial(srb, material);
+		BindLayersWithMaterial(srb, material, actorMaterial);
 	}
 	g_matSRBs.emplace(key, srb);
 	return srb;
@@ -288,8 +311,30 @@ static TArray<MatSlot> g_matSlotTable;
 static Diligent::RefCntAutoPtr<Diligent::IBuffer> g_slotRemapBuf;
 static std::vector<unsigned> g_slotRemap;
 // [Doruk-Aksoy] Per slot, its GLDEFS material's layer row (ComputeLayerRow), uploaded after the remap entries from the lowest word changed to past the highest.
+// [Doruk-Aksoy] Then a row per fua_Material (ComputeActorLayerRow).
 static std::vector<unsigned> g_layerRows;
 static unsigned g_layerDirtyLo = ~0u, g_layerDirtyHi = 0;
+
+// [Doruk-Aksoy] Every row, empty, and every word of them to upload.
+static void ClearLayerRows()
+{
+	g_layerRows.assign(zx::hwrender::ComputeSlotRemapWords() - zx::hwrender::ComputeLayerRowWord(0), 0u);
+	g_layerDirtyLo = 0;
+	g_layerDirtyHi = (unsigned)g_layerRows.size();
+}
+
+// [Doruk-Aksoy] Row `row` made of these layer slots and spare word, marked for upload when it changed.
+static void WriteLayerRow(int row, const int (&slots)[zx::hwrender::kLayerRowEntries], unsigned spare)
+{
+	if (g_layerRows.empty()) ClearLayerRows();
+	unsigned words[zx::hwrender::kLayerRowWords];
+	zx::hwrender::ComputeLayerRow(slots, spare, words);
+	const unsigned at = (unsigned)row * zx::hwrender::kLayerRowWords;
+	if (memcmp(&g_layerRows[at], words, sizeof(words)) == 0) return;
+	memcpy(&g_layerRows[at], words, sizeof(words));
+	if (at < g_layerDirtyLo) g_layerDirtyLo = at;
+	if (at + zx::hwrender::kLayerRowWords > g_layerDirtyHi) g_layerDirtyHi = at + zx::hwrender::kLayerRowWords;
+}
 static bool g_matSlotOverflow = false;
 // [Doruk-Aksoy] An overflow seen and not yet latched (LatchMaterialSlotOverflow), so a frame that overflows still draws with the array its pipelines carry.
 static bool g_matSlotOverflowSeen = false;
@@ -449,9 +494,7 @@ void ResetMaterialSlots()
 	g_matSlotOverflowSeen = false;
 	g_matSlotsDirty = true;
 	g_forceFill = true;
-	g_layerRows.assign((size_t)zx::hwrender::kMaxMaterialSlots * zx::hwrender::kLayerRowWords, 0u);
-	g_layerDirtyLo = 0;
-	g_layerDirtyHi = (unsigned)g_layerRows.size();
+	ClearLayerRows();
 }
 
 // [rc4l] What a slot holds: a material in its translation, or, under kBrightmapTranslation, that material's brightmap (black for none).
@@ -615,26 +658,37 @@ int MaterialSlotFor(const void *material, int translation, bool inMesh)
 	return slot;
 }
 
+// [Doruk-Aksoy] Each layer's slot, made when missing and, for a dynamic piece's, stamped for the working set; 0 where there is no layer.
+static void LayerSlots(const void *(&layers)[zx::hwrender::kLayerRowEntries], bool inMesh, int (&slots)[zx::hwrender::kLayerRowEntries])
+{
+	for (int k = 0; k < zx::hwrender::kLayerRowEntries; k++)
+	{
+		slots[k] = 0;
+		if (layers[k] == NULL) continue;
+		slots[k] = MaterialSlotFor(layers[k], 0, inMesh);
+		if (!inMesh) NoteDynamicSlotUse(slots[k], layers[k], 0);
+	}
+}
+
 void FillLayerRow(int slot, const void *material, bool inMesh)
 {
 	if (slot <= 0 || slot >= (int)zx::hwrender::kMaxMaterialSlots || MaterialSlotCapacity() == 0) return;
 	const void *layers[zx::hwrender::kLayerRowEntries];
 	if (!GldefsLayers(material, layers)) return;
-	if (g_layerRows.empty()) g_layerRows.assign((size_t)zx::hwrender::kMaxMaterialSlots * zx::hwrender::kLayerRowWords, 0u);
-	int slots[zx::hwrender::kLayerRowEntries] = { 0 };
-	for (int k = 0; k < zx::hwrender::kLayerRowEntries; k++)
-	{
-		if (layers[k] == NULL) continue;
-		slots[k] = MaterialSlotFor(layers[k], 0, inMesh);
-		if (!inMesh) NoteDynamicSlotUse(slots[k], layers[k], 0);
-	}
-	unsigned row[zx::hwrender::kLayerRowWords];
-	zx::hwrender::ComputeLayerRow(slots, zx::materials::MaterialSpecularWord(material), row);
-	const unsigned at = (unsigned)slot * zx::hwrender::kLayerRowWords;
-	if (memcmp(&g_layerRows[at], row, sizeof(row)) == 0) return;
-	memcpy(&g_layerRows[at], row, sizeof(row));
-	if (at < g_layerDirtyLo) g_layerDirtyLo = at;
-	if (at + zx::hwrender::kLayerRowWords > g_layerDirtyHi) g_layerDirtyHi = at + zx::hwrender::kLayerRowWords;
+	int slots[zx::hwrender::kLayerRowEntries];
+	LayerSlots(layers, inMesh, slots);
+	WriteLayerRow(slot, slots, zx::materials::MaterialSpecularWord(material));
+}
+
+void FillActorLayerRow(int actorMaterial)
+{
+	if (actorMaterial < 0 || actorMaterial >= zx::hwrender::kActorLayerRows || MaterialSlotCapacity() == 0) return;
+	const void *layers[zx::hwrender::kLayerRowEntries] = {};
+	const void *actor[zx::hwrender::kLayerRowEntries - zx::hwrender::kLayerRowCustom];
+	zx::hwrender::ComputeOverlayActorLayers(layers, actor, ActorLayers(actorMaterial, actor));
+	int slots[zx::hwrender::kLayerRowEntries];
+	LayerSlots(layers, false, slots);
+	WriteLayerRow(zx::hwrender::ComputeActorLayerRow(actorMaterial), slots, 0u);
 }
 
 int FindReservedSlot(const void *material, int translation)

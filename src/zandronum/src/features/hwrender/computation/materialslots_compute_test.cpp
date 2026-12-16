@@ -98,7 +98,40 @@ TEST(MaterialSlots, LayerRowsFollowTheRemapEntries)
 {
 	EXPECT_EQ(8192u, ComputeLayerRowWord(0));
 	EXPECT_EQ(8192u + 8u * 5u, ComputeLayerRowWord(5));
-	EXPECT_EQ(8192u * 9u, ComputeSlotRemapWords());
+	EXPECT_EQ(8192u * 9u + 256u * 8u, ComputeSlotRemapWords());
+}
+
+// [Doruk-Aksoy] A fua_Material's row follows every slot's own, so no slot's row is ever its, and the buffer holds the last one whole.
+TEST(MaterialSlots, AnActorMaterialsRowFollowsTheSlotsRows)
+{
+	EXPECT_EQ(8192, ComputeActorLayerRow(0));
+	EXPECT_EQ(8192 + 255, ComputeActorLayerRow(255));
+	EXPECT_EQ(ComputeSlotRemapWords(), ComputeLayerRowWord(ComputeActorLayerRow(kActorLayerRows - 1)) + kLayerRowWords);
+}
+
+// [Doruk-Aksoy] The vertex stage is told the word where a fua_Material's textures start, the row's second half, and a shader of no fua_Material is told nothing.
+TEST(MaterialSlots, AnActorMaterialsDefineNamesItsTexturesHalfRow)
+{
+	EXPECT_EQ("#define FUA_ACTOR_LAYER_ROW " + std::to_string(ComputeLayerRowWord(8192 + 3) + 4) + "u\n", ComputeActorLayerRowDefine(3));
+	EXPECT_EQ("", ComputeActorLayerRowDefine(-1));
+	EXPECT_EQ("", ComputeActorLayerRowDefine(kActorLayerRows));
+}
+
+// [Doruk-Aksoy] The fua_Material's textures take the Texture entries in order and blank the rest, while the drawn material's maps before them stay.
+TEST(MaterialSlots, AnActorMaterialsTexturesReplaceTheDrawnMaterialsTextureLayers)
+{
+	static const int own[kLayerRowEntries] = {}, actor[2] = {};
+	const void *layers[kLayerRowEntries];
+	for (int k = 0; k < kLayerRowEntries; k++) layers[k] = &own[k];
+	const void *const mine[] = { &actor[0], &actor[1] };
+	ComputeOverlayActorLayers(layers, mine, 2);
+	EXPECT_EQ(&own[0], layers[0]);
+	EXPECT_EQ(&own[kLayerRowCustom - 1], layers[kLayerRowCustom - 1]);
+	EXPECT_EQ(&actor[0], layers[kLayerRowCustom]);
+	EXPECT_EQ(&actor[1], layers[kLayerRowCustom + 1]);
+	for (int k = kLayerRowCustom + 2; k < kLayerRowEntries; k++) EXPECT_EQ(nullptr, layers[k]) << k;
+	ComputeOverlayActorLayers(layers, nullptr, 0);
+	for (int k = kLayerRowCustom; k < kLayerRowEntries; k++) EXPECT_EQ(nullptr, layers[k]) << k;
 }
 
 // [Doruk-Aksoy] Two slots a word, the even layer low, the spare entry carrying its word instead of a slot, and nothing below zero.

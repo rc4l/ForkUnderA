@@ -47,6 +47,7 @@ AtlasMiss ComputeAtlasMissReason(const AtlasPieceFacts &f)
 	if (f.hud) return kAtlasMissHud;
 	if (f.mirrorView >= 0 || f.onMirror >= 0) return kAtlasMissMirror;
 	if (f.fuzz != 0) return kAtlasMissFuzz;
+	if (f.actorMaterial) return kAtlasMissActorMaterial;
 	return kAtlasTakes;
 }
 

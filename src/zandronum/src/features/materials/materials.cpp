@@ -300,6 +300,12 @@ bool MaterialHasLayers(MaterialRef m)
 	return m != NULL && Mat(m)->tex != NULL && zx::hwshaders::HasLayers(Mat(m)->tex);
 }
 
+MaterialRef ActorMaterialLayer(int actorMaterial, int i)
+{
+	FTexture *tex = zx::hwshaders::ActorMaterialTexture(actorMaterial, i);
+	return tex != NULL ? FMaterial::ValidateTexture(tex, false) : NULL;
+}
+
 unsigned MaterialSpecularWord(MaterialRef m)
 {
 	return (m != NULL && Mat(m)->tex != NULL) ? zx::hwshaders::SpecularWord(Mat(m)->tex) : 0u;

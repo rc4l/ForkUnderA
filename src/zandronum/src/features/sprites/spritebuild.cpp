@@ -465,7 +465,6 @@ static void ActorMaterialOf(const ActorRecord *thing, MeshPiece &mp)
 // [Doruk-Aksoy] This half is its look and matrix, which a lane may work out.
 static void ModelLookOf(const ActorRecord *thing, const Subject &s, const Look &l, MeshPiece &look, float modelToWorld[16])
 {
-	ActorMaterialOf(thing, look);
 	int lightlevel = l.light;
 	FColormap cm = l.cm;
 	if (!gl_fixedcolormap && !l.fullbright)
@@ -484,6 +483,8 @@ static void ModelLookOf(const ActorRecord *thing, const Subject &s, const Look &
 	zx::levelmesh::ModelPieceLook(lightlevel, foglevel, l.fullbright ? 0 : getExtraLight(), cm, l.fullbright, dyn, ThingColorOf(thing).d,
 		SpriteDrawLookAt(l.so.style, l.so.trans, cm, lightlevel, s.x, s.y, true),
 		ComputeSpriteBlendMode(l.so.style.blendOp, l.so.style.srcAlpha, l.so.style.destAlpha, l.so.trans), s.x, s.y, s.z, look);
+	// [Doruk-Aksoy] After ModelPieceLook, which starts the piece afresh and so wiped the material when it came first.
+	ActorMaterialOf(thing, look);
 	look.inverse = l.inverse;
 	// [Doruk-Aksoy] uzdoom@62afe5f0 PutSprite: lit per pixel by the lights reaching each surface, which then takes no CPU light (its CPU-path surfaces keep it).
 	const FModel *const first = s.model->models[0];
