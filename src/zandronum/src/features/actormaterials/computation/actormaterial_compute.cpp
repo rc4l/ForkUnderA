@@ -107,4 +107,9 @@ std::string ComputeActorUniformLine(int tid, const std::string &material, const 
 	return s.str();
 }
 
+MaterialPick ComputeMirrorMaterial(MaterialPick mirror, MaterialPick pawn, int classMaterial)
+{
+	return pawn.material != classMaterial ? pawn : mirror;
+}
+
 }} // namespace zx::actormaterials
