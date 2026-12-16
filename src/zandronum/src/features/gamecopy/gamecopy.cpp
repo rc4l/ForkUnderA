@@ -35,6 +35,7 @@
 #include "features/gamecopy/tintsubject.h"
 #include "features/frame/computation/oracle_compute.h"
 #include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] GhostFrame, MirrorPlayerNum
+#include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] StartMaterial, ComputeMirrorMaterial
 #include "features/handoff/seam.h"
 #include "features/telemetry/telemetry.h"
 
@@ -1153,7 +1154,18 @@ void TakeActor(AActor &live, ActorRecord &out)
 	{
 		const int mirrorPlayer = zx::netsnapshot::MirrorPlayerNum(&live);
 		if ((mirrorPlayer >= 0) && (mirrorPlayer < MAXPLAYERS))
+		{
 			P_CheckPlayerSpriteFor(&live, &players[mirrorPlayer], sprite, scaleX, scaleY);
+			// [Doruk-Aksoy] Its material from the hidden pawn a tid reaches, where a CLIENTSIDE script set one there.
+			const AActor *pawn = players[mirrorPlayer].mo;
+			if ((pawn != NULL) && (pawn != &live))
+			{
+				const zx::actormaterials::MaterialPick pick = zx::actormaterials::ComputeMirrorMaterial({ out.fua_material, out.fua_materialSlot },
+					{ pawn->fua_material, pawn->fua_materialSlot }, zx::actormaterials::StartMaterial(pawn));
+				out.fua_material = pick.material;
+				out.fua_materialSlot = pick.slot;
+			}
+		}
 	}
 	out.shownSprite = sprite;
 	out.shownScaleX = scaleX;
