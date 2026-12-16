@@ -43,6 +43,8 @@
 CVAR(Bool, fua_vis_walk, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 EXTERN_CVAR(Bool, fua_dg_gpusprites)
 EXTERN_CVAR(Bool, gl_render_things)
+// [Doruk-Aksoy] The tic stream's derive run on the beside pool while the player's view is walked, rather than after every walk.
+CVAR(Bool, fua_tic_overlap, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 namespace zx { namespace frame {
 
@@ -88,10 +90,14 @@ std::vector<zx::jobs::Padded<SweepChunk>> g_sweepChunks;
 // [Doruk-Aksoy] Actors a lane culls at a time.
 const int kSweepChunk = 512;
 
-// [rc4l] The actors the frustum may hold, derived; taken from the thinker list, which is where they live, rather than found by a walk.
-void SweepActors(bool ticStream, bool newTic)
+int g_verdicts[kSweepVerdicts];   // [Doruk-Aksoy] the last sweep's count of each verdict, of g_sweepCount actors
+int g_sweepCount = 0;
+
+// [Doruk-Aksoy] The actors the frustum may hold, culled into g_swept, which reads only the copy and the view and so may come before the walks.
+void SweepView()
 {
-	int verdicts[kSweepVerdicts] = {};
+	int *const verdicts = g_verdicts;
+	for (int v = 0; v < kSweepVerdicts; v++) verdicts[v] = 0;
 	g_swept.clear();
 	// [Doruk-Aksoy] This view's own matrix, since SceneMVP is the backend's last frame's, or a camera texture's, until this frame records.
 	float viewMvp[16];
@@ -102,6 +108,7 @@ void SweepActors(bool ticStream, bool newTic)
 	const zx::gamecopy::ActorCullPoint *points = zx::gamecopy::ActorCullPoints(pointCount);
 	// [Doruk-Aksoy] The points are taken with the records, one each, so a fill always holds as many of both.
 	if (points == NULL || pointCount != count) count = 0;
+	g_sweepCount = count;
 	{
 		ZX_ZONE("scene/actor_sweep");   // [Doruk-Aksoy] the actors culled against the view, before any is derived
 		if (count > 0)
@@ -130,11 +137,20 @@ void SweepActors(bool ticStream, bool newTic)
 			}
 		}
 	}
+}
+
+// [rc4l] The actors the frustum may hold, derived; taken from the thinker list, which is where they live, rather than found by a walk.
+// [Doruk-Aksoy] `swept` when SweepView ran before the walks, and `ticBuilt` when the tic stream was made beside them.
+void SweepActors(bool ticStream, bool newTic, bool swept, bool ticBuilt)
+{
+	if (!swept) SweepView();
+	const int *const verdicts = g_verdicts;
+	const int count = g_sweepCount;
 	// [Doruk-Aksoy] The tic stream made when it is stale, and every frame shared out between it and the frame's.
 	if (ticStream)
 	{
 		const zx::gamecopy::ActorRecord *const *kept = g_swept.empty() ? NULL : &g_swept[0];
-		if (newTic)
+		if (newTic && !ticBuilt)
 		{
 			zx::levelmesh::DynClearTic();
 			zx::sprites::BuildTicSprites(kept, (int)g_swept.size());
@@ -193,6 +209,14 @@ void StandaloneScene()
 	const zx::levelmesh::CameraCapture capture(cameraView);
 	zx::levelmesh::DynClear();
 	if (!cameraView) zx::levelmesh::ClearSprites();
+	// [Doruk-Aksoy] A new tic's stream derived on the beside pool's lanes while the wide actors are found and the player's own view is walked, which leaves the pool's lanes two-thirds idle; joined before the portal walks, which move the view it reads.
+	const bool overlap = fua_tic_overlap && fua_vis_walk && zx::levelmesh::PlayerWalkActive() && newTic && !cameraView;
+	if (overlap)
+	{
+		SweepView();
+		zx::levelmesh::DynClearTic();
+		zx::sprites::BeginTicSprites(g_swept.empty() ? NULL : &g_swept[0], (int)g_swept.size(), zx::jobs::BesidePool());
+	}
 	zx::horizon::UpdateHorizons();
 	// [Doruk-Aksoy] The actors wider than their radius, before a stacked view's or mirror's walk hands its actors over.
 	zx::modelreach::PrepareWide();
@@ -203,6 +227,7 @@ void StandaloneScene()
 	{
 		const zx::framephase::Scope walkPhase(zx::framephase::kPhaseWalk);
 		zx::visibility::WalkView(true, true, &hooks);
+		if (overlap) zx::sprites::FinishTicSprites();
 		zx::visibility::WalkPortalViews(&hooks);
 	}
 	// [rc4l] A camera texture's view walks for its own sky surfaces, so another sky than the level's shows on its screen.
@@ -220,7 +245,7 @@ void StandaloneScene()
 	const zx::framephase::Scope actorsPhase(zx::framephase::kPhaseActors);
 	// [Doruk-Aksoy] What the walks reached, so a wide actor whose centre is in a map section out of view is still drawn from a sector under it; a camera's walk marked its own.
 	if (!cameraView) zx::modelreach::MarkReached(walkedSet.sectors, walkedSet.sectorCount);
-	SweepActors(ticStream, newTic);
+	SweepActors(ticStream, newTic, overlap, overlap);
 }
 
 }} // namespace zx::frame

@@ -30,6 +30,11 @@ Glow ComputePlaneGlow(unsigned color, float height, bool flatGlows, const float 
 	return g;
 }
 
+bool ComputeSameFlatGlow(const FlatGlow &a, const FlatGlow &b)
+{
+	return a.glows == b.glows && a.color[0] == b.color[0] && a.color[1] == b.color[1] && a.color[2] == b.color[2] && a.height == b.height;
+}
+
 unsigned ComputeAcsGlowColor(int r, int g, int b)
 {
 	if (r == -1)

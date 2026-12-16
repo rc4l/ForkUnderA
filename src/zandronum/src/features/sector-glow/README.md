@@ -17,12 +17,16 @@ a clientside script's stays on its client. Saved since SAVEVER 4551.
 
 - `computation/sectorglow_compute.*`: `ComputePlaneGlow` (one plane's glow over its flat's), `ComputeAcsGlowColor`, `ComputeSpecialGlowColor`.
 - `sectorglow.h`/`.cpp`: `PlaneGlowOf` (every renderer's reader, on the live sector or its render copy) and `SetSectorGlow`.
+  A tic derive's lanes, beside a walk that may read a flat's glow for the first time and so write the texture, read
+  `PublishedPlaneGlow` instead: each flat's glow by texture index as the main thread's `PublishPlaneGlow` read it
+  (`ComputeSameFlatGlow` skips one already published), let go when the textures are deleted.
 - `sectorglow_wire_nettest.cpp`: `SVC2_SETSECTORGLOW`'s bytes.
 
 ## Hooks
 
 - `r_defs.h` (`sector_splane_t::GlowColor`, `GlowHeight`), `p_saveg.cpp`/`version.h` (SAVEVER 4551), `p_udmf.cpp`/`namedef.h` (the keys).
 - `p_acs.cpp` (ACSF 400), `features/acs-argcount` (its six arguments), `p_lnspec.cpp`/`actionspecials.h` (277, 278).
+- `textures/texturemanager.cpp` (`DeleteAll`: `ForgetPublishedGlows`).
 - `features/gamecopy/gamecopy.cpp` (`ChangePlane`: a glow change re-bakes the walls round the plane).
 - Readers: `features/levelmesh/wallcache.cpp` (`BakeWallGlow`), `features/sprites/spritebuild.cpp` and `pspritebuild.cpp` (the floor's glow
   on sprites and the weapon) and `features/gldefs/glow.cpp` (`gl_CheckSpriteGlow`).

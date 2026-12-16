@@ -17,6 +17,7 @@ struct subsector_t;
 
 namespace zx { namespace levelmesh { struct MeshPiece; struct MeshVertex; } }
 namespace zx { namespace gamecopy { struct ActorRecord; } }
+namespace zx { namespace jobs { class JobPool; } }
 
 namespace zx { namespace sprites {
 
@@ -31,6 +32,9 @@ void BuildSprites(const zx::gamecopy::ActorRecord *const *things, int count);
 
 // [Doruk-Aksoy] The tic stream made from this frame's swept actors, those the shader draws as the CPU would for the whole tic.
 void BuildTicSprites(const zx::gamecopy::ActorRecord *const *things, int count);
+// [Doruk-Aksoy] BuildTicSprites in two halves: the derive opened on pool's lanes, which the caller may go on beside (another pool's jobs, not this one's), then joined and the pieces put on the tic stream; things must stand until the finish.
+void BeginTicSprites(const zx::gamecopy::ActorRecord *const *things, int count, zx::jobs::JobPool &pool);
+void FinishTicSprites();
 // [Doruk-Aksoy] Each frame, the swept actors whose tic piece still holds shown from it, every other one derived into the frame's stream as BuildSprites does.
 void SplitFrameSprites(const zx::gamecopy::ActorRecord *const *things, int count);
 // [Doruk-Aksoy] The last split's tic pieces shown and actors derived for the frame.

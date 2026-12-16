@@ -133,32 +133,49 @@ void JobPool::RunItems(int lane)
 
 void JobPool::ParallelFor(int count, IndexFn fn, void *user)
 {
-	if (m_threads.empty() || count <= 1)
-	{
-		for (int i = 0; i < count; i++) fn(user, i, 0);
-		return;
-	}
-	const JobObserver *o = Observer();
-	const int64_t opened = o != nullptr ? o->now() : 0;
+	Begin(count, fn, user);
+	Finish();
+}
+
+void JobPool::Begin(int count, IndexFn fn, void *user)
+{
+	m_begun = true;
 	m_fn = fn;
 	m_user = user;
 	m_count = count;
+	m_inline = m_threads.empty() || count <= 1;
+	if (m_inline) return;
+	const JobObserver *o = Observer();
+	m_opened = o != nullptr ? o->now() : 0;
 	m_next.store(0);
 	m_done.store(0);
 	for (int64_t &start : m_laneStart) start = -1;
 	m_open.store(true);
 	m_generation.fetch_add(1);
 	// [rc4l] Taking the lock orders the new generation before a sleeper's check of it, so no wake is lost.
-	const int asleep = m_sleeping.load();
-	if (asleep > 0) { std::lock_guard<std::mutex> lock(m_mutex); }
+	m_asleep = m_sleeping.load();
+	if (m_asleep > 0) { std::lock_guard<std::mutex> lock(m_mutex); }
 	m_wake.notify_all();
+}
+
+void JobPool::Finish()
+{
+	if (!m_begun) return;
+	m_begun = false;
+	const int count = m_count;
+	if (m_inline)
+	{
+		for (int i = 0; i < count; i++) m_fn(m_user, i, 0);
+		return;
+	}
+	const JobObserver *o = Observer();
 	RunItems(0);
 	const int64_t waitStart = o != nullptr ? o->now() : 0;
 	while (m_done.load() < count) std::this_thread::yield();
 	m_open.store(false);
 	while (m_active.load() != 0) std::this_thread::yield();
 	if (o == nullptr) return;
-	JobWait wait = { opened, waitStart, o->now(), asleep, 0, opened };
+	JobWait wait = { m_opened, waitStart, o->now(), m_asleep, 0, m_opened };
 	ComputeLaneStarts(m_laneStart.data(), (int)m_laneStart.size(), wait.lanes, wait.lastStart);
 	o->waited(wait);
 }

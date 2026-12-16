@@ -79,6 +79,14 @@ public:
 		ParallelFor(count, &Trampoline<F>, &f);
 	}
 
+	// [Doruk-Aksoy] ParallelFor's first half: the job opened to the workers and the call returned, so the caller works on beside it until Finish; nothing runs before Finish on a pool of no workers.
+	void Begin(int count, IndexFn fn, void *user);
+	template <class F> void Begin(int count, F &f) { Begin(count, &Trampoline<F>, &f); }
+	// [Doruk-Aksoy] ParallelFor's second half: the caller runs what the workers have not taken, as lane 0, and returns once every index has run; a no-op with no job begun.
+	void Finish();
+	// [Doruk-Aksoy] Whether a job Begin opened waits for its Finish.
+	bool Begun() const { return m_begun; }
+
 	// [Doruk-Aksoy] Wakes the sleeping workers with no job, so they spin for the one the caller opens next; from the caller's thread only, as ParallelFor.
 	void Wake();
 
@@ -125,6 +133,10 @@ private:
 	ThreadStartFn m_threadStart;
 	// [Doruk-Aksoy] When each worker began the job in flight, -1 until it runs an item, read by the caller once every worker has left it.
 	std::vector<int64_t> m_laneStart;
+	// [Doruk-Aksoy] The job Begin opened, which Finish closes: whether it went to the workers, or must all run inline, and when it opened.
+	bool m_begun = false, m_inline = false;
+	int64_t m_opened = 0;
+	int m_asleep = 0;
 };
 
 // [rc4l] The workers a pool gets by default on a machine with `hardwareThreads` logical processors: half of them less the `reserved` threads that run beside it (the caller, and the game thread when it is on), at most `cap`, none when that leaves none.
