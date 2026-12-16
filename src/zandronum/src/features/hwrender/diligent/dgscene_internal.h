@@ -439,6 +439,10 @@ int MaterialSlotCount();
 int MaterialSlotFor(const void *material, int translation, bool inMesh);
 // [Doruk-Aksoy] Slot `slot`'s layer row, for a material with a GLDEFS shader: its layers given slots like its own (`inMesh` alike) and the row uploaded at the next RefreshBindless when it changed.
 void FillLayerRow(int slot, const void *material, bool inMesh);
+// [Doruk-Aksoy] fua_Material actorMaterial's row (ComputeActorLayerRow): its Texture lines given slots as a dynamic piece's layers are, read by its vertex stage (FUA_ACTOR_LAYER_ROW).
+void FillActorLayerRow(int actorMaterial);
+// [Doruk-Aksoy] The fua_Material whose Texture lines a dynamic piece samples, or -1 (features/hwshaders ActorLayerMaterial).
+int PieceActorLayers(const zx::levelmesh::MeshPiece &p);
 // [Doruk-Aksoy] A key's slot, marked as used by the reservation running, or -1 when the table lacks it, found before any slot is given to a missing key.
 int FindReservedSlot(const void *material, int translation);
 // [Doruk-Aksoy] Whether slot `slot` still holds the key, marked as used by the reservation running when it does.

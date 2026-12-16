@@ -4,6 +4,7 @@
 // [rc4l] The Vulkan backend's world pass: the scene's records, frame prep, the world draw and the frame it composes; dgscene_internal.h lists the files the rest is split into.
 
 #include "features/hwshaders/computation/hwshader_compute.h"   // [rc4l] ComputeSpliceShaderBlock
+#include "features/hwshaders/hwshaders.h"   // [Doruk-Aksoy] ActorLayerMaterial
 #include "features/hwrender/computation/framepacing_compute.h"
 #include "features/hwrender/computation/shaderdump_compute.h"
 #include "features/hwrender/computation/layoutvars_compute.h"
@@ -270,7 +271,9 @@ std::string ShaderText(const char *source, int userShader)
 	// [Doruk-Aksoy] A GLDEFS shader's program is told so, which its vertex stage hands the model matrix on for.
 	// [Doruk-Aksoy] And which API it is for, so the few lines only one API needs are kept in the one source.
 	std::string text = zx::hwrender::ComputeShaderWithDefines(source, zx::hwrender::ComputeMaterialShaderDefines(MaterialSlotCapacity(), BindlessWanted()) +
-		zx::hwrender::ComputeApiShaderDefines(DeviceTraits()) + (userShader >= 0 ? "#define FUA_USER_SHADER 1\n" : ""));
+		zx::hwrender::ComputeApiShaderDefines(DeviceTraits()) + (userShader >= 0 ? "#define FUA_USER_SHADER 1\n" : "") +
+		// [Doruk-Aksoy] A fua_Material's own textures reach it through the array by a row of its own; bound with it otherwise (GetMaterialSRB).
+		zx::hwrender::ComputeActorLayerRowDefine(BindlessWanted() ? zx::hwshaders::ActorLayerMaterial(userShader) : -1));
 	// [Doruk-Aksoy] Where GL has no array, the scene stages bind each material's layers with it (LayersBoundWithMaterial).
 	text = zx::hwshaders::ComputeSpliceShaderBlock(text, FUA_LAYER_BINDINGS_MARKER, LayersBoundWithMaterial() ? zx::hwrender::ComputeLayerBindingsGlsl(zx::hwrender::kLayerBindingsFirst) : "");
 	// [rc4l] A scene shader takes GLDEFS' hardware shaders at its marker; nothing else has one.

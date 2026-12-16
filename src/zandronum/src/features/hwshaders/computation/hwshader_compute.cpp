@@ -295,6 +295,14 @@ const char *ComputeCustomTextureRefusal(const std::vector<std::string> &names, c
 	return nullptr;
 }
 
+std::string ComputeTakeTextureLine(std::vector<std::string> &names, const std::string &name, const std::string &image, bool found, int limit, const std::string &owner)
+{
+	if (!found) return "Custom hardware shader texture '" + image + "' not found in " + owner + "\n";
+	if (const char *why = ComputeCustomTextureRefusal(names, name, limit)) return "Custom hardware shader texture '" + name + "' " + why + " in " + owner + "\n";
+	names.push_back(name);
+	return "";
+}
+
 MaterialType ComputeMaterialTypeFromLayers(bool normal, bool specular, bool metallic, bool roughness, bool ao)
 {
 	if (normal && specular) return kMaterialSpecular;

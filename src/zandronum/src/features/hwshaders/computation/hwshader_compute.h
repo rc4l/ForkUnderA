@@ -63,6 +63,9 @@ int ComputeNumberedSampler(MaterialType type, int n);
 // [Doruk-Aksoy] Why a `Texture <name>` line cannot be added to names, or null when it can: a name GLSL cannot take, one given twice, or more than limit.
 const char *ComputeCustomTextureRefusal(const std::vector<std::string> &names, const std::string &name, int limit);
 
+// [Doruk-Aksoy] One `Texture <name> <image>` line of a block `owner` names (texture 'X', fua_Material 'X'), its image found or not: name added to names, or the line's message refusing it.
+std::string ComputeTakeTextureLine(std::vector<std::string> &names, const std::string &name, const std::string &image, bool found, int limit, const std::string &owner);
+
 // [Doruk-Aksoy] UZDoom's glossiness and specular level in a row's spare entry, a byte each (glossiness to a whole number, level to hundredths) plus one, zero for one left at UZDoom's default.
 unsigned ComputeSpecularWord(bool hasGlossiness, float glossiness, bool hasLevel, float level);
 
