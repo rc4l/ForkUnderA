@@ -168,28 +168,32 @@ bool SkyBoxFacesOf(FTexture *tex, SkyBoxFaces &out)
 }
 
 static unsigned g_texturesFlushed = 0;
-// [Doruk-Aksoy] Sprite frames the main thread resolved, for lanes that may not touch a texture or material while it makes them.
+// [Doruk-Aksoy] Sprite frames the main thread resolved, for lanes that may not touch a texture or material while it makes them; never destroyed, since materials freed at exit forget theirs.
 struct PublishedFrame
 {
 	MaterialRef material;
 	SpriteFrameInfo info;
 };
-static zx::jobs::PublishedTable<PublishedFrame> g_published;
+static zx::jobs::PublishedTable<PublishedFrame> &Published()
+{
+	static zx::jobs::PublishedTable<PublishedFrame> *const table = new zx::jobs::PublishedTable<PublishedFrame>;
+	return *table;
+}
 
-void ReservePublishedFrames(int textures) { g_published.Reserve(ComputePublishedSlots(textures)); }
+void ReservePublishedFrames(int textures) { Published().Reserve(ComputePublishedSlots(textures)); }
 
 void PublishSpriteFrame(int texture, bool expand, MaterialRef m, const SpriteFrameInfo &info)
 {
-	const int slot = ComputePublishedSlot(texture, expand, g_published.Slots());
+	const int slot = ComputePublishedSlot(texture, expand, Published().Slots());
 	PublishedFrame was;
-	if (slot < 0 || m == NULL || (g_published.Read(slot, was) && was.material == m)) return;
-	g_published.Publish(slot, PublishedFrame{ m, info });
+	if (slot < 0 || m == NULL || (Published().Read(slot, was) && was.material == m)) return;
+	Published().Publish(slot, PublishedFrame{ m, info });
 }
 
 bool PublishedSpriteFrame(int texture, bool expand, MaterialRef &m, SpriteFrameInfo &info)
 {
 	PublishedFrame p;
-	if (!g_published.Read(ComputePublishedSlot(texture, expand, g_published.Slots()), p)) return false;
+	if (!Published().Read(ComputePublishedSlot(texture, expand, Published().Slots()), p)) return false;
 	m = p.material;
 	info = p.info;
 	return true;
@@ -198,7 +202,7 @@ bool PublishedSpriteFrame(int texture, bool expand, MaterialRef &m, SpriteFrameI
 void NoteTexturesFlushed()
 {
 	g_texturesFlushed++;
-	g_published.Clear();
+	Published().Clear();
 }
 unsigned TexturesFlushed() { return g_texturesFlushed; }
 
@@ -206,7 +210,7 @@ static MaterialGoneHook g_materialGone = NULL;
 void SetMaterialGoneHook(MaterialGoneHook hook) { g_materialGone = hook; }
 void NoteMaterialGone(MaterialRef m)
 {
-	g_published.Forget([m](const PublishedFrame &p) { return p.material == m; });
+	Published().Forget([m](const PublishedFrame &p) { return p.material == m; });
 	if (g_materialGone != NULL) g_materialGone(m);
 }
 
