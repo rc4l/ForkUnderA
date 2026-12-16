@@ -48,8 +48,12 @@ void NoteDecalSide(const side_t *side);
 void ResetDecalSides();
 // [rc4l] The sides holding decals now that the tic's end did not find, for fua_copy_prescan_check.
 int DecalSidesMissed();
-// [rc4l] Takes every side's decals, or with scanned those of the sides the tic's end found; part of the fill.
-void FillDecals(bool scanned);
+// [rc4l] Takes every side's decals, or with scanned those of the sides the tic's end found, and the marks PreTakeFlatDecals took when preTaken; part of the fill.
+void FillDecals(bool scanned, bool preTaken);
+// [Doruk-Aksoy] As a tic ends: every floor and ceiling mark taken, for a fill that swaps in the actors taken then.
+void PreTakeFlatDecals();
+// [Doruk-Aksoy] How many marks the last fill holds that differ from the live ones, and the first member that did, for fua_copy_prescan_check.
+int PreTakenFlatDecalsMissed(const char *&why);
 
 }} // namespace zx::gamecopy
 

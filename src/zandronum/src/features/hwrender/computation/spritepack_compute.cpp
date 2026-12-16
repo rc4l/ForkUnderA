@@ -213,4 +213,11 @@ bool ComputeTicAtlasChanged(unsigned builtGen, bool builtActive, unsigned gen, b
 	return builtGen != gen || builtActive != active;
 }
 
+int ComputeClosedPlaces(const char *packed, int count, int *place)
+{
+	int kept = 0;
+	for (int k = 0; k < count; k++) place[k] = packed[k] ? kept++ : -1;
+	return kept;
+}
+
 }} // namespace zx::hwrender
