@@ -30,6 +30,7 @@
 fua_Material &quot;&lt;name&gt;&quot;
 {
 	Shader &quot;&lt;lump&gt;&quot;
+	Texture &lt;name&gt; &quot;&lt;texture&gt;&quot;
 	Define &lt;NAME&gt; [= &quot;&lt;value&gt;&quot;]
 	fua_ProcessLighting &lt;zandronum | uzdoom&gt;
 	fua_Uniform &lt;type&gt; &lt;name&gt; [= &lt;values&gt;]
@@ -67,6 +68,19 @@ every actor from DECORATE.</li>
 </ul>
 <p>Limits: 8 uniforms a material, 256 materials, and 4096 actors holding values of their own at once (a
 script setting one more is ignored). A uniform's shader reads it by its name; an <code>int</code> reads whole numbers.</p>
+<h3 id="textures">Textures</h3>
+<p>A <code>Texture</code> line gives the material a picture of its own, as it does a <a href="Texture_shaders.html">texture shader</a>: the
+shader reads it by its name with <code>texture</code>, <code>texture2D</code>, <code>textureSize</code> and <code>texelFetch</code>. The picture is any
+graphic, texture, flat or sprite by that name.</p>
+<ul>
+<li><strong>The material's own.</strong> Every actor drawing with the material reads the same pictures, whatever its
+sprite. An actor without the material draws as before, with its sprite's own GLDEFS layers, and the
+material never sees those layers.</li>
+<li><strong>Sampled</strong> untranslated, filtered and mipmapped like a sprite's other layers, and repeating: a
+coordinate past 0 to 1 wraps, so <code>texture(Frost, vTexCoord.st * 4.0)</code> tiles the picture four times.</li>
+<li><strong>8 a material.</strong> A ninth, a name used twice, or a picture that does not exist is refused with a
+message naming the material, and the rest of the block is kept.</li>
+</ul>
 <h2 id="examples">Examples</h2>
 <p>GLDEFS:</p>
 <pre><code>fua_Material &quot;rage&quot;
@@ -88,13 +102,29 @@ script setting one more is ignored). A uniform's shader reads it by its name; an
 <pre><code class="language-c">fua_SetActorUniform3f(tid, &quot;tint&quot;, 1.0, 0.2, 0.2);
 fua_SetActorUniform1f(tid, &quot;pulse&quot;, 1.0);
 </code></pre>
+<p>A frozen look laying an ice picture over whatever the actor shows, GLDEFS:</p>
+<pre><code>fua_Material &quot;frozen&quot;
+{
+	Shader &quot;shaders/frozen.fp&quot;
+	Texture Frost &quot;ICEART&quot;
+	fua_Uniform float amount = 1.0
+}
+</code></pre>
+<p><code>shaders/frozen.fp</code>:</p>
+<pre><code class="language-glsl">vec4 ProcessTexel()
+{
+	vec4 t = getTexel(vTexCoord.st);
+	vec4 ice = texture(Frost, vTexCoord.st * 2.0);
+	return vec4(mix(t.rgb, ice.rgb, amount * 0.6), t.a);
+}
+</code></pre>
 <h2 id="implementation-notes">Implementation notes</h2>
 <p><a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/features/actormaterials/README.md"><code>features/actormaterials</code></a>.</p>
 </article>
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="../acs/Post-process_shaders.html"><span>Previous</span>Post-process shaders in ACS</a><a class="pn next" href="../acs/Vectors.html"><span>Next</span>Vector math in ACS</a></nav>
     <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/gldefs/Actor_materials.html">Page source</a></footer>
   </main>
-  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#textures">Textures</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
 </div>
 <script src="../assets/search.js"></script>
 <script src="../assets/app.js"></script>

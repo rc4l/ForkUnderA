@@ -154,6 +154,9 @@ TEST(SpriteAtlasCompute, AMissNamesTheFirstReasonThatHolds)
 	EXPECT_EQ(kAtlasMissMirror, ComputeAtlasMissReason(f));
 	f = yes; f.fuzz = 3;
 	EXPECT_EQ(kAtlasMissFuzz, ComputeAtlasMissReason(f));
+	f = yes; f.actorMaterial = true;
+	EXPECT_EQ(kAtlasMissActorMaterial, ComputeAtlasMissReason(f)) << "a fua_Material reads the sprite's own coordinates and Texture lines, which a page has neither of";
+	EXPECT_FALSE(ComputeAtlasPieceEligible(f));
 }
 
 TEST(SpriteAtlasCompute, AModelSurfaceWhoseUVsStayInsideDrawsFromThePage)
