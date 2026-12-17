@@ -980,7 +980,7 @@ static Diligent::IShaderResourceBinding *DynSRB(Diligent::IPipelineState *pso, c
 {
 	Diligent::IShaderResourceBinding *page = r.atlasPage >= 0 ? AtlasSRB(pso, r.atlasPage) : NULL;
 	// [Doruk-Aksoy] A fua_Material's Texture lines are bound in place of the material's own (GetMaterialSRB).
-	return page != NULL ? page : GetMaterialSRB(pso, r.material, r.translation, zx::hwshaders::ActorLayerMaterial(r.userShader));
+	return page != NULL ? page : GetMaterialSRB(pso, r.material, r.translation, zx::hwshaders::ActorLayerMaterial(r.userShader), zx::hwshaders::ActorLayerOffset(r.userShader));
 }
 
 void DrawSolidDyn(Diligent::IDeviceContext *ctx)

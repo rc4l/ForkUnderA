@@ -147,3 +147,15 @@ TEST(ActorMaterial, AMirrorDrawsNoneWhereAScriptClearedItsPawnsClassMaterial)
 	EXPECT_EQ(0, got.material);
 	EXPECT_EQ(0, got.slot);
 }
+
+// [Doruk-Aksoy] Each class and material is told once, another class or material again, and none never.
+TEST(ActorMaterial, EachClassTakingAMaterialIsToldOnce)
+{
+	std::set<std::pair<uintptr_t, int>> taken;
+	EXPECT_TRUE(ComputeFirstTaken(taken, 10, 2));
+	EXPECT_FALSE(ComputeFirstTaken(taken, 10, 2));
+	EXPECT_TRUE(ComputeFirstTaken(taken, 11, 2));
+	EXPECT_TRUE(ComputeFirstTaken(taken, 10, 3));
+	EXPECT_FALSE(ComputeFirstTaken(taken, 10, -1));
+	EXPECT_EQ(3u, taken.size());
+}

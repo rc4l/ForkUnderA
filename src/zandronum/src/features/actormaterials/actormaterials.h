@@ -14,6 +14,7 @@
 class AActor;
 class FArchive;
 class FScanner;
+class PClass;
 
 namespace zx { namespace actormaterials {
 
@@ -95,6 +96,10 @@ void SetExtraActorWalk(ExtraActorWalk walk);
 // ResetRound has let every instance go; features/net-snapshot installs it for its mirrors.
 typedef void (*ExtraActorReset)();
 void SetExtraActorReset(ExtraActorReset reset);
+
+// [Doruk-Aksoy] Told on the main thread, once per class and material, that an actor of class `cls` took `material`; the renderer installs it to start that material's pairs before the actor is drawn.
+typedef void (*MaterialTaken)(const PClass *cls, int material);
+void SetMaterialTaken(MaterialTaken taken);
 
 }} // namespace zx::actormaterials
 

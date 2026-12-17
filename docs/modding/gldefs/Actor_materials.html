@@ -81,6 +81,56 @@ coordinate past 0 to 1 wraps, so <code>texture(Frost, vTexCoord.st * 4.0)</code>
 <li><strong>8 a material.</strong> A ninth, a name used twice, or a picture that does not exist is refused with a
 message naming the material, and the rest of the block is kept.</li>
 </ul>
+<h3 id="over-texture-shader">Over a texture shader (experimental)</h3>
+<p>By default a material replaces the sprite's own <code>HardwareShader</code>. With <code>fua_OverTextureShader</code> in its block it
+runs over it instead: the material's shader calls <code>fuaBaseProcess(color)</code> to get what the texture's own shader
+would have drawn, and changes that. This is experimental: its names and rules may change before it is final.</p>
+<ul>
+<li><strong><code>fuaBaseProcess(vec4 color)</code></strong> returns the texture shader's colour before light, times <code>color</code>.
+Pass <code>vec4(1.0)</code> for the bare colour. A texture with no shader of its own gives <code>getTexel(vTexCoord.st) * color</code>,
+so the same material works over any actor.</li>
+<li><strong><code>FUA_OVER_TEXTURE_SHADER</code></strong> is defined while the material runs over a texture shader, for code that
+only makes sense there.</li>
+<li><strong>Light</strong> is the material's: the texture shader's own <code>ProcessLight</code> is not run. The texture's light
+model (its normal and specular maps) shades the result.</li>
+<li><strong>Textures</strong> share the 8 layers. The texture shader's <code>Texture</code> lines come first, then the
+material's, and each shader reads its own by name. When the two have more than 8 between them, the material
+draws alone, as it would without the flag, and a message names both.</li>
+<li><strong>A pair that does not compile</strong> draws the material alone too, and the message names both shaders.</li>
+<li><strong>A new pair</strong> builds its program behind the frames: for a large shader, tens of milliseconds on
+Vulkan and up to seconds on OpenGL and Direct3D, and a few frames once an earlier launch has kept it. The build
+starts when an actor takes the material (from ACS, DECORATE, the server or a savegame), for every sprite shader in
+its class's states, so it is often ready before the actor comes into view. Until it is ready the actor keeps the
+look it last had over that texture, or draws the texture's own shader if it had none, and the game never waits
+for it.</li>
+<li><strong><code>fua_Prewarm</code></strong> in the block builds the material over every sprite's shader as each map loads,
+behind the frames, whether or not an actor ever takes it. Every one of those pairs costs memory, used or not: on
+OpenGL about 2 MB each for a large shader. Most mods do not need it, since the build that starts when an actor
+takes the material is usually done before the actor is seen.</li>
+</ul>
+<p>Both shaders are compiled into one program. To keep them apart, the texture shader's own functions, globals,
+structs and <code>#define</code>s (its GLDEFS <code>Define</code> lines too) are renamed with a <code>fuaB_</code> prefix, so the two can
+each have a <code>hash12</code> or a <code>GAIN</code> of their own. Watch for:</p>
+<ul>
+<li>names starting with <code>fuaB_</code> in either shader, which may collide with the renamed ones;</li>
+<li>a texture shader that <code>#define</code>s a name used as a struct member (<code>.rgb</code>, <code>.x</code>), since the member is left
+alone but the macro is renamed;</li>
+<li>a macro the texture shader expects the material to define, or the other way round: each sees only its own.</li>
+</ul>
+<pre><code>fua_Material &quot;edge&quot;
+{
+	Shader &quot;shaders/edge.fp&quot;
+	fua_OverTextureShader
+	fua_Uniform float rank = 0.0
+}
+</code></pre>
+<pre><code class="language-glsl">vec4 Process(vec4 color)
+{
+	vec4 base = fuaBaseProcess(color);
+	float rim = smoothstep(0.35, 0.5, abs(vTexCoord.s - 0.5));
+	return vec4(mix(base.rgb, vec3(1.0, 0.8, 0.2), rim * rank), base.a);
+}
+</code></pre>
 <h2 id="examples">Examples</h2>
 <p>GLDEFS:</p>
 <pre><code>fua_Material &quot;rage&quot;
@@ -124,7 +174,7 @@ fua_SetActorUniform1f(tid, &quot;pulse&quot;, 1.0);
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="../acs/Post-process_shaders.html"><span>Previous</span>Post-process shaders in ACS</a><a class="pn next" href="../acs/Vectors.html"><span>Next</span>Vector math in ACS</a></nav>
     <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/gldefs/Actor_materials.html">Page source</a></footer>
   </main>
-  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#textures">Textures</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#textures">Textures</a></li><li class="l3"><a href="#over-texture-shader">Over a texture shader (experimental)</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
 </div>
 <script src="../assets/search.js"></script>
 <script src="../assets/app.js"></script>

@@ -134,6 +134,29 @@ TEST(MaterialSlots, AnActorMaterialsTexturesReplaceTheDrawnMaterialsTextureLayer
 	for (int k = kLayerRowCustom; k < kLayerRowEntries; k++) EXPECT_EQ(nullptr, layers[k]) << k;
 }
 
+// [Doruk-Aksoy] Over a texture shader, its own first Texture layers stay and the material's follow them, the rest blank.
+TEST(MaterialSlots, APairKeepsTheBasesTextureLayersFirst)
+{
+	static const int own[kLayerRowEntries] = {}, actor[2] = {};
+	const void *layers[kLayerRowEntries];
+	for (int k = 0; k < kLayerRowEntries; k++) layers[k] = &own[k];
+	const void *const mine[] = { &actor[0], &actor[1] };
+	ComputeOverlayActorLayers(layers, mine, 2, 3);
+	for (int k = 0; k < kLayerRowCustom + 3; k++) EXPECT_EQ(&own[k], layers[k]) << k;
+	EXPECT_EQ(&actor[0], layers[kLayerRowCustom + 3]);
+	EXPECT_EQ(&actor[1], layers[kLayerRowCustom + 4]);
+	for (int k = kLayerRowCustom + 5; k < kLayerRowEntries; k++) EXPECT_EQ(nullptr, layers[k]) << k;
+}
+
+// [Doruk-Aksoy] A pair's vertex stage is also told how many of the base's own Texture layers come first; none says nothing more.
+TEST(MaterialSlots, APairsDefineCarriesTheBasesLayerCount)
+{
+	const std::string row = "#define FUA_ACTOR_LAYER_ROW " + std::to_string(ComputeLayerRowWord(8192 + 3) + 4) + "u\n";
+	EXPECT_EQ(row + "#define FUA_ACTOR_LAYER_SHIFT 2\n", ComputeActorLayerRowDefine(3, 2));
+	EXPECT_EQ(row, ComputeActorLayerRowDefine(3, 0));
+	EXPECT_EQ("", ComputeActorLayerRowDefine(-1, 2));
+}
+
 // [Doruk-Aksoy] Two slots a word, the even layer low, the spare entry carrying its word instead of a slot, and nothing below zero.
 TEST(MaterialSlots, ALayerRowPacksTwoSlotsAWord)
 {
