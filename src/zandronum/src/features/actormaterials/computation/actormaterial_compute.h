@@ -9,7 +9,10 @@
 #include "features/acs-shaders/computation/acsshaders_compute.h"
 
 #include <array>
+#include <cstdint>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace zx { namespace actormaterials {
@@ -89,6 +92,9 @@ struct MaterialPick
 
 // [Doruk-Aksoy] What a snapshot client's mirror of a remote player draws: its hidden pawn's material and values where a script moved the pawn off its class's (classMaterial, one up), as the server's sets reach the pawn too, else the mirror's own from the server.
 MaterialPick ComputeMirrorMaterial(MaterialPick mirror, MaterialPick pawn, int classMaterial);
+
+// [Doruk-Aksoy] Whether an actor of class `cls` taking `material` (-1 none) is the first such take, noting it, so the renderer hears of each class and material once.
+bool ComputeFirstTaken(std::set<std::pair<uintptr_t, int>> &taken, uintptr_t cls, int material);
 
 }} // namespace zx::actormaterials
 

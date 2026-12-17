@@ -204,6 +204,7 @@ struct MeshPiece
 	int           modelMatrix;  // [Doruk-Aksoy] a model surface's model-to-world matrix among the frame's (DynMatrices), which a GLDEFS shader reads as ModelMatrix, or -1
 	int           actorShader;  // [Doruk-Aksoy] the GLDEFS shader of the drawn actor's fua_Material, which it draws with over its texture's, or -1
 	int           actorRow;     // [Doruk-Aksoy] that actor's uniform row plus one (ComputeActorUniformRow), 0 for none
+	unsigned int  actorId;      // [Doruk-Aksoy] that actor's render id, which keeps its look while an over-texture pair is built (PieceActorShader), 0 for none
 	// [Doruk-Aksoy] A model surface the GPU blends and places from its resident geometry, with range.count corners and none in the stream's vertices; NULL for every other piece.
 	const FModelGeometry *gpuGeometry;
 	unsigned      gpuBase1, gpuBase2, gpuFirstIndex;
@@ -242,7 +243,7 @@ struct MeshPiece
 		linkId = -1;
 		plain = false;
 		modelMatrix = -1;
-		actorShader = -1; actorRow = 0;
+		actorShader = -1; actorRow = 0; actorId = 0;
 		gpuGeometry = NULL; gpuBase1 = gpuBase2 = gpuFirstIndex = 0; gpuInter = 0.f;
 		perPixelLight = false; lightActor = -1; lightLink = 0;
 		for (int i = 0; i < 6; i++) floodUV[i] = 0.f;
