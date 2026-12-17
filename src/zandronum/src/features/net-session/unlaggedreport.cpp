@@ -11,6 +11,7 @@
 #include "dthinker.h"
 #include "m_fixed.h"
 #include "network.h"
+#include "statnums.h"
 #include "unlagged.h"
 #include "features/net-session/netrole.h"
 
@@ -64,18 +65,24 @@ std::vector<ShotNear> NearShot(const AActor *shooter, angle_t angle, fixed_t ran
 	if (g_armed == false)
 		return near;
 	const double ox = FIXED2DBL(shooter->x), oy = FIXED2DBL(shooter->y);
-	TThinkerIterator<AActor> it;
-	for (AActor *a = it.Next(); a != NULL; a = it.Next())
+	// [Kaori-Chani] The thinking lists, then STAT_INFO, where a client parks its mirrors, which the
+	// walk of every list leaves out, as it starts at STAT_FIRST_THINKING (c44l).
+	const int stats[2] = { MAX_STATNUM + 1, STAT_INFO };
+	for (int s = 0; s < 2; ++s)
 	{
-		if ((a == shooter) || ((a->flags & MF_SHOOTABLE) == 0) || (idOf(a) == 0))
-			continue;
-		ShotNear n;
-		n.id = (int)idOf(a);
-		n.mirror = ((a->NetworkFlags & NETFL_MIRROR) != 0);
-		n.x = FIXED2DBL(a->x);
-		n.y = FIXED2DBL(a->y);
-		if (ComputeShotNear(ox, oy, ANGLE2DBL(angle), FIXED2DBL(range), n.x, n.y))
-			near.push_back(n);
+		TThinkerIterator<AActor> it(stats[s]);
+		for (AActor *a = it.Next(); a != NULL; a = it.Next())
+		{
+			if ((a == shooter) || ((a->flags & MF_SHOOTABLE) == 0) || (idOf(a) == 0))
+				continue;
+			ShotNear n;
+			n.id = (int)idOf(a);
+			n.mirror = ((a->NetworkFlags & NETFL_MIRROR) != 0);
+			n.x = FIXED2DBL(a->x);
+			n.y = FIXED2DBL(a->y);
+			if (ComputeShotNear(ox, oy, ANGLE2DBL(angle), FIXED2DBL(range), n.x, n.y))
+				near.push_back(n);
+		}
 	}
 	return near;
 }

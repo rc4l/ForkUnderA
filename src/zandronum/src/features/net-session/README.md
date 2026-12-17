@@ -14,7 +14,8 @@ shooter's own client held them.
   every shootable actor with a net id within 64 units of its line on the map's plane (`near`: `id`,
   `m` for a mirror, `x`, `y`; `ComputeShotNear`), as the server traced it or the shooter's client
   drew it, so a shot the two sides hit differently shows where each held its target. Arming keeps
-  the walk of every actor off ordinary play.
+  the walk of every actor off ordinary play. The walk takes in `STAT_INFO`, where a client parks
+  its mirrors, as walking every list starts at `STAT_FIRST_THINKING` and leaves it out.
 - Rails and projectiles are not recorded: unlagged rewinds hitscan, rails and autoaim traces, and only
   `P_LineAttack`'s are noted.
 
