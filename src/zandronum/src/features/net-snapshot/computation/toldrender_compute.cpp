@@ -10,6 +10,7 @@
 //-----------------------------------------------------------------------------
 
 #include "toldrender_compute.h"
+#include <math.h>
 
 unsigned int zx::netsnapshot::ComputeToldRender(bool bFresh, DWORD lastWord, DWORD word,
 	WORD lastExact, WORD exact)
@@ -32,4 +33,66 @@ bool zx::netsnapshot::ComputeToldAlphaPaid(bool bOwed, bool bBlend, bool bTicHol
 	if (bOwed == false)
 		return false;
 	return (bBlend == false) || bTicHoldsTold;
+}
+
+void zx::netsnapshot::ComputeLooksTell(SnapToldLooks& r, const SnapToldLook& told)
+{
+	unsigned int k = r.count;
+	while ((k > 0) && (r.e[k - 1].tic > told.tic))
+		--k;
+	if ((k > 0) && (r.e[k - 1].tic == told.tic))
+	{
+		SnapToldLook& at = r.e[k - 1];
+		if ((told.mask & SNAP_LOOK_ANGLE) != 0)
+			at.angle = told.angle;
+		if ((told.mask & SNAP_LOOK_PITCH) != 0)
+			at.pitch = told.pitch;
+		if ((told.mask & SNAP_LOOK_ALPHA) != 0)
+			at.alpha = told.alpha;
+		if ((told.mask & SNAP_LOOK_ROLL) != 0)
+			at.roll = told.roll;
+		if ((told.mask & SNAP_LOOK_SCALE) != 0)
+		{
+			at.scaleX = told.scaleX;
+			at.scaleY = told.scaleY;
+		}
+		at.mask |= told.mask;
+		return;
+	}
+	if (r.count == SNAP_LOOKS_RING)
+	{
+		if (k == 0)
+			return;
+		for (unsigned int j = 1; j < k; ++j)
+			r.e[j - 1] = r.e[j];
+		r.e[k - 1] = told;
+		return;
+	}
+	for (unsigned int j = r.count; j > k; --j)
+		r.e[j] = r.e[j - 1];
+	r.e[k] = told;
+	++r.count;
+}
+
+int zx::netsnapshot::ComputeLooksPick(const SnapToldLooks& r, int tic, unsigned int field)
+{
+	for (unsigned int k = r.count; k > 0; --k)
+	{
+		if ((r.e[k - 1].tic <= tic) && ((r.e[k - 1].mask & field) != 0))
+			return (int)(k - 1);
+	}
+	return -1;
+}
+
+int zx::netsnapshot::ComputeLooksTic(int shownTic, bool bShown, bool bModel, double modelTic,
+	int newestTic)
+{
+	int at = newestTic;
+	if (bModel)
+	{
+		const int lo = newestTic - (int)(SNAP_LOOKS_RING - 1);
+		at = (int)floor(modelTic) - 1;
+		at = (at > newestTic) ? newestTic : ((at < lo) ? lo : at);
+	}
+	return (bShown && (at < shownTic)) ? shownTic : at;
 }

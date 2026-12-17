@@ -228,6 +228,11 @@ bool GhostPosition(unsigned int id, fixed_t& x, fixed_t& y, fixed_t& z);
 // captured on, up to max, each its record's, not an event's; 0 for a ghost not present (c44d13b).
 unsigned int GhostStateHistory(unsigned int id, WORD* stateIdx, int* gameTic, unsigned int max);
 
+// [Kaori-Chani] A present ghost's last records' poses, newest first, each with the game tic it was
+// captured on, up to max; 0 for a ghost not present (netinterplooks).
+unsigned int GhostLooksHistory(unsigned int id, SnapGhostPose* poses, int* gameTic,
+	unsigned int max);
+
 // [Kaori-Chani] The chain head a present ghost's newest record or branch event told, and the server
 // tic it was entered on; false for none (c44d15).
 bool GhostHeadEntry(unsigned int id, WORD& stateIdx, int& entryTic);

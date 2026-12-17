@@ -171,7 +171,7 @@ export function readOrder(clients, n) {
 
 // [Kaori-Chani] At legacy the scale, alpha and roll a packet sets land mid-tic, so only the angle
 // and pitch, which a client runs itself, are held to the bar there.
-export const JUDGED = { legacy: ["angle", "pitch"], snap3: VALUES };
+export const JUDGED = { legacy: ["angle", "pitch"], snap3: VALUES, snap3jitter: VALUES };
 
 export async function judgeNetplay(set, label, { config }) {
   const sc = set.server.c;
@@ -195,11 +195,17 @@ export async function judgeNetplay(set, label, { config }) {
     + set.clients.map((m) => `${who(m)} ${countsText(reads.get(m).flagged)}`).join("; "));
 }
 
-// [Kaori-Chani] Legacy, where each client's own copy ticks, then level 3, where a mirror never
-// does.
+// [Kaori-Chani] Each client's packets held up to this many ms, more than a tic, so records arrive
+// none in one tic and two in the next.
+export const JITTER_MS = 40;
+
+// [Kaori-Chani] Legacy, where each client's own copy ticks, level 3, where a mirror never does,
+// and level 3 with each client's packets jittered.
 export const CONFIGS = [
   { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
+    serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
+  { name: "snap3jitter", players: 1, observers: 1, jitter: String(JITTER_MS),
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];
 

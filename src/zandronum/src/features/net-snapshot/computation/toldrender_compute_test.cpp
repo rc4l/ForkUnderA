@@ -6,8 +6,9 @@
 // Filename: toldrender_compute_test.cpp
 //
 // Description: Tests for toldrender_compute: each render field moved alone,
-// a new mirror taking every one, an exact alpha told with no 63rd moved, and
-// an owed alpha paid at once or at the tic a blend holds it.
+// a new mirror taking every one, an exact alpha told with no 63rd moved, an
+// owed alpha paid at once or at the tic a blend holds it, and a flagged
+// mirror's told looks kept in tic order and shown a tic behind the clock model.
 //
 //-----------------------------------------------------------------------------
 
@@ -70,4 +71,99 @@ TEST(SnapshotToldRender, AnOwedAlphaIsPaidAtOnceOrAtTheBlendsTic)
 	EXPECT_TRUE(ComputeToldAlphaPaid(true, false, false)) << "unblended, at once";
 	EXPECT_TRUE(ComputeToldAlphaPaid(true, true, true)) << "the tic holds the told alpha";
 	EXPECT_FALSE(ComputeToldAlphaPaid(true, true, false)) << "mid-tic, the blend waits";
+}
+
+// [Kaori-Chani] A told look of `mask` on `tic`, each field `v`.
+static SnapToldLook toldtest_Look(int tic, unsigned int mask, int v)
+{
+	SnapToldLook told = {};
+	told.tic = tic;
+	told.mask = mask;
+	told.angle = (DWORD)v;
+	told.roll = (DWORD)v;
+	told.pitch = (fixed_t)(long long)v;
+	told.alpha = (fixed_t)(long long)v;
+	told.scaleX = (fixed_t)(long long)v;
+	told.scaleY = (fixed_t)(long long)v;
+	return told;
+}
+
+// [Kaori-Chani] A ring keeps its tics in order, a late record's between, a props set's onto its
+// record's tic, and a full one drops its oldest or a look older than all it keeps (netinterplooks).
+TEST(SnapshotToldRender, AFlaggedMirrorsToldLooksAreKeptInTicOrder)
+{
+	SnapToldLooks r = {};
+	ComputeLooksTell(r, toldtest_Look(10, SNAP_LOOK_ANGLE, 100));
+	ComputeLooksTell(r, toldtest_Look(12, SNAP_LOOK_ANGLE | SNAP_LOOK_PITCH, 120));
+	ComputeLooksTell(r, toldtest_Look(11, SNAP_LOOK_ALPHA, 110));
+	ASSERT_EQ(3u, r.count);
+	EXPECT_EQ(10, r.e[0].tic);
+	EXPECT_EQ(11, r.e[1].tic) << "a late record's tic between";
+	EXPECT_EQ(12, r.e[2].tic);
+	ComputeLooksTell(r, toldtest_Look(12, SNAP_LOOK_ROLL | SNAP_LOOK_SCALE, 7));
+	ComputeLooksTell(r, toldtest_Look(10, SNAP_LOOK_PITCH | SNAP_LOOK_ALPHA, 9));
+	ASSERT_EQ(3u, r.count) << "onto the tics kept";
+	EXPECT_EQ((unsigned int)(SNAP_LOOK_ANGLE | SNAP_LOOK_PITCH | SNAP_LOOK_ROLL | SNAP_LOOK_SCALE),
+		r.e[2].mask);
+	EXPECT_EQ(120u, r.e[2].angle) << "the record's angle stands";
+	EXPECT_EQ((fixed_t)(long long)120, r.e[2].pitch);
+	EXPECT_EQ(7u, r.e[2].roll);
+	EXPECT_EQ((fixed_t)(long long)7, r.e[2].scaleX);
+	EXPECT_EQ((fixed_t)(long long)7, r.e[2].scaleY);
+	EXPECT_EQ(100u, r.e[0].angle);
+	EXPECT_EQ((fixed_t)(long long)9, r.e[0].pitch);
+	EXPECT_EQ((fixed_t)(long long)9, r.e[0].alpha);
+	ComputeLooksTell(r, toldtest_Look(11, SNAP_LOOK_ANGLE, 111));
+	EXPECT_EQ(111u, r.e[1].angle) << "a record's angle onto a tic a props set told";
+	for (int tic = 13; tic <= 21; tic += 2)
+		ComputeLooksTell(r, toldtest_Look(tic, SNAP_LOOK_ANGLE, tic));
+	ASSERT_EQ(SNAP_LOOKS_RING, r.count);
+	EXPECT_EQ(10, r.e[0].tic);
+	EXPECT_EQ(21, r.e[7].tic);
+	ComputeLooksTell(r, toldtest_Look(16, SNAP_LOOK_ANGLE, 16));
+	ASSERT_EQ(SNAP_LOOKS_RING, r.count);
+	EXPECT_EQ(11, r.e[0].tic) << "the oldest dropped";
+	EXPECT_EQ(15, r.e[3].tic);
+	EXPECT_EQ(16, r.e[4].tic) << "between, in order";
+	EXPECT_EQ(17, r.e[5].tic);
+	ComputeLooksTell(r, toldtest_Look(5, SNAP_LOOK_ANGLE, 5));
+	EXPECT_EQ(11, r.e[0].tic) << "older than all a full ring keeps";
+	ComputeLooksTell(r, toldtest_Look(21, SNAP_LOOK_ROLL, 3));
+	EXPECT_EQ((unsigned int)(SNAP_LOOK_ANGLE | SNAP_LOOK_ROLL), r.e[7].mask) << "onto, when full";
+}
+
+// [Kaori-Chani] A pick is the newest entry telling its field at or before the tic (netinterplooks).
+TEST(SnapshotToldRender, APickIsTheNewestTellingItsFieldByTheTic)
+{
+	SnapToldLooks r = {};
+	EXPECT_EQ(-1, ComputeLooksPick(r, 10, SNAP_LOOK_ANGLE)) << "none kept";
+	ComputeLooksTell(r, toldtest_Look(10, SNAP_LOOK_ANGLE, 100));
+	ComputeLooksTell(r, toldtest_Look(11, SNAP_LOOK_ALPHA, 110));
+	ComputeLooksTell(r, toldtest_Look(12, SNAP_LOOK_ANGLE | SNAP_LOOK_ROLL, 120));
+	EXPECT_EQ(0, ComputeLooksPick(r, 11, SNAP_LOOK_ANGLE)) << "an alpha-only tic passed over";
+	EXPECT_EQ(2, ComputeLooksPick(r, 12, SNAP_LOOK_ANGLE));
+	EXPECT_EQ(2, ComputeLooksPick(r, 40, SNAP_LOOK_ANGLE)) << "past the newest, the newest";
+	EXPECT_EQ(-1, ComputeLooksPick(r, 9, SNAP_LOOK_ANGLE)) << "before all";
+	EXPECT_EQ(1, ComputeLooksPick(r, 12, SNAP_LOOK_ALPHA));
+	EXPECT_EQ(-1, ComputeLooksPick(r, 12, SNAP_LOOK_PITCH)) << "a field never told";
+}
+
+// [Kaori-Chani] The looks tic is the model's less one, one a tic however the newest record jumps,
+// within the ring's reach of the newest, the newest untrusted, and never back (netinterplooks).
+TEST(SnapshotToldRender, ALooksTicIsTheClockModelsLessOneAndNeverGoesBack)
+{
+	EXPECT_EQ(99, ComputeLooksTic(0, false, true, 100.6, 101)) << "the model's tic less one";
+	const double model[4] = { 100.2, 101.2, 102.2, 103.2 };
+	const int newest[4] = { 101, 101, 104, 104 };
+	int shown = 0;
+	for (int k = 0; k < 4; ++k)
+	{
+		shown = ComputeLooksTic(shown, k > 0, true, model[k], newest[k]);
+		EXPECT_EQ(99 + k, shown) << "a tic each, as records arrive none or two at a time";
+	}
+	EXPECT_EQ(101, ComputeLooksTic(0, false, true, 104.2, 101)) << "never past the newest";
+	EXPECT_EQ(94, ComputeLooksTic(0, false, true, 80.0, 101)) << "within the ring's reach";
+	EXPECT_EQ(100, ComputeLooksTic(100, true, true, 99.9, 101)) << "never back";
+	EXPECT_EQ(101, ComputeLooksTic(99, true, false, 0.0, 101)) << "no trusted model: the newest";
+	EXPECT_EQ(103, ComputeLooksTic(103, true, false, 0.0, 101)) << "and still never back";
 }

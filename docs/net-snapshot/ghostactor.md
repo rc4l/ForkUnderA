@@ -419,7 +419,10 @@ mirror. A client script's own write, such as a `CLIENTSIDE` script's `APROP_Alph
 `Alpha 0` actor, holds until the server's value moves, as legacy's `SetThingProperty` paths
 send these only on change. The pose takes its word from the newest record, so an animation
 resync or lap-back moves none of them. An alpha told under `+INTERPOLATEALPHA` is owed until
-the tic that holds it (`ComputeToldAlphaPaid`), so the blend runs only on a told change.
+the tic that holds it (`ComputeToldAlphaPaid`), so the blend runs only on a told change. A mirror
+already shown shows its looks a tic behind ([Blended looks](#blended-looks)), so its told alpha is
+paid at the tic its looks reach a moved one, a tic later than before, and a held fade's frames are
+paid as before.
 
 A pulse's or stealth fade's anchor comes in the FADE group (`GhostFade`), not a property set. While
 one is held, each frame draws `ComputeFadeAt` from it in place of the render word's alpha, at the
@@ -440,23 +443,30 @@ A mirror never ticks, so nothing keeps the tic's starts the renderer blends a fl
   `GhostFrame` runs after the ticker has moved `level.maptime` on. The placement then leaves
   `PrevAngle` alone for the tic (`ghost_YawStartHeld`).
 - **The props' roll and scale are held.** A props set lands on any frame's packet read, not once a
-  tic, while the pose is sampled at the tic's end. So a flagged mirror already shown holds the told
-  roll (under `+INTERPOLATEANGLES`) and scale (under `+INTERPOLATESCALE`) in its entry, and they
-  become current at the next new tic, after the starts are taken. A new, remade or unflagged mirror
+  tic, while the pose is sampled at the tic's end. So a flagged mirror already shown keeps the told
+  roll (under `+INTERPOLATEANGLES`) and scale (under `+INTERPOLATESCALE`) in its told looks, dated
+  by the newest snapshot's tic, and they become current at the new tic whose looks reach that tic,
+  after the starts are taken. A new, remade or unflagged mirror
   takes them at once, and sets `PrevRoll` with its roll, as stock's `SetThingSpriteOrientation`
   does. A held value whose flag a set turns off is taken at once.
-- **So are the pose's angle, pitch and alpha.** A record lands on any frame's packet read too, and
-  the sample poses a still mirror from the newest. So a flagged mirror already shown takes them
-  from the pose at its tic's first frame (`ghost_TicLooks`) and holds them for the tic: angle and
-  pitch under `+INTERPOLATEANGLES`, alpha under `+INTERPOLATEALPHA` (written when told, [Told
-  looks](#told-looks)). A record parsed mid-tic waits for the next tic. Unflagged mirrors, and
-  every position, take each record as it comes.
+- **So are the records' angle, pitch and alpha.** A record lands on any frame's packet read too,
+  and arrival jitter brings none in one tic and two the next. So at each new tic a flagged mirror
+  already shown takes the records its history holds into its told looks (`ghost_SyncLooks`,
+  `GhostLooksHistory`): each one's angle and pitch, and its alpha where that moved. Its tic's first
+  frame takes angle and pitch under `+INTERPOLATEANGLES`, and alpha under `+INTERPOLATEALPHA`, as
+  told by the tic its looks show (`ghost_PickLooks`, `ghost_TicLooks`), and holds them for the
+  tic; a held fade's alpha stays on the mirror clock. Unflagged mirrors, and every position, take
+  each record as it comes.
+- **The tic its looks show** is the clock model's at the tic's end less one (`ComputeLooksTic`), so
+  a record up to about a tic late is in by then. It never goes back, stays within the 8 tics a
+  mirror's told looks keep (`ComputeLooksTell`, `ComputeLooksPick` in `toldrender_compute`), and is
+  the newest record's where no model is trusted.
 - **An entry goes with its mirror** (`ms_Forget`), and every entry at `LevelUnloaded` and
   `GhostClearAll`.
 
-Each tic then starts where the last one ended, so a flagged mirror's looks follow the position's
-own rule: drawn a tic behind the newest record and, after a missed record, holding a tic and then
-covering two steps, as [error smoothing](design.md#error-smoothing) does for position. The bridge's
+Each tic then starts where the last one ended and shows the next told tic, however its records
+arrived. A record later than about a tic still holds the looks a tic and then covers two steps, as
+[error smoothing](design.md#error-smoothing) does for position. The bridge's
 `world.actors` reads the starts as `from` (`ShownStartsOf`, in features/decorate-uzdoom).
 
 ## Point sounds

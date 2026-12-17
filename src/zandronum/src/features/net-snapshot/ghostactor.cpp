@@ -167,7 +167,7 @@ static SnapGhostSprite g_ghostSprite[SNAP_MAXID];
 // [Kaori-Chani] Each id's told scripted-marine sprite override, 0 for none.
 static WORD g_ghostMarine[SNAP_MAXID];
 // [Kaori-Chani] A blend-flagged mirror's looks as last shown, its next tic's starts, the roll and
-// scale told in a tic, held for the next, and the pose's yaw, pitch and alpha held for this one.
+// scale told and not yet shown, and the yaw, pitch and alpha held for this tic.
 namespace {
 struct GhostShown
 {
@@ -176,6 +176,12 @@ struct GhostShown
 	fixed_t			pitch, scaleX, scaleY, alpha, heldScaleX, heldScaleY, ticPitch, ticAlpha;
 	int				startTic, looksTic;
 	bool			rollHeld, scaleHeld;
+	// [Kaori-Chani] Its told looks by tic, the tic it shows and the last, the newest record and
+	// alpha taken into them, and whether this tic's looks reached a moved alpha (netinterplooks).
+	SnapToldLooks	told;
+	int				looksAt, looksWas, syncTic;
+	fixed_t			syncAlpha;
+	bool			bLooksAt, alphaMoved;
 };
 }
 static TMap<unsigned int, GhostShown> g_shown;
@@ -251,6 +257,20 @@ static inline bool ghost_PropMoved(DWORD moved, unsigned int flag, unsigned int 
 	return (moved & ((DWORD)flag << (8 * byte))) != 0;
 }
 
+// [Kaori-Chani] A props set's roll or scale onto a flagged mirror's told looks, dated by the newest
+// snapshot's tic, which brought it (netinterplooks).
+static void ghost_TellProps(GhostShown& shown, unsigned int field, angle_t roll, fixed_t scaleX,
+	fixed_t scaleY)
+{
+	SnapToldLook told = {};
+	told.tic = NewestGameTic();
+	told.mask = field;
+	told.roll = (DWORD)roll;
+	told.scaleX = scaleX;
+	told.scaleY = scaleY;
+	ComputeLooksTell(shown.told, told);
+}
+
 // Scale, roll, material and args onto one mirror. A flag the set leaves out is the class
 // default, which a mirror spawned from that class already has.
 // [Kaori-Chani] A shown mirror's kept looks, where given, hold the scale and roll its flags blend.
@@ -276,6 +296,7 @@ static void ghost_ApplyPropsTo(AActor * pMirror, const SnapProps & props,
 		pShown->heldScaleX = scaleX;
 		pShown->heldScaleY = scaleY;
 		pShown->scaleHeld = true;
+		ghost_TellProps(*pShown, SNAP_LOOK_SCALE, roll, scaleX, scaleY);
 	}
 	else if (bScale)
 	{
@@ -289,6 +310,7 @@ static void ghost_ApplyPropsTo(AActor * pMirror, const SnapProps & props,
 	{
 		pShown->heldRoll = roll;
 		pShown->rollHeld = true;
+		ghost_TellProps(*pShown, SNAP_LOOK_ROLL, roll, scaleX, scaleY);
 	}
 	else if (bRoll)
 	{
@@ -4874,9 +4896,41 @@ void zx::netsnapshot::SetMirrorsPosed(MirrorsPosedFn posed)
 	g_mirrorsPosed = posed;
 }
 
+// [Kaori-Chani] The records a flagged mirror's history holds past those it took, oldest first, onto
+// its told looks: each one's angle and pitch, and its alpha where that moved (netinterplooks).
+static void ghost_SyncLooks(unsigned int id, GhostShown& shown)
+{
+	SnapGhostPose poses[CLENT_GHOST_HISTORY];
+	int tics[CLENT_GHOST_HISTORY];
+	const unsigned int n = GhostLooksHistory(id, poses, tics, CLENT_GHOST_HISTORY);
+	for (unsigned int k = n; k > 0; --k)
+	{
+		const SnapGhostPose& pose = poses[k - 1];
+		if (tics[k - 1] <= shown.syncTic)
+			continue;
+		SnapToldLook told = {};
+		told.tic = tics[k - 1];
+		told.mask = SNAP_LOOK_ANGLE | SNAP_LOOK_PITCH;
+		told.angle = (DWORD)pose.angle;
+		told.pitch = pose.pitch;
+		// [Kaori-Chani] The exact alpha told is the newest record's, an older one's its 63rd.
+		const fixed_t alpha = HeldAlpha(
+			(BYTE)((pose.renderstate >> SNAP_RS_ALPHA_SHIFT) & SNAP_RS_ALPHA_MASK),
+			(k == 1) ? g_ghostAlpha[id] : (WORD)0);
+		if (alpha != shown.syncAlpha)
+		{
+			told.mask |= SNAP_LOOK_ALPHA;
+			told.alpha = alpha;
+			shown.syncAlpha = alpha;
+		}
+		ComputeLooksTell(shown.told, told);
+		shown.syncTic = tics[k - 1];
+	}
+}
+
 // [Kaori-Chani] A kept mirror's new tic: its yaw, roll, pitch, scale and alpha start where the last
-// tic was shown, then the roll and scale told since become current.
-static void ghost_StartShownTic(unsigned int id, AActor* pMirror)
+// tic was shown, then the roll and scale told up to the tic its looks show become current.
+static void ghost_StartShownTic(unsigned int id, AActor* pMirror, bool bModel, double modelTic)
 {
 	GhostShown* const pShown = (g_shown.CountUsed() > 0) ? g_shown.CheckKey(id) : NULL;
 	if ((pShown == NULL) || (pShown->pMirror != pMirror))
@@ -4892,17 +4946,27 @@ static void ghost_StartShownTic(unsigned int id, AActor* pMirror)
 	ext.PrevAlpha = pShown->alpha;
 	ext.ShownStartTic = level.maptime - 1;
 	pShown->startTic = gametic;
-	if (pShown->rollHeld)
+	// [Kaori-Chani] The tic whose told looks it shows, a tic behind the clock model's, so a record
+	// arriving late or early neither holds nor doubles a tic (netinterplooks).
+	ghost_SyncLooks(id, *pShown);
+	pShown->looksWas = pShown->bLooksAt ? pShown->looksAt : -1;
+	pShown->looksAt = ComputeLooksTic(pShown->looksAt, pShown->bLooksAt, bModel, modelTic,
+		NewestGameTic());
+	pShown->bLooksAt = true;
+	const SnapToldLooks& told = pShown->told;
+	const int iRoll = ComputeLooksPick(told, pShown->looksAt, SNAP_LOOK_ROLL);
+	if (pShown->rollHeld && (iRoll >= 0) && (told.e[iRoll].tic > pShown->looksWas))
+		pMirror->roll = (angle_t)told.e[iRoll].roll;
+	pShown->rollHeld = pShown->rollHeld
+		&& (iRoll != ComputeLooksPick(told, NewestGameTic(), SNAP_LOOK_ROLL));
+	const int iScale = ComputeLooksPick(told, pShown->looksAt, SNAP_LOOK_SCALE);
+	if (pShown->scaleHeld && (iScale >= 0) && (told.e[iScale].tic > pShown->looksWas))
 	{
-		pMirror->roll = pShown->heldRoll;
-		pShown->rollHeld = false;
+		pMirror->scaleX = told.e[iScale].scaleX;
+		pMirror->scaleY = told.e[iScale].scaleY;
 	}
-	if (pShown->scaleHeld)
-	{
-		pMirror->scaleX = pShown->heldScaleX;
-		pMirror->scaleY = pShown->heldScaleY;
-		pShown->scaleHeld = false;
-	}
+	pShown->scaleHeld = pShown->scaleHeld
+		&& (iScale != ComputeLooksPick(told, NewestGameTic(), SNAP_LOOK_SCALE));
 }
 
 // [Kaori-Chani] Whether a +INTERPOLATEANGLES mirror's yaw start was set where this tic started.
@@ -4935,8 +4999,29 @@ static fixed_t ghost_PoseAlpha(unsigned int id, const SnapGhostPose& pose, const
 		g_ghostAlpha[id]);
 }
 
-// [Kaori-Chani] A shown mirror's entry, its yaw, pitch and alpha taken from the pose at its tic's
-// first frame and held for the tic, so a record parsed mid-tic waits for the next.
+// [Kaori-Chani] A flagged mirror's angle, pitch and alpha as told by the tic it shows, each the
+// pose's where none is kept, and a held fade's alpha left to the mirror clock (netinterplooks).
+static void ghost_PickLooks(unsigned int id, GhostShown& shown)
+{
+	if (shown.bLooksAt == false)
+		return;
+	const int iAngle = ComputeLooksPick(shown.told, shown.looksAt, SNAP_LOOK_ANGLE);
+	if (iAngle >= 0)
+		shown.ticAngle = (angle_t)shown.told.e[iAngle].angle;
+	const int iPitch = ComputeLooksPick(shown.told, shown.looksAt, SNAP_LOOK_PITCH);
+	if (iPitch >= 0)
+		shown.ticPitch = shown.told.e[iPitch].pitch;
+	SnapFade fade;
+	const int iAlpha = ComputeLooksPick(shown.told, shown.looksAt, SNAP_LOOK_ALPHA);
+	if ((iAlpha >= 0) && (GhostFade(id, fade) == false))
+	{
+		shown.ticAlpha = shown.told.e[iAlpha].alpha;
+		shown.alphaMoved = (shown.told.e[iAlpha].tic > shown.looksWas);
+	}
+}
+
+// [Kaori-Chani] A shown mirror's entry, its yaw, pitch and alpha taken at its tic's first frame as
+// told by the tic it shows, and held for the tic.
 static GhostShown* ghost_TicLooks(unsigned int id, const AActor* pMirror, const SnapGhostPose& pose)
 {
 	if (g_shown.CountUsed() == 0)
@@ -4950,6 +5035,8 @@ static GhostShown* ghost_TicLooks(unsigned int id, const AActor* pMirror, const 
 		pShown->ticPitch = pose.pitch;
 		pShown->ticAlpha = ghost_PoseAlpha(id, pose, pMirror);
 		pShown->looksTic = gametic;
+		pShown->alphaMoved = false;
+		ghost_PickLooks(id, *pShown);
 	}
 	return pShown;
 }
@@ -4957,7 +5044,7 @@ static GhostShown* ghost_TicLooks(unsigned int id, const AActor* pMirror, const 
 // [Kaori-Chani] A mirror's translation, alpha and render style, each written where the server's
 // told value moved or the mirror is new (ComputeToldRender), as a legacy client's copy took them.
 static void ghost_TakeLooks(unsigned int id, AActor* pActor, const SnapGhostPose& pose,
-	const GhostShown* pTicLooks)
+	GhostShown* pTicLooks)
 {
 	if ((id >= SNAP_MAXID) || (g_mirrorWireLooks == NULL))
 		return;
@@ -4975,14 +5062,25 @@ static void ghost_TakeLooks(unsigned int id, AActor* pActor, const SnapGhostPose
 	// Tick stepped it, and the frame its anchor drops gives the told alpha back.
 	SnapFade fade;
 	const bool bFade = GhostFade(id, fade);
-	if (bFade || was.faded)
+	const bool bFaded = bFade || was.faded;
+	if (bFaded)
 		was.alphaOwed = true;
 	was.faded = bFade;
 	// [Kaori-Chani] Under +INTERPOLATEALPHA a told alpha waits for the tic holding it, to blend.
 	const bool bBlend = (pTicLooks != NULL)
 		&& ((pActor->renderflags2 & RF2_INTERPOLATEALPHA) != 0);
 	const fixed_t toldAlpha = ghost_PoseAlpha(id, pose, pActor);
-	if (ComputeToldAlphaPaid(was.alphaOwed, bBlend, bBlend && (pTicLooks->ticAlpha == toldAlpha)))
+	// [Kaori-Chani] Its looks a tic behind, a told alpha is paid where they reach a moved one, a
+	// tic later than the owed rule's (netinterplooks); a fade's frames as before.
+	const bool bLagged = bBlend && (bFaded == false) && pTicLooks->bLooksAt;
+	if (bLagged && pTicLooks->alphaMoved)
+	{
+		pActor->alpha = pTicLooks->ticAlpha;
+		pTicLooks->alphaMoved = false;
+		was.alphaOwed = (pActor->alpha != toldAlpha);
+	}
+	else if ((bLagged == false) && ComputeToldAlphaPaid(was.alphaOwed, bBlend,
+		bBlend && (pTicLooks->ticAlpha == toldAlpha)))
 	{
 		pActor->alpha = toldAlpha;
 		was.alphaOwed = false;
@@ -5042,6 +5140,7 @@ static void ghost_KeepShown()
 			fresh.ticPitch = pM->pitch;
 			fresh.ticAlpha = pM->alpha;
 			fresh.looksTic = gametic;
+			fresh.syncAlpha = pM->alpha;
 			pShown = &g_shown.Insert(id, fresh);
 		}
 		pShown->angle = pM->angle;
@@ -5291,6 +5390,9 @@ void zx::netsnapshot::GhostFrame()
 	if (gametic != g_slideFrameTic)
 	{
 		g_slideFrameTic = gametic;
+		// [Kaori-Chani] The clock model's tic now, which flagged looks are shown a tic behind.
+		double looksModelTic = 0.0;
+		const bool bLooksModel = ClockTicAt(tickEndMS, looksModelTic);
 		for (unsigned int k = 0; k < g_mirrorIds.Size(); ++k)
 		{
 			AActor * const pM = g_mirror[g_mirrorIds[k]];
@@ -5304,7 +5406,7 @@ void zx::netsnapshot::GhostFrame()
 			// [Doruk-Aksoy] And its turn, for a far mirror the frame's pose skips, which a skybox drawn from it would turn by the tic fraction.
 			pM->PrevAngle = pM->angle;
 			// [Kaori-Chani] A flagged mirror's looks start where its last tic was shown.
-			ghost_StartShownTic(g_mirrorIds[k], pM);
+			ghost_StartShownTic(g_mirrorIds[k], pM, bLooksModel, looksModelTic);
 		}
 	}
 
@@ -5757,7 +5859,7 @@ void zx::netsnapshot::GhostFrame()
 		pActor->PrevY = prev[1];
 		pActor->PrevZ = prev[2];
 		// [Kaori-Chani] A shown mirror's looks for the tic, held where its flags blend them.
-		const GhostShown* const pTicLooks = ghost_TicLooks(id, pActor, pose);
+		GhostShown* const pTicLooks = ghost_TicLooks(id, pActor, pose);
 		const bool bHoldAngles = (pTicLooks != NULL)
 			&& ((pActor->renderflags & RF_INTERPOLATEANGLES) != 0);
 		const angle_t angleNow = bHoldAngles ? pTicLooks->ticAngle : pose.angle;
