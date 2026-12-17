@@ -412,8 +412,8 @@ ClentAnimatesFn SetAnimatesLookup(ClentAnimatesFn fn);
 }} // namespace zx::netsnapshot
 
 // An entity's properties off its class defaults, for the mirror that draws them.
-// [Kaori-Chani] With its user-variable words in place, and the game tic of the snapshot that
-// brought it, at which the words read were true, as a mirror's clock counts.
+// [Kaori-Chani] With its user-variable words in place, and the last game tic whose actions they
+// hold, the one before the snapshot's, as a mirror's clock counts.
 typedef void (*ClentPropsFn)(unsigned int id, const SnapProps & props, const SnapUserWords & words,
 	int gameTic);
 

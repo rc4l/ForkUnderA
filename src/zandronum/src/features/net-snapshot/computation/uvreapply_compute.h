@@ -46,8 +46,8 @@ unsigned int ComputeUvLogAdd(SnapUvLog& log, int tic);
 // front, and those later than it are the replay, oldest first, short if a dropped run was one.
 void ComputeUvReplay(SnapUvLog& log, int toldTic, SnapUvReplay& out);
 
-// [Kaori-Chani] Whether a set true at `toldTic` waits, the mirror's clock not at that tic yet, so
-// a read there sees no value from ahead of it.
+// [Kaori-Chani] Whether a set true at `toldTic` waits, the mirror's actions having run only
+// through `mirrorTic`, short of it, so a read there sees no value from ahead of it.
 bool ComputeUvHolds(int toldTic, int mirrorTic);
 
 // [Kaori-Chani] Whether a mirror's setter runs on `runTic`: no set taken yet, or a tic later than

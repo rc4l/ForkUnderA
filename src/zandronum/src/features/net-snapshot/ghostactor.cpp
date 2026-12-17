@@ -478,6 +478,7 @@ static void ghost_ApplyPropsTo(AActor * pMirror, const SnapProps & props,
 
 static void ghost_UvReach(AActor* pMirror, unsigned int id, int tic);
 static int ghost_UvTic(const AActor* pMirror, unsigned int id, const char** ppFrom = NULL);
+static int ghost_UvDone(const AActor* pMirror, unsigned int id);
 static void ghost_UvSetLog(unsigned int id, int gameTic, bool bOlder);
 
 // From the event: kept for this id, and onto its mirror where one stands.
@@ -524,7 +525,7 @@ static void ghost_ApplyProps(unsigned int id, const SnapProps & props, const Sna
 		GhostShown * const pShown = (g_shown.CountUsed() > 0) ? g_shown.CheckKey(id) : NULL;
 		ghost_ApplyPropsTo(g_mirror[id], props,
 			((pShown != NULL) && (pShown->pMirror == g_mirror[id])) ? pShown : NULL, moved);
-		ghost_UvReach(g_mirror[id], id, ghost_UvTic(g_mirror[id], id));
+		ghost_UvReach(g_mirror[id], id, ghost_UvDone(g_mirror[id], id));
 		++g_propsToMirror;
 	}
 	else
@@ -1057,11 +1058,11 @@ bool zx::netsnapshot::MirrorSpawnAction(const FState* pState)
 	}
 	if (bOk)
 	{
-		// [Kaori-Chani] A set held for the clock goes on before an action at its tic reads it.
+		// [Kaori-Chani] A set held for the clock goes on before an action past its tic reads it.
 		const unsigned int* const pUvId = ((g_msSelf != NULL) && (g_uvMirrors.CountUsed() != 0))
 			? g_mirrorIdOf.CheckKey(g_msSelf) : NULL;
 		if (pUvId != NULL)
-			ghost_UvReach(g_msSelf, *pUvId, ghost_UvTic(g_msSelf, *pUvId));
+			ghost_UvReach(g_msSelf, *pUvId, ghost_UvDone(g_msSelf, *pUvId));
 		// [Kaori-Chani] A setter's draws are marked before its parameters are worked out.
 		if (bSetter)
 			MarkMirrorUserWrite();
@@ -1105,8 +1106,8 @@ bool zx::netsnapshot::MirrorDrawTic(const AActor* pActor, unsigned int& id, int&
 	return true;
 }
 
-// [Kaori-Chani] The game tic a mirror's user-variable write or set stands at: its step's or record
-// set's, else its clock's, else the newest told, with which of the three in ppFrom.
+// [Kaori-Chani] The game tic a mirror's user-variable write stands at: its step's or record set's,
+// else its clock's, else the newest told, with which of the three in ppFrom.
 static int ghost_UvTic(const AActor* pMirror, unsigned int id, const char** ppFrom)
 {
 	unsigned int drawId = 0;
@@ -1122,6 +1123,15 @@ static int ghost_UvTic(const AActor* pMirror, unsigned int id, const char** ppFr
 	if (ppFrom != NULL)
 		*ppFrom = pFrom;
 	return tic;
+}
+
+// [Kaori-Chani] The last game tic a mirror's actions ran through, which a set true at it waits for:
+// the one before its step's or record set's, its clock's, or the one before the newest told.
+static int ghost_UvDone(const AActor* pMirror, unsigned int id)
+{
+	const char* pFrom = NULL;
+	const int tic = ghost_UvTic(pMirror, id, &pFrom);
+	return (strcmp(pFrom, "clock") == 0) ? tic : tic - 1;
 }
 
 // [Kaori-Chani] A mirror's ring clock for the user-word lines, -1 for one without a ring.

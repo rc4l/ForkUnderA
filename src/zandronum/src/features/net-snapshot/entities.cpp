@@ -1612,8 +1612,10 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 		g.shooterTold = (props.flags3 & SNAP_PROPS3_SHOOTER) != 0;
 		g.toldShooterNetID = props.shooter;
 		clent_TakeShooter(g);
+		// [Kaori-Chani] Dated at the last tic its words hold, as the server reads them after its
+		// tic's increment, so a step on the snapshot's own tic is still the mirror's to run.
 		if (g_propsSink != NULL)
-			g_propsSink(id, props, words, g_applyingGameTic);
+			g_propsSink(id, props, words, g_applyingGameTic - 1);
 		++g_propsApplied;
 		return;
 	}
