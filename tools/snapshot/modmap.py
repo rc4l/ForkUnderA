@@ -79,7 +79,7 @@ COLUMNS = [
             'legacy_compute', 'modeltext_compute', 'idcensus_compute', 'uvcensus_compute',
             'tgtcensus_compute', 'brcensus_compute', 'dirtycls_compute', 'unwalk_compute',
             'jumpdraw_compute', 'statecode_compute', 'clientscript_compute',
-            'toldrender_compute', 'fade_compute', 'entryage_compute')
+            'toldrender_compute', 'fade_compute', 'entryage_compute', 'uvreapply_compute')
     ]),
     ('format', 'Wire format and clock', 'engine-free', [
         ('format.h', [MODULE + '/format.h']),
