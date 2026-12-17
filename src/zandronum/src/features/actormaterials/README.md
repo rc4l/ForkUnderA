@@ -73,8 +73,33 @@ fua_SetActorUniform1i(int tid, str uniform, int x)            24011
   (`ComputeOverlayActorLayers`). A dedicated server skips the lines (`ComputePostProcessDeclarations`).
 - The sprite atlas refuses every piece drawn with a material (`kAtlasMissActorMaterial`): a page moves
   the sprite's coordinates, which the material's shader reads, and binds no Texture lines.
+- `fua_OverTextureShader` (experimental) runs a material over the drawn texture's own shader. On the main
+  thread, `PieceActorShader` (`dgupload.cpp`, from `PieceSlots` and `DynamicPieceSlots`) picks the pair
+  with `hwshaders::CompoundShader`, which makes a user shader keyed by both (`UserShaderKey::baseShader`)
+  the first time a pair is seen, or keeps the material alone when `ComputeCompoundRefusal` says no. A new
+  pair is built behind the frames: `StepPairBuilds` starts them within a frame budget (`kPairStepBudgetMs`), each
+  `StartPairBuild` handing its programs to `StartLateShader` (Direct3D's compile, GL's translation and
+  Vulkan's kept SPIR-V on low-priority workers, `ComputePairWorkers`), takes them in within the same
+  budget, and queues and lands its sprite and model twins. Every program is adapted with
+  the same `kProgramNameIndex`, so a pair's text, and its disk cache key, do not hang on the order pairs
+  were first seen in. Until they are in, `HeldUserShader` keeps the actor's last look over
+  that texture (`ComputeHeldActorShader`; one with none draws the texture's own shader), so no
+  frame waits; `fua_dg_pair_hold` keeps every pair held for the scenario. Pairs are also asked for before
+  any draw (`TakePairAsks`, within the same budget, `ComputePairAsks`). `SetMaterial`, `InitActor` and
+  `SerializeActor` tell the renderer, through `RunOrQueue` from a tic, the first time a class takes a
+  material (`ComputeFirstTaken`, `SetMaterialTaken`). Its sprites' shaders (`ClassSpriteShaders`) are then
+  paired with it. As a map loads, `PrewarmUserPipelines` asks for each `fua_Prewarm` material over every
+  sprite shader (`SpriteUserShaders`, `AskPrewarmedPairs`). `fua_dg_pairs <material>` counts its pairs
+  asked and landed. `FillPieceDataWith` on the worker
+  lanes only reads the slot's pick. `ComputeUserProgramBlock` splices the
+  base under `fuaB_` names (`ComputeTopLevelNames`, `ComputePrefixNames`) with `fuaBaseProcess`
+  (`ComputeBaseProcessFunction`) before the material. The base's `Texture` lines take layers 8.. first and
+  the material's follow (`ActorLayerOffset`, `FUA_ACTOR_LAYER_SHIFT`, `ComputeOverlayActorLayers`'s offset,
+  the binding key's `ActorLayerIdentity`). A pair that does not compile draws the material alone
+  (`DrawnUserShader`).
 
 Scenarios `hwactormaterials`, `hwactormattextures` (`hwactormattexturesopt` with SPIR-V optimised),
+`hwactormatover` (`hwactormatoveropt`), `hwactormatask` (pairs built before a draw),
 `netactormattextures` and `netplayermaterial`.
 
 ## Files
@@ -100,7 +125,8 @@ Scenarios `hwactormaterials`, `hwactormattextures` (`hwactormattexturesopt` with
 - `features/postprocess`: `ForEachDefsPart`, the GLDEFS lumps a server reads, shared with its own.
 - `features/gamecopy/gamecopy.cpp` `TakeActor`: a remote player's mirror takes its pawn's material (`ComputeMirrorMaterial`).
 - `features/hwshaders`: `ParseActorMaterial`, `ActorMaterialShader`, `UserShaderKey::actorMaterial`,
-  `ActorMaterialTexture`, `ActorLayerMaterial`. `features/materials`: `ActorMaterialLayer`.
+  `ActorMaterialTexture`, `ActorLayerMaterial`, `ActorMaterialPrewarmed`, `SpriteUserShaders`,
+  `ClassSpriteShaders`. `features/materials`: `ActorMaterialLayer`.
 - `features/gamecopy`: the two actor fields and `LevelActorMaterials`.
 - `features/levelmesh/staticmesh.h`: `MeshPiece::actorShader` and `actorRow`.
 - `features/sprites/spritebuild.cpp`: `ActorMaterialOf` on sprites and models.
