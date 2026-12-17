@@ -824,11 +824,6 @@ static TMap<unsigned int, GhostTrail>		g_trails;		// by id, fast projectiles and
 static TMap<const FState*, bool>			g_msStateOk;	// a spawner whose owner runs no special
 static TMap<const PClass*, unsigned int>	g_msByClass;	// spawned this window
 static int									g_msSetOwed = -1;	// ghost_SetStateSafe spawns, owed this
-// [Kaori-Chani] A spawn replay's mirror, the tic its place is for and its velocity there, each
-// step's actions run back along it by the tics before that (c44d12).
-static const AActor*						g_msPlaceFor = NULL;
-static int									g_msPlaceTic = 0;
-static fixed_t								g_msPlaceVel[3];
 static unsigned int g_msActions = 0, g_msSpawned = 0, g_msOwedTics = 0;
 static unsigned int g_msJump = 0, g_msResync = 0, g_msHold = 0, g_msSeed = 0;
 static unsigned int g_msBehind = 0, g_msUndecided = 0, g_msHard = 0, g_msUnnamed = 0;
@@ -4031,6 +4026,32 @@ static void ms_PlaceAt(AActor* pActor, fixed_t x, fixed_t y, fixed_t z)
 	pActor->LinkToWorld();
 }
 
+// [Kaori-Chani] Where a mirror's recorded path had it on a step's server tic, the record a tic on
+// as an entry is dated a tic before its record's, false with no ghost to read (c44d16).
+static bool ms_PathAt(const AActor* pActor, int stepTic, fixed_t* pAt)
+{
+	const unsigned int* const pId = g_mirrorIdOf.CheckKey(pActor);
+	return (pId != NULL) && GhostPathAt(*pId, stepTic + 1, pAt[0], pAt[1], pAt[2]);
+}
+
+// [Kaori-Chani] A step's distance from where the mirror is drawn to its place on the path, in whole
+// units, for fua_snap_debug_jumplog, under a half unit unlogged (c44d16).
+static void ms_PathLog(const AActor* pActor, const fixed_t* pHere, const fixed_t* pAt)
+{
+	const unsigned int* const pId = g_mirrorIdOf.CheckKey(pActor);
+	if ((fua_snap_debug_jumplog == false) || (pId == NULL))
+		return;
+	double d2 = 0.0;
+	for (int k = 0; k < 3; ++k)
+	{
+		const double d = (double)((long long)pAt[k] - (long long)pHere[k]) / (double)FRACUNIT;
+		d2 += d * d;
+	}
+	const int off = (int)(sqrt(d2) + 0.5);
+	if (off > 0)
+		ms_JumpLog(*pId, "path off", off);
+}
+
 static int ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHold, int confirmed)
 {
 	// [Kaori-Chani] The draws' clock moves with the animation, each step's tic counted from it.
@@ -4101,19 +4122,26 @@ static int ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHold
 		// [Kaori-Chani] The server tic this step ran on, for a synced A_Jump the mirror reaches.
 		g_msDrawFor = pActor;
 		g_msDrawTic = clock + i + 1;
-		// [Kaori-Chani] A spawn replay's step runs where the mirror was on its tic (c44d12).
-		const int back = (g_msPlaceFor == pActor) ? ComputeMsReplayBack(g_msPlaceTic, clock + i + 1)
-			: 0;
+		// [Kaori-Chani] A step runs where the recorded path had the mirror on its tic, whatever
+		// frame runs it, a spawn replay's, a walk's or a catch-up's (c44d16).
 		const fixed_t here[3] = { pActor->x, pActor->y, pActor->z };
-		if (back > 0)
-			ms_PlaceAt(pActor, here[0] - g_msPlaceVel[0] * back, here[1] - g_msPlaceVel[1] * back,
-				here[2] - g_msPlaceVel[2] * back);
+		fixed_t at[3];
+		// [Kaori-Chani] Moved only for a step that runs an action and off the path, as a relink is
+		// not free and a held step or a still mirror reads no place.
+		bool bPlaced = (bHeld == false) && ms_RunsAhead(pNext)
+			&& ms_PathAt(pActor, clock + i + 1, at);
+		bPlaced = bPlaced && ((at[0] != here[0]) || (at[1] != here[1]) || (at[2] != here[2]));
+		if (bPlaced)
+		{
+			ms_PathLog(pActor, here, at);
+			ms_PlaceAt(pActor, at[0], at[1], at[2]);
+		}
 		const bool bAlive = bHeld ? pActor->SetState(pNext, true)
 			: ms_SetStateSpawning(pActor, pNext, owed);
 		g_msDrawFor = NULL;
 		if (bAlive == false)
 			return 0;
-		if (back > 0)
+		if (bPlaced)
 			ms_PlaceAt(pActor, here[0], here[1], here[2]);
 		ms_PushChain(*pRing, pNext, pActor->state, gametic - behind, clock + i + 1, bHeld == false);
 	}
@@ -4579,11 +4607,18 @@ static bool ms_DrawLands(const AActor* pActor, const FState* pNext, const FState
 
 // [Kaori-Chani] A record's walk of the mirror to the tic before its entry, each step on its tic,
 // then into its state by its chain or a held synced draw; whether it lands (c44d6, c44d7).
-static bool ms_WalkToEntry(MsRing* pRing, AActor* pActor, const FState* pWire, int entryTic)
+static bool ms_WalkToEntry(MsRing* pRing, AActor* pActor, FState* pWire, int entryTic)
 {
 	const int catchUp = ComputeMsCatchUpTics(pRing->clockTic, entryTic);
+	// [Kaori-Chani] Held past a death chain's head the mirror isn't on, as the frame's advance is,
+	// so no step the server never ran runs before the jump sets the head (c44d13).
+	int chainTics = 0;
+	const FState* const pHead = ms_ChainHead(pActor, pWire, chainTics);
+	const int departure = ComputeMsDepartureTic(entryTic, chainTics);
+	const int confirmed = ComputeMsWalkConfirmed(entryTic,
+		departure + ms_DepartureCut(pActor, pHead, pWire, departure), pHead != NULL);
 	if (catchUp > 0)
-		ghost_AdvanceAnim(pActor, catchUp, pRing, false, entryTic - 1);
+		ghost_AdvanceAnim(pActor, catchUp, pRing, pHead != NULL, confirmed);
 	const FState* const pNext = (pActor->state != NULL) ? pActor->state->GetNextState() : NULL;
 	const bool bLands = (pNext != NULL)
 		&& (ms_LandsOn(pNext, pWire) || ms_DrawLands(pActor, pNext, pWire));
@@ -5800,23 +5835,21 @@ void zx::netsnapshot::GhostFrame()
 			const int replay = (bCreated && (pRing != NULL))
 				? ComputeMsSpawnReplay(pRing->bFresh && (pRing->seedTic == gametic),
 					(int)pose.spawnAgeTics, animTics) : 0;
-			// [Kaori-Chani] Each step where the mirror was on its tic, back from where this frame's
-			// advance leaves it, and none where that isn't known, as each ran at one spot (c44d12).
+			// [Kaori-Chani] Each step where the path had the mirror, back along its seed record's
+			// velocity, and none where that isn't known, as each ran at one spot (c44d12).
 			const bool bPlaced = ComputeMsReplayPlaced(
 				(pActor->GetDefault()->flags & MF_MISSILE) != 0,
 				(pActor->velx != 0) || (pActor->vely != 0) || (pActor->velz != 0));
 			if ((replay > 0) && bPlaced)
 			{
-				pActor->tics = createdTics;
-				g_msPlaceFor = pActor;
-				g_msPlaceTic = pRing->clockTic + animTics;
-				g_msPlaceVel[0] = pActor->velx;
-				g_msPlaceVel[1] = pActor->vely;
-				g_msPlaceVel[2] = pActor->velz;
+				// [Kaori-Chani] Its spawn stay as fits the seed record's entry, as +RANDOMIZE cut
+				// the server's, its first step on the spawn's tic (c44d14).
+				pActor->tics = ComputeMsSpawnStay(pActor->state, createdTics,
+					((pActor->GetDefault()->flags4 & MF4_RANDOMIZE) != 0) ? SNAP_MS_SPAWN_CUT : 0,
+					pWireState, (int)pose.spawnAgeTics - (int)pose.appearAgeTics - 1, MsWalkOps());
 				pRing->clockTic -= replay;
 				ms_JumpLog(id, "spawn replay", replay);
 				ghost_AdvanceAnim(pActor, replay, pRing, false, NewestGameTic() - 1 - animTics);
-				g_msPlaceFor = NULL;
 			}
 			else if (replay > 0)
 				ms_JumpLog(id, "spawn replay unplaced", replay);

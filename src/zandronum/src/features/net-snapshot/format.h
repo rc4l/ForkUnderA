@@ -3650,7 +3650,7 @@ inline unsigned int WriteMoverBody(BYTE* p, BYTE cls, BYTE flags,
 
 // The stream's version, raised for a change of meaning as well as of shape; the
 // history is in format.md.
-#define ZSNAP_VERSION		43
+#define ZSNAP_VERSION		44
 // The oldest stream this reader decodes (v22 gave APPEAR two widths), raised
 // whenever an older stream would be misread rather than skipped.
 #define ZSNAP_VERSION_MIN	22

@@ -8,7 +8,8 @@ import { TRACER, SMOKE, SMOKE_LIFE, MAP_SPOT, SPOT_TID, SPOT_X, LANES, WALL_X, S
   buildTracerMap, buildTracerPk3, laneOf, tracerIds, laneSmoke, puffOffset, serverFaults,
   clientFaults, lanesText, clientNames, isJudged, JUMPLOG, jumpLines, tracerGates, usualStep,
   tracerClockText, tracerRowsText, STALL_MS, READ_TICS, recordVerdicts, onceRuns, stampFaults,
-  stampText, DEATH_SLACK } from "../scenarios/nettracersmoke.mjs";
+  stampText, DEATH_SLACK, drawSteps, walkFaults,
+  faultsText, replayFaults } from "../scenarios/nettracersmoke.mjs";
 
 // [Kaori-Chani] A machine's smoke with the given puffs' x by lane, the rest empty.
 const smokeOf = (byLane, extra = {}) => ({ xs: Array.from({ length: LANES },
@@ -212,6 +213,58 @@ test("a record is judged by its dated entry against the server's gate or last ga
     "id 9 jump state 2 age 4 newest 616 dates its death 611, the server's last gate 614"]);
   assert.deepEqual(stampFaults([v(1, 3, 615)], [], gates), [], "no phase, no flight judged");
   assert.equal(DEATH_SLACK, 2);
+});
+
+test("a log's draw steps come back in order, each a gate, verdict or run", () => {
+  const text = ["[jumpdraw] tracer mirror id 104 tic 549 smoke 0 gametic 520",
+    "[jumpdraw] mirror id 104 gametic 520 verdict jump state 3 age 0 newest 551",
+    "[jumpdraw] mirror id 104 gametic 520 once state 2 clock 542 runs 1", "noise",
+    "[jumpdraw] mirror id 107 gametic 440 spawn replay 6",
+    "[jumpdraw] mirror id 107 gametic 440 spawn replay unplaced 6",
+    "[jumpdraw] tracer server id 104 tic 541 smoke 0 gametic 541"].join("\r\n");
+  assert.deepEqual(drawSteps(text), [{ kind: "gate", id: 104, tic: 549, gametic: 520 },
+    { kind: "verdict", id: 104, gametic: 520, verdict: "jump", state: 3, age: 0, newest: 551 },
+    { kind: "once", id: 104, gametic: 520, state: 2, clock: 542 },
+    { kind: "replay", id: 107, gametic: 440, tics: 6 }]);
+  assert.deepEqual(drawSteps(undefined), []);
+});
+
+test("a flight gate run past the death's head its frame's verdict sets is a fault", () => {
+  const g = (tic, gametic = 520, id = 104) => ({ kind: "gate", id, tic, gametic });
+  const v = (state, gametic = 520, id = 104) => ({ kind: "verdict", id, gametic, verdict: "jump",
+    state, age: 0, newest: 551 });
+  const set = (clock, gametic = 520, id = 104) => ({ kind: "once", id, gametic, state: 2, clock });
+  assert.deepEqual(walkFaults([g(539), g(549), v(3), set(542)]),
+    ["id 104 gate 549 past its head at 542 (gametic 520)"], "stall run 1's id 104");
+  assert.deepEqual(walkFaults([g(546), v(0), v(3), set(544)]),
+    [], "a gate before an earlier verdict in the frame");
+  assert.deepEqual(walkFaults([g(549, 519), v(3), set(542)]), [], "another frame's gate");
+  assert.deepEqual(walkFaults([g(549, 520, 105), v(3), set(542)]), [], "another id's gate");
+  assert.deepEqual(walkFaults([g(549), v(1), set(542)]), [], "a flight verdict");
+  assert.deepEqual(walkFaults([g(549), v(3), v(3), set(542)]), [], "a later verdict's set");
+  assert.deepEqual(walkFaults([g(541), v(3), set(542)]), [], "a gate before the head");
+});
+
+test("a spawn replay's flight runs off the server's gates or states are faults", () => {
+  const gates = [351, 353, 355, 357].map((tic) => ({ id: 106, tic }));
+  const rep = (id = 106) => ({ kind: "replay", id, gametic: 440, tics: 7 });
+  const run = (state, clock, gametic = 440) => ({ kind: "once", id: 106, gametic, state, clock });
+  const verdict = { kind: "verdict", id: 106, gametic: 440, verdict: "walked", state: 0, age: 0,
+    newest: 358 };
+  assert.deepEqual(replayFaults([rep(), run(1, 351), run(0, 353), verdict], gates), []);
+  assert.deepEqual(replayFaults([rep(), run(1, 353), run(0, 355)], gates),
+    ["id 106 replayed state 1 at 353, the server's first gate 351"], "stall run 1's id 106");
+  assert.deepEqual(replayFaults([rep(), run(1, 352)], gates),
+    ["id 106 replayed state 1 at 352, the server's first gate 351"], "lane 7's tic off");
+  assert.deepEqual(replayFaults([rep(), verdict, run(1, 352)], gates), [], "past its verdict");
+  assert.deepEqual(replayFaults([rep(), run(1, 352, 441)], gates), [], "another frame's run");
+  assert.deepEqual(replayFaults([rep(), run(2, 352)], gates), [], "a death's run");
+  assert.deepEqual(replayFaults([rep(105), run(1, 352)], gates), [], "an id never gated");
+});
+
+test("a client's faults of a kind read as one line, its first three named", () => {
+  assert.deepEqual(faultsText([], "x"), []);
+  assert.deepEqual(faultsText(["a", "b", "c", "d"], "gates"), ["4 gates: a; b; c; ..."]);
 });
 
 test("a client's stamp faults read as one line, its first three named", () => {

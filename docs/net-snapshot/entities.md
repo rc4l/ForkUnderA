@@ -241,6 +241,8 @@ Ghost lookups:
 - `GhostStateHistory`: a present ghost's last records' states, newest first, each with the game
   tic it was captured on, which a death chain's set floors its head by
   ([ghostactor.md](ghostactor.md)).
+- `GhostPathAt`: a present ghost's place on its recorded path on a record tic, where a mirror's
+  step runs its actions ([ghostactor.md](ghostactor.md), c44d16).
 - `GhostTarget`, `GhostTargetResolved`: a monster's target as its TARGET group last carried it,
   else the shooter NetID the enter carried, kept after the leave, or the one a property set told
   since, which stands until a set leaves it out or another occupant enters (`ComputeGhostShooter`).
@@ -321,6 +323,8 @@ The sampler (`computation/sample_compute.h`):
   falls, the curve through them, and whether flight can join them. `ComputeHermite` also draws the
   replay's ballistic reference ([csnap_replay.md](csnap_replay.md)).
 - `ComputeTicBucket`: the tic-gap buckets the interval and jump censuses share.
+- `ComputeGhostPathAt`: a ghost's place on a record tic, between the two positions about it, past
+  the newest along its velocity, and before the oldest back along that one's.
 - `ComputeHeldVelocity`: the velocity a mirror or its hidden legacy copy keeps for one axis. It
   keeps its exact one, from the legacy spawn command or at level 3 the enter's remainders, while
   that rounds to the record's quarter-unit step, and otherwise takes the step's.

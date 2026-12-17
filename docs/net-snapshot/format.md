@@ -59,7 +59,8 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   clamps its remainder too. A reader that meets the bit on any other record stops, since the parse
   would misalign.
 - An enter's spawn age (within v42) follows the remainders: one byte, the tics from its actor's
-  spawn to the snapshot carrying it, sent under `SNAPGRP_SPAWNAGE` (`CarriesSpawnAge`), which
+  spawn, the tic its first tick ran on (c44d14), to the snapshot carrying it, sent under
+  `SNAPGRP_SPAWNAGE` (`CarriesSpawnAge`), which
   like EXACTVEL is not a group, only from 1 to `SNAP_SPAWNAGE_HORIZON` (35) tics
   (`SpawnAgeSent`), past which no replay could use it, so an older actor's enter pays
   nothing. A new
@@ -248,6 +249,9 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   - v43: event type 3 is `SNAPEV_BRANCHAGED`, a branch event with its state's age after its tic,
     which a reader dates the state by and the position not. An older reader stops at the type,
     so the version moves; an older stream has none, so the oldest readable version stays.
+  - v44: the enter's spawn age counts from the tic its actor's spawn ran on, where it first
+    ticked, a tic more than v43's, which an older reader replays a tic late, so the version
+    moves; the layout is v43's, so the oldest readable version stays.
 
   `SNAPEV_PROPS` arrived after v34 and moved no version: a self-describing type is skipped by a
   reader that does not know it, which is what the version rule below means by not a break.

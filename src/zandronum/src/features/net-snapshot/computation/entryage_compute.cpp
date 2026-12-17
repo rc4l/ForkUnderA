@@ -42,7 +42,7 @@ bool ComputeNotedSince(bool bNoted, int notedTic, int lastTic)
 
 int ComputeNotedSpawnTic(bool bNoted, int notedTic, int now)
 {
-	return bNoted ? notedTic + 1 : now;
+	return bNoted ? notedTic : now;
 }
 
 }} // namespace zx::netsnapshot

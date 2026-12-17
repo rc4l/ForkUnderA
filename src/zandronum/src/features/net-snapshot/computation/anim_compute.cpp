@@ -52,6 +52,11 @@ bool zx::netsnapshot::ComputeMsStepHeld(bool bHold, int stepTic, int confirmed)
 	return bHold && (stepTic > confirmed);
 }
 
+int zx::netsnapshot::ComputeMsWalkConfirmed(int entryTic, int headTic, bool bChain)
+{
+	return (bChain ? headTic : entryTic) - 1;
+}
+
 int zx::netsnapshot::ComputeMsDepartureTic(int entryTic, int chainTics)
 {
 	return entryTic - ((chainTics > 0) ? chainTics : 0);
@@ -85,11 +90,6 @@ int zx::netsnapshot::ComputeMsSpawnReplay(bool fresh, int spawnAgeTics, int fram
 bool zx::netsnapshot::ComputeMsReplayPlaced(bool bMissile, bool bMoving)
 {
 	return bMissile && bMoving;
-}
-
-int zx::netsnapshot::ComputeMsReplayBack(int placeTic, int stepTic)
-{
-	return (placeTic > stepTic) ? placeTic - stepTic : 0;
 }
 
 bool zx::netsnapshot::ComputeMsSeedRuns(bool fresh, bool seededThisTic, int ageTics,

@@ -388,3 +388,43 @@ fixed_t zx::netsnapshot::ComputeHeldVelocity(fixed_t held, fixed_t wire)
 {
 	return (QuantVel(held) == QuantVel(wire)) ? held : wire;
 }
+
+// [Kaori-Chani] `f` tics of `span` from a to b, in the raw values, as a record's units are whole.
+static fixed_t sample_Between(fixed_t a, fixed_t b, long long f, long long span)
+{
+	return (fixed_t)((long long)a + (((long long)b - (long long)a) * f) / span);
+}
+
+bool zx::netsnapshot::ComputeGhostPathAt(const SnapSampleGhost& g, int tic, fixed_t& x,
+	fixed_t& y, fixed_t& z)
+{
+	if (g.count == 0)
+		return false;
+	const SnapGhostSample* pNew = &g.hist[g.head];
+	SnapGhostPose at, was;
+	ComputePoseFromState(pNew->state, at);
+	for (unsigned int k = 1; (k < g.count) && (tic < pNew->posTic); ++k)
+	{
+		const SnapGhostSample& s = g.hist[(g.head + CLENT_GHOST_HISTORY - k)
+			& CLENT_GHOST_HISTORY_MASK];
+		// [Kaori-Chani] A record that brought no position holds the newer one's.
+		if (s.posTic >= pNew->posTic)
+			continue;
+		ComputePoseFromState(s.state, was);
+		if (tic >= s.posTic)
+		{
+			const long long span = pNew->posTic - s.posTic, f = tic - s.posTic;
+			x = sample_Between(was.x, at.x, f, span);
+			y = sample_Between(was.y, at.y, f, span);
+			z = sample_Between(was.z, at.z, f, span);
+			return true;
+		}
+		pNew = &s;
+		at = was;
+	}
+	const long long d = (long long)tic - pNew->posTic;
+	x = (fixed_t)((long long)at.x + (long long)at.vx * d);
+	y = (fixed_t)((long long)at.y + (long long)at.vy * d);
+	z = (fixed_t)((long long)at.z + (long long)at.vz * d);
+	return true;
+}

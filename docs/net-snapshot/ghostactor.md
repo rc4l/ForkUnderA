@@ -298,7 +298,10 @@ A named record the mirror isn't in first walks it to the tic before the record's
 then held before a step on the entry tic, whose chain (`ms_LandsOn`) or synced draw
 (`ms_DrawLands`) lands on the record's, takes that step there whatever its frame's tics left
 (`ComputeMsDrawsHeld`): the server's hash picks the branch, its zero-tic frames run, and
-where it lands on the record's state the set is left out, logged `walked`. A record's entry
+where it lands on the record's state the set is left out, logged `walked`. A record on a
+death's chain the mirror isn't on walks it held past the chain's head, as the frame's advance
+is (`ComputeMsWalkConfirmed`), so no flight step runs past the head the jump then sets (c44d13).
+A record's entry
 is the server's own, its APPEAR carrying how late it is (v42, [format.md](format.md)), and
 the early test's hold takes only steps past the tic that entry confirms
 (`ComputeMsStepHeld`), as the server ran every step to it, so a first draw on that tic
@@ -313,9 +316,15 @@ chain's states as before. A new mirror's first record runs its state where the s
 within 4 tics, not where the spawn's zero-tic chain lands (`ComputeMsSeedRuns`), as a tracer
 seen first in its second frame takes that frame's gate. A new mirror first replays the tics
 its actor lived before its frame's, from the enter's spawn age (v42) and up to 16
-(`ComputeMsSpawnReplay`), from its spawn state on the mirror clock, logged `spawn replay`.
-Each replayed step runs its actions where the mirror was on its tic, back along its velocity by
-the tics before the one this frame's advance leaves it on (`ComputeMsReplayBack`). A mirror whose
+(`ComputeMsSpawnReplay`), from its spawn state on the mirror clock, logged `spawn replay`, its
+first step on the spawn's tic, as the server's fresh thinker ticks on it, and its spawn state's
+stay the longest, down by +RANDOMIZE's cut of up to 3, whose walk enters the seed record's state
+on its entry (`ComputeMsSpawnStay`, c44d14).
+Every step a mirror runs, a spawn replay's, a walk's or a catch-up's, out of its own frame or in
+it, runs its actions where its recorded path had it on that tic (`GhostPathAt`, logged `path off`
+with how far that is from where it's drawn, c44d16): between the records about the tic, past the
+newest along its velocity, and before the oldest, a new mirror's seed, back along that one's. A
+mirror whose
 places aren't known, not a missile or one standing still, replays nothing (`ComputeMsReplayPlaced`,
 logged `spawn replay unplaced`), as every step would spawn at one spot (c44d12).
 

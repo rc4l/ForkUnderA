@@ -40,8 +40,8 @@ int ComputeStampedAge(bool bNoted, int notedTic, const SnapEntryTrack& t, int ti
 // that tic did, so the state held at both was entered again between them (c44d10).
 bool ComputeNotedSince(bool bNoted, int notedTic, int lastTic);
 
-// [Kaori-Chani] An actor's spawn tic as a capture's track holds it, a tic after its noted spawn
-// ran, else the capture's own (c44d10).
+// [Kaori-Chani] An actor's spawn tic as a capture's track holds it, the tic its noted spawn ran
+// on, where it first ticked as a fresh thinker, else the capture's own (c44d14).
 int ComputeNotedSpawnTic(bool bNoted, int notedTic, int now);
 
 }} // namespace zx::netsnapshot

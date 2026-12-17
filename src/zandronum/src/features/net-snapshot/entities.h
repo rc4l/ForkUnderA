@@ -228,6 +228,10 @@ bool GhostPosition(unsigned int id, fixed_t& x, fixed_t& y, fixed_t& z);
 // captured on, up to max; 0 for a ghost not present (c44d11).
 unsigned int GhostStateHistory(unsigned int id, WORD* stateIdx, int* gameTic, unsigned int max);
 
+// [Kaori-Chani] A present ghost's place on its recorded path on record tic `tic`, false for none
+// (ComputeGhostPathAt, c44d16).
+bool GhostPathAt(unsigned int id, int tic, fixed_t& x, fixed_t& y, fixed_t& z);
+
 // Class id (getActorNetworkIndex) of a present ghost, or 0 if not present.
 unsigned short GhostClassId(unsigned int id);
 

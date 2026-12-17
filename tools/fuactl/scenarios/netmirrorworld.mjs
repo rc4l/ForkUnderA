@@ -573,9 +573,17 @@ const K_CLASSES = ["MwBall", "MwBallLoop", "MwBallTrail"];
 const ballRows = async (m) => (await actorRows(m.c, { all: true }))
   .filter((a) => K_CLASSES.includes(a.c));
 
+// [Kaori-Chani] Each lane's ball's net id in the server's rows, 0 for none, read as part K
+// launches, as a ball's row goes when it dies (c44d16).
+export function kBallIds(rows) {
+  const balls = (rows || []).filter((r) => (r.c !== "MwBallTrail") && K_CLASSES.includes(r.c));
+  return [K_A, K_B, K_C, K_D].map(([, laneY]) => balls.find((r) => Math.abs(r.y - laneY)
+    <= K_LANE)?.netid || 0);
+}
+
 // [Kaori-Chani] Under FUA_JUMPLOG=1, each client's draw lines since part K began, saved a file a
-// client, and each lane's ball's net id on the server, for the result line (c44d12).
-async function saveKLogs(set, from, label) {
+// client, and the ball ids kBallIds read at launch, for the result line (c44d12).
+async function saveKLogs(set, from, label, ids) {
   const files = set.clients.map((m, i) => {
     const file = path.join(os.tmpdir(),
       `fua-netmirrorworld-${label.replace(/\W+/g, "-")}-k${i}.log`).replace(/\\/g, "/");
@@ -583,11 +591,8 @@ async function saveKLogs(set, from, label) {
     return `${who(m)} ${file}`;
   });
   for (const m of set.clients) await cap.exec(m.c, "fua_snap_debug_jumplog 0", { quietMs: 120 });
-  const balls = (await actorRows(set.server.c, { all: true }))
-    .filter((r) => (r.c !== "MwBallTrail") && K_CLASSES.includes(r.c));
-  const ids = [K_A, K_B, K_C, K_D].map(([, laneY], i) => `${"ABCD"[i]} `
-    + `${balls.find((r) => Math.abs(r.y - laneY) <= K_LANE)?.netid || 0}`);
-  return ` | K's ball ids: ${ids.join(", ")}; K's draw logs: ${files.join(", ")}`;
+  const named = ids.map((id, i) => `${"ABCD"[i]} ${id}`);
+  return ` | K's ball ids: ${named.join(", ")}; K's draw logs: ${files.join(", ")}`;
 }
 // [Kaori-Chani] Whether a console's fua_gamethread answer says it is on, null if neither.
 export const gameThreadOn = (text) => {
@@ -909,6 +914,7 @@ export async function judgeNetplay(set, label, { config }) {
   if (JUMPLOG)
     for (const m of set.clients) await cap.exec(m.c, "fua_snap_debug_jumplog 1", { quietMs: 120 });
   await cap.exec(sc, `puke ${N.K}`, { quietMs: 300 });
+  const kIds = JUMPLOG ? kBallIds(await actorRows(set.server.c, { all: true })) : [];
   await cap.waitTics(sc, K_READ + 35);
   for (const m of set.clients) {
     await cap.exec(m.c, "fua_debug_framestall_us 0");
@@ -920,7 +926,7 @@ export async function judgeNetplay(set, label, { config }) {
     casters.push(`${who(m)} ${castersOf(readEngineLog(m.inst).slice(beforeK.get(m)))}`);
     await cap.exec(m.c, `fua_snap_stats ${clientStats(config)}`, { quietMs: 120 });
   }
-  const kLogs = JUMPLOG ? await saveKLogs(set, beforeK, label) : "";
+  const kLogs = JUMPLOG ? await saveKLogs(set, beforeK, label, kIds) : "";
   await cap.exec(sc, `puke ${N.L}`, { quietMs: 300 });
   await cap.waitTics(sc, L_LEAD + 35);
   each(await all(`puke ${N.L_READ}`, 70, "mwl"), (t) => judgeL(rowsOf(t, "mwl")));

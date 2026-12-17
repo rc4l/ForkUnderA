@@ -1126,6 +1126,19 @@ unsigned int zx::netsnapshot::GhostStateHistory(unsigned int id, WORD* stateIdx,
 	return n;
 }
 
+bool zx::netsnapshot::GhostPathAt(unsigned int id, int tic, fixed_t& x, fixed_t& y, fixed_t& z)
+{
+	clent_Init();
+	if ((id >= SNAP_MAXID) || (g_ghosts[id].present == false))
+		return false;
+	SnapSampleGhost sg;
+	memset(&sg, 0, sizeof(sg));
+	sg.hist = g_ghosts[id].hist;
+	sg.head = g_ghosts[id].head;
+	sg.count = g_ghosts[id].count;
+	return ComputeGhostPathAt(sg, tic, x, y, z);
+}
+
 bool zx::netsnapshot::GhostDebug(unsigned int id, SnapGhostDebug& out)
 {
 	clent_Init();

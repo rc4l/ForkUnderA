@@ -29,6 +29,9 @@ static const unsigned int SNAP_MS_RING = 16;
 static const int SNAP_MS_SLACK = 4;			// tics a mirror may predict early
 static const int SNAP_MS_BEHIND = 8;		// tics past a record's age a mirror may run behind
 static const int SNAP_MS_CATCHUP = 16;		// tics a record walks a mirror its clamp left short
+// [Kaori-Chani] The most tics +RANDOMIZE takes off a missile's first stay, P_CheckMissileSpawn's
+// random & 3 (c44d14).
+static const int SNAP_MS_SPAWN_CUT = 3;
 // [Kaori-Chani] An entry's ranClock where its state never ran, before any server tic (c44d11).
 static const int SNAP_MS_NORUN = -0x7fffffff;
 
@@ -222,6 +225,10 @@ bool ComputeMsDrawsHeld(int clockTic, int entryTic, bool bLands);
 // entry confirms, as the server ran every step up to that (c44d7).
 bool ComputeMsStepHeld(bool bHold, int stepTic, int confirmed);
 
+// [Kaori-Chani] The last tic a record's walk runs steps to: before its death chain's head, headTic,
+// for one on such a chain, as the server left its run there, else before its entry (c44d13).
+int ComputeMsWalkConfirmed(int entryTic, int headTic, bool bChain);
+
 // [Kaori-Chani] The server tic a record's chain head was entered on, its entry less the tics the
 // chain takes from the head to the record's state (c44d7).
 int ComputeMsDepartureTic(int entryTic, int chainTics);
@@ -241,10 +248,6 @@ int ComputeMsSpawnReplay(bool fresh, int spawnAgeTics, int frameTics);
 // [Kaori-Chani] Whether a spawn replay's steps can be placed where the mirror was on their tics: a
 // missile still moving, back along its velocity, as no other's places are known (c44d12).
 bool ComputeMsReplayPlaced(bool bMissile, bool bMoving);
-
-// [Kaori-Chani] The tics a replayed step on stepTic ran before placeTic, the tic the mirror's place
-// is for, none at or past it (c44d12).
-int ComputeMsReplayBack(int placeTic, int stepTic);
 
 // [Kaori-Chani] Whether a new mirror's first record, read as seeded, runs its state: entered within
 // SNAP_MS_SLACK tics on the seed's own tic, not where the spawn lands, which ran no action.
@@ -582,6 +585,30 @@ inline int ComputeMsChainTics(State from, State to, State avoid, const Ops & ops
 		p = ops.Next(p);
 	}
 	return -1;
+}
+
+// [Kaori-Chani] The longest stay of spawn's, from tics down by at most cut and to no less than 1,
+// whose walk enters `to` enterTics after the spawn's first step, else tics (c44d14).
+template <typename State, typename Ops>
+inline int ComputeMsSpawnStay(State spawn, int tics, int cut, State to, int enterTics,
+	const Ops & ops)
+{
+	for (int k = tics; (k >= 1) && (k >= tics - cut); --k)
+	{
+		int at = k - 1;
+		State p = ops.Next(spawn);
+		for (int steps = 0; (steps < SNAP_WALK_MAX_STEPS) && (p != State()) && (at <= enterTics);
+			++steps)
+		{
+			if ((p == to) && (at == enterTics))
+				return k;
+			if ((ops.Range(p) != 0) || (ops.Tics(p) < 0))
+				break;
+			at += ops.Tics(p);
+			p = ops.Next(p);
+		}
+	}
+	return tics;
 }
 
 }} // namespace zx::netsnapshot

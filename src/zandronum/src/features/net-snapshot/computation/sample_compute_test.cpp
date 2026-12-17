@@ -848,3 +848,33 @@ TEST(SnapshotSample, APoseCarriesItsActorsSpawnAge)
 	ComputeSample(g, c, 1150, p);
 	EXPECT_EQ(0u, p.spawnAgeTics) << "no server tic";
 }
+
+// [Kaori-Chani] Part K's ball B at x 462, 442 and its death's 422: a step sits on the line between,
+// past the newest along its velocity, before the oldest back along that one's (c44d16).
+TEST(SnapshotSample, AStepsPlaceIsOnTheRecordedPathForItsTic)
+{
+	SnapGhostSample h[CLENT_GHOST_HISTORY];
+	h[0] = sampletest_Record(4101, 0, 462, 380, 32, -16, 0, 0, 0);
+	h[1] = sampletest_Record(4106, 0, 442, 380, 32, -16, 0, 0, 0);
+	h[2] = h[1];
+	h[2].gameTic = 4108;
+	h[3] = sampletest_Record(4111, 0, 422, 380, 32, 0, 0, 0, 0);
+	const SnapSampleGhost g = sampletest_Ghost(h, 3, 4);
+	fixed_t x, y, z;
+	ASSERT_TRUE(ComputeGhostPathAt(g, 4109, x, y, z));
+	EXPECT_EQ(DequantPos(430), x);
+	EXPECT_EQ(DequantPos(380), y);
+	EXPECT_EQ(DequantPos(32), z);
+	ASSERT_TRUE(ComputeGhostPathAt(g, 4103, x, y, z));
+	EXPECT_EQ(DequantPos(454), x) << "between the older two";
+	ASSERT_TRUE(ComputeGhostPathAt(g, 4114, x, y, z));
+	EXPECT_EQ(DequantPos(422), x) << "stopped at its death";
+	ASSERT_TRUE(ComputeGhostPathAt(g, 4098, x, y, z));
+	EXPECT_EQ(DequantPos(474), x) << "back along the oldest's -4 a tic";
+	const SnapSampleGhost one = sampletest_Ghost(h, 1, 1);
+	ASSERT_TRUE(ComputeGhostPathAt(one, 4108, x, y, z));
+	EXPECT_EQ(DequantPos(434), x) << "a new mirror's seed alone, on along it";
+	ASSERT_TRUE(ComputeGhostPathAt(one, 4103, x, y, z));
+	EXPECT_EQ(DequantPos(454), x) << "and back, as its spawn replay's steps run";
+	EXPECT_FALSE(ComputeGhostPathAt(sampletest_Ghost(h, 0, 0), 4108, x, y, z));
+}

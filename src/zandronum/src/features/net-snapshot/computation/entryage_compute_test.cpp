@@ -114,13 +114,13 @@ TEST(SnapshotEntryAge, AnASetTicsMidStateLeavesTheNotedEntry)
 }
 
 // [Kaori-Chani] A note since the last capture is a re-entry whatever the tics show, and a spawn's
-// note dates the spawn a tic after it ran (c44d10).
+// note dates the spawn on the tic it ran, its first tick's (c44d14).
 TEST(SnapshotEntryAge, ANoteSinceTheLastCaptureIsAReEntry)
 {
 	EXPECT_TRUE(ComputeNotedSince(true, 613, 612));
 	EXPECT_TRUE(ComputeNotedSince(true, 612, 612)) << "the tic after the capture ran";
 	EXPECT_FALSE(ComputeNotedSince(true, 611, 612));
 	EXPECT_FALSE(ComputeNotedSince(false, 613, 612));
-	EXPECT_EQ(351, ComputeNotedSpawnTic(true, 350, 358));
+	EXPECT_EQ(350, ComputeNotedSpawnTic(true, 350, 358));
 	EXPECT_EQ(358, ComputeNotedSpawnTic(false, 350, 358));
 }

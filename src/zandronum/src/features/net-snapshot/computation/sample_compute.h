@@ -206,6 +206,10 @@ int ComputeTicBucket(int tics);
 // [Doruk-Aksoy] The velocity a client keeps for one axis of a pose: its own exact one while that rounds to the wire's quarter-unit step, else the wire's.
 fixed_t ComputeHeldVelocity(fixed_t held, fixed_t wire);
 
+// [Kaori-Chani] A ghost's place on its recorded path on record tic `tic`: between the two positions
+// about it, past the newest along its velocity, before the oldest back along that one's (c44d16).
+bool ComputeGhostPathAt(const SnapSampleGhost& g, int tic, fixed_t& x, fixed_t& y, fixed_t& z);
+
 }} // namespace zx::netsnapshot
 
 #endif // __SNAP_SAMPLE_COMPUTE_H__

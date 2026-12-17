@@ -609,6 +609,23 @@ struct AnimReachOps
 };
 }
 
+// [Kaori-Chani] A spawn's stay of 4 cut to 3 enters 3 five tics on, and the longest that fits
+// wins; past the cut, a random or endless state, or the chain's end, the full stay (c44d14).
+TEST(SnapshotAnim, ASpawnsStayFitsItsSeedRecordsEntry)
+{
+	EXPECT_EQ(3, ComputeMsSpawnStay(1, 4, 3, 3, 5, AnimWalkOps()));
+	EXPECT_EQ(4, ComputeMsSpawnStay(1, 4, 3, 2, 3, AnimWalkOps())) << "uncut";
+	EXPECT_EQ(1, ComputeMsSpawnStay(1, 4, 3, 2, 0, AnimWalkOps())) << "cut to a tic";
+	EXPECT_EQ(4, ComputeMsSpawnStay(1, 4, 0, 3, 5, AnimWalkOps())) << "no cut";
+	EXPECT_EQ(4, ComputeMsSpawnStay(1, 4, 3, 2, -1, AnimWalkOps())) << "before the first step";
+	EXPECT_EQ(4, ComputeMsSpawnStay(1, 4, 3, 2, 10, AnimWalkOps())) << "no stay fits";
+	EXPECT_EQ(1, ComputeMsSpawnStay(10, 3, 3, 7, 0, AnimWalkOps())) << "the random state itself";
+	EXPECT_EQ(3, ComputeMsSpawnStay(10, 3, 3, 4, 2, AnimWalkOps())) << "past a random state";
+	EXPECT_EQ(3, ComputeMsSpawnStay(13, 3, 3, 4, 2, AnimWalkOps())) << "past an endless state";
+	EXPECT_EQ(2, ComputeMsSpawnStay(4, 2, 3, 1, 5, AnimWalkOps())) << "past the chain's end";
+	EXPECT_EQ(0, ComputeMsSpawnStay(6, 0, 3, 6, 0, AnimWalkOps())) << "a zero-tic spawn";
+}
+
 // [Kaori-Chani] A walk lands inside the state its tics reach, round a loop, or stays put.
 TEST(SnapshotAnim, AWalkLandsWhereItsTicsReach)
 {
@@ -938,6 +955,14 @@ TEST(SnapshotAnim, AHoldTakesOnlyStepsPastTheConfirmedTic)
 	EXPECT_FALSE(ComputeMsStepHeld(false, 878, 877)) << "no hold";
 }
 
+// [Kaori-Chani] 4bc44d11's id 104, a death record entered at 550 whose head the jump sets at 542:
+// its walk runs steps to 541, not to 549, and a record on no death chain walks to its entry's eve.
+TEST(SnapshotAnim, ADeathRecordsWalkStopsBeforeItsHead)
+{
+	EXPECT_EQ(541, ComputeMsWalkConfirmed(550, 542, true));
+	EXPECT_EQ(549, ComputeMsWalkConfirmed(550, 542, false));
+}
+
 // [Kaori-Chani] A chain's tics from its head to a state are each state's own, and none past the
 // mirror's state, a random or endless stay, an end or the steps (class E, c44d7).
 TEST(SnapshotAnim, AChainsTicsRunFromItsHeadToTheState)
@@ -982,12 +1007,3 @@ TEST(SnapshotAnim, OnlyAMovingMissilesReplayIsPlaced)
 	EXPECT_FALSE(ComputeMsReplayPlaced(false, false));
 }
 
-// [Kaori-Chani] Steps replayed on 101 to 105, for a place on 108, run 7 to 3 tics back along the
-// velocity, each on its own spot, and a step on or past the place's tic runs there.
-TEST(SnapshotAnim, AReplayedStepRunsBackByTheTicsBeforeItsPlace)
-{
-	for (int step = 101; step <= 105; ++step)
-		EXPECT_EQ(108 - step, ComputeMsReplayBack(108, step));
-	EXPECT_EQ(0, ComputeMsReplayBack(108, 108));
-	EXPECT_EQ(0, ComputeMsReplayBack(108, 110));
-}

@@ -304,6 +304,74 @@ export function stampFaults(verdicts, runs, gates) {
   return faults;
 }
 
+// [Kaori-Chani] A log's mirror draw steps in order, each a gate, verdict or run, with its id and
+// the gametic its frame ran on.
+export function drawSteps(text) {
+  const pre = String.raw`\[jumpdraw\] `;
+  const gate = new RegExp(pre + String.raw`tracer mirror id (\d+) tic (-?\d+) smoke \d `
+    + String.raw`gametic (-?\d+)`);
+  const verdict = new RegExp(pre + String.raw`mirror id (\d+) gametic (-?\d+) verdict (\w+) `
+    + String.raw`state (\d+) age (\d+) newest (-?\d+)`);
+  const once = new RegExp(pre + String.raw`mirror id (\d+) gametic (-?\d+) once state (\d+) `
+    + String.raw`clock (-?\d+) runs \d`);
+  const replay = new RegExp(pre + String.raw`mirror id (\d+) gametic (-?\d+) spawn replay (\d+)`);
+  const steps = [];
+  for (const l of String(text || "").split(/\r?\n/)) {
+    let m;
+    if ((m = gate.exec(l))) steps.push({ kind: "gate", id: +m[1], tic: +m[2], gametic: +m[3] });
+    else if ((m = verdict.exec(l))) steps.push({ kind: "verdict", id: +m[1], gametic: +m[2],
+      verdict: m[3], state: +m[4], age: +m[5], newest: +m[6] });
+    else if ((m = once.exec(l))) steps.push({ kind: "once", id: +m[1], gametic: +m[2],
+      state: +m[3], clock: +m[4] });
+    else if ((m = replay.exec(l))) steps.push({ kind: "replay", id: +m[1], gametic: +m[2],
+      tics: +m[3] });
+  }
+  return steps;
+}
+
+// [Kaori-Chani] Each flight gate a mirror ran, since its last verdict, in the frame of a verdict
+// setting its death's head, at or past the tic it sets the head on, which the server had left
+// flight by: a death record's walk run on past its head (c44d13).
+export function walkFaults(steps) {
+  const faults = [];
+  steps.forEach((s, k) => {
+    if (s.kind !== "verdict" || s.state < DEATH_HEAD) return;
+    const mine = (x) => x.id === s.id && x.gametic === s.gametic;
+    const next = steps.findIndex((x, j) => j > k && x.kind === "verdict" && x.id === s.id);
+    const set = steps.slice(k + 1, next < 0 ? steps.length : next)
+      .find((x) => x.kind === "once" && mine(x) && x.state === DEATH_HEAD);
+    if (!set) return;
+    const from = steps.findLastIndex((x, j) => j < k && x.kind === "verdict" && x.id === s.id);
+    for (const g of steps.slice(from + 1, k))
+      if (g.kind === "gate" && mine(g) && g.tic >= set.clock)
+        faults.push(`id ${s.id} gate ${g.tic} past its head at ${set.clock}`
+          + ` (gametic ${s.gametic})`);
+  });
+  return faults;
+}
+
+// [Kaori-Chani] Each spawn replay whose run of a flight state, in its frame before the id's next
+// verdict, is off the server's gates, which take state 1 then 0 in turn from the first (c44d14).
+export function replayFaults(steps, gates) {
+  const faults = [];
+  steps.forEach((r, k) => {
+    if (r.kind !== "replay") return;
+    const at = gates.filter((g) => g.id === r.id).map((g) => g.tic).sort((a, b) => a - b);
+    if (!at.length) return;
+    const next = steps.findIndex((x, j) => j > k && x.kind === "verdict" && x.id === r.id);
+    const off = steps.slice(k + 1, next < 0 ? steps.length : next).find((x) => x.kind === "once"
+      && x.id === r.id && x.gametic === r.gametic && FLIGHT_STATES.includes(x.state)
+      && (at.indexOf(x.clock) < 0 || 1 - (at.indexOf(x.clock) % 2) !== x.state));
+    if (off) faults.push(`id ${r.id} replayed state ${off.state} at ${off.clock}, the server's `
+      + `first gate ${at[0]}`);
+  });
+  return faults;
+}
+
+// [Kaori-Chani] A client's faults of one kind as one fault line, the count and the first three.
+export const faultsText = (faults, what) => (faults.length ? [`${faults.length} ${what}: `
+  + `${faults.slice(0, 3).join("; ")}${faults.length > 3 ? "; ..." : ""}`] : []);
+
 // [Kaori-Chani] A client's stamp faults as one fault line, the count and the first three.
 export const stampText = (faults) => (faults.length ? [`${faults.length} records dated off the `
   + `server's entries: ${faults.slice(0, 3).join("; ")}${faults.length > 3 ? "; ..." : ""}`] : []);
@@ -352,6 +420,10 @@ export async function judgeNetplay(set, label, ctx) {
     const gates = tracerGates(logOf(set.server), "server");
     set.clients.forEach((m, i) => faults.push(...stampText(stampFaults(recordVerdicts(logOf(m)),
       onceRuns(logOf(m)), gates)).map((f) => `${names[i]}: ${f}`)));
+    set.clients.forEach((m, i) => faults.push(...faultsText(walkFaults(drawSteps(logOf(m))),
+      "flight gates run past a death's head").map((f) => `${names[i]}: ${f}`)));
+    set.clients.forEach((m, i) => faults.push(...faultsText(replayFaults(drawSteps(logOf(m)),
+      gates), "spawn replays off the server's gates").map((f) => `${names[i]}: ${f}`)));
   }
   const named = set.clients.map((m, i) => `${names[i]} ${lanesText(smoke.get(m), server)}`);
   let logs = "";
