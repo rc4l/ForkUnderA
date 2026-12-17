@@ -3737,6 +3737,8 @@ void P_FreeLevelData ()
 
 	// [Doruk-Aksoy] Before the nodes go, so no walk starts from a grid of them.
 	zx::bspgrid::ForgetLevel();
+	// [Doruk-Aksoy] Adapted from uzdoom@d347415aee: interpolations no thinker holds outlive their thinkers until a tic retires them, so they go before the sides and sectors they write to.
+	interpolator.ClearInterpolations();	// [RH] Nothing to interpolate on a fresh level.
 	Renderer->CleanLevelData();
 	FPolyObj::ClearAllSubsectorLinks(); // can't be done as part of the polyobj deletion process.
 	SN_StopAllSequences ();
@@ -4018,7 +4020,6 @@ void P_SetupLevel (const char *lumpname, int position)
 
 	// Free all level data from the previous map
 	P_FreeLevelData ();
-	interpolator.ClearInterpolations();	// [RH] Nothing to interpolate on a fresh level.
 
 	MapData *map = P_OpenMapData(lumpname, true);
 	if (map == NULL)

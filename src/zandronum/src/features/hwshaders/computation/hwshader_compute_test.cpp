@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include "features/hwshaders/computation/hwshader_compute.h"
+#include <cstddef>   // [Doruk-Aksoy] size_t
 
 using namespace zx::hwshaders;
 
@@ -636,6 +637,49 @@ TEST(HwShader, ATextureLineIsRefusedForABadNameARepeatOrNoRoom)
 	EXPECT_NE(nullptr, ComputeCustomTextureRefusal(names, "my-tex", 8));
 	EXPECT_STREQ("is defined twice", ComputeCustomTextureRefusal(names, "mask", 8));
 	EXPECT_STREQ("is past the last texture unit this shader type has", ComputeCustomTextureRefusal(names, "more", 2));
+}
+
+// [Doruk-Aksoy] A fua_Material's Texture lines keep their names in order, a missing image and a repeated name refused with a message naming the block, the rest kept.
+TEST(HwShader, AMaterialsTextureLinesKeepTheirNamesInOrder)
+{
+	std::vector<std::string> names;
+	const std::string owner = "fua_Material 'DnD_StatusLook'";
+	EXPECT_EQ("", ComputeTakeTextureLine(names, "IceArt", "FRZNA0", true, 8, owner));
+	EXPECT_EQ("Custom hardware shader texture 'NOSUCH' not found in fua_Material 'DnD_StatusLook'\n", ComputeTakeTextureLine(names, "Gone", "NOSUCH", false, 8, owner));
+	EXPECT_EQ("Custom hardware shader texture 'IceArt' is defined twice in fua_Material 'DnD_StatusLook'\n", ComputeTakeTextureLine(names, "IceArt", "DB58SHT", true, 8, owner));
+	EXPECT_EQ("", ComputeTakeTextureLine(names, "PoisonArt", "DB58SHT", true, 8, owner));
+	EXPECT_EQ((std::vector<std::string>{ "IceArt", "PoisonArt" }), names);
+}
+
+// [Doruk-Aksoy] Past the type's texture units a line is refused with the message, and the names before it stay.
+TEST(HwShader, ATextureLinePastTheLimitIsRefused)
+{
+	std::vector<std::string> names;
+	const int limit = ComputeCustomTextureLimit(kMaterialDefault);
+	for (int i = 0; i < limit; i++) EXPECT_EQ("", ComputeTakeTextureLine(names, "t" + std::to_string(i), "IMG", true, limit, "texture 'X'"));
+	EXPECT_EQ("Custom hardware shader texture 'last' is past the last texture unit this shader type has in texture 'X'\n",
+		ComputeTakeTextureLine(names, "last", "IMG", true, limit, "texture 'X'"));
+	EXPECT_EQ((size_t)limit, names.size());
+	EXPECT_EQ("t0", names.front());
+}
+
+// [Doruk-Aksoy] A fua_Material's program gets a sampler for each of its Texture lines, read from the Texture layers its row or binding gives it, beside its per-actor uniforms.
+TEST(HwShader, AMaterialsTexturesReachItsProgram)
+{
+	UserShaderKey k = KeyOf("statuslook.fp");
+	k.actorMaterial = 0;
+	k.textures = { "IceArt", "PoisonArt" };
+	ShaderUniform u;
+	u.name = "st_frozen";
+	u.perActor = true;
+	k.uniforms = { u };
+	const std::string b = ComputeUserProgramBlock(kSceneProgram, "S\n", SpecOf(kEntryTexel, kLightNone, &k), 0);
+	EXPECT_TRUE(Has(b, "vec4 fuaSample_IceArt(vec2 uv) { return fuaLayerTexel(8, uv); }\n"));
+	EXPECT_TRUE(Has(b, "ivec2 fuaSize_IceArt(int lod) { return fuaLayerSize(8, lod); }\n"));
+	EXPECT_TRUE(Has(b, "vec4 fuaFetch_IceArt(ivec2 p, int lod) { return fuaLayerFetch(8, p, lod); }\n"));
+	EXPECT_TRUE(Has(b, "vec4 fuaSample_PoisonArt(vec2 uv) { return fuaLayerTexel(9, uv); }\n"));
+	EXPECT_TRUE(Has(b, "vec4 fuaSample_tex(vec2 uv) { return fuaTexel(uv); }\n"));
+	EXPECT_TRUE(Has(b, "#define st_frozen (fuaActorUniform(0).x)\n"));
 }
 
 // [Doruk-Aksoy] Defines become #define lines in order, a bare one without a value, and #undef lines take them back.

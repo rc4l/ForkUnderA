@@ -3108,23 +3108,6 @@ static bool ghost_StateChainDeadEnds(AActor* pActor, FState* pState)
 	return true;						// reached NULL - SetState would destroy
 }
 
-// Whether either state reaches the other along its chain within maxSteps.
-static bool ghost_SameChain(FState * pA, FState * pB, int maxSteps = 8)
-{
-	for (int dir = 0; dir < 2; ++dir)
-	{
-		const FState * pWalk = (dir == 0) ? pA : pB;
-		const FState * const pWant = (dir == 0) ? pB : pA;
-		for (int step = 0; (step < maxSteps) && (pWalk != NULL); ++step)
-		{
-			pWalk = pWalk->GetNextState();
-			if (pWalk == pWant)
-				return true;
-		}
-	}
-	return false;
-}
-
 // Whether a mirror rests in a final state the wire's state reaches, ahead of
 // the wire rather than wrong.
 static bool ghost_RestsAhead(const AActor * pActor, const FState * pWire)
@@ -4083,8 +4066,7 @@ static int ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHold
 
 	for (int i = 0; i < tics; ++i)
 	{
-		// Negative tics is an infinite-duration state; zero should not occur,
-		// because SetState loops past zero-duration states itself.
+		// [Doruk-Aksoy] Negative tics is an infinite-duration state, and zero only a Spawn()'s zero-tic first frame, which the record moves the mirror off (ComputeMirrorAgrees).
 		if (pActor->tics <= 0)
 			return 0;
 
@@ -6015,14 +5997,10 @@ void zx::netsnapshot::GhostFrame()
 				const FState * const pPrevWire = ghost_StateFromIndex(pActor, g_mirrorSyncedState[id]);
 				g_mirrorSyncedState[id] = pose.stateIdx;
 
-				// If local animation already arrived at the same frame, it is
-				// tracking correctly and there is nothing to correct.
-				bool bAgreed = (pActor->sprite == wantSprite) && (pActor->frame == wantFrame);
-
-				// ...unless the two states' chains do not meet.
-				if (bAgreed && (pWireState != NULL) && (pActor->state != pWireState)
-					&& (ghost_SameChain(pActor->state, pWireState) == false))
-					bAgreed = false;
+				// [Doruk-Aksoy] A mirror on the record's frame, along a chain that meets the wire's and not resting at zero tics, is tracking it with nothing to correct.
+				bool bAgreed = ComputeMirrorAgrees((pActor->sprite == wantSprite) && (pActor->frame == wantFrame),
+					(const FState *)pActor->state, pActor->tics, (const FState *)pWireState,
+					[](const FState * p) { return (const FState *)p->GetNextState(); });
 
 				// Not pulled back from a final state the wire's leads to, which
 				// replayed the last transition, an event's included.

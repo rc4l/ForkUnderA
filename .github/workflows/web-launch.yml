@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 rc4l
+
+# [rc4l] Puts a release's browser build on the web, at /instance-1/ to /instance-5/ or on the demo page itself; a later launch to the same place replaces it.
+name: Launch a release on the web
+
+on:
+  workflow_dispatch:
+    inputs:
+      instance:
+        description: 'Where it goes: INSTANCE-N serves it at /instance-n/, and Demo replaces the demo page.'
+        type: choice
+        options: [INSTANCE-1, INSTANCE-2, INSTANCE-3, INSTANCE-4, INSTANCE-5, Demo]
+        default: INSTANCE-1
+      release:
+        description: 'The release tag, such as v0.3.2.CROSSPLAY.2. A release made before releases carried a browser build cannot be launched.'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+# [rc4l] One launch per place at a time; one still waiting gives way to a newer one, which would replace it anyway.
+concurrency:
+  group: web-launch-${{ inputs.instance }}
+  cancel-in-progress: false
+
+jobs:
+  launch:
+    runs-on: ubuntu-latest
+    env:
+      INSTANCE: ${{ inputs.instance }}
+      RELEASE: ${{ inputs.release }}
+    steps:
+      # [rc4l] Named here rather than in the job's env, which cannot read the runner's context.
+      - name: Name the work folder
+        run: echo "WORK=$RUNNER_TEMP/launch" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download the release's browser build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release view "$RELEASE" -R "$GITHUB_REPOSITORY" --json tagName >/dev/null || { echo "::error::$RELEASE is not a release of $GITHUB_REPOSITORY"; exit 1; }
+          gh release download "$RELEASE" -R "$GITHUB_REPOSITORY" --pattern '*-web.zip' --dir "$WORK/release" || { echo "::error::$RELEASE has no browser build, since it was made before releases carried one"; exit 1; }
+          unzip -q "$WORK"/release/*-web.zip -d "$WORK/dist"
+
+      - name: Stage it for its place
+        id: stage
+        run: node tools/web/demo/launch.mjs "$INSTANCE" "$WORK/dist" "$WORK" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_WEB_BUILD_RELEASES }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_USER_ID_WEB_BUILD_RELEASES }}
+        run: npx --yes wrangler@4.119.0 deploy -c "$WORK/wrangler.json"
+
+      # [rc4l] Files and headers only, since CI plays no game (AGENTS.md), with a few tries for a new instance's routes to reach every edge.
+      - name: Check the live page against the stage
+        run: |
+          for attempt in 1 2 3; do
+            node tools/web/demo/verify.mjs --target "$INSTANCE" --site "$WORK/site" --no-browser && exit 0
+            sleep 20
+          done
+          exit 1
+
+      - name: Summary
+        env:
+          URL: ${{ steps.stage.outputs.url }}
+        run: echo "**${RELEASE}** is live at ${URL}" >> "$GITHUB_STEP_SUMMARY"

@@ -370,6 +370,31 @@ inline bool ComputeTerminalHold(bool restsAhead, State rest, State prevWire, Sta
 	return false;
 }
 
+// [Doruk-Aksoy] How far ComputeMirrorAgrees walks either state's chain to find the other.
+#define SNAP_AGREE_WALK		8
+
+// [Doruk-Aksoy] Whether a mirror on a record's frame already tracks it: either state reaches the other within SNAP_AGREE_WALK, and the mirror is not resting at zero tics, where Spawn() leaves a zero-tic first frame that the advance never leaves.
+template <typename State, typename Next>
+inline bool ComputeMirrorAgrees(bool sameFrame, State mirror, int mirrorTics, State wire, Next next)
+{
+	if ((sameFrame == false) || (mirrorTics == 0))
+		return false;
+	if ((wire == State()) || (mirror == wire))
+		return true;
+	for (int dir = 0; dir < 2; ++dir)
+	{
+		State p = (dir == 0) ? mirror : wire;
+		const State want = (dir == 0) ? wire : mirror;
+		for (unsigned int k = 0; (k < SNAP_AGREE_WALK) && (p != State()); ++k)
+		{
+			p = next(p);
+			if (p == want)
+				return true;
+		}
+	}
+	return false;
+}
+
 }} // namespace zx::netsnapshot
 
 //*****************************************************************************

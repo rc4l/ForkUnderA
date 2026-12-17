@@ -113,6 +113,8 @@ bool MaterialHasBrightmap(MaterialRef m);
 // [Doruk-Aksoy] The material a GLDEFS layer of m reads (features/hwshaders MaterialLayer), NULL for none, and whether m has any.
 MaterialRef MaterialLayer(MaterialRef m, int layer);
 bool MaterialHasLayers(MaterialRef m);
+// [Doruk-Aksoy] The material of fua_Material actorMaterial's i-th Texture line (features/hwshaders ActorMaterialTexture), NULL for none.
+MaterialRef ActorMaterialLayer(int actorMaterial, int i);
 // [Doruk-Aksoy] m's GLDEFS glossiness and specular level as a layer row's spare entry carries them (features/hwrender ComputeSpecularWord), 0 for UZDoom's defaults.
 unsigned MaterialSpecularWord(MaterialRef m);
 // [Doruk-Aksoy] DescribeMaterial's warp, userShader and shaderSpeed alone, which every piece's record reads each frame; false, leaving them, when it would be.
@@ -127,6 +129,12 @@ struct SpriteFrameInfo
 	bool  transparent;         // [rc4l] it has translucent texels, so it is blended rather than alpha-tested
 };
 bool MaterialSpriteFrame(MaterialRef m, SpriteFrameInfo &info);
+// [Doruk-Aksoy] Room to publish the sprite frames of `textures` textures; on the main thread while no lane reads them.
+void ReservePublishedFrames(int textures);
+// [Doruk-Aksoy] A sprite frame the main thread resolved for texture index `texture`, published for PublishedSpriteFrame; on the main thread only.
+void PublishSpriteFrame(int texture, bool expand, MaterialRef m, const SpriteFrameInfo &info);
+// [Doruk-Aksoy] The sprite frame published for a texture, from any thread, which never reads the texture or the material: false when none is.
+bool PublishedSpriteFrame(int texture, bool expand, MaterialRef &m, SpriteFrameInfo &info);
 
 // [rc4l] Whether GL draws it alpha-tested, which a texture with a mask can still avoid.
 bool MaterialIsMasked(MaterialRef m);

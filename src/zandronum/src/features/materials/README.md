@@ -45,7 +45,12 @@ largest), which the backend sets (`AssumeBackendTextures`). A launch also sets t
 and `CreateTranslationPalette`, and the backend's sky reads a GLDEFS sky box's faces from it (`SkyBoxFacesOf`).
 
 `MaterialIfMade` answers without making a material, so a worker thread may ask; the sprite batch hands a
-sprite whose material is not made yet back to the main thread.
+sprite whose material is not made yet back to the main thread. A tic derive's lanes, which run beside the walk
+while it may make materials, read neither: the main thread publishes each sprite frame it resolves
+(`PublishSpriteFrame`, slots two a texture, `computation/publishedframe_compute`, in a `features/jobs`
+`PublishedTable`), the lanes read it
+(`PublishedSpriteFrame`), the slots grow only before the lanes start (`ReservePublishedFrames`), and a material's
+deletion (`NoteMaterialGone`) or a flush (`NoteTexturesFlushed`) lets its frames go.
 
 A level's precache makes its materials a window at a time (`ForEachWindowDecodedAhead`): a picture `DecodeTexturesAhead`
 decoded is kept until its window is dropped, so a sprite's trim and its pixels read one decode, and a window opened

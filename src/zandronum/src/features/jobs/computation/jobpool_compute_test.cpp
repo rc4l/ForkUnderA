@@ -366,3 +366,54 @@ TEST(JobPool, EachWorkerRunsTheThreadStartOnItsOwnThread)
 	for (int i = 0; i < 200 && g_startedLanes.load() != 0x6; i++) std::this_thread::sleep_for(std::chrono::milliseconds(5));
 	EXPECT_EQ(0x6, g_startedLanes.load());
 }
+
+// [Doruk-Aksoy] A begun job runs on the workers while the caller goes on, and Finish returns once every index ran exactly once.
+TEST(JobPool, ABegunJobRunsBesideTheCallerUntilItsFinish)
+{
+	JobPool pool(3, 100000);
+	Tally t(500);
+	EXPECT_FALSE(pool.Begun());
+	pool.Begin(500, Count, &t);
+	EXPECT_TRUE(pool.Begun());
+	// [Doruk-Aksoy] The caller's own work meanwhile, on another pool as the frame's walk is.
+	JobPool other(2, 100000);
+	Tally o(100);
+	other.ParallelFor(100, Count, &o);
+	pool.Finish();
+	EXPECT_FALSE(pool.Begun());
+	for (int i = 0; i < 500; i++) EXPECT_EQ(1, t.runs[i].load()) << i;
+	for (int i = 0; i < 100; i++) EXPECT_EQ(1, o.runs[i].load()) << i;
+	// [Doruk-Aksoy] A Finish with no job begun does nothing.
+	pool.Finish();
+	EXPECT_EQ(1, t.runs[0].load());
+}
+
+// [Doruk-Aksoy] On a pool of no workers, or for one index, nothing runs before Finish, which runs it all on the caller in order.
+TEST(JobPool, ABegunJobWithoutWorkersRunsAtItsFinish)
+{
+	JobPool none(0);
+	Tally t(3);
+	none.Begin(3, Count, &t);
+	EXPECT_EQ(0, t.runs[0].load());
+	none.Finish();
+	for (int i = 0; i < 3; i++) { EXPECT_EQ(1, t.runs[i].load()); EXPECT_EQ(0, t.lanes[i].load()); }
+	JobPool pool(2, 100000);
+	Tally one(1);
+	pool.Begin(1, Count, &one);
+	EXPECT_EQ(0, one.runs[0].load());
+	pool.Finish();
+	EXPECT_EQ(1, one.runs[0].load());
+}
+
+// [Doruk-Aksoy] A begun job's wait is heard at its Finish, as a ParallelFor's is.
+TEST(JobPool, ABegunJobsWaitIsHeardAtItsFinish)
+{
+	JobPool pool(2, 0);
+	s_ownWaited = 0;
+	pool.SetObserver(&kOwn);
+	struct Slow { void operator()(int, int) const { std::this_thread::sleep_for(std::chrono::milliseconds(1)); } } slow;
+	pool.Begin(12, slow);
+	EXPECT_EQ(0, s_ownWaited.load());
+	pool.Finish();
+	EXPECT_EQ(1, s_ownWaited.load());
+}

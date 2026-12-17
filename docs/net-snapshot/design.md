@@ -2711,8 +2711,10 @@ that with state equality made every metric worse, because the frame test rate-li
 that is itself lossy. That holds for phase jitter WITHIN a chain and no further. **A matching frame is
 not agreement when the two states sit on chains that cannot reach each other** - a pawn's `Spawn` and
 the first `See` state are both `PLAY A`, so a stop was frame-identical to the walk it interrupted and
-was discarded. `ghost_SameChain` overrides the frame test only where frames match, states differ, and
-neither chain reaches the other.
+was discarded. `ComputeMirrorAgrees` overrides the frame test only where frames match, states differ, and
+neither chain reaches the other. **Nor is it agreement while the mirror rests at zero tics**: `Spawn()`
+leaves a zero-tic first frame for the first Tick to leave, a mirror never ticks, and a decoration whose
+`XXXX A 0` first frame showed its loop's frame held there for good, its loop's spawners never running.
 
 **Nor is it agreement when the phase is many tics off.** Appearance suppression withholds what
 follows from a record's state and its told tics, so a mirror agreeing by frame on a state whose tics

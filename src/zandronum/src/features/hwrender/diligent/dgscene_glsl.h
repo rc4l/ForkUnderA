@@ -131,6 +131,10 @@ static const char *kSceneVSCommon =
 	"    uint row = " FUA_LAYER_ROWS_STR " + uint(max(vLightIndex, 0)) * 8u;\n"
 	"    vLayers0 = uvec4(SlotRemapIn.slotRemap[row], SlotRemapIn.slotRemap[row + 1u], SlotRemapIn.slotRemap[row + 2u], SlotRemapIn.slotRemap[row + 3u]);\n"
 	"    vLayers1 = uvec4(SlotRemapIn.slotRemap[row + 4u], SlotRemapIn.slotRemap[row + 5u], SlotRemapIn.slotRemap[row + 6u], SlotRemapIn.slotRemap[row + 7u]);\n"
+	// [Doruk-Aksoy] A fua_Material's Texture layers are its own, from its row past the slots' (ComputeActorLayerRowDefine), never the drawn texture's.
+	"#ifdef FUA_ACTOR_LAYER_ROW\n"
+	"    vLayers1 = uvec4(SlotRemapIn.slotRemap[FUA_ACTOR_LAYER_ROW], SlotRemapIn.slotRemap[FUA_ACTOR_LAYER_ROW + 1u], SlotRemapIn.slotRemap[FUA_ACTOR_LAYER_ROW + 2u], SlotRemapIn.slotRemap[FUA_ACTOR_LAYER_ROW + 3u]);\n"
+	"#endif\n"
 	"    vActorRow = pd.user.x;\n"
 	"#endif\n"
 	"    vNormal = pd.normal.xyz;\n"

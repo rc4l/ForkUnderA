@@ -821,6 +821,10 @@ state pointer:
   only while the wire moved forward from the last record's state toward the rest, walked
   `SNAP_TERMINAL_WALK` steps. A last record's state that was the rest itself counts as on its chain,
   so a rest ending in `Stop` lets go when the server enters See again.
+- `ComputeMirrorAgrees`: whether a mirror on a record's frame already tracks it, either state
+  reaching the other within `SNAP_AGREE_WALK` (8) steps. A mirror resting at zero tics never agrees:
+  `Spawn()` leaves a zero-tic first frame that only a Tick leaves, which a mirror never runs, so the
+  record puts it on the wire's state (the netzerotic scenario).
 - `ComputePsprReach`: the tics a psprite layer takes to enter a state along its default chain, or
   -1 where the chain ends, holds or runs past the budget. `ComputePsprVerdict`: a layer against its
   record, same, behind, ahead or a jump, each reach bounded by the record's age capped at

@@ -81,6 +81,15 @@ void ComputeActorUniformRows(const std::vector<MaterialDefaults> &defaults, cons
 // [Doruk-Aksoy] One actor's line in fua_actormaterials: `tid=<tid> <material>`, then each uniform as name=x,y,z,w, its own value where set (own may be null) else its default.
 std::string ComputeActorUniformLine(int tid, const std::string &material, const std::vector<std::string> &uniforms, const MaterialDefaults &defaults, const ActorInstance *own);
 
+// [Doruk-Aksoy] A material and the slot of an actor's own values, each one up as AActor keeps them.
+struct MaterialPick
+{
+	int material, slot;
+};
+
+// [Doruk-Aksoy] What a snapshot client's mirror of a remote player draws: its hidden pawn's material and values where a script moved the pawn off its class's (classMaterial, one up), as the server's sets reach the pawn too, else the mirror's own from the server.
+MaterialPick ComputeMirrorMaterial(MaterialPick mirror, MaterialPick pawn, int classMaterial);
+
 }} // namespace zx::actormaterials
 
 #endif // ZX_ACTORMATERIAL_COMPUTE_H

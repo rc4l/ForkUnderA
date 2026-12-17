@@ -15,6 +15,8 @@ keeps the offscreen picture already painted.
 - the job pool woken (`features/jobs` `Wake`), since its workers sleep between frames and the walk's clip is the
   frame's first job;
 - the upkeep: the dynamic stream, last frame's sprites, projected decals, horizons;
+- on a new tic, the sweep, and the tic stream's derive opened on the beside pool, joined after the player's own
+  walk (`fua_tic_overlap`, `features/sprites` `BeginTicSprites`);
 - the visibility walks (`features/visibility`), with the particles, the actors in stacked views and
   mirrors, and the decals each view saw;
 - the re-bake of what moved or relit among what the walks reached (`InvalidateMovedSectors`);

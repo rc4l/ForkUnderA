@@ -12,7 +12,6 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <unordered_map>
 #include <vector>
 
 namespace zx { namespace modelreach {
@@ -30,7 +29,8 @@ struct Footprint
 std::vector<int> g_wide;                // [Doruk-Aksoy] the wide records, ascending, each one's footprint at the same index in g_foot
 std::vector<Footprint> g_foot, g_lastFoot;
 std::vector<int> g_sectors, g_lastSectors;
-std::unordered_map<unsigned, int> g_lastById;   // [Doruk-Aksoy] last fill's footprints by actor id, which a still actor's reuses
+std::vector<unsigned> g_ids;            // [Doruk-Aksoy] each footprint's actor id, at its place in g_foot
+std::vector<FootprintId> g_lastById;    // [Doruk-Aksoy] last fill's footprints sorted by actor id, which a still actor's reuses
 unsigned g_preparedFill = 0;
 bool g_prepared = false;
 
@@ -76,8 +76,10 @@ void PrepareWide()
 
 	g_lastFoot.swap(g_foot);
 	g_lastSectors.swap(g_sectors);
-	g_lastById.clear();
-	for (size_t i = 0; i < g_lastFoot.size(); i++) g_lastById[g_lastFoot[i].id] = int(i);
+	// [Doruk-Aksoy] Sorted ids, where a hash map's rebuild took a third of the step on Complex Doom's tic frames.
+	ComputeSortFootprintIds(g_ids.empty() ? NULL : &g_ids[0], (int)g_ids.size(), g_lastById);
+	g_ids.clear();
+	int cursor = 0;
 	g_foot.clear();
 	g_sectors.clear();
 	g_wide.clear();
@@ -94,11 +96,13 @@ void PrepareWide()
 		f.id = r.id;
 		f.box = ComputeFootprintBox(FIXED2DBL(r.PrevX), FIXED2DBL(r.PrevY), FIXED2DBL(r.x), FIXED2DBL(r.y), r.modelFootprint);
 		f.first = (int)g_sectors.size();
-		const std::unordered_map<unsigned, int>::const_iterator last = g_lastById.find(r.id);
-		if (last != g_lastById.end() && SameBox(g_lastFoot[last->second].box, f.box))
+		const int lastCount = (int)g_lastFoot.size();
+		const int last = ComputeLastFootprintOf(g_lastById.empty() ? NULL : &g_lastById[0], lastCount, cursor, cursor < lastCount ? g_lastFoot[cursor].id : 0u, r.id);
+		if (last >= 0) cursor = last + 1;
+		if (last >= 0 && SameBox(g_lastFoot[last].box, f.box))
 		{
 			// [Doruk-Aksoy] An actor that has not moved stands over the sectors it stood over.
-			const Footprint &was = g_lastFoot[last->second];
+			const Footprint &was = g_lastFoot[last];
 			g_sectors.insert(g_sectors.end(), g_lastSectors.begin() + was.first, g_lastSectors.begin() + was.first + was.count);
 		}
 		else
@@ -108,6 +112,7 @@ void PrepareWide()
 		}
 		f.count = (int)g_sectors.size() - f.first;
 		g_foot.push_back(f);
+		g_ids.push_back(f.id);
 		g_wide.push_back(i);
 	}
 	ZX_COUNT("modelreach/wide", "actors", g_wide.size());

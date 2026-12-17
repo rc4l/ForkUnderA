@@ -26,6 +26,13 @@ void ParseActorMaterial(FScanner &sc);
 // [Doruk-Aksoy] The GLDEFS shader a fua_Material draws its actors with, or -1.
 int ActorMaterialShader(int material);
 
+// [Doruk-Aksoy] How many Texture lines a fua_Material keeps, and the image of its i-th, which its shader samples from kLayerCustom on in place of the drawn texture's.
+int ActorMaterialTextureCount(int material);
+FTexture *ActorMaterialTexture(int material, int i);
+
+// [Doruk-Aksoy] The fua_Material whose Texture lines GLDEFS shader `userShader` samples, or -1 for a shader of none or of one without Texture lines.
+int ActorLayerMaterial(int userShader);
+
 // [Doruk-Aksoy] The GLDEFS shader a texture draws with: its own when it fits the type its maps give, else that type's built-in one (ComputeMaterialShader), or -1.
 int TextureUserShader(const FTexture *tex);
 

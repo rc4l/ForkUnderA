@@ -2450,11 +2450,11 @@ d20a7516c92ae6365f83f2df14aee8dd5eedcfbc	2016-01-20T21:51:11Z	Updated A_FaceVelo
 8b4194a3e088a02b9437b47c68e928daf48a074a	2016-01-21T08:10:33Z	Merge pull request #491 from MajorCooke/TF_SensitiveZ2	pending		/
 03d7418f51ac6016ea0b0ccf24a7b16475651ad2	2016-01-21T09:23:20Z	- fixed: Since sector movement is done after P_PlayerThink is called, any player position change induced by this is not factored into player_t::viewz and needs to be added explicitly.	pending		/
 e4982b1ceda9669a64abff763882bf9bb77c2370	2016-01-21T09:24:03Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
-d347415aee61d6509240719e540c2423614ffff1	2016-01-21T10:36:37Z	- fixed some garbage collection issues with interpolations:	pending		/
-cf2ee1eb3f31178095e5483ce28a9364cb8c2312	2016-01-21T10:58:44Z	- fixed: Interpolations were deleted too early.	pending		/
+d347415aee61d6509240719e540c2423614ffff1	2016-01-21T10:36:37Z	- fixed some garbage collection issues with interpolations:	adapted	ClearInterpolations moved into P_FreeLevelData; the list stays raw, since dobjgc marks interpolations through their sectors, polyobjects and sides	889bf801c
+cf2ee1eb3f31178095e5483ce28a9364cb8c2312	2016-01-21T10:58:44Z	- fixed: Interpolations were deleted too early.	adapted	retired at the tic start once no thinker holds it and the last tic moved nothing (ComputeRetiresAtTic); a server still retires on release	21e4a8ae0
 8f7be01dd4aa1e81c6ed3794fd7a4d32f9fd7406	2016-01-21T11:09:12Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
 58160495103895c0a63523d223ff9fb16b1e71ae	2016-01-21T11:36:37Z	- made necessary adjustments for the coordinate refactoring in ZDoom.	skip	GL adjustments FOR ZDoom coordinate refactor (fixedvec3/InterpolatedPosition) -- absent; see #41.	/
-5421213711d65cf7ab8ae50478e0499d42c04129	2016-01-21T11:37:26Z	- typo in interpolation stuff.	pending		/
+5421213711d65cf7ab8ae50478e0499d42c04129	2016-01-21T11:37:26Z	- typo in interpolation stuff.	adapted	folded into the tic-start sweep of cf2ee1eb3f	21e4a8ae0
 102e59036c9a4d2b54de63bdd85052c5ca12d91e	2016-01-21T11:37:52Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
 673ac1295ca5492f4d029968e7b881bb6a230a59	2016-01-21T13:53:35Z	Fixed broken 'closedialog' property in Strife dialogs	pending		/
 598bccbe9347cb8065faf07711dc9240651bbf95	2016-01-21T13:53:58Z	Added warning when next dialog page is incorrect	pending		/
@@ -2494,7 +2494,7 @@ c08d865b1bdf7fbec184661a3ba34946c73e4819	2016-01-23T00:35:43Z	Extend CheckActor*
 3e28b195ce38affb93e20c496bb58bb788d1b6f7	2016-01-23T00:35:43Z	Fix a couple old uses of actor->x and friends	pending		/
 24f6f1297ae9e66c6cdc3886601d6de97c2f619a	2016-01-23T00:38:29Z	Use ZatPoint(actor)	pending		/
 c63f65d44131ac56e063990aed0976971ab5b794	2016-01-23T02:53:27Z	Merge remote-tracking branch 'origin/master' into scripting	pending		/
-5c8fd4750f2968906906f301e3e38436ee6a9669	2016-01-23T16:00:24Z	- fixed: FInterpolator::DoInterpolations did not handle terminated interpolations properly.	pending		/
+5c8fd4750f2968906906f301e3e38436ee6a9669	2016-01-23T16:00:24Z	- fixed: FInterpolator::DoInterpolations did not handle terminated interpolations properly.	adapted	the sweep reads Next before a retire destroys one; frames draw the render copy, not DoInterpolations	21e4a8ae0
 f860a344cca38b368ac725d76fedf883d67689db	2016-01-23T16:50:01Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
 c4377b7039aca68bb39aef91a06c1b0b8429159e	2016-01-23T19:44:33Z	- removed the implicit fixedvec -> TVector conversions because they caused too many problems. Also reviewed all uses of these and made the necessary adjustments. Problems were present in P_SpawnMissileXYZ and P_Thing_Projectile. - replaced some single precision float math with doubles.	pending		/
 0dabaca7dff12aabee6e2560f12a4a7b3e345141	2016-01-23T20:23:02Z	- added some range checks to PgUp(PgDown code for option menus.	pending		/

@@ -446,6 +446,33 @@ TEST(SnapshotAnim, TerminalHoldWalkStopsAtAChainEnd)
 	EXPECT_TRUE(ComputeTerminalHold(true, 99, 1, 2, animtest_Next, animtest_NeverFinal));
 }
 
+TEST(SnapshotAnim, AMirrorAgreesOnTheFrameAlongAChainThatMeetsTheWire)
+{
+	static const struct { bool sameFrame; int mirror, tics, wire; bool want; } cases[] =
+	{
+		{ true, 10, 0, 12, false },		// a Spawn()'s zero-tic first frame on the loop's frame: taken
+		{ true, 10, 1, 12, true },		// the same chain behind a one-tic first frame: agreed
+		{ false, 10, 0, 12, false },	// another sprite on the zero-tic first frame: taken
+		{ false, 12, 2, 12, false },	// another frame on the wire's own state: taken
+		{ true, 12, 2, 12, true },		// on the wire's state: agreed
+		{ true, 12, -1, 12, true },		// resting on the wire's state: agreed
+		{ true, 12, 2, 0, true },		// no wire state to compare: agreed
+		{ true, 12, 0, 0, false },		// no wire state, at zero tics: taken
+		{ true, 12, 2, 10, true },		// ahead of the wire on its chain: agreed
+		{ true, 5, 2, 1, true },		// around a loop's end: agreed
+		{ true, 1, 2, 20, false },		// chains that never meet: taken
+		{ true, 20, 2, 28, true },		// the wire at the walk's last step: agreed
+		{ true, 20, 2, 29, false },		// the wire past the walk: taken
+		{ true, 40, 2, 13, false },		// both chains end first: taken
+	};
+	for (unsigned int i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i)
+	{
+		EXPECT_EQ(cases[i].want, ComputeMirrorAgrees(cases[i].sameFrame, cases[i].mirror, cases[i].tics,
+			cases[i].wire, animtest_Next))
+			<< "case " << i << ": mirror " << cases[i].mirror << ", wire " << cases[i].wire;
+	}
+}
+
 // [Kaori-Chani] A record reads a fresh ring as seeded only on the tic it was seeded.
 TEST(SnapshotAnim, ARecordReadsAFreshRingAsSeededOnlyOnItsSeedTic)
 {

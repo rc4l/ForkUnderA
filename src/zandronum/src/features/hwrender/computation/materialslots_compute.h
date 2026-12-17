@@ -50,9 +50,24 @@ std::string ComputeMaterialShaderDefines(unsigned slots, bool array);
 // [Doruk-Aksoy] A material slot's layer row: sixteen 16-bit entries (a GLDEFS material's layer slots, features/hwshaders MaterialLayer), two a word, the low half first, as FUA_MATERIAL_GLSL's fuaLayerSlot unpacks them.
 enum { kLayerRowEntries = 16, kLayerRowWords = 8, kLayerSpareEntry = 7 };
 
-// [Doruk-Aksoy] Where slot's row starts in SlotRemap, after its kMaxMaterialSlots remap entries (FUA_LAYER_ROWS_STR), and the buffer's size in words with every row.
+// [Doruk-Aksoy] The layer entries from which a GLDEFS `Texture` line's layers start (features/hwshaders kLayerCustom), the row's second half.
+enum { kLayerRowCustom = 8 };
+
+// [Doruk-Aksoy] Rows after the slots' own, one per fua_Material (actormaterials kMaxActorMaterials), holding the slots of its `Texture` lines.
+enum { kActorLayerRows = 256 };
+
+// [Doruk-Aksoy] Where slot's row starts in SlotRemap, after its kMaxMaterialSlots remap entries (FUA_LAYER_ROWS_STR), and the buffer's size in words with every row, the fua_Materials' included.
 unsigned ComputeLayerRowWord(int slot);
 unsigned ComputeSlotRemapWords();
+
+// [Doruk-Aksoy] The row fua_Material `actorMaterial` keeps its textures' slots in, past every slot's own, as ComputeLayerRowWord numbers rows.
+int ComputeActorLayerRow(int actorMaterial);
+
+// [Doruk-Aksoy] The define a fua_Material's vertex stage reads its textures' half row at (FUA_ACTOR_LAYER_ROW, a word in SlotRemap), or nothing for -1.
+std::string ComputeActorLayerRowDefine(int actorMaterial);
+
+// [Doruk-Aksoy] A drawn material's layers with a fua_Material's `count` textures in place of its own `Texture` layers, NULL past them, so neither leaks into the other.
+void ComputeOverlayActorLayers(const void *(&layers)[kLayerRowEntries], const void *const *actor, int count);
 
 // [Doruk-Aksoy] The row for a material's layer slots, its spare entry carrying `spare` (features/hwshaders ComputeSpecularWord) in place of a slot.
 void ComputeLayerRow(const int (&slots)[kLayerRowEntries], unsigned spare, unsigned (&row)[kLayerRowWords]);

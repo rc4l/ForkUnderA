@@ -2,13 +2,14 @@
 
 Per-actor GLDEFS materials: a shader an actor's sprite or model draws with over its texture's own, with
 uniforms each actor holds for itself. DECORATE gives a class its material, and ACS changes one actor's
-material or uniforms while playing. Vulkan only. Modder reference:
+material or uniforms while playing. Modder reference:
 [`docs/modding/gldefs/Actor_materials.html`](../../../../../docs/modding/gldefs/Actor_materials.html).
 
 ```
 fua_Material "<name>"
 {
 	Shader "<lump>"
+	Texture <name> "<texture>"
 	Define <NAME> [= "<value>"]
 	fua_ProcessLighting <zandronum | uzdoom>
 	fua_Uniform <type> <name> [= <values>]
@@ -51,6 +52,10 @@ fua_SetActorUniform1i(int tid, str uniform, int x)            24011
 
 - The render copy takes `fua_material` and `fua_materialSlot` per actor and the slot table by generation
   (`features/gamecopy`, `LevelActorMaterials`).
+- On a snapshot client a remote player is drawn as its mirror, which takes no tid, so a CLIENTSIDE
+  script's material and values land on the hidden pawn the tid reaches. The copy takes the pawn's where
+  it is off its class's material, else the mirror's from the server (`ComputeMirrorMaterial`, gamecopy's
+  `TakeActor`); the server's sets reach the pawn too, a player's commands never being held back.
 - `spritebuild.cpp`'s `ActorMaterialOf` puts the material's shader (`hwshaders::ActorMaterialShader`) and
   the actor's row (`ComputeActorUniformRow`) on its pieces. `FillPieceDataWith` draws with that shader and
   writes the row into `ScenePieceData::actorRow`, which the vertex stage hands on as `vActorRow`.
@@ -59,12 +64,23 @@ fua_SetActorUniform1i(int tid, str uniform, int x)            24011
   by a material's program, came out as zeros there: a pipeline drawing with the plain one's bindings must
   read nothing the plain one does not.
 - A program reads each uniform as `fuaActorUniform(i)` (`ComputeUniformLines`, `ShaderUniform::perActor`).
+- A material's `Texture` lines are its own layers 8..15, never the drawn texture's, and the drawn
+  texture's GLDEFS layers never reach it. With the bindless array, each such material has a layer row
+  after the slots' rows (`ComputeActorLayerRow`, filled by `FillActorLayerRow` for each piece drawing it),
+  and its program's vertex stage reads layers 8..15 from there (`ComputeActorLayerRowDefine`,
+  `FUA_ACTOR_LAYER_ROW`). On a renderer binding layers per material, `GetMaterialSRB` keys the binding by
+  the actor material as well, and `GldefsLayers` lays its textures over 8..15
+  (`ComputeOverlayActorLayers`). A dedicated server skips the lines (`ComputePostProcessDeclarations`).
+- The sprite atlas refuses every piece drawn with a material (`kAtlasMissActorMaterial`): a page moves
+  the sprite's coordinates, which the material's shader reads, and binds no Texture lines.
 
-Scenario `hwactormaterials`.
+Scenarios `hwactormaterials`, `hwactormattextures` (`hwactormattexturesopt` with SPIR-V optimised),
+`netactormattextures` and `netplayermaterial`.
 
 ## Files
 
-- `computation/actormaterial_compute`: the ACS numbers and arguments, the slot table, and the GPU rows.
+- `computation/actormaterial_compute`: the ACS numbers and arguments, the slot table, the GPU rows, and which
+  material a remote player's mirror draws.
 - `actormaterials.{h,cpp}`: the declarations, an actor's material and values, the ACS calls, what a
   client is sent and applies, and savegames.
 
@@ -82,12 +98,16 @@ Scenario `hwactormaterials`.
 - `features/gldefs/gldefs.cpp`: the `fua_material` tag calls `hwshaders::ParseActorMaterial`, and a
   restart calls `ClearDeclarations`. `r_nullrenderer.h`: `ReadDeclarations`.
 - `features/postprocess`: `ForEachDefsPart`, the GLDEFS lumps a server reads, shared with its own.
-- `features/hwshaders`: `ParseActorMaterial`, `ActorMaterialShader`, `UserShaderKey::actorMaterial`.
+- `features/gamecopy/gamecopy.cpp` `TakeActor`: a remote player's mirror takes its pawn's material (`ComputeMirrorMaterial`).
+- `features/hwshaders`: `ParseActorMaterial`, `ActorMaterialShader`, `UserShaderKey::actorMaterial`,
+  `ActorMaterialTexture`, `ActorLayerMaterial`. `features/materials`: `ActorMaterialLayer`.
 - `features/gamecopy`: the two actor fields and `LevelActorMaterials`.
 - `features/levelmesh/staticmesh.h`: `MeshPiece::actorShader` and `actorRow`.
 - `features/sprites/spritebuild.cpp`: `ActorMaterialOf` on sprites and models.
 - `features/hwrender`: `ScenePieceData::actorRow` (`spritepack_compute`, refused by the packed form),
   `dgupload.cpp`'s `FillPieceDataWith`, `dgviews.cpp`'s `UploadActorUniforms`, `dgpipelines.cpp`'s sky-hole
   buffer sized for the rows, `dgshared.h`'s `PieceData::user` and `FUA_ACTOR_ROWS_STR`, and `dgscene_glsl.h`'s
-  `fuaActorUniform` and `vActorRow`.
+  `fuaActorUniform` and `vActorRow`. For `Texture` lines: `dgpipelines.cpp`'s `FillActorLayerRow`,
+  `GldefsLayers` and `GetMaterialSRB`, `dgupload.cpp`'s `PieceActorLayers`, `dgscene.cpp`'s
+  `FUA_ACTOR_LAYER_ROW` define, `dgdynamic.cpp`'s `DynSRB` and atlas check, and `materialslots_compute`.
 - `src/CMakeLists.txt`: `actormaterials.cpp` in the engine's sources.

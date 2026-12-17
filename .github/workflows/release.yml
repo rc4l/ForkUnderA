@@ -155,17 +155,26 @@ jobs:
       upload_symbols: true
     secrets: inherit
 
-  # [rc4l] Collects the three platform archives into one GitHub Release. Runs for a v* tag, a
+  # [rc4l] The browser build at the release's version, attached to it so the launch workflow (web-launch.yml) can put the release on the web.
+  web:
+    needs: setup
+    if: needs.setup.outputs.publish == 'true'
+    uses: ./.github/workflows/_web.yml
+    with:
+      version: ${{ needs.setup.outputs.version }}
+
+  # [rc4l] Collects the three platform archives and the browser build into one GitHub Release. Runs for a v* tag, a
   # stable "release" dispatch, or an experimental pre-release; ordinary build-only dispatches
   # stop after the build jobs. always() is needed because the test job is skipped for
   # experimental builds — without it, a skipped dependency would skip publish too. The build
   # must always have succeeded; the suite must have passed only on the stable path.
   publish:
-    needs: [setup, test, build]
+    needs: [setup, test, build, web]
     if: >-
       always()
       && needs.setup.outputs.publish == 'true'
       && needs.build.result == 'success'
+      && needs.web.result == 'success'
       && (needs.setup.outputs.channel == 'experimental' || needs.test.result == 'success')
     runs-on: ubuntu-latest
     steps:

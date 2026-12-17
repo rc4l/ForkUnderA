@@ -141,6 +141,11 @@ checksum. `stream.h` reads a `.zsnap`, the server's recording, whose records are
     enters See from Spawn, so the mirror takes the record, even on the rest's own frame. ZDoom
     Wars' players, whose See runs once into `PLAY A -1`, otherwise slid on frame A on every other
     client at levels 2 and 3 (`netrunanim`).
+  - A mirror never agrees with a record while it rests at zero tics (`ComputeMirrorAgrees`).
+    `Spawn()` leaves an actor on a zero-tic first frame until its first Tick, which a mirror
+    never runs, so a decoration whose `XXXX A 0` first frame shows its loop's frame was judged
+    to be tracking and never animated, and the client-side spawners in its loop never ran
+    (DnD's torches). The record now puts it on the wire's state (`netzerotic`).
 - `localpred.{h,cpp}`: the local player's block read against the prediction it replaces —
   the shadow of each block, the comparison at the slot the replay is about to read, the
   reconciliation error and correction arrival censuses, and their report. `cl_pred.cpp` and
