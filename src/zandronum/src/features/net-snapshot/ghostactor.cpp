@@ -4040,11 +4040,12 @@ static bool ms_PathAt(const AActor* pActor, int stepTic, fixed_t* pAt)
 }
 
 // [Kaori-Chani] A step's distance from where the mirror is drawn to its place on the path, in whole
-// units, for fua_snap_debug_jumplog, under a half unit unlogged (c44d16).
-static void ms_PathLog(const AActor* pActor, const fixed_t* pHere, const fixed_t* pAt)
+// units, with the place, its tics past the newest position and that one's x velocity (c44d16).
+static void ms_PathLog(const AActor* pActor, int stepTic, const fixed_t* pHere, const fixed_t* pAt)
 {
 	const unsigned int* const pId = g_mirrorIdOf.CheckKey(pActor);
-	if ((fua_snap_debug_jumplog == false) || (pId == NULL))
+	SnapGhostDebug dbg;
+	if ((fua_snap_debug_jumplog == false) || (pId == NULL) || (GhostDebug(*pId, dbg) == false))
 		return;
 	double d2 = 0.0;
 	for (int k = 0; k < 3; ++k)
@@ -4053,8 +4054,12 @@ static void ms_PathLog(const AActor* pActor, const fixed_t* pHere, const fixed_t
 		d2 += d * d;
 	}
 	const int off = (int)(sqrt(d2) + 0.5);
+	const double unit = (double)FRACUNIT;
+	// [Kaori-Chani] The path's tic a tic on from the step's, as ms_PathAt reads it.
 	if (off > 0)
-		ms_JumpLog(*pId, "path off", off);
+		Printf("[jumpdraw] mirror id %u gametic %d path off %d at %.0f %.0f past %d vel %.0f\n",
+			*pId, gametic, off, (double)(long long)pAt[0] / unit, (double)(long long)pAt[1] / unit,
+			stepTic + 1 - dbg.posTic, (double)(long long)dbg.velX / unit);
 }
 
 static int ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHold, int confirmed)
@@ -4137,7 +4142,7 @@ static int ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHold
 		bPlaced = bPlaced && ((at[0] != here[0]) || (at[1] != here[1]) || (at[2] != here[2]));
 		if (bPlaced)
 		{
-			ms_PathLog(pActor, here, at);
+			ms_PathLog(pActor, clock + i + 1, here, at);
 			ms_PlaceAt(pActor, at[0], at[1], at[2]);
 		}
 		const bool bAlive = bHeld ? pActor->SetState(pNext, true)

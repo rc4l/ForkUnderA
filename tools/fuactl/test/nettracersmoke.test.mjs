@@ -8,7 +8,7 @@ import { TRACER, SMOKE, SMOKE_LIFE, MAP_SPOT, SPOT_TID, SPOT_X, LANES, WALL_X, S
   buildTracerMap, buildTracerPk3, laneOf, tracerIds, laneSmoke, puffOffset, serverFaults,
   clientFaults, lanesText, clientNames, isJudged, JUMPLOG, jumpLines, tracerGates, usualStep,
   tracerClockText, tracerRowsText, STALL_MS, READ_TICS, recordVerdicts, onceRuns, stampFaults,
-  stampText, DEATH_SLACK, drawSteps, walkFaults,
+  stampText, DEATH_SLACK, drawSteps, walkFaults, OFF_SHOWN, offText,
   faultsText, deathSets, floorFaults, replayFaults, headFaults }
   from "../scenarios/nettracersmoke.mjs";
 
@@ -74,7 +74,20 @@ test("a machine's smoke is its own puffs by lane, mirrors and strays apart", () 
   assert.deepEqual(s.xs[1], [300, 340]);
   assert.equal(s.mirrors, 1);
   assert.equal(s.off, 1);
+  assert.deepEqual(s.offAt, ["300,700"]);
   assert.equal(s.xs[2].length, 0);
+  const past = laneSmoke([{ c: SMOKE, x: WALL_X + PATH_SLACK + 0.6, y: laneY(3) + 0.4 }]);
+  assert.deepEqual(past.offAt, [`${WALL_X + PATH_SLACK + 1},${laneY(3)}`], "past the wall's slack");
+});
+
+test("smoke off every lane reads where it stands, the first OFF_SHOWN of it", () => {
+  assert.equal(offText(smokeOf({})), "", "none off");
+  assert.equal(offText({ off: 1 }), "", "a count with no places");
+  assert.equal(offText(smokeOf({}, { off: 2, offAt: ["2070,480", "40,96"] })),
+    " (at 2070,480; 40,96)");
+  const many = Array.from({ length: OFF_SHOWN + 1 }, (_, k) => `${k},0`);
+  assert.equal(offText(smokeOf({}, { off: many.length, offAt: many })),
+    ` (at ${many.slice(0, OFF_SHOWN).join("; ")}; ...)`);
 });
 
 test("a puff offset is the median distance to the server's nearest, 0 with either empty", () => {
@@ -94,6 +107,8 @@ test("the server fails a stray puff, and a volley of one phase among the lanes i
   assert.match(serverFaults(twoFlown, smokeOf({ 0: puffs(40), 1: puffs(40) })).join(),
     /flew 2 and smoked 2 of 8 lanes/, "no plain lane among those flown");
   assert.match(serverFaults(ids, { ...mixed, off: 2 }).join(), /2 ZxTracerSmoke stand off/);
+  assert.match(serverFaults(ids, { ...mixed, off: 1, offAt: ["2070,288"] }).join(),
+    /1 ZxTracerSmoke stand off every lane \(at 2070,288\)/);
   assert.match(serverFaults(ids, smokeOf({})).join(), /flew 8 and smoked 0 of 8 lanes/);
   const all = smokeOf(Object.fromEntries(Array.from({ length: LANES - MIN_PHASE + 1 },
     (_, i) => [i, puffs(40)])));
@@ -118,6 +133,8 @@ test("a client fails a lane smoked on one side, a count unlike the server's, a p
     ids), [], "an offset at the slack passes");
   assert.match(clientFaults(smokeOf({ 0: puffs(40), 2: puffs(40) }, { off: 3 }), server, ids)
     .join(), /3 of its own ZxTracerSmoke stand off/);
+  assert.match(clientFaults(smokeOf({ 0: puffs(40), 2: puffs(40) }, { off: 1, offAt: ["2071,96"] }),
+    server, ids).join(), /1 of its own ZxTracerSmoke stand off every lane \(at 2071,96\)/);
   assert.deepEqual(clientFaults(smokeOf({ 0: puffs(9), 2: puffs(40) }), server,
     [0, ...ids.slice(1)]), [], "a lane the server flew no tracer in is left out");
 });

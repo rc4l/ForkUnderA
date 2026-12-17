@@ -647,7 +647,7 @@ struct AnimReachOps
 }
 
 // [Kaori-Chani] A spawn's stay of 4 cut to 3 enters 3 five tics on, and the longest that fits
-// wins; past the cut, a random or endless state, or the chain's end, the full stay (c44d14).
+// wins; past the cut, a random or endless state, the chain's end or its steps, the full stay.
 TEST(SnapshotAnim, ASpawnsStayFitsItsSeedRecordsEntry)
 {
 	EXPECT_EQ(3, ComputeMsSpawnStay(1, 4, 3, 3, 5, AnimWalkOps()));
@@ -660,6 +660,7 @@ TEST(SnapshotAnim, ASpawnsStayFitsItsSeedRecordsEntry)
 	EXPECT_EQ(3, ComputeMsSpawnStay(10, 3, 3, 4, 2, AnimWalkOps())) << "past a random state";
 	EXPECT_EQ(3, ComputeMsSpawnStay(13, 3, 3, 4, 2, AnimWalkOps())) << "past an endless state";
 	EXPECT_EQ(2, ComputeMsSpawnStay(4, 2, 3, 1, 5, AnimWalkOps())) << "past the chain's end";
+	EXPECT_EQ(4, ComputeMsSpawnStay(1, 4, 0, 5, 1000, AnimWalkOps())) << "a loop past its steps";
 	EXPECT_EQ(0, ComputeMsSpawnStay(6, 0, 3, 6, 0, AnimWalkOps())) << "a zero-tic spawn";
 }
 

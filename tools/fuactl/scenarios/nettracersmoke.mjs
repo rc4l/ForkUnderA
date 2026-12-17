@@ -108,10 +108,10 @@ export function tracerIds(rows) {
   return ids;
 }
 
-// [Kaori-Chani] One machine's own smoke: each lane's puffs' x, those off every lane, and the smoke
-// mirrors, which a client's count leaves out.
+// [Kaori-Chani] One machine's own smoke: each lane's puffs' x, those off every lane and where they
+// stand, and the smoke mirrors, which a client's count leaves out.
 export function laneSmoke(rows) {
-  const smoke = { xs: Array.from({ length: LANES }, () => []), off: 0, mirrors: 0 };
+  const smoke = { xs: Array.from({ length: LANES }, () => []), off: 0, offAt: [], mirrors: 0 };
   for (const r of rows || []) {
     if (r.c !== SMOKE) continue;
     if (r.mirror) {
@@ -119,8 +119,11 @@ export function laneSmoke(rows) {
       continue;
     }
     const i = laneOf(r);
-    if (i < 0) smoke.off += 1;
-    else smoke.xs[i].push(r.x);
+    if (i >= 0) smoke.xs[i].push(r.x);
+    else {
+      smoke.off += 1;
+      smoke.offAt.push(`${Math.round(r.x)},${Math.round(r.y)}`);
+    }
   }
   return smoke;
 }
@@ -140,6 +143,14 @@ export function puffOffset(clientXs, serverXs) {
 
 const lane = (i, ids) => `lane ${i} (${TRACER} ${ids[i]})`;
 
+// [Kaori-Chani] Where a machine's smoke off every lane stands, x,y, the first OFF_SHOWN of them.
+export const OFF_SHOWN = 4;
+export function offText(smoke) {
+  const at = smoke.offAt || [];
+  if (!at.length) return "";
+  return ` (at ${at.slice(0, OFF_SHOWN).join("; ")}${(at.length > OFF_SHOWN) ? "; ..." : ""})`;
+}
+
 // [Kaori-Chani] The tracer rows of the server's read, for a short count: how many, how many with a
 // net id and how many on a lane, and the read's server tic and tics after the puke where given.
 export function tracerRowsText(rows, read = null) {
@@ -153,7 +164,7 @@ export function tracerRowsText(rows, read = null) {
 // with a tracer at the read, gave fewer than MIN_PHASE of either phase to tell a client's apart.
 export function serverFaults(ids, smoke, rows = [], read = null) {
   const faults = [];
-  if (smoke.off) faults.push(`${smoke.off} ${SMOKE} stand off every lane`);
+  if (smoke.off) faults.push(`${smoke.off} ${SMOKE} stand off every lane${offText(smoke)}`);
   const flown = ids.filter((id) => id).length;
   const smoked = smoke.xs.filter((xs, i) => ids[i] && xs.length).length;
   if ((smoked < MIN_PHASE) || (flown - smoked < MIN_PHASE))
@@ -166,7 +177,8 @@ export function serverFaults(ids, smoke, rows = [], read = null) {
 // puffs not the server's count or a phase off them, or smoke off every lane.
 export function clientFaults(client, server, ids) {
   const faults = [];
-  if (client.off) faults.push(`${client.off} of its own ${SMOKE} stand off every lane`);
+  if (client.off) faults.push(`${client.off} of its own ${SMOKE} stand off every lane`
+    + offText(client));
   for (let i = 0; i < LANES; ++i) {
     if (!ids[i]) continue;
     const s = server.xs[i].length, c = client.xs[i].length;

@@ -325,7 +325,8 @@ stay the longest, down by +RANDOMIZE's cut of up to 3, whose walk enters the see
 on its entry (`ComputeMsSpawnStay`, c44d14).
 Every step a mirror runs, a spawn replay's, a walk's or a catch-up's, out of its own frame or in
 it, runs its actions where its recorded path had it on that tic (`GhostPathAt`, logged `path off`
-with how far that is from where it's drawn, c44d16): between the records about the tic, past the
+with how far that is from where it's drawn, the place, its tics past the newest position and that
+one's x velocity, c44d16): between the records about the tic, past the
 newest along its velocity, and before the oldest, a new mirror's seed, back along that one's. A
 mirror whose
 places aren't known, not a missile or one standing still, replays nothing (`ComputeMsReplayPlaced`,
