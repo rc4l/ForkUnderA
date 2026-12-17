@@ -327,8 +327,10 @@ Every step a mirror runs, a spawn replay's, a walk's or a catch-up's, out of its
 it, runs its actions where its recorded path had it on that tic (`GhostPathAt`, logged `path off`
 with how far that is from where it's drawn, the place, its tics past the newest position and that
 one's x velocity, c44d16): between the records about the tic, past the
-newest along its velocity, and before the oldest, a new mirror's seed, back along that one's. A
-mirror whose
+newest along its velocity, and before the oldest, a new mirror's seed, back along that one's.
+Placed there, it isn't also moved back by its owed tics, which a record's set and `ms_RunBetween`
+still do, as they place nothing; both moves put a spawn replay's early smoke behind its spawn spot
+(c44h). A mirror whose
 places aren't known, not a missile or one standing still, replays nothing (`ComputeMsReplayPlaced`,
 logged `spawn replay unplaced`), as every step would spawn at one spot (c44d12).
 

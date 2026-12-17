@@ -1226,14 +1226,16 @@ static int ms_Classify(const MsRing& ring, const AActor* pActor, const FState* p
 	return MS_JUMP;
 }
 
-// SetState with the mirror's spawners run, owed tics ago: the mirror stands
-// where it was then, and what it spawns is run forward by the rest.
-static bool ms_SetStateSpawning(AActor* pActor, FState* pState, unsigned int owed)
+// [Kaori-Chani] SetState with the mirror's spawners run, owed tics ago: the mirror stands where it
+// was then, unless a step's path placed it there, and its spawns run forward by the rest (c44h).
+static bool ms_SetStateSpawning(AActor* pActor, FState* pState, unsigned int owed,
+	bool bOnPath = false)
 {
 	const fixed_t x = pActor->x, y = pActor->y, z = pActor->z;
-	pActor->x -= pActor->velx * (int)owed;
-	pActor->y -= pActor->vely * (int)owed;
-	pActor->z -= pActor->velz * (int)owed;
+	const int back = bOnPath ? 0 : (int)owed;
+	pActor->x -= pActor->velx * back;
+	pActor->y -= pActor->vely * back;
+	pActor->z -= pActor->velz * back;
 	const unsigned int owedNext = g_cosOwedNext;
 	g_cosOwedNext = owed;
 	g_bSnapMirrorSpawns = true;
@@ -4137,16 +4139,17 @@ static int ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHold
 		fixed_t at[3];
 		// [Kaori-Chani] Moved only for a step that runs an action and off the path, as a relink is
 		// not free and a held step or a still mirror reads no place.
-		bool bPlaced = (bHeld == false) && ms_RunsAhead(pNext)
+		const bool bOnPath = (bHeld == false) && ms_RunsAhead(pNext)
 			&& ms_PathAt(pActor, clock + i + 1, at);
-		bPlaced = bPlaced && ((at[0] != here[0]) || (at[1] != here[1]) || (at[2] != here[2]));
+		const bool bPlaced = bOnPath
+			&& ((at[0] != here[0]) || (at[1] != here[1]) || (at[2] != here[2]));
 		if (bPlaced)
 		{
 			ms_PathLog(pActor, clock + i + 1, here, at);
 			ms_PlaceAt(pActor, at[0], at[1], at[2]);
 		}
 		const bool bAlive = bHeld ? pActor->SetState(pNext, true)
-			: ms_SetStateSpawning(pActor, pNext, owed);
+			: ms_SetStateSpawning(pActor, pNext, owed, bOnPath);
 		g_msDrawFor = NULL;
 		if (bAlive == false)
 			return 0;
