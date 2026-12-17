@@ -183,6 +183,11 @@ struct ProfileCollector
 	int Index;
 };
 
+// [MGOOOOOO] Every module's script and function profiles, and their reset, for acsprofile and the bridge's perf.acsprofile.
+void ArrangeScriptProfiles(TArray<ProfileCollector> &profiles);
+void ArrangeFunctionProfiles(TArray<ProfileCollector> &profiles);
+void ClearProfiles(TArray<ProfileCollector> &profiles);
+
 class ACSLocalVariables
 {
 public:
