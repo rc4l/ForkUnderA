@@ -264,8 +264,8 @@ Sampling and the clock:
   set to.
 - `SetViewPoint`, `SetLocalPlayerId`: the camera for the missile census, and the local pawn's NetID,
   which splits the populations.
-- `ClockReset`, `ClockSample`, `ClockReady`, `ClockMsPerTic`, `ClockTicAt`, and `ClockFitTicAt`
-  and `ClockTrusted`, a ready model's tic with its arrivals' spread for the looks tic.
+- `ClockReset`, `ClockSample`, `ClockReady`, `ClockMsPerTic`, `ClockTicAt`, and `ClockFitTicAt`,
+  the trusted model's tic with its arrivals' spread for the looks tic.
 
 Installer hooks: `SetMoverSink`, `SetLocalSink`, `SetPSpriteSink`, `SetPropsSink`,
 `SetAnimatesLookup`, `SetLawGravity`, `SetRiddenLookup`, above.

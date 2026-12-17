@@ -3058,11 +3058,6 @@ bool zx::netsnapshot::ClockFitTicAt(unsigned int ms, double& tic, double& spread
 	return ComputeClockFitTicAt(g_clock, ms, tic, spreadTics);
 }
 
-bool zx::netsnapshot::ClockTrusted()
-{
-	return ComputeClockTrusted(g_clock);
-}
-
 // The origins of a sample's two ages, arrival times unless the model dates
 // them, which it returns true for.
 static bool clent_DateAges(int recTic, int posTic, unsigned int renderMS,

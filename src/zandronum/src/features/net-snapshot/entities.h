@@ -576,10 +576,9 @@ bool ClockReady();			// enough samples for a stable estimate
 double ClockMsPerTic();		// estimated; nominal is 1000.0/TICRATE
 // The game tic the model puts at `ms`, once it would date ages; false before.
 bool ClockTicAt(unsigned int ms, double& tic);
-// [Kaori-Chani] The game tic a ready model puts at `ms` and its arrivals' spread in tics, false
-// before; and whether it would date ages, for the jumplog (netinterplooks).
+// [Kaori-Chani] The game tic the trusted model puts at `ms` and its arrivals' spread in tics, false
+// before (netinterplooks).
 bool ClockFitTicAt(unsigned int ms, double& tic, double& spreadTics);
-bool ClockTrusted();
 
 }} // namespace zx::netsnapshot
 

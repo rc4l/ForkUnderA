@@ -78,8 +78,12 @@ int ComputeLooksPick(const SnapToldLooks& r, int tic, unsigned int field);
 // [Kaori-Chani] The lag a looks tic keeps behind the model's tic less one, in its mean residuals.
 static const double SNAP_LOOKS_SPREADS = 3.0;
 
+// [Kaori-Chani] The lag a looks tic keeps behind the newest record with no trusted model, mid-way
+// in its band, so a record a tic late or early neither holds nor doubles one (c44i).
+static const double SNAP_LOOKS_UNTRUSTED_LAG = 2.5;
+
 // [Kaori-Chani] The tic a client tic shows: one on from the last while in a band about the model's
-// less one and its spread's lag, in the ring's reach, the newest with no model; never back.
+// less one and its spread's lag, else the newest's less a lag, in the ring's reach; never back.
 int ComputeLooksTic(int shownTic, bool bShown, bool bModel, double modelTic, double spreadTics,
 	int newestTic);
 

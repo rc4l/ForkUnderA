@@ -117,18 +117,20 @@ TEST(SnapshotClock, AnUntrustedModelMapsNoTime)
 	EXPECT_FALSE(ComputeClockTicAt(fresh, 1000, tic));
 }
 
-// [Kaori-Chani] A ready fit maps a time back before it is trusted, with its mean residual in tics.
-TEST(SnapshotClock, AReadyFitMapsATimeBackWithItsSpread)
+// [Kaori-Chani] A trusted fit maps a time back with its mean residual in tics; a ready one maps
+// none, as a map load's burst may still be in its window.
+TEST(SnapshotClock, ATrustedFitMapsATimeBackWithItsSpread)
 {
 	SnapClockModel m;
 	double tic = 0.0, spread = -1.0;
-	clocktest_Feed(m, 1000, CLENT_CLOCK_MIN_READY - 1, 50000.0, 30.0);
-	EXPECT_FALSE(ComputeClockFitTicAt(m, 50000, tic, spread)) << "one sample short of ready";
-	for (int i = CLENT_CLOCK_MIN_READY - 1; i < CLENT_CLOCK_MIN_READY + 7; ++i)
+	const int trust = CLENT_CLOCK_TRUST_SAMPLES;
+	clocktest_Feed(m, 1000, trust - 1, 50000.0, 30.0);
+	ASSERT_TRUE(ComputeClockReady(m));
+	EXPECT_FALSE(ComputeClockFitTicAt(m, 50000, tic, spread)) << "ready, a sample short of trust";
+	for (int i = trust - 1; i < trust + 7; ++i)
 		ComputeClockSample(m, 1000 + i, (unsigned int)(50000.0 + i * 30.0 + ((i % 2) ? 6 : -6)));
-	ASSERT_TRUE(ComputeClockFitTicAt(m, 50000 + 30 * 40, tic, spread));
-	EXPECT_FALSE(ComputeClockTrusted(m));
-	EXPECT_NEAR(1040.0, tic, 0.3);
+	ASSERT_TRUE(ComputeClockFitTicAt(m, 50000 + 30 * 200, tic, spread));
+	EXPECT_NEAR(1200.0, tic, 0.3);
 	EXPECT_GT(spread, 0.0);
 	EXPECT_NEAR(m.windowResid / m.slope, spread, 1e-9);
 }

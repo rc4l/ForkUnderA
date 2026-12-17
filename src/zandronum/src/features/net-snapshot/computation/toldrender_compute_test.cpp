@@ -149,7 +149,7 @@ TEST(SnapshotToldRender, APickIsTheNewestTellingItsFieldByTheTic)
 }
 
 // [Kaori-Chani] The looks tic steps one a tic in a band about the model's less one and its spread,
-// however records or the fit wobble, in the ring's reach, the newest with no model.
+// or the newest's less a lag with no trusted model, however records or the fit wobble.
 TEST(SnapshotToldRender, ALooksTicStepsOneATicInABandBehindTheModel)
 {
 	EXPECT_EQ(99, ComputeLooksTic(0, false, true, 100.6, 0.0, 101)) << "the model's tic less one";
@@ -173,6 +173,15 @@ TEST(SnapshotToldRender, ALooksTicStepsOneATicInABandBehindTheModel)
 	EXPECT_EQ(100, ComputeLooksTic(95, true, true, 101.2, 0.0, 105)) << "behind: caught up";
 	EXPECT_EQ(101, ComputeLooksTic(0, false, true, 104.2, 0.0, 101)) << "never past the newest";
 	EXPECT_EQ(94, ComputeLooksTic(0, false, true, 80.0, 0.0, 101)) << "within the ring's reach";
-	EXPECT_EQ(101, ComputeLooksTic(99, true, false, 0.0, 0.0, 101)) << "no model: the newest";
+	EXPECT_EQ(98, ComputeLooksTic(0, false, false, 0.0, 0.0, 101)) << "no model: newest less 2.5";
+	const int untrusted[5] = { 101, 101, 103, 103, 104 };
+	shown = 0;
+	for (int k = 0; k < 5; ++k)
+	{
+		shown = ComputeLooksTic(shown, k > 0, false, 0.0, 0.0, untrusted[k]);
+		EXPECT_EQ(98 + k, shown)
+			<< "a tic each with no model, as records arrive none or two at once";
+	}
+	EXPECT_EQ(101, ComputeLooksTic(97, true, false, 0.0, 0.0, 104)) << "no model: caught up";
 	EXPECT_EQ(103, ComputeLooksTic(103, true, false, 0.0, 0.0, 101)) << "and still never back";
 }

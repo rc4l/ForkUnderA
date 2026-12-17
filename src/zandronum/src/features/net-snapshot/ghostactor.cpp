@@ -550,6 +550,8 @@ static unsigned int g_wallTraces = 0, g_wallClamped = 0, g_ceilClamped = 0;
 static SnapSmooth * g_smooth = NULL;
 static int * g_slideTic = NULL;		// the game tic each mirror last moved for, for the slide
 static int g_slideFrameTic = -1;	// the game tic the slides were last ended for
+// [Kaori-Chani] Whether the last tic start had a trusted clock model, for the jumplog's line.
+static bool g_bLooksModelWas = false;
 static unsigned int g_smoothEpoch = 0;
 static bool g_smoothInReset = false;
 
@@ -4944,11 +4946,12 @@ static void ghost_StartShownTic(unsigned int id, AActor* pMirror, bool bModel, d
 	pShown->looksAt = ComputeLooksTic(pShown->looksAt, pShown->bLooksAt, bModel, modelTic,
 		spreadTics, NewestGameTic());
 	pShown->bLooksAt = true;
-	// [Kaori-Chani] The tic shown against the model's, for fua_snap_debug_jumplog (netinterplooks).
-	if (fua_snap_debug_jumplog)
-		Printf("[jumpdraw] mirror id %u gametic %d looks tic %d model %.2f spread %.2f trusted %d"
-			" newest %d\n", id, gametic, pShown->looksAt, bModel ? modelTic : -1.0,
-			bModel ? spreadTics : -1.0, ClockTrusted() ? 1 : 0, NewestGameTic());
+	// [Kaori-Chani] The tic shown against the model's where it doesn't step one, the first too, for
+	// fua_snap_debug_jumplog (netinterplooks).
+	if (fua_snap_debug_jumplog && (pShown->looksAt != pShown->looksWas + 1))
+		Printf("[jumpdraw] mirror id %u gametic %d looks tic %d from %d model %.2f spread %.2f"
+			" newest %d\n", id, gametic, pShown->looksAt, pShown->looksWas,
+			bModel ? modelTic : -1.0, bModel ? spreadTics : -1.0, NewestGameTic());
 	const SnapToldLooks& told = pShown->told;
 	const int iRoll = ComputeLooksPick(told, pShown->looksAt, SNAP_LOOK_ROLL);
 	if (pShown->rollHeld && (iRoll >= 0) && (told.e[iRoll].tic > pShown->looksWas))
@@ -5386,10 +5389,18 @@ void zx::netsnapshot::GhostFrame()
 	if (gametic != g_slideFrameTic)
 	{
 		g_slideFrameTic = gametic;
-		// [Kaori-Chani] The ready clock model's tic now and its arrivals' spread, which flagged
+		// [Kaori-Chani] The trusted clock model's tic now and its arrivals' spread, which flagged
 		// looks are shown behind.
 		double looksModelTic = 0.0, looksSpread = 0.0;
 		const bool bLooksModel = ClockFitTicAt(tickEndMS, looksModelTic, looksSpread);
+		// [Kaori-Chani] The model's trust where it changes, for fua_snap_debug_jumplog.
+		if (bLooksModel != g_bLooksModelWas)
+		{
+			g_bLooksModelWas = bLooksModel;
+			if (fua_snap_debug_jumplog)
+				Printf("[jumpdraw] gametic %d looks model trusted %d\n", gametic,
+					bLooksModel ? 1 : 0);
+		}
 		for (unsigned int k = 0; k < g_mirrorIds.Size(); ++k)
 		{
 			AActor * const pM = g_mirror[g_mirrorIds[k]];

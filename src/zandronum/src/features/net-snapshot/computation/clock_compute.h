@@ -101,8 +101,8 @@ bool ComputeClockTrusted(const SnapClockModel& m);
 // The game tic the trusted model puts at `ms`; false without trust.
 bool ComputeClockTicAt(const SnapClockModel& m, unsigned int ms, double& tic);
 
-// [Kaori-Chani] The game tic a ready model puts at `ms`, and its window's mean residual in tics,
-// its arrivals' spread; false before it is ready (netinterplooks).
+// [Kaori-Chani] The game tic the trusted model puts at `ms`, and its window's mean residual in
+// tics, its arrivals' spread; false before, as a map load's burst may be in the window (c44i).
 bool ComputeClockFitTicAt(const SnapClockModel& m, unsigned int ms, double& tic,
 	double& spreadTics);
 
