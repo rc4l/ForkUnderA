@@ -33,3 +33,11 @@ test('the stage refuses a page that is not built, a folder it did not make, and 
   const noise = Buffer.from(Array.from({ length: 256 }, (_, i) => (i * 97 + 13) % 251));
   assert.throws(() => stageDemo({ distDir: scratchFiles({ 'index.html': '<p>', 'n.bin': noise }), outDir: path.join(scratch(), 'site'), limit: 64 }), /over the asset limit even gzipped/);
 });
+
+test('an instance\'s stage goes under its own folder, and refuses a folder holding another\'s', () => {
+  const outDir = path.join(scratch(), 'site');
+  stageDemo({ distDir: scratchFiles({ 'index.html': '<p>' }), outDir, folder: 'instance-2' });
+  assert.deepEqual(fs.readdirSync(outDir), ['instance-2']);
+  assert.equal(fs.readFileSync(path.join(outDir, 'instance-2', 'index.html'), 'utf8'), '<p>');
+  assert.throws(() => stageDemo({ distDir: scratchFiles({ 'index.html': '<p>' }), outDir }), /more than a demo stage/);
+});

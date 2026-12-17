@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// [rc4l] Stages a built page (dist-web) as the demo site's assets: the page under demo/, each file over Workers' asset limit stored gzipped as <name>.gz, which the Worker sends as stored.
+// [rc4l] Stages a built page (dist-web) as the demo site's assets: the page under demo/ (an instance's under its own folder), each file over Workers' asset limit stored gzipped as <name>.gz, which the Worker sends as stored.
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -9,11 +9,11 @@ import { DEMO_DIR, readConfig, siteDir } from './config.mjs';
 // [rc4l] Workers' static assets take no file over 25 MiB.
 export const ASSET_LIMIT = 25 * 1024 * 1024;
 
-// [rc4l] Replaces outDir's demo/, so outDir must be empty or hold only a previous stage; returns the files stored gzipped, relative to the page.
-export function stageDemo({ distDir, outDir, limit = ASSET_LIMIT }) {
+// [rc4l] Replaces outDir's folder named folder (demo/, or an instance's), so outDir must be empty or hold only a previous stage of it; returns the files stored gzipped, relative to the page.
+export function stageDemo({ distDir, outDir, folder = 'demo', limit = ASSET_LIMIT }) {
   if (!fs.existsSync(path.join(distDir, 'index.html'))) throw new Error(`no ${path.join(distDir, 'index.html')}: stage the web build first`);
-  if (fs.existsSync(outDir) && fs.readdirSync(outDir).some((e) => e !== 'demo')) throw new Error(`${outDir} holds more than a demo stage; refusing to empty it`);
-  const page = path.join(outDir, 'demo');
+  if (fs.existsSync(outDir) && fs.readdirSync(outDir).some((e) => e !== folder)) throw new Error(`${outDir} holds more than a ${folder} stage; refusing to empty it`);
+  const page = path.join(outDir, folder);
   fs.rmSync(page, { recursive: true, force: true });
   fs.cpSync(distDir, page, { recursive: true });
   const packed = [];
