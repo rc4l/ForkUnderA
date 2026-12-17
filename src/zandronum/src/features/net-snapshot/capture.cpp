@@ -4503,6 +4503,61 @@ static bool snap_PropsLightOf(const zx::attachlight::UserLight & light, SnapProp
 	return true;
 }
 
+// [Kaori-Chani] Each actor's user-variable words as last packed, and the most a captured actor held
+// off its class's since the report, before the cap.
+static TArray<BYTE> g_uvPacked;
+static unsigned int g_uvLargestSeen = 0;
+
+// [Kaori-Chani] Packs an actor's user-variable words off its class's, each a two-byte index and
+// four bytes, past SNAP_PROPS_USERWORDS_MAX left out; gives the count and how many were off.
+static unsigned int snap_UserWordsOf(const AActor * pActor, TArray<BYTE> & out, unsigned int & off)
+{
+	out.Clear();
+	off = 0;
+	unsigned int first = 0, words = 0;
+	if (UserVarWords(pActor->GetClass(), first, words) == false)
+		return 0;
+	const BYTE * const pNow = (const BYTE *)pActor + first;
+	const BYTE * const pWas = (const BYTE *)pActor->GetDefault() + first;
+	unsigned int count = 0;
+	for (unsigned int w = 0; w < words; ++w)
+	{
+		if (memcmp(pNow + 4 * w, pWas + 4 * w, 4) == 0)
+			continue;
+		++off;
+		if (count == SNAP_PROPS_USERWORDS_MAX)
+			continue;
+		DWORD v = 0;
+		memcpy(&v, pNow + 4 * w, 4);
+		const unsigned int at = out.Reserve(6);
+		Put16(&out[at], (WORD)w);
+		Put32(&out[at + 2], v);
+		++count;
+	}
+	return count;
+}
+
+bool zx::netsnapshot::PropUserWords(WORD netID, SnapUserWords & out)
+{
+	out.p = NULL;
+	out.count = 0;
+	const AActor * const pActor = ((netID != 0) && (netID < SNAP_MAXID))
+		? g_ActorNetIDList.findPointerByID(netID) : NULL;
+	if (pActor == NULL)
+		return false;
+	unsigned int off = 0;
+	out.count = snap_UserWordsOf(pActor, g_uvPacked, off);
+	out.p = (out.count != 0) ? &g_uvPacked[0] : NULL;
+	return true;
+}
+
+void zx::netsnapshot::UserWordCaptureStats(unsigned int & largest, bool reset)
+{
+	largest = g_uvLargestSeen;
+	if (reset)
+		g_uvLargestSeen = 0;
+}
+
 // What this actor carries away from its class: scale, roll, a material and args.
 // [Kaori-Chani] Then its stencil colour, its gravity, an exact alpha it was told, a copied sprite,
 // its sprite offset, view angles and sprite angles, and a non-player's team and friend player.
@@ -4702,27 +4757,19 @@ static SnapProps snap_PropsOf(const AActor * pActor)
 		p.visible[2] = QuantDegrees(ext.VisibleStartPitch);
 		p.visible[3] = QuantDegrees(ext.VisibleEndPitch);
 	}
-	// [Kaori-Chani] The user variables a spawner parameter reads, each word off the class's by
-	// its index, one past the cap counted and left out.
-	unsigned int uvFirst = 0, uvWords = 0;
-	if (UserVarWords(pActor->GetClass(), uvFirst, uvWords))
+	// [Kaori-Chani] The user variables a mirror reads, each word off the class's, kept as count
+	// and hash, as the sender reads the words again; a set past the cap is counted.
+	unsigned int uvOff = 0;
+	const unsigned int uvCount = snap_UserWordsOf(pActor, g_uvPacked, uvOff);
+	if (uvOff > g_uvLargestSeen)
+		g_uvLargestSeen = uvOff;
+	if (uvOff > uvCount)
+		++g_propTruncated;
+	if (uvCount != 0)
 	{
-		const BYTE * const pNow = (const BYTE *)pActor + uvFirst;
-		const BYTE * const pWas = (const BYTE *)pDef + uvFirst;
-		for (unsigned int w = 0; w < uvWords; ++w)
-		{
-			if (memcmp(pNow + 4 * w, pWas + 4 * w, 4) == 0)
-				continue;
-			if (p.uvCount == SNAP_PROPS_USERVARS_MAX)
-			{
-				++g_propTruncated;
-				continue;
-			}
-			p.uvAt[p.uvCount] = (WORD)w;
-			memcpy(&p.uv[p.uvCount++], pNow + 4 * w, 4);
-		}
-		if (p.uvCount != 0)
-			p.flags4 |= SNAP_PROPS4_USERVARS;
+		p.flags4 |= SNAP_PROPS4_USERWORDS;
+		p.uvCount = (WORD)uvCount;
+		p.uvHash = UserWordsHash(&g_uvPacked[0], uvCount);
 	}
 	return p;
 }
@@ -4733,9 +4780,11 @@ static DWORD snap_PropMarkOf(const SnapProps & props)
 	// [Kaori-Chani] Less its args, which move the mark only through SetThingArguments' mark.
 	SnapProps rest = props;
 	rest.flags &= (BYTE)~SNAP_PROPS_ARGS;
-	BYTE body[SNAP_MAX_EVENT_BYTES];
+	BYTE body[SNAP_MAX_EVENT_BYTES + 4];
 	const unsigned int n = WritePropsBody(body, rest);
-	return (DWORD)ComputePropMark(body, n);
+	// [Kaori-Chani] And the words' hash, as a body written here carries none of the words.
+	Put32(body + n, rest.uvHash);
+	return (DWORD)ComputePropMark(body, n + 4);
 }
 
 // The one path that needs a free slot, which runs for an entity entering the table rather
@@ -4848,7 +4897,9 @@ static void snap_PropNoteSend(const AActor * pActor, const SnapProps & live, boo
 		g_propSendsByClass.Push(empty);
 	}
 	BYTE body[SNAP_MAX_EVENT_BYTES];
-	ComputePropSendNote(g_propSendsByClass[at], taken, moved, WritePropsBody(body, live));
+	// [Kaori-Chani] And the words the sender adds, which a body written here leaves out.
+	const unsigned int words = (live.flags4 & SNAP_PROPS4_USERWORDS) ? 6u * live.uvCount : 0u;
+	ComputePropSendNote(g_propSendsByClass[at], taken, moved, WritePropsBody(body, live) + words);
 }
 
 // One captured entity, from the sweep. A slot is kept while the entity lives, since a set
@@ -5048,12 +5099,12 @@ void zx::netsnapshot::PropStats(unsigned int & live, unsigned int & changes,
 static const char * const g_propBitNames[SNAPPROPCENSUS_BITS] = { "scale", "roll", "material",
 	"uniforms", "args", "stencil", "gravity", NULL, "alpha", "sprite", "offset", "view",
 	"sprite angles", "team", "friend player", NULL, "species", "shooter", "lights", "thru bits",
-	"tag", "visible rotation", NULL, NULL, "members", "user variables", "marine sprite", NULL,
+	"tag", "visible rotation", NULL, NULL, "members", NULL, "marine sprite", "user variables",
 	NULL, NULL, NULL, NULL };
 // [Kaori-Chani] A field added to any byte needs its name above.
 typedef char snap_assert_prop_census_names[((SNAP_PROPS_GRAVITY == 0x40)
 	&& (SNAP_PROPS2_KNOWN == 0x7F) && (SNAP_PROPS3_KNOWN == 0x3F)
-	&& (SNAP_PROPS4_KNOWN == 0x07)) ? 1 : -1];
+	&& (SNAP_PROPS4_KNOWN == 0x0D)) ? 1 : -1];
 
 // [Kaori-Chani] The named bits counted off 0, as "name count" pairs, or "none".
 static FString snap_PropBitList(const unsigned int * byBit)

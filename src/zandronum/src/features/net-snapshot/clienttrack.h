@@ -66,6 +66,10 @@ void ServerPSpriteStats(unsigned int & emitted, unsigned int & capped, bool rese
 // Property sets the slot walk sent, and walks the byte budget cut short, the slots' or the
 // telling's, which is what a set waiting a frame longer than it should looks like.
 void PropWalkStats(unsigned int & sent, unsigned int & cutByBudget, bool reset);
+// [Kaori-Chani] Sets sent with user-variable words, the bytes the words took, the most words one
+// carried, and the sets sent alone past a frame's budget, which no frame would have held.
+void UserWordStats(unsigned int & sets, QWORD & bytes, unsigned int & largest,
+	unsigned int & overBudget, bool reset);
 
 }} // namespace zx::netsnapshot
 

@@ -1602,7 +1602,8 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 	{
 		// The length byte is behind the caller, so `bytes` is the body alone.
 		SnapProps props;
-		if (ReadProps(pPayload, payloadBytes, props) == false)
+		SnapUserWords words;
+		if (ReadProps(pPayload, payloadBytes, props, &words) == false)
 		{
 			++g_propsBad;
 			return;
@@ -1612,7 +1613,7 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 		g.toldShooterNetID = props.shooter;
 		clent_TakeShooter(g);
 		if (g_propsSink != NULL)
-			g_propsSink(id, props);
+			g_propsSink(id, props, words, g_applyingServerTic);
 		++g_propsApplied;
 		return;
 	}

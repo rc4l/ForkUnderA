@@ -631,6 +631,11 @@ bool PropsToTell(WORD netID, struct SnapProps & out);
 const WORD * PropsMarkedIds(unsigned int & count);
 void PropStats(unsigned int & live, unsigned int & changes, unsigned int & overflow,
 	unsigned int & truncated, QWORD & walks, QWORD & steps, double & sweepMS, bool reset);
+// [Kaori-Chani] An id's user-variable words off its class's, read from the actor now and packed
+// as they travel, valid until the next call; false for an id whose actor has gone.
+bool PropUserWords(WORD netID, struct SnapUserWords & out);
+// [Kaori-Chani] The most words off its class's a captured actor held since the last report.
+void UserWordCaptureStats(unsigned int & largest, bool reset);
 
 // A teleport's two fogs, and whether the server took them: from MOTION a client's copy of
 // the thing is record-driven, so its own fogs would stand at a stale position.

@@ -449,8 +449,11 @@ holds at 0 unless the props carry it, and how the server writes them:
   class's size to its own, which only their declarations extend, for a class whose spawner or
   synced `A_Jump` parameters read one (`SNAPUV_READS_SPAWNER`), found once a class on the server
   and the client
-  alike. The capture sends each word off the class's by its index (`SNAP_PROPS4_USERVARS`), one
-  past `SNAP_PROPS_USERVARS_MAX` counted as truncated.
+  alike. The capture keeps the count of the words off the class's and their hash
+  (`SNAP_PROPS4_USERWORDS`), so a value moving moves the slot, and `PropUserWords` packs the words
+  from the actor again where the set is written; a set past `SNAP_PROPS_USERWORDS_MAX` is counted
+  as truncated, and `UserWordCaptureStats` gives the most words a captured actor held since the
+  report, for the `[snap] user words` line.
 - `MirrorTakesUserVars`: whether a mirror of such a class leaves a setter's write to the props,
   as a `{ }` block that spawns runs its assignments on it and would step the told value again;
   A_SetUserVar's four (`thingdef_codeptr.cpp`) and a block's assignment (`blocks.cpp`) ask it.

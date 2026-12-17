@@ -178,17 +178,23 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   would have gone and held until the next: a mask (`SNAP_PROPSM_`), then each set member in mask
   order as four signed bytes, a `fixed_t`'s raw or the int itself -- speed, friction, the step and
   drop-off heights, special, reaction time, and the two bounce factors, an actor's own since #669.
-  `SNAP_PROPS4_USERVARS` carries, where a spawner or synced
-  `A_Jump` parameter reads one of the class's user variables, each word of them off the class's:
-  a count (`SNAP_PROPS_USERVARS_MAX` at most), then each word's index from its nearest native
-  class's size in two bytes and its four bytes, a double being two words. `SNAP_PROPS4_MARINE`
+  `SNAP_PROPS4_MARINE`
   carries a scripted marine's sprite override in two bytes, which `AScriptedMarine::Tick` draws
-  over its spawn sprite. A reader older than a third- or fourth-byte flag skips its
-  field with the bytes after it, so none takes a version. The writer sets each MORE from the byte
-  after it alone and the reader strips it; `SNAP_PROPS2_KNOWN`, `SNAP_PROPS3_KNOWN` and
-  `SNAP_PROPS4_KNOWN` are what this build writes. A body past 254 bytes takes the wide length.
-  `SNAP_EVBYTES_PROPS` is the longest event payload there is, so it, not the mover's, is what
-  `SNAP_EVBYTES_MAX` follows.
+  over its spawn sprite. `SNAP_PROPS4_USERWORDS`, after it, carries, where a spawner or synced
+  `A_Jump` parameter reads one of the class's user variables, each word of them off the class's:
+  a two-byte count (`SNAP_PROPS_USERWORDS_MAX` at most, sized so the widest set fits the 8192
+  bytes a client takes in one payload), then each word's index from its nearest native class's
+  size in two bytes and its four bytes, a double being two words, as `SnapUserWords` packs them.
+  The set itself keeps only their count and `UserWordsHash` over them, so a value moving moves
+  the set; the writer is given the words, and `ReadProps` points at them in place
+  (`ReadPropsWords`). An older writer's `SNAP_PROPS4_USERVARS`, a one-byte count of 8 at most
+  before the marine's sprite, still reads, as this build's flag. A reader older than a third- or
+  fourth-byte flag skips its field with the bytes after it, so none takes a version. The writer sets
+  each MORE from the byte after it alone and the reader strips it; `SNAP_PROPS2_KNOWN`,
+  `SNAP_PROPS3_KNOWN` and `SNAP_PROPS4_KNOWN` are what this build writes. A body past 254 bytes
+  takes the wide length. `SNAP_EVBYTES_PROPS` is the longest event payload there is, so it, not the
+  mover's, is what `SNAP_EVBYTES_MAX` follows; a set's user-variable words come past it, and its
+  writer sizes for them.
 - `SnapIdCursor`: the previous record's id while one payload is written or read.
 - Mover bodies: `SnapMoverPlat`, `SnapMoverCeiling`, `SnapMoverFloor` (two shapes, `SNAPMVF_STAIR`),
   `SnapMoverDoor`, `SnapMoverElevator`, `SnapMoverPillar`, and `SnapMoverPoly` with its

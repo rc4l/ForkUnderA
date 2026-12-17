@@ -395,18 +395,18 @@ tag of no text clearing it, and a set without them gives the class's back; the t
 where its text moved, as each `SetTag` allocates. Told members (`SNAP_PROPS4_MEMBERS`: speed,
 friction, the step and drop-off heights, special and reaction time) replace the mirror's, and a
 member never told keeps the mirror's own, as a legacy client's copy did. Told user-variable words
-(`SNAP_PROPS4_USERVARS`) are written by index where `UserVarWords` places the mirror's class's,
-each word a set leaves out back at the class's, as such a mirror never steps its own
-(`MirrorTakesUserVars`). The rule for a mirror that runs its own setters is in `uvreapply_compute`:
-its runs logged by server tic (`ComputeUvLogAdd`, emptied by `ComputeUvLogClear`), a told set's
-replay of the runs later than its tic (`ComputeUvReplay`), the set held while the mirror's clock
-is short of that tic (`ComputeUvHolds`), and a setter skipped at or before it (`ComputeUvRuns`).
-A told marine sprite (`SNAP_PROPS4_MARINE`) is kept by NetID and drawn
-over the spawn sprite each frame, as `AScriptedMarine::Tick` does. A told exact alpha is kept
+(`SNAP_PROPS4_USERWORDS`) are kept by NetID as they came and written by index where
+`UserVarWords` places the mirror's class's, each word a set leaves out back at the class's, as
+such a mirror never steps its own (`MirrorTakesUserVars`); the sink is given the server tic of
+the snapshot that brought them, at which they were true. The rule for a mirror that runs its own
+setters is in `uvreapply_compute`: its runs logged by server tic (`ComputeUvLogAdd`, emptied by
+`ComputeUvLogClear`), a told set's replay of the runs later than its tic (`ComputeUvReplay`), the
+set held while the mirror's clock is short of that tic (`ComputeUvHolds`), and a setter skipped at
+or before it (`ComputeUvRuns`). A told marine sprite (`SNAP_PROPS4_MARINE`) is kept by NetID and
+drawn over the spawn sprite each frame, as `AScriptedMarine::Tick` does. A told exact alpha is kept
 by NetID too, and drawn while the render word's 63rd is the one it rounds to, the 63rd itself
-otherwise ([Told looks](#told-looks)); a told copied sprite is kept likewise, drawn over the
-state's while the pose is in the qstate it names, and before the recorder reads what the mirror
-draws.
+otherwise ([Told looks](#told-looks)); a told copied sprite is kept likewise, drawn over the state's
+while the pose is in the qstate it names, and before the recorder reads what the mirror draws.
 
 A set writes onto a standing mirror only the fields it moved from the set kept before it
 (`PropsMoved`), the user-variable words aside, so a client script's own scale, stencil or

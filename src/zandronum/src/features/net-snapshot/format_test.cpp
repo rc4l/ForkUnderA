@@ -19,6 +19,7 @@
 
 #include <string.h>
 #include <stdlib.h>		// abs
+#include <vector>
 
 #include "doomdef.h"		// TICRATE
 
@@ -2850,12 +2851,6 @@ TEST(SnapshotFormat, APropsCarriesOnlyTheUniformSlotsThatAreSet)
 	a.flags4 = SNAP_PROPS4_KNOWN;
 	a.memberSet = 0xFF;
 	a.members[7] = -5;
-	a.uvCount = SNAP_PROPS_USERVARS_MAX;
-	for (unsigned int u = 0; u < SNAP_PROPS_USERVARS_MAX; ++u)
-	{
-		a.uvAt[u] = (WORD)(0xFFF0 + u);
-		a.uv[u] = 0x89ABCDE0u + u;
-	}
 	a.marineSprite = 0x0456;
 	const unsigned int widest = WritePropsBody(body, a);
 	EXPECT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + SNAP_EVBYTES_PROPS), widest);
@@ -2880,9 +2875,7 @@ TEST(SnapshotFormat, APropsCarriesOnlyTheUniformSlotsThatAreSet)
 	EXPECT_EQ(SNAP_PROPS4_KNOWN, b.flags4);
 	EXPECT_EQ(0xFF, b.memberSet);
 	EXPECT_EQ(-5, b.members[7]);
-	EXPECT_EQ(SNAP_PROPS_USERVARS_MAX, b.uvCount);
-	EXPECT_EQ(0xFFF7, b.uvAt[7]);
-	EXPECT_EQ(0x89ABCDE7u, b.uv[7]);
+	EXPECT_EQ(0, b.uvCount) << "no words given, none written";
 	EXPECT_EQ(0x0456, b.marineSprite);
 	EXPECT_EQ(0u, PropsMoved(a, b) & ((DWORD)0xFFFF << 16))
 		<< "the lights, members, user variables and marine sprite come back as written";
@@ -3810,56 +3803,112 @@ TEST(SnapshotFormat, APropsSetCarriesTheMembersItWasToldInAFourthByte)
 		<< "an unknown fourth-byte flag opens nothing";
 }
 
-// [Kaori-Chani] The user variables ride the fourth byte by word, each its index and four bytes,
-// the marine's sprite after them, and every cut is refused.
-TEST(SnapshotFormat, APropsSetCarriesItsUserVariableWordsAndAMarineSprite)
+// [Kaori-Chani] The user variables ride the fourth byte after the marine's sprite, a two-byte count
+// and then each word's index and four bytes as packed, read in place, and every cut is refused.
+TEST(SnapshotFormat, APropsSetCarriesItsUserWordsAfterAMarineSprite)
 {
+	BYTE packed[2 * 6];
+	Put16(packed, 3);
+	Put32(packed + 2, (DWORD)-12);
+	Put16(packed + 6, 0x1234);
+	Put32(packed + 8, 0xC0040000u);
+	const SnapUserWords w = { packed, 2 };
 	SnapProps a, b;
 	memset(&a, 0, sizeof(a));
-	a.flags4 = SNAP_PROPS4_USERVARS | SNAP_PROPS4_MARINE;
+	a.flags4 = SNAP_PROPS4_USERWORDS | SNAP_PROPS4_MARINE;
 	a.uvCount = 2;
-	a.uvAt[0] = 3;
-	a.uv[0] = (DWORD)-12;
-	a.uvAt[1] = 0x1234;
-	a.uv[1] = 0xC0040000u;
+	a.uvHash = UserWordsHash(packed, 2);
 	a.marineSprite = 0x0321;
 	BYTE body[SNAP_MAX_EVENT_BYTES];
-	const unsigned int n = WritePropsBody(body, a);
-	ASSERT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + 1 + 1 + 1 + 1 + 1 + 1 + 2 * (2 + 4) + 2), n);
+	const unsigned int n = WritePropsBody(body, a, &w);
+	ASSERT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + 1 + 1 + 1 + 1 + 1 + 2 + 2 + 2 * 6), n);
 	EXPECT_EQ(SNAP_PROPS3_MORE, body[4]) << "the third announces the fourth alone";
-	EXPECT_EQ(SNAP_PROPS4_USERVARS | SNAP_PROPS4_MARINE, body[5]);
-	EXPECT_EQ(2, body[6]) << "the count first";
-	EXPECT_EQ(3, Read16(body + 7)) << "then each word's index";
-	EXPECT_EQ(0xFFFFFFF4u, Read32(body + 9)) << "and its four bytes";
-	EXPECT_EQ(0x1234, Read16(body + 13));
-	EXPECT_EQ(0xC0040000u, Read32(body + 15));
-	EXPECT_EQ(0x0321, Read16(body + 19)) << "the marine's sprite last";
+	EXPECT_EQ(SNAP_PROPS4_USERWORDS | SNAP_PROPS4_MARINE, body[5]);
+	EXPECT_EQ(0x0321, Read16(body + 6)) << "the marine's sprite first";
+	EXPECT_EQ(2, Read16(body + 8)) << "then the words' count";
+	EXPECT_EQ(0, memcmp(packed, body + 10, sizeof(packed))) << "and the words as packed";
+	SnapUserWords r = { NULL, 99 };
 	memset(&b, 0xEE, sizeof(b));
-	ASSERT_TRUE(ReadProps(body + 2, body[1], b));
-	EXPECT_EQ(SNAP_PROPS4_USERVARS | SNAP_PROPS4_MARINE, b.flags4);
+	ASSERT_TRUE(ReadProps(body + 2, body[1], b, &r));
+	EXPECT_EQ(SNAP_PROPS4_USERWORDS | SNAP_PROPS4_MARINE, b.flags4);
 	EXPECT_EQ(2, b.uvCount);
-	EXPECT_EQ(0x1234, b.uvAt[1]);
-	EXPECT_EQ(0xC0040000u, b.uv[1]);
+	EXPECT_EQ(a.uvHash, b.uvHash);
+	EXPECT_EQ(body + 10, r.p) << "the words read where they lie";
+	EXPECT_EQ(2u, r.count);
 	EXPECT_EQ(0x0321, b.marineSprite);
 	EXPECT_EQ(0u, PropsMoved(a, b));
 	for (unsigned int cut = 0; cut < body[1]; ++cut)
-		EXPECT_FALSE(ReadProps(body + 2, cut, b)) << "cut at " << cut;
+		EXPECT_FALSE(ReadProps(body + 2, cut, b, &r)) << "cut at " << cut;
+	ASSERT_TRUE(ReadProps(body + 2, body[1], b)) << "a reader may leave the words where they lie";
+	EXPECT_EQ(a.uvHash, b.uvHash);
 
+	BYTE moved[sizeof(packed)];
+	memcpy(moved, packed, sizeof(packed));
+	moved[11] ^= 1;
 	SnapProps c = a;
-	c.uv[1] ^= 1;
-	EXPECT_EQ((DWORD)SNAP_PROPS4_USERVARS << 24, PropsMoved(a, c)) << "a word moved";
-	c = a;
-	c.uvAt[0] = 4;
-	EXPECT_EQ((DWORD)SNAP_PROPS4_USERVARS << 24, PropsMoved(a, c)) << "another word told";
+	c.uvHash = UserWordsHash(moved, 2);
+	EXPECT_EQ((DWORD)SNAP_PROPS4_USERWORDS << 24, PropsMoved(a, c)) << "a value moved alone";
+	moved[11] ^= 1;
+	Put16(moved + 6, 0x1235);
+	c.uvHash = UserWordsHash(moved, 2);
+	EXPECT_EQ((DWORD)SNAP_PROPS4_USERWORDS << 24, PropsMoved(a, c)) << "another word told";
 	c = a;
 	c.uvCount = 1;
-	EXPECT_EQ((DWORD)SNAP_PROPS4_USERVARS << 24, PropsMoved(a, c)) << "one back at the class's";
+	c.uvHash = UserWordsHash(packed, 1);
+	EXPECT_EQ((DWORD)SNAP_PROPS4_USERWORDS << 24, PropsMoved(a, c)) << "one back at the class's";
 	c = a;
 	c.marineSprite = 0x0322;
 	EXPECT_EQ((DWORD)SNAP_PROPS4_MARINE << 24, PropsMoved(a, c));
 
-	body[6] = SNAP_PROPS_USERVARS_MAX + 1;
+	Put16(body + 8, SNAP_PROPS_USERWORDS_MAX + 1);
 	EXPECT_FALSE(ReadProps(body + 2, body[1], b)) << "a count past the cap is refused";
+	a.flags4 = SNAP_PROPS4_USERWORDS;
+	EXPECT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + 1 + 1 + 1 + 1 + 1 + 2),
+		WritePropsBody(body, a)) << "no words given, a count of none";
+}
+
+// [Kaori-Chani] A set takes words to the cap and leaves the rest out, the widest inside one payload
+// a client takes, past the wide length.
+TEST(SnapshotFormat, APropsSetTakesWordsToItsCap)
+{
+	std::vector<BYTE> many(6 * (SNAP_PROPS_USERWORDS_MAX + 1), 0x5A);
+	const SnapUserWords w = { &many[0], SNAP_PROPS_USERWORDS_MAX + 1 };
+	std::vector<BYTE> body(SNAP_MAX_EVENT_BYTES + many.size());
+	SnapProps a, b;
+	memset(&a, 0, sizeof(a));
+	a.flags4 = SNAP_PROPS4_USERWORDS;
+	const unsigned int n = WritePropsBody(&body[0], a, &w);
+	ASSERT_EQ(SNAP_EVLEN_WIDE, body[1]);
+	const unsigned int len = Read16(&body[2]);
+	EXPECT_EQ(n, len + 4);
+	SnapUserWords r = { NULL, 0 };
+	ASSERT_TRUE(ReadProps(&body[4], len, b, &r));
+	EXPECT_EQ((unsigned int)SNAP_PROPS_USERWORDS_MAX, r.count) << "the word past the cap left out";
+	EXPECT_LE(n + SNAP_IDGAP_MAXBYTES, 8192u) << "inside one payload a client takes";
+}
+
+// [Kaori-Chani] An older writer's words, a one-byte count before the marine's sprite, read as this
+// build's own.
+TEST(SnapshotFormat, AnOlderWritersUserVariablesReadAsWords)
+{
+	const BYTE body[] = { SNAP_PROPS_MORE, SNAP_PROPS2_MORE, SNAP_PROPS3_MORE,
+		SNAP_PROPS4_USERVARS | SNAP_PROPS4_MARINE, 1, 0x03, 0x00, 0xF4, 0xFF, 0xFF, 0xFF,
+		0x21, 0x03 };
+	SnapProps b;
+	SnapUserWords r = { NULL, 0 };
+	ASSERT_TRUE(ReadProps(body, sizeof(body), b, &r));
+	EXPECT_EQ(SNAP_PROPS4_USERWORDS | SNAP_PROPS4_MARINE, b.flags4);
+	EXPECT_EQ(1, b.uvCount);
+	EXPECT_EQ(UserWordsHash(body + 5, 1), b.uvHash);
+	EXPECT_EQ(body + 5, r.p);
+	EXPECT_EQ(1u, r.count);
+	EXPECT_EQ(0x0321, b.marineSprite);
+	for (unsigned int cut = 0; cut < sizeof(body); ++cut)
+		EXPECT_FALSE(ReadProps(body, cut, b)) << "cut at " << cut;
+	BYTE over[sizeof(body)];
+	memcpy(over, body, sizeof(body));
+	over[4] = SNAP_PROPS_USERVARS_MAX + 1;
+	EXPECT_FALSE(ReadProps(over, sizeof(over), b)) << "a count past the old cap is refused";
 }
 
 // [Kaori-Chani] A late APPEAR goes wide, its age in the first byte's low bits, and a v41 writer's

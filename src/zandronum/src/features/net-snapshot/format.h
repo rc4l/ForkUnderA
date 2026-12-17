@@ -565,13 +565,18 @@ typedef char snap_assert_selfdesc_range[
 	+ 1 + 1 + SNAP_PROPS_SPECIES_MAX + 2 \
 	+ 1 + SNAP_PROPS_LIGHTS_MAX * (2 + 2 * SNAP_PROPS_LIGHTNAME_MAX) \
 	+ 4 + 1 + SNAP_PROPS_TAG_MAX + 2 * SNAP_PROPS_VISIBLE_ANGLES \
-	+ 1 + 1 + 4 * SNAP_PROPS_MEMBER_COUNT + 1 + SNAP_PROPS_USERVARS_MAX * (2 + 4) + 2 )
+	+ 1 + 1 + 4 * SNAP_PROPS_MEMBER_COUNT + 2 + 2 )
 // [Kaori-Chani] A look no longer than a definition's name, so the widest light names one.
 typedef char snap_assert_props_light_look[
 	(SNAP_PROPS_LIGHTLOOK <= SNAP_PROPS_LIGHTNAME_MAX) ? 1 : -1];
 // [Kaori-Chani] A wide length counts the rest of the body, so the body past it fits two bytes.
 typedef char snap_assert_props_length_wide[
 	(SNAP_EVBYTES_PROPS - 3 <= SNAP_EVLEN_WIDE_MAX) ? 1 : -1];
+// [Kaori-Chani] The user-variable words a set carries past its envelope at most, so the widest set
+// stays inside the 8192 bytes a client takes in one payload (apply.cpp).
+#define SNAP_PROPS_USERWORDS_MAX	1200
+typedef char snap_assert_props_userwords[(SNAP_EVENT_HEADER_MAX + SNAP_EVBYTES_PROPS
+	+ 6 * SNAP_PROPS_USERWORDS_MAX <= 8192) ? 1 : -1];
 
 // The largest payload any type carries, which sizes every event buffer; a
 // larger new type goes here as well as in EventBytes.
@@ -1946,12 +1951,14 @@ inline void ReadPSprite(const BYTE* p, SnapPSpriteState& s)
 
 // [Kaori-Chani] The fourth byte's: the members a block or script set, as legacy sent them.
 #define SNAP_PROPS4_MEMBERS	0x01
-// [Kaori-Chani] And the user variables a spawner parameter reads, each word off the class's.
+// [Kaori-Chani] And an older writer's user variables, 8 words at most, which this build reads.
 #define SNAP_PROPS4_USERVARS	0x02
 // [Kaori-Chani] And a scripted marine's sprite override, which its Tick draws over its own.
 #define SNAP_PROPS4_MARINE	0x04
+// [Kaori-Chani] And the user variables a mirror reads, each word off the class's, after the rest.
+#define SNAP_PROPS4_USERWORDS	0x08
 // [Kaori-Chani] The fourth byte's flags this build writes.
-#define SNAP_PROPS4_KNOWN	0x07
+#define SNAP_PROPS4_KNOWN	0x0D
 
 // [Kaori-Chani] The members' mask bits in their order on the wire, each four signed bytes: a
 // fixed_t as its raw, special and reactiontime as they are.
@@ -2023,10 +2030,17 @@ struct SnapProps
 	BYTE	flags4;				// [Kaori-Chani] SNAP_PROPS4_*; never SNAP_PROPS3_MORE in flags3
 	BYTE	memberSet;			// [Kaori-Chani] SNAP_PROPSM_*, the members told
 	int		members[SNAP_PROPS_MEMBER_COUNT];	// [Kaori-Chani] by mask bit, a told one's value
-	BYTE	uvCount;			// [Kaori-Chani] at most SNAP_PROPS_USERVARS_MAX, by index
-	WORD	uvAt[SNAP_PROPS_USERVARS_MAX];	// [Kaori-Chani] a word's index in them
-	DWORD	uv[SNAP_PROPS_USERVARS_MAX];	// [Kaori-Chani] its bytes, an int or half a double
+	WORD	uvCount;			// [Kaori-Chani] the user-variable words told, which travel apart
+	DWORD	uvHash;				// [Kaori-Chani] UserWordsHash's over them, indexes and values
 	WORD	marineSprite;		// [Kaori-Chani] the sprite index, never 0 under the flag
+};
+
+// [Kaori-Chani] A set's user-variable words as they travel, each a two-byte index and four bytes,
+// read from the actor where a set is written and in place where one is read.
+struct SnapUserWords
+{
+	const BYTE*		p;
+	unsigned int	count;
 };
 
 namespace zx { namespace netsnapshot {
@@ -2123,6 +2137,18 @@ inline bool PropsLightMoved(const SnapPropsLight& a, const SnapPropsLight& b)
 		|| (a.radius1 != b.radius1) || (a.radius2 != b.radius2) || (a.flags != b.flags));
 }
 
+// [Kaori-Chani] FNV-1a over a set's words, indexes and bytes, so sets differ where any word does.
+inline DWORD UserWordsHash(const BYTE* p, unsigned int count)
+{
+	// [Kaori-Chani] None at all is 0, as a set that names no words holds.
+	if (count == 0)
+		return 0;
+	DWORD h = 2166136261u;
+	for (unsigned int b = 0; b < 6 * count; ++b)
+		h = (h ^ p[b]) * 16777619u;
+	return h;
+}
+
 // [Kaori-Chani] Which fields two sets differ in, each flags byte's a byte up from the one before:
 // a field moves when its flag or any value differs.
 inline DWORD PropsMoved(const SnapProps& a, const SnapProps& b)
@@ -2185,12 +2211,9 @@ inline DWORD PropsMoved(const SnapProps& a, const SnapProps& b)
 	for (unsigned int k = 0; k < SNAP_PROPS_MEMBER_COUNT; ++k)
 		if (((a.memberSet & (1u << k)) != 0) && (a.members[k] != b.members[k]))
 			m |= (DWORD)SNAP_PROPS4_MEMBERS << 24;
-	// [Kaori-Chani] The user-variable words by index and bytes, in their order.
-	if (a.uvCount != b.uvCount)
-		m |= (DWORD)SNAP_PROPS4_USERVARS << 24;
-	for (unsigned int u = 0; (u < a.uvCount) && (u < SNAP_PROPS_USERVARS_MAX); ++u)
-		if ((a.uvAt[u] != b.uvAt[u]) || (a.uv[u] != b.uv[u]))
-			m |= (DWORD)SNAP_PROPS4_USERVARS << 24;
+	// [Kaori-Chani] The user-variable words by count and hash, so a value moving moves them.
+	if ((a.uvCount != b.uvCount) || (a.uvHash != b.uvHash))
+		m |= (DWORD)SNAP_PROPS4_USERWORDS << 24;
 	if (a.marineSprite != b.marineSprite)
 		m |= (DWORD)SNAP_PROPS4_MARINE << 24;
 	return m;
@@ -2220,7 +2243,8 @@ inline unsigned int WritePropsLight(BYTE* p, const SnapPropsLight& l)
 }
 
 // Body only; see WriteEventBody. The length byte counts everything after it.
-inline unsigned int WritePropsBody(BYTE* p, const SnapProps& s)
+// [Kaori-Chani] `pWords` gives the user-variable words, none where it is NULL, and `p` holds them.
+inline unsigned int WritePropsBody(BYTE* p, const SnapProps& s, const SnapUserWords* pWords = NULL)
 {
 	p[0] = (BYTE)(SNAPGRP_EVENT | SNAPEV_PROPS);
 	unsigned int n = SNAP_EVENT_MASK_BYTES;
@@ -2380,21 +2404,20 @@ inline unsigned int WritePropsBody(BYTE* p, const SnapProps& s)
 				}
 			}
 		}
-		// [Kaori-Chani] A count, then each word's index and its four bytes.
-		if (flags4 & SNAP_PROPS4_USERVARS)
-		{
-			const unsigned int count = (s.uvCount <= SNAP_PROPS_USERVARS_MAX)
-				? s.uvCount : SNAP_PROPS_USERVARS_MAX;
-			p[n++] = (BYTE)count;
-			for (unsigned int u = 0; u < count; ++u)
-			{
-				Put16(p + n, s.uvAt[u]);	n += 2;
-				Put32(p + n, s.uv[u]);	n += 4;
-			}
-		}
 		if (flags4 & SNAP_PROPS4_MARINE)
 		{
 			Put16(p + n, s.marineSprite);	n += 2;
+		}
+		// [Kaori-Chani] A two-byte count, then each word's index and four bytes, as packed.
+		if (flags4 & SNAP_PROPS4_USERWORDS)
+		{
+			const unsigned int given = (pWords != NULL) ? pWords->count : 0u;
+			const unsigned int count = (given <= SNAP_PROPS_USERWORDS_MAX)
+				? given : (unsigned int)SNAP_PROPS_USERWORDS_MAX;
+			Put16(p + n, (WORD)count);	n += 2;
+			if (count != 0)
+				memcpy(p + n, pWords->p, 6 * count);
+			n += 6 * count;
 		}
 	}
 	// Never 0: a zero length is EventRecordBytes' own sentinel for a bad body.
@@ -2439,11 +2462,31 @@ inline bool ReadPropsLight(const BYTE* p, unsigned int len, unsigned int& n, Sna
 	return true;
 }
 
+// [Kaori-Chani] A set's words at `p` into its count and hash, and in place where the caller wants
+// them.
+inline void ReadPropsWords(const BYTE* p, unsigned int count, SnapProps& s, SnapUserWords* pWords)
+{
+	s.uvCount = (WORD)count;
+	s.uvHash = UserWordsHash(p, count);
+	if (pWords != NULL)
+	{
+		pWords->p = p;
+		pWords->count = count;
+	}
+}
+
 // Payload only, past the length byte, `len` being what that byte said. False
 // for a body that does not hold what its flags claim, which the caller counts.
-inline bool ReadProps(const BYTE* p, unsigned int len, SnapProps& s)
+// [Kaori-Chani] `pWords`, where given, points at the user-variable words in place.
+inline bool ReadProps(const BYTE* p, unsigned int len, SnapProps& s, SnapUserWords* pWords = NULL)
 {
 	memset(&s, 0, sizeof(s));
+	if (pWords != NULL)
+	{
+		pWords->p = NULL;
+		pWords->count = 0;
+	}
+	bool bOldWords = false;
 	if (len < 1)
 		return false;
 	unsigned int n = 0;
@@ -2663,6 +2706,7 @@ inline bool ReadProps(const BYTE* p, unsigned int len, SnapProps& s)
 				s.members[k] = (int)Read32(p + n);	n += 4;
 			}
 		}
+		// [Kaori-Chani] An older writer's words, a one-byte count before the marine's sprite.
 		if (s.flags4 & SNAP_PROPS4_USERVARS)
 		{
 			if ((n + 1) > len)
@@ -2670,12 +2714,9 @@ inline bool ReadProps(const BYTE* p, unsigned int len, SnapProps& s)
 			const unsigned int count = p[n++];
 			if ((count > SNAP_PROPS_USERVARS_MAX) || ((n + 6 * count) > len))
 				return false;
-			s.uvCount = (BYTE)count;
-			for (unsigned int u = 0; u < count; ++u)
-			{
-				s.uvAt[u] = Read16(p + n);	n += 2;
-				s.uv[u] = Read32(p + n);	n += 4;
-			}
+			ReadPropsWords(p + n, count, s, pWords);
+			n += 6 * count;
+			bOldWords = true;
 		}
 		if (s.flags4 & SNAP_PROPS4_MARINE)
 		{
@@ -2683,6 +2724,19 @@ inline bool ReadProps(const BYTE* p, unsigned int len, SnapProps& s)
 				return false;
 			s.marineSprite = Read16(p + n);	n += 2;
 		}
+		if (s.flags4 & SNAP_PROPS4_USERWORDS)
+		{
+			if ((n + 2) > len)
+				return false;
+			const unsigned int count = Read16(p + n);	n += 2;
+			if ((count > SNAP_PROPS_USERWORDS_MAX) || ((n + 6 * count) > len))
+				return false;
+			ReadPropsWords(p + n, count, s, pWords);
+			n += 6 * count;
+		}
+		// [Kaori-Chani] An older writer's words read as this build's own, which both mean.
+		if (bOldWords)
+			s.flags4 = (BYTE)((s.flags4 & ~SNAP_PROPS4_USERVARS) | SNAP_PROPS4_USERWORDS);
 	}
 	return true;
 }

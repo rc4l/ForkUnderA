@@ -150,6 +150,8 @@ static TObjPtr<AActor>* g_mirror = NULL;
 // An entity's properties as the server last sent them, by NetID: held rather than applied
 // and forgotten, so a mirror made later is built with them.
 static TMap<unsigned int, SnapProps> g_ghostProps;
+// [Kaori-Chani] And each id's user-variable words as last told, packed as they travel.
+static TMap<unsigned int, TArray<BYTE> > g_ghostWords;
 static unsigned int g_propsToMirror = 0, g_propsHeld = 0;
 // [Kaori-Chani] Each id's told exact alpha, ExactAlphaOf's, for the render word's HeldAlpha.
 static WORD g_ghostAlpha[SNAP_MAXID];
@@ -235,20 +237,23 @@ static void ghost_TakeMembers(AActor * pMirror, const SnapProps & props)
 		pMirror->SetExt(&ZxActorExt::wallbouncefactor, fixed_t::FromRaw(props.members[7]));
 }
 
-// [Kaori-Chani] The user-variable words a set tells onto a mirror, each one it leaves out back at
-// the class's, as a mirror of a class whose words props carry never steps its own.
-static void ghost_TakeUserVars(AActor * pMirror, const SnapProps & props)
+// [Kaori-Chani] The user-variable words an id was last told onto its mirror, each one they leave
+// out back at the class's, as a mirror of a class whose words props carry never steps its own.
+static void ghost_TakeUserVars(AActor * pMirror, unsigned int id)
 {
 	unsigned int first = 0, words = 0;
 	if (UserVarWords(pMirror->GetClass(), first, words) == false)
 		return;
 	BYTE * const pTo = (BYTE *)pMirror + first;
 	memcpy(pTo, (const BYTE *)pMirror->GetDefault() + first, 4 * words);
-	if ((props.flags4 & SNAP_PROPS4_USERVARS) == 0)
-		return;
-	for (unsigned int t = 0; (t < props.uvCount) && (t < SNAP_PROPS_USERVARS_MAX); ++t)
-		if (props.uvAt[t] < words)
-			memcpy(pTo + 4 * props.uvAt[t], &props.uv[t], 4);
+	const TArray<BYTE> * const pTold = g_ghostWords.CheckKey(id);
+	for (unsigned int t = 0; (pTold != NULL) && (6 * t + 6 <= pTold->Size()); ++t)
+	{
+		const unsigned int at = Read16(&(*pTold)[6 * t]);
+		const DWORD v = Read32(&(*pTold)[6 * t + 2]);
+		if (at < words)
+			memcpy(pTo + 4 * at, &v, 4);
+	}
 }
 
 // [Kaori-Chani] Whether PropsMoved's word names a flag of the set's flags byte `byte` (0 to 3).
@@ -400,8 +405,6 @@ static void ghost_ApplyPropsTo(AActor * pMirror, const SnapProps & props,
 	if (((props.flags4 & SNAP_PROPS4_MEMBERS) != 0)
 		&& ghost_PropMoved(moved, SNAP_PROPS4_MEMBERS, 3))
 		ghost_TakeMembers(pMirror, props);
-	// [Kaori-Chani] Its user variables, where props carry its class's.
-	ghost_TakeUserVars(pMirror, props);
 	// [Kaori-Chani] A material moved takes its uniforms again, as it let the old ones go.
 	const bool bMaterial = ghost_PropMoved(moved, SNAP_PROPS_MATERIAL, 0);
 	if (bMaterial && (props.flags & SNAP_PROPS_MATERIAL))
@@ -437,7 +440,9 @@ static void ghost_ApplyPropsTo(AActor * pMirror, const SnapProps & props,
 }
 
 // From the event: kept for this id, and onto its mirror where one stands.
-static void ghost_ApplyProps(unsigned int id, const SnapProps & props)
+// [Kaori-Chani] Its user-variable words kept with it; the snapshot's tic is not read yet.
+static void ghost_ApplyProps(unsigned int id, const SnapProps & props, const SnapUserWords & words,
+	int)
 {
 	// [Kaori-Chani] Against the set kept before it, or none told for an id first told now.
 	const SnapProps * const pWas = g_ghostProps.CheckKey(id);
@@ -445,6 +450,10 @@ static void ghost_ApplyProps(unsigned int id, const SnapProps & props)
 	memset(&none, 0, sizeof(none));
 	const DWORD moved = PropsMoved((pWas != NULL) ? *pWas : none, props);
 	g_ghostProps[id] = props;
+	TArray<BYTE> & told = g_ghostWords[id];
+	told.Resize(6 * words.count);
+	if (words.count != 0)
+		memcpy(&told[0], words.p, 6 * words.count);
 	if (id < SNAP_MAXID)
 	{
 		g_ghostAlpha[id] = (props.flags2 & SNAP_PROPS2_ALPHA) ? props.alpha : (WORD)0;
@@ -461,6 +470,7 @@ static void ghost_ApplyProps(unsigned int id, const SnapProps & props)
 		GhostShown * const pShown = (g_shown.CountUsed() > 0) ? g_shown.CheckKey(id) : NULL;
 		ghost_ApplyPropsTo(g_mirror[id], props,
 			((pShown != NULL) && (pShown->pMirror == g_mirror[id])) ? pShown : NULL, moved);
+		ghost_TakeUserVars(g_mirror[id], id);
 		++g_propsToMirror;
 	}
 	else
@@ -1833,6 +1843,7 @@ void zx::netsnapshot::LevelUnloaded()
 	// [Kaori-Chani] Held sets too: the next map reissues the ids, and a set kept here would
 	// dress the mirror that takes one.
 	g_ghostProps.Clear();
+	g_ghostWords.Clear();
 	memset(g_ghostAlpha, 0, sizeof(g_ghostAlpha));
 	memset(g_ghostSprite, 0, sizeof(g_ghostSprite));
 	g_pointSounds.Clear();
@@ -2011,6 +2022,7 @@ void zx::netsnapshot::GhostClearAll()
 	// With the ghosts: across a map change an id is handed out again, and a set left here
 	// would dress whatever takes it.
 	g_ghostProps.Clear();
+	g_ghostWords.Clear();
 	memset(g_ghostAlpha, 0, sizeof(g_ghostAlpha));
 	memset(g_ghostSprite, 0, sizeof(g_ghostSprite));
 	g_pointSounds.Clear();
@@ -2200,6 +2212,7 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 		if (pProps != NULL)
 		{
 			ghost_ApplyPropsTo(pActor, *pProps);
+			ghost_TakeUserVars(pActor, id);
 			++g_propsToMirror;
 		}
 	}
@@ -6316,6 +6329,7 @@ void zx::netsnapshot::GhostFrame()
 			// An id is handed out again, so a set left here would dress whatever
 			// takes it next.
 			g_ghostProps.Remove(id);
+			g_ghostWords.Remove(id);
 			g_ghostAlpha[id] = 0;
 			g_ghostSprite[id].held = 0;
 			g_ghostMarine[id] = 0;

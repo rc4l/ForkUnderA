@@ -556,6 +556,10 @@ static void snapcl_ApplyFrame(SnapClientState& cl, const SnapPendingFrame& pf)
 // Property rows reverted by a repair, and emitted, for the stats line.
 static unsigned int g_repairedProps = 0;
 static unsigned int g_propsEmitted = 0, g_propsOutOfBytes = 0;
+// [Kaori-Chani] The sets sent with user-variable words, the words' bytes, the most one carried,
+// and the sets sent past the frame's budget as its first.
+static unsigned int g_uvSetsSent = 0, g_uvLargestSent = 0, g_uvOverBudget = 0;
+static QWORD g_uvBytesSent = 0;
 namespace zx { namespace netsnapshot {
 unsigned int g_propsTold = 0;	// sets told to a client, needing no slot
 }} // namespace zx::netsnapshot
@@ -611,6 +615,20 @@ void zx::netsnapshot::PropWalkStats(unsigned int & sent, unsigned int & cutByBud
 	cutByBudget = g_propsOutOfBytes;
 	if (reset)
 		g_propsEmitted = g_propsOutOfBytes = 0;
+}
+
+void zx::netsnapshot::UserWordStats(unsigned int & sets, QWORD & bytes, unsigned int & largest,
+	unsigned int & overBudget, bool reset)
+{
+	sets = g_uvSetsSent;
+	bytes = g_uvBytesSent;
+	largest = g_uvLargestSent;
+	overBudget = g_uvOverBudget;
+	if (reset)
+	{
+		g_uvSetsSent = g_uvLargestSent = g_uvOverBudget = 0;
+		g_uvBytesSent = 0;
+	}
 }
 
 void zx::netsnapshot::MaybeStats(unsigned int& marked, unsigned int& leaves,
@@ -1618,6 +1636,7 @@ struct SnapEmitRec
 	WORD			len;
 	bool			census;		// drain records only; the prefix is not tiered
 	BYTE			bytes[SNAP_MAX_EMIT_BYTES];
+	unsigned int	wideAt;		// [Kaori-Chani] past `bytes`, a props set's in g_prefixWide
 	// The census needs the record's final payload offset to know which chunk
 	// it landed in, so that is taken at layout too.
 	unsigned int	censusTier;
@@ -1629,10 +1648,50 @@ struct SnapEmitRec
 // descriptors for the layout to write.
 static TArray<SnapEmitRec> g_prefixRecs;
 static TArray<SnapEmitRec> g_emitRecs;
+// [Kaori-Chani] The bytes of a prefix record its user-variable words widen past `bytes`, and the
+// props sets the frame has staged, the first of which no budget holds back.
+static TArray<BYTE> g_prefixWide;
+static unsigned int g_prefixProps = 0;
 
 // The bytes the prefix will take, each record charged a raw id, since the gap
 // is not known until layout.
 static unsigned int g_prefixBytes = 0;
+
+// [Kaori-Chani] A props set's event, sized for its words, which are read from its actor now.
+static TArray<BYTE> s_propBuf;
+
+// [Kaori-Chani] Writes a set into s_propBuf with its words, leaving them out for an actor gone, and
+// gives the bytes and the words' count.
+static unsigned int snapcl_WriteProps(WORD netID, SnapProps & props, unsigned int & words)
+{
+	SnapUserWords w = { NULL, 0 };
+	if ((props.flags4 & SNAP_PROPS4_USERWORDS) && (PropUserWords(netID, w) == false))
+		props.flags4 &= (BYTE)~SNAP_PROPS4_USERWORDS;
+	words = (props.flags4 & SNAP_PROPS4_USERWORDS) ? w.count : 0u;
+	s_propBuf.Resize(SNAP_MAX_EVENT_BYTES + 6 * w.count);
+	return WritePropsBody(&s_propBuf[0], props, &w);
+}
+
+// [Kaori-Chani] Whether a set of `n` bytes waits for the next frame: past what this one has left,
+// unless it is the frame's first set, as no frame would hold it.
+static bool snapcl_PropsWait(unsigned int n, unsigned int budgetBytes)
+{
+	return (g_prefixBytes + n + SNAP_REC_IDBYTES_RAW > budgetBytes) && (g_prefixProps != 0);
+}
+
+// [Kaori-Chani] Counts a set staged, with its words, and one its words took past the budget.
+static void snapcl_PropsStaged(unsigned int words, unsigned int budgetBytes)
+{
+	++g_prefixProps;
+	if (g_prefixBytes > budgetBytes)
+		++g_uvOverBudget;
+	if (words == 0)
+		return;
+	++g_uvSetsSent;
+	g_uvBytesSent += 2 + 6 * words;
+	if (words > g_uvLargestSent)
+		g_uvLargestSent = words;
+}
 
 // Stages one prefix record and returns it for the caller's pending row, `n`
 // bounded at compile time by SNAP_MAX_EMIT_BYTES.
@@ -1646,8 +1705,17 @@ static SnapEmitRec & snapcl_PushPrefix(const BYTE * p, unsigned int n,
 	er.census = false;
 	er.censusTier = 0;
 	er.censusMask = 0;
-	for (unsigned int b = 0; b < n; ++b)
-		er.bytes[b] = p[b];
+	er.wideAt = 0;
+	if (n > SNAP_MAX_EMIT_BYTES)
+	{
+		er.wideAt = g_prefixWide.Reserve(n);
+		memcpy(&g_prefixWide[er.wideAt], p, n);
+	}
+	else
+	{
+		for (unsigned int b = 0; b < n; ++b)
+			er.bytes[b] = p[b];
+	}
 	g_prefixRecs.Push(er);
 	g_prefixBytes += n + SNAP_REC_IDBYTES_RAW;
 	return g_prefixRecs[g_prefixRecs.Size() - 1];
@@ -2066,6 +2134,8 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 	g_prefixRecs.Clear();
 	g_emitRecs.Clear();
 	g_prefixBytes = 0;
+	g_prefixWide.Clear();
+	g_prefixProps = 0;
 	g_terminalThisFrame = 0;	// the promotion ceiling is per frame, per client
 	if (client >= MAXPLAYERS)
 		return 0;
@@ -2337,10 +2407,18 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 			SnapProps props;
 			if (PropSlotRead(slot, netID, props, gen) == false)
 				continue;
-			BYTE prec[SNAP_MAX_EVENT_BYTES];
-			const unsigned int n = WritePropsBody(prec, props);
+			unsigned int words = 0;
+			const unsigned int n = snapcl_WriteProps(netID, props, words);
+			// [Kaori-Chani] A set its words widen past the frame waits in its place for the next.
+			if (snapcl_PropsWait(n, budgetBytes))
+			{
+				--examined;
+				++g_propsOutOfBytes;
+				break;
+			}
 
-			SnapEmitRec & er = snapcl_PushPrefix(prec, n, netID, SNAPEMIT_PROPS);
+			SnapEmitRec & er = snapcl_PushPrefix(&s_propBuf[0], n, netID, SNAPEMIT_PROPS);
+			snapcl_PropsStaged(words, budgetBytes);
 			er.prsent.slot = (WORD)slot;
 			er.prsent.gen = gen;
 			er.prsent.id = netID;
@@ -2379,9 +2457,17 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 			SnapProps tell;
 			if (PropsToTell(id, tell) == false)
 				continue;
-			BYTE prec[SNAP_MAX_EVENT_BYTES];
-			const unsigned int n = WritePropsBody(prec, tell);
-			SnapEmitRec & er = snapcl_PushPrefix(prec, n, id, SNAPEMIT_PROPS);
+			unsigned int words = 0;
+			const unsigned int n = snapcl_WriteProps(id, tell, words);
+			// [Kaori-Chani] As the slots' walk, a set past the frame waits in its place.
+			if (snapcl_PropsWait(n, budgetBytes))
+			{
+				--examined;
+				++g_propsOutOfBytes;
+				break;
+			}
+			SnapEmitRec & er = snapcl_PushPrefix(&s_propBuf[0], n, id, SNAPEMIT_PROPS);
+			snapcl_PropsStaged(words, budgetBytes);
 			er.prsent.slot = SNAPPROP_NOSLOT;
 			er.prsent.gen = 0;
 			er.prsent.id = id;
@@ -3249,8 +3335,10 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 			const unsigned int idBytes = WriteRecordId(idbuf, er.id, ids);
 			for (unsigned int b = 0; b < idBytes; ++b)
 				out.Push(idbuf[b]);
+			const BYTE * const pBytes = (er.len > SNAP_MAX_EMIT_BYTES)
+				? &g_prefixWide[er.wideAt] : er.bytes;
 			for (unsigned int b = 0; b < er.len; ++b)
-				out.Push(er.bytes[b]);
+				out.Push(pBytes[b]);
 			if (er.kind == SNAPEMIT_ENTITY)
 			{
 				er.sent.offset = recOffset;
