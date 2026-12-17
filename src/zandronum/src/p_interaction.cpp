@@ -1184,11 +1184,21 @@ static inline bool isFakePain(AActor *target, AActor *inflictor, int damage)
 	return ((target->flags7 & MF7_ALLOWPAIN && damage > 0) || ((inflictor != NULL) && (inflictor->flags7 & MF7_CAUSEPAIN)));
 }
 
+// [MGOOOOOO] The hit itself, which P_DamageMobj wraps so the sim trace's journal sees what each hit did.
+static int P_DamageMobjNow (AActor *target, AActor *inflictor, AActor *source, int damage, FName mod, int flags);
+
 // Returns the amount of damage actually inflicted upon the target, or -1 if
 // the damage was cancelled.
 int P_DamageMobj (AActor *target, AActor *inflictor, AActor *source, int damage, FName mod, int flags)
 {
 	MCP_SimTrace_Damage (target, inflictor, damage); // [ForkUnderA] sim tracer anchor (no-op unless FUA_MCP_BRIDGE)
+	const int dealt = P_DamageMobjNow (target, inflictor, source, damage, mod, flags);
+	MCP_SimTrace_DamageDone (target, inflictor, source, damage, mod.GetChars (), flags, dealt); // [MGOOOOOO] the hit's outcome for the journal (no-op unless FUA_MCP_BRIDGE)
+	return dealt;
+}
+
+static int P_DamageMobjNow (AActor *target, AActor *inflictor, AActor *source, int damage, FName mod, int flags)
+{
 	unsigned ang;
 	player_t *player = NULL;
 	fixed_t thrust;
