@@ -84,8 +84,8 @@ int zx::netsnapshot::ComputeLooksPick(const SnapToldLooks& r, int tic, unsigned 
 	return -1;
 }
 
-int zx::netsnapshot::ComputeLooksTic(int shownTic, bool bShown, bool bModel, double modelTic,
-	double spreadTics, int newestTic)
+int zx::netsnapshot::ComputeLooksTic(int shownTic, bool bShown, int ticsSince, bool bModel,
+	double modelTic, double spreadTics, int newestTic)
 {
 	const int lo = newestTic - (int)(SNAP_LOOKS_RING - 1);
 	// [Kaori-Chani] Behind the model's tic by one and its spread's lag, or with no trusted model
@@ -93,10 +93,12 @@ int zx::netsnapshot::ComputeLooksTic(int shownTic, bool bShown, bool bModel, dou
 	const double target = bModel ? (modelTic - 1.0 - (SNAP_LOOKS_SPREADS * spreadTics))
 		: ((double)newestTic - SNAP_LOOKS_UNTRUSTED_LAG);
 	int at = (int)floor(target);
-	// [Kaori-Chani] One on while that stays in the band, so the fit's wobble or a record a tic late
-	// or early neither holds nor doubles one; past it, a hold or a catch-up to the target.
-	const int step = shownTic + 1;
-	if (bShown && ((double)step <= target + 0.5) && ((double)step >= target - 1.5))
+	// [Kaori-Chani] On by the client tics since while that stays in the band, so a frame of several
+	// tics, the fit's wobble or a late record neither holds nor doubles one; past it, a hold or a
+	// catch-up to the target.
+	const int step = shownTic + ((ticsSince > 1) ? ticsSince : 1);
+	if (bShown && ((double)step <= target + SNAP_LOOKS_AHEAD)
+		&& ((double)step >= target - SNAP_LOOKS_BEHIND))
 		at = step;
 	at = (at > newestTic) ? newestTic : ((at < lo) ? lo : at);
 	return (bShown && (at < shownTic)) ? shownTic : at;

@@ -4938,19 +4938,22 @@ static void ghost_StartShownTic(unsigned int id, AActor* pMirror, bool bModel, d
 	ext.PrevScaleY = pShown->scaleY;
 	ext.PrevAlpha = pShown->alpha;
 	ext.ShownStartTic = level.maptime - 1;
+	// [Kaori-Chani] The client tics since its last start, more than one where a frame ran several.
+	const int ticsSince = (pShown->bLooksAt && (pShown->startTic >= 0))
+		? (gametic - pShown->startTic) : 1;
 	pShown->startTic = gametic;
-	// [Kaori-Chani] The tic whose told looks it shows, one a tic, a tic and its arrivals' spread
-	// behind the model's, so a record arriving late or early neither holds nor doubles a tic.
+	// [Kaori-Chani] The tic whose told looks it shows, on with the client's tics, a tic and its
+	// arrivals' spread behind the model's, so a late or early record neither holds nor doubles one.
 	ghost_SyncLooks(id, *pShown);
 	pShown->looksWas = pShown->bLooksAt ? pShown->looksAt : -1;
-	pShown->looksAt = ComputeLooksTic(pShown->looksAt, pShown->bLooksAt, bModel, modelTic,
-		spreadTics, NewestGameTic());
+	pShown->looksAt = ComputeLooksTic(pShown->looksAt, pShown->bLooksAt, ticsSince, bModel,
+		modelTic, spreadTics, NewestGameTic());
 	pShown->bLooksAt = true;
-	// [Kaori-Chani] The tic shown against the model's where it doesn't step one, the first too, for
-	// fua_snap_debug_jumplog (netinterplooks).
-	if (fua_snap_debug_jumplog && (pShown->looksAt != pShown->looksWas + 1))
-		Printf("[jumpdraw] mirror id %u gametic %d looks tic %d from %d model %.2f spread %.2f"
-			" newest %d\n", id, gametic, pShown->looksAt, pShown->looksWas,
+	// [Kaori-Chani] The tic shown against the model's where it doesn't step on by the client tics
+	// since, the first too, for fua_snap_debug_jumplog (netinterplooks).
+	if (fua_snap_debug_jumplog && (pShown->looksAt != pShown->looksWas + ticsSince))
+		Printf("[jumpdraw] mirror id %u gametic %d looks tic %d from %d after %d model %.2f"
+			" spread %.2f newest %d\n", id, gametic, pShown->looksAt, pShown->looksWas, ticsSince,
 			bModel ? modelTic : -1.0, bModel ? spreadTics : -1.0, NewestGameTic());
 	const SnapToldLooks& told = pShown->told;
 	const int iRoll = ComputeLooksPick(told, pShown->looksAt, SNAP_LOOK_ROLL);

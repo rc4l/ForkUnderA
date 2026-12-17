@@ -460,17 +460,20 @@ A mirror never ticks, so nothing keeps the tic's starts the renderer blends a fl
   told by the tic its looks show (`ghost_PickLooks`, `ghost_TicLooks`), and holds them for the
   tic; a held fade's alpha stays on the mirror clock. Unflagged mirrors, and every position, take
   each record as it comes.
-- **The tic its looks show** steps one on from the last each tic while that stays within a band
-  about the clock model's tic at the tic's end, less one and three of the model's mean residuals
-  (`ComputeLooksTic`, `ClockFitTicAt`), so a record late by about its arrivals' spread is in by
-  then and the fit's own wobble at a whole tic neither holds nor doubles one; past the band it
-  holds or catches up. The model counts once it is trusted: a ready one may still hold a map
-  load's burst, whose tic and spread swing by tens of tics. Until then the band is about the
-  newest record's tic less 2.5, so a record a tic late or early neither holds nor doubles one. It
-  never goes back, and stays within the 8 tics a mirror's told looks keep (`ComputeLooksTell`,
-  `ComputeLooksPick` in `toldrender_compute`). Under
-  `fua_snap_debug_jumplog` a tic that doesn't step one logs `looks tic` with the tic it came from
-  and the model's tic and spread, and `looks model trusted` logs the model's trust as it changes.
+- **The tic its looks show** steps on from the last by the client tics since its last start, more
+  than one where a frame ran several, while that stays within a band about the clock model's tic
+  at the tic's end, less one and three of the model's mean residuals (`ComputeLooksTic`,
+  `ClockFitTicAt`). So a record late by about its arrivals' spread is in by then, and the fit's own
+  wobble neither holds nor doubles one. The band reaches half a tic ahead of that target and 3
+  behind it (`SNAP_LOOKS_AHEAD`, `SNAP_LOOKS_BEHIND`): past it the tic holds or catches up, and a
+  catch-up skips tics a client never shows, so it waits longer. The model counts once it is
+  trusted: a ready one may still hold a map load's burst, whose tic and spread swing by tens of
+  tics. Until then the band is about the newest record's tic less 1.5, near a LAN's trusted
+  target, so the tic trust arrives steps on. It never goes back, and stays within the 8 tics a
+  mirror's told looks keep (`ComputeLooksTell`, `ComputeLooksPick` in `toldrender_compute`). Under
+  `fua_snap_debug_jumplog` a tic that doesn't step on by the client tics since logs `looks tic`
+  with the tic it came from, those tics, and the model's tic and spread, and `looks model trusted`
+  logs the model's trust as it changes.
 - **An entry goes with its mirror** (`ms_Forget`), and every entry at `LevelUnloaded` and
   `GhostClearAll`.
 
