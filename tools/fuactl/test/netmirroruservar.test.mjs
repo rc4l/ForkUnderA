@@ -7,7 +7,7 @@ import { SPECIAL } from "../src/doomnums.mjs";
 import { LANES, LOG, LEAD_TICS, STEPS, STEP, STEP_GAP, JUDGE_TICS, WIDE_WORDS, WIDE_AT,
   steppedOf, stepFrames, decorateOf, DECORATE, STRINGS, SCRIPTS, CONFIGS, buildUserVarMap,
   buildUserVarPk3, readsOf, readsText, serverFaults, clientFaults,
-  isJudged } from "../scenarios/netmirroruservar.mjs";
+  isJudged, writeLogLines, writesLineOf } from "../scenarios/netmirroruservar.mjs";
 
 const [STEPLANE, WIDE] = LANES;
 // [Kaori-Chani] A lane's reads on one machine, none but those given.
@@ -132,4 +132,15 @@ test("a client passes logging the server's values, and legacy is only counted", 
     /1 times, not once for each/);
   assert.match(clientFaults(STEPLANE, reads({ server: [3], client: [3, 6, 9, 12] }),
     [3, 6, 9, 12], true)[0], /ran the server's ZxUvServer/);
+});
+
+test("a log's writes line is its last, and its write-log lines are kept for FUA_JUMPLOG", () => {
+  const first = "[snap] mirror user writes: 1 run, 0 left to the told words";
+  const last = "[snap] mirror user writes: 4 run, 2 left to the told words";
+  const text = `${first}\r\n[jumpdraw] mirror id 5 gametic 9 user write state 3\nnoise\n${last}\n`;
+  assert.equal(writesLineOf(text), last);
+  assert.equal(writesLineOf("noise"), "");
+  assert.equal(writesLineOf(undefined), "");
+  assert.deepEqual(writeLogLines(text), [first,
+    "[jumpdraw] mirror id 5 gametic 9 user write state 3", last]);
 });

@@ -477,7 +477,8 @@ static void ghost_ApplyPropsTo(AActor * pMirror, const SnapProps & props,
 }
 
 static void ghost_UvReach(AActor* pMirror, unsigned int id, int tic);
-static int ghost_UvTic(const AActor* pMirror, unsigned int id);
+static int ghost_UvTic(const AActor* pMirror, unsigned int id, const char** ppFrom = NULL);
+static void ghost_UvSetLog(unsigned int id, int gameTic, bool bOlder);
 
 // From the event: kept for this id, and onto its mirror where one stands.
 // [Kaori-Chani] Its user-variable words kept with the game tic they were true at.
@@ -493,7 +494,8 @@ static void ghost_ApplyProps(unsigned int id, const SnapProps & props, const Sna
 	// [Kaori-Chani] Its words kept with their tic, for an id with words told or written, past an
 	// older set a reorder brings late, counted.
 	UvMirror * const pUv = (words.count != 0) ? &g_uvMirrors[id] : g_uvMirrors.CheckKey(id);
-	if ((pUv != NULL) && pUv->bKept && (gameTic < pUv->keptTic))
+	const bool bOlder = (pUv != NULL) && pUv->bKept && (gameTic < pUv->keptTic);
+	if (bOlder)
 		++g_uvStale;
 	else if (pUv != NULL)
 	{
@@ -504,6 +506,8 @@ static void ghost_ApplyProps(unsigned int id, const SnapProps & props, const Sna
 		pUv->bKept = true;
 		pUv->keptTic = gameTic;
 	}
+	if (pUv != NULL)
+		ghost_UvSetLog(id, gameTic, bOlder);
 	if (id < SNAP_MAXID)
 	{
 		g_ghostAlpha[id] = (props.flags2 & SNAP_PROPS2_ALPHA) ? props.alpha : (WORD)0;
@@ -1102,17 +1106,63 @@ bool zx::netsnapshot::MirrorDrawTic(const AActor* pActor, unsigned int& id, int&
 }
 
 // [Kaori-Chani] The game tic a mirror's user-variable write or set stands at: its step's or record
-// set's, else its clock's, else the newest told.
-static int ghost_UvTic(const AActor* pMirror, unsigned int id)
+// set's, else its clock's, else the newest told, with which of the three in ppFrom.
+static int ghost_UvTic(const AActor* pMirror, unsigned int id, const char** ppFrom)
 {
 	unsigned int drawId = 0;
 	int tic = 0;
-	if (MirrorDrawTic(pMirror, drawId, tic))
-		return tic;
+	const char* pFrom = "draw";
 	const MsRing* const pRing = g_msRings.CheckKey(id);
-	if ((pRing != NULL) && (pRing->type == pMirror->GetClass()))
-		return pRing->clockTic;
-	return NewestGameTic();
+	if (MirrorDrawTic(pMirror, drawId, tic) == false)
+	{
+		const bool bClock = (pRing != NULL) && (pRing->type == pMirror->GetClass());
+		pFrom = bClock ? "clock" : "newest";
+		tic = bClock ? pRing->clockTic : NewestGameTic();
+	}
+	if (ppFrom != NULL)
+		*ppFrom = pFrom;
+	return tic;
+}
+
+// [Kaori-Chani] A mirror's ring clock for the user-word lines, -1 for one without a ring.
+static int ghost_UvClock(const AActor* pMirror, unsigned int id)
+{
+	const MsRing* const pRing = g_msRings.CheckKey(id);
+	return ((pRing != NULL) && (pRing->type == pMirror->GetClass())) ? pRing->clockTic : -1;
+}
+
+// [Kaori-Chani] A mirror's state as the user-word lines name it, -1 for none.
+static int ghost_UvState(const AActor* pMirror)
+{
+	return (pMirror->state != NULL)
+		? (int)QStateForState(pMirror->GetClass(), (FState*)pMirror->state) : -1;
+}
+
+// [Kaori-Chani] An id's kept words as index=value pairs for the user-word lines, the first 16.
+static FString ghost_UvWordsText(unsigned int id)
+{
+	FString text;
+	const TArray<BYTE>* const pWords = g_ghostWords.CheckKey(id);
+	const unsigned int n = (pWords != NULL) ? pWords->Size() / 6 : 0;
+	for (unsigned int t = 0; (t < n) && (t < 16); ++t)
+		text.AppendFormat(" %u=%d", (unsigned int)Read16(&(*pWords)[6 * t]),
+			(int)Read32(&(*pWords)[6 * t + 2]));
+	if (n > 16)
+		text.AppendFormat(" (+%u)", n - 16);
+	return (n != 0) ? text : FString(" none");
+}
+
+// [Kaori-Chani] A set's line for fua_snap_debug_jumplog as it comes: its tic, the mirror's clock,
+// the newest told, and the words kept, or that it was older and passed over.
+static void ghost_UvSetLog(unsigned int id, int gameTic, bool bOlder)
+{
+	if (fua_snap_debug_jumplog == false)
+		return;
+	AActor* const pMirror = ((g_mirror != NULL) && (id < SNAP_MAXID))
+		? (AActor*)g_mirror[id] : NULL;
+	Printf("[jumpdraw] mirror id %u gametic %d user set tic %d clock %d newest %d %s, words%s\n",
+		id, gametic, gameTic, (pMirror != NULL) ? ghost_UvClock(pMirror, id) : -1,
+		NewestGameTic(), bOlder ? "older, passed over" : "kept", ghost_UvWordsText(id).GetChars());
 }
 
 // [Kaori-Chani] Puts an id's kept words on its mirror once tic reaches theirs: the class's words,
@@ -1124,6 +1174,9 @@ static void ghost_UvReach(AActor* pMirror, unsigned int id, int tic)
 		return;
 	if (ComputeUvHolds(pUv->keptTic, tic))
 	{
+		if (fua_snap_debug_jumplog && (pUv->bWaited == false))
+			Printf("[jumpdraw] mirror id %u gametic %d user set tic %d held at %d\n", id, gametic,
+				pUv->keptTic, tic);
 		pUv->bWaited = true;
 		return;
 	}
@@ -1150,6 +1203,10 @@ static void ghost_UvReach(AActor* pMirror, unsigned int id, int tic)
 	g_uvReplaying = false;
 	pUv->bTold = true;
 	pUv->toldTic = pUv->keptTic;
+	if (fua_snap_debug_jumplog)
+		Printf("[jumpdraw] mirror id %u gametic %d user set tic %d applied at %d state %d, %u"
+			" replayed%s\n", id, gametic, pUv->keptTic, tic, ghost_UvState(pMirror), replay.count,
+			replay.bShort ? ", short" : "");
 	if (pUv->bWaited)
 		++g_uvHeld;
 	pUv->bWaited = false;
@@ -1174,9 +1231,17 @@ bool zx::netsnapshot::MirrorWritesUserVar(const AActor* pActor)
 		return true;
 	const unsigned int* const pId = g_mirrorIdOf.CheckKey(pActor);
 	const UvMirror* const pUv = (pId != NULL) ? g_uvMirrors.CheckKey(*pId) : NULL;
-	if ((pUv == NULL) || ComputeUvRuns(pUv->bTold, pUv->toldTic, ghost_UvTic(pActor, *pId)))
+	if (pUv == NULL)
+		return true;
+	const char* pFrom = NULL;
+	const int tic = ghost_UvTic(pActor, *pId, &pFrom);
+	if (ComputeUvRuns(pUv->bTold, pUv->toldTic, tic))
 		return true;
 	++g_uvSkipped;
+	if (fua_snap_debug_jumplog)
+		Printf("[jumpdraw] mirror id %u gametic %d user write state %d tic %d (%s) told %d clock %d"
+			" newest %d skipped\n", *pId, gametic, ghost_UvState(pActor), tic, pFrom,
+			pUv->toldTic, ghost_UvClock(pActor, *pId), NewestGameTic());
 	return false;
 }
 
@@ -1194,7 +1259,8 @@ void zx::netsnapshot::NoteMirrorUserWrite(AActor* pActor, const void* pAt, unsig
 	const unsigned int* const pId = g_mirrorIdOf.CheckKey(pActor);
 	if ((pId == NULL) || (UserVarWords(pActor->GetClass(), first, words) == false))
 		return;
-	const int tic = ghost_UvTic(pActor, *pId);
+	const char* pFrom = NULL;
+	const int tic = ghost_UvTic(pActor, *pId, &pFrom);
 	UvMirror& uv = g_uvMirrors[*pId];
 	UvRun& run = uv.runs[ComputeUvLogAdd(uv.log, tic)];
 	// [Kaori-Chani] A value that drew is put back as it came, as a re-run would draw another.
@@ -1210,6 +1276,16 @@ void zx::netsnapshot::NoteMirrorUserWrite(AActor* pActor, const void* pAt, unsig
 		++g_uvValueRuns;
 	if (bDrew)
 		++g_uvDrew;
+	if (fua_snap_debug_jumplog)
+	{
+		DWORD v = 0;
+		memcpy(&v, pAt, 4);
+		Printf("[jumpdraw] mirror id %u gametic %d user write state %d tic %d (%s) told %d clock %d"
+			" newest %d ran word %d value %d%s\n", *pId, gametic, ghost_UvState(pActor), tic, pFrom,
+			uv.bTold ? uv.toldTic : -1, ghost_UvClock(pActor, *pId), NewestGameTic(),
+			(int)((run.offset - first) / 4), (int)v,
+			(run.fn != NULL) ? "" : (bDrew ? ", by value, drew" : ", by value"));
+	}
 }
 
 // [Kaori-Chani] One line of a mirror's draw clock for fua_snap_debug_jumplog, a record's or a
@@ -4675,6 +4751,33 @@ static void ms_RunBetween(MsRing& ring, AActor* pActor, const FState* pWire, int
 	}
 }
 
+// [Kaori-Chani] For fua_snap_debug_jumplog, a record's set on a mirror whose words props carry: the
+// setter frames between its state and the set's, which only a behind verdict's walk runs.
+static void ms_UvRecordLog(const AActor* pActor, FState* pTo, int verdict, bool bNamed)
+{
+	unsigned int first = 0, words = 0;
+	const unsigned int* const pId = g_mirrorIdOf.CheckKey(pActor);
+	if ((pId == NULL) || (pTo == NULL) || (UserVarWords(pActor->GetClass(), first, words) == false))
+		return;
+	static const char* const verdicts[] = { "seed", "resync", "behind", "undecided", "jump" };
+	unsigned int setters = 0;
+	bool bReached = (pActor->state == pTo);
+	const FState* p = (pActor->state != NULL) ? pActor->state->GetNextState() : NULL;
+	for (unsigned int n = 0; (bReached == false) && (n < SNAP_MS_RING) && (p != NULL); ++n)
+	{
+		if (p == pTo)
+			bReached = true;
+		else if (MirrorRunsSetter(pActor, p))
+			++setters;
+		p = p->GetNextState();
+	}
+	Printf("[jumpdraw] mirror id %u gametic %d user record from state %d to %d verdict %s%s, %s"
+		" %u setter frames%s\n", *pId, gametic, ghost_UvState(pActor),
+		(int)QStateForState(pActor->GetClass(), pTo), verdicts[verdict], bNamed ? "" : " (unnamed)",
+		bReached ? "passing" : "off its path, before it", setters,
+		(bReached && (setters != 0) && (verdict != MS_BEHIND)) ? ", not run" : "");
+}
+
 // [Kaori-Chani] A record's verdict for fua_snap_debug_jumplog: the mirror, the record's state, its
 // age and the newest server tic told.
 static void ms_VerdictLog(const AActor* pActor, FState* pState, const char* pszVerdict,
@@ -4962,6 +5065,8 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 	// zero-tic states before the named state run as the server's did.
 	FState* const pFrom = (pHead != NULL) ? pHead
 		: ((verdict == MS_JUMP) ? ms_DeathEntry(pActor, pState) : pState);
+	if (fua_snap_debug_jumplog)
+		ms_UvRecordLog(pActor, pFrom, verdict, bNamedSet);
 	if (verdict == MS_BEHIND)
 		ms_RunBetween(*pRing, pActor, pState, entryTic, ageTics);
 	pRing->clockTic = setTic;

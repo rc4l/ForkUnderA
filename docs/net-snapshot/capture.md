@@ -722,7 +722,13 @@ line for each `A_Tracer` gate (`TracerTic`: the server's, a mirror's or the leve
 id, tic and whether it smokes), which nettracersmoke saves under `FUA_JUMPLOG=1` and sums by
 tracer on its line. It prints each record's verdict on a mirror's ring too (state, age and newest
 server tic) and each run-once decision (state, draw tic and whether it runs), which netmirroronce
-saves under `FUA_JUMPLOG=1` with each lane's net id; netjumpdraw turns it on at
+saves under `FUA_JUMPLOG=1` with each lane's net id. On a mirror whose user words props carry it
+prints a `user write` line for each write (state, tic and where the tic came from, the told tic,
+clock and newest, and whether it ran), a `user set` line as a set is kept, held and applied (its
+tic, the clock and the words), and a `user record` line for each record's set (the setter frames
+it passes, which only a behind verdict runs); the server prints a `user step` line for each write
+whose words travel and a `user set read` line as a pump reads a set's words, each on its game tic,
+all of which netmirroruservar saves under `FUA_JUMPLOG=1`; netjumpdraw turns it on at
 level 3 and judges each mirror's picks by it, in four lanes: a plain `A_Jump`, a `random()`
 chance, a block's returned jump and a class that spawns nothing, each mirror drawing for all.
 

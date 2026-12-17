@@ -3734,9 +3734,18 @@ bool zx::netsnapshot::UserVarWords(const PClass* pType, unsigned int& first, uns
 	return words != 0;
 }
 
+EXTERN_CVAR(Bool, fua_snap_debug_jumplog)
+
 void zx::netsnapshot::NoteUserVarWrite(const AActor* pActor, int source, bool isFloat,
 	double before, double after)
 {
+	// [Kaori-Chani] fua_snap_debug_jumplog's line for a server's write whose words travel, on the
+	// game tic its actions run in, which the pump after them stamps one past.
+	unsigned int first = 0, words = 0;
+	if (fua_snap_debug_jumplog && (pActor != NULL) && (NETWORK_GetState() == NETSTATE_SERVER)
+		&& UserVarWords(pActor->GetClass(), first, words))
+		Printf("[jumpdraw] server id %u gametic %d user step value %g (was %g)\n",
+			(unsigned int)pActor->NetID, gametic, after, before);
 	if ((g_uvCensusByClass == NULL) || (pActor == NULL) || (NETWORK_GetState() != NETSTATE_SERVER))
 		return;
 	const unsigned int classId = pActor->GetClass()->getActorNetworkIndex();
@@ -4614,6 +4623,17 @@ bool zx::netsnapshot::PropUserWords(WORD netID, SnapUserWords & out)
 	unsigned int off = 0;
 	out.count = snap_UserWordsOf(pActor, g_uvPacked, off);
 	out.p = (out.count != 0) ? &g_uvPacked[0] : NULL;
+	// [Kaori-Chani] fua_snap_debug_jumplog's line for a set's words as a pump reads them, on the
+	// game tic its snapshot is stamped with, one past the last tic whose actions they hold.
+	if (fua_snap_debug_jumplog)
+	{
+		FString text;
+		for (unsigned int t = 0; (t < out.count) && (t < 16); ++t)
+			text.AppendFormat(" %u=%d", (unsigned int)Read16(&g_uvPacked[6 * t]),
+				(int)Read32(&g_uvPacked[6 * t + 2]));
+		Printf("[jumpdraw] server id %u gametic %d user set read, words%s\n",
+			(unsigned int)netID, gametic, (out.count != 0) ? text.GetChars() : " none");
+	}
 	return true;
 }
 

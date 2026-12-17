@@ -2,13 +2,20 @@
 // a CLIENTSIDE one, each logging it; exit 0 when at level 3 every client logs the server's values.
 //
 // usage:  node scenarios/netmirroruservar.mjs
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { acsScripts, callSpecial, PCD, SCRIPT, SCRIPTF } from "../src/acs.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { readEngineLog, SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+
+// [Kaori-Chani] FUA_JUMPLOG=1 turns on every machine's write log (fua_snap_debug_jumplog) and
+// saves its lines, a file a machine, named on the result line.
+export const JUMPLOG = process.env.FUA_JUMPLOG === "1";
 
 // [Kaori-Chani] The lead-in frame, the steps after it, what each adds, and the tics each stands.
 export const LEAD_TICS = 35, STEPS = 4, STEP = 3, STEP_GAP = 10;
@@ -115,6 +122,16 @@ export function readsOf(text) {
     { server: of(LOG[l.server]), client: of(LOG[l.client]) }]));
 }
 
+// [Kaori-Chani] A log's write-log lines and its writes report lines, which FUA_JUMPLOG saves.
+export const writeLogLines = (text) => String(text || "").split(/\r?\n/)
+  .filter((l) => l.includes("[jumpdraw]") || l.includes("[snap] mirror user writes"));
+
+// [Kaori-Chani] A log's last [snap] mirror user writes line, or "" where it wrote none.
+export function writesLineOf(text) {
+  const all = String(text || "").match(/\[snap\] mirror user writes: [^\r\n]*/g);
+  return all ? all[all.length - 1] : "";
+}
+
 // [Kaori-Chani] A machine's reads for the PASS and FAIL lines alike.
 export const readsText = (list) => (list.length ? list.join("/") : "none");
 
@@ -153,11 +170,39 @@ export const isJudged = (config) => Number(config?.serverCvars?.fua_snap_nolegac
 const lanesText = (reads, side) => LANES.map((l) => `${l.name} ${readsText(reads[l.name][side])}`)
   .join(", ");
 
+// [Kaori-Chani] Each client reports once, its writes line counting every write since it joined,
+// waited for until each has written one or two seconds have passed, then reports no more.
+async function reportNow(set) {
+  const from = new Map(set.clients.map((m) => [m, readEngineLog(m.inst).length]));
+  for (const m of set.clients) await cap.exec(m.c, "fua_snap_stats 1", { quietMs: 120 });
+  const unreported = () => set.clients.some((m) =>
+    !/\[snap\] /.test(readEngineLog(m.inst).slice(from.get(m))));
+  for (let t = 0; (t < 70) && unreported(); t += 5) await cap.waitTics(set.server.c, 5);
+  await cap.waitTics(set.server.c, 35);
+  for (const m of set.clients) await cap.exec(m.c, "fua_snap_stats 0", { quietMs: 120 });
+}
+
+// [Kaori-Chani] Each machine's write-log lines since the steps began, as "who file".
+function saveWriteLogs(machines, label, from) {
+  return machines.map((m, i) => {
+    const file = path.join(os.tmpdir(),
+      `fua-netmirroruservar-${label.replace(/\W+/g, "-")}-${i}.log`).replace(/\\/g, "/");
+    const lines = writeLogLines(readEngineLog(m.inst).slice(from.get(m)));
+    fs.writeFileSync(file, `${lines.join("\n")}\n`);
+    return `${who(m)} ${file}`;
+  });
+}
+
 export async function judgeNetplay(set, label, ctx) {
   const sc = set.server.c;
+  const machines = [set.server, ...set.clients];
+  const logFrom = new Map(machines.map((m) => [m, readEngineLog(m.inst).length]));
+  if (JUMPLOG)
+    for (const m of machines) await cap.exec(m.c, "fua_snap_debug_jumplog 1", { quietMs: 120 });
   const heard = [set.server, ...set.clients].map((m) => [m, cap.listen(m.c)]);
   await cap.exec(sc, "puke 1", { quietMs: 100 });
   await cap.waitTics(sc, JUDGE_TICS);
+  await reportNow(set);
   const reads = new Map(heard.map(([m, h]) => {
     const text = h.text();
     h.off();
@@ -176,13 +221,15 @@ export async function judgeNetplay(set, label, ctx) {
     for (const l of LANES)
       faults.push(...clientFaults(l, reads.get(m)[l.name], server[l.name].server, judged)
         .map((f) => `${who(m)}: ${f}`));
-    named.push(`${who(m)} ${lanesText(reads.get(m), "client")}`);
+    const writes = writesLineOf(readEngineLog(m.inst).slice(logFrom.get(m)));
+    named.push(`${who(m)} ${lanesText(reads.get(m), "client")} (${writes || "no writes line"})`);
   }
+  const logs = JUMPLOG ? saveWriteLogs(machines, label, logFrom) : [];
   const stepped = LANES.map((l) => `${l.name} ${readsText(steppedOf(l))}`).join(", ");
   const r = result(label, faults, `the server steps its user variables, ${stepped}`
     + (judged ? ", and each client reads the same off the mirrors" : ""));
   return { ...r, line: `${r.line}; variable reads: the server ${lanesText(server, "server")}; `
-    + `${named.join("; ")}` };
+    + `${named.join("; ")}${logs.length ? `; write logs: ${logs.join(", ")}` : ""}` };
 }
 
 // [Kaori-Chani] Legacy as the control, whose reads are recorded, then level 3, which is judged,
