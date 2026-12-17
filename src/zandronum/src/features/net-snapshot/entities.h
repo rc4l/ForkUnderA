@@ -228,8 +228,8 @@ bool GhostPosition(unsigned int id, fixed_t& x, fixed_t& y, fixed_t& z);
 // captured on, up to max, each its record's, not an event's; 0 for a ghost not present (c44d13b).
 unsigned int GhostStateHistory(unsigned int id, WORD* stateIdx, int* gameTic, unsigned int max);
 
-// [Kaori-Chani] A present ghost's last records' poses, newest first, each with the game tic it was
-// captured on, up to max; 0 for a ghost not present (netinterplooks).
+// [Kaori-Chani] A present ghost's last records' poses with their render words, newest first, each
+// with the game tic it was captured on, up to max; 0 for a ghost not present (netinterplooks).
 unsigned int GhostLooksHistory(unsigned int id, SnapGhostPose* poses, int* gameTic,
 	unsigned int max);
 
@@ -576,6 +576,10 @@ bool ClockReady();			// enough samples for a stable estimate
 double ClockMsPerTic();		// estimated; nominal is 1000.0/TICRATE
 // The game tic the model puts at `ms`, once it would date ages; false before.
 bool ClockTicAt(unsigned int ms, double& tic);
+// [Kaori-Chani] The game tic a ready model puts at `ms` and its arrivals' spread in tics, false
+// before; and whether it would date ages, for the jumplog (netinterplooks).
+bool ClockFitTicAt(unsigned int ms, double& tic, double& spreadTics);
+bool ClockTrusted();
 
 }} // namespace zx::netsnapshot
 

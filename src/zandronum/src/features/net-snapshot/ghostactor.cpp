@@ -4917,7 +4917,8 @@ static void ghost_SyncLooks(unsigned int id, GhostShown& shown)
 
 // [Kaori-Chani] A kept mirror's new tic: its yaw, roll, pitch, scale and alpha start where the last
 // tic was shown, then the roll and scale told up to the tic its looks show become current.
-static void ghost_StartShownTic(unsigned int id, AActor* pMirror, bool bModel, double modelTic)
+static void ghost_StartShownTic(unsigned int id, AActor* pMirror, bool bModel, double modelTic,
+	double spreadTics)
 {
 	GhostShown* const pShown = (g_shown.CountUsed() > 0) ? g_shown.CheckKey(id) : NULL;
 	if ((pShown == NULL) || (pShown->pMirror != pMirror))
@@ -4933,13 +4934,18 @@ static void ghost_StartShownTic(unsigned int id, AActor* pMirror, bool bModel, d
 	ext.PrevAlpha = pShown->alpha;
 	ext.ShownStartTic = level.maptime - 1;
 	pShown->startTic = gametic;
-	// [Kaori-Chani] The tic whose told looks it shows, a tic behind the clock model's, so a record
-	// arriving late or early neither holds nor doubles a tic (netinterplooks).
+	// [Kaori-Chani] The tic whose told looks it shows, one a tic, a tic and its arrivals' spread
+	// behind the model's, so a record arriving late or early neither holds nor doubles a tic.
 	ghost_SyncLooks(id, *pShown);
 	pShown->looksWas = pShown->bLooksAt ? pShown->looksAt : -1;
 	pShown->looksAt = ComputeLooksTic(pShown->looksAt, pShown->bLooksAt, bModel, modelTic,
-		NewestGameTic());
+		spreadTics, NewestGameTic());
 	pShown->bLooksAt = true;
+	// [Kaori-Chani] The tic shown against the model's, for fua_snap_debug_jumplog (netinterplooks).
+	if (fua_snap_debug_jumplog)
+		Printf("[jumpdraw] mirror id %u gametic %d looks tic %d model %.2f spread %.2f trusted %d"
+			" newest %d\n", id, gametic, pShown->looksAt, bModel ? modelTic : -1.0,
+			bModel ? spreadTics : -1.0, ClockTrusted() ? 1 : 0, NewestGameTic());
 	const SnapToldLooks& told = pShown->told;
 	const int iRoll = ComputeLooksPick(told, pShown->looksAt, SNAP_LOOK_ROLL);
 	if (pShown->rollHeld && (iRoll >= 0) && (told.e[iRoll].tic > pShown->looksWas))
@@ -5377,9 +5383,10 @@ void zx::netsnapshot::GhostFrame()
 	if (gametic != g_slideFrameTic)
 	{
 		g_slideFrameTic = gametic;
-		// [Kaori-Chani] The clock model's tic now, which flagged looks are shown a tic behind.
-		double looksModelTic = 0.0;
-		const bool bLooksModel = ClockTicAt(tickEndMS, looksModelTic);
+		// [Kaori-Chani] The ready clock model's tic now and its arrivals' spread, which flagged
+		// looks are shown behind.
+		double looksModelTic = 0.0, looksSpread = 0.0;
+		const bool bLooksModel = ClockFitTicAt(tickEndMS, looksModelTic, looksSpread);
 		for (unsigned int k = 0; k < g_mirrorIds.Size(); ++k)
 		{
 			AActor * const pM = g_mirror[g_mirrorIds[k]];
@@ -5393,7 +5400,7 @@ void zx::netsnapshot::GhostFrame()
 			// [Doruk-Aksoy] And its turn, for a far mirror the frame's pose skips, which a skybox drawn from it would turn by the tic fraction.
 			pM->PrevAngle = pM->angle;
 			// [Kaori-Chani] A flagged mirror's looks start where its last tic was shown.
-			ghost_StartShownTic(g_mirrorIds[k], pM, bLooksModel, looksModelTic);
+			ghost_StartShownTic(g_mirrorIds[k], pM, bLooksModel, looksModelTic, looksSpread);
 		}
 	}
 

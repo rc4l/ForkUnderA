@@ -101,6 +101,11 @@ bool ComputeClockTrusted(const SnapClockModel& m);
 // The game tic the trusted model puts at `ms`; false without trust.
 bool ComputeClockTicAt(const SnapClockModel& m, unsigned int ms, double& tic);
 
+// [Kaori-Chani] The game tic a ready model puts at `ms`, and its window's mean residual in tics,
+// its arrivals' spread; false before it is ready (netinterplooks).
+bool ComputeClockFitTicAt(const SnapClockModel& m, unsigned int ms, double& tic,
+	double& spreadTics);
+
 // The clock model's time for a record's game tic, as its age's origin: the
 // fit's line, baseMS + intercept + slope * (tic - baseTic).
 double ComputeClockDate(unsigned int baseMS, double intercept, double slope,

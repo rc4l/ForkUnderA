@@ -1139,6 +1139,8 @@ unsigned int zx::netsnapshot::GhostLooksHistory(unsigned int id, SnapGhostPose* 
 		const SnapGhostSample& s = g.hist[(g.head + CLENT_GHOST_HISTORY - k)
 			& CLENT_GHOST_HISTORY_MASK];
 		ComputePoseFromState(s.state, poses[k]);
+		// [Kaori-Chani] Its alpha's 63rds, which ComputePoseFromState leaves to the sampler.
+		poses[k].renderstate = s.state.renderstate;
 		gameTic[k] = s.gameTic;
 	}
 	return n;
@@ -3049,6 +3051,16 @@ static double clent_ClockDateTic(int tic)
 bool zx::netsnapshot::ClockTicAt(unsigned int ms, double& tic)
 {
 	return ComputeClockTicAt(g_clock, ms, tic);
+}
+
+bool zx::netsnapshot::ClockFitTicAt(unsigned int ms, double& tic, double& spreadTics)
+{
+	return ComputeClockFitTicAt(g_clock, ms, tic, spreadTics);
+}
+
+bool zx::netsnapshot::ClockTrusted()
+{
+	return ComputeClockTrusted(g_clock);
 }
 
 // The origins of a sample's two ages, arrival times unless the model dates

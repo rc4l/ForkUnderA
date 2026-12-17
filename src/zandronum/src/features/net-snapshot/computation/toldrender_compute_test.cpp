@@ -148,22 +148,31 @@ TEST(SnapshotToldRender, APickIsTheNewestTellingItsFieldByTheTic)
 	EXPECT_EQ(-1, ComputeLooksPick(r, 12, SNAP_LOOK_PITCH)) << "a field never told";
 }
 
-// [Kaori-Chani] The looks tic is the model's less one, one a tic however the newest record jumps,
-// within the ring's reach of the newest, the newest untrusted, and never back (netinterplooks).
-TEST(SnapshotToldRender, ALooksTicIsTheClockModelsLessOneAndNeverGoesBack)
+// [Kaori-Chani] The looks tic steps one a tic in a band about the model's less one and its spread,
+// however records or the fit wobble, in the ring's reach, the newest with no model.
+TEST(SnapshotToldRender, ALooksTicStepsOneATicInABandBehindTheModel)
 {
-	EXPECT_EQ(99, ComputeLooksTic(0, false, true, 100.6, 101)) << "the model's tic less one";
+	EXPECT_EQ(99, ComputeLooksTic(0, false, true, 100.6, 0.0, 101)) << "the model's tic less one";
+	EXPECT_EQ(98, ComputeLooksTic(0, false, true, 100.6, 0.5, 101)) << "and its spread's lag";
 	const double model[4] = { 100.2, 101.2, 102.2, 103.2 };
 	const int newest[4] = { 101, 101, 104, 104 };
 	int shown = 0;
 	for (int k = 0; k < 4; ++k)
 	{
-		shown = ComputeLooksTic(shown, k > 0, true, model[k], newest[k]);
+		shown = ComputeLooksTic(shown, k > 0, true, model[k], 0.0, newest[k]);
 		EXPECT_EQ(99 + k, shown) << "a tic each, as records arrive none or two at a time";
 	}
-	EXPECT_EQ(101, ComputeLooksTic(0, false, true, 104.2, 101)) << "never past the newest";
-	EXPECT_EQ(94, ComputeLooksTic(0, false, true, 80.0, 101)) << "within the ring's reach";
-	EXPECT_EQ(100, ComputeLooksTic(100, true, true, 99.9, 101)) << "never back";
-	EXPECT_EQ(101, ComputeLooksTic(99, true, false, 0.0, 101)) << "no trusted model: the newest";
-	EXPECT_EQ(103, ComputeLooksTic(103, true, false, 0.0, 101)) << "and still never back";
+	const double wobble[4] = { 100.95, 102.05, 102.9, 104.1 };
+	shown = 0;
+	for (int k = 0; k < 4; ++k)
+	{
+		shown = ComputeLooksTic(shown, k > 0, true, wobble[k], 0.0, 105);
+		EXPECT_EQ(99 + k, shown) << "a tic each, as the fit wobbles about a whole tic";
+	}
+	EXPECT_EQ(100, ComputeLooksTic(100, true, true, 99.9, 0.0, 101)) << "ahead: held";
+	EXPECT_EQ(100, ComputeLooksTic(95, true, true, 101.2, 0.0, 105)) << "behind: caught up";
+	EXPECT_EQ(101, ComputeLooksTic(0, false, true, 104.2, 0.0, 101)) << "never past the newest";
+	EXPECT_EQ(94, ComputeLooksTic(0, false, true, 80.0, 0.0, 101)) << "within the ring's reach";
+	EXPECT_EQ(101, ComputeLooksTic(99, true, false, 0.0, 0.0, 101)) << "no model: the newest";
+	EXPECT_EQ(103, ComputeLooksTic(103, true, false, 0.0, 0.0, 101)) << "and still never back";
 }

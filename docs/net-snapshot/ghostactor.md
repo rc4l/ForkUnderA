@@ -458,15 +458,20 @@ A mirror never ticks, so nothing keeps the tic's starts the renderer blends a fl
   told by the tic its looks show (`ghost_PickLooks`, `ghost_TicLooks`), and holds them for the
   tic; a held fade's alpha stays on the mirror clock. Unflagged mirrors, and every position, take
   each record as it comes.
-- **The tic its looks show** is the clock model's at the tic's end less one (`ComputeLooksTic`), so
-  a record up to about a tic late is in by then. It never goes back, stays within the 8 tics a
-  mirror's told looks keep (`ComputeLooksTell`, `ComputeLooksPick` in `toldrender_compute`), and is
-  the newest record's where no model is trusted.
+- **The tic its looks show** steps one on from the last each tic while that stays within a band
+  about the clock model's tic at the tic's end, less one and three of the model's mean residuals
+  (`ComputeLooksTic`, `ClockFitTicAt`), so a record late by about its arrivals' spread is in by
+  then and the fit's own wobble at a whole tic neither holds nor doubles one; past the band it
+  holds or catches up. The model counts once it is ready, before it would date ages. It never goes
+  back, stays within the 8 tics a mirror's told looks keep (`ComputeLooksTell`, `ComputeLooksPick`
+  in `toldrender_compute`), and is the newest record's where no model is ready. Under
+  `fua_snap_debug_jumplog` each tic logs `looks tic` with the model's tic, spread and trust.
 - **An entry goes with its mirror** (`ms_Forget`), and every entry at `LevelUnloaded` and
   `GhostClearAll`.
 
 Each tic then starts where the last one ended and shows the next told tic, however its records
-arrived. A record later than about a tic still holds the looks a tic and then covers two steps, as
+arrived. A record later than its band allows still holds the looks a tic and then covers two
+steps, as
 [error smoothing](design.md#error-smoothing) does for position. The bridge's
 `world.actors` reads the starts as `from` (`ShownStartsOf`, in features/decorate-uzdoom).
 

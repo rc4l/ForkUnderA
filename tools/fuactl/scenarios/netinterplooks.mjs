@@ -200,13 +200,14 @@ export async function judgeNetplay(set, label, { config }) {
 export const JITTER_MS = 40;
 
 // [Kaori-Chani] Legacy, where each client's own copy ticks, level 3, where a mirror never does,
-// and level 3 with each client's packets jittered.
+// and level 3 with each client's packets jittered, its clients logging the tic their looks show.
 export const CONFIGS = [
   { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
   { name: "snap3jitter", players: 1, observers: 1, jitter: String(JITTER_MS),
-    serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
+    serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 },
+    clientCvars: { fua_snap_debug_jumplog: 1 } },
 ];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netinterplooks", wad: buildLooksPk3(),

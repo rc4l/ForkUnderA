@@ -241,7 +241,8 @@ Ghost lookups:
 - `GhostStateHistory`: a present ghost's last records' states, newest first, each with the game
   tic it was captured on, which a death chain's set floors its head by
   ([ghostactor.md](ghostactor.md)).
-- `GhostLooksHistory`: a present ghost's last records' poses, newest first, with their game tics,
+- `GhostLooksHistory`: a present ghost's last records' poses and render words, newest first, with
+  their game tics,
   which a blend-flagged mirror's told looks take ([ghostactor.md](ghostactor.md)).
 - `GhostHeadEntry`: the chain head a present ghost's newest APPEAR or branch event told, and the
   server tic it was entered on, as an entry's is the tic before its appearTic (v45).
@@ -263,7 +264,8 @@ Sampling and the clock:
   set to.
 - `SetViewPoint`, `SetLocalPlayerId`: the camera for the missile census, and the local pawn's NetID,
   which splits the populations.
-- `ClockReset`, `ClockSample`, `ClockReady`, `ClockMsPerTic`, `ClockTicAt`.
+- `ClockReset`, `ClockSample`, `ClockReady`, `ClockMsPerTic`, `ClockTicAt`, and `ClockFitTicAt`
+  and `ClockTrusted`, a ready model's tic with its arrivals' spread for the looks tic.
 
 Installer hooks: `SetMoverSink`, `SetLocalSink`, `SetPSpriteSink`, `SetPropsSink`,
 `SetAnimatesLookup`, `SetLawGravity`, `SetRiddenLookup`, above.
@@ -312,7 +314,7 @@ The clock model (`computation/clock_compute.h`):
 - `ComputeClockReset`, `ComputeClockRefit`, `ComputeClockSample`: forget the fit, refit the window,
   take one sample.
 - `ComputeClockReady`, `ComputeClockMsPerTic`, `ComputeClockFeeds`, `ComputeClockTrusted`,
-  `ComputeClockTicAt`: readings of the model.
+  `ComputeClockTicAt`, `ComputeClockFitTicAt`: readings of the model.
 - `ComputeClockDate`, `ComputeAgeSource`: a tic's date on the fit, and what dates a sample's ages
   (`SNAP_AGE_UNTRUSTED`, `SNAP_AGE_JITTERY`, `SNAP_AGE_MODEL`).
 - `ComputeEventAge`, `ComputeEventAgeBucket`: a branch event's age, the newest frame's game tic

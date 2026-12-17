@@ -171,6 +171,16 @@ bool zx::netsnapshot::ComputeClockTicAt(const SnapClockModel& m, unsigned int ms
 	return true;
 }
 
+bool zx::netsnapshot::ComputeClockFitTicAt(const SnapClockModel& m, unsigned int ms, double& tic,
+	double& spreadTics)
+{
+	if (ComputeClockReady(m) == false)
+		return false;
+	tic = (double)m.baseTic + ((double)ms - (double)m.baseMS - m.intercept) / m.slope;
+	spreadTics = m.windowResid / m.slope;
+	return true;
+}
+
 double zx::netsnapshot::ComputeClockDate(unsigned int baseMS, double intercept, double slope,
 	int baseTic, int tic)
 {

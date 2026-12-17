@@ -75,9 +75,13 @@ void ComputeLooksTell(SnapToldLooks& r, const SnapToldLook& told);
 // [Kaori-Chani] The newest entry telling `field` at or before `tic`, -1 for none.
 int ComputeLooksPick(const SnapToldLooks& r, int tic, unsigned int field);
 
-// [Kaori-Chani] The tic whose told looks a client tic shows: the clock model's less one, within the
-// ring's reach of the newest, the newest with no trusted model, and never back from the last shown.
-int ComputeLooksTic(int shownTic, bool bShown, bool bModel, double modelTic, int newestTic);
+// [Kaori-Chani] The lag a looks tic keeps behind the model's tic less one, in its mean residuals.
+static const double SNAP_LOOKS_SPREADS = 3.0;
+
+// [Kaori-Chani] The tic a client tic shows: one on from the last while in a band about the model's
+// less one and its spread's lag, in the ring's reach, the newest with no model; never back.
+int ComputeLooksTic(int shownTic, bool bShown, bool bModel, double modelTic, double spreadTics,
+	int newestTic);
 
 }} // namespace zx::netsnapshot
 

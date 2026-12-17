@@ -47,6 +47,8 @@ test("the configs are legacy, level 3, and level 3 jittered, legacy judged on wh
   assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3", "snap3jitter"]);
   assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 3, 3]);
   assert.deepEqual(CONFIGS.map((c) => c.jitter), [undefined, undefined, "40"]);
+  assert.deepEqual(CONFIGS.map((c) => c.clientCvars?.fua_snap_debug_jumplog),
+    [undefined, undefined, 1], "the jittered clients log their looks tic");
   assert.ok(JITTER_MS * 35 > 1000, "more than a tic at 35 a second");
   assert.deepEqual(JUDGED.legacy, ["angle", "pitch"]);
   assert.deepEqual(JUDGED.snap3, VALUES);
