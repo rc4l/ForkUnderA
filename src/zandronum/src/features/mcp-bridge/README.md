@@ -39,6 +39,7 @@ byte-identical and simply vanish.
 | `computation/bridgeclient_compute.{h,cpp,_test.cpp}` | Pure, unit-tested reading of one connection: its line framing, its token gate and its hello, and which socket results retry (a signal's interruption) or close it. |
 | `computation/ticprof_compute.{h,cpp,_test.cpp}` | Pure, unit-tested core of `perf.ticprof`: which `features/telemetry` zones a tic is split into, each tic's phases from their totals, and the event's JSON. |
 | `computation/streammoves_compute.{h,cpp,_test.cpp}` | Pure, unit-tested core of the sim trace's `r` lines: which random streams a traced tic moved, frame streams left out, so `tracediff` names the stream whose draws shifted. |
+| `computation/simjournal_compute.{h,cpp,_test.cpp}` | Pure, unit-tested core of the sim trace's journal (`sim.trace` with `journal`, `fua_simtrace N FILE journal`): the `J` line of each actor new or shown differently once a tic has run, the `X` line of each actor gone, and the `d` line of each hit's outcome (`P_DamageMobj` wraps the hit to report it). |
 
 ## In-place anchors (the only edits outside this feature)
 

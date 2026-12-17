@@ -557,9 +557,12 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		long tics = 35;
 		std::string path;
 		GetInt( args, "tics", tics );
+		// [MGOOOOOO] args.journal adds each actor's looks and end and each hit's outcome (mcp_simtrace.cpp).
+		bool journal = false;
+		GetBool( args, "journal", journal );
 		if ( !GetStr( args, "path", path ) || path.empty() ) { SendErr( id, "sim.trace requires args.path" ); return; }
-		MCP_SimTrace_Arm( (int)tics, path.c_str() );
-		SendOk( id, std::string( "{\"tracing\":true,\"tics\":" ) + I( tics ) + "}" );
+		MCP_SimTrace_Arm( (int)tics, path.c_str(), journal );
+		SendOk( id, std::string( "{\"tracing\":true,\"tics\":" ) + I( tics ) + ",\"journal\":" + ( journal ? "true" : "false" ) + "}" );
 	}
 	else if ( cmd == "sim.rngdump" )
 	{
