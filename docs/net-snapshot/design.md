@@ -2845,12 +2845,15 @@ moment it happens, so a 2-6 tic transient can be partly missed even when the eve
   apart, a misprediction the record corrects; the branches it takes from records alone are rules,
   `A_JumpIf*` (A10) and every `A_Jump` under compat_oldrandom and in demos (A11).
 - A user variable crosses the wire only for a class whose spawner or synced `A_Jump` parameters
-  read one: each word off the class's rides the props (`SNAP_PROPS4_USERWORDS`, a client payload's
-  worth at most, one past counted as truncated), and such a mirror holds what it was told, its
-  setters skipped even in a `{ }` block that spawns. A mirror reaching a frame before the props of
-  the tic that stepped it reads the value before. Any other class's mirror starts at the class
-  default, 0, and steps one only by an assignment in a `{ }` block that spawns, which skips
-  `A_SetUserVar` as it skips any call a mirror doesn't run.
+  read one, or that declares one and runs `A_ClientsideACSExecute`: each word off the class's
+  rides the props (`SNAP_PROPS4_USERWORDS`, a client payload's worth at most, one past counted as
+  truncated), dated by the snapshot's game tic. Such a mirror runs its own setters under A14's
+  hold, so a read the props haven't reached reads its write; the told set, held until the
+  mirror's clock reaches its tic, resets the words and runs the mirror's later writes again, by
+  value where one drew. A setter whose value reads what the mirror holds otherwise than the
+  server's actor writes that until the told set corrects it. Any other class's mirror starts at
+  the class default, 0, and steps one only by an assignment in a `{ }` block that spawns, which
+  skips `A_SetUserVar` as it skips any call a mirror doesn't run.
 - At level 3 a non-player mirror's health is the server's, its class base plus the health group's
   difference (`ghost_TakeHealth`). Below level 3 the server sends `SetThingHealth` to the hidden
   legacy copy, so the mirror keeps the class default, which only client-side ACS could read.

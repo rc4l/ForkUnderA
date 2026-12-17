@@ -1613,7 +1613,7 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 		g.toldShooterNetID = props.shooter;
 		clent_TakeShooter(g);
 		if (g_propsSink != NULL)
-			g_propsSink(id, props, words, g_applyingServerTic);
+			g_propsSink(id, props, words, g_applyingGameTic);
 		++g_propsApplied;
 		return;
 	}

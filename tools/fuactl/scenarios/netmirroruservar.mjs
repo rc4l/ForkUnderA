@@ -185,10 +185,13 @@ export async function judgeNetplay(set, label, ctx) {
     + `${named.join("; ")}` };
 }
 
-// [Kaori-Chani] Legacy as the control, whose reads are recorded, then level 3, which is judged.
+// [Kaori-Chani] Legacy as the control, whose reads are recorded, then level 3, which is judged,
+// then level 3 with a fifth of each client's packets lost, where a read can come before its set.
 export const CONFIGS = [
   { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
+    serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
+  { name: "snap3loss", players: 1, observers: 1, loss: "20",
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];
 

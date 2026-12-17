@@ -67,9 +67,9 @@ void ServerPSpriteStats(unsigned int & emitted, unsigned int & capped, bool rese
 // telling's, which is what a set waiting a frame longer than it should looks like.
 void PropWalkStats(unsigned int & sent, unsigned int & cutByBudget, bool reset);
 // [Kaori-Chani] Sets sent with user-variable words, the bytes the words took, the most words one
-// carried, and the sets sent alone past a frame's budget, which no frame would have held.
+// carried, the sets sent alone past a frame's budget, and those unsent as their actor was gone.
 void UserWordStats(unsigned int & sets, QWORD & bytes, unsigned int & largest,
-	unsigned int & overBudget, bool reset);
+	unsigned int & overBudget, unsigned int & gone, bool reset);
 
 }} // namespace zx::netsnapshot
 

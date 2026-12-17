@@ -810,6 +810,10 @@ static const char* const g_cosClientMarkNames[] = { "A_SprayDecal", "A_SpawnPart
 static actionf_p g_cosClientMarks[countof(g_cosClientMarkNames)];
 // [Doruk-Aksoy] A_ClientsideACSExecute, which runs a CLIENTSIDE script on each client and never on a server.
 static actionf_p g_cosClientScript = NULL;
+// [Kaori-Chani] A_SetUserVar and the three like it, a mirror's to run where props carry the words.
+static const char* const g_cosSetterNames[] = { "A_SetUserVar", "A_SetUserVarFloat",
+	"A_SetUserArray", "A_SetUserArrayFloat" };
+static actionf_p g_cosSetters[countof(g_cosSetterNames)];
 // By class index: 0 unknown, 1 no spawner state, 2 spawner state, never
 // cleared, since the answer depends only on the class's states.
 static BYTE* g_classSpawns = NULL;
@@ -838,6 +842,11 @@ static void snap_CosFindFuncs()
 	g_cosJump = (pJump != NULL) ? pJump->Function : NULL;
 	AFuncDesc* pClientScript = FindFunction("A_ClientsideACSExecute");
 	g_cosClientScript = (pClientScript != NULL) ? pClientScript->Function : NULL;
+	for (unsigned int i = 0; i < countof(g_cosSetterNames); ++i)
+	{
+		AFuncDesc* pDesc = FindFunction(g_cosSetterNames[i]);
+		g_cosSetters[i] = (pDesc != NULL) ? pDesc->Function : NULL;
+	}
 	AFuncDesc* pNamed = FindFunction("ACS_NamedExecute");
 	AFuncDesc* pNamedAlways = FindFunction("ACS_NamedExecuteAlways");
 	g_cosAcsNamed[0] = (pNamed != NULL) ? pNamed->Function : NULL;
@@ -884,7 +893,7 @@ static void snap_CosInit()
 }
 
 // [Doruk-Aksoy] The installed reader of frames made of several calls, none until a feature installs one.
-static FrameCallReader g_frameCalls = { NULL, NULL, NULL, NULL };
+static FrameCallReader g_frameCalls = { NULL, NULL, NULL, NULL, NULL };
 
 void zx::netsnapshot::SetFrameCallReader(const FrameCallReader& reader)
 {
@@ -1047,6 +1056,37 @@ bool zx::netsnapshot::MirrorRunsCall(const FState* pCall)
 		return true;
 	snap_CosFindFuncs();
 	return (pCall != NULL) && (g_cosJump != NULL) && (pCall->ActionFunc == g_cosJump);
+}
+
+bool zx::netsnapshot::IsSetterState(const FState* pState)
+{
+	if ((pState == NULL) || (pState->ActionFunc == NULL))
+		return false;
+	// [Kaori-Chani] A { } block sets one by an assignment, or by a call that does.
+	if ((g_frameCalls.assigns != NULL) && g_frameCalls.assigns(pState))
+		return true;
+	if (snap_FrameCalls(pState) > 0)
+	{
+		for (int i = 0; i < snap_FrameCalls(pState); ++i)
+		{
+			const FState call = g_frameCalls.call(pState, i);
+			if (IsSetterState(&call))
+				return true;
+		}
+		return false;
+	}
+	snap_CosFindFuncs();
+	for (unsigned int i = 0; i < countof(g_cosSetters); ++i)
+		if ((g_cosSetters[i] != NULL) && (g_cosSetters[i] == pState->ActionFunc))
+			return true;
+	return false;
+}
+
+bool zx::netsnapshot::MirrorRunsSetter(const AActor* pActor, const FState* pState)
+{
+	unsigned int first = 0, words = 0;
+	return (pActor != NULL) && IsSetterState(pState)
+		&& UserVarWords(pActor->GetClass(), first, words);
 }
 
 // The action's own tests, in its order (thingdef_codeptr.cpp ZX_SpawnProjectile): the client
@@ -3592,6 +3632,29 @@ static bool snap_StateCallsMethod(const FState* pState)
 
 // [Kaori-Chani] Where a class's state parameters read a user variable, in its own states and
 // those it inherits, as ClassSpawns looks: SNAPUV_READS_.
+// [Kaori-Chani] Whether a class declares user variables, which extend it past its native class.
+static bool snap_DeclaresUserVars(const PClass* pType)
+{
+	const PClass* pNative = pType;
+	while (pNative->bRuntimeClass && (pNative->ParentClass != NULL))
+		pNative = pNative->ParentClass;
+	return pType->Size > pNative->Size;
+}
+
+// [Kaori-Chani] Whether a frame runs A_ClientsideACSExecute, as its action or a { } block's call.
+static bool snap_RunsClientScript(const FState* pState)
+{
+	if (zx::netsnapshot::IsClientScriptState(pState))
+		return true;
+	for (int i = 0; i < snap_FrameCalls(pState); ++i)
+	{
+		const FState call = g_frameCalls.call(pState, i);
+		if (zx::netsnapshot::IsClientScriptState(&call))
+			return true;
+	}
+	return false;
+}
+
 static int snap_ClassUserVarReads(const PClass* pType)
 {
 	if (g_uvReadOwnersBuilt == false)
@@ -3602,6 +3665,16 @@ static int snap_ClassUserVarReads(const PClass* pType)
 		g_uvReadOwnersBuilt = true;
 	}
 	int reads = SNAPUV_READS_NONE;
+	// [Kaori-Chani] A CLIENTSIDE script reads any user variable through GetUserVariable, which no
+	// parameter shows, so a class declaring one reads them in any frame that runs one.
+	const PClass* const pTop = RUNTIME_CLASS(AActor);
+	for (const PClass* p = pType; snap_DeclaresUserVars(pType) && (p != NULL) && (p != pTop);
+		p = p->ParentClass)
+	{
+		for (int s = 0; (p->ActorInfo != NULL) && (s < p->ActorInfo->NumOwnedStates); ++s)
+			if (snap_RunsClientScript(&p->ActorInfo->OwnedStates[s]))
+				return SNAPUV_READS_SPAWNER;
+	}
 	for (const PClass* p = pType; (p != NULL) && (p != RUNTIME_CLASS(AActor)); p = p->ParentClass)
 	{
 		if (g_uvReadOwners.CheckKey(p) == NULL)
@@ -3659,13 +3732,6 @@ bool zx::netsnapshot::UserVarWords(const PClass* pType, unsigned int& first, uns
 	if (words > 0x10000)
 		words = 0x10000;
 	return words != 0;
-}
-
-bool zx::netsnapshot::MirrorTakesUserVars(const AActor* pActor)
-{
-	unsigned int first = 0, words = 0;
-	return (pActor != NULL) && ((pActor->NetworkFlags & NETFL_MIRROR) != 0)
-		&& UserVarWords(pActor->GetClass(), first, words);
 }
 
 void zx::netsnapshot::NoteUserVarWrite(const AActor* pActor, int source, bool isFloat,

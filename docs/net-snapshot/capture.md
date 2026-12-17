@@ -370,7 +370,8 @@ Mirror spawns (the client reads these too):
 - `SetFrameCallReader`: how a frame that runs several calls (a DECORATE `{ }` block) is read, which
   `features/decorate-blocks` installs: the spawner tests above look at each of the block's calls,
   and a cosmetic's spawner is judged by the call running rather than the frame's own action;
-  `BlockMirrorRefuses` names a block a mirror may not draw in.
+  `BlockMirrorRefuses` names a block a mirror may not draw in, and `BlockAssignsUserVar` one that
+  assigns a user variable.
 - `StateJumpTargets`: the states a frame's action names in its state-label arguments (a `{ }` block's
   calls' together), a label looked up on the class it runs for, so the entry walk can follow a jump
   in a first-tic chain; the argument layout is `ComputeStateArgSlots`'s.
@@ -444,7 +445,8 @@ holds at 0 unless the props carry it, and how the server writes them:
   `StateParams.ReadsUserVar`, which thingdef sets as it sets `callsSpecial`, for a parameter whose
   resolve made a user variable's `FxClassMember`. It answers a spawner's or client mark's state
   (the action's parameters, or those of a { } block's calls a mirror runs), elsewhere only, or
-  nowhere, found once a class.
+  nowhere, found once a class; a class declaring user variables answers a spawner's for any frame
+  that runs `A_ClientsideACSExecute`, as the script's `GetUserVariable` shows in no parameter.
 - `UserVarWords`: where a class's user variables lie, as four-byte words from its nearest native
   class's size to its own, which only their declarations extend, for a class whose spawner or
   synced `A_Jump` parameters read one (`SNAPUV_READS_SPAWNER`), found once a class on the server
@@ -454,9 +456,10 @@ holds at 0 unless the props carry it, and how the server writes them:
   from the actor again where the set is written; a set past `SNAP_PROPS_USERWORDS_MAX` is counted
   as truncated, and `UserWordCaptureStats` gives the most words a captured actor held since the
   report, for the `[snap] user words` line.
-- `MirrorTakesUserVars`: whether a mirror of such a class leaves a setter's write to the props,
-  as a `{ }` block that spawns runs its assignments on it and would step the told value again;
-  A_SetUserVar's four (`thingdef_codeptr.cpp`) and a block's assignment (`blocks.cpp`) ask it.
+- `IsSetterState`: a frame that sets a user variable, A_SetUserVar's four or a `{ }` block that
+  calls one or assigns one. `MirrorRunsSetter`: such a frame on a mirror of a class whose words
+  props carry, which the mirror runs (`MirrorSpawnAction`, a block's `CallRunsOn`) and holds under
+  A14 as it holds a spawner, so its readers read its write before the told set comes.
 - `NoteUserVarWrite`: a write on the server, with the value before and after, from A_SetUserVar
   and the three like it (`thingdef_codeptr.cpp`), `SetUserVariable`, `SetUserArray` and
   `fua_SetField` (`p_acs.cpp`), and a block's assignment (`blocks.cpp`). UDMF `user_` values,
@@ -807,8 +810,8 @@ Each site carries a `[Kaori-Chani]` line. Thirty-two stock files call this heade
 - `features/net-replication/actorstate.cpp`: `SendDeathHealth` sends a dead non-player's health when
   `SuppressesLegacy` stops the `KillThing` that carried it.
 - `features/decorate-blocks/blocks.cpp`: installs `SetFrameCallReader`, with a `[Doruk-Aksoy]` line,
-  and calls `NoteUserVarWrite` after a block's assignment to a user variable, which a mirror
-  `MirrorTakesUserVars` names doesn't store.
+  and calls `NoteUserVarWrite` after a block's assignment to a user variable, and on a mirror
+  `MirrorWritesUserVar` before it and `NoteMirrorUserWrite` after.
 - `p_mobj.cpp`: spawns (`NoteCosmeticSpawn`, `NoteSpawnNetID`, `NoteCosmeticNetID`), blood, splatter
   and puffs, routed-cosmetic tests, `ClientEffect`, `MakesSmokeTrails` before `AActor::Tick`'s
   smoke, and `ForgetCosmetic` and `ForgetCarried` from `AActor::Destroy`.
@@ -838,8 +841,8 @@ Each site carries a `[Kaori-Chani]` line. Thirty-two stock files call this heade
   draw, and `CosmeticRouted` where a legacy command would describe a routed copy; `p_things.cpp`
   also `MirrorRemovedByScript` as `P_RemoveThing`'s guard, and `thingdef_codeptr.cpp` `SoundTaken`
   before `A_PlaySound`'s, `A_PlaySoundEx`'s and `A_StartSound`'s own loop `SoundActor`, and
-  `NoteUserVarWrite` and `MirrorTakesUserVars` in A_SetUserVar's four, `JumpDrawScope` in `A_Jump`,
-  and `NoteBranchCause` in `A_Jump`, `A_MonsterRefire` and `DoJump`.
+  `NoteUserVarWrite`, `MirrorWritesUserVar` and `NoteMirrorUserWrite` in A_SetUserVar's four,
+  `JumpDrawScope` in `A_Jump`, and `NoteBranchCause` in `A_Jump`, `A_MonsterRefire` and `DoJump`.
 - `p_enemy.cpp`, `g_doom/a_possessed.cpp`, `g_doom/a_spidermaster.cpp`, `g_strife/a_sentinel.cpp`:
   `NoteBranchCause` before `A_Chase`'s melee and missile states and each refire's see state.
 - `netcommand.cpp`, `packetarchive.cpp`: legacy command and resend accounting.

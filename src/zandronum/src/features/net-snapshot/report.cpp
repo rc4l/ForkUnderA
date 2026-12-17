@@ -1098,16 +1098,17 @@ void zx::netsnapshot::snap_MaybeReport()
 
 	// [Kaori-Chani] The user-variable words the sets carried, by size and by the bytes they cost.
 	{
-		unsigned int sets = 0, largestSent = 0, overBudget = 0, largestSeen = 0;
+		unsigned int sets = 0, largestSent = 0, overBudget = 0, largestSeen = 0, gone = 0;
 		QWORD bytes = 0;
-		UserWordStats(sets, bytes, largestSent, overBudget, true);
+		UserWordStats(sets, bytes, largestSent, overBudget, gone, true);
 		UserWordCaptureStats(largestSeen, true);
 		const double secs = (g_stats.simTics > 0) ? (double)g_stats.simTics / TICRATE : 1.0;
-		if ((sets | largestSeen) != 0)
+		if ((sets | largestSeen | gone) != 0)
 			snap_Say("[snap] user words: largest set %u words held, %u sent (cap %d)"
-				" | %u sets sent with words, %.0f bytes/s of words | %u sent past the budget\n",
+				" | %u sets sent with words, %.0f bytes/s of words | %u sent past the budget"
+				" | %u unsent, their actor gone\n",
 				largestSeen, largestSent, SNAP_PROPS_USERWORDS_MAX, sets, (double)bytes / secs,
-				overBudget);
+				overBudget, gone);
 	}
 
 	{

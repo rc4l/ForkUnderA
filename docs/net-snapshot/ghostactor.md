@@ -198,8 +198,9 @@ On a tier below `fua_csnap_localanim`, the mirror runs its own state machine on 
 advancing by the mirror clock's tics since its last visit, at most 8 for each frame since it, up to
 8 frames, or the client's own tics this frame where more (`ComputeAnimCatchUp`), so a mirror at a
 low frame rate and a FAR mirror the rotor skips still owe every tic (A13), with action functions
-skipped. A ring's advance holds before a frame whose action a mirror runs (`ms_RunsAhead`) on a
-tic past the newest snapshot's, or past a new record's entry, and owes the tics it held (A14).
+skipped. A ring's advance holds before a frame whose action a mirror runs (`ms_RunsAhead`, a
+setter of told user variables among them) on a tic past the newest snapshot's, or past a new
+record's entry, and owes the tics it held (A14).
 The rotor skips a FAR mirror off its phase while it is under 2 tics or 2 frames since its last
 advance (`ComputeFarSkips`): the whole off tic at high rates, and every other frame where frames
 of two tics each hold the tic's parity, which would otherwise lock one phase out.
@@ -395,16 +396,18 @@ tag of no text clearing it, and a set without them gives the class's back; the t
 where its text moved, as each `SetTag` allocates. Told members (`SNAP_PROPS4_MEMBERS`: speed,
 friction, the step and drop-off heights, special and reaction time) replace the mirror's, and a
 member never told keeps the mirror's own, as a legacy client's copy did. Told user-variable words
-(`SNAP_PROPS4_USERWORDS`) are kept by NetID as they came and written by index where
-`UserVarWords` places the mirror's class's, each word a set leaves out back at the class's, as
-such a mirror never steps its own (`MirrorTakesUserVars`); the sink is given the server tic of
-the snapshot that brought them, at which they were true. The rule for a mirror that runs its own
-setters is in `uvreapply_compute`: its runs logged by server tic (`ComputeUvLogAdd`, emptied by
-`ComputeUvLogClear`), a told set's replay of the runs later than its tic (`ComputeUvReplay`), the
-set held while the mirror's clock is short of that tic (`ComputeUvHolds`), and a setter skipped at
-or before it (`ComputeUvRuns`). A told marine sprite (`SNAP_PROPS4_MARINE`) is kept by NetID and
-drawn over the spawn sprite each frame, as `AScriptedMarine::Tick` does. A told exact alpha is kept
-by NetID too, and drawn while the render word's 63rd is the one it rounds to, the 63rd itself
+(`SNAP_PROPS4_USERWORDS`) are kept by NetID with the game tic of the snapshot that brought them,
+at which they were true, a set older than the one kept passed over, and written by index where
+`UserVarWords` places the mirror's class's, each word a set leaves out back at the class's. Such a
+mirror runs its own setters (`MirrorRunsSetter`), so a reader the props haven't reached reads its
+write, and the told set then checks them by the rule in `uvreapply_compute`: the runs logged by
+game tic (`ComputeUvLogAdd`, emptied by `ComputeUvLogClear` for a new mirror), the set held while
+the mirror's clock is short of its tic (`ComputeUvHolds`) and put on before an action at that tic
+runs or as an advance starts past it, its replay of the runs later than its tic
+(`ComputeUvReplay`), and a setter skipped at or before it (`ComputeUvRuns`). A told marine sprite
+(`SNAP_PROPS4_MARINE`) is kept by NetID and drawn over the spawn sprite each frame, as
+`AScriptedMarine::Tick` does. A told exact alpha is kept by
+NetID too, and drawn while the render word's 63rd is the one it rounds to, the 63rd itself
 otherwise ([Told looks](#told-looks)); a told copied sprite is kept likewise, drawn over the state's
 while the pose is in the qstate it names, and before the recorder reads what the mirror draws.
 
@@ -747,6 +750,12 @@ Sounds, spawns and respawns:
 - `MirrorSpawnAction`, with `g_bSnapMirrorSpawns` up while a mirror's spawners run.
 - `MirrorDrawTic`: the server id and tic of the advance step or record set running a mirror's
   action, false outside both.
+- `MirrorWritesUserVar`, `MarkMirrorUserWrite` and `NoteMirrorUserWrite`: a mirror's write of a
+  user variable, from A_SetUserVar's four (`thingdef_codeptr.cpp`) and a `{ }` block's assignment
+  (`blocks.cpp`), skipped at or before the told words' tic, else logged at its run's tic with its
+  re-run (`UvRerunFn`: the setter, or a block's statement that is one assignment in no loop and
+  calling nothing) or, where a draw moved `FRandom::StaticDrawMark` since the mark, its value;
+  the client's `[snap] mirror user writes` line counts them, and the sets that checked them.
 - `RespawnBehindMirror`: an item respawn for a copy behind a mirror. The record draws the item, so
   the copy stays hidden and only its sound and fog are made, at the ghost; true when it answered.
 

@@ -83,10 +83,11 @@ test("script 1 wakes both monsters, and each read logs its first argument", () =
     PCD.PUSHSCRIPTVAR, 0, PCD.PRINTNUMBER, PCD.ENDLOG, PCD.TERMINATE]);
 });
 
-test("the configs are legacy, recorded, then level 3, judged", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3"]);
-  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 3]);
-  assert.deepEqual(CONFIGS.map(isJudged), [false, true]);
+test("the configs are legacy, recorded, then level 3 and level 3 under loss, judged", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3", "snap3loss"]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 3, 3]);
+  assert.deepEqual(CONFIGS.map(isJudged), [false, true, true]);
+  assert.deepEqual(CONFIGS.map((c) => c.loss ?? ""), ["", "", "20"]);
   assert.equal(isJudged(undefined), false);
   assert.equal(isJudged({ serverCvars: { fua_snap_nolegacy: "3" } }), true, "--matrix's string");
   assert.equal(isJudged({ serverCvars: { fua_snap: 0, fua_snap_nolegacy: "3" } }), false,

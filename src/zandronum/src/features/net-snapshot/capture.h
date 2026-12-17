@@ -68,9 +68,13 @@ void NoteUserVarWrite( const AActor *pActor, int source, bool isFloat, double be
 // class's size to its own, for a class whose spawner parameters read one, as props carry them.
 bool UserVarWords( const PClass *pType, unsigned int &first, unsigned int &words );
 
-// [Kaori-Chani] Whether a write to pActor's user variable is left to the props: on a mirror of a
-// class whose words they carry, as a { } block that spawns runs its assignments on it.
-bool MirrorTakesUserVars( const AActor *pActor );
+// [Kaori-Chani] Whether a frame sets a user variable: A_SetUserVar's four, or a { } block that
+// calls one or assigns one.
+bool IsSetterState( const FState *pState );
+
+// [Kaori-Chani] Whether a mirror runs pState's setter: one of a class whose words props carry, as
+// its readers read its write before the told set comes.
+bool MirrorRunsSetter( const AActor *pActor, const FState *pState );
 
 // [Kaori-Chani] AScriptedMarine::SetSprite's new override, which no legacy command sends, held
 // by id for the props until it leaves.
@@ -385,6 +389,8 @@ struct FrameCallReader
 	actionf_p (*running)(const AActor *pActor, actionf_p fallback);
 	// [Kaori-Chani] Whether a block does what a mirror refuses besides its calls.
 	bool (*refuses)(const FState *pState);
+	// [Kaori-Chani] Whether a block assigns a user variable, as a setter a mirror runs.
+	bool (*assigns)(const FState *pState);
 };
 void SetFrameCallReader(const FrameCallReader &reader);
 // [Doruk-Aksoy] The most states one action names that the entry walk follows.

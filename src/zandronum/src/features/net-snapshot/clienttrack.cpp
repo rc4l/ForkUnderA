@@ -559,6 +559,8 @@ static unsigned int g_propsEmitted = 0, g_propsOutOfBytes = 0;
 // [Kaori-Chani] The sets sent with user-variable words, the words' bytes, the most one carried,
 // and the sets sent past the frame's budget as its first.
 static unsigned int g_uvSetsSent = 0, g_uvLargestSent = 0, g_uvOverBudget = 0;
+// [Kaori-Chani] The sets with words left unsent, their actor gone as they were written.
+static unsigned int g_uvGone = 0;
 static QWORD g_uvBytesSent = 0;
 namespace zx { namespace netsnapshot {
 unsigned int g_propsTold = 0;	// sets told to a client, needing no slot
@@ -618,15 +620,16 @@ void zx::netsnapshot::PropWalkStats(unsigned int & sent, unsigned int & cutByBud
 }
 
 void zx::netsnapshot::UserWordStats(unsigned int & sets, QWORD & bytes, unsigned int & largest,
-	unsigned int & overBudget, bool reset)
+	unsigned int & overBudget, unsigned int & gone, bool reset)
 {
 	sets = g_uvSetsSent;
 	bytes = g_uvBytesSent;
 	largest = g_uvLargestSent;
 	overBudget = g_uvOverBudget;
+	gone = g_uvGone;
 	if (reset)
 	{
-		g_uvSetsSent = g_uvLargestSent = g_uvOverBudget = 0;
+		g_uvSetsSent = g_uvLargestSent = g_uvOverBudget = g_uvGone = 0;
 		g_uvBytesSent = 0;
 	}
 }
@@ -1660,13 +1663,16 @@ static unsigned int g_prefixBytes = 0;
 // [Kaori-Chani] A props set's event, sized for its words, which are read from its actor now.
 static TArray<BYTE> s_propBuf;
 
-// [Kaori-Chani] Writes a set into s_propBuf with its words, leaving them out for an actor gone, and
-// gives the bytes and the words' count.
+// [Kaori-Chani] Writes a set into s_propBuf with its words and gives the bytes and the words'
+// count, or 0 for a set whose words went with their actor.
 static unsigned int snapcl_WriteProps(WORD netID, SnapProps & props, unsigned int & words)
 {
 	SnapUserWords w = { NULL, 0 };
+	// [Kaori-Chani] One without them would put the mirror's words back at the class's for its last
+	// moments, so it goes unsent.
+	words = 0;
 	if ((props.flags4 & SNAP_PROPS4_USERWORDS) && (PropUserWords(netID, w) == false))
-		props.flags4 &= (BYTE)~SNAP_PROPS4_USERWORDS;
+		return 0;
 	words = (props.flags4 & SNAP_PROPS4_USERWORDS) ? w.count : 0u;
 	s_propBuf.Resize(SNAP_MAX_EVENT_BYTES + 6 * w.count);
 	return WritePropsBody(&s_propBuf[0], props, &w);
@@ -2409,6 +2415,13 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				continue;
 			unsigned int words = 0;
 			const unsigned int n = snapcl_WriteProps(netID, props, words);
+			// [Kaori-Chani] A set its actor left with its words is passed over as sent, counted.
+			if (n == 0)
+			{
+				cl.propSentGen[slot] = gen;
+				++g_uvGone;
+				continue;
+			}
 			// [Kaori-Chani] A set its words widen past the frame waits in its place for the next.
 			if (snapcl_PropsWait(n, budgetBytes))
 			{
@@ -2459,6 +2472,13 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				continue;
 			unsigned int words = 0;
 			const unsigned int n = snapcl_WriteProps(id, tell, words);
+			// [Kaori-Chani] As the slots' walk, one its actor left is passed over as told.
+			if (n == 0)
+			{
+				cl.propsTold[id] = 1;
+				++g_uvGone;
+				continue;
+			}
 			// [Kaori-Chani] As the slots' walk, a set past the frame waits in its place.
 			if (snapcl_PropsWait(n, budgetBytes))
 			{

@@ -7364,13 +7364,24 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetSpecial)
 //
 //===========================================================================
 
-template <class T>
-static void SetUserVarFrom(AActor *self, int paramIndex, FName varname, bool array, int pos, T value)
+// [Kaori-Chani] features/net-snapshot: the four setters, for a mirror's run again of one.
+void AFP_A_SetUserVar(AActor *, AActor *, FState *, int, StateCallData *);
+void AFP_A_SetUserVarFloat(AActor *, AActor *, FState *, int, StateCallData *);
+void AFP_A_SetUserArray(AActor *, AActor *, FState *, int, StateCallData *);
+void AFP_A_SetUserArrayFloat(AActor *, AActor *, FState *, int, StateCallData *);
+static const actionf_p g_uvSetters[4] = { AFP_A_SetUserVar, AFP_A_SetUserVarFloat,
+	AFP_A_SetUserArray, AFP_A_SetUserArrayFloat };
+
+// [Kaori-Chani] One of them run again on a mirror, its parameters worked out over later words.
+static void ReRunSetter(AActor *self, const void *what, int index)
 {
-	// [Kaori-Chani] features/net-snapshot: a mirror whose class's user variables props carry holds
-	// what it was told, though a { } block that spawns runs this on it.
-	if (zx::netsnapshot::MirrorTakesUserVars(self))
-		return;
+	(*static_cast<const actionf_p *>(what))(self, self, NULL, index, NULL);
+}
+
+template <class T>
+static void SetUserVarFrom(AActor *self, int paramIndex, int which, FName varname, bool array,
+	int pos, T value)
+{
 	const zx::decorateuzdoom::UserVarSlot slot = zx::decorateuzdoom::FindUserVar(self, varname,
 		array ? zx::decorateuzdoom::kUserVarArray : zx::decorateuzdoom::kUserVarScalar, pos);
 	if (slot.miss != zx::decorateuzdoom::kUserVarFound)
@@ -7386,11 +7397,18 @@ static void SetUserVarFrom(AActor *self, int paramIndex, FName varname, bool arr
 			call != NULL ? call->ScriptPosition.FileName.GetChars() : NULL, call != NULL ? call->ScriptPosition.ScriptLine : 0).c_str());
 		return;
 	}
+	// [Kaori-Chani] features/net-snapshot: a mirror's write at or before its told words' tic is
+	// theirs already.
+	if (zx::netsnapshot::MirrorWritesUserVar(self) == false)
+		return;
 	// [Kaori-Chani] The user-variable census counts the write, an action's, from the value before.
 	const double before = zx::decorateuzdoom::LoadUserVar(slot);
 	zx::decorateuzdoom::StoreUserVar(slot, value);
 	zx::netsnapshot::NoteUserVarWrite(self, SNAPUV_ACTION, slot.isFloat, before,
 		zx::decorateuzdoom::LoadUserVar(slot));
+	// [Kaori-Chani] A mirror's, logged to go again over a later told set.
+	zx::netsnapshot::NoteMirrorUserWrite(self, slot.address, slot.isFloat ? 8u : 4u, ReRunSetter,
+		&g_uvSetters[which], paramIndex);
 }
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetUserVar)
@@ -7398,7 +7416,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetUserVar)
 	ACTION_PARAM_START(2);
 	ACTION_PARAM_NAME(varname, 0);
 	ACTION_PARAM_INT(value, 1);
-	SetUserVarFrom(self, ParameterIndex, varname, false, 0, value);
+	SetUserVarFrom(self, ParameterIndex, 0, varname, false, 0, value);
 }
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetUserVarFloat)
@@ -7406,7 +7424,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetUserVarFloat)
 	ACTION_PARAM_START(2);
 	ACTION_PARAM_NAME(varname, 0);
 	ACTION_PARAM_DOUBLE(value, 1);
-	SetUserVarFrom(self, ParameterIndex, varname, false, 0, value);
+	SetUserVarFrom(self, ParameterIndex, 1, varname, false, 0, value);
 }
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetUserArray)
@@ -7415,7 +7433,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetUserArray)
 	ACTION_PARAM_NAME(varname, 0);
 	ACTION_PARAM_INT(pos, 1);
 	ACTION_PARAM_INT(value, 2);
-	SetUserVarFrom(self, ParameterIndex, varname, true, pos, value);
+	SetUserVarFrom(self, ParameterIndex, 2, varname, true, pos, value);
 }
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetUserArrayFloat)
@@ -7424,7 +7442,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetUserArrayFloat)
 	ACTION_PARAM_NAME(varname, 0);
 	ACTION_PARAM_INT(pos, 1);
 	ACTION_PARAM_DOUBLE(value, 2);
-	SetUserVarFrom(self, ParameterIndex, varname, true, pos, value);
+	SetUserVarFrom(self, ParameterIndex, 3, varname, true, pos, value);
 }
 
 //===========================================================================
