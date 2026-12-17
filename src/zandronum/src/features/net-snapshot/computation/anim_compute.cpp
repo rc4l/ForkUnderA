@@ -81,6 +81,11 @@ int zx::netsnapshot::ComputeMsDepartureCut(int departure, int floorTic, int head
 	return (cut < headTics) ? cut : headTics - 1;
 }
 
+int zx::netsnapshot::ComputeMsToldFloor(int floorTic, bool bTold, int toldTic)
+{
+	return bTold ? toldTic : floorTic;
+}
+
 int zx::netsnapshot::ComputeMsSpawnReplay(bool fresh, int spawnAgeTics, int frameTics)
 {
 	const int replay = spawnAgeTics - frameTics;

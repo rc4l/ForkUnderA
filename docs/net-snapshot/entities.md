@@ -241,6 +241,8 @@ Ghost lookups:
 - `GhostStateHistory`: a present ghost's last records' states, newest first, each with the game
   tic it was captured on, which a death chain's set floors its head by
   ([ghostactor.md](ghostactor.md)).
+- `GhostHeadEntry`: the chain head a present ghost's newest APPEAR or branch event told, and the
+  server tic it was entered on, as an entry's is the tic before its appearTic (v45).
 - `GhostPathAt`: a present ghost's place on its recorded path on a record tic, where a mirror's
   step runs its actions ([ghostactor.md](ghostactor.md), c44d16).
 - `GhostTarget`, `GhostTargetResolved`: a monster's target as its TARGET group last carried it,

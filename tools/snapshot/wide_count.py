@@ -23,9 +23,9 @@ from collections import defaultdict
 
 import snap_payload
 from snap_payload import (G_POS, G_POSZ, DELTA, FRAME, RESET, MIRROR, MAP, EV_MOVER,
-                          EV_BRANCH, EV_BRANCHAGED, EV_LOCAL)
+                          EV_BRANCH, EV_BRANCHAGED, EV_BRANCHHEAD, EV_LOCAL)
 
-CSNAP_EXPECT = (14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28)
+CSNAP_EXPECT = (14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29)
 
 
 def count(path):
@@ -72,7 +72,7 @@ def count(path):
                 f[1] += 1
                 if rec.kind == 'event':
                     et = rec.evtype & 0x1F
-                    if et in (EV_BRANCH, EV_BRANCHAGED, EV_LOCAL):
+                    if et in (EV_BRANCH, EV_BRANCHAGED, EV_BRANCHHEAD, EV_LOCAL):
                         f[5 if et == EV_LOCAL else 4] += 1
                         f[7] += nx + ny
                         f[8] += nx + ny + nz

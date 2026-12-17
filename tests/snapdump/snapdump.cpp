@@ -205,6 +205,7 @@ static void dump_Event(const SnapFrame& f, BYTE type, const BYTE* p,
 	{
 	case SNAPEV_BRANCH:
 	case SNAPEV_BRANCHAGED:
+	case SNAPEV_BRANCHHEAD:
 	{
 		SnapEntityState e;
 		memset(&e, 0, sizeof(e));
@@ -213,8 +214,12 @@ static void dump_Event(const SnapFrame& f, BYTE type, const BYTE* p,
 			(unsigned int)tic, (unsigned int)e.qstate, (unsigned int)e.qtics,
 			dump_Units(e.qx), dump_Units(e.qy), dump_Units(e.qz));
 		// [Kaori-Chani] A late one's age, in tics before its tic (v43).
-		if (type == SNAPEV_BRANCHAGED)
+		if (type != SNAPEV_BRANCH)
 			fprintf(g_out, " age=%u", (unsigned int)e.appearAge);
+		// [Kaori-Chani] And one past its chain's head, the head's qstate and age (v45).
+		if (type == SNAPEV_BRANCHHEAD)
+			fprintf(g_out, " head=%u headage=%u", (unsigned int)e.headQState,
+				(unsigned int)e.headAge);
 		break;
 	}
 	case SNAPEV_PROPS:
@@ -454,6 +459,18 @@ static void dump_Walk(const SnapFrame& f, const BYTE* pData, unsigned int size,
 		else
 		{
 			++g_totals.updates;
+		}
+		// [Kaori-Chani] A dying actor's chain head, its qstate and age in tics (v45).
+		if ((fullMask & SNAPGRP_HEAD) != 0)
+		{
+			if (off + SNAP_RECORD_HEAD_BYTES > size)
+			{
+				fprintf(g_out, "\n");
+				return dump_Error("head", off);
+			}
+			fprintf(g_out, " head=%u headage=%u", (unsigned int)Read16(pData + off),
+				(unsigned int)pData[off + 2]);
+			off += SNAP_RECORD_HEAD_BYTES;
 		}
 
 		unsigned int need = 0;

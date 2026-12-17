@@ -206,6 +206,7 @@ static void fuzz_Event(BYTE type, const BYTE* p, unsigned int n, unsigned int ve
 		return;
 	case SNAPEV_BRANCH:
 	case SNAPEV_BRANCHAGED:
+	case SNAPEV_BRANCHHEAD:
 		++g_reach[R_BRANCH];
 		fuzz_Read<FuzzEvent>("branch", p, n, [&](const BYTE* q, FuzzEvent& o)
 			{ o.tic = ReadEvent(q, g_frame, type, o.e); });
@@ -297,6 +298,13 @@ static void fuzz_Walk(const BYTE* pData, unsigned int size, unsigned int version
 					return;
 				off += SNAP_ENTER_SPAWNAGE_BYTES;
 			}
+		}
+		// [Kaori-Chani] A head, which ApplyDelta refuses off an APPEAR (v45).
+		if (fullMask & SNAPGRP_HEAD)
+		{
+			if (((mask & SNAPGRP_APPEAR) == 0) || (off + SNAP_RECORD_HEAD_BYTES > size))
+				return;
+			off += SNAP_RECORD_HEAD_BYTES;
 		}
 		unsigned int need = 0;
 		if (!GroupBytesRead(g_frame, mask, pData + off, size - off, need))

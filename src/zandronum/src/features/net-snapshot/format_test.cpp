@@ -889,7 +889,7 @@ TEST(SnapshotFormat, TheRecordSizeConstantsAgreeWithTheFrames)
 	{
 		const unsigned int worst = SNAP_IDGAP_MAXBYTES
 			+ RecordMaskBytes((DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER)) + 2 + 2
-			+ SNAP_ENTER_VELFRAC_BYTES + SNAP_ENTER_SPAWNAGE_BYTES
+			+ SNAP_ENTER_VELFRAC_BYTES + SNAP_ENTER_SPAWNAGE_BYTES + SNAP_RECORD_HEAD_BYTES
 			+ GroupBytes(FORMATTEST_FRAMES[fi], SNAPGRP_ALL);
 		EXPECT_LE(worst, (unsigned int)SNAP_MAX_RECORD_BYTES) << "frame " << fi;
 		EXPECT_EQ(RecordBytesMax(FORMATTEST_FRAMES[fi]), worst) << "frame " << fi;
@@ -1570,6 +1570,8 @@ TEST(SnapshotFormat, ARecordsExactSizeIsWhatTheWriterWrites)
 	e.fadeTic = 1000;
 	e.fadeAlpha = 0x8000;
 	e.spawnAge = 9;
+	e.headQState = 0x0123;
+	e.headAge = 7;
 	const DWORD masks[] = { (DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER), SNAPGRP_POS, 0,
 		(DWORD)(SNAPGRP_FLAGS | SNAPGRP_VELMISC), (DWORD)(SNAPGRP_FLAGS | SNAPGRP_SIZE),
 		(DWORD)(SNAPGRP_SIZE | SNAPGRP_FLOORCLIP), (DWORD)(SNAPGRP_ENTER | SNAPGRP_VELMISC),
@@ -1590,7 +1592,7 @@ TEST(SnapshotFormat, ARecordsExactSizeIsWhatTheWriterWrites)
 	EXPECT_EQ((unsigned int)SNAP_MAX_RECORD_BYTES_NARROW - SNAP_IDGAP_MAXBYTES,
 		RecordBodyBytes(f, (DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER), e, 1, &frac))
 		<< "every flag word set, a wide APPEAR, HEALTH and TID, SIZE, FLOORCLIP, TARGET, FADE, "
-		"the velocity remainders and the spawn age: the worst case";
+		"the velocity remainders, the spawn age and the head: the worst case";
 }
 
 // [Kaori-Chani] Map units as a fixed_t, whose constructor takes the raw value.
@@ -4023,4 +4025,70 @@ TEST(SnapshotFormat, ALateBranchEventCarriesItsAgeAndAnOnTimeOneNoByte)
 	EXPECT_EQ(6, (int)r.qtics);
 	EXPECT_TRUE(EventIsBranch(SNAPEV_BRANCHAGED));
 	EXPECT_FALSE(EventIsBranch(SNAPEV_LOCAL));
+}
+
+// [Kaori-Chani] A dying actor's APPEAR carries its chain head in the third mask byte's bit 3, the
+// qstate and age after the mask, which no other record and no stream before v45 carries.
+TEST(SnapshotFormat, ADyingActorsAppearCarriesItsHeadAndNoOtherRecordDoes)
+{
+	const SnapFrame& f = FORMATTEST_NARROW;
+	SnapEntityState e;
+	memset(&e, 0, sizeof(e));
+	e.qstate = 21;
+	e.qtics = 3;
+	e.headQState = 17;
+	e.headAge = 5;
+	BYTE rec[SNAP_MAX_RECORD_BYTES];
+	const DWORD mask = SNAPGRP_POS | SNAPGRP_APPEAR;
+	const unsigned int n = WriteRecordBody(rec, f, mask, 0, e);
+	EXPECT_EQ(RecordBodyBytes(f, mask, e, 0), n);
+	EXPECT_EQ(3 + SNAP_RECORD_HEAD_BYTES + GroupBytesFor(f, mask, e), n);
+	DWORD got = 0;
+	ASSERT_EQ(2, ReadRecordMask(rec[0], rec + 1, n - 1, ZSNAP_VERSION, got));
+	EXPECT_EQ((DWORD)SNAPGRP_HEAD, got & SNAPGRP_HEAD);
+	EXPECT_EQ(17, (int)Read16(rec + 3));
+	EXPECT_EQ(5, (int)rec[5]);
+	EXPECT_TRUE(CarriesHead(mask, e));
+	EXPECT_EQ(SNAPMASK_UNKNOWN, ReadRecordMask(rec[0], rec + 1, n - 1, ZSNAP_VERSION_HEAD - 1,
+		got)) << "no older writer set it";
+	const unsigned int m = WriteRecordBody(rec, f, SNAPGRP_POS, 0, e);
+	EXPECT_EQ(1 + GroupBytesFor(f, SNAPGRP_POS, e), m) << "off an APPEAR, none";
+	EXPECT_FALSE(CarriesHead(SNAPGRP_POS, e));
+	e.headAge = 0;
+	EXPECT_EQ(1 + GroupBytesFor(f, mask, e), WriteRecordBody(rec, f, mask, 0, e))
+		<< "on time or on the head, none";
+}
+
+// [Kaori-Chani] A branch past its chain's head goes as SNAPEV_BRANCHHEAD, an age byte after the tic
+// and the head last, and every other branch reads back none (v45).
+TEST(SnapshotFormat, ABranchPastItsHeadCarriesTheHeadLast)
+{
+	const SnapFrame& f = FORMATTEST_NARROW;
+	SnapEntityState e, r;
+	memset(&e, 0, sizeof(e));
+	e.qstate = 21;
+	e.qtics = 2;
+	e.headQState = 17;
+	e.headAge = 6;
+	BYTE buf[SNAP_MAX_EVENT_BYTES];
+	EXPECT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + SNAP_EVBYTES_BRANCHHEAD),
+		WriteEventBody(buf, f, SNAPEV_BRANCH, e, 560));
+	EXPECT_EQ(SNAPGRP_EVENT | SNAPEV_BRANCHHEAD, (int)buf[0]);
+	EXPECT_EQ((unsigned int)SNAP_EVBYTES_BRANCHHEAD, EventBytes(f, buf[0]));
+	memset(&r, 0, sizeof(r));
+	EXPECT_EQ(560, (int)ReadEvent(buf + SNAP_EVENT_MASK_BYTES, f, buf[0], r));
+	EXPECT_EQ(0, (int)r.appearAge) << "on time, its age byte 0";
+	EXPECT_EQ(21, (int)r.qstate);
+	EXPECT_EQ(2, (int)r.qtics);
+	EXPECT_EQ(17, (int)r.headQState);
+	EXPECT_EQ(6, (int)r.headAge);
+	EXPECT_TRUE(EventIsBranch(SNAPEV_BRANCHHEAD));
+	e.headAge = 0;
+	e.appearAge = 3;
+	WriteEventBody(buf, f, SNAPEV_BRANCH, e, 561);
+	EXPECT_EQ(SNAPGRP_EVENT | SNAPEV_BRANCHAGED, (int)buf[0]);
+	memset(&r, 0xFF, sizeof(r));
+	ReadEvent(buf + SNAP_EVENT_MASK_BYTES, f, buf[0], r);
+	EXPECT_EQ(0, (int)r.headAge);
+	EXPECT_EQ(SNAP_STATE_UNKNOWN, (int)r.headQState);
 }

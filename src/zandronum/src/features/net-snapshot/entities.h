@@ -225,8 +225,12 @@ bool GhostDebug(unsigned int id, SnapGhostDebug& out);
 bool GhostPosition(unsigned int id, fixed_t& x, fixed_t& y, fixed_t& z);
 
 // [Kaori-Chani] A present ghost's last records' states, newest first, each with the game tic it was
-// captured on, up to max; 0 for a ghost not present (c44d11).
+// captured on, up to max, each its record's, not an event's; 0 for a ghost not present (c44d13b).
 unsigned int GhostStateHistory(unsigned int id, WORD* stateIdx, int* gameTic, unsigned int max);
+
+// [Kaori-Chani] The chain head a present ghost's newest record or branch event told, and the server
+// tic it was entered on; false for none (c44d15).
+bool GhostHeadEntry(unsigned int id, WORD& stateIdx, int& entryTic);
 
 // [Kaori-Chani] A present ghost's place on its recorded path on record tic `tic`, false for none
 // (ComputeGhostPathAt, c44d16).

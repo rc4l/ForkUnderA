@@ -44,6 +44,14 @@ bool ComputeNotedSince(bool bNoted, int notedTic, int lastTic);
 // on, where it first ticked as a fresh thinker, else the capture's own (c44d14).
 int ComputeNotedSpawnTic(bool bNoted, int notedTic, int now);
 
+// [Kaori-Chani] The tics past its spawn's or branch's tic a capture still sends a chain head's
+// age, a second, as the spawn age's horizon (c44d15).
+static const int SNAP_HEAD_HORIZON = 35;
+
+// [Kaori-Chani] The age a capture sends for a dying actor's chain head, noted on `headTic` and left
+// for a later state, else 0, sending none: on time, past the horizon or still held (c44d15).
+int ComputeHeadAge(bool bDying, bool bNoted, bool bOnHead, int headTic, int now);
+
 }} // namespace zx::netsnapshot
 
 #endif // __SNAP_ENTRYAGE_COMPUTE_H__

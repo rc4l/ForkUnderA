@@ -210,6 +210,8 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
   away; a note is compared by actor and state, never dereferenced. The branch detector reads it
   too: a note since its last capture, on the state held then and now, is a re-entry
   (`ComputeNotedSince`).
+  A state its last note's chain doesn't reach through zero-tic states is a branch's, noted as
+  the actor's chain head and its tic until its next spawn (c44d15).
 - `NoteDeathEntry`: on the server, the death entry `P_ExplodeMissile` takes for a missile
   (`ComputeDeathEntry`: Death, Death.Extreme, Crash or the burrow's dead end), kept by id with the
   actor, so a later occupant reads none; the capture puts it in a non-player's misc bits 13-14.
@@ -224,6 +226,8 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
   several: where `NoteStateEntry` noted the actor in the state it holds, the age is the note's
   (`ComputeStampedAge`, `ComputeNotedAge`), and the spawn tic its spawn's note's
   (`ComputeNotedSpawnTic`).
+  A dying actor's head, a missile's death or a corpse's, it stamps once the actor has left it,
+  as the head's qstate and age, within a second (`ComputeHeadAge`, v45).
   The capture sets a non-player's `SNAPMISC_RIDDEN` from its `StuckCount`.
 - `SuppressesLegacySprite`: `SERVERCOMMANDS_SetThingSpriteFrame`'s test, the same answer; a send
   to everyone marks a non-player's id at any level, since a level-2 mirror draws from its state too.

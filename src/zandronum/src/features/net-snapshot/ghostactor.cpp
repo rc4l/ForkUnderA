@@ -4334,16 +4334,29 @@ static FState* ms_DeathEntry(AActor* pActor, FState* pState)
 	return (entry >= 0) ? pEntries[entry] : pState;
 }
 
-// [Kaori-Chani] The death entry, the told one or Death, Death.Extreme or Crash, whose timed chain
-// reaches pState in chainTics, NULL where none does or the mirror is on it (c44d7).
+// [Kaori-Chani] The chain head the wire told for a dying mirror, and the server tic it was entered
+// on, NULL for none (c44d15).
+static FState* ms_WireHead(const AActor* pActor, int& entryTic)
+{
+	const unsigned int* const pId = g_mirrorIdOf.CheckKey(pActor);
+	WORD idx = SNAP_STATE_UNKNOWN;
+	if ((pId == NULL) || (GhostHeadEntry(*pId, idx, entryTic) == false))
+		return NULL;
+	return ghost_StateFromIndex(pActor, idx);
+}
+
+// [Kaori-Chani] The death entry, the wire's head (c44d15), the told one or Death, Death.Extreme or
+// Crash, whose timed chain reaches pState in chainTics, NULL where none does or the mirror's on it.
 static FState* ms_ChainHead(AActor* pActor, FState* pState, int& chainTics)
 {
 	chainTics = 0;
 	if ((pActor->state == NULL) || (pState == NULL))
 		return NULL;
-	FState* const pHeads[4] = { ms_ToldEntry(pActor), pActor->FindState(NAME_Death),
-		pActor->FindState(NAME_Death, NAME_Extreme), pActor->FindState(NAME_Crash) };
-	for (int k = 0; k < 4; ++k)
+	int toldTic = 0;
+	FState* const pHeads[5] = { ms_WireHead(pActor, toldTic), ms_ToldEntry(pActor),
+		pActor->FindState(NAME_Death), pActor->FindState(NAME_Death, NAME_Extreme),
+		pActor->FindState(NAME_Crash) };
+	for (int k = 0; k < 5; ++k)
 	{
 		const int tics = (pHeads[k] != NULL)
 			? ComputeMsChainTics(pHeads[k], pState, pActor->state, MsWalkOps()) : -1;
@@ -4372,10 +4385,15 @@ static bool ms_OnChain(const FState* pHead, const FState* pWire, const FState* p
 }
 
 // [Kaori-Chani] The tics a jump cuts pHead's stay by, departing no earlier than the newest record
-// that showed the actor off the chain to pWire, which a walk back by its full stay passes (c44d11).
+// that showed the actor off the chain to pWire, which a walk back by its full stay passes (c44d11),
+// or on the tic the wire told it entered pHead, whether told in *pTold (c44d15).
 static int ms_DepartureCut(const AActor* pActor, const FState* pHead, const FState* pWire,
-	int departure)
+	int departure, bool* pTold = NULL)
 {
+	int toldTic = 0;
+	const bool bTold = (pHead != NULL) && (ms_WireHead(pActor, toldTic) == pHead);
+	if (pTold != NULL)
+		*pTold = bTold;
 	const unsigned int* const pId = g_mirrorIdOf.CheckKey(pActor);
 	if ((pHead == NULL) || (pId == NULL))
 		return 0;
@@ -4388,7 +4406,8 @@ static int ms_DepartureCut(const AActor* pActor, const FState* pHead, const FSta
 		const FState* const p = ghost_StateFromIndex(pActor, idx[k]);
 		bElsewhere[k] = (p != NULL) && (ms_OnChain(pHead, pWire, p) == false);
 	}
-	return ComputeMsDepartureCut(departure, ComputeMsElsewhereTic(bElsewhere, tics, n),
+	return ComputeMsDepartureCut(departure,
+		ComputeMsToldFloor(ComputeMsElsewhereTic(bElsewhere, tics, n), bTold, toldTic),
 		ms_Shortest(pHead));
 }
 
@@ -4719,11 +4738,15 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 	int chainTics = 0;
 	FState* const pHead = (verdict == MS_JUMP) ? ms_ChainHead(pActor, pState, chainTics) : NULL;
 	// [Kaori-Chani] No earlier than the newest record that showed it off the chain (c44d11).
+	bool bTold = false;
 	const int cut = ms_DepartureCut(pActor, pHead, pState,
-		ComputeMsDepartureTic(entryTic, chainTics));
+		ComputeMsDepartureTic(entryTic, chainTics), &bTold);
 	const unsigned int* const pCutId = g_mirrorIdOf.CheckKey(pActor);
 	if ((cut > 0) && (pCutId != NULL))
 		ms_JumpLog(*pCutId, "departure cut", cut);
+	// [Kaori-Chani] And the head's tic where the wire told it (c44d15).
+	if (bTold && (pCutId != NULL))
+		ms_JumpLog(*pCutId, "departure told", ComputeMsDepartureTic(entryTic, chainTics) + cut);
 	const int setTic = ComputeMsDepartureTic(entryTic, chainTics) + cut;
 	const unsigned int setAge = ageTics + (unsigned int)(chainTics - cut);
 	g_msSetOwed = bRuns ? (int)MIN<unsigned int>(setAge, MS_MAXOWED) : -1;

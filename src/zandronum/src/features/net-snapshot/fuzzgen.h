@@ -195,6 +195,8 @@ static SNAP_FUZZ_NOINLINE SnapFuzzSeed FuzzSeedPayload(SnapFuzzRng& r,
 			// [Kaori-Chani] Ages as a server stamps them, about half on time (v42).
 			e.appearAge = (FuzzRand(r) & 1) ? (BYTE)(FuzzRand(r) & SNAP_APPEAR_AGE_MASK) : 0;
 			e.spawnAge = (FuzzRand(r) & 1) ? (BYTE)FuzzRand(r) : 0;
+			// [Kaori-Chani] A head on about half, which only an APPEAR carries (v45).
+			e.headAge = (FuzzRand(r) & 1) ? e.headAge : (BYTE)0;
 			const DWORD groups = (FuzzRand(r) & SNAPGRP_GROUPMASK) | SNAPGRP_POS;
 			const bool bEnter = (kind <= 1);
 			const WORD target = (bEnter && (kind == 0)) ? (WORD)(1 + FuzzRand(r) % 4000) : 0;
@@ -205,9 +207,11 @@ static SNAP_FUZZ_NOINLINE SnapFuzzSeed FuzzSeedPayload(SnapFuzzRng& r,
 			const SnapVelFrac* const pFrac = (bEnter && (FuzzRand(r) & 1)) ? &frac : NULL;
 			n = WriteRecordBody(rec, f, mask,
 				(WORD)(FuzzRand(r) & SNAP_CLASS_MASK), e, NULL, target, &fw, pFrac);
-			// [Kaori-Chani] The remainders' bytes and the spawn age's, which the groups follow.
+			// [Kaori-Chani] The remainders' bytes, the spawn age's and the head's, which the groups
+			// follow.
 			const unsigned int vf = (CarriesVelFrac(mask, pFrac) ? SNAP_ENTER_VELFRAC_BYTES : 0)
-				+ (CarriesSpawnAge(mask, e) ? SNAP_ENTER_SPAWNAGE_BYTES : 0);
+				+ (CarriesSpawnAge(mask, e) ? SNAP_ENTER_SPAWNAGE_BYTES : 0)
+				+ (CarriesHead(mask, e) ? SNAP_RECORD_HEAD_BYTES : 0);
 			// [Kaori-Chani] The mask's bytes, an enter's second and third among them, then the
 			// classId's target bit and APPEAR's wide flag past them.
 			const unsigned int mb = RecordMaskBytes(mask);
@@ -252,8 +256,9 @@ static SNAP_FUZZ_NOINLINE SnapFuzzSeed FuzzSeedPayload(SnapFuzzRng& r,
 		{
 			SnapEntityState e;
 			FuzzFill(r, &e, sizeof(e));
-			// [Kaori-Chani] About half on time, the rest aged (v43).
+			// [Kaori-Chani] About half on time, the rest aged (v43), and half past a head (v45).
 			e.appearAge = (FuzzRand(r) & 1) ? e.appearAge : (BYTE)0;
+			e.headAge = (FuzzRand(r) & 1) ? e.headAge : (BYTE)0;
 			n = WriteEventBody(rec, f, SNAPEV_BRANCH, e, FuzzRand(r));
 		}
 		else if (kind == 6)

@@ -9,7 +9,8 @@ import { TRACER, SMOKE, SMOKE_LIFE, MAP_SPOT, SPOT_TID, SPOT_X, LANES, WALL_X, S
   clientFaults, lanesText, clientNames, isJudged, JUMPLOG, jumpLines, tracerGates, usualStep,
   tracerClockText, tracerRowsText, STALL_MS, READ_TICS, recordVerdicts, onceRuns, stampFaults,
   stampText, DEATH_SLACK, drawSteps, walkFaults,
-  faultsText, replayFaults } from "../scenarios/nettracersmoke.mjs";
+  faultsText, deathSets, floorFaults, replayFaults, headFaults }
+  from "../scenarios/nettracersmoke.mjs";
 
 // [Kaori-Chani] A machine's smoke with the given puffs' x by lane, the rest empty.
 const smokeOf = (byLane, extra = {}) => ({ xs: Array.from({ length: LANES },
@@ -245,6 +246,29 @@ test("a flight gate run past the death's head its frame's verdict sets is a faul
   assert.deepEqual(walkFaults([g(541), v(3), set(542)]), [], "a gate before the head");
 });
 
+test("a death's set is its verdict's head run, in its frame, before the id's next verdict", () => {
+  const v = (state, gametic = 650) => ({ kind: "verdict", id: 106, gametic, verdict: "jump",
+    state, age: 0, newest: 652 });
+  const run = (state, clock, gametic = 650) => ({ kind: "once", id: 106, gametic, state, clock });
+  const steps = [v(1), run(2, 645), v(3), run(3, 650), run(2, 645), v(4, 651), run(2, 646, 651)];
+  assert.deepEqual(deathSets(steps), [{ k: 2, s: steps[2], set: steps[4] },
+    { k: 5, s: steps[5], set: steps[6] }]);
+  assert.deepEqual(deathSets([v(3), run(2, 645, 651)]), [], "another frame's run");
+  assert.deepEqual(deathSets([v(3), v(3), run(2, 645)]).map((d) => d.k), [1]);
+});
+
+test("a death's head set before its newest flight record's tic is under the floor", () => {
+  const v = (state, newest, gametic = 650) => ({ kind: "verdict", id: 106, gametic,
+    verdict: state < 2 ? "walked" : "jump", state, age: 0, newest });
+  const set = (clock) => ({ kind: "once", id: 106, gametic: 650, state: 2, clock });
+  assert.deepEqual(floorFaults([v(0, 639), v(1, 647), v(3, 654), set(645)]),
+    ["id 106 head at 645 under its flight record at 647"], "snap3 run 3's id 106");
+  assert.deepEqual(floorFaults([v(1, 647), v(3, 654), set(647)]), [], "on the floor");
+  assert.deepEqual(floorFaults([v(3, 654), set(640)]), [], "no flight record");
+  assert.deepEqual(floorFaults([{ ...v(1, 647), id: 107 }, v(3, 654), set(640)]), [],
+    "another id's flight");
+});
+
 test("a spawn replay's flight runs off the server's gates or states are faults", () => {
   const gates = [351, 353, 355, 357].map((tic) => ({ id: 106, tic }));
   const rep = (id = 106) => ({ kind: "replay", id, gametic: 440, tics: 7 });
@@ -260,6 +284,22 @@ test("a spawn replay's flight runs off the server's gates or states are faults",
   assert.deepEqual(replayFaults([rep(), run(1, 352, 441)], gates), [], "another frame's run");
   assert.deepEqual(replayFaults([rep(), run(2, 352)], gates), [], "a death's run");
   assert.deepEqual(replayFaults([rep(105), run(1, 352)], gates), [], "an id never gated");
+});
+
+test("a death's head set off the tics past its server's last gate is a fault", () => {
+  const gates = [541, 543, 545].map((tic) => ({ id: 106, tic }));
+  const v = (id = 106) => ({ kind: "verdict", id, gametic: 560, verdict: "jump", state: 3, age: 2,
+    newest: 552 });
+  const set = (clock, id = 106) => ({ kind: "once", id, gametic: 560, state: 2, clock });
+  assert.deepEqual(headFaults([v(), set(543)], gates),
+    ["id 106 head at 543, the server's last gate 545"], "stall run 1's id 106");
+  assert.deepEqual(headFaults([v(), set(545)], gates),
+    ["id 106 head at 545, the server's last gate 545"], "on the gate");
+  assert.deepEqual(headFaults([v(), set(546)], gates), [], "a tic past");
+  assert.deepEqual(headFaults([v(), set(545 + DEATH_SLACK)], gates), [], "at the slack");
+  assert.deepEqual(headFaults([v(), set(546 + DEATH_SLACK)], gates),
+    [`id 106 head at ${546 + DEATH_SLACK}, the server's last gate 545`], "past it");
+  assert.deepEqual(headFaults([v(105), set(540, 105)], gates), [], "an id never gated");
 });
 
 test("a client's faults of a kind read as one line, its first three named", () => {

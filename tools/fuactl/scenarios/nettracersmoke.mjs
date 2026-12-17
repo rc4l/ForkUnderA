@@ -329,24 +329,45 @@ export function drawSteps(text) {
   return steps;
 }
 
+// [Kaori-Chani] Each verdict setting a mirror's death's head, its index in the steps and the run
+// that set the head, before the id's next verdict and in the same frame (c44d13b).
+export function deathSets(steps) {
+  const sets = [];
+  steps.forEach((s, k) => {
+    if (s.kind !== "verdict" || s.state < DEATH_HEAD) return;
+    const next = steps.findIndex((x, j) => j > k && x.kind === "verdict" && x.id === s.id);
+    const set = steps.slice(k + 1, next < 0 ? steps.length : next).find((x) => x.kind === "once"
+      && x.id === s.id && x.gametic === s.gametic && x.state === DEATH_HEAD);
+    if (set) sets.push({ k, s, set });
+  });
+  return sets;
+}
+
 // [Kaori-Chani] Each flight gate a mirror ran, since its last verdict, in the frame of a verdict
 // setting its death's head, at or past the tic it sets the head on, which the server had left
 // flight by: a death record's walk run on past its head (c44d13).
 export function walkFaults(steps) {
   const faults = [];
-  steps.forEach((s, k) => {
-    if (s.kind !== "verdict" || s.state < DEATH_HEAD) return;
-    const mine = (x) => x.id === s.id && x.gametic === s.gametic;
-    const next = steps.findIndex((x, j) => j > k && x.kind === "verdict" && x.id === s.id);
-    const set = steps.slice(k + 1, next < 0 ? steps.length : next)
-      .find((x) => x.kind === "once" && mine(x) && x.state === DEATH_HEAD);
-    if (!set) return;
+  for (const { k, s, set } of deathSets(steps)) {
     const from = steps.findLastIndex((x, j) => j < k && x.kind === "verdict" && x.id === s.id);
     for (const g of steps.slice(from + 1, k))
-      if (g.kind === "gate" && mine(g) && g.tic >= set.clock)
+      if (g.kind === "gate" && g.id === s.id && g.gametic === s.gametic && g.tic >= set.clock)
         faults.push(`id ${s.id} gate ${g.tic} past its head at ${set.clock}`
           + ` (gametic ${s.gametic})`);
-  });
+  }
+  return faults;
+}
+
+// [Kaori-Chani] Each death's head a mirror set before its newest flight record's tic, the floor
+// c44d11 sets it no earlier than, as that record showed the actor still in flight (c44d13b).
+export function floorFaults(steps) {
+  const faults = [];
+  for (const { k, s, set } of deathSets(steps)) {
+    const flight = steps.findLast((x, j) => j < k && x.kind === "verdict" && x.id === s.id
+      && FLIGHT_STATES.includes(x.state));
+    if (flight && set.clock < flight.newest)
+      faults.push(`id ${s.id} head at ${set.clock} under its flight record at ${flight.newest}`);
+  }
   return faults;
 }
 
@@ -365,6 +386,20 @@ export function replayFaults(steps, gates) {
     if (off) faults.push(`id ${r.id} replayed state ${off.state} at ${off.clock}, the server's `
       + `first gate ${at[0]}`);
   });
+  return faults;
+}
+
+// [Kaori-Chani] Each death's head a mirror set off the server's, past its last flight gate by up
+// to DEATH_SLACK as stampFaults dates a death record's entry; ids never gated pass (c44d15).
+export function headFaults(steps, gates) {
+  const last = new Map();
+  for (const g of gates) last.set(g.id, Math.max(last.get(g.id) ?? -Infinity, g.tic));
+  const faults = [];
+  for (const { s, set } of deathSets(steps)) {
+    const l = last.get(s.id);
+    if (l !== undefined && !(set.clock > l && set.clock <= l + DEATH_SLACK))
+      faults.push(`id ${s.id} head at ${set.clock}, the server's last gate ${l}`);
+  }
   return faults;
 }
 
@@ -422,8 +457,12 @@ export async function judgeNetplay(set, label, ctx) {
       onceRuns(logOf(m)), gates)).map((f) => `${names[i]}: ${f}`)));
     set.clients.forEach((m, i) => faults.push(...faultsText(walkFaults(drawSteps(logOf(m))),
       "flight gates run past a death's head").map((f) => `${names[i]}: ${f}`)));
+    set.clients.forEach((m, i) => faults.push(...faultsText(floorFaults(drawSteps(logOf(m))),
+      "deaths' heads set under a flight record").map((f) => `${names[i]}: ${f}`)));
     set.clients.forEach((m, i) => faults.push(...faultsText(replayFaults(drawSteps(logOf(m)),
       gates), "spawn replays off the server's gates").map((f) => `${names[i]}: ${f}`)));
+    set.clients.forEach((m, i) => faults.push(...faultsText(headFaults(drawSteps(logOf(m)),
+      gates), "deaths' heads set off the server's").map((f) => `${names[i]}: ${f}`)));
   }
   const named = set.clients.map((m, i) => `${names[i]} ${lanesText(smoke.get(m), server)}`);
   let logs = "";

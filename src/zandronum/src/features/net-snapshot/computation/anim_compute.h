@@ -241,6 +241,10 @@ int ComputeMsElsewhereTic(const bool* bElsewhere, const int* gameTics, unsigned 
 // than floorTic, leaving the head a tic, as P_ExplodeMissile cuts the server's (c44d11).
 int ComputeMsDepartureCut(int departure, int floorTic, int headTics);
 
+// [Kaori-Chani] The tic a death's head departs no earlier than: the tic the server told it entered
+// the head on, where it told one, else the floor its records give (c44d15).
+int ComputeMsToldFloor(int floorTic, bool bTold, int toldTic);
+
 // [Kaori-Chani] The tics a new mirror replays from its actor's spawn before its frame's advance,
 // those past the frame's, none past SNAP_MS_CATCHUP or for a ring not fresh (c44d7).
 int ComputeMsSpawnReplay(bool fresh, int spawnAgeTics, int frameTics);

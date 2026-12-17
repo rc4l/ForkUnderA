@@ -309,8 +309,11 @@ runs. A jump to a later state of a death's chain is set at the chain's head, the
 entry, Death, Death.Extreme or Crash (`ms_ChainHead`), on the tic the server entered it
 (`ComputeMsChainTics`, `ComputeMsDepartureTic`), and walked through the chain so each
 state's actions run at its tic. That tic is no earlier than the newest record that showed the
-actor off the chain (`GhostStateHistory`, `ComputeMsElsewhereTic`), the head's stay cut to fit
-as `P_ExplodeMissile` cuts the server's (`ComputeMsDepartureCut`, logged `departure cut`), and
+actor off the chain (`GhostStateHistory`, `ComputeMsElsewhereTic`), each sample's own record's
+state, as a branch event writes the newest sample's in place (c44d13b), the head's stay cut to fit
+as `P_ExplodeMissile` cuts the server's (`ComputeMsDepartureCut`, logged `departure cut`), or
+where the wire told the head and its tic (`GhostHeadEntry`), the head first among the candidates
+and its tic the floor (`ComputeMsToldFloor`, logged `departure told`, c44d15), and
 the early test's hold stops there too. With no head found, `ms_RunBetween` enters the default
 chain's states as before. A new mirror's first record runs its state where the server entered it
 within 4 tics, not where the spawn's zero-tic chain lands (`ComputeMsSeedRuns`), as a tracer

@@ -437,10 +437,16 @@ struct SnapEntryNote
 	const FState*	pState;
 	int				tic;
 	int				spawnTic;
+	// [Kaori-Chani] The state its last branch entered, off its previous note's chain, and the tic
+	// it did, NULL for none since its spawn (c44d15).
+	const FState*	pHead;
+	int				headTic;
 };
 static SnapEntryNote g_entryNotes[SNAP_MAXID];
 // [Kaori-Chani] Set once a snapshot server's capture starts, so SetState elsewhere tests one bool.
 static bool g_bNoteEntries = false;
+
+static bool snap_ChainReaches(FState* pFrom, FState* pTo);
 
 void zx::netsnapshot::NoteStateEntry( const AActor *pActor, bool bSpawn )
 {
@@ -451,6 +457,14 @@ void zx::netsnapshot::NoteStateEntry( const AActor *pActor, bool bSpawn )
 	{
 		n.pActor = pActor;
 		n.spawnTic = bSpawn ? gametic : -1;
+		n.pHead = NULL;
+	}
+	// [Kaori-Chani] A state its last one's chain doesn't reach is a branch's, the head (c44d15).
+	else if ((n.pState != NULL) && (snap_ChainReaches(const_cast<FState*>(n.pState),
+		pActor->state) == false))
+	{
+		n.pHead = pActor->state;
+		n.headTic = gametic;
 	}
 	n.pState = pActor->state;
 	n.tic = gametic;
@@ -481,6 +495,15 @@ static void snap_StampAges(const AActor* pActor, SnapEntityState& out)
 	out.appearAge = AppearAgeSent(gametic, gametic - ComputeStampedAge(snap_Noted(pActor), n.tic,
 		t.entry, pActor->tics, gametic), out.qtics);
 	out.spawnAge = SpawnAgeSent(gametic, t.spawnTic);
+	// [Kaori-Chani] A dying actor's chain head once left, a missile's death or a corpse's (c44d15).
+	const bool bDying = ((pActor->flags & MF_CORPSE) != 0)
+		|| ((g_deathEntryAt != NULL) && (g_deathEntryAt[out.id].pActor == pActor));
+	const bool bHead = (n.pActor == pActor) && (n.pHead != NULL);
+	out.headAge = (BYTE)ComputeHeadAge(bDying, bHead, bHead && (n.pHead == pActor->state),
+		bHead ? n.headTic : gametic, gametic);
+	out.headQState = (out.headAge != 0) ? QStateForState(pActor->GetClass(),
+		const_cast<FState*>(n.pHead))
+		: (WORD)SNAP_STATE_UNKNOWN;
 }
 // [Kaori-Chani] The wire's kinds and alpha ceiling are fade_compute.h's.
 typedef char snap_assert_fade_wire[((SNAP_FADE_KIND_MAX == kSnapFadeStealth)

@@ -39,9 +39,12 @@ G_EXACTVEL = 1 << 16
 G_FADE = 1 << 17
 # [Kaori-Chani] An enter's spawn age, the third byte's bit 2, from v42: a byte after its remainders.
 G_SPAWNAGE = 1 << 18
+# [Kaori-Chani] A dying actor's chain head, the third byte's bit 3, from v45: after an enter's
+# bytes, only with APPEAR.
+G_HEAD = 1 << 19
 EXT_KNOWN = (G_ENTER | G_HEALTH | G_TID | G_FLAGS | G_SIZE | G_FLOORCLIP | G_EXT2
              | G_TARGET)
-EXT2_KNOWN = G_EXACTVEL | G_FADE | G_SPAWNAGE
+EXT2_KNOWN = G_EXACTVEL | G_FADE | G_SPAWNAGE | G_HEAD
 GROUPMASK = (G_POS | G_POSZ | G_ANG | G_VELMISC | G_APPEAR | G_RENDER | G_HEALTH | G_TID
              | G_FLAGS | G_SIZE | G_FLOORCLIP | G_TARGET | G_FADE)
 
@@ -76,10 +79,13 @@ EVBYTES_BRANCH = 11
 EVBYTES_PSPRITE = 8
 EVBYTES_LOCAL = 31
 EVBYTES_BRANCHAGED = 12
-EVBYTES = {0: EVBYTES_BRANCH, 1: EVBYTES_PSPRITE, 2: EVBYTES_LOCAL, 3: EVBYTES_BRANCHAGED}
+EVBYTES_BRANCHHEAD = 15
+EVBYTES = {0: EVBYTES_BRANCH, 1: EVBYTES_PSPRITE, 2: EVBYTES_LOCAL, 3: EVBYTES_BRANCHAGED,
+           4: EVBYTES_BRANCHHEAD}
 # The positioned event types, which take a byte more an axis on a wide one; a late branch
 # carries its age after its tic (v43).
-EV_BRANCH, EV_LOCAL, EV_BRANCHAGED = 0, 2, 3
+# [Kaori-Chani] One past its chain's head carries the head's qstate and age last (v45).
+EV_BRANCH, EV_LOCAL, EV_BRANCHAGED, EV_BRANCHHEAD = 0, 2, 3, 4
 
 # The map's position frame (format.h), whose wide axis adds a byte to each
 # position on it; the tables above are the narrow frame's.
@@ -125,7 +131,7 @@ def event_bytes(et, frame=NARROW):
     if et not in EVBYTES:
         return None
     extra = (sum(frame.extra(k) for k in range(3))
-             if et in (EV_BRANCH, EV_BRANCHAGED, EV_LOCAL) else 0)
+             if et in (EV_BRANCH, EV_BRANCHAGED, EV_BRANCHHEAD, EV_LOCAL) else 0)
     return EVBYTES[et] + extra
 
 # Event types 0-15 are fixed length; 16-31 carry a length byte, so a reader can
@@ -207,13 +213,15 @@ IDGAP_MAXBYTES = 3
 REC_IDBYTES_RAW = 2
 
 # The wire version these tables describe, which both readers require.
-WIRE_VERSION = 44
+WIRE_VERSION = 45
 # [Kaori-Chani] The first wire version whose mask may take a second byte.
 WIRE_MASKEXT = 36
 # [Kaori-Chani] The first wire version whose second mask byte may carry TARGET.
 WIRE_TARGET = 40
 # [Kaori-Chani] The first wire version whose second mask byte's bit 6 announces a third byte.
 WIRE_MASKEXT2 = 41
+# [Kaori-Chani] The first wire version whose third mask byte may carry G_HEAD.
+WIRE_HEAD = 45
 # The versions whose payloads these tables read: v33 changed only the .zsnap
 # header, so a v32 payload is v33's, v34's is v33's in a narrow frame, and v35's is v34's
 # in a map of 65,535 sectors or fewer, which is every map these readers have seen; v36 reads its
@@ -225,7 +233,8 @@ WIRE_MASKEXT2 = 41
 # [Kaori-Chani] v42 adds a wide APPEAR's age, in bits a v41 writer left clear, and SPAWNAGE.
 # [Kaori-Chani] v43 adds a late branch's own event type, which no older writer sends.
 # [Kaori-Chani] v44 counts an enter's spawn age from its spawn's own tic, in v43's layout.
-WIRE_READABLE = (32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44)
+# [Kaori-Chani] v45 adds a dying actor's chain head, a mask bit and an event type, unset before.
+WIRE_READABLE = (32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45)
 # [Kaori-Chani] The length byte that says two bytes of length follow, from v39.
 EVLEN_WIDE = 255
 
@@ -233,6 +242,8 @@ EVLEN_WIDE = 255
 def csnap_wire(ver):
     """The wire version of a .csnap's payloads, which carry none of their own, as
     CsnapStreamVersion in record.h gives it."""
+    if ver >= 29:
+        return 45
     if ver >= 28:
         return 44
     if ver >= 27:
@@ -258,6 +269,8 @@ CLASS_MASK = 0x7FFF
 ENTER_VELFRAC_BYTES = 6
 # [Kaori-Chani] An enter's spawn age, after its remainders, from v42.
 ENTER_SPAWNAGE_BYTES = 1
+# [Kaori-Chani] A record's chain head, a qstate word and an age byte, after an enter's bytes, v45.
+RECORD_HEAD_BYTES = 3
 
 
 def mover_header(body, frame=NARROW):
@@ -659,7 +672,8 @@ def walk(buf, on_record=None, on_error=None, frame=NARROW, wire=WIRE_VERSION):
                     elif off + 1 > n:
                         err("truncated mask for id %d" % eid)
                         return errors + 1
-                    elif (buf[off] << 16) & ~EXT2_KNOWN:
+                    elif (buf[off] << 16) & ~(EXT2_KNOWN if wire >= WIRE_HEAD
+                                              else EXT2_KNOWN & ~G_HEAD):
                         err("unknown mask bits 0x%02X for id %d" % (buf[off], eid))
                         return errors + 1
                     else:
@@ -671,6 +685,10 @@ def walk(buf, on_record=None, on_error=None, frame=NARROW, wire=WIRE_VERSION):
             return errors + 1
         if (full & G_SPAWNAGE) and not (full & G_ENTER):
             err("a spawn age off an enter for id %d" % eid)
+            return errors + 1
+        # [Kaori-Chani] A head is its APPEAR's chain's, so on another record the writer erred.
+        if (full & G_HEAD) and not (mask & G_APPEAR):
+            err("a head off an APPEAR for id %d" % eid)
             return errors + 1
         if mask == 0:
             if on_record is not None:
@@ -703,6 +721,11 @@ def walk(buf, on_record=None, on_error=None, frame=NARROW, wire=WIRE_VERSION):
                     err("truncated spawn age for id %d" % eid)
                     return errors + 1
                 off += ENTER_SPAWNAGE_BYTES
+        if full & G_HEAD:
+            if off + RECORD_HEAD_BYTES > n:
+                err("truncated head for id %d" % eid)
+                return errors + 1
+            off += RECORD_HEAD_BYTES
 
         need = group_bytes(mask, buf, off, n, frame)
         if (need is None) or (off + need > n):
@@ -799,7 +822,8 @@ def verify_header(path, csnap_read=None):
                      ('SNAP_GRPB_TARGET', TARGET_BYTES),
                      ('SNAP_GRPB_FADE', FADE_BYTES),
                      ('SNAP_ENTER_VELFRAC_BYTES', ENTER_VELFRAC_BYTES),
-                     ('SNAP_ENTER_SPAWNAGE_BYTES', ENTER_SPAWNAGE_BYTES)):
+                     ('SNAP_ENTER_SPAWNAGE_BYTES', ENTER_SPAWNAGE_BYTES),
+                     ('SNAP_RECORD_HEAD_BYTES', RECORD_HEAD_BYTES)):
         got = define(nm)
         if got != want:
             bad.append('  %s: header %s, decoder %d' % (nm, got, want))
@@ -836,7 +860,7 @@ def verify_header(path, csnap_read=None):
             bad.append('  %s: header %s, decoder %d' % (nm, got, want))
 
     for nm, want in (('BRANCH', EVBYTES_BRANCH), ('PSPRITE', EVBYTES_PSPRITE),
-                     ('LOCAL', EVBYTES_LOCAL)):
+                     ('LOCAL', EVBYTES_LOCAL), ('BRANCHHEAD', EVBYTES_BRANCHHEAD)):
         m = re.search(r'#define SNAP_EVBYTES_' + nm + r'\s+(\d+)', src)
         if m is None:
             bad.append('  EVBYTES_%s: not in header' % nm)
@@ -868,7 +892,8 @@ def verify_header(path, csnap_read=None):
                      ('RENDER', G_RENDER), ('HEALTH', G_HEALTH), ('TID', G_TID),
                      ('FLAGS', G_FLAGS), ('SIZE', G_SIZE),
                      ('FLOORCLIP', G_FLOORCLIP), ('EXACTVEL', G_EXACTVEL),
-                     ('TARGET', G_TARGET), ('EXT2', G_EXT2), ('FADE', G_FADE)):
+                     ('TARGET', G_TARGET), ('EXT2', G_EXT2), ('FADE', G_FADE),
+                     ('HEAD', G_HEAD)):
         m = re.search(r'SNAPGRP_' + nm + r'\s*=\s*1 << (\d+)', src)
         if m and (1 << int(m.group(1))) != want:
             bad.append('  bit SNAPGRP_%s: header %d, decoder %d'
@@ -1015,6 +1040,10 @@ def verify_header(path, csnap_read=None):
     if (m is None) or (int(m.group(1)) != WIRE_MASKEXT2):
         bad.append('  ZSNAP_VERSION_MASKEXT2: header %s, decoder %d'
                    % (m.group(1) if m else 'missing', WIRE_MASKEXT2))
+    m = re.search(r'#define ZSNAP_VERSION_HEAD\s+(\d+)', src)
+    if (m is None) or (int(m.group(1)) != WIRE_HEAD):
+        bad.append('  ZSNAP_VERSION_HEAD: header %s, decoder %d'
+                   % (m.group(1) if m else 'missing', WIRE_HEAD))
 
     m = re.search(r'#define ZSNAP_VERSION\s+(\d+)', src)
     if m is None:

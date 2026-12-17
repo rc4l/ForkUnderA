@@ -322,6 +322,16 @@ TEST(SnapshotAnim, AWalkBackPastAFlightRecordCutsItsHead)
 	EXPECT_EQ(0, ComputeMsDepartureCut(606, 609, -1)) << "a head that never ends";
 }
 
+// [Kaori-Chani] 4bc44d11's id 100: walked back to 638 past a flight record at 639, the server's
+// Death on 641 sets its head there, cut by 3, and with none told the floor's cut stands (c44d15).
+TEST(SnapshotAnim, ATheToldHeadsEntryIsItsDeparture)
+{
+	EXPECT_EQ(641, ComputeMsToldFloor(639, true, 641));
+	EXPECT_EQ(639, ComputeMsToldFloor(639, false, 641));
+	EXPECT_EQ(3, ComputeMsDepartureCut(638, ComputeMsToldFloor(639, true, 641), 8));
+	EXPECT_EQ(1, ComputeMsDepartureCut(638, ComputeMsToldFloor(639, false, 641), 8));
+}
+
 // [Kaori-Chani] The slack stays under a state's stay, so two of its entries are never one run.
 TEST(SnapshotAnim, ARunsSlackStaysUnderItsStatesStay)
 {

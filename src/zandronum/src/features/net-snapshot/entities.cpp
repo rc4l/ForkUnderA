@@ -1120,7 +1120,7 @@ unsigned int zx::netsnapshot::GhostStateHistory(unsigned int id, WORD* stateIdx,
 	{
 		const SnapGhostSample& s = g.hist[(g.head + CLENT_GHOST_HISTORY - k)
 			& CLENT_GHOST_HISTORY_MASK];
-		stateIdx[k] = s.state.qstate;
+		stateIdx[k] = s.recordQState;
 		gameTic[k] = s.gameTic;
 	}
 	return n;
@@ -1137,6 +1137,20 @@ bool zx::netsnapshot::GhostPathAt(unsigned int id, int tic, fixed_t& x, fixed_t&
 	sg.head = g_ghosts[id].head;
 	sg.count = g_ghosts[id].count;
 	return ComputeGhostPathAt(sg, tic, x, y, z);
+}
+
+bool zx::netsnapshot::GhostHeadEntry(unsigned int id, WORD& stateIdx, int& entryTic)
+{
+	clent_Init();
+	if ((id >= SNAP_MAXID) || (g_ghosts[id].present == false))
+		return false;
+	const SnapGhostSample& s = g_ghosts[id].hist[g_ghosts[id].head];
+	if (s.headQState == SNAP_STATE_UNKNOWN)
+		return false;
+	stateIdx = s.headQState;
+	// [Kaori-Chani] The server tic, a tic before as an entry's is its appearTic's (c44d15).
+	entryTic = s.headTic - 1;
+	return true;
 }
 
 bool zx::netsnapshot::GhostDebug(unsigned int id, SnapGhostDebug& out)
@@ -1680,6 +1694,13 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 	// The appearance clock takes the event's state's entry, monotonically.
 	if (bStateFresh && (stateAt > g.hist[g.head].appearTic))
 		g.hist[g.head].appearTic = stateAt;
+	// [Kaori-Chani] Its head, or none, as the branch it tells is newer than what the sample held.
+	if (bStateFresh)
+	{
+		g.hist[g.head].headQState = (probe.headAge != 0) ? probe.headQState
+			: (WORD)SNAP_STATE_UNKNOWN;
+		g.hist[g.head].headTic = evAt - (int)probe.headAge;
+	}
 	++g.eventSeq;
 	g.lastEventTic = evAt;
 	g.lastEventState = probe.qstate;
@@ -1854,6 +1875,13 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			++errors;
 			return errors;
 		}
+		// [Kaori-Chani] A head is its APPEAR's chain's, so on another record the writer erred.
+		if (((fullMask & SNAPGRP_HEAD) != 0) && ((mask & SNAPGRP_APPEAR) == 0))
+		{
+			clent_SetError(pszError, errorLen, errors, "a head off an APPEAR for id %u", id, 0);
+			++errors;
+			return errors;
+		}
 
 		// The wire id indexes g_ghosts directly, which snap_assert_id_space
 		// guarantees, this net acting only on a shrunk table.
@@ -1966,6 +1994,17 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 						off += SNAP_ENTER_SPAWNAGE_BYTES;
 					}
 				}
+				if (fullMask & SNAPGRP_HEAD)
+				{
+					if (off + SNAP_RECORD_HEAD_BYTES > size)
+					{
+						clent_SetError(pszError, errorLen, errors, "truncated head for id %u", id,
+							0);
+						++errors;
+						return errors;
+					}
+					off += SNAP_RECORD_HEAD_BYTES;
+				}
 				unsigned int skip = 0;
 				if (!GroupBytesRead(g_mapFrame, mask, pData + off, size - off, skip))
 				{
@@ -2052,6 +2091,21 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 		{
 			// Dirty: unchanged groups carry forward from the newest state.
 			st = g.nextState;
+		}
+		// [Kaori-Chani] A head is this record's own, none where it carries none (v45).
+		st.headQState = SNAP_STATE_UNKNOWN;
+		st.headAge = 0;
+		if (fullMask & SNAPGRP_HEAD)
+		{
+			if (off + SNAP_RECORD_HEAD_BYTES > size)
+			{
+				clent_SetError(pszError, errorLen, errors, "truncated head for id %u", id, 0);
+				++errors;
+				return errors;
+			}
+			st.headQState = Read16(pData + off);
+			st.headAge = pData[off + 2];
+			off += SNAP_RECORD_HEAD_BYTES;
 		}
 
 		// The length comes from the bytes in hand, not the mask alone.
@@ -2189,6 +2243,9 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			g.hist[0].posMS = wallMS;
 			g.hist[0].posTic = gameTic;
 			g.hist[0].appearTic = gameTic - (int)st.appearAge;
+			g.hist[0].recordQState = st.qstate;
+			g.hist[0].headQState = (st.headAge != 0) ? st.headQState : (WORD)SNAP_STATE_UNKNOWN;
+			g.hist[0].headTic = gameTic - (int)st.headAge;
 			// A fresh entity: nothing to difference against yet, and the
 			// previous occupant of this slot is not it.
 			g.accelZ = 0.0;
@@ -2336,6 +2393,15 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 				? gameTic : g.hist[prevHead].posTic;
 			g.hist[g.head].appearTic = (mask & SNAPGRP_APPEAR)
 				? gameTic - (int)st.appearAge : g.hist[prevHead].appearTic;
+			// [Kaori-Chani] Its record's own state, not the event overlay a carried state keeps.
+			g.hist[g.head].recordQState = (mask & SNAPGRP_APPEAR)
+				? st.qstate : g.hist[prevHead].recordQState;
+			// [Kaori-Chani] Its head as its APPEAR told it, dated as appearTic is (c44d15).
+			g.hist[g.head].headQState = (mask & SNAPGRP_APPEAR)
+				? ((st.headAge != 0) ? st.headQState : (WORD)SNAP_STATE_UNKNOWN)
+				: g.hist[prevHead].headQState;
+			g.hist[g.head].headTic = (mask & SNAPGRP_APPEAR)
+				? gameTic - (int)st.headAge : g.hist[prevHead].headTic;
 
 			// A group not carried keeps the previous sample's, event overlay
 			// and all.

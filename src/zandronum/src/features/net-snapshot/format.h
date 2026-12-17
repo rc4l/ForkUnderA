@@ -418,13 +418,17 @@ enum
 	// set only with ENTER for an actor spawned before the snapshot carrying it (v42).
 	SNAPGRP_SPAWNAGE = 1 << 18,
 
+	// [Kaori-Chani] A dying actor's chain head, the third byte's bit 3: its qstate and age after an
+	// enter's bytes, set only with APPEAR naming a later state of the chain (v45).
+	SNAPGRP_HEAD = 1 << 19,
+
 	// [Kaori-Chani] The second byte's bits this reader knows, any other leaving the record's length
 	// unknown.
 	SNAPGRP_EXTKNOWN = SNAPGRP_ENTER | SNAPGRP_HEALTH | SNAPGRP_TID | SNAPGRP_FLAGS
 		| SNAPGRP_SIZE | SNAPGRP_FLOORCLIP | SNAPGRP_EXT2 | SNAPGRP_TARGET,
 
 	// [Kaori-Chani] And the third byte's.
-	SNAPGRP_EXT2KNOWN = SNAPGRP_EXACTVEL | SNAPGRP_FADE | SNAPGRP_SPAWNAGE,
+	SNAPGRP_EXT2KNOWN = SNAPGRP_EXACTVEL | SNAPGRP_FADE | SNAPGRP_SPAWNAGE | SNAPGRP_HEAD,
 
 };
 
@@ -479,6 +483,10 @@ enum
 	// tic, so an on-time one stays SNAPEV_BRANCH and a byte shorter (v43).
 	SNAPEV_BRANCHAGED = 3,
 
+	// [Kaori-Chani] A branch event seen past its chain's head: BRANCHAGED's bytes, then the head's
+	// qstate and age, as a record's SNAPGRP_HEAD (v45).
+	SNAPEV_BRANCHHEAD = 4,
+
 	// Types 0-15 have a fixed length, an unknown one stopping the parse, and
 	// 16-31 carry a length byte, so a reader skips one it does not know.
 	SNAPEV_SELFDESC = 0x10,
@@ -503,7 +511,8 @@ enum
 typedef char snap_assert_selfdesc_range[
 	((SNAPEV_SELFDESC == 0x10) && (SNAPEV_MAX == 0x1F)
 	&& (SNAPEV_BRANCH < SNAPEV_SELFDESC) && (SNAPEV_PSPRITE < SNAPEV_SELFDESC)
-	&& (SNAPEV_LOCAL < SNAPEV_SELFDESC) && (SNAPEV_BRANCHAGED < SNAPEV_SELFDESC)) ? 1 : -1];
+	&& (SNAPEV_LOCAL < SNAPEV_SELFDESC) && (SNAPEV_BRANCHAGED < SNAPEV_SELFDESC)
+	&& (SNAPEV_BRANCHHEAD < SNAPEV_SELFDESC)) ? 1 : -1];
 
 // An event's header is its variable-width id plus the mask byte, so only the
 // ceiling is a constant.
@@ -514,6 +523,7 @@ typedef char snap_assert_selfdesc_range[
 // buffers alike, a wide axis adding a byte per position (EventBytes).
 #define SNAP_EVBYTES_BRANCH	11	// tic 2 + qstate 2 + qtics 1 + qx/qy/qz 6
 #define SNAP_EVBYTES_BRANCHAGED	12	// [Kaori-Chani] And the age, after the tic (v43).
+#define SNAP_EVBYTES_BRANCHHEAD	15	// [Kaori-Chani] And the head's qstate and age, last (v45).
 #define SNAP_EVBYTES_PSPRITE	8	// weapon class 2 + 2 x (qstate 2 + qtics 1)
 #define SNAP_EVBYTES_LOCAL	31	// flags 1 + clientTic 4 + x/y/z 12 + vel 12 + jumpTics 2
 #define SNAP_EVBYTES_WIDE_EXTRA	3	// both positioned types: one byte an axis
@@ -572,7 +582,7 @@ typedef char snap_assert_props_length_wide[
 // A larger type left out of SNAP_EVBYTES_MAX would undersize every event
 // buffer.
 typedef char snap_assert_evbytes_max[
-	((SNAP_EVBYTES_BRANCHAGED + SNAP_EVBYTES_WIDE_EXTRA <= SNAP_EVBYTES_MAX)
+	((SNAP_EVBYTES_BRANCHHEAD + SNAP_EVBYTES_WIDE_EXTRA <= SNAP_EVBYTES_MAX)
 	&& (SNAP_EVBYTES_PSPRITE <= SNAP_EVBYTES_MAX)
 	&& (SNAP_EVBYTES_LOCAL + SNAP_EVBYTES_WIDE_EXTRA <= SNAP_EVBYTES_MAX)
 	&& (SNAP_EVBYTES_MOVER <= SNAP_EVBYTES_MAX)
@@ -615,11 +625,12 @@ inline unsigned int EventLengthOf(const BYTE* p, unsigned int lead)
 	return (lead == 3) ? ((unsigned int)p[1] | ((unsigned int)p[2] << 8)) : (unsigned int)p[0];
 }
 
-// [Kaori-Chani] Whether an event's type is a branch, on time or aged (v43).
+// [Kaori-Chani] Whether an event's type is a branch, on time, aged or past its head (v45).
 inline bool EventIsBranch(BYTE type)
 {
 	return ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCH)
-		|| ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHAGED);
+		|| ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHAGED)
+		|| ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHHEAD);
 }
 
 // Payload bytes for a fixed-length type in frame `f`, or 0 (never a length) for
@@ -632,6 +643,7 @@ inline unsigned int EventBytes(const SnapFrame& f, BYTE type)
 	{
 	case SNAPEV_BRANCH:	return SNAP_EVBYTES_BRANCH + extra;
 	case SNAPEV_BRANCHAGED:	return SNAP_EVBYTES_BRANCHAGED + extra;
+	case SNAPEV_BRANCHHEAD:	return SNAP_EVBYTES_BRANCHHEAD + extra;
 	case SNAPEV_PSPRITE:	return SNAP_EVBYTES_PSPRITE;
 	case SNAPEV_LOCAL:	return SNAP_EVBYTES_LOCAL + extra;
 	default:			return 0;
@@ -833,6 +845,10 @@ struct SnapEntityState
 	// actor than its spawn, 0 on time, neither hashed nor a change (v42).
 	BYTE		appearAge;
 	BYTE		spawnAge;
+	// [Kaori-Chani] A dying actor's chain head, the state its branch entered, and the tics since,
+	// for a state past it, 0 for none, neither hashed nor a change (v45).
+	WORD		headQState;
+	BYTE		headAge;
 };
 
 // A 4-bit checksum of the entity's full post-decode state in misc bits 8-11,
@@ -1132,12 +1148,12 @@ inline void StartEnter(SnapEntityState& held, WORD id, WORD classId)
 // the server's capture pass, the client's decoder and the offline drivers.
 
 // The worst narrow-frame record: id 3, mask 3 (an enter's third byte), classId 2, target 2,
-// the velocity remainders 6, the spawn age 1, and the groups 109 (POS 4, POSZ 2, ANG 3,
-// VELMISC 9, APPEAR 4, RENDER 4, HEALTH 4, TID 4, FLAGS 58, SIZE 4, FLOORCLIP 2, TARGET 2,
-// FADE 9).
-#define SNAP_MAX_RECORD_BYTES_NARROW	126
+// the velocity remainders 6, the spawn age 1, the head 3, and the groups 109 (POS 4, POSZ 2,
+// ANG 3, VELMISC 9, APPEAR 4, RENDER 4, HEALTH 4, TID 4, FLAGS 58, SIZE 4, FLOORCLIP 2,
+// TARGET 2, FADE 9).
+#define SNAP_MAX_RECORD_BYTES_NARROW	129
 typedef char snap_assert_max_record[
-	(SNAP_MAX_RECORD_BYTES_NARROW == (SNAP_IDGAP_MAXBYTES + 3 + 2 + 2 + 6 + 1 + 109)) ? 1
+	(SNAP_MAX_RECORD_BYTES_NARROW == (SNAP_IDGAP_MAXBYTES + 3 + 2 + 2 + 6 + 1 + 3 + 109)) ? 1
 	: -1];
 typedef char snap_assert_max_flags[((SNAP_GRPB_FLAGS == 58) && (SNAP_GRPB_SIZE == 4)
 	&& (SNAP_GRPB_FLOORCLIP == 2) && (SNAP_GRPB_TARGET == 2) && (SNAP_GRPB_FADE == 9)) ? 1 : -1];
@@ -1175,6 +1191,8 @@ struct SnapVelFrac
 #define SNAP_ENTER_VELFRAC_BYTES	6
 // [Kaori-Chani] An enter's spawn age, after its remainders where it has them (v42).
 #define SNAP_ENTER_SPAWNAGE_BYTES	1
+// [Kaori-Chani] A record's chain head, qstate 2 and age 1, after an enter's bytes (v45).
+#define SNAP_RECORD_HEAD_BYTES	3
 
 // The widest thing one emit descriptor holds: the per-client emitter keeps
 // entity records and events in one list, and an event can be the longer.
@@ -1814,12 +1832,15 @@ inline void MergeGroups(SnapEntityState& dst, const SnapFrame& f,
 // Writes one event's body, mask and payload (the caller writes the id), and
 // returns its bytes; `tic` is the game tic the branch was observed on, so a
 // late event cannot wind back an entity a newer record moved.
-// [Kaori-Chani] A branch whose state's appearAge is past 0 goes as SNAPEV_BRANCHAGED (v43).
+// [Kaori-Chani] A branch whose state's appearAge is past 0 goes as SNAPEV_BRANCHAGED (v43), and
+// one with a head as SNAPEV_BRANCHHEAD, its age byte whatever it holds (v45).
 inline unsigned int WriteEventBody(BYTE* p, const SnapFrame& f, BYTE type,
 	const SnapEntityState& e, unsigned int tic)
 {
-	const bool aged = EventIsBranch(type) && (e.appearAge != 0);
-	p[0] = (BYTE)(SNAPGRP_EVENT | (aged ? SNAPEV_BRANCHAGED : (type & SNAPEV_TYPEMASK)));
+	const bool headed = EventIsBranch(type) && (e.headAge != 0);
+	const bool aged = EventIsBranch(type) && ((e.appearAge != 0) || headed);
+	p[0] = (BYTE)(SNAPGRP_EVENT | (headed ? SNAPEV_BRANCHHEAD
+		: (aged ? SNAPEV_BRANCHAGED : (type & SNAPEV_TYPEMASK))));
 	unsigned int n = SNAP_EVENT_MASK_BYTES;
 	if (EventIsBranch(type))
 	{
@@ -1831,6 +1852,11 @@ inline unsigned int WriteEventBody(BYTE* p, const SnapFrame& f, BYTE type,
 		n += PutPosIn(p + n, f, 0, e.qx);
 		n += PutPosIn(p + n, f, 1, e.qy);
 		n += PutPosIn(p + n, f, 2, e.qz);
+		if (headed)
+		{
+			Put16(p + n, e.headQState);	n += 2;
+			p[n++] = e.headAge;
+		}
 	}
 	return n;
 }
@@ -2731,12 +2757,16 @@ inline WORD ReadEvent(const BYTE * p, const SnapFrame& f, BYTE type,
 	{
 		tic = Read16(p);		p += 2;
 		// [Kaori-Chani] The tics its state was entered before `tic`, 0 on time (v43).
-		e.appearAge = ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHAGED) ? *p++ : (BYTE)0;
+		const bool headed = ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHHEAD);
+		e.appearAge = (headed || ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHAGED)) ? *p++ : (BYTE)0;
 		e.qstate = Read16(p);	p += 2;
 		e.qtics = p[0];				p += 1;
 		e.qx = ReadPosIn(p, f, 0);	p += PosBytes(f, 0);
 		e.qy = ReadPosIn(p, f, 1);	p += PosBytes(f, 1);
 		e.qz = ReadPosIn(p, f, 2);	p += PosBytes(f, 2);
+		// [Kaori-Chani] Its chain's head, none for an event that carries none (v45).
+		e.headQState = headed ? Read16(p) : (WORD)SNAP_STATE_UNKNOWN;
+		e.headAge = headed ? p[2] : (BYTE)0;
 	}
 	return tic;
 }
@@ -2752,6 +2782,9 @@ inline WORD ReadEvent(const BYTE * p, const SnapFrame& f, BYTE type,
 
 // [Kaori-Chani] The stream version whose second mask byte's bit 6 is SNAPGRP_EXT2, not EXACTVEL.
 #define ZSNAP_VERSION_MASKEXT2	41
+
+// [Kaori-Chani] The stream version whose third mask byte may carry SNAPGRP_HEAD.
+#define ZSNAP_VERSION_HEAD	45
 // [Kaori-Chani] What ReadRecordMask returns for a mask it cannot take, which ends the payload.
 #define SNAPMASK_TRUNCATED	(-1)
 #define SNAPMASK_UNKNOWN	(-2)
@@ -2811,7 +2844,10 @@ inline int ReadRecordMask(BYTE first, const BYTE* p, unsigned int avail, unsigne
 	}
 	if (avail < 2)
 		return SNAPMASK_TRUNCATED;
-	if ((p[1] & ~(SNAPGRP_EXT2KNOWN >> 16)) != 0)
+	// [Kaori-Chani] HEAD is unknown to a stream before v45, as no older writer set it.
+	const DWORD known2 = (version >= ZSNAP_VERSION_HEAD) ? (DWORD)SNAPGRP_EXT2KNOWN
+		: (DWORD)(SNAPGRP_EXT2KNOWN & ~SNAPGRP_HEAD);
+	if ((p[1] & ~(known2 >> 16)) != 0)
 		return SNAPMASK_UNKNOWN;
 	mask |= (DWORD)p[1] << 16;
 	return 2;
@@ -2831,6 +2867,13 @@ inline bool CarriesSpawnAge(DWORD mask, const SnapEntityState& e)
 	return ((mask & SNAPGRP_ENTER) != 0) && (e.spawnAge != 0);
 }
 
+// [Kaori-Chani] Whether a record carries its actor's chain head: with APPEAR, its age past 0, which
+// is the one rule the writer and every reader keep (v45).
+inline bool CarriesHead(DWORD mask, const SnapEntityState& e)
+{
+	return ((mask & SNAPGRP_APPEAR) != 0) && (e.headAge != 0);
+}
+
 // Writes a record body, mask, classId on an enter, then the groups: SNAPGRP_ALL
 // with the classId enters, mask 0 is a leave, and a nonzero `targetId` on an
 // enter follows the class.
@@ -2843,6 +2886,8 @@ inline unsigned int WriteRecordBody(BYTE* p, const SnapFrame& f, DWORD mask,
 	mask = frac ? (mask | SNAPGRP_EXACTVEL) : (mask & ~(DWORD)SNAPGRP_EXACTVEL);
 	const bool aged = CarriesSpawnAge(mask, e);
 	mask = aged ? (mask | SNAPGRP_SPAWNAGE) : (mask & ~(DWORD)SNAPGRP_SPAWNAGE);
+	const bool headed = CarriesHead(mask, e);
+	mask = headed ? (mask | SNAPGRP_HEAD) : (mask & ~(DWORD)SNAPGRP_HEAD);
 	unsigned int n = WriteRecordMask(p, mask);
 	if ((mask & SNAPGRP_GROUPMASK) == 0)
 		return n;					// leave tombstone
@@ -2860,6 +2905,11 @@ inline unsigned int WriteRecordBody(BYTE* p, const SnapFrame& f, DWORD mask,
 		}
 		if (aged)
 			p[n++] = e.spawnAge;
+	}
+	if (headed)
+	{
+		Put16(p + n, e.headQState); n += 2;
+		p[n++] = e.headAge;
 	}
 	n += WriteGroups(p + n, f, e, mask, pHeld, pFlags);
 	return n;
@@ -2886,12 +2936,16 @@ inline unsigned int RecordBodyBytes(const SnapFrame& f, DWORD mask, const SnapEn
 	mask = frac ? (mask | SNAPGRP_EXACTVEL) : (mask & ~(DWORD)SNAPGRP_EXACTVEL);
 	const bool aged = CarriesSpawnAge(mask, e);
 	mask = aged ? (mask | SNAPGRP_SPAWNAGE) : (mask & ~(DWORD)SNAPGRP_SPAWNAGE);
+	const bool headed = CarriesHead(mask, e);
+	mask = headed ? (mask | SNAPGRP_HEAD) : (mask & ~(DWORD)SNAPGRP_HEAD);
 	unsigned int n = RecordMaskBytes(mask);
 	if ((mask & SNAPGRP_GROUPMASK) == 0)
 		return n;
 	if (mask & SNAPGRP_ENTER)
 		n += ((targetId != 0) ? 4u : 2u) + (frac ? (unsigned int)SNAP_ENTER_VELFRAC_BYTES : 0u)
 			+ (aged ? (unsigned int)SNAP_ENTER_SPAWNAGE_BYTES : 0u);
+	if (headed)
+		n += SNAP_RECORD_HEAD_BYTES;
 	return n + GroupBytesFor(f, mask, e);
 }
 
@@ -3650,7 +3704,7 @@ inline unsigned int WriteMoverBody(BYTE* p, BYTE cls, BYTE flags,
 
 // The stream's version, raised for a change of meaning as well as of shape; the
 // history is in format.md.
-#define ZSNAP_VERSION		44
+#define ZSNAP_VERSION		45
 // The oldest stream this reader decodes (v22 gave APPEAR two widths), raised
 // whenever an older stream would be misread rather than skipped.
 #define ZSNAP_VERSION_MIN	22

@@ -92,6 +92,13 @@ struct SnapGhostSample
 	// The same for appearance in server tics, as old as the last record or
 	// event that carried qstate and qtics.
 	int				appearTic;
+	// [Kaori-Chani] The state this sample's record showed, or the one before carried, which an
+	// event or a late record's merge into state leaves alone (c44d13b).
+	WORD			recordQState;
+	// [Kaori-Chani] A dying actor's chain head its record or a branch event told, and the tic as
+	// appearTic is, SNAP_STATE_UNKNOWN for none (c44d15).
+	WORD			headQState;
+	int				headTic;
 };
 
 // The ghost as the sampler reads it: its history ring, the fields beside it,
