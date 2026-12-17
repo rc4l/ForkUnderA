@@ -31,8 +31,11 @@ jobs:
     env:
       INSTANCE: ${{ inputs.instance }}
       RELEASE: ${{ inputs.release }}
-      WORK: ${{ runner.temp }}/launch
     steps:
+      # [rc4l] Named here rather than in the job's env, which cannot read the runner's context.
+      - name: Name the work folder
+        run: echo "WORK=$RUNNER_TEMP/launch" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
