@@ -58,6 +58,7 @@
 #include "features/net-snapshot/movers.h"
 #include "features/net-snapshot/polyobj.h"
 #include "features/net-snapshot/computation/anim_compute.h"
+#include "features/net-snapshot/computation/detour_compute.h"	// [Doruk-Aksoy] a zero-tic detour's mirror walk
 #include "features/net-snapshot/computation/skybox_compute.h"	// [Kaori-Chani] the kept planes
 #include "features/net-snapshot/computation/modeltext_compute.h"	// [Kaori-Chani] the kept models
 #include "features/net-snapshot/computation/mover_compute.h"
@@ -464,6 +465,8 @@ static int g_smTicCounted = -1;
 
 // The last event sequence applied to each mirror, as an event changes no frame.
 static BYTE * g_mirrorEventSeq = NULL;
+// [Doruk-Aksoy] Each id's last detour run, its server tic plus one, 0 for none.
+static int* g_detourRan = NULL;
 
 // The gametic each mirror's animation last advanced to, low 16 bits.
 static WORD* g_mirrorAnimTic = NULL;
@@ -1545,6 +1548,8 @@ void zx::netsnapshot::LevelUnloaded()
 		memset(g_smooth, 0, SNAP_MAXID * sizeof(SnapSmooth));
 	if (g_mirrorEventSeq != NULL)
 		 memset(g_mirrorEventSeq, 0, SNAP_MAXID);
+	if (g_detourRan != NULL)
+		memset(g_detourRan, 0, SNAP_MAXID * sizeof(int));
 	
 	if (g_mirrorSyncedState != NULL)
 		memset(g_mirrorSyncedState, 0, SNAP_MAXID * sizeof(WORD));
@@ -2763,6 +2768,30 @@ static bool ghost_StateChainDeadEnds(AActor* pActor, FState* pState)
 		pState = pState->GetNextState();
 	}
 	return true;						// reached NULL - SetState would destroy
+}
+
+// [Doruk-Aksoy] A detour its server copy took within a tic: the mirror goes through the same SetState, running only its spawners, onto the state the server came back to.
+static void ghost_RunDetour(unsigned int id, WORD qstate, WORD tic)
+{
+	AActor* const pActor = MirrorForNetID(id, false);
+	if ((pActor == NULL) || (id >= SNAP_MAXID))
+		return;
+	if (g_detourRan == NULL)
+	{
+		g_detourRan = new int[SNAP_MAXID];
+		memset(g_detourRan, 0, SNAP_MAXID * sizeof(int));
+	}
+	if (ComputeDetourApplies((int)tic, g_detourRan[id] != 0, g_detourRan[id] - 1) == false)
+		return;
+	g_detourRan[id] = (int)tic + 1;
+	FState* const pEntry = ghost_StateFromIndex(pActor, qstate);
+	if ((pEntry == NULL) || ghost_StateChainDeadEnds(pActor, pEntry))
+		return;
+	if (ms_SetStateSpawning(pActor, pEntry, 0) == false)
+		return;
+	MsRing* const pRing = ms_Ring(id, pActor);
+	if (pRing != NULL)
+		ms_PushChain(*pRing, pEntry, pActor->state, gametic);
 }
 
 // Whether a mirror rests in a final state the wire's state reaches, ahead of
@@ -4426,6 +4455,7 @@ void zx::netsnapshot::GhostFrame()
 		SetAnimatesLookup(ghost_MirrorAnimates);
 		SetPSpriteSink(ghost_ApplyPSprite);
 		SetPropsSink(ghost_ApplyProps);
+		SetDetourSink(ghost_RunDetour);
 		s_hooksInstalled = true;
 	}
 

@@ -102,7 +102,7 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
 - RENDER: translation index (16 bits) | legacy style index (5) | alpha in 1/63rds (6) | translation
   type (5), the word fully packed.
 - Event types: `SNAPEV_BRANCH`, `SNAPEV_PSPRITE`, `SNAPEV_LOCAL` (fixed length), and the
-  self-describing `SNAPEV_MOVER` and `SNAPEV_PROPS` (types 16-31 carry their own length: a byte
+  self-describing `SNAPEV_MOVER`, `SNAPEV_PROPS` and `SNAPEV_DETOUR` (types 16-31 carry their own length: a byte
   of 1-254 (`SNAP_EVLEN_MAX`), or from v39 `SNAP_EVLEN_WIDE` and two little-endian bytes).
   Payloads are `SnapPSpriteState`, `SnapLocalState`, the mover structs and `SnapProps`.
 - `SnapProps`: an entity's material and drawing properties, by flag -- `SNAP_PROPS_SCALE` (scaleX
@@ -292,6 +292,9 @@ Events:
 - `EventLengthLead`, `EventLengthOf`: the bytes a self-describing length takes, one or a wide
   one's three, 0 where the buffer cuts it, and the body length they give.
 - `WriteEventBody`, `ReadEvent`: a branch event, with the game tic it was observed on.
+  `WriteEventBody` also writes a detour (`SNAPEV_DETOUR`, `SNAP_EVBYTES_DETOUR`): its length byte,
+  the tic, and the zero-tic state its `SetState` entered; `ReadDetour` reads the body behind the
+  length, false when short. Self-describing, so it moved no version.
 - `WritePSpriteBody`, `ReadPSprite`, `WriteLocalBody`, `ReadLocal`: the psprite and local-block
   payloads.
 - `WritePropsBody`, `ReadProps`: the property payload, by set flag, the writer moving a body past

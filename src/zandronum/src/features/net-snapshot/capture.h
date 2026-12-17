@@ -159,6 +159,7 @@ void NoteSpawnNetID(AActor *pActor);
 // Cosmetic events (fua_snap_cosmetic_events 1 reports, 2 acts).
 class DThinker;
 extern DThinker *g_pSnapTickSelf;            // the thinker ticking, for Spawn's spawner
+extern bool g_bSnapDetourWatch;              // [Doruk-Aksoy] AActor::SetState calls NoteDetour while up
 class AFastProjectile;
 
 namespace zx { namespace netsnapshot {
@@ -242,6 +243,11 @@ void ClientSoundIds(unsigned int client, BYTE answer);
 // Whether this actor left its animation chain this tic, which the per-client
 // pass sends as a SNAPEV_BRANCH event.
 bool BranchedThisTic(unsigned int id);
+
+// [Doruk-Aksoy] AActor::SetState on a server at level 3: notes a SetState from outside the actor's tick into a zero-tic chain that runs a mirror's actions (computation/detour_compute.h).
+void NoteDetour(AActor *pActor, FState *pState);
+// [Doruk-Aksoy] Whether the capture took a detour for this id, and its qstate, which the per-client pass sends as a SNAPEV_DETOUR event.
+bool DetouredThisTic(unsigned int id, WORD &qstate);
 
 }} // namespace zx::netsnapshot
 

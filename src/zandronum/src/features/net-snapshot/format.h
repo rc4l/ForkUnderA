@@ -447,6 +447,10 @@ enum
 	// carries: scale, roll and material (ENTITY PROPERTIES, below).
 	SNAPEV_PROPS = SNAPEV_SELFDESC | 1,
 
+	// [Doruk-Aksoy] A zero-tic detour no record shows: the tic and the state a SetState from outside
+	// the actor's tick entered, whose chain the mirror walks for its spawners (NoteDetour).
+	SNAPEV_DETOUR = SNAPEV_SELFDESC | 2,
+
 	SNAPEV_MAX = 31
 };
 
@@ -471,6 +475,7 @@ typedef char snap_assert_selfdesc_range[
 // buffers alike, a wide axis adding a byte per position (EventBytes).
 #define SNAP_EVBYTES_BRANCH	11	// tic 2 + qstate 2 + qtics 1 + qx/qy/qz 6
 #define SNAP_EVBYTES_PSPRITE	8	// weapon class 2 + 2 x (qstate 2 + qtics 1)
+#define SNAP_EVBYTES_DETOUR	5	// [Doruk-Aksoy] length 1 + tic 2 + qstate 2
 #define SNAP_EVBYTES_LOCAL	31	// flags 1 + clientTic 4 + x/y/z 12 + vel 12 + jumpTics 2
 #define SNAP_EVBYTES_WIDE_EXTRA	3	// both positioned types: one byte an axis
 
@@ -526,7 +531,8 @@ typedef char snap_assert_evbytes_max[
 	&& (SNAP_EVBYTES_PSPRITE <= SNAP_EVBYTES_MAX)
 	&& (SNAP_EVBYTES_LOCAL + SNAP_EVBYTES_WIDE_EXTRA <= SNAP_EVBYTES_MAX)
 	&& (SNAP_EVBYTES_MOVER <= SNAP_EVBYTES_MAX)
-	&& (SNAP_EVBYTES_PROPS <= SNAP_EVBYTES_MAX)) ? 1 : -1];
+	&& (SNAP_EVBYTES_PROPS <= SNAP_EVBYTES_MAX)
+	&& (SNAP_EVBYTES_DETOUR <= SNAP_EVBYTES_MAX)) ? 1 : -1];
 
 namespace zx { namespace netsnapshot {
 
@@ -544,6 +550,7 @@ inline bool EventSelfDescKnown(BYTE type)
 	{
 	case SNAPEV_MOVER:	return true;
 	case SNAPEV_PROPS:	return true;
+	case SNAPEV_DETOUR:	return true;
 	default:			return false;
 	}
 }
@@ -1675,7 +1682,24 @@ inline unsigned int WriteEventBody(BYTE* p, const SnapFrame& f, BYTE type,
 		n += PutPosIn(p + n, f, 1, e.qy);
 		n += PutPosIn(p + n, f, 2, e.qz);
 	}
+	else if ((type & SNAPEV_TYPEMASK) == SNAPEV_DETOUR)
+	{
+		// [Doruk-Aksoy] Self-describing: the length byte counts the tic and the state after it.
+		p[n++] = (BYTE)(SNAP_EVBYTES_DETOUR - 1);
+		Put16(p + n, (WORD)tic);	n += 2;
+		Put16(p + n, e.qstate);	n += 2;
+	}
 	return n;
+}
+
+// [Doruk-Aksoy] A detour's body, the length byte behind the caller: its tic and entered state, false when short.
+inline bool ReadDetour(const BYTE* p, unsigned int len, WORD& tic, WORD& qstate)
+{
+	if (len < SNAP_EVBYTES_DETOUR - 1)
+		return false;
+	tic = Read16(p);
+	qstate = Read16(p + 2);
+	return true;
 }
 
 }} // namespace zx::netsnapshot

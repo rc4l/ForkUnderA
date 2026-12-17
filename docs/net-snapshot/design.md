@@ -2731,6 +2731,14 @@ of printing the emitter's value.
 With the tic fix in, events measure **neutral** and are kept on at 2.5-3.5 kB/s, because transient
 states below the sample interval cannot arrive any other way.
 
+**A detour inside one tic is no branch at all.** `Thing_Activate` sends a switchable through a
+zero-tic Active back into the loop it left, so the next capture finds the state it held before, and
+at level 3 the legacy `ThingActivate` that told a client is suppressed: the Active spawner reached no
+client. The server notes a `SetState` from outside the actor's own tick into a zero-tic chain that
+runs a mirror's actions, and where no branch went out sends it as `SNAPEV_DETOUR` (tic and entered
+state, self-describing, so no version moved); the mirror goes through the same `SetState` with its
+spawners alone. A detour that lands somewhere new is a branch and stays the branch event's.
+
 ### 9.3 Open
 
 **The two levers that change the DENOMINATOR are untaken**: §5.3's LOS sampler, and `fua_snap_cull_dist`,

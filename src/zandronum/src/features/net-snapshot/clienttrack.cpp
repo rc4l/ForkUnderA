@@ -20,6 +20,7 @@
 #include "features/net-snapshot/capture.h"		// BranchedThisTic / BranchCensus
 #include "features/net-snapshot/computation/ack_compute.h"
 #include "features/net-snapshot/computation/budget_compute.h"
+#include "features/net-snapshot/computation/detour_compute.h"	// [Doruk-Aksoy] ComputeDetourSends
 #include "sv_main.h"		// [Kaori-Chani] SERVER_IsValidClient, for the health summary
 
 using namespace zx::netsnapshot;
@@ -1891,6 +1892,14 @@ void zx::netsnapshot::QueueEvent(unsigned int client, WORD id, BYTE type,
 	++g_evQueued;
 }
 
+// [Doruk-Aksoy] An entity's distance from the client's view in whole units, which the event cull reads.
+static int snapcl_ViewDist(const SnapViewpoint& view, const SnapEntityState& cur)
+{
+	const double dx = (double)PosToUnits(cur.qx) - (double)(view.x >> FRACBITS);
+	const double dy = (double)PosToUnits(cur.qy) - (double)(view.y >> FRACBITS);
+	return (int)sqrt(dx * dx + dy * dy);
+}
+
 // Copies, spacing and deadline from interest_compute.
 static void snapcl_EventDelivery(const SnapPendingEvent& ev, unsigned int& copies,
 	unsigned int& spacing, unsigned int& deadline)
@@ -2522,9 +2531,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 		// on an entity with nothing else to send.
 		if (view.valid && BranchedThisTic(cur.id))
 		{
-			const double bdx = (double)PosToUnits(cur.qx) - (double)(view.x >> FRACBITS);
-			const double bdy = (double)PosToUnits(cur.qy) - (double)(view.y >> FRACBITS);
-			const int dist = (int)sqrt(bdx * bdx + bdy * bdy);
+			const int dist = snapcl_ViewDist(view, cur);
 			const int stale = (int)(WORD)((WORD)frame - cl.lastSentFrame[cur.id]);
 
 			// Map units per tic, not fixed_t: the census buckets at 8 units.
@@ -2546,6 +2553,17 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				QueueEvent(client, (WORD)cur.id, SNAPEV_BRANCH, cur,
 					frame, gameTic, bTerminal);
 			}
+		}
+
+		// [Doruk-Aksoy] A zero-tic detour no branch shows, such as Thing_Activate's through Active back to the loop, named by the state it entered.
+		WORD detourQ = SNAP_STATE_UNKNOWN;
+		if (view.valid && DetouredThisTic(cur.id, detourQ)
+			&& ComputeDetourSends(true, BranchedThisTic(cur.id), cl.present[cur.id] != 0,
+				snapcl_ViewDist(view, cur) <= (int)fua_snap_cull_dist))
+		{
+			SnapEntityState detour = cur;
+			detour.qstate = detourQ;
+			QueueEvent(client, (WORD)cur.id, SNAPEV_DETOUR, detour, frame, gameTic, false);
 		}
 
 		WORD mask;

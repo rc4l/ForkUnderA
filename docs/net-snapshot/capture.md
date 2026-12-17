@@ -1,6 +1,6 @@
 # capture: the server's snapshot tick
 
-Covers: src/zandronum/src/features/net-snapshot/computation/proptell_compute.h, src/zandronum/src/features/net-snapshot/computation/proptell_compute.cpp, src/zandronum/src/features/net-snapshot/computation/proptell_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.h, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute_test.cpp, src/zandronum/src/features/net-snapshot/capture.h, src/zandronum/src/features/net-snapshot/capture.cpp, src/zandronum/src/features/net-snapshot/report.h, src/zandronum/src/features/net-snapshot/report.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute.h, src/zandronum/src/features/net-snapshot/computation/budget_compute.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute.h, src/zandronum/src/features/net-snapshot/computation/law_compute.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute.h, src/zandronum/src/features/net-snapshot/computation/catchup_compute.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.h, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/flags_compute.h, src/zandronum/src/features/net-snapshot/computation/flags_compute.cpp, src/zandronum/src/features/net-snapshot/computation/flags_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/skybox_compute.h, src/zandronum/src/features/net-snapshot/computation/skybox_compute.cpp, src/zandronum/src/features/net-snapshot/computation/skybox_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/modeltext_compute.h, src/zandronum/src/features/net-snapshot/computation/modeltext_compute.cpp, src/zandronum/src/features/net-snapshot/computation/modeltext_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/trail_compute.h, src/zandronum/src/features/net-snapshot/computation/trail_compute.cpp, src/zandronum/src/features/net-snapshot/computation/trail_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/legacy_compute.h, src/zandronum/src/features/net-snapshot/computation/legacy_compute.cpp, src/zandronum/src/features/net-snapshot/computation/legacy_compute_test.cpp
+Covers: src/zandronum/src/features/net-snapshot/computation/proptell_compute.h, src/zandronum/src/features/net-snapshot/computation/proptell_compute.cpp, src/zandronum/src/features/net-snapshot/computation/proptell_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.h, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute_test.cpp, src/zandronum/src/features/net-snapshot/capture.h, src/zandronum/src/features/net-snapshot/capture.cpp, src/zandronum/src/features/net-snapshot/report.h, src/zandronum/src/features/net-snapshot/report.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute.h, src/zandronum/src/features/net-snapshot/computation/budget_compute.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute.h, src/zandronum/src/features/net-snapshot/computation/law_compute.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute.h, src/zandronum/src/features/net-snapshot/computation/catchup_compute.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.h, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/flags_compute.h, src/zandronum/src/features/net-snapshot/computation/flags_compute.cpp, src/zandronum/src/features/net-snapshot/computation/flags_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/skybox_compute.h, src/zandronum/src/features/net-snapshot/computation/skybox_compute.cpp, src/zandronum/src/features/net-snapshot/computation/skybox_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/modeltext_compute.h, src/zandronum/src/features/net-snapshot/computation/modeltext_compute.cpp, src/zandronum/src/features/net-snapshot/computation/modeltext_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/trail_compute.h, src/zandronum/src/features/net-snapshot/computation/trail_compute.cpp, src/zandronum/src/features/net-snapshot/computation/trail_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/legacy_compute.h, src/zandronum/src/features/net-snapshot/computation/legacy_compute.cpp, src/zandronum/src/features/net-snapshot/computation/legacy_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/detour_compute.h, src/zandronum/src/features/net-snapshot/computation/detour_compute.cpp, src/zandronum/src/features/net-snapshot/computation/detour_compute_test.cpp
 
 ## Responsibility
 
@@ -225,6 +225,23 @@ Capture helpers the per-client pass and the client use:
   `SNAP_APPEAR_MAX_TICS`. Takes wire values only.
 - `BranchedThisTic`, `BranchCensus`, `BranchReset`: the branch detector's answer per id, its census,
   and its reset.
+- `NoteDetour`, `DetouredThisTic`: a zero-tic detour no record shows. At level 3 no legacy command
+  tells a client of a `SetState`, so while `g_bSnapDetourWatch` is up `AActor::SetState` notes one
+  from outside the actor's own tick (`g_pSnapTickSelf`) into a zero-tic chain that runs a mirror's
+  actions before it rests, the first since the last capture standing: `Thing_Activate` through a
+  switchable's Active back to its loop, or ACS SetActorState into a state that does the same. The
+  capture takes it by id, and the per-client pass sends it as a `SNAPEV_DETOUR` event where no
+  branch went out (the netdetour scenario).
+
+The detour's decisions (`computation/detour_compute.h`):
+- `ComputeDetourRuns`: whether a chain entered at a state passes one whose action a mirror runs
+  before its first timed state, walked `SNAP_DETOUR_WALK` (64) steps.
+- `ComputeDetourNoted`: whether a server notes a `SetState` as a detour: the legacy command is
+  suppressed, it is not the actor's own tick, no detour is noted since the last capture, and it
+  enters a zero-tic state.
+- `ComputeDetourSends`: whether a client is sent a noted detour: no branch this capture, whose event
+  and jump run the new state's spawners already, and the entity held and within the cull.
+- `ComputeDetourApplies`: whether a mirror runs a detour event, not a copy of the last it ran.
 - `StraightReset`: clears the straightness tracker.
 - `PSpriteCapture`, `PlayerReservedId`, `LocalCapture`: the psprite capture, a player's reserved id,
   and one client's local block (`SNAPLOCAL_CAP_OK` or the refusal: `SNAPLOCAL_CAP_NOPAWN`,
@@ -586,7 +603,8 @@ Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this hea
 - `features/decorate-blocks/blocks.cpp`: installs `SetFrameCallReader`, with a `[Doruk-Aksoy]` line.
 - `p_mobj.cpp`: spawns (`NoteCosmeticSpawn`, `NoteSpawnNetID`, `NoteCosmeticNetID`), blood, splatter
   and puffs, routed-cosmetic tests, `ClientEffect`, `MakesSmokeTrails` before `AActor::Tick`'s
-  smoke, and `ForgetCosmetic` and `ForgetCarried` from `AActor::Destroy`.
+  smoke, and `ForgetCosmetic` and `ForgetCarried` from `AActor::Destroy`; `NoteDetour` at the top of
+  `AActor::SetState` while `g_bSnapDetourWatch` is up.
 - `dthinker.cpp`: the first-tick hooks around a thinker's first `Tick`.
 - `g_shared/a_fastprojectile.cpp`: `FastProjectileEffect` in place of `AFastProjectile::Tick`'s
   `Effect` call, and `features/swept-missiles/sweptmove.cpp` the same in `EmulateQuietFastStep`,

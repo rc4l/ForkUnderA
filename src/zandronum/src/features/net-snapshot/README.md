@@ -1073,6 +1073,11 @@ Each hook is one call from a stock file into the module, listed here as it lands
   `Effect` call, which notes the projectile around it, so the cosmetic route knows a spawn there
   is its trail. `EmulateQuietFastStep` (features/swept-missiles) calls it the same way for the
   quiet steps the sweep skips, which in open space are most of them.
+- `p_mobj.cpp`, `AActor::SetState`: `NoteDetour` while `g_bSnapDetourWatch` is up, a level-3
+  server's zero-tic detour from outside the actor's tick, such as `Thing_Activate` through a
+  switchable's Active back to its loop, which no record shows and no legacy command tells. The
+  per-client pass sends it as `SNAPEV_DETOUR` where no branch went out, and the mirror goes through
+  the same `SetState` with its spawners alone (`ghost_RunDetour`, `netdetour`).
 - `p_mobj.cpp`, `AActor::Tick`: `MakesSmokeTrails` before the rocket and grenade smoke, which a
   server skips.
 - `p_spec.cpp`, `P_SpawnSpecials`: `sector->SavedTimedDoor` beside each of the two timed-door

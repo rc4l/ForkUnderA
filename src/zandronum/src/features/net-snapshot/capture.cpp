@@ -66,6 +66,7 @@
 #include "features/net-snapshot/computation/follow_compute.h"
 #include "features/net-snapshot/computation/flags_compute.h"
 #include "features/net-snapshot/computation/cosmetic_compute.h"
+#include "features/net-snapshot/computation/detour_compute.h"	// [Doruk-Aksoy] zero-tic detours
 #include "features/net-snapshot/computation/missileprobe_compute.h"	// [Kaori-Chani] the turns
 #include "features/net-snapshot/computation/anim_compute.h"	// [Kaori-Chani] ComputeDeathEntry
 #include "features/net-snapshot/computation/statecode_compute.h"	// [Doruk-Aksoy] frames by DeHackEd number
@@ -2907,17 +2908,79 @@ static void snap_NoteStraightness(AActor* pActor)
 }
 
 
+// [Doruk-Aksoy] Up on a server sending at level 3, where no legacy command tells a client of a SetState, so AActor::SetState notes detours.
+bool g_bSnapDetourWatch = false;
+// [Doruk-Aksoy] Each id's detour since the last capture (the actor, compared and never dereferenced, and the state it entered), and the capture's qstate of it, SNAP_STATE_UNKNOWN for none.
+static AActor** g_detourActor = NULL;
+static FState** g_detourState = NULL;
+static WORD* g_detourQ = NULL;
+
 void zx::netsnapshot::BranchReset()
 {
 	if (g_prevAnimState != NULL)
 		memset(g_prevAnimState, 0, SNAP_MAXID * sizeof(FState*));
 	if (g_branchedTic != NULL)
 		memset(g_branchedTic, 0, SNAP_MAXID);
+	if (g_detourActor != NULL)
+	{
+		memset(g_detourActor, 0, SNAP_MAXID * sizeof(AActor*));
+		memset(g_detourQ, 0xFF, SNAP_MAXID * sizeof(WORD));
+	}
 }
 
 bool zx::netsnapshot::BranchedThisTic(unsigned int id)
 {
 	return (g_branchedTic != NULL) && (id < SNAP_MAXID) && (g_branchedTic[id] != 0);
+}
+
+static void snap_DetourInit()
+{
+	if (g_detourActor != NULL)
+		return;
+	g_detourActor = new AActor*[SNAP_MAXID];
+	memset(g_detourActor, 0, SNAP_MAXID * sizeof(AActor*));
+	g_detourState = new FState*[SNAP_MAXID];
+	memset(g_detourState, 0, SNAP_MAXID * sizeof(FState*));
+	g_detourQ = new WORD[SNAP_MAXID];
+	memset(g_detourQ, 0xFF, SNAP_MAXID * sizeof(WORD));
+}
+
+void zx::netsnapshot::NoteDetour(AActor* pActor, FState* pState)
+{
+	if ((pActor == NULL) || (pState == NULL) || (pActor->NetID == 0) || (pActor->NetID >= SNAP_MAXID))
+		return;
+	snap_DetourInit();
+	const unsigned int id = pActor->NetID;
+	if (ComputeDetourNoted(SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE), g_pSnapTickSelf == pActor,
+		g_detourActor[id] == pActor, pActor->GetTics(pState) == 0) == false)
+		return;
+	if (ClassSpawns(pActor->GetClass()) == false)
+		return;
+	// [Doruk-Aksoy] Only a chain that runs a mirror's action before it rests is worth an event.
+	if (ComputeDetourRuns(pState, [pActor](FState* p) { return pActor->GetTics(p); },
+		[](FState* p) { return p->GetNextState(); }, [](FState* p) { return IsSpawnerState(p); }) == false)
+		return;
+	g_detourActor[id] = pActor;
+	g_detourState[id] = pState;
+}
+
+// [Doruk-Aksoy] Once per actor in the capture sweep: its detour since the last capture becomes this capture's.
+static void snap_TakeDetour(AActor* pActor)
+{
+	if (g_detourActor == NULL)
+		return;
+	const unsigned int id = pActor->NetID;
+	g_detourQ[id] = (g_detourActor[id] == pActor)
+		? QStateForState(pActor->GetClass(), g_detourState[id]) : (WORD)SNAP_STATE_UNKNOWN;
+	g_detourActor[id] = NULL;
+}
+
+bool zx::netsnapshot::DetouredThisTic(unsigned int id, WORD& qstate)
+{
+	if ((g_detourQ == NULL) || (id >= SNAP_MAXID) || (g_detourQ[id] == SNAP_STATE_UNKNOWN))
+		return false;
+	qstate = g_detourQ[id];
+	return true;
 }
 
 // Once per actor per tic in the capture sweep: a branch is an actor not where
@@ -4177,6 +4240,7 @@ static void snap_CaptureAndMeasure()
 			// Before capture, so both compare against what this actor held on
 			// the PREVIOUS tic.
 			snap_NoteBranch(pActor);
+			snap_TakeDetour(pActor);
 			snap_NoteStraightness(pActor);
 
 			SnapEntityState state;
@@ -5740,6 +5804,9 @@ void zx::netsnapshot::ServerTick()
 {
 	// First, so the rest of this tick acts on the gate as it stands now.
 	snap_GateTick();
+	// [Doruk-Aksoy] Detours are noted only where level 3 stops the legacy commands that told a client of them.
+	g_bSnapDetourWatch = (NETWORK_GetState() == NETSTATE_SERVER) && snap_GateOn() && fua_snap_send
+		&& (fua_snap_nolegacy >= SNAPLEGACY_EXISTENCE);
 
 	// Above the fua_snap test, so turning it off mid-delay cannot strand
 	// the send and leave every client's window open.

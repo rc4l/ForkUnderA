@@ -1267,6 +1267,14 @@ static bool g_viewValid = false;
 static ClentPSpriteFn g_psprSink = NULL;
 static ClentPropsFn g_propsSink = NULL;
 static unsigned int g_propsApplied = 0, g_propsBad = 0;
+static ClentDetourFn g_detourSink = NULL;
+
+ClentDetourFn zx::netsnapshot::SetDetourSink(ClentDetourFn fn)
+{
+	const ClentDetourFn was = g_detourSink;
+	g_detourSink = fn;
+	return was;
+}
 
 ClentPropsFn zx::netsnapshot::SetPropsSink(ClentPropsFn fn)
 {
@@ -1520,6 +1528,17 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 		if (g_propsSink != NULL)
 			g_propsSink(id, props);
 		++g_propsApplied;
+		return;
+	}
+
+	// [Doruk-Aksoy] A detour runs only on a mirror running the state machine, as a branch does.
+	if ((type & SNAPEV_TYPEMASK) == SNAPEV_DETOUR)
+	{
+		WORD evTic = 0, qstate = 0;
+		if ((ReadDetour(pPayload, payloadBytes, evTic, qstate) == false) || (g_detourSink == NULL)
+			|| ((g_animates != NULL) && (g_animates(id) == false)))
+			return;
+		g_detourSink(id, qstate, evTic);
 		return;
 	}
 
@@ -3064,18 +3083,20 @@ struct SelfTestStartup
 	const ClentLawGravityFn lawGravity;
 	const ClentPSpriteFn psprSink;
 	const ClentPropsFn propsSink;
+	const ClentDetourFn detourSink;
 	const unsigned int localPlayerId;
 	const bool viewValid;
 	const fixed_t viewX, viewY;
 
 	SelfTestStartup( ) : animates( g_animates ), lawGravity( g_lawGravity ), psprSink( g_psprSink ),
-		propsSink( g_propsSink ), localPlayerId( g_localPlayerId ), viewValid( g_viewValid ),
+		propsSink( g_propsSink ), detourSink( g_detourSink ), localPlayerId( g_localPlayerId ), viewValid( g_viewValid ),
 		viewX( g_viewX ), viewY( g_viewY )
 	{
 		g_animates = NULL;
 		g_lawGravity = NULL;
 		g_psprSink = NULL;
 		g_propsSink = NULL;
+		g_detourSink = NULL;
 		g_localPlayerId = 0;
 		g_viewValid = false;
 		g_viewX = g_viewY = 0;
@@ -3087,6 +3108,7 @@ struct SelfTestStartup
 		g_lawGravity = lawGravity;
 		g_psprSink = psprSink;
 		g_propsSink = propsSink;
+		g_detourSink = detourSink;
 		g_localPlayerId = localPlayerId;
 		g_viewValid = viewValid;
 		g_viewX = viewX;

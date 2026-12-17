@@ -984,6 +984,10 @@ bool AActor::SetState (FState *newstate, bool nofunction)
 	// [BB] Workaround to break client side infinite loops in DECORATE definitions.
 	int numActions = 0;
 
+	// [Doruk-Aksoy] features/net-snapshot: a level-3 server notes a zero-tic detour no record will show.
+	if ( g_bSnapDetourWatch )
+		zx::netsnapshot::NoteDetour( this, newstate );
+
 	do
 	{
 		if (newstate == NULL)
