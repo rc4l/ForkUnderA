@@ -4832,7 +4832,8 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 	int pitch, int damage, FName damageType, const PClass *pufftype, int flags, AActor **victim, int *actualdamage)
 {
 	// [rc4l] features/net-session: fua_unlagged_report's record of a client's own shot, where it finds the other players.
-	zx::netsession::NoteClientShot( t1 );
+	// [Kaori-Chani] And the angle and pitch it fires at.
+	zx::netsession::NoteClientShot( t1, angle, pitch );
 
 	// [BB] The only reason the client should try to execute P_LineAttack, is the online hitscan decal fix.
 	// [CK] And also predicted puffs and blood decals.
@@ -4932,10 +4933,14 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 	// [Doruk-Aksoy] A no-interact shot only aims a missile, so the report never counts it.
 	if (!nointeract)
 	{
-		zx::netsession::NoteServerShot( t1, ( hitSomething && trace.HitType == TRACE_HitActor ) ? trace.Actor : NULL );
-		// [Kaori-Chani] features/net-snapshot: a mirror's hit is logged by its snapshot id, the NetID.
+		zx::netsession::NoteServerShot( t1,
+			( hitSomething && trace.HitType == TRACE_HitActor ) ? trace.Actor : NULL,
+			srcangle, srcpitch, distance );
+		// [Kaori-Chani] features/net-snapshot: a mirror, hit or near the shot's line, is logged by
+		// its snapshot id, the NetID.
 		zx::netsession::NoteClientTrace( t1, zx::netsnapshot::ClientShotHit( t1,
-			( hitSomething && trace.HitType == TRACE_HitActor ) ? trace.Actor : NULL ));
+			( hitSomething && trace.HitType == TRACE_HitActor ) ? trace.Actor : NULL ),
+			srcangle, distance, zx::netsnapshot::NetIDOf );
 	}
 
 	// [Spleen]

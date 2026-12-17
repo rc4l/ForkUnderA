@@ -8,6 +8,8 @@
 #include "c_dispatch.h"
 #include "d_player.h"
 #include "doomstat.h"
+#include "dthinker.h"
+#include "m_fixed.h"
 #include "network.h"
 #include "unlagged.h"
 #include "features/net-session/netrole.h"
@@ -17,11 +19,16 @@ namespace zx { namespace netsession {
 namespace {
 
 ShotLog g_log;
+// [Kaori-Chani] Whether a reset has armed the log, so shots list the actors near their line.
+bool g_armed = false;
 
 // [rc4l] Every other player in the game where the shot found them, and where they were at its tic once restored.
-UnlaggedShot ShotBy(AActor *shooter, bool rewound)
+// [Kaori-Chani] And the angle and pitch it fired at.
+UnlaggedShot ShotBy(AActor *shooter, bool rewound, angle_t angle, int pitch)
 {
 	UnlaggedShot s;
+	s.angle = ANGLE2DBL(angle);
+	s.pitch = ANGLE2DBL(pitch);
 	s.shooter = (int)(shooter->player - players);
 	s.tic = gametic;
 	s.rewindTic = rewound ? UNLAGGED_Gametic(shooter->player) : gametic;
@@ -42,28 +49,61 @@ UnlaggedShot ShotBy(AActor *shooter, bool rewound)
 	return s;
 }
 
+// [Kaori-Chani] The NetID, a server's id for any actor.
+unsigned int OwnNetID(const AActor *pActor)
+{
+	return pActor->NetID;
 }
 
-void NoteServerShot(AActor *shooter, AActor *hit)
+// [Kaori-Chani] Each shootable actor `idOf` gives an id within reach of the shot's line, where it
+// is now; only once a reset has armed the log, as it walks every actor.
+std::vector<ShotNear> NearShot(const AActor *shooter, angle_t angle, fixed_t range,
+	unsigned int (*idOf)(const AActor *))
+{
+	std::vector<ShotNear> near;
+	if (g_armed == false)
+		return near;
+	const double ox = FIXED2DBL(shooter->x), oy = FIXED2DBL(shooter->y);
+	TThinkerIterator<AActor> it;
+	for (AActor *a = it.Next(); a != NULL; a = it.Next())
+	{
+		if ((a == shooter) || ((a->flags & MF_SHOOTABLE) == 0) || (idOf(a) == 0))
+			continue;
+		ShotNear n;
+		n.id = (int)idOf(a);
+		n.mirror = ((a->NetworkFlags & NETFL_MIRROR) != 0);
+		n.x = FIXED2DBL(a->x);
+		n.y = FIXED2DBL(a->y);
+		if (ComputeShotNear(ox, oy, ANGLE2DBL(angle), FIXED2DBL(range), n.x, n.y))
+			near.push_back(n);
+	}
+	return near;
+}
+
+}
+
+void NoteServerShot(AActor *shooter, AActor *hit, angle_t angle, int pitch, fixed_t range)
 {
 	if (!zx::net::IsServer() || shooter == NULL || shooter->player == NULL) return;
-	UnlaggedShot s = ShotBy(shooter, UNLAGGED_IsReconciled());
+	UnlaggedShot s = ShotBy(shooter, UNLAGGED_IsReconciled(), angle, pitch);
+	s.near = NearShot(shooter, angle, range, OwnNetID);
 	s.hitPlayer = (hit != NULL && hit->player != NULL) ? (int)(hit->player - players) : -1;
 	s.traced = true;
 	s.hitNetId = hit != NULL ? (int)hit->NetID : -1;
 	ComputeLogShot(g_log, s);
 }
 
-void NoteClientTrace(AActor *shooter, int hitNetId)
+void NoteClientTrace(AActor *shooter, int hitNetId, angle_t angle, fixed_t range,
+	unsigned int (*idOf)(const AActor *))
 {
 	if (!zx::net::IsClient() || shooter == NULL || shooter->player == NULL || shooter->player != &players[consoleplayer]) return;
-	ComputeNoteTrace(g_log, hitNetId);
+	ComputeNoteTrace(g_log, hitNetId, NearShot(shooter, angle, range, idOf));
 }
 
-void NoteClientShot(AActor *shooter)
+void NoteClientShot(AActor *shooter, angle_t angle, int pitch)
 {
 	if (!zx::net::IsClient() || shooter == NULL || shooter->player == NULL || shooter->player != &players[consoleplayer]) return;
-	ComputeLogShot(g_log, ShotBy(shooter, false));
+	ComputeLogShot(g_log, ShotBy(shooter, false, angle, pitch));
 }
 
 }} // namespace zx::netsession
@@ -74,6 +114,8 @@ DEV_MODE_CCMD(fua_unlagged_report)
 	if (argv.argc() > 1 && stricmp(argv[1], "reset") == 0)
 	{
 		zx::netsession::g_log = zx::netsession::ShotLog();
+		// [Kaori-Chani] From now on, shots list the actors near their line.
+		zx::netsession::g_armed = true;
 		Printf("[unlagged] report reset\n");
 		return;
 	}
