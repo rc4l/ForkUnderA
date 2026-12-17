@@ -176,6 +176,8 @@ extern bool g_bSnapMirrorSpawns;
 namespace zx { namespace netsnapshot {
 
 bool MirrorSpawnAction(const FState *pState);
+// [Doruk-Aksoy] How DoJump follows pActor's jump to pJump, a SNAPJUMP_ value (computation/mirrorcheck_compute.h).
+int MirrorJump(AActor *pActor, FState *pJump);
 
 // [Kaori-Chani] What the mirror running a missile action aims at when its target is gone: a point
 // back along its velocity (ComputeTrailFallback), or NULL to keep the action's own test.

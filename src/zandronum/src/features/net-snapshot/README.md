@@ -648,6 +648,11 @@ Each hook is one call from a stock file into the module, listed here as it lands
     ends, the spawn's (a NoDelay frame's included) or a missile's death entry's, when the server
     entered it within `SNAP_ENTRY_WINDOW` (8) tics (`ms_RunEntryScripts`, `ComputeMirrorEntryRun`);
     `g_msEntryRan` keeps each id's last run, so a mirror made again never runs that entry twice.
+  - **A mirror runs `A_CheckSightOrRange` and `A_CheckRange`,** the range checks a 3.3 client ran
+    on its own copy with no server send (`IsMirrorCheckState`), so a looping effect they gate stops
+    on a client no player is near (`netrangegate`). Its jump runs only the spawners on the way, and a
+    jump to a chain that ends is refused, which `SetState` would destroy the mirror at
+    (`MirrorJump`, `ComputeMirrorJump`).
     The walk (`ms_EntryScripts`, `ComputeEntryPath`) also takes the jumps a frame's action names in its
     state-label arguments (`StateJumpTargets`, `ComputeStateArgSlots`), as a base class's Spawn jumps to
     a label its subclass defines, keeping the path that reaches the record's state; a mirror follows
@@ -1073,6 +1078,8 @@ Each hook is one call from a stock file into the module, listed here as it lands
   `Effect` call, which notes the projectile around it, so the cosmetic route knows a spawn there
   is its trail. `EmulateQuietFastStep` (features/swept-missiles) calls it the same way for the
   quiet steps the sweep skips, which in open space are most of them.
+- `thingdef/thingdef_codeptr.cpp`, `DoJump`: `MirrorJump`, so a mirror's range check jumps through
+  its spawners alone.
 - `p_mobj.cpp`, `AActor::Tick`: `MakesSmokeTrails` before the rocket and grenade smoke, which a
   server skips.
 - `p_spec.cpp`, `P_SpawnSpecials`: `sector->SavedTimedDoor` beside each of the two timed-door

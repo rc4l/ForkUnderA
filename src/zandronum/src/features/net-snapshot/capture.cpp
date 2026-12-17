@@ -660,6 +660,9 @@ static actionf_p g_cosSpawnProjectile = NULL;
 // [Doruk-Aksoy] Actions that mark the client's own world or only change how an actor is drawn or viewed, nothing in play, which a mirror runs as it runs a spawner's.
 static const char* const g_cosClientMarkNames[] = { "A_SprayDecal", "A_SpawnParticle", "A_SpriteOffset", "A_SetViewAngle", "A_SetViewPitch", "A_SetViewRoll", "A_SetSpriteAngle", "A_SetSpriteRotation", "A_SetVisibleRotation" };
 static actionf_p g_cosClientMarks[countof(g_cosClientMarkNames)];
+// [Doruk-Aksoy] The range and sight checks a 3.3 client ran on its own copy, with no server send, which a mirror runs to gate its own effects.
+static const char* const g_cosMirrorCheckNames[] = { "A_CheckSightOrRange", "A_CheckRange" };
+static actionf_p g_cosMirrorChecks[countof(g_cosMirrorCheckNames)];
 // [Doruk-Aksoy] A_ClientsideACSExecute, which runs a CLIENTSIDE script on each client and never on a server.
 static actionf_p g_cosClientScript = NULL;
 // By class index: 0 unknown, 1 no spawner state, 2 spawner state, never
@@ -699,6 +702,11 @@ static void snap_CosFindFuncs()
 	{
 		AFuncDesc* pDesc = FindFunction(g_cosClientMarkNames[i]);
 		g_cosClientMarks[i] = (pDesc != NULL) ? pDesc->Function : NULL;
+	}
+	for (unsigned int i = 0; i < countof(g_cosMirrorCheckNames); ++i)
+	{
+		AFuncDesc* pDesc = FindFunction(g_cosMirrorCheckNames[i]);
+		g_cosMirrorChecks[i] = (pDesc != NULL) ? pDesc->Function : NULL;
 	}
 	AFuncDesc* pClientScript = FindFunction("A_ClientsideACSExecute");
 	g_cosClientScript = (pClientScript != NULL) ? pClientScript->Function : NULL;
@@ -785,6 +793,17 @@ bool zx::netsnapshot::IsSpawnerState(const FState* pState, bool bScripts)
 			return true;
 	// [Doruk-Aksoy] A computed name is worked out on the mirror, and the action itself does nothing for a name that is not CLIENTSIDE.
 	return bScripts && IsClientScriptState(pState);
+}
+
+bool zx::netsnapshot::IsMirrorCheckState(const FState* pState)
+{
+	if ((pState == NULL) || (pState->ActionFunc == NULL))
+		return false;
+	snap_CosFindFuncs();
+	for (unsigned int i = 0; i < countof(g_cosMirrorChecks); ++i)
+		if (g_cosMirrorChecks[i] == pState->ActionFunc)
+			return true;
+	return false;
 }
 
 bool zx::netsnapshot::IsClientScriptState(const FState* pState)

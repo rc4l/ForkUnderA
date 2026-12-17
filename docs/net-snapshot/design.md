@@ -2792,7 +2792,9 @@ a 2-6 tic transient can be partly missed even when the event arrives promptly.
 - At level 3 a mirror's smoke reads its class's `NOINTERACTION`, which the wire never carries, as
   every mirror has it forced, so a server script's change to it neither stops nor starts the smoke.
 - A mirror never runs `A_Jump`, so it follows the default chain; a branch state's spawns come only
-  from a record's jump, late, and random tail variants lean to the default branch.
+  from a record's jump, late, and random tail variants lean to the default branch. The exceptions
+  are `A_CheckSightOrRange` and `A_CheckRange`, which a 3.3 client ran on its own copy: a mirror
+  runs them so an effect they gate stops where no player is near, its jump running only spawners.
 - `A_SetUserVar` never runs on a mirror, so a spawner parameter reading a user variable sees the
   class default.
 - A mirror's health is the class default; only client-side ACS could read it. `SNAPMISC_CORPSE` can

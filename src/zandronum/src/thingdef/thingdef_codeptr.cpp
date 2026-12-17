@@ -103,6 +103,8 @@
 #include "features/net-replication/actorstate.h"
 #include "features/net-replication/playerstate.h"
 #include "features/net-replication/effects.h"	// [Doruk-Aksoy] A_SoundVolume to clients
+#include "features/net-snapshot/ghostactor.h"	// [Doruk-Aksoy] MirrorJump
+#include "features/net-snapshot/computation/mirrorcheck_compute.h"
 #include "features/attach-light/attachlight.h"	// [Doruk-Aksoy] A_AttachLightDef, A_AttachLight, A_RemoveLight
 #include "features/change-model/changemodel.h"	// [Doruk-Aksoy] A_ChangeModel and the model flag actions
 #include "features/decorate-uzdoom/mugshot.h"	// [Doruk-Aksoy] A_SetMugshotState
@@ -1022,7 +1024,10 @@ static void DoJump(AActor * self, FState * CallingState, FState *jumpto, StateCa
 				SERVERCOMMANDS_MoveThing( self, CM_X|CM_Y|CM_Z );
 		}
 
-		self->SetState (jumpto);
+		// [Doruk-Aksoy] A snapshot mirror's jump (a range check's) runs only its spawners, and never to a chain that ends.
+		const int jump = zx::netsnapshot::MirrorJump( self, jumpto );
+		if ( jump != SNAPJUMP_REFUSE )
+			self->SetState (jumpto, jump == SNAPJUMP_MIRROR);
 	}
 	else
 	{

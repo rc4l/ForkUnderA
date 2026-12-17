@@ -5,7 +5,7 @@ import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { acsScripts, callSpecial, PCD, SCRIPT } from "../src/acs.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
-import { onSnapshots, addPlayerStarts, who } from "../src/netacs.mjs";
+import { onSnapshots, addPlayerStarts, who, countsByName } from "../src/netacs.mjs";
 import { addClient } from "../src/netplay.mjs";
 import * as cap from "../src/capture.mjs";
 
@@ -96,12 +96,7 @@ export const MIN_SPARKS = 3;
 
 // [Doruk-Aksoy] A world.thinkers reply's live sparks by decoration name.
 export function sparksOf(reply) {
-  const out = Object.fromEntries(KINDS.map((k) => [k.name, 0]));
-  for (const t of reply?.thinkers || []) {
-    const name = t.class.startsWith(SPARK) ? t.class.slice(SPARK.length) : null;
-    if (name !== null && name in out) out[name] = t.count;
-  }
-  return out;
+  return countsByName(reply, SPARK, KINDS.map((k) => k.name));
 }
 
 // [Doruk-Aksoy] Each decoration a machine holds too few sparks of.

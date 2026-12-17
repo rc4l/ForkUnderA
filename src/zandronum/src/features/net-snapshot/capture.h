@@ -277,6 +277,8 @@ unsigned int CatchUpTics(unsigned int deltaTics, unsigned int nowMS);
 bool IsSpawnerState(const FState *pState, bool bScripts = true);
 // [Doruk-Aksoy] Whether the frame's one action is A_ClientsideACSExecute, whose arguments a legacy client's copy evaluated too, a special or CallACS among them.
 bool IsClientScriptState(const FState *pState);
+// [Doruk-Aksoy] Whether the frame's one action is A_CheckSightOrRange or A_CheckRange, which a 3.3 client ran on its own copy.
+bool IsMirrorCheckState(const FState *pState);
 bool OwnsSpecialExpression(const PClass *pType);
 // A spawner state on the class or an ancestor, cached by class index.
 bool ClassSpawns(const PClass *pType);

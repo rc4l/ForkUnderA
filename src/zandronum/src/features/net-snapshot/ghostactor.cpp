@@ -58,6 +58,7 @@
 #include "features/net-snapshot/movers.h"
 #include "features/net-snapshot/polyobj.h"
 #include "features/net-snapshot/computation/anim_compute.h"
+#include "features/net-snapshot/computation/mirrorcheck_compute.h"	// [Doruk-Aksoy] a mirror's range and sight checks
 #include "features/net-snapshot/computation/skybox_compute.h"	// [Kaori-Chani] the kept planes
 #include "features/net-snapshot/computation/modeltext_compute.h"	// [Kaori-Chani] the kept models
 #include "features/net-snapshot/computation/mover_compute.h"
@@ -785,15 +786,21 @@ AActor* zx::netsnapshot::MirrorTrailAim(AActor* pSelf, int aimMode, int ptr)
 // states, whose parameter expressions that class owns.
 bool zx::netsnapshot::MirrorSpawnAction(const FState* pState)
 {
-	if (IsSpawnerState(pState) == false)
+	const bool bCheck = IsMirrorCheckState(pState);
+	const bool bSpawner = (bCheck == false) && IsSpawnerState(pState);
+	if ((bSpawner == false) && (bCheck == false))
 		return false;
 	const bool* pKnown = g_msStateOk.CheckKey(pState);
-	const bool bOk = (pKnown != NULL) ? *pKnown
+	const bool bSafe = (pKnown != NULL) ? *pKnown
 		: (g_msStateOk[pState] = IsClientScriptState(pState)
 			|| (OwnsSpecialExpression(FState::StaticFindStateOwner(pState)) == false));
+	const bool bOk = ComputeMirrorRunsAction(bSpawner, bCheck, bSafe);
 	if (bOk)
 	{
 		++g_msActions;
+		// [Doruk-Aksoy] A range or sight check aims at nothing.
+		if (bCheck)
+			return true;
 		// Counted only where the action would have spawned with what it aims at.
 		if (g_msSelf != NULL)
 		{
@@ -2763,6 +2770,12 @@ static bool ghost_StateChainDeadEnds(AActor* pActor, FState* pState)
 		pState = pState->GetNextState();
 	}
 	return true;						// reached NULL - SetState would destroy
+}
+
+int zx::netsnapshot::MirrorJump(AActor* pActor, FState* pJump)
+{
+	const bool bMirror = (pActor != NULL) && ((pActor->NetworkFlags & NETFL_MIRROR) != 0);
+	return ComputeMirrorJump(bMirror, bMirror && (ghost_StateChainDeadEnds(pActor, pJump) == false));
 }
 
 // Whether a mirror rests in a final state the wire's state reaches, ahead of

@@ -293,6 +293,8 @@ Mirror spawns (the client reads these too):
 - `IsClientScriptState`: a frame whose action is `A_ClientsideACSExecute`, which a mirror runs even
   in a class whose parameter expression runs a special, working its name and arguments out as a
   legacy client's copy did.
+- `IsMirrorCheckState`: a frame whose action is `A_CheckSightOrRange` or `A_CheckRange`, which a
+  3.3 client ran on its own copy with no server send, and a mirror runs to gate its own effects.
 - `SetFrameCallReader`: how a frame that runs several calls (a DECORATE `{ }` block) is read, which
   `features/decorate-blocks` installs: the spawner tests above look at each of the block's calls,
   and a cosmetic's spawner is judged by the call running rather than the frame's own action.
