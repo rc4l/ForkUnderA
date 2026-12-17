@@ -579,3 +579,22 @@ Command FuaPlayerItemModelData
 	Class item
 	String data
 EndCommand
+
+# [Doruk-Aksoy] ACS fua_SetViewFog's family (features/view-fog): a whole fog, everyone's or with own only the receiving client's; state 0 off, 1 on, 2 clearing, fadeLeft the tics the server's fade has left, the rest ComputeFogWire's raw 16.16 values.
+Command FuaSetViewFog
+	ExtendedCommand
+	Bool own
+	Byte state
+	Long rgb
+	Long start
+	Long end
+	Long toVscale
+	Variable fadeLeft
+	Long vscale
+	Byte centre
+	Long tid
+	Byte curve
+	Long amplitude
+	Long scale
+	Long speed
+EndCommand

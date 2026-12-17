@@ -15,8 +15,10 @@
 #define ZX_DGSHARED_H
 
 // [rc4l] The scene constant block every pass binds, declared once; uFrame.x is the warp clock in seconds.
+// [Doruk-Aksoy] uFuaFog to uFuaFogChurn: the pass's view fog (features/view-fog, FUA_VIEW_FOG_GLSL).
 #define FUA_CONSTANT_FIELDS \
-	"mat4 uMVP; vec4 uCameraPos; vec4 uLightParams; vec4 uClipPlane; vec4 uScreen; vec4 uSkyColor; vec4 uFrame; vec4 uFixedColormap; vec4 uFixedRange; vec4 uOptions; vec4 uShadeEnv; vec4 uShadeEnv2; vec4 uShadeFog; vec4 uShadeVis;"
+	"mat4 uMVP; vec4 uCameraPos; vec4 uLightParams; vec4 uClipPlane; vec4 uScreen; vec4 uSkyColor; vec4 uFrame; vec4 uFixedColormap; vec4 uFixedRange; vec4 uOptions; vec4 uShadeEnv; vec4 uShadeEnv2; vec4 uShadeFog; vec4 uShadeVis;" \
+	" vec4 uFuaFog; vec4 uFuaFogShape; vec4 uFuaFogCentre; vec4 uFuaFogChurn;"
 #define FUA_CONSTANTS_GLSL "layout(binding = 0) uniform Constants { " FUA_CONSTANT_FIELDS " };\n"
 
 // [Doruk-Aksoy] The texture shaders' fua_Uniform values (kTextureUniformSlots vec4s), after the scene's and the 2D layer's own constants.

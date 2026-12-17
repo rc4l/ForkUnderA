@@ -107,6 +107,7 @@
 #include "features/decals/decals.h"   // [rc4l] ShootMark, the script's decal
 #include "features/acs-lineattack/computation/lineattack_compute.h"   // [Doruk-Aksoy] LineAttack's shooter
 #include "features/acs-shaders/acsshaders.h"   // [Doruk-Aksoy] CallShaderFunction
+#include "features/view-fog/viewfog.h"   // [Doruk-Aksoy] CallViewFogFunction
 #include "features/acs-argcount/computation/acsargcount_compute.h"   // [Doruk-Aksoy] ComputeShortCall
 #include "features/acs-parity/computation/acsolder_compute.h"   // [Doruk-Aksoy] UZDoom's maths for the older functions and p-codes
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] how often the string pool is collected and what that frees
@@ -6149,10 +6150,16 @@ enum EACSFunctions
 	ACSF_fua_UiCursor,					// (int axis)
 	ACSF_fua_SetUiCursorFrame,			// (int index, str texture, int tics)
 	ACSF_fua_SetUiCursor,				// (int frames, fixed height, int hotx, int hoty)
+	// [Doruk-Aksoy] features/view-fog: a player's view fog, everyone's or the activator's own.
+	ACSF_fua_SetViewFog = 24150,		// (int rgb, fixed start, fixed end [, int fadeTics [, bool activatorOnly]])
+	ACSF_fua_SetViewFogChurn,			// (fixed amplitude, fixed scale, fixed speed [, bool activatorOnly])
+	ACSF_fua_SetViewFogMode,			// (fixed vscale, int centre, int centreTid, int curve [, bool activatorOnly])
+	ACSF_fua_ClearViewFog,				// ([int fadeTics [, bool activatorOnly]])
 };
 
 static_assert(ACSF_fua_SetShaderEnabled == zx::acsshaders::kSetShaderEnabled && ACSF_fua_SetShaderUniform1i == zx::acsshaders::kSetShaderUniform1i, "the fua_ shader functions keep their numbers");
 static_assert(ACSF_fua_Vec == zx::acsvec::kVecFunction, "fua_Vec keeps its number");
+static_assert(ACSF_fua_SetViewFog == zx::viewfog::kSetViewFog && ACSF_fua_ClearViewFog == zx::viewfog::kClearViewFog, "the fua_ view fog functions keep their numbers");
 static_assert(ACSF_fua_InterceptTime == zx::acsintercept::kInterceptTime && ACSF_fua_SpawnIntercept == zx::acsintercept::kSpawnIntercept, "the fua_ intercept functions keep their numbers");
 static_assert(ACSF_fua_GetActorMotion == zx::actormotion::kGetActorMotion, "fua_GetActorMotion keeps its number");
 static_assert(ACSF_fua_GetActorHandle == zx::acshandles::kGetActorHandle && ACSF_fua_SetActivatorHandle == zx::acshandles::kSetActivatorHandle, "the fua_ handle functions keep their numbers");
@@ -7617,6 +7624,13 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 		case ACSF_fua_SetShaderUniform4f:
 		case ACSF_fua_SetShaderUniform1i:
 			return zx::acsshaders::CallShaderFunction( activator, funcIndex, args, argCount );
+
+		// [Doruk-Aksoy] features/view-fog: a player's view fog, measured from a centre and drawn last on every world fragment.
+		case ACSF_fua_SetViewFog:
+		case ACSF_fua_SetViewFogChurn:
+		case ACSF_fua_SetViewFogMode:
+		case ACSF_fua_ClearViewFog:
+			return zx::viewfog::CallViewFogFunction( activator, funcIndex, args, argCount );
 
 		case ACSF_fua_SetActorMaterial:
 		case ACSF_fua_SetActorUniform1f:

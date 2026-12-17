@@ -15,6 +15,8 @@ enum
 	kTexFlagStencil = 1, kTexFlagAlphaTest = 2, kTexFlagHud = 4, kTexFlagLevel = 8, kTexFlagInverse = 16, kTexFlagColorBlend = 32,
 	kTexFlagFogLayer = 64, kTexFlagFogBoundary = 1024, kTexFlagFogPass = 8192, kTexFlagNoMarks = 16384, kTexFlagSectorLit = 32768, kTexFlagAdditive = 32768,
 	kTexFlagFuzzShift = 7, kTexFlagFuzzMask = 7, kTexFlagCullShift = 11, kTexFlagCullMask = 3,
+	// [Doruk-Aksoy] The view fog's style (zx::viewfog::BlendStyle): bit 14, unused on a dynamic piece, fades one so a packed sprite carries it; bit 16 fades a level surface and turns a dynamic piece white.
+	kTexFlagFogFade = 16384, kTexFlagFogHigh = 65536,
 };
 
 // [rc4l] What sets them, from a MeshPiece and whether it is a level surface.
@@ -27,10 +29,14 @@ struct PieceTexInputs
 	bool fogPass;
 	bool noMarks;   // [rc4l] features/decals' surface rule refuses marks on it, which the G-buffer carries for the decal pass
 	bool additive;  // [Doruk-Aksoy] a dynamic piece drawn additively that a premultiplied pipeline draws (fua_dg_premulblend); ignored on a level surface
+	int fogStyle;   // [Doruk-Aksoy] the view fog's style for its blend (zx::viewfog::ComputeFogBlendStyle); a level surface is never white
 };
 
 // [rc4l] The texFlags for those inputs, the fuzz shader and culled faces each kept to its own bits.
 unsigned ComputePieceTexFlags(const PieceTexInputs &in);
+
+// [Doruk-Aksoy] The view fog style a piece's texFlags carry, as the scene shaders' fuaFogStyle reads them.
+int ComputeTexFlagsFogStyle(unsigned flags);
 
 }} // namespace zx::hwrender
 

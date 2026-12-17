@@ -131,7 +131,7 @@ Handed to the handoff, by helper:
 - `AskMainFor`: `botcommands.cpp`, `features/acs-keyinput/keyinput.cpp`, `features/change-model/changemodel.cpp`, `p_acs.cpp`, `v_font.cpp`, `v_video.cpp`
 - `QueuePrint`: `c_console.cpp`
 - `QueueUI`: `g_game.cpp`, `s_sound.cpp`
-- `QueuedBesideTic`: `features/postprocess/postprocess.cpp`, `features/video-scale/videoscale.cpp`, `s_sound.cpp`
+- `QueuedBesideTic`: `features/postprocess/postprocess.cpp`, `features/video-scale/videoscale.cpp`, `features/view-fog/viewfog.cpp`, `s_sound.cpp`
 - `QueuedForHandoff`: `am_map.cpp`, `c_console.cpp`, `features/music-cache/musiccache.cpp`, `menu/menu.cpp`, `r_data/r_translate.cpp`, `r_sky.cpp`, `r_utility.cpp`, `s_sound.cpp`
 - `RunOrQueue`: `features/wad-folders/zx_wadfolders.cpp`, `p_conversation.cpp`, `p_user.cpp`
 <!-- boundary:end -->

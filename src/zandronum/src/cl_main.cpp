@@ -175,6 +175,7 @@
 #include "features/change-model/changemodel.h"   // [Doruk-Aksoy] FuaThingModelData's and FuaPlayerItemModelData's models
 #include "features/attach-light/computation/attachlight_compute.h"
 #include "features/acs-shaders/acsshaders.h"   // [Doruk-Aksoy] FuaSetShaderEnabled and FuaSetShaderUniform
+#include "features/view-fog/viewfog.h"   // [Doruk-Aksoy] FuaSetViewFog
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] FuaSetActorMaterial and FuaSetActorUniform
 #include "features/net-client/computation/serverfloor_compute.h"   // [Doruk-Aksoy] ComputeServerHeldFloorZ
 #include "features/net-replication/computation/actorstate_compute.h"   // [Doruk-Aksoy] ComputeClientAppliedFlags
@@ -8733,6 +8734,28 @@ void ServerCommands::FuaSetShaderEnabled::Execute()
 {
 	// [Doruk-Aksoy] features/acs-shaders: what a server's script did to a post-process shader, only the level's state changing here.
 	zx::acsshaders::ApplyShaderEnabled( shader.GetChars(), own, enabled, duration, elapsed );
+}
+
+//*****************************************************************************
+//
+void ServerCommands::FuaSetViewFog::Execute()
+{
+	// [Doruk-Aksoy] features/view-fog: a whole fog a server's script set, everyone's or this client's own, faded here over the tics the server's fade has left.
+	zx::viewfog::FogWire wire;
+	wire.state = state;
+	wire.rgb = (unsigned)rgb;
+	wire.start = start;
+	wire.end = end;
+	wire.toVscale = toVscale;
+	wire.fadeLeft = fadeLeft;
+	wire.shape.vscale = vscale;
+	wire.shape.centre = centre;
+	wire.shape.tid = tid;
+	wire.shape.curve = curve;
+	wire.shape.amplitude = amplitude;
+	wire.shape.scale = scale;
+	wire.shape.speed = speed;
+	zx::viewfog::ApplyViewFogWire( own, wire );
 }
 
 //*****************************************************************************

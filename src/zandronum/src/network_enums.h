@@ -454,6 +454,7 @@ BEGIN_ENUM( SVC2 )
 	ENUM_ELEMENT ( SVC2_FUASECTORSKYBOX ),	// [Kaori-Chani] sector skyboxes (net-snapshot)
 	ENUM_ELEMENT ( SVC2_FUATHINGMODELDATA ),	// [Doruk-Aksoy] what A_ChangeModel and the model flag actions changed of an actor (features/change-model)
 	ENUM_ELEMENT ( SVC2_FUAPLAYERITEMMODELDATA ),	// [Doruk-Aksoy] the same for an item a player carries (features/change-model)
+	ENUM_ELEMENT ( SVC2_FUASETVIEWFOG ),	// [Doruk-Aksoy] ACS fua_SetViewFog's family: a whole view fog, everyone's or one client's (features/view-fog)
 
 	ENUM_ELEMENT ( NUM_SVC2_COMMANDS ),
 }

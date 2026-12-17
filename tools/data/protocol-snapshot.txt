@@ -240,6 +240,7 @@
  79 SVC2_FUASECTORSKYBOX                   [Extended] : Sector<Long> UShort UShort Bool Bool
  80 SVC2_FUATHINGMODELDATA                 [Extended] : Actor String
  81 SVC2_FUAPLAYERITEMMODELDATA            [Extended] : Player Class String
+ 82 SVC2_FUASETVIEWFOG                     [Extended] : Bool Byte Long Long Long Long Variable Long Byte Long Byte Long Long Long
 ## hand-framed commands (src/zandronum/src/sv_commands.cpp, src/zandronum/src/features/net-snapshot/capture.cpp)
 SVC2_BUILDSTAIR                        : Byte Long Byte Long Long Byte Byte Long Long Long Long Long Short
 SVC2_CANCELFADE                        : Byte
@@ -718,7 +719,8 @@ SVC_VOTEENDED                          : Byte
 116 SVC2_FUASECTORSKYBOX
 117 SVC2_FUATHINGMODELDATA
 118 SVC2_FUAPLAYERITEMMODELDATA
-119 NUM_SVC2_COMMANDS
+119 SVC2_FUASETVIEWFOG
+120 NUM_SVC2_COMMANDS
 # CLCC
   0 CLCC_ATTEMPTCONNECTION
   1 CLCC_ATTEMPTAUTHENTICATION
