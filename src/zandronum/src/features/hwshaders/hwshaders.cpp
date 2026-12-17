@@ -14,15 +14,21 @@
 #include "c_console.h"
 #include "w_wad.h"
 #include "textures/textures.h"
+#include "info.h"
+#include "r_state.h"
+#include "r_data/sprites.h"
 
 #include <array>
 #include <cstddef>
+#include <set>
 #include <unordered_map>
 #include <vector>
 
 namespace zx { namespace hwshaders {
 
 static std::vector<UserShaderKey> g_userShaders;
+// [Doruk-Aksoy] Those a HardwareShader block put on a sprite (SpriteUserShaders).
+static std::set<int> g_spriteShaders;
 
 // [Doruk-Aksoy] Each texture's layers past its colour and brightmap (MaterialLayer), from its block's Texture lines and, later, its Material block's maps.
 static std::unordered_map<const FTexture *, std::array<FTexture *, kLayerCount>> g_layers;
@@ -125,6 +131,8 @@ static void ParseTextureLine(FScanner &sc, UserShaderKey &key, std::vector<FText
 // [Doruk-Aksoy] Each fua_Material's shader, and the images of its Texture lines, by material.
 static std::vector<int> g_actorShaders;
 static std::vector<std::vector<FTexture *>> g_actorTextures;
+// [Doruk-Aksoy] By fua_Material, whether its block says fua_Prewarm.
+static std::vector<bool> g_actorPrewarm;
 
 // [Doruk-Aksoy] A HardwareShader block or (material) a Material one, which UZDoom reads alike but for the maps and settings only a Material block has.
 static void ParseShaderBlock(FScanner &sc, int deflump, bool material)
@@ -229,7 +237,9 @@ static void ParseShaderBlock(FScanner &sc, int deflump, bool material)
 		custom.resize(limit);
 	}
 	tex->gl_info.shaderspeed = speed;
-	tex->gl_info.shaderindex = ComputeUserShaderSlot(g_userShaders, key) + kFirstUserShader;
+	const int slot = ComputeUserShaderSlot(g_userShaders, key);
+	tex->gl_info.shaderindex = slot + kFirstUserShader;
+	if (tex->UseType == FTexture::TEX_Sprite) g_spriteShaders.insert(slot);
 	// [Doruk-Aksoy] uzdoom@62afe5f0a914610bd70ea9302da992ede38a36ad gldefs.cpp SetShaderIndex: disablealphatest makes the texture translucent.
 	if (disableAlphaTest) tex->gl_info.mIsTransparent = 1;
 	for (int i = kLayerCustom; i < kLayerCount; i++) SetLayer(tex, i, i - kLayerCustom < (int)custom.size() ? custom[i - kLayerCustom] : NULL);
@@ -261,6 +271,7 @@ void ParseActorMaterial(FScanner &sc)
 	if (material < 0) sc.ScriptError("Too many fua_Material blocks: %d at most", (int)zx::actormaterials::kMaxActorMaterials);
 	UserShaderKey key;
 	key.actorMaterial = material;
+	bool prewarm = false;
 	std::vector<FTexture *> custom;
 	const std::string owner = "fua_Material '" + name + "'";
 	sc.MustGetToken('{');
@@ -269,6 +280,9 @@ void ParseActorMaterial(FScanner &sc)
 		sc.MustGetString();
 		if (ParseKeyLine(sc, key)) continue;
 		if (sc.Compare("fua_Uniform")) zx::actormaterials::ParseUniform(sc, material);
+		// [Doruk-Aksoy] Experimental: the material runs over the drawn texture's own shader (CompoundShader) instead of replacing it.
+		else if (sc.Compare("fua_OverTextureShader")) key.overTexture = true;
+		else if (sc.Compare("fua_Prewarm")) prewarm = true;
 		// [Doruk-Aksoy] Images of the material's own, never its drawn texture's layers (ActorMaterialTexture).
 		else if (sc.Compare("texture")) ParseTextureLine(sc, key, custom, owner);
 		else sc.ScriptMessage("Unknown keyword '%s' in fua_Material '%s'\n", sc.String, name.c_str());
@@ -282,9 +296,11 @@ void ParseActorMaterial(FScanner &sc)
 	{
 		g_actorShaders.resize(material + 1, -1);
 		g_actorTextures.resize(material + 1);
+		g_actorPrewarm.resize(material + 1, false);
 	}
 	g_actorShaders[material] = ComputeUserShaderSlot(g_userShaders, key);
 	g_actorTextures[material] = custom;
+	g_actorPrewarm[material] = prewarm;
 }
 
 int ActorMaterialTextureCount(int material)
@@ -304,9 +320,69 @@ int ActorLayerMaterial(int userShader)
 	return ActorMaterialTextureCount(material) > 0 ? material : -1;
 }
 
+int ActorLayerOffset(int userShader)
+{
+	if (userShader < 0 || userShader >= UserShaderCount()) return 0;
+	const int base = g_userShaders[userShader].baseShader;
+	return base >= 0 && base < UserShaderCount() ? (int)g_userShaders[base].textures.size() : 0;
+}
+
+// [Doruk-Aksoy] Each pair asked for, by (texture shader, material shader), and the shader it draws with: the pair's, or the material's where it was refused.
+static std::unordered_map<long long, int> g_pairs;
+
+int CompoundShader(int base, int actorShader)
+{
+	if (actorShader < 0 || actorShader >= UserShaderCount()) return actorShader;
+	const UserShaderKey &material = g_userShaders[actorShader];
+	if (!material.overTexture || material.baseShader >= 0 || base < 0 || base >= UserShaderCount() || g_userShaders[base].actorMaterial >= 0) return actorShader;
+	const long long id = ((long long)base << 32) | (unsigned)actorShader;
+	const auto found = g_pairs.find(id);
+	if (found != g_pairs.end()) return found->second;
+	int shader = actorShader;
+	if (const char *why = ComputeCompoundRefusal(material, g_userShaders[base]))
+		Printf("%s", ComputeCompoundSkipNote("gldefs", ComputeUserShaderName(material), ComputeUserShaderName(g_userShaders[base]), why).c_str());
+	else
+	{
+		UserShaderKey pair = material;
+		pair.baseShader = base;
+		// [Doruk-Aksoy] Made on the main thread only (the dynamic pieces' slot pass), since the push may move every key.
+		g_userShaders.push_back(pair);
+		shader = UserShaderCount() - 1;
+	}
+	g_pairs.emplace(id, shader);
+	return shader;
+}
+
 int ActorMaterialShader(int material)
 {
 	return material >= 0 && material < (int)g_actorShaders.size() && material < zx::actormaterials::MaterialCount() ? g_actorShaders[material] : -1;
+}
+
+bool ActorMaterialPrewarmed(int material)
+{
+	return ActorMaterialShader(material) >= 0 && g_actorPrewarm[material];
+}
+
+const std::set<int> &SpriteUserShaders()
+{
+	return g_spriteShaders;
+}
+
+void ClassSpriteShaders(const PClass *cls, std::set<int> &out)
+{
+	for (const PClass *c = cls; c != NULL && c->ActorInfo != NULL; c = c->ParentClass)
+		for (int i = 0; i < c->ActorInfo->NumOwnedStates; i++)
+		{
+			const FState &state = c->ActorInfo->OwnedStates[i];
+			if (state.sprite >= sprites.Size() || state.GetFrame() >= sprites[state.sprite].numframes) continue;
+			const spriteframe_t &frame = SpriteFrames[sprites[state.sprite].spriteframes + state.GetFrame()];
+			for (const FTextureID &id : frame.Texture)
+			{
+				FTexture *tex = id.isValid() ? TexMan[id] : NULL;
+				const int shader = tex != NULL ? TextureUserShader(tex) : -1;
+				if (shader >= 0) out.insert(shader);
+			}
+		}
 }
 
 int TextureUserShader(const FTexture *tex)

@@ -531,7 +531,11 @@ void DrawHitboxes(Diligent::IDeviceContext *ctx);
 // [rc4l] The scene buffer (dgupload.cpp).
 void FillPieceData(const zx::levelmesh::MeshPiece &p, int translation, ScenePieceData &pd, bool inMesh);
 // [rc4l] A piece's material and brightmap slots and whether its texture animates, which may give a material a slot, so they are found on one thread before records are filled on many.
-struct PieceSlotSet { float mat, bright; bool animates; };
+// [Doruk-Aksoy] actorShader is what a piece of an actor with a fua_Material draws with (PieceActorShader), found on the main thread for the lanes, -1 for no shader, kActorShaderUnpicked where none was found.
+const int kActorShaderUnpicked = -3;
+struct PieceSlotSet { float mat, bright; bool animates; int actorShader = kActorShaderUnpicked; };
+// [Doruk-Aksoy] The shader a piece of an actor with a fua_Material draws with: an over-texture material's pair with the piece's texture shader (CompoundShader), made on the main thread only, else the material's, or the actor's last look while that pair is built (HeldUserShader); -1 for an actor with none, or a kept look drawing no shader.
+int PieceActorShader(const zx::levelmesh::MeshPiece &p);
 PieceSlotSet PieceSlots(const zx::levelmesh::MeshPiece &p, int translation, bool inMesh);
 // [Doruk-Aksoy] Dynamic piece `index`'s slots as ReserveDynamicSlots found them for this sprite list, or found now when it found none.
 PieceSlotSet DynamicPieceSlots(int index, const zx::levelmesh::MeshPiece &p);

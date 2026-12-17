@@ -474,6 +474,7 @@ static void ActorMaterialOf(const ActorRecord *thing, MeshPiece &mp)
 	const int material = thing->fua_material - 1;
 	mp.actorShader = zx::hwshaders::ActorMaterialShader(material);
 	mp.actorRow = mp.actorShader < 0 ? 0 : zx::actormaterials::ComputeActorUniformRow(material, thing->fua_materialSlot - 1, zx::actormaterials::MaterialCount()) + 1;
+	mp.actorId = thing->id;
 }
 
 // [rc4l] A model as Process, Draw and gl_RenderModel take it: one band, lit from the light list entry at the actor's middle, its surfaces captured under the pose's matrix.

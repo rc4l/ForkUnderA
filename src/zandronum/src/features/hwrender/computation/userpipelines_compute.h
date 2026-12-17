@@ -38,6 +38,14 @@ bool ComputeLandUserPipeline(const std::pair<int, int> &key, typename UserPipeli
 	return true;
 }
 
+// [Doruk-Aksoy] Whether the pipeline for `key` is started and landed, made or left out, asked without starting or waiting for it.
+template <class Pso>
+bool ComputeUserPipelineIn(const UserPipelines<Pso> &table, const std::pair<int, int> &key)
+{
+	const auto found = table.made.find(key);
+	return found != table.made.end() && !found->second.pending;
+}
+
 // [Doruk-Aksoy] The pipeline for `key`, started by `start` the first time it is asked for at its source's `version` and landed as above; null while it compiles and once left out, for the caller to draw with its plain one.
 template <class Pso, class Start, class Status, class Finish>
 Pso *ComputeUserPipeline(UserPipelines<Pso> &table, const std::pair<int, int> &key, bool wait, Start start, Status status, Finish finish, unsigned version = 0)
@@ -77,6 +85,19 @@ void ComputeLandUserPipelines(UserPipelines<Pso> &table, const Keys &keys, Statu
 		auto found = table.made.find(key);
 		if (found != table.made.end()) ComputeLandUserPipeline<Pso>(found->first, found->second, true, status, finish);
 	}
+}
+
+// [Doruk-Aksoy] The pipelines of `keys` the table holds landed without a wait; true once every one of them is in the table and landed.
+template <class Pso, class Keys, class Status, class Finish>
+bool ComputeUserPipelinesLanded(UserPipelines<Pso> &table, const Keys &keys, Status status, Finish finish)
+{
+	bool all = true;
+	for (const std::pair<int, int> &key : keys)
+	{
+		auto found = table.made.find(key);
+		all = found != table.made.end() && ComputeLandUserPipeline<Pso>(found->first, found->second, false, status, finish) && all;
+	}
+	return all;
 }
 
 // [Doruk-Aksoy] One frame's share of the pipelines queued ahead of their first draw: each finished one landed without a wait, then the oldest queued whose programs `ready(key)` says are in started by `start` (which adds it to the table) while fewer than `inFlight` compile, one not ready put behind the rest and any the table holds already skipped; returns how many it started.

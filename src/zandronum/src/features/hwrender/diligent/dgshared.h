@@ -332,10 +332,20 @@ void ReleaseHlslJobs();
 void SettleShaders(const std::vector<Diligent::IShader *> &shaders);
 // [Doruk-Aksoy] A batch compiled side by side and waited for, each one that did not compile null, as CompileShader answers one.
 std::vector<Diligent::RefCntAutoPtr<Diligent::IShader>> CompileShadersNow(const std::vector<ShaderAsk> &asks);
+// [Doruk-Aksoy] A shader for `source` and GLDEFS shader `userShader` asked for in play, made behind the frames into the shader cache (a worker's translation or Direct3D compile, the device's pool for the rest); its job's number.
+int StartLateShader(Diligent::SHADER_TYPE type, const char *name, const char *source, int userShader);
+// [Doruk-Aksoy] Whether late shader job `index` is made and no longer compiling, failed included, asked on the main thread without a wait; one still to be taken in waits for a frame that `mayTake`.
+bool LateShaderIn(int index, bool mayTake);
 // [Doruk-Aksoy] The 2D layer's fragment source (dg2d.cpp), for compiling its GLDEFS programs outside it.
 const char *Ps2DSource();
 // [Doruk-Aksoy] Whether GLDEFS shader `shader` may have programs made: its lump read and none of them failed; and its lump's name (dgpipelines.cpp).
 bool UserShaderUsable(int shader);
+// [Doruk-Aksoy] The shader a piece asking for `shader` draws with: an over-texture fua_Material's pair that cannot be made gives its material alone, any other itself.
+int DrawnUserShader(int shader);
+// [Doruk-Aksoy] Whether `shader`'s sprite and model twins may draw without a wait: any but an over-texture pair, which is once they are in, its build started behind the frames until then (fua_dg_pair_hold keeps it out).
+bool UserShaderDrawable(int shader);
+// [Doruk-Aksoy] The shader actor `actorId` draws over texture shader `textureShader` when it asks for `wanted`: that once drawable, else its kept look (ComputeHeldActorShader), the look kept for the next frame.
+int HeldUserShader(unsigned int actorId, int textureShader, int wanted);
 const char *UserShaderName(int shader);
 // [Doruk-Aksoy] The read of shader's source a pipeline is made from, so one kept past a source read again is made again.
 unsigned UserShaderVersion(int shader);
@@ -362,8 +372,9 @@ void CreatePipeline(const Diligent::GraphicsPipelineStateCreateInfo &pci, Dilige
 // cache, so asking every frame is what they are for.
 Diligent::ITextureView          *GetMaterialSRV(const void *materialPtr, int translation);
 // [Doruk-Aksoy] actorMaterial, a fua_Material with Texture lines (ActorLayerMaterial), binds its textures in place of the material's own Texture layers, a binding of its own.
+// [Doruk-Aksoy] Over a texture shader, after its first actorOffset Texture layers (ActorLayerOffset).
 Diligent::IShaderResourceBinding *GetMaterialSRB(Diligent::IPipelineState *pso, const void *material,
-                                                 int translation = 0, int actorMaterial = -1);
+                                                 int translation = 0, int actorMaterial = -1, int actorOffset = 0);
 
 // [rc4l] The G-buffer the world pass wrote: what is in front of each pixel, and which way it faces.
 // Null before the first frame, or when the pass that fills them is disabled.
