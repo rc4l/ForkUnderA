@@ -46,6 +46,7 @@ namespace
 
 // [Kaori-Chani] Tics come from the shared monotonic counter, and the spans are kept as raw
 // counts so that no tic boundary is lost to millisecond rounding.
+// [MGOOOOOO] Every count below is the tic clock's (TIC_GetClockCounter), so i_timescale runs the tics; only I_FPSTime keeps real time.
 tictime_raw_t s_rawBase;
 tictime_raw_t s_rawFreezeStart;
 tictime_raw_t s_ticStartRaw;
@@ -61,7 +62,7 @@ tictime_raw_t RawBase()
 {
 	if (0 == s_rawBase)
 	{
-		s_rawBase = TIC_GetRawCounter();
+		s_rawBase = TIC_GetClockCounter();
 	}
 
 	return s_rawBase;
@@ -75,7 +76,7 @@ int GetTimePolled(bool saveMS)
 	}
 
 	const tictime_raw_t base = RawBase();
-	const tictime_raw_t now = TIC_GetRawCounter();
+	const tictime_raw_t now = TIC_GetClockCounter();
 	// [Kaori-Chani] One exact division across the whole span, so the tic count cannot drift
 	// however long the process has been up.
 	const tictime_raw_t curtic = TIC_ScaleRaw(now - base, TICRATE);
@@ -100,7 +101,7 @@ int WaitForTicPolled(int prevTic)
 	{
 		// [Kaori-Chani] Wait for the next tic's own boundary, where a second thread used to
 		// signal a condition variable on each one.
-		TIC_SleepUntilRaw(RawBase() + TIC_TicsToRaw(static_cast<tictime_raw_t>(prevTic) + 1));
+		TIC_SleepUntilClock(RawBase() + TIC_TicsToRaw(static_cast<tictime_raw_t>(prevTic) + 1));
 	}
 
 	return time;
@@ -112,13 +113,13 @@ void FreezeTimePolled(bool frozen)
 	{
 		assert(0 == s_ticFrozen);
 		s_ticFrozen = GetTimePolled(false);
-		s_rawFreezeStart = TIC_GetRawCounter();
+		s_rawFreezeStart = TIC_GetClockCounter();
 	}
 	else
 	{
 		assert(0 != s_ticFrozen);
 		// [Kaori-Chani] Shift the base by the frozen span exactly, losing no part of a tic.
-		s_rawBase = RawBase() + (TIC_GetRawCounter() - s_rawFreezeStart);
+		s_rawBase = RawBase() + (TIC_GetClockCounter() - s_rawFreezeStart);
 		s_ticFrozen = 0;
 	}
 }
@@ -131,7 +132,7 @@ unsigned int I_MSTime()
 	// [Kaori-Chani] The counter the tics come from, where this read gettimeofday, which an NTP
 	// correction steps mid-session.
 	const tictime_raw_t base = RawBase();
-	return static_cast<unsigned int>(TIC_ScaleRaw(TIC_GetRawCounter() - base, 1000));
+	return static_cast<unsigned int>(TIC_ScaleRaw(TIC_GetClockCounter() - base, 1000));
 }
 
 unsigned int I_FPSTime()
@@ -145,7 +146,7 @@ unsigned int I_FPSTime()
 // [rc4l] ours returns fixed_t (48.16), not upstream's double -- see posix/i_system.h.
 fixed_t I_GetTimeFrac(uint32* ms)
 {
-	const tictime_raw_t now = TIC_GetRawCounter();
+	const tictime_raw_t now = TIC_GetClockCounter();
 
 	if (NULL != ms)
 	{
