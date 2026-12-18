@@ -806,6 +806,9 @@ static actionf_p g_cosJump = NULL;	// [Kaori-Chani] A_Jump, for its synced draw
 // [Doruk-Aksoy] Actions that mark the client's own world or only change how an actor is drawn or viewed, nothing in play, which a mirror runs as it runs a spawner's.
 static const char* const g_cosClientMarkNames[] = { "A_SprayDecal", "A_SpawnParticle", "A_SpriteOffset", "A_SetViewAngle", "A_SetViewPitch", "A_SetViewRoll", "A_SetSpriteAngle", "A_SetSpriteRotation", "A_SetVisibleRotation" };
 static actionf_p g_cosClientMarks[countof(g_cosClientMarkNames)];
+// [Doruk-Aksoy] The range and sight checks a 3.3 client ran on its own copy, with no server send, which a mirror runs to gate its own effects.
+static const char* const g_cosMirrorCheckNames[] = { "A_CheckSightOrRange", "A_CheckRange" };
+static actionf_p g_cosMirrorChecks[countof(g_cosMirrorCheckNames)];
 // [Doruk-Aksoy] A_ClientsideACSExecute, which runs a CLIENTSIDE script on each client and never on a server.
 static actionf_p g_cosClientScript = NULL;
 // [Kaori-Chani] A_SetUserVar and the three like it, a mirror's to run where props carry the words.
@@ -838,6 +841,11 @@ static void snap_CosFindFuncs()
 	}
 	AFuncDesc* pJump = FindFunction("A_Jump");
 	g_cosJump = (pJump != NULL) ? pJump->Function : NULL;
+	for (unsigned int i = 0; i < countof(g_cosMirrorCheckNames); ++i)
+	{
+		AFuncDesc* pDesc = FindFunction(g_cosMirrorCheckNames[i]);
+		g_cosMirrorChecks[i] = (pDesc != NULL) ? pDesc->Function : NULL;
+	}
 	AFuncDesc* pClientScript = FindFunction("A_ClientsideACSExecute");
 	g_cosClientScript = (pClientScript != NULL) ? pClientScript->Function : NULL;
 	for (unsigned int i = 0; i < countof(g_cosSetterNames); ++i)
@@ -1042,6 +1050,17 @@ int zx::netsnapshot::JumpDrawStates(const FState* pState, AActor* pActor, FState
 
 static FxExpression* snap_CosConstParam(const FState* pState, int param);
 
+bool zx::netsnapshot::IsMirrorCheckState(const FState* pState)
+{
+	if ((pState == NULL) || (pState->ActionFunc == NULL))
+		return false;
+	snap_CosFindFuncs();
+	for (unsigned int i = 0; i < countof(g_cosMirrorChecks); ++i)
+		if (g_cosMirrorChecks[i] == pState->ActionFunc)
+			return true;
+	return false;
+}
+
 bool zx::netsnapshot::IsClientScriptState(const FState* pState)
 {
 	snap_CosFindFuncs();
@@ -1050,7 +1069,8 @@ bool zx::netsnapshot::IsClientScriptState(const FState* pState)
 
 bool zx::netsnapshot::MirrorRunsCall(const FState* pCall)
 {
-	if (IsSpawnerState(pCall))
+	// [Doruk-Aksoy] A range check too, its jump held and run once with the rest.
+	if (IsSpawnerState(pCall) || IsMirrorCheckState(pCall))
 		return true;
 	snap_CosFindFuncs();
 	return (pCall != NULL) && (g_cosJump != NULL) && (pCall->ActionFunc == g_cosJump);

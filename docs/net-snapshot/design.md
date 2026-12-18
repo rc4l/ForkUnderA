@@ -2867,6 +2867,9 @@ moment it happens, so a 2-6 tic transient can be partly missed even when the eve
 - At level 2 a mirror keeps a corpse's special, which the server's death clears: decorateblocks
   `snap` reads ZxBlockCorpse's 130, not 0. Level 3 carries it with the members
   (`SNAP_PROPS4_MEMBERS`), and level 2 goes at step 8, so no gate holds level 2 to it.
+- A mirror runs `A_CheckSightOrRange` and `A_CheckRange`, which a 3.3 client ran on its own copy,
+  so an effect they gate stops where no player is near, its jump running only spawners and
+  measuring remote players from their mirrors. A block of checks alone is not run.
 - A missile whose Death reaches its mirror on the tic the mirror's ring was seeded spawns nothing
   from it, as a record that tic is a seed.
 - Only `AActor::Tick`'s pulse and stealth fade are anchored (`SNAPGRP_FADE`, 4b). An alpha a

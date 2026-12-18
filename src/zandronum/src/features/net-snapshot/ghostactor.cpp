@@ -59,6 +59,7 @@
 #include "features/net-snapshot/movers.h"
 #include "features/net-snapshot/polyobj.h"
 #include "features/net-snapshot/computation/anim_compute.h"
+#include "features/net-snapshot/computation/mirrorcheck_compute.h"	// [Doruk-Aksoy] a mirror's range and sight checks
 #include "features/net-snapshot/computation/skybox_compute.h"	// [Kaori-Chani] the kept planes
 #include "features/net-snapshot/computation/modeltext_compute.h"	// [Kaori-Chani] the kept models
 #include "features/net-snapshot/computation/mover_compute.h"
@@ -1006,7 +1007,8 @@ static bool ms_RunsAhead(const FState* p, const AActor* pActor)
 {
 	for (unsigned int n = 0; (n < SNAP_MS_RING) && (p != NULL); ++n, p = p->GetNextState())
 	{
-		if (IsSpawnerState(p) || IsJumpDrawState(p) || MirrorRunsSetter(pActor, p))
+		// [Doruk-Aksoy] A range check's frame holds too, as its jump runs the target's spawners.
+		if (IsSpawnerState(p) || IsJumpDrawState(p) || IsMirrorCheckState(p) || MirrorRunsSetter(pActor, p))
 			return true;
 		if ((p->Tics != 0) || (p->TicRange != 0))
 			return false;
@@ -1043,13 +1045,17 @@ bool zx::netsnapshot::MirrorSpawnAction(const FState* pState)
 	// [Kaori-Chani] And a synced A_Jump's frame, whose draw jumps where the server's did, and a
 	// setter of the user variables props carry, as its readers read its write.
 	const bool bSetter = (g_msSelf != NULL) && MirrorRunsSetter(g_msSelf, pState);
-	if ((IsSpawnerState(pState) == false) && (IsJumpDrawState(pState) == false)
-		&& (bSetter == false))
+	// [Doruk-Aksoy] And a range check a 3.3 client ran on its own copy.
+	const bool bCheck = IsMirrorCheckState(pState);
+	const bool bSpawner = (bCheck == false)
+		&& (IsSpawnerState(pState) || IsJumpDrawState(pState) || bSetter);
+	if ((bSpawner == false) && (bCheck == false))
 		return false;
 	const bool* pKnown = g_msStateOk.CheckKey(pState);
-	const bool bOk = (pKnown != NULL) ? *pKnown
+	const bool bSafe = (pKnown != NULL) ? *pKnown
 		: (g_msStateOk[pState] = IsClientScriptState(pState)
 			|| (OwnsSpecialExpression(FState::StaticFindStateOwner(pState)) == false));
+	const bool bOk = ComputeMirrorRunsAction(bSpawner, bCheck, bSafe);
 	// [Kaori-Chani] A run the mirror made already for this state's server tic is refused, counted.
 	if (bOk && (bOnce == false))
 	{
@@ -1067,6 +1073,9 @@ bool zx::netsnapshot::MirrorSpawnAction(const FState* pState)
 		if (bSetter)
 			MarkMirrorUserWrite();
 		++g_msActions;
+		// [Doruk-Aksoy] A range or sight check aims at nothing.
+		if (bCheck)
+			return true;
 		// Counted only where the action would have spawned with what it aims at.
 		if (g_msSelf != NULL)
 		{
@@ -3387,6 +3396,12 @@ static bool ghost_StateChainDeadEnds(AActor* pActor, FState* pState)
 		pState = pState->GetNextState();
 	}
 	return true;						// reached NULL - SetState would destroy
+}
+
+bool zx::netsnapshot::MirrorTakesJump(AActor* pActor, FState* pJump)
+{
+	const bool bMirror = (pActor != NULL) && ((pActor->NetworkFlags & NETFL_MIRROR) != 0);
+	return ComputeMirrorTakesJump(bMirror, bMirror && (ghost_StateChainDeadEnds(pActor, pJump) == false));
 }
 
 // Whether a mirror rests in a final state the wire's state reaches, ahead of

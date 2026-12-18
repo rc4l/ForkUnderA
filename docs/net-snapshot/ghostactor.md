@@ -1,6 +1,6 @@
 # ghostactor: the mirrors
 
-Covers: src/zandronum/src/features/net-snapshot/ghostactor.h, src/zandronum/src/features/net-snapshot/ghostactor.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute.h, src/zandronum/src/features/net-snapshot/computation/smooth_compute.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute.h, src/zandronum/src/features/net-snapshot/computation/wall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute.h, src/zandronum/src/features/net-snapshot/computation/anim_compute.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.h, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute.h, src/zandronum/src/features/net-snapshot/computation/shot_compute.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.h, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.h, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.h, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute_test.cpp
+Covers: src/zandronum/src/features/net-snapshot/ghostactor.h, src/zandronum/src/features/net-snapshot/ghostactor.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute.h, src/zandronum/src/features/net-snapshot/computation/smooth_compute.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute.h, src/zandronum/src/features/net-snapshot/computation/wall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute.h, src/zandronum/src/features/net-snapshot/computation/anim_compute.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.h, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute.h, src/zandronum/src/features/net-snapshot/computation/shot_compute.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.h, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.h, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.h, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.h, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute_test.cpp
 
 ## Responsibility
 
@@ -231,7 +231,14 @@ state is resynced when it is promoted to an animating tier.
 A client-side spawn (SXF_CLIENTSIDE, a +CLIENTSIDEONLY class) is never made by the server, so a
 mirror runs the spawner actions of the states it enters, on the per-frame advance and on a record's
 set. `AActor::SetState` asks `MirrorSpawnAction`, which allows a spawner state whose owner runs no
-special expression. For a spawner class each mirror keeps a ring of the states it entered
+special expression, and the range checks a 3.3 client ran on its own copy, `A_CheckSightOrRange` and
+`A_CheckRange` (`IsMirrorCheckState`), so an effect gated by one stops on a client no player is near
+(the netrangegate scenario); each player is measured from `DrawnPlayerActor`, which at level 3 is a
+remote player's mirror, the actor drawn, which its legacy pawn follows only once a tic. A check's
+frame is an action frame, held until a snapshot confirms its tic and run once a server tic like a
+spawner's, as its jump runs the target's spawners. `DoJump` asks `MirrorTakesJump` whether to follow
+a mirror's jump: not to a chain that ends, where `SetState` would destroy it, the mirror holding its
+frame there (tics -1) until the leave, as the advance holds a chain's end. For a spawner class each mirror keeps a ring of the states it entered
 (`ComputeMsPush`, in `anim_compute`), which classifies a record's state change as a seed, a resync,
 behind, undecidable or a jump. A resync's entry (`ComputeMsResyncAt`, read by its place with
 `ComputeMsEntryAt`) must be made within the state's longest stay and 4 tics of the record's
@@ -747,6 +754,7 @@ Sounds, spawns and respawns:
   calling nothing) or, where a draw moved `FRandom::StaticDrawMark` since the mark, its value;
   the client's `[snap] mirror user writes` line counts them and the sets that checked them over
   the map, cleared at `LevelUnloaded` and not by the report.
+- `MirrorTakesJump`: whether `DoJump` takes an actor's jump, a mirror's not to a chain that ends.
 - `RespawnBehindMirror`: an item respawn for a copy behind a mirror. The record draws the item, so
   the copy stays hidden and only its sound and fog are made, at the ghost; true when it answered.
 
@@ -843,6 +851,12 @@ state pointer:
   reaching the other within `SNAP_AGREE_WALK` (8) steps. A mirror resting at zero tics never agrees:
   `Spawn()` leaves a zero-tic first frame that only a Tick leaves, which a mirror never runs, so the
   record puts it on the wire's state (the netzerotic scenario).
+
+A mirror's range checks (`computation/mirrorcheck_compute.h`):
+- `ComputeMirrorRunsAction`: whether a mirror runs a frame's action, a spawner's or a range
+  check's, whose parameters run no special.
+- `ComputeMirrorTakesJump`: whether a jump is taken, always for an actor, and for a mirror only
+  along a chain that lands.
 - `ComputePsprReach`: the tics a psprite layer takes to enter a state along its default chain, or
   -1 where the chain ends, holds or runs past the budget. `ComputePsprVerdict`: a layer against its
   record, same, behind, ahead or a jump, each reach bounded by the record's age capped at
@@ -912,9 +926,9 @@ ghost of one class.
 
 ## Rules that must hold
 
-- **A mirror never plays.** No action function runs on it except the spawners and synced `A_Jump`
-  frames `MirrorSpawnAction` allows; it takes no damage, is never removed by gameplay, and blocks
-  only.
+- **A mirror never plays.** No action function runs on it except the spawners, synced `A_Jump`
+  frames and range checks `MirrorSpawnAction` allows; it takes no damage, is never removed by
+  gameplay, and blocks only.
 - **The ghost frame runs before the copy is taken.** `FillNow` calls it ahead of its walk, so the
   copy the renderer draws holds this frame's mirrors; called after, every mirror would be a frame
   stale.
@@ -990,6 +1004,8 @@ Twenty-one files call this header:
 - `p_setup.cpp`: `LevelUnloaded` in `P_FreeLevelData`.
 - `features/decorate-uzdoom/footsteps.cpp`: `DrawnPlayerActor` in `MakeFootsteps`, for a player's
   speed and floor contact, which at level 3 only the mirror holds.
+- `thingdef/thingdef_codeptr.cpp`: `MirrorTakesJump` in `DoJump`, and `DrawnPlayerActor` in the range
+  checks' `NoPlayerNear`, which measure a remote player from its mirror at level 3.
 - `p_mobj.cpp`: `MirrorSpawnAction` in `AActor::SetState`, for each state a mirror enters while
   its spawners run, a jump's included, beside the hidden actor's early return in
   `AActor::Tick`, and `NotePredictedPuff` at a client's return from `P_SpawnPuff`.
