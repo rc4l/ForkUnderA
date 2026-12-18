@@ -53,7 +53,7 @@ comes back as an <a href="Actor_handles.html">actor handle</a>.</p>
 <tr>
 <td>24052</td>
 <td><code>fua_TracerClear(int t)</code></td>
-<td>nothing; drops the tracer's rules, callback and hits</td>
+<td>nothing; drops the tracer's rules, callback, size and hits</td>
 </tr>
 <tr>
 <td>24053</td>
@@ -99,6 +99,11 @@ comes back as an <a href="Actor_handles.html">actor handle</a>.</p>
 <td>24061</td>
 <td><code>fua_SectorInfo(int sector, int prop)</code></td>
 <td>an <code>SI_</code> property of a sector by index, 0 for none</td>
+</tr>
+<tr>
+<td>24062</td>
+<td><code>fua_TracerSize(int t, fixed radius [, fixed height])</code></td>
+<td>1 once set; 0 for no tracer, or a size below 0 or past 256.0. See <a href="#thick-traces">Thick traces</a></td>
 </tr>
 </tbody>
 </table>
@@ -248,6 +253,10 @@ if( fua_LineTrace( t, 0, GetActorAngle( 0 ), 2048.0, GetActorPitch( 0 ), 0, 41.0
 <tr>
 <td><code>TR_HitTexture</code></td>
 <td>the texture hit, through <code>fua_TraceResultStr</code></td>
+</tr>
+<tr>
+<td><code>TR_HitOffset</code>, <code>TR_HitOffsetZ</code></td>
+<td>for an actor a <a href="#thick-traces">thick trace</a> met: how far its box was from the centre line across the ground, and up or down; 0 when the centre line enters it, and for every other hit</td>
 </tr>
 </tbody>
 </table>
@@ -488,6 +497,45 @@ once a map.</li>
 <li><strong>An actor a callback removes</strong> is passed by if the trace reaches it.</li>
 <li>Many decisions need no callback: record every hit with a rule and walk the list after the trace.</li>
 </ul>
+<h2 id="thick-traces">Thick traces</h2>
+<p>A trace is a line, so it meets an actor only when the line passes through the actor's box.
+<code>fua_TracerSize</code> gives a tracer a size: <code>radius</code> is half the beam's width and <code>height</code> half its
+height (the radius again when left out). The trace then sweeps an upright cylinder of that radius and
+half-height along its centre line, as an actor moving along it would, and meets every actor that cylinder
+touches. A beam 24 wide and 32 tall is <code>fua_TracerSize( t, 12.0, 16.0 )</code>; <code>fua_TracerSize( t, 0 )</code> makes it a
+line again. The size works for <code>fua_Trace</code> and <code>fua_LineTrace</code> alike, and stays until <code>fua_TracerClear</code>.</p>
+<ul>
+<li><strong>The width is measured across the ground, square to the trace,</strong> so it is the same at every angle, and
+the half-height is the same at every pitch. Corners are round: the cylinder reaches <code>radius</code> past a box's
+corner, not further.</li>
+<li><strong>Walls, floors, ceilings, 3D floors and the sky see only the centre line.</strong> A thick trace ends where its
+centre line ends, and <code>TR_WALL</code> and plane rules see the hits a line would.</li>
+<li><strong>No hits round corners.</strong> An actor that only the size reaches must be visible from the point of the
+centre line where the beam touches it, to the middle of its box, blocked by the lines the trace is blocked
+by, floors, ceilings and 3D floors. A beam passing a pillar misses a monster hiding behind its corner.</li>
+<li><strong>Each actor is met once,</strong> at the point of the centre line where the cylinder first touches it, in that
+order. <code>TR_HitX</code>, <code>TR_HitY</code> and <code>TR_HitZ</code> are that point, so for a graze they lie beside the actor.</li>
+<li><strong><code>TR_HitOffset</code> and <code>TR_HitOffsetZ</code></strong> say how far the box was from the centre line, across the ground
+and up or down, over the stretch where the beam touches it. Both are 0 for a direct hit.</li>
+<li><strong>Hit shapes grow by the size too:</strong> the attack box (<code>HitRadius</code>, <code>HitHeight</code>,
+<code>fua_HitSides</code>), or the movement box with <code>TRF_FUA_PHYSICALSIZE</code>.</li>
+<li><strong>Each machine traces its own world;</strong> the size is saved with the tracer.</li>
+</ul>
+<p>A beam 24 wide that hurts each monster once, half as much for a graze:</p>
+<pre><code>int t = fua_TracerCreate();
+fua_TracerSize( t, 12.0 );
+fua_TraceRule( t, TR_ACTOR, TRACE_Record, FQ_SHOOTABLE );
+fua_TraceRule( t, TR_ACTOR, TRACE_Skip );
+fua_TraceRule( t, TR_ANY, TRACE_Stop );
+int n = fua_Trace( t, GetActorX( 0 ), GetActorY( 0 ), GetActorZ( 0 ) + 32.0,
+                   cos( GetActorAngle( 0 ) ), sin( GetActorAngle( 0 ) ), 0, 2048.0, 0, fua_GetActorHandle( 0 ) );
+for( int i = 0; i &lt; n; ++i )
+{
+    int graze = fua_TraceResult( t, TR_HitOffset, i ) &gt; 0 || fua_TraceResult( t, TR_HitOffsetZ, i ) &gt; 0;
+    fua_SetActivatorHandle( fua_TraceResult( t, TR_HitActor, i ) ); // the hit monster is now the activator
+    Thing_Damage2( 0, graze ? 40 : 80, &quot;Normal&quot; );
+}
+</code></pre>
 <h2 id="examples">Examples</h2>
 <p>Each example is a whole library: compile it with zt-bcc, add it to <code>LOADACS</code> and run its scripts with
 <code>pukename</code>.</p>
@@ -632,7 +680,7 @@ An attack it makes (a <code>LineAttack</code>) isn't rewound a second time.</li>
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="../acs/Actor_queries.html"><span>Previous</span>Finding actors in ACS</a><a class="pn next" href="../acs/Random_streams.html"><span>Next</span>Named random streams in ACS</a></nav>
     <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/acs/Line_traces.html">Page source</a></footer>
   </main>
-  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l2"><a href="#tracer-rules">Tracer rules</a></li><li class="l2"><a href="#callback-functions">Callback functions</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l3"><a href="#with-acc">With ACC</a></li><li class="l2"><a href="#best-practices">Best practices</a></li><li class="l2"><a href="#online">Online</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l2"><a href="#tracer-rules">Tracer rules</a></li><li class="l2"><a href="#callback-functions">Callback functions</a></li><li class="l2"><a href="#thick-traces">Thick traces</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l3"><a href="#with-acc">With ACC</a></li><li class="l2"><a href="#best-practices">Best practices</a></li><li class="l2"><a href="#online">Online</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
 </div>
 <script src="../assets/search.js"></script>
 <script src="../assets/app.js"></script>
