@@ -131,6 +131,9 @@ export function groupRecords(text, cls, group = "render") {
 
 const ticNow = async (c) => cap.ticOf(await c.rpc("sim.tic"));
 const census = async (sc) => cap.exec(sc, "fua_snap_dirtyclasses ZXFade", { quietMs: 300 });
+// [Kaori-Chani] Whether a listing named classes, as a census that tallied nothing reads 0 records.
+export const censusAnswered = (text) => /fua_snap_dirtyclasses: [1-9]\d* classes listed/
+  .test(String(text || ""));
 
 export async function judgeNetplay(set, label = "MAP01", _opts = {}, deps = {}) {
   const { rows = actorsOf } = deps;
@@ -170,6 +173,8 @@ export async function judgeNetplay(set, label = "MAP01", _opts = {}, deps = {}) 
           + `${mine.length} reads`);
     }
   }
+  if (!censusAnswered(after))
+    lines.push(`FAIL ${label} server: the dirty census listed no class, so it counted nothing`);
   for (const [k, max] of [[PULSE_CLASS, PULSE_RENDER_MAX], [STEALTH_CLASS, STEALTH_RENDER_MAX]]) {
     const n = groupRecords(after, k) - groupRecords(before, k);
     const fades = groupRecords(after, k, "fade") - groupRecords(before, k, "fade");
@@ -187,11 +192,13 @@ const actorsOf = async (c, extra = {}) =>
 
 // [Kaori-Chani] The snapshot netcode at levels 2 and 3, where what a client draws is a mirror.
 // [Kaori-Chani] A legacy client runs each pulse from its own spawn, in its own phase.
+// [Kaori-Chani] Each turns the dirty census on, as it tallies only under fua_snap_classcensus.
 export const CONFIGS = [
-  { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
+  { name: "snap", players: 1, observers: 1,
+    serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_classcensus: 1 } },
   {
     name: "snap3", players: 1, observers: 1,
-    serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 },
+    serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3, fua_snap_classcensus: 1 },
   },
 ];
 

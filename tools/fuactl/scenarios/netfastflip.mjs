@@ -141,10 +141,11 @@ export async function judgeNetplay(set, label, { config } = {}) {
 }
 
 // [Kaori-Chani] Legacy as the control, then level 3, where FLAGS carries the flip to the mirror.
+// [Kaori-Chani] Level 3 turns the census on, as it tallies only under fua_snap_classcensus.
 export const CONFIGS = [
   { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
-    serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
+    serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3, fua_snap_classcensus: 1 } },
 ];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netfastflip", wad: buildFastPk3(),

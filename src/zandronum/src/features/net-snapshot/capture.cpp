@@ -3506,6 +3506,21 @@ SnapDirtyClassTally* g_dcCensusByClass = NULL;	// [Kaori-Chani] the dirty census
 SnapUnwalkTally* g_uwCensusByClass = NULL;	// [Kaori-Chani] the unwalkable census's window
 }} // namespace zx::netsnapshot
 
+// [Kaori-Chani] The dirty and unwalkable censuses tally only while this is on, which netfadepulse
+// and netfastflip set, each window allocated as it first tallies.
+CVAR(Bool, fua_snap_classcensus, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
+
+// [Kaori-Chani] A census's window by class, allocated empty on its first tally.
+template <typename T> static T* snap_CensusWindow(T*& p)
+{
+	if (p == NULL)
+	{
+		p = new T[SNAP_MAXID];
+		memset(p, 0, SNAP_MAXID * sizeof(T));
+	}
+	return p;
+}
+
 // [Kaori-Chani] The id census: by id, its flags and the actor holding it, beside the class tally
 // above, which report.cpp prints and snap_IdCensusWindowEnd resets.
 static BYTE* g_idCensusFlags = NULL;
@@ -4029,8 +4044,8 @@ void zx::netsnapshot::snap_BranchWindowEnd()
 
 void zx::netsnapshot::NoteAppearDecision(WORD classId, int reason)
 {
-	if (g_uwCensusByClass != NULL)
-		ComputeUnwalkNote(g_uwCensusByClass[classId], reason);
+	if (fua_snap_classcensus)
+		ComputeUnwalkNote(snap_CensusWindow(g_uwCensusByClass)[classId], reason);
 }
 
 void zx::netsnapshot::snap_UnwalkWindowEnd()
@@ -4069,9 +4084,9 @@ static void snap_TallyGroups(DWORD mask, const SnapEntityState& st)
 			g_stats.grpBytes[g] += grpBytes[g];
 		}
 	}
-	// [Kaori-Chani] And the dirty census by class, by the class the capture took.
-	if (g_dcCensusByClass != NULL)
-		ComputeDirtyClassNote(g_dcCensusByClass[st.classId], grpMask, grpBytes);
+	// [Kaori-Chani] And the dirty census by class, by the class the capture took, while it tallies.
+	if (fua_snap_classcensus)
+		ComputeDirtyClassNote(snap_CensusWindow(g_dcCensusByClass)[st.classId], grpMask, grpBytes);
 }
 
 void zx::netsnapshot::snap_DirtyClassWindowEnd()
@@ -4300,10 +4315,6 @@ static void snap_Init()
 	memset(g_brPending, 0, MAXPLAYERS * SNAP_BRPEND_BYTES);
 	g_brCensusByClass = new SnapBranchTally[SNAP_MAXID];
 	memset(g_brCensusByClass, 0, SNAP_MAXID * sizeof(SnapBranchTally));
-	g_dcCensusByClass = new SnapDirtyClassTally[SNAP_MAXID];
-	memset(g_dcCensusByClass, 0, SNAP_MAXID * sizeof(SnapDirtyClassTally));
-	g_uwCensusByClass = new SnapUnwalkTally[SNAP_MAXID];
-	memset(g_uwCensusByClass, 0, SNAP_MAXID * sizeof(SnapUnwalkTally));
 	memset(g_prevPresent, 0, SNAP_MAXID);
 	memset(g_curPresent, 0, SNAP_MAXID);
 	memset(g_idleTics, 0, SNAP_MAXID * sizeof(WORD));
@@ -5431,7 +5442,10 @@ DEV_MODE_CCMD(fua_snap_dirtyclasses)
 		return;
 	}
 	if (g_dcCensusByClass == NULL)
+	{
+		Printf("fua_snap_dirtyclasses has tallied nothing: fua_snap_classcensus is off.\n");
 		return;
+	}
 	const FString filter = (argv.argc() > 1) ? argv[1] : "";
 	static unsigned int s_order[SNAP_MAXID];
 	unsigned int n = 0, listed = 0;
@@ -5463,7 +5477,10 @@ DEV_MODE_CCMD(fua_snap_unwalkable)
 		return;
 	}
 	if (g_uwCensusByClass == NULL)
+	{
+		Printf("fua_snap_unwalkable has tallied nothing: fua_snap_classcensus is off.\n");
 		return;
+	}
 	const FString filter = (argv.argc() > 1) ? argv[1] : "";
 	static unsigned int s_order[SNAP_MAXID];
 	unsigned int n = 0, listed = 0;

@@ -58,18 +58,6 @@ TEST( SnapshotUnwalkCensus, ADecisionCountsWithItsReason )
 	EXPECT_EQ( 3u, ComputeUnwalkCount( t ) );
 }
 
-// [Kaori-Chani] A class's main reason has most, the first of a tie, and none without one.
-TEST( SnapshotUnwalkCensus, TheMainReasonIsTheLargest )
-{
-	SnapUnwalkTally t = {};
-	EXPECT_EQ( SNAPUW_NONE, ComputeUnwalkMainReason( t ) );
-	t.byReason[SNAPUW_LATE] = 2;
-	t.byReason[SNAPUW_RNG] = 2;
-	EXPECT_EQ( SNAPUW_LATE, ComputeUnwalkMainReason( t ) );
-	t.byReason[SNAPUW_DIVERGED] = 3;
-	EXPECT_EQ( SNAPUW_DIVERGED, ComputeUnwalkMainReason( t ) );
-}
-
 TEST( SnapshotUnwalkCensus, ClassesSortByUnderivableThenId )
 {
 	SnapUnwalkTally by[5] = {};

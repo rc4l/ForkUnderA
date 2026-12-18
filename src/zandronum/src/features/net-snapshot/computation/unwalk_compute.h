@@ -8,7 +8,7 @@
 // Description: The unwalkable census: why appearance suppression could not
 // withhold a record, by class, which of AppearDerivable's exits or the walk's
 // flags stopped it, or a walk that landed elsewhere. Pure: capture.cpp keeps
-// the tallies, and report.cpp prints them.
+// the tallies, and fua_snap_unwalkable lists them.
 //
 //-----------------------------------------------------------------------------
 
@@ -46,7 +46,7 @@ namespace zx { namespace netsnapshot {
 // end first, as a synced draw fixes none of them, then a random duration, then Fast/Slow.
 int ComputeUnwalkWalkReason( bool bLanded, bool bRng, bool bScaled, bool bHeld, bool bCapped );
 
-// [Kaori-Chani] A reason's name for the report and fua_snap_unwalkable, or "?" for none.
+// [Kaori-Chani] A reason's name for fua_snap_unwalkable, or "?" for none.
 const char * ComputeUnwalkReasonName( int reason );
 
 // [Kaori-Chani] One decision of a class, with its reason or SNAPUW_NONE.
@@ -54,10 +54,6 @@ void ComputeUnwalkNote( SnapUnwalkTally & t, int reason );
 
 // [Kaori-Chani] A class's underivable decisions, of every reason.
 unsigned int ComputeUnwalkCount( const SnapUnwalkTally & t );
-
-// [Kaori-Chani] The reason a class's underivable decisions have most, the first on a tie, or
-// SNAPUW_NONE for none.
-int ComputeUnwalkMainReason( const SnapUnwalkTally & t );
 
 // [Kaori-Chani] The classes with an underivable decision, most first, then the lower class id: at
 // most outMax ids, outCount what it wrote.

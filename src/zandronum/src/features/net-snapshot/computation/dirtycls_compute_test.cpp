@@ -44,22 +44,6 @@ TEST( SnapshotDirtyClassCensus, NoBytesOrStrayBitsAddNoBytes )
 	EXPECT_EQ( 1u, t.grpRecs[2] );
 }
 
-// [Kaori-Chani] The top group has most bytes, the first of a tie, and a class with none has none.
-TEST( SnapshotDirtyClassCensus, TheTopGroupHasMostBytes )
-{
-	SnapDirtyClassTally t = {};
-	EXPECT_EQ( -1, ComputeDirtyClassTopGroup( t ) );
-	t.grpRecs[3] = 1;
-	EXPECT_EQ( 3, ComputeDirtyClassTopGroup( t ) ) << "a group sent with no bytes still counts";
-	t.grpRecs[1] = 1;
-	t.grpBytes[1] = 4;
-	t.grpRecs[5] = 2;
-	t.grpBytes[5] = 4;
-	EXPECT_EQ( 1, ComputeDirtyClassTopGroup( t ) );
-	t.grpBytes[5] = 5;
-	EXPECT_EQ( 5, ComputeDirtyClassTopGroup( t ) );
-}
-
 // [Kaori-Chani] The groups' names run as snap_TallyGroups' masks do.
 TEST( SnapshotDirtyClassCensus, GroupsAreNamedInTheTallyOrder )
 {

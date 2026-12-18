@@ -34,19 +34,6 @@ const char * zx::netsnapshot::ComputeDirtyGroupName( int g )
 	return ( ( g < 0 ) || ( g >= SNAPDC_GROUPS ) ) ? "?" : s_names[g];
 }
 
-int zx::netsnapshot::ComputeDirtyClassTopGroup( const SnapDirtyClassTally & t )
-{
-	int best = -1;
-	for ( unsigned int g = 0; g < SNAPDC_GROUPS; ++g )
-	{
-		if ( t.grpRecs[g] == 0 )
-			continue;
-		if ( ( best < 0 ) || ( t.grpBytes[g] > t.grpBytes[best] ) )
-			best = (int)g;
-	}
-	return best;
-}
-
 void zx::netsnapshot::ComputeDirtyClassTop( const SnapDirtyClassTally * byClass,
 	unsigned int count, unsigned int * out, unsigned int outMax, unsigned int & outCount )
 {

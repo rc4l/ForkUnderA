@@ -36,6 +36,7 @@ test("the Fast cycle is the keep barrel's, the flip turns ALWAYSFAST on after a 
 test("the configs are legacy, then level 3, and the run is twenty seconds", () => {
   assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3"]);
   assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 3]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_classcensus), [undefined, 1]);
   assert.equal(RUN_TICS, 700);
 });
 

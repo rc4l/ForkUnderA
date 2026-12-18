@@ -512,16 +512,15 @@ clock its branch reached each client:
   as the report window resets.
 
 The dirty census by class, whose dirty records the capture writes and which groups their bytes
-go to:
+go to, tallied only under `fua_snap_classcensus` (dev mode, off by default), which netfadepulse
+sets, its window allocated as it first tallies:
 - `snap_TallyGroups` takes each dirty record's groups, and their bytes, by the class the capture
   took, beside the census by group (not an enter's, which carries all of them).
-- `ComputeDirtyClassNote`, `ComputeDirtyGroupName`, `ComputeDirtyClassTopGroup`,
-  `ComputeDirtyClassTop` (`computation/dirtycls_compute.h`): a record counts once for its class
-  and once in each of its groups with that group's bytes. The `[snap] dirty by class` line prints
-  the classes with most dirty bytes, each one's records and bytes a second of game time and the
-  group its bytes go to most; `fua_snap_dirtyclasses` lists every class's groups, or those whose
-  name holds its argument, and `snap_DirtyClassWindowEnd` clears the tallies with the report's
-  own.
+- `ComputeDirtyClassNote`, `ComputeDirtyGroupName`, `ComputeDirtyClassTop`
+  (`computation/dirtycls_compute.h`): a record counts once for its class and once in each of its
+  groups with that group's bytes. `fua_snap_dirtyclasses` lists every class's groups, or those
+  whose name holds its argument, and `snap_DirtyClassWindowEnd` clears the tallies with the
+  report's own.
 
 A pulse's or stealth fade's anchor, so an alpha `AActor::Tick` moves each tic sends no record:
 - `snap_FadeWordAlpha`: each captured actor's track this tic, and the alpha its render word
@@ -538,18 +537,18 @@ A pulse's or stealth fade's anchor, so an alpha `AActor::Tick` moves each tic se
 - `ComputeFadeElapsed`: a mirror's tics since an anchor at the tic its animation is at, the
   mirror clock less the tics it is held behind, across the low word's wrap (ghostactor.md).
 
-The unwalkable census, why appearance suppression sent a record the client could not derive:
+The unwalkable census, why appearance suppression sent a record the client could not derive,
+tallied only under `fua_snap_classcensus` as the dirty census is, which netfastflip sets:
 - `NoteAppearDecision`: each of the client pass's appearance decisions, by class, with the
   reason `AppearDerivable` gave.
 - `ComputeUnwalkWalkReason`, `ComputeUnwalkReasonName`, `ComputeUnwalkNote`,
-  `ComputeUnwalkCount`, `ComputeUnwalkMainReason`, `ComputeUnwalkTop`
+  `ComputeUnwalkCount`, `ComputeUnwalkTop`
   (`computation/unwalk_compute.h`): an unknown state or class, phase 255, no earlier appearance,
   past `SNAP_APPEAR_MAX_TICS`, a chain that ends, then the walk's flags: held, the step cap, a
   random duration; or a clean walk that landed elsewhere. Its Fast/Slow reasons are never named
-  since Fast and Slow states walk scaled. The `[snap] unwalkable` line prints the decisions
-  underivable by reason, with the classes most often so and each one's main reason;
-  `fua_snap_unwalkable` lists every class, or those whose name holds its argument, and
-  `snap_UnwalkWindowEnd` clears the tallies once the line has printed.
+  since Fast and Slow states walk scaled. `fua_snap_unwalkable` lists every class, or those
+  whose name holds its argument, and `snap_UnwalkWindowEnd` clears the tallies as the report
+  window resets.
 
 Cosmetic classes and events (see [Cosmetic actors](design.md#63-cosmetic-actors)):
 - `NoteSpawnNetID`: a NetID handed out, counted by what spawned it.

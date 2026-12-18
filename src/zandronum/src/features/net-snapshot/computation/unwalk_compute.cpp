@@ -48,15 +48,6 @@ unsigned int zx::netsnapshot::ComputeUnwalkCount( const SnapUnwalkTally & t )
 	return n;
 }
 
-int zx::netsnapshot::ComputeUnwalkMainReason( const SnapUnwalkTally & t )
-{
-	int best = SNAPUW_NONE;
-	for ( int r = 0; r < SNAPUW_REASONS; ++r )
-		if ( ( t.byReason[r] > 0 ) && ( ( best < 0 ) || ( t.byReason[r] > t.byReason[best] ) ) )
-			best = r;
-	return best;
-}
-
 void zx::netsnapshot::ComputeUnwalkTop( const SnapUnwalkTally * byClass, unsigned int count,
 	unsigned int * out, unsigned int outMax, unsigned int & outCount )
 {

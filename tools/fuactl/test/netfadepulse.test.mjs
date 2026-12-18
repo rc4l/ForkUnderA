@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  alphaOf, judgeTrack, groupRecords, judgeNetplay, CONFIGS, SCRIPTS, PULSE_CLASS, STEALTH_CLASS,
+  alphaOf, judgeTrack, groupRecords, censusAnswered, judgeNetplay, CONFIGS, SCRIPTS, PULSE_CLASS,
+  STEALTH_CLASS,
   HITS, PULSE_RENDER_MAX, STEALTH_RENDER_MAX, LAG_READS,
 } from "../scenarios/netfadepulse.mjs";
 import { PCD } from "../src/acs.mjs";
@@ -69,6 +70,10 @@ test("a group's records are read off a class's own census line", () => {
   assert.equal(groupRecords(text, STEALTH_CLASS), 0, "a line with no render group");
   assert.equal(groupRecords(text, "Other"), 0);
   assert.equal(groupRecords(undefined, PULSE_CLASS), 0);
+  assert.ok(censusAnswered(text));
+  assert.ok(!censusAnswered("fua_snap_dirtyclasses: 0 classes listed, over this report window"));
+  assert.ok(!censusAnswered("fua_snap_dirtyclasses has tallied nothing: it is off."));
+  assert.ok(!censusAnswered(undefined));
 });
 
 // [Kaori-Chani] A server bridge whose tic moves 5 a read, and whose census lists `counts` in turn.
@@ -88,7 +93,8 @@ function server(counts) {
         if (args.text.startsWith("fua_snap_dirtyclasses")) {
           const [p, s] = counts[census++];
           const text = `  ${PULSE_CLASS} ${p} dirty records, 0 B, render ${p} (0 B)\n`
-            + `  ${STEALTH_CLASS} ${s} dirty records, 0 B, render ${s} (0 B)\n`;
+            + `  ${STEALTH_CLASS} ${s} dirty records, 0 B, render ${s} (0 B)\n`
+            + "fua_snap_dirtyclasses: 2 classes listed, over this report window\n";
           setTimeout(() => listeners.forEach((fn) => fn("out", { text })), 5);
         }
       }

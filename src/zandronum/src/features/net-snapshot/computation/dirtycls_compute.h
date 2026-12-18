@@ -8,7 +8,7 @@
 // Description: The dirty census by class: which classes' dirty records the
 // capture writes, and which of their groups the bytes go to, where the
 // census by group alone cannot say whose they are. Pure: capture.cpp keeps
-// the tallies, and report.cpp prints them.
+// the tallies, and fua_snap_dirtyclasses lists them.
 //
 //-----------------------------------------------------------------------------
 
@@ -36,9 +36,6 @@ void ComputeDirtyClassNote( SnapDirtyClassTally & t, unsigned int grpMask,
 
 // [Kaori-Chani] Group g's name, in snap_TallyGroups' order, or "?" past the groups.
 const char * ComputeDirtyGroupName( int g );
-
-// [Kaori-Chani] The group a class's dirty bytes go to most, the first on a tie, or -1 for none.
-int ComputeDirtyClassTopGroup( const SnapDirtyClassTally & t );
 
 // [Kaori-Chani] The classes with a dirty record, most bytes first, then the lower class id: at
 // most outMax ids, outCount what it wrote.
