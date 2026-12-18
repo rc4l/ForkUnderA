@@ -230,6 +230,7 @@ const FunctionArgs kFunctionArgs[] = {
 	{ 24059, 2, "fua_TraceResultStr" },
 	{ 24060, 2, "fua_LineInfo" },
 	{ 24061, 2, "fua_SectorInfo" },
+	{ 24062, 2, "fua_TracerSize" },
 	{ 24070, 3, "fua_Random" },
 	{ 24071, 3, "fua_FRandom" },
 	{ 24072, 2, "fua_SetRandomSeed" },

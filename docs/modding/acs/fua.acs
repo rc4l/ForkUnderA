@@ -545,6 +545,7 @@ special
 	-24059:fua_TraceResultStr(2,3),
 	-24060:fua_LineInfo(2),
 	-24061:fua_SectorInfo(2),
+	-24062:fua_TracerSize(2,3),
 	-24070:fua_Random(3),
 	-24071:fua_FRandom(3),
 	-24072:fua_SetRandomSeed(2),
@@ -1787,6 +1788,8 @@ special
 #define TR_CrossedWater 18
 #define TR_Crossed3DWater 19
 #define TR_HitTexture 20
+#define TR_HitOffset 21
+#define TR_HitOffsetZ 22
 #define TR_ANY 64
 #define TR_FLOOR 65
 #define TR_CEILING 66
