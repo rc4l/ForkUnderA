@@ -67,7 +67,6 @@
 #include "features/net-snapshot/computation/follow_compute.h"
 #include "features/net-snapshot/computation/flags_compute.h"
 #include "features/net-snapshot/computation/cosmetic_compute.h"
-#include "features/net-snapshot/computation/idcensus_compute.h"
 #include "features/net-snapshot/computation/uvcensus_compute.h"
 #include "features/net-snapshot/computation/tgtcensus_compute.h"
 #include "features/net-snapshot/computation/dirtycls_compute.h"
@@ -3497,7 +3496,6 @@ unsigned int* g_popSettledByClass = NULL;
 unsigned int  g_popTotal = 0;
 unsigned int  g_popSettledTotal = 0;
 unsigned int  g_enterClassTotal = 0;
-SnapIdTally* g_idCensusByClass = NULL;	// [Kaori-Chani] the id census's window, by class
 SnapUserVarTally* g_uvCensusByClass = NULL;	// [Kaori-Chani] the user-variable census's window
 SnapTargetTally* g_tgtCensusByClass = NULL;	// [Kaori-Chani] the monster target census's window
 SnapBranchTally* g_brCensusByClass = NULL;	// [Kaori-Chani] the branch census's window
@@ -3519,62 +3517,6 @@ template <typename T> static T* snap_CensusWindow(T*& p)
 		memset(p, 0, SNAP_MAXID * sizeof(T));
 	}
 	return p;
-}
-
-// [Kaori-Chani] The id census: by id, its flags and the actor holding it, beside the class tally
-// above, which report.cpp prints and snap_IdCensusWindowEnd resets.
-static BYTE* g_idCensusFlags = NULL;
-static const void** g_idCensusOwner = NULL;
-
-// [Kaori-Chani] An actor's flags and its class's tally, its flags cleared when the id has passed to
-// another actor; NULL for an actor without an id.
-static SnapIdTally* snap_IdCensusSlot(const AActor* pActor, BYTE*& pFlags)
-{
-	if ((g_idCensusFlags == NULL) || (pActor == NULL) || (pActor->NetID == 0)
-		|| ((unsigned int)pActor->NetID >= SNAP_MAXID))
-		return NULL;
-	const unsigned int classId = pActor->GetClass()->getActorNetworkIndex();
-	if (classId >= SNAP_MAXID)
-		return NULL;
-	if (g_idCensusOwner[pActor->NetID] != pActor)
-	{
-		g_idCensusOwner[pActor->NetID] = pActor;
-		g_idCensusFlags[pActor->NetID] = 0;
-	}
-	pFlags = &g_idCensusFlags[pActor->NetID];
-	return &g_idCensusByClass[classId];
-}
-
-// [Kaori-Chani] The capture took an actor with an id.
-static void snap_IdCensusCaptured(const AActor* pActor)
-{
-	BYTE* pFlags = NULL;
-	SnapIdTally* pTally = snap_IdCensusSlot(pActor, pFlags);
-	if (pTally != NULL)
-		*pFlags = ComputeIdCaptured(*pFlags, *pTally);
-}
-
-bool zx::netsnapshot::SuppressesLegacySpawn(const AActor* pActor, bool bOneClient)
-{
-	const bool suppressed = SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE);
-	// [Kaori-Chani] A server-side-only actor is no ask, as legacy sends it to nobody.
-	if ((pActor != NULL) && ((pActor->NetworkFlags & NETFL_SERVERSIDEONLY) == 0))
-	{
-		BYTE* pFlags = NULL;
-		SnapIdTally* pTally = snap_IdCensusSlot(pActor, pFlags);
-		if (pTally != NULL)
-			*pFlags = ComputeIdAsked(*pFlags, suppressed, bOneClient, *pTally);
-	}
-	return suppressed;
-}
-
-void zx::netsnapshot::snap_IdCensusWindowEnd()
-{
-	if (g_idCensusFlags == NULL)
-		return;
-	for (unsigned int id = 0; id < SNAP_MAXID; ++id)
-		g_idCensusFlags[id] = ComputeIdWindowEnd(g_idCensusFlags[id]);
-	memset(g_idCensusByClass, 0, SNAP_MAXID * sizeof(SnapIdTally));
 }
 
 // [Kaori-Chani] The user-variable census: by class, where its state parameters read a user
@@ -4285,12 +4227,6 @@ static void snap_Init()
 	memset(g_popByClass, 0, SNAP_MAXID * sizeof(unsigned int));
 	g_popSettledByClass = new unsigned int[SNAP_MAXID];
 	memset(g_popSettledByClass, 0, SNAP_MAXID * sizeof(unsigned int));
-	g_idCensusFlags = new BYTE[SNAP_MAXID];
-	memset(g_idCensusFlags, 0, SNAP_MAXID);
-	g_idCensusOwner = new const void*[SNAP_MAXID];
-	memset(g_idCensusOwner, 0, SNAP_MAXID * sizeof(const void*));
-	g_idCensusByClass = new SnapIdTally[SNAP_MAXID];
-	memset(g_idCensusByClass, 0, SNAP_MAXID * sizeof(SnapIdTally));
 	g_uvReads = new BYTE[SNAP_MAXID];
 	memset(g_uvReads, 0, SNAP_MAXID);
 	g_uvCensusByClass = new SnapUserVarTally[SNAP_MAXID];
@@ -5311,35 +5247,6 @@ DEV_MODE_CCMD(fua_snap_propclasses)
 	g_propSendsSince = gametic;
 }
 
-// [Kaori-Chani] The id census's classes over this report window, most never first, each with its
-// ids captured, those legacy's spawn senders asked about, and those never asked.
-DEV_MODE_CCMD(fua_snap_idcensus)
-{
-	if (NETWORK_GetState() != NETSTATE_SERVER)
-	{
-		Printf("fua_snap_idcensus is only available on a server.\n");
-		return;
-	}
-	if (g_idCensusByClass == NULL)
-		return;
-	const FString filter = (argv.argc() > 1) ? argv[1] : "";
-	static unsigned int s_order[SNAP_MAXID];
-	unsigned int n = 0, listed = 0;
-	ComputeIdCensusTop(g_idCensusByClass, SNAP_MAXID, s_order, SNAP_MAXID, n);
-	for (unsigned int k = 0; k < n; ++k)
-	{
-		const SnapIdTally & t = g_idCensusByClass[s_order[k]];
-		const FString name = snap_PropClassName((unsigned short)s_order[k]);
-		if (filter.IsNotEmpty() && (strstr(name.GetChars(), filter.GetChars()) == NULL))
-			continue;
-		Printf("  %-26s %5u captured %5u legacy would send (%u suppressed, %u to a joiner)"
-			" %5u never\n",
-			name.GetChars(), t.captured, t.asked, t.suppressed, t.joiner, t.never);
-		++listed;
-	}
-	Printf("fua_snap_idcensus: %u classes listed, over this report window\n", listed);
-}
-
 // [Kaori-Chani] The user-variable census's classes over this report window, most actor-tics
 // changed first, with their writes by source and shape and where their parameters read one.
 DEV_MODE_CCMD(fua_snap_uservars)
@@ -5572,7 +5479,6 @@ static void snap_CaptureAndMeasure()
 				++g_ownedSkipped;
 			if (absence != SNAPCENSUS_PRESENT)
 				continue;
-			snap_IdCensusCaptured(pActor);
 
 			// Before capture, so both compare against what this actor held on
 			// the PREVIOUS tic.

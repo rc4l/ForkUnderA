@@ -1901,7 +1901,7 @@ void SERVERCOMMANDS_SpawnThing( AActor *pActor, ULONG ulPlayerExtra, ServerComma
 		return;
 
 	// [Kaori-Chani] features/net-snapshot: not sent for an actor the snapshot carries instead.
-	if ( zx::netsnapshot::SuppressesLegacySpawn( pActor, ( flags & SVCF_ONLYTHISCLIENT ) != 0 ))
+	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_EXISTENCE ))
 		return;
 
 	// [rc4l] features/net-session: a thing whole units would move (a dropped clip sat a unit off on every client) spawns exactly.
@@ -1958,7 +1958,7 @@ void SERVERCOMMANDS_SpawnThingExact( AActor *pActor, ULONG ulPlayerExtra, Server
 		return;
 
 	// [Kaori-Chani] features/net-snapshot: not sent for an actor the snapshot carries instead.
-	if ( zx::netsnapshot::SuppressesLegacySpawn( pActor, ( flags & SVCF_ONLYTHISCLIENT ) != 0 ))
+	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_EXISTENCE ))
 		return;
 
 	// If the actor doesn't have a network ID, it's better to send it ID-less.
@@ -2003,7 +2003,7 @@ void SERVERCOMMANDS_LevelSpawnThing( AActor *pActor, ULONG ulPlayerExtra, Server
 		return;
 
 	// [Kaori-Chani] features/net-snapshot: not sent for an actor the snapshot carries instead.
-	if ( zx::netsnapshot::SuppressesLegacySpawn( pActor, ( flags & SVCF_ONLYTHISCLIENT ) != 0 ))
+	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_EXISTENCE ))
 		return;
 
 	// If the actor doesn't have a network ID, it's better to send it ID-less.
@@ -3053,7 +3053,7 @@ void SERVERCOMMANDS_SpawnBloodSplatter( fixed_t x, fixed_t y, fixed_t z, AActor 
 void SERVERCOMMANDS_SpawnPuff( AActor *pActor, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
 	// [Kaori-Chani] features/net-snapshot: not sent for an actor the snapshot carries instead.
-	if ( zx::netsnapshot::SuppressesLegacySpawn( pActor, ( flags & SVCF_ONLYTHISCLIENT ) != 0 ))
+	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_EXISTENCE ))
 		return;
 
 	if ( pActor == NULL )
@@ -3586,7 +3586,7 @@ void SERVERCOMMANDS_SpawnMissile( AActor *pMissile, ULONG ulPlayerExtra, ServerC
 		return;
 
 	// [Kaori-Chani] features/net-snapshot: not sent for an actor the snapshot carries instead.
-	if ( zx::netsnapshot::SuppressesLegacySpawn( pMissile, ( flags & SVCF_ONLYTHISCLIENT ) != 0 ))
+	if ( zx::netsnapshot::SuppressesLegacy( pMissile, SNAPLEGACY_EXISTENCE ))
 		return;
 
 	// [AK] If the missile is serversided only, don't tell the clients to spawn it.
@@ -3624,7 +3624,7 @@ void SERVERCOMMANDS_SpawnMissileExact( AActor *pMissile, ULONG ulPlayerExtra, Se
 		return;
 
 	// [Kaori-Chani] features/net-snapshot: not sent for an actor the snapshot carries instead.
-	if ( zx::netsnapshot::SuppressesLegacySpawn( pMissile, ( flags & SVCF_ONLYTHISCLIENT ) != 0 ))
+	if ( zx::netsnapshot::SuppressesLegacy( pMissile, SNAPLEGACY_EXISTENCE ))
 		return;
 
 	// [AK] If the missile is serversided only, don't tell the clients to spawn it.

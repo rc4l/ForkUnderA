@@ -55,10 +55,6 @@ unsigned int NowMS();
 // actor, so no legacy command is sent (players: SuppressesLegacyPlayer).
 bool SuppressesLegacy( const AActor *pActor, int updateClass );
 
-// [Kaori-Chani] SuppressesLegacy's existence class for legacy's spawn senders, which also notes the
-// ask for the id census; bOneClient for a send to one client alone, as a joiner's.
-bool SuppressesLegacySpawn( const AActor *pActor, bool bOneClient );
-
 // [Kaori-Chani] A write to one of an actor's user variables, by its source (SNAPUV_) and the
 // value before and after, for the user-variable census; the server's alone count.
 void NoteUserVarWrite( const AActor *pActor, int source, bool isFloat, double before,
