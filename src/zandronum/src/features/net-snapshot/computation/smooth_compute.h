@@ -154,9 +154,10 @@ bool ComputeSmoothCellText(const SnapSmoothStats & st, unsigned int kind,
 // Units a tic of the record gap past which a step is drawn as it lands.
 #define SNAP_SLIDE_SNAP_UNITS	32
 
-// [Kaori-Chani] The most tics a left mirror waits for its smoothing to land, and the offset under
-// which it has.
+// [Kaori-Chani] The tics a left mirror waits past its render delay for its smoothing to land, the
+// most render delay it waits through, and the offset under which it has.
 #define SNAP_LEAVE_HOLD_TICS	4
+#define SNAP_LEAVE_DELAY_TICS	35
 #define SNAP_LEAVE_LANDED_UNITS	0.0625
 
 namespace zx { namespace netsnapshot {
@@ -166,10 +167,14 @@ namespace zx { namespace netsnapshot {
 // a threshold of 0), not smoothed as extrapolated, and not a walking step to
 // draw raw: bRawWalk names a monster under nomonsterinterpolation, whose steps
 // stock's P_Move draws raw only when it walks, so only with no wire velocity.
-// [Kaori-Chani] Whether a mirror whose ghost left waits, drawn on: one not yet held while it owes
-// over SNAP_LEAVE_LANDED_UNITS, one held until it drew a frame landed or SNAP_LEAVE_HOLD_TICS pass.
-bool ComputeLeaveHolds(bool bHeld, double owedUnits, unsigned int heldMS, int ticRate,
-	unsigned int landedFrames);
+// [Kaori-Chani] Whether a left mirror stands where it goes: its render time at its last position
+// and its offset under SNAP_LEAVE_LANDED_UNITS.
+bool ComputeLeaveLanded(unsigned int posAheadMS, double owedUnits);
+
+// [Kaori-Chani] Whether a left mirror waits: one not yet held until landed, one held until it drew
+// a frame landed or its render delay at the leave (capped) and SNAP_LEAVE_HOLD_TICS pass.
+bool ComputeLeaveHolds(bool bHeld, unsigned int posAheadMS, double owedUnits, unsigned int heldMS,
+	unsigned int delayMS, int ticRate, unsigned int landedFrames);
 
 bool ComputeSmoothSlides(const SnapSmooth & s, const SnapSmoothIn & pose,
 	const SnapSmoothCfg & cfg, bool bRawWalk);

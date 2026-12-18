@@ -122,6 +122,7 @@ SnapSampleOut zx::netsnapshot::ComputeSample(const SnapSampleGhost& g, const Sna
 	// How stale this ghost is, which local animation is judged by.
 	out.ageMS = (renderMS > newestAt) ? (renderMS - newestAt) : 0;
 	out.arrivalAgeMS = (renderMS > newestMS) ? (renderMS - newestMS) : 0;
+	out.posAheadMS = (g.posAt > renderMS) ? (g.posAt - renderMS) : 0;
 
 	// The same age in tics, by subtraction, for local animation.
 	out.ageTics = 0;
@@ -357,6 +358,12 @@ SnapSampleOut zx::netsnapshot::ComputeSample(const SnapSampleGhost& g, const Sna
 	o.exit = ((vx != 0.0) || (vy != 0.0) || (vz != 0.0)) ? SNAP_SAMPLE_HELDMOVE : SNAP_SAMPLE_HELD;
 	ComputePoseFromState(newest, out);
 	return o;
+}
+
+bool zx::netsnapshot::ComputeSampleRunsPast(int exit)
+{
+	return (exit == SNAP_SAMPLE_EXTRAP) || (exit == SNAP_SAMPLE_EXTRAPVEL)
+		|| (exit == SNAP_SAMPLE_CARRIED);
 }
 
 bool zx::netsnapshot::ComputeSteadyRate(const SnapSampleGhost& g, double& vx, double& vy)

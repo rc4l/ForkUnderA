@@ -266,6 +266,8 @@ Sampling and the clock:
   `SampleExit`, the exit the last sample took, for the replay's reports.
 - `SampleGhostQuiet`: the same sample without the census, for a pose other than the one a mirror is
   set to.
+- `SampleGhostLeft`: the quiet sample of a ghost that left, at its newest record where the exit
+  would run past it (`ComputeSampleRunsPast`), which a held leave's mirror is posed by.
 - `SetViewPoint`, `SetLocalPlayerId`: the camera for the missile census, and the local pawn's NetID,
   which splits the populations.
 - `ClockReset`, `ClockSample`, `ClockReady`, `ClockMsPerTic`, `ClockTicAt`, and `ClockFitTicAt`,

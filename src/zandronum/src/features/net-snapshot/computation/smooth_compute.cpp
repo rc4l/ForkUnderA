@@ -358,14 +358,25 @@ bool zx::netsnapshot::ComputeSmoothCellText(const SnapSmoothStats & st, unsigned
 	return true;
 }
 
-bool zx::netsnapshot::ComputeLeaveHolds(bool bHeld, double owedUnits, unsigned int heldMS,
-	int ticRate, unsigned int landedFrames)
+bool zx::netsnapshot::ComputeLeaveLanded(unsigned int posAheadMS, double owedUnits)
 {
+	return (posAheadMS == 0) && (owedUnits <= SNAP_LEAVE_LANDED_UNITS);
+}
+
+bool zx::netsnapshot::ComputeLeaveHolds(bool bHeld, unsigned int posAheadMS, double owedUnits,
+	unsigned int heldMS, unsigned int delayMS, int ticRate, unsigned int landedFrames)
+{
+	const bool bLanded = ComputeLeaveLanded(posAheadMS, owedUnits);
 	if (bHeld == false)
-		return owedUnits > SNAP_LEAVE_LANDED_UNITS;
-	if ((ticRate <= 0) || (heldMS >= (unsigned int)(SNAP_LEAVE_HOLD_TICS * 1000 / ticRate)))
+		return bLanded == false;
+	if (ticRate <= 0)
 		return false;
-	return (owedUnits > SNAP_LEAVE_LANDED_UNITS) || (landedFrames < 1);
+	const unsigned int maxDelayMS = (unsigned int)(SNAP_LEAVE_DELAY_TICS * 1000 / ticRate);
+	const unsigned int capMS = ((delayMS < maxDelayMS) ? delayMS : maxDelayMS)
+		+ (unsigned int)(SNAP_LEAVE_HOLD_TICS * 1000 / ticRate);
+	if (heldMS >= capMS)
+		return false;
+	return (bLanded == false) || (landedFrames < 1);
 }
 
 bool zx::netsnapshot::ComputeSmoothSlides(const SnapSmooth & s, const SnapSmoothIn & pose,

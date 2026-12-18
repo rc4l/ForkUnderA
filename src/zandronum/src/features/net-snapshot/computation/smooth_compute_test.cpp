@@ -144,20 +144,64 @@ TEST(SnapshotSmooth, ATeleportUnderTheLimitLandsWhicheverCameLast)
 	EXPECT_EQ(2u, st.snaps[0]);
 }
 
-// [Kaori-Chani] A left mirror owing nothing goes on arrival, and one owing waits until it drew a
-// frame landed, or the hold's cap.
+// [Kaori-Chani] A left mirror owing nothing at its last position goes on arrival, and one owing,
+// or whose render time stands short of it, waits until it drew a frame landed, or the hold's cap.
 TEST(SnapshotSmooth, ALeftMirrorWaitsOnlyWhileItsSmoothingOwes)
 {
-	EXPECT_FALSE(ComputeLeaveHolds(false, 0.0, 0, TICRATE, 0)) << "nothing owed";
-	EXPECT_FALSE(ComputeLeaveHolds(false, SNAP_LEAVE_LANDED_UNITS, 0, TICRATE, 0));
-	EXPECT_TRUE(ComputeLeaveHolds(false, 5.0, 0, TICRATE, 0));
-	EXPECT_TRUE(ComputeLeaveHolds(true, 5.0, 50, TICRATE, 0)) << "still gliding";
-	EXPECT_TRUE(ComputeLeaveHolds(true, 0.0, 60, TICRATE, 0)) << "landed, not yet drawn there";
-	EXPECT_FALSE(ComputeLeaveHolds(true, 0.0, 70, TICRATE, 1)) << "drawn landed";
+	EXPECT_FALSE(ComputeLeaveHolds(false, 0, 0.0, 0, 0, TICRATE, 0)) << "nothing owed";
+	EXPECT_FALSE(ComputeLeaveHolds(false, 0, SNAP_LEAVE_LANDED_UNITS, 0, 0, TICRATE, 0));
+	EXPECT_TRUE(ComputeLeaveHolds(false, 0, 5.0, 0, 0, TICRATE, 0));
+	EXPECT_TRUE(ComputeLeaveHolds(true, 0, 5.0, 50, 0, TICRATE, 0)) << "still gliding";
+	EXPECT_TRUE(ComputeLeaveHolds(true, 0, 0.0, 60, 0, TICRATE, 0)) << "landed, not drawn";
+	EXPECT_FALSE(ComputeLeaveHolds(true, 0, 0.0, 70, 0, TICRATE, 1)) << "drawn landed";
 	const unsigned int cap = SNAP_LEAVE_HOLD_TICS * 1000 / TICRATE;
-	EXPECT_TRUE(ComputeLeaveHolds(true, 5.0, cap - 1, TICRATE, 0));
-	EXPECT_FALSE(ComputeLeaveHolds(true, 5.0, cap, TICRATE, 0)) << "at the cap";
-	EXPECT_FALSE(ComputeLeaveHolds(true, 5.0, 0, 0, 0)) << "no tic rate";
+	EXPECT_TRUE(ComputeLeaveHolds(true, 0, 5.0, cap - 1, 0, TICRATE, 0));
+	EXPECT_FALSE(ComputeLeaveHolds(true, 0, 5.0, cap, 0, TICRATE, 0)) << "at the cap";
+	EXPECT_FALSE(ComputeLeaveHolds(true, 0, 5.0, 0, 0, 0, 0)) << "no tic rate";
+	EXPECT_TRUE(ComputeLeaveLanded(0, SNAP_LEAVE_LANDED_UNITS));
+	EXPECT_FALSE(ComputeLeaveLanded(1, 0.0));
+}
+
+// [Kaori-Chani] A leave arriving while the render time stands a record behind holds the mirror,
+// owing nothing yet, until the render time reaches the record and a frame is drawn there.
+TEST(SnapshotSmooth, ALeaveBeforeTheRenderTimeReachesTheLastRecordWaitsForIt)
+{
+	const unsigned int tic = 1000 / TICRATE;
+	EXPECT_TRUE(ComputeLeaveHolds(false, tic, 0.0, 0, 0, TICRATE, 0)) << "a record behind";
+	EXPECT_TRUE(ComputeLeaveHolds(true, tic / 2, 0.0, tic / 2, tic, TICRATE, 0)) << "reaching it";
+	EXPECT_TRUE(ComputeLeaveHolds(true, 0, 0.0, tic, tic, TICRATE, 0)) << "reached, not drawn";
+	EXPECT_FALSE(ComputeLeaveHolds(true, 0, 0.0, tic + 5, tic, TICRATE, 1)) << "drawn there";
+	const unsigned int cap = tic + SNAP_LEAVE_HOLD_TICS * 1000 / TICRATE;
+	EXPECT_TRUE(ComputeLeaveHolds(true, 3, 0.0, cap - 1, tic, TICRATE, 0)) << "with the delay";
+	EXPECT_FALSE(ComputeLeaveHolds(true, 3, 0.0, cap, tic, TICRATE, 0)) << "at it";
+	const unsigned int most = (SNAP_LEAVE_DELAY_TICS + SNAP_LEAVE_HOLD_TICS) * 1000 / TICRATE;
+	EXPECT_TRUE(ComputeLeaveHolds(true, 9999, 0.0, most - 2, 9999, TICRATE, 0));
+	EXPECT_FALSE(ComputeLeaveHolds(true, 9999, 0.0, most, 9999, TICRATE, 0)) << "delay capped";
+}
+
+// [Kaori-Chani] A chain that never folded its newest record restarts that step in every copy,
+// drawn where it was, while folding into the chain itself glides once and lands (the held mirror).
+TEST(SnapshotSmooth, AChainFoldedInPlaceLandsWhereCopiesStandStill)
+{
+	SnapSmoothCfg cfg = smoothtest_Cfg(32, 1, 1, ComputeSmoothStepPop(1, 2, 0, 16));
+	SnapSmoothStats st;
+	memset(&st, 0, sizeof(st));
+	SnapSmooth carried;
+	SnapSmoothIn p;
+	memset(&carried, 0, sizeof(carried));
+	memset(&p, 0, sizeof(p));
+	p.posGapTics = 4; p.serverTic = 1;
+	smoothtest_DrawX(carried, p, cfg, 1000, st);
+	p.x = 20 * FRACUNIT; p.serverTic = 5;
+	for (unsigned int ms = 1010; ms <= 1200; ms += 10)
+	{
+		SnapSmooth copy = carried;
+		EXPECT_NEAR(0.0, smoothtest_DrawX(copy, p, cfg, ms, st), 0.01) << "copy at " << ms;
+	}
+	SnapSmooth held = carried;
+	EXPECT_NEAR(0.0, smoothtest_DrawX(held, p, cfg, 1010, st), 0.01) << "the step's start";
+	EXPECT_NEAR(10.0, smoothtest_DrawX(held, p, cfg, 1067, st), 0.1) << "halfway";
+	EXPECT_NEAR(20.0, smoothtest_DrawX(held, p, cfg, 1125, st), 0.01) << "landed";
 }
 
 // [Kaori-Chani] Extrapolated: the target drawn as it is between records, and a 0.4-unit

@@ -207,6 +207,39 @@ TEST(SnapshotSample, ABsentBeforeItsEnterButItsAgesAreStamped)
 	EXPECT_TRUE(p.dated);
 }
 
+// [Kaori-Chani] The newest position's date past the render time is its lead, and none once
+// reached, dated or not.
+TEST(SnapshotSample, TheNewestPositionsLeadOnTheRenderTime)
+{
+	SnapGhostSample h[CLENT_GHOST_HISTORY];
+	SnapSampleGhost g;
+	sampletest_Held(h, g);
+	const SnapSampleContext c = sampletest_Context();
+	SnapGhostPose p;
+	memset(&p, 0, sizeof(p));
+	g.posAt = 1200;
+	ComputeSample(g, c, 1150, p);
+	EXPECT_EQ(50u, p.posAheadMS) << "a record behind";
+	ComputeSample(g, c, 1200, p);
+	EXPECT_EQ(0u, p.posAheadMS) << "reached";
+	ComputeSample(g, c, 1260, p);
+	EXPECT_EQ(0u, p.posAheadMS) << "past";
+}
+
+// [Kaori-Chani] Ballistic, wire-velocity and carried samples run past the newest record, the
+// rest hold at or before it.
+TEST(SnapshotSample, OnlyTheMovingExitsRunPastTheNewestRecord)
+{
+	EXPECT_TRUE(ComputeSampleRunsPast(SNAP_SAMPLE_EXTRAP));
+	EXPECT_TRUE(ComputeSampleRunsPast(SNAP_SAMPLE_EXTRAPVEL));
+	EXPECT_TRUE(ComputeSampleRunsPast(SNAP_SAMPLE_CARRIED));
+	EXPECT_FALSE(ComputeSampleRunsPast(SNAP_SAMPLE_AHEAD));
+	EXPECT_FALSE(ComputeSampleRunsPast(SNAP_SAMPLE_HELDNEW));
+	EXPECT_FALSE(ComputeSampleRunsPast(SNAP_SAMPLE_HELDMOVE));
+	EXPECT_FALSE(ComputeSampleRunsPast(SNAP_SAMPLE_HELD));
+	EXPECT_FALSE(ComputeSampleRunsPast(SNAP_SAMPLE_ABSENT));
+}
+
 TEST(SnapshotSample, DrawnFromTheMomentItEntered)
 {
 	SnapGhostSample h[CLENT_GHOST_HISTORY];

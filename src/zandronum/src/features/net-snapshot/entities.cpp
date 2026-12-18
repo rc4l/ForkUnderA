@@ -2673,7 +2673,9 @@ static void samp_Tally(unsigned int & c)
 
 // One sample through sample_compute, then the censuses its exit and
 // outcome feed.
-static bool clent_SampleInner(unsigned int id, unsigned int renderMS, SnapGhostPose& out)
+// [Kaori-Chani] With pExit, the exit it took.
+static bool clent_SampleInner(unsigned int id, unsigned int renderMS, SnapGhostPose& out,
+	int* pExit = NULL)
 {
 	const SnapGhost& g = g_ghosts[id];
 	const SnapEntityState& newest = g.hist[g.head].state;
@@ -2705,6 +2707,8 @@ static bool clent_SampleInner(unsigned int id, unsigned int renderMS, SnapGhostP
 	c.lawGravity = g_lawGravity;
 
 	const SnapSampleOut o = ComputeSample(sg, c, renderMS, out);
+	if (pExit != NULL)
+		*pExit = o.exit;
 
 	// The newest record's age, bucketed, dated or from arrival.
 	{
@@ -2846,6 +2850,29 @@ bool zx::netsnapshot::SampleGhostQuiet(unsigned int id, unsigned int atMS, SnapG
 	const bool ok = clent_SampleInner(id, atMS, out);
 	g_sampleQuiet = false;
 	g_lastBranch = pszWas;
+	return ok;
+}
+
+bool zx::netsnapshot::SampleGhostLeft(unsigned int id, unsigned int atMS, SnapGhostPose& out)
+{
+	if (id >= SNAP_MAXID)
+		return false;
+	const char * pszWas = g_lastBranch;
+	int exit = SNAP_SAMPLE_ABSENT;
+	g_sampleQuiet = true;
+	const bool ok = clent_SampleInner(id, atMS, out, &exit);
+	g_sampleQuiet = false;
+	g_lastBranch = pszWas;
+	if (ok && ComputeSampleRunsPast(exit))
+	{
+		const SnapGhost& g = g_ghosts[id];
+		SnapGhostPose at;
+		ComputePoseFromState(g.hist[g.head].state, at);
+		out.x = at.x;
+		out.y = at.y;
+		out.z = at.z;
+		out.extrapolated = false;
+	}
 	return ok;
 }
 

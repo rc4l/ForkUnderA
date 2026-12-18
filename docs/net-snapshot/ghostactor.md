@@ -798,9 +798,12 @@ The smoothing (`computation/smooth_compute.h`, also used by `csnap_replay.cpp`):
   alike. A teleport the target reached and the ghost hasn't landed (`SnapSmooth`'s `teleportTic`)
   snaps, with its record's fold or on the frame its event came, and the slide refuses the step that
   crossed it (`ComputeSmoothSlides`).
-- `ComputeLeaveHolds`: whether a mirror whose ghost left waits, posed on from its last pose: one
-  owing over `SNAP_LEAVE_LANDED_UNITS` until it draws a frame landed or `SNAP_LEAVE_HOLD_TICS` (4)
-  pass, one owing nothing not at all. An enter for its id ends the hold before the frame's loop.
+- `ComputeLeaveHolds`, `ComputeLeaveLanded`: whether a mirror whose ghost left waits, posed at
+  the render time by `SampleGhostLeft` and folding its carried smoothing in place: until its render
+  time reaches its last position (`posAheadMS` 0) and it owes at most `SNAP_LEAVE_LANDED_UNITS`,
+  then for a frame drawn there, at most its render delay at the leave (capped at
+  `SNAP_LEAVE_DELAY_TICS`) and `SNAP_LEAVE_HOLD_TICS` (4); one landed on arrival not at all. An
+  enter for its id ends the hold before the frame's loop.
 - `SnapSmoothCfg`: the thresholds (`fua_csnap_smooth_step`; `fua_csnap_smooth_nonballistic` for an
   extrapolated body or turning missile; `fua_csnap_smooth_ballistic` for an extrapolated ballistic
   missile), whether this ghost is in the smoothed stepped population, a map reset in progress, and

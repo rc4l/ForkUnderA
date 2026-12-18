@@ -639,12 +639,12 @@ static bool g_bLooksModelWas = false;
 static unsigned int g_smoothEpoch = 0;
 static bool g_smoothInReset = false;
 
-// [Kaori-Chani] A mirror whose ghost left, held while its smoothing lands: the pose it was left at,
-// when the hold began, and the frames it has drawn landed.
+// [Kaori-Chani] A mirror whose ghost left, held until it lands: when the hold began, the render
+// delay it began with, and the frames it has drawn landed.
 struct GhostHeldLeave
 {
-	SnapGhostPose	pose;
 	unsigned int	startMS;
+	unsigned int	delayMS;
 	unsigned int	landedFrames;
 };
 static TMap<unsigned int, GhostHeldLeave> g_heldLeaves;
@@ -5858,37 +5858,45 @@ static void ghost_DestroyLeft(unsigned int id)
 		--g_mirrorCount;
 }
 
-// [Kaori-Chani] Whether a mirror whose ghost left stays this frame, posed on from its last pose
-// until its smoothing lands; it runs nothing, as the frame's loop takes present ghosts alone.
+// [Kaori-Chani] Whether a mirror whose ghost left stays this frame, posed at the render time as a
+// present one is; it runs nothing, as the frame's loop takes present ghosts alone.
 static bool ghost_HoldLeave(unsigned int id, unsigned int renderMS)
 {
 	GhostHeldLeave * pHeld = g_heldLeaves.CheckKey(id);
 	const bool bHeld = (pHeld != NULL);
-	GhostHeldLeave fresh;
-	if (bHeld == false)
-	{
-		if ((g_smooth == NULL) || g_smoothInReset
-			|| (SampleGhostQuiet(id, renderMS, fresh.pose) == false))
-			return false;
-		fresh.startMS = renderMS;
-		fresh.landedFrames = 0;
-		pHeld = &fresh;
-	}
-	SnapSmooth chain = g_smooth[id];
-	fixed_t x = pHeld->pose.x, y = pHeld->pose.y, z = pHeld->pose.z;
-	ghost_FoldCopy(chain, id, pHeld->pose, renderMS, x, y, z);
-	const double dx = ((double)x - (double)pHeld->pose.x) / 65536.0;
-	const double dy = ((double)y - (double)pHeld->pose.y) / 65536.0;
-	const double dz = ((double)z - (double)pHeld->pose.z) / 65536.0;
-	const double owed = sqrt(dx * dx + dy * dy + dz * dz);
-	if (ComputeLeaveHolds(bHeld, owed, renderMS - pHeld->startMS, TICRATE,
-		pHeld->landedFrames) == false)
+	SnapGhostPose pose;
+	if ((g_smooth == NULL) || g_smoothInReset || (SampleGhostLeft(id, renderMS, pose) == false))
 	{
 		if (bHeld)
 			g_heldLeaves.Remove(id);
 		return false;
 	}
-	if (owed <= SNAP_LEAVE_LANDED_UNITS)
+	GhostHeldLeave fresh;
+	if (bHeld == false)
+	{
+		fresh.startMS = renderMS;
+		fresh.delayMS = pose.posAheadMS;
+		fresh.landedFrames = 0;
+		pHeld = &fresh;
+	}
+	SnapSmooth chain = g_smooth[id];
+	fixed_t x = pose.x, y = pose.y, z = pose.z;
+	ghost_FoldCopy(chain, id, pose, renderMS, x, y, z);
+	const double dx = ((double)x - (double)pose.x) / 65536.0;
+	const double dy = ((double)y - (double)pose.y) / 65536.0;
+	const double dz = ((double)z - (double)pose.z) / 65536.0;
+	const double owed = sqrt(dx * dx + dy * dy + dz * dz);
+	if (ComputeLeaveHolds(bHeld, pose.posAheadMS, owed, renderMS - pHeld->startMS,
+		pHeld->delayMS, TICRATE, pHeld->landedFrames) == false)
+	{
+		if (bHeld)
+			g_heldLeaves.Remove(id);
+		return false;
+	}
+	// [Kaori-Chani] Kept, as no packet folds a left ghost's chain again, so a record or event it
+	// never folded glides once rather than starting again in every frame's copy.
+	g_smooth[id] = chain;
+	if (ComputeLeaveLanded(pose.posAheadMS, owed))
 		++pHeld->landedFrames;
 	if (bHeld == false)
 		g_heldLeaves[id] = fresh;

@@ -1275,13 +1275,18 @@ the tic clock with a resync rule but no termination rule; and the legacy-actor h
 render loop rather than the packet clock, so it stopped being applied exactly when the frame rate
 collapsed.
 
-**Presence at departure waits for the smoothing.** A leave applied on arrival made a ghost drawn
-behind its newest record vanish before reaching its final drawn position, a smoothed one about a
-tic early. 4b's dated events hold to the mirror clock, which already stands at the newest tic less
-one when a leave arrives, so the hold is the smoothing's own: a mirror owing an offset stays,
-posed from its last pose and running nothing, until it has drawn a frame landed or
-`SNAP_LEAVE_HOLD_TICS` (4) pass; one owing nothing goes on arrival, and an enter for its id ends
-the hold at once, as the id can be reused within it (B.21, 4c).
+**Presence at departure waits for the render time and the smoothing.** A leave applied on arrival
+made a ghost drawn behind its newest record vanish before reaching its final drawn position, a
+smoothed one about a tic early. Only the animation clock stands at the newest tic less one when a
+leave arrives; a position is drawn at the render time, behind it. So a left ghost keeps its
+history and its mirror is posed each frame at the render time, as a present one is, never past
+its newest record (`SampleGhostLeft`), folding its carried smoothing in place, since no packet
+folds it again and a step it never folded would otherwise start again in each frame's copy. It
+runs nothing, and goes once the render time has reached its last position and its offset has
+landed, with a frame drawn there, or after its render delay at the leave (at most
+`SNAP_LEAVE_DELAY_TICS`, 35) and `SNAP_LEAVE_HOLD_TICS` (4); one owing nothing at its last
+position goes on arrival, and an enter for its id ends the hold at once, as the id can be reused
+within it (B.21, 4c).
 **A teleport is an event** (`SNAPEV_TELEPORT`, 4c), not the dormant bit,
 which no misc word had room for: `P_Teleport` always sends one, and `SetActorPosition`,
 `Thing_Move` and an `A_Warp` or ACS `Warp` that clears the interpolation send one unless a script

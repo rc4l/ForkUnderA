@@ -292,6 +292,10 @@ bool SampleGhost(unsigned int id, unsigned int renderMS, SnapGhostPose& out);
 // jump and the record span belong to the one pose a mirror is set to.
 bool SampleGhostQuiet(unsigned int id, unsigned int atMS, SnapGhostPose& out);
 
+// [Kaori-Chani] The quiet sample of a ghost that left, drawn at its newest record where the exit
+// would run past it (ComputeSampleRunsPast), which its held mirror is posed by.
+bool SampleGhostLeft(unsigned int id, unsigned int atMS, SnapGhostPose& out);
+
 // The exit the last SampleGhost call took (ahead, extrap, extrapvel,
 // heldnew, heldmove, held), or "?" when it drew nothing, for diagnostics.
 const char* SampleExit();
