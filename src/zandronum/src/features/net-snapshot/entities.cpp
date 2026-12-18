@@ -3884,6 +3884,45 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 			}
 		}
 
+		SelfTestBlock("an event's move folded");
+		// [Kaori-Chani] A branch event's move on a present ghost, its id among those the fold takes
+		// (B.51).
+		{
+			BYTE payload[SNAP_MAX_RECORD_BYTES + SNAP_MAX_EVENT_BYTES];
+			SnapEntityState st;
+			SnapIdCursor one;
+			ClientReset();
+			SetStreamVersion(ZSNAP_VERSION);
+			memset(&st, 0, sizeof(st));
+			IdCursorReset(one);
+			unsigned int n = WriteRecord(payload, g_mapFrame, 40, one,
+				(DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER), 1, st);
+			ApplyDelta(payload, n, 10, 10, 1000, NULL, 0, NULL);
+			st.qstate = 77;
+			st.qtics = 5;
+			st.qx = 40;
+			IdCursorReset(one);
+			n = WriteRecordId(payload, 40, one);
+			n += WriteEventBody(payload + n, g_mapFrame, SNAPEV_BRANCH, st, 11);
+			const unsigned int evApplied = g_evApplied;
+			ApplyDelta(payload, n, 12, 12, 1100, NULL, 0, NULL);
+			unsigned int count = 0;
+			const unsigned int * const pIds = TouchedIds(count);
+			bool bListed = false;
+			for (unsigned int k = 0; k < count; ++k)
+				bListed = bListed || (pIds[k] == 40);
+			if (g_evApplied != evApplied + 1)
+			{
+				Printf("selftest: a branch event moving a present ghost was not applied\n");
+				++failures;
+			}
+			else if (bListed == false)
+			{
+				Printf("selftest: a branch event's id is not among the ids the fold takes\n");
+				++failures;
+			}
+		}
+
 		SelfTestBlock("ghost table");
 		ClientReset();
 		SetStreamVersion(ZSNAP_VERSION);
