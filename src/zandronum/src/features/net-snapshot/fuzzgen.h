@@ -205,9 +205,11 @@ static SNAP_FUZZ_NOINLINE SnapFuzzSeed FuzzSeedPayload(SnapFuzzRng& r,
 			SnapVelFrac frac;
 			FuzzFill(r, &frac, sizeof(frac));
 			const SnapVelFrac* const pFrac = (bEnter && (FuzzRand(r) & 1)) ? &frac : NULL;
-			n = WriteRecordBody(rec, f, mask,
-				(WORD)(FuzzRand(r) & SNAP_CLASS_MASK), e, NULL, target, &fw, pFrac,
-				(BYTE)FuzzRand(r));
+			// [Kaori-Chani] Drawn apart, the shooter's generation first, as two draws in one call's
+			// arguments are taken in an order each compiler picks, and the reference must not move.
+			const BYTE shooterGen = (BYTE)FuzzRand(r);
+			const WORD classId = (WORD)(FuzzRand(r) & SNAP_CLASS_MASK);
+			n = WriteRecordBody(rec, f, mask, classId, e, NULL, target, &fw, pFrac, shooterGen);
 			// [Kaori-Chani] The enter's class and shooter, each with its generation (v46).
 			const unsigned int head = bEnter ? EnterHeadBytes(f, target != 0) : 0u;
 			// [Kaori-Chani] The remainders' bytes, the spawn age's and the head's, which the groups
