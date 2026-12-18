@@ -154,6 +154,11 @@ bool ComputeSmoothCellText(const SnapSmoothStats & st, unsigned int kind,
 // Units a tic of the record gap past which a step is drawn as it lands.
 #define SNAP_SLIDE_SNAP_UNITS	32
 
+// [Kaori-Chani] The most tics a left mirror waits for its smoothing to land, and the offset under
+// which it has.
+#define SNAP_LEAVE_HOLD_TICS	4
+#define SNAP_LEAVE_LANDED_UNITS	0.0625
+
 namespace zx { namespace netsnapshot {
 
 // Whether the renderer, not the mirror, interpolates a ghost this frame, read
@@ -161,6 +166,11 @@ namespace zx { namespace netsnapshot {
 // a threshold of 0), not smoothed as extrapolated, and not a walking step to
 // draw raw: bRawWalk names a monster under nomonsterinterpolation, whose steps
 // stock's P_Move draws raw only when it walks, so only with no wire velocity.
+// [Kaori-Chani] Whether a mirror whose ghost left waits, drawn on: one not yet held while it owes
+// over SNAP_LEAVE_LANDED_UNITS, one held until it drew a frame landed or SNAP_LEAVE_HOLD_TICS pass.
+bool ComputeLeaveHolds(bool bHeld, double owedUnits, unsigned int heldMS, int ticRate,
+	unsigned int landedFrames);
+
 bool ComputeSmoothSlides(const SnapSmooth & s, const SnapSmoothIn & pose,
 	const SnapSmoothCfg & cfg, bool bRawWalk);
 

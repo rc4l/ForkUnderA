@@ -144,6 +144,22 @@ TEST(SnapshotSmooth, ATeleportUnderTheLimitLandsWhicheverCameLast)
 	EXPECT_EQ(2u, st.snaps[0]);
 }
 
+// [Kaori-Chani] A left mirror owing nothing goes on arrival, and one owing waits until it drew a
+// frame landed, or the hold's cap.
+TEST(SnapshotSmooth, ALeftMirrorWaitsOnlyWhileItsSmoothingOwes)
+{
+	EXPECT_FALSE(ComputeLeaveHolds(false, 0.0, 0, TICRATE, 0)) << "nothing owed";
+	EXPECT_FALSE(ComputeLeaveHolds(false, SNAP_LEAVE_LANDED_UNITS, 0, TICRATE, 0));
+	EXPECT_TRUE(ComputeLeaveHolds(false, 5.0, 0, TICRATE, 0));
+	EXPECT_TRUE(ComputeLeaveHolds(true, 5.0, 50, TICRATE, 0)) << "still gliding";
+	EXPECT_TRUE(ComputeLeaveHolds(true, 0.0, 60, TICRATE, 0)) << "landed, not yet drawn there";
+	EXPECT_FALSE(ComputeLeaveHolds(true, 0.0, 70, TICRATE, 1)) << "drawn landed";
+	const unsigned int cap = SNAP_LEAVE_HOLD_TICS * 1000 / TICRATE;
+	EXPECT_TRUE(ComputeLeaveHolds(true, 5.0, cap - 1, TICRATE, 0));
+	EXPECT_FALSE(ComputeLeaveHolds(true, 5.0, cap, TICRATE, 0)) << "at the cap";
+	EXPECT_FALSE(ComputeLeaveHolds(true, 5.0, 0, 0, 0)) << "no tic rate";
+}
+
 // [Kaori-Chani] Extrapolated: the target drawn as it is between records, and a 0.4-unit
 // correction retained while moving, settled after.
 TEST(SnapshotSmooth, AnExtrapolatedCorrectionIsRetainedWhileMovingAndSettlesAtAStop)

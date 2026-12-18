@@ -637,6 +637,16 @@ static bool g_bLooksModelWas = false;
 static unsigned int g_smoothEpoch = 0;
 static bool g_smoothInReset = false;
 
+// [Kaori-Chani] A mirror whose ghost left, held while its smoothing lands: the pose it was left at,
+// when the hold began, and the frames it has drawn landed.
+struct GhostHeldLeave
+{
+	SnapGhostPose	pose;
+	unsigned int	startMS;
+	unsigned int	landedFrames;
+};
+static TMap<unsigned int, GhostHeldLeave> g_heldLeaves;
+
 // Threshold in units per tic of the record gap (up to 4) for stepped ghosts:
 // over p99 running (21) with room for strafe-running and knockback; a teleport
 // or respawn still snaps. 0 off.
@@ -2120,6 +2130,7 @@ void zx::netsnapshot::LevelUnloaded()
 	g_ghostProps.Clear();
 	g_ghostWords.Clear();
 	g_uvMirrors.Clear();
+	g_heldLeaves.Clear();
 	// [Kaori-Chani] The writes line counts a map, so its counts start again with the next.
 	g_uvLogged = g_uvSkipped = g_uvValueRuns = g_uvDrew = g_uvApplied = g_uvHeld = 0;
 	g_uvStale = g_uvRerun = g_uvByValue = g_uvShort = 0;
@@ -2301,6 +2312,7 @@ void zx::netsnapshot::GhostClearAll()
 	// With the ghosts: across a map change an id is handed out again, and a set left here
 	// would dress whatever takes it.
 	g_ghostProps.Clear();
+	g_heldLeaves.Clear();
 	g_ghostWords.Clear();
 	g_uvMirrors.Clear();
 	memset(g_ghostAlpha, 0, sizeof(g_ghostAlpha));
@@ -5740,6 +5752,133 @@ static bool ghost_StopsAhead(AActor * pActor, const SnapGhostPose & pose)
 	return g_mirrorStopsAhead(pActor, pos, vel, (double)pose.exCapMS * TICRATE / 1000.0);
 }
 
+// [Kaori-Chani] Destroys a mirror whose ghost left, and its legacy copy and everything kept by its
+// id, which a later occupant of the id must not inherit.
+static void ghost_DestroyLeft(unsigned int id)
+{
+		{
+			bool bResolved = false, bChanged = false;
+			if ((GhostTarget(id, bResolved, bChanged) != 0) && (bResolved == false)
+				&& (ghost_IsMonster(g_mirror[id]) == false))
+				++g_tgtNever;
+		}
+		// [Doruk-Aksoy] The legacy copy of an actor the server removed goes with it; left hidden it outlived the server's for good, as an exploded rocket did (netbroadcast), since a client never explodes a server's missile itself.
+		AActor* pLeft = g_ActorNetIDList.findPointerByID((unsigned short)id);
+		const bool bLeftHidden = (pLeft != NULL) && (pLeft != g_mirror[id]) && (pLeft->player == NULL) && (pLeft->STFlags & STFL_SNAPGHOSTHIDDEN);
+		ghost_ShowLegacy(id, false);
+		if (bLeftHidden)
+		{
+			if (ComputeLeaveDestroysLegacy(pLeft->IsKindOf(RUNTIME_CLASS(AInventory))))
+				pLeft->Destroy();
+			else
+			{
+				// [Doruk-Aksoy] Inventory ticks again, undrawn, for the pickup commands to take.
+				pLeft->renderflags |= RF_INVISIBLE;
+				pLeft->STFlags &= ~STFL_SNAPGHOSTHIDDEN;
+			}
+		}
+		// An id is handed out again, so a set left here would dress whatever
+		// takes it next.
+		g_ghostProps.Remove(id);
+		g_ghostWords.Remove(id);
+		g_uvMirrors.Remove(id);
+		g_ghostAlpha[id] = 0;
+		g_ghostSprite[id].held = 0;
+		g_ghostMarine[id] = 0;
+		// [Kaori-Chani] Its kept models too, when a leave and not a reset took it.
+		if (LeftWithin(id, 0xFFFFFFFFu))
+			g_keptModels.erase(id);
+		g_mirrorIdOf.Remove(g_mirror[id]);
+		// Unpin before destroying (see ghost_CreateMirror): a mirror whose
+		// ghost has genuinely left should be collectable again.
+		g_mirror[id]->ObjectFlags &= ~OF_Fixed;
+		g_mirror[id]->Destroy();
+		g_mirror[id] = NULL;
+		ms_Forget(id);
+		--g_mirrorCount;
+}
+
+// [Kaori-Chani] Whether a mirror whose ghost left stays this frame, posed on from its last pose
+// until its smoothing lands; it runs nothing, as the frame's loop takes present ghosts alone.
+static bool ghost_HoldLeave(unsigned int id, unsigned int renderMS)
+{
+	GhostHeldLeave * pHeld = g_heldLeaves.CheckKey(id);
+	const bool bHeld = (pHeld != NULL);
+	GhostHeldLeave fresh;
+	if (bHeld == false)
+	{
+		if ((g_smooth == NULL) || g_smoothInReset
+			|| (SampleGhostQuiet(id, renderMS, fresh.pose) == false))
+			return false;
+		fresh.startMS = renderMS;
+		fresh.landedFrames = 0;
+		pHeld = &fresh;
+	}
+	SnapSmooth chain = g_smooth[id];
+	fixed_t x = pHeld->pose.x, y = pHeld->pose.y, z = pHeld->pose.z;
+	ghost_FoldCopy(chain, id, pHeld->pose, renderMS, x, y, z);
+	const double dx = ((double)x - (double)pHeld->pose.x) / 65536.0;
+	const double dy = ((double)y - (double)pHeld->pose.y) / 65536.0;
+	const double dz = ((double)z - (double)pHeld->pose.z) / 65536.0;
+	const double owed = sqrt(dx * dx + dy * dy + dz * dz);
+	if (ComputeLeaveHolds(bHeld, owed, renderMS - pHeld->startMS, TICRATE,
+		pHeld->landedFrames) == false)
+	{
+		if (bHeld)
+			g_heldLeaves.Remove(id);
+		return false;
+	}
+	if (owed <= SNAP_LEAVE_LANDED_UNITS)
+		++pHeld->landedFrames;
+	if (bHeld == false)
+		g_heldLeaves[id] = fresh;
+
+	AActor * const pActor = g_mirror[id];
+	if ((pActor->x != x) || (pActor->y != y) || (pActor->z != z))
+	{
+		pActor->UnlinkFromWorld();
+		pActor->x = x;
+		pActor->y = y;
+		pActor->z = z;
+		pActor->LinkToWorld();
+	}
+	pActor->PrevX = x;
+	pActor->PrevY = y;
+	pActor->PrevZ = z;
+	return true;
+}
+
+// [Kaori-Chani] An enter for a held mirror's id ends the hold before the frame, the id being
+// reused: the old mirror goes, and the new occupant gets its own.
+static void ghost_EndHeldLeaves()
+{
+	TArray<unsigned int> ended;
+	TMapIterator<unsigned int, GhostHeldLeave> it(g_heldLeaves);
+	TMap<unsigned int, GhostHeldLeave>::Pair * pPair;
+	while (it.NextPair(pPair))
+	{
+		if (GhostPresent(pPair->Key))
+			ended.Push(pPair->Key);
+	}
+	for (unsigned int e = 0; e < ended.Size(); ++e)
+	{
+		const unsigned int id = ended[e];
+		g_heldLeaves.Remove(id);
+		if (g_mirror[id] == NULL)
+			continue;
+		ghost_DestroyLeft(id);
+		for (unsigned int k = 0; k < g_mirrorIds.Size(); ++k)
+		{
+			if (g_mirrorIds[k] != id)
+				continue;
+			g_mirrorIds[k] = g_mirrorIds[g_mirrorIds.Size() - 1];
+			unsigned int popped;
+			g_mirrorIds.Pop(popped);
+			break;
+		}
+	}
+}
+
 void zx::netsnapshot::GhostFrame()
 {
 	// The hooks, here as this runs before any ghost is sampled.
@@ -5917,6 +6056,8 @@ void zx::netsnapshot::GhostFrame()
 	g_mirrorClockGametic = gametic;
 
 	g_playerGhostSeen = g_playerGhostExcluded = 0;
+	if (g_heldLeaves.CountUsed() > 0)
+		ghost_EndHeldLeaves();
 
 	for (unsigned int i = 0; i < count; ++i)
 	{
@@ -6713,51 +6854,12 @@ void zx::netsnapshot::GhostFrame()
 	for (unsigned int k = 0; k < g_mirrorIds.Size(); )
 	{
 		const unsigned int id = g_mirrorIds[k];
-		const bool leaving = (GhostPresent(id) == false) && (g_mirror[id] != NULL);
+		// [Kaori-Chani] Unless its smoothing still owes, when it stays until it lands (B.21).
+		const bool leaving = (GhostPresent(id) == false) && (g_mirror[id] != NULL)
+			&& (ghost_HoldLeave(id, renderMS) == false);
 
 		if (leaving)
-		{
-			{
-				bool bResolved = false, bChanged = false;
-				if ((GhostTarget(id, bResolved, bChanged) != 0) && (bResolved == false)
-					&& (ghost_IsMonster(g_mirror[id]) == false))
-					++g_tgtNever;
-			}
-			// [Doruk-Aksoy] The legacy copy of an actor the server removed goes with it; left hidden it outlived the server's for good, as an exploded rocket did (netbroadcast), since a client never explodes a server's missile itself.
-			AActor* pLeft = g_ActorNetIDList.findPointerByID((unsigned short)id);
-			const bool bLeftHidden = (pLeft != NULL) && (pLeft != g_mirror[id]) && (pLeft->player == NULL) && (pLeft->STFlags & STFL_SNAPGHOSTHIDDEN);
-			ghost_ShowLegacy(id, false);
-			if (bLeftHidden)
-			{
-				if (ComputeLeaveDestroysLegacy(pLeft->IsKindOf(RUNTIME_CLASS(AInventory))))
-					pLeft->Destroy();
-				else
-				{
-					// [Doruk-Aksoy] Inventory ticks again, undrawn, for the pickup commands to take.
-					pLeft->renderflags |= RF_INVISIBLE;
-					pLeft->STFlags &= ~STFL_SNAPGHOSTHIDDEN;
-				}
-			}
-			// An id is handed out again, so a set left here would dress whatever
-			// takes it next.
-			g_ghostProps.Remove(id);
-			g_ghostWords.Remove(id);
-			g_uvMirrors.Remove(id);
-			g_ghostAlpha[id] = 0;
-			g_ghostSprite[id].held = 0;
-			g_ghostMarine[id] = 0;
-			// [Kaori-Chani] Its kept models too, when a leave and not a reset took it.
-			if (LeftWithin(id, 0xFFFFFFFFu))
-				g_keptModels.erase(id);
-			g_mirrorIdOf.Remove(g_mirror[id]);
-			// Unpin before destroying (see ghost_CreateMirror): a mirror whose
-			// ghost has genuinely left should be collectable again.
-			g_mirror[id]->ObjectFlags &= ~OF_Fixed;
-			g_mirror[id]->Destroy();
-			g_mirror[id] = NULL;
-			ms_Forget(id);
-			--g_mirrorCount;
-		}
+			ghost_DestroyLeft(id);
 		else if (g_mirror[id] != NULL)
 		{
 			// Still present and alive: keep it, advance.

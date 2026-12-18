@@ -358,6 +358,16 @@ bool zx::netsnapshot::ComputeSmoothCellText(const SnapSmoothStats & st, unsigned
 	return true;
 }
 
+bool zx::netsnapshot::ComputeLeaveHolds(bool bHeld, double owedUnits, unsigned int heldMS,
+	int ticRate, unsigned int landedFrames)
+{
+	if (bHeld == false)
+		return owedUnits > SNAP_LEAVE_LANDED_UNITS;
+	if ((ticRate <= 0) || (heldMS >= (unsigned int)(SNAP_LEAVE_HOLD_TICS * 1000 / ticRate)))
+		return false;
+	return (owedUnits > SNAP_LEAVE_LANDED_UNITS) || (landedFrames < 1);
+}
+
 bool zx::netsnapshot::ComputeSmoothSlides(const SnapSmooth & s, const SnapSmoothIn & pose,
 	const SnapSmoothCfg & cfg, bool bRawWalk)
 {

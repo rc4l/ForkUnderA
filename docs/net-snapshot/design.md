@@ -1273,9 +1273,14 @@ the tic clock with a resync rule but no termination rule; and the legacy-actor h
 render loop rather than the packet clock, so it stopped being applied exactly when the frame rate
 collapsed.
 
-**Presence at departure is open, and slight.** A leave is applied on arrival, so a ghost drawn
-behind its newest record vanishes before reaching its final drawn position: with smoothing, a remote
-player about a tic early. **A teleport is an event** (`SNAPEV_TELEPORT`, 4c), not the dormant bit,
+**Presence at departure waits for the smoothing.** A leave applied on arrival made a ghost drawn
+behind its newest record vanish before reaching its final drawn position, a smoothed one about a
+tic early. 4b's dated events hold to the mirror clock, which already stands at the newest tic less
+one when a leave arrives, so the hold is the smoothing's own: a mirror owing an offset stays,
+posed from its last pose and running nothing, until it has drawn a frame landed or
+`SNAP_LEAVE_HOLD_TICS` (4) pass; one owing nothing goes on arrival, and an enter for its id ends
+the hold at once, as the id can be reused within it (B.21, 4c).
+**A teleport is an event** (`SNAPEV_TELEPORT`, 4c), not the dormant bit,
 which no misc word had room for: `P_Teleport` always sends one, and `SetActorPosition`,
 `Thing_Move` and an `A_Warp` or ACS `Warp` that clears the interpolation send one unless a script
 moved the same actor within `SNAP_TELEPORT_SERIES_TICS` (4) before, a series drawn as motion, as
