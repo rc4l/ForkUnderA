@@ -59,6 +59,7 @@
 #include "features/net-snapshot/movers.h"
 #include "features/net-snapshot/polyobj.h"
 #include "features/net-snapshot/computation/anim_compute.h"
+#include "features/net-snapshot/computation/detour_compute.h"	// [Doruk-Aksoy] a zero-tic detour's mirror walk
 #include "features/net-snapshot/computation/mirrorcheck_compute.h"	// [Doruk-Aksoy] a mirror's range and sight checks
 #include "features/net-snapshot/computation/skybox_compute.h"	// [Kaori-Chani] the kept planes
 #include "features/net-snapshot/computation/modeltext_compute.h"	// [Kaori-Chani] the kept models
@@ -645,6 +646,8 @@ static int g_smTicCounted = -1;
 
 // The last event sequence applied to each mirror, as an event changes no frame.
 static BYTE * g_mirrorEventSeq = NULL;
+// [Doruk-Aksoy] Each id's last detour run, its server tic plus one, 0 for none.
+static int* g_detourRan = NULL;
 
 // [Kaori-Chani] The mirror clock's tic each mirror's animation last advanced to, low 16 bits.
 static WORD* g_mirrorAnimTic = NULL;
@@ -2165,6 +2168,8 @@ void zx::netsnapshot::LevelUnloaded()
 		memset(g_smooth, 0, SNAP_MAXID * sizeof(SnapSmooth));
 	if (g_mirrorEventSeq != NULL)
 		 memset(g_mirrorEventSeq, 0, SNAP_MAXID);
+	if (g_detourRan != NULL)
+		memset(g_detourRan, 0, SNAP_MAXID * sizeof(int));
 	
 	if (g_mirrorSyncedState != NULL)
 		memset(g_mirrorSyncedState, 0, SNAP_MAXID * sizeof(WORD));
@@ -3398,6 +3403,37 @@ static bool ghost_StateChainDeadEnds(AActor* pActor, FState* pState)
 	return true;						// reached NULL - SetState would destroy
 }
 
+// [Doruk-Aksoy] pState entered on server tic `tic`, defined with the advance below.
+static bool ms_SpawnAt(AActor* pActor, FState* pState, int tic, unsigned int owed);
+
+// [Doruk-Aksoy] A detour its server copy took within a tic: the mirror goes through the same SetState on that tic, running only its spawners and each once, onto the state the server came back to.
+static void ghost_RunDetour(unsigned int id, WORD qstate, int tic)
+{
+	if (id >= SNAP_MAXID)
+		return;
+	AActor* const pActor = MirrorForNetID(id, false);
+	if (pActor == NULL)
+		return;
+	if (g_detourRan == NULL)
+	{
+		g_detourRan = new int[SNAP_MAXID];
+		memset(g_detourRan, 0, SNAP_MAXID * sizeof(int));
+	}
+	if (ComputeDetourApplies(tic, g_detourRan[id] != 0, g_detourRan[id] - 1) == false)
+		return;
+	g_detourRan[id] = tic + 1;
+	FState* const pEntry = ghost_StateFromIndex(pActor, qstate);
+	if ((pEntry == NULL) || ghost_StateChainDeadEnds(pActor, pEntry))
+		return;
+	MsRing* const pRing = ms_Ring(id, pActor);
+	// [Doruk-Aksoy] Owed the tics the mirror's clock stands past it, as an advance's step entered that long ago is.
+	const unsigned int owed = (pRing != NULL) ? ComputeDetourOwed(pRing->clockTic, tic, MS_MAXOWED) : 0;
+	if (ms_SpawnAt(pActor, pEntry, tic, owed) == false)
+		return;
+	if (pRing != NULL)
+		ms_PushChain(*pRing, pEntry, pActor->state, gametic - (int)owed, tic, true);
+}
+
 bool zx::netsnapshot::MirrorTakesJump(AActor* pActor, FState* pJump)
 {
 	const bool bMirror = (pActor != NULL) && ((pActor->NetworkFlags & NETFL_MIRROR) != 0);
@@ -4335,6 +4371,32 @@ static bool ms_PathAt(const AActor* pActor, int stepTic, fixed_t* pAt)
 	return (pId != NULL) && GhostPathAt(*pId, stepTic + 1, pAt[0], pAt[1], pAt[2]);
 }
 
+static bool ms_SpawnAt(AActor* pActor, FState* pState, int tic, unsigned int owed)
+{
+	// [Kaori-Chani] The server tic this step ran on, for a synced A_Jump the mirror reaches.
+	AActor* const pWas = g_msDrawFor;
+	const int wasTic = g_msDrawTic;
+	g_msDrawFor = pActor;
+	g_msDrawTic = tic;
+	// [Kaori-Chani] A step runs where the recorded path had the mirror on its tic, whatever
+	// frame runs it, a spawn replay's, a walk's or a catch-up's (c44d16).
+	const fixed_t here[3] = { pActor->x, pActor->y, pActor->z };
+	fixed_t at[3];
+	// [Kaori-Chani] Moved only for a step that runs an action and off the path, as a relink is
+	// not free and a still mirror reads no place.
+	const bool bOnPath = ms_RunsAhead(pState, pActor) && ms_PathAt(pActor, tic, at);
+	const bool bPlaced = bOnPath
+		&& ((at[0] != here[0]) || (at[1] != here[1]) || (at[2] != here[2]));
+	if (bPlaced)
+		ms_PlaceAt(pActor, at[0], at[1], at[2]);
+	const bool bAlive = ms_SetStateSpawning(pActor, pState, owed, bOnPath);
+	g_msDrawFor = pWas;
+	g_msDrawTic = wasTic;
+	if (bAlive && bPlaced)
+		ms_PlaceAt(pActor, here[0], here[1], here[2]);
+	return bAlive;
+}
+
 static int ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHold, int confirmed)
 {
 	// [Kaori-Chani] The draws' clock moves with the animation, each step's tic counted from it.
@@ -4406,28 +4468,11 @@ static int ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHold
 					break;
 			}
 		}
-		// [Kaori-Chani] The server tic this step ran on, for a synced A_Jump the mirror reaches.
-		g_msDrawFor = pActor;
-		g_msDrawTic = clock + i + 1;
-		// [Kaori-Chani] A step runs where the recorded path had the mirror on its tic, whatever
-		// frame runs it, a spawn replay's, a walk's or a catch-up's (c44d16).
-		const fixed_t here[3] = { pActor->x, pActor->y, pActor->z };
-		fixed_t at[3];
-		// [Kaori-Chani] Moved only for a step that runs an action and off the path, as a relink is
-		// not free and a held step or a still mirror reads no place.
-		const bool bOnPath = (bHeld == false) && ms_RunsAhead(pNext, pActor)
-			&& ms_PathAt(pActor, clock + i + 1, at);
-		const bool bPlaced = bOnPath
-			&& ((at[0] != here[0]) || (at[1] != here[1]) || (at[2] != here[2]));
-		if (bPlaced)
-			ms_PlaceAt(pActor, at[0], at[1], at[2]);
+		// [Doruk-Aksoy] A held step's states change and spawn nothing; any other runs on its tic (ms_SpawnAt).
 		const bool bAlive = bHeld ? pActor->SetState(pNext, true)
-			: ms_SetStateSpawning(pActor, pNext, owed, bOnPath);
-		g_msDrawFor = NULL;
+			: ms_SpawnAt(pActor, pNext, clock + i + 1, owed);
 		if (bAlive == false)
 			return 0;
-		if (bPlaced)
-			ms_PlaceAt(pActor, here[0], here[1], here[2]);
 		ms_PushChain(*pRing, pNext, pActor->state, gametic - behind, clock + i + 1, bHeld == false);
 	}
 	return 0;
@@ -5625,6 +5670,7 @@ void zx::netsnapshot::GhostFrame()
 		SetAnimatesLookup(ghost_MirrorAnimates);
 		SetPSpriteSink(ghost_ApplyPSprite);
 		SetPropsSink(ghost_ApplyProps);
+		SetDetourSink(ghost_RunDetour);
 		s_hooksInstalled = true;
 	}
 

@@ -421,10 +421,15 @@ typedef void (*ClentPropsFn)(unsigned int id, const SnapProps & props, const Sna
 // [Kaori-Chani] `ageTics` is how far the newest frame is past the one the record came in.
 typedef void (*ClentPSpriteFn)(unsigned int id, const SnapPSpriteState & st, unsigned int ageTics);
 
+// [Doruk-Aksoy] A zero-tic detour for the mirror: the state its server copy entered, and the server tic it ran on.
+typedef void (*ClentDetourFn)(unsigned int id, WORD qstate, int tic);
+
 namespace zx { namespace netsnapshot {
 
 ClentPSpriteFn SetPSpriteSink(ClentPSpriteFn fn);
 ClentPropsFn SetPropsSink(ClentPropsFn fn);
+// [Doruk-Aksoy] Where a SNAPEV_DETOUR event goes, ghostactor.cpp's mirror walk.
+ClentDetourFn SetDetourSink(ClentDetourFn fn);
 // Property events applied, and ones refused for a body that did not hold what its flags
 // claimed; for the client's census line.
 void PropsEventStats(unsigned int & applied, unsigned int & bad, bool reset);
