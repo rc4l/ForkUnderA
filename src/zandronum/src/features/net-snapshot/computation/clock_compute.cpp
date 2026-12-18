@@ -205,3 +205,8 @@ unsigned int zx::netsnapshot::ComputeEventAgeBucket(int age)
 {
 	return (age < 2) ? 0 : (age < 4) ? 1 : (age < 7) ? 2 : (age < 12) ? 3 : 4;
 }
+
+bool zx::netsnapshot::ComputeEventBeforeOccupant(int date, int occupantTic)
+{
+	return (int)((unsigned int)date - (unsigned int)occupantTic) < 0;
+}

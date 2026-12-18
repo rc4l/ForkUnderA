@@ -37,6 +37,9 @@ In order:
    class's (`QuantSize`), since a mirror never reads its hidden legacy copy's size. Every actor's
    floorclip is too (`QuantFloorClip`), since no mirror runs `P_HitWater` or the sinking actions.
    A monster's target is too, as a NetID kept through its death (`snap_MonsterTarget`).
+   An id whose generation in the id list moved while it stayed present holds a new occupant
+   (`ComputeOccupantChanged`): it is entered again, with what the capture kept for the old one
+   forgotten as a leave forgets it, and listed for each client's tracker (`ReusedIds`).
    Branch detection, the straightness
    tracker that sets the missile bits, the priority hints and the property capture run here, and the
    property sweep closes behind the pass.
@@ -409,6 +412,9 @@ Mirror spawns (the client reads these too):
 - `HealthBase`: the health HEALTH is a difference from, `SpawnHealth`'s unfriendly branch from the
   class and the skill alone, so the client's mirror, whose flags and start health may differ from
   the server's actor, computes the same one.
+- `EnterTargetGen`: the generation the shooter's id held when the capture took it, which an enter
+  carries after the shooter (v46).
+- `ReusedIds`: the ids the last capture found a new occupant on.
 - `MissileNeedsAim`, `EnterTarget`: what a state's `A_CustomMissile` or `A_SpawnProjectile` needs a
   mirror to hold to spawn, by its aim mode and pointer (`ComputeAimNeed`: nothing, its target, a
   pointer the snapshot never carries, or unknown), and the shooter NetID the capture holds for a

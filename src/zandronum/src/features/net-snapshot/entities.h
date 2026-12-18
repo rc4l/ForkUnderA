@@ -39,6 +39,8 @@ void EventAgeStats(unsigned int* age, unsigned int* duration, unsigned int& expi
 void ClientEventStatsReset();
 // Record pushes that kept an event's position or state the model lacks.
 void EventCarryStats(unsigned int& carried, unsigned int& pos, unsigned int& state);
+// [Kaori-Chani] Ghosts a new occupant's enter remade, and events refused as an earlier occupant's.
+void OccupantStats(unsigned int& remakes, unsigned int& refused);
 
 // Why missiles were drawn where they were: stepped (no ballistic bit),
 // extrapolating, or frozen at the cap; minBit and minNoBit are 0xFFFFFFFF when
@@ -250,6 +252,8 @@ unsigned short GhostTarget(unsigned int id, bool& resolved, bool& changed);
 void GhostTargetResolved(unsigned int id);
 // [Kaori-Chani] The same NetID, 0 for none, read without taking GhostTarget's change.
 unsigned short GhostShooterSent(unsigned int id);
+// [Kaori-Chani] How many occupancies the id has had on this client, which a mirror is made for.
+WORD GhostOccupancy(unsigned int id);
 
 // [Kaori-Chani] A present ghost's pulse or fade anchor as its FADE group last carried it, false for
 // none.

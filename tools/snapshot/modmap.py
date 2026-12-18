@@ -79,7 +79,8 @@ COLUMNS = [
             'legacy_compute', 'modeltext_compute', 'dirtycls_compute', 'unwalk_compute',
             'jumpdraw_compute', 'statecode_compute', 'clientscript_compute',
             'toldrender_compute', 'fade_compute', 'entryage_compute', 'uvreapply_compute',
-            'boxplane_compute', 'teleport_compute', 'mirrorcheck_compute', 'detour_compute')
+            'boxplane_compute', 'teleport_compute', 'mirrorcheck_compute', 'detour_compute',
+            'generation_compute')
     ]),
     ('format', 'Wire format and clock', 'engine-free', [
         ('format.h', [MODULE + '/format.h']),

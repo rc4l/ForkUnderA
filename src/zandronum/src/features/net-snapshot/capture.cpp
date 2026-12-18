@@ -58,6 +58,7 @@
 #include "features/net-snapshot/computation/budget_compute.h"
 #include "features/net-snapshot/computation/catchup_compute.h"
 #include "features/net-snapshot/computation/census_compute.h"
+#include "features/net-snapshot/computation/generation_compute.h"
 #include "features/net-snapshot/computation/trail_compute.h"	// [Kaori-Chani] fast trails
 #include "features/net-snapshot/computation/legacy_compute.h"
 #include "features/net-snapshot/computation/propcensus_compute.h"
@@ -254,6 +255,8 @@ static BYTE * g_terminalSeq = NULL;
 // [Kaori-Chani] The shooter NetID a missile's id entered with, 0 for none, outside SnapEntityState
 // since only an enter carries it.
 static WORD * g_targetAtId = NULL;
+// [Kaori-Chani] The generation each id's kept shooter held when taken, which its enter carries.
+static BYTE * g_targetGenAtId = NULL;
 // [Kaori-Chani] The death entry each id's explosion took (SNAPDEATH_*), with the actor taking it,
 // so a later occupant of the id reads none.
 struct SnapDeathEntryAt
@@ -595,6 +598,9 @@ static void snap_CaptureActor(AActor* pActor, SnapEntityState& out)
 
 	// [Kaori-Chani] A monster's target at every level, which its mirror's scripts and aim read.
 	out.target = snap_MonsterTarget(pActor);
+	// [Kaori-Chani] The occupant's generation and its target's, which name each occupant (B.11).
+	out.generation = g_ActorNetIDList.generation((unsigned short)out.id);
+	out.targetGen = (out.target != 0) ? g_ActorNetIDList.generation(out.target) : (BYTE)0;
 
 	// [Kaori-Chani] The flag words off the class's where SetThingFlags is suppressed, under the
 	// carried mask at an enter as later, kept beside the state, which holds their summary.
@@ -620,10 +626,15 @@ static void snap_CaptureActor(AActor* pActor, SnapEntityState& out)
 	{
 		const WORD found = ((pActor->flags & MF_MISSILE) && (pActor->target != NULL)
 			&& (pActor->target->NetID != 0)) ? (WORD)pActor->target->NetID : (WORD)0;
+		const WORD kept = g_targetAtId[out.id];
+		const bool entering = (g_prevPresent == NULL) || (g_prevPresent[out.id] == 0);
 		// [Kaori-Chani] Kept from the capture the id entered at, so an enter re-sent after a hit
 		// keeps the shooter its Death aims at.
-		g_targetAtId[out.id] = (WORD)ComputeEnterShooter((g_prevPresent == NULL)
-			|| (g_prevPresent[out.id] == 0), pActor->target != NULL, g_targetAtId[out.id], found);
+		g_targetAtId[out.id] = (WORD)ComputeEnterShooter(entering, pActor->target != NULL, kept,
+			found);
+		// [Kaori-Chani] With the generation its id held then, which names that occupant (B.11).
+		if (entering || (g_targetAtId[out.id] != kept))
+			g_targetGenAtId[out.id] = g_ActorNetIDList.generation(g_targetAtId[out.id]);
 	}
 
 	// [Kaori-Chani] A missile's remainders where its legacy spawn, which sent the exact velocity,
@@ -1217,6 +1228,11 @@ int zx::netsnapshot::HealthBase(const PClass* pType)
 WORD zx::netsnapshot::EnterTarget(unsigned int id)
 {
 	return ((g_targetAtId != NULL) && (id < SNAP_MAXID)) ? g_targetAtId[id] : (WORD)0;
+}
+
+BYTE zx::netsnapshot::EnterTargetGen(unsigned int id)
+{
+	return ((g_targetGenAtId != NULL) && (id < SNAP_MAXID)) ? g_targetGenAtId[id] : (BYTE)0;
 }
 
 const SnapVelFrac* zx::netsnapshot::EnterVelFrac(unsigned int id)
@@ -3549,6 +3565,10 @@ unsigned int	g_huntingFrames = 0;
 }} // namespace zx::netsnapshot
 static BYTE* g_curPresent = NULL;
 static WORD* g_idleTics = NULL;
+// [Kaori-Chani] Each id's generation at the capture that last saw it, and the ids this capture
+// found a new occupant on, which every client's tracker enters again (B.11).
+static BYTE* g_capturedGen = NULL;
+static TArray<WORD> g_reusedIds;
 // Which classes are entering, by rate, since enters re-sent over the ack round
 // trip are a large share of the budget.
 namespace zx { namespace netsnapshot {
@@ -4106,6 +4126,10 @@ static void snap_Init()
 	g_idleTics = new WORD[SNAP_MAXID];
 	g_targetAtId = new WORD[SNAP_MAXID];
 	memset(g_targetAtId, 0, SNAP_MAXID * sizeof(WORD));
+	g_targetGenAtId = new BYTE[SNAP_MAXID];
+	memset(g_targetGenAtId, 0, SNAP_MAXID);
+	g_capturedGen = new BYTE[SNAP_MAXID];
+	memset(g_capturedGen, 0, SNAP_MAXID);
 	g_deathEntryAt = new SnapDeathEntryAt[SNAP_MAXID];
 	memset(g_deathEntryAt, 0, SNAP_MAXID * sizeof(SnapDeathEntryAt));
 	g_bNoteEntries = true;
@@ -4136,12 +4160,13 @@ static SnapIdCursor g_deltaIds;
 // Append one record to the delta buffer using the shared codec (format.h),
 // writing straight into the buffer with no intermediate copy.
 static void snap_AppendRecord(WORD id, DWORD mask, WORD classId, const SnapEntityState& st,
-	WORD targetId = 0, const SnapVelFrac* pFrac = NULL)
+	WORD targetId = 0, const SnapVelFrac* pFrac = NULL, BYTE shooterGen = 0)
 {
 	const unsigned int base = g_deltaBuf.Size();
 	g_deltaBuf.Resize(base + SNAP_MAX_RECORD_BYTES);
 	const unsigned int n = WriteRecord(&g_deltaBuf[base], ServerMapFrame(),
-		id, g_deltaIds, mask, classId, st, NULL, targetId, CapturedFlagWords(id), pFrac);
+		id, g_deltaIds, mask, classId, st, NULL, targetId, CapturedFlagWords(id), pFrac,
+		shooterGen);
 	g_deltaBuf.Resize(base + n);
 }
 
@@ -4621,6 +4646,7 @@ static SnapProps snap_PropsOf(const AActor * pActor)
 	{
 		p.flags3 |= SNAP_PROPS3_SHOOTER;
 		p.shooter = shooter;
+		p.shooterGen = g_ActorNetIDList.generation(shooter);
 	}
 	// [Kaori-Chani] Its attached lights in their order, one past the cap or one it can't carry
 	// counted and left out.
@@ -4913,6 +4939,55 @@ static void snap_PropSweepEnd()
 	}
 }
 
+// [Kaori-Chani] What the capture kept for an id's occupant, forgotten when it leaves or another
+// takes the id, so the next is captured as new rather than as a change (B.11).
+static void snap_ForgetOccupant(WORD id)
+{
+	g_idleTics[id] = 0;
+	// The next entity on this id is told its own set, not read as a change.
+	g_propMark[id] = SNAPPROP_MARK_NONE;
+	g_propAlpha[id] = 0;
+	g_propSprite[id].held = 0;
+	g_propMarine[id] = 0;
+	memset(&g_fadeTrack[id], 0, sizeof(g_fadeTrack[id]));
+	memset(&g_ageTrack[id], 0, sizeof(g_ageTrack[id]));
+	if (g_propMembersHeld[id] != 0)
+	{
+		g_propMembersHeld[id] = 0;
+		g_propMemberValues.Remove(id);
+	}
+	// [Kaori-Chani] Its slot, which a leave's sweep has freed already and a new occupant retakes.
+	if (g_propByID[id] != 0)
+	{
+		memset(&g_propSlots[g_propByID[id] - 1], 0, sizeof(g_propSlots[0]));
+		g_propByID[id] = 0;
+	}
+	// [Kaori-Chani] Its heading and gravity runs, which the next occupant's velocity starts afresh.
+	if (g_lastVelDir != NULL)
+	{
+		g_lastVelDir[id] = 0xFFFF;
+		g_lastVelZ[id] = 0;
+		g_lastDVelZ[id] = 0;
+		g_straightRun[id] = 0;
+		g_gravRun[id] = 0;
+		g_prevStraightBit[id] = 0;
+	}
+	// [Kaori-Chani] Its death sequence, which a same-class occupant's class check would keep.
+	if (g_wasMissile != NULL)
+	{
+		g_wasMissile[id] = 0;
+		g_terminalSeq[id] = 0;
+		g_lastClassAtId[id] = 0;
+	}
+	// [Kaori-Chani] Its branch detector's actor, so one at the old one's address is a first sight.
+	if (g_prevAnimActor != NULL)
+		g_prevAnimActor[id] = NULL;
+	// [Kaori-Chani] Its own-missile entry, which a lookup for the next occupant would find first.
+	for (unsigned int i = 0; i < SNAP_OWNMISSILE_RING; ++i)
+		if (g_ownMissile[i].id == id)
+			g_ownMissile[i].id = 0;
+}
+
 bool zx::netsnapshot::PropSlotId(unsigned int slot, WORD & netID, WORD & gen)
 {
 	if ((slot >= SNAPPROP_MAXSLOTS) || (g_propSlots[slot].netID == 0))
@@ -4972,6 +5047,12 @@ bool zx::netsnapshot::PropsToTell(WORD netID, SnapProps & out)
 	// entity carries now, and a difference the capture has not seen yet takes a slot next pump.
 	out = snap_PropsOf(pActor);
 	return PropsCarry(out);
+}
+
+const WORD * zx::netsnapshot::ReusedIds(unsigned int & count)
+{
+	count = g_reusedIds.Size();
+	return (count > 0) ? &g_reusedIds[0] : NULL;
 }
 
 const WORD * zx::netsnapshot::PropsMarkedIds(unsigned int & count)
@@ -5227,6 +5308,7 @@ static void snap_CaptureAndMeasure()
 	// Sweep every net-visible actor into this frame's capture set.
 	g_capture.Clear();
 	g_capturePriority.Clear();
+	g_reusedIds.Clear();
 	g_huntingMonsters = 0;
 	g_liveMonsters = 0;
 	g_ownedSkipped = 0;
@@ -5261,6 +5343,18 @@ static void snap_CaptureAndMeasure()
 
 			// Before capture, so both compare against what this actor held on
 			// the PREVIOUS tic.
+			// [Kaori-Chani] A new occupant on an id present at the last capture enters, the id's
+			// state forgotten first (ComputeOccupantChanged, B.11).
+			const WORD netID = (WORD)pActor->NetID;
+			const BYTE gen = g_ActorNetIDList.generation(netID);
+			if (ComputeOccupantChanged(g_prevPresent[netID] != 0, g_capturedGen[netID], gen))
+			{
+				g_prevPresent[netID] = 0;
+				snap_ForgetOccupant(netID);
+				g_reusedIds.Push(netID);
+			}
+			g_capturedGen[netID] = gen;
+
 			snap_NoteBranch(pActor);
 			snap_TakeDetour(pActor);
 			snap_NoteStraightness(pActor);
@@ -5354,7 +5448,7 @@ static void snap_CaptureAndMeasure()
 			else if (MissileFlagged(cur.misc))
 				++g_targetNoneEnters;
 			snap_AppendRecord(cur.id, EnterMask(cur), cur.classId, cur, target,
-				EnterVelFrac(cur.id));
+				EnterVelFrac(cur.id), EnterTargetGen(cur.id));
 			g_idleTics[cur.id] = 0;
 		}
 		else
@@ -5408,22 +5502,11 @@ static void snap_CaptureAndMeasure()
 			++leaves;
 			SnapEntityState dummy;
 			snap_AppendRecord((WORD)id, 0, 0, dummy);
-			g_idleTics[id] = 0;
-			// The next entity on this id is told its own set, not read as a change.
-			g_propMark[id] = SNAPPROP_MARK_NONE;
+			// [Kaori-Chani] Its marks too, which a reuse keeps, as they read the actor now there.
 			g_propAlphaMarked[id] = 0;
-			g_propAlpha[id] = 0;
 			g_propSpriteMarked[id] = 0;
-			g_propSprite[id].held = 0;
 			g_propMembersMarked[id] = 0;
-			g_propMarine[id] = 0;
-			memset(&g_fadeTrack[id], 0, sizeof(g_fadeTrack[id]));
-			memset(&g_ageTrack[id], 0, sizeof(g_ageTrack[id]));
-			if (g_propMembersHeld[id] != 0)
-			{
-				g_propMembersHeld[id] = 0;
-				g_propMemberValues.Remove((WORD)id);
-			}
+			snap_ForgetOccupant((WORD)id);
 		}
 	}
 

@@ -60,6 +60,9 @@ that never arrived.
 
 `BuildDelta`, in order:
 1. A client whose oldest pending frame is `SNAPCL_MAX_PENDING` frames old is reset to a baseline.
+   An id the capture found a new occupant on (`ReusedIds`) that the client holds is marked
+   leaving, dated a frame back, so it is sent enters until one from this frame on folds, its
+   events and property sets waiting meanwhile, as a leave's do.
 2. **Departures**: leaves for ids gone from the world, and for ids whose enter may have arrived
    unconfirmed (`maybe`). Ahead of everything, so a dead projectile never lingers.
 3. **Movers**, on a pass capped at `SNAPCL_MOVER_MAX` records, from the capture table by slot `seq`,
@@ -69,6 +72,7 @@ that never arrived.
    not been sent, as a whole `SNAPEV_PROPS` payload rather than a diff, since a client that missed
    one must not hold half a set. The slot's generation is the dirty test, folded on the ack that
    proves its datagram and reverted when one is proven lost.
+   A set for an id leaving waits, or it would land on the occupant its id held before.
 5. **Psprites**, whole-state against what the client will hold, capped at
    `SNAPCL_PSPRITE_MAX_REPORT`. Not suppressed: a walker cannot predict a trigger pull.
 6. **The local block**, unconditional while the client has a pawn and never rationed: a frame

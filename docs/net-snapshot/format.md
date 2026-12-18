@@ -26,6 +26,8 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   spanning past 65,535 units, `SNAP_FRAME_WIDE` (3 bytes, +-8.4 million units), and every position
   on a wide axis takes a byte more: POS, POSZ, the branch event, the local block, a polyobject's
   x/y and MOVETO target, the cosmetic events and the point sound.
+  Its `genBytes` is the bytes a generation takes after a net id, `SNAP_GEN_BYTES` from v46 and
+  0 before, which a reader sets from the stream's version (`FrameTakeVersion`).
 - `SnapEntityState`: one entity's quantized state, its `qx`/`qy`/`qz` absolute whole units clamped
   into the frame at capture. On the server it is captured from the live actor; on the client it is
   the decoded ghost. `misc` carries the corpse, invisible, floorclip and waterlevel bits, the two
@@ -53,6 +55,13 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   stream's bit 14 as `SNAPGRP_EXACTVEL` itself, with no third byte
   (`ZSNAP_VERSION_MASKEXT2`). `SNAPGRP_EXACTVEL` is not a group: like ENTER it marks
   bytes in the enter's header, and it is set only with ENTER and VELMISC.
+- An enter's generations (within v46): a byte after the `classId`, its occupant's, and one
+  after the shooter, the shooter's when the capture took it (`EnterHeadBytes`); TARGET's net id
+  is followed by its target's, and a property set's shooter by its own under
+  `SNAP_PROPS3_SHOOTERGEN`, which the writer sets whenever `SNAP_PROPS3_SHOOTER` is and the
+  reader clears. The id list moves an id's generation on each time a dynamic id is freed, so a
+  reference names the occupant it meant; a player's reserved id keeps its own. A TARGET change is
+  a change of either, and neither is in the checksum.
 - An enter's velocity remainders (within v38) follow the shooter: three little-endian signed
   16-bit words, x, y and z, each the velocity less its VELMISC step in 16.16 units
   (`QuantVelFrac`), so a step and its remainder give the exact velocity back (`VelFromWire`),
@@ -275,6 +284,9 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
     an enter's bytes, and event type 4 `SNAPEV_BRANCHHEAD`, a branch event with the head after
     its position. An older reader refuses both, so the version moves; an older stream has
     neither, so the oldest readable version stays.
+  - v46: an enter's `classId` and shooter, and TARGET's net id, each take a generation byte
+    after them (`ZSNAP_VERSION_GEN`). An older reader would misalign, so the version moves; an
+    older stream is read with `genBytes` 0, so the oldest readable version stays.
 
   `SNAPEV_PROPS` arrived after v34 and moved no version: a self-describing type is skipped by a
   reader that does not know it, which is what the version rule below means by not a break.
@@ -358,7 +370,8 @@ Entity records:
 - `WriteRecordBody`, `WriteRecord`: a body (mask, `classId` on an enter, shooter NetID behind
   `SNAP_CLASS_TARGET`, velocity remainders, groups), or a whole record with its id for one-pass
   producers. The writer sets or clears `SNAPGRP_EXACTVEL` itself, by `CarriesVelFrac`, and
-  `RecordBodyBytes` counts by the same rule; `ReadVelFrac` reads the remainders.
+  `RecordBodyBytes` counts by the same rule; `ReadVelFrac` reads the remainders, and
+  `EnterHeadBytes` sizes an enter's class and shooter with their generations.
 - `IdGapBytes`, `PutIdGap`, `ReadIdGap`, `IdCursorReset`, `RecordIdBytes`, `WriteRecordId`,
   `ReadRecordId`: the id encoding (raw first id, then varint gaps mod 2^16).
 - `Read16`, `Read32`, `Put16`, `Put32`: little-endian primitives.

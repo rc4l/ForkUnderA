@@ -216,6 +216,8 @@ static void fuzz_Event(BYTE type, const BYTE* p, unsigned int n, unsigned int ve
 
 static void fuzz_Walk(const BYTE* pData, unsigned int size, unsigned int version)
 {
+	// [Kaori-Chani] The generation bytes the payload's version carries, as ApplyDelta takes them.
+	FrameTakeVersion(g_frame, version);
 	if ((g_frame.width[0] | g_frame.width[1] | g_frame.width[2]) != SNAP_FRAME_NARROW)
 		++g_reach[R_WIDEFRAME];
 	SnapIdCursor ids;
@@ -272,16 +274,16 @@ static void fuzz_Walk(const BYTE* pData, unsigned int size, unsigned int version
 		}
 		if (fullMask & SNAPGRP_ENTER)
 		{
-			if (off + 2 > size)
+			if (off + 2 + g_frame.genBytes > size)
 				return;
 			const bool bTarget = (Read16(pData + off) & SNAP_CLASS_TARGET) != 0;
-			off += 2;
+			off += 2 + g_frame.genBytes;
 			++g_reach[R_ENTER];
 			if (bTarget)
 			{
-				if (off + 2 > size)
+				if (off + 2 + g_frame.genBytes > size)
 					return;
-				off += 2;
+				off += 2 + g_frame.genBytes;
 				++g_reach[R_TARGET];
 			}
 			if (fullMask & SNAPGRP_EXACTVEL)

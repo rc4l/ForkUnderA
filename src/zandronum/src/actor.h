@@ -1831,6 +1831,9 @@ private:
 	unsigned short _firstFreeID;
 	// [Kaori-Chani] The id freed last, which fua_dev_reusenetids hands out again at once (B.11).
 	unsigned short _lastFreed;
+	// [Kaori-Chani] Each id's generation, which freeing a dynamic id moves on, so a reference to it
+	// names the occupant it meant (B.11).
+	unsigned char _generation[zx::netids::kIdCount];
 	// [rc4l] Which ids are free, a bit each, the one record of it, so getNewID finds the next a word at a time (features/netids).
 	uint64_t _freeBits[zx::netids::kIdWords];
 
@@ -1846,6 +1849,7 @@ public:
 
 	IDList ( )
 	{
+		memset ( _generation, 0, sizeof ( _generation ));
 		clear ( );
 	}
 
@@ -1858,7 +1862,16 @@ public:
 			_entries[netID].pActor = NULL;
 			zx::netids::ComputeMarkId ( _freeBits, netID, true );
 			_lastFreed = netID;
+			// [Kaori-Chani] A player's id is its own for the session, its bodies one occupant.
+			if ( netID >= firstDynamicID( ))
+				++_generation[netID];
 		}
+	}
+
+	// [Kaori-Chani] The generation of the occupant an id holds, or the next one it gives out.
+	unsigned char generation ( const unsigned short netID ) const
+	{
+		return ( _generation[netID] );
 	}
 
 	unsigned short getNewID ( );

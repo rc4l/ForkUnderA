@@ -804,6 +804,8 @@ The smoothing (`computation/smooth_compute.h`, also used by `csnap_replay.cpp`):
   then for a frame drawn there, at most its render delay at the leave (capped at
   `SNAP_LEAVE_DELAY_TICS`) and `SNAP_LEAVE_HOLD_TICS` (4); one landed on arrival not at all. An
   enter for its id ends the hold before the frame's loop.
+  A present mirror made for an earlier occupancy of its id (`GhostOccupancy`) is remade there
+  too, as a leave destroys it but with the id's legacy copy left to the new occupant.
 - `SnapSmoothCfg`: the thresholds (`fua_csnap_smooth_step`; `fua_csnap_smooth_nonballistic` for an
   extrapolated body or turning missile; `fua_csnap_smooth_ballistic` for an extrapolated ballistic
   missile), whether this ghost is in the smoothed stepped population, a map reset in progress, and

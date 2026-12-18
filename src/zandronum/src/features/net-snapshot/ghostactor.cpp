@@ -554,6 +554,8 @@ static BYTE* g_hadMirror = NULL;		// diag: id had a live mirror last frame
 
 // The ids with a mirror, so the sweep and the teardown cost the population.
 static TArray<unsigned int> g_mirrorIds;
+// [Kaori-Chani] The occupancy of its id each mirror was made for (GhostOccupancy, B.11).
+static WORD g_mirrorOccupancy[SNAP_MAXID];
 // [Kaori-Chani] Each mirror's snapshot id, g_mirror read backwards, since a mirror's NetID is 0.
 static TMap<const AActor*, unsigned int> g_mirrorIdOf;
 
@@ -2567,6 +2569,7 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 
 	g_mirror[id] = pActor;
 	g_mirrorIds.Push(id);
+	g_mirrorOccupancy[id] = GhostOccupancy(id);
 	g_mirrorIdOf[pActor] = id;
 	ms_Forget(id);
 	// [Kaori-Chani] At level 3 a puff with a net id reaches the shooter as a mirror, not SpawnPuff.
@@ -5853,8 +5856,8 @@ static bool ghost_StopsAhead(AActor * pActor, const SnapGhostPose & pose)
 }
 
 // [Kaori-Chani] Destroys a mirror whose ghost left, and its legacy copy and everything kept by its
-// id, which a later occupant of the id must not inherit.
-static void ghost_DestroyLeft(unsigned int id)
+// id, which a later occupant of the id must not inherit; a remake's legacy copy is the new one's.
+static void ghost_DestroyLeft(unsigned int id, bool bRemake = false)
 {
 		{
 			bool bResolved = false, bChanged = false;
@@ -5865,8 +5868,10 @@ static void ghost_DestroyLeft(unsigned int id)
 		// [Doruk-Aksoy] The legacy copy of an actor the server removed goes with it; left hidden it outlived the server's for good, as an exploded rocket did (netbroadcast), since a client never explodes a server's missile itself.
 		AActor* pLeft = g_ActorNetIDList.findPointerByID((unsigned short)id);
 		const bool bLeftHidden = (pLeft != NULL) && (pLeft != g_mirror[id]) && (pLeft->player == NULL) && (pLeft->STFlags & STFL_SNAPGHOSTHIDDEN);
-		ghost_ShowLegacy(id, false);
-		if (bLeftHidden)
+		// [Kaori-Chani] Not on a remake, whose id's legacy copy stays hidden for the new mirror.
+		if (bRemake == false)
+			ghost_ShowLegacy(id, false);
+		if (bLeftHidden && (bRemake == false))
 		{
 			if (ComputeLeaveDestroysLegacy(pLeft->IsKindOf(RUNTIME_CLASS(AInventory))))
 				pLeft->Destroy();
@@ -5885,9 +5890,12 @@ static void ghost_DestroyLeft(unsigned int id)
 		g_ghostAlpha[id] = 0;
 		g_ghostSprite[id].held = 0;
 		g_ghostMarine[id] = 0;
-		// [Kaori-Chani] Its kept models too, when a leave and not a reset took it.
-		if (LeftWithin(id, 0xFFFFFFFFu))
+		// [Kaori-Chani] Its kept models too, when a leave or a remake and not a reset took it.
+		if (bRemake || LeftWithin(id, 0xFFFFFFFFu))
 			g_keptModels.erase(id);
+		// [Kaori-Chani] Its detour clock, which would refuse the next occupant's earlier tics.
+		if (g_detourRan != NULL)
+			g_detourRan[id] = 0;
 		g_mirrorIdOf.Remove(g_mirror[id]);
 		// Unpin before destroying (see ghost_CreateMirror): a mirror whose
 		// ghost has genuinely left should be collectable again.
@@ -6012,6 +6020,25 @@ static void ghost_EndHeldLeaves()
 			g_mirrorIds.Pop(popped);
 			break;
 		}
+	}
+}
+
+// [Kaori-Chani] A mirror made for an occupant its id no longer holds goes before the frame, the new
+// occupant getting its own, as a held one does above (B.11).
+static void ghost_RemakeChanged()
+{
+	for (unsigned int k = 0; k < g_mirrorIds.Size(); )
+	{
+		const unsigned int id = g_mirrorIds[k];
+		if ((g_mirror[id] == NULL) || (GhostOccupancy(id) == g_mirrorOccupancy[id]))
+		{
+			++k;
+			continue;
+		}
+		ghost_DestroyLeft(id, true);
+		g_mirrorIds[k] = g_mirrorIds[g_mirrorIds.Size() - 1];
+		unsigned int popped;
+		g_mirrorIds.Pop(popped);
 	}
 }
 
@@ -6195,6 +6222,7 @@ void zx::netsnapshot::GhostFrame()
 	g_playerGhostSeen = g_playerGhostExcluded = 0;
 	if (g_heldLeaves.CountUsed() > 0)
 		ghost_EndHeldLeaves();
+	ghost_RemakeChanged();
 
 	for (unsigned int i = 0; i < count; ++i)
 	{
@@ -7677,6 +7705,14 @@ static void ghost_Report()
 							ghost_Print("[snap] event carry: %u pushes kept an event's"
 								" values the model lacks (pos %u, state %u)\n",
 								evC, evCP, evCS);
+						}
+
+						unsigned int remakes = 0, evBefore = 0;
+						OccupantStats(remakes, evBefore);
+						if ((remakes > 0) || (evBefore > 0))
+						{
+							ghost_Print("[snap] new occupants: %u ghosts remade | %u events"
+								" refused as an earlier occupant's\n", remakes, evBefore);
 						}
 
 						unsigned int evAge[5], evDur[4], evExp = 0;

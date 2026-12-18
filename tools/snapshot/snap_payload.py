@@ -213,7 +213,7 @@ IDGAP_MAXBYTES = 3
 REC_IDBYTES_RAW = 2
 
 # The wire version these tables describe, which both readers require.
-WIRE_VERSION = 45
+WIRE_VERSION = 46
 # [Kaori-Chani] The first wire version whose mask may take a second byte.
 WIRE_MASKEXT = 36
 # [Kaori-Chani] The first wire version whose second mask byte may carry TARGET.
@@ -222,6 +222,9 @@ WIRE_TARGET = 40
 WIRE_MASKEXT2 = 41
 # [Kaori-Chani] The first wire version whose third mask byte may carry G_HEAD.
 WIRE_HEAD = 45
+# [Kaori-Chani] The first wire version whose enters and TARGET put a generation after each net id.
+WIRE_GEN = 46
+GEN_BYTES = 1
 # The versions whose payloads these tables read: v33 changed only the .zsnap
 # header, so a v32 payload is v33's, v34's is v33's in a narrow frame, and v35's is v34's
 # in a map of 65,535 sectors or fewer, which is every map these readers have seen; v36 reads its
@@ -234,7 +237,8 @@ WIRE_HEAD = 45
 # [Kaori-Chani] v43 adds a late branch's own event type, which no older writer sends.
 # [Kaori-Chani] v44 counts an enter's spawn age from its spawn's own tic, in v43's layout.
 # [Kaori-Chani] v45 adds a dying actor's chain head, a mask bit and an event type, unset before.
-WIRE_READABLE = (32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45)
+# [Kaori-Chani] v46 puts an occupant's generation after each net id an enter or TARGET carries.
+WIRE_READABLE = (32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46)
 # [Kaori-Chani] The length byte that says two bytes of length follow, from v39.
 EVLEN_WIDE = 255
 
@@ -242,6 +246,8 @@ EVLEN_WIDE = 255
 def csnap_wire(ver):
     """The wire version of a .csnap's payloads, which carry none of their own, as
     CsnapStreamVersion in record.h gives it."""
+    if ver >= 30:
+        return 46
     if ver >= 29:
         return 45
     if ver >= 28:
@@ -508,9 +514,9 @@ def decode_pos(mask, body, frame=NARROW):
     return x, y, z
 
 
-def group_bytes(mask, buf=None, off=0, end=0, frame=NARROW):
+def group_bytes(mask, buf=None, off=0, end=0, frame=NARROW, wire=WIRE_VERSION):
     """Bytes the groups occupy, or None if APPEAR's, HEALTH's or TID's flag byte,
-    or FLAGS' word mask, which sets its size, is not in hand."""
+    or FLAGS' word mask, which sets its size, is not in hand; TARGET's generation from v46."""
     pre = group_bytes_before_appear(mask, frame)
     total = pre
     if mask & G_APPEAR:
@@ -541,7 +547,7 @@ def group_bytes(mask, buf=None, off=0, end=0, frame=NARROW):
     if mask & G_FLOORCLIP:
         total += FLOORCLIP_BYTES
     if mask & G_TARGET:
-        total += TARGET_BYTES
+        total += TARGET_BYTES + (GEN_BYTES if wire >= WIRE_GEN else 0)
     if mask & G_FADE:
         total += FADE_BYTES
     return total
@@ -699,17 +705,19 @@ def walk(buf, on_record=None, on_error=None, frame=NARROW, wire=WIRE_VERSION):
         classid = None
         target = None
         if full & G_ENTER:
-            if off + 2 > n:
+            # [Kaori-Chani] Each net id with its generation after it from v46.
+            idlen = 2 + (GEN_BYTES if wire >= WIRE_GEN else 0)
+            if off + idlen > n:
                 err("truncated classId for id %d" % eid)
                 return errors + 1
             classid = buf[off] | (buf[off + 1] << 8)
-            off += 2
+            off += idlen
             if classid & CLASS_TARGET:
-                if off + 2 > n:
+                if off + idlen > n:
                     err("truncated target for id %d" % eid)
                     return errors + 1
                 target = buf[off] | (buf[off + 1] << 8)
-                off += 2
+                off += idlen
                 classid &= CLASS_MASK
             if full & G_EXACTVEL:
                 if off + ENTER_VELFRAC_BYTES > n:
@@ -727,7 +735,7 @@ def walk(buf, on_record=None, on_error=None, frame=NARROW, wire=WIRE_VERSION):
                 return errors + 1
             off += RECORD_HEAD_BYTES
 
-        need = group_bytes(mask, buf, off, n, frame)
+        need = group_bytes(mask, buf, off, n, frame, wire)
         if (need is None) or (off + need > n):
             err("truncated groups for id %d at offset %d" % (eid, off))
             return errors + 1

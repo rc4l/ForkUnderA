@@ -196,10 +196,23 @@ early-return in p_enemy.cpp, p_interaction.cpp, p_mobj.cpp, g_doom/*, g_heretic/
 ### 3.1 Entity ids and generations
 
 `AActor::NetID` is `unsigned short` with a monotonically cycling allocator (`IDList::getNewID`) —
-65,535 slots, no reuse detection. The new id is 20 bits of slot + 6 bits of generation, bumped on
-every slot reuse and carried in every entity reference, so a client holding a stale (slot,
-generation) pair *detects* staleness instead of destroying whichever actor now occupies the slot.
-Deferred to Phase 7.
+65,535 slots. **A generation byte beside each id, shipped in 4c (B.11)**, detects reuse, so a client
+holding a stale (id, generation) pair *detects* staleness instead of taking whichever actor now
+occupies the id. `IDList` moves an id's generation each time a dynamic id is freed, and the
+snapshot carries it after each net id that names an occupant: an enter's own and its shooter's,
+TARGET's, and a property set's shooter's (format v46). A player's reserved id keeps its
+generation, so a respawn's handover or a morph is no new occupant.
+
+**The server** reads a generation moved on an id present at both captures as a new occupant: an
+enter, with what the capture kept for the id forgotten. Each client holding the id is sent enters
+until one folds, with its events and property sets held back, since the datagram's prefix goes
+ahead of its records and would land them on the old ghost. **The client** remakes a ghost an enter
+of another generation reaches, and its mirror through the leave's destroy, the id's legacy copy
+left to the new occupant. It dates the occupancy a tic before the enter's datagram, as that
+datagram's events are dated, and refuses an event dated before it: the old occupant's late
+datagram is stopped by the group stamps, but its events carry dates of their own. A reference
+ahead of its id's ghost waits for that enter; one behind names an occupant gone, so a shooter is
+known to be none ([B7](#b7-a-shooters-new-occupant-a-client-never-sees)).
 
 **Player ids are reserved and SHIPPED**, as `id = playernum + 1`; id 0 is the engine's "no NetID"
 sentinel. **Needed by Phase 3, not Phase 7** - a psprite record names the player's reserved id, so
@@ -3449,6 +3462,17 @@ what would reopen it.
 - **Why it stands:** carrying them costs more than the error it removes.
 - **Measured:** 3b2's missile probe, about 55 bytes a tic a client for about 2.4 units.
 - **Reopens it:** step 7's budget allowing about 55 bytes a tic a client.
+
+### B7. A shooter's new occupant a client never sees
+
+- **What:** a reference whose generation is ahead of the ghost its id holds waits for that
+  occupant's enter, so where a client saw the id's earlier occupant and never gets the new one,
+  out of its interest, a missile naming it never resolves its shooter there, and the mirror's hit
+  test treats the shooter as unknown.
+- **Why it stands:** resolving it to the ghost the id holds names the wrong actor, which is B.11.
+- **Measured:** not measured.
+- **Reopens it:** a mod whose missiles' shooters are often outside the interest of clients that
+  see the missiles.
 
 ## Appendix C — key existing assets and their fates
 

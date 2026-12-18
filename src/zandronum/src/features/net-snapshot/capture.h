@@ -395,6 +395,8 @@ int HealthBase(const PClass *pType);
 int MissileNeedsAim(const AActor *pSelf, const FState *pState);
 // The shooter NetID the capture holds for a spawner missile, 0 for none.
 WORD EnterTarget(unsigned int id);
+// [Kaori-Chani] The generation that shooter's id held when the capture took it (B.11).
+BYTE EnterTargetGen(unsigned int id);
 // [Kaori-Chani] The velocity remainders the capture holds for a missile's enter, NULL for none.
 const SnapVelFrac* EnterVelFrac(unsigned int id);
 
@@ -625,6 +627,8 @@ void PropForget();
 bool PropsToTell(WORD netID, struct SnapProps & out);
 // The ids with a set to tell, which the per-client walk reads rather than every id.
 const WORD * PropsMarkedIds(unsigned int & count);
+// [Kaori-Chani] The ids the last capture found a new occupant on, which each client enters again.
+const WORD * ReusedIds(unsigned int & count);
 void PropStats(unsigned int & live, unsigned int & changes, unsigned int & overflow,
 	unsigned int & truncated, QWORD & walks, QWORD & steps, double & sweepMS, bool reset);
 // [Kaori-Chani] An id's user-variable words off its class's, read from the actor now and packed

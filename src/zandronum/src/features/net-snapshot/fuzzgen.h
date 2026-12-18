@@ -206,7 +206,10 @@ static SNAP_FUZZ_NOINLINE SnapFuzzSeed FuzzSeedPayload(SnapFuzzRng& r,
 			FuzzFill(r, &frac, sizeof(frac));
 			const SnapVelFrac* const pFrac = (bEnter && (FuzzRand(r) & 1)) ? &frac : NULL;
 			n = WriteRecordBody(rec, f, mask,
-				(WORD)(FuzzRand(r) & SNAP_CLASS_MASK), e, NULL, target, &fw, pFrac);
+				(WORD)(FuzzRand(r) & SNAP_CLASS_MASK), e, NULL, target, &fw, pFrac,
+				(BYTE)FuzzRand(r));
+			// [Kaori-Chani] The enter's class and shooter, each with its generation (v46).
+			const unsigned int head = bEnter ? EnterHeadBytes(f, target != 0) : 0u;
 			// [Kaori-Chani] The remainders' bytes, the spawn age's and the head's, which the groups
 			// follow.
 			const unsigned int vf = (CarriesVelFrac(mask, pFrac) ? SNAP_ENTER_VELFRAC_BYTES : 0)
@@ -220,22 +223,22 @@ static SNAP_FUZZ_NOINLINE SnapFuzzSeed FuzzSeedPayload(SnapFuzzRng& r,
 			if (bEnter)
 				s.hot.push_back(at + mb + 1);
 			if (groups & SNAPGRP_APPEAR)
-				s.hot.push_back(at + mb + (bEnter ? 2 : 0) + (target ? 2 : 0) + vf
+				s.hot.push_back(at + mb + head + vf
 					+ GroupBytesBeforeAppear(f, groups));
 			if (groups & SNAPGRP_HEALTH)
-				s.hot.push_back(at + mb + (bEnter ? 2 : 0) + (target ? 2 : 0) + vf
+				s.hot.push_back(at + mb + head + vf
 					+ GroupBytesFor(f, groups & ~(DWORD)(SNAPGRP_HEALTH | SNAPGRP_TID
 						| SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP | SNAPGRP_TARGET
 						| SNAPGRP_FADE), e));
 			if (groups & SNAPGRP_TID)
-				s.hot.push_back(at + mb + (bEnter ? 2 : 0) + (target ? 2 : 0) + vf
+				s.hot.push_back(at + mb + head + vf
 					+ GroupBytesFor(f, groups
 						& ~(DWORD)(SNAPGRP_TID | SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP
 							| SNAPGRP_TARGET | SNAPGRP_FADE), e));
 			// [Kaori-Chani] FLAGS' word mask, both bytes, which size the rest of the group.
 			if (groups & SNAPGRP_FLAGS)
 			{
-				const unsigned int at0 = at + mb + (bEnter ? 2 : 0) + (target ? 2 : 0) + vf
+				const unsigned int at0 = at + mb + head + vf
 					+ GroupBytesFor(f,
 						groups & ~(DWORD)(SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP
 							| SNAPGRP_TARGET | SNAPGRP_FADE), e);
@@ -244,7 +247,7 @@ static SNAP_FUZZ_NOINLINE SnapFuzzSeed FuzzSeedPayload(SnapFuzzRng& r,
 			}
 			// [Kaori-Chani] FADE's kind and direction byte, which the reader checks.
 			if (groups & SNAPGRP_FADE)
-				s.hot.push_back(at + mb + (bEnter ? 2 : 0) + (target ? 2 : 0) + vf
+				s.hot.push_back(at + mb + head + vf
 					+ GroupBytesFor(f, groups & ~(DWORD)SNAPGRP_FADE, e));
 		}
 		else if (kind == 4)
