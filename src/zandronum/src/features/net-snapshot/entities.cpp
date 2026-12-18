@@ -196,6 +196,9 @@ static unsigned int* g_enteredIds = NULL;
 // enter, since a mirror's smoothing folds the same either way.
 static unsigned int* g_touchedIds = NULL;
 static unsigned int  g_touchedCount = 0;
+// [Kaori-Chani] The payload each id was last listed for, so an event and a record list it once.
+static unsigned int* g_touchedPayload = NULL;
+static unsigned int  g_touchPayload = 1;
 // [Kaori-Chani] Each id's flag words as the newest FLAGS taken left them, beside the state, which
 // holds their summary, one entry since a mirror takes them from the newest record.
 static SnapFlagWords* g_flagWords = NULL;
@@ -635,6 +638,8 @@ static void clent_Init()
 		g_presentSlot = new int[SNAP_MAXID];
 		g_enteredIds = new unsigned int[SNAP_MAXID];
 		g_touchedIds = new unsigned int[SNAP_MAXID];
+		g_touchedPayload = new unsigned int[SNAP_MAXID];
+		memset(g_touchedPayload, 0, SNAP_MAXID * sizeof(unsigned int));
 		g_flagWords = new SnapFlagWords[SNAP_MAXID];
 		memset(g_flagWords, 0, SNAP_MAXID * sizeof(SnapFlagWords));
 		g_leftAtMS = new unsigned int[SNAP_MAXID];
@@ -1604,6 +1609,16 @@ static bool clent_BeforeOccupant(const SnapGhost& g, int date)
 	return true;
 }
 
+// [Kaori-Chani] Lists id for the mirrors' fold, once in a payload.
+static void clent_Touch(unsigned int id)
+{
+	if ((g_touchedIds == NULL) || (g_touchedCount >= SNAP_MAXID)
+		|| (g_touchedPayload[id] == g_touchPayload))
+		return;
+	g_touchedPayload[id] = g_touchPayload;
+	g_touchedIds[g_touchedCount++] = id;
+}
+
 // Applies one event to the ghost's newest sample, overwriting rather than
 // pushing, `pPayload` being past any length byte.
 static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
@@ -1843,6 +1858,9 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 	g.lastEventState = probe.qstate;
 	g.haveEvent = true;
 	++g_evApplied;
+	// [Kaori-Chani] Its move is the fold's as a record's is, or each frame would start it again
+	// (B.51).
+	clent_Touch(id);
 }
 
 static void clent_ClockFeed(int gameTic, unsigned int wallMS);
@@ -1925,6 +1943,13 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 	// The entered list describes this payload only, as the touched list does.
 	g_enteredCount = 0;
 	g_touchedCount = 0;
+	// [Kaori-Chani] A wrapped count would match a stamp from long ago, so they start over.
+	if (++g_touchPayload == 0)
+	{
+		if (g_touchedPayload != NULL)
+			memset(g_touchedPayload, 0, SNAP_MAXID * sizeof(unsigned int));
+		g_touchPayload = 1;
+	}
 
 	unsigned int errors = 0;
 	unsigned int off = 0;
@@ -2382,8 +2407,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 		}
 
 		// [Kaori-Chani] Past every guard, so this id is one the fold must visit.
-		if ((g_touchedIds != NULL) && (g_touchedCount < SNAP_MAXID))
-			g_touchedIds[g_touchedCount++] = id;
+		clent_Touch(id);
 
 		if (g.present == false)
 		{
@@ -3919,6 +3943,22 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 			else if (bListed == false)
 			{
 				Printf("selftest: a branch event's id is not among the ids the fold takes\n");
+				++failures;
+			}
+			st.qx = 60;
+			IdCursorReset(one);
+			n = WriteRecordId(payload, 40, one);
+			n += WriteEventBody(payload + n, g_mapFrame, SNAPEV_BRANCH, st, 12);
+			n += WriteRecord(payload + n, g_mapFrame, 40, one, (DWORD)SNAPGRP_POS, 0, st);
+			ApplyDelta(payload, n, 13, 13, 1200, NULL, 0, NULL);
+			const unsigned int * const pTwice = TouchedIds(count);
+			unsigned int listed = 0;
+			for (unsigned int k = 0; k < count; ++k)
+				listed += (pTwice[k] == 40) ? 1u : 0u;
+			if (listed != 1)
+			{
+				Printf("selftest: an event and a record listed their id %u times, not once\n",
+					listed);
 				++failures;
 			}
 		}

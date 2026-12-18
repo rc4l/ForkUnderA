@@ -226,8 +226,9 @@ The table and the stream:
   for a recording's baseline.
 - `PresentIds`: the present ids and the newest frame applied, for the presence log
   ([apply.md](apply.md)).
-- `TouchedIds`: the ids the latest `ApplyDelta` applied a record to, which the mirrors' fold walks
-  once per packet.
+- `TouchedIds`: the ids the latest `ApplyDelta` applied a record or a branch event to, each once,
+  which the mirrors' fold walks once per packet; an event's move left out of it was drawn at the old
+  place on every frame until a record came (B.51).
 - `GhostFlagWords`: an id's flag words as the newest FLAGS taken left them, one entry an id beside
   the state, which a mirror applies at level 3; an enter not carrying FLAGS zeroes it.
 
@@ -422,7 +423,8 @@ counted apart and a newer one applies, and a table cleared after a high frame ta
 low one), the property event, the occupant generations (a remake and a leave, each followed by an
 earlier occupant's late datagram, refused whole, the new occupant's events taken, a re-sent enter
 keeping the date, the remake's own datagram's event taken, and references by generation), an
-event's move (a branch event moving a present ghost, its id among those the fold takes), and
+event's move (a branch event moving a present ghost, its id among those the fold takes, and listed
+once beside a record of it), and
 **the decode check**: a payload fixed in the source, wide on every
 axis at a nonzero origin, through `ApplyDelta`, hashed over the poses it leaves and held to
 `SNAP_DECODE_HASH`, the figure every platform reads, the browser build included. The ghost-table
