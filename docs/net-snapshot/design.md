@@ -212,7 +212,7 @@ left to the new occupant. It dates the occupancy a tic before the enter's datagr
 datagram's events are dated, and refuses an event dated before it: the old occupant's late
 datagram is stopped by the group stamps, but its events carry dates of their own. A reference
 ahead of its id's ghost waits for that enter; one behind names an occupant gone, so a shooter is
-known to be none ([B7](#b7-a-shooters-new-occupant-a-client-never-sees)).
+known to be none, and one never seen is unknown (A8).
 
 **Player ids are reserved and SHIPPED**, as `id = playernum + 1`; id 0 is the engine's "no NetID"
 sentinel. **Needed by Phase 3, not Phase 7** - a psprite record names the player's reserved id, so
@@ -2952,13 +2952,13 @@ promptly.
   read as seeded (`ComputeMsEarlySeeded`), even while empty, or a missile flying one looping
   state, whose ring no record takes out of its first seed, or one hitting before its mirror's
   second frame, would never be held.
-- A missile mirror's target: a shooter whose NetID is reused inside the enter's re-send window
-  gives the trail an unrelated target; a recreated mirror keeps none; and a shooter's mirror
-  destroyed while the server's shooter lives leaves the target
-  NULL. A moving missile's trail then aims back along its velocity, where the shooter it lost stood
-  (`ComputeTrailFallback`), counted as `fell back` on the `[snap] missile target` line; a still one
-  spawns nothing, counted as `missile caster`. A monster mirror's `A_CustomMissile` aims at the
-  target its record carries (`SNAPGRP_TARGET`, 4b), a player where this client draws it.
+- A missile mirror's target: a recreated mirror keeps none, and a shooter's mirror destroyed while
+  the server's shooter lives leaves the target NULL; a reused id's new occupant is never taken for
+  the shooter (§3.1). A moving missile's trail then aims back along its velocity, where the shooter
+  it lost stood (`ComputeTrailFallback`), counted as `fell back` on the `[snap] missile target`
+  line; a still one spawns nothing, counted as `missile caster`. A monster mirror's
+  `A_CustomMissile` aims at the target its record carries (`SNAPGRP_TARGET`, 4b), a player where
+  this client draws it.
 
 **A projectile mirror's stop at an actor (§6, Phase 6 step 3c2).** Each one either misses a stop, or
 makes one the server's missile wouldn't:
@@ -3323,6 +3323,8 @@ byte count away, without a format change (§3).
 
 Where whether the server's missile stops depends on what a client cannot know, as an
 `MF2_REFLECTIVE` actor's chance, the mirror flies on until the record turns or ends it (§9.3).
+A shooter the client holds no ghost for, outside its interest or a reused id's occupant it never
+saw, is unknown, and the mirror passes what it could be the ally of.
 
 ### A9. A cosmetic copy's look is fixed when its event goes out
 
@@ -3400,6 +3402,20 @@ work settled it on 2026-11-10 (p258b-p259), and toggling it 0 and 1 (then
 `clsnap_smooth_missile`) live at an uncapped frame rate showed no difference. It is dropped, not
 measured again (4c, Kaori, 2026-12-17).
 
+### A16. A client script's write lives as long as its mirror
+
+A CLIENTSIDE script reaches a mirror only at level 3 and only for a non-player (`MirrorStandsIn`),
+and what it writes there isn't kept for a mirror made again, as a client remakes one for the same
+occupant only where a legacy client's copy is destroyed too. A live actor leaves only as an owned
+item (`DestroyThing` at its pickup, a new spawn at its drop), hidden instead of destroyed (which a
+client destroys) or at a map reset (new actors), and a monster's morph keeps its original's mirror
+where legacy destroys its copy. A player's morph and unmorph replace the legacy client's pawn at
+every level (`SpawnPlayer`), and a script writes to that pawn, never to the player's mirror. A
+table of writes by id and generation was read for and dropped (4c, Kaori, 2026-12-18). It reopens
+for a mod needing a client-side look to survive an unmorph: the server brings the original body
+back, but no script type or game event marks an unmorph for a client script to write it again, the
+morph's exit flash, spawned on each client, being the one way in.
+
 ## Appendix B — known limits
 
 What the design leaves wrong on purpose: what each is, why it stands, where it was measured, and
@@ -3462,17 +3478,6 @@ what would reopen it.
 - **Why it stands:** carrying them costs more than the error it removes.
 - **Measured:** 3b2's missile probe, about 55 bytes a tic a client for about 2.4 units.
 - **Reopens it:** step 7's budget allowing about 55 bytes a tic a client.
-
-### B7. A shooter's new occupant a client never sees
-
-- **What:** a reference whose generation is ahead of the ghost its id holds waits for that
-  occupant's enter, so where a client saw the id's earlier occupant and never gets the new one,
-  out of its interest, a missile naming it never resolves its shooter there, and the mirror's hit
-  test treats the shooter as unknown.
-- **Why it stands:** resolving it to the ghost the id holds names the wrong actor, which is B.11.
-- **Measured:** not measured.
-- **Reopens it:** a mod whose missiles' shooters are often outside the interest of clients that
-  see the missiles.
 
 ## Appendix C — key existing assets and their fates
 
