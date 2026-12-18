@@ -607,7 +607,9 @@ POS, POSZ and VELMISC are withheld together while the predicted position is with
 predicted `velz` within one quantum (0.25), and `vx`, `vy`, misc and effects unchanged; otherwise
 all three go, so position and velocity share one reference tic. A record without VELMISC then means
 "by the law" for this class. Runtime gravity changes, water, landings and bounces leave the law and
-fail the check. `BarbatosPoison` fell from 0.72 records per tic alive to 0.18.
+fail the check. `BarbatosPoison` fell from 0.72 records per tic alive to 0.18. What a bridged
+missile can't see is a known limit: a gravity change mid-bridge (B5), a seeker's steering and a
+script's gravity (B6).
 
 **Deep catch-up turns bridging off for both forms.** Elapsed time is counted in frames, so the
 prediction falls short by the tics a frame spans: both forms hold almost nothing from `sim` ~6, and
@@ -1212,7 +1214,7 @@ carries an offset, `drawn = target + offset`:
   recordings run at 90 frames a second and up, though not on the tracer-heavy one at 56. The same
   off-course rise shows on ballistic missiles at 90 frames a second and up (none at 56 or fewer), a
   measure that scales with the frame rate rather than with visibility; by eye, live at a normal
-  uncapped frame rate, 0 and 1 could not be told apart, so they stay at 0.
+  uncapped frame rate, 0 and 1 could not be told apart, so they stay at 0 (A15).
 - **Angle is not smoothed**: stock picks a sprite's rotation from `angle`, never between tics.
 - **A blend-flagged mirror's looks follow the same rule** (`+INTERPOLATEANGLES`,
   `+INTERPOLATESCALE`, `+INTERPOLATEALPHA`; Phase 6 step 3c2). Its angle, pitch, roll, scale and
@@ -2799,57 +2801,66 @@ states below the sample interval cannot arrive any other way.
 
 ### 9.3 Open
 
-**The two levers that change the DENOMINATOR are untaken**: §5.3's LOS sampler, and `fua_snap_cull_dist`,
-monotonic in refresh with no knee and so an operator knob per map. Phase 4's encoding levers are
-shipped or dropped (§9.1); bit-packing is the one left unmeasured.
+Each open item names the step it belongs to.
 
-**The loop hint is the largest unbuilt encoding lever** - 77-82% of arriving APPEAR groups name a
-state the client could have derived unaided, measured on the client stream after a server capture had
-written it off. Its client half, local animation on MID and FAR, shipped; the predicate is a chain walk from `believed`, so the class-table form stays dead.
+**The two levers that change the DENOMINATOR are untaken** (step 7): §5.3's LOS sampler, and
+`fua_snap_cull_dist`, monotonic in refresh with no knee and so an operator knob per map. Phase 4's
+encoding levers are shipped or dropped (§9.1) except bit-packing, whose ~1.15x is payload density
+on an early protocol's client stream and whose wire effect was never measured; step 7 measures it
+again on the wire, against real per-client packets, with per-axis presence and the loop hint.
 
-**The slope commands are `AproxFixed`.** `SetSectorFloorPlaneSlope` and `SetSectorCeilingPlaneSlope`
-send `a`, `b` and `c` shifted down to whole units, which floors them, so a sloped plane's `c`
-between 0 and 1 arrives as 0 and the client's `DivScale32( 1, c )` divides by zero. It's latent:
-both senders are inside comments in `g_game.cpp`, and both ends compute slopes from the map at
-load. Left as they are (Phase 6 step 3c); a revived sender would need them retyped as `Fixed`.
+**The loop hint is the largest unbuilt encoding lever** (step 7) - 77-82% of arriving APPEAR groups
+name a state the client could have derived unaided, measured on the client stream after a server
+capture had written it off. Its client half, local animation on MID and FAR, shipped; the predicate
+is a chain walk from `believed`, so the class-table form stays dead.
 
-**A link cycle is still wrong on a joiner**, parked until a map has one (the census reports `CYCLE`,
-the join warns). No write order fixes it, since each absolute write propagates into the other. The
-fix is a `noPropagate` flag on `SetSectorFloorPlane`/`SetSectorCeilingPlane`, set only by the join
-pass: every plane propagation would move already gets its own write there, as in the reset window.
-One byte per join write, and a wire change.
+**The slope commands are `AproxFixed`** (step 5a). `SetSectorFloorPlaneSlope` and
+`SetSectorCeilingPlaneSlope` send `a`, `b` and `c` shifted down to whole units, which floors them,
+so a sloped plane's `c` between 0 and 1 arrives as 0 and the client's `DivScale32( 1, c )` divides
+by zero. It's latent: both senders are inside comments in `g_game.cpp`, and both ends compute slopes
+from the map at load. Left as they are (Phase 6 step 3c); a revived sender would need them retyped
+as `Fixed`.
 
-**The wire cannot say "not solid" in general**, and mod-driven solidity stays off it: rule A6.
+**A link cycle is still wrong on a joiner** (step 5b), parked until a map has one (the census
+reports `CYCLE`, the join warns). No write order fixes it, since each absolute write propagates into
+the other. The fix is a `noPropagate` flag on `SetSectorFloorPlane`/`SetSectorCeilingPlane`, set
+only by the join pass: every plane propagation would move already gets its own write there, as in
+the reset window. One byte per join write, and a wire change.
 
-**Appearance suppression's FAR-tier cost is unattributed** (§5.2 carries the numbers). The player
-half had a nameable cause and is fixed; the monster half did not move with that fix. It needs no new
-instrument - the exempt carve-out measures it every window - and it is the price of a mechanism whose
-other justification is a record count taken over a population it largely does not reach.
+**Appearance suppression's FAR-tier cost is unattributed** (step 7; §5.2 carries the numbers). The
+player half had a nameable cause and is fixed; the monster half did not move with that fix. It needs
+no new instrument - the exempt carve-out measures it every window - and it is the price of a
+mechanism whose other justification is a record count taken over a population it largely does not
+reach.
 
-**Per-axis presence, X/Y half.** The Z half shipped in v11 and is 84% of the total, so the increment
-is the smaller remainder.
+**Per-axis presence, X/Y half** (step 7). The Z half shipped in v11 and is 84% of the total, so the
+increment is the smaller remainder.
 
-**Join parity, 1.7 s measured at `fua_snap_maxbytes 4500`** (was 4.3-4.5 at one datagram).
+**Join parity, 1.7 s measured at `fua_snap_maxbytes 4500`** (step 5b; was 4.3-4.5 at one
+datagram).
 Budget-limited, not CPU-limited: the fill window carries full packets, so ~182 kB of enter blocks is
 being rationed through a steady-state budget, which applied to a join burst is a category error. The
 fix is a bulk baseline at connect with the player held until it is acknowledged. **It belongs to
 Phase 6**, which deletes `SERVER_SendFullUpdate`, the only place a baseline could attach. The `JOIN
 FILL` timer stays in the tree as the acceptance test.
 
-**Death copies cut short.** A death event's copies stop when the entity is removed, so a short
-visible death removed before +3 has one try under loss; `later copies cut` cannot tell those from
-`TNT1` chains except per class.
+**Death copies cut short** (step 4d). A death event's copies stop when the entity is removed, so a
+short visible death removed before +3 has one try under loss; `later copies cut` cannot tell those
+from `TNT1` chains except per class.
 
-**Branch detection lags the branch**, in over half of cases by 7-15 tics. The `event age <2t` ~95%
-once quoted here against delivery measured the wrong clock, a frame number less a game tic, so
-delivery is not ruled out. Sampling is one cause: a branch is observed on a pass rather than at the
-moment it happens, so a 2-6 tic transient can be partly missed even when the event arrives promptly.
+**Branch detection lags the branch** (step 4d), in over half of cases by 7-15 tics. The `event age
+<2t` ~95% once quoted here against delivery measured the wrong clock, a frame number less a game
+tic, so delivery is not ruled out. Sampling is one cause: a branch is observed on a pass rather than
+at the moment it happens, so a 2-6 tic transient can be partly missed even when the event arrives
+promptly.
 
 
 #### Known limits
 
 **Mirror spawns (§6.3).**
-- Only the nine spawner actions and the client marks run on a mirror. A client-side script that
+- A mirror runs only the nine spawner actions, the client marks, `A_ClientsideACSExecute`, a synced
+  `A_Jump` (A10, A11) and, for a class whose user words the props carry, a setter of them, each at
+  a tic a snapshot confirmed (A14). A client-side script that
   `ACS_Execute`, `ACS_NamedExecute` or `A_CallSpecial` starts comes from the server's actor, which
   sends `ACSScriptExecute`, and each client runs it with the mirror as its activator; a spawning
   `{ }` block makes on a mirror only the calls a mirror runs in a frame of their own
@@ -2946,22 +2957,11 @@ runs, so copies alive after the last client leaves read as persistent.
 rather than released when it stops; the hold line's deadline count shows it. A `USER` cvar a server
 script reads gives one choice for every player, since there is one server copy - as stock.
 
-**The gravity class (§5.2).** A level or sector gravity change while a missile is bridged reaches the
-server's law at once and the client's when the reliable command lands, and the server's check
-compares its own prediction with the truth, so the client's drift goes unseen for up to 14 tics. In
-plan view a missile turning under `SNAP_STRAIGHT_TOL` (~1° a tic) still bridges as straight, bounded
-by the 16 u tolerance; fix it only if a gently homing missile shows the same flick.
-
 **Transient states below the sample interval.** The snapshot samples *state*, so a state shorter than
 the refresh interval falls between two samples and is never represented. Stock pain states run 2-6
 tics, needing >5.8 Hz for the longest and >17.5 Hz for the shortest. Branch events (§5.5) remove this
 for pain, death and attack because they are sent rather than sampled. Sampling alone cannot fix it: a
 room of ~1,000 visible monsters would need ~600 records/frame for full pain fidelity.
-
-**Wide maps (§3)**: rule A7.
-
-**The read-only-actor-argument family is enumerated**: Phase 6 step 3c swept the 63 commands that
-resolve an actor by net id, as the module README records.
 
 ### 9.4 The recorders
 
@@ -3358,6 +3358,15 @@ A told set of user words counts the same way: it holds the server's writes throu
 its snapshot's, so a setter the mirror ran on a later tic runs again over it, and one at or
 before that tic is the set's (4b, Kaori, 2026-12-17).
 
+### A15. Ballistic missiles are not smoothed
+
+`fua_csnap_smooth_ballistic` stays 0 (§6, error smoothing). The one measure against it, frames drawn
+more than 15 degrees off course rising on ballistic missiles at 90 frames a second and up, showed
+only on recordings and scales with the frame rate, not with what is seen: the smoothing-defaults
+work settled it on 2026-11-10 (p258b-p259), and toggling it 0 and 1 (then
+`clsnap_smooth_missile`) live at an uncapped frame rate showed no difference. It is dropped, not
+measured again (4c, Kaori, 2026-12-17).
+
 ## Appendix B — known limits
 
 What the design leaves wrong on purpose: what each is, why it stands, where it was measured, and
@@ -3400,6 +3409,26 @@ what would reopen it.
 - **Measured:** not measured.
 - **Reopens it:** a client 128 or more loads or resets behind while its datagrams still arrive, as a
   server resetting its map every few seconds could make of a stalled client.
+
+### B5. A bridged missile falls by the gravity of its last record
+
+- **What:** a level or sector gravity change while a missile is bridged (§5.2) reaches the server's
+  law at once and the client's when the reliable command lands, and the server's check compares
+  its own prediction with the truth, so the client's drift goes unseen for up to 14 tics; in plan
+  view a missile turning under `SNAP_STRAIGHT_TOL` (~1° a tic) still bridges as straight.
+- **Why it stands:** the drift is bounded by the check's 16 u tolerance, and no recording has
+  shown it.
+- **Measured:** not measured.
+- **Reopens it:** a mod whose gently homing or gravity-changed missile shows the flick.
+
+### B6. A seeker's steering and a script's gravity stay off the wire
+
+- **What:** the law reads the class's gravity and `NOGRAVITY`, so a seeker's in-flight velocity,
+  which no law derives, and a gravity a script gives one missile are drawn by the step between
+  records.
+- **Why it stands:** carrying them costs more than the error it removes.
+- **Measured:** 3b2's missile probe, about 55 bytes a tic a client for about 2.4 units.
+- **Reopens it:** step 7's budget allowing about 55 bytes a tic a client.
 
 ## Appendix C — key existing assets and their fates
 
