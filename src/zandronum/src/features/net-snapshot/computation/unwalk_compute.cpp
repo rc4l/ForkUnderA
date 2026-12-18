@@ -55,7 +55,7 @@ void zx::netsnapshot::ComputeUnwalkTop( const SnapUnwalkTally * byClass, unsigne
 	if ( ( byClass == nullptr ) || ( out == nullptr ) || ( outMax == 0 ) )
 		return;
 
-	// [Kaori-Chani] By insertion into a list held at outMax, as ComputeBranchTop's, most
+	// [Kaori-Chani] By insertion into a list held at outMax, most
 	// underivable first and the lower id on a tie.
 	for ( unsigned int c = 0; c < count; ++c )
 	{

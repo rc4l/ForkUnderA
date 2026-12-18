@@ -43,7 +43,6 @@ enum
 #define SNAP_ENTERCLASS_REPORT		6
 
 #include "features/net-snapshot/computation/uvcensus_compute.h"	// SnapUserVarTally
-#include "features/net-snapshot/computation/brcensus_compute.h"	// SnapBranchTally
 #include "features/net-snapshot/computation/dirtycls_compute.h"	// SnapDirtyClassTally
 #include "features/net-snapshot/computation/unwalk_compute.h"	// SnapUnwalkTally
 
@@ -213,10 +212,6 @@ extern SnapUserVarTally* g_uvCensusByClass;	// the user-variable census, by clas
 // census's tallies cleared as the report window resets.
 int snap_UserVarReads( unsigned int classId );
 void snap_UserVarWindowEnd();
-extern SnapBranchTally* g_brCensusByClass;	// the branch census, by class
-extern SnapBranchArrival g_brArrival;	// and its branches' arrival at clients
-// [Kaori-Chani] The branch census's tallies cleared as the report window resets.
-void snap_BranchWindowEnd();
 extern SnapDirtyClassTally* g_dcCensusByClass;	// the dirty census, by class
 // [Kaori-Chani] The dirty census by class's tallies cleared with g_stats'.
 void snap_DirtyClassWindowEnd();

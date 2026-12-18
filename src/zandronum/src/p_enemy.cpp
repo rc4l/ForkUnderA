@@ -83,7 +83,6 @@
 #include "features/compat-rules/computation/compatrules_compute.h"	// [Doruk-Aksoy] compat_infinitemelee
 #include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
 #include "features/effects/effects.h"	// [Doruk-Aksoy] FUA_EFFECT records' countdowns and deaths
-#include "features/net-snapshot/capture.h"	// [Kaori-Chani] NoteBranchCause
 
 static FRandom pr_checkmissilerange ("CheckMissileRange");
 static FRandom pr_opendoor ("OpenDoor");
@@ -2958,8 +2957,6 @@ void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missi
 				SERVERCOMMANDS_MoveThing( actor, CM_X|CM_Y|CM_Z );
 			}
 
-			// [Kaori-Chani] A_Chase's attack, for the branch census.
-			zx::netsnapshot::NoteBranchCause(actor, SNAPBRB_CHASE);
 			actor->SetState (meleestate);
 			actor->flags &= ~MF_INCHASE;
 			return;
@@ -2984,8 +2981,6 @@ void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missi
 				SERVERCOMMANDS_MoveThing( actor, CM_X|CM_Y|CM_Z );
 			}
 
-			// [Kaori-Chani] A_Chase's attack, for the branch census.
-			zx::netsnapshot::NoteBranchCause(actor, SNAPBRB_CHASE);
 			actor->SetState (missilestate);
 			actor->flags |= MF_JUSTATTACKED;
 			actor->flags4 |= MF4_INCOMBAT;

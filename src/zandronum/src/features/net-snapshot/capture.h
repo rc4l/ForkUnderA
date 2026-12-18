@@ -17,7 +17,6 @@
 // SnapPSpriteState and the other wire types, included here, not left to order.
 #include "features/net-snapshot/format.h"
 #include "features/net-snapshot/computation/uvcensus_compute.h"	// [Kaori-Chani] SNAPUV_
-#include "features/net-snapshot/computation/brcensus_compute.h"	// [Kaori-Chani] SNAPBRB_
 #include "features/net-snapshot/computation/unwalk_compute.h"	// [Kaori-Chani] SNAPUW_
 #include "features/net-snapshot/computation/anim_compute.h"	// [Kaori-Chani] SNAP_WALK_
 
@@ -75,10 +74,6 @@ bool MirrorRunsSetter( const AActor *pActor, const FState *pState );
 // [Kaori-Chani] AScriptedMarine::SetSprite's new override, which no legacy command sends, held
 // by id for the props until it leaves.
 void NoteMarineSprite( const AActor *pActor, int sprite );
-
-// [Kaori-Chani] An action that can branch pActor ran (SNAPBRB_), gathered for the branch
-// census at its next capture; the server's alone count.
-void NoteBranchCause( const AActor *pActor, int bit );
 
 // [Kaori-Chani] A_Jump's synced draw where it applies (jumpdraw_compute.h), opened before its
 // parameters so a random() among them rolls by the same hash (JumpDrawRoll), closed with it.
@@ -324,12 +319,6 @@ void ClientSoundIds(unsigned int client, BYTE answer);
 // Whether this actor left its animation chain this tic, which the per-client
 // pass sends as a SNAPEV_BRANCH event.
 bool BranchedThisTic(unsigned int id);
-
-// [Kaori-Chani] The branch census's arrival: a branch this client's pass queued, the first event
-// or record that carries one to the client, and a client's unsent branches forgotten.
-void NoteBranchPending(unsigned int client, unsigned int id);
-void NoteBranchSent(unsigned int client, unsigned int id);
-void ForgetBranchClient(unsigned int client);
 
 }} // namespace zx::netsnapshot
 
