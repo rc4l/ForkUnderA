@@ -179,9 +179,33 @@ bool MirrorSpawnAction(const FState *pState);
 // [Doruk-Aksoy] How DoJump follows pActor's jump to pJump, a SNAPJUMP_ value (computation/mirrorcheck_compute.h).
 int MirrorJump(AActor *pActor, FState *pJump);
 
+// [Kaori-Chani] The server id and tic of the mirror's advance step that runs a synced A_Jump, false
+// outside one.
+bool MirrorDrawTic(const AActor *pActor, unsigned int &id, int &tic);
+
+// [Kaori-Chani] A mirror's setter run again over a later told set: pWhat names what runs, and index
+// its parameters.
+typedef void (*UvRerunFn)(AActor *pSelf, const void *pWhat, int index);
+
+// [Kaori-Chani] Whether pActor's user variable is written now: always, but on a mirror whose told
+// words hold its run's tic already, where the write is skipped and counted.
+bool MirrorWritesUserVar(const AActor *pActor);
+
+// [Kaori-Chani] Marks the random draws as a mirror's setter starts, before its value is worked out.
+void MarkMirrorUserWrite();
+
+// [Kaori-Chani] A mirror's write at pAt, logged at its run's tic to go again over a later told set:
+// by fn where nothing drew since the mark, else by its value, counted.
+void NoteMirrorUserWrite(AActor *pActor, const void *pAt, unsigned int bytes, UvRerunFn fn,
+	const void *pWhat, int index);
+
 // [Kaori-Chani] What the mirror running a missile action aims at when its target is gone: a point
 // back along its velocity (ComputeTrailFallback), or NULL to keep the action's own test.
 AActor* MirrorTrailAim(AActor *pSelf, int aimMode, int ptr);
+
+// [Kaori-Chani] What a missile action on pSelf aims at in place of pRef: a player where this client
+// draws it when pSelf is a mirror, and MirrorTrailAim's point when pRef is NULL.
+AActor* MirrorAimRef(AActor *pSelf, AActor *pRef, int aimMode, int ptr);
 
 // The player number a mirror stands in for, or -1, by the reserved id rule
 // (3.1), since a mirror's NetID is 0.

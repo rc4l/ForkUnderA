@@ -1,5 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+//-----------------------------------------------------------------------------
+//
 // Copyright (C) 2026 Doruk-Aksoy
+//
+// Filename: clientscript_compute.h
+//
+// Description: Client scripts on mirrors: what the cosmetic classifier makes
+// of a frame that starts a script, and whether a new mirror runs the client
+// scripts of the chain its first record's state ends. Pure: capture.cpp
+// classifies, and ghostactor.cpp runs the scripts.
+//
+//-----------------------------------------------------------------------------
 
 #ifndef __SNAP_CLIENTSCRIPT_COMPUTE_H__
 #define __SNAP_CLIENTSCRIPT_COMPUTE_H__

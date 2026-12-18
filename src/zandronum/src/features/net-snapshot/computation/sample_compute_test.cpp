@@ -67,6 +67,8 @@ static SnapSampleGhost sampletest_Ghost(const SnapGhostSample* hist, unsigned in
 	g.accelZ = 0.0;
 	g.velZTic = hist[head].posTic;
 	g.bOther = true;
+	g.bRidden = false;
+	g.spawnTic = 0;
 	g.newestAt = hist[head].wallMS;
 	g.posAt = hist[head].posMS;
 	g.bDated = false;
@@ -728,6 +730,22 @@ TEST(SnapshotSample, APlayersMirrorIsNotCarried)
 	EXPECT_EQ(SNAP_SAMPLE_HELDMOVE, ComputeSample(g, c, 1150, p).exit);
 }
 
+// [Kaori-Chani] A thing something rides is held at its newest record as its rider is, so
+// netsticky's drill, stuck to a walker moving 2 units a tic by velocity, doesn't trail it.
+TEST(SnapshotSample, AThingSomethingRidesIsNotCarried)
+{
+	SnapGhostSample h[CLENT_GHOST_HISTORY];
+	SnapSampleGhost g;
+	sampletest_Carried(h, g);
+	g.bRidden = true;
+	const SnapSampleContext c = sampletest_Context();
+	SnapGhostPose p;
+	memset(&p, 0, sizeof(p));
+
+	EXPECT_EQ(SNAP_SAMPLE_HELDMOVE, ComputeSample(g, c, 1150, p).exit);
+	EXPECT_FIXED_NEAR(12 * SNAPTEST_FU, p.x);
+}
+
 TEST(SnapshotSample, SteadyRateNeedsThreePositionsOnThreeTics)
 {
 	SnapGhostSample h[CLENT_GHOST_HISTORY];
@@ -790,4 +808,73 @@ TEST(SnapshotSample, ACarriedThingAcrossTheRingsWrapStillReadsItsOrder)
 	double vx = 0.0, vy = 0.0;
 	EXPECT_TRUE(ComputeSteadyRate(g, vx, vy));
 	EXPECT_DOUBLE_EQ(SNAPTEST_FU, vx);
+}
+
+// [Kaori-Chani] A thing the server says is ridden is held as one its own count has, as a late
+// joiner's drill whose stick came before its mirror (c44d7).
+TEST(SnapshotSample, AThingTheServerSaysIsRiddenIsNotCarried)
+{
+	SnapGhostSample h[CLENT_GHOST_HISTORY];
+	SnapSampleGhost g;
+	sampletest_Carried(h, g);
+	h[2].state.misc = SNAPMISC_RIDDEN;
+	const SnapSampleContext c = sampletest_Context();
+	SnapGhostPose p;
+	memset(&p, 0, sizeof(p));
+
+	EXPECT_EQ(SNAP_SAMPLE_HELDMOVE, ComputeSample(g, c, 1150, p).exit);
+	EXPECT_FIXED_NEAR(12 * SNAPTEST_FU, p.x);
+}
+
+// [Kaori-Chani] A pose's spawn age is the tics from its actor's spawn to the newest game tic, none
+// for one spawned since or with no server tic (c44d7).
+TEST(SnapshotSample, APoseCarriesItsActorsSpawnAge)
+{
+	SnapGhostSample h[CLENT_GHOST_HISTORY];
+	SnapSampleGhost g;
+	sampletest_Carried(h, g);
+	SnapSampleContext c = sampletest_Context();
+	SnapGhostPose p;
+	memset(&p, 0, sizeof(p));
+
+	g.spawnTic = 100;
+	ComputeSample(g, c, 1150, p);
+	EXPECT_EQ(12u, p.spawnAgeTics);
+	g.spawnTic = 112;
+	ComputeSample(g, c, 1150, p);
+	EXPECT_EQ(0u, p.spawnAgeTics) << "spawned on the newest tic";
+	g.spawnTic = 100;
+	c.bHaveServerTic = false;
+	ComputeSample(g, c, 1150, p);
+	EXPECT_EQ(0u, p.spawnAgeTics) << "no server tic";
+}
+
+// [Kaori-Chani] Part K's ball B at x 462, 442 and its death's 422: a step sits on the line between,
+// past the newest along its velocity, before the oldest back along that one's (c44d16).
+TEST(SnapshotSample, AStepsPlaceIsOnTheRecordedPathForItsTic)
+{
+	SnapGhostSample h[CLENT_GHOST_HISTORY];
+	h[0] = sampletest_Record(4101, 0, 462, 380, 32, -16, 0, 0, 0);
+	h[1] = sampletest_Record(4106, 0, 442, 380, 32, -16, 0, 0, 0);
+	h[2] = h[1];
+	h[2].gameTic = 4108;
+	h[3] = sampletest_Record(4111, 0, 422, 380, 32, 0, 0, 0, 0);
+	const SnapSampleGhost g = sampletest_Ghost(h, 3, 4);
+	fixed_t x, y, z;
+	ASSERT_TRUE(ComputeGhostPathAt(g, 4109, x, y, z));
+	EXPECT_EQ(DequantPos(430), x);
+	EXPECT_EQ(DequantPos(380), y);
+	EXPECT_EQ(DequantPos(32), z);
+	ASSERT_TRUE(ComputeGhostPathAt(g, 4103, x, y, z));
+	EXPECT_EQ(DequantPos(454), x) << "between the older two";
+	ASSERT_TRUE(ComputeGhostPathAt(g, 4114, x, y, z));
+	EXPECT_EQ(DequantPos(422), x) << "stopped at its death";
+	ASSERT_TRUE(ComputeGhostPathAt(g, 4098, x, y, z));
+	EXPECT_EQ(DequantPos(474), x) << "back along the oldest's -4 a tic";
+	const SnapSampleGhost one = sampletest_Ghost(h, 1, 1);
+	ASSERT_TRUE(ComputeGhostPathAt(one, 4108, x, y, z));
+	EXPECT_EQ(DequantPos(434), x) << "a new mirror's seed alone, on along it";
+	ASSERT_TRUE(ComputeGhostPathAt(one, 4103, x, y, z));
+	EXPECT_EQ(DequantPos(454), x) << "and back, as its spawn replay's steps run";
+	EXPECT_FALSE(ComputeGhostPathAt(sampletest_Ghost(h, 0, 0), 4108, x, y, z));
 }

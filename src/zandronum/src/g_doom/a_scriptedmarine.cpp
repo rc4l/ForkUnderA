@@ -9,6 +9,7 @@
 #include "r_data/r_translate.h"
 #include "thingdef/thingdef.h"
 #include "g_level.h"
+#include "features/net-snapshot/capture.h"	// [Kaori-Chani] NoteMarineSprite
 */
 
 #define MARINE_PAIN_CHANCE 160
@@ -738,4 +739,6 @@ void AScriptedMarine::SetSprite (const PClass *source)
 		scaleX = GetDefaultByType(source)->scaleX;
 		scaleY = GetDefaultByType(source)->scaleY;
 	}
+	// [Kaori-Chani] features/net-snapshot: the override, which no legacy command sends.
+	zx::netsnapshot::NoteMarineSprite(this, SpriteOverride);
 }

@@ -7,14 +7,17 @@
 
 using namespace zx::netsnapshot;
 
-// [Kaori-Chani] The module's own bits and MF_FRIENDLY, which misc carries, never ride FLAGS.
+// [Kaori-Chani] The module's own bits but NOINTERACTION, and MF_FRIENDLY, which misc carries, never
+// ride FLAGS.
 TEST(SnapshotFlags, TheCarriedMaskLeavesOutTheModulesBitsAndFriendly)
 {
 	const uint32_t flags = ComputeFlagCarried(SNAPFW_FLAGS);
 	EXPECT_EQ(0u, flags & (SNAP_MF_NOBLOCKMAP | SNAP_MF_NOGRAVITY | SNAP_MF_NOCLIP));
 	EXPECT_EQ(0u, flags & (SNAP_MF_SHOOTABLE | SNAP_MF_SOLID));
 	EXPECT_EQ(0u, flags & SNAP_MF_FRIENDLY);
-	EXPECT_EQ(0u, ComputeFlagCarried(SNAPFW_FLAGS5) & SNAP_MF5_NOINTERACTION);
+	EXPECT_EQ(SNAP_MF5_NOINTERACTION, ComputeFlagCarried(SNAPFW_FLAGS5) & SNAP_MF5_NOINTERACTION)
+		<< "forced on a mirror, but carried for the server's stops and smoke";
+	EXPECT_EQ(SNAP_MF5_NOINTERACTION, ComputeFlagForced(SNAPFW_FLAGS5));
 	EXPECT_EQ(0u, ComputeFlagCarried(SNAPFW_RENDERFLAGS) & SNAP_RF_INVISIBLE);
 	EXPECT_EQ(0xFFFFFFFFu, ComputeFlagCarried(SNAPFW_FLAGS3)) << "a word with no rule carries all";
 	EXPECT_EQ(0u, ComputeFlagCarried(SNAPFW_COUNT)) << "past the words carries nothing";
@@ -50,10 +53,12 @@ TEST(SnapshotFlags, ACaptureHoldsOnlyTheCarriedDifference)
 	actor[SNAPFW_FLAGS] ^= SNAP_MF_INCHASE | SNAP_MF_FRIENDLY | SNAP_MF_NOCLIP;
 	actor[SNAPFW_FLAGS4] ^= 0x00000400u;
 	actor[SNAPFW_RENDERFLAGS2] ^= 0x1u;
+	actor[SNAPFW_FLAGS5] ^= SNAP_MF5_NOINTERACTION;
 	ComputeFlagCapture(actor, cls, out);
 	EXPECT_EQ(0u, out.w[SNAPFW_FLAGS]);
 	EXPECT_EQ(0x00000400u, out.w[SNAPFW_FLAGS4]);
 	EXPECT_EQ(0x1u, out.w[SNAPFW_RENDERFLAGS2]);
+	EXPECT_EQ(SNAP_MF5_NOINTERACTION, out.w[SNAPFW_FLAGS5]) << "a script's NOINTERACTION";
 }
 
 // [Kaori-Chani] A bright state's bit is never carried, so a projectile whose first state is bright
@@ -92,6 +97,22 @@ TEST(SnapshotFlags, AMirrorTakesTheCarriedBitsAndKeepsTheForcedAndFriendly)
 		ComputeFlagApply(SNAPFW_RENDERFLAGS, SNAP_RF_INVISIBLE, 0, 0x4u));
 	EXPECT_EQ(SNAP_MF_INCHASE,
 		ComputeFlagApply(SNAPFW_FLAGS, SNAP_MF_INCHASE, 0, 0)) << "an internal bit is the mirror's";
+	EXPECT_EQ(SNAP_MF5_NOINTERACTION | 0x4u, ComputeFlagApply(SNAPFW_FLAGS5,
+		SNAP_MF5_NOINTERACTION, SNAP_MF5_NOINTERACTION, SNAP_MF5_NOINTERACTION | 0x4u))
+		<< "NOINTERACTION stays the mirror's, whatever the wire carries";
+}
+
+// [Kaori-Chani] The server's word is the class's with the carried difference, so a script's
+// NOINTERACTION reaches it either way, and a bit the wire leaves out is the class's.
+TEST(SnapshotFlags, TheServersWordIsTheClasssWithTheCarriedDifference)
+{
+	EXPECT_EQ(SNAP_MF5_NOINTERACTION,
+		ComputeFlagServerWord(SNAPFW_FLAGS5, 0, SNAP_MF5_NOINTERACTION)) << "set by a script";
+	EXPECT_EQ(0u, ComputeFlagServerWord(SNAPFW_FLAGS5, SNAP_MF5_NOINTERACTION,
+		SNAP_MF5_NOINTERACTION)) << "cleared on a class that has it";
+	EXPECT_EQ(SNAP_MF5_AVOIDINGDROPOFF, ComputeFlagServerWord(SNAPFW_FLAGS5,
+		SNAP_MF5_AVOIDINGDROPOFF, SNAP_MF5_AVOIDINGDROPOFF)) << "an internal bit is the class's";
+	EXPECT_EQ(0x3u, ComputeFlagServerWord(-1, 0x3u, 0xFu)) << "no such word: the class's";
 }
 
 // [Kaori-Chani] A stop reads a carried bit as the mirror holds it, a script's change included, and
@@ -99,15 +120,21 @@ TEST(SnapshotFlags, AMirrorTakesTheCarriedBitsAndKeepsTheForcedAndFriendly)
 TEST(SnapshotFlags, AStopReadsTheMirrorsCarriedBitsAndTheClasssForcedOnes)
 {
 	const uint32_t missile = 0x00010000u, rip = 0x00000400u;
-	EXPECT_EQ(0u, ComputeStopWord(SNAPFW_FLAGS, SNAP_MF_NOCLIP | SNAP_MF_NOBLOCKMAP, missile)
-		& (missile | SNAP_MF_NOCLIP | SNAP_MF_NOBLOCKMAP)) << "missile cleared, forced bits not";
+	EXPECT_EQ(0u, ComputeStopWord(SNAPFW_FLAGS, SNAP_MF_NOCLIP | SNAP_MF_NOBLOCKMAP, missile,
+		missile) & (missile | SNAP_MF_NOCLIP | SNAP_MF_NOBLOCKMAP))
+		<< "missile cleared, forced bits not";
 	EXPECT_EQ(missile | SNAP_MF_SOLID, ComputeStopWord(SNAPFW_FLAGS, missile | SNAP_MF_NOCLIP,
-		SNAP_MF_SOLID)) << "the mirror's missile bit, the class's solid one";
-	EXPECT_EQ(0u, ComputeStopWord(SNAPFW_FLAGS5, SNAP_MF5_NOINTERACTION, 0));
-	EXPECT_EQ(rip, ComputeStopWord(SNAPFW_FLAGS2, rip, 0)) << "a ripper given by script";
-	EXPECT_EQ(SNAP_MF6_INTRYMOVE, ComputeStopWord(SNAPFW_FLAGS6, 0, SNAP_MF6_INTRYMOVE));
-	EXPECT_EQ(0x5u, ComputeStopWord(SNAPFW_BOUNCEFLAGS, 0x5u, 0x7u)) << "a bounce cleared";
-	EXPECT_EQ(0x3u, ComputeStopWord(-1, 0xCu, 0x3u)) << "no such word: the class's";
+		SNAP_MF_SOLID, missile)) << "the mirror's missile bit, the class's solid one";
+	EXPECT_EQ(0u, ComputeStopWord(SNAPFW_FLAGS5, SNAP_MF5_NOINTERACTION, 0, 0));
+	EXPECT_EQ(SNAP_MF5_NOINTERACTION, ComputeStopWord(SNAPFW_FLAGS5, SNAP_MF5_NOINTERACTION, 0,
+		SNAP_MF5_NOINTERACTION)) << "NOINTERACTION a server's script set";
+	EXPECT_EQ(0u, ComputeStopWord(SNAPFW_FLAGS5, SNAP_MF5_NOINTERACTION, SNAP_MF5_NOINTERACTION,
+		SNAP_MF5_NOINTERACTION)) << "NOINTERACTION a server's script cleared";
+	EXPECT_EQ(rip, ComputeStopWord(SNAPFW_FLAGS2, rip, 0, rip)) << "a ripper given by script";
+	EXPECT_EQ(0u, ComputeStopWord(SNAPFW_FLAGS2, 0, 0, rip)) << "a carried bit is the mirror's";
+	EXPECT_EQ(SNAP_MF6_INTRYMOVE, ComputeStopWord(SNAPFW_FLAGS6, 0, SNAP_MF6_INTRYMOVE, 0));
+	EXPECT_EQ(0x5u, ComputeStopWord(SNAPFW_BOUNCEFLAGS, 0x5u, 0x7u, 0x2u)) << "a bounce cleared";
+	EXPECT_EQ(0x3u, ComputeStopWord(-1, 0xCu, 0x3u, 0xFu)) << "no such word: the class's";
 }
 
 // [Kaori-Chani] The summary is zero for no words, so a state that carries none compares and sums

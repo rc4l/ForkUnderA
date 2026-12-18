@@ -204,6 +204,8 @@ static void dump_Event(const SnapFrame& f, BYTE type, const BYTE* p,
 	switch (type)
 	{
 	case SNAPEV_BRANCH:
+	case SNAPEV_BRANCHAGED:
+	case SNAPEV_BRANCHHEAD:
 	{
 		SnapEntityState e;
 		memset(&e, 0, sizeof(e));
@@ -211,6 +213,13 @@ static void dump_Event(const SnapFrame& f, BYTE type, const BYTE* p,
 		fprintf(g_out, " etic=%u state=%u tics=%u x=%lld y=%lld z=%lld",
 			(unsigned int)tic, (unsigned int)e.qstate, (unsigned int)e.qtics,
 			dump_Units(e.qx), dump_Units(e.qy), dump_Units(e.qz));
+		// [Kaori-Chani] A late one's age, in tics before its tic (v43).
+		if (type != SNAPEV_BRANCH)
+			fprintf(g_out, " age=%u", (unsigned int)e.appearAge);
+		// [Kaori-Chani] And one past its chain's head, the head's qstate and age (v45).
+		if (type == SNAPEV_BRANCHHEAD)
+			fprintf(g_out, " head=%u headage=%u", (unsigned int)e.headQState,
+				(unsigned int)e.headAge);
 		break;
 	}
 	case SNAPEV_PROPS:
@@ -379,7 +388,7 @@ static void dump_Walk(const SnapFrame& f, const BYTE* pData, unsigned int size,
 
 		// [Kaori-Chani] The second mask byte from v36, printed as `ext` only where one was sent,
 		// so an older file's dump reads as it always has.
-		WORD fullMask = 0;
+		DWORD fullMask = 0;
 		const int extBytes = ReadRecordMask(rawMask, pData + off, size - off, version, fullMask);
 		if (extBytes < 0)
 		{
@@ -387,7 +396,7 @@ static void dump_Walk(const SnapFrame& f, const BYTE* pData, unsigned int size,
 			return dump_Error((extBytes == SNAPMASK_TRUNCATED) ? "mask" : "maskbits", off);
 		}
 		off += (unsigned int)extBytes;
-		const WORD mask = (WORD)(fullMask & SNAPGRP_GROUPMASK);
+		const DWORD mask = fullMask & SNAPGRP_GROUPMASK;
 		if (mask == 0)
 		{
 			fprintf(g_out, " kind=leave mask=%u\n", (unsigned int)rawMask);
@@ -397,8 +406,11 @@ static void dump_Walk(const SnapFrame& f, const BYTE* pData, unsigned int size,
 		const bool bEnter = (fullMask & SNAPGRP_ENTER) != 0;
 		fprintf(g_out, " kind=%s mask=%u", bEnter ? "enter" : "update",
 			(unsigned int)rawMask);
+		// [Kaori-Chani] The bytes as sent, so an older file's EXACTVEL bit prints where it was.
 		if (extBytes > 0)
-			fprintf(g_out, " ext=%u", (unsigned int)(fullMask >> 8));
+			fprintf(g_out, " ext=%u", (unsigned int)pData[off - (unsigned int)extBytes]);
+		if (extBytes > 1)
+			fprintf(g_out, " ext2=%u", (unsigned int)pData[off - 1]);
 		if (bEnter)
 		{
 			if (off + 2 > size)
@@ -431,11 +443,34 @@ static void dump_Walk(const SnapFrame& f, const BYTE* pData, unsigned int size,
 				fprintf(g_out, " velfrac=%d,%d,%d", (int)frac.v[0], (int)frac.v[1], (int)frac.v[2]);
 				off += SNAP_ENTER_VELFRAC_BYTES;
 			}
+			// [Kaori-Chani] The spawn age, in tics (v42).
+			if ((fullMask & SNAPGRP_SPAWNAGE) != 0)
+			{
+				if (off + SNAP_ENTER_SPAWNAGE_BYTES > size)
+				{
+					fprintf(g_out, "\n");
+					return dump_Error("spawnage", off);
+				}
+				fprintf(g_out, " spawnage=%u", (unsigned int)pData[off]);
+				off += SNAP_ENTER_SPAWNAGE_BYTES;
+			}
 			++g_totals.enters;
 		}
 		else
 		{
 			++g_totals.updates;
+		}
+		// [Kaori-Chani] A dying actor's chain head, its qstate and age in tics (v45).
+		if ((fullMask & SNAPGRP_HEAD) != 0)
+		{
+			if (off + SNAP_RECORD_HEAD_BYTES > size)
+			{
+				fprintf(g_out, "\n");
+				return dump_Error("head", off);
+			}
+			fprintf(g_out, " head=%u headage=%u", (unsigned int)Read16(pData + off),
+				(unsigned int)pData[off + 2]);
+			off += SNAP_RECORD_HEAD_BYTES;
 		}
 
 		unsigned int need = 0;
@@ -468,6 +503,9 @@ static void dump_Walk(const SnapFrame& f, const BYTE* pData, unsigned int size,
 				& SNAP_APPEAR_WIDE_FLAG) != 0) ? 1u : 0u;
 			fprintf(g_out, " appear=%u tics=%u state=%u", wide,
 				(unsigned int)st.qtics, (unsigned int)st.qstate);
+			// [Kaori-Chani] A late one's age, which only v42's wide form carries.
+			if (st.appearAge != 0)
+				fprintf(g_out, " age=%u", (unsigned int)st.appearAge);
 		}
 		if (mask & SNAPGRP_RENDER)
 			fprintf(g_out, " render=%u", (unsigned int)st.renderstate);
@@ -491,6 +529,13 @@ static void dump_Walk(const SnapFrame& f, const BYTE* pData, unsigned int size,
 		// [Kaori-Chani] The floorclip, in sixteenths as the wire has it.
 		if (mask & SNAPGRP_FLOORCLIP)
 			fprintf(g_out, " clip=%d", (int)st.floorclip);
+		// [Kaori-Chani] A monster's target's net id, 0 for none.
+		if (mask & SNAPGRP_TARGET)
+			fprintf(g_out, " target=%u", (unsigned int)st.target);
+		// [Kaori-Chani] A fade's anchor: kind, direction, server tic and 16.16 alpha.
+		if (mask & SNAPGRP_FADE)
+			fprintf(g_out, " fade=%u,%d,%d,%d", (unsigned int)st.fadeKind, (int)st.fadeDir,
+				(int)st.fadeTic, (int)st.fadeAlpha);
 		fprintf(g_out, "\n");
 		off += need;
 	}

@@ -7,7 +7,8 @@
 //
 // Description: The client's model of the server clock: a windowed
 // least-squares fit of game tic to arrival time, with outlier rejection and
-// step-change recovery, and what dates a ghost's ages. Pure: entities.cpp
+// step-change recovery, what dates a ghost's ages, and an event's age on the
+// game clock. Pure: entities.cpp
 // owns the model and the report's counters, which these functions feed
 // through what they return.
 //
@@ -100,6 +101,11 @@ bool ComputeClockTrusted(const SnapClockModel& m);
 // The game tic the trusted model puts at `ms`; false without trust.
 bool ComputeClockTicAt(const SnapClockModel& m, unsigned int ms, double& tic);
 
+// [Kaori-Chani] The game tic the trusted model puts at `ms`, and its window's mean residual in
+// tics, its arrivals' spread; false before, as a map load's burst may be in the window (c44i).
+bool ComputeClockFitTicAt(const SnapClockModel& m, unsigned int ms, double& tic,
+	double& spreadTics);
+
 // The clock model's time for a record's game tic, as its age's origin: the
 // fit's line, baseMS + intercept + slope * (tic - baseTic).
 double ComputeClockDate(unsigned int baseMS, double intercept, double slope,
@@ -114,6 +120,13 @@ enum { SNAP_AGE_UNTRUSTED, SNAP_AGE_JITTERY, SNAP_AGE_MODEL };
 namespace zx { namespace netsnapshot {
 
 int ComputeAgeSource(bool bTrusted, double windowJitterMS, int maxJitterMS);
+
+// [Kaori-Chani] An event's age in tics: the newest frame's game tic less the event's, in a signed
+// 16-bit difference, since the wire's event tic is a WORD of the game clock.
+int ComputeEventAge(int newestGameTic, int evTic);
+
+// [Kaori-Chani] The report's bucket for an event's age: under 2, 4, 7 and 12 tics, then the rest.
+unsigned int ComputeEventAgeBucket(int age);
 
 }} // namespace zx::netsnapshot
 

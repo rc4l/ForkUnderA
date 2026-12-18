@@ -150,6 +150,7 @@
 #include "unlagged.h"
 #include "scoreboard.h"
 #include "features/acs-shaders/acsshaders.h"   // [Doruk-Aksoy] SendShaderStateTo, DropPlayerShaders
+#include "features/view-fog/viewfog.h"   // [Doruk-Aksoy] SendViewFogTo, DropPlayerViewFog
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] SendActorMaterialTo
 #include "features/cheat-amount/computation/cheatamount_compute.h" // [Doruk-Aksoy] ComputeCheatAmountFromWire
 #include "features/acs-player-fields/playerfields.h"   // [Doruk-Aksoy] SendChanged, for a joining client
@@ -3275,6 +3276,8 @@ void SERVER_SendFullUpdate( ULONG ulClient )
 
 	// [Doruk-Aksoy] features/acs-shaders: the level's post-process shaders as scripts left them, everyone's and the joiner's own.
 	zx::acsshaders::SendShaderStateTo( ulClient );
+	// [Doruk-Aksoy] features/view-fog: everyone's view fog and the joiner's own, never another player's.
+	zx::viewfog::SendViewFogTo( ulClient );
 
 	// [Kaori-Chani] features/net-snapshot: here and at each level authentication, so a spawned
 	// client has all three before the first record reaches it.
@@ -3454,6 +3457,7 @@ void SERVER_DisconnectClient( ULONG ulClient, bool bBroadcast, bool bSaveInfo, L
 
 	// [Doruk-Aksoy] A leaving player's own post-process shaders go, so whoever takes the slot starts from everyone's.
 	zx::acsshaders::DropPlayerShaders( ulClient );
+	zx::viewfog::DropPlayerViewFog( ulClient );
 
 	// [AK] Clear all the saved chat messages this player said.
 	CHAT_ClearChatMessages( ulClient );

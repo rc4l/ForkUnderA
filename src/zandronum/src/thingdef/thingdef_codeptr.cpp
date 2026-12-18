@@ -122,7 +122,7 @@
 #include "features/spawnprojectile/computation/spawnprojectile_compute.h"
 #include "features/sound-overlap/computation/sound_overlap_compute.h"   // [Doruk-Aksoy] A_StartSound's flags as a channel
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] ClientEffect
-#include "features/net-snapshot/ghostactor.h"	// [Kaori-Chani] MirrorTrailAim
+#include "features/net-snapshot/ghostactor.h"	// [Kaori-Chani] MirrorAimRef
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] zx::cells::Refresh
 #include "features/decorate-blocks/blocks.h"	// [Doruk-Aksoy] a { } block's jumps
 #include "features/decorate-blocks/computation/blocks_compute.h"	// [Doruk-Aksoy] a { } block's native field writes
@@ -1055,20 +1055,27 @@ void zx::decorateblocks::ApplyJump(AActor *self, FState *calling, FState *jumpto
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Jump)
 {
 	ACTION_PARAM_START(3);
+	// [Kaori-Chani] net-snapshot's synced draw, open before the parameters so a random() in them
+	// rolls by its hash; it picks the jump's parameter or 0, else -1 for the roll.
+	zx::netsnapshot::JumpDrawScope draw(self, stateowner);
 	ACTION_PARAM_INT(count, 0);
 	ACTION_PARAM_INT(maxchance, 1);
 
+	int jumps = draw.Pick(count, maxchance);
 	// [BC] Don't jump here in client mode.
-	if ( NETWORK_InClientMode() )
+	if ( NETWORK_InClientMode() && ( jumps < 0 ))
 	{
 		if (( self->NetworkFlags & NETFL_CLIENTSIDEONLY ) == false )
 			return;
 	}
 
-	if (count >= 2 && (maxchance >= 256 || pr_cajump() < maxchance))
+	if ((jumps < 0) && count >= 2 && (maxchance >= 256 || pr_cajump() < maxchance))
+		jumps = 2 + (count == 2? 0 : (pr_cajump() % (count - 1)));
+	if (jumps >= 2)
 	{
-		int jumps = 2 + (count == 2? 0 : (pr_cajump() % (count - 1)));
 		ACTION_PARAM_STATE(jumpto, jumps);
+		// [Kaori-Chani] The draw's rolls end before the jump runs the states it lands on.
+		draw.Close();
 		ACTION_JUMP(jumpto, CLIENTUPDATE_FRAME ); // [BC] Random state changes shouldn't be client-side.
 	}
 	ACTION_SET_RESULT(false);	// Jumps should never set the result for inventory state chains!
@@ -1552,10 +1559,9 @@ static void ZX_SpawnProjectile( AActor *self, const PClass *ti, fixed_t SpawnHei
 	if ( NETWORK_ShouldActorNotBeSpawned ( self, ti ) )
 		return;
 
-	// [Kaori-Chani] features/net-snapshot: a mirror missile whose target is gone aims its trail
-	// back along its velocity, as the server's aims at the shooter behind it.
-	if ( ref == NULL )
-		ref = zx::netsnapshot::MirrorTrailAim( self, aimmode, ptr );
+	// [Kaori-Chani] features/net-snapshot: a mirror aims at a player where it draws it, and a
+	// mirror missile whose target is gone back along its velocity, as the server's at the shooter.
+	ref = zx::netsnapshot::MirrorAimRef( self, ref, aimmode, ptr );
 
 	if (ref != NULL || aimmode==2)
 	{
@@ -3156,7 +3162,11 @@ zx::decoratemethods::ChangeSide ACTION_ChangeSide(AActor *self)
 {
 	const zx::decorateuzdoom::ActionContext &running = zx::decorateuzdoom::g_actionContext;
 	const bool ownWeapon = self->player != NULL && running.self == self && running.stateType == zx::decorateuzdoom::kStateCallPsprite;
-	return zx::decoratemethods::ComputeChangeSide(ownWeapon, NETWORK_InClientModeAndActorNotClientHandled(self));
+	// [Kaori-Chani] A snapshot mirror reads as client-handled, but changes nothing, as it starts no
+	// named script (codeptr_NamedScriptHeld).
+	const bool held = NETWORK_InClientModeAndActorNotClientHandled(self)
+		|| ((self->NetworkFlags & NETFL_MIRROR) != 0);
+	return zx::decoratemethods::ComputeChangeSide(ownWeapon, held);
 }
 
 //===========================================================================
@@ -7353,8 +7363,23 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetSpecial)
 //
 //===========================================================================
 
+// [Kaori-Chani] features/net-snapshot: the four setters, for a mirror's run again of one.
+void AFP_A_SetUserVar(AActor *, AActor *, FState *, int, StateCallData *);
+void AFP_A_SetUserVarFloat(AActor *, AActor *, FState *, int, StateCallData *);
+void AFP_A_SetUserArray(AActor *, AActor *, FState *, int, StateCallData *);
+void AFP_A_SetUserArrayFloat(AActor *, AActor *, FState *, int, StateCallData *);
+static const actionf_p g_uvSetters[4] = { AFP_A_SetUserVar, AFP_A_SetUserVarFloat,
+	AFP_A_SetUserArray, AFP_A_SetUserArrayFloat };
+
+// [Kaori-Chani] One of them run again on a mirror, its parameters worked out over later words.
+static void ReRunSetter(AActor *self, const void *what, int index)
+{
+	(*static_cast<const actionf_p *>(what))(self, self, NULL, index, NULL);
+}
+
 template <class T>
-static void SetUserVarFrom(AActor *self, int paramIndex, FName varname, bool array, int pos, T value)
+static void SetUserVarFrom(AActor *self, int paramIndex, int which, FName varname, bool array,
+	int pos, T value)
 {
 	const zx::decorateuzdoom::UserVarSlot slot = zx::decorateuzdoom::FindUserVar(self, varname,
 		array ? zx::decorateuzdoom::kUserVarArray : zx::decorateuzdoom::kUserVarScalar, pos);
@@ -7371,7 +7396,14 @@ static void SetUserVarFrom(AActor *self, int paramIndex, FName varname, bool arr
 			call != NULL ? call->ScriptPosition.FileName.GetChars() : NULL, call != NULL ? call->ScriptPosition.ScriptLine : 0).c_str());
 		return;
 	}
+	// [Kaori-Chani] features/net-snapshot: a mirror's write at or before its told words' tic is
+	// theirs already.
+	if (zx::netsnapshot::MirrorWritesUserVar(self) == false)
+		return;
 	zx::decorateuzdoom::StoreUserVar(slot, value);
+	// [Kaori-Chani] A mirror's, logged to go again over a later told set.
+	zx::netsnapshot::NoteMirrorUserWrite(self, slot.address, slot.isFloat ? 8u : 4u, ReRunSetter,
+		&g_uvSetters[which], paramIndex);
 }
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetUserVar)
@@ -7379,7 +7411,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetUserVar)
 	ACTION_PARAM_START(2);
 	ACTION_PARAM_NAME(varname, 0);
 	ACTION_PARAM_INT(value, 1);
-	SetUserVarFrom(self, ParameterIndex, varname, false, 0, value);
+	SetUserVarFrom(self, ParameterIndex, 0, varname, false, 0, value);
 }
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetUserVarFloat)
@@ -7387,7 +7419,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetUserVarFloat)
 	ACTION_PARAM_START(2);
 	ACTION_PARAM_NAME(varname, 0);
 	ACTION_PARAM_DOUBLE(value, 1);
-	SetUserVarFrom(self, ParameterIndex, varname, false, 0, value);
+	SetUserVarFrom(self, ParameterIndex, 1, varname, false, 0, value);
 }
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetUserArray)
@@ -7396,7 +7428,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetUserArray)
 	ACTION_PARAM_NAME(varname, 0);
 	ACTION_PARAM_INT(pos, 1);
 	ACTION_PARAM_INT(value, 2);
-	SetUserVarFrom(self, ParameterIndex, varname, true, pos, value);
+	SetUserVarFrom(self, ParameterIndex, 2, varname, true, pos, value);
 }
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetUserArrayFloat)
@@ -7405,7 +7437,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetUserArrayFloat)
 	ACTION_PARAM_NAME(varname, 0);
 	ACTION_PARAM_INT(pos, 1);
 	ACTION_PARAM_DOUBLE(value, 2);
-	SetUserVarFrom(self, ParameterIndex, varname, true, pos, value);
+	SetUserVarFrom(self, ParameterIndex, 3, varname, true, pos, value);
 }
 
 //===========================================================================
@@ -7943,6 +7975,14 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Warp)
 //
 //==========================================================================
 
+// [Kaori-Chani] A named script starts on a client only for an actor it handles, never a snapshot
+// mirror, whose { } block runs every call while the server's actor runs the same state.
+static bool codeptr_NamedScriptHeld( const AActor *self )
+{
+	return NETWORK_InClientModeAndActorNotClientHandled( self )
+		|| (( self->NetworkFlags & NETFL_MIRROR ) != 0 );
+}
+
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, ACS_NamedExecuteWithResult)
 {
 	ACTION_PARAM_START(5);
@@ -7954,7 +7994,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, ACS_NamedExecuteWithResult)
 	ACTION_PARAM_INT(arg4, 4);
 
 	// [BB] This is handled server-side.
-	if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
+	if ( codeptr_NamedScriptHeld( self ) )
 		return;
 
 	bool res = !!P_ExecuteSpecial(ACS_ExecuteWithResult, NULL, self, false, -scriptname, arg1, arg2, arg3, arg4);
@@ -7973,7 +8013,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, ACS_NamedExecute)
 	ACTION_PARAM_INT(arg3, 4);
 
 	// [BB] This is handled server-side.
-	if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
+	if ( codeptr_NamedScriptHeld( self ) )
 		return;
 
 	bool res = !!P_ExecuteSpecial(ACS_Execute, NULL, self, false, -scriptname, mapnum, arg1, arg2, arg3);
@@ -7992,7 +8032,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, ACS_NamedExecuteAlways)
 	ACTION_PARAM_INT(arg3, 4);
 
 	// [BB] This is handled server-side.
-	if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
+	if ( codeptr_NamedScriptHeld( self ) )
 		return;
 
 	bool res = !!P_ExecuteSpecial(ACS_ExecuteAlways, NULL, self, false, -scriptname, mapnum, arg1, arg2, arg3);
@@ -8011,7 +8051,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, ACS_NamedLockedExecute)
 	ACTION_PARAM_INT(lock, 4);
 
 	// [BB] This is handled server-side.
-	if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
+	if ( codeptr_NamedScriptHeld( self ) )
 		return;
 
 	bool res = !!P_ExecuteSpecial(ACS_LockedExecute, NULL, self, false, -scriptname, mapnum, arg1, arg2, lock);
@@ -8030,7 +8070,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, ACS_NamedLockedExecuteDoor)
 	ACTION_PARAM_INT(lock, 4);
 
 	// [BB] This is handled server-side.
-	if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
+	if ( codeptr_NamedScriptHeld( self ) )
 		return;
 
 	bool res = !!P_ExecuteSpecial(ACS_LockedExecuteDoor, NULL, self, false, -scriptname, mapnum, arg1, arg2, lock);
@@ -8275,7 +8315,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_ClientsideACSExecute)
 	ACTION_PARAM_INT(arg3, 3);
 	ACTION_PARAM_INT(arg4, 4);
 
-	if (NETWORK_GetState() > NETSTATE_CLIENT || !ACS_IsScriptClientSide(-scriptname))
+	// [Kaori-Chani] Strictly client-side: a server sends nothing, and a snapshot mirror runs it as
+	// it runs a spawner (net-snapshot's IsClientScriptState).
+	if (zx::net::IsServer() || !ACS_IsScriptClientSide(-scriptname))
 		return;
 
 	// [Doruk-Aksoy] A snapshot mirror's script takes the client's own copy behind it, as a server's ACSScriptExecute would, else the mirror.

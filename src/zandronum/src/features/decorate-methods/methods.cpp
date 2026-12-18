@@ -358,6 +358,8 @@ public:
 	FxExpression *Resolve(FCompileContext &ctx)
 	{
 		CHECKRESOLVED();
+		// [Kaori-Chani] A method reads or changes what a mirror lacks, for StateParams' mark.
+		FxNoteMethodCallResolve();
 		const MethodSignature &sig = M->sig;
 		if (!ResolveArgs(ctx, unsigned(ComputeMethodMinArgs(sig)), unsigned(ComputeMethodMaxArgs(sig)), false))
 			return NULL;

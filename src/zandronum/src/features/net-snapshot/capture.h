@@ -16,6 +16,8 @@
 
 // SnapPSpriteState and the other wire types, included here, not left to order.
 #include "features/net-snapshot/format.h"
+#include "features/net-snapshot/computation/unwalk_compute.h"	// [Kaori-Chani] SNAPUW_
+#include "features/net-snapshot/computation/anim_compute.h"	// [Kaori-Chani] SNAP_WALK_
 
 // The pump, at the end of every SERVER_Tick: the capture, each client's delta
 // sent as SVC2_SNAPSHOT datagrams, and the statistics (capture.md).
@@ -37,6 +39,8 @@ enum
 
 class AActor;
 struct FState;
+struct PClass;
+class FRandom;
 
 namespace zx { namespace netsnapshot {
 
@@ -48,6 +52,61 @@ unsigned int NowMS();
 // True when the snapshot channel has taken over this update class for this
 // actor, so no legacy command is sent (players: SuppressesLegacyPlayer).
 bool SuppressesLegacy( const AActor *pActor, int updateClass );
+
+// [Kaori-Chani] Where a class's user variables lie, as four-byte words from its nearest native
+// class's size to its own, for a class whose spawner parameters read one, as props carry them.
+bool UserVarWords( const PClass *pType, unsigned int &first, unsigned int &words );
+
+// [Kaori-Chani] Whether a frame sets a user variable: A_SetUserVar's four, or a { } block that
+// calls one or assigns one.
+bool IsSetterState( const FState *pState );
+
+// [Kaori-Chani] Whether a mirror runs pState's setter: one of a class whose words props carry, as
+// its readers read its write before the told set comes.
+bool MirrorRunsSetter( const AActor *pActor, const FState *pState );
+
+// [Kaori-Chani] AScriptedMarine::SetSprite's new override, which no legacy command sends, held
+// by id for the props until it leaves.
+void NoteMarineSprite( const AActor *pActor, int sprite );
+
+// [Kaori-Chani] A_Jump's synced draw where it applies (jumpdraw_compute.h), opened before its
+// parameters so a random() among them rolls by the same hash (JumpDrawRoll), closed with it.
+class JumpDrawScope
+{
+public:
+	JumpDrawScope( const AActor *pSelf, const AActor *pOwner );
+	// [Kaori-Chani] A { } block's draw over its whole run, a call of its own, where a mirror runs
+	// the block whole: a frame it may draw A_Jump in or a spawner's.
+	JumpDrawScope( const AActor *pSelf, const AActor *pOwner, const FState *pBlock );
+	~JumpDrawScope();
+	// [Kaori-Chani] The jump's parameter or 0, else -1 for stock's roll.
+	int Pick( int count, int maxchance );
+	// [Kaori-Chani] Ends its rolls, before the jump runs the states it lands on.
+	void Close();
+	// [Kaori-Chani] A roll as rng(mod)'s range by the draw's hash, false where it isn't synced.
+	bool Roll( int mod, int &out );
+private:
+	void Open( const AActor *pSelf, const AActor *pOwner );
+	JumpDrawScope	*pOuter;
+	unsigned int	id;
+	int				tic;
+	unsigned int	call;
+	unsigned int	rolls;
+	bool			bOpen;
+	bool			bClosed;
+	// [Kaori-Chani] A mirror's draw in a block a method call steers, numbered but never jumping.
+	bool			bMethods;
+};
+
+// [Kaori-Chani] rng's roll, by the open synced draw's hash in A_Jump's parameters: rng(mod)'s,
+// rng()'s byte, and Random2's difference of two bytes under mask.
+int JumpDrawRoll( FRandom &rng, int mod );
+int JumpDrawByte( FRandom &rng );
+int JumpDrawRandom2( FRandom &rng, int mask );
+
+// [Kaori-Chani] A_Tracer's clock for its smoke and steering: the server's game tic on a snapshot
+// server and a mirror's step's server tic, in no demo, else levelTime.
+int TracerTic( const AActor *pSelf, int levelTime );
 
 // [Doruk-Aksoy] SuppressesLegacy's animation class for an actor's own frame, state, death and explosion, which still go for one no capture has carried yet (ComputeAnimGoesBeforeCarry).
 bool SuppressesLegacyAnim( const AActor *pActor );
@@ -61,12 +120,24 @@ bool SuppressesLegacyArgs( const AActor *pActor, bool bEveryone );
 bool SuppressesLegacyAlpha( const AActor *pActor, bool bEveryone );
 
 // [Kaori-Chani] SetThingProperty's test: APROP_Alpha's as SuppressesLegacyAlpha, StickHostAlpha
-// and ThruBits never, and any other property as SuppressesLegacy's existence class.
+// never, and any other as the existence class, a member's marked as SuppressesLegacyMember's.
 bool SuppressesLegacyProperty( const AActor *pActor, int property, bool bEveryone );
+
+// [Kaori-Chani] SetThingSpecial's and SetThingReactionTime's test: a send to everyone marks a
+// non-player's member (SNAP_PROPSM_) for its props at any level; the existence class's answer.
+bool SuppressesLegacyMember( const AActor *pActor, int member, bool bEveryone );
+
+// [Kaori-Chani] A member the game changes with no command, a death's cleared special, marked as a
+// send to everyone is where the props already hold it, since a mirror holds the class's otherwise.
+void NoteMemberCleared( const AActor *pActor, int member );
 
 // [Kaori-Chani] On the server, the death entry a missile's explosion takes, which the misc word
 // carries to its mirror.
 void NoteDeathEntry( AActor *pMissile, FState *pNext );
+
+// [Kaori-Chani] On a snapshot server, the state an actor entered and the tic, from SetState and its
+// spawn (bSpawn), which a capture once per SERVER_Tick dates its ages from (c44d10).
+void NoteStateEntry( const AActor *pActor, bool bSpawn = false );
 
 // [Kaori-Chani] A fade's alpha, sent every tic and held by the render word's 63rds, unmarked.
 void ForgetAlphaMark( const AActor *pActor );
@@ -282,12 +353,25 @@ bool IsMirrorCheckState(const FState *pState);
 bool OwnsSpecialExpression(const PClass *pType);
 // A spawner state on the class or an ancestor, cached by class index.
 bool ClassSpawns(const PClass *pType);
+// [Kaori-Chani] Or a frame a mirror may draw A_Jump in (IsJumpDrawState), for its ring.
+bool ClassMirrorRuns(const PClass *pType);
+// [Kaori-Chani] A frame of A_Jump while draws are synced, alone or in a { } block of calls a mirror
+// runs, which a mirror runs, and the states it may jump to, up to max, their count returned.
+bool IsJumpDrawState(const FState *pState);
+int JumpDrawStates(const FState *pState, AActor *pActor, FState **pOut, int max);
+// [Kaori-Chani] Whether a mirror makes one call of a { } block it runs: a spawner's, a client
+// mark's, A_ClientsideACSExecute or A_Jump, as in a frame of its own.
+bool MirrorRunsCall(const FState *pCall);
 // [Doruk-Aksoy] Reads a frame whose action is several calls (a DECORATE { } block): how many, one as a frame of its own, and the one an actor is running; features/decorate-blocks installs it.
 struct FrameCallReader
 {
 	int (*count)(const FState *pState);
 	FState (*call)(const FState *pState, int i);
 	actionf_p (*running)(const AActor *pActor, actionf_p fallback);
+	// [Kaori-Chani] Whether a block does what a mirror refuses besides its calls.
+	bool (*refuses)(const FState *pState);
+	// [Kaori-Chani] Whether a block assigns a user variable, as a setter a mirror runs.
+	bool (*assigns)(const FState *pState);
 };
 void SetFrameCallReader(const FrameCallReader &reader);
 // [Doruk-Aksoy] The most states one action names that the entry walk follows.
@@ -310,15 +394,13 @@ const SnapVelFrac* EnterVelFrac(unsigned int id);
 // Walks a state chain forward by exactly `elapsedTics` and returns where it
 // lands, or NULL at a dead end; `ticsRemaining` is the starting phase
 // (negative: a state the walk cannot leave), and `pFlags` may be NULL.
-#define SNAP_WALK_RNG		1	// crossed a state whose duration is random
-#define SNAP_WALK_SCALED	2	// crossed a Fast/Slow state, scaled per actor
-#define SNAP_WALK_HELD		4	// stopped on a state it can never leave
-#define SNAP_WALK_CAPPED	8	// hit the step bound; the result is not a landing
+// [Kaori-Chani] pType, the actor's class, and flags5Xor, FLAGS's carried difference in its flags5,
+// give its Fast and Slow scaling at this skill.
 
 namespace zx { namespace netsnapshot {
 
 FState * WalkChain(FState * pFrom, int ticsRemaining, int elapsedTics,
-	int * pFlags);
+	int * pFlags, const PClass * pType = NULL, DWORD flags5Xor = 0);
 
 // Resolves a wire qstate against a class, the one resolver for both ends.
 FState * StateFromQState(const PClass * pType, WORD qstate);
@@ -339,8 +421,14 @@ WORD QStateForState(const PClass * pType, FState * pState);
 
 namespace zx { namespace netsnapshot {
 
+// [Kaori-Chani] flags5Xor is FLAGS's carried difference in the actor's flags5, as WalkChain's, and
+// pReason, when given, takes why the answer is underivable (SNAPUW_) or SNAPUW_NONE.
 int AppearDerivable(WORD classId, WORD wasQState, BYTE wasQTics,
-	int elapsedTics, WORD curQState);
+	int elapsedTics, WORD curQState, DWORD flags5Xor, int * pReason = NULL);
+
+// [Kaori-Chani] One appearance decision of a class, with its SNAPUW_ reason, for the unwalkable
+// census.
+void NoteAppearDecision(WORD classId, int reason);
 
 // This tic's psprite state for every player slot (MAXPLAYERS, by player
 // number), weaponClass 0 for a slot with no player, pawn or weapon.
@@ -530,6 +618,11 @@ bool PropsToTell(WORD netID, struct SnapProps & out);
 const WORD * PropsMarkedIds(unsigned int & count);
 void PropStats(unsigned int & live, unsigned int & changes, unsigned int & overflow,
 	unsigned int & truncated, QWORD & walks, QWORD & steps, double & sweepMS, bool reset);
+// [Kaori-Chani] An id's user-variable words off its class's, read from the actor now and packed
+// as they travel, valid until the next call; false for an id whose actor has gone.
+bool PropUserWords(WORD netID, struct SnapUserWords & out);
+// [Kaori-Chani] The most words off its class's a captured actor held since the last report.
+void UserWordCaptureStats(unsigned int & largest, bool reset);
 
 // A teleport's two fogs, and whether the server took them: from MOTION a client's copy of
 // the thing is record-driven, so its own fogs would stand at a stale position.
