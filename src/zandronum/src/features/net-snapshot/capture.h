@@ -319,6 +319,9 @@ bool BranchedThisTic(unsigned int id);
 void NoteDetour(AActor *pActor, FState *pState);
 // [Doruk-Aksoy] Whether the capture took a detour for this id, and its qstate, which the per-client pass sends as a SNAPEV_DETOUR event.
 bool DetouredThisTic(unsigned int id, WORD &qstate);
+// [Kaori-Chani] Whether this actor teleported this tic, which the per-client pass sends as a
+// SNAPEV_TELEPORT event.
+bool TeleportedThisTic(unsigned int id);
 
 }} // namespace zx::netsnapshot
 
@@ -392,6 +395,8 @@ int HealthBase(const PClass *pType);
 int MissileNeedsAim(const AActor *pSelf, const FState *pState);
 // The shooter NetID the capture holds for a spawner missile, 0 for none.
 WORD EnterTarget(unsigned int id);
+// [Kaori-Chani] The generation that shooter's id held when the capture took it (B.11).
+BYTE EnterTargetGen(unsigned int id);
 // [Kaori-Chani] The velocity remainders the capture holds for a missile's enter, NULL for none.
 const SnapVelFrac* EnterVelFrac(unsigned int id);
 
@@ -622,6 +627,8 @@ void PropForget();
 bool PropsToTell(WORD netID, struct SnapProps & out);
 // The ids with a set to tell, which the per-client walk reads rather than every id.
 const WORD * PropsMarkedIds(unsigned int & count);
+// [Kaori-Chani] The ids the last capture found a new occupant on, which each client enters again.
+const WORD * ReusedIds(unsigned int & count);
 void PropStats(unsigned int & live, unsigned int & changes, unsigned int & overflow,
 	unsigned int & truncated, QWORD & walks, QWORD & steps, double & sweepMS, bool reset);
 // [Kaori-Chani] An id's user-variable words off its class's, read from the actor now and packed
@@ -633,6 +640,14 @@ void UserWordCaptureStats(unsigned int & largest, bool reset);
 // A teleport's two fogs, and whether the server took them: from MOTION a client's copy of
 // the thing is record-driven, so its own fogs would stand at a stale position.
 bool TeleportFogs(AActor *pThing, AActor **pFogs);
+
+// [Kaori-Chani] A move the server made in a tic, P_Teleport's or (`bScripted`) a script's, which
+// is sent unless it continues a series (ComputeTeleportSends).
+void NoteTeleport(AActor *pActor, bool bScripted);
+
+// [Kaori-Chani] An A_Warp or ACS Warp that moved an actor, noted as a script's move where it clears
+// the interpolation, the one warp stock draws as a jump.
+void NoteWarp(AActor *pCaller, AActor *pReference, int flags);
 
 // Whether a client's own MoveLocalPlayer and SetLocalPlayerJumpTics give way to
 // the local block (level 3), never for a spectator.

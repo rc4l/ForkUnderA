@@ -513,7 +513,10 @@ static void snapcl_ApplyFrame(SnapClientState& cl, const SnapPendingFrame& pf)
 			if ((rec.sentMask & SNAPGRP_FLOORCLIP) != 0)
 				bel.floorclip = rec.state.floorclip;
 			if ((rec.sentMask & SNAPGRP_TARGET) != 0)
+			{
 				bel.target = rec.state.target;
+				bel.targetGen = rec.state.targetGen;
+			}
 			if ((rec.sentMask & SNAPGRP_FADE) != 0)
 			{
 				bel.fadeKind = rec.state.fadeKind;
@@ -2199,6 +2202,22 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 		++g_rebaselines;
 	}
 
+	// [Kaori-Chani] An id the capture found a new occupant on is entered again where this client
+	// holds the old one, dated a frame back so this frame's enter, the new one's, folds it (B.11).
+	{
+		unsigned int reused = 0;
+		const WORD * const pReused = ReusedIds(reused);
+		for (unsigned int k = 0; k < reused; ++k)
+		{
+			const WORD id = pReused[k];
+			if (cl.present[id] == 0)
+				continue;
+			cl.leaving[id] = 1;
+			cl.leaveFrame[id] = frame - 1;
+			cl.propsTold[id] = 0;
+		}
+	}
+
 	// Compact the believed-id list once stale entries outnumber live ones.
 	if (cl.staleIds > cl.believedCount)
 	{
@@ -2409,9 +2428,10 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				continue;			// a free slot
 			if (gen == cl.propSentGen[slot])
 				continue;
-			// An entity this client does not hold yet gets its properties once a
-			// record has entered it, not before.
-			if ((cl.present == NULL) || (netID >= SNAP_MAXID) || (cl.present[netID] == 0))
+			// [Kaori-Chani] An entity this client does not hold yet, or has a leave or a new
+			// occupant's enter in flight for, gets its properties once a record has entered it.
+			if ((cl.present == NULL) || (netID >= SNAP_MAXID) || (cl.present[netID] == 0)
+				|| cl.leaving[netID])
 				continue;
 
 			// The set itself, past the guards: a slot this walk skips copies none of it.
@@ -2469,8 +2489,9 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 			}
 			++examined;
 			const WORD id = ids[(cl.propTellCursor + k) % marked];
+			// [Kaori-Chani] Nor while leaving, as the slots' walk, or it lands on the old occupant.
 			if ((cl.present == NULL) || (id == 0) || (id >= SNAP_MAXID)
-				|| (cl.present[id] == 0) || (cl.propsTold[id] != 0))
+				|| (cl.present[id] == 0) || (cl.propsTold[id] != 0) || cl.leaving[id])
 				continue;
 			SnapProps tell;
 			if (PropsToTell(id, tell) == false)
@@ -2674,6 +2695,15 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 			SnapEntityState detour = cur;
 			detour.qstate = detourQ;
 			QueueEvent(client, (WORD)cur.id, SNAPEV_DETOUR, detour, frame, gameTic, false);
+		}
+
+		// [Kaori-Chani] A teleport, to a client that already believes in the entity, as a branch.
+		if (view.valid && TeleportedThisTic(cur.id) && (cl.present[cur.id] != 0))
+		{
+			const double tdx = (double)PosToUnits(cur.qx) - (double)(view.x >> FRACBITS);
+			const double tdy = (double)PosToUnits(cur.qy) - (double)(view.y >> FRACBITS);
+			if ((int)sqrt(tdx * tdx + tdy * tdy) <= (int)fua_snap_cull_dist)
+				QueueEvent(client, (WORD)cur.id, SNAPEV_TELEPORT, cur, frame, gameTic, false);
 		}
 
 		DWORD mask;
@@ -3112,6 +3142,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				// would stop most records short.
 				const WORD classId = (mask & SNAPGRP_ENTER) ? cur.classId : 0;
 				const WORD targetId = (mask & SNAPGRP_ENTER) ? EnterTarget(cur.id) : 0;
+				const BYTE shooterGen = (mask & SNAPGRP_ENTER) ? EnterTargetGen(cur.id) : 0;
 				const SnapVelFrac* const pFrac = (mask & SNAPGRP_ENTER)
 					? EnterVelFrac(cur.id) : NULL;
 				if (emitBytes + SNAP_IDGAP_MAXBYTES
@@ -3170,7 +3201,8 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				// until emission order is fixed, so it is patched at layout.
 				SnapEmitRec er;
 				const unsigned int n = WriteRecordBody(er.bytes, ServerMapFrame(),
-					mask, classId, cur, &willHold, targetId, CapturedFlagWords(cur.id), pFrac);
+					mask, classId, cur, &willHold, targetId, CapturedFlagWords(cur.id), pFrac,
+					shooterGen);
 				er.id = cur.id;
 				er.kind = SNAPEMIT_ENTITY;
 				er.len = (WORD)n;

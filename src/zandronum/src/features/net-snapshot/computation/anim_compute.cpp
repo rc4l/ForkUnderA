@@ -104,6 +104,11 @@ bool zx::netsnapshot::ComputeMsSeedRuns(bool fresh, bool seededThisTic, int ageT
 		&& (bSpawnLands == false);
 }
 
+bool zx::netsnapshot::ComputeMsSeedDies(bool bNamesChain, bool bInChain, int ageTics)
+{
+	return bNamesChain && (bInChain == false) && (ageTics >= 0) && (ageTics <= SNAP_MS_SLACK);
+}
+
 bool zx::netsnapshot::ComputeMsSameRun(int clock, int recClock, int longest, int lap)
 {
 	if (longest < 0)

@@ -37,6 +37,9 @@ In order:
    class's (`QuantSize`), since a mirror never reads its hidden legacy copy's size. Every actor's
    floorclip is too (`QuantFloorClip`), since no mirror runs `P_HitWater` or the sinking actions.
    A monster's target is too, as a NetID kept through its death (`snap_MonsterTarget`).
+   An id whose generation in the id list moved while it stayed present holds a new occupant
+   (`ComputeOccupantChanged`): it is entered again, with what the capture kept for the old one
+   forgotten as a leave forgets it, and listed for each client's tracker (`ReusedIds`).
    Branch detection, the straightness
    tracker that sets the missile bits, the priority hints and the property capture run here, and the
    property sweep closes behind the pass.
@@ -276,6 +279,11 @@ Capture helpers the per-client pass and the client use:
   switchable's Active back to its loop, or ACS SetActorState into a state that does the same. The
   capture takes it by id, and the per-client pass sends it as a `SNAPEV_DETOUR` event, beside a
   branch event too, which names only the timed state the chain landed in (the netdetour scenario).
+- `NoteTeleport`, `NoteWarp`, `TeleportedThisTic`: a move the server made in a tic, `P_Teleport`'s
+  always and a script's (`P_MoveThing`, or a warp that clears the interpolation) unless it continues
+  a series (`ComputeTeleportSends`), and the capture's answer per id, which the per-client pass
+  sends as `SNAPEV_TELEPORT` to a client holding the entity inside the cull. `BranchReset` clears
+  them too.
 
 The detour's decisions (`computation/detour_compute.h`):
 - `ComputeDetourRuns`: whether a chain entered at a state passes one whose action a mirror runs
@@ -404,6 +412,9 @@ Mirror spawns (the client reads these too):
 - `HealthBase`: the health HEALTH is a difference from, `SpawnHealth`'s unfriendly branch from the
   class and the skill alone, so the client's mirror, whose flags and start health may differ from
   the server's actor, computes the same one.
+- `EnterTargetGen`: the generation the shooter's id held when the capture took it, which an enter
+  carries after the shooter (v46).
+- `ReusedIds`: the ids the last capture found a new occupant on.
 - `MissileNeedsAim`, `EnterTarget`: what a state's `A_CustomMissile` or `A_SpawnProjectile` needs a
   mirror to hold to spawn, by its aim mode and pointer (`ComputeAimNeed`: nothing, its target, a
   pointer the snapshot never carries, or unknown), and the shooter NetID the capture holds for a
@@ -785,7 +796,8 @@ Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this hea
   in the legacy mover commands and the sound sender each one's own sound moved to;
   `po_man.cpp`: `MoverServerStops` alone.
 - `p_linkedsectors.cpp`, `cl_main.cpp`: `TracePlaneWrite` on plane writes.
-- `p_teleport.cpp`: `TeleportFogs` for a teleport's pair.
+- `p_teleport.cpp`: `TeleportFogs` for a teleport's pair, and `NoteTeleport`, which `p_things.cpp`'s
+  `P_MoveThing` calls too; `p_acs.cpp`'s `Warp` and `thingdef_codeptr.cpp`'s `A_Warp`: `NoteWarp`.
 - `a_pickups.cpp`, `p_things.cpp`, `p_map.cpp`, `invasion.cpp`, `a_morph.cpp`, `a_bossbrain.cpp`,
   `a_dsparil.cpp`, `a_rebels.cpp`, `thingdef_codeptr.cpp`: `ClientEffect` for an effect the clients
   draw, and `CosmeticRouted` where a legacy command would describe a routed copy; `p_things.cpp`

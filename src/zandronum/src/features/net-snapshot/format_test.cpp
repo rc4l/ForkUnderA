@@ -889,7 +889,8 @@ TEST(SnapshotFormat, TheRecordSizeConstantsAgreeWithTheFrames)
 	for (unsigned int fi = 0; fi < 2; ++fi)
 	{
 		const unsigned int worst = SNAP_IDGAP_MAXBYTES
-			+ RecordMaskBytes((DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER)) + 2 + 2
+			+ RecordMaskBytes((DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER))
+			+ EnterHeadBytes(FORMATTEST_FRAMES[fi], true)
 			+ SNAP_ENTER_VELFRAC_BYTES + SNAP_ENTER_SPAWNAGE_BYTES + SNAP_RECORD_HEAD_BYTES
 			+ GroupBytes(FORMATTEST_FRAMES[fi], SNAPGRP_ALL);
 		EXPECT_LE(worst, (unsigned int)SNAP_MAX_RECORD_BYTES) << "frame " << fi;
@@ -901,24 +902,40 @@ TEST(SnapshotFormat, TheRecordSizeConstantsAgreeWithTheFrames)
 		(unsigned int)SNAP_MAX_EVENT_BYTES);
 }
 
-// [Kaori-Chani] An enter with a target: the bit, the field and the length.
-TEST(SnapshotFormat, AnEnterCarriesItsTargetInTwoMoreBytes)
+// [Kaori-Chani] An enter with a target: the bit, the field and the length, each id followed by its
+// generation from v46 and by none in a frame taken from v45.
+TEST(SnapshotFormat, AnEnterCarriesItsShooterAndEachGeneration)
 {
 	SnapEntityState z;
 	memset(&z, 0, sizeof(z));
+	z.generation = 9;
 	BYTE eb[SNAP_MAX_RECORD_BYTES];
 	const unsigned int plain = WriteRecordBody(eb, FORMATTEST_NARROW,
 		(DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER), 1234, z);
 	const unsigned int withT = WriteRecordBody(eb, FORMATTEST_NARROW,
-		(DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER), 1234, z, NULL, 77);
+		(DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER), 1234, z, NULL, 77, NULL, NULL, 5);
 	// [Kaori-Chani] Past every mask byte, FADE's third among them.
 	const unsigned int mb = RecordMaskBytes((DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER));
 	EXPECT_EQ(3u, mb);
 	const WORD cls = Read16(eb + mb);
-	EXPECT_EQ(plain + 2, withT);
+	EXPECT_EQ(plain + 3, withT);
+	EXPECT_EQ(withT, RecordBodyBytes(FORMATTEST_NARROW, (DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER), z,
+		77));
 	EXPECT_NE(0, cls & SNAP_CLASS_TARGET);
 	EXPECT_EQ(1234, cls & SNAP_CLASS_MASK);
-	EXPECT_EQ(77, Read16(eb + mb + 2));
+	EXPECT_EQ(9, eb[mb + 2]) << "the occupant's generation after its class";
+	EXPECT_EQ(77, Read16(eb + mb + 3));
+	EXPECT_EQ(5, eb[mb + 5]) << "the shooter's after its id";
+
+	SnapFrame v45 = FORMATTEST_NARROW;
+	FrameTakeVersion(v45, ZSNAP_VERSION_GEN - 1);
+	EXPECT_EQ(0u, (unsigned int)v45.genBytes);
+	const unsigned int old = WriteRecordBody(eb, v45, (DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER), 1234, z,
+		NULL, 77, NULL, NULL, 5);
+	EXPECT_EQ(withT - 3, old) << "the class's, the shooter's and the TARGET group's";
+	EXPECT_EQ(77, Read16(eb + mb + 2)) << "the shooter right after the class";
+	FrameTakeVersion(v45, ZSNAP_VERSION_GEN);
+	EXPECT_EQ((unsigned int)SNAP_GEN_BYTES, (unsigned int)v45.genBytes);
 }
 
 // [Kaori-Chani] The mask's second byte: an enter takes it and nothing else does, it reads back from
@@ -1015,9 +1032,9 @@ TEST(SnapshotFormat, AFadesAnchorIsItsOwnGroup)
 	const DWORD groups = (DWORD)(SNAPGRP_TARGET | SNAPGRP_FADE);
 	BYTE rec[SNAP_MAX_RECORD_BYTES];
 	const unsigned int n = WriteRecordBody(rec, f, groups, 0, b);
-	EXPECT_EQ(3u + (unsigned int)SNAP_GRPB_TARGET + (unsigned int)SNAP_GRPB_FADE, n);
+	EXPECT_EQ(3u + (unsigned int)SNAP_GRPB_TARGET + f.genBytes + (unsigned int)SNAP_GRPB_FADE, n);
 	EXPECT_EQ(n, RecordBodyBytes(f, groups, b, 0));
-	EXPECT_EQ((BYTE)(2 | (0 << 4)), rec[5]) << "the kind, and the direction plus one";
+	EXPECT_EQ((BYTE)(2 | (0 << 4)), rec[5 + f.genBytes]) << "the kind, and the direction plus one";
 	DWORD mask = 0;
 	ASSERT_EQ(2, ReadRecordMask(rec[0], rec + 1, n - 1, ZSNAP_VERSION, mask));
 	EXPECT_EQ(groups, mask);
@@ -1301,7 +1318,7 @@ TEST(SnapshotFormat, AnEnterOverAStaleTidHoldsZeroOnBothSides)
 	unsigned int at = 1 + (unsigned int)ext;
 	SnapEntityState st = stale;
 	StartEnter(st, cur.id, (WORD)(Read16(rec + at) & SNAP_CLASS_MASK));
-	at += 2;
+	at += EnterHeadBytes(f, false);
 	const WORD groups = (WORD)(got & SNAPGRP_GROUPMASK);
 	unsigned int need = 0;
 	ASSERT_TRUE(GroupBytesRead(f, groups, rec + at, n - at, need));
@@ -1317,7 +1334,7 @@ TEST(SnapshotFormat, AnEnterOverAStaleTidHoldsZeroOnBothSides)
 	ASSERT_EQ(1, ReadRecordMask(rec[0], rec + 1, m - 1, ZSNAP_VERSION, got));
 	st = stale;
 	StartEnter(st, cur.id, cur.classId);
-	ReadGroups(rec + 4, f, st, (WORD)(got & SNAPGRP_GROUPMASK));
+	ReadGroups(rec + 2 + EnterHeadBytes(f, false), f, st, (WORD)(got & SNAPGRP_GROUPMASK));
 	EXPECT_EQ(55, st.tid) << "a tagged enter carries its own";
 }
 
@@ -1359,7 +1376,7 @@ TEST(SnapshotFormat, AnEnterLeavingHealthOutHoldsZeroOnBothSides)
 	unsigned int at = 1 + (unsigned int)ext;
 	SnapEntityState st = stale;
 	StartEnter(st, cur.id, (WORD)(Read16(rec + at) & SNAP_CLASS_MASK));
-	at += 2;
+	at += EnterHeadBytes(f, false);
 	const WORD groups = (WORD)(got & SNAPGRP_GROUPMASK);
 	unsigned int need = 0;
 	ASSERT_TRUE(GroupBytesRead(f, groups, rec + at, n - at, need));
@@ -1538,11 +1555,12 @@ TEST(SnapshotFormat, AnEnterOverStaleFlagsHoldsZeroOnBothSides)
 	ASSERT_EQ(1, ReadRecordMask(rec[0], rec + 1, n - 1, ZSNAP_VERSION, got));
 	SnapEntityState st = stale;
 	StartEnter(st, flagged.id, flagged.classId);
+	const unsigned int at = 2 + EnterHeadBytes(f, false);
 	unsigned int need = 0;
-	ASSERT_TRUE(GroupBytesRead(f, (WORD)(got & SNAPGRP_GROUPMASK), rec + 4, n - 4, need));
-	EXPECT_EQ(n - 4, need);
+	ASSERT_TRUE(GroupBytesRead(f, (WORD)(got & SNAPGRP_GROUPMASK), rec + at, n - at, need));
+	EXPECT_EQ(n - at, need);
 	SnapFlagWords back;
-	ReadGroups(rec + 4, f, st, (WORD)(got & SNAPGRP_GROUPMASK), &back);
+	ReadGroups(rec + at, f, st, (WORD)(got & SNAPGRP_GROUPMASK), &back);
 	EXPECT_EQ(flagged.flagDigest, st.flagDigest);
 	const BYTE sent = (BYTE)((st.misc & SNAP_MISC_CHECKSUM) >> SNAP_MISC_CHECKSUM_SHIFT);
 	EXPECT_EQ(StateChecksum(st), sent) << "the client holds what the server stamped";
@@ -1820,32 +1838,35 @@ TEST(SnapshotFormat, AnUpdateCarryingOnlyATargetRoundTripsAfterTheFloorClip)
 	SnapEntityState e;
 	memset(&e, 0, sizeof(e));
 	e.target = 0xBEEF;
+	e.targetGen = 0x21;
 	BYTE rec[SNAP_MAX_RECORD_BYTES];
 	unsigned int n = WriteRecordBody(rec, f, SNAPGRP_TARGET, 0, e);
-	EXPECT_EQ(2u + 2u, n);
+	EXPECT_EQ(2u + 2u + 1u, n);
 	EXPECT_EQ((BYTE)SNAPGRP_EXT, rec[0]);
 	EXPECT_EQ((BYTE)0x80, rec[1]) << "bit 7";
 	EXPECT_EQ((WORD)0xBEEF, Read16(rec + 2));
+	EXPECT_EQ((BYTE)0x21, rec[4]) << "its generation after it";
 	EXPECT_EQ(n, RecordBodyBytes(f, SNAPGRP_TARGET, e, 0));
 	DWORD mask = 0;
 	ASSERT_EQ(1, ReadRecordMask(rec[0], rec + 1, n - 1, ZSNAP_VERSION, mask));
 	EXPECT_EQ((WORD)SNAPGRP_TARGET, (WORD)(mask & SNAPGRP_GROUPMASK));
-	EXPECT_EQ((unsigned int)SNAP_GRPB_TARGET, GroupBytes(f, SNAPGRP_TARGET));
+	EXPECT_EQ((unsigned int)SNAP_GRPB_TARGET + SNAP_GEN_BYTES, GroupBytes(f, SNAPGRP_TARGET));
 	SnapEntityState back;
 	memset(&back, 0x5A, sizeof(back));
 	SnapEntityState want;
 	memcpy(&want, &back, sizeof(want));
 	ReadGroups(rec + 2, f, back, SNAPGRP_TARGET);
 	want.target = 0xBEEF;
+	want.targetGen = 0x21;
 	EXPECT_EQ(0, memcmp(&want, &back, sizeof(back))) << "only the target moved";
 
 	e.floorclip = -200;
 	const WORD groups = (WORD)(SNAPGRP_FLOORCLIP | SNAPGRP_TARGET);
 	n = WriteRecordBody(rec, f, groups, 0, e);
-	EXPECT_EQ(2u + 2u + 2u, n);
+	EXPECT_EQ(2u + 2u + 2u + 1u, n);
 	EXPECT_EQ((BYTE)0x90, rec[1]) << "bits 4 and 7";
-	EXPECT_EQ((WORD)0xBEEF, Read16(rec + n - 2)) << "the last two bytes";
-	EXPECT_EQ((WORD)(SWORD)-200, Read16(rec + n - 4)) << "the floorclip before it";
+	EXPECT_EQ((WORD)0xBEEF, Read16(rec + n - 3)) << "the target and its generation last";
+	EXPECT_EQ((WORD)(SWORD)-200, Read16(rec + n - 5)) << "the floorclip before it";
 	unsigned int need = 0;
 	ASSERT_TRUE(GroupBytesRead(f, groups, rec + 2, n - 2, need));
 	EXPECT_EQ(n - 2, need);
@@ -1856,6 +1877,7 @@ TEST(SnapshotFormat, AnUpdateCarryingOnlyATargetRoundTripsAfterTheFloorClip)
 	ReadGroups(rec + 2, f, back, groups);
 	EXPECT_EQ(-200, back.floorclip);
 	EXPECT_EQ(0xBEEF, back.target);
+	EXPECT_EQ(0x21, back.targetGen);
 }
 
 // [Kaori-Chani] TARGET is a group like TID: DiffMask flags it, an enter carries it only when set, a
@@ -1962,17 +1984,17 @@ TEST(SnapshotFormat, AnEntersVelocityRemaindersFollowItsShooter)
 	const DWORD mask = (DWORD)(SNAPGRP_ENTER | SNAPGRP_VELMISC);
 	BYTE rec[SNAP_MAX_RECORD_BYTES];
 	const unsigned int n = WriteRecordBody(rec, f, mask, 7, e, NULL, 42, NULL, &frac);
-	EXPECT_EQ(3u + 2u + 2u + 6u + (unsigned int)SNAP_GRPB_VELMISC, n);
+	EXPECT_EQ(3u + 3u + 3u + 6u + (unsigned int)SNAP_GRPB_VELMISC, n);
 	EXPECT_EQ((BYTE)0x41, rec[1]) << "EXT2's bit 6 with ENTER's bit 0";
 	EXPECT_EQ((BYTE)0x01, rec[2]) << "EXACTVEL, the third byte's bit 0";
-	EXPECT_EQ((WORD)42, Read16(rec + 5)) << "the shooter first";
+	EXPECT_EQ((WORD)42, Read16(rec + 6)) << "the shooter first, past the class's generation";
 	SnapVelFrac back;
-	ASSERT_TRUE(ReadVelFrac(rec + 7, n - 7, back));
+	ASSERT_TRUE(ReadVelFrac(rec + 9, n - 9, back));
 	EXPECT_EQ(-8192, back.v[0]);
 	EXPECT_EQ(0, back.v[1]);
 	EXPECT_EQ(300, back.v[2]);
-	EXPECT_FALSE(ReadVelFrac(rec + 7, 5, back)) << "one byte short";
-	EXPECT_EQ((WORD)6, Read16(rec + 13)) << "VELMISC where the remainders end";
+	EXPECT_FALSE(ReadVelFrac(rec + 9, 5, back)) << "one byte short";
+	EXPECT_EQ((WORD)6, Read16(rec + 15)) << "VELMISC where the remainders end";
 
 	DWORD got = 0;
 	ASSERT_EQ(2, ReadRecordMask(rec[0], rec + 1, n - 1, ZSNAP_VERSION, got));
@@ -2099,6 +2121,37 @@ TEST(SnapshotFormat, ADetourEventRoundTripsBehindItsLengthByte)
 	EXPECT_EQ(e.qstate, qstate);
 	for (unsigned int len = 0; len < SNAP_EVBYTES_DETOUR - 1; ++len)
 		EXPECT_FALSE(ReadDetour(body + 1, len, tic, qstate)) << "read " << len << " bytes";
+}
+
+// [Kaori-Chani] A teleport writes its length byte and tic, is handed over as a known
+// self-describing type, and a short payload reads false.
+TEST(SnapshotFormat, ATeleportEventRoundTripsBehindItsLengthByte)
+{
+	const BYTE canary = 0xAA;
+	BYTE buf[SNAP_MAX_EVENT_BYTES + 8];
+	memset(buf, canary, sizeof(buf));
+
+	SnapEntityState e;
+	memset(&e, 0, sizeof(e));
+	const unsigned int n = WriteEventBody(buf, FORMATTEST_NARROW, SNAPEV_TELEPORT, e, 0xBEEF);
+	EXPECT_EQ(SNAP_EVENT_MASK_BYTES + SNAP_EVBYTES_TELEPORT, n);
+	for (unsigned int i = n; i < (unsigned int)sizeof(buf); ++i)
+		ASSERT_EQ(canary, buf[i]) << "byte " << i << " past the reported length " << n;
+	EXPECT_EQ(SNAPGRP_EVENT | SNAPEV_TELEPORT, (int)buf[0]);
+
+	const BYTE* body = buf + SNAP_EVENT_MASK_BYTES;
+	unsigned int recBytes = 0;
+	bool bSkip = true;
+	EXPECT_EQ(SNAPEVLEN_OK, EventRecordBytes(FORMATTEST_NARROW, SNAPEV_TELEPORT, body,
+		SNAP_EVBYTES_TELEPORT, recBytes, bSkip));
+	EXPECT_EQ((unsigned int)SNAP_EVBYTES_TELEPORT, recBytes);
+	EXPECT_FALSE(bSkip) << "a known self-describing type is handed over";
+
+	WORD tic = 0;
+	ASSERT_TRUE(ReadTeleport(body + 1, body[0], tic));
+	EXPECT_EQ((WORD)0xBEEF, tic);
+	for (unsigned int len = 0; len < SNAP_EVBYTES_TELEPORT - 1; ++len)
+		EXPECT_FALSE(ReadTeleport(body + 1, len, tic)) << "read " << len << " bytes";
 }
 
 // [Kaori-Chani] Both forms, a gap of each width, and the backwards step of the unsorted prefix,
@@ -3982,11 +4035,11 @@ TEST(SnapshotFormat, AnEntersSpawnAgeFollowsItsRemainders)
 	const DWORD mask = (DWORD)(SNAPGRP_ENTER | SNAPGRP_VELMISC);
 	BYTE rec[SNAP_MAX_RECORD_BYTES];
 	const unsigned int n = WriteRecordBody(rec, f, mask, 7, e, NULL, 0, NULL, &frac);
-	EXPECT_EQ(3u + 2u + 6u + 1u + (unsigned int)SNAP_GRPB_VELMISC, n);
+	EXPECT_EQ(3u + 3u + 6u + 1u + (unsigned int)SNAP_GRPB_VELMISC, n);
 	EXPECT_EQ(n, RecordBodyBytes(f, mask, e, 0, &frac));
 	EXPECT_EQ((BYTE)0x05, rec[2]) << "EXACTVEL and SPAWNAGE";
-	EXPECT_EQ((BYTE)9, rec[11]) << "after the remainders";
-	EXPECT_EQ((WORD)6, Read16(rec + 12)) << "VELMISC where the age ends";
+	EXPECT_EQ((BYTE)9, rec[12]) << "after the remainders";
+	EXPECT_EQ((WORD)6, Read16(rec + 13)) << "VELMISC where the age ends";
 	DWORD got = 0;
 	ASSERT_EQ(2, ReadRecordMask(rec[0], rec + 1, n - 1, ZSNAP_VERSION, got));
 	EXPECT_EQ(mask | SNAPGRP_EXACTVEL | SNAPGRP_SPAWNAGE, got);

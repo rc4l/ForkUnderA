@@ -40,6 +40,7 @@ struct SnapSmooth
 	unsigned int	ms;				// last frame's render time
 	int				serverTic;
 	BYTE			eventSeq;
+	int				teleportTic;	// [Kaori-Chani] the last teleport it landed
 	bool			extrap;			// last frame's target was extrapolated
 	bool			extrapFam;		// smoothed as extrapolated: is, or was and still settling
 	bool			haveRate;		// rx measured since the last fold
@@ -61,6 +62,11 @@ struct SnapSmoothIn
 	BYTE			kind;
 	// For the census only: ages dated by the clock model rather than by arrival.
 	bool			dated;
+	// [Kaori-Chani] The last teleport told, whether the target reached it, and whether its step
+	// crossed it (SnapGhostPose).
+	int				teleportTic;
+	bool			teleported;
+	bool			teleportStep;
 };
 
 // An extrapolated ghost's kind, body, ballistic or turning, only a ballistic
@@ -148,6 +154,12 @@ bool ComputeSmoothCellText(const SnapSmoothStats & st, unsigned int kind,
 // Units a tic of the record gap past which a step is drawn as it lands.
 #define SNAP_SLIDE_SNAP_UNITS	32
 
+// [Kaori-Chani] The tics a left mirror waits past its render delay for its smoothing to land, the
+// most render delay it waits through, and the offset under which it has.
+#define SNAP_LEAVE_HOLD_TICS	4
+#define SNAP_LEAVE_DELAY_TICS	35
+#define SNAP_LEAVE_LANDED_UNITS	0.0625
+
 namespace zx { namespace netsnapshot {
 
 // Whether the renderer, not the mirror, interpolates a ghost this frame, read
@@ -155,6 +167,15 @@ namespace zx { namespace netsnapshot {
 // a threshold of 0), not smoothed as extrapolated, and not a walking step to
 // draw raw: bRawWalk names a monster under nomonsterinterpolation, whose steps
 // stock's P_Move draws raw only when it walks, so only with no wire velocity.
+// [Kaori-Chani] Whether a left mirror stands where it goes: its render time at its last position
+// and its offset under SNAP_LEAVE_LANDED_UNITS.
+bool ComputeLeaveLanded(unsigned int posAheadMS, double owedUnits);
+
+// [Kaori-Chani] Whether a left mirror waits: one not yet held until landed, one held until it drew
+// a frame landed or its render delay at the leave (capped) and SNAP_LEAVE_HOLD_TICS pass.
+bool ComputeLeaveHolds(bool bHeld, unsigned int posAheadMS, double owedUnits, unsigned int heldMS,
+	unsigned int delayMS, int ticRate, unsigned int landedFrames);
+
 bool ComputeSmoothSlides(const SnapSmooth & s, const SnapSmoothIn & pose,
 	const SnapSmoothCfg & cfg, bool bRawWalk);
 

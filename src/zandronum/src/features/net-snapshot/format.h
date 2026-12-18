@@ -50,6 +50,9 @@
 #define SNAP_FRAME_MARGIN_XY	2048	// units added around the extent across
 #define SNAP_FRAME_MARGIN_Z		1024	// ... and in z
 
+// [Kaori-Chani] An occupant's generation, one byte after the net id it qualifies (v46).
+#define SNAP_GEN_BYTES	1
+
 struct SnapFrame
 {
 	int				origin[3];		// whole units, so a field's rounding commutes with it
@@ -57,6 +60,9 @@ struct SnapFrame
 	// [Kaori-Chani] A mover record's sector index, SNAPMV_INDEX_NARROW or _WIDE: taken per
 	// map as the widths above are, and carried the same way, in SnapJoin and the files.
 	BYTE			indexBytes;
+	// [Kaori-Chani] The bytes a generation takes after a net id, SNAP_GEN_BYTES from v46 and none
+	// before, taken from the stream's version (FrameTakeVersion).
+	BYTE			genBytes;
 	unsigned int*	pClamped;		// bumped per value clamped into the frame; NULL counts nothing
 };
 
@@ -77,6 +83,7 @@ inline SnapFrame FrameNarrow()
 		f.width[k] = SNAP_FRAME_NARROW;
 	}
 	f.indexBytes = SNAPMV_INDEX_NARROW;
+	f.genBytes = SNAP_GEN_BYTES;
 	f.pClamped = NULL;
 	return f;
 }
@@ -501,6 +508,9 @@ enum
 	// [Doruk-Aksoy] A zero-tic detour no record shows: the tic and the state a SetState from outside
 	// the actor's tick entered, whose chain the mirror walks for its spawners (NoteDetour).
 	SNAPEV_DETOUR = SNAPEV_SELFDESC | 2,
+	// [Kaori-Chani] A move the server made in a tic, its tic after the length byte, which a mirror
+	// draws as a jump rather than smoothing across (TeleportedThisTic).
+	SNAPEV_TELEPORT = SNAPEV_SELFDESC | 3,
 
 	SNAPEV_MAX = 31
 };
@@ -530,6 +540,7 @@ typedef char snap_assert_selfdesc_range[
 #define SNAP_EVBYTES_BRANCHHEAD	15	// [Kaori-Chani] And the head's qstate and age, last (v45).
 #define SNAP_EVBYTES_PSPRITE	8	// weapon class 2 + 2 x (qstate 2 + qtics 1)
 #define SNAP_EVBYTES_DETOUR	5	// [Doruk-Aksoy] length 1 + tic 2 + qstate 2
+#define SNAP_EVBYTES_TELEPORT	3	// [Kaori-Chani] length 1 + tic 2
 #define SNAP_EVBYTES_LOCAL	31	// flags 1 + clientTic 4 + x/y/z 12 + vel 12 + jumpTics 2
 #define SNAP_EVBYTES_WIDE_EXTRA	3	// both positioned types: one byte an axis
 
@@ -567,7 +578,7 @@ typedef char snap_assert_selfdesc_range[
 #define SNAP_PROPS_USERVARS_MAX	8
 #define SNAP_EVBYTES_PROPS	( 3 + 1 + 4 + 2 + 1 + SNAP_PROPS_MATNAME_MAX \
 	+ 1 + 8 * 4 * 4 + 1 + 5 * 4 + 3 + 2 + 1 + 2 + 5 + 8 + 6 + 4 + 1 + 1 \
-	+ 1 + 1 + SNAP_PROPS_SPECIES_MAX + 2 \
+	+ 1 + 1 + SNAP_PROPS_SPECIES_MAX + 2 + SNAP_GEN_BYTES \
 	+ 1 + SNAP_PROPS_LIGHTS_MAX * (2 + 2 * SNAP_PROPS_LIGHTNAME_MAX) \
 	+ 4 + 1 + SNAP_PROPS_TAG_MAX + 2 * SNAP_PROPS_VISIBLE_ANGLES \
 	+ 1 + 1 + 4 * SNAP_PROPS_MEMBER_COUNT + 2 + 2 )
@@ -597,7 +608,8 @@ typedef char snap_assert_evbytes_max[
 	&& (SNAP_EVBYTES_LOCAL + SNAP_EVBYTES_WIDE_EXTRA <= SNAP_EVBYTES_MAX)
 	&& (SNAP_EVBYTES_MOVER <= SNAP_EVBYTES_MAX)
 	&& (SNAP_EVBYTES_PROPS <= SNAP_EVBYTES_MAX)
-	&& (SNAP_EVBYTES_DETOUR <= SNAP_EVBYTES_MAX)) ? 1 : -1];
+	&& (SNAP_EVBYTES_DETOUR <= SNAP_EVBYTES_MAX)
+	&& (SNAP_EVBYTES_TELEPORT <= SNAP_EVBYTES_MAX)) ? 1 : -1];
 
 namespace zx { namespace netsnapshot {
 
@@ -616,6 +628,7 @@ inline bool EventSelfDescKnown(BYTE type)
 	case SNAPEV_MOVER:	return true;
 	case SNAPEV_PROPS:	return true;
 	case SNAPEV_DETOUR:	return true;
+	case SNAPEV_TELEPORT:	return true;
 	default:			return false;
 	}
 }
@@ -744,7 +757,8 @@ typedef char snap_assert_tid_form[((SNAP_GRPB_TID_NARROW == SNAP_GRPB_HEALTH_NAR
 #define SNAP_SIZE_MAX			32767
 // [Kaori-Chani] FLOORCLIP, after SIZE: the floorclip as a signed 16-bit count of sixteenths.
 #define SNAP_GRPB_FLOORCLIP		2
-// [Kaori-Chani] TARGET, after FLOORCLIP: a monster's target's net id, 0 for none.
+// [Kaori-Chani] TARGET, after FLOORCLIP: a monster's target's net id, 0 for none, its generation
+// after it from v46 (the frame's genBytes).
 #define SNAP_GRPB_TARGET		2
 // [Kaori-Chani] FADE, after TARGET: the kind and the direction plus one in a byte, then the
 // anchor's server gametic and its exact 16.16 alpha, each in 4 bytes.
@@ -789,7 +803,7 @@ inline unsigned int GroupBytes(const SnapFrame& f, DWORD mask)
 	if (mask & SNAPGRP_FLAGS)	n += SNAP_GRPB_FLAGS;
 	if (mask & SNAPGRP_SIZE)	n += SNAP_GRPB_SIZE;
 	if (mask & SNAPGRP_FLOORCLIP)	n += SNAP_GRPB_FLOORCLIP;
-	if (mask & SNAPGRP_TARGET)	n += SNAP_GRPB_TARGET;
+	if (mask & SNAPGRP_TARGET)	n += SNAP_GRPB_TARGET + f.genBytes;
 	if (mask & SNAPGRP_FADE)	n += SNAP_GRPB_FADE;
 	return n;
 }
@@ -846,6 +860,10 @@ struct SnapEntityState
 
 	// [Kaori-Chani] A monster's target's net id, 0 for none and for every other actor.
 	WORD	target;
+	// [Kaori-Chani] The occupant's generation, which an enter carries, and its target's, a change
+	// with the target; 0 where a stream carries none, and neither hashed (v46).
+	BYTE	generation;
+	BYTE	targetGen;
 
 	// [Kaori-Chani] A pulse's or stealth fade's anchor (fade_compute.h's SnapFade), all 0 for none.
 	BYTE		fadeKind;
@@ -1114,7 +1132,7 @@ inline DWORD DiffMask(const SnapEntityState& a, const SnapEntityState& b)
 	if (a.flagMask != b.flagMask || a.flagDigest != b.flagDigest)	mask |= SNAPGRP_FLAGS;
 	if (a.sizeR != b.sizeR || a.sizeH != b.sizeH)				mask |= SNAPGRP_SIZE;
 	if (a.floorclip != b.floorclip)								mask |= SNAPGRP_FLOORCLIP;
-	if (a.target != b.target)									mask |= SNAPGRP_TARGET;
+	if ((a.target != b.target) || (a.targetGen != b.targetGen))	mask |= SNAPGRP_TARGET;
 	if ((a.fadeKind != b.fadeKind) || (a.fadeDir != b.fadeDir) || (a.fadeTic != b.fadeTic)
 		|| (a.fadeAlpha != b.fadeAlpha))						mask |= SNAPGRP_FADE;
 	return mask;
@@ -1159,13 +1177,13 @@ inline void StartEnter(SnapEntityState& held, WORD id, WORD classId)
 // One implementation of the record layout for every producer and consumer:
 // the server's capture pass, the client's decoder and the offline drivers.
 
-// The worst narrow-frame record: id 3, mask 3 (an enter's third byte), classId 2, target 2,
-// the velocity remainders 6, the spawn age 1, the head 3, and the groups 109 (POS 4, POSZ 2,
-// ANG 3, VELMISC 9, APPEAR 4, RENDER 4, HEALTH 4, TID 4, FLAGS 58, SIZE 4, FLOORCLIP 2,
-// TARGET 2, FADE 9).
-#define SNAP_MAX_RECORD_BYTES_NARROW	129
+// The worst narrow-frame record: id 3, mask 3 (an enter's third byte), classId 2 and its
+// generation 1, target 3, the velocity remainders 6, the spawn age 1, the head 3, and the groups
+// 110 (POS 4, POSZ 2, ANG 3, VELMISC 9, APPEAR 4, RENDER 4, HEALTH 4, TID 4, FLAGS 58, SIZE 4,
+// FLOORCLIP 2, TARGET 3, FADE 9).
+#define SNAP_MAX_RECORD_BYTES_NARROW	132
 typedef char snap_assert_max_record[
-	(SNAP_MAX_RECORD_BYTES_NARROW == (SNAP_IDGAP_MAXBYTES + 3 + 2 + 2 + 6 + 1 + 3 + 109)) ? 1
+	(SNAP_MAX_RECORD_BYTES_NARROW == (SNAP_IDGAP_MAXBYTES + 3 + 3 + 3 + 6 + 1 + 3 + 110)) ? 1
 	: -1];
 typedef char snap_assert_max_flags[((SNAP_GRPB_FLAGS == 58) && (SNAP_GRPB_SIZE == 4)
 	&& (SNAP_GRPB_FLOORCLIP == 2) && (SNAP_GRPB_TARGET == 2) && (SNAP_GRPB_FADE == 9)) ? 1 : -1];
@@ -1191,6 +1209,15 @@ inline unsigned int RecordBytesMax(const SnapFrame& f)
 // read from the record, never the class, and every reader masks it off.
 #define SNAP_CLASS_TARGET	0x8000
 #define SNAP_CLASS_MASK		0x7FFF
+
+namespace zx { namespace netsnapshot {
+// [Kaori-Chani] An enter's classId and shooter, each followed by its generation from v46 (the
+// frame's genBytes).
+inline unsigned int EnterHeadBytes(const SnapFrame& f, bool bTarget)
+{
+	return 2u + f.genBytes + (bTarget ? (2u + f.genBytes) : 0u);
+}
+}} // namespace zx::netsnapshot
 
 // [Kaori-Chani] A missile's velocity remainders below VELMISC's steps (QuantVelFrac), x, y and z,
 // which an enter at level 3 carries after its shooter so the mirror holds the exact velocity.
@@ -1564,7 +1591,7 @@ inline unsigned int GroupBytesFor(const SnapFrame& f, DWORD mask,
 	if (mask & SNAPGRP_FLOORCLIP)
 		n += SNAP_GRPB_FLOORCLIP;
 	if (mask & SNAPGRP_TARGET)
-		n += SNAP_GRPB_TARGET;
+		n += SNAP_GRPB_TARGET + f.genBytes;
 	if (mask & SNAPGRP_FADE)
 		n += SNAP_GRPB_FADE;
 	return n;
@@ -1609,7 +1636,7 @@ inline bool GroupBytesRead(const SnapFrame& f, DWORD mask, const BYTE* p,
 	if (mask & SNAPGRP_FLOORCLIP)
 		total += SNAP_GRPB_FLOORCLIP;
 	if (mask & SNAPGRP_TARGET)
-		total += SNAP_GRPB_TARGET;
+		total += SNAP_GRPB_TARGET + f.genBytes;
 	if (mask & SNAPGRP_FADE)
 		total += SNAP_GRPB_FADE;
 	if (total > avail)
@@ -1698,6 +1725,8 @@ inline unsigned int WriteGroups(BYTE* p, const SnapFrame& f,
 	if (mask & SNAPGRP_TARGET)
 	{
 		Put16(p + n, e.target); n += 2;
+		if (f.genBytes != 0)
+			p[n++] = e.targetGen;
 	}
 	// [Kaori-Chani] The kind in the low nibble and the direction plus one in the high.
 	if (mask & SNAPGRP_FADE)
@@ -1812,6 +1841,7 @@ inline void ReadGroups(const BYTE* p, const SnapFrame& f, SnapEntityState& st,
 	if (mask & SNAPGRP_TARGET)
 	{
 		st.target = Read16(p); p += 2;
+		st.targetGen = (f.genBytes != 0) ? *p++ : (BYTE)0;
 	}
 	if (mask & SNAPGRP_FADE)
 		ReadFadeGroup(p, st);
@@ -1877,6 +1907,12 @@ inline unsigned int WriteEventBody(BYTE* p, const SnapFrame& f, BYTE type,
 		Put16(p + n, (WORD)tic);	n += 2;
 		Put16(p + n, e.qstate);	n += 2;
 	}
+	else if ((type & SNAPEV_TYPEMASK) == SNAPEV_TELEPORT)
+	{
+		// [Kaori-Chani] Self-describing: the length byte counts the tic after it.
+		p[n++] = (BYTE)(SNAP_EVBYTES_TELEPORT - 1);
+		Put16(p + n, (WORD)tic);	n += 2;
+	}
 	return n;
 }
 
@@ -1887,6 +1923,15 @@ inline bool ReadDetour(const BYTE* p, unsigned int len, WORD& tic, WORD& qstate)
 		return false;
 	tic = Read16(p);
 	qstate = Read16(p + 2);
+	return true;
+}
+
+// [Kaori-Chani] A teleport's body, the length byte behind the caller: its tic, false when short.
+inline bool ReadTeleport(const BYTE* p, unsigned int len, WORD& tic)
+{
+	if (len < SNAP_EVBYTES_TELEPORT - 1)
+		return false;
+	tic = Read16(p);
 	return true;
 }
 
@@ -1964,11 +2009,13 @@ inline void ReadPSprite(const BYTE* p, SnapPSpriteState& s)
 
 #define SNAP_PROPS3_SPECIES	0x01	// [Kaori-Chani] a species off the class's, its length first
 #define SNAP_PROPS3_SHOOTER	0x02	// [Kaori-Chani] a shooter off its enter's, a net id
+// [Kaori-Chani] The shooter's generation after its id, set by the writer alone with SHOOTER (v46).
+#define SNAP_PROPS3_SHOOTERGEN	0x40
 #define SNAP_PROPS3_LIGHTS	0x04	// [Kaori-Chani] the attached lights, their count first
 #define SNAP_PROPS3_THRUBITS	0x08	// [Kaori-Chani] ThruBits off the class's, four bytes
 #define SNAP_PROPS3_TAG	0x10	// [Kaori-Chani] a name tag off the class's, 0 long for none
 #define SNAP_PROPS3_VISIBLE	0x20	// [Kaori-Chani] the visible rotation off the class's
-// [Kaori-Chani] The third byte's flags this build writes; 0x40 is free.
+// [Kaori-Chani] The third byte's flags a caller sets, SHOOTERGEN being the writer's.
 #define SNAP_PROPS3_KNOWN	0x3F
 // [Kaori-Chani] A fourth flags byte after the third byte's fields, set by the writer alone.
 #define SNAP_PROPS3_MORE	0x80
@@ -2044,6 +2091,7 @@ struct SnapProps
 	BYTE	speciesLen;			// [Kaori-Chani] the species name, at most SNAP_PROPS_SPECIES_MAX
 	char	species[SNAP_PROPS_SPECIES_MAX + 1];
 	WORD	shooter;			// [Kaori-Chani] the shooter's net id, never 0 under the flag
+	BYTE	shooterGen;			// [Kaori-Chani] and its generation, 0 where a set carries none
 	BYTE	lightCount;			// [Kaori-Chani] at most SNAP_PROPS_LIGHTS_MAX, in its order
 	SnapPropsLight	lights[SNAP_PROPS_LIGHTS_MAX];
 	DWORD	thruBits;			// [Kaori-Chani] the ThruBits groups
@@ -2216,7 +2264,7 @@ inline DWORD PropsMoved(const SnapProps& a, const SnapProps& b)
 		m |= (WORD)(SNAP_PROPS2_FRIEND << 8);
 	if ((a.speciesLen != b.speciesLen) || (memcmp(a.species, b.species, a.speciesLen) != 0))
 		m |= (DWORD)SNAP_PROPS3_SPECIES << 16;
-	if (a.shooter != b.shooter)
+	if ((a.shooter != b.shooter) || (a.shooterGen != b.shooterGen))
 		m |= (DWORD)SNAP_PROPS3_SHOOTER << 16;
 	if (a.lightCount != b.lightCount)
 		m |= (DWORD)SNAP_PROPS3_LIGHTS << 16;
@@ -2276,6 +2324,7 @@ inline unsigned int WritePropsBody(BYTE* p, const SnapProps& s, const SnapUserWo
 	// [Kaori-Chani] Each MORE is the writer's own: set exactly when a later byte's flag is.
 	const BYTE flags4 = (BYTE)(s.flags4 & SNAP_PROPS4_KNOWN);
 	const BYTE flags3 = (BYTE)((s.flags3 & SNAP_PROPS3_KNOWN)
+		| (((s.flags3 & SNAP_PROPS3_SHOOTER) != 0) ? SNAP_PROPS3_SHOOTERGEN : 0)
 		| ((flags4 != 0) ? SNAP_PROPS3_MORE : 0));
 	const BYTE flags2 = (BYTE)((s.flags2 & SNAP_PROPS2_KNOWN)
 		| ((flags3 != 0) ? SNAP_PROPS2_MORE : 0));
@@ -2385,6 +2434,7 @@ inline unsigned int WritePropsBody(BYTE* p, const SnapProps& s, const SnapUserWo
 		if (flags3 & SNAP_PROPS3_SHOOTER)
 		{
 			Put16(p + n, s.shooter);	n += 2;
+			p[n++] = s.shooterGen;
 		}
 		if (flags3 & SNAP_PROPS3_LIGHTS)
 		{
@@ -2670,6 +2720,14 @@ inline bool ReadProps(const BYTE* p, unsigned int len, SnapProps& s, SnapUserWor
 				return false;
 			s.shooter = Read16(p + n);	n += 2;
 		}
+		// [Kaori-Chani] The writer's own bit, so the set reads back as it was handed over.
+		if (s.flags3 & SNAP_PROPS3_SHOOTERGEN)
+		{
+			if (((s.flags3 & SNAP_PROPS3_SHOOTER) == 0) || ((n + 1) > len))
+				return false;
+			s.shooterGen = p[n++];
+			s.flags3 &= (BYTE)~SNAP_PROPS3_SHOOTERGEN;
+		}
 		if (s.flags3 & SNAP_PROPS3_LIGHTS)
 		{
 			if ((n + 1) > len)
@@ -2863,11 +2921,20 @@ inline WORD ReadEvent(const BYTE * p, const SnapFrame& f, BYTE type,
 
 // [Kaori-Chani] The stream version whose third mask byte may carry SNAPGRP_HEAD.
 #define ZSNAP_VERSION_HEAD	45
+
+// [Kaori-Chani] The stream version whose enters and TARGET carry a generation after each net id.
+#define ZSNAP_VERSION_GEN	46
 // [Kaori-Chani] What ReadRecordMask returns for a mask it cannot take, which ends the payload.
 #define SNAPMASK_TRUNCATED	(-1)
 #define SNAPMASK_UNKNOWN	(-2)
 
 namespace zx { namespace netsnapshot {
+
+// [Kaori-Chani] A frame's generation bytes as a stream of `version` carries them.
+inline void FrameTakeVersion(SnapFrame& f, unsigned int version)
+{
+	f.genBytes = (BYTE)((version >= ZSNAP_VERSION_GEN) ? SNAP_GEN_BYTES : 0);
+}
 
 // [Kaori-Chani] A record's mask bytes, the second for a bit past the first and the third for a bit
 // past the second, as WriteRecordMask writes them.
@@ -2957,7 +3024,8 @@ inline bool CarriesHead(DWORD mask, const SnapEntityState& e)
 // enter follows the class.
 inline unsigned int WriteRecordBody(BYTE* p, const SnapFrame& f, DWORD mask,
 	WORD classId, const SnapEntityState& e, const SnapEntityState* pHeld = NULL,
-	WORD targetId = 0, const SnapFlagWords* pFlags = NULL, const SnapVelFrac* pFrac = NULL)
+	WORD targetId = 0, const SnapFlagWords* pFlags = NULL, const SnapVelFrac* pFrac = NULL,
+	BYTE shooterGen = 0)
 {
 	// [Kaori-Chani] The bit only where the remainders follow, whatever the caller's mask held.
 	const bool frac = CarriesVelFrac(mask, pFrac);
@@ -2973,9 +3041,13 @@ inline unsigned int WriteRecordBody(BYTE* p, const SnapFrame& f, DWORD mask,
 	{
 		Put16(p + n, (WORD)((classId & SNAP_CLASS_MASK)
 			| ((targetId != 0) ? SNAP_CLASS_TARGET : 0))); n += 2;
+		if (f.genBytes != 0)
+			p[n++] = e.generation;
 		if (targetId != 0)
 		{
 			Put16(p + n, targetId); n += 2;
+			if (f.genBytes != 0)
+				p[n++] = shooterGen;
 		}
 		for (unsigned int k = 0; frac && (k < 3); ++k)
 		{
@@ -2998,10 +3070,10 @@ inline unsigned int WriteRecordBody(BYTE* p, const SnapFrame& f, DWORD mask,
 inline unsigned int WriteRecord(BYTE* p, const SnapFrame& f, WORD id,
 	SnapIdCursor& c, DWORD mask, WORD classId, const SnapEntityState& e,
 	const SnapEntityState* pHeld = NULL, WORD targetId = 0, const SnapFlagWords* pFlags = NULL,
-	const SnapVelFrac* pFrac = NULL)
+	const SnapVelFrac* pFrac = NULL, BYTE shooterGen = 0)
 {
 	unsigned int n = WriteRecordId(p, id, c);
-	n += WriteRecordBody(p + n, f, mask, classId, e, pHeld, targetId, pFlags, pFrac);
+	n += WriteRecordBody(p + n, f, mask, classId, e, pHeld, targetId, pFlags, pFrac, shooterGen);
 	return n;
 }
 
@@ -3020,7 +3092,8 @@ inline unsigned int RecordBodyBytes(const SnapFrame& f, DWORD mask, const SnapEn
 	if ((mask & SNAPGRP_GROUPMASK) == 0)
 		return n;
 	if (mask & SNAPGRP_ENTER)
-		n += ((targetId != 0) ? 4u : 2u) + (frac ? (unsigned int)SNAP_ENTER_VELFRAC_BYTES : 0u)
+		n += EnterHeadBytes(f, targetId != 0)
+			+ (frac ? (unsigned int)SNAP_ENTER_VELFRAC_BYTES : 0u)
 			+ (aged ? (unsigned int)SNAP_ENTER_SPAWNAGE_BYTES : 0u);
 	if (headed)
 		n += SNAP_RECORD_HEAD_BYTES;
@@ -3782,7 +3855,7 @@ inline unsigned int WriteMoverBody(BYTE* p, BYTE cls, BYTE flags,
 
 // The stream's version, raised for a change of meaning as well as of shape; the
 // history is in format.md.
-#define ZSNAP_VERSION		45
+#define ZSNAP_VERSION		46
 // The oldest stream this reader decodes (v22 gave APPEAR two widths), raised
 // whenever an older stream would be misread rather than skipped.
 #define ZSNAP_VERSION_MIN	22

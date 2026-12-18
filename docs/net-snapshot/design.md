@@ -196,10 +196,23 @@ early-return in p_enemy.cpp, p_interaction.cpp, p_mobj.cpp, g_doom/*, g_heretic/
 ### 3.1 Entity ids and generations
 
 `AActor::NetID` is `unsigned short` with a monotonically cycling allocator (`IDList::getNewID`) —
-65,535 slots, no reuse detection. The new id is 20 bits of slot + 6 bits of generation, bumped on
-every slot reuse and carried in every entity reference, so a client holding a stale (slot,
-generation) pair *detects* staleness instead of destroying whichever actor now occupies the slot.
-Deferred to Phase 7.
+65,535 slots. **A generation byte beside each id, shipped in 4c (B.11)**, detects reuse, so a client
+holding a stale (id, generation) pair *detects* staleness instead of taking whichever actor now
+occupies the id. `IDList` moves an id's generation each time a dynamic id is freed, and the
+snapshot carries it after each net id that names an occupant: an enter's own and its shooter's,
+TARGET's, and a property set's shooter's (format v46). A player's reserved id keeps its
+generation, so a respawn's handover or a morph is no new occupant.
+
+**The server** reads a generation moved on an id present at both captures as a new occupant: an
+enter, with what the capture kept for the id forgotten. Each client holding the id is sent enters
+until one folds, with its events and property sets held back, since the datagram's prefix goes
+ahead of its records and would land them on the old ghost. **The client** remakes a ghost an enter
+of another generation reaches, and its mirror through the leave's destroy, the id's legacy copy
+left to the new occupant. It dates the occupancy a tic before the enter's datagram, as that
+datagram's events are dated, and refuses an event dated before it: the old occupant's late
+datagram is stopped by the group stamps, but its events carry dates of their own. A reference
+ahead of its id's ghost waits for that enter; one behind names an occupant gone, so a shooter is
+known to be none, and one never seen is unknown (A8).
 
 **Player ids are reserved and SHIPPED**, as `id = playernum + 1`; id 0 is the engine's "no NetID"
 sentinel. **Needed by Phase 3, not Phase 7** - a psprite record names the player's reserved id, so
@@ -607,7 +620,9 @@ POS, POSZ and VELMISC are withheld together while the predicted position is with
 predicted `velz` within one quantum (0.25), and `vx`, `vy`, misc and effects unchanged; otherwise
 all three go, so position and velocity share one reference tic. A record without VELMISC then means
 "by the law" for this class. Runtime gravity changes, water, landings and bounces leave the law and
-fail the check. `BarbatosPoison` fell from 0.72 records per tic alive to 0.18.
+fail the check. `BarbatosPoison` fell from 0.72 records per tic alive to 0.18. What a bridged
+missile can't see is a known limit: a gravity change mid-bridge (B5), a seeker's steering and a
+script's gravity (B6).
 
 **Deep catch-up turns bridging off for both forms.** Elapsed time is counted in frames, so the
 prediction falls short by the tics a frame spans: both forms hold almost nothing from `sim` ~6, and
@@ -1061,19 +1076,26 @@ projectile is no longer dirty, so the client integrated its stale downward veloc
 and froze below the ground. **A stale position is merely old; a stale VELOCITY keeps being
 integrated.** A descending pose from any extrapolating exit (`SnapGhostPose.extrapolated`) is clamped
 to the sector's floor PLANE - one `ZatPoint`, not the `P_FindFloorCeiling` scan unaffordable at ~1,000
-mirrors a frame, so 3D floors and step-ups are ignored. The POSE is clamped, not the actor, or the
-movement test relinks every frame. A rising pose is clamped to the ceiling plane the same way.
+mirrors a frame, so 3D floors and step-ups are ignored, except for a projectile, whose plane stop
+below reads its box's floor once a record (Phase 6 step 4c). The POSE is clamped, not the actor, or
+the movement test relinks every frame. A rising pose is clamped to the ceiling plane the same way.
 
 **A projectile's path stops at the floor and ceiling too** (Phase 6 step 3c2), where its box first
-touches the plane under its centre at a tic's end, slopes included, as #628 ends the server's
+touches the floor or ceiling it finds at a tic's end, slopes included, as #628 ends the server's
 missile there: `ghost_PlaneStop` steps the arc a tic at a time into `ComputePlaneStop`, on
 plane-impact's `ComputeContactBack`. Before, the clamp above held a missile's height on the floor
 while x and y ran on, so it slid along until the death record came and snapped back. The mirror's
 flags choose the planes as the server's `ComputeEndsOnPlane` does, a burrowing one goes through as
-it does past a wall, and the stop is found once a record with the lines'. Not seen: a higher floor
-under the box but not its centre (a step-up, or a step onto a raised block, where the server's
-missile ends only if its box rests on it), and 3D floors, each needing the box's own floor scan
-along the path.
+it does past a wall, and the stop is found once a record with the lines'. **The planes are the
+box's** (Phase 6 step 4c): at each step's end, with its bottom where the step began, the mirror's
+own box reads its floor and ceiling as `P_FindFloorCeiling` does (`ghost_BoxPlanes`), as the
+server's move finds them before its z moves, so a step-up under the box but not its centre and a
+3D floor stop it too (netovershoot's stepup and ffloor lanes); a slope's struck plane, named as
+plane-impact's `StruckPlane` names it, is read at both of the step's ends. The steps up to the stop
+are kept, and the plane clamps above hold a projectile's pose to the step it is in, or to the
+centre's plane where that is higher (lower for the ceiling), as a plane that moved since the record
+(`ComputeClampPlane`). The cost is a read a tic step a record, up to the stop: the `[snap] extrap
+clamps` line gives the reads, their mean a frame and the most one frame made.
 
 **Every stop reads the mirror's own flags** (Phase 6 step 3c2). The line, actor and plane stops, the
 floor and ceiling clamps' burrow test and the test that asks burrow for a face ahead
@@ -1100,10 +1122,19 @@ path**: the square box overlaps the line's bounding box AND straddles the line. 
 alone stopped a shallow path in open air short of a pillar or jamb it passes (90 u back-off for a
 rocket at 10°). Blocking is `PIT_CheckLine`'s flags and railing and `P_TryMove`'s opening tests from
 the mirror's own flags (above), since it is `MF_NOCLIP`; the wire's missile bits count only for a
-non-monster, as a monster's mean a skull charge. Polyobject lines are seen. Not seen, each only
-missing a clamp: 3D floors and 3D midtextures (`P_LineOpening` without an actor), a low wall cleared
-at contact that the path falls into while still straddling it (blocking is tested once, at contact),
-and a door moving under a cached trace. The x/y cell branch carries no path; it is already bounded
+non-monster, as a monster's mean a skull charge. Polyobject lines are seen. **The opening is the
+mirror's** (Phase 6 step 4c): `P_LineOpening` reads it at the contact's height with the server
+missile's `MF_MISSILE` and bounce flags, as its stop words hold them, so a 3D floor's side and a 3D
+midtexture stop it and an impassable 3D midtexture, which `P_LineOpening_3dMidtex` lets a missile
+through, doesn't (netovershoot's ffside, midtex and midpass lanes). A low wall cleared at contact
+that the path falls into while still straddling it is the box's floor at its step, which the plane
+stop above reads. **A plane or polyobject that moves walks the traces again**: once a tic the ghost
+frame compares every sector's floor and ceiling height and every polyobject's place and angle with
+the last tic's (`ghost_PlanesMoved`), whatever moved them, the snapshot's movers, the legacy
+commands, a 3D floor's control sector or a script, and a change moves a count each trace keeps, so
+a door shut under a cached trace stops it at most a tic later (the door lane). While anything on
+the map moves, every extrapolated trace is walked again once a tic: the `[snap] extrap clamps` line
+gives those walks and their mean a tic. The x/y cell branch carries no path; it is already bounded
 to half a unit. Cost on Complex Doom: ~540 traces per 5 s against ~850 frames of ~340 mirrors, ghost
 frame 0.18 ms, measured on the centre line's trace.
 
@@ -1169,8 +1200,8 @@ carries an offset, `drawn = target + offset`:
   record it holds a tic, covers the 2-tic step at real speed and the next at 2x, back to one tic
   behind; holding the lag instead would drift from what unlagged rewinds.
 - **Snap above a threshold**: 32 units per tic of the gap for stepped ghosts (over p99 running, 21;
-  bridging a 3-tic gap is the point). Teleports and respawns snap; a short in-room teleport would need
-  the dormant wire teleport flag, not a tighter distance.
+  bridging a 3-tic gap is the point). Teleports and respawns snap; a short in-room teleport snaps
+  by its event, `SNAPEV_TELEPORT`, not a tighter distance (4c).
 - **Extrapolated ghosts: a dead-band of the rounding cell.** A rounded record says the body is
   within half a unit of it, so the part of the offset inside that cell (per axis) is retained, not
   drawn back; only the excess decays, and only the excess is tested against the threshold
@@ -1196,7 +1227,7 @@ carries an offset, `drawn = target + offset`:
   recordings run at 90 frames a second and up, though not on the tracer-heavy one at 56. The same
   off-course rise shows on ballistic missiles at 90 frames a second and up (none at 56 or fewer), a
   measure that scales with the frame rate rather than with visibility; by eye, live at a normal
-  uncapped frame rate, 0 and 1 could not be told apart, so they stay at 0.
+  uncapped frame rate, 0 and 1 could not be told apart, so they stay at 0 (A15).
 - **Angle is not smoothed**: stock picks a sprite's rotation from `angle`, never between tics.
 - **A blend-flagged mirror's looks follow the same rule** (`+INTERPOLATEANGLES`,
   `+INTERPOLATESCALE`, `+INTERPOLATEALPHA`; Phase 6 step 3c2). Its angle, pitch, roll, scale and
@@ -1257,11 +1288,26 @@ the tic clock with a resync rule but no termination rule; and the legacy-actor h
 render loop rather than the packet clock, so it stopped being applied exactly when the frame rate
 collapsed.
 
-**Presence at departure is open, and slight.** A leave is applied on arrival, so a ghost drawn
-behind its newest record vanishes before reaching its final drawn position: with smoothing, a remote
-player about a tic early. **The teleport bit is dormant**: specified and unimplemented, it exists to
-suppress a lerp across a teleport, and smoothing snaps a teleport by distance instead. If a render
-delay ever returns, entry and departure must be handled together, or half a solved problem returns.
+**Presence at departure waits for the render time and the smoothing.** A leave applied on arrival
+made a ghost drawn behind its newest record vanish before reaching its final drawn position, a
+smoothed one about a tic early. Only the animation clock stands at the newest tic less one when a
+leave arrives; a position is drawn at the render time, behind it. So a left ghost keeps its
+history and its mirror is posed each frame at the render time, as a present one is, never past
+its newest record (`SampleGhostLeft`), folding its carried smoothing in place, since no packet
+folds it again and a step it never folded would otherwise start again in each frame's copy. It
+runs nothing, and goes once the render time has reached its last position and its offset has
+landed, with a frame drawn there, or after its render delay at the leave (at most
+`SNAP_LEAVE_DELAY_TICS`, 35) and `SNAP_LEAVE_HOLD_TICS` (4); one owing nothing at its last
+position goes on arrival, and an enter for its id ends the hold at once, as the id can be reused
+within it (B.21, 4c).
+**A teleport is an event** (`SNAPEV_TELEPORT`, 4c), not the dormant bit,
+which no misc word had room for: `P_Teleport` always sends one, and `SetActorPosition`,
+`Thing_Move` and an `A_Warp` or ACS `Warp` that clears the interpolation send one unless a script
+moved the same actor within `SNAP_TELEPORT_SERIES_TICS` (4) before, a series drawn as motion, as
+an `A_Warp` follower moves. The dated-ahead pair, the smoothing and the slide never draw across
+one, whichever of its record and event came last; a warp keeping or copying the interpolation
+glides, as stock draws it, and any other move snaps by distance. If a render delay ever returns,
+entry and departure must be handled together, or half a solved problem returns.
 
 #### Mirrors and the renderer
 
@@ -2785,57 +2831,66 @@ so a late copy runs nothing twice and the branch's record reads the landed state
 
 ### 9.3 Open
 
-**The two levers that change the DENOMINATOR are untaken**: §5.3's LOS sampler, and `fua_snap_cull_dist`,
-monotonic in refresh with no knee and so an operator knob per map. Phase 4's encoding levers are
-shipped or dropped (§9.1); bit-packing is the one left unmeasured.
+Each open item names the step it belongs to.
 
-**The loop hint is the largest unbuilt encoding lever** - 77-82% of arriving APPEAR groups name a
-state the client could have derived unaided, measured on the client stream after a server capture had
-written it off. Its client half, local animation on MID and FAR, shipped; the predicate is a chain walk from `believed`, so the class-table form stays dead.
+**The two levers that change the DENOMINATOR are untaken** (step 7): §5.3's LOS sampler, and
+`fua_snap_cull_dist`, monotonic in refresh with no knee and so an operator knob per map. Phase 4's
+encoding levers are shipped or dropped (§9.1) except bit-packing, whose ~1.15x is payload density
+on an early protocol's client stream and whose wire effect was never measured; step 7 measures it
+again on the wire, against real per-client packets, with per-axis presence and the loop hint.
 
-**The slope commands are `AproxFixed`.** `SetSectorFloorPlaneSlope` and `SetSectorCeilingPlaneSlope`
-send `a`, `b` and `c` shifted down to whole units, which floors them, so a sloped plane's `c`
-between 0 and 1 arrives as 0 and the client's `DivScale32( 1, c )` divides by zero. It's latent:
-both senders are inside comments in `g_game.cpp`, and both ends compute slopes from the map at
-load. Left as they are (Phase 6 step 3c); a revived sender would need them retyped as `Fixed`.
+**The loop hint is the largest unbuilt encoding lever** (step 7) - 77-82% of arriving APPEAR groups
+name a state the client could have derived unaided, measured on the client stream after a server
+capture had written it off. Its client half, local animation on MID and FAR, shipped; the predicate
+is a chain walk from `believed`, so the class-table form stays dead.
 
-**A link cycle is still wrong on a joiner**, parked until a map has one (the census reports `CYCLE`,
-the join warns). No write order fixes it, since each absolute write propagates into the other. The
-fix is a `noPropagate` flag on `SetSectorFloorPlane`/`SetSectorCeilingPlane`, set only by the join
-pass: every plane propagation would move already gets its own write there, as in the reset window.
-One byte per join write, and a wire change.
+**The slope commands are `AproxFixed`** (step 5a). `SetSectorFloorPlaneSlope` and
+`SetSectorCeilingPlaneSlope` send `a`, `b` and `c` shifted down to whole units, which floors them,
+so a sloped plane's `c` between 0 and 1 arrives as 0 and the client's `DivScale32( 1, c )` divides
+by zero. It's latent: both senders are inside comments in `g_game.cpp`, and both ends compute slopes
+from the map at load. Left as they are (Phase 6 step 3c); a revived sender would need them retyped
+as `Fixed`.
 
-**The wire cannot say "not solid" in general**, and mod-driven solidity stays off it: rule A6.
+**A link cycle is still wrong on a joiner** (step 5b), parked until a map has one (the census
+reports `CYCLE`, the join warns). No write order fixes it, since each absolute write propagates into
+the other. The fix is a `noPropagate` flag on `SetSectorFloorPlane`/`SetSectorCeilingPlane`, set
+only by the join pass: every plane propagation would move already gets its own write there, as in
+the reset window. One byte per join write, and a wire change.
 
-**Appearance suppression's FAR-tier cost is unattributed** (§5.2 carries the numbers). The player
-half had a nameable cause and is fixed; the monster half did not move with that fix. It needs no new
-instrument - the exempt carve-out measures it every window - and it is the price of a mechanism whose
-other justification is a record count taken over a population it largely does not reach.
+**Appearance suppression's FAR-tier cost is unattributed** (step 7; §5.2 carries the numbers). The
+player half had a nameable cause and is fixed; the monster half did not move with that fix. It needs
+no new instrument - the exempt carve-out measures it every window - and it is the price of a
+mechanism whose other justification is a record count taken over a population it largely does not
+reach.
 
-**Per-axis presence, X/Y half.** The Z half shipped in v11 and is 84% of the total, so the increment
-is the smaller remainder.
+**Per-axis presence, X/Y half** (step 7). The Z half shipped in v11 and is 84% of the total, so the
+increment is the smaller remainder.
 
-**Join parity, 1.7 s measured at `fua_snap_maxbytes 4500`** (was 4.3-4.5 at one datagram).
+**Join parity, 1.7 s measured at `fua_snap_maxbytes 4500`** (step 5b; was 4.3-4.5 at one
+datagram).
 Budget-limited, not CPU-limited: the fill window carries full packets, so ~182 kB of enter blocks is
 being rationed through a steady-state budget, which applied to a join burst is a category error. The
 fix is a bulk baseline at connect with the player held until it is acknowledged. **It belongs to
 Phase 6**, which deletes `SERVER_SendFullUpdate`, the only place a baseline could attach. The `JOIN
 FILL` timer stays in the tree as the acceptance test.
 
-**Death copies cut short.** A death event's copies stop when the entity is removed, so a short
-visible death removed before +3 has one try under loss; `later copies cut` cannot tell those from
-`TNT1` chains except per class.
+**Death copies cut short** (step 4d). A death event's copies stop when the entity is removed, so a
+short visible death removed before +3 has one try under loss; `later copies cut` cannot tell those
+from `TNT1` chains except per class.
 
-**Branch detection lags the branch**, in over half of cases by 7-15 tics. The `event age <2t` ~95%
-once quoted here against delivery measured the wrong clock, a frame number less a game tic, so
-delivery is not ruled out. Sampling is one cause: a branch is observed on a pass rather than at the
-moment it happens, so a 2-6 tic transient can be partly missed even when the event arrives promptly.
+**Branch detection lags the branch** (step 4d), in over half of cases by 7-15 tics. The `event age
+<2t` ~95% once quoted here against delivery measured the wrong clock, a frame number less a game
+tic, so delivery is not ruled out. Sampling is one cause: a branch is observed on a pass rather than
+at the moment it happens, so a 2-6 tic transient can be partly missed even when the event arrives
+promptly.
 
 
 #### Known limits
 
 **Mirror spawns (§6.3).**
-- Only the nine spawner actions and the client marks run on a mirror. A client-side script that
+- A mirror runs only the nine spawner actions, the client marks, `A_ClientsideACSExecute`, a synced
+  `A_Jump` (A10, A11) and, for a class whose user words the props carry, a setter of them, each at
+  a tic a snapshot confirmed (A14). A client-side script that
   `ACS_Execute`, `ACS_NamedExecute` or `A_CallSpecial` starts comes from the server's actor, which
   sends `ACSScriptExecute`, and each client runs it with the mirror as its activator; a spawning
   `{ }` block makes on a mirror only the calls a mirror runs in a frame of their own
@@ -2882,8 +2937,10 @@ moment it happens, so a 2-6 tic transient can be partly missed even when the eve
 - A mirror runs `A_CheckSightOrRange` and `A_CheckRange`, which a 3.3 client ran on its own copy,
   so an effect they gate stops where no player is near, its jump running only spawners and
   measuring remote players from their mirrors. A block of checks alone is not run.
-- A missile whose Death reaches its mirror on the tic the mirror's ring was seeded spawns nothing
-  from it, as a record that tic is a seed.
+- A monster whose death reaches its mirror on the tic the mirror's ring was seeded runs at most the
+  state the record names, as a record that tic is a seed: a missile's runs its death chain from
+  the entry (4c), but a monster has no such entry to find, so its death's earlier states' spawns
+  are lost (step 4d).
 - Only `AActor::Tick`'s pulse and stealth fade are anchored (`SNAPGRP_FADE`, 4b). An alpha a
   state's action moves, `A_FadeIn`, `A_FadeOut`, `A_FadeTo` or `A_SetTranslucent`, still sends a
   render record each tic it moves, as a mirror runs no such action.
@@ -2895,13 +2952,13 @@ moment it happens, so a 2-6 tic transient can be partly missed even when the eve
   read as seeded (`ComputeMsEarlySeeded`), even while empty, or a missile flying one looping
   state, whose ring no record takes out of its first seed, or one hitting before its mirror's
   second frame, would never be held.
-- A missile mirror's target: a shooter whose NetID is reused inside the enter's re-send window
-  gives the trail an unrelated target; a recreated mirror keeps none; and a shooter's mirror
-  destroyed while the server's shooter lives leaves the target
-  NULL. A moving missile's trail then aims back along its velocity, where the shooter it lost stood
-  (`ComputeTrailFallback`), counted as `fell back` on the `[snap] missile target` line; a still one
-  spawns nothing, counted as `missile caster`. A monster mirror's `A_CustomMissile` aims at the
-  target its record carries (`SNAPGRP_TARGET`, 4b), a player where this client draws it.
+- A missile mirror's target: a recreated mirror keeps none, and a shooter's mirror destroyed while
+  the server's shooter lives leaves the target NULL; a reused id's new occupant is never taken for
+  the shooter (§3.1). A moving missile's trail then aims back along its velocity, where the shooter
+  it lost stood (`ComputeTrailFallback`), counted as `fell back` on the `[snap] missile target`
+  line; a still one spawns nothing, counted as `missile caster`. A monster mirror's
+  `A_CustomMissile` aims at the target its record carries (`SNAPGRP_TARGET`, 4b), a player where
+  this client draws it.
 
 **A projectile mirror's stop at an actor (§6, Phase 6 step 3c2).** Each one either misses a stop, or
 makes one the server's missile wouldn't:
@@ -2933,22 +2990,11 @@ runs, so copies alive after the last client leaves read as persistent.
 rather than released when it stops; the hold line's deadline count shows it. A `USER` cvar a server
 script reads gives one choice for every player, since there is one server copy - as stock.
 
-**The gravity class (§5.2).** A level or sector gravity change while a missile is bridged reaches the
-server's law at once and the client's when the reliable command lands, and the server's check
-compares its own prediction with the truth, so the client's drift goes unseen for up to 14 tics. In
-plan view a missile turning under `SNAP_STRAIGHT_TOL` (~1° a tic) still bridges as straight, bounded
-by the 16 u tolerance; fix it only if a gently homing missile shows the same flick.
-
 **Transient states below the sample interval.** The snapshot samples *state*, so a state shorter than
 the refresh interval falls between two samples and is never represented. Stock pain states run 2-6
 tics, needing >5.8 Hz for the longest and >17.5 Hz for the shortest. Branch events (§5.5) remove this
 for pain, death and attack because they are sent rather than sampled. Sampling alone cannot fix it: a
 room of ~1,000 visible monsters would need ~600 records/frame for full pain fidelity.
-
-**Wide maps (§3)**: rule A7.
-
-**The read-only-actor-argument family is enumerated**: Phase 6 step 3c swept the 63 commands that
-resolve an actor by net id, as the module README records.
 
 ### 9.4 The recorders
 
@@ -3277,6 +3323,8 @@ byte count away, without a format change (§3).
 
 Where whether the server's missile stops depends on what a client cannot know, as an
 `MF2_REFLECTIVE` actor's chance, the mirror flies on until the record turns or ends it (§9.3).
+A shooter the client holds no ghost for, outside its interest or a reused id's occupant it never
+saw, is unknown, and the mirror passes what it could be the ally of.
 
 ### A9. A cosmetic copy's look is fixed when its event goes out
 
@@ -3345,6 +3393,29 @@ A told set of user words counts the same way: it holds the server's writes throu
 its snapshot's, so a setter the mirror ran on a later tic runs again over it, and one at or
 before that tic is the set's (4b, Kaori, 2026-12-17).
 
+### A15. Ballistic missiles are not smoothed
+
+`fua_csnap_smooth_ballistic` stays 0 (§6, error smoothing). The one measure against it, frames drawn
+more than 15 degrees off course rising on ballistic missiles at 90 frames a second and up, showed
+only on recordings and scales with the frame rate, not with what is seen: the smoothing-defaults
+work settled it on 2026-11-10 (p258b-p259), and toggling it 0 and 1 (then
+`clsnap_smooth_missile`) live at an uncapped frame rate showed no difference. It is dropped, not
+measured again (4c, Kaori, 2026-12-17).
+
+### A16. A client script's write lives as long as its mirror
+
+A CLIENTSIDE script reaches a mirror only at level 3 and only for a non-player (`MirrorStandsIn`),
+and what it writes there isn't kept for a mirror made again, as a client remakes one for the same
+occupant only where a legacy client's copy is destroyed too. A live actor leaves only as an owned
+item (`DestroyThing` at its pickup, a new spawn at its drop), hidden instead of destroyed (which a
+client destroys) or at a map reset (new actors), and a monster's morph keeps its original's mirror
+where legacy destroys its copy. A player's morph and unmorph replace the legacy client's pawn at
+every level (`SpawnPlayer`), and a script writes to that pawn, never to the player's mirror. A
+table of writes by id and generation was read for and dropped (4c, Kaori, 2026-12-18). It reopens
+for a mod needing a client-side look to survive an unmorph: the server brings the original body
+back, but no script type or game event marks an unmorph for a client script to write it again, the
+morph's exit flash, spawned on each client, being the one way in.
+
 ## Appendix B — known limits
 
 What the design leaves wrong on purpose: what each is, why it stands, where it was measured, and
@@ -3387,6 +3458,26 @@ what would reopen it.
 - **Measured:** not measured.
 - **Reopens it:** a client 128 or more loads or resets behind while its datagrams still arrive, as a
   server resetting its map every few seconds could make of a stalled client.
+
+### B5. A bridged missile falls by the gravity of its last record
+
+- **What:** a level or sector gravity change while a missile is bridged (§5.2) reaches the server's
+  law at once and the client's when the reliable command lands, and the server's check compares
+  its own prediction with the truth, so the client's drift goes unseen for up to 14 tics; in plan
+  view a missile turning under `SNAP_STRAIGHT_TOL` (~1° a tic) still bridges as straight.
+- **Why it stands:** the drift is bounded by the check's 16 u tolerance, and no recording has
+  shown it.
+- **Measured:** not measured.
+- **Reopens it:** a mod whose gently homing or gravity-changed missile shows the flick.
+
+### B6. A seeker's steering and a script's gravity stay off the wire
+
+- **What:** the law reads the class's gravity and `NOGRAVITY`, so a seeker's in-flight velocity,
+  which no law derives, and a gravity a script gives one missile are drawn by the step between
+  records.
+- **Why it stands:** carrying them costs more than the error it removes.
+- **Measured:** 3b2's missile probe, about 55 bytes a tic a client for about 2.4 units.
+- **Reopens it:** step 7's budget allowing about 55 bytes a tic a client.
 
 ## Appendix C — key existing assets and their fates
 

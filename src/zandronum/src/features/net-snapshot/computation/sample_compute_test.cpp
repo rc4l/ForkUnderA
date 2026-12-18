@@ -72,6 +72,8 @@ static SnapSampleGhost sampletest_Ghost(const SnapGhostSample* hist, unsigned in
 	g.newestAt = hist[head].wallMS;
 	g.posAt = hist[head].posMS;
 	g.bDated = false;
+	g.haveTeleport = false;
+	g.teleportTic = 0;
 	return g;
 }
 
@@ -203,6 +205,39 @@ TEST(SnapshotSample, ABsentBeforeItsEnterButItsAgesAreStamped)
 	g.bDated = true;
 	ComputeSample(g, c, 1150, p);
 	EXPECT_TRUE(p.dated);
+}
+
+// [Kaori-Chani] The newest position's date past the render time is its lead, and none once
+// reached, dated or not.
+TEST(SnapshotSample, TheNewestPositionsLeadOnTheRenderTime)
+{
+	SnapGhostSample h[CLENT_GHOST_HISTORY];
+	SnapSampleGhost g;
+	sampletest_Held(h, g);
+	const SnapSampleContext c = sampletest_Context();
+	SnapGhostPose p;
+	memset(&p, 0, sizeof(p));
+	g.posAt = 1200;
+	ComputeSample(g, c, 1150, p);
+	EXPECT_EQ(50u, p.posAheadMS) << "a record behind";
+	ComputeSample(g, c, 1200, p);
+	EXPECT_EQ(0u, p.posAheadMS) << "reached";
+	ComputeSample(g, c, 1260, p);
+	EXPECT_EQ(0u, p.posAheadMS) << "past";
+}
+
+// [Kaori-Chani] Ballistic, wire-velocity and carried samples run past the newest record, the
+// rest hold at or before it.
+TEST(SnapshotSample, OnlyTheMovingExitsRunPastTheNewestRecord)
+{
+	EXPECT_TRUE(ComputeSampleRunsPast(SNAP_SAMPLE_EXTRAP));
+	EXPECT_TRUE(ComputeSampleRunsPast(SNAP_SAMPLE_EXTRAPVEL));
+	EXPECT_TRUE(ComputeSampleRunsPast(SNAP_SAMPLE_CARRIED));
+	EXPECT_FALSE(ComputeSampleRunsPast(SNAP_SAMPLE_AHEAD));
+	EXPECT_FALSE(ComputeSampleRunsPast(SNAP_SAMPLE_HELDNEW));
+	EXPECT_FALSE(ComputeSampleRunsPast(SNAP_SAMPLE_HELDMOVE));
+	EXPECT_FALSE(ComputeSampleRunsPast(SNAP_SAMPLE_HELD));
+	EXPECT_FALSE(ComputeSampleRunsPast(SNAP_SAMPLE_ABSENT));
 }
 
 TEST(SnapshotSample, DrawnFromTheMomentItEntered)
@@ -593,6 +628,46 @@ TEST(SnapshotSample, AJumpBetweenTheDatedPairHoldsOnTheExtrapExit)
 	const SnapSampleOut o = ComputeSample(g, a, 300, p);
 	EXPECT_EQ(SNAP_SAMPLE_EXTRAP, o.exit);
 	EXPECT_EQ(SNAP_AHEAD_JUMP, o.ahead);
+}
+
+// [Kaori-Chani] A dated pair across a teleport holds rather than flying between, and the pose says
+// whether its newest position reached the teleport and whether the step into it crossed it.
+TEST(SnapshotSample, ATeleportBetweenTheDatedPairHolds)
+{
+	SnapGhostSample h[CLENT_GHOST_HISTORY];
+	SnapSampleGhost g;
+	SnapClockModel clock;
+	SnapSampleContext a;
+	sampletest_Ahead(h, g, clock, a);
+	SnapGhostPose p;
+
+	g.haveTeleport = true;
+	g.teleportTic = 11;
+	EXPECT_EQ(SNAP_AHEAD_JUMP, ComputeSample(g, a, 300, p).ahead);
+	EXPECT_EQ(11, p.teleportTic);
+	EXPECT_TRUE(p.teleported);
+	EXPECT_FALSE(p.teleportStep) << "tic 12's step is from tic 11, the teleport's own";
+
+	g.teleportTic = 12;
+	EXPECT_EQ(SNAP_AHEAD_INTERP, ComputeSample(g, a, 300, p).ahead);
+	EXPECT_TRUE(p.teleported);
+	EXPECT_TRUE(p.teleportStep) << "past tic 12's repeat, the step from tic 11 crosses it";
+
+	g.teleportTic = 13;
+	EXPECT_EQ(SNAP_AHEAD_INTERP, ComputeSample(g, a, 300, p).ahead);
+	EXPECT_FALSE(p.teleported);
+	EXPECT_FALSE(p.teleportStep);
+
+	g.haveTeleport = false;
+	g.teleportTic = 11;
+	EXPECT_EQ(SNAP_AHEAD_INTERP, ComputeSample(g, a, 300, p).ahead);
+	EXPECT_FALSE(p.teleported);
+
+	g.haveTeleport = true;
+	g.count = 1;
+	g.head = 0;
+	ComputeSample(g, a, 300, p);
+	EXPECT_FALSE(p.teleportStep) << "one sample has no step";
 }
 
 TEST(SnapshotSample, NothingDatedAtOrBeforeNowIsTheFirstCase)

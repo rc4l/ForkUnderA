@@ -37,6 +37,9 @@ SnapSmoothIn zx::netsnapshot::ComputeSmoothIn(const SnapGhostPose& pose)
 	in.kind = IsBallistic(pose.misc) ? SNAP_SMOOTH_BALLISTIC
 		: MissileFlagged(pose.misc) ? SNAP_SMOOTH_TURNING : SNAP_SMOOTH_BODY;
 	in.dated = pose.dated;
+	in.teleportTic = pose.teleportTic;
+	in.teleported = pose.teleported;
+	in.teleportStep = pose.teleportStep;
 	return in;
 }
 
@@ -74,6 +77,10 @@ void zx::netsnapshot::ComputeSmooth(SnapSmooth & s, const SnapSmoothIn & pose,
 	const bool bMoving = (pose.vx != 0) || (pose.vy != 0) || (pose.vz != 0);
 	const bool bOffset = s.valid && ((s.ox != 0.0f) || (s.oy != 0.0f) || (s.oz != 0.0f)
 		|| (s.kx != 0.0f) || (s.ky != 0.0f) || (s.kz != 0.0f));
+	// [Kaori-Chani] A teleport the target reached that this ghost hasn't landed, whichever of its
+	// record and its event came last.
+	const bool bTele = pose.teleported && (s.teleportTic != pose.teleportTic);
+	const int teleTic = pose.teleported ? pose.teleportTic : s.teleportTic;
 
 	// The population and threshold this frame, an extrapolated ghost keeping
 	// its rules until its offset settles.
@@ -105,6 +112,7 @@ void zx::netsnapshot::ComputeSmooth(SnapSmooth & s, const SnapSmoothIn & pose,
 			s.extrap = pose.extrapolated;
 			s.extrapFam = pose.extrapolated;
 			s.haveRate = false;
+			s.teleportTic = teleTic;
 			return;
 		}
 		// An extrapolated ghost owing an offset when its threshold fell to 0
@@ -138,6 +146,7 @@ void zx::netsnapshot::ComputeSmooth(SnapSmooth & s, const SnapSmoothIn & pose,
 		s.eventSeq = pose.eventSeq;
 		s.extrap = pose.extrapolated;
 		s.extrapFam = pose.extrapolated;
+		s.teleportTic = teleTic;
 		s.valid = true;
 		return;
 	}
@@ -221,7 +230,7 @@ void zx::netsnapshot::ComputeSmooth(SnapSmooth & s, const SnapSmoothIn & pose,
 				tx -= kx; ty -= ky; tz -= kz;
 			}
 			const double excess = sqrt(tx * tx + ty * ty + tz * tz) / U;
-			if (bCountOnly || (((pop == 1) ? excess : mag) > limit))
+			if (bCountOnly || bTele || (((pop == 1) ? excess : mag) > limit))
 			{
 				s.ox = s.oy = s.oz = 0.0f;
 				s.kx = s.ky = s.kz = 0.0f;
@@ -277,6 +286,16 @@ void zx::netsnapshot::ComputeSmooth(SnapSmooth & s, const SnapSmoothIn & pose,
 		s.rz = (float)(((double)tgtZ - (double)s.tz) / dt);
 		s.haveRate = true;
 	}
+	// [Kaori-Chani] A teleport whose record folded before its event came drops the glide begun.
+	if (bTele && (bSnapped == false))
+	{
+		s.ox = s.oy = s.oz = 0.0f;
+		s.kx = s.ky = s.kz = 0.0f;
+		s.speed = s.kspeed = 0.0f;
+		bSnapped = true;
+		++st.snaps[pop];
+	}
+	s.teleportTic = teleTic;
 	const double perMS = (double)cfg.ticRate / 1000.0;
 	s.vx = (float)((double)pose.vx * perMS); s.vy = (float)((double)pose.vy * perMS);
 	s.vz = (float)((double)pose.vz * perMS);
@@ -339,12 +358,36 @@ bool zx::netsnapshot::ComputeSmoothCellText(const SnapSmoothStats & st, unsigned
 	return true;
 }
 
+bool zx::netsnapshot::ComputeLeaveLanded(unsigned int posAheadMS, double owedUnits)
+{
+	return (posAheadMS == 0) && (owedUnits <= SNAP_LEAVE_LANDED_UNITS);
+}
+
+bool zx::netsnapshot::ComputeLeaveHolds(bool bHeld, unsigned int posAheadMS, double owedUnits,
+	unsigned int heldMS, unsigned int delayMS, int ticRate, unsigned int landedFrames)
+{
+	const bool bLanded = ComputeLeaveLanded(posAheadMS, owedUnits);
+	if (bHeld == false)
+		return bLanded == false;
+	if (ticRate <= 0)
+		return false;
+	const unsigned int maxDelayMS = (unsigned int)(SNAP_LEAVE_DELAY_TICS * 1000 / ticRate);
+	const unsigned int capMS = ((delayMS < maxDelayMS) ? delayMS : maxDelayMS)
+		+ (unsigned int)(SNAP_LEAVE_HOLD_TICS * 1000 / ticRate);
+	if (heldMS >= capMS)
+		return false;
+	return (bLanded == false) || (landedFrames < 1);
+}
+
 bool zx::netsnapshot::ComputeSmoothSlides(const SnapSmooth & s, const SnapSmoothIn & pose,
 	const SnapSmoothCfg & cfg, bool bRawWalk)
 {
 	if (pose.extrapolated || s.extrapFam)
 		return false;
 	if (bRawWalk && ((pose.vx | pose.vy | pose.vz) == 0))
+		return false;
+	// [Kaori-Chani] Nor across a teleport, which lands as stock draws one.
+	if (pose.teleportStep)
 		return false;
 	return (cfg.bStepPop == false) || (cfg.stepLimit <= 0);
 }

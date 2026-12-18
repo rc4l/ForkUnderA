@@ -1,6 +1,6 @@
 # entities: the ghost table, sampler and clock model
 
-Covers: src/zandronum/src/features/net-snapshot/entities.h, src/zandronum/src/features/net-snapshot/entities.cpp, src/zandronum/src/features/net-snapshot/computation/clock_compute.h, src/zandronum/src/features/net-snapshot/computation/clock_compute.cpp, src/zandronum/src/features/net-snapshot/computation/clock_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/sample_compute.h, src/zandronum/src/features/net-snapshot/computation/sample_compute.cpp, src/zandronum/src/features/net-snapshot/computation/sample_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/join_compute.h, src/zandronum/src/features/net-snapshot/computation/join_compute.cpp, src/zandronum/src/features/net-snapshot/computation/join_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/ownfire_compute.h, src/zandronum/src/features/net-snapshot/computation/ownfire_compute.cpp, src/zandronum/src/features/net-snapshot/computation/ownfire_compute_test.cpp
+Covers: src/zandronum/src/features/net-snapshot/entities.h, src/zandronum/src/features/net-snapshot/entities.cpp, src/zandronum/src/features/net-snapshot/computation/clock_compute.h, src/zandronum/src/features/net-snapshot/computation/clock_compute.cpp, src/zandronum/src/features/net-snapshot/computation/clock_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/sample_compute.h, src/zandronum/src/features/net-snapshot/computation/sample_compute.cpp, src/zandronum/src/features/net-snapshot/computation/sample_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/join_compute.h, src/zandronum/src/features/net-snapshot/computation/join_compute.cpp, src/zandronum/src/features/net-snapshot/computation/join_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/ownfire_compute.h, src/zandronum/src/features/net-snapshot/computation/ownfire_compute.cpp, src/zandronum/src/features/net-snapshot/computation/ownfire_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/generation_compute.h, src/zandronum/src/features/net-snapshot/computation/generation_compute.cpp, src/zandronum/src/features/net-snapshot/computation/generation_compute_test.cpp
 
 ## Responsibility
 
@@ -57,6 +57,11 @@ and counted apart (`LateEntersUnheld`). Each late record also counts in `SnapApp
      missile in a reused slot. An enter with velocity remainders keeps the exact velocity they give
      with its steps, for the mirror to take once (`TakeGhostExactVelocity`); remainders on any
      other record are an error.
+   - **an enter of another generation** on a present ghost, not late: a new occupant's (v46),
+     so the old one leaves as above and this enters as on an absent ghost, a remake. An enter
+     that starts an occupancy takes its generation and its shooter's, dates the occupancy a tic
+     before its datagram's game tic, as that datagram's events are dated, and moves
+     `GhostOccupancy`; a re-sent enter moves neither.
    - **an update**: pushes a new sample built from the model, keeping position and appearance from
      the previous sample where the record did not carry them, and measures Z acceleration when
      velocity arrives (adopted only when two readings agree).
@@ -68,6 +73,11 @@ A malformed id, a truncated record or an unknown fixed event type ends the paylo
 count; the caller still acks the datagram.
 
 ## Events and sinks
+
+An event dated before its ghost's occupancy began (`ComputeEventBeforeOccupant`) is an earlier
+occupant's arriving late, refused and counted (`OccupantStats`): a branch and a teleport by their
+tics, a detour by the tic it ran and a property set by its datagram's tic less one. The local
+block, psprites and movers name no occupant.
 
 The event applier handles the five types:
 - **Mover**: decodes the envelope, checks the body's length with `MoverRecordBodyBytes`, and hands
@@ -82,6 +92,8 @@ The event applier handles the five types:
 - **Properties**: to the property sink, for a present ghost; a body that does not hold what its
   flags claimed is refused and counted (`PropsEventStats`). The payload is whole rather than a diff,
   so a client that missed one never holds half a set ([format.md](format.md)).
+- **Teleport**: for a present ghost, its tic on the game clock, a later one standing, which the
+  sampler and the smoothing read; reset by the ghost's enter and leave.
 - **Branch**: dropped when the mirror does not animate (the animates hook) or when it repeats the
   last event applied. Otherwise its state and position are written into the drawn sample, each only
   where it is newer on the game clock than what the sample holds, and `eventSeq` is bumped so the
@@ -195,7 +207,8 @@ configuration line (`ReportCvars`) for the next payload.
   position stays at its tic; `SnapGhost`'s `spawnTic` is its enter's
   game tic less the spawn age.
 - `SnapGhostPose`: the sampler's output, including whether its ages were dated by the clock model,
-  which the smoothing census reads.
+  which the smoothing census reads, and the last teleport told: whether the newest position
+  reached it, and whether the step into that position crossed it.
 - `SnapApplyStats`, `SnapGhostDebug`: one payload's record counts, and a ghost's raw state for
   diagnostics. `SnapGhostDebug` is also what the decode check hashes.
 - The census structures: `SnapBlindPredict`, `SnapMissileCensus`, `SnapSampleCensus`,
@@ -253,6 +266,11 @@ Ghost lookups:
   else the shooter NetID the enter carried, kept after the leave, or the one a property set told
   since, which stands until a set leaves it out or another occupant enters (`ComputeGhostShooter`).
   `GhostShooterSent`: the same NetID, read without taking `GhostTarget`'s change.
+  Each reference holds the generation it was sent with, which `ComputeGenerationOf` sets against
+  the ghost its id holds: `GhostTarget` gives 0 while that occupant's enter is pending or once it
+  has gone, and `GhostShooterSent` 0 once it has gone, a shooter known to be none.
+- `GhostOccupancy`: how many occupancies an id has had on this client, which a mirror records at
+  its making and is remade on a change of ([ghostactor.md](ghostactor.md)).
 - `GhostFade`: a present ghost's pulse or stealth fade anchor as its FADE group last carried it,
   false for none, which the mirror steps its alpha from ([ghostactor.md](ghostactor.md)).
 - `TakeGhostExactVelocity`: the exact velocity the enter's remainders gave, once. A client
@@ -263,6 +281,9 @@ Sampling and the clock:
   `SampleExit`, the exit the last sample took, for the replay's reports.
 - `SampleGhostQuiet`: the same sample without the census, for a pose other than the one a mirror is
   set to.
+- `SampleGhostLeft`: the quiet sample of a ghost that left, at its newest record where the exit
+  would run past it (`ComputeSampleRunsPast`), which a held leave's mirror is posed by.
+- `GhostNewestPos`: a ghost's newest record's x and position tic, which `fua_csnap_leavelog` prints.
 - `SetViewPoint`, `SetLocalPlayerId`: the camera for the missile census, and the local pawn's NetID,
   which splits the populations.
 - `ClockReset`, `ClockSample`, `ClockReady`, `ClockMsPerTic`, `ClockTicAt`, and `ClockFitTicAt`,
@@ -274,6 +295,8 @@ Installer hooks: `SetMoverSink`, `SetLocalSink`, `SetPSpriteSink`, `SetPropsSink
 Report readings (each feeds a `[snap]` line or the replay's):
 - `ClientEventStats`, `EventAgeStats`, `EventCarryStats`, `ClientEventStatsReset`: events applied,
   refused and late, by age and state duration, and records that kept an event's overlay.
+- `OccupantStats`: ghosts a new occupant's enter remade, and events refused as an earlier
+  occupant's, on `[snap] new occupants`.
 - `MissileStats`, `MissileStatsReset`, `MissileCensus`, `BlindPredict`, `GravStats`,
   `ClientLawStats`: how missiles were drawn, how far blind flight would have strayed, and the
   gravity class. The blind-flight census is taken at each position record on a missile flagged
@@ -320,12 +343,22 @@ The clock model (`computation/clock_compute.h`):
   (`SNAP_AGE_UNTRUSTED`, `SNAP_AGE_JITTERY`, `SNAP_AGE_MODEL`).
 - `ComputeEventAge`, `ComputeEventAgeBucket`: a branch event's age, the newest frame's game tic
   less the event's, and its bucket in `[snap] event age`.
+- `ComputeEventBeforeOccupant`: whether an event's date falls before its ghost's occupancy, by a
+  signed difference so it holds across the wrap.
+
+The generations (`computation/generation_compute.h`):
+- `ComputeGenerationOf`: how a reference's generation stands to the one its id's ghost holds, by a
+  signed 8-bit difference: `SNAPGEN_SAME` where they match, the ghost was never seen or the
+  reference carries 0, `SNAPGEN_PENDING` ahead, whose enter has not landed, and `SNAPGEN_GONE`
+  behind, an occupant that left before the ghost's took the id.
+- `ComputeOccupantChanged`: whether an id present at the last capture holds a new occupant now,
+  its generation moved, which the capture reads (`ESnapGeneration` is the client's).
 
 The sampler (`computation/sample_compute.h`):
 - `ComputeSample`: a ghost's pose at a render time and the exit that drew it (`SNAP_SAMPLE_ABSENT`
   to `SNAP_SAMPLE_HELD`). `ComputePoseFromState`: the newest state's pose, unextrapolated.
 - `ComputeAheadPose`: the dated-ahead exit's pose between two records, or why it held
-  (`SNAP_AHEAD_INTERP`, `SNAP_AHEAD_JUMP`, `SNAP_AHEAD_FIRST`).
+  (`SNAP_AHEAD_INTERP`, `SNAP_AHEAD_JUMP`, `SNAP_AHEAD_FIRST`); a pair across a teleport told holds.
 - `ComputeAheadFraction`, `ComputeHermite`, `ComputeFlightJoins`: how far between two records now
   falls, the curve through them, and whether flight can join them. `ComputeHermite` also draws the
   replay's ballistic reference ([csnap_replay.md](csnap_replay.md)).
@@ -386,7 +419,10 @@ codec, the sampler on a synthetic ghost through the decoder (its velocity exit o
 missile, and a body with a wire velocity held), the leave's stamp on an id not held (after a leave
 for an id never held, and for one whose earlier occupant had left, an older enter is refused and
 counted apart and a newer one applies, and a table cleared after a high frame takes an enter at a
-low one), the property event, and **the decode check**: a payload fixed in the source, wide on every
+low one), the property event, the occupant generations (a remake and a leave, each followed by an
+earlier occupant's late datagram, refused whole, the new occupant's events taken, a re-sent enter
+keeping the date, the remake's own datagram's event taken, and references by generation), and
+**the decode check**: a payload fixed in the source, wide on every
 axis at a nonzero origin, through `ApplyDelta`, hashed over the poses it leaves and held to
 `SNAP_DECODE_HASH`, the figure every platform reads, the browser build included. The ghost-table
 blocks refuse a live table and say so, so the selftest is run before connecting. The whole run
@@ -396,6 +432,8 @@ false for every id, so a selftest run mid-game dropped the decode check's branch
 `49b8000fd911d147`.
 
 The computation units are GoogleTest files under the 100% line gate:
+- `computation/generation_compute_test.cpp`: each standing, across the wrap, and the occupant
+  change on a present and an absent id.
 - `computation/clock_compute_test.cpp`: the clock date, the model's convergence through noise,
   recovery from a step, the ready and trusted counts, and every reset, rejection and re-seed.
 - `computation/sample_compute_test.cpp`: dated ahead (the fraction, the curve, the jump test and the

@@ -1,6 +1,6 @@
 # ghostactor: the mirrors
 
-Covers: src/zandronum/src/features/net-snapshot/ghostactor.h, src/zandronum/src/features/net-snapshot/ghostactor.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute.h, src/zandronum/src/features/net-snapshot/computation/smooth_compute.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute.h, src/zandronum/src/features/net-snapshot/computation/wall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute.h, src/zandronum/src/features/net-snapshot/computation/anim_compute.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.h, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute.h, src/zandronum/src/features/net-snapshot/computation/shot_compute.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.h, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.h, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.h, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.h, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute_test.cpp
+Covers: src/zandronum/src/features/net-snapshot/ghostactor.h, src/zandronum/src/features/net-snapshot/ghostactor.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute.h, src/zandronum/src/features/net-snapshot/computation/smooth_compute.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute.h, src/zandronum/src/features/net-snapshot/computation/wall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.h, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute.h, src/zandronum/src/features/net-snapshot/computation/teleport_compute.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute.h, src/zandronum/src/features/net-snapshot/computation/anim_compute.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.h, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute.h, src/zandronum/src/features/net-snapshot/computation/shot_compute.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.h, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.h, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.h, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.h, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute_test.cpp
 
 ## Responsibility
 
@@ -140,19 +140,22 @@ rather than the previous frame's:
    The pose of an extrapolated ghost stops at
    the first line that blocks it along its path, a body of the mirror's own radius and height with
    its own flags (`ghost_StopWords`; `ghost_WallStop`, its swept box walked once per record, or
-   again when its flag words change), except a class that
+   again when its flag words change or a plane or polyobject moved, `ghost_PlanesMoved`, once a
+   tic; `ghost_LineBlocks` reads the opening with the mirror at the contact's height and the
+   server missile's flags), except a class that
    burrows walls (`FUAF_CANBURROWWALLS`), as the server's missile goes through, unless
    features/burrow, asked once a record through the hook `burrow.cpp` installs with
    `SetMirrorStopsAhead`, says the flight meets a face the server's stops at (refused, too thick, its
    burrows spent, the count read from the hidden copy through `ActorBehindMirror`;
    `ComputeMirrorBurrows`). A projectile's stops too where its path first stands in an actor the
    server's missile would stop at (`ghost_ThingStop`), the nearest in its swept box, walked once a
-   tic and met again each frame, and where its box first touches the floor or ceiling under its
-   centre at a tic's end (`ghost_PlaneStop`, once a record), as #628 ends the server's; every pose
-   then passes through
+   tic and met again each frame, and where its box first touches the floor or ceiling its box finds
+   at a tic's end, as `P_FindFloorCeiling` finds them, step-ups and 3D floors included
+   (`ghost_PlaneStop`, once a record), as #628 ends the server's; every pose then passes through
    the smoothing, which offsets extrapolated ghosts and the stepped ones `fua_csnap_smooth_entities`
    names (remote players by default); and an extrapolated one's descent is clamped to the floor and
-   its rise to the ceiling, unless its class burrows that plane (`FUAF_CANBURROWFLOORS`,
+   its rise to the ceiling, a projectile's to its box's at its step along the path
+   (`ghost_ClampPlane`), unless its class burrows that plane (`FUAF_CANBURROWFLOORS`,
    `FUAF_CANBURROWCEILINGS`) and that answer found no face ahead to stop at. A ghost the smoothing leaves alone (held, outside the smoothed
    population) moves only on its first frame of each tic and the engine's tic interpolation slides
    it over the tic from where it stood, as stock slides an actor its tic moved; on every other ghost
@@ -174,8 +177,11 @@ rather than the previous frame's:
    the one it stopped at again each frame: `ghost_ThingStops` reads their flags and its own into
    `ComputeThingStops`, with its shooter's allies (`ghost_Allies`, `ComputeAlliesPass`), sticky's
    one body (`SetOneBody`) and an override (`ComputeOverridesMissileHit`), and `ghost_ThingStop`
-   their hit shapes into `ComputeThingContact`; `ghost_PlaneStop` steps the arc a tic at a time
-   into `ComputePlaneStop`; `ComputeNearerStop` takes the nearer stop.
+   their hit shapes into `ComputeThingContact`; `ghost_PlaneStop` steps the arc a tic at a time,
+   the box's planes at each step's end read by `ghost_BoxPlanes`, into `ComputePlaneStop`;
+   `ComputeNearerStop` takes the nearer stop. `boxplane_compute` counts the steps
+   (`ComputePlaneSteps`), the plane a clamp holds a pose to (`ComputeClampPlane`) and the reads'
+   cost a frame (`ComputePlaneReadFrame`).
    `smooth_compute` is the smoothing (`ComputeSmooth`); `ghost_SmoothCfg` fills its settings.
 8. Writes velocity (for particle trails and scripts), first taking a missile enter's exact
    velocity (`TakeGhostExactVelocity`), which `ComputeHeldVelocity` then keeps; the appearance
@@ -326,7 +332,11 @@ and its tic the floor (`ComputeMsToldFloor`, c44d15), and
 the early test's hold stops there too. With no head found, `ms_RunBetween` enters the default
 chain's states as before. A new mirror's first record runs its state where the server entered it
 within 4 tics, not where the spawn's zero-tic chain lands (`ComputeMsSeedRuns`), as a tracer
-seen first in its second frame takes that frame's gate. A new mirror first replays the tics
+seen first in its second frame takes that frame's gate. A record read as seeded that names its
+projectile's death chain, which the mirror isn't in yet, entered within those 4 tics, is a jump
+(`ComputeMsSeedDies`, `ms_DeathChainEntry`): a rocket that dies on its first tic, or reaches a ring
+re-seeded by a gap, runs its Death from the entry through the ring, as a hit seen later does
+(netdeathspawn's spawnhit lane). A new mirror first replays the tics
 its actor lived before its frame's, from the enter's spawn age (v42) and up to 16
 (`ComputeMsSpawnReplay`), from its spawn state on the mirror clock, logged `spawn replay`, its
 first step on the spawn's tic, as the server's fresh thinker ticks on it, and its spawn state's
@@ -785,7 +795,17 @@ The smoothing (`computation/smooth_compute.h`, also used by `csnap_replay.cpp`):
   the missile threshold used; only ballistic missiles take that threshold, since the turning cell's
   mark failed (frames drawn more than 15 degrees off course rose at 0 on the recordings run at 90
   frames a second and up). `ComputeSmoothIn` builds it from a pose, for the mirror and the replay
-  alike.
+  alike. A teleport the target reached and the ghost hasn't landed (`SnapSmooth`'s `teleportTic`)
+  snaps, with its record's fold or on the frame its event came, and the slide refuses the step that
+  crossed it (`ComputeSmoothSlides`).
+- `ComputeLeaveHolds`, `ComputeLeaveLanded`: whether a mirror whose ghost left waits, posed at
+  the render time by `SampleGhostLeft` and folding its carried smoothing in place: until its render
+  time reaches its last position (`posAheadMS` 0) and it owes at most `SNAP_LEAVE_LANDED_UNITS`,
+  then for a frame drawn there, at most its render delay at the leave (capped at
+  `SNAP_LEAVE_DELAY_TICS`) and `SNAP_LEAVE_HOLD_TICS` (4); one landed on arrival not at all. An
+  enter for its id ends the hold before the frame's loop.
+  A present mirror made for an earlier occupancy of its id (`GhostOccupancy`) is remade there
+  too, as a leave destroys it but with the id's legacy copy left to the new occupant.
 - `SnapSmoothCfg`: the thresholds (`fua_csnap_smooth_step`; `fua_csnap_smooth_nonballistic` for an
   extrapolated body or turning missile; `fua_csnap_smooth_ballistic` for an extrapolated ballistic
   missile), whether this ghost is in the smoothed stepped population, a map reset in progress, and
@@ -905,6 +925,25 @@ The wall clamp (`computation/wall_compute.h`):
   a band), or nothing nearer than what is already found. A path that starts inside passes, as the
   server's projectile would have stopped there already.
 
+The box planes (`computation/boxplane_compute.h`):
+
+- `ComputePlaneSteps`: the tic steps of a path, each starting short of its reach, whose box planes
+  the plane stop reads (`SnapStepPlanes`: a step's floor and ceiling at its start and its end).
+- `ComputeClampPlane`: the floor or ceiling a plane clamp holds a projectile's pose to, the box's at
+  the step the pose is in, between that step's ends, or the centre's where higher (lower).
+- `ComputePlaneReadFrame` (`SnapPlaneReadCost`): ends a frame's count of reads, into the window's
+  total and its worst frame, which the `[snap] extrap clamps` line reports.
+- `ComputeKeptMoved`: whether a plane's height or a polyobject's place moved from the value kept,
+  which the tic's scan for moved planes keeps.
+
+The teleport (`computation/teleport_compute.h`):
+
+- `ComputeTeleportSends`: whether a move goes out as `SNAPEV_TELEPORT`, `P_Teleport`'s always and a
+  script's unless the same actor moved by one within `SNAP_TELEPORT_SERIES_TICS` (4) before it.
+- `ComputeTeleportReached`: whether a position on a tic stands at or past the teleport told.
+- `ComputeTeleportSplits`: whether two positions straddle it, which the dated-ahead pair and the
+  slide's step are never drawn across.
+
 ## Settings
 
 All client only. Archived: `fua_csnap_collide` (on), `fua_csnap_collide_dist` (512 units),
@@ -916,9 +955,11 @@ off), `fua_csnap_smooth_ballistic` (0, for ballistic missiles; the census still 
 `fua_csnap_smooth_entities` (1: remote players; 0 none, 2 all; a held ghost outside it slides over
 its tic, as stock), `fua_csnap_recmirror` (record one drawn-state change in N to a client recording;
 0 none), `fua_csnap_loopcensus` (off; the loop-hint census's shadow state machines),
-`fua_csnap_missileprobe` (off; the missile probe). Of these only `fua_csnap_recmirror`,
-`fua_csnap_loopcensus` and `fua_csnap_missileprobe` are dev-mode tools; the rest set how the game
-looks, which is a player's choice on any server. Stock's `nomonsterinterpolation` draws a walking
+`fua_csnap_missileprobe` (off; the missile probe), `fua_csnap_leavelog` (off; a log line for each
+mirror whose ghost leaves, held or not, and each one dropped, with its newest record and how a hold
+ended). Of these only `fua_csnap_recmirror`, `fua_csnap_loopcensus`, `fua_csnap_missileprobe` and
+`fua_csnap_leavelog` are dev-mode tools; the rest set how the game looks, which is a player's choice
+on any server. Stock's `nomonsterinterpolation` draws a walking
 monster's steps as they land, and `cl_capfps` draws every actor at its tic's end; the recorder logs
 both.
 
@@ -1057,6 +1098,12 @@ the 100% line gate:
   and miss, a reversed, slanted or zero-length segment), the path and contact, and the line and
   opening tests. One branch is never taken: a projectile reaches the line's projectile test only
   when that flag is set.
+- `computation/boxplane_compute_test.cpp`: a path's steps, the floor and ceiling a clamp holds a
+  pose to (no steps, a step-up, past the last step, a slope, the centre's held past the box's),
+  a window's reads and worst frame, and a kept value that moves.
+- `computation/teleport_compute_test.cpp`: a teleport sending always, a script's move sending
+  unless it continues a series, a position reaching the teleport on its tic, and a pair splitting
+  only across it.
 - `computation/smooth_compute_test.cpp`: the population, a stepped step, a lost record, a teleport,
   an extrapolated cap and correction; the paths (tracking unsmoothed, a reset, the census's buckets,
   past and reversed counts, each axis of the retained part); smoothing at 0 (drawn on the target,
@@ -1070,12 +1117,13 @@ the 100% line gate:
   every two).
 - `computation/anim_compute_test.cpp`, keyed by int: the mirror spawn ring (an empty ring, re-entry,
   the wrap, the window and an endless state), a fresh ring not seeded to the early test, empty or
-  not, where a gap's re-seed is, and the shadow verdict (each bucket's edges, and each
-  verdict over a loop, a chain that ends, a state with no successor and the walk's last step).
-  The psprite walks run over a weapon's layer graph: the reach through zero-tic and held states,
-  each verdict, the age's cap and a negative age, a loop's tie, and the entry walk's landing.
-  The appearance walk lands round a loop, ends, holds, hits its bound and flags a random state; a
-  Fast or Slow state walks its own tics where the skill leaves it, and its scaled tics where not.
+  not, where a gap's re-seed is, a seed into its death chain read as a hit, and the shadow verdict
+  (each bucket's edges, and each verdict over a loop, a chain that ends, a state with no successor
+  and the walk's last step). The psprite walks run over a weapon's layer graph: the reach through
+  zero-tic and held states, each verdict, the age's cap and a negative age, a loop's tie, and the
+  entry walk's landing. The appearance walk lands round a loop, ends, holds, hits its bound and
+  flags a random state; a Fast or Slow state walks its own tics where the skill leaves it, and its
+  scaled tics where not.
 
 `fua_csnap_analyze` reproduces the sampler and smoothing against a recording, without mirrors
 ([csnap_replay.md](csnap_replay.md)); live, the `[snap] ghostframe`, `[snap] localanim`, `[snap]

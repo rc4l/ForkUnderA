@@ -64,6 +64,8 @@ struct SnapGhostPose
 	// else its arrival. arrivalAgeMS is always since its arrival.
 	unsigned int ageMS;
 	unsigned int arrivalAgeMS;
+	// [Kaori-Chani] How far the newest position's date stands past the render time, 0 once reached.
+	unsigned int posAheadMS;
 	unsigned int ageTics;		// server tics since capture; EXACT, no conversion
 	// Server tics since qstate and qtics were carried, the phase's age.
 	unsigned int appearAgeTics;
@@ -74,6 +76,11 @@ struct SnapGhostPose
 	int			serverTic;
 	// Game tics between the newest position and the one before, at least 1.
 	unsigned int posGapTics;
+	// [Kaori-Chani] The last teleport told, whether the newest position reached it, and whether the
+	// step into that position crossed it.
+	int			teleportTic;
+	bool		teleported;
+	bool		teleportStep;
 };
 
 // A ghost's ring of recent samples, `head` the newest, with aliases of the two
@@ -118,6 +125,9 @@ struct SnapSampleGhost
 	unsigned int	newestAt;			// the newest record's age origin
 	unsigned int	posAt;				// its position's
 	bool			bDated;				// both dated by the clock model
+	// [Kaori-Chani] The last teleport told and its game tic, which no pose is drawn across.
+	bool			haveTeleport;
+	int				teleportTic;
 };
 
 // What every ghost in a frame shares.
@@ -185,6 +195,10 @@ void ComputePoseFromState(const SnapEntityState& st, SnapGhostPose& out);
 // positions either side, leaving `out` alone unless SNAP_AHEAD_INTERP.
 // [Doruk-Aksoy] Its steady motion per game tic from the last three positions, false unless they lie within a quantum of one line at one speed.
 bool ComputeSteadyRate(const SnapSampleGhost& g, double& vx, double& vy);
+
+// [Kaori-Chani] Whether an exit draws a ghost past its newest record, which a left one's held
+// mirror is not: ballistic, along a wire velocity, or carried.
+bool ComputeSampleRunsPast(int exit);
 
 int ComputeAheadPose(const SnapSampleGhost& g, const SnapClockModel& clock,
 	unsigned int renderMS, SnapGhostPose& out);

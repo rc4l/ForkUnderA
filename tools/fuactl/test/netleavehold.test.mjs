@@ -1,0 +1,213 @@
+// [Kaori-Chani] The leave-hold scenario: its map and script, and the judges of the server's leaves
+// and of where a machine last drew the player at each.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { PCD } from "../src/acs.mjs";
+import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { START_X, START_Y, STEP, EVERY, LEAVES, TOLERANCE, CONFIGS, LEAVE_COMMAND, stepScript,
+  buildLeaveHoldMap, buildLeaveHoldPk3, moverIn, leaveHeldAt, lastsOf, leaveFaults, drawnFaults,
+  judgeNetplay, untilSampled } from "../scenarios/netleavehold.mjs";
+
+// [Kaori-Chani] teleport_compute.h's SNAP_TELEPORT_SERIES_TICS, within which a script's move
+// glides.
+const SERIES_TICS = 4;
+
+test("the player starts on its lane, the observer's start off it", () => {
+  const things = buildLeaveHoldMap().things;
+  assert.deepEqual(things.filter((t) => t.type === 1).map((t) => [t.x, t.y]), [[START_X, START_Y]]);
+  assert.ok(things.some((t) => (t.type === 2) && (t.y !== START_Y)));
+  assert.ok(buildLeaveHoldPk3().toString("latin1").includes("maps/MAP01.wad"));
+});
+
+test("the script steps the player STEP east every EVERY tics, a series that glides", () => {
+  const code = stepScript();
+  assert.ok(code.every((w) => Number.isInteger(w)), "every word is a number");
+  assert.deepEqual(code.slice(0, 2), [PCD.DELAYDIRECT, EVERY]);
+  const set = code.indexOf(PCD.SETACTORPOSITION);
+  assert.ok(code.slice(0, set).includes(STEP * 65536) && code.slice(0, set).includes(PCD.ADD));
+  assert.deepEqual(code.slice(-2), [PCD.GOTO, 8]);
+  assert.ok(EVERY <= SERIES_TICS, "a step within the series' tics sends no teleport");
+  assert.ok((STEP < 32 * EVERY) && (STEP > 4 * TOLERANCE));
+});
+
+test("a machine's player is its mirror where the snapshot draws, else its own row", () => {
+  const legacy = { player: 0, x: 1 };
+  const mirror = { player: 0, x: 2, mirror: 1 };
+  assert.equal(moverIn([{ player: 1, x: 9 }, legacy, mirror], 0, true), mirror);
+  assert.equal(moverIn([legacy], 0, true), null);
+  assert.equal(moverIn([legacy], 0, false), legacy);
+  assert.equal(moverIn(undefined, 0, false), null);
+});
+
+// [Kaori-Chani] A server bridge answering the leave's four calls at the given tics, the player
+// stepped 20 a tic and playing until the leave, which `takes` or not.
+function leaveBridge(tics, takes = true) {
+  let n = 0;
+  let playing = true;
+  return { rpc: async (method) => {
+    const tic = tics[n++];
+    if (method === "console.exec") {
+      playing = !takes;
+      return { executed: true };
+    }
+    if (method === "net.state")
+      return { gametic: tic, clients: [{ player: 0, state: "spawned", spectating: !playing }] };
+    return { tic, actors: [{ player: 0, x: 100 + 20 * tic }] };
+  } };
+}
+
+test("a leave's x is the server's in the leave's own pass, a step short of none", async () => {
+  assert.equal(await leaveHeldAt(leaveBridge([7, 7, 7, 7]), 0), 240);
+  assert.equal(await leaveHeldAt(leaveBridge([7, 8, 8, 8]), 0), null);
+  assert.equal(await leaveHeldAt(leaveBridge([7, 7, 8, 8]), 0), null);
+  assert.equal(await leaveHeldAt(leaveBridge([7, 7, 7, 8]), 0), null);
+  assert.equal(await leaveHeldAt(leaveBridge([7, 7, 7, 7], false), 0), null);
+});
+
+test("fewer leaves than LEAVES fail the fixture, as does one whose reads a tic split", () => {
+  assert.deepEqual(leaveFaults([1, 2, 3, 4]), []);
+  assert.match(leaveFaults([1, 2])[0], /left 2 times, not 4/);
+  assert.match(leaveFaults([1, null, 3, null])[0], /around 2 of 4 leaves/);
+});
+
+test("a machine's lasts are its x before each time it stopped drawing the player", () => {
+  assert.deepEqual(lastsOf([null, 10, 12, null, null, 128, 140, null]), [12, 140]);
+  assert.deepEqual(lastsOf([5, 6]), []);
+});
+
+test("a last drawn x over a unit from where the player left fails, as a cut glide would", () => {
+  assert.deepEqual(drawnFaults([30, 148], [30, 147.5]), []);
+  assert.deepEqual(drawnFaults([30, 148, 168], [25, 148 - TOLERANCE, 155]),
+    ["last drew the player 5.0, 13.0 units from where it left, in 2 of 3 leaves"]);
+  assert.deepEqual(drawnFaults([30, 148], [30]),
+    ["stopped drawing the player 1 times for 2 leaves"]);
+});
+
+test("legacy is the control and level 3 the judged config, each with an observer", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3"]);
+  assert.deepEqual(CONFIGS[0].serverCvars, LEGACY_SERVER_CVARS);
+  assert.deepEqual(CONFIGS[1].serverCvars, { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 });
+  assert.ok(CONFIGS.every((c) => (c.players === 1) && (c.observers === 1)));
+  assert.equal(LEAVES, 4);
+});
+
+// [Kaori-Chani] sv_limitcommands' joins and spectates a client may send in 60 seconds (sv_main.h).
+const COMMAND_CAP = 8;
+
+// [Kaori-Chani] n turns of the event loop, which the fake set's calls take in place of time.
+const turns = (n) => new Promise((resolve) => {
+  let k = n;
+  const go = () => ((--k > 0) ? setImmediate(go) : resolve());
+  setImmediate(go);
+});
+
+// [Kaori-Chani] A set whose bridge answers the calls waiting at each tic in the order sent, as the
+// engine's does, rejecting all once closed, its server stepping player 0 each tic it plays.
+function fakeSet(join = (w) => { w.playing = true; return { joined: true }; }) {
+  const w = { playing: true, tic: 0, x: START_X, leftTic: -9, closed: false, execs: [], joins: 0,
+    inflight: 0, waiting: [] };
+  // [Kaori-Chani] The observer draws the player where the server last stepped it until two tics
+  // after the leave, as a held mirror lands on the newest record.
+  const answer = (who, method, args) => {
+    if (method === "net.state") {
+      return { gametic: w.tic,
+        clients: [{ player: 0, state: "spawned", spectating: !w.playing }] };
+    }
+    if (method === "console.exec") {
+      w.execs.push([who, args.text]);
+      if (args.text === `${LEAVE_COMMAND} 0`) {
+        w.playing = false;
+        w.leftTic = w.tic;
+      }
+      return { executed: true };
+    }
+    if (!args.mirrors) return { tic: w.tic, actors: [{ player: 0, x: w.x }] };
+    const drawn = w.playing || (w.tic < w.leftTic + 2);
+    return { tic: w.tic, actors: drawn ? [{ player: 0, x: w.x, mirror: 1 }] : [] };
+  };
+  const tic = () => {
+    w.tic++;
+    if (w.playing) w.x += STEP;
+    for (const c of w.waiting.splice(0)) c.resolve(answer(c.who, c.method, c.args));
+  };
+  const rpcOf = (who) => async (method, args = {}) => {
+    w.inflight++;
+    if (w.waiting.length === 0) turns(3).then(tic);
+    const reply = await new Promise((resolve) => w.waiting.push({ who, method, args, resolve }));
+    w.inflight--;
+    if (w.closed) throw new Error("bridge closed");
+    return reply;
+  };
+  const server = { role: "server", c: { rpc: rpcOf("server") } };
+  const mover = { role: "player", player: 0, c: { rpc: rpcOf("client") } };
+  const calls = {
+    sleep: (ms) => turns((ms > 100) ? 40 : 2),
+    waitTics: () => turns(40),
+    joinGame: async () => { w.joins++; return join(w); },
+  };
+  const observer = { role: "observer", player: 1, c: { rpc: rpcOf("client") } };
+  return { set: { server, clients: [mover, observer] }, calls, w };
+}
+
+test("each leave is the server's command, the mover sending only its joins", async () => {
+  const { set, calls, w } = fakeSet();
+  const r = await judgeNetplay(set, "MAP01 legacy", { config: CONFIGS[0], calls });
+  assert.equal(r.failed, 0, r.line);
+  assert.deepEqual(w.execs, Array(LEAVES).fill(["server", `${LEAVE_COMMAND} 0`]));
+  assert.equal(w.joins, LEAVES);
+  assert.ok(1 + w.joins <= COMMAND_CAP, "the set's own join and the lane's");
+});
+
+test("a spectate between the server's read of x and its read of play loses no step", async () => {
+  const { set, calls, w } = fakeSet();
+  const r = await judgeNetplay(set, "MAP01 snap3", { config: CONFIGS[1], calls });
+  assert.equal(r.failed, 0, r.line);
+  assert.equal(w.execs.length, LEAVES);
+  assert.ok(w.x > START_X + LEAVES * STEP, "the player stepped between leaves");
+});
+
+test("a leave waits for a sample with the player playing, and a join for one without", async () => {
+  const out = [];
+  const pending = untilSampled(out, true, () => turns(1), 1000);
+  out.push({ x: 1, playing: false });
+  await turns(3);
+  out.push({ x: 2, playing: true });
+  assert.equal(await pending, true);
+  assert.equal(await untilSampled(out, true, () => turns(1), 0), true);
+  const ended = Object.assign([{ x: 2, playing: true }], { ended: true });
+  assert.equal(await untilSampled(ended, false, () => turns(1), 1000), false);
+  let t = 0;
+  await assert.rejects(untilSampled(out, false, () => turns(1), 10, () => (t += 4)),
+    /never sampled the player out/);
+});
+
+test("a join that never takes fails the lane, naming the leave", async () => {
+  const { set, calls } = fakeSet(() => ({ joined: false }));
+  await assert.rejects(judgeNetplay(set, "MAP01 legacy", { config: CONFIGS[0], calls }),
+    /player's client never joined again after leave 1/);
+});
+
+test("a throw mid-lane fails that lane alone, its reads' rejections handled", async () => {
+  const unhandled = [];
+  const seen = (e) => unhandled.push(e);
+  process.on("unhandledRejection", seen);
+  try {
+    const { set, calls } = fakeSet(async (w) => {
+      while (w.inflight === 0) await turns(1);
+      w.closed = true;
+      throw new Error("joinGame threw");
+    });
+    await assert.rejects(judgeNetplay(set, "MAP01 snap3", { config: CONFIGS[1], calls }),
+      /joinGame threw/);
+    await turns(20);
+  } finally {
+    process.off("unhandledRejection", seen);
+  }
+  assert.deepEqual(unhandled, []);
+});
+
+test("a read the bridge drops mid-lane fails the lane with its reason", async () => {
+  const { set, calls } = fakeSet((w) => { w.closed = true; return { joined: true }; });
+  await assert.rejects(judgeNetplay(set, "MAP01 snap3", { config: CONFIGS[1], calls }),
+    /bridge closed/);
+});

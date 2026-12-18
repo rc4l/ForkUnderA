@@ -329,9 +329,12 @@ static void dump_Error(const char* pszWhat, unsigned int off)
 
 // The client's walk (ApplyDelta in cl_entities.cpp) without the ghost table,
 // so every record prints what its own bytes carry and nothing carried forward.
-static void dump_Walk(const SnapFrame& f, const BYTE* pData, unsigned int size,
+static void dump_Walk(const SnapFrame& fIn, const BYTE* pData, unsigned int size,
 	unsigned int rec, int tic, unsigned int version)
 {
+	// [Kaori-Chani] The generation bytes the payload's version carries (v46).
+	SnapFrame f = fIn;
+	FrameTakeVersion(f, version);
 	SnapIdCursor ids;
 	IdCursorReset(ids);
 	unsigned int off = 0;
@@ -413,7 +416,7 @@ static void dump_Walk(const SnapFrame& f, const BYTE* pData, unsigned int size,
 			fprintf(g_out, " ext2=%u", (unsigned int)pData[off - 1]);
 		if (bEnter)
 		{
-			if (off + 2 > size)
+			if (off + 2 + f.genBytes > size)
 			{
 				fprintf(g_out, "\n");
 				return dump_Error("class", off);
@@ -421,15 +424,20 @@ static void dump_Walk(const SnapFrame& f, const BYTE* pData, unsigned int size,
 			const WORD classWord = Read16(pData + off);
 			off += 2;
 			fprintf(g_out, " class=%u", (unsigned int)(classWord & SNAP_CLASS_MASK));
+			// [Kaori-Chani] Each net id's generation after it, printed only where it is sent (v46).
+			if (f.genBytes != 0)
+				fprintf(g_out, " gen=%u", (unsigned int)pData[off++]);
 			if ((classWord & SNAP_CLASS_TARGET) != 0)
 			{
-				if (off + 2 > size)
+				if (off + 2 + f.genBytes > size)
 				{
 					fprintf(g_out, "\n");
 					return dump_Error("target", off);
 				}
 				fprintf(g_out, " target=%u", (unsigned int)Read16(pData + off));
 				off += 2;
+				if (f.genBytes != 0)
+					fprintf(g_out, " targetgen=%u", (unsigned int)pData[off++]);
 			}
 			// [Kaori-Chani] The velocity remainders, in 16.16 units as the wire has them.
 			if ((fullMask & SNAPGRP_EXACTVEL) != 0)
@@ -532,6 +540,8 @@ static void dump_Walk(const SnapFrame& f, const BYTE* pData, unsigned int size,
 		// [Kaori-Chani] A monster's target's net id, 0 for none.
 		if (mask & SNAPGRP_TARGET)
 			fprintf(g_out, " target=%u", (unsigned int)st.target);
+		if ((mask & SNAPGRP_TARGET) && (f.genBytes != 0))
+			fprintf(g_out, " targetgen=%u", (unsigned int)st.targetGen);
 		// [Kaori-Chani] A fade's anchor: kind, direction, server tic and 16.16 alpha.
 		if (mask & SNAPGRP_FADE)
 			fprintf(g_out, " fade=%u,%d,%d,%d", (unsigned int)st.fadeKind, (int)st.fadeDir,

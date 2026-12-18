@@ -128,6 +128,10 @@ int ComputeEventAge(int newestGameTic, int evTic);
 // [Kaori-Chani] The report's bucket for an event's age: under 2, 4, 7 and 12 tics, then the rest.
 unsigned int ComputeEventAgeBucket(int age);
 
+// [Kaori-Chani] Whether an event dated `date` is a previous occupant's, dated before the tic the
+// enter that began its id's occupancy is, by signed difference.
+bool ComputeEventBeforeOccupant(int date, int occupantTic);
+
 }} // namespace zx::netsnapshot
 
 #endif // __SNAP_CLOCK_COMPUTE_H__

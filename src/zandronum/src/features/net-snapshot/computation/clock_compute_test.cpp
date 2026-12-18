@@ -256,6 +256,22 @@ TEST(SnapshotEventAge, CountsOnTheGameClock)
 	EXPECT_EQ(3u, ComputeEventAgeBucket(ComputeEventAge(newestGameTic, 992)));
 }
 
+// [Kaori-Chani] An event dated before its occupancy's enter is refused, one at or after it taken.
+TEST(SnapshotEventOccupant, AnEventBeforeTheOccupancysEnterIsAPreviousOccupants)
+{
+	EXPECT_TRUE(ComputeEventBeforeOccupant(11, 12));
+	EXPECT_FALSE(ComputeEventBeforeOccupant(12, 12));
+	EXPECT_FALSE(ComputeEventBeforeOccupant(13, 12));
+	EXPECT_TRUE(ComputeEventBeforeOccupant(-1, 0));
+}
+
+// [Kaori-Chani] The tics compare by signed difference, so an occupancy near the int's wrap holds.
+TEST(SnapshotEventOccupant, HoldsAcrossTheIntsWrap)
+{
+	EXPECT_TRUE(ComputeEventBeforeOccupant(2147483647, -2147483647 - 1 + 2));
+	EXPECT_FALSE(ComputeEventBeforeOccupant(-2147483647 - 1 + 2, 2147483647));
+}
+
 // [Kaori-Chani] The event's tic is a WORD, so the difference holds across its wrap.
 TEST(SnapshotEventAge, HoldsAcrossTheWordWrap)
 {

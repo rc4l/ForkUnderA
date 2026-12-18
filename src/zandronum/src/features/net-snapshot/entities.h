@@ -39,6 +39,8 @@ void EventAgeStats(unsigned int* age, unsigned int* duration, unsigned int& expi
 void ClientEventStatsReset();
 // Record pushes that kept an event's position or state the model lacks.
 void EventCarryStats(unsigned int& carried, unsigned int& pos, unsigned int& state);
+// [Kaori-Chani] Ghosts a new occupant's enter remade, and events refused as an earlier occupant's.
+void OccupantStats(unsigned int& remakes, unsigned int& refused);
 
 // Why missiles were drawn where they were: stepped (no ballistic bit),
 // extrapolating, or frozen at the cap; minBit and minNoBit are 0xFFFFFFFF when
@@ -250,6 +252,8 @@ unsigned short GhostTarget(unsigned int id, bool& resolved, bool& changed);
 void GhostTargetResolved(unsigned int id);
 // [Kaori-Chani] The same NetID, 0 for none, read without taking GhostTarget's change.
 unsigned short GhostShooterSent(unsigned int id);
+// [Kaori-Chani] How many occupancies the id has had on this client, which a mirror is made for.
+WORD GhostOccupancy(unsigned int id);
 
 // [Kaori-Chani] A present ghost's pulse or fade anchor as its FADE group last carried it, false for
 // none.
@@ -291,6 +295,13 @@ bool SampleGhost(unsigned int id, unsigned int renderMS, SnapGhostPose& out);
 // [Kaori-Chani] The same sample, without the measuring SampleGhost does: the rendered
 // jump and the record span belong to the one pose a mirror is set to.
 bool SampleGhostQuiet(unsigned int id, unsigned int atMS, SnapGhostPose& out);
+
+// [Kaori-Chani] The quiet sample of a ghost that left, drawn at its newest record where the exit
+// would run past it (ComputeSampleRunsPast), which its held mirror is posed by.
+bool SampleGhostLeft(unsigned int id, unsigned int atMS, SnapGhostPose& out);
+
+// [Kaori-Chani] A ghost's newest record's x and position tic, false for none (fua_csnap_leavelog).
+bool GhostNewestPos(unsigned int id, fixed_t& x, int& posTic);
 
 // The exit the last SampleGhost call took (ahead, extrap, extrapvel,
 // heldnew, heldmove, held), or "?" when it drew nothing, for diagnostics.
