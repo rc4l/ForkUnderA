@@ -660,7 +660,8 @@ Each hook is one call from a stock file into the module, listed here as it lands
     (`DrawnPlayerActor`). A check frame is an action frame: the mirror holds at it until a snapshot
     confirms its tic and runs it once a server tic (`ms_RunsAhead`, `ms_RunsOnce`), and its jump runs
     only the spawners on the way, a jump to a chain that ends refused, which `SetState` would destroy
-    the mirror at (`MirrorTakesJump`, `ComputeMirrorTakesJump`).
+    the mirror at, the mirror holding the check's frame until the leave as the advance holds a chain's
+    end (`MirrorTakesJump`, `ComputeMirrorTakesJump`; netrangegate's ending decoration).
     The walk (`ms_EntryScripts`, `ComputeEntryPath`) also takes the jumps a frame's action names in its
     state-label arguments (`StateJumpTargets`, `ComputeStateArgSlots`), as a base class's Spawn jumps to
     a label its subclass defines, keeping the path that reaches the record's state; a mirror follows
@@ -1088,7 +1089,7 @@ Each hook is one call from a stock file into the module, listed here as it lands
   is its trail. `EmulateQuietFastStep` (features/swept-missiles) calls it the same way for the
   quiet steps the sweep skips, which in open space are most of them.
 - `thingdef/thingdef_codeptr.cpp`, `DoJump`: `MirrorTakesJump`, so a mirror's range check never jumps
-  to a chain that ends.
+  to a chain that ends, and holds its frame instead.
 - `p_mobj.cpp`, `AActor::Tick`: `MakesSmokeTrails` before the rocket and grenade smoke, which a
   server skips.
 - `p_spec.cpp`, `P_SpawnSpecials`: `sector->SavedTimedDoor` beside each of the two timed-door

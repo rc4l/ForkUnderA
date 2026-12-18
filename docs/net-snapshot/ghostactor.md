@@ -237,7 +237,8 @@ special expression, and the range checks a 3.3 client ran on its own copy, `A_Ch
 remote player's mirror, the actor drawn, which its legacy pawn follows only once a tic. A check's
 frame is an action frame, held until a snapshot confirms its tic and run once a server tic like a
 spawner's, as its jump runs the target's spawners. `DoJump` asks `MirrorTakesJump` whether to follow
-a mirror's jump: not to a chain that ends, where `SetState` would destroy it. For a spawner class each mirror keeps a ring of the states it entered
+a mirror's jump: not to a chain that ends, where `SetState` would destroy it, the mirror holding its
+frame there (tics -1) until the leave, as the advance holds a chain's end. For a spawner class each mirror keeps a ring of the states it entered
 (`ComputeMsPush`, in `anim_compute`), which classifies a record's state change as a seed, a resync,
 behind, undecidable or a jump. A resync's entry (`ComputeMsResyncAt`, read by its place with
 `ComputeMsEntryAt`) must be made within the state's longest stay and 4 tics of the record's

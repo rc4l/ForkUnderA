@@ -1,7 +1,9 @@
-// [Doruk-Aksoy] Decorations whose loop spawns client-side sparks behind A_CheckSightOrRange or A_CheckRange: exit 0 when every client, a late joiner too, holds the sparks of those near a player, the second player's walked-to one included, and none of those in a sealed room past the range, as a 3.3 client's own copy stopped them, on snapshot level 3.
+// [Doruk-Aksoy] Decorations whose loop spawns client-side sparks behind A_CheckSightOrRange or A_CheckRange: exit 0 when every client, a late joiner too, holds the sparks of those near a player, the second player's walked-to one included, and none of those in a sealed room past the range, as a 3.3 client's own copy stopped them, and a mirror whose check jumps to a chain that ends leaves no marks as its server copy ends, on snapshot level 3.
 //
 // usage:  node scenarios/netrangegate.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
+import { acsScripts, callSpecial, PCD, SCRIPT } from "../src/acs.mjs";
+import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import { onSnapshots, addPlayerStarts, who, countsByName } from "../src/netacs.mjs";
 import { addClient } from "../src/netplay.mjs";
@@ -12,6 +14,12 @@ const WALL = { texturemiddle: "STARTAN2" };
 export const DECO = "ZxRangeGate";
 export const SPARK = "ZxRangeGateSpark";
 export const TICK = "ZxRangeGateTick";
+// [Doruk-Aksoy] A far decoration whose check, once activated, jumps to a chain that ends, and the mark its mirror leaves each time it goes on past that check.
+export const END = "ZxRangeGateEnd";
+export const END_MARK = "ZxRangeGateEndMark";
+export const END_TID = 30120;
+export const END_SPOT = [2560, 832];
+export const END_SCRIPT = 1;
 // [Doruk-Aksoy] The checks' range: the near row stands 320 units from the starts, the far room over 1,000 away, the walked-to one 832 from the second start.
 export const RANGE = 512;
 
@@ -53,6 +61,48 @@ export function decoration(kind) {
 `;
 }
 
+// [Doruk-Aksoy] Still until activated, then a loop whose check ends the server's copy, and a mark that never expires behind it.
+export function endDecoration() {
+  return `actor ${END_MARK}
+{
+  +NOBLOCKMAP
+  +NOGRAVITY
+  +NOINTERACTION
+  +CLIENTSIDEONLY
+  States
+  {
+  Spawn:
+    TNT1 A -1
+    Stop
+  }
+}
+
+actor ${END} : SwitchableDecoration 30118
+{
+  Radius 8
+  Height 32
+  +NOGRAVITY
+  States
+  {
+  Spawn:
+    SMRT A -1
+    Stop
+  Active:
+    SMRT A 1
+    SMRT A 0 A_CheckRange(${RANGE}, "Gone")
+    SMRT A 0 A_SpawnItemEx("${END_MARK}", 0, 0, 40, 0, 0, 1)
+    SMRT A 2 bright
+    Goto Active
+  Gone:
+    TNT1 A 0
+    Stop
+  }
+}
+`;
+}
+
+export const SCRIPTS = [{ number: END_SCRIPT, type: SCRIPT.CLOSED, code: [...callSpecial(SPECIAL.Thing_Activate, [END_TID]), PCD.TERMINATE] }];
+
 export function decorate() {
   const spark = `actor ${SPARK}
 {
@@ -71,7 +121,7 @@ export function decorate() {
 `;
   // [Doruk-Aksoy] What the block spawns beside its check, so a mirror runs the block.
   const tick = `actor ${TICK}\n{\n  +NOBLOCKMAP\n  +NOINTERACTION\n  +CLIENTSIDEONLY\n  States\n  {\n  Spawn:\n    TNT1 A 1\n    Stop\n  }\n}\n`;
-  return [spark, tick, ...KINDS.map((k) => `actor ${SPARK}${k.name} : ${SPARK} {}\n`), ...KINDS.map(decoration)].join("\n");
+  return [spark, tick, endDecoration(), ...KINDS.map((k) => `actor ${SPARK}${k.name} : ${SPARK} {}\n`), ...KINDS.map(decoration)].join("\n");
 }
 
 // [Doruk-Aksoy] The players' room with the near row, a sealed room 1,024 units east with the far row, which no player can see or reach, and a third holding the second start and the walked-to decoration.
@@ -87,12 +137,13 @@ export function buildMap() {
   KINDS.filter((k) => k.by).forEach((k) => m.thing({ x: BY_SPOT[0], y: BY_SPOT[1], angle: 270, type: k.ednum }));
   near.forEach((k, i) => m.thing({ x: 416 + i * 192, y: 448, angle: 270, type: k.ednum }));
   far.forEach((k, i) => m.thing({ x: 2368 + i * 192, y: 512, angle: 270, type: k.ednum }));
+  m.thing({ x: END_SPOT[0], y: END_SPOT[1], angle: 270, type: 30118, id: END_TID });
   return m;
 }
 
 export function buildRangeGatePk3() {
   return pk3([
-    { name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildMap())) },
+    { name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildMap(), { behavior: acsScripts(SCRIPTS, [], { enhanced: true }) })) },
     { name: "decorate.txt", data: decorate() },
   ]);
 }
@@ -114,6 +165,16 @@ export function gateFaults(decos, sparks) {
     else if (gated && n > 0) faults.push(`${n} ${SPARK}${k.name} past ${k.check}'s range`);
     else if (!gated && n < MIN_SPARKS) faults.push(`${n} ${SPARK}${k.name}${k.by ? " by the second player" : ""}`);
   }
+  return faults;
+}
+
+// [Doruk-Aksoy] What a machine holds of the ending decoration after its activation: none of it, and none of the marks a mirror leaves going on past its check.
+export function endFaults(actors, marks) {
+  const faults = [];
+  const left = (actors?.actors || []).filter((a) => a.c === END).length;
+  const n = (marks?.thinkers || []).filter((t) => t.class === END_MARK).reduce((sum, t) => sum + t.count, 0);
+  if (left > 0) faults.push(`${left} ${END} left`);
+  if (n > 0) faults.push(`${n} ${END_MARK} from a mirror going on past its check`);
   return faults;
 }
 
@@ -152,6 +213,20 @@ export async function judgeNetplay(set, label) {
   const late = await addClient(set, { role: "latejoin" });
   await cap.waitTics(late.c, 70);
   await sweep("after joining", [late]);
+  // [Doruk-Aksoy] Every machine holds the ending decoration before the server activates it.
+  // [Doruk-Aksoy] The set's clients, which addClient joined the late one to.
+  const members = set.clients.includes(late) ? set.clients : [...set.clients, late];
+  for (const [i, m] of members.entries()) {
+    const held = ((await m.c.rpc("world.actors", {}))?.actors || []).some((a) => a.c === END);
+    report(`${nameOf(m, i)} before the end`, held ? [] : [`no ${END}`], `holds ${END}`);
+  }
+  await cap.exec(set.server.c, `puke ${END_SCRIPT}`);
+  await cap.waitTics(set.server.c, 70);
+  for (const [i, m] of [{ c: set.server.c, role: "server" }, ...members].entries()) {
+    const name = m.role === "server" ? "server" : nameOf(m, i - 1);
+    const faults = endFaults(await m.c.rpc("world.actors", {}), await m.c.rpc("world.thinkers", { class: END_MARK }));
+    report(`${name} after the end`, faults, `no ${END} and no ${END_MARK}`);
+  }
   return { lines, failed };
 }
 

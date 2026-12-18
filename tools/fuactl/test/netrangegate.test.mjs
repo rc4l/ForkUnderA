@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { KINDS, SPARK, TICK, DECO, RANGE, CONFIGS, MIN_SPARKS, WALK_START, BY_SPOT, decoration, decorate, buildMap, buildRangeGatePk3, sparksOf, decorationsOf, gateFaults, reachedBy } from "../scenarios/netrangegate.mjs";
+import { END, END_MARK, END_TID, END_SPOT, SCRIPTS, endDecoration, endFaults, KINDS, SPARK, TICK, DECO, RANGE, CONFIGS, MIN_SPARKS, WALK_START, BY_SPOT, decoration, decorate, buildMap, buildRangeGatePk3, sparksOf, decorationsOf, gateFaults, reachedBy } from "../scenarios/netrangegate.mjs";
 
 test("the configs are two players on snapshot level 3, plain and at 100 ms", () => {
   assert.deepEqual(CONFIGS.map((c) => [c.name, c.players, c.observers, c.lag || ""]), [["snap3", 2, 0, ""], ["snap3ping100", 2, 0, "100,100"]]);
@@ -72,4 +72,25 @@ test("the walk reaches the decoration's range only near it", () => {
   assert.equal(reachedBy({ x: BY_SPOT[0], y: BY_SPOT[1] - RANGE + 1 }), true);
   assert.equal(reachedBy({ x: WALK_START[0], y: WALK_START[1] }), false);
   assert.equal(reachedBy(null), false);
+});
+
+// [Doruk-Aksoy] Activated, its loop checks first, the ending chain past the jump and the mark behind the check, where a mirror going on past a refused jump lands.
+test("the ending decoration's check jumps to a chain that ends, its mark right behind", () => {
+  const text = endDecoration();
+  assert.match(text, new RegExp(`actor ${END} : SwitchableDecoration`));
+  assert.match(text, new RegExp(`Active:\\s+SMRT A 1\\s+SMRT A 0 A_CheckRange\\(${RANGE}, "Gone"\\)\\s+SMRT A 0 A_SpawnItemEx\\("${END_MARK}"`));
+  assert.match(text, /Gone:\s+TNT1 A 0\s+Stop/);
+  assert.match(text, new RegExp(`actor ${END_MARK}\\s*\\{[^}]*\\+CLIENTSIDEONLY[\\s\\S]*TNT1 A -1`));
+  assert.equal(SCRIPTS.length, 1);
+  assert.ok(decorate().includes(`actor ${END} :`));
+  const things = buildMap().textmap().split("thing").slice(1);
+  const end = things.find((t) => new RegExp(`type = 30118`).test(t));
+  assert.ok(end && end.includes(`id = ${END_TID}`));
+  assert.ok(Math.hypot(END_SPOT[0] - BY_SPOT[0], END_SPOT[1] - BY_SPOT[1]) > 2 * RANGE, "past the walker's range");
+});
+
+test("after the end a machine holds neither the decoration nor a mark", () => {
+  assert.deepEqual(endFaults({ actors: [{ c: "DoomPlayer" }] }, { thinkers: [] }), []);
+  assert.deepEqual(endFaults({ actors: [{ c: END, mirror: 1 }] }, { thinkers: [{ class: END_MARK, count: 3 }] }), [`1 ${END} left`, `3 ${END_MARK} from a mirror going on past its check`]);
+  assert.deepEqual(endFaults(null, null), []);
 });

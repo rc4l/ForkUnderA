@@ -1023,9 +1023,11 @@ static void DoJump(AActor * self, FState * CallingState, FState *jumpto, StateCa
 				SERVERCOMMANDS_MoveThing( self, CM_X|CM_Y|CM_Z );
 		}
 
-		// [Doruk-Aksoy] A snapshot mirror's jump (a range check's) never goes to a chain that ends, where SetState would destroy it.
+		// [Doruk-Aksoy] A snapshot mirror's jump (a range check's) never goes to a chain that ends, where SetState would destroy it, but holds its frame there as the advance does, until the leave.
 		if ( zx::netsnapshot::MirrorTakesJump( self, jumpto ))
 			self->SetState (jumpto);
+		else
+			self->tics = -1;
 	}
 	else
 	{
