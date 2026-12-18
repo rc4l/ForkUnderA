@@ -179,8 +179,8 @@ struct UvMirror
 	UvMirror() { memset(this, 0, sizeof(*this)); }
 };
 static TMap<unsigned int, UvMirror> g_uvMirrors;
-// [Kaori-Chani] Since the report: writes logged, writes left to the told words, those kept by value
-// and of them those that drew, sets applied, held for the clock and older ones passed over.
+// [Kaori-Chani] Since the map began: writes logged, writes left to the told words, those kept by
+// value and of them those that drew, sets applied, held for the clock and older ones passed over.
 static unsigned int g_uvLogged = 0, g_uvSkipped = 0, g_uvValueRuns = 0, g_uvDrew = 0;
 static unsigned int g_uvApplied = 0, g_uvHeld = 0, g_uvStale = 0;
 // [Kaori-Chani] And the writes the sets' replays ran again or put back, and replays a full log cut.
@@ -2102,6 +2102,9 @@ void zx::netsnapshot::LevelUnloaded()
 	g_ghostProps.Clear();
 	g_ghostWords.Clear();
 	g_uvMirrors.Clear();
+	// [Kaori-Chani] The writes line counts a map, so its counts start again with the next.
+	g_uvLogged = g_uvSkipped = g_uvValueRuns = g_uvDrew = g_uvApplied = g_uvHeld = 0;
+	g_uvStale = g_uvRerun = g_uvByValue = g_uvShort = 0;
 	memset(g_ghostAlpha, 0, sizeof(g_ghostAlpha));
 	memset(g_ghostSprite, 0, sizeof(g_ghostSprite));
 	g_pointSounds.Clear();
@@ -7602,7 +7605,8 @@ static void ghost_Report()
 			g_msActions = g_msSpawned = g_msOwedTics = 0;
 			g_msJump = g_msResync = g_msHold = g_msSeed = g_msBehind = g_msUndecided = g_msHard = g_msUnnamed = 0;
 		}
-		// [Kaori-Chani] Mirrors' user-variable writes, and the told sets that checked them.
+		// [Kaori-Chani] Mirrors' user-variable writes and the told sets that checked them over the
+		// map, not cleared here, as the quiet 5 s report would leave a later line one window.
 		if (g_uvLogged + g_uvSkipped + g_uvApplied + g_uvStale > 0)
 		{
 			ghost_Print("[snap] mirror user writes: %u run, %u left to the told words, %u kept by"
@@ -7610,8 +7614,6 @@ static void ghost_Report()
 				" | replays: %u re-run, %u put back, %u short\n", g_uvLogged, g_uvSkipped,
 				g_uvValueRuns, g_uvDrew, g_uvApplied, g_uvHeld, g_uvStale, g_uvRerun,
 				g_uvByValue, g_uvShort);
-			g_uvLogged = g_uvSkipped = g_uvValueRuns = g_uvDrew = g_uvApplied = g_uvHeld = 0;
-			g_uvStale = g_uvRerun = g_uvByValue = g_uvShort = 0;
 		}
 		if (g_tgtAtEnter + g_tgtLate + g_tgtNever + g_tgtNoneMissile + g_tgtNoneOther
 			+ g_tgtNoneUnknown + g_tgtNeverHeld + g_tgtFellBack > 0)

@@ -745,7 +745,8 @@ Sounds, spawns and respawns:
   (`blocks.cpp`), skipped at or before the told words' tic, else logged at its run's tic with its
   re-run (`UvRerunFn`: the setter, or a block's statement that is one assignment in no loop and
   calling nothing) or, where a draw moved `FRandom::StaticDrawMark` since the mark, its value;
-  the client's `[snap] mirror user writes` line counts them, and the sets that checked them.
+  the client's `[snap] mirror user writes` line counts them and the sets that checked them over
+  the map, cleared at `LevelUnloaded` and not by the report.
 - `RespawnBehindMirror`: an item respawn for a copy behind a mirror. The record draws the item, so
   the copy stays hidden and only its sound and fog are made, at the ghost; true when it answered.
 
