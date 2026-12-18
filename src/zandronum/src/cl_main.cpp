@@ -8748,6 +8748,7 @@ void ServerCommands::FuaSetViewFog::Execute()
 	wire.end = end;
 	wire.toVscale = toVscale;
 	wire.fadeLeft = fadeLeft;
+	wire.fade = fade;
 	wire.shape.vscale = vscale;
 	wire.shape.centre = centre;
 	wire.shape.tid = tid;

@@ -5,13 +5,11 @@
 #include "features/gamecopy/actors.h"
 #include "features/gamecopy/level.h"
 #include "features/gamecopy/players.h"
+#include "features/viewsetup/viewsetup.h"
 
 #include "doomstat.h"
 #include "m_fixed.h"
 #include "r_utility.h"
-
-// [Doruk-Aksoy] Whether R_SetupFrame put the view behind the camera (chase cam), which r_utility.cpp keeps to itself.
-extern bool r_showviewer;
 
 namespace zx { namespace viewfog {
 
@@ -28,7 +26,7 @@ FrameFog DrawnFrameFog()
 {
 	FrameFog f;
 	const double frac = FIXED2DBL(r_TicFrac);
-	const double time = zx::gamecopy::Level().maptime + frac;
+	const double time = ComputeFogTime(zx::gamecopy::Level().maptime, frac);
 	const FogSlot *slot = ComputeDrawnSlot(zx::gamecopy::LevelViewFog(), consoleplayer, time);
 	if (slot == NULL) return f;
 	f.on = true;
@@ -41,7 +39,8 @@ FrameFog DrawnFrameFog()
 	in.frac = frac;
 	const zx::gamecopy::PlayerRecord *me = zx::gamecopy::Player(consoleplayer);
 	const zx::gamecopy::ActorRecord *body = me != NULL ? zx::gamecopy::Record(me->mo) : NULL;
-	in.ownEyes = body != NULL && zx::gamecopy::ViewCamera() == body && !r_showviewer;
+	// [Doruk-Aksoy] The frame's view setup has no eye actor when the view sees its own body (chase cam, death cam).
+	in.ownEyes = body != NULL && zx::gamecopy::ViewCamera() == body && zx::viewsetup::CurrentView().viewActor != NULL;
 	if (body != NULL)
 	{
 		in.hasBody = true;

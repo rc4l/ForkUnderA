@@ -36,6 +36,9 @@ const zx::viewfog::FogTable &LevelViewFog();
 // [Doruk-Aksoy] The record of the actor the console player's fog is centred on, as the last fill found it by tid, -1 for none.
 int ViewFogCentreRecord();
 
+// [Doruk-Aksoy] Installed by features/view-fog: the actor a player's fog is centred on, NULL for none, looked up at each fill.
+void SetViewFogCentreSource(AActor *(*find)(int player));
+
 }} // namespace zx::gamecopy
 
 #endif // ZX_GAMECOPY_LEVEL_H

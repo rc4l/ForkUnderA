@@ -6151,10 +6151,10 @@ enum EACSFunctions
 	ACSF_fua_SetUiCursorFrame,			// (int index, str texture, int tics)
 	ACSF_fua_SetUiCursor,				// (int frames, fixed height, int hotx, int hoty)
 	// [Doruk-Aksoy] features/view-fog: a player's view fog, everyone's or the activator's own.
-	ACSF_fua_SetViewFog = 24150,		// (int rgb, fixed start, fixed end [, int fadeTics [, bool activatorOnly]])
+	ACSF_fua_SetViewFog = 24150,		// (int rgb, fixed start, fixed end [, int fadeTics [, bool activatorOnly [, int fadeStyle]]])
 	ACSF_fua_SetViewFogChurn,			// (fixed amplitude, fixed scale, fixed speed [, bool activatorOnly])
 	ACSF_fua_SetViewFogMode,			// (fixed vscale, int centre, int centreTid, int curve [, bool activatorOnly])
-	ACSF_fua_ClearViewFog,				// ([int fadeTics [, bool activatorOnly]])
+	ACSF_fua_ClearViewFog,				// ([int fadeTics [, bool activatorOnly [, int fadeStyle]]])
 };
 
 static_assert(ACSF_fua_SetShaderEnabled == zx::acsshaders::kSetShaderEnabled && ACSF_fua_SetShaderUniform1i == zx::acsshaders::kSetShaderUniform1i, "the fua_ shader functions keep their numbers");

@@ -36,7 +36,6 @@
 #include "features/frame/computation/oracle_compute.h"
 #include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] GhostFrame, MirrorPlayerNum
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] StartMaterial, ComputeMirrorMaterial
-#include "features/view-fog/viewfog.h"   // [Doruk-Aksoy] ViewFogCentreActor
 #include "features/handoff/seam.h"
 #include "features/telemetry/telemetry.h"
 
@@ -973,6 +972,7 @@ zx::postprocess::ShaderTable g_levelShaders;   // [Doruk-Aksoy] the level's post
 zx::actormaterials::InstanceTable g_levelActorMaterials;   // [Doruk-Aksoy] the actors' own fua_Material values the last fill took
 zx::viewfog::FogTable g_levelViewFog;   // [Doruk-Aksoy] the view fogs the last fill took
 int g_viewFogCentre = -1;   // [Doruk-Aksoy] the record the console player's fog is centred on
+AActor *(*g_viewFogCentreSource)(int player) = NULL;   // [Doruk-Aksoy] features/view-fog's centre lookup, which it installs
 
 void TakeLevel(LevelRecord &out)
 {
@@ -1129,6 +1129,11 @@ Blends &GatheringBlends()
 unsigned int NextSerial()
 {
 	return g_lastSerial = ComputeNextSerial(g_lastSerial);
+}
+
+void SetViewFogCentreSource(AActor *(*find)(int player))
+{
+	g_viewFogCentreSource = find;
 }
 
 void SetExtraActorSource(int (*count)(), bool (*take)(int n, ActorRecord &out))
@@ -1709,7 +1714,7 @@ void FillNow()
 	FillDecals(sidesListed, g_lastFillPreTaken);
 	{ ZX_ZONE("copy/view_fill"); FillSkyBoxes(g_lastFillPreTaken); FillPlayers(); FillViewSources(); }
 	// [Doruk-Aksoy] After the actors, whose records the fog's centre is found among.
-	g_viewFogCentre = RecordIndexOf(zx::viewfog::ViewFogCentreActor(consoleplayer));
+	g_viewFogCentre = g_viewFogCentreSource != NULL ? RecordIndexOf(g_viewFogCentreSource(consoleplayer)) : -1;
 	if (fua_copy_prescan_check && g_lastFillPreTaken) CheckPreTakenViews();
 	g_gathering.Clear();
 	{ ZX_ZONE("copy/interp_fill"); interpolator.CopyForRender(); }

@@ -28,6 +28,8 @@ bool ComputeIsViewFogFunction(int function);
 enum Centre { kCentreView = 0, kCentrePlayer = 1, kCentreActor = 2, kCentres };
 // [Doruk-Aksoy] FUA_FOG_SMOOTH, FUA_FOG_LINEAR and FUA_FOG_EXP: how the fog thickens from start to end.
 enum Curve { kCurveSmooth = 0, kCurveLinear = 1, kCurveExp = 2, kCurves };
+// [Doruk-Aksoy] FUA_FOG_FADE_ROLL and FUA_FOG_FADE_THIN: a fade rolls the fog in from far away and back out, or thickens and thins it evenly where it stands.
+enum FadeStyle { kFadeRoll = 0, kFadeThin = 1, kFadeStyles };
 
 // [Doruk-Aksoy] The distance past anything drawn a fade from no fog starts at and a clear fades out to, in map units.
 const double kFarDistance = 65536.0;
@@ -50,10 +52,10 @@ struct FogShape
 bool operator==(const FogShape &a, const FogShape &b);
 inline bool operator!=(const FogShape &a, const FogShape &b) { return !(a == b); }
 
-// [Doruk-Aksoy] What a fade eases: the colour (0..1), the start and end in map units, and the vertical scale.
+// [Doruk-Aksoy] What a fade eases: the colour (0..1), the start and end in map units, the vertical scale, and the share of the fog drawn (0..1), which only a thin fade moves.
 struct FogLook
 {
-	double r = 0.0, g = 0.0, b = 0.0, start = kFarDistance, end = kFarDistance, vscale = 1.0;
+	double r = 0.0, g = 0.0, b = 0.0, start = kFarDistance, end = kFarDistance, vscale = 1.0, density = 1.0;
 };
 
 // [Doruk-Aksoy] One fog, everyone's or a player's: what was asked (rgb, start and end raw 16.16), the fade toward it, and its shape.
@@ -67,6 +69,7 @@ struct FogSlot
 	FogLook from, to;       // [Doruk-Aksoy] the fade's ends, `to` what stands once it is over
 	int fadeFrom = 0;       // [Doruk-Aksoy] the tic the fade began
 	int fadeTics = 0;
+	int fade = kFadeRoll;   // [Doruk-Aksoy] the fade's style
 	FogShape shape;
 };
 
@@ -91,6 +94,9 @@ bool ComputeFogDrawn(const FogSlot &slot, double time);
 // [Doruk-Aksoy] What a drawn slot looks like at `time`: its fade's ends eased by the share of the fade gone by.
 FogLook ComputeFogLookAt(const FogSlot &slot, double time);
 
+// [Doruk-Aksoy] The time in tics a frame draws the fog at, in step with actors' interpolation: the tic before maptime at frac 0, maptime at frac 1.
+double ComputeFogTime(int maptime, double frac);
+
 // [Doruk-Aksoy] The slot a machine whose player is `player` draws at `time`: its own when that draws, else everyone's when that does, else NULL.
 const FogSlot *ComputeDrawnSlot(const FogTable &table, int player, double time);
 
@@ -101,12 +107,12 @@ struct FogCall
 	int function = 0;
 	bool activatorOnly = false;
 	unsigned rgb = 0;
-	int start = 0, end = 0, fadeTics = 0;   // [Doruk-Aksoy] fua_SetViewFog, and fadeTics also fua_ClearViewFog
+	int start = 0, end = 0, fadeTics = 0, fade = kFadeRoll;   // [Doruk-Aksoy] fua_SetViewFog, and fadeTics and fade also fua_ClearViewFog
 	int amplitude = 0, scale = 0, speed = 0;  // [Doruk-Aksoy] fua_SetViewFogChurn
 	int vscale = 0, centre = 0, tid = 0, curve = 0;   // [Doruk-Aksoy] fua_SetViewFogMode
 };
 
-// [Doruk-Aksoy] fua_SetViewFog(int rgb, fixed start, fixed end [, int fadeTics [, bool activatorOnly]]), fua_SetViewFogChurn(fixed amplitude, fixed scale, fixed speed [, bool]), fua_SetViewFogMode(fixed vscale, int centre, int centreTid, int curve [, bool]) and fua_ClearViewFog([int fadeTics [, bool]]); refused: too few arguments, end below start, a negative vscale, amplitude or fade, a scale not above 0, and a centre or curve out of range.
+// [Doruk-Aksoy] fua_SetViewFog(int rgb, fixed start, fixed end [, int fadeTics [, bool activatorOnly [, int fadeStyle]]]), fua_SetViewFogChurn(fixed amplitude, fixed scale, fixed speed [, bool]), fua_SetViewFogMode(fixed vscale, int centre, int centreTid, int curve [, bool]) and fua_ClearViewFog([int fadeTics [, bool [, int fadeStyle]]]); refused: too few arguments, end below start, a negative vscale, amplitude or fade, a scale not above 0, and a centre, curve or fade style out of range.
 FogCall ComputeFogCall(int function, const int *args, int argCount);
 
 // [Doruk-Aksoy] A call applied to a slot at tic `now`; false when the slot already stood as asked, so nothing is sent.
@@ -130,10 +136,10 @@ enum { kFogConstantFloats = 16 };
 // [Doruk-Aksoy] k for FUA_FOG_EXP: 1 - exp2(-k (d - start)) reaches 0.99 at end.
 double ComputeExpK(double start, double end);
 
-// [Doruk-Aksoy] One pass's fog: none (`slot` NULL), or `look` measured from centre (map x, y, z) with `slot`'s curve and churn, `seconds` the game clock the churn moves by; with allFar (a skybox's pass) everything is as far as the sky.
+// [Doruk-Aksoy] One pass's fog: none (`slot` NULL, or any value not finite), or `look` measured from centre (map x, y, z) with `slot`'s curve and churn, `seconds` the game clock the churn moves by; with allFar (a skybox's pass) everything is as far as the sky.
 void ComputeFogConstants(const FogSlot *slot, const FogLook &look, const double centre[3], double seconds, float out[kFogConstantFloats], bool allFar = false);
 
-// [Doruk-Aksoy] How much of the fog the sky takes at a look: all of it, except while a fade rolls in from far away or out to it, where it eases with the end.
+// [Doruk-Aksoy] How much of the fog the sky takes at a look: the look's density, eased further with the end while a fade rolls in from far away or out to it.
 double ComputeSkyFogShare(const FogSlot &slot, const FogLook &look);
 
 // [Doruk-Aksoy] Point `in` (map x, y, z) reflected across line mirror n.p = d, as ComputeMirrorEye moves the eye, from either side.
@@ -168,13 +174,23 @@ struct FogWire
 	int start = 0, end = 0;
 	int toVscale = kFixedOne;
 	int fadeLeft = 0;
+	int fade = kFadeRoll;
 	FogShape shape;
 };
 
 // [Doruk-Aksoy] Slot `slot` as it is sent at tic `now`.
 FogWire ComputeFogWire(const FogSlot &slot, int now);
 
-// [Doruk-Aksoy] A received slot applied at tic `now`: each machine fades from what it draws now to what was sent, over the tics the server's fade has left; false when nothing changed.
+// [Doruk-Aksoy] Whether a shape is one fua_SetViewFogMode and fua_SetViewFogChurn could have set: a vscale and amplitude not below 0, a scale above 0, a centre and curve in range.
+bool ComputeFogShapeValid(const FogShape &shape);
+
+// [Doruk-Aksoy] Whether a received slot is one a server could have sent, so a broken packet changes nothing.
+bool ComputeFogWireValid(const FogWire &wire);
+
+// [Doruk-Aksoy] Whether a loaded slot is one this engine could have saved, every number finite and in range, so a broken savegame loads no fog.
+bool ComputeFogSlotValid(const FogSlot &slot);
+
+// [Doruk-Aksoy] A received slot applied at tic `now`, refused when not valid: each machine fades from what it draws now to what was sent, over the tics the server's fade has left; false when nothing changed.
 bool ComputeApplyFogWire(FogSlot &slot, const FogWire &wire, int now);
 
 // [Doruk-Aksoy] Whether a slot holds anything a joining player is sent: a fog, or a shape set ahead of one.
@@ -189,8 +205,11 @@ bool ComputeDropFogPlayer(FogTable &table, int player);
 // [Doruk-Aksoy] Every fog cleared, for a round reset; true when any was set.
 bool ComputeClearFogTable(FogTable &table);
 
-// [Doruk-Aksoy] fua_viewfog_set's words after its name (rgb, decimal or 0x hex; start and end in map units; fade tics) as fua_SetViewFog's four arguments; false with fewer than three or a word that is no number.
-bool ComputeConsoleSetArgs(const char *const *words, int count, int args[4]);
+// [Doruk-Aksoy] fua_viewfog_set's words after its name (rgb, decimal or 0x hex; start and end in map units; fade tics; fade style) as fua_SetViewFog's six arguments, activatorOnly 0; false with fewer than three or a word that is no number.
+bool ComputeConsoleSetArgs(const char *const *words, int count, int args[6]);
+
+// [Doruk-Aksoy] fua_viewfog_clear's words after its name (fade tics, fade style) as fua_ClearViewFog's three arguments, activatorOnly 0; false for a word that is no number.
+bool ComputeConsoleClearArgs(const char *const *words, int count, int args[3]);
 
 // [Doruk-Aksoy] fua_viewfog's line for one slot (`who` names it) at `time`: what was asked, what is drawn, the fade, and the shape.
 std::string ComputeFogStateLine(const char *who, const FogSlot &slot, double time);

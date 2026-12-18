@@ -777,6 +777,7 @@ void SERVERCOMMANDS_FuaSetViewFog( bool own, const zx::viewfog::FogWire &wire, U
 	command.SetEnd( wire.end );
 	command.SetToVscale( wire.toVscale );
 	command.SetFadeLeft( wire.fadeLeft );
+	command.SetFade( wire.fade );
 	command.SetVscale( wire.shape.vscale );
 	command.SetCentre( wire.shape.centre );
 	command.SetTid( wire.shape.tid );

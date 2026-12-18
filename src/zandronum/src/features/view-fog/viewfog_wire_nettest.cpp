@@ -10,6 +10,7 @@
 #include "features/view-fog/computation/viewfog_compute.h"
 
 #include <gtest/gtest.h>
+#include <cstddef>
 #include <cstring>
 #include <initializer_list>
 #include <vector>
@@ -33,6 +34,7 @@ void WriteFog(Wire &wire, bool own, const FogWire &w)
 	wire.w.WriteLong(w.end);
 	wire.w.WriteLong(w.toVscale);
 	wire.w.WriteVariable(w.fadeLeft);
+	wire.w.WriteByte(w.fade);
 	wire.w.WriteLong(w.shape.vscale);
 	wire.w.WriteByte(w.shape.centre);
 	wire.w.WriteLong(w.shape.tid);
@@ -52,6 +54,7 @@ bool ReadFog(BYTESTREAM_s &r, bool &own, FogWire &w)
 	w.end = r.ReadLong();
 	w.toVscale = r.ReadLong();
 	w.fadeLeft = r.ReadVariable();
+	w.fade = r.ReadByte();
 	w.shape.vscale = r.ReadLong();
 	w.shape.centre = r.ReadByte();
 	w.shape.tid = r.ReadLong();
@@ -96,6 +99,7 @@ TEST(FuaViewFogWire, GoldenOwnFogWithAFade)
 		0x00, 0x00, 0x00, 0x01,     // end 256.0
 		0x00, 0x00, 0x01, 0x00,     // the vertical scale it fades to, 1.0
 		20,                         // the fade's tics left, as a byte
+		0,                          // the fade's style: roll
 		0x00, 0x00, 0x01, 0x00,     // the next fade's vertical scale, 1.0
 		0,                          // centre: view
 		0x00, 0x00, 0x00, 0x00,     // tid
@@ -113,21 +117,22 @@ TEST(FuaViewFogWire, GoldenOffForEveryone)
 {
 	Wire wire;
 	WriteFog(wire, false, ComputeFogWire(FogSlot(), 0));
-	ASSERT_EQ(2u + 1 + 1 + 4 * 4 + 0 + 4 + 1 + 4 + 1 + 4 * 3, wire.written());
+	ASSERT_EQ(2u + 1 + 1 + 4 * 4 + 0 + 1 + 4 + 1 + 4 + 1 + 4 * 3, wire.written());
 	EXPECT_EQ(0x00, wire.buf[2]);   // [Doruk-Aksoy] own 0, no fade
 	EXPECT_EQ(0, wire.buf[3]);      // [Doruk-Aksoy] state: off
 }
 
-// [Doruk-Aksoy] A server's slot read back on a client stands as the server's does, whatever the fade's width, own or everyone's.
+// [Doruk-Aksoy] A server's slot read back on a client stands as the server's does, whatever the fade's width and style, own or everyone's.
 TEST(FuaViewFogWire, RoundTripsIntoTheSameFog)
 {
 	for (int fade : { 0, 35, 700, 100000 })
 		for (int own = 0; own < 2; own++)
+		for (int style = 0; style < kFadeStyles; style++)
 		{
 			FogSlot server;
 			ASSERT_TRUE(ComputeApplyFogCall(server, Call(kSetViewFogMode, { F / 2, kCentreActor, 77, kCurveExp }), 0));
 			ASSERT_TRUE(ComputeApplyFogCall(server, Call(kSetViewFogChurn, { 12 * F, 48 * F, -F / 3 }), 0));
-			ASSERT_TRUE(ComputeApplyFogCall(server, Call(kSetViewFog, { 0xabcdef, -64 * F, 4096 * F, fade }), 0));
+			ASSERT_TRUE(ComputeApplyFogCall(server, Call(kSetViewFog, { 0xabcdef, -64 * F, 4096 * F, fade, 0, style }), 0));
 			Wire wire;
 			WriteFog(wire, own != 0, ComputeFogWire(server, 0));
 			wire.openReader();
@@ -145,6 +150,8 @@ TEST(FuaViewFogWire, RoundTripsIntoTheSameFog)
 			EXPECT_EQ(a.end, b.end) << fade;
 			EXPECT_EQ(a.vscale, b.vscale) << fade;
 			EXPECT_EQ(a.r, b.r) << fade;
+			EXPECT_EQ(a.density, b.density) << fade;
+			EXPECT_EQ(style, got.fade);
 		}
 }
 

@@ -3,6 +3,7 @@
 
 #include "features/view-fog/computation/viewfog_compute.h"
 
+#include <cmath>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -28,23 +29,39 @@ FogLook LookOf(unsigned rgb, double start, double end, double vscale)
 
 double Lerp(double a, double b, double t) { return a + (b - a) * t; }
 
-// [Doruk-Aksoy] The slot fading from what it draws at `now` (or from far away when it draws nothing) to `to` over `fadeTics`.
-void StartFade(FogSlot &slot, const FogLook &to, int now, int fadeTics)
+// [Doruk-Aksoy] A fade's distance t of the way from a to b, eased in log space so a fog rolling in from far away is seen approaching rather than popping in at the last tic; linear when either is negative.
+double DistanceLerp(double a, double b, double t)
+{
+	if (a < 0.0 || b < 0.0) return Lerp(a, b, t);
+	return exp(Lerp(log(a + 1.0), log(b + 1.0), t)) - 1.0;
+}
+
+// [Doruk-Aksoy] How far along DistanceLerp's way from a to b the distance d is, 0 to 1 unclamped.
+double DistanceShare(double a, double b, double d)
+{
+	if (a < 0.0 || b < 0.0) return (d - a) / (b - a);
+	return (log(d + 1.0) - log(a + 1.0)) / (log(b + 1.0) - log(a + 1.0));
+}
+
+// [Doruk-Aksoy] The slot fading in style `fade` from what it draws at `now` to `to` over `fadeTics`; drawing nothing, from far away (roll) or from none of `to` (thin).
+void StartFade(FogSlot &slot, const FogLook &to, int now, int fadeTics, int fade)
 {
 	FogLook from = to;
-	from.start = from.end = kFarDistance;
+	if (fade == kFadeThin) from.density = 0.0;
+	else from.start = from.end = kFarDistance;
 	if (ComputeFogDrawn(slot, now)) from = ComputeFogLookAt(slot, now);
 	slot.from = from;
 	slot.to = to;
 	slot.fadeFrom = now;
 	slot.fadeTics = fadeTics;
+	slot.fade = fade;
 }
 
 // [Doruk-Aksoy] The slot set to fade in (or stand at once) to these asked values; false when it already stands there.
-bool SetFog(FogSlot &slot, unsigned rgb, int start, int end, int vscale, int fadeTics, int now)
+bool SetFog(FogSlot &slot, unsigned rgb, int start, int end, int vscale, int fadeTics, int fade, int now)
 {
 	if (slot.on && !slot.clearing && slot.rgb == rgb && slot.start == start && slot.end == end && slot.vscale == vscale) return false;
-	StartFade(slot, LookOf(rgb, Fixed(start), Fixed(end), Fixed(vscale)), now, fadeTics);
+	StartFade(slot, LookOf(rgb, Fixed(start), Fixed(end), Fixed(vscale)), now, fadeTics, fade);
 	slot.on = true;
 	slot.clearing = false;
 	slot.rgb = rgb;
@@ -54,8 +71,8 @@ bool SetFog(FogSlot &slot, unsigned rgb, int start, int end, int vscale, int fad
 	return true;
 }
 
-// [Doruk-Aksoy] The slot set to fade out over `fadeTics`, or made default at once without one; false when there was nothing to clear.
-bool ClearFog(FogSlot &slot, int fadeTics, int now)
+// [Doruk-Aksoy] The slot set to fade out in style `fade` over `fadeTics`, or made default at once without one; false when there was nothing to clear.
+bool ClearFog(FogSlot &slot, int fadeTics, int fade, int now)
 {
 	if (!slot.on || fadeTics <= 0)
 	{
@@ -65,8 +82,9 @@ bool ClearFog(FogSlot &slot, int fadeTics, int now)
 	}
 	if (slot.clearing) return false;
 	FogLook to = ComputeFogLookAt(slot, now);
-	to.start = to.end = kFarDistance;
-	StartFade(slot, to, now, fadeTics);
+	if (fade == kFadeThin) to.density = 0.0;
+	else to.start = to.end = kFarDistance;
+	StartFade(slot, to, now, fadeTics, fade);
 	slot.clearing = true;
 	return true;
 }
@@ -116,11 +134,15 @@ FogLook ComputeFogLookAt(const FogSlot &slot, double time)
 	l.r = Lerp(slot.from.r, slot.to.r, t);
 	l.g = Lerp(slot.from.g, slot.to.g, t);
 	l.b = Lerp(slot.from.b, slot.to.b, t);
-	l.start = Lerp(slot.from.start, slot.to.start, t);
-	l.end = Lerp(slot.from.end, slot.to.end, t);
+	// [Doruk-Aksoy] A thin fade keeps its distances where they stand, so they move evenly.
+	l.start = slot.fade == kFadeThin ? Lerp(slot.from.start, slot.to.start, t) : DistanceLerp(slot.from.start, slot.to.start, t);
+	l.end = slot.fade == kFadeThin ? Lerp(slot.from.end, slot.to.end, t) : DistanceLerp(slot.from.end, slot.to.end, t);
 	l.vscale = Lerp(slot.from.vscale, slot.to.vscale, t);
+	l.density = Lerp(slot.from.density, slot.to.density, t);
 	return l;
 }
+
+double ComputeFogTime(int maptime, double frac) { return maptime - 1 + frac; }
 
 const FogSlot *ComputeDrawnSlot(const FogTable &table, int player, double time)
 {
@@ -142,7 +164,8 @@ FogCall ComputeFogCall(int function, const int *args, int argCount)
 		c.end = args[2];
 		c.fadeTics = argCount > 3 ? args[3] : 0;
 		c.activatorOnly = argCount > 4 && args[4] != 0;
-		c.ok = c.end >= c.start && c.fadeTics >= 0;
+		c.fade = argCount > 5 ? args[5] : kFadeRoll;
+		c.ok = c.end >= c.start && c.fadeTics >= 0 && c.fade >= 0 && c.fade < kFadeStyles;
 		return c;
 	case kSetViewFogChurn:
 		if (argCount < 3) return c;
@@ -165,7 +188,8 @@ FogCall ComputeFogCall(int function, const int *args, int argCount)
 	case kClearViewFog:
 		c.fadeTics = argCount > 0 ? args[0] : 0;
 		c.activatorOnly = argCount > 1 && args[1] != 0;
-		c.ok = c.fadeTics >= 0;
+		c.fade = argCount > 2 ? args[2] : kFadeRoll;
+		c.ok = c.fadeTics >= 0 && c.fade >= 0 && c.fade < kFadeStyles;
 		return c;
 	default:
 		return c;
@@ -180,7 +204,7 @@ bool ComputeApplyFogCall(FogSlot &slot, const FogCall &call, int now)
 	switch (call.function)
 	{
 	case kSetViewFog:
-		return SetFog(slot, call.rgb, call.start, call.end, slot.shape.vscale, call.fadeTics, now);
+		return SetFog(slot, call.rgb, call.start, call.end, slot.shape.vscale, call.fadeTics, call.fade, now);
 	case kSetViewFogChurn:
 		shape.amplitude = call.amplitude;
 		shape.scale = call.scale;
@@ -193,7 +217,7 @@ bool ComputeApplyFogCall(FogSlot &slot, const FogCall &call, int now)
 		shape.curve = call.curve;
 		break;
 	default:
-		return ClearFog(slot, call.fadeTics, now);
+		return ClearFog(slot, call.fadeTics, call.fade, now);
 	}
 	if (shape == slot.shape) return false;
 	slot.shape = shape;
@@ -241,16 +265,24 @@ void ComputeFogConstants(const FogSlot *slot, const FogLook &look, const double 
 	if (drift < 0.0) drift += 512.0;
 	out[13] = (float)drift;
 	out[14] = (float)ComputeSkyFogShare(*slot, look);
-	out[15] = allFar ? 1.f : 0.f;
+	// [Doruk-Aksoy] The share of the fog drawn, or -1 for a skybox's pass, which takes the sky's share everywhere.
+	out[15] = allFar ? -1.f : (float)(look.density < 0.0 ? 0.0 : look.density > 1.0 ? 1.0 : look.density);
+	// [Doruk-Aksoy] Whatever went in, the shaders never see an infinity or NaN: such a fog is drawn as none.
+	for (int i = 0; i < kFogConstantFloats; i++)
+		if (!std::isfinite(out[i]))
+		{
+			for (int j = 0; j < kFogConstantFloats; j++) out[j] = 0.f;
+			return;
+		}
 }
 
 double ComputeSkyFogShare(const FogSlot &slot, const FogLook &look)
 {
 	const bool fromFar = slot.from.end >= kFarDistance, toFar = slot.to.end >= kFarDistance;
-	if (fromFar == toFar) return 1.0;
+	if (fromFar == toFar) return look.density;
 	const double nearEnd = fromFar ? slot.to.end : slot.from.end;
-	const double share = (kFarDistance - look.end) / (kFarDistance - nearEnd);
-	return share < 0.0 ? 0.0 : share > 1.0 ? 1.0 : share;
+	const double share = 1.0 - DistanceShare(nearEnd, kFarDistance, look.end);
+	return (share < 0.0 ? 0.0 : share > 1.0 ? 1.0 : share) * look.density;
 }
 
 void ComputeMirrorPoint(double nx, double ny, double d, const double in[3], double out[3])
@@ -283,7 +315,7 @@ double ComputeFogAmount(int curve, double start, double end, double d)
 	if (d <= start) return 0.0;
 	const double t = (d - start) / (end - start);
 	if (curve == kCurveLinear) return t;
-	if (curve == kCurveExp) return 1.0 - exp2(-ComputeExpK(start, end) * (d - start));
+	if (curve == kCurveExp) return (1.0 - exp2(-ComputeExpK(start, end) * (d - start))) / 0.99;
 	return t * t * (3.0 - 2.0 * t);
 }
 
@@ -299,15 +331,39 @@ FogWire ComputeFogWire(const FogSlot &slot, int now)
 	w.toVscale = slot.vscale;
 	const int left = slot.fadeFrom + slot.fadeTics - now;
 	w.fadeLeft = left > 0 ? left : 0;
+	w.fade = slot.fade;
 	return w;
+}
+
+bool ComputeFogShapeValid(const FogShape &shape)
+{
+	return shape.vscale >= 0 && shape.centre >= 0 && shape.centre < kCentres && shape.curve >= 0 && shape.curve < kCurves && shape.amplitude >= 0 &&
+		shape.scale > 0;
+}
+
+bool ComputeFogWireValid(const FogWire &wire)
+{
+	return wire.state >= kWireOff && wire.state <= kWireClearing && wire.end >= wire.start && wire.toVscale >= 0 && wire.fadeLeft >= 0 &&
+		wire.fade >= 0 && wire.fade < kFadeStyles && ComputeFogShapeValid(wire.shape);
+}
+
+bool ComputeFogSlotValid(const FogSlot &slot)
+{
+	const FogLook *looks[2] = { &slot.from, &slot.to };
+	for (const FogLook *l : looks)
+		if (!std::isfinite(l->r) || !std::isfinite(l->g) || !std::isfinite(l->b) || !std::isfinite(l->start) || !std::isfinite(l->end) ||
+			!std::isfinite(l->vscale) || !std::isfinite(l->density))
+			return false;
+	return slot.end >= slot.start && slot.vscale >= 0 && slot.fadeTics >= 0 && slot.fade >= 0 && slot.fade < kFadeStyles && ComputeFogShapeValid(slot.shape);
 }
 
 bool ComputeApplyFogWire(FogSlot &slot, const FogWire &wire, int now)
 {
+	if (!ComputeFogWireValid(wire)) return false;
 	ComputeSettleFog(slot, now);
 	bool changed = false;
-	if (wire.state == kWireOn) changed = SetFog(slot, wire.rgb, wire.start, wire.end, wire.toVscale, wire.fadeLeft, now);
-	else if (wire.state == kWireClearing && slot.on) changed = ClearFog(slot, wire.fadeLeft, now);
+	if (wire.state == kWireOn) changed = SetFog(slot, wire.rgb, wire.start, wire.end, wire.toVscale, wire.fadeLeft, wire.fade, now);
+	else if (wire.state == kWireClearing && slot.on) changed = ClearFog(slot, wire.fadeLeft, wire.fade, now);
 	else if (slot.on)
 	{
 		slot = FogSlot();
@@ -370,16 +426,29 @@ bool ReadNumber(const char *word, double &out)
 
 } // namespace
 
-bool ComputeConsoleSetArgs(const char *const *words, int count, int args[4])
+bool ComputeConsoleSetArgs(const char *const *words, int count, int args[6])
 {
 	if (count < 3) return false;
-	double v[4] = { 0, 0, 0, 0 };
-	for (int i = 0; i < count && i < 4; i++)
+	double v[5] = { 0, 0, 0, 0, 0 };
+	for (int i = 0; i < count && i < 5; i++)
 		if (!ReadNumber(words[i], v[i])) return false;
 	args[0] = (int)v[0];
 	args[1] = (int)(v[1] * kFixedOne);
 	args[2] = (int)(v[2] * kFixedOne);
 	args[3] = (int)v[3];
+	args[4] = 0;
+	args[5] = (int)v[4];
+	return true;
+}
+
+bool ComputeConsoleClearArgs(const char *const *words, int count, int args[3])
+{
+	double v[2] = { 0, 0 };
+	for (int i = 0; i < count && i < 2; i++)
+		if (!ReadNumber(words[i], v[i])) return false;
+	args[0] = (int)v[0];
+	args[1] = 0;
+	args[2] = (int)v[1];
 	return true;
 }
 
@@ -389,8 +458,11 @@ std::string ComputeFogStateLine(const char *who, const FogSlot &slot, double tim
 	static const char *const kCurveNames[kCurves] = { "smooth", "linear", "exp" };
 	const FogShape &s = slot.shape;
 	char shape[160];
-	snprintf(shape, sizeof(shape), "centre %s%s curve %s vscale %.2f churn %.1f/%.1f/%.1f", kCentreNames[s.centre],
-		s.centre == kCentreActor ? (" tid " + std::to_string(s.tid)).c_str() : "", kCurveNames[s.curve], Fixed(s.vscale),
+	// [Doruk-Aksoy] A name out of range prints as ?, so the console never reads past its tables.
+	const char *centre = s.centre >= 0 && s.centre < kCentres ? kCentreNames[s.centre] : "?";
+	const char *curve = s.curve >= 0 && s.curve < kCurves ? kCurveNames[s.curve] : "?";
+	snprintf(shape, sizeof(shape), "centre %s%s curve %s vscale %.2f churn %.1f/%.1f/%.1f", centre,
+		s.centre == kCentreActor ? (" tid " + std::to_string(s.tid)).c_str() : "", curve, Fixed(s.vscale),
 		Fixed(s.amplitude), Fixed(s.scale), Fixed(s.speed));
 	char line[384];
 	if (!ComputeFogDrawn(slot, time))
@@ -402,7 +474,8 @@ std::string ComputeFogStateLine(const char *who, const FogSlot &slot, double tim
 	const double gone = time - slot.fadeFrom;
 	const int left = slot.fadeTics - (int)gone;
 	char fade[48] = "";
-	if (slot.fadeTics > 0 && left > 0) snprintf(fade, sizeof(fade), ", %s %d of %d tics", slot.clearing ? "clearing" : "fading", slot.fadeTics - left, slot.fadeTics);
+	if (slot.fadeTics > 0 && left > 0)
+		snprintf(fade, sizeof(fade), ", %s%s %d of %d tics", slot.clearing ? "clearing" : "fading", slot.fade == kFadeThin ? " thin" : "", slot.fadeTics - left, slot.fadeTics);
 	snprintf(line, sizeof(line), "%s: %s 0x%06x %.1f to %.1f, drawn %.1f to %.1f%s, %s", who, slot.clearing ? "clearing" : "on", slot.rgb,
 		Fixed(slot.start), Fixed(slot.end), l.start, l.end, fade, shape);
 	return line;
