@@ -23,6 +23,7 @@ export const SPECIAL = Object.freeze({
   Ceiling_LowerInstant: 193,
   ACS_Execute: 80,
   ACS_ExecuteAlways: 226,
+  Teleport_NoFog: 71,
   DamageThing: 73,
   FloorAndCeiling_RaiseByValue: 96,
   Scroll_Texture_Left: 100,
