@@ -1061,19 +1061,26 @@ projectile is no longer dirty, so the client integrated its stale downward veloc
 and froze below the ground. **A stale position is merely old; a stale VELOCITY keeps being
 integrated.** A descending pose from any extrapolating exit (`SnapGhostPose.extrapolated`) is clamped
 to the sector's floor PLANE - one `ZatPoint`, not the `P_FindFloorCeiling` scan unaffordable at ~1,000
-mirrors a frame, so 3D floors and step-ups are ignored. The POSE is clamped, not the actor, or the
-movement test relinks every frame. A rising pose is clamped to the ceiling plane the same way.
+mirrors a frame, so 3D floors and step-ups are ignored, except for a projectile, whose plane stop
+below reads its box's floor once a record (Phase 6 step 4c). The POSE is clamped, not the actor, or
+the movement test relinks every frame. A rising pose is clamped to the ceiling plane the same way.
 
 **A projectile's path stops at the floor and ceiling too** (Phase 6 step 3c2), where its box first
-touches the plane under its centre at a tic's end, slopes included, as #628 ends the server's
+touches the floor or ceiling it finds at a tic's end, slopes included, as #628 ends the server's
 missile there: `ghost_PlaneStop` steps the arc a tic at a time into `ComputePlaneStop`, on
 plane-impact's `ComputeContactBack`. Before, the clamp above held a missile's height on the floor
 while x and y ran on, so it slid along until the death record came and snapped back. The mirror's
 flags choose the planes as the server's `ComputeEndsOnPlane` does, a burrowing one goes through as
-it does past a wall, and the stop is found once a record with the lines'. Not seen: a higher floor
-under the box but not its centre (a step-up, or a step onto a raised block, where the server's
-missile ends only if its box rests on it), and 3D floors, each needing the box's own floor scan
-along the path.
+it does past a wall, and the stop is found once a record with the lines'. **The planes are the
+box's** (Phase 6 step 4c): at each step's end, with its bottom where the step began, the mirror's
+own box reads its floor and ceiling as `P_FindFloorCeiling` does (`ghost_BoxPlanes`), as the
+server's move finds them before its z moves, so a step-up under the box but not its centre and a
+3D floor stop it too (netovershoot's stepup and ffloor lanes); a slope's struck plane, named as
+plane-impact's `StruckPlane` names it, is read at both of the step's ends. The steps up to the stop
+are kept, and the plane clamps above hold a projectile's pose to the step it is in, or to the
+centre's plane where that is higher (lower for the ceiling), as a plane that moved since the record
+(`ComputeClampPlane`). The cost is a read a tic step a record, up to the stop: the `[snap] extrap
+clamps` line gives the reads, their mean a frame and the most one frame made.
 
 **Every stop reads the mirror's own flags** (Phase 6 step 3c2). The line, actor and plane stops, the
 floor and ceiling clamps' burrow test and the test that asks burrow for a face ahead

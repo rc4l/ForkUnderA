@@ -74,6 +74,7 @@
 #include "features/net-snapshot/computation/smooth_compute.h"
 #include "features/net-snapshot/computation/replay_compute.h"	// [Kaori-Chani] ComputeCensusAdd
 #include "features/net-snapshot/computation/wall_compute.h"
+#include "features/net-snapshot/computation/boxplane_compute.h"	// [Kaori-Chani] the box's planes
 #include "features/plane-impact/computation/planeimpact_compute.h"	// [Kaori-Chani] plane stops
 #include "features/decorate-uzdoom/computation/spritelook_compute.h"	// [Kaori-Chani] blend flags
 #include "features/thru-bits/computation/thrubits_compute.h"	// [Kaori-Chani] a projectile's stop
@@ -605,12 +606,19 @@ struct GhostWallTrace
 	bool	stopsAhead;
 	// [Kaori-Chani] Where its box first touches the floor or ceiling under it (ghost_PlaneStop).
 	float	planeStop;
+	// [Kaori-Chani] The tic steps of its path whose box planes the plane stop read into
+	// g_stepPlanes, and the path's speed a tic.
+	unsigned int	planeSteps;
+	double	planeSpeed;
 	// [Kaori-Chani] Its flag words' summary when the stops were found (SummarizeFlagWords).
 	WORD	flagMask;
 	DWORD	flagDigest;
 };
 static GhostWallTrace * g_wallTrace = NULL;
 static unsigned int g_wallTraces = 0, g_wallClamped = 0, g_ceilClamped = 0;
+// [Kaori-Chani] Each mirror's step planes (GhostWallTrace's planeSteps), and their reads' cost.
+static TArray<SnapStepPlanes> * g_stepPlanes = NULL;
+static SnapPlaneReadCost g_planeReads;
 
 static SnapSmooth * g_smooth = NULL;
 static int * g_slideTic = NULL;		// the game tic each mirror last moved for, for the slide
@@ -757,6 +765,7 @@ static void ghost_Init()
 		memset(g_mirrorHardFrame, 0xFF, SNAP_MAXID * sizeof(WORD));
 		g_wallTrace = new GhostWallTrace[SNAP_MAXID];
 		memset(g_wallTrace, 0, SNAP_MAXID * sizeof(GhostWallTrace));
+		g_stepPlanes = new TArray<SnapStepPlanes>[SNAP_MAXID];
 		g_smooth = new SnapSmooth[SNAP_MAXID];
 		memset(g_smooth, 0, SNAP_MAXID * sizeof(SnapSmooth));
 		g_slideTic = new int[SNAP_MAXID];
@@ -3754,16 +3763,58 @@ static float ghost_WallStop(const AActor * pActor, const SnapGhostPose & pose, b
 	return (float)best;
 }
 
-// [Kaori-Chani] How far a projectile mirror goes before its box touches the floor or ceiling under
-// its centre at a tic's end, where #628 ends the server's flight, negative for none.
-static float ghost_PlaneStop(const AActor * pActor, const SnapGhostPose & pose, bool bStopsAhead)
+// [Kaori-Chani] The floor and ceiling the server's box finds at (x, y) with its bottom at z, as
+// P_FindFloorCeiling does, and the planes they lie on there, NULL for another height.
+static void ghost_BoxPlanes(AActor * pActor, fixed_t x, fixed_t y, fixed_t z, int64_t & floorZ,
+	int64_t & ceilZ, const secplane_t *& pFloor, const secplane_t *& pCeil)
 {
+	const fixed_t sx = pActor->x, sy = pActor->y, sz = pActor->z;
+	const fixed_t sFloor = pActor->floorz, sCeil = pActor->ceilingz, sDrop = pActor->dropoffz;
+	const FTextureID sFloorPic = pActor->floorpic, sCeilPic = pActor->ceilingpic;
+	sector_t * const pFloorSec = pActor->floorsector;
+	sector_t * const pCeilSec = pActor->ceilingsector;
+	pActor->x = x;
+	pActor->y = y;
+	pActor->z = z;
+	P_FindFloorCeiling(pActor);
+	++g_planeReads.now;
+	floorZ = pActor->floorz.Raw();
+	ceilZ = pActor->ceilingz.Raw();
+	// [Kaori-Chani] The plane struck, as plane-impact's StruckPlane names it: the sector's that set
+	// the height, where it lies at that height under the centre.
+	const sector_t * const fs = pActor->floorsector;
+	const sector_t * const cs = pActor->ceilingsector;
+	pFloor = ((fs != NULL) && (fs->floorplane.ZatPoint(x, y) == pActor->floorz))
+		? &fs->floorplane : NULL;
+	pCeil = ((cs != NULL) && (cs->ceilingplane.ZatPoint(x, y) == pActor->ceilingz))
+		? &cs->ceilingplane : NULL;
+	pActor->x = sx;
+	pActor->y = sy;
+	pActor->z = sz;
+	pActor->floorz = sFloor;
+	pActor->ceilingz = sCeil;
+	pActor->dropoffz = sDrop;
+	pActor->floorpic = sFloorPic;
+	pActor->ceilingpic = sCeilPic;
+	pActor->floorsector = pFloorSec;
+	pActor->ceilingsector = pCeilSec;
+}
+
+// [Kaori-Chani] How far a projectile mirror goes before its box touches the floor or ceiling it
+// finds at a tic's end, where #628 ends the server's flight, negative for none.
+// [Kaori-Chani] Each step's box planes up to there go into `planes`, `steps` of them, on a path of
+// `speed` a tic, which the plane clamps read.
+static float ghost_PlaneStop(AActor * pActor, const SnapGhostPose & pose, bool bStopsAhead,
+	TArray<SnapStepPlanes> & planes, unsigned int & steps, double & speed)
+{
+	steps = 0;
 	SnapWallPath path;
 	SnapBodyFlags body;
 	bool bProjectile = false, bLines = false;
 	if ((ghost_TracePath(pActor, pose, path, body, bProjectile, bLines) == false)
 		|| (bProjectile == false))
 		return -1.0f;
+	speed = path.speed;
 	using zx::planeimpact::ComputeEndsOnPlane;
 	using zx::planeimpact::ComputePlaneGap;
 	DWORD w[SNAP_FLAGWORDS];
@@ -3779,10 +3830,12 @@ static float ghost_PlaneStop(const AActor * pActor, const SnapGhostPose & pose, 
 	const double ox = (double)pose.ox, oy = (double)pose.oy, oz = (double)pose.oz;
 	const double vx = (double)pose.vx, vy = (double)pose.vy, vz = (double)pose.vz;
 	const double a = pose.exAccelZ;
-	for (unsigned int k = 1; (bFloor || bCeiling) && ((k - 1) * path.speed < path.reach); ++k)
+	const unsigned int count = ComputePlaneSteps(path.speed, path.reach);
+	if (planes.Size() < count)
+		planes.Resize(count);
+	for (unsigned int k = 1; k <= count; ++k)
 	{
-		// [Kaori-Chani] The step's ends on the arc the wall clamp draws, in raw fixed units, and
-		// the sector at its end, whose plane the server's box strikes, read at both.
+		// [Kaori-Chani] The step's ends on the arc the wall clamp draws, in raw fixed units.
 		const double t0 = (double)(k - 1), t1 = (double)k;
 		const fixed_t x0 = fixed_t::FromRaw((int64_t)(ox + vx * t0));
 		const fixed_t y0 = fixed_t::FromRaw((int64_t)(oy + vy * t0));
@@ -3790,22 +3843,44 @@ static float ghost_PlaneStop(const AActor * pActor, const SnapGhostPose & pose, 
 		const fixed_t y1 = fixed_t::FromRaw((int64_t)(oy + vy * t1));
 		const int64_t z0 = (int64_t)(oz + vz * t0 + 0.5 * a * t0 * t0);
 		const int64_t z1 = (int64_t)(oz + vz * t1 + 0.5 * a * t1 * t1);
-		const sector_t * const pSec = P_PointInSector(x1, y1);
-		if (pSec == NULL)
-			continue;
+		// [Kaori-Chani] The box's planes at the step's end, its bottom where the step began, as the
+		// server's move finds them before its z moves; a slope's struck plane is read at both ends.
+		int64_t floorZ = 0, ceilZ = 0;
+		const secplane_t * pFloor = NULL;
+		const secplane_t * pCeil = NULL;
+		ghost_BoxPlanes(pActor, x1, y1, fixed_t::FromRaw(z0), floorZ, ceilZ, pFloor, pCeil);
+		SnapStepPlanes & st = planes[k - 1];
+		st.floorTo = floorZ;
+		st.ceilTo = ceilZ;
+		st.floorFrom = (pFloor != NULL) ? pFloor->ZatPoint(x0, y0).Raw() : floorZ;
+		st.ceilFrom = (pCeil != NULL) ? pCeil->ZatPoint(x0, y0).Raw() : ceilZ;
+		steps = k;
 		double s = -1.0;
 		if (bFloor)
-			s = ComputePlaneStop(path, k,
-				ComputePlaneGap(false, z0, height, pSec->floorplane.ZatPoint(x0, y0).Raw()),
-				ComputePlaneGap(false, z1, height, pSec->floorplane.ZatPoint(x1, y1).Raw()));
+			s = ComputePlaneStop(path, k, ComputePlaneGap(false, z0, height, st.floorFrom),
+				ComputePlaneGap(false, z1, height, st.floorTo));
 		if ((s < 0.0) && bCeiling)
-			s = ComputePlaneStop(path, k,
-				ComputePlaneGap(true, z0, height, pSec->ceilingplane.ZatPoint(x0, y0).Raw()),
-				ComputePlaneGap(true, z1, height, pSec->ceilingplane.ZatPoint(x1, y1).Raw()));
+			s = ComputePlaneStop(path, k, ComputePlaneGap(true, z0, height, st.ceilFrom),
+				ComputePlaneGap(true, z1, height, st.ceilTo));
 		if (s >= 0.0)
 			return (float)s;
 	}
 	return -1.0f;
+}
+
+// [Kaori-Chani] The floor (ceiling true: ceiling) a plane clamp holds a pose to: the centre's, and
+// for a projectile this frame traced, its box's at its step along the path (ComputeClampPlane).
+static fixed_t ghost_ClampPlane(const sector_t * pSec, const GhostWallTrace * pTraced,
+	unsigned int id, const SnapGhostPose & pose, bool ceiling)
+{
+	const fixed_t centre = ceiling ? pSec->ceilingplane.ZatPoint(pose.x, pose.y)
+		: pSec->floorplane.ZatPoint(pose.x, pose.y);
+	if ((pTraced == NULL) || (pTraced->planeSteps == 0))
+		return centre;
+	const double ex = ((double)pose.x - (double)pTraced->ox) / 65536.0;
+	const double ey = ((double)pose.y - (double)pTraced->oy) / 65536.0;
+	return fixed_t::FromRaw(ComputeClampPlane(&g_stepPlanes[id][0], pTraced->planeSteps,
+		pTraced->planeSpeed, sqrt(ex * ex + ey * ey), ceiling, centre.Raw()));
 }
 
 // [Kaori-Chani] How far a projectile mirror goes before it stops at an actor in its swept box, so
@@ -5758,6 +5833,8 @@ void zx::netsnapshot::GhostFrame()
 	// advanced it twice, and eight would refresh a far mirror far slower (README).
 	g_cullRotor = (unsigned int)(gametic & 1);
 	++g_ghostFrames;
+	// [Kaori-Chani] The last frame's box plane reads, into the window's cost.
+	ComputePlaneReadFrame(g_planeReads);
 	// [Kaori-Chani] The mirrors' clock, which a server dilating its game time holds to its rate.
 	g_mirrorClock = ComputeMirrorClock(g_mirrorClock, gametic - g_mirrorClockGametic,
 		NewestGameTic());
@@ -5979,6 +6056,8 @@ void zx::netsnapshot::GhostFrame()
 		// once a record, its actors once a tic, and the actor it stops at met again each frame.
 		// [MGOOOOOO] With it, once a record, whether a burrowing class's flight meets a face the server's stops at, which the plane clamps below read too.
 		bool bStopsAhead = false;
+		// [Kaori-Chani] Its trace when this frame has one, whose step planes the plane clamps read.
+		const GhostWallTrace * pTraced = NULL;
 		if (pose.extrapolated && (pose.exCapMS > 0) && (g_wallTrace != NULL))
 		{
 			GhostWallTrace & wt = g_wallTrace[id];
@@ -6004,9 +6083,11 @@ void zx::netsnapshot::GhostFrame()
 				wt.capMS = (WORD)pose.exCapMS;
 				wt.stopsAhead = ghost_StopsAhead(pActor, pose);
 				wt.lineStop = ghost_WallStop(pActor, pose, wt.stopsAhead);
-				wt.planeStop = ghost_PlaneStop(pActor, pose, wt.stopsAhead);
+				wt.planeStop = ghost_PlaneStop(pActor, pose, wt.stopsAhead, g_stepPlanes[id],
+					wt.planeSteps, wt.planeSpeed);
 			}
 			bStopsAhead = wt.stopsAhead;
+			pTraced = &wt;
 			const SnapStopperWalk walk = ComputeStopperWalk(bRecord, wt.thingTic != gametic,
 				wt.stopperId != 0);
 			if (walk == SNAPSTOP_MEET)
@@ -6065,15 +6146,15 @@ void zx::netsnapshot::GhostFrame()
 		// [MGOOOOOO] Unless the server's stops at a face ahead.
 		const int burrows = (int)ComputeStopWord(SNAPFW_FUAFLAGS, pActor->fua_flags,
 			pActor->GetDefault()->fua_flags, 0);
-		// The pose of a descending extrapolated ghost stops at its sector's
-		// floor plane, 3D floors and step-ups ignored.
+		// [Kaori-Chani] A descending extrapolated pose stops at its sector's floor plane, a traced
+		// projectile's at its box's floor too (ghost_ClampPlane).
 		fixed_t useZ = pose.z;
 		if (pose.extrapolated && (pose.z < pActor->z) && !ComputeMirrorBurrows((burrows & FUAF_CANBURROWFLOORS) != 0, bStopsAhead))
 		{
 			const sector_t * const pSec = P_PointInSector(pose.x, pose.y);
 			if (pSec != NULL)
 			{
-				const fixed_t floorZ = pSec->floorplane.ZatPoint(pose.x, pose.y);
+				const fixed_t floorZ = ghost_ClampPlane(pSec, pTraced, id, pose, false);
 				if (useZ < floorZ)
 					useZ = floorZ;
 			}
@@ -6084,7 +6165,7 @@ void zx::netsnapshot::GhostFrame()
 			const sector_t * const pSec = P_PointInSector(pose.x, pose.y);
 			if (pSec != NULL)
 			{
-				const fixed_t ceilZ = pSec->ceilingplane.ZatPoint(pose.x, pose.y);
+				const fixed_t ceilZ = ghost_ClampPlane(pSec, pTraced, id, pose, true);
 				if (useZ + pActor->height > ceilZ)
 				{
 					useZ = ceilZ - pActor->height;
@@ -7174,12 +7255,18 @@ static void ghost_Report()
 			}
 		}
 		memset(&g_sm, 0, sizeof(g_sm));
-		if ((g_wallClamped | g_wallTraces | g_ceilClamped) != 0)
+		if ((g_wallClamped | g_wallTraces | g_ceilClamped | g_planeReads.reads) != 0)
 		{
-			ghost_Print("[snap] extrap clamps: %u wall, %u ceiling (frames) | %u wall traces\n",
-				g_wallClamped, g_ceilClamped, g_wallTraces);
+			// [Kaori-Chani] With the box plane reads, their mean a frame and the most in a frame.
+			ghost_Print("[snap] extrap clamps: %u wall, %u ceiling (frames) | %u wall traces"
+				" | %u box plane reads, %.1f a frame, %u the worst\n", g_wallClamped,
+				g_ceilClamped, g_wallTraces, g_planeReads.reads, (g_planeReads.frames > 0)
+				? (double)g_planeReads.reads / (double)g_planeReads.frames : 0.0,
+				g_planeReads.worst);
 			g_wallClamped = g_wallTraces = g_ceilClamped = 0;
 		}
+		// [Kaori-Chani] A window's reads start from none whether it printed or not.
+		g_planeReads.reads = g_planeReads.frames = g_planeReads.worst = 0;
 		if (g_evPhaseForced != 0)
 		{
 			ghost_Print("[snap] event phase: %u refreshes the frame test would"
