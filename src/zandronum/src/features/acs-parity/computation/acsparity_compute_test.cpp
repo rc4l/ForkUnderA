@@ -501,6 +501,28 @@ TEST(AcsParticle, ATicFadesGrowsAndEnds)
 	EXPECT_EQ(1.f / 4, ComputeFadeFromTtl(4));
 }
 
+// [Doruk-Aksoy] The tics a particle thinks before it ends.
+static int TicsLived(ParticleLife life)
+{
+	int tics = 1;
+	while (!ComputeParticleTic(life)) tics++;
+	return tics;
+}
+
+// [Doruk-Aksoy] A default rail's spiral lives the 35 tics it fades over (uzdoom@a8e7a7c9c9 p_effect.cpp:802), not the one tic a ttl of 0 gave it.
+TEST(AcsParticle, ARailSpiralLivesItsDuration)
+{
+	const ParticleLife spiral = ComputeRailSpiralLife(0);
+	EXPECT_EQ(1.f, spiral.alpha);
+	EXPECT_EQ(3.f, spiral.size);
+	EXPECT_EQ(0.f, spiral.sizestep);
+	EXPECT_EQ(ComputeFadeFromTtl(35), spiral.fadestep);
+	EXPECT_EQ(35, spiral.ttl);
+	EXPECT_GT(TicsLived(spiral), 20);
+	EXPECT_EQ(10, TicsLived(ComputeRailSpiralLife(10)));
+	EXPECT_EQ(ComputeFadeFromTtl(10), ComputeRailSpiralLife(10).fadestep);
+}
+
 TEST(AcsParticle, ASendGoesOnlyNearAndUnderTheTicsCap)
 {
 	EXPECT_TRUE(ComputeSendsParticle(0, 0, 0, 0));
