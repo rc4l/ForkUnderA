@@ -288,6 +288,9 @@ struct ParticleLife
 // up or it has no size left.
 bool ComputeParticleTic(ParticleLife &life);
 
+// [Doruk-Aksoy] A rail's spiral particle as it spawns, living and fading over `duration` tics or 35 for 0, as UZDoom's P_DrawRailTrail sets it.
+ParticleLife ComputeRailSpiralLife(int duration);
+
 // [Doruk-Aksoy] How far from a client's view a server script's particle still goes to it, and how many go to one client a tic.
 constexpr double kParticleSendRange = 4096.0;
 constexpr int kParticlesPerTic = 64;

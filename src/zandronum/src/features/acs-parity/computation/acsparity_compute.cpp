@@ -281,6 +281,12 @@ bool ComputeParticleTic(ParticleLife &life)
 	return life.alpha <= 0 || --life.ttl <= 0 || life.size <= 0;
 }
 
+ParticleLife ComputeRailSpiralLife(int duration)
+{
+	const int spiralduration = duration == 0 ? 35 : duration;
+	return { 1.f, ComputeFadeFromTtl(spiralduration), 3.f, 0.f, spiralduration };
+}
+
 bool ComputeSendsParticle(double dx, double dy, double dz, int sentThisTic)
 {
 	return sentThisTic < kParticlesPerTic && dx * dx + dy * dy + dz * dz <= kParticleSendRange * kParticleSendRange;
