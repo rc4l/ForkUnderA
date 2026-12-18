@@ -6114,6 +6114,7 @@ enum EACSFunctions
 	ACSF_fua_TraceResultStr,			// (int t, int prop [, int hit])
 	ACSF_fua_LineInfo,					// (int line, int prop)
 	ACSF_fua_SectorInfo,				// (int sector, int prop)
+	ACSF_fua_TracerSize,				// [Doruk-Aksoy] (int tracer, fixed radius [, fixed height])
 	// [Doruk-Aksoy] features/acs-random: named random streams, apart from the one Random() draws on.
 	ACSF_fua_Random = 24070,			// (str stream, int min, int max)
 	ACSF_fua_FRandom,					// (str stream, fixed min, fixed max)
@@ -6170,7 +6171,7 @@ static_assert(ACSF_fua_SetActorOrigin == zx::acsposition::kSetActorOrigin && ACS
 static_assert(ACSF_fua_QueryCreate == zx::acsqueries::kQueryCreate && ACSF_fua_FoundCount == zx::acsqueries::kFoundCount && ACSF_fua_FoundTotal == zx::acsqueries::kFoundTotal, "the fua_ query functions keep their numbers");
 static_assert(ACSF_fua_TracerCreate == zx::acstraces::kTracerCreate && ACSF_fua_TraceRule == zx::acstraces::kTraceRule && ACSF_fua_LineTrace == zx::acstraces::kLineTrace
 	&& ACSF_fua_Trace == zx::acstraces::kTrace && ACSF_fua_TraceCallback == zx::acstraces::kTraceCallback
-	&& ACSF_fua_TraceHitCount == zx::acstraces::kTraceHitCount && ACSF_fua_SectorInfo == zx::acstraces::kSectorInfo, "the fua_ trace functions keep their numbers");
+	&& ACSF_fua_TraceHitCount == zx::acstraces::kTraceHitCount && ACSF_fua_SectorInfo == zx::acstraces::kSectorInfo && ACSF_fua_TracerSize == zx::acstraces::kTracerSize, "the fua_ trace functions keep their numbers");
 static_assert(ACSF_fua_Random == zx::acsrandom::kRandom && ACSF_fua_FRandom == zx::acsrandom::kFRandom && ACSF_fua_SetRandomSeed == zx::acsrandom::kSetRandomSeed, "the fua_ random stream functions keep their numbers");
 static_assert(ACSF_fua_SetHudHidden == zx::hudhidden::kSetHudHidden, "fua_SetHudHidden keeps its number");
 static_assert(ACSF_fua_BurrowProbe == zx::burrow::kBurrowProbe && ACSF_fua_BurrowTexture == zx::burrow::kBurrowTexture && ACSF_fua_BurrowAbort == zx::burrow::kBurrowAbort
@@ -7911,6 +7912,10 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 
 		case ACSF_fua_SectorInfo:
 			return zx::acstraces::SectorInfo( args[0], args[1] );
+
+		// [Doruk-Aksoy] features/acs-traces: a thick trace's radius and half-height, the height the radius when left out.
+		case ACSF_fua_TracerSize:
+			return FuaTracers().SetSize( args[0], args[1], argCount > 2 ? args[2] : args[1] );
 
 		// [Doruk-Aksoy] uzdoom@a1e8d83724 + da74b9df95: SetMusicVolume(fixed volume), a factor on the song's own volume until the level ends.
 		case ACSF_SetMusicVolume:
