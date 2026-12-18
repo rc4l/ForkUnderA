@@ -3621,8 +3621,8 @@ bool zx::netsnapshot::UserVarWords(const PClass* pType, unsigned int& first, uns
 	return words != 0;
 }
 
-// [Kaori-Chani] Prints each synced A_Jump draw, the server's and a mirror's, with a mirror's draw
-// clock, so the two ends' draws can be lined up.
+// [Kaori-Chani] Prints the draws a mirror must make as the server did, on both ends, so the two
+// line up (the module README's Dev tools).
 CVAR(Bool, fua_snap_debug_jumplog, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
 
 // [Kaori-Chani] By net id, the tic of an actor's last A_Jump call and the calls made in it.
@@ -3654,9 +3654,6 @@ zx::netsnapshot::JumpDrawScope::JumpDrawScope(const AActor* pSelf, const AActor*
 	// [Kaori-Chani] A mirror runs a spawning block a method steers, but never jumps in it (A12).
 	bMethods = bMethods || ((NETWORK_GetState() != NETSTATE_SERVER)
 		&& ((snap_JumpDrawBits(pBlock) & JD_METHOD) != 0));
-	if (bOpen && fua_snap_debug_jumplog)
-		Printf("[jumpdraw] %s id %u tic %d call %u block gametic %d\n",
-			(NETWORK_GetState() == NETSTATE_SERVER) ? "server" : "mirror", id, tic, call, gametic);
 }
 
 void zx::netsnapshot::JumpDrawScope::Open(const AActor* pSelf, const AActor* pOwner)

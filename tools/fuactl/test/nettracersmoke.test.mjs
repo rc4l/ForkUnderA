@@ -179,7 +179,7 @@ test("a log's tracer gates come back by clock", () => {
   const text = "[jumpdraw] tracer server id 9 tic 400 smoke 1 gametic 400\n"
     + "[jumpdraw] tracer mirror id 9 tic 402 smoke 0 gametic 431\r\n"
     + "[jumpdraw] tracer level id 0 tic 77 smoke 0 gametic 432\n"
-    + "[jumpdraw] mirror id 9 gametic 433 record clock 401\n";
+    + "[jumpdraw] mirror id 9 gametic 433 verdict jump state 3 age 0 newest 434\n";
   assert.deepEqual(tracerGates(text, "server"), [{ id: 9, tic: 400, smoke: 1, gametic: 400 }]);
   assert.deepEqual(tracerGates(text, "mirror"), [{ id: 9, tic: 402, smoke: 0, gametic: 431 }]);
   assert.deepEqual(tracerGates(text, "level"), [{ id: 0, tic: 77, smoke: 0, gametic: 432 }]);
@@ -238,7 +238,6 @@ test("a log's draw steps come back in order, each a gate, verdict or run", () =>
     "[jumpdraw] mirror id 104 gametic 520 verdict jump state 3 age 0 newest 551",
     "[jumpdraw] mirror id 104 gametic 520 once state 2 clock 542 runs 1", "noise",
     "[jumpdraw] mirror id 107 gametic 440 spawn replay 6",
-    "[jumpdraw] mirror id 107 gametic 440 spawn replay unplaced 6",
     "[jumpdraw] tracer server id 104 tic 541 smoke 0 gametic 541"].join("\r\n");
   assert.deepEqual(drawSteps(text), [{ kind: "gate", id: 104, tic: 549, gametic: 520 },
     { kind: "verdict", id: 104, gametic: 520, verdict: "jump", state: 3, age: 0, newest: 551 },

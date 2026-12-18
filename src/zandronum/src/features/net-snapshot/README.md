@@ -1238,3 +1238,30 @@ runs by hand.
 `snap_fuzz_wide_reference_matches` holds those bytes to the committed `ref-wide.csnap`, so the
 generator and the shipped file cannot drift apart. Reshipping it is a deliberate act: the two
 digests in `refdump_test.cpp` move with it.
+
+## Dev tools
+
+`fua_snap_debug_jumplog` (dev mode, off by default) prints a `[jumpdraw]` line, with the game tic
+it ran on, for each draw a mirror must make as the server did. A scenario sets it with the server's
+cheats on, and nettracersmoke, netmirroronce, netmirrorworld (part K) and netmirroruservar save its
+lines under `FUA_JUMPLOG=1`, a file a machine, each named on the result line.
+
+- **Synced draws**, on both ends: each `A_Jump` draw (`JumpDrawScope`) with its net id, tic, call
+  number and pick. netjumpdraw turns the log on at level 3 and judges each mirror's picks by them,
+  in four lanes: a plain `A_Jump`, a `random()` chance, a block's returned jump and a class that
+  spawns nothing, each mirror drawing for all.
+- **Tracer gates**, `tracer`, on both ends: each `A_Tracer` gate (`TracerTic`: the server's, a
+  mirror's or the level clock) with the id, tic and whether it smokes; nettracersmoke sums them by
+  tracer.
+- **A mirror's steps**, on a client: each record's verdict on its ring (`verdict`: state, age and
+  newest server tic), each run-once decision (`once state`: state, draw tic and whether it runs)
+  and each spawn replay's tics (`spawn replay`); nettracersmoke orders them with the gates.
+- **Looks**, on a client: a looks tic that doesn't step on by the client tics since (`looks tic`:
+  the tic it came from, those tics, and the clock model's tic and spread), and the model's trust as
+  it changes (`looks model trusted`); netinterplooks' snap3jitter config turns the log on for them.
+- **User variables**, on a mirror whose user words props carry: a `user write` line for each write
+  (state, tic and where the tic came from, the told tic, clock and newest, and whether it ran), a
+  `user set` line as a set is kept, held and applied (its tic, the clock and the words), and a
+  `user record` line for each record's set (the setter frames it passes, which only a behind
+  verdict runs); the server prints `user set read` as a pump reads a set's words.
+  netmirroruservar saves them beside its `[snap] mirror user writes` line.

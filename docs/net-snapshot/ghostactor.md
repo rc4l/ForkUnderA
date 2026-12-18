@@ -312,9 +312,9 @@ entry, Death, Death.Extreme or Crash (`ms_ChainHead`), on the tic the server ent
 state's actions run at its tic. That tic is no earlier than the newest record that showed the
 actor off the chain (`GhostStateHistory`, `ComputeMsElsewhereTic`), each sample's own record's
 state, as a branch event writes the newest sample's in place (c44d13b), the head's stay cut to fit
-as `P_ExplodeMissile` cuts the server's (`ComputeMsDepartureCut`, logged `departure cut`), or
+as `P_ExplodeMissile` cuts the server's (`ComputeMsDepartureCut`), or
 where the wire told the head and its tic (`GhostHeadEntry`), the head first among the candidates
-and its tic the floor (`ComputeMsToldFloor`, logged `departure told`, c44d15), and
+and its tic the floor (`ComputeMsToldFloor`, c44d15), and
 the early test's hold stops there too. With no head found, `ms_RunBetween` enters the default
 chain's states as before. A new mirror's first record runs its state where the server entered it
 within 4 tics, not where the spawn's zero-tic chain lands (`ComputeMsSeedRuns`), as a tracer
@@ -325,15 +325,14 @@ first step on the spawn's tic, as the server's fresh thinker ticks on it, and it
 stay the longest, down by +RANDOMIZE's cut of up to 3, whose walk enters the seed record's state
 on its entry (`ComputeMsSpawnStay`, c44d14).
 Every step a mirror runs, a spawn replay's, a walk's or a catch-up's, out of its own frame or in
-it, runs its actions where its recorded path had it on that tic (`GhostPathAt`, logged `path off`
-with how far that is from where it's drawn, the place, its tics past the newest position and that
-one's x velocity, c44d16): between the records about the tic, past the
-newest along its velocity, and before the oldest, a new mirror's seed, back along that one's.
+it, runs its actions where its recorded path had it on that tic (`GhostPathAt`, c44d16): between
+the records about the tic, past the newest along its velocity, and before the oldest, a new
+mirror's seed, back along that one's.
 Placed there, it isn't also moved back by its owed tics, which a record's set and `ms_RunBetween`
 still do, as they place nothing; both moves put a spawn replay's early smoke behind its spawn spot
 (c44h). A mirror whose
-places aren't known, not a missile or one standing still, replays nothing (`ComputeMsReplayPlaced`,
-logged `spawn replay unplaced`), as every step would spawn at one spot (c44d12).
+places aren't known, not a missile or one standing still, replays nothing (`ComputeMsReplayPlaced`),
+as every step would spawn at one spot (c44d12).
 
 A fast projectile's trail comes from its native `Tick`, not a state, so a mirror, which never
 ticks, runs its class's own `Effect` instead, along each tic's drawn advance (`ghost_DeriveTrail`,
@@ -478,9 +477,8 @@ A mirror never ticks, so nothing keeps the tic's starts the renderer blends a fl
   tics. Until then the band is about the newest record's tic less 1.5, near a LAN's trusted
   target, so the tic trust arrives steps on. It never goes back, and stays within the 8 tics a
   mirror's told looks keep (`ComputeLooksTell`, `ComputeLooksPick` in `toldrender_compute`). Under
-  `fua_snap_debug_jumplog` a tic that doesn't step on by the client tics since logs `looks tic`
-  with the tic it came from, those tics, and the model's tic and spread, and `looks model trusted`
-  logs the model's trust as it changes.
+  `fua_snap_debug_jumplog` a tic that doesn't step on by the client tics since logs, and so does
+  the model's trust as it changes (the module README's Dev tools lists the lines).
 - **An entry goes with its mirror** (`ms_Forget`), and every entry at `LevelUnloaded` and
   `GhostClearAll`.
 

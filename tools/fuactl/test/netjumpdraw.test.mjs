@@ -212,16 +212,16 @@ test("level 3 is read as a number, as --matrix gives the level as a string", () 
 
 test("a draw log keeps its [jumpdraw] lines alone, in order", () => {
   const text = "a\r\n[jumpdraw] server id 3 tic 9 call 0 pick 2 gametic 9\nb\n"
-    + "[jumpdraw] mirror id 3 gametic 12 record clock 7\n";
+    + "[jumpdraw] mirror id 3 gametic 12 verdict jump state 3 age 0 newest 13\n";
   assert.deepEqual(jumpLines(text), ["[jumpdraw] server id 3 tic 9 call 0 pick 2 gametic 9",
-    "[jumpdraw] mirror id 3 gametic 12 record clock 7"]);
+    "[jumpdraw] mirror id 3 gametic 12 verdict jump state 3 age 0 newest 13"]);
   assert.deepEqual(jumpLines(undefined), []);
 });
 
-test("a log's synced draws come back by side, the clock lines left out", () => {
+test("a log's synced draws come back by side, the other lines left out", () => {
   const text = "[jumpdraw] server id 3 tic 9 call 0 pick 2 gametic 9\n"
     + "[jumpdraw] mirror id 3 tic 9 call 1 pick 0 gametic 12\n"
-    + "[jumpdraw] mirror id 3 gametic 12 record clock 7\n";
+    + "[jumpdraw] mirror id 3 gametic 12 verdict jump state 3 age 0 newest 13\n";
   assert.deepEqual(drawsOf(text, "server"), [{ id: 3, tic: 9, call: 0, pick: 2 }]);
   assert.deepEqual(drawsOf(text, "mirror"), [{ id: 3, tic: 9, call: 1, pick: 0 }]);
   assert.deepEqual(drawsOf(undefined, "server"), []);

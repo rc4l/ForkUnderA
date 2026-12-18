@@ -646,22 +646,8 @@ history), and `fua_snap_debug_resetsplit` delays a reset's `DestroyAllSectorMove
 the ids it may hold to `snappresence-sv.txt` in the module's folder (`PresenceLog`), for
 `tools/snapshot/presence_diff.py`. `fua_snap_debug_refcheck` (in `clienttrack.cpp`) checks every
 client's references after every ack and prints `[snap] reference check`. `fua_snap_debug_jumplog`
-prints a `[jumpdraw]` line for each synced `A_Jump` draw on either end (net id, tic, call number,
-pick, gametic), and for each mirror's draw clock as a record or a re-seed sets it and each advance
-the clamp shortened, so a mirror's draws line up with the server's, and a `[jumpdraw] tracer`
-line for each `A_Tracer` gate (`TracerTic`: the server's, a mirror's or the level clock, the
-id, tic and whether it smokes), which nettracersmoke saves under `FUA_JUMPLOG=1` and sums by
-tracer on its line. It prints each record's verdict on a mirror's ring too (state, age and newest
-server tic) and each run-once decision (state, draw tic and whether it runs), which netmirroronce
-saves under `FUA_JUMPLOG=1` with each lane's net id. On a mirror whose user words props carry it
-prints a `user write` line for each write (state, tic and where the tic came from, the told tic,
-clock and newest, and whether it ran), a `user set` line as a set is kept, held and applied (its
-tic, the clock and the words), and a `user record` line for each record's set (the setter frames
-it passes, which only a behind verdict runs); the server prints a `user set read` line as a pump
-reads a set's words, on its game tic, all of which netmirroruservar saves under `FUA_JUMPLOG=1`;
-netjumpdraw turns it on at
-level 3 and judges each mirror's picks by it, in four lanes: a plain `A_Jump`, a `random()`
-chance, a block's returned jump and a class that spawns nothing, each mirror drawing for all.
+logs the draws a mirror must make as the server did, on both ends; the module README's Dev tools
+lists its lines and the scenarios that read them.
 
 ## Rules that must hold
 

@@ -1298,8 +1298,7 @@ void zx::netsnapshot::NoteMirrorUserWrite(AActor* pActor, const void* pAt, unsig
 	}
 }
 
-// [Kaori-Chani] One line of a mirror's draw clock for fua_snap_debug_jumplog, a record's or a
-// re-seed's base or the tics a clamped advance was owed.
+// [Kaori-Chani] A spawn replay's tics for fua_snap_debug_jumplog, which nettracersmoke orders.
 static void ms_JumpLog(unsigned int id, const char* pszWhat, int value)
 {
 	if (fua_snap_debug_jumplog)
@@ -4318,29 +4317,6 @@ static bool ms_PathAt(const AActor* pActor, int stepTic, fixed_t* pAt)
 	return (pId != NULL) && GhostPathAt(*pId, stepTic + 1, pAt[0], pAt[1], pAt[2]);
 }
 
-// [Kaori-Chani] A step's distance from where the mirror is drawn to its place on the path, in whole
-// units, with the place, its tics past the newest position and that one's x velocity (c44d16).
-static void ms_PathLog(const AActor* pActor, int stepTic, const fixed_t* pHere, const fixed_t* pAt)
-{
-	const unsigned int* const pId = g_mirrorIdOf.CheckKey(pActor);
-	SnapGhostDebug dbg;
-	if ((fua_snap_debug_jumplog == false) || (pId == NULL) || (GhostDebug(*pId, dbg) == false))
-		return;
-	double d2 = 0.0;
-	for (int k = 0; k < 3; ++k)
-	{
-		const double d = (double)((long long)pAt[k] - (long long)pHere[k]) / (double)FRACUNIT;
-		d2 += d * d;
-	}
-	const int off = (int)(sqrt(d2) + 0.5);
-	const double unit = (double)FRACUNIT;
-	// [Kaori-Chani] The path's tic a tic on from the step's, as ms_PathAt reads it.
-	if (off > 0)
-		Printf("[jumpdraw] mirror id %u gametic %d path off %d at %.0f %.0f past %d vel %.0f\n",
-			*pId, gametic, off, (double)(long long)pAt[0] / unit, (double)(long long)pAt[1] / unit,
-			stepTic + 1 - dbg.posTic, (double)(long long)dbg.velX / unit);
-}
-
 static int ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHold, int confirmed)
 {
 	// [Kaori-Chani] The draws' clock moves with the animation, each step's tic counted from it.
@@ -4426,10 +4402,7 @@ static int ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHold
 		const bool bPlaced = bOnPath
 			&& ((at[0] != here[0]) || (at[1] != here[1]) || (at[2] != here[2]));
 		if (bPlaced)
-		{
-			ms_PathLog(pActor, clock + i + 1, here, at);
 			ms_PlaceAt(pActor, at[0], at[1], at[2]);
-		}
 		const bool bAlive = bHeld ? pActor->SetState(pNext, true)
 			: ms_SetStateSpawning(pActor, pNext, owed, bOnPath);
 		g_msDrawFor = NULL;
@@ -4680,14 +4653,12 @@ static bool ms_OnChain(const FState* pHead, const FState* pWire, const FState* p
 
 // [Kaori-Chani] The tics a jump cuts pHead's stay by, departing no earlier than the newest record
 // that showed the actor off the chain to pWire, which a walk back by its full stay passes (c44d11),
-// or on the tic the wire told it entered pHead, whether told in *pTold (c44d15).
+// or on the tic the wire told it entered pHead (c44d15).
 static int ms_DepartureCut(const AActor* pActor, const FState* pHead, const FState* pWire,
-	int departure, bool* pTold = NULL)
+	int departure)
 {
 	int toldTic = 0;
 	const bool bTold = (pHead != NULL) && (ms_WireHead(pActor, toldTic) == pHead);
-	if (pTold != NULL)
-		*pTold = bTold;
 	const unsigned int* const pId = g_mirrorIdOf.CheckKey(pActor);
 	if ((pHead == NULL) || (pId == NULL))
 		return 0;
@@ -5059,15 +5030,8 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 	int chainTics = 0;
 	FState* const pHead = (verdict == MS_JUMP) ? ms_ChainHead(pActor, pState, chainTics) : NULL;
 	// [Kaori-Chani] No earlier than the newest record that showed it off the chain (c44d11).
-	bool bTold = false;
 	const int cut = ms_DepartureCut(pActor, pHead, pState,
-		ComputeMsDepartureTic(entryTic, chainTics), &bTold);
-	const unsigned int* const pCutId = g_mirrorIdOf.CheckKey(pActor);
-	if ((cut > 0) && (pCutId != NULL))
-		ms_JumpLog(*pCutId, "departure cut", cut);
-	// [Kaori-Chani] And the head's tic where the wire told it (c44d15).
-	if (bTold && (pCutId != NULL))
-		ms_JumpLog(*pCutId, "departure told", ComputeMsDepartureTic(entryTic, chainTics) + cut);
+		ComputeMsDepartureTic(entryTic, chainTics));
 	const int setTic = ComputeMsDepartureTic(entryTic, chainTics) + cut;
 	const unsigned int setAge = ageTics + (unsigned int)(chainTics - cut);
 	g_msSetOwed = bRuns ? (int)MIN<unsigned int>(setAge, MS_MAXOWED) : -1;
@@ -5095,11 +5059,6 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 	pRing->bSeed = false;
 	// [Kaori-Chani] The clock stands at the entry tic plus the tics the set aged the state by.
 	pRing->clockTic = setTic + (int)aged;
-	if (fua_snap_debug_jumplog)
-	{
-		const unsigned int* const pId = g_mirrorIdOf.CheckKey(pActor);
-		ms_JumpLog((pId != NULL) ? *pId : 0u, "record clock", pRing->clockTic);
-	}
 	// [Kaori-Chani] A set that ran nothing enters the ring here, one that ran before its aging.
 	if ((bRuns == false) && (pState != NULL))
 		ms_PushChain(*pRing, pFrom, NULL, recTic, entryTic, false);
@@ -6241,8 +6200,6 @@ void zx::netsnapshot::GhostFrame()
 			const int since = (int)(WORD)((WORD)g_mirrorClock - g_mirrorAnimTic[id]);
 			const int frames = (int)(WORD)(g_ghostFrames - g_mirrorAnimFrame[id]);
 			animTics = ComputeAnimCatchUp(since, frames, g_mirrorFrameTics);
-			if ((since > animTics) && (g_msRings.CheckKey(id) != NULL))
-				ms_JumpLog(id, "clamp since", since);
 			g_mirrorAnimTic[id] = (WORD)g_mirrorClock;
 			g_mirrorAnimFrame[id] = g_ghostFrames;
 		}
@@ -6267,7 +6224,6 @@ void zx::netsnapshot::GhostFrame()
 					// tic less this frame's advance; a gap's keeps counting, as its animation.
 					if (pRing->lastAnim == 0)
 						pRing->clockTic = NewestGameTic() - 1 - animTics;
-					ms_JumpLog(id, "reseed clock", pRing->clockTic);
 				}
 				pRing->lastAnim = gametic;
 			}
@@ -6296,8 +6252,6 @@ void zx::netsnapshot::GhostFrame()
 				ms_JumpLog(id, "spawn replay", replay);
 				ghost_AdvanceAnim(pActor, replay, pRing, false, NewestGameTic() - 1 - animTics);
 			}
-			else if (replay > 0)
-				ms_JumpLog(id, "spawn replay unplaced", replay);
 			int earlyCase = SNAPPROBE_EARLY_UNTESTED;
 			// [Kaori-Chani] A record naming a state the mirror's run can't explain, a hit's Death,
 			// holds back the owed tics' spawners, which the server ran none of.
@@ -6464,11 +6418,9 @@ void zx::netsnapshot::GhostFrame()
 					if (pRing != NULL)
 						++g_msHold;
 				}
-				// [Kaori-Chani] Nor a mirror past a wire's state that ended by its clock, on its
-				// chain: the walk the server derived, which is why the wire went stale.
-				else if (ms_WalkedOn(pActor, pHardWire, pose.tics, pose.appearAgeTics))
-					ms_JumpLog(id, "walked on clock", g_mirrorClock);
-				else
+				// [Kaori-Chani] Nor is a mirror set past a wire's state that ended by its clock, on
+				// its chain: the walk the server derived, which is why the wire went stale.
+				else if (ms_WalkedOn(pActor, pHardWire, pose.tics, pose.appearAgeTics) == false)
 					ms_RecordSet(pRing, pActor, (pHardWire != NULL) ? pHardWire
 						: ghost_FindState(pActor, wantSprite, wantFrame), pHardWire != NULL, true,
 						wantSprite, wantFrame, pose.tics, pose.appearAgeTics,

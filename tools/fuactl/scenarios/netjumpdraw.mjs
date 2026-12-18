@@ -244,7 +244,7 @@ export const jumpLines = (text) => String(text || "").split(/\r?\n/)
   .filter((l) => l.includes("[jumpdraw]"));
 
 // [Kaori-Chani] A log's synced draws on one side, "server" or "mirror", each its id, tic, call
-// and pick, the clock lines left out.
+// and pick, the other lines left out.
 export function drawsOf(text, side) {
   const line = new RegExp(String.raw`\[jumpdraw\] ${side} id (\d+) tic (-?\d+) call (\d+) `
     + String.raw`pick (-?\d+)`, "g");
