@@ -134,6 +134,17 @@ test("the chain loads the map a tic in on either backend, and no run takes focus
   assert.deepEqual(args.slice(-6), ["-Exe", process.execPath, "-Dir", dir, "-TimeoutMs", "60000"]);
 });
 
+// [Kaori-Chani] A box whose execution policy restricts scripts would refuse the launcher.
+test("runUzdoomIn runs its launcher past the execution policy", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uzpolicy-"));
+  let cmd = null, args = null;
+  const run = (c, a) => { cmd = c; args = a; return { status: 0 }; };
+  runUzdoomIn({ exe: process.execPath, dir, chain: "quit", tries: 1, run });
+  assert.equal(cmd, "powershell");
+  assert.deepEqual(args.slice(0, 4), ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]);
+  assert.equal(path.basename(args[4]), "uzdoom-launch.ps1");
+});
+
 // [Doruk-Aksoy] A title screen is not blank, so a run must log entering its map before its picture counts.
 test("a picture counts only when UZDoom logged entering its map", () => {
   assert.equal(uzdoomEntered("Init complete.\nMAP21 - Unnamed\n", "MAP21"), true);
