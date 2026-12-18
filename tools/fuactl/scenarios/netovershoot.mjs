@@ -1,6 +1,7 @@
 // [Kaori-Chani] Speed-50 missiles fired at a barrel, a barrel's edge, a barrel rolling toward the
 // gunner, a pillar's corner, a monster carrying a stuck dart and down at the floor, one whose
-// script stops it bouncing off floors and one whose script lets it pass a barrel, the clients at
+// script stops it bouncing off floors, one whose script lets it pass a barrel, and down beside a
+// step-up and onto a 3D floor, each where the box's floor stands above the centre's, the clients at
 // 150 ms: exit 0 when no machine's copy of a missile in flight, read each tic, reaches more than 8
 // units past its lane's target, a floor's where the server's struck it, nor stops short of the
 // server's reach, as at level 3 a mirror flew past the targets, or slid along the floor, until the
@@ -28,7 +29,13 @@ export const BOUNCE_ROCKET = "ZxBounceRocket", THRU_ROCKET = "ZxThruRocket";
 // the flight, well before the server's meets the floor or the barrel.
 export const UNBOUNCE_FLAG = "BOUNCEONFLOORS", THRU_FLAG = "THRUACTORS", FLAG_TICS = 3;
 // [Kaori-Chani] The room's east wall, the passed lane's target, and its north wall.
-export const EAST_X = 1536, ROOM_TOP = 1792;
+export const EAST_X = 1536, ROOM_TOP = 2176;
+// [Kaori-Chani] The step-up lane's strip, its floor this high, from STEP_X to STEP_END and its near
+// edge PILLAR_GAP off the lane, so the missile's box meets its floor while the centre's is 0.
+export const STEP_HEIGHT = 16, STEP_X = 256, STEP_END = 1400, STEP_WIDTH = 64;
+// [Kaori-Chani] The 3D-floor lane's solid slab, from FFLOOR_BOTTOM to STEP_HEIGHT over the
+// lane, its target sector tagged FFLOOR_TAG and its control sector outside the room.
+export const FFLOOR_BOTTOM = 8, FFLOOR_TAG = 5, FFLOOR_HALF = 48, CONTROL_X = 1700;
 export const ROCKET = "ZxSlowRocket", BARREL = "ZxBarrel", BARREL_ED = 20462;
 // [Kaori-Chani] The missiles the judge reads, each a ZxSlowRocket in flight and death.
 export const ROCKETS = [ROCKET, BOUNCE_ROCKET, THRU_ROCKET];
@@ -67,6 +74,8 @@ export const LANES = [
   { name: "floor", y: 1216, edge: null, struck: true, gunner: DIVER_ED },
   { name: "unbounce", y: 1408, edge: null, struck: true, gunner: BOUNCER_ED },
   { name: "passed", y: 1600, edge: EAST_X, gunner: THRU_GUNNER_ED },
+  { name: "stepup", y: 1792, edge: null, struck: true, gunner: DIVER_ED },
+  { name: "ffloor", y: 1984, edge: null, struck: true, gunner: DIVER_ED },
 ];
 // [Kaori-Chani] How far off its lane's y a row still stands on it.
 export const LANE_BAND = 64;
@@ -293,6 +302,17 @@ export function buildOvershootMap() {
   const pillarY = laneNamed("pillar").y + PILLAR_GAP;
   m.block(PILLAR_X, pillarY, PILLAR_X + PILLAR_SIZE, pillarY + PILLAR_SIZE,
     { ...ROOM, heightfloor: 256 }, room, () => ({ texturebottom: "STARTAN2" }));
+  const stepY = laneNamed("stepup").y + PILLAR_GAP;
+  m.block(STEP_X, stepY, STEP_END, stepY + STEP_WIDTH, { ...ROOM, heightfloor: STEP_HEIGHT }, room,
+    () => ({ texturebottom: "STARTAN2" }));
+  const slabY = laneNamed("ffloor").y;
+  m.block(STEP_X, slabY - FFLOOR_HALF, STEP_END, slabY + FFLOOR_HALF, { ...ROOM, id: FFLOOR_TAG },
+    room);
+  // [Kaori-Chani] The slab's control sector, its floor and ceiling the slab's bottom and top.
+  m.room(CONTROL_X, 0, CONTROL_X + 64, 64, { ...ROOM, heightfloor: FFLOOR_BOTTOM,
+    heightceiling: STEP_HEIGHT }, (edge) => ({ side: { texturemiddle: "STARTAN2" },
+    line: (edge === "west") ? { special: SPECIAL.Sector_Set3DFloor, arg0: FFLOOR_TAG, arg1: 1,
+      arg2: 0, arg3: 255 } : {} }));
   m.thing({ x: 448, y: 64, angle: 90, type: 1 });
   addPlayerStarts(m, [[640, 64], [832, 64], [1280, 64]]);
   for (const lane of LANES) {
