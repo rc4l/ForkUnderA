@@ -360,7 +360,8 @@ Mirror spawns (the client reads these too):
   in a class whose parameter expression runs a special, working its name and arguments out as a
   legacy client's copy did.
 - `MirrorRunsCall`: one call of a `{ }` block a mirror runs, made there only when a mirror runs it
-  in a frame of its own (a spawner, a client mark, `A_ClientsideACSExecute` or `A_Jump`);
+  in a frame of its own (a spawner, a client mark, `A_ClientsideACSExecute`, `A_Jump` or a range
+  check);
   `blocks.cpp` skips any other, its result left true as a legacy copy's gated action leaves it.
 - `IsJumpDrawState`, `JumpDrawStates`, `JumpDrawScope`, `ClassMirrorRuns`: `A_Jump`'s synced
   draw (`ComputeJumpDraw`, `ComputeJumpPick`, `ComputeJumpCall` and `ComputeJumpRoll`, in
@@ -388,6 +389,10 @@ Mirror spawns (the client reads these too):
   moves only which tics home, and a mirror's is the tic of the step or record set running it, from
   `MirrorDrawTic`, so both ends smoke the same tics of each tracer (nettracersmoke); a legacy
   client keeps its own.
+- `IsMirrorCheckState`: a frame whose action is `A_CheckSightOrRange` or `A_CheckRange`, which a
+  3.3 client ran on its own copy with no server send, and a mirror runs to gate its own effects. It
+  reads a frame's own action only, so a block of checks alone is no action frame; a check in a
+  block a mirror runs for its spawners or synced `A_Jump` runs there (`MirrorRunsCall`).
 - `SetFrameCallReader`: how a frame that runs several calls (a DECORATE `{ }` block) is read, which
   `features/decorate-blocks` installs: the spawner tests above look at each of the block's calls,
   and a cosmetic's spawner is judged by the call running rather than the frame's own action;
