@@ -1,6 +1,7 @@
-// [Kaori-Chani] Two lanes of rockets whose Death starts with zero-tic states that each spawn a
+// [Kaori-Chani] Three lanes of rockets whose Death starts with zero-tic states that each spawn a
 // client-side marker, then a visible state that spawns another: exit 0 when each client's markers
-// match the server's deaths, in the lane that hits a wall and in the one that hits an actor.
+// match the server's deaths, in the lane that hits a wall, the one that hits an actor, and the one
+// whose rocket spawns into a post and dies on its first tic, its Death arriving with its enter.
 //
 // usage:  node scenarios/netdeathspawn.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -16,10 +17,14 @@ export const ROCKET = "ZxDeathRocket", POST = "ZxDeathPost", POST_ED = 20477;
 export const HEAD = "ZxDeathHead", TAIL = "ZxDeathTail";
 // [Kaori-Chani] The zero-tic states heading the rocket's Death, each spawning one head marker.
 export const HEADS = 2;
-// [Kaori-Chani] Each lane's gunner fires east along its line, one into the east wall and one into a
-// post; the starts stand between the lanes.
-export const LANES = [{ name: "wall", y: 256 }, { name: "actor", y: 768, post: 1024 }];
+// [Kaori-Chani] Each lane's gunner fires east along its line, one into the east wall, one into a
+// post, and one into a post at its muzzle; the starts stand between the lanes.
 export const GUNNER_X = 128, ROOM = [1536, 1024], LANE_BAND = 64;
+// [Kaori-Chani] The muzzle post's centre past the gunner's, close enough that the rocket's spawn
+// check, half its speed ahead, finds it inside the post.
+export const MUZZLE_GAP = 22;
+export const LANES = [{ name: "wall", y: 256 }, { name: "actor", y: 768, post: 1024 },
+  { name: "spawnhit", y: 128, post: GUNNER_X + MUZZLE_GAP }];
 // [Kaori-Chani] The rockets each gunner fires, and the tics between them.
 export const VOLLEY = 4, GAP_TICS = 35;
 // [Kaori-Chani] How long a death stands, past the read, and the sprite it stands in.
@@ -94,7 +99,7 @@ Actor ${POST} ${POST_ED}
 ${lasting(HEAD)}
 ${lasting(TAIL)}`;
 
-// [Kaori-Chani] Puked on the server: both gunners wake, see a player and fire their volleys.
+// [Kaori-Chani] Puked on the server: the gunners wake, see a player and fire their volleys.
 export const SCRIPTS = [
   { number: 1, type: SCRIPT.CLOSED,
     code: [...callSpecial(SPECIAL.Thing_Activate, [GUNNER_TID]), PCD.TERMINATE] },
