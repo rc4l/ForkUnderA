@@ -106,3 +106,13 @@ TEST( SnapshotBoxPlanes, AFramesReadsAddAndTheWorstIsKept )
 	EXPECT_EQ( 14u, c.worst );
 	EXPECT_EQ( 0u, c.now );
 }
+
+// [Kaori-Chani] A value moves only when it differs from the one kept, which it then becomes.
+TEST( SnapshotBoxPlanes, AKeptValueMovesOnlyWhenItChanges )
+{
+	int64_t kept = Units( 0 );
+	EXPECT_FALSE( ComputeKeptMoved( kept, Units( 0 ) ) );
+	EXPECT_TRUE( ComputeKeptMoved( kept, Units( 64 ) ) );
+	EXPECT_EQ( Units( 64 ), kept );
+	EXPECT_FALSE( ComputeKeptMoved( kept, Units( 64 ) ) );
+}

@@ -1107,10 +1107,19 @@ path**: the square box overlaps the line's bounding box AND straddles the line. 
 alone stopped a shallow path in open air short of a pillar or jamb it passes (90 u back-off for a
 rocket at 10°). Blocking is `PIT_CheckLine`'s flags and railing and `P_TryMove`'s opening tests from
 the mirror's own flags (above), since it is `MF_NOCLIP`; the wire's missile bits count only for a
-non-monster, as a monster's mean a skull charge. Polyobject lines are seen. Not seen, each only
-missing a clamp: 3D floors and 3D midtextures (`P_LineOpening` without an actor), a low wall cleared
-at contact that the path falls into while still straddling it (blocking is tested once, at contact),
-and a door moving under a cached trace. The x/y cell branch carries no path; it is already bounded
+non-monster, as a monster's mean a skull charge. Polyobject lines are seen. **The opening is the
+mirror's** (Phase 6 step 4c): `P_LineOpening` reads it at the contact's height with the server
+missile's `MF_MISSILE` and bounce flags, as its stop words hold them, so a 3D floor's side and a 3D
+midtexture stop it and an impassable 3D midtexture, which `P_LineOpening_3dMidtex` lets a missile
+through, doesn't (netovershoot's ffside, midtex and midpass lanes). A low wall cleared at contact
+that the path falls into while still straddling it is the box's floor at its step, which the plane
+stop above reads. **A plane or polyobject that moves walks the traces again**: once a tic the ghost
+frame compares every sector's floor and ceiling height and every polyobject's place and angle with
+the last tic's (`ghost_PlanesMoved`), whatever moved them, the snapshot's movers, the legacy
+commands, a 3D floor's control sector or a script, and a change moves a count each trace keeps, so
+a door shut under a cached trace stops it at most a tic later (the door lane). While anything on
+the map moves, every extrapolated trace is walked again once a tic: the `[snap] extrap clamps` line
+gives those walks and their mean a tic. The x/y cell branch carries no path; it is already bounded
 to half a unit. Cost on Complex Doom: ~540 traces per 5 s against ~850 frames of ~340 mirrors, ghost
 frame 0.18 ms, measured on the centre line's trace.
 

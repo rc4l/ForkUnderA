@@ -51,3 +51,10 @@ void zx::netsnapshot::ComputePlaneReadFrame(SnapPlaneReadCost & c)
 		c.worst = c.now;
 	c.now = 0;
 }
+
+bool zx::netsnapshot::ComputeKeptMoved(int64_t & kept, int64_t now)
+{
+	const bool bMoved = (kept != now);
+	kept = now;
+	return bMoved;
+}

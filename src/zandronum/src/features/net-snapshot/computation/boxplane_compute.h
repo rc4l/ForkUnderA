@@ -50,6 +50,10 @@ int64_t ComputeClampPlane(const SnapStepPlanes * steps, unsigned int count, doub
 // [Kaori-Chani] Ends a frame's count of reads, adding it to the window's and keeping the worst.
 void ComputePlaneReadFrame(SnapPlaneReadCost & c);
 
+// [Kaori-Chani] Whether a plane's height or a polyobject's place moved from the value kept, which
+// it then keeps.
+bool ComputeKeptMoved(int64_t & kept, int64_t now);
+
 }} // namespace zx::netsnapshot
 
 #endif // __SNAP_BOXPLANE_COMPUTE_H__

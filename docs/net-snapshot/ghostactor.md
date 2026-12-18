@@ -139,7 +139,9 @@ rather than the previous frame's:
    The pose of an extrapolated ghost stops at
    the first line that blocks it along its path, a body of the mirror's own radius and height with
    its own flags (`ghost_StopWords`; `ghost_WallStop`, its swept box walked once per record, or
-   again when its flag words change), except a class that
+   again when its flag words change or a plane or polyobject moved, `ghost_PlanesMoved`, once a
+   tic; `ghost_LineBlocks` reads the opening with the mirror at the contact's height and the
+   server missile's flags), except a class that
    burrows walls (`FUAF_CANBURROWWALLS`), as the server's missile goes through, unless
    features/burrow, asked once a record through the hook `burrow.cpp` installs with
    `SetMirrorStopsAhead`, says the flight meets a face the server's stops at (refused, too thick, its
@@ -902,6 +904,8 @@ The box planes (`computation/boxplane_compute.h`):
   the step the pose is in, between that step's ends, or the centre's where higher (lower).
 - `ComputePlaneReadFrame` (`SnapPlaneReadCost`): ends a frame's count of reads, into the window's
   total and its worst frame, which the `[snap] extrap clamps` line reports.
+- `ComputeKeptMoved`: whether a plane's height or a polyobject's place moved from the value kept,
+  which the tic's scan for moved planes keeps.
 
 ## Settings
 
@@ -1055,7 +1059,7 @@ the 100% line gate:
   when that flag is set.
 - `computation/boxplane_compute_test.cpp`: a path's steps, the floor and ceiling a clamp holds a
   pose to (no steps, a step-up, past the last step, a slope, the centre's held past the box's),
-  and a window's reads and worst frame.
+  a window's reads and worst frame, and a kept value that moves.
 - `computation/smooth_compute_test.cpp`: the population, a stepped step, a lost record, a teleport,
   an extrapolated cap and correction; the paths (tracking unsmoothed, a reset, the census's buckets,
   past and reversed counts, each axis of the retained part); smoothing at 0 (drawn on the target,

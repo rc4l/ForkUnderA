@@ -31,6 +31,7 @@
 #include "r_state.h"
 #include "d_player.h"
 #include "p_local.h"
+#include "po_man.h"	// [Kaori-Chani] FPolyObj, whose moves walk a cached trace again
 #include "statnums.h"
 #include "c_cvars.h"
 #include "c_dispatch.h"
@@ -610,6 +611,8 @@ struct GhostWallTrace
 	// g_stepPlanes, and the path's speed a tic.
 	unsigned int	planeSteps;
 	double	planeSpeed;
+	// [Kaori-Chani] The plane-move count when it was walked (g_planeMoves).
+	unsigned int	planeMoves;
 	// [Kaori-Chani] Its flag words' summary when the stops were found (SummarizeFlagWords).
 	WORD	flagMask;
 	DWORD	flagDigest;
@@ -619,6 +622,12 @@ static unsigned int g_wallTraces = 0, g_wallClamped = 0, g_ceilClamped = 0;
 // [Kaori-Chani] Each mirror's step planes (GhostWallTrace's planeSteps), and their reads' cost.
 static TArray<SnapStepPlanes> * g_stepPlanes = NULL;
 static SnapPlaneReadCost g_planeReads;
+// [Kaori-Chani] The tics a plane or polyobject moved on, the heights and places they were last seen
+// at, the tic they were, and the window's tics and the walks a move forced.
+static unsigned int g_planeMoves = 0;
+static TArray<int64_t> g_planeKept;
+static int g_planeScanTic = -1;
+static unsigned int g_planeScanTics = 0, g_planeRewalks = 0;
 
 static SnapSmooth * g_smooth = NULL;
 static int * g_slideTic = NULL;		// the game tic each mirror last moved for, for the slide
@@ -3434,8 +3443,11 @@ static int ghost_AdvanceAnim(AActor * pActor, int tics, MsRing * pRing = NULL, b
 
 // Whether this line stops a body of the class defaults touching it at (sx, sy),
 // by PIT_CheckLine's flags and P_TryMove's plane openings.
-static bool ghost_LineBlocks(const SnapBodyFlags & body, bool bProjectile, const line_t * ld,
-	fixed_t sx, fixed_t sy, fixed_t refx, fixed_t refy, double z)
+// [Kaori-Chani] The opening is the mirror's at height z with the server missile's MF_MISSILE and
+// bounce flags, as 3D floors and an impassable 3D midtexture read them, put back after.
+static bool ghost_LineBlocks(AActor * pActor, DWORD bounce, const SnapBodyFlags & body,
+	bool bProjectile, const line_t * ld, fixed_t sx, fixed_t sy, fixed_t refx, fixed_t refy,
+	double z)
 {
 	if (ld->backsector == NULL)
 		return true;
@@ -3450,7 +3462,19 @@ static bool ghost_LineBlocks(const SnapBodyFlags & body, bool bProjectile, const
 	if (ComputeLineFlagsBlock(lf, body, bProjectile, bRail))
 		return true;
 	FLineOpening open;
-	P_LineOpening(open, NULL, ld, sx, sy, refx, refy);
+	const fixed_t oldZ = pActor->z;
+	const ActorFlags oldFlags = pActor->flags;
+	const DWORD oldBounce = pActor->BounceFlags;
+	pActor->z = fixed_t::FromRaw((int64_t)z);
+	if (body.bMissile)
+		pActor->flags |= MF_MISSILE;
+	else
+		pActor->flags &= ~MF_MISSILE;
+	pActor->BounceFlags = bounce;
+	P_LineOpening(open, pActor, ld, sx, sy, refx, refy);
+	pActor->z = oldZ;
+	pActor->flags = oldFlags;
+	pActor->BounceFlags = oldBounce;
 	double bottom = (double)open.bottom;
 	if (bRail)
 	{
@@ -3731,7 +3755,7 @@ static void ghost_StopperId(const AActor * th, unsigned int & id, bool & bMirror
 // How far an extrapolated ghost goes before its box touches a wall, negative
 // if nothing blocks within its cap (ghostactor.md).
 // [Kaori-Chani] The lines come from its swept box, so one the box clips beside its centre counts.
-static float ghost_WallStop(const AActor * pActor, const SnapGhostPose & pose, bool bStopsAhead)
+static float ghost_WallStop(AActor * pActor, const SnapGhostPose & pose, bool bStopsAhead)
 {
 	const double F = 65536.0;
 	SnapWallPath path;
@@ -3741,6 +3765,8 @@ static float ghost_WallStop(const AActor * pActor, const SnapGhostPose & pose, b
 		|| (bLines == false))
 		return -1.0f;
 	++g_wallTraces;
+	DWORD w[SNAP_FLAGWORDS];
+	ghost_StopWords(pActor, w);
 	double best = -1.0;
 	// [Kaori-Chani] A block's length at a time, so a slanting path walks the cells along it, not
 	// its whole bounding square; a line met twice only repeats its test.
@@ -3755,8 +3781,9 @@ static float ghost_WallStop(const AActor * pActor, const SnapGhostPose & pose, b
 				(double)ld->dx / F, (double)ld->dy / F, best, (double)pose.oz, (double)pose.vz,
 				pose.exAccelZ, c) == false)
 				continue;
-			if (ghost_LineBlocks(body, bProjectile, ld, (fixed_t)(c.px * F), (fixed_t)(c.py * F),
-				(fixed_t)(c.cx * F), (fixed_t)(c.cy * F), c.z))
+			if (ghost_LineBlocks(pActor, w[SNAPFW_BOUNCEFLAGS], body, bProjectile, ld,
+				(fixed_t)(c.px * F), (fixed_t)(c.py * F), (fixed_t)(c.cx * F), (fixed_t)(c.cy * F),
+				c.z))
 				best = c.s;
 		}
 	}
@@ -3866,6 +3893,32 @@ static float ghost_PlaneStop(AActor * pActor, const SnapGhostPose & pose, bool b
 			return (float)s;
 	}
 	return -1.0f;
+}
+
+// [Kaori-Chani] Whether any sector's floor or ceiling height, or any polyobject's place or angle,
+// changed since the last call, however it moved, which a cached trace may have walked past.
+static bool ghost_PlanesMoved()
+{
+	const unsigned int count = (unsigned int)numsectors * 2 + (unsigned int)po_NumPolyobjs * 3;
+	bool bMoved = false;
+	if (g_planeKept.Size() != count)
+	{
+		g_planeKept.Resize(count);
+		bMoved = true;
+	}
+	unsigned int k = 0;
+	for (int i = 0; i < numsectors; ++i)
+	{
+		bMoved |= ComputeKeptMoved(g_planeKept[k++], sectors[i].floorplane.d.Raw());
+		bMoved |= ComputeKeptMoved(g_planeKept[k++], sectors[i].ceilingplane.d.Raw());
+	}
+	for (int i = 0; i < po_NumPolyobjs; ++i)
+	{
+		bMoved |= ComputeKeptMoved(g_planeKept[k++], polyobjs[i].CenterSpot.x.Raw());
+		bMoved |= ComputeKeptMoved(g_planeKept[k++], polyobjs[i].CenterSpot.y.Raw());
+		bMoved |= ComputeKeptMoved(g_planeKept[k++], (int64_t)polyobjs[i].angle);
+	}
+	return bMoved;
 }
 
 // [Kaori-Chani] The floor (ceiling true: ceiling) a plane clamp holds a pose to: the centre's, and
@@ -5835,6 +5888,14 @@ void zx::netsnapshot::GhostFrame()
 	++g_ghostFrames;
 	// [Kaori-Chani] The last frame's box plane reads, into the window's cost.
 	ComputePlaneReadFrame(g_planeReads);
+	// [Kaori-Chani] Once a tic, a moved plane or polyobject moves the count cached traces keep.
+	if (gametic != g_planeScanTic)
+	{
+		g_planeScanTic = gametic;
+		++g_planeScanTics;
+		if (ghost_PlanesMoved())
+			++g_planeMoves;
+	}
 	// [Kaori-Chani] The mirrors' clock, which a server dilating its game time holds to its rate.
 	g_mirrorClock = ComputeMirrorClock(g_mirrorClock, gametic - g_mirrorClockGametic,
 		NewestGameTic());
@@ -6069,12 +6130,18 @@ void zx::netsnapshot::GhostFrame()
 			WORD flagMask = 0;
 			DWORD flagDigest = 0;
 			SummarizeFlagWords(fw, flagMask, flagDigest);
-			const bool bRecord = (wt.ox != pose.ox) || (wt.oy != pose.oy) || (wt.oz != pose.oz)
+			const bool bOwn = (wt.ox != pose.ox) || (wt.oy != pose.oy) || (wt.oz != pose.oz)
 				|| (wt.vx != pose.vx) || (wt.vy != pose.vy) || (wt.vz != pose.vz)
 				|| (wt.accelZ != accel) || (wt.capMS != (WORD)pose.exCapMS)
 				|| (wt.flagMask != flagMask) || (wt.flagDigest != flagDigest);
+			// [Kaori-Chani] So is a plane or polyobject moved since it was walked.
+			const bool bMoved = (wt.planeMoves != g_planeMoves);
+			const bool bRecord = bOwn || bMoved;
+			if (bMoved && (bOwn == false))
+				++g_planeRewalks;
 			if (bRecord)
 			{
+				wt.planeMoves = g_planeMoves;
 				wt.flagMask = flagMask;
 				wt.flagDigest = flagDigest;
 				wt.ox = pose.ox; wt.oy = pose.oy; wt.oz = pose.oz;
@@ -7255,18 +7322,23 @@ static void ghost_Report()
 			}
 		}
 		memset(&g_sm, 0, sizeof(g_sm));
-		if ((g_wallClamped | g_wallTraces | g_ceilClamped | g_planeReads.reads) != 0)
+		if ((g_wallClamped | g_wallTraces | g_ceilClamped | g_planeReads.reads | g_planeRewalks)
+			!= 0)
 		{
-			// [Kaori-Chani] With the box plane reads, their mean a frame and the most in a frame.
+			// [Kaori-Chani] With the box plane reads, their mean a frame and the most in a frame,
+			// and the walks a moved plane forced, with their mean a tic.
 			ghost_Print("[snap] extrap clamps: %u wall, %u ceiling (frames) | %u wall traces"
-				" | %u box plane reads, %.1f a frame, %u the worst\n", g_wallClamped,
-				g_ceilClamped, g_wallTraces, g_planeReads.reads, (g_planeReads.frames > 0)
+				" | %u box plane reads, %.1f a frame, %u the worst | %u walks for a moved plane,"
+				" %.2f a tic\n", g_wallClamped, g_ceilClamped, g_wallTraces, g_planeReads.reads,
+				(g_planeReads.frames > 0)
 				? (double)g_planeReads.reads / (double)g_planeReads.frames : 0.0,
-				g_planeReads.worst);
+				g_planeReads.worst, g_planeRewalks, (g_planeScanTics > 0)
+				? (double)g_planeRewalks / (double)g_planeScanTics : 0.0);
 			g_wallClamped = g_wallTraces = g_ceilClamped = 0;
 		}
-		// [Kaori-Chani] A window's reads start from none whether it printed or not.
+		// [Kaori-Chani] A window's reads and walks start from none whether it printed or not.
 		g_planeReads.reads = g_planeReads.frames = g_planeReads.worst = 0;
+		g_planeRewalks = g_planeScanTics = 0;
 		if (g_evPhaseForced != 0)
 		{
 			ghost_Print("[snap] event phase: %u refreshes the frame test would"
