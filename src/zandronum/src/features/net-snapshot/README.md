@@ -650,7 +650,8 @@ Each hook is one call from a stock file into the module, listed here as it lands
     `g_msEntryRan` keeps each id's last run, so a mirror made again never runs that entry twice.
   - **A mirror runs `A_CheckSightOrRange` and `A_CheckRange`,** the range checks a 3.3 client ran
     on its own copy with no server send (`IsMirrorCheckState`), so a looping effect they gate stops
-    on a client no player is near (`netrangegate`). Its jump runs only the spawners on the way, and a
+    on a client no player is near (`netrangegate`), a remote player measured from its mirror
+    (`DrawnPlayerActor`). Its jump runs only the spawners on the way, and a
     jump to a chain that ends is refused, which `SetState` would destroy the mirror at
     (`MirrorJump`, `ComputeMirrorJump`).
     The walk (`ms_EntryScripts`, `ComputeEntryPath`) also takes the jumps a frame's action names in its

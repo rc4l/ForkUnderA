@@ -215,7 +215,8 @@ mirror runs the spawner actions of the states it enters, on the per-frame advanc
 jump. `AActor::SetState` asks `MirrorSpawnAction`, which allows a spawner state whose owner runs no
 special expression, and the range checks a 3.3 client ran on its own copy, `A_CheckSightOrRange` and
 `A_CheckRange` (`IsMirrorCheckState`), so an effect gated by one stops on a client no player is near
-(the netrangegate scenario). `DoJump` asks `MirrorJump` how to follow a mirror's jump: through its
+(the netrangegate scenario); each player is measured from `DrawnPlayerActor`, which at level 3 is a
+remote player's mirror, the actor drawn, which its legacy pawn follows only once a tic. `DoJump` asks `MirrorJump` how to follow a mirror's jump: through its
 spawners alone, and not at all to a chain that ends, where `SetState` would destroy it. For a spawner class each mirror keeps a ring of the states it entered
 (`ComputeMsPush`, in `anim_compute`), which classifies a record's state change as a seed, a resync,
 behind, undecidable or a jump; of these only a jump runs the new state's spawners, owed the record's
@@ -830,7 +831,8 @@ Twenty-one files call this header:
 - `p_setup.cpp`: `LevelUnloaded` in `P_FreeLevelData`.
 - `features/decorate-uzdoom/footsteps.cpp`: `DrawnPlayerActor` in `MakeFootsteps`, for a player's
   speed and floor contact, which at level 3 only the mirror holds.
-- `thingdef/thingdef_codeptr.cpp`: `MirrorJump` in `DoJump`.
+- `thingdef/thingdef_codeptr.cpp`: `MirrorJump` in `DoJump`, and `DrawnPlayerActor` in the range
+  checks' `NoPlayerNear`, which measure a remote player from its mirror at level 3.
 - `p_mobj.cpp`: `MirrorSpawnAction` in `AActor::SetState`, beside the hidden actor's early return in
   `AActor::Tick`, and `NotePredictedPuff` at a client's return from `P_SpawnPuff`.
 - `cl_pred.cpp`: `CensusScope` around the prediction replay's `P_PlayerThink` and the pawn's `Tick`

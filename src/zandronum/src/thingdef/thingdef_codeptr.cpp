@@ -4707,8 +4707,8 @@ static bool NoPlayerNear(AActor *self, double range, bool twodi, bool (*near)(AA
 	{
 		if (playeringame[i])
 		{
-			// Always check from each player.
-			if (near(self, players[i].mo, range, twodi))
+			// [Doruk-Aksoy] Always check from each player as this machine draws it, at level 3 a remote player's mirror, which its pawn only follows once a tic.
+			if (near(self, zx::netsnapshot::DrawnPlayerActor(i), range, twodi))
 			{
 				return false;
 			}

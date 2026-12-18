@@ -1,4 +1,4 @@
-// [Doruk-Aksoy] Decorations whose loop spawns client-side sparks behind A_CheckSightOrRange or A_CheckRange: exit 0 when every client, a late joiner too, holds the sparks of those near the players and none of those in a sealed room past the range, as a 3.3 client's own copy stopped them, on snapshot level 3.
+// [Doruk-Aksoy] Decorations whose loop spawns client-side sparks behind A_CheckSightOrRange or A_CheckRange: exit 0 when every client, a late joiner too, holds the sparks of those near a player, the second player's walked-to one included, and none of those in a sealed room past the range, as a 3.3 client's own copy stopped them, on snapshot level 3.
 //
 // usage:  node scenarios/netrangegate.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -11,17 +11,23 @@ const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", tex
 const WALL = { texturemiddle: "STARTAN2" };
 export const DECO = "ZxRangeGate";
 export const SPARK = "ZxRangeGateSpark";
-// [Doruk-Aksoy] The checks' range: the near row stands 320 units from the starts, the far room over 1,000 away.
+// [Doruk-Aksoy] The checks' range: the near row stands 320 units from the starts, the far room over 1,000 away, the walked-to one 832 from the second start.
 export const RANGE = 512;
 
-// [Doruk-Aksoy] Each decoration by its check and room: a check's near copy sparks, its far copy stops, and the unchecked far copy shows a far mirror animates at all.
+// [Doruk-Aksoy] Each decoration by its check and room: a check's near copy sparks, its far copy stops, the unchecked far copy shows a far mirror animates at all, and the walked-to one sparks only measured from where the second player now is, its mirror on every other client.
 export const KINDS = [
   { name: "SightNear", check: "A_CheckSightOrRange", far: false, ednum: 30111 },
   { name: "SightFar", check: "A_CheckSightOrRange", far: true, ednum: 30112 },
   { name: "RangeNear", check: "A_CheckRange", far: false, ednum: 30113 },
   { name: "RangeFar", check: "A_CheckRange", far: true, ednum: 30114 },
   { name: "PlainFar", check: null, far: true, ednum: 30115 },
+  { name: "RangeBy", check: "A_CheckRange", far: true, by: true, ednum: 30116 },
 ];
+
+// [Doruk-Aksoy] The second player's start in the third room, and the decoration it walks north to.
+export const WALK_START = [4608, 128];
+export const BY_SPOT = [4608, 960];
+export const WALK_MS = 2500;
 
 // [Doruk-Aksoy] A loop as DnD's torches have it: the check jumps past the spawner to the lit frame when no player is near.
 export function decoration(kind) {
@@ -63,15 +69,17 @@ export function decorate() {
   return [spark, ...KINDS.map((k) => `actor ${SPARK}${k.name} : ${SPARK} {}\n`), ...KINDS.map(decoration)].join("\n");
 }
 
-// [Doruk-Aksoy] The players' room with the near row, and a sealed room 1,024 units east with the far row, which no player can see or reach.
+// [Doruk-Aksoy] The players' room with the near row, a sealed room 1,024 units east with the far row, which no player can see or reach, and a third holding the second start and the walked-to decoration.
 export function buildMap() {
   const m = new UdmfMap();
   m.room(0, 0, 1024, 1024, ROOM, () => ({ side: WALL }));
   m.room(2048, 0, 3072, 1024, ROOM, () => ({ side: WALL }));
+  m.room(4096, 0, 5120, 1024, ROOM, () => ({ side: WALL }));
   m.thing({ x: 512, y: 128, angle: 90, type: 1 });
-  addPlayerStarts(m, [[448, 128], [576, 128], [384, 128]]);
+  addPlayerStarts(m, [WALK_START, [576, 128], [384, 128]]);
   const near = KINDS.filter((k) => !k.far);
-  const far = KINDS.filter((k) => k.far);
+  const far = KINDS.filter((k) => k.far && !k.by);
+  KINDS.filter((k) => k.by).forEach((k) => m.thing({ x: BY_SPOT[0], y: BY_SPOT[1], angle: 270, type: k.ednum }));
   near.forEach((k, i) => m.thing({ x: 416 + i * 192, y: 448, angle: 270, type: k.ednum }));
   far.forEach((k, i) => m.thing({ x: 2368 + i * 192, y: 512, angle: 270, type: k.ednum }));
   return m;
@@ -91,17 +99,24 @@ export const sparksOf = (reply) => countsByName(reply, SPARK, KINDS.map((k) => k
 // [Doruk-Aksoy] A world.actors reply's decorations by name, a level-3 client's mirrors among them, which world.thinkers leaves out.
 export const decorationsOf = (reply) => countsByName({ thinkers: (reply?.actors || []).map((a) => ({ class: a.c, count: 1 })) }, DECO, KINDS.map((k) => k.name));
 
-// [Doruk-Aksoy] Each decoration a machine lacks, and each whose sparks are wrong: a checked far one must hold none, every other at least MIN_SPARKS.
+// [Doruk-Aksoy] Each decoration a machine lacks, and each whose sparks are wrong: a checked far one no player stands by must hold none, every other at least MIN_SPARKS.
 export function gateFaults(decos, sparks) {
   const faults = [];
   for (const k of KINDS) {
     const n = sparks[k.name] || 0;
+    const gated = k.far && k.check && !k.by;
     if ((decos[k.name] || 0) < 1) faults.push(`no ${DECO}${k.name}`);
-    else if (k.far && k.check && n > 0) faults.push(`${n} ${SPARK}${k.name} past ${k.check}'s range`);
-    else if (!(k.far && k.check) && n < MIN_SPARKS) faults.push(`${n} ${SPARK}${k.name}`);
+    else if (gated && n > 0) faults.push(`${n} ${SPARK}${k.name} past ${k.check}'s range`);
+    else if (!gated && n < MIN_SPARKS) faults.push(`${n} ${SPARK}${k.name}${k.by ? " by the second player" : ""}`);
   }
   return faults;
 }
+
+// [Doruk-Aksoy] Whether a player.camera reply stands within RANGE of the walked-to decoration.
+export const reachedBy = (cam) => cam != null && Math.hypot(cam.x - BY_SPOT[0], cam.y - BY_SPOT[1]) < RANGE;
+
+// [Doruk-Aksoy] Each client by its player number, which is the order the set joined them in, and the late joiner.
+const nameOf = (m, i) => (m.role === "latejoin" ? who(m) : `player ${i + 1}'s client`);
 
 export async function judgeNetplay(set, label) {
   const lines = [];
@@ -111,14 +126,21 @@ export async function judgeNetplay(set, label) {
     if (faults.length) failed++;
   };
   const sweep = async (phase, members) => {
-    for (const m of members) {
+    for (const [i, m] of members.entries()) {
       const decos = decorationsOf(await m.c.rpc("world.actors", {}));
       const sparks = sparksOf(await m.c.rpc("world.thinkers", { class: SPARK }));
-      report(`${who(m)} ${phase}`, gateFaults(decos, sparks), `sparks ${KINDS.map((k) => sparks[k.name]).join("/")}`);
+      report(`${nameOf(m, i)} ${phase}`, gateFaults(decos, sparks), `sparks ${KINDS.map((k) => sparks[k.name]).join("/")}`);
     }
   };
   const serverDecos = decorationsOf(await set.server.c.rpc("world.actors", {}));
   report("server", KINDS.filter((k) => serverDecos[k.name] !== 1).map((k) => `the server holds ${serverDecos[k.name]} ${DECO}${k.name}`), "holds every decoration");
+  // [Doruk-Aksoy] The second player walks from out of range to the decoration, which other clients measure from its mirror.
+  const walker = set.clients[1];
+  await cap.exec(walker.c, "+forward", { quietMs: 40 });
+  await cap.sleep(WALK_MS);
+  await cap.exec(walker.c, "-forward", { quietMs: 40 });
+  const cam = await walker.c.rpc("player.camera", {}).catch(() => null);
+  report("second player", reachedBy(cam) ? [] : [`stands at ${cam?.x},${cam?.y}, not within ${RANGE} of ${BY_SPOT}`], `walked to ${Math.round(cam?.x)},${Math.round(cam?.y)}`);
   await cap.waitTics(set.server.c, 70);
   await sweep("in play", set.clients);
   // [Doruk-Aksoy] A late joiner makes every mirror at once, mid-loop.
@@ -129,8 +151,8 @@ export async function judgeNetplay(set, label) {
 }
 
 export const CONFIGS = onSnapshots([
-  { name: "snap3", players: 1, observers: 1, serverCvars: { fua_snap_nolegacy: 3 } },
-  { name: "snap3ping100", players: 1, observers: 1, lag: "100,100", serverCvars: { fua_snap_nolegacy: 3 } },
+  { name: "snap3", players: 2, observers: 0, serverCvars: { fua_snap_nolegacy: 3 } },
+  { name: "snap3ping100", players: 2, observers: 0, lag: "100,100", serverCvars: { fua_snap_nolegacy: 3 } },
 ]);
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netrangegate", wad: buildRangeGatePk3(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);
