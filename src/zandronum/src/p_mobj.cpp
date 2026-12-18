@@ -1019,6 +1019,8 @@ bool AActor::SetState (FState *newstate, bool nofunction)
 		}
 		state = newstate;
 		tics = GetTics(newstate);
+		// [Kaori-Chani] features/net-snapshot: the entry and its tic, which a capture dates by.
+		zx::netsnapshot::NoteStateEntry (this);
 		renderflags = (renderflags & ~RF_FULLBRIGHT) | ActorRenderFlags::FromInt (newstate->GetFullbright());
 		newsprite = newstate->sprite;
 		if (newsprite != SPR_FIXED)
@@ -1065,9 +1067,10 @@ bool AActor::SetState (FState *newstate, bool nofunction)
 		}
 
 		// [Kaori-Chani] features/net-snapshot: a mirror runs the spawning actions its own copy
-		// needs, which only it is told to.
-		const bool bRunAction = ( nofunction == false ) || ( g_bSnapMirrorSpawns
-			&& ( NetworkFlags & NETFL_MIRROR ) && zx::netsnapshot::MirrorSpawnAction( newstate ));
+		// needs, which only it is told to, in a jump its synced A_Jump makes too.
+		const bool bMirrorRuns = g_bSnapMirrorSpawns && (( NetworkFlags & NETFL_MIRROR ) != 0 );
+		const bool bRunAction = bMirrorRuns ? zx::netsnapshot::MirrorSpawnAction( newstate )
+			: ( nofunction == false );
 		if (bRunAction && newstate->CallAction(this, this))
 		{
 			// Check whether the called action function resulted in destroying the actor
@@ -5839,6 +5842,8 @@ AActor *AActor::StaticSpawn (const PClass *type, fixed_t ix, fixed_t iy, fixed_t
 		// [Kaori-Chani] features/net-snapshot: report only, a NetID taken by something a
 		// cosmetic actor spawned.
 		zx::netsnapshot::NoteSpawnNetID( actor );
+		// [Kaori-Chani] features/net-snapshot: the spawn and its state, set here without SetState.
+		zx::netsnapshot::NoteStateEntry( actor, true );
 	}
 	else
 		actor->NetID = 0;

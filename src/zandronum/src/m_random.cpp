@@ -322,6 +322,27 @@ void FRandom::Init(DWORD seed)
 
 //==========================================================================
 //
+// FRandom :: StaticDrawMark
+//
+// [Kaori-Chani] features/net-snapshot: a mark any draw moves, on any stream or Doom's own table,
+// so a mirror tells a user-variable setter that drew from one it can run again.
+//
+//==========================================================================
+
+extern int prndindex;
+
+DWORD FRandom::StaticDrawMark ()
+{
+	DWORD mark = (DWORD)prndindex;
+	for (FRandom *rng = RNGList; rng != NULL; rng = rng->Next)
+		mark = mark * 31 + rng->sfmt.u[0] + (DWORD)rng->idx;
+	for (FRandom *rng = CRNGList; rng != NULL; rng = rng->Next)
+		mark = mark * 31 + rng->sfmt.u[0] + (DWORD)rng->idx;
+	return mark;
+}
+
+//==========================================================================
+//
 // FRandom :: StaticSumSeeds
 //
 // This function produces a DWORD that can be used to check the consistancy

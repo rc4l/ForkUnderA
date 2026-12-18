@@ -707,7 +707,7 @@ void zx::netsnapshot::snap_MaybeReport()
 	{
 		// In snap_TallyGroups' order, or every column shifts.
 		static const char* const szGroup[SNAP_GROUP_COUNT] = { "pos", "posz", "ang", "velmisc",
-			"appear", "render", "health", "tid", "flags", "size", "floorclip" };
+			"appear", "render", "health", "tid", "flags", "size", "floorclip", "target", "fade" };
 		QWORD totalGrpBytes = 0;
 		for (unsigned int g = 0; g < SNAP_GROUP_COUNT; ++g)
 			totalGrpBytes += g_stats.grpBytes[g];
@@ -870,6 +870,21 @@ void zx::netsnapshot::snap_MaybeReport()
 			" | %u OVER the table, %u names cut, %u walks cut by the budget\n",
 			(double)walks / tics, (double)steps / tics, sweepMS / tics,
 			live, changes, marked, told, sent, overflow, truncated, cutByBudget);
+	}
+
+	// [Kaori-Chani] The user-variable words the sets carried, by size and by the bytes they cost.
+	{
+		unsigned int sets = 0, largestSent = 0, overBudget = 0, largestSeen = 0, gone = 0;
+		QWORD bytes = 0;
+		UserWordStats(sets, bytes, largestSent, overBudget, gone, true);
+		UserWordCaptureStats(largestSeen, true);
+		const double secs = (g_stats.simTics > 0) ? (double)g_stats.simTics / TICRATE : 1.0;
+		if ((sets | largestSeen | gone) != 0)
+			snap_Say("[snap] user words: largest set %u words held, %u sent (cap %d)"
+				" | %u sets sent with words, %.0f bytes/s of words | %u sent past the budget"
+				" | %u unsent, their actor gone\n",
+				largestSeen, largestSent, SNAP_PROPS_USERWORDS_MAX, sets, (double)bytes / secs,
+				overBudget, gone);
 	}
 
 	{
@@ -1352,6 +1367,8 @@ void zx::netsnapshot::snap_MaybeReport()
 			}
 		}
 
+		snap_UnwalkWindowEnd();
+
 		{
 			unsigned int rSeen = 0, rHist[5];
 			ReentryStats(rSeen, rHist, true);
@@ -1638,6 +1655,7 @@ void zx::netsnapshot::snap_MaybeReport()
 	}
 
 	g_stats.Reset();
+	snap_DirtyClassWindowEnd();
 	g_frameClamps = 0;
 }
 

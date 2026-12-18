@@ -67,6 +67,15 @@ version of their own; `CSNAP_VERSION_MIN` is the oldest still read:
 - v22: wire v38 payloads, whose second mask byte may carry FLAGS.
 - v23: wire v39 payloads, whose self-describing length may be wide and whose property set may
   carry a third flags byte.
+- v24: wire v40 payloads, whose second mask byte may carry TARGET, a monster's target, and
+  whose property set may carry a fourth flags byte.
+- v25: wire v41 payloads, whose mask may carry a third byte, with EXACTVEL moved there and FADE,
+  a pulse's or stealth fade's anchor.
+- v26: wire v42 payloads, whose enters may carry a spawn age and whose wide APPEAR carries a
+  late record's age.
+- v27: wire v43 payloads, whose late branch events carry their state's age.
+- v28: wire v44 payloads, whose enters' spawn ages count from the spawn's own tic.
+- v29: wire v45 payloads, whose dying actors' records and branch events may carry a chain head.
 
 The property event this port added moved neither version: it is self-describing, so a reader that
 does not know it steps over it by its length ([format.md](format.md)).

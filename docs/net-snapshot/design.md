@@ -1075,15 +1075,16 @@ under the box but not its centre (a step-up, or a step onto a raised block, wher
 missile ends only if its box rests on it), and 3D floors, each needing the box's own floor scan
 along the path.
 
-**Every stop reads the mirror's own flags** (Phase 6 step 3c2). The line, actor and plane stops,
-the floor and ceiling clamps' burrow test and the test that asks burrow for a face ahead
-(`ghost_StopsAhead`) read each flag word through `ComputeStopWord`
-(`ghost_StopWords`): the bits FLAGS carries as the mirror holds them, so a script's `SetActorFlag`
-or an `A_ChangeFlag` on the server's missile reaches its stops, and the class's for the bits the
-module forces on every mirror or never carries (`MF_NOCLIP`, `MF_NOBLOCKMAP`, `MF5_NOINTERACTION`
-among them), or every mirror would read as non-interacting. A change of the mirror's flag words is
-a new record for the cached lines and planes. Below level 3, where FLAGS isn't taken, a mirror
-holds its class's words, as before.
+**Every stop reads the mirror's own flags** (Phase 6 step 3c2). The line, actor and plane stops, the
+floor and ceiling clamps' burrow test and the test that asks burrow for a face ahead
+(`ghost_StopsAhead`) read each flag word through `ComputeStopWord` (`ghost_StopWords`): the bits
+FLAGS carries as the mirror holds them, so a script's `SetActorFlag` or an `A_ChangeFlag` on the
+server's missile reaches its stops, and the class's for the bits the module forces on every mirror
+or never carries (`MF_NOCLIP`, `MF_NOBLOCKMAP` among them), or every mirror would read as
+non-interacting. `MF5_NOINTERACTION`, forced too, is the class's with the wire's change, which FLAGS
+carries (step 4b), so a script setting or clearing it on the server's actor reaches its mirror's
+stops and smoke. A change of the mirror's flag words is a new record for the cached lines and
+planes. Below level 3, where FLAGS isn't taken, a mirror holds its class's words, as before.
 
 **Walls are clamped on the extrapolation's own path.** Both wire-velocity exits put it in the pose:
 origin (the last x/y record), Z acceleration, cap. Once per record (cached per id on origin,
@@ -1202,6 +1203,17 @@ carries an offset, `drawn = target + offset`:
   alpha change only at a tic's start, and the renderer blends each from where the last tic was
   shown (ghostactor.md's "Blended looks"). So they're drawn a tic behind the newest record and,
   after a missed record, hold a tic and then cover two steps, as the decay does for position.
+- **A pulse or a stealth fade is the mirror's to step** (Phase 6 step 4b). `AActor::Tick`'s
+  visibility pulse (`+VISIBILITYPULSE`, a blur sphere's) and stealth fade move the alpha every
+  tic, so the render word alone sent a record a tic: Complex Doom's `ModdedBlurSphere` made 70 a
+  second, two thirds of its bytes. The server keeps an anchor for each such actor, its kind,
+  direction, game tic and exact alpha, while the alpha stays where Tick's steps lead from it
+  (`ComputeFadeTrack`); the render word holds the anchor's alpha, and the FADE group carries the
+  anchor, sent again only where the alpha leaves that path: a hit's flash, a new direction or a
+  script's set. It is a record group, not a property, so a pulsing or stealth actor holds none of
+  the property table's slots. Each mirror draws `ComputeFadeAt` from the anchor at the tic its
+  animation is at. An alpha held still where Tick would move it, as on a frozen level, drops the
+  anchor, and the render word carries the live alpha again.
 - **Order**: sampler, wall clamp on the model, offset, then the floor and ceiling clamps on the drawn
   position.
 - **Reset** on mirror creation (including after a hard resync), a level unload, a rebaseline (stream
@@ -1588,8 +1600,11 @@ networked.
 - **Flush** at the copy's first tick, after `PostBeginPlay` and before `Tick`, so the spawner has
   set velocity, angle and state; blood goes at the call (direction, damage, originator NetID).
 - **The TID rule**: a copy reaching its first tick with a tid, special or args takes a NetID and
-  enters by snapshot instead - unless its spawner's client copy still makes it, or it is `+NONETID`,
-  which stock never gave a NetID.
+  enters by snapshot instead - unless its spawner's client copy still makes it, or it is a
+  non-inert `+NONETID` copy; an inert `+NONETID` one is networked like the rest.
+- **The dress rule** (4b): a copy the TID rule could take that is off its class's material or holds
+  uniforms at its flush, or a held copy at its release, takes a NetID the same way, so the props
+  carry its look, which the event does not.
 - **A flagged copy acts on the client**: its own action sounds are muted on the server and its
   children get no events, since the client copy makes both.
 - **Held for a server script**: rows 2 and 4 and ripper blood are held across their first `Tick`,
@@ -1616,25 +1631,33 @@ args) number 0 on Chillax MAP13 and Sunder MAP11 and up to half a map's entities
 content (grass, lights, gibs), but cost 0.0-0.1 records a tic a client after the join, so a list
 would save only their enter records at a join. Decided with Phase 6's bulk baseline.
 
-**Mirror spawns.** A client-side spawn - `A_SpawnItemEx` with `SXF_CLIENTSIDE`, or any of the four
+**Mirror spawns.** A client-side spawn - `A_SpawnItemEx` with `SXF_CLIENTSIDE`, or any of the nine
 spawners on a `+CLIENTSIDEONLY` class - is never made by the server, so a mirror runs exactly those
 actions:
-- **Gate in `SetState`**: `nofunction`, `g_bSnapMirrorSpawns` up, `this` a `NETFL_MIRROR`, and a
-  spawner state whose owner (`StaticFindStateOwner`) has no special-running parameter expression.
+- **Gate in `SetState`**: `g_bSnapMirrorSpawns` up and `this` a `NETFL_MIRROR`, a synced
+  `A_Jump`'s jump included, and a spawner state, or a frame of `A_Jump` alone while draws are
+  synced, whose owner (`StaticFindStateOwner`) has no special-running parameter expression.
   The action's own `NETWORK_ShouldActorNotBeSpawned` lets a client make only client-side spawns, so
   nothing the server makes doubles, and events and mirror spawns never overlap.
 - **Per-frame advance only**: the mirror is moved back by velocity × the tics owed for the call and
   the child is owed them, so FAR mirrors (one frame in eight) keep their spacing.
+- **The mirror clock** runs on the client's tics, held from 1 behind the newest server tic told to 4
+  past it (`ComputeMirrorClock`, 4b), so the mirrors of a server whose game time dilates advance at
+  its rate and make no more calls than its actors did.
 - **Records** are judged against a ring of the last 16 states the mirror entered, kept only for
   classes with a spawner state: terminal hold; not animating (seed the ring); resync (in the ring,
-  entered within the state's longest duration plus 4 tics of the record); behind (reachable
-  forward); undecidable (reachable from the ring's oldest); otherwise a jump, which runs the
-  target's spawn owed the record's age, capped at 8. A record reads a fresh ring, made with its
+  entered within the state's longest duration plus 4 tics of the record, by the client's tics and
+  by the server tic its draw clock gave it); behind (reachable
+  forward); undecidable (reachable from the ring's oldest); otherwise a jump. Every verdict but a
+  seed runs the record's state on arrival, and the states its age walks into, owed the record's
+  age, capped at 8, a mirror behind first running the default chain's states it skipped; a mirror
+  runs a state's actions once for the server tic it entered it on, a resync replaying the ring
+  from its entry and refusing the runs it made. A record reads a fresh ring, made with its
   mirror, as a seed only on the tic it was seeded, so a missile flying one looping state takes its
   Death as a jump. A projectile class's jump to a state that a death entry's zero-tic chain lands
   on runs from the entry the server's explosion took, which misc bits 13-14 carry, else from the
   first of Death, Death.Extreme and Crash whose chain lands there, so the spawners of those
-  zero-tic states run as the server's did. The aging advance and the hard resync never spawn.
+  zero-tic states run as the server's did. A seed's set and the hard resync never spawn.
 - **`P_RemoveThing` and `P_DamageMobj` refuse a mirror**, so a child's `A_RemoveMaster`,
   `A_KillMaster` or `A_DamageMaster` cannot reach it.
 - **The missile's target crosses the wire.** `A_CustomMissile` in aim modes 0 and 1 spawns only with
@@ -1669,6 +1692,12 @@ sending.
 from, so the set names each light by its id and its GLDEFS definition, or a direct light's look,
 and the mirror's list is replaced whole when any of it moves, a joiner's with its enter. The caps
 are four lights and names of 31 characters; one past them is counted as truncated and left out.
+
+**The property table is for what a script or a rare event leaves, not for state every monster
+changes** (Phase 6 step 4b). A set holds one of the `SNAPPROP_MAXSLOTS` (256) slots while its actor
+stays off its class's, so a field most monsters move, as a monster's target, would fill the table
+on a busy map and refuse the sets behind it. Such a field is a record group, sent on change and
+holding nothing (`SNAPGRP_TARGET`).
 
 **Scrollers and pushers are definitions too, but a client builds none from the map.**
 `P_SpawnScrollers` and `P_SpawnPushers` make nothing in client mode, so a client creates them only
@@ -2687,6 +2716,13 @@ neither chain reaches the other. **Nor is it agreement while the mirror rests at
 leaves a zero-tic first frame for the first Tick to leave, a mirror never ticks, and a decoration whose
 `XXXX A 0` first frame showed its loop's frame held there for good, its loop's spawners never running.
 
+**Nor is it agreement when the phase is many tics off.** Appearance suppression withholds what
+follows from a record's state and its told tics, so a mirror agreeing by frame on a state whose tics
+the server changed (`A_SetTics`) ran the class's tics until a record the walk could not derive:
+netmirroronce's lead-in ran a 10-tic A for 2 and a 1-tic A for 10, and lost or doubled rounds. A
+frame-agreeing record now sets the mirror where its own walk, within the behind test's reach,
+leaves the record's state over a tic from the told tics (4b c21b); a tic of jitter still passes.
+
 **A classification derived from what something IS will be wrong about what it DOES.** The ballistic
 bit meant "a missile with no seeker, bounce or hugger flag" and was **wrong on 54% of samples**; a
 class test cannot see ACS `SetActorVelocity`. Two caveats on the replacement: **the run-length
@@ -2702,6 +2738,10 @@ run instead, with the bit latched between separate thresholds, cut class changes
 ~2,300 a window to ~400 and made tracers visibly worse: they held the bit through their re-aims and
 were extrapolated across a turn rather than stepped through it. Chatter at the threshold is the
 cheaper artefact.
+
+**The straight and gravity runs count captures, not tics**, and the capture runs once per
+`SERVER_Tick`, so under a catch-up a run grows a capture at a time and the gravity test's second
+difference breaks across uneven gaps; both only clear bits, costing bytes, and stand until step 7.
 
 #### Two shipping desyncs, both silent, both found by a four-bit checksum
 
@@ -2784,34 +2824,64 @@ FILL` timer stays in the tree as the acceptance test.
 visible death removed before +3 has one try under loss; `later copies cut` cannot tell those from
 `TNT1` chains except per class.
 
-**Branch detection lags the branch**, in over half of cases by 7-15 tics. Not delivery - `event age
-<2t` is ~95% - but sampling: a branch is observed on a pass rather than at the moment it happens, so
-a 2-6 tic transient can be partly missed even when the event arrives promptly.
+**Branch detection lags the branch**, in over half of cases by 7-15 tics. The `event age <2t` ~95%
+once quoted here against delivery measured the wrong clock, a frame number less a game tic, so
+delivery is not ruled out. Sampling is one cause: a branch is observed on a pass rather than at the
+moment it happens, so a 2-6 tic transient can be partly missed even when the event arrives promptly.
 
 
 #### Known limits
 
 **Mirror spawns (§6.3).**
-- Only the nine spawner actions run on a mirror, so client-side ACS a state starts has no producer.
-  Phase 6 step 3c2 closed native `Tick` effects, a fast projectile's trail and rocket and grenade
-  smoke being each client's own (§6.1), or placed them, as the speed trail below.
+- Only the nine spawner actions and the client marks run on a mirror. A client-side script that
+  `ACS_Execute`, `ACS_NamedExecute` or `A_CallSpecial` starts comes from the server's actor, which
+  sends `ACSScriptExecute`, and each client runs it with the mirror as its activator; a spawning
+  `{ }` block makes on a mirror only the calls a mirror runs in a frame of their own
+  (`MirrorRunsCall`), so `A_GiveInventory` and the other code pointers act on the server's actor
+  alone, and an Actor method's change (`GiveInventory` and the rest of `inventory.cpp`) is
+  `ACTION_ChangeSide`'s to refuse there.
+  `A_ClientsideACSExecute` is strictly client-side: it
+  sends nothing, and a mirror runs it in plain frames and blocks alike (`IsClientScriptState`), as
+  it runs a spawner: once a state and server tic, late where a record brings the branch, and a
+  remote player's psprite frames skip it, as each client's own player code runs them.
+  Phase 6 step 3c2 closed native
+  `Tick` effects, a fast projectile's trail and rocket and grenade smoke being each client's own
+  (§6.1), or placed them, as the speed trail below.
 - At level 3 no client draws another player's speed trail. The remote pawn is a hidden copy, whose
   `Tick` returns before `APowerSpeed::DoEffect`, and it is placed, never given velocity. The
   trail's mirror drew TNT1A before the trail lost its NetID, so nothing visible was lost. Step 6
   derives it from the pawn's placements.
-- At level 3 a mirror's smoke reads its class's `NOINTERACTION`, which the wire never carries, as
-  every mirror has it forced, so a server script's change to it neither stops nor starts the smoke.
-- A mirror never runs `A_Jump`, so it follows the default chain; a branch state's spawns come only
-  from a record's jump, late, and random tail variants lean to the default branch.
-- `A_SetUserVar` never runs on a mirror, so a spawner parameter reading a user variable sees the
-  class default.
-- A mirror's health is the class default; only client-side ACS could read it. `SNAPMISC_CORPSE` can
-  set it to 0 if that ever matters.
-- Below ~35 fps eight frames exceed the 8-tic advance clamp, and a FAR mirror loses the tics past
-  it, their spawns included.
-- A misprediction can double or miss one spawn; the jump and resync counts bound it.
+- A mirror draws `A_Jump` from the server tic it puts the step at, so a step a tic off draws
+  apart, a misprediction the record corrects; the branches it takes from records alone are rules,
+  `A_JumpIf*` (A10) and every `A_Jump` under compat_oldrandom and in demos (A11).
+- A user variable crosses the wire only for a class whose spawner or synced `A_Jump` parameters read
+  one, or that declares one and runs `A_ClientsideACSExecute`: each word off the class's rides the
+  props (`SNAP_PROPS4_USERWORDS`, a client payload's worth at most, one past counted as truncated),
+  dated by the tic before the snapshot's, the last whose actions its words hold. Such a mirror runs
+  its own setters under A14's hold, so a read the props haven't reached reads its write; the told
+  set, held until the mirror's clock reaches its tic, resets the words and runs the mirror's later
+  writes again, by value where one drew. A setter whose value reads what the mirror holds otherwise
+  than the server's actor writes that until the told set corrects it. Any other class's mirror
+  starts at the class default, 0, and steps one only by an assignment in a `{ }` block that spawns,
+  which skips `A_SetUserVar` as it skips any call a mirror doesn't run.
+- At level 3 a non-player mirror's health is the server's, its class base plus the health group's
+  difference (`ghost_TakeHealth`). Below level 3 the server sends `SetThingHealth` to the hidden
+  legacy copy, so the mirror keeps the class default, which only client-side ACS could read.
+- A mirror more than 64 tics behind the newest server tic loses the tics it jumps, their spawns
+  included (A13).
+- At level 3 a client's shot at a walking monster is judged against the server's actor, which its
+  mirror draws a step or two behind, as unlagged rewinds players only: netmirrorworld `level3-lan`
+  part D misses one shot in six by the monster's radius (c44j-c44m), and `fua_unlagged_report`
+  names each shootable actor near the line on both sides. Step 6 rewinds monsters too
+  (unlaggedhit).
+- At level 2 a mirror keeps a corpse's special, which the server's death clears: decorateblocks
+  `snap` reads ZxBlockCorpse's 130, not 0. Level 3 carries it with the members
+  (`SNAP_PROPS4_MEMBERS`), and level 2 goes at step 8, so no gate holds level 2 to it.
 - A missile whose Death reaches its mirror on the tic the mirror's ring was seeded spawns nothing
   from it, as a record that tic is a seed.
+- Only `AActor::Tick`'s pulse and stealth fade are anchored (`SNAPGRP_FADE`, 4b). An alpha a
+  state's action moves, `A_FadeIn`, `A_FadeOut`, `A_FadeTo` or `A_SetTranslucent`, still sends a
+  render record each tic it moves, as a mirror runs no such action.
 - A hit is a jump the mirror learns late: the tics it owes as the record naming Death arrives would
   replay its flight loop's spawns at the impact point, which the server never made. That advance
   runs no spawners (`ComputeMsAdvanceSpawns`), counted as `after a jump`. The whole advance is held,
@@ -2825,8 +2895,8 @@ a 2-6 tic transient can be partly missed even when the event arrives promptly.
   destroyed while the server's shooter lives leaves the target
   NULL. A moving missile's trail then aims back along its velocity, where the shooter it lost stood
   (`ComputeTrailFallback`), counted as `fell back` on the `[snap] missile target` line; a still one
-  spawns nothing, counted as `missile caster`. A monster mirror's `A_CustomMissile` has no target,
-  as stock clients had none.
+  spawns nothing, counted as `missile caster`. A monster mirror's `A_CustomMissile` aims at the
+  target its record carries (`SNAPGRP_TARGET`, 4b), a player where this client draws it.
 
 **A projectile mirror's stop at an actor (§6, Phase 6 step 3c2).** Each one either misses a stop, or
 makes one the server's missile wouldn't:
@@ -3168,12 +3238,15 @@ one still places its source; `netsoundloss`'s figures are in §6.1.
 
 ### A5. Server-only fields
 
-`special`; `target`, but for a missile's shooter; the gameplay flag bits the FLAGS group leaves out;
-`special1` and `special2`; the spawn point; sound overrides; AI timers; and four more members a
-DECORATE `{ }` block can write (#657): speed, friction, `MaxStepHeight`, `MaxDropOffHeight` and
-`ReactionTime` (with `special`, the six it sends the snapshot doesn't carry; gravity rides props).
-No mirror runs the gameplay that reads them (A1), and a client script that needs one is passed it
-by a server script, by net id.
+`target`, but for a missile's shooter and a monster's target (`SNAPGRP_TARGET`); the gameplay flag
+bits the FLAGS group leaves out; `special1` and `special2`; the spawn point; sound overrides; and AI
+timers, `A_Chase`'s count-down of a reaction time among them. The eight members a DECORATE `{ }`
+block can write and legacy sends (#657, #669) -- speed, friction, `MaxStepHeight`,
+`MaxDropOffHeight`, `special`, `ReactionTime` and the two bounce factors -- travel in the props
+where a block or script set them, as legacy's commands sent them (4b), and a death's clear of a
+held special with them; a set reaction time is held as told
+until the next, as a legacy client held it. No mirror runs the gameplay that reads them (A1), and a
+client script that needs one is passed it by a server script, by net id.
 
 ### A6. Mod-driven solidity stays off the wire
 
@@ -3199,6 +3272,73 @@ byte count away, without a format change (§3).
 
 Where whether the server's missile stops depends on what a client cannot know, as an
 `MF2_REFLECTIVE` actor's chance, the mirror flies on until the record turns or ends it (§9.3).
+
+### A9. A cosmetic copy's look is fixed when its event goes out
+
+A copy dressed by its flush, or by a held copy's release, enters by snapshot under the dress rule
+(§6.3); a script that dresses it later names it by tid, which networks it under the TID rule, so a
+copy already sent is never dressed after (4b, Kaori, 2026-12-13).
+
+### A10. `A_JumpIf*` branches come from records
+
+`A_JumpIf` and its kin (`A_JumpIfCloser`, `A_JumpIfInventory`, `A_JumpIfTargetInLOS` and the
+rest) test what a mirror holds late or not at all, so a mirror follows the default chain and the
+record's jump brings the branch, late, as does a `{ }` block whose `A_Jump` sits beside a
+call a mirror refuses, and an `A_Jump` frame or block whose expressions call an Actor method or
+read a pointer field (`FindInventory`, `Target`), which read the same, or `gametic` or
+`consoleplayer`, which a client counts its own; drawing them would need each input carried for
+the tic it is read (A1) (4b, Kaori, 2026-12-13; methods and globals 2026-12-14).
+
+### A11. No synced draw under compat_oldrandom or in demos
+
+Under compat_oldrandom `A_Jump` and its parameters roll the old shared table, and a demo replays
+the engine's own rolls; a hash in their place would change what each reproduces, so there every
+draw rolls as stock and a mirror's branch comes from the record (4b, Kaori, 2026-12-13).
+
+### A12. A spawner's method reads read the mirror
+
+A spawner frame's parameters, and a spawning `{ }` block's conditions, that call an Actor method
+or read a pointer field, `gametic` or `consoleplayer` read the mirror's own: no inventory, the
+pointers the snapshot carries (A5), and the client's tic and player, so
+`A_SpawnItemEx(FindInventory("Key") ? "A" : "B")` spawns the mirror's pick. Carrying each
+input for the tic it is read is A10's cost again (A1); such a block's `A_Jump` comes from the
+record, as A10's do (4b, Kaori, 2026-12-14).
+
+### A13. A mirror more than 64 tics behind jumps
+
+A mirror is owed every tic its clock runs: 8 for each frame since its last advance, to 8 frames,
+or the client's own tics this frame where more (`ComputeAnimCatchUp`), so one keeping up at any
+frame rate loses none, and the rotor skips a FAR mirror off its phase only while it is under 2
+tics or 2 frames since (`ComputeFarSkips`). A clock more than 64 tics behind the newest server
+tic, after a stall or a hitch, is set there at once (`ComputeMirrorClock`), and its mirrors lose
+the tics between, their spawns included: run in one frame, a backlog's spawns and scripts would
+all land in it at once (4b, Kaori, 2026-12-14).
+
+### A14. A mirror runs actions only at confirmed tics
+
+A mirror animates plain frames up to the window's 4 tics past the newest server tic told, the
+newest snapshot's stamp less one, as the server's pump runs after its tic's increment, but it
+enters no frame whose action it runs (a spawner, a client mark, `A_ClientsideACSExecute`,
+`A_SprayDecal`, a synced `A_Jump`, a setter of the user variables props carry) on a later tic,
+nor on one a new record for it begins: it holds on the frame before until a snapshot reaching
+that tic with no record for it confirms the walk, since the server records whatever a mirror
+can't derive, then runs each held step at its own tic, the tics held owed and never lost (A13).
+So no jump is drawn and no branch's spawns, scripts or decals run for a state the server
+left, a death or a jump a mirror would learn of a few tics after running past it; the cost is
+those frames' latency, the window at most (4b, Kaori, 2026-12-14).
+A record a mirror's walk reaches only through such a frame, as a branch's state a held
+`A_Jump` would land on, would otherwise be set past its zero-tic frames, so the record's set
+first walks the mirror to its entry tic, running a held draw there by the server's hash, and
+sets the state only where that walk doesn't land on it (c44d6, Kaori, 2026-12-14).
+The tic the walk aims at is the server's own: v42 tells a record's age since the server
+entered its state and an enter's age since its actor spawned, since a record sent tics
+late (a bandwidth-held one, a mirror's first) was read as entered when it arrived, so a
+hold ate a draw the server had run, a death chain's head ran late or not at all, and a new
+mirror skipped its actor's first tics. An on-time record pays nothing for it; a late one's
+narrow APPEAR goes wide, 2 bytes (c44d7, Kaori, 2026-12-14).
+A told set of user words counts the same way: it holds the server's writes through the tic before
+its snapshot's, so a setter the mirror ran on a later tic runs again over it, and one at or
+before that tic is the set's (4b, Kaori, 2026-12-17).
 
 ## Appendix B — known limits
 

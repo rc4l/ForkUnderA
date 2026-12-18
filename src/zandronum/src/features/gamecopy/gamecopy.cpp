@@ -970,6 +970,9 @@ const char *PlayerDiffers(const PlayerRecord &a, const PlayerRecord &b)
 LevelRecord g_level_;   // [rc4l] the level as the last fill took it
 zx::postprocess::ShaderTable g_levelShaders;   // [Doruk-Aksoy] the level's post-process shader state the last fill took
 zx::actormaterials::InstanceTable g_levelActorMaterials;   // [Doruk-Aksoy] the actors' own fua_Material values the last fill took
+zx::viewfog::FogTable g_levelViewFog;   // [Doruk-Aksoy] the view fogs the last fill took
+int g_viewFogCentre = -1;   // [Doruk-Aksoy] the record the console player's fog is centred on
+AActor *(*g_viewFogCentreSource)(int player) = NULL;   // [Doruk-Aksoy] features/view-fog's centre lookup, which it installs
 
 void TakeLevel(LevelRecord &out)
 {
@@ -982,6 +985,7 @@ void TakeLevel(LevelRecord &out)
 	out.freeSpectate = CLIENTDEMO_IsInFreeSpectateMode ();
 	if (g_levelShaders.generation != level.fua_postShaders.generation) g_levelShaders = level.fua_postShaders;
 	if (g_levelActorMaterials.generation != level.fua_actorMaterials.generation) g_levelActorMaterials = level.fua_actorMaterials;
+	if (g_levelViewFog.generation != level.fua_viewFog.generation) g_levelViewFog = level.fua_viewFog;
 }
 
 const char *LevelDiffers(const LevelRecord &a, const LevelRecord &b)
@@ -1125,6 +1129,11 @@ Blends &GatheringBlends()
 unsigned int NextSerial()
 {
 	return g_lastSerial = ComputeNextSerial(g_lastSerial);
+}
+
+void SetViewFogCentreSource(AActor *(*find)(int player))
+{
+	g_viewFogCentreSource = find;
 }
 
 void SetExtraActorSource(int (*count)(), bool (*take)(int n, ActorRecord &out))
@@ -1294,6 +1303,8 @@ const LevelRecord &Level()
 
 const zx::postprocess::ShaderTable &LevelShaders() { return g_levelShaders; }
 const zx::actormaterials::InstanceTable &LevelActorMaterials() { return g_levelActorMaterials; }
+const zx::viewfog::FogTable &LevelViewFog() { return g_levelViewFog; }
+int ViewFogCentreRecord() { return g_viewFogCentre; }
 
 namespace {
 
@@ -1702,6 +1713,8 @@ void FillNow()
 	FillParticles();
 	FillDecals(sidesListed, g_lastFillPreTaken);
 	{ ZX_ZONE("copy/view_fill"); FillSkyBoxes(g_lastFillPreTaken); FillPlayers(); FillViewSources(); }
+	// [Doruk-Aksoy] After the actors, whose records the fog's centre is found among.
+	g_viewFogCentre = g_viewFogCentreSource != NULL ? RecordIndexOf(g_viewFogCentreSource(consoleplayer)) : -1;
 	if (fua_copy_prescan_check && g_lastFillPreTaken) CheckPreTakenViews();
 	g_gathering.Clear();
 	{ ZX_ZONE("copy/interp_fill"); interpolator.CopyForRender(); }

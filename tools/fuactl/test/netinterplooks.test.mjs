@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { SPINNER, SPINNER_ED, PLAIN, PLAIN_ED, STEP, VALUES, READS, BAR, DECORATE, CONFIGS,
+  JITTER_MS,
   JUDGED, SPINNER_SPOT, PLAIN_SPOT, buildLooksMap, buildLooksPk3, wrap180, blendsFromTicBefore,
   blendCounts, looksFaults, blendDeltas, deltaList, readOrder, countsText }
   from "../scenarios/netinterplooks.mjs";
@@ -42,11 +43,16 @@ test("only the spinner carries the blend flags, and both step each look each tic
   }
 });
 
-test("the configs are legacy, then level 3, legacy judged on what its client runs", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3"]);
-  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 3]);
+test("the configs are legacy, level 3, and level 3 jittered, legacy judged on what it runs", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3", "snap3jitter"]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 3, 3]);
+  assert.deepEqual(CONFIGS.map((c) => c.jitter), [undefined, undefined, "40"]);
+  assert.deepEqual(CONFIGS.map((c) => c.clientCvars?.fua_snap_debug_jumplog),
+    [undefined, undefined, 1], "the jittered clients log their looks tic");
+  assert.ok(JITTER_MS * 35 > 1000, "more than a tic at 35 a second");
   assert.deepEqual(JUDGED.legacy, ["angle", "pitch"]);
   assert.deepEqual(JUDGED.snap3, VALUES);
+  assert.deepEqual(JUDGED.snap3jitter, VALUES);
 });
 
 test("each read takes the clients in turn, the first changing each read", () => {

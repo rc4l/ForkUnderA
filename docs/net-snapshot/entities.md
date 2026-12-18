@@ -30,7 +30,7 @@ position on top. Later records merge onto the model, never onto the overlay.
 Every group has a frame stamp (`groupFrame`). A record older than a group's stamp leaves that group
 alone, so arrival order cannot undo the fold: a late record goes into the model only for the groups
 no newer frame wrote, into the drawn sample only where the game clock allows, and pushes no history.
-A leave stamps all eleven groups, so a re-sent enter or update that the leave overtook is refused,
+A leave stamps all thirteen groups, so a re-sent enter or update that the leave overtook is refused,
 including a leave for an id the client does not hold: an enter it overtook is refused when it lands
 and counted apart (`LateEntersUnheld`). Each late record also counts in `SnapApplyStats.late`, which
 `VerifyFixture` fails on, since a recording's tics only go forward.
@@ -91,8 +91,9 @@ Each sink and lookup is an installer hook that returns the one it replaces:
 - `SetMoverSink`: installed by `movers.cpp` (`MoverInstallSinks`).
 - `SetLocalSink`: installed by `localpred.cpp`.
 - `SetPSpriteSink`, `SetPropsSink`, `SetDetourSink`, `SetAnimatesLookup`, `SetLawGravity` (the
-  server's gravity law, `LawAt`): installed by `ghostactor.cpp`. A `SNAPEV_DETOUR` reaches its sink
-  only for a mirror running the state machine, as a branch does.
+  server's gravity law, `LawAt`), `SetRiddenLookup` (whether something rides a net id's actor):
+  installed by `ghostactor.cpp`. A `SNAPEV_DETOUR` reaches its sink only for a mirror running the
+  state machine, as a branch does.
 - `csnap_replay.cpp` clears the sinks for a replay, installs its own animates lookup, and installs
   the law only on a map whose checksum matches the loaded level's; `fuzz.cpp` clears them all,
   keeping the mover sink in its "sinks" mode. Both put back what they replaced.
@@ -119,6 +120,9 @@ its enter arrived. The exits, in order:
 4. **carried**: a non-player ghost with a wire velocity whose last three positions lie within a
    quantum of one line at one speed (`ComputeSteadyRate`), such as a thing a conveyor pushes, runs
    on at that rate for at most `CLENT_VELEXTRAP_MS`, so it does not stall and jump with each record.
+   Not one something rides (`SetRiddenLookup`, a host features/sticky counts, or the server's
+   `SNAPMISC_RIDDEN`, for a stick that came before its mirror): its rider, stuck and so
+   without a wire velocity, is held at its newest record, and would trail the host.
 5. **heldnew**, **heldmove**, **held**: everything else is drawn at its newest record. A ghost with
    one sample cannot have a velocity; one whose last two positions differ froze mid-stride, which
    the census counts apart.
@@ -186,7 +190,10 @@ configuration line (`ReportCvars`) for the next payload.
   stamps, the acceleration measurement, the last event, the shooter NetID and the last rendered
   pose.
 - `SnapGhostSample`: one sample with its arrival time, frame and game tic, and separate clocks for
-  when position (`posTic`, `posMS`) and appearance (`appearTic`) were last carried.
+  when position (`posTic`, `posMS`) and appearance (`appearTic`) were last carried, the
+  appearance's back-dated by its record's age (v42) or a late branch event's (v43), whose
+  position stays at its tic; `SnapGhost`'s `spawnTic` is its enter's
+  game tic less the spawn age.
 - `SnapGhostPose`: the sampler's output, including whether its ages were dated by the clock model,
   which the smoothing census reads.
 - `SnapApplyStats`, `SnapGhostDebug`: one payload's record counts, and a ghost's raw state for
@@ -232,10 +239,22 @@ Ghost lookups:
 - `GhostPosition`, `GhostClassId`, `GhostDebug`, `GhostsWithEffects`. `GhostPosition` gives the
   newest record's position, the model later records merge onto, without a branch event's; where the
   sampler holds a ghost, event included, is `SnapGhostDebug`'s `posX`, `posY`, `posZ`.
-- `GhostTarget`, `GhostTargetResolved`: the shooter NetID the enter carried, kept after the leave,
-  or the one a property set told since, which stands until a set leaves it out or another
-  occupant enters (`ComputeGhostShooter`).
+- `GhostStateHistory`: a present ghost's last records' states, newest first, each with the game
+  tic it was captured on, which a death chain's set floors its head by
+  ([ghostactor.md](ghostactor.md)).
+- `GhostLooksHistory`: a present ghost's last records' poses and render words, newest first, with
+  their game tics,
+  which a blend-flagged mirror's told looks take ([ghostactor.md](ghostactor.md)).
+- `GhostHeadEntry`: the chain head a present ghost's newest APPEAR or branch event told, and the
+  server tic it was entered on, as an entry's is the tic before its appearTic (v45).
+- `GhostPathAt`: a present ghost's place on its recorded path on a record tic, where a mirror's
+  step runs its actions ([ghostactor.md](ghostactor.md), c44d16).
+- `GhostTarget`, `GhostTargetResolved`: a monster's target as its TARGET group last carried it,
+  else the shooter NetID the enter carried, kept after the leave, or the one a property set told
+  since, which stands until a set leaves it out or another occupant enters (`ComputeGhostShooter`).
   `GhostShooterSent`: the same NetID, read without taking `GhostTarget`'s change.
+- `GhostFade`: a present ghost's pulse or stealth fade anchor as its FADE group last carried it,
+  false for none, which the mirror steps its alpha from ([ghostactor.md](ghostactor.md)).
 - `TakeGhostExactVelocity`: the exact velocity the enter's remainders gave, once. A client
   recording's baseline writes the remainders again on each axis whose step still holds it.
 
@@ -246,10 +265,11 @@ Sampling and the clock:
   set to.
 - `SetViewPoint`, `SetLocalPlayerId`: the camera for the missile census, and the local pawn's NetID,
   which splits the populations.
-- `ClockReset`, `ClockSample`, `ClockReady`, `ClockMsPerTic`, `ClockTicAt`.
+- `ClockReset`, `ClockSample`, `ClockReady`, `ClockMsPerTic`, `ClockTicAt`, and `ClockFitTicAt`,
+  the trusted model's tic with its arrivals' spread for the looks tic.
 
 Installer hooks: `SetMoverSink`, `SetLocalSink`, `SetPSpriteSink`, `SetPropsSink`, `SetDetourSink`,
-`SetAnimatesLookup`, `SetLawGravity`, above.
+`SetAnimatesLookup`, `SetLawGravity`, `SetRiddenLookup`, above.
 
 Report readings (each feeds a `[snap]` line or the replay's):
 - `ClientEventStats`, `EventAgeStats`, `EventCarryStats`, `ClientEventStatsReset`: events applied,
@@ -295,9 +315,11 @@ The clock model (`computation/clock_compute.h`):
 - `ComputeClockReset`, `ComputeClockRefit`, `ComputeClockSample`: forget the fit, refit the window,
   take one sample.
 - `ComputeClockReady`, `ComputeClockMsPerTic`, `ComputeClockFeeds`, `ComputeClockTrusted`,
-  `ComputeClockTicAt`: readings of the model.
+  `ComputeClockTicAt`, `ComputeClockFitTicAt`: readings of the model.
 - `ComputeClockDate`, `ComputeAgeSource`: a tic's date on the fit, and what dates a sample's ages
   (`SNAP_AGE_UNTRUSTED`, `SNAP_AGE_JITTERY`, `SNAP_AGE_MODEL`).
+- `ComputeEventAge`, `ComputeEventAgeBucket`: a branch event's age, the newest frame's game tic
+  less the event's, and its bucket in `[snap] event age`.
 
 The sampler (`computation/sample_compute.h`):
 - `ComputeSample`: a ghost's pose at a render time and the exit that drew it (`SNAP_SAMPLE_ABSENT`
@@ -308,6 +330,8 @@ The sampler (`computation/sample_compute.h`):
   falls, the curve through them, and whether flight can join them. `ComputeHermite` also draws the
   replay's ballistic reference ([csnap_replay.md](csnap_replay.md)).
 - `ComputeTicBucket`: the tic-gap buckets the interval and jump censuses share.
+- `ComputeGhostPathAt`: a ghost's place on a record tic, between the two positions about it, past
+  the newest along its velocity, and before the oldest back along that one's.
 - `ComputeHeldVelocity`: the velocity a mirror or its hidden legacy copy keeps for one axis. It
   keeps its exact one, from the legacy spawn command or at level 3 the enter's remainders, while
   that rounds to the record's quarter-unit step, and otherwise takes the step's.

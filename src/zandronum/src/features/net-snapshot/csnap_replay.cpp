@@ -1039,6 +1039,7 @@ DEV_MODE_CCMD(fua_csnap_analyze)
 	// Its own hooks for the run, no sinks and no law until a matching map, the
 	// session's restored at the end.
 	const ClentLawGravityFn savedLaw = SetLawGravity(NULL);
+	const ClentRiddenFn savedRidden = SetRiddenLookup(NULL);
 	const ClentAnimatesFn savedAnimates = SetAnimatesLookup(replay_Animates);
 	const ClentMoverFn savedMover = SetMoverSink(NULL);
 	const ClentLocalFn savedLocal = SetLocalSink(NULL);
@@ -1631,6 +1632,7 @@ DEV_MODE_CCMD(fua_csnap_analyze)
 
 	UseMapFrame(savedFrame);
 	SetLawGravity(savedLaw);
+	SetRiddenLookup(savedRidden);
 	SetAnimatesLookup(savedAnimates);
 	SetMoverSink(savedMover);
 	SetLocalSink(savedLocal);

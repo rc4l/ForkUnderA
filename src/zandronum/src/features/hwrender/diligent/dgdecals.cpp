@@ -23,6 +23,7 @@
 #include "features/hwrender/computation/worldpipelines_compute.h"   // [rc4l] ComputeDecalPassBlend, the blend a pass draws with
 #include "features/hwrender/computation/decalbounds_compute.h"   // [Doruk-Aksoy] ComputeDecalClippedRect, each mark's rectangle
 #include "features/hwrender/diligent/dgscene_internal.h"   // [Doruk-Aksoy] g_pass, which view the pass draws
+#include "features/view-fog/computation/viewfog_compute.h"   // [Doruk-Aksoy] each mark's view fog style
 #include "features/telemetry/telemetry.h"
 #include <algorithm>
 
@@ -146,6 +147,7 @@ static const char *kDeferredDecalPS =
 	"#version 450\n"
 	FUA_CONSTANTS_GLSL
 	FUA_FIXED_COLORMAP_GLSL
+	FUA_VIEW_FOG_GLSL
 	"layout(binding = 6) uniform Decal { mat4 uInvMVP; vec4 uDecalDebug; };\n"
 	"layout(binding = 7) uniform texture2D uSceneDepth; uniform sampler uSceneDepth_sampler;\n"
 	"layout(binding = 8) uniform texture2D uSceneNormal; uniform sampler uSceneNormal_sampler;\n"
@@ -285,7 +287,9 @@ static const char *kDeferredDecalPS =
 	"        else outColor = (uDecalDebug.x < 4.5) ? vec4(texel.rgb, 1.0) : vec4(vec3(texel.a), 1.0);\n"
 	"        return;\n"
 	"    }\n"
-	"    bool redAlpha = vParams.w > 0.5;\n"
+	/* [Doruk-Aksoy] ComputeDecalFogParam: bit 0 red as alpha, the rest the mark's view fog style. */ \
+	"    int packed = int(vParams.w + 0.5);\n"
+	"    bool redAlpha = (packed & 1) != 0;\n"
 	"    float mask = redAlpha ? texel.r * texel.a : texel.a;\n"   /* [Doruk-Aksoy] As main.fp's TM_REDTOALPHA. */
 	"    float a = mask * vColor.a;\n"
 	/* [rc4l] The run-out, per fragment. Inside the picture's own radius nothing fades, so the mark on
@@ -324,7 +328,7 @@ static const char *kDeferredDecalPS =
 	"    vec3 rgb = redAlpha ? vColor.rgb : (vColor.rgb * texel.rgb);\n"
 	// [rc4l] GL draws a decal through main.fp, so a fixed colormap recolours it as it does the wall beneath.
 	"    if (uFixedColormap.w > 0.5) rgb = fuaFixedColormap(rgb);\n"
-	"    outColor = vec4(rgb, a);\n"
+	"    outColor = fuaViewFogStyled(vec4(rgb, a), P, packed >> 1);\n"
 	"}\n";
 
 // [rc4l] Show what the pass is computing instead of what it paints: the picture coordinate, so a
@@ -700,10 +704,12 @@ void DrawDeferredDecals(Diligent::IDeviceContext *ctx)
 		// Where the run-out ends: the picture's own corner radius plus the box's reach behind it.
 		// Inside the corner radius nothing fades, which is stated in the shader.
 		mark.params[2] = sqrtf(d.halfW*d.halfW + d.halfH*d.halfH) + d.near_;
-		mark.params[3] = d.redToAlpha ? 1.f : 0.f;
+		const int pass = zx::levelmesh::ComputeDecalPass(d.blend);
+		mark.params[3] = zx::viewfog::ComputeDecalFogParam(d.redToAlpha,
+			zx::viewfog::ComputeDecalFogStyle(pass == zx::levelmesh::kDecalPassFuzz, pass == zx::levelmesh::kDecalPassAdditive));
 		mark.bounds[0] = rect.lo[0]; mark.bounds[1] = rect.lo[1];
 		mark.bounds[2] = rect.hi[0]; mark.bounds[3] = rect.hi[1];
-		inst[zx::levelmesh::ComputeDecalPass(d.blend)].Push(mark);
+		inst[pass].Push(mark);
 	}
 
 	if (fua_dg_decaldebug > 0)

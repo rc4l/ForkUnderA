@@ -67,6 +67,8 @@ struct SnapGhostPose
 	unsigned int ageTics;		// server tics since capture; EXACT, no conversion
 	// Server tics since qstate and qtics were carried, the phase's age.
 	unsigned int appearAgeTics;
+	// [Kaori-Chani] Server tics since its actor spawned, which a new mirror replays from (v42).
+	unsigned int spawnAgeTics;
 
 	// The tic this state was captured on, for comparing two records.
 	int			serverTic;
@@ -90,6 +92,13 @@ struct SnapGhostSample
 	// The same for appearance in server tics, as old as the last record or
 	// event that carried qstate and qtics.
 	int				appearTic;
+	// [Kaori-Chani] The state this sample's record showed, or the one before carried, which an
+	// event or a late record's merge into state leaves alone (c44d13b).
+	WORD			recordQState;
+	// [Kaori-Chani] A dying actor's chain head its record or a branch event told, and the tic as
+	// appearTic is, SNAP_STATE_UNKNOWN for none (c44d15).
+	WORD			headQState;
+	int				headTic;
 };
 
 // The ghost as the sampler reads it: its history ring, the fields beside it,
@@ -104,6 +113,8 @@ struct SnapSampleGhost
 	double			accelZ;				// measured, units per tic per tic
 	int				velZTic;			// the game tic of the velocity the law runs from
 	bool			bOther;				// neither the local player nor a remote one
+	bool			bRidden;			// [Kaori-Chani] something rides it, as a stuck drill
+	int				spawnTic;			// [Kaori-Chani] the game tic its actor spawned on
 	unsigned int	newestAt;			// the newest record's age origin
 	unsigned int	posAt;				// its position's
 	bool			bDated;				// both dated by the clock model
@@ -201,6 +212,10 @@ int ComputeTicBucket(int tics);
 
 // [Doruk-Aksoy] The velocity a client keeps for one axis of a pose: its own exact one while that rounds to the wire's quarter-unit step, else the wire's.
 fixed_t ComputeHeldVelocity(fixed_t held, fixed_t wire);
+
+// [Kaori-Chani] A ghost's place on its recorded path on record tic `tic`: between the two positions
+// about it, past the newest along its velocity, before the oldest back along that one's (c44d16).
+bool ComputeGhostPathAt(const SnapSampleGhost& g, int tic, fixed_t& x, fixed_t& y, fixed_t& z);
 
 }} // namespace zx::netsnapshot
 
