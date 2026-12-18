@@ -1,12 +1,13 @@
 // [Kaori-Chani] Missiles whose stop turns on what a script or the flight changed, the clients at
 // 150 ms: exit 0 when no machine's missile in flight reaches more than 8 units past a post whose
-// species ACS changed, a post whose group ACS took the missile out of, or the gunner its reflected
-// missile comes back to, and each client the snapshot draws shows the one crash its NOBLOOD post
-// gives, a legacy client judged only on seeing each lane's flight.
+// species ACS changed, a post whose group ACS took the missile out of, the gunner its reflected
+// missile comes back to, or a gunner holding the id of the one that fired it, and each client the
+// snapshot draws shows the one crash its NOBLOOD post gives, a legacy client judged only on seeing
+// each lane's flight.
 //
 // usage:  node scenarios/netmissilerules.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
-import { acsScripts, callSpecial, PCD, SCRIPT } from "../src/acs.mjs";
+import { acsScripts, callSpecial, callFunc, ACSF, PCD, SCRIPT } from "../src/acs.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
@@ -19,6 +20,10 @@ export const KIN_POST = "ZxKinPost", KIN_POST_ED = 20482, KIN_TID = 26;
 export const THRU_POST = "ZxThruPost", THRU_POST_ED = 20483;
 export const CRASH_POST = "ZxCrashPost", CRASH_POST_ED = 20484;
 export const MIRROR_POST = "ZxMirrorPost", MIRROR_POST_ED = 20485;
+// [Kaori-Chani] The reused lane's gunner, which a script fires and removes, the holder of its class
+// spawned on the spot ahead taking its id.
+export const REUSE_GUNNER = "ZxReuseGunner", REUSE_GUNNER_ED = 20486, REUSE_TID = 27;
+export const HOLDER_TID = 28, REUSE_SPOT_TID = 34;
 // [Kaori-Chani] The species the rocket and the kin post share, and the one ACS gives the post.
 export const KIN = "ZxKin", STRANGER = "ZxStranger";
 // [Kaori-Chani] ACS properties by number: APROP_Species and APROP_FUA_ThruBits.
@@ -38,6 +43,7 @@ export const LANES = [
   { name: "thru", y: 448, edge: POST_X - POST_RADIUS, dir: 1 },
   { name: "crash", y: 640, edge: POST_X - POST_RADIUS, dir: 1 },
   { name: "reflected", y: 832, edge: GUNNER_X + GUNNER_RADIUS, dir: -1 },
+  { name: "reused", y: 1024, edge: POST_X - GUNNER_RADIUS, dir: 1 },
 ];
 // [Kaori-Chani] How far off its lane's y a row still stands on it.
 export const LANE_BAND = 64;
@@ -49,6 +55,11 @@ export const APPROACH = 2 * SPEED, SHORT = SPEED + LIMIT;
 // [Kaori-Chani] The tics from the species change to the volley, so the change has reached every
 // client, and from the volley to the ThruBits change, well before its rocket reaches the post.
 export const SPECIES_TICS = 8, THRU_TICS = 6;
+// [Kaori-Chani] The tics from the reused lane's shot to its gunner's removal, the rocket's mirror
+// having taken the gunner's as its shooter.
+export const REUSE_TICS = 1;
+// [Kaori-Chani] The server hands the id freed last out again at once, which the holder takes.
+export const REUSE_CVARS = { fua_dev_reusenetids: 1 };
 // [Kaori-Chani] Each machine's own tics read from the puke: the reflected rocket's flight out at
 // 20 and back at 10 ends near tic 90.
 export const READ_TICS = 130;
@@ -135,30 +146,56 @@ Actor ${GUNNER} ${GUNNER_ED}
     Stop
   }
 }
+
+Actor ${REUSE_GUNNER} ${REUSE_GUNNER_ED}
+{
+  Monster
+  -COUNTKILL
+  Radius ${GUNNER_RADIUS}
+  Height 56
+  Health 1000
+  +NODAMAGE
+  States
+  {
+  Spawn:
+    TROO A -1
+    Stop
+  Fire:
+    TROO F 1 A_SpawnProjectile("${ROCKET}", 32, 0, 0, CMF_AIMDIRECTION)
+    TROO A -1
+    Stop
+  }
+}
 ${post(KIN_POST, KIN_POST_ED, [`Species "${KIN}"`])}${post(THRU_POST, THRU_POST_ED,
   ["ThruBits 1", "+ALLOWTHRUBITS"])}${post(CRASH_POST, CRASH_POST_ED, ["+NOBLOOD"])}${post(
   MIRROR_POST, MIRROR_POST_ED, ["+REFLECTIVE", "+MIRRORREFLECT"])}`;
 
-export const STRINGS = [ROCKET, STRANGER];
+export const STRINGS = [ROCKET, STRANGER, "Fire", REUSE_GUNNER];
 
 const push = (...vals) => vals.flatMap((v) => [PCD.PUSHNUMBER, v]);
 const fire = (lane, newtid = 0) => [...push(SPOT_TIDS[lane], STRINGS.indexOf(ROCKET), 0,
   SPEED * 8, 0, 0, newtid), PCD.SPAWNPROJECTILE];
 
-// [Kaori-Chani] Puked on the server once every client is in: the kin post is made a stranger, then
-// three rockets leave their spots and the gunner wakes, and the ThruBits rocket leaves group 1.
+// [Kaori-Chani] The reused lane's gunner fires, and a tic on is removed for a holder of its class.
+const reuse = () => [...push(REUSE_TID, STRINGS.indexOf("Fire"), 0), PCD.SETACTORSTATE, PCD.DROP,
+  PCD.DELAYDIRECT, REUSE_TICS, ...callSpecial(SPECIAL.Thing_Remove, [REUSE_TID]),
+  ...callFunc(ACSF.SpawnSpotForced, [STRINGS.indexOf(REUSE_GUNNER), REUSE_SPOT_TID, HOLDER_TID,
+    128]), PCD.DROP];
+
+// [Kaori-Chani] Puked on the server once every client is in: the kin post is made a stranger, three
+// rockets fly and the gunner wakes, the ThruBits rocket leaves group 1, and the reused lane fires.
 export const SCRIPTS = [
   { number: 1, type: SCRIPT.CLOSED,
     code: [...push(KIN_TID, APROP_Species, STRINGS.indexOf(STRANGER)), PCD.SETACTORPROPERTY,
       PCD.DELAYDIRECT, SPECIES_TICS, ...fire("species"), ...fire("thru", THRU_TID),
       ...fire("crash"), ...callSpecial(SPECIAL.Thing_Activate, [GUNNER_TID]),
       PCD.DELAYDIRECT, THRU_TICS, ...push(THRU_TID, APROP_FUA_ThruBits, 0),
-      PCD.SETACTORPROPERTY, PCD.TERMINATE] },
+      PCD.SETACTORPROPERTY, ...reuse(), PCD.TERMINATE] },
 ];
 
 export function buildRulesMap() {
   const m = new UdmfMap();
-  m.room(0, 0, 1536, 1024, { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8",
+  m.room(0, 0, 1536, 1216, { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8",
     textureceiling: "CEIL3_5", lightlevel: 192 }, () => ({ side: { texturemiddle: "STARTAN2" } }));
   m.thing({ x: 448, y: 64, angle: 90, type: 1 });
   addPlayerStarts(m, [[640, 64], [832, 64], [1280, 64]]);
@@ -171,6 +208,9 @@ export function buildRulesMap() {
   const reflected = laneNamed("reflected").y;
   m.thing({ x: GUNNER_X, y: reflected, angle: 0, type: GUNNER_ED, id: GUNNER_TID, dormant: true });
   m.thing({ x: POST_X, y: reflected, angle: 180, type: MIRROR_POST_ED });
+  const reused = laneNamed("reused").y;
+  m.thing({ x: GUNNER_X, y: reused, angle: 0, type: REUSE_GUNNER_ED, id: REUSE_TID });
+  m.thing({ x: POST_X, y: reused, angle: 180, type: MAP_SPOT, id: REUSE_SPOT_TID });
   return m;
 }
 
@@ -308,9 +348,10 @@ export async function judgeNetplay(set, label, { config } = {}) {
 
 // [Kaori-Chani] Legacy as the control, where only each client's flights are judged, then level 3.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, lag: LAG, serverCvars: LEGACY_SERVER_CVARS },
+  { name: "legacy", players: 1, observers: 1, lag: LAG,
+    serverCvars: { ...LEGACY_SERVER_CVARS, ...REUSE_CVARS } },
   { name: "snap3", players: 1, observers: 1, lag: LAG,
-    serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
+    serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3, ...REUSE_CVARS } },
 ];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netmissilerules", wad: buildRulesPk3(),

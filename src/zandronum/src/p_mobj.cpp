@@ -5532,6 +5532,8 @@ void IDList<T>::clear( void )
 
 	// [Kaori-Chani] Not 1: the ids below firstDynamicID are each a player's own.
 	_firstFreeID = firstDynamicID( );
+	// [Kaori-Chani] None freed last, though the loop above freed every id.
+	_lastFreed = 0;
 }
 
 //*****************************************************************************
@@ -5571,9 +5573,22 @@ void IDList<T>::useID ( const unsigned short netID, T *actor )
 //
 void CountActors ( ); // [BB]
 
+// [Kaori-Chani] Hands the id freed last out again at once, so a reference to it outlives its actor.
+CVAR(Bool, fua_dev_reusenetids, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
+
 template <typename T>
 unsigned short IDList<T>::getNewID( void )
 {
+	// [Kaori-Chani] Once for each id freed, and only one the search would not give anyway.
+	if ( fua_dev_reusenetids )
+	{
+		const unsigned short reused = static_cast<unsigned short>( zx::netids::ComputeReusedId (
+			_freeBits, _lastFreed, _firstFreeID, firstDynamicID( )));
+		_lastFreed = 0;
+		if ( reused != 0 )
+			return ( reused );
+	}
+
 	// Actor's network ID is the first availible net ID.
 	unsigned short id = _firstFreeID;
 

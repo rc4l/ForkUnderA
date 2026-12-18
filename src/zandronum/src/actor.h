@@ -1829,6 +1829,8 @@ private:
 	// [rc4l] One entry and one bit for every value a net id can take.
 	static_assert ( zx::netids::kIdCount == static_cast<unsigned>(( std::numeric_limits<unsigned short>::max )( )) + 1, "a net id is an unsigned short" );
 	unsigned short _firstFreeID;
+	// [Kaori-Chani] The id freed last, which fua_dev_reusenetids hands out again at once (B.11).
+	unsigned short _lastFreed;
 	// [rc4l] Which ids are free, a bit each, the one record of it, so getNewID finds the next a word at a time (features/netids).
 	uint64_t _freeBits[zx::netids::kIdWords];
 
@@ -1855,6 +1857,7 @@ public:
 		{
 			_entries[netID].pActor = NULL;
 			zx::netids::ComputeMarkId ( _freeBits, netID, true );
+			_lastFreed = netID;
 		}
 	}
 
