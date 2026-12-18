@@ -16,7 +16,6 @@
 
 // SnapPSpriteState and the other wire types, included here, not left to order.
 #include "features/net-snapshot/format.h"
-#include "features/net-snapshot/computation/uvcensus_compute.h"	// [Kaori-Chani] SNAPUV_
 #include "features/net-snapshot/computation/unwalk_compute.h"	// [Kaori-Chani] SNAPUW_
 #include "features/net-snapshot/computation/anim_compute.h"	// [Kaori-Chani] SNAP_WALK_
 
@@ -53,11 +52,6 @@ unsigned int NowMS();
 // True when the snapshot channel has taken over this update class for this
 // actor, so no legacy command is sent (players: SuppressesLegacyPlayer).
 bool SuppressesLegacy( const AActor *pActor, int updateClass );
-
-// [Kaori-Chani] A write to one of an actor's user variables, by its source (SNAPUV_) and the
-// value before and after, for the user-variable census; the server's alone count.
-void NoteUserVarWrite( const AActor *pActor, int source, bool isFloat, double before,
-	double after );
 
 // [Kaori-Chani] Where a class's user variables lie, as four-byte words from its nearest native
 // class's size to its own, for a class whose spawner parameters read one, as props carry them.

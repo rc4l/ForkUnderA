@@ -529,8 +529,6 @@ public:
 			zx::netsnapshot::NoteMirrorUserWrite(obj, slot.address, slot.isFloat ? 8u : 4u,
 				(rerunnable && (obj == self)) ? RerunAssign : nullptr, this, 0);
 		}
-		// [Kaori-Chani] The user-variable census counts the write, a block's.
-		zx::netsnapshot::NoteUserVarWrite(obj, SNAPUV_BLOCK, slot.isFloat, old, LoadUserVar(slot));
 		const double result = givesOld ? old : LoadUserVar(slot);
 		if (ret.Type == VAL_Float)
 			ret.Float = result;

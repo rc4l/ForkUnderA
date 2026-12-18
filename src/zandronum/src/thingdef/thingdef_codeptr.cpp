@@ -7395,11 +7395,7 @@ static void SetUserVarFrom(AActor *self, int paramIndex, int which, FName varnam
 	// theirs already.
 	if (zx::netsnapshot::MirrorWritesUserVar(self) == false)
 		return;
-	// [Kaori-Chani] The user-variable census counts the write, an action's, from the value before.
-	const double before = zx::decorateuzdoom::LoadUserVar(slot);
 	zx::decorateuzdoom::StoreUserVar(slot, value);
-	zx::netsnapshot::NoteUserVarWrite(self, SNAPUV_ACTION, slot.isFloat, before,
-		zx::decorateuzdoom::LoadUserVar(slot));
 	// [Kaori-Chani] A mirror's, logged to go again over a later told set.
 	zx::netsnapshot::NoteMirrorUserWrite(self, slot.address, slot.isFloat ? 8u : 4u, ReRunSetter,
 		&g_uvSetters[which], paramIndex);

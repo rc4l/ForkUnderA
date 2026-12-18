@@ -4,13 +4,23 @@
 // Description: A mirror's own user-variable writes against the sets the server tells it: the log
 // of its setter runs by server tic, the runs a set true at a tic needs again, whether the set
 // waits for the mirror's clock, and whether a setter run is one the set already holds. Pure:
-// ghostactor.cpp keeps each run's call by the slot this log gives it.
+// ghostactor.cpp keeps each run's call by the slot this log gives it. And where a class's state
+// parameters read one, which decides whose words travel (capture.cpp's UserVarWords).
 //
 
 #ifndef __SNAP_UVREAPPLY_COMPUTE_H__
 #define __SNAP_UVREAPPLY_COMPUTE_H__
 
 namespace zx { namespace netsnapshot {
+
+// [Kaori-Chani] Where a class's state parameters read a user variable: in a state a mirror runs
+// (a spawner's, a client mark's or a synced A_Jump's), only in other states, or nowhere.
+enum
+{
+	SNAPUV_READS_NONE		= 0,
+	SNAPUV_READS_ELSEWHERE	= 1,
+	SNAPUV_READS_SPAWNER	= 2,
+};
 
 // [Kaori-Chani] The setter runs a mirror's log keeps, past which the oldest is dropped.
 static const unsigned int SNAP_UV_LOG_MAX = 32;

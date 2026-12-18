@@ -42,7 +42,6 @@ enum
 // round trip being a large share of the budget.
 #define SNAP_ENTERCLASS_REPORT		6
 
-#include "features/net-snapshot/computation/uvcensus_compute.h"	// SnapUserVarTally
 #include "features/net-snapshot/computation/dirtycls_compute.h"	// SnapDirtyClassTally
 #include "features/net-snapshot/computation/unwalk_compute.h"	// SnapUnwalkTally
 
@@ -204,11 +203,6 @@ void snap_CosEnsure();
 BYTE snap_CosRow(unsigned int id);
 bool snap_CosIsCosmetic(unsigned int id);
 void snap_CosCountersReset();
-extern SnapUserVarTally* g_uvCensusByClass;	// the user-variable census, by class
-// [Kaori-Chani] Where a class's state parameters read a user variable (SNAPUV_READS_), and the
-// census's tallies cleared as the report window resets.
-int snap_UserVarReads( unsigned int classId );
-void snap_UserVarWindowEnd();
 extern SnapDirtyClassTally* g_dcCensusByClass;	// the dirty census, by class
 // [Kaori-Chani] The dirty census by class's tallies cleared with g_stats'.
 void snap_DirtyClassWindowEnd();

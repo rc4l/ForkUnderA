@@ -133,7 +133,7 @@ struct FStateExpression
 	// build an entry, so every construction path starts false, including any added since.
 	bool callsSpecial = false;
 	// [Kaori-Chani] features/net-snapshot: resolving this expression read a user variable, for the
-	// user-variable census's classes whose mirrored states pass one.
+	// classes whose mirrored states pass one, whose words the props carry (UserVarWords).
 	bool readsUserVar = false;
 	// [Kaori-Chani] features/net-snapshot: resolving this expression called an Actor method or read
 	// a pointer field, gametic or consoleplayer, which a snapshot mirror lacks or holds as its own.
