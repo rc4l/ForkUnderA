@@ -3400,8 +3400,10 @@ static bool ms_SpawnAt(AActor* pActor, FState* pState, int tic, unsigned int owe
 // [Doruk-Aksoy] A detour its server copy took within a tic: the mirror goes through the same SetState on that tic, running only its spawners and each once, onto the state the server came back to.
 static void ghost_RunDetour(unsigned int id, WORD qstate, int tic)
 {
+	if (id >= SNAP_MAXID)
+		return;
 	AActor* const pActor = MirrorForNetID(id, false);
-	if ((pActor == NULL) || (id >= SNAP_MAXID))
+	if (pActor == NULL)
 		return;
 	if (g_detourRan == NULL)
 	{
