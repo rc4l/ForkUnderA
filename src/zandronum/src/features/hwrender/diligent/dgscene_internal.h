@@ -68,6 +68,7 @@
 #include "features/visibility/skyfog.h"
 #include "features/horizon/computation/horizon_compute.h"   // [rc4l] ComputeQuadMayBeVisible for mirrors out of sight, ComputeEyeFromViewProjection for the horizon sky
 #include "features/hwrender/diligent/dglight_glsl.h"   // [rc4l] the sector light, shared with the horizon pass
+#include "features/view-fog/viewfog_frame.h"   // [Doruk-Aksoy] FrameFog
 #include "v_video.h"
 #include "features/rendersettings/rendersettings.h"   // [rc4l] the render settings it reads
 #include "features/hwrender/computation/lightcluster_compute.h"
@@ -148,8 +149,20 @@ struct PassContext
 	float viewEye[3] = { 0.f, 0.f, 0.f };   // [Doruk-Aksoy] that eye in map units, which its fog and light are measured from
 	float clipPlane[4] = { 0.f, 0.f, 0.f, 0.f };   // [rc4l] a mirror's clip plane in mesh space (nx, ny, nz, d), all zero for none
 	bool  gbufBound = false;         // [rc4l] drawing into the G-buffer, which a pipeline with one colour target cannot do
+	double fogCentre[3] = { 0, 0, 0 };   // [Doruk-Aksoy] the view fog's centre in map units when it is not each pass's eye, moved as the pass moves its eye
 };
 extern PassContext g_pass;
+
+// [Doruk-Aksoy] This frame's view fog (features/view-fog), found before its passes.
+extern zx::viewfog::FrameFog g_viewFog;
+
+// [Doruk-Aksoy] Puts the view fog's centre back when it goes, for a pass that moves the centre as it moves its eye.
+struct FogCentreKeep
+{
+	double was[3];
+	FogCentreKeep() { for (int i = 0; i < 3; i++) was[i] = g_pass.fogCentre[i]; }
+	~FogCentreKeep() { for (int i = 0; i < 3; i++) g_pass.fogCentre[i] = was[i]; }
+};
 
 // [Doruk-Aksoy] Runs `body` with the pass's fog and light measured from (x, y, z) in map units, the outer pass's eye put back after.
 template <class F> inline void WithViewEye(float x, float y, float z, F body)
@@ -531,7 +544,11 @@ void DrawHitboxes(Diligent::IDeviceContext *ctx);
 // [rc4l] The scene buffer (dgupload.cpp).
 void FillPieceData(const zx::levelmesh::MeshPiece &p, int translation, ScenePieceData &pd, bool inMesh);
 // [rc4l] A piece's material and brightmap slots and whether its texture animates, which may give a material a slot, so they are found on one thread before records are filled on many.
-struct PieceSlotSet { float mat, bright; bool animates; };
+// [Doruk-Aksoy] actorShader is what a piece of an actor with a fua_Material draws with (PieceActorShader), found on the main thread for the lanes, -1 for no shader, kActorShaderUnpicked where none was found.
+const int kActorShaderUnpicked = -3;
+struct PieceSlotSet { float mat, bright; bool animates; int actorShader = kActorShaderUnpicked; };
+// [Doruk-Aksoy] The shader a piece of an actor with a fua_Material draws with: an over-texture material's pair with the piece's texture shader (CompoundShader), made on the main thread only, else the material's, or the actor's last look while that pair is built (HeldUserShader); -1 for an actor with none, or a kept look drawing no shader.
+int PieceActorShader(const zx::levelmesh::MeshPiece &p);
 PieceSlotSet PieceSlots(const zx::levelmesh::MeshPiece &p, int translation, bool inMesh);
 // [Doruk-Aksoy] Dynamic piece `index`'s slots as ReserveDynamicSlots found them for this sprite list, or found now when it found none.
 PieceSlotSet DynamicPieceSlots(int index, const zx::levelmesh::MeshPiece &p);

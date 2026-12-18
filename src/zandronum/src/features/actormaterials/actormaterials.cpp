@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Doruk-Aksoy
 
 #include "features/actormaterials/actormaterials.h"
+#include "features/handoff/effects.h"   // [Doruk-Aksoy] RunOrQueue, telling the renderer from a tic
 #include "features/net-session/netrole.h"
 #include "features/postprocess/postprocess.h"   // [Doruk-Aksoy] ForEachDefsPart, the GLDEFS lumps a dedicated server reads
 
@@ -17,7 +18,10 @@
 #include "w_wad.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
+#include <set>
+#include <utility>
 
 namespace zx { namespace actormaterials {
 
@@ -34,6 +38,23 @@ struct MaterialDecl
 std::vector<MaterialDecl> g_materials;
 unsigned g_generation = 0;
 
+// [Doruk-Aksoy] Who hears of a class taking a material (SetMaterialTaken), and each class and material it heard of.
+MaterialTaken g_taken = NULL;
+std::set<std::pair<uintptr_t, int>> g_takenBy;
+
+void RunTaken(intptr_t cls, intptr_t material)
+{
+	if (g_taken != NULL) g_taken(reinterpret_cast<const PClass *>(cls), (int)material);
+}
+
+// [Doruk-Aksoy] The renderer told the first time an actor's class takes `material`, from the main thread even when a tic runs on its own.
+void NoteTaken(const AActor *actor, int material)
+{
+	if (g_taken == NULL || !ComputeFirstTaken(g_takenBy, reinterpret_cast<uintptr_t>(actor->GetClass()), material)) return;
+	const zx::handoff::UIEffect effect = { &RunTaken, reinterpret_cast<intptr_t>(actor->GetClass()), material };
+	zx::handoff::RunOrQueue(effect);
+}
+
 // [Doruk-Aksoy] An actor's material index, or -1; AActor keeps it one up so a zeroed default is none.
 int MaterialOf(const AActor *actor) { return actor->fua_material - 1; }
 int SlotOf(const AActor *actor) { return actor->fua_materialSlot - 1; }
@@ -45,6 +66,7 @@ bool SetMaterial(AActor *actor, int material)
 	ComputeReleaseInstance(level.fua_actorMaterials, SlotOf(actor));
 	actor->fua_materialSlot = 0;
 	actor->fua_material = material + 1;
+	NoteTaken(actor, material);
 	return true;
 }
 
@@ -92,6 +114,8 @@ void ReadMaterialPart(int lump, const pp::DeclarationPart &part)
 void ClearDeclarations()
 {
 	g_materials.clear();
+	// [Doruk-Aksoy] A material's index may name another once GLDEFS is read again.
+	g_takenBy.clear();
 	g_generation++;
 }
 
@@ -183,6 +207,7 @@ void InitActor(AActor *actor)
 {
 	actor->fua_material = StartMaterial(actor);
 	actor->fua_materialSlot = 0;
+	NoteTaken(actor, actor->fua_material - 1);
 }
 
 void ReleaseActor(AActor *actor)
@@ -283,6 +308,7 @@ void SerializeActor(FArchive &arc, AActor *actor)
 	if (arc.IsStoring()) return;
 	actor->fua_material = MaterialIndex(name.GetChars()) + 1;
 	actor->fua_materialSlot = 0;
+	NoteTaken(actor, actor->fua_material - 1);
 	for (int u = 0; u < kActorUniformVec4s; u++)
 		if ((set & (1u << u)) != 0) SetUniform(actor, u, zx::acsshaders::UniformValue{ 4, { values[u][0], values[u][1], values[u][2], values[u][3] } });
 }
@@ -311,6 +337,11 @@ static zx::actormaterials::ExtraActorWalk g_extraActors = NULL;
 void zx::actormaterials::SetExtraActorWalk(ExtraActorWalk walk)
 {
 	g_extraActors = walk;
+}
+
+void zx::actormaterials::SetMaterialTaken(MaterialTaken taken)
+{
+	g_taken = taken;
 }
 
 // [Doruk-Aksoy] Every actor with a tid and a material, its material and each uniform's values as it draws them (ComputeActorUniformLine), for netgame tests.

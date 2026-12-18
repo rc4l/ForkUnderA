@@ -51,6 +51,7 @@ struct SkyVertexData { float x, y, z, u, v, r, g, b, useTex, alpha; };
 
 static Diligent::RefCntAutoPtr<Diligent::IPipelineState> g_skyPSO;
 static Diligent::RefCntAutoPtr<Diligent::IPipelineState> g_skyFadePSO;
+static Diligent::RefCntAutoPtr<Diligent::IShaderResourceBinding> g_skyFadeSRB;   // [Doruk-Aksoy] the scene constants its view fog reads
 static Diligent::RefCntAutoPtr<Diligent::IBuffer>        g_skyFadeVB;
 // [rc4l] A dome draw's own constants (ComputeSkyDrawConstants), written before each layer, since one frame can draw several skies.
 static Diligent::RefCntAutoPtr<Diligent::IBuffer>        g_skyDrawCB;
@@ -139,6 +140,7 @@ static const char *kSkyVS =
 static const char *kSkyPS =
 	"#version 450\n"
 	FUA_CONSTANTS_GLSL
+	FUA_VIEW_FOG_GLSL
 	FUA_FIXED_COLORMAP_GLSL
 	FUA_SKYDRAW_GLSL
 	"layout(location = 0) in vec2 vUV;\n"
@@ -159,14 +161,15 @@ static const char *kSkyPS =
 	"    if (uSkyDraw.w > 0.5) {\n"
 	"        vec4 t = texture(sampler2D(uTex, uTex_sampler), uv);\n"
 	"        if (sel < 0.5 || t.a < 0.05) discard;\n"
-	"        outColor = vec4(uFixedColormap.w > 0.5 ? fuaFixedColormap(t.rgb) : t.rgb, t.a * vSkyAlpha);\n"
+	"        outColor = fuaViewFogFar(vec4(uFixedColormap.w > 0.5 ? fuaFixedColormap(t.rgb) : t.rgb, t.a * vSkyAlpha));\n"
 	"        return;\n"
 	"    }\n"
 	"    float al = vSkyColor.a < 0.0 ? -vSkyColor.a : 1.0;\n"
 	"    vec3 c = mix(vSkyColor.rgb, texture(sampler2D(uTex, uTex_sampler), uv).rgb, sel);\n"
 	// [rc4l] GL draws the dome and its caps through main.fp, so a fixed colormap recolours the sky too.
 	"    if (uFixedColormap.w > 0.5) c = fuaFixedColormap(c);\n"
-	"    outColor = vec4(c, al * vSkyAlpha);\n"
+	// [Doruk-Aksoy] The sky is infinitely far, so a view fog covers it whole.
+	"    outColor = fuaViewFogFar(vec4(c, al * vSkyAlpha));\n"
 	"}\n";
 
 // [rc4l] One sky dome vertex, with RenderDome's model and texture transforms folded in.
@@ -704,9 +707,12 @@ static const char *kSkyFadeVS =
 
 static const char *kSkyFadePS =
 	"#version 450\n"
+	FUA_CONSTANTS_GLSL
+	FUA_VIEW_FOG_GLSL
 	"layout(location = 0) in vec4 vFade;\n"
 	"layout(location = 0) out vec4 outColor;\n"
-	"void main() { outColor = vFade; }\n";
+	// [Doruk-Aksoy] Fogged as the dome under it, so the haze over the sky goes to the view fog's colour with it.
+	"void main() { outColor = fuaViewFogFar(vFade); }\n";
 
 static bool EnsureSkyFadePipeline()
 {
@@ -752,8 +758,12 @@ static bool EnsureSkyFadePipeline()
 	// [rc4l] Without these the pipeline was refused every frame, so no foggy sky was ever hazed.
 	pci.pVS = vs;
 	pci.pPS = ps;
+	pci.PSODesc.ResourceLayout.DefaultVariableType = Diligent::SHADER_RESOURCE_VARIABLE_TYPE_STATIC;
 	CreatePipeline(pci, &g_skyFadePSO);
-	return g_skyFadePSO.RawPtr() != nullptr;
+	if (!g_skyFadePSO) return false;
+	BindSceneConstants(g_skyFadePSO);
+	g_skyFadePSO->CreateShaderResourceBinding(&g_skyFadeSRB, true);
+	return g_skyFadeSRB.RawPtr() != nullptr;
 }
 
 void PrepareLook(const zx::hwrender::SkyLook &look)
@@ -798,6 +808,7 @@ static void DrawSkyFade(Diligent::IDeviceContext *ctx)
 	ctx->SetVertexBuffers(0, 1, vbs, offsets, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION,
 		Diligent::SET_VERTEX_BUFFERS_FLAG_RESET);
 	ctx->SetPipelineState(g_skyFadePSO);
+	ctx->CommitShaderResources(g_skyFadeSRB, Diligent::RESOURCE_STATE_TRANSITION_MODE_VERIFY);
 	Diligent::DrawAttribs d;
 	d.NumVertices = 6;
 	d.Flags = Diligent::DRAW_FLAG_VERIFY_ALL;
@@ -828,6 +839,7 @@ void ReleaseSkyPipelines()
 	g_skyPSO.Release();
 	g_skyBoxPSO.Release();
 	ReleaseSkyPortal();
+	g_skyFadeSRB.Release();
 	g_skyFadePSO.Release();
 }
 

@@ -210,3 +210,41 @@ TEST(UserPipelines, AFullFlightLeavesTheQueueAlone)
 	EXPECT_EQ(0, asked);
 	EXPECT_EQ(1u, queue.size());
 }
+
+// [Doruk-Aksoy] Asking whether one is in neither starts nor lands it: absent and compiling ones are out, landed ones in whether made or left out.
+TEST(UserPipelines, AskingWhetherOneIsInTouchesNothing)
+{
+	UserPipelines<Pso> table;
+	const std::pair<int, int> key(1, 7), other(2, 7);
+	EXPECT_FALSE(ComputeUserPipelineIn(table, key));
+	EXPECT_TRUE(table.made.empty());
+	table.made[key].pso = std::make_shared<int>(kUserPipelineReady);
+	table.made[key].pending = true;
+	EXPECT_FALSE(ComputeUserPipelineIn(table, key));
+	EXPECT_TRUE(table.made[key].pending);
+	table.made[key].pending = false;
+	EXPECT_TRUE(ComputeUserPipelineIn(table, key));
+	table.made[other].pending = false;
+	EXPECT_TRUE(ComputeUserPipelineIn(table, other));
+}
+
+// [Doruk-Aksoy] Keys are landed without a wait each time they are asked after, and are all in only once every one is in the table and done.
+TEST(UserPipelines, KeysLandWithoutAWaitAndAreInOnceAllAre)
+{
+	UserPipelines<Pso> table;
+	Counts n;
+	auto finish = [&](const std::pair<int, int> &, Pso &) { n.finishes++; return true; };
+	const std::vector<std::pair<int, int>> keys = { { 4, 8 }, { 5, 8 } };
+	EXPECT_FALSE(ComputeUserPipelinesLanded(table, keys, StatusOf, finish));
+	table.made[keys[0]].pso = std::make_shared<int>(kUserPipelineCompiling);
+	table.made[keys[0]].pending = true;
+	table.made[keys[1]].pso = std::make_shared<int>(kUserPipelineReady);
+	table.made[keys[1]].pending = true;
+	EXPECT_FALSE(ComputeUserPipelinesLanded(table, keys, StatusOf, finish));
+	EXPECT_TRUE(table.made[keys[0]].pending);
+	EXPECT_FALSE(table.made[keys[1]].pending);
+	*table.made[keys[0]].pso = kUserPipelineReady;
+	EXPECT_TRUE(ComputeUserPipelinesLanded(table, keys, StatusOf, finish));
+	EXPECT_TRUE(ComputeUserPipelinesLanded(table, keys, StatusOf, finish));
+	EXPECT_EQ(2, n.finishes);
+}
