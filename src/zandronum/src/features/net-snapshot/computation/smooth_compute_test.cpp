@@ -115,6 +115,35 @@ TEST(SnapshotSmooth, ASteppedGhostFoldsCatchesUpThenSnaps)
 	EXPECT_NEAR(248.0, smoothtest_DrawX(sm, p, cfg, 1192, st), 0.01) << "teleport snaps";
 }
 
+// [Kaori-Chani] A 24-unit move under the limit, told as a teleport, lands with its record's fold or
+// with its event's frame after a glide began, and only once.
+TEST(SnapshotSmooth, ATeleportUnderTheLimitLandsWhicheverCameLast)
+{
+	SnapSmoothCfg cfg = smoothtest_Cfg(32, 1, 1, true);
+	SnapSmoothStats st;
+	memset(&st, 0, sizeof(st));
+	SnapSmooth sm;
+	SnapSmoothIn p;
+	memset(&sm, 0, sizeof(sm));
+	memset(&p, 0, sizeof(p));
+	p.posGapTics = 1; p.serverTic = 1;
+	smoothtest_DrawX(sm, p, cfg, 1000, st);
+
+	p.x = 24 * FRACUNIT; p.serverTic = 2; p.teleported = true; p.teleportTic = 2;
+	EXPECT_NEAR(24.0, smoothtest_DrawX(sm, p, cfg, 1020, st), 0.01) << "landed with its record";
+	EXPECT_EQ(1u, st.snaps[0]);
+
+	p.x = 48 * FRACUNIT; p.serverTic = 3; p.teleported = false;
+	EXPECT_NEAR(24.0, smoothtest_DrawX(sm, p, cfg, 1050, st), 0.01) << "a glide begun";
+	p.teleported = true; p.teleportTic = 3;
+	EXPECT_NEAR(48.0, smoothtest_DrawX(sm, p, cfg, 1055, st), 0.01) << "landed with its event";
+	EXPECT_EQ(2u, st.snaps[0]);
+
+	p.x = 60 * FRACUNIT; p.serverTic = 4;
+	EXPECT_NEAR(48.0, smoothtest_DrawX(sm, p, cfg, 1085, st), 0.01) << "a later step glides";
+	EXPECT_EQ(2u, st.snaps[0]);
+}
+
 // [Kaori-Chani] Extrapolated: the target drawn as it is between records, and a 0.4-unit
 // correction retained while moving, settled after.
 TEST(SnapshotSmooth, AnExtrapolatedCorrectionIsRetainedWhileMovingAndSettlesAtAStop)
@@ -582,6 +611,7 @@ TEST(SnapshotSmooth, TheInputIsReadFromAPose)
 	pose.posGapTics = 2; pose.serverTic = 77; pose.eventSeq = 9;
 	pose.extrapolated = true; pose.dated = true;
 	pose.misc = SNAP_MISC_BALLISTIC | SNAP_MISC_STEERING;
+	pose.teleportTic = 40; pose.teleported = true; pose.teleportStep = true;
 
 	const SnapSmoothIn in = ComputeSmoothIn(pose);
 	EXPECT_EQ(1, in.x);
@@ -596,6 +626,9 @@ TEST(SnapshotSmooth, TheInputIsReadFromAPose)
 	EXPECT_TRUE(in.extrapolated);
 	EXPECT_EQ(SNAP_SMOOTH_BALLISTIC, in.kind);
 	EXPECT_TRUE(in.dated);
+	EXPECT_EQ(40, in.teleportTic);
+	EXPECT_TRUE(in.teleported);
+	EXPECT_TRUE(in.teleportStep);
 }
 
 // [Kaori-Chani] The kind: the ballistic bit, alone or with steering, then steering alone, then
@@ -900,8 +933,8 @@ TEST(SnapshotSmooth, WhoTakesTheRenderersSlide)
 	}
 }
 
-// [Kaori-Chani] No slide for a raw walking step, an extrapolated ghost or one settling, but a
-// lunge under the switch slides.
+// [Kaori-Chani] No slide for a raw walking step, an extrapolated ghost, one settling or the step
+// onto a teleport, but a lunge under the switch slides.
 TEST(SnapshotSmooth, WhatRefusesTheSlide)
 {
 	SnapSmooth s;
@@ -929,6 +962,10 @@ TEST(SnapshotSmooth, WhatRefusesTheSlide)
 
 	s.extrapFam = true;
 	EXPECT_FALSE(ComputeSmoothSlides(s, in, cfg, false)) << "one still settling";
+	s.extrapFam = false;
+
+	in.teleportStep = true;
+	EXPECT_FALSE(ComputeSmoothSlides(s, in, cfg, false)) << "the step onto a teleport";
 }
 
 // [Kaori-Chani] A frame sliding and not, and a step past 32 u a tic of the gap.

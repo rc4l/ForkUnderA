@@ -77,6 +77,8 @@
 #include "m_random.h"	// [Kaori-Chani] FRandom, for JumpDrawRoll
 #include "features/net-snapshot/computation/entryage_compute.h"	// [Kaori-Chani] state entries
 #include "features/net-snapshot/computation/statecode_compute.h"	// [Doruk-Aksoy] frames by DeHackEd number
+#include "features/net-snapshot/computation/teleport_compute.h"	// [Kaori-Chani] which moves jump
+#include "features/warp/computation/warp_compute.h"	// [Kaori-Chani] the warp flags a move reads
 #include "d_dehacked.h"	// [Doruk-Aksoy] DEH_FrameNumber, DEH_FrameByNumber
 #include "features/actormaterials/actormaterials.h"	// MaterialName, for a props slot
 #include "features/sound-amplify/computation/sound_amplify_compute.h"
@@ -3287,12 +3289,42 @@ static void snap_NoteStraightness(AActor* pActor)
 }
 
 
+// [Kaori-Chani] Each id's teleport since the last capture and its script moves' last actor, both
+// compared and never dereferenced, that move's tic, and the capture's answer.
+static AActor** g_teleActor = NULL;
+static AActor** g_moveActor = NULL;
+static int* g_moveTic = NULL;
+static BYTE* g_teleported = NULL;
+
 void zx::netsnapshot::BranchReset()
 {
 	if (g_prevAnimState != NULL)
 		memset(g_prevAnimState, 0, SNAP_MAXID * sizeof(FState*));
 	if (g_branchedTic != NULL)
 		memset(g_branchedTic, 0, SNAP_MAXID);
+	if (g_teleActor != NULL)
+	{
+		memset(g_teleActor, 0, SNAP_MAXID * sizeof(AActor*));
+		memset(g_moveActor, 0, SNAP_MAXID * sizeof(AActor*));
+		memset(g_moveTic, 0, SNAP_MAXID * sizeof(int));
+		memset(g_teleported, 0, SNAP_MAXID);
+	}
+}
+
+// [Kaori-Chani] Once per actor in the capture sweep: its teleport since the last capture becomes
+// this capture's.
+static void snap_TakeTeleport(AActor* pActor)
+{
+	if (g_teleActor == NULL)
+		return;
+	const unsigned int id = pActor->NetID;
+	g_teleported[id] = (g_teleActor[id] == pActor) ? 1 : 0;
+	g_teleActor[id] = NULL;
+}
+
+bool zx::netsnapshot::TeleportedThisTic(unsigned int id)
+{
+	return (g_teleported != NULL) && (id < SNAP_MAXID) && (g_teleported[id] != 0);
 }
 
 bool zx::netsnapshot::BranchedThisTic(unsigned int id)
@@ -5147,6 +5179,7 @@ static void snap_CaptureAndMeasure()
 			// the PREVIOUS tic.
 			snap_NoteBranch(pActor);
 			snap_NoteStraightness(pActor);
+			snap_TakeTeleport(pActor);
 
 			SnapEntityState state;
 			snap_CaptureActor(pActor, state);
@@ -5986,6 +6019,40 @@ bool zx::netsnapshot::TeleportFogs(AActor *pThing, AActor **pFogs)
 	for (unsigned int i = 0; (pFogs != NULL) && (i < 2); ++i)
 		ClientEffect(pFogs[i], bServerFogs, SNAPLEGACY_MOTION);
 	return bServerFogs;
+}
+
+void zx::netsnapshot::NoteTeleport(AActor *pActor, bool bScripted)
+{
+	if ((pActor == NULL) || (pActor->NetID == 0) || (pActor->NetID >= SNAP_MAXID)
+		|| (NETWORK_GetState() != NETSTATE_SERVER) || (snap_GateOn() == false))
+		return;
+	if (g_teleActor == NULL)
+	{
+		g_teleActor = new AActor*[SNAP_MAXID];
+		g_moveActor = new AActor*[SNAP_MAXID];
+		g_moveTic = new int[SNAP_MAXID];
+		g_teleported = new BYTE[SNAP_MAXID];
+		memset(g_teleActor, 0, SNAP_MAXID * sizeof(AActor*));
+		memset(g_moveActor, 0, SNAP_MAXID * sizeof(AActor*));
+		memset(g_moveTic, 0, SNAP_MAXID * sizeof(int));
+		memset(g_teleported, 0, SNAP_MAXID);
+	}
+	const unsigned int id = pActor->NetID;
+	if (ComputeTeleportSends(bScripted, g_moveActor[id] == pActor, g_moveTic[id], gametic))
+		g_teleActor[id] = pActor;
+	if (bScripted)
+	{
+		g_moveActor[id] = pActor;
+		g_moveTic[id] = gametic;
+	}
+}
+
+void zx::netsnapshot::NoteWarp(AActor *pCaller, AActor *pReference, int flags)
+{
+	if (((flags & zx::warp::kTestOnly) != 0)
+		|| (zx::warp::ComputeWarpInterpolation(flags) != zx::warp::kClearPrevious))
+		return;
+	NoteTeleport(((flags & zx::warp::kMovePtr) != 0) ? pReference : pCaller, true);
 }
 
 bool zx::netsnapshot::ClientEffect(AActor *pEffect, bool bSend, int level)

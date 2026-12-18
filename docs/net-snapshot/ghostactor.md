@@ -1,6 +1,6 @@
 # ghostactor: the mirrors
 
-Covers: src/zandronum/src/features/net-snapshot/ghostactor.h, src/zandronum/src/features/net-snapshot/ghostactor.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute.h, src/zandronum/src/features/net-snapshot/computation/smooth_compute.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute.h, src/zandronum/src/features/net-snapshot/computation/wall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.h, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute.h, src/zandronum/src/features/net-snapshot/computation/anim_compute.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.h, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute.h, src/zandronum/src/features/net-snapshot/computation/shot_compute.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.h, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.h, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.h, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute_test.cpp
+Covers: src/zandronum/src/features/net-snapshot/ghostactor.h, src/zandronum/src/features/net-snapshot/ghostactor.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute.h, src/zandronum/src/features/net-snapshot/computation/smooth_compute.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute.h, src/zandronum/src/features/net-snapshot/computation/wall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.h, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute.h, src/zandronum/src/features/net-snapshot/computation/teleport_compute.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute.h, src/zandronum/src/features/net-snapshot/computation/anim_compute.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.h, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute.h, src/zandronum/src/features/net-snapshot/computation/shot_compute.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.h, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.h, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.h, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute_test.cpp
 
 ## Responsibility
 
@@ -786,7 +786,9 @@ The smoothing (`computation/smooth_compute.h`, also used by `csnap_replay.cpp`):
   the missile threshold used; only ballistic missiles take that threshold, since the turning cell's
   mark failed (frames drawn more than 15 degrees off course rose at 0 on the recordings run at 90
   frames a second and up). `ComputeSmoothIn` builds it from a pose, for the mirror and the replay
-  alike.
+  alike. A teleport the target reached and the ghost hasn't landed (`SnapSmooth`'s `teleportTic`)
+  snaps, with its record's fold or on the frame its event came, and the slide refuses the step that
+  crossed it (`ComputeSmoothSlides`).
 - `SnapSmoothCfg`: the thresholds (`fua_csnap_smooth_step`; `fua_csnap_smooth_nonballistic` for an
   extrapolated body or turning missile; `fua_csnap_smooth_ballistic` for an extrapolated ballistic
   missile), whether this ghost is in the smoothed stepped population, a map reset in progress, and
@@ -910,6 +912,14 @@ The box planes (`computation/boxplane_compute.h`):
   total and its worst frame, which the `[snap] extrap clamps` line reports.
 - `ComputeKeptMoved`: whether a plane's height or a polyobject's place moved from the value kept,
   which the tic's scan for moved planes keeps.
+
+The teleport (`computation/teleport_compute.h`):
+
+- `ComputeTeleportSends`: whether a move goes out as `SNAPEV_TELEPORT`, `P_Teleport`'s always and a
+  script's unless the same actor moved by one within `SNAP_TELEPORT_SERIES_TICS` (4) before it.
+- `ComputeTeleportReached`: whether a position on a tic stands at or past the teleport told.
+- `ComputeTeleportSplits`: whether two positions straddle it, which the dated-ahead pair and the
+  slide's step are never drawn across.
 
 ## Settings
 
@@ -1064,6 +1074,9 @@ the 100% line gate:
 - `computation/boxplane_compute_test.cpp`: a path's steps, the floor and ceiling a clamp holds a
   pose to (no steps, a step-up, past the last step, a slope, the centre's held past the box's),
   a window's reads and worst frame, and a kept value that moves.
+- `computation/teleport_compute_test.cpp`: a teleport sending always, a script's move sending
+  unless it continues a series, a position reaching the teleport on its tic, and a pair splitting
+  only across it.
 - `computation/smooth_compute_test.cpp`: the population, a stepped step, a lost record, a teleport,
   an extrapolated cap and correction; the paths (tracking unsmoothed, a reset, the census's buckets,
   past and reversed counts, each axis of the retained part); smoothing at 0 (drawn on the target,

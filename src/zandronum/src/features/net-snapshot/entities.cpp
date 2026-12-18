@@ -81,6 +81,9 @@ struct SnapGhost
 	int				lastEventTic;
 	WORD			lastEventState;
 	bool			haveEvent;
+	// [Kaori-Chani] The game tic of the last teleport told, which the sampler and smoothing land.
+	int				teleportTic;
+	bool			haveTeleport;
 
 	// The last pose rendered and its position clock, for the jumps.
 	fixed_t			lastRX, lastRY, lastRZ;
@@ -1598,6 +1601,19 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 		return;
 	}
 
+	// [Kaori-Chani] A teleport's tic, on the game clock as a branch's is, a later one standing.
+	if ((type & SNAPEV_TYPEMASK) == SNAPEV_TELEPORT)
+	{
+		WORD evTic = 0;
+		if (ReadTeleport(pPayload, payloadBytes, evTic) == false)
+			return;
+		const int at = (int)g_newestGameTic - (int)(SWORD)((WORD)g_newestGameTic - evTic);
+		if ((g.haveTeleport == false) || (at > g.teleportTic))
+			g.teleportTic = at;
+		g.haveTeleport = true;
+		return;
+	}
+
 	if ((type & SNAPEV_TYPEMASK) == SNAPEV_PROPS)
 	{
 		// The length byte is behind the caller, so `bytes` is the body alone.
@@ -1953,6 +1969,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 				g.haveAccel = false;
 				g.haveVelZ = false;
 				g.haveEvent = false;
+				g.haveTeleport = false;
 				clent_MarkAbsent(id);
 				if (g_leftAtMS != NULL)
 					g_leftAtMS[id] = wallMS + 1u;	// biased by 1 so 0 means "never"
@@ -2278,6 +2295,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			g.velZTic = gameTic;
 			g.haveVelZ = true;
 			g.haveEvent = false;
+			g.haveTeleport = false;
 			g.enterMS = wallMS;
 			g.spawnTic = gameTic - (int)st.spawnAge;
 			if (pStats != NULL)
@@ -2648,6 +2666,8 @@ static bool clent_SampleInner(unsigned int id, unsigned int renderMS, SnapGhostP
 	sg.eventSeq = g.eventSeq;
 	sg.accelZ = g.accelZ;
 	sg.velZTic = g.velZTic;
+	sg.haveTeleport = g.haveTeleport;
+	sg.teleportTic = g.teleportTic;
 	sg.bOther = (clent_Population(id) == CLENT_POP_OTHER);
 	sg.bRidden = (g_ridden != NULL) && g_ridden(id);
 	sg.newestAt = g.hist[g.head].wallMS;

@@ -72,6 +72,8 @@ static SnapSampleGhost sampletest_Ghost(const SnapGhostSample* hist, unsigned in
 	g.newestAt = hist[head].wallMS;
 	g.posAt = hist[head].posMS;
 	g.bDated = false;
+	g.haveTeleport = false;
+	g.teleportTic = 0;
 	return g;
 }
 
@@ -593,6 +595,46 @@ TEST(SnapshotSample, AJumpBetweenTheDatedPairHoldsOnTheExtrapExit)
 	const SnapSampleOut o = ComputeSample(g, a, 300, p);
 	EXPECT_EQ(SNAP_SAMPLE_EXTRAP, o.exit);
 	EXPECT_EQ(SNAP_AHEAD_JUMP, o.ahead);
+}
+
+// [Kaori-Chani] A dated pair across a teleport holds rather than flying between, and the pose says
+// whether its newest position reached the teleport and whether the step into it crossed it.
+TEST(SnapshotSample, ATeleportBetweenTheDatedPairHolds)
+{
+	SnapGhostSample h[CLENT_GHOST_HISTORY];
+	SnapSampleGhost g;
+	SnapClockModel clock;
+	SnapSampleContext a;
+	sampletest_Ahead(h, g, clock, a);
+	SnapGhostPose p;
+
+	g.haveTeleport = true;
+	g.teleportTic = 11;
+	EXPECT_EQ(SNAP_AHEAD_JUMP, ComputeSample(g, a, 300, p).ahead);
+	EXPECT_EQ(11, p.teleportTic);
+	EXPECT_TRUE(p.teleported);
+	EXPECT_FALSE(p.teleportStep) << "tic 12's step is from tic 11, the teleport's own";
+
+	g.teleportTic = 12;
+	EXPECT_EQ(SNAP_AHEAD_INTERP, ComputeSample(g, a, 300, p).ahead);
+	EXPECT_TRUE(p.teleported);
+	EXPECT_TRUE(p.teleportStep) << "past tic 12's repeat, the step from tic 11 crosses it";
+
+	g.teleportTic = 13;
+	EXPECT_EQ(SNAP_AHEAD_INTERP, ComputeSample(g, a, 300, p).ahead);
+	EXPECT_FALSE(p.teleported);
+	EXPECT_FALSE(p.teleportStep);
+
+	g.haveTeleport = false;
+	g.teleportTic = 11;
+	EXPECT_EQ(SNAP_AHEAD_INTERP, ComputeSample(g, a, 300, p).ahead);
+	EXPECT_FALSE(p.teleported);
+
+	g.haveTeleport = true;
+	g.count = 1;
+	g.head = 0;
+	ComputeSample(g, a, 300, p);
+	EXPECT_FALSE(p.teleportStep) << "one sample has no step";
 }
 
 TEST(SnapshotSample, NothingDatedAtOrBeforeNowIsTheFirstCase)

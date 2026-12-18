@@ -7946,6 +7946,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Warp)
 		ACTION_SET_RESULT(false);
 		return;
 	}
+	// [Kaori-Chani] features/net-snapshot: a warp that clears the interpolation is a jump.
+	zx::netsnapshot::NoteWarp(self, reference, flags);
 
 	if (success_state)
 	{

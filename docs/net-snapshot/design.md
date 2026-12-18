@@ -1185,8 +1185,8 @@ carries an offset, `drawn = target + offset`:
   record it holds a tic, covers the 2-tic step at real speed and the next at 2x, back to one tic
   behind; holding the lag instead would drift from what unlagged rewinds.
 - **Snap above a threshold**: 32 units per tic of the gap for stepped ghosts (over p99 running, 21;
-  bridging a 3-tic gap is the point). Teleports and respawns snap; a short in-room teleport would need
-  the dormant wire teleport flag, not a tighter distance.
+  bridging a 3-tic gap is the point). Teleports and respawns snap; a short in-room teleport snaps
+  by its event, `SNAPEV_TELEPORT`, not a tighter distance (4c).
 - **Extrapolated ghosts: a dead-band of the rounding cell.** A rounded record says the body is
   within half a unit of it, so the part of the offset inside that cell (per axis) is retained, not
   drawn back; only the excess decays, and only the excess is tested against the threshold
@@ -1275,9 +1275,14 @@ collapsed.
 
 **Presence at departure is open, and slight.** A leave is applied on arrival, so a ghost drawn
 behind its newest record vanishes before reaching its final drawn position: with smoothing, a remote
-player about a tic early. **The teleport bit is dormant**: specified and unimplemented, it exists to
-suppress a lerp across a teleport, and smoothing snaps a teleport by distance instead. If a render
-delay ever returns, entry and departure must be handled together, or half a solved problem returns.
+player about a tic early. **A teleport is an event** (`SNAPEV_TELEPORT`, 4c), not the dormant bit,
+which no misc word had room for: `P_Teleport` always sends one, and `SetActorPosition`,
+`Thing_Move` and an `A_Warp` or ACS `Warp` that clears the interpolation send one unless a script
+moved the same actor within `SNAP_TELEPORT_SERIES_TICS` (4) before, a series drawn as motion, as
+an `A_Warp` follower moves. The dated-ahead pair, the smoothing and the slide never draw across
+one, whichever of its record and event came last; a warp keeping or copying the interpolation
+glides, as stock draws it, and any other move snaps by distance. If a render delay ever returns,
+entry and departure must be handled together, or half a solved problem returns.
 
 #### Mirrors and the renderer
 

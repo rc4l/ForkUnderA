@@ -74,6 +74,11 @@ struct SnapGhostPose
 	int			serverTic;
 	// Game tics between the newest position and the one before, at least 1.
 	unsigned int posGapTics;
+	// [Kaori-Chani] The last teleport told, whether the newest position reached it, and whether the
+	// step into that position crossed it.
+	int			teleportTic;
+	bool		teleported;
+	bool		teleportStep;
 };
 
 // A ghost's ring of recent samples, `head` the newest, with aliases of the two
@@ -118,6 +123,9 @@ struct SnapSampleGhost
 	unsigned int	newestAt;			// the newest record's age origin
 	unsigned int	posAt;				// its position's
 	bool			bDated;				// both dated by the clock model
+	// [Kaori-Chani] The last teleport told and its game tic, which no pose is drawn across.
+	bool			haveTeleport;
+	int				teleportTic;
 };
 
 // What every ghost in a frame shares.

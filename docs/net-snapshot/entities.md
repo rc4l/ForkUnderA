@@ -82,6 +82,8 @@ The event applier handles the five types:
 - **Properties**: to the property sink, for a present ghost; a body that does not hold what its
   flags claimed is refused and counted (`PropsEventStats`). The payload is whole rather than a diff,
   so a client that missed one never holds half a set ([format.md](format.md)).
+- **Teleport**: for a present ghost, its tic on the game clock, a later one standing, which the
+  sampler and the smoothing read; reset by the ghost's enter and leave.
 - **Branch**: dropped when the mirror does not animate (the animates hook) or when it repeats the
   last event applied. Otherwise its state and position are written into the drawn sample, each only
   where it is newer on the game clock than what the sample holds, and `eventSeq` is bumped so the
@@ -194,7 +196,8 @@ configuration line (`ReportCvars`) for the next payload.
   position stays at its tic; `SnapGhost`'s `spawnTic` is its enter's
   game tic less the spawn age.
 - `SnapGhostPose`: the sampler's output, including whether its ages were dated by the clock model,
-  which the smoothing census reads.
+  which the smoothing census reads, and the last teleport told: whether the newest position
+  reached it, and whether the step into that position crossed it.
 - `SnapApplyStats`, `SnapGhostDebug`: one payload's record counts, and a ghost's raw state for
   diagnostics. `SnapGhostDebug` is also what the decode check hashes.
 - The census structures: `SnapBlindPredict`, `SnapMissileCensus`, `SnapSampleCensus`,
@@ -324,7 +327,7 @@ The sampler (`computation/sample_compute.h`):
 - `ComputeSample`: a ghost's pose at a render time and the exit that drew it (`SNAP_SAMPLE_ABSENT`
   to `SNAP_SAMPLE_HELD`). `ComputePoseFromState`: the newest state's pose, unextrapolated.
 - `ComputeAheadPose`: the dated-ahead exit's pose between two records, or why it held
-  (`SNAP_AHEAD_INTERP`, `SNAP_AHEAD_JUMP`, `SNAP_AHEAD_FIRST`).
+  (`SNAP_AHEAD_INTERP`, `SNAP_AHEAD_JUMP`, `SNAP_AHEAD_FIRST`); a pair across a teleport told holds.
 - `ComputeAheadFraction`, `ComputeHermite`, `ComputeFlightJoins`: how far between two records now
   falls, the curve through them, and whether flight can join them. `ComputeHermite` also draws the
   replay's ballistic reference ([csnap_replay.md](csnap_replay.md)).

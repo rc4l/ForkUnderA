@@ -282,6 +282,8 @@ bool P_Teleport (AActor *thing, fixed_t x, fixed_t y, fixed_t z, angle_t angle,
 		// [Kaori-Chani] features/net-snapshot: the fogs, and whether the server took them;
 		// where it did, the flags below stand down.
 		const bool bServerFogs = zx::netsnapshot::TeleportFogs( thing, pFogs );
+		// [Kaori-Chani] features/net-snapshot: and the move, which a mirror draws as a jump.
+		zx::netsnapshot::NoteTeleport( thing, false );
 
 		SERVERCOMMANDS_TeleportThing( thing, sourceFog && !bServerFogs,
 			useFog && !bServerFogs, ( useFog && bHaltVelocity ));

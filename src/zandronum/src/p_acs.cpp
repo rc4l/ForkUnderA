@@ -7606,6 +7606,8 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 			if (!zx::warp::ThingWarp(activator, reference, xofs, yofs, zofs, angle, flags,
 				argCount > 8 ? FIXED2DBL(args[8]) : 0.0, argCount > 9 ? FIXED2DBL(args[9]) : 0.0, pitch))
 				return false;
+			// [Kaori-Chani] features/net-snapshot: a warp that clears the interpolation is a jump.
+			zx::netsnapshot::NoteWarp(activator, reference, flags);
 			const char *statename = argCount > 6 ? FBehavior::StaticLookupString(args[6]) : NULL;
 			if (statename != NULL)
 			{

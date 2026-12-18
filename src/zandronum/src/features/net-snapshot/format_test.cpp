@@ -2069,6 +2069,37 @@ TEST(SnapshotFormat, TheEventCodecRoundTripsAndTouchesNothingPastItsLength)
 	EXPECT_EQ(e.qz, r.qz);
 }
 
+// [Kaori-Chani] A teleport writes its length byte and tic, is handed over as a known
+// self-describing type, and a short payload reads false.
+TEST(SnapshotFormat, ATeleportEventRoundTripsBehindItsLengthByte)
+{
+	const BYTE canary = 0xAA;
+	BYTE buf[SNAP_MAX_EVENT_BYTES + 8];
+	memset(buf, canary, sizeof(buf));
+
+	SnapEntityState e;
+	memset(&e, 0, sizeof(e));
+	const unsigned int n = WriteEventBody(buf, FORMATTEST_NARROW, SNAPEV_TELEPORT, e, 0xBEEF);
+	EXPECT_EQ(SNAP_EVENT_MASK_BYTES + SNAP_EVBYTES_TELEPORT, n);
+	for (unsigned int i = n; i < (unsigned int)sizeof(buf); ++i)
+		ASSERT_EQ(canary, buf[i]) << "byte " << i << " past the reported length " << n;
+	EXPECT_EQ(SNAPGRP_EVENT | SNAPEV_TELEPORT, (int)buf[0]);
+
+	const BYTE* body = buf + SNAP_EVENT_MASK_BYTES;
+	unsigned int recBytes = 0;
+	bool bSkip = true;
+	EXPECT_EQ(SNAPEVLEN_OK, EventRecordBytes(FORMATTEST_NARROW, SNAPEV_TELEPORT, body,
+		SNAP_EVBYTES_TELEPORT, recBytes, bSkip));
+	EXPECT_EQ((unsigned int)SNAP_EVBYTES_TELEPORT, recBytes);
+	EXPECT_FALSE(bSkip) << "a known self-describing type is handed over";
+
+	WORD tic = 0;
+	ASSERT_TRUE(ReadTeleport(body + 1, body[0], tic));
+	EXPECT_EQ((WORD)0xBEEF, tic);
+	for (unsigned int len = 0; len < SNAP_EVBYTES_TELEPORT - 1; ++len)
+		EXPECT_FALSE(ReadTeleport(body + 1, len, tic)) << "read " << len << " bytes";
+}
+
 // [Kaori-Chani] Both forms, a gap of each width, and the backwards step of the unsorted prefix,
 // which decodes only because the gap is taken mod 2^16.
 TEST(SnapshotFormat, TheEntityIdCodecRoundTrips)

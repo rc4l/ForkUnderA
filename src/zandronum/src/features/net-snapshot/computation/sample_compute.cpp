@@ -12,6 +12,7 @@
 #include <math.h>
 
 #include "features/net-snapshot/computation/sample_compute.h"
+#include "features/net-snapshot/computation/teleport_compute.h"
 
 using namespace zx::netsnapshot;
 
@@ -50,6 +51,12 @@ int zx::netsnapshot::ComputeAheadPose(const SnapSampleGhost& g, const SnapClockM
 			iNew = iOld;	// also after now: the pair is further back
 			dNew = dOld;
 			continue;
+		}
+		// [Kaori-Chani] A pair across a teleport is a jump, never flown between.
+		if (ComputeTeleportSplits(g.haveTeleport, g.teleportTic, g.hist[iOld].posTic,
+			g.hist[iNew].posTic))
+		{
+			return SNAP_AHEAD_JUMP;
 		}
 
 		const SnapEntityState& a = g.hist[iOld].state;
@@ -134,6 +141,21 @@ SnapSampleOut zx::netsnapshot::ComputeSample(const SnapSampleGhost& g, const Sna
 		const int gap = g.hist[g.head].posTic - g.hist[iPrevPos].posTic;
 		if (gap > 1)
 			out.posGapTics = (gap > 255) ? 255u : (unsigned int)gap;
+	}
+	const int newestPos = g.hist[g.head].posTic;
+	out.teleportTic = g.teleportTic;
+	out.teleported = ComputeTeleportReached(g.haveTeleport, g.teleportTic, newestPos);
+	out.teleportStep = false;
+	// [Kaori-Chani] The step is from the newest earlier position, as a later record may carry one.
+	for (unsigned int k = 1, i = g.head; k < g.count; ++k)
+	{
+		i = (i + CLENT_GHOST_HISTORY - 1) & CLENT_GHOST_HISTORY_MASK;
+		if (g.hist[i].posTic < newestPos)
+		{
+			out.teleportStep = ComputeTeleportSplits(g.haveTeleport, g.teleportTic,
+				g.hist[i].posTic, newestPos);
+			break;
+		}
 	}
 
 	// Presence: a ghost is not drawn before the moment it entered.

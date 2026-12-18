@@ -498,6 +498,10 @@ enum
 	// carries: scale, roll and material (ENTITY PROPERTIES, below).
 	SNAPEV_PROPS = SNAPEV_SELFDESC | 1,
 
+	// [Kaori-Chani] A move the server made in a tic, its tic after the length byte, which a mirror
+	// draws as a jump rather than smoothing across (TeleportedThisTic).
+	SNAPEV_TELEPORT = SNAPEV_SELFDESC | 3,
+
 	SNAPEV_MAX = 31
 };
 
@@ -525,6 +529,7 @@ typedef char snap_assert_selfdesc_range[
 #define SNAP_EVBYTES_BRANCHAGED	12	// [Kaori-Chani] And the age, after the tic (v43).
 #define SNAP_EVBYTES_BRANCHHEAD	15	// [Kaori-Chani] And the head's qstate and age, last (v45).
 #define SNAP_EVBYTES_PSPRITE	8	// weapon class 2 + 2 x (qstate 2 + qtics 1)
+#define SNAP_EVBYTES_TELEPORT	3	// [Kaori-Chani] length 1 + tic 2
 #define SNAP_EVBYTES_LOCAL	31	// flags 1 + clientTic 4 + x/y/z 12 + vel 12 + jumpTics 2
 #define SNAP_EVBYTES_WIDE_EXTRA	3	// both positioned types: one byte an axis
 
@@ -591,7 +596,8 @@ typedef char snap_assert_evbytes_max[
 	&& (SNAP_EVBYTES_PSPRITE <= SNAP_EVBYTES_MAX)
 	&& (SNAP_EVBYTES_LOCAL + SNAP_EVBYTES_WIDE_EXTRA <= SNAP_EVBYTES_MAX)
 	&& (SNAP_EVBYTES_MOVER <= SNAP_EVBYTES_MAX)
-	&& (SNAP_EVBYTES_PROPS <= SNAP_EVBYTES_MAX)) ? 1 : -1];
+	&& (SNAP_EVBYTES_PROPS <= SNAP_EVBYTES_MAX)
+	&& (SNAP_EVBYTES_TELEPORT <= SNAP_EVBYTES_MAX)) ? 1 : -1];
 
 namespace zx { namespace netsnapshot {
 
@@ -609,6 +615,7 @@ inline bool EventSelfDescKnown(BYTE type)
 	{
 	case SNAPEV_MOVER:	return true;
 	case SNAPEV_PROPS:	return true;
+	case SNAPEV_TELEPORT:	return true;
 	default:			return false;
 	}
 }
@@ -1863,7 +1870,22 @@ inline unsigned int WriteEventBody(BYTE* p, const SnapFrame& f, BYTE type,
 			p[n++] = e.headAge;
 		}
 	}
+	else if ((type & SNAPEV_TYPEMASK) == SNAPEV_TELEPORT)
+	{
+		// [Kaori-Chani] Self-describing: the length byte counts the tic after it.
+		p[n++] = (BYTE)(SNAP_EVBYTES_TELEPORT - 1);
+		Put16(p + n, (WORD)tic);	n += 2;
+	}
 	return n;
+}
+
+// [Kaori-Chani] A teleport's body, the length byte behind the caller: its tic, false when short.
+inline bool ReadTeleport(const BYTE* p, unsigned int len, WORD& tic)
+{
+	if (len < SNAP_EVBYTES_TELEPORT - 1)
+		return false;
+	tic = Read16(p);
+	return true;
 }
 
 }} // namespace zx::netsnapshot

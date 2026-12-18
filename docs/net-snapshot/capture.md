@@ -269,6 +269,11 @@ Capture helpers the per-client pass and the client use:
   for the unwalkable census below.
 - `BranchedThisTic`, `BranchCensus`, `BranchReset`: the branch detector's answer per id, its census,
   and its reset.
+- `NoteTeleport`, `NoteWarp`, `TeleportedThisTic`: a move the server made in a tic, `P_Teleport`'s
+  always and a script's (`P_MoveThing`, or a warp that clears the interpolation) unless it continues
+  a series (`ComputeTeleportSends`), and the capture's answer per id, which the per-client pass
+  sends as `SNAPEV_TELEPORT` to a client holding the entity inside the cull. `BranchReset` clears
+  them too.
 - `StraightReset`: clears the straightness tracker.
 - `PSpriteCapture`, `PlayerReservedId`, `LocalCapture`: the psprite capture, a player's reserved id,
   and one client's local block (`SNAPLOCAL_CAP_OK` or the refusal: `SNAPLOCAL_CAP_NOPAWN`,
@@ -758,7 +763,8 @@ Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this hea
   in the legacy mover commands and the sound sender each one's own sound moved to;
   `po_man.cpp`: `MoverServerStops` alone.
 - `p_linkedsectors.cpp`, `cl_main.cpp`: `TracePlaneWrite` on plane writes.
-- `p_teleport.cpp`: `TeleportFogs` for a teleport's pair.
+- `p_teleport.cpp`: `TeleportFogs` for a teleport's pair, and `NoteTeleport`, which `p_things.cpp`'s
+  `P_MoveThing` calls too; `p_acs.cpp`'s `Warp` and `thingdef_codeptr.cpp`'s `A_Warp`: `NoteWarp`.
 - `a_pickups.cpp`, `p_things.cpp`, `p_map.cpp`, `invasion.cpp`, `a_morph.cpp`, `a_bossbrain.cpp`,
   `a_dsparil.cpp`, `a_rebels.cpp`, `thingdef_codeptr.cpp`: `ClientEffect` for an effect the clients
   draw, and `CosmeticRouted` where a legacy command would describe a routed copy; `p_things.cpp`

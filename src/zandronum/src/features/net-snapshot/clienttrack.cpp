@@ -2658,6 +2658,15 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 			}
 		}
 
+		// [Kaori-Chani] A teleport, to a client that already believes in the entity, as a branch.
+		if (view.valid && TeleportedThisTic(cur.id) && (cl.present[cur.id] != 0))
+		{
+			const double tdx = (double)PosToUnits(cur.qx) - (double)(view.x >> FRACBITS);
+			const double tdy = (double)PosToUnits(cur.qy) - (double)(view.y >> FRACBITS);
+			if ((int)sqrt(tdx * tdx + tdy * tdy) <= (int)fua_snap_cull_dist)
+				QueueEvent(client, (WORD)cur.id, SNAPEV_TELEPORT, cur, frame, gameTic, false);
+		}
+
 		DWORD mask;
 		DWORD changed;
 		bool transition = false;
