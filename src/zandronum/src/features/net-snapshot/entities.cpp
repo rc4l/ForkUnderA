@@ -2876,6 +2876,16 @@ bool zx::netsnapshot::SampleGhostLeft(unsigned int id, unsigned int atMS, SnapGh
 	return ok;
 }
 
+bool zx::netsnapshot::GhostNewestPos(unsigned int id, fixed_t& x, int& posTic)
+{
+	if ((g_ghosts == NULL) || (id >= SNAP_MAXID) || (g_ghosts[id].count == 0))
+		return false;
+	const SnapGhost& g = g_ghosts[id];
+	x = DequantPos(g.hist[g.head].state.qx);
+	posTic = g.hist[g.head].posTic;
+	return true;
+}
+
 // Samples, then measures how far the rendered position moved since last frame.
 bool zx::netsnapshot::SampleGhost(unsigned int id, unsigned int renderMS, SnapGhostPose& out)
 {

@@ -640,14 +640,50 @@ static unsigned int g_smoothEpoch = 0;
 static bool g_smoothInReset = false;
 
 // [Kaori-Chani] A mirror whose ghost left, held until it lands: when the hold began, the render
-// delay it began with, and the frames it has drawn landed.
+// delay it began with, the frames drawn landed, and the frames held and x last drawn (the log's).
 struct GhostHeldLeave
 {
 	unsigned int	startMS;
 	unsigned int	delayMS;
 	unsigned int	landedFrames;
+	unsigned int	frames;
+	fixed_t			lastX;
 };
 static TMap<unsigned int, GhostHeldLeave> g_heldLeaves;
+
+// [Kaori-Chani] A line in the log for each mirror whose ghost leaves or which is dropped: the way,
+// where its newest record stood, and how a hold began and ended (dev mode, B.21).
+CVAR(Bool, fua_csnap_leavelog, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
+
+// [Kaori-Chani] A fixed-point x in units, for the log.
+static double ghost_LogUnits(fixed_t v)
+{
+	return (double)v / 65536.0;
+}
+
+// [Kaori-Chani] fua_csnap_leavelog's line for a mirror going by `pszWay` while its ghost may stay,
+// with where it was drawn and its newest record.
+static void ghost_LeaveLogDrop(unsigned int id, const char * pszWay)
+{
+	if ((fua_csnap_leavelog == false) || (g_mirror == NULL) || (g_mirror[id] == NULL))
+		return;
+	fixed_t newX = 0;
+	int posTic = 0;
+	const bool bNewest = GhostNewestPos(id, newX, posTic);
+	Printf("leavelog: id %u %s at tic %d: present %d, drawn x %.2f, newest x %.2f at tic %d%s\n",
+		id, pszWay, gametic, GhostPresent(id) ? 1 : 0, ghost_LogUnits(g_mirror[id]->x),
+		ghost_LogUnits(newX), posTic, bNewest ? "" : " (no record)");
+}
+
+// [Kaori-Chani] fua_csnap_leavelog's line for a held mirror's end: why, the frames held, and the x
+// it was last drawn at.
+static void ghost_LeaveLogEnd(unsigned int id, const char * pszWhy, const GhostHeldLeave & held)
+{
+	if (fua_csnap_leavelog == false)
+		return;
+	Printf("leavelog: id %u hold ends (%s) at tic %d after %u frames, last drawn x %.2f\n", id,
+		pszWhy, gametic, held.frames, ghost_LogUnits(held.lastX));
+}
 
 // Threshold in units per tic of the record gap (up to 4) for stepped ghosts:
 // over p99 running (21) with room for strafe-running and knockback; a teleport
@@ -1836,7 +1872,10 @@ bool zx::netsnapshot::MirrorRemovedByScript(AActor* pActor)
 		{
 			HideGhostByScript(legacyId);
 			if (MirrorForNetID(legacyId, false) != NULL)
+			{
+				ghost_LeaveLogDrop(legacyId, "dropped, its legacy copy removed by a script");
 				ghost_DropMirror(legacyId);
+			}
 		}
 		return false;
 	}
@@ -1846,6 +1885,7 @@ bool zx::netsnapshot::MirrorRemovedByScript(AActor* pActor)
 	{
 		const unsigned int id = *pId;
 		HideGhostByScript(id);
+		ghost_LeaveLogDrop(id, "dropped, removed by a script");
 		ghost_DropMirror(id);
 	}
 	return true;
@@ -5868,7 +5908,13 @@ static bool ghost_HoldLeave(unsigned int id, unsigned int renderMS)
 	if ((g_smooth == NULL) || g_smoothInReset || (SampleGhostLeft(id, renderMS, pose) == false))
 	{
 		if (bHeld)
+		{
+			ghost_LeaveLogEnd(id, "the sample failed", *pHeld);
 			g_heldLeaves.Remove(id);
+		}
+		else
+			ghost_LeaveLogDrop(id, (g_smooth == NULL) ? "leaves, no smoothing"
+				: g_smoothInReset ? "leaves in a reset" : "leaves, its sample failing");
 		return false;
 	}
 	GhostHeldLeave fresh;
@@ -5877,6 +5923,8 @@ static bool ghost_HoldLeave(unsigned int id, unsigned int renderMS)
 		fresh.startMS = renderMS;
 		fresh.delayMS = pose.posAheadMS;
 		fresh.landedFrames = 0;
+		fresh.frames = 0;
+		fresh.lastX = g_mirror[id]->x;
 		pHeld = &fresh;
 	}
 	SnapSmooth chain = g_smooth[id];
@@ -5886,11 +5934,26 @@ static bool ghost_HoldLeave(unsigned int id, unsigned int renderMS)
 	const double dy = ((double)y - (double)pose.y) / 65536.0;
 	const double dz = ((double)z - (double)pose.z) / 65536.0;
 	const double owed = sqrt(dx * dx + dy * dy + dz * dz);
-	if (ComputeLeaveHolds(bHeld, pose.posAheadMS, owed, renderMS - pHeld->startMS,
-		pHeld->delayMS, TICRATE, pHeld->landedFrames) == false)
+	const bool bHolds = ComputeLeaveHolds(bHeld, pose.posAheadMS, owed,
+		renderMS - pHeld->startMS, pHeld->delayMS, TICRATE, pHeld->landedFrames);
+	if ((bHeld == false) && fua_csnap_leavelog)
+	{
+		fixed_t newX = 0;
+		int posTic = 0;
+		GhostNewestPos(id, newX, posTic);
+		Printf("leavelog: id %u leaves at tic %d: newest x %.2f at tic %d, renderMS %u, posAheadMS "
+			"%u, sampled x %.2f, offset %.2f (owed %.2f), drawn x %.2f: %s\n", id, gametic,
+			ghost_LogUnits(newX), posTic, renderMS, pose.posAheadMS, ghost_LogUnits(pose.x),
+			ghost_LogUnits(x - pose.x), owed, ghost_LogUnits(g_mirror[id]->x),
+			bHolds ? "held" : "never held");
+	}
+	if (bHolds == false)
 	{
 		if (bHeld)
+		{
+			ghost_LeaveLogEnd(id, (pHeld->landedFrames > 0) ? "landed" : "the cap", *pHeld);
 			g_heldLeaves.Remove(id);
+		}
 		return false;
 	}
 	// [Kaori-Chani] Kept, as no packet folds a left ghost's chain again, so a record or event it
@@ -5898,6 +5961,8 @@ static bool ghost_HoldLeave(unsigned int id, unsigned int renderMS)
 	g_smooth[id] = chain;
 	if (ComputeLeaveLanded(pose.posAheadMS, owed))
 		++pHeld->landedFrames;
+	++pHeld->frames;
+	pHeld->lastX = x;
 	if (bHeld == false)
 		g_heldLeaves[id] = fresh;
 
@@ -5926,7 +5991,10 @@ static void ghost_EndHeldLeaves()
 	while (it.NextPair(pPair))
 	{
 		if (GhostPresent(pPair->Key))
+		{
+			ghost_LeaveLogEnd(pPair->Key, "an enter", pPair->Value);
 			ended.Push(pPair->Key);
+		}
 	}
 	for (unsigned int e = 0; e < ended.Size(); ++e)
 	{
@@ -6147,6 +6215,7 @@ void zx::netsnapshot::GhostFrame()
 				// A mirror an excluded player still has is cleared here.
 				if (g_mirror[id] != NULL)
 				{
+					ghost_LeaveLogDrop(id, "dropped, an excluded player");
 					ghost_ShowLegacy(id, true);
 					ghost_DropMirror(id);
 				}
@@ -6163,6 +6232,7 @@ void zx::netsnapshot::GhostFrame()
 			{
 				if (g_mirror[id]->fua_handleSlot != 0)
 					++g_recreateHandles;
+				ghost_LeaveLogDrop(id, "dropped, its class changed");
 				ghost_DropMirror(id);
 			}
 		}

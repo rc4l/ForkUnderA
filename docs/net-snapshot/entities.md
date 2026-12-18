@@ -268,6 +268,7 @@ Sampling and the clock:
   set to.
 - `SampleGhostLeft`: the quiet sample of a ghost that left, at its newest record where the exit
   would run past it (`ComputeSampleRunsPast`), which a held leave's mirror is posed by.
+- `GhostNewestPos`: a ghost's newest record's x and position tic, which `fua_csnap_leavelog` prints.
 - `SetViewPoint`, `SetLocalPlayerId`: the camera for the missile census, and the local pawn's NetID,
   which splits the populations.
 - `ClockReset`, `ClockSample`, `ClockReady`, `ClockMsPerTic`, `ClockTicAt`, and `ClockFitTicAt`,

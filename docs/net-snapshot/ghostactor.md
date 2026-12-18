@@ -953,9 +953,11 @@ off), `fua_csnap_smooth_ballistic` (0, for ballistic missiles; the census still 
 `fua_csnap_smooth_entities` (1: remote players; 0 none, 2 all; a held ghost outside it slides over
 its tic, as stock), `fua_csnap_recmirror` (record one drawn-state change in N to a client recording;
 0 none), `fua_csnap_loopcensus` (off; the loop-hint census's shadow state machines),
-`fua_csnap_missileprobe` (off; the missile probe). Of these only `fua_csnap_recmirror`,
-`fua_csnap_loopcensus` and `fua_csnap_missileprobe` are dev-mode tools; the rest set how the game
-looks, which is a player's choice on any server. Stock's `nomonsterinterpolation` draws a walking
+`fua_csnap_missileprobe` (off; the missile probe), `fua_csnap_leavelog` (off; a log line for each
+mirror whose ghost leaves, held or not, and each one dropped, with its newest record and how a hold
+ended). Of these only `fua_csnap_recmirror`, `fua_csnap_loopcensus`, `fua_csnap_missileprobe` and
+`fua_csnap_leavelog` are dev-mode tools; the rest set how the game looks, which is a player's choice
+on any server. Stock's `nomonsterinterpolation` draws a walking
 monster's steps as they land, and `cl_capfps` draws every actor at its tic's end; the recorder logs
 both.
 

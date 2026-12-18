@@ -296,6 +296,9 @@ bool SampleGhostQuiet(unsigned int id, unsigned int atMS, SnapGhostPose& out);
 // would run past it (ComputeSampleRunsPast), which its held mirror is posed by.
 bool SampleGhostLeft(unsigned int id, unsigned int atMS, SnapGhostPose& out);
 
+// [Kaori-Chani] A ghost's newest record's x and position tic, false for none (fua_csnap_leavelog).
+bool GhostNewestPos(unsigned int id, fixed_t& x, int& posTic);
+
 // The exit the last SampleGhost call took (ahead, extrap, extrapvel,
 // heldnew, heldmove, held), or "?" when it drew nothing, for diagnostics.
 const char* SampleExit();
