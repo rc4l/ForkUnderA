@@ -2859,6 +2859,14 @@ moment it happens, so a 2-6 tic transient can be partly missed even when the eve
   legacy copy, so the mirror keeps the class default, which only client-side ACS could read.
 - A mirror more than 64 tics behind the newest server tic loses the tics it jumps, their spawns
   included (A13).
+- At level 3 a client's shot at a walking monster is judged against the server's actor, which its
+  mirror draws a step or two behind, as unlagged rewinds players only: netmirrorworld `level3-lan`
+  part D misses one shot in six by the monster's radius (c44j-c44m), and `fua_unlagged_report`
+  names each shootable actor near the line on both sides. Step 6 rewinds monsters too
+  (unlaggedhit).
+- At level 2 a mirror keeps a corpse's special, which the server's death clears: decorateblocks
+  `snap` reads ZxBlockCorpse's 130, not 0. Level 3 carries it with the members
+  (`SNAP_PROPS4_MEMBERS`), and level 2 goes at step 8, so no gate holds level 2 to it.
 - A missile whose Death reaches its mirror on the tic the mirror's ring was seeded spawns nothing
   from it, as a record that tic is a seed.
 - Only `AActor::Tick`'s pulse and stealth fade are anchored (`SNAPGRP_FADE`, 4b). An alpha a
@@ -3258,7 +3266,7 @@ Where whether the server's missile stops depends on what a client cannot know, a
 ### A9. A cosmetic copy's look is fixed when its event goes out
 
 A copy dressed by its flush, or by a held copy's release, enters by snapshot under the dress rule
-(§6); a script that dresses it later names it by tid, which networks it under the TID rule, so a
+(§6.3); a script that dresses it later names it by tid, which networks it under the TID rule, so a
 copy already sent is never dressed after (4b, Kaori, 2026-12-13).
 
 ### A10. `A_JumpIf*` branches come from records
@@ -3269,7 +3277,7 @@ record's jump brings the branch, late, as does a `{ }` block whose `A_Jump` sits
 call a mirror refuses, and an `A_Jump` frame or block whose expressions call an Actor method or
 read a pointer field (`FindInventory`, `Target`), which read the same, or `gametic` or
 `consoleplayer`, which a client counts its own; drawing them would need each input carried for
-the tic it is read (A1).
+the tic it is read (A1) (4b, Kaori, 2026-12-13; methods and globals 2026-12-14).
 
 ### A11. No synced draw under compat_oldrandom or in demos
 
@@ -3283,8 +3291,8 @@ A spawner frame's parameters, and a spawning `{ }` block's conditions, that call
 or read a pointer field, `gametic` or `consoleplayer` read the mirror's own: no inventory, the
 pointers the snapshot carries (A5), and the client's tic and player, so
 `A_SpawnItemEx(FindInventory("Key") ? "A" : "B")` spawns the mirror's pick. Carrying each
-input for the tic it is read is A10's cost again (A1); such a block's `A_Jump` never jumps on a
-mirror, the record bringing its branch (4b, Kaori, 2026-12-14).
+input for the tic it is read is A10's cost again (A1); such a block's `A_Jump` comes from the
+record, as A10's do (4b, Kaori, 2026-12-14).
 
 ### A13. A mirror more than 64 tics behind jumps
 
@@ -3298,12 +3306,14 @@ all land in it at once (4b, Kaori, 2026-12-14).
 
 ### A14. A mirror runs actions only at confirmed tics
 
-A mirror animates plain frames up to the window's 3 tics past the newest server tic told, but it
+A mirror animates plain frames up to the window's 4 tics past the newest server tic told, the
+newest snapshot's stamp less one, as the server's pump runs after its tic's increment, but it
 enters no frame whose action it runs (a spawner, a client mark, `A_ClientsideACSExecute`,
-`A_SprayDecal`, a synced `A_Jump`) on a later tic, nor on one a new record for it begins: it holds
-on the frame before until a snapshot reaching that tic with no record for it confirms the walk,
-since the server records whatever a mirror can't derive, then runs each held step at its own
-tic. So no jump is drawn and no branch's spawns, scripts or decals run for a state the server
+`A_SprayDecal`, a synced `A_Jump`, a setter of the user variables props carry) on a later tic,
+nor on one a new record for it begins: it holds on the frame before until a snapshot reaching
+that tic with no record for it confirms the walk, since the server records whatever a mirror
+can't derive, then runs each held step at its own tic, the tics held owed and never lost (A13).
+So no jump is drawn and no branch's spawns, scripts or decals run for a state the server
 left, a death or a jump a mirror would learn of a few tics after running past it; the cost is
 those frames' latency, the window at most (4b, Kaori, 2026-12-14).
 A record a mirror's walk reaches only through such a frame, as a branch's state a held
@@ -3316,6 +3326,9 @@ late (a bandwidth-held one, a mirror's first) was read as entered when it arrive
 hold ate a draw the server had run, a death chain's head ran late or not at all, and a new
 mirror skipped its actor's first tics. An on-time record pays nothing for it; a late one's
 narrow APPEAR goes wide, 2 bytes (c44d7, Kaori, 2026-12-14).
+A told set of user words counts the same way: it holds the server's writes through the tic before
+its snapshot's, so a setter the mirror ran on a later tic runs again over it, and one at or
+before that tic is the set's (4b, Kaori, 2026-12-17).
 
 ## Appendix B — known limits
 

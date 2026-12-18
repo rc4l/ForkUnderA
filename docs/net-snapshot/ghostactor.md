@@ -204,7 +204,7 @@ record's entry, and owes the tics it held (A14).
 The rotor skips a FAR mirror off its phase while it is under 2 tics or 2 frames since its last
 advance (`ComputeFarSkips`): the whole off tic at high rates, and every other frame where frames
 of two tics each hold the tic's parity, which would otherwise lock one phase out.
-The mirror clock runs on the client's tics, held from 1 behind the newest server tic told to 4 past
+The mirror clock runs on the client's tics, held from the newest server tic told (A14) to 4 past
 it (`ComputeMirrorClock`), so a mirror keeps the rate of a server whose game time dilates. A new
 mirror in the state the wire names takes the wire's remaining tics (`ComputeNewMirrorTics`), as a
 `+RANDOMIZE` missile's first state is cut short on the server. A record
