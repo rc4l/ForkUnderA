@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>View fog in ACS · FUA modding reference</title>
+<script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-root="../">
+<header class="topbar">
+  <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">FUA modding reference</span></a>
+  <div class="search">
+    <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <kbd>/</kbd>
+    <div class="results" id="results" role="listbox" hidden></div>
+  </div>
+  <button class="print-btn" aria-label="Print or save as PDF" title="Print or save as PDF"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+  <button class="theme-btn" aria-label="Toggle colour theme" title="Toggle colour theme"><svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+</header>
+<div class="layout">
+  <nav class="sidebar" aria-label="Pages"><div class="nav-group"><h2>Start</h2><ul><li><a href="../index.html">Overview</a></li></ul></div><div class="nav-group"><h2>ACS</h2><ul><li><a href="../acs/Actor_size_properties.html">Actor size properties in ACS</a></li><li><a href="../acs/Post-process_shaders.html">Post-process shaders in ACS</a></li><li><a href="../acs/View_fog.html" class="active" aria-current="page">View fog in ACS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../acs/Vectors.html">Vector math in ACS</a></li><li><a href="../acs/Function_references.html">Function references in ACS</a></li><li><a href="../acs/UZDoom_functions.html">UZDoom's ACS functions</a></li><li><a href="../acs/Q-Zandronum_functions.html">Q-Zandronum's ACS functions</a></li><li><a href="../acs/Intercept.html">Leading a moving target in ACS</a></li><li><a href="../acs/Actor_motion.html">Actor motion in ACS</a></li><li><a href="../acs/Actor_handles.html">Actor handles in ACS</a></li><li><a href="../acs/Actor_fields.html">Actor fields by name in ACS</a></li><li><a href="../acs/Player_fields.html">Player fields and handle checks in ACS</a></li><li><a href="../acs/Actor_data.html">Values stored on an actor in ACS</a></li><li><a href="../acs/Actor_queries.html">Finding actors in ACS</a></li><li><a href="../acs/Line_traces.html">Line traces in ACS</a></li><li><a href="../acs/Random_streams.html">Named random streams in ACS</a></li><li><a href="../acs/HudMessage_layers.html">HudMessage layers</a></li><li><a href="../acs/Hiding_HUD_parts.html">Hiding HUD parts</a></li><li><a href="../acs/Key_input.html">Key input in ACS</a></li><li><a href="../acs/User_cvars.html">User cvars read by actors</a></li><li><a href="../acs/Burrowing.html">Burrowing in ACS</a></li><li><a href="../acs/Sticking.html">Sticking in ACS</a></li></ul></div><div class="nav-group"><h2>DECORATE — psprite layers</h2><ul><li><a href="../decorate/Psprite_layers.html">Psprite layers</a></li><li><a href="../decorate/A_Overlay.html">A_Overlay</a></li><li><a href="../decorate/A_ClearOverlays.html">A_ClearOverlays</a></li><li><a href="../decorate/A_OverlayFlags.html">A_OverlayFlags</a></li><li><a href="../decorate/A_OverlayOffset.html">A_OverlayOffset</a></li><li><a href="../decorate/A_OverlayScale.html">A_OverlayScale</a></li><li><a href="../decorate/A_OverlayAlpha.html">A_OverlayAlpha</a></li><li><a href="../decorate/A_OverlayRenderStyle.html">A_OverlayRenderStyle</a></li><li><a href="../decorate/A_OverlayRotate.html">A_OverlayRotate</a></li><li><a href="../decorate/A_OverlayPivot.html">A_OverlayPivot</a></li><li><a href="../decorate/A_OverlayPivotAlign.html">A_OverlayPivotAlign</a></li><li><a href="../decorate/A_OverlayVertexOffset.html">A_OverlayVertexOffset</a></li><li><a href="../decorate/A_OverlayTranslation.html">A_OverlayTranslation</a></li><li><a href="../decorate/OverlayID.html">OverlayID</a></li></ul></div><div class="nav-group"><h2>DECORATE — ripping</h2><ul><li><a href="../decorate/Ripping.html">Ripping</a></li><li><a href="../decorate/RipperMaxDamage.html">RipperMaxDamage</a></li><li><a href="../decorate/RipperCount.html">RipperCount</a></li><li><a href="../decorate/RipperMaxCount.html">RipperMaxCount</a></li><li><a href="../decorate/RipperDamageFactor.html">RipperDamageFactor</a></li><li><a href="../decorate/RipperLevel.html">RipperLevel</a></li><li><a href="../decorate/RipLevelMin.html">RipLevelMin</a></li><li><a href="../decorate/RipLevelMax.html">RipLevelMax</a></li><li><a href="../decorate/RipSound.html">RipSound</a></li><li><a href="../decorate/NORIPSOUND.html">NORIPSOUND</a></li><li><a href="../decorate/RIPEXPLODEONLIMIT.html">RIPEXPLODEONLIMIT</a></li><li><a href="../decorate/RIPPERNOPAIN.html">RIPPERNOPAIN</a></li><li><a href="../decorate/RIPSOUNDNORESTART.html">RIPSOUNDNORESTART</a></li><li><a href="../decorate/USERIPSTATE.html">USERIPSTATE</a></li><li><a href="../decorate/Rip.html">Rip</a></li><li><a href="../decorate/A_SetRipperLevel.html">A_SetRipperLevel</a></li><li><a href="../decorate/A_SetRipMin.html">A_SetRipMin</a></li><li><a href="../decorate/A_SetRipMax.html">A_SetRipMax</a></li><li><a href="../decorate/A_ResetRipCounters.html">A_ResetRipCounters</a></li></ul></div><div class="nav-group"><h2>DECORATE — burrowing</h2><ul><li><a href="../decorate/Burrowing.html">Burrowing</a></li><li><a href="../decorate/BurrowDistance.html">BurrowDistance</a></li><li><a href="../decorate/BurrowEnterTime.html">BurrowEnterTime</a></li><li><a href="../decorate/BurrowExitTime.html">BurrowExitTime</a></li><li><a href="../decorate/BurrowCount.html">BurrowCount</a></li><li><a href="../decorate/CANBURROW.html">CANBURROW</a></li><li><a href="../decorate/BURROWDEADENDS.html">BURROWDEADENDS</a></li><li><a href="../decorate/BURROWGRAVITY.html">BURROWGRAVITY</a></li><li><a href="../decorate/BOUNCEBEFOREBURROW.html">BOUNCEBEFOREBURROW</a></li><li><a href="../decorate/Burrow.html">Burrow</a></li></ul></div><div class="nav-group"><h2>DECORATE — sticking</h2><ul><li><a href="../decorate/Sticking.html">Sticking</a></li><li><a href="../decorate/STICKY.html">STICKY</a></li><li><a href="../decorate/STICKENEMIESONLY.html">STICKENEMIESONLY</a></li><li><a href="../decorate/STICKFOLLOWANGLE.html">STICKFOLLOWANGLE</a></li><li><a href="../decorate/STICKPASTDEATH.html">STICKPASTDEATH</a></li><li><a href="../decorate/STICKFACESURFACE.html">STICKFACESURFACE</a></li><li><a href="../decorate/STICKPROOF.html">STICKPROOF</a></li><li><a href="../decorate/StickHostAlpha.html">StickHostAlpha</a></li><li><a href="../decorate/Stick.html">Stick</a></li><li><a href="../decorate/A_fua_Stick.html">A_fua_Stick</a></li><li><a href="../decorate/A_fua_Unstick.html">A_fua_Unstick</a></li></ul></div><div class="nav-group"><h2>DECORATE — effects</h2><ul><li><a href="../decorate/FUA_EFFECT.html">FUA_EFFECT</a></li><li><a href="../decorate/A_ClientsideACSExecute.html">A_ClientsideACSExecute</a></li></ul></div><div class="nav-group"><h2>DECORATE — actor properties</h2><ul><li><a href="../decorate/Attack_hitbox.html">Attack hitbox</a></li><li><a href="../decorate/HitRadius.html">HitRadius</a></li><li><a href="../decorate/HitHeight.html">HitHeight</a></li><li><a href="../decorate/fua_HitSides.html">fua_HitSides</a></li><li><a href="../decorate/Property_constants.html">Constants in integer properties</a></li></ul></div><div class="nav-group"><h2>DECORATE — runtime size</h2><ul><li><a href="../decorate/A_SetSize.html">A_SetSize</a></li><li><a href="../decorate/A_SetHitSize.html">A_SetHitSize</a></li></ul></div><div class="nav-group"><h2>DECORATE — state jumps</h2><ul><li><a href="../decorate/A_JumpIfInput.html">A_JumpIfInput</a></li></ul></div><div class="nav-group"><h2>DECORATE — UZDoom's features</h2><ul><li><a href="../decorate/UZDoom_features.html">UZDoom's DECORATE features</a></li><li><a href="../decorate/ThruBits.html">ThruBits</a></li><li><a href="../decorate/Render_flags.html">Render flags</a></li><li><a href="../decorate/MBF21_in_DECORATE.html">MBF21 in DECORATE</a></li><li><a href="../decorate/RejumpDelay.html">RejumpDelay</a></li></ul></div><div class="nav-group"><h2>GLDEFS</h2><ul><li><a href="../gldefs/Texture_shaders.html">Texture shaders in GLDEFS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../gldefs/Post-process_shaders.html">Post-process shaders in GLDEFS</a></li></ul></div><div class="nav-group"><h2>Lumps</h2><ul><li><a href="../lumps/MAPINFO.html">MAPINFO</a></li><li><a href="../lumps/TRNSLATE.html">TRNSLATE</a></li><li><a href="../lumps/UZDoom_lump_keywords.html">UZDoom's lump keywords</a></li></ul></div><div class="nav-group"><h2>Models</h2><ul><li><a href="../models/Models.html">Models</a></li><li><a href="../models/FUAMODEL.html">FUAMODEL</a></li></ul></div><div class="nav-group"><h2>Mapsets</h2><ul><li><a href="../boom-mapsets.html">Boom and MBF mapsets</a></li><li><a href="../MBF21.html">MBF21</a></li></ul></div></nav>
+  <div class="scrim"></div>
+  <main class="content">
+<article class="doc">
+<h1 id="view-fog-in-acs">View fog in ACS</h1>
+<pre><code class="language-c">bool fua_SetViewFog(int rgb, fixed start, fixed end [, int fadeTics [, bool activatorOnly [, int fadeStyle]]])
+bool fua_SetViewFogChurn(fixed amplitude, fixed scale, fixed speed [, bool activatorOnly])
+bool fua_SetViewFogMode(fixed vscale, int centre, int centreTid, int curve [, bool activatorOnly])
+bool fua_ClearViewFog([int fadeTics [, bool activatorOnly [, int fadeStyle]]])
+</code></pre>
+<h2 id="availability">Availability</h2>
+<blockquote>
+<p><strong>FUA only, experimental.</strong> The functions, their arguments and how the fog looks may still change.</p>
+<p>The fog draws on Vulkan, OpenGL, Direct3D 12 and Direct3D 11.</p>
+</blockquote>
+<p>zt-bcc's <code>zcommon.bcs</code> declares them and their constants: <code>#import &quot;zcommon.bcs&quot;</code> is all a library
+needs. With ACC, <code>#include &quot;fua.acs&quot;</code> in place of <code>zcommon.acs</code>
+(<a href="../index.html#compiling-acs-zt-bcc-or-acc">Compiling ACS</a>); the examples below compile with either.</p>
+<h2 id="usage">Usage</h2>
+<p>A view fog hides the world in a colour, thickening from <code>start</code> to <code>end</code> map units away. Past <code>end</code>,
+everything is the fog's colour. Unlike sector fog, it follows the player rather than the map: fog for
+a nightmare sequence, a dust storm, or one player's blinded screen.</p>
+<ul>
+<li><strong>For everyone, or only the activator.</strong> These follow the same rules as
+<a href="Post-process_shaders.html#usage">post-process shaders</a>.
+<ul>
+<li>With <code>activatorOnly</code> false (the default), the change is everyone's.</li>
+<li>With it true, the change is the activator's own, and only that player sees it.</li>
+<li>A player's own fog wins over everyone's while it lasts.</li>
+<li>A monster has no screen, so an activator-only call it activates is refused.</li>
+</ul>
+</li>
+<li><strong>Fading.</strong> With <code>fadeTics</code> above 0, <code>fua_SetViewFog</code> eases its colour, start and end from what
+is drawn to what was asked, and <code>fua_ClearViewFog</code> fades the fog out, then turns it off. Each machine
+times its own fade, so nothing more is sent while it runs. <code>fadeStyle</code> picks how a fade from or to no
+fog looks:
+<ul>
+<li><code>FUA_FOG_FADE_ROLL</code> (the default): the fog rolls in from far away, eased so that it is seen coming
+from the first tic, and a clear rolls it back out, so the near world clears first.</li>
+<li><code>FUA_FOG_FADE_THIN</code>: the fog stays where it is asked and thickens evenly from nothing, and a clear
+thins it evenly everywhere at once.</li>
+</ul>
+Between two fogs, both styles ease the colour, start and end from one to the other.</li>
+<li><strong>Shape first.</strong> <code>fua_SetViewFogMode</code> and <code>fua_SetViewFogChurn</code> change a standing fog at once.
+Called before <code>fua_SetViewFog</code>, they shape the fog it brings. The vertical scale is the exception: it
+waits for the next <code>fua_SetViewFog</code> and fades in with it.</li>
+<li><strong>Until it is cleared, the level ends, or the round.</strong> A cleared fog forgets its mode and churn.
+Every level starts with no fog, and so does every round in a game mode that resets the map. Dying does
+not clear it. A savegame keeps it.</li>
+<li><strong>Returns</strong> true when the fog now stands as asked, whether or not it changed. It returns false when
+the call was refused:
+<ul>
+<li>too few arguments;</li>
+<li><code>end</code> below <code>start</code>;</li>
+<li>a negative <code>vscale</code>, <code>amplitude</code> or fade;</li>
+<li>an unknown fade style;</li>
+<li>a <code>scale</code> of 0 or less;</li>
+<li>an unknown centre or curve;</li>
+<li>an activator-only call with no player to apply it to.</li>
+</ul>
+</li>
+</ul>
+<p>What it covers: walls, flats, 3D floors, sprites, models, particles, decals, horizons, mirrors and
+portals. The sky and skyboxes count as farther than anything, so a fog hides them fully. The
+fullbright parts are covered too.</p>
+<p>What it leaves alone: the HUD, the weapon, everything drawn in 2D, a camera texture's picture, a
+mirror's glassy sheen, and post-process shaders (which run after it).</p>
+<h2 id="how-it-blends">How it blends</h2>
+<p>Once the fog is whole, nothing behind it shows through, whatever a piece's render style:</p>
+<ul>
+<li>Normal and translucent pieces mix toward the fog colour, in linear light as real fog does, so a
+half-fogged surface looks half covered rather than darkened or washed out.</li>
+<li>Additive, subtractive and multiplying pieces fade away, so a glowing projectile far off adds
+nothing to the fog.</li>
+<li>Fuzz fades to nothing.</li>
+<li>A piece's own shader or <code>fua_Material</code> runs first, and the fog covers what it drew.</li>
+</ul>
+<p>Pieces are fogged by their own distance, so a near sprite stays clear in front of a fogged wall.</p>
+<h2 id="parameters">Parameters</h2>
+<ul>
+<li><code>rgb</code>: the colour, as <code>0xRRGGBB</code>.</li>
+<li><code>start</code>, <code>end</code>: where the fog begins and where it is whole, in map units from the centre.</li>
+<li><code>fadeTics</code>: tics to fade in or out; 0 (the default) at once.</li>
+<li><code>activatorOnly</code>: true for the activator's own fog. Default false.</li>
+<li><code>fadeStyle</code>: <code>FUA_FOG_FADE_ROLL</code> or <code>FUA_FOG_FADE_THIN</code>, as described under Fading. Default
+<code>FUA_FOG_FADE_ROLL</code>.</li>
+<li><code>vscale</code>: how much height counts. Height differences are multiplied by it, so 0 ignores height
+(a fog wall all the way up) and 2 makes a climb or drop fog twice as fast. Default 1.0.</li>
+<li><code>centre</code>: what the distance is measured from. Default <code>FUA_FOG_VIEW</code>.
+<ul>
+<li><code>FUA_FOG_VIEW</code>: the camera, whatever it is.</li>
+<li><code>FUA_FOG_PLAYER</code>: the player's body at eye height, even when the view is a chase camera or a
+camera actor.</li>
+<li><code>FUA_FOG_ACTOR</code>: half way up the first actor with tid <code>centreTid</code>. If no such actor exists, it falls
+back to the player, and the console says so once.</li>
+</ul>
+</li>
+<li><code>centreTid</code>: the actor for <code>FUA_FOG_ACTOR</code>; ignored otherwise.</li>
+<li><code>curve</code>: how the fog thickens from <code>start</code> to <code>end</code>. Default <code>FUA_FOG_SMOOTH</code>.
+<ul>
+<li><code>FUA_FOG_SMOOTH</code>: eased at both ends.</li>
+<li><code>FUA_FOG_LINEAR</code>: evenly.</li>
+<li><code>FUA_FOG_EXP</code>: fast at first, then slower, like real fog. It is whole at <code>end</code>, with no step there.</li>
+</ul>
+</li>
+<li><code>amplitude</code>: churn, in map units the fog's edge moves in and out by; 0 (the default) turns it off.</li>
+<li><code>scale</code>: the size of churn's swirls in map units. Default 64.0.</li>
+<li><code>speed</code>: how fast churn swirls, in swirls per second; 0 (the default) holds it still.</li>
+</ul>
+<p>The same fog, <code>0x8090A0</code> from 0 to 1024 units, in each curve, and smooth with churn of
+amplitude 192 and scale 96:</p>
+<div class="pictures">
+<figure><img src="images/view-fog-smooth.png" alt="A corridor in FUA_FOG_SMOOTH fog" width="480" height="270" loading="lazy"><figcaption><code>FUA_FOG_SMOOTH</code></figcaption></figure>
+<figure><img src="images/view-fog-linear.png" alt="A corridor in FUA_FOG_LINEAR fog" width="480" height="270" loading="lazy"><figcaption><code>FUA_FOG_LINEAR</code></figcaption></figure>
+<figure><img src="images/view-fog-exp.png" alt="A corridor in FUA_FOG_EXP fog" width="480" height="270" loading="lazy"><figcaption><code>FUA_FOG_EXP</code></figcaption></figure>
+<figure><img src="images/view-fog-churn.png" alt="A corridor in smooth fog with churn" width="480" height="270" loading="lazy"><figcaption>Churn</figcaption></figure>
+</div>
+<h2 id="online">Online</h2>
+<p>A server sends each change, once, to the clients it reaches: all of them, or the activator's alone.
+A player joining later gets everyone's fog and their own, mid-fade if one is running, and never another
+player's. A call that changes nothing, such as the same fog set every tic, sends nothing.</p>
+<p>A <code>CLIENTSIDE</code> script's fog stays on its own machine.</p>
+<h2 id="console">Console</h2>
+<p>Developer builds have <code>fua_viewfog</code>, which prints everyone's fog, your own and which one is drawn.
+They also have <code>fua_viewfog_set &lt;rgb&gt; &lt;start&gt; &lt;end&gt; [fadeTics [fadeStyle]]</code> and <code>fua_viewfog_clear [fadeTics [fadeStyle]]</code>,
+which change everyone's fog to try settings out.</p>
+<h2 id="examples">Examples</h2>
+<p>A sandstorm for everyone, rolling in over two seconds, swirling and hugging the ground:</p>
+<pre><code class="language-c">script &quot;Sandstorm&quot; (void)
+{
+	fua_SetViewFogMode(0.5, FUA_FOG_VIEW, 0, FUA_FOG_EXP);
+	fua_SetViewFogChurn(48.0, 96.0, 0.5);
+	fua_SetViewFog(0xC8A060, 64.0, 768.0, 2 * 35);
+}
+
+script &quot;SandstormEnds&quot; (void)
+{
+	fua_ClearViewFog(3 * 35);
+}
+</code></pre>
+<p>A blinding hit that closes in on its player alone, then thins away evenly:</p>
+<pre><code class="language-c">script &quot;Blinded&quot; (void)
+{
+	fua_SetViewFog(0x000000, 0.0, 96.0, 10, true);
+	Delay(5 * 35);
+	fua_ClearViewFog(2 * 35, true, FUA_FOG_FADE_THIN);
+}
+</code></pre>
+<p>Fog that lifts only around a spirit (tid 12), so players see clearly only near it:</p>
+<pre><code class="language-c">script &quot;Haunted&quot; (void)
+{
+	fua_SetViewFogMode(1.0, FUA_FOG_ACTOR, 12, FUA_FOG_SMOOTH);
+	fua_SetViewFog(0x203040, 128.0, 512.0, 35);
+}
+</code></pre>
+<h2 id="implementation-notes">Implementation notes</h2>
+<p><a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/features/view-fog/README.md"><code>features/view-fog</code></a>.</p>
+</article>
+    <nav class="pager" aria-label="Pages"><a class="pn prev" href="../acs/Post-process_shaders.html"><span>Previous</span>Post-process shaders in ACS</a><a class="pn next" href="../gldefs/Actor_materials.html"><span>Next</span>Actor materials</a></nav>
+    <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/acs/View_fog.html">Page source</a></footer>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l2"><a href="#how-it-blends">How it blends</a></li><li class="l2"><a href="#parameters">Parameters</a></li><li class="l2"><a href="#online">Online</a></li><li class="l2"><a href="#console">Console</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
+</div>
+<script src="../assets/search.js"></script>
+<script src="../assets/app.js"></script>
+</body>
+</html>

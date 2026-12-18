@@ -1621,6 +1621,8 @@ add_executable( zdoom WIN32
 	features/postprocess/postprocess.cpp
 	features/bspgrid/bspgrid.cpp
 	features/acs-shaders/acsshaders.cpp
+	features/view-fog/viewfog.cpp
+	features/view-fog/viewfog_frame.cpp
 	features/actormaterials/actormaterials.cpp
 	features/acsvec/acsvec.cpp
 	features/acs-funcrefs/acsfuncrefs.cpp

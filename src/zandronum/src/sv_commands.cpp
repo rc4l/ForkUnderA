@@ -106,6 +106,7 @@
 #include "features/burrow/burrow.h"   // [MGOOOOOO] the burrow properties SetThingProperty carries
 #include "features/sticky/sticky.h"   // [MGOOOOOO] FuaThingStick's WireStick, and StickHostAlpha on SetThingProperty
 #include "features/attach-light/computation/attachlight_compute.h"	// [Doruk-Aksoy] FuaThingUserLight's UserLight
+#include "features/view-fog/computation/viewfog_compute.h"	// [Doruk-Aksoy] FuaSetViewFog's FogWire
 
 CVAR (Bool, sv_showwarnings, false, CVAR_GLOBALCONFIG|CVAR_ARCHIVE)
 
@@ -760,6 +761,30 @@ void SERVERCOMMANDS_FuaSetShaderEnabled( const char *shader, bool own, bool enab
 	command.SetEnabled( enabled );
 	command.SetDuration( remainingTics );
 	command.SetElapsed( elapsedTics );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+//
+// [Doruk-Aksoy] features/view-fog: a whole view fog, to every client or, with SVCF_ONLYTHISCLIENT, one.
+void SERVERCOMMANDS_FuaSetViewFog( bool own, const zx::viewfog::FogWire &wire, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	ServerCommands::FuaSetViewFog command;
+	command.SetOwn( own );
+	command.SetState( wire.state );
+	command.SetRgb( (int)wire.rgb );
+	command.SetStart( wire.start );
+	command.SetEnd( wire.end );
+	command.SetToVscale( wire.toVscale );
+	command.SetFadeLeft( wire.fadeLeft );
+	command.SetFade( wire.fade );
+	command.SetVscale( wire.shape.vscale );
+	command.SetCentre( wire.shape.centre );
+	command.SetTid( wire.shape.tid );
+	command.SetCurve( wire.shape.curve );
+	command.SetAmplitude( wire.shape.amplitude );
+	command.SetScale( wire.shape.scale );
+	command.SetSpeed( wire.shape.speed );
 	command.sendCommandToClients( ulPlayerExtra, flags );
 }
 

@@ -21,7 +21,19 @@ unsigned ComputePieceTexFlags(const PieceTexInputs &in)
 	if (in.additive && !in.level) f |= kTexFlagAdditive;
 	f |= ((unsigned)in.fuzz & kTexFlagFuzzMask) << kTexFlagFuzzShift;
 	f |= ((unsigned)in.cullFace & kTexFlagCullMask) << kTexFlagCullShift;
+	// [Doruk-Aksoy] 1 fades, 2 turns white, 3 fades a fuzz (zx::viewfog::BlendStyle), each in the bits its kind of piece has free; a level surface is only ever 0 or 1.
+	if (in.fogStyle == 1) f |= in.level ? kTexFlagFogHigh : kTexFlagFogFade;
+	else if (!in.level && in.fogStyle == 2) f |= kTexFlagFogHigh;
+	else if (!in.level && in.fogStyle == 3) f |= kTexFlagFogFade | kTexFlagFogHigh;
 	return f;
+}
+
+int ComputeTexFlagsFogStyle(unsigned flags)
+{
+	const bool high = (flags & kTexFlagFogHigh) != 0;
+	if ((flags & kTexFlagLevel) != 0) return high ? 1 : 0;
+	const bool fade = (flags & kTexFlagFogFade) != 0;
+	return high ? (fade ? 3 : 2) : (fade ? 1 : 0);
 }
 
 }} // namespace zx::hwrender
