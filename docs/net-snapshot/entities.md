@@ -93,7 +93,7 @@ Each sink and lookup is an installer hook that returns the one it replaces:
 - `SetPSpriteSink`, `SetPropsSink`, `SetDetourSink`, `SetAnimatesLookup`, `SetLawGravity` (the
   server's gravity law, `LawAt`), `SetRiddenLookup` (whether something rides a net id's actor):
   installed by `ghostactor.cpp`. A `SNAPEV_DETOUR` reaches its sink only for a mirror running the
-  state machine, as a branch does.
+  state machine, as a branch does, dated a tic before its stamp (`ComputeDetourTic`) as a props set is.
 - `csnap_replay.cpp` clears the sinks for a replay, installs its own animates lookup, and installs
   the law only on a map whose checksum matches the loaded level's; `fuzz.cpp` clears them all,
   keeping the mover sink in its "sinks" mode. Both put back what they replaced.

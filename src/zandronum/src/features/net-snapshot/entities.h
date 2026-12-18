@@ -421,8 +421,8 @@ typedef void (*ClentPropsFn)(unsigned int id, const SnapProps & props, const Sna
 // [Kaori-Chani] `ageTics` is how far the newest frame is past the one the record came in.
 typedef void (*ClentPSpriteFn)(unsigned int id, const SnapPSpriteState & st, unsigned int ageTics);
 
-// [Doruk-Aksoy] A zero-tic detour for the mirror: the state its server copy entered, and the server tic.
-typedef void (*ClentDetourFn)(unsigned int id, WORD qstate, WORD tic);
+// [Doruk-Aksoy] A zero-tic detour for the mirror: the state its server copy entered, and the server tic it ran on.
+typedef void (*ClentDetourFn)(unsigned int id, WORD qstate, int tic);
 
 namespace zx { namespace netsnapshot {
 

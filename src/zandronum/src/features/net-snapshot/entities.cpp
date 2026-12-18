@@ -28,6 +28,7 @@
 #include "features/net-snapshot/computation/ownfire_compute.h"
 #include "features/net-snapshot/computation/follow_compute.h"	// [Kaori-Chani] ComputeMirrorHidden
 #include "features/net-snapshot/computation/census_compute.h"
+#include "features/net-snapshot/computation/detour_compute.h"	// [Doruk-Aksoy] ComputeDetourTic
 #include "features/net-snapshot/entities.h"
 #include "features/net-snapshot/capture.h"	// NowMS, the clock the arrival is on
 #include "features/net-snapshot/record.h"
@@ -1635,7 +1636,8 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 		if ((ReadDetour(pPayload, payloadBytes, evTic, qstate) == false) || (g_detourSink == NULL)
 			|| ((g_animates != NULL) && (g_animates(id) == false)))
 			return;
-		g_detourSink(id, qstate, evTic);
+		// [Doruk-Aksoy] Dated at the tic its server copy ran it, as a props set is.
+		g_detourSink(id, qstate, ComputeDetourTic((int)g_newestGameTic, evTic));
 		return;
 	}
 

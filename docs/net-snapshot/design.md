@@ -2777,9 +2777,11 @@ at level 3 the legacy `ThingActivate` that told a client is suppressed: the Acti
 client. The server notes a `SetState` from outside the actor's own tick into a zero-tic chain that
 runs a mirror's actions, and sends it as `SNAPEV_DETOUR` (tic and entered state, self-describing,
 so no version moved); the mirror goes through the same `SetState` with its spawners alone. A detour
-that lands somewhere new also goes out as a branch, which names only the landed state: the detour
-runs on arrival and pushes its chain into the mirror's ring, so the branch's record reads the landed
-state as a resync and does not run it again.
+that lands somewhere new also goes out as a branch, which names only the landed state. The detour is
+dated as a props set is, a tic before its stamp (`ComputeDetourTic`): the mirror runs it on that tic,
+its spawners once each for it (`ms_RunsOnce`), where its recorded path had it then or stepped back by
+the tics its clock has passed (`ComputeDetourOwed`), and pushes its chain into the ring on that tic,
+so a late copy runs nothing twice and the branch's record reads the landed state as a resync.
 
 ### 9.3 Open
 

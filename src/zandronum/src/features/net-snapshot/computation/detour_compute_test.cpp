@@ -77,3 +77,21 @@ TEST(SnapshotDetour, AMirrorRunsADetourOnceThoughCopiesArrive)
 	EXPECT_TRUE(ComputeDetourApplies(120, true, 100));
 	EXPECT_FALSE(ComputeDetourApplies(120, true, 120));
 }
+
+// [Doruk-Aksoy] A detour stamped G ran on G-1, the stamp widened across the 16-bit wrap either way.
+TEST(SnapshotDetour, ADetourIsDatedATicBeforeItsStamp)
+{
+	EXPECT_EQ(ComputeDetourTic(120, 120), 119);
+	EXPECT_EQ(ComputeDetourTic(120, 117), 116) << "an event resent from an older snapshot";
+	EXPECT_EQ(ComputeDetourTic(65540, 2), 65537) << "past the 16-bit wrap";
+	EXPECT_EQ(ComputeDetourTic(65534, 65535), 65534) << "a stamp a tic ahead of the newest";
+}
+
+// [Doruk-Aksoy] A mirror whose clock passed the detour's tic owes the run that many tics, capped, and none when behind it.
+TEST(SnapshotDetour, ALateDetourIsOwedTheTicsTheClockPassedIt)
+{
+	EXPECT_EQ(ComputeDetourOwed(122, 119, 8), 3u);
+	EXPECT_EQ(ComputeDetourOwed(119, 119, 8), 0u);
+	EXPECT_EQ(ComputeDetourOwed(117, 119, 8), 0u) << "a clock behind the detour";
+	EXPECT_EQ(ComputeDetourOwed(200, 119, 8), 8u) << "capped";
+}

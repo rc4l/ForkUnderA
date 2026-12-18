@@ -286,6 +286,10 @@ The detour's decisions (`computation/detour_compute.h`):
 - `ComputeDetourSends`: whether a client is sent a noted detour: the entity held and within the
   cull, branched or not.
 - `ComputeDetourApplies`: whether a mirror runs a detour event, not a copy of the last it ran.
+- `ComputeDetourTic`: the server tic a detour ran on, a tic before its 16-bit stamp widened against
+  the newest tic, as a snapshot stamped G holds the server's actions through G-1.
+- `ComputeDetourOwed`: the tics a mirror's clock stands past a detour's, which its run is owed,
+  capped at `MS_MAXOWED`.
 - `StraightReset`: clears the straightness tracker.
 - `PSpriteCapture`, `PlayerReservedId`, `LocalCapture`: the psprite capture, a player's reserved id,
   and one client's local block (`SNAPLOCAL_CAP_OK` or the refusal: `SNAPLOCAL_CAP_NOPAWN`,

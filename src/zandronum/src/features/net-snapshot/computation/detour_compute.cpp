@@ -25,3 +25,16 @@ bool zx::netsnapshot::ComputeDetourApplies(int evTic, bool bRanOne, int lastRanT
 {
 	return (bRanOne == false) || (evTic != lastRanTic);
 }
+
+int zx::netsnapshot::ComputeDetourTic(int newestGameTic, unsigned short stamp)
+{
+	return newestGameTic - (int)(short)(unsigned short)((unsigned short)newestGameTic - stamp) - 1;
+}
+
+unsigned int zx::netsnapshot::ComputeDetourOwed(int clockTic, int detourTic, unsigned int maxOwed)
+{
+	if (clockTic <= detourTic)
+		return 0;
+	const unsigned int owed = (unsigned int)(clockTic - detourTic);
+	return (owed < maxOwed) ? owed : maxOwed;
+}
