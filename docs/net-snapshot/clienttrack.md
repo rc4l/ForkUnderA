@@ -213,7 +213,13 @@ Report readings, per frame or per window (each feeds a `[snap]` line):
 - `ServerPSpriteStats`, `ServerLocalStats`, `ServerMoverStats`, `TargetStats`, `OwnEnterStats`,
   `WireCensus`: per-stream counts and the encoding census.
 - `PropWalkStats`: property sets sent from a slot, and the walks a client's byte budget cut
-  short, both on the properties line.
+  short, both on the properties line. A set is written with its user-variable words read from the
+  actor then, into a buffer sized for them, and a record past `SnapEmitRec`'s bytes keeps them in
+  the frame's own wide buffer; a set past what the frame has left waits in its place, unless it is
+  the frame's first, which no frame would hold. A set whose actor went before its words were read
+  goes unsent, as one without them would put the mirror's back at the class's. `UserWordStats`
+  gives the sets sent with words, the bytes the words took, the most one carried, the sets sent
+  past the budget and those left unsent so, for the `[snap] user words` line.
 - `PendingFrames`, `BelievedCount`, `LastAckedSeq`, `AggregateHealth`, `GetCensus`,
   `ResetWindowStats`: client health and the visibility census.
 - `ReferenceCheckStats`: the reference check's ids in flight, ids at rest and psprites, and those

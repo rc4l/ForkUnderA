@@ -205,6 +205,8 @@ static void fuzz_Event(BYTE type, const BYTE* p, unsigned int n, unsigned int ve
 			{ ReadPSprite(q, o); });
 		return;
 	case SNAPEV_BRANCH:
+	case SNAPEV_BRANCHAGED:
+	case SNAPEV_BRANCHHEAD:
 		++g_reach[R_BRANCH];
 		fuzz_Read<FuzzEvent>("branch", p, n, [&](const BYTE* q, FuzzEvent& o)
 			{ o.tic = ReadEvent(q, g_frame, type, o.e); });
@@ -255,14 +257,14 @@ static void fuzz_Walk(const BYTE* pData, unsigned int size, unsigned int version
 			continue;
 		}
 
-		WORD fullMask = 0;
+		DWORD fullMask = 0;
 		const int extBytes = ReadRecordMask(rawMask, pData + off, size - off, version, fullMask);
 		if (extBytes < 0)
 			return;
 		if ((unsigned int)extBytes > size - off)
 			fuzz_Finding("mask-length", "ReadRecordMask granted more than remains");
 		off += (unsigned int)extBytes;
-		const WORD mask = (WORD)(fullMask & SNAPGRP_GROUPMASK);
+		const DWORD mask = fullMask & SNAPGRP_GROUPMASK;
 		if (mask == 0)
 		{
 			++g_reach[R_LEAVE];
@@ -290,6 +292,19 @@ static void fuzz_Walk(const BYTE* pData, unsigned int size, unsigned int version
 				off += SNAP_ENTER_VELFRAC_BYTES;
 				++g_reach[R_VELFRAC];
 			}
+			if (fullMask & SNAPGRP_SPAWNAGE)
+			{
+				if (off + SNAP_ENTER_SPAWNAGE_BYTES > size)
+					return;
+				off += SNAP_ENTER_SPAWNAGE_BYTES;
+			}
+		}
+		// [Kaori-Chani] A head, which ApplyDelta refuses off an APPEAR (v45).
+		if (fullMask & SNAPGRP_HEAD)
+		{
+			if (((mask & SNAPGRP_APPEAR) == 0) || (off + SNAP_RECORD_HEAD_BYTES > size))
+				return;
+			off += SNAP_RECORD_HEAD_BYTES;
 		}
 		unsigned int need = 0;
 		if (!GroupBytesRead(g_frame, mask, pData + off, size - off, need))

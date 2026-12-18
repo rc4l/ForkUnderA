@@ -36,6 +36,95 @@ bool zx::netsnapshot::ComputeMsRecordSeeded(bool seed, bool fresh, bool seededTh
 	return seed && ((fresh == false) || seededThisTic);
 }
 
+int zx::netsnapshot::ComputeMsCatchUpTics(int clockTic, int entryTic)
+{
+	const int gap = entryTic - 1 - clockTic;
+	return ((gap > 0) && (gap <= SNAP_MS_CATCHUP)) ? gap : 0;
+}
+
+bool zx::netsnapshot::ComputeMsDrawsHeld(int clockTic, int entryTic, bool bLands)
+{
+	return (clockTic == entryTic - 1) && bLands;
+}
+
+bool zx::netsnapshot::ComputeMsStepHeld(bool bHold, int stepTic, int confirmed)
+{
+	return bHold && (stepTic > confirmed);
+}
+
+int zx::netsnapshot::ComputeMsWalkConfirmed(int entryTic, int headTic, bool bChain)
+{
+	return (bChain ? headTic : entryTic) - 1;
+}
+
+int zx::netsnapshot::ComputeMsDepartureTic(int entryTic, int chainTics)
+{
+	return entryTic - ((chainTics > 0) ? chainTics : 0);
+}
+
+int zx::netsnapshot::ComputeMsElsewhereTic(const bool* bElsewhere, const int* gameTics,
+	unsigned int count)
+{
+	for (unsigned int k = 0; k < count; ++k)
+	{
+		if (bElsewhere[k])
+			return gameTics[k];
+	}
+	return SNAP_MS_NORUN;
+}
+
+int zx::netsnapshot::ComputeMsDepartureCut(int departure, int floorTic, int headTics)
+{
+	if ((floorTic <= departure) || (headTics <= 1))
+		return 0;
+	const int cut = floorTic - departure;
+	return (cut < headTics) ? cut : headTics - 1;
+}
+
+int zx::netsnapshot::ComputeMsToldFloor(int floorTic, bool bTold, int toldTic)
+{
+	return bTold ? toldTic : floorTic;
+}
+
+int zx::netsnapshot::ComputeMsSpawnReplay(bool fresh, int spawnAgeTics, int frameTics)
+{
+	const int replay = spawnAgeTics - frameTics;
+	return (fresh && (replay > 0) && (replay <= SNAP_MS_CATCHUP)) ? replay : 0;
+}
+
+bool zx::netsnapshot::ComputeMsReplayPlaced(bool bMissile, bool bMoving)
+{
+	return bMissile && bMoving;
+}
+
+bool zx::netsnapshot::ComputeMsSeedRuns(bool fresh, bool seededThisTic, int ageTics,
+	bool bSpawnLands)
+{
+	return fresh && seededThisTic && (ageTics >= 0) && (ageTics <= SNAP_MS_SLACK)
+		&& (bSpawnLands == false);
+}
+
+bool zx::netsnapshot::ComputeMsSameRun(int clock, int recClock, int longest, int lap)
+{
+	if (longest < 0)
+		return true;
+	const int apart = (clock > recClock) ? clock - recClock : recClock - clock;
+	return (apart <= longest + SNAP_MS_SLACK) && ((lap <= 0) || (apart < lap));
+}
+
+int zx::netsnapshot::ComputeMsBehindTicsLeft(bool bJumps, int ticsLeft)
+{
+	return bJumps ? ticsLeft : 0;
+}
+
+int zx::netsnapshot::ComputeMsRunSlack(int shortest)
+{
+	if (shortest < 0)
+		return SNAP_MS_SLACK;
+	const int under = (shortest > 0) ? shortest - 1 : 0;
+	return (under < SNAP_MS_SLACK) ? under : SNAP_MS_SLACK;
+}
+
 SnapMsEntryStep zx::netsnapshot::ComputeMsEntryStep(bool named, int tics, int ticRange, int step)
 {
 	if (named)
@@ -71,4 +160,79 @@ unsigned int zx::netsnapshot::ComputeShadowBucket(int gapTics)
 	const int gapMS = (int)((double)gapTics * 28.57);
 	return (gapMS < 100) ? 0 : (gapMS < 250) ? 1
 		: (gapMS < 500) ? 2 : (gapMS < 1000) ? 3 : 4;
+}
+
+int zx::netsnapshot::ComputeWalkTics(int tics, bool bFastState, bool bSlowState, bool bFast,
+	bool bSlow)
+{
+	if (bFast && bFastState)
+		return tics - (tics >> 1);
+	if (bSlow && bSlowState)
+		return tics << 1;
+	return tics;
+}
+
+int zx::netsnapshot::ComputeAnimCatchUp(int sinceTics, int framesSince, int frameTics)
+{
+	const int frames = (framesSince < 1) ? 1
+		: ((framesSince > SNAP_ANIM_CAP_FRAMES) ? SNAP_ANIM_CAP_FRAMES : framesSince);
+	const int perFrame = SNAP_ANIM_CAP_TICS * frames;
+	const int cap = (frameTics > perFrame) ? frameTics : perFrame;
+	return (sinceTics > cap) ? cap : sinceTics;
+}
+
+bool zx::netsnapshot::ComputeFarSkips(bool bOffPhase, int sinceTics, int framesSince)
+{
+	return bOffPhase && ((sinceTics < 2) || (framesSince < 2));
+}
+
+int zx::netsnapshot::ComputeMirrorClock(int clock, int ticsSince, int newestTic)
+{
+	const int lo = newestTic - 1, hi = lo + SNAP_MS_SLACK;
+	const int next = clock + ((ticsSince > 0) ? ticsSince : 0);
+	if (lo - next > SNAP_ANIM_CAP_TICS * SNAP_ANIM_CAP_FRAMES)
+		return lo;
+	if (next < lo)
+	{
+		const int toward = (lo < clock + SNAP_ANIM_CAP_TICS) ? lo : clock + SNAP_ANIM_CAP_TICS;
+		return (next > toward) ? next : toward;
+	}
+	if (next > hi)
+		return (hi > clock) ? hi : clock;
+	return next;
+}
+
+int zx::netsnapshot::ComputeNewMirrorTics(int classTics, int wireTics, int ageTics)
+{
+	if ((wireTics == 255) || (classTics <= 0))
+		return classTics;
+	const int left = wireTics - ((ageTics > 0) ? ageTics : 0);
+	return (left > 0) ? left : 1;
+}
+
+int zx::netsnapshot::ComputeRecordLeaves(int entryTic, int wireTics, int stateTics)
+{
+	if (wireTics != 255)
+		return entryTic + wireTics;
+	return (stateTics < 0) ? -1 : entryTic + stateTics;
+}
+
+bool zx::netsnapshot::ComputeAgreedRecordSets(int mirrorLeaves, int recordLeaves)
+{
+	if ((mirrorLeaves < 0) || (recordLeaves < 0))
+		return false;
+	const int off = mirrorLeaves - recordLeaves;
+	return (off > 1) || (off < -1);
+}
+
+bool zx::netsnapshot::ComputeWireEnded(int recordLeaves, int clock)
+{
+	return (recordLeaves >= 0) && (recordLeaves <= clock);
+}
+
+bool zx::netsnapshot::ComputeWalkFast(bool bAlwaysFast, bool bNeverFast, bool bSkillFast)
+{
+	if (bAlwaysFast)
+		return true;
+	return !bNeverFast && bSkillFast;
 }

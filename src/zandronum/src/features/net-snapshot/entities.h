@@ -22,6 +22,7 @@
 #include "features/net-snapshot/format.h"
 // SnapGhostPose, the sampler's output, and the ghost history constants.
 #include "features/net-snapshot/computation/sample_compute.h"
+#include "features/net-snapshot/computation/fade_compute.h"	// [Kaori-Chani] SnapFade
 
 namespace zx { namespace netsnapshot {
 
@@ -223,6 +224,23 @@ bool GhostDebug(unsigned int id, SnapGhostDebug& out);
 // leaving x, y, z alone for one not present.
 bool GhostPosition(unsigned int id, fixed_t& x, fixed_t& y, fixed_t& z);
 
+// [Kaori-Chani] A present ghost's last records' states, newest first, each with the game tic it was
+// captured on, up to max, each its record's, not an event's; 0 for a ghost not present (c44d13b).
+unsigned int GhostStateHistory(unsigned int id, WORD* stateIdx, int* gameTic, unsigned int max);
+
+// [Kaori-Chani] A present ghost's last records' poses with their render words, newest first, each
+// with the game tic it was captured on, up to max; 0 for a ghost not present (netinterplooks).
+unsigned int GhostLooksHistory(unsigned int id, SnapGhostPose* poses, int* gameTic,
+	unsigned int max);
+
+// [Kaori-Chani] The chain head a present ghost's newest record or branch event told, and the server
+// tic it was entered on; false for none (c44d15).
+bool GhostHeadEntry(unsigned int id, WORD& stateIdx, int& entryTic);
+
+// [Kaori-Chani] A present ghost's place on its recorded path on record tic `tic`, false for none
+// (ComputeGhostPathAt, c44d16).
+bool GhostPathAt(unsigned int id, int tic, fixed_t& x, fixed_t& y, fixed_t& z);
+
 // Class id (getActorNetworkIndex) of a present ghost, or 0 if not present.
 unsigned short GhostClassId(unsigned int id);
 
@@ -232,6 +250,10 @@ unsigned short GhostTarget(unsigned int id, bool& resolved, bool& changed);
 void GhostTargetResolved(unsigned int id);
 // [Kaori-Chani] The same NetID, 0 for none, read without taking GhostTarget's change.
 unsigned short GhostShooterSent(unsigned int id);
+
+// [Kaori-Chani] A present ghost's pulse or fade anchor as its FADE group last carried it, false for
+// none.
+bool GhostFade(unsigned int id, SnapFade& out);
 
 // [Kaori-Chani] The exact velocity the ghost's enter carried, once, false when it carried none or
 // the mirror has taken it.
@@ -370,6 +392,9 @@ typedef bool (*ClentLawGravityFn)(unsigned int classId, fixed_t x, fixed_t y, do
 namespace zx { namespace netsnapshot {
 
 ClentLawGravityFn SetLawGravity(ClentLawGravityFn fn);
+// [Kaori-Chani] Whether something rides the actor at a net id, so its sample isn't carried on.
+typedef bool (*ClentRiddenFn)(unsigned int id);
+ClentRiddenFn SetRiddenLookup(ClentRiddenFn fn);
 // Samples drawn by the law, without one installed, and where the measured
 // acceleration disagreed with it by over a quarter unit.
 void ClientLawStats(unsigned int & extrap, unsigned int & noLaw, unsigned int & disagree, bool reset);
@@ -387,7 +412,10 @@ ClentAnimatesFn SetAnimatesLookup(ClentAnimatesFn fn);
 }} // namespace zx::netsnapshot
 
 // An entity's properties off its class defaults, for the mirror that draws them.
-typedef void (*ClentPropsFn)(unsigned int id, const SnapProps & props);
+// [Kaori-Chani] With its user-variable words in place, and the last game tic whose actions they
+// hold, the one before the snapshot's, as a mirror's clock counts.
+typedef void (*ClentPropsFn)(unsigned int id, const SnapProps & props, const SnapUserWords & words,
+	int gameTic);
 
 // A remote player's psprite record (state on the event bit) for player_t.
 // [Kaori-Chani] `ageTics` is how far the newest frame is past the one the record came in.
@@ -551,6 +579,9 @@ bool ClockReady();			// enough samples for a stable estimate
 double ClockMsPerTic();		// estimated; nominal is 1000.0/TICRATE
 // The game tic the model puts at `ms`, once it would date ages; false before.
 bool ClockTicAt(unsigned int ms, double& tic);
+// [Kaori-Chani] The game tic the trusted model puts at `ms` and its arrivals' spread in tics, false
+// before (netinterplooks).
+bool ClockFitTicAt(unsigned int ms, double& tic, double& spreadTics);
 
 }} // namespace zx::netsnapshot
 

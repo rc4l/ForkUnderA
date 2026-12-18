@@ -123,6 +123,9 @@ SnapSampleOut zx::netsnapshot::ComputeSample(const SnapSampleGhost& g, const Sna
 	out.appearAgeTics = 0;
 	if (c.bHaveServerTic && (c.newestGameTic > g.hist[g.head].appearTic))
 		out.appearAgeTics = (unsigned int)(c.newestGameTic - g.hist[g.head].appearTic);
+	out.spawnAgeTics = 0;
+	if (c.bHaveServerTic && (c.newestGameTic > g.spawnTic))
+		out.spawnAgeTics = (unsigned int)(c.newestGameTic - g.spawnTic);
 	out.serverTic = g.hist[g.head].serverTic;
 	out.posGapTics = 1;
 	if (g.count >= 2)
@@ -307,8 +310,12 @@ SnapSampleOut zx::netsnapshot::ComputeSample(const SnapSampleGhost& g, const Sna
 	}
 
 	// [Doruk-Aksoy] A thing a conveyor carries goes on at its rate between records, as held it stalled and jumped with each arrival.
+	// [Kaori-Chani] Not one something rides, by its own count or the server's bit (v42), whose
+	// stuck rider has no velocity and is held.
 	double carryX = 0.0, carryY = 0.0;
-	if (g.bOther && ((newest.qvx | newest.qvy) != 0) && ComputeSteadyRate(g, carryX, carryY))
+	if (g.bOther && (g.bRidden == false) && ((newest.misc & SNAPMISC_RIDDEN) == 0)
+		&& ((newest.qvx | newest.qvy) != 0)
+		&& ComputeSteadyRate(g, carryX, carryY))
 	{
 		unsigned int dtMS = posAgeMS;
 		if (dtMS > CLENT_VELEXTRAP_MS)
@@ -380,4 +387,44 @@ int zx::netsnapshot::ComputeTicBucket(int tics)
 fixed_t zx::netsnapshot::ComputeHeldVelocity(fixed_t held, fixed_t wire)
 {
 	return (QuantVel(held) == QuantVel(wire)) ? held : wire;
+}
+
+// [Kaori-Chani] `f` tics of `span` from a to b, in the raw values, as a record's units are whole.
+static fixed_t sample_Between(fixed_t a, fixed_t b, long long f, long long span)
+{
+	return (fixed_t)((long long)a + (((long long)b - (long long)a) * f) / span);
+}
+
+bool zx::netsnapshot::ComputeGhostPathAt(const SnapSampleGhost& g, int tic, fixed_t& x,
+	fixed_t& y, fixed_t& z)
+{
+	if (g.count == 0)
+		return false;
+	const SnapGhostSample* pNew = &g.hist[g.head];
+	SnapGhostPose at, was;
+	ComputePoseFromState(pNew->state, at);
+	for (unsigned int k = 1; (k < g.count) && (tic < pNew->posTic); ++k)
+	{
+		const SnapGhostSample& s = g.hist[(g.head + CLENT_GHOST_HISTORY - k)
+			& CLENT_GHOST_HISTORY_MASK];
+		// [Kaori-Chani] A record that brought no position holds the newer one's.
+		if (s.posTic >= pNew->posTic)
+			continue;
+		ComputePoseFromState(s.state, was);
+		if (tic >= s.posTic)
+		{
+			const long long span = pNew->posTic - s.posTic, f = tic - s.posTic;
+			x = sample_Between(was.x, at.x, f, span);
+			y = sample_Between(was.y, at.y, f, span);
+			z = sample_Between(was.z, at.z, f, span);
+			return true;
+		}
+		pNew = &s;
+		at = was;
+	}
+	const long long d = (long long)tic - pNew->posTic;
+	x = (fixed_t)((long long)at.x + (long long)at.vx * d);
+	y = (fixed_t)((long long)at.y + (long long)at.vy * d);
+	z = (fixed_t)((long long)at.z + (long long)at.vz * d);
+	return true;
 }

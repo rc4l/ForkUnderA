@@ -106,15 +106,6 @@ enum SnapHideEvent : int { SNAPHIDE_REMOVED_BY_SCRIPT, SNAPHIDE_LEFT, SNAPHIDE_E
 // hides a present ghost's, and its leave or an enter for an absent id (a new occupant) clears it.
 bool ComputeMirrorHidden(bool hidden, SnapHideEvent event, bool present);
 
-// [Doruk-Aksoy] What a mirror draws with: its translation, legacy style index and alpha.
-struct SnapMirrorLooks { uint32_t translation; uint8_t style; int64_t alpha; };
-
-// [Doruk-Aksoy] The parts of SnapMirrorLooks that ComputeMirrorLooksToTake names.
-enum : unsigned { kSnapTakeTranslation = 1u, kSnapTakeStyle = 2u, kSnapTakeAlpha = 4u };
-
-// [Doruk-Aksoy] The parts a mirror takes from the server's looks: all until it took any, then only those changed since, so a client script's own look holds until the server's next change.
-unsigned ComputeMirrorLooksToTake(bool taken, const SnapMirrorLooks& was, const SnapMirrorLooks& now);
-
 }} // namespace zx::netsnapshot
 
 #endif // __SNAP_FOLLOW_COMPUTE_H__

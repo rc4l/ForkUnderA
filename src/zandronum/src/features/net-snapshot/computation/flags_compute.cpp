@@ -19,6 +19,12 @@ const FlagBit kForced[] =
 	{ SNAPFW_RENDERFLAGS, SNAP_RF_INVISIBLE },
 };
 
+// [Kaori-Chani] The forced bits the wire still carries, as the server's stops and smoke read them.
+const FlagBit kForcedCarried[] =
+{
+	{ SNAPFW_FLAGS5, SNAP_MF5_NOINTERACTION },
+};
+
 // [Kaori-Chani] The engine-internal list, each bit checked against A_ChangeFlag's flag table,
 // DeHackEd's and MBF21's changers, SetActorProperty and every legacy SetThingFlags sender.
 const FlagBit kInternal[] =
@@ -71,7 +77,9 @@ uint32_t zx::netsnapshot::ComputeFlagCarried(int word)
 {
 	if ((word < 0) || (word >= SNAPFW_COUNT))
 		return 0;
-	uint32_t left = ComputeFlagForced(word) | ComputeFlagInternal(word);
+	const uint32_t forcedCarried = flag_Collect(kForcedCarried,
+		sizeof(kForcedCarried) / sizeof(kForcedCarried[0]), word);
+	uint32_t left = (ComputeFlagForced(word) & ~forcedCarried) | ComputeFlagInternal(word);
 	if (word == SNAPFW_FLAGS)
 		left |= SNAP_MF_FRIENDLY;
 	return ~left;
@@ -87,13 +95,19 @@ void zx::netsnapshot::ComputeFlagCapture(const uint32_t actor[SNAP_FLAGWORDS],
 uint32_t zx::netsnapshot::ComputeFlagApply(int word, uint32_t mirror, uint32_t cls,
 	uint32_t carriedXor)
 {
-	const uint32_t carried = ComputeFlagCarried(word);
-	return (mirror & ~carried) | ((cls ^ carriedXor) & carried);
+	const uint32_t taken = ComputeFlagCarried(word) & ~ComputeFlagForced(word);
+	return (mirror & ~taken) | ((cls ^ carriedXor) & taken);
 }
 
-uint32_t zx::netsnapshot::ComputeStopWord(int word, uint32_t mirror, uint32_t cls)
+uint32_t zx::netsnapshot::ComputeFlagServerWord(int word, uint32_t cls, uint32_t carriedXor)
 {
-	const uint32_t carried = ComputeFlagCarried(word);
-	return (mirror & carried) | (cls & ~carried);
+	return cls ^ (carriedXor & ComputeFlagCarried(word));
+}
+
+uint32_t zx::netsnapshot::ComputeStopWord(int word, uint32_t mirror, uint32_t cls,
+	uint32_t carriedXor)
+{
+	const uint32_t own = ComputeFlagCarried(word) & ~ComputeFlagForced(word);
+	return (mirror & own) | (ComputeFlagServerWord(word, cls, carriedXor) & ~own);
 }
 

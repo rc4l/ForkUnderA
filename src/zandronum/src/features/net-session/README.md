@@ -10,6 +10,12 @@ shooter's own client held them.
   one (`tools/fuactl/scenarios/unlaggedhit.mjs`). Each shot also says whether that side traced it and the network id
   of the actor its trace hit (`traced`, `hitNetId`): a server always traces, a client only to predict puffs
   (`cl_clientsidepuffs`), so `farhitscan` can set a client's trace against its server's at 6,400 units and more.
+  Each shot also gives the trace's angle and pitch in degrees, and once a reset has armed the log,
+  every shootable actor with a net id within 64 units of its line on the map's plane (`near`: `id`,
+  `m` for a mirror, `x`, `y`; `ComputeShotNear`), as the server traced it or the shooter's client
+  drew it, so a shot the two sides hit differently shows where each held its target. Arming keeps
+  the walk of every actor off ordinary play. The walk takes in `STAT_INFO`, where a client parks
+  its mirrors, as walking every list starts at `STAT_FIRST_THINKING` and leaves it out.
 - Rails and projectiles are not recorded: unlagged rewinds hitscan, rails and autoaim traces, and only
   `P_LineAttack`'s are noted.
 
@@ -44,7 +50,7 @@ counted by `net-roles-through-the-session` (`tools/boundary-rules.json`) and may
   reliable `SERVERCOMMANDS_Nothing` to a client that got no reliable packet for a second, whose sequence reveals a
   lost last one that a quiet map would never follow; `tools/fuactl/scenarios/nettailloss.mjs`'s legacy configs)
   with its `_test.cpp`.
-- `unlaggedreport.{h,cpp}` (`NoteServerShot`, `NoteClientShot`, the command).
+- `unlaggedreport.{h,cpp}` (`NoteServerShot`, `NoteClientShot`, `NoteClientTrace`, the command).
 - `netrole.h` (the role queries, inline).
 - `syncedcvars.{h,cpp}` (`SyncedCVar`, `SendSyncedCVar`, `SendSyncedCVarsTo`): a server cvar a client's own simulation
   reads registers here and goes out through `SERVERCOMMANDS_SetCVar` when it changes and to each joiner, so game
@@ -66,6 +72,8 @@ counted by `net-roles-through-the-session` (`tools/boundary-rules.json`) and may
   `Trace` and before `UNLAGGED_Restore`. `NoteClientTrace` takes the hit's id as
   `features/net-snapshot`'s `ClientShotHit` resolves it, a mirror's snapshot id, so the shooter's
   log names what the server's does.
+  All three take the trace's angle, the first two its pitch and the last two its range, and
+  `NoteClientTrace` takes `NetIDOf`, so it names the actors near the line by the same ids.
 - `sv_main.cpp` `SERVER_SendFullUpdate` sends a joiner each hurt or dead actor's health, which it held at
   spawn health, and the exact place of each thing resting between whole units, where its spawn had rounded
   it (`netsync`'s late joiner and a dropped clip).
