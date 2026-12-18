@@ -16,9 +16,7 @@ bool zx::netsnapshot::ComputeMirrorRunsAction(bool bSpawner, bool bCheck, bool b
 	return (bSpawner || bCheck) && bParamsSafe;
 }
 
-int zx::netsnapshot::ComputeMirrorJump(bool bMirror, bool bChainLands)
+bool zx::netsnapshot::ComputeMirrorTakesJump(bool bMirror, bool bChainLands)
 {
-	if (bMirror == false)
-		return SNAPJUMP_RUN;
-	return bChainLands ? SNAPJUMP_MIRROR : SNAPJUMP_REFUSE;
+	return (bMirror == false) || bChainLands;
 }

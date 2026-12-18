@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { KINDS, SPARK, DECO, RANGE, CONFIGS, MIN_SPARKS, WALK_START, BY_SPOT, decoration, decorate, buildMap, buildRangeGatePk3, sparksOf, decorationsOf, gateFaults, reachedBy } from "../scenarios/netrangegate.mjs";
+import { KINDS, SPARK, TICK, DECO, RANGE, CONFIGS, MIN_SPARKS, WALK_START, BY_SPOT, decoration, decorate, buildMap, buildRangeGatePk3, sparksOf, decorationsOf, gateFaults, reachedBy } from "../scenarios/netrangegate.mjs";
 
 test("the configs are two players on snapshot level 3, plain and at 100 ms", () => {
   assert.deepEqual(CONFIGS.map((c) => [c.name, c.players, c.observers, c.lag || ""]), [["snap3", 2, 0, ""], ["snap3ping100", 2, 0, "100,100"]]);
@@ -15,16 +15,18 @@ test("each checked decoration jumps past its spawner, the plain one has no check
   for (const k of KINDS) {
     const text = decoration(k);
     assert.match(text, new RegExp(`SMRT A 0 A_SpawnItemEx\\("${SPARK}${k.name}"[^\\n]*\\n\\s+SMRT A 2 bright\\s+Goto Spawn\\+1`));
-    if (k.check) assert.ok(text.includes(`SMRT A 0 ${k.check}(${RANGE}, 2)`));
+    if (k.block) assert.ok(text.includes(`SMRT A 0 { A_SpawnItemEx("${TICK}"); return ${k.check}(${RANGE}, 2); }`));
+    else if (k.check) assert.ok(text.includes(`SMRT A 0 ${k.check}(${RANGE}, 2)`));
     else assert.ok(!/A_Check/.test(text));
   }
   assert.deepEqual(KINDS.map((k) => [k.name, k.check, k.far]), [["SightNear", "A_CheckSightOrRange", false], ["SightFar", "A_CheckSightOrRange", true],
-    ["RangeNear", "A_CheckRange", false], ["RangeFar", "A_CheckRange", true], ["PlainFar", null, true], ["RangeBy", "A_CheckRange", true]]);
+    ["RangeNear", "A_CheckRange", false], ["RangeFar", "A_CheckRange", true], ["PlainFar", null, true], ["RangeBy", "A_CheckRange", true], ["BlockFar", "A_CheckRange", true]]);
 });
 
 test("every spark class derives from the client-side spark", () => {
   const text = decorate();
   assert.match(text, new RegExp(`actor ${SPARK}\\s*\\{[^}]*\\+CLIENTSIDEONLY`));
+  assert.match(text, new RegExp(`actor ${TICK}\\s*\\{[^}]*\\+CLIENTSIDEONLY`));
   for (const k of KINDS) assert.ok(text.includes(`actor ${SPARK}${k.name} : ${SPARK} {}`));
 });
 
@@ -58,9 +60,9 @@ test("counts are read by decoration name, other classes left out", () => {
 
 test("a checked far decoration must hold no sparks, every other at least MIN_SPARKS", () => {
   const all = (n) => Object.fromEntries(KINDS.map((k) => [k.name, n]));
-  const good = { ...all(8), SightFar: 0, RangeFar: 0 };
+  const good = { ...all(8), SightFar: 0, RangeFar: 0, BlockFar: 0 };
   assert.deepEqual(gateFaults(all(1), good), []);
-  assert.deepEqual(gateFaults(all(1), all(8)), [`8 ${SPARK}SightFar past A_CheckSightOrRange's range`, `8 ${SPARK}RangeFar past A_CheckRange's range`]);
+  assert.deepEqual(gateFaults(all(1), all(8)), [`8 ${SPARK}SightFar past A_CheckSightOrRange's range`, `8 ${SPARK}RangeFar past A_CheckRange's range`, `8 ${SPARK}BlockFar past A_CheckRange's range`]);
   assert.deepEqual(gateFaults(all(1), { ...good, PlainFar: MIN_SPARKS - 1 }), [`${MIN_SPARKS - 1} ${SPARK}PlainFar`]);
   assert.deepEqual(gateFaults({ ...all(1), RangeFar: 0 }, good), [`no ${DECO}RangeFar`]);
   assert.deepEqual(gateFaults(all(1), { ...good, RangeBy: 0 }), [`0 ${SPARK}RangeBy by the second player`]);

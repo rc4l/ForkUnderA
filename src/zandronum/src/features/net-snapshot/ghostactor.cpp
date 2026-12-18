@@ -1007,7 +1007,8 @@ static bool ms_RunsAhead(const FState* p, const AActor* pActor)
 {
 	for (unsigned int n = 0; (n < SNAP_MS_RING) && (p != NULL); ++n, p = p->GetNextState())
 	{
-		if (IsSpawnerState(p) || IsJumpDrawState(p) || MirrorRunsSetter(pActor, p))
+		// [Doruk-Aksoy] A range check's frame holds too, as its jump runs the target's spawners.
+		if (IsSpawnerState(p) || IsJumpDrawState(p) || IsMirrorCheckState(p) || MirrorRunsSetter(pActor, p))
 			return true;
 		if ((p->Tics != 0) || (p->TicRange != 0))
 			return false;
@@ -3397,10 +3398,10 @@ static bool ghost_StateChainDeadEnds(AActor* pActor, FState* pState)
 	return true;						// reached NULL - SetState would destroy
 }
 
-int zx::netsnapshot::MirrorJump(AActor* pActor, FState* pJump)
+bool zx::netsnapshot::MirrorTakesJump(AActor* pActor, FState* pJump)
 {
 	const bool bMirror = (pActor != NULL) && ((pActor->NetworkFlags & NETFL_MIRROR) != 0);
-	return ComputeMirrorJump(bMirror, bMirror && (ghost_StateChainDeadEnds(pActor, pJump) == false));
+	return ComputeMirrorTakesJump(bMirror, bMirror && (ghost_StateChainDeadEnds(pActor, pJump) == false));
 }
 
 // Whether a mirror rests in a final state the wire's state reaches, ahead of

@@ -11,10 +11,11 @@ const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", tex
 const WALL = { texturemiddle: "STARTAN2" };
 export const DECO = "ZxRangeGate";
 export const SPARK = "ZxRangeGateSpark";
+export const TICK = "ZxRangeGateTick";
 // [Doruk-Aksoy] The checks' range: the near row stands 320 units from the starts, the far room over 1,000 away, the walked-to one 832 from the second start.
 export const RANGE = 512;
 
-// [Doruk-Aksoy] Each decoration by its check and room: a check's near copy sparks, its far copy stops, the unchecked far copy shows a far mirror animates at all, and the walked-to one sparks only measured from where the second player now is, its mirror on every other client.
+// [Doruk-Aksoy] Each decoration by its check and room: a check's near copy sparks, its far copy stops, the unchecked far copy shows a far mirror animates at all, the walked-to one sparks only measured from where the second player now is, and the block's check runs where its spawner does.
 export const KINDS = [
   { name: "SightNear", check: "A_CheckSightOrRange", far: false, ednum: 30111 },
   { name: "SightFar", check: "A_CheckSightOrRange", far: true, ednum: 30112 },
@@ -22,6 +23,7 @@ export const KINDS = [
   { name: "RangeFar", check: "A_CheckRange", far: true, ednum: 30114 },
   { name: "PlainFar", check: null, far: true, ednum: 30115 },
   { name: "RangeBy", check: "A_CheckRange", far: true, by: true, ednum: 30116 },
+  { name: "BlockFar", check: "A_CheckRange", far: true, block: true, ednum: 30117 },
 ];
 
 // [Doruk-Aksoy] The second player's start in the third room, and the decoration it walks north to.
@@ -31,7 +33,8 @@ export const WALK_MS = 2500;
 
 // [Doruk-Aksoy] A loop as DnD's torches have it: the check jumps past the spawner to the lit frame when no player is near.
 export function decoration(kind) {
-  const check = kind.check ? `${kind.check}(${RANGE}, 2)` : "";
+  const call = `${kind.check}(${RANGE}, 2)`;
+  const check = !kind.check ? "" : kind.block ? `{ A_SpawnItemEx("${TICK}"); return ${call}; }` : call;
   return `actor ${DECO}${kind.name} ${kind.ednum}
 {
   Radius 8
@@ -66,7 +69,9 @@ export function decorate() {
   }
 }
 `;
-  return [spark, ...KINDS.map((k) => `actor ${SPARK}${k.name} : ${SPARK} {}\n`), ...KINDS.map(decoration)].join("\n");
+  // [Doruk-Aksoy] What the block spawns beside its check, so a mirror runs the block.
+  const tick = `actor ${TICK}\n{\n  +NOBLOCKMAP\n  +NOINTERACTION\n  +CLIENTSIDEONLY\n  States\n  {\n  Spawn:\n    TNT1 A 1\n    Stop\n  }\n}\n`;
+  return [spark, tick, ...KINDS.map((k) => `actor ${SPARK}${k.name} : ${SPARK} {}\n`), ...KINDS.map(decoration)].join("\n");
 }
 
 // [Doruk-Aksoy] The players' room with the near row, a sealed room 1,024 units east with the far row, which no player can see or reach, and a third holding the second start and the walked-to decoration.

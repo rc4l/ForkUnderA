@@ -657,9 +657,10 @@ Each hook is one call from a stock file into the module, listed here as it lands
   - **A mirror runs `A_CheckSightOrRange` and `A_CheckRange`,** the range checks a 3.3 client ran
     on its own copy with no server send (`IsMirrorCheckState`), so a looping effect they gate stops
     on a client no player is near (`netrangegate`), a remote player measured from its mirror
-    (`DrawnPlayerActor`). Its jump runs only the spawners on the way, and a
-    jump to a chain that ends is refused, which `SetState` would destroy the mirror at
-    (`MirrorJump`, `ComputeMirrorJump`).
+    (`DrawnPlayerActor`). A check frame is an action frame: the mirror holds at it until a snapshot
+    confirms its tic and runs it once a server tic (`ms_RunsAhead`, `ms_RunsOnce`), and its jump runs
+    only the spawners on the way, a jump to a chain that ends refused, which `SetState` would destroy
+    the mirror at (`MirrorTakesJump`, `ComputeMirrorTakesJump`).
     The walk (`ms_EntryScripts`, `ComputeEntryPath`) also takes the jumps a frame's action names in its
     state-label arguments (`StateJumpTargets`, `ComputeStateArgSlots`), as a base class's Spawn jumps to
     a label its subclass defines, keeping the path that reaches the record's state; a mirror follows
@@ -1086,8 +1087,8 @@ Each hook is one call from a stock file into the module, listed here as it lands
   `Effect` call, which notes the projectile around it, so the cosmetic route knows a spawn there
   is its trail. `EmulateQuietFastStep` (features/swept-missiles) calls it the same way for the
   quiet steps the sweep skips, which in open space are most of them.
-- `thingdef/thingdef_codeptr.cpp`, `DoJump`: `MirrorJump`, so a mirror's range check jumps through
-  its spawners alone.
+- `thingdef/thingdef_codeptr.cpp`, `DoJump`: `MirrorTakesJump`, so a mirror's range check never jumps
+  to a chain that ends.
 - `p_mobj.cpp`, `AActor::Tick`: `MakesSmokeTrails` before the rocket and grenade smoke, which a
   server skips.
 - `p_spec.cpp`, `P_SpawnSpecials`: `sector->SavedTimedDoor` beside each of the two timed-door

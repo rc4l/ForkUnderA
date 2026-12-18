@@ -16,11 +16,11 @@ TEST(SnapshotMirrorCheck, AMirrorRunsSpawnersAndChecksWithSafeParameters)
 	EXPECT_FALSE(ComputeMirrorRunsAction(false, true, false)) << "a check whose parameter runs a special";
 }
 
-// [Doruk-Aksoy] An actor follows a jump with every action, a mirror only through its spawners, and not at all to a chain that ends.
-TEST(SnapshotMirrorCheck, AMirrorFollowsAJumpOnlyToAChainThatLands)
+// [Doruk-Aksoy] An actor takes every jump, a mirror only one to a chain that lands.
+TEST(SnapshotMirrorCheck, AMirrorTakesAJumpOnlyToAChainThatLands)
 {
-	EXPECT_EQ(ComputeMirrorJump(false, true), SNAPJUMP_RUN);
-	EXPECT_EQ(ComputeMirrorJump(false, false), SNAPJUMP_RUN) << "an actor's own chain end is its own";
-	EXPECT_EQ(ComputeMirrorJump(true, true), SNAPJUMP_MIRROR);
-	EXPECT_EQ(ComputeMirrorJump(true, false), SNAPJUMP_REFUSE);
+	EXPECT_TRUE(ComputeMirrorTakesJump(false, true));
+	EXPECT_TRUE(ComputeMirrorTakesJump(false, false)) << "an actor's own chain end is its own";
+	EXPECT_TRUE(ComputeMirrorTakesJump(true, true));
+	EXPECT_FALSE(ComputeMirrorTakesJump(true, false));
 }

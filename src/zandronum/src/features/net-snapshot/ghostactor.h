@@ -176,8 +176,8 @@ extern bool g_bSnapMirrorSpawns;
 namespace zx { namespace netsnapshot {
 
 bool MirrorSpawnAction(const FState *pState);
-// [Doruk-Aksoy] How DoJump follows pActor's jump to pJump, a SNAPJUMP_ value (computation/mirrorcheck_compute.h).
-int MirrorJump(AActor *pActor, FState *pJump);
+// [Doruk-Aksoy] Whether DoJump takes pActor's jump to pJump: a mirror's not to a chain that ends.
+bool MirrorTakesJump(AActor *pActor, FState *pJump);
 
 // [Kaori-Chani] The server id and tic of the mirror's advance step that runs a synced A_Jump, false
 // outside one.

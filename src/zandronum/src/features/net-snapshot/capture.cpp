@@ -1069,7 +1069,8 @@ bool zx::netsnapshot::IsClientScriptState(const FState* pState)
 
 bool zx::netsnapshot::MirrorRunsCall(const FState* pCall)
 {
-	if (IsSpawnerState(pCall))
+	// [Doruk-Aksoy] A range check too, its jump held and run once with the rest.
+	if (IsSpawnerState(pCall) || IsMirrorCheckState(pCall))
 		return true;
 	snap_CosFindFuncs();
 	return (pCall != NULL) && (g_cosJump != NULL) && (pCall->ActionFunc == g_cosJump);

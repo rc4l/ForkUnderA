@@ -234,9 +234,10 @@ set. `AActor::SetState` asks `MirrorSpawnAction`, which allows a spawner state w
 special expression, and the range checks a 3.3 client ran on its own copy, `A_CheckSightOrRange` and
 `A_CheckRange` (`IsMirrorCheckState`), so an effect gated by one stops on a client no player is near
 (the netrangegate scenario); each player is measured from `DrawnPlayerActor`, which at level 3 is a
-remote player's mirror, the actor drawn, which its legacy pawn follows only once a tic. `DoJump` asks
-`MirrorJump` how to follow a mirror's jump: not at all to a chain that ends, where `SetState` would
-destroy it. For a spawner class each mirror keeps a ring of the states it entered
+remote player's mirror, the actor drawn, which its legacy pawn follows only once a tic. A check's
+frame is an action frame, held until a snapshot confirms its tic and run once a server tic like a
+spawner's, as its jump runs the target's spawners. `DoJump` asks `MirrorTakesJump` whether to follow
+a mirror's jump: not to a chain that ends, where `SetState` would destroy it. For a spawner class each mirror keeps a ring of the states it entered
 (`ComputeMsPush`, in `anim_compute`), which classifies a record's state change as a seed, a resync,
 behind, undecidable or a jump. A resync's entry (`ComputeMsResyncAt`, read by its place with
 `ComputeMsEntryAt`) must be made within the state's longest stay and 4 tics of the record's
@@ -752,7 +753,7 @@ Sounds, spawns and respawns:
   calling nothing) or, where a draw moved `FRandom::StaticDrawMark` since the mark, its value;
   the client's `[snap] mirror user writes` line counts them and the sets that checked them over
   the map, cleared at `LevelUnloaded` and not by the report.
-- `MirrorJump`: how `DoJump` follows an actor's jump, a `SNAPJUMP_` value.
+- `MirrorTakesJump`: whether `DoJump` takes an actor's jump, a mirror's not to a chain that ends.
 - `RespawnBehindMirror`: an item respawn for a copy behind a mirror. The record draws the item, so
   the copy stays hidden and only its sound and fog are made, at the ghost; true when it answered.
 
@@ -853,8 +854,8 @@ state pointer:
 A mirror's range checks (`computation/mirrorcheck_compute.h`):
 - `ComputeMirrorRunsAction`: whether a mirror runs a frame's action, a spawner's or a range
   check's, whose parameters run no special.
-- `ComputeMirrorJump`: how a jump is followed, every action run for an actor, only the spawners
-  for a mirror, and refused for a mirror whose jump's chain ends.
+- `ComputeMirrorTakesJump`: whether a jump is taken, always for an actor, and for a mirror only
+  along a chain that lands.
 - `ComputePsprReach`: the tics a psprite layer takes to enter a state along its default chain, or
   -1 where the chain ends, holds or runs past the budget. `ComputePsprVerdict`: a layer against its
   record, same, behind, ahead or a jump, each reach bounded by the record's age capped at
@@ -1002,7 +1003,7 @@ Twenty-one files call this header:
 - `p_setup.cpp`: `LevelUnloaded` in `P_FreeLevelData`.
 - `features/decorate-uzdoom/footsteps.cpp`: `DrawnPlayerActor` in `MakeFootsteps`, for a player's
   speed and floor contact, which at level 3 only the mirror holds.
-- `thingdef/thingdef_codeptr.cpp`: `MirrorJump` in `DoJump`, and `DrawnPlayerActor` in the range
+- `thingdef/thingdef_codeptr.cpp`: `MirrorTakesJump` in `DoJump`, and `DrawnPlayerActor` in the range
   checks' `NoPlayerNear`, which measure a remote player from its mirror at level 3.
 - `p_mobj.cpp`: `MirrorSpawnAction` in `AActor::SetState`, for each state a mirror enters while
   its spawners run, a jump's included, beside the hidden actor's early return in
