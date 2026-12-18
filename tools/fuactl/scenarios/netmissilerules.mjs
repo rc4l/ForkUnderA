@@ -24,6 +24,8 @@ export const MIRROR_POST = "ZxMirrorPost", MIRROR_POST_ED = 20485;
 // spawned on the spot ahead taking its id.
 export const REUSE_GUNNER = "ZxReuseGunner", REUSE_GUNNER_ED = 20486, REUSE_TID = 27;
 export const HOLDER_TID = 28, REUSE_SPOT_TID = 34;
+// [Kaori-Chani] Where the holder stands, far enough east to stand long before the rocket comes.
+export const REUSE_HOLDER_X = 1152;
 // [Kaori-Chani] The species the rocket and the kin post share, and the one ACS gives the post.
 export const KIN = "ZxKin", STRANGER = "ZxStranger";
 // [Kaori-Chani] ACS properties by number: APROP_Species and APROP_FUA_ThruBits.
@@ -43,7 +45,7 @@ export const LANES = [
   { name: "thru", y: 448, edge: POST_X - POST_RADIUS, dir: 1 },
   { name: "crash", y: 640, edge: POST_X - POST_RADIUS, dir: 1 },
   { name: "reflected", y: 832, edge: GUNNER_X + GUNNER_RADIUS, dir: -1 },
-  { name: "reused", y: 1024, edge: POST_X - GUNNER_RADIUS, dir: 1 },
+  { name: "reused", y: 1024, edge: REUSE_HOLDER_X - GUNNER_RADIUS, dir: 1 },
 ];
 // [Kaori-Chani] How far off its lane's y a row still stands on it.
 export const LANE_BAND = 64;
@@ -55,9 +57,9 @@ export const APPROACH = 2 * SPEED, SHORT = SPEED + LIMIT;
 // [Kaori-Chani] The tics from the species change to the volley, so the change has reached every
 // client, and from the volley to the ThruBits change, well before its rocket reaches the post.
 export const SPECIES_TICS = 8, THRU_TICS = 6;
-// [Kaori-Chani] The tics from the reused lane's shot to its gunner's removal, the rocket's mirror
-// having taken the gunner's as its shooter.
-export const REUSE_TICS = 1;
+// [Kaori-Chani] The tics from the reused lane's shot to its gunner's removal, well after its
+// rocket's enter is acked, so no enter re-sent tells a client the shooter has gone.
+export const REUSE_TICS = 20;
 // [Kaori-Chani] The server hands the id freed last out again at once, which the holder takes.
 export const REUSE_CVARS = { fua_dev_reusenetids: 1 };
 // [Kaori-Chani] Each machine's own tics read from the puke: the reflected rocket's flight out at
@@ -176,7 +178,7 @@ const push = (...vals) => vals.flatMap((v) => [PCD.PUSHNUMBER, v]);
 const fire = (lane, newtid = 0) => [...push(SPOT_TIDS[lane], STRINGS.indexOf(ROCKET), 0,
   SPEED * 8, 0, 0, newtid), PCD.SPAWNPROJECTILE];
 
-// [Kaori-Chani] The reused lane's gunner fires, and a tic on is removed for a holder of its class.
+// [Kaori-Chani] The reused lane's gunner fires, and later makes way for a holder of its class.
 const reuse = () => [...push(REUSE_TID, STRINGS.indexOf("Fire"), 0), PCD.SETACTORSTATE, PCD.DROP,
   PCD.DELAYDIRECT, REUSE_TICS, ...callSpecial(SPECIAL.Thing_Remove, [REUSE_TID]),
   ...callFunc(ACSF.SpawnSpotForced, [STRINGS.indexOf(REUSE_GUNNER), REUSE_SPOT_TID, HOLDER_TID,
@@ -210,7 +212,7 @@ export function buildRulesMap() {
   m.thing({ x: POST_X, y: reflected, angle: 180, type: MIRROR_POST_ED });
   const reused = laneNamed("reused").y;
   m.thing({ x: GUNNER_X, y: reused, angle: 0, type: REUSE_GUNNER_ED, id: REUSE_TID });
-  m.thing({ x: POST_X, y: reused, angle: 180, type: MAP_SPOT, id: REUSE_SPOT_TID });
+  m.thing({ x: REUSE_HOLDER_X, y: reused, angle: 180, type: MAP_SPOT, id: REUSE_SPOT_TID });
   return m;
 }
 

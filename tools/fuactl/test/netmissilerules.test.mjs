@@ -11,7 +11,7 @@ import { ROCKET, MARK, GUNNER, GUNNER_ED, GUNNER_TID, KIN_POST, KIN_POST_ED, KIN
   APPROACH, SHORT, SPECIES_TICS, THRU_TICS, READ_TICS, LAG, DECORATE, STRINGS, SCRIPTS, CONFIGS,
   snapshotDraws, buildRulesMap, buildRulesPk3, laneOf, pastIn, furthest, rulesFaults, marksIn,
   markFaults, reachText, REUSE_GUNNER, REUSE_GUNNER_ED, REUSE_TID, HOLDER_TID, REUSE_SPOT_TID,
-  REUSE_TICS, REUSE_CVARS } from "../scenarios/netmissilerules.mjs";
+  REUSE_TICS, REUSE_CVARS, REUSE_HOLDER_X } from "../scenarios/netmissilerules.mjs";
 
 const section = (from) => {
   const at = DECORATE.indexOf(`Actor ${from}`);
@@ -27,7 +27,7 @@ test("a spot faces east on each scripted lane, a post ahead of each, and the sta
     const spots = things.filter((t) => t.type === MAP_SPOT);
     assert.deepEqual(spots.map((s) => [s.x, s.y, s.height, s.angle, s.id]), [
       ...["species", "thru", "crash"].map((l) => [SPOT_X, laneY(l), SPOT_HEIGHT, 0, SPOT_TIDS[l]]),
-      [POST_X, laneY("reused"), undefined, 180, REUSE_SPOT_TID]]);
+      [REUSE_HOLDER_X, laneY("reused"), undefined, 180, REUSE_SPOT_TID]]);
     const at = (ed) => things.filter((t) => t.type === ed).map((t) => [t.x, t.y, t.id]);
     assert.deepEqual(at(KIN_POST_ED), [[POST_X, laneY("species"), KIN_TID]]);
     assert.deepEqual(at(THRU_POST_ED), [[POST_X, laneY("thru"), undefined]]);
@@ -76,7 +76,7 @@ test("the gunner fires once ahead when woken, and its east face is the reflected
   assert.deepEqual(LANES.map((l) => [l.name, l.edge, l.dir]), [
     ["species", POST_X - POST_RADIUS, 1], ["thru", POST_X - POST_RADIUS, 1],
     ["crash", POST_X - POST_RADIUS, 1], ["reflected", GUNNER_X + GUNNER_RADIUS, -1],
-    ["reused", POST_X - GUNNER_RADIUS, 1]]);
+    ["reused", REUSE_HOLDER_X - GUNNER_RADIUS, 1]]);
 });
 
 test("the reused lane's gunner fires only when a script sets it, and its holder is its class",
@@ -110,8 +110,10 @@ test("a puked script makes the kin post a stranger, fires, takes a group, and sw
     assert.ok(flight - THRU_TICS > 10, "the group change leaves the post well ahead");
     const out = (POST_X - POST_RADIUS - ROCKET_RADIUS - GUNNER_X) / SPEED;
     assert.ok(READ_TICS > SPECIES_TICS + out + 2 * out + 30, "out at 20, back at 10, and the lag");
-    const held = (POST_X - GUNNER_RADIUS - ROCKET_RADIUS - GUNNER_X) / SPEED;
+    const held = (REUSE_HOLDER_X - GUNNER_RADIUS - ROCKET_RADIUS - GUNNER_X) / SPEED;
     assert.ok(held - REUSE_TICS > 10, "the holder stands well before the rocket reaches it");
+    const roundTrip = Math.max(...LAG.split(",").map(Number)) * 35 / 1000;
+    assert.ok(REUSE_TICS > 3 * roundTrip, "the gunner goes well after its rocket's enter is acked");
     assert.ok(READ_TICS > SPECIES_TICS + THRU_TICS + held + 30, "and its flight is read");
   });
 
