@@ -1739,12 +1739,6 @@ QWORD		g_ceTidRule[4], g_ceOrphaned = 0, g_ceAcsKept = 0;
 QWORD		g_ceAcsRouted = 0, g_ceAcsClientSide = 0;	// routed ACS spawns
 QWORD		g_ceJoins = 0, g_ceJoinAlive = 0, g_ceJoinWorst = 0;
 unsigned int* g_ceAgeByClass = NULL;	// scratch for the report
-// [Kaori-Chani] The cosmetic dress, per window: copy events, those off their class's material or
-// with uniforms, by class, FUA_EFFECT's apart.
-QWORD		g_ceDressSeen = 0, g_ceDressed = 0, g_ceDressMaterial = 0, g_ceDressUniforms = 0;
-QWORD		g_ceEffect = 0, g_ceEffectDressed = 0;
-QWORD		g_ceDressRouted = 0;	// [Kaori-Chani] dressed copies routed networked instead
-unsigned int* g_ceDressByClass = NULL;
 // Layer 1, per map: networked map things clients could make, why the rest
 // could not, and what the listed ones cost the snapshot now.
 unsigned int	g_cmNetworked = 0, g_cmListed = 0, g_cmLive = 0, g_cmSolidOnly = 0;
@@ -1778,11 +1772,6 @@ void zx::netsnapshot::snap_CosCountersReset()
 	g_ceOrphaned = g_ceAcsKept = 0;
 	g_ceAcsRouted = g_ceAcsClientSide = 0;
 	g_ceJoins = g_ceJoinAlive = g_ceJoinWorst = 0;
-	g_ceDressSeen = g_ceDressed = g_ceDressMaterial = g_ceDressUniforms = 0;
-	g_ceEffect = g_ceEffectDressed = 0;
-	g_ceDressRouted = 0;
-	if (g_ceDressByClass != NULL)
-		memset(g_ceDressByClass, 0, SNAP_MAXID * sizeof(unsigned int));
 	g_cmTodayRecs = g_cmTodayBytes = 0;
 	g_cmSolidRecs = g_cmSolidBytes = 0;
 }
@@ -2280,29 +2269,8 @@ static int snap_CosDress(const AActor* pActor)
 		zx::actormaterials::ActorUniforms(pActor, set, values));
 }
 
-// [Kaori-Chani] A copy event's dress against its class's, counted by class, FUA_EFFECT's apart,
-// as its pooled copy holds neither a material nor uniforms.
-static void snap_CosNoteDress(const AActor* pActor)
-{
-	const AActor* pDef = GetDefaultByType(pActor->GetClass());
-	const int dress = snap_CosDress(pActor);
-	const bool bEffect = (pDef->fua_flags & FUAF_EFFECT) != 0;
-	++g_ceDressSeen;
-	g_ceEffect += bEffect ? 1 : 0;
-	if (dress == 0)
-		return;
-	++g_ceDressed;
-	g_ceDressMaterial += (dress & SNAPCOSD_MATERIAL) ? 1 : 0;
-	g_ceDressUniforms += (dress & SNAPCOSD_UNIFORMS) ? 1 : 0;
-	g_ceEffectDressed += bEffect ? 1 : 0;
-	const unsigned int id = pActor->GetClass()->getActorNetworkIndex();
-	if ((g_ceDressByClass != NULL) && (id < SNAP_MAXID))
-		++g_ceDressByClass[id];
-}
-
 static void snap_CosPushGeneric(const AActor* pActor, const SnapCosMark& mark, int tic, bool bActed)
 {
-	snap_CosNoteDress(pActor);	// [Kaori-Chani]
 	SnapCosEvent ev;
 	ev.x = pActor->x;
 	ev.y = pActor->y;
@@ -2335,7 +2303,6 @@ static bool snap_CosDressRoutes(AActor* pActor, const SnapCosMark& mark)
 	if ((mark.flags & (SNAPCOSM_BLOOD | SNAPCOSM_BYCOPY)) || (mark.row == SNAPCOS_ROW_PLAIN)
 		|| (snap_CosDress(pActor) == 0))
 		return false;
-	++g_ceDressRouted;
 	if (snap_CosActs() == false)
 		return false;
 	snap_CosTakeNetID(pActor);
@@ -2630,7 +2597,7 @@ DEV_MODE_CCMD(fua_snap_cosmetics)
 	snap_CosEnsure();
 	FString filter = (argv.argc() > 1) ? argv[1] : "";
 	filter.ToLower();
-	unsigned int nRow[SNAPCOS_ROWS] = { 0 }, nShown = 0, nNoIndex = 0, nEffect = 0, nMaterial = 0;
+	unsigned int nRow[SNAPCOS_ROWS] = { 0 }, nShown = 0, nNoIndex = 0;
 	for (unsigned int i = 0; i < PClass::m_Types.Size(); ++i)
 	{
 		const PClass* pType = PClass::m_Types[i];
@@ -2644,20 +2611,6 @@ DEV_MODE_CCMD(fua_snap_cosmetics)
 		}
 		const BYTE row = snap_CosRow(id);
 		++nRow[row];
-		// [Kaori-Chani] The dress columns: FUA_EFFECT, a class material, and this window's dressed
-		// copies.
-		const AActor* pDef = GetDefaultByType(pType);
-		const bool bEffect = (pDef->fua_flags & FUAF_EFFECT) != 0;
-		const bool bMaterial = snap_ClassMaterial(pDef) != 0;
-		nEffect += bEffect ? 1 : 0;
-		nMaterial += bMaterial ? 1 : 0;
-		FString dress;
-		if (bEffect)
-			dress += ", FUA_EFFECT";
-		if (bMaterial)
-			dress += ", class material";
-		if ((g_ceDressByClass != NULL) && (g_ceDressByClass[id] > 0))
-			dress.AppendFormat(", %u dressed", g_ceDressByClass[id]);
 
 		FString name = pType->TypeName.GetChars();
 		name.ToLower();
@@ -2666,17 +2619,16 @@ DEV_MODE_CCMD(fua_snap_cosmetics)
 			continue;
 		++nShown;
 		const BYTE fl = g_cosFlags[id];
-		Printf("  %s: row %u (%s)%s%s%s%s%s, %s %s\n", pType->TypeName.GetChars(),
+		Printf("  %s: row %u (%s)%s%s%s%s, %s %s\n", pType->TypeName.GetChars(),
 			(unsigned int)row, g_cosRowNames[row],
 			(fl & SNAPCOSF_CLIENTSIDE) ? ", +CLIENTSIDEONLY" : "", (fl & SNAPCOSF_NONETID) ? ", +NONETID" : "",
 			(fl & SNAPCOSF_MISSILE) ? ", relaxed missile" : "", (fl & SNAPCOSF_ACSNAMED) ? ", ACS-named" : "",
-			dress.GetChars(),
 			(g_cosWhy[id] != NULL) ? g_cosWhy[id] : "?", (g_cosWhat[id] != NULL) ? g_cosWhat[id] : "");
 	}
 	Printf("fua_snap_cosmetics: %u no server copy, %u server copy kept, %u inert, %u plain copy, %u networked,"
-		" %u without a network index; %u FUA_EFFECT, %u with a class material; %u listed\n",
+		" %u without a network index; %u listed\n",
 		nRow[SNAPCOS_ROW_GONE], nRow[SNAPCOS_ROW_KEPT], nRow[SNAPCOS_ROW_INERT],
-		nRow[SNAPCOS_ROW_PLAIN], nRow[SNAPCOS_ROW_NONE], nNoIndex, nEffect, nMaterial, nShown);
+		nRow[SNAPCOS_ROW_PLAIN], nRow[SNAPCOS_ROW_NONE], nNoIndex, nShown);
 }
 
 // Pump phase timing, on the tic base's monotonic source.
@@ -4116,8 +4068,6 @@ static void snap_Init()
 	memset(g_uvReads, 0, SNAP_MAXID);
 	g_uvCensusByClass = new SnapUserVarTally[SNAP_MAXID];
 	memset(g_uvCensusByClass, 0, SNAP_MAXID * sizeof(SnapUserVarTally));
-	g_ceDressByClass = new unsigned int[SNAP_MAXID];
-	memset(g_ceDressByClass, 0, SNAP_MAXID * sizeof(unsigned int));
 	memset(g_prevPresent, 0, SNAP_MAXID);
 	memset(g_curPresent, 0, SNAP_MAXID);
 	memset(g_idleTics, 0, SNAP_MAXID * sizeof(WORD));
