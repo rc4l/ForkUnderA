@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { PCD } from "../src/acs.mjs";
 import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 import { START_X, START_Y, STEP, EVERY, LEAVES, TOLERANCE, CONFIGS, LEAVE_COMMAND, stepScript,
-  buildLeaveHoldMap, buildLeaveHoldPk3, moverIn, finalsOf, lastsOf, leaveFaults, drawnFaults,
+  buildLeaveHoldMap, buildLeaveHoldPk3, moverIn, leaveHeldAt, lastsOf, leaveFaults, drawnFaults,
   judgeNetplay, untilSampled } from "../scenarios/netleavehold.mjs";
 
 // [Kaori-Chani] teleport_compute.h's SNAP_TELEPORT_SERIES_TICS, within which a script's move
@@ -39,13 +39,35 @@ test("a machine's player is its mirror where the snapshot draws, else its own ro
   assert.equal(moverIn(undefined, 0, false), null);
 });
 
-test("the server's finals are its last x while playing before each leave", () => {
-  const s = (x, playing) => ({ x, playing });
-  assert.deepEqual(finalsOf([s(10, true), s(30, true), s(30, false), s(30, false), s(128, true),
-    s(148, true), s(null, false), s(168, true), s(168, false)]), [30, 148, 168]);
-  assert.deepEqual(finalsOf([s(null, true), s(5, false)]), []);
+// [Kaori-Chani] A server bridge answering the leave's four calls at the given tics, the player
+// stepped 20 a tic and playing until the leave, which `takes` or not.
+function leaveBridge(tics, takes = true) {
+  let n = 0;
+  let playing = true;
+  return { rpc: async (method) => {
+    const tic = tics[n++];
+    if (method === "console.exec") {
+      playing = !takes;
+      return { executed: true };
+    }
+    if (method === "net.state")
+      return { gametic: tic, clients: [{ player: 0, state: "spawned", spectating: !playing }] };
+    return { tic, actors: [{ player: 0, x: 100 + 20 * tic }] };
+  } };
+}
+
+test("a leave's x is the server's in the leave's own pass, a step short of none", async () => {
+  assert.equal(await leaveHeldAt(leaveBridge([7, 7, 7, 7]), 0), 240);
+  assert.equal(await leaveHeldAt(leaveBridge([7, 8, 8, 8]), 0), null);
+  assert.equal(await leaveHeldAt(leaveBridge([7, 7, 8, 8]), 0), null);
+  assert.equal(await leaveHeldAt(leaveBridge([7, 7, 7, 8]), 0), null);
+  assert.equal(await leaveHeldAt(leaveBridge([7, 7, 7, 7], false), 0), null);
+});
+
+test("fewer leaves than LEAVES fail the fixture, as does one whose reads a tic split", () => {
   assert.deepEqual(leaveFaults([1, 2, 3, 4]), []);
   assert.match(leaveFaults([1, 2])[0], /left 2 times, not 4/);
+  assert.match(leaveFaults([1, null, 3, null])[0], /around 2 of 4 leaves/);
 });
 
 test("a machine's lasts are its x before each time it stopped drawing the player", () => {
@@ -79,33 +101,51 @@ const turns = (n) => new Promise((resolve) => {
   setImmediate(go);
 });
 
-// [Kaori-Chani] A set whose server plays player 0 until the leave command and again at its join,
-// stepping it each answer, and whose bridge rejects every call, those in flight too, once closed.
+// [Kaori-Chani] A set whose bridge answers the calls waiting at each tic in the order sent, as the
+// engine's does, rejecting all once closed, its server stepping player 0 each tic it plays.
 function fakeSet(join = (w) => { w.playing = true; return { joined: true }; }) {
-  const w = { playing: true, tic: 0, x: START_X, closed: false, execs: [], joins: 0, inflight: 0 };
-  const rpc = async (method) => {
-    w.inflight++;
-    await turns(3);
-    w.inflight--;
-    if (w.closed) throw new Error("bridge closed");
-    if (method === "net.state")
-      return { clients: [{ player: 0, state: "spawned", spectating: !w.playing }] };
+  const w = { playing: true, tic: 0, x: START_X, leftTic: -9, closed: false, execs: [], joins: 0,
+    inflight: 0, waiting: [] };
+  // [Kaori-Chani] The observer draws the player where the server last stepped it until two tics
+  // after the leave, as a held mirror lands on the newest record.
+  const answer = (who, method, args) => {
+    if (method === "net.state") {
+      return { gametic: w.tic,
+        clients: [{ player: 0, state: "spawned", spectating: !w.playing }] };
+    }
+    if (method === "console.exec") {
+      w.execs.push([who, args.text]);
+      if (args.text === `${LEAVE_COMMAND} 0`) {
+        w.playing = false;
+        w.leftTic = w.tic;
+      }
+      return { executed: true };
+    }
+    if (!args.mirrors) return { tic: w.tic, actors: [{ player: 0, x: w.x }] };
+    const drawn = w.playing || (w.tic < w.leftTic + 2);
+    return { tic: w.tic, actors: drawn ? [{ player: 0, x: w.x, mirror: 1 }] : [] };
+  };
+  const tic = () => {
     w.tic++;
     if (w.playing) w.x += STEP;
-    return { tic: w.tic, actors: [{ player: 0, x: w.x }] };
+    for (const c of w.waiting.splice(0)) c.resolve(answer(c.who, c.method, c.args));
   };
-  const server = { role: "server", c: { rpc } };
-  const mover = { role: "player", player: 0, c: { rpc } };
+  const rpcOf = (who) => async (method, args = {}) => {
+    w.inflight++;
+    if (w.waiting.length === 0) turns(3).then(tic);
+    const reply = await new Promise((resolve) => w.waiting.push({ who, method, args, resolve }));
+    w.inflight--;
+    if (w.closed) throw new Error("bridge closed");
+    return reply;
+  };
+  const server = { role: "server", c: { rpc: rpcOf("server") } };
+  const mover = { role: "player", player: 0, c: { rpc: rpcOf("client") } };
   const calls = {
-    exec: async (c, text) => {
-      w.execs.push([(c === server.c) ? "server" : "client", text]);
-      if (text === `${LEAVE_COMMAND} 0`) w.playing = false;
-    },
     sleep: (ms) => turns((ms > 100) ? 40 : 2),
     waitTics: () => turns(40),
     joinGame: async () => { w.joins++; return join(w); },
   };
-  const observer = { role: "observer", player: 1, c: { rpc } };
+  const observer = { role: "observer", player: 1, c: { rpc: rpcOf("client") } };
   return { set: { server, clients: [mover, observer] }, calls, w };
 }
 
@@ -116,6 +156,14 @@ test("each leave is the server's command, the mover sending only its joins", asy
   assert.deepEqual(w.execs, Array(LEAVES).fill(["server", `${LEAVE_COMMAND} 0`]));
   assert.equal(w.joins, LEAVES);
   assert.ok(1 + w.joins <= COMMAND_CAP, "the set's own join and the lane's");
+});
+
+test("a spectate between the server's read of x and its read of play loses no step", async () => {
+  const { set, calls, w } = fakeSet();
+  const r = await judgeNetplay(set, "MAP01 snap3", { config: CONFIGS[1], calls });
+  assert.equal(r.failed, 0, r.line);
+  assert.equal(w.execs.length, LEAVES);
+  assert.ok(w.x > START_X + LEAVES * STEP, "the player stepped between leaves");
 });
 
 test("a leave waits for a sample with the player playing, and a join for one without", async () => {

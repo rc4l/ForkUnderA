@@ -60,16 +60,19 @@ export function moverIn(rows, player, drawn) {
 }
 
 // [Kaori-Chani] The calls the judge makes, which a test replaces.
-export const LIVE = { exec: cap.exec, sleep: cap.sleep, waitTics: cap.waitTics, joinGame };
+export const LIVE = { sleep: cap.sleep, waitTics: cap.waitTics, joinGame };
 
-// [Kaori-Chani] Where the server last held the player before each leave, from its samples a tic.
-export function finalsOf(samples) {
-  const finals = [];
-  for (let i = 1; i < samples.length; i++) {
-    if (samples[i - 1].playing && !samples[i].playing && (samples[i - 1].x !== null))
-      finals.push(samples[i - 1].x);
-  }
-  return finals;
+// [Kaori-Chani] The leave sent between reads in one write, which the bridge answers between two
+// tics: the x the server last held the player at, or null where a tic split them or none left.
+export async function leaveHeldAt(sc, player) {
+  const [world, before, , after] = await Promise.all([
+    sc.rpc("world.actors", { limit: 100000, players: true }), sc.rpc("net.state", {}),
+    sc.rpc("console.exec", { text: `${LEAVE_COMMAND} ${player}` }), sc.rpc("net.state", {})]);
+  const r = (world?.actors || []).find((a) => a.player === player);
+  const oneTic = (typeof world?.tic === "number") && (world.tic === before?.gametic)
+    && (world.tic === after?.gametic);
+  return (oneTic && r && clientPlaying(before, player) && !clientPlaying(after, player))
+    ? r.x : null;
 }
 
 // [Kaori-Chani] The x a machine last drew the player at before each time it stopped drawing it.
@@ -81,10 +84,14 @@ export function lastsOf(xs) {
   return lasts;
 }
 
-// [Kaori-Chani] What is wrong with the server's leaves: fewer than LEAVES.
+// [Kaori-Chani] What is wrong with the server's leaves: fewer than LEAVES, or one whose reads a tic
+// split, so that where it left is unknown.
 export function leaveFaults(finals) {
-  return (finals.length < LEAVES)
-    ? [`the player left ${finals.length} times, not ${LEAVES}, so the fixture is invalid`] : [];
+  if (finals.length < LEAVES)
+    return [`the player left ${finals.length} times, not ${LEAVES}, so the fixture is invalid`];
+  const split = finals.filter((x) => x === null).length;
+  return split ? [`a tic split the server's reads around ${split} of ${LEAVES} leaves, so the `
+    + "fixture is invalid"] : [];
 }
 
 // [Kaori-Chani] What is wrong with where a machine last drew the player at each leave.
@@ -96,19 +103,17 @@ export function drawnFaults(finals, lasts) {
     + `units from where it left, in ${short.length} of ${finals.length} leaves`] : [];
 }
 
-// [Kaori-Chani] The server's x and whether the player plays, once a tic, into `out` until
+// [Kaori-Chani] Whether the server has the player playing, once a tic, into `out` until
 // `stop.done`, marking it ended however it stops.
 async function sampleServer(sc, player, stop, sleep, out) {
   let last = null;
   try {
     while (!stop.done) {
-      const reply = await sc.rpc("world.actors", { limit: 100000, players: true });
-      const t = reply?.tic;
+      const state = await sc.rpc("net.state", {});
+      const t = state?.gametic;
       if ((typeof t === "number") && (t !== last)) {
         last = t;
-        const playing = clientPlaying(await sc.rpc("net.state", {}), player);
-        const r = (reply.actors || []).find((a) => a.player === player);
-        out.push({ x: r ? r.x : null, playing });
+        out.push({ playing: clientPlaying(state, player) });
       }
       await sleep(5);
     }
@@ -156,10 +161,11 @@ export async function judgeNetplay(set, label, { config, calls = LIVE } = {}) {
   const reads = Promise.allSettled([sampleServer(sc, mover.player, stop, calls.sleep, served),
     ...observers.map((m) => sampleDrawn(m.c, mover.player, drawn, stop, calls.sleep))]);
   const sampled = (playing) => untilSampled(served, playing, calls.sleep, scaled(20000));
+  const finals = [];
   try {
     for (let k = 0; k < LEAVES; k++) {
       if (!(await sampled(true))) break;
-      await calls.exec(sc, `${LEAVE_COMMAND} ${mover.player}`);
+      finals.push(await leaveHeldAt(sc, mover.player));
       if (!(await sampled(false))) break;
       await calls.sleep(REJOIN_MS);
       const { joined } = await calls.joinGame(mover, sc, { timeoutMs: scaled(20000) });
@@ -172,8 +178,7 @@ export async function judgeNetplay(set, label, { config, calls = LIVE } = {}) {
   const settled = await reads;
   const dropped = settled.find((r) => r.status === "rejected");
   if (dropped) throw dropped.reason;
-  const [server, ...seen] = settled.map((r) => r.value);
-  const finals = finalsOf(server);
+  const seen = settled.slice(1).map((r) => r.value);
   const faults = leaveFaults(finals).map((f) => `${who(set.server)}: ${f}`);
   if (!faults.length && drawn) {
     observers.forEach((m, i) => faults.push(...drawnFaults(finals, lastsOf(seen[i]))
