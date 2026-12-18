@@ -4,9 +4,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { PCD } from "../src/acs.mjs";
 import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
-import { START_X, START_Y, STEP, EVERY, LEAVES, TOLERANCE, CONFIGS, stepScript, buildLeaveHoldMap,
-  buildLeaveHoldPk3, moverIn, finalsOf, lastsOf, leaveFaults, drawnFaults }
-  from "../scenarios/netleavehold.mjs";
+import { START_X, START_Y, STEP, EVERY, LEAVES, TOLERANCE, CONFIGS, LEAVE_COMMAND, stepScript,
+  buildLeaveHoldMap, buildLeaveHoldPk3, moverIn, finalsOf, lastsOf, leaveFaults, drawnFaults,
+  judgeNetplay, untilSampled } from "../scenarios/netleavehold.mjs";
 
 // [Kaori-Chani] teleport_compute.h's SNAP_TELEPORT_SERIES_TICS, within which a script's move
 // glides.
@@ -67,4 +67,99 @@ test("legacy is the control and level 3 the judged config, each with an observer
   assert.deepEqual(CONFIGS[1].serverCvars, { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 });
   assert.ok(CONFIGS.every((c) => (c.players === 1) && (c.observers === 1)));
   assert.equal(LEAVES, 4);
+});
+
+// [Kaori-Chani] sv_limitcommands' joins and spectates a client may send in 60 seconds (sv_main.h).
+const COMMAND_CAP = 8;
+
+// [Kaori-Chani] n turns of the event loop, which the fake set's calls take in place of time.
+const turns = (n) => new Promise((resolve) => {
+  let k = n;
+  const go = () => ((--k > 0) ? setImmediate(go) : resolve());
+  setImmediate(go);
+});
+
+// [Kaori-Chani] A set whose server plays player 0 until the leave command and again at its join,
+// stepping it each answer, and whose bridge rejects every call, those in flight too, once closed.
+function fakeSet(join = (w) => { w.playing = true; return { joined: true }; }) {
+  const w = { playing: true, tic: 0, x: START_X, closed: false, execs: [], joins: 0, inflight: 0 };
+  const rpc = async (method) => {
+    w.inflight++;
+    await turns(3);
+    w.inflight--;
+    if (w.closed) throw new Error("bridge closed");
+    if (method === "net.state")
+      return { clients: [{ player: 0, state: "spawned", spectating: !w.playing }] };
+    w.tic++;
+    if (w.playing) w.x += STEP;
+    return { tic: w.tic, actors: [{ player: 0, x: w.x }] };
+  };
+  const server = { role: "server", c: { rpc } };
+  const mover = { role: "player", player: 0, c: { rpc } };
+  const calls = {
+    exec: async (c, text) => {
+      w.execs.push([(c === server.c) ? "server" : "client", text]);
+      if (text === `${LEAVE_COMMAND} 0`) w.playing = false;
+    },
+    sleep: (ms) => turns((ms > 100) ? 40 : 2),
+    waitTics: () => turns(40),
+    joinGame: async () => { w.joins++; return join(w); },
+  };
+  const observer = { role: "observer", player: 1, c: { rpc } };
+  return { set: { server, clients: [mover, observer] }, calls, w };
+}
+
+test("each leave is the server's command, the mover sending only its joins", async () => {
+  const { set, calls, w } = fakeSet();
+  const r = await judgeNetplay(set, "MAP01 legacy", { config: CONFIGS[0], calls });
+  assert.equal(r.failed, 0, r.line);
+  assert.deepEqual(w.execs, Array(LEAVES).fill(["server", `${LEAVE_COMMAND} 0`]));
+  assert.equal(w.joins, LEAVES);
+  assert.ok(1 + w.joins <= COMMAND_CAP, "the set's own join and the lane's");
+});
+
+test("a leave waits for a sample with the player playing, and a join for one without", async () => {
+  const out = [];
+  const pending = untilSampled(out, true, () => turns(1), 1000);
+  out.push({ x: 1, playing: false });
+  await turns(3);
+  out.push({ x: 2, playing: true });
+  assert.equal(await pending, true);
+  assert.equal(await untilSampled(out, true, () => turns(1), 0), true);
+  const ended = Object.assign([{ x: 2, playing: true }], { ended: true });
+  assert.equal(await untilSampled(ended, false, () => turns(1), 1000), false);
+  let t = 0;
+  await assert.rejects(untilSampled(out, false, () => turns(1), 10, () => (t += 4)),
+    /never sampled the player out/);
+});
+
+test("a join that never takes fails the lane, naming the leave", async () => {
+  const { set, calls } = fakeSet(() => ({ joined: false }));
+  await assert.rejects(judgeNetplay(set, "MAP01 legacy", { config: CONFIGS[0], calls }),
+    /player's client never joined again after leave 1/);
+});
+
+test("a throw mid-lane fails that lane alone, its reads' rejections handled", async () => {
+  const unhandled = [];
+  const seen = (e) => unhandled.push(e);
+  process.on("unhandledRejection", seen);
+  try {
+    const { set, calls } = fakeSet(async (w) => {
+      while (w.inflight === 0) await turns(1);
+      w.closed = true;
+      throw new Error("joinGame threw");
+    });
+    await assert.rejects(judgeNetplay(set, "MAP01 snap3", { config: CONFIGS[1], calls }),
+      /joinGame threw/);
+    await turns(20);
+  } finally {
+    process.off("unhandledRejection", seen);
+  }
+  assert.deepEqual(unhandled, []);
+});
+
+test("a read the bridge drops mid-lane fails the lane with its reason", async () => {
+  const { set, calls } = fakeSet((w) => { w.closed = true; return { joined: true }; });
+  await assert.rejects(judgeNetplay(set, "MAP01 snap3", { config: CONFIGS[1], calls }),
+    /bridge closed/);
 });

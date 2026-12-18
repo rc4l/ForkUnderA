@@ -1,8 +1,8 @@
 // [Kaori-Chani] A player stepped 20 units every 4 tics by SetActorPosition, which the smoothing
-// draws as a glide over the 4 tics, spectates and joins again four times: exit 0 when the
-// observer last draws the player, each time it goes, within a unit of where the server last held
-// it, as at level 3 a mirror vanished with the leave's arrival before reaching the step it was
-// gliding to, a legacy client the control.
+// draws as a glide over the 4 tics, made a spectator by the server and joined again four times:
+// exit 0 when the observer last draws the player, each time it goes, within a unit of where the
+// server last held it, as at level 3 a mirror vanished with the leave's arrival before reaching
+// the step it was gliding to, a legacy client the control.
 //
 // usage:  node scenarios/netleavehold.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -21,8 +21,11 @@ export const STEP = 20, EVERY = 4;
 // [Kaori-Chani] The leaves, the tics the player steps before each, and how far a drawn x may stand
 // from the server's.
 export const LEAVES = 4, STEP_TICS = 40, TOLERANCE = 1;
-// [Kaori-Chani] The server takes no second join within three seconds of the last.
+// [Kaori-Chani] A client sends no second join within three seconds of its last (cl_commands.cpp).
 export const REJOIN_MS = 3500;
+// [Kaori-Chani] Each leave is the server's, as a client's spectates count with its joins against
+// sv_limitcommands' 8 in 60 seconds, which the set's own join and four of each pass.
+export const LEAVE_COMMAND = "forcespec_idx";
 const ROOM = { heightfloor: 0, heightceiling: 128, texturefloor: "FLOOR4_8",
   textureceiling: "CEIL3_5", lightlevel: 192 };
 
@@ -55,6 +58,9 @@ export function buildLeaveHoldPk3() {
 export function moverIn(rows, player, drawn) {
   return (rows || []).find((r) => (r.player === player) && (!drawn || r.mirror)) || null;
 }
+
+// [Kaori-Chani] The calls the judge makes, which a test replaces.
+export const LIVE = { exec: cap.exec, sleep: cap.sleep, waitTics: cap.waitTics, joinGame };
 
 // [Kaori-Chani] Where the server last held the player before each leave, from its samples a tic.
 export function finalsOf(samples) {
@@ -90,53 +96,83 @@ export function drawnFaults(finals, lasts) {
     + `units from where it left, in ${short.length} of ${finals.length} leaves`] : [];
 }
 
-// [Kaori-Chani] The server's x and whether the player plays, once a tic, until `stop.done`.
-async function sampleServer(sc, player, stop) {
-  const out = [];
+// [Kaori-Chani] The server's x and whether the player plays, once a tic, into `out` until
+// `stop.done`, marking it ended however it stops.
+async function sampleServer(sc, player, stop, sleep, out) {
   let last = null;
-  while (!stop.done) {
-    const reply = await sc.rpc("world.actors", { limit: 100000, players: true });
-    const t = reply?.tic;
-    if ((typeof t === "number") && (t !== last)) {
-      last = t;
-      const playing = clientPlaying(await sc.rpc("net.state", {}), player);
-      const r = (reply.actors || []).find((a) => a.player === player);
-      out.push({ x: r ? r.x : null, playing });
+  try {
+    while (!stop.done) {
+      const reply = await sc.rpc("world.actors", { limit: 100000, players: true });
+      const t = reply?.tic;
+      if ((typeof t === "number") && (t !== last)) {
+        last = t;
+        const playing = clientPlaying(await sc.rpc("net.state", {}), player);
+        const r = (reply.actors || []).find((a) => a.player === player);
+        out.push({ x: r ? r.x : null, playing });
+      }
+      await sleep(5);
     }
-    await cap.sleep(5);
+  } finally {
+    out.ended = true;
   }
   return out;
 }
 
+// [Kaori-Chani] Until the server's newest sample has the player playing or not, so no leave or
+// join falls between two samples unseen: false where the samples ended first.
+export async function untilSampled(out, playing, sleep, timeoutMs, now = () => Date.now()) {
+  const deadline = now() + timeoutMs;
+  while ((out.length === 0) || (out[out.length - 1].playing !== playing)) {
+    if (out.ended) return false;
+    if (now() > deadline)
+      throw new Error(`the server never sampled the player ${playing ? "playing" : "out"}`);
+    await sleep(5);
+  }
+  return true;
+}
+
 // [Kaori-Chani] A machine's drawn x of the player as often as it answers, null while not drawn.
-async function sampleDrawn(c, player, drawn, stop) {
+async function sampleDrawn(c, player, drawn, stop, sleep) {
   const out = [];
   while (!stop.done) {
     const reply = await c.rpc("world.actors", { limit: 100000, players: true, mirrors: true });
     const r = moverIn(reply?.actors, player, drawn);
     out.push(r ? r.x : null);
-    await cap.sleep(2);
+    await sleep(2);
   }
   return out;
 }
 
-export async function judgeNetplay(set, label, { config } = {}) {
+export async function judgeNetplay(set, label, { config, calls = LIVE } = {}) {
   const drawn = snapshotDraws(config);
   const sc = set.server.c;
   const mover = set.clients.find((c) => c.role === "player");
   const observers = set.clients.filter((c) => c.role === "observer");
-  await cap.waitTics(sc, STEP_TICS);
+  await calls.waitTics(sc, STEP_TICS);
   const stop = { done: false };
-  const reads = [sampleServer(sc, mover.player, stop),
-    ...observers.map((m) => sampleDrawn(m.c, mover.player, drawn, stop))];
-  for (let k = 0; k < LEAVES; k++) {
-    await cap.exec(mover.c, "spectate");
-    await cap.sleep(REJOIN_MS);
-    await joinGame(mover, set.server, { timeoutMs: scaled(20000) });
-    await cap.waitTics(sc, STEP_TICS);
+  const served = [];
+  // [Kaori-Chani] Settled from the start, so a read the harness's close rejects after a throw
+  // below is handled and the lane fails alone.
+  const reads = Promise.allSettled([sampleServer(sc, mover.player, stop, calls.sleep, served),
+    ...observers.map((m) => sampleDrawn(m.c, mover.player, drawn, stop, calls.sleep))]);
+  const sampled = (playing) => untilSampled(served, playing, calls.sleep, scaled(20000));
+  try {
+    for (let k = 0; k < LEAVES; k++) {
+      if (!(await sampled(true))) break;
+      await calls.exec(sc, `${LEAVE_COMMAND} ${mover.player}`);
+      if (!(await sampled(false))) break;
+      await calls.sleep(REJOIN_MS);
+      const { joined } = await calls.joinGame(mover, sc, { timeoutMs: scaled(20000) });
+      if (!joined) throw new Error(`${who(mover)} never joined again after leave ${k + 1}`);
+      await calls.waitTics(sc, STEP_TICS);
+    }
+  } finally {
+    stop.done = true;
   }
-  stop.done = true;
-  const [server, ...seen] = await Promise.all(reads);
+  const settled = await reads;
+  const dropped = settled.find((r) => r.status === "rejected");
+  if (dropped) throw dropped.reason;
+  const [server, ...seen] = settled.map((r) => r.value);
   const finals = finalsOf(server);
   const faults = leaveFaults(finals).map((f) => `${who(set.server)}: ${f}`);
   if (!faults.length && drawn) {
