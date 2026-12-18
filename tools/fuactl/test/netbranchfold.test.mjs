@@ -6,6 +6,7 @@ import { PCD } from "../src/acs.mjs";
 import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { STEPPER, STEPPER_ED, STEPPER_TID, WALK_SPRITE, MARK_SPRITE, STEPPER_X, STEPPER_Y, START_Y,
   START_XS, FIRST, CYCLE, MARK_TICS, SETTLE, COVER, MIN_JUMP, MAX_JUMP, MIN_TRIALS, READ_TICS,
+  FILLER, FILLER_ED, CROWD_XS, CROWD_YS, MAXBYTES, FILLER_SPEED, FILLER_LEG,
   STRINGS, DECORATE, CONFIGS, stepScript, switchScript, buildFoldMap, buildFoldPk3, stepperIn,
   switchesIn, trialsOf, serverFaults, trialFaults } from "../scenarios/netbranchfold.mjs";
 
@@ -27,6 +28,24 @@ test("the stepper stands south of every start, the starts facing north past the 
   assert.ok(buildFoldPk3().toString("latin1").includes("maps/MAP01.wad"));
   assert.match(DECORATE, new RegExp(`Mark:\\s+${MARK_SPRITE} A -1`));
   assert.match(DECORATE, /\+NOGRAVITY/);
+});
+
+test("the crowd stands in every start's near cone, moving in step, and outspends MAXBYTES", () => {
+  const crowd = buildFoldMap().things.filter((t) => t.type === FILLER_ED);
+  assert.equal(crowd.length, CROWD_XS.length * CROWD_YS.length);
+  for (const s of START_XS) {
+    for (const f of crowd) {
+      assert.ok(Math.hypot(f.x - s, f.y - START_Y) + FILLER_SPEED * FILLER_LEG < 1024 - 128);
+    }
+  }
+  assert.ok(Math.min(...CROWD_YS) - STEPPER_Y > 1024, "far from the stepper's lane");
+  assert.ok(CROWD_XS[1] - CROWD_XS[0] > 2 * 8, "neighbours never touch");
+  assert.ok(Math.max(...CROWD_XS) + FILLER_SPEED * FILLER_LEG < 2048 - 64, "inside the room");
+  assert.ok(crowd.length * 6 > 2 * MAXBYTES, "an id gap, a mask and two 2-byte axes, twice over");
+  assert.match(DECORATE, new RegExp(`Actor ${FILLER} ${FILLER_ED}`));
+  const leg = `TROO ${"A".repeat(FILLER_LEG)} 1 A_ChangeVelocity`;
+  assert.ok(DECORATE.includes(`${leg}(${FILLER_SPEED}, 0, 0, CVF_REPLACE)`));
+  assert.ok(DECORATE.includes(`A_ChangeVelocity(${-FILLER_SPEED}, 0, 0, CVF_REPLACE)`));
 });
 
 test("the step script moves the stepper a unit east every tic, never pausing", () => {
@@ -53,10 +72,11 @@ test("the switch script waits FIRST, then switches to Mark and back every CYCLE 
   assert.ok(READ_TICS >= FIRST + 6 * CYCLE + SETTLE);
 });
 
-test("the configs are level 3, at the default smoothing and with stepped ghosts smoothed", () => {
+test("the configs are level 3 at MAXBYTES, at the default smoothing and all smoothed", () => {
   assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3", "snap3stepped"]);
   for (const c of CONFIGS) {
     assert.equal(c.serverCvars.fua_snap_nolegacy, 3);
+    assert.equal(c.serverCvars.fua_snap_maxbytes, MAXBYTES);
     assert.equal(c.serverCvars.fua_snap, SNAP_SERVER_CVARS.fua_snap);
     assert.deepEqual([c.players, c.observers], [1, 1]);
   }
@@ -106,4 +126,5 @@ test("a jump drawn under COVER fails, and too few jumps leave the fixture invali
   const small = [{ k: 0, cover: 0, jump: MIN_JUMP - 1 }, { k: 1, cover: 0, jump: MAX_JUMP + 1 },
     { k: 2, cover: null, jump: 40 }];
   assert.match(trialFaults(small)[0], /only 0 switches jumped/);
+  assert.match(trialFaults(small)[0], /the crowd did not hold its records back/);
 });

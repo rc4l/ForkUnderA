@@ -1,8 +1,9 @@
-// [Kaori-Chani] A stepper moving a unit a tic behind every client, out of view so its position
-// records wait for the cosmetic refresh, whose state ACS switches every CYCLE tics: exit 0 when
-// each switch's branch event, which carries where it stood, moves the drawn stepper most of the way
-// there within SETTLE tics, as a mirror smoothed at fua_csnap_smooth_entities 2 held its old spot
-// until the next record (B.51), the default smoothing the control.
+// [Kaori-Chani] A stepper moving a unit a tic behind every client, past the near cone, whose state
+// ACS switches every CYCLE tics, while a crowd near the starts spends each frame's MAXBYTES, so its
+// position waits for the refresh band and only the events, sent first, carry its moves: exit 0
+// when each switch's branch event, which carries where it stood, moves the drawn stepper most of
+// the way there within SETTLE tics, as a mirror smoothed at fua_csnap_smooth_entities 2 held its
+// old spot until the next record (B.51), the default smoothing the control.
 //
 // usage:  node scenarios/netbranchfold.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -13,6 +14,15 @@ import { addPlayerStarts, who, result } from "../src/netacs.mjs";
 import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const STEPPER = "ZxBranchStepper", STEPPER_ED = 20610, STEPPER_TID = 50;
+export const FILLER = "ZxBranchFiller", FILLER_ED = 20611;
+// [Kaori-Chani] The crowd's columns and rows, inside the near cone of every start, so each record
+// ranks in a distance band, drained before the cosmetic band the stepper's falls to.
+export const CROWD_XS = Array.from({ length: 12 }, (_, i) => 640 + 48 * i);
+export const CROWD_YS = Array.from({ length: 8 }, (_, i) => 1360 + 48 * i);
+// [Kaori-Chani] The frame's budget, which the crowd's records, several bytes each, outspend.
+export const MAXBYTES = 256;
+// [Kaori-Chani] The crowd's speed and the tics of each leg, east then west, in step so none blocks.
+export const FILLER_SPEED = 2, FILLER_LEG = 35;
 // [Kaori-Chani] The sprites of the stepper's two states, each standing for good.
 export const WALK_SPRITE = "POSS", MARK_SPRITE = "BAL1";
 // [Kaori-Chani] The stepper's start, and the starts north of it facing north, past the near cone.
@@ -28,6 +38,19 @@ export const READ_TICS = FIRST + 6 * CYCLE + 2 * SETTLE;
 export const STRINGS = ["Mark", "Spawn"];
 
 export const DECORATE = `
+Actor ${FILLER} ${FILLER_ED}
+{
+  Radius 8
+  Height 16
+  States
+  {
+  Spawn:
+    TROO ${"A".repeat(FILLER_LEG)} 1 A_ChangeVelocity(${FILLER_SPEED}, 0, 0, CVF_REPLACE)
+    TROO ${"A".repeat(FILLER_LEG)} 1 A_ChangeVelocity(${-FILLER_SPEED}, 0, 0, CVF_REPLACE)
+    Loop
+  }
+}
+
 Actor ${STEPPER} ${STEPPER_ED}
 {
   Radius 16
@@ -77,6 +100,9 @@ export function buildFoldMap() {
   m.thing({ x: START_XS[0], y: START_Y, angle: 90, type: 1 });
   addPlayerStarts(m, START_XS.slice(1).map((x) => [x, START_Y]));
   m.thing({ x: STEPPER_X, y: STEPPER_Y, angle: 0, type: STEPPER_ED, id: STEPPER_TID });
+  for (const y of CROWD_YS) {
+    for (const x of CROWD_XS) m.thing({ x, y, angle: 0, type: FILLER_ED });
+  }
   return m;
 }
 
@@ -143,7 +169,8 @@ export function trialFaults(trials) {
   const faults = [];
   if (judged.length < MIN_TRIALS) {
     faults.push(`only ${judged.length} switches jumped the drawn stepper ${MIN_JUMP} to `
-      + `${MAX_JUMP} units, as its records were not held back, so the fixture is invalid`);
+      + `${MAX_JUMP} units, as the crowd did not hold its records back, so the fixture is `
+      + "invalid");
   }
   for (const t of judged.filter((t) => t.cover < COVER)) {
     faults.push(`switch ${t.k + 1} drew ${(t.cover * 100).toFixed(0)}% of a `
@@ -190,13 +217,13 @@ export async function judgeNetplay(set, label) {
     + `${SETTLE} tics (${covers.join("; ")})`);
 }
 
-// [Kaori-Chani] Level 3 at the default smoothing, which takes the move at once on either side of
-// the fix, and with every stepped ghost smoothed, which held it before.
+// [Kaori-Chani] Level 3 at MAXBYTES, at the default smoothing, which takes the move at once on
+// either side of the fix, and with every stepped ghost smoothed, which held it before.
 export const CONFIGS = [
   { name: "snap3", players: 1, observers: 1,
-    serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
+    serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3, fua_snap_maxbytes: MAXBYTES } },
   { name: "snap3stepped", players: 1, observers: 1,
-    serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 },
+    serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3, fua_snap_maxbytes: MAXBYTES },
     clientCvars: { fua_csnap_smooth_entities: 2 } },
 ];
 
