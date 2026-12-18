@@ -324,7 +324,11 @@ and its tic the floor (`ComputeMsToldFloor`, c44d15), and
 the early test's hold stops there too. With no head found, `ms_RunBetween` enters the default
 chain's states as before. A new mirror's first record runs its state where the server entered it
 within 4 tics, not where the spawn's zero-tic chain lands (`ComputeMsSeedRuns`), as a tracer
-seen first in its second frame takes that frame's gate. A new mirror first replays the tics
+seen first in its second frame takes that frame's gate. A record read as seeded that names its
+projectile's death chain, which the mirror isn't in yet, entered within those 4 tics, is a jump
+(`ComputeMsSeedDies`, `ms_DeathChainEntry`): a rocket that dies on its first tic, or reaches a ring
+re-seeded by a gap, runs its Death from the entry through the ring, as a hit seen later does
+(netdeathspawn's spawnhit lane). A new mirror first replays the tics
 its actor lived before its frame's, from the enter's spawn age (v42) and up to 16
 (`ComputeMsSpawnReplay`), from its spawn state on the mirror clock, logged `spawn replay`, its
 first step on the spawn's tic, as the server's fresh thinker ticks on it, and its spawn state's
@@ -1073,12 +1077,13 @@ the 100% line gate:
   every two).
 - `computation/anim_compute_test.cpp`, keyed by int: the mirror spawn ring (an empty ring, re-entry,
   the wrap, the window and an endless state), a fresh ring not seeded to the early test, empty or
-  not, where a gap's re-seed is, and the shadow verdict (each bucket's edges, and each
-  verdict over a loop, a chain that ends, a state with no successor and the walk's last step).
-  The psprite walks run over a weapon's layer graph: the reach through zero-tic and held states,
-  each verdict, the age's cap and a negative age, a loop's tie, and the entry walk's landing.
-  The appearance walk lands round a loop, ends, holds, hits its bound and flags a random state; a
-  Fast or Slow state walks its own tics where the skill leaves it, and its scaled tics where not.
+  not, where a gap's re-seed is, a seed into its death chain read as a hit, and the shadow verdict
+  (each bucket's edges, and each verdict over a loop, a chain that ends, a state with no successor
+  and the walk's last step). The psprite walks run over a weapon's layer graph: the reach through
+  zero-tic and held states, each verdict, the age's cap and a negative age, a loop's tie, and the
+  entry walk's landing. The appearance walk lands round a loop, ends, holds, hits its bound and
+  flags a random state; a Fast or Slow state walks its own tics where the skill leaves it, and its
+  scaled tics where not.
 
 `fua_csnap_analyze` reproduces the sampler and smoothing against a recording, without mirrors
 ([csnap_replay.md](csnap_replay.md)); live, the `[snap] ghostframe`, `[snap] localanim`, `[snap]

@@ -2883,8 +2883,10 @@ moment it happens, so a 2-6 tic transient can be partly missed even when the eve
 - At level 2 a mirror keeps a corpse's special, which the server's death clears: decorateblocks
   `snap` reads ZxBlockCorpse's 130, not 0. Level 3 carries it with the members
   (`SNAP_PROPS4_MEMBERS`), and level 2 goes at step 8, so no gate holds level 2 to it.
-- A missile whose Death reaches its mirror on the tic the mirror's ring was seeded spawns nothing
-  from it, as a record that tic is a seed.
+- A monster whose death reaches its mirror on the tic the mirror's ring was seeded runs at most the
+  state the record names, as a record that tic is a seed: a missile's runs its death chain from
+  the entry (4c), but a monster has no such entry to find, so its death's earlier states' spawns
+  are lost (step 4d).
 - Only `AActor::Tick`'s pulse and stealth fade are anchored (`SNAPGRP_FADE`, 4b). An alpha a
   state's action moves, `A_FadeIn`, `A_FadeOut`, `A_FadeTo` or `A_SetTranslucent`, still sends a
   render record each tic it moves, as a mirror runs no such action.

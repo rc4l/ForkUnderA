@@ -983,6 +983,17 @@ TEST(SnapshotAnim, ANewMirrorsFirstRecordRunsAStateEnteredLately)
 	EXPECT_FALSE(ComputeMsSeedRuns(true, false, 0, false)) << "seeded on an earlier tic";
 }
 
+// [Kaori-Chani] A seed naming a death chain the mirror isn't in, entered lately, is a hit (B.48).
+TEST(SnapshotAnim, ASeedIntoItsDeathChainIsAHit)
+{
+	EXPECT_TRUE(ComputeMsSeedDies(true, false, 0));
+	EXPECT_TRUE(ComputeMsSeedDies(true, false, SNAP_MS_SLACK));
+	EXPECT_FALSE(ComputeMsSeedDies(true, false, SNAP_MS_SLACK + 1)) << "the impact long past";
+	EXPECT_FALSE(ComputeMsSeedDies(true, false, -1)) << "no age";
+	EXPECT_FALSE(ComputeMsSeedDies(true, true, 0)) << "already dying";
+	EXPECT_FALSE(ComputeMsSeedDies(false, false, 0)) << "no death chain";
+}
+
 // [Kaori-Chani] The early test holds only a step past the tic a record's entry confirms, so a
 // first draw at the entry's tic runs, as netjumpdraw's at 877 (class A, c44d7).
 TEST(SnapshotAnim, AHoldTakesOnlyStepsPastTheConfirmedTic)

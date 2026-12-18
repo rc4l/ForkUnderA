@@ -4714,22 +4714,30 @@ static FState* ms_ToldEntry(AActor* pActor)
 	}
 }
 
-// [Kaori-Chani] Where a projectile's jump to pState runs from: the entry the server took where its
-// chain lands there, else the first entry whose chain does, Death, Death.Extreme, Crash, or pState.
-static FState* ms_DeathEntry(AActor* pActor, FState* pState)
+// [Kaori-Chani] Where a projectile's death chain that lands on pState begins: the entry the server
+// took where its chain lands there, else the first of Death, Death.Extreme and Crash whose does.
+// [Kaori-Chani] NULL for none, or for a class that isn't a projectile.
+static FState* ms_DeathChainEntry(AActor* pActor, FState* pState)
 {
-	if ((pActor->GetDefault()->flags & MF_MISSILE) == 0)
-		return pState;
+	if (((pActor->GetDefault()->flags & MF_MISSILE) == 0) || (pState == NULL))
+		return NULL;
 	FState* const pTold = ms_ToldEntry(pActor);
-	if ((pTold != NULL) && (pState != NULL) && ms_LandsOn(pTold, pState))
+	if ((pTold != NULL) && ms_LandsOn(pTold, pState))
 		return pTold;
 	FState* const pEntries[3] = { pActor->FindState(NAME_Death),
 		pActor->FindState(NAME_Death, NAME_Extreme), pActor->FindState(NAME_Crash) };
 	bool lands[3];
 	for (int k = 0; k < 3; ++k)
-		lands[k] = (pState != NULL) && ms_LandsOn(pEntries[k], pState);
+		lands[k] = ms_LandsOn(pEntries[k], pState);
 	const int entry = ComputeMsDeathEntry(lands, 3);
-	return (entry >= 0) ? pEntries[entry] : pState;
+	return (entry >= 0) ? pEntries[entry] : NULL;
+}
+
+// [Kaori-Chani] Where a projectile's jump to pState runs from: its death chain's entry, or pState.
+static FState* ms_DeathEntry(AActor* pActor, FState* pState)
+{
+	FState* const pEntry = ms_DeathChainEntry(pActor, pState);
+	return (pEntry != NULL) ? pEntry : pState;
 }
 
 // [Kaori-Chani] The chain head the wire told for a dying mirror, and the server tic it was entered
@@ -5126,6 +5134,11 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 	else
 	{
 		verdict = ms_Classify(*pRing, pActor, pState, recTic, entryTic, (int)ageTics, matched);
+		// [Kaori-Chani] A seed into its projectile's death chain is the hit it is, run from the
+		// chain's entry through the ring as a jump's, or its death spawns would never run (B.48).
+		if ((verdict == MS_SEED) && ComputeMsSeedDies(ms_DeathChainEntry(pActor, pState) != NULL,
+			ms_DeathChainEntry(pActor, pActor->state) != NULL, (int)ageTics))
+			verdict = MS_JUMP;
 		if (verdict == MS_SEED)
 			++g_msSeed;
 	}

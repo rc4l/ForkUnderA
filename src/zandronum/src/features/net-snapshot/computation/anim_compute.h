@@ -257,6 +257,10 @@ bool ComputeMsReplayPlaced(bool bMissile, bool bMoving);
 // SNAP_MS_SLACK tics on the seed's own tic, not where the spawn lands, which ran no action.
 bool ComputeMsSeedRuns(bool fresh, bool seededThisTic, int ageTics, bool bSpawnLands);
 
+// [Kaori-Chani] Whether a record read as seeded is a projectile's hit, a jump: it names a death
+// chain the mirror isn't in yet, entered within SNAP_MS_SLACK tics, on a new ring's tic or a gap's.
+bool ComputeMsSeedDies(bool bNamesChain, bool bInChain, int ageTics);
+
 // [Kaori-Chani] One state of a death entry's walk to a record's named state: it lands there, passes
 // on as a zero-tic state, or ends the walk as a timed state or past the step limit.
 enum SnapMsEntryStep { SNAP_MS_STEP_LANDS, SNAP_MS_STEP_PASSES, SNAP_MS_STEP_OFF };
