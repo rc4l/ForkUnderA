@@ -2735,9 +2735,11 @@ states below the sample interval cannot arrive any other way.
 zero-tic Active back into the loop it left, so the next capture finds the state it held before, and
 at level 3 the legacy `ThingActivate` that told a client is suppressed: the Active spawner reached no
 client. The server notes a `SetState` from outside the actor's own tick into a zero-tic chain that
-runs a mirror's actions, and where no branch went out sends it as `SNAPEV_DETOUR` (tic and entered
-state, self-describing, so no version moved); the mirror goes through the same `SetState` with its
-spawners alone. A detour that lands somewhere new is a branch and stays the branch event's.
+runs a mirror's actions, and sends it as `SNAPEV_DETOUR` (tic and entered state, self-describing,
+so no version moved); the mirror goes through the same `SetState` with its spawners alone. A detour
+that lands somewhere new also goes out as a branch, which names only the landed state: the detour
+runs on arrival and pushes its chain into the mirror's ring, so the branch's record reads the landed
+state as a resync and does not run it again.
 
 ### 9.3 Open
 

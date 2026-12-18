@@ -57,20 +57,18 @@ TEST(SnapshotDetour, AnEndingOrLoopingChainStopsTheWalk)
 
 TEST(SnapshotDetour, AServerNotesOnlyAnOutsideFirstZeroTicSetStateNoLegacyCommandTells)
 {
-	EXPECT_TRUE(ComputeDetourNoted(true, false, false, true));
-	EXPECT_FALSE(ComputeDetourNoted(false, false, false, true)) << "a legacy command tells the client";
-	EXPECT_FALSE(ComputeDetourNoted(true, true, false, true)) << "the actor's own tick, which the mirror runs itself";
-	EXPECT_FALSE(ComputeDetourNoted(true, false, true, true)) << "the tic's first stands";
-	EXPECT_FALSE(ComputeDetourNoted(true, false, false, false)) << "a timed state is no detour";
+	EXPECT_TRUE(ComputeDetourNoted(true, false, true));
+	EXPECT_FALSE(ComputeDetourNoted(false, false, true)) << "a legacy command tells the client";
+	EXPECT_FALSE(ComputeDetourNoted(true, true, true)) << "the tic's first stands";
+	EXPECT_FALSE(ComputeDetourNoted(true, false, false)) << "a timed state is no detour";
 }
 
-TEST(SnapshotDetour, AClientIsSentADetourOnlyWithoutABranchOnAnEntityItHolds)
+TEST(SnapshotDetour, AClientIsSentADetourOnAnEntityItHolds)
 {
-	EXPECT_TRUE(ComputeDetourSends(true, false, true, true));
-	EXPECT_FALSE(ComputeDetourSends(false, false, true, true));
-	EXPECT_FALSE(ComputeDetourSends(true, true, true, true)) << "the branch's jump runs the spawners";
-	EXPECT_FALSE(ComputeDetourSends(true, false, false, true)) << "an entity the client does not hold";
-	EXPECT_FALSE(ComputeDetourSends(true, false, true, false)) << "past the cull";
+	EXPECT_TRUE(ComputeDetourSends(true, true, true));
+	EXPECT_FALSE(ComputeDetourSends(false, true, true));
+	EXPECT_FALSE(ComputeDetourSends(true, false, true)) << "an entity the client does not hold";
+	EXPECT_FALSE(ComputeDetourSends(true, true, false)) << "past the cull";
 }
 
 TEST(SnapshotDetour, AMirrorRunsADetourOnceThoughCopiesArrive)

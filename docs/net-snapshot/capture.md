@@ -230,17 +230,17 @@ Capture helpers the per-client pass and the client use:
   from outside the actor's own tick (`g_pSnapTickSelf`) into a zero-tic chain that runs a mirror's
   actions before it rests, the first since the last capture standing: `Thing_Activate` through a
   switchable's Active back to its loop, or ACS SetActorState into a state that does the same. The
-  capture takes it by id, and the per-client pass sends it as a `SNAPEV_DETOUR` event where no
-  branch went out (the netdetour scenario).
+  capture takes it by id, and the per-client pass sends it as a `SNAPEV_DETOUR` event, beside a
+  branch event too, which names only the timed state the chain landed in (the netdetour scenario).
 
 The detour's decisions (`computation/detour_compute.h`):
 - `ComputeDetourRuns`: whether a chain entered at a state passes one whose action a mirror runs
   before its first timed state, walked `SNAP_DETOUR_WALK` (64) steps.
-- `ComputeDetourNoted`: whether a server notes a `SetState` as a detour: the legacy command is
-  suppressed, it is not the actor's own tick, no detour is noted since the last capture, and it
-  enters a zero-tic state.
-- `ComputeDetourSends`: whether a client is sent a noted detour: no branch this capture, whose event
-  and jump run the new state's spawners already, and the entity held and within the cull.
+- `ComputeDetourNoted`: whether a server notes a `SetState` from outside the actor's own tick (the
+  caller's early return) as a detour: the legacy command is suppressed, no detour is noted since the
+  last capture, and it enters a zero-tic state.
+- `ComputeDetourSends`: whether a client is sent a noted detour: the entity held and within the
+  cull, branched or not.
 - `ComputeDetourApplies`: whether a mirror runs a detour event, not a copy of the last it ran.
 - `StraightReset`: clears the straightness tracker.
 - `PSpriteCapture`, `PlayerReservedId`, `LocalCapture`: the psprite capture, a player's reserved id,

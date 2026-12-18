@@ -96,7 +96,8 @@ authoritative again.
 `GhostFrame`, from `FillNow` in `features/gamecopy/gamecopy.cpp` -- the fill that takes the copy of
 the world the renderer draws -- ahead of its walk, so the copy carries the mirrors this frame makes
 rather than the previous frame's:
-1. Installs the hooks once (`SetLawGravity`, `SetAnimatesLookup`, `SetPSpriteSink`, `SetPropsSink`)
+1. Installs the hooks once (`SetLawGravity`, `SetAnimatesLookup`, `SetPSpriteSink`, `SetPropsSink`,
+   `SetDetourSink`)
    and the local player's reserved id every frame.
 2. With `fua_csnap_ghosts` off, clears every mirror and returns.
 3. Resets every ghost's smoothing when the stream epoch moves or a map reset window opens or closes.

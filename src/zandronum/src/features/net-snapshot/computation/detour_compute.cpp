@@ -11,14 +11,14 @@
 
 #include "features/net-snapshot/computation/detour_compute.h"
 
-bool zx::netsnapshot::ComputeDetourNoted(bool bLegacySuppressed, bool bOwnTick, bool bNotedThisTic, bool bZeroTicEntry)
+bool zx::netsnapshot::ComputeDetourNoted(bool bLegacySuppressed, bool bNotedThisTic, bool bZeroTicEntry)
 {
-	return bLegacySuppressed && (bOwnTick == false) && (bNotedThisTic == false) && bZeroTicEntry;
+	return bLegacySuppressed && (bNotedThisTic == false) && bZeroTicEntry;
 }
 
-bool zx::netsnapshot::ComputeDetourSends(bool bNoted, bool bBranched, bool bPresent, bool bInRange)
+bool zx::netsnapshot::ComputeDetourSends(bool bNoted, bool bPresent, bool bInRange)
 {
-	return bNoted && (bBranched == false) && bPresent && bInRange;
+	return bNoted && bPresent && bInRange;
 }
 
 bool zx::netsnapshot::ComputeDetourApplies(int evTic, bool bRanOne, int lastRanTic)

@@ -2947,12 +2947,14 @@ static void snap_DetourInit()
 
 void zx::netsnapshot::NoteDetour(AActor* pActor, FState* pState)
 {
-	if ((pActor == NULL) || (pState == NULL) || (pActor->NetID == 0) || (pActor->NetID >= SNAP_MAXID))
+	// [Doruk-Aksoy] The actor's own tick, the common case, which its mirror runs itself, costs nothing more.
+	if ((pActor == NULL) || (pState == NULL) || (g_pSnapTickSelf == pActor) || (pActor->NetID == 0)
+		|| (pActor->NetID >= SNAP_MAXID))
 		return;
 	snap_DetourInit();
 	const unsigned int id = pActor->NetID;
-	if (ComputeDetourNoted(SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE), g_pSnapTickSelf == pActor,
-		g_detourActor[id] == pActor, pActor->GetTics(pState) == 0) == false)
+	if (ComputeDetourNoted(SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE), g_detourActor[id] == pActor,
+		pActor->GetTics(pState) == 0) == false)
 		return;
 	if (ClassSpawns(pActor->GetClass()) == false)
 		return;

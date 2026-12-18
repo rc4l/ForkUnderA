@@ -2555,10 +2555,10 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 			}
 		}
 
-		// [Doruk-Aksoy] A zero-tic detour no branch shows, such as Thing_Activate's through Active back to the loop, named by the state it entered.
+		// [Doruk-Aksoy] A zero-tic detour, such as Thing_Activate's through Active, named by the state it entered, which a branch to where it landed never names.
 		WORD detourQ = SNAP_STATE_UNKNOWN;
 		if (view.valid && DetouredThisTic(cur.id, detourQ)
-			&& ComputeDetourSends(true, BranchedThisTic(cur.id), cl.present[cur.id] != 0,
+			&& ComputeDetourSends(true, cl.present[cur.id] != 0,
 				snapcl_ViewDist(view, cur) <= (int)fua_snap_cull_dist))
 		{
 			SnapEntityState detour = cur;

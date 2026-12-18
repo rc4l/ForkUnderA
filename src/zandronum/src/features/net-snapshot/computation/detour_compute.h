@@ -36,11 +36,11 @@ inline bool ComputeDetourRuns(State entry, Tics tics, Next next, Runs runs)
 	return false;
 }
 
-// [Doruk-Aksoy] Whether a server notes a SetState as a detour: no legacy command tells clients, it comes from outside the actor's own tick, it is the tic's first, and it enters a zero-tic state.
-bool ComputeDetourNoted(bool bLegacySuppressed, bool bOwnTick, bool bNotedThisTic, bool bZeroTicEntry);
+// [Doruk-Aksoy] Whether a server notes a SetState from outside the actor's own tick as a detour: no legacy command tells clients, it is the tic's first, and it enters a zero-tic state.
+bool ComputeDetourNoted(bool bLegacySuppressed, bool bNotedThisTic, bool bZeroTicEntry);
 
-// [Doruk-Aksoy] Whether a client is sent a noted detour: the capture saw no branch, whose event and jump already run the new state's spawners, and the client holds the entity within the cull.
-bool ComputeDetourSends(bool bNoted, bool bBranched, bool bPresent, bool bInRange);
+// [Doruk-Aksoy] Whether a client is sent a noted detour, branched or not, since a branch names only the timed state it landed in: the client holds the entity within the cull.
+bool ComputeDetourSends(bool bNoted, bool bPresent, bool bInRange);
 
 // [Doruk-Aksoy] Whether a mirror runs a detour event: not a copy of the last one it ran.
 bool ComputeDetourApplies(int evTic, bool bRanOne, int lastRanTic);
