@@ -147,10 +147,11 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   `SNAPEV_BRANCHHEAD` (fixed length; from v43 a branch observed after its state's entry, its age a
   byte after the tic, and from v45 one past a dying actor's chain head, as v43's with the head's
   qstate and age last, 3 bytes more, 4 over an on-time branch), and
-  the self-describing `SNAPEV_MOVER`, `SNAPEV_PROPS` and `SNAPEV_TELEPORT` (types 16-31 carry their
-  own length: a byte of 1-254 (`SNAP_EVLEN_MAX`), or from v39 `SNAP_EVLEN_WIDE` and two
-  little-endian bytes). Payloads are `SnapPSpriteState`, `SnapLocalState`, the mover structs and
-  `SnapProps`, and a teleport's is its game tic alone.
+  the self-describing `SNAPEV_MOVER`, `SNAPEV_PROPS`, `SNAPEV_DETOUR` and `SNAPEV_TELEPORT`
+  (types 16-31 carry their own length: a byte of 1-254 (`SNAP_EVLEN_MAX`), or from v39
+  `SNAP_EVLEN_WIDE` and two little-endian bytes). Payloads are `SnapPSpriteState`,
+  `SnapLocalState`, the mover structs and `SnapProps`, a detour's its tic and the state it
+  entered, and a teleport's its game tic alone.
 - `SnapProps`: an entity's material and drawing properties, by flag -- `SNAP_PROPS_SCALE` (scaleX
   and scaleY at 1/256 in two bytes each), `SNAP_PROPS_ROLL` (the top 16 bits of the angle, as its
   own command sends), `SNAP_PROPS_MATERIAL` (a name with its length first, `SNAP_PROPS_MATNAME_MAX`
@@ -380,6 +381,9 @@ Events:
   one's three, 0 where the buffer cuts it, and the body length they give.
 - `WriteEventBody`, `ReadEvent`: a branch event, with the game tic it was observed on, aged
   where its state's `appearAge` is past 0. `EventIsBranch`: either branch type.
+  `WriteEventBody` also writes a detour (`SNAPEV_DETOUR`, `SNAP_EVBYTES_DETOUR`): its length byte,
+  the tic, and the zero-tic state its `SetState` entered; `ReadDetour` reads the body behind the
+  length, false when short. Self-describing, so it moved no version.
   `WriteEventBody` also writes a teleport (`SNAPEV_TELEPORT`, `SNAP_EVBYTES_TELEPORT`): its length
   byte and the tic, and `ReadTeleport` reads the body behind the length, false when short.
   Self-describing, so it moved no version.

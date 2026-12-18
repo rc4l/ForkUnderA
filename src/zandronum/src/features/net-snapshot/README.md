@@ -654,6 +654,14 @@ Each hook is one call from a stock file into the module, listed here as it lands
     entered it within `SNAP_ENTRY_WINDOW` (8) tics (`ms_RunEntryScripts`, `ComputeMirrorEntryRun`);
     `g_msEntryRan` keeps each id's last run, so a mirror made again never runs that entry twice,
     and each run enters the mirror's ring as run, so a resync of that run never repeats it.
+  - **A mirror runs `A_CheckSightOrRange` and `A_CheckRange`,** the range checks a 3.3 client ran
+    on its own copy with no server send (`IsMirrorCheckState`), so a looping effect they gate stops
+    on a client no player is near (`netrangegate`), a remote player measured from its mirror
+    (`DrawnPlayerActor`). A check frame is an action frame: the mirror holds at it until a snapshot
+    confirms its tic and runs it once a server tic (`ms_RunsAhead`, `ms_RunsOnce`), and its jump runs
+    only the spawners on the way, a jump to a chain that ends refused, which `SetState` would destroy
+    the mirror at, the mirror holding the check's frame until the leave as the advance holds a chain's
+    end (`MirrorTakesJump`, `ComputeMirrorTakesJump`; netrangegate's ending decoration).
     The walk (`ms_EntryScripts`, `ComputeEntryPath`) also takes the jumps a frame's action names in its
     state-label arguments (`StateJumpTargets`, `ComputeStateArgSlots`), as a base class's Spawn jumps to
     a label its subclass defines, keeping the path that reaches the record's state; a mirror follows
@@ -1080,6 +1088,14 @@ Each hook is one call from a stock file into the module, listed here as it lands
   `Effect` call, which notes the projectile around it, so the cosmetic route knows a spawn there
   is its trail. `EmulateQuietFastStep` (features/swept-missiles) calls it the same way for the
   quiet steps the sweep skips, which in open space are most of them.
+- `p_mobj.cpp`, `AActor::SetState`: `NoteDetour` while `g_bSnapDetourWatch` is up, a level-3
+  server's zero-tic detour from outside the actor's tick, such as `Thing_Activate` through a
+  switchable's Active back to its loop, which no record shows and no legacy command tells. The
+  per-client pass sends it as `SNAPEV_DETOUR`, beside a branch too, and the mirror goes through the
+  same `SetState` on the tic its server copy ran it, its spawners alone and each once for that tic
+  (`ghost_RunDetour`, `netdetour`).
+- `thingdef/thingdef_codeptr.cpp`, `DoJump`: `MirrorTakesJump`, so a mirror's range check never jumps
+  to a chain that ends, and holds its frame instead.
 - `p_mobj.cpp`, `AActor::Tick`: `MakesSmokeTrails` before the rocket and grenade smoke, which a
   server skips.
 - `p_spec.cpp`, `P_SpawnSpecials`: `sector->SavedTimedDoor` beside each of the two timed-door

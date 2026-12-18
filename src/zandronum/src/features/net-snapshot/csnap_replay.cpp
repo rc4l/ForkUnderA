@@ -1044,6 +1044,9 @@ DEV_MODE_CCMD(fua_csnap_analyze)
 	const ClentMoverFn savedMover = SetMoverSink(NULL);
 	const ClentLocalFn savedLocal = SetLocalSink(NULL);
 	const ClentPSpriteFn savedPSprite = SetPSpriteSink(NULL);
+	// [Doruk-Aksoy] Nor a replayed record's props or detour, which would reach a live mirror.
+	const ClentPropsFn savedProps = SetPropsSink(NULL);
+	const ClentDetourFn savedDetour = SetDetourSink(NULL);
 	replay_SetAnimates(r, overrides);
 
 	BYTE levelChecksum[16];
@@ -1634,4 +1637,6 @@ DEV_MODE_CCMD(fua_csnap_analyze)
 	SetMoverSink(savedMover);
 	SetLocalSink(savedLocal);
 	SetPSpriteSink(savedPSprite);
+	SetPropsSink(savedProps);
+	SetDetourSink(savedDetour);
 }

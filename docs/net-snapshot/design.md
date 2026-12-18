@@ -2799,6 +2799,18 @@ of printing the emitter's value.
 With the tic fix in, events measure **neutral** and are kept on at 2.5-3.5 kB/s, because transient
 states below the sample interval cannot arrive any other way.
 
+**A detour inside one tic is no branch at all.** `Thing_Activate` sends a switchable through a
+zero-tic Active back into the loop it left, so the next capture finds the state it held before, and
+at level 3 the legacy `ThingActivate` that told a client is suppressed: the Active spawner reached no
+client. The server notes a `SetState` from outside the actor's own tick into a zero-tic chain that
+runs a mirror's actions, and sends it as `SNAPEV_DETOUR` (tic and entered state, self-describing,
+so no version moved); the mirror goes through the same `SetState` with its spawners alone. A detour
+that lands somewhere new also goes out as a branch, which names only the landed state. The detour is
+dated as a props set is, a tic before its stamp (`ComputeDetourTic`): the mirror runs it on that tic,
+its spawners once each for it (`ms_RunsOnce`), where its recorded path had it then or stepped back by
+the tics its clock has passed (`ComputeDetourOwed`), and pushes its chain into the ring on that tic,
+so a late copy runs nothing twice and the branch's record reads the landed state as a resync.
+
 ### 9.3 Open
 
 Each open item names the step it belongs to.
@@ -2904,6 +2916,9 @@ promptly.
 - At level 2 a mirror keeps a corpse's special, which the server's death clears: decorateblocks
   `snap` reads ZxBlockCorpse's 130, not 0. Level 3 carries it with the members
   (`SNAP_PROPS4_MEMBERS`), and level 2 goes at step 8, so no gate holds level 2 to it.
+- A mirror runs `A_CheckSightOrRange` and `A_CheckRange`, which a 3.3 client ran on its own copy,
+  so an effect they gate stops where no player is near, its jump running only spawners and
+  measuring remote players from their mirrors. A block of checks alone is not run.
 - A monster whose death reaches its mirror on the tic the mirror's ring was seeded runs at most the
   state the record names, as a record that tic is a seed: a missile's runs its death chain from
   the entry (4c), but a monster has no such entry to find, so its death's earlier states' spawns

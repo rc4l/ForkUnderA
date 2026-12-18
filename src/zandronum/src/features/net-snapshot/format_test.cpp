@@ -2069,6 +2069,38 @@ TEST(SnapshotFormat, TheEventCodecRoundTripsAndTouchesNothingPastItsLength)
 	EXPECT_EQ(e.qz, r.qz);
 }
 
+// [Doruk-Aksoy] A detour writes its length byte, tic and state, a reader skips it by that byte, and a short payload reads false.
+TEST(SnapshotFormat, ADetourEventRoundTripsBehindItsLengthByte)
+{
+	const BYTE canary = 0xAA;
+	BYTE buf[SNAP_MAX_EVENT_BYTES + 8];
+	memset(buf, canary, sizeof(buf));
+
+	SnapEntityState e;
+	memset(&e, 0, sizeof(e));
+	e.qstate = 0x4321;
+	const unsigned int n = WriteEventBody(buf, FORMATTEST_NARROW, SNAPEV_DETOUR, e, 0xCAFE);
+	EXPECT_EQ(SNAP_EVENT_MASK_BYTES + SNAP_EVBYTES_DETOUR, n);
+	for (unsigned int i = n; i < (unsigned int)sizeof(buf); ++i)
+		ASSERT_EQ(canary, buf[i]) << "byte " << i << " past the reported length " << n;
+	EXPECT_EQ(SNAPEV_DETOUR, buf[0] & SNAPEV_TYPEMASK);
+
+	const BYTE* body = buf + SNAP_EVENT_MASK_BYTES;
+	unsigned int recBytes = 0;
+	bool bSkip = true;
+	EXPECT_EQ(SNAPEVLEN_OK, EventRecordBytes(FORMATTEST_NARROW, SNAPEV_DETOUR, body,
+		SNAP_EVBYTES_DETOUR, recBytes, bSkip));
+	EXPECT_EQ((unsigned int)SNAP_EVBYTES_DETOUR, recBytes);
+	EXPECT_FALSE(bSkip) << "a known self-describing type is handed over";
+
+	WORD tic = 0, qstate = 0;
+	ASSERT_TRUE(ReadDetour(body + 1, body[0], tic, qstate));
+	EXPECT_EQ((WORD)0xCAFE, tic);
+	EXPECT_EQ(e.qstate, qstate);
+	for (unsigned int len = 0; len < SNAP_EVBYTES_DETOUR - 1; ++len)
+		EXPECT_FALSE(ReadDetour(body + 1, len, tic, qstate)) << "read " << len << " bytes";
+}
+
 // [Kaori-Chani] A teleport writes its length byte and tic, is handed over as a known
 // self-describing type, and a short payload reads false.
 TEST(SnapshotFormat, ATeleportEventRoundTripsBehindItsLengthByte)

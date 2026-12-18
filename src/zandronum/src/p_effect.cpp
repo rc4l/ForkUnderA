@@ -869,12 +869,12 @@ void P_DrawRailTrail (AActor *source, const FVector3 &start, const FVector3 &end
 			if (!p)
 				return;
 
-			int spiralduration = (duration == 0) ? 35 : duration;
-
-			p->alpha = 1.f;
-			p->ttl = duration;
-			p->fadestep = FADEFROMTTL(spiralduration);
-			p->size = 3;
+			// [Doruk-Aksoy] uzdoom@a8e7a7c9c9: a default (0) duration lives the 35 tics it fades over, where a ttl of 0 ended it at its first tic.
+			const zx::acsparity::ParticleLife spiral = zx::acsparity::ComputeRailSpiralLife(duration);
+			p->alpha = spiral.alpha;
+			p->ttl = (BYTE)spiral.ttl;
+			p->fadestep = spiral.fadestep;
+			p->size = spiral.size;
 			p->bright = fullbright;
 
 			tempvec = FMatrix3x3(dir, deg) * extend;

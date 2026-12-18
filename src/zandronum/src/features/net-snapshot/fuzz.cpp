@@ -113,6 +113,9 @@ DEV_MODE_CCMD(fua_snap_fuzz)
 	const ClentMoverFn savedMover = bSinks ? NULL : SetMoverSink(NULL);
 	const ClentLocalFn savedLocal = SetLocalSink(NULL);
 	const ClentPSpriteFn savedPSprite = SetPSpriteSink(NULL);
+	// [Doruk-Aksoy] Nor a fuzzed record's props or detour, which would reach a live mirror.
+	const ClentPropsFn savedProps = SetPropsSink(NULL);
+	const ClentDetourFn savedDetour = SetDetourSink(NULL);
 	if (bSinks)
 		MoverInstallSinks();
 
@@ -237,6 +240,8 @@ DEV_MODE_CCMD(fua_snap_fuzz)
 		SetMoverSink(savedMover);
 	SetLocalSink(savedLocal);
 	SetPSpriteSink(savedPSprite);
+	SetPropsSink(savedProps);
+	SetDetourSink(savedDetour);
 
 	Printf("fua_snap_fuzz: done (%lu inputs, seed 0x%08x%s%s)\n", inputs, (unsigned int)seed,
 		(pszMode[0] != '\0') ? ", " : "", pszMode);

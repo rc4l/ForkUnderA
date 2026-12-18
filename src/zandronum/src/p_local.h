@@ -426,14 +426,17 @@ class FPathTraverse
 	// [MGOOOOOO] When true, thing intercepts are generated against each actor's attack radius
 	// (ProjectilePassRadius) instead of its movement radius. Only attack traces set this.
 	bool usePassWidth;
+	// [Doruk-Aksoy] features/acs-traces: how far beside the line a thick trace meets things, 0 for a line.
+	fixed_t padRadius;
 
 	void AddLineIntercepts(int bx, int by);
 	void AddThingIntercepts(int bx, int by, FBlockThingsIterator &it, bool compatible);
+	void AddPaddedThingIntercepts(FBlockThingsIterator &it);
 public:
 
 	intercept_t *Next();
 
-	FPathTraverse(fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2, int flags, bool usePassWidth = false);
+	FPathTraverse(fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2, int flags, bool usePassWidth = false, fixed_t padRadius = 0);
 	~FPathTraverse();
 	const divline_t &Trace() const { return trace; }
 };

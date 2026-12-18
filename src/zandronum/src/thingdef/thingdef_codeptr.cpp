@@ -103,6 +103,7 @@
 #include "features/net-replication/actorstate.h"
 #include "features/net-replication/playerstate.h"
 #include "features/net-replication/effects.h"	// [Doruk-Aksoy] A_SoundVolume to clients
+#include "features/net-snapshot/ghostactor.h"	// [Doruk-Aksoy] MirrorTakesJump
 #include "features/attach-light/attachlight.h"	// [Doruk-Aksoy] A_AttachLightDef, A_AttachLight, A_RemoveLight
 #include "features/change-model/changemodel.h"	// [Doruk-Aksoy] A_ChangeModel and the model flag actions
 #include "features/decorate-uzdoom/mugshot.h"	// [Doruk-Aksoy] A_SetMugshotState
@@ -1022,7 +1023,11 @@ static void DoJump(AActor * self, FState * CallingState, FState *jumpto, StateCa
 				SERVERCOMMANDS_MoveThing( self, CM_X|CM_Y|CM_Z );
 		}
 
-		self->SetState (jumpto);
+		// [Doruk-Aksoy] A snapshot mirror's jump (a range check's) never goes to a chain that ends, where SetState would destroy it, but holds its frame there as the advance does, until the leave.
+		if ( zx::netsnapshot::MirrorTakesJump( self, jumpto ))
+			self->SetState (jumpto);
+		else
+			self->tics = -1;
 	}
 	else
 	{
@@ -4712,8 +4717,8 @@ static bool NoPlayerNear(AActor *self, double range, bool twodi, bool (*near)(AA
 	{
 		if (playeringame[i])
 		{
-			// Always check from each player.
-			if (near(self, players[i].mo, range, twodi))
+			// [Doruk-Aksoy] Always check from each player as this machine draws it, at level 3 a remote player's mirror, which its pawn only follows once a tic.
+			if (near(self, zx::netsnapshot::DrawnPlayerActor(i), range, twodi))
 			{
 				return false;
 			}

@@ -71,6 +71,7 @@
 #include "features/net-snapshot/computation/dirtycls_compute.h"
 #include "features/net-snapshot/computation/unwalk_compute.h"
 #include "features/net-snapshot/computation/jumpdraw_compute.h"
+#include "features/net-snapshot/computation/detour_compute.h"	// [Doruk-Aksoy] zero-tic detours
 #include "features/net-snapshot/computation/missileprobe_compute.h"	// [Kaori-Chani] the turns
 #include "features/net-snapshot/computation/anim_compute.h"	// [Kaori-Chani] ComputeDeathEntry
 #include "features/net-snapshot/computation/fade_compute.h"	// [Kaori-Chani] pulse and fade anchors
@@ -808,6 +809,9 @@ static actionf_p g_cosJump = NULL;	// [Kaori-Chani] A_Jump, for its synced draw
 // [Doruk-Aksoy] Actions that mark the client's own world or only change how an actor is drawn or viewed, nothing in play, which a mirror runs as it runs a spawner's.
 static const char* const g_cosClientMarkNames[] = { "A_SprayDecal", "A_SpawnParticle", "A_SpriteOffset", "A_SetViewAngle", "A_SetViewPitch", "A_SetViewRoll", "A_SetSpriteAngle", "A_SetSpriteRotation", "A_SetVisibleRotation" };
 static actionf_p g_cosClientMarks[countof(g_cosClientMarkNames)];
+// [Doruk-Aksoy] The range and sight checks a 3.3 client ran on its own copy, with no server send, which a mirror runs to gate its own effects.
+static const char* const g_cosMirrorCheckNames[] = { "A_CheckSightOrRange", "A_CheckRange" };
+static actionf_p g_cosMirrorChecks[countof(g_cosMirrorCheckNames)];
 // [Doruk-Aksoy] A_ClientsideACSExecute, which runs a CLIENTSIDE script on each client and never on a server.
 static actionf_p g_cosClientScript = NULL;
 // [Kaori-Chani] A_SetUserVar and the three like it, a mirror's to run where props carry the words.
@@ -840,6 +844,11 @@ static void snap_CosFindFuncs()
 	}
 	AFuncDesc* pJump = FindFunction("A_Jump");
 	g_cosJump = (pJump != NULL) ? pJump->Function : NULL;
+	for (unsigned int i = 0; i < countof(g_cosMirrorCheckNames); ++i)
+	{
+		AFuncDesc* pDesc = FindFunction(g_cosMirrorCheckNames[i]);
+		g_cosMirrorChecks[i] = (pDesc != NULL) ? pDesc->Function : NULL;
+	}
 	AFuncDesc* pClientScript = FindFunction("A_ClientsideACSExecute");
 	g_cosClientScript = (pClientScript != NULL) ? pClientScript->Function : NULL;
 	for (unsigned int i = 0; i < countof(g_cosSetterNames); ++i)
@@ -1044,6 +1053,17 @@ int zx::netsnapshot::JumpDrawStates(const FState* pState, AActor* pActor, FState
 
 static FxExpression* snap_CosConstParam(const FState* pState, int param);
 
+bool zx::netsnapshot::IsMirrorCheckState(const FState* pState)
+{
+	if ((pState == NULL) || (pState->ActionFunc == NULL))
+		return false;
+	snap_CosFindFuncs();
+	for (unsigned int i = 0; i < countof(g_cosMirrorChecks); ++i)
+		if (g_cosMirrorChecks[i] == pState->ActionFunc)
+			return true;
+	return false;
+}
+
 bool zx::netsnapshot::IsClientScriptState(const FState* pState)
 {
 	snap_CosFindFuncs();
@@ -1052,7 +1072,8 @@ bool zx::netsnapshot::IsClientScriptState(const FState* pState)
 
 bool zx::netsnapshot::MirrorRunsCall(const FState* pCall)
 {
-	if (IsSpawnerState(pCall))
+	// [Doruk-Aksoy] A range check too, its jump held and run once with the rest.
+	if (IsSpawnerState(pCall) || IsMirrorCheckState(pCall))
 		return true;
 	snap_CosFindFuncs();
 	return (pCall != NULL) && (g_cosJump != NULL) && (pCall->ActionFunc == g_cosJump);
@@ -3289,6 +3310,12 @@ static void snap_NoteStraightness(AActor* pActor)
 }
 
 
+// [Doruk-Aksoy] Up on a server sending at level 3, where no legacy command tells a client of a SetState, so AActor::SetState notes detours.
+bool g_bSnapDetourWatch = false;
+// [Doruk-Aksoy] Each id's detour since the last capture (the actor, compared and never dereferenced, and the state it entered), and the capture's qstate of it, SNAP_STATE_UNKNOWN for none.
+static AActor** g_detourActor = NULL;
+static FState** g_detourState = NULL;
+static WORD* g_detourQ = NULL;
 // [Kaori-Chani] Each id's teleport since the last capture and its script moves' last actor, both
 // compared and never dereferenced, that move's tic, and the capture's answer.
 static AActor** g_teleActor = NULL;
@@ -3302,6 +3329,11 @@ void zx::netsnapshot::BranchReset()
 		memset(g_prevAnimState, 0, SNAP_MAXID * sizeof(FState*));
 	if (g_branchedTic != NULL)
 		memset(g_branchedTic, 0, SNAP_MAXID);
+	if (g_detourActor != NULL)
+	{
+		memset(g_detourActor, 0, SNAP_MAXID * sizeof(AActor*));
+		memset(g_detourQ, 0xFF, SNAP_MAXID * sizeof(WORD));
+	}
 	if (g_teleActor != NULL)
 	{
 		memset(g_teleActor, 0, SNAP_MAXID * sizeof(AActor*));
@@ -3330,6 +3362,58 @@ bool zx::netsnapshot::TeleportedThisTic(unsigned int id)
 bool zx::netsnapshot::BranchedThisTic(unsigned int id)
 {
 	return (g_branchedTic != NULL) && (id < SNAP_MAXID) && (g_branchedTic[id] != 0);
+}
+
+static void snap_DetourInit()
+{
+	if (g_detourActor != NULL)
+		return;
+	g_detourActor = new AActor*[SNAP_MAXID];
+	memset(g_detourActor, 0, SNAP_MAXID * sizeof(AActor*));
+	g_detourState = new FState*[SNAP_MAXID];
+	memset(g_detourState, 0, SNAP_MAXID * sizeof(FState*));
+	g_detourQ = new WORD[SNAP_MAXID];
+	memset(g_detourQ, 0xFF, SNAP_MAXID * sizeof(WORD));
+}
+
+void zx::netsnapshot::NoteDetour(AActor* pActor, FState* pState)
+{
+	// [Doruk-Aksoy] The actor's own tick, the common case, which its mirror runs itself, costs nothing more.
+	if ((pActor == NULL) || (pState == NULL) || (g_pSnapTickSelf == pActor) || (pActor->NetID == 0)
+		|| (pActor->NetID >= SNAP_MAXID))
+		return;
+	snap_DetourInit();
+	const unsigned int id = pActor->NetID;
+	if (ComputeDetourNoted(SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE), g_detourActor[id] == pActor,
+		pActor->GetTics(pState) == 0) == false)
+		return;
+	if (ClassSpawns(pActor->GetClass()) == false)
+		return;
+	// [Doruk-Aksoy] Only a chain that runs a mirror's action before it rests is worth an event.
+	if (ComputeDetourRuns(pState, [pActor](FState* p) { return pActor->GetTics(p); },
+		[](FState* p) { return p->GetNextState(); }, [](FState* p) { return IsSpawnerState(p); }) == false)
+		return;
+	g_detourActor[id] = pActor;
+	g_detourState[id] = pState;
+}
+
+// [Doruk-Aksoy] Once per actor in the capture sweep: its detour since the last capture becomes this capture's.
+static void snap_TakeDetour(AActor* pActor)
+{
+	if (g_detourActor == NULL)
+		return;
+	const unsigned int id = pActor->NetID;
+	g_detourQ[id] = (g_detourActor[id] == pActor)
+		? QStateForState(pActor->GetClass(), g_detourState[id]) : (WORD)SNAP_STATE_UNKNOWN;
+	g_detourActor[id] = NULL;
+}
+
+bool zx::netsnapshot::DetouredThisTic(unsigned int id, WORD& qstate)
+{
+	if ((g_detourQ == NULL) || (id >= SNAP_MAXID) || (g_detourQ[id] == SNAP_STATE_UNKNOWN))
+		return false;
+	qstate = g_detourQ[id];
+	return true;
 }
 
 // Once per actor per tic in the capture sweep: a branch is an actor not where
@@ -5178,6 +5262,7 @@ static void snap_CaptureAndMeasure()
 			// Before capture, so both compare against what this actor held on
 			// the PREVIOUS tic.
 			snap_NoteBranch(pActor);
+			snap_TakeDetour(pActor);
 			snap_NoteStraightness(pActor);
 			snap_TakeTeleport(pActor);
 
@@ -6821,6 +6906,9 @@ void zx::netsnapshot::ServerTick()
 {
 	// First, so the rest of this tick acts on the gate as it stands now.
 	snap_GateTick();
+	// [Doruk-Aksoy] Detours are noted only where level 3 stops the legacy commands that told a client of them.
+	g_bSnapDetourWatch = (NETWORK_GetState() == NETSTATE_SERVER) && snap_GateOn() && fua_snap_send
+		&& (fua_snap_nolegacy >= SNAPLEGACY_EXISTENCE);
 
 	// Above the fua_snap test, so turning it off mid-delay cannot strand
 	// the send and leave every client's window open.

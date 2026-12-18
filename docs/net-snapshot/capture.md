@@ -1,6 +1,6 @@
 # capture: the server's snapshot tick
 
-Covers: src/zandronum/src/features/net-snapshot/computation/jumpdraw_compute.h, src/zandronum/src/features/net-snapshot/computation/jumpdraw_compute.cpp, src/zandronum/src/features/net-snapshot/computation/jumpdraw_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/unwalk_compute.h, src/zandronum/src/features/net-snapshot/computation/unwalk_compute.cpp, src/zandronum/src/features/net-snapshot/computation/unwalk_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/dirtycls_compute.h, src/zandronum/src/features/net-snapshot/computation/dirtycls_compute.cpp, src/zandronum/src/features/net-snapshot/computation/dirtycls_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/proptell_compute.h, src/zandronum/src/features/net-snapshot/computation/proptell_compute.cpp, src/zandronum/src/features/net-snapshot/computation/proptell_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.h, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute_test.cpp, src/zandronum/src/features/net-snapshot/capture.h, src/zandronum/src/features/net-snapshot/capture.cpp, src/zandronum/src/features/net-snapshot/report.h, src/zandronum/src/features/net-snapshot/report.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute.h, src/zandronum/src/features/net-snapshot/computation/budget_compute.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute.h, src/zandronum/src/features/net-snapshot/computation/law_compute.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute.h, src/zandronum/src/features/net-snapshot/computation/catchup_compute.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.h, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/flags_compute.h, src/zandronum/src/features/net-snapshot/computation/flags_compute.cpp, src/zandronum/src/features/net-snapshot/computation/flags_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/skybox_compute.h, src/zandronum/src/features/net-snapshot/computation/skybox_compute.cpp, src/zandronum/src/features/net-snapshot/computation/skybox_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/modeltext_compute.h, src/zandronum/src/features/net-snapshot/computation/modeltext_compute.cpp, src/zandronum/src/features/net-snapshot/computation/modeltext_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/trail_compute.h, src/zandronum/src/features/net-snapshot/computation/trail_compute.cpp, src/zandronum/src/features/net-snapshot/computation/trail_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/legacy_compute.h, src/zandronum/src/features/net-snapshot/computation/legacy_compute.cpp, src/zandronum/src/features/net-snapshot/computation/legacy_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/fade_compute.h, src/zandronum/src/features/net-snapshot/computation/fade_compute.cpp, src/zandronum/src/features/net-snapshot/computation/fade_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/entryage_compute.h, src/zandronum/src/features/net-snapshot/computation/entryage_compute.cpp, src/zandronum/src/features/net-snapshot/computation/entryage_compute_test.cpp
+Covers: src/zandronum/src/features/net-snapshot/computation/jumpdraw_compute.h, src/zandronum/src/features/net-snapshot/computation/jumpdraw_compute.cpp, src/zandronum/src/features/net-snapshot/computation/jumpdraw_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/unwalk_compute.h, src/zandronum/src/features/net-snapshot/computation/unwalk_compute.cpp, src/zandronum/src/features/net-snapshot/computation/unwalk_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/dirtycls_compute.h, src/zandronum/src/features/net-snapshot/computation/dirtycls_compute.cpp, src/zandronum/src/features/net-snapshot/computation/dirtycls_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/proptell_compute.h, src/zandronum/src/features/net-snapshot/computation/proptell_compute.cpp, src/zandronum/src/features/net-snapshot/computation/proptell_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.h, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute_test.cpp, src/zandronum/src/features/net-snapshot/capture.h, src/zandronum/src/features/net-snapshot/capture.cpp, src/zandronum/src/features/net-snapshot/report.h, src/zandronum/src/features/net-snapshot/report.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute.h, src/zandronum/src/features/net-snapshot/computation/budget_compute.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute.h, src/zandronum/src/features/net-snapshot/computation/law_compute.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute.h, src/zandronum/src/features/net-snapshot/computation/catchup_compute.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.h, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/flags_compute.h, src/zandronum/src/features/net-snapshot/computation/flags_compute.cpp, src/zandronum/src/features/net-snapshot/computation/flags_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/skybox_compute.h, src/zandronum/src/features/net-snapshot/computation/skybox_compute.cpp, src/zandronum/src/features/net-snapshot/computation/skybox_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/modeltext_compute.h, src/zandronum/src/features/net-snapshot/computation/modeltext_compute.cpp, src/zandronum/src/features/net-snapshot/computation/modeltext_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/trail_compute.h, src/zandronum/src/features/net-snapshot/computation/trail_compute.cpp, src/zandronum/src/features/net-snapshot/computation/trail_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/legacy_compute.h, src/zandronum/src/features/net-snapshot/computation/legacy_compute.cpp, src/zandronum/src/features/net-snapshot/computation/legacy_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/fade_compute.h, src/zandronum/src/features/net-snapshot/computation/fade_compute.cpp, src/zandronum/src/features/net-snapshot/computation/fade_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/entryage_compute.h, src/zandronum/src/features/net-snapshot/computation/entryage_compute.cpp, src/zandronum/src/features/net-snapshot/computation/entryage_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/detour_compute.h, src/zandronum/src/features/net-snapshot/computation/detour_compute.cpp, src/zandronum/src/features/net-snapshot/computation/detour_compute_test.cpp
 
 ## Responsibility
 
@@ -269,11 +269,32 @@ Capture helpers the per-client pass and the client use:
   for the unwalkable census below.
 - `BranchedThisTic`, `BranchCensus`, `BranchReset`: the branch detector's answer per id, its census,
   and its reset.
+- `NoteDetour`, `DetouredThisTic`: a zero-tic detour no record shows. At level 3 no legacy command
+  tells a client of a `SetState`, so while `g_bSnapDetourWatch` is up `AActor::SetState` notes one
+  from outside the actor's own tick (`g_pSnapTickSelf`) into a zero-tic chain that runs a mirror's
+  actions before it rests, the first since the last capture standing: `Thing_Activate` through a
+  switchable's Active back to its loop, or ACS SetActorState into a state that does the same. The
+  capture takes it by id, and the per-client pass sends it as a `SNAPEV_DETOUR` event, beside a
+  branch event too, which names only the timed state the chain landed in (the netdetour scenario).
 - `NoteTeleport`, `NoteWarp`, `TeleportedThisTic`: a move the server made in a tic, `P_Teleport`'s
   always and a script's (`P_MoveThing`, or a warp that clears the interpolation) unless it continues
   a series (`ComputeTeleportSends`), and the capture's answer per id, which the per-client pass
   sends as `SNAPEV_TELEPORT` to a client holding the entity inside the cull. `BranchReset` clears
   them too.
+
+The detour's decisions (`computation/detour_compute.h`):
+- `ComputeDetourRuns`: whether a chain entered at a state passes one whose action a mirror runs
+  before its first timed state, walked `SNAP_DETOUR_WALK` (64) steps.
+- `ComputeDetourNoted`: whether a server notes a `SetState` from outside the actor's own tick (the
+  caller's early return) as a detour: the legacy command is suppressed, no detour is noted since the
+  last capture, and it enters a zero-tic state.
+- `ComputeDetourSends`: whether a client is sent a noted detour: the entity held and within the
+  cull, branched or not.
+- `ComputeDetourApplies`: whether a mirror runs a detour event, not a copy of the last it ran.
+- `ComputeDetourTic`: the server tic a detour ran on, a tic before its 16-bit stamp widened against
+  the newest tic, as a snapshot stamped G holds the server's actions through G-1.
+- `ComputeDetourOwed`: the tics a mirror's clock stands past a detour's, which its run is owed,
+  capped at `MS_MAXOWED`.
 - `StraightReset`: clears the straightness tracker.
 - `PSpriteCapture`, `PlayerReservedId`, `LocalCapture`: the psprite capture, a player's reserved id,
   and one client's local block (`SNAPLOCAL_CAP_OK` or the refusal: `SNAPLOCAL_CAP_NOPAWN`,
@@ -344,7 +365,8 @@ Mirror spawns (the client reads these too):
   in a class whose parameter expression runs a special, working its name and arguments out as a
   legacy client's copy did.
 - `MirrorRunsCall`: one call of a `{ }` block a mirror runs, made there only when a mirror runs it
-  in a frame of its own (a spawner, a client mark, `A_ClientsideACSExecute` or `A_Jump`);
+  in a frame of its own (a spawner, a client mark, `A_ClientsideACSExecute`, `A_Jump` or a range
+  check);
   `blocks.cpp` skips any other, its result left true as a legacy copy's gated action leaves it.
 - `IsJumpDrawState`, `JumpDrawStates`, `JumpDrawScope`, `ClassMirrorRuns`: `A_Jump`'s synced
   draw (`ComputeJumpDraw`, `ComputeJumpPick`, `ComputeJumpCall` and `ComputeJumpRoll`, in
@@ -372,6 +394,10 @@ Mirror spawns (the client reads these too):
   moves only which tics home, and a mirror's is the tic of the step or record set running it, from
   `MirrorDrawTic`, so both ends smoke the same tics of each tracer (nettracersmoke); a legacy
   client keeps its own.
+- `IsMirrorCheckState`: a frame whose action is `A_CheckSightOrRange` or `A_CheckRange`, which a
+  3.3 client ran on its own copy with no server send, and a mirror runs to gate its own effects. It
+  reads a frame's own action only, so a block of checks alone is no action frame; a check in a
+  block a mirror runs for its spawners or synced `A_Jump` runs there (`MirrorRunsCall`).
 - `SetFrameCallReader`: how a frame that runs several calls (a DECORATE `{ }` block) is read, which
   `features/decorate-blocks` installs: the spawner tests above look at each of the block's calls,
   and a cosmetic's spawner is judged by the call running rather than the frame's own action;
@@ -742,7 +768,8 @@ Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this hea
   `NoteMirrorUserWrite` after it.
 - `p_mobj.cpp`: spawns (`NoteCosmeticSpawn`, `NoteSpawnNetID`, `NoteCosmeticNetID`), blood, splatter
   and puffs, routed-cosmetic tests, `ClientEffect`, `MakesSmokeTrails` before `AActor::Tick`'s
-  smoke, and `ForgetCosmetic` and `ForgetCarried` from `AActor::Destroy`.
+  smoke, and `ForgetCosmetic` and `ForgetCarried` from `AActor::Destroy`; `NoteDetour` at the top of
+  `AActor::SetState` while `g_bSnapDetourWatch` is up.
 - `dthinker.cpp`: the first-tick hooks around a thinker's first `Tick`.
 - `g_shared/a_fastprojectile.cpp`: `FastProjectileEffect` in place of `AFastProjectile::Tick`'s
   `Effect` call, and `features/swept-missiles/sweptmove.cpp` the same in `EmulateQuietFastStep`,
