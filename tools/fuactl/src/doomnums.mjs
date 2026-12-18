@@ -20,6 +20,7 @@ export const SPECIAL = Object.freeze({
   Line_SetBlocking: 55,
   Line_SetTextureScale: 56,
   Plat_PerpetualRaise: 60,
+  Ceiling_LowerInstant: 193,
   ACS_Execute: 80,
   ACS_ExecuteAlways: 226,
   DamageThing: 73,

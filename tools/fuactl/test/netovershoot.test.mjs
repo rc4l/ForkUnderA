@@ -8,7 +8,8 @@ import { GUNNER, GUNNER_ED, GUNNER_TID, ROCKET, BARREL, BARREL_ED, ROLLER, ROLLE
   CARRIER_ED, DART, DART_SPOT_TID, MAP_SPOT, DART_GAP, DART_SPEED, DART_HEIGHT, WAKE_TICS, STRINGS,
   ROCKET_RADIUS, BARREL_RADIUS, SPEED, FLY_SPRITE, GUNNER_X, BARREL_X, GRAZE, PILLAR_X,
   PILLAR_GAP, PILLAR_SIZE, ROLL_SPEED, STEP_HEIGHT, STEP_X, STEP_END, STEP_WIDTH, FFLOOR_BOTTOM,
-  FFLOOR_TAG, FFLOOR_HALF, CONTROL_X, ROOM_TOP,
+  FFLOOR_TAG, FFLOOR_HALF, CONTROL_X, ROOM_TOP, OBSTACLE_X, SIDE_DEPTH, SIDE_BOTTOM, SIDE_TOP,
+  SIDE_TAG, OBSTACLE_DEPTH, MIDTEX, DOOR_TAG, DOOR_TICS, LIFT_TAG, LIFT_HEIGHT, LIFT_X, LIFT_SIZE,
   LANES, LANE_BAND, LIMIT, APPROACH, SHORT, READ_TICS, LAG,
   DECORATE, SCRIPTS, DIVER, DIVER_ED, DIVE_PITCH, BOUNCER, BOUNCER_ED, BOUNCE_PITCH, THRU_GUNNER,
   THRU_GUNNER_ED, BOUNCE_ROCKET, THRU_ROCKET, UNBOUNCE_FLAG, THRU_FLAG, FLAG_TICS, EAST_X,
@@ -41,7 +42,7 @@ test("a dormant gunner faces east on each lane, its target ahead, and the starts
 test("the pillar is a closed block whose corner stands 6 off its lane, west face at its edge",
   () => {
     const m = buildOvershootMap();
-    assert.equal(m.sectors.length, 5);
+    assert.equal(m.sectors.length, 11);
     assert.equal(m.sectors[1].heightfloor, m.sectors[1].heightceiling);
     const xs = new Set(), ys = new Set();
     const front = (l) => m.sides[l.sidefront].sector;
@@ -123,13 +124,54 @@ test("the 3D-floor lane's slab spans its lane, a solid 3D floor from its control
   assert.equal(target.id, FFLOOR_TAG);
   assert.equal(target.heightfloor, 0);
   assert.deepEqual([control.heightfloor, control.heightceiling], [FFLOOR_BOTTOM, STEP_HEIGHT]);
-  const setter = m.lines.filter((l) => l.special === SPECIAL.Sector_Set3DFloor);
+  const setter = m.lines.filter((l) => (l.special === SPECIAL.Sector_Set3DFloor)
+    && (l.arg0 === FFLOOR_TAG));
   assert.equal(setter.length, 1);
   assert.deepEqual([setter[0].arg0, setter[0].arg1, setter[0].arg3], [FFLOOR_TAG, 1, 255]);
   assert.equal(m.sides[setter[0].sidefront].sector, 4);
   assert.ok(FFLOOR_HALF > ROCKET_RADIUS + LANE_BAND / 2);
   assert.ok(CONTROL_X > EAST_X, "the control sector stands outside the room");
   assert.ok(ROOM_TOP - laneY("ffloor") - FFLOOR_HALF >= LANE_BAND);
+});
+
+test("the level lanes' obstacles span their lanes: a tall slab, two midtextures, a door",
+  () => {
+    const m = buildOvershootMap();
+    const slab = m.sectors.findIndex((s) => s.id === SIDE_TAG);
+    const control = m.lines.filter((l) => (l.special === SPECIAL.Sector_Set3DFloor)
+      && (l.arg0 === SIDE_TAG));
+    assert.equal(control.length, 1);
+    const cs = m.sectors[m.sides[control[0].sidefront].sector];
+    assert.deepEqual([cs.heightfloor, cs.heightceiling], [SIDE_BOTTOM, SIDE_TOP]);
+    assert.ok(slab > 0);
+    assert.ok((SIDE_BOTTOM < 32) && (SIDE_TOP > 32 + 24), "a level rocket meets its side");
+    const mids = m.lines.filter((l) => l.midtex3d);
+    assert.deepEqual(mids.map((l) => [m.vertices[l.v1].x, !!l.midtex3dimpassible]),
+      [[OBSTACLE_X, false], [OBSTACLE_X, true]]);
+    for (const l of mids) {
+      assert.equal(l.dontpegbottom, true, "it stands on the floor, across the rocket's height");
+      assert.equal(m.sides[l.sidefront].texturemiddle, MIDTEX);
+      assert.equal(m.sides[l.sideback].texturemiddle, MIDTEX);
+    }
+    assert.equal(m.sectors.filter((s) => s.id === DOOR_TAG).length, 1);
+    const lift = m.sectors.find((s) => s.id === LIFT_TAG);
+    assert.equal(lift.heightfloor, LIFT_HEIGHT);
+    assert.ok(LIFT_X + LIFT_SIZE < EAST_X);
+    assert.ok(32 + LIFT_SIZE < laneY("barrel") - LANE_BAND, "the lift stands off the lanes");
+    assert.ok(FFLOOR_HALF > ROCKET_RADIUS + LANE_BAND / 2);
+    assert.ok(ROOM_TOP - laneY("door") - FFLOOR_HALF >= LANE_BAND);
+  });
+
+test("the door shuts ahead of its rocket, after the lift starts and the gunners wake", () => {
+  const code = SCRIPTS[0].code;
+  assert.equal(SPECIAL.Ceiling_LowerInstant, 193);
+  const lift = code.indexOf(SPECIAL.Plat_PerpetualRaise);
+  const wake = code.indexOf(SPECIAL.Thing_Activate);
+  const door = code.indexOf(SPECIAL.Ceiling_LowerInstant);
+  assert.ok((lift >= 0) && (lift < wake) && (wake < door));
+  assert.equal(code[code.indexOf(DOOR_TICS, wake)], DOOR_TICS);
+  const flight = (OBSTACLE_X - ROCKET_RADIUS - GUNNER_X) / SPEED;
+  assert.ok(DOOR_TICS + 4 < flight, `shut at ${DOOR_TICS}, the rocket there at ${flight}`);
 });
 
 test("the bouncer's missile bounces off floors and the thru gunner's stops at actors, by class",
@@ -201,7 +243,7 @@ test("the rolling barrel holds until woken, then rolls west at its speed", () =>
     assert.ok(roller.includes(line), line);
 });
 
-test("a puked script fires the dart west, then wakes the gunners and the rolling barrel", () => {
+test("a puked script fires the dart, starts the lift, wakes the gunners and shuts the door", () => {
   assert.deepEqual(SCRIPTS.map((s) => [s.number, s.type]),
     [[1, SCRIPT.CLOSED], [2, SCRIPT.CLOSED], [3, SCRIPT.CLOSED]]);
   assert.deepEqual(STRINGS, [DART, UNBOUNCE_FLAG, THRU_FLAG]);
@@ -213,7 +255,10 @@ test("a puked script fires the dart west, then wakes the gunners and the rolling
   assert.deepEqual(SCRIPTS[0].code, [PCD.PUSHNUMBER, DART_SPOT_TID, PCD.PUSHNUMBER, 0,
     PCD.PUSHNUMBER, 128, PCD.PUSHNUMBER, DART_SPEED * 8, PCD.PUSHNUMBER, 0, PCD.PUSHNUMBER, 0,
     PCD.PUSHNUMBER, 0, PCD.SPAWNPROJECTILE, PCD.DELAYDIRECT, WAKE_TICS, PCD.PUSHNUMBER,
-    GUNNER_TID, PCD.LSPEC1, SPECIAL.Thing_Activate, PCD.TERMINATE]);
+    LIFT_TAG, PCD.PUSHNUMBER, 32, PCD.PUSHNUMBER, 35, PCD.LSPEC1 + 2, SPECIAL.Plat_PerpetualRaise,
+    PCD.PUSHNUMBER, GUNNER_TID, PCD.LSPEC1, SPECIAL.Thing_Activate, PCD.DELAYDIRECT, DOOR_TICS,
+    PCD.PUSHNUMBER, DOOR_TAG, PCD.PUSHNUMBER, 0, PCD.PUSHNUMBER, 32, PCD.LSPEC1 + 2,
+    SPECIAL.Ceiling_LowerInstant, PCD.TERMINATE]);
   assert.equal(WAKE_TICS, 20);
   assert.equal(READ_TICS, 70);
 });
@@ -283,6 +328,11 @@ test("furthest takes each lane's furthest reach and counts the reads that held i
 
 const lanesOf = (pasts) => Object.fromEntries(LANES.map((l) => [l.name,
   pasts[l.name] === undefined ? { past: null, seen: 0 } : { past: pasts[l.name], seen: 20 }]));
+// [Kaori-Chani] The level lanes' obstacles at one reach each, and the line for one never shown.
+const LEVEL = ["ffside", "midtex", "midpass", "door"];
+const level = (past) => Object.fromEntries(LEVEL.map((name) => [name, past]));
+const neverShown = (names) => names.map((n) => `the ${n} lane never showed ${ROCKET} in flight `
+  + "in 70 tics");
 
 test("a stop may fall a tic's travel short, the server's of its target, a client's of the server's",
   () => {
@@ -293,9 +343,9 @@ test("a stop may fall a tic's travel short, the server's of its target, a client
 test("the server faults a lane past the limit, one never near, and one with no flight", () => {
   assert.deepEqual(overshootFaults(lanesOf({ barrel: 0, graze: LIMIT, rolling: -3,
     pillar: -APPROACH, carried: 1, floor: -40, unbounce: -20, passed: -30, stepup: -10,
-    ffloor: -10 }), 70), []);
+    ffloor: -10, ...level(-10) }), 70), []);
   assert.deepEqual(overshootFaults(lanesOf({ barrel: 0, graze: 55, rolling: -APPROACH - 1,
-    carried: 0, floor: 0, unbounce: 0, passed: 0, stepup: 0, ffloor: 0 }), 70), [
+    carried: 0, floor: 0, unbounce: 0, passed: 0, stepup: 0, ffloor: 0, ...level(0) }), 70), [
     `the graze lane's ${ROCKET} reached 55.0 units past its target's near edge, over the `
       + `${LIMIT} allowed (20 reads held it)`,
     `the rolling lane's ${ROCKET} came no nearer than ${(APPROACH + 1).toFixed(1)} units short `
@@ -307,10 +357,10 @@ test("the server faults a lane past the limit, one never near, and one with no f
 test("a client faults a lane short of the server's reach by more than SHORT, not of its target",
   () => {
     const server = lanesOf({ barrel: -10, graze: -52.5, rolling: -48.5, pillar: 0, carried: 0,
-      floor: -20, unbounce: -20, passed: -25, stepup: -20, ffloor: -20 });
+      floor: -20, unbounce: -20, passed: -25, stepup: -20, ffloor: -20, ...level(-20) });
     assert.deepEqual(overshootFaults(lanesOf({ barrel: -10 - SHORT, graze: -61, rolling: -61,
       pillar: -APPROACH - 1, carried: 0, floor: 1, unbounce: 0, passed: -30, stepup: 0,
-      ffloor: 0 }), 70, server), [
+      ffloor: 0, ...level(0) }), 70, server), [
       `the pillar lane's ${ROCKET} stopped ${(APPROACH + 1).toFixed(1)} units short of the `
         + `server's furthest reach, over the ${SHORT} allowed`,
     ]);
@@ -326,14 +376,15 @@ test("a client faults a lane short of the server's reach by more than SHORT, not
       `the passed lane never showed ${ROCKET} in flight in 70 tics`,
       `the stepup lane never showed ${ROCKET} in flight in 70 tics`,
       `the ffloor lane never showed ${ROCKET} in flight in 70 tics`,
+      ...neverShown(LEVEL),
     ]);
   });
 
 test("a client the snapshot doesn't draw for is judged only on each lane's flight", () => {
   const server = lanesOf({ barrel: 0, graze: 0, rolling: 0, pillar: 0, carried: 0, floor: 0,
-    unbounce: 0, passed: 0, stepup: 0, ffloor: 0 });
+    unbounce: 0, passed: 0, stepup: 0, ffloor: 0, ...level(0) });
   const legacy = lanesOf({ barrel: -100, graze: -100, rolling: -100, pillar: -100, carried: 20,
-    floor: 250, unbounce: -100, passed: -500, stepup: 230, ffloor: 230 });
+    floor: 250, unbounce: -100, passed: -500, stepup: 230, ffloor: 230, ...level(0) });
   assert.deepEqual(overshootFaults(legacy, 70, server, false), []);
   assert.deepEqual(overshootFaults(lanesOf({ barrel: 20, graze: 20, rolling: 20 }), 70, server,
     false), [`the pillar lane never showed ${ROCKET} in flight in 70 tics`,
@@ -342,7 +393,7 @@ test("a client the snapshot doesn't draw for is judged only on each lane's fligh
     `the unbounce lane never showed ${ROCKET} in flight in 70 tics`,
     `the passed lane never showed ${ROCKET} in flight in 70 tics`,
     `the stepup lane never showed ${ROCKET} in flight in 70 tics`,
-    `the ffloor lane never showed ${ROCKET} in flight in 70 tics`]);
+    `the ffloor lane never showed ${ROCKET} in flight in 70 tics`, ...neverShown(LEVEL)]);
   assert.equal(overshootFaults(legacy, 70, server).length, 10);
   assert.equal(overshootFaults(legacy, 70, null, false).length, 5, "the server is judged in full");
   assert.deepEqual(CONFIGS.map(snapshotDraws), [false, true]);
@@ -351,10 +402,11 @@ test("a client the snapshot doesn't draw for is judged only on each lane's fligh
 
 test("the PASS and FAIL lines give each machine's furthest reach by lane", () => {
   assert.equal(frontsText([["the server", lanesOf({ barrel: -5, graze: -4.25, rolling: -1,
-    pillar: -9, carried: -2, floor: -3, unbounce: -6, passed: -7, stepup: -8, ffloor: -1 })],
-  ["the player's client", lanesOf({ barrel: 0.25 })]]),
+    pillar: -9, carried: -2, floor: -3, unbounce: -6, passed: -7, stepup: -8, ffloor: -1,
+    ...level(-4) })], ["the player's client", lanesOf({ barrel: 0.25 })]]),
   "the server barrel -5.0, graze -4.3, rolling -1.0, pillar -9.0, carried -2.0, floor -3.0, "
-    + "unbounce -6.0, passed -7.0, stepup -8.0, ffloor -1.0; the player's client barrel 0.3, "
-    + "graze none, rolling none, pillar none, carried none, floor none, unbounce none, "
-    + "passed none, stepup none, ffloor none");
+    + "unbounce -6.0, passed -7.0, stepup -8.0, ffloor -1.0, ffside -4.0, midtex -4.0, "
+    + "midpass -4.0, door -4.0; the player's client barrel 0.3, graze none, rolling none, "
+    + "pillar none, carried none, floor none, unbounce none, passed none, stepup none, "
+    + "ffloor none, ffside none, midtex none, midpass none, door none");
 });
