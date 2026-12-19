@@ -1703,7 +1703,9 @@ actions:
   Death as a jump. A projectile class's jump to a state that a death entry's zero-tic chain lands
   on runs from the entry the server's explosion took, which misc bits 13-14 carry, else from the
   first of Death, Death.Extreme and Crash whose chain lands there, so the spawners of those
-  zero-tic states run as the server's did. A seed's set and the hard resync never spawn.
+  zero-tic states run as the server's did. Any other class's runs from the head the wire tells
+  for its corpse (`GhostHeadEntry`), where that head's zero-tic chain lands there, as a monster's
+  death can enter any of its states (B.50). A seed's set and the hard resync never spawn.
 - **`P_RemoveThing` and `P_DamageMobj` refuse a mirror**, so a child's `A_RemoveMaster`,
   `A_KillMaster` or `A_DamageMaster` cannot reach it.
 - **The missile's target crosses the wire.** `A_CustomMissile` in aim modes 0 and 1 spawns only with
@@ -2937,10 +2939,6 @@ promptly.
 - A mirror runs `A_CheckSightOrRange` and `A_CheckRange`, which a 3.3 client ran on its own copy,
   so an effect they gate stops where no player is near, its jump running only spawners and
   measuring remote players from their mirrors. A block of checks alone is not run.
-- A monster whose death reaches its mirror on the tic the mirror's ring was seeded runs at most the
-  state the record names, as a record that tic is a seed: a missile's runs its death chain from
-  the entry (4c), but a monster has no such entry to find, so its death's earlier states' spawns
-  are lost (step 4d).
 - Only `AActor::Tick`'s pulse and stealth fade are anchored (`SNAPGRP_FADE`, 4b). An alpha a
   state's action moves, `A_FadeIn`, `A_FadeOut`, `A_FadeTo` or `A_SetTranslucent`, still sends a
   render record each tic it moves, as a mirror runs no such action.
