@@ -16,8 +16,10 @@ Opt-in: only a class with `+FUA_RECORDSTATEBITS` is recorded, and only on a serv
   order, alpha, render style, gravity. A change notes the first original and the value the move left
   (`ComputeNoteChange`); bits put back drop out. The engine's chase bookkeeping bits are never logged.
   Changes made outside the monster's own actions (ACS, other actors) are never logged.
-- **Restore:** `ComputeRestoredValue` puts back only bits still at the value the move left. Flag words
-  go through `actorflags::SetFlagWord` (relinking, map totals, the flag send); alpha, render style and
+- **Restore:** `ComputeRestoredValue` puts back only bits still at the value the move left. Flag words,
+  read in the snapshot's order (`netsnapshot::ReadFlagWords`), go back by `ComputeFlagWordSet`'s FlagSet
+  through `actorflags::SetFlagWord` (relinking, map totals, the flag send); a test and `static_assert`s
+  keep the two orders and network.h's FlagSet in step; alpha, render style and
   gravity are sent as `SetActorProperty` sends them. Floorclip follows `MF2_FLOORCLIP` back.
 
 ## ACS

@@ -31,6 +31,16 @@ void RemoveEntry(MoveLog &log, MoveLogEntry *entry)
 
 } // namespace
 
+int ComputeFlagWordSet(int field)
+{
+	// [Doruk-Aksoy] Indexed by SNAPFW_*, the order ReadFlagWords fills; the tests check every word has a set of its own.
+	static const int kSets[netsnapshot::SNAPFW_COUNT] = {
+		kSetFlags, kSetFlags2, kSetFlags3, kSetFlags4, kSetFlags5, kSetFlags6, kSetFlags7, kSetFlags8, kSetFlags9,
+		kSetMvFlags, kSetFuaFlags, kSetRenderFlags, kSetBounceFlags, kSetRenderFlags2,
+	};
+	return field >= 0 && field < netsnapshot::SNAPFW_COUNT ? kSets[field] : kSetUnknown;
+}
+
 bool ComputeFieldIsWhole(int field)
 {
 	return field >= kFieldAlpha && field < kFieldCount;

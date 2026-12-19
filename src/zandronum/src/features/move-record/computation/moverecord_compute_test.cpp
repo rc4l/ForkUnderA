@@ -52,6 +52,29 @@ TEST(MoveRecordFields, FlagWordsGoBitByBitAndTheRestWhole)
 	EXPECT_FALSE(ComputeFieldIsWhole(kFieldCount));
 }
 
+// [Doruk-Aksoy] Reading in the snapshot's word order and writing by FlagSet, a word added to one and not the other shows here.
+TEST(MoveRecordFields, EachSnapshotWordWritesBackThroughItsOwnFlagSet)
+{
+	bool used[kSetCount] = {};
+	for (int field = 0; field < SNAPFW_COUNT; ++field)
+	{
+		const int set = ComputeFlagWordSet(field);
+		ASSERT_GT(set, kSetUnknown) << "snapshot word " << field << " has no FlagSet";
+		ASSERT_LT(set, kSetCount) << "snapshot word " << field;
+		EXPECT_FALSE(used[set]) << "FlagSet " << set << " twice";
+		used[set] = true;
+	}
+	// [Doruk-Aksoy] Every FlagSet but STFlags, which the snapshot does not carry, has a word.
+	for (int set = kSetFlags; set < kSetCount; ++set)
+		EXPECT_EQ(used[set], set != kSetFlagsST) << "FlagSet " << set;
+	EXPECT_EQ(ComputeFlagWordSet(SNAPFW_FLAGS), kSetFlags);
+	EXPECT_EQ(ComputeFlagWordSet(SNAPFW_FLAGS8), kSetFlags8);
+	EXPECT_EQ(ComputeFlagWordSet(SNAPFW_MVFLAGS), kSetMvFlags);
+	EXPECT_EQ(ComputeFlagWordSet(SNAPFW_RENDERFLAGS2), kSetRenderFlags2);
+	EXPECT_EQ(ComputeFlagWordSet(kFieldAlpha), kSetUnknown);
+	EXPECT_EQ(ComputeFlagWordSet(-1), kSetUnknown);
+}
+
 TEST(MoveRecordFields, BookkeepingBitsAreNeverLogged)
 {
 	const uint64_t flags = ComputeFieldLoggable(SNAPFW_FLAGS);

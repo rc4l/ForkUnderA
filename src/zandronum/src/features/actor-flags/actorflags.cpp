@@ -24,6 +24,8 @@ struct WordSet
 };
 
 const int kWordSets = 15;
+// [Doruk-Aksoy] A word for every FlagSet past FLAGSET_UNKNOWN, so SetFlagWord writes each set the flag send and the move log name.
+static_assert(kWordSets == FLAGSET_RENDERFLAGS2, "WordSets lists every FlagSet");
 
 // [Doruk-Aksoy] The actor's flag words, each with the FlagSet the flag send names it by.
 // [rc4l] uzdoom@ca012bc9b typed the flag words, so they compare as addresses.

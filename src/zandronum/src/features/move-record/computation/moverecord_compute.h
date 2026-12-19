@@ -46,6 +46,13 @@ struct MoveLog
 // [Doruk-Aksoy] Whether a field changes as one value (alpha, render style, gravity) rather than bit by bit.
 bool ComputeFieldIsWhole(int field);
 
+// [Doruk-Aksoy] The flag send's FlagSet numbers (network.h), which go out as a byte and only ever grow at the end; moverecord.cpp pins each to the engine's.
+enum : int { kSetUnknown, kSetFlags, kSetFlags2, kSetFlags3, kSetFlags4, kSetFlags5, kSetFlags6, kSetFlags7, kSetFlagsST, kSetFlags8, kSetFlags9,
+	kSetMvFlags, kSetFuaFlags, kSetRenderFlags, kSetBounceFlags, kSetRenderFlags2, kSetCount };
+
+// [Doruk-Aksoy] The FlagSet a restore writes one of ReadFlagWords' words back through (actorflags::SetFlagWord), kSetUnknown for a field that is no flag word.
+int ComputeFlagWordSet(int field);
+
 // [Doruk-Aksoy] The bits of a field a log may hold: a flag word's without the engine's bookkeeping bits, all of a whole value's.
 uint64_t ComputeFieldLoggable(int field);
 

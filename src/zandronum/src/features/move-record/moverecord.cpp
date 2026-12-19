@@ -22,6 +22,13 @@ namespace zx { namespace moverecord {
 static_assert(kMF_JUSTHIT == MF_JUSTHIT && kMF_JUSTATTACKED == MF_JUSTATTACKED && kMF_INCHASE == MF_INCHASE
 	&& kMF_INFLOAT == MF_INFLOAT && kMF4_INCOMBAT == MF4_INCOMBAT, "the log's bookkeeping bits are actor.h's");
 
+// [Doruk-Aksoy] ComputeFlagWordSet's numbers are network.h's FlagSet, entry for entry and in full.
+static_assert(kSetFlags == FLAGSET_FLAGS && kSetFlags2 == FLAGSET_FLAGS2 && kSetFlags3 == FLAGSET_FLAGS3 && kSetFlags4 == FLAGSET_FLAGS4
+	&& kSetFlags5 == FLAGSET_FLAGS5 && kSetFlags6 == FLAGSET_FLAGS6 && kSetFlags7 == FLAGSET_FLAGS7 && kSetFlagsST == FLAGSET_FLAGSST
+	&& kSetFlags8 == FLAGSET_FLAGS8 && kSetFlags9 == FLAGSET_FLAGS9 && kSetMvFlags == FLAGSET_MVFLAGS && kSetFuaFlags == FLAGSET_FUAFLAGS
+	&& kSetRenderFlags == FLAGSET_RENDERFLAGS && kSetBounceFlags == FLAGSET_BOUNCEFLAGS && kSetRenderFlags2 == FLAGSET_RENDERFLAGS2
+	&& kSetCount == FLAGSET_RENDERFLAGS2 + 1, "the move log writes flag words back by network.h's FlagSet numbers");
+
 AActor *g_diffing = NULL;
 
 namespace {
@@ -54,11 +61,6 @@ struct OpenMove
 TMap<const AActor *, OpenMove> g_records;
 TMap<const AActor *, MoveLog> g_logs;
 
-// [Doruk-Aksoy] The flag send's FlagSet of each flag word, in ReadFlagWords' order.
-const int kFlagSets[SNAP_FLAGWORDS] = {
-	FLAGSET_FLAGS, FLAGSET_FLAGS2, FLAGSET_FLAGS3, FLAGSET_FLAGS4, FLAGSET_FLAGS5, FLAGSET_FLAGS6, FLAGSET_FLAGS7,
-	FLAGSET_FLAGS8, FLAGSET_FLAGS9, FLAGSET_MVFLAGS, FLAGSET_FUAFLAGS, FLAGSET_RENDERFLAGS, FLAGSET_BOUNCEFLAGS, FLAGSET_RENDERFLAGS2,
-};
 
 const FState *NextOf(const FState *s)
 {
@@ -109,7 +111,7 @@ void WriteField(AActor *actor, int field, uint64_t value)
 	if (field < SNAP_FLAGWORDS)
 	{
 		const bool clipBefore = (actor->flags2 & MF2_FLOORCLIP) != 0;
-		actorflags::SetFlagWord(actor, kFlagSets[field], (unsigned int)value);
+		actorflags::SetFlagWord(actor, ComputeFlagWordSet(field), (unsigned int)value);
 		// [Doruk-Aksoy] A_SetFloorClip and A_UnSetFloorClip set the flag and the clip together, so the clip follows the flag back.
 		const bool clipAfter = (actor->flags2 & MF2_FLOORCLIP) != 0;
 		if (clipAfter == clipBefore)
