@@ -216,7 +216,7 @@ static void dump_Event(const SnapFrame& f, BYTE type, const BYTE* p,
 		// [Kaori-Chani] A late one's age, in tics before its tic (v43).
 		if (type != SNAPEV_BRANCH)
 			fprintf(g_out, " age=%u", (unsigned int)e.appearAge);
-		// [Kaori-Chani] And one past its chain's head, the head's qstate and age (v45).
+		// [Kaori-Chani] And one past its chain's head, its qstate and age byte as sent (v45).
 		if (type == SNAPEV_BRANCHHEAD)
 			fprintf(g_out, " head=%u headage=%u", (unsigned int)e.headQState,
 				(unsigned int)e.headAge);
@@ -468,7 +468,7 @@ static void dump_Walk(const SnapFrame& fIn, const BYTE* pData, unsigned int size
 		{
 			++g_totals.updates;
 		}
-		// [Kaori-Chani] A dying actor's chain head, its qstate and age in tics (v45).
+		// [Kaori-Chani] A dying actor's chain head, its qstate and age byte as sent (v45).
 		if ((fullMask & SNAPGRP_HEAD) != 0)
 		{
 			if (off + SNAP_RECORD_HEAD_BYTES > size)

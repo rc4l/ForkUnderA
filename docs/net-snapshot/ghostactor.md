@@ -336,9 +336,11 @@ seen first in its second frame takes that frame's gate. A record read as seeded 
 death chain, which the mirror isn't in yet, entered within those 4 tics, is a jump
 (`ComputeMsSeedDies`, `ms_DeathChainEntry`): a rocket that dies on its first tic, or reaches a ring
 re-seeded by a gap, runs its Death from the entry through the ring, as a hit seen later does
-(netdeathspawn's spawnhit lane). A monster's chain enters at the head the wire told for its corpse,
-so one killed on its spawn tic runs its Death's zero-tic states, as one killed in view does
-(netseeddeath's seed and seen lanes, B.50). A new mirror first replays the tics
+(netdeathspawn's spawnhit lane). A monster's seed into its death enters at the head the wire told
+for its corpse, from v47 on the death's own tic too (`HeadAgeTics`), so one killed before the
+client acknowledged its enter, which no detour event reaches, runs its Death's zero-tic states as
+one the client holds does by its detour (netseeddeath's seed lane, B.50, its seen lane the
+guard). A new mirror first replays the tics
 its actor lived before its frame's, from the enter's spawn age (v42) and up to 16
 (`ComputeMsSpawnReplay`), from its spawn state on the mirror clock, logged `spawn replay`, its
 first step on the spawn's tic, as the server's fresh thinker ticks on it, and its spawn state's

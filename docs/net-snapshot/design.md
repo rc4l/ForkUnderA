@@ -1700,12 +1700,15 @@ actions:
   runs a state's actions once for the server tic it entered it on, a resync replaying the ring
   from its entry and refusing the runs it made. A record reads a fresh ring, made with its
   mirror, as a seed only on the tic it was seeded, so a missile flying one looping state takes its
-  Death as a jump. A projectile class's jump to a state that a death entry's zero-tic chain lands
-  on runs from the entry the server's explosion took, which misc bits 13-14 carry, else from the
-  first of Death, Death.Extreme and Crash whose chain lands there, so the spawners of those
-  zero-tic states run as the server's did. Any other class's runs from the head the wire tells
-  for its corpse (`GhostHeadEntry`), where that head's zero-tic chain lands there, as a monster's
-  death can enter any of its states (B.50). A seed's set and the hard resync never spawn.
+  Death as a jump. A jump or a seed into a death chain, to a state a death entry's zero-tic chain
+  lands on, runs from the head the wire tells for the dying actor (`GhostHeadEntry`) where that
+  head's chain lands there, and a projectile's without one from the entry the server's explosion
+  took, which misc bits 13-14 carry, else from the first of Death, Death.Extreme and Crash whose
+  chain lands there, so the spawners of those zero-tic states run as the server's did. A monster
+  the client holds takes its death's zero-tic states from the detour event (`SNAPEV_DETOUR`), as a
+  death from outside its own tick is one, but one killed before the client acknowledged its enter
+  is sent no detour and its first record seeds the corpse, so its head, told from v47 on the
+  death's own tic too, is what runs them (B.50). A seed's set and the hard resync never spawn.
 - **`P_RemoveThing` and `P_DamageMobj` refuse a mirror**, so a child's `A_RemoveMaster`,
   `A_KillMaster` or `A_DamageMaster` cannot reach it.
 - **The missile's target crosses the wire.** `A_CustomMissile` in aim modes 0 and 1 spawns only with

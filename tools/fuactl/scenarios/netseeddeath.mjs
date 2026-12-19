@@ -1,8 +1,8 @@
 // [Kaori-Chani] Imps a server script kills, whose Death starts with zero-tic states that each spawn
 // a client-side marker, then a visible state that spawns another, in two lanes: one killed on its
 // spawn tic, so its mirror's first record is the corpse, and one killed after standing seen: exit 0
-// when each client's markers match the server's deaths, where at level 3 a monster's mirror ran at
-// most the visible state (B.50).
+// when each client's markers match the server's deaths, where at level 3 a mirror first seen as the
+// corpse ran at most the visible state (B.50); the seen lane's death, which a detour runs, guards.
 //
 // usage:  node scenarios/netseeddeath.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";

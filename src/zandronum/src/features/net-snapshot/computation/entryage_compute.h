@@ -48,8 +48,8 @@ int ComputeNotedSpawnTic(bool bNoted, int notedTic, int now);
 // age, a second, as the spawn age's horizon (c44d15).
 static const int SNAP_HEAD_HORIZON = 35;
 
-// [Kaori-Chani] The age a capture sends for a dying actor's chain head, noted on `headTic` and left
-// for a later state, else 0, sending none: on time, past the horizon or still held (c44d15).
+// [Kaori-Chani] The age a capture sends for a dying actor's chain head left for a later state, its
+// tics since `headTic` plus one, else 0, none: past the horizon or still held (c44d15, v47).
 int ComputeHeadAge(bool bDying, bool bNoted, bool bOnHead, int headTic, int now);
 
 }} // namespace zx::netsnapshot

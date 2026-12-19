@@ -4831,20 +4831,20 @@ static FState* ms_ToldEntry(AActor* pActor)
 
 static FState* ms_WireHead(const AActor* pActor, int& entryTic);
 
-// [Kaori-Chani] Where a projectile's death chain that lands on pState begins: the entry the server
-// took where its chain lands there, else the first of Death, Death.Extreme and Crash whose does.
-// [Kaori-Chani] Another class's is the head the wire told for its corpse where its chain lands
-// there, as its death can be any of its entries (B.50), and NULL is none.
+// [Kaori-Chani] Where a dying mirror's death chain that lands on pState begins: the head the wire
+// told where its chain lands there, as a death can be any of its entries (B.50), and NULL none.
+// [Kaori-Chani] A projectile's without that head is the entry the server's explosion took where
+// its chain lands there, else the first of Death, Death.Extreme and Crash whose does.
 static FState* ms_DeathChainEntry(AActor* pActor, FState* pState)
 {
 	if (pState == NULL)
 		return NULL;
+	int toldTic = 0;
+	FState* const pHead = ms_WireHead(pActor, toldTic);
+	if ((pHead != NULL) && ms_LandsOn(pHead, pState))
+		return pHead;
 	if ((pActor->GetDefault()->flags & MF_MISSILE) == 0)
-	{
-		int toldTic = 0;
-		FState* const pHead = ms_WireHead(pActor, toldTic);
-		return ((pHead != NULL) && ms_LandsOn(pHead, pState)) ? pHead : NULL;
-	}
+		return NULL;
 	FState* const pTold = ms_ToldEntry(pActor);
 	if ((pTold != NULL) && ms_LandsOn(pTold, pState))
 		return pTold;

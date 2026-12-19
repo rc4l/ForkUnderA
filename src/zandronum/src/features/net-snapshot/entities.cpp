@@ -1851,7 +1851,7 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 	{
 		g.hist[g.head].headQState = (probe.headAge != 0) ? probe.headQState
 			: (WORD)SNAP_STATE_UNKNOWN;
-		g.hist[g.head].headTic = evAt - (int)probe.headAge;
+		g.hist[g.head].headTic = evAt - HeadAgeTics(probe.headAge, g_streamVersion);
 	}
 	++g.eventSeq;
 	g.lastEventTic = evAt;
@@ -2437,7 +2437,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			g.hist[0].appearTic = gameTic - (int)st.appearAge;
 			g.hist[0].recordQState = st.qstate;
 			g.hist[0].headQState = (st.headAge != 0) ? st.headQState : (WORD)SNAP_STATE_UNKNOWN;
-			g.hist[0].headTic = gameTic - (int)st.headAge;
+			g.hist[0].headTic = gameTic - HeadAgeTics(st.headAge, g_streamVersion);
 			// A fresh entity: nothing to difference against yet, and the
 			// previous occupant of this slot is not it.
 			g.accelZ = 0.0;
@@ -2594,7 +2594,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 				? ((st.headAge != 0) ? st.headQState : (WORD)SNAP_STATE_UNKNOWN)
 				: g.hist[prevHead].headQState;
 			g.hist[g.head].headTic = (mask & SNAPGRP_APPEAR)
-				? gameTic - (int)st.headAge : g.hist[prevHead].headTic;
+				? gameTic - HeadAgeTics(st.headAge, g_streamVersion) : g.hist[prevHead].headTic;
 
 			// A group not carried keeps the previous sample's, event overlay
 			// and all.

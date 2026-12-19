@@ -77,6 +77,7 @@ version of their own; `CSNAP_VERSION_MIN` is the oldest still read:
 - v28: wire v44 payloads, whose enters' spawn ages count from the spawn's own tic.
 - v29: wire v45 payloads, whose dying actors' records and branch events may carry a chain head.
 - v30: wire v46 payloads, whose enters and TARGET carry their occupants' generations.
+- v31: wire v47 payloads, whose chain heads' age bytes count from the head's own tic, one more.
 
 The property event this port added moved neither version: it is self-describing, so a reader that
 does not know it steps over it by its length ([format.md](format.md)).
