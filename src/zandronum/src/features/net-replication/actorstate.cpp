@@ -65,6 +65,11 @@ void SendThingProperty(AActor *actor, int property)
 	if (actor != NULL && zx::net::IsServer()) SERVERCOMMANDS_SetThingProperty(actor, property);
 }
 
+void SendThingGravity(AActor *actor)
+{
+	if (actor != NULL && zx::net::IsServer()) SERVERCOMMANDS_SetThingGravity(actor);
+}
+
 void SendFadedAlpha(AActor *actor)
 {
 	if (actor == NULL || !zx::net::IsServer())

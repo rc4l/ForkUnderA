@@ -13,6 +13,9 @@ namespace zx { namespace actorflags {
 // changes this machine's copy alone. False when the actor has no such flag, which `printError` reports.
 bool ChangeActorFlag(AActor *actor, const char *name, bool on, bool printError, bool localOnly);
 
+// [Doruk-Aksoy] Sets a whole flag word (a FlagSet) to `value` on a server or offline game, with ChangeActorFlag's relinking, totals and send; false if unchanged.
+bool SetFlagWord(AActor *actor, int flagset, unsigned int value);
+
 }} // namespace zx::actorflags
 
 #endif
