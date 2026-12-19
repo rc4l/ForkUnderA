@@ -6,7 +6,8 @@ import { PCD } from "../src/acs.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 import { TAGWAITDIRECT, DOOR_ANIMATED, TAG, OPEN, CLOSE_SPEED, ANIM_DELAY, HOLDBACK_GAP, RACE_TICS,
   SCRIPTS, CONFIGS, buildDoorRaceMap, buildDoorRacePk3, goneMetOf, judgeServerDoor,
-  judgeClientDoor } from "../scenarios/netdoorrace.mjs";
+  judgeClientDoor, SHORT_TAG, SHORT_SPEED, SHORT_INDEX, DOOR_INDEX, suppressedOf,
+  judgeShortDoor, raceCode } from "../scenarios/netdoorrace.mjs";
 
 test("netdoorrace closes the door, waits for its mover and opens the animated door at once", () => {
   const code = SCRIPTS[0].code;
@@ -24,11 +25,23 @@ test("netdoorrace closes the door, waits for its mover and opens the animated do
   assert.ok(RACE_TICS > closeTics + HOLDBACK_GAP * 2);
 });
 
-test("netdoorrace's door sector is tagged, open and faced by the animated door's picture", () => {
+test("netdoorrace's short lane closes inside the holdback and then opens its own door", () => {
+  const code = SCRIPTS[1].code;
+  assert.equal(SCRIPTS[1].number, 2);
+  assert.equal(code[code.indexOf(TAGWAITDIRECT) + 1], SHORT_TAG);
+  assert.deepEqual(code, raceCode(SHORT_TAG, SHORT_SPEED));
+  assert.deepEqual(SCRIPTS[0].code, raceCode(TAG, CLOSE_SPEED), "one race, two doors");
+  // [Kaori-Chani] Its close ends before its first record lands, so nothing holds the open.
+  assert.ok(OPEN / (SHORT_SPEED / 8) < HOLDBACK_GAP);
+});
+
+test("netdoorrace's door sectors are tagged, open and faced by the animated door's picture", () => {
   const m = buildDoorRaceMap();
-  const door = m.sectors[1];
+  const door = m.sectors[DOOR_INDEX];
   assert.equal(door.id, TAG);
   assert.equal(door.heightceiling, OPEN);
+  assert.equal(m.sectors[SHORT_INDEX].id, SHORT_TAG);
+  assert.equal(m.sectors[SHORT_INDEX].heightceiling, OPEN);
   const names = readPk3(buildDoorRacePk3()).map((f) => f.name);
   assert.deepEqual(names, ["maps/MAP01.wad", "animdefs.txt"]);
 });
@@ -56,6 +69,27 @@ test("netdoorrace wants the server's door open, each client's at its height, the
   assert.deepEqual(judgeClientDoor(undefined, 64, null, true),
     ["its door's ceiling is unread, not the server's 64",
       "no GONE met a held write (no movers line), so the race went untested"]);
+});
+
+test("suppressedOf sums the movers lines' held plane writes, null with none", () => {
+  const line = (n) => `[snap] movers: 3 records | ${n} plane verifications suppressed (0 met by`
+    + " the owner's gone), 0 on linked planes";
+  assert.equal(suppressedOf(`${line(2)}\nx\n${line(0)}\n`), 2);
+  assert.equal(suppressedOf(line(0)), 0);
+  assert.equal(suppressedOf("nothing"), null);
+});
+
+test("netdoorrace's short lane wants each client's door at the server's, its open unheld", () => {
+  assert.deepEqual(judgeShortDoor(128, 128, 0, true), []);
+  assert.deepEqual(judgeShortDoor(128, 128, null, false), []);
+  assert.deepEqual(judgeShortDoor(0, 128, 0, true),
+    ["its short door's ceiling is 0, not the server's 128"]);
+  assert.deepEqual(judgeShortDoor(128, 128, 1, true),
+    ["its short door's open was held (1 plane writes suppressed), so the race went the long "
+      + "lane's way"]);
+  assert.deepEqual(judgeShortDoor(128, 128, null, true),
+    ["its short door's open was held (no movers line plane writes suppressed), so the race went "
+      + "the long lane's way"]);
 });
 
 test("netdoorrace runs legacy against level 3", () => {
