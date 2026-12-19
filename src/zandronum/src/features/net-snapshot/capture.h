@@ -502,6 +502,11 @@ void MoverCapturePoly(const void * pOwner, unsigned int index,
 // Polyobject slots reclaimed, entries over cap, and rotator re-anchors.
 void MoverPolyStats(unsigned int & reclaimed, unsigned int & overCap,
 	unsigned int & resyncs, bool bReset);
+// [Kaori-Chani] A broadcast absolute write to a sector's plane, folded into a GONE pending there,
+// which every client is sent again with the written height (B.43).
+void FoldPlaneWrite(unsigned int sector, bool bCeiling);
+// [Kaori-Chani] The GONEs a broadcast plane write folded into (B.43).
+void MoverFoldStats(unsigned int & folded, bool bReset);
 // A fresh action generation, from the counter every mover slot draws on.
 BYTE NewMoverGen();
 // The capture's own gate.

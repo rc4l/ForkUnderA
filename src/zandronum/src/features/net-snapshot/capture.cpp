@@ -7541,6 +7541,8 @@ static unsigned int		g_moverSweptPressure = 0;
 // Gone slots a started client held past the old backstop (until acked or gone).
 static unsigned int		g_moverHeldPast = 0;
 static unsigned int		g_moverHeldLongest = 0;	// frames, over the window
+// [Kaori-Chani] Gone slots a broadcast plane write folded into, sent again with its height (B.43).
+static unsigned int		g_moverFolded = 0;
 
 // SNAPMV_POLY bodies by polyobject index, zeroed on growth and at a map change.
 static TArray<SnapMoverPoly>	g_moverPolyBody;
@@ -7834,6 +7836,53 @@ static void snap_MoverCommit(SnapMoverSlot * pSlot, BYTE cls, unsigned int index
 			pSlot->seq = 1;		// 0 is "this client has been sent nothing"
 		++g_moverBumps;
 	}
+}
+
+// [Kaori-Chani] The height a slot's record carries for one of its planes, NULL for a plane it has
+// none for.
+static fixed_t * snap_SlotPlaneD(SnapMoverSlot & sl, BYTE plane)
+{
+	const bool bFloor = (plane == SNAPMV_PLANE_FLOOR);
+	switch (sl.cls)
+	{
+	case SNAPMV_PLAT:		return bFloor ? &sl.body.plat.planeD : NULL;
+	case SNAPMV_FLOOR:		return bFloor ? &sl.body.floor.planeD : NULL;
+	case SNAPMV_CEILING:	return bFloor ? NULL : &sl.body.ceiling.planeD;
+	case SNAPMV_DOOR:		return bFloor ? NULL : &sl.body.door.planeD;
+	case SNAPMV_ELEVATOR:
+		return bFloor ? &sl.body.elevator.floorPlaneD : &sl.body.elevator.ceilingPlaneD;
+	case SNAPMV_PILLAR:
+		return bFloor ? &sl.body.pillar.floorPlaneD : &sl.body.pillar.ceilingPlaneD;
+	default:				return NULL;
+	}
+}
+
+void zx::netsnapshot::FoldPlaneWrite(unsigned int sector, bool bCeiling)
+{
+	if ((MoversOn() == false) || (sector >= (unsigned int)numsectors))
+		return;
+	const BYTE plane = bCeiling ? SNAPMV_PLANE_CEILING : SNAPMV_PLANE_FLOOR;
+	const fixed_t d = bCeiling ? sectors[sector].ceilingplane.d : sectors[sector].floorplane.d;
+	for (unsigned int i = 0; i < g_moverSlotsUsed; ++i)
+	{
+		SnapMoverSlot & sl = g_moverSlots[i];
+		fixed_t * const pD = (sl.owner != NULL) ? snap_SlotPlaneD(sl, plane) : NULL;
+		if ((pD == NULL) || (ComputeWriteFoldsGone(sl.goneTic != 0, sl.index, snap_SlotPlanes(sl),
+			sector, plane, *pD, d) == false))
+			continue;
+		*pD = d;
+		// [Kaori-Chani] A new seq, so a client that acked the old GONE is sent this one.
+		if (++sl.seq == 0)
+			sl.seq = 1;
+		++g_moverFolded;
+	}
+}
+
+void zx::netsnapshot::MoverFoldStats(unsigned int & folded, bool bReset)
+{
+	folded = g_moverFolded;
+	if (bReset)
+		g_moverFolded = 0;
 }
 
 void zx::netsnapshot::MoverCapturePlat(const void * pOwner, unsigned int index,

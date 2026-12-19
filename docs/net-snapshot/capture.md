@@ -626,6 +626,11 @@ Mover capture (see [Movers](design.md#71-movers)):
 - `MoverSlotCount`, `MoverSlotRead`: how the per-client pass reads the table.
 - `NewMoverGen`: a fresh generation, never 0, from the one counter every slot draws on.
 - `MoverPolyStats`: polyobject slots reclaimed, entries over the body cap, rotator re-anchors.
+- `FoldPlaneWrite`, `MoverFoldStats`: `SERVERCOMMANDS_SetSectorFloorPlane` and
+  `SERVERCOMMANDS_SetSectorCeilingPlane`, sent to every client, fold the written height into a GONE
+  still pending on that plane (`ComputeWriteFoldsGone`) and bump its `seq`, so every client is sent
+  it again and a late GONE cannot undo the write, counted on the `[snap] movers` line (B.43,
+  [Appendix B9](design.md#b9-a-doors-open-that-a-gone-already-in-flight-closes-for-a-datagram)).
 - `MoversOn`, `MoverGate`, `MoverServerStops`, `ServerMoverGateStats`: the capture's gate, the
   legacy mover gate latched once a pump, the call in each stopped legacy mover command, and what it
   stopped. `ServerGatesLegacy` ([movers.md](movers.md)) exposes the same latch to the mover code.

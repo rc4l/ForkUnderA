@@ -1977,6 +1977,12 @@ lost fraction stayed in a 3D midtexture.
 **Records and the join's absolute writes are unordered**; ownership keeps the older writes off what
 a record owns. Residual: a driven sector with motion of its own before the join stays off by it.
 
+**A write after the server's mover ended folds into its GONE.** A client's owner holds a refused
+write for its GONE, but a write that lands with no owner, as an animated door's open after a close
+shorter than the snapshot's delay, is applied and then undone by the GONE behind it. So the server
+folds a floor or ceiling write sent to every client into a GONE still pending on that plane, which
+goes again with the written height (`FoldPlaneWrite`, B.43); what stays is Appendix B9.
+
 **A map reset opens a window in which nothing is owned**, since its absolute writes postdate every
 record and the reset destroys the owners. The client's `GAME_ResetMap` opens it and destroys the
 client's movers; `DestroyAllSectorMovers`, sent after the server's writes, closes it. Inside it
@@ -3479,6 +3485,18 @@ what would reopen it.
 - **Why it stands:** carrying them costs more than the error it removes.
 - **Measured:** 3b2's missile probe, about 55 bytes a tic a client for about 2.4 units.
 - **Reopens it:** step 7's budget allowing about 55 bytes a tic a client.
+
+### B9. A door's open that a GONE already in flight closes for a datagram
+
+- **What:** a client whose older GONE was already in flight when the server folded a later write
+  into it applies that GONE first, so its plane stands at the mover's end for about one datagram
+  before the GONE sent again restores the write. A slope write (`SetSector*PlaneSlope`) is not
+  folded, as a GONE carries a plane's height alone.
+- **Why it stands:** ordering the reliable stream's writes against the snapshot's records needs a
+  stamp on a stock command or a counter in the GONE, bytes for a flash of one datagram.
+- **Measured:** netdoorrace's short lane ends open on every client; the flash is not measured.
+- **Reopens it:** a door that crushes or blocks for that datagram, or a mod that tilts a plane as
+  its mover ends.
 
 ## Appendix C — key existing assets and their fates
 

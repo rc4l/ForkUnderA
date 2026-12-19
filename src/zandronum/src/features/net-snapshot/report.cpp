@@ -945,6 +945,8 @@ void zx::netsnapshot::snap_MaybeReport()
 				mvNoBytes, true);
 			unsigned int mvPolyReclaimed = 0, mvPolyOverCap = 0, mvPolyResyncs = 0;
 			MoverPolyStats(mvPolyReclaimed, mvPolyOverCap, mvPolyResyncs, true);
+			unsigned int mvFolded = 0;
+			MoverFoldStats(mvFolded, true);
 
 			// Only the classes that emitted, so the line does not grow a zero
 			// column per class.
@@ -973,14 +975,15 @@ void zx::netsnapshot::snap_MaybeReport()
 				" | held past the old limit: %u released after it, %u still held,"
 				" longest %u frames"
 				" | blocked %u captured, %u emitted"
-				" | poly slots reclaimed %u, %u entries over cap, %u resyncs\n",
+				" | poly slots reclaimed %u, %u entries over cap, %u resyncs"
+				" | %u GONEs took a later plane write\n",
 				( fua_snap_movers ? 1 : 0 ), mvLive, mvCap, mvBump, mvEmit,
 				mvStair, szCls,
 				mvCapped, SNAPCL_MOVER_MAX, mvNoBytes, mvFull, mvRecyc,
 				mvRecycPlane, mvDisowned, mvRetired, mvNarrowed, mvSweptUnstarted,
 				mvSweptPressure, mvHeldPast, mvHeldNow, mvHeldLongest, mvBlk,
 				mvEmitBlk, mvPolyReclaimed, mvPolyOverCap,
-				mvPolyResyncs);
+				mvPolyResyncs, mvFolded);
 
 			// The legacy mover gate (7.1), `stopped` 0 for a class in use
 			// meaning a sender it misses.
