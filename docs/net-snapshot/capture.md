@@ -272,7 +272,10 @@ Capture helpers the per-client pass and the client use:
   `SNAP_APPEAR_MAX_TICS`. Takes wire values only, and names an underivable answer's reason
   for the unwalkable census below.
 - `BranchedThisTic`, `BranchCensus`, `BranchReset`: the branch detector's answer per id, its census,
-  and its reset.
+  and its reset. The detector also counts each branch by the tics from its `SetState`, as its id's
+  note dates it, to the capture that found it, on the report's `branch lag` line (B.24).
+- `SpriteFrameEmpty`: whether a captured sprite and frame are TNT1's, which the census of deaths
+  cut at their entity's leave splits by (B.23).
 - `NoteDetour`, `DetouredThisTic`: a zero-tic detour no record shows. At level 3 no legacy command
   tells a client of a `SetState`, so while `g_bSnapDetourWatch` is up `AActor::SetState` notes one
   from outside the actor's own tick (`g_pSnapTickSelf`) into a zero-tic chain that runs a mirror's

@@ -2837,6 +2837,9 @@ unsigned int g_brVel[3];		// still, <8 units/tic, 8+
 unsigned int g_brDeaths = 0;
 unsigned int g_brDeathsNear = 0;	// deaths inside 512 units
 unsigned int g_brTotal = 0;
+// [Kaori-Chani] Branches by the tics from their SetState to the capture that found them, 0, 1, 2-6,
+// 7-15 and 16 or more, and those no note dates, once per branch as g_branchCount (B.24).
+unsigned int g_brLag[6];
 }} // namespace zx::netsnapshot
 
 //*****************************************************************************
@@ -3455,6 +3458,22 @@ static bool snap_ChainReaches(FState* pFrom, FState* pTo)
 	return false;
 }
 
+// [Kaori-Chani] A found branch into the lag census, dated by its id's note: the head it set since
+// the last capture, else the state it holds where the note names it (B.24).
+static void snap_CountLag(const AActor* pActor, unsigned int id)
+{
+	const SnapEntryNote& n = g_entryNotes[id];
+	const bool bHead = (n.pActor == pActor) && (n.pHead != NULL)
+		&& (n.headTic >= g_prevAnimTic[id]);
+	if ((bHead == false) && (snap_Noted(pActor) == false))
+	{
+		++g_brLag[5];
+		return;
+	}
+	const int lag = ComputeNotedAge(bHead ? n.headTic : n.tic, gametic);
+	++g_brLag[(lag == 0) ? 0 : (lag == 1) ? 1 : (lag <= 6) ? 2 : (lag <= 15) ? 3 : 4];
+}
+
 static void snap_NoteBranch(AActor* pActor)
 {
 	if ((pActor == NULL) || (pActor->NetID == 0) || (pActor->NetID >= SNAP_MAXID))
@@ -3495,6 +3514,7 @@ static void snap_NoteBranch(AActor* pActor)
 	{
 		g_branchedTic[id] = 1;
 		++g_branchCount;
+		snap_CountLag(pActor, id);
 	}
 	// [Kaori-Chani] Or a SetState into it since that capture, which a catch-up's tics can hide.
 	else if ((pPrev != NULL) && (pNow == pPrev) && ((pActor->tics > prevTics)
@@ -3506,10 +3526,16 @@ static void snap_NoteBranch(AActor* pActor)
 		g_branchedTic[id] = 1;
 		++g_branchCount;
 		++g_reentryCount;
+		snap_CountLag(pActor, id);
 	}
 	g_prevAnimState[id] = pNow;
 	g_prevAnimTics[id] = pActor->tics;
 	g_prevAnimTic[id] = gametic;
+}
+
+bool zx::netsnapshot::SpriteFrameEmpty(WORD spriteframe)
+{
+	return SpriteFromPack(spriteframe) == SPR_TNT1;
 }
 
 // Called from the per-client pass, where distance and staleness are known.

@@ -199,6 +199,8 @@ Report readings, per frame or per window (each feeds a `[snap]` line):
 - `ServerEventStats`, `EventEmitStats`, `EventTerminals`, `EventSkips` and `ServerEventStatsReset`:
   queued, sent, expired and dropped events, the emitter's share, deaths apart, the skips, and their
   reset.
+- `EventCutCensus`: the deaths an entity's leave cut, never sent or short of their copies, split by
+  whether their state shows a sprite or TNT1 and by class, on the report's `death cuts` line (B.23).
 - `AcksAhead`: acks ignored for naming a datagram not yet sent, on the datagram delivery line.
 - `RepairStats`, `AckLossStats`, `MaybeStats`, `PresenceStats`: what repair reverted -- frames,
   entities, movers and property slots -- frames resolved and lost, unconfirmed enters, and enters

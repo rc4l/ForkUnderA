@@ -1434,6 +1434,12 @@ static unsigned int g_evTermRetried = 0;	// spaced copies after the first
 // sent being a loss and some sent a removal cutting them short.
 static unsigned int g_evDroppedLeftUnsent = 0;
 static unsigned int g_evDroppedLeftPartial = 0;
+// [Kaori-Chani] Those deaths by whether the state they named shows a sprite or the empty TNT1, each
+// [never sent, cut short], and both kinds by class (B.23).
+static unsigned int g_evCutShown[2] = { 0, 0 };
+static unsigned int g_evCutEmpty[2] = { 0, 0 };
+static unsigned int* g_evCutShownByClass = NULL;
+static unsigned int* g_evCutEmptyByClass = NULL;
 
 // What the emitter used, summed over the window's emits with events queued,
 // so the event emit line spans the same emits (9.2).
@@ -1477,6 +1483,34 @@ void zx::netsnapshot::EventTerminals(unsigned int& sent, unsigned int& expUnsent
 	leftPartial = g_evDroppedLeftPartial;
 }
 
+void zx::netsnapshot::EventCutCensus(unsigned int shown[2], unsigned int empty[2],
+	const unsigned int*& pShownByClass, const unsigned int*& pEmptyByClass)
+{
+	for (int k = 0; k < 2; ++k)
+	{
+		shown[k] = g_evCutShown[k];
+		empty[k] = g_evCutEmpty[k];
+	}
+	pShownByClass = g_evCutShownByClass;
+	pEmptyByClass = g_evCutEmptyByClass;
+}
+
+// [Kaori-Chani] One death cut at its entity's leave, into the census by its sprite and its class.
+static void snapcl_CountCut(const SnapEntityState& st, bool bUnsent)
+{
+	if (g_evCutShownByClass == NULL)
+	{
+		g_evCutShownByClass = new unsigned int[SNAP_MAXID];
+		memset(g_evCutShownByClass, 0, SNAP_MAXID * sizeof(unsigned int));
+		g_evCutEmptyByClass = new unsigned int[SNAP_MAXID];
+		memset(g_evCutEmptyByClass, 0, SNAP_MAXID * sizeof(unsigned int));
+	}
+	const bool bEmpty = SpriteFrameEmpty(st.spriteframe);
+	++(bEmpty ? g_evCutEmpty : g_evCutShown)[bUnsent ? 0 : 1];
+	if (st.classId < SNAP_MAXID)
+		++(bEmpty ? g_evCutEmptyByClass : g_evCutShownByClass)[st.classId];
+}
+
 void zx::netsnapshot::EventSkips(unsigned int& visits, unsigned int& done,
 	unsigned int& sameFrame, unsigned int& share)
 {
@@ -1492,6 +1526,12 @@ void zx::netsnapshot::ServerEventStatsReset()
 	g_evSkipDone = g_evSkipSameFrame = g_evSkipShare = g_evVisits = 0;
 	g_evTermSent = g_evTermExpUnsent = 0;
 	g_evTermRetried = g_evDroppedLeftUnsent = g_evDroppedLeftPartial = 0;
+	g_evCutShown[0] = g_evCutShown[1] = g_evCutEmpty[0] = g_evCutEmpty[1] = 0;
+	if (g_evCutShownByClass != NULL)
+	{
+		memset(g_evCutShownByClass, 0, SNAP_MAXID * sizeof(unsigned int));
+		memset(g_evCutEmptyByClass, 0, SNAP_MAXID * sizeof(unsigned int));
+	}
 	g_evEmits = g_evQueueMax = g_evSpentMax = g_evBreaks = 0;
 	g_evBudgetSum = g_evShareSum = g_evQueueSum = 0;
 }
@@ -2042,6 +2082,8 @@ static unsigned int snapcl_WriteEvents(SnapClientState& cl,
 				++g_evDroppedLeftUnsent;
 			else if (cl.events[i].bTerminal && (cl.events[i].sends < copies))
 				++g_evDroppedLeftPartial;
+			if (cl.events[i].bTerminal && (cl.events[i].sends < copies))
+				snapcl_CountCut(cl.events[i].state, cl.events[i].sends == 0);
 			cl.events[i] = cl.events[cl.events.Size() - 1];
 			cl.events.Pop();
 			continue;

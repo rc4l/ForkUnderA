@@ -148,6 +148,7 @@ extern unsigned int g_brVel[3];	// still, <8 units/tic, 8+
 extern unsigned int g_brDeaths;
 extern unsigned int g_brDeathsNear;	// deaths inside 512 units
 extern unsigned int g_brTotal;
+extern unsigned int g_brLag[6];	// [Kaori-Chani] 0, 1, 2-6, 7-15, 16+ tics after SetState, undated
 extern unsigned int g_runMissile[5];
 extern unsigned int g_runOther[5];
 extern unsigned int g_predHeld;	// bit set, heading held: extrapolation was right

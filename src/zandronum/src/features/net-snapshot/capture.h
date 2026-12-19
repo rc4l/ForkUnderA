@@ -654,6 +654,8 @@ void NoteWarp(AActor *pCaller, AActor *pReference, int flags);
 bool SuppressesLegacyLocal(unsigned int client);
 
 void BranchCensus(int distUnits, int staleTics, int velUnitsPerTic, bool bDeath);
+// [Kaori-Chani] Whether a captured sprite and frame show nothing, the empty sprite TNT1 (B.23).
+bool SpriteFrameEmpty(WORD spriteframe);
 void BranchReset();
 void StraightReset();
 

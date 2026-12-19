@@ -370,6 +370,11 @@ void EventEmitStats(unsigned int& emits, QWORD& budgetSum, QWORD& shareSum,
 void EventTerminals(unsigned int& sent, unsigned int& expUnsent,
 	unsigned int& retried, unsigned int& leftUnsent, unsigned int& leftPartial);
 
+// [Kaori-Chani] Those deaths split by whether the state they named shows a sprite or TNT1, each
+// [never sent, cut short], with both kinds by class id, NULL before the first (B.23).
+void EventCutCensus(unsigned int shown[2], unsigned int empty[2],
+	const unsigned int*& pShownByClass, const unsigned int*& pEmptyByClass);
+
 void EventSkips(unsigned int& visits, unsigned int& done,
 	unsigned int& sameFrame, unsigned int& share);
 void ServerEventStatsReset();

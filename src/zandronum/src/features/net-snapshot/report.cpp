@@ -748,6 +748,10 @@ void zx::netsnapshot::snap_MaybeReport()
 				" | still:%u slow:%u fast:%u | deaths %u (%u within 512)\n",
 				g_brStale[0], g_brStale[1], g_brStale[2], g_brStale[3], g_brStale[4],
 				g_brVel[0], g_brVel[1], g_brVel[2], g_brDeaths, g_brDeathsNear);
+			// [Kaori-Chani] The detector's lag, world-wide, which the position's staleness is not.
+			snap_Say("[snap] branch lag, found less SetState: 0t:%u 1t:%u 2-6t:%u 7-15t:%u 16t+:%u"
+				" | undated %u\n", g_brLag[0], g_brLag[1], g_brLag[2], g_brLag[3], g_brLag[4],
+				g_brLag[5]);
 			{
 				unsigned int evQ, evS, evR, evXU, evXA, evF, evB, evSU, evSS;
 				ServerEventStats(evQ, evS, evR, evXU, evXA, evF, evB, evSU, evSS);
@@ -768,6 +772,20 @@ void zx::netsnapshot::snap_MaybeReport()
 							" unsent | at their entity's leave, deaths dropped: %u NEVER SENT,"
 							" %u with later copies cut\n",
 							evTS, evTR, evTX, evLU, evLP);
+					unsigned int cutShown[2], cutEmpty[2];
+					const unsigned int* pShown = NULL;
+					const unsigned int* pEmpty = NULL;
+					EventCutCensus(cutShown, cutEmpty, pShown, pEmpty);
+					// [Kaori-Chani] Those cut, by what their state shows, with top classes (B.23).
+					if ((evLU > 0) || (evLP > 0))
+					{
+						char szShown[256], szEmpty[256];
+						snap_CosTop3(pShown, szShown, sizeof(szShown));
+						snap_CosTop3(pEmpty, szEmpty, sizeof(szEmpty));
+						snap_Say("[snap] death cuts by sprite: shown %u never sent, %u cut (%s)"
+							" | TNT1 %u never sent, %u cut (%s)\n", cutShown[0], cutShown[1],
+							szShown, cutEmpty[0], cutEmpty[1], szEmpty);
+					}
 				}
 
 				{
@@ -1316,6 +1334,7 @@ void zx::netsnapshot::snap_MaybeReport()
 		memset(g_brDist, 0, sizeof(g_brDist));
 		memset(g_brStale, 0, sizeof(g_brStale));
 		memset(g_brVel, 0, sizeof(g_brVel));
+		memset(g_brLag, 0, sizeof(g_brLag));
 		memset(g_runMissile, 0, sizeof(g_runMissile));
 		memset(g_runOther, 0, sizeof(g_runOther));
 		g_predHeld = g_predTurned = g_stepHeld = 0;
