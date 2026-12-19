@@ -1682,10 +1682,15 @@ static unsigned int snapcl_WriteProps(WORD netID, SnapProps & props, unsigned in
 }
 
 // [Kaori-Chani] Whether a set of `n` bytes waits for the next frame: past what this one has left,
-// unless it is the frame's first set, as no frame would hold it.
+// unless it is the first set of a frame with room for the widest, which no frame would hold.
 static bool snapcl_PropsWait(unsigned int n, unsigned int budgetBytes)
 {
-	return (g_prefixBytes + n + SNAP_REC_IDBYTES_RAW > budgetBytes) && (g_prefixProps != 0);
+	if (g_prefixBytes + n + SNAP_REC_IDBYTES_RAW <= budgetBytes)
+		return false;
+	// [Kaori-Chani] Nothing is reserved ahead of a set, so a frame under the widest takes one that
+	// fits (B.39).
+	return (g_prefixProps != 0)
+		|| (g_prefixBytes + (SNAP_EVENT_HEADER_MAX + SNAP_EVBYTES_PROPS) > budgetBytes);
 }
 
 // [Kaori-Chani] Counts a set staged, with its words, and one its words took past the budget.
@@ -2413,11 +2418,6 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 		unsigned int examined = 0;
 		for (unsigned int k = 0; k < slots; ++k)
 		{
-			if (g_prefixBytes + (SNAP_EVENT_HEADER_MAX + SNAP_EVBYTES_PROPS) > budgetBytes)
-			{
-				++g_propsOutOfBytes;
-				break;
-			}
 			++examined;
 
 			// Resumes where the last walk stopped, as the movers' does.
@@ -2482,11 +2482,6 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 		unsigned int examined = 0;
 		for (unsigned int k = 0; (ids != NULL) && (k < marked); ++k)
 		{
-			if (g_prefixBytes + (SNAP_EVENT_HEADER_MAX + SNAP_EVBYTES_PROPS) > budgetBytes)
-			{
-				++g_propsOutOfBytes;
-				break;
-			}
 			++examined;
 			const WORD id = ids[(cl.propTellCursor + k) % marked];
 			// [Kaori-Chani] Nor while leaving, as the slots' walk, or it lands on the old occupant.
