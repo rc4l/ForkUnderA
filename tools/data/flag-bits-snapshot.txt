@@ -1,6 +1,6 @@
 # The bit of every flag DECORATE can set, by the field that holds it. DERIVED -- do not hand-edit.
 # Regenerate with: tools/flag_bits_snapshot.py --write
-savever 4572
+savever 4581
 AActor.BounceFlags ALLOWBOUNCEONACTORS 0x00000008
 AActor.BounceFlags BOUNCEONACTORS 0x00000010
 AActor.BounceFlags BOUNCEAUTOOFF 0x00000020
@@ -289,6 +289,7 @@ AActor.fua_flags CANBURROWCEILINGS 0x00000080
 AActor.fua_flags CANBURROWFLOORS 0x00000040
 AActor.fua_flags CANBURROWWALLS 0x00000020
 AActor.fua_flags NORIPSOUND 0x00000001
+AActor.fua_flags FUA_RECORDSTATEBITS 0x00400000
 AActor.fua_flags RIPEXPLODEONLIMIT 0x00000002
 AActor.fua_flags RIPPERNOPAIN 0x00000004
 AActor.fua_flags RIPSOUNDNORESTART 0x00000008

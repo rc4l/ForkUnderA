@@ -33,6 +33,7 @@
 #include "features/destructible/destructible.h"	// [Doruk-Aksoy] geometry damage
 #include "features/chase-trim/chasetrim.h"	// [Doruk-Aksoy] ForgetMemo, MarkMemo
 #include "features/actor-motion/actormotion.h"	// [Doruk-Aksoy] Forget
+#include "features/move-record/moverecord.h"	// [Doruk-Aksoy] NoteState, ActionScope, Forget
 #include "features/sector-damage/computation/sectordamage_compute.h"	// [Doruk-Aksoy] kHurtMonsters
 #include "features/decorate-uzdoom/classprops.h"
 #include "features/decorate-uzdoom/computation/decorateprops_compute.h"
@@ -993,6 +994,7 @@ bool AActor::SetState (FState *newstate, bool nofunction)
 		if (newstate == NULL)
 		{
 			state = NULL;
+			zx::moverecord::Forget (this);	// [Doruk-Aksoy] features/move-record: a hidden actor's move ends too
 
 			// [BC] If we're playing a game mode in which the map resets, and this is something
 			// that is level spawned, don't destroy it. Instead, put it in a temporary invisibile
@@ -1021,6 +1023,9 @@ bool AActor::SetState (FState *newstate, bool nofunction)
 		tics = GetTics(newstate);
 		// [Kaori-Chani] features/net-snapshot: the entry and its tic, which a capture dates by.
 		zx::netsnapshot::NoteStateEntry (this);
+		// [Doruk-Aksoy] features/move-record: entering See, Spawn or Idle ends a move's record.
+		if (ObjectFlags & OF_FuaMoveRecord)
+			zx::moverecord::NoteState (this, newstate);
 		renderflags = (renderflags & ~RF_FULLBRIGHT) | ActorRenderFlags::FromInt (newstate->GetFullbright());
 		newsprite = newstate->sprite;
 		if (newsprite != SPR_FIXED)
@@ -1071,10 +1076,12 @@ bool AActor::SetState (FState *newstate, bool nofunction)
 		const bool bMirrorRuns = g_bSnapMirrorSpawns && (( NetworkFlags & NETFL_MIRROR ) != 0 );
 		const bool bRunAction = bMirrorRuns ? zx::netsnapshot::MirrorSpawnAction( newstate )
 			: ( nofunction == false );
-		if (bRunAction && newstate->CallAction(this, this))
+		if (bRunAction)
 		{
+			// [Doruk-Aksoy] features/move-record: what the actor's own action changes mid-move goes in its log.
+			const zx::moverecord::ActionScope moveScope (this, ( ObjectFlags & OF_FuaMoveRecord ) != 0 );
 			// Check whether the called action function resulted in destroying the actor
-			if (ObjectFlags & OF_EuthanizeMe)
+			if (newstate->CallAction(this, this) && (ObjectFlags & OF_EuthanizeMe))
 				return false;
 		}
 		newstate = newstate->GetNextState();
@@ -6152,6 +6159,8 @@ void AActor::Destroy ()
 
 	// [Doruk-Aksoy] features/actor-motion: and its last walking step.
 	zx::actormotion::Forget( this );
+	// [Doruk-Aksoy] features/move-record: and its move's record.
+	zx::moverecord::Forget( this );
 
 	// [MGOOOOOO] features/sticky: its stick ends, and its host counts it no more.
 	zx::sticky::Forget( this );

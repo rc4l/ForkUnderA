@@ -353,6 +353,8 @@ static FFlagDef ActorFlagDefs[]=
 	DEFINE_FLAG(FUAF, STICKPASTDEATH, AActor, fua_flags),
 	DEFINE_FLAG(FUAF, STICKFACESURFACE, AActor, fua_flags),
 	DEFINE_FLAG(FUAF, STICKPROOF, AActor, fua_flags),
+	// [Doruk-Aksoy] features/move-record: its moves are recorded for fua_InterruptActorMove.
+	DEFINE_FLAG2(FUAF_RECORDSTATEBITS, FUA_RECORDSTATEBITS, AActor, fua_flags),
 
 	// [rc4l] Ported from qzandronum@397272811e4f71b168f1949d21369d3e91a7146c: movement-model flags.
 	// Inert unless the pawn sets Player.MvType 1 -- see features/quake-movement/README.md.

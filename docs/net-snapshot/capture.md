@@ -145,7 +145,8 @@ The pump and the client lifecycle:
   text one id holds.
 - `ReadFlagWords`, `CapturedFlagWords`: an actor's 14 flag words in `flags_compute.h`'s order,
   which the capture and a mirror both read, and the words the last capture took for an id, which
-  the emitter's FLAGS writes.
+  the emitter's FLAGS writes. Outside the module, features/move-record's `moverecord.cpp` reads
+  them to see what a monster's own frames changed during a move.
 - `ComputeFlagForced`, `ComputeFlagInternal`, `ComputeFlagCarried` (`computation/flags_compute.h`):
   a word's bits the module sets on a mirror itself, its engine-internal list, and the carried mask,
   which leaves out both, but for `MF5_NOINTERACTION`, and, in the first word, `MF_FRIENDLY`.

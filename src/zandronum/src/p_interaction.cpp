@@ -96,6 +96,7 @@
 #include "features/net-replication/computation/actorstate_compute.h"   // [Doruk-Aksoy] ComputeSettledDeathZ
 #include "computation/playerskin_compute.h"
 #include "computation/inventoryselect_compute.h"	// [rc4l] ComputeSelectsInventory, ComputeInventoryBarTics
+#include "features/move-record/moverecord.h"	// [Doruk-Aksoy] Forget
 
 // [BC] Ugh.
 void SERVERCONSOLE_UpdatePlayerInfo( LONG lPlayer, ULONG ulUpdateFlags );
@@ -430,6 +431,7 @@ EXTERN_CVAR (Int, fraglimit)
 void AActor::Die (AActor *source, AActor *inflictor, int dmgflags)
 {
 	MCP_SimTrace_Kill (this, source); // [ForkUnderA] sim tracer anchor (no-op unless FUA_MCP_BRIDGE)
+	zx::moverecord::Forget (this);	// [Doruk-Aksoy] features/move-record: a dead monster's move ends unrestored
 	// [BB] Potentially get rid of some corpses. This isn't necessarily client-only.
 	//CLIENT_RemoveMonsterCorpses();
 

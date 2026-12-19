@@ -34,6 +34,9 @@ void SendThingAngle(AActor *actor, bool evenZero = false);
 // [rc4l] An actor property a script changed, on a server: the new value to every client (SVC_SETTHINGPROPERTY).
 void SendThingProperty(AActor *actor, int property);
 
+// [Doruk-Aksoy] An actor's gravity a state change put back (features/move-record), on a server: the new value to every client (SVC_SETTHINGGRAVITY).
+void SendThingGravity(AActor *actor);
+
 // [Kaori-Chani] A fade's alpha, sent every tic: the snapshot's props leave it to the render word.
 void SendFadedAlpha(AActor *actor);
 
