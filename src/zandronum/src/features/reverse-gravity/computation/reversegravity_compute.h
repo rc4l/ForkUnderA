@@ -144,6 +144,28 @@ const int64_t kOpeningFudge = 256;
 // [MGOOOOOO] The side an actor standing on these ground-space planes takes; noRef when the opening has no actor's spot to judge by.
 OpeningSide ComputeOpeningSide(bool noRef, int64_t frontGround, int64_t backGround, bool frontFlat, bool backFlat);
 
+// [MGOOOOOO] How far over a caller's z a box spawnHeight tall is spawned for a height from its feet: that far up, or hanging with its top that far under the caller's top when reversed.
+int64_t ComputeSpawnRise(bool reversed, int64_t height, int64_t fromFeet, int64_t spawnHeight);
+
+// [MGOOOOOO] The z a box spawnHeight tall is spawned at for a height from a caller's feet, which its floorclip sinks unless reversed; a point (a shot's origin) is a box of no height.
+int64_t ComputeSpawnZ(bool reversed, int64_t z, int64_t height, int64_t floorclip, int64_t fromFeet, int64_t spawnHeight);
+
+// [MGOOOOOO] A player's missile at z kept from its caller's ground: its bottom not under the floor, or its top not over the ceiling when reversed.
+int64_t ComputeSpawnClampZ(bool reversed, int64_t z, int64_t spawnHeight, int64_t floorZ, int64_t ceilingZ);
+
+// [MGOOOOOO] A side, up or turning offset given in a caller's own frame as the world reads it, negated when reversed since its half-turned body's right and up point the other way.
+int64_t ComputeBodyAxis(bool reversed, int64_t offset);
+
+// [MGOOOOOO] What A_SpawnItemEx takes in its caller's frame: a side offset, a side and a vertical speed, and a turn.
+struct SpawnFrame
+{
+	int64_t side, sideVel, upVel;
+	uint32_t turn;
+};
+
+// [MGOOOOOO] That frame as the world reads it from a half-turned caller: its side offset, side speed and turn turned over unless given absolute, its vertical speed always.
+SpawnFrame ComputeSpawnItemExFrame(bool reversed, const SpawnFrame &in, bool absoluteAngle, bool absolutePosition, bool absoluteVelocity);
+
 }} // namespace zx::reversegravity
 
 #endif // ZX_REVERSEGRAVITY_COMPUTE_H

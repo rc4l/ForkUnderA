@@ -8641,7 +8641,7 @@ AActor *P_SpawnPlayerMissile (AActor *source, fixed_t x, fixed_t y, fixed_t z,
 	if (z != ONFLOORZ && z != ONCEILINGZ)
 	{
 		// Doom spawns missiles 4 units lower than hitscan attacks for players.
-		z += source->z + (source->height>>1) - source->floorclip;
+		z += (source->height>>1);
 		if (source->player != NULL)	// Considering this is for player missiles, it better not be NULL.
 		{
 			z += FixedMul (source->player->mo->AttackZOffset - 4*FRACUNIT, source->player->crouchfactor);
@@ -8650,11 +8650,11 @@ AActor *P_SpawnPlayerMissile (AActor *source, fixed_t x, fixed_t y, fixed_t z,
 		{
 			z += 4*FRACUNIT;
 		}
+		// [MGOOOOOO] features/reverse-gravity: that height over a reversed shooter's feet hangs the missile from under its top.
+		z = zx::reversegravity::SpawnZ (source, z, type);
 		// Do not fire beneath the floor.
-		if (z < source->floorz)
-		{
-			z = source->floorz;
-		}
+		// [MGOOOOOO] Nor over the ceiling when reversed.
+		z = zx::reversegravity::SpawnClampZ (source, z, type);
 	}
 	AActor *MissileActor = Spawn (type, source->x + x, source->y + y, z, ALLOW_REPLACE);
 	if (pMissileActor) *pMissileActor = MissileActor;

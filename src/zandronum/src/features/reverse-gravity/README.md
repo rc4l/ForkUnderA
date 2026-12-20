@@ -36,6 +36,14 @@ movement it has on floors, mirrored top to bottom, and is drawn turned over, han
   other side (`ComputeHalfTurnViewAngle`), turned half a turn, hung from the actor's top (`ComputeHalfTurnEdges`),
   clipped against its ceiling in ground space (`ComputeGroundEdges`), and its shadow falls on the ceiling. A model
   or voxel rolls half a turn about its facing at mid-height (`ModelPose::halfTurn`).
+- **Shots and spawns.** For a reversed caller a height given from its feet is measured down from its top, and a
+  spawned box hangs with its top there (`ComputeSpawnRise`, `ComputeSpawnZ`, `ComputeSpawnClampZ`). Its body is
+  rolled half a turn about its facing, so vertical speeds and pitches always turn over and side offsets, side speeds
+  and turns from its facing swap sides, its right being the world's left (`ComputeBodyAxis`,
+  `ComputeSpawnItemExFrame`); absolute angles and absolute x and y stay the world's. What already works in world
+  terms (`A_ChangeVelocity`, `A_Warp`, ACS, explosion thrust) is left alone, and the built-in Heretic, Hexen and
+  Strife weapons mirror only the height. Sight leaves from its eye (`SightZ`), a quarter of its height above the
+  bottom of its box.
 
 ## Files
 
@@ -52,10 +60,17 @@ movement it has on floors, mirrored top to bottom, and is drawn turned over, han
 - `p_mobj.cpp`: `P_ZMovement` (gravity, water sink, fly bob and friction, the head bump, the ceiling landing through
   `P_LandOnGround`, the smooth step), `AActor::Tick` (the old ceiling, the airborne gate, standing under an actor),
   `P_XYMovement` and `P_OldXYMovement` (the airborne test), `PlayerLandedOnThing`, `P_CheckFakeFloorTriggers`,
-  `AdjustFloorClip`, and `P_GetThingPlaneType` (`p_local.h`), which `P_GetThingFloorType` now calls for the floor.
+  `AdjustFloorClip`, `P_GetThingPlaneType` (`p_local.h`), which `P_GetThingFloorType` now calls for the floor, and
+  `P_SpawnPlayerMissile`'s spawn height.
+- `p_sight.cpp`: `P_CheckSight`'s eye; `d_net.cpp`: the spray's trace.
+- `thingdef/thingdef_codeptr.cpp`: `A_CustomMissile`/`A_SpawnProjectile`, `A_FireCustomMissile`/`A_FireProjectile`,
+  `A_CustomBulletAttack` and `A_FireBullets` (their spread, shared as `SpreadBullet`, and their missiles),
+  `A_SpawnItem`, `A_SpawnItemEx`, `A_ThrowGrenade`, the `A_CheckSight` family's eye, `A_CheckLOF`, and MBF21's
+  `A_SpawnObject` and `A_WeaponProjectile`.
 - `p_map.cpp`: `P_GetFriction`, `PIT_CheckThing`'s pickup reach, `P_CheckPosition` (the step reach downward and its
   blockers), `P_TestMobjZ`, `P_FakeZMovement`, `P_TryMove`, `P_OldTryMove`, both slide traversals,
-  `P_NoWayTraverse`, `P_CheckSlopeWalk`.
+  `P_NoWayTraverse`, `P_CheckSlopeWalk`; `P_RailShootZ`, which `P_AimLineAttack`, `P_LineAttack` and
+  `P_LinePickActor` now take their shot height from, and `P_RailAttack`'s side offset and turns.
 - `p_maputl.cpp`: `P_LineOpening`'s fudge on a reversed actor's ceilings.
 - `p_user.cpp`: `APlayerPawn::Tick` and `P_CrouchMove` (the crouch keeps the top), `CalcJumpVelz`, `P_CalcHeight`,
   `P_PlayerJump`, `P_MovePlayer` and `P_DeathThink`'s `onground`, `P_FallingDamage` (the ceiling sector's
@@ -71,8 +86,9 @@ movement it has on floors, mirrored top to bottom, and is drawn turned over, han
 ## Known limits
 
 - Players with Doom movement only (see the gate).
-- Attacks and spawned actors still leave from the usual heights, the view stays upright, and a client's prediction
-  of its own reversed player is not mirrored yet, so it can jitter in a netgame.
+- The view stays upright, and a client's prediction of its own reversed player is not mirrored yet, so it can jitter
+  in a netgame. Aim assist, a dev tool, still aims from the upright eye.
+- MBF21's `A_WeaponBulletAttack` keeps its random spread unswapped; it is symmetric, so nothing shows.
 - A player's stretched step reach shifts its z downward while `P_CheckPosition` runs, so pickups it touches there see
   it shifted, as the upright stretch shows them a taller box.
 - With `+REVERSEGRAVITYKEEPSPRITE` the sprite's shadow stays on the floor.
@@ -101,3 +117,10 @@ movement it has on floors, mirrored top to bottom, and is drawn turned over, han
   its quarters' colours on every renderer: a reversed one is turned half over, its rotation picked from the other
   side, and hangs from the ceiling. It fails on frames drawn with every reversed pawn kept plain, which is what a
   renderer without the half-turn draws.
+- `fuactl scenarios reversegravityshots`: a player fires and spawns a kit of 12 classes once upright (MAP01) and once
+  reversed on the same room mirrored about height 0 (MAP02): `A_FireCustomMissile`, `A_FireProjectile`,
+  `A_ThrowGrenade`, `A_WeaponProjectile`, `A_SpawnItemEx` (relative and absolute), `A_SpawnItem`, `A_SpawnObject`,
+  `A_FireBullets`, `A_CustomBulletAttack` and `A_RailAttack`, with offsets, turns and pitches on exact table steps.
+  Each actor must mirror its upright twin: its box's z, its vertical speed, and, for what leaves the half-turned body,
+  its y, side speed and angle. ACS `CheckSight` must see a watcher past a ledge both ways. It fails on an engine without
+  these hooks (no sight from the ceiling, missiles dead in the ceiling, puffs elsewhere).

@@ -40,6 +40,26 @@ keeps your own art instead).</p>
 <p>Turn it on and off from a frame with <code>A_ChangeFlag("REVERSEGRAVITY", true)</code>, or from ACS with
 <code>SetActorFlag</code>. An actor whose gravity turns lets go of what it stood on and falls the other way by itself.
 The strength of its gravity is unchanged: its <code>Gravity</code>, the sector's and the level's all still apply.</p>
+<h2 id="shots-and-spawns">Shots and spawns</h2>
+<p>A flipped player's attacks and the actors it spawns are mirrored for you, so a weapon written for upright players
+works unchanged on the ceiling:</p>
+<ul>
+<li><strong>Heights</strong> measured up from the player's feet are measured down from its top instead: a projectile's
+spawn height, <code>A_SpawnItemEx</code>'s and <code>A_SpawnItem</code>'s heights, and where bullets and rails leave
+from. A spawned actor hangs with its top at that height.</li>
+<li><strong>Up and down swap.</strong> Pitches and vertical speeds turn over, so a shot or a spawn that would rise
+falls toward the floor, and the other way round. This includes <code>A_SpawnItemEx</code>'s vertical speed with
+<code>SXF_ABSOLUTEVELOCITY</code>, which only chooses how its other two speeds are measured.</li>
+<li><strong>Left and right swap.</strong> Turned over, the player's right hand is on the world's left, as its turned
+sprite shows, so sideways offsets, sideways speeds and angles turned from its facing swap sides. Angles and
+positions you give as absolute (<code>SXF_ABSOLUTEANGLE</code>, <code>SXF_ABSOLUTEPOSITION</code>,
+<code>CMF_ABSOLUTEANGLE</code>) stay as given.</li>
+<li><strong>Sight checks</strong> (<code>A_CheckSight</code>, <code>A_CheckLOF</code>, ACS <code>CheckSight</code> and
+the rest) look from where its eyes now are, near the bottom of its body.</li>
+<li>What already works in the world's own terms is left alone: <code>A_ChangeVelocity</code>, <code>A_Warp</code>,
+ACS's position functions and explosions' push.</li>
+<li>The built-in Heretic, Hexen and Strife weapons mirror their heights only.</li>
+</ul>
 <h2 id="notes">Notes</h2>
 <ul>
 <li><strong>Players only, for now.</strong> The flag can be set on any actor but changes only player pawns that use
@@ -54,8 +74,8 @@ bounces everyone else off its floor.</li>
 but still counts as in the sector for secrets.</li>
 <li><strong>Morphing</strong> carries the flip over to the new body and back, keeping its top where it was.</li>
 <li><strong>Savegames</strong> keep it.</li>
-<li><strong>Not finished yet:</strong> attacks and spawned actors still leave from the usual heights, the player's view
-stays upright, and in a netgame a client's prediction of its own flipped player can jitter.</li>
+<li><strong>Not finished yet:</strong> the player's view stays upright, and in a netgame a client's prediction of its
+own flipped player can jitter.</li>
 </ul>
 <h2 id="examples">Examples</h2>
 <p>A pickup that turns the player's gravity over, and back on the next one:</p>
@@ -86,7 +106,7 @@ stays upright, and in a netgame a client's prediction of its own flipped player 
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="../decorate/A_fua_Unstick.html"><span>Previous</span>A_fua_Unstick</a><a class="pn next" href="../decorate/REVERSEGRAVITYKEEPSPRITE.html"><span>Next</span>REVERSEGRAVITYKEEPSPRITE</a></nav>
     <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/decorate/REVERSEGRAVITY.html">Page source</a></footer>
   </main>
-  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l2"><a href="#notes">Notes</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#see-also">See also</a></li></ul></nav></aside>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l2"><a href="#shots-and-spawns">Shots and spawns</a></li><li class="l2"><a href="#notes">Notes</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#see-also">See also</a></li></ul></nav></aside>
 </div>
 <script src="../assets/search.js"></script>
 <script src="../assets/app.js"></script>

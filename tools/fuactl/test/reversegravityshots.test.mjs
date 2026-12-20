@@ -1,0 +1,62 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { ROOM, LEDGE, WATCHER, EXPECT, buildRoom, buildShotsPk3, sightScript, seen, SIGHT_MARK, mirrored, judgeShots } from "../scenarios/reversegravityshots.mjs";
+import { MIRROR } from "../scenarios/reversegravity.mjs";
+import { readPk3 } from "../src/udmf.mjs";
+
+test("the upright room has a raised ledge and a standing watcher; its mirror hangs both from the ceiling", () => {
+  const up = buildRoom(false);
+  assert.deepEqual(up.sectors.map((s) => [s.heightfloor, s.heightceiling]), [[0, ROOM.height], [LEDGE.height, ROOM.height]]);
+  assert.equal(up.things.find((t) => t.id === WATCHER.tid).type, WATCHER.ednum);
+  const rev = buildRoom(true);
+  assert.deepEqual(rev.sectors.map((s) => [s.heightfloor, s.heightceiling]), [[MIRROR - ROOM.height, MIRROR], [MIRROR - ROOM.height, MIRROR - LEDGE.height]]);
+  assert.equal(rev.things.find((t) => t.id === WATCHER.tid).type, WATCHER.hungEdnum);
+});
+
+test("the pk3 holds both maps with the sight script and a kit spawning every class judged", () => {
+  const files = readPk3(buildShotsPk3());
+  for (const map of ["MAP01", "MAP02"]) assert.ok(files.some((f) => f.name === `maps/${map}.wad`), map);
+  const decorate = Buffer.from(files.find((f) => f.name === "decorate.txt").data).toString();
+  const kit = decorate.slice(decorate.indexOf("Actor ZXFireKit"));
+  for (const cls of Object.keys(EXPECT)) assert.ok(kit.includes(`"${cls}"`), cls);
+  assert.ok(Buffer.from(sightScript()).includes(Buffer.from(SIGHT_MARK)));
+});
+
+test("the sight line is read out of the log", () => {
+  assert.equal(seen(`${SIGHT_MARK}1`), 1);
+  assert.equal(seen(`noise\n${SIGHT_MARK}0\n`), 0);
+  assert.equal(seen("nothing"), null);
+});
+
+// [MGOOOOOO] An upright firing and the reversed one the engine should give, built through mirrored() itself.
+function firings() {
+  const player = { c: "ZXGravityStepper", player: 0, x: 128, y: 512, z: 0, hgt: 56, vx: 0, vy: 0, vz: 0, angle: 0 };
+  const actors = Object.entries(EXPECT).flatMap(([cls, { count }], k) => Array.from({ length: count }, (_, i) =>
+    ({ c: cls, x: 140 + k, y: 505 + i, z: 30 + k, hgt: 8, vx: 9, vy: 1.5 + i, vz: -0.75, angle: 7 + k })));
+  const up = { sight: 1, tics: 1, player, actors };
+  const rev = { sight: 1, tics: 1, player: { ...player, z: MIRROR - 56 }, actors: actors.map((r) => mirrored(r, EXPECT[r.c].how, player.y)) };
+  return { up, rev };
+}
+
+test("a firing that mirrors as the body says passes", () => {
+  const { up, rev } = firings();
+  assert.deepEqual(judgeShots(up, rev), []);
+});
+
+test("a rolled spawn left unturned, a lost class and a blind eye are each named", () => {
+  const { up, rev } = firings();
+  const unturned = rev.actors.map((r) => (r.c === "ZXShotA" ? { ...r, y: up.actors.find((a) => a.c === "ZXShotA").y } : r)).filter((r) => r.c !== "ZXMarkD");
+  const problems = judgeShots(up, { ...rev, sight: 0, actors: unturned });
+  assert.equal(problems.length, 3);
+  assert.match(problems[0], /reversed, it did not see the watcher/);
+  assert.match(problems[1], /^ZXShotA: y /);
+  assert.match(problems[2], /^ZXMarkD: 1 upright and 0 reversed/);
+});
+
+test("each way of mirroring turns what it should", () => {
+  const r = { x: 10, y: 520, z: 30, hgt: 8, vx: 1, vy: 2, vz: 3, angle: 10 };
+  assert.deepEqual(mirrored(r, "roll", 512), { ...r, y: 504, z: MIRROR - 38, vy: -2, vz: -3, angle: 350 });
+  assert.deepEqual(mirrored(r, "world", 512), { ...r, z: MIRROR - 38, vz: -3 });
+  assert.deepEqual(mirrored(r, "lift", 512), { ...r, z: MIRROR - 38, vz: -3 });
+  assert.deepEqual(mirrored(r, "point", 512), { ...r, y: 504, z: MIRROR - 30 });
+});

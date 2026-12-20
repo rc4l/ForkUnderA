@@ -4723,16 +4723,8 @@ fixed_t P_AimLineAttack(AActor *t1, angle_t angle, fixed_t distance, AActor **pL
 
 	x2 = t1->x + (int)(distance >> FRACBITS)*finecosine[angle];
 	y2 = t1->y + (int)(distance >> FRACBITS)*finesine[angle];
-	aim.shootz = t1->z + (t1->height >> 1) - t1->floorclip;
-	// [BB] In ST, right after a map change, mo apparently can be zero.
-	if ( ( t1->player != NULL ) && ( t1->player->mo != NULL ) )
-	{
-		aim.shootz += FixedMul(t1->player->mo->AttackZOffset, t1->player->crouchfactor);
-	}
-	else
-	{
-		aim.shootz += 8 * FRACUNIT;
-	}
+	// [MGOOOOOO] The height every attack fires from, P_RailShootZ's, which features/reverse-gravity mirrors.
+	aim.shootz = P_RailShootZ(t1, 0, 0);
 
 	// can't shoot outside view angles
 	if (vrange == 0)
@@ -4949,20 +4941,15 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 	// [Spleen]
 	UNLAGGED_Reconcile( t1 );
 
-	shootz = t1->z - t1->floorclip + (t1->height >> 1);
+	shootz = P_RailShootZ(t1, 0, 0);	// [MGOOOOOO] every attack's height, mirrored by features/reverse-gravity
 	if (t1->player != NULL)
 	{
-		shootz += FixedMul(t1->player->mo->AttackZOffset, t1->player->crouchfactor);
 		if (damageType == NAME_Melee || damageType == NAME_Hitscan)
 		{
 			// this is coming from a weapon attack function which needs to transfer information to the obituary code,
 			// We need to preserve this info from the damage type because the actual damage type can get overridden by the puff
 			pflag = DMG_PLAYERATTACK;
 		}
-	}
-	else
-	{
-		shootz += 8 * FRACUNIT;
 	}
 
 	// We need to check the defaults of the replacement here
@@ -5355,15 +5342,7 @@ AActor *P_LinePickActor(AActor *t1, angle_t angle, fixed_t distance, int pitch,
 	vy = FixedMul(finecosine[pitch], finesine[angle]);
 	vz = -finesine[pitch];
 
-	shootz = t1->z - t1->floorclip + (t1->height >> 1);
-	if (t1->player != NULL && t1->player->mo) // [BB] Added mo check.
-	{
-		shootz += FixedMul(t1->player->mo->AttackZOffset, t1->player->crouchfactor);
-	}
-	else
-	{
-		shootz += 8 * FRACUNIT;
-	}
+	shootz = P_RailShootZ(t1, 0, 0);	// [MGOOOOOO] every attack's height, mirrored by features/reverse-gravity
 
 	FTraceResults trace;
 	Origin TData;
@@ -5610,22 +5589,24 @@ static ETraceStatus ProcessRailHit(FTraceResults &res, void *userdata)
 // [Doruk-Aksoy] The height a rail fires from, which the shadow check of a rail's aim traces from too.
 //
 //==========================================================================
+// [MGOOOOOO] Every hitscan and aim fires from it too, measured from the shooter's feet and turned down from its top when reversed (features/reverse-gravity).
 fixed_t P_RailShootZ(const AActor *source, fixed_t offset_z, int flags)
 {
-	fixed_t shootz = source->z - source->floorclip + (source->height >> 1) + offset_z;
+	fixed_t fromFeet = (source->height >> 1) + offset_z;
 
 	if (!(flags & RAF_CENTERZ))
 	{
-		if (source->player != NULL)
+		// [BB] In ST, right after a map change, mo apparently can be zero.
+		if (source->player != NULL && source->player->mo != NULL)
 		{
-			shootz += FixedMul(source->player->mo->AttackZOffset, source->player->crouchfactor);
+			fromFeet += FixedMul(source->player->mo->AttackZOffset, source->player->crouchfactor);
 		}
 		else
 		{
-			shootz += 8 * FRACUNIT;
+			fromFeet += 8 * FRACUNIT;
 		}
 	}
-	return shootz;
+	return zx::reversegravity::AttackZ(source, fromFeet);
 }
 
 //==========================================================================
@@ -5633,8 +5614,13 @@ fixed_t P_RailShootZ(const AActor *source, fixed_t offset_z, int flags)
 //
 //
 //==========================================================================
-void P_RailAttack(const FRailParams &p)
+void P_RailAttack(const FRailParams &railParams)
 {
+	// [MGOOOOOO] features/reverse-gravity: a half-turned shooter's side offset and its turn and pitch off its aim turn over with it.
+	FRailParams p = railParams;
+	p.offset_xy = zx::reversegravity::BodySide(p.source, p.offset_xy);
+	p.angleoffset = zx::reversegravity::BodyTurn(p.source, p.angleoffset);
+	p.pitchoffset = zx::reversegravity::BodyTurn(p.source, p.pitchoffset);
 	AActor *source = p.source;
 	const PClass *puffclass = p.puff;
 	int damage = p.damage;

@@ -85,6 +85,29 @@ TEST(McpRpc, GetFloatParsesSignFractionAndInteger)
 	EXPECT_NEAR(v, 1.25, 1e-9);
 }
 
+TEST(McpRpc, GetFloatRoundsOnceToTheNearestDouble)
+{
+	double v = 0.0;
+	EXPECT_TRUE(GetFloat("{\"x\":10.546875}", "x", v));
+	EXPECT_EQ(v, 10.546875);
+	EXPECT_TRUE(GetFloat("{\"x\":-10.546875}", "x", v));
+	EXPECT_EQ(v, -10.546875);
+	EXPECT_TRUE(GetFloat("{\"x\":0.3}", "x", v));
+	EXPECT_EQ(v, 0.3);
+	EXPECT_TRUE(GetFloat("{\"x\":0.007}", "x", v));  // [MGOOOOOO] leading fraction zeros still count as places
+	EXPECT_EQ(v, 0.007);
+	EXPECT_TRUE(GetFloat("{\"x\":1.5.3}", "x", v));  // [MGOOOOOO] a second point ends the number
+	EXPECT_EQ(v, 1.5);
+	EXPECT_TRUE(GetFloat("{\"x\":12345678901234567890}", "x", v));  // [MGOOOOOO] digits past 18 scale the integer
+	EXPECT_NEAR(v, 12345678901234567890.0, 1e5);
+	EXPECT_TRUE(GetFloat("{\"x\":0.12345678901234567890}", "x", v));  // [MGOOOOOO] and are dropped from a fraction
+	EXPECT_NEAR(v, 0.1234567890123456789, 1e-16);
+	EXPECT_TRUE(GetFloat("{\"x\":-2.5", "x", v));  // [MGOOOOOO] a number may end the text
+	EXPECT_EQ(v, -2.5);
+	EXPECT_FALSE(GetFloat("{\"x\":", "x", v));  // [MGOOOOOO] and text ending before one holds none
+	EXPECT_EQ(v, -2.5);
+}
+
 TEST(McpRpc, GetFloatRejectsMissingAndNonNumeric)
 {
 	double v = 42.0;

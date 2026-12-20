@@ -19,6 +19,27 @@ bool FlaggedActs(const AActor *mo)
 	return ComputeReversed(true, pawn, zx::quakemove::UsesQuakeMovement(mo), mo->player != NULL && mo->player->bSpectating);
 }
 
+// [MGOOOOOO] The height an actor of this type spawns with, as Spawn replaces it.
+static int64_t SpawnedHeight(const PClass *type)
+{
+	return GetDefaultByType(type->GetReplacement())->height.Raw();
+}
+
+fixed_t SpawnRise(const AActor *self, fixed_t fromFeet, const PClass *type)
+{
+	return fixed_t::FromRaw(ComputeSpawnRise(Reversed(self), self->height.Raw(), fromFeet.Raw(), SpawnedHeight(type)));
+}
+
+fixed_t SpawnZ(const AActor *self, fixed_t fromFeet, const PClass *type)
+{
+	return fixed_t::FromRaw(ComputeSpawnZ(Reversed(self), self->z.Raw(), self->height.Raw(), self->floorclip.Raw(), fromFeet.Raw(), SpawnedHeight(type)));
+}
+
+fixed_t SpawnClampZ(const AActor *self, fixed_t z, const PClass *type)
+{
+	return fixed_t::FromRaw(ComputeSpawnClampZ(Reversed(self), z.Raw(), SpawnedHeight(type), self->floorz.Raw(), self->ceilingz.Raw()));
+}
+
 void FuaFlagsChanged(AActor *mo, uint32_t oldFuaFlags)
 {
 	// [MGOOOOOO] What it stood on is behind its feet once its gravity turns, so it falls free until it lands again.

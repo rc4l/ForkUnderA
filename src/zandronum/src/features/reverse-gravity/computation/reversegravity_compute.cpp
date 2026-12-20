@@ -200,4 +200,36 @@ OpeningSide ComputeOpeningSide(bool noRef, int64_t frontGround, int64_t backGrou
 	return OpeningSide::ActorsSide;
 }
 
+int64_t ComputeSpawnRise(bool reversed, int64_t height, int64_t fromFeet, int64_t spawnHeight)
+{
+	return reversed ? height - fromFeet - spawnHeight : fromFeet;
+}
+
+int64_t ComputeSpawnZ(bool reversed, int64_t z, int64_t height, int64_t floorclip, int64_t fromFeet, int64_t spawnHeight)
+{
+	return (reversed ? z : z - floorclip) + ComputeSpawnRise(reversed, height, fromFeet, spawnHeight);
+}
+
+int64_t ComputeSpawnClampZ(bool reversed, int64_t z, int64_t spawnHeight, int64_t floorZ, int64_t ceilingZ)
+{
+	if (reversed)
+		return z + spawnHeight > ceilingZ ? ceilingZ - spawnHeight : z;
+	return z < floorZ ? floorZ : z;
+}
+
+int64_t ComputeBodyAxis(bool reversed, int64_t offset)
+{
+	return reversed ? -offset : offset;
+}
+
+SpawnFrame ComputeSpawnItemExFrame(bool reversed, const SpawnFrame &in, bool absoluteAngle, bool absolutePosition, bool absoluteVelocity)
+{
+	SpawnFrame out;
+	out.side = ComputeBodyAxis(reversed && !absolutePosition, in.side);
+	out.sideVel = ComputeBodyAxis(reversed && !absoluteVelocity, in.sideVel);
+	out.upVel = ComputeBodyAxis(reversed, in.upVel);
+	out.turn = (uint32_t)ComputeBodyAxis(reversed && !absoluteAngle, in.turn);
+	return out;
+}
+
 }} // namespace zx::reversegravity

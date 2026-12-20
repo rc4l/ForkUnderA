@@ -339,6 +339,66 @@ TEST(ComputeGroundEdges, NegatedAndSwappedReversed)
 	EXPECT_FLOAT_EQ(back.bottom, 88.f);
 }
 
+// [MGOOOOOO] A missile 8 tall from 32 over the feet of a box at 10, 56 tall, spans 42 to 50; reversed it hangs from 32 under the top, 26 to 34, the mirror's span.
+TEST(ComputeSpawnRise, HangsFromUnderTheTop)
+{
+	EXPECT_EQ(ComputeSpawnRise(false, 56 * U, 32 * U, 8 * U), 32 * U);
+	EXPECT_EQ(ComputeSpawnRise(true, 56 * U, 32 * U, 8 * U), 16 * U);
+	const int64_t up = 10 * U + ComputeSpawnRise(false, 56 * U, 32 * U, 8 * U);
+	const int64_t rev = Mirror(10 * U, 56 * U) + ComputeSpawnRise(true, 56 * U, 32 * U, 8 * U);
+	EXPECT_EQ(rev, Mirror(up, 8 * U));
+}
+
+// [MGOOOOOO] Upright the floorclip sinks the spawn as Doom's arithmetic does; reversed no floor clips the feet, and a point hangs at the height itself.
+TEST(ComputeSpawnZ, FloorclipSinksOnlyUpright)
+{
+	EXPECT_EQ(ComputeSpawnZ(false, 10 * U, 56 * U, 4 * U, 32 * U, 8 * U), 38 * U);
+	EXPECT_EQ(ComputeSpawnZ(true, 10 * U, 56 * U, 4 * U, 32 * U, 8 * U), 26 * U);
+	EXPECT_EQ(ComputeSpawnZ(true, 10 * U, 56 * U, 4 * U, 32 * U, 0), 34 * U);
+	EXPECT_EQ(ComputeSpawnZ(true, Mirror(10 * U, 56 * U), 56 * U, 0, 36 * U, 0), kFloor + kCeiling - ComputeSpawnZ(false, 10 * U, 56 * U, 0, 36 * U, 0));
+}
+
+// [MGOOOOOO] Upright a missile under the floor is lifted onto it; reversed one past the ceiling is lowered to hang from it, and one clear of either stays.
+TEST(ComputeSpawnClampZ, KeptFromItsGround)
+{
+	EXPECT_EQ(ComputeSpawnClampZ(false, -2 * U, 8 * U, 0, 128 * U), 0);
+	EXPECT_EQ(ComputeSpawnClampZ(false, 3 * U, 8 * U, 0, 128 * U), 3 * U);
+	EXPECT_EQ(ComputeSpawnClampZ(true, 122 * U, 8 * U, 0, 128 * U), 120 * U);
+	EXPECT_EQ(ComputeSpawnClampZ(true, 117 * U, 8 * U, 0, 128 * U), 117 * U);
+	EXPECT_EQ(ComputeSpawnClampZ(true, 120 * U, 8 * U, 0, 128 * U), 120 * U);
+}
+
+// [MGOOOOOO] Offsets keep their sign upright and turn over reversed, an angle's bits wrapping the way angle_t does.
+TEST(ComputeBodyAxis, TurnsOverReversed)
+{
+	EXPECT_EQ(ComputeBodyAxis(false, 10 * U), 10 * U);
+	EXPECT_EQ(ComputeBodyAxis(true, 10 * U), -10 * U);
+	EXPECT_EQ(ComputeBodyAxis(true, -3), 3);
+	EXPECT_EQ((uint32_t)ComputeBodyAxis(true, (int64_t)(uint32_t)5), 0xFFFFFFFBu);
+	EXPECT_EQ((uint32_t)ComputeBodyAxis(true, (int64_t)(uint32_t)0x80000000u), 0x80000000u);
+}
+
+// [MGOOOOOO] Upright nothing turns; reversed the side offset, side speed and turn turn over unless absolute, and the vertical speed turns over even then.
+TEST(ComputeSpawnItemExFrame, TurnsWhatIsGivenInItsFrame)
+{
+	const SpawnFrame in = { 8 * U, 3 * U, 4 * U, 0x10000000u };
+	const SpawnFrame up = ComputeSpawnItemExFrame(false, in, false, false, false);
+	EXPECT_EQ(up.side, 8 * U);
+	EXPECT_EQ(up.sideVel, 3 * U);
+	EXPECT_EQ(up.upVel, 4 * U);
+	EXPECT_EQ(up.turn, 0x10000000u);
+	const SpawnFrame rev = ComputeSpawnItemExFrame(true, in, false, false, false);
+	EXPECT_EQ(rev.side, -8 * U);
+	EXPECT_EQ(rev.sideVel, -3 * U);
+	EXPECT_EQ(rev.upVel, -4 * U);
+	EXPECT_EQ(rev.turn, 0xF0000000u);
+	const SpawnFrame abs = ComputeSpawnItemExFrame(true, in, true, true, true);
+	EXPECT_EQ(abs.side, 8 * U);
+	EXPECT_EQ(abs.sideVel, 3 * U);
+	EXPECT_EQ(abs.upVel, -4 * U);
+	EXPECT_EQ(abs.turn, 0x10000000u);
+}
+
 } // namespace
 
 TEST(ComputeOpeningSide, HigherUnlessASlopeMeetsWithinTheFudge)

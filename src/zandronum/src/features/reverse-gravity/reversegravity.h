@@ -61,6 +61,45 @@ inline fixed_t HeadRoom(bool reversed, const AActor *mo, fixed_t z, fixed_t floo
 	return fixed_t::FromRaw(ComputeHeadRoom(reversed, z.Raw(), mo->height.Raw(), floorz.Raw(), ceilingz.Raw()));
 }
 
+// [MGOOOOOO] ComputeBodyAxis for an actor: a side or vertical offset, speed or pitch it gives in its own frame, as the world reads it.
+inline fixed_t BodyAxis(const AActor *mo, fixed_t offset)
+{
+	return fixed_t::FromRaw(ComputeBodyAxis(Reversed(mo), offset.Raw()));
+}
+
+// [MGOOOOOO] BodyAxis on a whole-unit side offset, as codepointers take Spawnofs_XY.
+inline int BodySide(const AActor *mo, int offset)
+{
+	return (int)ComputeBodyAxis(Reversed(mo), offset);
+}
+
+// [MGOOOOOO] BodyAxis on an angle's bits: a turn or pitch off an actor's own aim.
+inline angle_t BodyTurn(const AActor *mo, angle_t turn)
+{
+	return (angle_t)ComputeBodyAxis(Reversed(mo), turn);
+}
+
+// [MGOOOOOO] ComputeSpawnZ for a point this high over an actor's feet, its attacks' origin: from its top when reversed.
+inline fixed_t AttackZ(const AActor *mo, fixed_t fromFeet)
+{
+	return fixed_t::FromRaw(ComputeSpawnZ(Reversed(mo), mo->z.Raw(), mo->height.Raw(), mo->floorclip.Raw(), fromFeet.Raw(), 0));
+}
+
+// [MGOOOOOO] The eye P_CheckSight looks from, a quarter of an actor's height under its top, or over its bottom when reversed.
+inline fixed_t SightZ(const AActor *mo)
+{
+	return HeightFromFeet(Reversed(mo), mo, mo->z, mo->height - (mo->height >> 2));
+}
+
+// [MGOOOOOO] ComputeSpawnRise for an actor of this type (as it is replaced) spawned this high over a caller's feet.
+fixed_t SpawnRise(const AActor *self, fixed_t fromFeet, const PClass *type);
+
+// [MGOOOOOO] ComputeSpawnZ for an actor of this type (as it is replaced) spawned this high over a caller's feet.
+fixed_t SpawnZ(const AActor *self, fixed_t fromFeet, const PClass *type);
+
+// [MGOOOOOO] ComputeSpawnClampZ for a player's missile of this type at z.
+fixed_t SpawnClampZ(const AActor *self, fixed_t z, const PClass *type);
+
 // [MGOOOOOO] Called once an actor's fua_flags were written: a turn of its gravity drops what it stood on.
 void FuaFlagsChanged(AActor *mo, uint32_t oldFuaFlags);
 
