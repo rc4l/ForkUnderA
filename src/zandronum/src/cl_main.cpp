@@ -3436,10 +3436,20 @@ void CLIENT_MoveThing( AActor *pActor, fixed_t X, fixed_t Y, fixed_t Z )
 		// Save the old value, so that we can restore it if necessary.
 		// [EP] It seems it messes also with the ceilingz value.
 		fixed_t oldceilingz = pActor->ceilingz;
+		const fixed_t oldfloorz = pActor->floorz;	// [MGOOOOOO] features/reverse-gravity: a reversed actor's head plane, kept as the ceiling is
 		const bool positionGood = P_OldAdjustFloorCeil( pActor );
 		// [Doruk-Aksoy] P_CheckPosition stops at the first actor this one touches, before it reads a line, so the floor is read from the map's lines alone.
 		if ( zx::netclient::ComputeRereadFloorFromLines( positionGood, NETWORK_IsConsolePlayer( pActor )))
 			P_FindFloorCeiling( pActor );
+		// [MGOOOOOO] features/reverse-gravity: a reversed actor's ground is its ceiling, held as the floor is below.
+		if ( zx::reversegravity::Reversed( pActor ))
+		{
+			const zx::reversegravity::Planes held = zx::reversegravity::ComputeReversedHeldPlanes( NETWORK_IsConsolePlayer( pActor ), pActor->z.Raw( ), pActor->height.Raw( ),
+				{ pActor->floorz.Raw( ), pActor->ceilingz.Raw( ) }, { oldfloorz.Raw( ), oldceilingz.Raw( ) } );
+			pActor->floorz = fixed_t::FromRaw( held.floorZ );
+			pActor->ceilingz = fixed_t::FromRaw( held.ceilingZ );
+			return;
+		}
 		// [Doruk-Aksoy] A box floor above the server's height becomes that height, not the floor under the centre SetOrigin left, which gravity dropped a monster spanning narrow steps to.
 		pActor->floorz = fixed_t::FromRaw( zx::netclient::ComputeServerHeldFloorZ( pActor->floorz.Raw( ), pActor->z.Raw( ), NETWORK_IsConsolePlayer( pActor ) ));
 		// [BB] An actor can't be below its floorz, if the value is correct.
@@ -4561,7 +4571,8 @@ void ServerCommands::MovePlayer::Execute()
 		player->mo->ceilingz = player->mo->Sector->ceilingplane.ZatPoint( player->mo->x, player->mo->y );
 		P_FindFloorCeiling( player->mo, false );
 
-		player->mo->z = player->mo->floorz;
+		// [MGOOOOOO] features/reverse-gravity: a reversed player's lift is its ceiling.
+		player->mo->z = zx::reversegravity::RestZ( zx::reversegravity::Reversed( player->mo ), player->mo, player->mo->floorz, player->mo->ceilingz );
 	}
 
 	// [AK] Calculate how much this player's angle changed.

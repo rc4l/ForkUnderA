@@ -50,6 +50,15 @@ movement it has on floors, mirrored top to bottom, and is drawn turned over, han
   taken, so the ticcmd carries world moves: the server, prediction and demos run unchanged. The pitch limits turn
   over (`ComputePitchRange`), the listener hears with its head down, and the chase camera starts under the body. The
   game copy's `reversed` answers for the frame, and for turning beside a running tic.
+- **Moving ceilings.** A rising ceiling carries a still reversed walker along, as `PIT_FloorDrop` has a dropping floor
+  carry an upright one (`ComputeFollowsGround`); a lowering ceiling pushes it down as it pushes anything.
+- **Netplay.** The flag travels as every FUA flag does. A client's prediction glues its reversed player to its
+  ceiling, or under the actor it hangs from, as it glues an upright one to its floor, and lets go when the server
+  sends it downward (`ComputePredictLeftGround`, `GroundVelZ`). The server's lift flag names a moving ceiling for a
+  reversed player (`ComputeOnMovingGround`), and other clients then put it there. A client holds a remote reversed
+  actor's ceiling at its top where its box check finds the ceiling lower, and keeps its old floor where the box cuts
+  into it, as it holds an upright one's floor and keeps its ceiling (`ComputeReversedHeldPlanes`). Unlagged raises a
+  reversed shooter to the ceiling it stood under back then (`ComputeUnlaggedGroundZ`).
 
 ## Files
 
@@ -95,12 +104,15 @@ movement it has on floors, mirrored top to bottom, and is drawn turned over, han
   `thingdef/thingdef_codeptr.cpp`: `A_SetPitch`'s limits; `features/aimassist/aimassist.cpp`: its eye.
 - `features/gamecopy/fields.h`, `gamecopy.cpp`: `reversed`; `wadsrc/static/menudef.txt`: FUA Options' entry.
 - `mcp_rpc.cpp`: `view.angle` reports `viewx`, `viewy` and `listenerUpsideDown` (`S_ListenerUpsideDown`) for the tests.
+- `p_map.cpp`: `PIT_CeilingRaise` (riding a rising ceiling); `cl_pred.cpp`: `client_predict_GetPredictedFloorZ`,
+  `client_predict_SaveOnGroundStatus` and `client_predict_DoPrediction`; `sv_commands.cpp`:
+  `SERVERCOMMANDS_MovePlayer`'s `PLAYER_ONLIFT`; `cl_main.cpp`: the lift's clamp and `CLIENT_MoveThing`'s held planes;
+  `unlagged.cpp`: the shooter's ground.
 - `CMakeLists.txt`: `reversegravity.cpp`.
 
 ## Known limits
 
 - Players with Doom movement only (see the gate).
-- A client's prediction of its own reversed player is not mirrored yet, so it can jitter in a netgame.
 - MBF21's `A_WeaponBulletAttack` keeps its random spread unswapped; it is symmetric, so nothing shows.
 - A player's stretched step reach shifts its z downward while `P_CheckPosition` runs, so pickups it touches there see
   it shifted, as the upright stretch shows them a taller box.
@@ -143,3 +155,16 @@ movement it has on floors, mirrored top to bottom, and is drawn turned over, han
   roll must read 180, ease back in when turned on, and 0 off; the listener must hear upside down only while turned.
   A look left and down, a strafe, the chase camera and the old freelook limits (32 up, 56 down) must each mirror the
   upright room's.
+- `fuactl scenarios netreversegravity`: a player stands on a waggling floor, then a NET script flips it under a
+  ceiling that waggles as the floor's mirror (up to 6.3 units a tic), with an observer, on the legacy netcode on a LAN
+  and at 100 ms and on the snapshot netcode at 100 ms, the last at a quarter of Doom's gravity so a 100 ms replay
+  cannot fall back to its ground (stock prediction loses a legacy floor at that gravity for whole swings). A script on
+  each machine reads every tic whether the player is flipped and on its ground. The server must hold it there every
+  tic, on the floor, at rest and riding the ceiling; the player's predicting client too, but for two tics on a moving
+  ground, upright or flipped, as its stock prediction once dropped the floor for a tic. The observer and a late joiner
+  must hold the flipped rider as close to its ceiling as the observer held the upright one to its floor: within two
+  tics of exactly on the legacy netcode, and on the snapshot netcode, whose remote players trail a client's own movers
+  by a tic or two either way, within half a swing and one tic's move. It fails on the Phase 3 engine (every config,
+  the server too) and with any one hook taken out: the prediction mirror (the snapshot player, 15 tics off), the lift
+  flag (the observer on the legacy netcode, 30 tics on a LAN and 22 at 100 ms) and the held planes (the snapshot
+  observer and late joiner, 140 and 133 tics, where 89 pass).

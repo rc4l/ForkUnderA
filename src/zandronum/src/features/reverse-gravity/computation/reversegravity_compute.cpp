@@ -251,4 +251,39 @@ PitchRange ComputePitchRange(bool reversed, int64_t least, int64_t most)
 	return PitchRange{ least, most };
 }
 
+bool ComputeGroundMoving(bool reversed, bool floorMoving, bool ceilingMoving)
+{
+	return reversed ? ceilingMoving : floorMoving;
+}
+
+bool ComputePredictLeftGround(bool reversed, bool onThing, int64_t groundGap, bool floorMoving, bool ceilingMoving)
+{
+	return !onThing && groundGap > 0 && !ComputeGroundMoving(reversed, floorMoving, ceilingMoving);
+}
+
+bool ComputeOnMovingGround(bool reversed, int64_t groundGap, bool floorMoving, bool ceilingMoving)
+{
+	return groundGap <= 0 && ComputeGroundMoving(reversed, floorMoving, ceilingMoving);
+}
+
+bool ComputeFollowsGround(int64_t velz, bool rides, int64_t moveAmt, int64_t gap)
+{
+	return velz == 0 && (rides || (moveAmt < kFollowMoveLimit && gap <= moveAmt));
+}
+
+int64_t ComputeUnlaggedGroundZ(bool reversed, bool sectorMoved, int64_t z, int64_t height, int64_t velz, int64_t serverFloorZ, int64_t serverCeilingZ, int64_t floorZ, int64_t ceilingZ)
+{
+	const bool restedOnServerGround = ComputeGroundGap(reversed, z, height, serverFloorZ, serverCeilingZ) == 0;
+	const bool groundFurtherThen = ComputeGroundGap(reversed, z, height, floorZ, ceilingZ) > 0;
+	if (!sectorMoved || !restedOnServerGround || !groundFurtherThen || ComputeGroundVelZ(reversed, velz) < 0)
+		return z;
+	return ComputeRestZ(reversed, height, floorZ, ceilingZ);
+}
+
+Planes ComputeReversedHeldPlanes(bool consolePlayer, int64_t z, int64_t height, const Planes &box, const Planes &old)
+{
+	if (consolePlayer) return box;
+	return Planes{ box.floorZ > z ? old.floorZ : box.floorZ, box.ceilingZ < z + height ? z + height : box.ceilingZ };
+}
+
 }} // namespace zx::reversegravity

@@ -107,6 +107,7 @@
 #include "features/sticky/sticky.h"   // [MGOOOOOO] FuaThingStick's WireStick, and StickHostAlpha on SetThingProperty
 #include "features/attach-light/computation/attachlight_compute.h"	// [Doruk-Aksoy] FuaThingUserLight's UserLight
 #include "features/view-fog/computation/viewfog_compute.h"	// [Doruk-Aksoy] FuaSetViewFog's FogWire
+#include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] Reversed, the reverse gravity gate
 
 CVAR (Bool, sv_showwarnings, false, CVAR_GLOBALCONFIG|CVAR_ARCHIVE)
 
@@ -379,7 +380,11 @@ void SERVERCOMMANDS_MovePlayer( ULONG ulPlayer, ULONG ulPlayerExtra, ServerComma
 
 	// [AK] Check if the player is standing on a moving lift. This tells clients to clamp the player onto
 	// the floor of whatever sector they end up in, making them not appeary jittery on lifts moving downward.
-	if (( players[ulPlayer].mo->z <= players[ulPlayer].mo->floorz ) && ( players[ulPlayer].mo->floorsector->floordata ))
+	// [MGOOOOOO] features/reverse-gravity: a reversed player's lift is a moving ceiling.
+	const AActor *liftMo = players[ulPlayer].mo;
+	const bool liftRev = zx::reversegravity::Reversed( liftMo );
+	if ( zx::reversegravity::ComputeOnMovingGround( liftRev, zx::reversegravity::GroundGap( liftRev, liftMo ).Raw( ),
+		( liftMo->floorsector != NULL ) && ( liftMo->floorsector->floordata != NULL ), ( liftMo->ceilingsector != NULL ) && ( liftMo->ceilingsector->ceilingdata != NULL )))
 		ulPlayerFlags |= PLAYER_ONLIFT;
 
 	ServerCommands::MovePlayer fullCommand;

@@ -66,6 +66,7 @@
 #include "features/net-snapshot/localpred.h"   // [Kaori-Chani] the local block's census
 #include "features/net-snapshot/movers.h"   // [Kaori-Chani] MoverInstallSinks
 #include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] the client census scope
+#include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] Reversed, the reverse gravity gate
 
 //*****************************************************************************
 //	VARIABLES
@@ -393,7 +394,9 @@ static fixed_t client_predict_GetPredictedFloorZ( player_t *pPlayer, const ULONG
 {
 	// [BB] Using g_SavedFloorZ when the player is on a lowering floor seems to make things very laggy,
 	// this does not happen when using mo->floorz.
-	return g_bSavedOnMobj[Tick % CLIENT_PREDICTION_TICS] ? g_SavedFloorZ[Tick % CLIENT_PREDICTION_TICS] : pPlayer->mo->floorz;
+	// [MGOOOOOO] features/reverse-gravity: a reversed player's plane is its ceiling.
+	const AActor *mo = pPlayer->mo;
+	return g_bSavedOnMobj[Tick % CLIENT_PREDICTION_TICS] ? g_SavedFloorZ[Tick % CLIENT_PREDICTION_TICS] : zx::reversegravity::RestZ(zx::reversegravity::Reversed(mo), mo, mo->floorz, mo->ceilingz);
 }
 
 //*****************************************************************************
@@ -405,15 +408,13 @@ static void client_predict_SaveOnGroundStatus( const player_t *pPlayer, const UL
 	// back to the player's saved position, move him back onto the floor after moving him.
 	// [BB] Standing on an actor (like a bridge) needs special treatment.
 	const AActor *pActor = (pPlayer->mo->flags2 & MF2_ONMOBJ) ? P_CheckOnmobj ( pPlayer->mo ) : NULL;
-	if ( pActor == NULL ) {
-		g_bSavedOnFloor[tickIndex] = pPlayer->mo->z == pPlayer->mo->floorz;
-		g_SavedFloorZ[tickIndex] = pPlayer->mo->floorz;
-	}
-	else
-	{
-		g_bSavedOnFloor[tickIndex] = ( pPlayer->mo->z == pActor->z + pActor->height );
-		g_SavedFloorZ[tickIndex] = pActor->z + pActor->height;
-	}
+	// [MGOOOOOO] features/reverse-gravity: a reversed player rests under its ceiling, or under the actor it hangs from.
+	const AActor *mo = pPlayer->mo;
+	const bool rev = zx::reversegravity::Reversed(mo);
+	const fixed_t restZ = ( pActor == NULL ) ? zx::reversegravity::RestZ(rev, mo, mo->floorz, mo->ceilingz)
+		: fixed_t::FromRaw(zx::reversegravity::ComputeThingRest(rev, mo->z.Raw(), mo->height.Raw(), pActor->z.Raw(), pActor->height.Raw()).z);
+	g_bSavedOnFloor[tickIndex] = ( mo->z == restZ );
+	g_SavedFloorZ[tickIndex] = restZ;
 
 	// [BB] Remember whether the player was standing on another actor.
 	g_bSavedOnMobj[Tick % CLIENT_PREDICTION_TICS] = !!(pPlayer->mo->flags2 & MF2_ONMOBJ);
@@ -477,12 +478,16 @@ static void client_predict_DoPrediction( player_t *pPlayer, ULONG ulTicks )
 
 	// [BB] The server moved us to a postion above the floor and into a sector without a moving floor,
 	// so don't glue us to the floor for this tic.
-	if ( ( g_bSavedOnMobj[lTick % CLIENT_PREDICTION_TICS] == false ) && ( pPlayer->mo->z > pPlayer->mo->floorz )
-		&& pPlayer->mo->Sector && !pPlayer->mo->Sector->floordata )
+	// [MGOOOOOO] features/reverse-gravity: below the ceiling and its mover for a reversed player.
+	const bool rev = zx::reversegravity::Reversed(pPlayer->mo);
+	sector_t *sec = pPlayer->mo->Sector;
+	if ( sec && zx::reversegravity::ComputePredictLeftGround( rev, g_bSavedOnMobj[lTick % CLIENT_PREDICTION_TICS],
+		zx::reversegravity::GroundGap( rev, pPlayer->mo ).Raw( ), sec->floordata != NULL, sec->ceilingdata != NULL ))
 		g_bSavedOnFloor[lTick % CLIENT_PREDICTION_TICS] = false;
 
 	// [BB] The server gave us z-velocity, so don't glue us to a floor or an actor for this tic.
-	if ( pPlayer->mo->velz > 0 )
+	// [MGOOOOOO] features/reverse-gravity: velocity away from its ground, downward when reversed.
+	if ( zx::reversegravity::GroundVelZ( rev, pPlayer->mo->velz ) > 0 )
 	{
 		g_bSavedOnFloor[lTick % CLIENT_PREDICTION_TICS] = false;
 		g_bSavedOnMobj[lTick % CLIENT_PREDICTION_TICS] = false;

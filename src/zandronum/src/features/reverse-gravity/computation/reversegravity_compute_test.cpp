@@ -426,6 +426,77 @@ TEST(ComputePitchRange, TurnedOverReversed)
 	EXPECT_EQ(rev.most, 32);
 }
 
+TEST(ComputeGroundMoving, TheFloorUprightTheCeilingReversed)
+{
+	EXPECT_TRUE(ComputeGroundMoving(false, true, false));
+	EXPECT_FALSE(ComputeGroundMoving(false, false, true));
+	EXPECT_TRUE(ComputeGroundMoving(true, false, true));
+	EXPECT_FALSE(ComputeGroundMoving(true, true, false));
+}
+
+TEST(ComputePredictLeftGround, OffAStillGroundOnNoThing)
+{
+	// [MGOOOOOO] Upright, the engine's own test: above a floor that is not moving, on no thing.
+	EXPECT_TRUE(ComputePredictLeftGround(false, false, 4 * U, false, true));
+	EXPECT_FALSE(ComputePredictLeftGround(false, true, 4 * U, false, false));
+	EXPECT_FALSE(ComputePredictLeftGround(false, false, 0, false, false));
+	EXPECT_FALSE(ComputePredictLeftGround(false, false, 4 * U, true, false));
+	// [MGOOOOOO] Reversed, below a ceiling that is not moving, whatever its floor does.
+	EXPECT_TRUE(ComputePredictLeftGround(true, false, 4 * U, true, false));
+	EXPECT_FALSE(ComputePredictLeftGround(true, false, 4 * U, false, true));
+}
+
+TEST(ComputeOnMovingGround, TouchingAMovingGround)
+{
+	EXPECT_TRUE(ComputeOnMovingGround(false, 0, true, false));
+	EXPECT_TRUE(ComputeOnMovingGround(false, -U, true, false));
+	EXPECT_FALSE(ComputeOnMovingGround(false, U, true, false));
+	EXPECT_FALSE(ComputeOnMovingGround(false, 0, false, true));
+	EXPECT_TRUE(ComputeOnMovingGround(true, 0, false, true));
+	EXPECT_FALSE(ComputeOnMovingGround(true, 0, true, false));
+}
+
+TEST(ComputeFollowsGround, StillWithinASlowMoveOrRiding)
+{
+	EXPECT_TRUE(ComputeFollowsGround(0, false, 8 * U, 8 * U));
+	EXPECT_FALSE(ComputeFollowsGround(0, false, 8 * U, 8 * U + 1));
+	EXPECT_FALSE(ComputeFollowsGround(0, false, kFollowMoveLimit, U));
+	EXPECT_TRUE(ComputeFollowsGround(0, true, kFollowMoveLimit, 100 * U));
+	EXPECT_FALSE(ComputeFollowsGround(U, true, U, 0));
+}
+
+TEST(ComputeUnlaggedGroundZ, MirroredPullOntoTheGroundAsItStoodThen)
+{
+	const int64_t h = 56 * U;
+	// [MGOOOOOO] Upright, the engine's own rule: on the server's floor at 32, the floor at 16 back then, pulled down to it unless falling.
+	EXPECT_EQ(ComputeUnlaggedGroundZ(false, true, 32 * U, h, 0, 32 * U, kCeiling, 16 * U, kCeiling), 16 * U);
+	EXPECT_EQ(ComputeUnlaggedGroundZ(false, true, 32 * U, h, U, 32 * U, kCeiling, 16 * U, kCeiling), 16 * U);
+	EXPECT_EQ(ComputeUnlaggedGroundZ(false, true, 32 * U, h, -U, 32 * U, kCeiling, 16 * U, kCeiling), 32 * U);
+	EXPECT_EQ(ComputeUnlaggedGroundZ(false, false, 32 * U, h, 0, 32 * U, kCeiling, 16 * U, kCeiling), 32 * U);
+	EXPECT_EQ(ComputeUnlaggedGroundZ(false, true, 40 * U, h, 0, 32 * U, kCeiling, 16 * U, kCeiling), 40 * U);
+	EXPECT_EQ(ComputeUnlaggedGroundZ(false, true, 32 * U, h, 0, 32 * U, kCeiling, 32 * U, kCeiling), 32 * U);
+	// [MGOOOOOO] Reversed, the mirror: under the server's ceiling, which stood higher back then, raised to it unless falling up.
+	EXPECT_EQ(ComputeUnlaggedGroundZ(true, true, kCeiling - 32 * U - h, h, 0, kFloor, kCeiling - 32 * U, kFloor, kCeiling - 16 * U), kCeiling - 16 * U - h);
+	EXPECT_EQ(ComputeUnlaggedGroundZ(true, true, kCeiling - 32 * U - h, h, U, kFloor, kCeiling - 32 * U, kFloor, kCeiling - 16 * U), kCeiling - 32 * U - h);
+}
+
+TEST(ComputeReversedHeldPlanes, CeilingHeldAtTheTopFloorKept)
+{
+	const int64_t h = 56 * U;
+	const Planes old{ 0, 256 * U };
+	// [MGOOOOOO] The box's ceiling cuts into the top and its floor rose past the feet: the ceiling held at the top, the old floor kept.
+	const Planes held = ComputeReversedHeldPlanes(false, 64 * U, h, Planes{ 80 * U, 112 * U }, old);
+	EXPECT_EQ(held.floorZ, 0);
+	EXPECT_EQ(held.ceilingZ, 120 * U);
+	// [MGOOOOOO] A box clear of the body is taken as it is, and the console player always takes the box's.
+	const Planes clear = ComputeReversedHeldPlanes(false, 64 * U, h, Planes{ 8 * U, 128 * U }, old);
+	EXPECT_EQ(clear.floorZ, 8 * U);
+	EXPECT_EQ(clear.ceilingZ, 128 * U);
+	const Planes mine = ComputeReversedHeldPlanes(true, 64 * U, h, Planes{ 80 * U, 112 * U }, old);
+	EXPECT_EQ(mine.floorZ, 80 * U);
+	EXPECT_EQ(mine.ceilingZ, 112 * U);
+}
+
 } // namespace
 
 TEST(ComputeOpeningSide, HigherUnlessASlopeMeetsWithinTheFudge)

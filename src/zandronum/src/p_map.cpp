@@ -7393,6 +7393,17 @@ void PIT_CeilingRaise(AActor *thing, FChangePosition *cpos)
 
 	if (thing->flags4 & MF4_ACTLIKEBRIDGE) return; // do not move bridge things
 
+	// [MGOOOOOO] features/reverse-gravity: a reversed walker rides a rising ceiling as PIT_FloorDrop has a walker ride a dropping floor.
+	if (zx::reversegravity::Reversed(thing) && zx::reversegravity::ComputeFollowsGround(thing->velz.Raw(), (thing->flags5 & MF5_MOVEWITHSECTOR) != 0,
+		(int64_t)cpos->moveamt, zx::reversegravity::GroundGap(true, thing).Raw()))
+	{
+		const fixed_t oldz = thing->z;
+		thing->z = zx::reversegravity::RestZ(true, thing, thing->floorz, thing->ceilingz);
+		P_CheckFakeFloorTriggers(thing, oldz);
+		thing->STFlags |= STFL_POSITIONCHANGED;
+		return;
+	}
+
 	// For DOOM compatibility, only move things that are inside the floor.
 	// (or something else?) Things marked as hanging from the ceiling will
 	// stay where they are.

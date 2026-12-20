@@ -61,6 +61,7 @@
 #include "sv_commands.h"
 #include "templates.h"
 #include "d_netinf.h"
+#include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] Reversed, the reverse gravity gate
 
 CVAR(Flag, sv_nounlagged, zadmflags, ZADF_NOUNLAGGED);
 CVAR( Bool, sv_unlagged_debugactors, false, 0 )
@@ -224,15 +225,12 @@ void UNLAGGED_Reconcile( AActor *actor )
 				//floor moved up - a client might have mispredicted himself too low due to gravity
 				//and the client thinking the floor is lower than it actually is
 				// [BB] But only do this if the sector actually moved. Note: This adjustment seems to break on some kind of non-moving 3D floors.
-				if ( (serverFloorZ > actor->floorz) && (( actor->Sector->floorplane.restoreD != actor->Sector->floorplane.d ) || ( actor->Sector->ceilingplane.restoreD != actor->Sector->ceilingplane.d )) )
-				{
-					//shooter was standing on the floor, let's pull him down to his floor if
-					//he wasn't falling
-					if ( (actor->z == serverFloorZ) && (actor->velz >= 0) )
-						actor->z = actor->floorz;
-
-					//todo: more correction for floor moving up
-				}
+				//shooter was standing on the floor, let's pull him down to his floor if
+				//he wasn't falling
+				// [MGOOOOOO] features/reverse-gravity: a reversed shooter under a ceiling that stood higher is raised to it.
+				const bool sectorMoved = ( actor->Sector->floorplane.restoreD != actor->Sector->floorplane.d ) || ( actor->Sector->ceilingplane.restoreD != actor->Sector->ceilingplane.d );
+				actor->z = fixed_t::FromRaw( zx::reversegravity::ComputeUnlaggedGroundZ( zx::reversegravity::Reversed( actor ), sectorMoved, actor->z.Raw( ), actor->height.Raw( ), actor->velz.Raw( ),
+					serverFloorZ.Raw( ), serverCeilingZ.Raw( ), actor->floorz.Raw( ), actor->ceilingz.Raw( )));
 
 				//todo: more correction for client misprediction
 

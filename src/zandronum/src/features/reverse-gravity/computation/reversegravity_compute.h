@@ -184,6 +184,33 @@ struct PitchRange
 // [MGOOOOOO] A player's pitch range as the world reads it, turned over when reversed so its body's down keeps the down limit.
 PitchRange ComputePitchRange(bool reversed, int64_t least, int64_t most);
 
+// [MGOOOOOO] Whether a body's ground is moving: its floor's sector, or its ceiling's when reversed.
+bool ComputeGroundMoving(bool reversed, bool floorMoving, bool ceilingMoving);
+
+// [MGOOOOOO] Whether client prediction keeps a body off its ground for a tic: on no thing, groundGap above a ground that is not moving.
+bool ComputePredictLeftGround(bool reversed, bool onThing, int64_t groundGap, bool floorMoving, bool ceilingMoving);
+
+// [MGOOOOOO] Whether the server tells clients a player rides a lift: touching a ground that is moving.
+bool ComputeOnMovingGround(bool reversed, int64_t groundGap, bool floorMoving, bool ceilingMoving);
+
+// [MGOOOOOO] The slowest move a ground leaves a still body behind on, as PIT_FloorDrop's nine units.
+constexpr int64_t kFollowMoveLimit = 9 * 65536;
+
+// [MGOOOOOO] Whether a still body follows its ground that moved moveAmt away to gap off: a slow move, or one it rides, within the move.
+bool ComputeFollowsGround(int64_t velz, bool rides, int64_t moveAmt, int64_t gap);
+
+// [MGOOOOOO] Where unlagged puts a shooter it moved back: on its ground as it stood then, when it rested on the server's, that ground stood further off then, its sector moved, and it was not falling.
+int64_t ComputeUnlaggedGroundZ(bool reversed, bool sectorMoved, int64_t z, int64_t height, int64_t velz, int64_t serverFloorZ, int64_t serverCeilingZ, int64_t floorZ, int64_t ceilingZ);
+
+// [MGOOOOOO] An actor's floor and ceiling heights.
+struct Planes
+{
+	int64_t floorZ, ceilingZ;
+};
+
+// [MGOOOOOO] A reversed remote actor's planes after a box check at the server's position: its ceiling held at its top where the box's lies below it, and its old floor kept where the box's cuts into it, as a client holds an upright one's floor and keeps its ceiling; the console player takes the box's.
+Planes ComputeReversedHeldPlanes(bool consolePlayer, int64_t z, int64_t height, const Planes &box, const Planes &old);
+
 }} // namespace zx::reversegravity
 
 #endif // ZX_REVERSEGRAVITY_COMPUTE_H
