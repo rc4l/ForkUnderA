@@ -43,6 +43,25 @@ const KIT = actorDef("ZxMKit : CustomInventory", [], ["TNT1 A -1", "Stop", "Pick
 export const KIT_HOLDS = [["ZxMGem", "2/5"], ["ZxMOrb", "5/5"], ["Shell", "7/80"], ["ZxMRune", "1/5"], ["ZxMBodyOk", "1/5"]];
 const GIVER =["actor ZxMGiver : CustomInventory", "{", "\tStates", "\t{", "\tPickup:", '\t\tTNT1 A 0 A_GiveInventory("ZxMGun")', '\t\tTNT1 A 0 A_SelectWeapon("ZxMGun")', "\t\tStop", "\t}", "}"].join("\n") + "\n";
 
+// [Doruk-Aksoy] Every method that loads and does nothing, called with what its parameters with no default need.
+export const NOOP_CALLS = ["AddZ(1)", "SetZ(1)", "Thrust", "VelFromAngle()", "Vel3DFromAngle(1, 0, 0)", "ChangeTid(0)", 'SetTag("Zx")', "SetShade(Red)",
+  "SetDamage(1)", "RestoreDamage", "RestoreRenderStyle", "ClearBounce", "ClearCounters", 'SetStateLabel("Spawn")', "SetIdle", "Revive", "RaiseMobj(1)",
+  "SinkMobj(1)", 'TriggerPainChance("Fire")', "SetMorphTics(1)", "SetMorphExitFlash(TeleportFog)", "UndoMonsterMorph", "CheckUnmorph", "UpdateWaterLevel",
+  "AdjustFloorClip", "FindFloorCeiling", "CheckFakeFloorTriggers(0)", "CheckFor3DFloorHit(0, false)", "CheckFor3DCeilingHit(0, false)", "CheckBossDeath",
+  "Destroy", 'Spawn("ZxMDummy")', 'SpawnClientSide("ZxMDummy")', 'SpawnMissileAngle("ZxMDummy", 0, 0)', 'SpawnMissileAngleZ(0, "ZxMDummy", 0, 0)',
+  'SpawnMissileAngleZSpeed(0, "ZxMDummy", 0, 0, 1)', "CheckMissileSpawn(1)", "SpawnDirt(1)", "DrawSplash(1, 0, 0)", "HitFloor", "CheckSplash(1)",
+  "TraceBleedAngle(1, 0, 0)", "GiveSecret", 'ACS_ScriptCall("ZxNone")', "PlayActiveSound", "PlayPushSound", "PlayBounceSound(true)", "Howl",
+  'S_StartSound("weapons/pistol", CHAN_BODY)', 'S_Sound("weapons/pistol", CHAN_BODY)', 'MarkSound("weapons/pistol")', 'S_ChangeMusic("D_RUNNIN")',
+  "SetMusicVolume(1)", 'StartSoundSequence("DoorNormal", 0)', "StartSoundSequenceID(0, 0, 0)", "StopSoundSequence", "S_PauseSound(false, false)",
+  "S_ResumeSound(false)", "NewChaseDir", "RandomChaseDir", "MonsterMove", "TryWalk", "FaceMovementDirection", "LookForEnemies(true)", "LookForMonsters",
+  "LookForPlayers(true)", "LookForTid(true)", "Vec2Angle(1, 0)", "Vec2Offset(1, 1)", "Vec2OffsetZ(1, 1, 1)", "Vec3Angle(1, 0)", "Vec3Offset(1, 1, 1)",
+  "AngleToVector(0)", "G_PickDeathmatchStart", "G_PickPlayerStart(0)", "GetFriction", "Tick", "BeginPlay", "PostBeginPlay", "OnDestroy", "OnLoad",
+  "Travelled", "PreTravelled", "AddToTravellingList", "ChangeStatNum(100)", "ShouldSpawn", "MarkPrecacheSounds", "HandleSpawnFlags", "RemoveFromHash",
+  "CheckPortalTransition", "FallAndSink(1, 0)", "Grind(false)", "MorphedDeath", "OnGiveSecret(false, false)", "PlayDiveOrSurfaceSounds(0)",
+  "ClearInterpolation", "ClearFOVInterpolation", "EnableNetworking(true)", "ValidateNameIndex(0)", 'FindClass("Actor")', 'FindFunction("Actor", "Tick")',
+  "GetDropItems", "GetFloorTerrain", "GetNetworkID", "GetPhysicsTimeStep", "FindUniqueTid", 'C_MidPrint("SmallFont", "Zx")', "MSTime", "MSTimeF",
+  "PlayerTeleportedMakeRumble", "PlayerUsedSomethingMakeRumble(0, 0, 0, 0)"];
+
 export const CHECKS = [
   { id: "getpointer", what: "GetPointer", defs: dummy("ZxMDummy"),
     states: [pointAt("ZxMDummy", 64, 0, 0), jumpIf(all("GetPointer(AAPTR_TARGET)", "GetPointer(AAPTR_TARGET) == GetPointer(AAPTR_MASTER)", "!GetPointer(AAPTR_NULL)",
@@ -136,6 +155,11 @@ export const CHECKS = [
     states: ["TNT1 A 0 A_SetHealth(40)", jumpIf(all("GiveBody(30)", "health == 70", "GiveBody(100)", "health == 100", "!GiveBody(5)", "!GiveBody(50, 150)", "health == 100"))] },
   // [Doruk-Aksoy] UZDoom's TossItem adds its spread to what the actor already moves by.
   { id: "toss", what: "TossItem", states: ["TNT1 A 0 A_ChangeVelocity(2, 0, 0)", "TNT1 A 0 TossItem", jumpIf(all("velx >= 1", "velx <= 3", "velz >= 5", "velz < 9"))] },
+  // [Doruk-Aksoy] Ours only: UZDoom's do what they say, Destroy and Spawn included; ours load, run and give nothing, the actor going on.
+  { id: "noops", what: "the methods that do nothing, as frames, in a block and as values", fua: true, vars: ["var int user_n;"],
+    states: [...NOOP_CALLS.map((call) => `TNT1 A 0 ${call}`), "TNT1 A 0 { Thrust(1); Howl(); user_n = 1 + MSTime(); }",
+      jumpIf(all("user_n == 1", '!Spawn("ZxMDummy")', "!MonsterMove()", 'ACS_ScriptCall("ZxNone") == 0', '!SetStateLabel("Spawn")', '!FindClass("Actor")',
+        "GetPhysicsTimeStep() == 0", "!CheckBossDeath", "!MorphedDeath()"))] },
   { id: "kit", what: "the inventory methods on a player, from a pickup's chain", defs: KIT, verdictBy: true,
     states: ["ZxMWait:", 'TNT1 A 5 A_JumpIf(GetPointer(AAPTR_PLAYER1) && !CountInv("ZxMKitMark", AAPTR_PLAYER1), "ZxMGive")', "Loop",
       "ZxMGive:", 'TNT1 A 0 A_GiveInventory("ZxMKit", 1, AAPTR_PLAYER1)',

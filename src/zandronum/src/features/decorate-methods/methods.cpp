@@ -16,6 +16,7 @@
 #include "v_video.h"
 #include "thingdef/thingdef.h"
 #include "features/decorate-methods/methodtable.h"
+#include "features/decorate-methods/computation/methodnoops_compute.h"
 #include "features/decorate-methods/computation/methods_compute.h"
 #include "features/decorate-methods/computation/methodsig_compute.h"
 
@@ -101,9 +102,10 @@ const MethodTable *const kTables[] = {
 	&kInventoryMethods,
 };
 
+// [Doruk-Aksoy] A method with no body loads and does nothing, giving its kind's zero.
 struct Method
 {
-	const MethodEntry *entry;
+	MethodBody body;
 	MethodSignature sig;
 };
 
@@ -113,7 +115,22 @@ struct Registry
 	TMap<FName, unsigned> byName;
 };
 
-// [Doruk-Aksoy] Every table's declarations, parsed once; a declaration DECORATE could not call is this feature's own mistake.
+// [Doruk-Aksoy] A declaration DECORATE could not call, or a name listed twice, is this feature's own mistake.
+void Register(Registry &registry, const char *declaration, MethodBody body)
+{
+	Method m;
+	m.body = body;
+	m.sig = ComputeMethodSignature(declaration);
+	if (!m.sig.ok || !ComputeCallableFromDecorate(m.sig) || m.sig.params.size() > kMaxMethodArgs)
+		I_Error("decorate-methods: '%s' is no DECORATE method (%s)", declaration, m.sig.error.c_str());
+	const FName name(m.sig.name.c_str());
+	if (registry.byName.CheckKey(name) != NULL)
+		I_Error("decorate-methods: '%s' is listed twice", m.sig.name.c_str());
+	registry.byName[name] = unsigned(registry.methods.size());
+	registry.methods.push_back(m);
+}
+
+// [Doruk-Aksoy] Every table's declarations and those that do nothing, parsed once.
 const Registry &GetRegistry()
 {
 	static Registry registry;
@@ -124,16 +141,12 @@ const Registry &GetRegistry()
 	for (const MethodTable *table : kTables)
 	{
 		for (size_t i = 0; i < table->count; i++)
-		{
-			Method m;
-			m.entry = &table->entries[i];
-			m.sig = ComputeMethodSignature(m.entry->declaration);
-			if (!m.sig.ok || !ComputeCallableFromDecorate(m.sig) || m.sig.params.size() > kMaxMethodArgs)
-				I_Error("decorate-methods: '%s' is no DECORATE method (%s)", m.entry->declaration, m.sig.error.c_str());
-			registry.byName[FName(m.sig.name.c_str())] = unsigned(registry.methods.size());
-			registry.methods.push_back(m);
-		}
+			Register(registry, table->entries[i].declaration, table->entries[i].body);
 	}
+	size_t noOps = 0;
+	const char *const *noOpDeclarations = ComputeNoOpMethodDeclarations(&noOps);
+	for (size_t i = 0; i < noOps; i++)
+		Register(registry, noOpDeclarations[i], NULL);
 	return registry;
 }
 
@@ -359,7 +372,8 @@ public:
 	{
 		CHECKRESOLVED();
 		// [Kaori-Chani] A method reads or changes what a mirror lacks, for StateParams' mark.
-		FxNoteMethodCallResolve();
+		if (M->body != NULL)	// [Doruk-Aksoy] One that does nothing reads nothing.
+			FxNoteMethodCallResolve();
 		const MethodSignature &sig = M->sig;
 		if (!ResolveArgs(ctx, unsigned(ComputeMethodMinArgs(sig)), unsigned(ComputeMethodMaxArgs(sig)), false))
 			return NULL;
@@ -410,7 +424,7 @@ public:
 		const unsigned count = ArgList != NULL ? ArgList->Size() : 0;
 		for (unsigned i = 0; i < M->sig.params.size(); i++)
 			a.v[i] = i < count ? (*ArgList)[i]->EvalExpression(self) : Defaults[i];
-		return M->entry->body(self, a);
+		return M->body != NULL ? M->body(self, a) : Zero(ExpValType(ValueType.Type));
 	}
 };
 
