@@ -8,14 +8,13 @@
 
 #include "thingdef/thingdef.h"
 #include "thingdef/thingdef_exp.h"
+#include "features/decorate-methods/computation/methodsig_compute.h"
 
 class AActor;
 struct FState;
 struct PClass;
 
 namespace zx { namespace decoratemethods {
-
-const unsigned kMaxMethodArgs = 12;
 
 // [Doruk-Aksoy] A call's arguments, those it left out holding the declaration's defaults.
 struct MethodArgs

@@ -49,6 +49,16 @@ TNT1 A 0 FindState("Missile")   // a frame's action; the state it gives is jumpe
 | `queries.cpp` | `GetMaxHealth`, `SpawnHealth`, `GetBobOffset`, `GetCameraHeight`, `GetDeathHeight`, `GetRenderStyle`, `GetCharacterName`, `GetDecalName`, `GetReplacee`, `GetReplacement`, `GetSpawnableType`, `GetSpriteIndex`, `GetStatNum`, `GetAmmoCapacity`, `GetBasicArmorClass`, `GetHexenArmorClass`, `GetMorphStyle`, `GetMorphTics`, `GetMorphExitFlash`, `GetBloodType`, `ApplyDamageFactor`, `ApplyDamageFactors`, `GetModifiedDamage`, `HasConversation`, `CanTalk`, `CanRaise`, `IsZeroDamage`, `IsActorPlayingSound`, `IsClientSide`, `PitchFromVel`, `Tics2Seconds`, `BAM`, `G_SkillName`, `G_SkillPropertyInt`, `G_SkillPropertyFloat`, `S_GetLength`, `CheckMeleeRange2`, `CheckNoDelay`, `TestMobjLocation`, `TestMobjZ`, `HitFriend`, `GameType` |
 | `inventory.cpp` | `GiveInventory`, `TakeInventory`, `SetInventory`, `GiveAmmo`, `SetAmmoCapacity`, `ClearInventory`, `TossItem`, `GiveBody`, `GiveInventoryType` |
 
+### Calls that do nothing
+
+`computation/methodnoops_compute.cpp` lists 111 more of UZDoom's declarations with no body: each loads, reads its
+arguments and gives 0, null or false, so a mod naming one runs on. 67 wait for their group's PR (changes to the actor,
+spawns and effects, sound and music, monster movement), which moves each to a table with a body; a name in both places
+stops the engine at the first DECORATE lump. The other 44 stay as they are: vector values DECORATE has no use for
+(`Vec2Angle`, `Vec3Offset`, `GetFriction`, ...), engine hooks (`Tick`, `PostBeginPlay`, `OnDestroy`, ...), `MSTime` and
+`MSTimeF` (wall-clock time would split a netgame) and the rumble hooks. None marks a state as reading what a mirror
+lacks. `Spawn`'s `replace` default needed UZDoom's `NO_REPLACE` and `ALLOW_REPLACE` in `constants.txt`.
+
 `RoughMonsterSearch`'s `frontonly` and `fov` are UZDoom's (`ComputeRoughFrontKeeps`, `ComputeInFov`), the front line's
 direction included: UZDoom builds it as (-sin, -cos), which keeps what is behind an east- or west-facing searcher, and
 ours keeps the same.
@@ -73,7 +83,7 @@ them, though it reads as client-handled (`ACTION_ChangeSide`, `netmirrormethods`
 
 ## Tests
 
-- `computation/*_test.cpp`: the declaration reader, the argument counts and words, the search's front and arc, and
+- `computation/*_test.cpp`: every do-nothing declaration readable and callable from DECORATE, each name once; the declaration reader, the argument counts and words, the search's front and arc, and
   the queries' arithmetic (pitch, binary angles, morph tics, heights, damage factors, skill numbers), and where an
   inventory change runs, the give cheat's amount and what a take spares and gives back.
 - `tools/fuactl/scenarios/decoratemethods.mjs`: every check in ours offline and online (legacy, snapshot, level 3)
@@ -99,5 +109,5 @@ them, though it reads as client-handled (`ACTION_ChangeSide`, `netmirrormethods`
 - `thingdef/thingdef_exp.h`: a class or state is true when it is one.
 - `dthinker.cpp`: `DThinker::GetStatNum`, the list found at its ring's sentinel.
 - `g_skill.cpp`: `G_SkillName` on a dedicated server, whose console player has no pawn.
-- `wadsrc/static/actors/constants.txt`: UZDoom's `SKILLP_` numbers.
+- `wadsrc/static/actors/constants.txt`: UZDoom's `SKILLP_` numbers, `NO_REPLACE` and `ALLOW_REPLACE`.
 - `p_maputl.cpp`: `P_RoughMonsterSearch`'s `frontonly` and `fov`.
