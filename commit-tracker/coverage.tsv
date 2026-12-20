@@ -12265,7 +12265,7 @@ f38060d01b434e8039d9095c7fc0eec7419c8441	2019-02-06T14:40:49Z	- fixed: The stati
 4cdbc99877d9df16436449b247a97612a80697c0	2019-02-07T08:39:36Z	- fixed creation of phased light sequences.	pending		/
 eec53a6670b01cb15bc95042c8f7e8209227b44e	2019-02-07T08:39:37Z	- print more meaningful info in countdecals CCMD.	pending		/
 5af5717cf138ae31acb7d5db870e37c180f1230e	2019-02-07T08:42:51Z	- added a compatibility fix for KDiZD Z1M3 and fixed some tagging issues in the compatibility handler.	pending		/
-4d2bb11317e1b6a9b0c774cc8b902f00b914d153	2019-02-07T12:12:39Z	- reworked font loader to make adding multi-lump fonts easier.	pending		/
+4d2bb11317e1b6a9b0c774cc8b902f00b914d153	2019-02-07T12:12:39Z	- reworked font loader to make adding multi-lump fonts easier.	adapted	multi-lump folder fonts as features/font-formats, glyphs mapped to Windows-1252 bytes	1415d9a3a
 c0bbb4fd0db464667fc6649b653049fd2c5374b3	2019-02-07T12:49:54Z	- fixed lowercase handling of non-basic-latin characters and added Undead's Russian translation.	pending		/
 bcc1aa95b2db1279f39aca3cf7ba818a8c5e9a7e	2019-02-07T14:41:35Z	- fixed: ACS calls need to explicitly pass the level into COPY_AAPTR.	pending		/
 bd1f5d97507d14cce92fa11ec12d318c9f389745	2019-02-08T07:58:16Z	- start the HUD message ticker at -1 to compensate for the additional tick they now receive due to the change at which time the status bar gets ticked.	pending		/
@@ -12298,13 +12298,13 @@ af5a2fe5225ca5b11c5fcdf9b488345a159f3871	2019-02-10T19:30:40Z	- removed the Acti
 3a440a5fa738dcd83c9aa931270f223547bcaa69	2019-02-10T23:43:57Z	- moved the displayed text in strfhelp.o to the string table.	pending		/
 6d19374ae866699321d1dda318a0c9d495fc3d72	2019-02-10T23:46:13Z	Only replace Strife dialogue content if the default strings from zd_extra.pk3 are present.	pending		/
 e4690b4cd89e514f7317a256c1958234ab27bd03	2019-02-11T00:33:09Z	- exported all Hexen map names and intermission texts to the language table.	pending		/
-fe981c68d36ea511ce756615353bc717b517a37e	2019-02-11T00:58:51Z	- changed font loader to detect fonts in folders and to find all default fonts in folders.	pending		/
+fe981c68d36ea511ce756615353bc717b517a37e	2019-02-11T00:58:51Z	- changed font loader to detect fonts in folders and to find all default fonts in folders.	adapted	fonts/<name>/ folders found by V_GetFont and the standard fonts, as features/font-formats	1415d9a3a
 d4d010ac322626aa3373b3ea6d6071105ef1180e	2019-02-11T16:57:03Z	- added compatibility flag for buggy CheckSwitchRange behavior	pending		/
 eaf0ac1f7b6a2daa22599b1ccddee95f58c18d1f	2019-02-11T16:57:03Z	- added compatibility entries for maps affected by buggy CheckSwitchRange behavior	pending		/
 0b8fb3ac1a29289b81448b00973fe34081b322fd	2019-02-11T23:19:44Z	- cleanup of font init to have less special cases	pending		/
 e526cebc8eba379c0bbdbcf50851e126007630a2	2019-02-11T23:20:00Z	Merge remote-tracking branch 'origin/master' into localization	pending		/
 32f0e650fa8295d126b6bdd7f4390d0919da22be	2019-02-12T19:56:08Z	- added Doom and Strife BigFont characters.	pending		/
-ef050d700c68f37e0b7044d9d1e275341e917245	2019-02-12T23:02:39Z	- Fixed loading of folder based fonts and added a config lump per font.	pending		/
+ef050d700c68f37e0b7044d9d1e275341e917245	2019-02-12T23:02:39Z	- Fixed loading of folder based fonts and added a config lump per font.	adapted	font.inf per folder font as features/font-formats; Altfont/LowercaseLatinOnly parsed, unused	1415d9a3a
 8efc3188b999593485d9db5f1ce21ed02aebb159	2019-02-12T23:47:03Z	- fixed map name setup	pending		/
 6ff6a6af002b1f46bd50524fb9da16b460f1a333	2019-02-13T13:59:55Z	- made gameaction read only	pending		/
 914818cb8815eb8742099154b0b615315bcac1e6	2019-02-13T19:12:13Z	- fixed run health clamping.	pending		/
@@ -12337,7 +12337,7 @@ d5977e180213cc8f66936f71b170090b152b2dd4	2019-02-17T09:30:44Z	- set a kerning of
 9102fb86a5a648cf1e02dc735f5e85ad5c9f0b8c	2019-02-17T11:53:12Z	- moved FSpecialFont to its own file.	pending		/
 0963156c0a3b222998159bb915c70abd8a563d32	2019-02-17T12:41:04Z	- did a bit of fine tuning to the character replacement mappings:	pending		/
 95e62e91bb32831888f9557d6152e7529cb3c328	2019-02-17T12:50:57Z	- split the FFont base class into its own file.	pending		/
-45d75745f0e0b1914b6671ea34b92b095a961f02	2019-02-17T18:15:57Z	- reworked console font loading to use the glyph sheets directly and allowing to load more than one per font.	pending		/
+45d75745f0e0b1914b6671ea34b92b095a961f02	2019-02-17T18:15:57Z	- reworked console font loading to use the glyph sheets directly and allowing to load more than one per font.	adapted	sheet fonts (font.inf CellSize) as features/font-formats; FUA's console font stays CONFONT	1415d9a3a
 3dce45545fce38be73ab481f4499a7c523afb32b	2019-02-17T20:01:29Z	- added U-100-U-17f to the console font.	pending		/
 44c8c2a79cccdd1d7b929b15fb40365153960fa3	2019-02-17T22:18:28Z	- added German Umlauts for the BigFont and fixed the character substitution logic.	pending		/
 aa550310f6300c0f640d705f22f0ba4f5395cce8	2019-02-14T23:29:24Z	- allow the language table to supersede the title patches, if appropriate	pending		/
@@ -12624,7 +12624,7 @@ eb41e5fcd79fa47418d8242cf682120954956838	2019-03-09T23:47:28Z	- fix transition e
 f1d931517db603230d8a3c8c9aa6f05e99baa45a	2019-03-10T11:00:14Z	Font overhaul	pending		/
 34cbb7c276b7f269b551207f5483bb837bdab7a1	2019-03-10T11:36:18Z	- added HiDPI support to Cocoa backend with Vulkan renderer	pending		/
 f2a311dfca5e301c6adb3a6e38f0772ca9004d86	2019-03-10T11:37:36Z	- fixed mouse cursor positioning in Cocoa backend with Vulkan renderer	pending		/
-0884057ae13fbbb485c86e4b18c4c670a4d0ac32	2019-03-10T16:54:03Z	- use a higher resolution console font with better Unicode support.	pending		/
+0884057ae13fbbb485c86e4b18c4c670a4d0ac32	2019-03-10T16:54:03Z	- use a higher resolution console font with better Unicode support.	adapted	hex fonts NewConsoleFont/NewSmallFont as features/font-formats; FUA's own console font kept, codes 0-255 only	1415d9a3a
 eb4eb1ac0084cd217af1b4ed9ddaaac484a255ec	2019-03-10T16:54:03Z	- use a wide string for the console input buffer.	pending		/
 ec476877acaa1ddc1f2dad2d214e62730d37b65d	2019-03-10T16:54:03Z	- handle double wide characters in the console buffer.	pending		/
 90c47e7497f1b1c31f81c017e47bd962d047cf34	2019-03-10T17:54:57Z	- fixed character counting in TypeOn HUD message.	pending		/
