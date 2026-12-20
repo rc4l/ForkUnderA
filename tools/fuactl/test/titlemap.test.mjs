@@ -11,7 +11,7 @@ test("the wad holds one map named TITLEMAP with a player start", () => {
 });
 
 test("the title step goes to another IWAD and back with no map, and the box compares it with the level", () => {
-  const [level, title] = titleSteps("C:\\t\\fua-titlemap.wad", "C:\\i\\freedoom2.wad");
+  const [level, title] = titleSteps("C:/t/fua-titlemap.wad", "C:/i/freedoom2.wad");
   assert.equal(level.name, "level");
   const reloads = title.commands.filter((c) => typeof c === "string" && c.startsWith("wad_reload"));
   assert.equal(reloads.length, 2);
