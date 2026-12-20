@@ -602,6 +602,8 @@ void RecordPresentInterval();
 // [rc4l] The back buffer as drawn and not yet presented, as top-down RGB the caller deletes; NULL with the reason in report.
 unsigned char *ReadBackBuffer(int &w, int &h, int &format, bool &bgra, FString &report);
 bool StandaloneActive();
+// [Doruk-Aksoy] Whether the resident scene is the current level's, set up and drawable.
+bool LevelSceneCurrent();
 
 #ifdef ZX_ENABLE_REPLAY
 // [rc4l] Measurements (dgdiag.cpp).
