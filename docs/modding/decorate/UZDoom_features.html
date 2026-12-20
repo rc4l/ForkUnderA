@@ -279,6 +279,15 @@ actor Turncoat : ZombieMan
 <li><code>usezero</code> on <code>A_SetScale</code>.</li>
 <li><code>SXF_ISTARGET</code>, <code>SXF_ISMASTER</code> and <code>SXF_ISTRACER</code> on <code>A_SpawnItemEx</code>.</li>
 <li><code>local</code> on <code>A_Log</code> and <code>A_LogInt</code>.</li>
+<li>A speed on <code>A_Lower</code> and <code>A_Raise</code>, 6 by default: <code>A_Raise(12)</code> brings a weapon up in half the tics.</li>
+<li><code>puffType</code> and <code>offset_xy</code> on <code>A_FireRailgun</code>, <code>fullvol</code> on <code>A_PlayWeaponSound</code>, <code>nomodifydrop</code> on
+<code>A_DropItem</code>, which drops the item's own amount instead of the dropamount, and <code>aim</code> on <code>A_CustomRailgun</code>.</li>
+<li><code>A_FireCustomMissile</code>'s fifth parameter is UZDoom's <code>flags</code>; the old <code>aimatangle</code> of 1 is <code>FPF_AIMATANGLE</code>.</li>
+<li>Fractions where UZDoom takes them: the side offset of <code>A_SpawnProjectile</code>, <code>A_CustomMissile</code>, <code>A_FireProjectile</code> and
+<code>A_FireCustomMissile</code>, the distances of <code>A_Explode</code> and <code>A_RadiusThrust</code>, <code>A_Blast</code>'s strength and radius,
+<code>A_Teleport</code>'s <code>mindist</code> and <code>A_FireGrenade</code>'s angle.</li>
+<li><code>A_Teleport</code>'s <code>mindist</code> is 128 by default, as UZDoom's. Given no state, it moves an actor that has no
+<code>Teleport</code> state too, and only skips the jump.</li>
 </ul>
 <p><code>A_SetTranslation(&quot;None&quot;)</code> clears the translation, as in UZDoom. <code>A_fua_ResetTranslation()</code>
 (FUA only) gives back the class's own.</p>
