@@ -146,26 +146,30 @@ export function clientFaults({ head, tail, off }) {
   return faults;
 }
 
-// [Kaori-Chani] A server report's datagrams fua_snap_debug_deathloss dropped and its deaths cut at
-// their leave, never sent or with later copies cut, each null without its line.
+// [Kaori-Chani] A server report's datagrams fua_snap_debug_deathloss dropped, its deaths cut at
+// their leave, never sent or with later copies cut, and the leaves their copies held, each null
+// without its line.
 export function lossReportOf(text) {
   const s = String(text ?? "");
   const drop = s.match(/deathloss \d+ \((\d+) dropped\)/);
   const cut = s.match(/deaths dropped: (\d+) NEVER SENT, (\d+) with later copies cut/);
+  const held = s.match(/leaves held for copies (\d+)/);
   return { dropped: drop ? Number(drop[1]) : null, neverSent: cut ? Number(cut[1]) : null,
-    cut: cut ? Number(cut[2]) : null };
+    cut: cut ? Number(cut[2]) : null, held: held ? Number(held[1]) : null };
 }
 
-// [Kaori-Chani] The report's faults at level 3: too few frames dropped or deaths cut at their
-// leave for the volley, which would leave B.23's case untested.
-export function reportFaults({ dropped, neverSent, cut }) {
+// [Kaori-Chani] The report's faults at level 3: too few frames dropped, or deaths reaching their
+// leave with copies to go, cut or held, for the volley, which would leave B.23's case untested.
+export function reportFaults({ dropped, neverSent, cut, held }) {
   const faults = [];
   if (!(dropped >= VOLLEY))
     faults.push(`the cvar dropped ${dropped ?? "no refresh line's"} datagrams, fewer than the `
       + `volley's ${VOLLEY} deaths, so no first copy was surely lost`);
-  if (!(cut >= VOLLEY))
-    faults.push(`${cut ?? "no event deaths line's"} deaths had later copies cut at their leave, `
-      + `fewer than the volley's ${VOLLEY}, so the leave's cut went untested`);
+  const reached = (cut ?? 0) + (held ?? 0);
+  if (!(reached >= VOLLEY))
+    faults.push(`${cut === null ? "no event deaths line's" : reached} deaths reached their leave `
+      + `with copies to go, cut or held, fewer than the volley's ${VOLLEY}, so the leave's cut `
+      + "went untested");
   if (neverSent) faults.push(`${neverSent} deaths were never sent, so their first copy wasn't `
     + "the one lost");
   return faults;
@@ -203,8 +207,8 @@ export async function judgeNetplay(set, label, { config } = {}) {
     faults.push(...clientFaults(counts).map((f) => `${who(m)}: ${f}`));
     named.push(`${who(m)} ${counts.head}/${counts.tail}`);
   }
-  const reportText = report ? `; the server dropped ${report.dropped} datagrams and cut `
-    + `${report.cut} deaths' later copies at their leave` : "";
+  const reportText = report ? `; the server dropped ${report.dropped} datagrams, and at their `
+    + `leave cut ${report.cut} deaths' later copies and held ${report.held ?? 0} for them` : "";
   const r = result(label, faults, `each client's markers match the volley's ${VOLLEY} deaths, `
     + `${HEADS} ${HEAD} and one ${TAIL} a death`);
   return { ...r, line: `${r.line}; head/tail markers: ${named.join(", ")}${reportText}` };

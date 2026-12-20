@@ -766,13 +766,16 @@ void zx::netsnapshot::snap_MaybeReport()
 
 				{
 					// Deaths apart, the one event failure visible in play.
-					unsigned int evTS, evTX, evTR, evLU, evLP;
+					unsigned int evTS, evTX, evTR, evLU, evLP, evLH, evLF;
 					EventTerminals(evTS, evTX, evTR, evLU, evLP);
+					EventLeaveHolds(evLH, evLF);
+					// [Kaori-Chani] And the leaves copies held and the ids kept (B.23).
 					if ((evTS > 0) || (evTX > 0) || (evLU > 0) || (evLP > 0))
 						snap_Say("[snap] event deaths: %u sent, %u spaced copies, %u EXPIRED"
 							" unsent | at their entity's leave, deaths dropped: %u NEVER SENT,"
-							" %u with later copies cut\n",
-							evTS, evTR, evTX, evLU, evLP);
+							" %u with later copies cut | leaves held for copies %u (%u frames),"
+							" ids kept %u\n",
+							evTS, evTR, evTX, evLU, evLP, evLH, evLF, g_idsKept);
 					unsigned int cutShown[2], cutEmpty[2];
 					const unsigned int* pShown = NULL;
 					const unsigned int* pEmpty = NULL;
@@ -813,6 +816,7 @@ void zx::netsnapshot::snap_MaybeReport()
 							evV, evSD, evSF, evSS);
 				}
 				ServerEventStatsReset();
+				g_idsKept = 0;
 				g_evSpanTics = 0;
 			}
 

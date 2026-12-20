@@ -5327,6 +5327,60 @@ static void snap_NoteCarried(const AActor* pActor)
 	g_carriedByNetID[pActor->NetID] = pActor;
 }
 
+// [Kaori-Chani] A freed id kept taken while a client's leave for it waits, with the generation it
+// was kept at, by which a rebuilt id list shows it is no longer this module's.
+namespace {
+struct SnapKeptId
+{
+	WORD	id;
+	BYTE	gen;
+};
+}
+static TArray<SnapKeptId> g_keptIds;
+// [Kaori-Chani] Whether ids may be kept, from a level's first pump to its teardown.
+static bool g_idsKeepable = false;
+namespace zx { namespace netsnapshot {
+unsigned int g_idsKept = 0;		// [Kaori-Chani] kept while a death's copies went
+}} // namespace zx::netsnapshot
+
+void zx::netsnapshot::ReleaseNetID(unsigned int netID)
+{
+	g_ActorNetIDList.freeID((unsigned short)netID);
+	// [Kaori-Chani] A dynamic id a client is still owed death copies for stays taken, its occupant
+	// gone, so neither the id nor its generation is reused until every client's leave for it goes.
+	if ((NETWORK_GetState() != NETSTATE_SERVER) || (g_idsKeepable == false)
+		|| (netID < IDList<AActor>::firstDynamicID()) || (netID >= SNAP_MAXID)
+		|| (DeathCopiesOwed(netID, g_snapFrame) == false))
+		return;
+	g_ActorNetIDList.useID((unsigned short)netID, NULL);
+	SnapKeptId kept;
+	kept.id = (WORD)netID;
+	kept.gen = g_ActorNetIDList.generation((unsigned short)netID);
+	g_keptIds.Push(kept);
+	++g_idsKept;
+}
+
+// [Kaori-Chani] Frees each kept id no client holds unleft, or all of them, dropping one whose
+// generation or occupant shows the id list was rebuilt under it.
+static void snap_ReleaseKeptIds(bool bAll)
+{
+	for (unsigned int i = 0; i < g_keptIds.Size(); )
+	{
+		const SnapKeptId kept = g_keptIds[i];
+		const bool bOurs = (g_ActorNetIDList.generation(kept.id) == kept.gen)
+			&& (g_ActorNetIDList.findPointerByID(kept.id) == NULL);
+		if (bOurs && (bAll == false) && HeldUnleft(kept.id))
+		{
+			++i;
+			continue;
+		}
+		if (bOurs)
+			g_ActorNetIDList.freeID(kept.id);
+		g_keptIds[i] = g_keptIds[g_keptIds.Size() - 1];
+		g_keptIds.Pop();
+	}
+}
+
 void zx::netsnapshot::ForgetCarried(const AActor* pActor)
 {
 	if ((g_carriedByNetID != NULL) && (g_carriedByNetID[pActor->NetID] == pActor))
@@ -5830,6 +5884,7 @@ static void snap_CosSendEvents(unsigned int client, bool bFlush)
 static void snap_SendToClients()
 {
 	++g_snapFrame;
+	g_idsKeepable = true;
 
 	const unsigned int budget = snap_EffectiveBudget();
 
@@ -5989,6 +6044,8 @@ static void snap_SendToClients()
 		g_deferredAccum += LastDeferred();
 		++g_priorityFrames;
 	}
+	// [Kaori-Chani] After every client's departures, so an id goes back once its leaves are out.
+	snap_ReleaseKeptIds(false);
 }
 
 void zx::netsnapshot::ClientAcknowledged(unsigned int client, unsigned int seq, unsigned int history)
@@ -6666,6 +6723,9 @@ void zx::netsnapshot::MapChanged()
 
 	++g_snapMapStamp;
 	g_mapFrameDue = true;
+	// [Kaori-Chani] Kept ids go back before the thinkers, none kept again until the next map.
+	snap_ReleaseKeptIds(true);
+	g_idsKeepable = false;
 	// An action that threw would have left its actor here; it is not valid now.
 	g_pSnapActionSelf = NULL;
 	g_pSnapTickSelf = NULL;

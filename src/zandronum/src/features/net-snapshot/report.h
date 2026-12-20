@@ -138,6 +138,7 @@ extern unsigned int g_phaseFrames;
 extern QWORD g_chunkDatagrams;
 extern QWORD g_chunkFrames;
 extern unsigned int g_droppedPackets;
+extern unsigned int g_idsKept;
 extern unsigned int g_deathLossDropped;
 extern unsigned int g_heldPackets;
 extern unsigned int g_reentryCount;

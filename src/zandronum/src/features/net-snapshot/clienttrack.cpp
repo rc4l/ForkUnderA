@@ -113,6 +113,7 @@ struct SnapPendingEvent
 	// A death (SNAPPRI_TERMINAL or the corpse bit), emitted first on the
 	// terminal copies and spacing.
 	bool			bTerminal;
+	bool			bLeaveHeld;	// [Kaori-Chani] it has held its id's leave, counted once
 };
 
 struct SnapClientState
@@ -1434,6 +1435,9 @@ static unsigned int g_evTermRetried = 0;	// spaced copies after the first
 // sent being a loss and some sent a removal cutting them short.
 static unsigned int g_evDroppedLeftUnsent = 0;
 static unsigned int g_evDroppedLeftPartial = 0;
+// [Kaori-Chani] Deaths whose copies held their id's leave, and the client frames a leave waited.
+static unsigned int g_evLeavesHeld = 0;
+static unsigned int g_evLeaveHeldFrames = 0;
 // [Kaori-Chani] Those deaths by whether the state they named shows a sprite or the empty TNT1, each
 // [never sent, cut short], and both kinds by class (B.23).
 static unsigned int g_evCutShown[2] = { 0, 0 };
@@ -1483,6 +1487,12 @@ void zx::netsnapshot::EventTerminals(unsigned int& sent, unsigned int& expUnsent
 	leftPartial = g_evDroppedLeftPartial;
 }
 
+void zx::netsnapshot::EventLeaveHolds(unsigned int& held, unsigned int& frames)
+{
+	held = g_evLeavesHeld;
+	frames = g_evLeaveHeldFrames;
+}
+
 void zx::netsnapshot::EventCutCensus(unsigned int shown[2], unsigned int empty[2],
 	const unsigned int*& pShownByClass, const unsigned int*& pEmptyByClass)
 {
@@ -1526,6 +1536,7 @@ void zx::netsnapshot::ServerEventStatsReset()
 	g_evSkipDone = g_evSkipSameFrame = g_evSkipShare = g_evVisits = 0;
 	g_evTermSent = g_evTermExpUnsent = 0;
 	g_evTermRetried = g_evDroppedLeftUnsent = g_evDroppedLeftPartial = 0;
+	g_evLeavesHeld = g_evLeaveHeldFrames = 0;
 	g_evCutShown[0] = g_evCutShown[1] = g_evCutEmpty[0] = g_evCutEmpty[1] = 0;
 	if (g_evCutShownByClass != NULL)
 	{
@@ -1998,6 +2009,7 @@ void zx::netsnapshot::QueueEvent(unsigned int client, WORD id, BYTE type,
 			cl.events[i].queuedGameTic = gameTic;
 			cl.events[i].sends = 0;
 			cl.events[i].bTerminal = bTerminal;
+			cl.events[i].bLeaveHeld = false;
 			return;
 		}
 	}
@@ -2016,6 +2028,7 @@ void zx::netsnapshot::QueueEvent(unsigned int client, WORD id, BYTE type,
 	ev.queuedGameTic = gameTic;
 	ev.sentFrame = 0;
 	ev.bTerminal = bTerminal;
+	ev.bLeaveHeld = false;
 	cl.events.Push(ev);
 	++g_evQueued;
 }
@@ -2060,6 +2073,46 @@ static void snapcl_ExpireEvents(SnapClientState& cl, unsigned int frame)
 		}
 		++i;
 	}
+}
+
+// [Kaori-Chani] The death queued for an id this client holds whose copies hold its leave, or NULL.
+static SnapPendingEvent * snapcl_HeldDeath(SnapClientState& cl, WORD id, unsigned int frame)
+{
+	if ((cl.present == NULL) || (cl.present[id] == 0) || cl.leaving[id])
+		return NULL;
+	for (unsigned int i = 0; i < cl.events.Size(); ++i)
+	{
+		SnapPendingEvent & ev = cl.events[i];
+		unsigned int copies, spacing, deadline;
+		snapcl_EventDelivery(ev, copies, spacing, deadline);
+		if ((ev.id == id) && ComputeLeaveHeld(ev.bTerminal, ev.sends, copies,
+			frame - ev.queuedFrame, deadline))
+			return &ev;
+	}
+	return NULL;
+}
+
+bool zx::netsnapshot::DeathCopiesOwed(unsigned int id, unsigned int frame)
+{
+	if (id >= SNAP_MAXID)
+		return false;
+	for (unsigned int c = 0; c < MAXPLAYERS; ++c)
+		if (g_clients[c].active && (snapcl_HeldDeath(g_clients[c], (WORD)id, frame) != NULL))
+			return true;
+	return false;
+}
+
+bool zx::netsnapshot::HeldUnleft(unsigned int id)
+{
+	if (id >= SNAP_MAXID)
+		return false;
+	for (unsigned int c = 0; c < MAXPLAYERS; ++c)
+	{
+		const SnapClientState & cl = g_clients[c];
+		if (cl.active && (cl.present != NULL) && cl.present[id] && (cl.leaving[id] == 0))
+			return true;
+	}
+	return false;
 }
 
 // Stages pending events up to the share, before the priority passes, and
@@ -2328,6 +2381,16 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 		const unsigned int id = cl.believedIds[k];
 		if ((cl.present[id] == 0) || pInWorld[id])
 			continue;
+		// [Kaori-Chani] A death with copies still to go holds its leave, which would cut them,
+		// until they have gone or its deadline passes (B.23).
+		SnapPendingEvent * const pHeld = snapcl_HeldDeath(cl, (WORD)id, frame);
+		if (pHeld != NULL)
+		{
+			g_evLeavesHeld += pHeld->bLeaveHeld ? 0 : 1;
+			pHeld->bLeaveHeld = true;
+			++g_evLeaveHeldFrames;
+			continue;
+		}
 		if (g_prefixBytes + 3 > departureReserve)
 			break;
 

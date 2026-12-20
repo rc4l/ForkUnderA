@@ -371,6 +371,17 @@ void EventEmitStats(unsigned int& emits, QWORD& budgetSum, QWORD& shareSum,
 void EventTerminals(unsigned int& sent, unsigned int& expUnsent,
 	unsigned int& retried, unsigned int& leftUnsent, unsigned int& leftPartial);
 
+// [Kaori-Chani] Deaths whose copies held their id's leave, and the client frames leaves
+// waited (B.23).
+void EventLeaveHolds(unsigned int& held, unsigned int& frames);
+
+// [Kaori-Chani] Whether a client holding an id is owed copies of its death inside their deadline,
+// as of `frame`, so its leave waits (B.23).
+bool DeathCopiesOwed(unsigned int id, unsigned int frame);
+
+// [Kaori-Chani] Whether a client holds an id whose leave it hasn't been sent yet.
+bool HeldUnleft(unsigned int id);
+
 // [Kaori-Chani] Those deaths split by whether the state they named shows a sprite or TNT1, each
 // [never sent, cut short], with both kinds by class id, NULL before the first (B.23).
 void EventCutCensus(unsigned int shown[2], unsigned int empty[2],

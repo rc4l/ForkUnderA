@@ -100,20 +100,27 @@ test("a client passes with every death's markers and fails on any short or stray
   assert.match(clientFaults({ ...full, off: 2 })[0], /2 markers stand off/);
 });
 
-test("the report's drops and cuts are read from their lines", () => {
+test("the report's drops, cuts and held leaves are read from their lines", () => {
   const text = "[snap] event deaths: 8 sent, 0 spaced copies, 0 EXPIRED unsent | at their entity's "
-    + "leave, deaths dropped: 0 NEVER SENT, 8 with later copies cut\n[snap] refresh: 1.0 Hz | "
-    + "inject ackdelay 4, loss 0% (0 dropped), holdback 0% (0 held), deathloss 1 (8 dropped)\n";
-  assert.deepEqual(lossReportOf(text), { dropped: 8, neverSent: 0, cut: 8 });
-  assert.deepEqual(lossReportOf(""), { dropped: null, neverSent: null, cut: null });
+    + "leave, deaths dropped: 0 NEVER SENT, 2 with later copies cut | leaves held for copies 6 "
+    + "(42 frames), ids kept 4\n[snap] refresh: 1.0 Hz | inject ackdelay 4, loss 0% (0 dropped), "
+    + "holdback 0% (0 held), deathloss 1 (8 dropped)\n";
+  assert.deepEqual(lossReportOf(text), { dropped: 8, neverSent: 0, cut: 2, held: 6 });
+  assert.deepEqual(lossReportOf(text.replace(/ \| leaves held[^\n]*/, "")),
+    { dropped: 8, neverSent: 0, cut: 2, held: null });
+  assert.deepEqual(lossReportOf(""), { dropped: null, neverSent: null, cut: null, held: null });
 });
 
-test("the report fails a volley whose loss or cut went untested", () => {
-  assert.deepEqual(reportFaults({ dropped: VOLLEY * 2, neverSent: 0, cut: VOLLEY * 2 }), []);
-  assert.match(reportFaults({ dropped: 0, neverSent: 0, cut: VOLLEY })[0], /no first copy/);
-  assert.match(reportFaults({ dropped: VOLLEY, neverSent: 0, cut: null })[0], /went untested/);
-  assert.match(reportFaults({ dropped: VOLLEY, neverSent: 1, cut: VOLLEY })[0], /never sent/);
-  assert.equal(reportFaults({ dropped: null, neverSent: null, cut: null }).length, 2);
+test("the report fails a volley whose loss, or leave with copies to go, went untested", () => {
+  const ok = { dropped: VOLLEY * 2, neverSent: 0 };
+  assert.deepEqual(reportFaults({ ...ok, cut: VOLLEY * 2, held: null }), []);
+  assert.deepEqual(reportFaults({ ...ok, cut: 0, held: VOLLEY * 2 }), []);
+  assert.deepEqual(reportFaults({ ...ok, cut: 1, held: VOLLEY - 1 }), []);
+  assert.match(reportFaults({ ...ok, dropped: 0, cut: VOLLEY, held: 0 })[0], /no first copy/);
+  assert.match(reportFaults({ ...ok, cut: 1, held: 1 })[0], /2 deaths reached .* went untested/);
+  assert.match(reportFaults({ ...ok, cut: null, held: null })[0], /no event deaths line's/);
+  assert.match(reportFaults({ ...ok, neverSent: 1, cut: VOLLEY, held: 0 })[0], /never sent/);
+  assert.equal(reportFaults({ dropped: null, neverSent: null, cut: null, held: null }).length, 2);
 });
 
 test("legacy is the control, then level 3", () => {

@@ -180,6 +180,10 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
   (`SNAPLEGACY_MOTION` 1, `SNAPLEGACY_ANIM` 2, `SNAPLEGACY_EXISTENCE` 3) for an actor. False unless
   deltas are going out; then true for a routed cosmetic at any level, and otherwise only when
   `fua_snap_nolegacy` is at least the class, and never for a player or an actor without a NetID.
+- `ReleaseNetID`: `AActor::Destroy`'s free of a net id, which on the server keeps a dynamic id
+  taken, its occupant gone, while a client is owed copies of its death (`DeathCopiesOwed`), and
+  frees it after the pump in which no client still holds it unleft (`HeldUnleft`), or at the map's
+  end; the kept ids count on the `event deaths` line (B.23).
 - `SuppressesLegacyAnim`, `ForgetCarried`: the animation class's answer for an actor's own frame,
   state, death, corpse, respawn and explosion, except for an actor no capture has carried yet below
   level 3, whose client holds the copy its legacy spawn made and no mirror
@@ -787,7 +791,8 @@ Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this hea
   `NoteMirrorUserWrite` after it.
 - `p_mobj.cpp`: spawns (`NoteCosmeticSpawn`, `NoteSpawnNetID`, `NoteCosmeticNetID`), blood, splatter
   and puffs, routed-cosmetic tests, `ClientEffect`, `MakesSmokeTrails` before `AActor::Tick`'s
-  smoke, and `ForgetCosmetic` and `ForgetCarried` from `AActor::Destroy`; `NoteDetour` at the top of
+  smoke, and `ForgetCosmetic`, `ForgetCarried` and `ReleaseNetID` from `AActor::Destroy`;
+  `NoteDetour` at the top of
   `AActor::SetState` while `g_bSnapDetourWatch` is up.
 - `dthinker.cpp`: the first-tick hooks around a thinker's first `Tick`.
 - `g_shared/a_fastprojectile.cpp`: `FastProjectileEffect` in place of `AFastProjectile::Tick`'s

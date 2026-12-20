@@ -6157,7 +6157,8 @@ void AActor::Destroy ()
 	zx::sticky::Forget( this );
 
 	// [BC/BB] Free it's network ID.
-	g_ActorNetIDList.freeID ( NetID );
+	// [Kaori-Chani] features/net-snapshot: kept a while where a client is owed its death's copies.
+	zx::netsnapshot::ReleaseNetID( NetID );
 
 	NetID = 0;
 

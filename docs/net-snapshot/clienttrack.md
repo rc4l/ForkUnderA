@@ -64,7 +64,10 @@ that never arrived.
    leaving, dated a frame back, so it is sent enters until one from this frame on folds, its
    events and property sets waiting meanwhile, as a leave's do.
 2. **Departures**: leaves for ids gone from the world, and for ids whose enter may have arrived
-   unconfirmed (`maybe`). Ahead of everything, so a dead projectile never lingers.
+   unconfirmed (`maybe`). Ahead of everything, so a dead projectile never lingers, except that a
+   death queued for the id with copies still to go inside its deadline holds the leave
+   (`ComputeLeaveHeld`), since the leave would cut them, and the capture keeps the id taken
+   meanwhile (`ReleaseNetID`).
 3. **Movers**, on a pass capped at `SNAPCL_MOVER_MAX` records, from the capture table by slot `seq`,
    and only while `MoverGate( )` is on: below it a client refuses every record, so none goes,
    while the capture keeps the table current for the gate-on's `ForgetMovers` to re-send.
@@ -172,6 +175,8 @@ The scoring (`computation/interest_compute.h`):
   `SNAPCL_TIER_ANIMREFRESH` for one owing only appearance.
 - `ComputeEventDelivery`: a branch event's copies, spacing and deadline (`SNAPCL_EVENT_DEADLINE`,
   `SNAPCL_EVENT_COPIES`, `SNAPCL_EVENT_TERMINAL_COPIES`, `SNAPCL_EVENT_TERMINAL_SPACING`).
+- `ComputeLeaveHeld`: whether a queued event holds its id's leave, a death with copies still to go
+  inside its deadline (B.23).
 - `ComputeOwnEnterBucket`: the own-missile census's wait buckets.
 - `ComputeBandQuota` (`SnapBandQuota`): a refresh band's quota for one client, cycling its
   population in the band's interval and cut to its ceiling, and whether that client has just
@@ -202,6 +207,11 @@ Report readings, per frame or per window (each feeds a `[snap]` line):
   reset.
 - `EventCutCensus`: the deaths an entity's leave cut, never sent or short of their copies, split by
   whether their state shows a sprite or TNT1 and by class, on the report's `death cuts` line (B.23).
+- `EventLeaveHolds`: the deaths whose copies held their id's leave and the client frames the leaves
+  waited, on the `event deaths` line.
+- `DeathCopiesOwed`, `HeldUnleft`: whether a client holding an id is owed copies of its death, so
+  its leave waits, and whether a client holds an id it hasn't been sent a leave for, which keep and
+  free the id in `ReleaseNetID`.
 - `AcksAhead`: acks ignored for naming a datagram not yet sent, on the datagram delivery line.
 - `RepairStats`, `AckLossStats`, `MaybeStats`, `PresenceStats`: what repair reverted -- frames,
   entities, movers and property slots -- frames resolved and lost, unconfirmed enters, and enters

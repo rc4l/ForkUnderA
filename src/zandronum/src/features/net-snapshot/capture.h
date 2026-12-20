@@ -253,6 +253,9 @@ void NoteScriptStopped(AActor *pActivator);
 void NoteScriptChange(AActor *pActor);
 void ForgetCosmetic(AActor *pActor);     // AActor::Destroy
 void ForgetCarried(const AActor *pActor);	// [Doruk-Aksoy] AActor::Destroy: its id's carried mark goes with it
+// [Kaori-Chani] AActor::Destroy: frees a net id, kept taken while a client is owed its death's
+// copies (B.23).
+void ReleaseNetID(unsigned int netID);
 // A map thing the server spawned, counted for layer 1 (P_SpawnThings).
 void NoteMapThing(AActor *pActor);
 // DLevelScript::DoSpawn, whose Spawn has no spawner, marking the actor after.
