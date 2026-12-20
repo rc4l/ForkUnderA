@@ -142,7 +142,8 @@ bandwidth](design.md#5-interest-management-and-bandwidth)).
 - `SnapPendingFrame`: one datagram in flight, with its `seq`, its frame and the rows it carried
   (`SnapSentEntity`, `SnapSentPSprite`, `SnapSentMover`, `SnapSentProps`).
 - `SnapPendingEvent`: one branch event queued for one client.
-- `SnapChunk`, `SnapViewpoint`: one datagram's slice of the payload, and where the client looks.
+- `SnapChunk`, `SnapViewpoint`: one datagram's slice of the payload, marked when it carries a
+  death's first copy (`fua_snap_debug_deathloss`), and where the client looks.
 - `SnapEmitRec`: one staged record or event, before layout; `s_bounds` and `s_cuts` hold the
   estimated starts and the cut.
 - The census structures: `SnapLocalEmitStats`, `SnapWireCensusOut`, `SnapClientHealth`,

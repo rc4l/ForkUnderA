@@ -3789,8 +3789,7 @@ void SERVERCOMMANDS_SetSectorFloorPlane( ULONG ulSector, ULONG ulPlayerExtra, Se
 
 	// [Kaori-Chani] features/net-snapshot: a write every client is sent folds into a GONE pending
 	// on its plane, so a late GONE cannot undo it.
-	if (( ulPlayerExtra == MAXPLAYERS ) && ( flags == 0 ))
-		zx::netsnapshot::FoldPlaneWrite( ulSector, false );
+	zx::netsnapshot::FoldPlaneWrite( ulSector, false, ulPlayerExtra, flags );
 
 	ServerCommands::SetSectorFloorPlane command;
 	command.SetSector( &sectors[ulSector] );
@@ -3807,8 +3806,7 @@ void SERVERCOMMANDS_SetSectorCeilingPlane( ULONG ulSector, ULONG ulPlayerExtra, 
 
 	// [Kaori-Chani] features/net-snapshot: a write every client is sent folds into a GONE pending
 	// on its plane, so a late GONE cannot undo it.
-	if (( ulPlayerExtra == MAXPLAYERS ) && ( flags == 0 ))
-		zx::netsnapshot::FoldPlaneWrite( ulSector, true );
+	zx::netsnapshot::FoldPlaneWrite( ulSector, true, ulPlayerExtra, flags );
 
 	ServerCommands::SetSectorCeilingPlane command;
 	command.SetSector( &sectors[ulSector] );

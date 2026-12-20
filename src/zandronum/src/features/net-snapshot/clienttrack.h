@@ -210,6 +210,7 @@ struct SnapChunk
 	unsigned int	offset;		// into the payload buffer
 	unsigned int	length;
 	unsigned int	seq;		// its own delivery sequence; see OnAck
+	bool			firstDeath;	// [Kaori-Chani] it carries a death's first copy
 };
 
 namespace zx { namespace netsnapshot {

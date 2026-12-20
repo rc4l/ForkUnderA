@@ -2702,6 +2702,9 @@ QWORD		g_chunkFrames = 0;
 // Link impairment in the protocol, per client, for tests without an emulator.
 CVAR(Int, fua_snap_debug_ackdelay, 0, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)	// frames an ack waits
 CVAR(Int, fua_snap_debug_loss, 0, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)		// percent dropped
+// [Kaori-Chani] Drops every datagram of a client frame carrying a death's first copy, its records
+// lost with it, the reproducer for a lost death whose leave cuts its later copies (B.23).
+CVAR(Bool, fua_snap_debug_deathloss, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
 // Tics to delay DestroyAllSectorMovers after a map reset (0 off), a second
 // reset inside the delay restarting it.
 CVAR(Int, fua_snap_debug_resetsplit, 0, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
@@ -2720,6 +2723,7 @@ struct SnapDelayedAck
 static TArray<SnapDelayedAck> g_delayedAcks[MAXPLAYERS];
 namespace zx { namespace netsnapshot {
 unsigned int g_droppedPackets = 0;
+unsigned int g_deathLossDropped = 0;	// [Kaori-Chani] fua_snap_debug_deathloss's datagrams
 }} // namespace zx::netsnapshot
 
 // Percent of snapshot datagrams held back and sent fua_snap_debug_holdbackgap
@@ -5887,12 +5891,22 @@ static void snap_SendToClients()
 			continue;
 		}
 
+		// [Kaori-Chani] The whole frame, so a death's record in another chunk is lost with it.
+		bool bDeathLoss = false;
+		for (unsigned int c = 0; c < g_chunks.Size(); ++c)
+			bDeathLoss = bDeathLoss || (fua_snap_debug_deathloss && g_chunks[c].firstDeath);
+
 		// One unreliable datagram per chunk, the loss injector rolling for
 		// each, and a dropped one counted as if it left (capture.md).
 		for (unsigned int c = 0; c < g_chunks.Size(); ++c)
 		{
 			const SnapChunk& ch = g_chunks[c];
 			snap_ReleaseHeldDatagrams(i, ch.seq);
+			if (bDeathLoss)
+			{
+				++g_deathLossDropped;
+				continue;
+			}
 			if ((fua_snap_debug_loss > 0) && ((rand() % 100) < fua_snap_debug_loss))
 			{
 				++g_droppedPackets;
@@ -7857,8 +7871,12 @@ static fixed_t * snap_SlotPlaneD(SnapMoverSlot & sl, BYTE plane)
 	}
 }
 
-void zx::netsnapshot::FoldPlaneWrite(unsigned int sector, bool bCeiling)
+void zx::netsnapshot::FoldPlaneWrite(unsigned int sector, bool bCeiling, unsigned int playerExtra,
+	unsigned int flags)
 {
+	// [Kaori-Chani] A write some client isn't sent leaves the GONE as it is.
+	if ((playerExtra != MAXPLAYERS) || (flags != 0))
+		return;
 	if ((MoversOn() == false) || (sector >= (unsigned int)numsectors))
 		return;
 	const BYTE plane = bCeiling ? SNAPMV_PLANE_CEILING : SNAPMV_PLANE_FLOOR;

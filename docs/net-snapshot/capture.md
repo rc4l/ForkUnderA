@@ -51,8 +51,10 @@ In order:
    `SERVER_CheckClientBuffer` launches only when the next command does not fit and would otherwise
    pack it with the traffic after it. `fua_snap_debug_loss` rolls once per datagram, and a dropped
    one is counted as sent, since to the server a drop must look like a datagram that left and never
-   arrived. The header carries the frame, which counts pumps, and the absolute game tic, so a lost
-   frame cannot desync the client's clock.
+   arrived. `fua_snap_debug_deathloss` drops in the same way every datagram of a client frame whose
+   chunk carries a death's first copy (`SnapChunk::firstDeath`), the whole frame so the death's
+   record is lost with it wherever the cut put it. The header carries the frame, which counts
+   pumps, and the absolute game tic, so a lost frame cannot desync the client's clock.
 6. The report: `snap_MaybeReport` builds the window's `[snap]` lines into a queue, and
    `snap_DrainOneLine` prints one of them a pump. Both are `report.cpp`, which this file's counters
    feed through `report.h`, so an edit to a report line cannot move the capture loop's own code.
@@ -627,9 +629,10 @@ Mover capture (see [Movers](design.md#71-movers)):
 - `NewMoverGen`: a fresh generation, never 0, from the one counter every slot draws on.
 - `MoverPolyStats`: polyobject slots reclaimed, entries over the body cap, rotator re-anchors.
 - `FoldPlaneWrite`, `MoverFoldStats`: `SERVERCOMMANDS_SetSectorFloorPlane` and
-  `SERVERCOMMANDS_SetSectorCeilingPlane`, sent to every client, fold the written height into a GONE
-  still pending on that plane (`ComputeWriteFoldsGone`) and bump its `seq`, so every client is sent
-  it again and a late GONE cannot undo the write, counted on the `[snap] movers` line (B.43,
+  `SERVERCOMMANDS_SetSectorCeilingPlane` pass it their player and flags, and a write sent to every
+  client (`MAXPLAYERS`, no flags) folds its height into a GONE still pending on that plane
+  (`ComputeWriteFoldsGone`) and bumps its `seq`, so every client is sent it again and a late GONE
+  cannot undo the write, counted on the `[snap] movers` line (B.43,
   [Appendix B9](design.md#b9-a-doors-open-that-a-gone-already-in-flight-closes-for-a-datagram)).
 - `MoversOn`, `MoverGate`, `MoverServerStops`, `ServerMoverGateStats`: the capture's gate, the
   legacy mover gate latched once a pump, the call in each stopped legacy mover command, and what it
@@ -684,7 +687,8 @@ offset per plane. `fua_csnap_planetrace` is keyed on the index too, since a cont
 differs from those of the sectors it drives, and prints a signed delta per write with no threshold.
 
 Reproducers: `fua_snap_debug_ackdelay` holds each client's acks N frames, `fua_snap_debug_loss`
-drops N% of snapshot datagrams, `fua_snap_debug_holdback` holds N% of them back and sends each
+drops N% of snapshot datagrams, `fua_snap_debug_deathloss` drops each client frame carrying a
+death's first copy (B.23), `fua_snap_debug_holdback` holds N% of them back and sends each
 `fua_snap_debug_holdbackgap` datagrams later (1 to 64; 12 by default, past the reorder window and
 inside the ack history, a datagram arriving after it was declared lost; past 32, beyond the
 history), and `fua_snap_debug_resetsplit` delays a reset's `DestroyAllSectorMovers` by N tics.

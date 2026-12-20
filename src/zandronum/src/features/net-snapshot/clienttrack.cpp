@@ -1683,6 +1683,7 @@ struct SnapEmitRec
 	bool			census;		// drain records only; the prefix is not tiered
 	BYTE			bytes[SNAP_MAX_EMIT_BYTES];
 	unsigned int	wideAt;		// [Kaori-Chani] past `bytes`, a props set's in g_prefixWide
+	bool			firstDeath;	// [Kaori-Chani] a death's first copy, which marks its chunk
 	// The census needs the record's final payload offset to know which chunk
 	// it landed in, so that is taken at layout too.
 	unsigned int	censusTier;
@@ -1760,6 +1761,7 @@ static SnapEmitRec & snapcl_PushPrefix(const BYTE * p, unsigned int n,
 	er.censusTier = 0;
 	er.censusMask = 0;
 	er.wideAt = 0;
+	er.firstDeath = false;
 	if (n > SNAP_MAX_EMIT_BYTES)
 	{
 		er.wideAt = g_prefixWide.Reserve(n);
@@ -2149,7 +2151,7 @@ static unsigned int snapcl_WriteEvents(SnapClientState& cl,
 			break;
 		}
 
-		snapcl_PushPrefix(rec, n, ev.id, SNAPEMIT_NOROW);
+		snapcl_PushPrefix(rec, n, ev.id, SNAPEMIT_NOROW).firstDeath = bTerminal && (ev.sends == 0);
 		NoteCosmeticRecord(ev.id, n + SNAP_REC_IDBYTES_RAW);
 		spent += n;
 		ev.sentFrame = frame;
@@ -3243,6 +3245,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				er.id = cur.id;
 				er.kind = SNAPEMIT_ENTITY;
 				er.len = (WORD)n;
+				er.firstDeath = false;
 				er.census = true;
 				er.censusTier = t;
 				er.censusMask = mask;
@@ -3419,6 +3422,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 		SnapChunk ch;
 		ch.offset = out.Size();
 		ch.seq = pf.seq;
+		ch.firstDeath = false;
 
 		// The id base restarts here alone, so a chunk decodes on its own.
 		SnapIdCursor ids;
@@ -3436,6 +3440,8 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				? &g_prefixWide[er.wideAt] : er.bytes;
 			for (unsigned int b = 0; b < er.len; ++b)
 				out.Push(pBytes[b]);
+			if (er.firstDeath)
+				ch.firstDeath = true;
 			if (er.kind == SNAPEMIT_ENTITY)
 			{
 				er.sent.offset = recOffset;
