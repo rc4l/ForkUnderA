@@ -6041,7 +6041,8 @@ void P_AimCamera(AActor *t1, fixed_t &CameraX, fixed_t &CameraY, fixed_t &Camera
 	vy = FixedMul(finecosine[pitch], finesine[angle]);
 	vz = finesine[pitch];
 
-	sz = t1->z - t1->floorclip + t1->height + FLOAT2FIXED(clamp<float>(chase_height, -1000.f, 1000.f));	// [rc4l] uzdoom@e0667544d
+	// [MGOOOOOO] features/reverse-gravity: over its top, or under a reversed one's, its feet's side being its top.
+	sz = zx::reversegravity::AttackZ(t1, t1->height + FLOAT2FIXED(clamp<float>(chase_height, -1000.f, 1000.f)));	// [rc4l] uzdoom@e0667544d
 
 	if (Trace(t1->x, t1->y, sz, t1->Sector,
 		vx, vy, vz, distance, 0, 0, NULL, trace) &&

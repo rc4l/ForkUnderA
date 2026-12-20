@@ -1216,6 +1216,7 @@ void TakeActor(AActor &live, ActorRecord &out)
 	out.spriteAngle = FLOAT2ANGLE(ext.SpriteAngle);
 	out.spriteRotation = FLOAT2ANGLE(ext.SpriteRotation);
 	out.halfTurned = zx::reversegravity::HalfTurned(&live);
+	out.reversed = zx::reversegravity::Reversed(&live);
 	// [Doruk-Aksoy] features/decorate-uzdoom/spritelook: where an interpolating sprite starts this tic, read only when kept this tic, a player's scale and a sticky view's alpha never blended.
 	const zx::decorateuzdoom::ShownStarts starts = zx::decorateuzdoom::ShownStartsOf(live,
 		out.shownScaleX, out.shownScaleY, out.alpha);

@@ -27,6 +27,7 @@
 #include "network.h"
 #include "r_state.h"
 #include "r_utility.h"   // R_ResetViewInterpolation: snap the view after a camera move
+#include "s_sound.h"   // [MGOOOOOO] S_ListenerUpsideDown
 #include "m_random.h"
 #include "zstring.h"
 #include "m_cheat.h"
@@ -488,7 +489,10 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		body += ",\"yaw\":" + std::to_string( (double)viewangle * ( 360.0 / 4294967296.0 ));
 		body += ",\"pitch\":" + std::to_string( (double)viewpitch * ( 360.0 / 4294967296.0 ));
 		// [Doruk-Aksoy] And the roll the camera and its view roll turn it by, before quakes.
-		body += ",\"roll\":" + std::to_string( (double)viewroll * ( 360.0 / 4294967296.0 )) + "}";
+		body += ",\"roll\":" + std::to_string( (double)viewroll * ( 360.0 / 4294967296.0 ));
+		// [MGOOOOOO] Where the view stands across the map, its z being player.camera's viewz, and whether the listener hears upside down (features/reverse-gravity).
+		body += ",\"viewx\":" + std::to_string( FIXED2DBL( viewx )) + ",\"viewy\":" + std::to_string( FIXED2DBL( viewy ));
+		body += std::string( ",\"listenerUpsideDown\":" ) + ( S_ListenerUpsideDown( ) ? "true" : "false" ) + "}";
 		SendOk( id, body );
 	}
 	else if ( cmd == "sim.hash" )
@@ -1108,8 +1112,9 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 	{
 		// Synthetic analog stick: hold named axes at float values in [-1,1]. Any subset may be given;
 		// unspecified axes keep their held value. {"clear":true} releases the override entirely.
-		long clear = 0;
-		GetInt( args, "clear", clear );
+		// [MGOOOOOO] GetBool, which reads the {"clear":true} every caller sends; GetInt read digits alone, so the stick was never let go.
+		bool clear = false;
+		GetBool( args, "clear", clear );
 		if ( clear )
 		{
 			g_axisActive = false;

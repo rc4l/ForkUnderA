@@ -6,12 +6,39 @@
 
 #include "features/reverse-gravity/computation/reversegravity_compute.h"
 #include "features/quake-movement/quakemove.h"
+#include "c_cvars.h"
 #include "d_player.h"
+#include "i_system.h"
 #include "p_local.h"
 #include "p_terrain.h"
 #include "r_defs.h"
 
+// [MGOOOOOO] The player's choice of an upside-down view, with turning, looking and strafing turned to match, while reversed.
+CVAR(Bool, cl_fua_reversegravityview, true, CVAR_ARCHIVE)
+
 namespace zx { namespace reversegravity {
+
+bool ViewTurned(bool reversed)
+{
+	return ComputeViewTurned(reversed, cl_fua_reversegravityview);
+}
+
+angle_t FlipRoll(unsigned int cameraId, bool freshView, bool reversed)
+{
+	// [MGOOOOOO] Only the main thread's frame setup eases it, so plain statics hold it.
+	static bool s_started = false;
+	static unsigned int s_camera = 0;
+	static unsigned int s_lastMs = 0;
+	static double s_roll = 0.0;
+	const bool turned = ViewTurned(reversed);
+	const unsigned int now = I_MSTime();
+	const bool snap = !s_started || freshView || cameraId != s_camera;
+	s_roll = ComputeFlipRollStep(s_roll, turned, snap ? kFlipRollMs : (double)(now - s_lastMs));
+	s_started = true;
+	s_camera = cameraId;
+	s_lastMs = now;
+	return (angle_t)(int64_t)(s_roll / 360.0 * 4294967296.0);
+}
 
 bool FlaggedActs(const AActor *mo)
 {

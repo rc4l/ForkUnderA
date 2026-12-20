@@ -73,6 +73,7 @@ struct SoundListener
 	FVector3 position;
 	FVector3 velocity;
 	float angle;
+	bool upsideDown;	// [MGOOOOOO] its view turned over (features/reverse-gravity), so its right is the world's left
 	bool underwater;
 	bool valid;
 	ReverbContainer *Environment;

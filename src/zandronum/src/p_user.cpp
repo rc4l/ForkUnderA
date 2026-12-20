@@ -4180,10 +4180,14 @@ void P_PlayerThink (player_t *player)
 					{
 						fixed_t oldpitch = player->mo->pitch;
 						player->mo->pitch -= look;
+						// [BB] Zandronum handles pitch differently.
+						const fixed_t upLimit = - ( ( NETWORK_GetState( ) != NETSTATE_SERVER ) ? Renderer->GetMaxViewPitch(false) : 32 ) * ANGLE_1;
+						const fixed_t downLimit = ( ( NETWORK_GetState( ) != NETSTATE_SERVER ) ? Renderer->GetMaxViewPitch(true) : 56 ) * ANGLE_1;
+						// [MGOOOOOO] features/reverse-gravity: a reversed body's limits turn over, its own down keeping the down limit.
+						const zx::reversegravity::PitchRange limits = zx::reversegravity::ComputePitchRange (zx::reversegravity::Reversed (player->mo), upLimit.Raw(), downLimit.Raw());
 						if (look > 0)
 						{ // look up
-							// [BB] Zandronum handles pitch differently.
-							const fixed_t pitchLimit = - ( ( NETWORK_GetState( ) != NETSTATE_SERVER ) ? Renderer->GetMaxViewPitch(false) : 32 ) * ANGLE_1;
+							const fixed_t pitchLimit = fixed_t::FromRaw(limits.least);
 							player->mo->pitch = MAX(player->mo->pitch, pitchLimit );
 							if (player->mo->pitch > oldpitch)
 							{
@@ -4192,8 +4196,7 @@ void P_PlayerThink (player_t *player)
 						}
 						else
 						{ // look down
-							// [BB] Zandronum handles pitch differently.
-							const fixed_t pitchLimit = ( ( NETWORK_GetState( ) != NETSTATE_SERVER ) ? Renderer->GetMaxViewPitch(true) : 56 ) * ANGLE_1;
+							const fixed_t pitchLimit = fixed_t::FromRaw(limits.most);
 							player->mo->pitch = MIN(player->mo->pitch, pitchLimit );
 							if (player->mo->pitch < oldpitch)
 							{

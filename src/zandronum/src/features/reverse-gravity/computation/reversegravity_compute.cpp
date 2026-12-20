@@ -232,4 +232,23 @@ SpawnFrame ComputeSpawnItemExFrame(bool reversed, const SpawnFrame &in, bool abs
 	return out;
 }
 
+bool ComputeViewTurned(bool reversed, bool viewSetting)
+{
+	return reversed && viewSetting;
+}
+
+double ComputeFlipRollStep(double rollDeg, bool turned, double elapsedMs)
+{
+	const double target = turned ? 180.0 : 0.0;
+	const double step = 180.0 * (elapsedMs > 0.0 ? elapsedMs : 0.0) / kFlipRollMs;
+	if (rollDeg < target) return rollDeg + step < target ? rollDeg + step : target;
+	return rollDeg - step > target ? rollDeg - step : target;
+}
+
+PitchRange ComputePitchRange(bool reversed, int64_t least, int64_t most)
+{
+	if (reversed) return PitchRange{ -most, -least };
+	return PitchRange{ least, most };
+}
+
 }} // namespace zx::reversegravity

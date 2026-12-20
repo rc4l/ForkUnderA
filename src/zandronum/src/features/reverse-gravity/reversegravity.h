@@ -112,6 +112,12 @@ bool OnSpringPad(bool reversed, const AActor *mo);
 // [MGOOOOOO] A morph's new body takes the old one's gravity, placed with its top where the old top was when reversed.
 void CarryOver(const AActor *from, AActor *to);
 
+// [MGOOOOOO] ComputeViewTurned with the player's cl_fua_reversegravityview.
+bool ViewTurned(bool reversed);
+
+// [MGOOOOOO] The roll a camera's view takes this frame, eased while ViewTurned changes and snapped for a new camera or a fresh view.
+angle_t FlipRoll(unsigned int cameraId, bool freshView, bool reversed);
+
 }} // namespace zx::reversegravity
 
 #endif // ZX_REVERSEGRAVITY_H

@@ -6876,7 +6876,10 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetPitch)
 
 	// [Doruk-Aksoy] uzdoom@eaba63e13b: a player's pitch within its limits, another's under SPF_FORCECLAMP within 89 degrees of level (ClampPitch).
 	const int limit = (int)FLOAT2ANGLE(89.);
-	pitch = ComputeSetPitchClamp(pitch, ref->player != NULL, flags, ref->player != NULL ? ref->player->MinPitch : -limit, ref->player != NULL ? ref->player->MaxPitch : limit);
+	// [MGOOOOOO] features/reverse-gravity: a reversed player's limits turn over, its own down keeping the down limit.
+	const zx::reversegravity::PitchRange limits = zx::reversegravity::ComputePitchRange(zx::reversegravity::Reversed(ref),
+		ref->player != NULL ? ref->player->MinPitch : -limit, ref->player != NULL ? ref->player->MaxPitch : limit);
+	pitch = ComputeSetPitchClamp(pitch, ref->player != NULL, flags, (int)limits.least, (int)limits.most);
 	ref->SetPitch(pitch, !!(flags & kSpfInterpolate));
 	zx::decorateuzdoom::KeepExactWrite(ref, zx::decorateblocks::kNativeFieldPitch, degrees);
 }

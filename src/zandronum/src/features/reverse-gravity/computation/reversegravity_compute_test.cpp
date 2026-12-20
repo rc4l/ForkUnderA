@@ -399,6 +399,33 @@ TEST(ComputeSpawnItemExFrame, TurnsWhatIsGivenInItsFrame)
 	EXPECT_EQ(abs.turn, 0x10000000u);
 }
 
+TEST(ComputeViewTurned, ReversedWithTheSettingOn)
+{
+	EXPECT_TRUE(ComputeViewTurned(true, true));
+	EXPECT_FALSE(ComputeViewTurned(true, false));
+	EXPECT_FALSE(ComputeViewTurned(false, true));
+}
+
+TEST(ComputeFlipRollStep, EasesHalfATurnOverTenTics)
+{
+	EXPECT_DOUBLE_EQ(ComputeFlipRollStep(0.0, true, kFlipRollMs / 2.0), 90.0);
+	EXPECT_DOUBLE_EQ(ComputeFlipRollStep(90.0, true, kFlipRollMs), 180.0);   // [MGOOOOOO] stops at the half turn
+	EXPECT_DOUBLE_EQ(ComputeFlipRollStep(180.0, false, kFlipRollMs / 4.0), 135.0);
+	EXPECT_DOUBLE_EQ(ComputeFlipRollStep(45.0, false, kFlipRollMs), 0.0);   // [MGOOOOOO] and at level
+	EXPECT_DOUBLE_EQ(ComputeFlipRollStep(60.0, true, -5.0), 60.0);          // [MGOOOOOO] time running back moves nothing
+	EXPECT_DOUBLE_EQ(ComputeFlipRollStep(180.0, true, 10.0), 180.0);
+}
+
+TEST(ComputePitchRange, TurnedOverReversed)
+{
+	const PitchRange up = ComputePitchRange(false, -32, 56);
+	EXPECT_EQ(up.least, -32);
+	EXPECT_EQ(up.most, 56);
+	const PitchRange rev = ComputePitchRange(true, -32, 56);
+	EXPECT_EQ(rev.least, -56);
+	EXPECT_EQ(rev.most, 32);
+}
+
 } // namespace
 
 TEST(ComputeOpeningSide, HigherUnlessASlopeMeetsWithinTheFudge)

@@ -140,6 +140,7 @@ ZX_ACTOR_DERIVED(bool, spriteAngleLock)      // [Doruk-Aksoy] +SPRITEANGLE (uzdo
 ZX_ACTOR_DERIVED(unsigned int, spriteAngle)  // [Doruk-Aksoy] its SpriteAngle and SpriteRotation as BAM, from the cold fields
 ZX_ACTOR_DERIVED(unsigned int, spriteRotation)
 ZX_ACTOR_DERIVED(bool, halfTurned)           // [MGOOOOOO] drawn turned over from its top, a reversed actor without +REVERSEGRAVITYKEEPSPRITE (features/reverse-gravity)
+ZX_ACTOR_DERIVED(bool, reversed)             // [MGOOOOOO] its gravity turned over, which turns its view over and its player's turning with it (features/reverse-gravity)
 ZX_ACTOR_DERIVED(fixed_t, prevPitch)         // [Doruk-Aksoy] its pitch, scale and alpha at the tic's start (uzdoom@a59a9e7420, 7d1f2df404), its current ones unless a flag interpolates them
 ZX_ACTOR_DERIVED(fixed_t, prevScaleX)
 ZX_ACTOR_DERIVED(fixed_t, prevScaleY)

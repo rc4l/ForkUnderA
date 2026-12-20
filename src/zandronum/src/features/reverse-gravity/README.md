@@ -44,12 +44,18 @@ movement it has on floors, mirrored top to bottom, and is drawn turned over, han
   terms (`A_ChangeVelocity`, `A_Warp`, ACS, explosion thrust) is left alone, and the built-in Heretic, Hexen and
   Strife weapons mirror only the height. Sight leaves from its eye (`SightZ`), a quarter of its height above the
   bottom of its box.
+- **The view and controls.** While the camera is a reversed body and its player keeps `cl_fua_reversegravityview` on
+  (`ComputeViewTurned`), the frame rolls half a turn, eased over ten tics (`ComputeFlipRollStep`, `FlipRoll`) and
+  snapped for a new camera or view. The console player's turning, looking and strafing are negated where they are
+  taken, so the ticcmd carries world moves: the server, prediction and demos run unchanged. The pitch limits turn
+  over (`ComputePitchRange`), the listener hears with its head down, and the chase camera starts under the body. The
+  game copy's `reversed` answers for the frame, and for turning beside a running tic.
 
 ## Files
 
 - `computation/reversegravity_compute.{h,cpp}`: the pure rules, 100% covered by `reversegravity_compute_test.cpp`.
 - `reversegravity.{h,cpp}`: `Reversed` and `HalfTurned`, the fixed-point wrappers over the helpers, the flag-change
-  hook, the ground's terrain, the ground's spring pad, and a morph's carry-over.
+  hook, the ground's terrain, the ground's spring pad, a morph's carry-over, and the view setting and its roll.
 
 ## In-engine hooks
 
@@ -81,13 +87,20 @@ movement it has on floors, mirrored top to bottom, and is drawn turned over, han
 - `features/decorate-uzdoom/footsteps.cpp`: `MAKEFOOTSTEPS` steps on the ceiling's flat, with no splash.
 - `features/gamecopy/fields.h`, `gamecopy.cpp`: `halfTurned`; `features/sprites/spritebuild.cpp`: the half-turned
   sprite; `features/sprites/modelbuild.cpp` and `computation/modelpose_compute.{h,cpp}`: the half-turned model.
+- `g_game.cpp`: `G_AddViewAngle`, `G_AddViewPitch` and `G_BuildTiccmd`'s side move, through `G_TurnPlayerNow`'s
+  `turned`; `r_utility.cpp`: `FlipRoll` after `R_InterpolateView`, the local view's pitch limits, the free chase
+  camera's height.
+- `s_sound.cpp`, `sound/i_soundinternal.h` (`SoundListener::upsideDown`) and `features/openal-sound/oalsound.cpp`
+  (the listener's up vector); `p_map.cpp`: `P_AimCamera`; `p_user.cpp`: `P_PlayerThink`'s look limits;
+  `thingdef/thingdef_codeptr.cpp`: `A_SetPitch`'s limits; `features/aimassist/aimassist.cpp`: its eye.
+- `features/gamecopy/fields.h`, `gamecopy.cpp`: `reversed`; `wadsrc/static/menudef.txt`: FUA Options' entry.
+- `mcp_rpc.cpp`: `view.angle` reports `viewx`, `viewy` and `listenerUpsideDown` (`S_ListenerUpsideDown`) for the tests.
 - `CMakeLists.txt`: `reversegravity.cpp`.
 
 ## Known limits
 
 - Players with Doom movement only (see the gate).
-- The view stays upright, and a client's prediction of its own reversed player is not mirrored yet, so it can jitter
-  in a netgame. Aim assist, a dev tool, still aims from the upright eye.
+- A client's prediction of its own reversed player is not mirrored yet, so it can jitter in a netgame.
 - MBF21's `A_WeaponBulletAttack` keeps its random spread unswapped; it is symmetric, so nothing shows.
 - A player's stretched step reach shifts its z downward while `P_CheckPosition` runs, so pickups it touches there see
   it shifted, as the upright stretch shows them a taller box.
@@ -124,3 +137,9 @@ movement it has on floors, mirrored top to bottom, and is drawn turned over, han
   Each actor must mirror its upright twin: its box's z, its vertical speed, and, for what leaves the half-turned body,
   its y, side speed and angle. ACS `CheckSight` must see a watcher past a ledge both ways. It fails on an engine without
   these hooks (no sight from the ceiling, missiles dead in the ceiling, puffs elsewhere).
+- `fuactl scenarios reversegravityview`: a room and the same room turned half over about a line along it (MAP01,
+  MAP02), walls and flats in flat colours. Reversed on the turned room's ceiling with the setting on, the player's
+  frame must match the upright frame (a mean block difference of 0.00 measured, ceiling 1) and differ with it off; the
+  roll must read 180, ease back in when turned on, and 0 off; the listener must hear upside down only while turned.
+  A look left and down, a strafe, the chase camera and the old freelook limits (32 up, 56 down) must each mirror the
+  upright room's.

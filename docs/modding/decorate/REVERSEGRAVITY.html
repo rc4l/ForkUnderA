@@ -60,6 +60,13 @@ the rest) look from where its eyes now are, near the bottom of its body.</li>
 ACS's position functions and explosions' push.</li>
 <li>The built-in Heretic, Hexen and Strife weapons mirror their heights only.</li>
 </ul>
+<h2 id="the-players-view">The player's view</h2>
+<p>A flipped player sees the world upside down, the way it hangs, unless they turn off <strong>Upside-down view on
+ceilings</strong> in FUA Options (<code>cl_fua_reversegravityview</code>). The view turns over smoothly when the
+gravity flips. While it is upside down, turning, looking and strafing follow the screen, so moving the mouse right
+still turns the view right. Sounds swap sides with the view, and the chase camera hangs below the player.</p>
+<p>The setting belongs to each player and changes nothing for anyone else: the server, demos and other players see the
+same movement either way.</p>
 <h2 id="notes">Notes</h2>
 <ul>
 <li><strong>Players only, for now.</strong> The flag can be set on any actor but changes only player pawns that use
@@ -74,8 +81,9 @@ bounces everyone else off its floor.</li>
 but still counts as in the sector for secrets.</li>
 <li><strong>Morphing</strong> carries the flip over to the new body and back, keeping its top where it was.</li>
 <li><strong>Savegames</strong> keep it.</li>
-<li><strong>Not finished yet:</strong> the player's view stays upright, and in a netgame a client's prediction of its
-own flipped player can jitter.</li>
+<li><strong>Looking limits</strong> turn over with the player, so a flipped player can look as far toward its feet as
+an upright one.</li>
+<li><strong>Not finished yet:</strong> in a netgame, a client's prediction of its own flipped player can jitter.</li>
 </ul>
 <h2 id="examples">Examples</h2>
 <p>A pickup that turns the player's gravity over, and back on the next one:</p>
@@ -106,7 +114,7 @@ own flipped player can jitter.</li>
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="../decorate/A_fua_Unstick.html"><span>Previous</span>A_fua_Unstick</a><a class="pn next" href="../decorate/REVERSEGRAVITYKEEPSPRITE.html"><span>Next</span>REVERSEGRAVITYKEEPSPRITE</a></nav>
     <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/decorate/REVERSEGRAVITY.html">Page source</a></footer>
   </main>
-  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l2"><a href="#shots-and-spawns">Shots and spawns</a></li><li class="l2"><a href="#notes">Notes</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#see-also">See also</a></li></ul></nav></aside>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l2"><a href="#shots-and-spawns">Shots and spawns</a></li><li class="l2"><a href="#the-players-view">The player's view</a></li><li class="l2"><a href="#notes">Notes</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#see-also">See also</a></li></ul></nav></aside>
 </div>
 <script src="../assets/search.js"></script>
 <script src="../assets/app.js"></script>

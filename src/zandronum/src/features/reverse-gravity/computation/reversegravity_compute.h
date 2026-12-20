@@ -166,6 +166,24 @@ struct SpawnFrame
 // [MGOOOOOO] That frame as the world reads it from a half-turned caller: its side offset, side speed and turn turned over unless given absolute, its vertical speed always.
 SpawnFrame ComputeSpawnItemExFrame(bool reversed, const SpawnFrame &in, bool absoluteAngle, bool absolutePosition, bool absoluteVelocity);
 
+// [MGOOOOOO] Whether a view turns over, and its player's turning, looking and strafing with it: a reversed body whose player keeps the upside-down view on.
+bool ComputeViewTurned(bool reversed, bool viewSetting);
+
+// [MGOOOOOO] How long a view takes to turn over or back, in milliseconds: ten tics.
+constexpr double kFlipRollMs = 10.0 * 1000.0 / 35.0;
+
+// [MGOOOOOO] A view's turning-over roll in degrees after elapsedMs more, eased toward half a turn when turned or back to level, a half turn every kFlipRollMs.
+double ComputeFlipRollStep(double rollDeg, bool turned, double elapsedMs);
+
+// [MGOOOOOO] The least and most pitch a player may look to, as BAM read signed.
+struct PitchRange
+{
+	int64_t least, most;
+};
+
+// [MGOOOOOO] A player's pitch range as the world reads it, turned over when reversed so its body's down keeps the down limit.
+PitchRange ComputePitchRange(bool reversed, int64_t least, int64_t most);
+
 }} // namespace zx::reversegravity
 
 #endif // ZX_REVERSEGRAVITY_COMPUTE_H
