@@ -162,6 +162,7 @@
 #include "features/net-client/netclient.h"   // [rc4l] the packets applied, for the render copy
 #include "features/net-client/computation/parseclock_compute.h"   // [Doruk-Aksoy] ComputePongTime
 #include "features/net-client/rejoin.h"   // [rc4l] a player the map command sent back comes back playing
+#include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] Reversed, the reverse gravity gate
 #include "features/net-webrtc/zx_webrtc.h"   // [rc4l] a browser's connection to the server it left is closed
 #include "features/net-client/computation/packetheader_compute.h"   // [rc4l] a stray packet dropped, not stored
 #include "features/net-client/computation/movedrain_compute.h"   // [rc4l] the move buffers' drain
@@ -6193,8 +6194,12 @@ void ServerCommands::SetThingFlags::Execute()
 		break;
 	// [Doruk-Aksoy] ZandroX's own flags (see actor.h FUAF_*).
 	case FLAGSET_FUAFLAGS:
-
-		actor->fua_flags = flags;
+		{
+			const DWORD oldFuaFlags = actor->fua_flags;
+			actor->fua_flags = flags;
+			// [MGOOOOOO] features/reverse-gravity: a turn of its gravity drops what it stood on, as on the server.
+			zx::reversegravity::FuaFlagsChanged( actor, oldFuaFlags );
+		}
 		break;
 	// [Doruk-Aksoy] Render and bounce flags a server state changed; a player body keeps its own RF_INVISIBLE, which the client sets.
 	case FLAGSET_RENDERFLAGS:

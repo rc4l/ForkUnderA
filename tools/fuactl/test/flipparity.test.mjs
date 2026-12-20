@@ -1,18 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ACTORS, COLOURS, buildFlipPk3, colourOf, spriteSpans, quarters, readSprites, judgeFlips } from "../uzdoom/flipparity.mjs";
-
-// [Doruk-Aksoy] A w by h image of grey with each box [x0, y0, x1, y1, [tl, tr, bl, br]] filled by quarter.
-function image(w, h, boxes) {
-  const data = Buffer.alloc(w * h * 4, 128);
-  for (const [x0, y0, x1, y1, q] of boxes)
-    for (let y = y0; y < y1; y++)
-      for (let x = x0; x < x1; x++) {
-        const c = COLOURS[q[(y < (y0 + y1) / 2 ? 0 : 2) + (x < (x0 + x1) / 2 ? 0 : 1)]];
-        data.set([...c, 255], (y * w + x) * 4);
-      }
-  return { w, h, data, channels: 4 };
-}
+import { ACTORS, buildFlipPk3, colourOf, spriteSpans, quarters, readSprites, judgeFlips } from "../uzdoom/flipparity.mjs";
+import { image } from "./quarterimage.mjs";
 
 test("colourOf names a picture colour and leaves the grey room out", () => {
   assert.equal(colourOf([250, 10, 5]), "R");

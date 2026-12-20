@@ -1,0 +1,103 @@
+# Reverse gravity
+
+`+REVERSEGRAVITY` turns an actor's gravity upside down: it falls up, lands on the ceiling and walks on it with the
+movement it has on floors, mirrored top to bottom, and is drawn turned over, hanging from its top.
+`+REVERSEGRAVITYKEEPSPRITE` keeps the mod's own frames instead of the half-turn. DECORATE's `A_ChangeFlag` and ACS's
+`SetActorFlag` turn it on and off; nothing else is new for modders.
+
+- **One gate.** `Reversed(mo)` is the flag on a player pawn that uses Doom movement and is not spectating
+  (`ComputeReversed`). Monsters, items, missiles and Quake movement ignore the flag for now; later work loosens only
+  this gate.
+- **The mirror rule.** For a reversed actor its ground is its ceiling (it rests at `ceilingz - height`), its head
+  plane is the floor, it falls upward, and every height measured up from its feet (eye, step, smooth step, fake
+  floor triggers) is measured down from its top. The engine hooks choose the plane and the sign; the arithmetic is
+  the `Compute*` helpers', often by working in **ground space**, where z is negated so a reversed actor's ground is
+  the higher plane, as a floor is. A ceiling plane's ground-space height is its real `ZatPoint` negated
+  (`ComputeGroundZ`), not a turned-over plane's, which can round a raw unit apart.
+- **Gravity and landing.** `P_ZMovement` applies gravity until the top meets the ceiling (`ComputeGravityVelZ`, the
+  doubled first tic off a ledge taken from the old ceiling, which `AActor::Tick` now passes beside the old floor).
+  Meeting the ceiling is the landing (`P_LandOnGround`, shared with the floor's: the squat, `*land`, jump tics,
+  `+SMASHABLE`, `Crash`, the ceiling plane's spring pad, no splash), meeting the floor is a head bump. A
+  `SpringPadZone` marks its sector's ceiling as well as its floor, and only a reversed player reads the ceiling's.
+- **Grip.** On a ceiling, friction comes only from the ceiling's TERRAIN friction, or a solid 3D floor's
+  underside's, each asked of its sector (`P_TakeCeilingFriction`); a sector's `Sector_SetFriction` stays on its floor.
+  Footsteps and landings take the ground's terrain from `P_GetThingPlaneType`, `P_GetThingFloorType` made to read
+  either plane.
+- **Standing under actors.** `P_TestMobjZ` counts a box touching a thing with the face it stands against as on it
+  and one touching it with its head as clear (`ComputeClearOfThing`), so a reversed player under a thing's underside
+  stands there each tic instead of passing it every other tic.
+- **Slopes.** `P_CheckSlopeWalk` runs in ground space, the plane it glues to returned as the real plane.
+  `P_LineOpening`'s [RH] fudge, which lets an actor crossing from a slope onto a plane it nearly meets stand on its own
+  side's, is `ComputeOpeningSide`, and a reversed actor takes it on ceilings: without it, leaving a ceiling slope hung
+  it a hair off the flat ceiling for a tic, a tic with no friction.
+- **Floor hazards need the floor.** A reversed player on its ceiling takes no floor damage and falls into no death
+  pit, but still finds the sector's secret (`ComputeSpecialReach`).
+- **The sprite.** The game copy carries `halfTurned` (`ComputeHalfTurned`): the sprite's frame is picked from the
+  other side (`ComputeHalfTurnViewAngle`), turned half a turn, hung from the actor's top (`ComputeHalfTurnEdges`),
+  clipped against its ceiling in ground space (`ComputeGroundEdges`), and its shadow falls on the ceiling. A model
+  or voxel rolls half a turn about its facing at mid-height (`ModelPose::halfTurn`).
+
+## Files
+
+- `computation/reversegravity_compute.{h,cpp}`: the pure rules, 100% covered by `reversegravity_compute_test.cpp`.
+- `reversegravity.{h,cpp}`: `Reversed` and `HalfTurned`, the fixed-point wrappers over the helpers, the flag-change
+  hook, the ground's terrain, the ground's spring pad, and a morph's carry-over.
+
+## In-engine hooks
+
+- `actor.h`: `FUAF_REVERSEGRAVITY` (`0x00800000`) and `FUAF_REVERSEGRAVITYKEEPSPRITE` (`0x01000000`);
+  `thingdef/thingdef_data.cpp`: their DECORATE names; `tools/data/flag-bits-snapshot.txt`: the new bits.
+- `features/actor-flags/actorflags.cpp` (`A_ChangeFlag`, `SetActorFlag`) and `cl_main.cpp` (`FLAGSET_FUAFLAGS`):
+  `FuaFlagsChanged`, which lets go of what the actor stood on.
+- `p_mobj.cpp`: `P_ZMovement` (gravity, water sink, fly bob and friction, the head bump, the ceiling landing through
+  `P_LandOnGround`, the smooth step), `AActor::Tick` (the old ceiling, the airborne gate, standing under an actor),
+  `P_XYMovement` and `P_OldXYMovement` (the airborne test), `PlayerLandedOnThing`, `P_CheckFakeFloorTriggers`,
+  `AdjustFloorClip`, and `P_GetThingPlaneType` (`p_local.h`), which `P_GetThingFloorType` now calls for the floor.
+- `p_map.cpp`: `P_GetFriction`, `PIT_CheckThing`'s pickup reach, `P_CheckPosition` (the step reach downward and its
+  blockers), `P_TestMobjZ`, `P_FakeZMovement`, `P_TryMove`, `P_OldTryMove`, both slide traversals,
+  `P_NoWayTraverse`, `P_CheckSlopeWalk`.
+- `p_maputl.cpp`: `P_LineOpening`'s fudge on a reversed actor's ceilings.
+- `p_user.cpp`: `APlayerPawn::Tick` and `P_CrouchMove` (the crouch keeps the top), `CalcJumpVelz`, `P_CalcHeight`,
+  `P_PlayerJump`, `P_MovePlayer` and `P_DeathThink`'s `onground`, `P_FallingDamage` (the ceiling sector's
+  `SECF_NOFALLINGDAMAGE`), the uncrouch's head room, swimming and flying, the falling scream, the death splat.
+- `p_spec.cpp`: `P_ActorInSpecialSector`; `p_teleport.cpp`: arriving on the destination's ceiling, and line
+  teleports keeping the gap to it; `g_shared/a_morph.cpp`: `CarryOver` both ways; `g_shared/a_springpad.cpp`: the
+  zone's ceiling flag.
+- `features/decorate-uzdoom/footsteps.cpp`: `MAKEFOOTSTEPS` steps on the ceiling's flat, with no splash.
+- `features/gamecopy/fields.h`, `gamecopy.cpp`: `halfTurned`; `features/sprites/spritebuild.cpp`: the half-turned
+  sprite; `features/sprites/modelbuild.cpp` and `computation/modelpose_compute.{h,cpp}`: the half-turned model.
+- `CMakeLists.txt`: `reversegravity.cpp`.
+
+## Known limits
+
+- Players with Doom movement only (see the gate).
+- Attacks and spawned actors still leave from the usual heights, the view stays upright, and a client's prediction
+  of its own reversed player is not mirrored yet, so it can jitter in a netgame.
+- A player's stretched step reach shifts its z downward while `P_CheckPosition` runs, so pickups it touches there see
+  it shifted, as the upright stretch shows them a taller box.
+- With `+REVERSEGRAVITYKEEPSPRITE` the sprite's shadow stays on the floor.
+
+## Tests
+
+- `computation/reversegravity_compute_test.cpp`, and `features/sprites/computation/modelpose_compute_test.cpp`'s
+  half-turn.
+- `fuactl scenarios reversegravity`: two courses, each stepped one tic at a time upright and reversed on the same
+  course mirrored about height 0 (so a sloped ceiling's plane rounds as the floor it mirrors does). Every tic's x, y,
+  speeds, height, angle and health must match and its z, vertical speed and eye mirror, heights allowed up to half a
+  unit of the gap between the two maps' planes under the player.
+  - Course 1 (MAP01, MAP02): running, a jump, a crouch, a 24-unit step, ice, a drop, a low ceiling bumped, a
+    downhill slope. Then a savegame keeps the flip, a walk on the ceiling plays the ceiling flat's step, and turning
+    it back drops the player to its floor.
+  - Course 2 (MAP03, MAP04), with god mode off and falling damage on: a solid actor stepped onto (hung from the
+    ceiling on the mirror), an icy 3D floor (its underside on the mirror), a teleport, a spring pad left through a
+    teleport keeping height, a fall that hurts and one into a `nofallingdamage` sector. Then, in a closed room, the
+    reversed player on its ceiling finds the secret and takes none of the floor's damage, `morphme` there and back
+    keeps the flip, and turned back it falls to the floor, which hurts.
+  - It fails on a build without the ceiling fudge (course 1, tic 147), on one without the footsteps hook, on one
+    without `ComputeClearOfThing` (course 2, the first tic under the bridge), and with MAP04's spring pad taken away,
+    as an engine without the ceiling flag behaves (course 2, tic 147).
+- `fuactl scenarios reversegravitysprite`: pawns on the floor, reversed on the ceiling and kept with
+  `+REVERSEGRAVITYKEEPSPRITE`, as a four-colour picture, an eight-rotation one and a two-colour voxel, each read by
+  its quarters' colours on every renderer: a reversed one is turned half over, its rotation picked from the other
+  side, and hangs from the ceiling. It fails on frames drawn with every reversed pawn kept plain, which is what a
+  renderer without the half-turn draws.

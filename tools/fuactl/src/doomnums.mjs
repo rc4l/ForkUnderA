@@ -99,6 +99,7 @@ export const THING = Object.freeze({
   DoomImp: 3001,
   Demon: 3002,
   Zombieman: 3004,
+  SpringPadZone: 5068,
   MapSpot: 9001,
   PatrolPoint: 9024,
   UpperStackLookOnly: 9077,

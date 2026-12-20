@@ -21,6 +21,7 @@
 #include "thingdef/thingdef.h"	// [Doruk-Aksoy] A_Morph
 #include "features/decorate-uzdoom/computation/morphflags_compute.h"
 #include "features/net-replication/actorstate.h"
+#include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] reversed gravity
 
 static_assert(MORPH_WHENINVULNERABLE == zx::decorateuzdoom::kMorphWhenInvulnerable, "MORPH_WHENINVULNERABLE mismatch");
 static_assert(MORPH_STANDARDUNDOING == zx::decorateuzdoom::kMorphStandardUndoing, "MORPH_STANDARDUNDOING mismatch");
@@ -93,6 +94,8 @@ bool P_MorphPlayer (player_t *activator, player_t *p, const PClass *spawntype, i
 	}
 
 	morphed = static_cast<APlayerPawn *>(Spawn (spawntype, actor->x, actor->y, actor->z, NO_REPLACE));
+	// [MGOOOOOO] features/reverse-gravity: a reversed player's morph stays reversed, hanging from where its top was.
+	zx::reversegravity::CarryOver (actor, morphed);
 	EndAllPowerupEffects(actor->Inventory);
 	DObject::StaticPointerSubstitution (actor, morphed);
 	if ((actor->tid != 0) && (style & MORPH_NEWTIDBEHAVIOUR))
@@ -271,6 +274,8 @@ bool P_UndoPlayerMorph (player_t *activator, player_t *player, int unmorphflag, 
 
 	mo = barrier_cast<APlayerPawn *>(pmo->tracer);
 	mo->SetOrigin (pmo->x, pmo->y, pmo->z);
+	// [MGOOOOOO] features/reverse-gravity: the restored body takes the morph's gravity, hanging from where its top was, before it is tried for fit.
+	zx::reversegravity::CarryOver (pmo, mo);
 	mo->flags |= MF_SOLID;
 	pmo->flags &= ~MF_SOLID;
 	if (!force && !P_TestMobjLocation (mo))

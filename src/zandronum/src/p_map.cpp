@@ -107,6 +107,8 @@ static_assert(ZX_TRACE_HitActor == TRACE_HitActor, "TRACE_Hit mirror out of sync
 #include "features/monster-stairs/monsterstairs.h"   // [Doruk-Aksoy] walkers on narrow stairs
 #include "features/monster-stairs/computation/monsterstairs_compute.h"
 #include "features/mbf21/dehflags.h"	// [Doruk-Aksoy] MBF bounce factors
+#include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] Reversed, the reverse gravity gate
+#include "features/reverse-gravity/computation/reversegravity_compute.h"	// [MGOOOOOO] the mirrored ground rules
 #include "features/autocompat/autocompat.h"   // [rc4l] MissileShouldClip
 #include "features/testmobjz/computation/testmobjz_compute.h"   // [rc4l] a missile's clip height and what it passes
 #include "features/compat-rules/computation/compatrules_compute.h"	// [Doruk-Aksoy] UZDoom's Nov 2026 compat flags
@@ -716,6 +718,17 @@ inline fixed_t secmovefac(const sector_t *sec)
 //
 //==========================================================================
 
+// [MGOOOOOO] features/reverse-gravity: takes a ceiling surface's TERRAIN friction for a reversed actor touching it, the lowest found winning as on floors.
+static void P_TakeCeilingFriction(int terrain, bool touches, int &friction, int &movefactor)
+{
+	const FTerrainDef &def = Terrains[terrain];
+	if (zx::reversegravity::ComputeTakesSurfaceFriction(touches, def.Friction.Raw(), friction, ORIG_FRICTION))
+	{
+		friction = (int)(def.Friction);
+		movefactor = (int)(def.MoveFactor);
+	}
+}
+
 int P_GetFriction(const AActor *mo, int *frictionfactor)
 {
 	int friction = ORIG_FRICTION;
@@ -737,6 +750,25 @@ int P_GetFriction(const AActor *mo, int *frictionfactor)
 	{
 		friction = (int)(secfriction(mo->Sector));
 		movefactor = (int)(secmovefac(mo->Sector) >> 1);
+	}
+	// [MGOOOOOO] features/reverse-gravity: a reversed actor grips by the ceiling flats its top meets, a sector's own friction staying on its floor.
+	else if (var_friction && !(mo->flags & (MF_NOCLIP | MF_NOGRAVITY)) && zx::reversegravity::Reversed(mo))
+	{
+		const fixed_t top = mo->z + mo->height;
+		for (m = mo->touching_sectorlist; m; m = m->m_tnext)
+		{
+			sec = m->m_sector;
+#ifdef _3DFLOORS
+			for (unsigned i = 0; i < sec->e->XFloor.ffloors.Size(); i++)
+			{
+				F3DFloor *rover = sec->e->XFloor.ffloors[i];
+				if (!(rover->flags & FF_EXISTS)) continue;
+				if (!(rover->flags & FF_SOLID)) continue;
+				P_TakeCeilingFriction(rover->model->GetTerrain(rover->bottom.isceiling), top == rover->bottom.plane->ZatPoint(mo->x, mo->y), friction, movefactor);
+			}
+#endif
+			P_TakeCeilingFriction(sec->GetTerrain(sector_t::ceiling), top >= sec->ceilingplane.ZatPoint(mo->x, mo->y), friction, movefactor);
+		}
 	}
 	else if (var_friction && !(mo->flags & (MF_NOCLIP | MF_NOGRAVITY)))
 	{	// When the object is straddling sectors with the same
@@ -1693,7 +1725,8 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 		// [RH] The next condition is to compensate for the extra height
 		// that gets added by P_CheckPosition() so that you cannot pick
 		// up things that are above your true height.
-		&& thing->z < tm.thing->z + tm.thing->height - tm.thing->MaxStepHeight)
+		// [MGOOOOOO] features/reverse-gravity: below a reversed player's true bottom, its reach being stretched down.
+		&& zx::reversegravity::ComputePickupInReach(zx::reversegravity::Reversed(tm.thing), thing->z.Raw(), thing->height.Raw(), tm.thing->z.Raw(), tm.thing->height.Raw(), tm.thing->MaxStepHeight.Raw()))
 	{ // Can be picked up by tmthing
 		// Server decides what items are touched.
 		if ( NETWORK_InClientMode() == false )
@@ -1856,9 +1889,16 @@ bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bo
 	// Check things first, possibly picking things up.
 	thing->BlockingMobj = NULL;
 	thingblocker = NULL;
+	// [MGOOOOOO] features/reverse-gravity: a reversed player's step goes down, so its reach stretches below its head and moves its z.
+	const bool rev = zx::reversegravity::Reversed(thing);
+	fixed_t reachShift = 0;
+	auto restoreReach = [&]() { thing->height = realheight; thing->z += reachShift; reachShift = 0; };
 	if (thing->player)
 	{ // [RH] Fake taller height to catch stepping up into things.
-		thing->height = realheight + thing->MaxStepHeight;
+		const zx::reversegravity::Box reach = zx::reversegravity::ComputeStepReachBox(rev, thing->z.Raw(), realheight.Raw(), thing->MaxStepHeight.Raw());
+		reachShift = thing->z - fixed_t::FromRaw(reach.z);
+		thing->z = fixed_t::FromRaw(reach.z);
+		thing->height = fixed_t::FromRaw(reach.height);
 	}
 
 	tm.stepthing = NULL;
@@ -1883,26 +1923,28 @@ bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bo
 
 				if (BlockingMobj == NULL || (i_compatflags & COMPATF_NO_PASSMOBJ))
 				{ // Thing slammed into something; don't let it move now.
-					thing->height = realheight;
+					restoreReach();
 					return false;
 				}
+				// [MGOOOOOO] features/reverse-gravity: a reversed player steps under a thing, the lowest bottomed kept.
 				else if (!BlockingMobj->player && !(thing->flags & (MF_FLOAT | MF_MISSILE | MF_SKULLFLY)) &&
-					BlockingMobj->z + BlockingMobj->height - thing->z <= thing->MaxStepHeight)
+					fixed_t::FromRaw(zx::reversegravity::ComputeThingRest(rev, thing->z.Raw(), thing->height.Raw(), BlockingMobj->z.Raw(), BlockingMobj->height.Raw()).rise) <= thing->MaxStepHeight)
 				{
 					if (thingblocker == NULL ||
-						BlockingMobj->z > thingblocker->z)
+						zx::reversegravity::ComputeStepThingOutranks(rev, BlockingMobj->z.Raw(), BlockingMobj->height.Raw(), thingblocker->z.Raw(), thingblocker->height.Raw()))
 					{
 						thingblocker = BlockingMobj;
 					}
 					thing->BlockingMobj = NULL;
 				}
+				// [MGOOOOOO] features/reverse-gravity: met only in the reach past its head, below it when reversed.
 				else if (thing->player &&
-					thing->z + thing->height - BlockingMobj->z <= thing->MaxStepHeight)
+					fixed_t::FromRaw(zx::reversegravity::ComputeFarGap(rev, thing->z.Raw(), thing->height.Raw(), BlockingMobj->z.Raw(), BlockingMobj->height.Raw())) <= thing->MaxStepHeight)
 				{
 					if (thingblocker)
 					{ // There is something to step up on. Return this thing as
 						// the blocker so that we don't step up.
-						thing->height = realheight;
+						restoreReach();
 						return false;
 					}
 					// Nothing is blocking us, but this actor potentially could
@@ -1911,7 +1953,7 @@ bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bo
 				}
 				else
 				{ // Definitely blocking
-					thing->height = realheight;
+					restoreReach();
 					tm.hardblocker = BlockingMobj;	// [Doruk-Aksoy] features/chase-trim
 					return false;
 				}
@@ -1933,7 +1975,7 @@ bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bo
 	validcount++;
 
 	thing->BlockingMobj = NULL;
-	thing->height = realheight;
+	restoreReach();
 	// [AK] Ignore spectators without physical restrictions; they have noclip.
 	if (actorsonly || ((thing->flags & MF_NOCLIP) && P_IsSpectatorUnrestricted(thing) == false))
 		return (thing->BlockingMobj = thingblocker) == NULL;
@@ -2193,11 +2235,13 @@ bool P_TestMobjZ(AActor *actor, bool quick, AActor **pOnmobj)
 
 	FBlockThingsIterator it(FBoundingBox(actor->x, actor->y, actor->radius));
 	AActor *thing;
+	// [MGOOOOOO] features/reverse-gravity: a reversed actor stands under the lowest thing, not on the highest.
+	const bool rev = zx::reversegravity::Reversed(actor);
 
 	// [rc4l] uzdoom@878c5f0857: the checks in PIT_CheckThing's order, a touchy thing passed, and a missile held to PIT_CheckThing's missile rules.
 	while ((thing = it.Next()))
 	{
-		if (!quick && onmobj != NULL && thing->z + thing->height < onmobj->z + onmobj->height)
+		if (!quick && onmobj != NULL && zx::reversegravity::ComputeOnmobjPassed(rev, thing->z.Raw(), thing->height.Raw(), onmobj->z.Raw(), onmobj->height.Raw()))
 		{ // something higher is in the way
 			continue;
 		}
@@ -2244,12 +2288,9 @@ bool P_TestMobjZ(AActor *actor, bool quick, AActor **pOnmobj)
 		{ // [RH] Only bridges block pickup items
 			continue;
 		}
-		if (actor->z > thing->z + thing->height)
-		{ // over thing
-			continue;
-		}
-		if (actor->z + actor->height <= thing->z)
-		{ // under thing
+		// [MGOOOOOO] features/reverse-gravity: over or under it, touching the face it stands against being on it, which reversed is the thing's underside.
+		if (zx::reversegravity::ComputeClearOfThing(rev, actor->z.Raw(), actor->height.Raw(), thing->z.Raw(), thing->height.Raw()))
+		{
 			continue;
 		}
 		if ((actor->flags & MF_MISSILE) || ((actor->BounceFlags & BOUNCE_MBF) && !(actor->flags & MF_SOLID)))
@@ -2303,9 +2344,11 @@ void P_FakeZMovement(AActor *mo)
 				mo->z += mo->FloatSpeed;
 		}
 	}
-	if (mo->player && mo->flags&MF_NOGRAVITY && (mo->z > mo->floorz) && !mo->IsNoClip2())
+	// [MGOOOOOO] features/reverse-gravity: a reversed flyer's bob, off its ceiling and mirrored, as in P_ZMovement.
+	const bool rev = zx::reversegravity::Reversed(mo);
+	if (mo->player && mo->flags&MF_NOGRAVITY && zx::reversegravity::GroundGap(rev, mo) > 0 && !mo->IsNoClip2())
 	{
-		mo->z += finesine[(FINEANGLES / 80 * level.maptime)&FINEMASK] / 8;
+		mo->z += zx::reversegravity::GroundVelZ(rev, fixed_t(finesine[(FINEANGLES / 80 * level.maptime)&FINEMASK] / 8));
 	}
 
 	//
@@ -2446,9 +2489,12 @@ bool P_TryMove(AActor *thing, fixed_t x, fixed_t y,
 
 	tm.floatok = false;
 	oldz = thing->z;
+	// [MGOOOOOO] features/reverse-gravity: a reversed walker's ground is its ceiling, the plane it is kept on included.
+	const bool rev = zx::reversegravity::Reversed(thing);
 	if (onfloor)
 	{
-		thing->z = onfloor->ZatPoint(x, y);
+		const fixed_t planez = onfloor->ZatPoint(x, y);
+		thing->z = zx::reversegravity::RestZ(rev, thing, planez, planez);
 	}
 	thing->flags6 |= MF6_INTRYMOVE;
 	// [WS] For clients, check to see if we are allowed to clip our actor's movement.
@@ -2466,12 +2512,11 @@ bool P_TryMove(AActor *thing, fixed_t x, fixed_t y,
 			{
 				goto pushline;
 			}
-			else if (BlockingMobj->z + BlockingMobj->height - thing->z
-				> thing->MaxStepHeight
-				|| (BlockingMobj->Sector->ceilingplane.ZatPoint(x, y)
-				- (BlockingMobj->z + BlockingMobj->height) < thing->height)
-				|| (tm.ceilingz - (BlockingMobj->z + BlockingMobj->height)
-				< thing->height))
+			// [MGOOOOOO] features/reverse-gravity: a reversed player steps under the blocker, with room down to the floors.
+			else if (zx::reversegravity::ComputeBlockerStepRefused(rev, thing->z.Raw(), thing->height.Raw(), thing->MaxStepHeight.Raw(),
+				BlockingMobj->z.Raw(), BlockingMobj->height.Raw(),
+				(rev ? BlockingMobj->Sector->floorplane : BlockingMobj->Sector->ceilingplane).ZatPoint(x, y).Raw(),
+				(rev ? tm.floorz : tm.ceilingz).Raw()))
 			{
 				goto pushline;
 			}
@@ -2493,9 +2538,10 @@ bool P_TryMove(AActor *thing, fixed_t x, fixed_t y,
 		thing->z = tm.ceilingz - thing->height;
 	}
 
-	if (onfloor && tm.floorsector == thing->floorsector)
+	// [MGOOOOOO] features/reverse-gravity: kept on its ceiling when reversed.
+	if (onfloor && (rev ? tm.ceilingsector == thing->ceilingsector : tm.floorsector == thing->floorsector))
 	{
-		thing->z = tm.floorz;
+		thing->z = zx::reversegravity::RestZ(rev, thing, tm.floorz, tm.ceilingz);
 	}
 	// [WS] For clients, check to see if we are allowed to clip our actor's movement.
 	if (!(thing->flags & MF_NOCLIP) && CLIENT_CanClipMovement(thing))
@@ -2507,8 +2553,9 @@ bool P_TryMove(AActor *thing, fixed_t x, fixed_t y,
 
 		tm.floatok = true;
 
+		// [MGOOOOOO] features/reverse-gravity: the room over its feet to its head plane, the floor for a reversed walker.
 		if (!(thing->flags & MF_TELEPORT)
-			&& tm.ceilingz - thing->z < thing->height
+			&& zx::reversegravity::HeadRoom(rev, thing, thing->z, tm.floorz, tm.ceilingz) < thing->height
 			&& !(thing->flags3 & MF3_CEILINGHUGGER)
 			&& (!(thing->flags2 & MF2_FLY) || !(thing->flags & MF_NOGRAVITY)))
 		{
@@ -2517,7 +2564,7 @@ bool P_TryMove(AActor *thing, fixed_t x, fixed_t y,
 		if (thing->flags2 & MF2_FLY && thing->flags & MF_NOGRAVITY)
 		{
 #if 1
-			if (thing->z + thing->height > tm.ceilingz)
+			if (zx::reversegravity::HeadRoom(rev, thing, thing->z, tm.floorz, tm.ceilingz) < thing->height)
 				goto pushline;
 #else
 			// When flying, slide up or down blocking lines until the actor
@@ -2540,15 +2587,17 @@ bool P_TryMove(AActor *thing, fixed_t x, fixed_t y,
 			{ // [RH] Don't let normal missiles climb steps
 				goto pushline;
 			}
-			if (tm.floorz - thing->z > thing->MaxStepHeight)
+			// [MGOOOOOO] features/reverse-gravity: a reversed walker's step is down to a lower ceiling.
+			const fixed_t steprise = zx::reversegravity::StepRise(rev, thing, thing->z, tm.floorz, tm.ceilingz);
+			if (steprise > thing->MaxStepHeight)
 			{ // too big a step up
 				goto pushline;
 			}
-			else if (thing->z < tm.floorz)
+			else if (steprise > 0)
 			{ // [RH] Check to make sure there's nothing in the way for the step up
 				fixed_t savedz = thing->z;
 				bool good;
-				thing->z = tm.floorz;
+				thing->z = zx::reversegravity::RestZ(rev, thing, tm.floorz, tm.ceilingz);
 				good = P_TestMobjZ(thing);
 				thing->z = savedz;
 				if (!good)
@@ -2672,7 +2721,8 @@ bool P_TryMove(AActor *thing, fixed_t x, fixed_t y,
 
 	if (oldsec->heightsec)
 	{
-		fixed_t eyez = oldz + viewheight;
+		// [MGOOOOOO] features/reverse-gravity: a reversed walker's eye is down from its top.
+		fixed_t eyez = zx::reversegravity::HeightFromFeet(rev, thing, oldz, viewheight);
 
 		oldAboveFakeFloor = eyez > oldsec->heightsec->floorplane.ZatPoint(thing->x, thing->y);
 		oldAboveFakeCeiling = eyez > oldsec->heightsec->ceilingplane.ZatPoint(thing->x, thing->y);
@@ -2765,7 +2815,7 @@ bool P_TryMove(AActor *thing, fixed_t x, fixed_t y,
 	if (newsec->heightsec && oldsec->heightsec && newsec->SecActTarget)
 	{
 		const sector_t *hs = newsec->heightsec;
-		fixed_t eyez = thing->z + viewheight;
+		fixed_t eyez = zx::reversegravity::HeightFromFeet(rev, thing, thing->z, viewheight);
 		fixed_t fakez = hs->floorplane.ZatPoint(x, y);
 
 		if (!oldAboveFakeFloor && eyez > fakez)
@@ -2877,13 +2927,15 @@ bool P_OldTryMove (AActor *thing, fixed_t x, fixed_t y,
 		// killough 7/26/98: reformatted slightly
 		// killough 8/1/98: Possibly allow escape if otherwise stuck
 
+		// [MGOOOOOO] features/reverse-gravity: head room and step measured from a reversed walker's ceiling.
+		const bool rev = zx::reversegravity::Reversed(thing);
 		if (tm.ceilingz - tm.floorz < thing->height ||     // doesn't fit
 			// mobj must lower to fit
 			(tm.floatok = true, !(thing->flags & MF_TELEPORT) &&
-			tm.ceilingz - thing->z < thing->height) ||
+			zx::reversegravity::HeadRoom(rev, thing, thing->z, tm.floorz, tm.ceilingz) < thing->height) ||
 			// too big a step up
-			(!(thing->flags & MF_TELEPORT) && 
-			tm.floorz - thing->z > 24*FRACUNIT))
+			(!(thing->flags & MF_TELEPORT) &&
+			zx::reversegravity::StepRise(rev, thing, thing->z, tm.floorz, tm.ceilingz) > 24*FRACUNIT))
 		{	
 			return tmunstuck 
 				&& !(tm.ceilingline && untouched(tm.ceilingline, tm));
@@ -3392,6 +3444,8 @@ void FSlide::SlideTraverse(fixed_t startx, fixed_t starty, fixed_t endx, fixed_t
 	FLineOpening open;
 	FPathTraverse it(startx, starty, endx, endy, PT_ADDLINES);
 	intercept_t *in;
+	// [MGOOOOOO] features/reverse-gravity: a reversed slider fits and steps against the opening's top.
+	const bool rev = zx::reversegravity::Reversed(slidemo);
 
 	while ((in = it.Next()))
 	{
@@ -3428,17 +3482,17 @@ void FSlide::SlideTraverse(fixed_t startx, fixed_t starty, fixed_t endx, fixed_t
 		if (open.range < slidemo->height)
 			goto isblocking;				// doesn't fit
 
-		if (open.top - slidemo->z < slidemo->height)
+		if (zx::reversegravity::HeadRoom(rev, slidemo, slidemo->z, open.bottom, open.top) < slidemo->height)
 			goto isblocking;				// mobj is too high
 
-		if (open.bottom - slidemo->z > slidemo->MaxStepHeight)
+		if (zx::reversegravity::StepRise(rev, slidemo, slidemo->z, open.bottom, open.top) > slidemo->MaxStepHeight)
 		{
 			goto isblocking;				// too big a step up
 		}
-		else if (slidemo->z < open.bottom)
+		else if (zx::reversegravity::StepRise(rev, slidemo, slidemo->z, open.bottom, open.top) > 0)
 		{ // [RH] Check to make sure there's nothing in the way for the step up
 			fixed_t savedz = slidemo->z;
-			slidemo->z = open.bottom;
+			slidemo->z = zx::reversegravity::RestZ(rev, slidemo, open.bottom, open.top);
 			bool good = P_TestMobjZ(slidemo);
 			slidemo->z = savedz;
 			if (!good)
@@ -3473,6 +3527,8 @@ void FSlide::OldSlideTraverse (fixed_t startx, fixed_t starty, fixed_t endx, fix
 
 	FPathTraverse it(startx, starty, endx, endy, PT_ADDLINES);
 	intercept_t *in;
+	// [MGOOOOOO] features/reverse-gravity: a reversed slider fits and steps against the opening's top.
+	const bool rev = zx::reversegravity::Reversed(slidemo);
 
 	while ((in = it.Next()))
 	{
@@ -3499,10 +3555,10 @@ void FSlide::OldSlideTraverse (fixed_t startx, fixed_t starty, fixed_t endx, fix
 		if (open.range < slidemo->height)
 			goto isblocking;  // doesn't fit
 
-		if (open.top - slidemo->z < slidemo->height)
+		if (zx::reversegravity::HeadRoom(rev, slidemo, slidemo->z, open.bottom, open.top) < slidemo->height)
 			goto isblocking;  // mobj is too high
 
-		if (open.bottom - slidemo->z > 24*FRACUNIT )
+		if (zx::reversegravity::StepRise(rev, slidemo, slidemo->z, open.bottom, open.top) > 24*FRACUNIT )
 			goto isblocking;  // too big a step up
 
 		// this line doesn't block movement
@@ -3782,6 +3838,22 @@ void P_OldSlideMove (AActor *mo)
 //
 //============================================================================
 
+// [MGOOOOOO] features/reverse-gravity: a plane's coefficients in ground space, turned over for a reversed walker so a ceiling reads as a floor.
+static secplane_core_t P_GroundPlane(bool rev, const secplane_core_t &real)
+{
+	const zx::reversegravity::Plane g = zx::reversegravity::ComputeGroundPlane(rev, { real.a.Raw(), real.b.Raw(), real.c.Raw(), real.d.Raw(), real.ic.Raw() });
+	secplane_core_t plane = real;
+	plane.c = fixed_t::FromRaw(g.c);
+	plane.ic = fixed_t::FromRaw(g.ic);
+	return plane;
+}
+
+// [MGOOOOOO] features/reverse-gravity: a real plane's height at a point in ground space.
+static fixed_t P_GroundZatPoint(bool rev, const secplane_core_t &real, fixed_t x, fixed_t y)
+{
+	return fixed_t::FromRaw(zx::reversegravity::ComputeGroundZ(rev, real.ZatPoint(x, y).Raw()));
+}
+
 const secplane_t * P_CheckSlopeWalk(AActor *actor, fixed_t &xmove, fixed_t &ymove)
 {
 	static secplane_t copyplane;
@@ -3790,90 +3862,92 @@ const secplane_t * P_CheckSlopeWalk(AActor *actor, fixed_t &xmove, fixed_t &ymov
 		return NULL;
 	}
 
-	const secplane_t *plane = &actor->floorsector->floorplane;
-	fixed_t planezhere = plane->ZatPoint(actor->x, actor->y);
+	// [MGOOOOOO] features/reverse-gravity: worked in ground space, where a reversed walker's ceiling is its floor and its top its feet; the plane returned is the real one.
+	const bool rev = zx::reversegravity::Reversed(actor);
+	sector_t *groundsector = rev ? actor->ceilingsector : actor->floorsector;
+	const secplane_t *glueplane = rev ? &groundsector->ceilingplane : &groundsector->floorplane;
+	secplane_core_t plane = P_GroundPlane(rev, *glueplane);
+	const fixed_t feetz = fixed_t::FromRaw(zx::reversegravity::ComputeGroundFeetZ(rev, actor->z.Raw(), actor->height.Raw()));
+	fixed_t planezhere = P_GroundZatPoint(rev, *glueplane, actor->x, actor->y);
 
 #ifdef _3DFLOORS
-	for (unsigned int i = 0; i<actor->floorsector->e->XFloor.ffloors.Size(); i++)
+	// [MGOOOOOO] A 3D floor within a step of the feet takes over, its bottom for a reversed walker.
+	auto takeRover = [&](F3DFloor *rover)
 	{
-		F3DFloor * rover = actor->floorsector->e->XFloor.ffloors[i];
-		if (!(rover->flags & FF_SOLID) || !(rover->flags & FF_EXISTS)) continue;
+		if (!(rover->flags & FF_SOLID) || !(rover->flags & FF_EXISTS)) return;
 
-		fixed_t thisplanez = rover->top.plane->ZatPoint(actor->x, actor->y);
+		const secplane_t *roverplane = rev ? rover->bottom.plane : rover->top.plane;
+		fixed_t thisplanez = P_GroundZatPoint(rev, *roverplane, actor->x, actor->y);
 
-		if (thisplanez>planezhere && thisplanez <= actor->z + actor->MaxStepHeight)
+		if (thisplanez>planezhere && thisplanez <= feetz + actor->MaxStepHeight)
 		{
-			copyplane = *rover->top.plane;
-			if (copyplane.c<0) copyplane.FlipVert();
-			plane = &copyplane;
+			copyplane = *roverplane;
+			if (!rev && copyplane.c<0) copyplane.FlipVert();
+			plane = P_GroundPlane(rev, *roverplane);
+			if (plane.c<0) plane.FlipVert();
+			glueplane = &copyplane;
 			planezhere = thisplanez;
 		}
+	};
+	for (unsigned int i = 0; i<groundsector->e->XFloor.ffloors.Size(); i++)
+	{
+		takeRover(groundsector->e->XFloor.ffloors[i]);
 	}
 
-	if (actor->floorsector != actor->Sector)
+	if (groundsector != actor->Sector)
 	{
 		for (unsigned int i = 0; i<actor->Sector->e->XFloor.ffloors.Size(); i++)
 		{
-			F3DFloor * rover = actor->Sector->e->XFloor.ffloors[i];
-			if (!(rover->flags & FF_SOLID) || !(rover->flags & FF_EXISTS)) continue;
-
-			fixed_t thisplanez = rover->top.plane->ZatPoint(actor->x, actor->y);
-
-			if (thisplanez>planezhere && thisplanez <= actor->z + actor->MaxStepHeight)
-			{
-				copyplane = *rover->top.plane;
-				if (copyplane.c<0) copyplane.FlipVert();
-				plane = &copyplane;
-				planezhere = thisplanez;
-			}
+			takeRover(actor->Sector->e->XFloor.ffloors[i]);
 		}
 	}
 #endif
 
-	if (actor->floorsector != actor->Sector)
+	if (groundsector != actor->Sector)
 	{
 		// this additional check prevents sliding on sloped dropoffs
-		if (planezhere>actor->floorz + 4 * FRACUNIT)
+		if (planezhere>fixed_t::FromRaw(zx::reversegravity::ComputeGroundZ(rev, (rev ? actor->ceilingz : actor->floorz).Raw())) + 4 * FRACUNIT)
 			return NULL;
 	}
 
-	if (actor->z - planezhere > FRACUNIT)
+	if (feetz - planezhere > FRACUNIT)
 	{ // not on floor
 		return NULL;
 	}
 
-	if ((plane->a | plane->b) != 0)
+	if ((plane.a | plane.b) != 0)
 	{
 		fixed_t destx, desty;
 		fixed_t t;
 
 		destx = actor->x + xmove;
 		desty = actor->y + ymove;
-		t = TMulScale16(plane->a, destx, plane->b, desty, plane->c, actor->z) + plane->d;
+		t = TMulScale16(plane.a, destx, plane.b, desty, plane.c, feetz) + plane.d;
 		if (t < 0)
 		{ // Desired location is behind (below) the plane
 			// (i.e. Walking up the plane)
 			// [Doruk-Aksoy] The walker's MaxSlopeSteepness (uzdoom@a72fdd7e).
 			const fixed_t steep = zx::decorateuzdoom::MaxSlopeSteepness(actor);
-			if (plane->c < steep)
+			if (plane.c < steep)
 			{ // Can't climb up slopes of ~45 degrees or more
 				if (actor->flags & MF_NOCLIP)
 				{
-					return (actor->floorsector == actor->Sector) ? plane : NULL;
+					return (groundsector == actor->Sector) ? glueplane : NULL;
 				}
 				else
 				{
 					const msecnode_t *node;
 					bool dopush = true;
 
-					if (plane->c > steep * 2 / 3)
+					if (plane.c > steep * 2 / 3)
 					{
 						for (node = actor->touching_sectorlist; node; node = node->m_tnext)
 						{
 							const sector_t *sec = node->m_sector;
-							if (sec->floorplane.c >= steep)
+							const secplane_t &secground = rev ? sec->ceilingplane : sec->floorplane;
+							if (P_GroundPlane(rev, secground).c >= steep)
 							{
-								if (sec->floorplane.ZatPoint(destx, desty) >= actor->z - actor->MaxStepHeight)
+								if (P_GroundZatPoint(rev, secground, destx, desty) >= feetz - actor->MaxStepHeight)
 								{
 									dopush = false;
 									break;
@@ -3883,30 +3957,30 @@ const secplane_t * P_CheckSlopeWalk(AActor *actor, fixed_t &xmove, fixed_t &ymov
 					}
 					if (dopush)
 					{
-						xmove = actor->velx = plane->a * 2;
-						ymove = actor->vely = plane->b * 2;
+						xmove = actor->velx = plane.a * 2;
+						ymove = actor->vely = plane.b * 2;
 					}
-					return (actor->floorsector == actor->Sector) ? plane : NULL;
+					return (groundsector == actor->Sector) ? glueplane : NULL;
 				}
 			}
 			// Slide the desired location along the plane's normal
 			// so that it lies on the plane's surface
-			destx -= FixedMul(plane->a, t);
-			desty -= FixedMul(plane->b, t);
+			destx -= FixedMul(plane.a, t);
+			desty -= FixedMul(plane.b, t);
 			xmove = destx - actor->x;
 			ymove = desty - actor->y;
-			return (actor->floorsector == actor->Sector) ? plane : NULL;
+			return (groundsector == actor->Sector) ? glueplane : NULL;
 		}
 		else if (t > 0)
 		{ // Desired location is in front of (above) the plane
-			if (planezhere == actor->z)
+			if (planezhere == feetz)
 			{ // Actor's current spot is on/in the plane, so walk down it
 				// Same principle as walking up, except reversed
-				destx += FixedMul(plane->a, t);
-				desty += FixedMul(plane->b, t);
+				destx += FixedMul(plane.a, t);
+				desty += FixedMul(plane.b, t);
 				xmove = destx - actor->x;
 				ymove = desty - actor->y;
-				return (actor->floorsector == actor->Sector) ? plane : NULL;
+				return (groundsector == actor->Sector) ? glueplane : NULL;
 			}
 		}
 	}
@@ -6213,9 +6287,11 @@ bool P_NoWayTraverse(AActor *usething, fixed_t endx, fixed_t endy)
 		if (ld->flags&(ML_BLOCKING | ML_BLOCKEVERYTHING | ML_BLOCK_PLAYERS)) return true;
 		P_LineOpening(open, NULL, ld, it.Trace().x + FixedMul(it.Trace().dx, in->frac),
 			it.Trace().y + FixedMul(it.Trace().dy, in->frac));
+		// [MGOOOOOO] features/reverse-gravity: a reversed user's step and head room count from the opening's top.
+		const bool rev = zx::reversegravity::Reversed(usething);
 		if (open.range <= 0 ||
-			open.bottom > usething->z + usething->MaxStepHeight ||
-			open.top < usething->z + usething->height) return true;
+			zx::reversegravity::StepRise(rev, usething, usething->z, open.bottom, open.top) > usething->MaxStepHeight ||
+			zx::reversegravity::HeadRoom(rev, usething, usething->z, open.bottom, open.top) < usething->height) return true;
 	}
 	return false;
 }
