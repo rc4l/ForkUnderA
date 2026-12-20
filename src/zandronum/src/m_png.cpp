@@ -36,6 +36,7 @@
 
 #include <stdlib.h>
 #include <stdio.h>
+#include <string.h>
 #include <zlib.h>
 #ifdef _MSC_VER
 #include <malloc.h>		// for alloca()
@@ -49,6 +50,7 @@
 #include "m_png.h"
 #include "templates.h"
 #include "files.h"
+#include "computation/pngdecode_compute.h"
 
 // MACROS ------------------------------------------------------------------
 
@@ -494,13 +496,7 @@ bool M_ReadIDAT (FileReader *file, BYTE *buffer, int width, int height, int pitc
 	int bytesPerPixel;
 	bool initpass;
 
-	switch (colortype)
-	{
-	case 2:		bytesPerPixel = 3;		break;		// RGB
-	case 4:		bytesPerPixel = 2;		break;		// LA
-	case 6:		bytesPerPixel = 4;		break;		// RGBA
-	default:	bytesPerPixel = 1;		break;
-	}
+	bytesPerPixel = zx::png::ComputePngBytesPerPixel(bitdepth, colortype);	// [Doruk-Aksoy] Two bytes a sample at 16 bits.
 
 	bytesPerRowOut = width * bytesPerPixel;
 	i = 4 + bytesPerRowOut * 2;
@@ -558,6 +554,7 @@ bool M_ReadIDAT (FileReader *file, BYTE *buffer, int width, int height, int pitc
 			memset (prev, 0, passwidth * bytesPerPixel);
 			switch (bitdepth)
 			{
+			case 16:
 			case 8:		bytesPerRowIn = passwidth * bytesPerPixel;	break;
 			case 4:		bytesPerRowIn = (passwidth+1)/2;			break;
 			case 2:		bytesPerRowIn = (passwidth+3)/4;			break;
@@ -647,6 +644,15 @@ bool M_ReadIDAT (FileReader *file, BYTE *buffer, int width, int height, int pitc
 						*(DWORD *)out = *(DWORD *)in;
 						out += colstep;
 						in += 4;
+					}
+					break;
+
+				default:	// [Doruk-Aksoy] 16-bit grey with alpha, RGB and RGBA.
+					for (x = passwidth; x > 0; --x)
+					{
+						memcpy (out, in, bytesPerPixel);
+						out += colstep;
+						in += bytesPerPixel;
 					}
 					break;
 				}
