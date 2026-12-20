@@ -769,7 +769,7 @@ void CHAT_Render( void )
 
 	if ( g_bScale )
 	{
-		positionY = positionY - Scale( SCREENHEIGHT, SmallFont->GetHeight() + 1, con_virtualheight ) + 1;
+		positionY = positionY - Scale( SCREENHEIGHT, SmallFont->GetHeight() + 1, C_VirtualHeight( ) ) + 1;
 		positionY = static_cast<int>( positionY * g_rYScale );
 	}
 	else

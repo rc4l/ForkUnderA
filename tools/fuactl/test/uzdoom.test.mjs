@@ -167,7 +167,7 @@ test("our launch counts only on the API it asked for", () => {
   assert.match(ourApiFault("vulkan", ""), /runs no renderer/);
 });
 
-// [Doruk-Aksoy] Our r_lightmode defaults to 3 and UZDoom's gl_lightmode to 1, so a parity run pins each engine's own.
+// [Doruk-Aksoy] Both engines default to these now, and a parity run still pins them so a player's saved settings never reach it.
 test("a parity shot keeps its crosshair and weapon off, then pins the caller's cvars on each engine", async () => {
   const { uzdoomExtra, oursCvarList } = await import("../uzdoom/shots.mjs");
   // [Doruk-Aksoy] Both engines are pinned to UZDoom's own light and fog modes unless a harness asks for others.

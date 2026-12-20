@@ -116,5 +116,8 @@ void C_UpdateVirtualScreen();
 extern bool g_bScale;
 extern float g_fXScale, g_fYScale, g_rXScale, g_rYScale;
 extern ULONG g_ulTextHeight;
+// [Doruk-Aksoy] The virtual screen's size, automatic or as con_virtualwidth/height give it.
+int C_VirtualWidth();
+int C_VirtualHeight();
 
 #endif
