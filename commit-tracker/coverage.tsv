@@ -15891,8 +15891,8 @@ f1d017d0fa1508a9e8b2973bf22bc095b781be71	2022-04-30T21:39:02Z	- compat_corpsegib
 82fe5b8150c44a6eddbba05dbd0cf60b178d8b40	2022-05-01T12:46:09Z	- use 8 bit bitmaps for Heretic's startup screen.	pending		/
 3f2374c0f91e37f4ca7f9d9db49f667f8c0d8e07	2022-05-01T12:59:12Z	- use 8 bit for Hexen start up as well.	pending		/
 265122bb978007f3ccefb27d71ac432d352650bb	2022-05-01T13:04:58Z	- removed all remaining code for handling 4 bpp startup screens.	pending		/
-73abb2dfac070b1d31ad4e45d3571be449cf6c1e	2022-05-01T22:28:56Z	- added image source handlers for Hexen’s special startup image types	pending		/
-c86d9f60d0fc9bdb9cddc2bf1cc689e5dffc9fa0	2022-05-02T22:04:28Z	- added handlers to load Strife’s startup screen images as textures	pending		/
+73abb2dfac070b1d31ad4e45d3571be449cf6c1e	2022-05-01T22:28:56Z	- added image source handlers for Hexen’s special startup image types	adapted	features/image-formats: STARTUP/NOTCH/NETNOTCH load by name and size (ComputeStartupLump)	f6ab5239d
+c86d9f60d0fc9bdb9cddc2bf1cc689e5dffc9fa0	2022-05-02T22:04:28Z	- added handlers to load Strife’s startup screen images as textures	adapted	no-file-overlap: STARTUP0 and the STRT* lumps load in features/image-formats (ComputeStrifeStartupBackground)	f6ab5239d
 679518f8e57e436c01972cba927b2e8edb8a003f	2022-05-04T03:39:40Z	- model normals fix	pending		/
 6e544a1d419b1defee9b8913ad319b9f1988331f	2022-05-04T09:50:48Z	Fix co-op softlock in Heretic E4M8 due to multiplayer teleporter.	pending		/
 a8acbced42dc8c35f323580cc79181c2ed902d6e	2022-05-04T12:14:50Z	- text update for enabling Hungarian translation.	pending		/
