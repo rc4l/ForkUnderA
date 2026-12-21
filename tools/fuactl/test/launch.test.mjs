@@ -557,6 +557,24 @@ test("how a process ended, once it has, or null while it runs on", async () => {
   assert.equal(await exited(fakeProc(), 10), null);
 });
 
+test("a command staying up beside its engine leaves when the engine ends, with its code, 1 for a signal, after stopping its watch", async () => {
+  const { exitCodeOnEnd } = await import("../src/launch.mjs");
+  let stopped = 0;
+  assert.equal(await exitCodeOnEnd({ exitCode: 3, signalCode: null }, () => stopped++), 3);
+  assert.equal(stopped, 1);
+  const proc = fakeProc();
+  const later = exitCodeOnEnd(proc, () => stopped++);
+  const early = await Promise.race([later, new Promise((r) => setTimeout(() => r("still up"), 20))]);
+  assert.equal(early, "still up");
+  proc.emit("exit", 0, null);
+  assert.equal(await later, 0);
+  assert.equal(stopped, 2);
+  const killed = fakeProc();
+  const gone = exitCodeOnEnd(killed);
+  killed.emit("exit", null, "SIGKILL");
+  assert.equal(await gone, 1);
+});
+
 test("an instance asked to stop goes cleanly, or is killed when it will not", async () => {
   assert.equal(await stopInstance({ proc: { exitCode: 0 } }), "already-exited");
   const willing = fakeProc();

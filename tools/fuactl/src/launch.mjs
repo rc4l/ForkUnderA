@@ -428,6 +428,15 @@ export function exited(proc, timeoutMs) {
   });
 }
 
+// [MGOOOOOO] Waits with no timeout for proc to end, runs `ended`, and gives the code a command staying up beside it leaves with: the engine's own, or 1 for a signal.
+export function exitCodeOnEnd(proc, ended = () => {}) {
+  return new Promise((resolve) => {
+    const done = (code, signal) => { ended(); resolve(code ?? (signal ? 1 : 0)); };
+    if (proc.exitCode != null || proc.signalCode) done(proc.exitCode, proc.signalCode);
+    else proc.once("exit", done);
+  });
+}
+
 // Ask an instance to quit cleanly (SIGTERM -> engine's clean-quit path), then hard-kill after grace.
 export async function stopInstance(inst, graceMs = 4000, deps = {}) {
   const how = await endInstance(inst, graceMs, deps);

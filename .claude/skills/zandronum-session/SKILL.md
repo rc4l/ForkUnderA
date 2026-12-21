@@ -60,7 +60,7 @@ died and left no token, as `reap --kill` stops every such orphan; never stop eng
   (`--store DIR`, else `FUACTL_PWADS`, else the engine's own `pwads/` folder). A missing file is named;
   fetch it with `fua_download <file>` in the engine console.
 - `.play-session` is written by whichever launch went last. Keep each instance's token yourself.
-- It stays up until stopped. Quit by port: `quit --port P [--token T]`, which waits for the port to close. Never `reap --kill` or
+- It stays up until stopped, and `launch`, `play` and `netplay` leave once their engines have. Quit by port: `quit --port P [--token T]`, which waits for the port to close. Never `reap --kill` or
   `reap --all` — the registry is shared with other sessions — and never kill by process name
   (`Stop-Process -Name`, `pkill`), which takes the user's instance and other harnesses with it.
 - `dumprenderer` says what a launch draws with: `renderer=vulkan` and `backend_api=Vulkan|OpenGL|WebGPU`.
