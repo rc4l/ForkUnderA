@@ -77,6 +77,7 @@
 #include "lastmanstanding.h"
 #include "st_hud.h"
 #include "voicechat.h"
+#include "c_console.h"	// [Doruk-Aksoy] C_VirtualWidth, C_VirtualHeight
 
 static void M_StartSkirmishGame();
 static void M_ClearBotSlots();
@@ -424,13 +425,21 @@ static void M_TextSizeScalarChanged()
 	int height;
 	bool letterBox;
 
+	// [Doruk-Aksoy] The slider's 0 is the automatic size, and each mode sits one past its index.
+	if ( menu_textsizescalar <= 0 )
+	{
+		con_virtualwidth = 0;
+		con_virtualheight = 0;
+		return;
+	}
+
 	// [BB] check true
 	if ( Video != NULL )
 	{
 		Video->StartModeIterator( 8, true );
 		while ( Video->NextMode( &width, &height, &letterBox ))
 		{
-			if ( mode == menu_textsizescalar )
+			if ( mode + 1 == menu_textsizescalar )
 			{
 				con_virtualwidth = width;
 				con_virtualheight = height;
@@ -472,12 +481,14 @@ public:
 		while ( Video->NextMode( &width, &height, &letterBox ))
 		{
 			// [AK] Don't change the slider if we already found a mode that matches the virtual screen's size.
-			if (( bFoundExactMatch == false ) && ( width <= con_virtualwidth ) && ( height <= con_virtualheight ))
+			// [Doruk-Aksoy] An automatic size stays at the slider's 0, and a mode sits one past its index.
+			const bool automatic = ( con_virtualwidth <= 0 ) || ( con_virtualheight <= 0 );
+			if (( automatic == false ) && ( bFoundExactMatch == false ) && ( width <= con_virtualwidth ) && ( height <= con_virtualheight ))
 			{
 				if (( width == con_virtualwidth ) && ( height == con_virtualheight ))
 					bFoundExactMatch = true;
 
-				textsizescalar = numModes;
+				textsizescalar = numModes + 1;
 			}
 
 			numModes++;
@@ -488,7 +499,7 @@ public:
 		// [TP] Update the maximum of the menu_textsizescalar slider.
 		FOptionMenuItem* it = desc->GetItem( "menu_textsizescalar" );
 		if ( it )
-			it->SetValue( FOptionMenuSliderBase::SLIDER_MAXIMUM, numModes - 1);
+			it->SetValue( FOptionMenuSliderBase::SLIDER_MAXIMUM, numModes);
 	}
 
 	void Drawer()
@@ -499,7 +510,7 @@ public:
 		HUD_DrawTextCleanCentered( SmallFont, CR_WHITE, 96, "This is clean text." );
 		HUD_DrawTextCentered( SmallFont, CR_WHITE, static_cast<int>( screen->GetHeight() / 200.0f ) * 112, "This is unscaled text.", false );
 
-		float yscale = con_virtualheight / 200.0f;
+		float yscale = C_VirtualHeight( ) / 200.0f;
 		HUD_DrawTextCentered( SmallFont, CR_WHITE, static_cast<int>( 128 * yscale ) - SmallFont->GetHeight() / 2, "This is scaled text.", true );
 	}
 };
