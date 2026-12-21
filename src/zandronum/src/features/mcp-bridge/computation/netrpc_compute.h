@@ -61,6 +61,7 @@ struct WorldActorRow
 	uint32_t style = 0, flags = 0, flags8 = 0, bounceFlags = 0;   // [Doruk-Aksoy] its render style as a DWORD, its first and MBF21 flag words and its bounce flags
 	bool mirror = false;   // [Doruk-Aksoy] a snapshot client's mirror, listed under its snapshot id
 	bool dormant = false;   // [Kaori-Chani] MF2_DORMANT, a light's undrawn, listed when set
+	int tid = 0;   // [Doruk-Aksoy] its thing ID, which a script or method changes, listed off 0
 	// [Kaori-Chani] How many sticks it carries and whether it rides a host, sticky's chain as a
 	// projectile mirror's stop reads it, each listed when set.
 	int stuck = 0;
