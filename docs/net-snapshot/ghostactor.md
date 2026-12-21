@@ -211,6 +211,14 @@ record's entry, and owes the tics it held (A14).
 The rotor skips a FAR mirror off its phase while it is under 2 tics or 2 frames since its last
 advance (`ComputeFarSkips`): the whole off tic at high rates, and every other frame where frames
 of two tics each hold the tic's parity, which would otherwise lock one phase out.
+A standing FAR mirror it would skip is skipped at the loop's top, before its sample, while the
+camera is still past the far band's inner edge from where the mirror was last drawn
+(`ComputeFarSkipsEarly`). A player's, one whose class changed, a solid one, one within
+`fua_csnap_collide_dist`'s band of the body, and every one while `fua_csnap_missileprobe` is on go
+on to the sample and the later test. What the earlier skip leaves to the mirror's next refresh, at
+most its off tic: its target's resolution; its carried values (health, TID, friendliness,
+burrowing, death entry, flags, size, floor clip); a corpse's life flags and its link; a promotion
+out of FAR by its own move; and the sampler's census and jump log, which see it once a refresh.
 The mirror clock runs on the client's tics, held from the newest server tic told (A14) to 4 past
 it (`ComputeMirrorClock`), so a mirror keeps the rate of a server whose game time dilates. A new
 mirror in the state the wire names takes the wire's remaining tics (`ComputeNewMirrorTics`), as a
@@ -599,7 +607,7 @@ In a diagnostics build with `fua_telemetry` on, each of `GhostFrame`'s passes is
 `ghost/sounds` and `ghost/report`. A zone per mirror would cost as much as the loop's lighter
 parts, so the loop times one mirror in 16, rotating with the run, through its parts, and adds each
 part's time 16 times over:
-- `ghost/seg_sample`: the sample and the excluded-player test;
+- `ghost/seg_sample`: the earlier far skip, the sample and the excluded-player test;
 - `ghost/seg_create`: a class change and a new mirror;
 - `ghost/seg_preskip`: the target, solidity and carried flags, up to the tier and the far skip,
   where a far mirror off its phase stops being timed;
@@ -608,7 +616,8 @@ part's time 16 times over:
 - `ghost/seg_anim`: the frame, the catch-up and local animation;
 - `ghost/seg_show`: the told sprite and looks, the legacy hide, effects, misc bits and crouch.
 
-Counts sit beside them: `ghost/far_skips`, `ghost/ring_mirrors` (mirrors with an animation ring),
+Counts sit beside them: `ghost/far_skips` (`ghost/early_far_skips` of them before the sample),
+`ghost/ring_mirrors` (mirrors with an animation ring),
 and, since the last run, `ghost/shown_lookups` (`g_shown`'s) and `ghost/walk_steps` (the states
 animation advances entered). `fua_capture` writes each counter a frame.
 
@@ -622,7 +631,8 @@ sounds and the report. Its mirrors are then as a frame with no fill leaves them.
 measure the skip against. The `[snap] ghostframe` line counts the passes with nothing new and those
 of them skipped, its per-fill figures being the full runs'.
 
-The key is the gametic and `GhostInputStamp`, which `BumpGhostInput` raises. What a tic writes (the
+The key is the gametic and `GhostInputStamp`, which `BumpGhostInput` raises, both unchanged since
+the last full run (`ComputeGhostNothingNew`). What a tic writes (the
 playsim, client scripts, `RunEarlyCalls`, `RegisterMirrorEffects`, the local body's moves) is
 covered by the gametic, so only writers outside a tic need a decision, and outside one the network
 reaches the module through `cl_main.cpp`, `cl_demo.cpp` and `cl_pred.cpp`. Each net-snapshot
@@ -1219,7 +1229,8 @@ The seven units are GoogleTest files under the 100% line gate:
   zero-tic and held states, each verdict, the age's cap and a negative age, a loop's tie, and the
   entry walk's landing. The appearance walk lands round a loop, ends, holds, hits its bound and
   flags a random state; a Fast or Slow state walks its own tics where the skill leaves it, and its
-  scaled tics where not.
+  scaled tics where not. The rotor's skips, before the sample and after it, and the nothing-new
+  test each take every input's edge.
 
 `fua_csnap_analyze` reproduces the sampler and smoothing against a recording, without mirrors
 ([csnap_replay.md](csnap_replay.md)); live, the `[snap] ghostframe`, `[snap] localanim`, `[snap]

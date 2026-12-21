@@ -496,6 +496,25 @@ int ComputeAnimCatchUp(int sinceTics, int framesSince, int frameTics);
 // tics or under 2 frames since its last advance, the whole off tic at high rates.
 bool ComputeFarSkips(bool bOffPhase, int sinceTics, int framesSince);
 
+// [Kaori-Chani] What the rotor's earlier test reads of a mirror as last drawn, its distances from
+// there squared in map units, selfDistSq -1 with collision off.
+struct SnapFarEarly
+{
+	bool bStanding, bPlayer, bFar, bClassSame, bProbe, bSolid;
+	long long camDistSq, farIn, selfDistSq, collideOut;
+	bool bOffPhase;
+	int sinceTics, framesSince;
+};
+
+// [Kaori-Chani] Whether the rotor skips a FAR mirror before its sample: one ComputeFarSkips skips,
+// which the passes the sample feeds would leave FAR and unsolid, not a player's nor probed.
+bool ComputeFarSkipsEarly(const SnapFarEarly& f);
+
+// [Kaori-Chani] Whether a GhostFrame pass has nothing new: a full run before it at its gametic, the
+// ghost-input stamp unchanged since.
+bool ComputeGhostNothingNew(bool bRan, int runTic, int tic, unsigned int runStamp,
+	unsigned int stamp);
+
 // [Kaori-Chani] The tic mirrors advance to this frame: the client's tics on, held 1 behind to 4
 // past the newest server tic told, caught up 8 a frame, or at once from more than 64 behind.
 int ComputeMirrorClock(int clock, int ticsSince, int newestTic);

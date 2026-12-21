@@ -792,6 +792,60 @@ TEST(SnapshotAnim, AnOffPhaseFarMirrorIsSkippedUnderTwoTicsOrTwoFrames)
 	EXPECT_FALSE(ComputeFarSkips(false, 1, 1));
 }
 
+// [Kaori-Chani] A standing FAR mirror off its phase, far from the camera and the body and unsolid,
+// is skipped before its sample, and each input the sample's passes would act on stops that.
+TEST(SnapshotAnim, AFarMirrorIsSkippedBeforeItsSampleOnlyWhereItsPassesWouldLeaveIt)
+{
+	const SnapFarEarly base = { true, false, true, true, false, false,
+		9000LL * 9000, 5744LL * 5744, -1, 640LL * 640, true, 1, 1 };
+	EXPECT_TRUE(ComputeFarSkipsEarly(base));
+	SnapFarEarly f = base;
+	f.bStanding = false;
+	EXPECT_FALSE(ComputeFarSkipsEarly(f)) << "no mirror yet, which the sample makes";
+	f = base;
+	f.bPlayer = true;
+	EXPECT_FALSE(ComputeFarSkipsEarly(f)) << "a player's, whose exclusion drops it";
+	f = base;
+	f.bFar = false;
+	EXPECT_FALSE(ComputeFarSkipsEarly(f)) << "not FAR";
+	f = base;
+	f.bClassSame = false;
+	EXPECT_FALSE(ComputeFarSkipsEarly(f)) << "a class change, which remakes it";
+	f = base;
+	f.bProbe = true;
+	EXPECT_FALSE(ComputeFarSkipsEarly(f)) << "the missile probe, which reads every record";
+	f = base;
+	f.camDistSq = f.farIn - 1;
+	EXPECT_FALSE(ComputeFarSkipsEarly(f)) << "inside the far band's edge, so no longer FAR";
+	f.camDistSq = f.farIn;
+	EXPECT_TRUE(ComputeFarSkipsEarly(f)) << "at the edge, still FAR";
+	f = base;
+	f.bSolid = true;
+	EXPECT_FALSE(ComputeFarSkipsEarly(f)) << "solid, which the solidity pass would clear";
+	f = base;
+	f.selfDistSq = f.collideOut;
+	EXPECT_FALSE(ComputeFarSkipsEarly(f)) << "within the body's band";
+	f.selfDistSq = f.collideOut + 1;
+	EXPECT_TRUE(ComputeFarSkipsEarly(f)) << "past it";
+	f = base;
+	f.bOffPhase = false;
+	EXPECT_FALSE(ComputeFarSkipsEarly(f)) << "on its phase";
+	f = base;
+	f.sinceTics = f.framesSince = 2;
+	EXPECT_FALSE(ComputeFarSkipsEarly(f)) << "owed its refresh";
+}
+
+// [Kaori-Chani] A pass has nothing new only after a full run, at that run's gametic and stamp.
+TEST(SnapshotAnim, APassHasNothingNewOnlyAtItsLastRunsGameticAndStamp)
+{
+	EXPECT_TRUE(ComputeGhostNothingNew(true, 70, 70, 5, 5));
+	EXPECT_FALSE(ComputeGhostNothingNew(false, 70, 70, 5, 5)) << "no run yet";
+	EXPECT_FALSE(ComputeGhostNothingNew(true, 70, 71, 5, 5)) << "a new tic";
+	EXPECT_FALSE(ComputeGhostNothingNew(true, 70, 70, 5, 6)) << "new input";
+	EXPECT_TRUE(ComputeGhostNothingNew(true, 70, 70, 0xFFFFFFFFu, 0xFFFFFFFFu))
+		<< "a stamp at its wrap";
+}
+
 // [Kaori-Chani] At four frames a tic an odd FAR mirror is advanced on its own tics' frames alone,
 // half of them, as before c26b, and owes every tic.
 TEST(SnapshotAnim, AtHighRatesAFarMirrorSkipsItsWholeOffTic)

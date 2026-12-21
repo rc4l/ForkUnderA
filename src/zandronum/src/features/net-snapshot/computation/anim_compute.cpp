@@ -191,6 +191,23 @@ bool zx::netsnapshot::ComputeFarSkips(bool bOffPhase, int sinceTics, int framesS
 	return bOffPhase && ((sinceTics < 2) || (framesSince < 2));
 }
 
+bool zx::netsnapshot::ComputeFarSkipsEarly(const SnapFarEarly& f)
+{
+	// [Kaori-Chani] FAR demotes only below farIn, and the solidity pass leaves an unsolid mirror so
+	// past collideOut or with collision off.
+	const bool bStaysFar = f.bFar && (f.camDistSq >= f.farIn);
+	const bool bStaysUnsolid = (f.bSolid == false)
+		&& ((f.selfDistSq < 0) || (f.selfDistSq > f.collideOut));
+	return f.bStanding && (f.bPlayer == false) && f.bClassSame && (f.bProbe == false)
+		&& bStaysFar && bStaysUnsolid && ComputeFarSkips(f.bOffPhase, f.sinceTics, f.framesSince);
+}
+
+bool zx::netsnapshot::ComputeGhostNothingNew(bool bRan, int runTic, int tic,
+	unsigned int runStamp, unsigned int stamp)
+{
+	return bRan && (tic == runTic) && (stamp == runStamp);
+}
+
 int zx::netsnapshot::ComputeMirrorClock(int clock, int ticsSince, int newestTic)
 {
 	const int lo = newestTic - 1, hi = lo + SNAP_MS_SLACK;

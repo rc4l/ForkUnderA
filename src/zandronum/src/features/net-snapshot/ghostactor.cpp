@@ -6149,6 +6149,41 @@ static void ghost_SegFlush(const GhostSegClock & segs)
 	}
 }
 
+// [Kaori-Chani] ComputeFarSkipsEarly for a FAR mirror as it was last drawn, the camera's and the
+// body's distances (pSelf NULL with collision off) measured from there.
+static bool ghost_FarSkipsEarly(unsigned int id, const AActor *pCam, long long farIn,
+	const AActor *pSelf, long long collideOut)
+{
+	const AActor * const pM = g_mirror[id];
+	if ((pM == NULL) || (g_mirrorTier[id] != GTIER_FAR))
+		return false;
+	SnapFarEarly f;
+	f.bStanding = true;
+	f.bPlayer = (id <= MAXPLAYERS);
+	f.bFar = true;
+	f.bClassSame = (pM->GetClass()->getActorNetworkIndex() == ghost_MirrorClassId(id));
+	f.bProbe = fua_csnap_missileprobe;
+	f.bSolid = ((pM->flags & MF_NOCLIP) == 0);
+	const long long cdx = (long long)(pM->x - pCam->x) >> FRACBITS;
+	const long long cdy = (long long)(pM->y - pCam->y) >> FRACBITS;
+	f.camDistSq = cdx * cdx + cdy * cdy;
+	f.farIn = farIn;
+	f.selfDistSq = -1;
+	if (pSelf != NULL)
+	{
+		const long long sdx = (long long)(pM->x - pSelf->x) >> FRACBITS;
+		const long long sdy = (long long)(pM->y - pSelf->y) >> FRACBITS;
+		f.selfDistSq = sdx * sdx + sdy * sdy;
+	}
+	f.collideOut = collideOut;
+	f.bOffPhase = ((id & 1) != g_cullRotor);
+	f.sinceTics = (g_mirrorAnimTic != NULL)
+		? (int)(WORD)((WORD)g_mirrorClock - g_mirrorAnimTic[id]) : 0;
+	f.framesSince = (g_mirrorAnimFrame != NULL)
+		? (int)(WORD)(g_ghostFrames - g_mirrorAnimFrame[id]) : 0;
+	return ComputeFarSkipsEarly(f);
+}
+
 // [Kaori-Chani] How every GhostFrame run ends, a skipped one too: what rides a mirror onto its
 // pose, point sounds onto their mirrors, and the report once its window is up.
 static void ghost_FrameTail()
@@ -6202,8 +6237,9 @@ void zx::netsnapshot::GhostFrame()
 	unsigned int nNear = 0, nMid = 0, nFar = 0;	// this frame's per-tier counts
 	unsigned int nRelink = 0, nCreate = 0;		// SetOrigin + CreateMirror this frame
 	unsigned int nRecreate = 0;					// diag: creates that were recreates
-	// [Kaori-Chani] Far mirrors skipped and mirrors with a ring, for the ghost/ counts.
-	unsigned int nFarSkip = 0, nRing = 0;
+	// [Kaori-Chani] Far mirrors skipped, those of them before their sample, and mirrors with a
+	// ring, for the ghost/ counts.
+	unsigned int nFarSkip = 0, nEarlyFar = 0, nRing = 0;
 
 	// sample GC allocation this frame for the pressure probe.
 	{
@@ -6222,8 +6258,8 @@ void zx::netsnapshot::GhostFrame()
 	// [Kaori-Chani] A pass at the last full run's gametic with no input since would pose each
 	// mirror as that run did, so only the tail runs, unless a recording keeps every frame.
 	const unsigned int inputStamp = GhostInputStamp();
-	const bool bNothingNew = g_bGhostRan && (gametic == g_ghostRunTic)
-		&& (inputStamp == g_ghostRunStamp);
+	const bool bNothingNew = ComputeGhostNothingNew(g_bGhostRan, g_ghostRunTic, gametic,
+		g_ghostRunStamp, inputStamp);
 	if (bNothingNew)
 		++g_ghostNothingNew;
 	if (bNothingNew && (fua_csnap_noskip == false) && (RecorderActive() == false))
@@ -6390,6 +6426,18 @@ void zx::netsnapshot::GhostFrame()
 	{
 		const unsigned int id = pIds[i];
 		segs.Start(((id + g_ghostFrames) % GHOST_SEG_SAMPLE) == 0);
+
+		// [Kaori-Chani] A FAR mirror the rotor skips, which the sample's passes would leave as it
+		// is, is skipped before its sample (ghostactor.md, Appearance and local animation).
+		if (cullActive && ghost_FarSkipsEarly(id, pCam, farIn, collideActive ? pSelf : NULL,
+			collideOut))
+		{
+			++nFar;
+			++nFarSkip;
+			++nEarlyFar;
+			segs.Mark(kSegSample);
+			continue;
+		}
 
 		SnapGhostPose pose;
 		if (SampleGhost(id, tickEndMS, pose) == false)
@@ -7240,6 +7288,7 @@ void zx::netsnapshot::GhostFrame()
 	// the last run's.
 	ghost_SegFlush(segs);
 	ZX_COUNT("ghost/far_skips", "mirrors", nFarSkip);
+	ZX_COUNT("ghost/early_far_skips", "mirrors", nEarlyFar);
 	ZX_COUNT("ghost/ring_mirrors", "mirrors", nRing);
 	ZX_COUNT("ghost/shown_lookups", "lookups", g_shownLookups);
 	ZX_COUNT("ghost/walk_steps", "steps", g_walkSteps);
