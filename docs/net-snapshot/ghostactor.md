@@ -221,6 +221,11 @@ low frame rate and a FAR mirror the rotor skips still owe every tic (A13), with 
 skipped. A ring's advance holds before a frame whose action a mirror runs (`ms_RunsAhead`, a
 setter of told user variables among them) on a tic past the newest snapshot's, or past a new
 record's entry, and owes the tics it held (A14).
+Within a tic a visited mirror advances only for a record, an enter or an event since the last run,
+or as a new mirror (`ComputeAnimDue`, `PassTouchedRecord`); the rest keep their clock, which the
+tic's run catches up, so a packet's pass steps only the mirrors it brought something new.
+`fua_csnap_packetanim` (dev mode, off) advances every visit, as before. Each id's ring sits in a
+dense slot (`ms_RingOf`), kept at its address, and a ring an id lets go is reused.
 The rotor skips a FAR mirror off its phase while it is under 2 tics or 2 frames since its last
 advance (`ComputeFarSkips`): the whole off tic at high rates, and every other frame where frames
 of two tics each hold the tic's parity, which would otherwise lock one phase out.
@@ -656,7 +661,7 @@ their boxes, and those of them its path meets, which alone have their flags read
 `ghost/touched_ids` (the distinct ids touched since the last run, `TakePassTouched`),
 `ghost/touched_records`, `ghost/touched_events`, `ghost/touched_enters`, `ghost/touched_leaves`
 and `ghost/touched_commands` (those of them each kind touched), `ghost/partial_visits` (a packet
-pass's visits),
+pass's visits), `ghost/anim_held` (the visits whose animation waited for the tic),
 and, since the last run, `ghost/shown_lookups` (`g_shown`'s) and `ghost/walk_steps` (the states
 animation advances entered). `fua_capture` writes each counter a frame.
 
@@ -739,7 +744,8 @@ camera is a mirror or another actor than the last run's, as the tiers and the cu
 runs each packet pass and then the full one over the same mirrors, and counts in the `[snap] packet
 passes` line the mirrors the two drew otherwise, by pose, anchored start and looks (state, sprite,
 frame, alpha), apart from looks that only wait on an unvisited mirror whose clock the full round
-moved; the first counts should read 0. A mirror only one of the two rounds has counts in all three.
+moved, which only `fua_csnap_packetanim` allows; the first counts should read 0. A mirror only one
+of the two rounds has counts in all three.
 
 ## The missile probe
 
@@ -1129,9 +1135,10 @@ ended), `fua_csnap_noskip` (off; every pass with nothing new run in full), `fua_
 (1 unit, up to 8, that a record may stray from the path last swept and reuse its stops; 0 sweeps
 every record in full), `fua_csnap_heldcheck` (off; held frames checked against a second sample),
 `fua_csnap_fullpass` (off; every packet pass run in full), `fua_csnap_passcheck` (off; each packet
-pass checked against a full one). Of these only `fua_csnap_recmirror`, `fua_csnap_loopcensus`,
-`fua_csnap_missileprobe`, `fua_csnap_leavelog`, `fua_csnap_noskip`, `fua_csnap_wallreuse`,
-`fua_csnap_heldcheck`, `fua_csnap_fullpass` and `fua_csnap_passcheck` are
+pass checked against a full one), `fua_csnap_packetanim` (off; animation advanced on every pass).
+Of these only `fua_csnap_recmirror`, `fua_csnap_loopcensus`, `fua_csnap_missileprobe`,
+`fua_csnap_leavelog`, `fua_csnap_noskip`, `fua_csnap_wallreuse`, `fua_csnap_heldcheck`,
+`fua_csnap_fullpass`, `fua_csnap_passcheck` and `fua_csnap_packetanim` are
 dev-mode tools; the rest set how the game looks, which is a player's choice
 on any server. Stock's `nomonsterinterpolation` draws a walking
 monster's steps as they land, and `cl_capfps` draws every actor at its tic's end; the recorder logs
@@ -1306,7 +1313,7 @@ The ten units are GoogleTest files under the 100% line gate:
   entry walk's landing. The appearance walk lands round a loop, ends, holds, hits its bound and
   flags a random state; a Fast or Slow state walks its own tics where the skill leaves it, and its
   scaled tics where not. The rotor's skips, before the sample and after it, the nothing-new
-  test and the packet pass's each take every input's edge.
+  test, the packet pass's and the animation's each take every input's edge.
 - `computation/segtime_compute_test.cpp`: an empty mark's cost as its run's span over its marks,
   across a tick coarser than one, nothing for no marks or a span below 0; a part losing its marks'
   cost, never below 0.

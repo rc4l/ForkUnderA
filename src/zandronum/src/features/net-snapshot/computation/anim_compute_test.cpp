@@ -854,6 +854,16 @@ TEST(SnapshotAnim, APassIsPartialOnlyAtItsLastRunsGameticWithNothingAgainstIt)
 	EXPECT_FALSE(ComputeGhostPartial(true, false, false, false, true)) << "the camera";
 }
 
+// [Kaori-Chani] Within a tic only something new for the mirror advances its animation.
+TEST(SnapshotAnim, AnAnimationAdvancesWithinATicOnlyForSomethingNewOrUnderTheSetting)
+{
+	EXPECT_TRUE(ComputeAnimDue(false, false, false, false)) << "a new tic";
+	EXPECT_FALSE(ComputeAnimDue(true, false, false, false)) << "nothing new within the tic";
+	EXPECT_TRUE(ComputeAnimDue(true, true, false, false)) << "a record";
+	EXPECT_TRUE(ComputeAnimDue(true, false, true, false)) << "a new mirror";
+	EXPECT_TRUE(ComputeAnimDue(true, false, false, true)) << "fua_csnap_packetanim";
+}
+
 // [Kaori-Chani] At four frames a tic an odd FAR mirror is advanced on its own tics' frames alone,
 // half of them, as before c26b, and owes every tic.
 TEST(SnapshotAnim, AtHighRatesAFarMirrorSkipsItsWholeOffTic)

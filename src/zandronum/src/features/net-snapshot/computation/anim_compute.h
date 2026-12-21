@@ -521,6 +521,10 @@ bool ComputeGhostNothingNew(bool bRan, int runTic, int tic, unsigned int runStam
 bool ComputeGhostPartial(bool bSameTic, bool bFullDue, bool bFullPass, bool bRecording,
 	bool bCamera);
 
+// [Kaori-Chani] Whether a visited mirror's animation advances this run: on a new tic, for a new
+// record, event or mirror, or on every run under fua_csnap_packetanim.
+bool ComputeAnimDue(bool bSameTic, bool bRecord, bool bCreated, bool bEveryRun);
+
 // [Kaori-Chani] The tic mirrors advance to this frame: the client's tics on, held 1 behind to 4
 // past the newest server tic told, caught up 8 a frame, or at once from more than 64 behind.
 int ComputeMirrorClock(int clock, int ticsSince, int newestTic);

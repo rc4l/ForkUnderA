@@ -215,6 +215,11 @@ bool zx::netsnapshot::ComputeGhostPartial(bool bSameTic, bool bFullDue, bool bFu
 		&& (bCamera == false);
 }
 
+bool zx::netsnapshot::ComputeAnimDue(bool bSameTic, bool bRecord, bool bCreated, bool bEveryRun)
+{
+	return (bSameTic == false) || bRecord || bCreated || bEveryRun;
+}
+
 int zx::netsnapshot::ComputeMirrorClock(int clock, int ticsSince, int newestTic)
 {
 	const int lo = newestTic - 1, hi = lo + SNAP_MS_SLACK;

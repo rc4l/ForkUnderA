@@ -668,6 +668,8 @@ static unsigned long long g_passVisited = 0, g_passMirrors = 0;
 // part, those whose looks only wait for their next visit's catch-up, and the first that differed.
 static unsigned int g_checkRuns = 0, g_checkDiffs = 0, g_checkPose = 0, g_checkAnchor = 0;
 static unsigned int g_checkLooks = 0, g_checkWaits = 0, g_checkFirstId = 0;
+// [Kaori-Chani] The window's visits whose animation waited for the tic, for the same line.
+static unsigned int g_animHeldWin = 0;
 // [Kaori-Chani] The window's traced mirrors, full sweeps and the records that reused stops instead.
 static unsigned int g_wallTraced = 0, g_wallSweeps = 0, g_wallReuses = 0;
 // [Kaori-Chani] The tics a clean sweep's stops may be reused for, the sweep looking one further.
@@ -1015,7 +1017,55 @@ struct MsRing : SnapMsRing<const FState*>
 	int				clockTic;		// [Kaori-Chani] its animation's server tic, for draws
 	SnapMsReplay<const FState*>	replay;	// [Kaori-Chani] a resync's entries entered again
 };
-static TMap<unsigned int, MsRing>			g_msRings;		// by id, mirror-run classes
+// [Kaori-Chani] Each id's ring, for mirror-run classes, made once and kept at its address.
+static MsRing **							g_msRingOf = NULL;
+// [Kaori-Chani] The rings in use, and those an id let go, kept for the next made.
+static unsigned int							g_msRingCount = 0;
+static TArray<MsRing *>						g_msRingFree;
+
+// [Kaori-Chani] An id's ring, NULL for none.
+static inline MsRing * ms_RingOf(unsigned int id)
+{
+	return ((g_msRingOf != NULL) && (id < SNAP_MAXID)) ? g_msRingOf[id] : NULL;
+}
+
+// [Kaori-Chani] A zeroed ring for an id, its own or a kept one where there is one.
+static MsRing * ms_RingMake(unsigned int id)
+{
+	if (g_msRingOf == NULL)
+	{
+		g_msRingOf = new MsRing *[SNAP_MAXID];
+		memset(g_msRingOf, 0, SNAP_MAXID * sizeof(MsRing *));
+	}
+	MsRing * pRing = g_msRingOf[id];
+	if (pRing == NULL)
+	{
+		if (g_msRingFree.Pop(pRing) == false)
+			pRing = new MsRing;
+		g_msRingOf[id] = pRing;
+		++g_msRingCount;
+	}
+	memset(pRing, 0, sizeof(*pRing));
+	return pRing;
+}
+
+// [Kaori-Chani] An id's ring let go, kept for the next made.
+static void ms_RingDrop(unsigned int id)
+{
+	MsRing * const pRing = ms_RingOf(id);
+	if (pRing == NULL)
+		return;
+	g_msRingOf[id] = NULL;
+	g_msRingFree.Push(pRing);
+	--g_msRingCount;
+}
+
+// [Kaori-Chani] Every id's ring let go, as a map's end or a cleared table does.
+static void ms_RingClearAll()
+{
+	for (unsigned int id = 0; (g_msRingCount > 0) && (id < SNAP_MAXID); ++id)
+		ms_RingDrop(id);
+}
 // [Doruk-Aksoy] The entry chain a new mirror of each id ran the client scripts of, so a mirror made again for it runs that entry no second time.
 struct MsEntryRan
 {
@@ -1149,7 +1199,7 @@ static bool ms_RunsOnce(const FState* pState)
 	if ((g_msSelf == NULL) || (g_msSelf != g_msDrawFor))
 		return true;
 	const unsigned int* const pId = g_mirrorIdOf.CheckKey(g_msSelf);
-	MsRing* const pRing = (pId != NULL) ? g_msRings.CheckKey(*pId) : NULL;
+	MsRing* const pRing = (pId != NULL) ? ms_RingOf(*pId) : NULL;
 	if ((pRing == NULL) || (pRing->type != g_msSelf->GetClass()))
 		return true;
 	const bool bRuns = ComputeMsRunOnce(*pRing, pRing->replay, pState, g_msDrawTic,
@@ -1248,7 +1298,7 @@ static int ghost_UvTic(const AActor* pMirror, unsigned int id, const char** ppFr
 	unsigned int drawId = 0;
 	int tic = 0;
 	const char* pFrom = "draw";
-	const MsRing* const pRing = g_msRings.CheckKey(id);
+	const MsRing* const pRing = ms_RingOf(id);
 	if (MirrorDrawTic(pMirror, drawId, tic) == false)
 	{
 		const bool bClock = (pRing != NULL) && (pRing->type == pMirror->GetClass());
@@ -1272,7 +1322,7 @@ static int ghost_UvDone(const AActor* pMirror, unsigned int id)
 // [Kaori-Chani] A mirror's ring clock for the user-word lines, -1 for one without a ring.
 static int ghost_UvClock(const AActor* pMirror, unsigned int id)
 {
-	const MsRing* const pRing = g_msRings.CheckKey(id);
+	const MsRing* const pRing = ms_RingOf(id);
 	return ((pRing != NULL) && (pRing->type == pMirror->GetClass())) ? pRing->clockTic : -1;
 }
 
@@ -1447,11 +1497,10 @@ static MsRing* ms_Ring(unsigned int id, const AActor* pActor)
 	const PClass* const pType = pActor->GetClass();
 	if (ClassMirrorRuns(pType) == false)
 		return NULL;
-	MsRing* pRing = g_msRings.CheckKey(id);
+	MsRing* pRing = ms_RingOf(id);
 	if ((pRing != NULL) && (pRing->type == pType))
 		return pRing;
-	MsRing& ring = g_msRings[id];
-	memset(&ring, 0, sizeof(ring));
+	MsRing& ring = *ms_RingMake(id);
 	ring.type = pType;
 	ring.bSeed = true;
 	ring.bFresh = true;
@@ -1750,8 +1799,7 @@ static void probe_Judge(unsigned int id, GhostProbe& p)
 
 static void ms_Forget(unsigned int id)
 {
-	if (g_msRings.CountUsed() > 0)
-		g_msRings.Remove(id);
+	ms_RingDrop(id);
 	// [Kaori-Chani] And its kept looks, with any roll or scale held for its next tic.
 	if (g_shown.CountUsed() > 0)
 		g_shown.Remove(id);
@@ -2256,7 +2304,7 @@ void zx::netsnapshot::LevelUnloaded()
 	memset(g_ghostSprite, 0, sizeof(g_ghostSprite));
 	g_pointSounds.Clear();
 	g_cosOwed.Clear();
-	g_msRings.Clear();
+	ms_RingClearAll();
 	g_msEntryRan.Clear();
 	g_trails.Clear();
 	g_shown.Clear();
@@ -2441,7 +2489,7 @@ void zx::netsnapshot::GhostClearAll()
 	memset(g_ghostAlpha, 0, sizeof(g_ghostAlpha));
 	memset(g_ghostSprite, 0, sizeof(g_ghostSprite));
 	g_pointSounds.Clear();
-	g_msRings.Clear();
+	ms_RingClearAll();
 	g_msEntryRan.Clear();
 	g_trails.Clear();
 	g_shown.Clear();
@@ -5547,6 +5595,8 @@ CVAR(Bool, fua_csnap_heldcheck, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
 CVAR(Bool, fua_csnap_fullpass, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
 // [Kaori-Chani] A packet pass run as it is and then in full, counting the mirrors drawn otherwise.
 CVAR(Bool, fua_csnap_passcheck, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
+// [Kaori-Chani] A visited mirror's animation advanced on every pass, not held for the tic.
+CVAR(Bool, fua_csnap_packetanim, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
 static unsigned int g_ghostNearMax = 0;
 static unsigned int g_ghostReportMS = 0;	// [Kaori-Chani] NowMS's width, so it wraps with it
 
@@ -6551,6 +6601,8 @@ void zx::netsnapshot::GhostFrame()
 	// [Kaori-Chani] Far mirrors skipped, those of them before their sample, and mirrors with a
 	// ring, for the ghost/ counts.
 	unsigned int nFarSkip = 0, nEarlyFar = 0, nRing = 0;
+	// [Kaori-Chani] The visits whose animation waited for the tic (ComputeAnimDue).
+	unsigned int nAnimHeld = 0;
 	// [Kaori-Chani] Mirrors traced for the wall clamp, their full sweeps and the records that
 	// reused their stops, and the reuse's tolerance this run.
 	unsigned int nWallTraced = 0, nWallSweep = 0, nWallReuse = 0;
@@ -7319,7 +7371,12 @@ void zx::netsnapshot::GhostFrame()
 		// [Kaori-Chani] The clamp is 8 tics a frame since its last, as the rotor skips a FAR
 		// one's, or the frame's own tics where more.
 		int animTics = 0;
-		if (g_hot != NULL)
+		// [Kaori-Chani] Within a tic, one with nothing new keeps its clock, which the tic's run
+		// catches up (ghostactor.md, The packet pass).
+		const bool bAnimDue = ComputeAnimDue(bSameTic, PassTouchedRecord(id), bCreated,
+			fua_csnap_packetanim);
+		nAnimHeld += bAnimDue ? 0u : 1u;
+		if ((g_hot != NULL) && bAnimDue)
 		{
 			const int since = (int)(WORD)((WORD)g_mirrorClock - g_hot[id].animTic);
 			const int frames = (int)(WORD)(g_ghostFrames - g_hot[id].animFrame);
@@ -7753,6 +7810,8 @@ void zx::netsnapshot::GhostFrame()
 	ZX_COUNT("ghost/touched_leaves", "ids", touched.leaves);
 	ZX_COUNT("ghost/touched_commands", "ids", touched.commands);
 	ZX_COUNT("ghost/partial_visits", "mirrors", nPartial);
+	ZX_COUNT("ghost/anim_held", "mirrors", nAnimHeld);
+	g_animHeldWin += nAnimHeld;
 	g_wallTraced += nWallTraced;
 	g_wallSweeps += nWallSweep;
 	g_wallReuses += nWallReuse;
@@ -8436,15 +8495,16 @@ static void ghost_Report()
 		g_heldKept = g_heldChecks = g_heldDiffs = 0;
 		if (g_passRuns != 0)
 		{
-			ghost_Print("[snap] packet passes: %u of %u runs, %.1f visited of %.1f mirrors a pass"
+			ghost_Print("[snap] packet passes: %u of %u runs, %.1f visited of %.1f mirrors a pass,"
+				" %u animations waiting for the tic"
 				" | passcheck %u passes: %u mirrors drawn otherwise (%u pose, %u anchor, %u looks),"
 				" %u looks waiting for their next visit, the first id %u\n", g_passPartial,
 				g_passRuns, (g_passPartial > 0) ? (double)g_passVisited / (double)g_passPartial
 				: 0.0, (g_passPartial > 0) ? (double)g_passMirrors / (double)g_passPartial : 0.0,
-				g_checkRuns, g_checkDiffs, g_checkPose, g_checkAnchor, g_checkLooks, g_checkWaits,
-				g_checkFirstId);
+				g_animHeldWin, g_checkRuns, g_checkDiffs, g_checkPose, g_checkAnchor, g_checkLooks,
+				g_checkWaits, g_checkFirstId);
 		}
-		g_passRuns = g_passPartial = 0;
+		g_passRuns = g_passPartial = g_animHeldWin = 0;
 		g_passVisited = g_passMirrors = 0;
 		g_checkRuns = g_checkDiffs = g_checkPose = g_checkAnchor = g_checkLooks = 0;
 		g_checkWaits = g_checkFirstId = 0;
@@ -8876,7 +8936,7 @@ static void ghost_Report()
 				" | after a jump %u held back | %u runs made already | early test %u, %.3f ms"
 				" | top:%s\n",
 				g_msActions, g_msSpawned, g_msOwedTics, g_msJump, g_msResync, g_msHold, g_msSeed,
-				g_msBehind, g_msUndecided, g_msHard, g_msUnnamed, g_msRings.CountUsed(),
+				g_msBehind, g_msUndecided, g_msHard, g_msUnnamed, g_msRingCount,
 				g_msAfterJump, g_msOnce, g_msEarlyTests, ghost_RawToMS(g_msEarlyRaw),
 				top.GetChars());
 			g_msAfterJump = g_msEarlyTests = g_msOnce = 0;

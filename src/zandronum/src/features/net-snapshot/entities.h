@@ -488,6 +488,9 @@ const unsigned int* PassTouchedIds(unsigned int& count);
 // [Kaori-Chani] Notes an id a legacy command reached through its mirror, for the next pass.
 void NotePassCommand(unsigned int id);
 
+// [Kaori-Chani] Whether a record, an enter or an event touched id since the last take.
+bool PassTouchedRecord(unsigned int id);
+
 // [Kaori-Chani] An id's flag words as the newest FLAGS left them, which a mirror applies, NULL
 // before the first delta.
 const SnapFlagWords* GhostFlagWords(unsigned int id);
