@@ -1287,7 +1287,7 @@ FillStamp StampOfNow()
 {
 	FillStamp s;
 	s.tic = gametic;
-	s.packets = zx::netclient::ParsedPackets();
+	s.packets = zx::netclient::CopyPackets();
 	return s;
 }
 
@@ -1572,7 +1572,7 @@ void CheckPreTakenViews()
 PrescanStamp StampNow(bool found)
 {
 	const PrescanStamp s = { found, g_fills, g_level, zx::handoff::EffectsRun(), g_actorLists, numsectors, numsides, numlines, zx::netclient::MapWrites(),
-		zx::netclient::ParsedPackets() };
+		zx::netclient::CopyPackets() };
 	return s;
 }
 

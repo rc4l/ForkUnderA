@@ -848,6 +848,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				r.angle = (double)mo->angle * ( 360.0 / 4294967296.0 );
 				r.prevAngle = (double)mo->PrevAngle * ( 360.0 / 4294967296.0 );
 				r.health = mo->health;
+				r.tid = mo->tid;
 				r.player = playerNum;
 				r.scaleX = FIXED2DBL( mo->scaleX ); r.scaleY = FIXED2DBL( mo->scaleY );
 				int drawnSprite = mo->sprite;

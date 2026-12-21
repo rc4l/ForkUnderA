@@ -118,9 +118,24 @@ void SendDeathHealth(AActor *actor)
 		SERVERCOMMANDS_SetMapNumKilledMonsters();
 }
 
-void SendThingFrame(AActor *actor, FState *state)
+void SendThingFrame(AActor *actor, FState *state, bool callFunction)
 {
-	if (actor != NULL && state != NULL && zx::net::IsServer()) SERVERCOMMANDS_SetThingFrame(actor, state);
+	if (actor != NULL && state != NULL && zx::net::IsServer()) SERVERCOMMANDS_SetThingFrame(actor, state, MAXPLAYERS, 0, callFunction);
+}
+
+void SendDestroyedThing(AActor *actor)
+{
+	if (actor != NULL && zx::net::IsServer()) SERVERCOMMANDS_DestroyThing(actor);
+}
+
+void SendThingTid(AActor *actor)
+{
+	if (actor != NULL && zx::net::IsServer()) SERVERCOMMANDS_SetThingTID(actor);
+}
+
+void SendThingStringProperty(AActor *actor, int property)
+{
+	if (actor != NULL && zx::net::IsServer()) SERVERCOMMANDS_SetThingStringProperty(actor, property);
 }
 
 void SendSpawnedThing(AActor *actor)
