@@ -79,6 +79,7 @@
 #include "features/net-snapshot/computation/replay_compute.h"	// [Kaori-Chani] ComputeCensusAdd
 #include "features/net-snapshot/computation/wall_compute.h"
 #include "features/net-snapshot/computation/boxplane_compute.h"	// [Kaori-Chani] the box's planes
+#include "features/net-snapshot/computation/segtime_compute.h"	// [Kaori-Chani] the parts' times
 #include "features/plane-impact/computation/planeimpact_compute.h"	// [Kaori-Chani] plane stops
 #include "features/decorate-uzdoom/computation/spritelook_compute.h"	// [Kaori-Chani] blend flags
 #include "features/thru-bits/computation/thrubits_compute.h"	// [Kaori-Chani] a projectile's stop
@@ -6082,18 +6083,22 @@ static void ghost_RemakeChanged()
 // [Kaori-Chani] The one mirror in so many whose main-loop parts a run times.
 static const unsigned int GHOST_SEG_SAMPLE = 16;
 
-// [Kaori-Chani] The main loop's parts, in its order, each with a ghost/seg_ counter.
+// [Kaori-Chani] The main loop's parts, in its order, each with a ghost/seg_ counter, the place's
+// six (kSegTier to kSegRelink) summed into ghost/seg_place too.
 enum GhostSeg
 {
-	kSegSample, kSegCreate, kSegPreSkip, kSegPlace, kSegLooks, kSegAnim, kSegShow, kSegCount
+	kSegSample, kSegCreate, kSegPreSkip, kSegTier, kSegWall, kSegSmooth, kSegPlanes, kSegSlide,
+	kSegRelink, kSegLooks, kSegAnim, kSegShow, kSegCount
 };
 
-// [Kaori-Chani] A run's sampled part times, a mark adding the time since the last to its part while
-// the mirror is one the run samples and telemetry times regions.
+// [Kaori-Chani] A run's sampled part times and marks, a mark adding the time since the last to its
+// part while the mirror is one the run samples and telemetry times regions.
 struct GhostSegClock
 {
 	int64_t ns[kSegCount] = {};
+	int marks[kSegCount] = {};
 	int64_t last = 0;
+	long long markNs = 0;
 	bool on = false;
 
 	void Start(bool bSampled)
@@ -6108,9 +6113,26 @@ struct GhostSegClock
 			return;
 		const int64_t now = zx::telemetry::NowNs();
 		ns[seg] += now - last;
+		++marks[seg];
 		last = now;
 	}
 };
+
+// [Kaori-Chani] An empty mark's cost in ns, timed on a clock of its own, 0 while regions aren't
+// timed.
+static long long ghost_MarkCostNs()
+{
+	GhostSegClock probe;
+	probe.Start(true);
+	long long probes[SNAP_MARK_PROBES_MAX];
+	for (int k = 0; k < SNAP_MARK_PROBES_MAX; ++k)
+	{
+		const int64_t before = probe.last;
+		probe.Mark(kSegSample);
+		probes[k] = probe.last - before;
+	}
+	return ComputeMarkCostNs(probes, SNAP_MARK_PROBES_MAX);
+}
 
 // [Kaori-Chani] A timing counter in ms, registered on first use, for a part or a pass that is no
 // scope of its own.
@@ -6133,20 +6155,39 @@ static void ghost_SpanEnd(zx::telemetry::Counter counter, int64_t start)
 		zx::telemetry::Region(counter, start, zx::telemetry::NowNs());
 }
 
-// [Kaori-Chani] A run's sampled part times into their counters, GHOST_SEG_SAMPLE times over for the
-// mirrors it didn't sample.
+// [Kaori-Chani] A run's sampled part times into their counters less their marks' cost, then
+// GHOST_SEG_SAMPLE times over for the mirrors it didn't sample, ghost/seg_bias what came off.
 static void ghost_SegFlush(const GhostSegClock & segs)
 {
 	static const zx::telemetry::Counter s_seg[kSegCount] = {
 		ghost_TimeCounter("ghost/seg_sample"), ghost_TimeCounter("ghost/seg_create"),
-		ghost_TimeCounter("ghost/seg_preskip"), ghost_TimeCounter("ghost/seg_place"),
-		ghost_TimeCounter("ghost/seg_looks"), ghost_TimeCounter("ghost/seg_anim"),
-		ghost_TimeCounter("ghost/seg_show") };
+		ghost_TimeCounter("ghost/seg_preskip"), ghost_TimeCounter("ghost/seg_place_tier"),
+		ghost_TimeCounter("ghost/seg_place_wall"), ghost_TimeCounter("ghost/seg_place_smooth"),
+		ghost_TimeCounter("ghost/seg_place_planes"), ghost_TimeCounter("ghost/seg_place_slide"),
+		ghost_TimeCounter("ghost/seg_place_relink"), ghost_TimeCounter("ghost/seg_looks"),
+		ghost_TimeCounter("ghost/seg_anim"), ghost_TimeCounter("ghost/seg_show") };
+	static const zx::telemetry::Counter s_place = ghost_TimeCounter("ghost/seg_place");
+	static const zx::telemetry::Counter s_bias = ghost_TimeCounter("ghost/seg_bias");
+	const double scale = (double)GHOST_SEG_SAMPLE / 1e6;
+	long long place = 0, bias = 0;
+	bool bPlaced = false;
 	for (int k = 0; k < kSegCount; ++k)
 	{
-		if (segs.ns[k] != 0)
-			zx::telemetry::Add(s_seg[k], (double)segs.ns[k] * GHOST_SEG_SAMPLE / 1e6);
+		if (segs.marks[k] == 0)
+			continue;
+		const long long ns = ComputeSegNs(segs.ns[k], segs.marks[k], segs.markNs);
+		zx::telemetry::Add(s_seg[k], (double)ns * scale);
+		bias += segs.ns[k] - ns;
+		if ((k >= kSegTier) && (k <= kSegRelink))
+		{
+			place += ns;
+			bPlaced = true;
+		}
 	}
+	if (bPlaced)
+		zx::telemetry::Add(s_place, (double)place * scale);
+	if (bias != 0)
+		zx::telemetry::Add(s_bias, (double)bias * scale);
 }
 
 // [Kaori-Chani] ComputeFarSkipsEarly for a FAR mirror as it was last drawn, the camera's and the
@@ -6420,8 +6461,9 @@ void zx::netsnapshot::GhostFrame()
 	ghost_RemakeChanged();
 
 	static const zx::telemetry::Counter s_mirrorsTime = ghost_TimeCounter("ghost/mirrors");
-	const int64_t mirrorsStart = ghost_SpanStart();
 	GhostSegClock segs;
+	segs.markNs = ghost_MarkCostNs();
+	const int64_t mirrorsStart = ghost_SpanStart();
 	for (unsigned int i = 0; i < count; ++i)
 	{
 		const unsigned int id = pIds[i];
@@ -6650,6 +6692,7 @@ void zx::netsnapshot::GhostFrame()
 			// Cull disabled: everything is full-work NEAR.
 			++nNear;
 		}
+		segs.Mark(kSegTier);
 
 		// [Kaori-Chani] The wall clamp on an extrapolated ghost's pose: its lines and planes swept
 		// once a record, its actors once a tic, and the actor it stops at met again each frame.
@@ -6722,6 +6765,7 @@ void zx::netsnapshot::GhostFrame()
 				}
 			}
 		}
+		segs.Mark(kSegWall);
 
 		// Smoothing after the wall clamp; under nomonsterinterpolation
 		// a monster's walking steps land raw.
@@ -6745,6 +6789,7 @@ void zx::netsnapshot::GhostFrame()
 			bSlides = ghost_Slides(carried, id, pose,
 				nomonsterinterpolation && ((pActor->GetDefault()->flags3 & MF3_ISMONSTER) != 0));
 		}
+		segs.Mark(kSegSmooth);
 
 		// [Kaori-Chani] Neither clamp below holds a mirror that burrows that plane, as the
 		// server's goes through it.
@@ -6778,6 +6823,7 @@ void zx::netsnapshot::GhostFrame()
 				}
 			}
 		}
+		segs.Mark(kSegPlanes);
 
 		// A ghost the smoothing leaves alone slides over each tic, any other
 		// drawn where the smoothing put it.
@@ -6805,6 +6851,7 @@ void zx::netsnapshot::GhostFrame()
 			const AActor *pHeld = g_ActorNetIDList.findPointerByID((unsigned short)id);
 			g_mirrorPose((pHeld != NULL) ? pHeld : pActor, pos, prev);
 		}
+		segs.Mark(kSegSlide);
 		// Relinked directly and only on a move, SetOrigin's floor scan unread.
 		if ((pActor->x != pos[0]) || (pActor->y != pos[1]) || (pActor->z != pos[2]))
 		{
@@ -6826,7 +6873,7 @@ void zx::netsnapshot::GhostFrame()
 		pActor->PrevX = prev[0];
 		pActor->PrevY = prev[1];
 		pActor->PrevZ = prev[2];
-		segs.Mark(kSegPlace);
+		segs.Mark(kSegRelink);
 		// [Kaori-Chani] A shown mirror's looks for the tic, held where its flags blend them.
 		GhostShown* const pTicLooks = ghost_TicLooks(id, pActor, pose);
 		const bool bHoldAngles = (pTicLooks != NULL)
@@ -7290,6 +7337,7 @@ void zx::netsnapshot::GhostFrame()
 	ZX_COUNT("ghost/far_skips", "mirrors", nFarSkip);
 	ZX_COUNT("ghost/early_far_skips", "mirrors", nEarlyFar);
 	ZX_COUNT("ghost/ring_mirrors", "mirrors", nRing);
+	ZX_COUNT("ghost/relinks", "mirrors", nRelink);
 	ZX_COUNT("ghost/shown_lookups", "lookups", g_shownLookups);
 	ZX_COUNT("ghost/walk_steps", "steps", g_walkSteps);
 	g_shownLookups = 0;
