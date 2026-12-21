@@ -646,6 +646,28 @@ static unsigned int g_thingsSeen = 0, g_thingsMet = 0;
 // [Kaori-Chani] The window's held mirrors whose frame kept the tic's end sample, those of them
 // fua_csnap_heldcheck checked, and those it found drawn elsewhere.
 static unsigned int g_heldKept = 0, g_heldChecks = 0, g_heldDiffs = 0;
+// [Kaori-Chani] The mirrors whose drawn place moved within the tic at their last visit, as a bit
+// an id and a list, which a packet pass visits beside the ids touched since the last run.
+static BYTE g_drift[SNAP_MAXID];
+static TArray<unsigned int> g_driftIds;
+// [Kaori-Chani] A packet pass's visits, and the round each id was last listed for.
+static TArray<unsigned int> g_visitIds;
+// [Kaori-Chani] The ids whose mirror a run's held leaves or remakes took, for its loop to remake.
+static TArray<unsigned int> g_passMade;
+static unsigned int g_visitRound = 0;
+static unsigned int g_visitPass[SNAP_MAXID];
+// [Kaori-Chani] The full-run stamp, the tic's end and the camera the last run took, which a packet
+// pass needs unchanged.
+static unsigned int g_passFullStamp = 0, g_passTickEnd = 0;
+static const AActor * g_passCam = NULL;
+// [Kaori-Chani] The window's runs, its packet passes, their visits and the mirrors they stood
+// among, for the [snap] packet passes line.
+static unsigned int g_passRuns = 0, g_passPartial = 0;
+static unsigned long long g_passVisited = 0, g_passMirrors = 0;
+// [Kaori-Chani] fua_csnap_passcheck's window: the passes checked, the mirrors drawn otherwise by
+// part, those whose looks only wait for their next visit's catch-up, and the first that differed.
+static unsigned int g_checkRuns = 0, g_checkDiffs = 0, g_checkPose = 0, g_checkAnchor = 0;
+static unsigned int g_checkLooks = 0, g_checkWaits = 0, g_checkFirstId = 0;
 // [Kaori-Chani] The window's traced mirrors, full sweeps and the records that reused stops instead.
 static unsigned int g_wallTraced = 0, g_wallSweeps = 0, g_wallReuses = 0;
 // [Kaori-Chani] The tics a clean sweep's stops may be reused for, the sweep looking one further.
@@ -2210,6 +2232,8 @@ void zx::netsnapshot::LevelUnloaded()
 {
 	// [Kaori-Chani] An unload is new input, so GhostFrame's next run isn't skipped.
 	BumpGhostInput();
+	// [Kaori-Chani] And a full one.
+	BumpGhostFull();
 	// [Kaori-Chani] The next map's full update sends its own default skybox and sector table.
 	g_defaultSkyboxID = 0;
 	g_skyboxPlanes.clear();
@@ -2404,6 +2428,10 @@ void zx::netsnapshot::GhostClearAll()
 {
 	// [Kaori-Chani] The mirrors cleared are new input, so GhostFrame's next run makes them again.
 	BumpGhostInput();
+	// [Kaori-Chani] In full, with nothing left drifting.
+	BumpGhostFull();
+	memset(g_drift, 0, sizeof(g_drift));
+	g_driftIds.Clear();
 	// With the ghosts: across a map change an id is handed out again, and a set left here
 	// would dress whatever takes it.
 	g_ghostProps.Clear();
@@ -5515,6 +5543,10 @@ CVAR(Int, fua_csnap_wallreuse, 1, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
 // [Kaori-Chani] A held mirror's frame folded from a second sample as well, counting the mirrors
 // whose two folds draw them elsewhere, which should be none.
 CVAR(Bool, fua_csnap_heldcheck, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
+// [Kaori-Chani] Every pass at the last run's gametic run in full, as before the packet pass.
+CVAR(Bool, fua_csnap_fullpass, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
+// [Kaori-Chani] A packet pass run as it is and then in full, counting the mirrors drawn otherwise.
+CVAR(Bool, fua_csnap_passcheck, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
 static unsigned int g_ghostNearMax = 0;
 static unsigned int g_ghostReportMS = 0;	// [Kaori-Chani] NowMS's width, so it wraps with it
 
@@ -6131,6 +6163,7 @@ static void ghost_EndHeldLeaves()
 	{
 		const unsigned int id = ended[e];
 		g_heldLeaves.Remove(id);
+		g_passMade.Push(id);
 		if (g_mirror[id] == NULL)
 			continue;
 		ghost_DestroyLeft(id);
@@ -6160,6 +6193,7 @@ static void ghost_RemakeChanged()
 			continue;
 		}
 		ghost_DestroyLeft(id, true);
+		g_passMade.Push(id);
 		g_mirrorIds[k] = g_mirrorIds[g_mirrorIds.Size() - 1];
 		unsigned int popped;
 		g_mirrorIds.Pop(popped);
@@ -6318,6 +6352,149 @@ static bool ghost_FarSkipsEarly(unsigned int id, const AActor *pCam, long long f
 	return ComputeFarSkipsEarly(f);
 }
 
+// [Kaori-Chani] Notes whether a visited mirror's drawn place moves within the tic, listing it the
+// first time; the list is compacted after each run.
+static void ghost_NoteDrift(unsigned int id, bool bDrifts)
+{
+	if (bDrifts && (g_drift[id] == 0))
+		g_driftIds.Push(id);
+	g_drift[id] = bDrifts ? 1 : 0;
+}
+
+// [Kaori-Chani] The list down to the mirrors still drifting, each once.
+static void ghost_CompactDrift()
+{
+	unsigned int kept = 0;
+	for (unsigned int k = 0; k < g_driftIds.Size(); ++k)
+	{
+		const unsigned int id = g_driftIds[k];
+		if ((g_drift[id] == 1) && (g_mirror != NULL) && (g_mirror[id] != NULL))
+		{
+			g_drift[id] = 2;
+			g_driftIds[kept++] = id;
+		}
+		else if (g_drift[id] != 2)
+			g_drift[id] = 0;
+	}
+	g_driftIds.Resize(kept);
+	for (unsigned int k = 0; k < kept; ++k)
+		g_drift[g_driftIds[k]] = 1;
+}
+
+// [Kaori-Chani] Lists a present id for this packet pass, once, as the full pass visits only those.
+static void ghost_AddVisit(unsigned int id)
+{
+	if ((id >= SNAP_MAXID) || (g_visitPass[id] == g_visitRound) || (GhostPresent(id) == false))
+		return;
+	g_visitPass[id] = g_visitRound;
+	g_visitIds.Push(id);
+}
+
+// [Kaori-Chani] A packet pass's visits: the ids touched since the last run, the drifting, the made.
+static unsigned int ghost_BuildVisits()
+{
+	++g_visitRound;
+	g_visitIds.Clear();
+	unsigned int n = 0;
+	const unsigned int * const pTouched = PassTouchedIds(n);
+	for (unsigned int k = 0; k < n; ++k)
+		ghost_AddVisit(pTouched[k]);
+	for (unsigned int k = 0; k < g_driftIds.Size(); ++k)
+		ghost_AddVisit(g_driftIds[k]);
+	for (unsigned int k = 0; k < g_passMade.Size(); ++k)
+		ghost_AddVisit(g_passMade[k]);
+	return g_visitIds.Size();
+}
+
+// [Kaori-Chani] A mirror as fua_csnap_passcheck compares it: its pose, its anchored start, its
+// looks, and its animation's clock, which tells a catch-up owed to its next visit.
+struct GhostCheckPose
+{
+	fixed_t		x, y, z, px, py, pz, alpha;
+	FState *	state;
+	WORD		sprite, animTic;
+	BYTE		frame;
+	bool		bTaken;
+};
+static GhostCheckPose * g_checkSnap = NULL;
+static TArray<unsigned int> g_checkIds;
+
+// [Kaori-Chani] Every mirror as the packet pass left it, before the check's full round.
+static void ghost_CheckTake()
+{
+	if (g_checkSnap == NULL)
+	{
+		g_checkSnap = new GhostCheckPose[SNAP_MAXID];
+		memset(g_checkSnap, 0, SNAP_MAXID * sizeof(GhostCheckPose));
+	}
+	g_checkIds.Clear();
+	for (unsigned int k = 0; k < g_mirrorIds.Size(); ++k)
+	{
+		const unsigned int id = g_mirrorIds[k];
+		const AActor * const p = g_mirror[id];
+		if (p == NULL)
+			continue;
+		GhostCheckPose & c = g_checkSnap[id];
+		c.x = p->x; c.y = p->y; c.z = p->z;
+		c.px = p->PrevX; c.py = p->PrevY; c.pz = p->PrevZ;
+		c.alpha = p->alpha;
+		c.state = p->state;
+		c.sprite = (WORD)p->sprite;
+		c.frame = (BYTE)p->frame;
+		c.animTic = g_hot[id].animTic;
+		c.bTaken = true;
+		g_checkIds.Push(id);
+	}
+}
+
+// [Kaori-Chani] One mirror drawn otherwise counted by its parts, the first noted.
+static void ghost_CheckDiffer(unsigned int id, bool bPose, bool bAnchor, bool bLooks)
+{
+	++g_checkDiffs;
+	g_checkPose += bPose ? 1u : 0u;
+	g_checkAnchor += bAnchor ? 1u : 0u;
+	g_checkLooks += bLooks ? 1u : 0u;
+	if (g_checkFirstId == 0)
+		g_checkFirstId = id;
+}
+
+// [Kaori-Chani] The full round against the pass: one only either has, or drawn otherwise, differs,
+// unless only the looks differ on an unvisited mirror whose clock the full round moved.
+static void ghost_CheckCompare()
+{
+	++g_checkRuns;
+	for (unsigned int k = 0; k < g_mirrorIds.Size(); ++k)
+	{
+		const unsigned int id = g_mirrorIds[k];
+		const AActor * const p = g_mirror[id];
+		if ((p != NULL) && (g_checkSnap[id].bTaken == false))
+			ghost_CheckDiffer(id, true, true, true);
+	}
+	for (unsigned int k = 0; k < g_checkIds.Size(); ++k)
+	{
+		const unsigned int id = g_checkIds[k];
+		GhostCheckPose & c = g_checkSnap[id];
+		c.bTaken = false;
+		const AActor * const p = g_mirror[id];
+		if (p == NULL)
+		{
+			ghost_CheckDiffer(id, true, true, true);
+			continue;
+		}
+		const bool bPose = (p->x != c.x) || (p->y != c.y) || (p->z != c.z);
+		const bool bAnchor = (p->PrevX != c.px) || (p->PrevY != c.py) || (p->PrevZ != c.pz);
+		const bool bLooks = (p->state != c.state) || ((WORD)p->sprite != c.sprite)
+			|| ((BYTE)p->frame != c.frame) || (p->alpha != c.alpha);
+		if ((bPose || bAnchor || bLooks) == false)
+			continue;
+		if ((bPose == false) && (bAnchor == false) && (g_visitPass[id] != g_visitRound)
+			&& (g_hot[id].animTic != c.animTic))
+			++g_checkWaits;
+		else
+			ghost_CheckDiffer(id, bPose, bAnchor, bLooks);
+	}
+}
+
 // [Kaori-Chani] How every GhostFrame run ends, a skipped one too: what rides a mirror onto its
 // pose, point sounds onto their mirrors, and the report once its window is up.
 static void ghost_FrameTail()
@@ -6407,6 +6584,8 @@ void zx::netsnapshot::GhostFrame()
 		ghost_FrameTail();
 		return;
 	}
+	// [Kaori-Chani] Whether this run is at the last one's gametic, before the key below moves.
+	const bool bSameTic = g_bGhostRan && (gametic == g_ghostRunTic);
 	// [Kaori-Chani] This run's key, which the next compares with its own.
 	g_bGhostRan = true;
 	g_ghostRunTic = gametic;
@@ -6424,6 +6603,8 @@ void zx::netsnapshot::GhostFrame()
 	const fixed_t ticFrac = (cl_capfps || r_NoInterpolate) ? (fixed_t)FRACUNIT : ticFracNow;
 	const unsigned int tickEndMS = (unsigned int)ticEnd32;
 
+	// [Kaori-Chani] Whether the smoothing starts over this run, which every mirror then draws.
+	bool bSmoothReset = false;
 	// Smoothing restarts with the stream and around a map reset.
 	if (g_smooth != NULL)
 	{
@@ -6432,6 +6613,7 @@ void zx::netsnapshot::GhostFrame()
 		{
 			memset(g_smooth, 0, SNAP_MAXID * sizeof(SnapSmooth));
 			g_smoothEpoch = StreamEpoch();
+			bSmoothReset = true;
 		}
 		g_smoothInReset = bInReset;
 	}
@@ -6558,13 +6740,38 @@ void zx::netsnapshot::GhostFrame()
 		ghost_EndHeldLeaves();
 	ghost_RemakeChanged();
 
+	// [Kaori-Chani] A run at the last one's gametic visits only what changed since, unless
+	// something needs every mirror again (ghostactor.md, The packet pass).
+	const bool bCamera = (pCam != g_passCam)
+		|| ((pCam != NULL) && (g_mirrorIdOf.CheckKey(pCam) != NULL));
+	const bool bPartial = ComputeGhostPartial(bSameTic,
+		(GhostFullStamp() != g_passFullStamp) || (tickEndMS != g_passTickEnd) || bSmoothReset,
+		fua_csnap_fullpass, RecorderActive(), bCamera);
+	g_passFullStamp = GhostFullStamp();
+	g_passTickEnd = tickEndMS;
+	g_passCam = pCam;
+	const bool bCheck = bPartial && fua_csnap_passcheck;
+	const unsigned int nPartial = bPartial ? ghost_BuildVisits() : 0;
+	g_passMade.Clear();
+	const unsigned int nFull = (bPartial && (bCheck == false)) ? 0 : count;
+	++g_passRuns;
+	if (bPartial)
+	{
+		++g_passPartial;
+		g_passVisited += nPartial;
+		g_passMirrors += g_mirrorIds.Size();
+	}
+
 	static const zx::telemetry::Counter s_mirrorsTime = ghost_TimeCounter("ghost/mirrors");
 	GhostSegClock segs;
 	segs.markNs = ghost_MarkCostNs();
 	const int64_t mirrorsStart = ghost_SpanStart();
-	for (unsigned int i = 0; i < count; ++i)
+	for (unsigned int i = 0; i < nPartial + nFull; ++i)
 	{
-		const unsigned int id = pIds[i];
+		// [Kaori-Chani] A check's full round starts from where the packet pass left the mirrors.
+		if (bCheck && (i == nPartial))
+			ghost_CheckTake();
+		const unsigned int id = (i < nPartial) ? g_visitIds[i] : pIds[i - nPartial];
 		segs.Start(((id + g_ghostFrames) % GHOST_SEG_SAMPLE) == 0);
 
 		// [Kaori-Chani] A FAR mirror the rotor skips, which the sample's passes would leave as it
@@ -7019,6 +7226,10 @@ void zx::netsnapshot::GhostFrame()
 				(double)hereNow[2] };
 			ComputeAnchorStart(want, here, ticFrac, prev);
 		}
+		// [Kaori-Chani] Whether its drawn place moves within the tic, as a fold or an extrapolation
+		// does, so a packet pass visits it too.
+		ghost_NoteDrift(id, (bSlides == false) && ((bHere == false) || pose.extrapolated
+			|| (hereNow[0] != want[0]) || (hereNow[1] != want[1]) || (hereNow[2] != want[2])));
 		// [MGOOOOOO] One held in place by a higher feature (features/sticky: stuck to this client's own body) is posed by it, not a ping behind.
 		// [Kaori-Chani] At level 3 there is no legacy copy, and the mirror holds the stick itself.
 		if (g_mirrorPose != NULL)
@@ -7422,6 +7633,14 @@ void zx::netsnapshot::GhostFrame()
 		segs.Mark(kSegShow);
 	}
 	ghost_SpanEnd(s_mirrorsTime, mirrorsStart);
+	if (bCheck)
+	{
+		// [Kaori-Chani] With no present id the full round never started to take the mirrors.
+		if (nFull == 0)
+			ghost_CheckTake();
+		ghost_CheckCompare();
+	}
+	ghost_CompactDrift();
 
 	// Every remote player's own actor follows its ghost once a gametic, as
 	// players[].mo is what everything else reads.
@@ -7532,6 +7751,8 @@ void zx::netsnapshot::GhostFrame()
 	ZX_COUNT("ghost/touched_events", "ids", touched.events);
 	ZX_COUNT("ghost/touched_enters", "ids", touched.enters);
 	ZX_COUNT("ghost/touched_leaves", "ids", touched.leaves);
+	ZX_COUNT("ghost/touched_commands", "ids", touched.commands);
+	ZX_COUNT("ghost/partial_visits", "mirrors", nPartial);
 	g_wallTraced += nWallTraced;
 	g_wallSweeps += nWallSweep;
 	g_wallReuses += nWallReuse;
@@ -7808,7 +8029,11 @@ void zx::netsnapshot::ResolveThroughMirror( unsigned short netID, const PClass *
 	// [Kaori-Chani] Any other command naming an actor is new input, so GhostFrame's next run isn't
 	// skipped.
 	if ( ghost_SoundCommand( commandName ) == false )
+	{
 		BumpGhostInput( );
+		// [Kaori-Chani] And its id is the next packet pass's to visit.
+		NotePassCommand( netID );
+	}
 	// [Kaori-Chani] Each parse clears the last miss; a sound command that finds nothing notes it.
 	g_keptMissID = 0;
 	// [Kaori-Chani] And a model text notes its id, found or not, for its Execute to keep.
@@ -8209,6 +8434,20 @@ static void ghost_Report()
 				" checked, %u drawn elsewhere\n", g_heldKept, g_heldChecks, g_heldDiffs);
 		}
 		g_heldKept = g_heldChecks = g_heldDiffs = 0;
+		if (g_passRuns != 0)
+		{
+			ghost_Print("[snap] packet passes: %u of %u runs, %.1f visited of %.1f mirrors a pass"
+				" | passcheck %u passes: %u mirrors drawn otherwise (%u pose, %u anchor, %u looks),"
+				" %u looks waiting for their next visit, the first id %u\n", g_passPartial,
+				g_passRuns, (g_passPartial > 0) ? (double)g_passVisited / (double)g_passPartial
+				: 0.0, (g_passPartial > 0) ? (double)g_passMirrors / (double)g_passPartial : 0.0,
+				g_checkRuns, g_checkDiffs, g_checkPose, g_checkAnchor, g_checkLooks, g_checkWaits,
+				g_checkFirstId);
+		}
+		g_passRuns = g_passPartial = 0;
+		g_passVisited = g_passMirrors = 0;
+		g_checkRuns = g_checkDiffs = g_checkPose = g_checkAnchor = g_checkLooks = 0;
+		g_checkWaits = g_checkFirstId = 0;
 		// [Kaori-Chani] A window's reads and walks start from none whether it printed or not.
 		g_planeReads.reads = g_planeReads.frames = g_planeReads.worst = 0;
 		g_planeRewalks = g_planeScanTics = 0;

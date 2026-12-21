@@ -515,6 +515,12 @@ bool ComputeFarSkipsEarly(const SnapFarEarly& f);
 bool ComputeGhostNothingNew(bool bRan, int runTic, int tic, unsigned int runStamp,
 	unsigned int stamp);
 
+// [Kaori-Chani] Whether a GhostFrame pass visits only what changed: at its last run's gametic, with
+// no reset or map change since, the pass on, no recording, and a camera that is no mirror and the
+// same as that run's.
+bool ComputeGhostPartial(bool bSameTic, bool bFullDue, bool bFullPass, bool bRecording,
+	bool bCamera);
+
 // [Kaori-Chani] The tic mirrors advance to this frame: the client's tics on, held 1 behind to 4
 // past the newest server tic told, caught up 8 a frame, or at once from more than 64 behind.
 int ComputeMirrorClock(int clock, int ticsSince, int newestTic);

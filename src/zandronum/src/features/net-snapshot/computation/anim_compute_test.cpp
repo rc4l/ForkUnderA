@@ -843,6 +843,17 @@ TEST(SnapshotAnim, APassHasNothingNewOnlyAtItsLastRunsGameticAndStamp)
 		<< "a stamp at its wrap";
 }
 
+// [Kaori-Chani] Partial only at its last run's gametic, and any reason against it runs it in full.
+TEST(SnapshotAnim, APassIsPartialOnlyAtItsLastRunsGameticWithNothingAgainstIt)
+{
+	EXPECT_TRUE(ComputeGhostPartial(true, false, false, false, false));
+	EXPECT_FALSE(ComputeGhostPartial(false, false, false, false, false)) << "a new tic";
+	EXPECT_FALSE(ComputeGhostPartial(true, true, false, false, false)) << "a reset";
+	EXPECT_FALSE(ComputeGhostPartial(true, false, true, false, false)) << "fua_csnap_fullpass";
+	EXPECT_FALSE(ComputeGhostPartial(true, false, false, true, false)) << "a recording";
+	EXPECT_FALSE(ComputeGhostPartial(true, false, false, false, true)) << "the camera";
+}
+
 // [Kaori-Chani] At four frames a tic an odd FAR mirror is advanced on its own tics' frames alone,
 // half of them, as before c26b, and owes every tic.
 TEST(SnapshotAnim, AtHighRatesAFarMirrorSkipsItsWholeOffTic)

@@ -207,6 +207,7 @@ static BYTE* g_passKinds = NULL;
 #define SNAPPASS_EVENT		2
 #define SNAPPASS_ENTER		4
 #define SNAPPASS_LEAVE		8
+#define SNAPPASS_COMMAND	16
 // [Kaori-Chani] Each id's flag words as the newest FLAGS taken left them, beside the state, which
 // holds their summary, one entry since a mirror takes them from the newest record.
 static SnapFlagWords* g_flagWords = NULL;
@@ -661,6 +662,8 @@ static void clent_Init()
 
 void zx::netsnapshot::ClientReset()
 {
+	// [Kaori-Chani] The table starts over, so GhostFrame's next run is a full one.
+	BumpGhostFull();
 	clent_Init();
 	memset(g_ghosts, 0, SNAP_MAXID * sizeof(SnapGhost));
 	memset(g_presentSlot, 0xFF, SNAP_MAXID * sizeof(int));
@@ -749,6 +752,8 @@ void zx::netsnapshot::ResetMapStamp()
 	// [Kaori-Chani] A connect's or a demo's reset is new input, so GhostFrame's next run isn't
 	// skipped.
 	BumpGhostInput();
+	// [Kaori-Chani] And a full one.
+	BumpGhostFull();
 	g_cvarsReported = false;
 	g_mapJoined = false;
 	g_connectionJoined = false;
@@ -782,10 +787,25 @@ unsigned int zx::netsnapshot::GhostInputStamp()
 	return g_ghostInput;
 }
 
+// [Kaori-Chani] The full-run stamp beside it, compared for equality as it is.
+static unsigned int g_ghostFull = 0;
+
+void zx::netsnapshot::BumpGhostFull()
+{
+	++g_ghostFull;
+}
+
+unsigned int zx::netsnapshot::GhostFullStamp()
+{
+	return g_ghostFull;
+}
+
 void zx::netsnapshot::AnchorMapStamp(BYTE stamp)
 {
 	// [Kaori-Chani] A join is new input, so GhostFrame's next run isn't skipped.
 	BumpGhostInput();
+	// [Kaori-Chani] And a full one.
+	BumpGhostFull();
 	++g_joinCount;
 	g_joinedStamp = stamp;
 	g_mapJoined = true;
@@ -798,6 +818,8 @@ void zx::netsnapshot::SetMapFrame(int originX, int originY, int originZ, int wid
 {
 	// [Kaori-Chani] A map's frame is new input, so GhostFrame's next run isn't skipped.
 	BumpGhostInput();
+	// [Kaori-Chani] And a full one.
+	BumpGhostFull();
 	SnapFrame f = FrameNarrow();
 	const int origin[3] = { originX, originY, originZ };
 	const int width[3] = { widthX, widthY, widthZ };
@@ -1674,9 +1696,21 @@ void zx::netsnapshot::TakePassTouched(SnapPassTouched& out)
 		out.events += ((kinds & SNAPPASS_EVENT) != 0) ? 1u : 0u;
 		out.enters += ((kinds & SNAPPASS_ENTER) != 0) ? 1u : 0u;
 		out.leaves += ((kinds & SNAPPASS_LEAVE) != 0) ? 1u : 0u;
+		out.commands += ((kinds & SNAPPASS_COMMAND) != 0) ? 1u : 0u;
 		g_passKinds[g_passIds[k]] = 0;
 	}
 	g_passCount = 0;
+}
+
+const unsigned int* zx::netsnapshot::PassTouchedIds(unsigned int& count)
+{
+	count = (g_passIds != NULL) ? g_passCount : 0;
+	return g_passIds;
+}
+
+void zx::netsnapshot::NotePassCommand(unsigned int id)
+{
+	clent_PassNote(id, SNAPPASS_COMMAND);
 }
 
 // Applies one event to the ghost's newest sample, overwriting rather than
@@ -1747,6 +1781,8 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 		++g_evOrphan;
 		return;
 	}
+	// [Kaori-Chani] An event of any kind is the next pass's, as each changes what its mirror reads.
+	clent_PassNote(id, SNAPPASS_EVENT);
 
 	// [Kaori-Chani] A teleport's tic, on the game clock as a branch's is, a later one standing.
 	if ((type & SNAPEV_TYPEMASK) == SNAPEV_TELEPORT)
@@ -1921,7 +1957,6 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 	// [Kaori-Chani] Its move is the fold's as a record's is, or each frame would start it again
 	// (B.51).
 	clent_Touch(id);
-	clent_PassNote(id, SNAPPASS_EVENT);
 }
 
 static void clent_ClockFeed(int gameTic, unsigned int wallMS);

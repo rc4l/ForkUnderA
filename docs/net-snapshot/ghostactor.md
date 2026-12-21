@@ -653,9 +653,10 @@ again), `ghost/wall_traced` (mirrors the wall clamp traced), `ghost/wall_sweeps`
 `ghost/wall_reuses` (records whose stops were swept in full or reused),
 `ghost/wall_things_seen` and `ghost/wall_things_met` (the actors a projectile's scans found in
 their boxes, and those of them its path meets, which alone have their flags read),
-`ghost/touched_ids` (the distinct ids touched since the last full run, `TakePassTouched`),
-`ghost/touched_records`, `ghost/touched_events`, `ghost/touched_enters` and
-`ghost/touched_leaves` (those of them each kind touched),
+`ghost/touched_ids` (the distinct ids touched since the last run, `TakePassTouched`),
+`ghost/touched_records`, `ghost/touched_events`, `ghost/touched_enters`, `ghost/touched_leaves`
+and `ghost/touched_commands` (those of them each kind touched), `ghost/partial_visits` (a packet
+pass's visits),
 and, since the last run, `ghost/shown_lookups` (`g_shown`'s) and `ghost/walk_steps` (the states
 animation advances entered). `fua_capture` writes each counter a frame.
 
@@ -717,6 +718,28 @@ The inputs whose effect waits at most for the next run, about a frame in a split
 - The wall clock and the frame's place in its tic: held leaves' ends, quiet samples, fades and the
   start that draws a fold at the frame's moment, which a frame with no fill leaves as they were.
 - Settings: they take effect at the next run.
+
+## The packet pass
+
+A run at the last run's gametic, one a packet made due, visits only what changed since
+(`ComputeGhostPartial`): the ids `TakePassTouched` holds (a record on a present ghost, an event of
+any kind, an enter, a leave, and a legacy command that reached a mirror, `NotePassCommand`), then
+the mirrors whose drawn place moved within the tic at their last visit, which a frame's fold or an
+extrapolation moves while a slid or settled one stands (`ghost_NoteDrift`), and the ids whose mirror
+the held leaves' end or a remake took before the loop, for the new one. Every other mirror is as a
+frame with no fill leaves it. Its animation and fades, on the mirror clock, catch up at its next
+visit as a far mirror's do, so a packet no longer steps every animating mirror. The passes before
+and after the loop run as before: held leaves, remakes, the destroy pass and what was shown.
+
+A run is full on a new tic or a new tic's end (the clock's tic, which moves on while the game
+waits), after a reset, a join, a map's frame, an unload or a cleared table
+(`BumpGhostFull`, `GhostFullStamp`), when the smoothing starts over, while recording, and when the
+camera is a mirror or another actor than the last run's, as the tiers and the cull read it.
+`fua_csnap_fullpass` (dev mode, off) runs every pass in full. `fua_csnap_passcheck` (dev mode, off)
+runs each packet pass and then the full one over the same mirrors, and counts in the `[snap] packet
+passes` line the mirrors the two drew otherwise, by pose, anchored start and looks (state, sprite,
+frame, alpha), apart from looks that only wait on an unvisited mirror whose clock the full round
+moved; the first counts should read 0. A mirror only one of the two rounds has counts in all three.
 
 ## The missile probe
 
@@ -1104,9 +1127,11 @@ its tic, as stock), `fua_csnap_recmirror` (record one drawn-state change in N to
 mirror whose ghost leaves, held or not, and each one dropped, with its newest record and how a hold
 ended), `fua_csnap_noskip` (off; every pass with nothing new run in full), `fua_csnap_wallreuse`
 (1 unit, up to 8, that a record may stray from the path last swept and reuse its stops; 0 sweeps
-every record in full), `fua_csnap_heldcheck` (off; held frames checked against a second sample).
-Of these only `fua_csnap_recmirror`, `fua_csnap_loopcensus`, `fua_csnap_missileprobe`,
-`fua_csnap_leavelog`, `fua_csnap_noskip`, `fua_csnap_wallreuse` and `fua_csnap_heldcheck` are
+every record in full), `fua_csnap_heldcheck` (off; held frames checked against a second sample),
+`fua_csnap_fullpass` (off; every packet pass run in full), `fua_csnap_passcheck` (off; each packet
+pass checked against a full one). Of these only `fua_csnap_recmirror`, `fua_csnap_loopcensus`,
+`fua_csnap_missileprobe`, `fua_csnap_leavelog`, `fua_csnap_noskip`, `fua_csnap_wallreuse`,
+`fua_csnap_heldcheck`, `fua_csnap_fullpass` and `fua_csnap_passcheck` are
 dev-mode tools; the rest set how the game looks, which is a player's choice
 on any server. Stock's `nomonsterinterpolation` draws a walking
 monster's steps as they land, and `cl_capfps` draws every actor at its tic's end; the recorder logs
@@ -1280,8 +1305,8 @@ The ten units are GoogleTest files under the 100% line gate:
   zero-tic and held states, each verdict, the age's cap and a negative age, a loop's tie, and the
   entry walk's landing. The appearance walk lands round a loop, ends, holds, hits its bound and
   flags a random state; a Fast or Slow state walks its own tics where the skill leaves it, and its
-  scaled tics where not. The rotor's skips, before the sample and after it, and the nothing-new
-  test each take every input's edge.
+  scaled tics where not. The rotor's skips, before the sample and after it, the nothing-new
+  test and the packet pass's each take every input's edge.
 - `computation/segtime_compute_test.cpp`: an empty mark's cost as its run's span over its marks,
   across a tick coarser than one, nothing for no marks or a span below 0; a part losing its marks'
   cost, never below 0.
@@ -1289,8 +1314,8 @@ The ten units are GoogleTest files under the 100% line gate:
 `fua_csnap_analyze` reproduces the sampler and smoothing against a recording, without mirrors
 ([csnap_replay.md](csnap_replay.md)); live, the `[snap] ghostframe`, `[snap] localanim`, `[snap]
 mirror spawns`, `[snap] cosmetic events`, `[snap] point sounds`, `[snap] extrap clamps`, `[snap]
-held frames`, `[snap] properties`, `[snap] smoothing`, `[snap] smoothing by kind` and `[snap] shots`
-lines report what the
+held frames`, `[snap] packet passes`, `[snap] properties`, `[snap] smoothing`, `[snap] smoothing
+by kind` and `[snap] shots` lines report what the
 mirrors did,
 and `fua_csnap_ghostinfo` separates a ghost the server is not updating from one this client is not
 drawing.

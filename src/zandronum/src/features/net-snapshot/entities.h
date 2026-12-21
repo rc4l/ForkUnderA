@@ -126,6 +126,11 @@ void ClientFrameWire(BYTE w[3]);
 void BumpGhostInput();
 unsigned int GhostInputStamp();
 
+// [Kaori-Chani] The stamp of the writers after which GhostFrame's next run is a full one: the
+// resets, a map's frame and a cleared table (ghostactor.md, The packet pass).
+void BumpGhostFull();
+unsigned int GhostFullStamp();
+
 }} // namespace zx::netsnapshot
 
 struct BYTESTREAM_s;
@@ -470,12 +475,18 @@ const unsigned int* TouchedIds(unsigned int& count);
 // them by each kind, an id touched two ways counting in both.
 struct SnapPassTouched
 {
-	unsigned int	ids, records, events, enters, leaves;
+	unsigned int	ids, records, events, enters, leaves, commands;
 };
 
 // [Kaori-Chani] Takes the set of ids touched since the last take, counted into `out`, and starts
 // the next.
 void TakePassTouched(SnapPassTouched& out);
+
+// [Kaori-Chani] The set's ids as they stand, each once, until the next take.
+const unsigned int* PassTouchedIds(unsigned int& count);
+
+// [Kaori-Chani] Notes an id a legacy command reached through its mirror, for the next pass.
+void NotePassCommand(unsigned int id);
 
 // [Kaori-Chani] An id's flag words as the newest FLAGS left them, which a mirror applies, NULL
 // before the first delta.

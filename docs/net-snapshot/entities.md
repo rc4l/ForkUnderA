@@ -229,14 +229,18 @@ The table and the stream:
 - `TouchedIds`: the ids the latest `ApplyDelta` applied a record or a branch event to, each once,
   which the mirrors' fold walks once per packet; an event's move left out of it was drawn at the old
   place on every frame until a record came (B.51).
-- `TakePassTouched`, `SnapPassTouched`: the ids touched since the last take, each once however many
-  payloads touched it, counted by kind: a record on a present ghost, a branch event, an enter, a
-  leave (a remake is both a leave and an enter). `GhostFrame` takes it each full run.
+- `TakePassTouched`, `SnapPassTouched`, `PassTouchedIds`, `NotePassCommand`: the ids touched since
+  the last take, each once however many payloads touched it, counted by kind: a record on a present
+  ghost, an event of any kind, an enter, a leave (a remake is both a leave and an enter) and a
+  legacy command that reached a mirror. `GhostFrame` takes it each run, and a packet pass visits it
+  ([ghostactor.md](ghostactor.md), The packet pass).
 - `GhostFlagWords`: an id's flag words as the newest FLAGS taken left them, one entry an id beside
   the state, which a mirror applies at level 3; an enter not carrying FLAGS zeroes it.
 - `BumpGhostInput`, `GhostInputStamp`: the ghost-input stamp, which each writer of what
   `GhostFrame` reads off a tic bumps, the key of its skip beside the gametic
   ([ghostactor.md](ghostactor.md), The nothing-new skip).
+- `BumpGhostFull`, `GhostFullStamp`: the stamp of the writers after which its next run is full: the
+  local resets, a join, a map's frame and a table started over (`ClientReset`).
 
 The map stamp, frame and sound table:
 - `AcceptMapStamp`, `MapStampCurrent` (the same test, uncounted), `ResetMapStamp`, `AnchorMapStamp`,
