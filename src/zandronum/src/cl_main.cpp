@@ -165,6 +165,7 @@
 #include "features/net-webrtc/zx_webrtc.h"   // [rc4l] a browser's connection to the server it left is closed
 #include "features/net-client/computation/packetheader_compute.h"   // [rc4l] a stray packet dropped, not stored
 #include "features/net-client/computation/copypacket_compute.h"   // [Doruk-Aksoy] a packet of sounds alone takes no fill
+#include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] ZX_COUNT of the packets that took no fill
 #include "features/net-client/computation/movedrain_compute.h"   // [rc4l] the move buffers' drain
 #include "features/handoff/seam.h"   // [rc4l] ZX_SEAM, where the netcode runs
 #include "features/sound-amplify/computation/sound_amplify_compute.h"   // [Doruk-Aksoy] a sound command's volume byte
@@ -1818,6 +1819,8 @@ void CLIENT_ParsePacket( BYTESTREAM_s *pByteStream, bool bSequencedPacket )
 
 	// All done!
 	g_bIsParsingPacket = false;
+	// [Doruk-Aksoy] The packets that took no fill of their own, sounds alone, which should be most a crowded snapshot map's tics split.
+	ZX_COUNT( "copy/packets_unfilled", "packets", bCopyNoted ? 0 : 1 );
 
 	if ( debugfile )
 	{
