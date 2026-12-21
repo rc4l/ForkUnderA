@@ -74,12 +74,11 @@ test("a client fails on missing hums it must hear, any hum after, or any warning
     [`x warned "couldn't find actor" 4 time(s) at the deaths`]);
 });
 
-test("legacy and level 3, each with a player and two observers, muted and showing warnings", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3"]);
+test("level 3, with a player and two observers, muted and showing warnings", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3"]);
   assert.deepEqual(CLIENT_CVARS, { snd_sfxvolume: 0, cl_showwarnings: 1 });
   for (const c of CONFIGS) {
     assert.deepEqual([c.players, c.observers, c.clientCvars], [1, 2, CLIENT_CVARS]);
-    assert.equal(c.serverCvars.fua_snap_nolegacy, c.name === "snap3" ? 3 : 0);
-    assert.equal(c.serverCvars.fua_snap !== 0, c.name === "snap3");
+    assert.deepEqual([c.serverCvars.fua_snap, c.serverCvars.fua_snap_nolegacy], [1, 3]);
   }
 });

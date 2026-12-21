@@ -4,8 +4,8 @@ import fs from "node:fs";
 import { CONFIGS, MAPS, TRACED, snapLevel, drawnRows, drillLag, burrowSends, judgeSends, offPath, judgeTrace, judgeServer, worstOf, LINE_UNITS, FACE_UNITS } from "../scenarios/netburrow.mjs";
 import { commandNames, ENUMS } from "../src/netcap.mjs";
 
-test("the configs are legacy, the snapshot at levels 2 and 3, legacy at 100 ms of ping, and the traced maps on the snapshot at 100 ms", () => {
-  assert.deepEqual(CONFIGS.map((c) => [c.name, snapLevel(c)]), [["legacy", 0], ["snap", 2], ["snap3", 3], ["ping100", 0], ["snap100", 2]]);
+test("the configs are the snapshot at levels 2 and 3, and the traced maps on the snapshot at 100 ms", () => {
+  assert.deepEqual(CONFIGS.map((c) => [c.name, snapLevel(c)]), [["snap", 2], ["snap3", 3], ["snap100", 2]]);
   assert.deepEqual(CONFIGS.find((c) => c.name === "snap100").maps, TRACED);
   assert.deepEqual(TRACED, ["MAP08", "MAP09", "MAP10", "MAP11", "MAP12"]);
 });
@@ -56,13 +56,11 @@ test("a traced map's server drill must rest where its map says", () => {
 // [Kaori-Chani] A config with no cvars runs the engine's default, the snapshot at level 2.
 test("a config with no cvars is the snapshot at level 2", () => {
   assert.equal(snapLevel({ name: "lan" }), 2);
-  assert.equal(snapLevel({ serverCvars: { fua_snap: 0, fua_snap_nolegacy: 3 } }), 0);
 });
 
-test("a client under the snapshot is read through its mirrors, a legacy row kept only where none shares its id", () => {
+test("a client is read through its mirrors, a legacy row kept only where none shares its id", () => {
   const rows = [{ netid: 5, c: "ZXNetDrill", x: 1 }, { netid: 5, c: "ZXNetDrill", x: 2, mirror: 1 }, { netid: 1, c: "DoomPlayer", x: 3 }];
-  assert.deepEqual(drawnRows(rows, true), [rows[1], rows[2]]);
-  assert.deepEqual(drawnRows(rows, false), rows);
+  assert.deepEqual(drawnRows(rows), [rows[1], rows[2]]);
 });
 
 test("the burrow commands in a netcap are counted by their extended id", () => {
@@ -83,7 +81,7 @@ test("only a level-3 config judges the server's burrow sends", () => {
 // [Kaori-Chani] Below level 3 a mirror keeps its class's health, and the hidden legacy copy holds the server's.
 test("a mirror's row takes its hidden copy's health, and keeps its own where no copy shares its id", () => {
   const rows = [{ netid: 7, c: "ZXNetDummy", x: 600, health: 980 }, { netid: 7, c: "ZXNetDummy", x: 601, health: 1000, mirror: 1 }, { netid: 9, c: "ZXNetDrill", x: 590, health: 1000, mirror: 1 }];
-  assert.deepEqual(drawnRows(rows, true), [{ netid: 7, c: "ZXNetDummy", x: 601, health: 980, mirror: 1 }, rows[2]]);
+  assert.deepEqual(drawnRows(rows), [{ netid: 7, c: "ZXNetDummy", x: 601, health: 980, mirror: 1 }, rows[2]]);
 });
 
 test("a client's drill lag is how far east of it the server's is", () => {

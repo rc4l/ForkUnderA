@@ -78,9 +78,9 @@ test("a puked script wakes the gunners, and the read follows the last flight", (
   assert.ok(READ_TICS < DEATH_TICS);
 });
 
-test("the configs are legacy, then level 3", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3"]);
-  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 3]);
+test("the configs are level 3", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3"]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [3]);
   for (const c of CONFIGS) assert.equal(c.lag, undefined);
 });
 

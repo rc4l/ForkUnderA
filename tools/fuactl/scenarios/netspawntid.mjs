@@ -58,7 +58,6 @@ export async function judgeNetplay(set, label, _opts = {}, deps = {}) {
 }
 
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: { fua_snap: 0 } },
   ...onSnapshots([{ name: "snap2", players: 1, observers: 1 }, { name: "snap3", players: 1, observers: 1, serverCvars: { fua_snap_nolegacy: 3 } }]),
 ];
 

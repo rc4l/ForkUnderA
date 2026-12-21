@@ -8,7 +8,7 @@
 // usage:  node scenarios/id24sbardef.mjs
 import { UdmfMap, wad, mapLumps, pk3, doomPicture } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareOfflineAndOnline, compareEachLaunch, MUTE } from "../src/template.mjs";
-import { readEngineLog, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { readEngineLog } from "../src/netplay.mjs";
 import { addPlayerStarts, result, who } from "../src/netacs.mjs";
 import * as cap from "../src/capture.mjs";
 import * as ui from "../src/ui.mjs";
@@ -273,10 +273,7 @@ export async function judgeBrokenLump(c, inst, label) {
 }
 
 export const SIDES = [{ name: "vk", launchCvars: MUTE }];
-export const CONFIGS = [
-  { name: "lan", players: 1, observers: 1, maps: ["MAP01"] },
-  { name: "snap", players: 1, observers: 1, maps: ["MAP01"], serverCvars: SNAP_SERVER_CVARS },
-];
+export const CONFIGS = [{ name: "lan", players: 1, observers: 1, maps: ["MAP01"] }];
 
 // [Doruk-Aksoy] The main pk3 offline and online, then one launch each of the pk3 with a later SBARINFO and of the broken lump.
 export async function compareSbarDef(opts) {

@@ -60,13 +60,12 @@ test("netdoorrace wants the server's door open, each client's at its height, the
   assert.deepEqual(judgeServerDoor(0),
     ["its door's ceiling is 0, so the animated door never opened"]);
   assert.deepEqual(judgeServerDoor(undefined), ["read no door sector"]);
-  assert.deepEqual(judgeClientDoor(64, 64, 1, true), []);
-  assert.deepEqual(judgeClientDoor(64, 64, null, false), []);
-  assert.deepEqual(judgeClientDoor(0, 64, 1, true),
+  assert.deepEqual(judgeClientDoor(64, 64, 1), []);
+  assert.deepEqual(judgeClientDoor(0, 64, 1),
     ["its door's ceiling is 0, not the server's 64"]);
-  assert.deepEqual(judgeClientDoor(64, 64, 0, true),
+  assert.deepEqual(judgeClientDoor(64, 64, 0),
     ["no GONE met a held write (0), so the race went untested"]);
-  assert.deepEqual(judgeClientDoor(undefined, 64, null, true),
+  assert.deepEqual(judgeClientDoor(undefined, 64, null),
     ["its door's ceiling is unread, not the server's 64",
       "no GONE met a held write (no movers line), so the race went untested"]);
 });
@@ -80,20 +79,18 @@ test("suppressedOf sums the movers lines' held plane writes, null with none", ()
 });
 
 test("netdoorrace's short lane wants each client's door at the server's, its open unheld", () => {
-  assert.deepEqual(judgeShortDoor(128, 128, 0, true), []);
-  assert.deepEqual(judgeShortDoor(128, 128, null, false), []);
-  assert.deepEqual(judgeShortDoor(0, 128, 0, true),
+  assert.deepEqual(judgeShortDoor(128, 128, 0), []);
+  assert.deepEqual(judgeShortDoor(0, 128, 0),
     ["its short door's ceiling is 0, not the server's 128"]);
-  assert.deepEqual(judgeShortDoor(128, 128, 1, true),
+  assert.deepEqual(judgeShortDoor(128, 128, 1),
     ["its short door's open was held (1 plane writes suppressed), so the race went the long "
       + "lane's way"]);
-  assert.deepEqual(judgeShortDoor(128, 128, null, true),
+  assert.deepEqual(judgeShortDoor(128, 128, null),
     ["its short door's open was held (no movers line plane writes suppressed), so the race went "
       + "the long lane's way"]);
 });
 
-test("netdoorrace runs legacy against level 3", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3"]);
-  assert.equal(CONFIGS[0].serverCvars.fua_snap, 0);
-  assert.equal(CONFIGS[1].serverCvars.fua_snap_nolegacy, 3);
+test("netdoorrace runs level 3", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3"]);
+  assert.equal(CONFIGS[0].serverCvars.fua_snap_nolegacy, 3);
 });

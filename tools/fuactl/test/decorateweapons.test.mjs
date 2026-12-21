@@ -6,10 +6,9 @@ import { DECORATE, STEPS, GIVES, GO_TID, POOL, CLIMB_Z, giveScript, behavior, bu
 import { CONFIGS } from "../scenarios/decorateweapons.mjs";
 
 // [Kaori-Chani] Level 3 too, where the CameraFOV step's camera reaches the client only as a mirror.
-test("the configs run lan, level 2 and level 3", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["lan", "snap", "snap3"]);
-  assert.equal(CONFIGS[1].serverCvars.fua_snap_nolegacy, 2);
-  assert.equal(CONFIGS[2].serverCvars.fua_snap_nolegacy, 3);
+test("the configs run lan, at the default level 2, and level 3", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["lan", "snap3"]);
+  assert.equal(CONFIGS[1].serverCvars.fua_snap_nolegacy, 3);
 });
 
 // [Doruk-Aksoy] The steps an inventory listing judges, which UZDoom's log judges too; the rest are judged by the view or the sounds playing.

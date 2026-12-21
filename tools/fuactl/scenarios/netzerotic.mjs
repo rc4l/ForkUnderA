@@ -1,4 +1,4 @@
-// [Doruk-Aksoy] Decorations whose loop spawns client-side sparks behind a zero-tic first Spawn frame on the loop's own frame: exit 0 when every client, a late joiner too, holds each one's sparks, before and after Thing_Activate sends the switchables through Active, on the legacy netcode and on snapshot levels 2 and 3.
+// [Doruk-Aksoy] Decorations whose loop spawns client-side sparks behind a zero-tic first Spawn frame on the loop's own frame: exit 0 when every client, a late joiner too, holds each one's sparks, before and after Thing_Activate sends the switchables through Active, on snapshot levels 2 and 3.
 //
 // usage:  node scenarios/netzerotic.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -142,7 +142,6 @@ export async function judgeNetplay(set, label) {
 }
 
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: { fua_snap: 0 } },
   ...onSnapshots([{ name: "snap2", players: 1, observers: 1 }, { name: "snap3", players: 1, observers: 1, serverCvars: { fua_snap_nolegacy: 3 } },
     { name: "snap3ping100", players: 1, observers: 1, lag: "100,100", serverCvars: { fua_snap_nolegacy: 3 } }]),
 ];

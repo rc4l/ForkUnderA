@@ -11,7 +11,7 @@ import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, who, result } from "../src/netacs.mjs";
-import { addClient, SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { addClient, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { parseCapture, commandNames, commandName, ENUMS } from "../src/netcap.mjs";
 
 export const STROBE_TAG = 1, GLOW_TAG = 2, FLICKER_TAG = 3;
@@ -105,10 +105,8 @@ export async function judgeNetplay(set, label) {
     + "light thinkers once each");
 }
 
-// [Kaori-Chani] Light thinkers are the same at every level, so legacy and the snapshot's two; the
-// player's client, updated once, is the joiner's control.
+// [Doruk-Aksoy] The snapshot at levels 2 and 3, the player's client, updated once, the joiner's control.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 0, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap", players: 1, observers: 0, serverCvars: SNAP_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 0,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },

@@ -71,11 +71,10 @@ test("a client passes playing both, and fails each one it plays no copy of", () 
   assert.equal(distFaults("x", new Map()).length, AMBIENTS.length);
 });
 
-test("legacy and level 3, each with a player and an observer, muted", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3"]);
+test("level 3, with a player and an observer, muted", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3"]);
   for (const c of CONFIGS) {
     assert.deepEqual([c.players, c.observers, c.clientCvars], [1, 1, MUTED]);
-    assert.equal(c.serverCvars.fua_snap_nolegacy, c.name === "snap3" ? 3 : 0);
-    assert.equal(c.serverCvars.fua_snap !== 0, c.name === "snap3");
+    assert.deepEqual([c.serverCvars.fua_snap, c.serverCvars.fua_snap_nolegacy], [1, 3]);
   }
 });

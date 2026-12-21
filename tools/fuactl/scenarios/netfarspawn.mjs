@@ -7,7 +7,7 @@ import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 // [Kaori-Chani] The spawners, the far one well past the clients' lowered far radius, each spawning
 // its own marker every PERIOD tics.
@@ -114,12 +114,10 @@ export async function judgeNetplay(set, label) {
     `the far spawner's markers match the near one's: ${named.join("; ")}`);
 }
 
-// [Kaori-Chani] Legacy as the control, where each client's own copies spawn, then level 3; the
-// clients' cull radii lowered and their game thread off, so the stall slows their tics' frames.
+// [Doruk-Aksoy] Level 3, the clients' cull radii lowered and their game thread off, so the stall
+// slows their tics' frames.
 export const CLIENT_CVARS = { fua_csnap_cull_near: CULL_NEAR, fua_csnap_cull_far: CULL_FAR };
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS,
-    clientCvars: CLIENT_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 }, clientCvars: CLIENT_CVARS },
 ];

@@ -67,14 +67,12 @@ test("judgeWorld wants the looks actor's written fields on every one it holds", 
   assert.ok(buildDecorate({ withFua: false }).includes(`actor ${LOOKS.cls} ${LOOKS.num}`));
 });
 
-// [Kaori-Chani] The corpse's block sets a special a death clears, judged under the snapshot.
-test("judgeWorld wants the corpse's special cleared, unjudged on a legacy client", () => {
+// [Kaori-Chani] The corpse's block sets a special a death clears.
+test("judgeWorld wants the corpse's special cleared", () => {
   const kept = world(1).map((a) => (a.c === CORPSE.cls
     ? { c: CORPSE.cls, members: { special: 130 } } : a));
   assert.deepEqual(judgeWorld(kept), [`${CORPSE.cls} holds members.special 130, not 0`]);
-  assert.deepEqual(judgeWorld(kept, { snap: false }), []);
-  assert.deepEqual(judgeWorld(world(1).filter((a) => a.c !== CORPSE.cls), { snap: false }),
-    [`0 ${CORPSE.cls}, not 1`]);
+  assert.deepEqual(judgeWorld(world(1).filter((a) => a.c !== CORPSE.cls)), [`0 ${CORPSE.cls}, not 1`]);
   const def = buildDecorate();
   assert.ok(def.includes(`actor ${CORPSE.cls} ${CORPSE.num}`));
   assert.ok(def.includes(`TNT1 A ${CORPSE_TICS} { special = 130; }\n\t\tTNT1 A 0 A_Die`));

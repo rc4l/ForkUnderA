@@ -29,7 +29,7 @@ test("a read that starts invisible, flashes and fades back passes", () => {
   assert.deepEqual(judgeFlash([0, 0.529, 0.357, 0.186, 0.015, 0, 0]), []);
 });
 
-// [Kaori-Chani] A legacy client that takes the flash and never fades fails on its last read alone, the line the lan gate entries start.
+// [Doruk-Aksoy] A client that takes the flash and never fades fails on its last read alone.
 test("a client stuck opaque after the hit fails only on its last read", () => {
   const stuck = [0, ...fade.slice(1).map(() => 1)];
   assert.deepEqual(judgeFlash(stuck).slice(0, -1), ["still visible at the end, alpha 1"]);
@@ -50,7 +50,7 @@ function bridge() {
   return { onEvent: () => () => {}, rpc: async (cmd) => (cmd === "sim.tic" ? { gametic: (tic += 1000) } : {}) };
 }
 
-test("a snap3 config reads each client's mirror before the hit and through the window, and labels its lines", async () => {
+test("the judge reads each client's mirror before the hit and through the window, and labels its lines", async () => {
   let reads = 0, hit = false;
   const server = bridge();
   const rpc = server.rpc;
@@ -73,12 +73,12 @@ test("a snap3 config reads each client's mirror before the hit and through the w
   assert.match(lines[2], /^FAIL MAP01 observer player 1: never flashed, peak 0; read 0, 0/);
 });
 
-test("the configs are legacy and the snapshot netcode at levels 2 and 3", () => {
-  assert.deepEqual(CONFIGS.map((c) => [c.name, c.serverCvars.fua_snap, c.serverCvars.fua_snap_nolegacy]), [["legacy", 0, 0], ["snap", 1, 2], ["snap3", 1, 3]]);
+test("the configs are the snapshot netcode at levels 2 and 3", () => {
+  assert.deepEqual(CONFIGS.map((c) => [c.name, c.serverCvars.fua_snap, c.serverCvars.fua_snap_nolegacy]), [["snap", 1, 2], ["snap3", 1, 3]]);
 });
 
-// [Kaori-Chani] A config with no cvars runs the engine's default, the snapshot at level 2, so its clients are read through their mirrors, not the hidden legacy copy that never ticks.
-test("a config with no cvars reads its clients through mirrors", async () => {
+// [Doruk-Aksoy] A client is read through its mirror, not the hidden legacy copy that never ticks, so one holding no mirror fails.
+test("a client holding no mirror fails", async () => {
   const asked = [];
   const rows = async (c, extra = {}) => { asked.push(extra); return [{ c: "ZXStealth", alpha: 0 }]; };
   const out = { server: { c: bridge() }, clients: [{ role: "player", player: 0, c: {} }] };

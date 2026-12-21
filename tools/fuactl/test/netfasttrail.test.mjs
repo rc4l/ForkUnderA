@@ -38,9 +38,9 @@ test("a puked script wakes the gunner", () => {
     SPECIAL.Thing_Activate, PCD.TERMINATE]);
 });
 
-test("the configs are legacy, then level 3", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3"]);
-  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 3]);
+test("the configs are level 3", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3"]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [3]);
 });
 
 test("onPath takes the line from the gunner to the wall, with the slack", () => {

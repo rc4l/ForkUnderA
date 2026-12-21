@@ -10,7 +10,7 @@ import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const HUNTER = "ZxTargetHunter", HUNTER_ED = 20481, HUNTER_TID = 27;
 // [Kaori-Chani] The named scripts its frames start, and the line each logs before the number.
@@ -118,10 +118,8 @@ export function clientFaults(reads, player, judged) {
   return faults;
 }
 
-// [Kaori-Chani] Whether a config's client reads are judged: at level 3 with the snapshot on, which
-// --matrix's level over the legacy config is not.
-export const isJudged = (config) => Number(config?.serverCvars?.fua_snap_nolegacy ?? 0) >= 3
-  && Number(config?.serverCvars?.fua_snap ?? 1) !== 0;
+// [Doruk-Aksoy] Whether a config's client reads are judged: at level 3, not a lower level --matrix sets.
+export const isJudged = (config) => Number(config?.serverCvars?.fua_snap_nolegacy ?? 0) >= 3;
 
 // [Kaori-Chani] A machine's reads for the PASS and FAIL lines alike.
 export const readsText = (list) => (list.length ? list.join("/") : "none");
@@ -139,7 +137,7 @@ export async function judgeNetplay(set, label, ctx) {
   const server = reads.get(set.server);
   const listed = (await actorRows(sc, { all: true })).some((a) => a.c === HUNTER);
   const player = server.server.length ? server.server[0] : -1;
-  // [Kaori-Chani] Legacy's copy never runs A_Look, so its reads are recorded rather than judged.
+  // [Doruk-Aksoy] Below level 3, which only --matrix sets, the reads are recorded rather than judged.
   const judged = isJudged(ctx?.config);
   const faults = serverFaults(server, listed).map((f) => `${who(set.server)}: ${f}`);
   const named = [];
@@ -153,9 +151,8 @@ export async function judgeNetplay(set, label, ctx) {
     + `${named.join("; ")}` };
 }
 
-// [Kaori-Chani] Legacy as the control, whose reads are recorded, then level 3, which is judged.
+// [Doruk-Aksoy] Level 3, which is judged.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];

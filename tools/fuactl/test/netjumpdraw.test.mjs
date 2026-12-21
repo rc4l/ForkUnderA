@@ -194,20 +194,18 @@ test("a level-3 client fails on no line, a jump record arriving first being none
   assert.match(recordFaults({ lines: 0, jump: 0, resync: 0 })[0], /no \[snap\] mirror spawns/);
 });
 
-test("the configs are legacy, then level 3, then level 3 under a lossy ping", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3", "snap3lag"]);
-  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 3, 3]);
-  assert.deepEqual(CONFIGS.map(isSnap3), [false, true, true]);
+test("the configs are level 3, then level 3 under a lossy ping", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3", "snap3lag"]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [3, 3]);
+  assert.deepEqual(CONFIGS.map(isSnap3), [true, true]);
   assert.deepEqual(CONFIGS.map((c) => [c.lag, c.loss]), [[undefined, undefined],
-    [undefined, undefined], ["100", "10"]]);
+    ["100", "10"]]);
 });
 
 test("level 3 is read as a number, as --matrix gives the level as a string", () => {
   assert.equal(isSnap3({ serverCvars: { fua_snap_nolegacy: "3" } }), true);
   assert.equal(isSnap3({ serverCvars: { fua_snap_nolegacy: "2" } }), false);
   assert.equal(isSnap3(undefined), false);
-  assert.equal(isSnap3({ serverCvars: { fua_snap: 0, fua_snap_nolegacy: "3" } }), false,
-    "--matrix's level over the legacy config");
 });
 
 test("a draw log keeps its [jumpdraw] lines alone, in order", () => {

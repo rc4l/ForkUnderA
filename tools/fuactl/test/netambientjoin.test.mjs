@@ -34,9 +34,9 @@ test("an ENTER script tids the player, then the drone goes on and the player mov
     PCD.LSPEC1 + 2, SPECIAL.Thing_Move, PCD.TERMINATE]);
 });
 
-test("the configs are legacy, then level 3", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3"]);
-  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 3]);
+test("the configs are level 3", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3"]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [3]);
 });
 
 test("playing counts one sound's channels, and loopFault wants exactly one", () => {

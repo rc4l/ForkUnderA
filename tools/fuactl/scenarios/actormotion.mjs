@@ -1,14 +1,12 @@
 // [Doruk-Aksoy] fua_GetActorMotion (features/actor-motion): exit 0 when, sampled every tic for WINDOW tics, a wandering monster's motion adds up to where it walked
 // and its total matches the path it took while GetActorVelX reads 0, a gliding thing's motion is exactly its velocity with y read back from the channel array,
-// and a monster stopped in a still frame reads 0 once its last step's interval has passed; offline, on the server at snapshot level 2, and on the legacy
-// netcode's server and clients, whose copies walk the server's directions themselves.
+// and a monster stopped in a still frame reads 0 once its last step's interval has passed; offline and on the server at snapshot level 2.
 //
 // usage:  node scenarios/actormotion.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { acsScripts, callFunc, AcsScript, ACSF, PCD, SCRIPT } from "../src/acs.mjs";
 import { runScenarioIfMain, compareOfflineAndOnline, MUTE } from "../src/template.mjs";
 import { onSnapshots, runSteps, result, withNetCopies, who } from "../src/netacs.mjs";
-import { LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 import * as cap from "../src/capture.mjs";
 
 export const FN = { GetActorMotion: 24015 };
@@ -103,20 +101,16 @@ export async function judgeLaunch(c, inst, label) {
   return result(label, motionFaults(readRows(heard.text())), PASSED);
 }
 
-// [Doruk-Aksoy] Script 1 from the server's console on the server, and its copy on each legacy client; a snapshot client's mirror walks by records, not steps, so only the server is judged there.
-export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS, clients: true },
-  ...onSnapshots([{ name: "snap", players: 1, observers: 1, clients: false }]),
-];
+// [Doruk-Aksoy] Script 1 from the server's console on the server alone, since a snapshot client's mirror walks by records, not steps.
+export const CONFIGS = onSnapshots([{ name: "snap", players: 1, observers: 1 }]);
 
-export async function judgeNetplay(set, label, { config }, deps = {}) {
+export async function judgeNetplay(set, label, _opts, deps = {}) {
   const { run = runSteps, waitTics = cap.waitTics } = deps;
   await waitTics(set.server.c, 35);
-  const step = { script: 1, tags: ["am"], tics: WINDOW + STILL_WAIT + 10, clients: config.clients };
+  const step = { script: 1, tags: ["am"], tics: WINDOW + STILL_WAIT + 10, clients: false };
   const logs = await run(set, [step], { by: set.server });
-  const judged = [...logs].filter(([m]) => config.clients || m.role === "server");
-  const faults = judged.flatMap(([m, l]) => motionFaults(readRows(l.am)).map((f) => `${who(m)}: ${f}`));
-  return result(label, faults, `${PASSED}, on the server${config.clients ? " and each client" : ""}`);
+  const faults = motionFaults(readRows(logs.get(set.server).am)).map((f) => `${who(set.server)}: ${f}`);
+  return result(label, faults, `${PASSED}, on the server`);
 }
 
 export const SIDES = [{ name: "vk", launchCvars: { ...MUTE, sv_nomonsters: 0 } }];

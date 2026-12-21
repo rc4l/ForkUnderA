@@ -8,7 +8,7 @@ import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const TOKEN = "ZxMethToken", CALL_TOKEN = "ZxMethCallToken", KEY = "ZxMethKey";
 export const WRONG = "ZxMethHasnt", TICK_OFF = "ZxMethTickOff";
@@ -291,9 +291,8 @@ export async function judgeNetplay(set, label) {
     + `${LANES.map((l) => `${l.name} ${ids[l.name]}`).join(", ")}` };
 }
 
-// [Kaori-Chani] Legacy as the control, each client's copy server-handled, then level 3.
+// [Doruk-Aksoy] Level 3.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];

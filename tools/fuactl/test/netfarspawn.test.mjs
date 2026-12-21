@@ -35,10 +35,10 @@ test("each spawner spawns its own clientside marker every PERIOD tics", () => {
   assert.equal(PERIOD, 7);
 });
 
-test("the configs are legacy, then level 3, the clients' radii lowered and the stall about 5 tics",
+test("the configs are level 3, the clients' radii lowered and the stall about 5 tics",
   () => {
-    assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3"]);
-    assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 3]);
+    assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3"]);
+    assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [3]);
     for (const c of CONFIGS) assert.deepEqual(c.clientCvars, CLIENT_CVARS);
     assert.deepEqual(CLIENT_CVARS,
       { fua_csnap_cull_near: CULL_NEAR, fua_csnap_cull_far: CULL_FAR });

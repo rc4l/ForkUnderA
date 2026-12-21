@@ -11,7 +11,7 @@ import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
-import { readEngineLog, SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { readEngineLog, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 // [Kaori-Chani] FUA_JUMPLOG=1 turns on every machine's write log (fua_snap_debug_jumplog) and
 // saves its lines, a file a machine, named on the result line.
@@ -164,10 +164,8 @@ export function clientFaults(lane, reads, server, judged) {
   return faults;
 }
 
-// [Kaori-Chani] Whether a config's client reads are judged: at level 3 with the snapshot on, which
-// --matrix's level over the legacy config is not.
-export const isJudged = (config) => Number(config?.serverCvars?.fua_snap_nolegacy ?? 0) >= 3
-  && Number(config?.serverCvars?.fua_snap ?? 1) !== 0;
+// [Doruk-Aksoy] Whether a config's client reads are judged: at level 3, not a lower level --matrix sets.
+export const isJudged = (config) => Number(config?.serverCvars?.fua_snap_nolegacy ?? 0) >= 3;
 
 // [Kaori-Chani] One machine's reads, lane by lane, for the PASS and FAIL lines.
 const lanesText = (reads, side) => LANES.map((l) => `${l.name} ${readsText(reads[l.name][side])}`)
@@ -213,7 +211,7 @@ export async function judgeNetplay(set, label, ctx) {
   }));
   const server = reads.get(set.server);
   const listed = new Set((await actorRows(sc, { all: true })).map((a) => a.c));
-  // [Kaori-Chani] Legacy's copy runs its frames its own way, so its reads are recorded only.
+  // [Doruk-Aksoy] Below level 3, which only --matrix sets, the reads are recorded only.
   const judged = isJudged(ctx?.config);
   const faults = [];
   for (const l of LANES)
@@ -235,11 +233,9 @@ export async function judgeNetplay(set, label, ctx) {
     + `${named.join("; ")}${logs.length ? `; write logs: ${logs.join(", ")}` : ""}` };
 }
 
-// [Kaori-Chani] Legacy as the control, whose reads are recorded, then level 3, which is judged,
-// then level 3 with a fifth of each client's packets lost, where a read can come before its set,
+// [Kaori-Chani] Level 3, which is judged, then level 3 with a fifth of each client's packets lost, where a read can come before its set,
 // and level 3 at TIGHT_BYTES.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
   { name: "snap3loss", players: 1, observers: 1, loss: "20",

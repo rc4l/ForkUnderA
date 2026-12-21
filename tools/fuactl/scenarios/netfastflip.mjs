@@ -7,7 +7,7 @@ import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, who, result } from "../src/netacs.mjs";
-import { readEngineLog, SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { readEngineLog, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 // [Kaori-Chani] A barrel at its class's flags, one whose action turns ALWAYSFAST on as it spawns,
 // and one with a random state, whose census lines show the window was read.
@@ -124,11 +124,9 @@ export const censusText = (lines) => BARRELS.map((b) => {
     : `${b.name} unlisted`;
 }).join(", ");
 
-export async function judgeNetplay(set, label, { config } = {}) {
+export async function judgeNetplay(set, label) {
   const sc = set.server.c;
   await cap.waitTics(sc, RUN_TICS);
-  if (Number(config?.serverCvars?.fua_snap ?? 0) === 0)
-    return result(label, [], "legacy withholds no APPEAR, so no walk reads the flags");
   const from = readEngineLog(set.server.inst).length;
   await cap.exec(sc, "fua_snap_unwalkable ZxFast", { quietMs: 200 });
   const done = () => /fua_snap_unwalkable: \d+ classes listed/
@@ -140,10 +138,9 @@ export async function judgeNetplay(set, label, { config } = {}) {
   return result(label, faults, `no Fast barrel's walk diverged: ${censusText(lines)}`);
 }
 
-// [Kaori-Chani] Legacy as the control, then level 3, where FLAGS carries the flip to the mirror.
-// [Kaori-Chani] Level 3 turns the census on, as it tallies only under fua_snap_classcensus.
+// [Doruk-Aksoy] Level 3, where FLAGS carries the flip to the mirror, with the census on, as it
+// tallies only under fua_snap_classcensus.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3, fua_snap_classcensus: 1 } },
 ];

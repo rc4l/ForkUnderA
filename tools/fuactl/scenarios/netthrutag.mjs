@@ -8,7 +8,7 @@ import { acsScripts, PCD, SCRIPT } from "../src/acs.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
-import { addClient, SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { addClient, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 // [Kaori-Chani] ACS properties by number: APROP_NameTag and APROP_FUA_ThruBits.
 export const APROP_NameTag = 21, APROP_FUA_ThruBits = 56;
@@ -24,11 +24,10 @@ export const POSTS = [
   { name: "named", cls: "ZxNamedPost", ed: 20492, tid: 42, x: 512,
     lines: ['Tag "Plain"'], set: [APROP_NameTag, STRINGS.indexOf("Renamed")],
     before: { thru: 0, shown: "Plain" }, after: { thru: 0, shown: "Renamed" } },
-  // [Kaori-Chani] A tag of no text leaves the class name shown; legacy's joiner never hears of it.
+  // [Kaori-Chani] A tag of no text leaves the class name shown.
   { name: "unnamed", cls: "ZxUnnamedPost", ed: 20493, tid: 43, x: 768,
     lines: ['Tag "Classy"'], set: [APROP_NameTag, STRINGS.indexOf("")],
-    before: { thru: 0, shown: "Classy" }, after: { thru: 0, shown: "ZxUnnamedPost" },
-    legacyJoinerGap: true },
+    before: { thru: 0, shown: "Classy" }, after: { thru: 0, shown: "ZxUnnamedPost" } },
 ];
 
 const post = (p) => [`actor ${p.cls} ${p.ed}`, "{", "  Radius 16", "  Height 48", "  +SOLID",
@@ -65,11 +64,9 @@ export function buildThruTagPk3() {
 // [Kaori-Chani] A row's groups and the name it shows: its tag, else its class's name.
 export const shownOf = (r) => ({ thru: r.thru ?? 0, shown: r.tag ?? r.c });
 
-// [Kaori-Chani] Each post a machine's rows hold otherwise than `phase` says, or don't hold at all;
-// `skip` leaves a post unjudged.
-export function judgePosts(rows, phase, skip = () => false) {
+// [Kaori-Chani] Each post a machine's rows hold otherwise than `phase` says, or don't hold at all.
+export function judgePosts(rows, phase) {
   return POSTS.flatMap((p) => {
-    if (skip(p)) return [];
     const held = (rows || []).filter((r) => r.c === p.cls);
     if (held.length === 0) return [`no ${p.cls} ${phase} the script`];
     const want = p[phase];
@@ -79,12 +76,11 @@ export function judgePosts(rows, phase, skip = () => false) {
   });
 }
 
-export const legacyOnly = (config) => Number(config?.serverCvars?.fua_snap ?? 0) === 0;
 const rowsOf = (c) => actorRows(c, { all: 1 });
 
 // [Kaori-Chani] Every machine before the server's script and after it, then a late joiner, which
 // gets the posts as they stand.
-export async function judgeNetplay(set, label, { config } = {}) {
+export async function judgeNetplay(set, label) {
   const sc = set.server.c;
   const members = [set.server, ...set.clients];
   await cap.waitTics(sc, SETTLE_TICS);
@@ -97,15 +93,13 @@ export async function judgeNetplay(set, label, { config } = {}) {
     faults.push(...judgePosts(await rowsOf(m.c), "after").map((f) => `${who(m)}: ${f}`));
   const late = await addClient(set, { role: "latejoin" });
   await cap.waitTics(sc, SETTLE_TICS);
-  const gap = legacyOnly(config) ? (p) => p.legacyJoinerGap === true : () => false;
-  faults.push(...judgePosts(await rowsOf(late.c), "after", gap).map((f) => `${who(late)}: ${f}`));
+  faults.push(...judgePosts(await rowsOf(late.c), "after").map((f) => `${who(late)}: ${f}`));
   return result(label, faults, `every machine, a late joiner's included, holds the ${POSTS.length} `
     + "posts' groups and names before the script and after it");
 }
 
-// [Kaori-Chani] Legacy as the control, its late joiner unjudged on the cleared tag, then level 3.
+// [Doruk-Aksoy] Level 3.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];

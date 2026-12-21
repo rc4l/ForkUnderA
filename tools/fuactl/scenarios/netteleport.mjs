@@ -1,7 +1,7 @@
 // [Kaori-Chani] A player moved 24 units by SetActorPosition and back by Teleport_NoFog, again
 // every second: exit 0 when the observer, read each tic, draws the player at one spot or the
 // other and at both, as at level 3 a mirror glided across a move under the smoothing's snap
-// distance that the server made in a tic, a legacy client the control.
+// distance that the server made in a tic.
 //
 // usage:  node scenarios/netteleport.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -10,7 +10,7 @@ import { SPECIAL, THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, who, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 // [Kaori-Chani] The player's start, where the map spot it teleports back to stands.
 export const START_X = 256, START_Y = 256, SPOT_TID = 1;
@@ -128,7 +128,6 @@ export async function judgeNetplay(set, label) {
 }
 
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];

@@ -10,7 +10,7 @@ import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const GUNNER_TID = 24, VOLLEY = 6, SPEED = 20;
 // [Kaori-Chani] The smoke is RocketSmokeTrail's replacement, which every spawn of it makes, so a
@@ -313,7 +313,7 @@ export function serverFaults(byLane, counts) {
 // [Kaori-Chani] A client's faults: a smoke mirror, stock smoke for the replacement, its own smoke
 // hidden or off every lane and spot, smoke at the quiet actor, and in each judged place, its
 // visible smoke outside the band about what the place makes, or smoke past the cut.
-export function clientSmokeFaults(counts, expected, judged = judgedPlaces(true)) {
+export function clientSmokeFaults(counts, expected) {
   const faults = [];
   if (counts.mirrors) faults.push(`it holds ${counts.mirrors} ${SMOKE} mirror(s), `
     + `${counts.hiddenMirrors} carrying the server's RF_INVISIBLE`);
@@ -323,7 +323,7 @@ export function clientSmokeFaults(counts, expected, judged = judgedPlaces(true))
   if (counts.off) faults.push(`${counts.off} of its own ${SMOKE} stand off every lane and spot`);
   if (counts.quiet) faults.push(`it shows ${counts.quiet} ${SMOKE} at the quiet actor, whose Tick `
     + "never reaches the smoke");
-  for (const name of judged) {
+  for (const name of JUDGED_PLACES) {
     const shown = counts.shown[name], want = expected[name];
     if (Math.abs(shown - want) > want * COUNT_BAND)
       faults.push(`the ${name} ${name === "chimney" ? "spot" : "lane"} shows ${shown} of its own `
@@ -356,7 +356,7 @@ export const flipText = (named) => `the flipped spots against woken ${WOKEN_SMOK
 
 // [Kaori-Chani] The PASS line's margins: each named client's visible smoke by place, and its share
 // off what the place makes.
-export function marginsText(named, expected, judged = judgedPlaces(true)) {
+export function marginsText(named, expected, judged = JUDGED_PLACES) {
   return named.map(([name, { shown }]) => `${name} ` + judged.map((place) => {
     const want = expected[place];
     const share = want > 0 ? ((shown[place] - want) / want) * 100 : 0;
@@ -389,16 +389,12 @@ async function readEachTic(c, tics) {
   }
 }
 
-// [Kaori-Chani] The places a config judges, the chimney with the lanes: legacy never sends an
-// effects change, its flag command having no set for the byte, so the cut lane is the snapshot's.
-export const judgedPlaces = (snap) => [...LANES.filter((lane) => snap || !lane.cut)
-  .map((lane) => lane.name), "chimney"];
+// [Doruk-Aksoy] The places judged, the chimney with the lanes.
+export const JUDGED_PLACES = [...LANES.map((lane) => lane.name), "chimney"];
 
-export async function judgeNetplay(set, label, { config } = {}) {
+export async function judgeNetplay(set, label) {
   const sc = set.server.c;
   const faults = [];
-  const snap = Number(config?.serverCvars?.fua_snap ?? 0) !== 0;
-  const judged = judgedPlaces(snap);
   const reading = Promise.all([set.server, ...set.clients]
     .map((m) => readEachTic(m.c, WAIT_TICS + READ_TICS)));
   await cap.waitTics(sc, WAIT_TICS);
@@ -413,27 +409,21 @@ export async function judgeNetplay(set, label, { config } = {}) {
   const serverCounts = smokeCounts(await actorRows(sc, { all: true }));
   faults.push(...serverFaults(byLane, serverCounts).map((f) => `${who(set.server)}: ${f}`));
   for (const m of set.clients)
-    faults.push(...[...clientSmokeFaults(counts.get(m), expected, judged),
+    faults.push(...[...clientSmokeFaults(counts.get(m), expected),
       ...flipFaults(counts.get(m).shown)].map((f) => `${who(m)}: ${f}`));
   const named = set.clients.map((m) => [who(m), counts.get(m)]);
-  const unjudged = LANES.filter((lane) => !judged.includes(lane.name)).map((lane) =>
-    `; the ${lane.name} lane unjudged here, the flights' ${expected[lane.name]}: `
-    + named.map(([name, c]) => `${name} ${c.shown[lane.name]}, ${c.pastCut} past the cut`)
-      .join(", ")).join("");
   const saving = savingText(netIdSmoke(serverReads, (r) => !r.mirror),
     set.clients.map((m, i) => [who(m), netIdSmoke(clientReads[i], (r) => r.mirror).total]));
   const r = result(label, faults, `no smoke mirror reached a client, none smoked at the quiet `
     + `actor, and each shows its own ${SMOKE}; against `
-    + `${judged.map((name) => `${name} ${expected[name]}`).join(", ")}: `
-    + marginsText(named, expected, judged) + unjudged + `; ${flipText(named)}`);
+    + `${JUDGED_PLACES.map((name) => `${name} ${expected[name]}`).join(", ")}: `
+    + marginsText(named, expected) + `; ${flipText(named)}`);
   return { ...r, line: `${r.line}; ${saving}` };
 }
 
-// [Kaori-Chani] Legacy as the control, where each client's own copies smoke, then level 3.
+// [Doruk-Aksoy] Level 3, the clients at cl_rockettrails 2.
 export const CLIENT_CVARS = { cl_rockettrails: 2 };
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS,
-    clientCvars: CLIENT_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 }, clientCvars: CLIENT_CVARS },
 ];

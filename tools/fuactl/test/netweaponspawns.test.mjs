@@ -40,7 +40,7 @@ test("the weapon spawns each casing client-side and the mark on the server alone
   assert.ok(DECORATE.includes(`"${MARK}", 0, 0, 32, 0, 0, 0, 0)`));
   assert.ok(DECORATE.includes(`actor ${WEAPON} : Weapon`));
   assert.equal(CLASSES.length, CASINGS.length + 1);
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3"]);
-  assert.equal(CONFIGS[1].serverCvars.fua_snap_nolegacy, 3);
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3"]);
+  assert.equal(CONFIGS[0].serverCvars.fua_snap_nolegacy, 3);
   assert.ok(buildWeaponSpawnsPk3().toString("latin1").includes("decorate.txt"));
 });

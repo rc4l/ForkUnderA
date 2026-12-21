@@ -1,5 +1,5 @@
 // [Doruk-Aksoy] A_ClientsideACSExecute on snapshot mirrors: exit 0 when each networked monster's Pain frame runs its CLIENTSIDE script once a pain on every client and never on the server,
-// [Doruk-Aksoy] offline, on the legacy netcode and at snapshot levels 2 and 3, the activator being the monster, whether its argument calls a script or its name is worked out as it runs; a mirror that
+// [Doruk-Aksoy] offline and at snapshot levels 2 and 3, the activator being the monster, whether its argument calls a script or its name is worked out as it runs; a mirror that
 // [Doruk-Aksoy] does not animate runs nothing; and the server's classifier keeps a +CLIENTSIDEONLY class calling a CLIENTSIDE script cosmetic and makes one calling a server script networked.
 //
 // usage:  node scenarios/netclientsideacs.mjs
@@ -8,7 +8,7 @@ import { acsScripts, callFunc, callSpecial, ACSF, PCD, SCRIPT, SCRIPTF } from ".
 import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareOfflineAndOnline, MUTE } from "../src/template.mjs";
 import { addPlayerStarts, onSnapshots, result } from "../src/netacs.mjs";
-import { readEngineLog, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { readEngineLog } from "../src/netplay.mjs";
 import * as cap from "../src/capture.mjs";
 
 // [Doruk-Aksoy] PCD_ACTIVATORTID, which acs.mjs does not name.
@@ -264,7 +264,6 @@ const RAN = `each client ran every monster's script ${PAINS} times, the server n
 // [Doruk-Aksoy] Each client runs every probe once, and every client runs a player's weapon Select, as legacy clients do.
 const probes = (n, copies = n) => () => probeWant(n, 1, copies);
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS, clientCvars: ARMED, want: want(PAINS), probes: probes(1), passed: RAN },
   ...onSnapshots([
     { name: "snap2", players: 1, observers: 1, snapshot: true, clientCvars: ARMED, want: want(PAINS), probes: probes(1), passed: `${RAN}; the glow classes classified` },
     { name: "snap3", players: 1, observers: 1, snapshot: true, serverCvars: { fua_snap_nolegacy: 3 }, clientCvars: ARMED, want: want(PAINS), probes: probes(1), passed: `${RAN}; the glow classes classified` },

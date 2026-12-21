@@ -12,7 +12,7 @@ import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
-import { readEngineLog, SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { readEngineLog, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { JUMPLOG, jumpLines, recordVerdicts, onceRuns } from "./nettracersmoke.mjs";
 
 // [Kaori-Chani] The lanes: a record landing on the spawning state a mirror lags behind, one landing
@@ -371,9 +371,8 @@ export async function judgeNetplay(set, label, { config } = {}) {
 // with the records that set it, so a record's entry decides whether it runs again (c44d9).
 export const HOLDBACK = 50, HOLDBACK_GAP = 12;
 
-// [Kaori-Chani] Legacy as the control, each client's copy running A_SetTics, then level 3.
+// [Doruk-Aksoy] Level 3, then the loop alone under holdback.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
   { name: "snap3hold", players: 1, observers: 1, loopOnly: true, byRuns: true, holdback: HOLDBACK,
