@@ -38,6 +38,10 @@
 #include "w_wad.h"
 #include "v_palette.h"
 #include "textures/textures.h"
+#include "features/image-formats/computation/startupimage_compute.h"
+
+#include <cstdint>
+#include <vector>
 
 
 //==========================================================================
@@ -72,74 +76,12 @@ protected:
 
 static bool CheckIfRaw(FileReader & data)
 {
+	// [Doruk-Aksoy] features/image-formats: UZDoom's check, shared with the startup screen lumps.
 	if (data.GetLength() != 64000) return false;
-
-	// This is probably a raw page graphic, but do some checking to be sure
-	patch_t *foo;
-	int height;
-	int width;
-
-	foo = (patch_t *)M_Malloc (data.GetLength());
+	std::vector<uint8_t> bytes(64000);
 	data.Seek (0, SEEK_SET);
-	data.Read (foo, data.GetLength());
-
-	height = LittleShort(foo->height);
-	width = LittleShort(foo->width);
-
-	if (height > 0 && height < 510 && width > 0 && width < 15997)
-	{
-		// The dimensions seem like they might be valid for a patch, so
-		// check the column directory for extra security. At least one
-		// column must begin exactly at the end of the column directory,
-		// and none of them must point past the end of the patch.
-		bool gapAtStart = true;
-		int x;
-
-		for (x = 0; x < width; ++x)
-		{
-			DWORD ofs = LittleLong(foo->columnofs[x]);
-			if (ofs == (DWORD)width * 4 + 8)
-			{
-				gapAtStart = false;
-			}
-			else if (ofs >= 64000-1)	// Need one byte for an empty column
-			{
-				free (foo);
-				return true;
-			}
-			else
-			{
-				// Ensure this column does not extend beyond the end of the patch
-				const BYTE *foo2 = (const BYTE *)foo;
-				while (ofs < 64000)
-				{
-					if (foo2[ofs] == 255)
-					{
-						free (foo);
-						return true;
-					}
-					ofs += foo2[ofs+1] + 4;
-				}
-				if (ofs >= 64000)
-				{
-					free (foo);
-					return true;
-				}
-			}
-		}
-		if (gapAtStart || (x != width))
-		{
-			M_Free (foo);
-			return true;
-		}
-		M_Free(foo);
-		return false;
-	}
-	else
-	{
-		M_Free (foo);
-		return true;
-	}
+	if (data.Read (bytes.data(), 64000) != 64000) return false;
+	return zx::imageformats::ComputeLooksLikeRawPage(bytes.data(), bytes.size(), 64000);
 }
 
 //==========================================================================
