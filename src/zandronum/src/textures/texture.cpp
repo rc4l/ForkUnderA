@@ -164,7 +164,7 @@ FTexture * FTexture::CreateTexture (const char *name, int lumpnum, int usetype)
 
 
 FTexture::FTexture (const char *name, int lumpnum)
-: LeftOffset(0), TopOffset(0),
+: LeftOffset(0), TopOffset(0), SpriteLeftOffset(0), SpriteTopOffset(0), bSpriteOffsets(false),
   WidthBits(0), HeightBits(0), xScale(FRACUNIT), yScale(FRACUNIT), SourceLump(lumpnum),
   UseType(TEX_Any), bNoDecals(false), bNoRemap0(false), bWorldPanning(false),
   bMasked(true), bAlphaTexture(false), bHasCanvas(false), bWarped(0), bComplex(false), bMultiPatch(false), bKeepAround(false),

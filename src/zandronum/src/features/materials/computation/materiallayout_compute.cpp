@@ -7,10 +7,10 @@ namespace zx { namespace materials {
 
 namespace {
 
-void PlaceSprite(MaterialLayout &l, float xScale, float yScale)
+void PlaceSprite(MaterialLayout &l, float xScale, float yScale, int spriteLeftOffset, int spriteTopOffset)
 {
-	l.spriteLeft = -l.leftOffset / xScale;
-	l.spriteTop = -l.topOffset / yScale;
+	l.spriteLeft = -spriteLeftOffset / xScale;
+	l.spriteTop = -spriteTopOffset / yScale;
 	l.spriteWidth = l.width / xScale;
 	l.spriteHeight = l.height / yScale;
 }
@@ -28,7 +28,7 @@ MaterialLayout ComputeMaterialLayout(const MaterialSource &src, bool expanded, b
 	l.renderHeight = src.renderHeight;
 	l.spriteU[0] = l.spriteV[0] = 0.f;
 	l.spriteU[1] = l.spriteV[1] = 1.f;
-	PlaceSprite(l, src.xScale, src.yScale);
+	PlaceSprite(l, src.xScale, src.yScale, src.spriteLeftOffset, src.spriteTopOffset);
 	if (!expanded) return l;
 
 	// [rc4l] A one-texel transparent frame round a sprite, so texture filtering does not cut its edges.
@@ -39,7 +39,7 @@ MaterialLayout ComputeMaterialLayout(const MaterialSource &src, bool expanded, b
 	l.topOffset += 1;
 	l.renderWidth = l.renderWidth * l.width / oldwidth;
 	l.renderHeight = l.renderHeight * l.height / oldheight;
-	PlaceSprite(l, src.xScale, src.yScale);
+	PlaceSprite(l, src.xScale, src.yScale, src.spriteLeftOffset + 1, src.spriteTopOffset + 1);
 	if (!trimmed) return l;
 
 	l.spriteLeft += trim[0] / src.xScale;

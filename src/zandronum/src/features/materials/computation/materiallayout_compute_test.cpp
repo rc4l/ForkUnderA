@@ -13,7 +13,9 @@ using namespace zx::materials;
 namespace {
 
 // [rc4l] A 16 by 32 sprite with its origin at (8, 30), drawn at its size and scaled two texels to a unit across.
-const MaterialSource kSprite = { 16, 32, 8, 30, 16, 32, 2.f, 1.f };
+const MaterialSource kSprite = { 16, 32, 8, 30, 16, 32, 2.f, 1.f, 8, 30 };
+// [Doruk-Aksoy] The same sprite with SPROFS placing it by (12, 20) instead.
+const MaterialSource kAdjusted = { 16, 32, 8, 30, 16, 32, 2.f, 1.f, 12, 20 };
 const int kNoTrim[4] = { 0, 0, 0, 0 };
 
 // [rc4l] An RGBA picture `w` by `h`, opaque where `opaque` lists texel indices.
@@ -63,6 +65,21 @@ TEST(MaterialLayout, ATrimmedSpriteDrawsOnlyItsOpaqueTexels)
 	EXPECT_FLOAT_EQ(2.f / 34.f, l.spriteV[0]);
 	EXPECT_FLOAT_EQ(1.f - 4.f / 18.f, l.spriteU[1]);
 	EXPECT_FLOAT_EQ(1.f - 2.f / 34.f, l.spriteV[1]);
+}
+
+// [Doruk-Aksoy] SPROFS moves only the sprite's rectangle: the offsets walls, decals and 2D draws read stay the texture's.
+TEST(MaterialLayout, SpriteOffsetsPlaceOnlyTheSprite)
+{
+	const MaterialLayout plain = ComputeMaterialLayout(kAdjusted, false, false, kNoTrim);
+	EXPECT_EQ(8, plain.leftOffset); EXPECT_EQ(30, plain.topOffset);
+	EXPECT_FLOAT_EQ(-6.f, plain.spriteLeft); EXPECT_FLOAT_EQ(-20.f, plain.spriteTop);
+
+	const int trim[4] = { 4, 2, 8, 28 };
+	const MaterialLayout framed = ComputeMaterialLayout(kAdjusted, true, true, trim);
+	EXPECT_EQ(9, framed.leftOffset); EXPECT_EQ(31, framed.topOffset);
+	EXPECT_FLOAT_EQ(-6.5f + 2.f, framed.spriteLeft);
+	EXPECT_FLOAT_EQ(-21.f + 2.f, framed.spriteTop);
+	EXPECT_FLOAT_EQ(9.f - 4.f, framed.spriteWidth);
 }
 
 TEST(TrimBorders, ASingleTexelIsNotTrimmed)

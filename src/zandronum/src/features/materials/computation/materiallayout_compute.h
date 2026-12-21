@@ -25,6 +25,8 @@ struct MaterialSource
 	int leftOffset, topOffset;
 	int renderWidth, renderHeight;
 	float xScale, yScale;
+	// [Doruk-Aksoy] The offsets a world or weapon sprite is placed by, SPROFS's where it set them (features/sprite-offsets).
+	int spriteLeftOffset, spriteTopOffset;
 };
 
 // [rc4l] The layout of `src`, framed by one transparent texel when `expanded`, its sprite cut to `trim` (left, top, width, height in unframed texels) when `trimmed`.
