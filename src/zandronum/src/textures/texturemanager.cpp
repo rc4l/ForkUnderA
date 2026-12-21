@@ -63,6 +63,7 @@
 #include "features/id24-skydefs/skydefs.h"   // [Doruk-Aksoy] zx::skydefs::Load
 #include "features/lump-ahead/lumpahead.h"   // [Doruk-Aksoy] AddGroup's probes read on the job pool
 #include "features/sector-glow/sectorglow.h"   // [Doruk-Aksoy] zx::sectorglow::ForgetPublishedGlows
+#include "features/sprite-offsets/spriteoffsets.h"   // [Doruk-Aksoy] zx::spriteoffsets::Apply
 
 FTextureManager TexMan;
 
@@ -1073,6 +1074,8 @@ void FTextureManager::Init()
 	FixAnimations();
 	InitSwitchList();
 	InitPalettedVersions();
+	// [Doruk-Aksoy] features/sprite-offsets: SPROFS once every sprite is in, as UZDoom's AdjustSpriteOffsets.
+	zx::spriteoffsets::Apply();
 }
 
 //==========================================================================

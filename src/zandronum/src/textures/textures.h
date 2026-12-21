@@ -177,6 +177,9 @@ public:
 	virtual ~FTexture ();
 
 	SWORD LeftOffset, TopOffset;
+	// [Doruk-Aksoy] Where SPROFS places this picture as a world or weapon sprite, once bSpriteOffsets is set (features/sprite-offsets).
+	SWORD SpriteLeftOffset, SpriteTopOffset;
+	bool bSpriteOffsets;
 
 	BYTE WidthBits, HeightBits;
 
@@ -304,6 +307,9 @@ public:
 		Height = BaseTexture->GetHeight();
 		TopOffset = BaseTexture->TopOffset;
 		LeftOffset = BaseTexture->LeftOffset;
+		SpriteTopOffset = BaseTexture->SpriteTopOffset;
+		SpriteLeftOffset = BaseTexture->SpriteLeftOffset;
+		bSpriteOffsets = BaseTexture->bSpriteOffsets;
 		WidthBits = BaseTexture->WidthBits;
 		HeightBits = BaseTexture->HeightBits;
 		xScale = BaseTexture->xScale;

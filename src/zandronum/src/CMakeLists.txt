@@ -1523,6 +1523,7 @@ add_executable( zdoom WIN32
 	features/openal-sound/mpg123_decoder.cpp
 	features/sound-decoders/builtindecoder.cpp
 	features/sound-decoders/vendor/decoders_vendor.cpp
+	features/image-formats/imageformats.cpp
 	features/freeform-menu/freeformmenu.cpp
 	features/video-scale/videoscale.cpp
 	features/windowed-video/windowedvideo.cpp
@@ -1613,6 +1614,8 @@ add_executable( zdoom WIN32
 	features/materials/hqresize.cpp
 	features/materials/hirestex.cpp
 	features/font-formats/fontformats.cpp
+	features/sprite-offsets/spriteoffsets.cpp
+	features/defcvars/defcvars.cpp
 	features/materials/hqnx/init.cpp
 	features/materials/hqnx/hq2x.cpp
 	features/materials/hqnx/hq3x.cpp
