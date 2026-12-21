@@ -40,10 +40,11 @@ movement it has on floors, mirrored top to bottom, and is drawn turned over, han
   spawned box hangs with its top there (`ComputeSpawnRise`, `ComputeSpawnZ`, `ComputeSpawnClampZ`). Its body is
   rolled half a turn about its facing, so vertical speeds and pitches always turn over and side offsets, side speeds
   and turns from its facing swap sides, its right being the world's left (`ComputeBodyAxis`,
-  `ComputeSpawnItemExFrame`); absolute angles and absolute x and y stay the world's. What already works in world
-  terms (`A_ChangeVelocity`, `A_Warp`, ACS, explosion thrust) is left alone, and the built-in Heretic, Hexen and
-  Strife weapons mirror only the height. Sight leaves from its eye (`SightZ`), a quarter of its height above the
-  bottom of its box.
+  `ComputeSpawnItemExFrame`); absolute angles and absolute x and y stay the world's. DECORATE reads its `pitch` in
+  that frame, turned over, and `A_SetPitch` and a block's `pitch =` take it so (`BodyPitch`, `BodyTurn`), as upright
+  smoke and recoil expect. What already works in world terms (`A_ChangeVelocity`, `A_Warp`, ACS, its pitch
+  included, explosion thrust) is left alone, and the built-in Heretic, Hexen and Strife weapons mirror only the
+  height. Sight leaves from its eye (`SightZ`), a quarter of its height above the bottom of its box.
 - **The view and controls.** While the camera is a reversed body and its player keeps `cl_fua_reversegravityview` on
   (`ComputeViewTurned`), the frame rolls half a turn, eased over ten tics (`ComputeFlipRollStep`, `FlipRoll`) and
   snapped for a new camera or view. The console player's turning, looking and strafing are negated where they are
@@ -102,6 +103,9 @@ movement it has on floors, mirrored top to bottom, and is drawn turned over, han
 - `s_sound.cpp`, `sound/i_soundinternal.h` (`SoundListener::upsideDown`) and `features/openal-sound/oalsound.cpp`
   (the listener's up vector); `p_map.cpp`: `P_AimCamera`; `p_user.cpp`: `P_PlayerThink`'s look limits;
   `thingdef/thingdef_codeptr.cpp`: `A_SetPitch`'s limits; `features/aimassist/aimassist.cpp`: its eye.
+- DECORATE's own pitch: `thingdef/thingdef_expression.cpp` (`FxClassMember`'s read, turned after the exact value is
+  found) and `thingdef/thingdef_codeptr.cpp` (`A_SetPitch` and `WriteNativeField`'s pitch), which keep the exact
+  value as the world's pitch so a flip between the write and the read cannot leave it in the wrong frame.
 - `features/gamecopy/fields.h`, `gamecopy.cpp`: `reversed`; `wadsrc/static/menudef.txt`: FUA Options' entry.
 - `mcp_rpc.cpp`: `view.angle` reports `viewx`, `viewy` and `listenerUpsideDown` (`S_ListenerUpsideDown`) for the tests.
 - `p_map.cpp`: `PIT_CeilingRaise` (riding a rising ceiling); `cl_pred.cpp`: `client_predict_GetPredictedFloorZ`,
@@ -142,13 +146,17 @@ movement it has on floors, mirrored top to bottom, and is drawn turned over, han
   its quarters' colours on every renderer: a reversed one is turned half over, its rotation picked from the other
   side, and hangs from the ceiling. It fails on frames drawn with every reversed pawn kept plain, which is what a
   renderer without the half-turn draws.
-- `fuactl scenarios reversegravityshots`: a player fires and spawns a kit of 12 classes once upright (MAP01) and once
+- `fuactl scenarios reversegravityshots`: a player fires and spawns a kit of 13 classes once upright (MAP01) and once
   reversed on the same room mirrored about height 0 (MAP02): `A_FireCustomMissile`, `A_FireProjectile`,
   `A_ThrowGrenade`, `A_WeaponProjectile`, `A_SpawnItemEx` (relative and absolute), `A_SpawnItem`, `A_SpawnObject`,
-  `A_FireBullets`, `A_CustomBulletAttack` and `A_RailAttack`, with offsets, turns and pitches on exact table steps.
-  Each actor must mirror its upright twin: its box's z, its vertical speed, and, for what leaves the half-turned body,
-  its y, side speed and angle. ACS `CheckSight` must see a watcher past a ledge both ways. It fails on an engine without
-  these hooks (no sight from the ceiling, missiles dead in the ceiling, puffs elsewhere).
+  `A_FireBullets`, `A_CustomBulletAttack` and `A_RailAttack`, with offsets, turns and pitches on exact table steps,
+  and an `A_SpawnItemEx` placed by `sin(-pitch)` as weapon smoke is. Each actor must mirror its upright twin: its
+  box's z, its vertical speed, and, for what leaves the half-turned body, its y, side speed and angle. A recoil of
+  `A_SetPitch(pitch - 4)` and a block's `pitch = pitch + 1` must leave the reversed view's pitch the upright one's
+  mirror, and a pitch no angle holds exactly (10.1), written flipped, must read back upright as -10.1 after the flip
+  back. ACS `CheckSight` must see a watcher past a ledge both ways. It fails on an engine without these hooks (no
+  sight from the ceiling, missiles dead in the ceiling, puffs elsewhere), and on one reading DECORATE's pitch in the
+  world's frame (the smoke spawn and the recoil).
 - `fuactl scenarios reversegravityview`: a room and the same room turned half over about a line along it (MAP01,
   MAP02), walls and flats in flat colours. Reversed on the turned room's ceiling with the setting on, the player's
   frame must match the upright frame (a mean block difference of 0.00 measured, ceiling 1) and differ with it off; the

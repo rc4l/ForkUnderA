@@ -54,10 +54,19 @@ falls toward the floor, and the other way round. This includes <code>A_SpawnItem
 sprite shows, so sideways offsets, sideways speeds and angles turned from its facing swap sides. Angles and
 positions you give as absolute (<code>SXF_ABSOLUTEANGLE</code>, <code>SXF_ABSOLUTEPOSITION</code>,
 <code>CMF_ABSOLUTEANGLE</code>) stay as given.</li>
+<li><strong>Its own pitch.</strong> A flipped player's <code>pitch</code>, read in DECORATE, is how far it looks
+toward its own feet, as for an upright player, and <code>A_SetPitch</code> and a block's <code>pitch =</code> take it
+the same way. Smoke placed with <code>sin(-pitch)</code> and a recoil of <code>A_SetPitch(pitch - 4)</code> work
+unchanged.</li>
 <li><strong>Sight checks</strong> (<code>A_CheckSight</code>, <code>A_CheckLOF</code>, ACS <code>CheckSight</code> and
 the rest) look from where its eyes now are, near the bottom of its body.</li>
 <li>What already works in the world's own terms is left alone: <code>A_ChangeVelocity</code>, <code>A_Warp</code>,
 ACS's position functions and explosions' push.</li>
+<li><strong>ACS sees the world's terms.</strong> <code>GetActorPitch</code>, <code>GetActorZ</code> and
+<code>GetActorViewHeight</code> are not turned over, so a script that aims or spawns from a player's eye must mirror
+it itself: when <code>CheckFlag(tid, "REVERSEGRAVITY")</code> is true, the eye is at
+<code>GetActorZ(tid) + GetActorProperty(tid, APROP_Height) - GetActorViewHeight(tid)</code>, and a pitch up the screen
+is a pitch down in the world. <code>LineAttack</code> from the player itself already leaves from its eye.</li>
 <li>The built-in Heretic, Hexen and Strife weapons mirror their heights only.</li>
 </ul>
 <h2 id="the-players-view">The player's view</h2>

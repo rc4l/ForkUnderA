@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ROOM, LEDGE, WATCHER, EXPECT, buildRoom, buildShotsPk3, sightScript, seen, SIGHT_MARK, mirrored, judgeShots } from "../scenarios/reversegravityshots.mjs";
+import { ROOM, LEDGE, WATCHER, EXPECT, PITCH, RECOIL, KEPT_PITCH, buildRoom, buildShotsPk3, sightScript, seen, SIGHT_MARK, mirrored, judgeShots } from "../scenarios/reversegravityshots.mjs";
 import { MIRROR } from "../scenarios/reversegravity.mjs";
 import { fileText, readPk3 } from "../src/udmf.mjs";
 
@@ -33,8 +33,9 @@ function firings() {
   const player = { c: "ZXGravityStepper", player: 0, x: 128, y: 512, z: 0, hgt: 56, vx: 0, vy: 0, vz: 0, angle: 0 };
   const actors = Object.entries(EXPECT).flatMap(([cls, { count }], k) => Array.from({ length: count }, (_, i) =>
     ({ c: cls, x: 140 + k, y: 505 + i, z: 30 + k, hgt: 8, vx: 9, vy: 1.5 + i, vz: -0.75, angle: 7 + k })));
-  const up = { sight: 1, tics: 1, player, actors };
-  const rev = { sight: 1, tics: 1, player: { ...player, z: MIRROR - 56 }, actors: actors.map((r) => mirrored(r, EXPECT[r.c].how, player.y)) };
+  const pitch = PITCH - RECOIL.set + RECOIL.block;
+  const up = { sight: 1, tics: 1, player, actors, pitch };
+  const rev = { sight: 1, tics: 1, player: { ...player, z: MIRROR - 56 }, actors: actors.map((r) => mirrored(r, EXPECT[r.c].how, player.y)), pitch: -pitch, kept: -KEPT_PITCH };
   return { up, rev };
 }
 
@@ -51,6 +52,17 @@ test("a rolled spawn left unturned, a lost class and a blind eye are each named"
   assert.match(problems[0], /reversed, it did not see the watcher/);
   assert.match(problems[1], /^ZXShotA: y /);
   assert.match(problems[2], /^ZXMarkD: 1 upright and 0 reversed/);
+});
+
+test("a recoil taken in the world's frame on a half-turned body, or one that never ran, is named", () => {
+  const { up, rev } = firings();
+  assert.match(judgeShots(up, { ...rev, pitch: up.pitch - 2 * RECOIL.set })[0], /^reversed, the kit's recoil left the pitch/);
+  assert.match(judgeShots({ ...up, pitch: PITCH }, { ...rev, pitch: -PITCH })[0], /^upright, the kit's recoil left the pitch/);
+});
+
+test("a kept pitch read back in the frame it was written in, after a flip, is named", () => {
+  const { up, rev } = firings();
+  assert.match(judgeShots(up, { ...rev, kept: KEPT_PITCH })[0], /^a pitch of 10.1 written flipped read back as 10.1 upright/);
 });
 
 test("each way of mirroring turns what it should", () => {

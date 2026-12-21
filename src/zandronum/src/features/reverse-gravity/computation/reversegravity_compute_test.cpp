@@ -397,6 +397,14 @@ TEST(ComputeBodyAxis, TurnsOverReversed)
 	EXPECT_EQ((uint32_t)ComputeBodyAxis(true, (int64_t)(uint32_t)0x80000000u), 0x80000000u);
 }
 
+// [MGOOOOOO] A pitch in degrees, as DECORATE reads a reversed player's own, turns over and back exactly.
+TEST(ComputeBodyAxis, TurnsDegreesOverAndBack)
+{
+	EXPECT_EQ(ComputeBodyAxis(false, 10.546875), 10.546875);
+	EXPECT_EQ(ComputeBodyAxis(true, 10.546875), -10.546875);
+	EXPECT_EQ(ComputeBodyAxis(true, ComputeBodyAxis(true, -7.25)), -7.25);
+}
+
 // [MGOOOOOO] Upright nothing turns; reversed the side offset, side speed and turn turn over unless absolute, and the vertical speed turns over even then.
 TEST(ComputeSpawnItemExFrame, TurnsWhatIsGivenInItsFrame)
 {

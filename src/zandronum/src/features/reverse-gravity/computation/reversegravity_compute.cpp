@@ -217,18 +217,13 @@ int64_t ComputeSpawnClampZ(bool reversed, int64_t z, int64_t spawnHeight, int64_
 	return z < floorZ ? floorZ : z;
 }
 
-int64_t ComputeBodyAxis(bool reversed, int64_t offset)
-{
-	return reversed ? -offset : offset;
-}
-
 SpawnFrame ComputeSpawnItemExFrame(bool reversed, const SpawnFrame &in, bool absoluteAngle, bool absolutePosition, bool absoluteVelocity)
 {
 	SpawnFrame out;
 	out.side = ComputeBodyAxis(reversed && !absolutePosition, in.side);
 	out.sideVel = ComputeBodyAxis(reversed && !absoluteVelocity, in.sideVel);
 	out.upVel = ComputeBodyAxis(reversed, in.upVel);
-	out.turn = (uint32_t)ComputeBodyAxis(reversed && !absoluteAngle, in.turn);
+	out.turn = (uint32_t)ComputeBodyAxis(reversed && !absoluteAngle, (int64_t)in.turn);
 	return out;
 }
 

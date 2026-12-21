@@ -165,8 +165,11 @@ int64_t ComputeSpawnZ(bool reversed, int64_t z, int64_t height, int64_t floorcli
 // [MGOOOOOO] A player's missile at z kept from its caller's ground: its bottom not under the floor, or its top not over the ceiling when reversed.
 int64_t ComputeSpawnClampZ(bool reversed, int64_t z, int64_t spawnHeight, int64_t floorZ, int64_t ceilingZ);
 
-// [MGOOOOOO] A side, up or turning offset given in a caller's own frame as the world reads it, negated when reversed since its half-turned body's right and up point the other way.
-int64_t ComputeBodyAxis(bool reversed, int64_t offset);
+// [MGOOOOOO] A side, up or turning offset or a pitch in a caller's own frame as the world reads it, and back, negated when reversed since its half-turned body's right and up point the other way.
+template <class T> T ComputeBodyAxis(bool reversed, T offset)
+{
+	return reversed ? -offset : offset;
+}
 
 // [MGOOOOOO] What A_SpawnItemEx takes in its caller's frame: a side offset, a side and a vertical speed, and a turn.
 struct SpawnFrame

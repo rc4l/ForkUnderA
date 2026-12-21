@@ -82,13 +82,19 @@ inline fixed_t BodyAxis(const AActor *mo, fixed_t offset)
 // [MGOOOOOO] BodyAxis on a whole-unit side offset, as codepointers take Spawnofs_XY.
 inline int BodySide(const AActor *mo, int offset)
 {
-	return (int)ComputeBodyAxis(Reversed(mo), offset);
+	return (int)ComputeBodyAxis(Reversed(mo), (int64_t)offset);
 }
 
-// [MGOOOOOO] BodyAxis on an angle's bits: a turn or pitch off an actor's own aim.
+// [MGOOOOOO] BodyAxis on an angle's bits: a turn or pitch off an actor's own aim, or a pitch DECORATE gives it.
 inline angle_t BodyTurn(const AActor *mo, angle_t turn)
 {
-	return (angle_t)ComputeBodyAxis(Reversed(mo), turn);
+	return (angle_t)ComputeBodyAxis(Reversed(mo), (int64_t)turn);
+}
+
+// [MGOOOOOO] BodyAxis on a pitch in degrees, as DECORATE reads an actor's own: turned over for a half-turned body.
+inline double BodyPitch(const AActor *mo, double degrees)
+{
+	return ComputeBodyAxis(Reversed(mo), degrees);
 }
 
 // [MGOOOOOO] ComputeSpawnZ for a point this high over an actor's feet, its attacks' origin: from its top when reversed.

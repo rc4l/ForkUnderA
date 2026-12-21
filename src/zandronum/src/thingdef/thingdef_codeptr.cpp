@@ -6877,12 +6877,15 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetPitch)
 
 	// [Doruk-Aksoy] uzdoom@eaba63e13b: a player's pitch within its limits, another's under SPF_FORCECLAMP within 89 degrees of level (ClampPitch).
 	const int limit = (int)FLOAT2ANGLE(89.);
+	// [MGOOOOOO] features/reverse-gravity: a half-turned player takes the pitch in its own frame, as DECORATE reads it.
+	pitch = zx::reversegravity::BodyTurn(ref, pitch);
 	// [MGOOOOOO] features/reverse-gravity: a reversed player's limits turn over, its own down keeping the down limit.
 	const zx::reversegravity::PitchRange limits = zx::reversegravity::ComputePitchRange(zx::reversegravity::Reversed(ref),
 		ref->player != NULL ? ref->player->MinPitch : -limit, ref->player != NULL ? ref->player->MaxPitch : limit);
 	pitch = ComputeSetPitchClamp(pitch, ref->player != NULL, flags, (int)limits.least, (int)limits.most);
 	ref->SetPitch(pitch, !!(flags & kSpfInterpolate));
-	zx::decorateuzdoom::KeepExactWrite(ref, zx::decorateblocks::kNativeFieldPitch, degrees);
+	// [MGOOOOOO] features/reverse-gravity: kept as the world's pitch, so a flip before the read cannot leave it in the wrong frame.
+	zx::decorateuzdoom::KeepExactWrite(ref, zx::decorateblocks::kNativeFieldPitch, zx::reversegravity::BodyPitch(ref, degrees));
 }
 
 //===========================================================================
@@ -6966,7 +6969,9 @@ void zx::decorateblocks::WriteNativeField(AActor *self, int field, double value)
 		self->SetAngle(FLOAT2ANGLE(value), false);
 		break;
 	case kNativeFieldPitch:
-		self->SetPitch((int)FLOAT2ANGLE(value), false);
+		// [MGOOOOOO] features/reverse-gravity: in a half-turned player's own frame, as A_SetPitch takes it, and kept as the world's.
+		self->SetPitch((int)zx::reversegravity::BodyTurn(self, FLOAT2ANGLE(value)), false);
+		value = zx::reversegravity::BodyPitch(self, value);
 		break;
 	case kNativeFieldRoll:
 		SetActorRoll(self, FLOAT2ANGLE(value), false);

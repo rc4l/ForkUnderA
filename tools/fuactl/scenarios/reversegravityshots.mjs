@@ -1,4 +1,4 @@
-// [MGOOOOOO] Reverse gravity (features/reverse-gravity) on a player's shots and spawns: one kit of codepointers fired upright and again reversed in the room's mirror, exit 0 when every missile, spawn and puff lies where the half-turned body puts it (side offsets and turns flipped, heights hung from its top, vertical speeds and pitches turned over, absolute ones left in the world's frame) and its eye sees past a ledge as the upright one does.
+// [MGOOOOOO] Reverse gravity (features/reverse-gravity) on a player's shots and spawns: one kit of codepointers fired upright and again reversed in the room's mirror, exit 0 when every missile, spawn and puff lies where the half-turned body puts it (side offsets and turns flipped, heights hung from its top, vertical speeds and pitches turned over, absolute ones left in the world's frame), DECORATE's pitch and A_SetPitch work in its own frame, and its eye sees past a ledge as the upright one does.
 //
 // usage:  node scenarios/reversegravityshots.mjs [port]
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -46,11 +46,18 @@ export const EXPECT = {
   ZXMarkB: { how: "world", count: 1 },
   ZXMarkC: { how: "roll", count: 1 },
   ZXMarkD: { how: "roll", count: 1 },
+  ZXMarkE: { how: "roll", count: 1 },
   ZXPuffA: { how: "point", count: 1 },
   ZXPuffB: { how: "point", count: 2 },
   ZXPuffC: { how: "point", count: 1 },
   ZXRailPuff: { how: "point", count: 1 },
 };
+
+// [MGOOOOOO] The kit's last two frames turn the player's pitch by A_SetPitch(pitch - set) and a block's pitch + block, as a weapon's recoil does.
+export const RECOIL = { set: 4, block: 1 };
+
+// [MGOOOOOO] A pitch no angle's bits hold, so DECORATE keeps it exact: written while flipped, it must read back in the upright frame after the flip back.
+export const KEPT_PITCH = 10.1;
 
 // [MGOOOOOO] A_SpawnItemEx's absolute position, angle and velocity flags together.
 const SXF_ABSOLUTE = 2 | 4 | 8;
@@ -91,6 +98,7 @@ Actor ZXMarkA
 Actor ZXMarkB : ZXMarkA { Height 16 }
 Actor ZXMarkC : ZXMarkA { Height 24 }
 Actor ZXMarkD : ZXMarkA { Height 14 }
+Actor ZXMarkE : ZXMarkA { Height 18 }
 
 Actor ZXPuffA
 {
@@ -139,10 +147,13 @@ Actor ZXFireKit : CustomInventory
     TNT1 A 0 A_SpawnItemEx("ZXMarkB", 16, 8, 12, 2, 3, 4, 30.9375, ${SXF_ABSOLUTE})
     TNT1 A 0 A_SpawnItem("ZXMarkC", 24, 20, 0)
     TNT1 A 0 A_SpawnObject("ZXMarkD", 20.0390625, 12, -6, 7, 1, 2, 3)
+    TNT1 A 0 A_SpawnItemEx("ZXMarkE", 16 * cos(-pitch), 0, 32 * (1 + sin(-pitch)), 0, 0, 2 * sin(-pitch))
     TNT1 A 0 A_FireBullets(0, 0, 1, 0, "ZXPuffA", FBF_NORANDOMPUFFZ|FBF_NOFLASH)
     TNT1 A 0 A_FireBullets(${SPREAD}, 2, 0, "ZXPuffB", FBF_NORANDOMPUFFZ|FBF_EXPLICITANGLE|FBF_NOFLASH)
     TNT1 A 0 A_CustomBulletAttack(${SPREAD}, 1, 0, "ZXPuffC", 0, CBAF_AIMFACING|CBAF_EXPLICITANGLE|CBAF_NORANDOMPUFFZ)
     TNT1 A 0 A_RailAttack(0, 6, 0, "", "", RGF_SILENT|RGF_EXPLICITANGLE|RGF_NORANDOMPUFFZ, 0, "ZXRailPuff", ${SPREAD}, 0, 0, 1.0, 1.0, "none", 4)
+    TNT1 A 0 A_SetPitch(pitch - ${RECOIL.set})
+    TNT1 A 0 { pitch = pitch + ${RECOIL.block}; }
     Stop
   }
 }
@@ -153,6 +164,36 @@ Actor ZXFlipGravity : CustomInventory
   {
   Pickup:
     TNT1 A 0 A_ChangeFlag("REVERSEGRAVITY", true)
+    Stop
+  }
+}
+
+Actor ZXUnflipGravity : CustomInventory
+{
+  States
+  {
+  Pickup:
+    TNT1 A 0 A_ChangeFlag("REVERSEGRAVITY", false)
+    Stop
+  }
+}
+
+Actor ZXPitchKeep : CustomInventory
+{
+  States
+  {
+  Pickup:
+    TNT1 A 0 { pitch = ${KEPT_PITCH}; }
+    Stop
+  }
+}
+
+Actor ZXPitchEcho : CustomInventory
+{
+  States
+  {
+  Pickup:
+    TNT1 A 0 A_SetPitch(pitch)
     Stop
   }
 }
@@ -206,6 +247,11 @@ export function judgeShots(up, rev) {
   if (up.sight !== 1) problems.push(`upright, it did not see the watcher over the ledge (${up.sight})`);
   if (rev.sight !== 1) problems.push(`reversed, it did not see the watcher under the ledge (${rev.sight})`);
   if (up.tics !== rev.tics) problems.push(`the kit's actors showed after ${up.tics} tics upright but ${rev.tics} reversed`);
+  // [MGOOOOOO] The kit's recoil turns an upright view down by its sum, and a half-turned one, taking it in its own frame, the world's other way.
+  const recoiled = PITCH - RECOIL.set + RECOIL.block;
+  if (!near(up.pitch, recoiled, TOLERANCE)) problems.push(`upright, the kit's recoil left the pitch at ${up.pitch}, not ${recoiled}`);
+  if (!near(rev.pitch, -up.pitch, TOLERANCE)) problems.push(`reversed, the kit's recoil left the pitch at ${rev.pitch}, not ${-up.pitch}`);
+  if (!near(rev.kept, -KEPT_PITCH, TOLERANCE)) problems.push(`a pitch of ${KEPT_PITCH} written flipped read back as ${rev.kept} upright, not ${-KEPT_PITCH}`);
   for (const [cls, { how, count }] of Object.entries(EXPECT)) {
     const a = up.actors.filter((r) => r.c === cls);
     const b = rev.actors.filter((r) => r.c === cls);
@@ -240,7 +286,8 @@ async function fire(c, { pitch, flip }) {
     await exec(c, "give ZXFlipGravity");
     await cap.waitTics(c, SETTLE_TICS);
   }
-  const sight = seen(await exec(c, "puke 2"));
+  // [MGOOOOOO] Waits for script 2's own line, which a loaded machine's slow tic once held past the quiet wait.
+  const sight = seen(await cap.exec(c, "puke 2", { until: new RegExp(`${SIGHT_MARK}\\d`), maxMs: 8000 }));
   await c.rpc("sim.pause", {});
   try {
     await cap.exec(c, "give ZXFireKit", { quietMs: 30 });
@@ -249,12 +296,22 @@ async function fire(c, { pitch, flip }) {
       await stepPausedTics(c, 1);
       const all = await actors(c);
       const kit = all.filter((r) => EXPECT[r.c]);
-      if (kit.length) return { sight, tics, actors: kit, player: all.find((r) => r.player === 0) };
+      if (kit.length) return { sight, tics, actors: kit, player: all.find((r) => r.player === 0), pitch: (await c.rpc("player.camera", {})).pitch };
     }
-    return { sight, tics: null, actors: [], player: null };
+    return { sight, tics: null, actors: [], player: null, pitch: null };
   } finally {
     await c.rpc("sim.resume", {}).catch(() => {});
   }
+}
+
+// [MGOOOOOO] The world's pitch A_SetPitch(pitch) leaves once the flipped player has written KEPT_PITCH and turned back upright.
+async function keptAcrossFlip(c) {
+  await exec(c, "give ZXPitchKeep");
+  await exec(c, "give ZXUnflipGravity");
+  await cap.waitTics(c, SETTLE_TICS);
+  await exec(c, "give ZXPitchEcho");
+  await cap.waitTics(c, 2);
+  return (await c.rpc("player.camera", {})).pitch;
 }
 
 // [MGOOOOOO] The kit fired upright on MAP01, then on MAP02 flipped to its ceiling, judged against the upright firing's mirror.
@@ -265,6 +322,7 @@ export async function judgeLaunch(c, inst, label) {
   await cap.waitInLevel(c, undefined, { pressThrough: true });
   const rev = await fire(c, { pitch: -PITCH, flip: true });
   if (!rev.player || !near(rev.player.z + rev.player.hgt, MIRROR, TOLERANCE)) return { line: `FAIL ${label}: flipped, it never hung from the ceiling (${JSON.stringify(rev.player)})`, failed: 1 };
+  rev.kept = await keptAcrossFlip(c);
   const problems = judgeShots(up, rev);
   if (problems.length) {
     // [MGOOOOOO] A failure keeps both firings, to see where they part.
