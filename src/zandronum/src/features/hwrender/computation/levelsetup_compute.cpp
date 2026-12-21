@@ -5,6 +5,11 @@
 
 namespace zx { namespace hwrender {
 
+bool ComputeLevelShown(bool playing, bool title)
+{
+	return playing || title;
+}
+
 LevelSetup ComputeLevelSetupStart()
 {
 	LevelSetup s = { -1, kSetupArm, 0 };
@@ -28,6 +33,11 @@ void ComputeLevelSetupUploaded(LevelSetup &s, bool ok)
 {
 	if (ok) s.state = kSetupReady;
 	else s.state = ++s.tries < kSetupMaxTries ? kSetupArm : kSetupGaveUp;
+}
+
+bool ComputeLevelSetupCurrent(const LevelSetup &s, int generation)
+{
+	return s.generation == generation && s.state == kSetupReady;
 }
 
 bool ComputeLevelSetupFatal(const LevelSetup &s, bool backendOnly)
