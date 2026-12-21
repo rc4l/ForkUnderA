@@ -463,6 +463,8 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		body += ",\"compatflags\":" + I( i_compatflags ) + ",\"compatflags2\":" + I( i_compatflags2 );
 		// [Doruk-Aksoy] The level's monster count, which compat_nocountlost changes.
 		body += ",\"totalmonsters\":" + I( level.total_monsters );
+		// [Doruk-Aksoy] The secrets found, which a netgame's server sends with each secret.
+		body += ",\"foundsecrets\":" + I( level.found_secrets );
 		// [Doruk-Aksoy] The level's kills and each player's own tally (-1 for an empty slot), which a netgame's server owns and sends.
 		body += ",\"killedmonsters\":" + I( level.killed_monsters ) + ",\"killcounts\":[";
 		for ( int p = 0; p < MAXPLAYERS; ++p )

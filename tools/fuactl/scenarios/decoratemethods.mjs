@@ -12,6 +12,10 @@ import { runUzdoom } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
 import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { actorDef, dummy, spawn, jumpIf, all, markerState, checksDecorate, judgeMarkers, judgeLogVerdicts, verdictLine } from "../src/decoratechecks.mjs";
+import { acsScripts, PCD, SCRIPT } from "../src/acs.mjs";
+
+// [Doruk-Aksoy] GetLevelInfo's index of the secrets found (p_acs.h).
+const LEVELINFO_FOUND_SECRETS = 4;
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 export const ROOM_SIZE = 3072, SPACING = 256, FIRST_NUM = 32000;
@@ -55,10 +59,27 @@ const beastLeaving = (id, cls, undo) => actorDef(`ZxMFlash_${id}`, ["+NOGRAVITY"
 const morphsOnce = (cls) => ['TNT1 A 0 A_JumpIf(user_n == 1, "ZxMRest")', "TNT1 A 0 { user_n = 1; }", `TNT1 A 0 A_Morph("${cls}", 350, 0, "", "TeleportFog")`,
   "ZxMRest:", "TNT1 A -1", "Stop"];
 
+// [Doruk-Aksoy] The states a check waits in until player 1 is in, so a server runs what follows with a client watching.
+const AFTER_PLAYER = ["ZxMWait:", 'TNT1 A 5 A_JumpIf(GetPointer(AAPTR_PLAYER1), "ZxMGo")', "Loop", "ZxMGo:"];
+// [Doruk-Aksoy] PR 5's missiles, kept from hitting anything so each world still holds them when judged.
+const BOLTS = ["A", "B", "C"].map((n) => actorDef(`ZxMBolt${n}`, ["Projectile", "+NOINTERACTION", "Speed 1"])).join("");
+// [Doruk-Aksoy] Hexen's dirt lands and goes within a few tics, so these stand in for it where SpawnDirt's replacement spawns them.
+const DIRT = [1, 2, 3, 4, 5, 6].map((n) => actorDef(`ZxMDirt${n} replaces Dirt${n}`, ["+NOGRAVITY", "+NOINTERACTION"])).join("");
+// [Doruk-Aksoy] Client-side things the map places by a check, which each machine spawns for itself, a snapshot mirror running no method.
+const CLIENT_THINGS = { sparker: { cls: "ZxMSparker", num: FIRST_NUM + 500 }, spawner: { cls: "ZxMLocalSpawner", num: FIRST_NUM + 501 } };
+const CLIENT_PROPS = ["+CLIENTSIDE", "+NOGRAVITY", "+NOINTERACTION"];
+// [Doruk-Aksoy] Sparking every tic, so the sparks are there when judged.
+const SPARKER = actorDef(CLIENT_THINGS.sparker.cls, CLIENT_PROPS, ["TNT1 A 1 DrawSplash(4, 0, 1)", "Loop"], CLIENT_THINGS.sparker.num);
+const LOCAL_SPAWNER = dummy("ZxMLocal", ["+CLIENTSIDE"])
+  + actorDef(CLIENT_THINGS.spawner.cls, CLIENT_PROPS, ["TNT1 A 1", 'TNT1 A 0 SpawnClientSide("ZxMLocal")', "TNT1 A -1", "Stop"], CLIENT_THINGS.spawner.num);
+// [Doruk-Aksoy] Doom's water has no splash in either engine's TERRAIN, so the splash check's pool is given the shared Water terrain.
+const TERRAIN = "floor FWATER1 Water\n";
+// [Doruk-Aksoy] The map's named script ACS_ScriptCall runs: the secrets found plus its argument.
+export const SECRETS_SCRIPT = { name: "ZxMSecrets", type: SCRIPT.CLOSED, args: 1,
+  code: [PCD.PUSHNUMBER, LEVELINFO_FOUND_SECRETS, PCD.GETLEVELINFO, PCD.PUSHSCRIPTVAR, 0, PCD.ADD, PCD.SETRESULTVALUE, PCD.TERMINATE] };
+
 // [Doruk-Aksoy] Every method that loads and does nothing, called with what its parameters with no default need.
-export const NOOP_CALLS = ['Spawn("ZxMDummy")', 'SpawnClientSide("ZxMDummy")', 'SpawnMissileAngle("ZxMDummy", 0, 0)', 'SpawnMissileAngleZ(0, "ZxMDummy", 0, 0)',
-  'SpawnMissileAngleZSpeed(0, "ZxMDummy", 0, 0, 1)', "CheckMissileSpawn(1)", "SpawnDirt(1)", "DrawSplash(1, 0, 0)", "HitFloor", "CheckSplash(1)",
-  "TraceBleedAngle(1, 0, 0)", "GiveSecret", 'ACS_ScriptCall("ZxNone")', "PlayActiveSound", "PlayPushSound", "PlayBounceSound(true)", "Howl",
+export const NOOP_CALLS = ["PlayActiveSound", "PlayPushSound", "PlayBounceSound(true)", "Howl",
   'S_StartSound("weapons/pistol", CHAN_BODY)', 'S_Sound("weapons/pistol", CHAN_BODY)', 'MarkSound("weapons/pistol")', 'S_ChangeMusic("D_RUNNIN")',
   "SetMusicVolume(1)", 'StartSoundSequence("DoorNormal", 0)', "StartSoundSequenceID(0, 0, 0)", "StopSoundSequence", "S_PauseSound(false, false)",
   "S_ResumeSound(false)", "NewChaseDir", "RandomChaseDir", "MonsterMove", "TryWalk", "FaceMovementDirection", "LookForEnemies(true)", "LookForMonsters",
@@ -208,14 +229,32 @@ export const CHECKS = [
     defs: beastLeaving("undomorph", "ZxMUndoBeast", ["TNT1 A 0 UndoMonsterMorph(true)"]), states: morphsOnce("ZxMUndoBeast"), gone: ["ZxMUndoBeast"] },
   // [Doruk-Aksoy] CheckBossDeath needs a living player, which a server has only once one joins.
   { id: "floorqueries", what: "FindFloorCeiling, AdjustFloorClip, CheckFakeFloorTriggers, the 3D floor hits, UpdateWaterLevel and CheckBossDeath",
-    states: ["ZxMWait:", 'TNT1 A 5 A_JumpIf(GetPointer(AAPTR_PLAYER1), "ZxMGo")', "Loop", "ZxMGo:", "TNT1 A 0 FindFloorCeiling", "TNT1 A 0 AdjustFloorClip", "TNT1 A 0 CheckFakeFloorTriggers(0)",
+    states: [...AFTER_PLAYER, "TNT1 A 0 FindFloorCeiling", "TNT1 A 0 AdjustFloorClip", "TNT1 A 0 CheckFakeFloorTriggers(0)",
       jumpIf(all("!CheckFor3DFloorHit(0, false)", "!CheckFor3DCeilingHit(256, false)", "!UpdateWaterLevel(false)", "CheckBossDeath()"))] },
   { id: "destroy", what: "Destroy", defs: DOOMED, states: [spawn("ZxMDoomed", 32, 0, 0, "SXF_NOCHECKPOSITION|SXF_ISTRACER"), "TNT1 A 5", jumpIf("!tracer")], gone: ["ZxMDoomed"] },
+  // [Doruk-Aksoy] PR 5's spawns, effects and secrets: `held` lists the classes each world holds and how many ({ offline, server, client } where the sides differ),
+  // [Doruk-Aksoy] `sparks` whether each side's world draws sparks near the check, and `level` what sim.tic must show.
+  { id: "spawn", what: "Spawn, at the map origin", defs: dummy("ZxMSpawnee"), states: [jumpIf('Spawn("ZxMSpawnee")')],
+    held: [{ cls: "ZxMSpawnee", n: 1, row: (r) => r.x === 0 && r.y === 0 }] },
+  // [Doruk-Aksoy] `place` lists the client-side things the map puts at the check, whose calls are the check.
+  { id: "clientside", what: "SpawnClientSide", defs: LOCAL_SPAWNER, place: [CLIENT_THINGS.spawner], states: ["Goto Passed"],
+    held: [{ cls: "ZxMLocal", n: { offline: 1, server: 0, client: 1 } }] },
+  { id: "missiles", what: "SpawnMissileAngle, SpawnMissileAngleZ and SpawnMissileAngleZSpeed", defs: BOLTS,
+    states: [jumpIf(all('SpawnMissileAngle("ZxMBoltA", 90, 1)', 'SpawnMissileAngleZ(8, "ZxMBoltB", 180, 0)', 'SpawnMissileAngleZSpeed(16, "ZxMBoltC", 0, 0, 5)'))],
+    held: [{ cls: "ZxMBoltA", n: 1, row: (r) => Math.abs(r.vy - 1) < 1e-3 && r.vz === 1 && r.angle === 90, same: ["vx", "vy", "vz", "angle"] },
+      { cls: "ZxMBoltB", n: 1, row: (r) => Math.abs(r.vx + 1) < 1e-3 && r.z === 8, same: ["vx", "vy", "vz", "angle", "z"] },
+      { cls: "ZxMBoltC", n: 1, row: (r) => r.vx === 5 && r.z === 16, same: ["vx", "vy", "vz", "angle", "z"] }] },
+  { id: "missilespawn", what: "CheckMissileSpawn", states: [jumpIf("CheckMissileSpawn(8)")] },
+  { id: "dirt", what: "SpawnDirt", defs: DIRT, states: ["TNT1 A 0 SpawnDirt(8)", "Goto Passed"], held: [{ cls: /^ZxMDirt[1-6]$/, n: 1 }] },
+  { id: "splash", what: "HitFloor and CheckSplash, on water", pool: "FWATER1", states: ["TNT1 A 0 CheckSplash(8)", jumpIf("HitFloor()")] },
+  { id: "effects", what: "DrawSplash and TraceBleedAngle", defs: SPARKER, place: [CLIENT_THINGS.sparker], states: ["TNT1 A 0 TraceBleedAngle(30, 0, 0)", "Goto Passed"],
+    sparks: { offline: true, server: false, client: true } },
+  { id: "secret", what: "GiveSecret and ACS_ScriptCall", states: ["TNT1 A 0 GiveSecret(false, false)", jumpIf('ACS_ScriptCall("ZxMSecrets", 40) == 41')],
+    level: (t) => t.foundsecrets === 1 },
   // [Doruk-Aksoy] Ours only: UZDoom's do what they say, Destroy and Spawn included; ours load, run and give nothing, the actor going on.
   { id: "noops", what: "the methods that do nothing, as frames, in a block and as values", fua: true, vars: ["var int user_n;"],
     states: [...NOOP_CALLS.map((call) => `TNT1 A 0 ${call}`), "TNT1 A 0 { Howl(); user_n = 1 + MSTime(); }",
-      jumpIf(all("user_n == 1", '!Spawn("ZxMDummy")', "!MonsterMove()", 'ACS_ScriptCall("ZxNone") == 0', '!FindClass("Actor")',
-        "GetPhysicsTimeStep() == 0", "!MorphedDeath()"))] },
+      jumpIf(all("user_n == 1", "!MonsterMove()", '!FindClass("Actor")', "GetPhysicsTimeStep() == 0", "!MorphedDeath()"))] },
   { id: "kit", what: "the inventory methods on a player, from a pickup's chain", defs: KIT, verdictBy: true,
     states: ["ZxMWait:", 'TNT1 A 5 A_JumpIf(GetPointer(AAPTR_PLAYER1) && !CountInv("ZxMKitMark", AAPTR_PLAYER1), "ZxMGive")', "Loop",
       "ZxMGive:", 'TNT1 A 0 A_GiveInventory("ZxMKit", 1, AAPTR_PLAYER1)',
@@ -236,13 +275,21 @@ export function checkSpot(i) {
 
 export function buildMap(withFua = true) {
   const m = new UdmfMap();
-  m.room(0, 0, ROOM_SIZE, ROOM_SIZE, ROOM, () => ({ side: { texturemiddle: "STARTAN2" } }));
+  const room = m.room(0, 0, ROOM_SIZE, ROOM_SIZE, ROOM, () => ({ side: { texturemiddle: "STARTAN2" } }));
   for (const [type, x] of [[1, 128], [2, 256], [3, 384], [4, 512]]) m.thing({ x, y: 64, angle: 90, type });
-  CHECKS.forEach((c, i) => { if (withFua || !c.fua) m.thing({ ...checkSpot(i), angle: 0, type: numOf(c) }); });
+  CHECKS.forEach((c, i) => {
+    if (!withFua && c.fua) return;
+    const at = checkSpot(i);
+    // [Doruk-Aksoy] A check on a pool stands in a sector floored with its flat.
+    if (c.pool) m.block(at.x - 64, at.y - 64, at.x + 64, at.y + 64, { ...ROOM, texturefloor: c.pool }, room);
+    m.thing({ ...at, angle: 0, type: numOf(c) });
+    for (const p of c.place || []) m.thing({ ...at, angle: 0, type: p.num });
+  });
   return m;
 }
 
-export const buildPk3 = (withFua = true) => pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildMap(withFua))) }, { name: "decorate.txt", data: buildDecorate(withFua) }]);
+export const buildPk3 = (withFua = true) => pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildMap(withFua), { behavior: acsScripts([SECRETS_SCRIPT]) })) },
+  { name: "decorate.txt", data: buildDecorate(withFua) }, { name: "terrain.txt", data: TERRAIN }]);
 
 // [Doruk-Aksoy] The checks finish within a few tics of the map's start, the weapon's once it is raised.
 export const SETTLE_TICS = 70;
@@ -270,10 +317,47 @@ export function judgeRows(actors, checks, serverActors = null) {
   return faults;
 }
 
+// [Doruk-Aksoy] What is wrong with PR 5's spawns in one world of `side`: a `held` class held another number of times, a row unlike its `row`, and with a server's world given, a `same` field unlike the server's.
+export function judgeSpawned(actors, checks, side, serverActors = null) {
+  const ofClass = (list, cls) => list.filter((a) => (cls instanceof RegExp ? cls.test(a.c) : a.c === cls));
+  const faults = [];
+  for (const c of checks) {
+    for (const h of c.held || []) {
+      const rows = ofClass(actors, h.cls);
+      const want = typeof h.n === "number" ? h.n : h.n[side];
+      if (rows.length !== want) { faults.push(`${c.id}: ${rows.length} ${h.cls}, not ${want}`); continue; }
+      for (const r of rows) if (h.row && !h.row(r)) faults.push(`${c.id}: ${r.c} unlike ${c.what}`);
+      const s = serverActors && h.same ? ofClass(serverActors, h.cls)[0] : null;
+      const differ = s && rows.length ? h.same.filter((k) => s[k] !== rows[0][k]) : [];
+      if (differ.length) faults.push(`${c.id}: ${rows[0].c} unlike the server's${differ.map((k) => ` (${k} ${rows[0][k]}, server ${s[k]})`).join("")}`);
+    }
+  }
+  return faults;
+}
+
+// [Doruk-Aksoy] What is wrong with PR 5's level checks in one world of `side`: sim.tic unlike a `level`, and sparks near a `sparks` check where its side draws none or the reverse.
+export function judgeLevel(tic, particles, checks, side) {
+  const faults = [];
+  for (const c of checks) {
+    if (c.level && !c.level(tic || {})) faults.push(`${c.id}: sim.tic unlike ${c.what}`);
+    if (!c.sparks) continue;
+    const at = checkSpot(CHECKS.indexOf(c));
+    const near = particles.filter((p) => Math.hypot(p.x - at.x, p.y - at.y) < 128).length;
+    if ((near > 0) !== c.sparks[side]) faults.push(`${c.id}: ${near} sparks near it, ${c.sparks[side] ? "some" : "none"} wanted`);
+  }
+  return faults;
+}
+
+// [Doruk-Aksoy] Every fault of one world of `side`, with the server's actors given for a client's.
+async function judgeWorld(c, actors, checks, side, serverActors = null) {
+  const particles = (await c.rpc("world.particles"))?.particles || [];
+  return [...judgeMarkers(actors, checks), ...judgeRows(actors, checks, serverActors), ...judgeSpawned(actors, checks, side, serverActors),
+    ...judgeLevel(await c.rpc("sim.tic"), particles, checks, side)];
+}
+
 export async function judgeLaunch(c, inst, label) {
   await cap.waitTics(c, SETTLE_TICS);
-  const actors = await worldOf(c);
-  const faults = [...judgeMarkers(actors, CHECKS), ...judgeRows(actors, CHECKS)];
+  const faults = await judgeWorld(c, await worldOf(c), CHECKS, "offline");
   return { line: verdictLine(label, faults, `${CHECKS.length} method checks pass offline`), failed: faults.length ? 1 : 0 };
 }
 
@@ -292,8 +376,8 @@ export async function judgeNetplay(set, label) {
   let failed = 0;
   const serverActors = await worldOf(set.server.c);
   for (const [name, c] of [["server", set.server.c], ...set.clients.map((cl) => [`${cl.role} player ${cl.player}`, cl.c])]) {
-    const actors = c === set.server.c ? serverActors : await worldOf(c);
-    const faults = [...judgeMarkers(actors, onlineChecks()), ...judgeRows(actors, onlineChecks(), c === set.server.c ? null : serverActors)];
+    const isServer = c === set.server.c;
+    const faults = await judgeWorld(c, isServer ? serverActors : await worldOf(c), onlineChecks(), isServer ? "server" : "client", isServer ? null : serverActors);
     lines.push(verdictLine(`${label} ${name}`, faults, `${onlineChecks().length} method checks pass`));
     if (faults.length) failed++;
   }

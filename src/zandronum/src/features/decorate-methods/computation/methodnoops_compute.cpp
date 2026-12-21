@@ -9,20 +9,6 @@ namespace zx { namespace decoratemethods {
 namespace {
 
 const char *const kDeclarations[] = {
-	// [Doruk-Aksoy] Spawns, effects and secrets, until PR 5.
-	"Actor Spawn(class<Actor> type, vector3 pos = (0,0,0), int replace = NO_REPLACE)",
-	"Actor SpawnClientSide(class<Actor> type, vector3 pos = (0,0,0), int replace = NO_REPLACE)",
-	"Actor SpawnMissileAngle(class<Actor> type, double angle, double vz)",
-	"Actor SpawnMissileAngleZ(double z, class<Actor> type, double angle, double vz, Actor owner = null)",
-	"Actor SpawnMissileAngleZSpeed(double z, class<Actor> type, double angle, double vz, double speed, Actor owner = null, bool checkspawn = true)",
-	"bool CheckMissileSpawn(double maxdist)",
-	"void SpawnDirt(double radius)",
-	"void DrawSplash(int count, double angle, int kind)",
-	"bool HitFloor()",
-	"void CheckSplash(double distance)",
-	"void TraceBleedAngle(int damage, double angle, double pitch)",
-	"void GiveSecret(bool printmsg = true, bool playsound = true)",
-	"int ACS_ScriptCall(name script, int arg1=0, int arg2=0, int arg3=0, int arg4=0)",
 	// [Doruk-Aksoy] Sound and music, until PR 6.
 	"void PlayActiveSound()",
 	"void PlayPushSound()",
