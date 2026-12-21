@@ -35,6 +35,23 @@ TEST(ActionFlags, BlastChecksSightOnlyUnderOnlyVisibleThings)
 	EXPECT_TRUE(ComputeBlastNeedsSight(kBfOnlyVisibleThings | 4));
 }
 
+TEST(ActionFlags, TeleportJumpsOnlyToAStateAndNeverUnderNoJump)
+{
+	EXPECT_TRUE(ComputeTeleportJumps(0, true));
+	// [Doruk-Aksoy] A caller without a Teleport state still moves; it only skips the jump.
+	EXPECT_FALSE(ComputeTeleportJumps(0, false));
+	EXPECT_FALSE(ComputeTeleportJumps(kTfNoJump, true));
+	EXPECT_TRUE(ComputeTeleportJumps(kTfOverride, true));
+}
+
+TEST(ActionFlags, TeleportSendsTheMoveUnlessTheCallersJumpCarriesIt)
+{
+	EXPECT_FALSE(ComputeTeleportSendsMove(true, true));
+	EXPECT_TRUE(ComputeTeleportSendsMove(true, false));
+	EXPECT_TRUE(ComputeTeleportSendsMove(false, true));
+	EXPECT_TRUE(ComputeTeleportSendsMove(false, false));
+}
+
 TEST(ActionFlags, SensitiveZFailsOnlyAnActorThatWouldNotFit)
 {
 	const int64_t floor = 0, ceiling = 256 << 16, height = 56 << 16;

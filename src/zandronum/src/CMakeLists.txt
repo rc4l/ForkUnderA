@@ -1671,6 +1671,7 @@ add_executable( zdoom WIN32
 	features/acs-qzandronum/acsqzandronum.cpp
 	features/acs-intercept/acsintercept.cpp
 	features/actor-motion/actormotion.cpp
+	features/move-record/moverecord.cpp
 	features/hud-hidden/hudhidden.cpp
 	features/acs-keyinput/keyinput.cpp
 	features/acs-keyinput/uicursor.cpp

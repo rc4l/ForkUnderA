@@ -131,6 +131,7 @@
 #include "features/acsvec/acsvec.h"   // [Doruk-Aksoy] CallVecFunction
 #include "features/acs-intercept/acsintercept.h"   // [Doruk-Aksoy] leading a moving target, 24013-24014
 #include "features/actor-motion/actormotion.h"   // [Doruk-Aksoy] fua_GetActorMotion, 24015
+#include "features/move-record/moverecord.h"   // [Doruk-Aksoy] fua_GetActorMove, fua_GetActorMoveTic, fua_InterruptActorMove, 24142-24144
 #include "features/acs-funcrefs/acsfuncrefs.h"   // [Doruk-Aksoy] PushFunctionRef, ResolveFunctionRef
 #include "features/decorate-uzdoom/uservars.h"
 #include "features/acs-parity/acsparity.h"   // [Doruk-Aksoy] UZDoom's ACS functions at UZDoom's numbers
@@ -4684,6 +4685,31 @@ static AActor *SingleActorFromTID (int tid, AActor *defactor)
 	}
 }
 
+// [Doruk-Aksoy] SetActorState's change of one actor to its state by label, shared with fua_InterruptActorMove; false if it has none.
+static bool ScriptSetActorState (AActor *actor, const char *statename, bool exact)
+{
+	FState *state = actor->GetClass()->ActorInfo->FindStateByString (statename, exact);
+	if (state == NULL)
+		return false;
+	// [BC] Tell clients to change this thing's state.
+	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
+		SERVERCOMMANDS_SetThingFrame( actor, state );
+	// [Kaori-Chani] features/net-snapshot: counted on a cosmetic copy.
+	zx::netsnapshot::NoteScriptChange( actor );
+	actor->SetState (state);
+	return true;
+}
+
+// [Doruk-Aksoy] features/move-record: fua_InterruptActorMove on one actor, which goes to statename (none for "") once its move is put back.
+static int InterruptActorMove (AActor *actor, const char *statename)
+{
+	if (!zx::moverecord::Interrupt (actor))
+		return 0;
+	if (statename != NULL && *statename != 0)
+		ScriptSetActorState (actor, statename, false);
+	return 1;
+}
+
 /* [BB] Moved to p_acs.h. Skulltag also needs this enum outside p_acs.cpp.
 enum
 {
@@ -6151,6 +6177,10 @@ enum EACSFunctions
 	ACSF_fua_UiCursor,					// (int axis)
 	ACSF_fua_SetUiCursorFrame,			// (int index, str texture, int tics)
 	ACSF_fua_SetUiCursor,				// (int frames, fixed height, int hotx, int hoty)
+	// [Doruk-Aksoy] features/move-record: a monster's melee or missile move, and putting back what it changed.
+	ACSF_fua_GetActorMove,				// (int tid)
+	ACSF_fua_GetActorMoveTic,			// (int tid)
+	ACSF_fua_InterruptActorMove,		// (int tid [, str state])
 	// [Doruk-Aksoy] features/view-fog: a player's view fog, everyone's or the activator's own.
 	ACSF_fua_SetViewFog = 24150,		// (int rgb, fixed start, fixed end [, int fadeTics [, bool activatorOnly [, int fadeStyle]]])
 	ACSF_fua_SetViewFogChurn,			// (fixed amplitude, fixed scale, fixed speed [, bool activatorOnly])
@@ -6163,6 +6193,8 @@ static_assert(ACSF_fua_Vec == zx::acsvec::kVecFunction, "fua_Vec keeps its numbe
 static_assert(ACSF_fua_SetViewFog == zx::viewfog::kSetViewFog && ACSF_fua_ClearViewFog == zx::viewfog::kClearViewFog, "the fua_ view fog functions keep their numbers");
 static_assert(ACSF_fua_InterceptTime == zx::acsintercept::kInterceptTime && ACSF_fua_SpawnIntercept == zx::acsintercept::kSpawnIntercept, "the fua_ intercept functions keep their numbers");
 static_assert(ACSF_fua_GetActorMotion == zx::actormotion::kGetActorMotion, "fua_GetActorMotion keeps its number");
+static_assert(ACSF_fua_GetActorMove == zx::moverecord::kGetActorMove && ACSF_fua_GetActorMoveTic == zx::moverecord::kGetActorMoveTic
+	&& ACSF_fua_InterruptActorMove == zx::moverecord::kInterruptActorMove, "the fua_ move functions keep their numbers");
 static_assert(ACSF_fua_GetActorHandle == zx::acshandles::kGetActorHandle && ACSF_fua_SetActivatorHandle == zx::acshandles::kSetActivatorHandle, "the fua_ handle functions keep their numbers");
 static_assert(ACSF_fua_GetField == zx::acsfields::kGetField && ACSF_fua_SetField == zx::acsfields::kSetField, "the fua_ field functions keep their numbers");
 static_assert(ACSF_fua_HandlePlayer == zx::playerfields::kHandlePlayer && ACSF_fua_HandleMatches == zx::acsqueries::kHandleMatches, "the handle checks keep their numbers");
@@ -7649,6 +7681,24 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 		// [Doruk-Aksoy] features/actor-motion: tid 0 is the activator, and no channel writes nothing.
 		case ACSF_fua_GetActorMotion:
 			return zx::actormotion::CallGetActorMotion( activeBehavior, SingleActorFromTID( args[0], activator ), argCount > 1 ? args[1] : -1 );
+
+		case ACSF_fua_GetActorMove:
+			return zx::moverecord::KindOf( SingleActorFromTID( args[0], activator ) );
+
+		case ACSF_fua_GetActorMoveTic:
+			return zx::moverecord::StartTicOf( SingleActorFromTID( args[0], activator ) );
+
+		case ACSF_fua_InterruptActorMove:
+		{
+			const char *statename = argCount > 1 ? FBehavior::StaticLookupString( args[1] ) : "See";
+			if ( args[0] == 0 )
+				return InterruptActorMove( activator, statename );
+			FActorIterator iterator( args[0] );
+			int count = 0;
+			for ( AActor *actor = iterator.Next( ); actor != NULL; actor = iterator.Next( ))
+				count += InterruptActorMove( actor, statename );
+			return count;
+		}
 
 		// [Doruk-Aksoy] features/acs-intercept: shooter tid 0 is the activator, target tid 0 the shooter's target.
 		case ACSF_fua_InterceptTime:
@@ -13611,29 +13661,11 @@ scriptwait:
 		case PCD_SETACTORSTATE:
 			{
 				const char *statename = FBehavior::StaticLookupString (STACK(2));
-				FState *state;
 
 				if (STACK(3) == 0)
 				{
 					if (activator != NULL)
-					{
-						state = activator->GetClass()->ActorInfo->FindStateByString (statename, !!STACK(1));
-						if (state != NULL)
-						{
-							// [BC] Tell clients to change this thing's state.
-							if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-								SERVERCOMMANDS_SetThingFrame( activator, state );
-							// [Kaori-Chani] features/net-snapshot: counted on a cosmetic copy.
-							zx::netsnapshot::NoteScriptChange( activator );
-
-							activator->SetState (state);
-							STACK(3) = 1;
-						}
-						else
-						{
-							STACK(3) = 0;
-						}
-					}
+						STACK(3) = ScriptSetActorState (activator, statename, !!STACK(1)) ? 1 : 0;
 				}
 				else
 				{
@@ -13642,20 +13674,7 @@ scriptwait:
 					int count = 0;
 
 					while ( (actor = iterator.Next ()) )
-					{
-						state = actor->GetClass()->ActorInfo->FindStateByString (statename, !!STACK(1));
-						if (state != NULL)
-						{
-							// [BC] Tell clients to change this thing's state.
-							if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-								SERVERCOMMANDS_SetThingFrame( actor, state );
-							// [Kaori-Chani] features/net-snapshot: counted on a cosmetic copy.
-							zx::netsnapshot::NoteScriptChange( actor );
-
-							actor->SetState (state);
-							count++;
-						}
-					}
+						count += ScriptSetActorState (actor, statename, !!STACK(1)) ? 1 : 0;
 					STACK(3) = count;
 				}
 				sp -= 2;

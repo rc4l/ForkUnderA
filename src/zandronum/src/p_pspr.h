@@ -231,6 +231,8 @@ void P_CalcSwing (player_t *player);
 void P_BringUpWeapon (player_t *player);
 void P_FireWeapon (player_t *player);
 void P_DropWeapon (player_t *player);
+// [Doruk-Aksoy] A tic of A_Raise, its speed in units a tic defaulting to A_Raise's 6.
+void P_RaiseWeaponStep (AActor *self, int raisespeed = 6);
 void P_BobWeapon (player_t *player, pspdef_t *psp, fixed_t *x, fixed_t *y);
 // [rc4l] Everything P_BobWeapon reads of a player and its weapon, taken live for GL or between tics into features/gamecopy's player record.
 struct FWeaponBobIn
@@ -263,7 +265,6 @@ void DoReadyWeaponToBob(AActor * self);
 void DoReadyWeaponToFire(AActor * self, bool primary = true, bool secondary = true);
 void DoReadyWeaponToSwitch(AActor * self, bool switchable = true);
 
-DECLARE_ACTION(A_Raise)
 void A_ReFire(AActor *self, FState *state = NULL, bool autoSwitch = true);
 // [BB] ST also needs A_GunFlash.
 void A_GunFlash(AActor *self, FState *flash = NULL, const int Flags = 0);

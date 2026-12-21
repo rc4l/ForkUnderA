@@ -156,12 +156,12 @@ EXTERN_CVAR( Bool, st_scale )
 
 int HUD_GetWidth( void )
 {
-	return ( g_bScale ? con_virtualwidth : SCREENWIDTH );
+	return ( g_bScale ? C_VirtualWidth( ) : SCREENWIDTH );
 }
 
 int HUD_GetHeight( void )
 {
-	return ( g_bScale ? con_virtualheight : SCREENHEIGHT );
+	return ( g_bScale ? C_VirtualHeight( ) : SCREENHEIGHT );
 }
 
 //*****************************************************************************
@@ -195,14 +195,14 @@ void HUD_DrawText( int Normalcolor, int X, int Y, const char *String, const bool
 
 void HUD_DrawTextAligned( int Normalcolor, int Y, const char *String, bool AlignLeft, const bool Scale )
 {
-	int screenWidthSacled = Scale ? con_virtualwidth : SCREENWIDTH;
+	int screenWidthSacled = Scale ? C_VirtualWidth( ) : SCREENWIDTH;
 	HUD_DrawText ( Normalcolor, AlignLeft ? 0 : ( screenWidthSacled - SmallFont->StringWidth ( String ) ) , Y, String, Scale );
 }
 
 // [AK]
 void HUD_DrawTextCentered( FFont* Font, int Normalcolor, int Y, const char *String, const bool Scale )
 {
-	int X = (( Scale ? con_virtualwidth : SCREENWIDTH ) - Font->StringWidth( String )) >> 1;
+	int X = (( Scale ? C_VirtualWidth( ) : SCREENWIDTH ) - Font->StringWidth( String )) >> 1;
 	HUD_DrawText( Font, Normalcolor, X, Y, String, Scale );
 }
 
@@ -940,7 +940,7 @@ static void HUD_RenderHolders( void )
 	//Domination can have an indefinite amount
 	else if ( domination )
 	{
-		int screenWidthScaled = g_bScale ? con_virtualwidth : SCREENWIDTH;
+		int screenWidthScaled = g_bScale ? C_VirtualWidth( ) : SCREENWIDTH;
 
 		ulYPos = ST_Y - g_ulTextHeight * 2 + 1;
 
