@@ -6,7 +6,8 @@ import { snapLevel } from "../scenarios/netburrow.mjs";
 const row = (c, x, extra = {}) => ({ c, x, y: 256, z: 24, health: 1000, sprite: "BAL1E", alpha: 1, player: -1, ...extra });
 
 test("the configs are the snapshot at levels 2 and 3, offline played plain and through a savegame", () => {
-  assert.deepEqual(CONFIGS.map((c) => [c.name, snapLevel(c)]), [["snap", 2], ["snap3", 3]]);
+  assert.deepEqual(CONFIGS.map((c) => [c.name, snapLevel(c)]), [["snap", 2], ["snap3", 3], ["snap100", 2]]);
+  assert.equal(CONFIGS[2].lag, "100,100");
   assert.deepEqual(SIDES.map((s) => s.name), ["plain", "saved"]);
 });
 

@@ -1,4 +1,4 @@
-// [MGOOOOOO] A server's sticky missiles (features/sticky) on a walker, on the player's own body as they walk, on a walker before a client joins, on a host the server kills, let go by A_fua_Unstick, on a lift's riser the server raises, and each client's own rider on a fast walker, hosted with a player and an observer on the snapshot netcode at levels 2 and 3: exit 0 when every client's copy keeps the server's offset from its own copy of the host, rests where the server's does, and shows its state.
+// [MGOOOOOO] A server's sticky missiles (features/sticky) on a walker, on the player's own body as they walk, on a walker before a client joins, on a host the server kills, let go by A_fua_Unstick, on a lift's riser the server raises, and each client's own rider on a fast walker, hosted with a player and an observer on the snapshot netcode at levels 2 and 3 and at 100 ms: exit 0 when every client's copy keeps the server's offset from its own copy of the host, rests where the server's does, and shows its state.
 //
 // usage:  node scenarios/netsticky.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -310,10 +310,11 @@ export async function judgeNetplay(set, label, { map }) {
   return { lines, failed };
 }
 
-// [Doruk-Aksoy] The snapshot at levels 2 and 3, where a client draws mirrors.
+// [Doruk-Aksoy] The snapshot at levels 2 and 3, where a client draws mirrors, and level 2 at 100 ms of ping each way.
 export const CONFIGS = [
   { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
+  { name: "snap100", players: 1, observers: 1, lag: "100,100", serverCvars: SNAP_SERVER_CVARS },
 ];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netsticky", wad: buildNetStickyPk3(), maps: Object.keys(MAPS), configs: CONFIGS, judgeNetplay }), compareNetplay);

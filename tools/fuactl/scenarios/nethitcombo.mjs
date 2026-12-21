@@ -1,4 +1,4 @@
-// [MGOOOOOO] Burrowing, sticky and polygon-hit projectiles together on a server (features/burrow, features/sticky, features/hitshape): a sticky drill struck beside its way out, a shootable mine on a burrowing carrier's nose, a dart on a monster the server morphs and unmorphs (by script and by its death, and one stuck at its spawn the tic the monster is morphed), a dart turning with an octagon, two shootable drills crossing in a wall, a dart kept on the player's corpse through a respawn, and a mine on the player's front their own bullet passes, hosted with a player and an observer on the snapshot netcode: exit 0 when the server's own outcome is right and every client's copy keeps the server's offset from its own copy of its host and rests where the server's does.
+// [MGOOOOOO] Burrowing, sticky and polygon-hit projectiles together on a server (features/burrow, features/sticky, features/hitshape): a sticky drill struck beside its way out, a shootable mine on a burrowing carrier's nose, a dart on a monster the server morphs and unmorphs (by script and by its death, and one stuck at its spawn the tic the monster is morphed), a dart turning with an octagon, two shootable drills crossing in a wall, a dart kept on the player's corpse through a respawn, and a mine on the player's front their own bullet passes, hosted with a player and an observer on the snapshot netcode, also at 100 ms: exit 0 when the server's own outcome is right and every client's copy keeps the server's offset from its own copy of its host and rests where the server's does.
 //
 // usage:  node scenarios/nethitcombo.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -371,10 +371,11 @@ export async function judgeNetplay(set, label, { map }) {
   return { lines, failed };
 }
 
-// [Doruk-Aksoy] The snapshot at levels 2 and 3, where a client draws mirrors.
+// [Doruk-Aksoy] The snapshot at levels 2 and 3, where a client draws mirrors, and level 2 at 100 ms of ping each way.
 export const CONFIGS = [
   { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
+  { name: "snap100", players: 1, observers: 1, lag: "100,100", serverCvars: SNAP_SERVER_CVARS },
 ];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "nethitcombo", wad: buildNetHitComboPk3(), maps: Object.keys(MAPS), configs: CONFIGS, judgeNetplay }), compareNetplay);

@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { CONFIGS, judgeCopy, judgeWalking, judgeViewAlpha, judgeRider, judgeServer, behavior, VIEW_ALPHA, RIDER_HEIGHT } from "../scenarios/netsticky.mjs";
 
 test("the configs are the snapshot at levels 2 and 3", () => {
-  assert.deepEqual(CONFIGS.map((c) => [c.name, c.serverCvars.fua_snap, c.serverCvars.fua_snap_nolegacy]), [["snap", 1, 2], ["snap3", 1, 3]]);
+  assert.deepEqual(CONFIGS.map((c) => [c.name, c.serverCvars.fua_snap, c.serverCvars.fua_snap_nolegacy]), [["snap", 1, 2], ["snap3", 1, 3], ["snap100", 1, 2]]);
+  assert.equal(CONFIGS[2].lag, "100,100");
 });
 
 test("a drill on its host at the server's offset passes, one a ping behind fails", () => {
