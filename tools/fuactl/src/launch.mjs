@@ -423,8 +423,10 @@ export function started(proc, what) {
 export function exited(proc, timeoutMs) {
   if (proc.exitCode != null || proc.signalCode) return Promise.resolve({ code: proc.exitCode, signal: proc.signalCode });
   return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(null), timeoutMs);
-    proc.once("exit", (code, signal) => { clearTimeout(timer); resolve({ code, signal }); });
+    const onExit = (code, signal) => { clearTimeout(timer); resolve({ code, signal }); };
+    // [MGOOOOOO] A timed-out wait lets go of its listener, so a loop polling the end adds none.
+    const timer = setTimeout(() => { proc.off("exit", onExit); resolve(null); }, timeoutMs);
+    proc.once("exit", onExit);
   });
 }
 

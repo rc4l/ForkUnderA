@@ -557,6 +557,12 @@ test("how a process ended, once it has, or null while it runs on", async () => {
   assert.equal(await exited(fakeProc(), 10), null);
 });
 
+test("a wait for the end that times out lets go of its listener, so polling it never piles them up", async () => {
+  const proc = fakeProc();
+  for (let i = 0; i < 12; i++) assert.equal(await exited(proc, 1), null);
+  assert.equal(proc.listenerCount("exit"), 0);
+});
+
 test("a command staying up beside its engine leaves when the engine ends, with its code, 1 for a signal, after stopping its watch", async () => {
   const { exitCodeOnEnd } = await import("../src/launch.mjs");
   let stopped = 0;
