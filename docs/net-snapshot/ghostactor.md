@@ -151,7 +151,14 @@ rather than the previous frame's:
    server's missile would stop at (`ghost_ThingStop`), the nearest in its swept box, walked once a
    tic and met again each frame, and where its box first touches the floor or ceiling its box finds
    at a tic's end, as `P_FindFloorCeiling` finds them, step-ups and 3D floors included
-   (`ghost_PlaneStop`, once a record), as #628 ends the server's; every pose then passes through
+   (`ghost_PlaneStop`, once a record), as #628 ends the server's. A record that only carries on
+   along the path, its velocity, straight arc, flags, wire missile bits and size unchanged and its
+   origin whole tics along within `fua_csnap_wallreuse` units on each axis, reuses the stops moved
+   back by the path gone, up to 4 tics, after a full sweep that looked a tic past that lead and
+   found its path widened by the tolerance near no line but the solid one it stops at, so a graze,
+   a clipped corner or a step edge always sweeps in full and in open flight the error stays within
+   the wire's own rounding; a class that burrows always sweeps. One that can't stop at an actor
+   skips the tic's scan for one. Every pose then passes through
    the smoothing, which offsets extrapolated ghosts and the stepped ones `fua_csnap_smooth_entities`
    names (remote players by default); and an extrapolated one's descent is clamped to the floor and
    its rise to the ceiling, a projectile's to its box's at its step along the path
@@ -623,11 +630,13 @@ part's time 16 times over:
 Each part first loses its marks' own cost, which would weigh most on the small parts: a run times
 64 empty marks back to back between two clock reads and divides the span among them, as a clock
 whose tick outlasts one mark reads most single marks as nothing (`ComputeMarkCostNs`); each part
-loses that once a mark (`ComputeSegNs`), and `ghost/seg_bias` is what came off.
+loses that once a mark (`ComputeSegNs`), and `ghost/seg_bias` is what came off, scaled 16 times
+over with them: the corrected parts come to about `ghost/mirrors`, and adding it overshoots.
 
 Counts sit beside them: `ghost/far_skips` (`ghost/early_far_skips` of them before the sample),
 `ghost/ring_mirrors` (mirrors with an animation ring), `ghost/relinks` (mirrors moved and linked
-again),
+again), `ghost/wall_traced` (mirrors the wall clamp traced), `ghost/wall_sweeps` and
+`ghost/wall_reuses` (records whose stops were swept in full or reused),
 and, since the last run, `ghost/shown_lookups` (`g_shown`'s) and `ghost/walk_steps` (the states
 animation advances entered). `fua_capture` writes each counter a frame.
 
@@ -1016,6 +1025,11 @@ The wall clamp (`computation/wall_compute.h`):
   `ComputeContactBack` on its gap to the plane at the step's ends. `ComputeStopperWalk`
   (`SnapStopperWalk`): whether a frame walks the actors, on a new record or tic, or meets the one it
   stops at again.
+- `ComputeSweepCapMS`: the cap a full sweep looks to, the reuse's lead past the pose's.
+  `ComputeCorridorTouches`: whether a path's box, widened, touches a line along it.
+  `ComputeCorridorClean`: whether that left nothing near but the solid stop, so the stops may be
+  reused. `ComputeWallContinues`: the whole tics a record's origin lies along the swept path within
+  the tolerance. `ComputeStopShift`: a stop moved back by the path gone, or passed.
 - `ComputeLineFlagsBlock` (`SnapLineFlags`, `SnapBodyFlags`): whether a two-sided line's flags stop
   the body, and whether it is a railing. `ComputeOpeningBlocks`: whether the opening does.
 - `ComputeThingStops` (`SnapThingHit`): whether a projectile stops at an actor in its path, by
@@ -1066,9 +1080,11 @@ its tic, as stock), `fua_csnap_recmirror` (record one drawn-state change in N to
 0 none), `fua_csnap_loopcensus` (off; the loop-hint census's shadow state machines),
 `fua_csnap_missileprobe` (off; the missile probe), `fua_csnap_leavelog` (off; a log line for each
 mirror whose ghost leaves, held or not, and each one dropped, with its newest record and how a hold
-ended), `fua_csnap_noskip` (off; every pass with nothing new run in full). Of these only
-`fua_csnap_recmirror`, `fua_csnap_loopcensus`, `fua_csnap_missileprobe`, `fua_csnap_leavelog` and
-`fua_csnap_noskip` are dev-mode tools; the rest set how the game looks, which is a player's choice
+ended), `fua_csnap_noskip` (off; every pass with nothing new run in full), `fua_csnap_wallreuse`
+(2 units, up to 8, that a record may stray from the path last swept and reuse its stops; 0 sweeps
+every record in full). Of these only `fua_csnap_recmirror`, `fua_csnap_loopcensus`,
+`fua_csnap_missileprobe`, `fua_csnap_leavelog`, `fua_csnap_noskip` and `fua_csnap_wallreuse` are
+dev-mode tools; the rest set how the game looks, which is a player's choice
 on any server. Stock's `nomonsterinterpolation` draws a walking
 monster's steps as they land, and `cl_capfps` draws every actor at its tic's end; the recorder logs
 both.
@@ -1213,7 +1229,9 @@ The ten units are GoogleTest files under the 100% line gate:
 - `computation/wall_compute_test.cpp`: the wall sweep (a long wall, a jamb passed, a segment's edge
   and miss, a reversed, slanted or zero-length segment), the path and contact, and the line and
   opening tests. One branch is never taken: a projectile reaches the line's projectile test only
-  when that flag is set.
+  when that flag is set. The reuse: the sweep's lead, the widened corridor beside, across, past
+  and behind the path, a clean sweep's cases, a record whole tics along or off the path, past the
+  lead, slower than the tolerance or behind, and a stop moved back or passed.
 - `computation/boxplane_compute_test.cpp`: a path's steps, the floor and ceiling a clamp holds a
   pose to (no steps, a step-up, past the last step, a slope, the centre's held past the box's),
   a window's reads and worst frame, and a kept value that moves.

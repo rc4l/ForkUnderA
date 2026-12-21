@@ -632,9 +632,19 @@ struct GhostWallTrace
 	// [Kaori-Chani] Its flag words' summary when the stops were found (SummarizeFlagWords).
 	WORD	flagMask;
 	DWORD	flagDigest;
+	// [Kaori-Chani] Its wire missile bits and size then, the tics its stops may still be reused for
+	// (0: sweep in full), and whether it can stop at an actor, which the tic's scan looks for.
+	bool	bMisBits;
+	fixed_t	radius;
+	BYTE	aheadLeft;
+	bool	bThingWalk;
 };
 static GhostWallTrace * g_wallTrace = NULL;
 static unsigned int g_wallTraces = 0, g_wallClamped = 0, g_ceilClamped = 0;
+// [Kaori-Chani] The window's traced mirrors, full sweeps and the records that reused stops instead.
+static unsigned int g_wallTraced = 0, g_wallSweeps = 0, g_wallReuses = 0;
+// [Kaori-Chani] The tics a clean sweep's stops may be reused for, the sweep looking one further.
+static const int GHOST_WALL_AHEAD = 4;
 // [Kaori-Chani] Each mirror's step planes (GhostWallTrace's planeSteps), and their reads' cost.
 static TArray<SnapStepPlanes> * g_stepPlanes = NULL;
 static SnapPlaneReadCost g_planeReads;
@@ -3881,9 +3891,13 @@ static void ghost_StopperId(const AActor * th, unsigned int & id, bool & bMirror
 // How far an extrapolated ghost goes before its box touches a wall, negative
 // if nothing blocks within its cap (ghostactor.md).
 // [Kaori-Chani] The lines come from its swept box, so one the box clips beside its centre counts.
-static float ghost_WallStop(AActor * pActor, const SnapGhostPose & pose, bool bStopsAhead)
+// [Kaori-Chani] With widen above 0, bClean says whether the path widened by it touched no line but
+// the solid one it stops at (ComputeCorridorClean), so its stops may be reused.
+static float ghost_WallStop(AActor * pActor, const SnapGhostPose & pose, bool bStopsAhead,
+	double widen, bool & bClean)
 {
 	const double F = 65536.0;
+	bClean = false;
 	SnapWallPath path;
 	SnapBodyFlags body;
 	bool bProjectile = false, bLines = false;
@@ -3894,14 +3908,30 @@ static float ghost_WallStop(AActor * pActor, const SnapGhostPose & pose, bool bS
 	DWORD w[SNAP_FLAGWORDS];
 	ghost_StopWords(pActor, w);
 	double best = -1.0;
+	SnapWallPath wide = path;
+	wide.r += widen;
+	wide.traceLen = wide.reach + wide.r * 1.41421356;
+	const SnapWallPath & walked = (widen > 0.0) ? wide : path;
+	const line_t * pStop = NULL;
+	const line_t * pFirst = NULL;
+	bool bOther = false;
 	// [Kaori-Chani] A block's length at a time, so a slanting path walks the cells along it, not
 	// its whole bounding square; a line met twice only repeats its test.
-	for (double from = 0.0; from < path.traceLen; from += (double)MAPBLOCKUNITS)
+	for (double from = 0.0; from < walked.traceLen; from += (double)MAPBLOCKUNITS)
 	{
-		FBlockLinesIterator it(ghost_SweptBox(path, from));
+		FBlockLinesIterator it(ghost_SweptBox(walked, from));
 		line_t * ld;
 		while ((ld = it.Next()) != NULL)
 		{
+			if ((widen > 0.0) && ComputeCorridorTouches(wide, (double)ld->v1->x / F,
+				(double)ld->v1->y / F, (double)(ld->v1->x + ld->dx) / F,
+				(double)(ld->v1->y + ld->dy) / F))
+			{
+				if (pFirst == NULL)
+					pFirst = ld;
+				else if (ld != pFirst)
+					bOther = true;
+			}
 			SnapWallContact c;
 			if (ComputeWallContact(path, (double)ld->v1->x / F, (double)ld->v1->y / F,
 				(double)ld->dx / F, (double)ld->dy / F, best, (double)pose.oz, (double)pose.vz,
@@ -3910,9 +3940,14 @@ static float ghost_WallStop(AActor * pActor, const SnapGhostPose & pose, bool bS
 			if (ghost_LineBlocks(pActor, w[SNAPFW_BOUNCEFLAGS], body, bProjectile, ld,
 				(fixed_t)(c.px * F), (fixed_t)(c.py * F), (fixed_t)(c.cx * F), (fixed_t)(c.cy * F),
 				c.z))
+			{
 				best = c.s;
+				pStop = ld;
+			}
 		}
 	}
+	bClean = (widen > 0.0) && ComputeCorridorClean((pFirst == NULL) ? 0 : (bOther ? 2 : 1),
+		pFirst == pStop, (pStop != NULL) && (pStop->backsector == NULL));
 	return (float)best;
 }
 
@@ -4114,6 +4149,16 @@ static float ghost_StopperAgain(const AActor * pActor, const SnapGhostPose & pos
 	double best = -1.0;
 	ghost_ThingStop(path, pActor, (pSelfId != NULL) ? *pSelfId : 0, th, pose, best);
 	return (float)best;
+}
+
+// [Kaori-Chani] Whether ghost_ThingScan can find an actor for this pose at all: a path, and a
+// projectile's, which only the flags, the wire's missile bits and the velocity decide.
+static bool ghost_ThingWalks(const AActor * pActor, const SnapGhostPose & pose)
+{
+	SnapWallPath path;
+	SnapBodyFlags body;
+	bool bProjectile = false, bLines = false;
+	return ghost_TracePath(pActor, pose, path, body, bProjectile, bLines) && bProjectile;
 }
 
 // [Kaori-Chani] The settings every one of the three below reads, so none of them can
@@ -5429,6 +5474,9 @@ static bool g_bGhostRan = false;
 static unsigned int g_ghostNothingNew = 0, g_ghostSkips = 0;
 // [Kaori-Chani] Runs every pass with nothing new in full, the skip's cost measured against itself.
 CVAR(Bool, fua_csnap_noskip, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
+// [Kaori-Chani] How far in units, 0 to 8, a record may stray from the path last swept and reuse
+// its stops; 0 sweeps every record in full.
+CVAR(Int, fua_csnap_wallreuse, 2, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
 static unsigned int g_ghostNearMax = 0;
 static unsigned int g_ghostReportMS = 0;	// [Kaori-Chani] NowMS's width, so it wraps with it
 
@@ -6276,6 +6324,11 @@ void zx::netsnapshot::GhostFrame()
 	// [Kaori-Chani] Far mirrors skipped, those of them before their sample, and mirrors with a
 	// ring, for the ghost/ counts.
 	unsigned int nFarSkip = 0, nEarlyFar = 0, nRing = 0;
+	// [Kaori-Chani] Mirrors traced for the wall clamp, their full sweeps and the records that
+	// reused their stops, and the reuse's tolerance this run.
+	unsigned int nWallTraced = 0, nWallSweep = 0, nWallReuse = 0;
+	const int wallTol = (fua_csnap_wallreuse < 0) ? 0
+		: ((fua_csnap_wallreuse > 8) ? 8 : (int)fua_csnap_wallreuse);
 
 	// sample GC allocation this frame for the pressure probe.
 	{
@@ -6706,16 +6759,48 @@ void zx::netsnapshot::GhostFrame()
 			WORD flagMask = 0;
 			DWORD flagDigest = 0;
 			SummarizeFlagWords(fw, flagMask, flagDigest);
+			++nWallTraced;
+			const bool bMisBits = MissileFlagged(pose.misc);
 			const bool bOwn = (wt.ox != pose.ox) || (wt.oy != pose.oy) || (wt.oz != pose.oz)
 				|| (wt.vx != pose.vx) || (wt.vy != pose.vy) || (wt.vz != pose.vz)
 				|| (wt.accelZ != accel) || (wt.capMS != (WORD)pose.exCapMS)
-				|| (wt.flagMask != flagMask) || (wt.flagDigest != flagDigest);
+				|| (wt.flagMask != flagMask) || (wt.flagDigest != flagDigest)
+				|| (wt.bMisBits != bMisBits);
 			// [Kaori-Chani] So is a plane or polyobject moved since it was walked.
 			const bool bMoved = (wt.planeMoves != g_planeMoves);
 			const bool bRecord = bOwn || bMoved;
 			if (bMoved && (bOwn == false))
 				++g_planeRewalks;
-			if (bRecord)
+			// [Kaori-Chani] A record only moved along the path a clean sweep looked ahead on, its
+			// arc straight, moves the stops back by the tics it went (ComputeWallContinues).
+			const bool bSame = (bMoved == false) && (wt.vx == pose.vx) && (wt.vy == pose.vy)
+				&& (wt.vz == pose.vz) && (accel == 0.0f) && (wt.accelZ == accel)
+				&& (wt.capMS == (WORD)pose.exCapMS) && (wt.flagMask == flagMask)
+				&& (wt.flagDigest == flagDigest) && (wt.bMisBits == bMisBits)
+				&& (wt.radius == pActor->radius);
+			const int64_t was[3] = { wt.ox.Raw(), wt.oy.Raw(), wt.oz.Raw() };
+			const int64_t now[3] = { pose.ox.Raw(), pose.oy.Raw(), pose.oz.Raw() };
+			const int64_t vel[3] = { pose.vx.Raw(), pose.vy.Raw(), pose.vz.Raw() };
+			const int ahead = bOwn ? ComputeWallContinues(was, now, vel, bSame, wt.aheadLeft,
+				(int64_t)wallTol * 65536) : 0;
+			const double pathSpeed = sqrt((double)pose.vx * (double)pose.vx
+				+ (double)pose.vy * (double)pose.vy) / 65536.0;
+			float lineStop = 0.0f, planeStop = 0.0f;
+			if ((ahead > 0) && ComputeStopShift(wt.lineStop, pathSpeed * ahead, lineStop)
+				&& ComputeStopShift(wt.planeStop, pathSpeed * ahead, planeStop))
+			{
+				const unsigned int n = (unsigned int)ahead;
+				TArray<SnapStepPlanes> & steps = g_stepPlanes[id];
+				for (unsigned int k = n; k < wt.planeSteps; ++k)
+					steps[k - n] = steps[k];
+				wt.planeSteps = (wt.planeSteps > n) ? wt.planeSteps - n : 0;
+				wt.lineStop = lineStop;
+				wt.planeStop = planeStop;
+				wt.ox = pose.ox; wt.oy = pose.oy; wt.oz = pose.oz;
+				wt.aheadLeft = (BYTE)(wt.aheadLeft - ahead);
+				++nWallReuse;
+			}
+			else if (bRecord)
 			{
 				wt.planeMoves = g_planeMoves;
 				wt.flagMask = flagMask;
@@ -6724,10 +6809,24 @@ void zx::netsnapshot::GhostFrame()
 				wt.vx = pose.vx; wt.vy = pose.vy; wt.vz = pose.vz;
 				wt.accelZ = accel;
 				wt.capMS = (WORD)pose.exCapMS;
+				wt.bMisBits = bMisBits;
+				wt.radius = pActor->radius;
 				wt.stopsAhead = ghost_StopsAhead(pActor, pose);
-				wt.lineStop = ghost_WallStop(pActor, pose, wt.stopsAhead);
-				wt.planeStop = ghost_PlaneStop(pActor, pose, wt.stopsAhead, g_stepPlanes[id],
-					wt.planeSteps, wt.planeSpeed);
+				// [Kaori-Chani] The lines looked for a tic past the reuse's lead, the path widened
+				// by the tolerance, and the planes as far where nothing lies near it.
+				SnapGhostPose swept = pose;
+				swept.exCapMS = ComputeSweepCapMS(pose.exCapMS,
+					(wallTol > 0) ? GHOST_WALL_AHEAD + 1 : 0);
+				bool bClean = false;
+				wt.lineStop = ghost_WallStop(pActor, swept, wt.stopsAhead, (double)wallTol, bClean);
+				wt.planeStop = ghost_PlaneStop(pActor, bClean ? swept : pose, wt.stopsAhead,
+					g_stepPlanes[id], wt.planeSteps, wt.planeSpeed);
+				// [Kaori-Chani] Not for a class that burrows, whose stops ask what lies ahead.
+				const bool bBurrows = (ComputeStopWord(SNAPFW_FUAFLAGS, pActor->fua_flags,
+					pActor->GetDefault()->fua_flags, 0) & FUAF_CANBURROW) != 0;
+				wt.aheadLeft = (BYTE)((bClean && (bBurrows == false)) ? GHOST_WALL_AHEAD : 0);
+				wt.bThingWalk = ghost_ThingWalks(pActor, pose);
+				++nWallSweep;
 			}
 			bStopsAhead = wt.stopsAhead;
 			pTraced = &wt;
@@ -6737,7 +6836,15 @@ void zx::netsnapshot::GhostFrame()
 				wt.thingStop = ghost_StopperAgain(pActor, pose, wt.stopperId, wt.bStopperMirror);
 			if ((walk == SNAPSTOP_WALK) || ((walk == SNAPSTOP_MEET) && (wt.thingStop < 0.0f)))
 			{
-				wt.thingStop = ghost_ThingScan(pActor, pose, wt.stopperId, wt.bStopperMirror);
+				// [Kaori-Chani] One that can't stop at an actor finds none without tracing for it.
+				if (wt.bThingWalk)
+					wt.thingStop = ghost_ThingScan(pActor, pose, wt.stopperId, wt.bStopperMirror);
+				else
+				{
+					wt.thingStop = -1.0f;
+					wt.stopperId = 0;
+					wt.bStopperMirror = false;
+				}
 				wt.thingTic = gametic;
 			}
 			wt.stop = ComputeNearerStop(ComputeNearerStop(wt.lineStop, wt.thingStop), wt.planeStop);
@@ -7333,6 +7440,12 @@ void zx::netsnapshot::GhostFrame()
 	ZX_COUNT("ghost/early_far_skips", "mirrors", nEarlyFar);
 	ZX_COUNT("ghost/ring_mirrors", "mirrors", nRing);
 	ZX_COUNT("ghost/relinks", "mirrors", nRelink);
+	ZX_COUNT("ghost/wall_traced", "mirrors", nWallTraced);
+	ZX_COUNT("ghost/wall_sweeps", "mirrors", nWallSweep);
+	ZX_COUNT("ghost/wall_reuses", "mirrors", nWallReuse);
+	g_wallTraced += nWallTraced;
+	g_wallSweeps += nWallSweep;
+	g_wallReuses += nWallReuse;
 	ZX_COUNT("ghost/shown_lookups", "lookups", g_shownLookups);
 	ZX_COUNT("ghost/walk_steps", "steps", g_walkSteps);
 	g_shownLookups = 0;
@@ -7981,20 +8094,26 @@ static void ghost_Report()
 			}
 		}
 		memset(&g_sm, 0, sizeof(g_sm));
-		if ((g_wallClamped | g_wallTraces | g_ceilClamped | g_planeReads.reads | g_planeRewalks)
-			!= 0)
+		if ((g_wallClamped | g_wallTraces | g_ceilClamped | g_planeReads.reads | g_planeRewalks
+			| g_wallTraced | g_wallSweeps | g_wallReuses) != 0)
 		{
 			// [Kaori-Chani] With the box plane reads, their mean a frame and the most in a frame,
-			// and the walks a moved plane forced, with their mean a tic.
+			// the walks a moved plane forced, with their mean a tic, the traced mirrors (frames),
+			// their full sweeps and the records that reused stops.
 			ghost_Print("[snap] extrap clamps: %u wall, %u ceiling (frames) | %u wall traces"
 				" | %u box plane reads, %.1f a frame, %u the worst | %u walks for a moved plane,"
-				" %.2f a tic\n", g_wallClamped, g_ceilClamped, g_wallTraces, g_planeReads.reads,
+				" %.2f a tic | %u traced: %u sweeps, %u reused (%.0f%%, %d units)\n",
+				g_wallClamped, g_ceilClamped, g_wallTraces, g_planeReads.reads,
 				(g_planeReads.frames > 0)
 				? (double)g_planeReads.reads / (double)g_planeReads.frames : 0.0,
 				g_planeReads.worst, g_planeRewalks, (g_planeScanTics > 0)
-				? (double)g_planeRewalks / (double)g_planeScanTics : 0.0);
+				? (double)g_planeRewalks / (double)g_planeScanTics : 0.0, g_wallTraced,
+				g_wallSweeps, g_wallReuses, ((g_wallSweeps + g_wallReuses) > 0)
+				? 100.0 * (double)g_wallReuses / (double)(g_wallSweeps + g_wallReuses) : 0.0,
+				(int)fua_csnap_wallreuse);
 			g_wallClamped = g_wallTraces = g_ceilClamped = 0;
 		}
+		g_wallTraced = g_wallSweeps = g_wallReuses = 0;
 		// [Kaori-Chani] A window's reads and walks start from none whether it printed or not.
 		g_planeReads.reads = g_planeReads.frames = g_planeReads.worst = 0;
 		g_planeRewalks = g_planeScanTics = 0;

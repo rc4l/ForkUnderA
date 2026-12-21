@@ -743,3 +743,84 @@ TEST(SnapshotWall, AFrameWalksOnARecordOrTicAndElseMeetsTheStopper)
 	EXPECT_EQ(SNAPSTOP_MEET, ComputeStopperWalk(false, false, true));
 	EXPECT_EQ(SNAPSTOP_HOLD, ComputeStopperWalk(false, false, false));
 }
+
+// [Kaori-Chani] A full sweep looks aheadTics past the pose's cap, rounded up to whole ms, where
+// stops may be reused, and no further where not.
+TEST(SnapshotWall, AFullSweepLooksAheadOnlyWhereItsStopsMayBeReused)
+{
+	EXPECT_EQ(100u, ComputeSweepCapMS(100, 0));
+	EXPECT_EQ(100u, ComputeSweepCapMS(100, -1));
+	EXPECT_EQ(100u + 143u, ComputeSweepCapMS(100, 5));
+	EXPECT_EQ(100u + 29u, ComputeSweepCapMS(100, 1));
+}
+
+// [Kaori-Chani] The corridor is the box's sweep to its reach: a line beside it within the
+// half-width counts, one past the reach or wholly behind the origin does not.
+TEST(SnapshotWall, TheCorridorTouchesALineWithinItsHalfWidthAndReach)
+{
+	SnapWallPath p;
+	p.ox = 0.0; p.oy = 0.0; p.dx = 1.0; p.dy = 0.0;
+	p.speed = 10.0; p.r = 18.0; p.reach = 100.0; p.traceLen = 100.0 + 18.0 * 1.41421356;
+	EXPECT_TRUE(ComputeCorridorTouches(p, 0.0, 17.0, 50.0, 17.0)) << "beside, inside the margin";
+	EXPECT_FALSE(ComputeCorridorTouches(p, 0.0, 19.0, 50.0, 19.0)) << "beside, past it";
+	EXPECT_TRUE(ComputeCorridorTouches(p, 60.0, -40.0, 60.0, 40.0)) << "across, ahead";
+	EXPECT_TRUE(ComputeCorridorTouches(p, 110.0, -40.0, 110.0, 40.0)) << "across, the box on it";
+	EXPECT_FALSE(ComputeCorridorTouches(p, 130.0, -40.0, 130.0, 40.0)) << "across, past the reach";
+	EXPECT_TRUE(ComputeCorridorTouches(p, -10.0, -40.0, -10.0, 40.0)) << "behind, the box on it";
+	EXPECT_FALSE(ComputeCorridorTouches(p, -30.0, -40.0, -30.0, 40.0)) << "wholly behind";
+	EXPECT_FALSE(ComputeCorridorTouches(p, 5.0, 5.0, 5.0, 5.0)) << "zero length";
+}
+
+// [Kaori-Chani] Stops are reused only after a sweep whose widened path met nothing, or only the
+// solid wall it stops at.
+TEST(SnapshotWall, StopsAreReusedOnlyWhereTheWidenedPathMetNothingButItsSolidStop)
+{
+	EXPECT_TRUE(ComputeCorridorClean(0, false, false));
+	EXPECT_TRUE(ComputeCorridorClean(1, true, true));
+	EXPECT_FALSE(ComputeCorridorClean(1, true, false)) << "a two-sided stop, its back sector near";
+	EXPECT_FALSE(ComputeCorridorClean(1, false, true)) << "a line it doesn't stop at";
+	EXPECT_FALSE(ComputeCorridorClean(2, true, true)) << "a corner or a step edge";
+}
+
+// [Kaori-Chani] A record carries on where its origin lies whole tics along the swept path within
+// the tolerance on each axis, the first such tic counted, and nowhere else.
+TEST(SnapshotWall, ARecordCarriesOnWhereItsOriginLiesWholeTicsAlongThePath)
+{
+	const int64_t U = 65536;
+	const int64_t was[3] = { 0, 0, 40 * U };
+	const int64_t vel[3] = { 20 * U, 0, -1 * U };
+	const int64_t two[3] = { 40 * U + U, U, 38 * U - U };
+	EXPECT_EQ(2, ComputeWallContinues(was, two, vel, true, 4, 2 * U));
+	EXPECT_EQ(0, ComputeWallContinues(was, two, vel, true, 4, U / 2)) << "past a smaller tolerance";
+	EXPECT_EQ(0, ComputeWallContinues(was, two, vel, true, 1, 2 * U)) << "past the sweep's lead";
+	EXPECT_EQ(0, ComputeWallContinues(was, two, vel, false, 4, 2 * U)) << "something else changed";
+	EXPECT_EQ(0, ComputeWallContinues(was, two, vel, true, 0, 2 * U)) << "an unclean sweep";
+	EXPECT_EQ(0, ComputeWallContinues(was, two, vel, true, 4, 0)) << "reuse off";
+	const int64_t off[3] = { 40 * U, 3 * U, 38 * U };
+	EXPECT_EQ(0, ComputeWallContinues(was, off, vel, true, 4, 2 * U)) << "beside the path";
+	const int64_t high[3] = { 40 * U, 0, 41 * U };
+	EXPECT_EQ(0, ComputeWallContinues(was, high, vel, true, 4, 2 * U)) << "above it";
+	const int64_t slow[3] = { 0, U, 0 };
+	const int64_t one[3] = { 0, U, 40 * U };
+	EXPECT_EQ(0, ComputeWallContinues(was, one, slow, true, 4, 2 * U)) << "slower than the margin";
+	const int64_t back[3] = { -20 * U, 0, 41 * U };
+	EXPECT_EQ(0, ComputeWallContinues(was, back, vel, true, 4, 2 * U)) << "behind its origin";
+	const int64_t home[3] = { 0, 0, 0 };
+	const int64_t west[3] = { -20 * U, -3 * U, 0 };
+	const int64_t went[3] = { -40 * U, -6 * U, 0 };
+	EXPECT_EQ(2, ComputeWallContinues(home, went, west, true, 4, 2 * U)) << "a path down both axes";
+}
+
+// [Kaori-Chani] A reused stop moves back by the path gone, none stays none, and one already
+// passed sends the trace to a full sweep.
+TEST(SnapshotWall, AReusedStopMovesBackByThePathGoneAndAPassedOneSweeps)
+{
+	float out = 0.0f;
+	EXPECT_TRUE(ComputeStopShift(100.0f, 40.0, out));
+	EXPECT_FLOAT_EQ(60.0f, out);
+	EXPECT_TRUE(ComputeStopShift(40.0f, 40.0, out));
+	EXPECT_FLOAT_EQ(0.0f, out);
+	EXPECT_TRUE(ComputeStopShift(-1.0f, 40.0, out));
+	EXPECT_FLOAT_EQ(-1.0f, out);
+	EXPECT_FALSE(ComputeStopShift(30.0f, 40.0, out));
+}

@@ -180,6 +180,28 @@ bool ComputeMayBurrow(bool bMissile, bool bMirror, bool bWireBurrowing, bool bRu
 enum SnapStopperWalk { SNAPSTOP_WALK, SNAPSTOP_MEET, SNAPSTOP_HOLD };
 SnapStopperWalk ComputeStopperWalk(bool bRecord, bool bNewTic, bool bStopperId);
 
+// [Kaori-Chani] The cap a full sweep looks to: the pose's, and aheadTics more where stops may be
+// reused.
+unsigned int ComputeSweepCapMS(unsigned int capMS, int aheadTics);
+
+// [Kaori-Chani] Whether a path's box, swept to its reach, touches the segment: a line within its
+// half-width of the path, one wholly behind the origin not counted.
+bool ComputeCorridorTouches(const SnapWallPath& p, double x1, double y1, double x2, double y2);
+
+// [Kaori-Chani] Whether a full sweep's stops may be reused: its widened path touched no line, or
+// only the one-sided line its stop is on.
+bool ComputeCorridorClean(unsigned int touched, bool bOnlyTheStop, bool bStopOneSided);
+
+// [Kaori-Chani] The whole tics n, 1 to aheadLeft, by which a record's origin lies along the path
+// swept from `was` at `vel` a tic, each axis within tolRaw, 0 for none or anything else changed.
+// A mover slower than the tolerance a tic gets 0, as the sweep's spare tic covers no more.
+int ComputeWallContinues(const int64_t was[3], const int64_t now[3], const int64_t vel[3],
+	bool bSame, int aheadLeft, int64_t tolRaw);
+
+// [Kaori-Chani] A stop found from an origin `back` units behind along the path, from the new one,
+// one of none kept; false where the path has passed it, which sweeps in full.
+bool ComputeStopShift(float stop, double back, float& out);
+
 // [Kaori-Chani] Whether a class of this name overrides SpecialMissileHit, as only Hexen's lightning
 // and Bloodscourge do, since DECORATE can't.
 bool ComputeOverridesMissileHit(const char* className);

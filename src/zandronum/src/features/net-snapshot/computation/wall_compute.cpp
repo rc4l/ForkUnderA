@@ -35,19 +35,32 @@ void zx::netsnapshot::ComputeSweepSlab(double o, double d, double lo, double hi,
 	if (b < s1) s1 = b;
 }
 
-bool zx::netsnapshot::ComputeSweepLine(double ox, double oy, double dx, double dy, double r,
-	double x1, double y1, double x2, double y2, double & s)
+// [Kaori-Chani] The span [s0, s1] of the path over which the box touches the segment, empty
+// where s0 >= s1, ComputeSweepLine's three slabs.
+static void wall_SweepSpan(double ox, double oy, double dx, double dy, double r, double x1,
+	double y1, double x2, double y2, double & s0, double & s1)
 {
 	const double lx = x2 - x1, ly = y2 - y1;
 	const double len = sqrt(lx * lx + ly * ly);
+	s0 = -1e30;
+	s1 = 1e30;
 	if (len <= 0.0)
-		return false;
-	double s0 = -1e30, s1 = 1e30;
+	{
+		s1 = s0;
+		return;
+	}
 	ComputeSweepSlab(ox, dx, ((x1 < x2) ? x1 : x2) - r, ((x1 > x2) ? x1 : x2) + r, s0, s1);
 	ComputeSweepSlab(oy, dy, ((y1 < y2) ? y1 : y2) - r, ((y1 > y2) ? y1 : y2) + r, s0, s1);
 	const double nx = -ly / len, ny = lx / len;
 	const double e = r * (fabs(nx) + fabs(ny));
 	ComputeSweepSlab((ox - x1) * nx + (oy - y1) * ny, dx * nx + dy * ny, -e, e, s0, s1);
+}
+
+bool zx::netsnapshot::ComputeSweepLine(double ox, double oy, double dx, double dy, double r,
+	double x1, double y1, double x2, double y2, double & s)
+{
+	double s0 = 0.0, s1 = 0.0;
+	wall_SweepSpan(ox, oy, dx, dy, r, x1, y1, x2, y2, s0, s1);
 	s = s0;
 	return s0 < s1;
 }
@@ -247,6 +260,65 @@ SnapStopperWalk zx::netsnapshot::ComputeStopperWalk(bool bRecord, bool bNewTic, 
 	if (bRecord || bNewTic)
 		return SNAPSTOP_WALK;
 	return bStopperId ? SNAPSTOP_MEET : SNAPSTOP_HOLD;
+}
+
+unsigned int zx::netsnapshot::ComputeSweepCapMS(unsigned int capMS, int aheadTics)
+{
+	if (aheadTics <= 0)
+		return capMS;
+	return capMS + ((unsigned int)aheadTics * 1000 + TICRATE - 1) / TICRATE;
+}
+
+bool zx::netsnapshot::ComputeCorridorTouches(const SnapWallPath& p, double x1, double y1,
+	double x2, double y2)
+{
+	double s0 = 0.0, s1 = 0.0;
+	wall_SweepSpan(p.ox, p.oy, p.dx, p.dy, p.r, x1, y1, x2, y2, s0, s1);
+	return (s0 < s1) && (s1 >= 0.0) && (s0 <= p.reach);
+}
+
+bool zx::netsnapshot::ComputeCorridorClean(unsigned int touched, bool bOnlyTheStop,
+	bool bStopOneSided)
+{
+	return (touched == 0) || ((touched == 1) && bOnlyTheStop && bStopOneSided);
+}
+
+int zx::netsnapshot::ComputeWallContinues(const int64_t was[3], const int64_t now[3],
+	const int64_t vel[3], bool bSame, int aheadLeft, int64_t tolRaw)
+{
+	if ((bSame == false) || (aheadLeft <= 0) || (tolRaw <= 0))
+		return 0;
+	const int64_t ax = (vel[0] < 0) ? -vel[0] : vel[0];
+	const int64_t ay = (vel[1] < 0) ? -vel[1] : vel[1];
+	if (((ax > ay) ? ax : ay) < tolRaw)
+		return 0;
+	for (int n = 1; n <= aheadLeft; ++n)
+	{
+		bool bOn = true;
+		for (int i = 0; i < 3; ++i)
+		{
+			const int64_t d = now[i] - (was[i] + vel[i] * n);
+			if ((d > tolRaw) || (d < -tolRaw))
+				bOn = false;
+		}
+		if (bOn)
+			return n;
+	}
+	return 0;
+}
+
+bool zx::netsnapshot::ComputeStopShift(float stop, double back, float& out)
+{
+	if (stop < 0.0f)
+	{
+		out = stop;
+		return true;
+	}
+	const double d = (double)stop - back;
+	if (d < 0.0)
+		return false;
+	out = (float)d;
+	return true;
 }
 
 bool zx::netsnapshot::ComputeOverridesMissileHit(const char* className)
