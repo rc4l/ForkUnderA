@@ -1613,6 +1613,7 @@ add_executable( zdoom WIN32
 	features/materials/skyboxtexture.cpp
 	features/materials/hqresize.cpp
 	features/materials/hirestex.cpp
+	features/font-formats/fontformats.cpp
 	features/sprite-offsets/spriteoffsets.cpp
 	features/defcvars/defcvars.cpp
 	features/materials/hqnx/init.cpp
