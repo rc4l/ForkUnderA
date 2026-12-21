@@ -9,7 +9,7 @@ import { acsScripts, callFunc, ACSF, PCD, SCRIPT } from "../src/acs.mjs";
 import { runScenarioIfMain, compareOfflineAndOnline, MUTE } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 // [Doruk-Aksoy] Each phase: what the player is given and does, and the view angles (yaw, pitch, roll in degrees) it must then hold.
 export const PICKUP = { yaw: 30, pitch: -10, roll: 20 };
@@ -125,7 +125,7 @@ export async function judgeNetplay(set, label) {
 }
 
 export const SIDES = [{ name: "vk", launchCvars: { ...MUTE } }];
-export const CONFIGS = [{ name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
+export const CONFIGS = [{ name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "decorateview", wad: buildViewScenarioPk3(), maps: ["MAP01"], sides: SIDES, configs: CONFIGS, judgeLaunch, judgeNetplay }),
   compareOfflineAndOnline);

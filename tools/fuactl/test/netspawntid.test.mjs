@@ -2,10 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PROBE, PROBE_TID, SPAWNS, DECORATE, CONFIGS, buildSpawnTidPk3, judgeProbes, judgeNetplay } from "../scenarios/netspawntid.mjs";
 
-test("the configs are legacy and the snapshot at levels 2 and 3", () => {
-  assert.deepEqual(CONFIGS.map((c) => [c.name, c.players, c.observers]), [["legacy", 1, 1], ["snap2", 1, 1], ["snap3", 1, 1]]);
-  assert.equal(CONFIGS[0].serverCvars.fua_snap, 0);
-  assert.equal(CONFIGS[2].serverCvars.fua_snap_nolegacy, 3);
+test("the configs are the snapshot at levels 2 and 3", () => {
+  assert.deepEqual(CONFIGS.map((c) => [c.name, c.players, c.observers]), [["snap2", 1, 1], ["snap3", 1, 1]]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [2, 3]);
 });
 
 // [Doruk-Aksoy] The probe is client-side, so a server never keeps it, and its first state reads the TID.

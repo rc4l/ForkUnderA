@@ -10,7 +10,7 @@ import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
-import { readEngineLog, SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { readEngineLog, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const GUNNER = "ZxCutGunner", GUNNER_ED = 20533, GUNNER_TID = 25;
 export const BALL = "ZxCutBall", HEAD = "ZxCutHead", TAIL = "ZxCutTail";
@@ -185,39 +185,34 @@ async function serverReport(set) {
   return readEngineLog(inst).slice(from);
 }
 
-export async function judgeNetplay(set, label, { config } = {}) {
+export async function judgeNetplay(set, label) {
   const sc = set.server.c;
-  const snap = Number(config?.serverCvars?.fua_snap ?? 0) !== 0;
   await cap.exec(sc, "fua_snap_debug_deathloss 1", { quietMs: 100 });
-  if (snap) {
-    await cap.exec(sc, `fua_snap_debug_ackdelay ${ACK_DELAY}`, { quietMs: 100 });
-    await serverReport(set);
-    await cap.exec(sc, "fua_snap_stats 60", { quietMs: 100 });
-  }
+  await cap.exec(sc, `fua_snap_debug_ackdelay ${ACK_DELAY}`, { quietMs: 100 });
+  await serverReport(set);
+  await cap.exec(sc, "fua_snap_stats 60", { quietMs: 100 });
   await cap.exec(sc, "puke 1", { quietMs: 100 });
   await cap.waitTics(sc, READ_TICS);
-  const report = snap ? lossReportOf(await serverReport(set)) : null;
-  if (snap) await cap.exec(sc, "fua_snap_stats 0", { quietMs: 100 });
+  const report = lossReportOf(await serverReport(set));
+  await cap.exec(sc, "fua_snap_stats 0", { quietMs: 100 });
   const faults = serverFaults(lossCounts(await actorRows(sc, { all: true })))
     .map((f) => `${who(set.server)}: ${f}`);
-  if (report) faults.push(...reportFaults(report).map((f) => `${who(set.server)}: ${f}`));
+  faults.push(...reportFaults(report).map((f) => `${who(set.server)}: ${f}`));
   const named = [];
   for (const m of set.clients) {
     const counts = lossCounts(await actorRows(m.c, { all: true }));
     faults.push(...clientFaults(counts).map((f) => `${who(m)}: ${f}`));
     named.push(`${who(m)} ${counts.head}/${counts.tail}`);
   }
-  const reportText = report ? `; the server dropped ${report.dropped} datagrams, and at their `
-    + `leave cut ${report.cut} deaths' later copies and held ${report.held ?? 0} for them` : "";
+  const reportText = `; the server dropped ${report.dropped} datagrams, and at their `
+    + `leave cut ${report.cut} deaths' later copies and held ${report.held ?? 0} for them`;
   const r = result(label, faults, `each client's markers match the volley's ${VOLLEY} deaths, `
     + `${HEADS} ${HEAD} and one ${TAIL} a death`);
   return { ...r, line: `${r.line}; head/tail markers: ${named.join(", ")}${reportText}` };
 }
 
-// [Kaori-Chani] Legacy as the control, where each client's own copy runs the whole chain, then
-// level 3; the judge sets the cvars on the server, as it does the report window.
+// [Doruk-Aksoy] Level 3, the judge setting the cvars on the server, as it does the report window.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];

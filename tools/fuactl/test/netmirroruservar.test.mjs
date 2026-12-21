@@ -84,19 +84,18 @@ test("script 1 wakes both monsters, and each read logs its first argument", () =
     PCD.PUSHSCRIPTVAR, 0, PCD.PRINTNUMBER, PCD.ENDLOG, PCD.TERMINATE]);
 });
 
-test("the configs are legacy, recorded, then level 3, under loss and tight, judged", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3", "snap3loss", "snap3tight"]);
-  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 3, 3, 3]);
-  assert.deepEqual(CONFIGS.map(isJudged), [false, true, true, true]);
-  assert.deepEqual(CONFIGS.map((c) => c.loss ?? ""), ["", "", "20", ""]);
+test("the configs are level 3, under loss and tight, judged", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3", "snap3loss", "snap3tight"]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [3, 3, 3]);
+  assert.deepEqual(CONFIGS.map(isJudged), [true, true, true]);
+  assert.deepEqual(CONFIGS.map((c) => c.loss ?? ""), ["", "20", ""]);
   assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_maxbytes),
-    [undefined, undefined, undefined, TIGHT_BYTES]);
+    [undefined, undefined, TIGHT_BYTES]);
   assert.ok(TIGHT_BYTES < 700, "under the widest props set and its header");
   assert.ok(TIGHT_BYTES > 2 + 6 * WIDE_WORDS + 64, "over the wide lane's set");
   assert.equal(isJudged(undefined), false);
   assert.equal(isJudged({ serverCvars: { fua_snap_nolegacy: "3" } }), true, "--matrix's string");
-  assert.equal(isJudged({ serverCvars: { fua_snap: 0, fua_snap_nolegacy: "3" } }), false,
-    "--matrix's level over the legacy config");
+  assert.equal(isJudged({ serverCvars: { fua_snap_nolegacy: 2 } }), false, "--matrix's level 2");
 });
 
 test("a console's reads come back by lane and script, in order, negatives included", () => {
@@ -123,7 +122,7 @@ test("the server passes logging each step, and faults each thing it shouldn't do
   }
 });
 
-test("a client passes logging the server's values, and legacy is only counted", () => {
+test("a client passes logging the server's values, and below level 3 is only counted", () => {
   const stepped = steppedOf(WIDE);
   assert.deepEqual(clientFaults(WIDE, reads({ client: stepped }), stepped, true), []);
   const capped = clientFaults(WIDE, reads({ client: [0, 0, 0, 0] }), stepped, true);
@@ -132,7 +131,7 @@ test("a client passes logging the server's values, and legacy is only counted", 
   const behind = clientFaults(STEPLANE, reads({ client: [0, 3, 6, 9] }), [3, 6, 9, 12], true);
   assert.match(behind[0], /step's mirror variable as 0\/3\/6\/9, not 3\/6\/9\/12/);
   assert.deepEqual(clientFaults(WIDE, reads({ client: [0, 0, 0, 0] }), stepped, false), [],
-    "legacy is recorded");
+    "below level 3 is recorded");
   assert.match(clientFaults(WIDE, reads({ client: [15] }), stepped, false)[0],
     /1 times, not once for each/);
   assert.match(clientFaults(STEPLANE, reads({ server: [3], client: [3, 6, 9, 12] }),

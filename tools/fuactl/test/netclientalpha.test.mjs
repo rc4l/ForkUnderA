@@ -37,9 +37,9 @@ test("script 2 is the client's, CLIENTSIDE and NET, and 1 and 3 are the server's
     PCD.LSPEC1 + 1, SPECIAL.Thing_SetTranslation, PCD.TERMINATE]);
 });
 
-test("the configs are legacy, then level 3", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3"]);
-  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 3]);
+test("the configs are level 3", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3"]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [3]);
   for (const c of CONFIGS) assert.deepEqual([c.players, c.observers], [1, 1]);
 });
 

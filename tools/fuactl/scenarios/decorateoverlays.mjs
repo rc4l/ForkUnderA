@@ -10,7 +10,7 @@ import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareOfflineAndOnline, MUTE } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 // [Doruk-Aksoy] PISG's frames: the state each layer must end in is told from the one it falls into without its jump.
 const FRAME = { A: 0, B: 1, C: 2, D: 3, E: 4 };
@@ -212,7 +212,7 @@ export async function judgeNetplay(set, label) {
 
 export const SIDES = [{ name: "vk", launchCvars: { ...MUTE } }];
 // [Doruk-Aksoy] The server raises a weaponless player's first gun before the client does, so each layer's jump reaches a client behind it, which "lagged" widens.
-export const CONFIGS = [{ name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
+export const CONFIGS = [{ name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
   { name: "lagged", players: 1, observers: 1, lag: [100], serverCvars: SNAP_SERVER_CVARS }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "decorateoverlays", wad: buildOverlaysScenarioPk3(), maps: ["MAP01"], sides: SIDES, configs: CONFIGS, judgeLaunch, judgeNetplay }),

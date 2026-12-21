@@ -8,7 +8,7 @@
 // units past its lane's target, a floor's where the server's struck it, nor stops short of the
 // server's reach, as at level 3 a mirror flew past the targets, or slid along the floor, until the
 // death record came, and every machine's carrier shows the dart's stick before its missile
-// arrives, a legacy client judged only on seeing each lane's flight.
+// arrives.
 //
 // usage:  node scenarios/netovershoot.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -17,7 +17,7 @@ import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, who, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const GUNNER = "ZxRocketeer", GUNNER_ED = 20461, GUNNER_TID = 23;
 // [Kaori-Chani] The floor lane's gunner, which fires its missile this many degrees down.
@@ -99,9 +99,6 @@ export const LIMIT = 8;
 // [Kaori-Chani] How near the server's missile must come, as its last read in flight can be up to a
 // tic's travel short, and how far short of that a client's may stop where the snapshot draws it.
 export const APPROACH = 2 * SPEED, SHORT = SPEED + LIMIT;
-// [Kaori-Chani] Whether the snapshot draws a client's missiles, so its reach is judged: a
-// legacy client's own copy flies by legacy's timing, which isn't this port's to judge.
-export const snapshotDraws = (config) => Number(config?.serverCvars?.fua_snap ?? 0) !== 0;
 // [Kaori-Chani] Each machine's own tics read from the puke: the gunners wake 20 tics in, and the
 // flights take about 18.
 export const READ_TICS = 70;
@@ -438,15 +435,13 @@ export function furthest(reads, touches = {}) {
   return lanes;
 }
 
-// [Kaori-Chani] A machine's faults by lane: no missile in flight, then, unless it's a client not
-// `drawn`, one short of its target (the server's) or of the server's reach, or past over the limit.
-export function overshootFaults(lanes, tics, server = null, drawn = true) {
+// [Kaori-Chani] A machine's faults by lane: no missile in flight, then one short of its target (the server's) or of the server's reach, or past over the limit.
+export function overshootFaults(lanes, tics, server = null) {
   const faults = [];
   for (const { name } of LANES) {
     const { past, seen } = lanes[name];
     const reach = server ? server[name].past : null;
     if (!seen) faults.push(`the ${name} lane never showed ${ROCKET} in flight in ${tics} tics`);
-    else if ((server !== null) && !drawn) continue;
     else if ((server === null) && (past < -APPROACH))
       faults.push(`the ${name} lane's ${ROCKET} came no nearer than ${(-past).toFixed(1)} units `
         + "short of its target");
@@ -495,8 +490,7 @@ async function readEachTic(c, tics) {
   }
 }
 
-export async function judgeNetplay(set, label, { config } = {}) {
-  const drawn = snapshotDraws(config);
+export async function judgeNetplay(set, label) {
   const sc = set.server.c;
   const faults = [];
   await cap.exec(sc, "puke 1", { quietMs: 100 });
@@ -508,11 +502,10 @@ export async function judgeNetplay(set, label, { config } = {}) {
   const flights = reads.map((r) => furthest(r, touches));
   members.forEach((m, i) => {
     const server = (i === 0) ? null : flights[0];
-    // [Kaori-Chani] A legacy client's carried lane isn't judged, so neither is its chain.
-    if (((server === null) || drawn) && !chainedBefore(reads[i]))
+    if (!chainedBefore(reads[i]))
       faults.push(`${who(m)}: the ${CARRIER} showed no stick before the carried lane's ${ROCKET} `
         + "arrived, so that lane's fixture is invalid");
-    faults.push(...overshootFaults(flights[i], READ_TICS, server, drawn)
+    faults.push(...overshootFaults(flights[i], READ_TICS, server)
       .map((f) => `${who(m)}: ${f}`));
   });
   const r = result(label, faults, `no machine's ${ROCKET} in flight reached more than ${LIMIT} `
@@ -521,10 +514,8 @@ export async function judgeNetplay(set, label, { config } = {}) {
     + frontsText(members.map((m, i) => [who(m), flights[i]])) };
 }
 
-// [Kaori-Chani] Legacy as the control, where each client's own copy is blocked and only its
-// flights are judged, then level 3.
+// [Doruk-Aksoy] Level 3, each client at 150 ms.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, lag: LAG, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1, lag: LAG,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];

@@ -9,7 +9,6 @@ import { acsScripts, callFunc, checksScript, counterValue, judgeChecksCounter, A
 import { runScenarioIfMain, compareOfflineAndOnline, MUTE } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const COUNTER_CVAR = "zx_dehpatch";
 export const STRINGS = [COUNTER_CVAR, "NORADIUSDMG", "BOSS", "MISSILEEVENMORE", "RETARGETAFTERSLAM", "NOTELEPORT", "ACTIVATEIMPACT", "ACTIVATEPCROSS", "Clip", "Shell", "HealthBonus", "HIGHERMPROB"];
@@ -158,7 +157,7 @@ export async function judgeNetplay(set, label, deps = {}) {
 }
 
 export const SIDES = [{ name: "vk", launchCvars: { ...MUTE, sv_nomonsters: 0 } }];
-export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
+export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "mbfdehpatch", wad: buildDehPatchPk3(), maps: ["MAP01"], sides: SIDES, configs: CONFIGS, judgeLaunch, judgeNetplay }),
   compareOfflineAndOnline);

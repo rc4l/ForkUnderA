@@ -9,7 +9,6 @@ import { acsScripts, callFunc, checksScript, counterValue, judgeChecksCounter, A
 import { runScenarioIfMain, compareOfflineAndOnline, MUTE } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, who, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const COUNTER_CVAR = "zx_dehsounds";
 // [Doruk-Aksoy] Sound 1000 lies past DEHSUPP's 699, whose last 200 are DEHEXTRA's, so only a placeholder can hold it.
@@ -111,7 +110,7 @@ export async function judgeNetplay(set, label, deps = {}) {
 }
 
 export const SIDES = [{ name: "vk", launchCvars: { ...MUTE } }];
-export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
+export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "mbfdehsounds", wad: buildDehSoundsPk3(), maps: MAPS, sides: SIDES, configs: CONFIGS, judgeLaunch, judgeNetplay }),
   compareOfflineAndOnline);

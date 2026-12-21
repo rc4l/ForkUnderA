@@ -123,8 +123,8 @@ test("the report fails a volley whose loss, or leave with copies to go, went unt
   assert.equal(reportFaults({ dropped: null, neverSent: null, cut: null, held: null }).length, 2);
 });
 
-test("legacy is the control, then level 3", () => {
+test("level 3 is the config", () => {
   assert.deepEqual(CONFIGS.map((c) => [c.name, c.serverCvars.fua_snap, c.serverCvars
-    .fua_snap_nolegacy]), [["legacy", 0, 0], ["snap3", 1, 3]]);
+    .fua_snap_nolegacy]), [["snap3", 1, 3]]);
   for (const c of CONFIGS) assert.deepEqual([c.players, c.observers], [1, 1]);
 });

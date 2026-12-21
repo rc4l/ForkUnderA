@@ -7,7 +7,7 @@ import { acsScripts, PCD, SCRIPT } from "../src/acs.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const MARINE = "ScriptedMarine", MARINE_ED = 9100, MARINE_TID = 28;
 // [Kaori-Chani] p_acs.h's PCD_SETMARINESPRITE, which takes a TID, then a class name's string.
@@ -68,10 +68,9 @@ export function clientFaults(after, judged) {
   return after === WANT ? [] : [`it drew the mirror as ${after}, not ${WANT} as the server did`];
 }
 
-// [Kaori-Chani] Whether a config's clients are judged: at level 3 with the snapshot on, which
-// --matrix's level over the legacy config is not.
-export const isJudged = (config) => Number(config?.serverCvars?.fua_snap_nolegacy ?? 0) >= 3
-  && Number(config?.serverCvars?.fua_snap ?? 1) !== 0;
+// [Doruk-Aksoy] Whether a config's clients are judged: at level 3, read as a number, as --matrix
+// gives the level as a string.
+export const isJudged = (config) => Number(config?.serverCvars?.fua_snap_nolegacy ?? 0) >= 3;
 
 export async function judgeNetplay(set, label, ctx) {
   const sc = set.server.c;
@@ -79,7 +78,7 @@ export async function judgeNetplay(set, label, ctx) {
   await cap.exec(sc, "puke 1", { quietMs: 100 });
   await cap.waitTics(sc, JUDGE_TICS);
   const after = spriteOf(await actorRows(sc, { all: true }));
-  // [Kaori-Chani] Legacy never sends the override, so its clients are recorded rather than judged.
+  // [Doruk-Aksoy] Below level 3, as --matrix may set, the clients are recorded rather than judged.
   const judged = isJudged(ctx?.config);
   const faults = serverFaults(before, after).map((f) => `${who(set.server)}: ${f}`);
   const named = [];
@@ -94,9 +93,8 @@ export async function judgeNetplay(set, label, ctx) {
     + `${after ?? "none"}; ${named.join("; ")}` };
 }
 
-// [Kaori-Chani] Legacy as the control, whose clients are recorded, then level 3, which is judged.
+// [Doruk-Aksoy] Level 3, which is judged.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];

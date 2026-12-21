@@ -9,7 +9,7 @@ import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { who, result, addPlayerStarts } from "../src/netacs.mjs";
-import { addClient, SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { addClient, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { silentWav } from "./netmusic.mjs";
 
 export const HUMMER = "ZxHummer", HUMMER_ED = 20494, HUMMER_TID = 51;
@@ -110,10 +110,8 @@ export async function judgeNetplay(set, label, { config }) {
     + "never starts it");
 }
 
-// [Kaori-Chani] Legacy, whose late joiner the full update still sends the hum, then level 3.
+// [Doruk-Aksoy] Level 3.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, clientCvars: MUTED,
-    serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1, clientCvars: MUTED,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];

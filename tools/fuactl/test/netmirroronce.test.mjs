@@ -127,13 +127,13 @@ test("a client fails each lane without one marker a round, naming the rounds", (
       (_, i) => `r${i} x0`).join(", ")})`]);
 });
 
-test("legacy is the control and level 3 the judged config, then the loop under holdback", () => {
+test("level 3 is the judged config, then the loop under holdback", () => {
   assert.deepEqual(CONFIGS.map((c) => [c.name, c.players, c.observers, !!c.loopOnly]),
-    [["legacy", 1, 1, false], ["snap3", 1, 1, false], ["snap3hold", 1, 1, true]]);
+    [["snap3", 1, 1, false], ["snap3hold", 1, 1, true]]);
+  assert.equal(CONFIGS[0].serverCvars.fua_snap_nolegacy, 3);
   assert.equal(CONFIGS[1].serverCvars.fua_snap_nolegacy, 3);
-  assert.equal(CONFIGS[2].serverCvars.fua_snap_nolegacy, 3);
-  assert.deepEqual([CONFIGS[2].holdback, CONFIGS[2].holdbackGap], [HOLDBACK, HOLDBACK_GAP]);
-  assert.deepEqual(CONFIGS.map((c) => !!c.byRuns), [false, false, true]);
+  assert.deepEqual([CONFIGS[1].holdback, CONFIGS[1].holdbackGap], [HOLDBACK, HOLDBACK_GAP]);
+  assert.deepEqual(CONFIGS.map((c) => !!c.byRuns), [false, true]);
   assert.ok(HOLDBACK > 0 && HOLDBACK < 100, "some datagrams on time, so the mirror's phase moves");
 });
 

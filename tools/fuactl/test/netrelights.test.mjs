@@ -45,8 +45,8 @@ test("fullUpdates counts the BeginSnapshot commands a capture holds", () => {
   assert.equal(fullUpdates([end], names), 0);
 });
 
-test("the configs are legacy and the snapshot at levels 2 and 3, with no fake ping", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap", "snap3"]);
-  assert.deepEqual(CONFIGS.map(snapLevel), [0, 2, 3]);
+test("the configs are the snapshot at levels 2 and 3, with no fake ping", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap", "snap3"]);
+  assert.deepEqual(CONFIGS.map(snapLevel), [2, 3]);
   assert.ok(CONFIGS.every((c) => !c.lag), "no config needs a fake ping");
 });

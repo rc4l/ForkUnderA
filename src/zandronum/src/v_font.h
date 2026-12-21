@@ -127,6 +127,7 @@ protected:
 	bool TrueColor;			// [Doruk-Aksoy] each glyph is its truecolor source texture, drawn with its own pixels
 	bool DontTranslate;		// [Doruk-Aksoy] FONTDEFS DONTTRANSLATE: every colour draws as Untranslated
 	int MinLum, MaxLum;		// [Doruk-Aksoy] a truecolor font's darkest and brightest texel
+	int TranslationType = 0;	// [Doruk-Aksoy] features/font-formats: the colour ramps it is tinted with, 0 standard or 1 console
 	struct CharData
 	{
 		FTexture *Pic;
@@ -147,7 +148,7 @@ protected:
 	friend void V_RetranslateFonts();
 	// [rc4l] features/handoff: the fonts a tic on its own thread looks in, by name.
 	friend void V_FontsForTic();
-	friend FFont *V_GetFont(const char *);
+	friend FFont *V_GetFont(const char *, const char *);
 
 	friend FArchive &SerializeFFontPtr (FArchive &arc, FFont* &font);
 };
@@ -160,7 +161,8 @@ void V_ClearFonts();
 EColorRange V_FindFontColor (FName name);
 PalEntry V_LogColorFromColorRange (EColorRange range);
 EColorRange V_ParseFontColor (const BYTE *&color_value, int normalcolor, int boldcolor);
-FFont *V_GetFont(const char *);
+// [Doruk-Aksoy] features/font-formats: `fontlumpname` names the single-lump font to take when no later fonts/<name>/ folder replaces it, as in UZDoom.
+FFont *V_GetFont(const char *name, const char *fontlumpname = NULL);
 // [rc4l] features/handoff: notes the fonts loaded so far, which a tic on its own thread finds fonts among, before each tic.
 void V_FontsForTic();
 void V_InitFontColors();

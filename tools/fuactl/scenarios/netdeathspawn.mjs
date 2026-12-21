@@ -10,7 +10,7 @@ import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const GUNNER = "ZxDeathGunner", GUNNER_ED = 20476, GUNNER_TID = 25;
 export const ROCKET = "ZxDeathRocket", POST = "ZxDeathPost", POST_ED = 20477;
@@ -203,10 +203,8 @@ export async function judgeNetplay(set, label) {
   return { ...r, line: `${r.line}; ${countsText(deaths, named)}` };
 }
 
-// [Kaori-Chani] Legacy as the control, where each client's own copy runs the whole chain, then
-// level 3.
+// [Doruk-Aksoy] Level 3.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];

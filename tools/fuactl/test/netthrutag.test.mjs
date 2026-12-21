@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { POSTS, DECORATE, SCRIPTS, STRINGS, CONFIGS, POST_Y, APROP_NameTag, APROP_FUA_ThruBits,
-  buildThruTagMap, buildThruTagPk3, shownOf, judgePosts, legacyOnly }
+  buildThruTagMap, buildThruTagPk3, shownOf, judgePosts }
   from "../scenarios/netthrutag.mjs";
 import { PCD } from "../src/acs.mjs";
 
@@ -68,15 +68,7 @@ test("a cleared tag shown as the class's name passes, and a missing post fails",
   assert.deepEqual(judgePosts(undefined, "before").length, POSTS.length);
 });
 
-test("legacy's joiner skips the cleared tag alone; the configs are legacy then level 3", () => {
-  const stale = rowsFor("before");
-  const skip = (p) => p.legacyJoinerGap === true;
-  const lanes = judgePosts(stale, "after", skip).map((f) => f.split(" ")[0]);
-  assert.deepEqual(lanes, ["group", "named"]);
-  assert.deepEqual(POSTS.filter(skip).map((p) => p.name), ["unnamed"]);
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3"]);
-  assert.equal(legacyOnly(CONFIGS[0]), true);
-  assert.equal(legacyOnly(CONFIGS[1]), false);
-  assert.equal(CONFIGS[1].serverCvars.fua_snap_nolegacy, 3);
-  assert.equal(legacyOnly(undefined), true);
+test("the config is level 3", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3"]);
+  assert.equal(CONFIGS[0].serverCvars.fua_snap_nolegacy, 3);
 });
