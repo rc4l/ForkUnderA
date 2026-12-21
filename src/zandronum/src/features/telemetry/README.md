@@ -62,6 +62,8 @@ The `soak`, `wadsoak` and `wadsoaktitle` scenarios, the browser checks on reload
 - `dthinker.cpp` `TickThinkers`: with `fua_telemetry_thinkers 1`, each thinker's tick by class, as the breakdown `sim/thinker/`.
 - `features/destructible/destructible.cpp` `GeometryRadiusAttack`: `sim/destructible_radius`, an explosion's geometry pass, entered only on a level with a destructible part.
 - `features/visibility/viswalk.cpp`: the `vis/` zones.
+- `features/net-snapshot/ghostactor.cpp` `GhostFrame`: the `ghost/` zones of its passes, the main
+  loop's parts (`ghost/seg_`, one mirror in 16 timed, added 16 times) and its counts.
 - `features/gamecopy/`: the fill's `copy/` zones and counts (seen bits, sectors, sides and their scan and take,
   3D floors, polyobjects, actors with their list, take and links, lights with their records and subsector lists,
   particles, decals, views, interpolations,

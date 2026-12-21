@@ -41,6 +41,7 @@
 #include "i_tictime.h"
 #include "p_effect.h"	// [Kaori-Chani] P_RegisterEffectActor, for the mirrors
 #include "features/framephase/framephase.h"	// [Kaori-Chani] the loop's own sim and display times
+#include "features/telemetry/telemetry.h"	// [Kaori-Chani] the ghost frame's zones and counts
 #include "network.h"
 #include "cl_main.h"		// CLIENT_MoveThing, for the real player actors
 #include "m_random.h"		// [Kaori-Chani] FRandom::StaticDrawMark, for a setter that drew
@@ -228,6 +229,16 @@ struct GhostShown
 };
 }
 static TMap<unsigned int, GhostShown> g_shown;
+// [Kaori-Chani] The g_shown lookups and the states animation advances entered since the last ghost
+// frame, for its ghost/ counts.
+static unsigned int g_shownLookups = 0, g_walkSteps = 0;
+
+// [Kaori-Chani] id's shown looks, NULL for none, the lookup counted.
+static GhostShown * ghost_ShownOf(unsigned int id)
+{
+	++g_shownLookups;
+	return g_shown.CheckKey(id);
+}
 
 // [Kaori-Chani] Who sets a mirror's attached lights (SetMirrorLights), none until attach-light
 // installs it.
@@ -526,7 +537,7 @@ static void ghost_ApplyProps(unsigned int id, const SnapProps & props, const Sna
 	if ((g_mirror != NULL) && (id < SNAP_MAXID) && (g_mirror[id] != NULL))
 	{
 		// [Kaori-Chani] A mirror already shown holds what its flags blend for its next tic.
-		GhostShown * const pShown = (g_shown.CountUsed() > 0) ? g_shown.CheckKey(id) : NULL;
+		GhostShown * const pShown = (g_shown.CountUsed() > 0) ? ghost_ShownOf(id) : NULL;
 		ghost_ApplyPropsTo(g_mirror[id], props,
 			((pShown != NULL) && (pShown->pMirror == g_mirror[id])) ? pShown : NULL, moved);
 		ghost_UvReach(g_mirror[id], id, ghost_UvDone(g_mirror[id], id));
@@ -2315,6 +2326,7 @@ void zx::netsnapshot::CountPointSoundOnMirror()
 
 static void ghost_AttachPointSounds()
 {
+	ZX_ZONE("ghost/sounds");
 	for (unsigned int i = 0; i < g_pointSounds.Size(); )
 	{
 		const GhostPointSound &ps = g_pointSounds[i];
@@ -4005,6 +4017,7 @@ static float ghost_PlaneStop(AActor * pActor, const SnapGhostPose & pose, bool b
 // changed since the last call, however it moved, which a cached trace may have walked past.
 static bool ghost_PlanesMoved()
 {
+	ZX_ZONE("ghost/planes");
 	const unsigned int count = (unsigned int)numsectors * 2 + (unsigned int)po_NumPolyobjs * 3;
 	bool bMoved = false;
 	if (g_planeKept.Size() != count)
@@ -4600,6 +4613,7 @@ static int ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHold
 
 		if (--pActor->tics > 0)
 			continue;
+		++g_walkSteps;
 
 		FState* pNext = (pActor->state != NULL) ? pActor->state->GetNextState() : NULL;
 		if (pNext == NULL)
@@ -5461,7 +5475,7 @@ static void ghost_SyncLooks(unsigned int id, GhostShown& shown)
 static void ghost_StartShownTic(unsigned int id, AActor* pMirror, bool bModel, double modelTic,
 	double spreadTics)
 {
-	GhostShown* const pShown = (g_shown.CountUsed() > 0) ? g_shown.CheckKey(id) : NULL;
+	GhostShown* const pShown = (g_shown.CountUsed() > 0) ? ghost_ShownOf(id) : NULL;
 	if ((pShown == NULL) || (pShown->pMirror != pMirror))
 		return;
 	pMirror->PrevAngle = pShown->angle;
@@ -5512,7 +5526,7 @@ static bool ghost_YawStartHeld(unsigned int id, const AActor* pMirror)
 {
 	if (((pMirror->renderflags & RF_INTERPOLATEANGLES) == 0) || (g_shown.CountUsed() == 0))
 		return false;
-	const GhostShown* const pShown = g_shown.CheckKey(id);
+	const GhostShown* const pShown = ghost_ShownOf(id);
 	return (pShown != NULL) && (pShown->pMirror == pMirror) && (pShown->startTic == gametic);
 }
 
@@ -5564,7 +5578,7 @@ static GhostShown* ghost_TicLooks(unsigned int id, const AActor* pMirror, const 
 {
 	if (g_shown.CountUsed() == 0)
 		return NULL;
-	GhostShown* const pShown = g_shown.CheckKey(id);
+	GhostShown* const pShown = ghost_ShownOf(id);
 	if ((pShown == NULL) || (pShown->pMirror != pMirror))
 		return NULL;
 	if (pShown->looksTic != gametic)
@@ -5637,13 +5651,14 @@ static void ghost_TakeLooks(unsigned int id, AActor* pActor, const SnapGhostPose
 // where one whose flag a set turned off takes what it held at once.
 static void ghost_KeepShown()
 {
+	ZX_ZONE("ghost/keep_shown");
 	for (unsigned int k = 0; k < g_mirrorIds.Size(); ++k)
 	{
 		const unsigned int id = g_mirrorIds[k];
 		AActor* const pM = g_mirror[id];
 		if (pM == NULL)
 			continue;
-		GhostShown* pShown = (g_shown.CountUsed() > 0) ? g_shown.CheckKey(id) : NULL;
+		GhostShown* pShown = (g_shown.CountUsed() > 0) ? ghost_ShownOf(id) : NULL;
 		if ((pShown != NULL) && (pShown->pMirror != pM))
 		{
 			g_shown.Remove(id);
@@ -6002,6 +6017,7 @@ static bool ghost_HoldLeave(unsigned int id, unsigned int renderMS)
 // reused: the old mirror goes, and the new occupant gets its own.
 static void ghost_EndHeldLeaves()
 {
+	ZX_ZONE("ghost/held_leaves");
 	TArray<unsigned int> ended;
 	TMapIterator<unsigned int, GhostHeldLeave> it(g_heldLeaves);
 	TMap<unsigned int, GhostHeldLeave>::Pair * pPair;
@@ -6036,6 +6052,7 @@ static void ghost_EndHeldLeaves()
 // occupant getting its own, as a held one does above (B.11).
 static void ghost_RemakeChanged()
 {
+	ZX_ZONE("ghost/remake");
 	for (unsigned int k = 0; k < g_mirrorIds.Size(); )
 	{
 		const unsigned int id = g_mirrorIds[k];
@@ -6048,6 +6065,76 @@ static void ghost_RemakeChanged()
 		g_mirrorIds[k] = g_mirrorIds[g_mirrorIds.Size() - 1];
 		unsigned int popped;
 		g_mirrorIds.Pop(popped);
+	}
+}
+
+// [Kaori-Chani] The one mirror in so many whose main-loop parts a run times.
+static const unsigned int GHOST_SEG_SAMPLE = 16;
+
+// [Kaori-Chani] The main loop's parts, in its order, each with a ghost/seg_ counter.
+enum GhostSeg
+{
+	kSegSample, kSegCreate, kSegPreSkip, kSegPlace, kSegLooks, kSegAnim, kSegShow, kSegCount
+};
+
+// [Kaori-Chani] A run's sampled part times, a mark adding the time since the last to its part while
+// the mirror is one the run samples and telemetry times regions.
+struct GhostSegClock
+{
+	int64_t ns[kSegCount] = {};
+	int64_t last = 0;
+	bool on = false;
+
+	void Start(bool bSampled)
+	{
+		on = bSampled && zx::telemetry::g_enabled;
+		if (on)
+			last = zx::telemetry::NowNs();
+	}
+	void Mark(GhostSeg seg)
+	{
+		if (on == false)
+			return;
+		const int64_t now = zx::telemetry::NowNs();
+		ns[seg] += now - last;
+		last = now;
+	}
+};
+
+// [Kaori-Chani] A timing counter in ms, registered on first use, for a part or a pass that is no
+// scope of its own.
+static zx::telemetry::Counter ghost_TimeCounter(const char * name)
+{
+	return zx::telemetry::Register(zx::telemetry::CounterSpec{ name, "ms",
+		zx::telemetry::CounterKind::Time, 0 });
+}
+
+// [Kaori-Chani] A pass's start on telemetry's clock, 0 while regions aren't timed.
+static int64_t ghost_SpanStart()
+{
+	return zx::telemetry::g_enabled ? zx::telemetry::NowNs() : 0;
+}
+
+// [Kaori-Chani] A pass from ghost_SpanStart into its counter, and the trace while one is captured.
+static void ghost_SpanEnd(zx::telemetry::Counter counter, int64_t start)
+{
+	if (start != 0)
+		zx::telemetry::Region(counter, start, zx::telemetry::NowNs());
+}
+
+// [Kaori-Chani] A run's sampled part times into their counters, GHOST_SEG_SAMPLE times over for the
+// mirrors it didn't sample.
+static void ghost_SegFlush(const GhostSegClock & segs)
+{
+	static const zx::telemetry::Counter s_seg[kSegCount] = {
+		ghost_TimeCounter("ghost/seg_sample"), ghost_TimeCounter("ghost/seg_create"),
+		ghost_TimeCounter("ghost/seg_preskip"), ghost_TimeCounter("ghost/seg_place"),
+		ghost_TimeCounter("ghost/seg_looks"), ghost_TimeCounter("ghost/seg_anim"),
+		ghost_TimeCounter("ghost/seg_show") };
+	for (int k = 0; k < kSegCount; ++k)
+	{
+		if (segs.ns[k] != 0)
+			zx::telemetry::Add(s_seg[k], (double)segs.ns[k] * GHOST_SEG_SAMPLE / 1e6);
 	}
 }
 
@@ -6073,6 +6160,8 @@ void zx::netsnapshot::GhostFrame()
 	unsigned int nNear = 0, nMid = 0, nFar = 0;	// this frame's per-tier counts
 	unsigned int nRelink = 0, nCreate = 0;		// SetOrigin + CreateMirror this frame
 	unsigned int nRecreate = 0;					// diag: creates that were recreates
+	// [Kaori-Chani] Far mirrors skipped and mirrors with a ring, for the ghost/ counts.
+	unsigned int nFarSkip = 0, nRing = 0;
 
 	// sample GC allocation this frame for the pressure probe.
 	{
@@ -6115,6 +6204,7 @@ void zx::netsnapshot::GhostFrame()
 	// A mirror never ticks, so its slide ends here at each new tic.
 	if (gametic != g_slideFrameTic)
 	{
+		ZX_ZONE("ghost/slide");
 		g_slideFrameTic = gametic;
 		// [Kaori-Chani] The trusted clock model's tic now and its arrivals' spread, which flagged
 		// looks are shown behind.
@@ -6233,9 +6323,13 @@ void zx::netsnapshot::GhostFrame()
 		ghost_EndHeldLeaves();
 	ghost_RemakeChanged();
 
+	static const zx::telemetry::Counter s_mirrorsTime = ghost_TimeCounter("ghost/mirrors");
+	const int64_t mirrorsStart = ghost_SpanStart();
+	GhostSegClock segs;
 	for (unsigned int i = 0; i < count; ++i)
 	{
 		const unsigned int id = pIds[i];
+		segs.Start(((id + g_ghostFrames) % GHOST_SEG_SAMPLE) == 0);
 
 		SnapGhostPose pose;
 		if (SampleGhost(id, tickEndMS, pose) == false)
@@ -6259,6 +6353,7 @@ void zx::netsnapshot::GhostFrame()
 				continue;
 			}
 		}
+		segs.Mark(kSegSample);
 
 		// [Doruk-Aksoy] An entity whose class changed under its id (a morphed player's body takes the player's id) gets a mirror of the new class.
 		const unsigned short wantClass = ghost_MirrorClassId(id);
@@ -6298,6 +6393,7 @@ void zx::netsnapshot::GhostFrame()
 				pActor->tics = ComputeNewMirrorTics(pActor->tics, pose.tics,
 					(int)pose.appearAgeTics);
 		}
+		segs.Mark(kSegCreate);
 
 		// The shooter, or a monster's target, as target until one resolves,
 		// a changed one dropping the old target.
@@ -6391,6 +6487,7 @@ void zx::netsnapshot::GhostFrame()
 		// spawners.
 		if (fua_csnap_missileprobe)
 			probe_Record(id, pActor, pose);
+		segs.Mark(kSegPreSkip);
 
 		// This ghost's work tier by distance to the camera, with hysteresis.
 		BYTE tier = GTIER_NEAR;
@@ -6435,7 +6532,10 @@ void zx::netsnapshot::GhostFrame()
 			const int farSince = (g_mirrorAnimFrame != NULL)
 				? (int)(WORD)(g_ghostFrames - g_mirrorAnimFrame[id]) : 0;
 			if ((tier == GTIER_FAR) && ComputeFarSkips((id & 1) != g_cullRotor, farTics, farSince))
+			{
+				++nFarSkip;
 				continue;
+			}
 		}
 		else
 		{
@@ -6618,6 +6718,7 @@ void zx::netsnapshot::GhostFrame()
 		pActor->PrevX = prev[0];
 		pActor->PrevY = prev[1];
 		pActor->PrevZ = prev[2];
+		segs.Mark(kSegPlace);
 		// [Kaori-Chani] A shown mirror's looks for the tic, held where its flags blend them.
 		GhostShown* const pTicLooks = ghost_TicLooks(id, pActor, pose);
 		const bool bHoldAngles = (pTicLooks != NULL)
@@ -6649,6 +6750,7 @@ void zx::netsnapshot::GhostFrame()
 		pActor->velx = ComputeHeldVelocity(pExactVel->velx, pose.vx);
 		pActor->vely = ComputeHeldVelocity(pExactVel->vely, pose.vy);
 		pActor->velz = ComputeHeldVelocity(pExactVel->velz, pose.vz);
+		segs.Mark(kSegLooks);
 
 		// Appearance, from qstate, the mirror keeping its own if unresolved.
 		FState * pWireState = ghost_StateFromIndex(pActor, pose.stateIdx);
@@ -6692,6 +6794,7 @@ void zx::netsnapshot::GhostFrame()
 			MsRing* const pRing = ms_Ring(id, pActor);
 			if (pRing != NULL)
 			{
+				++nRing;
 				if ((pRing->lastAnim == 0) || (gametic - pRing->lastAnim > 16) || (bWasAnimating == false))
 				{
 					// [Kaori-Chani] Only a gap's re-seed is a loss, not a new ring's first.
@@ -6917,6 +7020,7 @@ void zx::netsnapshot::GhostFrame()
 			pActor->frame = wantFrame;
 			g_mirrorSyncedState[id] = pose.stateIdx;
 		}
+		segs.Mark(kSegAnim);
 
 		// [Kaori-Chani] A copied sprite over the state's, while the pose is in the state it
 		// names, before a recording reads what the mirror draws.
@@ -6981,12 +7085,15 @@ void zx::netsnapshot::GhostFrame()
 					: pActor->GetDefault()->height, cf);
 			}
 		}
+		segs.Mark(kSegShow);
 	}
+	ghost_SpanEnd(s_mirrorsTime, mirrorsStart);
 
 	// Every remote player's own actor follows its ghost once a gametic, as
 	// players[].mo is what everything else reads.
 	if (g_realPoseTic != gametic)
 	{
+		ZX_ZONE("ghost/players");
 		g_realPoseTic = gametic;
 		for (unsigned int pl = 0; pl < (unsigned int)MAXPLAYERS; ++pl)
 		{
@@ -7027,6 +7134,8 @@ void zx::netsnapshot::GhostFrame()
 		ghost_ForgetLeftLoops();
 
 	// Destroys mirrors whose ghost has left, by swap-with-last removal.
+	static const zx::telemetry::Counter s_destroyTime = ghost_TimeCounter("ghost/destroy");
+	const int64_t destroyStart = ghost_SpanStart();
 	for (unsigned int k = 0; k < g_mirrorIds.Size(); )
 	{
 		const unsigned int id = g_mirrorIds[k];
@@ -7052,6 +7161,7 @@ void zx::netsnapshot::GhostFrame()
 		unsigned int popped;
 		g_mirrorIds.Pop(popped);
 	}
+	ghost_SpanEnd(s_destroyTime, destroyStart);
 
 	// [Kaori-Chani] After placement and alpha: what each flagged mirror was shown with.
 	ghost_KeepShown();
@@ -7060,10 +7170,21 @@ void zx::netsnapshot::GhostFrame()
 	// a new ghost.
 	if (g_hadMirror != NULL)
 	{
+		ZX_ZONE("ghost/had_mirror");
 		memset(g_hadMirror, 0, SNAP_MAXID);
 		for (unsigned int m = 0; m < g_mirrorIds.Size(); ++m)
 			g_hadMirror[g_mirrorIds[m]] = 1;
 	}
+
+	// [Kaori-Chani] The run's sampled part times and its counts, the lookups and walk steps since
+	// the last run's.
+	ghost_SegFlush(segs);
+	ZX_COUNT("ghost/far_skips", "mirrors", nFarSkip);
+	ZX_COUNT("ghost/ring_mirrors", "mirrors", nRing);
+	ZX_COUNT("ghost/shown_lookups", "lookups", g_shownLookups);
+	ZX_COUNT("ghost/walk_steps", "steps", g_walkSteps);
+	g_shownLookups = 0;
+	g_walkSteps = 0;
 
 	// This frame's per-tier counts and elapsed time, averaged in the report.
 	g_ghostSelfRaw += (QWORD)(TIC_GetRawCounter() - ghostStartRaw);
@@ -7105,7 +7226,10 @@ void zx::netsnapshot::GhostFrame()
 
 	// [Doruk-Aksoy] Every mirror is posed now, so what rides one moves onto the pose this fill draws.
 	if (g_mirrorsPosed != NULL)
+	{
+		ZX_ZONE("ghost/posed");
 		g_mirrorsPosed();
+	}
 
 	// After this frame's mirrors exist, so a sound finds the one just created.
 	ghost_AttachPointSounds();
@@ -7118,6 +7242,7 @@ void zx::netsnapshot::GhostFrame()
 	const unsigned int reportMS = (fua_snap_stats > 0) ? (unsigned int)fua_snap_stats * 1000 : 5000;
 	if ((nowMS2 - g_ghostReportMS) >= reportMS)
 	{
+		ZX_ZONE("ghost/report");
 		g_ghostReportQuiet = (fua_snap_stats <= 0);
 		ghost_Report();
 		g_ghostReportQuiet = false;
@@ -7323,6 +7448,7 @@ static unsigned int ghost_EarlyPendingFor( unsigned int netID )
 
 static void ghost_ForgetLeftLoops()
 {
+	ZX_ZONE("ghost/forget_loops");
 	g_keptLoops.erase(std::remove_if(g_keptLoops.begin(), g_keptLoops.end(),
 		[](const ZxLoopingSound &loop)
 		{

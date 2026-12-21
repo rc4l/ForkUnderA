@@ -589,6 +589,29 @@ an event a window total.
   monster looks idle that it is not awake on the server. Its wire and shown frames differ when local
   animation ran ahead or a resync picked the wrong sequence.
 
+## Timing the ghost frame
+
+In a diagnostics build with `fua_telemetry` on, each of `GhostFrame`'s passes is timed under
+`ghost/`, inside the fill's `copy/ghost_frame`: `ghost/slide` and `ghost/planes` (once a tic),
+`ghost/held_leaves`, `ghost/remake`, `ghost/mirrors` (the loop over present ghosts),
+`ghost/players` (the remote players' and hidden legacy copies' follow, once a tic),
+`ghost/forget_loops`, `ghost/destroy`, `ghost/keep_shown`, `ghost/had_mirror`, `ghost/posed`,
+`ghost/sounds` and `ghost/report`. A zone per mirror would cost as much as the loop's lighter
+parts, so the loop times one mirror in 16, rotating with the run, through its parts, and adds each
+part's time 16 times over:
+- `ghost/seg_sample`: the sample and the excluded-player test;
+- `ghost/seg_create`: a class change and a new mirror;
+- `ghost/seg_preskip`: the target, solidity and carried flags, up to the tier and the far skip,
+  where a far mirror off its phase stops being timed;
+- `ghost/seg_place`: the tier, the wall clamp, smoothing, plane clamps, slide and relink;
+- `ghost/seg_looks`: the tic's looks, angles and velocity;
+- `ghost/seg_anim`: the frame, the catch-up and local animation;
+- `ghost/seg_show`: the told sprite and looks, the legacy hide, effects, misc bits and crouch.
+
+Counts sit beside them: `ghost/far_skips`, `ghost/ring_mirrors` (mirrors with an animation ring),
+and, since the last run, `ghost/shown_lookups` (`g_shown`'s) and `ghost/walk_steps` (the states
+animation advances entered). `fua_capture` writes each counter a frame.
+
 ## The missile probe
 
 `fua_csnap_missileprobe` (dev mode, off) follows each missile mirror, one with `MF_MISSILE` or of a
