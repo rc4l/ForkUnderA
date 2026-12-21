@@ -187,7 +187,7 @@ const USAGE = `fuactl <command>
   queue add <description> [--port P] [--name SPOT] [--no-instance [--map M]]   save the instance's vantage as a spot and queue the problem seen there (report-queue skill); --no-instance queues one seen where no engine answers (a browser page, an engine already gone), with its map when known and no spot
   queue list [--all] | next | note <id> <text> | done <id> [--unverified] [--note TEXT]   read and work the queue, oldest open item first
   burst <tag> [--count N] [--box x0,y0,x1,y1] [--spot S | --at --face] [--port P]   timed captures with the sim running and each one's box brightness, for an animation's rate or a light a paused shot hides; a capture repeating the one before is marked, with the causes to rule out
-  steps <tag> --hold +ACTION [--count N] [--spot S | --at --face] [--port P]   an action (+crouch) held and stepped one tic at a time, a capture and the eye height each tic, for a fault that shows only mid-transition
+  steps <tag> --hold +ACTION [--count N] [--release N] [--no-capture] [--spot S | --at --face] [--port P]   an action (+crouch) held and stepped one tic at a time, a capture and the body's and eye's heights each tic, for a fault that shows only mid-transition; --release N lets go before tic N (a jump held three tics), --no-capture keeps only the heights
   sector-of --pixel x,y [--spot S | --at --face] [--port P]   which sector's colour that pixel of a capture follows, found by painting halves of the map red and green (fua_sector_color); the sectors stay painted
   travel --to MAP [--max N] [--port P]   nextmap until the instance is on MAP, pressing use through each intermission, the way a player reached it
   quit [--port P] [--token T] [--park]   quit an instance (else the last play session) and wait until its port closes; one that refuses (no token) and whose launcher is gone is stopped as \`reap --kill\` would; exit 1 if it would not go; --park files its camera, wads and renderer first
@@ -554,15 +554,15 @@ async function main() {
     }
     // [rc4l] `fuactl steps <tag> --hold +crouch` -- a transition caught tic by tic, instead of a stepping script beside the tool.
     case "steps": {
-      const usage = "usage: fuactl steps <tag> --hold +ACTION [--count N] [--spot NAME | --at x,y,z --face yaw,pitch] [--port P]";
+      const usage = "usage: fuactl steps <tag> --hold +ACTION [--count N] [--release N] [--no-capture] [--spot NAME | --at x,y,z --face yaw,pitch] [--port P]";
       if (!flags.hold || !String(flags.hold).startsWith("+")) { console.error(usage); process.exit(2); }
       const c = await connectTarget(flags, usage);
       try {
         const at = shot.cameraFromFlags(flags, SPOTS);
         if (at) await shot.moveTo(c, at);
         const out = await shot.captureSteps(c, { tag: rest[0] || "steps", hold: String(flags.hold), count: Number(flags.count) || 8,
-          engineBin: slashed(engineOf(flags)) });
-        for (const s of out) console.log(`${s.name} viewz ${s.viewz} ${s.vk || "(no capture)"}`);
+          release: flags.release != null ? Number(flags.release) : null, capture: !flags["no-capture"], engineBin: slashed(engineOf(flags)) });
+        for (const s of out) console.log(`${s.name} z ${s.z} viewz ${s.viewz} ${s.vk || "(no capture)"}`);
       } finally { c.close(); }
       break;
     }

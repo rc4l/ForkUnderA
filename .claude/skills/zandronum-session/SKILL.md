@@ -104,8 +104,8 @@ Every command takes `--port P --token T`; `--port P` alone takes the token from 
 | any timing, count or memory reading the engine keeps, on any platform | `stats [PREFIX]`, `hitches`, `record`, `flight`, `memsnap`/`memdiff`, `soak`, `perfgate` (`features/telemetry`; the `perf-telemetry` skill says which to reach for) |
 | GPU ms per pass | `stats gpu/` on the backend (duration queries) |
 | where the main thread's time goes | `sample --port P [--seconds N] [--stacks] [--table]`: on Windows the engine samples itself; `--stacks` adds each function's inclusive share, which is how a frame waiting in `AcquireNextImage` or the walk's share shows; `--table` prints it as text; `--thread game` samples the thread running tics instead |
-| pause / step the sim | `rpc sim.pause` · `rpc sim.step '{"tics":1}'` |
-| a fault that shows only mid-transition (a crouch, a lift) | `steps <tag> --hold +crouch [--count N] [--spot NAME]`: a capture and the eye height each tic |
+| pause / step the sim | `rpc sim.pause` · `rpc sim.step '{"tics":1}'` (replies before the tics run: wait for its `stepped` event, as `stepPausedTics` does; console lines that go out as net events, such as `use`, apply only on a step) |
+| a fault that shows only mid-transition (a crouch, a lift) | `steps <tag> --hold +crouch [--count N] [--release N] [--no-capture] [--spot NAME]`: a capture and the body's and eye's heights each tic |
 
 Console diagnostics worth knowing (run them with `ui exec`): `fua_mesh_blank` (empties the level mesh, so whatever still draws the world is not reading it), `fua_2d_list` (the 2D draws covering a quarter of the screen or more), `fua_dg_blendorder [z]` (the translucent
 pass in draw order with plane layers, or every draw spanning height z), `fua_models` (model draws and
