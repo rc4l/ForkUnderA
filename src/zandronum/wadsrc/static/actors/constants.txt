@@ -819,3 +819,10 @@ const int SKILLP_Aggressiveness = 5;
 const int SKILLP_MonsterHealth = 6;
 const int SKILLP_FriendlyHealth = 7;
 const int SKILLP_KickbackFactor = 8;
+
+// [Doruk-Aksoy] uzdoom@a8e7a7c9c9 constants.zs: Spawn's replace argument.
+enum
+{
+	NO_REPLACE = 0,
+	ALLOW_REPLACE = 1
+};

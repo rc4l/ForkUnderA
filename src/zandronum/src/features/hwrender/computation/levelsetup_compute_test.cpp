@@ -7,6 +7,27 @@
 
 using namespace zx::hwrender;
 
+// [Doruk-Aksoy] A TITLEMAP's title is a level like a played one, which the backend drew black when it set up only those.
+TEST(LevelSetup, APlayedLevelAndATitleLevelAreBothShown)
+{
+	EXPECT_TRUE(ComputeLevelShown(true, false));
+	EXPECT_TRUE(ComputeLevelShown(false, true));
+	EXPECT_FALSE(ComputeLevelShown(false, false));
+}
+
+// [Doruk-Aksoy] A scene left from the level before is not this one's: fua_diligent_shot drew it at a title never set up and crashed on its freed materials.
+TEST(LevelSetup, OnlyThisLevelsFinishedSetupIsCurrent)
+{
+	LevelSetup s = ComputeLevelSetupStart();
+	ComputeLevelSetupForLevel(s, 5);
+	EXPECT_FALSE(ComputeLevelSetupCurrent(s, 5));
+	ComputeLevelSetupBaked(s);
+	EXPECT_FALSE(ComputeLevelSetupCurrent(s, 5));
+	ComputeLevelSetupUploaded(s, true);
+	EXPECT_TRUE(ComputeLevelSetupCurrent(s, 5));
+	EXPECT_FALSE(ComputeLevelSetupCurrent(s, 6));
+}
+
 TEST(LevelSetup, ANewLevelBakesThenUploads)
 {
 	LevelSetup s = ComputeLevelSetupStart();
