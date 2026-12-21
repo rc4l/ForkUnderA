@@ -26,10 +26,13 @@ std::string ComputeDefcvarsName(const std::string &name, int version);
 // [Doruk-Aksoy] Whether `name` is one of the machine-bound cvars UZDoom never lets DEFCVARS set, case ignored.
 bool ComputeDefcvarsBlocklisted(const std::string &name);
 
-enum class Verdict { Set, Blocked, NotArchived, Unknown };
+// [Doruk-Aksoy] Whether `name` is netcode's, which no DEFCVARS may change: one no script may set, one the netcode sends (userinfo or serverinfo), a snapshot, transport or server setting by its prefix, or one of the client's network settings; case ignored.
+bool ComputeDefcvarsNetcode(const std::string &name, bool noSetByAcs, bool userInfo, bool serverInfo);
 
-// [Doruk-Aksoy] What an entry does: a blocklisted or protected (no-set, password, dev or diagnostics) cvar is refused, a cvar the config does not keep is skipped.
-Verdict ComputeDefcvarsVerdict(bool blocklisted, bool exists, bool isProtected, bool archived);
+enum class Verdict { Set, Blocked, Netcode, NotArchived, Unknown };
+
+// [Doruk-Aksoy] What an entry does: a blocklisted or protected (no-set, password, dev or diagnostics) cvar is refused, then a netcode one, and a cvar the config does not keep is skipped.
+Verdict ComputeDefcvarsVerdict(bool blocklisted, bool netcode, bool exists, bool isProtected, bool archived);
 
 }} // namespace zx::defcvars
 

@@ -47,7 +47,8 @@ void D_GrabCVarDefaults()
 			}
 			FBaseCVar *var = FindCVar(name.c_str(), NULL);
 			const uint32 flags = var != NULL ? var->GetFlags() : 0;
-			switch (ComputeDefcvarsVerdict(ComputeDefcvarsBlocklisted(name), var != NULL, (flags & protectedFlags) != 0, (flags & CVAR_ARCHIVE) != 0))
+			const bool netcode = ComputeDefcvarsNetcode(name, (flags & CVAR_NOSETBYACS) != 0, (flags & CVAR_USERINFO) != 0, (flags & CVAR_SERVERINFO) != 0);
+			switch (ComputeDefcvarsVerdict(ComputeDefcvarsBlocklisted(name), netcode, var != NULL, (flags & protectedFlags) != 0, (flags & CVAR_ARCHIVE) != 0))
 			{
 			case Verdict::Set:
 			{
@@ -59,6 +60,11 @@ void D_GrabCVarDefaults()
 			}
 			case Verdict::Blocked:
 				sc.ScriptMessage("Cannot set cvar default for blacklisted cvar '%s'", sc.String);
+				sc.MustGetString();
+				break;
+			case Verdict::Netcode:
+				// [Doruk-Aksoy] FUA's own refusal: what the netcode reads or sends stays the engine's and the host's.
+				sc.ScriptMessage("Cannot set cvar default for netcode cvar '%s'", sc.String);
 				sc.MustGetString();
 				break;
 			case Verdict::NotArchived:

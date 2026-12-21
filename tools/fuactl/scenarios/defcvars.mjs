@@ -8,7 +8,7 @@ import { UdmfMap, wad, readWad, mapLumps } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareEachLaunch, writeTemplateFile, FREEDOOM2, MUTE } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 
-// [Doruk-Aksoy] A current lump: one cvar set, a UZDoom name mapped to FUA's, and one entry for each refusal.
+// [Doruk-Aksoy] A current lump: one cvar set, a UZDoom name mapped to FUA's, and one entry for each refusal, netcode's by flag and by name among them.
 export const IWAD_CURRENT = [
   "version 234",
   "set r_spriteadjust 0",
@@ -16,6 +16,8 @@ export const IWAD_CURRENT = [
   "developer 1",
   "in_mouse 2",
   "fua_no_such_cvar 5",
+  "fua_snap_cull_dist 1000",
+  "cl_predict_players 0",
 ].join("\n");
 
 // [Doruk-Aksoy] An old lump: names lower-cased, and the removed cd_drive dropped without ending the lump.
@@ -24,13 +26,15 @@ export const IWAD_OLD = ["version 219", "CD_Drive 3", "Crosshair 2"].join("\n");
 export const PWAD_DEFCVARS = ["version 234", "set show_messages 0"].join("\n");
 
 // [Doruk-Aksoy] Each cvar's value after startup, the one the default gives unless a lump set it.
-export const WANT = { r_spriteadjust: "0", gamma: "1.25", developer: "false", crosshair: "2", show_messages: "true" };
+export const WANT = { r_spriteadjust: "0", gamma: "1.25", developer: "false", crosshair: "2", show_messages: "true", fua_snap_cull_dist: "4096", cl_predict_players: "true" };
 
 export const LOG_LINES = [
   "Cannot load DEFCVARS from a wadfile!",
   "Cannot set cvar default for non-config cvar 'developer'",
   "Cannot set cvar default for blacklisted cvar 'in_mouse'",
   "Unknown cvar 'fua_no_such_cvar' in defcvars",
+  "Cannot set cvar default for netcode cvar 'fua_snap_cull_dist'",
+  "Cannot set cvar default for netcode cvar 'cl_predict_players'",
 ];
 
 // [Doruk-Aksoy] Freedoom 2 with both lumps added at its end, written to a file once.

@@ -4,6 +4,7 @@
 #include "features/defcvars/computation/defcvars_compute.h"
 
 #include <cctype>
+#include <cstring>
 #include <string>
 
 namespace zx { namespace defcvars {
@@ -23,6 +24,17 @@ const char *const kBlocklist[] = {
 	"vr_enable_quadbuffered", "m_filter", "gl_debug", "vid_adapter", "sys_statsenabled47",
 	"sys_statsenabled49", "anonstats_statsenabled411", "save_dir", "sys_statsport", "sys_statshost",
 	"anonstats_port", "anonstats_host", "sentstats_hwr_done",
+};
+
+// [Doruk-Aksoy] Snapshot, transport and server settings, by the start of their names.
+const char *const kNetcodePrefixes[] = { "fua_snap", "fua_csnap", "fua_net", "net_", "sv_" };
+
+// [Doruk-Aksoy] The client's network settings that neither a flag nor a prefix marks (cl_main.cpp, cl_pred.cpp, cl_demo.cpp, d_netinfo.cpp); the NetcodeSourcesAreAllRefused test fails when one is missing.
+const char *const kNetcodeNames[] = {
+	"cl_allycolor", "cl_autoready", "cl_backupcommands", "cl_connect_flags", "cl_connectsound", "cl_emulatepacketloss",
+	"cl_enemycolor", "cl_hitscandecalhack", "cl_joinpassword", "cl_keepserversettings", "cl_motdtime", "cl_overrideplayercolors",
+	"cl_password", "cl_predict_players", "cl_showcommands", "cl_showonetickpredictionerrors", "cl_showpacketloss",
+	"cl_showpredictionsuccess", "cl_showspawnnames", "cl_showwarnings", "cl_taunts", "cl_useskulltagmouse", "demo_pure",
 };
 
 } // namespace
@@ -66,10 +78,26 @@ bool ComputeDefcvarsBlocklisted(const std::string &name)
 	return false;
 }
 
-Verdict ComputeDefcvarsVerdict(bool blocklisted, bool exists, bool isProtected, bool archived)
+bool ComputeDefcvarsNetcode(const std::string &name, bool noSetByAcs, bool userInfo, bool serverInfo)
+{
+	if (noSetByAcs || userInfo || serverInfo) return true;
+	const std::string lower = Lower(name);
+	for (const char *prefix : kNetcodePrefixes)
+	{
+		if (lower.compare(0, std::strlen(prefix), prefix) == 0) return true;
+	}
+	for (const char *netcode : kNetcodeNames)
+	{
+		if (lower == netcode) return true;
+	}
+	return false;
+}
+
+Verdict ComputeDefcvarsVerdict(bool blocklisted, bool netcode, bool exists, bool isProtected, bool archived)
 {
 	if (blocklisted || (exists && isProtected)) return Verdict::Blocked;
 	if (!exists) return Verdict::Unknown;
+	if (netcode) return Verdict::Netcode;
 	return archived ? Verdict::Set : Verdict::NotArchived;
 }
 
