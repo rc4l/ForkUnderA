@@ -11,7 +11,8 @@ import { ROCKET, MARK, GUNNER, GUNNER_ED, GUNNER_TID, KIN_POST, KIN_POST_ED, KIN
   APPROACH, SHORT, SPECIES_TICS, THRU_TICS, READ_TICS, LAG, DECORATE, STRINGS, SCRIPTS, CONFIGS,
   snapshotDraws, buildRulesMap, buildRulesPk3, laneOf, pastIn, furthest, rulesFaults, marksIn,
   markFaults, reachText, REUSE_GUNNER, REUSE_GUNNER_ED, REUSE_TID, HOLDER_TID, REUSE_SPOT_TID,
-  REUSE_TICS, REUSE_CVARS, REUSE_HOLDER_X } from "../scenarios/netmissilerules.mjs";
+  REUSE_TICS, REUSE_CVARS, REUSE_HOLDER_X, reuseIds, reuseFaults }
+  from "../scenarios/netmissilerules.mjs";
 
 const section = (from) => {
   const at = DECORATE.indexOf(`Actor ${from}`);
@@ -226,4 +227,22 @@ test("the PASS and FAIL lines give each machine's furthest reach by lane and its
     lanesOf({ thru: 0.25 }), { crash: 1, off: 0 }]]),
   "the server species -5.0, thru -4.3, crash -1.0, reflected -9.0, reused -2.0, marks 0/0; the "
     + "player's client species none, thru 0.3, crash none, reflected none, reused none, marks 1/0");
+});
+
+test("reuseIds reads the gunner's id first and the holder's last on the reused lane", () => {
+  const y = laneY("reused");
+  const gunner = { c: REUSE_GUNNER, x: GUNNER_X, y, netid: 73 };
+  const holder = { c: REUSE_GUNNER, x: REUSE_HOLDER_X, y, netid: 73 };
+  const stray = { c: REUSE_GUNNER, x: REUSE_HOLDER_X, y: laneY("reflected"), netid: 9 };
+  assert.deepEqual(reuseIds([[gunner], [gunner], [holder, stray], [{ ...holder, netid: 74 }]]),
+    { gunner: 73, holder: 74 });
+  assert.deepEqual(reuseIds([[gunner], [holder]]), { gunner: 73, holder: 73 });
+  assert.deepEqual(reuseIds([[stray], []]), { gunner: null, holder: null });
+});
+
+test("the server faults a holder that didn't take its gunner's id", () => {
+  assert.deepEqual(reuseFaults({ gunner: 73, holder: 73 }), []);
+  assert.deepEqual(reuseFaults({ gunner: 73, holder: 74 }),
+    ["the reused lane's holder has id 74, not its gunner's 73, so the reuse went untested"]);
+  assert.match(reuseFaults({ gunner: null, holder: null })[0], /id none, not its gunner's unread/);
 });
