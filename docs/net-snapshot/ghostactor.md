@@ -745,7 +745,10 @@ runs each packet pass and then the full one over the same mirrors, and counts in
 passes` line the mirrors the two drew otherwise, by pose, anchored start and looks (state, sprite,
 frame, alpha), apart from looks that only wait on an unvisited mirror whose clock the full round
 moved, which only `fua_csnap_packetanim` allows; the first counts should read 0. A mirror only one
-of the two rounds has counts in all three.
+of the two rounds has counts in all three. The line tells the window's first such mirror after its
+id (`ComputePassCheckText`): its class, the parts that differed or that one round alone had it,
+whether the packet pass visited it and why (touched, drifting, remade), its tier as the pass left
+it, and whether the full round set it a record.
 
 ## The missile probe
 

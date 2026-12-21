@@ -864,6 +864,27 @@ TEST(SnapshotAnim, AnAnimationAdvancesWithinATicOnlyForSomethingNewOrUnderTheSet
 	EXPECT_TRUE(ComputeAnimDue(true, false, false, true)) << "fua_csnap_packetanim";
 }
 
+// [Kaori-Chani] The passcheck's first mirror names each part, each reason, its tier and its record.
+TEST(SnapshotAnim, APassChecksFirstMirrorNamesItsPartsVisitTierAndRecord)
+{
+	char text[160];
+	ComputePassCheckText(SNAP_CHECK_STATE | SNAP_CHECK_FRAME, -1, 2, true, text, sizeof(text));
+	EXPECT_STREQ("state frame differing; not visited; far, a record set in the full round", text);
+	ComputePassCheckText(SNAP_CHECK_POSE | SNAP_CHECK_ANCHOR | SNAP_CHECK_SPRITE | SNAP_CHECK_ALPHA,
+		SNAP_VISIT_TOUCHED | SNAP_VISIT_DRIFTING | SNAP_VISIT_REMADE, 0, false, text, sizeof(text));
+	EXPECT_STREQ("pose anchor sprite alpha differing; visited touched drifting remade; near, no"
+		" record set", text);
+	ComputePassCheckText(SNAP_CHECK_LOOKS | SNAP_CHECK_ONEROUND, -1, -1, false, text,
+		sizeof(text));
+	EXPECT_STREQ("in one round only; not visited; no tier, no record set", text);
+	ComputePassCheckText(SNAP_CHECK_ALPHA, SNAP_VISIT_DRIFTING, 3, false, text, sizeof(text));
+	EXPECT_STREQ("alpha differing; visited drifting; no tier, no record set", text);
+	ComputePassCheckText(SNAP_CHECK_STATE, SNAP_VISIT_REMADE, 1, false, text, sizeof(text));
+	EXPECT_STREQ("state differing; visited remade; mid, no record set", text);
+	ComputePassCheckText(SNAP_CHECK_ONEROUND, -1, 0, false, text, 8);
+	EXPECT_STREQ("in one ", text) << "a text cut at its size";
+}
+
 // [Kaori-Chani] At four frames a tic an odd FAR mirror is advanced on its own tics' frames alone,
 // half of them, as before c26b, and owes every tic.
 TEST(SnapshotAnim, AtHighRatesAFarMirrorSkipsItsWholeOffTic)

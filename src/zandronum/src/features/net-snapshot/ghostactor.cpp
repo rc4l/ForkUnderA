@@ -656,6 +656,8 @@ static TArray<unsigned int> g_visitIds;
 static TArray<unsigned int> g_passMade;
 static unsigned int g_visitRound = 0;
 static unsigned int g_visitPass[SNAP_MAXID];
+// [Kaori-Chani] Why the round listed each id (SNAP_VISIT_*), for the passcheck's first mirror.
+static BYTE g_visitWhy[SNAP_MAXID];
 // [Kaori-Chani] The full-run stamp, the tic's end and the camera the last run took, which a packet
 // pass needs unchanged.
 static unsigned int g_passFullStamp = 0, g_passTickEnd = 0;
@@ -668,6 +670,16 @@ static unsigned long long g_passVisited = 0, g_passMirrors = 0;
 // part, those whose looks only wait for their next visit's catch-up, and the first that differed.
 static unsigned int g_checkRuns = 0, g_checkDiffs = 0, g_checkPose = 0, g_checkAnchor = 0;
 static unsigned int g_checkLooks = 0, g_checkWaits = 0, g_checkFirstId = 0;
+// [Kaori-Chani] The first's class, its parts (SNAP_CHECK_*), its visit (-1 for none), its tier,
+// and whether the full round set it a record.
+struct GhostCheckFirst
+{
+	const PClass *	type;
+	unsigned int	parts;
+	int				why, tier;
+	bool			bRecord;
+};
+static GhostCheckFirst g_checkFirst;
 // [Kaori-Chani] The window's visits whose animation waited for the tic, for the same line.
 static unsigned int g_animHeldWin = 0;
 // [Kaori-Chani] The window's traced mirrors, full sweeps and the records that reused stops instead.
@@ -6431,12 +6443,19 @@ static void ghost_CompactDrift()
 		g_drift[g_driftIds[k]] = 1;
 }
 
-// [Kaori-Chani] Lists a present id for this packet pass, once, as the full pass visits only those.
-static void ghost_AddVisit(unsigned int id)
+// [Kaori-Chani] Lists a present id for this packet pass, once, as the full pass visits only those,
+// with each reason it was listed for.
+static void ghost_AddVisit(unsigned int id, BYTE why)
 {
-	if ((id >= SNAP_MAXID) || (g_visitPass[id] == g_visitRound) || (GhostPresent(id) == false))
+	if ((id >= SNAP_MAXID) || (GhostPresent(id) == false))
 		return;
+	if (g_visitPass[id] == g_visitRound)
+	{
+		g_visitWhy[id] |= why;
+		return;
+	}
 	g_visitPass[id] = g_visitRound;
+	g_visitWhy[id] = why;
 	g_visitIds.Push(id);
 }
 
@@ -6448,11 +6467,11 @@ static unsigned int ghost_BuildVisits()
 	unsigned int n = 0;
 	const unsigned int * const pTouched = PassTouchedIds(n);
 	for (unsigned int k = 0; k < n; ++k)
-		ghost_AddVisit(pTouched[k]);
+		ghost_AddVisit(pTouched[k], SNAP_VISIT_TOUCHED);
 	for (unsigned int k = 0; k < g_driftIds.Size(); ++k)
-		ghost_AddVisit(g_driftIds[k]);
+		ghost_AddVisit(g_driftIds[k], SNAP_VISIT_DRIFTING);
 	for (unsigned int k = 0; k < g_passMade.Size(); ++k)
-		ghost_AddVisit(g_passMade[k]);
+		ghost_AddVisit(g_passMade[k], SNAP_VISIT_REMADE);
 	return g_visitIds.Size();
 }
 
@@ -6462,8 +6481,9 @@ struct GhostCheckPose
 {
 	fixed_t		x, y, z, px, py, pz, alpha;
 	FState *	state;
-	WORD		sprite, animTic;
-	BYTE		frame;
+	const PClass * type;
+	WORD		sprite, animTic, synced;
+	BYTE		frame, tier;
 	bool		bTaken;
 };
 static GhostCheckPose * g_checkSnap = NULL;
@@ -6492,33 +6512,47 @@ static void ghost_CheckTake()
 		c.sprite = (WORD)p->sprite;
 		c.frame = (BYTE)p->frame;
 		c.animTic = g_hot[id].animTic;
+		c.type = p->GetClass();
+		c.synced = (g_mirrorSyncedState != NULL) ? g_mirrorSyncedState[id] : 0;
+		c.tier = g_hot[id].tier;
 		c.bTaken = true;
 		g_checkIds.Push(id);
 	}
 }
 
-// [Kaori-Chani] One mirror drawn otherwise counted by its parts, the first noted.
-static void ghost_CheckDiffer(unsigned int id, bool bPose, bool bAnchor, bool bLooks)
+// [Kaori-Chani] One mirror drawn otherwise counted by its parts (SNAP_CHECK_*), the first noted
+// with its class, its visit, its tier and whether the full round set it a record.
+static void ghost_CheckDiffer(unsigned int id, unsigned int parts, const PClass * pType, int tier,
+	bool bRecord)
 {
 	++g_checkDiffs;
-	g_checkPose += bPose ? 1u : 0u;
-	g_checkAnchor += bAnchor ? 1u : 0u;
-	g_checkLooks += bLooks ? 1u : 0u;
-	if (g_checkFirstId == 0)
-		g_checkFirstId = id;
+	g_checkPose += ((parts & SNAP_CHECK_POSE) != 0) ? 1u : 0u;
+	g_checkAnchor += ((parts & SNAP_CHECK_ANCHOR) != 0) ? 1u : 0u;
+	g_checkLooks += ((parts & SNAP_CHECK_LOOKS) != 0) ? 1u : 0u;
+	if (g_checkFirstId != 0)
+		return;
+	g_checkFirstId = id;
+	g_checkFirst.type = pType;
+	g_checkFirst.parts = parts;
+	g_checkFirst.why = (g_visitPass[id] == g_visitRound) ? (int)g_visitWhy[id] : -1;
+	g_checkFirst.tier = tier;
+	g_checkFirst.bRecord = bRecord;
 }
 
 // [Kaori-Chani] The full round against the pass: one only either has, or drawn otherwise, differs,
 // unless only the looks differ on an unvisited mirror whose clock the full round moved.
 static void ghost_CheckCompare()
 {
+	// [Kaori-Chani] A mirror only one round has counts in every part.
+	const unsigned int oneRound = SNAP_CHECK_POSE | SNAP_CHECK_ANCHOR | SNAP_CHECK_LOOKS
+		| SNAP_CHECK_ONEROUND;
 	++g_checkRuns;
 	for (unsigned int k = 0; k < g_mirrorIds.Size(); ++k)
 	{
 		const unsigned int id = g_mirrorIds[k];
 		const AActor * const p = g_mirror[id];
 		if ((p != NULL) && (g_checkSnap[id].bTaken == false))
-			ghost_CheckDiffer(id, true, true, true);
+			ghost_CheckDiffer(id, oneRound, p->GetClass(), g_hot[id].tier, false);
 	}
 	for (unsigned int k = 0; k < g_checkIds.Size(); ++k)
 	{
@@ -6528,20 +6562,25 @@ static void ghost_CheckCompare()
 		const AActor * const p = g_mirror[id];
 		if (p == NULL)
 		{
-			ghost_CheckDiffer(id, true, true, true);
+			ghost_CheckDiffer(id, oneRound, c.type, c.tier, false);
 			continue;
 		}
 		const bool bPose = (p->x != c.x) || (p->y != c.y) || (p->z != c.z);
 		const bool bAnchor = (p->PrevX != c.px) || (p->PrevY != c.py) || (p->PrevZ != c.pz);
-		const bool bLooks = (p->state != c.state) || ((WORD)p->sprite != c.sprite)
-			|| ((BYTE)p->frame != c.frame) || (p->alpha != c.alpha);
-		if ((bPose || bAnchor || bLooks) == false)
+		const unsigned int parts = (bPose ? SNAP_CHECK_POSE : 0u)
+			| (bAnchor ? SNAP_CHECK_ANCHOR : 0u)
+			| ((p->state != c.state) ? SNAP_CHECK_STATE : 0u)
+			| (((WORD)p->sprite != c.sprite) ? SNAP_CHECK_SPRITE : 0u)
+			| (((BYTE)p->frame != c.frame) ? SNAP_CHECK_FRAME : 0u)
+			| ((p->alpha != c.alpha) ? SNAP_CHECK_ALPHA : 0u);
+		if (parts == 0)
 			continue;
 		if ((bPose == false) && (bAnchor == false) && (g_visitPass[id] != g_visitRound)
 			&& (g_hot[id].animTic != c.animTic))
 			++g_checkWaits;
 		else
-			ghost_CheckDiffer(id, bPose, bAnchor, bLooks);
+			ghost_CheckDiffer(id, parts, c.type, c.tier,
+				(g_mirrorSyncedState != NULL) && (g_mirrorSyncedState[id] != c.synced));
 	}
 }
 
@@ -8495,14 +8534,24 @@ static void ghost_Report()
 		g_heldKept = g_heldChecks = g_heldDiffs = 0;
 		if (g_passRuns != 0)
 		{
+			// [Kaori-Chani] The first mirror drawn otherwise, told after its id.
+			FString first;
+			if (g_checkFirstId != 0)
+			{
+				char text[192];
+				ComputePassCheckText(g_checkFirst.parts, g_checkFirst.why, g_checkFirst.tier,
+					g_checkFirst.bRecord, text, sizeof(text));
+				first.Format(" (%s: %s)", (g_checkFirst.type != NULL)
+					? g_checkFirst.type->TypeName.GetChars() : "no class", text);
+			}
 			ghost_Print("[snap] packet passes: %u of %u runs, %.1f visited of %.1f mirrors a pass,"
 				" %u animations waiting for the tic"
 				" | passcheck %u passes: %u mirrors drawn otherwise (%u pose, %u anchor, %u looks),"
-				" %u looks waiting for their next visit, the first id %u\n", g_passPartial,
+				" %u looks waiting for their next visit, the first id %u%s\n", g_passPartial,
 				g_passRuns, (g_passPartial > 0) ? (double)g_passVisited / (double)g_passPartial
 				: 0.0, (g_passPartial > 0) ? (double)g_passMirrors / (double)g_passPartial : 0.0,
 				g_animHeldWin, g_checkRuns, g_checkDiffs, g_checkPose, g_checkAnchor, g_checkLooks,
-				g_checkWaits, g_checkFirstId);
+				g_checkWaits, g_checkFirstId, first.GetChars());
 		}
 		g_passRuns = g_passPartial = g_animHeldWin = 0;
 		g_passVisited = g_passMirrors = 0;

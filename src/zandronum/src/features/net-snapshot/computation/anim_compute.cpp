@@ -9,6 +9,7 @@
 //
 //-----------------------------------------------------------------------------
 
+#include <stdio.h>
 #include "features/net-snapshot/computation/anim_compute.h"
 
 using namespace zx::netsnapshot;
@@ -218,6 +219,45 @@ bool zx::netsnapshot::ComputeGhostPartial(bool bSameTic, bool bFullDue, bool bFu
 bool zx::netsnapshot::ComputeAnimDue(bool bSameTic, bool bRecord, bool bCreated, bool bEveryRun)
 {
 	return (bSameTic == false) || bRecord || bCreated || bEveryRun;
+}
+
+void zx::netsnapshot::ComputePassCheckText(unsigned int parts, int why, int tier, bool bRecord,
+	char * out, unsigned int size)
+{
+	static const char * const kParts[] = { "pose", "anchor", "state", "sprite", "frame", "alpha" };
+	static const char * const kWhy[] = { "touched", "drifting", "remade" };
+	static const char * const kTiers[] = { "near", "mid", "far" };
+	unsigned int n = 0;
+	// [Kaori-Chani] Each piece after the last, until the text fills.
+	auto put = [&](const char * pText)
+	{
+		if (n < size)
+			n += (unsigned int)snprintf(out + n, size - n, "%s", pText);
+	};
+	if ((parts & SNAP_CHECK_ONEROUND) != 0)
+		put("in one round only");
+	else
+	{
+		for (unsigned int b = 0; b < 6; ++b)
+		{
+			if ((parts & (1u << b)) == 0)
+				continue;
+			put((n > 0) ? " " : "");
+			put(kParts[b]);
+		}
+		put(" differing");
+	}
+	put((why < 0) ? "; not visited" : "; visited");
+	for (unsigned int b = 0; (why >= 0) && (b < 3); ++b)
+	{
+		if (((unsigned int)why & (1u << b)) == 0)
+			continue;
+		put(" ");
+		put(kWhy[b]);
+	}
+	put("; ");
+	put(((tier >= 0) && (tier < 3)) ? kTiers[tier] : "no tier");
+	put(bRecord ? ", a record set in the full round" : ", no record set");
 }
 
 int zx::netsnapshot::ComputeMirrorClock(int clock, int ticsSince, int newestTic)
