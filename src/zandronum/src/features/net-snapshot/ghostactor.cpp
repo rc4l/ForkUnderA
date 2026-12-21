@@ -643,6 +643,9 @@ static GhostWallTrace * g_wallTrace = NULL;
 static unsigned int g_wallTraces = 0, g_wallClamped = 0, g_ceilClamped = 0;
 // [Kaori-Chani] The actors this run's scans found in their boxes, and those their paths met.
 static unsigned int g_thingsSeen = 0, g_thingsMet = 0;
+// [Kaori-Chani] The window's held mirrors whose frame kept the tic's end sample, those of them
+// fua_csnap_heldcheck checked, and those it found drawn elsewhere.
+static unsigned int g_heldKept = 0, g_heldChecks = 0, g_heldDiffs = 0;
 // [Kaori-Chani] The window's traced mirrors, full sweeps and the records that reused stops instead.
 static unsigned int g_wallTraced = 0, g_wallSweeps = 0, g_wallReuses = 0;
 // [Kaori-Chani] The tics a clean sweep's stops may be reused for, the sweep looking one further.
@@ -4208,6 +4211,26 @@ static void ghost_FoldCopy(SnapSmooth & copy, unsigned int id, const SnapGhostPo
 		outX, outY, outZ);
 }
 
+// [Kaori-Chani] fua_csnap_heldcheck: the frame's fold from a second sample, as before, and the
+// tic's end folded on from each chain; true where the mirror would be drawn elsewhere.
+static bool ghost_HeldDiffers(const SnapSmooth & carried, const SnapSmooth & kept,
+	unsigned int id, const SnapGhostPose & pose, unsigned int renderMS, unsigned int tickEndMS,
+	const fixed_t here[3])
+{
+	SnapSmooth chain = carried;
+	SnapGhostPose atFrame;
+	fixed_t was[3] = { pose.x, pose.y, pose.z };
+	const bool bSampled = SampleGhostQuiet(id, renderMS, atFrame);
+	if (bSampled)
+		ghost_FoldCopy(chain, id, atFrame, renderMS, was[0], was[1], was[2]);
+	SnapSmooth endWas = chain, endNow = kept;
+	fixed_t a[3] = { pose.x, pose.y, pose.z }, b[3] = { pose.x, pose.y, pose.z };
+	ghost_FoldCopy(endWas, id, pose, tickEndMS, a[0], a[1], a[2]);
+	ghost_FoldCopy(endNow, id, pose, tickEndMS, b[0], b[1], b[2]);
+	return (bSampled == false) || (was[0] != here[0]) || (was[1] != here[1])
+		|| (was[2] != here[2]) || (a[0] != b[0]) || (a[1] != b[1]) || (a[2] != b[2]);
+}
+
 // [Kaori-Chani] A mirror's health is the class base plus the wire's difference, 0 wherever the
 // server sends SetThingHealth instead, so there it keeps its base; a player's mirror is left alone.
 static void ghost_TakeHealth(unsigned int id, const SnapGhostPose& pose)
@@ -5489,6 +5512,9 @@ CVAR(Bool, fua_csnap_noskip, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
 // [Kaori-Chani] How far in units, 0 to 8, a record may stray from the path last swept and reuse
 // its stops; 0 sweeps every record in full.
 CVAR(Int, fua_csnap_wallreuse, 1, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
+// [Kaori-Chani] A held mirror's frame folded from a second sample as well, counting the mirrors
+// whose two folds draw them elsewhere, which should be none.
+CVAR(Bool, fua_csnap_heldcheck, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
 static unsigned int g_ghostNearMax = 0;
 static unsigned int g_ghostReportMS = 0;	// [Kaori-Chani] NowMS's width, so it wraps with it
 
@@ -6555,7 +6581,8 @@ void zx::netsnapshot::GhostFrame()
 		segs.Mark(kSegFarCheck);
 
 		SnapGhostPose pose;
-		if (SampleGhost(id, tickEndMS, pose) == false)
+		int sampleExit = SNAP_SAMPLE_ABSENT;
+		if (SampleGhost(id, tickEndMS, pose, &sampleExit) == false)
 			continue;
 
 		// An excluded player gets no mirror, which would double it.
@@ -6913,7 +6940,21 @@ void zx::netsnapshot::GhostFrame()
 			const SnapSmooth & carried = g_smooth[id];
 			SnapSmooth chain = carried;
 			SnapGhostPose atFrame;
-			if (SampleGhostQuiet(id, renderMS, atFrame))
+			// [Kaori-Chani] A held exit's pose is the same at the frame's moment, so it folds there
+			// without a second sample (ComputeHeldSampleKeeps).
+			if (ComputeHeldSampleKeeps(sampleExit, renderMS, GhostEnterMS(id)))
+			{
+				ghost_FoldCopy(chain, id, pose, renderMS, hereNow[0], hereNow[1], hereNow[2]);
+				bHere = true;
+				++g_heldKept;
+				if (fua_csnap_heldcheck)
+				{
+					++g_heldChecks;
+					if (ghost_HeldDiffers(carried, chain, id, pose, renderMS, tickEndMS, hereNow))
+						++g_heldDiffs;
+				}
+			}
+			else if (SampleGhostQuiet(id, renderMS, atFrame))
 			{
 				ghost_FoldCopy(chain, id, atFrame, renderMS,
 					hereNow[0], hereNow[1], hereNow[2]);
@@ -8162,6 +8203,12 @@ static void ghost_Report()
 			g_wallClamped = g_wallTraces = g_ceilClamped = 0;
 		}
 		g_wallTraced = g_wallSweeps = g_wallReuses = 0;
+		if ((g_heldKept | g_heldChecks) != 0)
+		{
+			ghost_Print("[snap] held frames: %u folded from the tic's end sample | heldcheck %u"
+				" checked, %u drawn elsewhere\n", g_heldKept, g_heldChecks, g_heldDiffs);
+		}
+		g_heldKept = g_heldChecks = g_heldDiffs = 0;
 		// [Kaori-Chani] A window's reads and walks start from none whether it printed or not.
 		g_planeReads.reads = g_planeReads.frames = g_planeReads.worst = 0;
 		g_planeRewalks = g_planeScanTics = 0;

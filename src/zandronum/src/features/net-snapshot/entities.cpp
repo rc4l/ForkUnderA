@@ -3082,11 +3082,17 @@ bool zx::netsnapshot::GhostNewestPos(unsigned int id, fixed_t& x, int& posTic)
 	return true;
 }
 
+unsigned int zx::netsnapshot::GhostEnterMS(unsigned int id)
+{
+	return ((g_ghosts != NULL) && (id < SNAP_MAXID)) ? g_ghosts[id].enterMS : 0;
+}
+
 // Samples, then measures how far the rendered position moved since last frame.
-bool zx::netsnapshot::SampleGhost(unsigned int id, unsigned int renderMS, SnapGhostPose& out)
+bool zx::netsnapshot::SampleGhost(unsigned int id, unsigned int renderMS, SnapGhostPose& out,
+	int* pExit)
 {
 	g_lastBranch = "?";
-	const bool ok = clent_SampleInner(id, renderMS, out);
+	const bool ok = clent_SampleInner(id, renderMS, out, pExit);
 	if ((ok == false) || (id >= SNAP_MAXID))
 		return ok;
 

@@ -205,7 +205,12 @@ rather than the previous frame's:
     later covers its own window.
 
 `GhostFoldApplied` is the fold on the packet clock, called once for each payload applied: the state
-it leaves is what the frame's own folds are taken from.
+it leaves is what the frame's own folds are taken from. A held exit's pose is the same at any moment
+once its ghost has entered (`ComputeHeldSampleKeeps`), so its fold at the frame's moment reuses the
+tic's end sample instead of sampling again, and the clock line's age counts no longer include those
+second samples. `fua_csnap_heldcheck` (dev mode, off) samples again anyway and counts the mirrors
+whose two folds, at the frame's moment or on to the tic's end, would draw them elsewhere, in the
+`[snap] held frames` line; it should read 0.
 
 ## Appearance and local animation
 
@@ -1099,8 +1104,9 @@ its tic, as stock), `fua_csnap_recmirror` (record one drawn-state change in N to
 mirror whose ghost leaves, held or not, and each one dropped, with its newest record and how a hold
 ended), `fua_csnap_noskip` (off; every pass with nothing new run in full), `fua_csnap_wallreuse`
 (1 unit, up to 8, that a record may stray from the path last swept and reuse its stops; 0 sweeps
-every record in full). Of these only `fua_csnap_recmirror`, `fua_csnap_loopcensus`,
-`fua_csnap_missileprobe`, `fua_csnap_leavelog`, `fua_csnap_noskip` and `fua_csnap_wallreuse` are
+every record in full), `fua_csnap_heldcheck` (off; held frames checked against a second sample).
+Of these only `fua_csnap_recmirror`, `fua_csnap_loopcensus`, `fua_csnap_missileprobe`,
+`fua_csnap_leavelog`, `fua_csnap_noskip`, `fua_csnap_wallreuse` and `fua_csnap_heldcheck` are
 dev-mode tools; the rest set how the game looks, which is a player's choice
 on any server. Stock's `nomonsterinterpolation` draws a walking
 monster's steps as they land, and `cl_capfps` draws every actor at its tic's end; the recorder logs
@@ -1283,7 +1289,8 @@ The ten units are GoogleTest files under the 100% line gate:
 `fua_csnap_analyze` reproduces the sampler and smoothing against a recording, without mirrors
 ([csnap_replay.md](csnap_replay.md)); live, the `[snap] ghostframe`, `[snap] localanim`, `[snap]
 mirror spawns`, `[snap] cosmetic events`, `[snap] point sounds`, `[snap] extrap clamps`, `[snap]
-properties`, `[snap] smoothing`, `[snap] smoothing by kind` and `[snap] shots` lines report what the
+held frames`, `[snap] properties`, `[snap] smoothing`, `[snap] smoothing by kind` and `[snap] shots`
+lines report what the
 mirrors did,
 and `fua_csnap_ghostinfo` separates a ghost the server is not updating from one this client is not
 drawing.

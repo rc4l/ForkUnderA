@@ -295,7 +295,8 @@ unsigned int ApplyDelta(const BYTE* pData, unsigned int size,
 
 // Samples a ghost's pose at renderMS, on ApplyDelta's wallMS clock, false if
 // the id is not present.
-bool SampleGhost(unsigned int id, unsigned int renderMS, SnapGhostPose& out);
+// [Kaori-Chani] With pExit, the exit it took (SNAP_SAMPLE_*).
+bool SampleGhost(unsigned int id, unsigned int renderMS, SnapGhostPose& out, int* pExit = NULL);
 
 // [Kaori-Chani] The same sample, without the measuring SampleGhost does: the rendered
 // jump and the record span belong to the one pose a mirror is set to.
@@ -307,6 +308,9 @@ bool SampleGhostLeft(unsigned int id, unsigned int atMS, SnapGhostPose& out);
 
 // [Kaori-Chani] A ghost's newest record's x and position tic, false for none (fua_csnap_leavelog).
 bool GhostNewestPos(unsigned int id, fixed_t& x, int& posTic);
+
+// [Kaori-Chani] When a ghost's first sample arrived, before which no sample draws it.
+unsigned int GhostEnterMS(unsigned int id);
 
 // The exit the last SampleGhost call took (ahead, extrap, extrapvel,
 // heldnew, heldmove, held), or "?" when it drew nothing, for diagnostics.

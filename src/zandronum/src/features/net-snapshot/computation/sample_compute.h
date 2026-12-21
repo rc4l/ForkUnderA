@@ -199,6 +199,9 @@ bool ComputeSteadyRate(const SnapSampleGhost& g, double& vx, double& vy);
 // [Kaori-Chani] Whether an exit draws a ghost past its newest record, which a left one's held
 // mirror is not: ballistic, along a wire velocity, or carried.
 bool ComputeSampleRunsPast(int exit);
+// [Kaori-Chani] Whether a held exit's pose serves atMS too, as it is the same at any moment once
+// its ghost has entered, so a second sample there can be skipped.
+bool ComputeHeldSampleKeeps(int exit, unsigned int atMS, unsigned int enterMS);
 
 int ComputeAheadPose(const SnapSampleGhost& g, const SnapClockModel& clock,
 	unsigned int renderMS, SnapGhostPose& out);

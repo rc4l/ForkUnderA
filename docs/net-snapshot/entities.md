@@ -292,6 +292,9 @@ Sampling and the clock:
 - `SampleGhostLeft`: the quiet sample of a ghost that left, at its newest record where the exit
   would run past it (`ComputeSampleRunsPast`), which a held leave's mirror is posed by.
 - `GhostNewestPos`: a ghost's newest record's x and position tic, which `fua_csnap_leavelog` prints.
+- `GhostEnterMS`: when a ghost's first sample arrived, before which no sample draws it; with the
+  exit `SampleGhost` can return, a mirror's frame decides whether its held pose serves that moment
+  too (`ComputeHeldSampleKeeps`).
 - `SetViewPoint`, `SetLocalPlayerId`: the camera for the missile census, and the local pawn's NetID,
   which splits the populations.
 - `ClockReset`, `ClockSample`, `ClockReady`, `ClockMsPerTic`, `ClockTicAt`, and `ClockFitTicAt`,
@@ -447,10 +450,10 @@ The computation units are GoogleTest files under the 100% line gate:
 - `computation/clock_compute_test.cpp`: the clock date, the model's convergence through noise,
   recovery from a step, the ready and trusted counts, and every reset, rejection and re-seed.
 - `computation/sample_compute_test.cpp`: dated ahead (the fraction, the curve, the jump test and the
-  tic buckets), held (ages, tics, the gap and the dating stamped on every sample, and the held
-  exits), extrapvel (an unproven missile's cap and rounding cell, and a body held), ballistic (the
-  missile cap and the gravity law) and ahead (between two records, a jump, nothing dated before
-  now).
+  tic buckets), held (ages, tics, the gap and the dating stamped on every sample, the held exits,
+  and only a held one serving another moment from its enter), extrapvel (an unproven missile's cap
+  and rounding cell, and a body held), ballistic (the missile cap and the gravity law) and ahead
+  (between two records, a jump, nothing dated before now).
 - `computation/join_compute_test.cpp`: the map stamp (the joined map, behind and ahead, the wrap and
   the halves' edges) and the map extent (whole units, fractions either side of 0, the `fixed_t`
   limits, and only widening).
