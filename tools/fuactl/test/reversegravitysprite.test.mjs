@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PAWNS, buildSpritePk3, judgeSprites } from "../scenarios/reversegravitysprite.mjs";
-import { readPk3 } from "../src/udmf.mjs";
+import { fileText, readPk3 } from "../src/udmf.mjs";
 import { image } from "./quarterimage.mjs";
 
 // [MGOOOOOO] Each pawn's box in a 1280x720 frame as the fixed build draws it: the floor ones across the middle, the hung ones from the ceiling's row (223), the kept ones lower.
@@ -12,7 +12,7 @@ const READS = PAWNS.map((p) => p.reads);
 
 test("the pk3 holds a pawn class per pawn, with its flags, and the voxel", () => {
   const files = readPk3(buildSpritePk3());
-  const decorate = Buffer.from(files.find((f) => f.name === "decorate.txt").data).toString();
+  const decorate = fileText(files, "decorate.txt");
   for (const p of PAWNS) {
     const block = decorate.slice(decorate.indexOf(`actor ${p.cls} : PlayerPawn`)).split("\n}")[0];
     assert.ok(block.length > 0, p.cls);

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ROOM, LEDGE, START, COLOURS, OLD_LIMITS, PLAYER_HEIGHT, LOOK, across, buildRoom, buildViewPk3, judgeControls } from "../scenarios/reversegravityview.mjs";
-import { readPk3 } from "../src/udmf.mjs";
+import { fileText, readPk3 } from "../src/udmf.mjs";
 
 test("the turned room swaps floor and ceiling, hangs the ledge across the line and starts the player there", () => {
   const up = buildRoom(false);
@@ -27,7 +27,7 @@ test("the turned room's north wall wears the upright room's south wall", () => {
 test("the pk3 holds both maps, the flip and a flat texture of each colour", () => {
   const files = readPk3(buildViewPk3());
   for (const map of ["MAP01", "MAP02"]) assert.ok(files.some((f) => f.name === `maps/${map}.wad`), map);
-  assert.ok(Buffer.from(files.find((f) => f.name === "decorate.txt").data).toString().includes('A_ChangeFlag("REVERSEGRAVITY", true)'));
+  assert.ok(fileText(files, "decorate.txt").includes('A_ChangeFlag("REVERSEGRAVITY", true)'));
   for (const name of Object.keys(COLOURS)) assert.ok(files.some((f) => f.name === `textures/${name}.png`), name);
 });
 

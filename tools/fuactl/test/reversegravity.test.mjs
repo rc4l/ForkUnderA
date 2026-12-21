@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MAPS, SEGMENTS, SEGMENTS2, BRIDGE, ROOM, SECRETS_MARK, MIRROR, TOLERANCE, PLANE_SLACK_MAX, STEP_SOUND, mirrorSegment, segmentSector, slabControl, buildCourse, roomScripts, buildReverseGravityPk3, mirrorRow, firstMismatch, courseGaps, course2Gaps, foundSecrets } from "../scenarios/reversegravity.mjs";
-import { readPk3, readWad } from "../src/udmf.mjs";
+import { fileText, readPk3, readWad } from "../src/udmf.mjs";
 import { SPECIAL, THING } from "../src/doomnums.mjs";
 
 // [MGOOOOOO] A row the trace reads, upright at z on a floor at floorz.
@@ -33,7 +33,7 @@ test("the pk3 holds both maps, the flip items and the ice terrain", () => {
   const files = readPk3(buildReverseGravityPk3());
   const names = files.map((f) => f.name);
   for (const want of ["maps/MAP01.wad", "maps/MAP02.wad", "decorate.txt", "terrain.txt", "mapinfo.txt", "sndinfo.txt", "sounds/dszxrg.lmp"]) assert.ok(names.includes(want), want);
-  const text = (n) => Buffer.from(files.find((f) => f.name === n).data).toString();
+  const text = (n) => fileText(files, n);
   assert.match(text("decorate.txt"), /A_ChangeFlag\("REVERSEGRAVITY", true\)/);
   assert.match(text("decorate.txt"), /A_ChangeFlag\("REVERSEGRAVITY", false\)/);
   assert.match(text("terrain.txt"), /floor FLAT19 ZXIce/);
@@ -139,7 +139,7 @@ test("the pk3 holds the second course's maps, MAP04 with its scripts, and the br
   const lumps = (n) => readWad(files.find((f) => f.name === n).data).map((l) => l.name);
   assert.ok(lumps("maps/MAP04.wad").includes("BEHAVIOR"));
   assert.ok(!lumps("maps/MAP02.wad").includes("BEHAVIOR"));
-  const decorate = Buffer.from(files.find((f) => f.name === "decorate.txt").data).toString();
+  const decorate = fileText(files, "decorate.txt");
   assert.match(decorate, new RegExp(`ZXBridge ${BRIDGE.ednum}[\\s\\S]*Height ${BRIDGE.height}[\\s\\S]*\\+SOLID`));
   assert.match(decorate, new RegExp(`ZXBridgeHung : ZXBridge ${BRIDGE.hungEdnum}\\s*\\{\\s*\\+SPAWNCEILING`));
 });

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ROOM, LEDGE, WATCHER, EXPECT, buildRoom, buildShotsPk3, sightScript, seen, SIGHT_MARK, mirrored, judgeShots } from "../scenarios/reversegravityshots.mjs";
 import { MIRROR } from "../scenarios/reversegravity.mjs";
-import { readPk3 } from "../src/udmf.mjs";
+import { fileText, readPk3 } from "../src/udmf.mjs";
 
 test("the upright room has a raised ledge and a standing watcher; its mirror hangs both from the ceiling", () => {
   const up = buildRoom(false);
@@ -16,7 +16,7 @@ test("the upright room has a raised ledge and a standing watcher; its mirror han
 test("the pk3 holds both maps with the sight script and a kit spawning every class judged", () => {
   const files = readPk3(buildShotsPk3());
   for (const map of ["MAP01", "MAP02"]) assert.ok(files.some((f) => f.name === `maps/${map}.wad`), map);
-  const decorate = Buffer.from(files.find((f) => f.name === "decorate.txt").data).toString();
+  const decorate = fileText(files, "decorate.txt");
   const kit = decorate.slice(decorate.indexOf("Actor ZXFireKit"));
   for (const cls of Object.keys(EXPECT)) assert.ok(kit.includes(`"${cls}"`), cls);
   assert.ok(Buffer.from(sightScript()).includes(Buffer.from(SIGHT_MARK)));
