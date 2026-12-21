@@ -36,6 +36,9 @@ void Fua_SyncBackendWindowToParent(void *) {}
 // [rc4l] The browser delivers the canvas's events to SDL, which the engine already pumps.
 void Fua_PumpBackendWindow(void *) {}
 
+// [Doruk-Aksoy] The browser cannot be told the page is busy without returning to it.
+void Fua_KeepWindowResponsive() {}
+
 // [rc4l] The canvas's drawing buffer, which SDL keeps at the page's layout of it; the WebGPU swapchain does not follow it on its own.
 bool Fua_BackendSurfaceSize(void *, int &w, int &h)
 {

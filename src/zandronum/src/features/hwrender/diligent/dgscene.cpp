@@ -1416,6 +1416,7 @@ void DrawSceneOnce(bool present, bool pump)
 			madeWithMips = MaterialsWithMips();
 			FlushTextureCache();
 		}
+		UpdateSpriteCropping();
 	}
 
 	CollectGpuPasses();

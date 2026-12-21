@@ -51,6 +51,12 @@
 #include "m_fixed.h"
 #include "textures/textures.h"
 #include "r_data/colormaps.h"
+#include "c_dispatch.h"
+#include "c_cvars.h"
+#include "features/materials/computation/compositetwin_compute.h"   // [Doruk-Aksoy] ComputeCompositeTwins
+#include <cstddef>
+#include <cstdint>
+#include <vector>
 
 // On the Alpha, accessing the shorts directly if they aren't aligned on a
 // 4-byte boundary causes unaligned access warnings. Why it does this at
@@ -163,9 +169,15 @@ public:
 	virtual void SetFrontSkyLayer ();
 
 	int CopyTrueColorPixels(FBitmap *bmp, int x, int y, int rotate, FCopyInfo *inf = NULL);
+	// [Doruk-Aksoy] Its untranslated parts' pictures, which its copy reads, so a composite's PNGs are decoded on the pool once each.
+	void AheadPictures(std::vector<FTexture *> &out);
+	// [Doruk-Aksoy] True when every part its copy draws is untranslated and decoded ahead, so the copy reads no file.
+	bool DecodedAhead() const;
 	int GetSourceLump() { return DefinitionLump; }
 	FTexture *GetRedirect(bool wantwarped);
 	FTexture *GetRawTexture();
+	FTexture *GetPixelSource() { return bRedirect ? Parts->Texture : PixelTwin != NULL ? PixelTwin : this; }
+	friend void FindCompositeTwins();
 
 protected:
 	BYTE *Pixels;
@@ -187,6 +199,7 @@ protected:
 
 	int NumParts;
 	TexPart *Parts;
+	FTexture *PixelTwin = NULL;   // [Doruk-Aksoy] the first composite identical to this one, whose pixels its materials show
 	bool bRedirect:1;
 	bool bTranslucentPatches:1;
 
@@ -634,6 +647,27 @@ int FMultiPatchTexture::CopyTrueColorPixels(FBitmap *bmp, int x, int y, int rota
 	// Restore previous clipping rectangle.
 	bmp->SetClipRect(saved_cr);
 	return retv;
+}
+
+void FMultiPatchTexture::AheadPictures(std::vector<FTexture *> &out)
+{
+	const int parts = bRedirect ? 1 : NumParts;
+	for (int i = 0; i < parts; i++)
+	{
+		if (!Parts[i].Texture->bHasCanvas && Parts[i].Translation == NULL) Parts[i].Texture->AheadPictures(out);
+	}
+}
+
+bool FMultiPatchTexture::DecodedAhead() const
+{
+	const int parts = bRedirect ? 1 : NumParts;
+	if (parts <= 0) return false;
+	for (int i = 0; i < parts; i++)
+	{
+		if (Parts[i].Texture->bHasCanvas) continue;
+		if (Parts[i].Translation != NULL || !Parts[i].Texture->DecodedAhead()) return false;
+	}
+	return true;
 }
 
 //==========================================================================
@@ -1333,4 +1367,53 @@ void FTextureManager::ParseXTexture(FScanner &sc, int usetype)
 {
 	FTexture *tex = new FMultiPatchTexture(sc, usetype);
 	TexMan.AddTexture (tex);
+}
+
+// [Doruk-Aksoy] Off gives every composite its own picture, the A/B for sharing; read when the textures are loaded.
+CVAR(Bool, fua_share_composites, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
+static int g_compositeTwins = 0, g_compositesSeen = 0;
+
+void FindCompositeTwins()
+{
+	std::vector<FMultiPatchTexture *> composites;
+	std::vector<zx::materials::CompositeShape> shapes;
+	for (int i = 0; i < TexMan.NumTextures(); i++)
+	{
+		FTexture *tex = TexMan.ByIndex(i);
+		if (tex == NULL || !tex->bMultiPatch) continue;
+		FMultiPatchTexture *mp = static_cast<FMultiPatchTexture *>(tex);
+		mp->PixelTwin = NULL;
+		zx::materials::CompositeShape s = { mp->GetWidth(), mp->GetHeight(), mp->UseType, !mp->bRedirect && mp->Parts != NULL, {} };
+		for (int p = 0; s.shareable && p < mp->NumParts; p++)
+		{
+			const FMultiPatchTexture::TexPart &part = mp->Parts[p];
+			// [Doruk-Aksoy] A camera part is drawn live, so a composite holding one keeps its own picture.
+			if (part.Texture == NULL || part.Texture->bHasCanvas) { s.shareable = false; break; }
+			s.parts.push_back({ part.Texture, part.Translation, part.OriginX, part.OriginY, part.Rotate, part.op, (uint32_t)part.Blend, (int)part.Alpha });
+		}
+		composites.push_back(mp);
+		shapes.push_back(s);
+	}
+	g_compositesSeen = (int)composites.size();
+	g_compositeTwins = 0;
+	if (!fua_share_composites) return;
+	const std::vector<int> twins = zx::materials::ComputeCompositeTwins(shapes);
+	for (size_t i = 0; i < twins.size(); i++)
+	{
+		if (twins[i] < 0) continue;
+		composites[i]->PixelTwin = composites[twins[i]];
+		g_compositeTwins++;
+	}
+}
+
+// [Doruk-Aksoy] How many composites show another identical one's picture, or with names which picture each of those shows, for fua_share_composites's A/B.
+DIAG_ONLY_CCMD(fua_composite_twins)
+{
+	Printf("composite twins: %d of %d composites\n", g_compositeTwins, g_compositesSeen);
+	for (int i = 1; i < argv.argc(); i++)
+	{
+		FTexture *tex = TexMan[TexMan.CheckForTexture(argv[i], FTexture::TEX_Any)];
+		FTexture *source = tex != NULL ? tex->GetPixelSource() : NULL;
+		Printf("%s shows %s\n", argv[i], tex == NULL ? "nothing" : source == tex ? "itself" : source->Name.GetChars());
+	}
 }

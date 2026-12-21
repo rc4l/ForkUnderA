@@ -126,14 +126,18 @@ TEST(SpriteAtlasCompute, BindingEachMaterialDrawsFromOneLargePageAndTheRestFromT
 	EXPECT_EQ(2, other.maxPages);
 }
 
-TEST(SpriteAtlasCompute, AnImageIsKeyedByItsTextureAndTranslation)
+TEST(SpriteAtlasCompute, AnImageIsKeyedByItsTextureCropAndTranslation)
 {
-	EXPECT_EQ(ComputeAtlasKey(7, 0), ComputeAtlasKey(7, 0));
-	EXPECT_NE(ComputeAtlasKey(7, 0), ComputeAtlasKey(7, 3));
-	EXPECT_NE(ComputeAtlasKey(7, 3), ComputeAtlasKey(8, 3));
-	EXPECT_NE(ComputeAtlasKey(1, 0), ComputeAtlasKey(0, 1));
-	EXPECT_EQ(0x0000000700000003ull, ComputeAtlasKey(7, 3));
-	EXPECT_EQ(0xFFFFFFFFFFFFFFFFull, ComputeAtlasKey(-1, -1));
+	EXPECT_EQ(ComputeAtlasKey(7, 0, false), ComputeAtlasKey(7, 0, false));
+	EXPECT_NE(ComputeAtlasKey(7, 0, false), ComputeAtlasKey(7, 3, false));
+	EXPECT_NE(ComputeAtlasKey(7, 3, false), ComputeAtlasKey(8, 3, false));
+	EXPECT_NE(ComputeAtlasKey(1, 0, false), ComputeAtlasKey(0, 1, false));
+	// [Doruk-Aksoy] A sprite's cropped picture is another image than its framed one.
+	EXPECT_NE(ComputeAtlasKey(7, 3, false), ComputeAtlasKey(7, 3, true));
+	EXPECT_NE(ComputeAtlasKey(7, 3, true), ComputeAtlasKey(8, 3, false));
+	EXPECT_EQ(0x0000000E00000003ull, ComputeAtlasKey(7, 3, false));
+	EXPECT_EQ(0x0000000F00000003ull, ComputeAtlasKey(7, 3, true));
+	EXPECT_EQ(0xFFFFFFFEFFFFFFFFull, ComputeAtlasKey(-1, -1, false));
 }
 
 TEST(SpriteAtlasCompute, AMissNamesTheFirstReasonThatHolds)
