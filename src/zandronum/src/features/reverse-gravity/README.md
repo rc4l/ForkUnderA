@@ -8,12 +8,12 @@ movement it has on floors, mirrored top to bottom, and is drawn turned over, han
 - **One gate.** `Reversed(mo)` is the flag on a player pawn that uses Doom movement and is not spectating
   (`ComputeReversed`). Monsters, items, missiles and Quake movement ignore the flag for now; later work loosens only
   this gate.
-- **The mirror rule.** For a reversed actor its ground is its ceiling (it rests at `ceilingz - height`), its head
-  plane is the floor, it falls upward, and every height measured up from its feet (eye, step, smooth step, fake
-  floor triggers) is measured down from its top. The engine hooks choose the plane and the sign; the arithmetic is
-  the `Compute*` helpers', often by working in **ground space**, where z is negated so a reversed actor's ground is
-  the higher plane, as a floor is. A ceiling plane's ground-space height is its real `ZatPoint` negated
-  (`ComputeGroundZ`), not a turned-over plane's, which can round a raw unit apart.
+- **The mirror rule.** For a reversed actor its ground is its ceiling (it rests at `ceilingz - height`), its head plane
+  is the floor, it falls upward, and every height measured up from its feet (eye, step, smooth step, fake floor
+  triggers) is measured down from its top. The engine hooks choose the plane (`ComputeGroundOf`, `ComputeHeadOf`) and
+  the sign; the arithmetic is the `Compute*` helpers', often by working in **ground space**, where z is negated so a
+  reversed actor's ground is the higher plane, as a floor is. A ceiling plane's ground-space height is its real
+  `ZatPoint` negated (`ComputeGroundZ`), not a turned-over plane's, which can round a raw unit apart.
 - **Gravity and landing.** `P_ZMovement` applies gravity until the top meets the ceiling (`ComputeGravityVelZ`, the
   doubled first tic off a ledge taken from the old ceiling, which `AActor::Tick` now passes beside the old floor).
   Meeting the ceiling is the landing (`P_LandOnGround`, shared with the floor's: the squat, `*land`, jump tics,

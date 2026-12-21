@@ -26,6 +26,25 @@ TEST(ComputeReversed, OnlyAWalkingPlayersFlag)
 	EXPECT_FALSE(ComputeReversed(true, true, false, true));
 }
 
+// [MGOOOOOO] A body stands on the floor's of a pair upright and the ceiling's reversed, the same object handed back.
+TEST(ComputeGroundOf, TheFloorsUprightTheCeilingsReversed)
+{
+	EXPECT_EQ(ComputeGroundOf(false, kFloor, kCeiling), kFloor);
+	EXPECT_EQ(ComputeGroundOf(true, kFloor, kCeiling), kCeiling);
+	const int floorPlane = 1, ceilingPlane = 2;
+	EXPECT_EQ(ComputeGroundOf(false, &floorPlane, &ceilingPlane), &floorPlane);
+	EXPECT_EQ(ComputeGroundOf(true, &floorPlane, &ceilingPlane), &ceilingPlane);
+}
+
+// [MGOOOOOO] Over a body's head is the ceiling's upright and the floor's reversed, always the one ComputeGroundOf leaves.
+TEST(ComputeHeadOf, TheCeilingsUprightTheFloorsReversed)
+{
+	EXPECT_EQ(ComputeHeadOf(false, kFloor, kCeiling), kCeiling);
+	EXPECT_EQ(ComputeHeadOf(true, kFloor, kCeiling), kFloor);
+	for (bool reversed : {false, true})
+		EXPECT_NE(ComputeHeadOf(reversed, kFloor, kCeiling), ComputeGroundOf(reversed, kFloor, kCeiling));
+}
+
 // [MGOOOOOO] The gap is the feet over the floor upright, the room over the top under the ceiling reversed, and the two mirror.
 TEST(ComputeGroundGap, FloorUprightCeilingReversed)
 {

@@ -25,6 +25,18 @@ inline bool HalfTurned(const AActor *mo)
 	return ComputeHalfTurned(Reversed(mo), (mo->fua_flags & FUAF_REVERSEGRAVITYKEEPSPRITE) != 0);
 }
 
+// [MGOOOOOO] The sector an actor stands on (ComputeGroundOf): its ceiling's when reversed.
+inline sector_t *GroundSector(bool reversed, const AActor *mo)
+{
+	return ComputeGroundOf(reversed, mo->floorsector, mo->ceilingsector);
+}
+
+// [MGOOOOOO] The plane of a sector an actor stands on (ComputeGroundOf): its ceiling when reversed.
+const secplane_t &GroundPlaneOf(bool reversed, const sector_t *sec);
+
+// [MGOOOOOO] The plane of a sector over an actor's head (ComputeHeadOf): its floor when reversed.
+const secplane_t &HeadPlaneOf(bool reversed, const sector_t *sec);
+
 // [MGOOOOOO] ComputeGroundGap for an actor where it is now.
 inline fixed_t GroundGap(bool reversed, const AActor *mo)
 {

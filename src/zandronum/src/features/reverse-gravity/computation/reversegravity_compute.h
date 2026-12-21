@@ -12,6 +12,18 @@ namespace zx { namespace reversegravity {
 // [MGOOOOOO] Whether an actor's gravity is reversed: the flag on a player's own body that walks the Doom way and is not spectating.
 bool ComputeReversed(bool flag, bool playerPawn, bool quakeMovement, bool spectating);
 
+// [MGOOOOOO] Of a floor's and a ceiling's like (sector, plane, height), the one a body stands on: the ceiling's when reversed.
+template <class T> T ComputeGroundOf(bool reversed, T floor, T ceiling)
+{
+	return reversed ? ceiling : floor;
+}
+
+// [MGOOOOOO] Of a floor's and a ceiling's like, the one over a body's head: the floor's when reversed.
+template <class T> T ComputeHeadOf(bool reversed, T floor, T ceiling)
+{
+	return reversed ? floor : ceiling;
+}
+
 // [MGOOOOOO] How far a box at z, this tall, is clear of what it stands on (the floor, the ceiling when reversed), at or below 0 once it touches or presses past it.
 int64_t ComputeGroundGap(bool reversed, int64_t z, int64_t height, int64_t floorZ, int64_t ceilingZ);
 

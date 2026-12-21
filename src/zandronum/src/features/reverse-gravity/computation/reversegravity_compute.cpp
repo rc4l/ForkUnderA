@@ -133,8 +133,8 @@ int64_t ComputeClampEyeZ(bool reversed, int64_t eyeZ, int64_t floorZ, int64_t ce
 {
 	// [MGOOOOOO] Worked in ground space, where the head plane is above and the ground below for both.
 	int64_t eye = ComputeGroundZ(reversed, eyeZ);
-	const int64_t head = ComputeGroundZ(reversed, reversed ? floorZ : ceilingZ) - margin;
-	const int64_t ground = ComputeGroundZ(reversed, reversed ? ceilingZ : floorZ) + margin;
+	const int64_t head = ComputeGroundZ(reversed, ComputeHeadOf(reversed, floorZ, ceilingZ)) - margin;
+	const int64_t ground = ComputeGroundZ(reversed, ComputeGroundOf(reversed, floorZ, ceilingZ)) + margin;
 	if (eye > head)
 		eye = head;
 	if (!headOnly && eye < ground)
@@ -253,7 +253,7 @@ PitchRange ComputePitchRange(bool reversed, int64_t least, int64_t most)
 
 bool ComputeGroundMoving(bool reversed, bool floorMoving, bool ceilingMoving)
 {
-	return reversed ? ceilingMoving : floorMoving;
+	return ComputeGroundOf(reversed, floorMoving, ceilingMoving);
 }
 
 bool ComputePredictLeftGround(bool reversed, bool onThing, int64_t groundGap, bool floorMoving, bool ceilingMoving)

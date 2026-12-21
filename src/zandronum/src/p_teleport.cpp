@@ -606,7 +606,7 @@ bool EV_SilentLineTeleport (line_t *line, int side, AActor *thing, int id, INTBO
 
 			// [MGOOOOOO] features/reverse-gravity: a reversed thing's ground is the ceilings, measured in ground space.
 			const bool rev = zx::reversegravity::Reversed(thing);
-			auto groundAt = [&](const sector_t *sec) { return zx::reversegravity::ComputeGroundZ(rev, (rev ? sec->ceilingplane : sec->floorplane).ZatPoint(x, y).Raw()); };
+			auto groundAt = [&](const sector_t *sec) { return zx::reversegravity::ComputeGroundZ(rev, zx::reversegravity::GroundPlaneOf(rev, sec).ZatPoint(x, y).Raw()); };
 
 			// Whether walking towards first side of exit linedef steps down
 			bool stepdown = groundAt(l->frontsector) < groundAt(l->backsector);

@@ -2515,8 +2515,8 @@ bool P_TryMove(AActor *thing, fixed_t x, fixed_t y,
 			// [MGOOOOOO] features/reverse-gravity: a reversed player steps under the blocker, with room down to the floors.
 			else if (zx::reversegravity::ComputeBlockerStepRefused(rev, thing->z.Raw(), thing->height.Raw(), thing->MaxStepHeight.Raw(),
 				BlockingMobj->z.Raw(), BlockingMobj->height.Raw(),
-				(rev ? BlockingMobj->Sector->floorplane : BlockingMobj->Sector->ceilingplane).ZatPoint(x, y).Raw(),
-				(rev ? tm.floorz : tm.ceilingz).Raw()))
+				zx::reversegravity::HeadPlaneOf(rev, BlockingMobj->Sector).ZatPoint(x, y).Raw(),
+				zx::reversegravity::ComputeHeadOf(rev, tm.floorz, tm.ceilingz).Raw()))
 			{
 				goto pushline;
 			}
@@ -2539,7 +2539,7 @@ bool P_TryMove(AActor *thing, fixed_t x, fixed_t y,
 	}
 
 	// [MGOOOOOO] features/reverse-gravity: kept on its ceiling when reversed.
-	if (onfloor && (rev ? tm.ceilingsector == thing->ceilingsector : tm.floorsector == thing->floorsector))
+	if (onfloor && zx::reversegravity::ComputeGroundOf(rev, tm.floorsector, tm.ceilingsector) == zx::reversegravity::GroundSector(rev, thing))
 	{
 		thing->z = zx::reversegravity::RestZ(rev, thing, tm.floorz, tm.ceilingz);
 	}
@@ -3864,8 +3864,8 @@ const secplane_t * P_CheckSlopeWalk(AActor *actor, fixed_t &xmove, fixed_t &ymov
 
 	// [MGOOOOOO] features/reverse-gravity: worked in ground space, where a reversed walker's ceiling is its floor and its top its feet; the plane returned is the real one.
 	const bool rev = zx::reversegravity::Reversed(actor);
-	sector_t *groundsector = rev ? actor->ceilingsector : actor->floorsector;
-	const secplane_t *glueplane = rev ? &groundsector->ceilingplane : &groundsector->floorplane;
+	sector_t *groundsector = zx::reversegravity::GroundSector(rev, actor);
+	const secplane_t *glueplane = &zx::reversegravity::GroundPlaneOf(rev, groundsector);
 	secplane_core_t plane = P_GroundPlane(rev, *glueplane);
 	const fixed_t feetz = fixed_t::FromRaw(zx::reversegravity::ComputeGroundFeetZ(rev, actor->z.Raw(), actor->height.Raw()));
 	fixed_t planezhere = P_GroundZatPoint(rev, *glueplane, actor->x, actor->y);
@@ -3906,7 +3906,7 @@ const secplane_t * P_CheckSlopeWalk(AActor *actor, fixed_t &xmove, fixed_t &ymov
 	if (groundsector != actor->Sector)
 	{
 		// this additional check prevents sliding on sloped dropoffs
-		if (planezhere>fixed_t::FromRaw(zx::reversegravity::ComputeGroundZ(rev, (rev ? actor->ceilingz : actor->floorz).Raw())) + 4 * FRACUNIT)
+		if (planezhere>fixed_t::FromRaw(zx::reversegravity::ComputeGroundZ(rev, zx::reversegravity::ComputeGroundOf(rev, actor->floorz, actor->ceilingz).Raw())) + 4 * FRACUNIT)
 			return NULL;
 	}
 
@@ -3944,7 +3944,7 @@ const secplane_t * P_CheckSlopeWalk(AActor *actor, fixed_t &xmove, fixed_t &ymov
 						for (node = actor->touching_sectorlist; node; node = node->m_tnext)
 						{
 							const sector_t *sec = node->m_sector;
-							const secplane_t &secground = rev ? sec->ceilingplane : sec->floorplane;
+							const secplane_t &secground = zx::reversegravity::GroundPlaneOf(rev, sec);
 							if (P_GroundPlane(rev, secground).c >= steep)
 							{
 								if (P_GroundZatPoint(rev, secground, destx, desty) >= feetz - actor->MaxStepHeight)

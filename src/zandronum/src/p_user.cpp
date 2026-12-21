@@ -3399,7 +3399,7 @@ void P_FallingDamage (AActor *actor)
 		
 	// [MGOOOOOO] features/reverse-gravity: a reversed actor lands in its ceiling's sector, falling up.
 	const bool rev = zx::reversegravity::Reversed(actor);
-	if ((rev ? actor->ceilingsector : actor->floorsector)->Flags & SECF_NOFALLINGDAMAGE)
+	if (zx::reversegravity::GroundSector(rev, actor)->Flags & SECF_NOFALLINGDAMAGE)
 		return;
 
 	const fixed_t fall = zx::reversegravity::GroundVelZ(rev, actor->velz);

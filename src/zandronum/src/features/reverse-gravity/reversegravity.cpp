@@ -79,10 +79,19 @@ int GroundTerrain(AActor *mo)
 	return P_GetThingPlaneType(mo, Reversed(mo));
 }
 
+const secplane_t &GroundPlaneOf(bool reversed, const sector_t *sec)
+{
+	return *ComputeGroundOf(reversed, &sec->floorplane, &sec->ceilingplane);
+}
+
+const secplane_t &HeadPlaneOf(bool reversed, const sector_t *sec)
+{
+	return *ComputeHeadOf(reversed, &sec->floorplane, &sec->ceilingplane);
+}
+
 bool OnSpringPad(bool reversed, const AActor *mo)
 {
-	const sector_t *sec = reversed ? mo->ceilingsector : mo->floorsector;
-	return (sec->GetFlags(reversed ? sector_t::ceiling : sector_t::floor) & PLANEF_SPRINGPAD) != 0;
+	return (GroundSector(reversed, mo)->GetFlags(ComputeGroundOf<int>(reversed, sector_t::floor, sector_t::ceiling)) & PLANEF_SPRINGPAD) != 0;
 }
 
 void CarryOver(const AActor *from, AActor *to)
