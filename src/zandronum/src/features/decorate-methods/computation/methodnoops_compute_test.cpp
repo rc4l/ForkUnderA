@@ -32,8 +32,8 @@ TEST(NoOpMethods, EachNameOnce)
 	std::set<std::string> names;
 	for (size_t i = 0; i < count; i++)
 		EXPECT_TRUE(names.insert(ComputeMethodSignature(decls[i]).name).second) << decls[i];
-	// [Doruk-Aksoy] The plan's 67 functions of PRs 4-7 and its 44 that stay calls doing nothing.
-	EXPECT_EQ(111u, count);
+	// [Doruk-Aksoy] The plan's 36 functions of PRs 5-7 and its 44 that stay calls doing nothing.
+	EXPECT_EQ(80u, count);
 	EXPECT_EQ(count, names.size());
 }
 

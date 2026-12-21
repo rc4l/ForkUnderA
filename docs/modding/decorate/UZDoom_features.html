@@ -1492,11 +1492,59 @@ actor TrailWisp
 <td><code>SetAmmoCapacity(class&lt;Ammo&gt; type, int amount)</code>, <code>GiveBody(int num, int max = 0)</code>, <code>TossItem()</code></td>
 <td>How much of an ammo it may carry, health given up to its maximum (a monster's spawn health), and the upward toss a dropped item gets</td>
 </tr>
+<tr>
+<td><code>AddZ(double zadd, bool moving = true)</code>, <code>SetZ(double z)</code></td>
+<td>Moves it up or down by an amount, or to a height (<code>moving = false</code> also skips the smoothing between tics)</td>
+</tr>
+<tr>
+<td><code>VelFromAngle(double speed, double angle)</code>, <code>Thrust(double speed, double angle)</code>, <code>Vel3DFromAngle(double speed, double angle, double pitch)</code></td>
+<td>Sets its velocity along an angle, adds to it, or sets it along an angle and pitch (a positive pitch aims down); left out, the speed and angle are its own <code>Speed</code> and angle</td>
+</tr>
+<tr>
+<td><code>ChangeTid(int newtid)</code>, <code>SetTag(string defstr = &quot;&quot;)</code>, <code>SetShade(color col)</code></td>
+<td>Its thing ID, the name tag it shows, and the colour it is drawn in with the <code>Shaded</code> and <code>Stencil</code> styles</td>
+</tr>
+<tr>
+<td><code>SetDamage(int dmg)</code>, <code>RestoreDamage()</code>, <code>RestoreRenderStyle()</code></td>
+<td>Its missile damage as a plain number, or its class's damage, render style and alpha again</td>
+</tr>
+<tr>
+<td><code>ClearBounce()</code>, <code>ClearCounters()</code></td>
+<td>Stops it bouncing, or takes it out of the map's kill, item and secret totals</td>
+</tr>
+<tr>
+<td><code>SetStateLabel(statelabel st, bool nofunction = false)</code>, <code>SetIdle(bool nofunction = false)</code></td>
+<td>Puts it in a state at once, or in its <code>Idle</code> state (its <code>Spawn</code> state without one); <code>nofunction</code> skips every action until the state chain rests</td>
+</tr>
+<tr>
+<td><code>Revive()</code></td>
+<td>Gives it back its class's flags and spawn health and counts it as a kill again, without changing its state</td>
+</tr>
+<tr>
+<td><code>SinkMobj(double speed)</code>, <code>RaiseMobj(double speed)</code></td>
+<td>Sinks it into the floor by a step, true once sunk its full height, or raises it out, true once out</td>
+</tr>
+<tr>
+<td><code>TriggerPainChance(name mod, bool forcedPain = false)</code></td>
+<td>Rolls its pain chance for a damage type, or forces it, and enters its pain state; true when it flinched</td>
+</tr>
+<tr>
+<td><code>SetMorphTics(int dur)</code>, <code>SetMorphExitFlash(class&lt;Actor&gt; flash)</code>, <code>UndoMonsterMorph(bool force = false)</code>, <code>CheckUnmorph()</code></td>
+<td>For a morphed monster or player: tics left until it turns back, what it spawns then, turning it back now (<code>force</code> even where it does not fit), or turning it back if its time came</td>
+</tr>
+<tr>
+<td><code>UpdateWaterLevel(bool splash = true)</code>, <code>AdjustFloorClip()</code>, <code>FindFloorCeiling(int flags = 0)</code>, <code>CheckFakeFloorTriggers(double oldz, bool oldz_has_viewheight = false)</code>, <code>CheckFor3DFloorHit(double z, bool trigger)</code>, <code>CheckFor3DCeilingHit(double z, bool trigger)</code></td>
+<td>Works out again how deep in water it is, how far it sinks into a floor, its floor and ceiling, the sector actions its height passes, and whether a 3D floor's top or bottom is at a height</td>
+</tr>
+<tr>
+<td><code>CheckBossDeath()</code>, <code>Destroy()</code></td>
+<td>Whether every other actor of its class is dead and a player lives, and removes it at once</td>
+</tr>
 </tbody>
 </table>
 <p>An actor, item, state, class, line, sector or player is a value that tests true when it is something and compares with <code>==</code> and <code>!=</code>; a class compared with text is the class the text names. UZDoom compares a mod's own class with nothing there, so compare it with another call's class, as in <code>GetReplacement(&quot;OldImp&quot;) == GetReplacement(&quot;NewImp&quot;)</code>. The pointer fields read the same way: <code>target</code>, <code>master</code>, <code>tracer</code>, <code>lastenemy</code>, <code>LastHeard</code>, <code>LastLookActor</code>, <code>goal</code>, <code>Poisoner</code>, <code>BlockingMobj</code>, <code>BlockingLine</code>, <code>Inv</code>, <code>Player</code>, <code>CurSector</code>, <code>floorsector</code>, <code>ceilingsector</code> and <code>snext</code>. <code>DamageSource</code>, <code>Alternative</code>, <code>MovementBlockingLine</code>, <code>Blocking3DFloor</code>, <code>BlockingCeiling</code> and <code>BlockingFloor</code> always read as nothing.</p>
-<p>Where ours differs: <code>GetStatNum()</code> gives the thinker list an actor is in, where UZDoom gives -1 for one never moved; a dedicated server, which loads no sound, reads <code>S_GetLength</code> as 0 and <code>IsActorPlayingSound</code> as false. Online, the server gives and takes and tells the clients, except in a player's own weapon states, which the player's computer runs too.</p>
-<p>These load and do nothing yet, giving 0, nothing or false, so a mod that names one runs on: <code>AddZ</code>, <code>SetZ</code>, <code>Thrust</code>, <code>VelFromAngle</code>, <code>Vel3DFromAngle</code>, <code>ChangeTid</code>, <code>SetTag</code>, <code>SetShade</code>, <code>SetDamage</code>, <code>RestoreDamage</code>, <code>RestoreRenderStyle</code>, <code>ClearBounce</code>, <code>ClearCounters</code>, <code>SetStateLabel</code>, <code>SetIdle</code>, <code>Revive</code>, <code>RaiseMobj</code>, <code>SinkMobj</code>, <code>TriggerPainChance</code>, <code>SetMorphTics</code>, <code>SetMorphExitFlash</code>, <code>UndoMonsterMorph</code>, <code>CheckUnmorph</code>, <code>UpdateWaterLevel</code>, <code>AdjustFloorClip</code>, <code>FindFloorCeiling</code>, <code>CheckFakeFloorTriggers</code>, <code>CheckFor3DFloorHit</code>, <code>CheckFor3DCeilingHit</code>, <code>CheckBossDeath</code>, <code>Destroy</code>, <code>Spawn</code>, <code>SpawnClientSide</code>, <code>SpawnMissileAngle</code>, <code>SpawnMissileAngleZ</code>, <code>SpawnMissileAngleZSpeed</code>, <code>CheckMissileSpawn</code>, <code>SpawnDirt</code>, <code>DrawSplash</code>, <code>HitFloor</code>, <code>CheckSplash</code>, <code>TraceBleedAngle</code>, <code>GiveSecret</code>, <code>ACS_ScriptCall</code>, <code>PlayActiveSound</code>, <code>PlayPushSound</code>, <code>PlayBounceSound</code>, <code>Howl</code>, <code>S_StartSound</code>, <code>S_Sound</code>, <code>MarkSound</code>, <code>S_ChangeMusic</code>, <code>SetMusicVolume</code>, <code>StartSoundSequence</code>, <code>StartSoundSequenceID</code>, <code>StopSoundSequence</code>, <code>S_PauseSound</code>, <code>S_ResumeSound</code>, <code>NewChaseDir</code>, <code>RandomChaseDir</code>, <code>MonsterMove</code>, <code>TryWalk</code>, <code>FaceMovementDirection</code>, <code>LookForEnemies</code>, <code>LookForMonsters</code>, <code>LookForPlayers</code> and <code>LookForTid</code>. These do nothing for good, as their value has no use in DECORATE or they belong to the engine: <code>Vec2Angle</code>, <code>Vec2Offset</code>, <code>Vec2OffsetZ</code>, <code>Vec3Angle</code>, <code>Vec3Offset</code>, <code>AngleToVector</code>, <code>G_PickDeathmatchStart</code>, <code>G_PickPlayerStart</code>, <code>GetFriction</code>, <code>Tick</code>, <code>BeginPlay</code>, <code>PostBeginPlay</code>, <code>OnDestroy</code>, <code>OnLoad</code>, <code>Travelled</code>, <code>PreTravelled</code>, <code>AddToTravellingList</code>, <code>ChangeStatNum</code>, <code>ShouldSpawn</code>, <code>MarkPrecacheSounds</code>, <code>HandleSpawnFlags</code>, <code>RemoveFromHash</code>, <code>CheckPortalTransition</code>, <code>FallAndSink</code>, <code>Grind</code>, <code>MorphedDeath</code>, <code>OnGiveSecret</code>, <code>PlayDiveOrSurfaceSounds</code>, <code>ClearInterpolation</code>, <code>ClearFOVInterpolation</code>, <code>EnableNetworking</code>, <code>ValidateNameIndex</code>, <code>FindClass</code>, <code>FindFunction</code>, <code>GetDropItems</code>, <code>GetFloorTerrain</code>, <code>GetNetworkID</code>, <code>GetPhysicsTimeStep</code>, <code>FindUniqueTid</code>, <code>C_MidPrint</code>, <code>MSTime</code> and <code>MSTimeF</code> (wall-clock time would split a netgame), <code>PlayerTeleportedMakeRumble</code> and <code>PlayerUsedSomethingMakeRumble</code>.</p>
+<p>Where ours differs: <code>GetStatNum()</code> gives the thinker list an actor is in, where UZDoom gives -1 for one never moved; a dedicated server, which loads no sound, reads <code>S_GetLength</code> as 0 and <code>IsActorPlayingSound</code> as false. Online, the server gives and takes and tells the clients, except in a player's own weapon states, which the player's computer runs too. The methods that change the actor work the same way. <code>Destroy()</code> never removes a living player or an item someone holds. UZDoom refuses empty parentheses on a method whose parameters all have defaults, such as <code>Thrust()</code>, so write <code>Thrust</code> or give an argument; ours takes either.</p>
+<p>These load and do nothing yet, giving 0, nothing or false, so a mod that names one runs on: <code>Spawn</code>, <code>SpawnClientSide</code>, <code>SpawnMissileAngle</code>, <code>SpawnMissileAngleZ</code>, <code>SpawnMissileAngleZSpeed</code>, <code>CheckMissileSpawn</code>, <code>SpawnDirt</code>, <code>DrawSplash</code>, <code>HitFloor</code>, <code>CheckSplash</code>, <code>TraceBleedAngle</code>, <code>GiveSecret</code>, <code>ACS_ScriptCall</code>, <code>PlayActiveSound</code>, <code>PlayPushSound</code>, <code>PlayBounceSound</code>, <code>Howl</code>, <code>S_StartSound</code>, <code>S_Sound</code>, <code>MarkSound</code>, <code>S_ChangeMusic</code>, <code>SetMusicVolume</code>, <code>StartSoundSequence</code>, <code>StartSoundSequenceID</code>, <code>StopSoundSequence</code>, <code>S_PauseSound</code>, <code>S_ResumeSound</code>, <code>NewChaseDir</code>, <code>RandomChaseDir</code>, <code>MonsterMove</code>, <code>TryWalk</code>, <code>FaceMovementDirection</code>, <code>LookForEnemies</code>, <code>LookForMonsters</code>, <code>LookForPlayers</code> and <code>LookForTid</code>. These do nothing for good, as their value has no use in DECORATE or they belong to the engine: <code>Vec2Angle</code>, <code>Vec2Offset</code>, <code>Vec2OffsetZ</code>, <code>Vec3Angle</code>, <code>Vec3Offset</code>, <code>AngleToVector</code>, <code>G_PickDeathmatchStart</code>, <code>G_PickPlayerStart</code>, <code>GetFriction</code>, <code>Tick</code>, <code>BeginPlay</code>, <code>PostBeginPlay</code>, <code>OnDestroy</code>, <code>OnLoad</code>, <code>Travelled</code>, <code>PreTravelled</code>, <code>AddToTravellingList</code>, <code>ChangeStatNum</code>, <code>ShouldSpawn</code>, <code>MarkPrecacheSounds</code>, <code>HandleSpawnFlags</code>, <code>RemoveFromHash</code>, <code>CheckPortalTransition</code>, <code>FallAndSink</code>, <code>Grind</code>, <code>MorphedDeath</code>, <code>OnGiveSecret</code>, <code>PlayDiveOrSurfaceSounds</code>, <code>ClearInterpolation</code>, <code>ClearFOVInterpolation</code>, <code>EnableNetworking</code>, <code>ValidateNameIndex</code>, <code>FindClass</code>, <code>FindFunction</code>, <code>GetDropItems</code>, <code>GetFloorTerrain</code>, <code>GetNetworkID</code>, <code>GetPhysicsTimeStep</code>, <code>FindUniqueTid</code>, <code>C_MidPrint</code>, <code>MSTime</code> and <code>MSTimeF</code> (wall-clock time would split a netgame), <code>PlayerTeleportedMakeRumble</code> and <code>PlayerUsedSomethingMakeRumble</code>.</p>
 <pre><code>// A key door's guard that opens up for whoever carries the red card and is its master.
 actor CardGuard
 {
