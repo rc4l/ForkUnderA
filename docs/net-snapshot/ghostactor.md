@@ -225,10 +225,10 @@ mirror's actor, whose scattered reads were most of the check's cost. A player's,
 within `fua_csnap_collide_dist`'s band of the body, and every one while `fua_csnap_missileprobe` is
 on go on to the sample and the later test. What the earlier skip leaves to the mirror's next
 refresh, at most its off tic: a class change's remake; a move or a change of solidity a script or
-a command made since its last full visit, which the record holds from then; its target's
-resolution; its carried values (health, TID, friendliness, burrowing, death entry, flags, size,
-floor clip); a corpse's life flags and its link; a promotion out of FAR by its own move; and the
-sampler's census and jump log, which see it once a refresh. A new occupant's mirror is remade
+a command made since the last pass that took its tier, which the record holds from then; its
+target's resolution; its carried values (health, TID, friendliness, burrowing, death entry, flags,
+size, floor clip); a corpse's life flags and its link; a promotion out of FAR by its own move; and
+the sampler's census and jump log, which see it once a refresh. A new occupant's mirror is remade
 before the loop.
 The mirror clock runs on the client's tics, held from the newest server tic told (A14) to 4 past
 it (`ComputeMirrorClock`), so a mirror keeps the rate of a server whose game time dilates. A new
@@ -623,9 +623,13 @@ part's time 16 times over:
 - `ghost/seg_preskip`: the target, solidity and carried flags, up to the tier and the far skip,
   where a far mirror off its phase stops being timed;
 - `ghost/seg_place`: the sum of its six parts, each a counter of its own: `ghost/seg_place_tier`
-  (the tier and the far skip), `ghost/seg_place_wall` (the wall clamp), `ghost/seg_place_smooth`
-  (smoothing), `ghost/seg_place_planes` (the plane clamps), `ghost/seg_place_slide` (the slide,
-  the anchored start and a higher feature's pose) and `ghost/seg_place_relink`;
+  (the tier and the far skip), `ghost/seg_place_wall` (the wall clamp, itself the sum of
+  `ghost/seg_place_wall_keep`, the flag words, their summary and the record's comparison,
+  `ghost/seg_place_wall_sweep`, a full sweep or a reuse, `ghost/seg_place_wall_things`, the
+  actors' walk or the stopper met again, and `ghost/seg_place_wall_clamp`, the stop's arithmetic,
+  all an unextrapolated mirror pays), `ghost/seg_place_smooth` (smoothing),
+  `ghost/seg_place_planes` (the plane clamps), `ghost/seg_place_slide` (the slide, the anchored
+  start and a higher feature's pose) and `ghost/seg_place_relink`;
 - `ghost/seg_looks`: the tic's looks, angles and velocity;
 - `ghost/seg_anim`: the frame, the catch-up and local animation;
 - `ghost/seg_show`: the told sprite and looks, the legacy hide, effects, misc bits and crouch.
@@ -756,8 +760,9 @@ place, and `ComputeProbeStopsText`, `ComputeProbeStopText`, `ComputeProbeGravity
 Per id, for the whole id space and allocated on first use: the mirror pointer (`g_mirror`) with the
 compact list of ids that have one (`g_mirrorIds`) and each mirror's id read back from its pointer
 (`g_mirrorIdOf`), the hot record (`GhostHot`: the tier, the animation's tic and frame, and where
-its last full visit left the mirror and whether solid, which the far skip reads in place of the
-actor), the last synced state, the hard-resync frame, the event sequence seen, the smoothing state
+the mirror stood and whether solid, written with its tier and again at a full visit's end, which
+the far skip reads in place of the actor), the last synced state, the hard-resync frame, the event
+sequence seen, the smoothing state
 (`SnapSmooth`), the cached
 wall trace (`GhostWallTrace`), the hidden legacy copy and the flags added to it, the property set
 held for the id (`g_ghostProps`), and the loop census's shadow (`GhostShadow`). Beside them: the
@@ -1086,7 +1091,7 @@ its tic, as stock), `fua_csnap_recmirror` (record one drawn-state change in N to
 `fua_csnap_missileprobe` (off; the missile probe), `fua_csnap_leavelog` (off; a log line for each
 mirror whose ghost leaves, held or not, and each one dropped, with its newest record and how a hold
 ended), `fua_csnap_noskip` (off; every pass with nothing new run in full), `fua_csnap_wallreuse`
-(2 units, up to 8, that a record may stray from the path last swept and reuse its stops; 0 sweeps
+(1 unit, up to 8, that a record may stray from the path last swept and reuse its stops; 0 sweeps
 every record in full). Of these only `fua_csnap_recmirror`, `fua_csnap_loopcensus`,
 `fua_csnap_missileprobe`, `fua_csnap_leavelog`, `fua_csnap_noskip` and `fua_csnap_wallreuse` are
 dev-mode tools; the rest set how the game looks, which is a player's choice

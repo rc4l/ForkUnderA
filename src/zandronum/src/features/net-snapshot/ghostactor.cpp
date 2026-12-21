@@ -5480,7 +5480,7 @@ static unsigned int g_ghostNothingNew = 0, g_ghostSkips = 0;
 CVAR(Bool, fua_csnap_noskip, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
 // [Kaori-Chani] How far in units, 0 to 8, a record may stray from the path last swept and reuse
 // its stops; 0 sweeps every record in full.
-CVAR(Int, fua_csnap_wallreuse, 2, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
+CVAR(Int, fua_csnap_wallreuse, 1, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
 static unsigned int g_ghostNearMax = 0;
 static unsigned int g_ghostReportMS = 0;	// [Kaori-Chani] NowMS's width, so it wraps with it
 
@@ -6136,11 +6136,12 @@ static void ghost_RemakeChanged()
 static const unsigned int GHOST_SEG_SAMPLE = 16;
 
 // [Kaori-Chani] The main loop's parts, in its order, each with a ghost/seg_ counter, the place's
-// six (kSegTier to kSegRelink) summed into ghost/seg_place too.
+// (kSegTier to kSegRelink) summed into ghost/seg_place and the wall's four into seg_place_wall.
 enum GhostSeg
 {
-	kSegSample, kSegCreate, kSegPreSkip, kSegTier, kSegWall, kSegSmooth, kSegPlanes, kSegSlide,
-	kSegRelink, kSegLooks, kSegAnim, kSegShow, kSegCount
+	kSegSample, kSegCreate, kSegPreSkip, kSegTier, kSegWallKeep, kSegWallSweep, kSegWallThings,
+	kSegWall, kSegSmooth, kSegPlanes, kSegSlide, kSegRelink, kSegLooks, kSegAnim, kSegShow,
+	kSegCount
 };
 
 // [Kaori-Chani] A run's sampled part times and marks, a mark adding the time since the last to its
@@ -6210,15 +6211,20 @@ static void ghost_SegFlush(const GhostSegClock & segs)
 	static const zx::telemetry::Counter s_seg[kSegCount] = {
 		ghost_TimeCounter("ghost/seg_sample"), ghost_TimeCounter("ghost/seg_create"),
 		ghost_TimeCounter("ghost/seg_preskip"), ghost_TimeCounter("ghost/seg_place_tier"),
-		ghost_TimeCounter("ghost/seg_place_wall"), ghost_TimeCounter("ghost/seg_place_smooth"),
+		ghost_TimeCounter("ghost/seg_place_wall_keep"),
+		ghost_TimeCounter("ghost/seg_place_wall_sweep"),
+		ghost_TimeCounter("ghost/seg_place_wall_things"),
+		ghost_TimeCounter("ghost/seg_place_wall_clamp"),
+		ghost_TimeCounter("ghost/seg_place_smooth"),
 		ghost_TimeCounter("ghost/seg_place_planes"), ghost_TimeCounter("ghost/seg_place_slide"),
 		ghost_TimeCounter("ghost/seg_place_relink"), ghost_TimeCounter("ghost/seg_looks"),
 		ghost_TimeCounter("ghost/seg_anim"), ghost_TimeCounter("ghost/seg_show") };
 	static const zx::telemetry::Counter s_place = ghost_TimeCounter("ghost/seg_place");
+	static const zx::telemetry::Counter s_wall = ghost_TimeCounter("ghost/seg_place_wall");
 	static const zx::telemetry::Counter s_bias = ghost_TimeCounter("ghost/seg_bias");
 	const double scale = (double)GHOST_SEG_SAMPLE / 1e6;
-	long long place = 0, bias = 0;
-	bool bPlaced = false;
+	long long place = 0, wall = 0, bias = 0;
+	bool bPlaced = false, bWalled = false;
 	for (int k = 0; k < kSegCount; ++k)
 	{
 		if (segs.marks[k] == 0)
@@ -6231,9 +6237,16 @@ static void ghost_SegFlush(const GhostSegClock & segs)
 			place += ns;
 			bPlaced = true;
 		}
+		if ((k >= kSegWallKeep) && (k <= kSegWall))
+		{
+			wall += ns;
+			bWalled = true;
+		}
 	}
 	if (bPlaced)
 		zx::telemetry::Add(s_place, (double)place * scale);
+	if (bWalled)
+		zx::telemetry::Add(s_wall, (double)wall * scale);
 	if (bias != 0)
 		zx::telemetry::Add(s_bias, (double)bias * scale);
 }
@@ -6719,6 +6732,10 @@ void zx::netsnapshot::GhostFrame()
 			// A promotion to NEAR resyncs the state a non-animating tier left.
 			promotedToNear = (prev != GTIER_NEAR) && (tier == GTIER_NEAR);
 			g_hot[id].tier = tier;
+			// [Kaori-Chani] And where it stands, and whether solid, for a far skip of it to read.
+			g_hot[id].x = pActor->x;
+			g_hot[id].y = pActor->y;
+			g_hot[id].bSolid = ((pActor->flags & MF_NOCLIP) == 0);
 
 			// Census the tier for the diagnostic below.
 			if (tier == GTIER_NEAR) ++nNear;
@@ -6773,6 +6790,7 @@ void zx::netsnapshot::GhostFrame()
 			const bool bRecord = bOwn || bMoved;
 			if (bMoved && (bOwn == false))
 				++g_planeRewalks;
+			segs.Mark(kSegWallKeep);
 			// [Kaori-Chani] A record only moved along the path a clean sweep looked ahead on, its
 			// arc straight, moves the stops back by the tics it went (ComputeWallContinues).
 			const bool bSame = (bMoved == false) && (wt.vx == pose.vx) && (wt.vy == pose.vy)
@@ -6830,6 +6848,7 @@ void zx::netsnapshot::GhostFrame()
 				wt.bThingWalk = ghost_ThingWalks(pActor, pose);
 				++nWallSweep;
 			}
+			segs.Mark(kSegWallSweep);
 			bStopsAhead = wt.stopsAhead;
 			pTraced = &wt;
 			const SnapStopperWalk walk = ComputeStopperWalk(bRecord, wt.thingTic != gametic,
@@ -6849,6 +6868,7 @@ void zx::netsnapshot::GhostFrame()
 				}
 				wt.thingTic = gametic;
 			}
+			segs.Mark(kSegWallThings);
 			wt.stop = ComputeNearerStop(ComputeNearerStop(wt.lineStop, wt.thingStop), wt.planeStop);
 			if (wt.stop >= 0.0f)
 			{
