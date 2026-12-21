@@ -801,8 +801,11 @@ Property sets: `PropsKept`, `PropsStats`, above.
 The report:
 - `GhostReportNow`: the report at once with its counts cleared, for the fuzzer.
 - `CensusScope` (`ESnapCensusPhase`): times one call into the `[snap] ghostframe` and predict
-  lines' window totals, a line at each site. The frame's sim and render come from
-  `features/framephase` instead, which already times them, and the tics run from the gametic.
+  lines' window totals, a line at each site. The ghostframe line's sim and display are the window's
+  growth in telemetry's `phase/sim` and `phase/display` totals, which features/framephase feeds
+  with every frame's time, in ms a second: a fill's work in a tic (`FillMap` from `AfterTic`)
+  counts once, inside the sim. A public build keeps no totals and says `untimed`, as the first
+  window does. The tics run come from the gametic, and `runs` is `GhostFrame`'s runs a tic.
 - The denominator of every `/f` on those lines, and of `fills/5s`, is a render-copy fill:
   `GhostFrame` runs from gamecopy's `FillNow`, not once a drawn frame as it does on ZanZan from
   `D_Display`, so none of them is a frame rate and a frame rate comes from `vid_fps`.

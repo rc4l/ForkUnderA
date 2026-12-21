@@ -40,7 +40,7 @@
 #include "r_utility.h"	// [Kaori-Chani] r_NoInterpolate, which forces the frac to 1
 #include "i_tictime.h"
 #include "p_effect.h"	// [Kaori-Chani] P_RegisterEffectActor, for the mirrors
-#include "features/framephase/framephase.h"	// [Kaori-Chani] the loop's own sim and display times
+#include "features/framephase/framephase.h"	// [Kaori-Chani] the phase names telemetry totals
 #include "features/telemetry/telemetry.h"	// [Kaori-Chani] the ghost frame's zones and counts
 #include "network.h"
 #include "cl_main.h"		// CLIENT_MoveThing, for the real player actors
@@ -5363,10 +5363,6 @@ static size_t g_gcAllocMin = 0, g_gcAllocMax = 0;
 static bool g_gcAllocSeen = false;
 // GhostFrame's own time, in raw monotonic counts.
 static QWORD g_ghostSelfRaw = 0;
-// [Kaori-Chani] The frame's own phases, in microseconds, read from features/framephase once a
-// ghost frame: it already times the loop's sim (TryRunTics) and display (D_Display).
-double g_frameSimUs = 0.0;
-double g_frameRenderUs = 0.0;
 unsigned long long g_frameTicsRun = 0;		// tics executed across the window
 unsigned long long g_ticThinkersRaw = 0;		// RunThinkers time across the window
 unsigned long long g_ticEffectsRaw = 0;		// P_RunEffects time across the window
@@ -7189,15 +7185,9 @@ void zx::netsnapshot::GhostFrame()
 	// This frame's per-tier counts and elapsed time, averaged in the report.
 	g_ghostSelfRaw += (QWORD)(TIC_GetRawCounter() - ghostStartRaw);
 
-	// [Kaori-Chani] The loop's own phases, once a ghost frame: the last whole frame's figures,
-	// and the tics it ran, which is the gametic this frame stands at less the previous one's.
+	// [Kaori-Chani] The tics the loop ran since the last ghost frame, the gametic this one stands
+	// at less the previous one's.
 	{
-		const float* phases = zx::framephase::LastFramePhases();
-		if (phases != NULL)
-		{
-			g_frameSimUs += (double)phases[zx::framephase::kPhaseSim];
-			g_frameRenderUs += (double)phases[zx::framephase::kPhaseDisplay];
-		}
 		static int s_lastGametic = 0;
 		if ((gametic > s_lastGametic) && (s_lastGametic != 0))
 			g_frameTicsRun += (unsigned long long)(gametic - s_lastGametic);
@@ -7649,6 +7639,38 @@ void zx::netsnapshot::RunEarlyCalls( )
 	}
 }
 
+#ifdef FUA_DIAGNOSTICS
+// [Kaori-Chani] A frame phase's nanoseconds in telemetry's total, every frame's whole time in it.
+static int64_t ghost_PhaseNs(int phase)
+{
+	const std::string name = std::string("phase/") + zx::framephase::ComputePhaseName(phase);
+	return zx::telemetry::TimedNs(zx::telemetry::Find(name.c_str()));
+}
+#endif
+
+// [Kaori-Chani] The loop's sim and display since the last call, in ms a second, a fill's work in a
+// tic counted once in the sim; untimed in a public build, which keeps no totals, and at first.
+static void ghost_PhaseRates(char * pszSim, char * pszDisplay, size_t size)
+{
+	mysnprintf(pszSim, size, "untimed");
+	mysnprintf(pszDisplay, size, "untimed");
+#ifdef FUA_DIAGNOSTICS
+	static int64_t s_atNs = 0, s_simNs = 0, s_displayNs = 0;
+	const int64_t now = zx::telemetry::NowNs();
+	const int64_t sim = ghost_PhaseNs(zx::framephase::kPhaseSim);
+	const int64_t display = ghost_PhaseNs(zx::framephase::kPhaseDisplay);
+	if ((s_atNs != 0) && (now > s_atNs))
+	{
+		const double msPerSecond = 1e3 / (double)(now - s_atNs);
+		mysnprintf(pszSim, size, "%.0f ms/s", (double)(sim - s_simNs) * msPerSecond);
+		mysnprintf(pszDisplay, size, "%.0f ms/s", (double)(display - s_displayNs) * msPerSecond);
+	}
+	s_atNs = now;
+	s_simNs = sim;
+	s_displayNs = display;
+#endif
+}
+
 // The [snap] report, which clears the counts behind each line it prints.
 static void ghost_Report()
 {
@@ -7671,10 +7693,12 @@ static void ghost_Report()
 #else
 		mysnprintf(szRelinkMS, sizeof(szRelinkMS), "untimed");
 #endif
+		char szSim[32], szDisplay[32];
+		ghost_PhaseRates(szSim, szDisplay, sizeof(szSim));
 		ghost_Print("[snap] ghostframe: %u mirrors | near %.0f (max %u) mid %.0f far %.0f | "
 			"relink %.0f (max %u, %s) linked %.0f box floors %.2f create %.1f (recreate %.1f) | "
 			"gc %.0f-%.0fMB | "
-			"ghostMS %.1f (%.2f/f) | sim %.2f/f render %.2f/f | tics %.2f/f | "
+			"ghostMS %.1f (%.2f/f) | sim %s display %s | tics %.2f/f runs %.2f/tic | "
 			"think %.2f/f fx %.2f/f parse %.2f/f gtick %.2f/f netupd %.2f/f | %u fills/5s\n",
 			g_mirrorCount,
 			(double)g_ghostNearAccum * inv, g_ghostNearMax,
@@ -7686,9 +7710,9 @@ static void ghost_Report()
 			(double)g_gcAllocMin / (1024.0 * 1024.0),
 			(double)g_gcAllocMax / (1024.0 * 1024.0),
 			ghost_RawToMS(g_ghostSelfRaw), ghost_RawToMS(g_ghostSelfRaw) * inv,
-			g_frameSimUs / 1000.0 * inv,
-			g_frameRenderUs / 1000.0 * inv,
+			szSim, szDisplay,
 			(double)g_frameTicsRun * inv,
+			(g_frameTicsRun > 0) ? (double)g_ghostCensusFills / (double)g_frameTicsRun : 0.0,
 			ghost_RawToMS(g_ticThinkersRaw) * inv,
 			ghost_RawToMS(g_ticEffectsRaw) * inv,
 			ghost_RawToMS(g_applyDeltaRaw) * inv,
@@ -8709,8 +8733,6 @@ static void ghost_Report()
 	g_predCalls = g_predTicsSum = g_predTicsMax = 0;
 	g_predThinkRaw = g_predMoveRaw = 0;
 	g_ghostSelfRaw = 0;
-	g_frameSimUs = 0.0;
-	g_frameRenderUs = 0.0;
 	g_frameTicsRun = 0;
 	g_ticThinkersRaw = 0;
 	g_ticEffectsRaw = 0;
