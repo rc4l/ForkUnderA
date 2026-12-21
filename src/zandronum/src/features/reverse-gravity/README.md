@@ -155,16 +155,16 @@ movement it has on floors, mirrored top to bottom, and is drawn turned over, han
   roll must read 180, ease back in when turned on, and 0 off; the listener must hear upside down only while turned.
   A look left and down, a strafe, the chase camera and the old freelook limits (32 up, 56 down) must each mirror the
   upright room's.
-- `fuactl scenarios netreversegravity`: a player stands on a waggling floor, then a NET script flips it under a
-  ceiling that waggles as the floor's mirror (up to 6.3 units a tic), with an observer, on the legacy netcode on a LAN
-  and at 100 ms and on the snapshot netcode at 100 ms, the last at a quarter of Doom's gravity so a 100 ms replay
-  cannot fall back to its ground (stock prediction loses a legacy floor at that gravity for whole swings). A script on
-  each machine reads every tic whether the player is flipped and on its ground. The server must hold it there every
-  tic, on the floor, at rest and riding the ceiling; the player's predicting client too, but for two tics on a moving
-  ground, upright or flipped, as its stock prediction once dropped the floor for a tic. The observer and a late joiner
-  must hold the flipped rider as close to its ceiling as the observer held the upright one to its floor: within two
-  tics of exactly on the legacy netcode, and on the snapshot netcode, whose remote players trail a client's own movers
-  by a tic or two either way, within half a swing and one tic's move. It fails on the Phase 3 engine (every config,
-  the server too) and with any one hook taken out: the prediction mirror (the snapshot player, 15 tics off), the lift
-  flag (the observer on the legacy netcode, 30 tics on a LAN and 22 at 100 ms) and the held planes (the snapshot
-  observer and late joiner, 140 and 133 tics, where 89 pass).
+- `fuactl scenarios netreversegravity`: a player stands on a waggling floor, then a NET script flips it under a ceiling
+  that waggles as the floor's mirror (`WAGGLE`), with an observer, on the legacy netcode on a LAN and at 100 ms and on
+  the snapshot netcode at 100 ms, the last at the scenario's low `GRAVITY` so a 100 ms replay cannot fall back to its
+  ground (stock prediction loses a legacy floor at that gravity for whole swings). A script on each machine reads every
+  tic whether the player is flipped and on its ground. The server must hold it there every tic, on the floor, at rest
+  and riding the ceiling; the player's predicting client too, but for `FLAKE_TICS` on a moving ground, upright or
+  flipped, as its stock prediction once dropped the floor for a tic. The observer and a late joiner must hold the
+  flipped rider as close to its ceiling as the observer held the upright one to its floor: within `FLAKE_TICS` of
+  exactly on the legacy netcode, and on the snapshot netcode, whose remote players trail a client's own movers by a tic
+  or two either way, within `SLACK_TICS` (half a swing) and `SLACK_GAP` (one tic's move). It fails on the Phase 3 engine
+  (every config, the server too) and with any one hook taken out: the prediction mirror (the snapshot player, 15 tics
+  off), the lift flag (the observer on the legacy netcode, 30 tics on a LAN and 22 at 100 ms) and the held planes (the
+  snapshot observer and late joiner, 140 and 133 tics, where 89 pass).
