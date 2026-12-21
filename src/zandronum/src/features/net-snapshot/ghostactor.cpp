@@ -736,10 +736,6 @@ static BYTE * g_mirrorEventSeq = NULL;
 // [Doruk-Aksoy] Each id's last detour run, its server tic plus one, 0 for none.
 static int* g_detourRan = NULL;
 
-// [Kaori-Chani] The mirror clock's tic each mirror's animation last advanced to, low 16 bits.
-static WORD* g_mirrorAnimTic = NULL;
-// [Kaori-Chani] And the GhostFrame it did, low 16 bits, which the catch-up cap counts from.
-static WORD* g_mirrorAnimFrame = NULL;
 static WORD g_ghostFrames = 0;
 // [Kaori-Chani] The tic mirrors advance to (ComputeMirrorClock), and the gametic it was taken on.
 static int g_mirrorClock = 0, g_mirrorClockGametic = 0;
@@ -792,7 +788,23 @@ CVAR(Int, fua_csnap_cull_far, 6000, CVAR_ARCHIVE | CVAR_NOSETBYACS)
 
 // Per-mirror work tier, so hysteresis has state to compare against.
 enum { GTIER_NEAR = 0, GTIER_MID = 1, GTIER_FAR = 2 };
-static BYTE* g_mirrorTier = NULL;
+static_assert(GTIER_NEAR == 0, "a zeroed GhostHot is a NEAR mirror");
+
+// [Kaori-Chani] What the earlier far skip reads of a mirror, packed by id so it never reads the
+// mirror's own actor; all zero is a NEAR mirror with its clocks at 0.
+struct GhostHot
+{
+	// [Kaori-Chani] Where its last full visit left it, and whether it was solid then.
+	fixed_t	x, y;
+	// [Kaori-Chani] The mirror clock's tic its animation last advanced to, and the GhostFrame it
+	// did, which the catch-up cap counts from, low 16 bits each.
+	WORD	animTic;
+	WORD	animFrame;
+	// [Kaori-Chani] Its work tier (GTIER_).
+	BYTE	tier;
+	bool	bSolid;
+};
+static GhostHot* g_hot = NULL;
 
 // Rotating cursor so the FAR tier still refreshes a slice each frame.
 static unsigned int g_cullRotor = 0;
@@ -865,12 +877,8 @@ static void ghost_Init()
 		memset(g_mirrorBurrowing, 0, SNAP_MAXID);
 		g_mirrorDeathEntry = new BYTE[SNAP_MAXID];
 		memset(g_mirrorDeathEntry, 0, SNAP_MAXID);
-		g_mirrorTier = new BYTE[SNAP_MAXID];
-		memset(g_mirrorTier, GTIER_NEAR, SNAP_MAXID);
-		g_mirrorAnimTic = new WORD[SNAP_MAXID];
-		memset(g_mirrorAnimTic, 0, SNAP_MAXID * sizeof(WORD));
-		g_mirrorAnimFrame = new WORD[SNAP_MAXID];
-		memset(g_mirrorAnimFrame, 0, SNAP_MAXID * sizeof(WORD));
+		g_hot = new GhostHot[SNAP_MAXID];
+		memset(g_hot, 0, SNAP_MAXID * sizeof(GhostHot));
 		g_mirrorWireTid = new SDWORD[SNAP_MAXID];
 		for (unsigned int i = 0; i < SNAP_MAXID; ++i)
 			g_mirrorWireTid[i] = SNAP_TID_UNTAKEN;
@@ -2276,12 +2284,8 @@ void zx::netsnapshot::LevelUnloaded()
 	// level, and their pointers must not be touched (see above).
 	if (g_hidLegacy != NULL)
 		memset(g_hidLegacy, 0, SNAP_MAXID);
-	if (g_mirrorTier != NULL)
-		memset(g_mirrorTier, GTIER_NEAR, SNAP_MAXID);
-	if (g_mirrorAnimTic != NULL)
-		memset(g_mirrorAnimTic, 0, SNAP_MAXID * sizeof(WORD));
-	if (g_mirrorAnimFrame != NULL)
-		memset(g_mirrorAnimFrame, 0, SNAP_MAXID * sizeof(WORD));
+	if (g_hot != NULL)
+		memset(g_hot, 0, SNAP_MAXID * sizeof(GhostHot));
 	// [Kaori-Chani] The mirror clock starts again at the next map's newest server tic.
 	g_mirrorClock = 0;
 	g_mirrorClockGametic = 0;
@@ -2607,12 +2611,12 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 
 	// Fresh mirror, fresh tier: a recycled id must not inherit FAR and be
 	// skipped by the rotor on its first frame.
-	if (g_mirrorTier != NULL)
-		g_mirrorTier[id] = GTIER_NEAR;
-	if (g_mirrorAnimTic != NULL)
-		g_mirrorAnimTic[id] = (WORD)g_mirrorClock;
-	if (g_mirrorAnimFrame != NULL)
-		g_mirrorAnimFrame[id] = g_ghostFrames;
+	if (g_hot != NULL)
+	{
+		g_hot[id].tier = GTIER_NEAR;
+		g_hot[id].animTic = (WORD)g_mirrorClock;
+		g_hot[id].animFrame = g_ghostFrames;
+	}
 	// [Kaori-Chani] A new mirror takes the wire's TID at its first sample, whatever it was before.
 	if (g_mirrorWireTid != NULL)
 		g_mirrorWireTid[id] = SNAP_TID_UNTAKEN;
@@ -3145,10 +3149,10 @@ CVAR(Bool, fua_csnap_loopcensus, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
 // Whether a mirror runs the state machine, which events are gated on too.
 static bool ghost_MirrorAnimates(unsigned int id)
 {
-	if ((g_mirrorTier == NULL) || (id >= SNAP_MAXID))
+	if ((g_hot == NULL) || (id >= SNAP_MAXID))
 		return false;
 
-	return ((int)g_mirrorTier[id] < fua_csnap_localanim);
+	return ((int)g_hot[id].tier < fua_csnap_localanim);
 }
 
 // How long the wire may be quiet before a disagreeing mirror takes its frame.
@@ -5600,8 +5604,8 @@ static fixed_t ghost_PoseAlpha(unsigned int id, const SnapGhostPose& pose, const
 		// [Kaori-Chani] The fade's floor, the class's StealthAlpha as decorate-uzdoom reads it.
 		const int floor = (fade.kind == kSnapFadeStealth)
 			? (int)(long long)pMirror->GetClass()->Meta.GetMetaFixed(AMETA_StealthAlpha, 0) : 0;
-		const int elapsed = (g_mirrorAnimTic != NULL)
-			? ComputeFadeElapsed(g_mirrorClock, g_mirrorAnimTic[id], fade.tic)
+		const int elapsed = (g_hot != NULL)
+			? ComputeFadeElapsed(g_mirrorClock, g_hot[id].animTic, fade.tic)
 			: NewestGameTic() - fade.tic;
 		int alpha = 0, dir = 0;
 		ComputeFadeAt(fade, elapsed, floor, alpha, dir);
@@ -6234,37 +6238,35 @@ static void ghost_SegFlush(const GhostSegClock & segs)
 		zx::telemetry::Add(s_bias, (double)bias * scale);
 }
 
-// [Kaori-Chani] ComputeFarSkipsEarly for a FAR mirror as it was last drawn, the camera's and the
-// body's distances (pSelf NULL with collision off) measured from there.
+// [Kaori-Chani] ComputeFarSkipsEarly for a FAR mirror as its hot record has it, the camera's and
+// the body's distances (pSelf NULL with collision off) measured from where it was last drawn.
 static bool ghost_FarSkipsEarly(unsigned int id, const AActor *pCam, long long farIn,
 	const AActor *pSelf, long long collideOut)
 {
-	const AActor * const pM = g_mirror[id];
-	if ((pM == NULL) || (g_mirrorTier[id] != GTIER_FAR))
+	const GhostHot & h = g_hot[id];
+	if ((g_mirror[id] == NULL) || (h.tier != GTIER_FAR))
 		return false;
 	SnapFarEarly f;
 	f.bStanding = true;
 	f.bPlayer = (id <= MAXPLAYERS);
 	f.bFar = true;
 	f.bProbe = fua_csnap_missileprobe;
-	f.bSolid = ((pM->flags & MF_NOCLIP) == 0);
-	const long long cdx = (long long)(pM->x - pCam->x) >> FRACBITS;
-	const long long cdy = (long long)(pM->y - pCam->y) >> FRACBITS;
+	f.bSolid = h.bSolid;
+	const long long cdx = (long long)(h.x - pCam->x) >> FRACBITS;
+	const long long cdy = (long long)(h.y - pCam->y) >> FRACBITS;
 	f.camDistSq = cdx * cdx + cdy * cdy;
 	f.farIn = farIn;
 	f.selfDistSq = -1;
 	if (pSelf != NULL)
 	{
-		const long long sdx = (long long)(pM->x - pSelf->x) >> FRACBITS;
-		const long long sdy = (long long)(pM->y - pSelf->y) >> FRACBITS;
+		const long long sdx = (long long)(h.x - pSelf->x) >> FRACBITS;
+		const long long sdy = (long long)(h.y - pSelf->y) >> FRACBITS;
 		f.selfDistSq = sdx * sdx + sdy * sdy;
 	}
 	f.collideOut = collideOut;
 	f.bOffPhase = ((id & 1) != g_cullRotor);
-	f.sinceTics = (g_mirrorAnimTic != NULL)
-		? (int)(WORD)((WORD)g_mirrorClock - g_mirrorAnimTic[id]) : 0;
-	f.framesSince = (g_mirrorAnimFrame != NULL)
-		? (int)(WORD)(g_ghostFrames - g_mirrorAnimFrame[id]) : 0;
+	f.sinceTics = (int)(WORD)((WORD)g_mirrorClock - h.animTic);
+	f.framesSince = (int)(WORD)(g_ghostFrames - h.animFrame);
 	return ComputeFarSkipsEarly(f);
 }
 
@@ -6695,7 +6697,7 @@ void zx::netsnapshot::GhostFrame()
 		{
 			const long long dsq = camDistSq;
 
-			const BYTE prev = g_mirrorTier[id];
+			const BYTE prev = g_hot[id].tier;
 			tier = prev;
 			bWasAnimating = ((int)prev < fua_csnap_localanim);
 			// Promote toward NEAR at inner edges, demote toward FAR at outer.
@@ -6716,7 +6718,7 @@ void zx::netsnapshot::GhostFrame()
 			}
 			// A promotion to NEAR resyncs the state a non-animating tier left.
 			promotedToNear = (prev != GTIER_NEAR) && (tier == GTIER_NEAR);
-			g_mirrorTier[id] = tier;
+			g_hot[id].tier = tier;
 
 			// Census the tier for the diagnostic below.
 			if (tier == GTIER_NEAR) ++nNear;
@@ -6725,10 +6727,10 @@ void zx::netsnapshot::GhostFrame()
 
 			// A FAR ghost is refreshed only on its rotor phase, its id.
 			// [Kaori-Chani] Or at 2 tics and 2 frames since its last, as two-tic frames hold it.
-			const int farTics = (g_mirrorAnimTic != NULL)
-				? (int)(WORD)((WORD)g_mirrorClock - g_mirrorAnimTic[id]) : 0;
-			const int farSince = (g_mirrorAnimFrame != NULL)
-				? (int)(WORD)(g_ghostFrames - g_mirrorAnimFrame[id]) : 0;
+			const int farTics = (g_hot != NULL)
+				? (int)(WORD)((WORD)g_mirrorClock - g_hot[id].animTic) : 0;
+			const int farSince = (g_hot != NULL)
+				? (int)(WORD)(g_ghostFrames - g_hot[id].animFrame) : 0;
 			if ((tier == GTIER_FAR) && ComputeFarSkips((id & 1) != g_cullRotor, farTics, farSince))
 			{
 				++nFarSkip;
@@ -7035,13 +7037,13 @@ void zx::netsnapshot::GhostFrame()
 		// [Kaori-Chani] The clamp is 8 tics a frame since its last, as the rotor skips a FAR
 		// one's, or the frame's own tics where more.
 		int animTics = 0;
-		if ((g_mirrorAnimTic != NULL) && (g_mirrorAnimFrame != NULL))
+		if (g_hot != NULL)
 		{
-			const int since = (int)(WORD)((WORD)g_mirrorClock - g_mirrorAnimTic[id]);
-			const int frames = (int)(WORD)(g_ghostFrames - g_mirrorAnimFrame[id]);
+			const int since = (int)(WORD)((WORD)g_mirrorClock - g_hot[id].animTic);
+			const int frames = (int)(WORD)(g_ghostFrames - g_hot[id].animFrame);
 			animTics = ComputeAnimCatchUp(since, frames, g_mirrorFrameTics);
-			g_mirrorAnimTic[id] = (WORD)g_mirrorClock;
-			g_mirrorAnimFrame[id] = g_ghostFrames;
+			g_hot[id].animTic = (WORD)g_mirrorClock;
+			g_hot[id].animFrame = g_ghostFrames;
 		}
 
 		if ((int)tier < fua_csnap_localanim)
@@ -7117,8 +7119,8 @@ void zx::netsnapshot::GhostFrame()
 				: NewestGameTic() - 1;
 			const int held = ghost_AdvanceAnim(pActor, animTics, pRing, bHold, confirmed);
 			// [Kaori-Chani] The tics it held are owed to the next frame's advance.
-			if ((held > 0) && (g_mirrorAnimTic != NULL))
-				g_mirrorAnimTic[id] = (WORD)(g_mirrorClock - held);
+			if ((held > 0) && (g_hot != NULL))
+				g_hot[id].animTic = (WORD)(g_mirrorClock - held);
 
 			// A resync only on a server animation change or an event.
 			const bool bEvent = (g_mirrorEventSeq[id] != pose.eventSeq);
@@ -7342,6 +7344,10 @@ void zx::netsnapshot::GhostFrame()
 					: pActor->GetDefault()->height, cf);
 			}
 		}
+		// [Kaori-Chani] Where this visit leaves it, and whether solid, for the far skip to read.
+		g_hot[id].x = pActor->x;
+		g_hot[id].y = pActor->y;
+		g_hot[id].bSolid = ((pActor->flags & MF_NOCLIP) == 0);
 		segs.Mark(kSegShow);
 	}
 	ghost_SpanEnd(s_mirrorsTime, mirrorsStart);

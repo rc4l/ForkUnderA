@@ -220,13 +220,16 @@ advance (`ComputeFarSkips`): the whole off tic at high rates, and every other fr
 of two tics each hold the tic's parity, which would otherwise lock one phase out.
 A standing FAR mirror it would skip is skipped at the loop's top, before its sample, while the
 camera is still past the far band's inner edge from where the mirror was last drawn
-(`ComputeFarSkipsEarly`). A player's, a solid one, one within `fua_csnap_collide_dist`'s band of
-the body, and every one while `fua_csnap_missileprobe` is on go on to the sample and the later
-test. What the earlier skip leaves to the mirror's next refresh, at most its off tic: a class
-change's remake, whose lookups were most of a far mirror's cost here; its target's resolution; its
-carried values (health, TID, friendliness, burrowing, death entry, flags, size, floor clip); a
-corpse's life flags and its link; a promotion out of FAR by its own move; and the sampler's census
-and jump log, which see it once a refresh. A new occupant's mirror is remade before the loop.
+(`ComputeFarSkipsEarly`), all of it read from the mirror's hot record (`GhostHot`), never from the
+mirror's actor, whose scattered reads were most of the check's cost. A player's, a solid one, one
+within `fua_csnap_collide_dist`'s band of the body, and every one while `fua_csnap_missileprobe` is
+on go on to the sample and the later test. What the earlier skip leaves to the mirror's next
+refresh, at most its off tic: a class change's remake; a move or a change of solidity a script or
+a command made since its last full visit, which the record holds from then; its target's
+resolution; its carried values (health, TID, friendliness, burrowing, death entry, flags, size,
+floor clip); a corpse's life flags and its link; a promotion out of FAR by its own move; and the
+sampler's census and jump log, which see it once a refresh. A new occupant's mirror is remade
+before the loop.
 The mirror clock runs on the client's tics, held from the newest server tic told (A14) to 4 past
 it (`ComputeMirrorClock`), so a mirror keeps the rate of a server whose game time dilates. A new
 mirror in the state the wire names takes the wire's remaining tics (`ComputeNewMirrorTics`), as a
@@ -752,8 +755,10 @@ place, and `ComputeProbeStopsText`, `ComputeProbeStopText`, `ComputeProbeGravity
 
 Per id, for the whole id space and allocated on first use: the mirror pointer (`g_mirror`) with the
 compact list of ids that have one (`g_mirrorIds`) and each mirror's id read back from its pointer
-(`g_mirrorIdOf`), the tier, the last synced state, the hard-resync
-frame, the event sequence seen, the animation tic, the smoothing state (`SnapSmooth`), the cached
+(`g_mirrorIdOf`), the hot record (`GhostHot`: the tier, the animation's tic and frame, and where
+its last full visit left the mirror and whether solid, which the far skip reads in place of the
+actor), the last synced state, the hard-resync frame, the event sequence seen, the smoothing state
+(`SnapSmooth`), the cached
 wall trace (`GhostWallTrace`), the hidden legacy copy and the flags added to it, the property set
 held for the id (`g_ghostProps`), and the loop census's shadow (`GhostShadow`). Beside them: the
 mirror-spawn rings (`MsRing`, by id, for spawner classes only), the blend-flagged mirrors' kept
