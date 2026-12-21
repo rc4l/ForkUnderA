@@ -6,33 +6,22 @@
 
 using namespace zx::netsnapshot;
 
-// [Kaori-Chani] An empty mark costs its probes' middle in any order, one slow probe not moving it.
-TEST(SnapshotSegTime, AnEmptyMarkCostsItsProbesMiddleInAnyOrder)
+// [Kaori-Chani] An empty mark costs the span of its run of marks divided among them, so a clock
+// whose tick outlasts one mark still reads it: 64 marks of 25 ns across 16 ticks of 100 ns.
+TEST(SnapshotSegTime, AnEmptyMarkCostsItsRunsSpanDividedAmongItsMarks)
 {
-	const long long probes[] = { 40, 25, 900, 30, 35 };
-	EXPECT_EQ(35, ComputeMarkCostNs(probes, 5));
-	EXPECT_EQ(40, ComputeMarkCostNs(probes, 4));
-	EXPECT_EQ(40, ComputeMarkCostNs(probes, 1));
+	EXPECT_EQ(25, ComputeMarkCostNs(1600, SNAP_MARK_PROBES));
+	EXPECT_EQ(23, ComputeMarkCostNs(1500, SNAP_MARK_PROBES));
+	EXPECT_EQ(40, ComputeMarkCostNs(40, 1));
+	EXPECT_EQ(0, ComputeMarkCostNs(0, SNAP_MARK_PROBES));
 }
 
-// [Kaori-Chani] No probes, or a middle below 0, cost nothing.
-TEST(SnapshotSegTime, NoProbesOrANegativeMiddleCostNothing)
+// [Kaori-Chani] No marks, or a span below 0, cost nothing.
+TEST(SnapshotSegTime, NoMarksOrANegativeSpanCostNothing)
 {
-	const long long probes[] = { -5, -3, -4 };
-	EXPECT_EQ(0, ComputeMarkCostNs(probes, 0));
-	EXPECT_EQ(0, ComputeMarkCostNs(probes, -1));
-	EXPECT_EQ(0, ComputeMarkCostNs(probes, 3));
-}
-
-// [Kaori-Chani] Past SNAP_MARK_PROBES_MAX the rest aren't read, which here would move the middle.
-TEST(SnapshotSegTime, OnlyTheFirstProbesUpToTheMostAreRead)
-{
-	long long probes[SNAP_MARK_PROBES_MAX + 4];
-	for (int k = 0; k < SNAP_MARK_PROBES_MAX + 4; ++k)
-		probes[k] = (k < 9) ? 1 : 100;
-	EXPECT_EQ(1, ComputeMarkCostNs(probes, SNAP_MARK_PROBES_MAX + 4));
-	EXPECT_EQ(1, ComputeMarkCostNs(probes, SNAP_MARK_PROBES_MAX));
-	EXPECT_EQ(100, ComputeMarkCostNs(probes + 4, SNAP_MARK_PROBES_MAX));
+	EXPECT_EQ(0, ComputeMarkCostNs(1600, 0));
+	EXPECT_EQ(0, ComputeMarkCostNs(1600, -1));
+	EXPECT_EQ(0, ComputeMarkCostNs(-6400, SNAP_MARK_PROBES));
 }
 
 // [Kaori-Chani] A part loses its marks' cost once each, never going below 0.

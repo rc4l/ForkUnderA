@@ -6118,20 +6118,16 @@ struct GhostSegClock
 	}
 };
 
-// [Kaori-Chani] An empty mark's cost in ns, timed on a clock of its own, 0 while regions aren't
-// timed.
+// [Kaori-Chani] An empty mark's cost in ns, SNAP_MARK_PROBES of them back to back on a clock of
+// their own, 0 while regions aren't timed.
 static long long ghost_MarkCostNs()
 {
 	GhostSegClock probe;
 	probe.Start(true);
-	long long probes[SNAP_MARK_PROBES_MAX];
-	for (int k = 0; k < SNAP_MARK_PROBES_MAX; ++k)
-	{
-		const int64_t before = probe.last;
+	const int64_t start = probe.last;
+	for (int k = 0; k < SNAP_MARK_PROBES; ++k)
 		probe.Mark(kSegSample);
-		probes[k] = probe.last - before;
-	}
-	return ComputeMarkCostNs(probes, SNAP_MARK_PROBES_MAX);
+	return ComputeMarkCostNs(probe.last - start, SNAP_MARK_PROBES);
 }
 
 // [Kaori-Chani] A timing counter in ms, registered on first use, for a part or a pass that is no
@@ -6202,7 +6198,6 @@ static bool ghost_FarSkipsEarly(unsigned int id, const AActor *pCam, long long f
 	f.bStanding = true;
 	f.bPlayer = (id <= MAXPLAYERS);
 	f.bFar = true;
-	f.bClassSame = (pM->GetClass()->getActorNetworkIndex() == ghost_MirrorClassId(id));
 	f.bProbe = fua_csnap_missileprobe;
 	f.bSolid = ((pM->flags & MF_NOCLIP) == 0);
 	const long long cdx = (long long)(pM->x - pCam->x) >> FRACBITS;

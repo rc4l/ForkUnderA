@@ -793,10 +793,10 @@ TEST(SnapshotAnim, AnOffPhaseFarMirrorIsSkippedUnderTwoTicsOrTwoFrames)
 }
 
 // [Kaori-Chani] A standing FAR mirror off its phase, far from the camera and the body and unsolid,
-// is skipped before its sample, and each input the sample's passes would act on stops that.
+// is skipped before its sample, a class change waiting its phase, and each other input stops it.
 TEST(SnapshotAnim, AFarMirrorIsSkippedBeforeItsSampleOnlyWhereItsPassesWouldLeaveIt)
 {
-	const SnapFarEarly base = { true, false, true, true, false, false,
+	const SnapFarEarly base = { true, false, true, false, false,
 		9000LL * 9000, 5744LL * 5744, -1, 640LL * 640, true, 1, 1 };
 	EXPECT_TRUE(ComputeFarSkipsEarly(base));
 	SnapFarEarly f = base;
@@ -808,9 +808,6 @@ TEST(SnapshotAnim, AFarMirrorIsSkippedBeforeItsSampleOnlyWhereItsPassesWouldLeav
 	f = base;
 	f.bFar = false;
 	EXPECT_FALSE(ComputeFarSkipsEarly(f)) << "not FAR";
-	f = base;
-	f.bClassSame = false;
-	EXPECT_FALSE(ComputeFarSkipsEarly(f)) << "a class change, which remakes it";
 	f = base;
 	f.bProbe = true;
 	EXPECT_FALSE(ComputeFarSkipsEarly(f)) << "the missile probe, which reads every record";

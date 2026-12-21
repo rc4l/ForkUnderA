@@ -198,7 +198,7 @@ bool zx::netsnapshot::ComputeFarSkipsEarly(const SnapFarEarly& f)
 	const bool bStaysFar = f.bFar && (f.camDistSq >= f.farIn);
 	const bool bStaysUnsolid = (f.bSolid == false)
 		&& ((f.selfDistSq < 0) || (f.selfDistSq > f.collideOut));
-	return f.bStanding && (f.bPlayer == false) && f.bClassSame && (f.bProbe == false)
+	return f.bStanding && (f.bPlayer == false) && (f.bProbe == false)
 		&& bStaysFar && bStaysUnsolid && ComputeFarSkips(f.bOffPhase, f.sinceTics, f.framesSince);
 }
 

@@ -13,15 +13,11 @@
 
 #include <algorithm>
 
-long long zx::netsnapshot::ComputeMarkCostNs(const long long * probes, int count)
+long long zx::netsnapshot::ComputeMarkCostNs(long long spanNs, int marks)
 {
-	const int n = std::min(count, SNAP_MARK_PROBES_MAX);
-	if (n <= 0)
+	if (marks <= 0)
 		return 0;
-	long long sorted[SNAP_MARK_PROBES_MAX];
-	std::copy(probes, probes + n, sorted);
-	std::sort(sorted, sorted + n);
-	return std::max(sorted[n / 2], 0LL);
+	return std::max(spanNs / marks, 0LL);
 }
 
 long long zx::netsnapshot::ComputeSegNs(long long rawNs, int marks, long long markNs)

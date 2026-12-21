@@ -213,12 +213,13 @@ advance (`ComputeFarSkips`): the whole off tic at high rates, and every other fr
 of two tics each hold the tic's parity, which would otherwise lock one phase out.
 A standing FAR mirror it would skip is skipped at the loop's top, before its sample, while the
 camera is still past the far band's inner edge from where the mirror was last drawn
-(`ComputeFarSkipsEarly`). A player's, one whose class changed, a solid one, one within
-`fua_csnap_collide_dist`'s band of the body, and every one while `fua_csnap_missileprobe` is on go
-on to the sample and the later test. What the earlier skip leaves to the mirror's next refresh, at
-most its off tic: its target's resolution; its carried values (health, TID, friendliness,
-burrowing, death entry, flags, size, floor clip); a corpse's life flags and its link; a promotion
-out of FAR by its own move; and the sampler's census and jump log, which see it once a refresh.
+(`ComputeFarSkipsEarly`). A player's, a solid one, one within `fua_csnap_collide_dist`'s band of
+the body, and every one while `fua_csnap_missileprobe` is on go on to the sample and the later
+test. What the earlier skip leaves to the mirror's next refresh, at most its off tic: a class
+change's remake, whose lookups were most of a far mirror's cost here; its target's resolution; its
+carried values (health, TID, friendliness, burrowing, death entry, flags, size, floor clip); a
+corpse's life flags and its link; a promotion out of FAR by its own move; and the sampler's census
+and jump log, which see it once a refresh. A new occupant's mirror is remade before the loop.
 The mirror clock runs on the client's tics, held from the newest server tic told (A14) to 4 past
 it (`ComputeMirrorClock`), so a mirror keeps the rate of a server whose game time dilates. A new
 mirror in the state the wire names takes the wire's remaining tics (`ComputeNewMirrorTics`), as a
@@ -620,8 +621,9 @@ part's time 16 times over:
 - `ghost/seg_show`: the told sprite and looks, the legacy hide, effects, misc bits and crouch.
 
 Each part first loses its marks' own cost, which would weigh most on the small parts: a run times
-16 empty marks on a clock of their own and takes the middle one (`ComputeMarkCostNs`), each part
-losing that once a mark (`ComputeSegNs`), and `ghost/seg_bias` is what came off.
+64 empty marks back to back between two clock reads and divides the span among them, as a clock
+whose tick outlasts one mark reads most single marks as nothing (`ComputeMarkCostNs`); each part
+loses that once a mark (`ComputeSegNs`), and `ghost/seg_bias` is what came off.
 
 Counts sit beside them: `ghost/far_skips` (`ghost/early_far_skips` of them before the sample),
 `ghost/ring_mirrors` (mirrors with an animation ring), `ghost/relinks` (mirrors moved and linked
@@ -1239,8 +1241,9 @@ The ten units are GoogleTest files under the 100% line gate:
   flags a random state; a Fast or Slow state walks its own tics where the skill leaves it, and its
   scaled tics where not. The rotor's skips, before the sample and after it, and the nothing-new
   test each take every input's edge.
-- `computation/segtime_compute_test.cpp`: an empty mark's cost as its probes' middle in any order,
-  only the first 16 read, nothing for none or below 0; a part losing its marks' cost, never below 0.
+- `computation/segtime_compute_test.cpp`: an empty mark's cost as its run's span over its marks,
+  across a tick coarser than one, nothing for no marks or a span below 0; a part losing its marks'
+  cost, never below 0.
 
 `fua_csnap_analyze` reproduces the sampler and smoothing against a recording, without mirrors
 ([csnap_replay.md](csnap_replay.md)); live, the `[snap] ghostframe`, `[snap] localanim`, `[snap]

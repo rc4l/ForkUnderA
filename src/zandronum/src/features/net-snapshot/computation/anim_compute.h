@@ -500,7 +500,7 @@ bool ComputeFarSkips(bool bOffPhase, int sinceTics, int framesSince);
 // there squared in map units, selfDistSq -1 with collision off.
 struct SnapFarEarly
 {
-	bool bStanding, bPlayer, bFar, bClassSame, bProbe, bSolid;
+	bool bStanding, bPlayer, bFar, bProbe, bSolid;
 	long long camDistSq, farIn, selfDistSq, collideOut;
 	bool bOffPhase;
 	int sinceTics, framesSince;

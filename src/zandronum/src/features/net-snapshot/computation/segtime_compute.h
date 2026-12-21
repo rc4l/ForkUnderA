@@ -14,14 +14,14 @@
 #ifndef __SNAP_SEGTIME_COMPUTE_H__
 #define __SNAP_SEGTIME_COMPUTE_H__
 
-// [Kaori-Chani] The most empty marks a run times for their cost.
-#define SNAP_MARK_PROBES_MAX	16
+// [Kaori-Chani] The empty marks a run times back to back, as the clock's tick can outlast one.
+#define SNAP_MARK_PROBES	64
 
 namespace zx { namespace netsnapshot {
 
-// [Kaori-Chani] An empty mark's cost in ns, the middle of the first count probes up to
-// SNAP_MARK_PROBES_MAX (the upper of two), 0 for none or below.
-long long ComputeMarkCostNs(const long long * probes, int count);
+// [Kaori-Chani] An empty mark's cost in ns, the span over marks back to back divided among them, 0
+// for no marks or a span below 0.
+long long ComputeMarkCostNs(long long spanNs, int marks);
 
 // [Kaori-Chani] A part's time in ns with each of its marks' cost taken off, 0 where less is left.
 long long ComputeSegNs(long long rawNs, int marks, long long markNs);
