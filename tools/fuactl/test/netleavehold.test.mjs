@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PCD } from "../src/acs.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { START_X, START_Y, STEP, EVERY, LEAVES, TOLERANCE, CONFIGS, LEAVE_COMMAND, stepScript,
   buildLeaveHoldMap, buildLeaveHoldPk3, leaveHeldAt, leaveEnds, waysText, leaveFaults, drawnFaults,
   judgeNetplay, untilSampled } from "../scenarios/netleavehold.mjs";
@@ -100,10 +100,9 @@ test("a logged end over a unit from where the player left fails, naming its way"
     ["its leave log ended the player's mirror 1 times for 2 leaves"]);
 });
 
-test("legacy is the control and level 3 the judged config, each with an observer", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3"]);
-  assert.deepEqual(CONFIGS[0].serverCvars, LEGACY_SERVER_CVARS);
-  assert.deepEqual(CONFIGS[1].serverCvars, { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 });
+test("level 3 is the judged config, with an observer", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3"]);
+  assert.deepEqual(CONFIGS[0].serverCvars, { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 });
   assert.ok(CONFIGS.every((c) => (c.players === 1) && (c.observers === 1)));
   assert.equal(LEAVES, 4);
 });
@@ -175,16 +174,17 @@ function fakeSet(join = (w) => { w.playing = true; return { joined: true }; }, {
 
 test("each leave is the server's command, the mover sending only its joins", async () => {
   const { set, calls, w } = fakeSet();
-  const r = await judgeNetplay(set, "MAP01 legacy", { config: CONFIGS[0], calls });
+  const r = await judgeNetplay(set, "MAP01 snap3", { calls });
   assert.equal(r.failed, 0, r.line);
-  assert.deepEqual(w.execs, Array(LEAVES).fill(["server", `${LEAVE_COMMAND} 0`]));
+  assert.deepEqual(w.execs.filter(([who]) => who !== "observer"),
+    Array(LEAVES).fill(["server", `${LEAVE_COMMAND} 0`]));
   assert.equal(w.joins, LEAVES);
   assert.ok(1 + w.joins <= COMMAND_CAP, "the set's own join and the lane's");
 });
 
 test("a spectate between the server's read of x and its read of play loses no step", async () => {
   const { set, calls, w } = fakeSet();
-  const r = await judgeNetplay(set, "MAP01 snap3", { config: CONFIGS[1], calls });
+  const r = await judgeNetplay(set, "MAP01 snap3", { calls });
   assert.equal(r.failed, 0, r.line);
   assert.deepEqual(w.execs, [["observer", "fua_csnap_leavelog 1"],
     ...Array(LEAVES).fill(["server", `${LEAVE_COMMAND} 0`])]);
@@ -196,7 +196,7 @@ test("a spectate between the server's read of x and its read of play loses no st
 async function judgedShort(short, readLog = null) {
   const { set, calls } = fakeSet(undefined, { short });
   if (readLog) calls.readLog = readLog;
-  return judgeNetplay(set, "MAP01 snap3", { config: CONFIGS[1], calls });
+  return judgeNetplay(set, "MAP01 snap3", { calls });
 }
 
 test("the observer's leave log judges where each leave last drew the player", async () => {
@@ -225,7 +225,7 @@ test("a leave waits for a sample with the player playing, and a join for one wit
 
 test("a join that never takes fails the lane, naming the leave", async () => {
   const { set, calls } = fakeSet(() => ({ joined: false }));
-  await assert.rejects(judgeNetplay(set, "MAP01 legacy", { config: CONFIGS[0], calls }),
+  await assert.rejects(judgeNetplay(set, "MAP01 snap3", { calls }),
     /player's client never joined again after leave 1/);
 });
 
@@ -239,7 +239,7 @@ test("a throw mid-lane fails that lane alone, its reads' rejections handled", as
       w.closed = true;
       throw new Error("joinGame threw");
     });
-    await assert.rejects(judgeNetplay(set, "MAP01 snap3", { config: CONFIGS[1], calls }),
+    await assert.rejects(judgeNetplay(set, "MAP01 snap3", { calls }),
       /joinGame threw/);
     await turns(20);
   } finally {
@@ -250,6 +250,6 @@ test("a throw mid-lane fails that lane alone, its reads' rejections handled", as
 
 test("a read the bridge drops mid-lane fails the lane with its reason", async () => {
   const { set, calls } = fakeSet((w) => { w.closed = true; return { joined: true }; });
-  await assert.rejects(judgeNetplay(set, "MAP01 snap3", { config: CONFIGS[1], calls }),
+  await assert.rejects(judgeNetplay(set, "MAP01 snap3", { calls }),
     /bridge closed/);
 });

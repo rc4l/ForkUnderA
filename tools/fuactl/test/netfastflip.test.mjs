@@ -33,10 +33,10 @@ test("the Fast cycle is the keep barrel's, the flip turns ALWAYSFAST on after a 
   assert.ok(!/ALWAYSFAST|NEVERFAST/.test(DECORATE.split("Actor ZxFastFlip")[0]));
 });
 
-test("the configs are legacy, then level 3, and the run is twenty seconds", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3"]);
-  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 3]);
-  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_classcensus), [undefined, 1]);
+test("the configs are level 3, and the run is twenty seconds", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3"]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [3]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_classcensus), [1]);
   assert.equal(RUN_TICS, 700);
 });
 

@@ -10,7 +10,7 @@ import { THING, SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareOfflineAndOnline, isMain } from "../src/template.mjs";
 import { runUzdoom } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS, addClient } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS, addClient } from "../src/netplay.mjs";
 import { actorDef, dummy, spawn, jumpIf, all, checkActor, judgeMarkers, judgeLogVerdicts, verdictLine as verdict } from "../src/decoratechecks.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
@@ -1018,7 +1018,6 @@ export async function judgeLaunch(c, inst, label) {
 
 // [Doruk-Aksoy] Each instance holds every check's result from the join, then each client holds what the server changed live.
 export async function judgeNetplay(set, label, { config = {} } = {}) {
-  const snapshot = (config.serverCvars || {}).fua_snap !== 0;
   const sc = set.server.c;
   const level = Number(config.serverCvars?.fua_snap_nolegacy ?? 0);
   await cap.waitTics(sc, SETTLE_TICS);
@@ -1031,13 +1030,13 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
   const lines = [];
   let failed = 0;
   for (const [i, [name, c]] of instances.entries()) {
-    const faults = [...joined[i][1], ...judgeLive(await worldOf(c), i === 0 ? null : serverWorld, { snapshot: snapshot && i > 0, level })];
+    const faults = [...joined[i][1], ...judgeLive(await worldOf(c), i === 0 ? null : serverWorld, { snapshot: i > 0, level })];
     lines.push(verdict(`${label} ${name}`, faults, `${CHECKS.length} checks and ${LIVE.length} live changes pass`));
     if (faults.length) failed++;
   }
   const late = await addClient(set, { role: "latejoin" });
   await cap.waitTics(late.c, 10);
-  const lateFaults = judgeLive(await worldOf(late.c), serverWorld, { snapshot, level, only: JOINER_LOOKS });
+  const lateFaults = judgeLive(await worldOf(late.c), serverWorld, { snapshot: true, level, only: JOINER_LOOKS });
   lines.push(verdict(`${label} late joiner`, lateFaults, `the ${JOINER_LOOKS.length} looks set before it joined are held`));
   if (lateFaults.length) failed++;
   return { lines, failed };
@@ -1048,10 +1047,8 @@ export const JOINER_LOOKS = ["ZxLiveOffset", "ZxLiveView", "ZxLiveViewMaster", "
 
 // [Doruk-Aksoy] Monsters kept offline, since the infighting checks are monsters (none of them moves or attacks).
 export const SIDES = [{ name: "vk", launchCvars: { sv_nomonsters: 0 } }];
-// [Doruk-Aksoy] The legacy netcode and the snapshot overhaul.
-// [Kaori-Chani] And level 3, where a mirror has no legacy copy behind it to draw the models of.
+// [Doruk-Aksoy] Snapshot level 2, then level 3, where a mirror has no legacy copy behind it to draw the models of.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];

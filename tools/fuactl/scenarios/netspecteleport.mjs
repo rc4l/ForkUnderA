@@ -8,7 +8,7 @@ import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { who, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 // [Kaori-Chani] Teleport (tid, tag) and the TeleportDest's editor number, Doom's own.
 export const TELEPORT = 70, TELEPORT_DEST = 14, DEST_TAG = 5;
@@ -70,8 +70,6 @@ export async function judgeNetplay(set, label) {
 }
 
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, clientCvars: { cl_run: 1 },
-    serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap", players: 1, observers: 1, clientCvars: { cl_run: 1 },
     serverCvars: SNAP_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1, clientCvars: { cl_run: 1 },

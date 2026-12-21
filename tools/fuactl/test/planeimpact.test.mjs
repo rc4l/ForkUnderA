@@ -77,6 +77,6 @@ test("the wad holds each map, its spots at the lanes' heights over the floor, an
   assert.ok(buildPlaneImpactPk3().length > 0);
 });
 
-test("the hosted configs are legacy and the snapshot", () => {
-  assert.deepEqual(CONFIGS.map((c) => [c.name, snapLevel(c), c.players]), [["legacy", 0, 1], ["snap", 2, 1]]);
+test("the hosted config is the snapshot", () => {
+  assert.deepEqual(CONFIGS.map((c) => [c.name, snapLevel(c), c.players]), [["snap", 2, 1]]);
 });

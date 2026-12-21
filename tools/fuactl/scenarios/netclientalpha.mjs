@@ -8,7 +8,7 @@ import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const ORB = "ZxOrb", ORB_ED = 20495, ORB_TID = 30;
 export const APROP = { Alpha: 3, Gravity: 15, ScaleX: 29 };
@@ -150,9 +150,8 @@ export async function judgeNetplay(set, label, opts, deps = {}) {
     + `gravity change, the other the server's, and both the server's alpha ${SERVER_ALPHA}`);
 }
 
-// [Kaori-Chani] Legacy, which tells a look only when the server's changes, then level 3.
+// [Doruk-Aksoy] Level 3.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];

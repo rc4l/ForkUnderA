@@ -62,8 +62,8 @@ test("the line lists each copy's looks, a mirror's marked, and a missing one as 
     "material zxred/0m, uniform zxglow/1, plain -");
 });
 
-test("only level 3 with the snapshot on is judged, legacy recorded", () => {
-  assert.deepEqual(CONFIGS.map((c) => [c.name, isJudged(c)]), [["legacy", false], ["snap3", true]]);
+test("only level 3 is judged, a lower --matrix level recorded", () => {
+  assert.deepEqual(CONFIGS.map((c) => [c.name, isJudged(c)]), [["snap3", true]]);
   assert.equal(isJudged({ serverCvars: { fua_snap_nolegacy: "3" } }), true);
-  assert.equal(isJudged({ serverCvars: { fua_snap: 0, fua_snap_nolegacy: "3" } }), false);
+  assert.equal(isJudged({ serverCvars: { fua_snap_nolegacy: "2" } }), false);
 });

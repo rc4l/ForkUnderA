@@ -11,7 +11,7 @@ import { acsScripts, PCD, SCRIPT } from "../src/acs.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
-import { readEngineLog, SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { readEngineLog, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const TRACER = "RevenantTracer";
 // [Kaori-Chani] RevenantTracerSmoke's replacement, standing on its machine's clock well past
@@ -210,10 +210,8 @@ export function clientNames(clients) {
   });
 }
 
-// [Kaori-Chani] Whether a config's clients are judged: at level 3 with the snapshot on, which
-// --matrix's level over the legacy config is not; legacy keeps the bug, so it is recorded.
-export const isJudged = (config) => Number(config?.serverCvars?.fua_snap_nolegacy ?? 0) >= 3
-  && Number(config?.serverCvars?.fua_snap ?? 1) !== 0;
+// [Doruk-Aksoy] Whether a config's clients are judged: at level 3, not a lower level --matrix sets, which is recorded.
+export const isJudged = (config) => Number(config?.serverCvars?.fua_snap_nolegacy ?? 0) >= 3;
 
 // [Kaori-Chani] FUA_JUMPLOG=1 turns on every machine's draw log (fua_snap_debug_jumplog), whose
 // tracer lines give each A_Tracer gate, and saves its [jumpdraw] lines, a file a machine.
@@ -494,10 +492,8 @@ export async function judgeNetplay(set, label, ctx) {
     + `${named.join("; ")}${judged ? "" : " (recorded)"}${logs}` };
 }
 
-// [Kaori-Chani] Legacy as the control, recorded, then level 3 and level 3 under a dilating server,
-// judged, each with two observers, so the old clock's even-or-odd offset falls odd on some client.
+// [Kaori-Chani] Level 3 and level 3 under a dilating server, judged, each with two observers, so the old clock's even-or-odd offset falls odd on some client.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 2, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 2,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
   { name: "snap3stall", players: 1, observers: 2,

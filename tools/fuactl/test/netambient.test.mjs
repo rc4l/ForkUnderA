@@ -27,9 +27,9 @@ test("script 1 activates the ambient sound's tid and script 2 deactivates it", (
     PCD.TERMINATE]);
 });
 
-test("the configs are legacy, then level 3", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3"]);
-  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 3]);
+test("the configs are level 3", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3"]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [3]);
 });
 
 test("ambientFaults wants the loop playing once on and stopped once off", () => {

@@ -14,7 +14,7 @@ import { GUNNER, GUNNER_ED, GUNNER_TID, ROCKET, BARREL, BARREL_ED, ROLLER, ROLLE
   DECORATE, SCRIPTS, DIVER, DIVER_ED, DIVE_PITCH, BOUNCER, BOUNCER_ED, BOUNCE_PITCH, THRU_GUNNER,
   THRU_GUNNER_ED, BOUNCE_ROCKET, THRU_ROCKET, UNBOUNCE_FLAG, THRU_FLAG, FLAG_TICS, EAST_X,
   CONFIGS, buildOvershootMap, buildOvershootPk3, laneOf, edgeOf, pastIn, furthest, touchesOf,
-  overshootFaults, frontsText, chainedBefore, snapshotDraws } from "../scenarios/netovershoot.mjs";
+  overshootFaults, frontsText, chainedBefore } from "../scenarios/netovershoot.mjs";
 
 const section = (from, to) => DECORATE.slice(DECORATE.indexOf(`Actor ${from}`),
   to ? DECORATE.indexOf(`Actor ${to}`) : undefined);
@@ -277,9 +277,9 @@ test("a machine's chain counts only from a read before its carried missile came 
     assert.equal(chainedBefore([[], undefined]), false);
   });
 
-test("the configs are legacy, then level 3, each client at 150 ms", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3"]);
-  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 3]);
+test("the config is level 3, each client at 150 ms", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3"]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [3]);
   for (const c of CONFIGS) assert.equal(c.lag, LAG);
   assert.equal(LAG, "150,150");
 });
@@ -379,26 +379,6 @@ test("a client faults a lane short of the server's reach by more than SHORT, not
       ...neverShown(LEVEL),
     ]);
   });
-
-test("a client the snapshot doesn't draw for is judged only on each lane's flight", () => {
-  const server = lanesOf({ barrel: 0, graze: 0, rolling: 0, pillar: 0, carried: 0, floor: 0,
-    unbounce: 0, passed: 0, stepup: 0, ffloor: 0, ...level(0) });
-  const legacy = lanesOf({ barrel: -100, graze: -100, rolling: -100, pillar: -100, carried: 20,
-    floor: 250, unbounce: -100, passed: -500, stepup: 230, ffloor: 230, ...level(0) });
-  assert.deepEqual(overshootFaults(legacy, 70, server, false), []);
-  assert.deepEqual(overshootFaults(lanesOf({ barrel: 20, graze: 20, rolling: 20 }), 70, server,
-    false), [`the pillar lane never showed ${ROCKET} in flight in 70 tics`,
-    `the carried lane never showed ${ROCKET} in flight in 70 tics`,
-    `the floor lane never showed ${ROCKET} in flight in 70 tics`,
-    `the unbounce lane never showed ${ROCKET} in flight in 70 tics`,
-    `the passed lane never showed ${ROCKET} in flight in 70 tics`,
-    `the stepup lane never showed ${ROCKET} in flight in 70 tics`,
-    `the ffloor lane never showed ${ROCKET} in flight in 70 tics`, ...neverShown(LEVEL)]);
-  assert.equal(overshootFaults(legacy, 70, server).length, 10);
-  assert.equal(overshootFaults(legacy, 70, null, false).length, 5, "the server is judged in full");
-  assert.deepEqual(CONFIGS.map(snapshotDraws), [false, true]);
-  assert.equal(snapshotDraws(undefined), false);
-});
 
 test("the PASS and FAIL lines give each machine's furthest reach by lane", () => {
   assert.equal(frontsText([["the server", lanesOf({ barrel: -5, graze: -4.25, rolling: -1,

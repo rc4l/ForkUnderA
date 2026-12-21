@@ -11,7 +11,7 @@ import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
-import { readEngineLog, SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { readEngineLog, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const JUMPER_TID = 27;
 // [Kaori-Chani] The rounds, six tics each whether they jump or not, and a lead-in long enough for
@@ -230,10 +230,9 @@ async function reportNow(set, command) {
   await cap.waitTics(set.server.c, 35);
 }
 
-// [Kaori-Chani] Whether a config is level 3 with the snapshot on, read as numbers, as --matrix
-// gives strings and may set the level over the legacy config.
-export const isSnap3 = (config) => Number(config?.serverCvars?.fua_snap_nolegacy) === 3
-  && Number(config?.serverCvars?.fua_snap ?? 1) !== 0;
+// [Doruk-Aksoy] Whether a config is level 3, read as a number, as --matrix gives the level as a
+// string.
+export const isSnap3 = (config) => Number(config?.serverCvars?.fua_snap_nolegacy) === 3;
 
 // [Kaori-Chani] FUA_JUMPLOG=1 turns on every machine's draw log (fua_snap_debug_jumplog) and saves
 // its [jumpdraw] lines, a file a machine, named on the result line.
@@ -373,10 +372,9 @@ export async function judgeNetplay(set, label, { config } = {}) {
     + named.join("; ") + (logs.length ? `; draw logs: ${logs.join(", ")}` : "") };
 }
 
-// [Kaori-Chani] Legacy as the control, where each client's copy is told the jump, then level 3,
-// then level 3 under a lossy 100 ms ping, where a mirror runs a few tics past the newest snapshot.
+// [Doruk-Aksoy] Level 3, then level 3 under a lossy 100 ms ping, where a mirror runs a few tics
+// past the newest snapshot.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
   { name: "snap3lag", players: 1, observers: 1, lag: "100", loss: "10",

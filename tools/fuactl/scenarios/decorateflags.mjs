@@ -11,7 +11,7 @@ import { runScenarioIfMain, compareOfflineAndOnline, writeTemplateFile, FREEDOOM
 import { withLockedInstance } from "../src/play.mjs";
 import { resolveEngine } from "../src/launch.mjs";
 import { withNetCopies, addPlayerStarts, netJudge, actorRows } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import * as cap from "../src/capture.mjs";
 
 export const FIRST_TID = 100, CHECK_SCRIPT = 1;
@@ -148,9 +148,8 @@ export async function compareOffline({ name, wad: data, iwad = FREEDOOM2, port, 
   return { lines: results.map((r) => r.line), failed: results.reduce((n, r) => n + r.failed, 0) };
 }
 
-// [Doruk-Aksoy] The legacy netcode and the snapshot overhaul, whose server cvars are its settings until they become the defaults.
-// [Kaori-Chani] And at legacy level 3, where a mirror is all a client holds, so CheckFlag reads the words the snapshot's FLAGS group gave it.
-export const CONFIGS = [{ name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
+// [Doruk-Aksoy] Snapshot level 2, then level 3, where a mirror is all a client holds, so CheckFlag reads the words the snapshot's FLAGS group gave it.
+export const CONFIGS = [{ name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];
 
 // [Doruk-Aksoy] Every machine reads the flags it joined with, the late joiner too, each by script 1's CLIENTSIDE copy.
@@ -196,12 +195,10 @@ export async function sampleBright(set, deps = {}) {
   return machines.flatMap((m, k) => judgeBright(samples[k]).map((f) => `${m.who}: ${BRIGHT.cls} ${f}`));
 }
 
-// [Doruk-Aksoy] The flags on every machine, and under the snapshot netcode each client's mirrors, the late joiner's too, against the server's render words.
-export async function judgeNetplay(set, label, { config = {} } = {}, deps = {}) {
+// [Doruk-Aksoy] The flags on every machine, and each client's mirrors, the late joiner's too, against the server's render words.
+export async function judgeNetplay(set, label, _opts, deps = {}) {
   const { flags = judgeFlagsEverywhere, rows = actorRows, bright = sampleBright } = deps;
   const r = await flags(set, label);
-  // [Kaori-Chani] The snapshot is on unless a config turns it off, as the engine's own default is: a config with no cvars is not legacy.
-  if ((config.serverCvars || {}).fua_snap === 0) return r;
   const server = await rows(set.server.c);
   const faults = [];
   for (const c of set.clients) faults.push(...judgeMirrorFlags(server, await rows(c.c, { mirrors: 1 })).map((f) => `${c.role} player ${c.player}: ${f}`));

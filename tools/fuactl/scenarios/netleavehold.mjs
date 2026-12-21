@@ -2,7 +2,7 @@
 // draws as a glide over the 4 tics, made a spectator by the server and joined again four times:
 // exit 0 when the observer's leave log has it last draw the player, each time it goes, within a
 // unit of where the server last held it, as at level 3 a mirror vanished with the leave's arrival
-// before reaching the step it was gliding to, a legacy client the control.
+// before reaching the step it was gliding to.
 //
 // usage:  node scenarios/netleavehold.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -10,10 +10,9 @@ import { AcsScript, acsScripts, PCD, SCRIPT } from "../src/acs.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, who, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS, clientPlaying, joinGame, readEngineLog }
+import { SNAP_SERVER_CVARS, clientPlaying, joinGame, readEngineLog }
   from "../src/netplay.mjs";
 import { scaled } from "../src/timeouts.mjs";
-import { snapshotDraws } from "./netovershoot.mjs";
 
 export const START_X = 128, START_Y = 256;
 // [Kaori-Chani] The step and the tics between steps, a series the teleport rule leaves gliding.
@@ -157,19 +156,16 @@ export async function untilSampled(out, playing, sleep, timeoutMs, now = () => D
   return true;
 }
 
-export async function judgeNetplay(set, label, { config, calls = LIVE } = {}) {
-  const drawn = snapshotDraws(config);
+export async function judgeNetplay(set, label, { calls = LIVE } = {}) {
   const sc = set.server.c;
   const mover = set.clients.find((c) => c.role === "player");
   const observers = set.clients.filter((c) => c.role === "observer");
-  // [Kaori-Chani] Each observer's log length as its leave log is turned on, where the snapshot
-  // draws, as the log alone sees the one frame a landed hold draws.
+  // [Kaori-Chani] Each observer's log length as its leave log is turned on, as the log alone sees
+  // the one frame a landed hold draws.
   const logFrom = [];
-  if (drawn) {
-    for (const m of observers) {
-      logFrom.push(calls.readLog(m).length);
-      await m.c.rpc("console.exec", { text: "fua_csnap_leavelog 1" });
-    }
+  for (const m of observers) {
+    logFrom.push(calls.readLog(m).length);
+    await m.c.rpc("console.exec", { text: "fua_csnap_leavelog 1" });
   }
   await calls.waitTics(sc, STEP_TICS);
   const stop = { done: false };
@@ -197,7 +193,7 @@ export async function judgeNetplay(set, label, { config, calls = LIVE } = {}) {
   if (dropped) throw dropped.reason;
   const faults = leaveFaults(finals).map((f) => `${who(set.server)}: ${f}`);
   const ways = [];
-  if (!faults.length && drawn) {
+  if (!faults.length) {
     const ids = new Set(finals.map((f) => f.id));
     observers.forEach((m, i) => {
       const ends = leaveEnds(calls.readLog(m).slice(logFrom[i]), ids);
@@ -211,7 +207,6 @@ export async function judgeNetplay(set, label, { config, calls = LIVE } = {}) {
 }
 
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];

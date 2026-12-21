@@ -38,12 +38,11 @@ test("the clientside-ACS judge reads the glow classes' rows from fua_snap_cosmet
   assert.match(glowFaults("")[1], /made ZxCsGlowServer "nothing"/);
 });
 
-test("the clientside-ACS configs want every monster's runs on legacy and on mirrors, and none from a mirror that does not animate", () => {
+test("the clientside-ACS configs want every monster's runs on mirrors, and none from a mirror that does not animate", () => {
   const by = Object.fromEntries(CONFIGS.map((c) => [c.name, c]));
   const all = { ZxCsPainer: PAINS, ZxCsCaller: PAINS, ZxCsPicker: PAINS };
   assert.deepEqual(want(PAINS), all);
-  for (const name of ["legacy", "snap2", "snap3"]) assert.deepEqual(by[name].want, all);
-  assert.equal(by.legacy.serverCvars.fua_snap, 0);
+  for (const name of ["snap2", "snap3"]) assert.deepEqual(by[name].want, all);
   assert.equal(by.snap2.serverCvars.fua_snap_nolegacy, 2);
   assert.equal(by.snap3.serverCvars.fua_snap_nolegacy, 3);
   assert.equal(by.snap3still.clientCvars.fua_csnap_localanim, 0);

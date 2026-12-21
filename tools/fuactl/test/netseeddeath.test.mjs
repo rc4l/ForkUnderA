@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { PCD, SCRIPT, callSpecial } from "../src/acs.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { IMP, HEAD, TAIL, HEADS, SPOT_XS, HOLD_TICS, LANES, LANE_BAND, GAP_TICS, DEATH_TICS,
   DEATH_SPRITE, READ_TICS, PCD_SPAWN, STRINGS, DECORATE, spawnAt, killAt, laneScript, SCRIPTS,
   CONFIGS, buildSeedMap, buildSeedPk3, laneOf, deathCounts, serverFaults, clientFaults,
@@ -111,9 +111,8 @@ test("a client must show HEADS head markers and one tail marker a death, in each
     "the server's deaths: seed 4, seen 4; head/tail markers: c seed 0/4, seen 8/4");
 });
 
-test("the configs are legacy, the control, then level 3", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3"]);
-  assert.deepEqual(CONFIGS[0].serverCvars, LEGACY_SERVER_CVARS);
-  assert.deepEqual(CONFIGS[1].serverCvars, { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 });
+test("the config is level 3", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3"]);
+  assert.deepEqual(CONFIGS[0].serverCvars, { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 });
   for (const c of CONFIGS) assert.deepEqual([c.players, c.observers], [1, 1]);
 });

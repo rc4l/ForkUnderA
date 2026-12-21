@@ -6,7 +6,7 @@ import { acsScripts, callSpecial, PCD } from "../src/acs.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 160, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 const WALL = { texturemiddle: "BROWN1" };
@@ -79,14 +79,11 @@ export function judgeFlash(samples, { mirror = false } = {}) {
   return faults;
 }
 
-export async function judgeNetplay(set, label = "MAP01", { config = {} } = {}, deps = {}) {
+export async function judgeNetplay(set, label = "MAP01", _ctx = {}, deps = {}) {
   const { rows = actorsOf } = deps;
-  // [Kaori-Chani] The snapshot is on unless a config turns it off, as the engine's own default is: a config with no cvars is not legacy.
-  const cvars = config.serverCvars || {};
-  const mirror = cvars.fua_snap !== 0;
   const sc = set.server.c;
   const members = [{ name: "server", c: sc, extra: {}, mirror: false },
-    ...set.clients.map((c) => ({ name: `${c.role} player ${c.player}`, c: c.c, extra: mirror ? { mirrors: 1 } : {}, mirror }))];
+    ...set.clients.map((c) => ({ name: `${c.role} player ${c.player}`, c: c.c, extra: { mirrors: 1 }, mirror: true }))];
   const reads = new Map(members.map((m) => [m.name, []]));
   // [Kaori-Chani] Every member read at once, since three reads in turn put about four tics between samples.
   const sample = async () => {
@@ -110,8 +107,8 @@ export async function judgeNetplay(set, label = "MAP01", { config = {} } = {}, d
 
 const actorsOf = async (c, extra = {}) => (await c.rpc("world.actors", { limit: 100000, ...extra }))?.actors || [];
 
-// [Kaori-Chani] Legacy, and the snapshot netcode at levels 2 and 3, where what a client draws is a mirror.
-export const CONFIGS = [{ name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
+// [Doruk-Aksoy] The snapshot netcode at levels 2 and 3, where what a client draws is a mirror.
+export const CONFIGS = [{ name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netstealthflash", wad: buildNetStealthFlashPk3(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

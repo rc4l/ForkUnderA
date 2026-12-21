@@ -183,10 +183,10 @@ test("a client fails a token it made, a wrong branch, the tic's branch off the s
     `it made ${ROUNDS + 1} ${tick.mark} for the tick lane's ${ROUNDS} rounds (r1 x2)`]);
 });
 
-test("legacy is the control and level 3 the judged config", () => {
+test("level 3 is the judged config", () => {
   assert.deepEqual(CONFIGS.map((c) => [c.name, c.players, c.observers]),
-    [["legacy", 1, 1], ["snap3", 1, 1]]);
-  assert.equal(CONFIGS[1].serverCvars.fua_snap_nolegacy, 3);
+    [["snap3", 1, 1]]);
+  assert.equal(CONFIGS[0].serverCvars.fua_snap_nolegacy, 3);
 });
 
 test("each lane's monster is found by class with its server net id", () => {

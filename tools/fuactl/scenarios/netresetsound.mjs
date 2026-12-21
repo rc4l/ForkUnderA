@@ -8,7 +8,7 @@ import { acsScripts, callFunc, ACSF, PCD, SCRIPT } from "../src/acs.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { who, result, addPlayerStarts } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { silentWav } from "./netmusic.mjs";
 
 export const SOUND = "zx/hum", SOUND_SECONDS = 10;
@@ -77,8 +77,6 @@ export async function judgeNetplay(set, label) {
 // [Kaori-Chani] Survival, whose reset destroys what the round spawned.
 const SURVIVAL = { survival: 1, sv_survivalcountdowntime: 600 };
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1,
-    serverCvars: { ...LEGACY_SERVER_CVARS, ...SURVIVAL } },
   { name: "snap", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, ...SURVIVAL } },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, ...SURVIVAL, fua_snap_nolegacy: 3 } },
