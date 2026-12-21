@@ -49,7 +49,7 @@ looking at a picture costs a day the first time it is wrong.
 The measurements below were taken with `fua_surface_verify` and `fua_surface_mapbake`, removed with GL's
 renderer, which they compared against. `fua_surface_verify` compared the derivation against the capture on a loaded level. Three ladders,
 because three different things can be wrong and a single number cannot say which. They ran through
-`node scenarios/surfaceladder.mjs <maps...>`, which also carried the A/B for each candidate rule.
+the `surfaceladder` scenario, since removed with them, which also carried the A/B for each candidate rule.
 
 | map | geometry | planes | alignment | of which REAL |
 |---|---|---|---|---|

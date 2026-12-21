@@ -165,6 +165,8 @@
 #include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] Reversed, the reverse gravity gate
 #include "features/net-webrtc/zx_webrtc.h"   // [rc4l] a browser's connection to the server it left is closed
 #include "features/net-client/computation/packetheader_compute.h"   // [rc4l] a stray packet dropped, not stored
+#include "features/net-client/computation/copypacket_compute.h"   // [Doruk-Aksoy] a packet of sounds alone takes no fill
+#include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] ZX_COUNT of the packets that took no fill
 #include "features/net-client/computation/movedrain_compute.h"   // [rc4l] the move buffers' drain
 #include "features/handoff/seam.h"   // [rc4l] ZX_SEAM, where the netcode runs
 #include "features/sound-amplify/computation/sound_amplify_compute.h"   // [Doruk-Aksoy] a sound command's volume byte
@@ -1750,8 +1752,8 @@ void CLIENT_ParsePacket( BYTESTREAM_s *pByteStream, bool bSequencedPacket )
 
 	// [rc4l] features/latency: a server packet applied, which the next frame to end draws.
 	zx::latency::NotePacketApplied();
-	// [rc4l] And the render copy takes it, which no longer refills every frame.
-	zx::netclient::NoteParsedPacket();
+	// [Doruk-Aksoy] Whether this packet is counted for the render copy yet, which a packet of sounds alone never is.
+	bool bCopyNoted = false;
 
 	// We're currently parsing a packet.
 	g_bIsParsingPacket = true;
@@ -1788,6 +1790,14 @@ void CLIENT_ParsePacket( BYTESTREAM_s *pByteStream, bool bSequencedPacket )
 		if ( cl_showcommands )
 			CLIENT_PrintCommand( lCommand );
 
+		// [rc4l] And the render copy takes it, which no longer refills every frame.
+		// [Doruk-Aksoy] Noted before its first command that may change the copy, so a snapshot client's lone sound packet ahead of a tic's chunks takes no fill.
+		if (( bCopyNoted == false ) && zx::netclient::ComputeCommandChangesCopy( lCommand, pByteStream->pbStream, pByteStream->pbStreamEnd ))
+		{
+			zx::netclient::NoteCopyPacket( );
+			bCopyNoted = true;
+		}
+
 		// Process this command.
 		CLIENT_ProcessCommand( lCommand, pByteStream );
 
@@ -1810,6 +1820,8 @@ void CLIENT_ParsePacket( BYTESTREAM_s *pByteStream, bool bSequencedPacket )
 
 	// All done!
 	g_bIsParsingPacket = false;
+	// [Doruk-Aksoy] The packets that took no fill of their own, sounds alone, which should be most a crowded snapshot map's tics split.
+	ZX_COUNT( "copy/packets_unfilled", "packets", bCopyNoted ? 0 : 1 );
 
 	if ( debugfile )
 	{

@@ -14,7 +14,7 @@ import { runScenarioIfMain, compareOfflineAndOnline, MUTE } from "../src/templat
 import * as cap from "../src/capture.mjs";
 import { slashed } from "../src/launch.mjs";
 import { addPlayerStarts, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { dmxSound } from "./mbfdehsounds.mjs";
 import { acsScripts, callFunc, callSpecial, ACSF, PCD, SCRIPT } from "../src/acs.mjs";
 
@@ -447,8 +447,7 @@ export async function judgeNetplay(set, label) {
   return result(label, faults, "the server holds no effect, every client its own puffs in the pool");
 }
 
-export const CONFIGS = [{ name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS, maps: ["MAP08"] },
-  { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS, maps: ["MAP08"] }];
+export const CONFIGS = [{ name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS, maps: ["MAP08"] }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "effects", wad: buildPk3(), maps: Object.keys(MAPS), sides: SIDES, configs: CONFIGS, judgeLaunch, judgeNetplay }),
   compareOfflineAndOnline);

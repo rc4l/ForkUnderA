@@ -9,7 +9,7 @@ import { GUNNER_TID, VOLLEY, SMOKE, STOCK_SMOKE, MF_MISSILE, RF_INVISIBLE, SMOKE
   LANES, SPOTS, GUNNER_X, WALL_X, PATH_SLACK, CUT_X, CUT_SLACK, WAIT_TICS, CHIMNEY_SMOKE,
   DECORATE, SCRIPTS, CONFIGS, CLIENT_CVARS, buildSmokeMap, buildSmokePk3, laneOf, spotOf, flights,
   expectedSmoke, netIdSmoke, smokeCounts, serverFaults, clientSmokeFaults, marginsText, savingText,
-  judgedPlaces, flightTics, FLIPPED, FLAG, STRINGS, READ_TICS, WOKEN_SMOKE, HUSHED_SMOKE,
+  JUDGED_PLACES, flightTics, FLIPPED, FLAG, STRINGS, READ_TICS, WOKEN_SMOKE, HUSHED_SMOKE,
   flipFaults, flipText } from "../scenarios/netsmoketrail.mjs";
 
 const lane = (name) => LANES.find((l) => l.name === name);
@@ -81,9 +81,9 @@ test("a puked script wakes every gunner, clears the woken's NOINTERACTION and se
       ...callFunc(ACSF.SetActorFlag, [26, 0, 1]), PCD.DROP, PCD.TERMINATE]);
   });
 
-test("the configs are legacy, then level 3, the clients at cl_rockettrails 2", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3"]);
-  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 3]);
+test("the config is level 3, the clients at cl_rockettrails 2", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3"]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [3]);
   for (const c of CONFIGS) assert.deepEqual(c.clientCvars, CLIENT_CVARS);
   assert.deepEqual(CLIENT_CVARS, { cl_rockettrails: 2 });
 });
@@ -167,7 +167,7 @@ test("serverFaults names a volley not flown whole, and smoke at the quiet actor"
   assert.match(faults[1], /shows 3 ZxSmoke at the quiet actor/);
 });
 
-test("clientSmokeFaults passes the band and fails each fault, a place unjudged left alone", () => {
+test("clientSmokeFaults passes the band and fails each fault", () => {
   const expected = { own: 100, child: 100, cut: 60, chimney: 43 };
   const counts = (over = {}) => ({ shown: { own: 100, child: 86, cut: 68, chimney: 49 }, quiet: 0,
     pastCut: 0, hidden: 0, off: 0, stock: 0, mirrors: 0, hiddenMirrors: 0, ...over });
@@ -186,9 +186,6 @@ test("clientSmokeFaults passes the band and fails each fault, a place unjudged l
   assert.match(bad[7], /the cut lane shows 70/);
   assert.match(bad[8], /the cut lane shows 3 of its own ZxSmoke past the cut/);
   assert.match(bad[9], /the chimney spot shows 0 of its own ZxSmoke, not within 15% of 43/);
-  const legacy = clientSmokeFaults(counts({ shown: { own: 100, child: 100, cut: 400, chimney: 43 },
-    pastCut: 50 }), expected, judgedPlaces(false));
-  assert.deepEqual(legacy, []);
 });
 
 test("the woken's smoke is from the wake, and the hushed's what is left from a life before",
@@ -213,9 +210,8 @@ test("flipText gives each client's smoke at the flipped spots", () => {
   "the flipped spots against woken 35, hushed 9: a woken 33, hushed 8; b woken 34, hushed 7");
 });
 
-test("judgedPlaces leaves the cut lane to the snapshot, the chimney judged in both", () => {
-  assert.deepEqual(judgedPlaces(true), ["own", "child", "cut", "chimney"]);
-  assert.deepEqual(judgedPlaces(false), ["own", "child", "chimney"]);
+test("every lane and the chimney are judged", () => {
+  assert.deepEqual(JUDGED_PLACES, ["own", "child", "cut", "chimney"]);
 });
 
 test("marginsText gives each client's judged places and their share off what each makes", () => {

@@ -9,7 +9,7 @@ import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
-import { readEngineLog, SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { readEngineLog, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { eventsReceived } from "./netmirrorworld.mjs";
 
 export const GUNNER = "ZxGunner", GUNNER_ED = 20441, GUNNER_TID = 22;
@@ -190,36 +190,30 @@ async function reportNow(set, command) {
   await cap.waitTics(set.server.c, 35);
 }
 
-export async function judgeNetplay(set, label, { config }) {
+export async function judgeNetplay(set, label) {
   const sc = set.server.c;
   const faults = [];
-  // [Kaori-Chani] Legacy sends no events, and its clients print no snapshot report to wait on.
-  const snap = Number(config?.serverCvars?.fua_snap ?? 0) !== 0;
-  let before = null;
-  if (snap) {
-    await reportNow(set, "fua_snap_stats 1");
-    for (const m of set.clients) await cap.exec(m.c, "fua_snap_stats 60", { quietMs: 120 });
-    before = new Map(set.clients.map((m) => [m, readEngineLog(m.inst).length]));
-  }
+  await reportNow(set, "fua_snap_stats 1");
+  for (const m of set.clients) await cap.exec(m.c, "fua_snap_stats 60", { quietMs: 120 });
+  const before = new Map(set.clients.map((m) => [m, readEngineLog(m.inst).length]));
   await cap.exec(sc, "puke 1", { quietMs: 100 });
   await cap.waitTics(sc, READ_TICS);
   const server = trailCounts(await actorRows(sc, { all: true }));
   faults.push(...serverTrailFaults(server).map((f) => `${who(set.server)}: ${f}`));
   const counts = new Map();
   for (const m of set.clients) counts.set(m, trailCounts(await actorRows(m.c, { all: true })));
-  if (snap) await reportNow(set, "fua_snap_stats 1");
+  await reportNow(set, "fua_snap_stats 1");
   for (const m of set.clients) {
-    const received = snap ? eventsReceived(readEngineLog(m.inst).slice(before.get(m))) : 0;
+    const received = eventsReceived(readEngineLog(m.inst).slice(before.get(m)));
     faults.push(...clientTrailFaults(counts.get(m), server, received)
       .map((f) => `${who(m)}: ${f}`));
-    if (snap) await cap.exec(m.c, "fua_snap_stats 0", { quietMs: 120 });
+    await cap.exec(m.c, "fua_snap_stats 0", { quietMs: 120 });
   }
   return result(label, faults, "every client shows the server's trail, and was sent none of it");
 }
 
-// [Kaori-Chani] Legacy as the control, where each client's own copies make the trail, then level 3.
+// [Doruk-Aksoy] Level 3.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];

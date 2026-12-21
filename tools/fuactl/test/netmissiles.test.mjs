@@ -45,10 +45,10 @@ test("judgeNetplay fires the missiles, joins a late client and judges every clie
   const deps = { waitTics: async () => {}, exec: async (c, text) => puked.push(text),
     join: async (s, o) => { joined.push(o.role); s.clients.push({ c: "j", role: "latejoin", player: 1 }); },
     rows: async (c) => (c === "j" ? [{ ...SERVER, tr: 0 }, SERVER_BOLT] : [SERVER, SERVER_BOLT]) };
-  const r = await judgeNetplay(set, "MAP01 legacy", deps);
+  const r = await judgeNetplay(set, "MAP01 snap", deps);
   assert.deepEqual(puked, ["puke 1"]);
   assert.deepEqual(joined, ["latejoin"]);
   assert.equal(r.failed, 1);
-  const none = await judgeNetplay({ ...set, clients: [] }, "MAP01 legacy", { ...deps, join: async () => {}, rows: async () => [] });
+  const none = await judgeNetplay({ ...set, clients: [] }, "MAP01 snap", { ...deps, join: async () => {}, rows: async () => [] });
   assert.equal(none.failed, 1);
 });

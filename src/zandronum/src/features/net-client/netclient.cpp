@@ -17,8 +17,8 @@ unsigned g_arrivalMS = 0;       // [Doruk-Aksoy] and when it arrived
 
 namespace zx { namespace netclient {
 
-void NoteParsedPacket() { g_parsed.fetch_add(1, std::memory_order_relaxed); }
-unsigned ParsedPackets() { return g_parsed.load(std::memory_order_relaxed); }
+void NoteCopyPacket() { g_parsed.fetch_add(1, std::memory_order_relaxed); }
+unsigned CopyPackets() { return g_parsed.load(std::memory_order_relaxed); }
 void NoteMapWrite() { g_mapWrites.fetch_add(1, std::memory_order_relaxed); }
 unsigned MapWrites() { return g_mapWrites.load(std::memory_order_relaxed); }
 

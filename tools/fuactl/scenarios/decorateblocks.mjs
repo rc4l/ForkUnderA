@@ -1,5 +1,5 @@
 // [Doruk-Aksoy] UZDoom's anonymous-function blocks in DECORATE frames (features/decorate-blocks): exit 0 when every check actor's block reaches its pass marker,
-// a block's spawns are made once, and a player's weapon and items run their blocks, offline, on a server and on each of its clients, in legacy and snapshot netcode.
+// a block's spawns are made once, and a player's weapon and items run their blocks, offline, on a server and on each of its clients, at snapshot levels 2 and 3.
 //
 // usage:  node scenarios/decorateblocks.mjs [--uzdoom [--uzdoom-backend gl|vulkan]]   (--uzdoom runs the checks ours shares with UZDoom in a UZDoom build instead, on OpenGL by default)
 import fs from "node:fs";
@@ -10,7 +10,7 @@ import { acsScripts, callFunc, ACSF, PCD, SCRIPT, SCRIPTF } from "../src/acs.mjs
 import { runScenarioIfMain, compareOfflineAndOnline, isMain } from "../src/template.mjs";
 import { runUzdoom, parityUzdoomBackend, uzdoomEntered } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { THING, SPECIAL } from "../src/doomnums.mjs";
 import { launchInstance, stopInstance, exited, fatalFromLog } from "../src/launch.mjs";
 import { actorDef } from "../src/decoratechecks.mjs";
@@ -117,10 +117,9 @@ export const FIELDS = { cls: "ZxBlockFields", num: FIRST_NUM + 201, at: { x: 102
   want: { health: 321, hgt: 40, grav: 0.5, clip: 3, thru: 5, "members.speed": 10, "members.friction": 0.5, "members.step": 30, "members.drop": 40,
     "members.special": 80, "members.react": 3, "members.args.1": 8, "members.bounce": 0.25,
     "members.wallbounce": 0.5 } };
-// [Kaori-Chani] An actor whose block sets its special and which then dies, clearing it with no
-// command, so every instance the snapshot holds it on must hold none.
+// [Kaori-Chani] An actor whose block sets its special and which then dies, clearing it with no command, so every instance must hold none.
 export const CORPSE = { cls: "ZxBlockCorpse", num: FIRST_NUM + 202, at: { x: 1280, y: 1800 },
-  want: { "members.special": 0 }, snapOnly: true };
+  want: { "members.special": 0 } };
 export const CORPSE_TICS = 10;
 // [Doruk-Aksoy] Each actor every instance must hold with its written fields, judged by world.actors' keys (a dotted one inside its members).
 export const HELD = [LOOKS, FIELDS, CORPSE];
@@ -238,8 +237,7 @@ export function buildDecorateBlocksPk3({ withFua = true } = {}) {
 }
 
 // [Doruk-Aksoy] What is wrong with one world's actors once each check has run `runs` times: a fail marker, too few pass markers, and a kid class held other than as many times as its blocks spawn it.
-// [Kaori-Chani] snap false leaves a snapOnly actor's fields unjudged, as a legacy client held them.
-export function judgeWorld(actors, { withFua = true, runs = 1, snap = true } = {}) {
+export function judgeWorld(actors, { withFua = true, runs = 1 } = {}) {
   const held = (cls) => actors.filter((a) => a.c === cls).length;
   const faults = [];
   for (const c of checksFor(withFua)) {
@@ -251,7 +249,6 @@ export function judgeWorld(actors, { withFua = true, runs = 1, snap = true } = {
   }
   for (const h of HELD) {
     if (held(h.cls) !== runs) faults.push(`${held(h.cls)} ${h.cls}, not ${runs}`);
-    if (h.snapOnly && !snap) continue;
     for (const a of actors.filter((x) => x.c === h.cls)) {
       const off = Object.entries(h.want).filter(([k, v]) => !(Math.abs(pick(a, k) - v) < 0.01));
       if (off.length) faults.push(`${h.cls} holds ${off.map(([k, v]) => `${k} ${pick(a, k)}, not ${v}`).join(", ")}`);
@@ -365,22 +362,18 @@ export async function judgeLaunch(c, inst, label) {
 }
 
 // [Doruk-Aksoy] Each instance holds every check's result and kids from the join and again once the server has run each check live, and the player's client plays every step.
-export async function judgeNetplay(set, label, { config } = {}) {
+export async function judgeNetplay(set, label) {
   const sc = set.server.c;
   await cap.waitTics(sc, SETTLE_TICS);
   const instances = [["server", sc], ...set.clients.map((cl) => [`${cl.role} player ${cl.player}`, cl.c])];
-  // [Kaori-Chani] The server's own fields always, a client's snapOnly ones under the snapshot.
-  const snap = Number(config?.serverCvars?.fua_snap ?? 0) !== 0;
-  const snapOf = (i) => (i === 0) || snap;
   const joined = [];
-  for (const [i, [, c]] of instances.entries())
-    joined.push(judgeWorld(await worldOf(c), { snap: snapOf(i) }));
+  for (const [, c] of instances) joined.push(judgeWorld(await worldOf(c)));
   await respawnChecks(sc);
   for (const cl of set.clients) await cap.waitTics(cl.c, 10);
   const lines = [];
   let failed = 0;
   for (const [i, [name, c]] of instances.entries()) {
-    const faults = [...joined[i], ...judgeWorld(await worldOf(c), { runs: 2, snap: snapOf(i) })];
+    const faults = [...joined[i], ...judgeWorld(await worldOf(c), { runs: 2 })];
     lines.push(verdict(`${label} ${name}`, faults, `${CHECKS.length} checks pass from the join and live, and each kid is held once a run`));
     if (faults.length) failed++;
   }
@@ -393,10 +386,8 @@ export async function judgeNetplay(set, label, { config } = {}) {
 
 // [Doruk-Aksoy] Monsters kept offline, as decorateuzdoom has them.
 export const SIDES = [{ name: "vk", launchCvars: { sv_nomonsters: 0 } }];
-// [Doruk-Aksoy] The legacy netcode and the snapshot overhaul.
-// [Kaori-Chani] Then level 3, where legacy's member commands stop and the props alone carry them.
+// [Doruk-Aksoy] Snapshot level 2, then level 3, where legacy's member commands stop and the props alone carry them.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];

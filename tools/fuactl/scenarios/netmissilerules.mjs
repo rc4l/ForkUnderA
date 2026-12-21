@@ -2,8 +2,7 @@
 // 150 ms: exit 0 when no machine's missile in flight reaches more than 8 units past a post whose
 // species ACS changed, a post whose group ACS took the missile out of, the gunner its reflected
 // missile comes back to, or a gunner holding the id of the one that fired it, and each client the
-// snapshot draws shows the one crash its NOBLOOD post gives, a legacy client judged only on seeing
-// each lane's flight.
+// snapshot draws shows the one crash its NOBLOOD post gives.
 //
 // usage:  node scenarios/netmissilerules.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -12,7 +11,7 @@ import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, who, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const ROCKET = "ZxRuleRocket", MARK = "ZxCrashMark";
 export const GUNNER = "ZxRuleGunner", GUNNER_ED = 20481, GUNNER_TID = 25;
@@ -66,8 +65,6 @@ export const REUSE_CVARS = { fua_dev_reusenetids: 1 };
 // 20 and back at 10 ends near tic 90.
 export const READ_TICS = 130;
 export const LAG = "150,150";
-// [Kaori-Chani] Whether the snapshot draws a client's missiles, so its reach is judged.
-export const snapshotDraws = (config) => Number(config?.serverCvars?.fua_snap ?? 0) !== 0;
 
 const laneNamed = (name) => LANES.find((l) => l.name === name);
 
@@ -257,15 +254,13 @@ export function furthest(reads) {
   return lanes;
 }
 
-// [Kaori-Chani] A machine's faults by lane: no rocket in flight, then, unless it's a client not
-// `drawn`, one short of its edge (the server's) or of the server's reach, or past over the limit.
-export function rulesFaults(lanes, tics, server = null, drawn = true) {
+// [Kaori-Chani] A machine's faults by lane: no rocket in flight, then one short of its edge (the server's) or of the server's reach, or past over the limit.
+export function rulesFaults(lanes, tics, server = null) {
   const faults = [];
   for (const { name } of LANES) {
     const { past, seen } = lanes[name];
     const reach = server ? server[name].past : null;
     if (!seen) faults.push(`the ${name} lane never showed ${ROCKET} in flight in ${tics} tics`);
-    else if ((server !== null) && !drawn) continue;
     else if ((server === null) && (past < -APPROACH))
       faults.push(`the ${name} lane's ${ROCKET} came no nearer than ${(-past).toFixed(1)} units `
         + "short of its edge");
@@ -290,17 +285,33 @@ export function marksIn(rows) {
   return marks;
 }
 
-// [Kaori-Chani] A machine's marker faults: the server makes none, a client the snapshot draws
-// shows the one crash, and a legacy client isn't judged on them.
-export function markFaults({ crash, off }, server, drawn) {
+// [Kaori-Chani] A machine's marker faults: the server makes none, a client shows the one crash.
+export function markFaults({ crash, off }, server) {
   if (server) return ((crash + off) > 0) ? [`it made ${crash + off} ${MARK}, which only a client `
     + "makes"] : [];
-  if (!drawn) return [];
   const faults = [];
   if (crash !== 1)
     faults.push(`the crash lane shows ${crash} ${MARK}, not the 1 its NOBLOOD post's crash spawns`);
   if (off) faults.push(`${off} ${MARK} stand off the crash lane`);
   return faults;
+}
+
+// [Kaori-Chani] The server's reused lane: its gunner's id in the first read holding it and the
+// holder's in the last, each null where no read does.
+export function reuseIds(reads) {
+  const at = (rows, x) => (rows || []).find((r) => (r.c === REUSE_GUNNER)
+    && (laneOf(r) === laneNamed("reused")) && (Math.abs(r.x - x) < GUNNER_RADIUS));
+  const gunner = reads.map((rows) => at(rows, GUNNER_X)).find(Boolean);
+  const holder = [...reads].reverse().map((rows) => at(rows, REUSE_HOLDER_X)).find(Boolean);
+  return { gunner: gunner?.netid ?? null, holder: holder?.netid ?? null };
+}
+
+// [Kaori-Chani] The server's fault when the holder didn't take its gunner's id, which would leave
+// the reused lane's rule untested while its reach still passed.
+export function reuseFaults({ gunner, holder }) {
+  if ((gunner !== null) && (gunner === holder)) return [];
+  return [`the reused lane's holder has id ${holder ?? "none"}, not its gunner's `
+    + `${gunner ?? "unread"}, so the reuse went untested`];
 }
 
 // [Kaori-Chani] The PASS and FAIL lines' margins: each named machine's furthest reach by lane and
@@ -329,8 +340,7 @@ async function readEachTic(c, tics) {
   }
 }
 
-export async function judgeNetplay(set, label, { config } = {}) {
-  const drawn = snapshotDraws(config);
+export async function judgeNetplay(set, label) {
   const faults = [];
   await cap.exec(set.server.c, "puke 1", { quietMs: 100 });
   const members = [set.server, ...set.clients];
@@ -339,19 +349,20 @@ export async function judgeNetplay(set, label, { config } = {}) {
   const marks = reads.map((r) => marksIn(r[r.length - 1]));
   members.forEach((m, i) => {
     const server = (i === 0) ? null : flights[0];
-    faults.push(...rulesFaults(flights[i], READ_TICS, server, drawn).map((f) => `${who(m)}: ${f}`),
-      ...markFaults(marks[i], i === 0, drawn).map((f) => `${who(m)}: ${f}`));
+    faults.push(...rulesFaults(flights[i], READ_TICS, server).map((f) => `${who(m)}: ${f}`),
+      ...markFaults(marks[i], i === 0).map((f) => `${who(m)}: ${f}`));
   });
+  const ids = reuseIds(reads[0]);
+  faults.push(...reuseFaults(ids).map((f) => `${who(set.server)}: ${f}`));
   const r = result(label, faults, `no machine's ${ROCKET} in flight reached more than ${LIMIT} `
-    + "units past its lane's edge, and each drawn client showed the crash");
-  return { ...r, line: `${r.line}; the furthest reach past each edge: `
+    + "units past its lane's edge, and each client showed the crash");
+  return { ...r, line: `${r.line}; the holder took id ${ids.holder ?? "none"} from its gunner's `
+    + `${ids.gunner ?? "unread"}; the furthest reach past each edge: `
     + reachText(members.map((m, i) => [who(m), flights[i], marks[i]])) };
 }
 
-// [Kaori-Chani] Legacy as the control, where only each client's flights are judged, then level 3.
+// [Doruk-Aksoy] Level 3, each client at 150 ms.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, lag: LAG,
-    serverCvars: { ...LEGACY_SERVER_CVARS, ...REUSE_CVARS } },
   { name: "snap3", players: 1, observers: 1, lag: LAG,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3, ...REUSE_CVARS } },
 ];

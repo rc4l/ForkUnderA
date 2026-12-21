@@ -2,12 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CLASS, decorate, SAMPLES, MAX_A_SHARE, CONFIGS, drawnRow, judgeFrames, buildRunAnimPk3 } from "../scenarios/netrunanim.mjs";
 
-test("the configs are legacy and the snapshot at levels 2 and 3, then levels 2 and 3 with a rest ending in Stop", () => {
+test("the configs are the snapshot at levels 2 and 3, then levels 2 and 3 with a rest ending in Stop", () => {
   assert.deepEqual(CONFIGS.map((c) => [c.name, c.players, c.observers, Boolean(c.wad)]),
-    [["legacy", 1, 1, false], ["snap2", 1, 1, false], ["snap3", 1, 1, false], ["snap2stop", 1, 1, true], ["snap3stop", 1, 1, true]]);
-  assert.equal(CONFIGS[0].serverCvars.fua_snap, 0);
-  assert.equal(CONFIGS[2].serverCvars.fua_snap_nolegacy, 3);
-  assert.equal(CONFIGS[4].serverCvars.fua_snap_nolegacy, 3);
+    [["snap2", 1, 1, false], ["snap3", 1, 1, false], ["snap2stop", 1, 1, true], ["snap3stop", 1, 1, true]]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [2, 3, 2, 3]);
 });
 
 // [Doruk-Aksoy] The class's run must end in Spawn's final frame, or the scenario tests a looping See as every stock class has.

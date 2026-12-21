@@ -876,7 +876,7 @@ struct SnapEntityState
 	BYTE		appearAge;
 	BYTE		spawnAge;
 	// [Kaori-Chani] A dying actor's chain head, the state its branch entered, and the tics since,
-	// for a state past it, 0 for none, neither hashed nor a change (v45).
+	// from v47 plus one (HeadAgeTics), for a state past it, 0 none, not hashed nor a change (v45).
 	WORD		headQState;
 	BYTE		headAge;
 };
@@ -2924,6 +2924,9 @@ inline WORD ReadEvent(const BYTE * p, const SnapFrame& f, BYTE type,
 
 // [Kaori-Chani] The stream version whose enters and TARGET carry a generation after each net id.
 #define ZSNAP_VERSION_GEN	46
+
+// [Kaori-Chani] The stream version whose chain head's age byte is its tics since plus one.
+#define ZSNAP_VERSION_HEADTIC	47
 // [Kaori-Chani] What ReadRecordMask returns for a mask it cannot take, which ends the payload.
 #define SNAPMASK_TRUNCATED	(-1)
 #define SNAPMASK_UNKNOWN	(-2)
@@ -2934,6 +2937,13 @@ namespace zx { namespace netsnapshot {
 inline void FrameTakeVersion(SnapFrame& f, unsigned int version)
 {
 	f.genBytes = (BYTE)((version >= ZSNAP_VERSION_GEN) ? SNAP_GEN_BYTES : 0);
+}
+
+// [Kaori-Chani] The tics since a chain head's entry its age byte tells in a stream of `version`,
+// the byte less one from v47, so 1 is its own tic, and 0 for none.
+inline int HeadAgeTics(BYTE wire, unsigned int version)
+{
+	return ((version >= ZSNAP_VERSION_HEADTIC) && (wire != 0)) ? (int)wire - 1 : (int)wire;
 }
 
 // [Kaori-Chani] A record's mask bytes, the second for a bit past the first and the third for a bit
@@ -3855,7 +3865,7 @@ inline unsigned int WriteMoverBody(BYTE* p, BYTE cls, BYTE flags,
 
 // The stream's version, raised for a change of meaning as well as of shape; the
 // history is in format.md.
-#define ZSNAP_VERSION		46
+#define ZSNAP_VERSION		47
 // The oldest stream this reader decodes (v22 gave APPEAR two widths), raised
 // whenever an older stream would be misread rather than skipped.
 #define ZSNAP_VERSION_MIN	22

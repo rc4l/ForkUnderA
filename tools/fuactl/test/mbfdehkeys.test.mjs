@@ -12,10 +12,9 @@ test("the patch touches thing 48 and the map holds both cards", () => {
 });
 
 // [Kaori-Chani] Level 3 too, where the client's automap has only the cards' mirrors to take.
-test("the configs run lan, level 2 and level 3", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["lan", "snap", "snap3"]);
-  assert.equal(CONFIGS[1].serverCvars.fua_snap_nolegacy, 2);
-  assert.equal(CONFIGS[2].serverCvars.fua_snap_nolegacy, 3);
+test("the configs run lan, at the default level 2, and level 3", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["lan", "snap3"]);
+  assert.equal(CONFIGS[1].serverCvars.fua_snap_nolegacy, 3);
 });
 
 test("automapKeys reads the dev tool's line", () => {

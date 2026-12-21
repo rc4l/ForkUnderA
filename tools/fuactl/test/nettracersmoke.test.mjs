@@ -158,13 +158,12 @@ test("the read's tracer rows are counted, with net ids and on lanes", () => {
     /\(3 RevenantTracer rows read, .*, read at tic 61, 60 after the puke\)/);
 });
 
-test("only level 3 with the snapshot on is judged, legacy recorded", () => {
+test("only level 3 is judged, a lower level recorded", () => {
   assert.deepEqual(CONFIGS.map((c) => [c.name, isJudged(c), c.players, c.observers]),
-    [["legacy", false, 1, 2], ["snap3", true, 1, 2], ["snap3stall", true, 1, 2]]);
-  assert.equal(CONFIGS[2].serverCvars.fua_debug_server_stall_ms, STALL_MS);
+    [["snap3", true, 1, 2], ["snap3stall", true, 1, 2]]);
+  assert.equal(CONFIGS[1].serverCvars.fua_debug_server_stall_ms, STALL_MS);
   assert.ok(STALL_MS > 8 * 1000 / 35, "the stall passes the catch-up cap");
   assert.equal(isJudged({ serverCvars: { fua_snap_nolegacy: "3" } }), true);
-  assert.equal(isJudged({ serverCvars: { fua_snap: 0, fua_snap_nolegacy: "3" } }), false);
   assert.equal(isJudged({ serverCvars: { fua_snap_nolegacy: 2 } }), false);
 });
 

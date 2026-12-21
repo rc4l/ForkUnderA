@@ -149,6 +149,11 @@ unsigned int ComputeTier(const SnapTierIn& in, SnapTierOut& out);
 void ComputeEventDelivery(bool bTerminal, unsigned int& copies, unsigned int& spacing,
 	unsigned int& deadline);
 
+// [Kaori-Chani] Whether a queued event holds its id's leave: a death with copies still to go inside
+// its deadline, which a leave now would cut (B.23).
+bool ComputeLeaveHeld(bool bTerminal, unsigned int sends, unsigned int copies,
+	unsigned int framesQueued, unsigned int deadline);
+
 // The own-missile census's bucket for a wait in tics: 0, 1, 2, 3-4, 5-8, 9+.
 unsigned int ComputeOwnEnterBucket(int wait);
 

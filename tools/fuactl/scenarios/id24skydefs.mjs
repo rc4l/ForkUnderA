@@ -8,7 +8,7 @@ import { runScenarioIfMain, compareOfflineAndOnline, MUTE } from "../src/templat
 import { resolveEngine } from "../src/launch.mjs";
 import { decodePNG } from "../src/pngcore.mjs";
 import { addPlayerStarts, result, who } from "../src/netacs.mjs";
-import { addClient, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { addClient } from "../src/netplay.mjs";
 import * as cap from "../src/capture.mjs";
 import * as ui from "../src/ui.mjs";
 
@@ -183,7 +183,7 @@ export async function judgeNetplay(set, label, opts, deps = {}) {
 }
 
 export const SIDES = [{ name: "vk", launchCvars: MUTE }];
-export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
+export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "id24skydefs", wad: buildWad(), maps: ["MAP01"], sides: SIDES, configs: CONFIGS, judgeLaunch, judgeNetplay }),
   compareOfflineAndOnline);

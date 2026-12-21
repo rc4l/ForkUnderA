@@ -10,11 +10,11 @@ import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareOfflineAndOnline, isMain } from "../src/template.mjs";
 import { runUzdoom } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { actorDef, dummy, spawn, jumpIf, all, markerState, checksDecorate, judgeMarkers, judgeLogVerdicts, verdictLine } from "../src/decoratechecks.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
-export const ROOM_SIZE = 2048, SPACING = 256, FIRST_NUM = 32000;
+export const ROOM_SIZE = 3072, SPACING = 256, FIRST_NUM = 32000;
 
 // [Doruk-Aksoy] A dummy at an offset that becomes self's target, master and tracer.
 const pointAt = (cls, x, y, z) => spawn(cls, x, y, z, "SXF_NOCHECKPOSITION|SXF_ISTARGET|SXF_ISMASTER|SXF_ISTRACER");
@@ -43,12 +43,20 @@ const KIT = actorDef("ZxMKit : CustomInventory", [], ["TNT1 A -1", "Stop", "Pick
 export const KIT_HOLDS = [["ZxMGem", "2/5"], ["ZxMOrb", "5/5"], ["Shell", "7/80"], ["ZxMRune", "1/5"], ["ZxMBodyOk", "1/5"]];
 const GIVER =["actor ZxMGiver : CustomInventory", "{", "\tStates", "\t{", "\tPickup:", '\t\tTNT1 A 0 A_GiveInventory("ZxMGun")', '\t\tTNT1 A 0 A_SelectWeapon("ZxMGun")', "\t\tStop", "\t}", "}"].join("\n") + "\n";
 
+// [Doruk-Aksoy] PR 4's world.actors flag bits, and the actors its morph and Destroy checks use.
+export const MF = { SHOOTABLE: 0x4, CORPSE: 0x100000, COUNTKILL: 0x400000 };
+const DOOMED = actorDef("ZxMDoomed", ["+NOGRAVITY", "+NOINTERACTION"], ["TNT1 A 1", "TNT1 A 0 Destroy", ...markerState("Fail", "destroy")]);
+const MORPHED = ["+ISMONSTER", "-COUNTKILL", "Health 100", "Radius 8", "Height 16"];
+// [Doruk-Aksoy] A beast that leaves by `undo` with its exit flash set to one spawning the check's pass marker, waiting past map time 0, where SetMorphTics(0) means never.
+const beastLeaving = (id, cls, undo) => actorDef(`ZxMFlash_${id}`, ["+NOGRAVITY", "+NOINTERACTION"], ["TNT1 A 1", ...markerState("Pass", id)])
+  + actorDef(`${cls} : MorphedMonster`, ["-SOLID", "-COUNTKILL", "Radius 8", "Height 16"],
+    ["TNT1 A 2", `TNT1 A 0 SetMorphExitFlash("ZxMFlash_${id}")`, ...undo, ...markerState("Fail", id)]);
+// [Doruk-Aksoy] A monster that morphs once into cls, then rests whatever state its unmorphing leaves it in.
+const morphsOnce = (cls) => ['TNT1 A 0 A_JumpIf(user_n == 1, "ZxMRest")', "TNT1 A 0 { user_n = 1; }", `TNT1 A 0 A_Morph("${cls}", 350, 0, "", "TeleportFog")`,
+  "ZxMRest:", "TNT1 A -1", "Stop"];
+
 // [Doruk-Aksoy] Every method that loads and does nothing, called with what its parameters with no default need.
-export const NOOP_CALLS = ["AddZ(1)", "SetZ(1)", "Thrust", "VelFromAngle()", "Vel3DFromAngle(1, 0, 0)", "ChangeTid(0)", 'SetTag("Zx")', "SetShade(Red)",
-  "SetDamage(1)", "RestoreDamage", "RestoreRenderStyle", "ClearBounce", "ClearCounters", 'SetStateLabel("Spawn")', "SetIdle", "Revive", "RaiseMobj(1)",
-  "SinkMobj(1)", 'TriggerPainChance("Fire")', "SetMorphTics(1)", "SetMorphExitFlash(TeleportFog)", "UndoMonsterMorph", "CheckUnmorph", "UpdateWaterLevel",
-  "AdjustFloorClip", "FindFloorCeiling", "CheckFakeFloorTriggers(0)", "CheckFor3DFloorHit(0, false)", "CheckFor3DCeilingHit(0, false)", "CheckBossDeath",
-  "Destroy", 'Spawn("ZxMDummy")', 'SpawnClientSide("ZxMDummy")', 'SpawnMissileAngle("ZxMDummy", 0, 0)', 'SpawnMissileAngleZ(0, "ZxMDummy", 0, 0)',
+export const NOOP_CALLS = ['Spawn("ZxMDummy")', 'SpawnClientSide("ZxMDummy")', 'SpawnMissileAngle("ZxMDummy", 0, 0)', 'SpawnMissileAngleZ(0, "ZxMDummy", 0, 0)',
   'SpawnMissileAngleZSpeed(0, "ZxMDummy", 0, 0, 1)', "CheckMissileSpawn(1)", "SpawnDirt(1)", "DrawSplash(1, 0, 0)", "HitFloor", "CheckSplash(1)",
   "TraceBleedAngle(1, 0, 0)", "GiveSecret", 'ACS_ScriptCall("ZxNone")', "PlayActiveSound", "PlayPushSound", "PlayBounceSound(true)", "Howl",
   'S_StartSound("weapons/pistol", CHAN_BODY)', 'S_Sound("weapons/pistol", CHAN_BODY)', 'MarkSound("weapons/pistol")', 'S_ChangeMusic("D_RUNNIN")',
@@ -155,11 +163,59 @@ export const CHECKS = [
     states: ["TNT1 A 0 A_SetHealth(40)", jumpIf(all("GiveBody(30)", "health == 70", "GiveBody(100)", "health == 100", "!GiveBody(5)", "!GiveBody(50, 150)", "health == 100"))] },
   // [Doruk-Aksoy] UZDoom's TossItem adds its spread to what the actor already moves by.
   { id: "toss", what: "TossItem", states: ["TNT1 A 0 A_ChangeVelocity(2, 0, 0)", "TNT1 A 0 TossItem", jumpIf(all("velx >= 1", "velx <= 3", "velz >= 5", "velz < 9"))] },
+  // [Doruk-Aksoy] PR 4's methods that change the actor: `row` is what the actor's world.actors row must hold, `same` the fields a client shares with the server, `bits` the only bits of one compared, `gone` classes no world may hold.
+  { id: "zmove", what: "SetZ and AddZ", vars: ["var float user_f;"], states: ["TNT1 A 0 SetZ(40)", "TNT1 A 0 { AddZ(8); user_f = z; }", jumpIf("z == 48 && user_f == 48")],
+    row: (r) => r.z === 48, same: ["z"] },
+  // [Doruk-Aksoy] UZDoom refuses empty parentheses on a method whose parameters all have defaults, so Thrust and VelFromAngle take theirs as frames' calls.
+  { id: "velocity", what: "VelFromAngle, Thrust and Vel3DFromAngle, given and with the actor's own speed and angle", props: ["Speed 3"],
+    vars: ["var float user_a;", "var float user_b;", "var float user_c;", "var float user_h;", "var float user_d;", "var float user_e;", "var float user_g;"],
+    states: ["TNT1 A 0 VelFromAngle(4, 90)", "TNT1 A 0 { user_a = vely; Thrust(2, 0); user_b = velx; }", "TNT1 A 0 Thrust", "TNT1 A 0 { user_c = velx; Thrust(1); user_h = velx; }",
+      "TNT1 A 0 VelFromAngle", "TNT1 A 0 { user_d = velx; Vel3DFromAngle(10, 0, 90); user_e = velz; user_g = velx; A_Stop(); }",
+      jumpIf(all(near("user_a", 4), near("user_b", 2), near("user_c", 5), near("user_h", 6), near("user_d", 3), near("user_e", -10), near("user_g", 0)))] },
+  // [Doruk-Aksoy] A random TID, so a level-3 mirror that ran the block's ChangeTid itself would hold another than the server's.
+  { id: "tid", what: "ChangeTid from a block, a mirror leaving it to the server", vars: ["var int user_n;"],
+    states: ["TNT1 A 0 { user_n = random(1000, 30000); ChangeTid(user_n); }", jumpIf("tid == user_n && tid >= 1000")], row: (r) => r.tid >= 1000, same: ["tid"] },
+  { id: "tag", what: "SetTag", props: ['Tag "Zx Probe"'], states: ['TNT1 A 0 SetTag("Zx Renamed")', jumpIf('GetCharacterName() == "Zx Renamed"')],
+    row: (r) => r.tag === "Zx Renamed", same: ["tag"] },
+  { id: "shade", what: "SetShade", states: ['TNT1 A 0 SetShade("Red")', "Goto Passed"], row: (r) => r.fill === 0xFF0000, same: ["fill"] },
+  { id: "setdamage", what: "SetDamage and RestoreDamage", props: ["Damage 5"], vars: ["var int user_n;"],
+    states: ["TNT1 A 0 { SetDamage(0); user_n = IsZeroDamage(); RestoreDamage(); }", jumpIf("user_n == 1 && !IsZeroDamage()")] },
+  { id: "restorestyle", what: "RestoreRenderStyle", props: ["RenderStyle Add", "Alpha 0.5"],
+    states: ["TNT1 A 0 A_SetRenderStyle(1, STYLE_Normal)", "TNT1 A 0 RestoreRenderStyle", jumpIf(all("GetRenderStyle() == STYLE_Add", "alpha == 0.5"))],
+    row: (r) => Math.abs(r.alpha - 0.5) < 1e-6, same: ["style", "alpha"] },
+  { id: "bounce", what: "ClearBounce", props: ["BounceType Doom"],
+    states: ["TNT1 A 0 ClearBounce", 'TNT1 A 0 A_CheckFlag("BOUNCEONWALLS", "Failed")', 'TNT1 A 0 A_CheckFlag("BOUNCEONFLOORS", "Failed")', "Goto Passed"],
+    row: (r) => r.bounce === 0, same: ["bounce"] },
+  { id: "counters", what: "ClearCounters", states: ['TNT1 A 0 A_ChangeFlag("COUNTKILL", true)', "TNT1 A 0 ClearCounters", 'TNT1 A 0 A_CheckFlag("COUNTKILL", "Failed")', "Goto Passed"],
+    row: (r) => (r.fl & MF.COUNTKILL) === 0, same: ["fl"], bits: { fl: MF.COUNTKILL } },
+  // [Doruk-Aksoy] nofunction skips every action until the chain rests, here a jump to Failed, and the next tic goes on to Passed.
+  { id: "statelabel", what: "SetStateLabel with nofunction", states: ['TNT1 A 0 SetStateLabel("ZxMNoFn", true)', "Goto Failed", "ZxMNoFn:", 'TNT1 A 1 A_Jump(256, "Failed")', "Goto Passed"] },
+  { id: "idle", what: "SetIdle", states: ["TNT1 A 0 SetIdle", "Goto Failed", "Idle:", "TNT1 A 0", "Goto Passed"] },
+  { id: "revive", what: "Revive after a death, its flags and health back", props: ["+SHOOTABLE", "Health 50"],
+    states: ["TNT1 A 0 A_Die", "Goto Failed", "Death:", "TNT1 A 1", "TNT1 A 0 Revive", 'TNT1 A 0 A_CheckFlag("CORPSE", "Failed")', 'TNT1 A 0 A_CheckFlag("SHOOTABLE", "ZxMUp")',
+      "Goto Failed", "ZxMUp:", jumpIf("health == 50")],
+    row: (r) => r.health === 50 && (r.fl & MF.SHOOTABLE) !== 0 && (r.fl & MF.CORPSE) === 0, same: ["health", "fl"], bits: { fl: MF.SHOOTABLE | MF.CORPSE } },
+  // [Doruk-Aksoy] UZDoom's SinkMobj adds its last step whole and stops at the height, RaiseMobj stops at 0.
+  { id: "floorclip", what: "SinkMobj and RaiseMobj", props: ["Height 56"],
+    vars: ["var int user_a;", "var int user_b;", "var int user_c;", "var int user_d;", "var int user_e;"],
+    states: ["TNT1 A 0 { user_a = SinkMobj(20); user_b = SinkMobj(40); user_c = SinkMobj(1); user_d = RaiseMobj(50); user_e = RaiseMobj(50); }", "TNT1 A 0 SinkMobj(24)",
+      jumpIf(all("user_a == 0", "user_b == 0", "user_c == 1", "user_d == 0", "user_e == 1"))], row: (r) => r.clip === 24, same: ["clip"] },
+  { id: "pain", what: "TriggerPainChance, by chance and forced", props: ["PainChance 0", "+SHOOTABLE", "Health 100"], vars: ["var int user_n;"],
+    states: ['TNT1 A 0 { user_n = TriggerPainChance("None"); }', 'TNT1 A 0 TriggerPainChance("None", true)', "Goto Failed", "Pain:", jumpIf("user_n == 0")] },
+  { id: "unmorph", what: "SetMorphTics, SetMorphExitFlash and CheckUnmorph", verdictBy: true, props: MORPHED, vars: ["var int user_n;"],
+    defs: beastLeaving("unmorph", "ZxMUnBeast", ["TNT1 A 0 SetMorphTics(0)", "TNT1 A 0 CheckUnmorph"]), states: morphsOnce("ZxMUnBeast"), gone: ["ZxMUnBeast"] },
+  { id: "undomorph", what: "UndoMonsterMorph", verdictBy: true, props: MORPHED, vars: ["var int user_n;"],
+    defs: beastLeaving("undomorph", "ZxMUndoBeast", ["TNT1 A 0 UndoMonsterMorph(true)"]), states: morphsOnce("ZxMUndoBeast"), gone: ["ZxMUndoBeast"] },
+  // [Doruk-Aksoy] CheckBossDeath needs a living player, which a server has only once one joins.
+  { id: "floorqueries", what: "FindFloorCeiling, AdjustFloorClip, CheckFakeFloorTriggers, the 3D floor hits, UpdateWaterLevel and CheckBossDeath",
+    states: ["ZxMWait:", 'TNT1 A 5 A_JumpIf(GetPointer(AAPTR_PLAYER1), "ZxMGo")', "Loop", "ZxMGo:", "TNT1 A 0 FindFloorCeiling", "TNT1 A 0 AdjustFloorClip", "TNT1 A 0 CheckFakeFloorTriggers(0)",
+      jumpIf(all("!CheckFor3DFloorHit(0, false)", "!CheckFor3DCeilingHit(256, false)", "!UpdateWaterLevel(false)", "CheckBossDeath()"))] },
+  { id: "destroy", what: "Destroy", defs: DOOMED, states: [spawn("ZxMDoomed", 32, 0, 0, "SXF_NOCHECKPOSITION|SXF_ISTRACER"), "TNT1 A 5", jumpIf("!tracer")], gone: ["ZxMDoomed"] },
   // [Doruk-Aksoy] Ours only: UZDoom's do what they say, Destroy and Spawn included; ours load, run and give nothing, the actor going on.
   { id: "noops", what: "the methods that do nothing, as frames, in a block and as values", fua: true, vars: ["var int user_n;"],
-    states: [...NOOP_CALLS.map((call) => `TNT1 A 0 ${call}`), "TNT1 A 0 { Thrust(1); Howl(); user_n = 1 + MSTime(); }",
-      jumpIf(all("user_n == 1", '!Spawn("ZxMDummy")', "!MonsterMove()", 'ACS_ScriptCall("ZxNone") == 0', '!SetStateLabel("Spawn")', '!FindClass("Actor")',
-        "GetPhysicsTimeStep() == 0", "!CheckBossDeath", "!MorphedDeath()"))] },
+    states: [...NOOP_CALLS.map((call) => `TNT1 A 0 ${call}`), "TNT1 A 0 { Howl(); user_n = 1 + MSTime(); }",
+      jumpIf(all("user_n == 1", '!Spawn("ZxMDummy")', "!MonsterMove()", 'ACS_ScriptCall("ZxNone") == 0', '!FindClass("Actor")',
+        "GetPhysicsTimeStep() == 0", "!MorphedDeath()"))] },
   { id: "kit", what: "the inventory methods on a player, from a pickup's chain", defs: KIT, verdictBy: true,
     states: ["ZxMWait:", 'TNT1 A 5 A_JumpIf(GetPointer(AAPTR_PLAYER1) && !CountInv("ZxMKitMark", AAPTR_PLAYER1), "ZxMGive")', "Loop",
       "ZxMGive:", 'TNT1 A 0 A_GiveInventory("ZxMKit", 1, AAPTR_PLAYER1)',
@@ -195,9 +251,29 @@ async function worldOf(c) {
   return (await c.rpc("world.actors", { limit: 100000, all: true }))?.actors || [];
 }
 
+// [Doruk-Aksoy] What is wrong with the rows of PR 4's checks in one world: a row unlike its `row`, a class it should have lost, and with a server's world given, a field unlike the server's.
+export function judgeRows(actors, checks, serverActors = null) {
+  const rowOf = (list, c) => list.find((a) => a.c === `ZxChk_${c.id}`);
+  const faults = [];
+  for (const c of checks) {
+    for (const cls of c.gone || []) if (actors.some((a) => a.c === cls)) faults.push(`${c.id}: ${cls} still held`);
+    if (!c.row && !c.same) continue;
+    const r = rowOf(actors, c);
+    if (!r) { faults.push(`${c.id}: no row`); continue; }
+    if (c.row && !c.row(r)) faults.push(`${c.id}: row unlike ${c.what}${(c.same || []).map((k) => ` (${k} ${r[k]})`).join("")}`);
+    const s = serverActors && rowOf(serverActors, c);
+    if (!serverActors || !c.same) continue;
+    const part = (row, k) => (c.bits && c.bits[k] !== undefined ? row[k] & c.bits[k] : row[k]);
+    const differ = s ? c.same.filter((k) => part(s, k) !== part(r, k)) : [];
+    if (!s || differ.length) faults.push(`${c.id}: unlike the server's${differ.map((k) => ` (${k} ${r[k]}, server ${s[k]})`).join("")}`);
+  }
+  return faults;
+}
+
 export async function judgeLaunch(c, inst, label) {
   await cap.waitTics(c, SETTLE_TICS);
-  const faults = judgeMarkers(await worldOf(c), CHECKS);
+  const actors = await worldOf(c);
+  const faults = [...judgeMarkers(actors, CHECKS), ...judgeRows(actors, CHECKS)];
   return { line: verdictLine(label, faults, `${CHECKS.length} method checks pass offline`), failed: faults.length ? 1 : 0 };
 }
 
@@ -214,8 +290,10 @@ export async function judgeNetplay(set, label) {
   for (const cl of set.clients) await cap.waitTics(cl.c, 10);
   const lines = [];
   let failed = 0;
+  const serverActors = await worldOf(set.server.c);
   for (const [name, c] of [["server", set.server.c], ...set.clients.map((cl) => [`${cl.role} player ${cl.player}`, cl.c])]) {
-    const faults = judgeMarkers(await worldOf(c), onlineChecks());
+    const actors = c === set.server.c ? serverActors : await worldOf(c);
+    const faults = [...judgeMarkers(actors, onlineChecks()), ...judgeRows(actors, onlineChecks(), c === set.server.c ? null : serverActors)];
     lines.push(verdictLine(`${label} ${name}`, faults, `${onlineChecks().length} method checks pass`));
     if (faults.length) failed++;
   }
@@ -230,7 +308,6 @@ export async function judgeNetplay(set, label) {
 // [Doruk-Aksoy] Monsters kept offline, since the search check finds one.
 export const SIDES = [{ name: "vk", launchCvars: { sv_nomonsters: 0 } }];
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];
 

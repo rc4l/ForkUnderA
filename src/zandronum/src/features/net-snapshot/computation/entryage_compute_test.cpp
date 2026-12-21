@@ -126,14 +126,15 @@ TEST(SnapshotEntryAge, ANoteSinceTheLastCaptureIsAReEntry)
 }
 
 // [Kaori-Chani] 4bc44d11's id 100, its Death entered on 641 and left for state 3 by the capture on
-// 647: age 5, as the entry's; none on the head itself, alive, unnoted, past a second, or on time.
+// 647: age 5, sent as 6; none on the head itself, alive, unnoted or past a second, 1 on its tic.
 TEST(SnapshotEntryAge, ADyingActorsHeadIsSentOnlyOnceLeft)
 {
-	EXPECT_EQ(5, ComputeHeadAge(true, true, false, 641, 647));
+	EXPECT_EQ(6, ComputeHeadAge(true, true, false, 641, 647));
 	EXPECT_EQ(0, ComputeHeadAge(true, true, true, 641, 647)) << "on the head, APPEAR's own age";
 	EXPECT_EQ(0, ComputeHeadAge(false, true, false, 641, 647)) << "alive";
 	EXPECT_EQ(0, ComputeHeadAge(true, false, false, 641, 647)) << "no branch noted";
-	EXPECT_EQ(SNAP_HEAD_HORIZON, ComputeHeadAge(true, true, false, 641, 642 + SNAP_HEAD_HORIZON));
+	EXPECT_EQ(SNAP_HEAD_HORIZON + 1,
+		ComputeHeadAge(true, true, false, 641, 642 + SNAP_HEAD_HORIZON));
 	EXPECT_EQ(0, ComputeHeadAge(true, true, false, 641, 643 + SNAP_HEAD_HORIZON)) << "past it";
-	EXPECT_EQ(0, ComputeHeadAge(true, true, false, 641, 642)) << "left on its tic";
+	EXPECT_EQ(1, ComputeHeadAge(true, true, false, 641, 642)) << "left on its tic";
 }

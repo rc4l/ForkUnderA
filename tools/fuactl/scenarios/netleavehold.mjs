@@ -1,8 +1,8 @@
 // [Kaori-Chani] A player stepped 20 units every 4 tics by SetActorPosition, which the smoothing
 // draws as a glide over the 4 tics, made a spectator by the server and joined again four times:
-// exit 0 when the observer last draws the player, each time it goes, within a unit of where the
-// server last held it, as at level 3 a mirror vanished with the leave's arrival before reaching
-// the step it was gliding to, a legacy client the control.
+// exit 0 when the observer's leave log has it last draw the player, each time it goes, within a
+// unit of where the server last held it, as at level 3 a mirror vanished with the leave's arrival
+// before reaching the step it was gliding to.
 //
 // usage:  node scenarios/netleavehold.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -10,10 +10,9 @@ import { AcsScript, acsScripts, PCD, SCRIPT } from "../src/acs.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, who, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS, clientPlaying, joinGame }
+import { SNAP_SERVER_CVARS, clientPlaying, joinGame, readEngineLog }
   from "../src/netplay.mjs";
 import { scaled } from "../src/timeouts.mjs";
-import { snapshotDraws } from "./netovershoot.mjs";
 
 export const START_X = 128, START_Y = 256;
 // [Kaori-Chani] The step and the tics between steps, a series the teleport rule leaves gliding.
@@ -54,16 +53,12 @@ export function buildLeaveHoldPk3() {
     data: wad(mapLumps("MAP01", buildLeaveHoldMap(), { behavior })) }]);
 }
 
-// [Kaori-Chani] The stepped player's row in one read: its mirror where the snapshot draws one.
-export function moverIn(rows, player, drawn) {
-  return (rows || []).find((r) => (r.player === player) && (!drawn || r.mirror)) || null;
-}
-
 // [Kaori-Chani] The calls the judge makes, which a test replaces.
-export const LIVE = { sleep: cap.sleep, waitTics: cap.waitTics, joinGame };
+export const LIVE = { sleep: cap.sleep, waitTics: cap.waitTics, joinGame,
+  readLog: (m) => readEngineLog(m.inst) };
 
 // [Kaori-Chani] The leave sent between reads in one write, which the bridge answers between two
-// tics: the x the server last held the player at, or null where a tic split them or none left.
+// tics: the x and id the server last held the player at, null where a tic split them or none left.
 export async function leaveHeldAt(sc, player) {
   const [world, before, , after] = await Promise.all([
     sc.rpc("world.actors", { limit: 100000, players: true }), sc.rpc("net.state", {}),
@@ -72,16 +67,38 @@ export async function leaveHeldAt(sc, player) {
   const oneTic = (typeof world?.tic === "number") && (world.tic === before?.gametic)
     && (world.tic === after?.gametic);
   return (oneTic && r && clientPlaying(before, player) && !clientPlaying(after, player))
-    ? r.x : null;
+    ? { x: r.x, id: r.netid } : null;
 }
 
-// [Kaori-Chani] The x a machine last drew the player at before each time it stopped drawing it.
-export function lastsOf(xs) {
-  const lasts = [];
-  for (let i = 1; i < xs.length; i++) {
-    if ((xs[i - 1] !== null) && (xs[i] === null)) lasts.push(xs[i - 1]);
+// [Kaori-Chani] fua_csnap_leavelog's lines ending a mirror: a hold's end, a leave never held, and a
+// drop, each giving the x it was last drawn at (ghostactor.cpp).
+const END_LINES = [
+  [/^leavelog: id (\d+) hold ends \((.+?)\) at tic .*, last drawn x (-?[\d.]+)$/, 2],
+  [/^leavelog: id (\d+) leaves at tic .*, drawn x (-?[\d.]+): (never held)$/, 3],
+  [/^leavelog: id (\d+) (.+?) at tic -?\d+: present \d, drawn x (-?[\d.]+),/, 2],
+];
+
+// [Kaori-Chani] Each end a log's leave log gives a mirror of an id in `ids`, in order: the way it
+// went and the x it was last drawn at.
+export function leaveEnds(text, ids) {
+  const ends = [];
+  for (const line of String(text ?? "").split(/\r?\n/)) {
+    for (const [re, wayAt] of END_LINES) {
+      const m = re.exec(line);
+      if (!m) continue;
+      const x = Number(m[(wayAt === 2) ? 3 : 2]);
+      if (ids.has(Number(m[1]))) ends.push({ way: m[wayAt], x });
+      break;
+    }
   }
-  return lasts;
+  return ends;
+}
+
+// [Kaori-Chani] The ends' ways counted, for the result line.
+export function waysText(ends) {
+  const counts = new Map();
+  for (const e of ends) counts.set(e.way, (counts.get(e.way) || 0) + 1);
+  return [...counts].map(([way, n]) => `${way} ${n}`).join(", ") || "none";
 }
 
 // [Kaori-Chani] What is wrong with the server's leaves: fewer than LEAVES, or one whose reads a tic
@@ -94,13 +111,16 @@ export function leaveFaults(finals) {
     + "fixture is invalid"] : [];
 }
 
-// [Kaori-Chani] What is wrong with where a machine last drew the player at each leave.
-export function drawnFaults(finals, lasts) {
-  if (lasts.length !== finals.length)
-    return [`stopped drawing the player ${lasts.length} times for ${finals.length} leaves`];
-  const short = finals.map((x, i) => Math.abs(x - lasts[i])).filter((d) => d > TOLERANCE);
-  return short.length ? [`last drew the player ${short.map((d) => d.toFixed(1)).join(", ")} `
-    + `units from where it left, in ${short.length} of ${finals.length} leaves`] : [];
+// [Kaori-Chani] What is wrong with where an observer's leave log ends say it last drew the player
+// at each leave.
+export function drawnFaults(finals, ends) {
+  if (ends.length !== finals.length)
+    return [`its leave log ended the player's mirror ${ends.length} times for ${finals.length} `
+      + "leaves"];
+  const short = ends.map((e, i) => ({ ...e, d: Math.abs(finals[i] - e.x) }))
+    .filter((e) => e.d > TOLERANCE);
+  return short.length ? [`last drew the player ${short.map((e) => `${e.d.toFixed(1)} (${e.way})`)
+    .join(", ")} units from where it left, in ${short.length} of ${finals.length} leaves`] : [];
 }
 
 // [Kaori-Chani] Whether the server has the player playing, once a tic, into `out` until
@@ -136,30 +156,23 @@ export async function untilSampled(out, playing, sleep, timeoutMs, now = () => D
   return true;
 }
 
-// [Kaori-Chani] A machine's drawn x of the player as often as it answers, null while not drawn.
-async function sampleDrawn(c, player, drawn, stop, sleep) {
-  const out = [];
-  while (!stop.done) {
-    const reply = await c.rpc("world.actors", { limit: 100000, players: true, mirrors: true });
-    const r = moverIn(reply?.actors, player, drawn);
-    out.push(r ? r.x : null);
-    await sleep(2);
-  }
-  return out;
-}
-
-export async function judgeNetplay(set, label, { config, calls = LIVE } = {}) {
-  const drawn = snapshotDraws(config);
+export async function judgeNetplay(set, label, { calls = LIVE } = {}) {
   const sc = set.server.c;
   const mover = set.clients.find((c) => c.role === "player");
   const observers = set.clients.filter((c) => c.role === "observer");
+  // [Kaori-Chani] Each observer's log length as its leave log is turned on, as the log alone sees
+  // the one frame a landed hold draws.
+  const logFrom = [];
+  for (const m of observers) {
+    logFrom.push(calls.readLog(m).length);
+    await m.c.rpc("console.exec", { text: "fua_csnap_leavelog 1" });
+  }
   await calls.waitTics(sc, STEP_TICS);
   const stop = { done: false };
   const served = [];
   // [Kaori-Chani] Settled from the start, so a read the harness's close rejects after a throw
   // below is handled and the lane fails alone.
-  const reads = Promise.allSettled([sampleServer(sc, mover.player, stop, calls.sleep, served),
-    ...observers.map((m) => sampleDrawn(m.c, mover.player, drawn, stop, calls.sleep))]);
+  const reads = Promise.allSettled([sampleServer(sc, mover.player, stop, calls.sleep, served)]);
   const sampled = (playing) => untilSampled(served, playing, calls.sleep, scaled(20000));
   const finals = [];
   try {
@@ -178,18 +191,22 @@ export async function judgeNetplay(set, label, { config, calls = LIVE } = {}) {
   const settled = await reads;
   const dropped = settled.find((r) => r.status === "rejected");
   if (dropped) throw dropped.reason;
-  const seen = settled.slice(1).map((r) => r.value);
   const faults = leaveFaults(finals).map((f) => `${who(set.server)}: ${f}`);
-  if (!faults.length && drawn) {
-    observers.forEach((m, i) => faults.push(...drawnFaults(finals, lastsOf(seen[i]))
-      .map((f) => `${who(m)}: ${f}`)));
+  const ways = [];
+  if (!faults.length) {
+    const ids = new Set(finals.map((f) => f.id));
+    observers.forEach((m, i) => {
+      const ends = leaveEnds(calls.readLog(m).slice(logFrom[i]), ids);
+      ways.push(`${who(m)} ${waysText(ends)}`);
+      faults.push(...drawnFaults(finals.map((f) => f.x), ends).map((f) => `${who(m)}: ${f}`));
+    });
   }
   return result(label, faults, `the observer last drew the player within ${TOLERANCE} unit of `
-    + `where it left, at each of ${LEAVES} leaves`);
+    + `where it left, at each of ${LEAVES} leaves${ways.length ? `; its leave log's ends: `
+    + ways.join("; ") : ""}`);
 }
 
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];

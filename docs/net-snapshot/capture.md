@@ -51,8 +51,10 @@ In order:
    `SERVER_CheckClientBuffer` launches only when the next command does not fit and would otherwise
    pack it with the traffic after it. `fua_snap_debug_loss` rolls once per datagram, and a dropped
    one is counted as sent, since to the server a drop must look like a datagram that left and never
-   arrived. The header carries the frame, which counts pumps, and the absolute game tic, so a lost
-   frame cannot desync the client's clock.
+   arrived. `fua_snap_debug_deathloss` drops in the same way every datagram of a client frame whose
+   chunk carries a death's first copy (`SnapChunk::firstDeath`), the whole frame so the death's
+   record is lost with it wherever the cut put it. The header carries the frame, which counts
+   pumps, and the absolute game tic, so a lost frame cannot desync the client's clock.
 6. The report: `snap_MaybeReport` builds the window's `[snap]` lines into a queue, and
    `snap_DrainOneLine` prints one of them a pump. Both are `report.cpp`, which this file's counters
    feed through `report.h`, so an edit to a report line cannot move the capture loop's own code.
@@ -179,6 +181,10 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
   (`SNAPLEGACY_MOTION` 1, `SNAPLEGACY_ANIM` 2, `SNAPLEGACY_EXISTENCE` 3) for an actor. False unless
   deltas are going out; then true for a routed cosmetic at any level, and otherwise only when
   `fua_snap_nolegacy` is at least the class, and never for a player or an actor without a NetID.
+- `ReleaseNetID`: `AActor::Destroy`'s free of a net id, which on the server keeps a dynamic id
+  taken, its occupant gone, while a client is owed copies of its death (`DeathCopiesOwed`), and
+  frees it after the pump in which no client still holds it unleft (`HeldUnleft`), or at the map's
+  end; the kept ids count on the `event deaths` line (B.23).
 - `SuppressesLegacyAnim`, `ForgetCarried`: the animation class's answer for an actor's own frame,
   state, death, corpse, respawn and explosion, except for an actor no capture has carried yet below
   level 3, whose client holds the copy its legacy spawn made and no mirror
@@ -231,7 +237,8 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
   (`ComputeStampedAge`, `ComputeNotedAge`), and the spawn tic its spawn's note's
   (`ComputeNotedSpawnTic`).
   A dying actor's head, a missile's death or a corpse's, it stamps once the actor has left it,
-  as the head's qstate and age, within a second (`ComputeHeadAge`, v45).
+  on the head's own tic too, as the head's qstate and age plus one, within a second
+  (`ComputeHeadAge`, v45, v47).
   The capture sets a non-player's `SNAPMISC_RIDDEN` from its `StuckCount`.
 - `SuppressesLegacySprite`: `SERVERCOMMANDS_SetThingSpriteFrame`'s test, the same answer; a send
   to everyone marks a non-player's id at any level, since a level-2 mirror draws from its state too.
@@ -272,7 +279,10 @@ Capture helpers the per-client pass and the client use:
   `SNAP_APPEAR_MAX_TICS`. Takes wire values only, and names an underivable answer's reason
   for the unwalkable census below.
 - `BranchedThisTic`, `BranchCensus`, `BranchReset`: the branch detector's answer per id, its census,
-  and its reset.
+  and its reset. The detector also counts each branch by the tics from its `SetState`, as its id's
+  note dates it, to the capture that found it, on the report's `branch lag` line (B.24).
+- `SpriteFrameEmpty`: whether a captured sprite and frame are TNT1's, which the census of deaths
+  cut at their entity's leave splits by (B.23).
 - `NoteDetour`, `DetouredThisTic`: a zero-tic detour no record shows. At level 3 no legacy command
   tells a client of a `SetState`, so while `g_bSnapDetourWatch` is up `AActor::SetState` notes one
   from outside the actor's own tick (`g_pSnapTickSelf`) into a zero-tic chain that runs a mirror's
@@ -623,6 +633,12 @@ Mover capture (see [Movers](design.md#71-movers)):
 - `MoverSlotCount`, `MoverSlotRead`: how the per-client pass reads the table.
 - `NewMoverGen`: a fresh generation, never 0, from the one counter every slot draws on.
 - `MoverPolyStats`: polyobject slots reclaimed, entries over the body cap, rotator re-anchors.
+- `FoldPlaneWrite`, `MoverFoldStats`: `SERVERCOMMANDS_SetSectorFloorPlane` and
+  `SERVERCOMMANDS_SetSectorCeilingPlane` pass it their player and flags, and a write sent to every
+  client (`MAXPLAYERS`, no flags) folds its height into a GONE still pending on that plane
+  (`ComputeWriteFoldsGone`) and bumps its `seq`, so every client is sent it again and a late GONE
+  cannot undo the write, counted on the `[snap] movers` line (B.43,
+  [Appendix B9](design.md#b9-a-doors-open-that-a-gone-already-in-flight-closes-for-a-datagram)).
 - `MoversOn`, `MoverGate`, `MoverServerStops`, `ServerMoverGateStats`: the capture's gate, the
   legacy mover gate latched once a pump, the call in each stopped legacy mover command, and what it
   stopped. `ServerGatesLegacy` ([movers.md](movers.md)) exposes the same latch to the mover code.
@@ -676,7 +692,8 @@ offset per plane. `fua_csnap_planetrace` is keyed on the index too, since a cont
 differs from those of the sectors it drives, and prints a signed delta per write with no threshold.
 
 Reproducers: `fua_snap_debug_ackdelay` holds each client's acks N frames, `fua_snap_debug_loss`
-drops N% of snapshot datagrams, `fua_snap_debug_holdback` holds N% of them back and sends each
+drops N% of snapshot datagrams, `fua_snap_debug_deathloss` drops each client frame carrying a
+death's first copy (B.23), `fua_snap_debug_holdback` holds N% of them back and sends each
 `fua_snap_debug_holdbackgap` datagrams later (1 to 64; 12 by default, past the reorder window and
 inside the ack history, a datagram arriving after it was declared lost; past 32, beyond the
 history), and `fua_snap_debug_resetsplit` delays a reset's `DestroyAllSectorMovers` by N tics.
@@ -775,7 +792,8 @@ Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this hea
   `NoteMirrorUserWrite` after it.
 - `p_mobj.cpp`: spawns (`NoteCosmeticSpawn`, `NoteSpawnNetID`, `NoteCosmeticNetID`), blood, splatter
   and puffs, routed-cosmetic tests, `ClientEffect`, `MakesSmokeTrails` before `AActor::Tick`'s
-  smoke, and `ForgetCosmetic` and `ForgetCarried` from `AActor::Destroy`; `NoteDetour` at the top of
+  smoke, and `ForgetCosmetic`, `ForgetCarried` and `ReleaseNetID` from `AActor::Destroy`;
+  `NoteDetour` at the top of
   `AActor::SetState` while `g_bSnapDetourWatch` is up.
 - `dthinker.cpp`: the first-tick hooks around a thinker's first `Tick`.
 - `g_shared/a_fastprojectile.cpp`: `FastProjectileEffect` in place of `AFastProjectile::Tick`'s

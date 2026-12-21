@@ -9,9 +9,10 @@ import { ROCKET, MARK, GUNNER, GUNNER_ED, GUNNER_TID, KIN_POST, KIN_POST_ED, KIN
   APROP_Species, APROP_FUA_ThruBits, MAP_SPOT, SPOT_TIDS, THRU_TID, ROCKET_RADIUS, POST_RADIUS,
   GUNNER_RADIUS, SPEED, FLY_SPRITE, SPOT_X, GUNNER_X, POST_X, SPOT_HEIGHT, LANES, LANE_BAND, LIMIT,
   APPROACH, SHORT, SPECIES_TICS, THRU_TICS, READ_TICS, LAG, DECORATE, STRINGS, SCRIPTS, CONFIGS,
-  snapshotDraws, buildRulesMap, buildRulesPk3, laneOf, pastIn, furthest, rulesFaults, marksIn,
+  buildRulesMap, buildRulesPk3, laneOf, pastIn, furthest, rulesFaults, marksIn,
   markFaults, reachText, REUSE_GUNNER, REUSE_GUNNER_ED, REUSE_TID, HOLDER_TID, REUSE_SPOT_TID,
-  REUSE_TICS, REUSE_CVARS, REUSE_HOLDER_X } from "../scenarios/netmissilerules.mjs";
+  REUSE_TICS, REUSE_CVARS, REUSE_HOLDER_X, reuseIds, reuseFaults }
+  from "../scenarios/netmissilerules.mjs";
 
 const section = (from) => {
   const at = DECORATE.indexOf(`Actor ${from}`);
@@ -117,15 +118,13 @@ test("a puked script makes the kin post a stranger, fires, takes a group, and sw
     assert.ok(READ_TICS > SPECIES_TICS + THRU_TICS + held + 30, "and its flight is read");
   });
 
-test("the configs are legacy, then level 3, each client at 150 ms", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3"]);
-  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 3]);
+test("the config is level 3, each client at 150 ms", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3"]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [3]);
   for (const c of CONFIGS) assert.deepEqual([c.players, c.observers, c.lag], [1, 1, LAG]);
   assert.equal(LAG, "150,150");
-  assert.deepEqual(CONFIGS.map(snapshotDraws), [false, true]);
   assert.deepEqual(REUSE_CVARS, { fua_dev_reusenetids: 1 });
   for (const c of CONFIGS) assert.equal(c.serverCvars.fua_dev_reusenetids, 1, c.name);
-  assert.equal(snapshotDraws(undefined), false);
 });
 
 test("pastIn reads rockets in flight against their edges, the reflected one only going west",
@@ -172,7 +171,7 @@ test("the server faults a lane past the limit, one never near, and one with no f
   ]);
 });
 
-test("a drawn client faults a lane short of the server's reach by more than SHORT, or past it",
+test("a client faults a lane short of the server's reach by more than SHORT, or past it",
   () => {
     const server = lanesOf({ species: 0, thru: -5, crash: 0, reflected: 0, reused: 0 });
     assert.deepEqual(rulesFaults(lanesOf({ species: -SHORT, thru: 60, crash: -SHORT - 1,
@@ -188,19 +187,6 @@ test("a drawn client faults a lane short of the server's reach by more than SHOR
     ]);
   });
 
-test("a client the snapshot doesn't draw for is judged only on each lane's flight", () => {
-  const server = lanesOf({ species: 0, thru: 0, crash: 0, reflected: 0, reused: 0 });
-  const legacy = lanesOf({ species: 100, thru: -100, crash: 0, reflected: 100, reused: 0 });
-  assert.deepEqual(rulesFaults(legacy, 130, server, false), []);
-  assert.deepEqual(rulesFaults(lanesOf({ species: 0 }), 130, server, false), [
-    `the thru lane never showed ${ROCKET} in flight in 130 tics`,
-    `the crash lane never showed ${ROCKET} in flight in 130 tics`,
-    `the reflected lane never showed ${ROCKET} in flight in 130 tics`,
-    `the reused lane never showed ${ROCKET} in flight in 130 tics`]);
-  assert.equal(rulesFaults(legacy, 130, server).length, 3);
-  assert.equal(rulesFaults(legacy, 130, null, false).length, 3, "the server is judged in full");
-});
-
 test("marksIn counts the markers on the crash lane and off it", () => {
   const mark = (y) => ({ c: MARK, x: 750, y });
   assert.deepEqual(marksIn([mark(laneY("crash")), mark(laneY("crash") + 10), mark(laneY("thru")),
@@ -208,17 +194,15 @@ test("marksIn counts the markers on the crash lane and off it", () => {
   assert.deepEqual(marksIn(undefined), { crash: 0, off: 0 });
 });
 
-test("the server makes no marker, a drawn client shows the one crash, a legacy one isn't judged",
-  () => {
-    assert.deepEqual(markFaults({ crash: 0, off: 0 }, true, true), []);
-    assert.deepEqual(markFaults({ crash: 1, off: 1 }, true, false),
-      [`it made 2 ${MARK}, which only a client makes`]);
-    assert.deepEqual(markFaults({ crash: 1, off: 0 }, false, true), []);
-    assert.deepEqual(markFaults({ crash: 0, off: 2 }, false, true), [
-      `the crash lane shows 0 ${MARK}, not the 1 its NOBLOOD post's crash spawns`,
-      `2 ${MARK} stand off the crash lane`]);
-    assert.deepEqual(markFaults({ crash: 0, off: 2 }, false, false), []);
-  });
+test("the server makes no marker, a client shows the one crash", () => {
+  assert.deepEqual(markFaults({ crash: 0, off: 0 }, true), []);
+  assert.deepEqual(markFaults({ crash: 1, off: 1 }, true),
+    [`it made 2 ${MARK}, which only a client makes`]);
+  assert.deepEqual(markFaults({ crash: 1, off: 0 }, false), []);
+  assert.deepEqual(markFaults({ crash: 0, off: 2 }, false), [
+    `the crash lane shows 0 ${MARK}, not the 1 its NOBLOOD post's crash spawns`,
+    `2 ${MARK} stand off the crash lane`]);
+});
 
 test("the PASS and FAIL lines give each machine's furthest reach by lane and its markers", () => {
   assert.equal(reachText([["the server", lanesOf({ species: -5, thru: -4.25, crash: -1,
@@ -226,4 +210,22 @@ test("the PASS and FAIL lines give each machine's furthest reach by lane and its
     lanesOf({ thru: 0.25 }), { crash: 1, off: 0 }]]),
   "the server species -5.0, thru -4.3, crash -1.0, reflected -9.0, reused -2.0, marks 0/0; the "
     + "player's client species none, thru 0.3, crash none, reflected none, reused none, marks 1/0");
+});
+
+test("reuseIds reads the gunner's id first and the holder's last on the reused lane", () => {
+  const y = laneY("reused");
+  const gunner = { c: REUSE_GUNNER, x: GUNNER_X, y, netid: 73 };
+  const holder = { c: REUSE_GUNNER, x: REUSE_HOLDER_X, y, netid: 73 };
+  const stray = { c: REUSE_GUNNER, x: REUSE_HOLDER_X, y: laneY("reflected"), netid: 9 };
+  assert.deepEqual(reuseIds([[gunner], [gunner], [holder, stray], [{ ...holder, netid: 74 }]]),
+    { gunner: 73, holder: 74 });
+  assert.deepEqual(reuseIds([[gunner], [holder]]), { gunner: 73, holder: 73 });
+  assert.deepEqual(reuseIds([[stray], []]), { gunner: null, holder: null });
+});
+
+test("the server faults a holder that didn't take its gunner's id", () => {
+  assert.deepEqual(reuseFaults({ gunner: 73, holder: 73 }), []);
+  assert.deepEqual(reuseFaults({ gunner: 73, holder: 74 }),
+    ["the reused lane's holder has id 74, not its gunner's 73, so the reuse went untested"]);
+  assert.match(reuseFaults({ gunner: null, holder: null })[0], /id none, not its gunner's unread/);
 });

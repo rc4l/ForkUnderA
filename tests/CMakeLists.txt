@@ -150,6 +150,8 @@ else()
   target_compile_definitions(zandrox_tests PRIVATE
     ZX_SNAPSHOT_TESTDATA="${ENGINE_SRC}/features/net-snapshot/testdata"
     ZX_SNAPSHOT_TESTOUT="${CMAKE_CURRENT_BINARY_DIR}")
+  # [Doruk-Aksoy] features/defcvars scans the netcode sources for cvars DEFCVARS must refuse.
+  target_compile_definitions(zandrox_tests PRIVATE ZX_ENGINE_SRC="${ENGINE_SRC}")
 endif()
 # [MGOOOOOO] features/dtoa-lock: FString's float formatter, gdtoa, built as the engine builds it.
 add_subdirectory("${ENGINE_SRC}/../gdtoa" "${CMAKE_CURRENT_BINARY_DIR}/gdtoa")

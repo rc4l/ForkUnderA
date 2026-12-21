@@ -53,7 +53,16 @@ void SendThingFlags(AActor *actor, int flagset);
 void SendMapTotals(bool monsters, bool items, bool secrets);
 
 // [Doruk-Aksoy] An actor a server put in a state of its class's own (a Slam state), on a server: the state to every client (SVC_SETTHINGFRAME).
-void SendThingFrame(AActor *actor, FState *state);
+void SendThingFrame(AActor *actor, FState *state, bool callFunction = true);
+
+// [Doruk-Aksoy] An actor a server removed (a DECORATE Destroy), on a server: the removal to every client.
+void SendDestroyedThing(AActor *actor);
+
+// [Doruk-Aksoy] An actor's TID a server changed, on a server: the new TID to every client.
+void SendThingTid(AActor *actor);
+
+// [Doruk-Aksoy] One of an actor's string properties (APROP_NameTag) a server changed, on a server: the new text to every client.
+void SendThingStringProperty(AActor *actor, int property);
 
 // [Doruk-Aksoy] An actor a codepointer spawned on a server, such as a flash: sent to every client.
 void SendSpawnedThing(AActor *actor);

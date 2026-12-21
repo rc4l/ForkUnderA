@@ -1,12 +1,12 @@
 // [Doruk-Aksoy] Player fields on a netgame (features/acs-player-fields): exit 0 when a server script's writes to player 0's fields read the same on
 // the server, the player's client, an observer and a late joiner, a client's own write is refused, and the player's predicted walking speed under
-// the server's ForwardMove matches the server's; on the legacy netcode and on snapshots.
+// the server's ForwardMove matches the server's; on snapshots, on a LAN and at 100 ms.
 //
 // usage:  node scenarios/netacsplayerfields.mjs
 import { PCD, SCRIPT } from "../src/acs.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
-import { addClient, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { addClient } from "../src/netplay.mjs";
 import { withNetCopies, addPlayerStarts, runSteps, mergeLogs, judgeEach, result, NET_CONFIGS } from "../src/netacs.mjs";
 import { S, fn, logChecks, judgeChecks, buildPlayerFieldsPk3 } from "./acsplayerfields.mjs";
 
@@ -103,6 +103,6 @@ export async function judgeNetplay(set, label) {
     `${WRITES.length} server writes read alike on every machine and a late joiner, a client's write refused, the player's predicted speed the server's`);
 }
 
-export const CONFIGS = [...NET_CONFIGS, { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS }];
+export const CONFIGS = NET_CONFIGS;
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netacsplayerfields", wad: buildNetPlayerFieldsPk3(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

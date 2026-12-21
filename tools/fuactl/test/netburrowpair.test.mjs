@@ -6,7 +6,7 @@ import { PCD, SCRIPT } from "../src/acs.mjs";
 import { ROCKET, TARGET, TARGET_ED, BOLT, BOLT_WEST, ROCKET_RADIUS, TARGET_RADIUS, SPEED,
   BOLT_SPEED, MAP_SPOT, OPEN_SPOT_TID, EAST_SPOT_TID, WEST_SPOT_TID, FLY_SPRITE, OPEN_Y, OPEN_X,
   TARGET_X, SPOT_HEIGHT, THROUGH_Y, WALL_WEST, WALL_EAST, BOLT_RUNUP, LANE_BAND, LIMIT, APPROACH,
-  SHORT, READ_TICS, LAG, DECORATE, STRINGS, SCRIPTS, CONFIGS, snapshotDraws, buildPairMap,
+  SHORT, READ_TICS, LAG, DECORATE, STRINGS, SCRIPTS, CONFIGS, buildPairMap,
   buildPairPk3, reachIn, furthest, pairFaults, reachText } from "../scenarios/netburrowpair.mjs";
 
 // [Kaori-Chani] A class's block, its name ended by a space or the line's end, as one is another's
@@ -74,11 +74,9 @@ test("a puked script fires the rocket east and a bolt into each face of the wall
     PCD.TERMINATE]);
 });
 
-test("the configs are legacy, then level 3, each client at 150 ms, only level 3 drawn", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3"]);
-  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 3]);
-  assert.deepEqual(CONFIGS.map(snapshotDraws), [false, true]);
-  assert.equal(snapshotDraws(undefined), false);
+test("the configs are level 3, each client at 150 ms", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3"]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [3]);
   for (const c of CONFIGS) assert.equal(c.lag, LAG);
 });
 
@@ -124,19 +122,13 @@ test("the server faults a rocket past the limit or never near, and a bolt that s
   ]);
 });
 
-test("a client is judged on its reach where the snapshot draws it, else on its flights", () => {
+test("a client is judged on its reach against the server's", () => {
   const server = flight(-5, 40, 40);
   assert.deepEqual(pairFaults(flight(-5 - SHORT, 1, 1), 70, server), []);
   assert.deepEqual(pairFaults(flight(-100, 1, 1), 70, server), [
     `the open lane's ${ROCKET} stopped 95.0 units short of the server's furthest reach, over the `
       + `${SHORT} allowed`,
   ]);
-  assert.deepEqual(pairFaults(flight(-100, 1, 1), 70, server, false), []);
-  assert.deepEqual(pairFaults(flight(30, -12, -12), 70, server, false), []);
-  assert.deepEqual(pairFaults(flight(30, undefined, 1), 70, server, false), [
-    `${BOLT} never showed in flight in 70 tics`]);
-  assert.equal(pairFaults(flight(30, -12, -12), 70, null, false).length, 3,
-    "the server is judged in full");
   assert.deepEqual(pairFaults(flight(undefined, undefined, undefined), 70, server), [
     `${ROCKET} never showed in flight in 70 tics`, `${BOLT} never showed in flight in 70 tics`,
     `${BOLT_WEST} never showed in flight in 70 tics`,

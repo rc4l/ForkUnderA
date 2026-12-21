@@ -114,6 +114,16 @@ TEST(ComputeWorldActorJson, ADormantActorIsMarked)
 	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"mirror\":1,\"dormant\":1}"));
 }
 
+// [Doruk-Aksoy] A row lists its thing ID only off 0.
+TEST(ComputeWorldActorJson, ATidIsListedOffZero)
+{
+	WorldActorRow r;
+	r.cls = "ZxProbe";
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find(",\"tid\""));
+	r.tid = 4321;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"tid\":4321"));
+}
+
 // [Doruk-Aksoy] A light row lists its colour, sizes, type and spot, its spot pitch only where one is set, and any other row lists none.
 TEST(ComputeWorldActorJson, ALightRowListsItsLight)
 {

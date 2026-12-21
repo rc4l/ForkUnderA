@@ -48,7 +48,7 @@ int ComputeNotedSpawnTic(bool bNoted, int notedTic, int now)
 int ComputeHeadAge(bool bDying, bool bNoted, bool bOnHead, int headTic, int now)
 {
 	const int age = ComputeNotedAge(headTic, now);
-	return (bDying && bNoted && (bOnHead == false) && (age <= SNAP_HEAD_HORIZON)) ? age : 0;
+	return (bDying && bNoted && (bOnHead == false) && (age <= SNAP_HEAD_HORIZON)) ? age + 1 : 0;
 }
 
 }} // namespace zx::netsnapshot

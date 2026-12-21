@@ -49,14 +49,13 @@ test("script 1 wakes the hunter, and each read logs the target's player number",
     PCD.PLAYERNUMBER, PCD.PRINTNUMBER, PCD.ENDLOG, PCD.TERMINATE]);
 });
 
-test("the configs are legacy, recorded, then level 3, judged", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3"]);
-  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 3]);
-  assert.deepEqual(CONFIGS.map(isJudged), [false, true]);
+test("the config is level 3, judged", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3"]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [3]);
+  assert.deepEqual(CONFIGS.map(isJudged), [true]);
   assert.equal(isJudged(undefined), false);
   assert.equal(isJudged({ serverCvars: { fua_snap_nolegacy: "3" } }), true, "--matrix's string");
-  assert.equal(isJudged({ serverCvars: { fua_snap: 0, fua_snap_nolegacy: "3" } }), false,
-    "--matrix's level over the legacy config");
+  assert.equal(isJudged({ serverCvars: { fua_snap_nolegacy: 2 } }), false, "--matrix's level 2");
 });
 
 test("a console's reads come back by script, in order, none and negatives included", () => {
@@ -76,13 +75,13 @@ test("the server passes reading its player once, and faults each thing it should
   assert.match(serverFaults(reads({ server: [0], client: [0] }), true)[0], /only a client runs/);
 });
 
-test("a client passes reading the server's player once a frame, and legacy is only counted", () => {
+test("a client passes reading the server's player once a frame, and below level 3 is only counted", () => {
   const all = (n) => Array(READS).fill(n);
   assert.deepEqual(clientFaults(reads({ client: all(0) }), 0, true), []);
   const none = clientFaults(reads({ client: all(-1) }), 0, true);
   assert.equal(none.length, 1);
   assert.match(none[0], /as -1\/-1\/-1\/-1, not player 0/);
-  assert.deepEqual(clientFaults(reads({ client: all(-1) }), 0, false), [], "legacy is recorded");
+  assert.deepEqual(clientFaults(reads({ client: all(-1) }), 0, false), [], "below level 3 is recorded");
   assert.match(clientFaults(reads({ client: [0] }), 0, false)[0], /1 times, not once for each/);
   assert.match(clientFaults(reads({ server: [0], client: all(0) }), 0, true)[0],
     /ran the server's/);

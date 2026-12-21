@@ -4226,3 +4226,14 @@ TEST(SnapshotFormat, ABranchPastItsHeadCarriesTheHeadLast)
 	EXPECT_EQ(0, (int)r.headAge);
 	EXPECT_EQ(SNAP_STATE_UNKNOWN, (int)r.headQState);
 }
+
+// [Kaori-Chani] A head's age byte from v47 is its tics since plus one, so 1 is a head left on its
+// own tic, and before v47 the tics since, 0 being none in both.
+TEST(SnapshotFormat, AHeadsAgeByteCountsItsOwnTicFromV47)
+{
+	EXPECT_EQ(0, HeadAgeTics(1, ZSNAP_VERSION_HEADTIC));
+	EXPECT_EQ(5, HeadAgeTics(6, ZSNAP_VERSION));
+	EXPECT_EQ(0, HeadAgeTics(0, ZSNAP_VERSION)) << "none";
+	EXPECT_EQ(5, HeadAgeTics(5, ZSNAP_VERSION_HEADTIC - 1)) << "v46's tics since";
+	EXPECT_EQ(0, HeadAgeTics(0, ZSNAP_VERSION_HEAD)) << "v45's none";
+}

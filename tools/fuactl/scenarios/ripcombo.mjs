@@ -1,12 +1,12 @@
-// [MGOOOOOO] Rippers (features/ripper) with burrowing, sticky and polygon-hit projectiles (features/burrow, features/sticky, features/hitshape): ripping in flight, inside a wall's gaps and coming out spent, sticky rippers kept to one bite or spent on walkers and carried off, rippers past an octagon's corner, a ripper drill down through a floor, one a client joins while it digs, the player's own ripper through the mine on their body, and a ripper drill crossing a shootable one in a wall, played offline (again through a savegame made mid-way, which must change nothing) and hosted with a player and an observer on the legacy and snapshot netcodes and at 100 ms: exit 0 when the outcome on its own machine is what the rules say and every client's copy rests where the server's does, with its health, frame and alpha.
+// [MGOOOOOO] Rippers (features/ripper) with burrowing, sticky and polygon-hit projectiles (features/burrow, features/sticky, features/hitshape): ripping in flight, inside a wall's gaps and coming out spent, sticky rippers kept to one bite or spent on walkers and carried off, rippers past an octagon's corner, a ripper drill down through a floor, one a client joins while it digs, the player's own ripper through the mine on their body, and a ripper drill crossing a shootable one in a wall, played offline (again through a savegame made mid-way, which must change nothing) and hosted with a player and an observer on the snapshot netcode at levels 2 and 3 and at 100 ms: exit 0 when the outcome on its own machine is what the rules say and every client's copy rests where the server's does, with its health, frame and alpha.
 //
 // usage:  node scenarios/ripcombo.mjs [port] [--map MAPxx] [--config name]
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { acsScripts, callFunc, ACSF, PCD } from "../src/acs.mjs";
 import { THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareOfflineAndOnline, holdWaitMs, MUTE } from "../src/template.mjs";
-import { addClient, SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
-import { snapLevel, drawnRows } from "./netburrow.mjs";
+import { addClient, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { drawnRows } from "./netburrow.mjs";
 import { startFor } from "./hitcombo.mjs";
 import * as cap from "../src/capture.mjs";
 
@@ -344,11 +344,10 @@ async function waitServer(sc, fn) {
 }
 
 // [MGOOOOOO] Hosted: the server's script, a joiner while the drill digs, the player's shot from their own client; every machine read once all rests, a client as it draws its actors.
-export async function judgeNetplay(set, label, { map, config = {} }) {
+export async function judgeNetplay(set, label, { map }) {
   const sc = set.server.c;
   const { lateJoin, fireAt, settle = 120 } = MAPS[map];
-  const mirrors = snapLevel(config) > 0;
-  const drawnOf = async (c) => drawnRows(await actorsOf(c, mirrors ? { mirrors: 1 } : {}), mirrors);
+  const drawnOf = async (c) => drawnRows(await actorsOf(c, { mirrors: 1 }), true);
   const own = [];
   let midway = null;
   // [MGOOOOOO] A joiner's copy holds no user variable the server's set before it came, so its frame says nothing of the rips before the join.
@@ -392,10 +391,9 @@ export async function judgeNetplay(set, label, { map, config = {} }) {
 export const SIDES = [{ name: "plain", launchCvars: { ...MUTE, sv_nomonsters: 0 } }, { name: "saved", launchCvars: { ...MUTE, sv_nomonsters: 0 } }];
 
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
-  { name: "ping100", players: 1, observers: 1, lag: "100,100", serverCvars: LEGACY_SERVER_CVARS },
+  { name: "snap100", players: 1, observers: 1, lag: "100,100", serverCvars: SNAP_SERVER_CVARS },
 ];
 
 export const ONLINE_ONLY = Object.keys(MAPS).filter((map) => MAPS[map].online);
