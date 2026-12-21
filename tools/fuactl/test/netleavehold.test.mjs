@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { PCD } from "../src/acs.mjs";
 import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 import { START_X, START_Y, STEP, EVERY, LEAVES, TOLERANCE, CONFIGS, LEAVE_COMMAND, stepScript,
-  buildLeaveHoldMap, buildLeaveHoldPk3, moverIn, leaveHeldAt, lastsOf, leaveFaults, drawnFaults,
+  buildLeaveHoldMap, buildLeaveHoldPk3, leaveHeldAt, leaveEnds, waysText, leaveFaults, drawnFaults,
   judgeNetplay, untilSampled } from "../scenarios/netleavehold.mjs";
 
 // [Kaori-Chani] teleport_compute.h's SNAP_TELEPORT_SERIES_TICS, within which a script's move
@@ -30,15 +30,6 @@ test("the script steps the player STEP east every EVERY tics, a series that glid
   assert.ok((STEP < 32 * EVERY) && (STEP > 4 * TOLERANCE));
 });
 
-test("a machine's player is its mirror where the snapshot draws, else its own row", () => {
-  const legacy = { player: 0, x: 1 };
-  const mirror = { player: 0, x: 2, mirror: 1 };
-  assert.equal(moverIn([{ player: 1, x: 9 }, legacy, mirror], 0, true), mirror);
-  assert.equal(moverIn([legacy], 0, true), null);
-  assert.equal(moverIn([legacy], 0, false), legacy);
-  assert.equal(moverIn(undefined, 0, false), null);
-});
-
 // [Kaori-Chani] A server bridge answering the leave's four calls at the given tics, the player
 // stepped 20 a tic and playing until the leave, which `takes` or not.
 function leaveBridge(tics, takes = true) {
@@ -52,12 +43,12 @@ function leaveBridge(tics, takes = true) {
     }
     if (method === "net.state")
       return { gametic: tic, clients: [{ player: 0, state: "spawned", spectating: !playing }] };
-    return { tic, actors: [{ player: 0, x: 100 + 20 * tic }] };
+    return { tic, actors: [{ player: 0, x: 100 + 20 * tic, netid: 1 }] };
   } };
 }
 
-test("a leave's x is the server's in the leave's own pass, a step short of none", async () => {
-  assert.equal(await leaveHeldAt(leaveBridge([7, 7, 7, 7]), 0), 240);
+test("a leave's x and id are the server's in its own pass, a step short of none", async () => {
+  assert.deepEqual(await leaveHeldAt(leaveBridge([7, 7, 7, 7]), 0), { x: 240, id: 1 });
   assert.equal(await leaveHeldAt(leaveBridge([7, 8, 8, 8]), 0), null);
   assert.equal(await leaveHeldAt(leaveBridge([7, 7, 8, 8]), 0), null);
   assert.equal(await leaveHeldAt(leaveBridge([7, 7, 7, 8]), 0), null);
@@ -70,17 +61,43 @@ test("fewer leaves than LEAVES fail the fixture, as does one whose reads a tic s
   assert.match(leaveFaults([1, null, 3, null])[0], /around 2 of 4 leaves/);
 });
 
-test("a machine's lasts are its x before each time it stopped drawing the player", () => {
-  assert.deepEqual(lastsOf([null, 10, 12, null, null, 128, 140, null]), [12, 140]);
-  assert.deepEqual(lastsOf([5, 6]), []);
+// [Kaori-Chani] An observer's log as ghostactor.cpp prints it: two leaves of id 1, a hold landing
+// and a first look never held, around another id's end, a drop and a reset, in CRLF.
+const LEAVE_LOG = [
+  "leavelog: id 1 leaves at tic 400: newest x 548.00 at tic 398, renderMS 11000, posAheadMS 0, "
+    + "sampled x 548.00, offset -0.40 (owed 0.40), drawn x 547.20: held",
+  "leavelog: id 9 hold ends (the cap) at tic 401 after 2 frames, last drawn x 12.00",
+  "leavelog: id 1 hold ends (landed) at tic 402 after 3 frames, last drawn x 548.00",
+  "[snap] events: 0 applied",
+  "leavelog: id 1 leaves at tic 600: newest x 708.00 at tic 598, renderMS 1, posAheadMS 0, "
+    + "sampled x 708.00, offset 0.00 (owed 0.00), drawn x 706.60: never held",
+  "leavelog: id 1 leaves in a reset at tic 700: present 0, drawn x 800.00, newest x 800.00 at "
+    + "tic 699",
+  "leavelog: id 1 dropped, its class changed at tic 800: present 1, drawn x -3.50, newest x 0.00 "
+    + "at tic 0 (no record)",
+].join("\r\n");
+
+test("the leave log's ends are a hold's end, a leave never held and a drop, an id's alone", () => {
+  assert.deepEqual(leaveEnds(LEAVE_LOG, new Set([1])), [
+    { way: "landed", x: 548 }, { way: "never held", x: 706.6 },
+    { way: "leaves in a reset", x: 800 }, { way: "dropped, its class changed", x: -3.5 }]);
+  assert.deepEqual(leaveEnds(LEAVE_LOG, new Set([9])), [{ way: "the cap", x: 12 }]);
+  assert.deepEqual(leaveEnds(LEAVE_LOG, new Set([2])), []);
+  assert.deepEqual(leaveEnds(undefined, new Set([1])), []);
+  assert.equal(waysText(leaveEnds(LEAVE_LOG, new Set([1, 9]))),
+    "the cap 1, landed 1, never held 1, leaves in a reset 1, dropped, its class changed 1");
+  assert.equal(waysText([]), "none");
 });
 
-test("a last drawn x over a unit from where the player left fails, as a cut glide would", () => {
-  assert.deepEqual(drawnFaults([30, 148], [30, 147.5]), []);
-  assert.deepEqual(drawnFaults([30, 148, 168], [25, 148 - TOLERANCE, 155]),
-    ["last drew the player 5.0, 13.0 units from where it left, in 2 of 3 leaves"]);
-  assert.deepEqual(drawnFaults([30, 148], [30]),
-    ["stopped drawing the player 1 times for 2 leaves"]);
+test("a logged end over a unit from where the player left fails, naming its way", () => {
+  const landed = (x) => ({ way: "landed", x });
+  assert.deepEqual(drawnFaults([30, 148], [landed(30), landed(147.5)]), []);
+  assert.deepEqual(drawnFaults([30, 148, 168],
+    [{ way: "never held", x: 25 }, landed(148 - TOLERANCE), { way: "the cap", x: 155 }]),
+  ["last drew the player 5.0 (never held), 13.0 (the cap) units from where it left, in 2 of 3 "
+    + "leaves"]);
+  assert.deepEqual(drawnFaults([30, 148], [landed(30)]),
+    ["its leave log ended the player's mirror 1 times for 2 leaves"]);
 });
 
 test("legacy is the control and level 3 the judged config, each with an observer", () => {
@@ -103,11 +120,18 @@ const turns = (n) => new Promise((resolve) => {
 
 // [Kaori-Chani] A set whose bridge answers the calls waiting at each tic in the order sent, as the
 // engine's does, rejecting all once closed, its server stepping player 0 each tic it plays.
-function fakeSet(join = (w) => { w.playing = true; return { joined: true }; }) {
-  const w = { playing: true, tic: 0, x: START_X, leftTic: -9, closed: false, execs: [], joins: 0,
-    inflight: 0, waiting: [] };
-  // [Kaori-Chani] The observer draws the player where the server last stepped it until two tics
-  // after the leave, as a held mirror lands on the newest record.
+function fakeSet(join = (w) => { w.playing = true; return { joined: true }; }, { short = 0 } = {}) {
+  const w = { playing: true, tic: 0, x: START_X, closed: false, execs: [], joins: 0,
+    inflight: 0, waiting: [], leavelog: false,
+    log: "leavelog: id 1 hold ends (landed) at tic 0 after 1 frames, last drawn x 0.00\r\n" };
+  // [Kaori-Chani] Once its leave log is on, the observer logs each leave's hold landing `short` of
+  // where the server last stepped the player, with another id's end.
+  const logLeave = () => {
+    const at = (x) => `at tic ${w.tic + 2} after 3 frames, last drawn x ${x.toFixed(2)}\r\n`;
+    if (w.leavelog)
+      w.log += `leavelog: id 5 hold ends (the cap) ${at(0)}leavelog: id 1 hold ends (landed) `
+        + at(w.x - short);
+  };
   const answer = (who, method, args) => {
     if (method === "net.state") {
       return { gametic: w.tic,
@@ -115,15 +139,14 @@ function fakeSet(join = (w) => { w.playing = true; return { joined: true }; }) {
     }
     if (method === "console.exec") {
       w.execs.push([who, args.text]);
+      if ((who === "observer") && (args.text === "fua_csnap_leavelog 1")) w.leavelog = true;
       if (args.text === `${LEAVE_COMMAND} 0`) {
         w.playing = false;
-        w.leftTic = w.tic;
+        logLeave();
       }
       return { executed: true };
     }
-    if (!args.mirrors) return { tic: w.tic, actors: [{ player: 0, x: w.x }] };
-    const drawn = w.playing || (w.tic < w.leftTic + 2);
-    return { tic: w.tic, actors: drawn ? [{ player: 0, x: w.x, mirror: 1 }] : [] };
+    return { tic: w.tic, actors: [{ player: 0, x: w.x, netid: 1 }] };
   };
   const tic = () => {
     w.tic++;
@@ -144,8 +167,9 @@ function fakeSet(join = (w) => { w.playing = true; return { joined: true }; }) {
     sleep: (ms) => turns((ms > 100) ? 40 : 2),
     waitTics: () => turns(40),
     joinGame: async () => { w.joins++; return join(w); },
+    readLog: (m) => ((m.role === "observer") ? w.log : ""),
   };
-  const observer = { role: "observer", player: 1, c: { rpc: rpcOf("client") } };
+  const observer = { role: "observer", player: 1, c: { rpc: rpcOf("observer") } };
   return { set: { server, clients: [mover, observer] }, calls, w };
 }
 
@@ -162,8 +186,26 @@ test("a spectate between the server's read of x and its read of play loses no st
   const { set, calls, w } = fakeSet();
   const r = await judgeNetplay(set, "MAP01 snap3", { config: CONFIGS[1], calls });
   assert.equal(r.failed, 0, r.line);
-  assert.equal(w.execs.length, LEAVES);
+  assert.deepEqual(w.execs, [["observer", "fua_csnap_leavelog 1"],
+    ...Array(LEAVES).fill(["server", `${LEAVE_COMMAND} 0`])]);
+  assert.match(r.line, /its leave log's ends: .* landed 4$/);
   assert.ok(w.x > START_X + LEAVES * STEP, "the player stepped between leaves");
+});
+
+// [Kaori-Chani] The level-3 judge's line on a fake set whose observer logs each landing `short`.
+async function judgedShort(short, readLog = null) {
+  const { set, calls } = fakeSet(undefined, { short });
+  if (readLog) calls.readLog = readLog;
+  return judgeNetplay(set, "MAP01 snap3", { config: CONFIGS[1], calls });
+}
+
+test("the observer's leave log judges where each leave last drew the player", async () => {
+  const short = await judgedShort(1.4);
+  assert.equal(short.failed, 1);
+  assert.match(short.line, /: last drew the player 1\.4 \(landed\), 1\.4 .* in 4 of 4 leaves$/);
+  assert.equal((await judgedShort(TOLERANCE)).failed, 0);
+  assert.match((await judgedShort(0, () => "")).line,
+    /ended the player's mirror 0 times for 4 leaves$/);
 });
 
 test("a leave waits for a sample with the player playing, and a join for one without", async () => {
