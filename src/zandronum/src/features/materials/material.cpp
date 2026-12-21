@@ -521,14 +521,16 @@ FMaterial *FMaterial::Existing(FTexture *tex, bool expand)
 	return tex->gl_info.Material[expand && !tex->gl_info.bNoExpand];
 }
 
-FMaterial::FMaterial(const FMaterial *framed, const int crop[4])
+FMaterial::FMaterial(const FMaterial *framed, const int crop[4], bool ownCrop)
 {
 	tex = framed->tex;
 	mBaseLayer = framed->mBaseLayer;
 	mShaderIndex = framed->mShaderIndex;
+	mTextureLayers = framed->mTextureLayers;
 	mExpanded = true;
 	mTrimmed = framed->mTrimmed;
 	mCropped = true;
+	mCropOwn = ownCrop;
 	for (int i = 0; i < 4; i++)
 	{
 		mTrim[i] = framed->mTrim[i];
@@ -541,8 +543,12 @@ FMaterial::FMaterial(const FMaterial *framed, const int crop[4])
 
 bool FMaterial::CropsTo(int crop[4])
 {
-	if (mCropRefused || !mExpanded || mCropped || !mTrimmed || mShaderIndex != 0 || mTextureLayers.Size() != 0 || tex->gl_info.Brightmap != NULL || tex->bHasCanvas || tex->bWarped ||
-		(r_texture_usehires && mBaseLayer->FindHires(tex)) || !zx::materials::ComputeSpriteCrop(mTrim, mLayout.width, mLayout.height, crop))
+	FTexture *bright = tex->gl_info.Brightmap;
+	const zx::materials::SpriteCropLayers layers = zx::materials::ComputeSpriteCropLayers(mShaderIndex, (int)mTextureLayers.Size(), bright != NULL,
+		mTextureLayers.Size() == 1 && mTextureLayers[0].texture == bright);
+	if (mCropRefused || !mExpanded || mCropped || !mTrimmed || layers == zx::materials::kCropRefused || tex->bHasCanvas || tex->bWarped ||
+		(r_texture_usehires && mBaseLayer->FindHires(tex)) || !zx::materials::ComputeSpriteCrop(mTrim, mLayout.width, mLayout.height, crop) ||
+		(layers == zx::materials::kCropWithBrightmap && BrightmapCutTo(crop) == NULL))
 	{
 		mCropRefused = true;
 		return false;
@@ -552,7 +558,7 @@ bool FMaterial::CropsTo(int crop[4])
 
 FMaterial *FMaterial::ExistingSprite(FTexture *tex, bool cropAllowed)
 {
-	if (cropAllowed && tex->gl_info.Material[2] != NULL) return tex->gl_info.Material[2];
+	if (cropAllowed && tex->gl_info.Material[2] != NULL && tex->gl_info.Material[2]->mCropOwn) return tex->gl_info.Material[2];
 	return Existing(tex, true);
 }
 
@@ -560,10 +566,34 @@ FMaterial *FMaterial::ValidateSprite(FTexture *tex, bool cropAllowed)
 {
 	FMaterial *framed = ValidateTexture(tex, true);
 	if (!cropAllowed || framed == NULL) return framed;
-	if (tex->gl_info.Material[2] != NULL) return tex->gl_info.Material[2];
+	// [Doruk-Aksoy] A brightmap's cut to another sprite's crop is not its own sprite crop.
+	if (tex->gl_info.Material[2] != NULL) return tex->gl_info.Material[2]->mCropOwn ? tex->gl_info.Material[2] : framed;
 	int crop[4];
 	if (!framed->CropsTo(crop)) return framed;
+	// [Doruk-Aksoy] Its brightmap cut alike first, so the sprite never draws cropped over a framed brightmap.
+	FMaterial *bright = tex->gl_info.Brightmap != NULL ? framed->BrightmapCutTo(crop) : NULL;
+	if (bright != NULL && tex->gl_info.Brightmap->gl_info.Material[2] == NULL) new FMaterial(bright, crop, false);
 	return new FMaterial(framed, crop);
+}
+
+FMaterial *FMaterial::BrightmapCutTo(const int crop[4])
+{
+	FTexture *bright = tex->gl_info.Brightmap;
+	FMaterial *framed = ValidateTexture(bright, true);
+	if (framed == NULL || !framed->mExpanded || framed->mShaderIndex != 0 || framed->mTextureLayers.Size() != 0 || bright->bHasCanvas || bright->bWarped ||
+		framed->mLayout.width != mLayout.width || framed->mLayout.height != mLayout.height || (r_texture_usehires && framed->mBaseLayer->FindHires(bright)))
+		return NULL;
+	const FMaterial *cut = bright->gl_info.Material[2];
+	return cut == NULL || (!cut->mCropOwn && zx::materials::ComputeSameCrop(cut->mCrop, crop)) ? framed : NULL;
+}
+
+FMaterial *FMaterial::BrightmapOf(const FMaterial *base)
+{
+	FTexture *bright = base->tex->gl_info.Brightmap;
+	if (bright == NULL) return NULL;
+	FMaterial *framed = ValidateTexture(bright, base->mExpanded);
+	FMaterial *cut = bright->gl_info.Material[2];
+	return base->mCropped && cut != NULL && zx::materials::ComputeSameCrop(cut->mCrop, base->mCrop) ? cut : framed;
 }
 
 FMaterial * FMaterial::ValidateTexture(FTexture * tex, bool expand)
