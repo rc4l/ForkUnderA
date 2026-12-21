@@ -231,6 +231,9 @@ The table and the stream:
   place on every frame until a record came (B.51).
 - `GhostFlagWords`: an id's flag words as the newest FLAGS taken left them, one entry an id beside
   the state, which a mirror applies at level 3; an enter not carrying FLAGS zeroes it.
+- `BumpGhostInput`, `GhostInputStamp`: the ghost-input stamp, which each writer of what
+  `GhostFrame` reads off a tic bumps, the key of its skip beside the gametic
+  ([ghostactor.md](ghostactor.md), The nothing-new skip).
 
 The map stamp, frame and sound table:
 - `AcceptMapStamp`, `MapStampCurrent` (the same test, uncounted), `ResetMapStamp`, `AnchorMapStamp`,

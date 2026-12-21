@@ -2001,6 +2001,9 @@ static AActor* cos_Originator(unsigned int netID)
 
 void zx::netsnapshot::CosmeticEvents(BYTESTREAM_s* pByteStream)
 {
+	// [Kaori-Chani] New input, though GhostFrame reads none of its spawns, as the safe side of a
+	// rare datagram.
+	BumpGhostInput();
 	// Read whole either way; a datagram from another map makes nothing.
 	const BYTE stamp = (BYTE)pByteStream->ReadByte();
 	const unsigned int count = (WORD)pByteStream->ReadShort();
@@ -2181,6 +2184,8 @@ static void ghost_ForgetLeftLoops();
 
 void zx::netsnapshot::LevelUnloaded()
 {
+	// [Kaori-Chani] An unload is new input, so GhostFrame's next run isn't skipped.
+	BumpGhostInput();
 	// [Kaori-Chani] The next map's full update sends its own default skybox and sector table.
 	g_defaultSkyboxID = 0;
 	g_skyboxPlanes.clear();
@@ -2377,6 +2382,8 @@ static void ghost_AttachPointSounds()
 
 void zx::netsnapshot::GhostClearAll()
 {
+	// [Kaori-Chani] The mirrors cleared are new input, so GhostFrame's next run makes them again.
+	BumpGhostInput();
 	// With the ghosts: across a map change an id is handed out again, and a set left here
 	// would dress whatever takes it.
 	g_ghostProps.Clear();
@@ -5413,6 +5420,14 @@ static QWORD g_ghostLinkedAccum = 0, g_ghostLinkChangeAccum = 0, g_ghostRelinkRa
 // [Kaori-Chani] Fills, not drawn frames: GhostFrame runs from gamecopy's FillNow, so every
 // `/f` on the lines below is per fill and a frame rate comes from `vid_fps`.
 static unsigned int g_ghostCensusFills = 0;
+// [Kaori-Chani] The gametic and input stamp of GhostFrame's last full run, whether it had one, and
+// the report window's passes with nothing new and those of them skipped.
+static int g_ghostRunTic = 0;
+static unsigned int g_ghostRunStamp = 0;
+static bool g_bGhostRan = false;
+static unsigned int g_ghostNothingNew = 0, g_ghostSkips = 0;
+// [Kaori-Chani] Runs every pass with nothing new in full, the skip's cost measured against itself.
+CVAR(Bool, fua_csnap_noskip, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
 static unsigned int g_ghostNearMax = 0;
 static unsigned int g_ghostReportMS = 0;	// [Kaori-Chani] NowMS's width, so it wraps with it
 
@@ -6134,6 +6149,37 @@ static void ghost_SegFlush(const GhostSegClock & segs)
 	}
 }
 
+// [Kaori-Chani] How every GhostFrame run ends, a skipped one too: what rides a mirror onto its
+// pose, point sounds onto their mirrors, and the report once its window is up.
+static void ghost_FrameTail()
+{
+	// [Doruk-Aksoy] Every mirror is posed now, so what rides one moves onto the pose this fill
+	// draws.
+	if (g_mirrorsPosed != NULL)
+	{
+		ZX_ZONE("ghost/posed");
+		g_mirrorsPosed();
+	}
+
+	// After this frame's mirrors exist, so a sound finds the one just created.
+	ghost_AttachPointSounds();
+
+	// [Kaori-Chani] Both at NowMS's width, so the subtraction wraps with it; widening to
+	// 64 bits first breaks that.
+	const unsigned int nowMS2 = NowMS();
+	if (g_ghostReportMS == 0)
+		g_ghostReportMS = nowMS2;
+	const unsigned int reportMS = (fua_snap_stats > 0) ? (unsigned int)fua_snap_stats * 1000 : 5000;
+	if ((nowMS2 - g_ghostReportMS) >= reportMS)
+	{
+		ZX_ZONE("ghost/report");
+		g_ghostReportQuiet = (fua_snap_stats <= 0);
+		ghost_Report();
+		g_ghostReportQuiet = false;
+		g_ghostReportMS = nowMS2;
+	}
+}
+
 void zx::netsnapshot::GhostFrame()
 {
 	// The hooks, here as this runs before any ghost is sampled.
@@ -6172,6 +6218,24 @@ void zx::netsnapshot::GhostFrame()
 			GhostClearAll();
 		return;
 	}
+
+	// [Kaori-Chani] A pass at the last full run's gametic with no input since would pose each
+	// mirror as that run did, so only the tail runs, unless a recording keeps every frame.
+	const unsigned int inputStamp = GhostInputStamp();
+	const bool bNothingNew = g_bGhostRan && (gametic == g_ghostRunTic)
+		&& (inputStamp == g_ghostRunStamp);
+	if (bNothingNew)
+		++g_ghostNothingNew;
+	if (bNothingNew && (fua_csnap_noskip == false) && (RecorderActive() == false))
+	{
+		++g_ghostSkips;
+		ghost_FrameTail();
+		return;
+	}
+	// [Kaori-Chani] This run's key, which the next compares with its own.
+	g_bGhostRan = true;
+	g_ghostRunTic = gametic;
+	g_ghostRunStamp = inputStamp;
 
 	ghost_Init();
 
@@ -7214,30 +7278,8 @@ void zx::netsnapshot::GhostFrame()
 	if (nRelink > g_ghostRelinkMax)
 		g_ghostRelinkMax = nRelink;
 
-	// [Doruk-Aksoy] Every mirror is posed now, so what rides one moves onto the pose this fill draws.
-	if (g_mirrorsPosed != NULL)
-	{
-		ZX_ZONE("ghost/posed");
-		g_mirrorsPosed();
-	}
-
-	// After this frame's mirrors exist, so a sound finds the one just created.
-	ghost_AttachPointSounds();
-
-	// [Kaori-Chani] Both at NowMS's width, so the subtraction wraps with it; widening to
-	// 64 bits first breaks that.
-	const unsigned int nowMS2 = NowMS();
-	if (g_ghostReportMS == 0)
-		g_ghostReportMS = nowMS2;
-	const unsigned int reportMS = (fua_snap_stats > 0) ? (unsigned int)fua_snap_stats * 1000 : 5000;
-	if ((nowMS2 - g_ghostReportMS) >= reportMS)
-	{
-		ZX_ZONE("ghost/report");
-		g_ghostReportQuiet = (fua_snap_stats <= 0);
-		ghost_Report();
-		g_ghostReportQuiet = false;
-		g_ghostReportMS = nowMS2;
-	}
+	// [Kaori-Chani] The tail, which a skipped run takes too.
+	ghost_FrameTail();
 }
 
 //*****************************************************************************
@@ -7458,9 +7500,21 @@ static bool ghost_CommandKeepsSound( const char *commandName )
 		|| ( stricmp( commandName, "FuaSoundPitch" ) == 0 );
 }
 
+// [Kaori-Chani] The sound commands, which leave GhostFrame's input alone: a sound plays at once,
+// and a point sound waits for ghost_AttachPointSounds, which a skipped run runs too.
+static bool ghost_SoundCommand( const char *commandName )
+{
+	return ( commandName != NULL ) && ( ghost_CommandKeepsSound( commandName )
+		|| ( stricmp( commandName, "FuaSoundActorAt" ) == 0 ));
+}
+
 void zx::netsnapshot::ResolveThroughMirror( unsigned short netID, const PClass *subclass,
 	AActor *&actor, const char *commandName )
 {
+	// [Kaori-Chani] Any other command naming an actor is new input, so GhostFrame's next run isn't
+	// skipped.
+	if ( ghost_SoundCommand( commandName ) == false )
+		BumpGhostInput( );
 	// [Kaori-Chani] Each parse clears the last miss; a sound command that finds nothing notes it.
 	g_keptMissID = 0;
 	// [Kaori-Chani] And a model text notes its id, found or not, for its Execute to keep.
@@ -7488,6 +7542,76 @@ void zx::netsnapshot::ResolveThroughMirror( unsigned short netID, const PClass *
 		const bool bWaits = ghost_StandInWaits( commandName );
 		g_earlyPendingID = ( bWaits && ( pFound == NULL )) ? ghost_EarlyPendingFor( netID ) : 0;
 	}
+}
+
+unsigned int zx::netsnapshot::RunGhostInputSelfTests()
+{
+	// [Kaori-Chani] Refused on a client, whose map the resets below would drop.
+	if (NETWORK_InClientMode())
+	{
+		Printf("fua_snap_selftest: SKIPPED the ghost-input stamp block - this is a client, whose "
+			"map its resets would drop. Run it before connecting.\n");
+		return 0;
+	}
+	SelfTestBlock("ghost-input stamp");
+	unsigned int failures = 0;
+	unsigned int stamp = GhostInputStamp();
+	// [Kaori-Chani] A writer's verdict: whether the stamp moved since the last, as it should.
+	const auto expect = [&failures, &stamp](const char *pszWriter, bool bBumps)
+	{
+		const bool bMoved = (GhostInputStamp() != stamp);
+		stamp = GhostInputStamp();
+		if (bMoved != bBumps)
+		{
+			Printf("fua_snap_selftest [ghost input]: %s %s the stamp\n", pszWriter,
+				bBumps ? "left" : "bumped");
+			++failures;
+		}
+	};
+
+	// [Kaori-Chani] A snapshot refused at its size of 0, then a cosmetic stream of no events.
+	BYTE zeros[32];
+	memset(zeros, 0, sizeof(zeros));
+	BYTESTREAM_s stream;
+	stream.pbStream = zeros;
+	stream.pbStreamEnd = zeros + sizeof(zeros);
+	OnSnapshot(&stream);
+	expect("OnSnapshot", true);
+	stream.pbStream = zeros;
+	stream.pbStreamEnd = zeros + sizeof(zeros);
+	CosmeticEvents(&stream);
+	expect("CosmeticEvents", true);
+
+	// [Kaori-Chani] A command naming no actor, then the sound commands' test, as resolving one
+	// would count a lost sound.
+	AActor *pNone = NULL;
+	ResolveThroughMirror(0, RUNTIME_CLASS(AActor), pNone, "SetThingState");
+	expect("ResolveThroughMirror", true);
+	static const char * const s_sounds[] = { "SoundActor", "SoundActorIfNotPlaying", "StopSound",
+		"FuaSoundVolume", "FuaSoundPitch", "FuaSoundActorAt" };
+	for (unsigned int i = 0; i < sizeof(s_sounds) / sizeof(s_sounds[0]); ++i)
+	{
+		if (ghost_SoundCommand(s_sounds[i]) == false)
+		{
+			Printf("fua_snap_selftest [ghost input]: ResolveThroughMirror bumps for %s\n",
+				s_sounds[i]);
+			++failures;
+		}
+	}
+
+	// [Kaori-Chani] The local resets, the last putting back the unjoined narrow map.
+	LevelUnloaded();
+	expect("LevelUnloaded", true);
+	GhostClearAll();
+	expect("GhostClearAll", true);
+	SetMapFrame(0, 0, 0, SNAP_FRAME_NARROW, SNAP_FRAME_NARROW, SNAP_FRAME_NARROW,
+		SNAPMV_INDEX_NARROW);
+	expect("SetMapFrame", true);
+	AnchorMapStamp(0);
+	expect("AnchorMapStamp", true);
+	ResetMapStamp();
+	expect("ResetMapStamp", true);
+	return failures;
 }
 
 // [Kaori-Chani] The id a sound command's Execute missed, and whether a mirror may still take it:
@@ -7698,7 +7822,8 @@ static void ghost_Report()
 		ghost_Print("[snap] ghostframe: %u mirrors | near %.0f (max %u) mid %.0f far %.0f | "
 			"relink %.0f (max %u, %s) linked %.0f box floors %.2f create %.1f (recreate %.1f) | "
 			"gc %.0f-%.0fMB | "
-			"ghostMS %.1f (%.2f/f) | sim %s display %s | tics %.2f/f runs %.2f/tic | "
+			"ghostMS %.1f (%.2f/f) | sim %s display %s | "
+			"tics %.2f/f runs %.2f/tic (%u nothing new, %u skipped) | "
 			"think %.2f/f fx %.2f/f parse %.2f/f gtick %.2f/f netupd %.2f/f | %u fills/5s\n",
 			g_mirrorCount,
 			(double)g_ghostNearAccum * inv, g_ghostNearMax,
@@ -7713,6 +7838,7 @@ static void ghost_Report()
 			szSim, szDisplay,
 			(double)g_frameTicsRun * inv,
 			(g_frameTicsRun > 0) ? (double)g_ghostCensusFills / (double)g_frameTicsRun : 0.0,
+			g_ghostNothingNew, g_ghostSkips,
 			ghost_RawToMS(g_ticThinkersRaw) * inv,
 			ghost_RawToMS(g_ticEffectsRaw) * inv,
 			ghost_RawToMS(g_applyDeltaRaw) * inv,
@@ -8740,6 +8866,7 @@ static void ghost_Report()
 	g_gtickerRaw = 0;
 	g_netupdateRaw = 0;
 	g_ghostCensusFills = 0;
+	g_ghostNothingNew = g_ghostSkips = 0;
 	g_ghostNearMax = 0;
 	g_ghostRelinkMax = 0;
 }

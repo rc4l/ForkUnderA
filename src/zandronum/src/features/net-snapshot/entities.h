@@ -121,6 +121,11 @@ const SnapFrame& ClientMapFrame();
 // at what the server announced, so a body still reads in step.
 void ClientFrameWire(BYTE w[3]);
 
+// [Kaori-Chani] The ghost-input stamp, which each writer of what GhostFrame reads off a tic bumps,
+// so a run at the same gametic with nothing new is skipped (ghostactor.md).
+void BumpGhostInput();
+unsigned int GhostInputStamp();
+
 }} // namespace zx::netsnapshot
 
 struct BYTESTREAM_s;

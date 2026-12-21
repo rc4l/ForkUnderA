@@ -612,6 +612,64 @@ Counts sit beside them: `ghost/far_skips`, `ghost/ring_mirrors` (mirrors with an
 and, since the last run, `ghost/shown_lookups` (`g_shown`'s) and `ghost/walk_steps` (the states
 animation advances entered). `fua_capture` writes each counter a frame.
 
+## The nothing-new skip
+
+`GhostFrame` runs on every fill, and a client fills on each tic and on each packet that reaches it.
+A run at the gametic of the last full one, with no new input since, would pose every mirror as that
+run did, so it runs only the tail (`ghost_FrameTail`): what rides a mirror onto its pose, the point
+sounds and the report. Its mirrors are then as a frame with no fill leaves them. A recording
+(`fua_csnap_record`) turns the skip off, so it keeps every frame, and so does `fua_csnap_noskip`, to
+measure the skip against. The `[snap] ghostframe` line counts the passes with nothing new and those
+of them skipped, its per-fill figures being the full runs'.
+
+The key is the gametic and `GhostInputStamp`, which `BumpGhostInput` raises. What a tic writes (the
+playsim, client scripts, `RunEarlyCalls`, `RegisterMirrorEffects`, the local body's moves) is
+covered by the gametic, so only writers outside a tic need a decision, and outside one the network
+reaches the module through `cl_main.cpp`, `cl_demo.cpp` and `cl_pred.cpp`. Each net-snapshot
+function they call is in one of the two lists below: `tools/snapshot/ghostinput_check.py` fails one
+in neither, and a writer in the first whose body never calls `BumpGhostInput`.
+
+The writers that bump the stamp:
+- `OnSnapshot`: the payload, its sinks, the stream resets and the mover datagram, a snapshot
+  refused at its size or stamp too.
+- `ResolveThroughMirror`: every legacy command naming an actor but the sound ones
+  (`ghost_SoundCommand`). It is where a legacy command reaches a mirror: a stick and
+  `SetThingProperty`, which the stick's pose hook reads each fill, a model text, and the stand-ins,
+  among them a camera, whose actor the tiers and the cull read.
+- `CosmeticEvents`: its spawns are client actors `GhostFrame` doesn't read, but its datagram is
+  rare, so the bump costs nothing.
+- `LevelUnloaded`, `ResetMapStamp`, `AnchorMapStamp`, `SetMapFrame`: the local resets.
+- `GhostClearAll`: the mirrors cleared, which the next full run makes again.
+
+The inputs whose effect waits at most for the next run, about a frame in a split tic:
+- `OnSnapSound`: a sound played at its mirror at once, or a point sound kept for
+  `ghost_AttachPointSounds`, which a skipped run runs too.
+- `OnDoorSound`, `OnFloorSound`, `OnMoverSound`, `OnSoundTable`: sector sounds and the sound
+  table, none of which `GhostFrame` reads.
+- `KeepSoundStart`, `KeepSoundStop`, `KeepSoundVolume`, `KeepSoundPitch`, `KeepModelText`,
+  `TakeSectorSkybox`, `TakeDefaultSkybox`: kept loops, models and skybox planes, read only as a
+  mirror is made, which takes a payload; a standing mirror takes the command's change itself.
+- `DeferUntilMirror`, `DeferUntilMirrorFor`: the queue `RunEarlyCalls` runs on the tic.
+- `MoverEvictForWaggle`, `MoverForgetResetCount`, `MoverForgetServerGate`, `MoverInReset`,
+  `MoverInstallSinks`, `MoverLegacyStandsAside`, `MoverMadeByLegacy`, `MoverResetEnd`,
+  `MoverSetResetCount`, `MoverSetServerGate`, `MoverSkipsMidtexY`, `MoverSkipsPlaneWrite`,
+  `DestroySectorMovers`, `SpecialApplyJoinState`, `SpecialClearForFullUpdate`,
+  `SpecialCountPointPusher`, `SpecialCountScroller`, `OwnsPoly`, `PolyCountSuppressed`,
+  `TracePlaneWrite`: planes, polyobjects and their specials, which `GhostFrame` reads once a tic
+  (`ghost_PlanesMoved`), and the map reset the smoothing restarts at.
+- `ActorForNetID`, `CensusScope`, `LocalPredArrival`, `LocalPredError`, `LocalPredInstall`,
+  `LocalPredLegacyWrote`, `LocalPredReset`, `LocalPredSample`, `LocalPredStamp`, `LocalPredVisit`,
+  `NoteServerPuff`, `RespawnBehindMirror`, `StopMirrorSounds`, `ServerPlaysActorSound`: a lookup,
+  timing, prediction, puffs, sounds and fog, none of whose state `GhostFrame` reads.
+- `GhostsFromNetwork`: the mirrors turned on wait as a setting does; turned off, they are cleared
+  through `GhostClearAll`.
+- Legacy actor spawns and removals at parse: read for a target, a rider and a hidden copy.
+- The local player's legacy corrections at parse: the tiers, the cull and the solidity test use
+  the body's last place.
+- The wall clock and the frame's place in its tic: held leaves' ends, quiet samples, fades and the
+  start that draws a fold at the frame's moment, which a frame with no fill leaves as they were.
+- Settings: they take effect at the next run.
+
 ## The missile probe
 
 `fua_csnap_missileprobe` (dev mode, off) follows each missile mirror, one with `MF_MISSILE` or of a
@@ -805,7 +863,8 @@ The report:
   growth in telemetry's `phase/sim` and `phase/display` totals, which features/framephase feeds
   with every frame's time, in ms a second: a fill's work in a tic (`FillMap` from `AfterTic`)
   counts once, inside the sim. A public build keeps no totals and says `untimed`, as the first
-  window does. The tics run come from the gametic, and `runs` is `GhostFrame`'s runs a tic.
+  window does. The tics run come from the gametic, and `runs` is `GhostFrame`'s full runs a tic,
+  beside its passes with nothing new (`nothing new`) and those of them skipped (`skipped`).
 - The denominator of every `/f` on those lines, and of `fills/5s`, is a render-copy fill:
   `GhostFrame` runs from gamecopy's `FillNow`, not once a drawn frame as it does on ZanZan from
   `D_Display`, so none of them is a frame rate and a frame rate comes from `vid_fps`.
@@ -987,8 +1046,9 @@ its tic, as stock), `fua_csnap_recmirror` (record one drawn-state change in N to
 0 none), `fua_csnap_loopcensus` (off; the loop-hint census's shadow state machines),
 `fua_csnap_missileprobe` (off; the missile probe), `fua_csnap_leavelog` (off; a log line for each
 mirror whose ghost leaves, held or not, and each one dropped, with its newest record and how a hold
-ended). Of these only `fua_csnap_recmirror`, `fua_csnap_loopcensus`, `fua_csnap_missileprobe` and
-`fua_csnap_leavelog` are dev-mode tools; the rest set how the game looks, which is a player's choice
+ended), `fua_csnap_noskip` (off; every pass with nothing new run in full). Of these only
+`fua_csnap_recmirror`, `fua_csnap_loopcensus`, `fua_csnap_missileprobe`, `fua_csnap_leavelog` and
+`fua_csnap_noskip` are dev-mode tools; the rest set how the game looks, which is a player's choice
 on any server. Stock's `nomonsterinterpolation` draws a walking
 monster's steps as they land, and `cl_capfps` draws every actor at its tic's end; the recorder logs
 both.
@@ -1100,8 +1160,14 @@ cosmetic spawn, first tick and destroy, and declares `CatchUpHoldsSound`, which 
 
 ## Tests
 
-No self-test block for the mirrors: they need a level. The seven units are GoogleTest files under
-the 100% line gate:
+No self-test block for the mirrors: they need a level. The nothing-new skip has three checks:
+`fua_snap_selftest`'s ghost-input stamp block calls each writer that bumps the stamp, with inputs
+that change nothing else, and fails one the stamp didn't move for, or a sound command that would
+move it; `tools/snapshot/ghostinput_check.py` (with its own tests) holds the client's calls to the
+two lists; and the lane `tools/fuactl/scenarios/netsplitskip.mjs` splits each tic at the server
+(`fua_snap_debug_chunkdelay`) and alternates the client between `fua_csnap_noskip` on and off,
+reading the passes with nothing new run with it on and skipped with it off, `ghostMS` a tic lower.
+The seven units are GoogleTest files under the 100% line gate:
 - `computation/missileprobe_compute_test.cpp`: the turn test on each axis and over the law's tics;
   a stop as the first still record after a moving one, with nothing after it; Death taken once;
   gravity counted once a mirror, the law bits either way; flight records read straight, off-class

@@ -735,6 +735,9 @@ static void clent_FrameTakeStream()
 
 void zx::netsnapshot::ResetMapStamp()
 {
+	// [Kaori-Chani] A connect's or a demo's reset is new input, so GhostFrame's next run isn't
+	// skipped.
+	BumpGhostInput();
 	g_cvarsReported = false;
 	g_mapJoined = false;
 	g_connectionJoined = false;
@@ -754,8 +757,24 @@ unsigned int zx::netsnapshot::JoinCount()
 	return g_joinCount;
 }
 
+// [Kaori-Chani] GhostFrame's skip key beside the gametic, only ever compared for equality, so its
+// wrap is harmless.
+static unsigned int g_ghostInput = 0;
+
+void zx::netsnapshot::BumpGhostInput()
+{
+	++g_ghostInput;
+}
+
+unsigned int zx::netsnapshot::GhostInputStamp()
+{
+	return g_ghostInput;
+}
+
 void zx::netsnapshot::AnchorMapStamp(BYTE stamp)
 {
+	// [Kaori-Chani] A join is new input, so GhostFrame's next run isn't skipped.
+	BumpGhostInput();
 	++g_joinCount;
 	g_joinedStamp = stamp;
 	g_mapJoined = true;
@@ -766,6 +785,8 @@ void zx::netsnapshot::AnchorMapStamp(BYTE stamp)
 void zx::netsnapshot::SetMapFrame(int originX, int originY, int originZ, int widthX, int widthY,
 	int widthZ, int widthSector)
 {
+	// [Kaori-Chani] A map's frame is new input, so GhostFrame's next run isn't skipped.
+	BumpGhostInput();
 	SnapFrame f = FrameNarrow();
 	const int origin[3] = { originX, originY, originZ };
 	const int width[3] = { widthX, widthY, widthZ };

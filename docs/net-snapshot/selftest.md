@@ -10,8 +10,9 @@ so the ghost table carries no file I/O or test code:
 - `fua_snap_verify`: validates a `.zsnap` server recording through the client's own decoder and
   clock model, and reports what it found.
 - `fua_snap_selftest`: runs the self-test blocks a game binary is needed for -- the time base
-  (`formattest.cpp`) and the ghost-table and decode blocks (`entities.cpp`) -- and prints the blocks
-  that ran. The codec cases themselves are GoogleTest files now ([formattest.md](formattest.md)).
+  (`formattest.cpp`), the ghost-table and decode blocks (`entities.cpp`) and the ghost-input stamp's
+  (`ghostactor.cpp`) -- and prints the blocks that ran. The codec cases themselves are GoogleTest
+  files now ([formattest.md](formattest.md)).
 
 ## Data structures
 
@@ -33,8 +34,8 @@ so an overflowed list never reads as complete.
   means presence went wrong. So is a record it counts as late (older than a group's stamp), as a tic
   going back is in `zsnap_info.py`: the recorder's tics only go forward. Only `.zsnap` files reach
   it; the live stream's re-sent and late records go through `ApplyDelta` alone.
-- `RunFormatSelfTests` (in `formattest.cpp`) and `RunSelfTests` (in `entities.cpp`): the two entry
-  points `fua_snap_selftest` runs.
+- `RunFormatSelfTests` (in `formattest.cpp`), `RunSelfTests` (in `entities.cpp`) and
+  `RunGhostInputSelfTests` (in `ghostactor.cpp`): the three entry points `fua_snap_selftest` runs.
 - `SelfTestBlock`, `SelfTestBlocksReset`, `SelfTestBlocks`: each block names itself as it runs, and
   the summary prints the names and their count.
 - `SelfTestPrint`: output for the format blocks, `Printf` in the engine and stdout where the same
@@ -55,7 +56,8 @@ so an overflowed list never reads as complete.
 - **Every block names itself.** A block added without `SelfTestBlock` is missing from the list, and
   the count is what makes that visible. The ghost-table blocks refuse a live table and say so, so
   they are absent from the list while connected rather than failing -- which is why the selftest is
-  run before connecting, the decode check being one of them ([entities.md](entities.md)).
+  run before connecting, the decode check being one of them ([entities.md](entities.md)). The
+  ghost-input stamp block refuses a client the same way, since it calls the map resets.
 - **Verification leaves nothing behind.** `VerifyFixture` resets the ghost table and the clock model
   at both ends, so it refuses while connected or playing a demo, whose table it would clear.
 - Its clock samples count toward the client's interval figures, so the next `[snap] clock` line
