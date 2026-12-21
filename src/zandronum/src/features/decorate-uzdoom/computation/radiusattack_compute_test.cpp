@@ -67,3 +67,27 @@ TEST(RadiusRules, CircularThrustPointsAlongTheVector)
 	EXPECT_DOUBLE_EQ(v[2], 8);
 	EXPECT_FALSE(ComputeCircularThrust(0, 0, 0, 10, v));
 }
+
+TEST(RadiusDistance, TheFullDamageDistanceStaysInsideTheReach)
+{
+	EXPECT_DOUBLE_EQ(0, ComputeRadiusFullDistance(-5, 128));
+	EXPECT_DOUBLE_EQ(64.5, ComputeRadiusFullDistance(64.5, 128));
+	EXPECT_DOUBLE_EQ(127, ComputeRadiusFullDistance(300, 128));
+	// [Doruk-Aksoy] A reach under one unit: UZDoom's clamp lets the lower bound win.
+	EXPECT_DOUBLE_EQ(0, ComputeRadiusFullDistance(0, 0.5));
+}
+
+TEST(OldRadiusDamage, FallsOffAcrossTheReachAsUZDoomsDoes)
+{
+	EXPECT_EQ(-1, ComputeOldRadiusDamage(128, 128, 128, 0));
+	EXPECT_EQ(128, ComputeOldRadiusDamage(128, 0, 128, 0));
+	EXPECT_EQ(64, ComputeOldRadiusDamage(128, 64, 128, 0));
+	EXPECT_EQ(127, ComputeOldRadiusDamage(128, 1, 128, 0));
+	// [Doruk-Aksoy] A fractional reach takes in what a whole one leaves out.
+	EXPECT_EQ(-1, ComputeOldRadiusDamage(100, 64, 64, 0));
+	EXPECT_EQ(0, ComputeOldRadiusDamage(100, 64, 64.5, 0));
+	EXPECT_EQ(1, ComputeOldRadiusDamage(100, 64, 65, 0));
+	// [Doruk-Aksoy] Inside the full-damage distance the whole damage lands.
+	EXPECT_EQ(100, ComputeOldRadiusDamage(100, 20, 100, 32));
+	EXPECT_EQ(90, ComputeOldRadiusDamage(100, 42, 100, 32));
+}

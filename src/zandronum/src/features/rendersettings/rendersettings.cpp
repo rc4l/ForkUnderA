@@ -25,11 +25,13 @@ void gl_SerializeGlobals(FArchive &arc)
 }
 
 // [Doruk-Aksoy] The light mode, the night vision look and the texture filter, moved from GL (Legacy)'s files with what their callbacks did for every renderer.
-CUSTOM_CVAR(Int, r_lightmode, 3, CVAR_ARCHIVE|CVAR_NOINITCALL)
+// [Doruk-Aksoy] 8 (software lighting) by default, as UZDoom's gl_lightmode 1 is: mode 3 left dark mods' night scenes nearly black.
+CUSTOM_CVAR(Int, r_lightmode, 8, CVAR_ARCHIVE|CVAR_NOINITCALL)
 {
 	const int setting = zx::rendersettings::ComputeLightmodeSetting(self);
 	if (self != setting) self = setting;
-	glset.lightmode = zx::rendersettings::ComputeLiveLightmode(setting, (zadmflags & ZADF_FORCE_VIDEO_DEFAULTS) != 0, glset.map_lightmode);
+	glset.lightmode = zx::rendersettings::ComputeLiveLightmode(setting, (zadmflags & ZADF_FORCE_VIDEO_DEFAULTS) != 0, glset.map_lightmode,
+		self.GetGenericRepDefault(CVAR_Int).Int);
 }
 CVAR(Bool, r_enhanced_nightvision, true, CVAR_ARCHIVE|CVAR_NOINITCALL)
 CVAR(Float, r_texture_filter_anisotropic, 1.0f, CVAR_ARCHIVE|CVAR_GLOBALCONFIG|CVAR_NOINITCALL)
@@ -164,7 +166,8 @@ CUSTOM_CVAR (Int, r_distfog, 70, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 	}
 }
 
-CUSTOM_CVAR(Int,r_fogmode,1,CVAR_ARCHIVE|CVAR_NOINITCALL)
+// [Doruk-Aksoy] Radial by default, as UZDoom's gl_fogmode is.
+CUSTOM_CVAR(Int,r_fogmode,2,CVAR_ARCHIVE|CVAR_NOINITCALL)
 {
 	if (self>2) self=2;
 	if (self<0) self=0;

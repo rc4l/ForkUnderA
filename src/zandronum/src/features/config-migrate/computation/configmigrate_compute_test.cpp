@@ -162,3 +162,18 @@ TEST(ConfigMigrate, AutocompatTurnsOnForConfigsSavedBeforeVersionSeven)
 	EXPECT_FALSE(fromSeven);
 	EXPECT_GE(ComputeConfigVersion(), 7);
 }
+
+TEST(ConfigMigrate, UZDoomsLightFogAndTextScaleDefaultsReachConfigsSavedBeforeVersionEight)
+{
+	const auto resets = [](int version, const char *cvar)
+	{
+		for (const char *name : ComputeConfigResets(version)) if (strcmp(name, cvar) == 0) return true;
+		return false;
+	};
+	for (const char *cvar : { "r_lightmode", "r_fogmode", "con_scaletext", "con_virtualwidth", "con_virtualheight" })
+	{
+		EXPECT_TRUE(resets(7, cvar)) << cvar;
+		EXPECT_FALSE(resets(8, cvar)) << cvar;
+	}
+	EXPECT_GE(ComputeConfigVersion(), 8);
+}

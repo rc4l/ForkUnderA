@@ -6507,12 +6507,13 @@ static fixed_t BlastSpread(const AActor *thing, fixed_t dx, fixed_t dy)
 	return dx > dy ? dx : dy;
 }
 
-void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, int bombdistance, FName bombmod,
-	int flags, int fulldamagedistance, FName species)
+void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, double bombdistance, FName bombmod,
+	int flags, double fulldamagedistance, FName species)
 {
+	// [Doruk-Aksoy] uzdoom: the reach and full-damage distance are fractional.
 	if (bombdistance <= 0)
 		return;
-	fulldamagedistance = clamp<int>(fulldamagedistance, 0, bombdistance - 1);
+	fulldamagedistance = zx::decorateuzdoom::ComputeRadiusFullDistance(fulldamagedistance, bombdistance);
 
 	// [MGOOOOOO] Debug hitbox overlay: record the region this blast is about to test. Placed after
 	// the clamp above so the drawn region can never disagree with the simulation that produced it.
@@ -6523,20 +6524,20 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, int bo
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 	{
 		if ( zx::hitboxviz::ServerDebugActive( ) )
-			SERVERCOMMANDS_DebugExplosion( bombspot->x, bombspot->y, bombspot->z, bombdistance, fulldamagedistance );
+			SERVERCOMMANDS_DebugExplosion( bombspot->x, bombspot->y, bombspot->z, int(bombdistance), int(fulldamagedistance) );
 	}
 	else if ( NETWORK_InClientMode( ) == false )
 	{
-		zx::hitboxviz::PushBlast( bombspot->x, bombspot->y, bombspot->z, bombdistance, fulldamagedistance );
+		zx::hitboxviz::PushBlast( bombspot->x, bombspot->y, bombspot->z, int(bombdistance), int(fulldamagedistance) );
 	}
 
 	// [Doruk-Aksoy] features/destructible: the geometry around the blast first, as UZDoom's; one test on a level with none.
-	zx::destructible::GeometryRadiusAttack(bombspot, (flags & RADF_SOURCEISSPOT) ? bombspot : bombsource, bombdamage, bombdistance, fulldamagedistance);
+	zx::destructible::GeometryRadiusAttack(bombspot, (flags & RADF_SOURCEISSPOT) ? bombspot : bombsource, bombdamage, int(bombdistance), int(fulldamagedistance));
 
-	double bombdistancefloat = 1.f / (double)(bombdistance - fulldamagedistance);
+	double bombdistancefloat = 1.f / (bombdistance - fulldamagedistance);
 	double bombdamagefloat = (double)bombdamage;
 
-	FBlockThingsIterator it(FBoundingBox(bombspot->x, bombspot->y, bombdistance << FRACBITS));
+	FBlockThingsIterator it(FBoundingBox(bombspot->x, bombspot->y, FLOAT2FIXED(bombdistance)));
 	AActor *thing;
 
 	if (flags & RADF_SOURCEISSPOT)
@@ -6651,7 +6652,7 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, int bo
 					len = 0.f;
 			}
 			len /= (double)(FRACUNIT);
-			len = clamp<double>(len - (double)fulldamagedistance, 0, len);
+			len = clamp<double>(len - fulldamagedistance, 0, len);
 			points = bombdamagefloat * (1.f - len * bombdistancefloat);
 			if (thing == bombsource)
 			{
@@ -6791,13 +6792,13 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, int bo
 			if (dist < 0)
 				dist = 0;
 
-			if (dist >= bombdistance)
+			const int damageInReach = zx::decorateuzdoom::ComputeOldRadiusDamage(bombdamage, double(int(dist)), bombdistance, fulldamagedistance);
+			if (damageInReach < 0)
 				continue;  // out of range
 
 			if (P_CheckSight(thing, bombspot, SF_IGNOREVISIBILITY | SF_IGNOREWATERBOUNDARY))
 			{ // OK to damage; target is in direct path
-				dist = clamp<int>((const int)(dist - fulldamagedistance), 0,(const int)( dist));
-				int damage = (int)(Scale(bombdamage, bombdistance - dist, bombdistance));
+				int damage = damageInReach;
 				damage = (int)((double)damage * splashfactor);
 
 				damage = (int)(Scale(damage, thing->GetClass()->Meta.GetMetaFixed(AMETA_RDFactor, FRACUNIT), FRACUNIT));
