@@ -7299,6 +7299,12 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_ChangeVelocity)
 
 	INTBOOL was_moving = (INTBOOL)(ref->velx | ref->vely | ref->velz);
 
+	// [MGOOOOOO] features/reverse-gravity: speeds given relative to a half-turned player turn over in its side and up axes, as A_SpawnItemEx's do.
+	const zx::reversegravity::BodyVelocity given = { y.Raw(), z.Raw() };
+	const zx::reversegravity::BodyVelocity body = zx::reversegravity::ComputeChangeVelocityFrame(zx::reversegravity::Reversed(ref), (flags & 1) != 0, given);
+	y = fixed_t::FromRaw(body.side);
+	z = fixed_t::FromRaw(body.up);
+
 	fixed_t vx = x, vy = y, vz = z;
 	fixed_t sina = finesine[ref->angle >> ANGLETOFINESHIFT];
 	fixed_t cosa = finecosine[ref->angle >> ANGLETOFINESHIFT];

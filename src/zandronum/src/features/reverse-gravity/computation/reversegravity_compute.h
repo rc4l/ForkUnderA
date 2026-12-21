@@ -181,6 +181,16 @@ struct SpawnFrame
 // [MGOOOOOO] That frame as the world reads it from a half-turned caller: its side offset, side speed and turn turned over unless given absolute, its vertical speed always.
 SpawnFrame ComputeSpawnItemExFrame(bool reversed, const SpawnFrame &in, bool absoluteAngle, bool absolutePosition, bool absoluteVelocity);
 
+// [MGOOOOOO] A_ChangeVelocity's side and vertical speeds.
+struct BodyVelocity
+{
+	int64_t side;
+	int64_t up;
+};
+
+// [MGOOOOOO] Those speeds as the world reads them: turned over for a half-turned caller when given relative to it (CVF_RELATIVE), the world's own otherwise.
+BodyVelocity ComputeChangeVelocityFrame(bool reversed, bool relative, const BodyVelocity &in);
+
 // [MGOOOOOO] Whether a view turns over, and its player's turning, looking and strafing with it: a reversed body whose player keeps the upside-down view on.
 bool ComputeViewTurned(bool reversed, bool viewSetting);
 

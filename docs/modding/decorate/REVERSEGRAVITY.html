@@ -58,10 +58,15 @@ positions you give as absolute (<code>SXF_ABSOLUTEANGLE</code>, <code>SXF_ABSOLU
 toward its own feet, as for an upright player, and <code>A_SetPitch</code> and a block's <code>pitch =</code> take it
 the same way. Smoke placed with <code>sin(-pitch)</code> and a recoil of <code>A_SetPitch(pitch - 4)</code> work
 unchanged.</li>
+<li><strong>Pushes from its own view.</strong> <code>A_ChangeVelocity</code> with <code>CVF_RELATIVE</code> is
+measured from the player too: an upward speed pushes it away from its ceiling and a speed to its left goes to the
+world's right, so a jump or a dash along the view (<code>sin(-pitch)</code>) works unchanged. <code>Vel3DFromAngle</code>
+takes the pitch the same way, and <code>PitchFromVel</code> gives it back so.</li>
 <li><strong>Sight checks</strong> (<code>A_CheckSight</code>, <code>A_CheckLOF</code>, ACS <code>CheckSight</code> and
 the rest) look from where its eyes now are, near the bottom of its body.</li>
-<li>What already works in the world's own terms is left alone: <code>A_ChangeVelocity</code>, <code>A_Warp</code>,
-ACS's position functions and explosions' push.</li>
+<li>What already works in the world's own terms is left alone: <code>A_ChangeVelocity</code> without
+<code>CVF_RELATIVE</code>, <code>A_Warp</code>, <code>AddZ</code> and <code>SetZ</code>, ACS's position functions and
+explosions' push.</li>
 <li><strong>ACS sees the world's terms.</strong> <code>GetActorPitch</code>, <code>GetActorZ</code> and
 <code>GetActorViewHeight</code> are not turned over, so a script that aims or spawns from a player's eye must mirror
 it itself: when <code>CheckFlag(tid, "REVERSEGRAVITY")</code> is true, the eye is at

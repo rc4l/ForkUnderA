@@ -22,6 +22,7 @@
 #include "features/decorate-methods/computation/methods_compute.h"
 #include "features/net-replication/actorstate.h"
 #include "features/net-replication/playerstate.h"
+#include "features/reverse-gravity/reversegravity.h"
 
 namespace zx { namespace decoratemethods {
 
@@ -149,7 +150,8 @@ ExpVal Vel3DFromAngle(AActor *self, const MethodArgs &a)
 	const ChangeSide side = ACTION_ChangeSide(self);
 	if (side.runs)
 	{
-		const MethodVec3 v = ComputeVel3DFromAngle(a.Float(0), a.Float(1), a.Float(2));
+		// [MGOOOOOO] features/reverse-gravity: a half-turned player gives the pitch in its own frame, as DECORATE reads it.
+		const MethodVec3 v = ComputeVel3DFromAngle(a.Float(0), a.Float(1), zx::reversegravity::BodyPitch(self, a.Float(2)));
 		MoveScope move(self, side.sends);
 		self->velx = ToFixed(v.x);
 		self->vely = ToFixed(v.y);

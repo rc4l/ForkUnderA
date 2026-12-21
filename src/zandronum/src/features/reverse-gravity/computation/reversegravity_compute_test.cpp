@@ -405,6 +405,21 @@ TEST(ComputeBodyAxis, TurnsDegreesOverAndBack)
 	EXPECT_EQ(ComputeBodyAxis(true, ComputeBodyAxis(true, -7.25)), -7.25);
 }
 
+// [MGOOOOOO] Relative speeds turn over only for a reversed caller; absolute ones never do.
+TEST(ComputeChangeVelocityFrame, TurnsRelativeSpeedsOfAReversedCaller)
+{
+	const BodyVelocity in = { 3 * U, 5 * U };
+	const BodyVelocity rev = ComputeChangeVelocityFrame(true, true, in);
+	EXPECT_EQ(rev.side, -3 * U);
+	EXPECT_EQ(rev.up, -5 * U);
+	const BodyVelocity up = ComputeChangeVelocityFrame(false, true, in);
+	EXPECT_EQ(up.side, 3 * U);
+	EXPECT_EQ(up.up, 5 * U);
+	const BodyVelocity abs = ComputeChangeVelocityFrame(true, false, in);
+	EXPECT_EQ(abs.side, 3 * U);
+	EXPECT_EQ(abs.up, 5 * U);
+}
+
 // [MGOOOOOO] Upright nothing turns; reversed the side offset, side speed and turn turn over unless absolute, and the vertical speed turns over even then.
 TEST(ComputeSpawnItemExFrame, TurnsWhatIsGivenInItsFrame)
 {

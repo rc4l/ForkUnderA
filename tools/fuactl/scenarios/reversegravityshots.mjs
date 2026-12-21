@@ -59,6 +59,12 @@ export const RECOIL = { set: 4, block: 1 };
 // [MGOOOOOO] A pitch no angle's bits hold, so DECORATE keeps it exact: written while flipped, it must read back in the upright frame after the flip back.
 export const KEPT_PITCH = 10.1;
 
+// [MGOOOOOO] A relative A_ChangeVelocity forward, left and up, whose PitchFromVel then turns the view, and Vel3DFromAngle along the view tipped this far up.
+export const DASH = { x: 6, y: 3, z: 3 };
+export const AIM = { speed: 10, up: 30 };
+// [MGOOOOOO] The pitch the dash's speeds point along, as PitchFromVel reads it upright: up the screen is negative.
+export const DASH_PITCH = (-Math.atan2(DASH.z, Math.hypot(DASH.x, DASH.y)) * 180) / Math.PI;
+
 // [MGOOOOOO] A_SpawnItemEx's absolute position, angle and velocity flags together.
 const SXF_ABSOLUTE = 2 | 4 | 8;
 const SPREAD = "2.98828125, 1.9775390625";
@@ -197,6 +203,26 @@ Actor ZXPitchEcho : CustomInventory
     Stop
   }
 }
+
+Actor ZXDash : CustomInventory
+{
+  States
+  {
+  Pickup:
+    TNT1 A 0 { A_ChangeVelocity(${DASH.x}, ${DASH.y}, ${DASH.z}, CVF_RELATIVE|CVF_REPLACE); A_SetPitch(PitchFromVel()); }
+    Stop
+  }
+}
+
+Actor ZXAim : CustomInventory
+{
+  States
+  {
+  Pickup:
+    TNT1 A 0 Vel3DFromAngle(${AIM.speed}, angle, pitch - ${AIM.up})
+    Stop
+  }
+}
 `;
 
 // [MGOOOOOO] Script 2 logs SIGHT_MARK and whether its activator sees the watcher.
@@ -252,6 +278,14 @@ export function judgeShots(up, rev) {
   if (!near(up.pitch, recoiled, TOLERANCE)) problems.push(`upright, the kit's recoil left the pitch at ${up.pitch}, not ${recoiled}`);
   if (!near(rev.pitch, -up.pitch, TOLERANCE)) problems.push(`reversed, the kit's recoil left the pitch at ${rev.pitch}, not ${-up.pitch}`);
   if (!near(rev.kept, -KEPT_PITCH, TOLERANCE)) problems.push(`a pitch of ${KEPT_PITCH} written flipped read back as ${rev.kept} upright, not ${-KEPT_PITCH}`);
+  // [MGOOOOOO] Each move must push the upright player off its floor, and the reversed one the mirror way: forward kept, side and vertical speeds turned over.
+  for (const k of ["dash", "aim"]) {
+    const a = up.moves[k], b = rev.moves[k];
+    if (!(a.vz > 1)) problems.push(`upright, the ${k} left a vertical speed of ${a.vz}, not off the floor`);
+    if (!near(b.vx, a.vx, TOLERANCE) || !near(b.vy, -a.vy, TOLERANCE) || !near(b.vz, -a.vz, TOLERANCE)) problems.push(`reversed, the ${k} left speeds (${b.vx}, ${b.vy}, ${b.vz}), not (${a.vx}, ${-a.vy}, ${-a.vz})`);
+  }
+  if (!near(up.moves.dash.pitch, DASH_PITCH, TOLERANCE)) problems.push(`upright, PitchFromVel turned the view to ${up.moves.dash.pitch}, not ${DASH_PITCH}`);
+  if (!near(rev.moves.dash.pitch, -up.moves.dash.pitch, TOLERANCE)) problems.push(`reversed, PitchFromVel turned the view to ${rev.moves.dash.pitch}, not ${-up.moves.dash.pitch}`);
   for (const [cls, { how, count }] of Object.entries(EXPECT)) {
     const a = up.actors.filter((r) => r.c === cls);
     const b = rev.actors.filter((r) => r.c === cls);
@@ -304,6 +338,32 @@ async function fire(c, { pitch, flip }) {
   }
 }
 
+// [MGOOOOOO] The player's speeds and view pitch once an item given while paused has moved it from rest, stepped until it does.
+async function stepItem(c, item) {
+  await c.rpc("sim.pause", {});
+  try {
+    await cap.exec(c, `give ${item}`, { quietMs: 30 });
+    await sleep(INPUT_SETTLE_MS);
+    for (let tics = 1; tics <= MAX_FIRE_TICS; tics++) {
+      await stepPausedTics(c, 1);
+      const me = (await actors(c)).find((r) => r.player === 0);
+      if (me && (me.vx || me.vy || me.vz)) return { tics, vx: me.vx, vy: me.vy, vz: me.vz, pitch: (await c.rpc("player.camera", {})).pitch };
+    }
+    return { tics: null, vx: 0, vy: 0, vz: 0, pitch: null };
+  } finally {
+    await c.rpc("sim.resume", {}).catch(() => {});
+  }
+}
+
+// [MGOOOOOO] The dash and then the aim, each from rest.
+async function moves(c) {
+  const dash = await stepItem(c, "ZXDash");
+  await cap.waitTics(c, SETTLE_TICS);
+  const aim = await stepItem(c, "ZXAim");
+  await cap.waitTics(c, SETTLE_TICS);
+  return { dash, aim };
+}
+
 // [MGOOOOOO] The world's pitch A_SetPitch(pitch) leaves once the flipped player has written KEPT_PITCH and turned back upright.
 async function keptAcrossFlip(c) {
   await exec(c, "give ZXPitchKeep");
@@ -318,10 +378,12 @@ async function keptAcrossFlip(c) {
 export async function judgeLaunch(c, inst, label) {
   const up = await fire(c, { pitch: PITCH, flip: false });
   if (!up.actors.length) return { line: `FAIL ${label}: upright, the kit spawned nothing within ${MAX_FIRE_TICS} tics`, failed: 1 };
+  up.moves = await moves(c);
   await exec(c, "map MAP02");
   await cap.waitInLevel(c, undefined, { pressThrough: true });
   const rev = await fire(c, { pitch: -PITCH, flip: true });
   if (!rev.player || !near(rev.player.z + rev.player.hgt, MIRROR, TOLERANCE)) return { line: `FAIL ${label}: flipped, it never hung from the ceiling (${JSON.stringify(rev.player)})`, failed: 1 };
+  rev.moves = await moves(c);
   rev.kept = await keptAcrossFlip(c);
   const problems = judgeShots(up, rev);
   if (problems.length) {

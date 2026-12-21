@@ -42,7 +42,9 @@ movement it has on floors, mirrored top to bottom, and is drawn turned over, han
   and turns from its facing swap sides, its right being the world's left (`ComputeBodyAxis`,
   `ComputeSpawnItemExFrame`); absolute angles and absolute x and y stay the world's. DECORATE reads its `pitch` in
   that frame, turned over, and `A_SetPitch` and a block's `pitch =` take it so (`BodyPitch`, `BodyTurn`), as upright
-  smoke and recoil expect. What already works in world terms (`A_ChangeVelocity`, `A_Warp`, ACS, its pitch
+  smoke and recoil expect. `A_ChangeVelocity`'s side and vertical speeds turn over too when given relative
+  (`ComputeChangeVelocityFrame`), and `Vel3DFromAngle` and `PitchFromVel` take and give the pitch in that frame. What
+  already works in world terms (`A_ChangeVelocity` without `CVF_RELATIVE`, `A_Warp`, `AddZ`, `SetZ`, ACS, its pitch
   included, explosion thrust) is left alone, and the built-in Heretic, Hexen and Strife weapons mirror only the
   height. Sight leaves from its eye (`SightZ`), a quarter of its height above the bottom of its box.
 - **The view and controls.** While the camera is a reversed body and its player keeps `cl_fua_reversegravityview` on
@@ -105,7 +107,9 @@ movement it has on floors, mirrored top to bottom, and is drawn turned over, han
   `thingdef/thingdef_codeptr.cpp`: `A_SetPitch`'s limits; `features/aimassist/aimassist.cpp`: its eye.
 - DECORATE's own pitch: `thingdef/thingdef_expression.cpp` (`FxClassMember`'s read, turned after the exact value is
   found) and `thingdef/thingdef_codeptr.cpp` (`A_SetPitch` and `WriteNativeField`'s pitch), which keep the exact
-  value as the world's pitch so a flip between the write and the read cannot leave it in the wrong frame.
+  value as the world's pitch so a flip between the write and the read cannot leave it in the wrong frame;
+  `thingdef/thingdef_codeptr.cpp`: `A_ChangeVelocity`'s relative speeds; `features/decorate-methods/actorchanges.cpp`
+  (`Vel3DFromAngle`) and `queries.cpp` (`PitchFromVel`).
 - `features/gamecopy/fields.h`, `gamecopy.cpp`: `reversed`; `wadsrc/static/menudef.txt`: FUA Options' entry.
 - `mcp_rpc.cpp`: `view.angle` reports `viewx`, `viewy` and `listenerUpsideDown` (`S_ListenerUpsideDown`) for the tests.
 - `p_map.cpp`: `PIT_CeilingRaise` (riding a rising ceiling); `cl_pred.cpp`: `client_predict_GetPredictedFloorZ`,
@@ -154,9 +158,12 @@ movement it has on floors, mirrored top to bottom, and is drawn turned over, han
   box's z, its vertical speed, and, for what leaves the half-turned body, its y, side speed and angle. A recoil of
   `A_SetPitch(pitch - 4)` and a block's `pitch = pitch + 1` must leave the reversed view's pitch the upright one's
   mirror, and a pitch no angle holds exactly (10.1), written flipped, must read back upright as -10.1 after the flip
-  back. ACS `CheckSight` must see a watcher past a ledge both ways. It fails on an engine without these hooks (no
-  sight from the ceiling, missiles dead in the ceiling, puffs elsewhere), and on one reading DECORATE's pitch in the
-  world's frame (the smoke spawn and the recoil).
+  back. A relative `A_ChangeVelocity` and `Vel3DFromAngle` along the view must each push the reversed player off its
+  ceiling as the upright one leaves its floor, with its side speed turned over, and `PitchFromVel` must then turn
+  the view the mirror way (it fails on a build without that one hook). ACS `CheckSight` must see a watcher past a
+  ledge both ways. It fails on an engine without these hooks (no sight from the ceiling, missiles dead in the
+  ceiling, puffs elsewhere), on one reading DECORATE's pitch in the world's frame (the smoke spawn and the recoil),
+  and on one taking relative pushes in the world's frame (both moves stopped by the ceiling).
 - `fuactl scenarios reversegravityview`: a room and the same room turned half over about a line along it (MAP01,
   MAP02), walls and flats in flat colours. Reversed on the turned room's ceiling with the setting on, the player's
   frame must match the upright frame (a mean block difference of 0.00 measured, ceiling 1) and differ with it off; the

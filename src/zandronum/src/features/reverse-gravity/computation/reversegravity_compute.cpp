@@ -227,6 +227,12 @@ SpawnFrame ComputeSpawnItemExFrame(bool reversed, const SpawnFrame &in, bool abs
 	return out;
 }
 
+BodyVelocity ComputeChangeVelocityFrame(bool reversed, bool relative, const BodyVelocity &in)
+{
+	const BodyVelocity out = { ComputeBodyAxis(reversed && relative, in.side), ComputeBodyAxis(reversed && relative, in.up) };
+	return out;
+}
+
 bool ComputeViewTurned(bool reversed, bool viewSetting)
 {
 	return reversed && viewSetting;

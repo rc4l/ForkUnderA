@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ROOM, LEDGE, WATCHER, EXPECT, PITCH, RECOIL, KEPT_PITCH, buildRoom, buildShotsPk3, sightScript, seen, SIGHT_MARK, mirrored, judgeShots } from "../scenarios/reversegravityshots.mjs";
+import { ROOM, LEDGE, WATCHER, EXPECT, PITCH, RECOIL, KEPT_PITCH, DASH_PITCH, buildRoom, buildShotsPk3, sightScript, seen, SIGHT_MARK, mirrored, judgeShots } from "../scenarios/reversegravityshots.mjs";
 import { MIRROR } from "../scenarios/reversegravity.mjs";
 import { fileText, readPk3 } from "../src/udmf.mjs";
 
@@ -34,8 +34,11 @@ function firings() {
   const actors = Object.entries(EXPECT).flatMap(([cls, { count }], k) => Array.from({ length: count }, (_, i) =>
     ({ c: cls, x: 140 + k, y: 505 + i, z: 30 + k, hgt: 8, vx: 9, vy: 1.5 + i, vz: -0.75, angle: 7 + k })));
   const pitch = PITCH - RECOIL.set + RECOIL.block;
-  const up = { sight: 1, tics: 1, player, actors, pitch };
-  const rev = { sight: 1, tics: 1, player: { ...player, z: MIRROR - 56 }, actors: actors.map((r) => mirrored(r, EXPECT[r.c].how, player.y)), pitch: -pitch, kept: -KEPT_PITCH };
+  const moves = { dash: { tics: 1, vx: 5.4, vy: 2.7, vz: 2, pitch: DASH_PITCH }, aim: { tics: 1, vx: 8.4, vy: 0, vz: 2.8, pitch: DASH_PITCH } };
+  const turned = (m) => ({ ...m, vy: -m.vy, vz: -m.vz, pitch: -m.pitch });
+  const up = { sight: 1, tics: 1, player, actors, pitch, moves };
+  const rev = { sight: 1, tics: 1, player: { ...player, z: MIRROR - 56 }, actors: actors.map((r) => mirrored(r, EXPECT[r.c].how, player.y)), pitch: -pitch, kept: -KEPT_PITCH,
+    moves: { dash: turned(moves.dash), aim: turned(moves.aim) } };
   return { up, rev };
 }
 
@@ -63,6 +66,16 @@ test("a recoil taken in the world's frame on a half-turned body, or one that nev
 test("a kept pitch read back in the frame it was written in, after a flip, is named", () => {
   const { up, rev } = firings();
   assert.match(judgeShots(up, { ...rev, kept: KEPT_PITCH })[0], /^a pitch of 10.1 written flipped read back as 10.1 upright/);
+});
+
+test("a move taken in the world's frame on a half-turned body, and a view PitchFromVel left unturned, are named", () => {
+  const { up, rev } = firings();
+  const stuck = { ...up.moves.dash, vz: 0 };
+  const problems = judgeShots(up, { ...rev, moves: { dash: { ...stuck, pitch: up.moves.dash.pitch }, aim: rev.moves.aim } });
+  assert.equal(problems.length, 2);
+  assert.match(problems[0], /^reversed, the dash left speeds \(5.4, 2.7, 0\), not \(5.4, -2.7, -2\)/);
+  assert.match(problems[1], /^reversed, PitchFromVel turned the view/);
+  assert.match(judgeShots({ ...up, moves: { ...up.moves, aim: { ...up.moves.aim, vz: 0 } } }, rev)[0], /^upright, the aim left a vertical speed of 0/);
 });
 
 test("each way of mirroring turns what it should", () => {
