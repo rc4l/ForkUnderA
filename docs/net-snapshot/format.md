@@ -80,9 +80,11 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
 - A record's chain head (within v45) follows an enter's bytes, or the mask on any other record:
   a dying actor's head, the state its branch entered, as a qstate word, and a byte, the tics since,
   sent under `SNAPGRP_HEAD` (`CarriesHead`), not a group, only with an APPEAR past the head, a
-  missile's death or a corpse's, from 1 to `SNAP_HEAD_HORIZON` (35) tics (`ComputeHeadAge`), so
-  a record on time, on the head, or of the living pays nothing, and a late one 3 bytes, and up
-  to 2 more for the mask's third byte. A mirror sets the head on the server's tic from it
+  missile's death or a corpse's, up to `SNAP_HEAD_HORIZON` (35) tics (`ComputeHeadAge`), so
+  a record on the head or of the living pays nothing, and one past it 3 bytes, and up
+  to 2 more for the mask's third byte. From v47 the byte is the tics since plus one, so a head
+  left on its own tic, a zero-tic death entry the death tic's capture sees past, is told too
+  (`HeadAgeTics`); v45's and v46's start at 1. A mirror sets the head on the server's tic from it
   ([ghostactor.md](ghostactor.md)). A reader that meets the bit off an APPEAR stops.
 - HEALTH, after RENDER, is the actor's health less its class base (`HealthBase`, the class's
   spawn health at the skill), clamped into 31 bits by `QuantHealth`. **A reader tells 2 bytes
@@ -155,7 +157,7 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
 - Event types: `SNAPEV_BRANCH`, `SNAPEV_PSPRITE`, `SNAPEV_LOCAL`, `SNAPEV_BRANCHAGED`,
   `SNAPEV_BRANCHHEAD` (fixed length; from v43 a branch observed after its state's entry, its age a
   byte after the tic, and from v45 one past a dying actor's chain head, as v43's with the head's
-  qstate and age last, 3 bytes more, 4 over an on-time branch), and
+  qstate and age last, the age a record's head's, 3 bytes more, 4 over an on-time branch), and
   the self-describing `SNAPEV_MOVER`, `SNAPEV_PROPS`, `SNAPEV_DETOUR` and `SNAPEV_TELEPORT`
   (types 16-31 carry their own length: a byte of 1-254 (`SNAP_EVLEN_MAX`), or from v39
   `SNAP_EVLEN_WIDE` and two little-endian bytes). Payloads are `SnapPSpriteState`,
@@ -287,6 +289,10 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   - v46: an enter's `classId` and shooter, and TARGET's net id, each take a generation byte
     after them (`ZSNAP_VERSION_GEN`). An older reader would misalign, so the version moves; an
     older stream is read with `genBytes` 0, so the oldest readable version stays.
+  - v47: a chain head's age byte is its tics since plus one (`ZSNAP_VERSION_HEADTIC`), so a head
+    left on its own tic, which v46 could not tell from none, is sent. An older reader would date
+    every head a tic early, so the version moves; an older stream's byte is read as the tics
+    since, so the oldest readable version stays.
 
   `SNAPEV_PROPS` arrived after v34 and moved no version: a self-describing type is skipped by a
   reader that does not know it, which is what the version rule below means by not a break.
@@ -466,7 +472,8 @@ Cosmetic events:
   event's deadline. From v43 a late branch's age dates its state before that tic, its position
   staying at it, as a capture once per `SERVER_Tick` sees the branch after it happened.
   From v45 a dying actor's branch past its chain's head names the head and its age, so a mirror
-  can set it where the server did, whose stay `P_ExplodeMissile` cut by up to 3.
+  can set it where the server did, whose stay `P_ExplodeMissile` cut by up to 3, and from v47
+  one left on the branch's own tic too.
 - **A psprite record is state on the event escape**, delta'd against a per-player reference and
   re-sent while unacked. It carries the weapon class, since `qstate` resolves against the class that
   owns the state and the two ends disagree about `ReadyWeapon` while a switch is in flight.

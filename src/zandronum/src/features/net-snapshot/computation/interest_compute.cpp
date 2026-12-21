@@ -258,6 +258,12 @@ void zx::netsnapshot::ComputeEventDelivery(bool bTerminal, unsigned int& copies,
 	deadline = SNAPCL_EVENT_DEADLINE + (copies - 1) * spacing;
 }
 
+bool zx::netsnapshot::ComputeLeaveHeld(bool bTerminal, unsigned int sends, unsigned int copies,
+	unsigned int framesQueued, unsigned int deadline)
+{
+	return bTerminal && (sends < copies) && (framesQueued < deadline);
+}
+
 zx::netsnapshot::SnapBandQuota zx::netsnapshot::ComputeBandQuota(unsigned int population,
 	unsigned int interval, unsigned int ceiling, unsigned int& lastWanted)
 {

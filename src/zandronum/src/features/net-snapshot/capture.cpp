@@ -2702,6 +2702,9 @@ QWORD		g_chunkFrames = 0;
 // Link impairment in the protocol, per client, for tests without an emulator.
 CVAR(Int, fua_snap_debug_ackdelay, 0, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)	// frames an ack waits
 CVAR(Int, fua_snap_debug_loss, 0, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)		// percent dropped
+// [Kaori-Chani] Drops every datagram of a client frame carrying a death's first copy, its records
+// lost with it, the reproducer for a lost death whose leave cuts its later copies (B.23).
+CVAR(Bool, fua_snap_debug_deathloss, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
 // Tics to delay DestroyAllSectorMovers after a map reset (0 off), a second
 // reset inside the delay restarting it.
 CVAR(Int, fua_snap_debug_resetsplit, 0, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
@@ -2720,6 +2723,7 @@ struct SnapDelayedAck
 static TArray<SnapDelayedAck> g_delayedAcks[MAXPLAYERS];
 namespace zx { namespace netsnapshot {
 unsigned int g_droppedPackets = 0;
+unsigned int g_deathLossDropped = 0;	// [Kaori-Chani] fua_snap_debug_deathloss's datagrams
 }} // namespace zx::netsnapshot
 
 // Percent of snapshot datagrams held back and sent fua_snap_debug_holdbackgap
@@ -2837,6 +2841,9 @@ unsigned int g_brVel[3];		// still, <8 units/tic, 8+
 unsigned int g_brDeaths = 0;
 unsigned int g_brDeathsNear = 0;	// deaths inside 512 units
 unsigned int g_brTotal = 0;
+// [Kaori-Chani] Branches by the tics from their SetState to the capture that found them, 0, 1, 2-6,
+// 7-15 and 16 or more, and those no note dates, once per branch as g_branchCount (B.24).
+unsigned int g_brLag[6];
 }} // namespace zx::netsnapshot
 
 //*****************************************************************************
@@ -3455,6 +3462,22 @@ static bool snap_ChainReaches(FState* pFrom, FState* pTo)
 	return false;
 }
 
+// [Kaori-Chani] A found branch into the lag census, dated by its id's note: the head it set since
+// the last capture, else the state it holds where the note names it (B.24).
+static void snap_CountLag(const AActor* pActor, unsigned int id)
+{
+	const SnapEntryNote& n = g_entryNotes[id];
+	const bool bHead = (n.pActor == pActor) && (n.pHead != NULL)
+		&& (n.headTic >= g_prevAnimTic[id]);
+	if ((bHead == false) && (snap_Noted(pActor) == false))
+	{
+		++g_brLag[5];
+		return;
+	}
+	const int lag = ComputeNotedAge(bHead ? n.headTic : n.tic, gametic);
+	++g_brLag[(lag == 0) ? 0 : (lag == 1) ? 1 : (lag <= 6) ? 2 : (lag <= 15) ? 3 : 4];
+}
+
 static void snap_NoteBranch(AActor* pActor)
 {
 	if ((pActor == NULL) || (pActor->NetID == 0) || (pActor->NetID >= SNAP_MAXID))
@@ -3495,6 +3518,7 @@ static void snap_NoteBranch(AActor* pActor)
 	{
 		g_branchedTic[id] = 1;
 		++g_branchCount;
+		snap_CountLag(pActor, id);
 	}
 	// [Kaori-Chani] Or a SetState into it since that capture, which a catch-up's tics can hide.
 	else if ((pPrev != NULL) && (pNow == pPrev) && ((pActor->tics > prevTics)
@@ -3506,10 +3530,16 @@ static void snap_NoteBranch(AActor* pActor)
 		g_branchedTic[id] = 1;
 		++g_branchCount;
 		++g_reentryCount;
+		snap_CountLag(pActor, id);
 	}
 	g_prevAnimState[id] = pNow;
 	g_prevAnimTics[id] = pActor->tics;
 	g_prevAnimTic[id] = gametic;
+}
+
+bool zx::netsnapshot::SpriteFrameEmpty(WORD spriteframe)
+{
+	return SpriteFromPack(spriteframe) == SPR_TNT1;
 }
 
 // Called from the per-client pass, where distance and staleness are known.
@@ -5297,6 +5327,60 @@ static void snap_NoteCarried(const AActor* pActor)
 	g_carriedByNetID[pActor->NetID] = pActor;
 }
 
+// [Kaori-Chani] A freed id kept taken while a client's leave for it waits, with the generation it
+// was kept at, by which a rebuilt id list shows it is no longer this module's.
+namespace {
+struct SnapKeptId
+{
+	WORD	id;
+	BYTE	gen;
+};
+}
+static TArray<SnapKeptId> g_keptIds;
+// [Kaori-Chani] Whether ids may be kept, from a level's first pump to its teardown.
+static bool g_idsKeepable = false;
+namespace zx { namespace netsnapshot {
+unsigned int g_idsKept = 0;		// [Kaori-Chani] kept while a death's copies went
+}} // namespace zx::netsnapshot
+
+void zx::netsnapshot::ReleaseNetID(unsigned int netID)
+{
+	g_ActorNetIDList.freeID((unsigned short)netID);
+	// [Kaori-Chani] A dynamic id a client is still owed death copies for stays taken, its occupant
+	// gone, so neither the id nor its generation is reused until every client's leave for it goes.
+	if ((NETWORK_GetState() != NETSTATE_SERVER) || (g_idsKeepable == false)
+		|| (netID < IDList<AActor>::firstDynamicID()) || (netID >= SNAP_MAXID)
+		|| (DeathCopiesOwed(netID, g_snapFrame) == false))
+		return;
+	g_ActorNetIDList.useID((unsigned short)netID, NULL);
+	SnapKeptId kept;
+	kept.id = (WORD)netID;
+	kept.gen = g_ActorNetIDList.generation((unsigned short)netID);
+	g_keptIds.Push(kept);
+	++g_idsKept;
+}
+
+// [Kaori-Chani] Frees each kept id no client holds unleft, or all of them, dropping one whose
+// generation or occupant shows the id list was rebuilt under it.
+static void snap_ReleaseKeptIds(bool bAll)
+{
+	for (unsigned int i = 0; i < g_keptIds.Size(); )
+	{
+		const SnapKeptId kept = g_keptIds[i];
+		const bool bOurs = (g_ActorNetIDList.generation(kept.id) == kept.gen)
+			&& (g_ActorNetIDList.findPointerByID(kept.id) == NULL);
+		if (bOurs && (bAll == false) && HeldUnleft(kept.id))
+		{
+			++i;
+			continue;
+		}
+		if (bOurs)
+			g_ActorNetIDList.freeID(kept.id);
+		g_keptIds[i] = g_keptIds[g_keptIds.Size() - 1];
+		g_keptIds.Pop();
+	}
+}
+
 void zx::netsnapshot::ForgetCarried(const AActor* pActor)
 {
 	if ((g_carriedByNetID != NULL) && (g_carriedByNetID[pActor->NetID] == pActor))
@@ -5800,6 +5884,7 @@ static void snap_CosSendEvents(unsigned int client, bool bFlush)
 static void snap_SendToClients()
 {
 	++g_snapFrame;
+	g_idsKeepable = true;
 
 	const unsigned int budget = snap_EffectiveBudget();
 
@@ -5861,12 +5946,22 @@ static void snap_SendToClients()
 			continue;
 		}
 
+		// [Kaori-Chani] The whole frame, so a death's record in another chunk is lost with it.
+		bool bDeathLoss = false;
+		for (unsigned int c = 0; c < g_chunks.Size(); ++c)
+			bDeathLoss = bDeathLoss || (fua_snap_debug_deathloss && g_chunks[c].firstDeath);
+
 		// One unreliable datagram per chunk, the loss injector rolling for
 		// each, and a dropped one counted as if it left (capture.md).
 		for (unsigned int c = 0; c < g_chunks.Size(); ++c)
 		{
 			const SnapChunk& ch = g_chunks[c];
 			snap_ReleaseHeldDatagrams(i, ch.seq);
+			if (bDeathLoss)
+			{
+				++g_deathLossDropped;
+				continue;
+			}
 			if ((fua_snap_debug_loss > 0) && ((rand() % 100) < fua_snap_debug_loss))
 			{
 				++g_droppedPackets;
@@ -5949,6 +6044,8 @@ static void snap_SendToClients()
 		g_deferredAccum += LastDeferred();
 		++g_priorityFrames;
 	}
+	// [Kaori-Chani] After every client's departures, so an id goes back once its leaves are out.
+	snap_ReleaseKeptIds(false);
 }
 
 void zx::netsnapshot::ClientAcknowledged(unsigned int client, unsigned int seq, unsigned int history)
@@ -6626,6 +6723,9 @@ void zx::netsnapshot::MapChanged()
 
 	++g_snapMapStamp;
 	g_mapFrameDue = true;
+	// [Kaori-Chani] Kept ids go back before the thinkers, none kept again until the next map.
+	snap_ReleaseKeptIds(true);
+	g_idsKeepable = false;
 	// An action that threw would have left its actor here; it is not valid now.
 	g_pSnapActionSelf = NULL;
 	g_pSnapTickSelf = NULL;
@@ -7515,6 +7615,8 @@ static unsigned int		g_moverSweptPressure = 0;
 // Gone slots a started client held past the old backstop (until acked or gone).
 static unsigned int		g_moverHeldPast = 0;
 static unsigned int		g_moverHeldLongest = 0;	// frames, over the window
+// [Kaori-Chani] Gone slots a broadcast plane write folded into, sent again with its height (B.43).
+static unsigned int		g_moverFolded = 0;
 
 // SNAPMV_POLY bodies by polyobject index, zeroed on growth and at a map change.
 static TArray<SnapMoverPoly>	g_moverPolyBody;
@@ -7808,6 +7910,57 @@ static void snap_MoverCommit(SnapMoverSlot * pSlot, BYTE cls, unsigned int index
 			pSlot->seq = 1;		// 0 is "this client has been sent nothing"
 		++g_moverBumps;
 	}
+}
+
+// [Kaori-Chani] The height a slot's record carries for one of its planes, NULL for a plane it has
+// none for.
+static fixed_t * snap_SlotPlaneD(SnapMoverSlot & sl, BYTE plane)
+{
+	const bool bFloor = (plane == SNAPMV_PLANE_FLOOR);
+	switch (sl.cls)
+	{
+	case SNAPMV_PLAT:		return bFloor ? &sl.body.plat.planeD : NULL;
+	case SNAPMV_FLOOR:		return bFloor ? &sl.body.floor.planeD : NULL;
+	case SNAPMV_CEILING:	return bFloor ? NULL : &sl.body.ceiling.planeD;
+	case SNAPMV_DOOR:		return bFloor ? NULL : &sl.body.door.planeD;
+	case SNAPMV_ELEVATOR:
+		return bFloor ? &sl.body.elevator.floorPlaneD : &sl.body.elevator.ceilingPlaneD;
+	case SNAPMV_PILLAR:
+		return bFloor ? &sl.body.pillar.floorPlaneD : &sl.body.pillar.ceilingPlaneD;
+	default:				return NULL;
+	}
+}
+
+void zx::netsnapshot::FoldPlaneWrite(unsigned int sector, bool bCeiling, unsigned int playerExtra,
+	unsigned int flags)
+{
+	// [Kaori-Chani] A write some client isn't sent leaves the GONE as it is.
+	if ((playerExtra != MAXPLAYERS) || (flags != 0))
+		return;
+	if ((MoversOn() == false) || (sector >= (unsigned int)numsectors))
+		return;
+	const BYTE plane = bCeiling ? SNAPMV_PLANE_CEILING : SNAPMV_PLANE_FLOOR;
+	const fixed_t d = bCeiling ? sectors[sector].ceilingplane.d : sectors[sector].floorplane.d;
+	for (unsigned int i = 0; i < g_moverSlotsUsed; ++i)
+	{
+		SnapMoverSlot & sl = g_moverSlots[i];
+		fixed_t * const pD = (sl.owner != NULL) ? snap_SlotPlaneD(sl, plane) : NULL;
+		if ((pD == NULL) || (ComputeWriteFoldsGone(sl.goneTic != 0, sl.index, snap_SlotPlanes(sl),
+			sector, plane, *pD, d) == false))
+			continue;
+		*pD = d;
+		// [Kaori-Chani] A new seq, so a client that acked the old GONE is sent this one.
+		if (++sl.seq == 0)
+			sl.seq = 1;
+		++g_moverFolded;
+	}
+}
+
+void zx::netsnapshot::MoverFoldStats(unsigned int & folded, bool bReset)
+{
+	folded = g_moverFolded;
+	if (bReset)
+		g_moverFolded = 0;
 }
 
 void zx::netsnapshot::MoverCapturePlat(const void * pOwner, unsigned int index,

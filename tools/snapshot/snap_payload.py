@@ -213,7 +213,7 @@ IDGAP_MAXBYTES = 3
 REC_IDBYTES_RAW = 2
 
 # The wire version these tables describe, which both readers require.
-WIRE_VERSION = 46
+WIRE_VERSION = 47
 # [Kaori-Chani] The first wire version whose mask may take a second byte.
 WIRE_MASKEXT = 36
 # [Kaori-Chani] The first wire version whose second mask byte may carry TARGET.
@@ -238,7 +238,7 @@ GEN_BYTES = 1
 # [Kaori-Chani] v44 counts an enter's spawn age from its spawn's own tic, in v43's layout.
 # [Kaori-Chani] v45 adds a dying actor's chain head, a mask bit and an event type, unset before.
 # [Kaori-Chani] v46 puts an occupant's generation after each net id an enter or TARGET carries.
-WIRE_READABLE = (32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46)
+WIRE_READABLE = (32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47)
 # [Kaori-Chani] The length byte that says two bytes of length follow, from v39.
 EVLEN_WIDE = 255
 
@@ -246,6 +246,8 @@ EVLEN_WIDE = 255
 def csnap_wire(ver):
     """The wire version of a .csnap's payloads, which carry none of their own, as
     CsnapStreamVersion in record.h gives it."""
+    if ver >= 31:
+        return 47
     if ver >= 30:
         return 46
     if ver >= 29:

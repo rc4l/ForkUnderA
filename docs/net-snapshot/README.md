@@ -43,7 +43,11 @@ not a page's own.
 actor with no NetID, which is unreliable), the movers' own sounds by sector (`SVC2_DOORSOUND`,
 `SVC2_FLOORSOUND`, `SVC2_MOVERSOUND`), cosmetic spawn events (`SVC2_SNAPCOSMETIC`, unreliable,
 appended to the datagram carrying the last chunk when it fits), and the join handshake and the mover
-gate (reliable).
+gate (reliable). The point sound and the cosmetic events carry no length, and a client reads each at
+its current map frame before the map stamp turns it away. One sent before a map change and landing
+after it is misread only where the two maps' frames differ in width on an axis, one map spanning
+more than about 61,000 units across (63,000 in height) where the other doesn't; the rest of its
+packet is then unreadable, at worst disconnecting the client. Neither is in a recording.
 
 **Names.** The public functions live in one namespace, `zx::netsnapshot`, and the pages name them
 without it; types, macros and constants stay outside it. Module files call them by their bare names,

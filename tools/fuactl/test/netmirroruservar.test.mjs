@@ -6,6 +6,7 @@ import { PCD, SCRIPT, SCRIPTF } from "../src/acs.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 import { LANES, LOG, LEAD_TICS, STEPS, STEP, STEP_GAP, JUDGE_TICS, WIDE_WORDS, WIDE_AT,
   steppedOf, stepFrames, decorateOf, DECORATE, STRINGS, SCRIPTS, CONFIGS, buildUserVarMap,
+  TIGHT_BYTES,
   buildUserVarPk3, readsOf, readsText, serverFaults, clientFaults,
   isJudged, writeLogLines, writesLineOf } from "../scenarios/netmirroruservar.mjs";
 
@@ -83,11 +84,15 @@ test("script 1 wakes both monsters, and each read logs its first argument", () =
     PCD.PUSHSCRIPTVAR, 0, PCD.PRINTNUMBER, PCD.ENDLOG, PCD.TERMINATE]);
 });
 
-test("the configs are legacy, recorded, then level 3 and level 3 under loss, judged", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3", "snap3loss"]);
-  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 3, 3]);
-  assert.deepEqual(CONFIGS.map(isJudged), [false, true, true]);
-  assert.deepEqual(CONFIGS.map((c) => c.loss ?? ""), ["", "", "20"]);
+test("the configs are legacy, recorded, then level 3, under loss and tight, judged", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3", "snap3loss", "snap3tight"]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 3, 3, 3]);
+  assert.deepEqual(CONFIGS.map(isJudged), [false, true, true, true]);
+  assert.deepEqual(CONFIGS.map((c) => c.loss ?? ""), ["", "", "20", ""]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_maxbytes),
+    [undefined, undefined, undefined, TIGHT_BYTES]);
+  assert.ok(TIGHT_BYTES < 700, "under the widest props set and its header");
+  assert.ok(TIGHT_BYTES > 2 + 6 * WIDE_WORDS + 64, "over the wide lane's set");
   assert.equal(isJudged(undefined), false);
   assert.equal(isJudged({ serverCvars: { fua_snap_nolegacy: "3" } }), true, "--matrix's string");
   assert.equal(isJudged({ serverCvars: { fua_snap: 0, fua_snap_nolegacy: "3" } }), false,

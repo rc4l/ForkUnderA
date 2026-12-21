@@ -1700,10 +1700,15 @@ actions:
   runs a state's actions once for the server tic it entered it on, a resync replaying the ring
   from its entry and refusing the runs it made. A record reads a fresh ring, made with its
   mirror, as a seed only on the tic it was seeded, so a missile flying one looping state takes its
-  Death as a jump. A projectile class's jump to a state that a death entry's zero-tic chain lands
-  on runs from the entry the server's explosion took, which misc bits 13-14 carry, else from the
-  first of Death, Death.Extreme and Crash whose chain lands there, so the spawners of those
-  zero-tic states run as the server's did. A seed's set and the hard resync never spawn.
+  Death as a jump. A jump or a seed into a death chain, to a state a death entry's zero-tic chain
+  lands on, runs from the head the wire tells for the dying actor (`GhostHeadEntry`) where that
+  head's chain lands there, and a projectile's without one from the entry the server's explosion
+  took, which misc bits 13-14 carry, else from the first of Death, Death.Extreme and Crash whose
+  chain lands there, so the spawners of those zero-tic states run as the server's did. A monster
+  the client holds takes its death's zero-tic states from the detour event (`SNAPEV_DETOUR`), as a
+  death from outside its own tick is one, but one killed before the client acknowledged its enter
+  is sent no detour and its first record seeds the corpse, so its head, told from v47 on the
+  death's own tic too, is what runs them (B.50). A seed's set and the hard resync never spawn.
 - **`P_RemoveThing` and `P_DamageMobj` refuse a mirror**, so a child's `A_RemoveMaster`,
   `A_KillMaster` or `A_DamageMaster` cannot reach it.
 - **The missile's target crosses the wire.** `A_CustomMissile` in aim modes 0 and 1 spawns only with
@@ -1971,6 +1976,12 @@ lost fraction stayed in a 3D midtexture.
 
 **Records and the join's absolute writes are unordered**; ownership keeps the older writes off what
 a record owns. Residual: a driven sector with motion of its own before the join stays off by it.
+
+**A write after the server's mover ended folds into its GONE.** A client's owner holds a refused
+write for its GONE, but a write that lands with no owner, as an animated door's open after a close
+shorter than the snapshot's delay, is applied and then undone by the GONE behind it. So the server
+folds a floor or ceiling write sent to every client into a GONE still pending on that plane, which
+goes again with the written height (`FoldPlaneWrite`, B.43); what stays is Appendix B9.
 
 **A map reset opens a window in which nothing is owned**, since its absolute writes postdate every
 record and the reset destroys the owners. The client's `GAME_ResetMap` opens it and destroys the
@@ -2874,15 +2885,22 @@ fix is a bulk baseline at connect with the player held until it is acknowledged.
 Phase 6**, which deletes `SERVER_SendFullUpdate`, the only place a baseline could attach. The `JOIN
 FILL` timer stays in the tree as the acceptance test.
 
-**Death copies cut short** (step 4d). A death event's copies stop when the entity is removed, so a
-short visible death removed before +3 has one try under loss; `later copies cut` cannot tell those
-from `TNT1` chains except per class.
+**Death copies outlast their entity** (step 4d, B.23). A death's copies go 3 frames apart and
+stopped at the entity's leave, so a visible death shorter than that had one try. The census
+(Complex Doom MAP05 at level 3, three clients, 300 s) found 607 of 4,113 deaths with later copies
+cut at their leave and none never sent, 96% showing a sprite and all projectiles (HellfireRevTracer
+483, CyNobleBall 53, HDComet 41, NewImpBall 6; TNT1 24), and netdeathloss showed none of a volley's
+deaths on a client once their first copy was lost. A client's leave for an id now waits while a
+death queued for it has copies to go inside its deadline, 7 frames when the share lets them go on
+time and 10 at most, and the server keeps the freed id taken until every client's leave is out, so
+neither the id nor its generation is reused meanwhile; the `event deaths` line counts both.
 
-**Branch detection lags the branch** (step 4d), in over half of cases by 7-15 tics. The `event age
-<2t` ~95% once quoted here against delivery measured the wrong clock, a frame number less a game
-tic, so delivery is not ruled out. Sampling is one cause: a branch is observed on a pass rather than
-at the moment it happens, so a 2-6 tic transient can be partly missed even when the event arrives
-promptly.
+**Branch detection does not lag the branch** (step 4d): its census, Complex Doom MAP05 at level 3
+with three clients for 300 s and the scenarios, found all 5,437 branches on the tic of their
+`SetState`, every other bin 0 (`branch lag`). The 7-15 tics once quoted here was the observed
+position's staleness (`branchpos`), not the detector's lag, and the `event age <2t` ~95% measured
+delivery on the wrong clock, a frame number less a game tic, so delivery is its own question. A
+2-6 tic transient goes as its branch event, not by sampling (A17).
 
 
 #### Known limits
@@ -2937,10 +2955,6 @@ promptly.
 - A mirror runs `A_CheckSightOrRange` and `A_CheckRange`, which a 3.3 client ran on its own copy,
   so an effect they gate stops where no player is near, its jump running only spawners and
   measuring remote players from their mirrors. A block of checks alone is not run.
-- A monster whose death reaches its mirror on the tic the mirror's ring was seeded runs at most the
-  state the record names, as a record that tic is a seed: a missile's runs its death chain from
-  the entry (4c), but a monster has no such entry to find, so its death's earlier states' spawns
-  are lost (step 4d).
 - Only `AActor::Tick`'s pulse and stealth fade are anchored (`SNAPGRP_FADE`, 4b). An alpha a
   state's action moves, `A_FadeIn`, `A_FadeOut`, `A_FadeTo` or `A_SetTranslucent`, still sends a
   render record each tic it moves, as a mirror runs no such action.
@@ -2986,15 +3000,10 @@ The `cosmetic layer 1` line's persistence and alive-at-join counts show it; a mi
 check on the first mod reading copies past 30 s. An empty server stops its actors while game time
 runs, so copies alive after the last client leaves read as persistent.
 
-**The hold (§6.3).** A script that swaps its activator leaves its copy held to the 8-tic deadline
-rather than released when it stops; the hold line's deadline count shows it. A `USER` cvar a server
-script reads gives one choice for every player, since there is one server copy - as stock.
+**The hold (§6.3)**: a script that swaps its activator is Appendix B8, and a `USER` cvar's one
+choice for every player is A1's.
 
-**Transient states below the sample interval.** The snapshot samples *state*, so a state shorter than
-the refresh interval falls between two samples and is never represented. Stock pain states run 2-6
-tics, needing >5.8 Hz for the longest and >17.5 Hz for the shortest. Branch events (§5.5) remove this
-for pain, death and attack because they are sent rather than sampled. Sampling alone cannot fix it: a
-room of ~1,000 visible monsters would need ~600 records/frame for full pain fidelity.
+**Transient states below the sample interval** are Appendix A17.
 
 ### 9.4 The recorders
 
@@ -3272,6 +3281,9 @@ label, which never changes; changing a rule is a design decision, made here.
 A mirror runs client-side spawns and derived effects, never gameplay: with one machine deciding,
 there is nothing to desync (§1).
 
+A `USER` cvar a server script reads gives one choice for every player, since the server holds one
+copy of what the script chooses for, as stock does (§6.3).
+
 ### A2. A visible difference is carried
 
 Whatever a client would draw differently is carried, and an effect stops travelling only once every
@@ -3416,6 +3428,16 @@ for a mod needing a client-side look to survive an unmorph: the server brings th
 back, but no script type or game event marks an unmorph for a client script to write it again, the
 morph's exit flash, spawned on each client, being the one way in.
 
+### A17. A state shorter than the refresh interval goes as an event
+
+The snapshot samples state, so a state shorter than the refresh interval can fall between two
+samples: stock pain states run 2-6 tics, needing over 5.8 Hz for the longest and over 17.5 Hz for
+the shortest. Pain, death and attack go as branch events (§5.5), sent rather than sampled, and the
+detector finds each on the tic of its `SetState`: 0 tics for all 5,437 branches of step 4d's census
+(Complex Doom MAP05 at level 3, three clients, 300 s). Other short states stay sampled, since full
+fidelity by sampling alone would need about 600 records a frame in a room of about 1,000 visible
+monsters.
+
 ## Appendix B — known limits
 
 What the design leaves wrong on purpose: what each is, why it stands, where it was measured, and
@@ -3478,6 +3500,29 @@ what would reopen it.
 - **Why it stands:** carrying them costs more than the error it removes.
 - **Measured:** 3b2's missile probe, about 55 bytes a tic a client for about 2.4 units.
 - **Reopens it:** step 7's budget allowing about 55 bytes a tic a client.
+
+### B8. A copy whose script swaps its activator waits out the hold
+
+- **What:** a routed copy held for a server script (§6.3) goes when the script with it as activator
+  stops, but a script that swaps its activator stops as another actor's, so its copy goes only at
+  the 8-tic deadline, its event that much later.
+- **Why it stands:** the release is found by the activator a script stops with, the one link from
+  a script to its copy, and the cost is at most 8 tics of a cosmetic's start.
+- **Measured:** the `cosmetic events hold` line's deadline count shows it; not measured on a mod.
+- **Reopens it:** a mod whose scripts swap activators on spawned effects often enough that the
+  late start shows.
+
+### B9. A door's open that a GONE already in flight closes for a datagram
+
+- **What:** a client whose older GONE was already in flight when the server folded a later write
+  into it applies that GONE first, so its plane stands at the mover's end for about one datagram
+  before the GONE sent again restores the write. A slope write (`SetSector*PlaneSlope`) is not
+  folded, as a GONE carries a plane's height alone.
+- **Why it stands:** ordering the reliable stream's writes against the snapshot's records needs a
+  stamp on a stock command or a counter in the GONE, bytes for a flash of one datagram.
+- **Measured:** netdoorrace's short lane ends open on every client; the flash is not measured.
+- **Reopens it:** a door that crushes or blocks for that datagram, or a mod that tilts a plane as
+  its mover ends.
 
 ## Appendix C — key existing assets and their fates
 
