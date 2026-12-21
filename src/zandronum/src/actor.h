@@ -61,6 +61,7 @@
 #include <limits>
 #include "features/netids/computation/netidsearch_compute.h"   // [rc4l] IDList's bitmap of free ids
 #include "features/tid-hash/computation/tidhash_compute.h"   // [Doruk-Aksoy] kZxTidHashSize, ComputeTidBucket
+#include "features/acs-handles/computation/handles_compute.h"   // [Doruk-Aksoy] HandleTable, which FActorIterator resolves a reference through
 #include "features/decorate-uzdoom/computation/physicsprops_compute.h"   // [Doruk-Aksoy] ComputeBobPosition, ComputeBobStrength
 #include "features/decorate-uzdoom/computation/exactvalue_compute.h"   // [Doruk-Aksoy] ExactValue
 #include "features/attach-light/computation/attachlight_compute.h"   // [Doruk-Aksoy] UserLight
@@ -1709,6 +1710,9 @@ public:
 	size_t PropagateMark();
 };
 
+// [Doruk-Aksoy] features/acs-handles: this machine's handle table (acshandles.cpp), read inline by FActorIterator and ActorOf.
+namespace zx { namespace acshandles { namespace detail { extern HandleTable g_table; } } }
+
 class FActorIterator
 {
 public:
@@ -1727,8 +1731,9 @@ public:
 	}
 	AActor *Next ()
 	{
-		if (id == 0)
-			return NULL;
+		// [Doruk-Aksoy] features/actor-refs: a negative id is a reference, resolved inline with no call, whose one actor cycles with NULL as a TID's chain does.
+		if (id <= 0)
+			return base = id == 0 || base != NULL ? NULL : static_cast<AActor *> (const_cast<void *> (zx::acshandles::detail::g_table.Resolve (id)));
 		if (!base)
 			base = hash[AActor::TIDHASH (id)];
 		else

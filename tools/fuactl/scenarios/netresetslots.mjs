@@ -89,10 +89,10 @@ export function buildResetSlotsPk3() {
 export function handleFaults({ t1, h2, t2, h3, t3 }) {
   const faults = [];
   if (t1 !== A_TID) faults.push(`before the reset its handle to tid ${A_TID} named tid ${t1}`);
-  if (!(h2 > 0) || t2 !== B_TID) faults.push(`its handle ${h2} to tid ${B_TID} named tid ${t2}`);
+  if (!(h2 < 0) || t2 !== B_TID) faults.push(`its handle ${h2} to tid ${B_TID} named tid ${t2}`);
   if (h3 === h2)
     faults.push(`after the reset its handle to tid ${A_TID} was ${h3}, tid ${B_TID}'s`);
-  else if (!(h3 > 0) || t3 !== A_TID)
+  else if (!(h3 < 0) || t3 !== A_TID)
     faults.push(`after the reset its handle ${h3} to tid ${A_TID} named tid ${t3}`);
   return faults;
 }

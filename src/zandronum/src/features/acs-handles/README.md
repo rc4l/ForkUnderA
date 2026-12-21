@@ -7,7 +7,7 @@ the per-actor values kept with each slot, 24032-24035. Modder references:
 
 | Bits | Field |
 |---|---|
-| 31 | always 0, so handles are positive and 0 means no actor |
+| 31 | always 0, so handles are positive and 0 means no actor; scripts see each one negated, as an actor reference ([`actor-refs`](../actor-refs/README.md)) |
 | 30-20 | generation (11 bits) |
 | 19-0 | slot (20 bits, 1,048,575 slots; slot 0 is never used) |
 

@@ -57,7 +57,7 @@ export function buildAcsHandlesHubPk3() {
 export function judgeHub({ first, rounds, outside, outsideCounts }) {
   const faults = [];
   const [kept, keptValid, removedValid] = logged(first, "u1") || [];
-  if (!(kept > 0 && keptValid === 1 && removedValid === 0)) faults.push(`MAP01's first visit logged ${kept} ${keptValid} ${removedValid}, not a handle, 1 and 0`);
+  if (!(kept < 0 && keptValid === 1 && removedValid === 0)) faults.push(`MAP01's first visit logged ${kept} ${keptValid} ${removedValid}, not a handle, 1 and 0`);
   rounds.forEach((r, i) => {
     const away = logged(r.away, "u2") || [];
     if (away[0] !== 0 || away[1] !== 0 || away[3] !== -1) faults.push(`round ${i + 1}: away on MAP02 the kept and removed handles and the value read ${away[0]} ${away[1]} ${away[3]}, not 0 0 -1`);

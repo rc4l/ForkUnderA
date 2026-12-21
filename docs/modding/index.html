@@ -162,7 +162,9 @@ included where its velocity reads 0.</li>
 missile move a monster is in, and cutting it short with what its frames changed put back.</li>
 <li><a href="acs/Actor_handles.html">Actor handles</a>
 <code>fua_GetActorHandle</code> and its siblings: an actor named by a handle
-instead of a TID, kept across savegames and hub maps, and how to use them in clientside scripts.</li>
+instead of a TID, kept across savegames and hub maps, and how to use them in clientside scripts.
+<strong>Breaking change:</strong> handles are negative actor references, usable wherever a TID goes, so test a
+handle with <code>!= 0</code>, never <code>&gt; 0</code>.</li>
 <li><a href="acs/Actor_fields.html">Actor fields</a>
 <code>fua_GetField</code> and <code>fua_SetField</code>: any DECORATE field read by name,
 <code>user_</code> variables written.</li>

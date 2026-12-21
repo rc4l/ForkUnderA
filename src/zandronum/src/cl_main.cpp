@@ -194,6 +194,7 @@
 #include "features/hudmsg-layers/hudlayers.h"   // [Doruk-Aksoy] the HudMessage layer a server's type names
 #include "features/decorate-uzdoom/mugshot.h"   // [Doruk-Aksoy] the mugshot state a server sends
 #include "features/acs-player-fields/playerfields.h"   // [Doruk-Aksoy] a pawn field a server sends
+#include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] GivenTid
 #include "computation/psprite_overlay_compute.h"   // [Doruk-Aksoy] whose state line an overlay command takes
 
 // [rc4l] fov-interp: the player's chosen FOV, restored on respawn.
@@ -6427,7 +6428,7 @@ void ServerCommands::SetThingTID::Execute()
 	if (!(actor->ObjectFlags & OF_EuthanizeMe))
 	{
 		actor->RemoveFromHash();
-		actor->tid = tid;
+		actor->tid = zx::actorrefs::GivenTid (tid, "SetThingTID");
 		actor->AddToHash();
 	}
 }

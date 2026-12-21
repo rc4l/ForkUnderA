@@ -196,6 +196,11 @@ FogCall ComputeFogCall(int function, const int *args, int argCount)
 	}
 }
 
+bool ComputeFogRefRefused(const FogCall &call, bool server)
+{
+	return server && call.tid < 0;
+}
+
 bool ComputeApplyFogCall(FogSlot &slot, const FogCall &call, int now)
 {
 	if (!call.ok) return false;

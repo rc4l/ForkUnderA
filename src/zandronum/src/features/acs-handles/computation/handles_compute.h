@@ -18,12 +18,38 @@ constexpr int kGenerationBits = 11;
 constexpr uint32_t kMaxSlot = (uint32_t(1) << kSlotBits) - 1;
 constexpr uint32_t kMaxGeneration = (uint32_t(1) << kGenerationBits) - 1;
 
+// [Doruk-Aksoy] The encoding helpers, HandleOf and Resolve are inline, as every reference lookup and ActivatorRef runs them.
+
 // [Doruk-Aksoy] The handle for `slot` at `generation`, or 0 when the slot is 0 or either is out of range.
-int32_t ComputeHandle(uint32_t slot, uint32_t generation);
+inline int32_t ComputeHandle(uint32_t slot, uint32_t generation)
+{
+	if (slot == 0 || slot > kMaxSlot || generation > kMaxGeneration)
+		return 0;
+	return static_cast<int32_t>((generation << kSlotBits) | slot);
+}
 
 // [Doruk-Aksoy] The slot and generation a handle names; a negative handle names slot 0.
-uint32_t ComputeHandleSlot(int32_t handle);
-uint32_t ComputeHandleGeneration(int32_t handle);
+inline uint32_t ComputeHandleSlot(int32_t handle)
+{
+	return handle > 0 ? static_cast<uint32_t>(handle) & kMaxSlot : 0;
+}
+
+inline uint32_t ComputeHandleGeneration(int32_t handle)
+{
+	return handle > 0 ? static_cast<uint32_t>(handle) >> kSlotBits : 0;
+}
+
+// [Doruk-Aksoy] Scripts see a handle negated (an actor reference, usable wherever a TID goes); 0 stays 0.
+inline int32_t ComputeRefOf(int32_t handle)
+{
+	return handle > 0 ? -handle : 0;
+}
+
+// [Doruk-Aksoy] The handle a script value names, either sign; 0 and INT32_MIN name none.
+inline int32_t ComputeHandleOfValue(int32_t value)
+{
+	return value < 0 && value != INT32_MIN ? -value : value > 0 ? value : 0;
+}
 
 enum SlotState : uint8_t
 {
@@ -154,13 +180,35 @@ public:
 private:
 	uint32_t capacity_;
 	std::vector<SlotEntry> slots_;	// [Doruk-Aksoy] Index 0 is never used.
+	uint32_t count_ = 0;	// [Doruk-Aksoy] slots_.size(), kept so Resolve's bound check needs no divide by the entry's size.
 	std::deque<uint32_t> free_;
 	std::vector<int> visitMaps_;
 	std::vector<uint64_t> visitTimes_;
 	uint64_t clock_;
 
 	int OldestParkedMap() const;
+	// [Doruk-Aksoy] The one way slots_ grows, keeping count_ in step.
+	void Grow(const SlotEntry &entry);
 };
+
+inline int32_t HandleTable::HandleOf(uint32_t slot) const
+{
+	if (slot == 0 || slot >= count_)
+		return 0;
+	const SlotEntry &entry = slots_[slot];
+	return entry.state == kSlotLive || entry.state == kSlotParked ? ComputeHandle(slot, entry.generation) : 0;
+}
+
+inline const void *HandleTable::Resolve(int32_t handle) const
+{
+	// [Doruk-Aksoy] Either sign by one unsigned negation, INT32_MIN landing on slot 0; the same as ComputeHandleOfValue without its branches.
+	const uint32_t named = handle < 0 ? 0u - static_cast<uint32_t>(handle) : static_cast<uint32_t>(handle);
+	const uint32_t slot = named & kMaxSlot;
+	if (slot == 0 || slot >= count_)
+		return nullptr;
+	const SlotEntry &entry = slots_[slot];
+	return entry.state == kSlotLive && entry.generation == (named >> kSlotBits) ? entry.actor : nullptr;
+}
 
 }} // namespace zx::acshandles
 

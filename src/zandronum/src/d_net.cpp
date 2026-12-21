@@ -86,6 +86,7 @@
 #include "features/decals/decals.h"   // [rc4l] MarkSpray
 #include "features/cheat-amount/computation/cheatamount_compute.h" // [Doruk-Aksoy] give/take amount width
 #include "features/gameloop/computation/autosaveaction_compute.h" // [Doruk-Aksoy] a pending map change outranks the level-entry autosave
+#include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] GivenTid
 
 // [Doruk-Aksoy] Demos recorded now must carry the long give/take amount d_net writes.
 static_assert (DEMOGAMEVERSION >= zx::cheatamount::kLongAmountDemoVersion, "demos would record long give/take amounts under a version read as words");
@@ -2345,7 +2346,7 @@ void Net_DoCommand (int type, BYTE **stream, int player)
 						if (type >= DEM_SUMMON2 && type <= DEM_SUMMONFOE2)
 						{
 							spawned->angle = source->angle - (ANGLE_1 * angle);
-							spawned->tid = tid;
+							spawned->tid = zx::actorrefs::GivenTid (tid, "summon");
 							spawned->special = special;
 							for(i = 0; i < 5; i++) {
 								spawned->args[i] = args[i];

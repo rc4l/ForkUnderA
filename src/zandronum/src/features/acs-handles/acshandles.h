@@ -7,9 +7,9 @@
 #include <cstdint>
 #include <cstdio>
 
+#include "actor.h"
 #include "features/acs-handles/computation/handles_compute.h"
 
-class AActor;
 class FArchive;
 struct PNGHandle;
 
@@ -32,8 +32,20 @@ enum Function
 // [Doruk-Aksoy] The actor's handle, given out the first time a script asks, or 0 for no actor or a full table.
 int32_t HandleFor(AActor *actor);
 
-// [Doruk-Aksoy] The actor a handle names, or null once it is gone.
-AActor *ActorOf(int32_t handle);
+// [Doruk-Aksoy] What a script is given for an actor: its handle negated (an actor reference), or 0.
+inline int32_t RefFor(AActor *actor)
+{
+	// [Doruk-Aksoy] An actor already holding a slot and no mirror skips HandleFor inline, as ActivatorRef runs on every script entry.
+	if (actor != NULL && actor->fua_handleSlot != 0 && (actor->NetworkFlags & NETFL_MIRROR) == 0)
+		return ComputeRefOf(detail::g_table.HandleOf(actor->fua_handleSlot));
+	return ComputeRefOf(HandleFor(actor));
+}
+
+// [Doruk-Aksoy] The actor a handle or reference names, or null once it is gone; inline, as every reference argument resolves through it.
+inline AActor *ActorOf(int32_t handle)
+{
+	return const_cast<AActor *>(static_cast<const AActor *>(detail::g_table.Resolve(handle)));
+}
 
 // [Doruk-Aksoy] From AActor::Destroy: the actor's handles go stale, unless its hub map just parked it.
 void ReleaseActor(AActor *actor);

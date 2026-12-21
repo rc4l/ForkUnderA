@@ -148,6 +148,7 @@
 #include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
 #include "features/decorate-uzdoom/checks.h"   // [Doruk-Aksoy] GetDefaultSpeed, which DECORATE now reads
 #include "features/effects/effects.h"   // [Doruk-Aksoy] FUA_EFFECT records, their stand-ins and their draws
+#include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] GivenTid, ActorOfRef
 #include <cstring>
 
 // [Doruk-Aksoy] The old-save remap names today's bits by value, so each must still be the flag it says.
@@ -4245,6 +4246,9 @@ void AActor::RemoveFromHash ()
 
 bool P_IsTIDUsed(int tid)
 {
+	// [Doruk-Aksoy] features/actor-refs: a reference is in use while its actor lives.
+	if (tid < 0)
+		return zx::actorrefs::ActorOfRef(tid) != NULL;
 	AActor *probe = AActor::TIDHash[AActor::TIDHASH (tid)];
 	while (probe != NULL)
 	{
@@ -7219,7 +7223,7 @@ AActor *P_SpawnMapThing (FMapThing *mthing, int position)
 		mobj->SavedForWrite().SavedArgs[i] = mobj->args[i];
 
 	// [RH] Add ThingID to mobj and link it in with the others
-	mobj->tid = mthing->thingid;
+	mobj->tid = zx::actorrefs::GivenTid (mthing->thingid, "map thing");
 	mobj->AddToHash ();
 
 	// [Dusk] Save TID for map resets.

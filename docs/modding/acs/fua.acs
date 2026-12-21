@@ -579,6 +579,7 @@ special
 	-24142:fua_GetActorMove(1),
 	-24143:fua_GetActorMoveTic(1),
 	-24144:fua_InterruptActorMove(1,2),
+	-24145:fua_ActivatorRef(0),
 	-24150:fua_SetViewFog(3,6),
 	-24151:fua_SetViewFogChurn(3,4),
 	-24152:fua_SetViewFogMode(4,5),

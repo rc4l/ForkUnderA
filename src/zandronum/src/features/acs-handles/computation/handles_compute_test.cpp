@@ -43,6 +43,30 @@ TEST(AcsHandles, HandlesPackSlotAndGenerationWithBit31Clear)
 	EXPECT_EQ(ComputeHandleGeneration(0), 0u);
 }
 
+// [Doruk-Aksoy] Scripts see the negated handle; either sign names the same slot, and INT32_MIN names none.
+TEST(AcsHandles, AReferenceIsTheNegatedHandle)
+{
+	EXPECT_EQ(ComputeRefOf(ComputeHandle(5, 3)), -((3 << 20) | 5));
+	EXPECT_EQ(ComputeRefOf(INT32_MAX), -INT32_MAX);
+	EXPECT_EQ(ComputeRefOf(0), 0);
+	EXPECT_EQ(ComputeRefOf(-7), 0);
+	EXPECT_EQ(ComputeHandleOfValue(-((3 << 20) | 5)), (3 << 20) | 5);
+	EXPECT_EQ(ComputeHandleOfValue((3 << 20) | 5), (3 << 20) | 5);
+	EXPECT_EQ(ComputeHandleOfValue(-INT32_MAX), INT32_MAX);
+	EXPECT_EQ(ComputeHandleOfValue(INT32_MIN), 0);
+	EXPECT_EQ(ComputeHandleOfValue(0), 0);
+}
+
+TEST(AcsHandles, AReferenceResolvesAsItsHandleDoes)
+{
+	HandleTable table;
+	const int32_t handle = table.HandleOf(Take(table, A));
+	EXPECT_EQ(table.Resolve(ComputeRefOf(handle)), A);
+	EXPECT_EQ(table.Resolve(INT32_MIN), nullptr);
+	table.Release(ComputeHandleSlot(handle));
+	EXPECT_EQ(table.Resolve(ComputeRefOf(handle)), nullptr);
+}
+
 TEST(AcsHandles, AnActorResolvesThroughItsHandleUntilReleased)
 {
 	HandleTable table;
@@ -202,6 +226,18 @@ TEST(AcsHandles, ResetStartsEveryGenerationOver)
 	table.Reset();
 	EXPECT_EQ(table.CountState(kSlotLive) + table.CountState(kSlotParked) + table.CountState(kSlotFree), 0u);
 	EXPECT_EQ(table.HandleOf(Take(table, D)), 1);
+}
+
+TEST(AcsHandles, AResetTableResolvesNoneOfItsOldSlots)
+{
+	HandleTable table;
+	Take(table, A);
+	const uint32_t b = Take(table, B);
+	const int32_t handleB = table.HandleOf(b);
+	table.Reset();
+	EXPECT_EQ(table.Resolve(handleB), nullptr);
+	EXPECT_EQ(table.Resolve(ComputeRefOf(handleB)), nullptr);
+	EXPECT_EQ(table.HandleOf(b), 0);
 }
 
 // [Doruk-Aksoy] A savegame keeps generations, the free queue's order, parked slots and visits; live slots wait for their actors.

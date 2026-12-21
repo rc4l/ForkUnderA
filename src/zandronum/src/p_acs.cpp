@@ -157,6 +157,7 @@
 #include "features/decorate-uzdoom/mugshot.h"   // [Doruk-Aksoy] SetMugshotState to the activator's viewers
 #include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
 #include "features/effects/effects.h"   // [Doruk-Aksoy] IsStandIn, whose scripts run at once
+#include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] GivenTid, ActorOfRef
 #include <cstddef>
 
 // [BB] A std::pair inside TArray inside TArray didn't seem to work.
@@ -4410,7 +4411,7 @@ int DLevelScript::DoSpawn (int type, fixed_t x, fixed_t y, fixed_t z, int tid, a
 			if (force || P_TestMobjLocation (actor))
 			{
 				actor->angle = angle;
-				actor->tid = tid;
+				actor->tid = zx::actorrefs::GivenTid (tid, "Spawn");
 				actor->AddToHash ();
 				if (actor->flags & MF_SPECIAL)
 					actor->flags |= MF_DROPPED;  // Don't respawn
@@ -4677,6 +4678,11 @@ static AActor *SingleActorFromTID (int tid, AActor *defactor)
 	if (tid == 0)
 	{
 		return defactor;
+	}
+	// [Doruk-Aksoy] features/actor-refs: a negative TID names one actor by reference.
+	else if (tid < 0)
+	{
+		return zx::actorrefs::ActorOfRef (tid);
 	}
 	else
 	{
@@ -6181,6 +6187,8 @@ enum EACSFunctions
 	ACSF_fua_GetActorMove,				// (int tid)
 	ACSF_fua_GetActorMoveTic,			// (int tid)
 	ACSF_fua_InterruptActorMove,		// (int tid [, str state])
+	// [Doruk-Aksoy] features/actor-refs: ActivatorRef for ACC, which cannot write PCD_FUA_ACTIVATORREF.
+	ACSF_fua_ActivatorRef,				// ()
 	// [Doruk-Aksoy] features/view-fog: a player's view fog, everyone's or the activator's own.
 	ACSF_fua_SetViewFog = 24150,		// (int rgb, fixed start, fixed end [, int fadeTics [, bool activatorOnly [, int fadeStyle]]])
 	ACSF_fua_SetViewFogChurn,			// (fixed amplitude, fixed scale, fixed speed [, bool activatorOnly])
@@ -7118,7 +7126,7 @@ int DLevelScript::CallFunction(int argCount, int funcIndex, SDWORD *args, struct
 					AActor *puff = P_LineAttack(source,(angle_t)( angle), range,(int)( pitch), damage, damagetype, pufftype, fhflags);
 					if (puff != NULL && pufftid != 0)
 					{
-						puff->tid = pufftid;
+						puff->tid = zx::actorrefs::GivenTid (pufftid, "LineAttack");
 						puff->AddToHash();
 					}
 				};
@@ -7575,7 +7583,7 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 				if ((pickedActor->tid == 0) || (flags & PICKAF_FORCETID))
 				{
 					pickedActor->RemoveFromHash();
-					pickedActor->tid = args[4];
+					pickedActor->tid = zx::actorrefs::GivenTid (args[4], "PickActor");
 					pickedActor->AddToHash();
 				}
 				if (flags & PICKAF_RETURNTID)
@@ -7682,6 +7690,9 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 		case ACSF_fua_GetActorMotion:
 			return zx::actormotion::CallGetActorMotion( activeBehavior, SingleActorFromTID( args[0], activator ), argCount > 1 ? args[1] : -1 );
 
+		case ACSF_fua_ActivatorRef:
+			return zx::acshandles::RefFor( activator );
+
 		case ACSF_fua_GetActorMove:
 			return zx::moverecord::KindOf( SingleActorFromTID( args[0], activator ) );
 
@@ -7720,14 +7731,14 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 			actor = SingleActorFromTID( args[0], activator );
 			if ( argCount > 1 )
 				actor = COPY_AAPTR( actor, args[1] );
-			return zx::acshandles::HandleFor( actor );
+			return zx::acshandles::RefFor( actor );
 
 		case ACSF_fua_HandleValid:
 			return zx::acshandles::ActorOf( args[0] ) != NULL;
 
 		case ACSF_fua_HandlePointer:
 			actor = zx::acshandles::ActorOf( args[0] );
-			return actor != NULL ? zx::acshandles::HandleFor( COPY_AAPTR( actor, args[1] )) : 0;
+			return actor != NULL ? zx::acshandles::RefFor( COPY_AAPTR( actor, args[1] )) : 0;
 
 		// [Doruk-Aksoy] A stale handle keeps the activator the script had.
 		case ACSF_fua_SetActivatorHandle:
@@ -7851,7 +7862,7 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 		{
 			AActor *actor = zx::acshandles::ActorOf( args[0] );
 			AActor *host = actor != NULL ? zx::sticky::HostOf( actor ) : NULL;
-			return host != NULL ? zx::acshandles::HandleFor( host ) : 0;
+			return host != NULL ? zx::acshandles::RefFor( host ) : 0;
 		}
 
 		case ACSF_fua_StickInfo:
@@ -13479,6 +13490,11 @@ scriptwait:
 			{
 				PushToStack (activator->tid);
 			}
+			break;
+
+		// [Doruk-Aksoy] features/actor-refs: no TID lookup, so as cheap as ActivatorTID for an actor holding a slot.
+		case PCD_FUA_ACTIVATORREF:
+			PushToStack (zx::actorrefs::ActivatorRefOf (activator));
 			break;
 
 		case PCD_GETSCREENWIDTH:

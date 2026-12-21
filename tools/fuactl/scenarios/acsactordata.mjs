@@ -78,7 +78,7 @@ export function judgeFirst(steps) {
   want(set === 1 && got === 3 && gotUpper === 3 && has === 1, `set and read gave ${set} ${got} ${gotUpper} ${has}, not 1 3 3 1`);
   want(fallback === -9 && hasMissing === 0, `an unset key read ${fallback} and has ${hasMissing}, not -9 and 0`);
   want(reset === 1 && regot === 4, `replacing a value gave ${reset} then ${regot}, not 1 and 4`);
-  want(setFriend === 1 && friend === friendHandle && friendHandle > 0, `a handle stored as a value read ${friend}, not ${friendHandle}`);
+  want(setFriend === 1 && friend === friendHandle && friendHandle < 0, `a handle stored as a value read ${friend}, not ${friendHandle}`);
   want(cleared === 0 && hasFriend === 0, `clearing one key left has = ${hasFriend}`);
   want(filled === 64 && past === 0, `64 keys set ${filled} times and the 65th gave ${past}, not 64 and 0`);
   want(replace === 1 && replaced === 9, `a full actor's existing key took ${replace} and read ${replaced}, not 1 and 9`);

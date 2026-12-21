@@ -1009,7 +1009,9 @@ public:
 /*383*/	PCD_TRANSLATIONRANGE4 = 383,
 		PCD_TRANSLATIONRANGE5,
 /*385*/	PCD_FUA_LSPEC5EX,
-/*386*/	PCODE_COMMAND_COUNT
+		// [Doruk-Aksoy] features/actor-refs: the activator as an actor reference, usable wherever a TID goes.
+/*386*/	PCD_FUA_ACTIVATORREF,
+/*387*/	PCODE_COMMAND_COUNT
 	};
 
 	// Some constants used by ACS scripts

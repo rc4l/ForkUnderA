@@ -37,7 +37,7 @@ test("the configs are survival at levels 2 and 3, resetting ACS globals at a map
 });
 
 test("handleFaults wants the first actor's handle after the reset to be its own", () => {
-  const good = { t1: A_TID, h2: 1048577, t2: B_TID, h3: 1048578, t3: A_TID };
+  const good = { t1: A_TID, h2: -1048577, t2: B_TID, h3: -1048578, t3: A_TID };
   assert.deepEqual(handleFaults(good), []);
   assert.deepEqual(handleFaults({ ...good, h3: good.h2, t3: B_TID }),
     [`after the reset its handle to tid ${A_TID} was ${good.h2}, tid ${B_TID}'s`]);

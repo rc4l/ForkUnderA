@@ -5,23 +5,6 @@
 
 namespace zx { namespace acshandles {
 
-int32_t ComputeHandle(uint32_t slot, uint32_t generation)
-{
-	if (slot == 0 || slot > kMaxSlot || generation > kMaxGeneration)
-		return 0;
-	return static_cast<int32_t>((generation << kSlotBits) | slot);
-}
-
-uint32_t ComputeHandleSlot(int32_t handle)
-{
-	return handle > 0 ? static_cast<uint32_t>(handle) & kMaxSlot : 0;
-}
-
-uint32_t ComputeHandleGeneration(int32_t handle)
-{
-	return handle > 0 ? static_cast<uint32_t>(handle) >> kSlotBits : 0;
-}
-
 namespace {
 
 // [Doruk-Aksoy] 2 adds each slot's key/value store; 1 still loads, with none.
@@ -199,7 +182,7 @@ uint32_t HandleTable::Acquire(const void *actor, int &releasedMap)
 	else if (slots_.size() - 1 < capacity_)
 	{
 		slot = static_cast<uint32_t>(slots_.size());
-		slots_.push_back(SlotEntry{ 0, kSlotFree, 0, nullptr });
+		Grow(SlotEntry{ 0, kSlotFree, 0, nullptr });
 	}
 	else
 		return 0;
@@ -208,23 +191,6 @@ uint32_t HandleTable::Acquire(const void *actor, int &releasedMap)
 	entry.actor = actor;
 	entry.map = 0;
 	return slot;
-}
-
-int32_t HandleTable::HandleOf(uint32_t slot) const
-{
-	if (slot == 0 || slot >= slots_.size())
-		return 0;
-	const SlotEntry &entry = slots_[slot];
-	return entry.state == kSlotLive || entry.state == kSlotParked ? ComputeHandle(slot, entry.generation) : 0;
-}
-
-const void *HandleTable::Resolve(int32_t handle) const
-{
-	const uint32_t slot = ComputeHandleSlot(handle);
-	if (slot == 0 || slot >= slots_.size())
-		return nullptr;
-	const SlotEntry &entry = slots_[slot];
-	return entry.state == kSlotLive && entry.generation == ComputeHandleGeneration(handle) ? entry.actor : nullptr;
 }
 
 void HandleTable::Release(uint32_t slot)
@@ -333,10 +299,17 @@ void HandleTable::ReleaseAllParked()
 void HandleTable::Reset()
 {
 	slots_.assign(1, SlotEntry{ 0, kSlotFree, 0, nullptr });
+	count_ = 1;
 	free_.clear();
 	visitMaps_.clear();
 	visitTimes_.clear();
 	clock_ = 0;
+}
+
+void HandleTable::Grow(const SlotEntry &entry)
+{
+	slots_.push_back(entry);
+	count_ = static_cast<uint32_t>(slots_.size());
 }
 
 DataResult HandleTable::SetData(uint32_t slot, int key, int32_t value)
@@ -444,7 +417,7 @@ void HandleTable::Load(const TableState &state)
 		entry.actor = nullptr;
 		if (entry.generation > kMaxGeneration || entry.state > kSlotRetired)
 			entry = SlotEntry{ kMaxGeneration, kSlotRetired, 0, nullptr };
-		slots_.push_back(entry);
+		Grow(entry);
 	}
 	std::vector<bool> queued(slots_.size(), false);
 	for (uint32_t slot : state.freeQueue)

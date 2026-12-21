@@ -75,8 +75,8 @@ test("netmirrorworld judges counts, a trace, a stale handle and a fresh barrel",
   assert.deepEqual(judgeC([], n), ["C: logged nothing"]);
   assert.deepEqual(judgeD([[4]]), []);
   assert.match(judgeD([[3]])[0], /hit type 3/);
-  assert.deepEqual(judgeE([[1048577, 1]], [[0]]), []);
-  assert.match(judgeE([[1048577, 1]], [[1]])[0], /handle read 1/);
+  assert.deepEqual(judgeE([[-1048577, 1]], [[0]]), []);
+  assert.match(judgeE([[-1048577, 1]], [[1]])[0], /handle read 1/);
   assert.deepEqual(judgeE([[0, 0]], [[0]]), ["E: the handle by net id was 0, valid 0"]);
   assert.deepEqual(judgeE([], [[0]]), ["E: logged no handle"]);
   assert.deepEqual(judgeB([[70, 1, 70]]), []);
@@ -309,7 +309,7 @@ test("netmirrorworld's part N wants the post gone by every route on its remover 
 });
 
 test("netmirrorworld's part N wants a handle before the removal and none of the post after", () => {
-  assert.deepEqual(judgeNRemove([[7, 0]]), []);
+  assert.deepEqual(judgeNRemove([[-7, 0]]), []);
   assert.deepEqual(judgeNRemove([]), ["N: the removing script logged nothing"]);
   assert.deepEqual(judgeNRemove([[0, 1]]), ["N: the removing client's handle to the post was 0",
     "N: the post counted 1 by its TID right after its removal"]);

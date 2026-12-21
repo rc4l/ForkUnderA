@@ -118,6 +118,17 @@ TEST(ViewFog, CallsAreReadAndChecked)
 }
 
 // [Doruk-Aksoy] A fog set without a fade stands at once; the same values again change nothing.
+// [Doruk-Aksoy] A reference names an actor on one machine only, so a server refuses one as the centre; offline, on a client and with a TID it stands.
+TEST(ViewFog, AServerRefusesAReferenceAsTheCentre)
+{
+	const FogCall ref = Call(kSetViewFogMode, { F, kCentreActor, -3, kCurveExp });
+	const FogCall tid = Call(kSetViewFogMode, { F, kCentreActor, 3, kCurveExp });
+	EXPECT_TRUE(ComputeFogRefRefused(ref, true));
+	EXPECT_FALSE(ComputeFogRefRefused(ref, false));
+	EXPECT_FALSE(ComputeFogRefRefused(tid, true));
+	EXPECT_FALSE(ComputeFogRefRefused(Call(kSetViewFogMode, { F, kCentrePlayer, -3, kCurveExp }), true));
+}
+
 TEST(ViewFog, SetStandsAtOnceAndAgainChangesNothing)
 {
 	FogSlot s;

@@ -414,7 +414,7 @@ export function judgeE(keep, read) {
   if (!k) return ["E: logged no handle"];
   if (!r) return ["E: logged nothing after the removal"];
   const faults = [];
-  if (!(k[0] > 0 && k[1] === 1)) faults.push(`E: the handle by net id was ${k[0]}, valid ${k[1]}`);
+  if (!(k[0] < 0 && k[1] === 1)) faults.push(`E: the handle by net id was ${k[0]}, valid ${k[1]}`);
   if (r[0] !== 0) faults.push(`E: after the server removed the barrel its handle read ${r[0]}`);
   return faults;
 }
@@ -502,7 +502,7 @@ export function judgeNRemove(rows) {
   if (!r) return ["N: the removing script logged nothing"];
   const [handle, left] = r;
   const faults = [];
-  if (!(handle > 0)) faults.push(`N: the removing client's handle to the post was ${handle}`);
+  if (!(handle < 0)) faults.push(`N: the removing client's handle to the post was ${handle}`);
   if (left !== 0) faults.push(`N: the post counted ${left} by its TID right after its removal`);
   return faults;
 }

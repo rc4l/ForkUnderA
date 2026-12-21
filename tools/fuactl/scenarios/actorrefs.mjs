@@ -1,0 +1,114 @@
+// [Doruk-Aksoy] Actor references (features/actor-refs), single player: exit 0 when a handle, negative, names its actor in TID arguments (ThingCount,
+// GetActorProperty, CheckActorClass, SpawnSpotForced's spot, Thing_ChangeTID's old TID, Thing_Hate's hatee), ActivatorRef's p-code and
+// fua_ActivatorRef give the activator's, a negative TID is never given and warns once a map a kind, and a removed actor's reference names nothing.
+//
+// usage:  node scenarios/actorrefs.mjs
+import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
+import { acsScripts, callFunc, ACSF, PCD, SCRIPT } from "../src/acs.mjs";
+import { SPECIAL, THING } from "../src/doomnums.mjs";
+import { runScenarioIfMain, compareEachLaunch, MUTE } from "../src/template.mjs";
+import * as cap from "../src/capture.mjs";
+import { stepValues } from "./acshandles.mjs";
+
+const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
+export const FN = { GetActorHandle: 24020, ActivatorRef: 24145 };
+// [Doruk-Aksoy] Thing_Hate's type 5 hates the hatee alone, players never.
+const THING_HATE = 177, HATE_IGNORING_PLAYERS = 5, AAPTR_TARGET = 2, APROP_HEALTH = 0;
+export const TID = { barrel: 5, renamed: 6, spawned: 9, hater: 20, hatee: 21, mapNegative: -4 };
+export const STRINGS = ["r1", "r2", "r3", "r4", " ", "ExplosiveBarrel"];
+const S = Object.fromEntries(STRINGS.map((s, i) => [s, i]));
+// [Doruk-Aksoy] The refusals each warn once a map, whatever the number of refusals.
+export const WARNING = (kind) => new RegExp(`\\b${kind}: a negative TID is an actor reference in FUA, so it was not given`, "g");
+
+const global = (n) => [PCD.PUSHGLOBALVAR, n];
+const keep = (n, words) => [...words, PCD.ASSIGNGLOBALVAR, n];
+const handle = (tid, aaptr) => callFunc(FN.GetActorHandle, aaptr === undefined ? [tid] : [tid, aaptr]);
+const push = (v) => (Array.isArray(v) ? v : [PCD.PUSHNUMBER, v]);
+const count = (tid) => [PCD.PUSHNUMBER, 0, ...push(tid), PCD.THINGCOUNT];
+const countBarrels = [PCD.PUSHNUMBER, S.ExplosiveBarrel, PCD.PUSHNUMBER, 0, PCD.THINGCOUNTNAME];
+const health = (tid) => [...push(tid), PCD.PUSHNUMBER, APROP_HEALTH, PCD.GETACTORPROPERTY];
+const isBarrel = (tid) => callFunc(ACSF.CheckActorClass, [push(tid), S.ExplosiveBarrel]);
+const special = (n, ...args) => [...args.flatMap(push), PCD.LSPEC1 + args.length - 1, n];
+const spawnAt = (spot, newtid) => callFunc(ACSF.SpawnSpotForced, [S.ExplosiveBarrel, push(spot), newtid, 0]);
+
+function logScript(tag, values, before = []) {
+  return [...before, PCD.BEGINPRINT, PCD.PUSHNUMBER, S[tag], PCD.PRINTSTRING,
+    ...values.flatMap((v) => [PCD.PUSHNUMBER, S[" "], PCD.PRINTSTRING, ...v, PCD.PRINTNUMBER]), PCD.ENDLOG, PCD.TERMINATE];
+}
+
+// [Doruk-Aksoy] Global 0 holds the barrel's reference, global 1 the hatee's.
+export const SCRIPTS = {
+  // [Doruk-Aksoy] A reference in TID arguments, and the activator's three ways; then two refused negative TIDs, warning once.
+  1: logScript("r1", [global(0), count(global(0)), health(global(0)), isBarrel(global(0)), [PCD.FUA_ACTIVATORREF], callFunc(FN.ActivatorRef, []), handle(0), count(TID.barrel)],
+    keep(0, handle(TID.barrel))),
+  2: logScript("r2", [count(TID.barrel), count(global(0)), count(TID.renamed), spawnAt(global(0), TID.spawned), count(TID.spawned), spawnAt(global(0), -3), countBarrels], [
+    ...special(SPECIAL.Thing_ChangeTID, global(0), -7), ...special(SPECIAL.Thing_ChangeTID, global(0), -8), PCD.DELAYDIRECT, 1,
+    ...special(SPECIAL.Thing_ChangeTID, global(0), TID.renamed)]),
+  // [Doruk-Aksoy] After Thing_Remove, the reference names nothing while TIDs still work.
+  3: logScript("r3", [count(global(0)), health(global(0)), isBarrel(global(0)), count(TID.spawned)],
+    [...special(SPECIAL.Thing_Remove, global(0)), PCD.DELAYDIRECT, 2]),
+  // [Doruk-Aksoy] Thing_Hate with a reference as the hatee: the hater's look finds that one actor.
+  4: logScript("r4", [handle(TID.hater, AAPTR_TARGET), global(1)],
+    [...keep(1, handle(TID.hatee)), ...special(THING_HATE, TID.hater, global(1), HATE_IGNORING_PLAYERS), PCD.DELAYDIRECT, 35]),
+};
+
+export function buildActorRefsPk3() {
+  const scripts = Object.entries(SCRIPTS).map(([number, code]) => ({ code, type: SCRIPT.CLOSED, number: Number(number) }));
+  const m = new UdmfMap();
+  m.room(0, 0, 1024, 512, ROOM, () => ({ side: { texturemiddle: "STARTAN2" } }));
+  m.thing({ x: 128, y: 64, angle: 90, type: 1 });
+  m.thing({ x: 256, y: 160, angle: 0, type: THING.ExplosiveBarrel, id: TID.barrel });
+  m.thing({ x: 128, y: 400, angle: 0, type: THING.ExplosiveBarrel, id: TID.mapNegative });
+  // [Doruk-Aksoy] The hater faces the hatee, which faces away from everyone.
+  m.thing({ x: 600, y: 256, angle: 0, type: THING.DoomImp, id: TID.hater });
+  m.thing({ x: 850, y: 256, angle: 0, type: THING.DoomImp, id: TID.hatee });
+  return pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", m, { behavior: acsScripts(scripts, STRINGS) })) }]);
+}
+
+// [Doruk-Aksoy] What is wrong with each step's log and the console's warnings.
+export function judgeRefs(steps) {
+  const faults = [];
+  const want = (ok, what) => { if (!ok) faults.push(what); };
+  const [ref, refCount, refHealth, refBarrel, pcode, call, own, byTid] = stepValues(steps, "r1", faults);
+  want(ref < 0, `fua_GetActorHandle gave ${ref}, not a reference`);
+  want(refCount === 1 && refHealth === 20 && refBarrel === 1, `the reference in ThingCount, GetActorProperty and CheckActorClass read ${refCount} ${refHealth} ${refBarrel}, not 1 20 1`);
+  want(pcode < 0 && pcode === call && call === own, `ActivatorRef's p-code gave ${pcode}, fua_ActivatorRef ${call} and fua_GetActorHandle(0) ${own}, not one reference`);
+  want(byTid === 1, `the barrel's TID counted ${byTid}, not 1`);
+  const [oldTid, stillRef, renamed, spawnedOk, spawned, negativeOk, barrels] = stepValues(steps, "r2", faults);
+  want(oldTid === 0 && stillRef === 1, `after Thing_ChangeTID to a negative TID its old TID counted ${oldTid} and its reference ${stillRef}, not 0 and 1`);
+  want(renamed === 1, `Thing_ChangeTID by reference to TID ${TID.renamed} counted ${renamed}, not 1`);
+  want(spawnedOk === 1 && spawned === 1, `SpawnSpotForced at the reference gave ${spawnedOk} and TID ${TID.spawned} counted ${spawned}, not 1 and 1`);
+  want(negativeOk === 1 && barrels === 4, `SpawnSpotForced with TID -3 gave ${negativeOk} and the barrels numbered ${barrels}, not 1 and 4`);
+  const [goneCount, goneHealth, goneBarrel, keptTid] = stepValues(steps, "r3", faults);
+  want(goneCount === 0 && goneHealth === 0 && goneBarrel === 0 && keptTid === 1, `after Thing_Remove the reference read ${goneCount} ${goneHealth} ${goneBarrel} and TID ${TID.spawned} ${keptTid}, not 0 0 0 and 1`);
+  const [target, hatee] = stepValues(steps, "r4", faults);
+  want(hatee < 0 && target === hatee, `the hater's target was ${target}, not the hatee ${hatee}`);
+  for (const [kind, text] of [["Thing_ChangeTID", steps.r2], ["Spawn", steps.r2], ["map thing", steps.load]]) {
+    const n = (String(text).match(WARNING(kind)) || []).length;
+    want(n === 1, `${kind} warned ${n} times, not once`);
+  }
+  return faults;
+}
+
+export const SIDES = [{ name: "vk", launchCvars: { ...MUTE, sv_nomonsters: 0 } }];
+
+export async function judgeLaunch(c, inst, label) {
+  const exec = (text) => cap.exec(c, text, { quietMs: 400 });
+  await cap.waitTics(c, 10);
+  // [Doruk-Aksoy] The map thing's warning prints while the map loads, so a reload is heard whole.
+  const load = cap.listen(c);
+  await exec("map MAP01");
+  await cap.waitInLevel(c, undefined, { pressThrough: true });
+  await cap.waitTics(c, 10);
+  load.off();
+  const steps = { load: load.text(), r1: await exec("puke 1") };
+  steps.r2 = await exec("puke 2");
+  await cap.waitTics(c, 5);
+  steps.r3 = await exec("puke 3");
+  steps.r4 = await cap.exec(c, "puke 4", { until: /r4(?: -?\d+){2}/, maxMs: 8000 });
+  const faults = judgeRefs(steps);
+  return { line: faults.length ? `FAIL ${label}: ${faults.join("; ")}` : `PASS ${label}: references name their actors in TID arguments, ActivatorRef gives the activator's, negative TIDs are refused once a map, and a removed actor's reference names nothing`, failed: faults.length ? 1 : 0 };
+}
+
+
+runScenarioIfMain(import.meta.url, () => ({ name: "actorrefs", wad: buildActorRefsPk3(), maps: ["MAP01"], sides: SIDES, judgeLaunch }), compareEachLaunch);
