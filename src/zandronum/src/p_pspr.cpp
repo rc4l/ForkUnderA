@@ -44,6 +44,7 @@
 #include "features/net-snapshot/entities.h"   // [Kaori-Chani] the local fire's own stamp
 #include "features/decorate-uzdoom/computation/weaponbuttons_compute.h"
 #include "features/decorate-uzdoom/computation/itemflags_compute.h"
+#include "features/decorate-uzdoom/computation/weaponmove_compute.h"
 #include "features/decorate-uzdoom/classprops.h"   // [Doruk-Aksoy] ViewBob
 #include "features/trnslate/trnslate.h"   // [Doruk-Aksoy] R_FindCustomTranslation, for A_OverlayTranslation
 
@@ -78,9 +79,6 @@ static const ENamedName ButtonStateNames[] = { NAME_Zoom, NAME_Reload, NAME_User
 
 
 // MACROS ------------------------------------------------------------------
-
-#define LOWERSPEED				FRACUNIT*6
-#define RAISESPEED				FRACUNIT*6
 
 // [CK] The minimum binary angle for autoaim to trigger against other players.
 // This was determined by making a triangle from the max autoaim range (1024) by
@@ -1283,8 +1281,11 @@ DEFINE_ACTION_FUNCTION(AInventory, A_CheckReload)
 //
 //---------------------------------------------------------------------------
 
-DEFINE_ACTION_FUNCTION(AInventory, A_Lower)
+DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_Lower)
 {
+	ACTION_PARAM_START(1);
+	ACTION_PARAM_INT(lowerspeed, 0);	// [Doruk-Aksoy] uzdoom@42f3ccc602: units a tic, 6 by default
+
 	player_t *player = self->player;
 	pspdef_t *psp;
 
@@ -1302,14 +1303,8 @@ DEFINE_ACTION_FUNCTION(AInventory, A_Lower)
 	}
 
 	// [Binary] Allow morphs to switch weapons if +NOMORPHLIMITATIONS is used.
-	if ( ( player->morphTics && !( player->mo && (player->mo->PlayerFlags & PPF_NOMORPHLIMITATIONS) ) ) || player->cheats & CF_INSTANTWEAPSWITCH)
-	{
-		psp->sy = WEAPONBOTTOM;
-	}
-	else
-	{
-		psp->sy += LOWERSPEED;
-	}
+	const bool instant = ( player->morphTics && !( player->mo && (player->mo->PlayerFlags & PPF_NOMORPHLIMITATIONS) ) ) || player->cheats & CF_INSTANTWEAPSWITCH;
+	psp->sy = fixed_t::FromRaw(zx::decorateuzdoom::ComputeLoweredWeaponY(psp->sy.Raw(), lowerspeed, instant, fixed_t(WEAPONBOTTOM).Raw()));
 	if (psp->sy < WEAPONBOTTOM)
 	{ // Not lowered all the way yet
 		return;
@@ -1333,7 +1328,15 @@ DEFINE_ACTION_FUNCTION(AInventory, A_Lower)
 //
 //---------------------------------------------------------------------------
 
-DEFINE_ACTION_FUNCTION(AInventory, A_Raise)
+DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_Raise)
+{
+	ACTION_PARAM_START(1);
+	ACTION_PARAM_INT(raisespeed, 0);	// [Doruk-Aksoy] uzdoom@42f3ccc602: units a tic, 6 by default
+	P_RaiseWeaponStep(self, raisespeed);
+}
+
+// [Doruk-Aksoy] A tic of A_Raise at raisespeed units, for the action and the code that calls it at its default.
+void P_RaiseWeaponStep(AActor *self, int raisespeed)
 {
 	if (self == NULL)
 	{
@@ -1354,7 +1357,7 @@ DEFINE_ACTION_FUNCTION(AInventory, A_Raise)
 		return;
 	}
 	psp = &player->psprites[ps_weapon];
-	psp->sy -= RAISESPEED;
+	psp->sy = fixed_t::FromRaw(zx::decorateuzdoom::ComputeRaisedWeaponY(psp->sy.Raw(), raisespeed, fixed_t(WEAPONTOP).Raw()));
 	if (psp->sy > WEAPONTOP)
 	{ // Not raised all the way yet
 		return;
