@@ -303,6 +303,24 @@ export function markFaults({ crash, off }, server, drawn) {
   return faults;
 }
 
+// [Kaori-Chani] The server's reused lane: its gunner's id in the first read holding it and the
+// holder's in the last, each null where no read does.
+export function reuseIds(reads) {
+  const at = (rows, x) => (rows || []).find((r) => (r.c === REUSE_GUNNER)
+    && (laneOf(r) === laneNamed("reused")) && (Math.abs(r.x - x) < GUNNER_RADIUS));
+  const gunner = reads.map((rows) => at(rows, GUNNER_X)).find(Boolean);
+  const holder = [...reads].reverse().map((rows) => at(rows, REUSE_HOLDER_X)).find(Boolean);
+  return { gunner: gunner?.netid ?? null, holder: holder?.netid ?? null };
+}
+
+// [Kaori-Chani] The server's fault when the holder didn't take its gunner's id, which would leave
+// the reused lane's rule untested while its reach still passed.
+export function reuseFaults({ gunner, holder }) {
+  if ((gunner !== null) && (gunner === holder)) return [];
+  return [`the reused lane's holder has id ${holder ?? "none"}, not its gunner's `
+    + `${gunner ?? "unread"}, so the reuse went untested`];
+}
+
 // [Kaori-Chani] The PASS and FAIL lines' margins: each named machine's furthest reach by lane and
 // its markers.
 export function reachText(named) {
@@ -342,9 +360,12 @@ export async function judgeNetplay(set, label, { config } = {}) {
     faults.push(...rulesFaults(flights[i], READ_TICS, server, drawn).map((f) => `${who(m)}: ${f}`),
       ...markFaults(marks[i], i === 0, drawn).map((f) => `${who(m)}: ${f}`));
   });
+  const ids = reuseIds(reads[0]);
+  faults.push(...reuseFaults(ids).map((f) => `${who(set.server)}: ${f}`));
   const r = result(label, faults, `no machine's ${ROCKET} in flight reached more than ${LIMIT} `
     + "units past its lane's edge, and each drawn client showed the crash");
-  return { ...r, line: `${r.line}; the furthest reach past each edge: `
+  return { ...r, line: `${r.line}; the holder took id ${ids.holder ?? "none"} from its gunner's `
+    + `${ids.gunner ?? "unread"}; the furthest reach past each edge: `
     + reachText(members.map((m, i) => [who(m), flights[i], marks[i]])) };
 }
 

@@ -74,6 +74,14 @@ void ComputeHoldWrite(SnapHeldWrite& held, fixed_t d);
 // [Kaori-Chani] Whether a GONE meets a held write, giving its d and letting it go.
 bool ComputeTakeHeldWrite(SnapHeldWrite& held, fixed_t& d);
 
+//*****************************************************************************
+//	GONE FOLDS
+
+// [Kaori-Chani] Whether a broadcast absolute write of d to sector index's `written` plane folds
+// into a slot: a GONE pending on that sector's plane at another height (B.43).
+bool ComputeWriteFoldsGone(bool bPending, unsigned int slotIndex, BYTE slotPlanes,
+	unsigned int index, BYTE written, fixed_t goneD, fixed_t d);
+
 }} // namespace zx::netsnapshot
 
 #endif // __SNAP_MOVER_COMPUTE_H__

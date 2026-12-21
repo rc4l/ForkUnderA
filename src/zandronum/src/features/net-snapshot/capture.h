@@ -253,6 +253,9 @@ void NoteScriptStopped(AActor *pActivator);
 void NoteScriptChange(AActor *pActor);
 void ForgetCosmetic(AActor *pActor);     // AActor::Destroy
 void ForgetCarried(const AActor *pActor);	// [Doruk-Aksoy] AActor::Destroy: its id's carried mark goes with it
+// [Kaori-Chani] AActor::Destroy: frees a net id, kept taken while a client is owed its death's
+// copies (B.23).
+void ReleaseNetID(unsigned int netID);
 // A map thing the server spawned, counted for layer 1 (P_SpawnThings).
 void NoteMapThing(AActor *pActor);
 // DLevelScript::DoSpawn, whose Spawn has no spawner, marking the actor after.
@@ -502,6 +505,12 @@ void MoverCapturePoly(const void * pOwner, unsigned int index,
 // Polyobject slots reclaimed, entries over cap, and rotator re-anchors.
 void MoverPolyStats(unsigned int & reclaimed, unsigned int & overCap,
 	unsigned int & resyncs, bool bReset);
+// [Kaori-Chani] An absolute write to a sector's plane, with its command's player and flags, folded
+// into a GONE pending there when every client is sent it, which goes again with its height (B.43).
+void FoldPlaneWrite(unsigned int sector, bool bCeiling, unsigned int playerExtra,
+	unsigned int flags);
+// [Kaori-Chani] The GONEs a broadcast plane write folded into (B.43).
+void MoverFoldStats(unsigned int & folded, bool bReset);
 // A fresh action generation, from the counter every mover slot draws on.
 BYTE NewMoverGen();
 // The capture's own gate.
@@ -654,6 +663,8 @@ void NoteWarp(AActor *pCaller, AActor *pReference, int flags);
 bool SuppressesLegacyLocal(unsigned int client);
 
 void BranchCensus(int distUnits, int staleTics, int velUnitsPerTic, bool bDeath);
+// [Kaori-Chani] Whether a captured sprite and frame show nothing, the empty sprite TNT1 (B.23).
+bool SpriteFrameEmpty(WORD spriteframe);
 void BranchReset();
 void StraightReset();
 

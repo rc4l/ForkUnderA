@@ -196,6 +196,9 @@ static unsigned int* g_enteredIds = NULL;
 // enter, since a mirror's smoothing folds the same either way.
 static unsigned int* g_touchedIds = NULL;
 static unsigned int  g_touchedCount = 0;
+// [Kaori-Chani] The payload each id was last listed for, so an event and a record list it once.
+static unsigned int* g_touchedPayload = NULL;
+static unsigned int  g_touchPayload = 1;
 // [Kaori-Chani] Each id's flag words as the newest FLAGS taken left them, beside the state, which
 // holds their summary, one entry since a mirror takes them from the newest record.
 static SnapFlagWords* g_flagWords = NULL;
@@ -635,6 +638,8 @@ static void clent_Init()
 		g_presentSlot = new int[SNAP_MAXID];
 		g_enteredIds = new unsigned int[SNAP_MAXID];
 		g_touchedIds = new unsigned int[SNAP_MAXID];
+		g_touchedPayload = new unsigned int[SNAP_MAXID];
+		memset(g_touchedPayload, 0, SNAP_MAXID * sizeof(unsigned int));
 		g_flagWords = new SnapFlagWords[SNAP_MAXID];
 		memset(g_flagWords, 0, SNAP_MAXID * sizeof(SnapFlagWords));
 		g_leftAtMS = new unsigned int[SNAP_MAXID];
@@ -1604,6 +1609,16 @@ static bool clent_BeforeOccupant(const SnapGhost& g, int date)
 	return true;
 }
 
+// [Kaori-Chani] Lists id for the mirrors' fold, once in a payload.
+static void clent_Touch(unsigned int id)
+{
+	if ((g_touchedIds == NULL) || (g_touchedCount >= SNAP_MAXID)
+		|| (g_touchedPayload[id] == g_touchPayload))
+		return;
+	g_touchedPayload[id] = g_touchPayload;
+	g_touchedIds[g_touchedCount++] = id;
+}
+
 // Applies one event to the ghost's newest sample, overwriting rather than
 // pushing, `pPayload` being past any length byte.
 static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
@@ -1836,13 +1851,16 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 	{
 		g.hist[g.head].headQState = (probe.headAge != 0) ? probe.headQState
 			: (WORD)SNAP_STATE_UNKNOWN;
-		g.hist[g.head].headTic = evAt - (int)probe.headAge;
+		g.hist[g.head].headTic = evAt - HeadAgeTics(probe.headAge, g_streamVersion);
 	}
 	++g.eventSeq;
 	g.lastEventTic = evAt;
 	g.lastEventState = probe.qstate;
 	g.haveEvent = true;
 	++g_evApplied;
+	// [Kaori-Chani] Its move is the fold's as a record's is, or each frame would start it again
+	// (B.51).
+	clent_Touch(id);
 }
 
 static void clent_ClockFeed(int gameTic, unsigned int wallMS);
@@ -1925,6 +1943,13 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 	// The entered list describes this payload only, as the touched list does.
 	g_enteredCount = 0;
 	g_touchedCount = 0;
+	// [Kaori-Chani] A wrapped count would match a stamp from long ago, so they start over.
+	if (++g_touchPayload == 0)
+	{
+		if (g_touchedPayload != NULL)
+			memset(g_touchedPayload, 0, SNAP_MAXID * sizeof(unsigned int));
+		g_touchPayload = 1;
+	}
 
 	unsigned int errors = 0;
 	unsigned int off = 0;
@@ -2382,8 +2407,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 		}
 
 		// [Kaori-Chani] Past every guard, so this id is one the fold must visit.
-		if ((g_touchedIds != NULL) && (g_touchedCount < SNAP_MAXID))
-			g_touchedIds[g_touchedCount++] = id;
+		clent_Touch(id);
 
 		if (g.present == false)
 		{
@@ -2413,7 +2437,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			g.hist[0].appearTic = gameTic - (int)st.appearAge;
 			g.hist[0].recordQState = st.qstate;
 			g.hist[0].headQState = (st.headAge != 0) ? st.headQState : (WORD)SNAP_STATE_UNKNOWN;
-			g.hist[0].headTic = gameTic - (int)st.headAge;
+			g.hist[0].headTic = gameTic - HeadAgeTics(st.headAge, g_streamVersion);
 			// A fresh entity: nothing to difference against yet, and the
 			// previous occupant of this slot is not it.
 			g.accelZ = 0.0;
@@ -2570,7 +2594,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 				? ((st.headAge != 0) ? st.headQState : (WORD)SNAP_STATE_UNKNOWN)
 				: g.hist[prevHead].headQState;
 			g.hist[g.head].headTic = (mask & SNAPGRP_APPEAR)
-				? gameTic - (int)st.headAge : g.hist[prevHead].headTic;
+				? gameTic - HeadAgeTics(st.headAge, g_streamVersion) : g.hist[prevHead].headTic;
 
 			// A group not carried keeps the previous sample's, event overlay
 			// and all.
@@ -3880,6 +3904,61 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 				|| (GhostTarget(33, bResolved, bChanged) != 0) || (GhostShooterSent(33) != 0))
 			{
 				Printf("selftest: a shooter's reference by generation resolved wrongly\n");
+				++failures;
+			}
+		}
+
+		SelfTestBlock("an event's move folded");
+		// [Kaori-Chani] A branch event's move on a present ghost, its id among those the fold takes
+		// (B.51).
+		{
+			BYTE payload[SNAP_MAX_RECORD_BYTES + SNAP_MAX_EVENT_BYTES];
+			SnapEntityState st;
+			SnapIdCursor one;
+			ClientReset();
+			SetStreamVersion(ZSNAP_VERSION);
+			memset(&st, 0, sizeof(st));
+			IdCursorReset(one);
+			unsigned int n = WriteRecord(payload, g_mapFrame, 40, one,
+				(DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER), 1, st);
+			ApplyDelta(payload, n, 10, 10, 1000, NULL, 0, NULL);
+			st.qstate = 77;
+			st.qtics = 5;
+			st.qx = 40;
+			IdCursorReset(one);
+			n = WriteRecordId(payload, 40, one);
+			n += WriteEventBody(payload + n, g_mapFrame, SNAPEV_BRANCH, st, 11);
+			const unsigned int evApplied = g_evApplied;
+			ApplyDelta(payload, n, 12, 12, 1100, NULL, 0, NULL);
+			unsigned int count = 0;
+			const unsigned int * const pIds = TouchedIds(count);
+			bool bListed = false;
+			for (unsigned int k = 0; k < count; ++k)
+				bListed = bListed || (pIds[k] == 40);
+			if (g_evApplied != evApplied + 1)
+			{
+				Printf("selftest: a branch event moving a present ghost was not applied\n");
+				++failures;
+			}
+			else if (bListed == false)
+			{
+				Printf("selftest: a branch event's id is not among the ids the fold takes\n");
+				++failures;
+			}
+			st.qx = 60;
+			IdCursorReset(one);
+			n = WriteRecordId(payload, 40, one);
+			n += WriteEventBody(payload + n, g_mapFrame, SNAPEV_BRANCH, st, 12);
+			n += WriteRecord(payload + n, g_mapFrame, 40, one, (DWORD)SNAPGRP_POS, 0, st);
+			ApplyDelta(payload, n, 13, 13, 1200, NULL, 0, NULL);
+			const unsigned int * const pTwice = TouchedIds(count);
+			unsigned int listed = 0;
+			for (unsigned int k = 0; k < count; ++k)
+				listed += (pTwice[k] == 40) ? 1u : 0u;
+			if (listed != 1)
+			{
+				Printf("selftest: an event and a record listed their id %u times, not once\n",
+					listed);
 				++failures;
 			}
 		}

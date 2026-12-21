@@ -56,7 +56,8 @@ bool P_Move (AActor *actor);
 bool P_SmartMove (AActor *actor);	// [Doruk-Aksoy] uzdoom@d15f450fe
 bool P_TryWalk (AActor *actor);
 void P_NewChaseDir (AActor *actor);
-AInventory *P_DropItem (AActor *source, const PClass *type, int special, int chance);
+// [Doruk-Aksoy] nomodifydrop (uzdoom) leaves the item at its own amount, dropamount and the skill's drop factor unapplied.
+AInventory *P_DropItem (AActor *source, const PClass *type, int special, int chance, bool nomodifydrop = false);
 void P_TossItem (AActor *item);
 bool P_LookForPlayers (AActor *actor, INTBOOL allaround, FLookExParams *params);
 bool P_IsVisible(AActor *lookee, AActor *other, INTBOOL allaround, FLookExParams *params);	// [Doruk-Aksoy] for A_Blast's BF_ONLYVISIBLETHINGS

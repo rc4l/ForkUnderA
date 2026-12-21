@@ -29,7 +29,8 @@ const MAPINFO = `gameinfo\n{\n\tplayerclasses = "ZxPlayer"\n}\nmap MAP01 "Weapon
 const SNDINFO = "zx/push DSBOSSIT\nzx/fail DSBRSSIT\n";
 
 // [Doruk-Aksoy] A weapon a line each: its properties, then Ready (A_WeaponReady with readyFlags), Fire, and more states each returning to Ready, with Freedoom's fist or pistol sprites.
-const weapon = (name, sprite, props, fire, ready = [], { readyFlags = "", more = {} } = {}) => `actor ${name} : Weapon
+// [Doruk-Aksoy] select and deselect replace the raise and lower frames, each list one tic's loop.
+const weapon = (name, sprite, props, fire, ready = [], { readyFlags = "", more = {}, select = [`${sprite} A 1 A_Raise`], deselect = [`${sprite} A 1 A_Lower`] } = {}) => `actor ${name} : Weapon
 {
 ${props.map((p) => `\t${p}`).join("\n")}
 \tStates
@@ -38,10 +39,10 @@ ${props.map((p) => `\t${p}`).join("\n")}
 \t\t${sprite} A -1
 \t\tStop
 \tSelect:
-\t\t${sprite} A 1 A_Raise
+${select.map((s) => `\t\t${s}`).join("\n")}
 \t\tLoop
 \tDeselect:
-\t\t${sprite} A 1 A_Lower
+${deselect.map((s) => `\t\t${s}`).join("\n")}
 \t\tLoop
 \tReady:
 ${ready.map((s) => `\t\t${s}`).join("\n")}
@@ -69,7 +70,7 @@ ${[].concat(actions).map((a) => `\t\tTNT1 A 0 ${a}\n`).join("")}\t\tStop
 // [Doruk-Aksoy] NET script n+1 gives the player GIVES[n], since a client's give cheat hands it nothing; puke runs it in both engines.
 export const GIVES = ["ZxStealFist", "ZxReGun", "ZxBestGun", "ZxSelBest", "ZxSetInv3", "ZxSetInv8", "ZxSetInv2", "ZxUserGun", "ZxUserMark", "ZxMorphMe", "ZxRailGun", "ZxBulletGun",
   "ZxOffsetGun", "ZxFadeIn", "ZxGrinner", "ZxTeleA", "ZxCalmGiver", "ZxTeleB", "ZxBlinkGiver", "ZxGlowGiver", "ZxDeadGun", "ZxDeadUser", "ZxNumbGun", "ZxNumbUser",
-  "ZxTeleC", "ZxMirrorTest", "ZxDropTest", "ZxGoPush", "ZxPuzzle", "ZxGoPool", "ZxCamOn", "ZxCamOff", "ZxGoWalk", "ZxLookGun", "ZxSawGun", "ZxShieldUp", "ZxMorphNot"];
+  "ZxTeleC", "ZxMirrorTest", "ZxDropTest", "ZxGoPush", "ZxPuzzle", "ZxGoPool", "ZxCamOn", "ZxCamOff", "ZxGoWalk", "ZxLookGun", "ZxSawGun", "ZxShieldUp", "ZxMorphNot", "ZxQuickGun", "ZxKeepTest", "ZxRailOfsGun"];
 // [Doruk-Aksoy] The TeleportDest each teleport step's item sends the player to, away from the bag, its posts and the other starts.
 const TELE_TID = 77;
 export const giveScript = (cls) => GIVES.indexOf(cls) + 1;
@@ -122,6 +123,21 @@ actor ZxRailPuff
 \tSpawn:
 \t\tTNT1 A 1
 \t\tTNT1 A 0 A_GiveToTarget("ZxRailHit", 1)
+\t\tStop
+\t}
+}
+// [Doruk-Aksoy] A_FireRailgun's own puff type, fired from 10 units to the right, marks each thing it pierces.
+actor ZxRailOfsHit : Inventory
+{
+\tInventory.MaxAmount 10
+}
+actor ZxRailOfsPuff : ZxRailPuff
+{
+\tStates
+\t{
+\tSpawn:
+\t\tTNT1 A 1
+\t\tTNT1 A 0 A_GiveToTarget("ZxRailOfsHit", 1)
 \t\tStop
 \t}
 }
@@ -212,6 +228,7 @@ ${weapon("ZxSawGun", "PUNG", ["Weapon.SelectionOrder 9100", "+WEAPON.MELEEWEAPON
   ['PUNG B 4 A_Saw("", "", 2, "ZxSawPuff", SF_NORANDOMPUFFZ|SF_NOTURN|SF_NOPULLIN|SF_NOUSEAMMO)', "PUNG C 8"])}
 ${weapon("ZxRailGun", "PISG", ["Weapon.SelectionOrder 2500", "Weapon.AmmoUse 0"],
   ['PISG A 0 A_RailAttack(10, 0, false, "", "", RGF_SILENT, 0, "ZxRailPuff", 0, 0, 0, 0, 1.0, 1.0, "None", 0, 90, 2)', "PISG A 10"])}
+${weapon("ZxRailOfsGun", "PISG", ["Weapon.SelectionOrder 2950", "Weapon.AmmoUse 0"], ['PISG A 0 A_FireRailgun("ZxRailOfsPuff", 10)', "PISG A 10"])}
 actor ZxBulletMark : Inventory
 {
 \tInventory.MaxAmount 10
@@ -418,6 +435,35 @@ actor ZxAmmoDropper
 \t}
 }
 ${usable("ZxDropTest", 'A_SpawnItemEx("ZxAmmoDropper", 0, 0, 0, 0, 0, 0, 0, SXF_NOCHECKPOSITION)')}
+// [Doruk-Aksoy] Ammo of 10 that A_DropItem's nomodifydrop leaves at 10, where its dropamount of 5 would otherwise set it.
+actor ZxKeepAmmo : Ammo
+{
+\tInventory.Amount 10
+\tInventory.MaxAmount 100
+\tStates
+\t{
+\tSpawn:
+\t\tCLIP A -1
+\t\tStop
+\t}
+}
+actor ZxKeepDropper
+{
+\tRadius 4
+\tHeight 8
+\tStates
+\t{
+\tSpawn:
+\t\tTNT1 A 1
+\t\tTNT1 A 0 A_DropItem("ZxKeepAmmo", 5, 256, true)
+\t\tStop
+\t}
+}
+${usable("ZxKeepTest", 'A_SpawnItemEx("ZxKeepDropper", 0, 0, 0, 0, 0, 0, 0, SXF_NOCHECKPOSITION)')}
+${["ZxRaiseTic", "ZxLowerTic"].map((n) => `actor ${n} : Inventory\n{\n\tInventory.MaxAmount 100\n}\n`).join("")}
+// [Doruk-Aksoy] A gun raised and lowered 12 units a tic, marking each tic: 8 from the bottom to the top and back, where the default 6 takes 16.
+${weapon("ZxQuickGun", "PISG", ["Weapon.SelectionOrder 2900", "Weapon.AmmoUse 0"], ["PISG A 10"], [], {
+  select: ['PISG A 0 A_GiveInventory("ZxRaiseTic")', "PISG A 1 A_Raise(12)"], deselect: ['PISG A 0 A_GiveInventory("ZxLowerTic")', "PISG A 1 A_Lower(12)"] })}
 // [Doruk-Aksoy] Teleports to the push and pool steps' own spots.
 ${Object.entries(GO_TID).map(([k, tid]) => usable(`ZxGo${k}`, `Teleport(${tid})`)).join("")}
 // [Doruk-Aksoy] A camera of CameraFOV 45 the player looks through, and the item that gives them their own view back.
@@ -490,6 +536,8 @@ export const STEPS = [
     mark: "ZxUserMark", ok: (n) => n === 1 },
   { id: "raillimit", what: "A_RailAttack's limit stops the rail at its second hit, the bag and one post of two",
     play: [`puke ${giveScript("ZxRailGun")}`, "wait 10", "use ZxRailGun", "wait 60", "+attack;wait 3;-attack", "wait 30"], mark: "ZxRailHit", ok: (n) => n === 2 },
+  { id: "railgunofs", what: "A_FireRailgun's puff type, fired 10 to the right, pierces the bag and both posts",
+    play: [`puke ${giveScript("ZxRailOfsGun")}`, "wait 10", "use ZxRailOfsGun", "wait 60", "+attack;wait 3;-attack", "wait 30"], mark: "ZxRailOfsHit", ok: (n) => n >= 3 },
   { id: "bulletmissile", what: "A_FireBullets fires its missile at the bullet's puff, which FBF_PUFFTRACER makes its tracer",
     play: [`puke ${giveScript("ZxBulletGun")}`, "wait 10", "use ZxBulletGun", "wait 60", "+attack;wait 3;-attack", "wait 30"], mark: "ZxBulletMark", ok: (n) => n === 1 },
   // [Doruk-Aksoy] Judged by the view the bridge reports (player.camera), which UZDoom's log cannot show, so UZDoom only plays them.
@@ -512,6 +560,11 @@ export const STEPS = [
     play: [...giveAndUse("ZxMirrorTest"), "wait 10"], mark: "ZxMirrorMark", ok: (n) => n === 1 },
   { id: "dropammo", what: "Ammo.DropAmmoFactorMultiplier doubles the half of its amount a monster drops",
     play: [...giveAndUse("ZxDropTest"), "wait 20", "+back;wait 4;-back", "+forward;wait 4;-forward", "wait 10"], mark: "ZxDropAmmo", ok: (n) => n === 10 },
+  { id: "dropkeep", what: "A_DropItem's nomodifydrop keeps the item's own amount of 10",
+    play: [...giveAndUse("ZxKeepTest"), "wait 20", "+back;wait 4;-back", "+forward;wait 4;-forward", "wait 10"], mark: "ZxKeepAmmo", ok: (n) => n === 10 },
+  { id: "raisespeed", what: "A_Raise(12) raises a gun in 8 tics", play: [`puke ${giveScript("ZxQuickGun")}`, "wait 10", "use ZxQuickGun", "wait 60"],
+    mark: "ZxRaiseTic", ok: (n) => n === 8 },
+  { id: "lowerspeed", what: "A_Lower(12) lowers it in 8", play: ["wait 5", "use Pistol", "wait 60"], mark: "ZxLowerTic", ok: (n) => n === 8 },
   // [Doruk-Aksoy] Judged by the sounds the player's own instance lists playing, which UZDoom, run without sound, cannot list, so UZDoom only plays them.
   // [Doruk-Aksoy] The player still pushes while the channels are listed, since a loaded machine's round trips could outlast the sound, and lets go in the next step.
   { id: "pushsound", what: "a pushed actor plays its PushSound", play: [...giveAndUse("ZxGoPush"), "wait 20", "+forward", "wait 20"], heard: "zx/push" },

@@ -3768,7 +3768,7 @@ void ModifyDropAmount(AInventory *inv, int dropamount)
 //---------------------------------------------------------------------------
 CVAR(Int, sv_dropstyle, 0, CVAR_SERVERINFO | CVAR_ARCHIVE);
 
-AInventory *P_DropItem (AActor *source, const PClass *type, int dropamount, int chance)
+AInventory *P_DropItem (AActor *source, const PClass *type, int dropamount, int chance, bool nomodifydrop)
 {
 	// [BC] This is handled server side.
 	if ( NETWORK_InClientMode() )
@@ -3818,7 +3818,8 @@ AInventory *P_DropItem (AActor *source, const PClass *type, int dropamount, int 
 			if (mo->IsKindOf (RUNTIME_CLASS(AInventory)))
 			{
 				AInventory * inv = static_cast<AInventory *>(mo);
-				ModifyDropAmount(inv, dropamount);
+				if (!nomodifydrop)
+					ModifyDropAmount(inv, dropamount);
 				inv->ItemFlags |= IF_TOSSED;
 
 				// [BB] Now that the ammo amount from weapon pickups is handled on the server

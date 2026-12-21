@@ -24,6 +24,9 @@ export const JUDGE_TICS = 35 + LEAD_TICS + STEPS * STEP_GAP + 35;
 // [Kaori-Chani] The wide stepper's array, more words than the 8 a props set once carried, and the
 // last of them, the one it steps.
 export const WIDE_WORDS = 12, WIDE_AT = WIDE_WORDS - 1;
+// [Kaori-Chani] A budget under the widest props set's 700 bytes, so a set goes on its own size
+// (B.39).
+export const TIGHT_BYTES = 600;
 
 // [Kaori-Chani] Each lane's monster, its scripts and log line, its variables and the frames that
 // set them before the steps, the step itself, what a step passes, and the value before the first.
@@ -233,13 +236,16 @@ export async function judgeNetplay(set, label, ctx) {
 }
 
 // [Kaori-Chani] Legacy as the control, whose reads are recorded, then level 3, which is judged,
-// then level 3 with a fifth of each client's packets lost, where a read can come before its set.
+// then level 3 with a fifth of each client's packets lost, where a read can come before its set,
+// and level 3 at TIGHT_BYTES.
 export const CONFIGS = [
   { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
   { name: "snap3loss", players: 1, observers: 1, loss: "20",
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
+  { name: "snap3tight", players: 1, observers: 1,
+    serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3, fua_snap_maxbytes: TIGHT_BYTES } },
 ];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netmirroruservar", wad: buildUserVarPk3(),

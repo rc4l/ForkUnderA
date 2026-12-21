@@ -348,16 +348,16 @@ void DHUDMessage::Draw (int bottom, int visibility)
 //		clean = true;
 		xscale = 1;
 		yscale = 1;
-		screen_width = con_virtualwidth;
-		screen_height = con_virtualheight;
+		screen_width = C_VirtualWidth( );
+		screen_height = C_VirtualHeight( );
 	}
 	else
 	{
 		xscale = yscale = 1;
 		if (HUDWidth==0 && g_bScale) 
 		{
-			screen_width/=con_virtualwidth;
-			screen_height/=con_virtualheight;
+			screen_width/=C_VirtualWidth( );
+			screen_height/=C_VirtualHeight( );
 //			bottom/=2;
 		}
 	}

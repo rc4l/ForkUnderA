@@ -665,10 +665,11 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SoundPitch)
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_PlayWeaponSound)
 {
-	ACTION_PARAM_START(1);
+	ACTION_PARAM_START(2);
 	ACTION_PARAM_SOUND(soundid, 0);
+	ACTION_PARAM_BOOL(fullvol, 1);	// [Doruk-Aksoy] uzdoom: heard everywhere at full volume
 
-	S_Sound (self, CHAN_WEAPON, soundid, 1, ATTN_NORM);
+	S_Sound (self, CHAN_WEAPON, soundid, 1, fullvol ? ATTN_NONE : ATTN_NORM);
 }
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_PlaySoundEx)
@@ -1347,7 +1348,7 @@ enum
 };
 
 // [Doruk-Aksoy] A_Explode's explosion, which DeHackEd's A_NailBomb and MBF21's A_RadiusDamage share as uzdoom@3c961a2aa's own functions.
-static void DoExplode(AActor *self, int damage, int distance, int flags, bool alert, int fulldmgdistance, int nails, int naildamage,
+static void DoExplode(AActor *self, int damage, double distance, int flags, bool alert, double fulldmgdistance, int nails, int naildamage,
 	const PClass *pufftype, FName damagetype, fixed_t nailrange)
 {
 	// [BB] This is server side.
@@ -1388,7 +1389,7 @@ static void DoExplode(AActor *self, int damage, int distance, int flags, bool al
 		damagetype = self->DamageType;
 	P_RadiusAttack (self, self->target, damage, distance, damagetype, zx::decorateuzdoom::ComputeExplodeRadiusFlags(flags), fulldmgdistance);
 	if (!(flags & zx::decorateuzdoom::kXfNoSplash))
-		P_CheckSplash(self, distance<<FRACBITS);
+		P_CheckSplash(self, FLOAT2FIXED(distance));
 	if (alert && self->target != NULL && self->target->player != NULL)
 	{
 		P_NoiseAlert(self->target, self);
@@ -1399,10 +1400,10 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Explode)
 {
 	ACTION_PARAM_START(10);
 	ACTION_PARAM_INT(damage, 0);
-	ACTION_PARAM_INT(distance, 1);
+	ACTION_PARAM_DOUBLE(distance, 1);	// [Doruk-Aksoy] uzdoom: fractional distances
 	ACTION_PARAM_INT(flags, 2);
 	ACTION_PARAM_BOOL(alert, 3);
-	ACTION_PARAM_INT(fulldmgdistance, 4);
+	ACTION_PARAM_DOUBLE(fulldmgdistance, 4);
 	ACTION_PARAM_INT(nails, 5);
 	ACTION_PARAM_INT(naildamage, 6);
 	ACTION_PARAM_CLASS(pufftype, 7);
@@ -1450,9 +1451,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RadiusThrust)
 
 	ACTION_PARAM_START(5);
 	ACTION_PARAM_INT(force, 0);
-	ACTION_PARAM_INT(distance, 1);
+	ACTION_PARAM_DOUBLE(distance, 1);	// [Doruk-Aksoy] uzdoom: fractional distances
 	ACTION_PARAM_INT(flags, 2);
-	ACTION_PARAM_INT(fullthrustdistance, 3);
+	ACTION_PARAM_DOUBLE(fullthrustdistance, 3);
 	ACTION_PARAM_NAME(species, 4);	// [Doruk-Aksoy] uzdoom: only that species is pushed
 
 	bool sourcenothrust = false;
@@ -1468,7 +1469,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RadiusThrust)
 	}
 
 	P_RadiusAttack (self, self->target, force, distance, self->DamageType, flags | RADF_NODAMAGE, fullthrustdistance, species);
-	P_CheckSplash(self, distance << FRACBITS);
+	P_CheckSplash(self, FLOAT2FIXED(distance));
 
 	if (sourcenothrust)
 	{
@@ -1543,7 +1544,7 @@ static_assert( CMF_BADPITCH == zx::ZX_CMF_BADPITCH, "CMF_BADPITCH mismatch" );
 // always using target. Passing AAPTR_TARGET reproduces the old behaviour exactly.
 //
 //==========================================================================
-static void ZX_SpawnProjectile( AActor *self, const PClass *ti, fixed_t SpawnHeight, int Spawnofs_XY,
+static void ZX_SpawnProjectile( AActor *self, const PClass *ti, fixed_t SpawnHeight, fixed_t Spawnofs_XY,
 								angle_t Angle, int flags, angle_t pitch, int ptr )
 {
 	int aimmode = flags & CMF_AIMMODE;
@@ -1568,8 +1569,8 @@ static void ZX_SpawnProjectile( AActor *self, const PClass *ti, fixed_t SpawnHei
 		if (ti) 
 		{
 			angle_t ang = (self->angle - ANGLE_90) >> ANGLETOFINESHIFT;
-			fixed_t x = Spawnofs_XY * finecosine[ang];
-			fixed_t y = Spawnofs_XY * finesine[ang];
+			fixed_t x = FixedMul(Spawnofs_XY, finecosine[ang]);	// [Doruk-Aksoy] uzdoom: a fractional offset
+			fixed_t y = FixedMul(Spawnofs_XY, finesine[ang]);
 			fixed_t z = SpawnHeight + self->GetBobOffset() - 32*FRACUNIT + (self->player? self->player->crouchoffset : 0);
 
 			switch (aimmode)
@@ -1722,7 +1723,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SpawnProjectile)
 	ACTION_PARAM_START(7);
 	ACTION_PARAM_CLASS(ti, 0);
 	ACTION_PARAM_FIXED(SpawnHeight, 1);
-	ACTION_PARAM_INT(Spawnofs_XY, 2);
+	ACTION_PARAM_FIXED(Spawnofs_XY, 2);
 	ACTION_PARAM_ANGLE(Angle, 3);
 	ACTION_PARAM_INT(flags, 4);
 	ACTION_PARAM_ANGLE(pitch, 5);
@@ -1745,7 +1746,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomMissile)
 	ACTION_PARAM_START(7);
 	ACTION_PARAM_CLASS(ti, 0);
 	ACTION_PARAM_FIXED(SpawnHeight, 1);
-	ACTION_PARAM_INT(Spawnofs_XY, 2);
+	ACTION_PARAM_FIXED(Spawnofs_XY, 2);
 	ACTION_PARAM_ANGLE(Angle, 3);
 	ACTION_PARAM_INT(flags, 4);
 	ACTION_PARAM_ANGLE(pitch, 5);
@@ -2337,7 +2338,7 @@ enum
 //
 //==========================================================================
 static void ZX_FireProjectile( AActor *self, const PClass *ti, const angle_t Angle, const INTBOOL UseAmmo,
-							   const int SpawnOfs_XY, const fixed_t SpawnHeight, const INTBOOL AimAtAngle,
+							   const fixed_t SpawnOfs_XY, const fixed_t SpawnHeight, const INTBOOL AimAtAngle,
 							   const fixed_t PitchAdjust, const INTBOOL NoAutoAim = false,
 							   const INTBOOL TransferTranslation = false,
 							   const bool CalledFromWeapon = true,
@@ -2367,8 +2368,8 @@ static void ZX_FireProjectile( AActor *self, const PClass *ti, const angle_t Ang
 	if (ti)
 	{
 		angle_t ang = (self->angle - ANGLE_90) >> ANGLETOFINESHIFT;
-		fixed_t x = SpawnOfs_XY * finecosine[ang];
-		fixed_t y = SpawnOfs_XY * finesine[ang];
+		fixed_t x = FixedMul(SpawnOfs_XY, finecosine[ang]);	// [Doruk-Aksoy] uzdoom: a fractional offset
+		fixed_t y = FixedMul(SpawnOfs_XY, finesine[ang]);
 		fixed_t z = SpawnHeight;
 		fixed_t shootangle = fixed_t::FromUnsignedBits(self->angle);
 
@@ -2399,7 +2400,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_FireCustomMissile)
 	ACTION_PARAM_CLASS(ti, 0);
 	ACTION_PARAM_ANGLE(Angle, 1);
 	ACTION_PARAM_BOOL(UseAmmo, 2);
-	ACTION_PARAM_INT(SpawnOfs_XY, 3);
+	ACTION_PARAM_FIXED(SpawnOfs_XY, 3);
 	ACTION_PARAM_FIXED(SpawnHeight, 4);
 	// [rc4l] uzdoom@e56e525d0: this parameter is an FPF_ flag word, not a bool. It was a bool
 	// originally, and reading it as one means a mod passing FPF_TRANSFERTRANSLATION (2) silently
@@ -2432,7 +2433,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_FireProjectile)
 	ACTION_PARAM_CLASS(ti, 0);
 	ACTION_PARAM_ANGLE(Angle, 1);
 	ACTION_PARAM_BOOL(UseAmmo, 2);
-	ACTION_PARAM_INT(SpawnOfs_XY, 3);
+	ACTION_PARAM_FIXED(SpawnOfs_XY, 3);
 	ACTION_PARAM_FIXED(SpawnHeight, 4);
 	ACTION_PARAM_INT(flags, 5);
 	ACTION_PARAM_ANGLE(pitch, 6);
@@ -7467,7 +7468,7 @@ enum T_Flags
 	TF_OVERRIDE =		0x00000400, // [Doruk-Aksoy] uzdoom@dc00d61f4d: ignore NOTELEPORT.
 	TF_SENSITIVEZ =		0x00000800, // [Doruk-Aksoy] uzdoom@452c82cbe2: fail if the actor would not fit at the spot's height.
 };
-static_assert(TF_USESPOTZ == zx::decorateuzdoom::kTfUseSpotZ && TF_OVERRIDE == zx::decorateuzdoom::kTfOverride && TF_SENSITIVEZ == zx::decorateuzdoom::kTfSensitiveZ, "A_Teleport's flags must match the compute unit's");
+static_assert(TF_USESPOTZ == zx::decorateuzdoom::kTfUseSpotZ && TF_OVERRIDE == zx::decorateuzdoom::kTfOverride && TF_SENSITIVEZ == zx::decorateuzdoom::kTfSensitiveZ && TF_NOJUMP == zx::decorateuzdoom::kTfNoJump, "A_Teleport's flags must match the compute unit's");
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Teleport)
 {
@@ -7518,14 +7519,6 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Teleport)
 		}
 
 		if (pr_teleport() >= chance[chanceindex]) return;
-	}
-
-	if (TeleportState == NULL)
-	{
-		// Default to Teleport.
-		TeleportState = self->FindState("Teleport");
-		// If still nothing, then return.
-		if (!TeleportState) return;
 	}
 
 	DSpotState *state = DSpotState::GetSpotState();
@@ -7648,18 +7641,24 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Teleport)
 		if (!(Flags & TF_KEEPVELOCITY))
 			ref->velx = ref->vely = ref->velz = 0;
 
+		// [Doruk-Aksoy] uzdoom@86b0065c0b: with no state given the caller's Teleport state is looked up after the move, and a caller without one still moves.
+		if (TeleportState == NULL)
+			TeleportState = self->FindState("Teleport");
+		const bool jumps = zx::decorateuzdoom::ComputeTeleportJumps(Flags, TeleportState != NULL);
+
 		// [rc4l] the state jump below carries the caller's own update to clients, so when the actor
 		// that actually moved is a different one it would otherwise get no update at all until the
 		// server's next routine position broadcast -- long enough to be visible. Tell clients where
 		// it went.
-		if ( ( ref != self ) && ( NETWORK_GetState( ) == NETSTATE_SERVER ) )
+		// [Doruk-Aksoy] The same goes for the caller itself when it moves without a jump.
+		if ( zx::decorateuzdoom::ComputeTeleportSendsMove( ref == self, jumps ) && ( NETWORK_GetState( ) == NETSTATE_SERVER ) )
 			SERVERCOMMANDS_MoveThingExact( ref, CM_X|CM_Y|CM_Z|CM_ANGLE|CM_VELX|CM_VELY|CM_VELZ );
 
 		// [rc4l] uzdoom@2a53ebb6b: the jump is last, and TF_NOJUMP skips it -- taking it earlier
 		// meant the z/angle/velocity work above never ran.
 		// [rc4l] uzdoom@1799ae91c: the jump only ever belongs to the calling actor, never to a
 		// pointer-selected one.
-		if (!(Flags & TF_NOJUMP))
+		if (jumps)
 			ACTION_JUMP(TeleportState, CLIENTUPDATE_FRAME);	// [BB] This may involve randomness.
 	}
 }
@@ -8293,12 +8292,13 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetDamageType)
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_DropItem)
 {
-	ACTION_PARAM_START(3);
+	ACTION_PARAM_START(4);
 	ACTION_PARAM_CLASS(spawntype, 0);
 	ACTION_PARAM_INT(amount, 1);
 	ACTION_PARAM_INT(chance, 2);
+	ACTION_PARAM_BOOL(nomodifydrop, 3);	// [Doruk-Aksoy] uzdoom: the item keeps its own amount
 
-	P_DropItem(self, spawntype, amount, chance);
+	P_DropItem(self, spawntype, amount, chance, nomodifydrop);
 }
 
 //==========================================================================
