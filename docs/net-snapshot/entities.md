@@ -229,6 +229,9 @@ The table and the stream:
 - `TouchedIds`: the ids the latest `ApplyDelta` applied a record or a branch event to, each once,
   which the mirrors' fold walks once per packet; an event's move left out of it was drawn at the old
   place on every frame until a record came (B.51).
+- `TakePassTouched`, `SnapPassTouched`: the ids touched since the last take, each once however many
+  payloads touched it, counted by kind: a record on a present ghost, a branch event, an enter, a
+  leave (a remake is both a leave and an enter). `GhostFrame` takes it each full run.
 - `GhostFlagWords`: an id's flag words as the newest FLAGS taken left them, one entry an id beside
   the state, which a mirror applies at level 3; an enter not carrying FLAGS zeroes it.
 - `BumpGhostInput`, `GhostInputStamp`: the ghost-input stamp, which each writer of what

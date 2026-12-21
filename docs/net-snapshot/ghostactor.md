@@ -181,10 +181,11 @@ rather than the previous frame's:
    mirror's size (`ComputeLineFlagsBlock`, `ComputeOpeningBlocks`); `ghost_WallStop` walks the lines
    once a record and `ghost_LineBlocks` reads their flags, the opening and the railing hack. For a
    projectile `ghost_ThingScan` walks the box's actors once a tic, and `ghost_StopperAgain` meets
-   the one it stopped at again each frame: `ghost_ThingStops` reads their flags and its own into
-   `ComputeThingStops`, with its shooter's allies (`ghost_Allies`, `ComputeAlliesPass`), sticky's
-   one body (`SetOneBody`) and an override (`ComputeOverridesMissileHit`), and `ghost_ThingStop`
-   their hit shapes into `ComputeThingContact`; `ghost_PlaneStop` steps the arc a tic at a time,
+   the one it stopped at again each frame: `ghost_ThingStop` reads their hit shapes into
+   `ComputeThingContact` and, only for one the path meets nearer than the best so far,
+   `ghost_ThingStops` their flags and its own into `ComputeThingStops`, with its shooter's allies
+   (`ghost_Allies`, `ComputeAlliesPass`), sticky's one body (`SetOneBody`) and an override
+   (`ComputeOverridesMissileHit`); `ghost_PlaneStop` steps the arc a tic at a time,
    the box's planes at each step's end read by `ghost_BoxPlanes`, into `ComputePlaneStop`;
    `ComputeNearerStop` takes the nearer stop. `boxplane_compute` counts the steps
    (`ComputePlaneSteps`), the plane a clamp holds a pose to (`ComputeClampPlane`) and the reads'
@@ -618,7 +619,8 @@ In a diagnostics build with `fua_telemetry` on, each of `GhostFrame`'s passes is
 `ghost/sounds` and `ghost/report`. A zone per mirror would cost as much as the loop's lighter
 parts, so the loop times one mirror in 16, rotating with the run, through its parts, and adds each
 part's time 16 times over:
-- `ghost/seg_sample`: the earlier far skip, the sample and the excluded-player test;
+- `ghost/seg_farcheck`: the earlier far skip's check;
+- `ghost/seg_sample`: the sample and the excluded-player test;
 - `ghost/seg_create`: a class change and a new mirror;
 - `ghost/seg_preskip`: the target, solidity and carried flags, up to the tier and the far skip,
   where a far mirror off its phase stops being timed;
@@ -644,6 +646,11 @@ Counts sit beside them: `ghost/far_skips` (`ghost/early_far_skips` of them befor
 `ghost/ring_mirrors` (mirrors with an animation ring), `ghost/relinks` (mirrors moved and linked
 again), `ghost/wall_traced` (mirrors the wall clamp traced), `ghost/wall_sweeps` and
 `ghost/wall_reuses` (records whose stops were swept in full or reused),
+`ghost/wall_things_seen` and `ghost/wall_things_met` (the actors a projectile's scans found in
+their boxes, and those of them its path meets, which alone have their flags read),
+`ghost/touched_ids` (the distinct ids touched since the last full run, `TakePassTouched`),
+`ghost/touched_records`, `ghost/touched_events`, `ghost/touched_enters` and
+`ghost/touched_leaves` (those of them each kind touched),
 and, since the last run, `ghost/shown_lookups` (`g_shown`'s) and `ghost/walk_steps` (the states
 animation advances entered). `fua_capture` writes each counter a frame.
 

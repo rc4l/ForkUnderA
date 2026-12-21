@@ -462,6 +462,17 @@ namespace zx { namespace netsnapshot {
 // once per packet; NULL before the first one, and the count is this packet's alone.
 const unsigned int* TouchedIds(unsigned int& count);
 
+// [Kaori-Chani] How many distinct ids were touched since the set was last taken, and how many of
+// them by each kind, an id touched two ways counting in both.
+struct SnapPassTouched
+{
+	unsigned int	ids, records, events, enters, leaves;
+};
+
+// [Kaori-Chani] Takes the set of ids touched since the last take, counted into `out`, and starts
+// the next.
+void TakePassTouched(SnapPassTouched& out);
+
 // [Kaori-Chani] An id's flag words as the newest FLAGS left them, which a mirror applies, NULL
 // before the first delta.
 const SnapFlagWords* GhostFlagWords(unsigned int id);

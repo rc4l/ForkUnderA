@@ -641,6 +641,8 @@ struct GhostWallTrace
 };
 static GhostWallTrace * g_wallTrace = NULL;
 static unsigned int g_wallTraces = 0, g_wallClamped = 0, g_ceilClamped = 0;
+// [Kaori-Chani] The actors this run's scans found in their boxes, and those their paths met.
+static unsigned int g_thingsSeen = 0, g_thingsMet = 0;
 // [Kaori-Chani] The window's traced mirrors, full sweeps and the records that reused stops instead.
 static unsigned int g_wallTraced = 0, g_wallSweeps = 0, g_wallReuses = 0;
 // [Kaori-Chani] The tics a clean sweep's stops may be reused for, the sweep looking one further.
@@ -3817,12 +3819,12 @@ static bool ghost_ThingStops(const AActor * pMirror, unsigned int selfId, const 
 }
 
 // [Kaori-Chani] A projectile mirror's path against an actor its trace returns: `best` moves to
-// where the path enters one the server's missile would stop at.
-static void ghost_ThingStop(const SnapWallPath & path, const AActor * pMirror, unsigned int selfId,
+// where the path enters one the server's missile would stop at; true where the path meets it.
+static bool ghost_ThingStop(const SnapWallPath & path, const AActor * pMirror, unsigned int selfId,
 	const AActor * th, const SnapGhostPose & pose, double & best)
 {
-	if ((th == NULL) || (ghost_ThingStops(pMirror, selfId, th) == false))
-		return;
+	if (th == NULL)
+		return false;
 	const double F = 65536.0;
 	// [Kaori-Chani] A widened attack box needs a sight check the client can't make, so the body's.
 	const fixed_t hitRadius = th->AttackHitboxEnlarged() ? th->radius : th->GetAttackRadius();
@@ -3835,10 +3837,14 @@ static void ghost_ThingStop(const SnapWallPath & path, const AActor * pMirror, u
 		th->height.Raw(), false);
 	const double clip = (double)((clipOn < clipOff) ? clipOn : clipOff);
 	SnapWallContact c;
+	// [Kaori-Chani] The shape before the flags, which cost far more and pass or fail it alike.
 	if (ComputeThingContact(path, (double)th->x / F, (double)th->y / F, (double)hitRadius / F,
 		th->GetAttackSides(), (double)th->z - (double)pMirror->height, (double)th->z + clip, best,
-		(double)pose.oz, (double)pose.vz, pose.exAccelZ, c))
+		(double)pose.oz, (double)pose.vz, pose.exAccelZ, c) == false)
+		return false;
+	if (ghost_ThingStops(pMirror, selfId, th))
 		best = c.s;
+	return true;
 }
 
 // [Kaori-Chani] What the walks below share: the mirror's path, its body, and whether it is a
@@ -4127,7 +4133,9 @@ static float ghost_ThingScan(const AActor * pActor, const SnapGhostPose & pose,
 		while ((th = it.Next()) != NULL)
 		{
 			const double was = best;
-			ghost_ThingStop(path, pActor, selfId, th, pose, best);
+			++g_thingsSeen;
+			if (ghost_ThingStop(path, pActor, selfId, th, pose, best))
+				++g_thingsMet;
 			if (best != was)
 				ghost_StopperId(th, stopId, bStopMirror);
 		}
@@ -6139,9 +6147,9 @@ static const unsigned int GHOST_SEG_SAMPLE = 16;
 // (kSegTier to kSegRelink) summed into ghost/seg_place and the wall's four into seg_place_wall.
 enum GhostSeg
 {
-	kSegSample, kSegCreate, kSegPreSkip, kSegTier, kSegWallKeep, kSegWallSweep, kSegWallThings,
-	kSegWall, kSegSmooth, kSegPlanes, kSegSlide, kSegRelink, kSegLooks, kSegAnim, kSegShow,
-	kSegCount
+	kSegFarCheck, kSegSample, kSegCreate, kSegPreSkip, kSegTier, kSegWallKeep, kSegWallSweep,
+	kSegWallThings, kSegWall, kSegSmooth, kSegPlanes, kSegSlide, kSegRelink, kSegLooks, kSegAnim,
+	kSegShow, kSegCount
 };
 
 // [Kaori-Chani] A run's sampled part times and marks, a mark adding the time since the last to its
@@ -6209,6 +6217,7 @@ static void ghost_SpanEnd(zx::telemetry::Counter counter, int64_t start)
 static void ghost_SegFlush(const GhostSegClock & segs)
 {
 	static const zx::telemetry::Counter s_seg[kSegCount] = {
+		ghost_TimeCounter("ghost/seg_farcheck"),
 		ghost_TimeCounter("ghost/seg_sample"), ghost_TimeCounter("ghost/seg_create"),
 		ghost_TimeCounter("ghost/seg_preskip"), ghost_TimeCounter("ghost/seg_place_tier"),
 		ghost_TimeCounter("ghost/seg_place_wall_keep"),
@@ -6540,9 +6549,10 @@ void zx::netsnapshot::GhostFrame()
 			++nFar;
 			++nFarSkip;
 			++nEarlyFar;
-			segs.Mark(kSegSample);
+			segs.Mark(kSegFarCheck);
 			continue;
 		}
+		segs.Mark(kSegFarCheck);
 
 		SnapGhostPose pose;
 		if (SampleGhost(id, tickEndMS, pose) == false)
@@ -7469,6 +7479,18 @@ void zx::netsnapshot::GhostFrame()
 	ZX_COUNT("ghost/wall_traced", "mirrors", nWallTraced);
 	ZX_COUNT("ghost/wall_sweeps", "mirrors", nWallSweep);
 	ZX_COUNT("ghost/wall_reuses", "mirrors", nWallReuse);
+	ZX_COUNT("ghost/wall_things_seen", "actors", g_thingsSeen);
+	ZX_COUNT("ghost/wall_things_met", "actors", g_thingsMet);
+	g_thingsSeen = 0;
+	g_thingsMet = 0;
+	// [Kaori-Chani] The ids touched since the last run, which a packet's pass would visit, by kind.
+	SnapPassTouched touched;
+	TakePassTouched(touched);
+	ZX_COUNT("ghost/touched_ids", "ids", touched.ids);
+	ZX_COUNT("ghost/touched_records", "ids", touched.records);
+	ZX_COUNT("ghost/touched_events", "ids", touched.events);
+	ZX_COUNT("ghost/touched_enters", "ids", touched.enters);
+	ZX_COUNT("ghost/touched_leaves", "ids", touched.leaves);
 	g_wallTraced += nWallTraced;
 	g_wallSweeps += nWallSweep;
 	g_wallReuses += nWallReuse;
