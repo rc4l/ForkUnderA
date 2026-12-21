@@ -229,7 +229,7 @@ const BOB_CYCLE_TICS = 20;
 // [MGOOOOOO] Positions come at a thousandth, so one rounding each side.
 export const TOLERANCE = 0.0025;
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const { sleep } = cap;
 
 async function readRow(c) {
   const w = await c.rpc("world.actors", { players: true, all: true });

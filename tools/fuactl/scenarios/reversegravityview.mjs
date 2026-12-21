@@ -77,7 +77,7 @@ export function buildViewPk3() {
 const near = (a, b, tol) => Math.abs(a - b) <= tol;
 // [MGOOOOOO] Two angles in degrees the same way round.
 const angleNear = (a, b) => near((((a - b) % 360) + 540) % 360, 180, TOLERANCE);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const { sleep } = cap;
 const exec = (c, text) => cap.exec(c, text, { quietMs: 300 });
 // [MGOOOOOO] How long a turned-over view takes to settle, with a margin over the ten tics it eases in.
 const ROLL_SETTLE_MS = 600;

@@ -220,7 +220,7 @@ export function judgeShots(up, rev) {
 }
 
 const exec = (c, text) => cap.exec(c, text, { quietMs: 300 });
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const { sleep } = cap;
 // [MGOOOOOO] How long a flipped player has to rise to its ceiling and settle, and how many tics a paused give may take to reach the game.
 const SETTLE_TICS = 70;
 const MAX_FIRE_TICS = 4;
