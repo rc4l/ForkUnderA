@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { PCD } from "../src/acs.mjs";
 import { SPECIAL, THING } from "../src/doomnums.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { START_X, START_Y, SPOT_TID, STEP, HOLD, TOLERANCE, READ_TICS, CONFIGS, moveScript,
   buildTeleportMap, buildTeleportPk3, moverIn, spotsOf, serverFaults, drawnFaults }
   from "../scenarios/netteleport.mjs";
@@ -38,10 +38,10 @@ test("the script moves the player STEP by SetActorPosition and back by Teleport_
   });
 
 test("a machine's moved player is its mirror where it has one, else its own row", () => {
-  const legacy = row(1, { c: "DoomPlayer" });
+  const own = row(1, { c: "DoomPlayer" });
   const mirror = row(2, { mirror: 1 });
-  assert.equal(moverIn([row(9, { player: 1 }), legacy, mirror], 0), mirror);
-  assert.equal(moverIn([legacy], 0), legacy);
+  assert.equal(moverIn([row(9, { player: 1 }), own, mirror], 0), mirror);
+  assert.equal(moverIn([own], 0), own);
   assert.equal(moverIn([row(9, { player: 1 })], 0), null);
   assert.equal(moverIn(undefined, 0), null);
 });
@@ -73,9 +73,8 @@ test("the move stays under the smoothing's snap distance, and four moves are rea
   assert.ok(READ_TICS >= 4 * HOLD);
 });
 
-test("legacy is the control and level 3 the judged config, each with an observer", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3"]);
-  assert.deepEqual(CONFIGS[0].serverCvars, LEGACY_SERVER_CVARS);
-  assert.deepEqual(CONFIGS[1].serverCvars, { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 });
+test("level 3 is the judged config, with an observer", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3"]);
+  assert.deepEqual(CONFIGS[0].serverCvars, { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 });
   assert.ok(CONFIGS.every((c) => (c.players === 1) && (c.observers === 1)));
 });

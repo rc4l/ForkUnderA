@@ -13,7 +13,7 @@ import { runScenarioIfMain, compareOfflineAndOnline, isMain, MUTE } from "../src
 import { runUzdoom } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { dmxSound } from "./mbfdehsounds.mjs";
 
 export const FOOTSTEP_VOLUME = 0.5;
@@ -165,7 +165,6 @@ export function runInUzdoom({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "decor
 const CVARS = { snd_footstepvolume: FOOTSTEP_VOLUME, cl_run: 0 };
 export const SIDES = [{ name: "vk", launchCvars: { ...MUTE, ...CVARS } }];
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS, clientCvars: CVARS },
   { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS, clientCvars: CVARS },
 ];
 

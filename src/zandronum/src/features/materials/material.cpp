@@ -51,10 +51,12 @@
 #include "features/hwshaders/computation/hwshader_compute.h"   // [rc4l] kFirstUserShader
 #include "features/truecolorfont/computation/truecolorfont_compute.h"
 #include "features/materials/computation/texturepixels_compute.h"   // [Doruk-Aksoy] fua_partialtranslations
+#include "features/sprite-offsets/computation/sprofs_compute.h"   // [Doruk-Aksoy] SPROFS offsets under r_spriteadjust
 #include "gi.h"
 #include "v_palette.h"   // [Doruk-Aksoy] GPalette, the loaded palette a translation is built on
 
 EXTERN_CVAR(Bool, r_texture_usehires)
+EXTERN_CVAR(Int, r_spriteadjust)
 
 using zx::hwshaders::kFirstUserShader;
 
@@ -339,17 +341,35 @@ FMaterial::FMaterial(FTexture * tx, bool expanded)
 	if (basetex != tx) mBaseLayer = ValidateSysTexture(basetex, expanded);
 
 	// [rc4l] A sprite's frame and trim are worked out from its unframed picture.
-	int trim[4] = { 0, 0, 0, 0 };
-	const bool trimmed = expanded && TrimBorders(trim);
-	const zx::materials::MaterialSource src = { tx->GetWidth(), tx->GetHeight(), tx->LeftOffset, tx->TopOffset,
-		tx->GetScaledWidth(), tx->GetScaledHeight(), FIXED2FLOAT(tx->xScale), FIXED2FLOAT(tx->yScale) };
-	mLayout = zx::materials::ComputeMaterialLayout(src, expanded, trimmed, trim);
+	mTrim[0] = mTrim[1] = mTrim[2] = mTrim[3] = 0;
+	mTrimmed = expanded && TrimBorders(mTrim);
+	mExpanded = expanded;
+	Relayout();
 
 	mTextureLayers.ShrinkToFit();
 	mMaterials.Push(this);
 	tx->gl_info.Material[expanded] = this;
 	if (tx->bHasCanvas) tx->gl_info.mIsTransparent = 0;
-	mExpanded = expanded;
+}
+
+void FMaterial::Relayout()
+{
+	using zx::spriteoffsets::ComputeSpriteOffset;
+	const zx::materials::MaterialSource src = { tex->GetWidth(), tex->GetHeight(), tex->LeftOffset, tex->TopOffset,
+		tex->GetScaledWidth(), tex->GetScaledHeight(), FIXED2FLOAT(tex->xScale), FIXED2FLOAT(tex->yScale),
+		ComputeSpriteOffset(tex->LeftOffset, tex->SpriteLeftOffset, tex->bSpriteOffsets, r_spriteadjust),
+		ComputeSpriteOffset(tex->TopOffset, tex->SpriteTopOffset, tex->bSpriteOffsets, r_spriteadjust) };
+	mLayout = zx::materials::ComputeMaterialLayout(src, mExpanded, mTrimmed, mTrim);
+}
+
+void FMaterial::RelayoutAll()
+{
+	for (unsigned i = 0; i < mMaterials.Size(); i++)
+	{
+		mMaterials[i]->Relayout();
+	}
+	// [Doruk-Aksoy] The flush drops the sprite frames published from the old layouts.
+	FlushAll();
 }
 
 //===========================================================================

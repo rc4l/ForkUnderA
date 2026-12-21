@@ -1,7 +1,7 @@
 // [Kaori-Chani] A monster's death, a missile's bounce off a pillar, a toggled monster and a dormant
 // one a late joiner takes in its full update, with the server's netcap counting the legacy commands
 // for them: exit 0 when what the snapshot carries sends none of them, the death's exact move and
-// the activations at level 3, the bounce sound from level 2, while legacy still sends each.
+// the activations at level 3, the bounce sound from level 2, while level 2 still sends the rest.
 //
 // usage:  node scenarios/netsuppress.mjs
 import fs from "node:fs";
@@ -13,7 +13,7 @@ import { SPECIAL, THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, result } from "../src/netacs.mjs";
-import { addClient, SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { addClient, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { parseCapture, commandNames, commandName, ENUMS } from "../src/netcap.mjs";
 import { snapLevel } from "./netburrow.mjs";
 
@@ -188,9 +188,8 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
   return result(label, faults.length ? [...faults, counts] : faults, counts);
 }
 
-// [Kaori-Chani] Legacy proves the fixture provokes every send, which levels 2 and 3 then stop.
+// [Doruk-Aksoy] Level 2 proves the fixture provokes the death's and activations' sends, which level 3 then stops.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },

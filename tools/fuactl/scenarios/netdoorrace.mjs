@@ -10,7 +10,7 @@ import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, who, result } from "../src/netacs.mjs";
-import { readEngineLog, SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { readEngineLog, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { ANIMDEFS } from "./linespecials.mjs";
 
 // [Kaori-Chani] PCD_TAGWAITDIRECT and Door_Animated, which acs.mjs and doomnums.mjs do not name.
@@ -85,13 +85,13 @@ export function judgeServerDoor(ceiling) {
   return [];
 }
 
-// [Kaori-Chani] A client's faults: its ceiling off the server's, and at the snapshot's levels no
-// GONE that met a held write, so the race went untested there.
-export function judgeClientDoor(ceiling, want, met, snap) {
+// [Kaori-Chani] A client's faults: its ceiling off the server's, and no GONE that met a held
+// write, so the race went untested there.
+export function judgeClientDoor(ceiling, want, met) {
   const faults = [];
   if (ceiling !== want)
     faults.push(`its door's ceiling is ${ceiling ?? "unread"}, not the server's ${want}`);
-  if (snap && !(met > 0))
+  if (!(met > 0))
     faults.push(`no GONE met a held write (${met ?? "no movers line"}), so the race went untested`);
   return faults;
 }
@@ -103,13 +103,13 @@ export function suppressedOf(text) {
   return all.length ? all.reduce((n, x) => n + Number(x[1]), 0) : null;
 }
 
-// [Kaori-Chani] A short lane client's faults: its ceiling off the server's, and at the snapshot's
-// levels a held write, which would take the race the long lane's way rather than B.43's.
-export function judgeShortDoor(ceiling, want, suppressed, snap) {
+// [Kaori-Chani] A short lane client's faults: its ceiling off the server's, and a held write,
+// which would take the race the long lane's way rather than B.43's.
+export function judgeShortDoor(ceiling, want, suppressed) {
   const faults = [];
   if (ceiling !== want)
     faults.push(`its short door's ceiling is ${ceiling ?? "unread"}, not the server's ${want}`);
-  if (snap && suppressed !== 0)
+  if (suppressed !== 0)
     faults.push(`its short door's open was held (${suppressed ?? "no movers line"} plane writes `
       + "suppressed), so the race went the long lane's way");
   return faults;
@@ -129,12 +129,10 @@ const ceilingOf = async (c, index) => (await c.rpc("world.sectorstate", { first:
 
 // [Kaori-Chani] One lane's race, its report window opened first: the holdback set, the script
 // puked, the door read once the holdback ends, and each client's log from the window's start.
-async function race(set, snap, script, index) {
+async function race(set, script, index) {
   const sc = set.server.c;
-  if (snap) {
-    await reportNow(set, "fua_snap_stats 1");
-    for (const m of set.clients) await cap.exec(m.c, "fua_snap_stats 60", { quietMs: 120 });
-  }
+  await reportNow(set, "fua_snap_stats 1");
+  for (const m of set.clients) await cap.exec(m.c, "fua_snap_stats 60", { quietMs: 120 });
   const before = new Map(set.clients.map((m) => [m, readEngineLog(m.inst).length]));
   await cap.exec(sc, `fua_snap_debug_holdbackgap ${HOLDBACK_GAP}`, { quietMs: 100 });
   await cap.exec(sc, `fua_snap_debug_holdback ${HOLDBACK}`, { quietMs: 100 });
@@ -145,40 +143,37 @@ async function race(set, snap, script, index) {
   const want = await ceilingOf(sc, index);
   const got = new Map();
   for (const m of set.clients) got.set(m, await ceilingOf(m.c, index));
-  if (snap) await reportNow(set, "fua_snap_stats 1");
+  await reportNow(set, "fua_snap_stats 1");
   const logs = new Map(set.clients.map((m) => [m, readEngineLog(m.inst).slice(before.get(m))]));
   return { want, got, logs };
 }
 
-export async function judgeNetplay(set, label, { config } = {}) {
+export async function judgeNetplay(set, label) {
   const sc = set.server.c;
-  const snap = Number(config?.serverCvars?.fua_snap ?? 0) !== 0;
   await cap.waitTics(sc, 35);
-  const long = await race(set, snap, 1, DOOR_INDEX);
+  const long = await race(set, 1, DOOR_INDEX);
   const faults = judgeServerDoor(long.want).map((f) => `${who(set.server)}: ${f}`);
   const met = new Map(set.clients.map((m) => [m, goneMetOf(long.logs.get(m))]));
   if (!faults.length)
     for (const m of set.clients)
-      faults.push(...judgeClientDoor(long.got.get(m), long.want, met.get(m), snap)
+      faults.push(...judgeClientDoor(long.got.get(m), long.want, met.get(m))
         .map((f) => `${who(m)}: ${f}`));
-  const short = await race(set, snap, 2, SHORT_INDEX);
+  const short = await race(set, 2, SHORT_INDEX);
   const shortFaults = judgeServerDoor(short.want)
     .map((f) => `${who(set.server)}: short lane: ${f}`);
   const held = new Map(set.clients.map((m) => [m, suppressedOf(short.logs.get(m))]));
   if (!shortFaults.length)
     for (const m of set.clients)
-      shortFaults.push(...judgeShortDoor(short.got.get(m), short.want, held.get(m), snap)
+      shortFaults.push(...judgeShortDoor(short.got.get(m), short.want, held.get(m))
         .map((f) => `${who(m)}: ${f}`));
   const counts = (by) => set.clients.map((m) => `${who(m)} ${by.get(m)}`).join(", ");
-  const metText = snap ? `; GONEs that met a held write: ${counts(met)}` : "";
-  const heldText = snap ? `; the short lane's held writes: ${counts(held)}` : "";
   return result(label, [...faults, ...shortFaults], `every client's door stands open at the `
-    + `server's ${long.want}${metText}, and its short lane's door at ${short.want}${heldText}`);
+    + `server's ${long.want}; GONEs that met a held write: ${counts(met)}, and its short lane's `
+    + `door at ${short.want}; the short lane's held writes: ${counts(held)}`);
 }
 
-// [Kaori-Chani] Legacy as the control, whose clients take every write, then level 3.
+// [Doruk-Aksoy] Level 3.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];

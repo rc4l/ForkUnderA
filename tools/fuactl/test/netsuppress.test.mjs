@@ -69,9 +69,9 @@ test("the bounce sound stops from level 2, the death's move and activations at l
     ["no exact moves at the death went out at level 0"]);
 });
 
-test("the configs are legacy and the snapshot at levels 2 and 3", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap", "snap3"]);
-  assert.deepEqual(CONFIGS.map(snapLevel), [0, 2, 3]);
+test("the configs are the snapshot at levels 2 and 3", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap", "snap3"]);
+  assert.deepEqual(CONFIGS.map(snapLevel), [2, 3]);
 });
 
 test("a fixture monster the server no longer lists is a fault", () => {

@@ -107,6 +107,11 @@ class FMaterial
 	int mShaderIndex;
 	zx::materials::MaterialLayout mLayout;
 	bool mExpanded;
+	// [Doruk-Aksoy] The sprite's opaque bounds found when it was made, kept so Relayout needs no pixels.
+	int mTrim[4];
+	bool mTrimmed;
+
+	void Relayout();
 
 	static FTexturePixels * ValidateSysTexture(FTexture * tex, bool expand);
 	bool TrimBorders(int *rect);
@@ -236,6 +241,8 @@ public:
 	bool GetTransparent() const;
 
 	static void FlushAll();
+	// [Doruk-Aksoy] Every material placed again from its texture's offsets, for r_spriteadjust changing which a sprite draws by.
+	static void RelayoutAll();
 	static FMaterial *ValidateTexture(FTexture * tex, bool expand);
 	// [rc4l] The texture's material if it is made, without making it; the texture must be one that has a material.
 	static FMaterial *Existing(FTexture *tex, bool expand);

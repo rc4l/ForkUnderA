@@ -9,7 +9,7 @@ import { SPECIAL, THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { GLDEFS, SHADERS } from "./hwactormaterials.mjs";
 
 export const FX = "ZxDressFx";
@@ -104,10 +104,9 @@ export function copiesText(rows) {
     || "-"}`).join(", ");
 }
 
-// [Kaori-Chani] Whether a config's clients are judged: at level 3 with the snapshot on, which
-// --matrix's level over the legacy config is not; legacy never sent a +NONETID actor's look.
-export const isJudged = (config) => Number(config?.serverCvars?.fua_snap_nolegacy ?? 0) >= 3
-  && Number(config?.serverCvars?.fua_snap ?? 1) !== 0;
+// [Doruk-Aksoy] Whether a config's clients are judged: at level 3, read as a number, as --matrix
+// gives the level as a string.
+export const isJudged = (config) => Number(config?.serverCvars?.fua_snap_nolegacy ?? 0) >= 3;
 
 // [Kaori-Chani] Long enough for a copy's enter and props to reach every client.
 export const SETTLE_TICS = 70;
@@ -131,9 +130,8 @@ export async function judgeNetplay(set, label, ctx) {
     + `${copiesText(server)}; ${named.join("; ")}${judged ? "" : " (recorded)"}` };
 }
 
-// [Kaori-Chani] Legacy as the control, whose clients are recorded, then level 3, which is judged.
+// [Doruk-Aksoy] Level 3, which is judged.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];

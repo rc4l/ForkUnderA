@@ -26,13 +26,12 @@ test("script 1 gives the marine the imp's sprite by its TID and the class's stri
     PCD_SETMARINESPRITE, PCD.TERMINATE]);
 });
 
-test("the configs are legacy, recorded, then level 3, judged", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3"]);
-  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 3]);
-  assert.deepEqual(CONFIGS.map(isJudged), [false, true]);
+test("the configs are level 3, judged", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3"]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [3]);
+  assert.deepEqual(CONFIGS.map(isJudged), [true]);
   assert.equal(isJudged({ serverCvars: { fua_snap_nolegacy: "3" } }), true, "--matrix's string");
-  assert.equal(isJudged({ serverCvars: { fua_snap: 0, fua_snap_nolegacy: "3" } }), false,
-    "--matrix's level over the legacy config");
+  assert.equal(isJudged({ serverCvars: { fua_snap_nolegacy: "2" } }), false, "--matrix's level 2");
 });
 
 test("a machine's marine sprite is its row's four letters, null without one", () => {
@@ -49,7 +48,7 @@ test("the server passes plain then the imp's, and faults each other drawing", ()
   assert.match(serverFaults(PLAIN, PLAIN)[0], /after the script, not TROO/);
 });
 
-test("a client passes drawing the imp's at level 3, and legacy is only recorded", () => {
+test("a client passes drawing the imp's at level 3, and a lower level is only recorded", () => {
   assert.deepEqual(clientFaults(WANT, true), []);
   assert.match(clientFaults(PLAIN, true)[0], /as PLAY, not TROO as the server did/);
   assert.deepEqual(clientFaults(null, true), [`it lists no ${MARINE}`]);

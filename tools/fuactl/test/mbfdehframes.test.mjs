@@ -53,19 +53,19 @@ test("judgeLaunch passes the thing, the flash and the reload, and names a failur
   assert.match((await judgeLaunch("c", null, "MAP01 vk", {}, fake({ sprite: "TNT1A" }))).line, /after the reload/);
 });
 
-test("judgeNetplay judges the server's thing, the player's flash and every client's Death frame", async () => {
+test("judgeNetplay judges the server's thing, the player's flash and every client's pool Death frame", async () => {
   const set = { server: { c: "s", role: "server" }, clients: [{ c: "p", role: "player", player: 0 }] };
-  assert.equal((await judgeNetplay(set, "MAP01 legacy", fake())).failed, 0);
-  assert.equal((await judgeNetplay(set, "MAP01 legacy", fake({ dead: THING_SPRITE }))).failed, 1);
-  assert.equal((await judgeNetplay({ ...set, clients: [] }, "MAP01 legacy", fake({ sprite: "TNT1A" }))).failed, 1);
+  assert.equal((await judgeNetplay(set, "MAP01 snap", fake())).failed, 0);
+  assert.equal((await judgeNetplay(set, "MAP01 snap", fake({ dead: THING_SPRITE }))).failed, 1);
+  assert.equal((await judgeNetplay({ ...set, clients: [] }, "MAP01 snap", fake({ sprite: "TNT1A" }))).failed, 1);
   // [Doruk-Aksoy] With snapshots frame 20001 is held on the server alone, and pool frame 1201 on every client.
   const base = fake();
-  const snap = { ...base, config: { name: "snap" }, rows: async (c, o) => (c === "p" ? [{ c: THING_CLASS, sprite: THING_SPRITE }, { c: POOL_CLASS, sprite: POOL_DEATH_SPRITE }] : base.rows(c, o)) };
+  const snap = { ...base, rows: async (c, o) => (c === "p" ? [{ c: THING_CLASS, sprite: THING_SPRITE }, { c: POOL_CLASS, sprite: POOL_DEATH_SPRITE }] : base.rows(c, o)) };
   const r = await judgeNetplay(set, "MAP01 snap", snap);
   assert.equal(r.failed, 0);
   assert.match(r.line, /every client pool frame 1201/);
   // [Doruk-Aksoy] Legacy of Rust's fault: a client's mirror holding the pool thing's standing frame after it died.
-  const held = { ...base, config: { name: "snap" }, rows: async (c, o) => (c === "p" ? [{ c: THING_CLASS, sprite: THING_SPRITE }, { c: POOL_CLASS, sprite: POOL_SPRITE, mirror: 1 }] : base.rows(c, o)) };
+  const held = { ...base, rows: async (c, o) => (c === "p" ? [{ c: THING_CLASS, sprite: THING_SPRITE }, { c: POOL_CLASS, sprite: POOL_SPRITE, mirror: 1 }] : base.rows(c, o)) };
   assert.match((await judgeNetplay(set, "MAP01 snap", held)).line, /the mirror of Deh_Actor_157 draws BAL2A, not BAL2B/);
-  assert.equal((await judgeNetplay(set, "MAP01 legacy", fake({ poolDead: POOL_SPRITE }))).failed, 1);
+  assert.equal((await judgeNetplay(set, "MAP01 snap", fake({ poolDead: POOL_SPRITE }))).failed, 1);
 });

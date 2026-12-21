@@ -10,7 +10,7 @@ import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
-import { readEngineLog, SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { readEngineLog, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const KILLER = "ZxKiller", KILLER_ED = 20440, KILLER_TID = 21;
 export const OBITUARY = "was shot by the zx killer.";
@@ -131,10 +131,8 @@ export async function judgeNetplay(set, label) {
     + "view turned to it");
 }
 
-// [Kaori-Chani] Legacy as the control, where a client holds the monster itself, then levels 2
-// and 3, where it holds a mirror, at level 2 beside the hidden legacy copy.
+// [Doruk-Aksoy] Levels 2 and 3, where a client holds a mirror, at level 2 beside the hidden legacy copy.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },

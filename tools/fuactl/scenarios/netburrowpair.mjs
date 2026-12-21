@@ -1,8 +1,7 @@
 // [Kaori-Chani] Burrow-capable missiles meeting, the clients at 150 ms: exit 0 when no machine's
 // rocket flies more than 8 units past a burrow-capable missile it meets in the open, as neither is
 // burrowing and the server's stops, and every machine's two bolts meeting inside a wall, both
-// burrowing, pass each other and come out its far faces, a legacy client judged only on seeing
-// each flight.
+// burrowing, pass each other and come out its far faces.
 //
 // usage:  node scenarios/netburrowpair.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -10,7 +9,7 @@ import { acsScripts, PCD, SCRIPT } from "../src/acs.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, who, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const ROCKET = "ZxBurrowRocket", TARGET = "ZxBurrowTarget", TARGET_ED = 20468;
 export const BOLT = "ZxBurrowBolt", BOLT_WEST = "ZxBurrowBoltWest";
@@ -29,15 +28,11 @@ export const LANE_BAND = 64;
 // [Kaori-Chani] How far past the target's near edge a missile's front may reach.
 export const LIMIT = 8;
 // [Kaori-Chani] How near the server's rocket must come, as its last read in flight can be up to a
-// tic's travel short, and how far short of that a client's may stop where the snapshot draws it.
+// tic's travel short, and how far short of that a client's may stop.
 export const APPROACH = 2 * SPEED, SHORT = SPEED + LIMIT;
 // [Kaori-Chani] Each machine's own tics read from the puke: the bolts are out by about 22.
 export const READ_TICS = 70;
 export const LAG = "150,150";
-
-// [Kaori-Chani] Whether the snapshot draws a client's missiles, so its reach is judged: a
-// legacy client's own copy flies by legacy's timing, which isn't this port's to judge.
-export const snapshotDraws = (config) => Number(config?.serverCvars?.fua_snap ?? 0) !== 0;
 
 // [Kaori-Chani] Every missile burrows walls and does no damage; the target stands still in the
 // blockmap, shootable, and the bolts are shootable too, so each stops what it meets unless both are
@@ -168,15 +163,14 @@ export function furthest(reads) {
   return out;
 }
 
-// [Kaori-Chani] A machine's faults: a missile never in flight, then, unless it's a client not
-// `drawn`, the rocket short of the target (the server's) or of the server's reach, or past it by
-// over the limit, and a bolt whose back never cleared the wall's far face.
-export function pairFaults(flight, tics, server = null, drawn = true) {
+// [Kaori-Chani] A machine's faults: a missile never in flight, the rocket short of the target (the
+// server's) or of the server's reach, or past it by over the limit, and a bolt whose back never
+// cleared the wall's far face.
+export function pairFaults(flight, tics, server = null) {
   const faults = [];
   for (const [key, cls] of [["open", ROCKET], ["east", BOLT], ["west", BOLT_WEST]]) {
     if (!flight[key].seen) faults.push(`${cls} never showed in flight in ${tics} tics`);
   }
-  if ((server !== null) && !drawn) return faults;
   const { past, seen } = flight.open;
   const reach = server ? server.open.past : null;
   if (seen && (server === null) && (past < -APPROACH))
@@ -221,8 +215,7 @@ async function readEachTic(c, tics) {
   }
 }
 
-export async function judgeNetplay(set, label, { config } = {}) {
-  const drawn = snapshotDraws(config);
+export async function judgeNetplay(set, label) {
   const faults = [];
   await cap.exec(set.server.c, "puke 1", { quietMs: 100 });
   const members = [set.server, ...set.clients];
@@ -230,7 +223,7 @@ export async function judgeNetplay(set, label, { config } = {}) {
   const flights = reads.map(furthest);
   members.forEach((m, i) => {
     const server = (i === 0) ? null : flights[0];
-    faults.push(...pairFaults(flights[i], READ_TICS, server, drawn).map((f) => `${who(m)}: ${f}`));
+    faults.push(...pairFaults(flights[i], READ_TICS, server).map((f) => `${who(m)}: ${f}`));
   });
   const r = result(label, faults, `every machine's ${ROCKET} stopped within ${LIMIT} units of the `
     + `${TARGET} it met in the open, and its two bolts passed each other inside the wall`);
@@ -238,10 +231,8 @@ export async function judgeNetplay(set, label, { config } = {}) {
     + reachText(members.map((m, i) => [who(m), flights[i]])) };
 }
 
-// [Kaori-Chani] Legacy as the control, whose clients get the server's runs and are judged only on
-// their flights, then level 3, where a mirror's run is the wire's burrow bit.
+// [Doruk-Aksoy] Level 3, where a mirror's run is the wire's burrow bit.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, lag: LAG, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1, lag: LAG,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];

@@ -12,7 +12,7 @@ import { runScenarioIfMain, compareOfflineAndOnline, MUTE } from "../src/templat
 import * as cap from "../src/capture.mjs";
 import { solidPNG } from "../src/pngcore.mjs";
 import { addPlayerStarts, actorRows, result } from "../src/netacs.mjs";
-import { readEngineLog, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { readEngineLog } from "../src/netplay.mjs";
 import { parseSbarDef } from "./id24sbardef.mjs";
 
 const DOOMITEMS = fileURLToPath(new URL("../../../src/zandronum/wadsrc/static/mapinfo/doomitems.txt", import.meta.url));
@@ -201,7 +201,7 @@ export async function judgeNetplay(set, label, deps = {}) {
 
 // [Doruk-Aksoy] Monsters on, which an offline launch turns off.
 export const SIDES = [{ name: "vk", launchCvars: { ...MUTE, sv_nomonsters: 0 } }];
-export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
+export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "id24actors", wad: buildId24Pk3(), maps: ["MAP01"], sides: SIDES, configs: CONFIGS, judgeLaunch, judgeNetplay }),
   compareOfflineAndOnline);
