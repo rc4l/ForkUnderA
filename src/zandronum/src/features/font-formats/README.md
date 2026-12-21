@@ -10,7 +10,9 @@ A font name now finds, in this order (UZDoom's rules): a FON1/FON2 lump, unless 
 
 ## Limits
 
-- FUA's text is single-byte Windows-1252. A glyph is used when its code point is one of the 256 a byte shows; others are ignored. A sheet that spans 0x80-0x9F moves those cells to their Windows-1252 code points when nothing else holds them.
+- FUA's text is single-byte Windows-1252 (ASCII plus 128 more), not UTF-8 as UZDoom's is. A glyph is used when its code point is one of the 256 a byte shows; others are ignored. A sheet that spans 0x80-0x9F moves those cells to their Windows-1252 code points when nothing else holds them.
+- For that reason `newconsolefont.hex` keeps only those 222 glyphs, 8.4 KB of UZDoom's 3.7 MB file, which also keeps startup from parsing ~57,000 glyphs no string could reach.
+- Future work: UTF-8 text (strings, LANGUAGE, ACS, the console and what the network sends) would let these fonts show all of Unicode. The full `newconsolefont.hex` then drops in unchanged, and `ComputeByteGlyphs`' byte table goes away.
 - `font.inf`'s `Altfont` and `LowercaseLatinOnly` are read but have no effect.
 - FUA's own console font is unchanged; `NewConsoleFont` is used only where something names it.
 
