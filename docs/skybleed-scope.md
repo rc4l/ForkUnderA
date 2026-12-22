@@ -364,7 +364,9 @@ BSP from there and reaches only the room, while the map-derived bake has no walk
 level in the mesh -- so the portal drew the map from inside the room, its walls standing all around
 that camera. A reach test rather than a sector flood, because a batch already carries its bounds.
 2048 measured best of 2048/4096/8192: `mean|d|` 5.1 against 7.0, the wider two letting map geometry
-back in.
+back in. The translucent pass and the dynamic draws take the same test (`SkyPortalLeavesOut`): without
+it an unwalked portal pass sorted every translucent surface of ZDCMP2, 4.5 ms of a 9.5 ms indoor frame
+(`skyboxblends`).
 
 The bug that made this look impossible for an hour: the camera position was recorded AFTER the
 portal restores `viewx`, so the test measured from the PLAYER and excluded the room along with
