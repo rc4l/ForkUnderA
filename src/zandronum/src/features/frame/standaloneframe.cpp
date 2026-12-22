@@ -237,7 +237,8 @@ void StandaloneScene()
 	walkedSet.sides = zx::visibility::SidesWalkedThisFrame(walkedSet.sideCount);
 	{
 		const zx::framephase::Scope rebakePhase(zx::framephase::kPhaseRebake);
-		zx::levelmesh::InvalidateMovedSectors(walked ? &walkedSet : NULL);
+		// [Doruk-Aksoy] A camera's walk lists what it reached too, so its pass no longer rebakes every moved sector of the level each frame.
+		zx::levelmesh::InvalidateMovedSectors(fua_vis_walk ? &walkedSet : NULL);
 	}
 	if (walked) MarkSeenCameraTextures(walkedSet);
 	// [rc4l] The hitbox view's boxes for the player's view, from the sectors its walk reached as GL's RenderThings takes them, or every sector with xray.

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { overTimeSteps, stepPausedTics, captureSteps, BUILD_TARGETS, PK3_TARGETS, repeatedCaptures, repeatNote, compile, TOOL_OUTPUT_LIMIT } from "../src/shot.mjs";
+import { overTimeSteps, stepPausedTics, captureSteps, BUILD_TARGETS, PK3_TARGETS, repeatedCaptures, repeatNote, compile, TOOL_OUTPUT_LIMIT, buildThreads, msbuildWidth } from "../src/shot.mjs";
 import { tempDir } from "../src/tempdir.mjs";
 
 // [Doruk-Aksoy] A build from an empty tree prints tens of megabytes, which spawnSync's 1 MB default cut off as a bare "build failed" while its compilers ran on.
@@ -20,6 +20,20 @@ test("a build may print far past spawnSync's default, and one Node stopped says 
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+// [Doruk-Aksoy] A bare -m ran a project per CPU, each /MP as wide as the machine, and a coverage build took the machine past the 85% the desktop needs.
+test("a build runs at most its thread budget of compilers, half the machine unless FUACTL_BUILD_THREADS says otherwise", () => {
+  assert.equal(buildThreads({}, 32), 16);
+  assert.equal(buildThreads({}, 1), 1);
+  assert.equal(buildThreads({ FUACTL_BUILD_THREADS: "9" }, 32), 9);
+  for (const bad of ["0", "-3", "2.5", "lots"]) assert.equal(buildThreads({ FUACTL_BUILD_THREADS: bad }, 32), 16, bad);
+  assert.deepEqual(msbuildWidth(16), ["-m:2", "-p:CL_MPCount=8"]);
+  assert.deepEqual(msbuildWidth(9), ["-m:2", "-p:CL_MPCount=4"]);
+  assert.deepEqual(msbuildWidth(1), ["-m:1", "-p:CL_MPCount=1"]);
+  let args = null;
+  compile("cmake", tempDir("fuactl-width-"), "build-win", ["zdoom"], () => {}, "Release", (cm, a) => { args = a; return { status: 0, stdout: "" }; }, 6);
+  assert.deepEqual(args.slice(args.indexOf("--") + 1), ["-m:2", "-p:CL_MPCount=3"]);
 });
 
 // [MGOOOOOO] A burst marks each capture equal to the one before, and a failed capture repeats nothing.

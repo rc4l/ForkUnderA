@@ -15,6 +15,9 @@ never reads what that tic is changing.
   chain's head is not in the list. Records no live actor holds come after them from the source a higher feature
   installs with `SetExtraActorSource` (`features/effects`), each first in its sector's chain with an id from
   `NextSerial`.
+- A line whose alpha, special or drawing flags change marks its sides changed as it is taken
+  (`computation/linereshape_compute`), since the level mesh rebakes a wall only for its side's or sector's
+  change; ZDCMP2's forcefield faded out by `TranslucentLine` kept the alpha it was first baked with.
 - `select.h`: code that reads either the live structures or the copy takes a `Sel`, `LiveSel` for the live
   structures (the bake's vertex heights, the fake flats' live entry points) or `CopySel` for the backend's copy.
 

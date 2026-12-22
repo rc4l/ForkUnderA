@@ -170,8 +170,9 @@ Pixel-identical everywhere. MAP16's own control -- two map reloads with nothing 
 carried as the hard one for a long time. `GLWall::Process` draws an ordinary wall over the whole
 LINEDEF with `fracleft` 0 and `fracright` 1 -- not per seg -- so the two edges are just the sidedef's
 x offset and that plus the line's texel length. There is no seg-along-line bookkeeping to model.
-Polyobjects are the exception, drawn per seg with real fractions, which `ComputePolyobjSegFractions`
-derives. Deriving it took Sunder MAP16 from 2.3% to 0.0%.
+Polyobjects, which GL draws per seg, take the whole line too, since the bake makes one quad per side:
+a seg's own share is measured from a split vertex the polyobject's move leaves behind, which baked
+ZDCMP2's split door faces out to that point (`polyobjwall` MAP02).
 
 ## And the walk itself: a level's walls built without GL
 

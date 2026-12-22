@@ -417,6 +417,8 @@ void ReleaseDecalBindings();
 
 // [rc4l] While the sky portal pass is drawing: where its camera stands and how far it may reach.
 bool SkyPortalReach(float &camX, float &camY, float &reach);
+// [Doruk-Aksoy] Whether the pass being drawn leaves out a draw with this map-plane box, as the sky portal pass does past its camera's reach when no skybox walk culls it.
+bool SkyPortalLeavesOut(float minX, float maxX, float minY, float maxY);
 
 // [rc4l] The horizon windows' planes, drawn after the opaque world -- see features/horizon.
 void DrawHorizonPlanes(Diligent::IDeviceContext *ctx);

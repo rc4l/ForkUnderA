@@ -397,18 +397,14 @@ bool BuildDerivedWallSpan(const seg_t *seg, int renderType, DerivedWallSpan &out
 		out.vTop[e] = ComputeCanvasWallV(out.vTop[e], canvas);
 		out.vBottom[e] = ComputeCanvasWallV(out.vBottom[e], canvas);
 	}
-	// [rc4l] The horizontal and the ends, as fractions of the linedef in side order: all of it for an ordinary wall (GLWall::Process), the seg's share for a polyobject, with the pinch applied inside that share.
+	// [Doruk-Aksoy] The horizontal and the ends as fractions of the whole linedef in side order with the pinch applied, a polyobject's too, since its one quad stands for every seg of the side.
 	{
 		const vertex_t *lv1 = seg->linedef->v1, *lv2 = seg->linedef->v2;
 		if (seg->sidedef != seg->linedef->sidedef[0]) { lv1 = seg->linedef->v2; lv2 = seg->linedef->v1; }
 		const float ax = FIXED2FLOAT(lv1->rc.x), ay = FIXED2FLOAT(lv1->rc.y);   // [rc4l] the copy's, which a polyobject's blend moves
 		const float bx = FIXED2FLOAT(lv2->rc.x), by = FIXED2FLOAT(lv2->rc.y);
-		float segLeft = 0.f, segRight = 1.f;
-		if (seg->sidedef->rc.Flags & WALLF_POLYOBJ)
-			ComputePolyobjSegFractions(ax, ay, bx, by, FIXED2FLOAT(seg->v1->rc.x), FIXED2FLOAT(seg->v1->rc.y),
-				FIXED2FLOAT(seg->v2->rc.x), FIXED2FLOAT(seg->v2->rc.y), segLeft, segRight);
-		const float fracLeft = segLeft + pinch.fracLeft * (segRight - segLeft);
-		const float fracRight = segLeft + pinch.fracRight * (segRight - segLeft);
+		const float fracLeft = pinch.fracLeft;
+		const float fracRight = pinch.fracRight;
 		const float ul = tci.FloatToTexU(FIXED2FLOAT(tci.TextureOffset(
 			seg->sidedef->rc.GetTextureXOffset((side_t::ETexpart)texpos))));
 		const float texLength = tci.FloatToTexU(seg->sidedef->TexelLength);

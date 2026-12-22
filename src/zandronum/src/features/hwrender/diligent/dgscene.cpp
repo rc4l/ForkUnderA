@@ -1823,10 +1823,7 @@ void DrawWorld(Diligent::IDeviceContext *ctx)
 			// A reach test rather than a sector flood, because a batch already carries its bounds
 			// and a skybox room is small and far from everything else. See docs/skybleed-scope.md.
 			// [rc4l] Only when GL made no skybox walk this frame: with one, the scene shader drops what it did not reach, as a stacked view's pass does.
-			if (take && g_pass.inSkyPortal && !zx::levelmesh::SkyboxWalked() && fua_dg_skyportal_reach > 0.f &&
-			    ComputeBeyondSkyPortalReach(b->minX, b->maxX, b->minZ, b->maxZ,
-			                                g_pass.skyCamX, g_pass.skyCamY, fua_dg_skyportal_reach))
-				take = false;
+			if (take && SkyPortalLeavesOut(b->minX, b->maxX, b->minZ, b->maxZ)) take = false;
 
 			Diligent::IShaderResourceBinding *srb = NULL;
 			Diligent::IPipelineState *run = NULL;
