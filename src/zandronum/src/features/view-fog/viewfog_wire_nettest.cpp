@@ -78,7 +78,6 @@ TEST(FuaViewFogWire, IsAppendedAfterTheLastExistingCommand)
 	// [Doruk-Aksoy] Every id shipped before it keeps its value, and it fits the SVC2 byte.
 	EXPECT_EQ(118, SVC2_FUAPLAYERITEMMODELDATA);
 	EXPECT_EQ(119, SVC2_FUASETVIEWFOG);
-	EXPECT_EQ(SVC2_FUASETVIEWFOG + 1, NUM_SVC2_COMMANDS);
 	EXPECT_LE(NUM_SVC2_COMMANDS, 0x100);
 }
 

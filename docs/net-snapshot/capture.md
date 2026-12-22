@@ -804,6 +804,8 @@ Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this hea
   `DestroyAllSectorMovers` and `SnapJoin`.
 - `features/net-replication/actorstate.cpp`: `SendDeathHealth` sends a dead non-player's health when
   `SuppressesLegacy` stops the `KillThing` that carried it.
+- `features/actor-refs/netrefs.cpp`: `SuppressesLegacy`'s existence class picks the actors whose net
+  refs `SendExecuteRefs` sends each client by what it holds.
 - `features/decorate-blocks/blocks.cpp`: installs `SetFrameCallReader`, with a `[Doruk-Aksoy]` line,
   and on a mirror calls `MirrorWritesUserVar` before a block's assignment to a user variable and
   `NoteMirrorUserWrite` after it.

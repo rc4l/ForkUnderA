@@ -586,6 +586,7 @@ struct GhostEarlyCall
 	unsigned int frame;
 	std::function<void(AActor*)> run;
 	unsigned int key;	// [Kaori-Chani] what a later call drops it by, 0 for none
+	std::function<bool()> ready;	// [Doruk-Aksoy] features/actor-refs: whether its ref arguments' actors are in, empty for none
 };
 static std::vector<GhostEarlyCall> g_earlyCalls;
 // [Kaori-Chani] The id the last script command's parse found nothing for, which its Execute takes,
@@ -8494,6 +8495,7 @@ static bool ghost_StandInCommand( const char *commandName )
 {
 	return ( commandName != NULL ) && (( stricmp( commandName, "ACSScriptExecute" ) == 0 )
 		|| ( stricmp( commandName, "ACSSendString" ) == 0 )
+		|| ( stricmp( commandName, "FuaACSScriptExecuteRefs" ) == 0 )	// [Doruk-Aksoy] fua_NamedExecuteRefs, as ACSScriptExecute
 		|| ( stricmp( commandName, "WeaponRailgun" ) == 0 )
 		|| ( stricmp( commandName, "SetPlayerCamera" ) == 0 )
 		|| ( stricmp( commandName, "DamagePlayer" ) == 0 )
@@ -8507,6 +8509,7 @@ static bool ghost_StandInWaits( const char *commandName )
 {
 	return ( stricmp( commandName, "ACSScriptExecute" ) == 0 )
 		|| ( stricmp( commandName, "ACSSendString" ) == 0 )
+		|| ( stricmp( commandName, "FuaACSScriptExecuteRefs" ) == 0 )
 		|| ( stricmp( commandName, "SetPlayerCamera" ) == 0 );
 }
 
@@ -8584,8 +8587,15 @@ static unsigned int ghost_EarlyPendingFor( unsigned int netID )
 		++g_earlyHidden;
 		return 0;
 	}
+	return zx::netsnapshot::MirrorMayEnter( netID ) ? netID : 0;
+}
+
+bool zx::netsnapshot::MirrorMayEnter( unsigned int netID )
+{
+	if (( netID == 0 ) || GhostHiddenByScript( netID ))
+		return false;
 	const bool bMirrors = fua_csnap_ghosts && ( LegacyLevel( ) >= SNAPLEGACY_EXISTENCE );
-	return ( bMirrors && ( LeftWithin( netID, CLIENT_DEPARTED_SOUND_MS ) == false )) ? netID : 0;
+	return bMirrors && ( LeftWithin( netID, CLIENT_DEPARTED_SOUND_MS ) == false );
 }
 
 static void ghost_ForgetLeftLoops()
@@ -8810,6 +8820,30 @@ void zx::netsnapshot::StopMirrorSounds( unsigned int netID )
 		S_StopAllSoundsFromActor( pMirror );
 }
 
+bool zx::netsnapshot::DeferUntilReady( const AActor *pActivator, const std::function<bool()> &ready,
+	const std::function<void(AActor*)> &run )
+{
+	const unsigned int pendingID = g_earlyPendingID;
+	g_earlyPendingID = 0;
+	if ( g_earlyReplaying )
+		return false;
+	// [Doruk-Aksoy] The activator found is waited on by its id too, so the replay finds it again rather than keep a pointer.
+	const unsigned int netID = ( pActivator != NULL ) ? NetIDOf( pActivator ) : pendingID;
+	const bool bUnresolved = (( pActivator == NULL ) && ( pendingID != 0 )) || ( ready( ) == false );
+	switch ( ComputeEarlyCallQueue( bUnresolved, (unsigned int)g_earlyCalls.size( )))
+	{
+	case kSnapEarlyWait:
+		g_earlyCalls.push_back( GhostEarlyCall{ netID, gametic, g_payloadsApplied, run, 0, ready } );
+		++g_earlyQueued;
+		return true;
+	case kSnapEarlyRefused:
+		++g_earlyRefused;
+		return false;
+	default:
+		return false;
+	}
+}
+
 bool zx::netsnapshot::DeferUntilMirror( const std::function<void(AActor*)> &run, unsigned int key )
 {
 	// [Kaori-Chani] A keyed call drops any of its key still waiting, whether it waits or runs now.
@@ -8823,7 +8857,7 @@ bool zx::netsnapshot::DeferUntilMirror( const std::function<void(AActor*)> &run,
 	switch ( ComputeEarlyCallQueue( netID != 0, (unsigned int)g_earlyCalls.size( )))
 	{
 	case kSnapEarlyWait:
-		g_earlyCalls.push_back( GhostEarlyCall{ netID, gametic, g_payloadsApplied, run, key } );
+		g_earlyCalls.push_back( GhostEarlyCall{ netID, gametic, g_payloadsApplied, run, key, nullptr } );
 		++g_earlyQueued;
 		return true;
 	case kSnapEarlyRefused:
@@ -8853,8 +8887,10 @@ void zx::netsnapshot::RunEarlyCalls( )
 		}
 		const unsigned int tics = (unsigned int)( gametic - call.tic );
 		const unsigned int frames = g_payloadsApplied - call.frame;
-		const bool bLeft = LeftWithin( call.netID, CLIENT_DEPARTED_SOUND_MS );
-		const SnapEarlyCallFate fate = ComputeEarlyCallFate( pActor != NULL, bLeft, fua_csnap_ghosts,
+		// [Doruk-Aksoy] features/actor-refs: a call with no activator waits on its refs alone, and on them as well as its activator.
+		const bool bLeft = ( call.netID != 0 ) && LeftWithin( call.netID, CLIENT_DEPARTED_SOUND_MS );
+		const bool bFound = (( call.netID == 0 ) || ( pActor != NULL )) && (( call.ready == nullptr ) || call.ready( ));
+		const SnapEarlyCallFate fate = ComputeEarlyCallFate( bFound, bLeft, fua_csnap_ghosts,
 			tics, frames );
 		if ( fate == kSnapEarlyKeep )
 		{

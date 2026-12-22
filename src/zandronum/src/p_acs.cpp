@@ -159,6 +159,8 @@
 #include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
 #include "features/effects/effects.h"   // [Doruk-Aksoy] IsStandIn, whose scripts run at once
 #include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] GivenTid, ActorOfRef
+#include "features/actor-refs/netrefs.h"	// [Doruk-Aksoy] fua_NamedExecuteRefs, fua_RefNetID, fua_NetIDRef
+#include "features/actor-refs/computation/netrefs_compute.h"	// [Doruk-Aksoy] their numbers
 #include <cstddef>
 
 // [BB] A std::pair inside TArray inside TArray didn't seem to work.
@@ -6218,12 +6220,18 @@ enum EACSFunctions
 	ACSF_fua_SetActorIndex = 24154,		// (int ref, int n)
 	ACSF_fua_ActorIndex,				// (int ref)
 	ACSF_fua_ActorByIndex,				// (int n)
+	// [Doruk-Aksoy] features/actor-refs: refs across machines.
+	ACSF_fua_NamedExecuteRefs,			// (str script, int refmask, int a1, int a2, int a3, int a4)
+	ACSF_fua_RefNetID,					// (int ref)
+	ACSF_fua_NetIDRef,					// (int netref)
 };
 
 static_assert(ACSF_fua_SetShaderEnabled == zx::acsshaders::kSetShaderEnabled && ACSF_fua_SetShaderUniform1i == zx::acsshaders::kSetShaderUniform1i, "the fua_ shader functions keep their numbers");
 static_assert(ACSF_fua_Vec == zx::acsvec::kVecFunction, "fua_Vec keeps its number");
 static_assert(ACSF_fua_ActivatorRef == 24145 && ACSF_fua_IsRef == 24146 && ACSF_fua_LastSpawned == 24147 && ACSF_fua_LastSpawnedCount == 24148
 	&& ACSF_fua_SetActorIndex == 24154 && ACSF_fua_ActorIndex == 24155 && ACSF_fua_ActorByIndex == 24156, "the actor-refs functions keep their numbers");
+static_assert(ACSF_fua_NamedExecuteRefs == zx::actorrefs::kNamedExecuteRefs && ACSF_fua_RefNetID == zx::actorrefs::kRefNetID
+	&& ACSF_fua_NetIDRef == zx::actorrefs::kNetIDRef, "the net ref functions keep their numbers");
 static_assert(ACSF_fua_SetViewFog == zx::viewfog::kSetViewFog && ACSF_fua_ClearViewFog == zx::viewfog::kClearViewFog, "the fua_ view fog functions keep their numbers");
 static_assert(ACSF_fua_InterceptTime == zx::acsintercept::kInterceptTime && ACSF_fua_SpawnIntercept == zx::acsintercept::kSpawnIntercept, "the fua_ intercept functions keep their numbers");
 static_assert(ACSF_fua_GetActorMotion == zx::actormotion::kGetActorMotion, "fua_GetActorMotion keeps its number");
@@ -7738,6 +7746,19 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 
 		case ACSF_fua_ActorByIndex:
 			return zx::actorrefs::ActorByIndex( argCount > 0 ? args[0] : 0 );
+
+		case ACSF_fua_NamedExecuteRefs:
+			{
+				const int scriptArgs[4] = { argCount > 2 ? args[2] : 0, argCount > 3 ? args[3] : 0, argCount > 4 ? args[4] : 0, argCount > 5 ? args[5] : 0 };
+				return zx::actorrefs::NamedExecuteRefs( activator, activationline, backSide, -FName( FBehavior::StaticLookupString( args[0] )),
+					argCount > 1 ? args[1] : 0, scriptArgs );
+			}
+
+		case ACSF_fua_RefNetID:
+			return zx::actorrefs::RefNetID( argCount > 0 ? args[0] : 0 );
+
+		case ACSF_fua_NetIDRef:
+			return zx::actorrefs::NetIDRef( argCount > 0 ? args[0] : 0 );
 
 		case ACSF_fua_GetActorMove:
 			return zx::moverecord::KindOf( SingleActorFromTID( args[0], activator ) );

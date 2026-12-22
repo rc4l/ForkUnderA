@@ -107,6 +107,11 @@ constexpr unsigned int kSnapEarlyKeyCameraTexture = 0x80000000u;
 // when `pFound` is NULL and `netID` may still enter as a mirror, so `run` waits for it.
 bool DeferUntilMirrorFor(unsigned int netID, const AActor *pFound,
 	const std::function<void(AActor*)> &run, unsigned int key = 0);
+// [Doruk-Aksoy] features/actor-refs: DeferUntilMirror for fua_NamedExecuteRefs, which also waits until `ready` says its ref arguments' actors are in.
+bool DeferUntilReady(const AActor *pActivator, const std::function<bool()> &ready,
+	const std::function<void(AActor*)> &run);
+// [Doruk-Aksoy] features/actor-refs: whether a mirror may still enter for `netID`: snapshot mirrors at level 3, an id neither just gone nor removed by a client script.
+bool MirrorMayEnter(unsigned int netID);
 // [Kaori-Chani] Stops every sound on `netID`'s mirror, where from level 2 its sounds play, for
 // StopAllSoundsOnThing.
 void StopMirrorSounds(unsigned int netID);

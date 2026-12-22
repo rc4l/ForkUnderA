@@ -23,6 +23,7 @@
 // SnapGhostPose, the sampler's output, and the ghost history constants.
 #include "features/net-snapshot/computation/sample_compute.h"
 #include "features/net-snapshot/computation/fade_compute.h"	// [Kaori-Chani] SnapFade
+#include "features/net-snapshot/computation/generation_compute.h"	// [Doruk-Aksoy] ESnapGeneration, which GhostGenerationOf answers
 
 namespace zx { namespace netsnapshot {
 
@@ -264,6 +265,10 @@ void GhostTargetResolved(unsigned int id);
 unsigned short GhostShooterSent(unsigned int id);
 // [Kaori-Chani] How many occupancies the id has had on this client, which a mirror is made for.
 WORD GhostOccupancy(unsigned int id);
+// [Doruk-Aksoy] features/actor-refs: how a net ref's generation stands to the ghost its id holds here.
+ESnapGeneration GhostGenerationOf(unsigned int id, unsigned int refGen);
+// [Doruk-Aksoy] features/actor-refs: the generation a stamped ghost holds, false for an id never stamped here.
+bool GhostGeneration(unsigned int id, unsigned int &gen);
 
 // [Kaori-Chani] A present ghost's pulse or fade anchor as its FADE group last carried it, false for
 // none.

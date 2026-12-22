@@ -1,0 +1,49 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { judgeReads, judgeNetplay, buildNetExecRefsPk3, WANT, FN, SERVER, CLIENT, SCRIPTS, STRINGS, MASK, MARK, SERVER_ONLY, NEWREF, DECORATE } from "../scenarios/netexecrefs.mjs";
+
+// [Doruk-Aksoy] Every read as it should be, the corpse read as the corpse.
+const GOOD = { ...WANT.take, ...WANT.body, d1: 1, d2: 0, k1: 1, ...WANT.stale, ...WANT.server, ...WANT.serverStale };
+
+test("a read passes when it is the one wanted or one of those allowed, and each wrong one is named", () => {
+  assert.deepEqual(judgeReads("c", GOOD, WANT.take), []);
+  assert.deepEqual(judgeReads("c", { d1: 0, d2: 0, k1: 0 }, WANT.corpse), []);
+  assert.match(judgeReads("c", { ...GOOD, e1: 0 }, WANT.take).join(), /c read e1 0, not 1/);
+  assert.match(judgeReads("c", { ...GOOD, e4: 0 }, WANT.take).join(), /read e4 0, not 42/);
+  assert.match(judgeReads("c", { ...GOOD, d1: 3 }, WANT.corpse).join(), /read d1 3, not 0 or 1/);
+  assert.match(judgeReads("c", { ...GOOD, k1: 3 }, WANT.corpse).join(), /read k1 3, not 0 or 1/);
+  assert.match(judgeReads("c", { ...GOOD, d2: -1073741825 }, WANT.corpse).join(), /read d2 -1073741825, not 0/);
+  assert.match(judgeReads("c", { ...GOOD, e2: NaN }, WANT.take).join(), /read e2 NaN, not 0/);
+});
+
+test("the server sends refs by mask and the clients ask both lookups", () => {
+  assert.ok(SERVER.setup.includes(NEWREF) && SERVER.setup.includes(FN.RefNetID));
+  for (const k of ["send", "body", "after", "stale"]) assert.ok(SERVER[k].includes(FN.NamedExecuteRefs), k);
+  assert.ok(SERVER.send.includes(MASK.take) && SERVER.stale.includes(MASK.stale));
+  for (const fn of [FN.RefNetID, FN.NetIDRef]) assert.ok(CLIENT.zx_take.includes(fn), fn);
+  // [Doruk-Aksoy] Every script fua_NamedExecuteRefs names is a clientside script of the map.
+  for (const name of ["zx_take", "zx_body", "zx_corpse", "zx_stale"]) assert.ok(CLIENT[name] && STRINGS.includes(name), name);
+  assert.ok(STRINGS.includes(MARK) && STRINGS.includes(SERVER_ONLY));
+  assert.ok(DECORATE.includes("+SERVERSIDEONLY"));
+  const bytes = buildNetExecRefsPk3().toString("latin1");
+  assert.ok(bytes.includes("maps/MAP01.wad") && bytes.includes("user int zx_e1 = -7;") && bytes.includes("server int zx_v1 = -7;"));
+});
+
+test("the judge reads before and after the respawn, the late join and the removal", async () => {
+  const sent = [];
+  const client = (name) => ({ c: { name } });
+  const reads = (over = {}) => async (c, cmd) => {
+    if (cmd.startsWith("puke") || ["kill", "+use", "-use"].includes(cmd)) { sent.push(`${c.name}: ${cmd}`); return ""; }
+    return `"${cmd}" is "${Number({ ...GOOD, ...over }[cmd.slice(3)])}"`;
+  };
+  const set = { server: client("server"), clients: [client("player")] };
+  const deps = (exec) => ({ exec, waitTics: async () => {}, join: async () => client("late") });
+  const res = await judgeNetplay(set, "t", {}, deps(reads()));
+  assert.equal(res.failed, 0, res.line);
+  const p = (k) => `server: puke ${SCRIPTS[k]}`;
+  assert.deepEqual(sent, [p("setup"), p("send"), p("body"), "player: kill", "player: +use", "player: -use", p("after"), p("send"), p("body"), p("remove"), p("stale")]);
+  const bad = await judgeNetplay(set, "t", {}, deps(reads({ d1: 3, v3: 5 })));
+  assert.equal(bad.failed, 1);
+  assert.match(bad.line, /the server read v3 5, not 0/);
+  assert.match(bad.line, /after the respawn read d1 3, not 0 or 1/);
+});

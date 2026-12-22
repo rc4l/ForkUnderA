@@ -1296,6 +1296,8 @@ Twenty-one files call this header:
 - `features/acs-queries/acsqueries.cpp`: `MirrorStandsIn` in a query's match, and `MirrorCount` with
   `StandingMirrorAt` in `FindActorsOfClass`.
 - `p_acs.cpp`: `CountStandingMirrors` in `ThingCount`'s walk with tid 0.
+- `features/actor-refs/netrefs.cpp`: `MirrorForNetID` and `MirrorStandsIn` for the actor a net ref names,
+  `MirrorMayEnter` for whether it waits, and `NetIDOf` for `RefNetID`.
 - `am_map.cpp`: `CountStandingMirrors` in `AM_drawKeys` and `fua_dev_automapkeys`, after their
   thinker walks.
 - `p_teleport.cpp`: `FirstStandingMirrorIn` in `SelectTeleDest`, after its walk of each tagged
@@ -1323,7 +1325,8 @@ Twenty-one files call this header:
   `KeepSoundPitch` in the `Execute` of those five sound commands, for an actor not found;
   `KeepModelText` in `FuaThingModelData`'s `Execute`, with `CLIENT_TakeModelText` beside it;
   `DeferUntilMirror` in the `Execute` of
-  `ACSScriptExecute`, `ACSSendString` and `SetPlayerCamera`; `RespawnBehindMirror` for an item
+  `ACSScriptExecute`, `ACSSendString` and `SetPlayerCamera`, and `DeferUntilReady` in
+  `FuaACSScriptExecuteRefs`'s (features/actor-refs); `RespawnBehindMirror` for an item
   respawn behind a mirror; and `NoteServerPuff` in the `Execute` of `SpawnPuff` and
   `SpawnPuffNoNetID`.
 - `features/sticky/sticky.cpp`: `ActorForNetID` for a stuck actor's host, so a client keeps it on the

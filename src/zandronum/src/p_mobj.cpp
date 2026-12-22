@@ -151,6 +151,7 @@
 #include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
 #include "features/effects/effects.h"   // [Doruk-Aksoy] FUA_EFFECT records, their stand-ins and their draws
 #include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] GivenTid, ActorOfRef, the index
+#include "features/actor-refs/netrefs.h"	// [Doruk-Aksoy] NoteNewBody
 #include <cstring>
 
 // [Doruk-Aksoy] The old-save remap names today's bits by value, so each must still be the flag it says.
@@ -6400,6 +6401,8 @@ void P_TakeReservedNetID (AActor *body, int playernum)
 		g_ActorNetIDList.freeID ( body->NetID );
 	body->NetID = reserved;
 	g_ActorNetIDList.useID ( reserved, body );
+	// [Doruk-Aksoy] features/actor-refs: a new body, so a net ref to the last one no longer names this.
+	zx::actorrefs::NoteNewBody ( playernum );
 }
 
 APlayerPawn *P_SpawnPlayer (FPlayerStart *mthing, int playernum, int flags)

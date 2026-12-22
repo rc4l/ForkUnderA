@@ -1363,6 +1363,22 @@ WORD zx::netsnapshot::GhostOccupancy(unsigned int id)
 	return ((g_ghosts != NULL) && (id < SNAP_MAXID)) ? g_ghosts[id].occupancy : (WORD)0;
 }
 
+ESnapGeneration zx::netsnapshot::GhostGenerationOf(unsigned int id, unsigned int refGen)
+{
+	if ((g_ghosts == NULL) || (id >= SNAP_MAXID))
+		return SNAPGEN_SAME;
+	return clent_GenerationOf((WORD)id, (BYTE)refGen);
+}
+
+bool zx::netsnapshot::GhostGeneration(unsigned int id, unsigned int &gen)
+{
+	gen = 0;
+	if ((g_ghosts == NULL) || (id >= SNAP_MAXID) || (g_ghosts[id].stamped == false))
+		return false;
+	gen = g_ghosts[id].generation;
+	return true;
+}
+
 bool zx::netsnapshot::GhostFade(unsigned int id, SnapFade& out)
 {
 	out.kind = kSnapFadeNone;

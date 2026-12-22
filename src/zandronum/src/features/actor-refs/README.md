@@ -49,8 +49,22 @@ one resolves either sign (`HandleTable::Resolve`). Modder reference:
   routed after it joined), and the server's index wins over a local holder
   (`TakeServerIndex`, `ComputeIndexOnMirror`). A routed cosmetic copy indexed before its flush takes a
   NetID for it (reason 5).
-- Parts 1 to 3 of DnD's actor-refs spec. Sending refs across machines comes next
-  (`.claude/notes/actor-refs-plan.md`, `.claude/notes/actor-refs-optionb.md`).
+- Refs across machines (`netrefs.cpp`): a net ref is an actor's net id in bits 0-15, its id's generation in
+  16-23 and a mark in bit 24, so generation 0 is still checked (`ComputeNetRefValue`). `fua_RefNetID(ref)`
+  (24158) gives it; `fua_NetIDRef(v)` (24159) gives this machine's ref for one, or for a bare `GetNetID`
+  number with no generation to check, by the stand-in rule a script's activator follows, and never waits.
+- `fua_NamedExecuteRefs(script, refmask, a1..a4)` (24157) starts the script as `ACS_NamedExecuteAlways`
+  does. A CLIENTSIDE script on a server goes as `FuaACSScriptExecuteRefs` with each `refmask` argument that is
+  a ref sent as its net ref; any other start passes the arguments unchanged. Below level 3 one command goes to
+  every client; at it each client is sent a ref only for an actor it holds or one under a second old, whose
+  enter may be in flight (`ComputeNetRefSent`); clients sent the same arguments share one built command
+  (`ComputeSentGroup`), so the server's send stays at a broadcast's cost (spec B7). A client turns each into
+  its own ref, waiting up to the early call bounds for a mirror yet to enter (`DeferUntilReady`,
+  `ComputeNetRefFate`).
+- A player's reserved net id keeps generation 0 in the id list, so its net refs carry the server's count of
+  the player's bodies instead (`NoteNewBody` in `P_TakeReservedNetID`), sent as `FuaPlayerBody` beside every
+  `SpawnPlayer`, a joiner's included: a net ref to the body before a respawn names nothing after it.
+- DnD's actor-refs spec, Parts 1 to 4 (`.claude/notes/actor-refs-plan.md`, `.claude/notes/actor-refs-optionb.md`).
 
 ## In-engine hooks
 
@@ -81,3 +95,10 @@ one resolves either sign (`HandleTable::Resolve`). Modder reference:
 | `features/effects/effects.cpp` | an effect holding a handle stays an actor, as one with a TID does |
 | `features/view-fog/viewfog.cpp` | a server refuses a reference as the fog's centre, which clients would resolve against their own handles (`ComputeFogRefRefused`) |
 | `g_level.cpp` | `NewLevel` before `P_SetupLevel` |
+| `p_acs.cpp` (net refs) | `fua_NamedExecuteRefs`, `fua_RefNetID`, `fua_NetIDRef` |
+| `protocolspec/spec.misc.txt`, `network_enums.h` | `FuaACSScriptExecuteRefs` (SVC2 120) and `FuaPlayerBody` (SVC2 121) |
+| `cl_main.cpp` | their `Execute`; `client_StartSentScript`, the start `ACSScriptExecute` shares |
+| `sv_commands.cpp` | `SendPlayerBody` in `SERVERCOMMANDS_SpawnPlayer` |
+| `p_mobj.cpp` (net refs) | `NoteNewBody` in `P_TakeReservedNetID` |
+| `features/net-snapshot/ghostactor.cpp` | `FuaACSScriptExecuteRefs` among the stand-in commands; `DeferUntilReady`, a waiting call's `ready`; `MirrorMayEnter`, `NetIDOf` |
+| `features/net-snapshot/entities.cpp` | `GhostGenerationOf`, `GhostGeneration` |

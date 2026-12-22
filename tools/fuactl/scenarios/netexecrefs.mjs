@@ -1,0 +1,159 @@
+// [Doruk-Aksoy] Part 4, refs across machines (features/actor-refs): exit 0 when fua_NamedExecuteRefs gives each client, a late joiner too, its own ref for a server ref,
+// which fua_RefNetID maps back to the server's net ref and fua_NetIDRef finds, 0 for a server-only actor and once the actor is gone, a plain argument unchanged,
+// and when a player respawns a ref to the old body names the corpse or 0 on every machine, never the new body, the body count agreeing on a late joiner.
+//
+// usage:  node scenarios/netexecrefs.mjs
+import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
+import { acsScripts, callFunc, ACSF, PCD, SCRIPT, SCRIPTF } from "../src/acs.mjs";
+import { SPECIAL } from "../src/doomnums.mjs";
+import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
+import { addClient } from "../src/netplay.mjs";
+import { onSnapshots } from "../src/netacs.mjs";
+import * as cap from "../src/capture.mjs";
+
+export const MARK = "ZxRefMark";
+export const SERVER_ONLY = "ZxRefServer";
+export const NEWREF = -2147483648;
+export const FN = { NamedExecuteRefs: 24157, RefNetID: 24158, NetIDRef: 24159, SetActivator: 12 };
+const AAPTR_PLAYER1 = 0x40;
+const P = { NE: 20, MULTIPLY: 16, ANDBITWISE: 72 };
+// [Doruk-Aksoy] The client cvars each script writes, then the server's own cvars.
+export const CLIENT_CVARS = ["zx_e1", "zx_e2", "zx_e3", "zx_e4", "zx_e5", "zx_e6", "zx_b1", "zx_a1", "zx_d1", "zx_d2", "zx_k1", "zx_s1", "zx_s2"];
+export const SERVER_CVARS = ["zx_v1", "zx_v3", "zx_v4"];
+export const STRINGS = ["zx_take", "zx_body", "zx_corpse", "zx_stale", MARK, SERVER_ONLY, ...CLIENT_CVARS, ...SERVER_CVARS];
+const S = Object.fromEntries(STRINGS.map((s, i) => [s, i]));
+export const SCRIPTS = { setup: 1, send: 2, body: 3, after: 4, remove: 5, stale: 6 };
+// [Doruk-Aksoy] fua_NamedExecuteRefs's masks: take's args 1, 2 and 4 (the fourth no ref, so it goes as it is), the body's arg 1, stale's args 1 and 2.
+export const MASK = { take: 0b1011, body: 0b0001, stale: 0b0011 };
+export const PLAIN = 42;
+const fixed = (v) => Math.round(v * 65536);
+const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
+
+export const DECORATE = `actor ${MARK}\n{\n  Radius 8\n  Height 16\n  States\n  {\n  Spawn:\n    BAR1 A -1\n    Stop\n  }\n}\n`
+  + `actor ${SERVER_ONLY} : ${MARK}\n{\n  +SERVERSIDEONLY\n}\n`;
+
+const g = (n) => [PCD.PUSHGLOBALVAR, n];
+const arg = (n) => [PCD.PUSHSCRIPTVAR, n];
+const ref = () => callFunc(ACSF.fua_ActivatorRef, []);
+const drop = (words) => [...words, PCD.DROP];
+const setGlobal = (n, words) => [...words, PCD.ASSIGNGLOBALVAR, n];
+const execRefs = (script, mask, a) => drop(callFunc(FN.NamedExecuteRefs, [S[script], mask, ...a]));
+const toBody = () => drop(callFunc(FN.SetActivator, [0, AAPTR_PLAYER1]));
+const userCvar = (cvar, words) => [...callFunc(ACSF.ConsolePlayerNumber, []), PCD.PUSHNUMBER, S[cvar], ...words, PCD.CALLFUNC, 3, ACSF.SetUserCVar, PCD.DROP];
+const serverCvar = (cvar, words) => drop(callFunc(ACSF.SetCVar, [S[cvar], words]));
+// [Doruk-Aksoy] 0 for no actor, 1 for an actor other than the activator, 3 for the activator itself: what a ref to a player's old body may be.
+const notActivator = (words) => [...words, PCD.PUSHNUMBER, 0, P.NE, ...words, PCD.PUSHNUMBER, 0, P.NE, ...words, ...ref(), PCD.EQ, PCD.ANDLOGICAL, PCD.PUSHNUMBER, 2, P.MULTIPLY, PCD.ADD];
+
+// [Doruk-Aksoy] The server's scripts, puked in turn: a synced mark and a server-only one spawned by FUA_NEWREF, the mark's net ref kept in global 2.
+export const SERVER = {
+  setup: [...setGlobal(0, callFunc(ACSF.SpawnForced, [S[MARK], fixed(640), fixed(256), 0, NEWREF, 0])),
+    ...setGlobal(1, callFunc(ACSF.SpawnForced, [S[SERVER_ONLY], fixed(704), fixed(256), 0, NEWREF, 0])),
+    ...setGlobal(2, callFunc(FN.RefNetID, [g(0)])), PCD.TERMINATE],
+  send: [...execRefs("zx_take", MASK.take, [g(0), g(1), g(2), PLAIN]), PCD.TERMINATE],
+  // [Doruk-Aksoy] The player's body as the activator, its ref and net ref kept in globals 3 and 4 and sent.
+  body: [...toBody(), ...setGlobal(3, ref()), ...setGlobal(4, callFunc(FN.RefNetID, [g(3)])), ...execRefs("zx_body", MASK.body, [g(3), g(4), 0, 0]), PCD.TERMINATE],
+  // [Doruk-Aksoy] After a respawn: the old net ref finds nothing, the old ref names an actor that is not the new body, and both go to the clients.
+  after: [...serverCvar("zx_v3", callFunc(FN.NetIDRef, [g(4)])), ...toBody(),
+    ...serverCvar("zx_v4", [...g(3), PCD.PUSHNUMBER, 0, P.NE, ...g(3), ...ref(), P.NE, PCD.ANDLOGICAL]),
+    ...execRefs("zx_corpse", MASK.body, [g(3), g(4), 0, 0]), PCD.TERMINATE],
+  remove: [...g(0), PCD.LSPEC1, SPECIAL.Thing_Remove, PCD.TERMINATE],
+  stale: [...serverCvar("zx_v1", callFunc(FN.NetIDRef, [g(2)])), ...execRefs("zx_stale", MASK.stale, [g(0), g(2), 0, 0]), PCD.TERMINATE],
+};
+
+// [Doruk-Aksoy] The clientside scripts the server starts, each writing this client's user cvars.
+export const CLIENT = {
+  zx_take: [...userCvar("zx_e1", [...callFunc(FN.RefNetID, [arg(0)]), ...arg(2), PCD.EQ]),
+    ...userCvar("zx_e2", arg(1)),
+    ...userCvar("zx_e3", callFunc(ACSF.CheckActorClass, [arg(0), S[MARK]])),
+    ...userCvar("zx_e4", arg(3)),
+    ...userCvar("zx_e5", callFunc(ACSF.CheckActorClass, [callFunc(FN.NetIDRef, [arg(2)]), S[MARK]])),
+    ...userCvar("zx_e6", callFunc(ACSF.CheckActorClass, [callFunc(FN.NetIDRef, [[...arg(2), PCD.PUSHNUMBER, 0xFFFF, P.ANDBITWISE]]), S[MARK]])),
+    PCD.TERMINATE],
+  // [Doruk-Aksoy] The body's ref is kept in map variable 0, which the corpse script reads after the respawn; a1 is ActivatorRef naming that body, a remote player's on the late joiner.
+  zx_body: [...userCvar("zx_b1", [...callFunc(FN.RefNetID, [arg(0)]), ...arg(1), PCD.EQ]),
+    ...userCvar("zx_a1", [...callFunc(FN.RefNetID, [ref()]), ...arg(1), PCD.EQ]), ...arg(0), PCD.ASSIGNMAPVAR, 0, PCD.TERMINATE],
+  zx_corpse: [...userCvar("zx_d1", notActivator(arg(0))), ...userCvar("zx_d2", callFunc(FN.NetIDRef, [arg(1)])),
+    ...userCvar("zx_k1", notActivator([PCD.PUSHMAPVAR, 0])), PCD.TERMINATE],
+  zx_stale: [...userCvar("zx_s1", arg(0)), ...userCvar("zx_s2", callFunc(FN.NetIDRef, [arg(1)])), PCD.TERMINATE],
+};
+
+export function buildNetExecRefsPk3() {
+  const m = new UdmfMap();
+  m.room(0, 0, 1024, 512, ROOM, () => ({ side: { texturemiddle: "STARTAN2" } }));
+  for (const [type, x] of [[1, 128], [2, 256], [3, 384]]) m.thing({ x, y: 64, angle: 90, type });
+  const scripts = [...Object.entries(SCRIPTS).map(([k, number]) => ({ code: SERVER[k], number, type: SCRIPT.CLOSED })),
+    ...Object.entries(CLIENT).map(([name, code]) => ({ code, name, args: 4, type: SCRIPT.CLOSED, flags: SCRIPTF.CLIENTSIDE }))];
+  return pk3([
+    { name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", m, { behavior: acsScripts(scripts, STRINGS, { enhanced: true }) })) },
+    { name: "DECORATE", data: DECORATE },
+    { name: "cvarinfo.txt", data: [...CLIENT_CVARS.map((s) => `user int ${s} = -7;\n`), ...SERVER_CVARS.map((s) => `server int ${s} = -7;\n`)].join("") },
+  ]);
+}
+
+// [Doruk-Aksoy] What each read should be; a ref to the old body may name the corpse (1) or nothing (0), never the activator's new body (3).
+export const WANT = {
+  take: { e1: 1, e2: 0, e3: 1, e4: PLAIN, e5: 1, e6: 1 },
+  body: { b1: 1, a1: 1 },
+  corpse: { d1: [0, 1], d2: [0], k1: [0, 1] },
+  stale: { s1: 0, s2: 0 },
+  server: { v3: 0, v4: 1 },
+  serverStale: { v1: 0 },
+};
+
+// [Doruk-Aksoy] What is wrong with `got` against `want`, whose value is one number or the list of those allowed.
+export function judgeReads(who, got, want) {
+  const faults = [];
+  for (const [k, w] of Object.entries(want)) {
+    const ok = Array.isArray(w) ? w.includes(got[k]) : got[k] === w;
+    if (!ok) faults.push(`${who} read ${k} ${got[k]}, not ${Array.isArray(w) ? w.join(" or ") : w}`);
+  }
+  return faults;
+}
+
+// [Doruk-Aksoy] The cvars `want` names, read one console line each.
+async function readCvars(c, exec, want) {
+  const got = {};
+  for (const k of Object.keys(want)) got[k] = Number(/is "(-?\d+)"/.exec(String(await exec(c, `zx_${k}`)))?.[1]);
+  return got;
+}
+
+export async function judgeNetplay(set, label, _opts = {}, deps = {}) {
+  const { exec = cap.exec, waitTics = cap.waitTics, join = addClient } = deps;
+  const sc = set.server.c;
+  const [player] = set.clients;
+  const puke = async (name, tics = 35) => { await exec(sc, `puke ${SCRIPTS[name]}`); await waitTics(sc, tics); };
+  const faults = [];
+  const check = async (who, c, want) => faults.push(...judgeReads(who, await readCvars(c, exec, want), want));
+  await waitTics(sc, 35);
+  await puke("setup", 10);
+  await puke("send");
+  await check("the player's client", player.c, WANT.take);
+  await puke("body");
+  await check("the player's client", player.c, WANT.body);
+  // [Doruk-Aksoy] The player dies and respawns, so the reserved net id names a new body.
+  await exec(player.c, "kill");
+  await waitTics(sc, 40);
+  await exec(player.c, "+use");
+  await waitTics(sc, 5);
+  await exec(player.c, "-use");
+  await waitTics(sc, 35);
+  await puke("after");
+  await check("the server", sc, WANT.server);
+  await check("the player's client after the respawn", player.c, WANT.corpse);
+  const late = await join(set, { role: "latejoin" });
+  await waitTics(sc, 35);
+  await puke("send");
+  await puke("body");
+  await check("the late joiner", late.c, { ...WANT.take, ...WANT.body });
+  await check("the player's client on the new body", player.c, WANT.body);
+  await puke("remove");
+  await puke("stale");
+  await check("the server once the mark is gone", sc, WANT.serverStale);
+  await check("the player's client once the mark is gone", player.c, WANT.stale);
+  await check("the late joiner once the mark is gone", late.c, WANT.stale);
+  return { line: faults.length ? `FAIL ${label}: ${faults.join("; ")}` : `PASS ${label}: each client, a late joiner too, took its own ref for the server's, 0 for a server-only actor and a gone one, ActivatorRef named the same body, a remote player's too, and a ref to a respawned player's old body named the corpse or nothing, never the new body`, failed: faults.length ? 1 : 0 };
+}
+
+export const CONFIGS = onSnapshots([{ name: "snap3", players: 1, serverCvars: { fua_snap_nolegacy: 3 } }, { name: "snap2", players: 1 }]);
+
+runScenarioIfMain(import.meta.url, () => ({ name: "netexecrefs", wad: buildNetExecRefsPk3(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

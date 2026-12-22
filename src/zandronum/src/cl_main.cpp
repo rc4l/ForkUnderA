@@ -198,6 +198,7 @@
 #include "features/decorate-uzdoom/mugshot.h"   // [Doruk-Aksoy] the mugshot state a server sends
 #include "features/acs-player-fields/playerfields.h"   // [Doruk-Aksoy] a pawn field a server sends
 #include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] GivenTid
+#include "features/actor-refs/netrefs.h"	// [Doruk-Aksoy] TakeNetRefs, TakePlayerBody
 #include "computation/psprite_overlay_compute.h"   // [Doruk-Aksoy] whose state line an overlay command takes
 
 // [rc4l] fov-interp: the player's chosen FOV, restored on respawn.
@@ -8182,14 +8183,9 @@ void ServerCommands::SetSideFlags::Execute()
 
 //*****************************************************************************
 //
-void ServerCommands::ACSScriptExecute::Execute()
+// [Doruk-Aksoy] The start ACSScriptExecute and FuaACSScriptExecuteRefs share, named in its warning by `command`.
+static void client_StartSentScript( AActor *activator, int netid, int levelnum, int lineid, int *args, bool backSide, bool always, const char *command )
 {
-	// [Kaori-Chani] features/net-snapshot: an activator whose mirror hasn't entered yet is waited
-	// for, and this runs again with it.
-	if ( zx::netsnapshot::DeferUntilMirror( [copy = *this]( AActor *pActor ) mutable
-		{ copy.SetActivator( pActor ); copy.Execute( ); } ))
-		return;
-
 	// [TP] Resolve the script netid into a script number
 	int scriptNum = NETWORK_ACSScriptFromNetID( netid );
 
@@ -8206,7 +8202,7 @@ void ServerCommands::ACSScriptExecute::Execute()
 	}
 	else
 	{
-		CLIENT_PrintWarning( "client_ACSScriptExecute: Couldn't find map by levelnum: %d\n", levelnum );
+		CLIENT_PrintWarning( "client_%s: Couldn't find map by levelnum: %d\n", command, levelnum );
 		return;
 	}
 
@@ -8218,8 +8214,44 @@ void ServerCommands::ACSScriptExecute::Execute()
 		line = &lines[lineid];
 	zx::netclient::NoteMapWrite( );   // [Doruk-Aksoy] voids the tic's end scan of the map
 
-	int args[4] = { arg0, arg1, arg2, arg3 };
 	P_StartScript( activator, line, scriptNum, mapname, args, 4, ( backSide ? ACS_BACKSIDE : 0 ) | ( always ? ACS_ALWAYS : 0 ) );
+}
+
+//*****************************************************************************
+//
+void ServerCommands::ACSScriptExecute::Execute()
+{
+	// [Kaori-Chani] features/net-snapshot: an activator whose mirror hasn't entered yet is waited
+	// for, and this runs again with it.
+	if ( zx::netsnapshot::DeferUntilMirror( [copy = *this]( AActor *pActor ) mutable
+		{ copy.SetActivator( pActor ); copy.Execute( ); } ))
+		return;
+
+	int args[4] = { arg0, arg1, arg2, arg3 };
+	client_StartSentScript( activator, netid, levelnum, lineid, args, backSide, always, "ACSScriptExecute" );
+}
+
+//*****************************************************************************
+//
+void ServerCommands::FuaACSScriptExecuteRefs::Execute()
+{
+	// [Doruk-Aksoy] features/actor-refs: as ACSScriptExecute, waiting too for a ref argument's mirror yet to enter.
+	const int sent[4] = { arg0, arg1, arg2, arg3 };
+	const int mask = refmask;
+	if ( zx::netsnapshot::DeferUntilReady( activator, [sent, mask]( ) { return zx::actorrefs::NetRefsReady( sent, mask ); },
+		[copy = *this]( AActor *pActor ) mutable { copy.SetActivator( pActor ); copy.Execute( ); } ))
+		return;
+
+	int args[4];
+	zx::actorrefs::TakeNetRefs( sent, mask, args );
+	client_StartSentScript( activator, netid, levelnum, lineid, args, backSide, always, "FuaACSScriptExecuteRefs" );
+}
+
+//*****************************************************************************
+//
+void ServerCommands::FuaPlayerBody::Execute()
+{
+	zx::actorrefs::TakePlayerBody( player, generation );
 }
 
 //*****************************************************************************

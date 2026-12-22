@@ -286,7 +286,9 @@ census). The settled scheduler values are constants in the header: `SNAPCL_HOMIN
 
 ## Engine hooks
 
-None. Every call comes from `capture.cpp`.
+Every call comes from `capture.cpp`, but one:
+- `features/actor-refs/netrefs.cpp`: `Believes` decides, at level 3, whether a client is sent a net ref
+  to an actor in `SendExecuteRefs`'s arguments, with a `[Doruk-Aksoy]` line.
 
 ## Tests
 

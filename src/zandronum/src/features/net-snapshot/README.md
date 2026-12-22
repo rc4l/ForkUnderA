@@ -514,7 +514,7 @@ Each hook is one call from a stock file into the module, listed here as it lands
   `MirrorForNetID`, for the ten commands `ghost_CommandAcceptsGhost` admits -- `SoundActor`,
   `SoundActorIfNotPlaying`, `StopSound`, `FuaSoundVolume`, `FuaSoundPitch`, `FuaSoundActorAt`,
   `SpawnBlood`, `SpawnBloodSplatter`, `SpawnBloodSplatter2` and `StartConversation` -- and, for the
-  activator of `ACSScriptExecute` and `ACSSendString`, a monster's `WeaponRailgun`, a player's
+  activator of `ACSScriptExecute`, `ACSSendString` and `FuaACSScriptExecuteRefs`, a monster's `WeaponRailgun`, a player's
   `SetPlayerCamera`, and the attacker `DamagePlayer`, `DamagePlayerWithType` and `KillPlayer` name,
   with `KillPlayer`'s inflictor (`ghost_StandInCommand`), to a mirror that stands in for its actor.
   Only a script's and a camera's wait for a mirror yet to enter (`ghost_StandInWaits`); a rail, a
@@ -690,7 +690,9 @@ Each hook is one call from a stock file into the module, listed here as it lands
     just left, at level 3 with snapshot traffic flowing (`fua_csnap_ghosts`), so a mirror may
     still enter for it, `ACSScriptExecute` and `ACSSendString` hand `DeferUntilMirror` a copy of
     themselves and return, and the copy runs later with the actor as activator. Anywhere else
-    a call runs at once, as before. `SetPlayerCamera` waits the same way for its camera, so a
+    a call runs at once, as before. `FuaACSScriptExecuteRefs` (features/actor-refs) waits through
+    `DeferUntilReady` for its activator and, by the `ready` test it hands over, for each ref argument's
+    mirror too; a waiting call with no activator waits on its refs alone. `SetPlayerCamera` waits the same way for its camera, so a
     level-3 client looks through a camera the server just spawned (`decorateweapons`' `snap3`
     `camerafov`), where the miss read as no camera and kept the player's own view. A camera
     that can't come runs with none, that view. The last camera command wins: each, 0 included,

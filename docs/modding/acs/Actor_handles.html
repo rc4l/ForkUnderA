@@ -114,6 +114,21 @@ functions and compare, and it stays tied to that actor for the actor's whole lif
 <td><code>fua_ActorByIndex(int n)</code></td>
 <td>the reference of the actor holding index <code>n</code> on this machine, or 0</td>
 </tr>
+<tr>
+<td>24157</td>
+<td><code>fua_NamedExecuteRefs(str script, int refmask, int a1, int a2, int a3, int a4)</code></td>
+<td>starts the script as <code>ACS_NamedExecuteAlways</code> would, each argument whose <code>refmask</code> bit is set a reference that reaches each client as its own; see <a href="#references-across-machines">References across machines</a></td>
+</tr>
+<tr>
+<td>24158</td>
+<td><code>fua_RefNetID(int ref)</code></td>
+<td>the actor&#39;s net reference, the same number on the server and every client, or 0 for none or a client-side actor</td>
+</tr>
+<tr>
+<td>24159</td>
+<td><code>fua_NetIDRef(int netref)</code></td>
+<td>this machine&#39;s reference for a net reference or a <code>GetNetID</code> number, or 0 when it does not hold the actor</td>
+</tr>
 </tbody>
 </table>
 <h2 id="usage">Usage</h2>
@@ -224,7 +239,9 @@ and it goes free when the actor is removed. Each map has its own holders.</li>
 <p>Each machine keeps its own handles. The server's scripts get handles from the server, and a
 <code>CLIENTSIDE</code> script on a client gets handles from that client. A handle number never means anything on
 another machine, so never send one across.</p>
-<p>A client knows an actor only once the server names it, the same as with a TID. Send the actor's net
+<p>A client knows an actor only once the server names it, the same as with a TID. Start the clientside script with
+<code>fua_NamedExecuteRefs</code>, and each reference argument reaches each client as that client&#39;s own reference
+(see <a href="#references-across-machines">References across machines</a>). Without it, send the actor&#39;s net
 ID, which the server and its clients share, and let the client take its own handle:</p>
 <pre><code>// On the server: name a barrel to every client.
 script &quot;MarkBarrel&quot; ( int tid )
@@ -245,6 +262,35 @@ script 2 ( int netid ) clientside
 <li>A player who joins later builds their own table; run the clientside script again for them.</li>
 <li>An actor that exists only on a client (a clientside effect) has no net ID, but a clientside script
 that can reach it by TID or as its activator takes a handle to it directly.</li>
+</ul>
+<h2 id="references-across-machines">References across machines</h2>
+<p>A reference names an actor on one machine. <code>fua_NamedExecuteRefs</code> starts a script the way
+<code>ACS_NamedExecuteAlways( script, 0, a1, a2, a3, a4 )</code> does, and the arguments whose bit is set in
+<code>refmask</code> (bit 0 for <code>a1</code>) are references: a <code>CLIENTSIDE</code> script started on the server
+receives, on each client, that client&#39;s own reference to the same actor, or 0 where the client does not hold it.</p>
+<pre><code>// On the server: the status look for a monster, on every client.
+fua_NamedExecuteRefs( &quot;StatusLook&quot;, 1, monster, look, 0, 0 );
+
+script &quot;StatusLook&quot; ( int monster, int look ) clientside
+{
+   if ( !monster )
+      terminate;
+   SetActivator( monster );
+   // ...
+}
+</code></pre>
+<ul>
+<li>An argument whose bit is set but which is no reference (a TID, a number) goes as it is. A started script that runs on the
+same machine, any script in single player or one that is not <code>CLIENTSIDE</code>, gets the arguments unchanged.</li>
+<li>A client gets 0 for an actor it does not hold: one with no net ID (<code>+SERVERSIDEONLY</code>), one already gone, and with
+<code>fua_snap_nolegacy 3</code> one the server is not sending that client. An actor whose arrival is still on its way is waited
+for, up to a second, as a script&#39;s activator is.</li>
+<li><strong><code>fua_RefNetID( ref )</code></strong> gives the actor&#39;s net reference: its net ID in the low 16 bits, and a
+generation above them that tells this occupant of the ID from a later one. <strong><code>fua_NetIDRef( netref )</code></strong>
+turns one back into this machine&#39;s reference, 0 once that occupant is gone, never another actor that took its ID.
+It also takes a bare <code>GetNetID</code> number, which has no generation to check. Neither touches the activator.</li>
+<li>A reference to a player&#39;s body stays with that body: after a respawn it names the corpse, or 0, on every machine,
+never the new body. Take a fresh <code>ActivatorRef()</code>, or use <code>PlayerNumber()</code>, for the player.</li>
 </ul>
 <h2 id="examples">Examples</h2>
 <p>Each example is a whole library: compile it with zt-bcc, add it to <code>LOADACS</code> and run its scripts with
@@ -377,7 +423,7 @@ from an <code>ENTER</code> script.</li>
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="../acs/Monster_moves.html"><span>Previous</span>Monster moves in ACS</a><a class="pn next" href="../acs/Actor_fields.html"><span>Next</span>Actor fields by name in ACS</a></nav>
     <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/acs/Actor_handles.html">Page source</a></footer>
   </main>
-  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l2"><a href="#actor-references">Actor references</a></li><li class="l2"><a href="#spawning-with-references">Spawning with references</a></li><li class="l2"><a href="#the-actor-index">The actor index</a></li><li class="l2"><a href="#how-to-use-handles-in-clientside-scripts">How to use handles in clientside scripts</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l3"><a href="#with-acc">With ACC</a></li><li class="l2"><a href="#best-practices">Best practices</a></li><li class="l2"><a href="#online">Online</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l2"><a href="#actor-references">Actor references</a></li><li class="l2"><a href="#spawning-with-references">Spawning with references</a></li><li class="l2"><a href="#the-actor-index">The actor index</a></li><li class="l2"><a href="#how-to-use-handles-in-clientside-scripts">How to use handles in clientside scripts</a></li><li class="l2"><a href="#references-across-machines">References across machines</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l3"><a href="#with-acc">With ACC</a></li><li class="l2"><a href="#best-practices">Best practices</a></li><li class="l2"><a href="#online">Online</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
 </div>
 <script src="../assets/search.js"></script>
 <script src="../assets/app.js"></script>
