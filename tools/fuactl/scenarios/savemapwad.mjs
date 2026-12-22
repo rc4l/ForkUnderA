@@ -2,7 +2,6 @@
 //
 // usage:  node scenarios/savemapwad.mjs
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { runScenarioIfMain, FREEDOOM2, MUTE } from "../src/template.mjs";
@@ -10,6 +9,7 @@ import { launchInstance, stopInstance } from "../src/launch.mjs";
 import { attach } from "../src/session.mjs";
 import { waitForFile } from "../src/fixtures.mjs";
 import * as cap from "../src/capture.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 128, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 const WALL = () => ({ side: { texturemiddle: "STARTAN2" } });
@@ -47,7 +47,7 @@ const exec = (c, text) => cap.exec(c, text, { quietMs: 400 });
 // [Doruk-Aksoy] Every check: two saves, each loaded onto a set whose map another wad replaces and onto one where it does not.
 export async function compareSaveMapWad({ port = 7796, engine } = {}, deps = {}) {
   const { launch = launchInstance, stop = stopInstance, connect = attach } = deps;
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fua-savemapwad-"));
+  const dir = tempDir("fua-savemapwad-");
   const file = (name, bytes) => { const p = path.join(dir, name); fs.writeFileSync(p, bytes); return p; };
   const over = file("over.wad", buildRoomsWad("MAP01", [[0, 512], [1024, 256], [1536, 256]]));
   const other = file("other.wad", buildRoomsWad("MAP07", [[0, 512]]));

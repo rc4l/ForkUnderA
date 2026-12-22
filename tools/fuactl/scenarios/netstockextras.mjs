@@ -2,13 +2,13 @@
 //
 // usage:  node scenarios/netstockextras.mjs
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import { addClient, readEngineLog } from "../src/netplay.mjs";
 import { resolveEngine } from "../src/launch.mjs";
 import { scaled } from "../src/timeouts.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 96 };
 export const EXTRAS = ["lights.pk3", "brightmaps.pk3"];
@@ -34,9 +34,9 @@ export function extrasAdded(logText) {
 }
 
 // [Doruk-Aksoy] A runnable copy of the engine's folder with lights.pk3 replaced, files linked where the disk allows and copied where not.
-export function editedEngineDir(engine, lightsPk3, { tmp = os.tmpdir(), _fs = fs } = {}) {
+export function editedEngineDir(engine, lightsPk3, { _fs = fs } = {}) {
   const from = path.dirname(engine), binary = path.basename(engine);
-  const dir = _fs.mkdtempSync(path.join(tmp, "netstockextras-"));
+  const dir = tempDir("netstockextras-");
   for (const name of _fs.readdirSync(from)) {
     // [Doruk-Aksoy] The engine by its own name, since Linux's has no extension, and Linux's .so libraries beside Windows' dlls.
     if ((name !== binary && !/\.(exe|dll|pk3|so(\.\d+)*)$/i.test(name)) || name.toLowerCase() === "lights.pk3") continue;

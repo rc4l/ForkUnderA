@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { buildGameThreadFixtureWad, buildGameThreadModWad, gtmodScript, GTMOD_LAMP_COLOURS, CHECKS, comparePicture, FIGHT, FIXTURES, fixtureDemo, fixtureDir, fixtureFiles, fixtureIwad, hudTics, loadRefusal, parseCopyReport, parsePrescanReport, prescanCheckFixture, reportAtTic, PICTURES, PLAYED_DIR, recordFixture, parseSeamReport, parseSeenReport, pickFixtures, stepAt } from "../src/fixtures.mjs";
 import { writePNG } from "../src/pngcore.mjs";
 import { FREEDOOM2 } from "../src/template.mjs";
 import { parseUdmf, readWad } from "../src/udmf.mjs";
 import { SPECIAL, THING } from "../src/doomnums.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 test("the generated fixture holds every ingredient a tic changes for the renderer to read", () => {
   const lumps = readWad(buildGameThreadFixtureWad());
@@ -32,7 +32,7 @@ test("fixtures are picked by name, all of them by default", () => {
 });
 
 test("a fixture's files are its generated wad, or its pwads found by name in the store", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fixtures-"));
+  const dir = tempDir("fixtures-");
   const gen = fixtureFiles(FIXTURES[0], dir, null);
   assert.deepEqual(gen.missing, []);
   assert.ok(fs.statSync(gen.files[0]).size > 0);
@@ -50,7 +50,7 @@ test("the fight's step at a time is the last one due", () => {
 });
 
 test("a capture is saved as its baseline the first time, then held to it by its largest block", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pictures-"));
+  const dir = tempDir("pictures-");
   const grey = (v, size = 32) => ({ size, rgb: Buffer.alloc(size * size * 3, v) });
   const file = (name, img) => { const p = path.join(dir, name); writePNG(p, img.size, img.size, img.rgb); return p; };
   const baseline = path.join(dir, "base", "a.png");

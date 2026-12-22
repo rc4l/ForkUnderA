@@ -3,7 +3,6 @@
 //
 // usage:  node scenarios/decorateweapons.mjs [--uzdoom]   (--uzdoom plays the same steps in a UZDoom build and judges its log)
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { acsScripts, PCD, SCRIPT, SCRIPTF } from "../src/acs.mjs";
@@ -13,6 +12,7 @@ import { runUzdoom } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
 import { ensureCheat, CHEATS } from "../src/play.mjs";
 import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 const BAG_NUM = 31900, POST_NUM = 31901, CLIMB_NUM = 31902, PUSHEE_NUM = 31903;
 // [Doruk-Aksoy] The TeleportDests of the push and pool steps, the pool's Transfer_Heights tag, and its swimmable flag.
@@ -733,7 +733,7 @@ export function judgeUzdoomLog(log) {
   });
 }
 
-export function runInUzdoom({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "decorateweapons-uz-")), run = runUzdoom } = {}) {
+export function runInUzdoom({ dir = tempDir("decorateweapons-uz-"), run = runUzdoom } = {}) {
   const file = path.join(dir, "decorateweapons-uz.pk3");
   fs.writeFileSync(file, buildDecorateWeaponsPk3());
   const faults = judgeUzdoomLog(run({ pk3: file, map: "MAP01", chain: uzdoomChain(), dir: path.join(dir, "run"), timeoutMs: 90000 }));

@@ -2,12 +2,12 @@
 //
 // usage:  node scenarios/testmobjz.mjs [port] [--uzdoom]
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { compareEachLaunch, runScenarioIfMain, isMain } from "../src/template.mjs";
 import { runUzdoom } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 export const POST_HEIGHT = 64, DROP_HEIGHT = 160;
 // [rc4l] The two posts, each with a dropper above it, by x; UZDoom's missile comes to rest unexploded on the solid one and falls past the non-shootable one.
@@ -134,7 +134,7 @@ export function readProbe(log) {
   return [...String(log).matchAll(/zxthing (\w+) (-?\d+) (-?\d+)/g)].map((m) => ({ c: m[1], x: Number(m[2]), z: Number(m[3]) }));
 }
 
-export function runInUzdoom({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "testmobjz-uz-")), run = runUzdoom } = {}) {
+export function runInUzdoom({ dir = tempDir("testmobjz-uz-"), run = runUzdoom } = {}) {
   const file = path.join(dir, "testmobjz.pk3");
   fs.writeFileSync(file, buildPk3({ probe: true }));
   const things = readProbe(run({ pk3: file, map: "MAP01", chain: `wait ${PROBE_TIC + 20};quit`, dir: path.join(dir, "run"), timeoutMs: 60000 }));

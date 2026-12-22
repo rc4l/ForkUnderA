@@ -6,13 +6,13 @@
 //
 // usage:  node scenarios/mapinfothings.mjs [port] [--uzdoom]
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareEachLaunch, isMain } from "../src/template.mjs";
 import { runUzdoom } from "../src/uzdoom.mjs";
 import { silentWav } from "./netmusic.mjs";
 import * as cap from "../src/capture.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 const DOOR_OPEN = 11, ACS_EXECUTE = 80;
 const NO_SKILLS = { skill1: false, skill2: false, skill3: false, skill4: false, skill5: false };
@@ -212,7 +212,7 @@ export function uzdoomChain() {
   return ["wait 40", "listsoundchannels", ...STEPS.flatMap((s) => [`echo zxmark ${s.mark}`, ...s.commands, "wait 40", ...(s.mark === "orphan" ? ["listsoundchannels"] : [])]), "quit"].join(";");
 }
 
-export function runInUzdoom({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "mapinfothings-uz-")), run = runUzdoom } = {}) {
+export function runInUzdoom({ dir = tempDir("mapinfothings-uz-"), run = runUzdoom } = {}) {
   const file = path.join(dir, "mapinfothings.pk3");
   fs.writeFileSync(file, buildPk3());
   const log = run({ pk3: file, map: "MAP01", chain: uzdoomChain(), dir: path.join(dir, "run"), extra: ["+skill", 2], timeoutMs: 60000 });

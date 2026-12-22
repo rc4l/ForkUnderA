@@ -8,6 +8,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { tempDir } from "../src/tempdir.mjs";
 
 // [rc4l] A decoded-frame stand-in: w x h, every pixel the same RGB.
 function flat(w, h, rgb) {
@@ -155,7 +156,7 @@ test("one side of a scenario takes extra cvars, and a side that is not there is 
 });
 
 test("only files that register a template scenario are run, all of them or those named", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-scen-"));
+  const dir = tempDir("fuactl-scen-");
   fs.writeFileSync(path.join(dir, "a.mjs"), "runScenarioIfMain(import.meta.url, () => ({}));");
   fs.writeFileSync(path.join(dir, "b.mjs"), "runScenarioIfMain(import.meta.url, () => ({}));");
   fs.writeFileSync(path.join(dir, "measure.mjs"), "await launchSomething();");
@@ -168,7 +169,7 @@ test("only files that register a template scenario are run, all of them or those
 
 // [Doruk-Aksoy] `scenarios net*` runs every netgame scenario named so, where each had to be named in full.
 test("a scenario name holding * matches any run of characters, and other characters only themselves", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-scen-"));
+  const dir = tempDir("fuactl-scen-");
   for (const f of ["netsync.mjs", "netskin.mjs", "decalnet.mjs", "net.x.mjs", "netAx.mjs"]) fs.writeFileSync(path.join(dir, f), "runScenarioIfMain(import.meta.url, () => ({}));");
   try {
     assert.deepEqual(templateScenarioFiles(dir, ["net*"]).sort(), ["net.x.mjs", "netAx.mjs", "netskin.mjs", "netsync.mjs"]);
@@ -725,7 +726,7 @@ test("a template file is named for what it holds, a pk3 by its zip header, and b
 
 // [Doruk-Aksoy] Suites side by side wrote one scenario's file over itself while an engine loaded it.
 test("a file written once is left alone after, and no part file stays behind", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fua-once-"));
+  const dir = tempDir("fua-once-");
   const file = path.join(dir, "x.wad");
   writeFileOnce(file, Buffer.from("first"));
   writeFileOnce(file, Buffer.from("second"));
@@ -734,7 +735,7 @@ test("a file written once is left alone after, and no part file stays behind", (
 });
 
 test("scenario times are read back as written, and a missing or broken file reads as none", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fua-times-"));
+  const dir = tempDir("fua-times-");
   const file = path.join(dir, "times.json");
   assert.deepEqual(readScenarioTimes(file), {});
   writeScenarioTimes({ "opengl|a.mjs": 12.5 }, file);

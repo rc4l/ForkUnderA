@@ -6,8 +6,8 @@ import { CHECKS, KIDS, STEPS, GIVES, LIVE_SPOT, LOOKS, FIELDS, HELD, checkClass,
 import { readPk3 } from "../src/udmf.mjs";
 import { CORPSE, CORPSE_TICS } from "../scenarios/decorateblocks.mjs";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { tempDir } from "../src/tempdir.mjs";
 
 test("every check is a block frame of its own class, ending at Passed or Failed", () => {
   for (const c of CHECKS) {
@@ -131,7 +131,7 @@ test("every refusal is one actor of its own in a pk3, and UZDoom shares them all
 });
 
 test("runInUzdoom runs UZDoom on OpenGL unless asked for another backend, the checks and then each shared refusal", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "decorateblocks-uz-test-"));
+  const dir = tempDir("decorateblocks-uz-test-");
   const seen = [];
   const run = (o) => { seen.push([o.backend, path.basename(o.pk3)]); return ""; };
   assert.equal(runInUzdoom({ dir, run }).failed, 1);
@@ -143,7 +143,7 @@ test("runInUzdoom runs UZDoom on OpenGL unless asked for another backend, the ch
 });
 
 test("runInUzdoom passes a refusal UZDoom stops on with its message, and names one it loads", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "decorateblocks-uz-test-"));
+  const dir = tempDir("decorateblocks-uz-test-");
   const refusal = (o) => refusalsFor(false).find((r) => o.pk3.endsWith(`refusal-${r.id}.pk3`));
   const stops = (o) => { const r = refusal(o); return r ? `Script error, "decorate.txt" line 7:\n${r.uzdoomError || r.error}\n` : ""; };
   assert.ok(!runInUzdoom({ dir, run: stops }).line.includes("UZDoom:"));

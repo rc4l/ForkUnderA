@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { parseCapture, analyzeCapture, formatCapture, parseTrace, alignTrace, formatTrace, captureScreen } from "../src/screen.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 // [rc4l] A 480 Hz capture: every refresh a new image, except where a refresh is skipped.
 function rows(gapsInRefreshes, period = 1e6 / 480) {
@@ -94,7 +94,7 @@ test("images are matched to the frame that presented last before them, and uneve
 test("a capture orbits the aim while it watches and stops it after, even when the helper fails", async () => {
   const sent = [];
   const exec = async (_c, text) => { sent.push(text); return ""; };
-  const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-sc-")), "cap.csv");
+  const out = path.join(tempDir("fuactl-sc-"), "cap.csv");
   const run = (exe, args) => {
     fs.writeFileSync(args[2], "present_us,changed,frames\n0,1,1\n2083,1,1\n4166,1,1\n");
     return { status: 0, stdout: '{"refreshHz":480,"patch":[1,2,256,256],"startUs":99,"covered":0}\n' };
@@ -115,7 +115,7 @@ test("a capture orbits the aim while it watches and stops it after, even when th
 
 test("a traced capture arms the engine's trace, ends it, and lines it up, or stands alone without one", async () => {
   const sent = [];
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-sc-"));
+  const dir = tempDir("fuactl-sc-");
   const out = path.join(dir, "cap.csv"), traceOut = path.join(dir, "trace.csv");
   const run = (exe, args) => {
     fs.writeFileSync(args[2], "present_us,changed,frames\n0,1,1\n2000,1,1\n4000,1,1\n6000,1,1\n8000,1,1\n");

@@ -5,7 +5,6 @@
 //
 // usage:  node scenarios/decoratefootsteps.mjs [--uzdoom]   (--uzdoom walks each map in a UZDoom build and holds its splash count to the same numbers)
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { acsScripts, PCD } from "../src/acs.mjs";
@@ -15,6 +14,7 @@ import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, result } from "../src/netacs.mjs";
 import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { dmxSound } from "./mbfdehsounds.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 export const FOOTSTEP_VOLUME = 0.5;
 export const WALK_TICS = 35;
@@ -155,7 +155,7 @@ export async function judgeNetplay(set, label) {
 // [Doruk-Aksoy] UZDoom on one map: the walk, then script 1's count; one launch per map, as its hidden runner wants.
 export const uzdoomChain = () => ["cl_run 0", "wait 35", "+forward", `wait ${WALK_TICS}`, "puke 1", "-forward", "wait 5", "quit"].join(";");
 
-export function runInUzdoom({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "decoratefootsteps-uz-")), run = runUzdoom } = {}) {
+export function runInUzdoom({ dir = tempDir("decoratefootsteps-uz-"), run = runUzdoom } = {}) {
   const file = path.join(dir, "decoratefootsteps-uz.pk3");
   fs.writeFileSync(file, buildFootstepsPk3({ uzdoom: true }));
   const faults = MAPS.flatMap((map) => stepCountFaults(`UZDoom on ${map}`, loggedSplashes(run({ pk3: file, map, chain: uzdoomChain(), dir: path.join(dir, map), timeoutMs: 60000 })), FLOORS[map]));

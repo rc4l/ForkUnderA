@@ -3,12 +3,12 @@
 //
 // usage:  node scenarios/hubreturn.mjs [port], or fuactl scenarios hubreturn [--opengl]
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { runScenarioIfMain, FREEDOOM2, grab, assertLaunchMode, sideApi, sideApiArgs } from "../src/template.mjs";
 import { launchMode } from "../src/play.mjs";
 import { worstBlock, PICTURE_CEILING } from "./netonetime.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 export const CVARS = { vid_maxfps: 0, vid_vsync: 0, i_pauseinbackground: 0, fua_render_in_background: 1, snd_sfxvolume: 0, snd_musicvolume: 0,
   show_messages: 0, r_drawplayersprites: 0, fua_dg_check_level_bindings: 1 };
@@ -135,7 +135,7 @@ export async function runHubReturn({ port, engine, outDir, api = "vulkan", apiAr
 
 // [Doruk-Aksoy] Run by `fuactl scenarios hubreturn` on the API its side asks for, or directly, each run's pictures kept in a temp folder named in its last line.
 export async function compareHubReturn(opts = {}) {
-  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "hubreturn-"));
+  const outDir = tempDir("hubreturn-");
   const r = await runHubReturn({ port: opts.port ?? 7796, engine: process.env.FUACTL_ENGINE, outDir, api: sideApi(opts), apiArgs: sideApiArgs(opts) });
   return { lines: [...r.lines, `pictures in ${outDir}`], failed: r.failed };
 }

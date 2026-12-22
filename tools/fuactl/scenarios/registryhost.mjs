@@ -2,7 +2,6 @@
 //
 // usage:  node scenarios/registryhost.mjs [--engine E]   (FUACTL_REGISTRY names another registry than the one beside E)
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { FREEDOOM2, writeTemplateFile, runScenarioIfMain, sideApiArgs } from "../src/template.mjs";
@@ -11,6 +10,7 @@ import { attach } from "../src/session.mjs";
 import { scaled } from "../src/timeouts.mjs";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import * as cap from "../src/capture.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 128, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 
@@ -55,7 +55,7 @@ async function waitListed(c, logOf, gamePort, timeoutMs) {
 export async function compareRegistryHost(opts) {
   const { wad, port = 7880, gamePort = 10880, engine = resolveEngine(), registry = process.env.FUACTL_REGISTRY || registryBesideEngine(engine) } = opts;
   if (!fs.existsSync(registry)) return { lines: [`FAIL registry: none at ${registry}`], failed: 1 };
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-registry-"));
+  const dir = tempDir("fuactl-registry-");
   let log = "";
   // [rc4l] Resolved here, since the registry runs in the scratch folder.
   const reg = spawn(path.resolve(registry), [], { cwd: dir, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });

@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { overTimeSteps, stepPausedTics, BUILD_TARGETS, PK3_TARGETS, repeatedCaptures, repeatNote, compile, TOOL_OUTPUT_LIMIT } from "../src/shot.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 // [Doruk-Aksoy] A build from an empty tree prints tens of megabytes, which spawnSync's 1 MB default cut off as a bare "build failed" while its compilers ran on.
 test("a build may print far past spawnSync's default, and one Node stopped says why", () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-compile-"));
+  const root = tempDir("fuactl-compile-");
   try {
     let limit = 0;
     compile("cmake", root, "build-win", ["zdoom"], () => {}, "Release", (cm, args, opts) => { limit = opts.maxBuffer; return { status: 0, stdout: "Build succeeded.\n" }; });
@@ -73,7 +73,7 @@ test("a build compiles the engine, its data pk3s and the server registry", () =>
 test("a frozen shot resumes the sim after its picture unless told to leave it paused", async () => {
   const { shotFrozen } = await import("../src/shot.mjs");
   const { encodePNG } = await import("../src/pngcore.mjs");
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fua-frozen-"));
+  const dir = tempDir("fua-frozen-");
   const fake = (calls) => ({ onEvent: () => () => {}, rpc: async (m, a) => {
     calls.push(m);
     if (m === "console.exec" && a.text.startsWith("fua_diligent_shot ")) fs.writeFileSync(a.text.slice(18), encodePNG(4, 4, Buffer.alloc(48, 90)));

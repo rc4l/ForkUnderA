@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { crashHeadline, quitFailed, quitOutcome, recentCrashes, summarizeCrash } from "../src/crashes.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 const CRASH = `=== MCP ENGINE CRASH ===
 code: 0xc0000005
@@ -76,7 +76,7 @@ test("a crash names the seam each thread was in", () => {
 });
 
 test("recent crash files are found in fuactl's folders, newest first, and older ones left out", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "crashes-"));
+  const dir = tempDir("crashes-");
   for (const [sub, name, ageMs] of [["fuactl-a", "engine-7799.log.crash", 1000], ["fuactl-b", "engine-7801.log.crash", 0], ["fuactl-c", "engine-7796.log.crash", 10 * 3600 * 1000], ["other", "x.crash", 0]]) {
     fs.mkdirSync(path.join(dir, sub), { recursive: true });
     const file = path.join(dir, sub, name);

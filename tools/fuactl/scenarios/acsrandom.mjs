@@ -4,7 +4,6 @@
 //
 // usage:  node scenarios/acsrandom.mjs
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { acsScripts, callFunc, PCD, SCRIPT, SCRIPTF } from "../src/acs.mjs";
@@ -14,6 +13,7 @@ import { attach } from "../src/session.mjs";
 import { waitForFile } from "../src/fixtures.mjs";
 import * as cap from "../src/capture.mjs";
 import { scaled } from "../src/timeouts.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 128, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 export const FN = { Random: 24070, FRandom: 24071, SetRandomSeed: 24072 };
@@ -111,7 +111,7 @@ export function playbackWaitMs(recordMs, scale) {
 // [Doruk-Aksoy] Every check: one launch, a fresh launch loading its save, and a demo recorded and played back.
 export async function compareRandom({ port = 7796, engine } = {}, deps = {}) {
   const { launch = launchInstance, stop = stopInstance, connect = attach } = deps;
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fua-acsrandom-"));
+  const dir = tempDir("fua-acsrandom-");
   const file = path.join(dir, "acsrandom.pk3");
   fs.writeFileSync(file, buildAcsRandomPk3());
   const save = path.join(dir, "random.zds").replace(/\\/g, "/"), demo = path.join(dir, "random.lmp").replace(/\\/g, "/");

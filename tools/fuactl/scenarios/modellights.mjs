@@ -13,6 +13,7 @@ import { runUzdoom, newestPng, parityUzdoomBackend, matchedCvars, PARITY_SIZE } 
 import { THING } from "../src/doomnums.mjs";
 import { captureVulkan } from "../src/shot.mjs";
 import * as cap from "../src/capture.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 const HALF = 32, HEIGHT = 64, AT = { x: 512, y: 256 };
 
@@ -140,7 +141,7 @@ export async function judgeLaunch(c, inst, label) {
 export const SIDES = [{ name: "vk" }];
 
 if (process.argv.includes("--uzdoom") && process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "modellights-uzdoom-"));
+  const dir = tempDir("modellights-uzdoom-");
   const pk3File = path.join(dir, "modellights.pk3");
   fs.writeFileSync(pk3File, buildModelLightsPk3());
   const backend = parityUzdoomBackend(process.argv);
