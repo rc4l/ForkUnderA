@@ -110,6 +110,7 @@ static_assert(zx::mbf21::kPlatDownWaitUpStay == Plat_DownWaitUpStay && zx::mbf21
 	&& zx::mbf21::kPlatDownWaitUpStayLip == Plat_DownWaitUpStayLip, "lift specials");
 #include "features/net-session/netrole.h"	// [Doruk-Aksoy] zx::net::IsServer
 #include "features/net-snapshot/movers.h"	// [Kaori-Chani] SpecialResolveSource
+#include "features/udmf-keys/computation/udmfkeys_compute.h"	// [Doruk-Aksoy] ComputeWalkingCrossRefused
 #include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] reversed gravity
 
 static FRandom pr_playerinspecialsector ("PlayerInSpecialSector");
@@ -375,6 +376,14 @@ bool P_TestActivateLine (line_t *line, AActor *mo, int side, int activationType)
  	int lineActivation = line->activation;
 
 	if (line->flags & ML_FIRSTSIDEONLY && side == 1)
+	{
+		return false;
+	}
+
+	// [Doruk-Aksoy] features/udmf-keys: a UDMF walking line counts a cross only by something on its ground (the ceiling when reversed), as UZDoom's does.
+	if (mo != NULL && zx::udmfkeys::ComputeWalkingCrossRefused((activationType & (SPAC_Cross | SPAC_MCross)) != 0,
+		(lineActivation & SPAC_Walking) != 0, zx::reversegravity::GroundGap(zx::reversegravity::Reversed(mo), mo) > 0,
+		(mo->flags2 & MF2_ONMOBJ) != 0))
 	{
 		return false;
 	}
