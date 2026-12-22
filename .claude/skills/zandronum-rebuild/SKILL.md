@@ -33,7 +33,11 @@ data pk3s from `wadsrc*/` (the `pk3` targets) and stages them with the exe; befo
 `zdoom` alone, so a `wadsrc/static` change (a menu, a lump) never reached the binary beside it. A running engine that
 holds `build-win`'s binary is named as such instead of a bare LNK1104 -- quit your own instance by port.
 The tree reconfigures by itself when `CMakeLists.txt` changes; the `(dev) find_package` warning is
-harmless. Run it in the background -- an incremental build is a few minutes. Staging refuses while any
+harmless. Run it in the background -- an incremental build is a few minutes. It runs at most
+`FUACTL_BUILD_THREADS` compilers at once, half the machine's CPUs by default (two projects, each `/MP`
+held to half), and `fuactl coverage` builds the same way; a bare `-m` once ran a project per CPU, each as
+wide as the machine. Before a build from an empty tree, check the machine's load and lower it if other
+work is running. Staging refuses while any
 engine is running rather than killing them by name -- quit each by port first, or run the new build with
 `FUACTL_ENGINE`.
 
