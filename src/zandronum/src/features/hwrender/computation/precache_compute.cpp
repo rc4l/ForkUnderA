@@ -21,7 +21,12 @@ void ComputePrecacheQueueAdd(PrecacheQueue &q, const void *texture, int hits)
 {
 	if (texture == nullptr || hits == 0) return;
 	const auto found = q.at.find(texture);
-	if (found != q.at.end()) { q.entries[found->second].hits |= hits; return; }
+	if (found != q.at.end())
+	{
+		int &have = q.entries[found->second].hits;
+		have = zx::caching::ComputeMergeHits((unsigned char)have, (unsigned char)hits);
+		return;
+	}
 	q.at[texture] = q.entries.size();
 	q.entries.push_back({ texture, hits });
 }
@@ -33,11 +38,23 @@ std::vector<PrecacheEntry> ComputePrecacheQueueTake(PrecacheQueue &q)
 	q.at.clear();
 	std::stable_sort(out.begin(), out.end(), [](const PrecacheEntry &a, const PrecacheEntry &b)
 	{
-		const bool aWorld = (a.hits & (kHitWall | kHitFlat | kHitSky)) != 0;
-		const bool bWorld = (b.hits & (kHitWall | kHitFlat | kHitSky)) != 0;
-		return aWorld && !bWorld;
+		return ComputePrecacheTier(a.hits) < ComputePrecacheTier(b.hits);
 	});
 	return out;
+}
+
+PrecacheTier ComputePrecacheTier(int hits)
+{
+	if ((hits & (kHitWall | kHitFlat | kHitSky)) != 0) return kTierWorld;
+	if ((hits & kHitHeld) != 0) return kTierHeldSprite;
+	return (hits & kHitReach) != 0 ? kTierReachedSprite : kTierPlacedSprite;
+}
+
+size_t ComputePrecacheReachedFrom(const std::vector<PrecacheEntry> &taken)
+{
+	for (size_t i = 0; i < taken.size(); i++)
+		if (ComputePrecacheTier(taken[i].hits) >= kTierReachedSprite) return i;
+	return taken.size();
 }
 
 void ComputePrecacheQueueAddDecal(PrecacheQueue &q, const void *texture, int translation, bool redToAlpha)
@@ -60,9 +77,13 @@ int ComputeDecalPassTranslation(int translation, bool redToAlpha, bool basePalet
 	return redToAlpha && basePalette ? maskTranslation : translation;
 }
 
-size_t ComputePrecacheBudget(bool webgpu)
+size_t ComputePrecacheBudget(bool webgpu, int budgetMb, unsigned long long localMemory)
 {
-	return webgpu ? kBrowserPrecacheBytes : SIZE_MAX;
+	if (budgetMb < 0) return SIZE_MAX;
+	if (budgetMb > 0) return (size_t)budgetMb << 20;
+	if (webgpu) return kBrowserPrecacheBytes;
+	const unsigned long long share = localMemory / kPrecacheMemoryShare;
+	return share > kDesktopPrecacheBytes && share < SIZE_MAX ? (size_t)share : kDesktopPrecacheBytes;
 }
 
 size_t ComputeMaterialBytes(int width, int height, bool mips)
@@ -76,6 +97,13 @@ bool ComputePrecacheSpend(size_t &spent, size_t bytes, size_t budget)
 {
 	if (spent > budget || bytes > budget - spent) return false;
 	spent += bytes;
+	return true;
+}
+
+bool ComputeResponsiveDue(int64_t &lastNs, int64_t nowNs, int64_t intervalNs)
+{
+	if (nowNs - lastNs < intervalNs) return false;
+	lastNs = nowNs;
 	return true;
 }
 

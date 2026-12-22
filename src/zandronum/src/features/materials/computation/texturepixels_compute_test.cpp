@@ -204,28 +204,82 @@ TEST(TexturePixels, FullbrightEntriesKeepTheirIndexAtEveryLevel)
 	EXPECT_FALSE(lit[0]);
 }
 
+// [Doruk-Aksoy] How many of sizes' single-picture textures, each its own picture, one window takes under budget.
+static size_t WindowOfSingles(const size_t *sizes, size_t count, size_t budget)
+{
+	DecodeWindow window;
+	std::vector<const void *> added;
+	for (size_t i = 0; i < count; i++)
+	{
+		const void *key = &sizes[i];
+		if (!ComputeDecodeWindowAdd(window, &key, &sizes[i], 1, budget, added)) break;
+	}
+	return window.count;
+}
+
 // [Doruk-Aksoy] Pictures join a window while their bytes fit the budget, and the first always joins.
 TEST(TexturePixels, DecodeWindowFillsTheBudget)
 {
 	const size_t bytes[] = { 40, 50, 20, 5 };
-	EXPECT_EQ(2u, ComputeDecodeWindow(bytes, 4, 100));
-	EXPECT_EQ(4u, ComputeDecodeWindow(bytes, 4, 115));
-	EXPECT_EQ(1u, ComputeDecodeWindow(bytes, 4, 10));
-	EXPECT_EQ(0u, ComputeDecodeWindow(bytes, 0, 100));
+	EXPECT_EQ(2u, WindowOfSingles(bytes, 4, 100));
+	EXPECT_EQ(4u, WindowOfSingles(bytes, 4, 115));
+	EXPECT_EQ(1u, WindowOfSingles(bytes, 4, 10));
+	EXPECT_EQ(0u, WindowOfSingles(bytes, 0, 100));
 	const size_t empty[] = { 200, 0, 1 };
-	EXPECT_EQ(2u, ComputeDecodeWindow(empty, 3, 100));
+	EXPECT_EQ(2u, WindowOfSingles(empty, 3, 100));
 }
 
-// [Doruk-Aksoy] Only a plain decoded picture, untranslated and without hires, is copied beside others.
-TEST(TexturePixels, CopiesBesideOnlyPlainDecodedPictures)
+// [Doruk-Aksoy] Guncaster decoded CHNGA0 once for each of the 331 composites drawing it; a window holds a shared part once and counts its bytes once.
+TEST(TexturePixels, DecodeWindowHoldsASharedPictureOnce)
 {
-	EXPECT_TRUE(ComputeCopiesBeside(false, 0, true, false));
-	EXPECT_FALSE(ComputeCopiesBeside(true, 0, true, false));
-	EXPECT_FALSE(ComputeCopiesBeside(false, 3, true, false));
-	EXPECT_FALSE(ComputeCopiesBeside(false, 0, false, false));
-	EXPECT_FALSE(ComputeCopiesBeside(false, 0, true, true));
+	int gun = 0, flash = 0, led = 0;
+	const void *a[] = { &gun, &flash, &gun };
+	const void *b[] = { &gun, &led };
+	const void *c[] = { &gun };
+	const size_t sizesA[] = { 60, 10, 60 }, sizesB[] = { 60, 20 }, sizesC[] = { 60 };
+	DecodeWindow window;
+	std::vector<const void *> added;
+	EXPECT_TRUE(ComputeDecodeWindowAdd(window, a, sizesA, 3, 100, added));
+	EXPECT_EQ(70u, window.bytes);
+	EXPECT_EQ((std::vector<const void *>{ &gun, &flash }), added);
+	EXPECT_TRUE(ComputeDecodeWindowAdd(window, b, sizesB, 2, 100, added));
+	EXPECT_EQ(90u, window.bytes);
+	EXPECT_TRUE(ComputeDecodeWindowAdd(window, c, sizesC, 1, 100, added));
+	EXPECT_EQ(90u, window.bytes);
+	EXPECT_EQ(3u, window.count);
+	EXPECT_EQ((std::vector<const void *>{ &gun, &flash, &led }), added);
 }
 
+// [Doruk-Aksoy] A texture whose new pictures do not fit leaves the window as it was, and one reading nothing always fits.
+TEST(TexturePixels, DecodeWindowRefusesWhatDoesNotFitAndTakesNothingThen)
+{
+	int x = 0, y = 0;
+	const void *first[] = { &x };
+	const void *second[] = { &x, &y };
+	const size_t one[] = { 90 }, two[] = { 90, 20 };
+	DecodeWindow window;
+	std::vector<const void *> added;
+	EXPECT_TRUE(ComputeDecodeWindowAdd(window, first, one, 1, 100, added));
+	EXPECT_FALSE(ComputeDecodeWindowAdd(window, second, two, 2, 100, added));
+	EXPECT_EQ(1u, window.count);
+	EXPECT_EQ(90u, window.bytes);
+	EXPECT_EQ(0u, window.held.count(&y));
+	EXPECT_TRUE(ComputeDecodeWindowAdd(window, nullptr, nullptr, 0, 100, added));
+	EXPECT_EQ(1u, added.size());
+	DecodeWindow over;
+	over.bytes = 150;
+	over.count = 1;
+	EXPECT_FALSE(ComputeDecodeWindowAdd(over, second + 1, two + 1, 1, 100, added));
+}
+
+// [Doruk-Aksoy] Only a decoded picture, untranslated and without hires, is copied beside others; a composite counts as decoded once all its parts are.
+TEST(TexturePixels, CopiesBesideOnlyUntranslatedDecodedPictures)
+{
+	EXPECT_TRUE(ComputeCopiesBeside(0, true, false));
+	EXPECT_FALSE(ComputeCopiesBeside(3, true, false));
+	EXPECT_FALSE(ComputeCopiesBeside(0, false, false));
+	EXPECT_FALSE(ComputeCopiesBeside(0, true, true));
+}
 // [Doruk-Aksoy] A copy that may run beside others is pooled unless an earlier copy, pooled or not, shares one of its textures.
 TEST(TexturePixels, PooledCopiesShareNoTexture)
 {

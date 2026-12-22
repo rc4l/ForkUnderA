@@ -311,6 +311,21 @@ level's walls, flats and skies, its actors' sprites, animation and switch frames
 `computation/precache_compute` orders and budgets them. `fua_dg_made` lists what was made while the level was
 played instead, and `fuactl scenarios madeinplay` fails on any shader or pipeline among them.
 
+A face or weapon sprite without mips uploads only the texels its trimmed quad shows, not its whole framed canvas
+(`FMaterial::ValidateSprite`, `computation/materiallayout_compute`'s `ComputeSpriteCrop`): a mod's TEXTURES sprites
+often leave most of a large canvas empty. The cut is taken from the finished framed picture, so every texel drawn is
+the one the framed texture holds. `fua_dg_sprite_crop 0` is the A/B, `fua_dg_sprite_crops` reports what cropping
+saves, and `fuactl scenarios spritecrop` fails on any pixel the crop changes.
+
+The precache runs on the main thread, so it keeps the window answering Windows. About every 100 ms it peeks at the
+thread's input and leaves it queued (`Fua_KeepWindowResponsive`, `dgplatform.h`), so a slow first load is never
+marked Not Responding. Peeking only posted messages did not count. On Linux it pumps SDL's events, which answers the
+window manager's pings. macOS still needs one; `dgcocoa.mm` notes what to try. `fua_dg_verbose 1` prints the longest stretch
+between peeks. `fua_dg_precache_responsive 0` is the A/B. `fua_debug_precache_stall_ms` slows each material to make
+a slow machine's load, and `fuactl scenarios precacheresponsive` fails if Windows' hung flag goes up with the peeks
+on (or stays down with them off). The sprites of each decoded window have their trims found on the pool first
+(`TrimSpritesAhead`, `features/materials`), so making their materials builds no picture on the main thread.
+
 The device takes a reference at creation that is never let go (`dgprobe.cpp`), so exit does not destroy it: its destruction finalizes glslang, whose global mutex is gone by then on macOS, and the many static objects holding the device rule out releasing it sooner.
 
 `computation/levelsetup_compute` steps a level's set-up (bake from the map, upload, retry, give up, which stops the game where nothing else can draw the level);
