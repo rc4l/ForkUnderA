@@ -1198,3 +1198,108 @@ TEST(SnapshotSmooth, ARestingMirrorIsNeverDrawnAUnitLow)
 		}
 	}
 }
+
+// [Kaori-Chani] A leave first, then a missile by its class among the missile bits, a charge for a
+// class that is none, a monster walking, and anything else.
+TEST(SnapshotSmooth, AFramePosesKindIsALeaveAMissileAChargeAWalkerOrOther)
+{
+	EXPECT_EQ(SNAP_POSE_LEAVE, ComputePoseKind(true, true, true, true));
+	EXPECT_EQ(SNAP_POSE_MISSILE, ComputePoseKind(false, true, true, false));
+	EXPECT_EQ(SNAP_POSE_CHARGE, ComputePoseKind(false, true, false, true));
+	EXPECT_EQ(SNAP_POSE_WALKER, ComputePoseKind(false, false, true, true));
+	EXPECT_EQ(SNAP_POSE_OTHER, ComputePoseKind(false, false, false, false));
+}
+
+// [Kaori-Chani] Moving from a sixteenth of a unit with a last frame, still only when drawn exactly
+// where it was on every axis, and the gap measured with or without a last frame.
+TEST(SnapshotSmooth, AFramesMeasureMovesAtASixteenthAndIsStillOnlyWhereItWasDrawn)
+{
+	const fixed_t last[3] = { (fixed_t)(10 * U), (fixed_t)(20 * U), (fixed_t)0 };
+	const fixed_t moved[3] = { (fixed_t)(10 * U + U / 16), (fixed_t)(20 * U), (fixed_t)0 };
+	const fixed_t barely[3] = { (fixed_t)(10 * U + U / 16 - 1), (fixed_t)(20 * U), (fixed_t)0 };
+	const fixed_t drawnZ[3] = { (fixed_t)(10 * U), (fixed_t)(20 * U), (fixed_t)(3 * U) };
+	const fixed_t drawnY[3] = { (fixed_t)(10 * U), (fixed_t)(24 * U), (fixed_t)0 };
+
+	SnapPoseMeasure m = ComputePoseMeasure(true, moved, last, last, last);
+	EXPECT_TRUE(m.bMoving);
+	EXPECT_TRUE(m.bStill);
+	EXPECT_NEAR(1.0 / 16.0, m.offUnits, 1e-9);
+
+	m = ComputePoseMeasure(true, barely, last, last, last);
+	EXPECT_FALSE(m.bMoving);
+	EXPECT_FALSE(m.bStill);
+
+	m = ComputePoseMeasure(true, moved, last, drawnY, last);
+	EXPECT_TRUE(m.bMoving);
+	EXPECT_FALSE(m.bStill) << "drawn elsewhere on y";
+	m = ComputePoseMeasure(true, moved, last, drawnZ, last);
+	EXPECT_FALSE(m.bStill) << "drawn elsewhere on z alone";
+
+	m = ComputePoseMeasure(false, moved, last, drawnY, drawnY);
+	EXPECT_FALSE(m.bMoving) << "no last frame to move from";
+	EXPECT_FALSE(m.bStill);
+	EXPECT_NEAR(sqrt(4.0 * 4.0 + 1.0 / 256.0), m.offUnits, 1e-9);
+}
+
+// [Kaori-Chani] Counts add a frame each, moving and still as measured, the gap's sum and its most.
+TEST(SnapshotSmooth, AFramesMeasureAddsToItsKindsCounts)
+{
+	SnapPoseCounts c;
+	memset(&c, 0, sizeof(c));
+	SnapPoseMeasure m = { true, true, 2.0 };
+	ComputePoseCount(c, m);
+	m.bStill = false;
+	m.offUnits = 1.0;
+	ComputePoseCount(c, m);
+	m.bMoving = false;
+	m.offUnits = 3.0;
+	ComputePoseCount(c, m);
+	EXPECT_EQ(3u, c.frames);
+	EXPECT_EQ(2u, c.moving);
+	EXPECT_EQ(1u, c.still);
+	EXPECT_DOUBLE_EQ(6.0, c.offSum);
+	EXPECT_DOUBLE_EQ(3.0, c.offMax);
+}
+
+// [Kaori-Chani] A cell names its kind and every count, its mean off none measured; nothing counted,
+// an unknown kind or no room gives none.
+TEST(SnapshotSmooth, AFramePoseCellTellsEachCountOfItsKind)
+{
+	SnapPoseCounts c;
+	memset(&c, 0, sizeof(c));
+	char text[320];
+	EXPECT_FALSE(ComputePoseCellText(c, SNAP_POSE_LEAVE, text, sizeof(text)));
+	EXPECT_STREQ("", text);
+
+	c.visits = 9;
+	c.unsampled = 1;
+	c.anchored = 7;
+	c.gaveUp = 2;
+	EXPECT_TRUE(ComputePoseCellText(c, SNAP_POSE_LEAVE, text, sizeof(text)));
+	EXPECT_STREQ("leave: 0 frames, 0 moving, 0 drawn still while moving, 0 unsampled, the drawn"
+		" place 0.00 u off its pose on average and 0.00 at most | at the fills 9 visits, 1"
+		" unsampled, 7 anchored, 2 gave up", text);
+
+	memset(&c, 0, sizeof(c));
+	c.frames = 4;
+	c.moving = 3;
+	c.still = 1;
+	c.offSum = 2.0;
+	c.offMax = 1.25;
+	EXPECT_TRUE(ComputePoseCellText(c, SNAP_POSE_MISSILE, text, sizeof(text)));
+	EXPECT_STREQ("missile: 4 frames, 3 moving, 1 drawn still while moving, 0 unsampled, the drawn"
+		" place 0.50 u off its pose on average and 1.25 at most | at the fills 0 visits, 0"
+		" unsampled, 0 anchored, 0 gave up", text);
+
+	memset(&c, 0, sizeof(c));
+	c.poseUnsampled = 5;
+	EXPECT_TRUE(ComputePoseCellText(c, SNAP_POSE_OTHER, text, sizeof(text)));
+	const char * const other = "other: 0 frames, 0 moving, 0 drawn still while moving, 5 unsampled";
+	EXPECT_EQ(0, strncmp(other, text, strlen(other)));
+
+	EXPECT_FALSE(ComputePoseCellText(c, SNAP_POSE_KINDS, text, sizeof(text)));
+	EXPECT_STREQ("", text);
+	text[0] = 'x';
+	EXPECT_FALSE(ComputePoseCellText(c, SNAP_POSE_WALKER, text, 0));
+	EXPECT_EQ('x', text[0]);
+}

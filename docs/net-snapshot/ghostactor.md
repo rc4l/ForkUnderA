@@ -778,6 +778,28 @@ the confirmed tic (the newest told's less one), which a second advance in the sa
 past, and where the walk's own clock (its ring's) stood as the full round began, past the confirmed
 tic and past the mirror's tic.
 
+## The frame's pose
+
+`GhostFillTaken`, from gamecopy's `FillNow` after its actor walk while no tic runs, lists the
+mirrors a frame's pose would place: the drifting list as the fill leaves it, less one that slides,
+one a higher feature placed (`SetMirrorPose`), one a script hid, and a host something rides, whose
+riders sticky holds to the fill's place; and every held leave. Each takes its record's index and id
+(`rcRecord`, `rcSerial`), its kind (`ComputePoseKind`: walker, missile, charge, leave or other), the
+gravity law at its newest record (`GhostPosedIn`) and, for an extrapolated one, the floor and
+ceiling the fill held it to.
+
+`GhostPoseFrame`, which gamecopy installs as its frame pose source (`SetFramePoseSource`), samples
+each at the frame's time beside a tic (`SampleGhostPosed`, which reads no live actor or sector and
+counts nothing), holds it at the fill's wall stop (`ComputeStopClamp`), folds it on a copy of its
+smoothing, and holds an extrapolated one to the fill's floor or ceiling. For now it writes nothing:
+it measures where the frame's blend draws the record (`ComputePoseMeasure`), counting by kind the
+frames a mirror's pose moved and those it was drawn where the last frame drew it, and the drawn
+place's distance from its pose, beside the fill's own counts by kind: its visits, those whose quiet
+sample failed, and those anchored, of which the blend gave up in a tic's last sixteenth
+(`ComputeAnchorStart`). The `[snap] frame pose` lines give them (`ComputePoseCellText`), after the
+frames, the mirrors a frame and the time a frame; `ghost/frame_pose` times it and
+`ghost/frame_posed` counts the mirrors.
+
 ## The missile probe
 
 `fua_csnap_missileprobe` (dev mode, off) follows each missile mirror, one with `MF_MISSILE` or of a
@@ -847,6 +869,7 @@ activator's mirror (`g_earlyCalls`, at most `kSnapEarlyCallMax`).
 
 The frame and the lifecycle:
 - `GhostFrame`: a fill, above. `GhostFoldApplied`: the fold on the packet clock.
+- `GhostFillTaken`, `GhostPoseFrame` (`GhostPoseDrawnFn`): the frame's pose, above.
 - `RegisterMirrorEffects`: every mirror carrying effects into the tic's effects registry, since
   a mirror never ticks and so never registers itself.
 - `GhostsFromNetwork`: turns `fua_csnap_ghosts` on when snapshot traffic arrives, and off with every
@@ -1038,6 +1061,9 @@ The smoothing (`computation/smooth_compute.h`, also used by `csnap_replay.cpp`):
 - `ComputeSmoothStepPop`: whether a stepped ghost is smoothed, by `fua_csnap_smooth_entities`.
 - `ComputeAnchorStart`: the start a mid-tic refill sets so the frame draws the fold's own output,
   called by the mirrors here and by the replay's `anchor` mode ([csnap_replay.md](csnap_replay.md)).
+- `ComputePoseKind`, `ComputePoseMeasure` (`SnapPoseMeasure`, `SNAP_POSE_MOVE_UNITS`),
+  `ComputePoseCount` and `ComputePoseCellText` (`SnapPoseCounts`): the frame pose's kinds, a frame's
+  measure against the last, its counts and its report cell.
 - `ComputeSmoothSlides`: whether the renderer slides a ghost this frame, read after `ComputeSmooth`:
   held, outside the stepped smoothing (its population, or a threshold of 0), not smoothed as
   extrapolated, and not a walking step to draw raw. The mirror asks that of a monster
@@ -1105,6 +1131,8 @@ The wall clamp (`computation/wall_compute.h`):
   `ComputeTraceBox`: the box a sweep read planes in, its widened path's out to the trace or to the
   last tic step's end, a unit wider, which a later plane move is matched against.
   `ComputeNearerStop`: the nearer of two stops, the lines', the actors' or the planes'.
+  `ComputeStopClamp`: a place past its stop held there on its path, z on the arc at the stop's
+  time, for a visit and the frame's pose alike.
   `ComputePlaneStop`: where a tic's step first carries the box onto a plane, by plane-impact's
   `ComputeContactBack` on its gap to the plane at the step's ends. `ComputeStopperWalk`
   (`SnapStopperWalk`): whether a frame walks the actors, on a new record or tic, or meets the one it
@@ -1216,8 +1244,9 @@ ghost of one class.
 
 The stock call sites, each a `[Kaori-Chani]` line but the bridge's, ACS handles' and sticky's.
 Twenty-one files call this header:
-- `features/gamecopy/gamecopy.cpp`: `GhostFrame` in `FillNow`, and `MirrorPlayerNum` in the sprite
-  path for a player mirror's skin.
+- `features/gamecopy/gamecopy.cpp`: `GhostFrame` in `FillNow`, and `GhostFillTaken` after its actor
+  walk, `GhostPoseFrame` as its frame pose source, and `MirrorPlayerNum` in the sprite path for a
+  player mirror's skin.
 - `mcp_rpc.cpp`: `MirrorCount`, `MirrorAt` and `MirrorPlayerNum` in `world.actors`, a
   `[Doruk-Aksoy]` line; `NetIDOf` in `world.quakes`, so a quake on a mirror lists its snapshot id;
   `StandingMirrorAt` in `state.actors` and `perf.counters`.
@@ -1301,6 +1330,9 @@ reading the passes with nothing new run with it on and skipped with it off, `gho
 The lane `tools/fuactl/scenarios/netplanewalk.mjs` fires slow missiles down six lanes, one over a
 lift, with a lift and a crusher moving in a room apart, and alternates `fua_csnap_planelocal`: the
 walks for a moved plane a tic with it on must stay under a quarter of those with it off.
+The lane `tools/fuactl/scenarios/netposeframe.mjs` runs a wandering walker, walkers a script removes
+and spawns again, straight missiles and a charging Lost Soul before threaded clients, at LAN and 40
+ms: no kind's mirror may be drawn still on a frame its pose moved.
 The ten units are GoogleTest files under the 100% line gate:
 - `computation/missileprobe_compute_test.cpp`: the turn test on each axis and over the law's tics;
   a stop as the first still record after a moving one, with nothing after it; Death taken once;
@@ -1330,7 +1362,8 @@ The ten units are GoogleTest files under the 100% line gate:
   when that flag is set. The reuse: the sweep's lead, the widened corridor beside, across, past
   and behind the path, a clean sweep's cases, a record whole tics along or off the path, past the
   lead, slower than the tolerance or behind, a stop moved back or passed, and the box a sweep read
-  planes in, out to its trace or its last tic step.
+  planes in, out to its trace or its last tic step; and the stop clamp, short of a stop, at it,
+  past it and with none.
 - `computation/boxplane_compute_test.cpp`: a path's steps, the floor and ceiling a clamp holds a
   pose to (no steps, a step-up, past the last step, a slope, the centre's held past the box's),
   a window's reads and worst frame, a kept value that moves, a moved box kept then merged where it
@@ -1348,7 +1381,7 @@ The ten units are GoogleTest files under the 100% line gate:
   new kind's cell, the size buckets, and the off-course counts either side of 15 and 45 degrees);
   and the slide (who slides at each population, a frame held between tics and moved at a new one,
   the snap distance at and past its edge, and a walker at four frames a tic updating every tic and
-  every two).
+  every two); and the frame pose's kinds, a frame's measure against the last, its counts and cell.
 - `computation/anim_compute_test.cpp`, keyed by int: the mirror spawn ring (an empty ring, re-entry,
   the wrap, the window and an endless state), a fresh ring not seeded to the early test, empty or
   not, where a gap's re-seed is, a seed into its death chain read as a hit, and the shadow verdict
@@ -1367,7 +1400,7 @@ The ten units are GoogleTest files under the 100% line gate:
 ([csnap_replay.md](csnap_replay.md)); live, the `[snap] ghostframe`, `[snap] localanim`, `[snap]
 mirror spawns`, `[snap] cosmetic events`, `[snap] point sounds`, `[snap] extrap clamps`, `[snap]
 held frames`, `[snap] packet passes`, `[snap] properties`, `[snap] smoothing`, `[snap] smoothing
-by kind` and `[snap] shots` lines report what the
+by kind`, `[snap] frame pose` and `[snap] shots` lines report what the
 mirrors did,
 and `fua_csnap_ghostinfo` separates a ghost the server is not updating from one this client is not
 drawing.

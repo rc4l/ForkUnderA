@@ -435,3 +435,61 @@ void zx::netsnapshot::ComputeSlideFrame(bool bSlides, bool bNewTic, const fixed_
 		pos[a] = pose[a];
 	}
 }
+
+int zx::netsnapshot::ComputePoseKind(bool bLeft, bool bMisBits, bool bClassMissile, bool bMonster)
+{
+	if (bLeft)
+		return SNAP_POSE_LEAVE;
+	if (bMisBits)
+		return bClassMissile ? SNAP_POSE_MISSILE : SNAP_POSE_CHARGE;
+	return bMonster ? SNAP_POSE_WALKER : SNAP_POSE_OTHER;
+}
+
+SnapPoseMeasure zx::netsnapshot::ComputePoseMeasure(bool bHaveLast, const fixed_t pose[3],
+	const fixed_t lastPose[3], const fixed_t drawn[3], const fixed_t lastDrawn[3])
+{
+	double moved = 0.0, off = 0.0;
+	bool bSame = true;
+	for (unsigned int a = 0; a < 3; ++a)
+	{
+		const double d = ((double)pose[a] - (double)lastPose[a]) / 65536.0;
+		const double g = ((double)drawn[a] - (double)pose[a]) / 65536.0;
+		moved += d * d;
+		off += g * g;
+		bSame = bSame && (drawn[a] == lastDrawn[a]);
+	}
+	SnapPoseMeasure m;
+	m.bMoving = bHaveLast && (moved >= SNAP_POSE_MOVE_UNITS * SNAP_POSE_MOVE_UNITS);
+	m.bStill = m.bMoving && bSame;
+	m.offUnits = sqrt(off);
+	return m;
+}
+
+void zx::netsnapshot::ComputePoseCount(SnapPoseCounts & c, const SnapPoseMeasure & m)
+{
+	++c.frames;
+	c.moving += m.bMoving ? 1u : 0u;
+	c.still += m.bStill ? 1u : 0u;
+	c.offSum += m.offUnits;
+	if (m.offUnits > c.offMax)
+		c.offMax = m.offUnits;
+}
+
+bool zx::netsnapshot::ComputePoseCellText(const SnapPoseCounts & c, unsigned int kind, char * text,
+	unsigned int size)
+{
+	static const char * const kinds[SNAP_POSE_KINDS] =
+		{ "walker", "missile", "charge", "leave", "other" };
+	if (size > 0)
+		text[0] = 0;
+	if ((kind >= SNAP_POSE_KINDS) || (size == 0))
+		return false;
+	if ((c.visits | c.frames | c.poseUnsampled) == 0)
+		return false;
+	snprintf(text, size, "%s: %u frames, %u moving, %u drawn still while moving, %u unsampled, the"
+		" drawn place %.2f u off its pose on average and %.2f at most | at the fills %u visits, %u"
+		" unsampled, %u anchored, %u gave up", kinds[kind], c.frames, c.moving, c.still,
+		c.poseUnsampled, (c.frames > 0) ? c.offSum / c.frames : 0.0, c.offMax, c.visits,
+		c.unsampled, c.anchored, c.gaveUp);
+	return true;
+}

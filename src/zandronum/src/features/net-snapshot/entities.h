@@ -289,6 +289,16 @@ struct SnapApplyStats
 	unsigned int late;
 };
 
+// [Kaori-Chani] What a frame's pose takes from the fill for a sample beside a tic: whether the
+// ghost left, and the gravity law at its newest record, whose lookup reads the sector there.
+struct SnapPosedIn
+{
+	bool	bLeft;		// sampled as SampleGhostLeft samples
+	bool	bLaw;		// the law answered; else the sample takes none, as with none installed
+	bool	bOldZ;
+	double	lawG;
+};
+
 namespace zx { namespace netsnapshot {
 
 // Applies one decoded payload, returning its consistency errors (the first's
@@ -310,6 +320,14 @@ bool SampleGhostQuiet(unsigned int id, unsigned int atMS, SnapGhostPose& out);
 // [Kaori-Chani] The quiet sample of a ghost that left, drawn at its newest record where the exit
 // would run past it (ComputeSampleRunsPast), which its held mirror is posed by.
 bool SampleGhostLeft(unsigned int id, unsigned int atMS, SnapGhostPose& out);
+
+// [Kaori-Chani] The fill's inputs for a frame's samples of a ghost, read while no tic runs.
+void GhostPosedIn(unsigned int id, bool bLeft, SnapPosedIn& out);
+
+// [Kaori-Chani] The quiet sample a frame's pose takes beside a tic: the fill's inputs in the stead
+// of the live lookups, no rider asked, and nothing counted.
+bool SampleGhostPosed(unsigned int id, unsigned int atMS, const SnapPosedIn& in,
+	SnapGhostPose& out);
 
 // [Kaori-Chani] A ghost's newest record's x and position tic, false for none (fua_csnap_leavelog).
 bool GhostNewestPos(unsigned int id, fixed_t& x, int& posTic);

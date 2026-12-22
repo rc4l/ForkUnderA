@@ -299,6 +299,9 @@ Sampling and the clock:
   set to.
 - `SampleGhostLeft`: the quiet sample of a ghost that left, at its newest record where the exit
   would run past it (`ComputeSampleRunsPast`), which a held leave's mirror is posed by.
+- `SampleGhostPosed` (`SnapPosedIn`): the quiet sample a frame's pose takes beside a tic, with the
+  gravity law `GhostPosedIn` took at the fill in place of the sector lookup, no rider asked, no age
+  counted, and a left ghost's at its newest record as `SampleGhostLeft`'s.
 - `GhostNewestPos`: a ghost's newest record's x and position tic, which `fua_csnap_leavelog` prints.
 - `GhostEnterMS`: when a ghost's first sample arrived, before which no sample draws it; with the
   exit `SampleGhost` can return, a mirror's frame decides whether its held pose serves that moment

@@ -191,6 +191,53 @@ void ComputeSlideFrame(bool bSlides, bool bNewTic, const fixed_t pose[3],
 bool ComputeAnchorStart(const fixed_t end[3], const double here[3], fixed_t frac,
 	fixed_t start[3]);
 
+// [Kaori-Chani] The kinds a frame's pose counts its mirrors by, SNAP_POSE_KINDS of them.
+enum
+{
+	SNAP_POSE_WALKER,
+	SNAP_POSE_MISSILE,
+	SNAP_POSE_CHARGE,
+	SNAP_POSE_LEAVE,
+	SNAP_POSE_OTHER,
+	SNAP_POSE_KINDS
+};
+
+// [Kaori-Chani] The least a pose moves in a frame, in units, for the frame to count it moving.
+#define SNAP_POSE_MOVE_UNITS	(1.0 / 16.0)
+
+// [Kaori-Chani] A window's counts of one kind: at the fills its visits, those whose quiet sample
+// failed, those anchored and those of them the blend gave up; at the frames those measured.
+struct SnapPoseCounts
+{
+	unsigned int	visits, unsampled, anchored, gaveUp;
+	unsigned int	frames, moving, still, poseUnsampled;
+	double			offSum, offMax;		// the drawn place's distance from the pose, in units
+};
+
+// [Kaori-Chani] One frame's measure of a posed mirror against its last frame's.
+struct SnapPoseMeasure
+{
+	bool	bMoving;	// its pose went SNAP_POSE_MOVE_UNITS or more since the last frame
+	bool	bStill;		// moving, and drawn exactly where the last frame drew it
+	double	offUnits;	// how far the frame draws it from its pose
+};
+
+// [Kaori-Chani] A mirror's kind: a held leave, a missile, a charge (missile bits on a class that is
+// no missile, a Lost Soul's), a monster walking, else other.
+int ComputePoseKind(bool bLeft, bool bMisBits, bool bClassMissile, bool bMonster);
+
+// [Kaori-Chani] A frame's measure of a mirror's pose and drawn place against its last frame's, none
+// moving without a last frame.
+SnapPoseMeasure ComputePoseMeasure(bool bHaveLast, const fixed_t pose[3], const fixed_t lastPose[3],
+	const fixed_t drawn[3], const fixed_t lastDrawn[3]);
+
+// [Kaori-Chani] Adds one frame's measure to its kind's counts.
+void ComputePoseCount(SnapPoseCounts & c, const SnapPoseMeasure & m);
+
+// [Kaori-Chani] A kind's cell of the [snap] frame pose lines, false with nothing counted.
+bool ComputePoseCellText(const SnapPoseCounts & c, unsigned int kind, char * text,
+	unsigned int size);
+
 }} // namespace zx::netsnapshot
 
 #endif // __SNAP_SMOOTH_COMPUTE_H__
