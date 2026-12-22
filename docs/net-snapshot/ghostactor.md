@@ -1160,13 +1160,13 @@ The teleport (`computation/teleport_compute.h`):
 
 All client only. Archived: `fua_csnap_collide` (on), `fua_csnap_collide_dist` (512 units),
 `fua_csnap_rendercull` (on), `fua_csnap_cull_near` (3000 units), `fua_csnap_cull_far` (6000 units).
-Unarchived: `fua_csnap_ghosts` (the master switch, set by the network path), `fua_csnap_localanim`
-(3: the tiers below it animate, 0 none), `fua_csnap_smooth_step` (32 units a tic; 0 off),
-`fua_csnap_smooth_nonballistic` (1 unit, for turning or unproven missiles, bodies being held; 0
-off), `fua_csnap_smooth_ballistic` (0, for ballistic missiles; the census still counts at 0),
-`fua_csnap_smooth_entities` (1: remote players; 0 none, 2 all; a held ghost outside it slides over
-its tic, as stock), `fua_csnap_recmirror` (record one drawn-state change in N to a client recording;
-0 none), `fua_csnap_loopcensus` (off; the loop-hint census's shadow state machines),
+Unarchived: `fua_csnap_ghosts` (the master switch, set by the network path and never by a script),
+`fua_csnap_localanim` (3: the tiers below it animate, 0 none), `fua_csnap_smooth_step` (32 units a
+tic; 0 off), `fua_csnap_smooth_nonballistic` (1 unit, for turning or unproven missiles, bodies being
+held; 0 off), `fua_csnap_smooth_ballistic` (0, for ballistic missiles; the census still counts at
+0), `fua_csnap_smooth_entities` (1: remote players; 0 none, 2 all; a held ghost outside it slides
+over its tic, as stock), `fua_csnap_recmirror` (record one drawn-state change in N to a client
+recording; 0 none), `fua_csnap_loopcensus` (off; the loop-hint census's shadow state machines),
 `fua_csnap_missileprobe` (off; the missile probe), `fua_csnap_leavelog` (off; a log line for each
 mirror whose ghost leaves, held or not, and each one dropped, with its newest record and how a hold
 ended), `fua_csnap_noskip` (off; every pass with nothing new run in full), `fua_csnap_wallreuse`

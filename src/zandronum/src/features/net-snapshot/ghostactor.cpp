@@ -107,7 +107,8 @@ using namespace zx::netsnapshot;
 static void cos_RunEntryScripts(AActor* pCopy, FState* pState);
 
 // Master enable for ghost mirroring; GhostsFromNetwork turns it on.
-CVAR(Bool, fua_csnap_ghosts, false, 0)
+// [Kaori-Chani] And never a script, whose ConsoleCommand runs inside a tic.
+CVAR(Bool, fua_csnap_ghosts, false, CVAR_NOSETBYACS)
 
 // Presentation settings the mirror applies on this client's behalf.
 EXTERN_CVAR(Int, cl_rockettrails)
