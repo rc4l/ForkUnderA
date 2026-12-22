@@ -236,7 +236,8 @@ async function readRow(c) {
   const p = (w.actors || []).find((a) => a.player === 0);
   if (!p) throw new Error("world.actors listed no player 0");
   const cam = await c.rpc("player.camera", {});
-  return { x: p.x, y: p.y, z: p.z, vx: p.vx, vy: p.vy, vz: p.vz, hgt: p.hgt, angle: p.angle, health: p.health, cls: p.c, viewz: cam.viewz, floorz: cam.floorz, ceilingz: cam.ceilingz };
+  // [MGOOOOOO] eyez, not viewz, which is the last drawn frame's and reads a tic behind when no frame has drawn the step yet.
+  return { x: p.x, y: p.y, z: p.z, vx: p.vx, vy: p.vy, vz: p.vz, hgt: p.hgt, angle: p.angle, health: p.health, cls: p.c, viewz: cam.eyez, floorz: cam.floorz, ceilingz: cam.ceilingz };
 }
 
 // [MGOOOOOO] The player's row after each tic of an input stream, stepped one tic at a time from a paused game.
