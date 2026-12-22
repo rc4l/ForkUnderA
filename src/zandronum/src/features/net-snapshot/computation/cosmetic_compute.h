@@ -28,6 +28,18 @@ enum
 	SNAPCOS_ROWS
 };
 
+// [Doruk-Aksoy] Why the flush gives a routed copy a NetID (the TID rule's reasons), SNAPCOSR_NONE for none.
+enum
+{
+	SNAPCOSR_NONE = 0,
+	SNAPCOSR_TID,				// it holds a TID
+	SNAPCOSR_SPECIAL,			// it holds a special
+	SNAPCOSR_ARGS,				// it holds args
+	SNAPCOSR_REFERENCED,		// a script took its reference (FUA_NEWREF, fua_LastSpawned)
+	SNAPCOSR_INDEXED,			// a script gave it an actor index
+	SNAPCOSR_COUNT
+};
+
 // [Kaori-Chani] A copy event's dress: off its class's material, and holding uniforms of its own.
 enum
 {
@@ -52,6 +64,9 @@ const char* const* ComputeCosSafeNames(unsigned int& count);
 // [Kaori-Chani] A copy's dress (SNAPCOSD_) from its material and its class's, each 0 for none,
 // and whether it holds uniforms of its own.
 int ComputeCosDress(int material, int classMaterial, bool bUniforms);
+
+// [Doruk-Aksoy] The flush's reason (SNAPCOSR_) a routed copy takes a NetID for, none for an exempt one, the first that holds winning.
+int ComputeCosTidRule(bool bExempt, bool bTid, bool bSpecial, bool bArgs, bool bReferenced, bool bIndexed);
 
 }} // namespace zx::netsnapshot
 

@@ -263,6 +263,8 @@ void NoteMapThing(AActor *pActor);
 // DLevelScript::DoSpawn, whose Spawn has no spawner, marking the actor after.
 void AcsSpawnScope(bool bOn);
 void NoteAcsSpawn(AActor *pActor);
+// [Doruk-Aksoy] A script took this spawn's reference (FUA_NEWREF, fua_LastSpawned), so a routed copy takes a NetID at its flush.
+void NoteSpawnRef(AActor *pActor);
 void NoteBloodSpawn(AActor *pBlood);     // P_SpawnBlood, P_BloodSplatter(2)
 void NoteRipperBlood(AActor *pBlood);    // P_RipperBlood
 // Where P_SpawnBlood (which 0) or a splatter (1, 2) tells the clients, true

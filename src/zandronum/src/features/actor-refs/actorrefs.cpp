@@ -7,7 +7,11 @@
 #include <cstdint>
 
 #include "c_console.h"
+#include "farchive.h"
 #include "features/acs-handles/acshandles.h"
+#include "features/net-snapshot/capture.h"
+#include "p_lnspec.h"
+#include "version.h"
 
 namespace zx { namespace actorrefs {
 
@@ -18,7 +22,96 @@ constexpr size_t kWarnKinds = 16;
 const char *g_warned[kWarnKinds];
 size_t g_warnedCount = 0;
 
+// [Doruk-Aksoy] The spawning call running now, its list and the script owning it, or null.
+SpawnList *g_spawnList = nullptr;
+DObject *g_spawnOwner = nullptr;
+
+// [Doruk-Aksoy] The save version a script's spawn list is saved from.
+constexpr int kSpawnListSaveVersion = 4582;
+
+static_assert(Thing_Projectile == 134 && Thing_Spawn == 135 && Thing_ProjectileGravity == 136 && Thing_SpawnNoFog == 137
+	&& Thing_SpawnFacing == 139 && Thing_ProjectileIntercept == 175 && Thing_ProjectileAimed == 178,
+	"ComputeSpecialSpawns names the spawning specials by number");
+
+// [Doruk-Aksoy] The reference a script is given for a spawn, which a routed copy's flush then keeps reachable.
+int32_t RefOfSpawn(AActor *actor)
+{
+	if (actor == nullptr)
+		return 0;
+	zx::netsnapshot::NoteSpawnRef(actor);
+	return zx::acshandles::RefFor(actor);
+}
+
 } // namespace
+
+AActor *SpawnList::At(int slot) const
+{
+	if (slot < 0 || slot >= Count())
+		return nullptr;
+	AActor *actor = actors_[slot];
+	return (actor != nullptr && !(actor->ObjectFlags & OF_EuthanizeMe)) ? actor : nullptr;
+}
+
+void SpawnList::Mark()
+{
+	for (AActor *&actor : actors_)
+		GC::Mark(actor);
+}
+
+void SpawnList::Serialize(FArchive &arc)
+{
+	if (SaveVersion < kSpawnListSaveVersion)
+	{
+		if (arc.IsLoading())
+			actors_.clear();
+		return;
+	}
+	DWORD count = static_cast<DWORD>(actors_.size());
+	arc << count;
+	if (arc.IsLoading())
+		actors_.assign(count < static_cast<DWORD>(kLastSpawnedCap) ? count : kLastSpawnedCap, nullptr);
+	for (DWORD i = 0; i < count; ++i)
+	{
+		AActor *actor = arc.IsStoring() ? At(static_cast<int>(i)) : nullptr;
+		arc << actor;
+		if (i < actors_.size())
+			actors_[i] = actor;
+	}
+}
+
+SpawnScope::SpawnScope(SpawnList &list, DObject *owner)
+	: prevList_(g_spawnList), prevOwner_(g_spawnOwner)
+{
+	list.Clear();
+	g_spawnList = &list;
+	g_spawnOwner = owner;
+}
+
+SpawnScope::~SpawnScope()
+{
+	g_spawnList = prevList_;
+	g_spawnOwner = prevOwner_;
+}
+
+void NoteSpawned(AActor *actor)
+{
+	if (g_spawnList == nullptr || actor == nullptr)
+		return;
+	g_spawnList->Note(actor);
+	GC::WriteBarrier(g_spawnOwner, actor);
+}
+
+int32_t SpawnResult(const SpawnList &list, int32_t count, int32_t newtid)
+{
+	if (newtid != kNewRef || count == 0)
+		return count;
+	return ComputeSpawnResult(count, newtid, RefOfSpawn(list.At(list.Count() - 1)));
+}
+
+int32_t LastSpawnedRef(const SpawnList &list, int i)
+{
+	return RefOfSpawn(list.At(ComputeLastSpawnedSlot(list.Count(), i)));
+}
 
 int32_t ActivatorRefOf(AActor *activator)
 {
@@ -28,7 +121,7 @@ int32_t ActivatorRefOf(AActor *activator)
 int GivenTid(int tid, const char *kind)
 {
 	const int given = ComputeGivenTid(tid);
-	if (given != tid && ComputeWarnOnce(kind, g_warned, g_warnedCount, kWarnKinds))
+	if (ComputeGivenTidWarns(tid) && ComputeWarnOnce(kind, g_warned, g_warnedCount, kWarnKinds))
 		Printf("%s: a TID at or below %d is an actor reference in FUA, so it was not given.\n", kind, zx::acshandles::kRefMax);
 	return given;
 }

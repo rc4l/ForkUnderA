@@ -3908,6 +3908,29 @@ IMPLEMENT_POINTY_CLASS (DLevelScript)
  DECLARE_POINTER(activator)
 END_POINTERS
 
+size_t DLevelScript::PropagateMark ()
+{
+	fua_spawned.Mark();
+	return Super::PropagateMark();
+}
+
+template <class Call> int DLevelScript::FuaSpawnCall (int newtid, Call call)
+{
+	zx::actorrefs::SpawnScope scope( fua_spawned, this );
+	const int count = call();
+	return zx::actorrefs::SpawnResult( fua_spawned, count, newtid );
+}
+
+int DLevelScript::FuaSpecial (int special, int arg1, int arg2, int arg3, int arg4, int arg5)
+{
+	if (!zx::actorrefs::ComputeSpecialSpawns(special))
+		return P_ExecuteSpecial(special, activationline, activator, backSide, arg1, arg2, arg3, arg4, arg5);
+	const int args[5] = { arg1, arg2, arg3, arg4, arg5 };
+	const int newtidArg = zx::actorrefs::ComputeNewRefArg(special);
+	return FuaSpawnCall(newtidArg >= 0 ? args[newtidArg] : 0, [&]
+		{ return P_ExecuteSpecial(special, activationline, activator, backSide, arg1, arg2, arg3, arg4, arg5); });
+}
+
 inline FArchive &operator<< (FArchive &arc, DLevelScript::EScriptState &state)
 {
 	BYTE val = (BYTE)state;
@@ -3970,6 +3993,7 @@ void DLevelScript::Serialize (FArchive &arc)
 	arc << InModuleScriptNumber;
 	zx::acsqueries::SerializeScript( arc, fua_queries );	// [Doruk-Aksoy] features/acs-queries, from SAVEVER 4540
 	zx::acstraces::SerializeScript( arc, fua_tracers );	// [Doruk-Aksoy] features/acs-traces, from SAVEVER 4541
+	fua_spawned.Serialize( arc );	// [Doruk-Aksoy] features/actor-refs, from SAVEVER 4582
 	// [Doruk-Aksoy] features/acs-random: found again by the script's number, as starting it found it, so savegames keep their layout.
 	if (arc.IsLoading())
 		fua_clientside = ACS_IsScriptClientSide(script);
@@ -4419,6 +4443,7 @@ int DLevelScript::DoSpawn (int type, fixed_t x, fixed_t y, fixed_t z, int tid, a
 					actor->flags |= MF_DROPPED;  // Don't respawn
 				actor->flags2 = oldFlags2;
 				spawncount++;
+				zx::actorrefs::NoteSpawned (actor);	// [Doruk-Aksoy] features/actor-refs: for FUA_NEWREF and fua_LastSpawned
 
 				// [BC] If we're the server, tell clients to spawn the thing.
 				if ( NETWORK_GetState( ) == NETSTATE_SERVER )
@@ -6193,6 +6218,9 @@ enum EACSFunctions
 	ACSF_fua_ActivatorRef,				// ()
 	// [Doruk-Aksoy] features/actor-refs: whether a value is a reference, for ACC, which has no macros; BCC's fua_IsRef is a compare.
 	ACSF_fua_IsRef,						// (int value)
+	// [Doruk-Aksoy] features/actor-refs: what the script's last spawning call made.
+	ACSF_fua_LastSpawned,				// ([int i])
+	ACSF_fua_LastSpawnedCount,			// ()
 	// [Doruk-Aksoy] features/view-fog: a player's view fog, everyone's or the activator's own.
 	ACSF_fua_SetViewFog = 24150,		// (int rgb, fixed start, fixed end [, int fadeTics [, bool activatorOnly [, int fadeStyle]]])
 	ACSF_fua_SetViewFogChurn,			// (fixed amplitude, fixed scale, fixed speed [, bool activatorOnly])
@@ -6202,7 +6230,7 @@ enum EACSFunctions
 
 static_assert(ACSF_fua_SetShaderEnabled == zx::acsshaders::kSetShaderEnabled && ACSF_fua_SetShaderUniform1i == zx::acsshaders::kSetShaderUniform1i, "the fua_ shader functions keep their numbers");
 static_assert(ACSF_fua_Vec == zx::acsvec::kVecFunction, "fua_Vec keeps its number");
-static_assert(ACSF_fua_ActivatorRef == 24145 && ACSF_fua_IsRef == 24146, "the actor-refs functions keep their numbers");
+static_assert(ACSF_fua_ActivatorRef == 24145 && ACSF_fua_IsRef == 24146 && ACSF_fua_LastSpawned == 24147 && ACSF_fua_LastSpawnedCount == 24148, "the actor-refs functions keep their numbers");
 static_assert(ACSF_fua_SetViewFog == zx::viewfog::kSetViewFog && ACSF_fua_ClearViewFog == zx::viewfog::kClearViewFog, "the fua_ view fog functions keep their numbers");
 static_assert(ACSF_fua_InterceptTime == zx::acsintercept::kInterceptTime && ACSF_fua_SpawnIntercept == zx::acsintercept::kSpawnIntercept, "the fua_ intercept functions keep their numbers");
 static_assert(ACSF_fua_GetActorMotion == zx::actormotion::kGetActorMotion, "fua_GetActorMotion keeps its number");
@@ -6796,10 +6824,10 @@ int DLevelScript::CallFunction(int argCount, int funcIndex, SDWORD *args, struct
 
 		// [Doruk-Aksoy] BCC lets a script leave out the TID and angle, which are then 0 rather than the stack past its arguments.
 		case ACSF_SpawnSpotForced:
-			return DoSpawnSpot(args[0], args[1], argCount > 2 ? args[2] : 0, argCount > 3 ? args[3] : 0, true);
+			return FuaSpawnCall(argCount > 2 ? args[2] : 0, [&] { return DoSpawnSpot(args[0], args[1], argCount > 2 ? args[2] : 0, argCount > 3 ? args[3] : 0, true); });
 
 		case ACSF_SpawnSpotFacingForced:
-			return DoSpawnSpotFacing(args[0], args[1], argCount > 2 ? args[2] : 0, true);
+			return FuaSpawnCall(argCount > 2 ? args[2] : 0, [&] { return DoSpawnSpotFacing(args[0], args[1], argCount > 2 ? args[2] : 0, true); });
 
 		case ACSF_CheckActorProperty:
 			return (CheckActorProperty(args[0], args[1], args[2]));
@@ -7039,7 +7067,7 @@ int DLevelScript::CallFunction(int argCount, int funcIndex, SDWORD *args, struct
 
 		// [Doruk-Aksoy] Ported from uzdoom@258f4b6786d2da1306615582e5fb583d80f82ef3: a TID and angle the script left out are 0.
 		case ACSF_SpawnForced:
-			return DoSpawn(args[0], args[1], args[2], args[3], argCount > 4 ? args[4] : 0, zx::acsparity::ComputeAcsByteAngle(argCount > 5 ? args[5] : 0), true);
+			return FuaSpawnCall(argCount > 4 ? args[4] : 0, [&] { return DoSpawn(args[0], args[1], args[2], args[3], argCount > 4 ? args[4] : 0, zx::acsparity::ComputeAcsByteAngle(argCount > 5 ? args[5] : 0), true); });
 
 		case ACSF_ACS_NamedExecute:
 		case ACSF_ACS_NamedSuspend:
@@ -7129,6 +7157,7 @@ int DLevelScript::CallFunction(int argCount, int funcIndex, SDWORD *args, struct
 				auto fire = [&](AActor *source)
 				{
 					AActor *puff = P_LineAttack(source,(angle_t)( angle), range,(int)( pitch), damage, damagetype, pufftype, fhflags);
+					zx::actorrefs::NoteSpawned(puff);	// [Doruk-Aksoy] features/actor-refs: the puff fua_LastSpawned reads
 					if (puff != NULL && pufftid != 0)
 					{
 						puff->tid = zx::actorrefs::GivenTid (pufftid, "LineAttack");
@@ -7137,6 +7166,7 @@ int DLevelScript::CallFunction(int argCount, int funcIndex, SDWORD *args, struct
 				};
 
 				// [Doruk-Aksoy] Tid 0 with no activator (a world script, or one whose activator was removed) fires nothing, warned once per script, instead of P_LineAttack dereferencing the missing shooter.
+				zx::actorrefs::SpawnScope spawnScope(fua_spawned, this);	// [Doruk-Aksoy] features/actor-refs: the puffs start a new spawn list
 				const int shooter = zx::acs::ComputeLineAttackShooter(args[0], activator != NULL);
 				if (shooter == zx::acs::kLineAttackNothing)
 				{
@@ -7701,6 +7731,12 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 		case ACSF_fua_IsRef:
 			return zx::actorrefs::ComputeIsRef( args[0] );
 
+		case ACSF_fua_LastSpawned:
+			return zx::actorrefs::LastSpawnedRef( fua_spawned, argCount > 0 ? args[0] : -1 );
+
+		case ACSF_fua_LastSpawnedCount:
+			return fua_spawned.Count();
+
 		case ACSF_fua_GetActorMove:
 			return zx::moverecord::KindOf( SingleActorFromTID( args[0], activator ) );
 
@@ -7731,7 +7767,7 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 			const zx::acsintercept::ShotArgs shot = zx::acsintercept::ComputeInterceptArgs( args, argCount, spawn );
 			if ( !spawn )
 				return zx::acsintercept::InterceptTime( shooter, target, shot );
-			return zx::acsintercept::SpawnIntercept( shooter, target, FBehavior::StaticLookupString( args[2] ), shot );
+			return FuaSpawnCall( 0, [&] { return zx::acsintercept::SpawnIntercept( shooter, target, FBehavior::StaticLookupString( args[2] ), shot ); } );
 		}
 
 		// [Doruk-Aksoy] features/acs-handles: tid 0 is the activator, and an aaptr follows a pointer first, as SetActivator does.
@@ -10357,20 +10393,20 @@ int DLevelScript::RunScript ()
 			break;
 
 		case PCD_LSPEC1:
-			P_ExecuteSpecial(NEXTBYTE, activationline, activator, backSide,
+			FuaSpecial(NEXTBYTE,
 									STACK(1) & specialargmask, 0, 0, 0, 0);
 			sp -= 1;
 			break;
 
 		case PCD_LSPEC2:
-			P_ExecuteSpecial(NEXTBYTE, activationline, activator, backSide,
+			FuaSpecial(NEXTBYTE,
 									STACK(2) & specialargmask,
 									STACK(1) & specialargmask, 0, 0, 0);
 			sp -= 2;
 			break;
 
 		case PCD_LSPEC3:
-			P_ExecuteSpecial(NEXTBYTE, activationline, activator, backSide,
+			FuaSpecial(NEXTBYTE,
 									STACK(3) & specialargmask,
 									STACK(2) & specialargmask,
 									STACK(1) & specialargmask, 0, 0);
@@ -10378,7 +10414,7 @@ int DLevelScript::RunScript ()
 			break;
 
 		case PCD_LSPEC4:
-			P_ExecuteSpecial(NEXTBYTE, activationline, activator, backSide,
+			FuaSpecial(NEXTBYTE,
 									STACK(4) & specialargmask,
 									STACK(3) & specialargmask,
 									STACK(2) & specialargmask,
@@ -10387,7 +10423,7 @@ int DLevelScript::RunScript ()
 			break;
 
 		case PCD_LSPEC5:
-			P_ExecuteSpecial(NEXTBYTE, activationline, activator, backSide,
+			FuaSpecial(NEXTBYTE,
 									STACK(5) & specialargmask,
 									STACK(4) & specialargmask,
 									STACK(3) & specialargmask,
@@ -10397,7 +10433,7 @@ int DLevelScript::RunScript ()
 			break;
 
 		case PCD_LSPEC5RESULT:
-			STACK(5) = P_ExecuteSpecial(NEXTBYTE, activationline, activator, backSide,
+			STACK(5) = FuaSpecial(NEXTBYTE,
 									STACK(5) & specialargmask,
 									STACK(4) & specialargmask,
 									STACK(3) & specialargmask,
@@ -10408,7 +10444,7 @@ int DLevelScript::RunScript ()
 
 		// [Doruk-Aksoy] uzdoom@62afe5f0a9's LSPEC5EX and LSPEC5EXRESULT: the special a whole word, so past 255, as zt-bcc writes those (LSPEC5EX at our 385 under -target fua).
 		case PCD_FUA_LSPEC5EX:
-			P_ExecuteSpecial(NEXTWORD, activationline, activator, backSide,
+			FuaSpecial(NEXTWORD,
 									STACK(5) & specialargmask,
 									STACK(4) & specialargmask,
 									STACK(3) & specialargmask,
@@ -10418,7 +10454,7 @@ int DLevelScript::RunScript ()
 			break;
 
 		case PCD_LSPEC5EXRESULT:
-			STACK(5) = P_ExecuteSpecial(NEXTWORD, activationline, activator, backSide,
+			STACK(5) = FuaSpecial(NEXTWORD,
 									STACK(5) & specialargmask,
 									STACK(4) & specialargmask,
 									STACK(3) & specialargmask,
@@ -10429,14 +10465,14 @@ int DLevelScript::RunScript ()
 
 		case PCD_LSPEC1DIRECT:
 			temp = NEXTBYTE;
-			P_ExecuteSpecial(temp, activationline, activator, backSide,
+			FuaSpecial(temp,
 								uallong(pc[0]) & specialargmask ,0, 0, 0, 0);
 			pc += 1;
 			break;
 
 		case PCD_LSPEC2DIRECT:
 			temp = NEXTBYTE;
-			P_ExecuteSpecial(temp, activationline, activator, backSide,
+			FuaSpecial(temp,
 								uallong(pc[0]) & specialargmask,
 								uallong(pc[1]) & specialargmask, 0, 0, 0);
 			pc += 2;
@@ -10444,7 +10480,7 @@ int DLevelScript::RunScript ()
 
 		case PCD_LSPEC3DIRECT:
 			temp = NEXTBYTE;
-			P_ExecuteSpecial(temp, activationline, activator, backSide,
+			FuaSpecial(temp,
 								uallong(pc[0]) & specialargmask,
 								uallong(pc[1]) & specialargmask,
 								uallong(pc[2]) & specialargmask, 0, 0);
@@ -10453,7 +10489,7 @@ int DLevelScript::RunScript ()
 
 		case PCD_LSPEC4DIRECT:
 			temp = NEXTBYTE;
-			P_ExecuteSpecial(temp, activationline, activator, backSide,
+			FuaSpecial(temp,
 								uallong(pc[0]) & specialargmask,
 								uallong(pc[1]) & specialargmask,
 								uallong(pc[2]) & specialargmask,
@@ -10463,7 +10499,7 @@ int DLevelScript::RunScript ()
 
 		case PCD_LSPEC5DIRECT:
 			temp = NEXTBYTE;
-			P_ExecuteSpecial(temp, activationline, activator, backSide,
+			FuaSpecial(temp,
 								uallong(pc[0]) & specialargmask,
 								uallong(pc[1]) & specialargmask,
 								uallong(pc[2]) & specialargmask,
@@ -10474,32 +10510,32 @@ int DLevelScript::RunScript ()
 
 		// Parameters for PCD_LSPEC?DIRECTB are by definition bytes so never need and-ing.
 		case PCD_LSPEC1DIRECTB:
-			P_ExecuteSpecial(((BYTE *)pc)[0], activationline, activator, backSide,
+			FuaSpecial(((BYTE *)pc)[0],
 				((BYTE *)pc)[1], 0, 0, 0, 0);
 			pc = (int *)((BYTE *)pc + 2);
 			break;
 
 		case PCD_LSPEC2DIRECTB:
-			P_ExecuteSpecial(((BYTE *)pc)[0], activationline, activator, backSide,
+			FuaSpecial(((BYTE *)pc)[0],
 				((BYTE *)pc)[1], ((BYTE *)pc)[2], 0, 0, 0);
 			pc = (int *)((BYTE *)pc + 3);
 			break;
 
 		case PCD_LSPEC3DIRECTB:
-			P_ExecuteSpecial(((BYTE *)pc)[0], activationline, activator, backSide,
+			FuaSpecial(((BYTE *)pc)[0],
 				((BYTE *)pc)[1], ((BYTE *)pc)[2], ((BYTE *)pc)[3], 0, 0);
 			pc = (int *)((BYTE *)pc + 4);
 			break;
 
 		case PCD_LSPEC4DIRECTB:
-			P_ExecuteSpecial(((BYTE *)pc)[0], activationline, activator, backSide,
+			FuaSpecial(((BYTE *)pc)[0],
 				((BYTE *)pc)[1], ((BYTE *)pc)[2], ((BYTE *)pc)[3],
 				((BYTE *)pc)[4], 0);
 			pc = (int *)((BYTE *)pc + 5);
 			break;
 
 		case PCD_LSPEC5DIRECTB:
-			P_ExecuteSpecial(((BYTE *)pc)[0], activationline, activator, backSide,
+			FuaSpecial(((BYTE *)pc)[0],
 				((BYTE *)pc)[1], ((BYTE *)pc)[2], ((BYTE *)pc)[3],
 				((BYTE *)pc)[4], ((BYTE *)pc)[5]);
 			pc = (int *)((BYTE *)pc + 6);
@@ -12730,27 +12766,27 @@ scriptwait:
 			break;
 
 		case PCD_SPAWN:
-			STACK(6) = DoSpawn (STACK(6), STACK(5), STACK(4), STACK(3), STACK(2), zx::acsparity::ComputeAcsByteAngle(STACK(1)), false);
+			STACK(6) = FuaSpawnCall (STACK(2), [&] { return DoSpawn (STACK(6), STACK(5), STACK(4), STACK(3), STACK(2), zx::acsparity::ComputeAcsByteAngle(STACK(1)), false); });
 			sp -= 5;
 			break;
 
 		case PCD_SPAWNDIRECT:
-			PushToStack (DoSpawn (TAGSTR(uallong(pc[0])), uallong(pc[1]), uallong(pc[2]), uallong(pc[3]), uallong(pc[4]), zx::acsparity::ComputeAcsByteAngle(uallong(pc[5])), false));
+			PushToStack (FuaSpawnCall (uallong(pc[4]), [&] { return DoSpawn (TAGSTR(uallong(pc[0])), uallong(pc[1]), uallong(pc[2]), uallong(pc[3]), uallong(pc[4]), zx::acsparity::ComputeAcsByteAngle(uallong(pc[5])), false); }));
 			pc += 6;
 			break;
 
 		case PCD_SPAWNSPOT:
-			STACK(4) = DoSpawnSpot (STACK(4), STACK(3), STACK(2), STACK(1), false);
+			STACK(4) = FuaSpawnCall (STACK(2), [&] { return DoSpawnSpot (STACK(4), STACK(3), STACK(2), STACK(1), false); });
 			sp -= 3;
 			break;
 
 		case PCD_SPAWNSPOTDIRECT:
-			PushToStack (DoSpawnSpot (TAGSTR(uallong(pc[0])), uallong(pc[1]), uallong(pc[2]), uallong(pc[3]), false));
+			PushToStack (FuaSpawnCall (uallong(pc[2]), [&] { return DoSpawnSpot (TAGSTR(uallong(pc[0])), uallong(pc[1]), uallong(pc[2]), uallong(pc[3]), false); }));
 			pc += 4;
 			break;
 
 		case PCD_SPAWNSPOTFACING:
-			STACK(3) = DoSpawnSpotFacing (STACK(3), STACK(2), STACK(1), false);
+			STACK(3) = FuaSpawnCall (STACK(1), [&] { return DoSpawnSpotFacing (STACK(3), STACK(2), STACK(1), false); });
 			sp -= 2;
 			break;
 
@@ -13559,8 +13595,8 @@ scriptwait:
 
 		case PCD_SPAWNPROJECTILE:
 			// Same, but takes an actor name instead of a spawn ID.
-			P_Thing_Projectile (STACK(7), activator, 0, FBehavior::StaticLookupString (STACK(6)), ((angle_t)(STACK(5)<<24)),
-				STACK(4)<<(FRACBITS-3), STACK(3)<<(FRACBITS-3), 0, NULL, STACK(2), STACK(1), false);
+			FuaSpawnCall (0, [&] { return (int)P_Thing_Projectile (STACK(7), activator, 0, FBehavior::StaticLookupString (STACK(6)), ((angle_t)(STACK(5)<<24)),
+				STACK(4)<<(FRACBITS-3), STACK(3)<<(FRACBITS-3), 0, NULL, STACK(2), STACK(1), false); });
 			sp -= 7;
 			break;
 

@@ -49,6 +49,7 @@
 #include "features/acs-strings/computation/stringpool_compute.h"
 #include "features/acs-queries/computation/queries_compute.h"
 #include "features/acs-traces/computation/traces_compute.h"
+#include "features/actor-refs/spawnlist.h"
 
 #define LOCAL_SIZE				20
 #define NUM_MAPVARS				128
@@ -1104,6 +1105,7 @@ public:
 	~DLevelScript ();
 
 	void Serialize (FArchive &arc);
+	size_t PropagateMark ();	// [Doruk-Aksoy] features/actor-refs: also marks the spawn list fua_LastSpawned reads
 	int RunScript ();
 
 	// [Doruk-Aksoy] features/acs-traces: runs ACS function `ref` at once with `args`, reading `tracers` as its own, and returns its value; `ok` is false when it waited or ended without returning.
@@ -1149,6 +1151,11 @@ protected:
 	int				InModuleScriptNumber;
 	zx::acsqueries::ScriptQueries fua_queries;	// [Doruk-Aksoy] features/acs-queries: this script's queries, freed with it
 	zx::acstraces::ScriptTracers fua_tracers;	// [Doruk-Aksoy] features/acs-traces: this script's tracers, freed with it
+	zx::actorrefs::SpawnList fua_spawned;	// [Doruk-Aksoy] features/actor-refs: what this script's last spawning call made
+	// [Doruk-Aksoy] features/actor-refs: runs a spawning call collecting into fua_spawned, then gives FUA_NEWREF's result.
+	template <class Call> int FuaSpawnCall (int newtid, Call call);
+	// [Doruk-Aksoy] features/actor-refs: a line special a script calls, a spawning one through FuaSpawnCall.
+	int FuaSpecial (int special, int arg1, int arg2, int arg3, int arg4, int arg5);
 	zx::acstraces::ScriptTracers *fua_tracerOwner = NULL;	// [Doruk-Aksoy] features/acs-traces: a callback's run reads its caller's tracers
 	const ScriptFunction *fua_entryFunction = NULL;	// [Doruk-Aksoy] features/acs-traces: the function a callback's run starts in
 	bool fua_returned = false;	// [Doruk-Aksoy] features/acs-traces: whether that function returned

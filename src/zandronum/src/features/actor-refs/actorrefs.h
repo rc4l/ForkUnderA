@@ -9,6 +9,7 @@
 #include "actor.h"
 #include "features/acs-handles/acshandles.h"
 #include "features/actor-refs/computation/actorrefs_compute.h"
+#include "features/actor-refs/spawnlist.h"
 
 namespace zx { namespace actorrefs {
 
@@ -44,6 +45,15 @@ inline bool Hates(const AActor *hater, const AActor *other)
 {
 	return hater->TIDtoHate != 0 && TidMatch(hater->TIDtoHate).Matches(other);
 }
+
+// [Doruk-Aksoy] From each spawn site a script reaches: notes the actor in the running spawning call's list, if a script is spawning.
+void NoteSpawned(AActor *actor);
+
+// [Doruk-Aksoy] A counting spawn call's result: FUA_NEWREF turns a count into the last spawn's reference.
+int32_t SpawnResult(const SpawnList &list, int32_t count, int32_t newtid);
+
+// [Doruk-Aksoy] fua_LastSpawned: the reference of the list's `i`-th spawn (below 0 the last), 0 past it or once gone.
+int32_t LastSpawnedRef(const SpawnList &list, int i);
 
 }} // namespace zx::actorrefs
 

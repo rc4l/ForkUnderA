@@ -115,7 +115,7 @@ extern QWORD g_ceTodayRecs[SNAPCOS_ROWS], g_ceTodayBytes[SNAPCOS_ROWS];
 extern QWORD g_ceCarried, g_ceCarryAged, g_ceCarryOver, g_ceBankAtCap;
 extern QWORD g_ceHeldN, g_ceRelTick, g_ceRelScript, g_ceRelDeadline;
 extern QWORD g_ceRemovedHeld, g_ceScriptAfter;
-extern QWORD g_ceTidRule[4], g_ceOrphaned, g_ceAcsKept;
+extern QWORD g_ceTidRule[SNAPCOSR_COUNT], g_ceOrphaned, g_ceAcsKept;
 extern QWORD g_ceAcsRouted, g_ceAcsClientSide;	// routed ACS spawns
 extern QWORD g_ceJoins, g_ceJoinAlive, g_ceJoinWorst;
 extern unsigned int* g_ceAgeByClass;	// scratch for the report

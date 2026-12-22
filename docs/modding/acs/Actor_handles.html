@@ -145,6 +145,29 @@ thing there with a TID outside -32768 to 32767 loads with another.</li>
 <li><strong><code>ActivatorRef()</code> is as cheap as <code>ActivatorTID()</code></strong> under zt-bcc's <code>-target fua</code>, which writes it
 as an instruction of its own. <code>fua_ActivatorRef()</code> pays a function call.</li>
 </ul>
+<h2 id="spawning-with-references">Spawning with references</h2>
+<p>A script reaches what it spawns without a TID. Give <code>FUA_NEWREF</code> as the new TID and a spawn that returns a count
+returns the spawned actor's reference instead (0 when nothing spawned), and the actor gets no TID:</p>
+<pre><code>int orb = SpawnForced( &quot;WinterOrb&quot;, x, y, z, FUA_NEWREF, 0 );
+if ( !orb )
+   terminate;
+SetActorProperty( orb, APROP_Alpha, 0.5 );
+</code></pre>
+<ul>
+<li><strong><code>FUA_NEWREF</code> works with</strong> <code>Spawn</code>, <code>SpawnForced</code>, <code>SpawnSpot</code>, <code>SpawnSpotForced</code>,
+<code>SpawnSpotFacing</code>, <code>SpawnSpotFacingForced</code>, <code>Thing_Spawn</code>, <code>Thing_SpawnNoFog</code> and
+<code>Thing_SpawnFacing</code>. A spot function spawning at several spots returns the last one's reference.</li>
+<li><strong><code>fua_LastSpawned( [i] )</code></strong> gives the reference of an actor the script's last spawning call made, for calls
+that return something else or nothing: <code>SpawnProjectile</code>, <code>Thing_Projectile</code> and its kin, <code>LineAttack</code>'s puff,
+<code>fua_SpawnIntercept</code>, and every function above. <code>i</code> counts from 0, the last one by default; <code>fua_LastSpawnedCount()</code>
+says how many there were, up to 64. A spawn that is gone reads 0.</li>
+<li>The list is the script's own. It lasts across a <code>Delay</code>, is kept in saves, and the script's next spawning call
+starts a new one, even when that call spawns nothing.</li>
+<li><strong>Online,</strong> an effect the server spawns is sent to clients as an event, and clients make their own copy. Taking its
+reference (<code>FUA_NEWREF</code>, or <code>fua_LastSpawned</code> on the tic it spawned) makes it a networked actor instead, as giving it a TID
+does, so later changes to it reach every client. Read <code>fua_LastSpawned</code> on the same tic: a later read can find the
+server's copy already gone.</li>
+</ul>
 <h2 id="how-to-use-handles-in-clientside-scripts">How to use handles in clientside scripts</h2>
 <p>Each machine keeps its own handles. The server's scripts get handles from the server, and a
 <code>CLIENTSIDE</code> script on a client gets handles from that client. A handle number never means anything on
@@ -302,7 +325,7 @@ from an <code>ENTER</code> script.</li>
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="../acs/Monster_moves.html"><span>Previous</span>Monster moves in ACS</a><a class="pn next" href="../acs/Actor_fields.html"><span>Next</span>Actor fields by name in ACS</a></nav>
     <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/acs/Actor_handles.html">Page source</a></footer>
   </main>
-  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l2"><a href="#actor-references">Actor references</a></li><li class="l2"><a href="#how-to-use-handles-in-clientside-scripts">How to use handles in clientside scripts</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l3"><a href="#with-acc">With ACC</a></li><li class="l2"><a href="#best-practices">Best practices</a></li><li class="l2"><a href="#online">Online</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l2"><a href="#actor-references">Actor references</a></li><li class="l2"><a href="#spawning-with-references">Spawning with references</a></li><li class="l2"><a href="#how-to-use-handles-in-clientside-scripts">How to use handles in clientside scripts</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l3"><a href="#with-acc">With ACC</a></li><li class="l2"><a href="#best-practices">Best practices</a></li><li class="l2"><a href="#online">Online</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
 </div>
 <script src="../assets/search.js"></script>
 <script src="../assets/app.js"></script>

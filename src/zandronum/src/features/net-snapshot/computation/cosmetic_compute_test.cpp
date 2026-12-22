@@ -75,3 +75,15 @@ TEST(SnapshotCosmetic, ACopyIsDressedOffItsClassMaterialOrWithUniforms)
 	EXPECT_EQ(SNAPCOSD_UNIFORMS, ComputeCosDress(3, 3, true));
 	EXPECT_EQ(SNAPCOSD_MATERIAL | SNAPCOSD_UNIFORMS, ComputeCosDress(1, 0, true));
 }
+
+// [Doruk-Aksoy] An exempt copy takes no reason; otherwise the first that holds, a script's reference and index last.
+TEST(SnapshotCosmetic, TheTidRuleTakesTheFirstReasonThatHolds)
+{
+	EXPECT_EQ(ComputeCosTidRule(true, true, true, true, true, true), SNAPCOSR_NONE);
+	EXPECT_EQ(ComputeCosTidRule(false, false, false, false, false, false), SNAPCOSR_NONE);
+	EXPECT_EQ(ComputeCosTidRule(false, true, true, true, true, true), SNAPCOSR_TID);
+	EXPECT_EQ(ComputeCosTidRule(false, false, true, true, true, true), SNAPCOSR_SPECIAL);
+	EXPECT_EQ(ComputeCosTidRule(false, false, false, true, true, true), SNAPCOSR_ARGS);
+	EXPECT_EQ(ComputeCosTidRule(false, false, false, false, true, true), SNAPCOSR_REFERENCED);
+	EXPECT_EQ(ComputeCosTidRule(false, false, false, false, false, true), SNAPCOSR_INDEXED);
+}

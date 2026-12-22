@@ -46,4 +46,19 @@ int ComputeCosDress(int material, int classMaterial, bool bUniforms)
 		| (bUniforms ? SNAPCOSD_UNIFORMS : 0);
 }
 
+int ComputeCosTidRule(bool bExempt, bool bTid, bool bSpecial, bool bArgs, bool bReferenced, bool bIndexed)
+{
+	if (bExempt)
+		return SNAPCOSR_NONE;
+	if (bTid)
+		return SNAPCOSR_TID;
+	if (bSpecial)
+		return SNAPCOSR_SPECIAL;
+	if (bArgs)
+		return SNAPCOSR_ARGS;
+	if (bReferenced)
+		return SNAPCOSR_REFERENCED;
+	return bIndexed ? SNAPCOSR_INDEXED : SNAPCOSR_NONE;
+}
+
 }} // namespace zx::netsnapshot
