@@ -39,7 +39,7 @@ npx fuactl rpc sim.step '{"tics":1}' --port <P>
 | Area | RPCs | Use |
 |---|---|---|
 | Sim control | `sim.pause` `sim.step`, etc | run exactly N tics, every time |
-| Determinism | `sim.hash` `sim.trace`, etc | compare two runs: world hash, every RNG stream, every damage/kill/spawn |
+| Determinism | `sim.hash` `sim.trace`, etc | compare two runs: world hash, every RNG stream, every damage/kill/spawn; with `journal`, each actor's looks and end and each hit's outcome |
 | Profiling | `perf.ticprof` `perf.capture`, etc | what is inside a slow tic; what composes a spike frame; GPU ms per pass |
 | State | `sim.tic` `state.actors`, etc | leveltime, positions, health, class names |
 | Driving | `console.exec` `ui …`, etc | commands, keys, menu reading, screenshots |
