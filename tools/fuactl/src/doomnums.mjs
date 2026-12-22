@@ -24,6 +24,7 @@ export const SPECIAL = Object.freeze({
   ACS_Execute: 80,
   ACS_ExecuteAlways: 226,
   Teleport_NoFog: 71,
+  TeleportOther: 76,
   DamageThing: 73,
   FloorAndCeiling_RaiseByValue: 96,
   Scroll_Texture_Left: 100,
@@ -67,6 +68,7 @@ export const SPECIAL = Object.freeze({
 // [rc4l] PointLight comes from GL's light actors rather than the DECORATE tree, so it is the one number the test cannot check.
 export const THING = Object.freeze({
   ShotgunGuy: 9,
+  TeleportDest: 14,
   DeadStick: 25,
   HeadOnAStick: 27,
   HeadsOnAStick: 28,
