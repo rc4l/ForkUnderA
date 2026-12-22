@@ -857,11 +857,12 @@ TEST(SnapshotAnim, APassIsPartialOnlyAtItsLastRunsGameticWithNothingAgainstIt)
 // [Kaori-Chani] Within a tic only something new for the mirror advances its animation.
 TEST(SnapshotAnim, AnAnimationAdvancesWithinATicOnlyForSomethingNewOrUnderTheSetting)
 {
-	EXPECT_TRUE(ComputeAnimDue(false, false, false, false)) << "a new tic";
-	EXPECT_FALSE(ComputeAnimDue(true, false, false, false)) << "nothing new within the tic";
-	EXPECT_TRUE(ComputeAnimDue(true, true, false, false)) << "a record";
-	EXPECT_TRUE(ComputeAnimDue(true, false, true, false)) << "a new mirror";
-	EXPECT_TRUE(ComputeAnimDue(true, false, false, true)) << "fua_csnap_packetanim";
+	EXPECT_TRUE(ComputeAnimDue(false, false, false, false, false)) << "a new tic";
+	EXPECT_FALSE(ComputeAnimDue(true, false, false, false, false)) << "nothing new within the tic";
+	EXPECT_TRUE(ComputeAnimDue(true, true, false, false, false)) << "a record";
+	EXPECT_TRUE(ComputeAnimDue(true, false, true, false, false)) << "held tics";
+	EXPECT_TRUE(ComputeAnimDue(true, false, false, true, false)) << "a new mirror";
+	EXPECT_TRUE(ComputeAnimDue(true, false, false, false, true)) << "fua_csnap_packetanim";
 }
 
 // [Kaori-Chani] The passcheck's first mirror names each part, each reason, its tier and its record.
@@ -871,9 +872,10 @@ TEST(SnapshotAnim, APassChecksFirstMirrorNamesItsPartsVisitTierAndRecord)
 	ComputePassCheckText(SNAP_CHECK_STATE | SNAP_CHECK_FRAME, -1, 2, true, text, sizeof(text));
 	EXPECT_STREQ("state frame differing; not visited; far, a record set in the full round", text);
 	ComputePassCheckText(SNAP_CHECK_POSE | SNAP_CHECK_ANCHOR | SNAP_CHECK_SPRITE | SNAP_CHECK_ALPHA,
-		SNAP_VISIT_TOUCHED | SNAP_VISIT_DRIFTING | SNAP_VISIT_REMADE, 0, false, text, sizeof(text));
-	EXPECT_STREQ("pose anchor sprite alpha differing; visited touched drifting remade; near, no"
-		" record set", text);
+		SNAP_VISIT_TOUCHED | SNAP_VISIT_DRIFTING | SNAP_VISIT_REMADE | SNAP_VISIT_HELD, 0, false,
+		text, sizeof(text));
+	EXPECT_STREQ("pose anchor sprite alpha differing; visited touched drifting remade held; near,"
+		" no record set", text);
 	ComputePassCheckText(SNAP_CHECK_LOOKS | SNAP_CHECK_ONEROUND, -1, -1, false, text,
 		sizeof(text));
 	EXPECT_STREQ("in one round only; not visited; no tier, no record set", text);

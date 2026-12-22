@@ -222,8 +222,9 @@ skipped. A ring's advance holds before a frame whose action a mirror runs (`ms_R
 setter of told user variables among them) on a tic past the newest snapshot's, or past a new
 record's entry, and owes the tics it held (A14).
 Within a tic a visited mirror advances only for a record, an enter or an event since the last run,
-or as a new mirror (`ComputeAnimDue`, `PassTouchedRecord`); the rest keep their clock, which the
-tic's run catches up, so a packet's pass steps only the mirrors it brought something new.
+as a new mirror, or for tics its last advance held (A14), which the next frame pays as it did when
+every frame's pass was full (`ComputeAnimDue`, `PassTouchedRecord`); the rest keep their clock,
+which the tic's run catches up, so a packet's pass steps only the mirrors it brought something new.
 `fua_csnap_packetanim` (dev mode, off) advances every visit, as before. Each id's ring sits in a
 dense slot (`ms_RingOf`), kept at its address, and a ring an id lets go is reused.
 The rotor skips a FAR mirror off its phase while it is under 2 tics or 2 frames since its last
@@ -738,11 +739,12 @@ A run at the last run's gametic, one a packet made due, visits only what changed
 (`ComputeGhostPartial`): the ids `TakePassTouched` holds (a record on a present ghost, an event of
 any kind, an enter, a leave, and a legacy command that reached a mirror, `NotePassCommand`), then
 the mirrors whose drawn place moved within the tic at their last visit, which a frame's fold or an
-extrapolation moves while a slid or settled one stands (`ghost_NoteDrift`), and the ids whose mirror
-the held leaves' end or a remake took before the loop, for the new one. Every other mirror is as a
-frame with no fill leaves it. Its animation and fades, on the mirror clock, catch up at its next
-visit as a far mirror's do, so a packet no longer steps every animating mirror. The passes before
-and after the loop run as before: held leaves, remakes, the destroy pass and what was shown.
+extrapolation moves while a slid or settled one stands (`ghost_NoteDrift`), the ids whose mirror the
+held leaves' end or a remake took before the loop, for the new one, and the mirrors an advance left
+holding tics (the held list), whose tics the next frame pays. Every other mirror is as a frame with
+no fill leaves it. Its animation and fades, on the mirror clock, catch up at its next visit as a far
+mirror's do, so a packet no longer steps every animating mirror. The passes before and after the
+loop run as before: held leaves, remakes, the destroy pass and what was shown.
 
 A run is full on a new tic or a new tic's end (the clock's tic, which moves on while the game
 waits), after a reset, a join, a map's frame, an unload or a cleared table (`BumpGhostFull`,
@@ -758,8 +760,8 @@ the full round moved, which only `fua_csnap_packetanim` allows; nor held tics th
 differs and exactly those tics were paid (`ComputeCheckHeldPaid`); the first counts should read 0. A
 mirror only one of the two rounds has counts in all three. The line tells the window's first such
 mirror after its id (`ComputePassCheckText`): its class, the parts that differed or that one round
-alone had it, whether the packet pass visited it and why (touched, drifting, remade), its tier as
-the pass left it, and whether the full round set it a record.
+alone had it, whether the packet pass visited it and why (touched, drifting, remade, held), its tier
+as the pass left it, and whether the full round set it a record.
 
 ## The missile probe
 

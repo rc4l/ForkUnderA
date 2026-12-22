@@ -216,16 +216,17 @@ bool zx::netsnapshot::ComputeGhostPartial(bool bSameTic, bool bFullDue, bool bFu
 		&& (bCamera == false);
 }
 
-bool zx::netsnapshot::ComputeAnimDue(bool bSameTic, bool bRecord, bool bCreated, bool bEveryRun)
+bool zx::netsnapshot::ComputeAnimDue(bool bSameTic, bool bRecord, bool bHeld, bool bCreated,
+	bool bEveryRun)
 {
-	return (bSameTic == false) || bRecord || bCreated || bEveryRun;
+	return (bSameTic == false) || bRecord || bHeld || bCreated || bEveryRun;
 }
 
 void zx::netsnapshot::ComputePassCheckText(unsigned int parts, int why, int tier, bool bRecord,
 	char * out, unsigned int size)
 {
 	static const char * const kParts[] = { "pose", "anchor", "state", "sprite", "frame", "alpha" };
-	static const char * const kWhy[] = { "touched", "drifting", "remade" };
+	static const char * const kWhy[] = { "touched", "drifting", "remade", "held" };
 	static const char * const kTiers[] = { "near", "mid", "far" };
 	unsigned int n = 0;
 	// [Kaori-Chani] Each piece after the last, until the text fills.
@@ -248,7 +249,7 @@ void zx::netsnapshot::ComputePassCheckText(unsigned int parts, int why, int tier
 		put(" differing");
 	}
 	put((why < 0) ? "; not visited" : "; visited");
-	for (unsigned int b = 0; (why >= 0) && (b < 3); ++b)
+	for (unsigned int b = 0; (why >= 0) && (b < 4); ++b)
 	{
 		if (((unsigned int)why & (1u << b)) == 0)
 			continue;

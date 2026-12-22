@@ -6506,7 +6506,8 @@ static void ghost_AddVisit(unsigned int id, BYTE why)
 	g_visitIds.Push(id);
 }
 
-// [Kaori-Chani] A packet pass's visits: the ids touched since the last run, the drifting, the made.
+// [Kaori-Chani] A packet pass's visits: the ids touched since the last run, the drifting, the made
+// and those holding tics.
 static unsigned int ghost_BuildVisits()
 {
 	++g_visitRound;
@@ -6519,6 +6520,8 @@ static unsigned int ghost_BuildVisits()
 		ghost_AddVisit(g_driftIds[k], SNAP_VISIT_DRIFTING);
 	for (unsigned int k = 0; k < g_passMade.Size(); ++k)
 		ghost_AddVisit(g_passMade[k], SNAP_VISIT_REMADE);
+	for (unsigned int k = 0; k < g_heldIds.Size(); ++k)
+		ghost_AddVisit(g_heldIds[k], SNAP_VISIT_HELD);
 	return g_visitIds.Size();
 }
 
@@ -7484,7 +7487,7 @@ void zx::netsnapshot::GhostFrame()
 		// [Kaori-Chani] Within a tic, one with nothing new keeps its clock, which the tic's run
 		// catches up (ghostactor.md, The packet pass).
 		const bool bTouchedNew = PassTouchedRecord(id);
-		const bool bAnimDue = ComputeAnimDue(bSameTic, bTouchedNew, bCreated,
+		const bool bAnimDue = ComputeAnimDue(bSameTic, bTouchedNew, g_held[id] != 0, bCreated,
 			fua_csnap_packetanim);
 		nAnimHeld += bAnimDue ? 0u : 1u;
 		if ((g_hot != NULL) && bAnimDue)

@@ -522,8 +522,8 @@ bool ComputeGhostPartial(bool bSameTic, bool bFullDue, bool bFullPass, bool bRec
 	bool bCamera);
 
 // [Kaori-Chani] Whether a visited mirror's animation advances this run: on a new tic, for a new
-// record, event or mirror, or on every run under fua_csnap_packetanim.
-bool ComputeAnimDue(bool bSameTic, bool bRecord, bool bCreated, bool bEveryRun);
+// record, event or mirror, for tics it held (A14), or on every run under fua_csnap_packetanim.
+bool ComputeAnimDue(bool bSameTic, bool bRecord, bool bHeld, bool bCreated, bool bEveryRun);
 
 // [Kaori-Chani] The parts of a mirror fua_csnap_passcheck found drawn otherwise, one round only
 // for a mirror just one of the two rounds has.
@@ -534,7 +534,10 @@ enum
 	SNAP_CHECK_LOOKS = SNAP_CHECK_STATE | SNAP_CHECK_SPRITE | SNAP_CHECK_FRAME | SNAP_CHECK_ALPHA
 };
 // [Kaori-Chani] Why a packet pass visited a mirror, any of them at once.
-enum { SNAP_VISIT_TOUCHED = 1, SNAP_VISIT_DRIFTING = 2, SNAP_VISIT_REMADE = 4 };
+enum
+{
+	SNAP_VISIT_TOUCHED = 1, SNAP_VISIT_DRIFTING = 2, SNAP_VISIT_REMADE = 4, SNAP_VISIT_HELD = 8
+};
 
 // [Kaori-Chani] The first mirror drawn otherwise as the packet passes line tells it after its
 // class: its parts, its visit (why < 0 for none), its tier and whether the full round set a record.
