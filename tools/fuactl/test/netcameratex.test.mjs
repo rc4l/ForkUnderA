@@ -24,9 +24,9 @@ test("two camera textures, a map barrel and a spot the second barrel is spawned 
   assert.ok(text.includes("ANIMDEFS") && text.includes("ZXCAMA"));
 });
 
-test("the configs are legacy, level 2 and level 3", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap", "snap3"]);
-  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 2, 3]);
+test("the configs are level 2 and level 3", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap", "snap3"]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [2, 3]);
 });
 
 test("cameraFaults wants each texture's camera at the server's net id and field of view", () => {

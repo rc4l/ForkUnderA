@@ -12,7 +12,7 @@
 
 namespace zx { namespace acstraces {
 
-// [Doruk-Aksoy] The ACS function numbers, fua_ block 24050-24061.
+// [Doruk-Aksoy] The ACS function numbers, fua_ block 24050-24062.
 enum Function
 {
 	kTracerCreate = 24050,
@@ -27,6 +27,7 @@ enum Function
 	kTraceResultStr = 24059,
 	kLineInfo = 24060,
 	kSectorInfo = 24061,
+	kTracerSize = 24062,
 };
 
 // [Doruk-Aksoy] The TRF_ flags at UZDoom's values, plus ours far above them.
@@ -97,12 +98,13 @@ enum Action
 	kActCallback,
 };
 
-// [Doruk-Aksoy] What a savegame's run of tracers holds: hits only (SAVEVER 4541), rules too (4542), and the callback (4543).
+// [Doruk-Aksoy] What a savegame's run of tracers holds: hits only (SAVEVER 4541), rules too (4542), the callback (4543), and the size and hit offsets (4581).
 enum TracerFormat
 {
 	kTracerFormatHits = 1,
 	kTracerFormatRules,
 	kTracerFormatCallback,
+	kTracerFormatSize,
 };
 
 // [Doruk-Aksoy] The TQ_ filters a rule tests walls and planes with, numbered apart from the FQ_ kinds.
@@ -146,6 +148,8 @@ enum Prop
 	kTrCrossedWater,
 	kTrCrossed3DWater,
 	kTrHitTexture,
+	kTrHitOffset,
+	kTrHitOffsetZ,
 	kTrPropCount,
 };
 
@@ -255,6 +259,8 @@ struct RawHit
 	int crossedWater;
 	int crossed3DWater;
 	int32_t texture;
+	int64_t offset;
+	int64_t offsetZ;
 };
 
 // [Doruk-Aksoy] The actor, line and trace masks fua_LineTrace's flags ask for, as UZDoom's P_LineTrace builds them.
@@ -306,7 +312,7 @@ struct Rule
 	acsqueries::Filter filter;
 };
 
-// [Doruk-Aksoy] A tracer: its id, the result its last trace ended on, the hits it kept, its rules, and its callback's function reference (0 for none) and context.
+// [Doruk-Aksoy] A tracer: its id, the result its last trace ended on, the hits it kept, its rules, its callback's function reference (0 for none) and context, and its size in ACS fixed point (0 for a line).
 struct Tracer
 {
 	int32_t id;
@@ -315,6 +321,8 @@ struct Tracer
 	std::vector<Rule> rules;
 	int32_t callback;
 	int32_t context;
+	int32_t radius;
+	int32_t height;
 };
 
 // [Doruk-Aksoy] The action a callback's return value names; anything else, a callback among them, stops the trace.
@@ -376,11 +384,14 @@ public:
 	const Tracer *Find(int32_t id) const;
 	bool Free(int32_t id);
 
-	// [Doruk-Aksoy] Drops the tracer's rules, callback, hits and last result.
+	// [Doruk-Aksoy] Drops the tracer's rules, callback, size, hits and last result.
 	bool Clear(int32_t id);
 
 	// [Doruk-Aksoy] Sets the tracer's callback function reference (0 for none) and the context it is called with.
 	bool SetCallback(int32_t id, int32_t callback, int32_t context);
+
+	// [Doruk-Aksoy] Sets the tracer's radius and half-height in ACS fixed point, false for an unknown tracer or a size ComputeTraceSizeValid refuses.
+	bool SetSize(int32_t id, int32_t radius, int32_t height);
 
 	// [Doruk-Aksoy] Adds a rule, false for an unknown tracer, kind, action or filter, a filter that can't fit the kind, or a 33rd rule.
 	bool AddRule(int32_t id, const Rule &rule);

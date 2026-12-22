@@ -40,6 +40,9 @@ enum DefaultKind
 	kDefaultOther,	// [Doruk-Aksoy] Anything else, such as a vector, in text.
 };
 
+// [Doruk-Aksoy] The most parameters a method of the tables may declare.
+const unsigned kMaxMethodArgs = 12;
+
 struct MethodParam
 {
 	MethodKind kind = kKindOther;

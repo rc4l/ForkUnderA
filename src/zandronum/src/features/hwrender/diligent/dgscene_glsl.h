@@ -61,6 +61,18 @@ static const char *kSceneVSCommon =
 	"layout(location = 28) flat out uvec4 vLayers1;\n"
 	// [Doruk-Aksoy] The drawn actor's fua_Material uniform row plus one, 0 for none (ScenePieceData::actorRow).
 	"layout(location = 29) flat out float vActorRow;\n"
+	// [Doruk-Aksoy] Over a texture shader, the base's first FUA_ACTOR_LAYER_SHIFT Texture slots then the material's (ComputeOverlayActorLayers, entry for entry).
+	"#ifdef FUA_ACTOR_LAYER_SHIFT\n"
+	"uint fuaRowEntry(uvec4 v, int i) { uint w = v[i >> 1]; return (i & 1) == 0 ? (w & 65535u) : (w >> 16); }\n"
+	"uvec4 fuaShiftLayers(uvec4 own, uvec4 actor) {\n"
+	"    uvec4 o = uvec4(0u);\n"
+	"    for (int i = 0; i < 8; i++) {\n"
+	"        uint e = i < FUA_ACTOR_LAYER_SHIFT ? fuaRowEntry(own, i) : fuaRowEntry(actor, i - FUA_ACTOR_LAYER_SHIFT);\n"
+	"        o[i >> 1] |= (i & 1) == 0 ? e : (e << 16);\n"
+	"    }\n"
+	"    return o;\n"
+	"}\n"
+	"#endif\n"
 	"#endif\n"
 	"layout(std430, binding = 10) readonly buffer StackVis { uint stackVis[]; } StackVisIn;\n"
 	"layout(std430, binding = 11) readonly buffer SlotRemap { uint slotRemap[]; } SlotRemapIn;\n"
@@ -133,7 +145,12 @@ static const char *kSceneVSCommon =
 	"    vLayers1 = uvec4(SlotRemapIn.slotRemap[row + 4u], SlotRemapIn.slotRemap[row + 5u], SlotRemapIn.slotRemap[row + 6u], SlotRemapIn.slotRemap[row + 7u]);\n"
 	// [Doruk-Aksoy] A fua_Material's Texture layers are its own, from its row past the slots' (ComputeActorLayerRowDefine), never the drawn texture's.
 	"#ifdef FUA_ACTOR_LAYER_ROW\n"
-	"    vLayers1 = uvec4(SlotRemapIn.slotRemap[FUA_ACTOR_LAYER_ROW], SlotRemapIn.slotRemap[FUA_ACTOR_LAYER_ROW + 1u], SlotRemapIn.slotRemap[FUA_ACTOR_LAYER_ROW + 2u], SlotRemapIn.slotRemap[FUA_ACTOR_LAYER_ROW + 3u]);\n"
+	"    uvec4 fuaActorLayers = uvec4(SlotRemapIn.slotRemap[FUA_ACTOR_LAYER_ROW], SlotRemapIn.slotRemap[FUA_ACTOR_LAYER_ROW + 1u], SlotRemapIn.slotRemap[FUA_ACTOR_LAYER_ROW + 2u], SlotRemapIn.slotRemap[FUA_ACTOR_LAYER_ROW + 3u]);\n"
+	"#ifdef FUA_ACTOR_LAYER_SHIFT\n"
+	"    vLayers1 = fuaShiftLayers(vLayers1, fuaActorLayers);\n"
+	"#else\n"
+	"    vLayers1 = fuaActorLayers;\n"
+	"#endif\n"
 	"#endif\n"
 	"    vActorRow = pd.user.x;\n"
 	"#endif\n"
@@ -811,6 +828,11 @@ static const std::string kDynamicVS = std::string(
 	"#define FUA_GATHER_LATE fuaDynGather();\n" \
 	"#endif\n" \
 	FUA_SECTOR_LIGHT_GLSL \
+	/* [Doruk-Aksoy] features/view-fog, last on every world fragment by its piece's style; the weapon and anything else on the HUD (texFlags 4) never. */ \
+	"vec4 fuaSceneFog(vec4 c) {\n" \
+	"    int flags = int(vTexFlags + 0.5);\n" \
+	"    return (flags & 4) != 0 ? c : fuaViewFogStyled(c, vPixelPos.xyz, fuaFogStyleOf(flags));\n" \
+	"}\n" \
 	"vec3 fuaShadeEx(vec3 texel, bool wantDynLight) {\n" \
 	"    vec3 undesaturated = texel;\n" \
 	"    texel = fuaDesaturate(texel);\n" \
@@ -988,7 +1010,7 @@ static const char *kScenePSOpaque =
 	"    FUA_GATHER_EARLY\n"
 	"    vec4 t = fuaSurfaceTexel(vUV);\n"
 	"    FUA_GATHER_LATE\n"
-	"    outColor = vec4(fuaSurfaceShade(t), 1.0);\n"
+	"    outColor = fuaSceneFog(vec4(fuaSurfaceShade(t), 1.0));\n"
 	"}\n"
 	FUA_PROGRAM_BLOCK;
 
@@ -1002,7 +1024,7 @@ static const char *kScenePS =
 	/* [rc4l] GL's solid pass tests no alpha, so an upper, lower or one-sided middle shows its see-through texels in their own colour. */
 	"    if (t.a < 0.5 && vPlain < 0.5) discard;\n"
 	"    FUA_GATHER_LATE\n"
-	"    outColor = vec4(fuaSurfaceShade(t), 1.0);\n"
+	"    outColor = fuaSceneFog(vec4(fuaSurfaceShade(t), 1.0));\n"
 	"}\n"
 	FUA_PROGRAM_BLOCK;
 
@@ -1037,7 +1059,7 @@ static const char *kScenePSGBuffer =
 	/* [rc4l] GL's solid pass tests no alpha, so an upper, lower or one-sided middle shows its see-through texels in their own colour. */
 	"    if (t.a < 0.5 && vPlain < 0.5) discard;\n"
 	"    FUA_GATHER_LATE\n"
-	"    outColor = vec4(fuaSurfaceShade(t), 1.0);\n"
+	"    outColor = fuaSceneFog(vec4(fuaSurfaceShade(t), 1.0));\n"
 	/* Encoded to 0..1 because the target is 8-bit unorm. That is coarse for lighting and ample here:
 	   the decal pass uses this to lay axes into a plane and to ask how far a surface is from the
 	   impact, and neither needs better than a degree or so. */
@@ -1062,7 +1084,7 @@ static const char *kScenePSTrans =
 	"    if ((int(vTexFlags + 0.5) & 1024) != 0) {\n"
 	"        if (uFixedColormap.w > 0.5 || vFog.a == 0.0) discard;\n"
 	FUA_MIRROR_CLIP_GLSL("vPixelPos.xyz")
-	"        outColor = fuaBlendOut(vec4(vFog.rgb, 1.0 - fuaFogFactor(vFog.a, vLightParm.y, vPixelPos, uCameraPos.xyz)));\n"
+	"        outColor = fuaBlendOut(fuaSceneFog(vec4(vFog.rgb, 1.0 - fuaFogFactor(vFog.a, vLightParm.y, vPixelPos, uCameraPos.xyz))));\n"
 	"        return;\n"
 	"    }\n"
 	/* [rc4l] A fuzzy sprite under r_fuzztype takes GL's fuzz shader (texFlags / 128), the jagged one sampling a splat of its coordinate. */
@@ -1075,7 +1097,7 @@ static const char *kScenePSTrans =
 	"    if (fogLayer) {\n"
 	"        if (t.a <= 0.0 || fuaBehindSkyHole()) discard;\n"
 	FUA_MIRROR_CLIP_GLSL("vPixelPos.xyz")
-	"        outColor = fuaBlendOut(vec4(vFog.rgb, (1.0 - fuaFogFactor(vFog.a, vLightParm.y, vPixelPos, uCameraPos.xyz)) * t.a * 0.75 * fuaSurfaceAlpha()));\n"
+	"        outColor = fuaBlendOut(fuaSceneFog(vec4(vFog.rgb, (1.0 - fuaFogFactor(vFog.a, vLightParm.y, vPixelPos, uCameraPos.xyz)) * t.a * 0.75 * fuaSurfaceAlpha())));\n"
 	"        return;\n"
 	"    }\n"
 	"    if (fuzz > 0) t = fuaFuzz(fuzz, vUV, uFrame.x, t);\n"
@@ -1085,7 +1107,7 @@ static const char *kScenePSTrans =
 	/* [Doruk-Aksoy] The jagged fuzz's splat never ran the shader, so it is shaded as a plain texel (fuaPlainShade). */
 	"    vec3 c = fuaSurfaceShade(t);\n"
 	/* [rc4l] A sprite blended by its own colour (texFlags 32) is GL's GL_SRC_COLOR onto one, colour squared onto the screen, which the additive pipeline draws at alpha 1. */
-	"    outColor = fuaBlendOut((int(vTexFlags + 0.5) & 32) != 0 ? vec4(c * c, 1.0) : vec4(c, t.a * fuaSurfaceAlpha()));\n"
+	"    outColor = fuaBlendOut(fuaSceneFog((int(vTexFlags + 0.5) & 32) != 0 ? vec4(c * c, 1.0) : vec4(c, t.a * fuaSurfaceAlpha())));\n"
 	"}\n"
 	FUA_PROGRAM_BLOCK;
 
@@ -1107,7 +1129,7 @@ static const char *kScenePSRedAlpha =
 	// No dynamic lights: see fuaShadeEx. A scorch mark is black, so its vertex colour is zero, and
 	// the dynamic light term would be the only thing left in it -- every burn mark in the room lit
 	// up with the muzzle flash's colour when the weapon fired.
-	"    outColor = vec4(fuaShadeEx(vec3(1.0), false), a);\n"
+	"    outColor = fuaSceneFog(vec4(fuaShadeEx(vec3(1.0), false), a));\n"
 	"}\n"
 	FUA_PROGRAM_BLOCK;
 

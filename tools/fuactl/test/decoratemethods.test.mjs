@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { CHECKS, KIT_HOLDS, buildDecorate, buildMap, checkSpot, checksFor, judgeHeld, onlineChecks, runInUzdoom, ROOM_SIZE, FIRST_NUM } from "../scenarios/decoratemethods.mjs";
+import { CHECKS, KIT_HOLDS, MF, NOOP_CALLS, buildDecorate, buildMap, checkSpot, checksFor, judgeHeld, judgeRows, onlineChecks, runInUzdoom, ROOM_SIZE, FIRST_NUM } from "../scenarios/decoratemethods.mjs";
 import { actorDef, checkActor, checksDecorate, judgeMarkers, judgeLogVerdicts, verdictLine, endsSequence } from "../src/decoratechecks.mjs";
 
 test("every method check has its actor, both markers, something spawning each, and a doomednum the map places", () => {
@@ -78,4 +78,35 @@ test("the kit's judge wants each item at its amount and the dust gone from a cli
   assert.deepEqual(judgeHeld(listing(KIT_HOLDS.slice(1))), [`${KIT_HOLDS[0][0]} missing, not ${KIT_HOLDS[0][1]}`]);
   const wrong = KIT_HOLDS.map(([n, held], i) => [n, i === 2 ? "3/50" : held]);
   assert.deepEqual(judgeHeld(listing([...wrong, ["ZxMDust", "2/5"]])), [`${KIT_HOLDS[2][0]} 3/50, not ${KIT_HOLDS[2][1]}`, "ZxMDust 2/5, not removed"]);
+});
+
+test("the noops check calls every method the engine lists as doing nothing, each once", () => {
+  const src = fs.readFileSync(new URL("../../../src/zandronum/src/features/decorate-methods/computation/methodnoops_compute.cpp", import.meta.url), "utf8");
+  const declared = [...src.matchAll(/^\t"[^"(]*?(\w+)\(/gm)].map((m) => m[1]);
+  const called = NOOP_CALLS.map((c) => c.match(/^\w+/)[0]);
+  assert.equal(declared.length, 80);
+  assert.deepEqual([...called].sort(), [...declared].sort());
+  const states = CHECKS.find((c) => c.id === "noops").states;
+  for (const call of NOOP_CALLS) assert.ok(states.includes(`TNT1 A 0 ${call}`), call);
+});
+
+test("the row judge wants each check's row as it says, a client's like the server's in the fields it names, and lost classes gone", () => {
+  const checks = [{ id: "z", what: "z 48", row: (r) => r.z === 48, same: ["z"] }, { id: "k", what: "no COUNTKILL", same: ["fl"], bits: { fl: MF.COUNTKILL } },
+    { id: "d", what: "gone", gone: ["ZxMDoomed"] }, { id: "m", what: "markers only" }];
+  const server = [{ c: "ZxChk_z", z: 48 }, { c: "ZxChk_k", fl: 0x10 }];
+  assert.deepEqual(judgeRows(server, checks), []);
+  assert.deepEqual(judgeRows([{ c: "ZxChk_z", z: 40 }, { c: "ZxChk_k", fl: 0 }, { c: "ZxMDoomed" }], checks),
+    ["z: row unlike z 48 (z 40)", "d: ZxMDoomed still held"]);
+  assert.deepEqual(judgeRows([{ c: "ZxChk_z", z: 48 }, { c: "ZxChk_k", fl: 0x18 }], checks, server), [], "bits outside COUNTKILL may differ");
+  assert.deepEqual(judgeRows([{ c: "ZxChk_z", z: 48 }, { c: "ZxChk_k", fl: MF.COUNTKILL }], checks, server), [`k: unlike the server's (fl ${MF.COUNTKILL}, server 16)`]);
+  assert.deepEqual(judgeRows([{ c: "ZxChk_k", fl: 0 }], checks, server), ["z: no row"]);
+  assert.deepEqual(judgeRows([{ c: "ZxChk_z", z: 48 }, { c: "ZxChk_k", fl: 0 }], checks, [{ c: "ZxChk_z", z: 48 }]), ["k: unlike the server's"]);
+});
+
+test("PR 4's checks each judge their own row or marker, and the noops check no longer calls them", () => {
+  const ids = ["zmove", "velocity", "tid", "tag", "shade", "setdamage", "restorestyle", "bounce", "counters", "statelabel", "idle", "revive", "floorclip", "pain",
+    "unmorph", "undomorph", "floorqueries", "destroy"];
+  for (const id of ids) assert.ok(CHECKS.some((c) => c.id === id && !c.fua), id);
+  const noops = CHECKS.find((c) => c.id === "noops").states.join("\n");
+  for (const name of ["AddZ", "SetStateLabel", "CheckBossDeath", "Destroy", "Thrust"]) assert.doesNotMatch(noops, new RegExp(`\\b${name}\\(`), name);
 });

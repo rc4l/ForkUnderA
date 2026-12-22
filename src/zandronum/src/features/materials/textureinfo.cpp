@@ -150,13 +150,16 @@ FTexture::MiscGLInfo::MiscGLInfo() throw()
 	shaderindex = 0;
 	precacheTime = 0;
 
-	Material[1] = Material[0] = NULL;
+	Material[2] = Material[1] = Material[0] = NULL;
 	SystemTexture[1] = SystemTexture[0] = NULL;
 	Brightmap = NULL;
 }
 
 FTexture::MiscGLInfo::~MiscGLInfo()
 {
+	// [Doruk-Aksoy] The cropped sprite's material first, as it shares the framed one's base layer.
+	if (Material[2] != NULL) delete Material[2];
+	Material[2] = NULL;
 	for (int i = 0; i < 2; i++)
 	{
 		if (Material[i] != NULL) delete Material[i];
@@ -593,6 +596,10 @@ CCMD(textureinfo)
 			else if (tex->gl_info.SystemTexture[1])
 			{
 				Printf(PRINT_LOG, "referenced (normal)\n");
+			}
+			if (tex->gl_info.Material[2])
+			{
+				Printf(PRINT_LOG, "in use (cropped sprite)\n");
 			}
 			cntt++;
 		}

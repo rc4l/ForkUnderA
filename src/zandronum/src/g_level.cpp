@@ -121,6 +121,7 @@
 #include "features/playerclass-fallback/zx_playerclassfallback.h" // [rc4l]
 #include "features/telemetry/telemetry.h"
 #include "features/acs-shaders/acsshaders.h"   // [Doruk-Aksoy] SerializeLevelShaders
+#include "features/view-fog/viewfog.h"   // [Doruk-Aksoy] SerializeLevelViewFog
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] ResetLevelInstances
 #include "features/acs-handles/acshandles.h"   // [Doruk-Aksoy] ParkLevel, EnterLevel
 #include "features/acs-queries/acsqueries.h"   // [Doruk-Aksoy] EnterLevel
@@ -2209,6 +2210,12 @@ void G_InitLevelLocals ()
 	level.fua_postShaders.entries.clear();
 	level.fua_postShaders.generation++;
 	zx::actormaterials::ResetLevelInstances();
+	// [Doruk-Aksoy] A level starts with no view fog, the generation moving on so the render copy takes it.
+	{
+		const unsigned generation = level.fua_viewFog.generation;
+		level.fua_viewFog = zx::viewfog::FogTable();
+		level.fua_viewFog.generation = generation + 1;
+	}
 	level.teamdamage = teamdamage;
 	level.flags = 0;
 	level.flags2 = 0;
@@ -2542,6 +2549,8 @@ void G_SerializeLevel (FArchive &arc, bool hubLoad)
 	P_SerializeSounds (arc);
 	// [Doruk-Aksoy] features/acs-shaders: what scripts turned the level's post-process shaders to.
 	zx::acsshaders::SerializeLevelShaders (arc);
+	// [Doruk-Aksoy] features/view-fog: everyone's view fog and each player's own.
+	zx::viewfog::SerializeLevelViewFog (arc);
 	if (arc.IsLoading())
 	{
 		for (i = 0; i < numsectors; i++)

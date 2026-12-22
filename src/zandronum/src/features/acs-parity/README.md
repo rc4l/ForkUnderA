@@ -79,7 +79,7 @@ reference: [`docs/modding/acs/UZDoom_functions.html`](../../../../../docs/moddin
 - `SpawnParticle` makes one particle as UZDoom's does (`ComputeAcsParticle`), its end size handed over as the fade step
   and its fade step / 255 as the size step, UZDoom's swap. Every particle now holds UZDoom's float alpha, fade, size
   and size step, and thinks as UZDoom's do (`ComputeParticleTic`), so the engine's own effects fade by UZDoom's
-  `1/ttl` too. A server draws nothing, so its script's particle goes only to the clients whose view is within
+  `1/ttl` too; a rail's spiral lives its duration, 35 tics for 0 (`ComputeRailSpiralLife`). A server draws nothing, so its script's particle goes only to the clients whose view is within
   `kParticleSendRange` of it, `kParticlesPerTic` a tic each (`netreplication::SendParticle`, `SVC2_SPAWNPARTICLE`,
   unreliable; the rest count in `net/particles_unsent`); a joiner gets none, as a particle lives seconds at most.
   A clientside script spawns its own.
@@ -141,7 +141,7 @@ its reason in `.claude/notes/acs-older-parity.md`. The maths sits in `computatio
   `protocolspec/spec.print.txt` (the clip aspect), `dobjtype.h` (`PClass::FindActor`), `features/warp` (`Warp`);
   `version.h`: SAVEVER 4555.
 - `p_effect.{h,cpp}`: `particle_t`'s float alpha, fade, size and size step, `P_ThinkParticles` through
-  `ComputeParticleTic`, `P_SpawnAcsParticle`; `features/sprites/spritebuild.cpp`: the alpha
+  `ComputeParticleTic`, `P_SpawnAcsParticle`, `P_DrawRailTrail`'s spiral; `features/sprites/spritebuild.cpp`: the alpha
   they draw by; `features/net-replication/effects`: `SendParticle`; `protocolspec/spec.misc.txt`, `network_enums.h`,
   `sv_commands.cpp`, `cl_main.cpp`: `SVC2_SPAWNPARTICLE`; `mcp_rpc.cpp`: `world.particles`.
 
@@ -172,6 +172,8 @@ its reason in `.claude/notes/acs-older-parity.md`. The maths sits in `computatio
 - `fuactl scenarios acsparticles`: each particle's state through `world.particles` against UZDoom's (the swap included),
   a burst of 100, and the picture; `--uzdoom` checks UZDoom's picture the same way. `netacsparticles`: the server holds
   none, each client every near one and not a far one, 64 of the burst; `fua_debug_netdrop=232/95` fails it.
+- `fuactl scenarios railspiral`: a default rail's spiral is still there 20 tics after it fired and a 10-tic one's is gone; a
+  build that gives the spiral a ttl of 0 fails it.
 - `fuactl scenarios acsviewbob`: a hovering player's height and view bob with `fviewbob 1` and stay still with
   0; `netacsviewbob`: the server moves the pawn by the client's own setting and the client predicts the same. Both
   fail on a build without the gates.

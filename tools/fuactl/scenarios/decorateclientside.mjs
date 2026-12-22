@@ -12,7 +12,7 @@ import { runScenarioIfMain, compareOfflineAndOnline, isMain, MUTE } from "../src
 import { runUzdoom } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 // [Doruk-Aksoy] Where the player starts and the client-side wall it walks through, and the y past the wall a walk must reach.
 export const START = { x: 512, y: 128 }, CS_WALL = { x: 512, y: 384 }, WORLD_WALL = { x: 256, y: 640 }, PAST_WALL = 440;
@@ -172,7 +172,7 @@ export async function judgeNetplay(set, label) {
 }
 
 export const SIDES = [{ name: "vk", launchCvars: { ...MUTE } }];
-export const CONFIGS = [{ name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
+export const CONFIGS = [{ name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
 
 if (process.argv.includes("--uzdoom") && isMain(import.meta.url)) {
   const r = runInUzdoom();

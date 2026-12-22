@@ -474,6 +474,7 @@ static void ActorMaterialOf(const ActorRecord *thing, MeshPiece &mp)
 	const int material = thing->fua_material - 1;
 	mp.actorShader = zx::hwshaders::ActorMaterialShader(material);
 	mp.actorRow = mp.actorShader < 0 ? 0 : zx::actormaterials::ComputeActorUniformRow(material, thing->fua_materialSlot - 1, zx::actormaterials::MaterialCount()) + 1;
+	mp.actorId = thing->id;
 }
 
 // [rc4l] A model as Process, Draw and gl_RenderModel take it: one band, lit from the light list entry at the actor's middle, its surfaces captured under the pose's matrix.
@@ -593,10 +594,12 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 	}
 	else
 	{
-		if (!lane) material = zx::materials::MaterialForTexture(TexMan[patch], expand);
-		else if (!zx::materials::MaterialIfMade(TexMan[patch], expand, material)) return -1;
+		// [Doruk-Aksoy] A face sprite takes its cropped material, unless an actor material's shader may read the framed picture around it.
+		const bool cropped = expand && thing->fua_material == 0;
+		if (!lane) material = cropped ? zx::materials::MaterialForSprite(TexMan[patch]) : zx::materials::MaterialForTexture(TexMan[patch], expand);
+		else if (!(cropped ? zx::materials::MaterialIfMadeSprite(TexMan[patch], material) : zx::materials::MaterialIfMade(TexMan[patch], expand, material))) return -1;
 		if (!zx::materials::MaterialSpriteFrame(material, fi)) return 0;
-		if (!lane) zx::materials::PublishSpriteFrame(patch.GetIndex(), expand, material, fi);
+		if (!lane && (cropped || !expand)) zx::materials::PublishSpriteFrame(patch.GetIndex(), expand, material, fi);
 	}
 	ComputeSpriteVFlip((thing->renderflags & RF_YFLIP) != 0, fi.vt, fi.vb);
 

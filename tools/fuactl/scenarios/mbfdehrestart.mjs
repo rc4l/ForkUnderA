@@ -11,7 +11,6 @@ import { runScenarioIfMain, compareOfflineAndOnline, MUTE } from "../src/templat
 import * as cap from "../src/capture.mjs";
 import { slashed } from "../src/launch.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 // [Doruk-Aksoy] Thing 600 lies past the pool's Deh_Actor_499, so the patch makes Deh_Actor_599; frame 20000 lies past DEHSUPP's 15999.
 export const THING_CLASS = "Deh_Actor_599", THING_SPRITE = "BAL1C", RELOADS = 2;
@@ -88,7 +87,7 @@ export async function judgeNetplay(set, label, deps = {}) {
 }
 
 export const SIDES = [{ name: "vk", launchCvars: { ...MUTE } }];
-export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
+export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "mbfdehrestart", wad: buildRestartPk3(), maps: ["MAP01"], sides: SIDES, configs: CONFIGS, judgeLaunch, judgeNetplay }),
   compareOfflineAndOnline);

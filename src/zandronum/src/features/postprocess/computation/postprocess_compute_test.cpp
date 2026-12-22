@@ -325,6 +325,19 @@ TEST(PostProcess, AServerReadsAMaterialWithTextureLinesAsWithout)
 	EXPECT_EQ("{ fua_Uniform float st_frozen = 0.0 fua_Uniform vec3 tint }", textured[0].text);
 }
 
+// [Doruk-Aksoy] fua_OverTextureShader, before or after a uniform, leaves a server's read as it is without it, as it changes only how a client draws.
+TEST(PostProcess, AServerReadsAnOverTextureMaterialAsWithout)
+{
+	const std::vector<DeclarationPart> plain = ComputePostProcessDeclarations("fua_Material \"DnD_PetEdge\" { Shader \"r.fp\" fua_Uniform float rank = 0.0 }");
+	const std::vector<DeclarationPart> over = ComputePostProcessDeclarations(
+		"fua_Material \"DnD_PetEdge\"\n{\n\tShader \"r.fp\"\n\tfua_OverTextureShader\n\tfua_Uniform float rank = 0.0\n}\nfua_Material last { fua_Uniform float x fua_OverTextureShader }");
+	ASSERT_EQ(1u, plain.size());
+	ASSERT_EQ(2u, over.size());
+	EXPECT_EQ(plain[0].material, over[0].material);
+	EXPECT_EQ(plain[0].text, over[0].text);
+	EXPECT_EQ("{ fua_Uniform float x }", over[1].text);
+}
+
 // [Doruk-Aksoy] Each light block gives its name alone, a clearlights marks where earlier names are forgotten, and a light word inside a block or as a quoted name is no definition.
 TEST(PostProcess, AServerReadsLightNamesAndClearLights)
 {

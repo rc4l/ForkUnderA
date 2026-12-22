@@ -19,7 +19,7 @@ struct PrescanStamp
 	unsigned effects, lists;
 	int sectors, sides, lines;
 	unsigned mapWrites;   // [Doruk-Aksoy] the server's writes to the map a client parsed (NoteMapWrite)
-	unsigned packets;     // [Doruk-Aksoy] the server packets a client parsed, any of which may change an actor
+	unsigned packets;     // [Doruk-Aksoy] the server packets a client parsed that may change the copy, an actor's state or place among it
 };
 
 // [rc4l] Whether a scan still says what the handoff must take: found for this fill of this level at the map's sizes, with no effect run since that could have changed the map, and not on a client, whose map changes between tics.

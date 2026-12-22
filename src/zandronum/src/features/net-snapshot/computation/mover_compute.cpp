@@ -117,3 +117,9 @@ bool zx::netsnapshot::ComputeTakeHeldWrite(SnapHeldWrite& held, fixed_t& d)
 	held.bHave = false;
 	return true;
 }
+
+bool zx::netsnapshot::ComputeWriteFoldsGone(bool bPending, unsigned int slotIndex,
+	BYTE slotPlanes, unsigned int index, BYTE written, fixed_t goneD, fixed_t d)
+{
+	return bPending && (slotIndex == index) && ((slotPlanes & written) != 0) && (goneD != d);
+}

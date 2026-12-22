@@ -130,6 +130,7 @@ TEST(AcsArgCount, HandleFunctionsNeedTheirArguments)
 	EXPECT_EQ(Needed(24056), 8);   // [Doruk-Aksoy] fua_Trace
 	EXPECT_EQ(Needed(24058), 2);   // [Doruk-Aksoy] fua_TraceResult
 	EXPECT_EQ(Needed(24061), 2);   // [Doruk-Aksoy] fua_SectorInfo
+	EXPECT_EQ(Needed(24062), 2);   // [Doruk-Aksoy] fua_TracerSize
 	EXPECT_EQ(Needed(24080), 1);   // [Doruk-Aksoy] fua_SetHudHidden
 	EXPECT_EQ(Needed(24090), 2);   // [MGOOOOOO] fua_BurrowProbe
 	EXPECT_EQ(Needed(24091), 2);   // [MGOOOOOO] fua_BurrowTexture
@@ -154,6 +155,9 @@ TEST(AcsArgCount, HandleFunctionsNeedTheirArguments)
 	EXPECT_EQ(Needed(24139), 1);   // [Doruk-Aksoy] fua_UiCursor
 	EXPECT_EQ(Needed(24140), 3);   // [Doruk-Aksoy] fua_SetUiCursorFrame
 	EXPECT_EQ(Needed(24141), 4);   // [Doruk-Aksoy] fua_SetUiCursor
+	EXPECT_EQ(Needed(24142), 1);   // [Doruk-Aksoy] fua_GetActorMove
+	EXPECT_EQ(Needed(24143), 1);   // [Doruk-Aksoy] fua_GetActorMoveTic
+	EXPECT_EQ(Needed(24144), 1);   // [Doruk-Aksoy] fua_InterruptActorMove, its state optional
 	EXPECT_EQ(Needed(24013), 3);   // [Doruk-Aksoy] fua_InterceptTime
 	EXPECT_EQ(Needed(24014), 4);   // [Doruk-Aksoy] fua_SpawnIntercept
 	EXPECT_EQ(Needed(24015), 1);   // [Doruk-Aksoy] fua_GetActorMotion, its channel optional

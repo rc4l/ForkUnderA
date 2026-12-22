@@ -31,7 +31,7 @@ static const long long g_tierDistSq[SNAPCL_DIST_RINGS] =
 	8192LL * 8192LL,
 };
 
-unsigned int zx::netsnapshot::ComputeRefreshBand(WORD mask)
+unsigned int zx::netsnapshot::ComputeRefreshBand(DWORD mask)
 {
 	return ((mask & (SNAPGRP_POS | SNAPGRP_POSZ)) != 0) ? SNAPCL_TIER_REFRESH : SNAPCL_TIER_ANIMREFRESH;
 }
@@ -256,6 +256,12 @@ void zx::netsnapshot::ComputeEventDelivery(bool bTerminal, unsigned int& copies,
 	spacing = bTerminal ? SNAPCL_EVENT_TERMINAL_SPACING : 1;
 	// [Kaori-Chani] A death's 4 + 2 x 3 = 10 frames, inside SNAP_TERMINAL_TICS.
 	deadline = SNAPCL_EVENT_DEADLINE + (copies - 1) * spacing;
+}
+
+bool zx::netsnapshot::ComputeLeaveHeld(bool bTerminal, unsigned int sends, unsigned int copies,
+	unsigned int framesQueued, unsigned int deadline)
+{
+	return bTerminal && (sends < copies) && (framesQueued < deadline);
 }
 
 zx::netsnapshot::SnapBandQuota zx::netsnapshot::ComputeBandQuota(unsigned int population,

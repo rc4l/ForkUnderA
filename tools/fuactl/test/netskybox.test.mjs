@@ -35,9 +35,9 @@ test("each map's SkyPicker stands in the sky sector, MAP01's naming tid 5 and MA
   assert.equal(sky.textureceiling, "F_SKY1");
 });
 
-test("the configs are legacy, then level 3", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3"]);
-  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 3]);
+test("the config is level 3", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3"]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [3]);
 });
 
 test("rows count by class at a spot, and a default compares by class and tid alone", () => {

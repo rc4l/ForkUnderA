@@ -79,6 +79,9 @@ struct FTraceResults
 
 	// [BB] If Actor was reconciled while hit, we store the reconciliation offset here.
 	TVector3<fixed_t> unlaggedHitOffset;
+
+	// [Doruk-Aksoy] features/acs-traces: how far an actor a thick trace met was from its centre line across the ground and up or down, 0 when the line enters it.
+	fixed_t HitOffset, HitOffsetZ;
 };
 
 enum
@@ -103,6 +106,7 @@ bool Trace (fixed_t x, fixed_t y, fixed_t z, sector_t *sector,
 			DWORD ActorMask, DWORD WallMask, AActor *ignore,
 			FTraceResults &res,
 			DWORD traceFlags=0,
-			ETraceStatus (*callback)(FTraceResults &res, void *)=NULL, void *callbackdata=NULL);
+			ETraceStatus (*callback)(FTraceResults &res, void *)=NULL, void *callbackdata=NULL,
+			fixed_t padRadius=0, fixed_t padHeight=0);	// [Doruk-Aksoy] features/acs-traces: a thick trace's pad across the ground and up and down
 
 #endif //__P_TRACE_H__

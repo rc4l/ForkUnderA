@@ -5,21 +5,21 @@ import assert from "node:assert/strict";
 import { PCD, SCRIPT } from "../src/acs.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 import { GUNNER, GUNNER_ED, GUNNER_TID, ROCKET, POST, POST_ED, HEAD, TAIL, HEADS, LANES,
-  GUNNER_X, LANE_BAND, VOLLEY, GAP_TICS, DEATH_TICS, DEATH_SPRITE, READ_TICS, DECORATE, SCRIPTS,
-  CONFIGS, buildDeathMap, buildDeathPk3, laneOf, deathCounts, serverFaults, clientFaults,
+  GUNNER_X, LANE_BAND, MUZZLE_GAP, VOLLEY, GAP_TICS, DEATH_TICS, DEATH_SPRITE, READ_TICS, DECORATE,
+  SCRIPTS, CONFIGS, buildDeathMap, buildDeathPk3, laneOf, deathCounts, serverFaults, clientFaults,
   countsText } from "../scenarios/netdeathspawn.mjs";
 
 const section = (from, to) => DECORATE.slice(DECORATE.indexOf(`Actor ${from}`),
   to ? DECORATE.indexOf(`Actor ${to}`) : undefined);
 
-test("a dormant gunner on each lane faces east, the post on the actor lane, the starts off both",
+test("a dormant gunner on each lane faces east, a post on two lanes, the starts off the lanes",
   () => {
     const things = buildDeathMap().things;
     const gunners = things.filter((t) => t.type === GUNNER_ED);
     assert.deepEqual(gunners.map((g) => [g.x, g.y, g.angle, g.id, g.dormant]),
       LANES.map((lane) => [GUNNER_X, lane.y, 0, GUNNER_TID, true]));
     const posts = things.filter((t) => t.type === POST_ED);
-    assert.deepEqual(posts.map((p) => [p.x, p.y]), [[1024, 768]]);
+    assert.deepEqual(posts.map((p) => [p.x, p.y]), [[1024, 768], [GUNNER_X + MUZZLE_GAP, 128]]);
     const starts = things.filter((t) => t.type >= 1 && t.type <= 4);
     assert.equal(starts.length, 4);
     for (const s of starts) assert.equal(laneOf(s), null);
@@ -48,6 +48,17 @@ test("the rocket flies one state and its Death starts with the zero-tic head mar
   assert.equal(DEATH_SPRITE, "MISLB");
 });
 
+// [Kaori-Chani] The rocket's spawn check moves it half its speed ahead, where its box meets the
+// muzzle post's, so it dies on its first tic.
+test("the muzzle post stands in the rocket's spawn check, off the gunner's lane neighbours", () => {
+  const speed = 20, rocketRadius = 6, postRadius = 10;
+  const front = GUNNER_X + speed / 2 + rocketRadius;
+  assert.ok(front > GUNNER_X + MUZZLE_GAP - postRadius, "the rocket's box meets the post's");
+  assert.ok(GUNNER_X + speed / 2 < GUNNER_X + MUZZLE_GAP + postRadius);
+  const ys = LANES.map((l) => l.y).sort((a, b) => a - b);
+  for (let i = 1; i < ys.length; i++) assert.ok(ys[i] - ys[i - 1] >= 2 * LANE_BAND);
+});
+
 test("the post stops a rocket and stands, and the markers are client-side and lasting", () => {
   const post = section(POST, HEAD);
   for (const line of ["+SOLID", "+SHOOTABLE", "+NODAMAGE", "+NOBLOOD"])
@@ -59,7 +70,7 @@ test("the post stops a rocket and stands, and the markers are client-side and la
   }
 });
 
-test("a puked script wakes both gunners, and the read follows the last flight", () => {
+test("a puked script wakes the gunners, and the read follows the last flight", () => {
   assert.deepEqual(SCRIPTS.map((s) => [s.number, s.type]), [[1, SCRIPT.CLOSED]]);
   assert.deepEqual(SCRIPTS[0].code, [PCD.PUSHNUMBER, GUNNER_TID, PCD.LSPEC1,
     SPECIAL.Thing_Activate, PCD.TERMINATE]);
@@ -67,15 +78,16 @@ test("a puked script wakes both gunners, and the read follows the last flight", 
   assert.ok(READ_TICS < DEATH_TICS);
 });
 
-test("the configs are legacy, then level 3", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3"]);
-  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 3]);
+test("the configs are level 3", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3"]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [3]);
   for (const c of CONFIGS) assert.equal(c.lag, undefined);
 });
 
 test("laneOf finds a row's lane by its y, inside the band", () => {
   assert.equal(laneOf({ y: 256 + LANE_BAND - 1 }).name, "wall");
   assert.equal(laneOf({ y: 768 - 10 }).name, "actor");
+  assert.equal(laneOf({ y: 128 + 10 }).name, "spawnhit");
   assert.equal(laneOf({ y: 256 + LANE_BAND }), null);
 });
 
@@ -87,16 +99,20 @@ test("deathCounts counts the standing deaths and the markers by lane, and marker
     { c: TAIL, y: 512 }, { c: POST, y: 768 },
   ];
   assert.deepEqual(deathCounts(rows), {
-    lanes: { wall: { deaths: 1, head: 2, tail: 1 }, actor: { deaths: 1, head: 1, tail: 0 } },
+    lanes: { wall: { deaths: 1, head: 2, tail: 1 }, actor: { deaths: 1, head: 1, tail: 0 },
+      spawnhit: { deaths: 0, head: 0, tail: 0 } },
     off: 1,
   });
   assert.deepEqual(deathCounts(undefined), {
-    lanes: { wall: { deaths: 0, head: 0, tail: 0 }, actor: { deaths: 0, head: 0, tail: 0 } },
+    lanes: { wall: { deaths: 0, head: 0, tail: 0 }, actor: { deaths: 0, head: 0, tail: 0 },
+      spawnhit: { deaths: 0, head: 0, tail: 0 } },
     off: 0,
   });
 });
 
-const counts = (wall, actor, off = 0) => ({ lanes: { wall, actor }, off });
+// [Kaori-Chani] The spawn-hit lane whole unless a test names it.
+const counts = (wall, actor, off = 0, spawnhit = { deaths: VOLLEY, head: 0, tail: 0 }) =>
+  ({ lanes: { wall, actor, spawnhit }, off });
 
 test("the server faults a lane short of its volley, and any marker", () => {
   const whole = { deaths: VOLLEY, head: 0, tail: 0 };
@@ -109,7 +125,7 @@ test("the server faults a lane short of its volley, and any marker", () => {
 });
 
 test("a client faults head and tail markers off its lanes' deaths, and markers off both", () => {
-  const deaths = { wall: 4, actor: 3 };
+  const deaths = { wall: 4, actor: 3, spawnhit: 0 };
   assert.deepEqual(clientFaults(counts({ deaths: 4, head: 8, tail: 4 },
     { deaths: 3, head: 6, tail: 3 }), deaths), []);
   assert.deepEqual(clientFaults(counts({ deaths: 4, head: 0, tail: 4 },
@@ -122,9 +138,9 @@ test("a client faults head and tail markers off its lanes' deaths, and markers o
 });
 
 test("the counts give the server's deaths and each client's head and tail markers", () => {
-  assert.equal(countsText({ wall: 4, actor: 4 }, [
+  assert.equal(countsText({ wall: 4, actor: 4, spawnhit: 4 }, [
     ["the player's client", counts({ head: 8, tail: 4 }, { head: 0, tail: 0 })],
     ["the observer's client", counts({ head: 8, tail: 4 }, { head: 8, tail: 4 })],
-  ]), "the server's deaths: wall 4, actor 4; head/tail markers: the player's client wall 8/4, "
-    + "actor 0/0; the observer's client wall 8/4, actor 8/4");
+  ]), "the server's deaths: wall 4, actor 4, spawnhit 4; head/tail markers: the player's client "
+    + "wall 8/4, actor 0/0, spawnhit 0/0; the observer's client wall 8/4, actor 8/4, spawnhit 0/0");
 });

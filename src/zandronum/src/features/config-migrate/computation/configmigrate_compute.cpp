@@ -23,6 +23,11 @@ namespace
 		{ 5, "fluid_chorus" },     // [Doruk-Aksoy] FluidSynth's chorus turned default off with ZMusic, as in UZDoom.
 		{ 6, "r_seamless" },       // [Doruk-Aksoy] Seamless walls turned default on, so configs that saved the old off take it.
 		{ 7, "sv_autocompat" },    // [Doruk-Aksoy] Autocompat turned default on, as in UZDoom, so configs that saved the old off take it.
+		{ 8, "r_lightmode" },        // [Doruk-Aksoy] Software lighting (8) turned default, as UZDoom's gl_lightmode 1 is.
+		{ 8, "r_fogmode" },          // [Doruk-Aksoy] Radial fog turned default, as UZDoom's gl_fogmode is.
+		{ 8, "con_scaletext" },      // [Doruk-Aksoy] Text scaling turned default on, as UZDoom's con_scaletext 0 scales by the screen.
+		{ 8, "con_virtualwidth" },   // [Doruk-Aksoy] The virtual text screen turned default automatic (0), UZDoom's uiscale.
+		{ 8, "con_virtualheight" },  // [Doruk-Aksoy] The same for its height.
 	};
 	const size_t kResetCount = sizeof(kResets) / sizeof(kResets[0]);
 

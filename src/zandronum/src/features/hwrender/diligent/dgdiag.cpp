@@ -7,6 +7,7 @@
 #include "features/hwrender/diligent/dgdevice.h"   // [rc4l] CanWaitForGPU
 #include "features/hwrender/computation/readback_compute.h"
 #include "features/hwrender/computation/scenedraw_compute.h"   // [Doruk-Aksoy] ComputeSceneDrawRefusal
+#include "features/hwrender/computation/levelsetup_compute.h"   // [Doruk-Aksoy] ComputeLevelShown
 #include <functional>
 #include <vector>
 #include "features/hwrender/backendonly.h"   // [rc4l] BackendOnly
@@ -16,7 +17,7 @@ namespace zx { namespace hwrender {
 // [Doruk-Aksoy] Whether a command may draw the scene itself now, report saying why not when it may not.
 static bool SceneDrawAllowed(FString &report)
 {
-	const char *refusal = ComputeSceneDrawRefusal(gamestate == GS_LEVEL, SceneDrawable());
+	const char *refusal = ComputeSceneDrawRefusal(ComputeLevelShown(gamestate == GS_LEVEL, gamestate == GS_TITLELEVEL), LevelSceneCurrent());
 	if (refusal != nullptr) report = refusal;
 	return refusal == nullptr;
 }

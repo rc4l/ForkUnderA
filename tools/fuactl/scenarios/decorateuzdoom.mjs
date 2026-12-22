@@ -10,7 +10,7 @@ import { THING, SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareOfflineAndOnline, isMain } from "../src/template.mjs";
 import { runUzdoom } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS, addClient } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS, addClient } from "../src/netplay.mjs";
 import { actorDef, dummy, spawn, jumpIf, all, checkActor, judgeMarkers, judgeLogVerdicts, verdictLine as verdict } from "../src/decoratechecks.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
@@ -170,6 +170,22 @@ export const CHECKS = [
         spawn("ZxPass_explode", 0, 0, 0), "TNT1 A -1", "Stop"]),
     states: [spawn("ZxBlastTarget", 48, 0, 0), "TNT1 A 1",
       'TNT1 A 0 A_Explode(40, 128, XF_EXPLICITDAMAGETYPE|XF_NOSPLASH, false, 0, 0, 10, "BulletPuff", "None", MISSILERANGE)', "TNT1 A -1", "Stop"] },
+  // [Doruk-Aksoy] UZDoom's parameter types and defaults: a target's edge 64.25 away is in a 64.5 blast's reach, not a whole 64's.
+  { id: "explodefrac", what: "A_Explode's fractional distance reaches what a whole one misses", verdictBy: "ZxFracTarget",
+    defs: actorDef("ZxFracTarget", ["Health 100", "+SHOOTABLE", "+NOGRAVITY", "PainChance 0", "Radius 8", "Height 16"],
+      ["TNT1 A 4", 'TNT1 A 0 A_JumpIf(health < 100, "Hit")', "TNT1 A -1", "Stop", "Hit:", 'TNT1 A 0 A_Log("zxcheck explodefrac pass")',
+        spawn("ZxPass_explodefrac", 0, 0, 0), "TNT1 A -1", "Stop"]),
+    states: [spawn("ZxFracTarget", 72.25, 0, 0), "TNT1 A 1", "TNT1 A 0 A_Explode(1000, 64.5, XF_NOSPLASH)", "TNT1 A -1", "Stop"] },
+  { id: "spawnofsfrac", what: "A_SpawnProjectile's fractional side offset", defs: actorDef("ZxOfsOk : Inventory")
+      + actorDef("ZxOfsBall", ["Projectile", "Speed 0", "Radius 2", "Height 2"], ["TNT1 A 1",
+        `TNT1 A 0 A_JumpIf(${near("GetDistance(false, AAPTR_TARGET)", 0.5, 0.01)}, "Ok")`, "Stop", "Ok:", 'TNT1 A 0 A_GiveInventory("ZxOfsOk", 1, AAPTR_TARGET)', "Stop"]),
+    states: ['TNT1 A 0 A_SpawnProjectile("ZxOfsBall", 32, 0.5, 0, CMF_AIMDIRECTION)', "TNT1 A 3", jumpIf('CountInv("ZxOfsOk")')] },
+  { id: "teleportmin", what: "A_Teleport's default mindist of 128 passes over a spot 64 away, which a mindist of 32 takes",
+    defs: actorDef("ZxTeleSpot : SpecialSpot") + dummy("ZxTeleHome"),
+    states: [spawn("ZxTeleSpot", 64, 0, 0), spawn("ZxTeleHome", 0, 0, 0, "SXF_NOCHECKPOSITION|SXF_ISTARGET"), "TNT1 A 1",
+      'TNT1 A 0 A_Teleport("", "ZxTeleSpot")', need("GetDistance(false, AAPTR_TARGET) < 1"),
+      'TNT1 A 0 A_Teleport("", "ZxTeleSpot", "", 0, 32)', jumpIf("GetDistance(false, AAPTR_TARGET) > 60")] },
+  { id: "weaponsound", what: "A_PlayWeaponSound's fullvol loads and runs", states: ['TNT1 A 0 A_PlayWeaponSound("weapons/pistol", true)', "Goto Passed"] },
   { id: "closernoz", what: "A_JumpIfCloser's noz", defs: dummy("ZxHighDummy", ["Height 16"]),
     states: [pointAt("ZxHighDummy", 50, 0, 200), 'TNT1 A 0 A_JumpIfCloser(100, "Failed")', 'TNT1 A 0 A_JumpIfCloser(100, "Passed", true)'] },
   { id: "setscale", what: "A_SetScale's usezero", scale: [2, 0], states: ["TNT1 A 0 A_SetScale(2, 0, AAPTR_DEFAULT, true)", jumpIf(all("scaleX == 2", "scaleY == 0"))] },
@@ -1002,7 +1018,6 @@ export async function judgeLaunch(c, inst, label) {
 
 // [Doruk-Aksoy] Each instance holds every check's result from the join, then each client holds what the server changed live.
 export async function judgeNetplay(set, label, { config = {} } = {}) {
-  const snapshot = (config.serverCvars || {}).fua_snap !== 0;
   const sc = set.server.c;
   const level = Number(config.serverCvars?.fua_snap_nolegacy ?? 0);
   await cap.waitTics(sc, SETTLE_TICS);
@@ -1015,13 +1030,13 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
   const lines = [];
   let failed = 0;
   for (const [i, [name, c]] of instances.entries()) {
-    const faults = [...joined[i][1], ...judgeLive(await worldOf(c), i === 0 ? null : serverWorld, { snapshot: snapshot && i > 0, level })];
+    const faults = [...joined[i][1], ...judgeLive(await worldOf(c), i === 0 ? null : serverWorld, { snapshot: i > 0, level })];
     lines.push(verdict(`${label} ${name}`, faults, `${CHECKS.length} checks and ${LIVE.length} live changes pass`));
     if (faults.length) failed++;
   }
   const late = await addClient(set, { role: "latejoin" });
   await cap.waitTics(late.c, 10);
-  const lateFaults = judgeLive(await worldOf(late.c), serverWorld, { snapshot, level, only: JOINER_LOOKS });
+  const lateFaults = judgeLive(await worldOf(late.c), serverWorld, { snapshot: true, level, only: JOINER_LOOKS });
   lines.push(verdict(`${label} late joiner`, lateFaults, `the ${JOINER_LOOKS.length} looks set before it joined are held`));
   if (lateFaults.length) failed++;
   return { lines, failed };
@@ -1032,10 +1047,8 @@ export const JOINER_LOOKS = ["ZxLiveOffset", "ZxLiveView", "ZxLiveViewMaster", "
 
 // [Doruk-Aksoy] Monsters kept offline, since the infighting checks are monsters (none of them moves or attacks).
 export const SIDES = [{ name: "vk", launchCvars: { sv_nomonsters: 0 } }];
-// [Doruk-Aksoy] The legacy netcode and the snapshot overhaul.
-// [Kaori-Chani] And level 3, where a mirror has no legacy copy behind it to draw the models of.
+// [Doruk-Aksoy] Snapshot level 2, then level 3, where a mirror has no legacy copy behind it to draw the models of.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];

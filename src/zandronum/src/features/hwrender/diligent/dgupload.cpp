@@ -19,6 +19,7 @@
 #include "r_state.h"   // [rc4l] sides, numsides, numsubsectors
 #include "features/hwrender/computation/texflags_compute.h"   // [rc4l] kTexFlagSectorLit
 #include "features/hwrender/computation/slotrecycle_compute.h"   // [Doruk-Aksoy] ComputeReserveSlots
+#include "features/view-fog/computation/viewfog_compute.h"   // [Doruk-Aksoy] ComputeFogBlendStyle
 #include <cstddef>   // [Doruk-Aksoy] size_t
 #include <vector>
 
@@ -45,12 +46,25 @@ PieceSlotSet PieceSlots(const zx::levelmesh::MeshPiece &p, int translation, bool
 		if (bright) NoteDynamicSlotUse((int)out.bright, slotMat, kBrightmapTranslation);
 		FillActorLayerRow(PieceActorLayers(p));
 	}
+	out.actorShader = PieceActorShader(p);
 	return out;
+}
+
+int PieceActorShader(const zx::levelmesh::MeshPiece &p)
+{
+	if (p.actorShader < 0) return -1;
+	int warp = 0, textureShader = -1;
+	float speed = 1.f;
+	zx::materials::MaterialShading(p.material, warp, textureShader, speed);
+	const int wanted = DrawnUserShader(zx::hwshaders::CompoundShader(textureShader, p.actorShader));
+	// [Doruk-Aksoy] A pair still being built behind the frames leaves the actor on its last look rather than holding the frame.
+	return HeldUserShader(p.actorId, textureShader, wanted);
 }
 
 int PieceActorLayers(const zx::levelmesh::MeshPiece &p)
 {
-	return zx::hwshaders::ActorLayerMaterial(p.actorShader);
+	// [Doruk-Aksoy] The drawn shader's, which a kept look may give another fua_Material or none.
+	return p.actorShader < 0 ? -1 : zx::hwshaders::ActorLayerMaterial(PieceActorShader(p));
 }
 
 // [Doruk-Aksoy] The slots ReserveDynamicSlots found for each piece of sprite list g_keptGen in table g_keptTable, which BuildDynamic reads rather than look up again.
@@ -156,10 +170,15 @@ void ReserveDynamicSlots()
 PieceSlotSet DynamicPieceSlots(int index, const zx::levelmesh::MeshPiece &p)
 {
 	// [Doruk-Aksoy] Without the material array (OpenGL, or bindless off) only it reads a dynamic piece's slots, so none is looked up: a binding per material draws it.
-	if (!BindlessWanted()) return PieceSlotSet{ 0.f, 0.f, false };
-	if (g_keptGen == zx::levelmesh::DynGeneration() && g_keptTable == MaterialSlotTableId() && index >= 0 && index < (int)g_keptSlots.size())
-		return g_keptSlots[index];
-	return PieceSlots(p, p.translation, false);
+	PieceSlotSet out = PieceSlotSet{ 0.f, 0.f, false };
+	if (!BindlessWanted()) out.actorShader = PieceActorShader(p);
+	else if (g_keptGen == zx::levelmesh::DynGeneration() && g_keptTable == MaterialSlotTableId() && index >= 0 && index < (int)g_keptSlots.size())
+	{
+		out = g_keptSlots[index];
+		out.actorShader = PieceActorShader(p);
+	}
+	else out = PieceSlots(p, p.translation, false);
+	return out;
 }
 
 // [rc4l] Level surfaces their sector's light reproduces are lit from the sector light table (fuaSectorLit); 0 bakes every surface's shading into its record, to compare against.
@@ -189,8 +208,8 @@ void FillPieceDataWith(const zx::levelmesh::MeshPiece &p, const PieceSlotSet &sl
 	int warp = 0, userShader = -1;
 	float shaderSpeed = 1.f;
 	zx::materials::MaterialShading(p.material, warp, userShader, shaderSpeed);
-	// [Doruk-Aksoy] An actor's fua_Material draws over its texture's own shader, reading the actor's uniform row.
-	if (p.actorShader >= 0) userShader = p.actorShader;
+	// [Doruk-Aksoy] An actor's fua_Material draws over its texture's own shader, reading the actor's uniform row; an over-texture one with that shader as well (PieceActorShader, found before the lanes).
+	if (p.actorShader >= 0) userShader = slots.actorShader != kActorShaderUnpicked ? slots.actorShader : p.actorShader;
 	pd.actorRow = (float)p.actorRow;
 	// [rc4l] A warp, or a GLDEFS hardware shader from 3 up, in the slot the shaders read the piece's effect from.
 	pd.warpStyle = (float)zx::hwshaders::ComputePieceShader(zx::hwrender::ComputeWarpStyle(warp), userShader);
@@ -224,7 +243,7 @@ void FillPieceDataWith(const zx::levelmesh::MeshPiece &p, const PieceSlotSet &sl
 	const bool noMarks = inMesh && base != NULL &&
 		zx::decals::SurfaceRefusesMarks(base->id, wallPiece, wallPiece ? sides[p.linkId - numsubsectors].rc.Flags : 0);
 	const zx::hwrender::PieceTexInputs tex = { p.stencil, p.alphaTest, p.hud, inMesh, p.inverse, p.colorBlend, p.fogLayer, p.fuzz, p.fogBoundary, p.cullFace, p.fogPass, noMarks,
-		fua_dg_premulblend && p.blendMode == 2 };
+		fua_dg_premulblend && p.blendMode == 2, zx::viewfog::ComputeFogBlendStyle(p.blendMode) };
 	pd.texFlags = (float)zx::hwrender::ComputePieceTexFlags(tex);
 	// [rc4l] A flicker then rewrites its sector's entry in the table rather than this record.
 	if (inMesh && fua_dg_sectorlit && p.sectorLight.sector >= 0) zx::hwrender::ComputeSectorLitRecord(pd, p.sectorLight, p.sectorLitNoFog);

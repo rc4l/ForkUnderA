@@ -19,7 +19,7 @@
 #endif
 
 #include "version.h"	// for GAMENAME
-#include "m_argv.h"	// [Doruk-Aksoy] -fua_userdir
+#include "m_argv.h"	// [Doruk-Aksoy] -fua_userdir, -fua_cachedir
 #include "features/userdir/computation/userdir_compute.h"
 
 #if defined(_WIN32)
@@ -139,7 +139,7 @@ bool GetKnownFolder(int shell_folder, REFKNOWNFOLDERID known_folder, bool create
 //
 //===========================================================================
 
-FString M_GetCachePath(bool create)
+static FString PlatformCachePath(bool create)
 {
 	FString path;
 
@@ -330,7 +330,7 @@ FString M_GetSavegamesPath()
 //
 //===========================================================================
 
-FString M_GetCachePath(bool create)
+static FString PlatformCachePath(bool create)
 {
 	FString path;
 
@@ -522,7 +522,7 @@ FString GetUserFile (const char *file)
 //
 //===========================================================================
 
-FString M_GetCachePath(bool create)
+static FString PlatformCachePath(bool create)
 {
 	// Don't use GAME_DIR and such so that ZDoom and its child ports can
 	// share the node cache.
@@ -637,7 +637,27 @@ FString M_GetFuaUserPath()
 {
 	// [Doruk-Aksoy] -fua_userdir puts the folder elsewhere, which fuactl's driven launches use so they never write the player's own.
 	const char *given = ( Args != NULL ) ? Args->CheckValue( "-fua_userdir" ) : NULL;
-	return FString( zx::userdir::ComputeFuaUserPath( given, M_GetCachePath( false ).GetChars( ), GAMENAME ).c_str( ));
+	return FString( zx::userdir::ComputeFuaUserPath( given, PlatformCachePath( false ).GetChars( ), GAMENAME ).c_str( ));
+}
+
+//===========================================================================
+//
+// M_GetCachePath													All platforms
+//
+// [Doruk-Aksoy] The platform's node and shader cache folder, or the one -fua_cachedir names, so a
+// measured launch can start with no cache; the per-user folder stays beside the platform's.
+//
+//===========================================================================
+
+FString M_GetCachePath(bool create)
+{
+	const std::string given = zx::userdir::ComputeGivenFolder( ( Args != NULL ) ? Args->CheckValue( "-fua_cachedir" ) : NULL );
+	if ( given.empty( ))
+		return PlatformCachePath( create );
+	FString path( given.c_str( ));
+	if ( create )
+		CreatePath( path );
+	return path;
 }
 
 

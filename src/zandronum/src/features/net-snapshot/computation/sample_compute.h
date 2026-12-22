@@ -64,14 +64,23 @@ struct SnapGhostPose
 	// else its arrival. arrivalAgeMS is always since its arrival.
 	unsigned int ageMS;
 	unsigned int arrivalAgeMS;
+	// [Kaori-Chani] How far the newest position's date stands past the render time, 0 once reached.
+	unsigned int posAheadMS;
 	unsigned int ageTics;		// server tics since capture; EXACT, no conversion
 	// Server tics since qstate and qtics were carried, the phase's age.
 	unsigned int appearAgeTics;
+	// [Kaori-Chani] Server tics since its actor spawned, which a new mirror replays from (v42).
+	unsigned int spawnAgeTics;
 
 	// The tic this state was captured on, for comparing two records.
 	int			serverTic;
 	// Game tics between the newest position and the one before, at least 1.
 	unsigned int posGapTics;
+	// [Kaori-Chani] The last teleport told, whether the newest position reached it, and whether the
+	// step into that position crossed it.
+	int			teleportTic;
+	bool		teleported;
+	bool		teleportStep;
 };
 
 // A ghost's ring of recent samples, `head` the newest, with aliases of the two
@@ -90,6 +99,13 @@ struct SnapGhostSample
 	// The same for appearance in server tics, as old as the last record or
 	// event that carried qstate and qtics.
 	int				appearTic;
+	// [Kaori-Chani] The state this sample's record showed, or the one before carried, which an
+	// event or a late record's merge into state leaves alone (c44d13b).
+	WORD			recordQState;
+	// [Kaori-Chani] A dying actor's chain head its record or a branch event told, and the tic as
+	// appearTic is, SNAP_STATE_UNKNOWN for none (c44d15).
+	WORD			headQState;
+	int				headTic;
 };
 
 // The ghost as the sampler reads it: its history ring, the fields beside it,
@@ -104,9 +120,14 @@ struct SnapSampleGhost
 	double			accelZ;				// measured, units per tic per tic
 	int				velZTic;			// the game tic of the velocity the law runs from
 	bool			bOther;				// neither the local player nor a remote one
+	bool			bRidden;			// [Kaori-Chani] something rides it, as a stuck drill
+	int				spawnTic;			// [Kaori-Chani] the game tic its actor spawned on
 	unsigned int	newestAt;			// the newest record's age origin
 	unsigned int	posAt;				// its position's
 	bool			bDated;				// both dated by the clock model
+	// [Kaori-Chani] The last teleport told and its game tic, which no pose is drawn across.
+	bool			haveTeleport;
+	int				teleportTic;
 };
 
 // What every ghost in a frame shares.
@@ -175,6 +196,10 @@ void ComputePoseFromState(const SnapEntityState& st, SnapGhostPose& out);
 // [Doruk-Aksoy] Its steady motion per game tic from the last three positions, false unless they lie within a quantum of one line at one speed.
 bool ComputeSteadyRate(const SnapSampleGhost& g, double& vx, double& vy);
 
+// [Kaori-Chani] Whether an exit draws a ghost past its newest record, which a left one's held
+// mirror is not: ballistic, along a wire velocity, or carried.
+bool ComputeSampleRunsPast(int exit);
+
 int ComputeAheadPose(const SnapSampleGhost& g, const SnapClockModel& clock,
 	unsigned int renderMS, SnapGhostPose& out);
 
@@ -201,6 +226,10 @@ int ComputeTicBucket(int tics);
 
 // [Doruk-Aksoy] The velocity a client keeps for one axis of a pose: its own exact one while that rounds to the wire's quarter-unit step, else the wire's.
 fixed_t ComputeHeldVelocity(fixed_t held, fixed_t wire);
+
+// [Kaori-Chani] A ghost's place on its recorded path on record tic `tic`: between the two positions
+// about it, past the newest along its velocity, before the oldest back along that one's (c44d16).
+bool ComputeGhostPathAt(const SnapSampleGhost& g, int tic, fixed_t& x, fixed_t& y, fixed_t& z);
 
 }} // namespace zx::netsnapshot
 

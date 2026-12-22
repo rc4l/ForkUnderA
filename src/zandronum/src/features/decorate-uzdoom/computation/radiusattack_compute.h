@@ -39,6 +39,12 @@ bool ComputeRadiusSparesAlly(int flags, bool friendOfSource, bool isSourceOrSpot
 // [Doruk-Aksoy] RADF_CIRCULARTHRUST's push, thrust along the unit vector of (dx, dy, dz); false for a zero vector, which pushes nothing.
 bool ComputeCircularThrust(double dx, double dy, double dz, double thrust, double out[3]);
 
+// [Doruk-Aksoy] The full-damage distance UZDoom's P_RadiusAttack keeps: from 0 to just inside the blast's reach.
+double ComputeRadiusFullDistance(double fulldamagedistance, double bombdistance);
+
+// [Doruk-Aksoy] UZDoom's GetOldRadiusDamage before splash and damage factors: falling off from fulldamagedistance to bombdistance, -1 out of reach.
+int ComputeOldRadiusDamage(int bombdamage, double dist, double bombdistance, double fulldamagedistance);
+
 }} // namespace zx::decorateuzdoom
 
 #endif // ZX_RADIUSATTACK_COMPUTE_H

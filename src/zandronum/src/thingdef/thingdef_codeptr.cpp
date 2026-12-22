@@ -103,6 +103,7 @@
 #include "features/net-replication/actorstate.h"
 #include "features/net-replication/playerstate.h"
 #include "features/net-replication/effects.h"	// [Doruk-Aksoy] A_SoundVolume to clients
+#include "features/net-snapshot/ghostactor.h"	// [Doruk-Aksoy] MirrorTakesJump
 #include "features/attach-light/attachlight.h"	// [Doruk-Aksoy] A_AttachLightDef, A_AttachLight, A_RemoveLight
 #include "features/change-model/changemodel.h"	// [Doruk-Aksoy] A_ChangeModel and the model flag actions
 #include "features/decorate-uzdoom/mugshot.h"	// [Doruk-Aksoy] A_SetMugshotState
@@ -120,7 +121,7 @@
 #include "features/spawnprojectile/computation/spawnprojectile_compute.h"
 #include "features/sound-overlap/computation/sound_overlap_compute.h"   // [Doruk-Aksoy] A_StartSound's flags as a channel
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] ClientEffect
-#include "features/net-snapshot/ghostactor.h"	// [Kaori-Chani] MirrorTrailAim
+#include "features/net-snapshot/ghostactor.h"	// [Kaori-Chani] MirrorAimRef
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] zx::cells::Refresh
 #include "features/decorate-blocks/blocks.h"	// [Doruk-Aksoy] a { } block's jumps
 #include "features/decorate-blocks/computation/blocks_compute.h"	// [Doruk-Aksoy] a { } block's native field writes
@@ -664,10 +665,11 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SoundPitch)
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_PlayWeaponSound)
 {
-	ACTION_PARAM_START(1);
+	ACTION_PARAM_START(2);
 	ACTION_PARAM_SOUND(soundid, 0);
+	ACTION_PARAM_BOOL(fullvol, 1);	// [Doruk-Aksoy] uzdoom: heard everywhere at full volume
 
-	S_Sound (self, CHAN_WEAPON, soundid, 1, ATTN_NORM);
+	S_Sound (self, CHAN_WEAPON, soundid, 1, fullvol ? ATTN_NONE : ATTN_NORM);
 }
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_PlaySoundEx)
@@ -1022,7 +1024,11 @@ static void DoJump(AActor * self, FState * CallingState, FState *jumpto, StateCa
 				SERVERCOMMANDS_MoveThing( self, CM_X|CM_Y|CM_Z );
 		}
 
-		self->SetState (jumpto);
+		// [Doruk-Aksoy] A snapshot mirror's jump (a range check's) never goes to a chain that ends, where SetState would destroy it, but holds its frame there as the advance does, until the leave.
+		if ( zx::netsnapshot::MirrorTakesJump( self, jumpto ))
+			self->SetState (jumpto);
+		else
+			self->tics = -1;
 	}
 	else
 	{
@@ -1050,20 +1056,27 @@ void zx::decorateblocks::ApplyJump(AActor *self, FState *calling, FState *jumpto
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Jump)
 {
 	ACTION_PARAM_START(3);
+	// [Kaori-Chani] net-snapshot's synced draw, open before the parameters so a random() in them
+	// rolls by its hash; it picks the jump's parameter or 0, else -1 for the roll.
+	zx::netsnapshot::JumpDrawScope draw(self, stateowner);
 	ACTION_PARAM_INT(count, 0);
 	ACTION_PARAM_INT(maxchance, 1);
 
+	int jumps = draw.Pick(count, maxchance);
 	// [BC] Don't jump here in client mode.
-	if ( NETWORK_InClientMode() )
+	if ( NETWORK_InClientMode() && ( jumps < 0 ))
 	{
 		if (( self->NetworkFlags & NETFL_CLIENTSIDEONLY ) == false )
 			return;
 	}
 
-	if (count >= 2 && (maxchance >= 256 || pr_cajump() < maxchance))
+	if ((jumps < 0) && count >= 2 && (maxchance >= 256 || pr_cajump() < maxchance))
+		jumps = 2 + (count == 2? 0 : (pr_cajump() % (count - 1)));
+	if (jumps >= 2)
 	{
-		int jumps = 2 + (count == 2? 0 : (pr_cajump() % (count - 1)));
 		ACTION_PARAM_STATE(jumpto, jumps);
+		// [Kaori-Chani] The draw's rolls end before the jump runs the states it lands on.
+		draw.Close();
 		ACTION_JUMP(jumpto, CLIENTUPDATE_FRAME ); // [BC] Random state changes shouldn't be client-side.
 	}
 	ACTION_SET_RESULT(false);	// Jumps should never set the result for inventory state chains!
@@ -1335,7 +1348,7 @@ enum
 };
 
 // [Doruk-Aksoy] A_Explode's explosion, which DeHackEd's A_NailBomb and MBF21's A_RadiusDamage share as uzdoom@3c961a2aa's own functions.
-static void DoExplode(AActor *self, int damage, int distance, int flags, bool alert, int fulldmgdistance, int nails, int naildamage,
+static void DoExplode(AActor *self, int damage, double distance, int flags, bool alert, double fulldmgdistance, int nails, int naildamage,
 	const PClass *pufftype, FName damagetype, fixed_t nailrange)
 {
 	// [BB] This is server side.
@@ -1376,7 +1389,7 @@ static void DoExplode(AActor *self, int damage, int distance, int flags, bool al
 		damagetype = self->DamageType;
 	P_RadiusAttack (self, self->target, damage, distance, damagetype, zx::decorateuzdoom::ComputeExplodeRadiusFlags(flags), fulldmgdistance);
 	if (!(flags & zx::decorateuzdoom::kXfNoSplash))
-		P_CheckSplash(self, distance<<FRACBITS);
+		P_CheckSplash(self, FLOAT2FIXED(distance));
 	if (alert && self->target != NULL && self->target->player != NULL)
 	{
 		P_NoiseAlert(self->target, self);
@@ -1387,10 +1400,10 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Explode)
 {
 	ACTION_PARAM_START(10);
 	ACTION_PARAM_INT(damage, 0);
-	ACTION_PARAM_INT(distance, 1);
+	ACTION_PARAM_DOUBLE(distance, 1);	// [Doruk-Aksoy] uzdoom: fractional distances
 	ACTION_PARAM_INT(flags, 2);
 	ACTION_PARAM_BOOL(alert, 3);
-	ACTION_PARAM_INT(fulldmgdistance, 4);
+	ACTION_PARAM_DOUBLE(fulldmgdistance, 4);
 	ACTION_PARAM_INT(nails, 5);
 	ACTION_PARAM_INT(naildamage, 6);
 	ACTION_PARAM_CLASS(pufftype, 7);
@@ -1438,9 +1451,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RadiusThrust)
 
 	ACTION_PARAM_START(5);
 	ACTION_PARAM_INT(force, 0);
-	ACTION_PARAM_INT(distance, 1);
+	ACTION_PARAM_DOUBLE(distance, 1);	// [Doruk-Aksoy] uzdoom: fractional distances
 	ACTION_PARAM_INT(flags, 2);
-	ACTION_PARAM_INT(fullthrustdistance, 3);
+	ACTION_PARAM_DOUBLE(fullthrustdistance, 3);
 	ACTION_PARAM_NAME(species, 4);	// [Doruk-Aksoy] uzdoom: only that species is pushed
 
 	bool sourcenothrust = false;
@@ -1456,7 +1469,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RadiusThrust)
 	}
 
 	P_RadiusAttack (self, self->target, force, distance, self->DamageType, flags | RADF_NODAMAGE, fullthrustdistance, species);
-	P_CheckSplash(self, distance << FRACBITS);
+	P_CheckSplash(self, FLOAT2FIXED(distance));
 
 	if (sourcenothrust)
 	{
@@ -1531,7 +1544,7 @@ static_assert( CMF_BADPITCH == zx::ZX_CMF_BADPITCH, "CMF_BADPITCH mismatch" );
 // always using target. Passing AAPTR_TARGET reproduces the old behaviour exactly.
 //
 //==========================================================================
-static void ZX_SpawnProjectile( AActor *self, const PClass *ti, fixed_t SpawnHeight, int Spawnofs_XY,
+static void ZX_SpawnProjectile( AActor *self, const PClass *ti, fixed_t SpawnHeight, fixed_t Spawnofs_XY,
 								angle_t Angle, int flags, angle_t pitch, int ptr )
 {
 	int aimmode = flags & CMF_AIMMODE;
@@ -1547,18 +1560,17 @@ static void ZX_SpawnProjectile( AActor *self, const PClass *ti, fixed_t SpawnHei
 	if ( NETWORK_ShouldActorNotBeSpawned ( self, ti ) )
 		return;
 
-	// [Kaori-Chani] features/net-snapshot: a mirror missile whose target is gone aims its trail
-	// back along its velocity, as the server's aims at the shooter behind it.
-	if ( ref == NULL )
-		ref = zx::netsnapshot::MirrorTrailAim( self, aimmode, ptr );
+	// [Kaori-Chani] features/net-snapshot: a mirror aims at a player where it draws it, and a
+	// mirror missile whose target is gone back along its velocity, as the server's at the shooter.
+	ref = zx::netsnapshot::MirrorAimRef( self, ref, aimmode, ptr );
 
 	if (ref != NULL || aimmode==2)
 	{
 		if (ti) 
 		{
 			angle_t ang = (self->angle - ANGLE_90) >> ANGLETOFINESHIFT;
-			fixed_t x = Spawnofs_XY * finecosine[ang];
-			fixed_t y = Spawnofs_XY * finesine[ang];
+			fixed_t x = FixedMul(Spawnofs_XY, finecosine[ang]);	// [Doruk-Aksoy] uzdoom: a fractional offset
+			fixed_t y = FixedMul(Spawnofs_XY, finesine[ang]);
 			fixed_t z = SpawnHeight + self->GetBobOffset() - 32*FRACUNIT + (self->player? self->player->crouchoffset : 0);
 
 			switch (aimmode)
@@ -1711,7 +1723,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SpawnProjectile)
 	ACTION_PARAM_START(7);
 	ACTION_PARAM_CLASS(ti, 0);
 	ACTION_PARAM_FIXED(SpawnHeight, 1);
-	ACTION_PARAM_INT(Spawnofs_XY, 2);
+	ACTION_PARAM_FIXED(Spawnofs_XY, 2);
 	ACTION_PARAM_ANGLE(Angle, 3);
 	ACTION_PARAM_INT(flags, 4);
 	ACTION_PARAM_ANGLE(pitch, 5);
@@ -1734,7 +1746,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomMissile)
 	ACTION_PARAM_START(7);
 	ACTION_PARAM_CLASS(ti, 0);
 	ACTION_PARAM_FIXED(SpawnHeight, 1);
-	ACTION_PARAM_INT(Spawnofs_XY, 2);
+	ACTION_PARAM_FIXED(Spawnofs_XY, 2);
 	ACTION_PARAM_ANGLE(Angle, 3);
 	ACTION_PARAM_INT(flags, 4);
 	ACTION_PARAM_ANGLE(pitch, 5);
@@ -2326,7 +2338,7 @@ enum
 //
 //==========================================================================
 static void ZX_FireProjectile( AActor *self, const PClass *ti, const angle_t Angle, const INTBOOL UseAmmo,
-							   const int SpawnOfs_XY, const fixed_t SpawnHeight, const INTBOOL AimAtAngle,
+							   const fixed_t SpawnOfs_XY, const fixed_t SpawnHeight, const INTBOOL AimAtAngle,
 							   const fixed_t PitchAdjust, const INTBOOL NoAutoAim = false,
 							   const INTBOOL TransferTranslation = false,
 							   const bool CalledFromWeapon = true,
@@ -2356,8 +2368,8 @@ static void ZX_FireProjectile( AActor *self, const PClass *ti, const angle_t Ang
 	if (ti)
 	{
 		angle_t ang = (self->angle - ANGLE_90) >> ANGLETOFINESHIFT;
-		fixed_t x = SpawnOfs_XY * finecosine[ang];
-		fixed_t y = SpawnOfs_XY * finesine[ang];
+		fixed_t x = FixedMul(SpawnOfs_XY, finecosine[ang]);	// [Doruk-Aksoy] uzdoom: a fractional offset
+		fixed_t y = FixedMul(SpawnOfs_XY, finesine[ang]);
 		fixed_t z = SpawnHeight;
 		fixed_t shootangle = fixed_t::FromUnsignedBits(self->angle);
 
@@ -2388,7 +2400,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_FireCustomMissile)
 	ACTION_PARAM_CLASS(ti, 0);
 	ACTION_PARAM_ANGLE(Angle, 1);
 	ACTION_PARAM_BOOL(UseAmmo, 2);
-	ACTION_PARAM_INT(SpawnOfs_XY, 3);
+	ACTION_PARAM_FIXED(SpawnOfs_XY, 3);
 	ACTION_PARAM_FIXED(SpawnHeight, 4);
 	// [rc4l] uzdoom@e56e525d0: this parameter is an FPF_ flag word, not a bool. It was a bool
 	// originally, and reading it as one means a mod passing FPF_TRANSFERTRANSLATION (2) silently
@@ -2421,7 +2433,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_FireProjectile)
 	ACTION_PARAM_CLASS(ti, 0);
 	ACTION_PARAM_ANGLE(Angle, 1);
 	ACTION_PARAM_BOOL(UseAmmo, 2);
-	ACTION_PARAM_INT(SpawnOfs_XY, 3);
+	ACTION_PARAM_FIXED(SpawnOfs_XY, 3);
 	ACTION_PARAM_FIXED(SpawnHeight, 4);
 	ACTION_PARAM_INT(flags, 5);
 	ACTION_PARAM_ANGLE(pitch, 6);
@@ -3151,7 +3163,11 @@ zx::decoratemethods::ChangeSide ACTION_ChangeSide(AActor *self)
 {
 	const zx::decorateuzdoom::ActionContext &running = zx::decorateuzdoom::g_actionContext;
 	const bool ownWeapon = self->player != NULL && running.self == self && running.stateType == zx::decorateuzdoom::kStateCallPsprite;
-	return zx::decoratemethods::ComputeChangeSide(ownWeapon, NETWORK_InClientModeAndActorNotClientHandled(self));
+	// [Kaori-Chani] A snapshot mirror reads as client-handled, but changes nothing, as it starts no
+	// named script (codeptr_NamedScriptHeld).
+	const bool held = NETWORK_InClientModeAndActorNotClientHandled(self)
+		|| ((self->NetworkFlags & NETFL_MIRROR) != 0);
+	return zx::decoratemethods::ComputeChangeSide(ownWeapon, held);
 }
 
 //===========================================================================
@@ -4702,8 +4718,8 @@ static bool NoPlayerNear(AActor *self, double range, bool twodi, bool (*near)(AA
 	{
 		if (playeringame[i])
 		{
-			// Always check from each player.
-			if (near(self, players[i].mo, range, twodi))
+			// [Doruk-Aksoy] Always check from each player as this machine draws it, at level 3 a remote player's mirror, which its pawn only follows once a tic.
+			if (near(self, zx::netsnapshot::DrawnPlayerActor(i), range, twodi))
 			{
 				return false;
 			}
@@ -7348,8 +7364,23 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetSpecial)
 //
 //===========================================================================
 
+// [Kaori-Chani] features/net-snapshot: the four setters, for a mirror's run again of one.
+void AFP_A_SetUserVar(AActor *, AActor *, FState *, int, StateCallData *);
+void AFP_A_SetUserVarFloat(AActor *, AActor *, FState *, int, StateCallData *);
+void AFP_A_SetUserArray(AActor *, AActor *, FState *, int, StateCallData *);
+void AFP_A_SetUserArrayFloat(AActor *, AActor *, FState *, int, StateCallData *);
+static const actionf_p g_uvSetters[4] = { AFP_A_SetUserVar, AFP_A_SetUserVarFloat,
+	AFP_A_SetUserArray, AFP_A_SetUserArrayFloat };
+
+// [Kaori-Chani] One of them run again on a mirror, its parameters worked out over later words.
+static void ReRunSetter(AActor *self, const void *what, int index)
+{
+	(*static_cast<const actionf_p *>(what))(self, self, NULL, index, NULL);
+}
+
 template <class T>
-static void SetUserVarFrom(AActor *self, int paramIndex, FName varname, bool array, int pos, T value)
+static void SetUserVarFrom(AActor *self, int paramIndex, int which, FName varname, bool array,
+	int pos, T value)
 {
 	const zx::decorateuzdoom::UserVarSlot slot = zx::decorateuzdoom::FindUserVar(self, varname,
 		array ? zx::decorateuzdoom::kUserVarArray : zx::decorateuzdoom::kUserVarScalar, pos);
@@ -7366,7 +7397,14 @@ static void SetUserVarFrom(AActor *self, int paramIndex, FName varname, bool arr
 			call != NULL ? call->ScriptPosition.FileName.GetChars() : NULL, call != NULL ? call->ScriptPosition.ScriptLine : 0).c_str());
 		return;
 	}
+	// [Kaori-Chani] features/net-snapshot: a mirror's write at or before its told words' tic is
+	// theirs already.
+	if (zx::netsnapshot::MirrorWritesUserVar(self) == false)
+		return;
 	zx::decorateuzdoom::StoreUserVar(slot, value);
+	// [Kaori-Chani] A mirror's, logged to go again over a later told set.
+	zx::netsnapshot::NoteMirrorUserWrite(self, slot.address, slot.isFloat ? 8u : 4u, ReRunSetter,
+		&g_uvSetters[which], paramIndex);
 }
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetUserVar)
@@ -7374,7 +7412,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetUserVar)
 	ACTION_PARAM_START(2);
 	ACTION_PARAM_NAME(varname, 0);
 	ACTION_PARAM_INT(value, 1);
-	SetUserVarFrom(self, ParameterIndex, varname, false, 0, value);
+	SetUserVarFrom(self, ParameterIndex, 0, varname, false, 0, value);
 }
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetUserVarFloat)
@@ -7382,7 +7420,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetUserVarFloat)
 	ACTION_PARAM_START(2);
 	ACTION_PARAM_NAME(varname, 0);
 	ACTION_PARAM_DOUBLE(value, 1);
-	SetUserVarFrom(self, ParameterIndex, varname, false, 0, value);
+	SetUserVarFrom(self, ParameterIndex, 1, varname, false, 0, value);
 }
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetUserArray)
@@ -7391,7 +7429,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetUserArray)
 	ACTION_PARAM_NAME(varname, 0);
 	ACTION_PARAM_INT(pos, 1);
 	ACTION_PARAM_INT(value, 2);
-	SetUserVarFrom(self, ParameterIndex, varname, true, pos, value);
+	SetUserVarFrom(self, ParameterIndex, 2, varname, true, pos, value);
 }
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetUserArrayFloat)
@@ -7400,7 +7438,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetUserArrayFloat)
 	ACTION_PARAM_NAME(varname, 0);
 	ACTION_PARAM_INT(pos, 1);
 	ACTION_PARAM_DOUBLE(value, 2);
-	SetUserVarFrom(self, ParameterIndex, varname, true, pos, value);
+	SetUserVarFrom(self, ParameterIndex, 3, varname, true, pos, value);
 }
 
 //===========================================================================
@@ -7430,7 +7468,7 @@ enum T_Flags
 	TF_OVERRIDE =		0x00000400, // [Doruk-Aksoy] uzdoom@dc00d61f4d: ignore NOTELEPORT.
 	TF_SENSITIVEZ =		0x00000800, // [Doruk-Aksoy] uzdoom@452c82cbe2: fail if the actor would not fit at the spot's height.
 };
-static_assert(TF_USESPOTZ == zx::decorateuzdoom::kTfUseSpotZ && TF_OVERRIDE == zx::decorateuzdoom::kTfOverride && TF_SENSITIVEZ == zx::decorateuzdoom::kTfSensitiveZ, "A_Teleport's flags must match the compute unit's");
+static_assert(TF_USESPOTZ == zx::decorateuzdoom::kTfUseSpotZ && TF_OVERRIDE == zx::decorateuzdoom::kTfOverride && TF_SENSITIVEZ == zx::decorateuzdoom::kTfSensitiveZ && TF_NOJUMP == zx::decorateuzdoom::kTfNoJump, "A_Teleport's flags must match the compute unit's");
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Teleport)
 {
@@ -7481,14 +7519,6 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Teleport)
 		}
 
 		if (pr_teleport() >= chance[chanceindex]) return;
-	}
-
-	if (TeleportState == NULL)
-	{
-		// Default to Teleport.
-		TeleportState = self->FindState("Teleport");
-		// If still nothing, then return.
-		if (!TeleportState) return;
 	}
 
 	DSpotState *state = DSpotState::GetSpotState();
@@ -7611,18 +7641,24 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Teleport)
 		if (!(Flags & TF_KEEPVELOCITY))
 			ref->velx = ref->vely = ref->velz = 0;
 
+		// [Doruk-Aksoy] uzdoom@86b0065c0b: with no state given the caller's Teleport state is looked up after the move, and a caller without one still moves.
+		if (TeleportState == NULL)
+			TeleportState = self->FindState("Teleport");
+		const bool jumps = zx::decorateuzdoom::ComputeTeleportJumps(Flags, TeleportState != NULL);
+
 		// [rc4l] the state jump below carries the caller's own update to clients, so when the actor
 		// that actually moved is a different one it would otherwise get no update at all until the
 		// server's next routine position broadcast -- long enough to be visible. Tell clients where
 		// it went.
-		if ( ( ref != self ) && ( NETWORK_GetState( ) == NETSTATE_SERVER ) )
+		// [Doruk-Aksoy] The same goes for the caller itself when it moves without a jump.
+		if ( zx::decorateuzdoom::ComputeTeleportSendsMove( ref == self, jumps ) && ( NETWORK_GetState( ) == NETSTATE_SERVER ) )
 			SERVERCOMMANDS_MoveThingExact( ref, CM_X|CM_Y|CM_Z|CM_ANGLE|CM_VELX|CM_VELY|CM_VELZ );
 
 		// [rc4l] uzdoom@2a53ebb6b: the jump is last, and TF_NOJUMP skips it -- taking it earlier
 		// meant the z/angle/velocity work above never ran.
 		// [rc4l] uzdoom@1799ae91c: the jump only ever belongs to the calling actor, never to a
 		// pointer-selected one.
-		if (!(Flags & TF_NOJUMP))
+		if (jumps)
 			ACTION_JUMP(TeleportState, CLIENTUPDATE_FRAME);	// [BB] This may involve randomness.
 	}
 }
@@ -7914,6 +7950,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Warp)
 		ACTION_SET_RESULT(false);
 		return;
 	}
+	// [Kaori-Chani] features/net-snapshot: a warp that clears the interpolation is a jump.
+	zx::netsnapshot::NoteWarp(self, reference, flags);
 
 	if (success_state)
 	{
@@ -7938,6 +7976,14 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Warp)
 //
 //==========================================================================
 
+// [Kaori-Chani] A named script starts on a client only for an actor it handles, never a snapshot
+// mirror, whose { } block runs every call while the server's actor runs the same state.
+static bool codeptr_NamedScriptHeld( const AActor *self )
+{
+	return NETWORK_InClientModeAndActorNotClientHandled( self )
+		|| (( self->NetworkFlags & NETFL_MIRROR ) != 0 );
+}
+
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, ACS_NamedExecuteWithResult)
 {
 	ACTION_PARAM_START(5);
@@ -7949,7 +7995,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, ACS_NamedExecuteWithResult)
 	ACTION_PARAM_INT(arg4, 4);
 
 	// [BB] This is handled server-side.
-	if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
+	if ( codeptr_NamedScriptHeld( self ) )
 		return;
 
 	bool res = !!P_ExecuteSpecial(ACS_ExecuteWithResult, NULL, self, false, -scriptname, arg1, arg2, arg3, arg4);
@@ -7968,7 +8014,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, ACS_NamedExecute)
 	ACTION_PARAM_INT(arg3, 4);
 
 	// [BB] This is handled server-side.
-	if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
+	if ( codeptr_NamedScriptHeld( self ) )
 		return;
 
 	bool res = !!P_ExecuteSpecial(ACS_Execute, NULL, self, false, -scriptname, mapnum, arg1, arg2, arg3);
@@ -7987,7 +8033,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, ACS_NamedExecuteAlways)
 	ACTION_PARAM_INT(arg3, 4);
 
 	// [BB] This is handled server-side.
-	if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
+	if ( codeptr_NamedScriptHeld( self ) )
 		return;
 
 	bool res = !!P_ExecuteSpecial(ACS_ExecuteAlways, NULL, self, false, -scriptname, mapnum, arg1, arg2, arg3);
@@ -8006,7 +8052,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, ACS_NamedLockedExecute)
 	ACTION_PARAM_INT(lock, 4);
 
 	// [BB] This is handled server-side.
-	if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
+	if ( codeptr_NamedScriptHeld( self ) )
 		return;
 
 	bool res = !!P_ExecuteSpecial(ACS_LockedExecute, NULL, self, false, -scriptname, mapnum, arg1, arg2, lock);
@@ -8025,7 +8071,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, ACS_NamedLockedExecuteDoor)
 	ACTION_PARAM_INT(lock, 4);
 
 	// [BB] This is handled server-side.
-	if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
+	if ( codeptr_NamedScriptHeld( self ) )
 		return;
 
 	bool res = !!P_ExecuteSpecial(ACS_LockedExecuteDoor, NULL, self, false, -scriptname, mapnum, arg1, arg2, lock);
@@ -8246,12 +8292,13 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetDamageType)
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_DropItem)
 {
-	ACTION_PARAM_START(3);
+	ACTION_PARAM_START(4);
 	ACTION_PARAM_CLASS(spawntype, 0);
 	ACTION_PARAM_INT(amount, 1);
 	ACTION_PARAM_INT(chance, 2);
+	ACTION_PARAM_BOOL(nomodifydrop, 3);	// [Doruk-Aksoy] uzdoom: the item keeps its own amount
 
-	P_DropItem(self, spawntype, amount, chance);
+	P_DropItem(self, spawntype, amount, chance, nomodifydrop);
 }
 
 //==========================================================================
@@ -8270,7 +8317,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_ClientsideACSExecute)
 	ACTION_PARAM_INT(arg3, 3);
 	ACTION_PARAM_INT(arg4, 4);
 
-	if (NETWORK_GetState() > NETSTATE_CLIENT || !ACS_IsScriptClientSide(-scriptname))
+	// [Kaori-Chani] Strictly client-side: a server sends nothing, and a snapshot mirror runs it as
+	// it runs a spawner (net-snapshot's IsClientScriptState).
+	if (zx::net::IsServer() || !ACS_IsScriptClientSide(-scriptname))
 		return;
 
 	// [Doruk-Aksoy] A snapshot mirror's script takes the client's own copy behind it, as a server's ACSScriptExecute would, else the mirror.

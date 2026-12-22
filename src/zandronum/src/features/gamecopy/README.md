@@ -24,8 +24,10 @@ never reads what that tic is changing.
   and also moves the live game and bumps `validcount`); the copied light lists and height transfers set the blend;
   `R_ClearPastViewer` works by id; `FRenderer::RenderCameraRecord` draws a camera texture from a record.
 - `d_main.cpp` `D_PrepareDisplay` and `features/gameloop/loop.cpp` `AfterTic`: `FillMap` between tics.
-  On a client it fills again when a server packet was applied since (`features/net-client` `ParsedPackets`,
-  `ComputeFillDue`), where it filled every frame, comparing the whole map each time.
+  On a client it fills again when a server packet was applied since (`features/net-client` `CopyPackets`,
+  `ComputeFillDue`), where it filled every frame, comparing the whole map each time. A packet of sounds alone is
+  not counted (`ComputeCommandChangesCopy`): a snapshot server's small reliable packet ahead of each tic's chunks,
+  parsed in a frame of its own, had made 2.5 fills a tic of 2 for a whole session.
 - A sector change the fill takes bumps `rcShape`, `rcPlacement` or `rcLook`, which the level mesh's caches key on; a
   plane a joining client is sent after its level baked reaches the mesh only that way. Scenarios `netonetime` and
   `singlereload` judge the pictures after a reconnect, a late join and a reload of the same map.
@@ -58,7 +60,7 @@ never reads what that tic is changing.
   the game thread (`fua_client_gamethread`) scans and trusts the map half (`ComputeMapScanUntrusted`), not the
   actors' while ghost mirrors are relinked at each fill (`ComputeActorScanUntrusted`); a server write it parses
   after the scan (`features/net-client` `NoteMapWrite`, the stamp's `mapWrites`) voids that fill's trust, and any server
-  packet it parses after the scan (`ParsedPackets`, the stamp's `packets`) voids the actors' half and its pre-taken
+  packet it parses after the scan (`CopyPackets`, the stamp's `packets`) voids the actors' half and its pre-taken
   records, since a legacy command sets an actor's state or moves it. Its fill lists the changed
   sides and the sides holding decals from their logs itself, as a tic's end does (`ComputeFillListsSides`), and
   compares its sectors and lines whole. It fills on almost every frame a server packet reaches (`ComputeFillDue`).
@@ -192,6 +194,7 @@ Seams:
 - `net/receive` (Main), `network.cpp`
 - `net/send` (Main), `network.cpp`
 - `net/server_tick` (Main), `sv_main.cpp`
+- `render/pairasks` (Main), `features/hwrender/diligent/dgpipelines.cpp`
 - `sky/map` (Main), `r_sky.cpp`
 - `sound/channels` (GameData), `s_sound.cpp`
 - `sound/deferred` (Handoff), `s_sound.cpp`
@@ -209,7 +212,7 @@ Handed to the handoff, by helper:
 - `AskMainFor`: `botcommands.cpp`, `features/acs-keyinput/keyinput.cpp`, `features/change-model/changemodel.cpp`, `p_acs.cpp`, `v_font.cpp`, `v_video.cpp`
 - `QueuePrint`: `c_console.cpp`
 - `QueueUI`: `g_game.cpp`, `s_sound.cpp`
-- `QueuedBesideTic`: `features/postprocess/postprocess.cpp`, `features/video-scale/videoscale.cpp`, `s_sound.cpp`
+- `QueuedBesideTic`: `features/postprocess/postprocess.cpp`, `features/video-scale/videoscale.cpp`, `features/view-fog/viewfog.cpp`, `s_sound.cpp`
 - `QueuedForHandoff`: `am_map.cpp`, `c_console.cpp`, `features/music-cache/musiccache.cpp`, `menu/menu.cpp`, `r_data/r_translate.cpp`, `r_sky.cpp`, `r_utility.cpp`, `s_sound.cpp`
-- `RunOrQueue`: `features/wad-folders/zx_wadfolders.cpp`, `p_conversation.cpp`, `p_user.cpp`
+- `RunOrQueue`: `features/actormaterials/actormaterials.cpp`, `features/wad-folders/zx_wadfolders.cpp`, `p_conversation.cpp`, `p_user.cpp`
 <!-- boundary:end -->

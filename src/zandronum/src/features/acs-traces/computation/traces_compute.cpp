@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "features/acs-traces/computation/tracesize_compute.h"
 #include "features/fixed64/computation/fixed64_scale_compute.h"
 
 namespace zx { namespace acstraces {
@@ -142,6 +143,8 @@ Hit ComputeTraceHit(const RawHit &raw)
 	h.v[kTrCrossedWater] = raw.crossedWater;
 	h.v[kTrCrossed3DWater] = raw.crossed3DWater;
 	h.v[kTrHitTexture] = raw.type == kHitActor ? 0 : raw.texture;
+	h.v[kTrHitOffset] = raw.type == kHitActor ? ToAcs(raw.offset) : 0;
+	h.v[kTrHitOffsetZ] = raw.type == kHitActor ? ToAcs(raw.offsetZ) : 0;
 	return h;
 }
 
@@ -281,7 +284,7 @@ bool ScriptTracers::Create(int32_t id)
 {
 	if (tracers.size() >= kMaxTracersPerScript || Find(id) != nullptr)
 		return false;
-	tracers.push_back(Tracer{ id, ComputeEmptyHit(), {}, {}, 0, 0 });
+	tracers.push_back(Tracer{ id, ComputeEmptyHit(), {}, {}, 0, 0, 0, 0 });
 	return true;
 }
 
@@ -314,7 +317,17 @@ bool ScriptTracers::Clear(int32_t id)
 	if (!SetResult(id, ComputeEmptyHit(), {}))
 		return false;
 	Find(id)->rules.clear();
-	return SetCallback(id, 0, 0);
+	return SetCallback(id, 0, 0) && SetSize(id, 0, 0);
+}
+
+bool ScriptTracers::SetSize(int32_t id, int32_t radius, int32_t height)
+{
+	Tracer *t = Find(id);
+	if (t == nullptr || !ComputeTraceSizeValid(radius, height))
+		return false;
+	t->radius = radius;
+	t->height = height;
+	return true;
 }
 
 bool ScriptTracers::SetCallback(int32_t id, int32_t callback, int32_t context)
@@ -377,6 +390,8 @@ std::vector<int32_t> ComputeFlattenTracers(const ScriptTracers &tracers)
 		}
 		out.push_back(t.callback);
 		out.push_back(t.context);
+		out.push_back(t.radius);
+		out.push_back(t.height);
 	}
 	return out;
 }
@@ -391,12 +406,14 @@ bool ComputeUnflattenTracers(const int32_t *data, size_t count, ScriptTracers &t
 		value = data[at++];
 		return value >= lo && value <= hi;
 	};
-	// [Doruk-Aksoy] The next hit, if a whole one is left.
+	// [Doruk-Aksoy] The next hit, if a whole one is left; one saved before the offsets were has them 0.
+	const size_t width = format >= kTracerFormatSize ? size_t(kTrPropCount) : size_t(kTrHitOffset);
 	const auto hit = [&](Hit &h) {
-		if (count - at < size_t(kTrPropCount))
+		if (count - at < width)
 			return false;
-		std::copy(data + at, data + at + kTrPropCount, h.v);
-		at += kTrPropCount;
+		h = Hit{};
+		std::copy(data + at, data + at + width, h.v);
+		at += width;
 		return true;
 	};
 	ScriptTracers read;
@@ -428,6 +445,9 @@ bool ComputeUnflattenTracers(const int32_t *data, size_t count, ScriptTracers &t
 		if (format >= kTracerFormatCallback && (!take(INT32_MIN, INT32_MAX, callback) || !take(INT32_MIN, INT32_MAX, context)))
 			return false;
 		read.SetCallback(id, callback, context);
+		int32_t radius = 0, height = 0;
+		if (format >= kTracerFormatSize && (!take(INT32_MIN, INT32_MAX, radius) || !take(INT32_MIN, INT32_MAX, height) || !read.SetSize(id, radius, height)))
+			return false;
 	}
 	if (at != count)
 		return false;

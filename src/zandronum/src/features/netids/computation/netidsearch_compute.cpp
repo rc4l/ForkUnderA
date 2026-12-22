@@ -41,4 +41,10 @@ unsigned ComputeNextFreeId(const uint64_t *bits, unsigned from, unsigned lowest)
 	return FirstSet(bits, lowest, from);
 }
 
+unsigned ComputeReusedId(const uint64_t *bits, unsigned lastFreed, unsigned next, unsigned lowest)
+{
+	if ((lastFreed < lowest) || (lastFreed == next) || !ComputeIdFree(bits, lastFreed)) return 0;
+	return lastFreed;
+}
+
 }} // namespace zx::netids

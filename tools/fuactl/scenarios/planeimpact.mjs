@@ -5,8 +5,8 @@ import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { acsScripts, callFunc, ACSF, PCD } from "../src/acs.mjs";
 import { SPECIAL, THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareOfflineAndOnline, MUTE } from "../src/template.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
-import { snapLevel, drawnRows } from "./netburrow.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { drawnRows } from "./netburrow.mjs";
 import * as cap from "../src/capture.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
@@ -239,10 +239,9 @@ export async function judgeLaunch(c, inst, label) {
   return faults.length ? { line: `FAIL ${label}: ${faults.join("; ")}`, failed: 1 } : { line: `PASS ${label}: each rests where its flight line first touched the plane`, failed: 0 };
 }
 
-export async function judgeNetplay(set, label, { map, config = {} }) {
+export async function judgeNetplay(set, label, { map }) {
   const sc = set.server.c;
-  const mirrors = snapLevel(config) > 0;
-  const drawnOf = async (c) => drawnRows(await actorsOf(c, mirrors ? { mirrors: 1 } : {}), mirrors);
+  const drawnOf = async (c) => drawnRows(await actorsOf(c, { mirrors: 1 }), true);
   await cap.exec(sc, "puke 1", { quietMs: 200 });
   await cap.waitTics(sc, SETTLE_TICS);
   const [server, ...clients] = [await actorsOf(sc), ...(await Promise.all(set.clients.map((c) => drawnOf(c.c))))];
@@ -261,7 +260,6 @@ export async function judgeNetplay(set, label, { map, config = {} }) {
 export const SIDES = [{ name: "vk", launchCvars: { ...MUTE } }];
 
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 0, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap", players: 1, observers: 0, serverCvars: SNAP_SERVER_CVARS },
 ];
 

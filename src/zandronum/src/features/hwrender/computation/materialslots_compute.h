@@ -64,10 +64,12 @@ unsigned ComputeSlotRemapWords();
 int ComputeActorLayerRow(int actorMaterial);
 
 // [Doruk-Aksoy] The define a fua_Material's vertex stage reads its textures' half row at (FUA_ACTOR_LAYER_ROW, a word in SlotRemap), or nothing for -1.
-std::string ComputeActorLayerRowDefine(int actorMaterial);
+// [Doruk-Aksoy] Over a texture shader with `shift` Texture lines of its own, FUA_ACTOR_LAYER_SHIFT keeps those first and puts the material's after them.
+std::string ComputeActorLayerRowDefine(int actorMaterial, int shift = 0);
 
 // [Doruk-Aksoy] A drawn material's layers with a fua_Material's `count` textures in place of its own `Texture` layers, NULL past them, so neither leaks into the other.
-void ComputeOverlayActorLayers(const void *(&layers)[kLayerRowEntries], const void *const *actor, int count);
+// [Doruk-Aksoy] Over a texture shader, its first `offset` Texture layers stay and the material's follow them.
+void ComputeOverlayActorLayers(const void *(&layers)[kLayerRowEntries], const void *const *actor, int count, int offset = 0);
 
 // [Doruk-Aksoy] The row for a material's layer slots, its spare entry carrying `spare` (features/hwshaders ComputeSpecularWord) in place of a slot.
 void ComputeLayerRow(const int (&slots)[kLayerRowEntries], unsigned spare, unsigned (&row)[kLayerRowWords]);

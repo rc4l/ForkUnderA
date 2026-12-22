@@ -6,6 +6,7 @@
 #include "features/hwshaders/hwshaders.h"   // [rc4l] the GLDEFS shader list
 #include "features/hwshaders/computation/hwshader_compute.h"
 #include "features/actormaterials/computation/actormaterial_compute.h"   // [Doruk-Aksoy] the actor uniform rows' most
+#include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] SetMaterialTaken, MaterialIndex
 #include "features/hwrender/computation/materialindex_compute.h"
 #include "features/hwrender/computation/bindingkey_compute.h"   // [Doruk-Aksoy] the material bindings by key
 #include "features/hwrender/computation/slotreport_compute.h"   // [Doruk-Aksoy] the slots' working set
@@ -16,6 +17,7 @@
 #include "features/hwrender/computation/shaderbatch_compute.h"   // [Doruk-Aksoy] ComputeUserShadersSettled
 #include "features/hwrender/computation/glwarm_compute.h"   // [Doruk-Aksoy] a launch's GL programs linked by helper processes
 #include "features/hwrender/computation/shaderjob_compute.h"   // [Doruk-Aksoy] ComputeAsksToTake
+#include "features/hwrender/computation/pairhold_compute.h"   // [Doruk-Aksoy] what an actor draws while its pair is built
 #include "features/hwrender/diligent/dgplatform.h"   // [Doruk-Aksoy] Fua_StartHelper
 #include "features/hwrender/diligent/dgreport.h"   // [Doruk-Aksoy] DgReport
 #include "features/hwrender/diligent/dgscene_internal.h"
@@ -23,6 +25,7 @@
 #include "features/hwrender/computation/sectorlitrecord_compute.h"   // [rc4l] ComputeSectorLightCapacity
 #include "features/hwrender/diligent/dgscene_glsl.h"   // [rc4l] the world pass's shaders
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] load/user_shaders
+#include "features/handoff/seam.h"   // [Doruk-Aksoy] render/pairasks
 
 #include <string.h>
 #include <algorithm>
@@ -31,6 +34,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <iterator>
 #include <map>
 #include <vector>
 #include <set>
@@ -121,7 +125,8 @@ static int ActorLayers(int actorMaterial, const void *(&out)[zx::hwrender::kLaye
 
 // [Doruk-Aksoy] Each layer a GLDEFS material reads by row entry, NULL where it has none; false, with none, for a material without a GLDEFS shader.
 // [Doruk-Aksoy] Drawn under a fua_Material with Texture lines (actorMaterial), those take the Texture layers in place of the material's own.
-static bool GldefsLayers(const void *material, const void *(&layers)[zx::hwrender::kLayerRowEntries], int actorMaterial = -1)
+// [Doruk-Aksoy] Over a texture shader (actorOffset, ActorLayerOffset), the material's own first Texture layers stay and the fua_Material's follow.
+static bool GldefsLayers(const void *material, const void *(&layers)[zx::hwrender::kLayerRowEntries], int actorMaterial = -1, int actorOffset = 0)
 {
 	for (const void *&l : layers) l = NULL;
 	int warp = 0, userShader = -1;
@@ -132,17 +137,17 @@ static bool GldefsLayers(const void *material, const void *(&layers)[zx::hwrende
 			if (k != zx::hwrender::kLayerSpareEntry) layers[k] = zx::materials::MaterialLayer(material, k);
 	if (actorMaterial < 0) return gldefs;
 	const void *actor[zx::hwrender::kLayerRowEntries - zx::hwrender::kLayerRowCustom];
-	zx::hwrender::ComputeOverlayActorLayers(layers, actor, ActorLayers(actorMaterial, actor));
+	zx::hwrender::ComputeOverlayActorLayers(layers, actor, ActorLayers(actorMaterial, actor), actorOffset);
 	return true;
 }
 
 // [Doruk-Aksoy] Each distinct row of where a material's layers are bound with it (ComputeLayerPresenceRow), shared by every material it describes, so the many without layers share one; made once a level.
 static std::map<std::array<unsigned, zx::hwrender::kLayerRowWords>, Diligent::RefCntAutoPtr<Diligent::IBuffer>> g_layerRowBufs;
 
-static Diligent::IBuffer *LayerRowBuffer(const void *material, int actorMaterial)
+static Diligent::IBuffer *LayerRowBuffer(const void *material, int actorMaterial, int actorOffset)
 {
 	const void *layers[zx::hwrender::kLayerRowEntries];
-	const bool gldefs = GldefsLayers(material, layers, actorMaterial);
+	const bool gldefs = GldefsLayers(material, layers, actorMaterial, actorOffset);
 	bool present[zx::hwrender::kLayerRowEntries];
 	for (int k = 0; k < zx::hwrender::kLayerRowEntries; k++) present[k] = layers[k] != NULL;
 	unsigned row[zx::hwrender::kLayerRowWords];
@@ -162,13 +167,13 @@ static Diligent::IBuffer *LayerRowBuffer(const void *material, int actorMaterial
 }
 
 // [Doruk-Aksoy] Where GL has no array, a GLDEFS material's layers and row are bound with it, black and absent where it has none.
-static void BindLayersWithMaterial(Diligent::IShaderResourceBinding *srb, const void *material, int actorMaterial)
+static void BindLayersWithMaterial(Diligent::IShaderResourceBinding *srb, const void *material, int actorMaterial, int actorOffset)
 {
 	auto *rv = srb->GetVariableByName(Diligent::SHADER_TYPE_PIXEL, zx::hwrender::kLayerRowBlock);
 	if (rv == NULL) return;
-	if (Diligent::IBuffer *row = LayerRowBuffer(material, actorMaterial)) rv->Set(row);
+	if (Diligent::IBuffer *row = LayerRowBuffer(material, actorMaterial, actorOffset)) rv->Set(row);
 	const void *layers[zx::hwrender::kLayerRowEntries];
-	GldefsLayers(material, layers, actorMaterial);
+	GldefsLayers(material, layers, actorMaterial, actorOffset);
 	for (int k = 0; k < zx::hwrender::kLayerRowEntries; k++)
 	{
 		if (k == zx::hwrender::kLayerSpareEntry) continue;
@@ -180,18 +185,21 @@ static void BindLayersWithMaterial(Diligent::IShaderResourceBinding *srb, const 
 }
 
 // [Doruk-Aksoy] What a binding's key holds for the fua_Material whose Texture lines it binds, one identity each, NULL for none.
-static const void *ActorLayerIdentity(int actorMaterial)
+// [Doruk-Aksoy] ...and for each place those lines start after a texture shader's own (actorOffset), since a pair shares the plain pipeline's bindings.
+static const void *ActorLayerIdentity(int actorMaterial, int actorOffset)
 {
-	static const char identities[zx::actormaterials::kMaxActorMaterials] = {};
-	return actorMaterial >= 0 && actorMaterial < zx::actormaterials::kMaxActorMaterials ? &identities[actorMaterial] : NULL;
+	static const int kOffsets = zx::hwshaders::kLayerCount - zx::hwshaders::kLayerCustom;
+	static const char identities[zx::actormaterials::kMaxActorMaterials * kOffsets] = {};
+	if (actorMaterial < 0 || actorMaterial >= zx::actormaterials::kMaxActorMaterials || actorOffset < 0 || actorOffset >= kOffsets) return NULL;
+	return &identities[actorMaterial * kOffsets + actorOffset];
 }
 
 Diligent::IShaderResourceBinding *GetMaterialSRB(Diligent::IPipelineState *pso,
-	const void *material, int translation, int actorMaterial)
+	const void *material, int translation, int actorMaterial, int actorOffset)
 {
 	if (!pso) return NULL;
 	translation = SlotKey(translation);
-	const zx::hwrender::BindingKey key = { material, pso, ActorLayerIdentity(actorMaterial), translation };
+	const zx::hwrender::BindingKey key = { material, pso, ActorLayerIdentity(actorMaterial, actorOffset), translation };
 	const auto found = g_matSRBs.find(key);
 	if (found != g_matSRBs.end()) return found->second;
 
@@ -233,7 +241,7 @@ Diligent::IShaderResourceBinding *GetMaterialSRB(Diligent::IPipelineState *pso,
 			Diligent::ITextureView *view = layer != NULL ? GetMaterialSRV(layer, 0) : GetBrightmapSRV(NULL);
 			if (view) v->Set(view);
 		}
-		BindLayersWithMaterial(srb, material, actorMaterial);
+		BindLayersWithMaterial(srb, material, actorMaterial, actorOffset);
 	}
 	g_matSRBs.emplace(key, srb);
 	return srb;
@@ -1129,6 +1137,26 @@ static UserPipelineTable g_userPSOs;
 static std::set<std::pair<int, int>> g_userWanted;
 // [Doruk-Aksoy] The sprite and model twins a level's set-up queued, started a few at a time by StepUserPrewarm so the device's pool holds no backlog a draw would wait behind.
 static std::deque<std::pair<int, int>> g_userQueued;
+// [Doruk-Aksoy] Each over-texture pair asked for and built behind the frames: whether its late shaders are started, their jobs, and whether its sprite and model twins are queued and landed yet.
+struct PairBuild
+{
+	std::vector<int> jobs;
+	bool started = false, queued = false, landed = false;
+};
+static std::map<int, PairBuild> g_pairBuilds;
+// [Doruk-Aksoy] Pairs asked for ahead of their first draw, as (texture shader, material shader), taken in within the frame's pair budget.
+static std::deque<std::pair<int, int>> g_pairAsks;
+// [Doruk-Aksoy] Each class and material an actor took, and those not yet turned into asks, whose sprites' shaders are looked up on the main thread.
+static std::set<std::pair<const PClass *, int>> g_classesAsked;
+static std::vector<std::pair<const PClass *, int>> g_classAsks;
+// [Doruk-Aksoy] Each actor's look over a texture shader with the frame it last drew, kept while a pair it asks for is built.
+struct HeldLook
+{
+	int shader;
+	unsigned frame;
+};
+static std::unordered_map<uint64_t, HeldLook> g_heldLooks;
+static unsigned g_heldFrame = 0;
 
 // [Doruk-Aksoy] The level's buffers as they are now, by LevelBuffer, null for one not made yet.
 static void CurrentLevelBuffers(Diligent::IDeviceObject *(&views)[zx::hwrender::kLevelBuffers])
@@ -1232,6 +1260,13 @@ void ReleaseScenePipelines()
 	ReleaseDecalPipelines();
 	ReleaseSkyPipelines();
 	g_userPSOs.made.clear();
+	// [Doruk-Aksoy] A pair's late shaders go with the shader cache after these, so its build starts again from its programs.
+	g_pairBuilds.clear();
+	// [Doruk-Aksoy] And every class's material asked for again, whose pairs went with them.
+	g_pairAsks.clear();
+	g_classAsks.assign(g_classesAsked.begin(), g_classesAsked.end());
+	// [Doruk-Aksoy] And the looks kept while pairs built, which may name a pair whose twins just went.
+	g_heldLooks.clear();
 	for (auto &p : g_pso.world) p.Release();
 }
 
@@ -1281,16 +1316,41 @@ struct UserShaderSource
 	std::string name;
 	// [Doruk-Aksoy] Raised each time the source is read again, so a pipeline kept from before is made again (ComputeUserPipeline).
 	unsigned version = 0;
+	// [Doruk-Aksoy] For an over-texture fua_Material's pair, the texture shader it runs over: its key, and its source and entry as the program takes them.
+	zx::hwshaders::UserShaderKey baseKey;
+	zx::hwshaders::ProgramBase base;
 };
 static std::vector<UserShaderSource> g_userSources;
 static unsigned g_userSourceReads = 0;
 
 // [Doruk-Aksoy] Leave a shader out for good, with the console note GL prints for one of its own.
+// [Doruk-Aksoy] A pair's note names both shaders, its actors drawing the material alone (DrawnUserShader).
 static void BreakUserShader(UserShaderSource &s, const char *why)
 {
 	if (s.broken) return;
 	s.broken = true;
-	Printf("%s", zx::hwshaders::ComputeUserShaderSkipNote("vulkan", s.name, why).c_str());
+	if (s.key.baseShader >= 0)
+		Printf("%s", zx::hwshaders::ComputeCompoundSkipNote("vulkan", zx::hwshaders::ComputeUserShaderName(s.key), zx::hwshaders::ComputeUserShaderName(s.baseKey), why).c_str());
+	else
+		Printf("%s", zx::hwshaders::ComputeUserShaderSkipNote("vulkan", s.name, why).c_str());
+}
+
+// [Doruk-Aksoy] A shader's source adapted with kProgramNameIndex, and its entry and light hook, from its lump or, for a built-in one, UZDoom's default material; false where there is none.
+static bool AdaptSource(const zx::hwshaders::UserShaderKey &key, std::string &adapted, zx::hwshaders::ProgramSpec &spec)
+{
+	// [Doruk-Aksoy] A built-in shader, for a texture whose Material maps have no fitting shader, has no lump and adapts UZDoom's default material.
+	std::string source = zx::hwshaders::ComputeBuiltinMaterialSource(key.type);
+	if (!key.lump.empty())
+	{
+		const int num = Wads.CheckNumForFullName(key.lump.c_str());
+		if (num < 0) return false;
+		FMemLump data = Wads.ReadLump(num);
+		source = data.GetString().GetChars();
+	}
+	const zx::hwshaders::ShaderEntries entries = zx::hwshaders::ComputeAdaptUserShader(source, zx::hwshaders::kProgramNameIndex, adapted);
+	spec.entry = zx::hwshaders::ComputeProgramEntry(entries, key.lighting);
+	spec.light = zx::hwshaders::ComputeLightHook(entries);
+	return true;
 }
 
 static UserShaderSource &UserSource(int shader)
@@ -1306,27 +1366,26 @@ static UserShaderSource &UserSource(int shader)
 	s.key = *key;
 	s.made = key != &kNone;
 	s.name = zx::hwshaders::ComputeUserShaderName(s.key);
-	// [Doruk-Aksoy] A built-in shader, for a texture whose Material maps have no fitting shader, has no lump and adapts UZDoom's default material.
-	std::string source = zx::hwshaders::ComputeBuiltinMaterialSource(s.key.type);
-	if (!s.key.lump.empty())
-	{
-		const int num = Wads.CheckNumForFullName(s.key.lump.c_str());
-		if (num < 0)
-		{
-			s.broken = true;
-			return s;
-		}
-		FMemLump data = Wads.ReadLump(num);
-		source = data.GetString().GetChars();
-	}
-	else if (!s.made)
+	if (!s.made || !AdaptSource(s.key, s.adapted, s.spec))
 	{
 		s.broken = true;
 		return s;
 	}
-	const zx::hwshaders::ShaderEntries entries = zx::hwshaders::ComputeAdaptUserShader(source, shader, s.adapted);
-	s.spec.entry = zx::hwshaders::ComputeProgramEntry(entries, s.key.lighting);
-	s.spec.light = zx::hwshaders::ComputeLightHook(entries);
+	// [Doruk-Aksoy] A pair's base is read as its own shader is, its prefix keeping the two entries apart.
+	if (s.key.baseShader >= 0)
+	{
+		const zx::hwshaders::UserShaderKey *base = zx::hwshaders::UserShaderKeyOf(s.key.baseShader);
+		zx::hwshaders::ProgramSpec baseSpec;
+		if (base == NULL || !AdaptSource(*base, s.base.adapted, baseSpec))
+		{
+			s.broken = true;
+			return s;
+		}
+		s.baseKey = *base;
+		s.base.entry = baseSpec.entry;
+		s.base.index = zx::hwshaders::kProgramNameIndex;
+		s.name = s.name + " over " + zx::hwshaders::ComputeUserShaderName(s.baseKey);
+	}
 	return s;
 }
 
@@ -1336,7 +1395,16 @@ std::string ProgramBlock(zx::hwshaders::ProgramKind kind, int userShader)
 	UserShaderSource &s = UserSource(userShader);
 	// [Doruk-Aksoy] The spec points at the cached key, so it is set where the key it names stays put.
 	s.spec.key = &s.key;
-	return zx::hwshaders::ComputeUserProgramBlock(kind, s.adapted, s.spec, userShader);
+	s.base.key = &s.baseKey;
+	return zx::hwshaders::ComputeUserProgramBlock(kind, s.adapted, s.spec, zx::hwshaders::kProgramNameIndex, s.key.baseShader >= 0 ? &s.base : NULL);
+}
+
+int DrawnUserShader(int shader)
+{
+	// [Doruk-Aksoy] A pair that cannot be made draws its material alone, as its note says.
+	if (shader >= 0 && shader < zx::hwshaders::UserShaderCount() && UserSource(shader).broken && UserSource(shader).key.baseShader >= 0)
+		return zx::hwshaders::ActorMaterialShader(UserSource(shader).key.actorMaterial);
+	return shader;
 }
 
 bool UserShaderUsable(int shader)
@@ -1499,6 +1567,7 @@ static Diligent::IPipelineState *UserScenePSO(int pipeline, int userShader, bool
 {
 	if (pipeline < 0 || pipeline >= kWorldPipelines) return NULL;
 	Diligent::IPipelineState *plain = g_pso.world[pipeline];
+	userShader = DrawnUserShader(userShader);
 	if (plain == NULL || !UserShaderUsable(userShader) || !ComputeWorldPipelineTakesUserShader(pipeline)) return plain;
 	const std::pair<int, int> key(pipeline, userShader);
 	auto start = [&]() {
@@ -1522,6 +1591,160 @@ static Diligent::IPipelineState *UserScenePSO(int pipeline, int userShader, bool
 Diligent::IPipelineState *ScenePSO(int pipeline, int userShader)
 {
 	return UserScenePSO(pipeline, userShader, true);
+}
+
+// [Doruk-Aksoy] Whether shader i is an over-texture fua_Material's pair, made as its actors first draw (CompoundShader), never by GLDEFS.
+static bool IsPairShader(int i)
+{
+	const zx::hwshaders::UserShaderKey *key = zx::hwshaders::UserShaderKeyOf(i);
+	return key != NULL && key->baseShader >= 0;
+}
+
+// [Doruk-Aksoy] On keeps every pair held, for a test to see what an actor draws while its pair is built.
+CVAR(Bool, fua_dg_pair_hold, false, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
+
+// [Doruk-Aksoy] Pair `shader`'s programs started behind the frames: the dynamic vertex stage, whose text carries its layer row, and each fragment stage its twins draw with.
+static void StartPairBuild(int shader)
+{
+	ZX_ZONE("gpu/pair_start");   // [Doruk-Aksoy] a pair's programs written and handed to the late workers
+	PairBuild &b = g_pairBuilds[shader];
+	b.started = true;
+	b.jobs.push_back(StartLateShader(Diligent::SHADER_TYPE_VERTEX, "fua dynamic VS user", kDynamicVS.c_str(), shader));
+	std::set<int> stages;
+	for (int p = 0; p < kWorldPipelines; p++)
+		if (ComputeDynamicUserPrewarm(p)) stages.insert(ComputeWorldPipelineDesc(p).stage);
+	FString name;
+	for (const int stage : stages)
+	{
+		name.Format("%s %s", kStageNames[stage], UserShaderName(shader));
+		b.jobs.push_back(StartLateShader(Diligent::SHADER_TYPE_PIXEL, name.GetChars(), kStageSources[stage], shader));
+	}
+}
+
+// [Doruk-Aksoy] Each class that took a material turned into asks for its sprites' shaders' pairs, then asks made into pairs whose builds are asked for while the frame's budget lasts, as making one writes its text.
+template <class MayWork> static void TakePairAsks(MayWork mayWork)
+{
+	for (const std::pair<const PClass *, int> &taken : g_classAsks)
+	{
+		std::set<int> bases;
+		zx::hwshaders::ClassSpriteShaders(taken.first, bases);
+		for (const std::pair<int, int> &ask : zx::hwrender::ComputePairAsks(bases, { zx::hwshaders::ActorMaterialShader(taken.second) })) g_pairAsks.push_back(ask);
+	}
+	g_classAsks.clear();
+	while (!g_pairAsks.empty() && mayWork())
+	{
+		const int pair = zx::hwshaders::CompoundShader(g_pairAsks.front().first, g_pairAsks.front().second);
+		g_pairAsks.pop_front();
+		// [Doruk-Aksoy] Asked for as a draw would (UserShaderDrawable), which a material that runs over no texture shader, or a refused pair, is not.
+		if (IsPairShader(pair) && UserShaderUsable(pair)) UserShaderDrawable(pair);
+	}
+}
+
+// [Doruk-Aksoy] Each pair asked for started, and its programs taken in, while the frame's budget lasts, and each whose programs are all in has its twins queued first, for the frames to start and land without a wait.
+static void StepPairBuilds()
+{
+	const auto begun = std::chrono::steady_clock::now();
+	const auto mayWork = [&begun]() { return zx::hwrender::ComputeWithinPairBudget(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begun).count()); };
+	TakePairAsks(mayWork);
+	for (auto &b : g_pairBuilds)
+	{
+		if (!b.second.started)
+		{
+			if (mayWork()) StartPairBuild(b.first);
+			continue;
+		}
+		std::vector<std::pair<int, int>> twins;
+		for (int p = 0; p < kWorldPipelines; p++)
+			if (ComputeDynamicUserPrewarm(p)) twins.emplace_back(p, b.first);
+		// [Doruk-Aksoy] Its twins landed here, as no draw waits on a pair that is held, and the queue lands only while it holds more.
+		if (b.second.queued && !b.second.landed) b.second.landed = zx::hwrender::ComputeUserPipelinesLanded(g_userPSOs, twins, UserPipelineStatus, FinishUserScenePSO);
+		if (b.second.queued || !std::all_of(b.second.jobs.begin(), b.second.jobs.end(), [&](int job) { return LateShaderIn(job, mayWork()); })) continue;
+		b.second.queued = true;
+		for (const std::pair<int, int> &twin : twins) g_userQueued.push_front(twin);
+	}
+}
+
+// [Doruk-Aksoy] Whether a queued twin of `shader` may start: any but a pair's, which waits for its programs, its build asked for if it was not.
+static bool PairProgramsIn(int shader)
+{
+	return !IsPairShader(shader) || g_pairBuilds[shader].queued;
+}
+
+bool UserShaderDrawable(int shader)
+{
+	if (!IsPairShader(shader) || !UserShaderUsable(shader)) return true;
+	bool in = true;
+	for (int p = 0; p < kWorldPipelines; p++)
+		if (ComputeDynamicUserPrewarm(p)) in = in && zx::hwrender::ComputeUserPipelineIn(g_userPSOs, std::make_pair(p, shader));
+	// [Doruk-Aksoy] Asked for here and started by StepPairBuilds within a frame budget, as a hundred seen at once cost a frame tens of ms.
+	if (!in) g_pairBuilds[shader];
+	return in && !fua_dg_pair_hold;
+}
+
+// [Doruk-Aksoy] Frames a look goes unseen before it is let go of.
+static const unsigned kHeldSpan = 1024;
+
+// [Doruk-Aksoy] Shader's fua_Material, -1 for none, and whether it reads its actor's row.
+static int ActorMaterialOfShader(int shader, bool &readsRow)
+{
+	const zx::hwshaders::UserShaderKey *key = zx::hwshaders::UserShaderKeyOf(shader);
+	readsRow = key != NULL && std::any_of(key->uniforms.begin(), key->uniforms.end(), [](const zx::hwshaders::ShaderUniform &u) { return u.perActor; });
+	return key != NULL ? key->actorMaterial : -1;
+}
+
+int HeldUserShader(unsigned int actorId, int textureShader, int wanted)
+{
+	const bool ready = UserShaderDrawable(wanted);
+	const uint64_t key = zx::hwrender::ComputeHeldKey(actorId, textureShader);
+	const auto found = g_heldLooks.find(key);
+	bool readsRow = false, heldReadsRow = false;
+	const int material = ActorMaterialOfShader(wanted, readsRow);
+	const int held = found != g_heldLooks.end() ? found->second.shader : zx::hwrender::kNoHeldShader;
+	const int heldMaterial = held >= 0 ? ActorMaterialOfShader(held, heldReadsRow) : -1;
+	// [Doruk-Aksoy] One first seen while its pair builds draws its texture's own shader, the sprite's look before its material's.
+	const int drawn = zx::hwrender::ComputeHeldActorShader(wanted, ready, held, heldMaterial, heldReadsRow, material, textureShader);
+	g_heldLooks[key] = HeldLook{ ready ? wanted : held, g_heldFrame };
+	return drawn;
+}
+
+// [Doruk-Aksoy] An actor's class took a material (SetMaterialTaken), on the main thread: its sprites' pairs asked for before it draws.
+static void AskClassPairs(const PClass *cls, int material)
+{
+	ZX_SEAM_UNTIMED("render/pairasks", Main);   // [Doruk-Aksoy] features/handoff: a tic's take reaches here through RunOrQueue, never from the game thread
+	if (g_classesAsked.insert(std::make_pair(cls, material)).second) g_classAsks.emplace_back(cls, material);
+}
+static const bool s_asksClassPairs = (zx::actormaterials::SetMaterialTaken(&AskClassPairs), true);
+
+// [Doruk-Aksoy] As a map loads, every fua_Prewarm material's pairs with every sprite shader asked for.
+static void AskPrewarmedPairs()
+{
+	std::vector<int> materials;
+	for (int m = 0; m < zx::actormaterials::MaterialCount(); m++)
+		if (zx::hwshaders::ActorMaterialPrewarmed(m)) materials.push_back(zx::hwshaders::ActorMaterialShader(m));
+	for (const std::pair<int, int> &ask : zx::hwrender::ComputePairAsks(zx::hwshaders::SpriteUserShaders(), materials)) g_pairAsks.push_back(ask);
+}
+
+// [Doruk-Aksoy] How many pairs of fua_Material `name` are asked for and how many landed, for a test to see pairs built that no frame drew.
+DIAG_ONLY_CCMD(fua_dg_pairs)
+{
+	const int material = argv.argc() > 1 ? zx::actormaterials::MaterialIndex(argv[1]) : -1;
+	int asked = 0, landed = 0;
+	for (const auto &b : g_pairBuilds)
+	{
+		const zx::hwshaders::UserShaderKey *key = zx::hwshaders::UserShaderKeyOf(b.first);
+		if (key == NULL || key->actorMaterial != material) continue;
+		asked++;
+		if (b.second.landed) landed++;
+	}
+	Printf("fua_dg_pairs %s: asked %d, landed %d\n", argv.argc() > 1 ? argv[1] : "", asked, landed);
+}
+
+// [Doruk-Aksoy] The frame count moved on, and every so often each look unseen past the span let go of.
+static void StepHeldLooks()
+{
+	if (++g_heldFrame % kHeldSpan != 0) return;
+	for (auto it = g_heldLooks.begin(); it != g_heldLooks.end();)
+		it = zx::hwrender::ComputeHeldStale(it->second.frame, g_heldFrame, kHeldSpan) ? g_heldLooks.erase(it) : std::next(it);
 }
 
 // [Doruk-Aksoy] The GLDEFS programs a launch started, with what each was asked as, kept until every one is in so their note and any left out wait for the last.
@@ -1765,7 +1988,7 @@ static bool UserProgramsIn(int shader)
 
 bool UserProgramsInFor(const std::pair<int, int> &key)
 {
-	return UserProgramsIn(key.second);
+	return UserProgramsIn(key.second) && PairProgramsIn(key.second);
 }
 
 void PrewarmUserPipelines()
@@ -1805,6 +2028,7 @@ void PrewarmUserPipelines()
 	clock.Unclock();
 	if (g_userPSOs.made.size() > before || !g_userQueued.empty())
 		zx::hwrender::DgReport("vulkan: %d GLDEFS shader pipelines made ahead in %.0f ms, %d queued\n", (int)(g_userPSOs.made.size() - before), clock.TimeMS(), (int)g_userQueued.size());
+	AskPrewarmedPairs();
 }
 
 // [Doruk-Aksoy] Vulkan shaders whose SPIR-V a frame writes to disk, a few files each so the first launch's frames are not held.
@@ -1818,6 +2042,8 @@ void StepUserPrewarm()
 	StepHlslWorkers();
 	KeepSettledSpirv(kSpirvKeptPerFrame);
 	if (!g_userPrograms.made.empty() && PollUserPrograms()) FinishUserPrograms();
+	StepPairBuilds();
+	StepHeldLooks();
 	if (!g_userQueued.empty())
 		ComputeStepQueuedPipelines(g_userPSOs, g_userQueued, kUserPrewarmInFlight, UserProgramsInFor,
 			[](const std::pair<int, int> &key) { UserScenePSO(key.first, key.second, false); }, UserPipelineStatus, FinishUserScenePSO);
@@ -1839,7 +2065,8 @@ template <class Each> static void ForEachUserProgram(Each each)
 	FString name;
 	for (int i = 0; i < zx::hwshaders::UserShaderCount(); i++)
 	{
-		if (!UserShaderUsable(i)) continue;
+		// [Doruk-Aksoy] No actor draws in 2D, so a pair has no 2D program.
+		if (!UserShaderUsable(i) || IsPairShader(i)) continue;
 		name.Format("fua 2D PS %s", UserShaderName(i));
 		each(i, name.GetChars(), Ps2DSource());
 	}
@@ -1858,8 +2085,11 @@ void PrecompileUserShaders()
 	PrecompilePostShaders();
 	static int doneFor = -1;
 	const int count = zx::hwshaders::UserShaderCount();
-	if (!fua_dg_precompile_shaders || GetDevice() == NULL || count == doneFor) return;
-	doneFor = count;
+	// [Doruk-Aksoy] Pairs made since are no new GLDEFS, so they compile nothing again at the next level.
+	int declared = 0;
+	for (int i = 0; i < count; i++) declared += IsPairShader(i) ? 0 : 1;
+	if (!fua_dg_precompile_shaders || GetDevice() == NULL || declared == doneFor) return;
+	doneFor = declared;
 	if (count == 0) return;
 	ZX_ZONE("load/user_shaders");   // [Doruk-Aksoy] every GLDEFS shader's programs compiled at launch
 	cycle_t clock;

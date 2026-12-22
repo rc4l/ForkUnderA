@@ -2,10 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DROP, DROPPER, DROPPER_TYPE, DROPPERS, DECORATE, CONFIGS, buildDropStopPk3, judgeDrops, judgeNetplay } from "../scenarios/netdropstop.mjs";
 
-test("the configs are legacy and the snapshot at levels 2 and 3", () => {
-  assert.deepEqual(CONFIGS.map((c) => [c.name, c.players, c.observers]), [["legacy", 1, 1], ["snap2", 1, 1], ["snap3", 1, 1]]);
-  assert.equal(CONFIGS[0].serverCvars.fua_snap, 0);
-  assert.equal(CONFIGS[2].serverCvars.fua_snap_nolegacy, 3);
+test("the configs are the snapshot at levels 2 and 3", () => {
+  assert.deepEqual(CONFIGS.map((c) => [c.name, c.players, c.observers]), [["snap2", 1, 1], ["snap3", 1, 1]]);
+  assert.equal(CONFIGS[1].serverCvars.fua_snap_nolegacy, 3);
 });
 
 // [Doruk-Aksoy] The drop must jump by A_JumpIf, which a client skips, to Stop in its first tic, and the dropper drop it.

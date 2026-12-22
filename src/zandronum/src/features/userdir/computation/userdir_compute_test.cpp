@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 
 using zx::userdir::ComputeFuaUserPath;
+using zx::userdir::ComputeGivenFolder;
 
 TEST(ComputeFuaUserPath, BesideTheNodeCacheByDefault)
 {
@@ -29,4 +30,13 @@ TEST(ComputeFuaUserPath, AShortCachePathIsKept)
 	EXPECT_EQ("/cache/ForkUnderA", ComputeFuaUserPath(nullptr, "/cache", "ForkUnderA"));
 	EXPECT_EQ("/ForkUnderA", ComputeFuaUserPath(nullptr, nullptr, "ForkUnderA"));
 	EXPECT_EQ("/a/", ComputeFuaUserPath(nullptr, "/a/b/c", nullptr));
+}
+
+// [Doruk-Aksoy] The form -fua_userdir and -fua_cachedir folders take, and none given as empty.
+TEST(ComputeGivenFolder, ForwardSlashesWithoutATrailingOne)
+{
+	EXPECT_EQ("C:/Temp/cold/cache", ComputeGivenFolder("C:\\Temp\\cold\\cache\\"));
+	EXPECT_EQ("/", ComputeGivenFolder("/"));
+	EXPECT_EQ("", ComputeGivenFolder(""));
+	EXPECT_EQ("", ComputeGivenFolder(nullptr));
 }

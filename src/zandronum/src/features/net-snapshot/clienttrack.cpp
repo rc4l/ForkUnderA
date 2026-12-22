@@ -19,7 +19,9 @@
 #include "features/net-snapshot/clienttrack.h"
 #include "features/net-snapshot/capture.h"		// BranchedThisTic / BranchCensus
 #include "features/net-snapshot/computation/ack_compute.h"
+#include "features/net-snapshot/computation/flags_compute.h"	// [Kaori-Chani] SNAPFW_FLAGS5
 #include "features/net-snapshot/computation/budget_compute.h"
+#include "features/net-snapshot/computation/detour_compute.h"	// [Doruk-Aksoy] ComputeDetourSends
 #include "sv_main.h"		// [Kaori-Chani] SERVER_IsValidClient, for the health summary
 
 using namespace zx::netsnapshot;
@@ -36,7 +38,7 @@ struct SnapSentEntity
 {
 	WORD				id;
 	bool				left;		// this record was a leave tombstone
-	WORD				sentMask;	// groups actually carried
+	DWORD				sentMask;	// groups actually carried
 	bool				entered;	// an enter: SNAPGRP_ENTER is not in sentMask
 	unsigned int		offset;		// where its record starts in the payload
 	SnapEntityState		state;
@@ -111,6 +113,7 @@ struct SnapPendingEvent
 	// A death (SNAPPRI_TERMINAL or the corpse bit), emitted first on the
 	// terminal copies and spacing.
 	bool			bTerminal;
+	bool			bLeaveHeld;	// [Kaori-Chani] it has held its id's leave, counted once
 };
 
 struct SnapClientState
@@ -147,7 +150,7 @@ struct SnapClientState
 
 	// Groups emitted since the newest ack, re-sent even when the value matches
 	// once the pending depth plus a frame has passed.
-	WORD* unackedMask;
+	DWORD* unackedMask;
 
 	// Psprite state per player slot, the sent and believed pair as for
 	// entities, never suppressed.
@@ -244,7 +247,7 @@ static void snapcl_EnsureAllocated(SnapClientState& cl)
 		cl.present = new BYTE[SNAP_MAXID];
 		cl.leaving = new BYTE[SNAP_MAXID];
 		cl.leaveFrame = new unsigned int[SNAP_MAXID];
-		cl.unackedMask = new WORD[SNAP_MAXID];
+		cl.unackedMask = new DWORD[SNAP_MAXID];
 		cl.listed = new BYTE[SNAP_MAXID];
 		cl.maybe = new BYTE[SNAP_MAXID];
 		cl.lastSentFrame = new WORD[SNAP_MAXID];
@@ -261,7 +264,7 @@ static void snapcl_EnsureAllocated(SnapClientState& cl)
 		memset(cl.present, 0, SNAP_MAXID);
 		memset(cl.leaving, 0, SNAP_MAXID);
 		memset(cl.leaveFrame, 0, SNAP_MAXID * sizeof(unsigned int));
-		memset(cl.unackedMask, 0, SNAP_MAXID * sizeof(WORD));
+		memset(cl.unackedMask, 0, SNAP_MAXID * sizeof(DWORD));
 		memset(cl.listed, 0, SNAP_MAXID);
 		memset(cl.maybe, 0, SNAP_MAXID);
 		memset(cl.lastSentFrame, 0, SNAP_MAXID * sizeof(WORD));
@@ -284,7 +287,7 @@ static void snapcl_ForgetWorld(SnapClientState& cl)
 {
 	memset(cl.present, 0, SNAP_MAXID);
 	memset(cl.leaving, 0, SNAP_MAXID);
-	memset(cl.unackedMask, 0, SNAP_MAXID * sizeof(WORD));
+	memset(cl.unackedMask, 0, SNAP_MAXID * sizeof(DWORD));
 	memset(cl.listed, 0, SNAP_MAXID);
 	memset(cl.maybe, 0, SNAP_MAXID);
 	cl.maybeIds.Clear();
@@ -510,6 +513,18 @@ static void snapcl_ApplyFrame(SnapClientState& cl, const SnapPendingFrame& pf)
 			}
 			if ((rec.sentMask & SNAPGRP_FLOORCLIP) != 0)
 				bel.floorclip = rec.state.floorclip;
+			if ((rec.sentMask & SNAPGRP_TARGET) != 0)
+			{
+				bel.target = rec.state.target;
+				bel.targetGen = rec.state.targetGen;
+			}
+			if ((rec.sentMask & SNAPGRP_FADE) != 0)
+			{
+				bel.fadeKind = rec.state.fadeKind;
+				bel.fadeDir = rec.state.fadeDir;
+				bel.fadeTic = rec.state.fadeTic;
+				bel.fadeAlpha = rec.state.fadeAlpha;
+			}
 			bel.id = rec.state.id;
 			bel.classId = rec.state.classId;
 		}
@@ -545,6 +560,12 @@ static void snapcl_ApplyFrame(SnapClientState& cl, const SnapPendingFrame& pf)
 // Property rows reverted by a repair, and emitted, for the stats line.
 static unsigned int g_repairedProps = 0;
 static unsigned int g_propsEmitted = 0, g_propsOutOfBytes = 0;
+// [Kaori-Chani] The sets sent with user-variable words, the words' bytes, the most one carried,
+// and the sets sent past the frame's budget as its first.
+static unsigned int g_uvSetsSent = 0, g_uvLargestSent = 0, g_uvOverBudget = 0;
+// [Kaori-Chani] The sets with words left unsent, their actor gone as they were written.
+static unsigned int g_uvGone = 0;
+static QWORD g_uvBytesSent = 0;
 namespace zx { namespace netsnapshot {
 unsigned int g_propsTold = 0;	// sets told to a client, needing no slot
 }} // namespace zx::netsnapshot
@@ -600,6 +621,21 @@ void zx::netsnapshot::PropWalkStats(unsigned int & sent, unsigned int & cutByBud
 	cutByBudget = g_propsOutOfBytes;
 	if (reset)
 		g_propsEmitted = g_propsOutOfBytes = 0;
+}
+
+void zx::netsnapshot::UserWordStats(unsigned int & sets, QWORD & bytes, unsigned int & largest,
+	unsigned int & overBudget, unsigned int & gone, bool reset)
+{
+	sets = g_uvSetsSent;
+	bytes = g_uvBytesSent;
+	largest = g_uvLargestSent;
+	overBudget = g_uvOverBudget;
+	gone = g_uvGone;
+	if (reset)
+	{
+		g_uvSetsSent = g_uvLargestSent = g_uvOverBudget = g_uvGone = 0;
+		g_uvBytesSent = 0;
+	}
 }
 
 void zx::netsnapshot::MaybeStats(unsigned int& marked, unsigned int& leaves,
@@ -992,7 +1028,7 @@ void zx::netsnapshot::OnAck(unsigned int client, unsigned int seq, unsigned int 
 		snapcl_RebuildRepaired(cl, resolved);
 
 	// Cleared, not rebuilt, since `sent` describes what is in flight.
-	memset(cl.unackedMask, 0, SNAP_MAXID * sizeof(WORD));
+	memset(cl.unackedMask, 0, SNAP_MAXID * sizeof(DWORD));
 
 	if (resolved > 0)
 	{
@@ -1168,7 +1204,7 @@ static unsigned int g_bandPos[SNAPCL_TIERS_REPORT] = { 0 };
 
 // One record's band from interest_compute, with the settings in force,
 // and the terminal counts it returns.
-static unsigned int snapcl_Tier(const SnapEntityState& e, BYTE pri, WORD mask,
+static unsigned int snapcl_Tier(const SnapEntityState& e, BYTE pri, DWORD mask,
 	const SnapViewpoint& view, double viewCos, double viewSin, unsigned int age,
 	unsigned int refreshAge, bool& forced, bool& cosmetic, bool& culled,
 	unsigned int& distBucket, bool& inFront, bool fillMode, bool transition)
@@ -1399,6 +1435,15 @@ static unsigned int g_evTermRetried = 0;	// spaced copies after the first
 // sent being a loss and some sent a removal cutting them short.
 static unsigned int g_evDroppedLeftUnsent = 0;
 static unsigned int g_evDroppedLeftPartial = 0;
+// [Kaori-Chani] Deaths whose copies held their id's leave, and the client frames a leave waited.
+static unsigned int g_evLeavesHeld = 0;
+static unsigned int g_evLeaveHeldFrames = 0;
+// [Kaori-Chani] Those deaths by whether the state they named shows a sprite or the empty TNT1, each
+// [never sent, cut short], and both kinds by class (B.23).
+static unsigned int g_evCutShown[2] = { 0, 0 };
+static unsigned int g_evCutEmpty[2] = { 0, 0 };
+static unsigned int* g_evCutShownByClass = NULL;
+static unsigned int* g_evCutEmptyByClass = NULL;
 
 // What the emitter used, summed over the window's emits with events queued,
 // so the event emit line spans the same emits (9.2).
@@ -1442,6 +1487,40 @@ void zx::netsnapshot::EventTerminals(unsigned int& sent, unsigned int& expUnsent
 	leftPartial = g_evDroppedLeftPartial;
 }
 
+void zx::netsnapshot::EventLeaveHolds(unsigned int& held, unsigned int& frames)
+{
+	held = g_evLeavesHeld;
+	frames = g_evLeaveHeldFrames;
+}
+
+void zx::netsnapshot::EventCutCensus(unsigned int shown[2], unsigned int empty[2],
+	const unsigned int*& pShownByClass, const unsigned int*& pEmptyByClass)
+{
+	for (int k = 0; k < 2; ++k)
+	{
+		shown[k] = g_evCutShown[k];
+		empty[k] = g_evCutEmpty[k];
+	}
+	pShownByClass = g_evCutShownByClass;
+	pEmptyByClass = g_evCutEmptyByClass;
+}
+
+// [Kaori-Chani] One death cut at its entity's leave, into the census by its sprite and its class.
+static void snapcl_CountCut(const SnapEntityState& st, bool bUnsent)
+{
+	if (g_evCutShownByClass == NULL)
+	{
+		g_evCutShownByClass = new unsigned int[SNAP_MAXID];
+		memset(g_evCutShownByClass, 0, SNAP_MAXID * sizeof(unsigned int));
+		g_evCutEmptyByClass = new unsigned int[SNAP_MAXID];
+		memset(g_evCutEmptyByClass, 0, SNAP_MAXID * sizeof(unsigned int));
+	}
+	const bool bEmpty = SpriteFrameEmpty(st.spriteframe);
+	++(bEmpty ? g_evCutEmpty : g_evCutShown)[bUnsent ? 0 : 1];
+	if (st.classId < SNAP_MAXID)
+		++(bEmpty ? g_evCutEmptyByClass : g_evCutShownByClass)[st.classId];
+}
+
 void zx::netsnapshot::EventSkips(unsigned int& visits, unsigned int& done,
 	unsigned int& sameFrame, unsigned int& share)
 {
@@ -1457,6 +1536,13 @@ void zx::netsnapshot::ServerEventStatsReset()
 	g_evSkipDone = g_evSkipSameFrame = g_evSkipShare = g_evVisits = 0;
 	g_evTermSent = g_evTermExpUnsent = 0;
 	g_evTermRetried = g_evDroppedLeftUnsent = g_evDroppedLeftPartial = 0;
+	g_evLeavesHeld = g_evLeaveHeldFrames = 0;
+	g_evCutShown[0] = g_evCutShown[1] = g_evCutEmpty[0] = g_evCutEmpty[1] = 0;
+	if (g_evCutShownByClass != NULL)
+	{
+		memset(g_evCutShownByClass, 0, SNAP_MAXID * sizeof(unsigned int));
+		memset(g_evCutEmptyByClass, 0, SNAP_MAXID * sizeof(unsigned int));
+	}
 	g_evEmits = g_evQueueMax = g_evSpentMax = g_evBreaks = 0;
 	g_evBudgetSum = g_evShareSum = g_evQueueSum = 0;
 }
@@ -1607,10 +1693,12 @@ struct SnapEmitRec
 	WORD			len;
 	bool			census;		// drain records only; the prefix is not tiered
 	BYTE			bytes[SNAP_MAX_EMIT_BYTES];
+	unsigned int	wideAt;		// [Kaori-Chani] past `bytes`, a props set's in g_prefixWide
+	bool			firstDeath;	// [Kaori-Chani] a death's first copy, which marks its chunk
 	// The census needs the record's final payload offset to know which chunk
 	// it landed in, so that is taken at layout too.
 	unsigned int	censusTier;
-	WORD			censusMask;
+	DWORD			censusMask;
 	SnapEntityState	censusState;
 };
 
@@ -1618,10 +1706,58 @@ struct SnapEmitRec
 // descriptors for the layout to write.
 static TArray<SnapEmitRec> g_prefixRecs;
 static TArray<SnapEmitRec> g_emitRecs;
+// [Kaori-Chani] The bytes of a prefix record its user-variable words widen past `bytes`, and the
+// props sets the frame has staged, the first of which no budget holds back.
+static TArray<BYTE> g_prefixWide;
+static unsigned int g_prefixProps = 0;
 
 // The bytes the prefix will take, each record charged a raw id, since the gap
 // is not known until layout.
 static unsigned int g_prefixBytes = 0;
+
+// [Kaori-Chani] A props set's event, sized for its words, which are read from its actor now.
+static TArray<BYTE> s_propBuf;
+
+// [Kaori-Chani] Writes a set into s_propBuf with its words and gives the bytes and the words'
+// count, or 0 for a set whose words went with their actor.
+static unsigned int snapcl_WriteProps(WORD netID, SnapProps & props, unsigned int & words)
+{
+	SnapUserWords w = { NULL, 0 };
+	// [Kaori-Chani] One without them would put the mirror's words back at the class's for its last
+	// moments, so it goes unsent.
+	words = 0;
+	if ((props.flags4 & SNAP_PROPS4_USERWORDS) && (PropUserWords(netID, w) == false))
+		return 0;
+	words = (props.flags4 & SNAP_PROPS4_USERWORDS) ? w.count : 0u;
+	s_propBuf.Resize(SNAP_MAX_EVENT_BYTES + 6 * w.count);
+	return WritePropsBody(&s_propBuf[0], props, &w);
+}
+
+// [Kaori-Chani] Whether a set of `n` bytes waits for the next frame: past what this one has left,
+// unless it is the first set of a frame with room for the widest, which no frame would hold.
+static bool snapcl_PropsWait(unsigned int n, unsigned int budgetBytes)
+{
+	if (g_prefixBytes + n + SNAP_REC_IDBYTES_RAW <= budgetBytes)
+		return false;
+	// [Kaori-Chani] Nothing is reserved ahead of a set, so a frame under the widest takes one that
+	// fits (B.39).
+	return (g_prefixProps != 0)
+		|| (g_prefixBytes + (SNAP_EVENT_HEADER_MAX + SNAP_EVBYTES_PROPS) > budgetBytes);
+}
+
+// [Kaori-Chani] Counts a set staged, with its words, and one its words took past the budget.
+static void snapcl_PropsStaged(unsigned int words, unsigned int budgetBytes)
+{
+	++g_prefixProps;
+	if (g_prefixBytes > budgetBytes)
+		++g_uvOverBudget;
+	if (words == 0)
+		return;
+	++g_uvSetsSent;
+	g_uvBytesSent += 2 + 6 * words;
+	if (words > g_uvLargestSent)
+		g_uvLargestSent = words;
+}
 
 // Stages one prefix record and returns it for the caller's pending row, `n`
 // bounded at compile time by SNAP_MAX_EMIT_BYTES.
@@ -1635,8 +1771,18 @@ static SnapEmitRec & snapcl_PushPrefix(const BYTE * p, unsigned int n,
 	er.census = false;
 	er.censusTier = 0;
 	er.censusMask = 0;
-	for (unsigned int b = 0; b < n; ++b)
-		er.bytes[b] = p[b];
+	er.wideAt = 0;
+	er.firstDeath = false;
+	if (n > SNAP_MAX_EMIT_BYTES)
+	{
+		er.wideAt = g_prefixWide.Reserve(n);
+		memcpy(&g_prefixWide[er.wideAt], p, n);
+	}
+	else
+	{
+		for (unsigned int b = 0; b < n; ++b)
+			er.bytes[b] = p[b];
+	}
 	g_prefixRecs.Push(er);
 	g_prefixBytes += n + SNAP_REC_IDBYTES_RAW;
 	return g_prefixRecs[g_prefixRecs.Size() - 1];
@@ -1644,7 +1790,7 @@ static SnapEmitRec & snapcl_PushPrefix(const BYTE * p, unsigned int n,
 
 // `idBytes` is what the encoder actually spent on this record's id; the
 // width varies per record.
-static void snapcl_CensusRecord(unsigned int tier, WORD id, WORD mask,
+static void snapcl_CensusRecord(unsigned int tier, WORD id, DWORD mask,
 	unsigned int bytes, unsigned int idBytes, unsigned int offset,
 	const SnapEntityState & st)
 {
@@ -1656,18 +1802,12 @@ static void snapcl_CensusRecord(unsigned int tier, WORD id, WORD mask,
 	if (mask & SNAPGRP_ENTER)
 		++g_census.enters;
 
-	static const WORD bits[SNAP_GROUP_COUNT] =
-	{
-		SNAPGRP_POS, SNAPGRP_POSZ, SNAPGRP_ANG, SNAPGRP_VELMISC,
-		SNAPGRP_APPEAR, SNAPGRP_RENDER, SNAPGRP_HEALTH, SNAPGRP_TID, SNAPGRP_FLAGS,
-		SNAPGRP_SIZE, SNAPGRP_FLOORCLIP
-	};
 	for (unsigned int g = 0; g < SNAP_GROUP_COUNT; ++g)
 	{
-		if (mask & bits[g])
+		if (mask & GroupBit(g))
 		{
 			++g_census.grpRecs[g];
-			g_census.grpBytes[g] += GroupBytesFor(ServerMapFrame(), bits[g], st);
+			g_census.grpBytes[g] += GroupBytesFor(ServerMapFrame(), GroupBit(g), st);
 		}
 	}
 
@@ -1869,6 +2009,7 @@ void zx::netsnapshot::QueueEvent(unsigned int client, WORD id, BYTE type,
 			cl.events[i].queuedGameTic = gameTic;
 			cl.events[i].sends = 0;
 			cl.events[i].bTerminal = bTerminal;
+			cl.events[i].bLeaveHeld = false;
 			return;
 		}
 	}
@@ -1887,8 +2028,17 @@ void zx::netsnapshot::QueueEvent(unsigned int client, WORD id, BYTE type,
 	ev.queuedGameTic = gameTic;
 	ev.sentFrame = 0;
 	ev.bTerminal = bTerminal;
+	ev.bLeaveHeld = false;
 	cl.events.Push(ev);
 	++g_evQueued;
+}
+
+// [Doruk-Aksoy] An entity's distance from the client's view in whole units, which the event cull reads.
+static int snapcl_ViewDist(const SnapViewpoint& view, const SnapEntityState& cur)
+{
+	const double dx = (double)PosToUnits(cur.qx) - (double)(view.x >> FRACBITS);
+	const double dy = (double)PosToUnits(cur.qy) - (double)(view.y >> FRACBITS);
+	return (int)sqrt(dx * dx + dy * dy);
 }
 
 // Copies, spacing and deadline from interest_compute.
@@ -1925,6 +2075,46 @@ static void snapcl_ExpireEvents(SnapClientState& cl, unsigned int frame)
 	}
 }
 
+// [Kaori-Chani] The death queued for an id this client holds whose copies hold its leave, or NULL.
+static SnapPendingEvent * snapcl_HeldDeath(SnapClientState& cl, WORD id, unsigned int frame)
+{
+	if ((cl.present == NULL) || (cl.present[id] == 0) || cl.leaving[id])
+		return NULL;
+	for (unsigned int i = 0; i < cl.events.Size(); ++i)
+	{
+		SnapPendingEvent & ev = cl.events[i];
+		unsigned int copies, spacing, deadline;
+		snapcl_EventDelivery(ev, copies, spacing, deadline);
+		if ((ev.id == id) && ComputeLeaveHeld(ev.bTerminal, ev.sends, copies,
+			frame - ev.queuedFrame, deadline))
+			return &ev;
+	}
+	return NULL;
+}
+
+bool zx::netsnapshot::DeathCopiesOwed(unsigned int id, unsigned int frame)
+{
+	if (id >= SNAP_MAXID)
+		return false;
+	for (unsigned int c = 0; c < MAXPLAYERS; ++c)
+		if (g_clients[c].active && (snapcl_HeldDeath(g_clients[c], (WORD)id, frame) != NULL))
+			return true;
+	return false;
+}
+
+bool zx::netsnapshot::HeldUnleft(unsigned int id)
+{
+	if (id >= SNAP_MAXID)
+		return false;
+	for (unsigned int c = 0; c < MAXPLAYERS; ++c)
+	{
+		const SnapClientState & cl = g_clients[c];
+		if (cl.active && (cl.present != NULL) && cl.present[id] && (cl.leaving[id] == 0))
+			return true;
+	}
+	return false;
+}
+
 // Stages pending events up to the share, before the priority passes, and
 // returns the bytes used.
 static unsigned int snapcl_WriteEvents(SnapClientState& cl,
@@ -1947,6 +2137,8 @@ static unsigned int snapcl_WriteEvents(SnapClientState& cl,
 				++g_evDroppedLeftUnsent;
 			else if (cl.events[i].bTerminal && (cl.events[i].sends < copies))
 				++g_evDroppedLeftPartial;
+			if (cl.events[i].bTerminal && (cl.events[i].sends < copies))
+				snapcl_CountCut(cl.events[i].state, cl.events[i].sends == 0);
 			cl.events[i] = cl.events[cl.events.Size() - 1];
 			cl.events.Pop();
 			continue;
@@ -2012,7 +2204,7 @@ static unsigned int snapcl_WriteEvents(SnapClientState& cl,
 			break;
 		}
 
-		snapcl_PushPrefix(rec, n, ev.id, SNAPEMIT_NOROW);
+		snapcl_PushPrefix(rec, n, ev.id, SNAPEMIT_NOROW).firstDeath = bTerminal && (ev.sends == 0);
 		NoteCosmeticRecord(ev.id, n + SNAP_REC_IDBYTES_RAW);
 		spent += n;
 		ev.sentFrame = frame;
@@ -2058,6 +2250,8 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 	g_prefixRecs.Clear();
 	g_emitRecs.Clear();
 	g_prefixBytes = 0;
+	g_prefixWide.Clear();
+	g_prefixProps = 0;
 	g_terminalThisFrame = 0;	// the promotion ceiling is per frame, per client
 	if (client >= MAXPLAYERS)
 		return 0;
@@ -2108,6 +2302,22 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 			}
 		}
 		++g_rebaselines;
+	}
+
+	// [Kaori-Chani] An id the capture found a new occupant on is entered again where this client
+	// holds the old one, dated a frame back so this frame's enter, the new one's, folds it (B.11).
+	{
+		unsigned int reused = 0;
+		const WORD * const pReused = ReusedIds(reused);
+		for (unsigned int k = 0; k < reused; ++k)
+		{
+			const WORD id = pReused[k];
+			if (cl.present[id] == 0)
+				continue;
+			cl.leaving[id] = 1;
+			cl.leaveFrame[id] = frame - 1;
+			cl.propsTold[id] = 0;
+		}
 	}
 
 	// Compact the believed-id list once stale entries outnumber live ones.
@@ -2171,6 +2381,16 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 		const unsigned int id = cl.believedIds[k];
 		if ((cl.present[id] == 0) || pInWorld[id])
 			continue;
+		// [Kaori-Chani] A death with copies still to go holds its leave, which would cut them,
+		// until they have gone or its deadline passes (B.23).
+		SnapPendingEvent * const pHeld = snapcl_HeldDeath(cl, (WORD)id, frame);
+		if (pHeld != NULL)
+		{
+			g_evLeavesHeld += pHeld->bLeaveHeld ? 0 : 1;
+			pHeld->bLeaveHeld = true;
+			++g_evLeaveHeldFrames;
+			continue;
+		}
 		if (g_prefixBytes + 3 > departureReserve)
 			break;
 
@@ -2305,11 +2525,6 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 		unsigned int examined = 0;
 		for (unsigned int k = 0; k < slots; ++k)
 		{
-			if (g_prefixBytes + (SNAP_EVENT_HEADER_MAX + SNAP_EVBYTES_PROPS) > budgetBytes)
-			{
-				++g_propsOutOfBytes;
-				break;
-			}
 			++examined;
 
 			// Resumes where the last walk stopped, as the movers' does.
@@ -2320,19 +2535,35 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				continue;			// a free slot
 			if (gen == cl.propSentGen[slot])
 				continue;
-			// An entity this client does not hold yet gets its properties once a
-			// record has entered it, not before.
-			if ((cl.present == NULL) || (netID >= SNAP_MAXID) || (cl.present[netID] == 0))
+			// [Kaori-Chani] An entity this client does not hold yet, or has a leave or a new
+			// occupant's enter in flight for, gets its properties once a record has entered it.
+			if ((cl.present == NULL) || (netID >= SNAP_MAXID) || (cl.present[netID] == 0)
+				|| cl.leaving[netID])
 				continue;
 
 			// The set itself, past the guards: a slot this walk skips copies none of it.
 			SnapProps props;
 			if (PropSlotRead(slot, netID, props, gen) == false)
 				continue;
-			BYTE prec[SNAP_MAX_EVENT_BYTES];
-			const unsigned int n = WritePropsBody(prec, props);
+			unsigned int words = 0;
+			const unsigned int n = snapcl_WriteProps(netID, props, words);
+			// [Kaori-Chani] A set its actor left with its words is passed over as sent, counted.
+			if (n == 0)
+			{
+				cl.propSentGen[slot] = gen;
+				++g_uvGone;
+				continue;
+			}
+			// [Kaori-Chani] A set its words widen past the frame waits in its place for the next.
+			if (snapcl_PropsWait(n, budgetBytes))
+			{
+				--examined;
+				++g_propsOutOfBytes;
+				break;
+			}
 
-			SnapEmitRec & er = snapcl_PushPrefix(prec, n, netID, SNAPEMIT_PROPS);
+			SnapEmitRec & er = snapcl_PushPrefix(&s_propBuf[0], n, netID, SNAPEMIT_PROPS);
+			snapcl_PropsStaged(words, budgetBytes);
 			er.prsent.slot = (WORD)slot;
 			er.prsent.gen = gen;
 			er.prsent.id = netID;
@@ -2358,22 +2589,33 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 		unsigned int examined = 0;
 		for (unsigned int k = 0; (ids != NULL) && (k < marked); ++k)
 		{
-			if (g_prefixBytes + (SNAP_EVENT_HEADER_MAX + SNAP_EVBYTES_PROPS) > budgetBytes)
-			{
-				++g_propsOutOfBytes;
-				break;
-			}
 			++examined;
 			const WORD id = ids[(cl.propTellCursor + k) % marked];
+			// [Kaori-Chani] Nor while leaving, as the slots' walk, or it lands on the old occupant.
 			if ((cl.present == NULL) || (id == 0) || (id >= SNAP_MAXID)
-				|| (cl.present[id] == 0) || (cl.propsTold[id] != 0))
+				|| (cl.present[id] == 0) || (cl.propsTold[id] != 0) || cl.leaving[id])
 				continue;
 			SnapProps tell;
 			if (PropsToTell(id, tell) == false)
 				continue;
-			BYTE prec[SNAP_MAX_EVENT_BYTES];
-			const unsigned int n = WritePropsBody(prec, tell);
-			SnapEmitRec & er = snapcl_PushPrefix(prec, n, id, SNAPEMIT_PROPS);
+			unsigned int words = 0;
+			const unsigned int n = snapcl_WriteProps(id, tell, words);
+			// [Kaori-Chani] As the slots' walk, one its actor left is passed over as told.
+			if (n == 0)
+			{
+				cl.propsTold[id] = 1;
+				++g_uvGone;
+				continue;
+			}
+			// [Kaori-Chani] As the slots' walk, a set past the frame waits in its place.
+			if (snapcl_PropsWait(n, budgetBytes))
+			{
+				--examined;
+				++g_propsOutOfBytes;
+				break;
+			}
+			SnapEmitRec & er = snapcl_PushPrefix(&s_propBuf[0], n, id, SNAPEMIT_PROPS);
+			snapcl_PropsStaged(words, budgetBytes);
 			er.prsent.slot = SNAPPROP_NOSLOT;
 			er.prsent.gen = 0;
 			er.prsent.id = id;
@@ -2476,10 +2718,10 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 	//
 	// Each dirty entity's band, then the bands drained, in two linear passes.
 	static TArray<unsigned int> s_tier[SNAPCL_TIERS];
-	static TArray<WORD> s_mask;
+	static TArray<DWORD> s_mask;
 	static TArray<BYTE> s_forced;
 	// The change mask before unackedMask widens it, for the fresh metric.
-	static TArray<WORD> s_changed;
+	static TArray<DWORD> s_changed;
 	unsigned int cosmeticCount = 0;
 	unsigned int cosmeticPosCount = 0;
 	unsigned int culledCount = 0;		// demoted by the interest cull
@@ -2522,9 +2764,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 		// on an entity with nothing else to send.
 		if (view.valid && BranchedThisTic(cur.id))
 		{
-			const double bdx = (double)PosToUnits(cur.qx) - (double)(view.x >> FRACBITS);
-			const double bdy = (double)PosToUnits(cur.qy) - (double)(view.y >> FRACBITS);
-			const int dist = (int)sqrt(bdx * bdx + bdy * bdy);
+			const int dist = snapcl_ViewDist(view, cur);
 			const int stale = (int)(WORD)((WORD)frame - cl.lastSentFrame[cur.id]);
 
 			// Map units per tic, not fixed_t: the census buckets at 8 units.
@@ -2548,8 +2788,28 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 			}
 		}
 
-		WORD mask;
-		WORD changed;
+		// [Doruk-Aksoy] A zero-tic detour, such as Thing_Activate's through Active, named by the state it entered, which a branch to where it landed never names.
+		WORD detourQ = SNAP_STATE_UNKNOWN;
+		if (view.valid && DetouredThisTic(cur.id, detourQ)
+			&& ComputeDetourSends(true, cl.present[cur.id] != 0,
+				snapcl_ViewDist(view, cur) <= (int)fua_snap_cull_dist))
+		{
+			SnapEntityState detour = cur;
+			detour.qstate = detourQ;
+			QueueEvent(client, (WORD)cur.id, SNAPEV_DETOUR, detour, frame, gameTic, false);
+		}
+
+		// [Kaori-Chani] A teleport, to a client that already believes in the entity, as a branch.
+		if (view.valid && TeleportedThisTic(cur.id) && (cl.present[cur.id] != 0))
+		{
+			const double tdx = (double)PosToUnits(cur.qx) - (double)(view.x >> FRACBITS);
+			const double tdy = (double)PosToUnits(cur.qy) - (double)(view.y >> FRACBITS);
+			if ((int)sqrt(tdx * tdx + tdy * tdy) <= (int)fua_snap_cull_dist)
+				QueueEvent(client, (WORD)cur.id, SNAPEV_TELEPORT, cur, frame, gameTic, false);
+		}
+
+		DWORD mask;
+		DWORD changed;
 		bool transition = false;
 		// Leaving too: back in the world before its leave folded, so the client
 		// may already have dropped it (see `leaving`).
@@ -2590,7 +2850,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 
 					if (err <= (double)(int)fua_snap_missile_predict)
 					{
-						mask &= (WORD)~(SNAPGRP_POS | SNAPGRP_POSZ);
+						mask &= ~(DWORD)(SNAPGRP_POS | SNAPGRP_POSZ);
 						++g_predHeld;
 						if ((unsigned int)err > g_predWorst)
 							g_predWorst = (unsigned int)err;
@@ -2656,18 +2916,24 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				const WORD apAt = cl.lastAppearFrame[cur.id];
 				const int dt = (apAt == 0) ? 0
 					: (int)(unsigned int)(WORD)((WORD)frame - apAt);
+				int why = SNAPUW_NONE;
+				// [Kaori-Chani] The actor's own ALWAYSFAST and NEVERFAST, as FLAGS carries them.
+				const SnapFlagWords * const pWords = CapturedFlagWords(cur.id);
 				const int r = AppearDerivable(cur.classId, was.qstate,
-					was.qtics, dt, cur.qstate);
+					was.qtics, dt, cur.qstate, (pWords != NULL) ? pWords->w[SNAPFW_FLAGS5] : 0,
+					&why);
 				const unsigned int apop = snapcl_AppearPop(cur.id);
 				if (r == SNAP_APPEAR_DERIVABLE)
 				{
-					mask &= (WORD)~SNAPGRP_APPEAR;
+					mask &= ~(DWORD)SNAPGRP_APPEAR;
 					++g_apHeld[apop];
 				}
 				else if (r == SNAP_APPEAR_DIVERGED)
 					++g_apDiverged[apop];
 				else
 					++g_apUnwalkable[apop];
+				// [Kaori-Chani] The unwalkable census takes every decision, by class and reason.
+				NoteAppearDecision(cur.classId, why);
 			}
 
 			// The corpse bit newly set: a death, the one branch promoted.
@@ -2715,15 +2981,9 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 		s_mask[i] = mask;
 		s_changed[i] = changed;
 
-		static const WORD owedBits[SNAP_GROUP_COUNT] =
-		{
-			SNAPGRP_POS, SNAPGRP_POSZ, SNAPGRP_ANG, SNAPGRP_VELMISC,
-			SNAPGRP_APPEAR, SNAPGRP_RENDER, SNAPGRP_HEALTH, SNAPGRP_TID, SNAPGRP_FLAGS,
-			SNAPGRP_SIZE, SNAPGRP_FLOORCLIP
-		};
 		++g_owedTotal;
 		for (unsigned int g = 0; g < SNAP_GROUP_COUNT; ++g)
-			if (mask & owedBits[g])
+			if (mask & GroupBit(g))
 				++g_owedByGroup[g];
 
 		// Frames since this entity was last emitted, in 1, 3 and 10 s buckets.
@@ -2963,7 +3223,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				const unsigned int i = s_tier[t][k];
 				++walked;
 				const SnapEntityState& cur = world[i];
-				WORD mask = s_mask[i];
+				DWORD mask = s_mask[i];
 
 				// Served already, s_mask being cleared on emit.
 				if (mask == 0)
@@ -2984,6 +3244,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				// would stop most records short.
 				const WORD classId = (mask & SNAPGRP_ENTER) ? cur.classId : 0;
 				const WORD targetId = (mask & SNAPGRP_ENTER) ? EnterTarget(cur.id) : 0;
+				const BYTE shooterGen = (mask & SNAPGRP_ENTER) ? EnterTargetGen(cur.id) : 0;
 				const SnapVelFrac* const pFrac = (mask & SNAPGRP_ENTER)
 					? EnterVelFrac(cur.id) : NULL;
 				if (emitBytes + SNAP_IDGAP_MAXBYTES
@@ -3032,7 +3293,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 
 				// What the client will hold once this lands, which the checksum
 				// is stamped from, so a withheld group is no desync.
-				const WORD sentMask = (WORD)(mask & SNAPGRP_GROUPMASK);
+				const DWORD sentMask = mask & SNAPGRP_GROUPMASK;
 				SnapEntityState willHold = cl.sent[cur.id];
 				if (mask & SNAPGRP_ENTER)
 					StartEnter(willHold, cur.id, cur.classId);
@@ -3042,10 +3303,12 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				// until emission order is fixed, so it is patched at layout.
 				SnapEmitRec er;
 				const unsigned int n = WriteRecordBody(er.bytes, ServerMapFrame(),
-					mask, classId, cur, &willHold, targetId, CapturedFlagWords(cur.id), pFrac);
+					mask, classId, cur, &willHold, targetId, CapturedFlagWords(cur.id), pFrac,
+					shooterGen);
 				er.id = cur.id;
 				er.kind = SNAPEMIT_ENTITY;
 				er.len = (WORD)n;
+				er.firstDeath = false;
 				er.census = true;
 				er.censusTier = t;
 				er.censusMask = mask;
@@ -3068,7 +3331,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				cl.sent[cur.id] = willHold;
 
 				// Fresh unless its change mask before widening was empty.
-				const WORD chg = s_changed[i];
+				const DWORD chg = s_changed[i];
 				if ((chg & SNAPGRP_GROUPMASK) != 0)
 					++freshEmitted;
 				else
@@ -3077,8 +3340,8 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				// The bytes of groups present only because unacked, sized from
 				// the state written.
 				{
-					const WORD widened = (WORD)(mask & SNAPGRP_GROUPMASK
-						& ~(chg & SNAPGRP_GROUPMASK));
+					const DWORD widened = mask & SNAPGRP_GROUPMASK
+						& ~(chg & SNAPGRP_GROUPMASK);
 					if (widened != 0)
 						resendBytes += GroupBytesFor(ServerMapFrame(), widened, cur);
 				}
@@ -3222,6 +3485,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 		SnapChunk ch;
 		ch.offset = out.Size();
 		ch.seq = pf.seq;
+		ch.firstDeath = false;
 
 		// The id base restarts here alone, so a chunk decodes on its own.
 		SnapIdCursor ids;
@@ -3235,8 +3499,12 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 			const unsigned int idBytes = WriteRecordId(idbuf, er.id, ids);
 			for (unsigned int b = 0; b < idBytes; ++b)
 				out.Push(idbuf[b]);
+			const BYTE * const pBytes = (er.len > SNAP_MAX_EMIT_BYTES)
+				? &g_prefixWide[er.wideAt] : er.bytes;
 			for (unsigned int b = 0; b < er.len; ++b)
-				out.Push(er.bytes[b]);
+				out.Push(pBytes[b]);
+			if (er.firstDeath)
+				ch.firstDeath = true;
 			if (er.kind == SNAPEMIT_ENTITY)
 			{
 				er.sent.offset = recOffset;

@@ -83,6 +83,7 @@
 #include "features/compat-rules/computation/compatrules_compute.h"	// [Doruk-Aksoy] compat_infinitemelee
 #include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
 #include "features/effects/effects.h"	// [Doruk-Aksoy] FUA_EFFECT records' countdowns and deaths
+#include "features/move-record/moverecord.h"	// [Doruk-Aksoy] Start
 
 static FRandom pr_checkmissilerange ("CheckMissileRange");
 static FRandom pr_opendoor ("OpenDoor");
@@ -2957,6 +2958,7 @@ void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missi
 				SERVERCOMMANDS_MoveThing( actor, CM_X|CM_Y|CM_Z );
 			}
 
+			zx::moverecord::Start (actor, zx::moverecord::kMoveMelee);	// [Doruk-Aksoy] features/move-record
 			actor->SetState (meleestate);
 			actor->flags &= ~MF_INCHASE;
 			return;
@@ -2981,6 +2983,7 @@ void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missi
 				SERVERCOMMANDS_MoveThing( actor, CM_X|CM_Y|CM_Z );
 			}
 
+			zx::moverecord::Start (actor, zx::moverecord::kMoveMissile);	// [Doruk-Aksoy] features/move-record
 			actor->SetState (missilestate);
 			actor->flags |= MF_JUSTATTACKED;
 			actor->flags4 |= MF4_INCOMBAT;
@@ -3765,7 +3768,7 @@ void ModifyDropAmount(AInventory *inv, int dropamount)
 //---------------------------------------------------------------------------
 CVAR(Int, sv_dropstyle, 0, CVAR_SERVERINFO | CVAR_ARCHIVE);
 
-AInventory *P_DropItem (AActor *source, const PClass *type, int dropamount, int chance)
+AInventory *P_DropItem (AActor *source, const PClass *type, int dropamount, int chance, bool nomodifydrop)
 {
 	// [BC] This is handled server side.
 	if ( NETWORK_InClientMode() )
@@ -3815,7 +3818,8 @@ AInventory *P_DropItem (AActor *source, const PClass *type, int dropamount, int 
 			if (mo->IsKindOf (RUNTIME_CLASS(AInventory)))
 			{
 				AInventory * inv = static_cast<AInventory *>(mo);
-				ModifyDropAmount(inv, dropamount);
+				if (!nomodifydrop)
+					ModifyDropAmount(inv, dropamount);
 				inv->ItemFlags |= IF_TOSSED;
 
 				// [BB] Now that the ammo amount from weapon pickups is handled on the server

@@ -1,5 +1,5 @@
 // [Doruk-Aksoy] A_AttachLightDef, A_AttachLight and A_RemoveLight (features/attach-light): exit 0 when each station's actor holds the lights its states
-// attached, offline before and after a script changes them and across a save, and on each client, a late joiner's included, by the legacy netcode and the snapshot's.
+// attached, offline before and after a script changes them and across a save, and on each client, a late joiner's included, on the snapshot netcode.
 //
 // usage:  node scenarios/attachlight.mjs
 import fs from "node:fs";
@@ -10,7 +10,7 @@ import { acsScripts, PCD } from "../src/acs.mjs";
 import { runScenarioIfMain, compareOfflineAndOnline } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
-import { addClient, SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { addClient, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const RED_DEF = "ZXATTACHRED", FIRST_NUM = 15180, FIRST_TID = 70, LIGHT_NEAR = 16, ROW_Y = 768;
 export const GLDEFS = `pointlight ${RED_DEF}\n{\n  color 1.0 0.0 0.0\n  size 40\n}\n`;
@@ -131,7 +131,6 @@ export async function judgeNetplay(set, label) {
 
 export const SIDES = [{ name: "vk" }];
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
 ];
 
