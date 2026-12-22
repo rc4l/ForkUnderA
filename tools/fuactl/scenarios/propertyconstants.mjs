@@ -5,6 +5,7 @@
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareEachLaunch } from "../src/template.mjs";
 import { actorDef } from "../src/decoratechecks.mjs";
+import { sleep } from "../src/capture.mjs";
 
 const NUM = 31600;
 // [Doruk-Aksoy] Each property as written and the value it must hold.
@@ -47,7 +48,6 @@ export function judgePropertyConstantsFrom(label, classes) {
   return { line: `${ok ? "PASS" : "FAIL"} ${label}: ${said}`, failed: ok ? 0 : 1 };
 }
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function judgePropertyConstants(c, inst, label) {
   await sleep(500);

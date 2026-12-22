@@ -11,6 +11,7 @@
 #include "doomdef.h"
 #include "doomstat.h"
 #include "features/net-session/netrole.h"
+#include "features/reverse-gravity/reversegravity.h"
 #include "p_local.h"
 
 #include <cmath>
@@ -82,7 +83,9 @@ void Apply(ticcmd_t *cmd, int playernum)
 	if (pmo == NULL) return;
 	const double heading = fua_debug_aimassist_heading;
 	const AActor *target = Pick(pmo, fua_debug_aimassist_range);
-	const double eyeZ = FIXED2DBL(pmo->z + pmo->height / 2) + (pmo->IsKindOf(RUNTIME_CLASS(APlayerPawn)) ? FIXED2DBL(static_cast<APlayerPawn *>(pmo)->AttackZOffset) : 8.0);
+	// [MGOOOOOO] features/reverse-gravity: a reversed body aims from as far under its top.
+	const fixed_t shotRise = pmo->height / 2 + (pmo->IsKindOf(RUNTIME_CLASS(APlayerPawn)) ? static_cast<APlayerPawn *>(pmo)->AttackZOffset : 8 * FRACUNIT);
+	const double eyeZ = FIXED2DBL(zx::reversegravity::HeightFromFeet(zx::reversegravity::Reversed(pmo), pmo, pmo->z, shotRise));
 	const Aim want = target != NULL
 		? ComputeAimAt(FIXED2DBL(pmo->x), FIXED2DBL(pmo->y), eyeZ, FIXED2DBL(target->x), FIXED2DBL(target->y), FIXED2DBL(target->z + target->height / 2))
 		: Aim{ heading, 0.0 };

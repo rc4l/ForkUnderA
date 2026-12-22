@@ -316,6 +316,7 @@ bool S_CheckSingular (int sound_id, const FSoundChan *starting = NULL);   // [Do
 
 // [BB]
 bool S_IsMusicPaused ( void );
+bool S_ListenerUpsideDown ();   // [MGOOOOOO] whether the last listener set heard with its view turned over (features/reverse-gravity)
 void S_StopSoundID (int sound_id, int channel);
 
 // Stops a sound emanating from one of an emitter's channels.

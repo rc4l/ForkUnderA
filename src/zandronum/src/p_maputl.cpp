@@ -55,6 +55,7 @@
 #include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
 #include "features/decorate-methods/computation/methods_compute.h"   // [Doruk-Aksoy] RoughMonsterSearch frontonly and fov
 #include "features/acs-traces/computation/tracesize_compute.h"   // [Doruk-Aksoy] thick traces
+#include "features/reverse-gravity/reversegravity.h"   // [MGOOOOOO] a reversed actor's ceilings take the floors' fudge
 #include <cstddef>
 
 // [Doruk-Aksoy] uzdoom@a8e7a7c9c9: what P_RoughMonsterSearch skips, UZDoom's BlockCheckInfo.
@@ -188,31 +189,34 @@ void P_LineOpening (FLineOpening &open, AActor *actor, const line_t *linedef,
 
 		/*Printf ("]]]]]] %d %d\n", ff, bf);*/
 
-		open.topsec = fc < bc? front : back;
-		open.ceilingpic = open.topsec->GetTexture(sector_t::ceiling);
-		open.top = fc < bc ? fc : bc;
+		// [MGOOOOOO] features/reverse-gravity: which side's plane an actor crossing stands on, the [RH] fudge's choice when it nearly meets the other's; the back test's front b is upstream's.
+		auto standOnFront = [&](zx::reversegravity::OpeningSide side) {
+			return side == zx::reversegravity::OpeningSide::Front ||
+				(side == zx::reversegravity::OpeningSide::ActorsSide && !P_PointOnLineSide (refx, refy, linedef));
+		};
 
-		bool usefront;
+		// [MGOOOOOO] features/reverse-gravity: a reversed actor stands on the ceilings, so it takes the fudge there as others take it on floors.
+		if (actor != NULL && zx::reversegravity::Reversed (actor))
+		{
+			const bool frontTop = standOnFront (zx::reversegravity::ComputeOpeningSide (refx == FIXED_MIN, -fc.Raw(), -bc.Raw(),
+				(front->ceilingplane.a | front->ceilingplane.b) == 0, (back->ceilingplane.a | front->ceilingplane.b) == 0));
+			open.topsec = frontTop ? front : back;
+			open.top = frontTop ? fc : bc;
+		}
+		else
+		{
+			open.topsec = fc < bc? front : back;
+			open.top = fc < bc ? fc : bc;
+		}
+		open.ceilingpic = open.topsec->GetTexture(sector_t::ceiling);
 
 		// [RH] fudge a bit for actors that are moving across lines
 		// bordering a slope/non-slope that meet on the floor. Note
 		// that imprecisions in the plane equation mean there is a
 		// good chance that even if a slope and non-slope look like
 		// they line up, they won't be perfectly aligned.
-		if (refx == FIXED_MIN ||
-			abs (ff-bf) > 256)
-		{
-			usefront = (ff > bf);
-		}
-		else
-		{
-			if ((front->floorplane.a | front->floorplane.b) == 0)
-				usefront = true;
-			else if ((back->floorplane.a | front->floorplane.b) == 0)
-				usefront = false;
-			else
-				usefront = !P_PointOnLineSide (refx, refy, linedef);
-		}
+		const bool usefront = standOnFront (zx::reversegravity::ComputeOpeningSide (refx == FIXED_MIN, ff.Raw(), bf.Raw(),
+			(front->floorplane.a | front->floorplane.b) == 0, (back->floorplane.a | front->floorplane.b) == 0));
 
 		if (usefront)
 		{

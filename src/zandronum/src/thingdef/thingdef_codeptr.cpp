@@ -63,6 +63,7 @@
 #include "d_event.h"		// [rc4l] BT_ATTACK (A_RefireTo)
 #include "features/mbf21/computation/hitscan_spread_compute.h"
 #include "features/a_fireprojectile/computation/fireprojectile_ammo_compute.h"
+#include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] a half-turned caller's spawns and shots
 #include "i_system.h"
 #include "p_local.h"
 #include "c_console.h"
@@ -1568,10 +1569,14 @@ static void ZX_SpawnProjectile( AActor *self, const PClass *ti, fixed_t SpawnHei
 	{
 		if (ti) 
 		{
+			// [MGOOOOOO] features/reverse-gravity: a half-turned caller's side offset, turn and pitch turn over with it, and its heights hang the missile under its top.
+			Spawnofs_XY = zx::reversegravity::BodyAxis (self, Spawnofs_XY);
+			if (!(flags & CMF_ABSOLUTEANGLE)) Angle = zx::reversegravity::BodyTurn (self, Angle);
+			pitch = zx::reversegravity::BodyTurn (self, pitch);
 			angle_t ang = (self->angle - ANGLE_90) >> ANGLETOFINESHIFT;
 			fixed_t x = FixedMul(Spawnofs_XY, finecosine[ang]);	// [Doruk-Aksoy] uzdoom: a fractional offset
 			fixed_t y = FixedMul(Spawnofs_XY, finesine[ang]);
-			fixed_t z = SpawnHeight + self->GetBobOffset() - 32*FRACUNIT + (self->player? self->player->crouchoffset : 0);
+			fixed_t z = zx::reversegravity::SpawnRise (self, SpawnHeight + self->GetBobOffset() + (self->player? self->player->crouchoffset : 0), ti) - 32*FRACUNIT;
 
 			switch (aimmode)
 			{
@@ -1590,14 +1595,14 @@ static void ZX_SpawnProjectile( AActor *self, const PClass *ti, fixed_t SpawnHei
 				break;
 
 			case 1:
-				missile = P_SpawnMissileXYZ(self->x+x, self->y+y, self->z + self->GetBobOffset() + SpawnHeight, self, ref, ti, false);
+				missile = P_SpawnMissileXYZ(self->x+x, self->y+y, self->z + zx::reversegravity::SpawnRise (self, self->GetBobOffset() + SpawnHeight, ti), self, ref, ti, false);
 				break;
 
 			case 2:
 				self->x += x;
 				self->y += y;
 				zx::cells::Refresh (self);	// [Doruk-Aksoy] features/blockmap-filter: offset without relinking while the missile spawns
-				missile = P_SpawnMissileAngleZSpeed(self, self->z + self->GetBobOffset() + SpawnHeight, ti, self->angle, 0, GetDefaultByType(ti)->Speed, self, false);
+				missile = P_SpawnMissileAngleZSpeed(self, self->z + zx::reversegravity::SpawnRise (self, self->GetBobOffset() + SpawnHeight, ti), ti, self->angle, 0, GetDefaultByType(ti)->Speed, self, false);
  				self->x -= x;
 				self->y -= y;
 				zx::cells::Refresh (self);	// [Doruk-Aksoy] features/blockmap-filter: back
@@ -1809,10 +1814,12 @@ static void FireCustomBulletMissile(AActor *self, const PClass *missile, fixed_t
 {
 	const angle_t side = (pangle - ANGLE_90) >> ANGLETOFINESHIFT;
 	const fixed_t homeX = self->x, homeY = self->y;
+	// [MGOOOOOO] features/reverse-gravity: a half-turned shooter's side offset turns over with it, and its height hangs the missile under its top.
+	offsetXY = zx::reversegravity::BodyAxis (self, offsetXY);
 	// [Doruk-Aksoy] The shooter stands at the offset only while the missile spawns, as UZDoom's SetXYZ does.
 	self->x += FixedMul(offsetXY, finecosine[side]);
 	self->y += FixedMul(offsetXY, finesine[side]);
-	AActor *proj = P_SpawnMissileAngleZSpeed(self, self->z + self->GetBobOffset() + height, missile, self->angle, 0,
+	AActor *proj = P_SpawnMissileAngleZSpeed(self, self->z + zx::reversegravity::SpawnRise (self, self->GetBobOffset() + height, missile), missile, self->angle, 0,
 		GetDefaultByType(missile)->Speed, self, false, false);
 	self->x = homeX;
 	self->y = homeY;
@@ -1837,6 +1844,24 @@ enum CBA_Flags
 	CBAF_NOPITCH = 8,
 	CBAF_NORANDOMPUFFZ = 16,
 };
+
+// [MGOOOOOO] One bullet's turn and pitch off its aim, as given or spread at random, which turn over with a half-turned shooter (features/reverse-gravity).
+static void SpreadBullet(const AActor *self, bool explicitAngle, angle_t spreadXY, angle_t spreadZ, int &angle, int &slope)
+{
+	angle_t turn, tilt;
+	if (explicitAngle)
+	{
+		turn = spreadXY;
+		tilt = spreadZ;
+	}
+	else
+	{
+		turn = pr_cwbullet.Random2() * (spreadXY / 255);
+		tilt = pr_cwbullet.Random2() * (spreadZ / 255);
+	}
+	angle += zx::reversegravity::BodyTurn (self, turn);
+	slope += zx::reversegravity::BodyTurn (self, tilt);
+}
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomBulletAttack)
 {
@@ -1880,17 +1905,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomBulletAttack)
 		{
 			int angle = bangle;
 			int slope = bslope;
-
-			if (Flags & CBAF_EXPLICITANGLE)
-			{
-				angle += Spread_XY;
-				slope += Spread_Z;
-			}
-			else
-			{
-				angle += pr_cwbullet.Random2() * (Spread_XY / 255);
-				slope += pr_cwbullet.Random2() * (Spread_Z / 255);
-			}
+			SpreadBullet(self, (Flags & CBAF_EXPLICITANGLE) != 0, Spread_XY, Spread_Z, angle, slope);
 
 			int damage = DamagePerBullet;
 
@@ -2044,7 +2059,8 @@ static void FireBulletMissile(AActor *self, const BulletMissile &missile, AActor
 	if (missile.type == NULL || zx::net::InClientMode())
 		return;
 	const angle_t side = (self->angle - ANGLE_90) >> ANGLETOFINESHIFT;
-	AActor *proj = P_SpawnPlayerMissile(self, FixedMul(missile.offsetXY, finecosine[side]), FixedMul(missile.offsetXY, finesine[side]),
+	const fixed_t offsetXY = zx::reversegravity::BodyAxis (self, missile.offsetXY);	// [MGOOOOOO] turned over with a half-turned shooter
+	AActor *proj = P_SpawnPlayerMissile(self, FixedMul(offsetXY, finecosine[side]), FixedMul(offsetXY, finesine[side]),
 		missile.height, missile.type, bangle, NULL, NULL, false, true, false);
 	if (proj == NULL)
 		return;
@@ -2086,17 +2102,7 @@ void A_FireBulletsHelper ( AActor *self,
 		{
 			int angle = bangle;
 			int slope = bslope;
-
-			if (Flags & FBF_EXPLICITANGLE)
-			{
-				angle += Spread_XY;
-				slope += Spread_Z;
-			}
-			else
-			{
-				angle += pr_cwbullet.Random2() * (Spread_XY / 255);
-				slope += pr_cwbullet.Random2() * (Spread_Z / 255);
-			}
+			SpreadBullet(self, (Flags & FBF_EXPLICITANGLE) != 0, Spread_XY, Spread_Z, angle, slope);
 			int damage = DamagePerBullet;
 
 			if (!(Flags & FBF_NORANDOM))
@@ -2367,26 +2373,29 @@ static void ZX_FireProjectile( AActor *self, const PClass *ti, const angle_t Ang
 
 	if (ti)
 	{
+		// [MGOOOOOO] features/reverse-gravity: a half-turned shooter's side offset, turn and pitch turn over with it (P_SpawnPlayerMissile hangs its height).
+		const fixed_t sideOfs = zx::reversegravity::BodyAxis (self, SpawnOfs_XY);
+		const angle_t turn = zx::reversegravity::BodyTurn (self, Angle);
 		angle_t ang = (self->angle - ANGLE_90) >> ANGLETOFINESHIFT;
-		fixed_t x = FixedMul(SpawnOfs_XY, finecosine[ang]);	// [Doruk-Aksoy] uzdoom: a fractional offset
-		fixed_t y = FixedMul(SpawnOfs_XY, finesine[ang]);
+		fixed_t x = FixedMul(sideOfs, finecosine[ang]);	// [Doruk-Aksoy] uzdoom: a fractional offset
+		fixed_t y = FixedMul(sideOfs, finesine[ang]);
 		fixed_t z = SpawnHeight;
 		fixed_t shootangle = fixed_t::FromUnsignedBits(self->angle);
 
-		if (AimAtAngle) shootangle+=fixed_t::FromUnsignedBits(Angle);
+		if (AimAtAngle) shootangle+=fixed_t::FromUnsignedBits(turn);
 
 		// Temporarily adjusts the pitch
 		fixed_t SavedPlayerPitch = self->pitch;
-		self->pitch += PitchAdjust;
+		self->pitch += zx::reversegravity::BodyAxis (self, PitchAdjust);
 
-		A_FireCustomMissileHelper( self, x, y, z, shootangle, ti, Angle , AimAtAngle, linetarget, NoAutoAim, TransferTranslation );
+		A_FireCustomMissileHelper( self, x, y, z, shootangle, ti, turn , AimAtAngle, linetarget, NoAutoAim, TransferTranslation );
 
 		if (NULL != self->player )
 		{
 			if ( self->player->cheats2 & CF2_SPREAD )
 			{
-				A_FireCustomMissileHelper( self, x, y, z, shootangle + ( ANGLE_45 / 3 ), ti, Angle, AimAtAngle, linetarget, NoAutoAim, TransferTranslation );
-				A_FireCustomMissileHelper( self, x, y, z, shootangle - ( ANGLE_45 / 3 ), ti, Angle, AimAtAngle, linetarget, NoAutoAim, TransferTranslation );
+				A_FireCustomMissileHelper( self, x, y, z, shootangle + ( ANGLE_45 / 3 ), ti, turn, AimAtAngle, linetarget, NoAutoAim, TransferTranslation );
+				A_FireCustomMissileHelper( self, x, y, z, shootangle - ( ANGLE_45 / 3 ), ti, turn, AimAtAngle, linetarget, NoAutoAim, TransferTranslation );
 			}
 		}
 
@@ -3457,7 +3466,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SpawnItem)
 	AActor * mo = Spawn( missile, 
 					self->x + FixedMul(distance, finecosine[self->angle>>ANGLETOFINESHIFT]), 
 					self->y + FixedMul(distance, finesine[self->angle>>ANGLETOFINESHIFT]), 
-					self->z - self->floorclip + self->GetBobOffset() + zheight, ALLOW_REPLACE);
+					zx::reversegravity::SpawnZ (self, self->GetBobOffset() + zheight, missile), ALLOW_REPLACE);	// [MGOOOOOO] hung under a reversed caller's top
 
 	int flags = (transfer_translation ? SIXF_TRANSFERTRANSLATION : 0) + (useammo ? SIXF_SETMASTER : 0);
 	bool res = InitSpawnedItem(self, mo, flags);
@@ -3516,6 +3525,14 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SpawnItemEx)
 
 	fixed_t x,y;
 
+	// [MGOOOOOO] features/reverse-gravity: what a half-turned caller gives in its own frame turns over with it.
+	const zx::reversegravity::SpawnFrame turned = zx::reversegravity::ComputeSpawnItemExFrame (zx::reversegravity::Reversed (self),
+		{ yofs.Raw(), yvel.Raw(), zvel.Raw(), Angle }, (flags & SIXF_ABSOLUTEANGLE) != 0, (flags & SIXF_ABSOLUTEPOSITION) != 0, (flags & SIXF_ABSOLUTEVELOCITY) != 0);
+	yofs = fixed_t::FromRaw (turned.side);
+	yvel = fixed_t::FromRaw (turned.sideVel);
+	zvel = fixed_t::FromRaw (turned.upVel);
+	Angle = turned.turn;
+
 	if (!(flags & SIXF_ABSOLUTEANGLE))
 	{
 		Angle += self->angle;
@@ -3548,7 +3565,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SpawnItemEx)
 	if ( NETWORK_ShouldActorNotBeSpawned ( self, missile, !!( flags & SIXF_CLIENTSIDE ) ) )
 		return;
 
-	AActor *mo = Spawn(missile, x, y, self->z - self->floorclip + self->GetBobOffset() + zofs, ALLOW_REPLACE);
+	AActor *mo = Spawn(missile, x, y, zx::reversegravity::SpawnZ (self, self->GetBobOffset() + zofs, missile), ALLOW_REPLACE);	// [MGOOOOOO] hung under a reversed caller's top
 	bool res = InitSpawnedItem(self, mo, flags);
 	ACTION_SET_RESULT(res);	// for an inventory item's use state
 	if (res)
@@ -3648,7 +3665,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_ThrowGrenade)
 	AActor * bo;
 
 	bo = Spawn(missile, self->x, self->y, 
-			self->z - self->floorclip + self->GetBobOffset() + zheight + 35*FRACUNIT + (self->player? self->player->crouchoffset : 0),
+			zx::reversegravity::SpawnZ (self, self->GetBobOffset() + zheight + 35*FRACUNIT + (self->player? self->player->crouchoffset : 0), missile),	// [MGOOOOOO] hung under a reversed thrower's top
 			ALLOW_REPLACE);
 	if (bo)
 	{
@@ -3670,8 +3687,10 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_ThrowGrenade)
 		fixed_t xy_vely = FixedMul(xy_xyscale, finesine[angle]);
 
 		pitch = angle_t(self->pitch) >> ANGLETOFINESHIFT;
-		fixed_t z_xyscale = FixedMul(zvel, finesine[pitch]);
-		fixed_t z_velz = FixedMul(zvel, finecosine[pitch]);
+		// [MGOOOOOO] features/reverse-gravity: the lift off its aim turns over with a half-turned thrower.
+		const fixed_t lift = zx::reversegravity::BodyAxis (self, zvel);
+		fixed_t z_xyscale = FixedMul(lift, finesine[pitch]);
+		fixed_t z_velz = FixedMul(lift, finecosine[pitch]);
 		fixed_t z_velx = FixedMul(z_xyscale, finecosine[angle]);
 		fixed_t z_vely = FixedMul(z_xyscale, finesine[angle]);
 
@@ -4669,7 +4688,7 @@ static bool DoCheckSightOrRange(AActor *self, AActor *camera, double range, bool
 	double dx = (double)(self->x - camera->x);
 	double dy = (double)(self->y - camera->y);
 	double dz;
-	fixed_t eyez = (camera->z + camera->height - (camera->height>>2));	// same eye height as P_CheckSight
+	fixed_t eyez = zx::reversegravity::SightZ (camera);	// same eye height as P_CheckSight
 	if (eyez > self->z + self->height)
 	{
 		dz = (double)(self->z + self->height - eyez);
@@ -4755,7 +4774,7 @@ static bool DoCheckRange(AActor *self, AActor *camera, double range, bool twodi)
 	double dx = (double)(self->x - camera->x);
 	double dy = (double)(self->y - camera->y);
 	double dz;
-	fixed_t eyez = (camera->z + camera->height - (camera->height>>2));	// same eye height as P_CheckSight
+	fixed_t eyez = zx::reversegravity::SightZ (camera);	// same eye height as P_CheckSight
 	if (twodi){	// [rc4l] two_dimension: measure the horizontal distance only, ignoring height.
 		dz = 0;
 	}
@@ -5631,24 +5650,15 @@ bool zx::decorateuzdoom::CheckLOF(AActor *self, int flags, fixed_t range, fixed_
 			offsetforward = FixedMul(self->radius, offsetforward);
 		}
 		
+		// [MGOOOOOO] features/reverse-gravity: a half-turned checker's side offset, turn and pitch turn over with it, and its height is measured from its top.
+		angle = zx::reversegravity::BodyTurn (self, angle);
+		pitch = zx::reversegravity::BodyTurn (self, pitch);
+		offsetwidth = zx::reversegravity::BodyAxis (self, offsetwidth);
+
 		x1 = self->x;
 		y1 = self->y;
-		z1 = self->z + offsetheight - self->floorclip;
-
-		if (!(flags & CLOFF_FROMBASE))
-		{ // default to hitscan origin
-
-			// Synced with hitscan: self->height is strangely NON-conscientious about getting the right actor for player
-			z1 += (self->height >> 1);
-			if (self->player != NULL)
-			{
-				z1 += FixedMul (self->player->mo->AttackZOffset, self->player->crouchfactor);
-			}
-			else
-			{
-				z1 += 8*FRACUNIT;
-			}
-		}
+		// [MGOOOOOO] From the feet, or by default from where a hitscan fires, P_RailShootZ's height.
+		z1 = (flags & CLOFF_FROMBASE) ? zx::reversegravity::AttackZ (self, offsetheight) : P_RailShootZ (self, offsetheight, 0);
 
 		if (target)
 		{
@@ -5682,7 +5692,7 @@ bool zx::decorateuzdoom::CheckLOF(AActor *self, int flags, fixed_t range, fixed_
 			}
 			else if (flags & CLOFF_AIM_VERT_NOOFFSET)
 			{
-				pitch += R_PointToAngle2 (0,0, (fixed_t)xyvec.Length(), target->z - z1 + offsetheight + target->height / 2);
+				pitch += R_PointToAngle2 (0,0, (fixed_t)xyvec.Length(), target->z - z1 + zx::reversegravity::BodyAxis (self, offsetheight) + target->height / 2);
 			}
 			else
 			{
@@ -6867,9 +6877,15 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetPitch)
 
 	// [Doruk-Aksoy] uzdoom@eaba63e13b: a player's pitch within its limits, another's under SPF_FORCECLAMP within 89 degrees of level (ClampPitch).
 	const int limit = (int)FLOAT2ANGLE(89.);
-	pitch = ComputeSetPitchClamp(pitch, ref->player != NULL, flags, ref->player != NULL ? ref->player->MinPitch : -limit, ref->player != NULL ? ref->player->MaxPitch : limit);
+	// [MGOOOOOO] features/reverse-gravity: a half-turned player takes the pitch in its own frame, as DECORATE reads it.
+	pitch = zx::reversegravity::BodyTurn(ref, pitch);
+	// [MGOOOOOO] features/reverse-gravity: a reversed player's limits turn over, its own down keeping the down limit.
+	const zx::reversegravity::PitchRange limits = zx::reversegravity::ComputePitchRange(zx::reversegravity::Reversed(ref),
+		ref->player != NULL ? ref->player->MinPitch : -limit, ref->player != NULL ? ref->player->MaxPitch : limit);
+	pitch = ComputeSetPitchClamp(pitch, ref->player != NULL, flags, (int)limits.least, (int)limits.most);
 	ref->SetPitch(pitch, !!(flags & kSpfInterpolate));
-	zx::decorateuzdoom::KeepExactWrite(ref, zx::decorateblocks::kNativeFieldPitch, degrees);
+	// [MGOOOOOO] features/reverse-gravity: kept as the world's pitch, so a flip before the read cannot leave it in the wrong frame.
+	zx::decorateuzdoom::KeepExactWrite(ref, zx::decorateblocks::kNativeFieldPitch, zx::reversegravity::BodyPitch(ref, degrees));
 }
 
 //===========================================================================
@@ -6953,7 +6969,9 @@ void zx::decorateblocks::WriteNativeField(AActor *self, int field, double value)
 		self->SetAngle(FLOAT2ANGLE(value), false);
 		break;
 	case kNativeFieldPitch:
-		self->SetPitch((int)FLOAT2ANGLE(value), false);
+		// [MGOOOOOO] features/reverse-gravity: in a half-turned player's own frame, as A_SetPitch takes it, and kept as the world's.
+		self->SetPitch((int)zx::reversegravity::BodyTurn(self, FLOAT2ANGLE(value)), false);
+		value = zx::reversegravity::BodyPitch(self, value);
 		break;
 	case kNativeFieldRoll:
 		SetActorRoll(self, FLOAT2ANGLE(value), false);
@@ -7280,6 +7298,12 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_ChangeVelocity)
 		return;
 
 	INTBOOL was_moving = (INTBOOL)(ref->velx | ref->vely | ref->velz);
+
+	// [MGOOOOOO] features/reverse-gravity: speeds given relative to a half-turned player turn over in its side and up axes, as A_SpawnItemEx's do.
+	const zx::reversegravity::BodyVelocity given = { y.Raw(), z.Raw() };
+	const zx::reversegravity::BodyVelocity body = zx::reversegravity::ComputeChangeVelocityFrame(zx::reversegravity::Reversed(ref), (flags & 1) != 0, given);
+	y = fixed_t::FromRaw(body.side);
+	z = fixed_t::FromRaw(body.up);
 
 	fixed_t vx = x, vy = y, vz = z;
 	fixed_t sina = finesine[ref->angle >> ANGLETOFINESHIFT];
@@ -8381,13 +8405,20 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SpawnObject)
 	if (self->DamageType == NAME_Massacre && GetDefaultByType(type)->flags3 & MF3_ISMONSTER)
 		return;
 
+	// [MGOOOOOO] features/reverse-gravity: what a half-turned caller gives in its own frame turns over with it.
+	const zx::reversegravity::SpawnFrame turned = zx::reversegravity::ComputeSpawnItemExFrame (zx::reversegravity::Reversed (self),
+		{ yofs.Raw(), yvel.Raw(), zvel.Raw(), angle }, false, false, false);
+	yofs = fixed_t::FromRaw (turned.side);
+	yvel = fixed_t::FromRaw (turned.sideVel);
+	zvel = fixed_t::FromRaw (turned.upVel);
+	angle = turned.turn;
 	const angle_t an = self->angle + angle;
 	const int fan = an >> ANGLETOFINESHIFT;
 	const fixed_t dx = FixedMul(xofs, finecosine[fan]) - FixedMul(yofs, finesine[fan]);
 	const fixed_t dy = FixedMul(xofs, finesine[fan]) + FixedMul(yofs, finecosine[fan]);
 
 	// [Doruk-Aksoy] UZDoom's MBF21_SpawnObject: the offset is from the spawner's drawn feet, its floorclip and bob taken in.
-	AActor *mo = Spawn(type, self->x + dx, self->y + dy, self->z - self->floorclip + self->GetBobOffset() + zofs, ALLOW_REPLACE);
+	AActor *mo = Spawn(type, self->x + dx, self->y + dy, zx::reversegravity::SpawnZ (self, self->GetBobOffset() + zofs, type), ALLOW_REPLACE);	// [MGOOOOOO] hung under a reversed caller's top
 	if (mo == NULL)
 		return;
 
@@ -8829,6 +8860,10 @@ DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_WeaponProjectile)
 		return;
 
 	// [Doruk-Aksoy] UZDoom's MBF21_WeaponProjectile: spawned at the sideways offset and autoaimed along the offset angle, then turned by the pitch about its own, speed kept.
+	// [MGOOOOOO] features/reverse-gravity: a half-turned shooter's side offset, turn and pitch turn over with it (P_SpawnPlayerMissile hangs its height).
+	hoffset = zx::reversegravity::BodyAxis (self, hoffset);
+	angle = zx::reversegravity::BodyTurn (self, angle);
+	pitch = zx::reversegravity::BodyAxis (self, pitch);
 	const int oan = (self->angle - ANGLE_90) >> ANGLETOFINESHIFT;
 	AActor *linetarget;
 	// Don't tell clients to spawn the missile yet; that happens after the adjustments below.

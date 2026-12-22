@@ -30,6 +30,8 @@
 #include "features/destructible/destructible.h"	// [Doruk-Aksoy] ResetHealth
 #include "features/gamecopy/level.h"   // [rc4l] the level as the copy holds it
 #include "features/gamecopy/players.h"   // [rc4l] the console player as the copy holds it
+#include "features/gamecopy/actors.h"   // [MGOOOOOO] the console player's body as the copy holds it
+#include "features/reverse-gravity/reversegravity.h"   // [MGOOOOOO] ViewTurned, a reversed player's turned controls
 #include "features/handoff/gamethread.h"   // [rc4l] TicInFlight
 #include "features/net-snapshot/movers.h"   // [Kaori-Chani] MoverResetBegin
 #include "features/net-snapshot/polyobj.h"   // [Kaori-Chani] PolyCapture
@@ -776,6 +778,7 @@ static inline int joyint(double val)
 // or reads it from the demo buffer.
 // If recording a demo, write it out
 //
+static bool G_ControlsTurned ();
 void G_BuildTiccmd (ticcmd_t *cmd)
 {
 	// [rc4l] features/latency: this tic carries every input taken before it.
@@ -968,6 +971,9 @@ void G_BuildTiccmd (ticcmd_t *cmd)
 
 	mousex = mousey = 0;
 
+	// [MGOOOOOO] features/reverse-gravity: on an upside-down view, strafing to the screen's right is the world's left.
+	side = (int)zx::reversegravity::ComputeBodyAxis (G_ControlsTurned (), side);
+
 	// Build command.
 	if (forward > MAXPLMOVE)
 		forward = (int)(MAXPLMOVE);
@@ -1042,7 +1048,7 @@ void G_BuildTiccmd (ticcmd_t *cmd)
 CVAR (Bool,		smooth_mouse,	false,	CVAR_GLOBALCONFIG|CVAR_ARCHIVE)
 
 // [rc4l] features/handoff: what turning reads of the console player, live in the handoff and from the render copy beside a running tic, where a mouse move still turns the view.
-struct G_TurnPlayer { bool armed; float fovScale; float lookScale; bool spectating; bool freelook; };
+struct G_TurnPlayer { bool armed; float fovScale; float lookScale; bool spectating; bool freelook; bool turned; };
 static G_TurnPlayer G_TurnPlayerNow ()
 {
 	G_TurnPlayer t;
@@ -1055,6 +1061,8 @@ static G_TurnPlayer G_TurnPlayerNow ()
 		t.spectating = p != NULL && p->bSpectating;
 		// [rc4l] FLevelLocals::IsFreelookAllowed on the copy's flags, dmflags being the main thread's.
 		t.freelook = (dmflags & DF_NO_FREELOOK) ? false : (dmflags & DF_YES_FREELOOK) ? true : !(zx::gamecopy::Level ().flags & LEVEL_FREELOOK_NO);
+		const zx::gamecopy::ActorRecord *const body = p != NULL ? zx::gamecopy::Record (p->mo) : NULL;
+		t.turned = zx::reversegravity::ViewTurned (body != NULL && body->reversed);
 		return t;
 	}
 	player_t &p = players[consoleplayer];
@@ -1063,7 +1071,14 @@ static G_TurnPlayer G_TurnPlayerNow ()
 	t.lookScale = t.armed ? zx::decorateuzdoom::LookScale (p.ReadyWeapon->GetClass ()) : 0.f;
 	t.spectating = p.bSpectating;
 	t.freelook = level.IsFreelookAllowed ();
+	t.turned = zx::reversegravity::ViewTurned (p.mo != NULL && zx::reversegravity::Reversed (p.mo));
 	return t;
+}
+
+// [MGOOOOOO] features/reverse-gravity: whether the console player's turning, looking and strafing are turned to its upside-down view.
+static bool G_ControlsTurned ()
+{
+	return G_TurnPlayerNow ().turned;
 }
 
 void G_AddViewPitch (int look, bool mouse)
@@ -1074,6 +1089,8 @@ void G_AddViewPitch (int look, bool mouse)
 	}
 	const G_TurnPlayer turner = G_TurnPlayerNow ();
 	look = zx::decorateuzdoom::ComputeLookAdjust (look << 16, turner.armed, turner.fovScale, turner.lookScale);
+	// [MGOOOOOO] features/reverse-gravity: on an upside-down view, looking to the screen's top is looking down the world.
+	look = (int)zx::reversegravity::ComputeBodyAxis (turner.turned, look);
 	// [BB] Allow spectators to freelook no matter what. Note: This probably causes some
 	// sky rendering errors in software mode.
 	if (!turner.freelook && ( turner.spectating == false ) && ( CLIENTDEMO_IsInFreeSpectateMode() == false ))
@@ -1118,6 +1135,8 @@ void G_AddViewAngle (int yaw, bool mouse)
 	}
 	const G_TurnPlayer turner = G_TurnPlayerNow ();
 	yaw = zx::decorateuzdoom::ComputeLookAdjust (yaw << 16, turner.armed, turner.fovScale, turner.lookScale);
+	// [MGOOOOOO] features/reverse-gravity: on an upside-down view, turning to the screen's right turns the world's left.
+	yaw = (int)zx::reversegravity::ComputeBodyAxis (turner.turned, yaw);
 	LocalViewAngle -= yaw;
 	if (yaw != 0)
 	{

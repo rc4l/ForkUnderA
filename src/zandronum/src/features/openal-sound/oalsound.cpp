@@ -2303,7 +2303,8 @@ void OpenALSoundRenderer::UpdateListener(SoundListener *listener)
     orient[2] = (float) -sin(angle);
     // up
     orient[3] = 0.f;
-    orient[4] = 1.f;
+    // [MGOOOOOO] features/reverse-gravity: a turned-over view hears with its head down, its right being the world's left.
+    orient[4] = listener->upsideDown ? -1.f : 1.f;
     orient[5] = 0.f;
 
     alListenerfv(AL_ORIENTATION, orient);

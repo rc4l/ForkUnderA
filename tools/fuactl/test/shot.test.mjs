@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { overTimeSteps, stepPausedTics, BUILD_TARGETS, PK3_TARGETS, repeatedCaptures, repeatNote, compile, TOOL_OUTPUT_LIMIT, buildThreads, msbuildWidth } from "../src/shot.mjs";
+import { overTimeSteps, stepPausedTics, captureSteps, BUILD_TARGETS, PK3_TARGETS, repeatedCaptures, repeatNote, compile, TOOL_OUTPUT_LIMIT, buildThreads, msbuildWidth } from "../src/shot.mjs";
 import { tempDir } from "../src/tempdir.mjs";
 
 // [Doruk-Aksoy] A build from an empty tree prints tens of megabytes, which spawnSync's 1 MB default cut off as a bare "build failed" while its compilers ran on.
@@ -77,6 +77,28 @@ test("stepping a paused sim listens for the refreeze before asking for the step"
   release();
   await stepping;
   assert.equal(done, true);
+});
+
+// [MGOOOOOO] A fake bridge whose tic moves only when a step's stepped event fires, so a read before the step lands sees the old tic.
+test("steps reads each tic after its step lands, lets the action go before tic release, and captures nothing when told", async () => {
+  let tic = 0, landed = 0, stepped = null;
+  const sent = [], seen = [];
+  const c = {
+    onEvent: () => () => {},
+    waitEvent: (name) => new Promise((r) => { stepped = r; }),
+    rpc: async (cmd, args) => {
+      if (cmd === "console.exec") sent.push(`${args.text}@${landed}`);
+      if (cmd === "sim.tic") return { gametic: tic += 100 };
+      if (cmd === "sim.step") setTimeout(() => { landed++; stepped(); }, 5);
+      if (cmd === "player.camera") { seen.push(landed); return { z: 10 * landed, viewz: 10 * landed + 41 }; }
+      return {};
+    },
+  };
+  const out = await captureSteps(c, { tag: "jump", hold: "+jump", count: 3, release: 1, capture: false, settleTics: 1 });
+  assert.deepEqual(seen, [1, 2, 3], "each read follows its own step");
+  assert.deepEqual(out, [{ name: "jump_00", z: 10, viewz: 51, vk: null }, { name: "jump_01", z: 20, viewz: 61, vk: null },
+    { name: "jump_02", z: 30, viewz: 71, vk: null }]);
+  assert.deepEqual(sent, ["-jump@0", "+jump@0", "-jump@1", "-jump@3"], "released before the second tic, and again at the end");
 });
 
 test("a build compiles the engine, its data pk3s and the server registry", () => {

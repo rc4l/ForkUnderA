@@ -21,6 +21,7 @@ import { BridgeClient } from "./client.mjs";
 import { moduleFrame } from "./stacks.mjs";
 import { readRegistry, pidAlive } from "./registry.mjs";
 import { sampleProcess } from "./sample.mjs";
+import { sleep } from "./capture.mjs";
 
 // The env var the engine's bridge reads at startup. Present in the binary iff FUA_MCP_BRIDGE was on.
 export const BRIDGE_MARKER = "ZANDRONUM_BRIDGE_PORT";
@@ -58,8 +59,6 @@ export function classifyLiveness({ processAlive, connected, ticA = null, ticB = 
 }
 
 // ---- Hang diagnosis --------------------------------------------------------
-
-function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
 
 async function realProbe(port, token, gapMs, connectTimeoutMs) {
   const c = new BridgeClient();

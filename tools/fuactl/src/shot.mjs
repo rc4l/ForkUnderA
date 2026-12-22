@@ -238,9 +238,10 @@ export function releaseOf(hold) { return String(hold).replace(/^\+/, "-"); }
 export function stepTag(tag, i) { return `${tag}_${String(i).padStart(2, "0")}`; }
 
 // [rc4l] An action held from a settled start and stepped one tic at a time, a capture and the eye height each tic, for a fault that shows for a tic or two of a transition.
-export async function captureSteps(c, { tag, hold, count = 8, engineBin, outDir = null, settleTics = 35 }) {
+// [MGOOOOOO] Each tic is read once its step has run, the action let go before tic `release` when given, and `capture: false` keeps only the heights.
+export async function captureSteps(c, { tag, hold, count = 8, release = null, capture = true, engineBin, outDir = null, settleTics = 35 }) {
   outDir = outDir || sweepDirFor(engineBin);
-  fs.mkdirSync(outDir, { recursive: true });
+  if (capture) fs.mkdirSync(outDir, { recursive: true });
   await exec(c, releaseOf(hold));
   await c.rpc("sim.resume", {}).catch(() => {});
   await waitTics(c, settleTics);
@@ -249,10 +250,11 @@ export async function captureSteps(c, { tag, hold, count = 8, engineBin, outDir 
   const steps = [];
   try {
     for (let i = 0; i < count; i++) {
-      await c.rpc("sim.step", { tics: 1 });
+      if (i === release) await exec(c, releaseOf(hold));
+      await stepPausedTics(c, 1);
       const cam = await c.rpc("player.camera", {});
       const name = stepTag(tag, i);
-      steps.push({ name, viewz: cam.viewz, vk: await captureVulkan(c, path.posix.join(outDir, `${name}_vk.png`)) });
+      steps.push({ name, z: cam.z, viewz: cam.viewz, vk: capture ? await captureVulkan(c, path.posix.join(outDir, `${name}_vk.png`)) : null });
     }
   } finally {
     await exec(c, releaseOf(hold));

@@ -444,6 +444,8 @@ OptionMenu "FUAOptions"
 		Option	"Check for updates",	"cl_fua_update_notify",		"OnOff",			"cl_fua_update_choosable"
 	}
 	Option	"Asset caching",			"cl_fua_caching",			"FuaCachingModes"
+	// [MGOOOOOO] features/reverse-gravity: a player walking on ceilings sees upside down, its turning, looking and strafing turned to match.
+	Option	"Upside-down view on ceilings",	"cl_fua_reversegravityview",	"OnOff"
 }
 
 // [rc4l] Filled by features/wad-folders (RefreshMenu) each time it opens: an Add button and the folders, each removable.
