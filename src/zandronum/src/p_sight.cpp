@@ -25,6 +25,7 @@
 
 #include "stats.h"
 #include "features/blockmap-filter/cellarrays.h"
+#include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] SightZ, the looker's eye
 #include <cstdint>
 
 static FRandom pr_botchecksight ("BotCheckSight");
@@ -71,7 +72,7 @@ public:
 
 	SightCheck(const AActor * t1, const AActor * t2, int flags)
 	{
-		lastztop = lastzbottom = sightzstart = t1->z + t1->height - (t1->height>>2);
+		lastztop = lastzbottom = sightzstart = zx::reversegravity::SightZ (t1);	// [MGOOOOOO] over its bottom when reversed
 		lastsector = t1->Sector;
 		sightthing=t1;
 		seeingthing=t2;

@@ -81,6 +81,13 @@ void ComputeModelMatrix(const ModelPose &p, float out[16])
 	Identity(out);
 	Translate(out, p.position[0], p.position[1], p.position[2]);
 	Rotate(out, p.yaw, 0, 1, 0);
+	// [MGOOOOOO] features/reverse-gravity: half a turn about its facing (model x, once yawed) at its middle, so its feet meet its top.
+	if (p.halfTurn)
+	{
+		Translate(out, 0, p.halfTurnPivot, 0);
+		Rotate(out, 180.f, 1, 0, 0);
+		Translate(out, 0, -p.halfTurnPivot, 0);
+	}
 	Rotate(out, p.pitch, 0, 0, 1);
 	Rotate(out, p.roll, 1, 0, 0);
 	if (p.rotating)

@@ -300,10 +300,20 @@ export function doomPicture(width, height, index, { left = width >> 1, top = hei
   return Buffer.concat([head, ...new Array(width).fill(column)]);
 }
 
+// [MGOOOOOO] A pk3 file's bytes, its data a Buffer or latin1 text.
+const fileBytes = (f) => (Buffer.isBuffer(f.data) ? f.data : Buffer.from(f.data || "", "latin1"));
+
+// [MGOOOOOO] The text of the file of that name in a list pk3() takes, read as pk3() writes it; throws naming the files when it is missing.
+export function fileText(files, name) {
+  const file = files.find((f) => f.name === name);
+  if (!file) throw new Error(`no ${name} among ${files.map((f) => f.name).join(", ")}`);
+  return fileBytes(file).toString("latin1");
+}
+
 // [rc4l] A pk3 from files by path ({ name, data }), stored rather than deflated: what MODELDEF needs, since it finds a model by full path and a wad's lumps have none.
 // [Doruk-Aksoy] { deflate: true } compresses every file as most mods ship theirs, which the engine then inflates whole to read.
 export function pk3(files, { deflate = false } = {}) {
-  const datas = files.map((f) => (Buffer.isBuffer(f.data) ? f.data : Buffer.from(f.data || "", "latin1")));
+  const datas = files.map(fileBytes);
   const names = files.map((f) => Buffer.from(f.name, "latin1"));
   const locals = [], central = [];
   let at = 0;

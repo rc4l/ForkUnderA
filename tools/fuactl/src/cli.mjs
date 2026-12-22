@@ -5,7 +5,7 @@
 // -DFUA_MCP_BRIDGE=ON (ZX_MCP_BRIDGE=1 ./mac_compile.sh) and armed with ZANDRONUM_BRIDGE_PORT.
 import { reap, readRegistry, pidAlive, engineCheck } from "./registry.mjs";
 import { runDeterminismCheck, runPerfAblation, runNetBandwidth } from "./session.mjs";
-import { launchInstance, stopInstance, stoppingLeftInstances, resolveEngine, resFlag, slashed, watchFatal } from "./launch.mjs";
+import { launchInstance, stopInstance, stoppingLeftInstances, resolveEngine, resFlag, slashed, watchFatal, exitCodeOnEnd } from "./launch.mjs";
 import { BridgeClient } from "./client.mjs";
 import { diligentRun } from "./diligent.mjs";
 import { sampleNotes, sampleProcess, sampleTable } from "./sample.mjs";
@@ -175,7 +175,7 @@ function parseFlags(argv) {
 const USAGE = `fuactl <command>
   ls                                 list registered engine instances
   reap [--kill] [--all]              prune dead; --kill SIGTERMs ORPHANS only (other sessions safe); --all kills every live instance
-  launch [--map M] [--seed S] [--port P] [--token T] [--iwad W] [--skill N] [--file a.wad,b.pk3] [--cvar k=v,k2=v2] [--arg "-host,+sv_hostname,X"] [--opengl | --d3d12 | --d3d11] [--play] [--no-focus | --focus]   launch one supervised bridge instance, on Vulkan unless --opengl, its window opening under yours without taking the foreground with --no-focus or FUACTL_NO_FOCUS=1 (--focus overrides that; a hands-off one never takes it) (stays up until Ctrl-C)
+  launch [--map M] [--seed S] [--port P] [--token T] [--iwad W] [--skill N] [--file a.wad,b.pk3] [--cvar k=v,k2=v2] [--arg "-host,+sv_hostname,X"] [--opengl | --d3d12 | --d3d11] [--play] [--no-focus | --focus]   launch one supervised bridge instance, on Vulkan unless --opengl, its window opening under yours without taking the foreground with --no-focus or FUACTL_NO_FOCUS=1 (--focus overrides that; a hands-off one never takes it) (stays up until Ctrl-C or the engine exits, then leaves with its exit code)
   sample --pid P | --port P [--seconds N] [--top N] [--engine] [--stacks] [--thread game|all] [--table]   hottest functions (macOS sample / Linux perf / Windows in-engine, which needs --port); --stacks adds each function's inclusive share on Windows, --thread game samples the thread running tics instead of the main one and --thread all every thread together (no stacks), as a library's own pool; --table prints them as text
   hang --port P [--token T] [--pid P] [--gap MS]   why an instance stopped answering: gone / unreachable / stalled / paused / healthy, plus the function it is stuck in (on Windows from its busiest threads' native stacks)
   doctor [--exe PATH] [--src DIR]      is the configured engine driveable at all (bridge compiled in?) and is it older than the source?
@@ -188,7 +188,7 @@ const USAGE = `fuactl <command>
   queue add <description> [--port P] [--name SPOT] [--no-instance [--map M]]   save the instance's vantage as a spot and queue the problem seen there (report-queue skill); --no-instance queues one seen where no engine answers (a browser page, an engine already gone), with its map when known and no spot
   queue list [--all] | next | note <id> <text> | done <id> [--unverified] [--note TEXT]   read and work the queue, oldest open item first
   burst <tag> [--count N] [--box x0,y0,x1,y1] [--spot S | --at --face] [--port P]   timed captures with the sim running and each one's box brightness, for an animation's rate or a light a paused shot hides; a capture repeating the one before is marked, with the causes to rule out
-  steps <tag> --hold +ACTION [--count N] [--spot S | --at --face] [--port P]   an action (+crouch) held and stepped one tic at a time, a capture and the eye height each tic, for a fault that shows only mid-transition
+  steps <tag> --hold +ACTION [--count N] [--release N] [--no-capture] [--spot S | --at --face] [--port P]   an action (+crouch) held and stepped one tic at a time, a capture and the body's and eye's heights each tic, for a fault that shows only mid-transition; --release N lets go before tic N (a jump held three tics), --no-capture keeps only the heights
   sector-of --pixel x,y [--spot S | --at --face] [--port P]   which sector's colour that pixel of a capture follows, found by painting halves of the map red and green (fua_sector_color); the sectors stay painted
   travel --to MAP [--max N] [--port P]   nextmap until the instance is on MAP, pressing use through each intermission, the way a player reached it
   quit [--port P] [--token T] [--park]   quit an instance (else the last play session) and wait until its port closes; one that refuses (no token) and whose launcher is gone is stopped as \`reap --kill\` would; exit 1 if it would not go; --park files its camera, wads and renderer first
@@ -213,7 +213,7 @@ const USAGE = `fuactl <command>
   trace --port P [--token T] [--seconds N] [--out FILE.csv]   every frame of a running instance for N seconds (fua_viewtrace): frame lengths apart from tic waits, what the slow frames spent more on, where it sat paused or unfocused, and the mouse input it got, gaps included
   walkcheck --port P [--runs N] [--seconds S] [--spot S | --at x,y,z --face yaw,pitch]   the W key held as a player holds it from the spot, N runs of S seconds each traced (fua_viewtrace): exit 1 when any frame stepped back or lurched ahead of the steady speed, a view that rubber-bands
   present [--seconds N] [--process NAME.exe] [--port P [--token T]] [--out FILE.csv]   what Windows put on screen, from PresentMon run as administrator (a UAC prompt): each app's frames handed over and shown a second and the compositor's own updates; with --port the instance's frames are recorded alongside and lined up second by second
-  play [--restart] [--port P] [--token T] [--spot NAME | --unpark] [--map M] [--file a.pk3,b.pk3] [--cvar k=v,k2=v2] [--preset ID --variant V --store DIR] [--webgpu | --opengl | --d3d12 | --d3d11] [--rt] [--monsters [--targetable]] [--lock] [--no-focus | --focus] [--res WxH]   a build to walk around in, opening under your windows without the foreground with --no-focus or FUACTL_NO_FOCUS=1, god and notarget on unless --targetable leaves monsters able to hear and chase the player, on Vulkan as players run it unless --webgpu or --opengl asks otherwise, or the API a --spot or --unpark was recorded on; sized to --res or the spot's view by vid_setsize and read back; stays up until Ctrl-C
+  play [--restart] [--port P] [--token T] [--spot NAME | --unpark] [--map M] [--file a.pk3,b.pk3] [--cvar k=v,k2=v2] [--preset ID --variant V --store DIR] [--webgpu | --opengl | --d3d12 | --d3d11] [--rt] [--monsters [--targetable]] [--lock] [--no-focus | --focus] [--res WxH]   a build to walk around in, opening under your windows without the foreground with --no-focus or FUACTL_NO_FOCUS=1, god and notarget on unless --targetable leaves monsters able to hear and chase the player, on Vulkan as players run it unless --webgpu or --opengl asks otherwise, or the API a --spot or --unpark was recorded on; sized to --res or the spot's view by vid_setsize and read back; stays up until Ctrl-C or the engine exits
   build [--root DIR] [--no-stage] [--tests]   compile the engine (with --tests the unit tests too, and run them) and stage it unless --no-stage, failing loudly instead of staging a stale binary
   crashes [--hours N]   the crash files fuactl's launches left in the last N hours (default 24), newest first, each with why it stopped and its first frames
   comments [--since REF]   the [rc4l] comments a change adds since REF (default HEAD, untracked files included) that run past one line or one sentence, as AGENTS.md has them; exit 1 on any
@@ -332,9 +332,12 @@ async function main() {
       console.log(`      ${inst.stdioLog}`);
       console.log(`(rpc it with: fuactl rpc sim.tic --port ${inst.port} --token ${inst.token})`);
       // [Doruk-Aksoy] A fatal error said as soon as the engine logs it, rather than after its dialog stalls the main loop for 30s.
-      watchFatal(inst.stdioLog, (fatal) => console.error(`engine fatal error (pid ${inst.pid}; its dialog is open, close it with: fuactl quit --port ${inst.port}):\n${fatal}`));
+      const stopWatching = watchFatal(inst.stdioLog, (fatal) => console.error(`engine fatal error (pid ${inst.pid}; its dialog is open, close it with: fuactl quit --port ${inst.port}):\n${fatal}`));
       process.on("SIGINT", async () => { await stopInstance(inst); process.exit(0); });
-      await new Promise(() => {}); // stay up
+      // [MGOOOOOO] Up until the engine ends, then gone with its code, since a script waiting on launch otherwise waits forever.
+      const code = await exitCodeOnEnd(inst.proc, stopWatching);
+      console.log(`engine pid ${inst.pid} exited with code ${code}`);
+      process.exit(code);
       break;
     }
     // [rc4l] Advance the map rotation N times, confirming each intermission.
@@ -571,15 +574,15 @@ async function main() {
     }
     // [rc4l] `fuactl steps <tag> --hold +crouch` -- a transition caught tic by tic, instead of a stepping script beside the tool.
     case "steps": {
-      const usage = "usage: fuactl steps <tag> --hold +ACTION [--count N] [--spot NAME | --at x,y,z --face yaw,pitch] [--port P]";
+      const usage = "usage: fuactl steps <tag> --hold +ACTION [--count N] [--release N] [--no-capture] [--spot NAME | --at x,y,z --face yaw,pitch] [--port P]";
       if (!flags.hold || !String(flags.hold).startsWith("+")) { console.error(usage); process.exit(2); }
       const c = await connectTarget(flags, usage);
       try {
         const at = shot.cameraFromFlags(flags, SPOTS);
         if (at) await shot.moveTo(c, at);
         const out = await shot.captureSteps(c, { tag: rest[0] || "steps", hold: String(flags.hold), count: Number(flags.count) || 8,
-          engineBin: slashed(engineOf(flags)) });
-        for (const s of out) console.log(`${s.name} viewz ${s.viewz} ${s.vk || "(no capture)"}`);
+          release: flags.release != null ? Number(flags.release) : null, capture: !flags["no-capture"], engineBin: slashed(engineOf(flags)) });
+        for (const s of out) console.log(`${s.name} z ${s.z} viewz ${s.viewz} ${s.vk || "(no capture)"}`);
       } finally { c.close(); }
       break;
     }
@@ -1456,7 +1459,8 @@ async function main() {
       console.log(`  PORT=${inst.port} TOKEN=${inst.token}   (also in ${sessionFile})`);
       console.log(`\n  ctrl-C here to quit.`);
       process.on("SIGINT", async () => { await stopInstance(inst); process.exit(0); });
-      await new Promise(() => {});
+      // [MGOOOOOO] Gone once the engine is, as launch is.
+      process.exit(await exitCodeOnEnd(inst.proc));
       break;
     }
     // [rc4l] `fuactl shoot` -- fire from a given spot, then photograph the result in both backends.
@@ -1516,7 +1520,9 @@ async function main() {
       for (const c of session.clients) console.log(`${c.role} player ${c.player} on bridge ${c.port}${c.lag ? `, ping +${c.lag} ms` : ""}${c.loss ? `, ${c.loss}% loss` : ""}`);
       console.log("recorded in .netplay-session.json; Ctrl-C stops the set");
       process.on("SIGINT", async () => { await netplay.closeNetplay(set); process.exit(0); });
-      await new Promise(() => {});
+      // [MGOOOOOO] Gone once every engine of the set is, which `netplay --quit` brings about.
+      await Promise.all([set.server, ...set.clients].map((m) => exitCodeOnEnd(m.inst.proc)));
+      process.exit(0);
       break;
     }
     case "netdiff": {

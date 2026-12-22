@@ -19,7 +19,7 @@
   "p_spec.cpp": 1,
   "p_teleport.cpp": 1,
   "p_tick.cpp": 5,
-  "p_user.cpp": 25
+  "p_user.cpp": 23
  },
  "net-roles-through-the-session": {
   "am_map.cpp": 2,

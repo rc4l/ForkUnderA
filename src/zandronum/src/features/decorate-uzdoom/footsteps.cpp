@@ -11,6 +11,7 @@
 #include "m_fixed.h"
 #include "features/net-session/netrole.h"
 #include "features/net-snapshot/ghostactor.h"
+#include "features/reverse-gravity/reversegravity.h"
 #include "p_local.h"
 #include "p_terrain.h"
 #include "r_defs.h"
@@ -34,6 +35,9 @@ void DoFootstep(APlayerPawn *mo, const FTerrainDef &ground)
 	if (step != 0)
 		S_Sound(mo, CHAN_BODY | CHAN_OVERLAP, step, ground.StepVolume * snd_footstepvolume, ATTN_NORM);
 
+	// [MGOOOOOO] features/reverse-gravity: a step on a ceiling splashes no water below.
+	if (zx::reversegravity::Reversed(mo))
+		return;
 	const int heavy = (mo->Mass >= 200) ? 0 : THW_SMALL;
 	P_HitWater(mo, mo->Sector, mo->x, mo->y, mo->Sector->floorplane.ZatPoint(mo->x, mo->y), true, false, heavy | THW_NOVEL | THW_FUA_LOCAL);
 }
@@ -48,7 +52,8 @@ void MakeFootsteps(player_t *player)
 	if (CLIENT_PREDICT_IsPredicting() || zx::net::IsServer())
 		return;
 
-	const FTerrainDef &ground = Terrains[P_GetThingFloorType(mo)];
+	// [MGOOOOOO] features/reverse-gravity: a reversed pawn steps on its ceiling's flat.
+	const FTerrainDef &ground = Terrains[zx::reversegravity::GroundTerrain(mo)];
 	// [Kaori-Chani] Speed and floor contact from the actor this client draws for the player, at
 	// level 3 its mirror, since the legacy pawn there stands still.
 	const AActor *const drawn = zx::netsnapshot::DrawnPlayerActor((int)(player - players));
@@ -57,7 +62,7 @@ void MakeFootsteps(player_t *player)
 		+ FIXED2DBL(body->vely) * FIXED2DBL(body->vely));
 
 	ZxFootstepTic tic;
-	tic.onFloor = body->z <= body->floorz;
+	tic.onFloor = zx::reversegravity::GroundGap(zx::reversegravity::Reversed(mo), body) <= 0;
 	tic.speed = speed;
 	tic.stepDistance = ground.StepDistance;
 	tic.stepDistanceMinVel = ground.StepDistanceMinVel;

@@ -72,6 +72,9 @@ void ModelPoseFor(const zx::gamecopy::ActorRecord &a, const FSpriteModelFrame *s
 	p.rollOffset = -smf->rolloffset;
 	// [rc4l] Voxels carry the pixel stretch in their aspect factor; every other model has it taken out.
 	p.stretch = (smf->models[0] != NULL ? smf->models[0]->getAspectFactor() : 1.f) / glset.pixelstretch;
+	// [MGOOOOOO] features/reverse-gravity: a reversed actor's model hangs from its top.
+	p.halfTurn = actor->halfTurned;
+	p.halfTurnPivot = FIXED2FLOAT(actor->height) / 2.f;
 }
 
 const FSpriteModelFrame *NextModelFrame(const FSpriteModelFrame *smf, const FState *curState, int curTics, const PClass *ti, const zx::changemodel::ModelOverride *models, double &inter)

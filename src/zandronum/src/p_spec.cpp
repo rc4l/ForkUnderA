@@ -110,6 +110,7 @@ static_assert(zx::mbf21::kPlatDownWaitUpStay == Plat_DownWaitUpStay && zx::mbf21
 	&& zx::mbf21::kPlatDownWaitUpStayLip == Plat_DownWaitUpStayLip, "lift specials");
 #include "features/net-session/netrole.h"	// [Doruk-Aksoy] zx::net::IsServer
 #include "features/net-snapshot/movers.h"	// [Kaori-Chani] SpecialResolveSource
+#include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] reversed gravity
 
 static FRandom pr_playerinspecialsector ("PlayerInSpecialSector");
 void P_SetupPortals();
@@ -642,19 +643,23 @@ void P_ActorInSpecialSector (AActor *victim, sector_t *sector)
 	if ( NETWORK_InClientMode() )
 		return;
 
+	// [MGOOOOOO] features/reverse-gravity: a reversed player on its ceiling finds the secret but takes no floor damage.
+	zx::reversegravity::SpecialReach reach = { true, true };
 	if (sector == NULL)
 	{
 		sector = victim->Sector;
 		// Falling, not all the way down yet?
-		if (!(sector->damage.flags & zx::sectordamage::kHarmInAir)
-			&& victim->z != sector->floorplane.ZatPoint (victim->x, victim->y) && !victim->waterlevel)
+		const bool rev = zx::reversegravity::Reversed (victim);
+		reach = zx::reversegravity::ComputeSpecialReach (victim->z == sector->floorplane.ZatPoint (victim->x, victim->y),
+			(sector->damage.flags & zx::sectordamage::kHarmInAir) != 0, victim->waterlevel != 0, rev && zx::reversegravity::GroundGap (rev, victim) <= 0);
+		if (!reach.secret)
 		{
 			return;
 		}
 	}
 
 	// [Doruk-Aksoy] uzdoom@34dc20451: NOSECTORDAMAGE spares the actor its damage, though a player still finds the secret.
-	if (P_SectorDamages (victim, sector))
+	if (reach.damage && P_SectorDamages (victim, sector))
 	{
 		const int protection = SuitProtection (victim);
 		if (!(sector->damage.flags & zx::sectordamage::kOverridesSpecial))

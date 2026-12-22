@@ -1641,6 +1641,7 @@ add_executable( zdoom WIN32
 	features/sticky/sticky.cpp
 	features/effects/effects.cpp
 	features/plane-impact/planeimpact.cpp
+	features/reverse-gravity/reversegravity.cpp
 	features/attach-light/attachlight.cpp
 	features/change-model/changemodel.cpp
 	features/actor-flags/actorflags.cpp

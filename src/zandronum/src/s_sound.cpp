@@ -63,6 +63,7 @@
 #include "features/fua-caching/fua_caching.h"
 #include "features/telemetry/telemetry.h"
 #include "features/handoff/seam.h"   // [rc4l] the channels and music are game data
+#include "features/reverse-gravity/reversegravity.h"   // [MGOOOOOO] a listener whose view is turned over
 #include "features/handoff/effects.h"   // [rc4l] Deferring, QueueUI, QueuedForHandoff, QueuedBesideTic
 #include "features/sound-amplify/computation/sound_amplify_compute.h"   // [Doruk-Aksoy] volume limits under $fua_allow_amplify
 #include "features/sound-overlap/computation/sound_overlap_compute.h"   // [Doruk-Aksoy] several sounds on one channel
@@ -2779,11 +2780,20 @@ void S_UpdateSounds (AActor *listenactor)
 //
 //==========================================================================
 
+// [MGOOOOOO] Whether the last listener set heard upside down (features/reverse-gravity), which the MCP bridge reports.
+static bool g_listenerUpsideDown = false;
+
+bool S_ListenerUpsideDown()
+{
+	return g_listenerUpsideDown;
+}
+
 static void S_SetListener(SoundListener &listener, AActor *listenactor)
 {
 	if (listenactor != NULL)
 	{
 		listener.angle = (float)(listenactor->angle) * ((float)PI / 2147483648.f);
+		listener.upsideDown = zx::reversegravity::ViewTurned(zx::reversegravity::Reversed(listenactor));
 		/*
 		listener.velocity.X = listenactor->velx * (TICRATE/65536.f);
 		listener.velocity.Y = listenactor->velz * (TICRATE/65536.f);
@@ -2801,12 +2811,14 @@ static void S_SetListener(SoundListener &listener, AActor *listenactor)
 	else
 	{
 		listener.angle = 0;
+		listener.upsideDown = false;
 		listener.position.Zero();
 		listener.velocity.Zero();
 		listener.underwater = false;
 		listener.Environment = NULL;
 		listener.valid = false;
 	}
+	g_listenerUpsideDown = listener.upsideDown;
 }
 
 
