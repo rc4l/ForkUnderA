@@ -156,6 +156,8 @@ struct SideStateRow
 	// [Doruk-Aksoy] Asked for (offsets): the top's, middle's and bottom's x then y texture offsets.
 	bool offsets = false;
 	double partOffsets[6] = { 0, 0, 0, 0, 0, 0 };
+	// [Doruk-Aksoy] The top's, middle's and bottom's x then y texture scales, which no scroller moves.
+	double partScales[6] = { 1, 1, 1, 1, 1, 1 };
 };
 
 std::string ComputeSideStateJson(const SideStateRow &row);

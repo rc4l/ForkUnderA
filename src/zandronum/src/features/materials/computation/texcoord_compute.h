@@ -9,8 +9,11 @@
 #include "basictypes.h"
 #include "computation/fixedmath.h"
 
-// [rc4l] A sidedef offset in texels once the texture's own scale (`scale`) and the sidedef's (`tempScale`) are applied; world panning keeps the offset in map units unless the sidedef scales it.
-fixed_t ComputeTexCoordOffset(fixed_t offset, fixed_t scale, fixed_t tempScale, bool worldPanning);
+// [rc4l] A sidedef offset in texels once the texture's and the sidedef's scale (`scale`) are applied; world panning keeps the offset in map units.
+fixed_t ComputeTexCoordOffset(fixed_t offset, fixed_t scale, bool worldPanning);
+
+// [Doruk-Aksoy] A texture's drawn size in one axis at a sidedef's scale, its texel count over the scale rounded up as UZDoom's RoundUp does with the scale as written.
+int ComputeScaledRenderSize(int size, fixed_t scale);
 
 // [rc4l] The width texture offsets wrap at: the texture's own, or with world panning the width it is drawn at.
 fixed_t ComputeTexAdjustWidth(int renderWidth, int width, fixed_t tempScale, bool worldPanning);
@@ -28,8 +31,8 @@ struct FTexCoordInfo
 
 	float FloatToTexU(float v) const { return v / mRenderWidth; }
 	float FloatToTexV(float v) const { return v / mRenderHeight; }
-	fixed_t RowOffset(fixed_t ofs) const { return ComputeTexCoordOffset(ofs, mScaleY, mTempScaleY, mWorldPanning); }
-	fixed_t TextureOffset(fixed_t ofs) const { return ComputeTexCoordOffset(ofs, mScaleX, mTempScaleX, mWorldPanning); }
+	fixed_t RowOffset(fixed_t ofs) const { return ComputeTexCoordOffset(ofs, mScaleY, mWorldPanning); }
+	fixed_t TextureOffset(fixed_t ofs) const { return ComputeTexCoordOffset(ofs, mScaleX, mWorldPanning); }
 	fixed_t TextureAdjustWidth() const { return ComputeTexAdjustWidth(mRenderWidth, mWidth, mTempScaleX, mWorldPanning); }
 };
 

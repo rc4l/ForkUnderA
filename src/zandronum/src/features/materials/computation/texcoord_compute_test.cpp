@@ -19,18 +19,26 @@ const fixed_t kOffset = Fx(16 * 65536);
 
 TEST(TexCoord, AnUnscaledOffsetIsTheOffset)
 {
-	EXPECT_EQ(kOffset, ComputeTexCoordOffset(kOffset, kOne, kOne, false));
-	// [rc4l] World panning keeps a scaled texture's offset in map units while the sidedef does not scale it.
-	EXPECT_EQ(kOffset, ComputeTexCoordOffset(kOffset, kHalf, kOne, true));
+	EXPECT_EQ(kOffset, ComputeTexCoordOffset(kOffset, kOne, false));
+	// [rc4l] World panning keeps a scaled texture's offset in map units.
+	EXPECT_EQ(kOffset, ComputeTexCoordOffset(kOffset, kHalf, true));
+	// [Doruk-Aksoy] A sidedef's scale does not divide a world-panned offset either (UZDoom f373752b4f).
+	EXPECT_EQ(kOffset, ComputeTexCoordOffset(kOffset, kTwo, true));
 }
 
 TEST(TexCoord, TheTexturesScaleDividesTheOffset)
 {
 	// [rc4l] A texture drawn at half size moves twice as many texels for an offset.
-	EXPECT_EQ(Fx(32 * 65536), ComputeTexCoordOffset(kOffset, kHalf, kOne, false));
-	EXPECT_EQ(Fx(32 * 65536), ComputeTexCoordOffset(kOffset, kHalf, kTwo, false));
-	// [rc4l] With world panning the sidedef's scale divides it instead.
-	EXPECT_EQ(Fx(8 * 65536), ComputeTexCoordOffset(kOffset, kHalf, kTwo, true));
+	EXPECT_EQ(Fx(32 * 65536), ComputeTexCoordOffset(kOffset, kHalf, false));
+	EXPECT_EQ(Fx(8 * 65536), ComputeTexCoordOffset(kOffset, kTwo, false));
+}
+
+// [Doruk-Aksoy] A flipped texture's offset moves it the way the unflipped one's does (UZDoom 32da1de).
+TEST(TexCoord, AFlippedScaleKeepsTheOffsetsDirection)
+{
+	EXPECT_EQ(kOffset, ComputeTexCoordOffset(kOffset, -kOne, false));
+	EXPECT_EQ(Fx(32 * 65536), ComputeTexCoordOffset(kOffset, -kHalf, false));
+	EXPECT_EQ(Fx(-8 * 65536), ComputeTexCoordOffset(-kOffset, -kTwo, false));
 }
 
 TEST(TexCoord, TheWidthOffsetsWrapAt)
@@ -38,6 +46,9 @@ TEST(TexCoord, TheWidthOffsetsWrapAt)
 	EXPECT_EQ(Fx(64), ComputeTexAdjustWidth(128, 64, kTwo, false));
 	EXPECT_EQ(Fx(128), ComputeTexAdjustWidth(128, 64, kOne, true));
 	EXPECT_EQ(Fx(32), ComputeTexAdjustWidth(128, 64, kTwo, true));
+	// [Doruk-Aksoy] A flipped sidedef wraps at the width its size draws.
+	EXPECT_EQ(Fx(128), ComputeTexAdjustWidth(128, 64, -kOne, true));
+	EXPECT_EQ(Fx(32), ComputeTexAdjustWidth(128, 64, -kTwo, true));
 }
 
 // [rc4l] At the sidedef's own scale a material is drawn at its size and its texture's scale.
@@ -62,6 +73,47 @@ TEST(TexCoord, AScaledSideDividesTheSizeRoundingUp)
 	EXPECT_EQ(33, tci.mRenderWidth); EXPECT_EQ(32, tci.mRenderHeight);
 	EXPECT_EQ(kTwo, tci.mScaleX); EXPECT_EQ(kTwo, tci.mTempScaleX);
 	EXPECT_FALSE(tci.mWorldPanning);
+}
+
+// [Doruk-Aksoy] UZDoom's ceil of 128 texels over 1.5 and 0.6 (85.33 and 213.33 up to 86 and 214), where rounding to nearest gave 85 and 213.
+TEST(TexCoord, AScaledSizeRoundsAThirdUp)
+{
+	EXPECT_EQ(86, ComputeScaledRenderSize(128, Fx(98304)));
+	EXPECT_EQ(214, ComputeScaledRenderSize(128, Fx(39322)));
+	EXPECT_EQ(33, ComputeScaledRenderSize(65, kTwo));
+	EXPECT_EQ(32, ComputeScaledRenderSize(64, kTwo));
+}
+
+// [Doruk-Aksoy] 0.2 and 0.8 are stored a hair off, 640.01 and 159.998 texels, yet the written scale divides 128 exactly, so the size is the whole number.
+TEST(TexCoord, AScaleStoredAHairOffKeepsItsWholeSize)
+{
+	EXPECT_EQ(640, ComputeScaledRenderSize(128, Fx(13107)));
+	EXPECT_EQ(160, ComputeScaledRenderSize(128, Fx(52429)));
+	EXPECT_EQ(160, ComputeScaledRenderSize(64, Fx(26214)));
+}
+
+// [Doruk-Aksoy] A flipped scale rounds toward zero as ceil does, and the whole number holds through the stored hair too.
+TEST(TexCoord, AFlippedScaleRoundsTowardZero)
+{
+	EXPECT_EQ(-85, ComputeScaledRenderSize(128, Fx(-98304)));
+	EXPECT_EQ(-128, ComputeScaledRenderSize(128, Fx(-65536)));
+	EXPECT_EQ(-160, ComputeScaledRenderSize(128, Fx(-52429)));
+	EXPECT_EQ(-640, ComputeScaledRenderSize(128, Fx(-13107)));
+}
+
+// [Doruk-Aksoy] A scale multiplied down to nothing keeps the texture's size rather than dividing by zero.
+TEST(TexCoord, AZeroScaleKeepsTheSize)
+{
+	EXPECT_EQ(64, ComputeScaledRenderSize(64, Fx(0)));
+}
+
+// [Doruk-Aksoy] The info takes its scaled sizes from ComputeScaledRenderSize on both axes.
+TEST(TexCoord, TheInfoRoundsAScaledSideUp)
+{
+	const TexCoordSource src = { 128, 128, 128, 128, kOne, kOne, false, false };
+	FTexCoordInfo tci;
+	ComputeTexCoordInfo(src, Fx(98304), Fx(39322), &tci);
+	EXPECT_EQ(86, tci.mRenderWidth); EXPECT_EQ(214, tci.mRenderHeight);
 }
 
 // [rc4l] The info maps texture units over its drawn size, rows by its height's scale and columns by its width's.

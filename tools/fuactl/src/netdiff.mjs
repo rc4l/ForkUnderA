@@ -85,6 +85,8 @@ export function diffMap(server, client, { tolerance = DEFAULT_TOLERANCE } = {}) 
   for (let i = 0; i < m; i++) {
     const a = server.sides[i], b = client.sides[i];
     const fields = ["top", "mid", "bottom", "light", "flags"].filter((f) => a[f] !== b[f]).map((f) => `${f} ${a[f]}/${b[f]}`);
+    // [Doruk-Aksoy] Each part's texture scales, none from an engine older than them.
+    if (String(a.scales ?? "") !== String(b.scales ?? "")) fields.push(`scales ${a.scales}/${b.scales}`);
     if (fields.length) out.push({ kind: "side", i: a.i, what: `side ${a.i}: ${fields.join(", ")} (server/client)` });
   }
   const sl = server.lines || [], cl = client.lines || [];
