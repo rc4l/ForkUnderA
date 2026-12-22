@@ -29,6 +29,7 @@
 #include "features/reverse-gravity/reversegravity.h"   // [MGOOOOOO] HalfTurned
 #include "features/gamecopy/computation/indexruns_compute.h"   // [Doruk-Aksoy] the sky boxes the tic's end took, looked up once a run
 #include "features/gamecopy/computation/prescan_compute.h"
+#include "features/gamecopy/computation/framepose_compute.h"   // [Doruk-Aksoy] a frame's pose of a record
 #include "features/gamecopy/computation/changelog_compute.h"
 #include "features/gamecopy/computation/thinkerorder_compute.h"   // [Doruk-Aksoy] the thinker lists' arrays
 #include "features/handoff/effects.h"   // [rc4l] EffectsRun, Deferring
@@ -84,6 +85,8 @@ CVAR(Bool, fua_copy_check, false, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 CVAR(Bool, fua_copy_prescan_check, false, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 // [Doruk-Aksoy] Takes the actor records on the thread that ran the tic, at its end, so the handoff only swaps them in; 0 takes them in the handoff as before.
 CVAR(Bool, fua_dev_copy_pretake, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
+// [Doruk-Aksoy] "Class x y": every record of that class posed at that map point on each drawn frame through the frame pose, for the framepose scenario.
+CVAR(String, fua_dev_pose, "", CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 EXTERN_CVAR(Bool, fua_csnap_ghosts)   // [Doruk-Aksoy] features/net-snapshot: mirrors GhostFrame moves at each fill
 
 namespace zx { namespace gamecopy {
@@ -761,13 +764,19 @@ ActorListStamp ListStampNow()
 	return s;
 }
 
+// [Doruk-Aksoy] A record's frustum test inputs, from where it stands now.
+ActorCullPoint CullPointOf(const ActorRecord &record)
+{
+	return ComputeActorCullPoint(record.Sector != NULL, FIXED2FLOAT(record.x), FIXED2FLOAT(record.y), FIXED2FLOAT(record.z), FIXED2FLOAT(record.height),
+		FIXED2FLOAT(record.radius), record.modelReach);
+}
+
 // [Doruk-Aksoy] One record and its cull point from its live actor, its sector link kept.
 void TakeRecord(AActor &live, int next, ActorRecord &record, ActorCullPoint &cull)
 {
 	TakeActor(live, record);
 	record.nextInSector = next;
-	cull = ComputeActorCullPoint(record.Sector != NULL, FIXED2FLOAT(record.x), FIXED2FLOAT(record.y), FIXED2FLOAT(record.z), FIXED2FLOAT(record.height),
-		FIXED2FLOAT(record.radius), record.modelReach);
+	cull = CullPointOf(record);
 }
 
 bool RecordIsWide(const ActorRecord &r)
@@ -878,8 +887,7 @@ void AppendExtraActors()
 		g_firstIn[sector] = index;
 		g_records.actors.push_back(record);
 		if (zx::modelreach::ComputeReachIsSome(record.modelReach)) g_records.reaching.push_back(index);
-		g_records.cullPoints.push_back(ComputeActorCullPoint(true, FIXED2FLOAT(record.x), FIXED2FLOAT(record.y), FIXED2FLOAT(record.z), FIXED2FLOAT(record.height),
-			FIXED2FLOAT(record.radius), record.modelReach));
+		g_records.cullPoints.push_back(CullPointOf(record));
 		g_extraRecords++;
 	}
 }
@@ -1141,6 +1149,63 @@ void SetExtraActorSource(int (*count)(), bool (*take)(int n, ActorRecord &out))
 {
 	g_extraCount = count;
 	g_extraTake = take;
+}
+
+static void (*g_poseSource)() = NULL;   // [Doruk-Aksoy] features/net-snapshot's frame pose of its mirrors
+static bool g_posing = false;           // [Doruk-Aksoy] whether PoseFrame is calling it
+static int g_posed = 0;                 // [Doruk-Aksoy] the records this frame's call posed
+
+void SetFramePoseSource(void (*pose)())
+{
+	g_poseSource = pose;
+}
+
+bool PoseRecord(int index, unsigned int id, fixed_t x, fixed_t y, fixed_t z, angle_t angle)
+{
+	if (!ComputePoseAccepted(g_posing, index, (int)g_actors.size(), index >= 0 && index < (int)g_actors.size() ? g_actors[index].id : 0, id)) return false;
+	ActorRecord &record = g_actors[index];
+	ComputePose(record, x, y, z, angle);
+	g_records.cullPoints[index] = CullPointOf(record);
+	g_posed++;
+	return true;
+}
+
+// [Doruk-Aksoy] fua_dev_pose's class, read from the records alone as any pose source must, its text parsed again only when it changes.
+static const PClass *DevPoseType(fixed_t &x, fixed_t &y)
+{
+	static FString parsedFrom;
+	static const PClass *type = NULL;
+	static fixed_t px = 0, py = 0;
+	const char *const text = fua_dev_pose;
+	if (parsedFrom.Compare(text) != 0)
+	{
+		parsedFrom = text;
+		std::string name;
+		double fx, fy;
+		type = ComputeParsePoseSpec(text, name, fx, fy) ? PClass::FindClass(name.c_str()) : NULL;
+		px = FLOAT2FIXED(fx);
+		py = FLOAT2FIXED(fy);
+	}
+	x = px;
+	y = py;
+	return type;
+}
+
+void PoseFrame()
+{
+	fixed_t devX, devY;
+	const PClass *const devType = DevPoseType(devX, devY);
+	// [Doruk-Aksoy] fua_copy_check holds every record to its live actor, which a pose leaves on purpose.
+	if ((g_poseSource == NULL && devType == NULL) || !g_levelLoaded || fua_copy_check) return;
+	ZX_ZONE("copy/frame_pose");
+	g_posed = 0;
+	g_posing = true;
+	if (g_poseSource != NULL) g_poseSource();
+	if (devType != NULL)
+		for (int i = 0; i < (int)g_actors.size(); i++)
+			if (g_actors[i].type == devType) PoseRecord(i, g_actors[i].id, devX, devY, g_actors[i].z, g_actors[i].angle);
+	g_posing = false;
+	ZX_COUNT("copy/posed", "records", g_posed);
 }
 
 void TakeActor(AActor &live, ActorRecord &out)

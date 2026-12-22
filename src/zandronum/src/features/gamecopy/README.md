@@ -102,7 +102,15 @@ never reads what that tic is changing.
 - `features/gamecopy/gamecopy.cpp` `InitLevel`: room for the level's new textures and translations
   (`FTextureManager::ReserveHeadroom`), so the arrays a frame reads do not move during a tic.
 
-- `d_main.cpp` `D_Display`: `FillMap` and `CheckBeforeViews`, after the server's early return.
+- `d_main.cpp` `D_Display`: `FillMap` and `CheckBeforeViews`, after the server's early return, then `PoseFrame`.
+- A frame's pose (`SetFramePoseSource`, `PoseRecord`, `computation/framepose_compute`): once per drawn frame, inline or
+  beside a tic, on the main thread after any fill and before the views, the source features/net-snapshot installs may
+  place records it names by the index and id it took at the fill. A pose sets a record's place and angle with its
+  tic-start ones equal, so the frame's blend leaves it there, and redoes its cull point. Its animation, sector and
+  sector links stay the fill's, and the next fill takes every record from the live actors again. The source reads
+  only what the game thread does not write during a tic, never a live actor. With `fua_copy_check` on there is no
+  pose, since that check holds every record to its live actor. `copy/frame_pose` times it and `copy/posed` counts
+  the records posed.
 - `r_utility.cpp` `R_SetupFrame`: `BlendMap` and `CheckAfterInterpolation` after `DoInterpolations`.
 - `r_utility.cpp` `R_InterpolateView`: a frozen level and a game mode's end-of-level pause from the copied level
   (`flags2`, `endLevelDelay`).
