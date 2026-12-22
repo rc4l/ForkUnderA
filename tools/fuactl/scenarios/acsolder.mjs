@@ -10,10 +10,10 @@ import { SPECIAL, THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareEachLaunch } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { runUzdoom } from "../src/uzdoom.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 // [Doruk-Aksoy] P-codes and functions fuactl's tables leave out, numbered as p_acs.h and EACSFunctions.
 const P = { SCRIPTWAITDIRECT: 82, PRINTNAME: 131, FIXEDDIV: 137, CLEARINVENTORY: 142, CHECKINVENTORY: 147, SPAWN: 149, SIN: 220, COS: 221, VECTORANGLE: 222,
@@ -218,7 +218,7 @@ export const SIDES = [{ name: "vk" }];
 export const UZDOOM_CHAIN = "wait 35;puke 1;wait 210;puke 3;wait 35;puke 4;wait 35;puke 9;wait 35;puke 10;wait 35;quit";
 
 if (process.argv.includes("--uzdoom") && process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "acsolder-uzdoom-"));
+  const dir = tempDir("acsolder-uzdoom-");
   const pk3File = path.join(dir, "acsolder.pk3");
   fs.writeFileSync(pk3File, buildPk3());
   const faults = judgeLog(runUzdoom({ pk3: pk3File, map: "MAP01", chain: UZDOOM_CHAIN, dir, extra: ["+sv_nomonsters", "1"] }));

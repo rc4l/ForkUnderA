@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CHECKS, LIVE, LIVE_SPOT, liveFor, checkClass, checksFor, buildDecorate, buildMap, checkSpot, judgeWorld, judgeLive, judgeSave, actorDef, judgeUzdoomLog, judgeWarnings, runInUzdoom, NEW_FLAGS, checkDecorate, ROOM_SIZE, ROOM_HEIGHT, MODEL_TEXT } from "../scenarios/decorateuzdoom.mjs";
 import { compareOfflineAndOnline } from "../src/template.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 test("every check has its actor, both markers and a doomednum the map places", () => {
   const decorate = buildDecorate();
@@ -223,7 +224,7 @@ test("the warning judge wants the marked warning on each line marked for one and
 
 test("the UZDoom run hands it the pk3 without our checks and judges its log", async () => {
   const fs = await import("node:fs"), os = await import("node:os"), path = await import("node:path");
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "duz-test-"));
+  const dir = tempDir("duz-test-");
   let asked = null;
   const pass = runInUzdoom({ dir, run: (o) => { asked = o; return [...checksFor(false).map((c) => `zxcheck ${c.id} pass`), warningsFor(buildDecorate({ withFua: false }))].join("\n"); } });
   assert.equal(pass.failed, 0);

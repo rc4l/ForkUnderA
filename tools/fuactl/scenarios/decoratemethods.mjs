@@ -4,7 +4,6 @@
 // [Doruk-Aksoy] features/decorate-methods: UZDoom's Actor methods called from DECORATE, each check judged in ours offline and online and in UZDoom.
 
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareOfflineAndOnline, isMain } from "../src/template.mjs";
@@ -12,6 +11,7 @@ import { runUzdoom } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
 import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { actorDef, dummy, spawn, jumpIf, all, markerState, checksDecorate, judgeMarkers, judgeLogVerdicts, verdictLine } from "../src/decoratechecks.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 export const ROOM_SIZE = 3072, SPACING = 256, FIRST_NUM = 32000;
@@ -312,7 +312,7 @@ export const CONFIGS = [
   { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];
 
 // [Doruk-Aksoy] The checks in UZDoom, judged by its log since no world rpc reaches it.
-export function runInUzdoom({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "decoratemethods-uz-")), run = runUzdoom } = {}) {
+export function runInUzdoom({ dir = tempDir("decoratemethods-uz-"), run = runUzdoom } = {}) {
   const file = path.join(dir, "decoratemethods-uz.pk3");
   fs.writeFileSync(file, buildPk3(false));
   const log = run({ pk3: file, map: "MAP01", chain: `wait ${SETTLE_TICS};quit`, dir: path.join(dir, "run"), timeoutMs: 90000 });

@@ -68,8 +68,13 @@ every one on the main thread, for timing a level start against.
 A face or weapon sprite draws with a cropped material (`MaterialForSprite`, `FMaterial::ValidateSprite`, `gl_info.Material[2]`)
 while the backend allows it (`SetSpriteCropping`): it shares the framed material's picture, but its texture holds only what
 the trimmed quad shows (`ComputeSpriteCrop`, `ComputeCroppedLayout`), cut from the finished framed buffer
-(`ComputeCropInBuffer`, `ComputeCropPixels`), so each texel drawn is the framed one. A sprite with another layer, a shader,
-a brightmap, a hires picture, a camera or a warp keeps its framed material. Identical TEXTURES composites share one picture:
+(`ComputeCropInBuffer`, `ComputeCropPixels`), so each texel drawn is the framed one. A sprite's brightmap is laid out as
+the sprite is (`FMaterial::BrightmapOf`, which `MaterialBrightmap` gives): framed with a framed sprite, as GZDoom frames
+both, and cut to a cropped sprite's own crop (`BrightmapCutTo`, a `Material[2]` whose crop is not its own and that no twin
+shares), so one coordinate reads the same texel of both; `ComputeSpriteCropLayers` lets a sprite crop with that one layer,
+and `fua_dg_sprite_crops` counts those brightmaps. A sprite with another layer, a shader, a hires picture, a camera or a
+warp keeps its framed material; the `brightsprite` scenario judges a striped brightmap against UZDoom on both binding
+paths, and `spritecrop` holds a brightmapped sprite. Identical TEXTURES composites share one picture:
 `FindCompositeTwins` points each composite identical in size, use and every part to an earlier one
 (`computation/compositetwin_compute`) at that one's pixels (`FTexture::GetPixelSource`), whose materials then share a base
 layer and the backend one texture; the dev-mode `fua_share_composites 0` at launch gives each its own, and

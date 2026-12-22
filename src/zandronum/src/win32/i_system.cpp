@@ -187,6 +187,7 @@ static bool HasExited;
 
 // [Kaori-Chani] Tics come from the shared monotonic counter, and the spans are kept as raw
 // counts so that no tic boundary is lost to millisecond rounding.
+// [MGOOOOOO] Every count below is the tic clock's (TIC_GetClockCounter), so i_timescale runs the tics; only I_FPSTime keeps real time.
 static tictime_raw_t RawBase;
 static tictime_raw_t RawFreezeStart;
 static tictime_raw_t TicStartRaw;
@@ -199,7 +200,7 @@ static int TicFrozen;
 static tictime_raw_t I_RawBase()
 {
 	if (RawBase == 0)
-		RawBase = TIC_GetRawCounter();
+		RawBase = TIC_GetClockCounter();
 	return RawBase;
 }
 
@@ -301,7 +302,7 @@ unsigned int I_MSTime()
 	// [Kaori-Chani] The same monotonic counter the tics come from, so the two cannot
 	// disagree, and no 49.7-day wrap moves it.
 	const tictime_raw_t base = I_RawBase();
-	return (unsigned int)TIC_ScaleRaw(TIC_GetRawCounter() - base, 1000);
+	return (unsigned int)TIC_ScaleRaw(TIC_GetClockCounter() - base, 1000);
 }
 
 //==========================================================================
@@ -337,7 +338,7 @@ static int I_GetTimePolled(bool saveMS)
 	}
 
 	const tictime_raw_t base = I_RawBase();
-	const tictime_raw_t now = TIC_GetRawCounter();
+	const tictime_raw_t now = TIC_GetClockCounter();
 	// [Kaori-Chani] One exact division across the whole span, so the tic count cannot
 	// drift however long the process has been up.
 	const tictime_raw_t curtic = TIC_ScaleRaw(now - base, TICRATE);
@@ -357,7 +358,7 @@ float I_GetTimeFloat( void )
 	// [Kaori-Chani] In double, since a float holds about seven digits and the counter
 	// passes that within an hour.
 	const tictime_raw_t base = I_RawBase();
-	const double elapsed = (double)(TIC_GetRawCounter() - base);
+	const double elapsed = (double)(TIC_GetClockCounter() - base);
 	return (float)(elapsed * (double)TICRATE / (double)TIC_GetRawFrequency());
 }
 
@@ -397,7 +398,7 @@ static int I_WaitForTicPolled(int prevtic)
 	{
 		// [Kaori-Chani] Wait for the next tic's own boundary instead of sleeping to
 		// within 2 ms of it and spinning out the rest.
-		TIC_SleepUntilRaw(I_RawBase() + TIC_TicsToRaw((tictime_raw_t)prevtic + 1));
+		TIC_SleepUntilClock(I_RawBase() + TIC_TicsToRaw((tictime_raw_t)prevtic + 1));
 	}
 
 	return time;
@@ -417,14 +418,14 @@ static void I_FreezeTimePolled(bool frozen)
 	{
 		assert(TicFrozen == 0);
 		TicFrozen = I_GetTimePolled(false);
-		RawFreezeStart = TIC_GetRawCounter();
+		RawFreezeStart = TIC_GetClockCounter();
 	}
 	else
 	{
 		assert(TicFrozen != 0);
 		// [Kaori-Chani] Shift the base by the frozen span exactly, where the millisecond
 		// form lost part of a tic on every freeze.
-		RawBase = I_RawBase() + (TIC_GetRawCounter() - RawFreezeStart);
+		RawBase = I_RawBase() + (TIC_GetClockCounter() - RawFreezeStart);
 		TicFrozen = 0;
 	}
 }
@@ -440,7 +441,7 @@ static void I_FreezeTimePolled(bool frozen)
 
 fixed_t I_GetTimeFrac(uint32 *ms)
 {
-	const tictime_raw_t now = TIC_GetRawCounter();
+	const tictime_raw_t now = TIC_GetClockCounter();
 	if (ms != NULL)
 	{
 		*ms = TicNextMS;

@@ -1,10 +1,11 @@
 // [rc4l] Temporary folders for the tests: scratch() makes an empty one, and scratchFiles({ 'data/a.pk3': body }) one holding those files.
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
+import { tempDir } from '../../fuactl/src/tempdir.mjs';
 
+// [Doruk-Aksoy] Removed when the test file's process ends with code 0, kept after a failure.
 export function scratch(prefix = 'fua-test-') {
-  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  return tempDir(prefix);
 }
 
 export function scratchFiles(files, prefix) {

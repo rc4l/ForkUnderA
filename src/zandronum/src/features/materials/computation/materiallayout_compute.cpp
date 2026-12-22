@@ -167,4 +167,17 @@ bool ComputeMaterialExpands(MaterialDraw draw, bool brightmapSizeDiffers)
 	return draw == kDrawPlain && !brightmapSizeDiffers;
 }
 
+SpriteCropLayers ComputeSpriteCropLayers(int shaderIndex, int layerCount, bool hasBrightmap, bool layerIsBrightmap)
+{
+	if (shaderIndex == 0 && layerCount == 0 && !hasBrightmap) return kCropPlain;
+	// [Doruk-Aksoy] Shader 3 is the brightmap pass FMaterial gives a plain texture with a brightmap.
+	if (shaderIndex == 3 && layerCount == 1 && hasBrightmap && layerIsBrightmap) return kCropWithBrightmap;
+	return kCropRefused;
+}
+
+bool ComputeSameCrop(const int a[4], const int b[4])
+{
+	return a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && a[3] == b[3];
+}
+
 }} // namespace zx::materials

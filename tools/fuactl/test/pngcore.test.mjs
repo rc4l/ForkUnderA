@@ -4,12 +4,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { decodePNG, decodePNGBytes, px, writePNG, encodePNG, solidRGB, solidPNG, cropImage, boxDiff, boxDiffMax, blockDiffs, abDiff, samplePoints, isBlankImage, boxMean, boxStats, filesAndBox, boxArgs, pngComplete, waitForPng } from "../src/pngcore.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 // [rc4l] A w x h RGB image whose pixel colour is f(x, y), written and read back through the real codec.
 function image(w, h, f) {
   const rgb = Buffer.alloc(w * h * 3);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) rgb.set(f(x, y), (y * w + x) * 3);
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "pngcore-")), "img.png");
+  const file = path.join(tempDir("pngcore-"), "img.png");
   writePNG(file, w, h, rgb);
   return decodePNG(file);
 }
@@ -156,7 +157,7 @@ test("solidPNG fills one colour, standing on its bottom middle unless told other
 
 // [Doruk-Aksoy] A PNG cut anywhere before its IEND, as one the engine is still writing, is not complete; the whole file and a non-PNG are judged by their bytes.
 test("pngComplete is true only for a whole PNG", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pngcomplete-"));
+  const dir = tempDir("pngcomplete-");
   const whole = solidPNG([10, 20, 30], 16);
   const file = path.join(dir, "shot.png");
   fs.writeFileSync(file, whole);
@@ -172,7 +173,7 @@ test("pngComplete is true only for a whole PNG", () => {
 
 // [Doruk-Aksoy] The wait holds while the file is half written and returns once it ends in IEND; a file that never completes times out.
 test("waitForPng waits for the rest of a PNG being written", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pngwait-"));
+  const dir = tempDir("pngwait-");
   const whole = solidPNG([10, 20, 30], 16);
   const file = path.join(dir, "shot.png");
   fs.writeFileSync(file, whole.subarray(0, 40));

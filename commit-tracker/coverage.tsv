@@ -9303,7 +9303,7 @@ f1e7df542f7edbd8bb27d98ff62b55fb6a5abc19	2017-11-23T23:38:52Z	- Create model ren
 fd5b8cdbf787f1cf07dda21a5bc59933da37eca1	2017-11-24T02:08:09Z	Merge remote-tracking branch 'origin/master' into newtimercode4	pending		/
 16e6fbf5bff037d3b2bb48938cf1d88ad0f68932	2017-11-24T02:12:50Z	- commit fix - todo: need to re-double/floatify the model timers again	pending		/
 1f00810f40f882fd3e0736b03323f3d53bb99fcf	2017-11-24T02:27:16Z	- re-doubled the model rotation code	pending		/
-3842071b23e793875681554e62d77a42588ad78c	2017-11-24T02:54:04Z	- implemented i_timescale to control the flow of time.	pending		/
+3842071b23e793875681554e62d77a42588ad78c	2017-11-24T02:54:04Z	- implemented i_timescale to control the flow of time.	adapted	adapted: i_timescale as a scale of the tic clock (TIC_GetClockCounter, features/time-scale), dev-mode and diagnostics-only, real time in a netgame; refused below 0.05 as fabe772833 has it; no-file-overlap: upstream's i_time.cpp is our i_tictime.cpp and the platform timers	a1fd3f67b
 5181e3ebb2edb250b908b27ccc497daf5dd13a15	2017-11-24T03:04:42Z	- rewound time from 2917 to 2017. At least, at this point, we know ZDoom's future is secure.	pending		/
 297f00aa4ba0cefc2218dc67217dcc45f335e423	2017-11-24T03:37:07Z	- fix model rotation some more - a couple compiler warning fixes	pending		/
 ed871c3bf8ea313f85ef6ac434857dd6adb3085e	2017-11-24T18:14:08Z	Merge remote-tracking branch 'remotes/origin/texman_models'	pending		/
@@ -19177,7 +19177,7 @@ fe20cc6f881e837c312fb3786a68ab2c867922b5	2026-05-31T14:13:47Z	remove raw string 
 a82d59ba52639b48f99b51ea7ab8ff9c919f07a6	2026-05-31T14:13:47Z	remove raw string manipulation from FGameConfigFile::DoKeySetup	pending		/
 b4de40e158e63064550ecd353c7a4c3ff48302a7	2026-05-31T14:13:47Z	remove raw string manipulation from FGameConfigFile::DoGameSetup	pending		/
 676032a897a3c86c8e3c106726e23e2ff0d839f6	2026-05-31T14:13:47Z	clean up function signatures	pending		/
-24c0806e2f1c10301359c5c44a8afb02a88008a9	2026-05-31T14:13:47Z	safeguard settings writing to ensure configuration isn't lost on early saving	pending		/
+24c0806e2f1c10301359c5c44a8afb02a88008a9	2026-05-31T14:13:47Z	safeguard settings writing to ensure configuration isn't lost on early saving	adapted	ArchiveGameData saves the key sections only once DoKeySetup has run (bKeySetup, features/config-merge); UZDoom's bGameSetup is OkayToWrite here, which DoGameSetup sets before any save	fe0d371dc
 865991eac298ce86ada72f0689c34ff83d62757d	2026-05-31T14:13:47Z	reset bindings based on the last version the game was ran on, not the engine	pending		/
 d1a12268dc4b830bc1d496c812984969a2cb1edf	2026-05-31T14:13:47Z	due to safeguards, it is now okay to save the ini at any time	pending		/
 857481fd266607a98d298aa978bc19a8511ec313	2026-05-31T23:03:55Z	Sync subtrees (#1421)	pending		/

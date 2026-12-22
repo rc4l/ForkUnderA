@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { tempDir } from "../src/tempdir.mjs";
 import {
   menuNav, click, rightClick, middleClick, drag, wheel, typeText,
   padButton, padDpad, look, stick, stickHold, stickClear, readMenu, findLabel, clickLabel, screenshot, commandShot, verifyMenu,
@@ -131,7 +132,7 @@ test("commandShot runs its command, makes the folder, and reads back the file th
   const fs = await import("node:fs");
   const os = await import("node:os");
   const path = await import("node:path");
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-cs-")), "sweep", "x.png");
+  const file = path.join(tempDir("fuactl-cs-"), "sweep", "x.png");
   const sent = [];
   const { solidPNG } = await import("../src/pngcore.mjs");
   const png = solidPNG([1, 2, 3], 8);
@@ -149,7 +150,7 @@ test("commandShot reads a PNG back only once it is whole", async () => {
   const path = await import("node:path");
   const { solidPNG } = await import("../src/pngcore.mjs");
   const png = solidPNG([4, 5, 6], 32);
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-cs-")), "half.png");
+  const file = path.join(tempDir("fuactl-cs-"), "half.png");
   const c = { rpc: async () => { fs.writeFileSync(file, png.subarray(0, 50)); setTimeout(() => fs.appendFileSync(file, png.subarray(50)), 20); return {}; } };
   const s = await commandShot(c, "screenshot half", file, { tries: 200, delay: 2 });
   assert.deepEqual(Buffer.from(s.base64, "base64"), png);
@@ -159,7 +160,7 @@ test("verifyMenu opens, navigates, and screenshots", async () => {
   const fs = await import("node:fs");
   const os = await import("node:os");
   const path = await import("node:path");
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-vm-"));
+  const dir = tempDir("fuactl-vm-");
   const engineBin = path.join(dir, "forkundera");
   const { solidPNG } = await import("../src/pngcore.mjs");
   const png = solidPNG([7, 7, 7], 8);
@@ -180,7 +181,7 @@ test("screenshot execs the CCMD into sweep/ and reads the PNG back as base64", a
   const fs = await import("node:fs");
   const os = await import("node:os");
   const path = await import("node:path");
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-shot-"));
+  const dir = tempDir("fuactl-shot-");
   const engineBin = path.join(dir, "forkundera");
   const { solidPNG } = await import("../src/pngcore.mjs");
   const png = solidPNG([9, 9, 9], 8);

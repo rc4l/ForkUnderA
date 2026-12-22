@@ -2,10 +2,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { CHECKS, KIT_HOLDS, MF, NOOP_CALLS, buildDecorate, buildMap, checkSpot, checksFor, judgeHeld, judgeRows, onlineChecks, runInUzdoom, ROOM_SIZE, FIRST_NUM } from "../scenarios/decoratemethods.mjs";
 import { actorDef, checkActor, checksDecorate, judgeMarkers, judgeLogVerdicts, verdictLine, endsSequence } from "../src/decoratechecks.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 test("every method check has its actor, both markers, something spawning each, and a doomednum the map places", () => {
   const decorate = buildDecorate();
@@ -58,7 +58,7 @@ test("the judges read markers and logged verdicts, a missing one being a fault",
 });
 
 test("UZDoom's side runs the pk3 on MAP01 and passes only when every check logs a pass", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "decoratemethods-test-"));
+  const dir = tempDir("decoratemethods-test-");
   let asked = null;
   const pass = runInUzdoom({ dir, run: (o) => { asked = o; return checksFor(false).map((c) => `zxcheck ${c.id} pass`).join("\n"); } });
   assert.equal(pass.failed, 0);

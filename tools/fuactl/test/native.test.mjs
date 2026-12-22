@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { nativePaths, needsBuild, ensureNative } from "../src/native.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 test("a helper lives in its own folder, its executable under the build tree's Release", () => {
   const p = nativePaths("stackdump", "/n");
@@ -27,7 +28,7 @@ test("building runs cmake configure then build, and a failure names the helper a
   assert.equal(exe, "/nowhere/screencap.exe");
   assert.deepEqual(calls, ["-S", "--build"]);
   assert.throws(() => ensureNative("screencap", "cmake", { paths: { ...p, exe: "/nowhere/screencap.exe" }, run: () => ({ status: 1, stdout: "x\nerror C2065: nope\n" }) }), /screencap build failed: error C2065/);
-  const fresh = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-native-")), "screencap.exe");
+  const fresh = path.join(tempDir("fuactl-native-"), "screencap.exe");
   fs.writeFileSync(fresh, "");
   assert.equal(ensureNative("screencap", "cmake", { paths: { source: fresh, build: "/b", exe: fresh }, run: () => { throw new Error("must not build"); } }), fresh);
 });
@@ -74,7 +75,7 @@ test("a keeper started while one runs exits at once", { skip: !hiddenrunBuilt &&
 // [Doruk-Aksoy] A keeper started from a worktree's build folder held it as its working folder, so the worktree could not be removed.
 test("the keeper never holds the folder it was started from", { skip: !hiddenrunBuilt && "hiddenrun is not built here" }, async () => {
   const name = `fuactl-keeper-test-${process.pid}`;
-  const from = fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-keeper-from-"));
+  const from = tempDir("fuactl-keeper-from-");
   spawnSync(hiddenrun.exe, ["--start-keeper"], { cwd: from, env: { ...process.env, FUACTL_KEEPER_NAME: name }, timeout: 10000 });
   let pid = 0;
   for (let i = 0; i < 50 && !pid; i++) {

@@ -41,6 +41,17 @@ tictime_raw_t TIC_ScaleRaw(tictime_raw_t raw, tictime_raw_t mul);
 // counter reads `tic`, so TIC_ScaleRaw( TIC_TicsToRaw( t ), TICRATE ) == t.
 tictime_raw_t TIC_TicsToRaw(tictime_raw_t tic);
 
+// [MGOOOOOO] The tic clock: the raw counter run at i_timescale's scale, carried on without a jump
+// when the scale changes, which every platform's tics and milliseconds come from (features/time-scale).
+tictime_raw_t TIC_GetClockCounter();
+
+// [MGOOOOOO] Sets the tic clock's scale in thousandths of real time, 1000 for real time.
+void TIC_SetClockScaleMilli(unsigned int scaleMilli);
+unsigned int TIC_GetClockScaleMilli();
+
+// [MGOOOOOO] Waits until the tic clock reaches `deadline`, as TIC_SleepUntilRaw does for the raw counter.
+void TIC_SleepUntilClock(tictime_raw_t deadline);
+
 // The two conversions with the frequency as a parameter, for the self-test.
 tictime_raw_t TIC_ScaleRawWith(tictime_raw_t raw, tictime_raw_t mul, tictime_raw_t freq);
 tictime_raw_t TIC_TicsToRawWith(tictime_raw_t tic, tictime_raw_t freq);
