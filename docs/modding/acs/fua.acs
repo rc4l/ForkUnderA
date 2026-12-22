@@ -587,6 +587,9 @@ special
 	-24151:fua_SetViewFogChurn(3,4),
 	-24152:fua_SetViewFogMode(4,5),
 	-24153:fua_ClearViewFog(0,3),
+	-24154:fua_SetActorIndex(2),
+	-24155:fua_ActorIndex(1),
+	-24156:fua_ActorByIndex(1),
 	-100000:__EndOfList__(1),
 	-24012:fua_Vec(1,8),
 	-207:Floor(1),
@@ -1722,6 +1725,7 @@ special
 #define FQ_2D 15
 #define FQ_EDGES 16
 #define FQ_CENTRE 17
+#define FQ_INDEX 18
 #define FQ_FUA_STUCKTO 64
 #define FQ_NONE 0
 #define FQ_NEAREST 32

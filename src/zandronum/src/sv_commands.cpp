@@ -5136,7 +5136,7 @@ void SERVERCOMMANDS_SetFastChaseStrafeCount( AActor *mobj, ULONG ulPlayerExtra, 
 
 	NetCommand command( SVC2_SETFASTCHASESTRAFECOUNT );
 	command.addShort( mobj->NetID );
-	command.addByte( mobj->FastChaseStrafeCount );
+	command.addByte( mobj->Ext().FastChaseStrafeCount );
 	command.sendCommandToClients( ulPlayerExtra, flags );
 }
 

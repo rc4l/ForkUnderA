@@ -4700,22 +4700,10 @@ int DoGetMasterTID (AActor *self)
 	else return 0;
 }
 
+// [Doruk-Aksoy] features/actor-refs: a TID at or below kRefMax names one actor by reference.
 static AActor *SingleActorFromTID (int tid, AActor *defactor)
 {
-	if (tid == 0)
-	{
-		return defactor;
-	}
-	// [Doruk-Aksoy] features/actor-refs: a TID at or below kRefMax names one actor by reference.
-	else if (zx::actorrefs::ComputeIsRef (tid))
-	{
-		return zx::actorrefs::ActorOfRef (tid);
-	}
-	else
-	{
-		FActorIterator iterator (tid);
-		return iterator.Next();
-	}
+	return zx::actorrefs::ActorOfTidArg (tid, defactor);
 }
 
 // [Doruk-Aksoy] SetActorState's change of one actor to its state by label, shared with fua_InterruptActorMove; false if it has none.
@@ -6226,11 +6214,16 @@ enum EACSFunctions
 	ACSF_fua_SetViewFogChurn,			// (fixed amplitude, fixed scale, fixed speed [, bool activatorOnly])
 	ACSF_fua_SetViewFogMode,			// (fixed vscale, int centre, int centreTid, int curve [, bool activatorOnly])
 	ACSF_fua_ClearViewFog,				// ([int fadeTics [, bool activatorOnly [, int fadeStyle]]])
+	// [Doruk-Aksoy] features/actor-refs: the synced actor index; fua_ActorIndex is ActorIndex for ACC, which cannot write PCD_FUA_ACTORINDEX.
+	ACSF_fua_SetActorIndex = 24154,		// (int ref, int n)
+	ACSF_fua_ActorIndex,				// (int ref)
+	ACSF_fua_ActorByIndex,				// (int n)
 };
 
 static_assert(ACSF_fua_SetShaderEnabled == zx::acsshaders::kSetShaderEnabled && ACSF_fua_SetShaderUniform1i == zx::acsshaders::kSetShaderUniform1i, "the fua_ shader functions keep their numbers");
 static_assert(ACSF_fua_Vec == zx::acsvec::kVecFunction, "fua_Vec keeps its number");
-static_assert(ACSF_fua_ActivatorRef == 24145 && ACSF_fua_IsRef == 24146 && ACSF_fua_LastSpawned == 24147 && ACSF_fua_LastSpawnedCount == 24148, "the actor-refs functions keep their numbers");
+static_assert(ACSF_fua_ActivatorRef == 24145 && ACSF_fua_IsRef == 24146 && ACSF_fua_LastSpawned == 24147 && ACSF_fua_LastSpawnedCount == 24148
+	&& ACSF_fua_SetActorIndex == 24154 && ACSF_fua_ActorIndex == 24155 && ACSF_fua_ActorByIndex == 24156, "the actor-refs functions keep their numbers");
 static_assert(ACSF_fua_SetViewFog == zx::viewfog::kSetViewFog && ACSF_fua_ClearViewFog == zx::viewfog::kClearViewFog, "the fua_ view fog functions keep their numbers");
 static_assert(ACSF_fua_InterceptTime == zx::acsintercept::kInterceptTime && ACSF_fua_SpawnIntercept == zx::acsintercept::kSpawnIntercept, "the fua_ intercept functions keep their numbers");
 static_assert(ACSF_fua_GetActorMotion == zx::actormotion::kGetActorMotion, "fua_GetActorMotion keeps its number");
@@ -7736,6 +7729,15 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 
 		case ACSF_fua_LastSpawnedCount:
 			return fua_spawned.Count();
+
+		case ACSF_fua_SetActorIndex:
+			return zx::actorrefs::SetActorIndex( SingleActorFromTID( args[0], activator ), argCount > 1 ? args[1] : 0 );
+
+		case ACSF_fua_ActorIndex:
+			return zx::actorrefs::ActorIndexOfTid( argCount > 0 ? args[0] : 0, activator );
+
+		case ACSF_fua_ActorByIndex:
+			return zx::actorrefs::ActorByIndex( argCount > 0 ? args[0] : 0 );
 
 		case ACSF_fua_GetActorMove:
 			return zx::moverecord::KindOf( SingleActorFromTID( args[0], activator ) );
@@ -13540,6 +13542,11 @@ scriptwait:
 		// [Doruk-Aksoy] features/actor-refs: no TID lookup, so as cheap as ActivatorTID for an actor holding a slot.
 		case PCD_FUA_ACTIVATORREF:
 			PushToStack (zx::actorrefs::ActivatorRefOf (activator));
+			break;
+
+		// [Doruk-Aksoy] features/actor-refs: the index of the actor a TID or reference names, 0 the activator.
+		case PCD_FUA_ACTORINDEX:
+			STACK(1) = zx::actorrefs::ActorIndexOfTid (STACK(1), activator);
 			break;
 
 		case PCD_GETSCREENWIDTH:

@@ -32,20 +32,41 @@ one resolves either sign (`HandleTable::Resolve`). Modder reference:
   `fua_LastSpawned` read) is promoted off the cosmetic route at its flush, as one with a TID is
   (`NoteSpawnRef`, reason 4 of `ComputeCosTidRule`), so later changes to it reach clients. A read after the
   flush is too late: a routed copy's server side may be gone, and the read gives 0.
-- Parts 1 and 2 of DnD's actor-refs spec. The synced index and refs across machines come next
+- The actor index (`AActor::fua_index`, `actorindex.cpp`): one number per actor, 1 to 2^20 - 1, that the
+  TID leaves free for the map. `fua_SetActorIndex(ref, n)` (24154) gives it and takes it from its holder,
+  0 clears; one out of range is refused with one warning a map (`ComputeIndexSet`). `ActorIndex(ref)` is
+  p-code 387 (`PCD_FUA_ACTORINDEX`, out of line in `ActorIndexOfTid`), and ACC calls it as
+  `fua_ActorIndex` (24155); `fua_ActorByIndex(n)` (24156) gives the holder's reference. `FQ_INDEX, lo, hi`
+  keeps actors whose index lies in `lo..hi`, `lo` alone when `hi` is left out (`ComputeIndexInRange`), in
+  queries and trace rules alike.
+- The index lives in the actor: it is saved (SAVEVER 4582), kept on a hub map with the actor, travels with
+  the player, and goes free when the actor is destroyed. Each machine's index to holder table
+  (`IndexTable`) is rebuilt from the actors at every level's start, after travel (`RebuildIndex`).
+- A client indexes only its own client-side actors; the server's come with the server's index (refused,
+  one warning a map).
+- Online the index rides the snapshot's FUAINDEX group (wire v48) at every level: a client gives it to the
+  mirror at level 3, to its own actor for the id below it (to the mirror when it has none, as for a copy
+  routed after it joined), and the server's index wins over a local holder
+  (`TakeServerIndex`, `ComputeIndexOnMirror`). A routed cosmetic copy indexed before its flush takes a
+  NetID for it (reason 5).
+- Parts 1 to 3 of DnD's actor-refs spec. Sending refs across machines comes next
   (`.claude/notes/actor-refs-plan.md`, `.claude/notes/actor-refs-optionb.md`).
 
 ## In-engine hooks
 
 | File | Hook |
 |---|---|
-| `actor.h` | `FActorIterator::Next`: an id at or below `kRefMax` yields the reference's actor, cycling with `NULL` as a TID's chain does; the handle table's declaration |
+| `actor.h` | `fua_index`; `FActorIterator::Next`: an id at or below `kRefMax` yields the reference's actor, cycling with `NULL` as a TID's chain does; the handle table's declaration |
 | `p_acs.cpp` | `SingleActorFromTID`; `PCD_FUA_ACTIVATORREF` (out of line, `ActivatorRefOf`, keeping the interpreter loop's code as it was); `fua_ActivatorRef`; `fua_IsRef`; `GivenTid` in `DoSpawn`, `LineAttack`'s puff and `PickActor`; `DLevelScript::FuaSpawnCall` around every spawning p-code and function, `FuaSpecial` for the line special p-codes, `NoteSpawned` in `DoSpawn` and for `LineAttack`'s puff, `fua_LastSpawned`, `fua_LastSpawnedCount`, the script's `fua_spawned` in `PropagateMark` and `Serialize` |
-| `p_acs.h` | `DLevelScript::fua_spawned`, `FuaSpawnCall`, `FuaSpecial`, `PropagateMark` |
+| `p_acs.h` | `DLevelScript::fua_spawned`, `FuaSpawnCall`, `FuaSpecial`, `PropagateMark`; `PCD_FUA_ACTORINDEX` |
 | `version.h` | SAVEVER 4582 |
-| `features/net-snapshot/capture.cpp` | `NoteSpawnRef` marks a routed copy before its flush; the flush's reasons through `ComputeCosTidRule` |
+| `p_mobj.cpp` (index) | `SerializeIndex` in `AActor::Serialize`, `ReleaseIndex` in `AActor::Destroy` |
+| `g_level.cpp` | `RebuildIndex` after `G_FinishTravel` |
+| `features/net-snapshot/capture.cpp` | `NoteSpawnRef` marks a routed copy before its flush; the flush's reasons through `ComputeCosTidRule`, an index among them; `snap_CaptureActor` captures `fua_index` |
+| `features/net-snapshot/format.h`, `record.h` | the FUAINDEX group (wire v48, csnap v32), `FuaIndexOf` and `SetFuaIndex` in the state's padding |
+| `features/net-snapshot/computation/interest_compute.cpp` | `ComputeTier` ranks an index record with the enters |
 | `features/net-snapshot/report.cpp` | the `[snap]` cosmetic line counts reasons 4 and 5 |
-| `features/net-snapshot/ghostactor.cpp` | `ghost_TakeTID` takes a wire TID in the reference range as 0 (`ComputeGivenTid`) |
+| `features/net-snapshot/ghostactor.cpp` | `ghost_TakeTID` takes a wire TID in the reference range as 0 (`ComputeGivenTid`); `ghost_TakeIndex` in `ghost_TakeCarried` |
 | `p_mobj.cpp` | `P_IsTIDUsed`; `GivenTid` for map things |
 | `p_lnspec.cpp` | `GivenTid` in `Thing_ChangeTID`; `Thing_Hate`'s target check through `TidMatch` |
 | `p_things.cpp` | `GivenTid` in `P_Thing_Spawn` and `P_Thing_Projectile`; `NoteSpawned` in `P_Thing_Spawn` and `P_Thing_LaunchProjectile` (`Thing_Projectile*`, `SpawnProjectile`, `fua_SpawnIntercept`) |

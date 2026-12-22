@@ -76,6 +76,8 @@ Fields most actors never use live outside it, so every actor is smaller: 1,576 b
   and four single-byte cold fields (MinMissileChance, smokecounter, FriendPlayer, hasmodel) sit in the padding after
   `movedir` and `BounceFlags`, which moves no hot field, and the rest run with no gap between them. The actor was
   960 bytes, 15 lines; the twelve fields the rare block took after it make it 896, 14 lines, with the hot lines unchanged.
+  A_FastChase's strafe count later went to the rare block too, so `features/actor-refs`' `fua_index` takes its four
+  bytes and the actor stays 896.
 - **Chase-trim's memo** (88 bytes): a jammed walker's blocked directions and blockers live in a pool in
   `features/chase-trim`, found by `FuaMemoIndex`; see that README.
 

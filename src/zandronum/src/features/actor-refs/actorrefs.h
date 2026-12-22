@@ -19,6 +19,20 @@ inline AActor *ActorOfRef(int tid)
 	return zx::acshandles::ActorOf(tid);
 }
 
+// [Doruk-Aksoy] The one actor a TID argument names: `defactor` for 0, a reference's actor, else the TID's first.
+inline AActor *ActorOfTidArg(int tid, AActor *defactor)
+{
+	if (tid == 0)
+		return defactor;
+	if (ComputeIsRef(tid))
+		return ActorOfRef(tid);
+	FActorIterator iterator(tid);
+	return iterator.Next();
+}
+
+// [Doruk-Aksoy] The index PCD_FUA_ACTORINDEX and fua_ActorIndex give, 0 for none, out of line so the interpreter loop holds no lookup.
+int ActorIndexOfTid(int tid, AActor *activator);
+
 // [Doruk-Aksoy] The reference PCD_FUA_ACTIVATORREF pushes, out of line so the interpreter loop holds no inline lookup.
 int32_t ActivatorRefOf(AActor *activator);
 
@@ -54,6 +68,24 @@ int32_t SpawnResult(const SpawnList &list, int32_t count, int32_t newtid);
 
 // [Doruk-Aksoy] fua_LastSpawned: the reference of the list's `i`-th spawn (below 0 the last), 0 past it or once gone.
 int32_t LastSpawnedRef(const SpawnList &list, int i);
+
+// [Doruk-Aksoy] fua_SetActorIndex: gives `actor` index `n` (0 clears), taken from its holder; false, with one warning a map, when refused.
+bool SetActorIndex(AActor *actor, int n);
+
+// [Doruk-Aksoy] fua_ActorByIndex: the reference of the actor holding `n` on this machine, 0 for none.
+int32_t ActorByIndex(int n);
+
+// [Doruk-Aksoy] A client takes the index the server's snapshot gives `actor`, which wins over any local holder of it.
+void TakeServerIndex(AActor *actor, int n);
+
+// [Doruk-Aksoy] As an actor is destroyed: its index goes free.
+void ReleaseIndex(AActor *actor);
+
+// [Doruk-Aksoy] An actor's index in savegames and hub maps, from SAVEVER 4582.
+void SerializeIndex(FArchive &arc, AActor *actor);
+
+// [Doruk-Aksoy] Once a level's actors are in, loaded, unsnapshotted or travelled: the holders taken again from their fields.
+void RebuildIndex();
 
 }} // namespace zx::actorrefs
 

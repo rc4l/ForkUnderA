@@ -2908,17 +2908,18 @@ void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missi
 		// [BC] Don't fast chase in client mode.
 		( NETWORK_InClientMode() == false ))
 	{
-		if (actor->FastChaseStrafeCount > 0)
+		const int strafeCount = actor->Ext().FastChaseStrafeCount;
+		if (strafeCount > 0)
 		{
-			actor->FastChaseStrafeCount--;
+			actor->ExtW().FastChaseStrafeCount = strafeCount - 1;
 
 			// [Dusk] update strafecount
-			if ( actor->FastChaseStrafeCount == 0 && NETWORK_GetState( ) == NETSTATE_SERVER )
+			if ( strafeCount == 1 && NETWORK_GetState( ) == NETSTATE_SERVER )
 				SERVERCOMMANDS_SetFastChaseStrafeCount( actor );
 		}
 		else
 		{
-			actor->FastChaseStrafeCount = 0;
+			actor->SetExt(&ZxActorExt::FastChaseStrafeCount, 0);
 			actor->velx = 0;
 			actor->vely = 0;
 			fixed_t dist = P_AproxDistance (actor->x - actor->target->x, actor->y - actor->target->y);
@@ -2931,7 +2932,7 @@ void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missi
 					else ang -= ANGLE_90;
 					actor->velx = 13 * finecosine[ang>>ANGLETOFINESHIFT];
 					actor->vely = 13 * finesine[ang>>ANGLETOFINESHIFT];
-					actor->FastChaseStrafeCount = 3;		// strafe time
+					actor->ExtW().FastChaseStrafeCount = 3;		// strafe time
 
 					// [Dusk] Update the strafecount to the clients. It is necessary
 					// to let clients know of this variable so that they can
@@ -3041,7 +3042,7 @@ void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missi
 		actor->strafecount--;
 
 	// class bosses don't do this when strafing
-	if ((!fastchase || !actor->FastChaseStrafeCount) && !dontmove)
+	if ((!fastchase || !actor->Ext().FastChaseStrafeCount) && !dontmove)
 	{
 		// CANTLEAVEFLOORPIC handling was completely missing in the non-serpent functions.
 		fixed_t oldX = actor->x;

@@ -2585,7 +2585,7 @@ void CLIENT_ProcessCommand( LONG lCommand, BYTESTREAM_s *pByteStream )
 						CLIENT_PrintWarning( "SETFASTCHASESTRAFECOUNT: Couldn't find thing: %u\n", netID );
 						break;
 					}
-					pActor->FastChaseStrafeCount = lStrafeCount;
+					pActor->SetExt(&ZxActorExt::FastChaseStrafeCount, lStrafeCount);
 				}
 				break;
 

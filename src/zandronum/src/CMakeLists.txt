@@ -1673,6 +1673,7 @@ add_executable( zdoom WIN32
 	features/decorate-methods/actordata.cpp
 	features/acs-handles/acshandles.cpp
 	features/actor-refs/actorrefs.cpp
+	features/actor-refs/actorindex.cpp
 	features/acs-fields/acsfields.cpp
 	features/acs-player-fields/playerfields.cpp
 	features/acs-queries/acsqueries.cpp
