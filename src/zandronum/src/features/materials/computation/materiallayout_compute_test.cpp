@@ -5,6 +5,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <initializer_list>
 #include <vector>
 
@@ -145,4 +146,87 @@ TEST(MaterialDraw, OnlyAPlainMaterialWithAMatchingBrightmapTakesTheFrame)
 	EXPECT_FALSE(ComputeMaterialExpands(kDrawPlain, true));
 	EXPECT_FALSE(ComputeMaterialExpands(kDrawWarp, false));
 	EXPECT_FALSE(ComputeMaterialExpands(kDrawUserShader, false));
+}
+
+// [Doruk-Aksoy] The crop is the texels the trimmed quad's coordinates span on the framed texture, so a texture of only those draws the same texels.
+TEST(SpriteCrop, TheCropIsWhatTheTrimmedQuadSpans)
+{
+	const int trim[4] = { 4, 2, 8, 28 };
+	const MaterialLayout l = ComputeMaterialLayout(kSprite, true, true, trim);
+	int crop[4];
+	ASSERT_TRUE(ComputeSpriteCrop(trim, l.width, l.height, crop));
+	EXPECT_EQ(4, crop[0]); EXPECT_EQ(2, crop[1]); EXPECT_EQ(10, crop[2]); EXPECT_EQ(30, crop[3]);
+	EXPECT_FLOAT_EQ(l.spriteU[0] * l.width, (float)crop[0]);
+	EXPECT_FLOAT_EQ(l.spriteU[1] * l.width, (float)(crop[0] + crop[2]));
+	EXPECT_FLOAT_EQ(l.spriteV[0] * l.height, (float)crop[1]);
+	EXPECT_FLOAT_EQ(l.spriteV[1] * l.height, (float)(crop[1] + crop[3]));
+}
+
+// [Doruk-Aksoy] A trim that leaves the whole framed picture gives no crop, and one narrower on either side does.
+TEST(SpriteCrop, AWholePictureIsNotCropped)
+{
+	const int whole[4] = { 0, 0, 16, 32 };
+	int crop[4];
+	EXPECT_FALSE(ComputeSpriteCrop(whole, 18, 34, crop));
+	const int narrower[4] = { 0, 0, 15, 32 };
+	EXPECT_TRUE(ComputeSpriteCrop(narrower, 18, 34, crop));
+	const int shorter[4] = { 0, 1, 16, 31 };
+	EXPECT_TRUE(ComputeSpriteCrop(shorter, 18, 34, crop));
+}
+
+// [Doruk-Aksoy] A cropped layout keeps the framed sprite's rectangle and offsets, its quad spanning the whole texture.
+TEST(SpriteCrop, ACroppedLayoutSpansItsWholeTexture)
+{
+	const int trim[4] = { 4, 2, 8, 28 };
+	const MaterialLayout framed = ComputeMaterialLayout(kSprite, true, true, trim);
+	const MaterialLayout l = ComputeCroppedLayout(framed);
+	EXPECT_EQ(framed.width, l.width); EXPECT_EQ(framed.leftOffset, l.leftOffset);
+	EXPECT_FLOAT_EQ(framed.spriteLeft, l.spriteLeft); EXPECT_FLOAT_EQ(framed.spriteHeight, l.spriteHeight);
+	EXPECT_EQ(0.f, l.spriteU[0]); EXPECT_EQ(1.f, l.spriteU[1]);
+	EXPECT_EQ(0.f, l.spriteV[0]); EXPECT_EQ(1.f, l.spriteV[1]);
+}
+
+// [Doruk-Aksoy] An upscaled copy takes the crop at its scale, another size widens it to whole texels, and nothing left or out of the copy is no crop.
+TEST(SpriteCrop, TheCropFollowsAnUpscaledCopy)
+{
+	const int crop[4] = { 4, 2, 10, 30 };
+	int out[4];
+	ASSERT_TRUE(ComputeCropInBuffer(crop, 18, 34, 18, 34, out));
+	EXPECT_EQ(4, out[0]); EXPECT_EQ(2, out[1]); EXPECT_EQ(10, out[2]); EXPECT_EQ(30, out[3]);
+	ASSERT_TRUE(ComputeCropInBuffer(crop, 18, 34, 36, 68, out));
+	EXPECT_EQ(8, out[0]); EXPECT_EQ(4, out[1]); EXPECT_EQ(20, out[2]); EXPECT_EQ(60, out[3]);
+	ASSERT_TRUE(ComputeCropInBuffer(crop, 18, 34, 27, 51, out));
+	EXPECT_EQ(6, out[0]); EXPECT_EQ(3, out[1]); EXPECT_EQ(15, out[2]); EXPECT_EQ(45, out[3]);
+	ASSERT_TRUE(ComputeCropInBuffer(crop, 18, 34, 20, 40, out));
+	EXPECT_EQ(4, out[0]); EXPECT_EQ(2, out[1]); EXPECT_EQ(12, out[2]); EXPECT_EQ(36, out[3]);
+	EXPECT_FALSE(ComputeCropInBuffer(crop, 0, 34, 18, 34, out));
+	EXPECT_FALSE(ComputeCropInBuffer(crop, 18, 0, 18, 34, out));
+	EXPECT_FALSE(ComputeCropInBuffer(crop, 18, 34, 0, 34, out));
+	EXPECT_FALSE(ComputeCropInBuffer(crop, 18, 34, 18, 0, out));
+	const int outside[4] = { 10, 2, 10, 30 };
+	EXPECT_FALSE(ComputeCropInBuffer(outside, 18, 34, 18, 34, out));
+	const int below[4] = { 4, 10, 10, 30 };
+	EXPECT_FALSE(ComputeCropInBuffer(below, 18, 34, 18, 34, out));
+	const int left[4] = { -1, 2, 10, 30 };
+	EXPECT_FALSE(ComputeCropInBuffer(left, 18, 34, 18, 34, out));
+	const int above[4] = { 4, -1, 10, 30 };
+	EXPECT_FALSE(ComputeCropInBuffer(above, 18, 34, 18, 34, out));
+	const int empty[4] = { 4, 2, 0, 30 };
+	EXPECT_FALSE(ComputeCropInBuffer(empty, 18, 34, 18, 34, out));
+	const int flat[4] = { 4, 2, 10, 0 };
+	EXPECT_FALSE(ComputeCropInBuffer(flat, 18, 34, 18, 34, out));
+}
+
+// [Doruk-Aksoy] The cropped texels are the picture's own, row by row.
+TEST(SpriteCrop, CroppedTexelsAreThePicturesOwn)
+{
+	std::vector<unsigned char> src(4 * 3 * 4);
+	for (size_t i = 0; i < src.size(); i++) src[i] = (unsigned char)i;
+	const int rect[4] = { 1, 1, 2, 2 };
+	std::vector<unsigned char> dst(2 * 2 * 4, 0);
+	ComputeCropPixels(src.data(), 4, rect, dst.data());
+	for (int y = 0; y < 2; y++)
+		for (int x = 0; x < 2; x++)
+			for (int c = 0; c < 4; c++)
+				EXPECT_EQ(src[((1 + y) * 4 + 1 + x) * 4 + c], dst[(y * 2 + x) * 4 + c]);
 }

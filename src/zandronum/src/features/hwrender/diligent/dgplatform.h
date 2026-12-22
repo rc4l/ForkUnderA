@@ -37,6 +37,9 @@ void Fua_SyncBackendWindowToParent(void *window);
 // [rc4l] Service a window the engine's event loop does not, once a presented frame.
 void Fua_PumpBackendWindow(void *window);
 
+// [Doruk-Aksoy] Tells the window system the calling thread still reads its messages, handling none, so long loading work between frames is not marked Not Responding.
+void Fua_KeepWindowResponsive();
+
 // [rc4l] The size the window's swapchain should have now, where nothing tells the swapchain itself (a browser's canvas); false where it follows its surface on its own.
 bool Fua_BackendSurfaceSize(void *window, int &w, int &h);
 

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 rc4l
 
 #include "animmarks_compute.h"
+#include "spritetier_compute.h"
 
 #include <gtest/gtest.h>
 
@@ -29,6 +30,19 @@ TEST(AnimMarks, OneMarkedFrameMarksEveryFrameWithEveryMark)
 	EXPECT_EQ(3, hits[2]);
 	EXPECT_EQ(3, hits[3]);
 	EXPECT_EQ(0, hits[4]);
+}
+
+// [Doruk-Aksoy] Frames shown together share a tier: one placed actor's frame takes the reach bit off every frame.
+TEST(AnimMarks, APlacedSpriteFrameTakesTheReachMarkOffItsAnimation)
+{
+	unsigned char hits[3] = { kHitSprite | kHitReach, kHitSprite, 0 };
+	ComputeSpreadMarks(hits, 3, { 0, 1, 2 });
+	EXPECT_EQ(kHitSprite, hits[0]);
+	EXPECT_EQ(kHitSprite, hits[1]);
+	EXPECT_EQ(kHitSprite, hits[2]);
+	unsigned char reached[2] = { kHitSprite | kHitReach, 0 };
+	ComputeSpreadMarks(reached, 2, { 0, 1 });
+	EXPECT_EQ(kHitSprite | kHitReach, reached[1]);
 }
 
 TEST(AnimMarks, AnUnmarkedAnimationStaysUnmarked)

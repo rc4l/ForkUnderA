@@ -386,6 +386,8 @@ Diligent::ITextureView   *GetBrightmapSRV(const void *materialPtr);
 int MaterialCount();
 // [rc4l] Whether materials are made with a mip chain now, which the frame makes them again for when it changes.
 bool MaterialsWithMips();
+// [Doruk-Aksoy] Lets sprites take cropped materials while fua_dg_sprite_crop is on and materials have no mips.
+void UpdateSpriteCropping();
 bool MaterialIsMasked(const void *materialPtr);
 Diligent::IDeviceContext *GetContext();
 // [rc4l] A texture read back top-down as RGB the caller deletes, its channel order taken from its format; NULL with a reason in `report`.

@@ -95,6 +95,13 @@ test("a driven launch keeps its user folder beside its config, a hands-on one th
   assert.equal(valueOf(engineArgs({ allowOsInput: true, userDir: "mine" }, "x.ini")), "mine");
 });
 
+// [Doruk-Aksoy] A cold run's caches start empty in a folder of its own, while every other launch shares the platform's.
+test("only cacheDir gives a launch caches of its own", () => {
+  const valueOf = (args) => { const i = args.indexOf("-fua_cachedir"); return i < 0 ? null : args[i + 1]; };
+  assert.equal(valueOf(engineArgs({}, "x.ini")), null);
+  assert.equal(valueOf(engineArgs({ cacheDir: "cold" }, "x.ini")), "cold");
+});
+
 // [Doruk-Aksoy] On Linux an unfocused window's first level stayed paused (leveltime 1) until a map command, so dbedge's first scripts never ran.
 test("a driven launch never pauses in the background unless its cvars say so, and a hands-on one does as players' do", () => {
   const last = (args) => { let v = null; for (let i = 0; i < args.length - 2; i++) if (args[i] === "+set" && args[i + 1] === "i_pauseinbackground") v = args[i + 2]; return v; };
