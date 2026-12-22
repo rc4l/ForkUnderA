@@ -1311,7 +1311,7 @@ TEST(SnapshotSmooth, AFramePoseCellTellsEachCountOfItsKind)
 	EXPECT_STREQ("leave: 0 frames, 0 moving, 0 drawn still while moving, 0 unsampled, the drawn"
 		" place 0.00 u off its pose on average and 0.00 at most | at the fills 9 visits, 1"
 		" unsampled, 7 anchored, 2 gave up | held 0 frames at the trace's reach, 0 at the newest"
-		" record", text);
+		" record | records missed: 0 drawn, 0 posed", text);
 
 	memset(&c, 0, sizeof(c));
 	c.frames = 4;
@@ -1323,7 +1323,7 @@ TEST(SnapshotSmooth, AFramePoseCellTellsEachCountOfItsKind)
 	EXPECT_STREQ("missile: 4 frames, 3 moving, 1 drawn still while moving, 0 unsampled, the drawn"
 		" place 0.50 u off its pose on average and 1.25 at most | at the fills 0 visits, 0"
 		" unsampled, 0 anchored, 0 gave up | held 0 frames at the trace's reach, 0 at the newest"
-		" record", text);
+		" record | records missed: 0 drawn, 0 posed", text);
 
 	memset(&c, 0, sizeof(c));
 	c.poseUnsampled = 5;
@@ -1347,11 +1347,29 @@ TEST(SnapshotSmooth, AFramePoseCellEndsWithTheFramesItHeld)
 	char text[400];
 	c.heldReach = 3;
 	EXPECT_TRUE(ComputePoseCellText(c, SNAP_POSE_CHARGE, text, sizeof(text)));
-	const char * const end = " | held 3 frames at the trace's reach, 0 at the newest record";
+	const char * const end = " | held 3 frames at the trace's reach, 0 at the newest record"
+		" | records missed: 0 drawn, 0 posed";
 	EXPECT_STREQ(end, text + strlen(text) - strlen(end));
 	c.heldReach = 0;
 	c.heldRecord = 4;
 	EXPECT_TRUE(ComputePoseCellText(c, SNAP_POSE_MISSILE, text, sizeof(text)));
 	EXPECT_EQ(0, strncmp("missile: 0 frames", text, 17));
 	EXPECT_NE(nullptr, strstr(text, "0 frames at the trace's reach, 4 at the newest record"));
+}
+
+// [Kaori-Chani] The records the last fill didn't hold, for drawn and for write, end the cell, and
+// alone give one.
+TEST(SnapshotSmooth, AFramePoseCellEndsWithTheRecordsItMissed)
+{
+	SnapPoseCounts c;
+	memset(&c, 0, sizeof(c));
+	char text[400];
+	c.drawnMissed = 2;
+	EXPECT_TRUE(ComputePoseCellText(c, SNAP_POSE_LEAVE, text, sizeof(text)));
+	const char * const end = " | records missed: 2 drawn, 0 posed";
+	EXPECT_STREQ(end, text + strlen(text) - strlen(end));
+	c.drawnMissed = 0;
+	c.posedMissed = 5;
+	EXPECT_TRUE(ComputePoseCellText(c, SNAP_POSE_LEAVE, text, sizeof(text)));
+	EXPECT_NE(nullptr, strstr(text, " | records missed: 0 drawn, 5 posed"));
 }

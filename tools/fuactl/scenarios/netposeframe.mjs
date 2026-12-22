@@ -170,7 +170,8 @@ const CELL = new RegExp(String.raw`\[snap\] frame pose (\w+): (\d+) frames, (\d+
   + String.raw`drawn still while moving, (\d+) unsampled, the drawn place ([\d.]+) u off its pose `
   + String.raw`on average and ([\d.]+) at most \| at the fills (\d+) visits, (\d+) unsampled, `
   + String.raw`(\d+) anchored, (\d+) gave up(?: \| held (\d+) frames at the trace's reach, `
-  + String.raw`(\d+) at the newest record)?`, "g");
+  + String.raw`(\d+) at the newest record)?(?: \| records missed: (\d+) drawn, (\d+) posed)?`,
+  "g");
 
 // [Kaori-Chani] The frame pose lines summed over a log's windows: the windows, frames, mirrors and
 // time, and each kind's counts, null with no frames line.
@@ -184,12 +185,13 @@ export function readPose(text) {
     pose.ms += Number(ms) * Number(frames);
   }
   for (const [, kind, ...n] of String(text).matchAll(CELL)) {
-    // [Kaori-Chani] The two held counts are missing from pose 3's lines, where they read 0.
+    // [Kaori-Chani] The held counts are missing from pose 3's lines and the missed ones from pose
+    // 4's, where they read 0.
     const [frames, moving, still, unsampledFrames, offMean, offMax, visits, unsampled, anchored,
-      gaveUp, heldReach, heldRecord] = n.map((v) => Number(v ?? 0));
+      gaveUp, heldReach, heldRecord, drawnMissed, posedMissed] = n.map((v) => Number(v ?? 0));
     const k = pose.kinds[kind] ??= { frames: 0, moving: 0, still: 0, unsampledFrames: 0,
       offSum: 0, offMax: 0, visits: 0, unsampled: 0, anchored: 0, gaveUp: 0, heldReach: 0,
-      heldRecord: 0 };
+      heldRecord: 0, drawnMissed: 0, posedMissed: 0 };
     k.frames += frames;
     k.moving += moving;
     k.still += still;
@@ -202,18 +204,21 @@ export function readPose(text) {
     k.gaveUp += gaveUp;
     k.heldReach += heldReach;
     k.heldRecord += heldRecord;
+    k.drawnMissed += drawnMissed;
+    k.posedMissed += posedMissed;
   }
   return pose;
 }
 
 // [Kaori-Chani] A kind's figures: drawn still of moving, the gap, the frames held at a reach or a
-// record, and the fill's anchors given up and quiet samples failed.
+// record, the records missed, and the fill's anchors given up and quiet samples failed.
 export function poseCell(kind, k) {
   if (!k) return `${kind} none`;
   const mean = k.frames ? k.offSum / k.frames : 0;
   return `${kind} ${k.still}/${k.moving} moving frames still, off ${mean.toFixed(2)} u (most `
     + `${k.offMax.toFixed(2)}), ${k.unsampledFrames} unsampled frames, ${k.heldReach} held at the `
-    + `reach and ${k.heldRecord} at the record, at the fills ${k.gaveUp}/`
+    + `reach and ${k.heldRecord} at the record, ${k.drawnMissed} draws and ${k.posedMissed} poses `
+    + `missed, at the fills ${k.gaveUp}/`
     + `${k.anchored} anchors gave up and ${k.unsampled}/${k.visits} samples failed`;
 }
 
@@ -261,10 +266,16 @@ export async function judgeNetplay(set, label) {
   return { ...res, line: `${res.line} | ${figures.join(" || ")}` };
 }
 
-// [Kaori-Chani] Level 3, a player and an observer, on LAN and at 40 ms.
+// [Kaori-Chani] Level 3, a player and an observer, on LAN and at 40 ms, the clients smoothing
+// every entity's steps: a leave is held only while its smoothing owes or its record is ahead, and
+// at the default population (players alone) a leaver slides, never owing.
 const AT3 = { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 };
-export const CONFIGS = [{ name: "level3-lan", players: 1, observers: 1, serverCvars: AT3 },
-  { name: "level3-ping40", players: 1, observers: 1, lag: "40", serverCvars: AT3 }];
+export const SMOOTHED = { fua_csnap_smooth_entities: 2 };
+export const CONFIGS = [
+  { name: "level3-lan-smoothall", players: 1, observers: 1, serverCvars: AT3,
+    clientCvars: SMOOTHED },
+  { name: "level3-ping40-smoothall", players: 1, observers: 1, lag: "40", serverCvars: AT3,
+    clientCvars: SMOOTHED }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netposeframe", wad: buildPoseFramePk3(),
   maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

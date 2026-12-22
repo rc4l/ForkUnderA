@@ -500,13 +500,15 @@ bool zx::netsnapshot::ComputePoseCellText(const SnapPoseCounts & c, unsigned int
 		text[0] = 0;
 	if ((kind >= SNAP_POSE_KINDS) || (size == 0))
 		return false;
-	if ((c.visits | c.frames | c.poseUnsampled | c.heldReach | c.heldRecord) == 0)
+	if ((c.visits | c.frames | c.poseUnsampled | c.heldReach | c.heldRecord | c.drawnMissed
+		| c.posedMissed) == 0)
 		return false;
 	snprintf(text, size, "%s: %u frames, %u moving, %u drawn still while moving, %u unsampled, the"
 		" drawn place %.2f u off its pose on average and %.2f at most | at the fills %u visits, %u"
 		" unsampled, %u anchored, %u gave up | held %u frames at the trace's reach, %u at the"
-		" newest record", kinds[kind], c.frames, c.moving, c.still, c.poseUnsampled,
-		(c.frames > 0) ? c.offSum / c.frames : 0.0, c.offMax, c.visits, c.unsampled, c.anchored,
-		c.gaveUp, c.heldReach, c.heldRecord);
+		" newest record | records missed: %u drawn, %u posed", kinds[kind], c.frames, c.moving,
+		c.still, c.poseUnsampled, (c.frames > 0) ? c.offSum / c.frames : 0.0, c.offMax, c.visits,
+		c.unsampled, c.anchored, c.gaveUp, c.heldReach, c.heldRecord, c.drawnMissed,
+		c.posedMissed);
 	return true;
 }

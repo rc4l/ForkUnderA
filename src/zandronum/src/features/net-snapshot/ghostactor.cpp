@@ -10069,12 +10069,18 @@ void zx::netsnapshot::GhostPoseFrame(GhostPoseDrawnFn drawn, GhostPoseWriteFn wr
 			continue;
 		}
 		// [Kaori-Chani] A held leave is drawn where its pose is this frame, as the fill holds it.
-		if (e.in.bLeft && (write != NULL) && write(e.record, e.serial, at[0], at[1], at[2]))
-			++posed;
+		if (e.in.bLeft && (write != NULL))
+		{
+			if (write(e.record, e.serial, at[0], at[1], at[2]))
+				++posed;
+			else
+				++c.posedMissed;
+		}
 		if (bMeasure == false)
 			continue;
 		if (drawn(e.record, e.serial, frac, seen) == false)
 		{
+			++c.drawnMissed;
 			e.bHaveLast = false;
 			continue;
 		}

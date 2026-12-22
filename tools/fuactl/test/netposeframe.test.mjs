@@ -65,8 +65,9 @@ test("the script spawns each leaver, steps them, removes them a tic on, and star
     LEAVE_TID, PCD.GETACTORX, PCD.PUSHNUMBER, STEP * 65536, PCD.ADD, PCD.PUSHNUMBER, LEAVE_TID,
     PCD.GETACTORY, PCD.PUSHNUMBER, LEAVE_TID, PCD.GETACTORZ, PCD.PUSHNUMBER, 0]);
   assert.deepEqual(code.slice(-5), [PCD.DELAYDIRECT, LEAVE_GAP, PCD.GOTO, 8, PCD.TERMINATE]);
-  assert.deepEqual(CONFIGS.map((c) => [c.name, c.lag, c.serverCvars.fua_snap_nolegacy]),
-    [["level3-lan", undefined, 3], ["level3-ping40", "40", 3]]);
+  assert.deepEqual(CONFIGS.map((c) => [c.name, c.lag, c.serverCvars.fua_snap_nolegacy,
+    c.clientCvars.fua_csnap_smooth_entities]),
+    [["level3-lan-smoothall", undefined, 3, 2], ["level3-ping40-smoothall", "40", 3, 2]]);
 });
 
 test("the frame pose lines are summed over the windows, each kind apart", () => {
@@ -78,7 +79,8 @@ test("the frame pose lines are summed over the windows, each kind apart", () => 
   assert.ok(Math.abs(pose.ms / pose.frames - (560 * 0.04 + 280 * 0.1) / 840) < 1e-9);
   assert.deepEqual(pose.kinds.leave, { frames: 660, moving: 580, still: 7, unsampledFrames: 3,
     offSum: 560 * 0.5 + 100, offMax: 4.5, visits: 90, unsampled: 3, anchored: 75, gaveUp: 3,
-    heldReach: 0, heldRecord: 0 }, "pose 3's lines, with no held counts");
+    heldReach: 0, heldRecord: 0, drawnMissed: 0, posedMissed: 0 },
+    "pose 3's lines, with no held counts");
   assert.equal(pose.kinds.walker.frames, 560);
   assert.equal(readPose("nothing here"), null);
   assert.equal(readPose(undefined), null);
@@ -119,4 +121,13 @@ test("pose 4's cells add the frames held at a trace's reach and at an untraced r
   const { figures } = judgePose(pose);
   assert.match(figures, /missile 0\/60 moving frames still, off 0\.10 u \(most 0\.50\), 0 /);
   assert.match(figures, /0 unsampled frames, 4 held at the reach and 5 at the record, /);
+});
+
+test("pose 5's cells add the records the last fill lacked for the measure or the write", () => {
+  const line = `${head(70, "3.0", "0.020")}\n`
+    + `${cell("leave", [70, 60, 0, 0, "0.10", "0.50", 0, 0, 0, 0])} | held 0 frames at the `
+    + "trace's reach, 0 at the newest record | records missed: 2 drawn, 3 posed";
+  const k = readPose(line).kinds.leave;
+  assert.deepEqual([k.heldReach, k.drawnMissed, k.posedMissed, k.frames], [0, 2, 3, 70]);
+  assert.match(judgePose(readPose(line)).figures, /0 at the record, 2 draws and 3 poses missed, /);
 });

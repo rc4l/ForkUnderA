@@ -808,9 +808,10 @@ blend draws the record (`ComputePoseMeasure`), counting by kind the frames a mir
 those it was drawn where the last frame drew it, and the drawn place's distance from its pose,
 beside the fill's own counts by kind: its visits, those whose quiet sample failed, and those
 anchored, of which the blend gave up in a tic's last sixteenth (`ComputeAnchorStart`), and the
-frames it held at a trace's reach or at an untraced record. The `[snap] frame pose` lines give them
-(`ComputePoseCellText`), after the frames, the mirrors a frame and the time a frame;
-`ghost/frame_pose` times it and `ghost/frame_posed` counts the leaves it posed.
+frames it held at a trace's reach or at an untraced record, and the records the last fill didn't
+hold for the measure or the write. The `[snap] frame pose` lines give them (`ComputePoseCellText`),
+after the frames, the mirrors a frame and the time a frame; `ghost/frame_pose` times it and
+`ghost/frame_posed` counts the leaves it posed.
 
 ## The missile probe
 

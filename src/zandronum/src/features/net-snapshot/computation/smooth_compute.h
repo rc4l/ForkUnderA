@@ -217,6 +217,7 @@ struct SnapPoseCounts
 	unsigned int	visits, unsampled, anchored, gaveUp;
 	unsigned int	frames, moving, still, poseUnsampled;
 	unsigned int	heldReach, heldRecord;	// frames held at the trace's reach, or at the record
+	unsigned int	drawnMissed, posedMissed;	// records the fill lacked for drawn, for write
 	double			offSum, offMax;		// the drawn place's distance from the pose, in units
 };
 
