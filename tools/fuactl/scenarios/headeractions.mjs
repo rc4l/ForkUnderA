@@ -18,7 +18,7 @@ export const ROW = 16;
 // [Doruk-Aksoy] A mod's own menu with the tabs among its rows, its first row at y 50.
 export const MOD_Y = 50;
 export const MENUDEF = [
-  "ListMenu \"ZXModMenu\"",
+  "ListMenu \"SampleMenu\"",
   "{",
   `  Position 100, ${MOD_Y}`,
   `  LineSpacing ${ROW}`,
@@ -80,7 +80,7 @@ async function textsOf(c, menu, quietMs = 400) {
 
 export async function judgeHeaderActions(c, inst, label) {
   const main = await textsOf(c, "MainMenu");
-  const mod = await textsOf(c, "ZXModMenu");
+  const mod = await textsOf(c, "SampleMenu");
   const state = await c.rpc("ui.continue", {});
   const browser = await textsOf(c, "fua_PlayOnline", 600);
   return judgeHeaderActionsFrom(label, { main, mod, continueShown: !!state?.shown, browser, height: SIZE[1] });

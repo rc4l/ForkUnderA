@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { buildHeaderActionsWad, judgeHeaderActionsFrom, frameY, STYLE, MENUDEF, ONLINE_LABEL, MAIN_Y, MOD_Y, ROW } from "../scenarios/headeractions.mjs";
 
 const text = (t, y) => ({ x: 400, y, w: 60, text: t });
@@ -36,4 +37,12 @@ test("the shown bar, missing or misplaced items, wrong states and no browser eac
     'the mod menu\'s "Leave Server" is drawn', 'fua_PlayOnline did not open the browser ("100")']) assert.ok(r.line.includes(f), f);
   assert.match(judgeHeaderActionsFrom("x", { ...good, main: [], mod: [] }).line, new RegExp(`no "${ONLINE_LABEL}" in the main menu; .*no "Play Online" in the mod menu`));
   assert.match(judgeHeaderActionsFrom("x", { ...good, continueShown: true }).line, /the main menu's "Continue" is missing while Continue is there/);
+});
+
+test("the FUAHEADR page's sample is the scenario's own lumps", () => {
+  const page = fs.readFileSync(new URL("../../../docs/modding/lumps/FUAHEADR.html", import.meta.url), "utf8");
+  const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const sample = page.slice(page.indexOf('<h3 id="sample">'), page.indexOf('<h3 id="errors">'));
+  assert.ok(sample.includes(`<pre><code>${esc(STYLE.trimEnd())}\n</code></pre>`), "FUAHEADR");
+  assert.ok(sample.includes(`<pre><code>${esc(MENUDEF)}\n</code></pre>`), "MENUDEF");
 });

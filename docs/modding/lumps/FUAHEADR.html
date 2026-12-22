@@ -150,6 +150,28 @@ and no server is joined.</li>
 <p>A hidden item cannot be selected or reached with its key, and the items below it move up into its row. An option
 menu always shows these items; there one that cannot be used plays the menu's refusal sound. Other ports have no
 menus by these names, so a mod that runs elsewhere too should keep the bar there or leave these items out.</p>
+<h3 id="sample">Sample</h3>
+<p>The two lumps below are the ones the engine's own test loads (<code>tools/fuactl/scenarios/headeractions.mjs</code>).
+Save them as <code>fuaheadr.txt</code> and <code>menudef.txt</code> in the root of a pk3, or as lumps of a wad, and
+load it with any IWAD. In a game, the main menu then has no bar above it and shows <em>Net Play</em> after
+<em>New Game</em>, while <em>Continue</em> stays out of it. <code>openmenu SampleMenu</code> in the console opens the
+mod's own menu, where the hidden <em>Resume Game</em> and <em>Leave Server</em> rows close up, so <em>Options</em> sits
+right under <em>Play Online</em>.</p>
+<p><code>FUAHEADR</code>:</p>
+<pre><code>visible false
+tab online { label &quot;Net Play&quot; }
+</code></pre>
+<p><code>MENUDEF</code>:</p>
+<pre><code>ListMenu &quot;SampleMenu&quot;
+{
+  Position 100, 50
+  LineSpacing 16
+  TextItem &quot;Play Online&quot;, &quot;p&quot;, &quot;fua_PlayOnline&quot;
+  TextItem &quot;Resume Game&quot;, &quot;r&quot;, &quot;fua_Continue&quot;
+  TextItem &quot;Leave Server&quot;, &quot;l&quot;, &quot;fua_Disconnect&quot;
+  TextItem &quot;Options&quot;, &quot;o&quot;, &quot;OptionsMenu&quot;
+}
+</code></pre>
 <h3 id="errors">Errors</h3>
 <p>A lump with an error is printed in the console with its line number, and the whole lump is ignored. The game still
 loads, and the lumps before it still apply.</p>
@@ -157,7 +179,7 @@ loads, and the lumps before it still apply.</p>
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="../gldefs/Post-process_shaders.html"><span>Previous</span>Post-process shaders in GLDEFS</a><a class="pn next" href="../lumps/MAPINFO.html"><span>Next</span>MAPINFO</a></nav>
     <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/lumps/FUAHEADR.html">Page source</a></footer>
   </main>
-  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#values">Values</a></li><li class="l3"><a href="#keys">Keys</a></li><li class="l3"><a href="#pictures">Pictures</a></li><li class="l3"><a href="#own-menu">Tabs in the main menu</a></li><li class="l3"><a href="#errors">Errors</a></li></ul></nav></aside>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#values">Values</a></li><li class="l3"><a href="#keys">Keys</a></li><li class="l3"><a href="#pictures">Pictures</a></li><li class="l3"><a href="#own-menu">Tabs in the main menu</a></li><li class="l3"><a href="#sample">Sample</a></li><li class="l3"><a href="#errors">Errors</a></li></ul></nav></aside>
 </div>
 <script src="../assets/search.js"></script>
 <script src="../assets/app.js"></script>
