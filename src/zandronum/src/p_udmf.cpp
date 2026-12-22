@@ -54,6 +54,7 @@
 #include "features/udmf-desaturation/computation/udmfdesaturation_compute.h"
 #include "features/sector-damage/computation/sectordamage_compute.h"	// [Doruk-Aksoy] the damage flags
 #include "features/fog-density/computation/fogdensity_compute.h"	// [Doruk-Aksoy] ComputeUdmfFogDensity
+#include "features/bigmaps/computation/udmfcoordinate_compute.h"	// [Doruk-Aksoy] ComputeUdmfCoordinateFits
 
 //===========================================================================
 //
@@ -261,6 +262,13 @@ double UDMFParserBase::CheckFloat(const char *key)
 fixed_t UDMFParserBase::CheckFixed(const char *key)
 {
 	return FLOAT2FIXED(CheckFloat(key));
+}
+
+fixed_t UDMFParserBase::CheckCoordinate(const char *block, const char *key, double units)
+{
+	if (!zx::bigmaps::ComputeUdmfCoordinateFits(units))
+		sc.ScriptError("%s %s = %g is outside the -32768 to 32767.99998 units a map coordinate can hold", block, key, units);
+	return FLOAT2FIXED(units);
 }
 
 angle_t UDMFParserBase::CheckAngle(const char *key)
@@ -492,15 +500,15 @@ public:
 				break;
 
 			case NAME_X:
-				th->x = CheckFixed(key);
+				th->x = CheckCoordinate("thing", key, CheckFloat(key));
 				break;
 
 			case NAME_Y:
-				th->y = CheckFixed(key);
+				th->y = CheckCoordinate("thing", key, CheckFloat(key));
 				break;
 
 			case NAME_Height:
-				th->z = CheckFixed(key);
+				th->z = CheckCoordinate("thing", key, CheckFloat(key));
 				break;
 
 			case NAME_Angle:
@@ -1814,20 +1822,20 @@ public:
 			switch(key)
 			{
 			case NAME_X:
-				vt->x = FLOAT2FIXED(strtod(value, NULL));
+				vt->x = CheckCoordinate("vertex", key, strtod(value, NULL));
 				break;
 
 			case NAME_Y:
-				vt->y = FLOAT2FIXED(strtod(value, NULL));
+				vt->y = CheckCoordinate("vertex", key, strtod(value, NULL));
 				break;
 
 			case NAME_ZCeiling:
-				vd->zCeiling = FLOAT2FIXED(strtod(value, NULL));
+				vd->zCeiling = CheckCoordinate("vertex", key, strtod(value, NULL));
 				vd->flags |= VERTEXFLAG_ZCeilingEnabled;
 				break;
 
 			case NAME_ZFloor:
-				vd->zFloor = FLOAT2FIXED(strtod(value, NULL));
+				vd->zFloor = CheckCoordinate("vertex", key, strtod(value, NULL));
 				vd->flags |= VERTEXFLAG_ZFloorEnabled;
 				break;
 
