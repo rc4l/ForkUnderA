@@ -140,9 +140,13 @@ rather than the previous frame's:
    The pose of an extrapolated ghost stops at
    the first line that blocks it along its path, a body of the mirror's own radius and height with
    its own flags (`ghost_StopWords`; `ghost_WallStop`, its swept box walked once per record, or
-   again when its flag words change or a plane or polyobject moved, `ghost_PlanesMoved`, once a
-   tic; `ghost_LineBlocks` reads the opening with the mirror at the contact's height and the
-   server missile's flags), except a class that
+   again when its flag words change, a polyobject moved, or a sector's floor or ceiling moved within
+   the box its sweep read planes in (`ComputeTraceBox`), which `ghost_PlanesMoved` matches once a
+   tic against the moved sectors' boxes, with those of the sectors their 3D floors, 3D midtextures
+   and height transfers stand in, kept for the last 8 plane-move tics (`ComputeMovesMeet`;
+   `fua_csnap_planelocal`, dev mode, off walks every trace on any move); `ghost_LineBlocks` reads
+   the opening with the mirror at the contact's height and the server missile's flags), except a
+   class that
    burrows walls (`FUAF_CANBURROWWALLS`), as the server's missile goes through, unless
    features/burrow, asked once a record through the hook `burrow.cpp` installs with
    `SetMirrorStopsAhead`, says the flight meets a face the server's stops at (refused, too thick, its
@@ -1087,6 +1091,8 @@ The wall clamp (`computation/wall_compute.h`):
   box already overlaps at the origin, which counts only there.
 - `ComputeSweptBox`: the box the path's box sweeps over a stretch of it, whose lines and actors are
   walked a block's length at a time, as the server's missile finds them by its box.
+  `ComputeTraceBox`: the box a sweep read planes in, its widened path's out to the trace or to the
+  last tic step's end, a unit wider, which a later plane move is matched against.
   `ComputeNearerStop`: the nearer of two stops, the lines', the actors' or the planes'.
   `ComputePlaneStop`: where a tic's step first carries the box onto a plane, by plane-impact's
   `ComputeContactBack` on its gap to the plane at the step's ends. `ComputeStopperWalk`
@@ -1125,6 +1131,11 @@ The box planes (`computation/boxplane_compute.h`):
   total and its worst frame, which the `[snap] extrap clamps` line reports.
 - `ComputeKeptMoved`: whether a plane's height or a polyobject's place moved from the value kept,
   which the tic's scan for moved planes keeps.
+- `ComputeMovedBoxAdd` (`SnapMovedBoxes`): adds a moved sector's box to a plane-move tic's, merged
+  into the kept box it grows least once `SNAP_MOVED_BOXES` (8) are kept.
+- `ComputeMovesMeet`: whether a plane-move tic since a trace was walked touched the box its sweep
+  read planes in, moved the whole map (a polyobject's move), or is older than the
+  `SNAP_MOVED_GENS` (8) kept, which walks it again.
 
 The teleport (`computation/teleport_compute.h`):
 
@@ -1151,10 +1162,12 @@ ended), `fua_csnap_noskip` (off; every pass with nothing new run in full), `fua_
 (1 unit, up to 8, that a record may stray from the path last swept and reuse its stops; 0 sweeps
 every record in full), `fua_csnap_heldcheck` (off; held frames checked against a second sample),
 `fua_csnap_fullpass` (off; every packet pass run in full), `fua_csnap_passcheck` (off; each packet
-pass checked against a full one), `fua_csnap_packetanim` (off; animation advanced on every pass).
+pass checked against a full one), `fua_csnap_packetanim` (off; animation advanced on every pass),
+`fua_csnap_planelocal` (on; a plane move walks again only the traces whose sweep read planes where
+it moved; off, every trace on any move).
 Of these only `fua_csnap_recmirror`, `fua_csnap_loopcensus`, `fua_csnap_missileprobe`,
 `fua_csnap_leavelog`, `fua_csnap_noskip`, `fua_csnap_wallreuse`, `fua_csnap_heldcheck`,
-`fua_csnap_fullpass`, `fua_csnap_passcheck` and `fua_csnap_packetanim` are
+`fua_csnap_fullpass`, `fua_csnap_passcheck`, `fua_csnap_packetanim` and `fua_csnap_planelocal` are
 dev-mode tools; the rest set how the game looks, which is a player's choice
 on any server. Stock's `nomonsterinterpolation` draws a walking
 monster's steps as they land, and `cl_capfps` draws every actor at its tic's end; the recorder logs
@@ -1274,6 +1287,9 @@ move it; `tools/snapshot/ghostinput_check.py` (with its own tests) holds the cli
 two lists; and the lane `tools/fuactl/scenarios/netsplitskip.mjs` splits each tic at the server
 (`fua_snap_debug_chunkdelay`) and alternates the client between `fua_csnap_noskip` on and off,
 reading the passes with nothing new run with it on and skipped with it off, `ghostMS` a tic lower.
+The lane `tools/fuactl/scenarios/netplanewalk.mjs` fires slow missiles down six lanes, one over a
+lift, with a lift and a crusher moving in a room apart, and alternates `fua_csnap_planelocal`: the
+walks for a moved plane a tic with it on must stay under a quarter of those with it off.
 The ten units are GoogleTest files under the 100% line gate:
 - `computation/missileprobe_compute_test.cpp`: the turn test on each axis and over the law's tics;
   a stop as the first still record after a moving one, with nothing after it; Death taken once;
@@ -1302,10 +1318,12 @@ The ten units are GoogleTest files under the 100% line gate:
   opening tests. One branch is never taken: a projectile reaches the line's projectile test only
   when that flag is set. The reuse: the sweep's lead, the widened corridor beside, across, past
   and behind the path, a clean sweep's cases, a record whole tics along or off the path, past the
-  lead, slower than the tolerance or behind, and a stop moved back or passed.
+  lead, slower than the tolerance or behind, a stop moved back or passed, and the box a sweep read
+  planes in, out to its trace or its last tic step.
 - `computation/boxplane_compute_test.cpp`: a path's steps, the floor and ceiling a clamp holds a
   pose to (no steps, a step-up, past the last step, a slope, the centre's held past the box's),
-  a window's reads and worst frame, and a kept value that moves.
+  a window's reads and worst frame, a kept value that moves, a moved box kept then merged where it
+  grows least, and a plane move meeting a trace's box only where it touches.
 - `computation/teleport_compute_test.cpp`: a teleport sending always, a script's move sending
   unless it continues a series, a position reaching the teleport on its tic, and a pair splitting
   only across it.

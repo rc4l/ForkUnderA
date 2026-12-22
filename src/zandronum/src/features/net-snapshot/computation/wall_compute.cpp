@@ -150,6 +150,23 @@ void zx::netsnapshot::ComputeSweptBox(const SnapWallPath& p, double from, double
 	top = ((sy > ey) ? sy : ey) + p.r;
 }
 
+void zx::netsnapshot::ComputeTraceBox(const SnapWallPath& p, double widen, int64_t box[4])
+{
+	SnapWallPath w = p;
+	w.r += widen;
+	w.traceLen = w.reach + w.r * 1.41421356;
+	const double past = w.reach + w.speed;
+	if (past > w.traceLen)
+		w.traceLen = past;
+	double left = 0.0, bottom = 0.0, right = 0.0, top = 0.0;
+	ComputeSweptBox(w, 0.0, w.traceLen, left, bottom, right, top);
+	const double F = 65536.0;
+	box[0] = (int64_t)floor(left * F) - (int64_t)F;
+	box[1] = (int64_t)floor(bottom * F) - (int64_t)F;
+	box[2] = (int64_t)ceil(right * F) + (int64_t)F;
+	box[3] = (int64_t)ceil(top * F) + (int64_t)F;
+}
+
 float zx::netsnapshot::ComputeNearerStop(float lineStop, float thingStop)
 {
 	if (lineStop < 0.0f)

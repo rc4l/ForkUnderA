@@ -109,6 +109,10 @@ bool ComputeWallContact(const SnapWallPath& p, double x1, double y1, double lx, 
 void ComputeSweptBox(const SnapWallPath& p, double from, double to, double& left, double& bottom,
 	double& right, double& top);
 
+// [Kaori-Chani] The xy box, raw and a unit wider each way, a sweep reads planes in: the path's box
+// widened by `widen`, out to its trace or its last tic step's end, whichever is further.
+void ComputeTraceBox(const SnapWallPath& p, double widen, int64_t box[4]);
+
 // [Kaori-Chani] The nearer of two stops, a line's, an actor's or a plane's, each negative for none.
 float ComputeNearerStop(float lineStop, float thingStop);
 

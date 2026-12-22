@@ -1131,12 +1131,16 @@ that the path falls into while still straddling it is the box's floor at its ste
 stop above reads. **A plane or polyobject that moves walks the traces again**: once a tic the ghost
 frame compares every sector's floor and ceiling height and every polyobject's place and angle with
 the last tic's (`ghost_PlanesMoved`), whatever moved them, the snapshot's movers, the legacy
-commands, a 3D floor's control sector or a script, and a change moves a count each trace keeps, so
-a door shut under a cached trace stops it at most a tic later (the door lane). While anything on
-the map moves, every extrapolated trace is walked again once a tic: the `[snap] extrap clamps` line
-gives those walks and their mean a tic. The x/y cell branch carries no path; it is already bounded
-to half a unit. Cost on Complex Doom: ~540 traces per 5 s against ~850 frames of ~340 mirrors, ghost
-frame 0.18 ms, measured on the centre line's trace.
+commands, a 3D floor's control sector or a script, and a change moves a count each trace keeps, so a
+door shut under a cached trace stops it at most a tic later (the door lane). Only the traces whose
+sweep read planes where a sector moved are walked again: the scan keeps each moved sector's box,
+with those of the sectors its 3D floors, 3D midtextures and height transfers stand in, for the last
+8 plane-move tics, and each trace the box its sweep read planes in, matched only when the count
+moved (`ComputeMovesMeet`); a polyobject's move walks every trace, as does `fua_csnap_planelocal`
+off (netplanewalk). The `[snap] extrap clamps` line gives those walks, their mean a tic, and the
+walks the boxes spared. The x/y cell branch carries no path; it is already bounded to half a unit.
+Cost on Complex Doom: ~540 traces per 5 s against ~850 frames of ~340 mirrors, ghost frame 0.18 ms,
+measured on the centre line's trace.
 
 **A projectile stops at actors too** (Phase 6 step 3c2). For one, a second walk takes the actors in
 the same swept box, so one its box grazes beside its centre counts, and the nearest that

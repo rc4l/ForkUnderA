@@ -197,6 +197,25 @@ TEST(SnapshotWall, TheSweptBoxHoldsAStretchWidenedByTheRadius)
 	EXPECT_NEAR(55.0, t, 1e-9);
 }
 
+// [Kaori-Chani] A sweep's plane box is its widened path's out to the trace, or to the last tic
+// step's end where a fast short path's runs further, a unit wider each way.
+TEST(SnapshotWall, ATracesPlaneBoxHoldsItsWidenedPathAndLastStep)
+{
+	SnapWallPath p;
+	ASSERT_TRUE(ComputeWallPath(10 * FRACUNIT, 0 * FRACUNIT, 200, 11 * FRACUNIT, 0 * FRACUNIT,
+		0 * FRACUNIT, p));
+	int64_t box[4];
+	ComputeTraceBox(p, 1.0, box);
+	EXPECT_EQ(-13 * 65536, box[0]);
+	EXPECT_EQ(-13 * 65536, box[1]);
+	EXPECT_NEAR((70.0 + 12.0 * 1.41421356 + 13.0) * 65536.0, (double)box[2], 1.0);
+	EXPECT_EQ(13 * 65536, box[3]);
+	ASSERT_TRUE(ComputeWallPath(50 * FRACUNIT, 0 * FRACUNIT, 29, 4 * FRACUNIT, 0 * FRACUNIT,
+		0 * FRACUNIT, p));
+	ComputeTraceBox(p, 0.0, box);
+	EXPECT_NEAR((p.reach + 50.0 + 5.0) * 65536.0, (double)box[2], 1.0) << "the last step's end";
+}
+
 // [Kaori-Chani] The nearer stop of the two, either one standing alone, and none for neither.
 TEST(SnapshotWall, TheNearerOfALineAndAnActorStops)
 {
