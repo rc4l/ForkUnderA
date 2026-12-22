@@ -33,6 +33,7 @@
 #include "features/destructible/destructible.h"	// [Doruk-Aksoy] geometry damage
 #include "features/chase-trim/chasetrim.h"	// [Doruk-Aksoy] ForgetMemo, MarkMemo
 #include "features/actor-motion/actormotion.h"	// [Doruk-Aksoy] Forget
+#include "features/move-record/moverecord.h"	// [Doruk-Aksoy] NoteState, ActionScope, Forget
 #include "features/sector-damage/computation/sectordamage_compute.h"	// [Doruk-Aksoy] kHurtMonsters
 #include "features/decorate-uzdoom/classprops.h"
 #include "features/decorate-uzdoom/computation/decorateprops_compute.h"
@@ -984,11 +985,16 @@ bool AActor::SetState (FState *newstate, bool nofunction)
 	// [BB] Workaround to break client side infinite loops in DECORATE definitions.
 	int numActions = 0;
 
+	// [Doruk-Aksoy] features/net-snapshot: a level-3 server notes a zero-tic detour no record will show.
+	if ( g_bSnapDetourWatch )
+		zx::netsnapshot::NoteDetour( this, newstate );
+
 	do
 	{
 		if (newstate == NULL)
 		{
 			state = NULL;
+			zx::moverecord::Forget (this);	// [Doruk-Aksoy] features/move-record: a hidden actor's move ends too
 
 			// [BC] If we're playing a game mode in which the map resets, and this is something
 			// that is level spawned, don't destroy it. Instead, put it in a temporary invisibile
@@ -1015,6 +1021,11 @@ bool AActor::SetState (FState *newstate, bool nofunction)
 		}
 		state = newstate;
 		tics = GetTics(newstate);
+		// [Kaori-Chani] features/net-snapshot: the entry and its tic, which a capture dates by.
+		zx::netsnapshot::NoteStateEntry (this);
+		// [Doruk-Aksoy] features/move-record: entering See, Spawn or Idle ends a move's record.
+		if (ObjectFlags & OF_FuaMoveRecord)
+			zx::moverecord::NoteState (this, newstate);
 		renderflags = (renderflags & ~RF_FULLBRIGHT) | ActorRenderFlags::FromInt (newstate->GetFullbright());
 		newsprite = newstate->sprite;
 		if (newsprite != SPR_FIXED)
@@ -1061,13 +1072,16 @@ bool AActor::SetState (FState *newstate, bool nofunction)
 		}
 
 		// [Kaori-Chani] features/net-snapshot: a mirror runs the spawning actions its own copy
-		// needs, which only it is told to.
-		const bool bRunAction = ( nofunction == false ) || ( g_bSnapMirrorSpawns
-			&& ( NetworkFlags & NETFL_MIRROR ) && zx::netsnapshot::MirrorSpawnAction( newstate ));
-		if (bRunAction && newstate->CallAction(this, this))
+		// needs, which only it is told to, in a jump its synced A_Jump makes too.
+		const bool bMirrorRuns = g_bSnapMirrorSpawns && (( NetworkFlags & NETFL_MIRROR ) != 0 );
+		const bool bRunAction = bMirrorRuns ? zx::netsnapshot::MirrorSpawnAction( newstate )
+			: ( nofunction == false );
+		if (bRunAction)
 		{
+			// [Doruk-Aksoy] features/move-record: what the actor's own action changes mid-move goes in its log.
+			const zx::moverecord::ActionScope moveScope (this, ( ObjectFlags & OF_FuaMoveRecord ) != 0 );
 			// Check whether the called action function resulted in destroying the actor
-			if (ObjectFlags & OF_EuthanizeMe)
+			if (newstate->CallAction(this, this) && (ObjectFlags & OF_EuthanizeMe))
 				return false;
 		}
 		newstate = newstate->GetNextState();
@@ -5525,6 +5539,8 @@ void IDList<T>::clear( void )
 
 	// [Kaori-Chani] Not 1: the ids below firstDynamicID are each a player's own.
 	_firstFreeID = firstDynamicID( );
+	// [Kaori-Chani] None freed last, though the loop above freed every id.
+	_lastFreed = 0;
 }
 
 //*****************************************************************************
@@ -5564,9 +5580,22 @@ void IDList<T>::useID ( const unsigned short netID, T *actor )
 //
 void CountActors ( ); // [BB]
 
+// [Kaori-Chani] Hands the id freed last out again at once, so a reference to it outlives its actor.
+CVAR(Bool, fua_dev_reusenetids, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
+
 template <typename T>
 unsigned short IDList<T>::getNewID( void )
 {
+	// [Kaori-Chani] Once for each id freed, and only one the search would not give anyway.
+	if ( fua_dev_reusenetids )
+	{
+		const unsigned short reused = static_cast<unsigned short>( zx::netids::ComputeReusedId (
+			_freeBits, _lastFreed, _firstFreeID, firstDynamicID( )));
+		_lastFreed = 0;
+		if ( reused != 0 )
+			return ( reused );
+	}
+
 	// Actor's network ID is the first availible net ID.
 	unsigned short id = _firstFreeID;
 
@@ -5835,6 +5864,8 @@ AActor *AActor::StaticSpawn (const PClass *type, fixed_t ix, fixed_t iy, fixed_t
 		// [Kaori-Chani] features/net-snapshot: report only, a NetID taken by something a
 		// cosmetic actor spawned.
 		zx::netsnapshot::NoteSpawnNetID( actor );
+		// [Kaori-Chani] features/net-snapshot: the spawn and its state, set here without SetState.
+		zx::netsnapshot::NoteStateEntry( actor, true );
 	}
 	else
 		actor->NetID = 0;
@@ -6128,12 +6159,15 @@ void AActor::Destroy ()
 
 	// [Doruk-Aksoy] features/actor-motion: and its last walking step.
 	zx::actormotion::Forget( this );
+	// [Doruk-Aksoy] features/move-record: and its move's record.
+	zx::moverecord::Forget( this );
 
 	// [MGOOOOOO] features/sticky: its stick ends, and its host counts it no more.
 	zx::sticky::Forget( this );
 
 	// [BC/BB] Free it's network ID.
-	g_ActorNetIDList.freeID ( NetID );
+	// [Kaori-Chani] features/net-snapshot: kept a while where a client is owed its death's copies.
+	zx::netsnapshot::ReleaseNetID( NetID );
 
 	NetID = 0;
 

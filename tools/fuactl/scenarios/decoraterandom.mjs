@@ -12,7 +12,7 @@ import { runScenarioIfMain, compareOfflineAndOnline, isMain, MUTE } from "../src
 import { runUzdoom } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const NUM = { range: 20500, cs: 20501, seq: 20502 };
 // [Doruk-Aksoy] ISO is drawn only by crandom, so the playsim's stream of that name must stay as seeded; CTL is the playsim's own, which must move.
@@ -221,7 +221,7 @@ export function runInUzdoom({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "decor
 }
 
 export const SIDES = [{ name: "vk", launchCvars: { ...MUTE } }];
-export const CONFIGS = [{ name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
+export const CONFIGS = [{ name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
 
 if (process.argv.includes("--uzdoom") && isMain(import.meta.url)) {
   const r = runInUzdoom();

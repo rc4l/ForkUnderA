@@ -44,6 +44,7 @@
 #include "sectinfo.h"
 #include "features/postprocess/computation/postprocess_compute.h"   // [Doruk-Aksoy] ShaderTable
 #include "features/actormaterials/computation/actormaterial_compute.h"   // [Doruk-Aksoy] InstanceTable
+#include "features/view-fog/computation/viewfog_compute.h"   // [Doruk-Aksoy] FogTable
 #include "features/monster-stairs/computation/monsterstairs_compute.h"   // [Doruk-Aksoy] level_info_t::fua_monsterStairs
 
 struct level_info_t;
@@ -575,6 +576,8 @@ struct FLevelLocals
 	zx::postprocess::ShaderTable fua_postShaders;
 	// [Doruk-Aksoy] The actors whose fua_Material uniforms a script set, their own values by slot (features/actormaterials).
 	zx::actormaterials::InstanceTable fua_actorMaterials;
+	// [Doruk-Aksoy] Everyone's view fog and each player's own, as scripts set them (features/view-fog).
+	zx::viewfog::FogTable fua_viewFog;
 
 	bool		IsJumpingAllowed() const;
 	bool		IsCrouchingAllowed() const;

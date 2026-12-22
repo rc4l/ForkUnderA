@@ -40,6 +40,9 @@
 // [BB] New #includes.
 #include "unlagged.h"
 #include "features/sticky/sticky.h"	// [MGOOOOOO] an actor and what rides it are one body
+#include "features/acs-traces/computation/tracesize_compute.h"	// [Doruk-Aksoy] thick traces
+#include <cmath>
+#include <cstdint>
 
 struct FTraceInfo
 {
@@ -55,6 +58,8 @@ struct FTraceInfo
 	void *TraceCallbackData;
 	DWORD TraceFlags;
 	int inshootthrough;
+	// [Doruk-Aksoy] features/acs-traces: a thick trace's pad across the ground and up and down, both 0 for a line.
+	fixed_t PadRadius, PadHeight;
 
 	// These are required for 3D-floor checking
 	// to create a fake sector with a floor 
@@ -66,6 +71,9 @@ struct FTraceInfo
 	bool CheckPlane(const secplane_t &plane);
 	bool CheckSectorPlane (const sector_t *sector, bool checkFloor);
 	bool Check3DFloorPlane(const F3DFloor *ffloor, bool checkBottom);
+	bool PaddedActor(intercept_t *in, fixed_t thingradius, int thingsides, fixed_t thingtopz, fixed_t &frac,
+		fixed_t &hitx, fixed_t &hity, fixed_t &hitz, fixed_t &dist, fixed_t &offset, fixed_t &offsetZ);
+	bool PadReaches(fixed_t x, fixed_t y, fixed_t z, const AActor *thing, fixed_t thingtopz);
 };
 
 static bool EditTraceResult (DWORD flags, FTraceResults &res);
@@ -75,7 +83,8 @@ bool Trace (fixed_t x, fixed_t y, fixed_t z, sector_t *sector,
 			fixed_t vx, fixed_t vy, fixed_t vz, fixed_t maxDist,
 			DWORD actorMask, DWORD wallMask, AActor *ignore,
 			FTraceResults &res,
-			DWORD flags, ETraceStatus (*callback)(FTraceResults &res, void *), void *callbackdata)
+			DWORD flags, ETraceStatus (*callback)(FTraceResults &res, void *), void *callbackdata,
+			fixed_t padRadius, fixed_t padHeight)
 {
 	int ptflags;
 	FTraceInfo inf;
@@ -100,6 +109,8 @@ bool Trace (fixed_t x, fixed_t y, fixed_t z, sector_t *sector,
 	inf.Results = &res;
 	inf.inshootthrough = true;
 	inf.sectorsel=0;
+	inf.PadRadius = padRadius;
+	inf.PadHeight = padHeight;
 	memset(&res, 0, sizeof(res));
 	/* // Redundant with the memset
 	res.HitType = TRACE_HitNone;
@@ -259,7 +270,8 @@ bool FTraceInfo::TraceTraverse (int ptflags)
 	// picking, bot/HUD targeting -- stay consistent with what can actually be shot. A consumer that
 	// specifically needs the physical movement extents opts out with TRACE_NoPassWidth.
 	const bool usePassWidth = (TraceFlags & TRACE_NoPassWidth) == 0;
-	FPathTraverse it(StartX, StartY, FixedMul (Vx, MaxDist), FixedMul (Vy, MaxDist), ptflags | PT_DELTA, usePassWidth);
+	FPathTraverse it(StartX, StartY, FixedMul (Vx, MaxDist), FixedMul (Vy, MaxDist), ptflags | PT_DELTA, usePassWidth, PadRadius);
+	const bool padded = PadRadius > 0 || PadHeight > 0;
 	intercept_t *in;
 
 	while ((in = it.Next()))
@@ -540,6 +552,10 @@ cont:
 		{
 			continue;
 		}
+		// [Doruk-Aksoy] features/acs-traces: read before a thick trace's sight check, whose own trace may move the intercepts.
+		AActor *const thing = in->d.thing;
+		fixed_t frac = in->frac;
+		fixed_t offset = 0, offsetZ = 0;
 
 		dist = FixedMul (MaxDist, in->frac);
 		hitx = StartX + FixedMul (Vx, dist);
@@ -553,7 +569,12 @@ cont:
 		// [MGOOOOOO] features/hitshape: an attack trace entering through the top or bottom also misses a polygon hit shape's trimmed corners.
 		const int thingsides = usePassWidth ? in->d.thing->GetAttackSides() : zx::hitshape::kHitSidesBox;
 
-		if (hitz > thingtopz)
+		if (padded)
+		{
+			if (!PaddedActor(in, thingradius, thingsides, thingtopz, frac, hitx, hity, hitz, dist, offset, offsetZ))
+				continue;
+		}
+		else if (hitz > thingtopz)
 		{ // trace enters above actor
 			if (Vz >= 0) continue;      // Going up: can't hit
 
@@ -561,7 +582,7 @@ cont:
 			dist = FixedDiv(thingtopz - StartZ, Vz);
 
 			if (dist > MaxDist) continue;
-			in->frac = FixedDiv(dist, MaxDist);
+			frac = in->frac = FixedDiv(dist, MaxDist);
 
 			hitx = StartX + FixedMul (Vx, dist);
 			hity = StartY + FixedMul (Vy, dist);
@@ -580,7 +601,7 @@ cont:
 			// Does it hit the bottom of the actor?
 			dist = FixedDiv(in->d.thing->z - StartZ, Vz);
 			if (dist > MaxDist) continue;
-			in->frac = FixedDiv(dist, MaxDist);
+			frac = in->frac = FixedDiv(dist, MaxDist);
 
 			hitx = StartX + FixedMul (Vx, dist);
 			hity = StartY + FixedMul (Vy, dist);
@@ -597,8 +618,8 @@ cont:
 		// so when this actor's hitbox is larger than its physical box, require line of sight from the
 		// shooter (IgnoreThis) to the body -- otherwise the trace would hit a phantom part of the box
 		// sticking past a wall/window. Physical-size (or smaller) boxes cannot bleed and skip this.
-		if (usePassWidth && IgnoreThis != NULL && in->d.thing->AttackHitboxEnlarged() &&
-			!P_CheckSight(in->d.thing, IgnoreThis, SF_IGNOREVISIBILITY | SF_IGNOREWATERBOUNDARY))
+		if (usePassWidth && IgnoreThis != NULL && thing->AttackHitboxEnlarged() &&
+			!P_CheckSight(thing, IgnoreThis, SF_IGNOREVISIBILITY | SF_IGNOREWATERBOUNDARY))
 		{
 			continue;
 		}
@@ -650,8 +671,10 @@ cont1:
 		Results->Y = hity;
 		Results->Z = hitz;
 		Results->Distance = dist;
-		Results->Fraction = in->frac;
-		Results->Actor = in->d.thing;
+		Results->Fraction = frac;
+		Results->Actor = thing;
+		Results->HitOffset = offset;
+		Results->HitOffsetZ = offsetZ;
 
 		if (TraceCallback != NULL)
 		{
@@ -669,6 +692,50 @@ cont1:
 		}
 	}
 	return true;
+}
+
+// [Doruk-Aksoy] features/acs-traces: where a thick trace first touches an actor, false when it misses or is put back to be met further on, the centre line's z having not yet reached it.
+bool FTraceInfo::PaddedActor(intercept_t *in, fixed_t thingradius, int thingsides, fixed_t thingtopz, fixed_t &frac,
+	fixed_t &hitx, fixed_t &hity, fixed_t &hitz, fixed_t &dist, fixed_t &offset, fixed_t &offsetZ)
+{
+	AActor *const thing = in->d.thing;
+	const zx::acstraces::PadTrace trace = {
+		double((StartX - thing->x).Raw()), double((StartY - thing->y).Raw()), double(StartZ.Raw()),
+		double(FixedMul(Vx, MaxDist).Raw()), double(FixedMul(Vy, MaxDist).Raw()), double(FixedMul(Vz, MaxDist).Raw()),
+		double(PadRadius.Raw()), double(PadHeight.Raw()),
+	};
+	const zx::acstraces::PadBox box = { double(thingradius.Raw()), thingsides, double(thing->z.Raw()), double(thingtopz.Raw()) };
+	const zx::acstraces::PadMeet meet = zx::acstraces::ComputePaddedMeet(trace, box);
+	if (!meet.hit)
+		return false;
+	const fixed_t at = FLOAT2FIXED(meet.frac);
+	if (at > in->frac)
+	{
+		in->frac = at;
+		in->done = false;
+		return false;
+	}
+	frac = at;
+	dist = FixedMul(MaxDist, at);
+	hitx = StartX + FixedMul(Vx, dist);
+	hity = StartY + FixedMul(Vy, dist);
+	hitz = StartZ + FixedMul(Vz, dist);
+	offset = fixed_t::FromRaw(int64_t(meet.gap + 0.5));
+	offsetZ = fixed_t::FromRaw(int64_t(meet.gapZ + 0.5));
+	// [Doruk-Aksoy] Only the pad reaches it, so the beam must see it from the centre line: no hits round a corner or through a ledge.
+	return meet.direct || PadReaches(hitx, hity, hitz, thing, thingtopz);
+}
+
+// [Doruk-Aksoy] features/acs-traces: whether a line from a point of the centre line reaches the middle of an actor's box, blocked as the trace itself is.
+bool FTraceInfo::PadReaches(fixed_t x, fixed_t y, fixed_t z, const AActor *thing, fixed_t thingtopz)
+{
+	const fixed_t midz = thing->z + (thingtopz - thing->z) / 2;
+	const double dx = double((thing->x - x).Raw()), dy = double((thing->y - y).Raw()), dz = double((midz - z).Raw());
+	const double len = std::sqrt(dx * dx + dy * dy + dz * dz);
+	FTraceResults sight;
+	::Trace(x, y, z, P_PointInSector(x, y), fixed_t::FromRaw(int64_t(dx / len * FRACUNIT.Raw())), fixed_t::FromRaw(int64_t(dy / len * FRACUNIT.Raw())),
+		fixed_t::FromRaw(int64_t(dz / len * FRACUNIT.Raw())), fixed_t::FromRaw(int64_t(len)), 0, WallMask, NULL, sight);
+	return sight.HitType == TRACE_HitNone;
 }
 
 bool FTraceInfo::CheckPlane (const secplane_t &plane)

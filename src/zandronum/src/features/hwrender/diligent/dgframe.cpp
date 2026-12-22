@@ -112,7 +112,7 @@ static bool AutoSetupForLevel()
 	switch (g_setup.state)
 	{
 	case kSetupArm:
-		if (gamestate != GS_LEVEL) return false;
+		if (!ComputeLevelShown(gamestate == GS_LEVEL, gamestate == GS_TITLELEVEL)) return false;
 		ReleaseLevelResources();
 		CollectMirrors();
 		ResetSkyForLevel();
@@ -302,6 +302,11 @@ CCMD( fua_frametimes )
 bool StandaloneActive()
 {
 	return g_setup.state == kSetupReady && SceneDrawable();
+}
+
+bool LevelSceneCurrent()
+{
+	return ComputeLevelSetupCurrent(g_setup, zx::levelmesh::LevelGeneration()) && SceneDrawable();
 }
 
 // [rc4l] Steps this level's scene set-up, true once it can be drawn.

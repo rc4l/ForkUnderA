@@ -9,10 +9,11 @@
 namespace zx { namespace netclient {
 
 // [rc4l] A server packet applied (CLIENT_ParsePacket), the one thing that changes a client's world between its tics.
-void NoteParsedPacket();
+// [Doruk-Aksoy] Noted only for a packet with a command that may change the render copy (ComputeCommandChangesCopy), not one of sounds alone.
+void NoteCopyPacket();
 
-// [rc4l] How many server packets this process has applied since it started.
-unsigned ParsedPackets();
+// [rc4l] How many such packets this process has applied since it started.
+unsigned CopyPackets();
 
 // [Doruk-Aksoy] A server packet wrote (or may write) a sector, side or line, which a fill cannot trust a tic's end scan of afterwards.
 void NoteMapWrite();

@@ -37,6 +37,7 @@
 #include "features/handoff/effects.h"   // [Doruk-Aksoy] QueueUI, the timed demo's quit
 #include "features/timedemo/computation/timedemo_compute.h"   // [Doruk-Aksoy] ComputeTimedemoLine
 #include "features/acs-shaders/acsshaders.h"   // [Doruk-Aksoy] ResetLevelShaders
+#include "features/view-fog/viewfog.h"   // [Doruk-Aksoy] ResetLevelViewFog
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] ResetRound
 #include "features/acs-handles/acshandles.h"   // [Doruk-Aksoy] the handle table in savegames
 #include "features/acs-queries/acsqueries.h"   // [Doruk-Aksoy] the next query id in savegames
@@ -3576,6 +3577,7 @@ void GAME_ResetMap( bool bRunEnterScripts )
 	if ( zx::net::IsServer( ))
 		SERVER_SetMapMusicVolume( 1.f );
 	zx::acsshaders::ResetLevelShaders( );
+	zx::viewfog::ResetLevelViewFog( );
 	zx::actormaterials::ResetRound( );
 
 	// [BB] We are going to reset the map now, so any request for a reset is fulfilled.

@@ -8,7 +8,7 @@ import { ROCKET, ALLY, ALLY_ED, FOE, FOE_ED, PLAYER_TID, FRIEND_TID, ROCKET_RADI
   MONSTER_RADIUS, SPEED, APROP_MASTER_TID, FLY_SPRITE, CENTRE, DISTANCE, LANES, LANE_BAND, EDGE,
   LIMIT, PASS_REACH, APPROACH, SHORT, READ_TICS, LAG, ALLIES_CVARS, DECORATE, STRINGS, SCRIPTS,
   CONFIGS, STARTS, buildAlliesMap, buildAlliesPk3, laneOf, pastIn, countIn, furthest,
-  alliesFaults, frontsText, snapshotDraws } from "../scenarios/netallies.mjs";
+  alliesFaults, frontsText } from "../scenarios/netallies.mjs";
 
 const section = (from, to) => DECORATE.slice(DECORATE.indexOf(`Actor ${from}`),
   to ? DECORATE.indexOf(`Actor ${to}`) : undefined);
@@ -75,10 +75,10 @@ test("a puked script fires a rocket from the player down each lane at the rocket
   assert.equal(READ_TICS, 70);
 });
 
-test("the configs are a deathmatch with shoot-through-allies, legacy then level 3", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3"]);
-  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 3]);
-  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap), [0, 1]);
+test("the configs are a deathmatch with shoot-through-allies at level 3", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3"]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [3]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap), [1]);
   for (const c of CONFIGS) {
     assert.equal(c.lag, LAG);
     assert.deepEqual([c.serverCvars.deathmatch, c.serverCvars.sv_shootthroughallies], [1, 1]);
@@ -157,7 +157,7 @@ test("the server faults a friend not cleared, a stop past the limit, and one nev
   ]);
 });
 
-test("a client the snapshot draws for faults a stop short of the server's reach, or past the limit",
+test("a client faults a stop short of the server's reach, or past the limit",
   () => {
     const server = lanesOf({ friend: 600, stray: -10, foe: 0 });
     assert.deepEqual(alliesFaults(lanesOf({ friend: 580, stray: -10 - SHORT, foe: 3 }), 70,
@@ -172,21 +172,6 @@ test("a client the snapshot draws for faults a stop short of the server's reach,
         + `server's furthest reach, over the ${SHORT} allowed`,
     ]);
   });
-
-test("a client the snapshot doesn't draw for is judged only on each lane's flight", () => {
-  const server = lanesOf({ friend: 600, stray: 0, foe: 0 });
-  const legacy = lanesOf({ friend: 0, stray: -100, foe: 20 });
-  legacy.foe = { ...legacy.foe, most: 2 };
-  assert.deepEqual(alliesFaults(legacy, 70, server, false), []);
-  assert.deepEqual(alliesFaults(lanesOf({ friend: 0 }), 70, server, false), [
-    `the stray lane never showed ${ROCKET} in flight in 70 tics`,
-    `the foe lane never showed ${ROCKET} in flight in 70 tics`,
-  ]);
-  assert.equal(alliesFaults(legacy, 70, server).length, 4);
-  assert.equal(alliesFaults(legacy, 70, null, false).length, 3, "the server is judged in full");
-  assert.deepEqual(CONFIGS.map(snapshotDraws), [false, true]);
-  assert.equal(snapshotDraws(undefined), false);
-});
 
 test("the PASS and FAIL lines give each machine's furthest reach by lane", () => {
   assert.equal(frontsText([["the server", lanesOf({ friend: 612.25, stray: -4, foe: 1 })],

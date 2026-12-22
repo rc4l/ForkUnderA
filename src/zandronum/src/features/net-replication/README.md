@@ -102,7 +102,7 @@ code are counted by `net-sends-through-replication` (`tools/boundary-rules.json`
 - `computation/mapstate_compute.{h,cpp}` (the families, what changed, what a compact send covered) with its
   `_test.cpp`.
 - `mapstate.{h,cpp}` (the snapshots, the touched rows, the audit, the joiner, `fua_net_replication`).
-- `computation/actorstate_compute.{h,cpp}` with its `_test.cpp`, and `actorstate.{h,cpp}` (`NoteDamaged`, `SendWoundedHealth`, `SendFloorClip`, `SendThingAngle`, `SendThingProperty`, `SendFadedAlpha`, `SendThingTranslation`, `SendThingFrame`, `SendSpawnedThing`, `SendSpawnedMissile`, `SendPuff`, `SendModelData`).
+- `computation/actorstate_compute.{h,cpp}` with its `_test.cpp`, and `actorstate.{h,cpp}` (`NoteDamaged`, `SendWoundedHealth`, `SendFloorClip`, `SendThingAngle`, `SendThingProperty`, `SendThingGravity`, `SendFadedAlpha`, `SendThingTranslation`, `SendThingFrame`, `SendDestroyedThing`, `SendThingTid`, `SendThingStringProperty`, `SendSpawnedThing`, `SendSpawnedMissile`, `SendPuff`, `SendModelData`).
 - `playerstate.{h,cpp}` (`SendUserCVar`, `SendSelectedInventory`, `SendPlayerSoundClass`, `SendWeaponAmmo`, `SendPlayerArmor`, `SendInventoryAmount`, `SendTakenInventory`, `SendGivenInventory`).
 - `rotation.{h,cpp}` (`SendMapUsedStatus`).
 - `translations.{h,cpp}` (`SendTranslationRange`, `SendTranslationEnd`) and `effects.{h,cpp}` (`SendParticle`, `PlayLocalSound`, `SendSoundVolume`, `SendSoundPitch`, `SendSoundAt`, `SendCopiedLook`, `SendSpriteOffset`, `SendViewAngles`).
@@ -122,9 +122,11 @@ code are counted by `net-sends-through-replication` (`tools/boundary-rules.json`
 - `p_enemy.cpp` `P_SmartMove`: `SendWalkerTurned` when MBF's AI drops a walker's direction (`features/mbf21`).
 - `features/corpse-slide` `Tick`: `SendCorpseSlide` with each push off a ledge and when the slide ends.
 - `p_acs.cpp` `SetActorProperty`: `SendThingProperty` when a script changed a pawn's `APROP_RejumpDelay`.
+- `features/move-record` `Interrupt`: `SendThingFlags`, `SendThingProperty`, `SendThingGravity` and `SendFloorClip` for what an interrupted move put back.
 - `thingdef/thingdef_codeptr.cpp` `A_FadeIn`, `A_FadeOut` and `A_FadeTo`: `SendFadedAlpha`, the alpha sent and the snapshot's exact-alpha mark forgotten (`features/net-snapshot`).
 - `thingdef/thingdef_codeptr.cpp` `A_SetTranslation`: `SendThingTranslation` once a state changed the actor's translation (`features/trnslate`).
 - `p_mobj.cpp` `AActor::Slam`: `SendThingFrame` when a charger enters its class's own `Slam` state (`features/decorate-uzdoom`).
+- `features/decorate-methods` `actorchanges.cpp`: `SendThingFrame`, `SendDestroyedThing`, `SendThingTid`, `SendThingStringProperty`, `SendThingFlags`, `SendThingProperty`, `SendFloorClip`, `SendMovedThing`, `SendHealedHealth` and `SendMapTotals` for what the actor-changing methods changed on a server.
 - `p_mobj.cpp` `P_SpawnPuff`: `SendPuff` when its caller lets the clients hear of the puff.
 - `p_map.cpp` `P_RailAttack`: `SendPuff` for the endpoint puff once it survived the sky.
 - `thingdef/thingdef_codeptr.cpp` `A_SetInventory`: `SendInventoryAmount` for a raise and `SendGivenInventory` for a gift; `g_shared/a_pickups.cpp` `P_TakeItemBy` (which ACS `TakeInventory` shares): `SendTakenInventory` (`features/decorate-uzdoom`).

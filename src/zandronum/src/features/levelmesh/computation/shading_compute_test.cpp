@@ -10,7 +10,7 @@ using namespace zx::levelmesh;
 
 namespace {
 
-// [rc4l] The stock settings: GL's default light mode 3, ambient 20, fog mode 1, distfog 70, no level fog.
+// [Doruk-Aksoy] Zandronum's old stock settings: light mode 3, ambient 20, fog mode 1, distfog 70, no level fog.
 ShadingEnv Env()
 {
 	ShadingEnv e = {};

@@ -40,6 +40,7 @@ struct MaterialInfo
 	bool  brightmap;      // [rc4l] has a brightmap (GLDEFS, or the default one GZDoom makes)
 	float shaderSpeed;    // [rc4l] GLDEFS speed for a warp or a hardware shader
 	int   userShader;     // [rc4l] its GLDEFS HardwareShader (features/hwshaders), -1 for none
+	bool  cropped;        // [Doruk-Aksoy] a sprite's material whose texture holds only its crop
 };
 
 // [rc4l] Fill `info`; false when there is no material or it has no texture.
@@ -49,6 +50,15 @@ bool DescribeMaterial(MaterialRef m, MaterialInfo &info);
 MaterialRef MaterialForTexture(const void *texture, bool expand = false);
 // [rc4l] MaterialForTexture without making one, so a worker thread may ask: false when the material is not made yet, true with `out` the material or NULL for a texture that has none.
 bool MaterialIfMade(const void *texture, bool expand, MaterialRef &out);
+
+// [Doruk-Aksoy] Whether face and weapon sprites take materials whose textures hold only what their quads show, which the backend allows while no mip chain would tell them apart.
+void SetSpriteCropping(bool allowed);
+// [Doruk-Aksoy] The material a face or weapon sprite of texture draws with: cropped when allowed and it applies, else MaterialForTexture's framed one.
+MaterialRef MaterialForSprite(const void *texture);
+// [Doruk-Aksoy] MaterialForSprite without making one, as MaterialIfMade.
+bool MaterialIfMadeSprite(const void *texture, MaterialRef &out);
+// [Doruk-Aksoy] True with texture's cropped sprite in out when one was made, whether or not cropping is allowed now.
+bool MaterialIfMadeCropped(const void *texture, MaterialRef &out);
 
 // [Doruk-Aksoy] The square (0, plain white), round (1) and smooth (2) particle pictures r_particles_style picks, NULL for any other style; loaded once and kept.
 FTexture *ParticleTexture(int style);
@@ -66,6 +76,8 @@ MaterialRef MaterialShowing(const void *texture);
 
 // [rc4l] The texture's name, "?" when there is none, for reports.
 const char *MaterialName(MaterialRef m);
+// [Doruk-Aksoy] An engine texture's name, "?" when there is none, for reports.
+const char *TextureName(const void *texture);
 
 // [rc4l] Whether the material has partly see-through texels, which send a two-sided middle to GL's translucent pass; the first ask decodes the picture, so only the main thread asks.
 bool MaterialTransparent(MaterialRef m);
@@ -152,7 +164,20 @@ int MaterialRemapIndex(const void *remap);
 bool MaterialCorners(MaterialRef m, float &ul, float &vt, float &ur, float &vb);
 
 // [rc4l] RGBA pixels under a palette index from MaterialTranslation, edge-smoothed where GL's upload smooths them; the caller deletes[] them, NULL when there are none.
-unsigned char *MaterialPixels(MaterialRef m, int translation, int &width, int &height);
+// [Doruk-Aksoy] smoothed, when given, says whether the edges were smoothed, which with the base layer and translation decides the pixels.
+unsigned char *MaterialPixels(MaterialRef m, int translation, int &width, int &height, bool *smoothed = NULL);
+
+// [Doruk-Aksoy] The base layer m's pixels are copied from, whether its texture's masked flag would smooth their edges now, and whether m keeps only its sprite's crop of them; false for a material without one.
+bool MaterialPixelOrigin(MaterialRef m, const void *&base, bool &smooths, bool &cropped);
+
+// [Doruk-Aksoy] The size of m's texture before any hires or upscaled picture: its crop for a cropped sprite, else the material's.
+void MaterialTextureSize(MaterialRef m, int &width, int &height);
+// [Doruk-Aksoy] How many cropped sprite materials are made, with the bytes their framed canvases would take and their crops take, untranslated and without mips.
+int CroppedSpriteBytes(size_t &framedBytes, size_t &croppedBytes);
+
+// [Doruk-Aksoy] m's texture's masked flag, which MaterialPixels updates, for a material that takes another's texture instead of copying pixels.
+bool MaterialTextureMasked(MaterialRef m);
+void SetMaterialTextureMasked(MaterialRef m, bool masked);
 
 // [Doruk-Aksoy] One material's pixels under a translation from MaterialTranslation, as MaterialPixelsMany makes them.
 struct PixelsAsk
@@ -161,10 +186,14 @@ struct PixelsAsk
 	int translation = 0;
 	unsigned char *pixels = NULL;
 	int width = 0, height = 0;
+	bool smoothed = false;   // [Doruk-Aksoy] as MaterialPixels reports it
 };
 
 // [Doruk-Aksoy] Each ask's pixels as MaterialPixels makes them in turn, those of pictures DecodeTexturesAhead decoded made on the calling thread's pool.
 void MaterialPixelsMany(PixelsAsk *asks, size_t count);
+
+// [Doruk-Aksoy] The trims the framed sprite materials of textures (FTexture pointers, NULL skipped) will take, found on the calling thread's pool for pictures DecodeTexturesAhead decoded, so making those materials builds no picture.
+void TrimSpritesAhead(const void *const *textures, size_t count);
 
 // [Doruk-Aksoy] The texture whose pixels a material of texture would copy, as FMaterial picks it; NULL for none.
 const void *TexturePixelSource(const void *texture, bool expand);
@@ -172,7 +201,7 @@ const void *TexturePixelSource(const void *texture, bool expand);
 // [Doruk-Aksoy] The texture whose pixels MaterialPixels copies for m; NULL for none.
 const void *MaterialPixelSource(MaterialRef m);
 
-// [Doruk-Aksoy] From the start of textures (FTexture pointers, NULL skipped), as many as fit budget bytes of pixels have their files read here and decoded on the calling thread's pool for their true-colour copies under that translation until the matching DropTexturesAhead, a picture an open window holds already left as it is; returns how many, at least one when count is not 0.
+// [Doruk-Aksoy] From the start of textures (FTexture pointers, NULL skipped), as many as fit budget bytes of distinct pictures (a composite's parts, each once) have them read here and decoded on the calling thread's pool for their true-colour copies under that translation until the matching DropTexturesAhead, a picture an open window holds already left as it is; returns how many, at least one when count is not 0.
 size_t DecodeTexturesAhead(const void *const *textures, const int *translations, size_t count, size_t budget);
 
 // [Doruk-Aksoy] Frees what the innermost open DecodeTexturesAhead decoded.

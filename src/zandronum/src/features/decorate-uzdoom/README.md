@@ -481,10 +481,12 @@ was. A server still decides every quake hit.
 - `computation/decorateprops_compute` — the group values, respawn tics, self damage, `DistanceCheck`'s cull and the
   renderer features.
 - `computation/chaseflags_compute` — what `A_Chase` and `A_Wander` turn, look and idle by for their `CHF_` flags.
-- `computation/radiusattack_compute` — `P_RadiusAttack`'s `RADF_` rules, the ally test and the circular push.
+- `computation/radiusattack_compute` — `P_RadiusAttack`'s `RADF_` rules, the ally test, the circular push, and its full
+  distance and old-style damage at fractional distances.
+- `computation/weaponmove_compute` — where `A_Lower` and `A_Raise` move a weapon at their speed.
 - `computation/raiseflags_compute` — `P_Thing_Raise`'s room check and side for its `RF_` flags.
 - `computation/radiusgive_compute` — who `A_RadiusGive` gives to, its range and its limit.
-- `computation/actionflags_compute` — `A_Saw`'s puff flags, `A_Teleport`'s `TF_OVERRIDE` and `TF_SENSITIVEZ`, and when
+- `computation/actionflags_compute` — `A_Saw`'s puff flags, `A_Teleport`'s `TF_OVERRIDE`, `TF_SENSITIVEZ` and jump, and when
   `A_Blast` checks sight.
 - `computation/morphflags_compute` — when invulnerability refuses a morph or an unmorph, and the armor and translation a
   morph takes.
@@ -809,6 +811,12 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   globals), `thingdef/thingdef_codeptr.cpp` (each `A_` check jump calls its `checks.h` body), `g_shared/a_keys.{h,cpp}`
   (`P_CheckKeys`' `quiet`), `actor.h` and `p_mobj.cpp` (`SpawnTime`, set in `StaticSpawn`, saved from SAVEVER 4573, and
   `GetDefaultSpeed` no longer static), `version.h` (4573).
+- UZDoom's parameters: `p_pspr.{h,cpp}` (`A_Lower` and `A_Raise` take a speed, `P_RaiseWeaponStep`), `g_hexen/a_fighteraxe.cpp`
+  (raises through `P_RaiseWeaponStep`), `g_doom/a_doomweaps.cpp` (`A_FireRailgun`'s offset), `p_enemy.{h,cpp}` (`P_DropItem`'s
+  `nomodifydrop`), `p_local.h` and `p_map.cpp` (`P_RadiusAttack`'s double distances), `thingdef/thingdef_codeptr.cpp`
+  (`A_PlayWeaponSound`, `A_DropItem`, the fractional side offsets, `A_Explode`'s and `A_RadiusThrust`'s distances,
+  `A_Teleport` looking up its `Teleport` state after the move through `ComputeTeleportJumps` and `ComputeTeleportSendsMove`), and
+  the declarations in `actor.txt`, `shared/inventory.txt` and `strife/strifeweapons.txt`.
 
 ## Tests
 
@@ -817,7 +825,7 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   pass or fail marker, judged offline, then on a server and on a player and an observer; translation and scale are read
   off the actors' rows. A build without this feature crashes loading it.
 - `node scenarios/decorateuzdoom.mjs --uzdoom` runs the checks without ours-only ones in a UZDoom build and judges its
-  log, so each expectation is UZDoom's own: 166 of 166 pass there.
+  log, so each expectation is UZDoom's own: 172 of 172 pass there.
 - `fuactl scenarios decoraterandom` (`tools/fuactl/scenarios/decoraterandom.mjs`): the crandom family, 64 rounds of
   draws each in range and `crandom(3, 5)` reaching both ends, from a world actor and a client-side one; the same
   `rngseed` repeating `crandom[ZxSeq]`; and `sim.rngdump` holding the playsim's `ZxIso` as seeded while
@@ -849,7 +857,7 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   from this build's save, from a save an older build wrote (`--old PATH` or `FUACTL_OLD_ENGINE`), and on a server, its
   player, observer and late joiner. It fails with the remap left out, and online with `SetThingFlags` dropped.
 - `tools/flag_bits_snapshot.py` (CI): every DECORATE flag's bit, refusing a moved one until SAVEVER is bumped.
-- The gameplay flags are decorateuzdoom checks, so `--uzdoom` holds them to UZDoom too (166 of 166 pass there); each
+- The gameplay flags are decorateuzdoom checks, so `--uzdoom` holds them to UZDoom too (172 of 172 pass there); each
   behaviour check fails with its flag taken out.
 - The shadow aim checks (`shadowaim`, `shadowaimfactor`, `shadowblock`, `shadowpenalty`, `shadowaimvert`,
   `shadowmissilevert`, `shadowbulletvert`) each fail with the shadow checks taken out, and `railaimdirect` crashes that

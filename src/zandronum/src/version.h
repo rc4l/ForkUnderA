@@ -225,7 +225,9 @@ int GetRevisionNumber();
 // [Doruk-Aksoy] 4577: actors save what A_ChangeModel and the model flag actions changed of their models (features/change-model, guarded in AActor::Serialize).
 // [Doruk-Aksoy] 4578: actors save their bounce factors again, which a { } block writes per actor (features/decorate-blocks, guarded in AActor::Serialize).
 // [Doruk-Aksoy] 4579: each ACS query saves its total, how many actors its last search matched before the cap (features/acs-queries, guarded in SerializeScript).
-#define SAVEVER 4579
+// [Doruk-Aksoy] 4580: the level saves everyone's view fog and each player's own (features/view-fog, guarded in SerializeLevelViewFog).
+// [Doruk-Aksoy] 4581: a script's tracers save their size and their hits' offsets (features/acs-traces, kTracerSizeSaveVersion).
+#define SAVEVER 4581
 
 
 #define SAVEVERSTRINGIFY2(x) #x

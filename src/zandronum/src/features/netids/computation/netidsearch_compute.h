@@ -24,6 +24,9 @@ bool ComputeIdFree(const uint64_t *bits, unsigned id);
 //
 // [Kaori-Chani] lowest is firstDynamicID(), so the wrap skips the ids reserved for players.
 unsigned ComputeNextFreeId(const uint64_t *bits, unsigned from, unsigned lowest);
+// [Kaori-Chani] The id freed last, handed out again at once (fua_dev_reusenetids): 0 where it is
+// none, a player's, taken since, or next, which the search gives anyway.
+unsigned ComputeReusedId(const uint64_t *bits, unsigned lastFreed, unsigned next, unsigned lowest);
 
 }} // namespace zx::netids
 

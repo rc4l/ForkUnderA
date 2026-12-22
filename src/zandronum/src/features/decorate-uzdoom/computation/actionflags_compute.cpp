@@ -23,6 +23,16 @@ bool ComputeTeleportMisfits(int tfFlags, int64_t spotZ, int64_t spotFloorZ, int6
 	return posZ + height > spotCeilingZ || posZ < spotFloorZ;
 }
 
+bool ComputeTeleportJumps(int tfFlags, bool hasState)
+{
+	return !(tfFlags & kTfNoJump) && hasState;
+}
+
+bool ComputeTeleportSendsMove(bool movedCaller, bool jumps)
+{
+	return !movedCaller || !jumps;
+}
+
 bool ComputeBlastNeedsSight(int blastFlags)
 {
 	return (blastFlags & kBfOnlyVisibleThings) != 0;

@@ -100,9 +100,9 @@ AtlasLayout ComputeAtlasLayout(bool bindsEachMaterial)
 	return bindsEachMaterial ? AtlasLayout{ 4096, 1 } : AtlasLayout{ 2048, 2 };
 }
 
-unsigned long long ComputeAtlasKey(int textureIndex, int slotTranslation)
+unsigned long long ComputeAtlasKey(int textureIndex, int slotTranslation, bool cropped)
 {
-	return ((unsigned long long)(unsigned)textureIndex << 32) | (unsigned)slotTranslation;
+	return ((unsigned long long)((unsigned)textureIndex * 2u + (cropped ? 1u : 0u)) << 32) | (unsigned)slotTranslation;
 }
 
 }} // namespace zx::hwrender

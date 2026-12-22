@@ -1,5 +1,5 @@
 // [Doruk-Aksoy] UZDoom's anonymous-function blocks in DECORATE frames (features/decorate-blocks): exit 0 when every check actor's block reaches its pass marker,
-// a block's spawns are made once, and a player's weapon and items run their blocks, offline, on a server and on each of its clients, in legacy and snapshot netcode.
+// a block's spawns are made once, and a player's weapon and items run their blocks, offline, on a server and on each of its clients, at snapshot levels 2 and 3.
 //
 // usage:  node scenarios/decorateblocks.mjs [--uzdoom [--uzdoom-backend gl|vulkan]]   (--uzdoom runs the checks ours shares with UZDoom in a UZDoom build instead, on OpenGL by default)
 import fs from "node:fs";
@@ -10,8 +10,8 @@ import { acsScripts, callFunc, ACSF, PCD, SCRIPT, SCRIPTF } from "../src/acs.mjs
 import { runScenarioIfMain, compareOfflineAndOnline, isMain } from "../src/template.mjs";
 import { runUzdoom, parityUzdoomBackend, uzdoomEntered } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
-import { THING } from "../src/doomnums.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { THING, SPECIAL } from "../src/doomnums.mjs";
 import { launchInstance, stopInstance, exited, fatalFromLog } from "../src/launch.mjs";
 import { actorDef } from "../src/decoratechecks.mjs";
 import { count } from "./decorateweapons.mjs";
@@ -115,11 +115,24 @@ export const LOOKS = { cls: "ZxBlockLooks", num: FIRST_NUM + 200, at: { x: 1024,
 // [Doruk-Aksoy] An actor whose block writes every member the server sends a client by its own command, each of which every instance must hold as written.
 export const FIELDS = { cls: "ZxBlockFields", num: FIRST_NUM + 201, at: { x: 1024, y: 1800 },
   want: { health: 321, hgt: 40, grav: 0.5, clip: 3, thru: 5, "members.speed": 10, "members.friction": 0.5, "members.step": 30, "members.drop": 40,
-    "members.special": 80, "members.react": 3, "members.args.1": 8, "members.bounce": 0.25, "members.wallbounce": 0.5 } };
+    "members.special": 80, "members.react": 3, "members.args.1": 8, "members.bounce": 0.25,
+    "members.wallbounce": 0.5 } };
+// [Kaori-Chani] An actor whose block sets its special and which then dies, clearing it with no command, so every instance must hold none.
+export const CORPSE = { cls: "ZxBlockCorpse", num: FIRST_NUM + 202, at: { x: 1280, y: 1800 },
+  want: { "members.special": 0 } };
+export const CORPSE_TICS = 10;
 // [Doruk-Aksoy] Each actor every instance must hold with its written fields, judged by world.actors' keys (a dotted one inside its members).
-export const HELD = [LOOKS, FIELDS];
+export const HELD = [LOOKS, FIELDS, CORPSE];
 const HELD_DECORATE = actorDef(LOOKS.cls, ["+NOGRAVITY"], ["TNT1 A 2", "TNT1 A 0 { alpha = 0.5; scalex *= 2; scaley = 3; angle = 90; angle += 45; }", "TNT1 A -1", "Stop"], LOOKS.num)
-  + actorDef(FIELDS.cls, ["+NOGRAVITY"], ["TNT1 A 2", "TNT1 A 0 { health = 321; height = 40; gravity = 0.5; floorclip = 3; thrubits = 5; speed = 9; speed += 1; friction = 0.5; maxstepheight = 30; maxdropoffheight = 40; special = 80; args[1] = 7; args[1]++; reactiontime = 3; bouncefactor = 0.25; wallbouncefactor = 0.5; }", "TNT1 A -1", "Stop"], FIELDS.num);
+  + actorDef(FIELDS.cls, ["+NOGRAVITY"], ["TNT1 A 2", "TNT1 A 0 { health = 321; height = 40; "
+    + "gravity = 0.5; floorclip = 3; thrubits = 5; speed = 9; speed += 1; friction = 0.5; "
+    + "maxstepheight = 30; maxdropoffheight = 40; special = 80; args[1] = 7; args[1]++; "
+    + "reactiontime = 3; bouncefactor = 0.25; wallbouncefactor = 0.5; }", "TNT1 A -1", "Stop"],
+    FIELDS.num)
+  // [Kaori-Chani] Held after A_Die, which a legacy client skips, so its copy waits for the death.
+  + actorDef(CORPSE.cls, ["+NOGRAVITY", "+SHOOTABLE", "Health 10"], ["TNT1 A 2",
+    `TNT1 A ${CORPSE_TICS} { special = ${SPECIAL.Thing_Activate}; }`, "TNT1 A 0 A_Die",
+    "TNT1 A -1", "Death:", "TNT1 A -1", "Stop"], CORPSE.num);
 const pick = (a, key) => key.split(".").reduce((o, k) => (o == null ? undefined : o[k]), a);
 
 export const checkClass = (c) => `ZxBlk_${c.id}`;
@@ -373,8 +386,11 @@ export async function judgeNetplay(set, label) {
 
 // [Doruk-Aksoy] Monsters kept offline, as decorateuzdoom has them.
 export const SIDES = [{ name: "vk", launchCvars: { sv_nomonsters: 0 } }];
-// [Doruk-Aksoy] The legacy netcode and the snapshot overhaul.
-export const CONFIGS = [{ name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
+// [Doruk-Aksoy] Snapshot level 2, then level 3, where legacy's member commands stop and the props alone carry them.
+export const CONFIGS = [
+  { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
+  { name: "snap3", players: 1, observers: 1,
+    serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];
 
 // [Doruk-Aksoy] What is wrong with UZDoom's log: each shared check logs its verdict, and each step prints its listing after an echo that names it.
 export function judgeUzdoomLog(log) {

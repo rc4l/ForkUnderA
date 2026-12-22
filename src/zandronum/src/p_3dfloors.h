@@ -136,6 +136,9 @@ void P_ActorOnSpecial3DFloor(AActor* victim);	// [Doruk-Aksoy] uzdoom@34dc20451
 void P_Get3DFloorAndCeiling(AActor * thing, sector_t * sector, fixed_t * floorz, fixed_t * ceilingz, int * floorpic);
 bool P_CheckFor3DFloorHit(AActor * mo);
 bool P_CheckFor3DCeilingHit(AActor * mo);
+// [Doruk-Aksoy] uzdoom@a8e7a7c9c9: the hit at height z, the sector's actions run only when trigger says.
+bool P_CheckFor3DFloorHit(AActor * mo, fixed_t z, bool trigger);
+bool P_CheckFor3DCeilingHit(AActor * mo, fixed_t z, bool trigger);
 void P_Recalculate3DFloors(sector_t *);
 void P_RecalculateAttached3DFloors(sector_t * sec);
 void P_RecalculateLights(sector_t *sector);
@@ -173,6 +176,8 @@ inline void P_ActorOnSpecial3DFloor(AActor* victim) {}
 inline void P_Get3DFloorAndCeiling(AActor * thing, sector_t * sector, fixed_t * floorz, fixed_t * ceilingz, int * floorpic) {}
 inline bool P_CheckFor3DFloorHit(AActor * mo) { return false; }
 inline bool P_CheckFor3DCeilingHit(AActor * mo) { return false; }
+inline bool P_CheckFor3DFloorHit(AActor * mo, fixed_t z, bool trigger) { return false; }
+inline bool P_CheckFor3DCeilingHit(AActor * mo, fixed_t z, bool trigger) { return false; }
 inline void P_Recalculate3DFloors(sector_t *) {}
 inline void P_RecalculateAttached3DFloors(sector_t * sec) {}
 inline lightlist_t * P_GetPlaneLight(sector_t * , secplane_t * plane, bool underside) { return NULL; }

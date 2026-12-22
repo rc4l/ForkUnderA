@@ -8,14 +8,13 @@
 
 #include "thingdef/thingdef.h"
 #include "thingdef/thingdef_exp.h"
+#include "features/decorate-methods/computation/methodsig_compute.h"
 
 class AActor;
 struct FState;
 struct PClass;
 
 namespace zx { namespace decoratemethods {
-
-const unsigned kMaxMethodArgs = 12;
 
 // [Doruk-Aksoy] A call's arguments, those it left out holding the declaration's defaults.
 struct MethodArgs
@@ -30,6 +29,8 @@ struct MethodArgs
 	const PClass *Class(unsigned i) const { return v[i].GetClass(); }
 	// [Doruk-Aksoy] A sound's number, a default given as a number (-1, any sound) read as that number.
 	int Sound(unsigned i) const { return v[i].Type == VAL_Sound ? int(v[i].GetSoundID()) : v[i].GetInt(); }
+	// [Doruk-Aksoy] A colour's RGB, which GetInt reads as 0.
+	int Color(unsigned i) const { return v[i].Type == VAL_Color ? v[i].Int : v[i].GetInt(); }
 	// [Doruk-Aksoy] A state label: a state as given, else its text looked up among self's states.
 	FState *State(AActor *self, unsigned i, bool exact = false) const;
 };
@@ -62,6 +63,7 @@ ExpVal ClassResult(const PClass *v);
 extern const MethodTable kValueMethods;
 extern const MethodTable kQueryMethods;
 extern const MethodTable kInventoryMethods;
+extern const MethodTable kActorMethods;
 
 }} // namespace zx::decoratemethods
 

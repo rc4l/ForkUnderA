@@ -226,8 +226,11 @@ void RenderPlaneMirrors(Diligent::IDeviceContext *ctx)
 	const int sp = viewpitch;
 	float savedMVP[16];
 	for (int k = 0; k < 16; k++) savedMVP[k] = g_mvp[k];
+	// [Doruk-Aksoy] The view fog's centre mirrored in each plane as the eye is.
+	const FogCentreKeep keepFog;
 	for (int k = 0; k < g_pmUsed; k++)
 	{
+		g_pass.fogCentre[2] = zx::hwrender::ComputePlaneMirrorEyeZ(slots[k].z, (float)keepFog.was[2]);
 		viewz = FLOAT2FIXED(zx::hwrender::ComputePlaneMirrorEyeZ(slots[k].z, vz));
 		viewpitch = -sp;
 		zx::hwrender::ComputePlaneMirrorClip(slots[k].ceiling, slots[k].z, g_pass.clipPlane);
@@ -318,12 +321,16 @@ void RenderStackPortals(Diligent::IDeviceContext *ctx)
 	const fixed_t sx = viewx, sy = viewy;
 	float savedMVP[16];
 	for (int k = 0; k < 16; k++) savedMVP[k] = g_mvp[k];
+	// [Doruk-Aksoy] The view fog's centre moved through each portal as the eye is.
+	const FogCentreKeep keepFog;
 	for (int k = 0; k < n; k++)
 	{
 		const zx::levelmesh::StackViewInfo v = zx::levelmesh::StackView(k);
 		// [rc4l] No clip plane: GL's stacked walk clips nothing, and the cull already keeps to what it drew.
 		viewx = sx + FLOAT2FIXED(v.dx);
 		viewy = sy + FLOAT2FIXED(v.dy);
+		g_pass.fogCentre[0] = keepFog.was[0] + v.dx;
+		g_pass.fogCentre[1] = keepFog.was[1] + v.dy;
 		g_pass.stackSlot = k;
 		RenderWorldInto(ctx, g_stack[k]);
 		g_stackDrawn = k + 1;

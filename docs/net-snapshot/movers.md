@@ -165,6 +165,8 @@ The movers' decisions (`computation/mover_compute.h`), also used by `polyobj.cpp
 - `ComputePolyTurns`: whether a polyobject action rotates (rotate, swing) rather than translates.
 - `ComputeHoldWrite`, `ComputeTakeHeldWrite`: keep the newest write a record owner refused, and give
   it to the owner's GONE once.
+- `ComputeWriteFoldsGone`: whether a write every client is sent folds into a slot, a GONE pending
+  on its sector's plane at another height, the server's half of the same race (`FoldPlaneWrite`).
 - `ComputePolyCompareKey`: a polyobject capture with the phases its dirty compare leaves out zeroed:
   its position and angle, and each entry's speeds and countdowns. Every speed change they hide is
   the last-step clamp, which the client derives, or a door reversal, which flips `close` and

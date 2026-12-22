@@ -10,6 +10,7 @@
 #include "features/decorate-uzdoom/decorateexpr.h"
 #include "features/decorate-uzdoom/uservars.h"
 #include "features/net-snapshot/capture.h"
+#include "features/net-snapshot/ghostactor.h"	// [Kaori-Chani] a mirror's user-variable writes
 #include "features/net-session/netrole.h"
 
 #include "actor.h"
@@ -31,6 +32,7 @@ namespace zx { namespace decorateblocks {
 
 class FxBlockCall;
 class ReturnStatement;
+class FxBlockAssign;
 
 // [Doruk-Aksoy] The block being parsed: its class, the calls it makes and its returns.
 struct BlockParse
@@ -39,6 +41,11 @@ struct BlockParse
 	TArray<FxBlockCall *> calls;
 	TArray<ReturnStatement *> returns;
 	int loops = 0;	// [Doruk-Aksoy] how many loops the statement being parsed sits in
+	int gated = 0;	// [Kaori-Chani] the line specials it gates, which a mirror refuses
+	// [Kaori-Chani] The assignment the parse made last, and the block's flag that one of them
+	// writes a user variable, set as it resolves and owned by the block.
+	FxBlockAssign *lastAssign = nullptr;
+	bool *assignsUser = nullptr;
 };
 static BlockParse *g_parse = nullptr;
 
@@ -225,10 +232,32 @@ public:
 		return kBlockReturn;
 	}
 	bool EndsWithReturn() const { return true; }
+	// [Kaori-Chani] Whether it returns a state none of the block's calls gave, refused on a client.
+	bool ReturnsLabel(const TArray<FxBlockCall *> &calls) const;
 	// [Doruk-Aksoy] What it gives back, once resolved: nothing, a state, or a value.
 	BlockReturn Kind() const { return expr == nullptr ? kReturnNothing : expr->ValueType == VAL_State ? kReturnState : kReturnValue; }
 };
 
+
+// [Kaori-Chani] Whether a call runs on the block's actor: any on an actor, but on a snapshot mirror
+// only one a mirror runs (MirrorRunsCall), so A_GiveInventory and its kin act on the server alone.
+static bool CallRunsOn(const BlockRun &run, actionf_p func, int paramIndex)
+{
+	if ((run.self == nullptr) || ((run.self->NetworkFlags & NETFL_MIRROR) == 0))
+		return true;
+	if (run.calling == nullptr)
+		return false;
+	FState call = *run.calling;
+	call.ActionFunc = func;
+	call.ParameterIndex = paramIndex + 1;
+	if (zx::netsnapshot::MirrorRunsCall(&call))
+		return true;
+	// [Kaori-Chani] And a user-variable setter where props carry the words, its draws marked first.
+	if (zx::netsnapshot::MirrorRunsSetter(run.self, &call) == false)
+		return false;
+	zx::netsnapshot::MarkMirrorUserWrite();
+	return true;
+}
 
 // [Doruk-Aksoy] An action function called in a block, its parameters in StateParams as a frame's are.
 class FxBlockCall : public FxExpression
@@ -261,7 +290,8 @@ public:
 		run->lastResult = true;
 		AActor *const prevSelf = g_pSnapActionSelf;
 		g_pSnapActionSelf = run->self;
-		func(run->self, run->stateowner, run->calling, paramIndex, run->statecall);
+		if (CallRunsOn(*run, func, paramIndex))
+			func(run->self, run->stateowner, run->calling, paramIndex, run->statecall);
 		g_pSnapActionSelf = prevSelf;
 		run->inCall = wasInCall;
 		run->capturing = wasCapturing;
@@ -273,6 +303,16 @@ public:
 		return ret;
 	}
 };
+
+bool ReturnStatement::ReturnsLabel(const TArray<FxBlockCall *> &calls) const
+{
+	if ((expr == nullptr) || (expr->ValueType != VAL_State))
+		return false;
+	for (unsigned i = 0; i < calls.Size(); i++)
+		if (static_cast<FxExpression *>(calls[i]) == expr)
+			return false;
+	return true;
+}
 
 // [Doruk-Aksoy] A line special called in a block, which a client runs only for a client-side actor, as A_CallSpecial.
 class FxBlockSpecialGate : public FxExpression
@@ -303,6 +343,9 @@ public:
 
 class FxBlockAssign;
 
+// [Kaori-Chani] An assignment statement run again on a mirror, over the words a later set told.
+static void RerunAssign(AActor *self, const void *what, int index);
+
 // [Doruk-Aksoy] The value an assignment's target holds before it is written, read by a compound assignment's operation.
 class FxAssignCurrent : public FxExpression
 {
@@ -330,6 +373,10 @@ class FxBlockAssign : public FxExpression
 	FxExpression *object;
 public:
 	double current;
+	// [Kaori-Chani] Whether this statement can run again alone on a mirror, and its block's flag
+	// that it writes a user variable, both set at the parse.
+	bool rerunnable = false;
+	bool *userFlag = nullptr;
 
 	FxBlockAssign(FxExpression *t, FxExpression *v, bool old, const FScriptPosition &pos)
 		: FxExpression(pos), target(t), value(v), index(nullptr), name(NAME_None), isArray(false), givesOld(old), field(kNativeFieldNone), memberVar(nullptr), send(kSendNone), object(nullptr), current(0) {}
@@ -426,6 +473,9 @@ public:
 				send = write.send;
 			}
 		}
+		// [Kaori-Chani] A user variable's, which makes its block a setter a mirror runs.
+		if ((field == kNativeFieldNone) && (memberVar == nullptr) && (userFlag != nullptr))
+			*userFlag = true;
 		name = member->membervar->SymbolName;
 		object = member->classx;
 		ValueType = target->ValueType.Type == VAL_Float ? VAL_Float : VAL_Int;
@@ -463,11 +513,22 @@ public:
 		}
 		current = LoadUserVar(slot);
 		const double old = current;
+		// [Kaori-Chani] A mirror's draws marked first, as a value that drew can't come out again.
+		if ((obj->NetworkFlags & NETFL_MIRROR) != 0)
+			zx::netsnapshot::MarkMirrorUserWrite();
 		const ExpVal v = value->EvalExpression(self);
-		if (v.Type == VAL_Float)
-			StoreUserVar(slot, v.Float);
-		else
-			StoreUserVar(slot, v.GetInt());
+		// [Kaori-Chani] A mirror's write at or before its told words' tic is theirs already.
+		if (zx::netsnapshot::MirrorWritesUserVar(obj))
+		{
+			if (v.Type == VAL_Float)
+				StoreUserVar(slot, v.Float);
+			else
+				StoreUserVar(slot, v.GetInt());
+			// [Kaori-Chani] Logged to go again over a later told set: this statement alone where it
+			// runs so, on its own actor, else its value.
+			zx::netsnapshot::NoteMirrorUserWrite(obj, slot.address, slot.isFloat ? 8u : 4u,
+				(rerunnable && (obj == self)) ? RerunAssign : nullptr, this, 0);
+		}
 		const double result = givesOld ? old : LoadUserVar(slot);
 		if (ret.Type == VAL_Float)
 			ret.Float = result;
@@ -476,6 +537,11 @@ public:
 		return ret;
 	}
 };
+
+static void RerunAssign(AActor *self, const void *what, int)
+{
+	const_cast<FxBlockAssign *>(static_cast<const FxBlockAssign *>(what))->EvalExpression(self);
+}
 
 // [Doruk-Aksoy] Typed as the target, resolved by then, so an int variable's /=, %= and shifts stay integer operations.
 FxExpression *FxAssignCurrent::Resolve(FCompileContext &)
@@ -503,13 +569,15 @@ public:
 	SequenceStatement *body;
 	TArray<FxBlockCall *> calls;
 	TArray<ReturnStatement *> returns;
+	int gated = 0;	// [Kaori-Chani] as BlockParse counts them
+	bool *assignsUser = nullptr;	// [Kaori-Chani] as BlockParse holds it, owned here
 	bool warned;
 
 	FxBlock(SequenceStatement *b, const FScriptPosition &pos) : FxExpression(pos), body(b), warned(false)
 	{
 		ValueType = VAL_Int;
 	}
-	~FxBlock() { delete body; }
+	~FxBlock() { delete body; delete assignsUser; }
 	FxExpression *Resolve(FCompileContext &ctx)
 	{
 		CHECKRESOLVED();
@@ -652,7 +720,14 @@ static BlockStatement *ParseStatement(FScanner &sc)
 		return new JumpStatement(signal);
 	}
 	sc.UnGet();
+	// [Kaori-Chani] A statement that is one assignment, in no loop and calling nothing, can run
+	// again alone on a mirror, its value worked out over the words a later set tells.
+	const unsigned int callsBefore = g_parse->calls.Size();
+	g_parse->lastAssign = nullptr;
 	FxExpression *x = ParseOpenExpression(sc);
+	FxBlockAssign *const assign = g_parse->lastAssign;
+	if ((assign != nullptr) && (static_cast<FxExpression *>(assign) == x))
+		assign->rerunnable = (g_parse->loops == 0) && (g_parse->calls.Size() == callsBefore);
 	sc.MustGetStringName(";");
 	return new ExpressionStatement(x);
 }
@@ -746,6 +821,8 @@ static void SetBlockAction(SequenceStatement *body, const BlockParse &parse, con
 	FxBlock *block = new FxBlock(body, pos);
 	block->calls = parse.calls;
 	block->returns = parse.returns;
+	block->gated = parse.gated;
+	block->assignsUser = parse.assignsUser;
 	const int index = StateParams.Reserve(1, cls);
 	StateParams.Set(index, block);
 	state.ActionFunc = ZxRunBlock;
@@ -776,6 +853,7 @@ FxExpression *GateSpecialCall(FName name, FxExpression *call)
 		return call;
 	if (name != NAME_ACS_NamedExecuteWithResult && P_FindLineSpecial(name.GetChars(), nullptr, nullptr) == 0)
 		return call;
+	++g_parse->gated;
 	return new FxBlockSpecialGate(call);
 }
 
@@ -810,20 +888,32 @@ static FxExpression *CompoundOperation(int token, FxExpression *left, FxExpressi
 	}
 }
 
+// [Kaori-Chani] An assignment the block's parse keeps, its last and with the block's user flag.
+static FxBlockAssign *NoteAssign(FxBlockAssign *assign)
+{
+	if (g_parse == nullptr)
+		return assign;
+	if (g_parse->assignsUser == nullptr)
+		g_parse->assignsUser = new bool(false);
+	assign->userFlag = g_parse->assignsUser;
+	g_parse->lastAssign = assign;
+	return assign;
+}
+
 FxExpression *MakeAssignment(FxExpression *target, int token, FxExpression *value, const FScriptPosition &pos)
 {
 	if (token == '=')
-		return new FxBlockAssign(target, value, false, pos);
+		return NoteAssign(new FxBlockAssign(target, value, false, pos));
 	FxBlockAssign *assign = new FxBlockAssign(target, nullptr, false, pos);
 	assign->SetValue(CompoundOperation(token, new FxAssignCurrent(assign, pos), value));
-	return assign;
+	return NoteAssign(assign);
 }
 
 FxExpression *MakeIncrDecr(FxExpression *target, int token, bool prefix, const FScriptPosition &pos)
 {
 	FxBlockAssign *assign = new FxBlockAssign(target, nullptr, !prefix, pos);
 	assign->SetValue(new FxAddSub(token == TK_Incr ? '+' : '-', new FxAssignCurrent(assign, pos), new FxConstant(1, pos)));
-	return assign;
+	return NoteAssign(assign);
 }
 
 
@@ -859,7 +949,11 @@ static void ZxRunBlock(AActor *self, AActor *stateowner, FState *CallingState, i
 	run.hasValue = false;
 	BlockRun *const outer = g_run;
 	g_run = &run;
+	// [Kaori-Chani] net-snapshot's draw over a block a mirror runs whole, so a roll in its
+	// conditions draws by the hash in run order on both ends, closed before its jump is taken.
+	zx::netsnapshot::JumpDrawScope draw(self, run.stateowner, CallingState);
 	const BlockSignal signal = block->body->Exec(run);
+	draw.Close();
 	g_run = outer;
 
 	if (signal == kBlockStop && !block->warned)
@@ -933,7 +1027,34 @@ FState BlockCallState(const FState *state, int i)
 	return call;
 }
 
+bool BlockMirrorRefuses(const FState *state)
+{
+	if (!IsBlockState(state))
+		return false;
+	const FxBlock *block = static_cast<const FxBlock *>(StateParams.Get(state->ParameterIndex - 1));
+	if (block == nullptr)
+		return false;
+	if (block->gated > 0)
+		return true;
+	for (unsigned i = 0; i < block->returns.Size(); i++)
+		if (block->returns[i]->ReturnsLabel(block->calls))
+			return true;
+	return false;
+}
+
+// [Kaori-Chani] Whether a block assigns a user variable, as its resolve found.
+static bool BlockAssignsUserVar(const FState *state)
+{
+	if (!IsBlockState(state))
+		return false;
+	const FxBlock *block = static_cast<const FxBlock *>(StateParams.Get(state->ParameterIndex - 1));
+	return (block != nullptr) && (block->assignsUser != nullptr) && *block->assignsUser;
+}
+
 // [Doruk-Aksoy] The snapshot netcode reads a block's calls through this, as it sits below this feature.
-static const bool g_bFrameCallsInstalled = (zx::netsnapshot::SetFrameCallReader({ BlockCallCount, BlockCallState, RunningAction }), true);
+// [Kaori-Chani] And whether a block does what a mirror refuses, for its synced A_Jump.
+// [Kaori-Chani] And whether one assigns a user variable, as a setter a mirror runs.
+static const bool g_bFrameCallsInstalled = (zx::netsnapshot::SetFrameCallReader({ BlockCallCount,
+	BlockCallState, RunningAction, BlockMirrorRefuses, BlockAssignsUserVar }), true);
 
 }} // namespace zx::decorateblocks

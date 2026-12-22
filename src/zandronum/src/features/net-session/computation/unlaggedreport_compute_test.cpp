@@ -42,20 +42,62 @@ TEST(ComputeShotJson, TheShotAndEachPlayerWhereTheTraceMetThemAndWhereTheyWere)
 	s.players.push_back(p);
 	EXPECT_EQ("{\"n\":3,\"shooter\":0,\"tic\":700,\"rewind\":696,\"hit\":1,\"traced\":1,\"hitNetId\":57,\"players\":["
 		"{\"p\":1,\"x\":10.000,\"y\":-20.500,\"z\":0.000,\"px\":14.000,\"py\":-20.500,\"pz\":0.000},"
-		"{\"p\":2,\"x\":10.000,\"y\":-20.500,\"z\":0.000,\"px\":14.000,\"py\":-20.500,\"pz\":0.000}]}", ComputeShotJson(s));
+		"{\"p\":2,\"x\":10.000,\"y\":-20.500,\"z\":0.000,\"px\":14.000,\"py\":-20.500,\"pz\":0.000}"
+		"],\"angle\":0.000,\"pitch\":0.000,\"near\":[]}", ComputeShotJson(s));
+}
+
+// [Kaori-Chani] The trace's angle and pitch, and each actor near its line with its id, whether it
+// is a mirror, and where this side held it.
+TEST(ComputeShotJson, TheTracesAngleAndPitchAndTheActorsNearItsLine)
+{
+	UnlaggedShot s;
+	s.angle = 359.5;
+	s.pitch = -2.25;
+	ShotNear a;
+	a.id = 70;
+	a.mirror = true;
+	a.x = 1700; a.y = 520.5;
+	s.near.push_back(a);
+	a.id = 71;
+	a.mirror = false;
+	a.x = 1772; a.y = 504;
+	s.near.push_back(a);
+	const std::string json = ComputeShotJson(s);
+	EXPECT_NE(std::string::npos, json.find("\"players\":[],\"angle\":359.500,\"pitch\":-2.250,"
+		"\"near\":[{\"id\":70,\"m\":1,\"x\":1700.000,\"y\":520.500},"
+		"{\"id\":71,\"m\":0,\"x\":1772.000,\"y\":504.000}]}")) << json;
+}
+
+// [Kaori-Chani] Near a shot is ahead of it, within its range along its line and kShotNearReach
+// across it, at any angle.
+TEST(ComputeShotNear, AheadWithinTheRangeAndTheReachAcrossTheLine)
+{
+	EXPECT_TRUE(ComputeShotNear(128, 512, 0.0, 8192, 1700, 512)) << "on the line";
+	EXPECT_TRUE(ComputeShotNear(128, 512, 0.0, 8192, 1700, 512 + kShotNearReach)) << "at the reach";
+	EXPECT_FALSE(ComputeShotNear(128, 512, 0.0, 8192, 1700, 512 + kShotNearReach + 1))
+		<< "past the reach";
+	EXPECT_FALSE(ComputeShotNear(128, 512, 0.0, 8192, 100, 512)) << "behind the shooter";
+	EXPECT_FALSE(ComputeShotNear(128, 512, 0.0, 1000, 1700, 512)) << "past the range";
+	EXPECT_TRUE(ComputeShotNear(0, 0, 90.0, 8192, -40, 500)) << "north, 40 to the left";
+	EXPECT_FALSE(ComputeShotNear(0, 0, 90.0, 8192, 500, 0)) << "north, the east is across";
 }
 
 TEST(ComputeNoteTrace, TheLatestShotTakesWhatItsTraceHit)
 {
 	ShotLog log;
-	ComputeNoteTrace(log, 9);
+	ComputeNoteTrace(log, 9, std::vector<ShotNear>());
 	EXPECT_TRUE(log.shots.empty());
 	ComputeLogShot(log, UnlaggedShot());
 	ComputeLogShot(log, UnlaggedShot());
 	EXPECT_FALSE(log.shots.back().traced);
-	ComputeNoteTrace(log, 41);
+	ShotNear a;
+	a.id = 70;
+	ComputeNoteTrace(log, 41, std::vector<ShotNear>(1, a));
 	EXPECT_TRUE(log.shots.back().traced);
 	EXPECT_EQ(41, log.shots.back().hitNetId);
+	ASSERT_EQ(1u, log.shots.back().near.size());
+	EXPECT_EQ(70, log.shots.back().near[0].id);
+	EXPECT_TRUE(log.shots.front().near.empty());
 	EXPECT_FALSE(log.shots.front().traced);
 	EXPECT_EQ(-1, log.shots.front().hitNetId);
 	EXPECT_NE(std::string::npos, ComputeShotJson(log.shots.front()).find("\"traced\":0,\"hitNetId\":-1"));

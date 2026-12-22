@@ -150,6 +150,8 @@ else()
   target_compile_definitions(zandrox_tests PRIVATE
     ZX_SNAPSHOT_TESTDATA="${ENGINE_SRC}/features/net-snapshot/testdata"
     ZX_SNAPSHOT_TESTOUT="${CMAKE_CURRENT_BINARY_DIR}")
+  # [Doruk-Aksoy] features/defcvars scans the netcode sources for cvars DEFCVARS must refuse.
+  target_compile_definitions(zandrox_tests PRIVATE ZX_ENGINE_SRC="${ENGINE_SRC}")
 endif()
 # [MGOOOOOO] features/dtoa-lock: FString's float formatter, gdtoa, built as the engine builds it.
 add_subdirectory("${ENGINE_SRC}/../gdtoa" "${CMAKE_CURRENT_BINARY_DIR}/gdtoa")
@@ -267,6 +269,8 @@ if(NET_TEST_SOURCES AND NOT EMSCRIPTEN)
     "${ENGINE_SRC}/features/burrow/computation/burrow_compute.cpp"
     # [MGOOOOOO] The stick's wire form, which sticky_wire_nettest.cpp writes and reads as server and client do.
     "${ENGINE_SRC}/features/sticky/computation/sticky_compute.cpp"
+    # [Doruk-Aksoy] The view fog's wire form, which viewfog_wire_nettest.cpp sends from a server's slot and applies to a client's.
+    "${ENGINE_SRC}/features/view-fog/computation/viewfog_compute.cpp"
     "${ENGINE_SRC}/platform.cpp"
     # [rc4l] The ini parser, here for the same reason as networkshared.cpp: it is vendored engine
     # code whose only heavy dependency is shimmed away, and a truncation bug in it reached players.

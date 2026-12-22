@@ -9,7 +9,7 @@ import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { who, result, addPlayerStarts } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS, readEngineLog } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS, readEngineLog } from "../src/netplay.mjs";
 import { silentWav } from "./netmusic.mjs";
 
 export const HUMMER = "ZxCrowdHummer", HUMMER_ED = 20495, HUMMER_TID = 52;
@@ -124,11 +124,8 @@ export async function judgeNetplay(set, label) {
     + "missing actor");
 }
 
-// [Kaori-Chani] Legacy, then level 3, each with a player and two observers, one past the cull
-// distance.
+// [Doruk-Aksoy] Level 3, with a player and two observers, one past the cull distance.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 2, clientCvars: CLIENT_CVARS,
-    serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 2, clientCvars: CLIENT_CVARS,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];

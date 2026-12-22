@@ -93,7 +93,7 @@ void LayerQuad(const PlayerRecord *player, const pspdef_t *psp, fixed_t sx, fixe
 	FTextureID lump = gl_GetSpriteFrame(psp->sprite, psp->frame, 0, 0, &mirror);
 	if (!lump.isValid()) return;
 	if (psp->Flags & PSPF_FLIP) mirror = !mirror;
-	const void *material = zx::materials::MaterialForTexture(TexMan[lump], true);
+	const void *material = zx::materials::MaterialForSprite(TexMan[lump]);
 	zx::materials::SpriteFrameInfo fi;
 	if (!zx::materials::MaterialSpriteFrame(material, fi)) return;
 

@@ -110,6 +110,8 @@ The FON2 header is followed by variable length data:
 #include "features/truecolorfont/computation/truecolorfont_compute.h"
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
 #include "features/jobs/jobs.h"   // [Doruk-Aksoy] a font's colour tables made on the pool
+#include "features/font-formats/fontformats.h"   // [Doruk-Aksoy] folder, sheet and hex fonts
+#include "features/font-formats/computation/fontglyph_compute.h"   // [Doruk-Aksoy] ComputeFontSource
 #include <cstddef>
 #include <functional>
 
@@ -329,7 +331,7 @@ void V_FontsForTic ()
 	for (FFont *font = FFont::FirstFont; font != NULL; font = font->Next) TicFonts.Push (font);
 }
 
-FFont *V_GetFont(const char *name)
+FFont *V_GetFont(const char *name, const char *fontlumpname)
 {
 	// [rc4l] features/handoff: a font not loaded before the tic is loaded by the main thread, since loading one adds the textures and fonts a frame reads.
 	if (zx::handoff::Deferring ())
@@ -340,7 +342,7 @@ FFont *V_GetFont(const char *name)
 		}
 		if (zx::handoff::ComputeNameListHas (TicMissingFonts, name)) return NULL;
 		FFont *loaded = NULL;
-		zx::handoff::AskMainFor ([&] { loaded = V_GetFont (name); });
+		zx::handoff::AskMainFor ([&] { loaded = V_GetFont (name, fontlumpname); });
 		if (loaded != NULL) TicFonts.Push (loaded);
 		else zx::handoff::ComputeNameListAdd (TicMissingFonts, name);
 		return loaded;
@@ -349,10 +351,11 @@ FFont *V_GetFont(const char *name)
 	if (font == NULL)
 	{
 		ZX_SEAM_UNTIMED ("font/load", Main);   // [rc4l] features/handoff: a font is made on the main thread, inline or asked for, since it adds what a frame draws with
-		int lump = -1;
-
-		lump = Wads.CheckNumForFullName(name, true);
-		
+		// [Doruk-Aksoy] features/font-formats: a fonts/<name>/ folder from a later file wins over the single lump and the picture, as in UZDoom.
+		std::vector<int> folder;
+		const int folderFile = zx::fontformats::FindFontFolder (name, folder);
+		const int lump = Wads.CheckNumForFullName(fontlumpname != NULL ? fontlumpname : name, true);
+		bool fon = false;
 		if (lump != -1)
 		{
 			uint32 head;
@@ -360,19 +363,20 @@ FFont *V_GetFont(const char *name)
 				FWadLump lumpy = Wads.OpenLumpNum (lump);
 				lumpy.Read (&head, 4);
 			}
-			if ((head & MAKE_ID(255,255,255,0)) == MAKE_ID('F','O','N',0) ||
-				head == MAKE_ID(0xE1,0xE6,0xD5,0x1A))
-			{
-				font = new FSingleLumpFont (name, lump);
-			}
+			fon = (head & MAKE_ID(255,255,255,0)) == MAKE_ID('F','O','N',0) ||
+				head == MAKE_ID(0xE1,0xE6,0xD5,0x1A);
 		}
-		if (font == NULL)
+		const int lumpFile = lump != -1 ? Wads.GetLumpFile (lump) : -1;
+		FTextureID picnum;
+		picnum.SetInvalid ();
+		if (!(fon && lumpFile >= folderFile)) picnum = TexMan.CheckForTexture (name, FTexture::TEX_Any);
+		const int picLump = picnum.isValid () ? TexMan[picnum]->GetSourceLump () : -1;
+		switch (zx::fontformats::ComputeFontSource (fon, lumpFile, picnum.isValid (), picLump, !folder.empty (), folderFile))
 		{
-			FTextureID picnum = TexMan.CheckForTexture (name, FTexture::TEX_Any);
-			if (picnum.isValid())
-			{
-				font = new FSinglePicFont (name);
-			}
+		case zx::fontformats::FontSource::SingleLump: font = new FSingleLumpFont (name, lump); break;
+		case zx::fontformats::FontSource::Picture: font = new FSinglePicFont (name); break;
+		case zx::fontformats::FontSource::Folder: font = zx::fontformats::CreateFolderFont (name, folder); break;
+		case zx::fontformats::FontSource::None: break;
 		}
 	}
 	return font;
@@ -828,7 +832,7 @@ void FFont::LoadLuminosityTranslations ()
 	// [Doruk-Aksoy] Each colour's parameters, NULL for Untranslated's grey ramp, walked in order since each colour starts where the last one ended.
 	const int colors = NumTextColors;
 	std::vector<const TranslationParm *> parms(colors, nullptr);
-	const TranslationParm *parmstart = &TranslationParms[0][0];
+	const TranslationParm *parmstart = &TranslationParms[TranslationType][0];
 	for (int i = 0; i < colors; i++)
 	{
 		if (i == CR_UNTRANSLATED) continue;
@@ -1062,7 +1066,7 @@ void FFont::LoadTranslations()
 			static_cast<FFontChar1 *>(Chars[i].Pic)->SetSourceRemap(PatchRemap);
 	}
 
-	BuildTranslations (luminosity, identity, &TranslationParms[0][0], ActiveColors, NULL);
+	BuildTranslations (luminosity, identity, &TranslationParms[TranslationType][0], ActiveColors, NULL);
 
 	delete[] luminosity;
 }
@@ -2776,10 +2780,14 @@ EColorRange V_ParseFontColor (const BYTE *&color_value, int normalcolor, int bol
 void V_InitFonts()
 {
 	ZX_ZONE("load/startup_fonts");   // [Doruk-Aksoy] Every font loaded, its colour tables made.
+	zx::fontformats::IndexFontFolders ();
 	V_InitCustomFonts ();
+	// [Doruk-Aksoy] features/font-formats: UZDoom's NewConsoleFont and NewSmallFont, for mods that name them.
+	zx::fontformats::CreateHexFonts ();
 
 	// load the heads-up font
-	if (!(SmallFont = FFont::FindFont("SmallFont")))
+	// [Doruk-Aksoy] features/font-formats: each standard font takes a mod's fonts/<name>/ folder first, as V_GetFont gives it in UZDoom.
+	if (!(SmallFont = FFont::FindFont("SmallFont")) && !(SmallFont = V_GetFont("SmallFont", "SMALLFNT")))
 	{
 		int i;
 
@@ -2797,7 +2805,7 @@ void V_InitFonts()
 			SmallFont = new FFont ("SmallFont", "STCFN%.3d", HU_FONTSTART, HU_FONTSIZE, HU_FONTSTART, -1);
 		}
 	}
-	if (!(SmallFont2 = FFont::FindFont("SmallFont2")))	// Only used by Strife
+	if (!(SmallFont2 = FFont::FindFont("SmallFont2")) && !(SmallFont2 = V_GetFont("SmallFont2")))	// Only used by Strife
 	{
 		if (Wads.CheckNumForName ("STBFN033", ns_graphics) >= 0)
 		{
@@ -2808,7 +2816,7 @@ void V_InitFonts()
 			SmallFont2 = SmallFont;
 		}
 	}
-	if (!(BigFont = FFont::FindFont("BigFont")))
+	if (!(BigFont = FFont::FindFont("BigFont")) && !(BigFont = V_GetFont("BigFont")))
 	{
 		int lump = Wads.CheckNumForName("BIGFONT");
 		if (lump >= 0)
@@ -2836,7 +2844,7 @@ void V_InitFonts()
 			}
 		}
 	}
-	if (!(ConFont = FFont::FindFont("ConsoleFont")))
+	if (!(ConFont = FFont::FindFont("ConsoleFont")) && !(ConFont = V_GetFont("ConsoleFont", "CONFONT")))
 	{
 		ConFont = new FSingleLumpFont ("ConsoleFont", Wads.GetNumForName ("CONFONT"));
 	}

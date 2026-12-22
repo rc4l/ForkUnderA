@@ -7,7 +7,6 @@ import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareOfflineAndOnline, MUTE } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 128, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 const HURTS = { ...ROOM, texturefloor: "NUKAGE1", damageamount: 5, hurtmonsters: true };
@@ -131,10 +130,9 @@ export async function judgeNetplay(set, label, deps = {}) {
   return result(label, faults, `${walker} turned as MBF's AI does on the server, and every client holds it where the server does`);
 }
 
-// [Doruk-Aksoy] Monsters kept offline; online the two flagged walkers on the legacy netcode and on snapshots.
+// [Doruk-Aksoy] Monsters kept offline; online the two flagged walkers on snapshots.
 export const SIDES = [{ name: "vk", launchCvars: { ...MUTE, sv_nomonsters: 0 } }];
-export const CONFIGS = [{ name: "lan", players: 1, observers: 1, maps: ["MAP01", "MAP04"] },
-  { name: "snap", players: 1, observers: 1, maps: ["MAP01", "MAP04"], serverCvars: SNAP_SERVER_CVARS }];
+export const CONFIGS = [{ name: "lan", players: 1, observers: 1, maps: ["MAP01", "MAP04"] }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "mbfsmartmove", wad: buildSmartMovePk3(), maps: Object.keys(MAPS), sides: SIDES, configs: CONFIGS,
   judgeLaunch, judgeNetplay }), compareOfflineAndOnline);

@@ -55,11 +55,12 @@ What a client does with what arrives from its server.
 ## Public header
 
 `cl_main.h` (the connection, the server tic it holds), `cl_commands.h` (what a client sends) and `netclient.h`
-(`ParsedPackets`, the server packets applied, which the render copy refills on; `MapWrites`; `ParseClockMS`).
+(`CopyPackets`, the server packets applied that may change the render copy, which it refills on; `MapWrites`; `ParseClockMS`).
 
 ## Files
 
 - `computation/packetheader_compute.{h,cpp}` with its `_test.cpp`.
+- `computation/copypacket_compute.{h,cpp}` (`ComputeCommandChangesCopy`) with its `_test.cpp`.
 - `computation/reliablehold_compute.{h,cpp}` (the hold report's window and figures) with its
   `_test.cpp`.
 - `computation/rejoin_compute.{h,cpp}` with its `_test.cpp`.
@@ -85,7 +86,8 @@ What a client does with what arrives from its server.
 - `stats.cpp` `FStat::PrintStat` draws the net graph above the stats while `nettraffic` is one
   (`CLIENTSTATISTICS_DrawNetGraph`, `tools/fuactl/scenarios/netgraph.mjs`).
 - `cl_main.cpp` `CLIENT_ParsePacket` is the seam `net/parse`, owned by the main thread, and counts the packet
-  (`NoteParsedPacket`) for `features/gamecopy`'s fill.
+  (`NoteCopyPacket`) for `features/gamecopy`'s fill, unless its every command is a sound or a ping
+  (`computation/copypacket_compute`, `ComputeCommandChangesCopy`).
 - `cl_main.cpp` `CLIENT_ReadPacketHeader` (the header kind, the ring slot, the overwritten slots, the jump warning) and
   `CLIENT_CheckForMissingPackets` (the quit's sequences).
 - `cl_main.cpp` the hold report: `CLIENT_ReadPacketHeader` stamps a packet's arrival and whether

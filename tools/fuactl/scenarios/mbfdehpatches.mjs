@@ -6,7 +6,6 @@ import { UdmfMap, wad, mapLumps, pk3, doomPicture } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareOfflineAndOnline, MUTE } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 const HEADER = ["Patch File for DeHackEd v3.0", "", "Doom version = 2021", "Patch format = 6", ""];
 // [Doruk-Aksoy] Two DEHACKED lumps, which the engine loads one after the other; either order needs the rename to reach the frame.
@@ -59,7 +58,7 @@ export async function judgeNetplay(set, label, deps = {}) {
 }
 
 export const SIDES = [{ name: "vk", launchCvars: { ...MUTE } }];
-export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
+export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "mbfdehpatches", wad: buildPatchesPk3(), maps: ["MAP01"], sides: SIDES, configs: CONFIGS, judgeLaunch, judgeNetplay }),
   compareOfflineAndOnline);

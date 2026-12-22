@@ -103,7 +103,10 @@ bool DoActionSpecials(FScanner &sc, FState & state, Baggage &bag)
 			for (i = 0; i < 5;)
 			{
 				const unsigned int specialsBefore = FxActionSpecialResolveCount();
-				StateParams.SetParsed(paramindex+i+1, ParseExpression (sc, bag.Info->Class), specialsBefore);
+				const unsigned int userVarsBefore = FxUserVarReadResolveCount();	// [Kaori-Chani]
+				const unsigned int methodsBefore = FxMethodCallResolveCount();	// [Kaori-Chani]
+				StateParams.SetParsed(paramindex+i+1, ParseExpression (sc, bag.Info->Class),
+					specialsBefore, userVarsBefore, methodsBefore);
 				i++;
 				if (!sc.CheckToken (',')) break;
 			}
@@ -188,6 +191,8 @@ int ParseActionParameters(FScanner &sc, PClass *cls, PSymbolActionFunction *afd,
 	{
 		FxExpression *x;
 		const unsigned int specialsBefore = FxActionSpecialResolveCount();
+		const unsigned int userVarsBefore = FxUserVarReadResolveCount();	// [Kaori-Chani]
+		const unsigned int methodsBefore = FxMethodCallResolveCount();	// [Kaori-Chani]
 		if ((*params == 'l' || *params == 'L') && sc.CheckNumber())
 		{
 			// Special case: State label as an offset
@@ -216,7 +221,7 @@ int ParseActionParameters(FScanner &sc, PClass *cls, PSymbolActionFunction *afd,
 			// Use the generic parameter parser for everything else
 			x = ParseParameter(sc, cls, *params, false);
 		}
-		StateParams.SetParsed(paramindex++, x, specialsBefore);
+		StateParams.SetParsed(paramindex++, x, specialsBefore, userVarsBefore, methodsBefore);
 		params++;
 		if (varargs)
 		{

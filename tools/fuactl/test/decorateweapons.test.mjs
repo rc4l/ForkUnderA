@@ -6,10 +6,9 @@ import { DECORATE, STEPS, GIVES, GO_TID, POOL, CLIMB_Z, giveScript, behavior, bu
 import { CONFIGS } from "../scenarios/decorateweapons.mjs";
 
 // [Kaori-Chani] Level 3 too, where the CameraFOV step's camera reaches the client only as a mirror.
-test("the configs run lan, level 2 and level 3", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["lan", "snap", "snap3"]);
-  assert.equal(CONFIGS[1].serverCvars.fua_snap_nolegacy, 2);
-  assert.equal(CONFIGS[2].serverCvars.fua_snap_nolegacy, 3);
+test("the configs run lan, at the default level 2, and level 3", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["lan", "snap3"]);
+  assert.equal(CONFIGS[1].serverCvars.fua_snap_nolegacy, 3);
 });
 
 // [Doruk-Aksoy] The steps an inventory listing judges, which UZDoom's log judges too; the rest are judged by the view or the sounds playing.
@@ -46,7 +45,8 @@ test("each step's expectation holds on a listing that has its mark and fails on 
     setinvraise: "ZxSetTok #4 (8/10)", setinvtake: "ZxSetTok #4 (2/10)", userstate: "ZxUserMark #5 (1/100)", raillimit: "ZxRailHit #7 (2/10)", bulletmissile: "ZxBulletMark #8 (1/10)",
     telefreeze: "ZxFreezeA #10 (19/100)", telenofreeze: "ZxFreezeB #11 (1/100)", deathready: "ZxDeadUp #12 (10/10)", deathinput: "ZxDeadUser #13 (1/10)",
     numbready: "ZxNumbUp #14 (10/10)", morphplayer: "ZxPigGun #6 (1/1)", morphfreeze: "ZxFreezeC #15 (8/100)", reflecttype: "ZxMirrorMark #17 (1/10)",
-    dropammo: "ZxDropAmmo #18 (10/100)", waterclimb: "ZxClimbMark #19 (1/1)", sawpuffz: "ZxSawMark #20 (1/10)", morphkeeparmor: "BasicArmor #1 (100/200)" };
+    dropammo: "ZxDropAmmo #18 (10/100)", dropkeep: "ZxKeepAmmo #21 (10/100)", railgunofs: "ZxRailOfsHit #24 (3/10)", raisespeed: "ZxRaiseTic #22 (8/100)",
+    lowerspeed: "ZxLowerTic #23 (8/100)", waterclimb: "ZxClimbMark #19 (1/1)", sawpuffz: "ZxSawMark #20 (1/10)", morphkeeparmor: "BasicArmor #1 (100/200)" };
   // [Doruk-Aksoy] The one step that passes on a missing mark, a dead holder's unread button, fails on its mark instead.
   const absentOk = ["numbinput", "morphinvuln"];
   for (const s of LISTED.filter((x) => !absentOk.includes(x.id))) {
@@ -59,6 +59,8 @@ test("each step's expectation holds on a listing that has its mark and fails on 
   assert.match(stepFault(STEPS.find((s) => s.id === "telefreeze"), "ZxFreezeA #10 (1/100)"), /ZxFreezeA 1\)$/, "no freeze is a fault where one is due");
   assert.match(stepFault(STEPS[0], "BasicArmor #1 (40/200)"), /BasicArmor 40\)$/, "twice the drain is a fault");
   assert.match(stepFault(STEPS.find((s) => s.id === "dropammo"), "ZxDropAmmo #18 (5/100)"), /ZxDropAmmo 5\)$/, "the skill's half alone is a fault");
+  assert.match(stepFault(STEPS.find((s) => s.id === "dropkeep"), "ZxKeepAmmo #21 (5/100)"), /ZxKeepAmmo 5\)$/, "the dropamount applied is a fault");
+  assert.match(stepFault(STEPS.find((s) => s.id === "raisespeed"), "ZxRaiseTic #22 (16/100)"), /ZxRaiseTic 16\)$/, "the default speed is a fault");
 });
 
 test("a sound-judged step passes when its sound is listed playing and names it otherwise", () => {
@@ -111,6 +113,7 @@ test("the UZDoom log judge reads each step's listing and names a missing or fail
     + "zxstep setinvraise\nZxSetTok #4 (8/10)\nzxstep setinvtake\nZxSetTok #4 (2/10)\nzxstep userstate\nZxUserMark #5 (1/100)\nzxstep raillimit\nZxRailHit #7 (2/10)\nzxstep bulletmissile\nZxBulletMark #8 (1/10)\n"
     + "zxstep sawpuffz\nZxSawMark #20 (1/10)\nzxstep morphinvuln\nFist #1 (1/1)\nzxstep morphkeeparmor\nBasicArmor #1 (100/200)\n"
     + "zxstep telefreeze\nZxFreezeA #10 (19/100)\nzxstep telenofreeze\nZxFreezeB #11 (1/100)\nzxstep reflecttype\nZxMirrorMark #17 (1/10)\nzxstep dropammo\nZxDropAmmo #18 (10/100)\n"
+    + "zxstep railgunofs\nZxRailOfsHit #24 (3/10)\nzxstep dropkeep\nZxKeepAmmo #21 (10/100)\nzxstep raisespeed\nZxRaiseTic #22 (8/100)\nzxstep lowerspeed\nZxLowerTic #23 (8/100)\n"
     + "zxstep waterclimb\nZxClimbMark #19 (1/1)\nzxstep deathready\nZxDeadUp #12 (10/10)\nzxstep deathinput\nZxDeadUser #13 (1/10)\n"
     + "zxstep numbready\nZxNumbUp #14 (10/10)\nzxstep numbinput\nFist #1 (1/1)\nzxstep morphplayer\nZxPigGun #6 (1/1)\nzxstep morphfreeze\nZxFreezeC #15 (8/100)\n";
   assert.deepEqual(judgeUzdoomLog(good), []);
