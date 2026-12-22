@@ -18,6 +18,8 @@ protected:
 	int CheckInt(const char *key);
 	double CheckFloat(const char *key);
 	fixed_t CheckFixed(const char *key);
+	// [Doruk-Aksoy] A position read into 16.16, refused with a script error where it would wrap.
+	fixed_t CheckCoordinate(const char *block, const char *key, double units);
 	angle_t CheckAngle(const char *key);
 	bool CheckBool(const char *key);
 	const char *CheckString(const char *key);
