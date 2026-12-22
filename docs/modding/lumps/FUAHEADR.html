@@ -93,6 +93,31 @@ and the tab is drawn like the others.</li>
 <li><code>tab mainmenu</code>, <code>tab online</code>, <code>tab continue</code>: the tab's <code>label</code>. The Continue tab
 also takes <code>disconnect</code>, its label while connected to a server.</li>
 </ul>
+<h3 id="pictures">Pictures</h3>
+<p>Any of the bar can be drawn from the mod's own graphics instead. A picture is named as MENUDEF names one: a
+lump such as <code>M_HOME</code>, or a graphic in a pk3's <code>graphics/</code> folder. A picture that does not exist is
+printed in the console and left out, so the bar draws as it would without it.</p>
+<pre><code>bar { picture &quot;M_HDRBAR&quot; tile }
+
+pill normal { left &quot;M_PILLL&quot;  middle &quot;M_PILLM&quot;  right &quot;M_PILLR&quot; }
+pill hot    { left &quot;M_PILLHL&quot; middle &quot;M_PILLHM&quot; right &quot;M_PILLHR&quot; }
+
+tab mainmenu { picture &quot;M_HOME&quot;  picturehot &quot;M_HOMEH&quot; }
+tab continue { picture &quot;M_CONT&quot;  disconnectpicture &quot;M_LEAVE&quot; }
+</code></pre>
+<ul>
+<li><code>bar</code> <code>picture</code>: replaces the bar's gradient. <code>tile</code> (the default) repeats it across the bar,
+each copy scaled to the bar's height; <code>stretch</code> draws one copy across the whole width. The <code>edge</code> line
+is still drawn over it; give it an opacity of <code>0</code> to hide it.</li>
+<li><code>pill</code> <code>left</code>, <code>middle</code>, <code>right</code>: replace a pill's gradient. The end pictures keep their
+shape at the pill's height and the middle one is stretched between them, so one set fits a label of any length.
+<code>middle</code> alone stretches over the whole pill, and end pictures need a <code>middle</code>. A state without
+pictures uses the <code>normal</code> ones. <code>reach</code> colours only gradient pills.</li>
+<li><code>tab</code> <code>picture</code>: drawn in place of the tab's label, at its own size, and the pill and the bar grow to
+fit it. <code>picturehot</code> and <code>picturelit</code> replace it under the cursor and on the current section, in the
+same space. A tab that cannot be used draws its picture half faded. The Continue tab also takes
+<code>disconnectpicture</code>, its picture while connected to a server; without one it shows its label then.</li>
+</ul>
 <h3 id="errors">Errors</h3>
 <p>A lump with an error is printed in the console with its line number, and the whole lump is ignored. The game still
 loads, and the lumps before it still apply.</p>
@@ -100,7 +125,7 @@ loads, and the lumps before it still apply.</p>
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="../gldefs/Post-process_shaders.html"><span>Previous</span>Post-process shaders in GLDEFS</a><a class="pn next" href="../lumps/MAPINFO.html"><span>Next</span>MAPINFO</a></nav>
     <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/lumps/FUAHEADR.html">Page source</a></footer>
   </main>
-  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#values">Values</a></li><li class="l3"><a href="#keys">Keys</a></li><li class="l3"><a href="#errors">Errors</a></li></ul></nav></aside>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#values">Values</a></li><li class="l3"><a href="#keys">Keys</a></li><li class="l3"><a href="#pictures">Pictures</a></li><li class="l3"><a href="#errors">Errors</a></li></ul></nav></aside>
 </div>
 <script src="../assets/search.js"></script>
 <script src="../assets/app.js"></script>
