@@ -1186,11 +1186,60 @@ static inline bool isFakePain(AActor *target, AActor *inflictor, int damage)
 	return ((target->flags7 & MF7_ALLOWPAIN && damage > 0) || ((inflictor != NULL) && (inflictor->flags7 & MF7_CAUSEPAIN)));
 }
 
+// [Doruk-Aksoy] uzdoom@a8e7a7c9c9 TriggerPainChance as a script calls it: whether the target flinched, its pain state sent when sends says.
+bool P_TriggerPainChance (AActor *target, FName mod, bool forcedPain, bool sends)
+{
+	if (target == NULL || (target->flags5 & MF5_NOPAIN) || target->health < 1)
+		return false;
+
+	int painchance = target->PainChance;
+	PainChanceList *pc = target->GetClass()->ActorInfo->PainChances;
+	int *ppc = pc != NULL ? pc->CheckKey(mod) : NULL;
+	if (ppc != NULL)
+		painchance = *ppc;
+
+	if (!forcedPain && pr_damagemobj() >= painchance)
+		return false;
+
+	bool flinched = false;
+	if (mod == NAME_Electric && pr_lightning() >= 96)
+	{ // "electrocute" the target
+		const ActorRenderFlags oldrender = target->renderflags;
+		target->renderflags |= RF_FULLBRIGHT;
+		if (sends && oldrender != target->renderflags)
+			zx::netreplication::SendThingFlags(target, FLAGSET_RENDERFLAGS);
+		if ((target->flags3 & MF3_ISMONSTER) && pr_lightning() < 128)
+			target->Howl();
+		return false;
+	}
+	FState *painstate = target->FindState(NAME_Pain, mod);
+	if (painstate != NULL)
+	{
+		flinched = true;
+		if (sends)
+			zx::netreplication::SendThingFrame(target, painstate);
+		target->SetState(painstate);
+	}
+	if (mod == NAME_PoisonCloud && (target->flags3 & MF3_ISMONSTER) && pr_poison() < 128)
+		target->Howl();
+	return flinched;
+}
+
+// [MGOOOOOO] The hit itself, which P_DamageMobj wraps so the sim trace's journal sees what each hit did.
+static int P_DamageMobjNow (AActor *target, AActor *inflictor, AActor *source, int damage, FName mod, int flags);
+
 // Returns the amount of damage actually inflicted upon the target, or -1 if
 // the damage was cancelled.
 int P_DamageMobj (AActor *target, AActor *inflictor, AActor *source, int damage, FName mod, int flags)
 {
 	MCP_SimTrace_Damage (target, inflictor, damage); // [ForkUnderA] sim tracer anchor (no-op unless FUA_MCP_BRIDGE)
+	const int dealt = P_DamageMobjNow (target, inflictor, source, damage, mod, flags);
+	MCP_SimTrace_DamageDone (target, inflictor, source, damage, mod.GetChars (), flags, dealt); // [MGOOOOOO] the hit's outcome for the journal (no-op unless FUA_MCP_BRIDGE)
+	return dealt;
+}
+
+static int P_DamageMobjNow (AActor *target, AActor *inflictor, AActor *source, int damage, FName mod, int flags)
+{
 	unsigned ang;
 	player_t *player = NULL;
 	fixed_t thrust;

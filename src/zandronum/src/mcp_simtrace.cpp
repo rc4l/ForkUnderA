@@ -8,6 +8,10 @@
 //   <tic> H <hash>                     the sim's fingerprint once the tic has run (MCP_StateHash, world scope)
 //   <tic> R|A|P|L|T <hash>             [rc4l] the game's random streams, ACS variables, players, seen bits, and lights, sequences and quakes
 //   <tic> r <crc>:<index> ...          [Doruk-Aksoy] each stream the R hash folds that moved since the last traced tic
+// [MGOOOOOO] Armed with journal, also (features/mcp-bridge/computation/simjournal_compute.h), actors numbered in the order the trace first meets them:
+//   <tic> J <serial> <class> <sprite> <frame> <translation> <style> <alpha> <x> <y> <z>   an actor new or shown differently once the tic has run
+//   <tic> X <serial>                   an actor gone
+//   <tic> d <class>#<serial> <x> <y> <z> <asked> <dealt> <health> <type> <flags> <inflictor>#<serial> <source>#<serial>   a hit's outcome
 // Coordinates are whole map units. The first differing H line names the tic two runs diverged at,
 // and the first differing event line the event that shifted.
 //
@@ -25,6 +29,7 @@
 #include "r_state.h"
 #include "features/mcp-bridge/computation/mcprpc_compute.h"
 #include "features/mcp-bridge/computation/streammoves_compute.h"
+#include "features/mcp-bridge/computation/simjournal_compute.h"
 #include "d_player.h"
 #include "m_crc32.h"
 #include "p_pspr.h"
@@ -39,6 +44,7 @@
 #include <string>
 #include <vector>
 #include <cstdint>
+#include <unordered_map>
 
 namespace
 {
@@ -48,6 +54,26 @@ namespace
 	std::vector<std::string> g_lines;
 	std::string g_report;
 	bool g_reportReady;
+	// [MGOOOOOO] The journal: whether it is on, each actor's serial, the last serial given and the looks last written.
+	bool g_journal;
+	std::unordered_map<const AActor *, uint32_t> g_serials;
+	uint32_t g_lastSerial;
+	zx::mcp::JournalLooks g_looks;
+
+	// [MGOOOOOO] An actor's journal serial, given the first time the trace meets it; 0 for none.
+	uint32_t SerialOf( const AActor *a )
+	{
+		if ( a == NULL )
+			return 0;
+		const std::unordered_map<const AActor *, uint32_t>::const_iterator it = g_serials.find( a );
+		return it != g_serials.end() ? it->second : ( g_serials[a] = ++g_lastSerial );
+	}
+
+	// [MGOOOOOO] An actor's class name, empty for none.
+	std::string ClassOf( const AActor *a )
+	{
+		return ( a != NULL && a->GetClass() ) ? a->GetClass()->TypeName.GetChars() : "";
+	}
 
 	void Append( const char *kind, AActor *a, AActor *other, int damage, bool withDamage )
 	{
@@ -238,8 +264,41 @@ unsigned long long MCP_StateHash( bool withRng )
 	return h;
 }
 
-void MCP_SimTrace_Arm( int tics, const char *path )
+// [MGOOOOOO] Every actor the renderer could draw once the tic has run, lights and carried items left out, with its look and position.
+static std::vector<zx::mcp::JournalActor> JournalActorsNow()
 {
+	std::vector<zx::mcp::JournalActor> now;
+	const PClass *lightcls = PClass::FindClass( "DynamicLight" );
+	TThinkerIterator<AActor> it;
+	AActor *mo;
+	while ( ( mo = it.Next() ) != NULL )
+	{
+		if ( lightcls != NULL && mo->IsKindOf( lightcls ) )
+			continue;
+		if ( mo->IsKindOf( RUNTIME_CLASS( AInventory ) ) && static_cast<AInventory *>( mo )->Owner != NULL )
+			continue;
+		zx::mcp::JournalActor a;
+		a.serial = SerialOf( mo );
+		a.look.cls = ClassOf( mo );
+		a.look.sprite = ( mo->sprite >= 0 && (unsigned)mo->sprite < sprites.Size() ) ? std::string( sprites[mo->sprite].name, strnlen( sprites[mo->sprite].name, 4 ) ) : std::string( "?" );
+		a.look.frame = mo->frame;
+		a.look.translation = mo->Translation;
+		a.look.style = mo->RenderStyle.AsDWORD;
+		a.look.alpha = static_cast<int>( mo->alpha );
+		a.x = static_cast<int>( mo->x >> FRACBITS );
+		a.y = static_cast<int>( mo->y >> FRACBITS );
+		a.z = static_cast<int>( mo->z >> FRACBITS );
+		now.push_back( a );
+	}
+	return now;
+}
+
+void MCP_SimTrace_Arm( int tics, const char *path, bool journal )
+{
+	g_journal = journal;
+	g_serials.clear();
+	g_lastSerial = 0;
+	g_looks.clear();
 	g_ticsLeft = tics < 1 ? 1 : tics;
 	g_path = path ? path : "";
 	g_lines.clear();
@@ -253,6 +312,28 @@ void MCP_SimTrace_Damage( AActor *target, AActor *inflictor, int damage )
 	Append( "D", target, inflictor, damage, true );
 }
 
+void MCP_SimTrace_DamageDone( AActor *target, AActor *inflictor, AActor *source, int asked, const char *mod, int flags, int dealt )
+{
+	if ( !g_armed || !g_journal || target == NULL )
+		return;
+	zx::mcp::DamageOutcome d;
+	d.target = ClassOf( target );
+	d.inflictor = ClassOf( inflictor );
+	d.source = ClassOf( source );
+	d.mod = mod != NULL ? mod : "";
+	d.targetSerial = SerialOf( target );
+	d.inflictorSerial = SerialOf( inflictor );
+	d.sourceSerial = SerialOf( source );
+	d.x = static_cast<int>( target->x >> FRACBITS );
+	d.y = static_cast<int>( target->y >> FRACBITS );
+	d.z = static_cast<int>( target->z >> FRACBITS );
+	d.asked = asked;
+	d.dealt = dealt;
+	d.health = target->health;
+	d.flags = (uint32_t)flags;
+	g_lines.push_back( zx::mcp::ComputeDamageLine( level.time, d ) );
+}
+
 void MCP_SimTrace_Kill( AActor *victim, AActor *source )
 {
 	Append( "K", victim, source, 0, false );
@@ -260,6 +341,9 @@ void MCP_SimTrace_Kill( AActor *victim, AActor *source )
 
 void MCP_SimTrace_Spawn( AActor *spawned )
 {
+	// [MGOOOOOO] A new actor takes a new serial, even where it reuses a gone actor's memory.
+	if ( g_armed && g_journal && spawned != NULL )
+		g_serials[spawned] = ++g_lastSerial;
 	Append( "S", spawned, NULL, 0, false );
 }
 
@@ -287,6 +371,9 @@ void MCP_SimTrace_TicDone()
 		}
 		snprintf( hash, sizeof hash, "%d r", level.time );
 		g_lines.push_back( hash + zx::mcp::ComputeStreamMoves( StreamPlacesNow(), FrameStreamCrcs(), g_lastStreams ) );
+		if ( g_journal )
+			for ( const std::string &line : zx::mcp::ComputeJournalLines( level.time, JournalActorsNow(), g_looks ) )
+				g_lines.push_back( line );
 	}
 	if ( --g_ticsLeft > 0 )
 		return;
@@ -318,10 +405,10 @@ UNSAFE_CCMD( fua_simtrace )
 {
 	if ( argv.argc() < 3 )
 	{
-		Printf( "fua_simtrace <tics> <file>: every damage, kill and spawn and each tic's fingerprint for that many tics\n" );
+		Printf( "fua_simtrace <tics> <file> [journal]: every damage, kill and spawn and each tic's fingerprint for that many tics; journal adds each actor's looks and end and each hit's outcome\n" );
 		return;
 	}
-	MCP_SimTrace_Arm( atoi( argv[1] ), argv[2] );
+	MCP_SimTrace_Arm( atoi( argv[1] ), argv[2], argv.argc() > 3 && stricmp( argv[3], "journal" ) == 0 );
 }
 
 bool MCP_SimTrace_ReportReady( std::string &json )

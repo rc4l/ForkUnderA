@@ -1,9 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { UdmfMap, wad, mapLumps, readWad, parseUdmf, pk3, readPk3, teamInfo, hexenMapLumps, doomMapLumps } from "../src/udmf.mjs";
+import { UdmfMap, wad, mapLumps, readWad, parseUdmf, pk3, readPk3, fileText, teamInfo, hexenMapLumps, doomMapLumps } from "../src/udmf.mjs";
 import { THING, SPECIAL } from "../src/doomnums.mjs";
 import { PCD } from "../src/acs.mjs";
 import { binaryMap } from "../src/mapdata.mjs";
+
+test("fileText reads a pk3 file list's text, as text or bytes, the way pk3 writes it, and names the files when one is missing", () => {
+  const files = [{ name: "decorate.txt", data: "actor A {}" }, { name: "bin.dat", data: Buffer.from([0x41, 0xE9]) }, { name: "empty.txt" }];
+  assert.equal(fileText(files, "decorate.txt"), "actor A {}");
+  assert.equal(fileText(files, "bin.dat"), "A\u00e9");
+  assert.equal(fileText(files, "empty.txt"), "");
+  assert.equal(fileText(files, "bin.dat"), readPk3(pk3(files)).find((f) => f.name === "bin.dat").data.toString("latin1"));
+  assert.throws(() => fileText(files, "gone.txt"), /no gone\.txt among decorate\.txt, bin\.dat, empty\.txt/);
+});
 
 test("teamInfo clears the core teams and declares each named one with its items and own lines", () => {
   assert.equal(teamInfo({ Blue: ["PlayerStartThingNumber 9"], Red: [] }),

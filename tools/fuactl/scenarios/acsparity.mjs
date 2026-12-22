@@ -9,10 +9,10 @@ import { SPECIAL, THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareEachLaunch } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { runUzdoom } from "../src/uzdoom.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 // [Doruk-Aksoy] A flat this pk3's TERRAIN names, since Doom's own gives no flat a terrain, and ZxIce, which only SetSectorTerrain puts on a plane.
@@ -283,7 +283,7 @@ export function judgeUzdoom(log) {
 export const UZDOOM_CHAIN = "wait 35;puke 1;wait 35;puke 3;wait 210;puke 4;wait 250;quit";
 
 if (process.argv.includes("--uzdoom") && process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "acsparity-uzdoom-"));
+  const dir = tempDir("acsparity-uzdoom-");
   const pk3File = path.join(dir, "acsparity.pk3");
   fs.writeFileSync(pk3File, buildAcsParityPk3());
   const faults = judgeUzdoom(runUzdoom({ pk3: pk3File, map: "MAP01", chain: UZDOOM_CHAIN, dir }));

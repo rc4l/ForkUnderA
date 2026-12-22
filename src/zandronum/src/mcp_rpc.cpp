@@ -27,6 +27,7 @@
 #include "network.h"
 #include "r_state.h"
 #include "r_utility.h"   // R_ResetViewInterpolation: snap the view after a camera move
+#include "s_sound.h"   // [MGOOOOOO] S_ListenerUpsideDown
 #include "m_random.h"
 #include "zstring.h"
 #include "m_cheat.h"
@@ -35,6 +36,7 @@
 #include "mcp_hud.h"
 #include "mcp_ticprof.h"
 #include "mcp_simtrace.h"
+#include "mcp_acsprofile.h"
 #include "features/server-browser/browser.h"
 #include "features/continue/zx_continue.h"
 #include "features/identity/zx_identity.h"
@@ -432,6 +434,8 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 			",\"world.thinkers\""
 			// [Kaori-Chani] And the default skybox.
 			",\"world.skybox\""
+			// [MGOOOOOO] And acsprofile's counts, split by caller.
+			",\"perf.acsprofile\""
 			"],\"events\":[\"out\",\"stepped\",\"perf\",\"ticprof\",\"trace\"]}" );
 	}
 	else if ( cmd == "console.exec" )
@@ -463,6 +467,8 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		body += ",\"compatflags\":" + I( i_compatflags ) + ",\"compatflags2\":" + I( i_compatflags2 );
 		// [Doruk-Aksoy] The level's monster count, which compat_nocountlost changes.
 		body += ",\"totalmonsters\":" + I( level.total_monsters );
+		// [Doruk-Aksoy] The secrets found, which a netgame's server sends with each secret.
+		body += ",\"foundsecrets\":" + I( level.found_secrets );
 		// [Doruk-Aksoy] The level's kills and each player's own tally (-1 for an empty slot), which a netgame's server owns and sends.
 		body += ",\"killedmonsters\":" + I( level.killed_monsters ) + ",\"killcounts\":[";
 		for ( int p = 0; p < MAXPLAYERS; ++p )
@@ -488,7 +494,10 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		body += ",\"yaw\":" + std::to_string( (double)viewangle * ( 360.0 / 4294967296.0 ));
 		body += ",\"pitch\":" + std::to_string( (double)viewpitch * ( 360.0 / 4294967296.0 ));
 		// [Doruk-Aksoy] And the roll the camera and its view roll turn it by, before quakes.
-		body += ",\"roll\":" + std::to_string( (double)viewroll * ( 360.0 / 4294967296.0 )) + "}";
+		body += ",\"roll\":" + std::to_string( (double)viewroll * ( 360.0 / 4294967296.0 ));
+		// [MGOOOOOO] Where the view stands across the map, its z being player.camera's viewz, and whether the listener hears upside down (features/reverse-gravity).
+		body += ",\"viewx\":" + std::to_string( FIXED2DBL( viewx )) + ",\"viewy\":" + std::to_string( FIXED2DBL( viewy ));
+		body += std::string( ",\"listenerUpsideDown\":" ) + ( S_ListenerUpsideDown( ) ? "true" : "false" ) + "}";
 		SendOk( id, body );
 	}
 	else if ( cmd == "sim.hash" )
@@ -557,9 +566,12 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		long tics = 35;
 		std::string path;
 		GetInt( args, "tics", tics );
+		// [MGOOOOOO] args.journal adds each actor's looks and end and each hit's outcome (mcp_simtrace.cpp).
+		bool journal = false;
+		GetBool( args, "journal", journal );
 		if ( !GetStr( args, "path", path ) || path.empty() ) { SendErr( id, "sim.trace requires args.path" ); return; }
-		MCP_SimTrace_Arm( (int)tics, path.c_str() );
-		SendOk( id, std::string( "{\"tracing\":true,\"tics\":" ) + I( tics ) + "}" );
+		MCP_SimTrace_Arm( (int)tics, path.c_str(), journal );
+		SendOk( id, std::string( "{\"tracing\":true,\"tics\":" ) + I( tics ) + ",\"journal\":" + ( journal ? "true" : "false" ) + "}" );
 	}
 	else if ( cmd == "sim.rngdump" )
 	{
@@ -848,6 +860,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				r.angle = (double)mo->angle * ( 360.0 / 4294967296.0 );
 				r.prevAngle = (double)mo->PrevAngle * ( 360.0 / 4294967296.0 );
 				r.health = mo->health;
+				r.tid = mo->tid;
 				r.player = playerNum;
 				r.scaleX = FIXED2DBL( mo->scaleX ); r.scaleY = FIXED2DBL( mo->scaleY );
 				int drawnSprite = mo->sprite;
@@ -1108,8 +1121,9 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 	{
 		// Synthetic analog stick: hold named axes at float values in [-1,1]. Any subset may be given;
 		// unspecified axes keep their held value. {"clear":true} releases the override entirely.
-		long clear = 0;
-		GetInt( args, "clear", clear );
+		// [MGOOOOOO] GetBool, which reads the {"clear":true} every caller sends; GetInt read digits alone, so the stick was never let go.
+		bool clear = false;
+		GetBool( args, "clear", clear );
 		if ( clear )
 		{
 			g_axisActive = false;
@@ -1198,6 +1212,16 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		}
 		MCP_TicProf_Arm( (int)tics );
 		SendOk( id, std::string( "{\"capturing\":true,\"tics\":" ) + I( tics ) + "}" );
+	}
+	else if ( cmd == "perf.acsprofile" )
+	{
+		// [MGOOOOOO] acsprofile's counts as JSON: reset clears them first, callers turns on or off the split of each script's runs by the class of the actor each started with.
+		bool reset = false, callers = false;
+		long limit = 0;
+		GetBool( args, "reset", reset );
+		const bool setCallers = GetBool( args, "callers", callers );
+		GetInt( args, "limit", limit );
+		SendOk( id, MCP_AcsProfile_Report( reset, setCallers ? ( callers ? 1 : 0 ) : -1, limit > 0 ? (size_t)limit : 0 ) );
 	}
 	else if ( cmd == "perf.sample" )
 	{
@@ -1537,7 +1561,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		out.Format( "{\"x\":%.3f,\"y\":%.3f,\"z\":%.3f,\"yaw\":%.4f,\"pitch\":%.4f,"
 					"\"viewz\":%.3f,\"floorz\":%.3f,\"ceilingz\":%.3f,\"sector\":%d,"
 					"\"fov\":%.3f,\"desiredFov\":%.3f,\"map\":\"%s\","
-					"\"wsx\":%.3f,\"wsy\":%.3f,\"blendA\":%.4f,\"mugshot\":\"%s\",\"invBlendA\":%d,\"viewFov\":%.3f}",
+					"\"wsx\":%.3f,\"wsy\":%.3f,\"blendA\":%.4f,\"mugshot\":\"%s\",\"invBlendA\":%d,\"viewFov\":%.3f,\"eyez\":%.3f}",
 					FIXED2FLOAT( mo->x ), FIXED2FLOAT( mo->y ), FIXED2FLOAT( mo->z ),
 					yaw, pitch,
 					FIXED2FLOAT( viewz ), FIXED2FLOAT( mo->floorz ), FIXED2FLOAT( mo->ceilingz ),
@@ -1548,7 +1572,9 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 					weapon != NULL ? FIXED2FLOAT( weapon->sx ) : 0.0, weapon != NULL ? FIXED2FLOAT( weapon->sy ) : 0.0,
 					players[consoleplayer].BlendA, mugshot.GetChars(), invBlend,
 					// [Doruk-Aksoy] The FOV the view draws with this frame, a camera actor's CameraFOV when the player looks through one.
-					FOV_InterpolatedForFrame( consoleplayer ) );
+					FOV_InterpolatedForFrame( consoleplayer ),
+					// [MGOOOOOO] The player's own eye as the last tic left it, where viewz is the last drawn frame's and can be a tic behind.
+					FIXED2FLOAT( players[consoleplayer].viewz ) );
 		SendOk( id, out.GetChars() );
 	}
 	else if ( cmd == "player.setpos" )

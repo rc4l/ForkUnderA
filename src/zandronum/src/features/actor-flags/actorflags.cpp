@@ -12,6 +12,7 @@
 #include "thingdef/thingdef.h"
 #include "features/actor-flags/computation/actorflags_compute.h"
 #include "features/net-replication/actorstate.h"
+#include "features/reverse-gravity/reversegravity.h"
 
 namespace zx { namespace actorflags {
 
@@ -132,6 +133,8 @@ bool ChangeActorFlag(AActor *actor, const char *name, bool on, bool printError, 
 		if (linkchange) actor->UnlinkFromWorld();
 		ModActorFlag(actor, fd, on);
 		if (linkchange) actor->LinkToWorld();
+		// [MGOOOOOO] features/reverse-gravity: a turn of its gravity drops what it stood on.
+		if ((char *)flagp == (char *)&actor->fua_flags) zx::reversegravity::FuaFlagsChanged(actor, oldflag);
 		// [BB] Let the clients know about the flag change.
 		if (!localOnly && flagp->GetValue() != oldflag)
 			netreplication::SendThingFlags(actor, FlagSetOf(actor, flagp));

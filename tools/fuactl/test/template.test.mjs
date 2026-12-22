@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { directRunArgs, directRunPick, compareCounter, compareEachLaunch, compareNetplay, compareOfflineAndOnline, withConfigCvars, compareOverTime, compareQuit, compareTemplate, compareSequence, compareSoak, judge, judgeCounter, holdWaitMs, judgeQuit, judgeSoak, judgeWindowPoint, judgeNoteBeside, scenarioOutcome, isMain, sideCommands, vantageCommands, boxWithin, runScenarioIfMain, scenarioOptions, scenarioRun, platformSkip, templateScenarioFiles, probeChoices, withSideCvars, withEverySideCvars, matrixSets, matrixAdjust, portAdjust, launchRenderer, sideAdjust, webgpuOptions, openglOptions, apiOptions, noUzdoomAdjust, judgedAgainstUzdoom, scenarioApiPasses, launchBackendApi, writeTemplateFile, writeFileOnce, readScenarioTimes, writeScenarioTimes, FILL_CHECK, WEBGPU_CEILING, OPENGL_CEILING, UZDOOM_VS_OURS, ComputeMatchedSides, ComputeUzdoomSide, uzdoomVsOurs, grab, TWIN_FRAME_CLOCK, sideApi, sideApiArgs, assertLaunchMode, firstConfigs, quickAdjust, workerPort, WORKER_PORT_SPAN, suiteJobs, DEFAULT_SUITE_JOBS, runPool, scenarioBeside, compareHosted, ComputeOursPinnedTics } from "../src/template.mjs";
+import { directRunArgs, directRunPick, compareCounter, compareEachLaunch, compareNetplay, compareOfflineAndOnline, withConfigCvars, compareOverTime, compareQuit, compareTemplate, compareSequence, compareSoak, judge, judgeCounter, holdWaitMs, judgeQuit, judgeSoak, judgeWindowPoint, judgeNoteBeside, scenarioOutcome, isMain, sideCommands, vantageCommands, boxWithin, runScenarioIfMain, scenarioOptions, scenarioRun, platformSkip, templateScenarioFiles, probeChoices, withSideCvars, withEverySideCvars, matrixSets, matrixAdjust, portAdjust, launchRenderer, sideAdjust, webgpuOptions, openglOptions, apiOptions, noUzdoomAdjust, judgedAgainstUzdoom, scenarioApiPasses, launchBackendApi, writeTemplateFile, writeFileOnce, readScenarioTimes, writeScenarioTimes, FILL_CHECK, WEBGPU_CEILING, OPENGL_CEILING, UZDOOM_VS_OURS, ComputeMatchedSides, ComputeUzdoomSide, uzdoomVsOurs, grab, TWIN_FRAME_CLOCK, sideApi, sideApiArgs, assertLaunchMode, firstConfigs, quickAdjust, pickAdjust, pickMissing, workerPort, WORKER_PORT_SPAN, suiteJobs, DEFAULT_SUITE_JOBS, runPool, scenarioBeside, compareHosted, ComputeOursPinnedTics } from "../src/template.mjs";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { OURS_BESIDE_UZDOOM, HOLD_TICS, PINNED_SETTLE_TICS } from "../src/uzdoomvantage.mjs";
 import { encodePNG } from "../src/pngcore.mjs";
@@ -8,6 +8,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { tempDir } from "../src/tempdir.mjs";
 
 // [rc4l] A decoded-frame stand-in: w x h, every pixel the same RGB.
 function flat(w, h, rgb) {
@@ -155,7 +156,7 @@ test("one side of a scenario takes extra cvars, and a side that is not there is 
 });
 
 test("only files that register a template scenario are run, all of them or those named", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-scen-"));
+  const dir = tempDir("fuactl-scen-");
   fs.writeFileSync(path.join(dir, "a.mjs"), "runScenarioIfMain(import.meta.url, () => ({}));");
   fs.writeFileSync(path.join(dir, "b.mjs"), "runScenarioIfMain(import.meta.url, () => ({}));");
   fs.writeFileSync(path.join(dir, "measure.mjs"), "await launchSomething();");
@@ -168,7 +169,7 @@ test("only files that register a template scenario are run, all of them or those
 
 // [Doruk-Aksoy] `scenarios net*` runs every netgame scenario named so, where each had to be named in full.
 test("a scenario name holding * matches any run of characters, and other characters only themselves", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-scen-"));
+  const dir = tempDir("fuactl-scen-");
   for (const f of ["netsync.mjs", "netskin.mjs", "decalnet.mjs", "net.x.mjs", "netAx.mjs"]) fs.writeFileSync(path.join(dir, f), "runScenarioIfMain(import.meta.url, () => ({}));");
   try {
     assert.deepEqual(templateScenarioFiles(dir, ["net*"]).sort(), ["net.x.mjs", "netAx.mjs", "netskin.mjs", "netsync.mjs"]);
@@ -194,6 +195,30 @@ test("a quick run cuts each netgame to the first config each map runs, and leave
   assert.equal(quickAdjust(() => null)(opts, netgame), null);
   assert.deepEqual(quickAdjust(() => ({ skip: "why" }))(opts, netgame), { skip: "why" });
   assert.deepEqual(quickAdjust((o) => ({ ...o, configs: [ping, lan] }))(opts, netgame).configs, [ping], "over what the run adjusted");
+});
+
+// [Doruk-Aksoy] `fuactl scenarios netmirrorworld --config level3-lan` ran all four of its configs, the flag never read.
+test("a suite run's --map and --config cut each scenario to the ones it has and skip one with none of them", () => {
+  const lan = { name: "level3-lan" }, ping = { name: "level3-ping100" }, two = { name: "level2-lan" };
+  const net = { name: "n", maps: ["MAP01", "MAP02"], configs: [lan, ping, two] };
+  assert.deepEqual(pickAdjust({ configs: ["level3-lan"] })(net).configs, [lan]);
+  assert.deepEqual(pickAdjust({ configs: ["level2-lan", "level3-lan"] })(net).configs, [lan, two], "in the scenario's own order");
+  assert.deepEqual(pickAdjust({ maps: ["MAP02"] })(net), { ...net, maps: ["MAP02"] });
+  assert.deepEqual(pickAdjust({ configs: ["level3-lan", "other-only"] })(net).configs, [lan], "a name another scenario has is no error here");
+  assert.deepEqual(pickAdjust({})(net), net);
+  assert.deepEqual(pickAdjust({ configs: ["level3-lan"] })({ name: "o", maps: ["MAP01"], sides: [] }), { skip: "it has no config level3-lan" });
+  assert.deepEqual(pickAdjust({ maps: ["MAP09"] })(net), { skip: "it has no map MAP09" });
+  assert.equal(pickAdjust({ configs: ["level3-lan"] }, () => null)(net), null);
+  assert.deepEqual(pickAdjust({ configs: ["level3-lan"] }, () => ({ skip: "why" }))(net), { skip: "why" });
+  assert.deepEqual(pickAdjust({ configs: ["level3-lan"] }, (o, c) => ({ ...o, configs: [ping, lan].map((x) => ({ ...x, api: c })) }))(net, "opengl").configs, [{ ...lan, api: "opengl" }], "over what the run adjusted");
+  assert.deepEqual(quickAdjust(pickAdjust({ configs: ["level3-ping100"] }))(net, Object.assign(async () => {}, { netgame: true })).configs, [ping], "--quick keeps what --config left");
+});
+
+test("a suite run refuses the --map and --config names none of its scenarios has", () => {
+  const scenarios = [{ name: "a", maps: ["MAP01"], configs: [{ name: "lan" }] }, { name: "b", maps: ["MAP02"], sides: [] }];
+  assert.deepEqual(pickMissing(scenarios, { maps: ["MAP02", "MAP07"], configs: ["lan", "ping"] }), { maps: ["MAP07"], configs: ["ping"] });
+  assert.deepEqual(pickMissing(scenarios, { maps: null, configs: null }), { maps: [], configs: [] });
+  assert.deepEqual(pickMissing([], { configs: ["lan"] }), { maps: [], configs: ["lan"] });
 });
 
 test("each worker's ports are a block of their own above the base", () => {
@@ -725,7 +750,7 @@ test("a template file is named for what it holds, a pk3 by its zip header, and b
 
 // [Doruk-Aksoy] Suites side by side wrote one scenario's file over itself while an engine loaded it.
 test("a file written once is left alone after, and no part file stays behind", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fua-once-"));
+  const dir = tempDir("fua-once-");
   const file = path.join(dir, "x.wad");
   writeFileOnce(file, Buffer.from("first"));
   writeFileOnce(file, Buffer.from("second"));
@@ -734,7 +759,7 @@ test("a file written once is left alone after, and no part file stays behind", (
 });
 
 test("scenario times are read back as written, and a missing or broken file reads as none", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fua-times-"));
+  const dir = tempDir("fua-times-");
   const file = path.join(dir, "times.json");
   assert.deepEqual(readScenarioTimes(file), {});
   writeScenarioTimes({ "opengl|a.mjs": 12.5 }, file);

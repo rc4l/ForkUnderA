@@ -213,6 +213,8 @@ export function engineArgs(opts = {}, configPath) {
   // [Doruk-Aksoy] A driven launch keeps its identity keys, Continue records and wad stores in a folder beside its config, never the player's (features/userdir), unless opts.userDir names one.
   const userDir = opts.userDir ?? (opts.allowOsInput ? null : path.join(path.dirname(configPath), "profile"));
   if (userDir) args.push("-fua_userdir", userDir);
+  // [Doruk-Aksoy] opts.cacheDir gives it node and shader caches of its own, empty for a cold run.
+  if (opts.cacheDir) args.push("-fua_cachedir", opts.cacheDir);
   // [Doruk-Aksoy] Its saves too, so two launches saving one name at once (a scenario and its variant, or both API passes) never load each other's.
   const saveDir = opts.saveDir ?? (opts.allowOsInput ? null : path.join(path.dirname(configPath), "saves"));
   if (saveDir) args.push("-savedir", saveDir);
@@ -423,8 +425,19 @@ export function started(proc, what) {
 export function exited(proc, timeoutMs) {
   if (proc.exitCode != null || proc.signalCode) return Promise.resolve({ code: proc.exitCode, signal: proc.signalCode });
   return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(null), timeoutMs);
-    proc.once("exit", (code, signal) => { clearTimeout(timer); resolve({ code, signal }); });
+    const onExit = (code, signal) => { clearTimeout(timer); resolve({ code, signal }); };
+    // [MGOOOOOO] A timed-out wait lets go of its listener, so a loop polling the end adds none.
+    const timer = setTimeout(() => { proc.off("exit", onExit); resolve(null); }, timeoutMs);
+    proc.once("exit", onExit);
+  });
+}
+
+// [MGOOOOOO] Waits with no timeout for proc to end, runs `ended`, and gives the code a command staying up beside it leaves with: the engine's own, or 1 for a signal.
+export function exitCodeOnEnd(proc, ended = () => {}) {
+  return new Promise((resolve) => {
+    const done = (code, signal) => { ended(); resolve(code ?? (signal ? 1 : 0)); };
+    if (proc.exitCode != null || proc.signalCode) done(proc.exitCode, proc.signalCode);
+    else proc.once("exit", done);
   });
 }
 

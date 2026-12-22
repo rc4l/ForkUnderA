@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { GENERIC_PATTERNS, machinePatterns, patternsPath, privacyIssues, privatePatterns } from "../src/privacy.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 const line = (text, n = 1) => ({ file: "a.cpp", line: n, text });
 // [rc4l] Built from pieces, so this file's own lines hold nothing the scan would find.
@@ -42,7 +42,7 @@ test("this machine's user and host names, and the patterns file's lines, are pat
 });
 
 test("the patterns file lives outside the repo, and a machine without one scans with the rest", () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "fua-privacy-"));
+  const home = tempDir("fua-privacy-");
   try {
     assert.equal(patternsPath(home), path.join(home, ".forkundera", "private-patterns.txt"));
     const without = machinePatterns(home).length;

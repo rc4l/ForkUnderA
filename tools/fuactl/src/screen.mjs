@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import { spawnSync } from "node:child_process";
 import { percentile } from "./stats.mjs";
+import { sleep as realSleep } from "./capture.mjs";
 
 // [rc4l] The helper's rows, each a composed desktop frame: when it was presented, whether the window's patch changed, and how many desktop frames it stands for.
 export function parseCapture(csv) {
@@ -86,7 +87,7 @@ export function formatTrace(t) {
 
 // [rc4l] Watch an instance's window for `seconds` with the aim orbiting `orbit` degrees (0 for none), and judge what reached the screen; with `traceOut`, the engine's own frames over the same seconds are lined up against it.
 export async function captureScreen(c, { pid, exe, seconds = 8, orbit = 6, period = 1.5, windowClass = null, out, traceOut = null, exec, run = spawnSync,
-  sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+  sleep = realSleep }) {
   if (orbit > 0) {
     await exec(c, `fua_debug_orbit_period ${period}`);
     await exec(c, `fua_debug_orbit ${orbit}`);

@@ -3,7 +3,6 @@
 //
 // usage:  node scenarios/dmflagitems.mjs [--uzdoom]   (--uzdoom runs both settings in a UZDoom build instead)
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { acsScripts, checksScript, counterValue, judgeChecksCounter, PCD } from "../src/acs.mjs";
@@ -12,6 +11,7 @@ import { runUzdoom } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, result } from "../src/netacs.mjs";
 import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 export const COUNTER_CVAR = "zx_dmflagitems";
 export const STRINGS = [COUNTER_CVAR];
@@ -127,7 +127,7 @@ export const CONFIGS = [{ name: "lan-nohealth", players: 1, observers: 0, server
   { name: "snap-noarmor", players: 1, observers: 0, serverCvars: { ...SNAP_SERVER_CVARS, ...dmflags("noarmor") } }];
 
 // [Doruk-Aksoy] One UZDoom run a setting, each printing its counter after its checks.
-export function runInUzdoom({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "dmflagitems-uz-")), run = runUzdoom } = {}) {
+export function runInUzdoom({ dir = tempDir("dmflagitems-uz-"), run = runUzdoom } = {}) {
   const file = path.join(dir, "dmflagitems-uz.pk3");
   fs.writeFileSync(file, buildItemsPk3());
   const faults = Object.keys(SETTINGS).flatMap((s, i) => {

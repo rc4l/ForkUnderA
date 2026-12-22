@@ -1,14 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { CASES, DRAWN_COLOURS, builtApisOf, casesFor, frameColours, judgeFallback, judgeFatal } from "../scenarios/devicefallback.mjs";
 import { writeInstanceIni } from "../src/launch.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 // [Doruk-Aksoy] The probe runs before any +set, so a pretended version reaches the engine through its ini.
 test("a launch's start cvars are written into its ini's global settings after the video mode, its sections after them", () => {
-  const ini = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-ini-")), "fua-bridge.ini");
+  const ini = path.join(tempDir("fuactl-ini-"), "fua-bridge.ini");
   writeInstanceIni(ini, { width: 640, height: 400, startCvars: { fua_dev_opengl_version: "4.1" } });
   assert.equal(fs.readFileSync(ini, "utf8"), "[GlobalSettings]\nvid_defwidth=640\nvid_defheight=400\nfullscreen=false\nfua_dev_opengl_version=4.1\n");
   writeInstanceIni(ini, { width: 640, height: 400 });

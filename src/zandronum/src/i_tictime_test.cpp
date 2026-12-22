@@ -192,3 +192,46 @@ TEST(TicTime, TheConvenienceFormsAgreeWithTheCores)
 	for (tictime_raw_t tic = 0; tic <= 70ull; tic += 7ull)
 		EXPECT_EQ(TIC_TicsToRawWith(tic, freq), TIC_TicsToRaw(tic));
 }
+
+// [MGOOOOOO] The tic clock (features/time-scale): a change of scale carries it on from where it stood, never back.
+TEST(TicTime, TheClockCarriesOnAcrossAChangeOfScale)
+{
+	TIC_Init();
+	const unsigned int before = TIC_GetClockScaleMilli();
+	const tictime_raw_t c0 = TIC_GetClockCounter();
+	TIC_SetClockScaleMilli(10000);
+	EXPECT_EQ(TIC_GetClockScaleMilli(), 10000u);
+	const tictime_raw_t c1 = TIC_GetClockCounter();
+	TIC_SetClockScaleMilli(50);
+	const tictime_raw_t c2 = TIC_GetClockCounter();
+	TIC_SetClockScaleMilli(before);
+	const tictime_raw_t c3 = TIC_GetClockCounter();
+	EXPECT_LE(c0, c1);
+	EXPECT_LE(c1, c2);
+	EXPECT_LE(c2, c3);
+	EXPECT_EQ(TIC_GetClockScaleMilli(), before);
+}
+
+// [MGOOOOOO] At ten times real time a wait for a tenth of a second of the clock ends when the clock reaches it, a hundredth of a second of real time at the least.
+TEST(TicTime, AWaitOnTheClockEndsWhenTheClockReachesIt)
+{
+	TIC_Init();
+	const unsigned int before = TIC_GetClockScaleMilli();
+	TIC_SetClockScaleMilli(10000);
+	const tictime_raw_t freq = TIC_GetRawFrequency();
+	const tictime_raw_t raw0 = TIC_GetRawCounter();
+	const tictime_raw_t deadline = TIC_GetClockCounter() + freq / 10ull;
+	TIC_SleepUntilClock(deadline);
+	const tictime_raw_t reached = TIC_GetClockCounter();
+	const tictime_raw_t raw1 = TIC_GetRawCounter();
+	// [MGOOOOOO] A deadline already passed returns at once on every build.
+	TIC_SleepUntilClock(deadline);
+	TIC_SetClockScaleMilli(before);
+	if (!TIC_SleepWaits())
+	{
+		SUCCEED() << "this build's wait is a no-op by design; it returned, which is all it owes";
+		return;
+	}
+	EXPECT_GE(reached, deadline) << "the wait returned before the clock reached its deadline";
+	EXPECT_GE(raw1 - raw0, freq / 100ull - 1ull) << "the clock ran faster than its scale";
+}

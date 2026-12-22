@@ -68,6 +68,8 @@ void ASpringPadZone::PostBeginPlay( )
 
 	// Make this sector bounce actors up at the same velocity they landed on it with.
 	Sector->ChangeFlags(sector_t::floor, 0, PLANEF_SPRINGPAD);
+	// [MGOOOOOO] Its ceiling too, which only a reversed player lands on (features/reverse-gravity).
+	Sector->ChangeFlags(sector_t::ceiling, 0, PLANEF_SPRINGPAD);
 
 	// This object is no longer needed, so just kill it.
 	Destroy( );

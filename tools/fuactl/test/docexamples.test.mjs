@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { parseStep, docExamples, allDocExamples, exampleFaults, bccPaths, compileBcs } from "../src/docexamples.mjs";
 import { buildDocsPk3, runExample, judgeWith, compareDocs, docCompiler, TIDS } from "../scenarios/acsdocs.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 const PAGE = ["intro", '<pre><code class="language-bcs">#library &quot;fuaone&quot;', "script 1 ( void ) {}", "</code></pre>", "", "<!-- example",
   "pukename A 1 => /x;y/i", "puke 2", "@changemap MAP01", "-->", '<pre><code class="language-bcs">#library &quot;fuatwo&quot;', "</code></pre>", "<!-- example: compile -->",
@@ -52,7 +52,7 @@ test("zt-bcc is FUACTL_BCC, else the checkout beside the repository, and a compi
   assert.equal(bccPaths({ FUACTL_BCC: "X:/b/build/zt-bcc.exe" }).lib, path.resolve("X:/b/lib"));
   assert.equal(bccPaths({ FUACTL_BCC: "X:/b/zt.exe", FUACTL_BCC_LIB: "L" }).lib, "L");
   assert.match(bccPaths({}).exe, /zt-bcc[\\/]build[\\/]zt-bcc\.exe$/);
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dex-test-"));
+  const dir = tempDir("dex-test-");
   const calls = [];
   const ok = (exe, args) => { calls.push(args); fs.writeFileSync(args.at(-1), "OBJ"); return { status: 0, stdout: "" }; };
   assert.equal(compileBcs("code", "fuaone", dir, { exe: "b", lib: "l" }, ok).toString(), "OBJ");
@@ -81,7 +81,7 @@ test("an example's steps run in order, a changemap waiting for the level, and ea
 
 test("a missing zt-bcc skips, a page's faults fail before any launch, and otherwise the examples run", async () => {
   assert.match((await compareDocs({}, { examples: [], paths: { exe: "Z:/none/zt-bcc.exe" } })).lines[0], /^SKIP acsdocs: no zt-bcc at/);
-  const exe = fs.mkdtempSync(path.join(os.tmpdir(), "dex-bcc-")) + "/zt-bcc.exe";
+  const exe = tempDir("dex-bcc-") + "/zt-bcc.exe";
   fs.writeFileSync(exe, "");
   const bad = await compareDocs({}, { examples: docExamples(PAGE, "p.md"), paths: { exe, lib: "l" } });
   assert.equal(bad.failed, 2);
@@ -89,7 +89,7 @@ test("a missing zt-bcc skips, a page's faults fail before any launch, and otherw
 });
 
 test("ACC examples compile with ACC and run where it is found, and are left out with a SKIP line where it isn't", async () => {
-  const exe = fs.mkdtempSync(path.join(os.tmpdir(), "dex-acc-")) + "/acc.exe";
+  const exe = tempDir("dex-acc-") + "/acc.exe";
   fs.writeFileSync(exe, "");
   const examples = [{ page: "p.md", line: 1, code: "b", library: "fuab", steps: [], lang: "bcs" }, { page: "p.md", line: 5, code: "a", library: "acca", steps: [], lang: "acs" }];
   const compiled = [];

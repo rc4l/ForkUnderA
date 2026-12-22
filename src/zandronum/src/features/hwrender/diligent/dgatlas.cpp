@@ -156,7 +156,7 @@ static const AtlasEntry *FindOrPlace(const void *material, int translation, int 
 	// [Doruk-Aksoy] A translated sprite too, its image kept under its translation's slot key, which new colours change, and its pixels drawn in that translation.
 	zx::materials::MaterialInfo info;
 	if (!zx::materials::DescribeMaterial(material, info)) return NULL;
-	const unsigned long long key = ComputeAtlasKey(info.textureIndex, slotKey);
+	const unsigned long long key = ComputeAtlasKey(info.textureIndex, slotKey, info.cropped);
 	const auto found = g_entries.find(key);
 	if (found != g_entries.end()) return found->second.page >= 0 ? &found->second : NULL;
 

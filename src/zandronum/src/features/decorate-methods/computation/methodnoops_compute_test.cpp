@@ -32,25 +32,8 @@ TEST(NoOpMethods, EachNameOnce)
 	std::set<std::string> names;
 	for (size_t i = 0; i < count; i++)
 		EXPECT_TRUE(names.insert(ComputeMethodSignature(decls[i]).name).second) << decls[i];
-	// [Doruk-Aksoy] The plan's 67 functions of PRs 4-7 and its 44 that stay calls doing nothing.
-	EXPECT_EQ(111u, count);
+	// [Doruk-Aksoy] The plan's 23 functions of PRs 6-7 and its 44 that stay calls doing nothing.
+	EXPECT_EQ(67u, count);
 	EXPECT_EQ(count, names.size());
 }
 
-TEST(NoOpMethods, SpawnTakesOnlyItsClass)
-{
-	size_t count = 0;
-	const char *const *decls = ComputeNoOpMethodDeclarations(&count);
-	bool found = false;
-	for (size_t i = 0; i < count; i++)
-	{
-		const MethodSignature s = ComputeMethodSignature(decls[i]);
-		if (s.name != "Spawn")
-			continue;
-		found = true;
-		EXPECT_EQ(kKindObject, s.result);
-		// [Doruk-Aksoy] A call stops passing arguments at Spawn's vector, as UZDoom's parser does.
-		EXPECT_EQ(1u, ComputeMethodMaxArgs(s));
-	}
-	EXPECT_TRUE(found);
-}

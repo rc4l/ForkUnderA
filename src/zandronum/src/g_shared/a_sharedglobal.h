@@ -12,7 +12,8 @@ struct vertex_t;
 struct side_t;
 struct F3DFloor;
 
-void P_SpawnDirt (AActor *actor, fixed_t radius);
+// [Doruk-Aksoy] sends: a server sends the dirt rather than leaving each client to make its own, for a DECORATE SpawnDirt.
+AActor *P_SpawnDirt (AActor *actor, fixed_t radius, bool sends = false);
 
 // [rc4l] features/decals makes every decal, through the one class these befriend, so no caller can place a mark around its rules.
 namespace zx { namespace decals { class Maker; } }

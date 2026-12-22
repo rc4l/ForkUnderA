@@ -2052,7 +2052,7 @@ static void ParseAddOptionMenu(FScanner &sc)
 //
 //=============================================================================
 
-namespace zx { void GlobalHeader_ShiftMenusDown(); }
+namespace zx { void GlobalHeader_ShiftMenusDown(); void GlobalHeader_LoadStyle(); void GlobalHeader_AddMenuItems(); }
 
 void M_ParseMenuDefs()
 {
@@ -2144,6 +2144,9 @@ void M_ParseMenuDefs()
 	// [rc4l] Make room for the global tab bar. Here because it is the only point at which every
 	// MENUDEF, ours and every mod's, has been read -- a shift applied earlier would miss whatever
 	// was parsed after it.
+	// [Doruk-Aksoy] The style first, since its font and zoom decide how far the menus move.
+	zx::GlobalHeader_LoadStyle();
+	zx::GlobalHeader_AddMenuItems();
 	zx::GlobalHeader_ShiftMenusDown();
 }
 

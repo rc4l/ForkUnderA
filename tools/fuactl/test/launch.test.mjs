@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { resolveEngine, engineArgs, launchesWithoutFocus, launchesInputLocked, launchesHidden, launchCommand, hiddenEnginePid, enginePid, pidGone, DEFAULT_IWAD, loopbackArgs, gamePortArgs, envEngineArgs, commandWords, warpNumber, describeExit, countEngineLines, missingCoreData, resFlag, exited, started, stopInstance, stoppingLeftInstances, noteLaunch, slashed } from "../src/launch.mjs";
 import { sweepDirFor, pickCmake, resolveTarget, readSession, sessionFileFor, restartSessionFile, cameraFromFlags, cvarValueFrom, parseCvarFlag, spotLaunch, spotMode, parkFileFor, parkedLaunch, PARKED, clearPortSessions, liveTarget, pidAlive, buildErrors, summarizeGtest, testBinaries, combineGtest, sourcesStamp, standAt, launchFileFor, holdingLaunchFile, launchInProgress, awaitLaunch, atFromCamera, releaseOf, stepTag, stageCompanions, stageMusicData, MUSIC_DATA } from "../src/shot.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 // Run `fn` with cwd moved to `dir` and FUACTL_ENGINE cleared, then put both back.
 function inDir(dir, fn) {
@@ -24,7 +25,7 @@ function inDir(dir, fn) {
 
 // A repo root with one staged binary at `rel`, plus the tools/fuactl folder a command may run from.
 function repoWith(rel) {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-resolve-")));
+  const root = fs.realpathSync(tempDir("fuactl-resolve-"));
   const bin = path.join(root, rel);
   fs.mkdirSync(path.dirname(bin), { recursive: true });
   fs.writeFileSync(bin, "");
@@ -93,6 +94,13 @@ test("a driven launch keeps its user folder beside its config, a hands-on one th
   assert.equal(valueOf(engineArgs({ allowOsInput: true }, "x.ini")), null);
   assert.equal(valueOf(engineArgs({ userDir: "shared" }, "x.ini")), "shared");
   assert.equal(valueOf(engineArgs({ allowOsInput: true, userDir: "mine" }, "x.ini")), "mine");
+});
+
+// [Doruk-Aksoy] A cold run's caches start empty in a folder of its own, while every other launch shares the platform's.
+test("only cacheDir gives a launch caches of its own", () => {
+  const valueOf = (args) => { const i = args.indexOf("-fua_cachedir"); return i < 0 ? null : args[i + 1]; };
+  assert.equal(valueOf(engineArgs({}, "x.ini")), null);
+  assert.equal(valueOf(engineArgs({ cacheDir: "cold" }, "x.ini")), "cold");
 });
 
 // [Doruk-Aksoy] On Linux an unfocused window's first level stayed paused (leveltime 1) until a map command, so dbedge's first scripts never ran.
@@ -247,7 +255,7 @@ test("cvars are set BEFORE the map loads, not after it", () => {
 });
 
 test("resolveEngine names every path it tried when it finds nothing", () => {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-resolve-")));
+  const root = fs.realpathSync(tempDir("fuactl-resolve-"));
 
   assert.throws(() => inDir(root, resolveEngine), (err) => {
     // The message is the whole fix for a mis-set path, so it has to list the real candidates.
@@ -309,7 +317,7 @@ test("a command means --port first, then the last play session, and nothing when
 
 // [rc4l] A build launched from build-win writes its captures beside itself, so a shot that looked beside the staged binary found nothing.
 test("a play session records the binary it launched and its engine's process", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "session-"));
+  const dir = tempDir("session-");
   const file = path.join(dir, ".play-session");
   fs.writeFileSync(file, "PORT=7799\nTOKEN=abc\nPID=4242\nENGINE=F:/A B/build-win/Release/forkundera.exe\n");
   assert.deepEqual(readSession(file), { port: 7799, token: "abc", engine: "F:/A B/build-win/Release/forkundera.exe", pid: 4242 });
@@ -344,7 +352,7 @@ test("a held action is let go by its minus form, and each stepped tic's capture 
 });
 
 test("a camera comes from --spot, else --at with --face, else nowhere", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "spots-"));
+  const dir = tempDir("spots-");
   const spots = path.join(dir, "spots.json");
   fs.writeFileSync(spots, JSON.stringify({ spots: { s: { x: 1, y: 2, z: 3, angle: 90, shows: "it" } } }));
   assert.deepEqual(cameraFromFlags({ spot: "s", at: "9,9,9" }, spots), { x: 1, y: 2, z: 3, angle: 90, pitch: 0, shows: "it" });
@@ -378,7 +386,7 @@ test("--cvar reads as name=value pairs, a bare name meaning 1, and nothing when 
 });
 
 test("a spot launches its map with its wads found by name in the store, and names what is missing", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "spotlaunch-"));
+  const dir = tempDir("spotlaunch-");
   const spots = path.join(dir, "spots.json");
   fs.writeFileSync(spots, JSON.stringify({ spots: { s: { map: "WDI04", x: 0, y: 0, z: 0, angle: 0,
     loaded: { iwad: "doom2.wad", pwads: ["Whodunit_Fixed2.pk3 fc8a", "wdi_touchupv9.11.wad 2ccc", "gone.pk3"] } }, bare: { map: "MAP01", view: { width: 900, height: 900, scale: 1, fov: 90 } } } }));
@@ -394,7 +402,7 @@ test("a spot launches its map with its wads found by name in the store, and name
 
 // [rc4l] Every exclusive scenario run meant saving the user's camera, quitting their window and relaunching it there by hand.
 test("a parked instance relaunches at its camera with its wads, in the mode it ran", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "park-"));
+  const dir = tempDir("park-");
   const park = parkFileFor(path.join(dir, ".play-session"), 7801);
   assert.equal(park, path.join(dir, ".play-session-7801.park"));
   const record = (renderer) => ({ spots: { [PARKED]: { map: "WDI18", x: -656, y: -480, z: 0, angle: 296, pitch: -3.6,
@@ -410,7 +418,7 @@ test("a parked instance relaunches at its camera with its wads, in the mode it r
 
 // [rc4l] `ready --port 7799` read the last launch's token there and waited its whole timeout on a dead one.
 test("a launch clears the session files that name its port and leaves another port's alone", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sessions-"));
+  const dir = tempDir("sessions-");
   const shared = path.join(dir, ".play-session");
   fs.writeFileSync(shared, "PORT=7799\nTOKEN=old\n");
   fs.writeFileSync(sessionFileFor(shared, 7799), "PORT=7799\nTOKEN=old\n");
@@ -425,7 +433,7 @@ test("a launch clears the session files that name its port and leaves another po
 
 // [rc4l] A `rpc sim.tic` poll started beside `play` killed the launch on a one-client bridge four times in one session, and still must not act before the launch has set the world up.
 test("a command waits while a launch on its port checks its world, and not for a dead or finished one", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "launching-"));
+  const dir = tempDir("launching-");
   const shared = path.join(dir, ".play-session");
   const file = launchFileFor(shared, 7799);
   const alive = (pid) => pid === 7;
@@ -555,6 +563,30 @@ test("how a process ended, once it has, or null while it runs on", async () => {
   proc.emit("exit", 7, null);
   assert.deepEqual(await later, { code: 7, signal: null });
   assert.equal(await exited(fakeProc(), 10), null);
+});
+
+test("a wait for the end that times out lets go of its listener, so polling it never piles them up", async () => {
+  const proc = fakeProc();
+  for (let i = 0; i < 12; i++) assert.equal(await exited(proc, 1), null);
+  assert.equal(proc.listenerCount("exit"), 0);
+});
+
+test("a command staying up beside its engine leaves when the engine ends, with its code, 1 for a signal, after stopping its watch", async () => {
+  const { exitCodeOnEnd } = await import("../src/launch.mjs");
+  let stopped = 0;
+  assert.equal(await exitCodeOnEnd({ exitCode: 3, signalCode: null }, () => stopped++), 3);
+  assert.equal(stopped, 1);
+  const proc = fakeProc();
+  const later = exitCodeOnEnd(proc, () => stopped++);
+  const early = await Promise.race([later, new Promise((r) => setTimeout(() => r("still up"), 20))]);
+  assert.equal(early, "still up");
+  proc.emit("exit", 0, null);
+  assert.equal(await later, 0);
+  assert.equal(stopped, 2);
+  const killed = fakeProc();
+  const gone = exitCodeOnEnd(killed);
+  killed.emit("exit", null, "SIGKILL");
+  assert.equal(await gone, 1);
 });
 
 test("an instance asked to stop goes cleanly, or is killed when it will not", async () => {
@@ -689,7 +721,7 @@ test("fatalFromLog reads the fatal error features/fatallog writes, with its inde
 
 test("watchFatal calls back once the log holds a fatal error, and not before", async () => {
   const { watchFatal, FATAL_MARKER } = await import("../src/launch.mjs");
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-fatal-"));
+  const dir = tempDir("fuactl-fatal-");
   const log = path.join(dir, "engine.stdio.log");
   const seen = [];
   const stop = watchFatal(log, (f) => seen.push(f), 10);

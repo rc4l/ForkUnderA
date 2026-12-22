@@ -5,7 +5,7 @@
 // -DFUA_MCP_BRIDGE=ON (ZX_MCP_BRIDGE=1 ./mac_compile.sh) and armed with ZANDRONUM_BRIDGE_PORT.
 import { reap, readRegistry, pidAlive, engineCheck } from "./registry.mjs";
 import { runDeterminismCheck, runPerfAblation, runNetBandwidth } from "./session.mjs";
-import { launchInstance, stopInstance, stoppingLeftInstances, resolveEngine, resFlag, slashed, watchFatal } from "./launch.mjs";
+import { launchInstance, stopInstance, stoppingLeftInstances, resolveEngine, resFlag, slashed, watchFatal, exitCodeOnEnd } from "./launch.mjs";
 import { BridgeClient } from "./client.mjs";
 import { diligentRun } from "./diligent.mjs";
 import { sampleNotes, sampleProcess, sampleTable } from "./sample.mjs";
@@ -27,8 +27,9 @@ import { png } from "./png.mjs";
 import { actorsNear } from "./actors.mjs";
 import { pixelToFace } from "./camera.mjs";
 import { sectorOf } from "./sectorof.mjs";
-import { scenarioOptions, scenarioRun, scenarioBeside, templateScenarioFiles, probeScenario, sideAdjust, matrixSets, matrixAdjust, portAdjust, quickAdjust, workerPort, runPool, WORKER_PORT_SPAN, apiOptions, noUzdoomAdjust, scenarioApiPasses, launchRenderer, readScenarioTimes, writeScenarioTimes, suiteJobs } from "./template.mjs";
+import { scenarioOptions, scenarioRun, scenarioBeside, templateScenarioFiles, probeScenario, sideAdjust, matrixSets, matrixAdjust, portAdjust, quickAdjust, pickAdjust, pickMissing, workerPort, runPool, WORKER_PORT_SPAN, apiOptions, noUzdoomAdjust, scenarioApiPasses, launchRenderer, readScenarioTimes, writeScenarioTimes, suiteJobs } from "./template.mjs";
 import { describeValidation, withValidationReports } from "./validation.mjs";
+import { collectTempDirs, removeTempDirs } from "./tempdir.mjs";
 import { parseExpectFail, classifyOutcome, staleEntries } from "./expectfail.mjs";
 import { abPerf } from "./abperf.mjs";
 import { measureCosts, formatCosts } from "./costs.mjs";
@@ -58,7 +59,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { usageFor } from "./usage.mjs";
+import { unknownFlags, usageFor } from "./usage.mjs";
 import { diagnoseHang, doctorEngine } from "./diagnose.mjs";
 
 const num = (v) => (v != null && v !== true ? Number(v) : undefined);
@@ -174,7 +175,7 @@ function parseFlags(argv) {
 const USAGE = `fuactl <command>
   ls                                 list registered engine instances
   reap [--kill] [--all]              prune dead; --kill SIGTERMs ORPHANS only (other sessions safe); --all kills every live instance
-  launch [--map M] [--seed S] [--port P] [--token T] [--iwad W] [--skill N] [--file a.wad,b.pk3] [--cvar k=v,k2=v2] [--arg "-host,+sv_hostname,X"] [--opengl | --d3d12 | --d3d11] [--play] [--no-focus | --focus]   launch one supervised bridge instance, on Vulkan unless --opengl, its window opening under yours without taking the foreground with --no-focus or FUACTL_NO_FOCUS=1 (--focus overrides that; a hands-off one never takes it) (stays up until Ctrl-C)
+  launch [--map M] [--seed S] [--port P] [--token T] [--iwad W] [--skill N] [--file a.wad,b.pk3] [--cvar k=v,k2=v2] [--arg "-host,+sv_hostname,X"] [--opengl | --d3d12 | --d3d11] [--play] [--no-focus | --focus]   launch one supervised bridge instance, on Vulkan unless --opengl, its window opening under yours without taking the foreground with --no-focus or FUACTL_NO_FOCUS=1 (--focus overrides that; a hands-off one never takes it) (stays up until Ctrl-C or the engine exits, then leaves with its exit code)
   sample --pid P | --port P [--seconds N] [--top N] [--engine] [--stacks] [--thread game|all] [--table]   hottest functions (macOS sample / Linux perf / Windows in-engine, which needs --port); --stacks adds each function's inclusive share on Windows, --thread game samples the thread running tics instead of the main one and --thread all every thread together (no stacks), as a library's own pool; --table prints them as text
   hang --port P [--token T] [--pid P] [--gap MS]   why an instance stopped answering: gone / unreachable / stalled / paused / healthy, plus the function it is stuck in (on Windows from its busiest threads' native stacks)
   doctor [--exe PATH] [--src DIR]      is the configured engine driveable at all (bridge compiled in?) and is it older than the source?
@@ -187,7 +188,7 @@ const USAGE = `fuactl <command>
   queue add <description> [--port P] [--name SPOT] [--no-instance [--map M]]   save the instance's vantage as a spot and queue the problem seen there (report-queue skill); --no-instance queues one seen where no engine answers (a browser page, an engine already gone), with its map when known and no spot
   queue list [--all] | next | note <id> <text> | done <id> [--unverified] [--note TEXT]   read and work the queue, oldest open item first
   burst <tag> [--count N] [--box x0,y0,x1,y1] [--spot S | --at --face] [--port P]   timed captures with the sim running and each one's box brightness, for an animation's rate or a light a paused shot hides; a capture repeating the one before is marked, with the causes to rule out
-  steps <tag> --hold +ACTION [--count N] [--spot S | --at --face] [--port P]   an action (+crouch) held and stepped one tic at a time, a capture and the eye height each tic, for a fault that shows only mid-transition
+  steps <tag> --hold +ACTION [--count N] [--release N] [--no-capture] [--spot S | --at --face] [--port P]   an action (+crouch) held and stepped one tic at a time, a capture and the body's and eye's heights each tic, for a fault that shows only mid-transition; --release N lets go before tic N (a jump held three tics), --no-capture keeps only the heights
   sector-of --pixel x,y [--spot S | --at --face] [--port P]   which sector's colour that pixel of a capture follows, found by painting halves of the map red and green (fua_sector_color); the sectors stay painted
   travel --to MAP [--max N] [--port P]   nextmap until the instance is on MAP, pressing use through each intermission, the way a player reached it
   quit [--port P] [--token T] [--park]   quit an instance (else the last play session) and wait until its port closes; one that refuses (no token) and whose launcher is gone is stopped as \`reap --kill\` would; exit 1 if it would not go; --park files its camera, wads and renderer first
@@ -201,7 +202,7 @@ const USAGE = `fuactl <command>
   screen --port P [--token T] [--seconds N] [--orbit DEG] [--period S] [--class WINDOWCLASS] [--pid N]   what reaches the screen of a running instance (Windows): new images shown, refreshes repeated and stalls a second, from the compositor's own frames, with the aim orbiting so every refresh should bring a new image; with the engine's own frames lined up against them, how old each image's content was when it was seen and how much that changed (judder)
   fps --map M [--iwad W] [--file a.wad,...] [--modes vulkan,opengl] [--res WxH] [--rounds N] [--frames N] [--warmup N] [--vsync] [--sample SEC] [--no-shot] [--engine PATH] [--port P] [--cvar k=v] [--label L]   frame rate on Vulkan and on OpenGL, each a locked launch of its own, one at a time; notes a median that sits on a display refresh
   ticprof --port P [--tics N]          per-tic sim phase split (P_Ticker / thinkers / effects / specials)
-  simtrace --port P [--token T] --out FILE [--tics N]   each tic's fingerprint and every damage, kill and spawn for the next N tics (sim.trace), into FILE; +fua_simtrace N FILE on a launch traces from its first tic
+  simtrace --port P [--token T] --out FILE [--tics N] [--journal]   each tic's fingerprint and every damage, kill and spawn for the next N tics (sim.trace), into FILE; --journal adds each actor's looks and end and each hit's outcome; +fua_simtrace N FILE [journal] on a launch traces from its first tic
   tracediff A B   where two sim traces part: the first tic whose fingerprint differs and the first event that moved; exit 1 when they differ
   fixture record|trace|check|pictures|copycheck|seencheck|hudcheck|seamcheck|prescancheck|savecompat [NAME ...] [--engine PATH] [--before PATH] [--store DIR] [--cvar k=v,...] [--update] [--out FILE] [--tolerance T]   the game-thread fixture set (fixtures.mjs: a generated map with every tricky ingredient, stock maps, Sunder MAP11): record each one's ticcmd demo (a played one, a person's game kept in tools/fuactl/fixtures, is left as it is), trace its playback tic by tic, hold each trace to its saved baseline, capture its views at a fixed tic and hold each to a saved PNG (largest 16-pixel block within T, default 2), or play it with the render copy held to the live game (fua_copy_check), or the seen bits counted on Vulkan alone (seencheck), or the HUD the handoff recorded held to the live one at three paused tics (hudcheck), or no seam entered by a thread its owner does not allow (seamcheck), or each fill the tic's end scan spared held to the whole-map scan with tics on the game thread (prescancheck), or a save each of --before and --engine writes loaded by both and their traces held together (savecompat); the first check or pictures run saves the baseline, exit 1 on a difference; demos and baselines live in ~/.forkundera/fixtures, a played fixture's demo in tools/fuactl/fixtures; FUACTL_TIMEOUT_SCALE=N stretches every wait for a slower engine, such as one built with ThreadSanitizer
   bench --port P --scenario F.json [--runs N] [--metric total.p99_ms]   repeat a scenario, report median + spread, discard runs whose expectations failed
@@ -212,7 +213,7 @@ const USAGE = `fuactl <command>
   trace --port P [--token T] [--seconds N] [--out FILE.csv]   every frame of a running instance for N seconds (fua_viewtrace): frame lengths apart from tic waits, what the slow frames spent more on, where it sat paused or unfocused, and the mouse input it got, gaps included
   walkcheck --port P [--runs N] [--seconds S] [--spot S | --at x,y,z --face yaw,pitch]   the W key held as a player holds it from the spot, N runs of S seconds each traced (fua_viewtrace): exit 1 when any frame stepped back or lurched ahead of the steady speed, a view that rubber-bands
   present [--seconds N] [--process NAME.exe] [--port P [--token T]] [--out FILE.csv]   what Windows put on screen, from PresentMon run as administrator (a UAC prompt): each app's frames handed over and shown a second and the compositor's own updates; with --port the instance's frames are recorded alongside and lined up second by second
-  play [--restart] [--port P] [--token T] [--spot NAME | --unpark] [--map M] [--file a.pk3,b.pk3] [--cvar k=v,k2=v2] [--preset ID --variant V --store DIR] [--webgpu | --opengl | --d3d12 | --d3d11] [--rt] [--monsters [--targetable]] [--lock] [--no-focus | --focus] [--res WxH]   a build to walk around in, opening under your windows without the foreground with --no-focus or FUACTL_NO_FOCUS=1, god and notarget on unless --targetable leaves monsters able to hear and chase the player, on Vulkan as players run it unless --webgpu or --opengl asks otherwise, or the API a --spot or --unpark was recorded on; sized to --res or the spot's view by vid_setsize and read back; stays up until Ctrl-C
+  play [--restart] [--port P] [--token T] [--spot NAME | --unpark] [--map M] [--file a.pk3,b.pk3] [--cvar k=v,k2=v2] [--preset ID --variant V --store DIR] [--webgpu | --opengl | --d3d12 | --d3d11] [--rt] [--monsters [--targetable]] [--lock] [--no-focus | --focus] [--res WxH]   a build to walk around in, opening under your windows without the foreground with --no-focus or FUACTL_NO_FOCUS=1, god and notarget on unless --targetable leaves monsters able to hear and chase the player, on Vulkan as players run it unless --webgpu or --opengl asks otherwise, or the API a --spot or --unpark was recorded on; sized to --res or the spot's view by vid_setsize and read back; stays up until Ctrl-C or the engine exits
   build [--root DIR] [--no-stage] [--tests]   compile the engine (with --tests the unit tests too, and run them) and stage it unless --no-stage, failing loudly instead of staging a stale binary
   crashes [--hours N]   the crash files fuactl's launches left in the last N hours (default 24), newest first, each with why it stopped and its first frames
   comments [--since REF]   the [rc4l] comments a change adds since REF (default HEAD, untracked files included) that run past one line or one sentence, as AGENTS.md has them; exit 1 on any
@@ -222,7 +223,7 @@ const USAGE = `fuactl <command>
   mapdata <MAP> (--preset ID | --file a.pk3,b.wad) [--sector N,..] [--line N,..] [--special N] [--tag N] [--thing TYPE,..] [--scripts REGEX]   a level's summary (UDMF, Doom or Hexen format), sectors, lines, things of the given types and ACS source lines, read from its files
   actors [--near x,y] [--radius R] [--toward YAW | --ahead] [--cone DEG] [--class REGEX]   actors near a point (default the player), nearest first, optionally only in a direction
   probe <scenario.mjs> [--map M] [--vantage V] [--side S] [--engine path/to/forkundera.exe] [<command> ...]   launch a template scenario's map at a vantage and run console commands there
-  scenarios [name ...] [--engine path/to/forkundera.exe] [--side S --cvar k=v,...] [--opengl | --d3d12 | --d3d11 | --no-opengl | --webgpu] [--matrix k=a,b] [--validate core|sync|gpu] [--port P] [--jobs N] [--quick] [--expect-fail FILE] [--no-uzdoom] [--visible]   run every template scenario (or the named ones, * matching any run of characters as in net*; exact names print each passing box with what it measured) in turn and summarise, each with its time; --jobs N (4 by default on hidden desktops with --port, its engines below normal priority) runs up to N scenarios side by side (netgames anywhere, the rest on hidden desktops unless a scenario is marked alone), each waiting twice as long for its level loads, every pass in one pool, the longest by the last run's times first and never one scenario twice at once, worker k on --port P + 20k (--port needed), then the rest one at a time, and one that failed beside others again alone, passing if it passes there; --expect-fail FILE names the failures a gate knows of, one "scenario FAIL ..." line each, the start of the scenario's own FAIL line, and a scenario failing only those is neither run again alone nor counted as failed, while an entry its scenario no longer fails is named for dropping; --quick runs each netgame on the first config each of its maps runs, leaving ping, loss and other modes to a full run; --engine picks the binary, as FUACTL_ENGINE does; --side/--cvar adds cvars to one side, to show a test fails under the old behaviour (scenarios without that side are skipped); a scenario judged against UZDoom (template-maps skill) takes UZDoom's pictures from a hidden UZDoom run, kept between runs until the scenario or the UZDoom build changes; --no-uzdoom, for a machine with none (Linux), skips that pass for such a scenario and judges its OpenGL pass against our Vulkan, skipping one judged by UZDoom's own run; each scenario then runs again with its sides on OpenGL, against UZDoom when it has a UZDoom side and against Vulkan at OPENGL_CEILING otherwise (--opengl runs that pass alone, --no-opengl or --side skips it); --webgpu runs each one's Vulkan side on WebGPU against Vulkan alone, every box at WEBGPU_CEILING; --matrix runs the suite once per value with the cvar on every side, a netgame's server and clients included (fua_gamethread=0,1); --validate runs every launch under the Khronos validation layer (sync adds its synchronization checks, gpu its checks inside shaders; the Vulkan SDK's layer must be installed) and fails a scenario whose launches reported anything; --port runs every engine on that port rather than each scenario's own; on Windows every engine runs on a hidden desktop, off the screen, unless --visible
+  scenarios [name ...] [--engine path/to/forkundera.exe] [--side S --cvar k=v,...] [--opengl | --d3d12 | --d3d11 | --no-opengl | --webgpu] [--matrix k=a,b] [--validate core|sync|gpu] [--port P] [--jobs N] [--quick] [--map A,B] [--config a,b] [--expect-fail FILE] [--no-uzdoom] [--visible]   run every template scenario (or the named ones, * matching any run of characters as in net*; exact names print each passing box with what it measured) in turn and summarise, each with its time; --jobs N (4 by default on hidden desktops with --port, its engines below normal priority) runs up to N scenarios side by side (netgames anywhere, the rest on hidden desktops unless a scenario is marked alone), each waiting twice as long for its level loads, every pass in one pool, the longest by the last run's times first and never one scenario twice at once, worker k on --port P + 20k (--port needed), then the rest one at a time, and one that failed beside others again alone, passing if it passes there; --expect-fail FILE names the failures a gate knows of, one "scenario FAIL ..." line each, the start of the scenario's own FAIL line, and a scenario failing only those is neither run again alone nor counted as failed, while an entry its scenario no longer fails is named for dropping; --quick runs each netgame on the first config each of its maps runs, leaving ping, loss and other modes to a full run; --map and --config keep only those maps and netgame configs of each scenario, skipping one that has none of them and refusing a name no scenario has; --engine picks the binary, as FUACTL_ENGINE does; --side/--cvar adds cvars to one side, to show a test fails under the old behaviour (scenarios without that side are skipped); a scenario judged against UZDoom (template-maps skill) takes UZDoom's pictures from a hidden UZDoom run, kept between runs until the scenario or the UZDoom build changes; --no-uzdoom, for a machine with none (Linux), skips that pass for such a scenario and judges its OpenGL pass against our Vulkan, skipping one judged by UZDoom's own run; each scenario then runs again with its sides on OpenGL, against UZDoom when it has a UZDoom side and against Vulkan at OPENGL_CEILING otherwise (--opengl runs that pass alone, --no-opengl or --side skips it); --webgpu runs each one's Vulkan side on WebGPU against Vulkan alone, every box at WEBGPU_CEILING; --matrix runs the suite once per value with the cvar on every side, a netgame's server and clients included (fua_gamethread=0,1); --validate runs every launch under the Khronos validation layer (sync adds its synchronization checks, gpu its checks inside shaders; the Vulkan SDK's layer must be installed) and fails a scenario whose launches reported anything; --port runs every engine on that port rather than each scenario's own; on Windows every engine runs on a hidden desktop, off the screen, unless --visible
   ready [--port P --token T] [--timeout S]   wait until an instance answers (defaults to the last play session)
   goto (--spot NAME | --at x,y,z --face yaw,pitch) [--port P]   stand the player there
   motion [--spot NAME | --at x,y,z --face yaw,pitch] [--box x0,y0,x1,y1] [--interval MS]   per-pixel change between two captures apart, sim running
@@ -331,9 +332,12 @@ async function main() {
       console.log(`      ${inst.stdioLog}`);
       console.log(`(rpc it with: fuactl rpc sim.tic --port ${inst.port} --token ${inst.token})`);
       // [Doruk-Aksoy] A fatal error said as soon as the engine logs it, rather than after its dialog stalls the main loop for 30s.
-      watchFatal(inst.stdioLog, (fatal) => console.error(`engine fatal error (pid ${inst.pid}; its dialog is open, close it with: fuactl quit --port ${inst.port}):\n${fatal}`));
+      const stopWatching = watchFatal(inst.stdioLog, (fatal) => console.error(`engine fatal error (pid ${inst.pid}; its dialog is open, close it with: fuactl quit --port ${inst.port}):\n${fatal}`));
       process.on("SIGINT", async () => { await stopInstance(inst); process.exit(0); });
-      await new Promise(() => {}); // stay up
+      // [MGOOOOOO] Up until the engine ends, then gone with its code, since a script waiting on launch otherwise waits forever.
+      const code = await exitCodeOnEnd(inst.proc, stopWatching);
+      console.log(`engine pid ${inst.pid} exited with code ${code}`);
+      process.exit(code);
       break;
     }
     // [rc4l] Advance the map rotation N times, confirming each intermission.
@@ -414,6 +418,13 @@ async function main() {
     }
     // [rc4l] `fuactl scenarios` -- the whole regression set as one command, where it was a shell loop over scenarios/*.mjs.
     case "scenarios": {
+      // [Doruk-Aksoy] A flag its usage line does not name is refused, where it was dropped and the run went ahead without it.
+      const unread = unknownFlags(USAGE, "scenarios", flags);
+      if (unread.length) { console.error(`fuactl scenarios does not take ${unread.map((k) => `--${k}`).join(", ")}\n${usageFor(USAGE, "scenarios")}`); process.exit(2); }
+      // [Doruk-Aksoy] --map A,B and --config a,b keep only those maps and netgame configs of each scenario, as a direct run's do.
+      if (flags.map === true || flags.config === true) { console.error("--map and --config take names, as --config level3-lan or --map MAP01,MAP02"); process.exit(2); }
+      const names = (v) => (v === undefined ? null : String(v).split(",").map((s) => s.trim()).filter(Boolean));
+      const pick = { maps: names(flags.map), configs: names(flags.config) };
       if (flags.engine) process.env.FUACTL_ENGINE = String(flags.engine);
       // [rc4l] Every engine of the suite runs on the hidden desktop (FUACTL_HIDDEN), off the user's screen, unless --visible.
       process.env.FUACTL_HIDDEN = flags.visible ? "0" : (process.env.FUACTL_HIDDEN || "1");
@@ -448,7 +459,7 @@ async function main() {
       const runs = sets.flatMap((set) => passes.map((api) => {
         // [Doruk-Aksoy] --no-uzdoom judges what UZDoom would judge against our Vulkan, for a machine with no UZDoom (Linux).
         const uzdoom = !flags["no-uzdoom"];
-        const base = api ? apiOptions(api, { uzdoom }) : uzdoom ? sideAdj : noUzdoomAdjust(sideAdj);
+        const base = pickAdjust(pick, api ? apiOptions(api, { uzdoom }) : uzdoom ? sideAdj : noUzdoomAdjust(sideAdj));
         // [Doruk-Aksoy] --quick runs each netgame on the first config each of its maps runs.
         const adjust = flags.quick ? quickAdjust(base) : base;
         const label = [set ? Object.entries(set).map(([k, v]) => `${k}=${v}`).join(" ") : "", api || ""].filter(Boolean).join(" ");
@@ -462,6 +473,12 @@ async function main() {
       const showPasses = rest.length > 0 && !rest.some((n) => String(n).includes("*"));
       const urls = files.map((f) => pathToFileURL(path.join(dir, f)).href);
       for (const url of urls) await import(url);
+      // [Doruk-Aksoy] A --map or --config name no scenario of the run has is refused, rather than every scenario skipped.
+      if (pick.maps || pick.configs) {
+        const missing = pickMissing(urls.map((u) => scenarioOptions(u)?.()).filter(Boolean), pick);
+        const said = [["map", missing.maps], ["config", missing.configs]].filter(([, n]) => n.length).map(([w, n]) => `no ${w} ${n.join(", ")}`);
+        if (said.length) { console.error(`${said.join("; ")} in ${rest.length ? rest.join(" ") : "any scenario"}`); process.exit(2); }
+      }
       // [Doruk-Aksoy] Every pass's scenarios in one pool, the longest by the last run's times first and a scenario never beside itself, since its captures share their names.
       const times = readScenarioTimes();
       const hidden = process.env.FUACTL_HIDDEN !== "0";
@@ -476,7 +493,8 @@ async function main() {
         // [Doruk-Aksoy] Beside others its level loads are waited on longer (runBeside), alone as usual.
         const besideOthers = jobs > 1 && !again && beside({ url });
         const guarded = async () => { try { return await run(); } catch (e) { return { lines: [`error: ${e.message}`], code: 1 }; } };
-        let { value: out, reports } = await withValidationReports(() => stoppingLeftInstances(besideOthers ? () => runBeside(guarded) : guarded));
+        const { value: { value: result, reports }, dirs } = await collectTempDirs(() => withValidationReports(() => stoppingLeftInstances(besideOthers ? () => runBeside(guarded) : guarded)));
+        let out = result;
         const validation = describeValidation(reports);
         if (validation.length) out = { ...out, lines: [...out.lines, ...validation], code: 1 };
         const secs = (Date.now() - t0) / 1000;
@@ -487,6 +505,8 @@ async function main() {
           verdict.matched.forEach((e) => expectMatched.add(e));
           out = { ...out, expected: verdict.kind === "expected" };
         }
+        // [Doruk-Aksoy] Its temp folders go once it passes or fails as expected (FUACTL_KEEP_TEMP=1 keeps them), and stay after a real failure.
+        removeTempDirs(dirs, out.code === 0 || !!out.expected);
         // [Doruk-Aksoy] Each scenario's time on its last line, which is what --jobs and --quick are judged by.
         const lines = out.skipped ? out.lines : [...out.lines.slice(0, -1), `${out.lines.at(-1)} (${secs.toFixed(1)}s${again ? ", again alone" : ""}${out.expected ? ", expected" : ""})`];
         for (const l of lines.filter((x) => showPasses || !x.startsWith("PASS"))) console.log(`${(r.label ? `${r.label} ` : "") + f.slice(0, -4).padEnd(18)} ${l}`);
@@ -554,15 +574,15 @@ async function main() {
     }
     // [rc4l] `fuactl steps <tag> --hold +crouch` -- a transition caught tic by tic, instead of a stepping script beside the tool.
     case "steps": {
-      const usage = "usage: fuactl steps <tag> --hold +ACTION [--count N] [--spot NAME | --at x,y,z --face yaw,pitch] [--port P]";
+      const usage = "usage: fuactl steps <tag> --hold +ACTION [--count N] [--release N] [--no-capture] [--spot NAME | --at x,y,z --face yaw,pitch] [--port P]";
       if (!flags.hold || !String(flags.hold).startsWith("+")) { console.error(usage); process.exit(2); }
       const c = await connectTarget(flags, usage);
       try {
         const at = shot.cameraFromFlags(flags, SPOTS);
         if (at) await shot.moveTo(c, at);
         const out = await shot.captureSteps(c, { tag: rest[0] || "steps", hold: String(flags.hold), count: Number(flags.count) || 8,
-          engineBin: slashed(engineOf(flags)) });
-        for (const s of out) console.log(`${s.name} viewz ${s.viewz} ${s.vk || "(no capture)"}`);
+          release: flags.release != null ? Number(flags.release) : null, capture: !flags["no-capture"], engineBin: slashed(engineOf(flags)) });
+        for (const s of out) console.log(`${s.name} z ${s.z} viewz ${s.viewz} ${s.vk || "(no capture)"}`);
       } finally { c.close(); }
       break;
     }
@@ -912,12 +932,12 @@ async function main() {
       break;
     }
     case "simtrace": {
-      if (!flags.port || !flags.out) { console.error("usage: fuactl simtrace --port P [--token T] --out FILE [--tics N]"); process.exit(2); }
+      if (!flags.port || !flags.out) { console.error("usage: fuactl simtrace --port P [--token T] --out FILE [--tics N] [--journal]"); process.exit(2); }
       const tics = num(flags.tics) ?? 350;
       const out = path.resolve(String(flags.out));
       const report = await withUi(flags, async (c) => {
         const done = c.waitEvent("trace", 60000 + tics * 200);
-        await c.rpc("sim.trace", { tics, path: out });
+        await c.rpc("sim.trace", { tics, path: out, journal: flags.journal === true });
         return done;
       });
       console.log(JSON.stringify(report));
@@ -1439,7 +1459,8 @@ async function main() {
       console.log(`  PORT=${inst.port} TOKEN=${inst.token}   (also in ${sessionFile})`);
       console.log(`\n  ctrl-C here to quit.`);
       process.on("SIGINT", async () => { await stopInstance(inst); process.exit(0); });
-      await new Promise(() => {});
+      // [MGOOOOOO] Gone once the engine is, as launch is.
+      process.exit(await exitCodeOnEnd(inst.proc));
       break;
     }
     // [rc4l] `fuactl shoot` -- fire from a given spot, then photograph the result in both backends.
@@ -1499,7 +1520,9 @@ async function main() {
       for (const c of session.clients) console.log(`${c.role} player ${c.player} on bridge ${c.port}${c.lag ? `, ping +${c.lag} ms` : ""}${c.loss ? `, ${c.loss}% loss` : ""}`);
       console.log("recorded in .netplay-session.json; Ctrl-C stops the set");
       process.on("SIGINT", async () => { await netplay.closeNetplay(set); process.exit(0); });
-      await new Promise(() => {});
+      // [MGOOOOOO] Gone once every engine of the set is, which `netplay --quit` brings about.
+      await Promise.all([set.server, ...set.clients].map((m) => exitCodeOnEnd(m.inst.proc)));
+      process.exit(0);
       break;
     }
     case "netdiff": {

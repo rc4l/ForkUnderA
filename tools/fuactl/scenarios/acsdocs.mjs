@@ -7,7 +7,6 @@
 //
 // usage:  node scenarios/acsdocs.mjs
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -16,6 +15,7 @@ import { runScenarioIfMain, compareEachLaunch, MUTE } from "../src/template.mjs"
 import * as cap from "../src/capture.mjs";
 import { allDocExamples, exampleFaults, bccPaths, compileBcs } from "../src/docexamples.mjs";
 import { accPaths, compileAcs } from "../src/accheader.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 export const DRIVER = fileURLToPath(new URL("../fixtures/acsdocs/fuadrv.bcs", import.meta.url));
@@ -33,7 +33,7 @@ export function buildDocMap() {
 }
 
 // [Doruk-Aksoy] The pk3: the map, the driver and every example compiled into acs/ by its language's compiler, all loaded by LOADACS.
-export function buildDocsPk3(examples, compile = compileBcs, dir = fs.mkdtempSync(path.join(os.tmpdir(), "fua-acsdocs-"))) {
+export function buildDocsPk3(examples, compile = compileBcs, dir = tempDir("fua-acsdocs-")) {
   const libs = [{ name: "fuadrv", data: compile(fs.readFileSync(DRIVER, "utf8"), "fuadrv", dir) },
     ...examples.map((e) => ({ name: e.library, data: compile(e.code, e.library, dir, e.lang) }))];
   return pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildDocMap())) },

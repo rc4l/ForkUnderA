@@ -86,6 +86,7 @@
 #include "features/decals/decals.h"   // [rc4l] MarkSpray
 #include "features/cheat-amount/computation/cheatamount_compute.h" // [Doruk-Aksoy] give/take amount width
 #include "features/gameloop/computation/autosaveaction_compute.h" // [Doruk-Aksoy] a pending map change outranks the level-entry autosave
+#include "features/reverse-gravity/reversegravity.h" // [MGOOOOOO] SightZ, a spray's eye
 
 // [Doruk-Aksoy] Demos recorded now must carry the long give/take amount d_net writes.
 static_assert (DEMOGAMEVERSION >= zx::cheatamount::kLongAmountDemoVersion, "demos would record long give/take amounts under a version read as words");
@@ -2371,7 +2372,7 @@ void Net_DoCommand (int type, BYTE **stream, int player)
 			s = ReadString (stream);
 
 			if (Trace (players[player].mo->x, players[player].mo->y,
-				players[player].mo->z + players[player].mo->height - (players[player].mo->height>>2),
+				zx::reversegravity::SightZ (players[player].mo),	// [MGOOOOOO] features/reverse-gravity: P_CheckSight's eye
 				players[player].mo->Sector,
 				vx, vy, vz, 172*FRACUNIT, 0, ML_BLOCKEVERYTHING, players[player].mo,
 				trace, TRACE_NoSky))

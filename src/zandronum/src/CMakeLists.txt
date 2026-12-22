@@ -1641,6 +1641,7 @@ add_executable( zdoom WIN32
 	features/sticky/sticky.cpp
 	features/effects/effects.cpp
 	features/plane-impact/planeimpact.cpp
+	features/reverse-gravity/reversegravity.cpp
 	features/attach-light/attachlight.cpp
 	features/change-model/changemodel.cpp
 	features/actor-flags/actorflags.cpp
@@ -1666,6 +1667,8 @@ add_executable( zdoom WIN32
 	features/decorate-methods/values.cpp
 	features/decorate-methods/queries.cpp
 	features/decorate-methods/inventory.cpp
+	features/decorate-methods/actorchanges.cpp
+	features/decorate-methods/spawns.cpp
 	features/acs-handles/acshandles.cpp
 	features/acs-fields/acsfields.cpp
 	features/acs-player-fields/playerfields.cpp
@@ -1694,6 +1697,7 @@ add_executable( zdoom WIN32
 	features/framephase/framephase.cpp
 	features/crash-summary/crashsummary.cpp
 	features/frame-limit/framelimit.cpp
+	features/time-scale/timescale.cpp
 	features/dynres/dynres.cpp
 	features/dynres/displayrefresh.cpp
 	features/mainloop/mainloop.cpp
@@ -2221,7 +2225,7 @@ if( FUA_DIAGNOSTICS )
 endif()
 
 if( FUA_MCP_BRIDGE )
-	target_sources( zdoom PRIVATE mcp_bridge.cpp mcp_rpc.cpp mcp_crash.cpp mcp_event.cpp mcp_renderinfo.cpp mcp_hud.cpp mcp_ticprof.cpp mcp_simtrace.cpp mcp_sample.cpp )
+	target_sources( zdoom PRIVATE mcp_bridge.cpp mcp_rpc.cpp mcp_crash.cpp mcp_event.cpp mcp_renderinfo.cpp mcp_hud.cpp mcp_ticprof.cpp mcp_simtrace.cpp mcp_acsprofile.cpp mcp_sample.cpp )
 	target_compile_definitions( zdoom PRIVATE FUA_MCP_BRIDGE )
 endif()
 

@@ -2,13 +2,13 @@
 //
 // usage:  node scenarios/autocompat.mjs [port] [--uzdoom]
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { UdmfMap, wad, doomMapLumps, mapLumps, pk3 } from "../src/udmf.mjs";
 import { THING } from "../src/doomnums.mjs";
 import { compareEachLaunch, runScenarioIfMain, isMain } from "../src/template.mjs";
 import { runUzdoom } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 const HALL = { heightfloor: 0, heightceiling: 128, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 const WALLS = () => ({ side: { texturemiddle: "STARTAN2" } });
@@ -193,7 +193,7 @@ export function readProbe(kind, log) {
 }
 
 // [rc4l] The same cases in UZDoom, judged by the probe's log line.
-export function runInUzdoom({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "autocompat-uz-")), run = runUzdoom } = {}) {
+export function runInUzdoom({ dir = tempDir("autocompat-uz-"), run = runUzdoom } = {}) {
   const faults = CASES.map((c) => {
     const file = path.join(dir, `${c.name}.pk3`);
     fs.writeFileSync(file, buildPk3(c, { probe: true }));

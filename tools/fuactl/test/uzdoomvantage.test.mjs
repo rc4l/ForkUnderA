@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { ComputeUzdoomCvarName, ComputeUzdoomCvars, ComputeUzdoomCommands, ComputeVantageCase, ComputeVantageZscript, ComputeVantageChain, ComputeVantageTics,
   ComputeUzdoomFrameKey, ComputeVantageShotName, ComputeVantageTicsEven, uzdoomVantageFrames, VANTAGE_EVENT, VANTAGE_MAPINFO, VANTAGE_CVARINFO, HOLD_TICS, SETTLE_TICS, PINNED_SETTLE_TICS, DEFAULT_BACKEND,
   OURS_BESIDE_UZDOOM, UZDOOM_BASE, ComputeUzdoomSettings, ComputeUzdoomCvarPlacement } from "../src/uzdoomvantage.mjs";
 import { encodePNG } from "../src/pngcore.mjs";
 import { readWad } from "../src/udmf.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 test("our settings go under UZDoom's names, r_lightmode as gl_maplightmode, and ours alone are dropped", () => {
   assert.equal(ComputeUzdoomCvarName("r_texture_filter"), "gl_texture_filter");
@@ -109,7 +109,7 @@ function fakeRun({ size = [4, 4], value = 90, entered = true, shots = null, logT
 }
 
 function setup() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fua-vantage-test-"));
+  const dir = tempDir("fua-vantage-test-");
   const exe = path.join(dir, "uzdoom.exe");
   fs.writeFileSync(exe, "exe");
   const filePath = path.join(dir, "s.wad");

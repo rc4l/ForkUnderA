@@ -573,6 +573,8 @@ void M_ActivateMenu(DMenu *menu)
 void M_SetMenu(FName menu, int param)
 {
 	if (zx::handoff::QueuedForHandoff ({ [](intptr_t a, intptr_t b) { M_SetMenu (FName (ENamedName (a)), int (b)); }, intptr_t (menu.GetIndex ()), param })) return;
+	// [Doruk-Aksoy] fua_PlayOnline, fua_Continue and fua_Disconnect are the tab bar's tabs, for a mod's own menus.
+	if (zx::GlobalHeader_RunMenuAction(menu.GetChars())) return;
 	// some menus need some special treatment
 	switch (menu)
 	{

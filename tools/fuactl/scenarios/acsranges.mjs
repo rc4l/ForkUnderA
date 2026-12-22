@@ -5,7 +5,6 @@
 // usage:  node scenarios/acsranges.mjs              ours: the tables through world.translation, then the picture
 //         node scenarios/acsranges.mjs --uzdoom     UZDoom (FUACTL_UZDOOM): the same pk3's picture, against the same formula
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { UdmfMap, wad, mapLumps, pk3, readWad, doomPicture } from "../src/udmf.mjs";
@@ -17,6 +16,7 @@ import { runUzdoom, newestPng } from "../src/uzdoom.mjs";
 import { decodePNG, px } from "../src/pngcore.mjs";
 import * as cap from "../src/capture.mjs";
 import * as ui from "../src/ui.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 export const STRINGS = ["ranges"];
 
@@ -178,7 +178,7 @@ export const SIDES = [{ name: "vk" }];
 export const UZDOOM_CHAIN = `wait 35;${CLEAN_VIEW.join(";")};puke 1;wait 35;screenshot;wait 35;quit`;
 
 if (process.argv.includes("--uzdoom") && process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "acsranges-uzdoom-"));
+  const dir = tempDir("acsranges-uzdoom-");
   const pk3File = path.join(dir, "acsranges.pk3");
   fs.writeFileSync(pk3File, buildRangesPk3());
   const log = runUzdoom({ pk3: pk3File, map: "MAP01", chain: UZDOOM_CHAIN, dir });

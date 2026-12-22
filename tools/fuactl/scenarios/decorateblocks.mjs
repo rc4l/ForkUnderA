@@ -3,7 +3,6 @@
 //
 // usage:  node scenarios/decorateblocks.mjs [--uzdoom [--uzdoom-backend gl|vulkan]]   (--uzdoom runs the checks ours shares with UZDoom in a UZDoom build instead, on OpenGL by default)
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { acsScripts, callFunc, ACSF, PCD, SCRIPT, SCRIPTF } from "../src/acs.mjs";
@@ -15,6 +14,7 @@ import { THING, SPECIAL } from "../src/doomnums.mjs";
 import { launchInstance, stopInstance, exited, fatalFromLog } from "../src/launch.mjs";
 import { actorDef } from "../src/decoratechecks.mjs";
 import { count } from "./decorateweapons.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 export const ROOM_SIZE = 2048, SPACING = 192, FIRST_NUM = 31500;
@@ -328,7 +328,7 @@ export function refusalFault(r, log, stopped) {
 export async function refusalFaults(engine, port, { timeoutMs = 60000 } = {}) {
   const faults = [];
   for (const r of REFUSALS) {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "decorateblocks-refusal-"));
+    const dir = tempDir("decorateblocks-refusal-");
     const file = path.join(dir, `${r.id}.pk3`);
     fs.writeFileSync(file, refusalPk3(r));
     // [Doruk-Aksoy] -stdout puts the script errors, printed before the bridge's console log begins, in the stdio log fuactl keeps.
@@ -416,7 +416,7 @@ export function uzdoomChain() {
 }
 
 // [Doruk-Aksoy] The shared checks and the steps in UZDoom, judged by its log since no world rpc reaches it.
-export function runInUzdoom({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "decorateblocks-uz-")), run = runUzdoom, backend = "gl" } = {}) {
+export function runInUzdoom({ dir = tempDir("decorateblocks-uz-"), run = runUzdoom, backend = "gl" } = {}) {
   const file = path.join(dir, "decorateblocks-uz.pk3");
   fs.writeFileSync(file, buildDecorateBlocksPk3({ withFua: false }));
   const faults = judgeUzdoomLog(run({ pk3: file, map: "MAP01", chain: uzdoomChain(), dir: path.join(dir, "run"), backend, timeoutMs: 90000 }));

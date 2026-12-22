@@ -405,6 +405,18 @@ OptionValue "FuaCachingModes"
 	2, "Full (spawn closure)"
 }
 
+// [Doruk-Aksoy] cl_fua_caching_budget in MB: Auto takes a quarter of the graphics card's memory (at least 512 MB), Everything has no limit.
+OptionValue "FuaCachingBudgets"
+{
+	0, "Auto"
+	256, "256 MB"
+	512, "512 MB"
+	1024, "1 GB"
+	2048, "2 GB"
+	4096, "4 GB"
+	-1, "Everything"
+}
+
 OptionMenu "FUAOptions"
 {
 	Title "FUA OPTIONS"
@@ -432,6 +444,8 @@ OptionMenu "FUAOptions"
 		Option	"Check for updates",	"cl_fua_update_notify",		"OnOff",			"cl_fua_update_choosable"
 	}
 	Option	"Asset caching",			"cl_fua_caching",			"FuaCachingModes"
+	// [MGOOOOOO] features/reverse-gravity: a player walking on ceilings sees upside down, its turning, looking and strafing turned to match.
+	Option	"Upside-down view on ceilings",	"cl_fua_reversegravityview",	"OnOff"
 }
 
 // [rc4l] Filled by features/wad-folders (RefreshMenu) each time it opens: an Add button and the folders, each removable.
@@ -1001,6 +1015,8 @@ OptionMenu "VideoOptions"
 	Slider "Contrast",					"vid_contrast",	   				0.1, 3.0, 0.1
 
 	Option "Vertical Sync",				"vid_vsync", "OnOff"
+	// [Doruk-Aksoy] How much of a level's art Asset caching makes while the level loads; the rest loads the first time it is drawn (features/fua-caching).
+	Option "Texture precache budget",	"cl_fua_caching_budget", "FuaCachingBudgets"
 	Option "Blood uses max health",		"blood_fade_usemaxhealth", "OnOff" // [AK]
 	// [TP]
 	Slider "Blood brightness",			"blood_fade_scalar",			0.0, 1.0, 0.05

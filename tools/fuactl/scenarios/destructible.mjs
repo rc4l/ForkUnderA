@@ -4,7 +4,6 @@
 // usage:  node scenarios/destructible.mjs
 //         node scenarios/destructible.mjs --uzdoom     UZDoom (FUACTL_UZDOOM): the same map's numbers, the reference
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
@@ -12,6 +11,7 @@ import { acsScripts, callFunc, ACSF, PCD, SCRIPT } from "../src/acs.mjs";
 import { runScenarioIfMain, compareEachLaunch } from "../src/template.mjs";
 import { runUzdoom } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 const GET_SECTOR_HEALTH = 212, GET_LINE_HEALTH = 213;
 const PCD_SPAWN = 149, PCD_SPAWNPROJECTILE = 280;
@@ -187,7 +187,7 @@ export const SIDES = [{ name: "vk" }];
 export const UZDOOM_CHAIN = "wait 35;puke 1;wait 140;quit";
 
 if (process.argv.includes("--uzdoom") && process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "destructible-uzdoom-"));
+  const dir = tempDir("destructible-uzdoom-");
   const file = path.join(dir, "destructible.wad");
   fs.writeFileSync(file, buildDestructibleWad());
   const log = runUzdoom({ pk3: file, map: "MAP01", chain: UZDOOM_CHAIN, dir, backend: "gl" });

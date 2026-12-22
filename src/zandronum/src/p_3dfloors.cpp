@@ -373,6 +373,11 @@ void P_ActorOnSpecial3DFloor(AActor* victim)
 //==========================================================================
 bool P_CheckFor3DFloorHit(AActor * mo)
 {
+	return P_CheckFor3DFloorHit(mo, mo->floorz, true);
+}
+
+bool P_CheckFor3DFloorHit(AActor * mo, fixed_t z, bool trigger)
+{
 	sector_t * sector = mo->Sector;
 
 	//if ((mo->player && (mo->player->cheats & CF_PREDICTING))) return false;
@@ -385,9 +390,9 @@ bool P_CheckFor3DFloorHit(AActor * mo)
 
 		if(rover->flags & FF_SOLID && rover->model->SecActTarget)
 		{
-			if(mo->floorz == rover->top.plane->ZatPoint(mo->x, mo->y)) 
+			if(z == rover->top.plane->ZatPoint(mo->x, mo->y)) 
 			{
-				rover->model->SecActTarget->TriggerAction (mo, SECSPAC_HitFloor);
+				if (trigger) rover->model->SecActTarget->TriggerAction (mo, SECSPAC_HitFloor);
 				return true;
 			}
 		}
@@ -403,6 +408,11 @@ bool P_CheckFor3DFloorHit(AActor * mo)
 //==========================================================================
 bool P_CheckFor3DCeilingHit(AActor * mo)
 {
+	return P_CheckFor3DCeilingHit(mo, mo->ceilingz, true);
+}
+
+bool P_CheckFor3DCeilingHit(AActor * mo, fixed_t z, bool trigger)
+{
 	sector_t * sector = mo->Sector;
 
 	//if ((mo->player && (mo->player->cheats & CF_PREDICTING))) return false;
@@ -415,9 +425,9 @@ bool P_CheckFor3DCeilingHit(AActor * mo)
 
 		if(rover->flags & FF_SOLID && rover->model->SecActTarget)
 		{
-			if(mo->ceilingz == rover->bottom.plane->ZatPoint(mo->x, mo->y)) 
+			if(z == rover->bottom.plane->ZatPoint(mo->x, mo->y)) 
 			{
-				rover->model->SecActTarget->TriggerAction (mo, SECSPAC_HitCeiling);
+				if (trigger) rover->model->SecActTarget->TriggerAction (mo, SECSPAC_HitCeiling);
 				return true;
 			}
 		}

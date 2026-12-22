@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { EventEmitter } from "node:events";
 import { parityHarnesses, harnessArgs, harnessOutcome, killTree, runHarness, summaryLine, PARITY_DIR, HARNESS_LIMIT_MS } from "../src/parity.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 const listing = () => ["shots.mjs", "lightparity.mjs", "README.md", "flipparity.mjs", "objparity.mjs"];
 
@@ -64,7 +64,7 @@ function fakeStart({ said = "", code = 0, hang = false } = {}) {
 
 test("a harness runs under node --trace-exit from the fuactl folder, its output kept and written to its log", async () => {
   const { start, calls } = fakeStart({ said: "PASS vulkan", code: 0 });
-  const log = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "parity-test-")), "x.log");
+  const log = path.join(tempDir("parity-test-"), "x.log");
   const r = await runHarness("flipparity", ["--port", "7942"], { dir: "/h/uzdoom", log, start, platform: "win32" });
   assert.deepEqual(r, { code: 0, timedOut: false, output: "PASS vulkan" });
   assert.equal(fs.readFileSync(log, "utf8"), "PASS vulkan");

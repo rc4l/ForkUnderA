@@ -54,6 +54,7 @@
 #include "features/sprite-offsets/computation/sprofs_compute.h"   // [Doruk-Aksoy] SPROFS offsets under r_spriteadjust
 #include "gi.h"
 #include "v_palette.h"   // [Doruk-Aksoy] GPalette, the loaded palette a translation is built on
+#include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] ZX_ZONE
 
 EXTERN_CVAR(Bool, r_texture_usehires)
 EXTERN_CVAR(Int, r_spriteadjust)
@@ -360,6 +361,8 @@ void FMaterial::Relayout()
 		ComputeSpriteOffset(tex->LeftOffset, tex->SpriteLeftOffset, tex->bSpriteOffsets, r_spriteadjust),
 		ComputeSpriteOffset(tex->TopOffset, tex->SpriteTopOffset, tex->bSpriteOffsets, r_spriteadjust) };
 	mLayout = zx::materials::ComputeMaterialLayout(src, mExpanded, mTrimmed, mTrim);
+	// [Doruk-Aksoy] A cropped sprite is placed as its framed one is, only its texture coordinates spanning all of its cut texture.
+	if (mCropped) mLayout = zx::materials::ComputeCroppedLayout(mLayout);
 }
 
 void FMaterial::RelayoutAll()
@@ -400,6 +403,7 @@ void FTexture::UncacheGL()
 	{
 		if (gl_info.Material[0]) gl_info.Material[0]->Clean(true);
 		if (gl_info.Material[1]) gl_info.Material[1]->Clean(true);
+		if (gl_info.Material[2]) gl_info.Material[2]->Clean(true);
 		gl_info.precacheTime = 0;
 	}
 }
@@ -413,19 +417,31 @@ void FTexture::UncacheGL()
 
 bool FMaterial::TrimBorders(int *rect)
 {
-	int w;
-	int h;
-
-	unsigned char *buffer = CreateTexBuffer(0, w, h, false, false);
-
-	if (buffer == NULL)
+	// [Doruk-Aksoy] Found ahead on the pool (TrimSpritesAhead) or for another material of this picture, else here.
+	if (!mBaseLayer->TrimMeasured())
 	{
-		return false;
+		ZX_ZONE("load/material_trim");   // [Doruk-Aksoy] a sprite's picture made to find its opaque bounds
+		mBaseLayer->MeasureTrim();
 	}
+	return mBaseLayer->TrimOf(tex->GetWidth(), tex->GetHeight(), rect);
+}
+
+void FTexturePixels::MeasureTrim()
+{
+	int w = 0, h = 0;
+	unsigned char *buffer = CreateTexBuffer(0, w, h, NULL, false);
+	mTrimFound = buffer != NULL && zx::materials::ComputeTrimBorders(buffer, w, h, mTrimRect);
+	mTrimW = buffer != NULL ? w : 0;
+	mTrimH = buffer != NULL ? h : 0;
+	delete[] buffer;
+}
+
+bool FTexturePixels::TrimOf(int width, int height, int rect[4]) const
+{
 	// [rc4l] External hires replacements cannot be trimmed.
-	const bool trimmed = w == tex->GetWidth() && h == tex->GetHeight() && zx::materials::ComputeTrimBorders(buffer, w, h, rect);
-	delete [] buffer;
-	return trimmed;
+	if (!mTrimFound || mTrimW != width || mTrimH != height) return false;
+	for (int i = 0; i < 4; i++) rect[i] = mTrimRect[i];
+	return true;
 }
 
 // [rc4l] The pixels of an extra layer, an animated one through its animation.
@@ -505,25 +521,111 @@ FMaterial *FMaterial::Existing(FTexture *tex, bool expand)
 	return tex->gl_info.Material[expand && !tex->gl_info.bNoExpand];
 }
 
+FMaterial::FMaterial(const FMaterial *framed, const int crop[4], bool ownCrop)
+{
+	tex = framed->tex;
+	mBaseLayer = framed->mBaseLayer;
+	mShaderIndex = framed->mShaderIndex;
+	mTextureLayers = framed->mTextureLayers;
+	mExpanded = true;
+	mTrimmed = framed->mTrimmed;
+	mCropped = true;
+	mCropOwn = ownCrop;
+	for (int i = 0; i < 4; i++)
+	{
+		mTrim[i] = framed->mTrim[i];
+		mCrop[i] = crop[i];
+	}
+	Relayout();
+	mMaterials.Push(this);
+	tex->gl_info.Material[2] = this;
+}
+
+bool FMaterial::CropsTo(int crop[4])
+{
+	FTexture *bright = tex->gl_info.Brightmap;
+	const zx::materials::SpriteCropLayers layers = zx::materials::ComputeSpriteCropLayers(mShaderIndex, (int)mTextureLayers.Size(), bright != NULL,
+		mTextureLayers.Size() == 1 && mTextureLayers[0].texture == bright);
+	if (mCropRefused || !mExpanded || mCropped || !mTrimmed || layers == zx::materials::kCropRefused || tex->bHasCanvas || tex->bWarped ||
+		(r_texture_usehires && mBaseLayer->FindHires(tex)) || !zx::materials::ComputeSpriteCrop(mTrim, mLayout.width, mLayout.height, crop) ||
+		(layers == zx::materials::kCropWithBrightmap && BrightmapCutTo(crop) == NULL))
+	{
+		mCropRefused = true;
+		return false;
+	}
+	return true;
+}
+
+FMaterial *FMaterial::ExistingSprite(FTexture *tex, bool cropAllowed)
+{
+	if (cropAllowed && tex->gl_info.Material[2] != NULL && tex->gl_info.Material[2]->mCropOwn) return tex->gl_info.Material[2];
+	return Existing(tex, true);
+}
+
+FMaterial *FMaterial::ValidateSprite(FTexture *tex, bool cropAllowed)
+{
+	FMaterial *framed = ValidateTexture(tex, true);
+	if (!cropAllowed || framed == NULL) return framed;
+	// [Doruk-Aksoy] A brightmap's cut to another sprite's crop is not its own sprite crop.
+	if (tex->gl_info.Material[2] != NULL) return tex->gl_info.Material[2]->mCropOwn ? tex->gl_info.Material[2] : framed;
+	int crop[4];
+	if (!framed->CropsTo(crop)) return framed;
+	// [Doruk-Aksoy] Its brightmap cut alike first, so the sprite never draws cropped over a framed brightmap.
+	FMaterial *bright = tex->gl_info.Brightmap != NULL ? framed->BrightmapCutTo(crop) : NULL;
+	if (bright != NULL && tex->gl_info.Brightmap->gl_info.Material[2] == NULL) new FMaterial(bright, crop, false);
+	return new FMaterial(framed, crop);
+}
+
+FMaterial *FMaterial::BrightmapCutTo(const int crop[4])
+{
+	FTexture *bright = tex->gl_info.Brightmap;
+	FMaterial *framed = ValidateTexture(bright, true);
+	if (framed == NULL || !framed->mExpanded || framed->mShaderIndex != 0 || framed->mTextureLayers.Size() != 0 || bright->bHasCanvas || bright->bWarped ||
+		framed->mLayout.width != mLayout.width || framed->mLayout.height != mLayout.height || (r_texture_usehires && framed->mBaseLayer->FindHires(bright)))
+		return NULL;
+	const FMaterial *cut = bright->gl_info.Material[2];
+	return cut == NULL || (!cut->mCropOwn && zx::materials::ComputeSameCrop(cut->mCrop, crop)) ? framed : NULL;
+}
+
+FMaterial *FMaterial::BrightmapOf(const FMaterial *base)
+{
+	FTexture *bright = base->tex->gl_info.Brightmap;
+	if (bright == NULL) return NULL;
+	FMaterial *framed = ValidateTexture(bright, base->mExpanded);
+	FMaterial *cut = bright->gl_info.Material[2];
+	return base->mCropped && cut != NULL && zx::materials::ComputeSameCrop(cut->mCrop, base->mCrop) ? cut : framed;
+}
+
 FMaterial * FMaterial::ValidateTexture(FTexture * tex, bool expand)
 {
 	if (tex == NULL || tex->UseType == FTexture::TEX_Null) return NULL;
 	FMaterial *mat = Existing(tex, expand);
 	if (mat != NULL) return mat;
 	// [rc4l] A texture the one-texel frame cannot apply to gives it up for good, as the first ask for it finds.
-	if (expand && !tex->gl_info.bNoExpand)
+	if (expand && !tex->gl_info.bNoExpand && !ExpandsAsSprite(tex))
 	{
-		FTexture *bright = tex->gl_info.Brightmap;
-		const bool sizeDiffers = bright != NULL && (tex->GetWidth() != bright->GetWidth() || tex->GetHeight() != bright->GetHeight());
-		const zx::materials::MaterialDraw draw = zx::materials::ComputeMaterialDraw(tex->bWarped, !!tex->bHasCanvas, tex->gl_info.shaderindex, kFirstUserShader);
-		if (!zx::materials::ComputeMaterialExpands(draw, sizeDiffers))
-		{
-			tex->gl_info.bNoExpand = true;
-			mat = Existing(tex, expand);
-			if (mat != NULL) return mat;
-		}
+		mat = Existing(tex, expand);
+		if (mat != NULL) return mat;
 	}
 	return new FMaterial(tex, expand && !tex->gl_info.bNoExpand);
+}
+
+bool FMaterial::ExpandsAsSprite(FTexture *tex)
+{
+	if (tex->gl_info.bNoExpand) return false;
+	FTexture *bright = tex->gl_info.Brightmap;
+	const bool sizeDiffers = bright != NULL && (tex->GetWidth() != bright->GetWidth() || tex->GetHeight() != bright->GetHeight());
+	const zx::materials::MaterialDraw draw = zx::materials::ComputeMaterialDraw(tex->bWarped, !!tex->bHasCanvas, tex->gl_info.shaderindex, kFirstUserShader);
+	if (zx::materials::ComputeMaterialExpands(draw, sizeDiffers)) return true;
+	tex->gl_info.bNoExpand = true;
+	return false;
+}
+
+FTexturePixels *FMaterial::SpriteTrimLayer(FTexture *tex)
+{
+	if (tex == NULL || tex->UseType == FTexture::TEX_Null || Existing(tex, true) != NULL || !ExpandsAsSprite(tex)) return NULL;
+	FTexturePixels *base = ValidateSysTexture(PixelSource(tex, true), true);
+	return base != NULL && !base->TrimMeasured() ? base : NULL;
 }
 
 unsigned char *FMaterial::TextureBuffer(FTexture *tex, int &w, int &h)
