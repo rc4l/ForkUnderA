@@ -2,14 +2,13 @@
 // three slices, a tab picture replaces its label and grows the bar to fit, and the menu below clears it.
 //
 // usage:  node scenarios/headerpictures.mjs [port]
-import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareEachLaunch } from "../src/template.mjs";
 import { readMenu } from "../src/ui.mjs";
 import { encodePNG } from "../src/pngcore.mjs";
 import { pixelOf, rowsMatching, MENU_ROWS } from "./headerstyle.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 import * as cap from "../src/capture.mjs";
 
 const solid = (w, h, rgb) => { const px = Buffer.alloc(w * h * 3); for (let i = 0; i < w * h; i++) px.set(rgb, i * 3); return px; };
@@ -80,11 +79,10 @@ export async function judgeHeaderPictures(c, inst, label) {
   await cap.exec(c, "openmenu OptionsMenu", { quietMs: 400 });
   const { texts } = await readMenu(c);
 
-  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "headerpictures-"));
+  const outDir = tempDir("headerpictures-");
   const shot = await captureVulkan(c, path.join(outDir, "menu.png"));
   if (!shot) return { line: `FAIL ${label}: no frame captured`, failed: 1 };
   const img = decodePNG(shot);
-  fs.rmSync(outDir, { recursive: true, force: true });
   await cap.exec(c, "closemenu");
 
   const barRows = rowsMatching(img, isBar);

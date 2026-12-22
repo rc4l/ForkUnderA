@@ -2,13 +2,12 @@
 // a zoomed bar in BigFont is taller than the shipped one and the menu below clears it, and a later malformed lump is reported and changes nothing.
 //
 // usage:  node scenarios/headerstyle.mjs [port]
-import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareEachLaunch } from "../src/template.mjs";
 import { readMenu } from "../src/ui.mjs";
 import { readEngineLog } from "../src/netplay.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 import * as cap from "../src/capture.mjs";
 
 export const STYLE = [
@@ -81,11 +80,10 @@ export async function judgeHeaderStyle(c, inst, label) {
   await cap.exec(c, "openmenu OptionsMenu", { quietMs: 400 });
   const { texts } = await readMenu(c);
 
-  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "headerstyle-"));
+  const outDir = tempDir("headerstyle-");
   const shot = await captureVulkan(c, path.join(outDir, "menu.png"));
   if (!shot) return { line: `FAIL ${label}: no frame captured`, failed: 1 };
   const img = decodePNG(shot);
-  fs.rmSync(outDir, { recursive: true, force: true });
 
   await cap.exec(c, "closemenu");
   return judgeHeaderStyleFrom(label, { texts, barRows: rowsMatching(img, isRed), height: img.h, log: readEngineLog(inst) });
