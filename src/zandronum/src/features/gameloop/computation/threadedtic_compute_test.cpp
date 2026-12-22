@@ -36,14 +36,42 @@ TEST(ThreadedTic, AnythingThatReadsTheLiveGameOrHoldsTicsBackRunsInline)
 // [rc4l] Started in clock tic 11 and finished at once, it waits for clock tic 12: taken back inside 11, its result showed with the blend already at the slot's end and the view lurched a tic, then stepped back (queue #51).
 TEST(ThreadedTic, ATicIsTakenBackOnTheBoundaryAfterTheOneItStartedIn)
 {
-	EXPECT_FALSE(ComputeTakeBackDue(true, 11, 11));
-	EXPECT_TRUE(ComputeTakeBackDue(true, 12, 11));
-	EXPECT_TRUE(ComputeTakeBackDue(true, 14, 11));
+	EXPECT_FALSE(ComputeTakeBackDue(true, 11, 11, 0));
+	EXPECT_TRUE(ComputeTakeBackDue(true, 12, 11, 0));
+	EXPECT_TRUE(ComputeTakeBackDue(true, 14, 11, 0));
 }
 
 TEST(ThreadedTic, AnUnfinishedTicIsNeverTakenBack)
 {
-	EXPECT_FALSE(ComputeTakeBackDue(false, 20, 11));
+	EXPECT_FALSE(ComputeTakeBackDue(false, 20, 11, 0));
+	EXPECT_FALSE(ComputeTakeBackDue(false, 11, 11, 2));
+}
+
+// [Doruk-Aksoy] A client whose 9 ms tics missed the inline budget kept a tic owed for good after one hitch, a tic of input latency, since each slot took back one tic.
+TEST(ThreadedTic, ATicStartedWithTicsOwedIsTakenBackAsSoonAsItFinishes)
+{
+	EXPECT_TRUE(ComputeTakeBackDue(true, 11, 11, 1));
+	EXPECT_TRUE(ComputeTakeBackDue(true, 12, 11, 1));
+}
+
+TEST(ThreadedTic, TheTicsNeitherRunInlineNorStartedAreOwed)
+{
+	using zx::gameloop::ComputeOwedAfterStart;
+	EXPECT_EQ(0, ComputeOwedAfterStart(1, 0));
+	EXPECT_EQ(1, ComputeOwedAfterStart(2, 0));
+	EXPECT_EQ(0, ComputeOwedAfterStart(2, 1));
+	EXPECT_EQ(2, ComputeOwedAfterStart(4, 1));
+	EXPECT_EQ(0, ComputeOwedAfterStart(0, 0)) << "a frame with no tic due owes none";
+}
+
+// [Doruk-Aksoy] Taken back inside the slot, Net_TicsDue counts no time passed and could start nothing, and the copy then stepped back at the boundary (queue #51).
+TEST(ThreadedTic, AnEarlyTakeBackRunsTheTicsOwedWhereTheNetLayerCountsFewer)
+{
+	using zx::gameloop::ComputeDueWithOwed;
+	EXPECT_EQ(1, ComputeDueWithOwed(0, 1));
+	EXPECT_EQ(2, ComputeDueWithOwed(2, 1));
+	EXPECT_EQ(1, ComputeDueWithOwed(1, 0));
+	EXPECT_EQ(0, ComputeDueWithOwed(0, 0));
 }
 
 // [rc4l] A frame holds only once its tic is due back and still running.

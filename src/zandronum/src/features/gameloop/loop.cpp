@@ -76,6 +76,7 @@ namespace {
 G_TickerPart g_part;    // [rc4l] the tic in flight between its two halves
 int g_startedAt = 0;  // [rc4l] the clock tic it started in, which the take-back and the frame's blend are both counted on
 int64_t g_startedNs = 0;   // [rc4l] when it started, for handoff/show_delay
+int g_owed = 0;   // [Doruk-Aksoy] the tics due at its start that neither ran inline nor started, owed to its take-back
 int g_threadedTics = 0, g_heldFrames = 0;   // [rc4l] for fua_gamethread_report
 std::atomic<int64_t> g_lastPlaysimNs(0);   // [rc4l] the last tic's playsim, whichever thread ran it, for the inline catch-up's budget
 
@@ -239,7 +240,7 @@ bool GameThreadFrame()
 		ServeAsks ();
 		const bool finished = GameThreadDone ();
 		const int now = I_GetTime (false);
-		if (!ComputeTakeBackDue (finished, now, g_startedAt))
+		if (!ComputeTakeBackDue (finished, now, g_startedAt, g_owed))
 		{
 			// [rc4l] A frame beside the tic, from the copy and the HUD the handoff recorded, positions held when the tic runs past its boundary.
 			if (ComputeHeldFrame (finished, now, g_startedAt)) { ZX_COUNT ("handoff/held_frames", "frames", 1); g_heldFrames++; }
@@ -250,11 +251,13 @@ bool GameThreadFrame()
 		FinishTic (false);
 		D_RunHandoffWork ();
 	}
+	const int owed = g_owed;
+	g_owed = 0;
 	if (!ThreadedNow ()) return false;
 
 	// [rc4l] The handoff: input and the clock, the catch-up tics that fit kInlineCatchUpMs inline, then the frame's view of the game and the next tic started; the rest wait for the game thread, a handoff each, with frames drawn beside them.
 	// [Doruk-Aksoy] Fua_debug_holdtics runs no tic while frames go on, the last tic's motion kept, unlike a pause.
-	const int due = HoldTics (Net_TicsDue ());
+	const int due = HoldTics (ComputeDueWithOwed (Net_TicsDue (), owed));
 	ZX_COUNT ("handoff/backlog_tics", "tics", due);
 	const int inlineTics = ComputeInlineCatchUp (due - 1, g_lastPlaysimNs.load (std::memory_order_relaxed) / 1e6, kInlineCatchUpMs);
 	ZX_COUNT ("handoff/inline_catchup", "tics", inlineTics);
@@ -270,6 +273,8 @@ bool GameThreadFrame()
 		{
 			g_startedAt = I_GetTime (false);
 			g_startedNs = zx::telemetry::NowNs ();
+			g_owed = ComputeOwedAfterStart (due, inlineTics);
+			ZX_COUNT ("handoff/owed_tics", "tics", g_owed);
 			ZX_COUNT ("handoff/threaded_tics", "tics", 1);
 			g_threadedTics++;
 			SetGameRunning (true);

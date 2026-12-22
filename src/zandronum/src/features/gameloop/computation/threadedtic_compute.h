@@ -31,9 +31,23 @@ inline bool ComputeThreadedTic(const ThreadedTicIn &in)
 }
 
 // [rc4l] Whether a tic started in clock tic `startedAt` is taken back now, at clock tic `now`: it has finished and a later clock tic has come, so its result starts showing on a tic boundary, where the frame's blend is anchored, never part way through the slot it started in.
-inline bool ComputeTakeBackDue(bool finished, int now, int startedAt)
+// [Doruk-Aksoy] Tics still owed from its start take it back as soon as it finishes, since one take-back a slot never drains a backlog the inline budget left.
+inline bool ComputeTakeBackDue(bool finished, int now, int startedAt, int owed)
 {
-	return finished && now > startedAt;
+	return finished && (now > startedAt || owed > 0);
+}
+
+// [Doruk-Aksoy] The tics a frame found due that neither ran inline nor started on the game thread, owed to the next take-back.
+inline int ComputeOwedAfterStart(int due, int inlineTics)
+{
+	const int owed = due - 1 - inlineTics;
+	return owed > 0 ? owed : 0;
+}
+
+// [Doruk-Aksoy] The tics due at a take-back: the net layer's count, or the tics owed from the last start when more, since Net_TicsDue counts only the time passed and one tic of its backlog.
+inline int ComputeDueWithOwed(int netDue, int owed)
+{
+	return owed > netDue ? owed : netDue;
 }
 
 // [rc4l] Whether a frame drawn at clock tic `now` holds positions, its tic due back and not finished.
