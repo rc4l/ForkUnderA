@@ -317,6 +317,8 @@ private:
 		}
 		if (Same(key, "font"))
 			return Text(m_Style.font, "font name");
+		if (Same(key, "visible"))
+			return Bool(m_Style.visible);
 		if (Same(key, "bar"))
 			return BarBlock();
 		if (Same(key, "pill"))
@@ -475,6 +477,7 @@ private:
 HeaderStyle ComputeDefaultHeaderStyle()
 {
 	HeaderStyle s;
+	s.visible = true;
 	s.zoomPercent = 0;
 
 	s.barTop = Rgba(26, 27, 38, 226);
@@ -527,6 +530,11 @@ HeaderMetrics ComputeStyledHeaderMetrics(const HeaderStyle &style, int contentHe
 		m.tabH = need;
 	}
 	return m;
+}
+
+int ComputeStyledMenuClearance(const HeaderStyle &style, const HeaderMetrics &m)
+{
+	return style.visible ? MenuClearanceY(m) : 0;
 }
 
 void ComputeHeaderPillColors(const HeaderStyle &style, bool lit, bool raised, ReachTint tint,
