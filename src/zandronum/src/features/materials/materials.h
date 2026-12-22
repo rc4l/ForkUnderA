@@ -172,8 +172,8 @@ bool MaterialPixelOrigin(MaterialRef m, const void *&base, bool &smooths, bool &
 
 // [Doruk-Aksoy] The size of m's texture before any hires or upscaled picture: its crop for a cropped sprite, else the material's.
 void MaterialTextureSize(MaterialRef m, int &width, int &height);
-// [Doruk-Aksoy] How many cropped sprite materials are made, with the bytes their framed canvases would take and their crops take, untranslated and without mips.
-int CroppedSpriteBytes(size_t &framedBytes, size_t &croppedBytes);
+// [Doruk-Aksoy] How many cropped sprite materials are made, brightmaps cut to their sprites' crops among them, with the bytes their framed canvases would take and their crops take, untranslated and without mips.
+int CroppedSpriteBytes(size_t &framedBytes, size_t &croppedBytes, int &brightmaps);
 
 // [Doruk-Aksoy] m's texture's masked flag, which MaterialPixels updates, for a material that takes another's texture instead of copying pixels.
 bool MaterialTextureMasked(MaterialRef m);

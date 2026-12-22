@@ -230,3 +230,28 @@ TEST(SpriteCrop, CroppedTexelsAreThePicturesOwn)
 			for (int c = 0; c < 4; c++)
 				EXPECT_EQ(src[((1 + y) * 4 + 1 + x) * 4 + c], dst[(y * 2 + x) * 4 + c]);
 }
+
+// [Doruk-Aksoy] A brightmapped sprite crops only with its brightmap as its one layer, which is then cut alike.
+TEST(SpriteCrop, OnlyAPlainSpriteOrOneWithJustItsBrightmapCrops)
+{
+	EXPECT_EQ(kCropPlain, ComputeSpriteCropLayers(0, 0, false, false));
+	EXPECT_EQ(kCropWithBrightmap, ComputeSpriteCropLayers(3, 1, true, true));
+	EXPECT_EQ(kCropRefused, ComputeSpriteCropLayers(3, 1, true, false));
+	EXPECT_EQ(kCropRefused, ComputeSpriteCropLayers(3, 2, true, true));
+	EXPECT_EQ(kCropRefused, ComputeSpriteCropLayers(5, 1, true, true));
+	EXPECT_EQ(kCropRefused, ComputeSpriteCropLayers(0, 0, true, false));
+	EXPECT_EQ(kCropRefused, ComputeSpriteCropLayers(0, 1, false, false));
+}
+
+TEST(SpriteCrop, CropsMatchOnlyWhenEveryEdgeDoes)
+{
+	const int a[4] = { 3, 4, 20, 30 };
+	const int same[4] = { 3, 4, 20, 30 };
+	EXPECT_TRUE(ComputeSameCrop(a, same));
+	for (int i = 0; i < 4; i++)
+	{
+		int other[4] = { 3, 4, 20, 30 };
+		other[i]++;
+		EXPECT_FALSE(ComputeSameCrop(a, other));
+	}
+}
