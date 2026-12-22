@@ -1695,6 +1695,7 @@ add_executable( zdoom WIN32
 	features/framephase/framephase.cpp
 	features/crash-summary/crashsummary.cpp
 	features/frame-limit/framelimit.cpp
+	features/time-scale/timescale.cpp
 	features/dynres/dynres.cpp
 	features/dynres/displayrefresh.cpp
 	features/mainloop/mainloop.cpp

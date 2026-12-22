@@ -11,6 +11,7 @@
 
 #include "i_tictime.h"
 #include "doomdef.h"	// TICRATE
+#include "features/time-scale/computation/timescale_compute.h"
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -67,6 +68,29 @@ tictime_raw_t TIC_GetRawFrequency()
 	if (tictime_rawFrequency == 0)
 		TIC_Init();
 	return tictime_rawFrequency;
+}
+
+// [MGOOOOOO] Real time from the counter's own epoch until i_timescale first changes it.
+static zx::timescale::ClockAnchor tictime_clockAnchor = { 0, 0, zx::timescale::kRealTimeMilli };
+
+tictime_raw_t TIC_GetClockCounter()
+{
+	return zx::timescale::ComputeClockFromRaw(tictime_clockAnchor, TIC_GetRawCounter());
+}
+
+void TIC_SetClockScaleMilli(unsigned int scaleMilli)
+{
+	tictime_clockAnchor = zx::timescale::ComputeRescale(tictime_clockAnchor, TIC_GetRawCounter(), scaleMilli);
+}
+
+unsigned int TIC_GetClockScaleMilli()
+{
+	return tictime_clockAnchor.scaleMilli;
+}
+
+void TIC_SleepUntilClock(tictime_raw_t deadline)
+{
+	TIC_SleepUntilRaw(zx::timescale::ComputeRawFromClock(tictime_clockAnchor, deadline));
 }
 
 //*****************************************************************************
