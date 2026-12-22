@@ -108,10 +108,14 @@ DEV_MODE_CCMD(fua_snap_fuzz)
 	// No hooks, as in the replay, so only the ghost table changes, and `sinks`
 	// leaves the mover sink installed, as the connect that relies on it needs.
 	const ClentLawGravityFn savedLaw = SetLawGravity(NULL);
+	const ClentRiddenFn savedRidden = SetRiddenLookup(NULL);
 	const ClentAnimatesFn savedAnimates = SetAnimatesLookup(NULL);
 	const ClentMoverFn savedMover = bSinks ? NULL : SetMoverSink(NULL);
 	const ClentLocalFn savedLocal = SetLocalSink(NULL);
 	const ClentPSpriteFn savedPSprite = SetPSpriteSink(NULL);
+	// [Doruk-Aksoy] Nor a fuzzed record's props or detour, which would reach a live mirror.
+	const ClentPropsFn savedProps = SetPropsSink(NULL);
+	const ClentDetourFn savedDetour = SetDetourSink(NULL);
 	if (bSinks)
 		MoverInstallSinks();
 
@@ -230,11 +234,14 @@ DEV_MODE_CCMD(fua_snap_fuzz)
 	UseMapFrame(savedFrame);
 	SetJoinedStamp(bWasJoined, savedStamp);
 	SetLawGravity(savedLaw);
+	SetRiddenLookup(savedRidden);
 	SetAnimatesLookup(savedAnimates);
 	if (bSinks == false)
 		SetMoverSink(savedMover);
 	SetLocalSink(savedLocal);
 	SetPSpriteSink(savedPSprite);
+	SetPropsSink(savedProps);
+	SetDetourSink(savedDetour);
 
 	Printf("fua_snap_fuzz: done (%lu inputs, seed 0x%08x%s%s)\n", inputs, (unsigned int)seed,
 		(pszMode[0] != '\0') ? ", " : "", pszMode);

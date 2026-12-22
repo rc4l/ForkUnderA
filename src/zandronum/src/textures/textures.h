@@ -177,6 +177,9 @@ public:
 	virtual ~FTexture ();
 
 	SWORD LeftOffset, TopOffset;
+	// [Doruk-Aksoy] Where SPROFS places this picture as a world or weapon sprite, once bSpriteOffsets is set (features/sprite-offsets).
+	SWORD SpriteLeftOffset, SpriteTopOffset;
+	bool bSpriteOffsets;
 
 	BYTE WidthBits, HeightBits;
 
@@ -247,11 +250,15 @@ public:
 	virtual void DropAhead() {}
 	// [Doruk-Aksoy] True when DecodeAhead's picture waits, so the next CopyTrueColorPixels reads no file and may run on any thread.
 	virtual bool DecodedAhead() const { return false; }
+	// [Doruk-Aksoy] Appends the pictures CopyTrueColorPixels reads, to decode ahead: itself, or a composite's untranslated parts.
+	virtual void AheadPictures(std::vector<FTexture *> &out) { out.push_back(this); }
 	int CopyTrueColorTranslated(FBitmap *bmp, int x, int y, int rotate, FRemapTable *remap, FCopyInfo *inf = NULL);
 	virtual bool UseBasePalette();
 	virtual int GetSourceLump() { return SourceLump; }
 	virtual FTexture *GetRedirect(bool wantwarped);
 	virtual FTexture *GetRawTexture();		// for FMultiPatchTexture to override
+	// [Doruk-Aksoy] The texture whose pixels a material of this one shows: its redirect, or a composite identical to it (FindCompositeTwins).
+	virtual FTexture *GetPixelSource() { return GetRedirect(false); }
 
 	virtual void Unload () = 0;
 
@@ -304,6 +311,9 @@ public:
 		Height = BaseTexture->GetHeight();
 		TopOffset = BaseTexture->TopOffset;
 		LeftOffset = BaseTexture->LeftOffset;
+		SpriteTopOffset = BaseTexture->SpriteTopOffset;
+		SpriteLeftOffset = BaseTexture->SpriteLeftOffset;
+		bSpriteOffsets = BaseTexture->bSpriteOffsets;
 		WidthBits = BaseTexture->WidthBits;
 		HeightBits = BaseTexture->HeightBits;
 		xScale = BaseTexture->xScale;
@@ -347,7 +357,7 @@ public:
 
 	struct MiscGLInfo
 	{
-		FMaterial *Material[2];
+		FMaterial *Material[3];   // [Doruk-Aksoy] plain, framed, and the framed sprite cut to what its quad shows
 		FTexturePixels *SystemTexture[2];
 		FTexture *Brightmap;
 		PalEntry GlowColor;
@@ -659,6 +669,9 @@ public:
 };
 
 extern FTextureManager TexMan;
+
+// [Doruk-Aksoy] Points each composite identical to an earlier one at that one's pixels, once every texture is in (fua_share_composites).
+void FindCompositeTwins();
 
 #endif
 

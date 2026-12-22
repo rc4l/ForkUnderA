@@ -28,6 +28,8 @@
 #include "features/net-snapshot/computation/ownfire_compute.h"
 #include "features/net-snapshot/computation/follow_compute.h"	// [Kaori-Chani] ComputeMirrorHidden
 #include "features/net-snapshot/computation/census_compute.h"
+#include "features/net-snapshot/computation/detour_compute.h"	// [Doruk-Aksoy] ComputeDetourTic
+#include "features/net-snapshot/computation/generation_compute.h"
 #include "features/net-snapshot/entities.h"
 #include "features/net-snapshot/capture.h"	// NowMS, the clock the arrival is on
 #include "features/net-snapshot/record.h"
@@ -45,14 +47,14 @@ typedef char snap_assert_id_space[(SNAP_MAXID >= 0x10000) ? 1 : -1];
 
 // The data groups that carry a frame stamp, one stamp each.
 #define CLENT_GROUPS SNAP_GROUP_COUNT
-static const WORD g_stampGroups[CLENT_GROUPS] = {
+static const DWORD g_stampGroups[CLENT_GROUPS] = {
 	SNAPGRP_POS, SNAPGRP_ANG, SNAPGRP_POSZ,
 	SNAPGRP_APPEAR, SNAPGRP_VELMISC, SNAPGRP_RENDER, SNAPGRP_HEALTH, SNAPGRP_TID, SNAPGRP_FLAGS,
-	SNAPGRP_SIZE, SNAPGRP_FLOORCLIP };
+	SNAPGRP_SIZE, SNAPGRP_FLOORCLIP, SNAPGRP_TARGET, SNAPGRP_FADE };
 typedef char clent_assert_stamp_groups[((SNAPGRP_POS | SNAPGRP_ANG | SNAPGRP_POSZ
 	| SNAPGRP_APPEAR | SNAPGRP_VELMISC | SNAPGRP_RENDER | SNAPGRP_HEALTH | SNAPGRP_TID
-	| SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP) == SNAPGRP_ALL)
-	? 1 : -1];
+	| SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP | SNAPGRP_TARGET | SNAPGRP_FADE)
+	== SNAPGRP_ALL) ? 1 : -1];
 
 struct SnapGhost
 {
@@ -81,6 +83,9 @@ struct SnapGhost
 	int				lastEventTic;
 	WORD			lastEventState;
 	bool			haveEvent;
+	// [Kaori-Chani] The game tic of the last teleport told, which the sampler and smoothing land.
+	int				teleportTic;
+	bool			haveTeleport;
 
 	// The last pose rendered and its position clock, for the jumps.
 	fixed_t			lastRX, lastRY, lastRZ;
@@ -97,6 +102,8 @@ struct SnapGhost
 	// Arrival time of this ghost's FIRST sample, so it is not drawn before
 	// the delayed render clock reaches the moment it came into existence.
 	unsigned int	enterMS;
+	// [Kaori-Chani] The game tic its actor spawned on, its enter's less the spawn age (v42).
+	int				spawnTic;
 
 	// Whether this ghost ever carried a missile bit, which a detonation
 	// clears before the leave.
@@ -111,6 +118,8 @@ struct SnapGhost
 	WORD			enterTargetNetID;
 	WORD			toldShooterNetID;
 	bool			shooterTold;
+	// [Kaori-Chani] A monster's target as its record's TARGET group last carried it, 0 for none.
+	WORD			stateTarget;
 
 	// [Kaori-Chani] The exact velocity the enter's remainders gave, and whether the mirror has yet
 	// to take it.
@@ -125,6 +134,13 @@ struct SnapGhost
 	// included, and whether the newest stamp is such a leave's.
 	bool			stamped;
 	bool			leftUnheld;
+	// [Kaori-Chani] The occupant's generation, the tic its occupancy is dated from, and how many
+	// occupancies the id has had here, which a mirror is made for (B.11).
+	BYTE			generation;
+	int				occupantTic;
+	WORD			occupancy;
+	// [Kaori-Chani] The generation each reference above was sent with, and the chosen one's.
+	BYTE			enterTargetGen, toldShooterGen, stateTargetGen, targetGen;
 };
 
 static SnapGhost* g_ghosts = NULL;
@@ -137,16 +153,16 @@ static inline bool clent_FrameAtOrAfter(int frame, int stamp)
 }
 
 // The groups in `mask` whose stamp is after `frame`.
-static WORD clent_LateGroups(const SnapGhost& g, WORD mask, int frame)
+static DWORD clent_LateGroups(const SnapGhost& g, DWORD mask, int frame)
 {
-	WORD late = 0;
+	DWORD late = 0;
 	for (unsigned int i = 0; i < CLENT_GROUPS; ++i)
 		if (((mask & g_stampGroups[i]) != 0) && !clent_FrameAtOrAfter(frame, g.groupFrame[i]))
 			late |= g_stampGroups[i];
 	return late;
 }
 
-static void clent_StampGroups(SnapGhost& g, WORD mask, int frame)
+static void clent_StampGroups(SnapGhost& g, DWORD mask, int frame)
 {
 	g.stamped = true;
 	g.leftUnheld = false;
@@ -155,7 +171,7 @@ static void clent_StampGroups(SnapGhost& g, WORD mask, int frame)
 			g.groupFrame[i] = frame;
 }
 
-static unsigned int clent_GroupCount(WORD mask)
+static unsigned int clent_GroupCount(DWORD mask)
 {
 	unsigned int n = 0;
 	for (unsigned int i = 0; i < CLENT_GROUPS; ++i)
@@ -180,6 +196,9 @@ static unsigned int* g_enteredIds = NULL;
 // enter, since a mirror's smoothing folds the same either way.
 static unsigned int* g_touchedIds = NULL;
 static unsigned int  g_touchedCount = 0;
+// [Kaori-Chani] The payload each id was last listed for, so an event and a record list it once.
+static unsigned int* g_touchedPayload = NULL;
+static unsigned int  g_touchPayload = 1;
 // [Kaori-Chani] Each id's flag words as the newest FLAGS taken left them, beside the state, which
 // holds their summary, one entry since a mirror takes them from the newest record.
 static SnapFlagWords* g_flagWords = NULL;
@@ -418,6 +437,16 @@ ClentLawGravityFn zx::netsnapshot::SetLawGravity(ClentLawGravityFn fn)
 	return was;
 }
 
+// [Kaori-Chani] Installed by ghostactor.cpp; NULL in the self-tests, a replay and the fuzzer.
+static ClentRiddenFn g_ridden = NULL;
+
+ClentRiddenFn zx::netsnapshot::SetRiddenLookup(ClentRiddenFn fn)
+{
+	const ClentRiddenFn was = g_ridden;
+	g_ridden = fn;
+	return was;
+}
+
 void zx::netsnapshot::ClientLawStats(unsigned int & extrap, unsigned int & noLaw, unsigned int & disagree, bool reset)
 {
 	extrap = g_lawExtrap;
@@ -591,10 +620,12 @@ static void clent_MarkAbsent(unsigned int id)
 	g_presentSlot[id] = -1;
 }
 static unsigned int	g_streamVersion = ZSNAP_VERSION;
+static void clent_FrameTakeStream();
 
 void zx::netsnapshot::SetStreamVersion(unsigned int version)
 {
 	g_streamVersion = version;
+	clent_FrameTakeStream();
 }
 
 static void clent_Init()
@@ -607,6 +638,8 @@ static void clent_Init()
 		g_presentSlot = new int[SNAP_MAXID];
 		g_enteredIds = new unsigned int[SNAP_MAXID];
 		g_touchedIds = new unsigned int[SNAP_MAXID];
+		g_touchedPayload = new unsigned int[SNAP_MAXID];
+		memset(g_touchedPayload, 0, SNAP_MAXID * sizeof(unsigned int));
 		g_flagWords = new SnapFlagWords[SNAP_MAXID];
 		memset(g_flagWords, 0, SNAP_MAXID * sizeof(SnapFlagWords));
 		g_leftAtMS = new unsigned int[SNAP_MAXID];
@@ -693,6 +726,13 @@ static bool g_cvarsReported = true;
 // The joined map's position frame; codec calls on the client read it.
 static SnapFrame g_mapFrame = FrameNarrow();
 
+// [Kaori-Chani] The generation bytes the stream's version carries, which a frame from SnapJoin or a
+// reset leaves at this build's (B.11).
+static void clent_FrameTakeStream()
+{
+	FrameTakeVersion(g_mapFrame, g_streamVersion);
+}
+
 void zx::netsnapshot::ResetMapStamp()
 {
 	g_cvarsReported = false;
@@ -765,6 +805,7 @@ void zx::netsnapshot::UseMapFrame(const SnapFrame& frame)
 {
 	g_mapFrame = frame;
 	g_mapFrame.pClamped = NULL;
+	clent_FrameTakeStream();
 }
 
 const SnapFrame& zx::netsnapshot::ClientMapFrame()
@@ -1093,6 +1134,72 @@ bool zx::netsnapshot::GhostPosition(unsigned int id, fixed_t& x, fixed_t& y, fix
 	return true;
 }
 
+unsigned int zx::netsnapshot::GhostStateHistory(unsigned int id, WORD* stateIdx, int* gameTic,
+	unsigned int max)
+{
+	clent_Init();
+	if ((id >= SNAP_MAXID) || (g_ghosts[id].present == false))
+		return 0;
+
+	const SnapGhost& g = g_ghosts[id];
+	const unsigned int n = (g.count < max) ? g.count : max;
+	for (unsigned int k = 0; k < n; ++k)
+	{
+		const SnapGhostSample& s = g.hist[(g.head + CLENT_GHOST_HISTORY - k)
+			& CLENT_GHOST_HISTORY_MASK];
+		stateIdx[k] = s.recordQState;
+		gameTic[k] = s.gameTic;
+	}
+	return n;
+}
+
+unsigned int zx::netsnapshot::GhostLooksHistory(unsigned int id, SnapGhostPose* poses,
+	int* gameTic, unsigned int max)
+{
+	clent_Init();
+	if ((id >= SNAP_MAXID) || (g_ghosts[id].present == false))
+		return 0;
+	const SnapGhost& g = g_ghosts[id];
+	const unsigned int n = (g.count < max) ? g.count : max;
+	for (unsigned int k = 0; k < n; ++k)
+	{
+		const SnapGhostSample& s = g.hist[(g.head + CLENT_GHOST_HISTORY - k)
+			& CLENT_GHOST_HISTORY_MASK];
+		ComputePoseFromState(s.state, poses[k]);
+		// [Kaori-Chani] Its alpha's 63rds, which ComputePoseFromState leaves to the sampler.
+		poses[k].renderstate = s.state.renderstate;
+		gameTic[k] = s.gameTic;
+	}
+	return n;
+}
+
+bool zx::netsnapshot::GhostPathAt(unsigned int id, int tic, fixed_t& x, fixed_t& y, fixed_t& z)
+{
+	clent_Init();
+	if ((id >= SNAP_MAXID) || (g_ghosts[id].present == false))
+		return false;
+	SnapSampleGhost sg;
+	memset(&sg, 0, sizeof(sg));
+	sg.hist = g_ghosts[id].hist;
+	sg.head = g_ghosts[id].head;
+	sg.count = g_ghosts[id].count;
+	return ComputeGhostPathAt(sg, tic, x, y, z);
+}
+
+bool zx::netsnapshot::GhostHeadEntry(unsigned int id, WORD& stateIdx, int& entryTic)
+{
+	clent_Init();
+	if ((id >= SNAP_MAXID) || (g_ghosts[id].present == false))
+		return false;
+	const SnapGhostSample& s = g_ghosts[id].hist[g_ghosts[id].head];
+	if (s.headQState == SNAP_STATE_UNKNOWN)
+		return false;
+	stateIdx = s.headQState;
+	// [Kaori-Chani] The server tic, a tic before as an entry's is its appearTic's (c44d15).
+	entryTic = s.headTic - 1;
+	return true;
+}
+
 bool zx::netsnapshot::GhostDebug(unsigned int id, SnapGhostDebug& out)
 {
 	clent_Init();
@@ -1144,6 +1251,13 @@ unsigned short zx::netsnapshot::GhostClassId(unsigned int id)
 	return g_ghosts[id].nextState.classId;
 }
 
+// [Kaori-Chani] How a reference's generation stands to the ghost its id holds here (B.11).
+static ESnapGeneration clent_GenerationOf(WORD tid, BYTE refGen)
+{
+	const SnapGhost & t = g_ghosts[tid];
+	return ComputeGenerationOf(refGen, t.generation, t.stamped);
+}
+
 unsigned short zx::netsnapshot::GhostTarget(unsigned int id, bool& resolved, bool& changed)
 {
 	clent_Init();
@@ -1154,7 +1268,11 @@ unsigned short zx::netsnapshot::GhostTarget(unsigned int id, bool& resolved, boo
 	resolved = g_ghosts[id].targetResolved;
 	changed = g_ghosts[id].targetChanged;
 	g_ghosts[id].targetChanged = false;
-	return g_ghosts[id].targetNetID;
+	const SnapGhost & g = g_ghosts[id];
+	// [Kaori-Chani] None to resolve while its occupant's enter is pending, or once it has gone.
+	if ((g.targetNetID != 0) && (clent_GenerationOf(g.targetNetID, g.targetGen) != SNAPGEN_SAME))
+		return 0;
+	return g.targetNetID;
 }
 
 bool zx::netsnapshot::TakeGhostExactVelocity(unsigned int id, fixed_t& vx, fixed_t& vy,
@@ -1177,20 +1295,49 @@ void zx::netsnapshot::GhostTargetResolved(unsigned int id)
 
 unsigned short zx::netsnapshot::GhostShooterSent(unsigned int id)
 {
-	return ((g_ghosts != NULL) && (id < SNAP_MAXID)) ? g_ghosts[id].targetNetID : (WORD)0;
+	if ((g_ghosts == NULL) || (id >= SNAP_MAXID))
+		return 0;
+	const SnapGhost & g = g_ghosts[id];
+	// [Kaori-Chani] A shooter gone before its id's ghost took another is known to be none (B.11).
+	if ((g.targetNetID != 0) && (clent_GenerationOf(g.targetNetID, g.targetGen) == SNAPGEN_GONE))
+		return 0;
+	return g.targetNetID;
 }
 
-// [Kaori-Chani] A ghost's shooter from its enter's and a told one, a change dropping the target.
+WORD zx::netsnapshot::GhostOccupancy(unsigned int id)
+{
+	return ((g_ghosts != NULL) && (id < SNAP_MAXID)) ? g_ghosts[id].occupancy : (WORD)0;
+}
+
+bool zx::netsnapshot::GhostFade(unsigned int id, SnapFade& out)
+{
+	out.kind = kSnapFadeNone;
+	if ((g_ghosts == NULL) || (id >= SNAP_MAXID) || (g_ghosts[id].present == false))
+		return false;
+	const SnapEntityState & st = g_ghosts[id].nextState;
+	out.kind = st.fadeKind;
+	out.dir = st.fadeDir;
+	out.tic = st.fadeTic;
+	out.alpha = st.fadeAlpha;
+	return out.kind != kSnapFadeNone;
+}
+
+// [Kaori-Chani] A ghost's target, a monster's from its record or else the shooter from its enter's
+// and a told one, a change dropping the old target.
 static void clent_TakeShooter(SnapGhost& g)
 {
-	const WORD want = (WORD)ComputeGhostShooter(g.enterTargetNetID, g.shooterTold,
-		g.toldShooterNetID);
-	if (g.targetNetID != want)
+	const WORD want = (g.stateTarget != 0) ? g.stateTarget
+		: (WORD)ComputeGhostShooter(g.enterTargetNetID, g.shooterTold, g.toldShooterNetID);
+	// [Kaori-Chani] With the generation of the reference it came from, a new one a change (B.11).
+	const BYTE wantGen = (g.stateTarget != 0) ? g.stateTargetGen
+		: (g.shooterTold ? g.toldShooterGen : g.enterTargetGen);
+	if ((g.targetNetID != want) || (g.targetGen != wantGen))
 	{
 		g.targetResolved = false;
 		g.targetChanged = true;
 	}
 	g.targetNetID = want;
+	g.targetGen = wantGen;
 }
 
 //*****************************************************************************
@@ -1214,6 +1361,9 @@ static unsigned int g_evStale = 0;	// dropped: older than the state it would ove
 static unsigned int g_evStalePos = 0;
 static unsigned int g_evNotAnimated = 0;	// dropped: mirror cannot animate out of it
 static unsigned int g_evDuplicate = 0;	// dropped: a copy of one already applied
+// [Kaori-Chani] Ghosts a new occupant's enter remade, and events dated before their ghost's
+// occupancy began, refused as an earlier occupant's (B.11).
+static unsigned int g_remakes = 0, g_evBeforeOccupant = 0;
 
 // An event overlays the drawn sample, not the model, until a record carries
 // those groups.
@@ -1267,6 +1417,14 @@ static bool g_viewValid = false;
 static ClentPSpriteFn g_psprSink = NULL;
 static ClentPropsFn g_propsSink = NULL;
 static unsigned int g_propsApplied = 0, g_propsBad = 0;
+static ClentDetourFn g_detourSink = NULL;
+
+ClentDetourFn zx::netsnapshot::SetDetourSink(ClentDetourFn fn)
+{
+	const ClentDetourFn was = g_detourSink;
+	g_detourSink = fn;
+	return was;
+}
 
 ClentPropsFn zx::netsnapshot::SetPropsSink(ClentPropsFn fn)
 {
@@ -1415,6 +1573,12 @@ void zx::netsnapshot::ClientEventStats(unsigned int& applied, unsigned int& orph
 	stalePos = g_evStalePos;
 }
 
+void zx::netsnapshot::OccupantStats(unsigned int& remakes, unsigned int& refused)
+{
+	remakes = g_remakes;
+	refused = g_evBeforeOccupant;
+}
+
 void zx::netsnapshot::EventCarryStats(unsigned int& carried, unsigned int& pos, unsigned int& state)
 {
 	carried = g_evCarried;
@@ -1429,10 +1593,30 @@ void zx::netsnapshot::ClientEventStatsReset()
 	g_evStalePos = 0;
 	g_evNotAnimated = 0;
 	g_evDuplicate = 0;
+	g_remakes = g_evBeforeOccupant = 0;
 	g_evCarried = g_evCarriedPos = g_evCarriedState = 0;
 	memset(g_evAge, 0, sizeof(g_evAge));
 	memset(g_evDuration, 0, sizeof(g_evDuration));
 	g_evExpired = 0;
+}
+
+// [Kaori-Chani] Whether an event dated `date` is an earlier occupant's, counted (B.11).
+static bool clent_BeforeOccupant(const SnapGhost& g, int date)
+{
+	if (ComputeEventBeforeOccupant(date, g.occupantTic) == false)
+		return false;
+	++g_evBeforeOccupant;
+	return true;
+}
+
+// [Kaori-Chani] Lists id for the mirrors' fold, once in a payload.
+static void clent_Touch(unsigned int id)
+{
+	if ((g_touchedIds == NULL) || (g_touchedCount >= SNAP_MAXID)
+		|| (g_touchedPayload[id] == g_touchPayload))
+		return;
+	g_touchedPayload[id] = g_touchPayload;
+	g_touchedIds[g_touchedCount++] = id;
 }
 
 // Applies one event to the ghost's newest sample, overwriting rather than
@@ -1504,22 +1688,61 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 		return;
 	}
 
+	// [Kaori-Chani] A teleport's tic, on the game clock as a branch's is, a later one standing.
+	if ((type & SNAPEV_TYPEMASK) == SNAPEV_TELEPORT)
+	{
+		WORD evTic = 0;
+		if (ReadTeleport(pPayload, payloadBytes, evTic) == false)
+			return;
+		const int at = (int)g_newestGameTic - (int)(SWORD)((WORD)g_newestGameTic - evTic);
+		// [Kaori-Chani] One dated before its occupant's enter is an earlier occupant's (B.11).
+		if (clent_BeforeOccupant(g, at))
+			return;
+		if ((g.haveTeleport == false) || (at > g.teleportTic))
+			g.teleportTic = at;
+		g.haveTeleport = true;
+		return;
+	}
+
 	if ((type & SNAPEV_TYPEMASK) == SNAPEV_PROPS)
 	{
 		// The length byte is behind the caller, so `bytes` is the body alone.
 		SnapProps props;
-		if (ReadProps(pPayload, payloadBytes, props) == false)
+		SnapUserWords words;
+		if (ReadProps(pPayload, payloadBytes, props, &words) == false)
 		{
 			++g_propsBad;
 			return;
 		}
+		// [Kaori-Chani] Dated as the sink dates it, one before its occupant's enter refused (B.11).
+		if (clent_BeforeOccupant(g, g_applyingGameTic - 1))
+			return;
 		// [Kaori-Chani] A shooter the set tells stands over the enter's until a set leaves it out.
 		g.shooterTold = (props.flags3 & SNAP_PROPS3_SHOOTER) != 0;
 		g.toldShooterNetID = props.shooter;
+		g.toldShooterGen = props.shooterGen;
 		clent_TakeShooter(g);
+		// [Kaori-Chani] Dated at the last tic its words hold, as the server reads them after its
+		// tic's increment, so a step on the snapshot's own tic is still the mirror's to run.
 		if (g_propsSink != NULL)
-			g_propsSink(id, props);
+			g_propsSink(id, props, words, g_applyingGameTic - 1);
 		++g_propsApplied;
+		return;
+	}
+
+	// [Doruk-Aksoy] A detour runs only on a mirror running the state machine, as a branch does.
+	if ((type & SNAPEV_TYPEMASK) == SNAPEV_DETOUR)
+	{
+		WORD evTic = 0, qstate = 0;
+		if ((ReadDetour(pPayload, payloadBytes, evTic, qstate) == false) || (g_detourSink == NULL)
+			|| ((g_animates != NULL) && (g_animates(id) == false)))
+			return;
+		const int detourTic = ComputeDetourTic((int)g_newestGameTic, evTic);
+		// [Kaori-Chani] One dated before its occupant's enter is an earlier occupant's (B.11).
+		if (clent_BeforeOccupant(g, detourTic))
+			return;
+		// [Doruk-Aksoy] Dated at the tic its server copy ran it, as a props set is.
+		g_detourSink(id, qstate, detourTic);
 		return;
 	}
 
@@ -1539,7 +1762,7 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 		return;
 	}
 
-	if ((type & SNAPEV_TYPEMASK) != SNAPEV_BRANCH)
+	if (EventIsBranch(type) == false)
 		return;
 	// Only a mirror running the state machine can leave an event's state.
 	if ((g_animates != NULL) && (g_animates(id) == false))
@@ -1555,6 +1778,11 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 	// per group on the game clock in a signed 16-bit difference.
 	const int evAt = (int)g_newestGameTic
 		- (int)(SWORD)((WORD)g_newestGameTic - evTic);
+	// [Kaori-Chani] One dated before its occupant's enter is an earlier occupant's (B.11).
+	if (clent_BeforeOccupant(g, evAt))
+		return;
+	// [Kaori-Chani] Its state's entry, the age a late one carries before its tic (v43).
+	const int stateAt = evAt - (int)probe.appearAge;
 	// A copy of the last event applied is dropped, or it would resync a
 	// death that has played out.
 	if (g.haveEvent && (evAt == g.lastEventTic) && (probe.qstate == g.lastEventState))
@@ -1563,7 +1791,7 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 		return;
 	}
 	const bool bPosFresh = (evAt >= g.hist[g.head].posTic);
-	const bool bStateFresh = (evAt >= g.hist[g.head].appearTic);
+	const bool bStateFresh = (stateAt >= g.hist[g.head].appearTic);
 	if ((bPosFresh == false) && (bStateFresh == false))
 	{
 		++g_evStale;
@@ -1573,8 +1801,8 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 	// The age census, against the state's own duration, since an event may
 	// describe a state already over.
 	{
-		const int age = (int)(SWORD)((WORD)g_newestServerTic - evTic);
-		const unsigned int b = (age < 2) ? 0 : (age < 4) ? 1 : (age < 7) ? 2 : (age < 12) ? 3 : 4;
+		const int age = ComputeEventAge(g_newestGameTic, evTic);
+		const unsigned int b = ComputeEventAgeBucket(age);
 		++g_evAge[b];
 		// qtics is what REMAINED of the state when the branch was observed, so
 		// age >= qtics means the state has expired by the time it lands.
@@ -1584,6 +1812,8 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 		const unsigned int t = (probe.qtics < 3) ? 0 : (probe.qtics < 7) ? 1 : (probe.qtics < 15) ? 2 : 3;
 		++g_evDuration[t];
 	}
+	// [Kaori-Chani] Its tics as at that entry, as a late APPEAR's are (v43).
+	StampAppearTics(probe, SNAPGRP_APPEAR);
 
 	SnapEntityState & st = g.hist[g.head].state;
 	if (bStateFresh)
@@ -1613,17 +1843,46 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 	{
 		++g_evStalePos;
 	}
-	// The appearance clock takes the event's own tic, monotonically.
-	if (bStateFresh && (evAt > g.hist[g.head].appearTic))
-		g.hist[g.head].appearTic = evAt;
+	// The appearance clock takes the event's state's entry, monotonically.
+	if (bStateFresh && (stateAt > g.hist[g.head].appearTic))
+		g.hist[g.head].appearTic = stateAt;
+	// [Kaori-Chani] Its head, or none, as the branch it tells is newer than what the sample held.
+	if (bStateFresh)
+	{
+		g.hist[g.head].headQState = (probe.headAge != 0) ? probe.headQState
+			: (WORD)SNAP_STATE_UNKNOWN;
+		g.hist[g.head].headTic = evAt - HeadAgeTics(probe.headAge, g_streamVersion);
+	}
 	++g.eventSeq;
 	g.lastEventTic = evAt;
 	g.lastEventState = probe.qstate;
 	g.haveEvent = true;
 	++g_evApplied;
+	// [Kaori-Chani] Its move is the fold's as a record's is, or each frame would start it again
+	// (B.51).
+	clent_Touch(id);
 }
 
 static void clent_ClockFeed(int gameTic, unsigned int wallMS);
+
+// [Kaori-Chani] A present ghost's leave, and a remake's first half: every group stamped, so an
+// older record is late, and nothing its occupant held kept for the next.
+static void clent_Leave(SnapGhost& g, unsigned int id, int serverTic, unsigned int wallMS)
+{
+	clent_StampGroups(g, SNAPGRP_ALL, serverTic);
+	g.hiddenByScript = ComputeMirrorHidden(g.hiddenByScript, SNAPHIDE_LEFT, true);
+	g.present = false;
+	// Ids recycle, and the next occupant inherits none.
+	g.accelZ = 0.0;
+	g.accelPending = 0.0;
+	g.haveAccel = false;
+	g.haveVelZ = false;
+	g.haveEvent = false;
+	g.haveTeleport = false;
+	clent_MarkAbsent(id);
+	if (g_leftAtMS != NULL)
+		g_leftAtMS[id] = wallMS + 1u;	// biased by 1 so 0 means "never"
+}
 
 const unsigned int* zx::netsnapshot::TouchedIds(unsigned int& count)
 {
@@ -1646,6 +1905,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 	// update below can diverge from it.
 	g_applyingGameTic = gameTic;
 	g_applyingServerTic = serverTic;
+	clent_FrameTakeStream();
 
 	// One-shot, so an offline caller never inherits a live datagram's flag.
 	const bool gapBehind = g_datagramGapBehind;
@@ -1683,6 +1943,13 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 	// The entered list describes this payload only, as the touched list does.
 	g_enteredCount = 0;
 	g_touchedCount = 0;
+	// [Kaori-Chani] A wrapped count would match a stamp from long ago, so they start over.
+	if (++g_touchPayload == 0)
+	{
+		if (g_touchedPayload != NULL)
+			memset(g_touchedPayload, 0, SNAP_MAXID * sizeof(unsigned int));
+		g_touchPayload = 1;
+	}
 
 	unsigned int errors = 0;
 	unsigned int off = 0;
@@ -1762,9 +2029,9 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 		}
 
 
-		// [Kaori-Chani] The rest of the mask, the second byte from v36, a bit no reader here knows
-		// leaving the record's length unknown and so the payload's.
-		WORD fullMask = 0;
+		// [Kaori-Chani] The rest of the mask, the second byte from v36 and the third from v41.
+		// [Kaori-Chani] A bit no reader here knows leaves the record's length unknown.
+		DWORD fullMask = 0;
 		const int extBytes = ReadRecordMask(rawMask, pData + off, size - off, g_streamVersion,
 			fullMask);
 		if (extBytes < 0)
@@ -1775,17 +2042,25 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			return errors;
 		}
 		off += (unsigned int)extBytes;
-		const WORD mask = (WORD)(fullMask & SNAPGRP_GROUPMASK);
+		const DWORD mask = fullMask & SNAPGRP_GROUPMASK;
 		// Whether a record carries a classId has ONE rule, shared with the
 		// writer, or the parse misaligns: the SNAPGRP_ENTER flag.
 		const bool entering = (fullMask & SNAPGRP_ENTER) != 0;
 		// [Kaori-Chani] Remainders complete an enter's VELMISC steps, so on any other record the
 		// parse would misalign.
-		if (((fullMask & SNAPGRP_EXACTVEL) != 0)
+		if ((((fullMask & SNAPGRP_EXACTVEL) != 0)
 			&& ((entering == false) || ((mask & SNAPGRP_VELMISC) == 0)))
+			|| (((fullMask & SNAPGRP_SPAWNAGE) != 0) && (entering == false)))
 		{
 			clent_SetError(pszError, errorLen, errors,
-				"velocity remainders without an enter's VELMISC for id %u", id, 0);
+				"velocity remainders or a spawn age off an enter for id %u", id, 0);
+			++errors;
+			return errors;
+		}
+		// [Kaori-Chani] A head is its APPEAR's chain's, so on another record the writer erred.
+		if (((fullMask & SNAPGRP_HEAD) != 0) && ((mask & SNAPGRP_APPEAR) == 0))
+		{
+			clent_SetError(pszError, errorLen, errors, "a head off an APPEAR for id %u", id, 0);
 			++errors;
 			return errors;
 		}
@@ -1827,20 +2102,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 					pStats->late++;
 			}
 			else
-			{
-				clent_StampGroups(g, SNAPGRP_ALL, serverTic);
-				g.hiddenByScript = ComputeMirrorHidden(g.hiddenByScript, SNAPHIDE_LEFT, true);
-				g.present = false;
-				// Ids recycle, and the next occupant inherits none.
-				g.accelZ = 0.0;
-				g.accelPending = 0.0;
-				g.haveAccel = false;
-				g.haveVelZ = false;
-				g.haveEvent = false;
-				clent_MarkAbsent(id);
-				if (g_leftAtMS != NULL)
-					g_leftAtMS[id] = wallMS + 1u;	// biased by 1 so 0 means "never"
-			}
+				clent_Leave(g, id, serverTic, wallMS);
 			if (pStats != NULL)
 				pStats->leaves++;
 			continue;
@@ -1860,23 +2122,25 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			{
 				if (entering)
 				{
-					if (off + 2 > size)
+					// [Kaori-Chani] Each id with its generation after it from v46.
+					const unsigned int headBytes = 2u + g_mapFrame.genBytes;
+					if (off + headBytes > size)
 					{
 						clent_SetError(pszError, errorLen, errors, "truncated classId for id %u", id, 0);
 						++errors;
 						return errors;
 					}
 					const bool hasTarget = (Read16(pData + off) & SNAP_CLASS_TARGET) != 0;
-					off += 2;
+					off += headBytes;
 					if (hasTarget)
 					{
-						if (off + 2 > size)
+						if (off + headBytes > size)
 						{
 							clent_SetError(pszError, errorLen, errors, "truncated target for id %u", id, 0);
 							++errors;
 							return errors;
 						}
-						off += 2;
+						off += headBytes;
 					}
 					if (fullMask & SNAPGRP_EXACTVEL)
 					{
@@ -1889,6 +2153,28 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 						}
 						off += SNAP_ENTER_VELFRAC_BYTES;
 					}
+					if (fullMask & SNAPGRP_SPAWNAGE)
+					{
+						if (off + SNAP_ENTER_SPAWNAGE_BYTES > size)
+						{
+							clent_SetError(pszError, errorLen, errors,
+								"truncated spawn age for id %u", id, 0);
+							++errors;
+							return errors;
+						}
+						off += SNAP_ENTER_SPAWNAGE_BYTES;
+					}
+				}
+				if (fullMask & SNAPGRP_HEAD)
+				{
+					if (off + SNAP_RECORD_HEAD_BYTES > size)
+					{
+						clent_SetError(pszError, errorLen, errors, "truncated head for id %u", id,
+							0);
+						++errors;
+						return errors;
+					}
+					off += SNAP_RECORD_HEAD_BYTES;
 				}
 				unsigned int skip = 0;
 				if (!GroupBytesRead(g_mapFrame, mask, pData + off, size - off, skip))
@@ -1923,12 +2209,13 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 
 		SnapEntityState st;
 		WORD targetId = 0;
+		BYTE targetGen = 0;
 		SnapVelFrac frac;
 		const bool hasFrac = (fullMask & SNAPGRP_EXACTVEL) != 0;
 
 		if (entering)
 		{
-			if (off + 2 > size)
+			if (off + 2 + g_mapFrame.genBytes > size)
 			{
 				clent_SetError(pszError, errorLen, errors, "truncated classId for id %u", id, 0);
 				++errors;
@@ -1936,9 +2223,12 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			}
 			StartEnter(st, id, Read16(pData + off));
 			off += 2;
+			// [Kaori-Chani] The occupant's generation after its class from v46, 0 before.
+			if (g_mapFrame.genBytes != 0)
+				st.generation = pData[off++];
 			if (st.classId & SNAP_CLASS_TARGET)
 			{
-				if (off + 2 > size)
+				if (off + 2 + g_mapFrame.genBytes > size)
 				{
 					clent_SetError(pszError, errorLen, errors, "truncated target for id %u", id, 0);
 					++errors;
@@ -1947,6 +2237,9 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 				st.classId &= SNAP_CLASS_MASK;
 				targetId = Read16(pData + off);
 				off += 2;
+				// [Kaori-Chani] And the shooter's after its id.
+				if (g_mapFrame.genBytes != 0)
+					targetGen = pData[off++];
 			}
 			if (hasFrac)
 			{
@@ -1959,11 +2252,38 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 				}
 				off += SNAP_ENTER_VELFRAC_BYTES;
 			}
+			if (fullMask & SNAPGRP_SPAWNAGE)
+			{
+				if (off + SNAP_ENTER_SPAWNAGE_BYTES > size)
+				{
+					clent_SetError(pszError, errorLen, errors, "truncated spawn age for id %u", id,
+						0);
+					++errors;
+					return errors;
+				}
+				st.spawnAge = pData[off];
+				off += SNAP_ENTER_SPAWNAGE_BYTES;
+			}
 		}
 		else
 		{
 			// Dirty: unchanged groups carry forward from the newest state.
 			st = g.nextState;
+		}
+		// [Kaori-Chani] A head is this record's own, none where it carries none (v45).
+		st.headQState = SNAP_STATE_UNKNOWN;
+		st.headAge = 0;
+		if (fullMask & SNAPGRP_HEAD)
+		{
+			if (off + SNAP_RECORD_HEAD_BYTES > size)
+			{
+				clent_SetError(pszError, errorLen, errors, "truncated head for id %u", id, 0);
+				++errors;
+				return errors;
+			}
+			st.headQState = Read16(pData + off);
+			st.headAge = pData[off + 2];
+			off += SNAP_RECORD_HEAD_BYTES;
 		}
 
 		// The length comes from the bytes in hand, not the mask alone.
@@ -1977,6 +2297,8 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 		}
 		SnapFlagWords fw;
 		ReadGroups(pData + off, g_mapFrame, st, mask, &fw);
+		// [Kaori-Chani] A late APPEAR's tics as at its stamp, its entry's tic being dated from it.
+		StampAppearTics(st, mask);
 		off += need;
 
 		// The checksum, stashed for after the merge, as it is checked against
@@ -1992,24 +2314,30 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 		{
 			if (pStats != NULL)
 				pStats->late++;
-			const WORD taken = (WORD)(mask & ~clent_LateGroups(g, mask, serverTic));
-			g_stampKept += clent_GroupCount((WORD)(mask & ~taken));
+			const DWORD taken = mask & ~clent_LateGroups(g, mask, serverTic);
+			g_stampKept += clent_GroupCount(mask & ~taken);
 			if (haveSum)
 				++g_sumLate;
 			if (taken != 0)
 			{
 				MergeGroups(g.nextState, g_mapFrame, st, taken);
 				clent_StampGroups(g, taken, serverTic);
+				if (taken & SNAPGRP_TARGET)
+				{
+					g.stateTarget = g.nextState.target;
+					g.stateTargetGen = g.nextState.targetGen;
+					clent_TakeShooter(g);
+				}
 				if (taken & SNAPGRP_FLAGS)
 					g_flagWords[id] = fw;
 
 				SnapGhostSample& h = g.hist[g.head];
-				WORD shown = taken;
+				DWORD shown = taken;
 				if (gameTic < h.posTic)
-					shown &= (WORD)~(SNAPGRP_POS | SNAPGRP_POSZ);
-				if (gameTic < h.appearTic)
-					shown &= (WORD)~SNAPGRP_APPEAR;
-				g_stampHeldBack += clent_GroupCount((WORD)(taken & ~shown));
+					shown &= ~(DWORD)(SNAPGRP_POS | SNAPGRP_POSZ);
+				if (gameTic - (int)st.appearAge < h.appearTic)
+					shown &= ~(DWORD)SNAPGRP_APPEAR;
+				g_stampHeldBack += clent_GroupCount(taken & ~shown);
 				if (shown != 0)
 					MergeGroups(h.state, g_mapFrame, st, shown);
 				// Applied, so the law and the measurement run from it.
@@ -2024,8 +2352,9 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 					h.posMS = wallMS;
 					h.posTic = gameTic;
 				}
+				// [Kaori-Chani] Dated by the server's stamp, not by the snapshot carrying it (v42).
 				if (shown & SNAPGRP_APPEAR)
-					h.appearTic = gameTic;
+					h.appearTic = gameTic - (int)st.appearAge;
 				if ((taken & SNAPGRP_VELMISC) && MissileFlagged(g.nextState.misc))
 					g.everMissile = true;
 			}
@@ -2034,8 +2363,16 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			continue;
 		}
 
+		// [Kaori-Chani] An enter of another generation on a present ghost is a new occupant's: the
+		// old one leaves first, and this enters as on an absent ghost (B.11).
+		if (entering && g.present && (st.generation != g.generation))
+		{
+			clent_Leave(g, id, serverTic, wallMS);
+			++g_remakes;
+		}
+
 		// Not late: every carried group is taken, an enter defining all.
-		clent_StampGroups(g, g.present ? mask : (WORD)SNAPGRP_ALL, serverTic);
+		clent_StampGroups(g, g.present ? mask : (DWORD)SNAPGRP_ALL, serverTic);
 		// [Kaori-Chani] The flag words with them, an enter's from none, as StartEnter's state is.
 		if (entering)
 			memset(&g_flagWords[id], 0, sizeof(SnapFlagWords));
@@ -2052,6 +2389,9 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			if ((g.present == false) || (g.enterTargetNetID != targetId))
 				g.shooterTold = false;
 			g.enterTargetNetID = targetId;
+			g.enterTargetGen = targetGen;
+			g.stateTarget = st.target;
+			g.stateTargetGen = st.targetGen;
 			// A different shooter is a different missile in a reused slot
 			// (a lost leave); a re-sent enter carries the same one.
 			clent_TakeShooter(g);
@@ -2067,8 +2407,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 		}
 
 		// [Kaori-Chani] Past every guard, so this id is one the fold must visit.
-		if ((g_touchedIds != NULL) && (g_touchedCount < SNAP_MAXID))
-			g_touchedIds[g_touchedCount++] = id;
+		clent_Touch(id);
 
 		if (g.present == false)
 		{
@@ -2076,6 +2415,10 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			g.present = true;
 			clent_MarkPresent(id);
 			g.targetResolved = false;
+			// [Kaori-Chani] Its occupancy begins, dated as this datagram's events are (B.11).
+			g.generation = st.generation;
+			g.occupantTic = g_applyingGameTic - 1;
+			++g.occupancy;
 
 			// A fresh ghost has no history; seed the whole ring with the
 			// entering state so the first render is stable.
@@ -2091,7 +2434,10 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			// An enter carries position, set here as this path has no carry.
 			g.hist[0].posMS = wallMS;
 			g.hist[0].posTic = gameTic;
-			g.hist[0].appearTic = gameTic;
+			g.hist[0].appearTic = gameTic - (int)st.appearAge;
+			g.hist[0].recordQState = st.qstate;
+			g.hist[0].headQState = (st.headAge != 0) ? st.headQState : (WORD)SNAP_STATE_UNKNOWN;
+			g.hist[0].headTic = gameTic - HeadAgeTics(st.headAge, g_streamVersion);
 			// A fresh entity: nothing to difference against yet, and the
 			// previous occupant of this slot is not it.
 			g.accelZ = 0.0;
@@ -2101,7 +2447,9 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			g.velZTic = gameTic;
 			g.haveVelZ = true;
 			g.haveEvent = false;
+			g.haveTeleport = false;
 			g.enterMS = wallMS;
+			g.spawnTic = gameTic - (int)st.spawnAge;
 			if (pStats != NULL)
 				pStats->enters++;
 
@@ -2237,7 +2585,16 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			g.hist[g.head].posTic = (mask & SNAPGRP_POS)
 				? gameTic : g.hist[prevHead].posTic;
 			g.hist[g.head].appearTic = (mask & SNAPGRP_APPEAR)
-				? gameTic : g.hist[prevHead].appearTic;
+				? gameTic - (int)st.appearAge : g.hist[prevHead].appearTic;
+			// [Kaori-Chani] Its record's own state, not the event overlay a carried state keeps.
+			g.hist[g.head].recordQState = (mask & SNAPGRP_APPEAR)
+				? st.qstate : g.hist[prevHead].recordQState;
+			// [Kaori-Chani] Its head as its APPEAR told it, dated as appearTic is (c44d15).
+			g.hist[g.head].headQState = (mask & SNAPGRP_APPEAR)
+				? ((st.headAge != 0) ? st.headQState : (WORD)SNAP_STATE_UNKNOWN)
+				: g.hist[prevHead].headQState;
+			g.hist[g.head].headTic = (mask & SNAPGRP_APPEAR)
+				? gameTic - HeadAgeTics(st.headAge, g_streamVersion) : g.hist[prevHead].headTic;
 
 			// A group not carried keeps the previous sample's, event overlay
 			// and all.
@@ -2365,6 +2722,14 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			g.prevMS = (g.count > 1) ? g.hist[older].wallMS : g.hist[newest].wallMS;
 			g.prevTic = (g.count > 1) ? g.hist[older].serverTic : g.hist[newest].serverTic;
 		}
+
+		// [Kaori-Chani] A monster's target as its record carries it, taken as the shooter is.
+		if (mask & SNAPGRP_TARGET)
+		{
+			g.stateTarget = st.target;
+			g.stateTargetGen = st.targetGen;
+			clent_TakeShooter(g);
+		}
 	}
 
 	// off == size exactly, or we'd have returned above.
@@ -2440,7 +2805,9 @@ static void samp_Tally(unsigned int & c)
 
 // One sample through sample_compute, then the censuses its exit and
 // outcome feed.
-static bool clent_SampleInner(unsigned int id, unsigned int renderMS, SnapGhostPose& out)
+// [Kaori-Chani] With pExit, the exit it took.
+static bool clent_SampleInner(unsigned int id, unsigned int renderMS, SnapGhostPose& out,
+	int* pExit = NULL)
 {
 	const SnapGhost& g = g_ghosts[id];
 	const SnapEntityState& newest = g.hist[g.head].state;
@@ -2450,10 +2817,14 @@ static bool clent_SampleInner(unsigned int id, unsigned int renderMS, SnapGhostP
 	sg.head = g.head;
 	sg.count = g.count;
 	sg.enterMS = g.enterMS;
+	sg.spawnTic = g.spawnTic;
 	sg.eventSeq = g.eventSeq;
 	sg.accelZ = g.accelZ;
 	sg.velZTic = g.velZTic;
+	sg.haveTeleport = g.haveTeleport;
+	sg.teleportTic = g.teleportTic;
 	sg.bOther = (clent_Population(id) == CLENT_POP_OTHER);
+	sg.bRidden = (g_ridden != NULL) && g_ridden(id);
 	sg.newestAt = g.hist[g.head].wallMS;
 	sg.posAt = g.hist[g.head].posMS;
 	sg.bDated = clent_DateAges(g.hist[g.head].gameTic, g.hist[g.head].posTic, renderMS,
@@ -2468,6 +2839,8 @@ static bool clent_SampleInner(unsigned int id, unsigned int renderMS, SnapGhostP
 	c.lawGravity = g_lawGravity;
 
 	const SnapSampleOut o = ComputeSample(sg, c, renderMS, out);
+	if (pExit != NULL)
+		*pExit = o.exit;
 
 	// The newest record's age, bucketed, dated or from arrival.
 	{
@@ -2610,6 +2983,39 @@ bool zx::netsnapshot::SampleGhostQuiet(unsigned int id, unsigned int atMS, SnapG
 	g_sampleQuiet = false;
 	g_lastBranch = pszWas;
 	return ok;
+}
+
+bool zx::netsnapshot::SampleGhostLeft(unsigned int id, unsigned int atMS, SnapGhostPose& out)
+{
+	if (id >= SNAP_MAXID)
+		return false;
+	const char * pszWas = g_lastBranch;
+	int exit = SNAP_SAMPLE_ABSENT;
+	g_sampleQuiet = true;
+	const bool ok = clent_SampleInner(id, atMS, out, &exit);
+	g_sampleQuiet = false;
+	g_lastBranch = pszWas;
+	if (ok && ComputeSampleRunsPast(exit))
+	{
+		const SnapGhost& g = g_ghosts[id];
+		SnapGhostPose at;
+		ComputePoseFromState(g.hist[g.head].state, at);
+		out.x = at.x;
+		out.y = at.y;
+		out.z = at.z;
+		out.extrapolated = false;
+	}
+	return ok;
+}
+
+bool zx::netsnapshot::GhostNewestPos(unsigned int id, fixed_t& x, int& posTic)
+{
+	if ((g_ghosts == NULL) || (id >= SNAP_MAXID) || (g_ghosts[id].count == 0))
+		return false;
+	const SnapGhost& g = g_ghosts[id];
+	x = DequantPos(g.hist[g.head].state.qx);
+	posTic = g.hist[g.head].posTic;
+	return true;
 }
 
 // Samples, then measures how far the rendered position moved since last frame.
@@ -2860,6 +3266,11 @@ bool zx::netsnapshot::ClockTicAt(unsigned int ms, double& tic)
 	return ComputeClockTicAt(g_clock, ms, tic);
 }
 
+bool zx::netsnapshot::ClockFitTicAt(unsigned int ms, double& tic, double& spreadTics)
+{
+	return ComputeClockFitTicAt(g_clock, ms, tic, spreadTics);
+}
+
 // The origins of a sample's two ages, arrival times unless the model dates
 // them, which it returns true for.
 static bool clent_DateAges(int recTic, int posTic, unsigned int renderMS,
@@ -3058,24 +3469,61 @@ static QWORD snap_DecodePoseHash( bool bDump )
 
 // The game's hooks and view point, at their startup values for a whole run and restored after:
 // GhostFrame sets them on its first fill, and the pins were taken without them.
+// [Kaori-Chani] The occupant block's detour sink, which counts the detours reaching a mirror.
+static unsigned int g_stDetours = 0;
+static void clent_SelfTestDetour(unsigned int, WORD, int)
+{
+	++g_stDetours;
+}
+
+// [Kaori-Chani] A datagram of game tic `tic` for `id`, its events dated tic - 1 as the emitter's
+// are: a props set, a teleport, a detour and a branch, then an update moving it to x 99.
+static unsigned int clent_SelfTestDated(BYTE* payload, WORD id, int tic)
+{
+	SnapIdCursor one;
+	IdCursorReset(one);
+	SnapProps props;
+	memset(&props, 0, sizeof(props));
+	props.flags = SNAP_PROPS_ROLL;
+	props.roll = 0x1000;
+	unsigned int n = WriteRecordId(payload, id, one);
+	n += WritePropsBody(payload + n, props);
+	SnapEntityState st;
+	memset(&st, 0, sizeof(st));
+	n += WriteRecordId(payload + n, id, one);
+	n += WriteEventBody(payload + n, g_mapFrame, SNAPEV_TELEPORT, st, (unsigned int)(tic - 1));
+	// A detour's stamp is the tic after the one it ran on (ComputeDetourTic).
+	n += WriteRecordId(payload + n, id, one);
+	n += WriteEventBody(payload + n, g_mapFrame, SNAPEV_DETOUR, st, (unsigned int)tic);
+	st.qstate = 77;
+	st.qtics = 5;
+	st.qx = 99;
+	n += WriteRecordId(payload + n, id, one);
+	n += WriteEventBody(payload + n, g_mapFrame, SNAPEV_BRANCH, st, (unsigned int)(tic - 1));
+	n += WriteRecord(payload + n, g_mapFrame, id, one, (DWORD)SNAPGRP_POS, 0, st);
+	return n;
+}
+
 struct SelfTestStartup
 {
 	const ClentAnimatesFn animates;
 	const ClentLawGravityFn lawGravity;
 	const ClentPSpriteFn psprSink;
 	const ClentPropsFn propsSink;
+	const ClentDetourFn detourSink;
 	const unsigned int localPlayerId;
 	const bool viewValid;
 	const fixed_t viewX, viewY;
 
 	SelfTestStartup( ) : animates( g_animates ), lawGravity( g_lawGravity ), psprSink( g_psprSink ),
-		propsSink( g_propsSink ), localPlayerId( g_localPlayerId ), viewValid( g_viewValid ),
+		propsSink( g_propsSink ), detourSink( g_detourSink ), localPlayerId( g_localPlayerId ), viewValid( g_viewValid ),
 		viewX( g_viewX ), viewY( g_viewY )
 	{
 		g_animates = NULL;
 		g_lawGravity = NULL;
 		g_psprSink = NULL;
 		g_propsSink = NULL;
+		g_detourSink = NULL;
 		g_localPlayerId = 0;
 		g_viewValid = false;
 		g_viewX = g_viewY = 0;
@@ -3087,6 +3535,7 @@ struct SelfTestStartup
 		g_lawGravity = lawGravity;
 		g_psprSink = psprSink;
 		g_propsSink = propsSink;
+		g_detourSink = detourSink;
 		g_localPlayerId = localPlayerId;
 		g_viewValid = viewValid;
 		g_viewX = viewX;
@@ -3192,7 +3641,7 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 			st.effects = 3;
 			st.renderstate = 0x0DEADBEE;
 			IdCursorReset(one);
-			n = WriteRecord(payload, frame, 7, one, (WORD)(SNAPGRP_ALL | SNAPGRP_ENTER), 42, st);
+			n = WriteRecord(payload, frame, 7, one, (DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER), 42, st);
 
 			// id 9 enters at the opposite extremes, in the same payload.
 			memset(&st, 0, sizeof(st));
@@ -3205,7 +3654,7 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 			st.qvy = 32000;
 			st.qvz = -8;
 			n += WriteRecord(payload + n, frame, 9, one,
-				(WORD)(SNAPGRP_ALL | SNAPGRP_ENTER), 43, st);
+				(DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER), 43, st);
 
 			if (ApplyDelta(payload, n, 200, 200, 2000, NULL, 0, NULL) != 0)
 				{ Printf("selftest: decode check: enters rejected\n"); ++failures; }
@@ -3266,7 +3715,7 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 			memset(&st, 0, sizeof(st));
 			IdCursorReset(one);
 			unsigned int n = WriteRecord(payload, g_mapFrame, 9, one,
-				(WORD)(SNAPGRP_ALL | SNAPGRP_ENTER), 1, st);
+				(DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER), 1, st);
 
 			SnapProps props;
 			memset(&props, 0, sizeof(props));
@@ -3314,6 +3763,206 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 			}
 		}
 
+		SelfTestBlock("occupant generations");
+		// ---- an id's new occupant, and what an earlier one sent arriving late (B.11) ----
+		//
+		// Path 0 remakes: entered at 10, updated at 11, a new generation enters at 13, and the old
+		// occupant's datagram of 12 lands. Path 1 leaves at 12, enters anew at 14, and 11 lands.
+		{
+			BYTE payload[SNAP_MAX_RECORD_BYTES * 4 + SNAP_MAX_EVENT_BYTES * 4];
+			SnapEntityState st;
+			SnapIdCursor one;
+			unsigned int applied = 0, bad = 0;
+			g_detourSink = clent_SelfTestDetour;
+			for (unsigned int path = 0; path < 2; ++path)
+			{
+				const WORD id = (WORD)(21 + path);
+				const bool bLeave = (path == 1);
+				const int newAt = bLeave ? 14 : 13;
+				const int lateAt = bLeave ? 11 : 12;
+				const int stepAt = bLeave ? 12 : 11;
+				ClientReset();
+				SetStreamVersion(ZSNAP_VERSION);
+				memset(&st, 0, sizeof(st));
+				st.generation = 1;
+				IdCursorReset(one);
+				unsigned int n = WriteRecord(payload, g_mapFrame, id, one,
+					(DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER), 1, st);
+				ApplyDelta(payload, n, 10, 10, 1000, NULL, 0, NULL);
+				st.qx = 5;
+				IdCursorReset(one);
+				n = WriteRecord(payload, g_mapFrame, id, one, bLeave ? 0 : (DWORD)SNAPGRP_POS, 0,
+					st);
+				ApplyDelta(payload, n, stepAt, stepAt, 1100, NULL, 0, NULL);
+
+				// The new occupant, with no TID, target or health of its own.
+				memset(&st, 0, sizeof(st));
+				st.generation = 2;
+				IdCursorReset(one);
+				n = WriteRecord(payload, g_mapFrame, id, one, (DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER),
+					1, st);
+				const unsigned int remakes = g_remakes;
+				ApplyDelta(payload, n, newAt, newAt, 1300, NULL, 0, NULL);
+				const SnapGhost & g = g_ghosts[id];
+				if ((g.present == false) || (g.generation != 2) || (g.occupantTic != newAt - 1)
+					|| (g.occupancy != 2) || (g_remakes != remakes + (bLeave ? 0u : 1u)))
+				{
+					Printf("selftest: occupant path %u: the new enter left generation %u dated"
+						" %d, occupancy %u\n", path, g.generation, g.occupantTic, g.occupancy);
+					++failures;
+				}
+
+				// The earlier occupant's late datagram: no group taken and every event refused.
+				const unsigned int refused = g_evBeforeOccupant;
+				const unsigned int detours = g_stDetours;
+				PropsEventStats(applied, bad, true);
+				n = clent_SelfTestDated(payload, id, lateAt);
+				ApplyDelta(payload, n, lateAt, lateAt, 1400, NULL, 0, NULL);
+				PropsEventStats(applied, bad, true);
+				if ((g_evBeforeOccupant != refused + 4) || (applied != 0)
+					|| (g_stDetours != detours) || g.haveTeleport || g.haveEvent
+					|| (g.nextState.qx != 0))
+				{
+					Printf("selftest: occupant path %u: %u of 4 late events refused, %u props"
+						" applied, x %d\n", path, g_evBeforeOccupant - refused, applied,
+						(int)g.nextState.qx);
+					++failures;
+				}
+
+				// The new occupant's own, a tic on: every one taken.
+				n = clent_SelfTestDated(payload, id, newAt + 1);
+				ApplyDelta(payload, n, newAt + 1, newAt + 1, 1500, NULL, 0, NULL);
+				PropsEventStats(applied, bad, true);
+				if ((g_evBeforeOccupant != refused + 4) || (applied != 1)
+					|| (g_stDetours != detours + 1) || (g.haveTeleport == false)
+					|| (g.haveEvent == false) || (g.nextState.qx != 99))
+				{
+					Printf("selftest: occupant path %u: the new occupant's events refused\n",
+						path);
+					++failures;
+				}
+
+				// A re-sent enter keeps the occupancy and its date, so a tic before it is taken.
+				memset(&st, 0, sizeof(st));
+				st.generation = 2;
+				IdCursorReset(one);
+				n = WriteRecord(payload, g_mapFrame, id, one, (DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER),
+					1, st);
+				ApplyDelta(payload, n, newAt + 3, newAt + 3, 1600, NULL, 0, NULL);
+				IdCursorReset(one);
+				n = WriteRecordId(payload, id, one);
+				n += WriteEventBody(payload + n, g_mapFrame, SNAPEV_TELEPORT, st,
+					(unsigned int)(newAt + 1));
+				ApplyDelta(payload, n, newAt + 4, newAt + 4, 1700, NULL, 0, NULL);
+				if ((g.occupancy != 2) || (g.occupantTic != newAt - 1)
+					|| (g_evBeforeOccupant != refused + 4))
+				{
+					Printf("selftest: occupant path %u: a re-sent enter moved the occupancy\n",
+						path);
+					++failures;
+				}
+
+				// A remake's own datagram, its event after the enter as the emitter never puts
+				// one, dated a tic before it: taken.
+				st.generation = 3;
+				IdCursorReset(one);
+				n = WriteRecord(payload, g_mapFrame, id, one, (DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER),
+					1, st);
+				n += WriteRecordId(payload + n, id, one);
+				n += WriteEventBody(payload + n, g_mapFrame, SNAPEV_TELEPORT, st,
+					(unsigned int)(newAt + 5));
+				ApplyDelta(payload, n, newAt + 6, newAt + 6, 1800, NULL, 0, NULL);
+				if ((g.occupancy != 3) || (g.haveTeleport == false)
+					|| (g.teleportTic != newAt + 5) || (g_evBeforeOccupant != refused + 4))
+				{
+					Printf("selftest: occupant path %u: the remake's own event refused\n", path);
+					++failures;
+				}
+			}
+			g_detourSink = NULL;
+
+			// A shooter at generation 5, and missiles naming it at 5, at 6, whose enter has
+			// not landed, and at 4, which has gone.
+			ClientReset();
+			SetStreamVersion(ZSNAP_VERSION);
+			memset(&st, 0, sizeof(st));
+			st.generation = 5;
+			IdCursorReset(one);
+			unsigned int n = WriteRecord(payload, g_mapFrame, 30, one,
+				(DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER), 1, st);
+			memset(&st, 0, sizeof(st));
+			for (unsigned int k = 0; k < 3; ++k)
+			{
+				const BYTE refGen = (BYTE)((k == 0) ? 5 : ((k == 1) ? 6 : 4));
+				n += WriteRecord(payload + n, g_mapFrame, (WORD)(31 + k), one,
+					(DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER), 1, st, NULL, 30, NULL, NULL, refGen);
+			}
+			ApplyDelta(payload, n, 20, 20, 2000, NULL, 0, NULL);
+			bool bResolved = false, bChanged = false;
+			if ((GhostTarget(31, bResolved, bChanged) != 30) || (GhostShooterSent(31) != 30)
+				|| (GhostTarget(32, bResolved, bChanged) != 0) || (GhostShooterSent(32) != 30)
+				|| (GhostTarget(33, bResolved, bChanged) != 0) || (GhostShooterSent(33) != 0))
+			{
+				Printf("selftest: a shooter's reference by generation resolved wrongly\n");
+				++failures;
+			}
+		}
+
+		SelfTestBlock("an event's move folded");
+		// [Kaori-Chani] A branch event's move on a present ghost, its id among those the fold takes
+		// (B.51).
+		{
+			BYTE payload[SNAP_MAX_RECORD_BYTES + SNAP_MAX_EVENT_BYTES];
+			SnapEntityState st;
+			SnapIdCursor one;
+			ClientReset();
+			SetStreamVersion(ZSNAP_VERSION);
+			memset(&st, 0, sizeof(st));
+			IdCursorReset(one);
+			unsigned int n = WriteRecord(payload, g_mapFrame, 40, one,
+				(DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER), 1, st);
+			ApplyDelta(payload, n, 10, 10, 1000, NULL, 0, NULL);
+			st.qstate = 77;
+			st.qtics = 5;
+			st.qx = 40;
+			IdCursorReset(one);
+			n = WriteRecordId(payload, 40, one);
+			n += WriteEventBody(payload + n, g_mapFrame, SNAPEV_BRANCH, st, 11);
+			const unsigned int evApplied = g_evApplied;
+			ApplyDelta(payload, n, 12, 12, 1100, NULL, 0, NULL);
+			unsigned int count = 0;
+			const unsigned int * const pIds = TouchedIds(count);
+			bool bListed = false;
+			for (unsigned int k = 0; k < count; ++k)
+				bListed = bListed || (pIds[k] == 40);
+			if (g_evApplied != evApplied + 1)
+			{
+				Printf("selftest: a branch event moving a present ghost was not applied\n");
+				++failures;
+			}
+			else if (bListed == false)
+			{
+				Printf("selftest: a branch event's id is not among the ids the fold takes\n");
+				++failures;
+			}
+			st.qx = 60;
+			IdCursorReset(one);
+			n = WriteRecordId(payload, 40, one);
+			n += WriteEventBody(payload + n, g_mapFrame, SNAPEV_BRANCH, st, 12);
+			n += WriteRecord(payload + n, g_mapFrame, 40, one, (DWORD)SNAPGRP_POS, 0, st);
+			ApplyDelta(payload, n, 13, 13, 1200, NULL, 0, NULL);
+			const unsigned int * const pTwice = TouchedIds(count);
+			unsigned int listed = 0;
+			for (unsigned int k = 0; k < count; ++k)
+				listed += (pTwice[k] == 40) ? 1u : 0u;
+			if (listed != 1)
+			{
+				Printf("selftest: an event and a record listed their id %u times, not once\n",
+					listed);
+				++failures;
+			}
+		}
+
 		SelfTestBlock("ghost table");
 		ClientReset();
 		SetStreamVersion(ZSNAP_VERSION);
@@ -3328,7 +3977,7 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 		// Enter id 7, class 1, every group with SNAPGRP_ENTER, fields zero.
 		memset(&st, 0, sizeof(st));
 		IdCursorReset(one);
-		n = WriteRecord(payload, g_mapFrame, 7, one, (WORD)(SNAPGRP_ALL | SNAPGRP_ENTER), 1, st);
+		n = WriteRecord(payload, g_mapFrame, 7, one, (DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER), 1, st);
 		if (ApplyDelta(payload, n, 100, 100, 1000, NULL, 0, NULL) != 0)
 			{ Printf("selftest: fixture enter rejected (id 7)\n"); ++failures; }
 
@@ -3374,7 +4023,7 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 			st.qvx = 8 * 4;						// 8 units/tic
 			st.misc = (BYTE)SNAP_MISC_BALLISTIC;	// extrapolate me
 			IdCursorReset(one);
-			n = WriteRecord(payload, g_mapFrame, 9, one, (WORD)(SNAPGRP_ALL | SNAPGRP_ENTER),
+			n = WriteRecord(payload, g_mapFrame, 9, one, (DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER),
 				1, st);
 			if (ApplyDelta(payload, n, 300, 300, 1000, NULL, 0, NULL) != 0)
 				{ Printf("selftest: fixture enter rejected (id 9)\n"); ++failures; }
@@ -3417,7 +4066,7 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 			st.qx = 16;
 			st.qvx = 8 * 4;						// 8 units/tic, no missile bit
 			IdCursorReset(one);
-			n = WriteRecord(payload, g_mapFrame, bid, one, (WORD)(SNAPGRP_ALL | SNAPGRP_ENTER),
+			n = WriteRecord(payload, g_mapFrame, bid, one, (DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER),
 				1, st);
 			if (ApplyDelta(payload, n, 390, 390, 1000, NULL, 0, NULL) != 0)
 				{ Printf("selftest: fixture enter rejected (body held)\n"); ++failures; }
@@ -3431,7 +4080,7 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 			st.qvx = 8 * 4;						// 8 units/tic
 			st.misc = SNAP_MISC_STEERING;		// unproven, so extrapvel and not ballistic
 			IdCursorReset(one);
-			n = WriteRecord(payload, g_mapFrame, vid, one, (WORD)(SNAPGRP_ALL | SNAPGRP_ENTER),
+			n = WriteRecord(payload, g_mapFrame, vid, one, (DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER),
 				1, st);
 			if (ApplyDelta(payload, n, 400, 400, 1000, NULL, 0, NULL) != 0)
 				{ Printf("selftest: fixture enter rejected (velocity exit)\n"); ++failures; }
@@ -3484,7 +4133,7 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 			st.qvx = 25 * 4;
 			st.misc = SNAP_MISC_STEERING;			// unproven, as a new missile is
 			IdCursorReset(one);
-			n = WriteRecord(payload, g_mapFrame, fid, one, (WORD)(SNAPGRP_ALL | SNAPGRP_ENTER),
+			n = WriteRecord(payload, g_mapFrame, fid, one, (DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER),
 				1, st);
 			if (ApplyDelta(payload, n, 700, 700, 5000, NULL, 0, NULL) != 0)
 				{ Printf("selftest: fixture enter rejected (first sample)\n"); ++failures; }
@@ -3502,7 +4151,7 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 			st.qvx = 1;
 			st.misc = SNAP_MISC_STEERING;		// a body would be held, never drawn in its cell
 			IdCursorReset(one);
-			n = WriteRecord(payload, g_mapFrame, sid, one, (WORD)(SNAPGRP_ALL | SNAPGRP_ENTER),
+			n = WriteRecord(payload, g_mapFrame, sid, one, (DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER),
 				1, st);
 			if (ApplyDelta(payload, n, 600, 600, 3000, NULL, 0, NULL) != 0)
 				{ Printf("selftest: fixture enter rejected (slow cell)\n"); ++failures; }
@@ -3534,7 +4183,7 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 			st.qvx = 25 * 4;						// 25 units/tic
 			st.misc = (WORD)SNAP_MISC_BALLISTIC;
 			IdCursorReset(one);
-			n = WriteRecord(payload, g_mapFrame, mid, one, (WORD)(SNAPGRP_ALL | SNAPGRP_ENTER),
+			n = WriteRecord(payload, g_mapFrame, mid, one, (DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER),
 				1, st);
 			if (ApplyDelta(payload, n, 500, 500, 1000, NULL, 0, NULL) != 0)
 				{ Printf("selftest: fixture enter rejected (event position)\n"); ++failures; }
@@ -3585,7 +4234,7 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 			SetStreamVersion(ZSNAP_VERSION);
 			LateEntersUnheld(true);
 			memset(&st, 0, sizeof(st));
-			const WORD enterMask = (WORD)(SNAPGRP_ALL | SNAPGRP_ENTER);
+			const DWORD enterMask = (DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER);
 
 			// Id 21, never held: a leave at 500, then enters at 498 and 502.
 			IdCursorReset(one);

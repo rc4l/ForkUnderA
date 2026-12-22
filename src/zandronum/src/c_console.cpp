@@ -87,6 +87,7 @@
 #include "c_consolebuffer.h"	// [rc4l] uzdoom@9d846395b
 #include "computation/midmessagelog_compute.h"
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
+#include "features/textscale/computation/textscale_compute.h"   // [Doruk-Aksoy] ComputeTextScaleScreen
 
 #define LEFTMARGIN 8
 #define RIGHTMARGIN 8
@@ -146,6 +147,11 @@ float g_fXScale, g_fYScale;
 float g_rXScale, g_rYScale;
 // How tall is the smallfont, scaling considered?
 ULONG g_ulTextHeight;
+// [Doruk-Aksoy] The virtual screen scaled text is laid out on, which con_virtualwidth/height of 0 sizes automatically.
+static int g_iVirtualWidth = 640, g_iVirtualHeight = 480;
+
+int C_VirtualWidth() { return g_iVirtualWidth; }
+int C_VirtualHeight() { return g_iVirtualHeight; }
 
 static int TopLine, InsertLine;
 
@@ -199,7 +205,8 @@ CVAR (Float, con_notifytime, 3.f, CVAR_ARCHIVE)
 CVAR (Bool, con_centernotify, false, CVAR_ARCHIVE)
 // [BC] con_scaletext is back to being a bool.
 // [AK] Converted to a CUSTOM_CVAR.
-CUSTOM_CVAR(Bool, con_scaletext, 0, CVAR_ARCHIVE)		// Scale text at high resolutions?
+// [Doruk-Aksoy] On by default, with an automatic size, as UZDoom scales text by the screen (features/textscale).
+CUSTOM_CVAR(Bool, con_scaletext, 1, CVAR_ARCHIVE)		// Scale text at high resolutions?
 {
 	// [AK] Update the scaling of the virtual screen.
 	C_UpdateVirtualScreen();
@@ -215,21 +222,25 @@ CUSTOM_CVAR(Float, con_alpha, 0.75f, CVAR_ARCHIVE)
 CVAR (String, con_ctrl_d, "", CVAR_ARCHIVE|CVAR_GLOBALCONFIG)
 
 // [BC] Allow users to specify a virtual width and height when text scaling is enabled.
-CUSTOM_CVAR( Int, con_virtualwidth, 640, CVAR_ARCHIVE )
+// [Doruk-Aksoy] 0 is automatic, UZDoom's uiscale.
+CUSTOM_CVAR( Int, con_virtualwidth, 0, CVAR_ARCHIVE )
 {
 	// [RC] Less than 4 crashes in the menu, less than 8 in game. Set to 32 to be safe.
-	if ( self < 32 )
-		self = 32;
+	const int setting = zx::textscale::ComputeVirtualSizeSetting( self );
+	if ( self != setting )
+		self = setting;
 
 	// [AK] Update the scaling of the virtual screen.
 	C_UpdateVirtualScreen();
 }
 
-CUSTOM_CVAR( Int, con_virtualheight, 480, CVAR_ARCHIVE )
+// [Doruk-Aksoy] 0 is automatic, UZDoom's uiscale.
+CUSTOM_CVAR( Int, con_virtualheight, 0, CVAR_ARCHIVE )
 {
 	// [RC] Less than 4 crashes in the menu, less than 8 in game. Set to 32 to be safe.
-	if ( self < 32 )
-		self = 32;
+	const int setting = zx::textscale::ComputeVirtualSizeSetting( self );
+	if ( self != setting )
+		self = setting;
 
 	// [AK] Update the scaling of the virtual screen.
 	C_UpdateVirtualScreen();
@@ -642,7 +653,7 @@ void C_AddNotifyString (int printlevel, const char *source)
 
 	// [BC] If text scaling is enabled, allow users to specify a virtual screen width/height.
 	if ( con_scaletext )
-		width = con_virtualwidth;
+		width = g_iVirtualWidth;
 	else
 		width = DisplayWidth;
 
@@ -2450,24 +2461,21 @@ bool C_ShouldForceInterpolation()
 //
 void C_UpdateVirtualScreen()
 {
-	g_bScale = false;
-
 	// [AK] Only enable scaling if the virtual screen's size is different from the native screen's.
-	if (( con_scaletext ) && ( con_virtualwidth > 0 ) && ( con_virtualheight > 0 ))
-	{
-		if (( con_virtualwidth != SCREENWIDTH ) || ( con_virtualheight != SCREENHEIGHT ))
-			g_bScale = true;
-	}
+	const zx::textscale::VirtualScreen virt = zx::textscale::ComputeTextScaleScreen( con_scaletext, con_virtualwidth, con_virtualheight, SCREENWIDTH, SCREENHEIGHT );
+	g_iVirtualWidth = virt.width;
+	g_iVirtualHeight = virt.height;
+	g_bScale = virt.scaled;
 
 	g_ulTextHeight = SmallFont ? SmallFont->GetHeight( ) + 1 : 0;
 
 	if ( g_bScale )
 	{
-		g_fXScale = static_cast<float>( con_virtualwidth ) / 320.0f;
-		g_fYScale = static_cast<float>( con_virtualheight ) / 200.0f;
-		g_rXScale = static_cast<float>( con_virtualwidth ) / SCREENWIDTH;
-		g_rYScale = static_cast<float>( con_virtualheight ) / SCREENHEIGHT;
-		g_ulTextHeight = Scale( SCREENHEIGHT, g_ulTextHeight, con_virtualheight );
+		g_fXScale = static_cast<float>( g_iVirtualWidth ) / 320.0f;
+		g_fYScale = static_cast<float>( g_iVirtualHeight ) / 200.0f;
+		g_rXScale = static_cast<float>( g_iVirtualWidth ) / SCREENWIDTH;
+		g_rYScale = static_cast<float>( g_iVirtualHeight ) / SCREENHEIGHT;
+		g_ulTextHeight = Scale( SCREENHEIGHT, g_ulTextHeight, g_iVirtualHeight );
 	}
 	else
 	{

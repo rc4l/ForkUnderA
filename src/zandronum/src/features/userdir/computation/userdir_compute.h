@@ -10,6 +10,9 @@
 
 namespace zx { namespace userdir {
 
+// [Doruk-Aksoy] givenPath with forward slashes and no trailing slash, or empty when none is given.
+std::string ComputeGivenFolder(const char *givenPath);
+
 // [Doruk-Aksoy] The given folder when there is one (forward slashes, no trailing slash), else cachePath less its last two parts ("/zdoom/cache") with gameName after it.
 std::string ComputeFuaUserPath(const char *givenPath, const char *cachePath, const char *gameName);
 

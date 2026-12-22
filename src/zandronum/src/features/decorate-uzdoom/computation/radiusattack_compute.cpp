@@ -3,6 +3,7 @@
 
 #include "features/decorate-uzdoom/computation/radiusattack_compute.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace zx { namespace decorateuzdoom {
@@ -37,6 +38,25 @@ bool ComputeCircularThrust(double dx, double dy, double dz, double thrust, doubl
 	out[1] = dy / len * thrust;
 	out[2] = dz / len * thrust;
 	return true;
+}
+
+// [Doruk-Aksoy] UZDoom's clamp: the upper bound first, so the lower one wins when they cross.
+static double ClampLikeUZDoom(double v, double lo, double hi)
+{
+	return std::max(std::min(v, hi), lo);
+}
+
+double ComputeRadiusFullDistance(double fulldamagedistance, double bombdistance)
+{
+	return ClampLikeUZDoom(fulldamagedistance, 0.0, bombdistance - 1.0);
+}
+
+int ComputeOldRadiusDamage(int bombdamage, double dist, double bombdistance, double fulldamagedistance)
+{
+	if (dist >= bombdistance)
+		return -1;
+	const double from = ClampLikeUZDoom(dist - fulldamagedistance, 0.0, dist);
+	return int(double(bombdamage) * (bombdistance - from) / bombdistance);
 }
 
 }} // namespace zx::decorateuzdoom

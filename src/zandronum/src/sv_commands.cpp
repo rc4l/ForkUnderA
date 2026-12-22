@@ -106,6 +106,7 @@
 #include "features/burrow/burrow.h"   // [MGOOOOOO] the burrow properties SetThingProperty carries
 #include "features/sticky/sticky.h"   // [MGOOOOOO] FuaThingStick's WireStick, and StickHostAlpha on SetThingProperty
 #include "features/attach-light/computation/attachlight_compute.h"	// [Doruk-Aksoy] FuaThingUserLight's UserLight
+#include "features/view-fog/computation/viewfog_compute.h"	// [Doruk-Aksoy] FuaSetViewFog's FogWire
 
 CVAR (Bool, sv_showwarnings, false, CVAR_GLOBALCONFIG|CVAR_ARCHIVE)
 
@@ -760,6 +761,30 @@ void SERVERCOMMANDS_FuaSetShaderEnabled( const char *shader, bool own, bool enab
 	command.SetEnabled( enabled );
 	command.SetDuration( remainingTics );
 	command.SetElapsed( elapsedTics );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+//
+// [Doruk-Aksoy] features/view-fog: a whole view fog, to every client or, with SVCF_ONLYTHISCLIENT, one.
+void SERVERCOMMANDS_FuaSetViewFog( bool own, const zx::viewfog::FogWire &wire, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	ServerCommands::FuaSetViewFog command;
+	command.SetOwn( own );
+	command.SetState( wire.state );
+	command.SetRgb( (int)wire.rgb );
+	command.SetStart( wire.start );
+	command.SetEnd( wire.end );
+	command.SetToVscale( wire.toVscale );
+	command.SetFadeLeft( wire.fadeLeft );
+	command.SetFade( wire.fade );
+	command.SetVscale( wire.shape.vscale );
+	command.SetCentre( wire.shape.centre );
+	command.SetTid( wire.shape.tid );
+	command.SetCurve( wire.shape.curve );
+	command.SetAmplitude( wire.shape.amplitude );
+	command.SetScale( wire.shape.scale );
+	command.SetSpeed( wire.shape.speed );
 	command.sendCommandToClients( ulPlayerExtra, flags );
 }
 
@@ -2660,8 +2685,10 @@ void SERVERCOMMANDS_SetThingSpawnPoint( AActor *pActor, ULONG ulPlayerExtra, Ser
 //
 void SERVERCOMMANDS_SetThingSpecial( AActor *pActor, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
-	// [Kaori-Chani] features/net-snapshot: not sent for an actor the snapshot carries instead.
-	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_EXISTENCE ))
+	// [Kaori-Chani] features/net-snapshot: not sent for an actor the snapshot carries instead,
+	// whose props carry the special a send to everyone sets.
+	if ( zx::netsnapshot::SuppressesLegacyMember( pActor, SNAP_PROPSM_SPECIAL,
+		( flags & SVCF_ONLYTHISCLIENT ) == 0 ))
 		return;
 
 	if ( !EnsureActorHasNetID (pActor) )
@@ -2728,8 +2755,10 @@ void SERVERCOMMANDS_SetThingTics( AActor *pActor, ULONG ulPlayerExtra, ServerCom
 //
 void SERVERCOMMANDS_SetThingReactionTime( AActor *pActor, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
-	// [Kaori-Chani] features/net-snapshot: not sent for an actor the snapshot carries instead.
-	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_EXISTENCE ))
+	// [Kaori-Chani] features/net-snapshot: not sent for an actor the snapshot carries instead,
+	// whose props carry the reaction time a send to everyone sets.
+	if ( zx::netsnapshot::SuppressesLegacyMember( pActor, SNAP_PROPSM_REACTION,
+		( flags & SVCF_ONLYTHISCLIENT ) == 0 ))
 		return;
 
 	if ( !EnsureActorHasNetID (pActor) )
@@ -3758,6 +3787,10 @@ void SERVERCOMMANDS_SetSectorFloorPlane( ULONG ulSector, ULONG ulPlayerExtra, Se
 	if ( ulSector >= (ULONG)numsectors )
 		return;
 
+	// [Kaori-Chani] features/net-snapshot: a write every client is sent folds into a GONE pending
+	// on its plane, so a late GONE cannot undo it.
+	zx::netsnapshot::FoldPlaneWrite( ulSector, false, ulPlayerExtra, flags );
+
 	ServerCommands::SetSectorFloorPlane command;
 	command.SetSector( &sectors[ulSector] );
 	command.SetHeight( sectors[ulSector].floorplane.d );
@@ -3770,6 +3803,10 @@ void SERVERCOMMANDS_SetSectorCeilingPlane( ULONG ulSector, ULONG ulPlayerExtra, 
 {
 	if ( ulSector >= (ULONG)numsectors )
 		return;
+
+	// [Kaori-Chani] features/net-snapshot: a write every client is sent folds into a GONE pending
+	// on its plane, so a late GONE cannot undo it.
+	zx::netsnapshot::FoldPlaneWrite( ulSector, true, ulPlayerExtra, flags );
 
 	ServerCommands::SetSectorCeilingPlane command;
 	command.SetSector( &sectors[ulSector] );

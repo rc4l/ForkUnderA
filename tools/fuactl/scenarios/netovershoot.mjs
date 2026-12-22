@@ -1,11 +1,14 @@
 // [Kaori-Chani] Speed-50 missiles fired at a barrel, a barrel's edge, a barrel rolling toward the
 // gunner, a pillar's corner, a monster carrying a stuck dart and down at the floor, one whose
-// script stops it bouncing off floors and one whose script lets it pass a barrel, the clients at
+// script stops it bouncing off floors, one whose script lets it pass a barrel, down beside a
+// step-up and onto a 3D floor, each where the box's floor stands above the centre's, level into a
+// 3D floor's side, a 3D midtexture, an impassable one it passes and a door that shuts while it
+// flies, with a lift rising and falling beside, the clients at
 // 150 ms: exit 0 when no machine's copy of a missile in flight, read each tic, reaches more than 8
 // units past its lane's target, a floor's where the server's struck it, nor stops short of the
 // server's reach, as at level 3 a mirror flew past the targets, or slid along the floor, until the
 // death record came, and every machine's carrier shows the dart's stick before its missile
-// arrives, a legacy client judged only on seeing each lane's flight.
+// arrives.
 //
 // usage:  node scenarios/netovershoot.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -14,7 +17,7 @@ import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, who, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const GUNNER = "ZxRocketeer", GUNNER_ED = 20461, GUNNER_TID = 23;
 // [Kaori-Chani] The floor lane's gunner, which fires its missile this many degrees down.
@@ -28,7 +31,22 @@ export const BOUNCE_ROCKET = "ZxBounceRocket", THRU_ROCKET = "ZxThruRocket";
 // the flight, well before the server's meets the floor or the barrel.
 export const UNBOUNCE_FLAG = "BOUNCEONFLOORS", THRU_FLAG = "THRUACTORS", FLAG_TICS = 3;
 // [Kaori-Chani] The room's east wall, the passed lane's target, and its north wall.
-export const EAST_X = 1536, ROOM_TOP = 1792;
+export const EAST_X = 1536, ROOM_TOP = 2944;
+// [Kaori-Chani] The step-up lane's strip, its floor this high, from STEP_X to STEP_END and its near
+// edge PILLAR_GAP off the lane, so the missile's box meets its floor while the centre's is 0.
+export const STEP_HEIGHT = 16, STEP_X = 256, STEP_END = 1400, STEP_WIDTH = 64;
+// [Kaori-Chani] The 3D-floor lane's solid slab, from FFLOOR_BOTTOM to STEP_HEIGHT over the
+// lane, its target sector tagged FFLOOR_TAG and its control sector outside the room.
+export const FFLOOR_BOTTOM = 8, FFLOOR_TAG = 5, FFLOOR_HALF = 48, CONTROL_X = 1700;
+// [Kaori-Chani] Where the level lanes' obstacles stand: a 3D slab from SIDE_BOTTOM to SIDE_TOP,
+// SIDE_DEPTH deep, then a 3D midtexture's and a door's sectors, each OBSTACLE_DEPTH deep.
+export const OBSTACLE_X = 1000, SIDE_DEPTH = 64, SIDE_BOTTOM = 8, SIDE_TOP = 128, SIDE_TAG = 6;
+export const OBSTACLE_DEPTH = 16, MIDTEX = "MIDGRATE";
+// [Kaori-Chani] The door shuts this many tics after the gunners wake, its ceiling lowered at once.
+export const DOOR_TAG = 7, DOOR_TICS = 8;
+// [Kaori-Chani] A lift off the lanes, rising and falling from the start, which moves a plane while
+// the missiles fly.
+export const LIFT_TAG = 8, LIFT_HEIGHT = 64, LIFT_X = 1400, LIFT_SIZE = 96;
 export const ROCKET = "ZxSlowRocket", BARREL = "ZxBarrel", BARREL_ED = 20462;
 // [Kaori-Chani] The missiles the judge reads, each a ZxSlowRocket in flight and death.
 export const ROCKETS = [ROCKET, BOUNCE_ROCKET, THRU_ROCKET];
@@ -67,6 +85,12 @@ export const LANES = [
   { name: "floor", y: 1216, edge: null, struck: true, gunner: DIVER_ED },
   { name: "unbounce", y: 1408, edge: null, struck: true, gunner: BOUNCER_ED },
   { name: "passed", y: 1600, edge: EAST_X, gunner: THRU_GUNNER_ED },
+  { name: "stepup", y: 1792, edge: null, struck: true, gunner: DIVER_ED },
+  { name: "ffloor", y: 1984, edge: null, struck: true, gunner: DIVER_ED },
+  { name: "ffside", y: 2176, edge: OBSTACLE_X },
+  { name: "midtex", y: 2368, edge: OBSTACLE_X },
+  { name: "midpass", y: 2560, edge: EAST_X },
+  { name: "door", y: 2752, edge: OBSTACLE_X },
 ];
 // [Kaori-Chani] How far off its lane's y a row still stands on it.
 export const LANE_BAND = 64;
@@ -75,9 +99,6 @@ export const LIMIT = 8;
 // [Kaori-Chani] How near the server's missile must come, as its last read in flight can be up to a
 // tic's travel short, and how far short of that a client's may stop where the snapshot draws it.
 export const APPROACH = 2 * SPEED, SHORT = SPEED + LIMIT;
-// [Kaori-Chani] Whether the snapshot draws a client's missiles, so its reach is judged: a
-// legacy client's own copy flies by legacy's timing, which isn't this port's to judge.
-export const snapshotDraws = (config) => Number(config?.serverCvars?.fua_snap ?? 0) !== 0;
 // [Kaori-Chani] Each machine's own tics read from the puke: the gunners wake 20 tics in, and the
 // flights take about 18.
 export const READ_TICS = 70;
@@ -266,25 +287,28 @@ Actor ${DART}
 
 export const STRINGS = [DART, UNBOUNCE_FLAG, THRU_FLAG];
 
+const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8",
+  textureceiling: "CEIL3_5", lightlevel: 192 };
+
 // [Kaori-Chani] A missile's script changing one of its own flags, the missile its activator.
 const flagScript = (number, flag, on) => ({ number, type: SCRIPT.CLOSED,
   code: [PCD.DELAYDIRECT, FLAG_TICS - 1,
     ...callFunc(ACSF.SetActorFlag, [0, STRINGS.indexOf(flag), on]), PCD.DROP, PCD.TERMINATE] });
 
 // [Kaori-Chani] Puked on the server once every client is in: the dart is fired west at the carrier,
-// then the gunners wake, each sees a player and fires once, and the rolling barrel starts; two
-// missiles run their own scripts in flight.
+// then the lift starts and the gunners wake, each sees a player and fires once, the rolling barrel
+// starts and the door shuts; two missiles run their own scripts in flight.
 export const SCRIPTS = [
   { number: 1, type: SCRIPT.CLOSED,
     code: [...[DART_SPOT_TID, STRINGS.indexOf(DART), 128, DART_SPEED * 8, 0, 0, 0]
       .flatMap((v) => [PCD.PUSHNUMBER, v]), PCD.SPAWNPROJECTILE, PCD.DELAYDIRECT, WAKE_TICS,
-    ...callSpecial(SPECIAL.Thing_Activate, [GUNNER_TID]), PCD.TERMINATE] },
+    ...callSpecial(SPECIAL.Plat_PerpetualRaise, [LIFT_TAG, 32, 35]),
+    ...callSpecial(SPECIAL.Thing_Activate, [GUNNER_TID]), PCD.DELAYDIRECT, DOOR_TICS,
+    ...callSpecial(SPECIAL.Ceiling_LowerInstant, [DOOR_TAG, 0, ROOM.heightceiling / 8]),
+    PCD.TERMINATE] },
   flagScript(2, UNBOUNCE_FLAG, 0),
   flagScript(3, THRU_FLAG, 1),
 ];
-
-const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8",
-  textureceiling: "CEIL3_5", lightlevel: 192 };
 
 export function buildOvershootMap() {
   const m = new UdmfMap();
@@ -293,6 +317,39 @@ export function buildOvershootMap() {
   const pillarY = laneNamed("pillar").y + PILLAR_GAP;
   m.block(PILLAR_X, pillarY, PILLAR_X + PILLAR_SIZE, pillarY + PILLAR_SIZE,
     { ...ROOM, heightfloor: 256 }, room, () => ({ texturebottom: "STARTAN2" }));
+  const stepY = laneNamed("stepup").y + PILLAR_GAP;
+  m.block(STEP_X, stepY, STEP_END, stepY + STEP_WIDTH, { ...ROOM, heightfloor: STEP_HEIGHT }, room,
+    () => ({ texturebottom: "STARTAN2" }));
+  const slabY = laneNamed("ffloor").y;
+  m.block(STEP_X, slabY - FFLOOR_HALF, STEP_END, slabY + FFLOOR_HALF, { ...ROOM, id: FFLOOR_TAG },
+    room);
+  // [Kaori-Chani] The slab's control sector, its floor and ceiling the slab's bottom and top.
+  m.room(CONTROL_X, 0, CONTROL_X + 64, 64, { ...ROOM, heightfloor: FFLOOR_BOTTOM,
+    heightceiling: STEP_HEIGHT }, (edge) => ({ side: { texturemiddle: "STARTAN2" },
+    line: (edge === "west") ? { special: SPECIAL.Sector_Set3DFloor, arg0: FFLOOR_TAG, arg1: 1,
+      arg2: 0, arg3: 255 } : {} }));
+  const sideY = laneNamed("ffside").y;
+  m.block(OBSTACLE_X, sideY - FFLOOR_HALF, OBSTACLE_X + SIDE_DEPTH, sideY + FFLOOR_HALF,
+    { ...ROOM, id: SIDE_TAG }, room);
+  // [Kaori-Chani] The tall slab's control sector, beside the first.
+  m.room(CONTROL_X, 128, CONTROL_X + 64, 192, { ...ROOM, heightfloor: SIDE_BOTTOM,
+    heightceiling: SIDE_TOP }, (edge) => ({ side: { texturemiddle: "STARTAN2" },
+    line: (edge === "west") ? { special: SPECIAL.Sector_Set3DFloor, arg0: SIDE_TAG, arg1: 1,
+      arg2: 0, arg3: 255 } : {} }));
+  // [Kaori-Chani] A 3D midtexture standing on the floor across each midtexture lane, as its west
+  // line, the pass lane's impassable, which lets a missile through.
+  for (const [name, extra] of [["midtex", {}], ["midpass", { midtex3dimpassible: true }]]) {
+    const y = laneNamed(name).y;
+    const mid = () => ({ texturemiddle: MIDTEX });
+    m.block(OBSTACLE_X, y - FFLOOR_HALF, OBSTACLE_X + OBSTACLE_DEPTH, y + FFLOOR_HALF, ROOM, room,
+      (e) => ((e === "west") ? mid() : {}), (e) => ((e === "west") ? mid() : {}),
+      (e) => ((e === "west") ? { midtex3d: true, dontpegbottom: true, ...extra } : {}));
+  }
+  const doorY = laneNamed("door").y;
+  m.block(OBSTACLE_X, doorY - FFLOOR_HALF, OBSTACLE_X + OBSTACLE_DEPTH, doorY + FFLOOR_HALF,
+    { ...ROOM, id: DOOR_TAG }, room, () => ({ texturetop: "STARTAN2" }));
+  m.block(LIFT_X, 32, LIFT_X + LIFT_SIZE, 32 + LIFT_SIZE, { ...ROOM, heightfloor: LIFT_HEIGHT,
+    id: LIFT_TAG }, room, () => ({ texturebottom: "STARTAN2" }));
   m.thing({ x: 448, y: 64, angle: 90, type: 1 });
   addPlayerStarts(m, [[640, 64], [832, 64], [1280, 64]]);
   for (const lane of LANES) {
@@ -378,15 +435,13 @@ export function furthest(reads, touches = {}) {
   return lanes;
 }
 
-// [Kaori-Chani] A machine's faults by lane: no missile in flight, then, unless it's a client not
-// `drawn`, one short of its target (the server's) or of the server's reach, or past over the limit.
-export function overshootFaults(lanes, tics, server = null, drawn = true) {
+// [Kaori-Chani] A machine's faults by lane: no missile in flight, then one short of its target (the server's) or of the server's reach, or past over the limit.
+export function overshootFaults(lanes, tics, server = null) {
   const faults = [];
   for (const { name } of LANES) {
     const { past, seen } = lanes[name];
     const reach = server ? server[name].past : null;
     if (!seen) faults.push(`the ${name} lane never showed ${ROCKET} in flight in ${tics} tics`);
-    else if ((server !== null) && !drawn) continue;
     else if ((server === null) && (past < -APPROACH))
       faults.push(`the ${name} lane's ${ROCKET} came no nearer than ${(-past).toFixed(1)} units `
         + "short of its target");
@@ -435,8 +490,7 @@ async function readEachTic(c, tics) {
   }
 }
 
-export async function judgeNetplay(set, label, { config } = {}) {
-  const drawn = snapshotDraws(config);
+export async function judgeNetplay(set, label) {
   const sc = set.server.c;
   const faults = [];
   await cap.exec(sc, "puke 1", { quietMs: 100 });
@@ -448,11 +502,10 @@ export async function judgeNetplay(set, label, { config } = {}) {
   const flights = reads.map((r) => furthest(r, touches));
   members.forEach((m, i) => {
     const server = (i === 0) ? null : flights[0];
-    // [Kaori-Chani] A legacy client's carried lane isn't judged, so neither is its chain.
-    if (((server === null) || drawn) && !chainedBefore(reads[i]))
+    if (!chainedBefore(reads[i]))
       faults.push(`${who(m)}: the ${CARRIER} showed no stick before the carried lane's ${ROCKET} `
         + "arrived, so that lane's fixture is invalid");
-    faults.push(...overshootFaults(flights[i], READ_TICS, server, drawn)
+    faults.push(...overshootFaults(flights[i], READ_TICS, server)
       .map((f) => `${who(m)}: ${f}`));
   });
   const r = result(label, faults, `no machine's ${ROCKET} in flight reached more than ${LIMIT} `
@@ -461,10 +514,8 @@ export async function judgeNetplay(set, label, { config } = {}) {
     + frontsText(members.map((m, i) => [who(m), flights[i]])) };
 }
 
-// [Kaori-Chani] Legacy as the control, where each client's own copy is blocked and only its
-// flights are judged, then level 3.
+// [Doruk-Aksoy] Level 3, each client at 150 ms.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, lag: LAG, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1, lag: LAG,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];

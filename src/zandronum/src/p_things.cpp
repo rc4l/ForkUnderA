@@ -327,8 +327,12 @@ bool P_MoveThing(AActor *source, fixed_t x, fixed_t y, fixed_t z, bool fog)
 			ulFlags |= CM_Z;
 
 		// [BC] If we're the server, tell clients to move the object.
+		// [Kaori-Chani] features/net-snapshot: and note the move, which a mirror draws as a jump.
 		if ( NETWORK_GetState( ) == NETSTATE_SERVER )
+		{
 			SERVERCOMMANDS_MoveThing( source, ulFlags );
+			zx::netsnapshot::NoteTeleport( source, true );
+		}
 
 		return true;
 	}

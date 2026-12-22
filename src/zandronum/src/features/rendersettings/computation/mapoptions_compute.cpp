@@ -16,10 +16,10 @@ int ComputeLightmodeSetting(int value)
 	return value < 0 ? 0 : value;
 }
 
-int ComputeLiveLightmode(int setting, bool forced, int mapLightmode)
+int ComputeLiveLightmode(int setting, bool forced, int mapLightmode, int defaultSetting)
 {
 	if (!forced) return setting;
-	return ComputeLightmodeValid(mapLightmode) ? mapLightmode : 3;
+	return ComputeLightmodeValid(mapLightmode) ? mapLightmode : defaultSetting;
 }
 
 namespace {

@@ -6084,7 +6084,7 @@ fbc8d0e83cf8f3053d3ef3358a766c0817e51643	2016-12-03T17:51:10Z	Merge branch 'zscr
 04f5be624985694b0fb7360afbeb103264767f21	2016-12-03T18:14:20Z	- zcc_compile.cpp needs to include version.h for the DYNLIGHT #define.	pending		/
 dc1f03ec1313234a8883f3a55a399a585fc34be0	2016-12-03T18:14:39Z	Merge branch 'zscript' of https://github.com/rheit/zdoom into gz-zscript	pending		/
 244eaa99b3831314e78ca97484e9a3da96f6a458	2016-12-03T18:23:28Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
-834802def36d59ed34a76cdb83817a68546ee917	2016-12-03T18:49:32Z	- sanitized the old sprite offset adjustment feature and used it to redefine offsets for some sprites that have really bad ones.	pending		/
+834802def36d59ed34a76cdb83817a68546ee917	2016-12-03T18:49:32Z	- sanitized the old sprite offset adjustment feature and used it to redefine offsets for some sprites that have really bad ones.	adapted	no-file-overlap: r_spriteadjust and the stock sprofs.txt in features/sprite-offsets and wadsrc/static/filter	27063810e
 daf1a40521f51ccab5f9188b458b3a41abb0bbf4	2016-12-03T19:09:25Z	- allow swapping the order of gl_finish and SwapBuffers calls, because some cards do not seem to like the correct order.	pending		/
 36f168040edc49bdfe9ee8cd7fcda8db5c32b967	2016-12-04T02:12:40Z	Fix null pointer crash bug	pending		/
 2e1e2028124c9bbe106fc9033fcdd78800da8ef2	2016-12-04T04:52:13Z	Add linear filtering	pending		/
@@ -7587,7 +7587,7 @@ c4cb94123f0a6eb78144ab0cbcd00b43f1a05698	2017-02-23T20:01:09Z	Do not change inde
 563b64b5e394fe094e75c8554de588288f230216	2017-02-23T20:08:26Z	Merge branch 'master' of https://github.com/raa-eruanna/qzdoom into qzdoom	pending		/
 4d161fbd4215608e09d9ca7837ffae9d3106b76e	2017-02-23T20:50:16Z	Add dynamic light to sprites in palette mode	pending		/
 5bc26763cbb445bfddd7bf0b3363ec1a36b3624d	2017-02-23T21:01:46Z	- fixed: String CVARs get stored as a const char *, not an FString, so the ls opcode cannot be used to read their content.	pending		/
-a1328b4c6ec25d9d834e2630e77ed8b0601b02a8	2017-02-23T21:09:50Z	- do not adjust the sprite offset for the WolfSS's attack and pain states.	pending		/
+a1328b4c6ec25d9d834e2630e77ed8b0601b02a8	2017-02-23T21:09:50Z	- do not adjust the sprite offset for the WolfSS's attack and pain states.	ported	no-file-overlap: UZDoom's HEAD sprofs.txt copied whole into wadsrc/static/filter	27063810e
 b4b391c51e4f929225308807eef8f3c4f5e5256b	2017-02-23T22:13:21Z	Fix palette light artifacts caused by dynamic lights in some rare cases	pending		/
 8bd0df1aceb29dc6b17a83398a193cca604383b0	2017-02-23T22:53:38Z	Simplify CalcTiltedLighting in hope that this function is what made GCC break	pending		/
 58be506a73411f1307b30507aeca509cb2076cb2	2017-02-23T23:28:33Z	- made intermission screen more scripting friendly.	pending		/
@@ -9973,7 +9973,7 @@ a001a5304d887525783162b12bd8b54e30f49c77	2018-03-30T21:18:25Z	- removed the old 
 5bdea6278c58ea1768df2887dcb036493e30a4b5	2018-03-30T22:33:09Z	- removed RequireGLNodes from FRenderer interface.	pending		/
 0441994106f5224f9048870de47ddd65c2cb9999	2018-03-30T23:06:46Z	Default newradius in A_SetSize	pending		/
 fb263a0fe59dd7c30b4e83e466220a0641fe906d	2018-03-31T06:55:12Z	Merge pull request #454 from ZippeyKeys12/master	pending		/
-6d6196388e336b5e4243729acf8785862830ae0f	2018-03-31T08:37:46Z	- made SPROFS a more usable feature.	pending		/
+6d6196388e336b5e4243729acf8785862830ae0f	2018-03-31T08:37:46Z	- made SPROFS a more usable feature.	adapted	features/sprite-offsets: SPROFS on FUA's single offset set beside a sprite pair, r_spriteadjust's hardware bit	27063810e
 17bc9c3f69669713ca256c45d5a373d707cc5b3c	2018-03-31T08:46:06Z	Fixed handling of default value in Actor.Vec3Angle()	pending		/
 410d6817b29b420a53cd699543474969ee6e35db	2018-03-31T10:27:41Z	- minor cleanup on the texture layer data in FTexture.	pending		/
 ca0e39cd0ce7ca1ca76994d35832e48749dfad74	2018-03-31T12:32:28Z	Added ability to load any IWAD without extension	pending		/
@@ -12265,7 +12265,7 @@ f38060d01b434e8039d9095c7fc0eec7419c8441	2019-02-06T14:40:49Z	- fixed: The stati
 4cdbc99877d9df16436449b247a97612a80697c0	2019-02-07T08:39:36Z	- fixed creation of phased light sequences.	pending		/
 eec53a6670b01cb15bc95042c8f7e8209227b44e	2019-02-07T08:39:37Z	- print more meaningful info in countdecals CCMD.	pending		/
 5af5717cf138ae31acb7d5db870e37c180f1230e	2019-02-07T08:42:51Z	- added a compatibility fix for KDiZD Z1M3 and fixed some tagging issues in the compatibility handler.	pending		/
-4d2bb11317e1b6a9b0c774cc8b902f00b914d153	2019-02-07T12:12:39Z	- reworked font loader to make adding multi-lump fonts easier.	pending		/
+4d2bb11317e1b6a9b0c774cc8b902f00b914d153	2019-02-07T12:12:39Z	- reworked font loader to make adding multi-lump fonts easier.	adapted	multi-lump folder fonts as features/font-formats, glyphs mapped to Windows-1252 bytes	1415d9a3a
 c0bbb4fd0db464667fc6649b653049fd2c5374b3	2019-02-07T12:49:54Z	- fixed lowercase handling of non-basic-latin characters and added Undead's Russian translation.	pending		/
 bcc1aa95b2db1279f39aca3cf7ba818a8c5e9a7e	2019-02-07T14:41:35Z	- fixed: ACS calls need to explicitly pass the level into COPY_AAPTR.	pending		/
 bd1f5d97507d14cce92fa11ec12d318c9f389745	2019-02-08T07:58:16Z	- start the HUD message ticker at -1 to compensate for the additional tick they now receive due to the change at which time the status bar gets ticked.	pending		/
@@ -12298,13 +12298,13 @@ af5a2fe5225ca5b11c5fcdf9b488345a159f3871	2019-02-10T19:30:40Z	- removed the Acti
 3a440a5fa738dcd83c9aa931270f223547bcaa69	2019-02-10T23:43:57Z	- moved the displayed text in strfhelp.o to the string table.	pending		/
 6d19374ae866699321d1dda318a0c9d495fc3d72	2019-02-10T23:46:13Z	Only replace Strife dialogue content if the default strings from zd_extra.pk3 are present.	pending		/
 e4690b4cd89e514f7317a256c1958234ab27bd03	2019-02-11T00:33:09Z	- exported all Hexen map names and intermission texts to the language table.	pending		/
-fe981c68d36ea511ce756615353bc717b517a37e	2019-02-11T00:58:51Z	- changed font loader to detect fonts in folders and to find all default fonts in folders.	pending		/
+fe981c68d36ea511ce756615353bc717b517a37e	2019-02-11T00:58:51Z	- changed font loader to detect fonts in folders and to find all default fonts in folders.	adapted	fonts/<name>/ folders found by V_GetFont and the standard fonts, as features/font-formats	1415d9a3a
 d4d010ac322626aa3373b3ea6d6071105ef1180e	2019-02-11T16:57:03Z	- added compatibility flag for buggy CheckSwitchRange behavior	pending		/
 eaf0ac1f7b6a2daa22599b1ccddee95f58c18d1f	2019-02-11T16:57:03Z	- added compatibility entries for maps affected by buggy CheckSwitchRange behavior	pending		/
 0b8fb3ac1a29289b81448b00973fe34081b322fd	2019-02-11T23:19:44Z	- cleanup of font init to have less special cases	pending		/
 e526cebc8eba379c0bbdbcf50851e126007630a2	2019-02-11T23:20:00Z	Merge remote-tracking branch 'origin/master' into localization	pending		/
 32f0e650fa8295d126b6bdd7f4390d0919da22be	2019-02-12T19:56:08Z	- added Doom and Strife BigFont characters.	pending		/
-ef050d700c68f37e0b7044d9d1e275341e917245	2019-02-12T23:02:39Z	- Fixed loading of folder based fonts and added a config lump per font.	pending		/
+ef050d700c68f37e0b7044d9d1e275341e917245	2019-02-12T23:02:39Z	- Fixed loading of folder based fonts and added a config lump per font.	adapted	font.inf per folder font as features/font-formats; Altfont/LowercaseLatinOnly parsed, unused	1415d9a3a
 8efc3188b999593485d9db5f1ce21ed02aebb159	2019-02-12T23:47:03Z	- fixed map name setup	pending		/
 6ff6a6af002b1f46bd50524fb9da16b460f1a333	2019-02-13T13:59:55Z	- made gameaction read only	pending		/
 914818cb8815eb8742099154b0b615315bcac1e6	2019-02-13T19:12:13Z	- fixed run health clamping.	pending		/
@@ -12337,7 +12337,7 @@ d5977e180213cc8f66936f71b170090b152b2dd4	2019-02-17T09:30:44Z	- set a kerning of
 9102fb86a5a648cf1e02dc735f5e85ad5c9f0b8c	2019-02-17T11:53:12Z	- moved FSpecialFont to its own file.	pending		/
 0963156c0a3b222998159bb915c70abd8a563d32	2019-02-17T12:41:04Z	- did a bit of fine tuning to the character replacement mappings:	pending		/
 95e62e91bb32831888f9557d6152e7529cb3c328	2019-02-17T12:50:57Z	- split the FFont base class into its own file.	pending		/
-45d75745f0e0b1914b6671ea34b92b095a961f02	2019-02-17T18:15:57Z	- reworked console font loading to use the glyph sheets directly and allowing to load more than one per font.	pending		/
+45d75745f0e0b1914b6671ea34b92b095a961f02	2019-02-17T18:15:57Z	- reworked console font loading to use the glyph sheets directly and allowing to load more than one per font.	adapted	sheet fonts (font.inf CellSize) as features/font-formats; FUA's console font stays CONFONT	1415d9a3a
 3dce45545fce38be73ab481f4499a7c523afb32b	2019-02-17T20:01:29Z	- added U-100-U-17f to the console font.	pending		/
 44c8c2a79cccdd1d7b929b15fb40365153960fa3	2019-02-17T22:18:28Z	- added German Umlauts for the BigFont and fixed the character substitution logic.	pending		/
 aa550310f6300c0f640d705f22f0ba4f5395cce8	2019-02-14T23:29:24Z	- allow the language table to supersede the title patches, if appropriate	pending		/
@@ -12624,7 +12624,7 @@ eb41e5fcd79fa47418d8242cf682120954956838	2019-03-09T23:47:28Z	- fix transition e
 f1d931517db603230d8a3c8c9aa6f05e99baa45a	2019-03-10T11:00:14Z	Font overhaul	pending		/
 34cbb7c276b7f269b551207f5483bb837bdab7a1	2019-03-10T11:36:18Z	- added HiDPI support to Cocoa backend with Vulkan renderer	pending		/
 f2a311dfca5e301c6adb3a6e38f0772ca9004d86	2019-03-10T11:37:36Z	- fixed mouse cursor positioning in Cocoa backend with Vulkan renderer	pending		/
-0884057ae13fbbb485c86e4b18c4c670a4d0ac32	2019-03-10T16:54:03Z	- use a higher resolution console font with better Unicode support.	pending		/
+0884057ae13fbbb485c86e4b18c4c670a4d0ac32	2019-03-10T16:54:03Z	- use a higher resolution console font with better Unicode support.	adapted	hex fonts NewConsoleFont/NewSmallFont as features/font-formats; FUA's own console font kept, codes 0-255 only	1415d9a3a
 eb4eb1ac0084cd217af1b4ed9ddaaac484a255ec	2019-03-10T16:54:03Z	- use a wide string for the console input buffer.	pending		/
 ec476877acaa1ddc1f2dad2d214e62730d37b65d	2019-03-10T16:54:03Z	- handle double wide characters in the console buffer.	pending		/
 90c47e7497f1b1c31f81c017e47bd962d047cf34	2019-03-10T17:54:57Z	- fixed character counting in TypeOn HUD message.	pending		/
@@ -13969,10 +13969,10 @@ d08bb93b84b9f52cd1801d5372b0f8ba99b45491	2019-12-30T08:47:25Z	- elimintated all 
 2dc98370784c2337924730d5a34486b0272feb48	2019-12-30T13:57:37Z	fix crash with saving null Dictionary	pending		/
 bd1892120d42f6e927209a7156a202fa9755c930	2019-12-30T13:57:37Z	add Dictionary.Remove(String key) function	pending		/
 b4ba7dfec2d7c0aa104b38daaff4cc5984270483	2019-12-30T15:37:33Z	Fixed a regression in DoTakeInventory. (the C++ code just ignored the null pointer, but ZScript can't do that)	pending		/
-2b05bfed689209aa988faa520446a9ed3cee89d6	2019-12-30T18:07:01Z	- implement 'defcvars'	pending		/
+2b05bfed689209aa988faa520446a9ed3cee89d6	2019-12-30T18:07:01Z	- implement 'defcvars'	adapted	features/defcvars: D_GrabCVarDefaults; FUA's protected flags for CVAR_SYSTEM_ONLY, new names mapped to FUA's	27063810e
 839b737429116164781387e601e4bae4565a7a94	2019-12-31T02:00:36Z	Fix wrong blend tables used when dynamic lights hits translucent lines	pending		/
 7dfd49b42e3053ad247c6b75eef2bf0d2eae56c2	2019-12-31T09:23:53Z	- tell the user the game version number when version is not specified as a hint	pending		/
-8be7ef0ec5a02b3b3c569feac73d00b71ffddf77	2019-12-31T10:00:16Z	- forbid defcvars from a wadfile	pending		/
+8be7ef0ec5a02b3b3c569feac73d00b71ffddf77	2019-12-31T10:00:16Z	- forbid defcvars from a wadfile	adapted	no-file-overlap: features/defcvars reads only files up to the IWAD (ComputeDefcvarsFileAllowed)	27063810e
 eaee3d6ac5378a9d144e16142b59355016fab949	2019-12-31T13:59:38Z	- fixed softpoly backend unconditionally applying linear scaling	pending		/
 5d2d187b84574566afd0c05420f6465b7f88b03e	2019-12-31T14:41:42Z	- allow custom pixel ratio scaling	pending		/
 99ef731fd3ffac1ec4d58c3a0d50aa286d81bcae	2019-12-31T14:50:38Z	- do config migration for vid_scale_custompixelaspect	pending		/
@@ -15891,8 +15891,8 @@ f1d017d0fa1508a9e8b2973bf22bc095b781be71	2022-04-30T21:39:02Z	- compat_corpsegib
 82fe5b8150c44a6eddbba05dbd0cf60b178d8b40	2022-05-01T12:46:09Z	- use 8 bit bitmaps for Heretic's startup screen.	pending		/
 3f2374c0f91e37f4ca7f9d9db49f667f8c0d8e07	2022-05-01T12:59:12Z	- use 8 bit for Hexen start up as well.	pending		/
 265122bb978007f3ccefb27d71ac432d352650bb	2022-05-01T13:04:58Z	- removed all remaining code for handling 4 bpp startup screens.	pending		/
-73abb2dfac070b1d31ad4e45d3571be449cf6c1e	2022-05-01T22:28:56Z	- added image source handlers for Hexen’s special startup image types	pending		/
-c86d9f60d0fc9bdb9cddc2bf1cc689e5dffc9fa0	2022-05-02T22:04:28Z	- added handlers to load Strife’s startup screen images as textures	pending		/
+73abb2dfac070b1d31ad4e45d3571be449cf6c1e	2022-05-01T22:28:56Z	- added image source handlers for Hexen’s special startup image types	adapted	features/image-formats: STARTUP/NOTCH/NETNOTCH load by name and size (ComputeStartupLump)	f6ab5239d
+c86d9f60d0fc9bdb9cddc2bf1cc689e5dffc9fa0	2022-05-02T22:04:28Z	- added handlers to load Strife’s startup screen images as textures	adapted	no-file-overlap: STARTUP0 and the STRT* lumps load in features/image-formats (ComputeStrifeStartupBackground)	f6ab5239d
 679518f8e57e436c01972cba927b2e8edb8a003f	2022-05-04T03:39:40Z	- model normals fix	pending		/
 6e544a1d419b1defee9b8913ad319b9f1988331f	2022-05-04T09:50:48Z	Fix co-op softlock in Heretic E4M8 due to multiplayer teleporter.	pending		/
 a8acbced42dc8c35f323580cc79181c2ed902d6e	2022-05-04T12:14:50Z	- text update for enabling Hungarian translation.	pending		/

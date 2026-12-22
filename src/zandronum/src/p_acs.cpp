@@ -107,6 +107,7 @@
 #include "features/decals/decals.h"   // [rc4l] ShootMark, the script's decal
 #include "features/acs-lineattack/computation/lineattack_compute.h"   // [Doruk-Aksoy] LineAttack's shooter
 #include "features/acs-shaders/acsshaders.h"   // [Doruk-Aksoy] CallShaderFunction
+#include "features/view-fog/viewfog.h"   // [Doruk-Aksoy] CallViewFogFunction
 #include "features/acs-argcount/computation/acsargcount_compute.h"   // [Doruk-Aksoy] ComputeShortCall
 #include "features/acs-parity/computation/acsolder_compute.h"   // [Doruk-Aksoy] UZDoom's maths for the older functions and p-codes
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] how often the string pool is collected and what that frees
@@ -130,6 +131,7 @@
 #include "features/acsvec/acsvec.h"   // [Doruk-Aksoy] CallVecFunction
 #include "features/acs-intercept/acsintercept.h"   // [Doruk-Aksoy] leading a moving target, 24013-24014
 #include "features/actor-motion/actormotion.h"   // [Doruk-Aksoy] fua_GetActorMotion, 24015
+#include "features/move-record/moverecord.h"   // [Doruk-Aksoy] fua_GetActorMove, fua_GetActorMoveTic, fua_InterruptActorMove, 24142-24144
 #include "features/acs-funcrefs/acsfuncrefs.h"   // [Doruk-Aksoy] PushFunctionRef, ResolveFunctionRef
 #include "features/decorate-uzdoom/uservars.h"
 #include "features/acs-parity/acsparity.h"   // [Doruk-Aksoy] UZDoom's ACS functions at UZDoom's numbers
@@ -4683,6 +4685,31 @@ static AActor *SingleActorFromTID (int tid, AActor *defactor)
 	}
 }
 
+// [Doruk-Aksoy] SetActorState's change of one actor to its state by label, shared with fua_InterruptActorMove; false if it has none.
+static bool ScriptSetActorState (AActor *actor, const char *statename, bool exact)
+{
+	FState *state = actor->GetClass()->ActorInfo->FindStateByString (statename, exact);
+	if (state == NULL)
+		return false;
+	// [BC] Tell clients to change this thing's state.
+	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
+		SERVERCOMMANDS_SetThingFrame( actor, state );
+	// [Kaori-Chani] features/net-snapshot: counted on a cosmetic copy.
+	zx::netsnapshot::NoteScriptChange( actor );
+	actor->SetState (state);
+	return true;
+}
+
+// [Doruk-Aksoy] features/move-record: fua_InterruptActorMove on one actor, which goes to statename (none for "") once its move is put back.
+static int InterruptActorMove (AActor *actor, const char *statename)
+{
+	if (!zx::moverecord::Interrupt (actor))
+		return 0;
+	if (statename != NULL && *statename != 0)
+		ScriptSetActorState (actor, statename, false);
+	return 1;
+}
+
 /* [BB] Moved to p_acs.h. Skulltag also needs this enum outside p_acs.cpp.
 enum
 {
@@ -6113,6 +6140,7 @@ enum EACSFunctions
 	ACSF_fua_TraceResultStr,			// (int t, int prop [, int hit])
 	ACSF_fua_LineInfo,					// (int line, int prop)
 	ACSF_fua_SectorInfo,				// (int sector, int prop)
+	ACSF_fua_TracerSize,				// [Doruk-Aksoy] (int tracer, fixed radius [, fixed height])
 	// [Doruk-Aksoy] features/acs-random: named random streams, apart from the one Random() draws on.
 	ACSF_fua_Random = 24070,			// (str stream, int min, int max)
 	ACSF_fua_FRandom,					// (str stream, fixed min, fixed max)
@@ -6149,12 +6177,24 @@ enum EACSFunctions
 	ACSF_fua_UiCursor,					// (int axis)
 	ACSF_fua_SetUiCursorFrame,			// (int index, str texture, int tics)
 	ACSF_fua_SetUiCursor,				// (int frames, fixed height, int hotx, int hoty)
+	// [Doruk-Aksoy] features/move-record: a monster's melee or missile move, and putting back what it changed.
+	ACSF_fua_GetActorMove,				// (int tid)
+	ACSF_fua_GetActorMoveTic,			// (int tid)
+	ACSF_fua_InterruptActorMove,		// (int tid [, str state])
+	// [Doruk-Aksoy] features/view-fog: a player's view fog, everyone's or the activator's own.
+	ACSF_fua_SetViewFog = 24150,		// (int rgb, fixed start, fixed end [, int fadeTics [, bool activatorOnly [, int fadeStyle]]])
+	ACSF_fua_SetViewFogChurn,			// (fixed amplitude, fixed scale, fixed speed [, bool activatorOnly])
+	ACSF_fua_SetViewFogMode,			// (fixed vscale, int centre, int centreTid, int curve [, bool activatorOnly])
+	ACSF_fua_ClearViewFog,				// ([int fadeTics [, bool activatorOnly [, int fadeStyle]]])
 };
 
 static_assert(ACSF_fua_SetShaderEnabled == zx::acsshaders::kSetShaderEnabled && ACSF_fua_SetShaderUniform1i == zx::acsshaders::kSetShaderUniform1i, "the fua_ shader functions keep their numbers");
 static_assert(ACSF_fua_Vec == zx::acsvec::kVecFunction, "fua_Vec keeps its number");
+static_assert(ACSF_fua_SetViewFog == zx::viewfog::kSetViewFog && ACSF_fua_ClearViewFog == zx::viewfog::kClearViewFog, "the fua_ view fog functions keep their numbers");
 static_assert(ACSF_fua_InterceptTime == zx::acsintercept::kInterceptTime && ACSF_fua_SpawnIntercept == zx::acsintercept::kSpawnIntercept, "the fua_ intercept functions keep their numbers");
 static_assert(ACSF_fua_GetActorMotion == zx::actormotion::kGetActorMotion, "fua_GetActorMotion keeps its number");
+static_assert(ACSF_fua_GetActorMove == zx::moverecord::kGetActorMove && ACSF_fua_GetActorMoveTic == zx::moverecord::kGetActorMoveTic
+	&& ACSF_fua_InterruptActorMove == zx::moverecord::kInterruptActorMove, "the fua_ move functions keep their numbers");
 static_assert(ACSF_fua_GetActorHandle == zx::acshandles::kGetActorHandle && ACSF_fua_SetActivatorHandle == zx::acshandles::kSetActivatorHandle, "the fua_ handle functions keep their numbers");
 static_assert(ACSF_fua_GetField == zx::acsfields::kGetField && ACSF_fua_SetField == zx::acsfields::kSetField, "the fua_ field functions keep their numbers");
 static_assert(ACSF_fua_HandlePlayer == zx::playerfields::kHandlePlayer && ACSF_fua_HandleMatches == zx::acsqueries::kHandleMatches, "the handle checks keep their numbers");
@@ -6163,7 +6203,7 @@ static_assert(ACSF_fua_SetActorOrigin == zx::acsposition::kSetActorOrigin && ACS
 static_assert(ACSF_fua_QueryCreate == zx::acsqueries::kQueryCreate && ACSF_fua_FoundCount == zx::acsqueries::kFoundCount && ACSF_fua_FoundTotal == zx::acsqueries::kFoundTotal, "the fua_ query functions keep their numbers");
 static_assert(ACSF_fua_TracerCreate == zx::acstraces::kTracerCreate && ACSF_fua_TraceRule == zx::acstraces::kTraceRule && ACSF_fua_LineTrace == zx::acstraces::kLineTrace
 	&& ACSF_fua_Trace == zx::acstraces::kTrace && ACSF_fua_TraceCallback == zx::acstraces::kTraceCallback
-	&& ACSF_fua_TraceHitCount == zx::acstraces::kTraceHitCount && ACSF_fua_SectorInfo == zx::acstraces::kSectorInfo, "the fua_ trace functions keep their numbers");
+	&& ACSF_fua_TraceHitCount == zx::acstraces::kTraceHitCount && ACSF_fua_SectorInfo == zx::acstraces::kSectorInfo && ACSF_fua_TracerSize == zx::acstraces::kTracerSize, "the fua_ trace functions keep their numbers");
 static_assert(ACSF_fua_Random == zx::acsrandom::kRandom && ACSF_fua_FRandom == zx::acsrandom::kFRandom && ACSF_fua_SetRandomSeed == zx::acsrandom::kSetRandomSeed, "the fua_ random stream functions keep their numbers");
 static_assert(ACSF_fua_SetHudHidden == zx::hudhidden::kSetHudHidden, "fua_SetHudHidden keeps its number");
 static_assert(ACSF_fua_BurrowProbe == zx::burrow::kBurrowProbe && ACSF_fua_BurrowTexture == zx::burrow::kBurrowTexture && ACSF_fua_BurrowAbort == zx::burrow::kBurrowAbort
@@ -7599,6 +7639,8 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 			if (!zx::warp::ThingWarp(activator, reference, xofs, yofs, zofs, angle, flags,
 				argCount > 8 ? FIXED2DBL(args[8]) : 0.0, argCount > 9 ? FIXED2DBL(args[9]) : 0.0, pitch))
 				return false;
+			// [Kaori-Chani] features/net-snapshot: a warp that clears the interpolation is a jump.
+			zx::netsnapshot::NoteWarp(activator, reference, flags);
 			const char *statename = argCount > 6 ? FBehavior::StaticLookupString(args[6]) : NULL;
 			if (statename != NULL)
 			{
@@ -7618,6 +7660,13 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 		case ACSF_fua_SetShaderUniform1i:
 			return zx::acsshaders::CallShaderFunction( activator, funcIndex, args, argCount );
 
+		// [Doruk-Aksoy] features/view-fog: a player's view fog, measured from a centre and drawn last on every world fragment.
+		case ACSF_fua_SetViewFog:
+		case ACSF_fua_SetViewFogChurn:
+		case ACSF_fua_SetViewFogMode:
+		case ACSF_fua_ClearViewFog:
+			return zx::viewfog::CallViewFogFunction( activator, funcIndex, args, argCount );
+
 		case ACSF_fua_SetActorMaterial:
 		case ACSF_fua_SetActorUniform1f:
 		case ACSF_fua_SetActorUniform2f:
@@ -7632,6 +7681,24 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 		// [Doruk-Aksoy] features/actor-motion: tid 0 is the activator, and no channel writes nothing.
 		case ACSF_fua_GetActorMotion:
 			return zx::actormotion::CallGetActorMotion( activeBehavior, SingleActorFromTID( args[0], activator ), argCount > 1 ? args[1] : -1 );
+
+		case ACSF_fua_GetActorMove:
+			return zx::moverecord::KindOf( SingleActorFromTID( args[0], activator ) );
+
+		case ACSF_fua_GetActorMoveTic:
+			return zx::moverecord::StartTicOf( SingleActorFromTID( args[0], activator ) );
+
+		case ACSF_fua_InterruptActorMove:
+		{
+			const char *statename = argCount > 1 ? FBehavior::StaticLookupString( args[1] ) : "See";
+			if ( args[0] == 0 )
+				return InterruptActorMove( activator, statename );
+			FActorIterator iterator( args[0] );
+			int count = 0;
+			for ( AActor *actor = iterator.Next( ); actor != NULL; actor = iterator.Next( ))
+				count += InterruptActorMove( actor, statename );
+			return count;
+		}
 
 		// [Doruk-Aksoy] features/acs-intercept: shooter tid 0 is the activator, target tid 0 the shooter's target.
 		case ACSF_fua_InterceptTime:
@@ -7897,6 +7964,10 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 
 		case ACSF_fua_SectorInfo:
 			return zx::acstraces::SectorInfo( args[0], args[1] );
+
+		// [Doruk-Aksoy] features/acs-traces: a thick trace's radius and half-height, the height the radius when left out.
+		case ACSF_fua_TracerSize:
+			return FuaTracers().SetSize( args[0], args[1], argCount > 2 ? args[2] : args[1] );
 
 		// [Doruk-Aksoy] uzdoom@a1e8d83724 + da74b9df95: SetMusicVolume(fixed volume), a factor on the song's own volume until the level ends.
 		case ACSF_SetMusicVolume:
@@ -13590,29 +13661,11 @@ scriptwait:
 		case PCD_SETACTORSTATE:
 			{
 				const char *statename = FBehavior::StaticLookupString (STACK(2));
-				FState *state;
 
 				if (STACK(3) == 0)
 				{
 					if (activator != NULL)
-					{
-						state = activator->GetClass()->ActorInfo->FindStateByString (statename, !!STACK(1));
-						if (state != NULL)
-						{
-							// [BC] Tell clients to change this thing's state.
-							if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-								SERVERCOMMANDS_SetThingFrame( activator, state );
-							// [Kaori-Chani] features/net-snapshot: counted on a cosmetic copy.
-							zx::netsnapshot::NoteScriptChange( activator );
-
-							activator->SetState (state);
-							STACK(3) = 1;
-						}
-						else
-						{
-							STACK(3) = 0;
-						}
-					}
+						STACK(3) = ScriptSetActorState (activator, statename, !!STACK(1)) ? 1 : 0;
 				}
 				else
 				{
@@ -13621,20 +13674,7 @@ scriptwait:
 					int count = 0;
 
 					while ( (actor = iterator.Next ()) )
-					{
-						state = actor->GetClass()->ActorInfo->FindStateByString (statename, !!STACK(1));
-						if (state != NULL)
-						{
-							// [BC] Tell clients to change this thing's state.
-							if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-								SERVERCOMMANDS_SetThingFrame( actor, state );
-							// [Kaori-Chani] features/net-snapshot: counted on a cosmetic copy.
-							zx::netsnapshot::NoteScriptChange( actor );
-
-							actor->SetState (state);
-							count++;
-						}
-					}
+						count += ScriptSetActorState (actor, statename, !!STACK(1)) ? 1 : 0;
 					STACK(3) = count;
 				}
 				sp -= 2;

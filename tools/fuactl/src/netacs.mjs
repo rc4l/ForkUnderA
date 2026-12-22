@@ -41,6 +41,16 @@ export function addPlayerStarts(m, spots) {
   spots.forEach(([x, y], i) => m.thing({ x, y, angle: 90, type: i + 2 }));
 }
 
+// [Doruk-Aksoy] A world.thinkers reply's live counts by each class's name past `prefix`, 0 for a name in `names` the reply holds none of.
+export function countsByName(reply, prefix, names) {
+  const out = Object.fromEntries(names.map((n) => [n, 0]));
+  for (const t of reply?.thinkers || []) {
+    const name = t.class.startsWith(prefix) ? t.class.slice(prefix.length) : null;
+    if (name !== null && name in out) out[name] += t.count;
+  }
+  return out;
+}
+
 // [Doruk-Aksoy] A member's name in a fault: "the server", or its role.
 export const who = (m) => (m.role === "server" ? "the server" : `the ${m.role === "latejoin" ? "late joiner" : `${m.role}'s client`}`);
 

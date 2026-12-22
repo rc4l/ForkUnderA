@@ -82,7 +82,7 @@ static const bool s_vsyncCounted = (zx::telemetry::Register(zx::telemetry::Count
 // [rc4l] 0 flat multiply (pre-lighting-port behaviour), 1 the ported equation, 2 depth as grey,
 // 3 depth contours, 4 vertex colour only. Live per frame -- no rebake needed to switch.
 CVAR(Int, fua_dg_lightmode, 1, CVAR_ARCHIVE | CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
-namespace zx { namespace hwrender { PassContext g_pass; }}
+namespace zx { namespace hwrender { PassContext g_pass; zx::viewfog::FrameFog g_viewFog; }}
 using zx::hwrender::g_pass;
 
 // [rc4l] Backface culling mode for the world: 0 none, 1 back, 2 front. DEFAULT 0, measured.
@@ -1416,6 +1416,7 @@ void DrawSceneOnce(bool present, bool pump)
 			madeWithMips = MaterialsWithMips();
 			FlushTextureCache();
 		}
+		UpdateSpriteCropping();
 	}
 
 	CollectGpuPasses();
@@ -1429,6 +1430,9 @@ void DrawSceneOnce(bool present, bool pump)
 	PrepareFrame(ctx);
 	// [rc4l] GL's stereo 3D (vr_mode): each eye draws the world from its own place, an anaglyph keeping its first eye's picture to blend under the 2D.
 	const zx::hwrender::StereoMode stereo = CurrentStereoMode();
+	// [Doruk-Aksoy] features/view-fog: the console player's fog, which every pass of the frame measures from its own eye or this centre moved as it moves the eye.
+	g_viewFog = zx::viewfog::DrawnFrameFog();
+	for (int i = 0; i < 3; i++) g_pass.fogCentre[i] = g_viewFog.centre[i];
 	// [rc4l] features/dynres: the scale every screen-sized pass of this frame draws at, full while two eyes share the frame.
 	BeginSceneFrame(stereo.eyes <= 1, BeginPostProcessFrame(stereo.eyes > 1));
 	for (int eye = 0; eye < stereo.eyes; eye++)

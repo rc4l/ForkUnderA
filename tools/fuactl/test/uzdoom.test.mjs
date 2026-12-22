@@ -134,6 +134,17 @@ test("the chain loads the map a tic in on either backend, and no run takes focus
   assert.deepEqual(args.slice(-6), ["-Exe", process.execPath, "-Dir", dir, "-TimeoutMs", "60000"]);
 });
 
+// [Kaori-Chani] A box whose execution policy restricts scripts would refuse the launcher.
+test("runUzdoomIn runs its launcher past the execution policy", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uzpolicy-"));
+  let cmd = null, args = null;
+  const run = (c, a) => { cmd = c; args = a; return { status: 0 }; };
+  runUzdoomIn({ exe: process.execPath, dir, chain: "quit", tries: 1, run });
+  assert.equal(cmd, "powershell");
+  assert.deepEqual(args.slice(0, 4), ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]);
+  assert.equal(path.basename(args[4]), "uzdoom-launch.ps1");
+});
+
 // [Doruk-Aksoy] A title screen is not blank, so a run must log entering its map before its picture counts.
 test("a picture counts only when UZDoom logged entering its map", () => {
   assert.equal(uzdoomEntered("Init complete.\nMAP21 - Unnamed\n", "MAP21"), true);
@@ -156,7 +167,7 @@ test("our launch counts only on the API it asked for", () => {
   assert.match(ourApiFault("vulkan", ""), /runs no renderer/);
 });
 
-// [Doruk-Aksoy] Our r_lightmode defaults to 3 and UZDoom's gl_lightmode to 1, so a parity run pins each engine's own.
+// [Doruk-Aksoy] Both engines default to these now, and a parity run still pins them so a player's saved settings never reach it.
 test("a parity shot keeps its crosshair and weapon off, then pins the caller's cvars on each engine", async () => {
   const { uzdoomExtra, oursCvarList } = await import("../uzdoom/shots.mjs");
   // [Doruk-Aksoy] Both engines are pinned to UZDoom's own light and fog modes unless a harness asks for others.

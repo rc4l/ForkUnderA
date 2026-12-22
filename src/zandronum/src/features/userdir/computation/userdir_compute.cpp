@@ -7,16 +7,20 @@
 
 namespace zx { namespace userdir {
 
+std::string ComputeGivenFolder(const char *givenPath)
+{
+	std::string given(givenPath != nullptr ? givenPath : "");
+	std::replace(given.begin(), given.end(), '\\', '/');
+	while (given.size() > 1 && given.back() == '/')
+		given.pop_back();
+	return given;
+}
+
 std::string ComputeFuaUserPath(const char *givenPath, const char *cachePath, const char *gameName)
 {
-	if (givenPath != nullptr && *givenPath != 0)
-	{
-		std::string given(givenPath);
-		std::replace(given.begin(), given.end(), '\\', '/');
-		while (given.size() > 1 && given.back() == '/')
-			given.pop_back();
+	const std::string given = ComputeGivenFolder(givenPath);
+	if (!given.empty())
 		return given;
-	}
 
 	std::string path(cachePath != nullptr ? cachePath : "");
 	std::replace(path.begin(), path.end(), '\\', '/');

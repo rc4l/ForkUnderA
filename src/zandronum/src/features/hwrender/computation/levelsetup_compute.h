@@ -20,6 +20,9 @@ struct LevelSetup
 	int tries;        // [rc4l] uploads that failed
 };
 
+// [Doruk-Aksoy] Whether the game holds a level the backend draws: one being played, or a TITLEMAP running as the title.
+bool ComputeLevelShown(bool playing, bool title);
+
 // [rc4l] No level set up yet.
 LevelSetup ComputeLevelSetupStart();
 
@@ -31,6 +34,9 @@ void ComputeLevelSetupBaked(LevelSetup &s);
 
 // [rc4l] The upload's outcome: ready, armed again for another try, or given up after kSetupMaxTries.
 void ComputeLevelSetupUploaded(LevelSetup &s, bool ok);
+
+// [Doruk-Aksoy] Whether the set-up is done for the level of this generation, not one before it whose scene is still resident.
+bool ComputeLevelSetupCurrent(const LevelSetup &s, int generation);
 
 // [rc4l] Whether the level is given up with nothing else to draw it: GL beside the backend can, but alone the world would stay black with the game running.
 bool ComputeLevelSetupFatal(const LevelSetup &s, bool backendOnly);

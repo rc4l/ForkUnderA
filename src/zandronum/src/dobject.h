@@ -229,6 +229,7 @@ enum EObjectFlags
 	OF_FuaSoundChannel	= 1 << 11,		// [Doruk-Aksoy] an actor a sound channel has pointed at, so the channel walks for one that never had a sound end at once
 	OF_Transient		= 1 << 12,		// [Doruk-Aksoy] uzdoom@58ec0e4594: never written to a save, and pointers to it are saved as NULL (UZDoom's bit 11 is ours above)
 	OF_ClientSide		= 1 << 13,		// [Doruk-Aksoy] uzdoom@f7e62a8cd6: a client-side actor, which the world never holds (features/decorate-uzdoom/clientside.h)
+	OF_FuaMoveRecord	= 1 << 14,		// [Doruk-Aksoy] a monster in a melee or missile move whose record features/move-record holds
 };
 
 template<class T> class TObjPtr;

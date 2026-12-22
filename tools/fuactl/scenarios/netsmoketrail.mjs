@@ -1,16 +1,16 @@
-// [Kaori-Chani] Rocket volleys in three lanes, a chimney and a quiet actor, the clients at
+// [Kaori-Chani] Rocket volleys in three lanes and four standing actors, the clients at
 // cl_rockettrails 2: exit 0 when no smoke mirror reaches a client, and each client shows its own
 // visible smoke wherever stock's Tick would make it, about as much as the server's effects byte and
 // flags make at stock's cadence, where at level 3 the server's smoke came as hidden mirrors.
 //
 // usage:  node scenarios/netsmoketrail.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
-import { acsScripts, callSpecial, PCD, SCRIPT } from "../src/acs.mjs";
+import { acsScripts, callSpecial, callFunc, ACSF, PCD, SCRIPT } from "../src/acs.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const GUNNER_TID = 24, VOLLEY = 6, SPEED = 20;
 // [Kaori-Chani] The smoke is RocketSmokeTrail's replacement, which every spawn of it makes, so a
@@ -29,12 +29,16 @@ export const LANES = [
   { name: "cut", gunner: "ZxCutGunner", ed: 20473, rocket: "ZxCutRocket", y: 448,
     cut: CUT_TICS },
 ];
-// [Kaori-Chani] Two map-placed actors standing with ROCKETTRAIL: a chimney, which smokes at its
-// spot as stock's Tick does, and a NOINTERACTION one, whose Tick never reaches the smoke.
+// [Kaori-Chani] Map-placed actors standing with ROCKETTRAIL: a chimney, a NOINTERACTION one whose
+// Tick never reaches the smoke, and two whose NOINTERACTION the wake's script clears and sets.
 export const SPOTS = [
   { name: "chimney", cls: "ZxChimney", ed: 20474, at: [1024, 640] },
   { name: "quiet", cls: "ZxQuiet", ed: 20475, at: [1408, 640] },
+  { name: "woken", cls: "ZxWoken", ed: 20476, at: [640, 640], tid: 25, flip: 0 },
+  { name: "hushed", cls: "ZxHushed", ed: 20477, at: [256, 640], tid: 26, flip: 1 },
 ];
+export const FLIPPED = SPOTS.filter((spot) => spot.tid), FLAG = "NOINTERACTION";
+export const STRINGS = [FLAG];
 export const GUNNER_X = 128, WALL_X = 1792, ROOM_Y = 768;
 // [Kaori-Chani] Each gunner's radius, and each rocket's, stock's Rocket's as ZxSmokeRocket's.
 export const GUNNER_RADIUS = 16, ROCKET_RADIUS = 11;
@@ -52,6 +56,10 @@ export const WAIT_TICS = SMOKE_LIFE, READ_TICS = 140;
 // [Kaori-Chani] The chimney's smoke at the read: the puffs spawned within a puff's life, at stock's
 // cadence, a life up to 3 tics short of SMOKE_LIFE by stock's draw.
 export const CHIMNEY_SMOKE = Math.floor(SMOKE_LIFE / PERIOD);
+// [Kaori-Chani] A flipped spot's smoke at the read: the woken's from the wake, and the hushed's
+// left from the puffs spawned a life before the read, at stock's cadence.
+export const WOKEN_SMOKE = Math.floor(READ_TICS / PERIOD);
+export const HUSHED_SMOKE = Math.ceil((SMOKE_LIFE - READ_TICS) / PERIOD);
 
 const gunnerDecorate = ({ gunner, ed, rocket }) => `
 Actor ${gunner} ${ed}
@@ -76,7 +84,7 @@ ${Array(VOLLEY).fill(`    TROO F 4 A_SpawnProjectile("${rocket}", 32, 0, 0, CMF_
 `;
 
 // [Kaori-Chani] The own and cut rockets do no damage; the child keeps all of Rocket's, its blast
-// at the far wall. The chimney has no flag but the trail; the quiet actor adds NOINTERACTION.
+// at the far wall; the chimney and hushed have only the trail, the quiet and woken NOINTERACTION.
 export const DECORATE = `${LANES.map(gunnerDecorate).join("")}
 Actor ZxSmokeRocket
 {
@@ -139,6 +147,33 @@ Actor ZxQuiet 20475
   }
 }
 
+Actor ZxWoken 20476
+{
+  Radius 8
+  Height 16
+  +NOINTERACTION
+  +ROCKETTRAIL
+  States
+  {
+  Spawn:
+    CAND A -1
+    Stop
+  }
+}
+
+Actor ZxHushed 20477
+{
+  Radius 8
+  Height 16
+  +ROCKETTRAIL
+  States
+  {
+  Spawn:
+    CAND A -1
+    Stop
+  }
+}
+
 Actor ${SMOKE} replaces ${STOCK_SMOKE}
 {
   +NOBLOCKMAP +NOGRAVITY +NOCLIP +NOTELEPORT
@@ -151,10 +186,14 @@ Actor ${SMOKE} replaces ${STOCK_SMOKE}
 }
 `;
 
-// [Kaori-Chani] Puked on the server: the three gunners wake, see a player and fire their volleys.
+// [Kaori-Chani] Puked on the server: the three gunners wake, see a player and fire their volleys,
+// and the woken spot's NOINTERACTION is cleared and the hushed one's set.
 export const SCRIPTS = [
   { number: 1, type: SCRIPT.CLOSED,
-    code: [...callSpecial(SPECIAL.Thing_Activate, [GUNNER_TID]), PCD.TERMINATE] },
+    code: [...callSpecial(SPECIAL.Thing_Activate, [GUNNER_TID]),
+      ...FLIPPED.flatMap((spot) => [...callFunc(ACSF.SetActorFlag,
+        [spot.tid, STRINGS.indexOf(FLAG), spot.flip]), PCD.DROP]),
+      PCD.TERMINATE] },
 ];
 
 export function buildSmokeMap() {
@@ -165,12 +204,14 @@ export function buildSmokeMap() {
   addPlayerStarts(m, [[640, 64], [832, 64], [1024, 64]]);
   for (const lane of LANES)
     m.thing({ x: GUNNER_X, y: lane.y, angle: 0, type: lane.ed, id: GUNNER_TID, dormant: true });
-  for (const spot of SPOTS) m.thing({ x: spot.at[0], y: spot.at[1], angle: 0, type: spot.ed });
+  for (const spot of SPOTS)
+    m.thing({ x: spot.at[0], y: spot.at[1], angle: 0, type: spot.ed,
+      ...(spot.tid ? { id: spot.tid } : {}) });
   return m;
 }
 
 export function buildSmokePk3() {
-  const behavior = acsScripts(SCRIPTS, []);
+  const behavior = acsScripts(SCRIPTS, STRINGS);
   return pk3([
     { name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildSmokeMap(), { behavior })) },
     { name: "decorate.txt", data: DECORATE },
@@ -232,13 +273,13 @@ export function netIdSmoke(reads, pick) {
   return { peak, total };
 }
 
-// [Kaori-Chani] One machine's smoke: its own visible smoke by lane and at the chimney, and in the
-// cut lane past the cut; any at the quiet actor; its own hidden or off every lane and spot; any
-// stock smoke; and the mirrors, hidden or not.
+// [Kaori-Chani] One machine's smoke: its own visible smoke by lane and at each spot but the quiet,
+// and in the cut lane past the cut; any at the quiet actor; its own hidden or off every lane and
+// spot; any stock smoke; and the mirrors, hidden or not.
 export function smokeCounts(rows) {
   const counts = { shown: Object.fromEntries([...LANES.map((lane) => [lane.name, 0]),
-    ["chimney", 0]]), quiet: 0, pastCut: 0, hidden: 0, off: 0, stock: 0, mirrors: 0,
-    hiddenMirrors: 0 };
+    ...SPOTS.filter((spot) => spot.name !== "quiet").map((spot) => [spot.name, 0])]), quiet: 0,
+    pastCut: 0, hidden: 0, off: 0, stock: 0, mirrors: 0, hiddenMirrors: 0 };
   for (const r of rows || []) {
     if (r.c === STOCK_SMOKE) counts.stock += 1;
     if (r.c !== SMOKE) continue;
@@ -251,7 +292,7 @@ export function smokeCounts(rows) {
       continue;
     }
     const lane = laneOf(r);
-    const place = lane ? lane.name : spot?.name === "chimney" ? "chimney" : null;
+    const place = lane ? lane.name : (spot && (spot.name !== "quiet")) ? spot.name : null;
     if (hidden) counts.hidden += 1;
     else if (place) counts.shown[place] += 1;
     if (!lane && !spot) counts.off += 1;
@@ -272,7 +313,7 @@ export function serverFaults(byLane, counts) {
 // [Kaori-Chani] A client's faults: a smoke mirror, stock smoke for the replacement, its own smoke
 // hidden or off every lane and spot, smoke at the quiet actor, and in each judged place, its
 // visible smoke outside the band about what the place makes, or smoke past the cut.
-export function clientSmokeFaults(counts, expected, judged = judgedPlaces(true)) {
+export function clientSmokeFaults(counts, expected) {
   const faults = [];
   if (counts.mirrors) faults.push(`it holds ${counts.mirrors} ${SMOKE} mirror(s), `
     + `${counts.hiddenMirrors} carrying the server's RF_INVISIBLE`);
@@ -282,7 +323,7 @@ export function clientSmokeFaults(counts, expected, judged = judgedPlaces(true))
   if (counts.off) faults.push(`${counts.off} of its own ${SMOKE} stand off every lane and spot`);
   if (counts.quiet) faults.push(`it shows ${counts.quiet} ${SMOKE} at the quiet actor, whose Tick `
     + "never reaches the smoke");
-  for (const name of judged) {
+  for (const name of JUDGED_PLACES) {
     const shown = counts.shown[name], want = expected[name];
     if (Math.abs(shown - want) > want * COUNT_BAND)
       faults.push(`the ${name} ${name === "chimney" ? "spot" : "lane"} shows ${shown} of its own `
@@ -294,9 +335,28 @@ export function clientSmokeFaults(counts, expected, judged = judgedPlaces(true))
   return faults;
 }
 
+// [Kaori-Chani] A client's faults at the flipped spots: the woken's own visible smoke under half
+// what it makes from the wake, or the hushed's over twice what's left from before it.
+export function flipFaults(shown) {
+  const faults = [];
+  if (shown.woken < WOKEN_SMOKE / 2)
+    faults.push(`the woken spot shows ${shown.woken} of its own ${SMOKE}, under half the `
+      + `${WOKEN_SMOKE} it makes from the wake, so the script's clear of ${FLAG} didn't reach it`);
+  if (shown.hushed > HUSHED_SMOKE * 2)
+    faults.push(`the hushed spot shows ${shown.hushed} of its own ${SMOKE}, over twice the `
+      + `${HUSHED_SMOKE} left from before the wake, so the script's set of ${FLAG} didn't `
+      + "reach it");
+  return faults;
+}
+
+// [Kaori-Chani] The PASS line's flipped spots: each named client's visible smoke at each.
+export const flipText = (named) => `the flipped spots against woken ${WOKEN_SMOKE}, hushed `
+  + `${HUSHED_SMOKE}: ` + named.map(([name, { shown }]) =>
+    `${name} woken ${shown.woken}, hushed ${shown.hushed}`).join("; ");
+
 // [Kaori-Chani] The PASS line's margins: each named client's visible smoke by place, and its share
 // off what the place makes.
-export function marginsText(named, expected, judged = judgedPlaces(true)) {
+export function marginsText(named, expected, judged = JUDGED_PLACES) {
   return named.map(([name, { shown }]) => `${name} ` + judged.map((place) => {
     const want = expected[place];
     const share = want > 0 ? ((shown[place] - want) / want) * 100 : 0;
@@ -329,16 +389,12 @@ async function readEachTic(c, tics) {
   }
 }
 
-// [Kaori-Chani] The places a config judges, the chimney with the lanes: legacy never sends an
-// effects change, its flag command having no set for the byte, so the cut lane is the snapshot's.
-export const judgedPlaces = (snap) => [...LANES.filter((lane) => snap || !lane.cut)
-  .map((lane) => lane.name), "chimney"];
+// [Doruk-Aksoy] The places judged, the chimney with the lanes.
+export const JUDGED_PLACES = [...LANES.map((lane) => lane.name), "chimney"];
 
-export async function judgeNetplay(set, label, { config } = {}) {
+export async function judgeNetplay(set, label) {
   const sc = set.server.c;
   const faults = [];
-  const snap = Number(config?.serverCvars?.fua_snap ?? 0) !== 0;
-  const judged = judgedPlaces(snap);
   const reading = Promise.all([set.server, ...set.clients]
     .map((m) => readEachTic(m.c, WAIT_TICS + READ_TICS)));
   await cap.waitTics(sc, WAIT_TICS);
@@ -353,27 +409,21 @@ export async function judgeNetplay(set, label, { config } = {}) {
   const serverCounts = smokeCounts(await actorRows(sc, { all: true }));
   faults.push(...serverFaults(byLane, serverCounts).map((f) => `${who(set.server)}: ${f}`));
   for (const m of set.clients)
-    faults.push(...clientSmokeFaults(counts.get(m), expected, judged)
-      .map((f) => `${who(m)}: ${f}`));
+    faults.push(...[...clientSmokeFaults(counts.get(m), expected),
+      ...flipFaults(counts.get(m).shown)].map((f) => `${who(m)}: ${f}`));
   const named = set.clients.map((m) => [who(m), counts.get(m)]);
-  const unjudged = LANES.filter((lane) => !judged.includes(lane.name)).map((lane) =>
-    `; the ${lane.name} lane unjudged here, the flights' ${expected[lane.name]}: `
-    + named.map(([name, c]) => `${name} ${c.shown[lane.name]}, ${c.pastCut} past the cut`)
-      .join(", ")).join("");
   const saving = savingText(netIdSmoke(serverReads, (r) => !r.mirror),
     set.clients.map((m, i) => [who(m), netIdSmoke(clientReads[i], (r) => r.mirror).total]));
   const r = result(label, faults, `no smoke mirror reached a client, none smoked at the quiet `
     + `actor, and each shows its own ${SMOKE}; against `
-    + `${judged.map((name) => `${name} ${expected[name]}`).join(", ")}: `
-    + marginsText(named, expected, judged) + unjudged);
+    + `${JUDGED_PLACES.map((name) => `${name} ${expected[name]}`).join(", ")}: `
+    + marginsText(named, expected) + `; ${flipText(named)}`);
   return { ...r, line: `${r.line}; ${saving}` };
 }
 
-// [Kaori-Chani] Legacy as the control, where each client's own copies smoke, then level 3.
+// [Doruk-Aksoy] Level 3, the clients at cl_rockettrails 2.
 export const CLIENT_CVARS = { cl_rockettrails: 2 };
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS,
-    clientCvars: CLIENT_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 }, clientCvars: CLIENT_CVARS },
 ];

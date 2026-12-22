@@ -36,7 +36,7 @@ public:
 	{
 		CopyInfo(source);
 		bNoRemap0 = source->bNoRemap0;
-		gl_info.Material[0] = gl_info.Material[1] = NULL;
+		gl_info.Material[0] = gl_info.Material[1] = gl_info.Material[2] = NULL;
 		gl_info.SystemTexture[0] = gl_info.SystemTexture[1] = NULL;
 		ComputeFireInit(Fire, Width, Height, (int)Palette.size());
 		Pixels.resize(size_t(Width) * Height);

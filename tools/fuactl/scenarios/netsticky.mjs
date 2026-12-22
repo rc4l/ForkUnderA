@@ -1,11 +1,11 @@
-// [MGOOOOOO] A server's sticky missiles (features/sticky) on a walker, on the player's own body as they walk, on a walker before a client joins, on a host the server kills, let go by A_fua_Unstick, on a lift's riser the server raises, and each client's own rider on a fast walker, hosted with a player and an observer on the legacy and snapshot netcodes and at 100 ms: exit 0 when every client's copy keeps the server's offset from its own copy of the host, rests where the server's does, and shows its state.
+// [MGOOOOOO] A server's sticky missiles (features/sticky) on a walker, on the player's own body as they walk, on a walker before a client joins, on a host the server kills, let go by A_fua_Unstick, on a lift's riser the server raises, and each client's own rider on a fast walker, hosted with a player and an observer on the snapshot netcode at levels 2 and 3 and at 100 ms: exit 0 when every client's copy keeps the server's offset from its own copy of the host, rests where the server's does, and shows its state.
 //
 // usage:  node scenarios/netsticky.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { acsScripts, callFunc, callSpecial, ACSF, PCD, SCRIPTF } from "../src/acs.mjs";
 import { SPECIAL, THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
-import { addClient, SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { addClient, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import * as cap from "../src/capture.mjs";
 import { drawnRows } from "./netburrow.mjs";
 
@@ -216,8 +216,8 @@ export function judgeServer(map, actors) {
 }
 
 const actorsOf = async (c) => (await c.rpc("world.actors", { limit: 100000 }))?.actors || [];
-// [Doruk-Aksoy] A client's actors with its client-side ones, as drawn when it draws mirrors.
-const ownDrawnOf = async (c, mirrors) => drawnRows((await c.rpc("world.actors", { limit: 100000, all: 1, mirrors: mirrors ? 1 : 0 }))?.actors || [], mirrors);
+// [Doruk-Aksoy] A client's actors with its client-side ones, as drawn.
+const ownDrawnOf = async (c) => drawnRows((await c.rpc("world.actors", { limit: 100000, all: 1, mirrors: 1 }))?.actors || [], true);
 
 // [Doruk-Aksoy] What is wrong with one client's own rider: missing, or not RIDER_HEIGHT over the walker as that client draws it.
 export function judgeRider(drawn) {
@@ -240,9 +240,6 @@ export function judgeWalking(map, server, drawn) {
   return apart > OFFSET_UNITS ? [`mid-walk the player's client drew its drill ${apart.toFixed(1)} off the server's offset from the body it predicts`] : [];
 }
 
-// [Kaori-Chani] Whether a config's clients draw mirrors: the snapshot is on unless a config turns it off, as the engine's own default is.
-export const readsMirrors = (config) => (config.serverCvars || {}).fua_snap !== 0;
-
 // [Kaori-Chani] What is wrong with each client's own view of the drill in the player's body: the player's client draws it at VIEW_ALPHA, any other at its alpha of 1.
 export function judgeViewAlpha(clients, reads) {
   const faults = [];
@@ -256,9 +253,8 @@ export function judgeViewAlpha(clients, reads) {
   return faults;
 }
 
-export async function judgeNetplay(set, label, { map, config = {} }) {
+export async function judgeNetplay(set, label, { map }) {
   const sc = set.server.c;
-  const mirrors = readsMirrors(config);
   await cap.exec(sc, "puke 1");
   let joinedLate = "";
   if (MAPS[map].lateJoin) {
@@ -279,7 +275,7 @@ export async function judgeNetplay(set, label, { map, config = {} }) {
     await cap.exec(walker, "-forward", { quietMs: 60 });
   }
   await cap.waitTics(sc, 90);
-  const reads = [await actorsOf(sc), ...(await Promise.all(set.clients.map(async (c) => drawnRows(mirrors ? await drawnOf(c.c) : await actorsOf(c.c), mirrors))))];
+  const reads = [await actorsOf(sc), ...(await Promise.all(set.clients.map(async (c) => drawnRows(await drawnOf(c.c), true))))];
   const lines = [];
   let failed = 0;
   const own = [...(joinedLate ? [joinedLate] : []), ...judgeServer(map, reads[0])];
@@ -292,7 +288,7 @@ export async function judgeNetplay(set, label, { map, config = {} }) {
   }
   if (MAPS[map].clientRider) {
     for (const c of set.clients) {
-      const faults = judgeRider(await ownDrawnOf(c.c, mirrors));
+      const faults = judgeRider(await ownDrawnOf(c.c));
       const name = `${label} ${c.role} player ${c.player}`;
       lines.push(faults.length ? `FAIL ${name}: ${faults.join("; ")}` : `PASS ${name}: its own rider drawn on the walker it draws`);
       if (faults.length) failed++;
@@ -305,8 +301,8 @@ export async function judgeNetplay(set, label, { map, config = {} }) {
     lines.push(faults.length ? `FAIL ${name}: ${faults.join("; ")}` : `PASS ${name}: on its own host at the server's offset`);
     if (faults.length) failed++;
   }
-  // [Kaori-Chani] Under the snapshot the drawn mirror's view alpha reads the stick, which the hidden legacy copy holds at level 2 and the mirror itself at level 3.
-  if (MAPS[map].viewAlpha && readsMirrors(config)) {
+  // [Kaori-Chani] The drawn mirror's view alpha reads the stick, which the hidden legacy copy holds at level 2 and the mirror itself at level 3.
+  if (MAPS[map].viewAlpha) {
     const faults = judgeViewAlpha(set.clients, reads.slice(1));
     lines.push(faults.length ? `FAIL ${label} view alpha: ${faults.join("; ")}` : `PASS ${label} view alpha: the player's own view draws its drill at ${VIEW_ALPHA}, the observer's at 1`);
     if (faults.length) failed++;
@@ -314,12 +310,11 @@ export async function judgeNetplay(set, label, { map, config = {} }) {
   return { lines, failed };
 }
 
-// [Kaori-Chani] Legacy, the snapshot at levels 2 and 3, where a client draws mirrors, and legacy at 100 ms of ping.
+// [Doruk-Aksoy] The snapshot at levels 2 and 3, where a client draws mirrors, and level 2 at 100 ms of ping each way.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
-  { name: "ping100", players: 1, observers: 1, lag: "100,100", serverCvars: LEGACY_SERVER_CVARS },
+  { name: "snap100", players: 1, observers: 1, lag: "100,100", serverCvars: SNAP_SERVER_CVARS },
 ];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netsticky", wad: buildNetStickyPk3(), maps: Object.keys(MAPS), configs: CONFIGS, judgeNetplay }), compareNetplay);

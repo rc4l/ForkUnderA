@@ -36,8 +36,7 @@ export async function judgeNetplay(set, label) {
   return judgeAdvance(label, { serverTics: s1 - s0, clientTics: c1 - c0, playing: !!row && row.state === "spawned" });
 }
 
-// [Doruk-Aksoy] One client on loopback, on the legacy netcode and on snapshots.
-export const CONFIGS = [{ name: "slow", players: 1 },
-  { name: "slowsnap", players: 1, serverCvars: { fua_snap: 1, fua_snap_send: 1, fua_snap_nolegacy: 2 } }];
+// [Doruk-Aksoy] One client on loopback, on the engine's default netcode, the snapshot at level 2.
+export const CONFIGS = [{ name: "slow", players: 1 }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netslowclient", wad: buildWadDownloadWad(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

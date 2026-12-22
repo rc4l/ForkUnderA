@@ -230,6 +230,7 @@ const FunctionArgs kFunctionArgs[] = {
 	{ 24059, 2, "fua_TraceResultStr" },
 	{ 24060, 2, "fua_LineInfo" },
 	{ 24061, 2, "fua_SectorInfo" },
+	{ 24062, 2, "fua_TracerSize" },
 	{ 24070, 3, "fua_Random" },
 	{ 24071, 3, "fua_FRandom" },
 	{ 24072, 2, "fua_SetRandomSeed" },
@@ -256,6 +257,9 @@ const FunctionArgs kFunctionArgs[] = {
 	{ 24139, 1, "fua_UiCursor" },
 	{ 24140, 3, "fua_SetUiCursorFrame" },
 	{ 24141, 4, "fua_SetUiCursor" },
+	{ 24142, 1, "fua_GetActorMove" },
+	{ 24143, 1, "fua_GetActorMoveTic" },
+	{ 24144, 1, "fua_InterruptActorMove" },
 };
 const int kFunctionArgsCount = int(sizeof(kFunctionArgs) / sizeof(kFunctionArgs[0]));
 

@@ -86,6 +86,7 @@ std::string ComputeWorldActorJson(const WorldActorRow &row)
 		",\"rf\":" + std::to_string(row.renderFlags) + ",\"rf2\":" + std::to_string(row.renderFlags2) + ",\"alpha\":" + Num(row.alpha) + ",\"style\":" + std::to_string(row.style) +
 		",\"fl\":" + std::to_string(row.flags) + ",\"fl8\":" + std::to_string(row.flags8) + ",\"bounce\":" + std::to_string(row.bounceFlags) + (row.mirror ? ",\"mirror\":1" : "") +
 		(row.dormant ? ",\"dormant\":1" : "") +
+		(row.tid != 0 ? ",\"tid\":" + std::to_string(row.tid) : "") +
 		(row.stuck != 0 ? ",\"stuck\":" + std::to_string(row.stuck) : "") +
 		(row.rides ? ",\"rides\":1" : "") +
 		(row.thruBits != 0 ? ",\"thru\":" + std::to_string(row.thruBits) : "") +

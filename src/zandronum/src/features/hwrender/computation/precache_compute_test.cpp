@@ -89,10 +89,84 @@ TEST(Precache, AShadedDecalOnTheBasePaletteIsAskedForWithTheMaskTranslation)
 	EXPECT_EQ(3, ComputeDecalPassTranslation(3, false, true, 77));
 }
 
-TEST(Precache, ABrowserMakesAheadUpToItsBudgetAndANativeDeviceEverything)
+// [Doruk-Aksoy] Guncaster's 2.2 GB of closure sprites held its first frame for half a minute on a desktop with no budget, so a desktop makes a quarter of its card's memory ahead, at least 512 MB, and a browser 256 MB.
+TEST(Precache, EachDeviceMakesAheadUpToItsBudget)
 {
-	EXPECT_EQ(kBrowserPrecacheBytes, ComputePrecacheBudget(true));
-	EXPECT_EQ(SIZE_MAX, ComputePrecacheBudget(false));
+	const unsigned long long gb = 1ull << 30;
+	EXPECT_EQ(kBrowserPrecacheBytes, ComputePrecacheBudget(true, 0, 8 * gb));
+	EXPECT_EQ((size_t)2 << 30, ComputePrecacheBudget(false, 0, 8 * gb));
+	EXPECT_EQ(kDesktopPrecacheBytes, ComputePrecacheBudget(false, 0, gb));
+	EXPECT_EQ(kDesktopPrecacheBytes, ComputePrecacheBudget(false, 0, 0));
+	EXPECT_EQ(kDesktopPrecacheBytes, ComputePrecacheBudget(false, 0, 2 * gb));
+	EXPECT_LT(kDesktopPrecacheBytes, SIZE_MAX);
+}
+
+// [Doruk-Aksoy] A budget given in megabytes replaces either device's, and a negative one makes everything ahead.
+TEST(Precache, AGivenBudgetReplacesTheDevicesOwn)
+{
+	EXPECT_EQ((size_t)1024 << 20, ComputePrecacheBudget(false, 1024, 8ull << 30));
+	EXPECT_EQ((size_t)64 << 20, ComputePrecacheBudget(true, 64, 0));
+	EXPECT_EQ(SIZE_MAX, ComputePrecacheBudget(false, -1, 8ull << 30));
+	EXPECT_EQ(SIZE_MAX, ComputePrecacheBudget(true, -5, 0));
+}
+
+// [Doruk-Aksoy] Placed actors' sprites come before those only the closure reaches, and any world mark puts a texture first.
+TEST(Precache, TexturesAreTieredWorldThenPlacedThenReachedSprites)
+{
+	EXPECT_EQ(kTierWorld, ComputePrecacheTier(kHitWall));
+	EXPECT_EQ(kTierWorld, ComputePrecacheTier(kHitFlat | kHitSprite | kHitReach));
+	EXPECT_EQ(kTierPlacedSprite, ComputePrecacheTier(kHitSprite));
+	EXPECT_EQ(kTierReachedSprite, ComputePrecacheTier(kHitSprite | kHitReach));
+	EXPECT_EQ(kTierHeldSprite, ComputePrecacheTier(kHitSprite | kHitHeld));
+	EXPECT_EQ(kTierWorld, ComputePrecacheTier(kHitWall | kHitSprite | kHitHeld));
+}
+
+// [Doruk-Aksoy] What only the players' inventory reaches comes after everything else, so a mod's arsenal no longer fills the budget before its monsters.
+TEST(Precache, HeldSpritesAreTakenLastAndCountAmongTheReachedOnes)
+{
+	PrecacheQueue q;
+	int h = 0, r = 0, s = 0;
+	ComputePrecacheQueueAdd(q, &h, kHitSprite | kHitHeld);
+	ComputePrecacheQueueAdd(q, &r, kHitSprite | kHitReach);
+	ComputePrecacheQueueAdd(q, &s, kHitSprite);
+	const std::vector<PrecacheEntry> taken = ComputePrecacheQueueTake(q);
+	ASSERT_EQ(3u, taken.size());
+	EXPECT_EQ(&s, taken[0].texture);
+	EXPECT_EQ(&r, taken[1].texture);
+	EXPECT_EQ(&h, taken[2].texture);
+	EXPECT_EQ(1u, ComputePrecacheReachedFrom(taken));
+	EXPECT_EQ(1u, ComputePrecacheReachedFrom({ { &s, kHitSprite }, { &h, kHitSprite | kHitHeld } }));
+}
+
+TEST(Precache, TheQueueIsTakenByTierAndTheReachedSpritesFoundAtItsEnd)
+{
+	PrecacheQueue q;
+	int r1 = 0, s1 = 0, w1 = 0, r2 = 0;
+	ComputePrecacheQueueAdd(q, &r1, kHitSprite | kHitReach);
+	ComputePrecacheQueueAdd(q, &s1, kHitSprite);
+	ComputePrecacheQueueAdd(q, &w1, kHitWall);
+	ComputePrecacheQueueAdd(q, &r2, kHitSprite | kHitReach);
+	const std::vector<PrecacheEntry> taken = ComputePrecacheQueueTake(q);
+	ASSERT_EQ(4u, taken.size());
+	EXPECT_EQ(&w1, taken[0].texture);
+	EXPECT_EQ(&s1, taken[1].texture);
+	EXPECT_EQ(&r1, taken[2].texture);
+	EXPECT_EQ(&r2, taken[3].texture);
+	EXPECT_EQ(2u, ComputePrecacheReachedFrom(taken));
+	EXPECT_EQ(1u, ComputePrecacheReachedFrom({ { &w1, kHitWall }, { &r1, kHitSprite | kHitReach } }));
+	EXPECT_EQ(1u, ComputePrecacheReachedFrom({ { &w1, kHitWall } }));
+	EXPECT_EQ(0u, ComputePrecacheReachedFrom({}));
+}
+
+// [Doruk-Aksoy] A reached sprite marked again as a placed actor's is made with the placed ones.
+TEST(Precache, ASpriteMarkedPlacedAfterReachedLosesItsReachMark)
+{
+	PrecacheQueue q;
+	int a = 0;
+	ComputePrecacheQueueAdd(q, &a, kHitSprite | kHitReach);
+	ComputePrecacheQueueAdd(q, &a, kHitSprite);
+	ASSERT_EQ(1u, q.entries.size());
+	EXPECT_EQ(kHitSprite, q.entries[0].hits);
 }
 
 TEST(Precache, AMaterialsBytesGainAThirdForItsMips)
@@ -115,4 +189,16 @@ TEST(Precache, SpendingStopsAtTheBudgetWhileSmallerOnesStillFit)
 	EXPECT_FALSE(ComputePrecacheSpend(over, 0, 100));
 	size_t none = 0;
 	EXPECT_TRUE(ComputePrecacheSpend(none, 1000, SIZE_MAX));
+}
+
+TEST(PrecacheResponsive, DueOnceTheIntervalPassesAndThenWaitsAgain)
+{
+	int64_t last = 1000;
+	EXPECT_FALSE(ComputeResponsiveDue(last, 1099, 100));
+	EXPECT_EQ(1000, last);
+	EXPECT_TRUE(ComputeResponsiveDue(last, 1100, 100));
+	EXPECT_EQ(1100, last);
+	EXPECT_FALSE(ComputeResponsiveDue(last, 1150, 100));
+	EXPECT_TRUE(ComputeResponsiveDue(last, 5000, 100));
+	EXPECT_EQ(5000, last);
 }

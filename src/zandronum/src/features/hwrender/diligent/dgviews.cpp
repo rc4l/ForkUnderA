@@ -528,27 +528,30 @@ static const char *kMirrorPS =
 	"uint pieceMat(uint p)    { return min(uint(PiecesIn.pieces[p].fogAlphaMat.w + 0.5), uint(FUA_MAT_SLOTS - 1)); }\n"
 	"uint spriteMat(uint s)   { return pieceMat(spritePiece(s)); }\n"
 	// [rc4l] A traced hit lit and fogged as GL's reflected view does it, at `dist` along the eye's ray through the mirrors, where it appears.
+	"vec3 fuaTracedSeen(float dist) { return uCameraPos.xyz + normalize(vWorld - uCameraPos.xyz) * dist; }\n"
 	"vec3 fuaTracedShade(vec3 texel, uint p, vec3 color, float dist) {\n"
-	"    vec3 seen = uCameraPos.xyz + normalize(vWorld - uCameraPos.xyz) * dist;\n"
+	"    vec3 seen = fuaTracedSeen(dist);\n"
 	"    vec4 clip = uMVP * vec4(seen, 1.0);\n"
 	"    PieceData pd = fuaPiece(p);\n"
 	"    float fogMode = pd.fogAlphaMat.z;\n"
 	"    float fogfactor = fuaFogFactor(fogMode, pd.fogAlphaMat.x, vec4(seen, clip.w), uCameraPos.xyz);\n"
 	"    vec3 light = fuaSectorLight(color, pd.colorLight.w, fogMode, fogfactor, vec4(seen, clip.w), uCameraPos.xyz);\n"
-	"    return fuaColouredFog(texel * light, pd.fogColor.rgb, fogMode, fogfactor);\n"
+	"    return fuaViewFog(fuaColouredFog(texel * light, pd.fogColor.rgb, fogMode, fogfactor), seen);\n"
 	"}\n"
 	"void main() {\n"
 	"    vec3 sheen = fuaMirrorSheen();\n"
+	// [Doruk-Aksoy] View fog at the unfolded point, the path's length through the mirrors as a planar pass measures it, and each sheen faded by its own glass's distance.
+	"    vec3 sheenHere = fuaViewFogStyled(vec4(sheen, 1.0), vWorld, 1).rgb;\n"
 	// [rc4l] GL draws a mirror past r_mirror_recursions deep (uSheenLight.w) black under its sheen, ClearScreen's dim, and with 0 that is the first one.
 	"    int levels = int(uSheenLight.w + 0.5);\n"
-	"    if (levels < 1) { outColor = vec4(sheen, 1.0); return; }\n"
+	"    if (levels < 1) { outColor = vec4(sheenHere, 1.0); return; }\n"
 	"    vec3 n = normalize(vNormal);\n"
 	"    vec3 eye = normalize(vWorld - uCameraPos.xyz);\n"
 	"    vec3 dir = reflect(eye, n);\n"
 	// Nudged off the surface, or the mirror hits itself at t = 0.
 	"    vec3 origin = vWorld + n * 0.5;\n"
 	// [rc4l] Each mirror the ray passes on the way adds its sheen, as each of GL's nested mirror surfaces does.
-	"    vec3 glaze = sheen;\n"
+	"    vec3 glaze = sheenHere;\n"
 	// [rc4l] How far the eye is along the ray once it leaves this mirror, which every bounce adds to.
 	"    float travelled = length(vWorld - uCameraPos.xyz);\n"
 	"    rayQueryEXT rq;\n"
@@ -583,7 +586,7 @@ static const char *kMirrorPS =
 	"        travelled += hit;\n"
 	"        origin = origin + dir * hit + m * 0.5;\n"
 	"        dir = reflect(dir, m);\n"
-	"        glaze += sheen;\n"
+	"        glaze += fuaViewFogStyled(vec4(sheen, 1.0), fuaTracedSeen(travelled), 1).rgb;\n"
 	"    }\n"
 	// [rc4l] A miss means the ray left the level, and what is out there is the sky.
 	//
@@ -598,13 +601,13 @@ static const char *kMirrorPS =
 	"        float su = (atan(d.z, d.x) + uLightParams.y) / 6.28318531;\n"
 	// The dome spans the horizon to 60 degrees over its texture, so map elevation the same way.
 	"        float sv = clamp((1.0472 - el) / 1.0472, 0.0, 1.0);\n"
-	"        outColor = vec4(texture(sampler2D(uSky, uSky_sampler), vec2(su * uScreen.z, sv * uScreen.w)).rgb + glaze, 1.0);\n"
+	"        outColor = vec4(fuaViewFogFar(texture(sampler2D(uSky, uSky_sampler), vec2(su * uScreen.z, sv * uScreen.w))).rgb + glaze, 1.0);\n"
 	"        return;\n"
 	"    }\n"
 	// [rc4l] A sprite: its texel in the light its own record carries, shaded as the level's surfaces are.
 	"    if (rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionGeneratedEXT) {\n"
 	"        vec3 st = textureLod(sampler2D(uMaterials[nonuniformEXT(spriteMat(hitSprite))], uMaterials_sampler), hitUV, 0.0).rgb;\n"
-	"        if (uFixedColormap.w > 0.5) { outColor = vec4(fuaFixedColormap(st) + glaze, 1.0); return; }\n"
+	"        if (uFixedColormap.w > 0.5) { outColor = vec4(fuaViewFog(fuaFixedColormap(st), fuaTracedSeen(travelled + rayQueryGetIntersectionTEXT(rq, true))) + glaze, 1.0); return; }\n"
 	"        uint sp = spritePiece(hitSprite);\n"
 	"        vec3 sc = fuaTracedShade(st, sp, fuaPiece(sp).colorLight.rgb, travelled + rayQueryGetIntersectionTEXT(rq, true));\n"
 	"        outColor = vec4(sc + glaze, 1.0);\n"
@@ -624,7 +627,7 @@ static const char *kMirrorPS =
 	"    uint mat = pieceMat(vertPiece(i0));\n"
 	"    vec3 texel = texture(sampler2D(uMaterials[nonuniformEXT(mat)], uMaterials_sampler), uv).rgb;\n"
 	// [rc4l] A fixed colormap recolours what the ray hit in white light, as the raster path does a level surface.
-	"    if (uFixedColormap.w > 0.5) { outColor = vec4(fuaFixedColormap(texel) + glaze, 1.0); return; }\n"
+	"    if (uFixedColormap.w > 0.5) { outColor = vec4(fuaViewFog(fuaFixedColormap(texel), fuaTracedSeen(travelled + rayQueryGetIntersectionTEXT(rq, true))) + glaze, 1.0); return; }\n"
 	"    c = fuaTracedShade(texel, vertPiece(i0), c, travelled + rayQueryGetIntersectionTEXT(rq, true));\n"
 	"    outColor = vec4(c + glaze, 1.0);\n"
 	"}\n";
@@ -642,7 +645,8 @@ static const char *kMirrorPlanarPS =
 	FUA_MIRROR_SHEEN_PS_GLSL
 	"layout(location = 0) out vec4 outColor;\n"
 	"void main() {\n"
-	"    vec3 sheen = fuaMirrorSheen();\n"
+	// [Doruk-Aksoy] The reflection was fogged in its own pass; the sheen on the glass fades by the glass's distance.
+	"    vec3 sheen = fuaViewFogStyled(vec4(fuaMirrorSheen(), 1.0), vWorld, 1).rgb;\n"
 	"    vec2 size = vec2(textureSize(sampler2D(uTex, uTex_sampler), 0));\n"
 	"    vec2 uv = gl_FragCoord.xy / size;\n"
 	/* [rc4l] Flipped across the pass's own width, uScreen.x, since below full scale the reflection fills only the left of its picture (features/dynres). */
@@ -948,6 +952,8 @@ int PassWalkSlot()
 	return zx::levelmesh::ComputePassWalkSlot(g_scene.stackVisReady, g_pass.stackSlot, g_pass.inSkyPortal, zx::levelmesh::SkyboxWalked(), mainCull);
 }
 
+static_assert(zx::hwrender::kSceneConstantFloats == 68 + zx::viewfog::kFogConstantFloats, "the view fog's four vec4s end the scene constants");
+
 // [rc4l] The scene constant block for this frame's camera; passes differ only in clip plane, target size and bindless.
 void WriteSceneConstants(float *cb, const float *clip, float targetW, float targetH, float materialSlots)
 {
@@ -994,6 +1000,12 @@ void WriteSceneConstants(float *cb, const float *clip, float targetW, float targ
 	const zx::hwrender::GlobVisView vis = { (double)screen->GetWidth(), (double)screen->GetHeight(), (double)viewwidth, (double)centerx, FIXED2DBL(FocalTangent),
 		AspectTallerThanWide(WidescreenRatio), AspectMultiplier(WidescreenRatio), AspectBaseHeight(WidescreenRatio) };
 	in.globVis = (float)zx::hwrender::ComputeGlobVis(vis, R_GetVisibility());
+	// [Doruk-Aksoy] features/view-fog: none inside a camera texture, which is another camera's picture, and a skybox's whole view as far as the sky.
+	float viewFog[zx::viewfog::kFogConstantFloats];
+	const double eyeD[3] = { eye[0], eye[1], eye[2] };
+	zx::viewfog::ComputeFogConstants(g_viewFog.on && !g_pass.inCameraPass ? &g_viewFog.slot : nullptr, g_viewFog.look,
+		g_viewFog.fromEye ? eyeD : g_pass.fogCentre, g_viewFog.seconds, viewFog, g_pass.inSkyPortal);
+	in.viewFog = viewFog;
 	zx::hwrender::ComputeSceneConstants(in, cb);
 	WriteTextureUniforms(cb + zx::hwrender::kSceneConstantFloats);
 }
@@ -1132,6 +1144,9 @@ static void RenderMirrorNode(Diligent::IDeviceContext *ctx, unsigned i, int leve
 	MirrorEye reflected;
 	MirrorPicture *pic = PoolPicture(level, slot);
 	if (!ReflectedEye(m, viewer, reflected) || pic == NULL) return;
+	// [Doruk-Aksoy] The view fog's centre reflected as the eye is, so the reflection is fogged by the path's length, its own mirrors' passes reflecting it again.
+	const FogCentreKeep keepFog;
+	zx::viewfog::ComputeMirrorPoint(m.nx, m.ny, m.d, keepFog.was, g_pass.fogCentre);
 	const int node = (int)g_mirrorNodes.Size();
 	const MirrorNode n = { i, parent, level, viewer, reflected, pic->srb };
 	g_mirrorNodes.Push(n);

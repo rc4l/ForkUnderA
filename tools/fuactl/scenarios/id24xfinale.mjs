@@ -9,7 +9,7 @@ import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 import { acsScripts, PCD, SCRIPT, callSpecial } from "../src/acs.mjs";
 import { runScenarioIfMain, compareOfflineAndOnline, MUTE } from "../src/template.mjs";
-import { readEngineLog, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { readEngineLog } from "../src/netplay.mjs";
 import { addPlayerStarts, result, who } from "../src/netacs.mjs";
 import { dmxSound } from "./mbfdehsounds.mjs";
 import { judgeMusic } from "./id24interlevel.mjs";
@@ -262,10 +262,7 @@ export async function judgeNetplay(set, label) {
 }
 
 export const SIDES = [{ name: "vk", launchCvars: MUTE }];
-export const CONFIGS = [
-  { name: "lan", players: 1, observers: 1, maps: ["MAP02"] },
-  { name: "snap", players: 1, observers: 1, maps: ["MAP02"], serverCvars: SNAP_SERVER_CVARS },
-];
+export const CONFIGS = [{ name: "lan", players: 1, observers: 1, maps: ["MAP02"] }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "id24xfinale", wad: buildFinalePk3(), maps: Object.keys(OFFLINE), sides: SIDES, configs: CONFIGS, judgeLaunch, judgeNetplay }),
   compareOfflineAndOnline);

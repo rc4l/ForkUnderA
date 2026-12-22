@@ -73,6 +73,8 @@ FTexture *JPEGTexture_TryCreate(FileReader &, int lumpnum);
 FTexture *DDSTexture_TryCreate(FileReader &, int lumpnum);
 FTexture *PCXTexture_TryCreate(FileReader &, int lumpnum);
 FTexture *TGATexture_TryCreate(FileReader &, int lumpnum);
+FTexture *AnmTexture_TryCreate(FileReader &, int lumpnum);	// [Doruk-Aksoy] features/image-formats
+FTexture *StartupPageTexture_TryCreate(FileReader &, int lumpnum);
 FTexture *RawPageTexture_TryCreate(FileReader &, int lumpnum);
 FTexture *FlatTexture_TryCreate(FileReader &, int lumpnum);
 FTexture *PatchTexture_TryCreate(FileReader &, int lumpnum);
@@ -92,6 +94,8 @@ static FTexture *CreateTextureFrom (FileReader &data, int lumpnum, int usetype)
 		{ DDSTexture_TryCreate,			FTexture::TEX_Any },
 		{ PCXTexture_TryCreate,			FTexture::TEX_Any },
 		{ TGATexture_TryCreate,			FTexture::TEX_Any },
+		{ AnmTexture_TryCreate,			FTexture::TEX_Any },
+		{ StartupPageTexture_TryCreate,	FTexture::TEX_Any },
 		{ RawPageTexture_TryCreate,		FTexture::TEX_MiscPatch },
 		{ FlatTexture_TryCreate,		FTexture::TEX_Flat },
 		{ PatchTexture_TryCreate,		FTexture::TEX_Any },
@@ -160,7 +164,7 @@ FTexture * FTexture::CreateTexture (const char *name, int lumpnum, int usetype)
 
 
 FTexture::FTexture (const char *name, int lumpnum)
-: LeftOffset(0), TopOffset(0),
+: LeftOffset(0), TopOffset(0), SpriteLeftOffset(0), SpriteTopOffset(0), bSpriteOffsets(false),
   WidthBits(0), HeightBits(0), xScale(FRACUNIT), yScale(FRACUNIT), SourceLump(lumpnum),
   UseType(TEX_Any), bNoDecals(false), bNoRemap0(false), bWorldPanning(false),
   bMasked(true), bAlphaTexture(false), bHasCanvas(false), bWarped(0), bComplex(false), bMultiPatch(false), bKeepAround(false),

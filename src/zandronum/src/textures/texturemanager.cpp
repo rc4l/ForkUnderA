@@ -63,6 +63,7 @@
 #include "features/id24-skydefs/skydefs.h"   // [Doruk-Aksoy] zx::skydefs::Load
 #include "features/lump-ahead/lumpahead.h"   // [Doruk-Aksoy] AddGroup's probes read on the job pool
 #include "features/sector-glow/sectorglow.h"   // [Doruk-Aksoy] zx::sectorglow::ForgetPublishedGlows
+#include "features/sprite-offsets/spriteoffsets.h"   // [Doruk-Aksoy] zx::spriteoffsets::Apply
 
 FTextureManager TexMan;
 
@@ -1073,6 +1074,10 @@ void FTextureManager::Init()
 	FixAnimations();
 	InitSwitchList();
 	InitPalettedVersions();
+	// [Doruk-Aksoy] features/sprite-offsets: SPROFS once every sprite is in, as UZDoom's AdjustSpriteOffsets.
+	zx::spriteoffsets::Apply();
+	// [Doruk-Aksoy] Identical composites share one picture, as a mod's TEXTURES often defines one sprite under many names.
+	FindCompositeTwins();
 }
 
 //==========================================================================
@@ -1347,7 +1352,8 @@ void FTextureManager::PrecacheLevel (void)
 				}
 			}
 		}
-		Printf ("FUA caching: %u textures (%.1f MB) precached in %u ms\n",
+		// [Doruk-Aksoy] Marked, not made: the backend makes them within its budget when the level is set up.
+		Printf ("FUA caching: %u textures (%.1f MB) marked in %u ms\n",
 			marked, pixbytes / (1024.0 * 1024.0), I_MSTime() - precacheTime);
 	}
 

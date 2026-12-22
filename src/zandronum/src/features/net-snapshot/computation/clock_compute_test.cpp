@@ -7,7 +7,7 @@
 //
 // Description: Tests for clock_compute: the model's date for a tic, which
 // source dates a sample's ages, convergence through noise and recovery from a
-// step, and each way a sample re-seeds or is refused.
+// step, each way a sample re-seeds or is refused, and an event's age.
 //
 //-----------------------------------------------------------------------------
 
@@ -115,6 +115,24 @@ TEST(SnapshotClock, AnUntrustedModelMapsNoTime)
 	SnapClockModel fresh;
 	double tic = 0.0;
 	EXPECT_FALSE(ComputeClockTicAt(fresh, 1000, tic));
+}
+
+// [Kaori-Chani] A trusted fit maps a time back with its mean residual in tics; a ready one maps
+// none, as a map load's burst may still be in its window.
+TEST(SnapshotClock, ATrustedFitMapsATimeBackWithItsSpread)
+{
+	SnapClockModel m;
+	double tic = 0.0, spread = -1.0;
+	const int trust = CLENT_CLOCK_TRUST_SAMPLES;
+	clocktest_Feed(m, 1000, trust - 1, 50000.0, 30.0);
+	ASSERT_TRUE(ComputeClockReady(m));
+	EXPECT_FALSE(ComputeClockFitTicAt(m, 50000, tic, spread)) << "ready, a sample short of trust";
+	for (int i = trust - 1; i < trust + 7; ++i)
+		ComputeClockSample(m, 1000 + i, (unsigned int)(50000.0 + i * 30.0 + ((i % 2) ? 6 : -6)));
+	ASSERT_TRUE(ComputeClockFitTicAt(m, 50000 + 30 * 200, tic, spread));
+	EXPECT_NEAR(1200.0, tic, 0.3);
+	EXPECT_GT(spread, 0.0);
+	EXPECT_NEAR(m.windowResid / m.slope, spread, 1e-9);
 }
 
 // [Kaori-Chani] Ready from CLENT_CLOCK_MIN_READY samples, trusted from CLENT_CLOCK_TRUST_SAMPLES.
@@ -227,4 +245,49 @@ TEST(SnapshotClock, AWideSpreadAcceptsWhatTheFloorAloneWouldReject)
 	EXPECT_EQ(SNAP_CLOCK_ACCEPTED, sampled.outcome);
 	EXPECT_TRUE(sampled.bResidual);
 	EXPECT_GT(sampled.residual, CLENT_CLOCK_OUTLIER_FLOOR_MS);
+}
+
+// [Kaori-Chani] A frame number counts pumps, not tics, so frame 400 can be game tic 1000; an event
+// at 992 is 8 tics old only on the game clock.
+TEST(SnapshotEventAge, CountsOnTheGameClock)
+{
+	const int newestGameTic = 1000;
+	EXPECT_EQ(8, ComputeEventAge(newestGameTic, 992));
+	EXPECT_EQ(3u, ComputeEventAgeBucket(ComputeEventAge(newestGameTic, 992)));
+}
+
+// [Kaori-Chani] An event dated before its occupancy's enter is refused, one at or after it taken.
+TEST(SnapshotEventOccupant, AnEventBeforeTheOccupancysEnterIsAPreviousOccupants)
+{
+	EXPECT_TRUE(ComputeEventBeforeOccupant(11, 12));
+	EXPECT_FALSE(ComputeEventBeforeOccupant(12, 12));
+	EXPECT_FALSE(ComputeEventBeforeOccupant(13, 12));
+	EXPECT_TRUE(ComputeEventBeforeOccupant(-1, 0));
+}
+
+// [Kaori-Chani] The tics compare by signed difference, so an occupancy near the int's wrap holds.
+TEST(SnapshotEventOccupant, HoldsAcrossTheIntsWrap)
+{
+	EXPECT_TRUE(ComputeEventBeforeOccupant(2147483647, -2147483647 - 1 + 2));
+	EXPECT_FALSE(ComputeEventBeforeOccupant(-2147483647 - 1 + 2, 2147483647));
+}
+
+// [Kaori-Chani] The event's tic is a WORD, so the difference holds across its wrap.
+TEST(SnapshotEventAge, HoldsAcrossTheWordWrap)
+{
+	EXPECT_EQ(2, ComputeEventAge(65536 + 1, 65535));
+	EXPECT_EQ(-3, ComputeEventAge(65536 + 1, 4));
+}
+
+TEST(SnapshotEventAge, BucketsAtTheReportsEdges)
+{
+	EXPECT_EQ(0u, ComputeEventAgeBucket(-5));
+	EXPECT_EQ(0u, ComputeEventAgeBucket(1));
+	EXPECT_EQ(1u, ComputeEventAgeBucket(2));
+	EXPECT_EQ(1u, ComputeEventAgeBucket(3));
+	EXPECT_EQ(2u, ComputeEventAgeBucket(4));
+	EXPECT_EQ(2u, ComputeEventAgeBucket(6));
+	EXPECT_EQ(3u, ComputeEventAgeBucket(7));
+	EXPECT_EQ(3u, ComputeEventAgeBucket(11));
+	EXPECT_EQ(4u, ComputeEventAgeBucket(12));
 }

@@ -35,7 +35,11 @@ record's x, y and z the same way.
 `verify_header` checks each restated constant against a `format.h`, the id encoding and the frame's
 widths included, and names any that differ; both containers' scripts expose it as `--verify`. A
 file that is not `format.h`, a recording above all, is refused before anything is compared, so a
-wrong path never reads as a layout mismatch. Two of its rules are about the format growing rather
+wrong path never reads as a layout mismatch. It reads `record.h` beside the header too:
+`csnap_wire` must give each container version from `CSNAP_VERSION_MIN` to `CSNAP_VERSION` the wire
+`CsnapStreamVersion` gives it, the newest's being `ZSNAP_VERSION`, and `csnap2.py` passes the
+versions it reads (`CSNAP_EXPECT`), which must be that range. `snap_payload.py --verify` runs it
+alone. Two of its rules are about the format growing rather
 than changing: every event type the header declares must be one this walk can size, and every
 mover class in it must be one this decoder places. A fixed-length event or a sizable class added to
 the header therefore fails here, rather than reaching a reader as an unknown type.

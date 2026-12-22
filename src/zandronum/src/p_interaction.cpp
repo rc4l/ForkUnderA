@@ -96,6 +96,7 @@
 #include "features/net-replication/computation/actorstate_compute.h"   // [Doruk-Aksoy] ComputeSettledDeathZ
 #include "computation/playerskin_compute.h"
 #include "computation/inventoryselect_compute.h"	// [rc4l] ComputeSelectsInventory, ComputeInventoryBarTics
+#include "features/move-record/moverecord.h"	// [Doruk-Aksoy] Forget
 
 // [BC] Ugh.
 void SERVERCONSOLE_UpdatePlayerInfo( LONG lPlayer, ULONG ulUpdateFlags );
@@ -430,6 +431,7 @@ EXTERN_CVAR (Int, fraglimit)
 void AActor::Die (AActor *source, AActor *inflictor, int dmgflags)
 {
 	MCP_SimTrace_Kill (this, source); // [ForkUnderA] sim tracer anchor (no-op unless FUA_MCP_BRIDGE)
+	zx::moverecord::Forget (this);	// [Doruk-Aksoy] features/move-record: a dead monster's move ends unrestored
 	// [BB] Potentially get rid of some corpses. This isn't necessarily client-only.
 	//CLIENT_RemoveMonsterCorpses();
 
@@ -1182,6 +1184,45 @@ static inline bool isFakePain(AActor *target, AActor *inflictor, int damage)
 	if (target == NULL)
 		return false;
 	return ((target->flags7 & MF7_ALLOWPAIN && damage > 0) || ((inflictor != NULL) && (inflictor->flags7 & MF7_CAUSEPAIN)));
+}
+
+// [Doruk-Aksoy] uzdoom@a8e7a7c9c9 TriggerPainChance as a script calls it: whether the target flinched, its pain state sent when sends says.
+bool P_TriggerPainChance (AActor *target, FName mod, bool forcedPain, bool sends)
+{
+	if (target == NULL || (target->flags5 & MF5_NOPAIN) || target->health < 1)
+		return false;
+
+	int painchance = target->PainChance;
+	PainChanceList *pc = target->GetClass()->ActorInfo->PainChances;
+	int *ppc = pc != NULL ? pc->CheckKey(mod) : NULL;
+	if (ppc != NULL)
+		painchance = *ppc;
+
+	if (!forcedPain && pr_damagemobj() >= painchance)
+		return false;
+
+	bool flinched = false;
+	if (mod == NAME_Electric && pr_lightning() >= 96)
+	{ // "electrocute" the target
+		const ActorRenderFlags oldrender = target->renderflags;
+		target->renderflags |= RF_FULLBRIGHT;
+		if (sends && oldrender != target->renderflags)
+			zx::netreplication::SendThingFlags(target, FLAGSET_RENDERFLAGS);
+		if ((target->flags3 & MF3_ISMONSTER) && pr_lightning() < 128)
+			target->Howl();
+		return false;
+	}
+	FState *painstate = target->FindState(NAME_Pain, mod);
+	if (painstate != NULL)
+	{
+		flinched = true;
+		if (sends)
+			zx::netreplication::SendThingFrame(target, painstate);
+		target->SetState(painstate);
+	}
+	if (mod == NAME_PoisonCloud && (target->flags3 & MF3_ISMONSTER) && pr_poison() < 128)
+		target->Howl();
+	return flinched;
 }
 
 // [MGOOOOOO] The hit itself, which P_DamageMobj wraps so the sim trace's journal sees what each hit did.

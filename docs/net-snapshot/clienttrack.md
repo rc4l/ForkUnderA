@@ -60,8 +60,14 @@ that never arrived.
 
 `BuildDelta`, in order:
 1. A client whose oldest pending frame is `SNAPCL_MAX_PENDING` frames old is reset to a baseline.
+   An id the capture found a new occupant on (`ReusedIds`) that the client holds is marked
+   leaving, dated a frame back, so it is sent enters until one from this frame on folds, its
+   events and property sets waiting meanwhile, as a leave's do.
 2. **Departures**: leaves for ids gone from the world, and for ids whose enter may have arrived
-   unconfirmed (`maybe`). Ahead of everything, so a dead projectile never lingers.
+   unconfirmed (`maybe`). Ahead of everything, so a dead projectile never lingers, except that a
+   death queued for the id with copies still to go inside its deadline holds the leave
+   (`ComputeLeaveHeld`), since the leave would cut them, and the capture keeps the id taken
+   meanwhile (`ReleaseNetID`).
 3. **Movers**, on a pass capped at `SNAPCL_MOVER_MAX` records, from the capture table by slot `seq`,
    and only while `MoverGate( )` is on: below it a client refuses every record, so none goes,
    while the capture keeps the table current for the gate-on's `ForgetMovers` to re-send.
@@ -69,6 +75,7 @@ that never arrived.
    not been sent, as a whole `SNAPEV_PROPS` payload rather than a diff, since a client that missed
    one must not hold half a set. The slot's generation is the dirty test, folded on the ack that
    proves its datagram and reverted when one is proven lost.
+   A set for an id leaving waits, or it would land on the occupant its id held before.
 5. **Psprites**, whole-state against what the client will hold, capped at
    `SNAPCL_PSPRITE_MAX_REPORT`. Not suppressed: a walker cannot predict a trigger pull.
 6. **The local block**, unconditional while the client has a pawn and never rationed: a frame
@@ -138,7 +145,8 @@ bandwidth](design.md#5-interest-management-and-bandwidth)).
 - `SnapPendingFrame`: one datagram in flight, with its `seq`, its frame and the rows it carried
   (`SnapSentEntity`, `SnapSentPSprite`, `SnapSentMover`, `SnapSentProps`).
 - `SnapPendingEvent`: one branch event queued for one client.
-- `SnapChunk`, `SnapViewpoint`: one datagram's slice of the payload, and where the client looks.
+- `SnapChunk`, `SnapViewpoint`: one datagram's slice of the payload, marked when it carries a
+  death's first copy (`fua_snap_debug_deathloss`), and where the client looks.
 - `SnapEmitRec`: one staged record or event, before layout; `s_bounds` and `s_cuts` hold the
   estimated starts and the cut.
 - The census structures: `SnapLocalEmitStats`, `SnapWireCensusOut`, `SnapClientHealth`,
@@ -167,6 +175,8 @@ The scoring (`computation/interest_compute.h`):
   `SNAPCL_TIER_ANIMREFRESH` for one owing only appearance.
 - `ComputeEventDelivery`: a branch event's copies, spacing and deadline (`SNAPCL_EVENT_DEADLINE`,
   `SNAPCL_EVENT_COPIES`, `SNAPCL_EVENT_TERMINAL_COPIES`, `SNAPCL_EVENT_TERMINAL_SPACING`).
+- `ComputeLeaveHeld`: whether a queued event holds its id's leave, a death with copies still to go
+  inside its deadline (B.23).
 - `ComputeOwnEnterBucket`: the own-missile census's wait buckets.
 - `ComputeBandQuota` (`SnapBandQuota`): a refresh band's quota for one client, cycling its
   population in the band's interval and cut to its ceiling, and whether that client has just
@@ -195,6 +205,13 @@ Report readings, per frame or per window (each feeds a `[snap]` line):
 - `ServerEventStats`, `EventEmitStats`, `EventTerminals`, `EventSkips` and `ServerEventStatsReset`:
   queued, sent, expired and dropped events, the emitter's share, deaths apart, the skips, and their
   reset.
+- `EventCutCensus`: the deaths an entity's leave cut, never sent or short of their copies, split by
+  whether their state shows a sprite or TNT1 and by class, on the report's `death cuts` line (B.23).
+- `EventLeaveHolds`: the deaths whose copies held their id's leave and the client frames the leaves
+  waited, on the `event deaths` line.
+- `DeathCopiesOwed`, `HeldUnleft`: whether a client holding an id is owed copies of its death, so
+  its leave waits, and whether a client holds an id it hasn't been sent a leave for, which keep and
+  free the id in `ReleaseNetID`.
 - `AcksAhead`: acks ignored for naming a datagram not yet sent, on the datagram delivery line.
 - `RepairStats`, `AckLossStats`, `MaybeStats`, `PresenceStats`: what repair reverted -- frames,
   entities, movers and property slots -- frames resolved and lost, unconfirmed enters, and enters
@@ -213,7 +230,15 @@ Report readings, per frame or per window (each feeds a `[snap]` line):
 - `ServerPSpriteStats`, `ServerLocalStats`, `ServerMoverStats`, `TargetStats`, `OwnEnterStats`,
   `WireCensus`: per-stream counts and the encoding census.
 - `PropWalkStats`: property sets sent from a slot, and the walks a client's byte budget cut
-  short, both on the properties line.
+  short, both on the properties line. A set is written with its user-variable words read from the
+  actor then, into a buffer sized for them, and a record past `SnapEmitRec`'s bytes keeps them in
+  the frame's own wide buffer; a set past what the frame has left waits in its place, unless it is
+  the first of a frame with room for the widest set, which no frame would hold. Nothing is reserved
+  ahead of a set, so a frame under the widest still takes the sets that fit, where a reservation of
+  the widest once stopped every set below about 700 bytes (B.39). A set whose actor went before its
+  words were read goes unsent, as one without them would put the mirror's back at the class's.
+  `UserWordStats` gives the sets sent with words, the bytes the words took, the most one carried,
+  the sets sent past the budget and those left unsent so, for the `[snap] user words` line.
 - `PendingFrames`, `BelievedCount`, `LastAckedSeq`, `AggregateHealth`, `GetCensus`,
   `ResetWindowStats`: client health and the visibility census.
 - `ReferenceCheckStats`: the reference check's ids in flight, ids at rest and psprites, and those

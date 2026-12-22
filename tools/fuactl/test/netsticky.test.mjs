@@ -1,15 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CONFIGS, readsMirrors, judgeCopy, judgeWalking, judgeViewAlpha, judgeRider, judgeServer, behavior, VIEW_ALPHA, RIDER_HEIGHT } from "../scenarios/netsticky.mjs";
+import { CONFIGS, judgeCopy, judgeWalking, judgeViewAlpha, judgeRider, judgeServer, behavior, VIEW_ALPHA, RIDER_HEIGHT } from "../scenarios/netsticky.mjs";
 
-test("the configs are legacy, the snapshot at levels 2 and 3, and legacy at 100 ms of ping", () => {
-  assert.deepEqual(CONFIGS.map((c) => [c.name, c.serverCvars.fua_snap, c.serverCvars.fua_snap_nolegacy]), [["legacy", 0, 0], ["snap", 1, 2], ["snap3", 1, 3], ["ping100", 0, 0]]);
-});
-
-// [Kaori-Chani] A config with no cvars runs the engine's default, the snapshot, so its clients are read through their mirrors.
-test("only a config that turns the snapshot off reads no mirrors", () => {
-  assert.deepEqual(CONFIGS.map(readsMirrors), [false, true, true, false]);
-  assert.equal(readsMirrors({ name: "lan" }), true);
+test("the configs are the snapshot at levels 2 and 3", () => {
+  assert.deepEqual(CONFIGS.map((c) => [c.name, c.serverCvars.fua_snap, c.serverCvars.fua_snap_nolegacy]), [["snap", 1, 2], ["snap3", 1, 3], ["snap100", 1, 2]]);
+  assert.equal(CONFIGS[2].lag, "100,100");
 });
 
 test("a drill on its host at the server's offset passes, one a ping behind fails", () => {

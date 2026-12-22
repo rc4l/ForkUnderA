@@ -1,6 +1,6 @@
 // [Doruk-Aksoy] Live missiles in a netgame: exit 0 when every client holds two slow missiles' exact velocity (1.375 a tic, which a snapshot's
 // quarter-unit step rounds), one fired as a missile and one spawned as an item, and a client joining while they fly gets the translation and
-// render flag a server script gave the second after its spawn, on the legacy netcode and with snapshots.
+// render flag a server script gave the second after its spawn, with snapshots.
 //
 // usage:  node scenarios/netmissiles.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -90,8 +90,6 @@ export async function judgeNetplay(set, label, deps = {}) {
   return result(label, faults, "every client holds the server's missiles at their exact speed, the late joiner the ball's translation and flip");
 }
 
-export const LEGACY_SERVER_CVARS = { fua_snap: 0, fua_snap_send: 0, fua_snap_nolegacy: 0 };
-export const CONFIGS = [{ name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
-  { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
+export const CONFIGS = [{ name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netmissiles", wad: buildMissilesPk3(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

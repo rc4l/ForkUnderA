@@ -78,7 +78,10 @@ export function runUzdoomIn({ exe = uzdoomExe(), iwad, pk3, files = [], map = "M
     const at = tries > 1 ? path.join(dir, `try${attempt + 1}`) : dir;
     fs.mkdirSync(at, { recursive: true });
     fs.writeFileSync(path.join(at, "uzdoom.ini"), uzdoomIni(size) + ini);
-    run("powershell", ["-NoProfile", "-File", path.join(HERE, "uzdoom-launch.ps1"), "-Exe", exe, "-Dir", at, "-TimeoutMs", String(timeoutMs)],
+    // [Kaori-Chani] Bypassing the execution policy, which on a restricted box refuses the launcher.
+    run("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+      path.join(HERE, "uzdoom-launch.ps1"), "-Exe", exe, "-Dir", at,
+      "-TimeoutMs", String(timeoutMs)],
       { encoding: "utf8", env: { ...process.env, FUACTL_LAUNCH_CMDLINE: uzdoomCommandLine({ exe, ...(iwad ? { iwad } : {}), pk3, files, map, chain, dir: at, backend, extra, size }) } });
     const log = logFileIn(at);
     if (fs.existsSync(log)) return { log: fs.readFileSync(log, "utf8"), dir: at };

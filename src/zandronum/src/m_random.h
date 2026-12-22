@@ -171,6 +171,8 @@ public:
 	// Static interface
 	static void StaticClearRandom ();
 	static DWORD StaticSumSeeds ();
+	// [Kaori-Chani] features/net-snapshot: a mark any draw moves, on any stream or Doom's table.
+	static DWORD StaticDrawMark ();
 #ifdef FUA_MCP_BRIDGE
 	// [ForkUnderA] mcp-bridge: enumerate every RNG stream's identity and position so a
 	// driver can diff two runs and name the exact subsystem whose stream diverged

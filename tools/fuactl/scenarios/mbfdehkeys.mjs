@@ -72,7 +72,6 @@ export const SIDES = [{ name: "vk", launchCvars: { ...MUTE } }];
 // [Kaori-Chani] And level 3, where a client holds the keys only as mirrors, which the key pass's
 // thinker walk never reaches.
 export const CONFIGS = [{ name: "lan", players: 1, observers: 1 },
-  { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];
 

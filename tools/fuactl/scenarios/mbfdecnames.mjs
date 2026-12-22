@@ -10,7 +10,6 @@ import { acsScripts, checksScript, counterValue, judgeChecksCounter, PCD } from 
 import { runScenarioIfMain, compareOfflineAndOnline, MUTE } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const COUNTER_CVAR = "zx_decnames";
 export const STRINGS = [COUNTER_CVAR, "ZxFlagsSeen", "ZxFlagsBad", "ZxHealthSeen", "ZxHealthBad", "ZxNearSeen", "ZxHeard", "ZxAlertItem"];
@@ -133,7 +132,7 @@ export async function judgeNetplay(set, label, deps = {}) {
 
 // [Doruk-Aksoy] Notarget toggled back off (the launch turns it on), since a notarget player is never seen or heard.
 export const SIDES = [{ name: "vk", launchCvars: { ...MUTE, sv_nomonsters: 0 }, commands: ["notarget"] }];
-export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
+export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "mbfdecnames", wad: buildDecNamesPk3(), maps: ["MAP01"], sides: SIDES, configs: CONFIGS, judgeLaunch, judgeNetplay }),
   compareOfflineAndOnline);

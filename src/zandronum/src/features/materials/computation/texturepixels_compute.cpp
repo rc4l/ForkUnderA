@@ -12,15 +12,29 @@
 
 namespace zx { namespace materials {
 
-size_t ComputeDecodeWindow(const size_t *bytes, size_t count, size_t budget)
+bool ComputeDecodeWindowAdd(DecodeWindow &window, const void *const *keys, const size_t *sizes, size_t n, size_t budget, std::vector<const void *> &added)
 {
-	size_t total = 0, n = 0;
-	for (; n < count; n++)
+	std::vector<size_t> fresh;
+	size_t bytes = 0;
+	for (size_t i = 0; i < n; i++)
 	{
-		if (n > 0 && bytes[n] > budget - total) break;
-		total += bytes[n] < budget - total ? bytes[n] : budget - total;
+		if (window.held.count(keys[i]) != 0) continue;
+		bool repeat = false;
+		for (size_t f : fresh) repeat = repeat || keys[f] == keys[i];
+		if (repeat) continue;
+		fresh.push_back(i);
+		bytes += sizes[i];
 	}
-	return n;
+	const size_t left = window.bytes < budget ? budget - window.bytes : 0;
+	if (window.count > 0 && bytes > left) return false;
+	for (size_t f : fresh)
+	{
+		window.held.insert(keys[f]);
+		added.push_back(keys[f]);
+	}
+	window.bytes += bytes;
+	window.count++;
+	return true;
 }
 
 bool ComputeReadsTrueColor(bool complex, int translation, bool luminance)
@@ -28,11 +42,10 @@ bool ComputeReadsTrueColor(bool complex, int translation, bool luminance)
 	return complex || luminance || translation <= 0;
 }
 
-bool ComputeCopiesBeside(bool complex, int translation, bool decoded, bool hires)
+bool ComputeCopiesBeside(int translation, bool decoded, bool hires)
 {
-	return !complex && translation == 0 && decoded && !hires;
+	return translation == 0 && decoded && !hires;
 }
-
 std::vector<bool> ComputePooledCopies(const bool *beside, const void *const *keys, size_t count)
 {
 	std::vector<bool> pooled(count, false);

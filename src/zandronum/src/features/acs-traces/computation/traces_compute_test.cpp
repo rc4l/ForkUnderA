@@ -44,6 +44,8 @@ RawHit Raw(int type)
 	r.crossedWater = -1;
 	r.crossed3DWater = 4;
 	r.texture = 1234;
+	r.offset = 6 * kOne;
+	r.offsetZ = 3 * kOne / 2;
 	return r;
 }
 
@@ -53,6 +55,29 @@ Hit Numbered(int32_t base)
 	for (int i = 0; i < kTrPropCount; ++i)
 		h.v[i] = base + i;
 	return h;
+}
+
+// [Doruk-Aksoy] The run an older SAVEVER wrote for `s`: hits without their offsets, and only the parts `format` held.
+std::vector<int32_t> FlattenAs(const ScriptTracers &s, int format)
+{
+	std::vector<int32_t> out = { int32_t(s.tracers.size()) };
+	for (const Tracer &t : s.tracers)
+	{
+		out.push_back(t.id);
+		out.insert(out.end(), t.last.v, t.last.v + kTrHitOffset);
+		out.push_back(int32_t(t.hits.size()));
+		for (const Hit &h : t.hits)
+			out.insert(out.end(), h.v, h.v + kTrHitOffset);
+		if (format >= kTracerFormatRules)
+		{
+			out.push_back(int32_t(t.rules.size()));
+			for (const Rule &r : t.rules)
+				out.insert(out.end(), { r.kind, r.action, r.filter.kind, r.filter.a, r.filter.b });
+		}
+		if (format >= kTracerFormatCallback)
+			out.insert(out.end(), { t.callback, t.context });
+	}
+	return out;
 }
 
 } // namespace
@@ -224,8 +249,12 @@ TEST(AcsTraces, ActorAndPlaneHitsLeaveTheLineOut)
 	EXPECT_EQ(h.v[kTrLinePart], 0);
 	EXPECT_EQ(h.v[kTrHitTexture], 0);
 	EXPECT_EQ(h.v[kTr3DFloor], -1);
+	EXPECT_EQ(h.v[kTrHitOffset], 6 * kOne);
+	EXPECT_EQ(h.v[kTrHitOffsetZ], 3 * kOne / 2);
 
 	h = ComputeTraceHit(Raw(kHitCeiling));
+	EXPECT_EQ(h.v[kTrHitOffset], 0);
+	EXPECT_EQ(h.v[kTrHitOffsetZ], 0);
 	EXPECT_EQ(h.v[kTrSectorPlane], 1);
 	EXPECT_EQ(h.v[kTrHitTexture], 1234);
 	EXPECT_EQ(h.v[kTrHitActor], 0);
@@ -321,7 +350,7 @@ TEST(AcsTraces, TracersSaveWithTheirHitsAndTexturesRemap)
 
 	const std::vector<int32_t> flat = ComputeFlattenTracers(s);
 	ScriptTracers back;
-	ASSERT_TRUE(ComputeUnflattenTracers(flat.data(), flat.size(), back, kTracerFormatCallback));
+	ASSERT_TRUE(ComputeUnflattenTracers(flat.data(), flat.size(), back, kTracerFormatSize));
 	ASSERT_EQ(back.Count(), 2u);
 	EXPECT_EQ(back.Find(11)->hits.size(), 0u);
 	EXPECT_EQ(back.Find(11)->last.v[kTrHitLine], -1);
@@ -341,7 +370,7 @@ TEST(AcsTraces, ADamagedSaveLoadsNothing)
 
 	const auto refused = [&](std::vector<int32_t> bad) {
 		ScriptTracers out = keep;
-		return !ComputeUnflattenTracers(bad.data(), bad.size(), out, kTracerFormatCallback) && out.Count() == 1 && out.Find(99) != nullptr;
+		return !ComputeUnflattenTracers(bad.data(), bad.size(), out, kTracerFormatSize) && out.Count() == 1 && out.Find(99) != nullptr;
 	};
 	EXPECT_TRUE(refused({}));
 	EXPECT_TRUE(refused({ 17 }));
@@ -365,7 +394,7 @@ TEST(AcsTraces, ADamagedSaveLoadsNothing)
 	EXPECT_TRUE(refused(std::vector<int32_t>(good.begin(), good.begin() + 2 + kTrPropCount + 1 + 3)));
 
 	ScriptTracers out;
-	EXPECT_TRUE(ComputeUnflattenTracers(good.data(), good.size(), out, kTracerFormatCallback));
+	EXPECT_TRUE(ComputeUnflattenTracers(good.data(), good.size(), out, kTracerFormatSize));
 	EXPECT_EQ(out.Find(2)->hits.size(), 1u);
 }
 
@@ -535,7 +564,7 @@ TEST(AcsTraces, RulesSaveWithTheirNamesAndAnOldRunHasNone)
 
 	const std::vector<int32_t> flat = ComputeFlattenTracers(s);
 	ScriptTracers back;
-	ASSERT_TRUE(ComputeUnflattenTracers(flat.data(), flat.size(), back, kTracerFormatCallback));
+	ASSERT_TRUE(ComputeUnflattenTracers(flat.data(), flat.size(), back, kTracerFormatSize));
 	ASSERT_EQ(back.Find(6)->rules.size(), 3u);
 	EXPECT_EQ(back.Find(6)->rules[1].action, kActRecord);
 	EXPECT_EQ(back.Find(6)->rules[1].filter.b, 0);
@@ -544,22 +573,22 @@ TEST(AcsTraces, RulesSaveWithTheirNamesAndAnOldRunHasNone)
 	// [Doruk-Aksoy] A run saved before rules: one tracer, its last hit and no kept hits.
 	std::vector<int32_t> old = { 1, 6 };
 	const Hit empty = ComputeEmptyHit();
-	old.insert(old.end(), empty.v, empty.v + kTrPropCount);
+	old.insert(old.end(), empty.v, empty.v + kTrHitOffset);
 	old.push_back(0);
 	ScriptTracers fromOld;
 	ASSERT_TRUE(ComputeUnflattenTracers(old.data(), old.size(), fromOld, kTracerFormatHits));
 	EXPECT_TRUE(fromOld.Find(6)->rules.empty());
-	EXPECT_FALSE(ComputeUnflattenTracers(old.data(), old.size(), fromOld, kTracerFormatCallback));
+	EXPECT_FALSE(ComputeUnflattenTracers(old.data(), old.size(), fromOld, kTracerFormatSize));
 
 	std::vector<int32_t> badRule = flat;
-	badRule[badRule.size() - 7] = kHitWall;
-	EXPECT_FALSE(ComputeUnflattenTracers(badRule.data(), badRule.size(), back, kTracerFormatCallback));
+	badRule[badRule.size() - 9] = kHitWall;
+	EXPECT_FALSE(ComputeUnflattenTracers(badRule.data(), badRule.size(), back, kTracerFormatSize));
 	std::vector<int32_t> cut = flat;
 	cut.pop_back();
-	EXPECT_FALSE(ComputeUnflattenTracers(cut.data(), cut.size(), back, kTracerFormatCallback));
+	EXPECT_FALSE(ComputeUnflattenTracers(cut.data(), cut.size(), back, kTracerFormatSize));
 	std::vector<int32_t> tooMany = flat;
-	tooMany[tooMany.size() - 18] = int32_t(kMaxRules) + 1;
-	EXPECT_FALSE(ComputeUnflattenTracers(tooMany.data(), tooMany.size(), back, kTracerFormatCallback));
+	tooMany[tooMany.size() - 20] = int32_t(kMaxRules) + 1;
+	EXPECT_FALSE(ComputeUnflattenTracers(tooMany.data(), tooMany.size(), back, kTracerFormatSize));
 }
 
 TEST(AcsTraces, ACallbackNamesAnActionOrStops)
@@ -582,18 +611,66 @@ TEST(AcsTraces, ATracerKeepsItsCallbackUntilClearedAndSavesIt)
 	EXPECT_EQ(s.Find(3)->context, 42);
 	const std::vector<int32_t> flat = ComputeFlattenTracers(s);
 	ScriptTracers back;
-	ASSERT_TRUE(ComputeUnflattenTracers(flat.data(), flat.size(), back, kTracerFormatCallback));
+	ASSERT_TRUE(ComputeUnflattenTracers(flat.data(), flat.size(), back, kTracerFormatSize));
 	EXPECT_EQ(back.Find(3)->callback, 0x10005);
 	EXPECT_EQ(back.Find(3)->context, 42);
 	std::vector<int32_t> cut = flat;
 	cut.pop_back();
-	EXPECT_FALSE(ComputeUnflattenTracers(cut.data(), cut.size(), back, kTracerFormatCallback));
+	EXPECT_FALSE(ComputeUnflattenTracers(cut.data(), cut.size(), back, kTracerFormatSize));
 	// [Doruk-Aksoy] A run from before callbacks loads with none.
-	std::vector<int32_t> rulesEra(flat.begin(), flat.end() - 2);
+	const std::vector<int32_t> rulesEra = FlattenAs(s, kTracerFormatRules);
 	ScriptTracers old;
 	ASSERT_TRUE(ComputeUnflattenTracers(rulesEra.data(), rulesEra.size(), old, kTracerFormatRules));
 	EXPECT_EQ(old.Find(3)->callback, 0);
 	EXPECT_TRUE(s.Clear(3));
 	EXPECT_EQ(s.Find(3)->callback, 0);
 	EXPECT_EQ(s.Find(3)->context, 0);
+}
+
+TEST(AcsTraces, ATracerKeepsItsSizeUntilClearedAndSavesIt)
+{
+	ScriptTracers s;
+	s.Create(5);
+	EXPECT_EQ(s.Find(5)->radius, 0);
+	EXPECT_FALSE(s.SetSize(8, kOne, kOne));
+	EXPECT_FALSE(s.SetSize(5, -1, kOne));
+	EXPECT_FALSE(s.SetSize(5, 257 * kOne, kOne));
+	EXPECT_TRUE(s.SetSize(5, 12 * kOne, 16 * kOne));
+	EXPECT_EQ(s.Find(5)->radius, 12 * kOne);
+	EXPECT_EQ(s.Find(5)->height, 16 * kOne);
+	s.SetResult(5, Numbered(1), { Numbered(40) });
+
+	const std::vector<int32_t> flat = ComputeFlattenTracers(s);
+	ScriptTracers back;
+	ASSERT_TRUE(ComputeUnflattenTracers(flat.data(), flat.size(), back, kTracerFormatSize));
+	EXPECT_EQ(back.Find(5)->radius, 12 * kOne);
+	EXPECT_EQ(back.Find(5)->height, 16 * kOne);
+	EXPECT_EQ(back.Find(5)->hits[0].v[kTrHitOffsetZ], 40 + kTrHitOffsetZ);
+
+	// [Doruk-Aksoy] A saved size the function would refuse is a damaged run, as is one cut short.
+	std::vector<int32_t> bad = flat;
+	bad.back() = -kOne;
+	EXPECT_FALSE(ComputeUnflattenTracers(bad.data(), bad.size(), back, kTracerFormatSize));
+	std::vector<int32_t> cut = flat;
+	cut.pop_back();
+	EXPECT_FALSE(ComputeUnflattenTracers(cut.data(), cut.size(), back, kTracerFormatSize));
+	cut.pop_back();
+	EXPECT_FALSE(ComputeUnflattenTracers(cut.data(), cut.size(), back, kTracerFormatSize));
+
+	// [Doruk-Aksoy] A run from before sizes loads as a line, its hits' offsets 0 and the rest as saved.
+	const std::vector<int32_t> callbackEra = FlattenAs(s, kTracerFormatCallback);
+	ScriptTracers old;
+	ASSERT_TRUE(ComputeUnflattenTracers(callbackEra.data(), callbackEra.size(), old, kTracerFormatCallback));
+	EXPECT_EQ(old.Find(5)->radius, 0);
+	EXPECT_EQ(old.Find(5)->hits[0].v[kTrHitTexture], 40 + kTrHitTexture);
+	EXPECT_EQ(old.Find(5)->hits[0].v[kTrHitOffset], 0);
+	EXPECT_EQ(old.Find(5)->last.v[kTrHitOffsetZ], 0);
+	// [Doruk-Aksoy] One cut inside its callback is damaged.
+	std::vector<int32_t> cutEra = callbackEra;
+	cutEra.pop_back();
+	EXPECT_FALSE(ComputeUnflattenTracers(cutEra.data(), cutEra.size(), old, kTracerFormatCallback));
+
+	EXPECT_TRUE(s.Clear(5));
+	EXPECT_EQ(s.Find(5)->radius, 0);
+	EXPECT_EQ(s.Find(5)->height, 0);
 }

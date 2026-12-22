@@ -50,6 +50,9 @@
 #define SNAP_FRAME_MARGIN_XY	2048	// units added around the extent across
 #define SNAP_FRAME_MARGIN_Z		1024	// ... and in z
 
+// [Kaori-Chani] An occupant's generation, one byte after the net id it qualifies (v46).
+#define SNAP_GEN_BYTES	1
+
 struct SnapFrame
 {
 	int				origin[3];		// whole units, so a field's rounding commutes with it
@@ -57,6 +60,9 @@ struct SnapFrame
 	// [Kaori-Chani] A mover record's sector index, SNAPMV_INDEX_NARROW or _WIDE: taken per
 	// map as the widths above are, and carried the same way, in SnapJoin and the files.
 	BYTE			indexBytes;
+	// [Kaori-Chani] The bytes a generation takes after a net id, SNAP_GEN_BYTES from v46 and none
+	// before, taken from the stream's version (FrameTakeVersion).
+	BYTE			genBytes;
 	unsigned int*	pClamped;		// bumped per value clamped into the frame; NULL counts nothing
 };
 
@@ -77,6 +83,7 @@ inline SnapFrame FrameNarrow()
 		f.width[k] = SNAP_FRAME_NARROW;
 	}
 	f.indexBytes = SNAPMV_INDEX_NARROW;
+	f.genBytes = SNAP_GEN_BYTES;
 	f.pClamped = NULL;
 	return f;
 }
@@ -380,9 +387,17 @@ enum
 	// signed 12.4 word after SIZE.
 	SNAPGRP_FLOORCLIP = 1 << 12,
 
+	// [Kaori-Chani] A monster's target, the second byte's bit 7, for every monster at every level:
+	// its net id in two bytes after FLOORCLIP, 0 for none.
+	SNAPGRP_TARGET = 1 << 15,
+
+	// [Kaori-Chani] A pulse's or stealth fade's anchor, the third byte's bit 1, which the mirror
+	// steps itself: 9 bytes after TARGET (fade_compute.h, format.md).
+	SNAPGRP_FADE = 1 << 17,
+
 	SNAPGRP_ALL = SNAPGRP_POS | SNAPGRP_POSZ | SNAPGRP_ANG | SNAPGRP_VELMISC
 		| SNAPGRP_APPEAR | SNAPGRP_RENDER | SNAPGRP_HEALTH | SNAPGRP_TID | SNAPGRP_FLAGS
-		| SNAPGRP_SIZE | SNAPGRP_FLOORCLIP,
+		| SNAPGRP_SIZE | SNAPGRP_FLOORCLIP | SNAPGRP_TARGET | SNAPGRP_FADE,
 	SNAPGRP_GROUPMASK = SNAPGRP_ALL,
 
 	// [Kaori-Chani] From v36 a second mask byte follows, its bits the record mask's 8 to 15; before
@@ -398,28 +413,63 @@ enum
 	// so a disagreement about presence is reported where it happens.
 	SNAPGRP_ENTER = 1 << 8,
 
-	// [Kaori-Chani] An enter's velocity remainders follow its shooter, the second byte's bit 6, set
+	// [Kaori-Chani] From v41 the second byte's bit 6 announces a third, the mask's bits 16 to 23.
+	// [Kaori-Chani] Before v41 that bit was SNAPGRP_EXACTVEL (ReadRecordMask).
+	SNAPGRP_EXT2 = 1 << 14,
+
+	// [Kaori-Chani] An enter's velocity remainders follow its shooter, the third byte's bit 0, set
 	// only with ENTER and VELMISC and, like ENTER, not a group (SnapVelFrac).
-	SNAPGRP_EXACTVEL = 1 << 14,
+	SNAPGRP_EXACTVEL = 1 << 16,
+
+	// [Kaori-Chani] An enter's spawn age, the third byte's bit 2, one byte after its remainders,
+	// set only with ENTER for an actor spawned before the snapshot carrying it (v42).
+	SNAPGRP_SPAWNAGE = 1 << 18,
+
+	// [Kaori-Chani] A dying actor's chain head, the third byte's bit 3: its qstate and age after an
+	// enter's bytes, set only with APPEAR naming a later state of the chain (v45).
+	SNAPGRP_HEAD = 1 << 19,
 
 	// [Kaori-Chani] The second byte's bits this reader knows, any other leaving the record's length
 	// unknown.
 	SNAPGRP_EXTKNOWN = SNAPGRP_ENTER | SNAPGRP_HEALTH | SNAPGRP_TID | SNAPGRP_FLAGS
-		| SNAPGRP_SIZE | SNAPGRP_FLOORCLIP | SNAPGRP_EXACTVEL,
+		| SNAPGRP_SIZE | SNAPGRP_FLOORCLIP | SNAPGRP_EXT2 | SNAPGRP_TARGET,
+
+	// [Kaori-Chani] And the third byte's.
+	SNAPGRP_EXT2KNOWN = SNAPGRP_EXACTVEL | SNAPGRP_FADE | SNAPGRP_SPAWNAGE | SNAPGRP_HEAD,
 
 };
 
 // How many state groups exist, which per-group reports size from; the assertion
 // below fails the build when a group is added without it.
-#define SNAP_GROUP_COUNT		11
+#define SNAP_GROUP_COUNT		13
 
 #define SNAP_BITCOUNT8(m)	( ((m) & 1) + (((m) >> 1) & 1) + (((m) >> 2) & 1) \
 	+ (((m) >> 3) & 1) + (((m) >> 4) & 1) + (((m) >> 5) & 1) \
 	+ (((m) >> 6) & 1) + (((m) >> 7) & 1) )
 #define SNAP_BITCOUNT16(m)	( SNAP_BITCOUNT8((m) & 0xFF) + SNAP_BITCOUNT8(((m) >> 8) & 0xFF) )
+#define SNAP_BITCOUNT24(m)	( SNAP_BITCOUNT16((m) & 0xFFFF) + SNAP_BITCOUNT8(((m) >> 16) & 0xFF) )
 
 typedef char snap_assert_group_count[
-	(SNAP_BITCOUNT16(SNAPGRP_ALL) == SNAP_GROUP_COUNT) ? 1 : -1];
+	(SNAP_BITCOUNT24(SNAPGRP_ALL) == SNAP_GROUP_COUNT) ? 1 : -1];
+// [Kaori-Chani] The mask's three bytes hold every bit, the record mask's DWORD no fourth.
+typedef char snap_assert_mask_bytes[(((SNAPGRP_ALL | SNAPGRP_ENTER | SNAPGRP_EXT2KNOWN)
+	& ~0xFFFFFF) == 0) ? 1 : -1];
+
+namespace zx { namespace netsnapshot {
+
+// [Kaori-Chani] Group `g`'s bit in the order every per-group tally and its names keep.
+inline DWORD GroupBit(unsigned int g)
+{
+	static const DWORD bits[SNAP_GROUP_COUNT] =
+	{
+		SNAPGRP_POS, SNAPGRP_POSZ, SNAPGRP_ANG, SNAPGRP_VELMISC,
+		SNAPGRP_APPEAR, SNAPGRP_RENDER, SNAPGRP_HEALTH, SNAPGRP_TID, SNAPGRP_FLAGS,
+		SNAPGRP_SIZE, SNAPGRP_FLOORCLIP, SNAPGRP_TARGET, SNAPGRP_FADE
+	};
+	return bits[g];
+}
+
+}} // namespace zx::netsnapshot
 
 // Event types, in the low 5 bits of an EVENT mask.
 enum
@@ -436,6 +486,14 @@ enum
 	// whole and unquantized to the one client the delta is built for.
 	SNAPEV_LOCAL = 2,
 
+	// [Kaori-Chani] A branch event observed after its state's entry, the tics since then after its
+	// tic, so an on-time one stays SNAPEV_BRANCH and a byte shorter (v43).
+	SNAPEV_BRANCHAGED = 3,
+
+	// [Kaori-Chani] A branch event seen past its chain's head: BRANCHAGED's bytes, then the head's
+	// qstate and age, as a record's SNAPGRP_HEAD (v45).
+	SNAPEV_BRANCHHEAD = 4,
+
 	// Types 0-15 have a fixed length, an unknown one stopping the parse, and
 	// 16-31 carry a length byte, so a reader skips one it does not know.
 	SNAPEV_SELFDESC = 0x10,
@@ -446,6 +504,13 @@ enum
 	// An entity's properties a script changed from its class defaults, which no group
 	// carries: scale, roll and material (ENTITY PROPERTIES, below).
 	SNAPEV_PROPS = SNAPEV_SELFDESC | 1,
+
+	// [Doruk-Aksoy] A zero-tic detour no record shows: the tic and the state a SetState from outside
+	// the actor's tick entered, whose chain the mirror walks for its spawners (NoteDetour).
+	SNAPEV_DETOUR = SNAPEV_SELFDESC | 2,
+	// [Kaori-Chani] A move the server made in a tic, its tic after the length byte, which a mirror
+	// draws as a jump rather than smoothing across (TeleportedThisTic).
+	SNAPEV_TELEPORT = SNAPEV_SELFDESC | 3,
 
 	SNAPEV_MAX = 31
 };
@@ -460,7 +525,8 @@ enum
 typedef char snap_assert_selfdesc_range[
 	((SNAPEV_SELFDESC == 0x10) && (SNAPEV_MAX == 0x1F)
 	&& (SNAPEV_BRANCH < SNAPEV_SELFDESC) && (SNAPEV_PSPRITE < SNAPEV_SELFDESC)
-	&& (SNAPEV_LOCAL < SNAPEV_SELFDESC)) ? 1 : -1];
+	&& (SNAPEV_LOCAL < SNAPEV_SELFDESC) && (SNAPEV_BRANCHAGED < SNAPEV_SELFDESC)
+	&& (SNAPEV_BRANCHHEAD < SNAPEV_SELFDESC)) ? 1 : -1];
 
 // An event's header is its variable-width id plus the mask byte, so only the
 // ceiling is a constant.
@@ -470,7 +536,11 @@ typedef char snap_assert_selfdesc_range[
 // Payload bytes per type in the narrow frame, for the reader and the emitter's
 // buffers alike, a wide axis adding a byte per position (EventBytes).
 #define SNAP_EVBYTES_BRANCH	11	// tic 2 + qstate 2 + qtics 1 + qx/qy/qz 6
+#define SNAP_EVBYTES_BRANCHAGED	12	// [Kaori-Chani] And the age, after the tic (v43).
+#define SNAP_EVBYTES_BRANCHHEAD	15	// [Kaori-Chani] And the head's qstate and age, last (v45).
 #define SNAP_EVBYTES_PSPRITE	8	// weapon class 2 + 2 x (qstate 2 + qtics 1)
+#define SNAP_EVBYTES_DETOUR	5	// [Doruk-Aksoy] length 1 + tic 2 + qstate 2
+#define SNAP_EVBYTES_TELEPORT	3	// [Kaori-Chani] length 1 + tic 2
 #define SNAP_EVBYTES_LOCAL	31	// flags 1 + clientTic 4 + x/y/z 12 + vel 12 + jumpTics 2
 #define SNAP_EVBYTES_WIDE_EXTRA	3	// both positioned types: one byte an axis
 
@@ -494,6 +564,9 @@ typedef char snap_assert_selfdesc_range[
 // light's look (type, colour, two radii and flags) standing in for the definition's name.
 // [Kaori-Chani] Then the ThruBits groups in four bytes, and a name tag with its length byte first.
 // [Kaori-Chani] Then the visible rotation's four angles in two bytes each.
+// [Kaori-Chani] Then a fourth flags byte, and the members a block or script set, a mask first.
+// [Kaori-Chani] Then a spawner's user variables, a count, then each word's index and bytes.
+// [Kaori-Chani] Then a scripted marine's sprite override.
 #define SNAP_PROPS_MATNAME_MAX	63
 #define SNAP_PROPS_SPECIES_MAX	63
 #define SNAP_PROPS_LIGHTS_MAX	4
@@ -501,17 +574,25 @@ typedef char snap_assert_selfdesc_range[
 #define SNAP_PROPS_LIGHTLOOK	15
 #define SNAP_PROPS_TAG_MAX	63
 #define SNAP_PROPS_VISIBLE_ANGLES	4
+#define SNAP_PROPS_MEMBER_COUNT	8
+#define SNAP_PROPS_USERVARS_MAX	8
 #define SNAP_EVBYTES_PROPS	( 3 + 1 + 4 + 2 + 1 + SNAP_PROPS_MATNAME_MAX \
 	+ 1 + 8 * 4 * 4 + 1 + 5 * 4 + 3 + 2 + 1 + 2 + 5 + 8 + 6 + 4 + 1 + 1 \
-	+ 1 + 1 + SNAP_PROPS_SPECIES_MAX + 2 \
+	+ 1 + 1 + SNAP_PROPS_SPECIES_MAX + 2 + SNAP_GEN_BYTES \
 	+ 1 + SNAP_PROPS_LIGHTS_MAX * (2 + 2 * SNAP_PROPS_LIGHTNAME_MAX) \
-	+ 4 + 1 + SNAP_PROPS_TAG_MAX + 2 * SNAP_PROPS_VISIBLE_ANGLES )
+	+ 4 + 1 + SNAP_PROPS_TAG_MAX + 2 * SNAP_PROPS_VISIBLE_ANGLES \
+	+ 1 + 1 + 4 * SNAP_PROPS_MEMBER_COUNT + 2 + 2 )
 // [Kaori-Chani] A look no longer than a definition's name, so the widest light names one.
 typedef char snap_assert_props_light_look[
 	(SNAP_PROPS_LIGHTLOOK <= SNAP_PROPS_LIGHTNAME_MAX) ? 1 : -1];
 // [Kaori-Chani] A wide length counts the rest of the body, so the body past it fits two bytes.
 typedef char snap_assert_props_length_wide[
 	(SNAP_EVBYTES_PROPS - 3 <= SNAP_EVLEN_WIDE_MAX) ? 1 : -1];
+// [Kaori-Chani] The user-variable words a set carries past its envelope at most, so the widest set
+// stays inside the 8192 bytes a client takes in one payload (apply.cpp).
+#define SNAP_PROPS_USERWORDS_MAX	1200
+typedef char snap_assert_props_userwords[(SNAP_EVENT_HEADER_MAX + SNAP_EVBYTES_PROPS
+	+ 6 * SNAP_PROPS_USERWORDS_MAX <= 8192) ? 1 : -1];
 
 // The largest payload any type carries, which sizes every event buffer; a
 // larger new type goes here as well as in EventBytes.
@@ -522,11 +603,13 @@ typedef char snap_assert_props_length_wide[
 // A larger type left out of SNAP_EVBYTES_MAX would undersize every event
 // buffer.
 typedef char snap_assert_evbytes_max[
-	((SNAP_EVBYTES_BRANCH + SNAP_EVBYTES_WIDE_EXTRA <= SNAP_EVBYTES_MAX)
+	((SNAP_EVBYTES_BRANCHHEAD + SNAP_EVBYTES_WIDE_EXTRA <= SNAP_EVBYTES_MAX)
 	&& (SNAP_EVBYTES_PSPRITE <= SNAP_EVBYTES_MAX)
 	&& (SNAP_EVBYTES_LOCAL + SNAP_EVBYTES_WIDE_EXTRA <= SNAP_EVBYTES_MAX)
 	&& (SNAP_EVBYTES_MOVER <= SNAP_EVBYTES_MAX)
-	&& (SNAP_EVBYTES_PROPS <= SNAP_EVBYTES_MAX)) ? 1 : -1];
+	&& (SNAP_EVBYTES_PROPS <= SNAP_EVBYTES_MAX)
+	&& (SNAP_EVBYTES_DETOUR <= SNAP_EVBYTES_MAX)
+	&& (SNAP_EVBYTES_TELEPORT <= SNAP_EVBYTES_MAX)) ? 1 : -1];
 
 namespace zx { namespace netsnapshot {
 
@@ -544,6 +627,8 @@ inline bool EventSelfDescKnown(BYTE type)
 	{
 	case SNAPEV_MOVER:	return true;
 	case SNAPEV_PROPS:	return true;
+	case SNAPEV_DETOUR:	return true;
+	case SNAPEV_TELEPORT:	return true;
 	default:			return false;
 	}
 }
@@ -565,6 +650,14 @@ inline unsigned int EventLengthOf(const BYTE* p, unsigned int lead)
 	return (lead == 3) ? ((unsigned int)p[1] | ((unsigned int)p[2] << 8)) : (unsigned int)p[0];
 }
 
+// [Kaori-Chani] Whether an event's type is a branch, on time, aged or past its head (v45).
+inline bool EventIsBranch(BYTE type)
+{
+	return ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCH)
+		|| ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHAGED)
+		|| ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHHEAD);
+}
+
 // Payload bytes for a fixed-length type in frame `f`, or 0 (never a length) for
 // one this build does not know; test EventSelfDescribing first.
 inline unsigned int EventBytes(const SnapFrame& f, BYTE type)
@@ -574,6 +667,8 @@ inline unsigned int EventBytes(const SnapFrame& f, BYTE type)
 	switch (type & SNAPEV_TYPEMASK)
 	{
 	case SNAPEV_BRANCH:	return SNAP_EVBYTES_BRANCH + extra;
+	case SNAPEV_BRANCHAGED:	return SNAP_EVBYTES_BRANCHAGED + extra;
+	case SNAPEV_BRANCHHEAD:	return SNAP_EVBYTES_BRANCHHEAD + extra;
 	case SNAPEV_PSPRITE:	return SNAP_EVBYTES_PSPRITE;
 	case SNAPEV_LOCAL:	return SNAP_EVBYTES_LOCAL + extra;
 	default:			return 0;
@@ -626,6 +721,9 @@ inline int EventRecordBytes(const SnapFrame& f, BYTE type, const BYTE* p,
 #define SNAP_GRPB_APPEAR_NARROW	2
 #define SNAP_GRPB_APPEAR_WIDE	4
 #define SNAP_APPEAR_WIDE_FLAG	0x80
+// [Kaori-Chani] From v42 the wide form's first byte's low bits are the tics its state is older
+// than the snapshot carrying it, 0 on time, as a late record goes wide to carry them.
+#define SNAP_APPEAR_AGE_MASK	0x7F
 
 // The widest APPEAR, which only GroupBytes, the sizing function, takes.
 #define SNAP_GRPB_APPEAR	SNAP_GRPB_APPEAR_WIDE
@@ -659,6 +757,15 @@ typedef char snap_assert_tid_form[((SNAP_GRPB_TID_NARROW == SNAP_GRPB_HEALTH_NAR
 #define SNAP_SIZE_MAX			32767
 // [Kaori-Chani] FLOORCLIP, after SIZE: the floorclip as a signed 16-bit count of sixteenths.
 #define SNAP_GRPB_FLOORCLIP		2
+// [Kaori-Chani] TARGET, after FLOORCLIP: a monster's target's net id, 0 for none, its generation
+// after it from v46 (the frame's genBytes).
+#define SNAP_GRPB_TARGET		2
+// [Kaori-Chani] FADE, after TARGET: the kind and the direction plus one in a byte, then the
+// anchor's server gametic and its exact 16.16 alpha, each in 4 bytes.
+#define SNAP_GRPB_FADE			9
+// [Kaori-Chani] The kinds past none (fade_compute.h's SnapFadeKind) and the alpha's ceiling.
+#define SNAP_FADE_KIND_MAX		2
+#define SNAP_FADE_ALPHA_MAX		0x10000
 
 // [Kaori-Chani] Each word an actor's differs from its class's by, under the carried mask, which the
 // state holds only as a mask and digest, the words kept beside it per id.
@@ -671,7 +778,7 @@ namespace zx { namespace netsnapshot {
 
 // Bytes before APPEAR, which a reader needs before it can see APPEAR: a
 // function of the mask and the map's frame, whatever APPEAR costs.
-inline unsigned int GroupBytesBeforeAppear(const SnapFrame& f, WORD mask)
+inline unsigned int GroupBytesBeforeAppear(const SnapFrame& f, DWORD mask)
 {
 	unsigned int n = 0;
 	mask &= SNAPGRP_GROUPMASK;
@@ -685,7 +792,7 @@ inline unsigned int GroupBytesBeforeAppear(const SnapFrame& f, WORD mask)
 }
 
 // The widest a mask can be in frame `f`, the only length that sizes a buffer.
-inline unsigned int GroupBytes(const SnapFrame& f, WORD mask)
+inline unsigned int GroupBytes(const SnapFrame& f, DWORD mask)
 {
 	unsigned int n = GroupBytesBeforeAppear(f, mask);
 	mask &= SNAPGRP_GROUPMASK;
@@ -696,6 +803,8 @@ inline unsigned int GroupBytes(const SnapFrame& f, WORD mask)
 	if (mask & SNAPGRP_FLAGS)	n += SNAP_GRPB_FLAGS;
 	if (mask & SNAPGRP_SIZE)	n += SNAP_GRPB_SIZE;
 	if (mask & SNAPGRP_FLOORCLIP)	n += SNAP_GRPB_FLOORCLIP;
+	if (mask & SNAPGRP_TARGET)	n += SNAP_GRPB_TARGET + f.genBytes;
+	if (mask & SNAPGRP_FADE)	n += SNAP_GRPB_FADE;
 	return n;
 }
 
@@ -748,6 +857,28 @@ struct SnapEntityState
 
 	// [Kaori-Chani] The floorclip in sixteenths (QuantFloorClip), 0 for an actor standing clear.
 	SWORD	floorclip;
+
+	// [Kaori-Chani] A monster's target's net id, 0 for none and for every other actor.
+	WORD	target;
+	// [Kaori-Chani] The occupant's generation, which an enter carries, and its target's, a change
+	// with the target; 0 where a stream carries none, and neither hashed (v46).
+	BYTE	generation;
+	BYTE	targetGen;
+
+	// [Kaori-Chani] A pulse's or stealth fade's anchor (fade_compute.h's SnapFade), all 0 for none.
+	BYTE		fadeKind;
+	signed char	fadeDir;
+	SDWORD		fadeTic;
+	SDWORD		fadeAlpha;
+
+	// [Kaori-Chani] The tics APPEAR's state is older than the snapshot carrying it, and an enter's
+	// actor than its spawn, 0 on time, neither hashed nor a change (v42).
+	BYTE		appearAge;
+	BYTE		spawnAge;
+	// [Kaori-Chani] A dying actor's chain head, the state its branch entered, and the tics since,
+	// from v47 plus one (HeadAgeTics), for a state past it, 0 none, not hashed nor a change (v45).
+	WORD		headQState;
+	BYTE		headAge;
 };
 
 // A 4-bit checksum of the entity's full post-decode state in misc bits 8-11,
@@ -811,6 +942,18 @@ inline BYTE StateChecksum(const SnapEntityState & e)
 	if (e.floorclip != 0)
 	{
 		h ^= (DWORD)(WORD)e.floorclip;	h = (h << 3) | (h >> 29);
+	}
+	// [Kaori-Chani] A fade's anchor only when held, as the TID.
+	if (e.fadeKind != 0)
+	{
+		h ^= (DWORD)e.fadeKind | ((DWORD)(BYTE)e.fadeDir << 8);	h = (h << 3) | (h >> 29);
+		h ^= (DWORD)e.fadeTic;		h = (h << 3) | (h >> 29);
+		h ^= (DWORD)e.fadeAlpha;	h = (h << 3) | (h >> 29);
+	}
+	// [Kaori-Chani] The target only when set, as the TID.
+	if (e.target != 0)
+	{
+		h ^= (DWORD)e.target;	h = (h << 3) | (h >> 29);
 	}
 	h ^= (DWORD)(e.misc & SNAP_MISC_CHECKED);
 
@@ -935,6 +1078,9 @@ inline bool IsSteering(WORD misc)
 // [Kaori-Chani] misc bits 13-14 on a non-player: the death entry its explosion took (SNAPDEATH_*).
 #define SNAPMISC_DEATHENTRY_SHIFT	13
 #define SNAPMISC_DEATHENTRY_MASK	((WORD)(3 << SNAPMISC_DEATHENTRY_SHIFT))
+// [Kaori-Chani] misc bit 15 on a non-player: something rides it, a sticky host's StuckCount, which
+// a client's own count misses for a stick that came before its mirror (v42).
+#define SNAPMISC_RIDDEN		((WORD)(1 << 15))
 
 namespace zx { namespace netsnapshot {
 
@@ -966,9 +1112,9 @@ inline int CrouchFromWire(WORD q, int fracUnit)
 
 // The one definition of what changed, against the previous capture or
 // `believed`, covering exactly the fields StateChecksum hashes.
-inline WORD DiffMask(const SnapEntityState& a, const SnapEntityState& b)
+inline DWORD DiffMask(const SnapEntityState& a, const SnapEntityState& b)
 {
-	WORD mask = 0;
+	DWORD mask = 0;
 	if (a.qx != b.qx || a.qy != b.qy)							mask |= SNAPGRP_POS;
 	// Z apart: it is unchanged on most position records.
 	if (a.qz != b.qz)											mask |= SNAPGRP_POSZ;
@@ -986,24 +1132,31 @@ inline WORD DiffMask(const SnapEntityState& a, const SnapEntityState& b)
 	if (a.flagMask != b.flagMask || a.flagDigest != b.flagDigest)	mask |= SNAPGRP_FLAGS;
 	if (a.sizeR != b.sizeR || a.sizeH != b.sizeH)				mask |= SNAPGRP_SIZE;
 	if (a.floorclip != b.floorclip)								mask |= SNAPGRP_FLOORCLIP;
+	if ((a.target != b.target) || (a.targetGen != b.targetGen))	mask |= SNAPGRP_TARGET;
+	if ((a.fadeKind != b.fadeKind) || (a.fadeDir != b.fadeDir) || (a.fadeTic != b.fadeTic)
+		|| (a.fadeAlpha != b.fadeAlpha))						mask |= SNAPGRP_FADE;
 	return mask;
 }
 
-// [Kaori-Chani] An enter's mask: every group, HEALTH only off the class base, TID and FLOORCLIP
-// only when set and FLAGS and SIZE only off the class's, so a joiner pays for no unchanged actor.
-inline WORD EnterMask(const SnapEntityState& e)
+// [Kaori-Chani] An enter's mask: every group, HEALTH only off the class base, TID, FLOORCLIP,
+// TARGET and FADE only when set, and FLAGS and SIZE only off the class's.
+inline DWORD EnterMask(const SnapEntityState& e)
 {
-	WORD mask = (WORD)(SNAPGRP_ALL | SNAPGRP_ENTER);
+	DWORD mask = (DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER);
 	if (e.health == 0)
-		mask &= (WORD)~SNAPGRP_HEALTH;
+		mask &= ~(DWORD)SNAPGRP_HEALTH;
 	if (e.tid == 0)
-		mask &= (WORD)~SNAPGRP_TID;
+		mask &= ~(DWORD)SNAPGRP_TID;
 	if (e.flagMask == 0)
-		mask &= (WORD)~SNAPGRP_FLAGS;
+		mask &= ~(DWORD)SNAPGRP_FLAGS;
 	if ((e.sizeR == 0) && (e.sizeH == 0))
-		mask &= (WORD)~SNAPGRP_SIZE;
+		mask &= ~(DWORD)SNAPGRP_SIZE;
 	if (e.floorclip == 0)
-		mask &= (WORD)~SNAPGRP_FLOORCLIP;
+		mask &= ~(DWORD)SNAPGRP_FLOORCLIP;
+	if (e.target == 0)
+		mask &= ~(DWORD)SNAPGRP_TARGET;
+	if (e.fadeKind == 0)
+		mask &= ~(DWORD)SNAPGRP_FADE;
 	return mask;
 }
 
@@ -1024,14 +1177,16 @@ inline void StartEnter(SnapEntityState& held, WORD id, WORD classId)
 // One implementation of the record layout for every producer and consumer:
 // the server's capture pass, the client's decoder and the offline drivers.
 
-// The worst narrow-frame record: id 3, mask 2 (an enter's second byte), classId 2, target 2,
-// the velocity remainders 6, and the groups 98 (POS 4, POSZ 2, ANG 3, VELMISC 9, APPEAR 4,
-// RENDER 4, HEALTH 4, TID 4, FLAGS 58, SIZE 4, FLOORCLIP 2).
-#define SNAP_MAX_RECORD_BYTES_NARROW	113
+// The worst narrow-frame record: id 3, mask 3 (an enter's third byte), classId 2 and its
+// generation 1, target 3, the velocity remainders 6, the spawn age 1, the head 3, and the groups
+// 110 (POS 4, POSZ 2, ANG 3, VELMISC 9, APPEAR 4, RENDER 4, HEALTH 4, TID 4, FLAGS 58, SIZE 4,
+// FLOORCLIP 2, TARGET 3, FADE 9).
+#define SNAP_MAX_RECORD_BYTES_NARROW	132
 typedef char snap_assert_max_record[
-	(SNAP_MAX_RECORD_BYTES_NARROW == (SNAP_IDGAP_MAXBYTES + 2 + 2 + 2 + 6 + 98)) ? 1 : -1];
+	(SNAP_MAX_RECORD_BYTES_NARROW == (SNAP_IDGAP_MAXBYTES + 3 + 3 + 3 + 6 + 1 + 3 + 110)) ? 1
+	: -1];
 typedef char snap_assert_max_flags[((SNAP_GRPB_FLAGS == 58) && (SNAP_GRPB_SIZE == 4)
-	&& (SNAP_GRPB_FLOORCLIP == 2)) ? 1 : -1];
+	&& (SNAP_GRPB_FLOORCLIP == 2) && (SNAP_GRPB_TARGET == 2) && (SNAP_GRPB_FADE == 9)) ? 1 : -1];
 
 // What sizes a record buffer: the narrow worst case with every axis wide, so
 // it bounds every record in every frame.
@@ -1055,6 +1210,15 @@ inline unsigned int RecordBytesMax(const SnapFrame& f)
 #define SNAP_CLASS_TARGET	0x8000
 #define SNAP_CLASS_MASK		0x7FFF
 
+namespace zx { namespace netsnapshot {
+// [Kaori-Chani] An enter's classId and shooter, each followed by its generation from v46 (the
+// frame's genBytes).
+inline unsigned int EnterHeadBytes(const SnapFrame& f, bool bTarget)
+{
+	return 2u + f.genBytes + (bTarget ? (2u + f.genBytes) : 0u);
+}
+}} // namespace zx::netsnapshot
+
 // [Kaori-Chani] A missile's velocity remainders below VELMISC's steps (QuantVelFrac), x, y and z,
 // which an enter at level 3 carries after its shooter so the mirror holds the exact velocity.
 namespace zx { namespace netsnapshot {
@@ -1064,6 +1228,10 @@ struct SnapVelFrac
 };
 }} // namespace zx::netsnapshot
 #define SNAP_ENTER_VELFRAC_BYTES	6
+// [Kaori-Chani] An enter's spawn age, after its remainders where it has them (v42).
+#define SNAP_ENTER_SPAWNAGE_BYTES	1
+// [Kaori-Chani] A record's chain head, qstate 2 and age 1, after an enter's bytes (v45).
+#define SNAP_RECORD_HEAD_BYTES	3
 
 // The widest thing one emit descriptor holds: the per-client emitter keeps
 // entity records and events in one list, and an event can be the longer.
@@ -1272,11 +1440,12 @@ inline unsigned int ReadRecordId(const BYTE* p, unsigned int avail,
 
 // Whether a state fits the narrow APPEAR form, both sentinels (qstate 0xFFFF,
 // qtics 255) going wide.
+// [Kaori-Chani] And a late one, whose age only the wide form's first byte holds.
 inline bool AppearIsNarrow(const SnapEntityState& e)
 {
 	return ((e.qstate >> SNAP_STATE_DEPTH_SHIFT) == 0)
 		&& ((e.qstate & SNAP_STATE_OFFSET_MASK) < 256)
-		&& (e.qtics < 128);
+		&& (e.qtics < 128) && (e.appearAge == 0);
 }
 
 inline unsigned int AppearBytes(const SnapEntityState& e)
@@ -1403,7 +1572,7 @@ inline void SummarizeFlagWords(const SnapFlagWords& fw, WORD& mask, DWORD& diges
 }
 
 // What the writer will emit for this state, which is what a census adds up.
-inline unsigned int GroupBytesFor(const SnapFrame& f, WORD mask,
+inline unsigned int GroupBytesFor(const SnapFrame& f, DWORD mask,
 	const SnapEntityState& e)
 {
 	unsigned int n = GroupBytesBeforeAppear(f, mask);
@@ -1421,12 +1590,16 @@ inline unsigned int GroupBytesFor(const SnapFrame& f, WORD mask,
 		n += SNAP_GRPB_SIZE;
 	if (mask & SNAPGRP_FLOORCLIP)
 		n += SNAP_GRPB_FLOORCLIP;
+	if (mask & SNAPGRP_TARGET)
+		n += SNAP_GRPB_TARGET + f.genBytes;
+	if (mask & SNAPGRP_FADE)
+		n += SNAP_GRPB_FADE;
 	return n;
 }
 
 // What a reader must consume, from the bytes in hand, or false for a record
 // truncated within `avail`.
-inline bool GroupBytesRead(const SnapFrame& f, WORD mask, const BYTE* p,
+inline bool GroupBytesRead(const SnapFrame& f, DWORD mask, const BYTE* p,
 	unsigned int avail, unsigned int& n)
 {
 	const unsigned int pre = GroupBytesBeforeAppear(f, mask);
@@ -1462,6 +1635,10 @@ inline bool GroupBytesRead(const SnapFrame& f, WORD mask, const BYTE* p,
 		total += SNAP_GRPB_SIZE;
 	if (mask & SNAPGRP_FLOORCLIP)
 		total += SNAP_GRPB_FLOORCLIP;
+	if (mask & SNAPGRP_TARGET)
+		total += SNAP_GRPB_TARGET + f.genBytes;
+	if (mask & SNAPGRP_FADE)
+		total += SNAP_GRPB_FADE;
 	if (total > avail)
 		return false;
 	n = total;
@@ -1474,7 +1651,7 @@ inline bool GroupBytesRead(const SnapFrame& f, WORD mask, const BYTE* p,
 // [Kaori-Chani] `pFlags` holds the words `e`'s flag mask and digest sum, which FLAGS writes; with
 // none it writes zeros, which the receiver's checksum then fails.
 inline unsigned int WriteGroups(BYTE* p, const SnapFrame& f,
-	const SnapEntityState& e, WORD mask, const SnapEntityState* pHeld = NULL,
+	const SnapEntityState& e, DWORD mask, const SnapEntityState* pHeld = NULL,
 	const SnapFlagWords* pFlags = NULL)
 {
 	unsigned int n = 0;
@@ -1513,7 +1690,7 @@ inline unsigned int WriteGroups(BYTE* p, const SnapFrame& f,
 		}
 		else
 		{
-			p[n++] = SNAP_APPEAR_WIDE_FLAG;
+			p[n++] = (BYTE)(SNAP_APPEAR_WIDE_FLAG | (e.appearAge & SNAP_APPEAR_AGE_MASK));
 			p[n++] = e.qtics;
 			Put16(p + n, e.qstate); n += 2;
 		}
@@ -1545,14 +1722,41 @@ inline unsigned int WriteGroups(BYTE* p, const SnapFrame& f,
 	{
 		Put16(p + n, (WORD)e.floorclip); n += 2;
 	}
+	if (mask & SNAPGRP_TARGET)
+	{
+		Put16(p + n, e.target); n += 2;
+		if (f.genBytes != 0)
+			p[n++] = e.targetGen;
+	}
+	// [Kaori-Chani] The kind in the low nibble and the direction plus one in the high.
+	if (mask & SNAPGRP_FADE)
+	{
+		p[n++] = (BYTE)((e.fadeKind & 0x0F) | ((e.fadeDir + 1) << 4));
+		Put32(p + n, (DWORD)e.fadeTic); n += 4;
+		Put32(p + n, (DWORD)e.fadeAlpha); n += 4;
+	}
 	return n;
+}
+
+// [Kaori-Chani] Reads FADE's 9 bytes onto st, an anchor no writer makes reading as none, so a
+// mirror never steps a kind it does not know.
+inline void ReadFadeGroup(const BYTE* p, SnapEntityState& st)
+{
+	const BYTE kd = p[0];
+	const SDWORD alpha = (SDWORD)Read32(p + 5);
+	const bool bKnown = ((kd & 0x0F) <= SNAP_FADE_KIND_MAX) && ((kd >> 4) <= 2)
+		&& (alpha >= 0) && (alpha <= SNAP_FADE_ALPHA_MAX);
+	st.fadeKind = bKnown ? (BYTE)(kd & 0x0F) : (BYTE)0;
+	st.fadeDir = (st.fadeKind != 0) ? (signed char)((kd >> 4) - 1) : (signed char)0;
+	st.fadeTic = (st.fadeKind != 0) ? (SDWORD)Read32(p + 1) : 0;
+	st.fadeAlpha = (st.fadeKind != 0) ? alpha : 0;
 }
 
 // Reads the groups in mask onto st, the caller having checked the bounds with
 // GroupBytesRead, never GroupBytes.
 // [Kaori-Chani] FLAGS' words go to `pFlags` where given, the state taking their mask and digest.
 inline void ReadGroups(const BYTE* p, const SnapFrame& f, SnapEntityState& st,
-	WORD mask, SnapFlagWords* pFlags = NULL)
+	DWORD mask, SnapFlagWords* pFlags = NULL)
 {
 	if (mask & SNAPGRP_POS)
 	{
@@ -1582,10 +1786,12 @@ inline void ReadGroups(const BYTE* p, const SnapFrame& f, SnapEntityState& st,
 		{
 			st.qtics = (BYTE)(p[0] & 0x7F);
 			st.qstate = (WORD)p[1];			// depth 0, offset in the low byte
+			st.appearAge = 0;
 			p += SNAP_GRPB_APPEAR_NARROW;
 		}
 		else
 		{
+			st.appearAge = (BYTE)(p[0] & SNAP_APPEAR_AGE_MASK);
 			st.qtics = p[1];
 			st.qstate = Read16(p + 2);
 			p += SNAP_GRPB_APPEAR_WIDE;
@@ -1632,16 +1838,23 @@ inline void ReadGroups(const BYTE* p, const SnapFrame& f, SnapEntityState& st,
 	{
 		st.floorclip = (SWORD)Read16(p); p += 2;
 	}
+	if (mask & SNAPGRP_TARGET)
+	{
+		st.target = Read16(p); p += 2;
+		st.targetGen = (f.genBytes != 0) ? *p++ : (BYTE)0;
+	}
+	if (mask & SNAPGRP_FADE)
+		ReadFadeGroup(p, st);
 }
 
 // Overlays the groups in `mask` from src onto dst through the codec rather than
 // a fourth field list, leaving dst's pitch as the client will hold it.
 // [Kaori-Chani] FLAGS' mask and digest are copied, its words being held apart.
 inline void MergeGroups(SnapEntityState& dst, const SnapFrame& f,
-	const SnapEntityState& src, WORD mask)
+	const SnapEntityState& src, DWORD mask)
 {
 	BYTE buf[SNAP_MAX_RECORD_BYTES];
-	const WORD viaCodec = (WORD)(mask & ~SNAPGRP_FLAGS);
+	const DWORD viaCodec = mask & ~(DWORD)SNAPGRP_FLAGS;
 	const unsigned int n = WriteGroups(buf, f, src, viaCodec);
 	(void)n;
 	ReadGroups(buf, f, dst, viaCodec);
@@ -1661,21 +1874,65 @@ inline void MergeGroups(SnapEntityState& dst, const SnapFrame& f,
 // Writes one event's body, mask and payload (the caller writes the id), and
 // returns its bytes; `tic` is the game tic the branch was observed on, so a
 // late event cannot wind back an entity a newer record moved.
+// [Kaori-Chani] A branch whose state's appearAge is past 0 goes as SNAPEV_BRANCHAGED (v43), and
+// one with a head as SNAPEV_BRANCHHEAD, its age byte whatever it holds (v45).
 inline unsigned int WriteEventBody(BYTE* p, const SnapFrame& f, BYTE type,
 	const SnapEntityState& e, unsigned int tic)
 {
-	p[0] = (BYTE)(SNAPGRP_EVENT | (type & SNAPEV_TYPEMASK));
+	const bool headed = EventIsBranch(type) && (e.headAge != 0);
+	const bool aged = EventIsBranch(type) && ((e.appearAge != 0) || headed);
+	p[0] = (BYTE)(SNAPGRP_EVENT | (headed ? SNAPEV_BRANCHHEAD
+		: (aged ? SNAPEV_BRANCHAGED : (type & SNAPEV_TYPEMASK))));
 	unsigned int n = SNAP_EVENT_MASK_BYTES;
-	if ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCH)
+	if (EventIsBranch(type))
 	{
 		Put16(p + n, (WORD)tic);	n += 2;
+		if (aged)
+			p[n++] = e.appearAge;
 		Put16(p + n, e.qstate);	n += 2;
 		p[n++] = e.qtics;
 		n += PutPosIn(p + n, f, 0, e.qx);
 		n += PutPosIn(p + n, f, 1, e.qy);
 		n += PutPosIn(p + n, f, 2, e.qz);
+		if (headed)
+		{
+			Put16(p + n, e.headQState);	n += 2;
+			p[n++] = e.headAge;
+		}
+	}
+	else if ((type & SNAPEV_TYPEMASK) == SNAPEV_DETOUR)
+	{
+		// [Doruk-Aksoy] Self-describing: the length byte counts the tic and the state after it.
+		p[n++] = (BYTE)(SNAP_EVBYTES_DETOUR - 1);
+		Put16(p + n, (WORD)tic);	n += 2;
+		Put16(p + n, e.qstate);	n += 2;
+	}
+	else if ((type & SNAPEV_TYPEMASK) == SNAPEV_TELEPORT)
+	{
+		// [Kaori-Chani] Self-describing: the length byte counts the tic after it.
+		p[n++] = (BYTE)(SNAP_EVBYTES_TELEPORT - 1);
+		Put16(p + n, (WORD)tic);	n += 2;
 	}
 	return n;
+}
+
+// [Doruk-Aksoy] A detour's body, the length byte behind the caller: its tic and entered state, false when short.
+inline bool ReadDetour(const BYTE* p, unsigned int len, WORD& tic, WORD& qstate)
+{
+	if (len < SNAP_EVBYTES_DETOUR - 1)
+		return false;
+	tic = Read16(p);
+	qstate = Read16(p + 2);
+	return true;
+}
+
+// [Kaori-Chani] A teleport's body, the length byte behind the caller: its tic, false when short.
+inline bool ReadTeleport(const BYTE* p, unsigned int len, WORD& tic)
+{
+	if (len < SNAP_EVBYTES_TELEPORT - 1)
+		return false;
+	tic = Read16(p);
+	return true;
 }
 
 }} // namespace zx::netsnapshot
@@ -1752,12 +2009,38 @@ inline void ReadPSprite(const BYTE* p, SnapPSpriteState& s)
 
 #define SNAP_PROPS3_SPECIES	0x01	// [Kaori-Chani] a species off the class's, its length first
 #define SNAP_PROPS3_SHOOTER	0x02	// [Kaori-Chani] a shooter off its enter's, a net id
+// [Kaori-Chani] The shooter's generation after its id, set by the writer alone with SHOOTER (v46).
+#define SNAP_PROPS3_SHOOTERGEN	0x40
 #define SNAP_PROPS3_LIGHTS	0x04	// [Kaori-Chani] the attached lights, their count first
 #define SNAP_PROPS3_THRUBITS	0x08	// [Kaori-Chani] ThruBits off the class's, four bytes
 #define SNAP_PROPS3_TAG	0x10	// [Kaori-Chani] a name tag off the class's, 0 long for none
 #define SNAP_PROPS3_VISIBLE	0x20	// [Kaori-Chani] the visible rotation off the class's
-// [Kaori-Chani] The third byte's flags this build writes.
+// [Kaori-Chani] The third byte's flags a caller sets, SHOOTERGEN being the writer's.
 #define SNAP_PROPS3_KNOWN	0x3F
+// [Kaori-Chani] A fourth flags byte after the third byte's fields, set by the writer alone.
+#define SNAP_PROPS3_MORE	0x80
+
+// [Kaori-Chani] The fourth byte's: the members a block or script set, as legacy sent them.
+#define SNAP_PROPS4_MEMBERS	0x01
+// [Kaori-Chani] And an older writer's user variables, 8 words at most, which this build reads.
+#define SNAP_PROPS4_USERVARS	0x02
+// [Kaori-Chani] And a scripted marine's sprite override, which its Tick draws over its own.
+#define SNAP_PROPS4_MARINE	0x04
+// [Kaori-Chani] And the user variables a mirror reads, each word off the class's, after the rest.
+#define SNAP_PROPS4_USERWORDS	0x08
+// [Kaori-Chani] The fourth byte's flags this build writes.
+#define SNAP_PROPS4_KNOWN	0x0D
+
+// [Kaori-Chani] The members' mask bits in their order on the wire, each four signed bytes: a
+// fixed_t as its raw, special and reactiontime as they are.
+#define SNAP_PROPSM_SPEED		0x01
+#define SNAP_PROPSM_FRICTION	0x02
+#define SNAP_PROPSM_STEPHEIGHT	0x04
+#define SNAP_PROPSM_DROPHEIGHT	0x08
+#define SNAP_PROPSM_SPECIAL		0x10
+#define SNAP_PROPSM_REACTION	0x20
+#define SNAP_PROPSM_BOUNCE		0x40
+#define SNAP_PROPSM_WALLBOUNCE	0x80
 
 // Uniform slots an actor can hold values of its own in; capture.cpp asserts this against
 // the materials feature's own kActorUniformVec4s, which is where it comes from.
@@ -1808,6 +2091,7 @@ struct SnapProps
 	BYTE	speciesLen;			// [Kaori-Chani] the species name, at most SNAP_PROPS_SPECIES_MAX
 	char	species[SNAP_PROPS_SPECIES_MAX + 1];
 	WORD	shooter;			// [Kaori-Chani] the shooter's net id, never 0 under the flag
+	BYTE	shooterGen;			// [Kaori-Chani] and its generation, 0 where a set carries none
 	BYTE	lightCount;			// [Kaori-Chani] at most SNAP_PROPS_LIGHTS_MAX, in its order
 	SnapPropsLight	lights[SNAP_PROPS_LIGHTS_MAX];
 	DWORD	thruBits;			// [Kaori-Chani] the ThruBits groups
@@ -1815,6 +2099,20 @@ struct SnapProps
 	char	tag[SNAP_PROPS_TAG_MAX + 1];
 	// [Kaori-Chani] QuantDegrees's of the start and end angle, then the start and end pitch.
 	SWORD	visible[SNAP_PROPS_VISIBLE_ANGLES];
+	BYTE	flags4;				// [Kaori-Chani] SNAP_PROPS4_*; never SNAP_PROPS3_MORE in flags3
+	BYTE	memberSet;			// [Kaori-Chani] SNAP_PROPSM_*, the members told
+	int		members[SNAP_PROPS_MEMBER_COUNT];	// [Kaori-Chani] by mask bit, a told one's value
+	WORD	uvCount;			// [Kaori-Chani] the user-variable words told, which travel apart
+	DWORD	uvHash;				// [Kaori-Chani] UserWordsHash's over them, indexes and values
+	WORD	marineSprite;		// [Kaori-Chani] the sprite index, never 0 under the flag
+};
+
+// [Kaori-Chani] A set's user-variable words as they travel, each a two-byte index and four bytes,
+// read from the actor where a set is written and in place where one is read.
+struct SnapUserWords
+{
+	const BYTE*		p;
+	unsigned int	count;
 };
 
 namespace zx { namespace netsnapshot {
@@ -1898,7 +2196,7 @@ inline int DequantViewAngle(SWORD q)
 // [Kaori-Chani] Whether a set carries anything in any flags byte, an exact alpha alone included.
 inline bool PropsCarry(const SnapProps& s)
 {
-	return (s.flags | s.flags2 | s.flags3) != 0;
+	return (s.flags | s.flags2 | s.flags3 | s.flags4) != 0;
 }
 
 // [Kaori-Chani] Whether two lights differ in what travels, a definition's look being GLDEFS's own.
@@ -1911,12 +2209,24 @@ inline bool PropsLightMoved(const SnapPropsLight& a, const SnapPropsLight& b)
 		|| (a.radius1 != b.radius1) || (a.radius2 != b.radius2) || (a.flags != b.flags));
 }
 
-// [Kaori-Chani] Which fields two sets differ in, the first flags byte's in the low byte, the
-// second's above it and the third's above that: a field moves when its flag or any value differs.
+// [Kaori-Chani] FNV-1a over a set's words, indexes and bytes, so sets differ where any word does.
+inline DWORD UserWordsHash(const BYTE* p, unsigned int count)
+{
+	// [Kaori-Chani] None at all is 0, as a set that names no words holds.
+	if (count == 0)
+		return 0;
+	DWORD h = 2166136261u;
+	for (unsigned int b = 0; b < 6 * count; ++b)
+		h = (h ^ p[b]) * 16777619u;
+	return h;
+}
+
+// [Kaori-Chani] Which fields two sets differ in, each flags byte's a byte up from the one before:
+// a field moves when its flag or any value differs.
 inline DWORD PropsMoved(const SnapProps& a, const SnapProps& b)
 {
 	DWORD m = (DWORD)((a.flags ^ b.flags) | ((a.flags2 ^ b.flags2) << 8)
-		| ((a.flags3 ^ b.flags3) << 16));
+		| ((a.flags3 ^ b.flags3) << 16)) | ((DWORD)(a.flags4 ^ b.flags4) << 24);
 	if ((a.scaleX != b.scaleX) || (a.scaleY != b.scaleY))
 		m |= SNAP_PROPS_SCALE;
 	if (a.roll != b.roll)
@@ -1954,7 +2264,7 @@ inline DWORD PropsMoved(const SnapProps& a, const SnapProps& b)
 		m |= (WORD)(SNAP_PROPS2_FRIEND << 8);
 	if ((a.speciesLen != b.speciesLen) || (memcmp(a.species, b.species, a.speciesLen) != 0))
 		m |= (DWORD)SNAP_PROPS3_SPECIES << 16;
-	if (a.shooter != b.shooter)
+	if ((a.shooter != b.shooter) || (a.shooterGen != b.shooterGen))
 		m |= (DWORD)SNAP_PROPS3_SHOOTER << 16;
 	if (a.lightCount != b.lightCount)
 		m |= (DWORD)SNAP_PROPS3_LIGHTS << 16;
@@ -1967,6 +2277,17 @@ inline DWORD PropsMoved(const SnapProps& a, const SnapProps& b)
 		m |= (DWORD)SNAP_PROPS3_TAG << 16;
 	if (memcmp(a.visible, b.visible, sizeof(a.visible)) != 0)
 		m |= (DWORD)SNAP_PROPS3_VISIBLE << 16;
+	// [Kaori-Chani] Only the members a mask covers, as the args.
+	if (a.memberSet != b.memberSet)
+		m |= (DWORD)SNAP_PROPS4_MEMBERS << 24;
+	for (unsigned int k = 0; k < SNAP_PROPS_MEMBER_COUNT; ++k)
+		if (((a.memberSet & (1u << k)) != 0) && (a.members[k] != b.members[k]))
+			m |= (DWORD)SNAP_PROPS4_MEMBERS << 24;
+	// [Kaori-Chani] The user-variable words by count and hash, so a value moving moves them.
+	if ((a.uvCount != b.uvCount) || (a.uvHash != b.uvHash))
+		m |= (DWORD)SNAP_PROPS4_USERWORDS << 24;
+	if (a.marineSprite != b.marineSprite)
+		m |= (DWORD)SNAP_PROPS4_MARINE << 24;
 	return m;
 }
 
@@ -1994,13 +2315,17 @@ inline unsigned int WritePropsLight(BYTE* p, const SnapPropsLight& l)
 }
 
 // Body only; see WriteEventBody. The length byte counts everything after it.
-inline unsigned int WritePropsBody(BYTE* p, const SnapProps& s)
+// [Kaori-Chani] `pWords` gives the user-variable words, none where it is NULL, and `p` holds them.
+inline unsigned int WritePropsBody(BYTE* p, const SnapProps& s, const SnapUserWords* pWords = NULL)
 {
 	p[0] = (BYTE)(SNAPGRP_EVENT | SNAPEV_PROPS);
 	unsigned int n = SNAP_EVENT_MASK_BYTES;
 	const unsigned int lenAt = n++;
 	// [Kaori-Chani] Each MORE is the writer's own: set exactly when a later byte's flag is.
-	const BYTE flags3 = (BYTE)(s.flags3 & SNAP_PROPS3_KNOWN);
+	const BYTE flags4 = (BYTE)(s.flags4 & SNAP_PROPS4_KNOWN);
+	const BYTE flags3 = (BYTE)((s.flags3 & SNAP_PROPS3_KNOWN)
+		| (((s.flags3 & SNAP_PROPS3_SHOOTER) != 0) ? SNAP_PROPS3_SHOOTERGEN : 0)
+		| ((flags4 != 0) ? SNAP_PROPS3_MORE : 0));
 	const BYTE flags2 = (BYTE)((s.flags2 & SNAP_PROPS2_KNOWN)
 		| ((flags3 != 0) ? SNAP_PROPS2_MORE : 0));
 	p[n++] = (BYTE)((flags2 != 0) ? (s.flags | SNAP_PROPS_MORE) : (s.flags & ~SNAP_PROPS_MORE));
@@ -2109,6 +2434,7 @@ inline unsigned int WritePropsBody(BYTE* p, const SnapProps& s)
 		if (flags3 & SNAP_PROPS3_SHOOTER)
 		{
 			Put16(p + n, s.shooter);	n += 2;
+			p[n++] = s.shooterGen;
 		}
 		if (flags3 & SNAP_PROPS3_LIGHTS)
 		{
@@ -2135,6 +2461,37 @@ inline unsigned int WritePropsBody(BYTE* p, const SnapProps& s)
 			{
 				Put16(p + n, (WORD)s.visible[v]);	n += 2;
 			}
+		}
+	}
+	// [Kaori-Chani] After every third-byte field, as the third byte follows the second's.
+	if (flags4 != 0)
+	{
+		p[n++] = flags4;
+		if (flags4 & SNAP_PROPS4_MEMBERS)
+		{
+			p[n++] = s.memberSet;
+			for (unsigned int k = 0; k < SNAP_PROPS_MEMBER_COUNT; ++k)
+			{
+				if (s.memberSet & (1u << k))
+				{
+					Put32(p + n, (DWORD)s.members[k]);	n += 4;
+				}
+			}
+		}
+		if (flags4 & SNAP_PROPS4_MARINE)
+		{
+			Put16(p + n, s.marineSprite);	n += 2;
+		}
+		// [Kaori-Chani] A two-byte count, then each word's index and four bytes, as packed.
+		if (flags4 & SNAP_PROPS4_USERWORDS)
+		{
+			const unsigned int given = (pWords != NULL) ? pWords->count : 0u;
+			const unsigned int count = (given <= SNAP_PROPS_USERWORDS_MAX)
+				? given : (unsigned int)SNAP_PROPS_USERWORDS_MAX;
+			Put16(p + n, (WORD)count);	n += 2;
+			if (count != 0)
+				memcpy(p + n, pWords->p, 6 * count);
+			n += 6 * count;
 		}
 	}
 	// Never 0: a zero length is EventRecordBytes' own sentinel for a bad body.
@@ -2179,11 +2536,31 @@ inline bool ReadPropsLight(const BYTE* p, unsigned int len, unsigned int& n, Sna
 	return true;
 }
 
+// [Kaori-Chani] A set's words at `p` into its count and hash, and in place where the caller wants
+// them.
+inline void ReadPropsWords(const BYTE* p, unsigned int count, SnapProps& s, SnapUserWords* pWords)
+{
+	s.uvCount = (WORD)count;
+	s.uvHash = UserWordsHash(p, count);
+	if (pWords != NULL)
+	{
+		pWords->p = p;
+		pWords->count = count;
+	}
+}
+
 // Payload only, past the length byte, `len` being what that byte said. False
 // for a body that does not hold what its flags claim, which the caller counts.
-inline bool ReadProps(const BYTE* p, unsigned int len, SnapProps& s)
+// [Kaori-Chani] `pWords`, where given, points at the user-variable words in place.
+inline bool ReadProps(const BYTE* p, unsigned int len, SnapProps& s, SnapUserWords* pWords = NULL)
 {
 	memset(&s, 0, sizeof(s));
+	if (pWords != NULL)
+	{
+		pWords->p = NULL;
+		pWords->count = 0;
+	}
+	bool bOldWords = false;
 	if (len < 1)
 		return false;
 	unsigned int n = 0;
@@ -2343,6 +2720,14 @@ inline bool ReadProps(const BYTE* p, unsigned int len, SnapProps& s)
 				return false;
 			s.shooter = Read16(p + n);	n += 2;
 		}
+		// [Kaori-Chani] The writer's own bit, so the set reads back as it was handed over.
+		if (s.flags3 & SNAP_PROPS3_SHOOTERGEN)
+		{
+			if (((s.flags3 & SNAP_PROPS3_SHOOTER) == 0) || ((n + 1) > len))
+				return false;
+			s.shooterGen = p[n++];
+			s.flags3 &= (BYTE)~SNAP_PROPS3_SHOOTERGEN;
+		}
 		if (s.flags3 & SNAP_PROPS3_LIGHTS)
 		{
 			if ((n + 1) > len)
@@ -2380,6 +2765,60 @@ inline bool ReadProps(const BYTE* p, unsigned int len, SnapProps& s)
 				s.visible[v] = (SWORD)Read16(p + n);	n += 2;
 			}
 		}
+	}
+	// [Kaori-Chani] The fourth byte follows the third's fields, its MORE the writer's alone.
+	const bool more3 = (s.flags3 & SNAP_PROPS3_MORE) != 0;
+	s.flags3 &= (BYTE)~SNAP_PROPS3_MORE;
+	if (more3)
+	{
+		if ((n + 1) > len)
+			return false;
+		s.flags4 = p[n++];
+		if (s.flags4 & SNAP_PROPS4_MEMBERS)
+		{
+			if ((n + 1) > len)
+				return false;
+			s.memberSet = p[n++];
+			for (unsigned int k = 0; k < SNAP_PROPS_MEMBER_COUNT; ++k)
+			{
+				if ((s.memberSet & (1u << k)) == 0)
+					continue;
+				if ((n + 4) > len)
+					return false;
+				s.members[k] = (int)Read32(p + n);	n += 4;
+			}
+		}
+		// [Kaori-Chani] An older writer's words, a one-byte count before the marine's sprite.
+		if (s.flags4 & SNAP_PROPS4_USERVARS)
+		{
+			if ((n + 1) > len)
+				return false;
+			const unsigned int count = p[n++];
+			if ((count > SNAP_PROPS_USERVARS_MAX) || ((n + 6 * count) > len))
+				return false;
+			ReadPropsWords(p + n, count, s, pWords);
+			n += 6 * count;
+			bOldWords = true;
+		}
+		if (s.flags4 & SNAP_PROPS4_MARINE)
+		{
+			if ((n + 2) > len)
+				return false;
+			s.marineSprite = Read16(p + n);	n += 2;
+		}
+		if (s.flags4 & SNAP_PROPS4_USERWORDS)
+		{
+			if ((n + 2) > len)
+				return false;
+			const unsigned int count = Read16(p + n);	n += 2;
+			if ((count > SNAP_PROPS_USERWORDS_MAX) || ((n + 6 * count) > len))
+				return false;
+			ReadPropsWords(p + n, count, s, pWords);
+			n += 6 * count;
+		}
+		// [Kaori-Chani] An older writer's words read as this build's own, which both mean.
+		if (bOldWords)
+			s.flags4 = (BYTE)((s.flags4 & ~SNAP_PROPS4_USERVARS) | SNAP_PROPS4_USERWORDS);
 	}
 	return true;
 }
@@ -2450,14 +2889,20 @@ inline WORD ReadEvent(const BYTE * p, const SnapFrame& f, BYTE type,
 	SnapEntityState & e)
 {
 	WORD tic = 0;
-	if ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCH)
+	if (EventIsBranch(type))
 	{
 		tic = Read16(p);		p += 2;
+		// [Kaori-Chani] The tics its state was entered before `tic`, 0 on time (v43).
+		const bool headed = ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHHEAD);
+		e.appearAge = (headed || ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHAGED)) ? *p++ : (BYTE)0;
 		e.qstate = Read16(p);	p += 2;
 		e.qtics = p[0];				p += 1;
 		e.qx = ReadPosIn(p, f, 0);	p += PosBytes(f, 0);
 		e.qy = ReadPosIn(p, f, 1);	p += PosBytes(f, 1);
 		e.qz = ReadPosIn(p, f, 2);	p += PosBytes(f, 2);
+		// [Kaori-Chani] Its chain's head, none for an event that carries none (v45).
+		e.headQState = headed ? Read16(p) : (WORD)SNAP_STATE_UNKNOWN;
+		e.headAge = headed ? p[2] : (BYTE)0;
 	}
 	return tic;
 }
@@ -2467,37 +2912,67 @@ inline WORD ReadEvent(const BYTE * p, const SnapFrame& f, BYTE type,
 // [Kaori-Chani] The stream version whose record mask may take the second byte SNAPGRP_EXT
 // announces.
 #define ZSNAP_VERSION_MASKEXT	36
+
+// [Kaori-Chani] The stream version whose second mask byte may carry SNAPGRP_TARGET.
+#define ZSNAP_VERSION_TARGET	40
+
+// [Kaori-Chani] The stream version whose second mask byte's bit 6 is SNAPGRP_EXT2, not EXACTVEL.
+#define ZSNAP_VERSION_MASKEXT2	41
+
+// [Kaori-Chani] The stream version whose third mask byte may carry SNAPGRP_HEAD.
+#define ZSNAP_VERSION_HEAD	45
+
+// [Kaori-Chani] The stream version whose enters and TARGET carry a generation after each net id.
+#define ZSNAP_VERSION_GEN	46
+
+// [Kaori-Chani] The stream version whose chain head's age byte is its tics since plus one.
+#define ZSNAP_VERSION_HEADTIC	47
 // [Kaori-Chani] What ReadRecordMask returns for a mask it cannot take, which ends the payload.
 #define SNAPMASK_TRUNCATED	(-1)
 #define SNAPMASK_UNKNOWN	(-2)
 
 namespace zx { namespace netsnapshot {
 
-// [Kaori-Chani] A record's mask bytes, the second only for a bit past the first, as WriteRecordMask
-// writes them.
-inline unsigned int RecordMaskBytes(WORD mask)
+// [Kaori-Chani] A frame's generation bytes as a stream of `version` carries them.
+inline void FrameTakeVersion(SnapFrame& f, unsigned int version)
 {
-	return ((mask & 0xFF00) != 0) ? 2u : 1u;
+	f.genBytes = (BYTE)((version >= ZSNAP_VERSION_GEN) ? SNAP_GEN_BYTES : 0);
 }
 
-// [Kaori-Chani] Writes a record's mask, with SNAPGRP_EXT and the second byte only when a bit past
-// the first is set, so a record that sets none is byte for byte a v35 one.
-inline unsigned int WriteRecordMask(BYTE* p, WORD mask)
+// [Kaori-Chani] The tics since a chain head's entry its age byte tells in a stream of `version`,
+// the byte less one from v47, so 1 is its own tic, and 0 for none.
+inline int HeadAgeTics(BYTE wire, unsigned int version)
 {
-	const bool ext = (mask & 0xFF00) != 0;
-	p[0] = (BYTE)((mask & 0xFF) | (ext ? SNAPGRP_EXT : 0));
-	if (ext == false)
-		return 1;
-	p[1] = (BYTE)(mask >> 8);
-	return 2;
+	return ((version >= ZSNAP_VERSION_HEADTIC) && (wire != 0)) ? (int)wire - 1 : (int)wire;
+}
+
+// [Kaori-Chani] A record's mask bytes, the second for a bit past the first and the third for a bit
+// past the second, as WriteRecordMask writes them.
+inline unsigned int RecordMaskBytes(DWORD mask)
+{
+	return ((mask & 0xFF0000) != 0) ? 3u : ((mask & 0xFF00) != 0) ? 2u : 1u;
+}
+
+// [Kaori-Chani] Writes a record's mask, each further byte only when a bit in it or past it is set,
+// so a record that sets none is byte for byte a v35 one.
+inline unsigned int WriteRecordMask(BYTE* p, DWORD mask)
+{
+	const unsigned int n = RecordMaskBytes(mask);
+	p[0] = (BYTE)((mask & 0xFF) | ((n > 1) ? SNAPGRP_EXT : 0));
+	if (n > 1)
+		p[1] = (BYTE)(((mask >> 8) & 0xFF) | ((n > 2) ? (SNAPGRP_EXT2 >> 8) : 0));
+	if (n > 2)
+		p[2] = (BYTE)(mask >> 16);
+	return n;
 }
 
 // [Kaori-Chani] A state record's mask from its first byte, returning the bytes it took past that
 // byte or a SNAPMASK_ value: from v36 SNAPGRP_EXT announces a second byte at `p`, before v36 ENTER.
+// [Kaori-Chani] From v41 SNAPGRP_EXT2 announces a third, and before v41 that bit is EXACTVEL.
 inline int ReadRecordMask(BYTE first, const BYTE* p, unsigned int avail, unsigned int version,
-	WORD& mask)
+	DWORD& mask)
 {
-	mask = (WORD)(first & SNAPGRP_GROUPMASK);
+	mask = (DWORD)(first & SNAPGRP_GROUPMASK);
 	if ((first & SNAPGRP_EXT) == 0)
 		return 0;
 	if (version < ZSNAP_VERSION_MASKEXT)
@@ -2507,29 +2982,68 @@ inline int ReadRecordMask(BYTE first, const BYTE* p, unsigned int avail, unsigne
 	}
 	if (avail < 1)
 		return SNAPMASK_TRUNCATED;
-	if ((p[0] & ~(SNAPGRP_EXTKNOWN >> 8)) != 0)
+	// [Kaori-Chani] TARGET is unknown to a stream before v40, as no older writer set it.
+	const DWORD known = (version >= ZSNAP_VERSION_TARGET) ? (DWORD)SNAPGRP_EXTKNOWN
+		: (DWORD)(SNAPGRP_EXTKNOWN & ~SNAPGRP_TARGET);
+	if ((p[0] & ~(known >> 8)) != 0)
 		return SNAPMASK_UNKNOWN;
-	mask |= (WORD)(p[0] << 8);
-	return 1;
+	const bool bExt2 = (p[0] & (SNAPGRP_EXT2 >> 8)) != 0;
+	mask |= (DWORD)(p[0] << 8) & ~(DWORD)SNAPGRP_EXT2;
+	if (bExt2 == false)
+		return 1;
+	// [Kaori-Chani] An older stream's bit 6 is EXACTVEL itself.
+	if (version < ZSNAP_VERSION_MASKEXT2)
+	{
+		mask |= SNAPGRP_EXACTVEL;
+		return 1;
+	}
+	if (avail < 2)
+		return SNAPMASK_TRUNCATED;
+	// [Kaori-Chani] HEAD is unknown to a stream before v45, as no older writer set it.
+	const DWORD known2 = (version >= ZSNAP_VERSION_HEAD) ? (DWORD)SNAPGRP_EXT2KNOWN
+		: (DWORD)(SNAPGRP_EXT2KNOWN & ~SNAPGRP_HEAD);
+	if ((p[1] & ~(known2 >> 16)) != 0)
+		return SNAPMASK_UNKNOWN;
+	mask |= (DWORD)p[1] << 16;
+	return 2;
 }
 
 // [Kaori-Chani] Whether a record carries velocity remainders: given, on an enter with VELMISC,
 // whose steps they complete, which is the one rule the writer and every reader keep.
-inline bool CarriesVelFrac(WORD mask, const SnapVelFrac* pFrac)
+inline bool CarriesVelFrac(DWORD mask, const SnapVelFrac* pFrac)
 {
 	return (pFrac != NULL) && ((mask & SNAPGRP_ENTER) != 0) && ((mask & SNAPGRP_VELMISC) != 0);
+}
+
+// [Kaori-Chani] Whether a record carries its actor's spawn age: an enter's, for one spawned before
+// the snapshot carrying it, which is the one rule the writer and every reader keep (v42).
+inline bool CarriesSpawnAge(DWORD mask, const SnapEntityState& e)
+{
+	return ((mask & SNAPGRP_ENTER) != 0) && (e.spawnAge != 0);
+}
+
+// [Kaori-Chani] Whether a record carries its actor's chain head: with APPEAR, its age past 0, which
+// is the one rule the writer and every reader keep (v45).
+inline bool CarriesHead(DWORD mask, const SnapEntityState& e)
+{
+	return ((mask & SNAPGRP_APPEAR) != 0) && (e.headAge != 0);
 }
 
 // Writes a record body, mask, classId on an enter, then the groups: SNAPGRP_ALL
 // with the classId enters, mask 0 is a leave, and a nonzero `targetId` on an
 // enter follows the class.
-inline unsigned int WriteRecordBody(BYTE* p, const SnapFrame& f, WORD mask,
+inline unsigned int WriteRecordBody(BYTE* p, const SnapFrame& f, DWORD mask,
 	WORD classId, const SnapEntityState& e, const SnapEntityState* pHeld = NULL,
-	WORD targetId = 0, const SnapFlagWords* pFlags = NULL, const SnapVelFrac* pFrac = NULL)
+	WORD targetId = 0, const SnapFlagWords* pFlags = NULL, const SnapVelFrac* pFrac = NULL,
+	BYTE shooterGen = 0)
 {
 	// [Kaori-Chani] The bit only where the remainders follow, whatever the caller's mask held.
 	const bool frac = CarriesVelFrac(mask, pFrac);
-	mask = frac ? (WORD)(mask | SNAPGRP_EXACTVEL) : (WORD)(mask & ~SNAPGRP_EXACTVEL);
+	mask = frac ? (mask | SNAPGRP_EXACTVEL) : (mask & ~(DWORD)SNAPGRP_EXACTVEL);
+	const bool aged = CarriesSpawnAge(mask, e);
+	mask = aged ? (mask | SNAPGRP_SPAWNAGE) : (mask & ~(DWORD)SNAPGRP_SPAWNAGE);
+	const bool headed = CarriesHead(mask, e);
+	mask = headed ? (mask | SNAPGRP_HEAD) : (mask & ~(DWORD)SNAPGRP_HEAD);
 	unsigned int n = WriteRecordMask(p, mask);
 	if ((mask & SNAPGRP_GROUPMASK) == 0)
 		return n;					// leave tombstone
@@ -2537,14 +3051,25 @@ inline unsigned int WriteRecordBody(BYTE* p, const SnapFrame& f, WORD mask,
 	{
 		Put16(p + n, (WORD)((classId & SNAP_CLASS_MASK)
 			| ((targetId != 0) ? SNAP_CLASS_TARGET : 0))); n += 2;
+		if (f.genBytes != 0)
+			p[n++] = e.generation;
 		if (targetId != 0)
 		{
 			Put16(p + n, targetId); n += 2;
+			if (f.genBytes != 0)
+				p[n++] = shooterGen;
 		}
 		for (unsigned int k = 0; frac && (k < 3); ++k)
 		{
 			Put16(p + n, (WORD)pFrac->v[k]); n += 2;
 		}
+		if (aged)
+			p[n++] = e.spawnAge;
+	}
+	if (headed)
+	{
+		Put16(p + n, e.headQState); n += 2;
+		p[n++] = e.headAge;
 	}
 	n += WriteGroups(p + n, f, e, mask, pHeld, pFlags);
 	return n;
@@ -2553,28 +3078,71 @@ inline unsigned int WriteRecordBody(BYTE* p, const SnapFrame& f, WORD mask,
 // A whole record, id included, for the producers that write a payload in one
 // pass, unlike the per-client emitter, which writes ids at layout.
 inline unsigned int WriteRecord(BYTE* p, const SnapFrame& f, WORD id,
-	SnapIdCursor& c, WORD mask, WORD classId, const SnapEntityState& e,
+	SnapIdCursor& c, DWORD mask, WORD classId, const SnapEntityState& e,
 	const SnapEntityState* pHeld = NULL, WORD targetId = 0, const SnapFlagWords* pFlags = NULL,
-	const SnapVelFrac* pFrac = NULL)
+	const SnapVelFrac* pFrac = NULL, BYTE shooterGen = 0)
 {
 	unsigned int n = WriteRecordId(p, id, c);
-	n += WriteRecordBody(p + n, f, mask, classId, e, pHeld, targetId, pFlags, pFrac);
+	n += WriteRecordBody(p + n, f, mask, classId, e, pHeld, targetId, pFlags, pFrac, shooterGen);
 	return n;
 }
 
 // [Kaori-Chani] The bytes WriteRecordBody writes for this record, which the emitter's budget takes
 // rather than the worst case, which FLAGS made more than twice what most records are.
-inline unsigned int RecordBodyBytes(const SnapFrame& f, WORD mask, const SnapEntityState& e,
+inline unsigned int RecordBodyBytes(const SnapFrame& f, DWORD mask, const SnapEntityState& e,
 	WORD targetId, const SnapVelFrac* pFrac = NULL)
 {
 	const bool frac = CarriesVelFrac(mask, pFrac);
-	mask = frac ? (WORD)(mask | SNAPGRP_EXACTVEL) : (WORD)(mask & ~SNAPGRP_EXACTVEL);
-	unsigned int n = ((mask & 0xFF00) != 0) ? 2u : 1u;
+	mask = frac ? (mask | SNAPGRP_EXACTVEL) : (mask & ~(DWORD)SNAPGRP_EXACTVEL);
+	const bool aged = CarriesSpawnAge(mask, e);
+	mask = aged ? (mask | SNAPGRP_SPAWNAGE) : (mask & ~(DWORD)SNAPGRP_SPAWNAGE);
+	const bool headed = CarriesHead(mask, e);
+	mask = headed ? (mask | SNAPGRP_HEAD) : (mask & ~(DWORD)SNAPGRP_HEAD);
+	unsigned int n = RecordMaskBytes(mask);
 	if ((mask & SNAPGRP_GROUPMASK) == 0)
 		return n;
 	if (mask & SNAPGRP_ENTER)
-		n += ((targetId != 0) ? 4u : 2u) + (frac ? (unsigned int)SNAP_ENTER_VELFRAC_BYTES : 0u);
+		n += EnterHeadBytes(f, targetId != 0)
+			+ (frac ? (unsigned int)SNAP_ENTER_VELFRAC_BYTES : 0u)
+			+ (aged ? (unsigned int)SNAP_ENTER_SPAWNAGE_BYTES : 0u);
+	if (headed)
+		n += SNAP_RECORD_HEAD_BYTES;
 	return n + GroupBytesFor(f, mask, e);
+}
+
+// [Kaori-Chani] The tics from `at` to `now`, held to 0 to `cap`, as a stamp's byte carries (v42).
+inline BYTE TicAge(int now, int at, int cap)
+{
+	const int age = now - at;
+	return (BYTE)((age < 0) ? 0 : ((age > cap) ? cap : age));
+}
+
+// [Kaori-Chani] The tics past its spawn a server still sends an enter's spawn age, a second,
+// past ComputeMsSpawnReplay's reach: SNAP_MS_CATCHUP past a frame's 8-tic clamp (c44d8).
+static const int SNAP_SPAWNAGE_HORIZON = 35;
+
+// [Kaori-Chani] The spawn age a server sends, none for an actor spawned on the tic or past the
+// horizon, which no replay could use, so its enter carries no byte for it (c44d8).
+inline BYTE SpawnAgeSent(int now, int spawnTic)
+{
+	const int age = now - spawnTic;
+	return ((age > 0) && (age <= SNAP_SPAWNAGE_HORIZON)) ? (BYTE)age : (BYTE)0;
+}
+
+// [Kaori-Chani] The APPEAR age a server sends, held so the qtics a reader adds it to stays a stay
+// under the 255 sentinel, as a state past 254 tics would otherwise end early (c44d8).
+inline BYTE AppearAgeSent(int now, int stateTic, BYTE qtics)
+{
+	const BYTE age = TicAge(now, stateTic, SNAP_APPEAR_AGE_MASK);
+	return ((qtics != 255) && (qtics + age > 254)) ? (BYTE)(254 - qtics) : age;
+}
+
+// [Kaori-Chani] A late APPEAR's tics as at the tic its age stamps, which an on-time record carries,
+// so a reader ages them from its entry as it does every record's (v42).
+inline void StampAppearTics(SnapEntityState& st, DWORD mask)
+{
+	if (((mask & SNAPGRP_APPEAR) != 0) && (st.appearAge != 0) && (st.qtics != 255))
+		st.qtics = (BYTE)((st.qtics + st.appearAge > 254) ? 254 : st.qtics + st.appearAge);
 }
 
 // [Kaori-Chani] Reads an enter's velocity remainders, false when fewer than their bytes are left.
@@ -3297,7 +3865,7 @@ inline unsigned int WriteMoverBody(BYTE* p, BYTE cls, BYTE flags,
 
 // The stream's version, raised for a change of meaning as well as of shape; the
 // history is in format.md.
-#define ZSNAP_VERSION		39
+#define ZSNAP_VERSION		47
 // The oldest stream this reader decodes (v22 gave APPEAR two widths), raised
 // whenever an older stream would be misread rather than skipped.
 #define ZSNAP_VERSION_MIN	22

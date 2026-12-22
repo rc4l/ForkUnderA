@@ -68,10 +68,16 @@ TEST(SceneConstants, EveryFieldLandsWhereTheShaderReadsIt)
 	EXPECT_EQ((float)0x102030, out[60]); EXPECT_EQ(128.f, out[61]); EXPECT_EQ(0.f, out[62]); EXPECT_EQ(0.f, out[63]);
 	// [Doruk-Aksoy] uShadeVis: the software light mode's visibility, the rest zero.
 	EXPECT_EQ(40.f, out[64]); EXPECT_EQ(0.f, out[65]); EXPECT_EQ(0.f, out[66]); EXPECT_EQ(0.f, out[67]);
+	// [Doruk-Aksoy] No view fog: its four vec4s all zero, uFuaFog.w 0 being off.
+	for (int i = 68; i < kSceneConstantFloats; i++) EXPECT_EQ(0.f, out[i]);
 	SceneConstantInputs off = Inputs(mvp, clip);
 	off.lightsCheckSide = false;
+	float fog[16];
+	for (int i = 0; i < 16; i++) fog[i] = (float)(500 + i);
+	off.viewFog = fog;
 	ComputeSceneConstants(off, out);
 	EXPECT_EQ(0.f, out[48]);
+	for (int i = 0; i < 16; i++) EXPECT_EQ(500.f + i, out[68 + i]);
 }
 
 // [rc4l] A tint keeps its colour and mode 2; no colormap, or a sprite's fog layer, which is never a view's, reads as all zeros.

@@ -8,7 +8,7 @@ import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const CYCLER = "ZxLitCycler", CYCLER_SPOT = [512, 512], LIGHT_NEAR = 16;
 export const SETTLER = "ZxLitSettler", SETTLER_SPOT = [512, 768];
@@ -86,10 +86,9 @@ export async function judgeNetplay(set, label, _opts = {}, deps = {}) {
     + `${SETTLER}, before r_lights 0 and after r_lights 1`);
 }
 
-// [Kaori-Chani] Legacy as the control, where a client holds the actors themselves, then levels 2
-// and 3, where it holds mirrors, at level 2 beside the hidden legacy copies.
+// [Doruk-Aksoy] Levels 2 and 3, where a client holds mirrors, at level 2 beside the hidden legacy
+// copies.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
