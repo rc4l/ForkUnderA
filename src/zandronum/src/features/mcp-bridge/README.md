@@ -38,6 +38,7 @@ byte-identical and simply vanish.
 | `computation/mcprpc_compute.{h,cpp,_test.cpp}` | Pure, unit-tested core: NDJSON framing, JSON field extraction, the FNV state-hash mixer, step planning. Strings are escaped by `features/json`, and frame times summed up by `features/perfstats`. |
 | `computation/bridgeclient_compute.{h,cpp,_test.cpp}` | Pure, unit-tested reading of one connection: its line framing, its token gate and its hello, and which socket results retry (a signal's interruption) or close it. |
 | `computation/ticprof_compute.{h,cpp,_test.cpp}` | Pure, unit-tested core of `perf.ticprof`: which `features/telemetry` zones a tic is split into, each tic's phases from their totals, and the event's JSON. |
+| `computation/acsprofile_compute.{h,cpp,_test.cpp}` | Pure, unit-tested core of `perf.acsprofile` (`mcp_acsprofile.{h,cpp}`): a run's tally, the split's keys, the rows' order and the reply's JSON. |
 | `computation/streammoves_compute.{h,cpp,_test.cpp}` | Pure, unit-tested core of the sim trace's `r` lines: which random streams a traced tic moved, frame streams left out, so `tracediff` names the stream whose draws shifted. |
 | `computation/simjournal_compute.{h,cpp,_test.cpp}` | Pure, unit-tested core of the sim trace's journal (`sim.trace` with `journal`, `fua_simtrace N FILE journal`): the `J` line of each actor new or shown differently once a tic has run, the `X` line of each actor gone, and the `d` line of each hit's outcome (`P_DamageMobj` wraps the hit to report it). |
 
@@ -47,6 +48,8 @@ byte-identical and simply vanish.
    iteration (before the `NETWORK_GetState()` switch). Runs every frame in all net modes.
 2. `c_console.cpp` — `#include "mcp_bridge.h"` + `MCP_Bridge_TeeOutput(outlinecopy);` after `I_PrintStr`,
    mirroring every console line as an `out` event.
+3. `p_acs.cpp` — `DLevelScript::RunScript` reads its activator's class as it starts while `MCP_AcsCaller_On()`, and hands
+   each run to `MCP_AcsCaller_AddRun` beside acsprofile's own count; `FBehavior::StaticUnloadModules` calls `MCP_AcsCaller_Forget()`.
 
 All compile to nothing when the bridge is off.
 
@@ -109,6 +112,10 @@ hello    {"t":"hello","engine":"forkundera","bridge":"2.0.0","pid":N,"caps":[...
   `features/telemetry`'s `sim/` zones, so it errs while `fua_telemetry` is off. `total` is the whole `G_Ticker` including net-command execution, so a cheat like
   `kill monsters` shows up in the tic that runs it. Combine with `sim.pause` + `sim.step` to dissect
   a specific tic — this is how the kill-storm tic train was decomposed without external samplers.
+- **Script cost**: `perf.acsprofile {reset, callers, limit}` → acsprofile's instruction counts per script and per
+  function as `{callers_on, scripts, functions, callers}` rows of `{module, name, total, runs, min, max}`, names whole.
+  `callers true` also splits each script's runs by the class of the actor each run started with (`caller`, "" for
+  none) until `callers false`; `reset true` clears every count first. Counts are instructions, so a driven run's are exact.
 - **Sampling (Windows)**: `perf.sample {seconds, hz, top, engine, tic_min, tic_max, stacks}` → async
   `sample` event with the functions the main thread was in (`mcp_sample.cpp`). `stacks 1` also walks each
   sample's stack by the images' unwind data while the thread is held, with no allocation, and adds an
