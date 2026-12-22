@@ -55,6 +55,9 @@ bool GlobalHeader_ResumeBrowser();
 // Runs at the end of parsing, so a mod's own menus are shifted too.
 void GlobalHeader_ShiftMenusDown();
 
+// [Doruk-Aksoy] Reads every FUAHEADR lump into the bar's style; runs before the shift, which depends on the style's font and zoom.
+void GlobalHeader_LoadStyle();
+
 // Does the bar currently own the arrow keys? While it does, the menu underneath sees none of them.
 bool GlobalHeader_HasFocus();
 
